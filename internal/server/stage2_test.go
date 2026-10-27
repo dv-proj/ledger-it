@@ -260,8 +260,8 @@ func TestStage2ReportsAndList(t *testing.T) {
 	if l := must(b.txn.List(b.ctx, &ledgerv1.ListTransactionsRequest{DateFrom: 20261002, DateTo: 20261009, OperationType: "manual"})); l.Total != 1 {
 		t.Fatalf("filtered %+v", l)
 	}
-	_, err = b.op.Salary(b.ctx, &ledgerv1.SalaryRequest{})
+	_, err = b.op.Purchase(b.ctx, &ledgerv1.PurchaseRequest{})
 	if errName(err) != "NOT_IMPLEMENTED" {
-		t.Fatalf("salary: %v", err)
+		t.Fatalf("purchase: %v", err)
 	}
 }
