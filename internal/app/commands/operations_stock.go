@@ -30,7 +30,7 @@ func inventoryAccount(ctx context.Context, r app.Repositories, o *Operations, fi
 		if ierr != nil {
 			return operations.Account{}, ierr
 		}
-		a, err = chart.NewAutoAccounts(app.Deps(r), st.Separator(), o.clock.Now()).InventoryAccount(ctx, w, c)
+		a, err = autoAccounts(r, st, o.clock.Now()).InventoryAccount(ctx, w, c)
 	} else {
 		a, err = r.Accounts().FindInventory(ctx, w, c)
 	}

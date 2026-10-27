@@ -11,7 +11,7 @@ import (
 // PERIOD_CLOSING: пока период в статусе closing, regular внутри него запрещён, closing/revaluation — нет.
 func TestGuardClosing(t *testing.T) {
 	ctx := context.Background()
-	db, _ := openTemp(t)
+	db := openTemp(t)
 	mustExec(t, db, "INSERT INTO periods (date_from, date_to, status) VALUES (20261001, 20261031, 'closing')")
 	for _, c := range []struct {
 		kind shared.TransactionKind

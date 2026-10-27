@@ -198,3 +198,40 @@ func TestAccountClose(t *testing.T) {
 		t.Errorf("non-zero balance: %v", err)
 	}
 }
+
+func TestAutoAccountPurposeImmutable(t *testing.T) {
+	newGroup := func(auto bool) *Account {
+		g, err := NewAccount(NewAccountParams{
+			Code: "G", Name: "g", Type: shared.TypeAsset, Role: shared.RoleGroup, IsGroup: true,
+			PurposeKind: shared.PurposeWarehouse, PurposeID: 2, IsAuto: auto, Separator: ":", Now: 1,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	// автосчёт: смена назначения → IMMUTABLE, состояние не меняется
+	auto := newGroup(true)
+	before := auto.Snapshot()
+	if err := auto.SetPurpose(shared.PurposeDebtor, 2, 2); !errors.Is(err, shared.ErrImmutable) {
+		t.Errorf("auto: change kind: want IMMUTABLE, got %v", err)
+	}
+	if err := auto.SetPurpose(shared.PurposeWarehouse, 3, 2); !errors.Is(err, shared.ErrImmutable) {
+		t.Errorf("auto: change id: want IMMUTABLE, got %v", err)
+	}
+	if err := auto.SetPurpose("", 0, 2); !errors.Is(err, shared.ErrImmutable) {
+		t.Errorf("auto: clear purpose: want IMMUTABLE, got %v", err)
+	}
+	if auto.Snapshot() != before {
+		t.Error("rejected update changed the auto account")
+	}
+	// повтор того же значения допустим
+	if err := auto.SetPurpose(shared.PurposeWarehouse, 2, 2); err != nil {
+		t.Errorf("auto: same purpose: %v", err)
+	}
+	// ручной счёт: смена назначения разрешена
+	manual := newGroup(false)
+	if err := manual.SetPurpose(shared.PurposeDebtor, 5, 2); err != nil || manual.PurposeID() != 5 {
+		t.Errorf("manual: change purpose: %v", err)
+	}
+}

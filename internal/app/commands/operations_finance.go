@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/dv-proj/ledger-it/internal/app"
-	"github.com/dv-proj/ledger-it/internal/domain/chart"
 	"github.com/dv-proj/ledger-it/internal/domain/ledger"
 	"github.com/dv-proj/ledger-it/internal/domain/operations"
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
@@ -49,7 +48,7 @@ func debtAccount(ctx context.Context, r app.Repositories, o *Operations, role sh
 	if err != nil {
 		return operations.Account{}, err
 	}
-	a, err := chart.NewAutoAccounts(app.Deps(r), st.Separator(), o.clock.Now()).DebtAccount(ctx, role, cp, c)
+	a, err := autoAccounts(r, st, o.clock.Now()).DebtAccount(ctx, role, cp, c)
 	if err != nil {
 		return operations.Account{}, err
 	}

@@ -74,6 +74,7 @@ func (r repos) Accounts() chart.Repository                     { return accountR
 func (r repos) Purposes() chart.PurposeRepository              { return purposeRepo{r.q} }
 func (r repos) SystemAccounts() chart.SystemAccountRepository  { return systemRepo{r.q} }
 func (r repos) Subjects() chart.SubjectSource                  { return subjectRepo{r.q} }
+func (r repos) Seeder() app.Seeder                             { return seeder{r.q} }
 func (r repos) Lookups() app.LookupReader                      { return lookupRepo{r.q} }
 func (r repos) Maintenance() app.Maintenance                   { return maintenance{r.q} }
 func (r repos) AccountTree() app.AccountTreeReader             { return readmodel.Accounts{DB: r.q} }

@@ -105,7 +105,7 @@ const kindCaches = new Map<string, Cached<KindItem[]>>()
 export function kinds(table: string): Cached<KindItem[]> {
   let c = kindCaches.get(table)
   if (!c) {
-    c = cached<KindItem[]>(async () => (await dictionaryApi.listKinds({table})).items, [])
+    c = cached<KindItem[]>(async () => (await dictionaryApi.listKinds({table})).items, ['System.Init'])
     kindCaches.set(table, c)
   }
   return c

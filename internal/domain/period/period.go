@@ -127,16 +127,24 @@ type Repository interface {
 	DeleteSnapshots(ctx context.Context, id shared.PeriodID) error
 }
 
+// ClosingTexts — тексты операции закрытия (язык данных БД выбирает вызывающий).
+type ClosingTexts struct {
+	Description shared.Description
+	ZeroMemo    shared.Memo // примечание проводок обнуления
+	ResultMemo  shared.Memo // примечание проводки итога на retained
+}
+
 // ClosingTransaction строит операцию закрытия: обнуляет остатки доходов и расходов, итог — на retained.
 // nil — нечего закрывать (все остатки нулевые).
-func ClosingTransaction(p *Period, base shared.CommodityID, retained shared.AccountID, bals []Balance, now shared.DateTime) (*ledger.Transaction, error) {
+func ClosingTransaction(p *Period, base shared.CommodityID, retained shared.AccountID, bals []Balance, now shared.DateTime,
+	tx ClosingTexts) (*ledger.Transaction, error) {
 	var ps []ledger.Posting
 	var sum shared.Amount
 	for _, b := range bals {
 		if b.Qty == 0 && b.Value == 0 {
 			continue
 		}
-		ps = append(ps, ledger.Posting{AccountID: b.AccountID, CommodityID: base, Qty: -b.Qty, Value: -b.Value})
+		ps = append(ps, ledger.Posting{AccountID: b.AccountID, CommodityID: base, Qty: -b.Qty, Value: -b.Value, Memo: tx.ZeroMemo})
 		var err error
 		if sum, err = sum.Add(b.Value); err != nil {
 			return nil, err
@@ -146,10 +154,10 @@ func ClosingTransaction(p *Period, base shared.CommodityID, retained shared.Acco
 		return nil, nil
 	}
 	if sum != 0 {
-		ps = append(ps, ledger.Posting{AccountID: retained, CommodityID: base, Qty: shared.Quantity(sum), Value: sum})
+		ps = append(ps, ledger.Posting{AccountID: retained, CommodityID: base, Qty: shared.Quantity(sum), Value: sum, Memo: tx.ResultMemo})
 	}
 	h := ledger.Header{Date: p.s.DateTo, Kind: shared.KindClosing, OperationType: shared.OperationPeriodClosing,
-		PeriodID: p.s.ID, Description: "Закрытие периода", CreatedAt: now}
+		PeriodID: p.s.ID, Description: tx.Description, CreatedAt: now}
 	return ledger.NewTransaction(h, ps, base)
 }
 

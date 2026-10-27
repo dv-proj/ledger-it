@@ -98,6 +98,12 @@ func (s *Settings) InitializedAt() (shared.DateTime, bool) {
 	return shared.DateTime(n), err == nil
 }
 
+// Language — язык данных БД (RU_ru, если не задан).
+func (s *Settings) Language() shared.DataLanguage {
+	v, _ := s.value(shared.SettingDataLanguage)
+	return shared.NormalizeLanguage(shared.DataLanguage(v))
+}
+
 // IsInitialized — выполнен ли System.Init.
 func (s *Settings) IsInitialized() bool {
 	_, ok := s.InitializedAt()
@@ -188,6 +194,12 @@ func (s *Settings) Initialize(base shared.CommodityID, at shared.DateTime) error
 		return err
 	}
 	_, err := s.set(shared.SettingInitializedAt, shared.SettingValue(strconv.FormatInt(int64(at), 10)), true)
+	return err
+}
+
+// SetLanguage фиксирует язык данных при System.Init (readonly-настройка).
+func (s *Settings) SetLanguage(l shared.DataLanguage) error {
+	_, err := s.set(shared.SettingDataLanguage, shared.SettingValue(shared.NormalizeLanguage(l)), true)
 	return err
 }
 

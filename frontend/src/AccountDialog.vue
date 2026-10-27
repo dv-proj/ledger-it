@@ -8,14 +8,16 @@ import BaseDialog from './BaseDialog.vue'
 import DateField from './DateField.vue'
 import FlagField from './FlagField.vue'
 import KindSelect from './KindSelect.vue'
-import ListPicker, {ListOption} from './ListPicker.vue'
+import CommodityPicker from './CommodityPicker.vue'
+import CounterpartyPicker from './CounterpartyPicker.vue'
+import WarehousePicker from './WarehousePicker.vue'
 import {t} from './i18n'
 
 // Создание и изменение счёта (Account.Create / Account.Update). account — изменяемый счёт (без него создаётся
 // новый в группе parentId). Показываются только поля, применимые к виду счёта; значения проверяет API.
 // При изменении отправляются только изменённые поля (API запрещает менять тип, роль и единицу при наличии проводок).
 const props = defineProps<{ account?: Account, parentId?: string }>()
-const emit = defineEmits<{ close: [], saved: [] }>()
+const emit = defineEmits<{ close: [], saved: [id: string] }>()
 
 const a = props.account
 const parent = ref(a?.parent_id ?? props.parentId ?? '0')
@@ -29,6 +31,8 @@ const counterparty = ref(a?.counterparty_id ?? '0')
 const warehouse = ref(a?.warehouse_id ?? '0')
 const purposeKind = ref(a?.purpose_kind ?? '')
 const purposeId = ref(a?.purpose_id ?? '0')
+// Автосчёт: назначение группы не редактируется (сервер отклоняет IMMUTABLE).
+const purposeLocked = a?.is_auto ?? false
 const openedOn = ref(a?.opened_on ?? 0)
 const note = ref(a?.note ?? '')
 const error = ref('')
@@ -70,15 +74,9 @@ watch([type, isGroup], () => {
   }
 })
 
-const commodityOptions = computed((): ListOption[] => (commodities.data.value ?? []).map(c => ({value: c.id, code: c.code, title: c.name})))
-const counterpartyOptions = computed((): ListOption[] => (counterparties.data.value ?? []).map(c => ({value: c.id, code: c.code, title: c.name})))
-const warehouseOptions = computed((): ListOption[] => (warehouses.data.value ?? []).map(c => ({value: c.id, code: c.code, title: c.name})))
 
 // Объекты назначения группы — по таблице вида назначения (extra.ref_table).
-const purposeOptions = computed((): ListOption[] => {
-  const table = kinds('account_purpose_kinds').data.value?.find(k => k.code === purposeKind.value)?.extra?.ref_table
-  return table === 'warehouses' ? warehouseOptions.value : table === 'counterparties' ? counterpartyOptions.value : []
-})
+const purposeTable = computed(() => kinds('account_purpose_kinds').data.value?.find(k => k.code === purposeKind.value)?.extra?.ref_table)
 
 const needsCounterparty = computed(() => role.value === 'receivable' || role.value === 'payable')
 const needsWarehouse = computed(() => role.value === 'inventory')
@@ -87,14 +85,15 @@ async function submit() {
   busy.value = true
   error.value = ''
   try {
+    let id = a?.id ?? '0'
     if (!a) {
-      await accountApi.create({
+      id = (await accountApi.create({
         parent_id: parent.value, code: code.value, name: name.value, type: type.value, role: role.value,
         is_group: isGroup.value, commodity_id: isGroup.value ? '0' : commodity.value,
         counterparty_id: counterparty.value, warehouse_id: warehouse.value,
         purpose_kind: isGroup.value ? purposeKind.value : '', purpose_id: isGroup.value ? purposeId.value : '0',
         opened_on: openedOn.value, note: note.value,
-      })
+      })).id
     } else {
       const purposeChanged = purposeKind.value !== a.purpose_kind || purposeId.value !== a.purpose_id
       await accountApi.update({
@@ -110,7 +109,7 @@ async function submit() {
       })
       if (parent.value !== a.parent_id) await accountApi.move({id: a.id, new_parent_id: parent.value})
     }
-    emit('saved')
+    emit('saved', id)
   } catch (e) {
     error.value = errorText(e)
   } finally {
@@ -138,27 +137,24 @@ async function submit() {
     <KindSelect id="acc-role" v-model="role" table="account_roles" :filter="roleFilter" @error="error = errorText($event)"/>
     <template v-if="!isGroup">
       <label for="acc-commodity">{{ t('account.commodity') }}</label>
-      <ListPicker id="acc-commodity" v-model="commodity" :options="commodityOptions" empty-value="0"
-                  :placeholder="t('account.chooseCommodity')"/>
+      <CommodityPicker id="acc-commodity" v-model="commodity"/>
     </template>
     <template v-if="needsCounterparty">
       <label for="acc-cp">{{ t('account.counterparty') }}</label>
-      <ListPicker id="acc-cp" v-model="counterparty" :options="counterpartyOptions" empty-value="0"
-                  :placeholder="t('picker.none')"/>
+      <CounterpartyPicker id="acc-cp" v-model="counterparty"/>
     </template>
     <template v-if="needsWarehouse">
       <label for="acc-wh">{{ t('account.warehouse') }}</label>
-      <ListPicker id="acc-wh" v-model="warehouse" :options="warehouseOptions" empty-value="0"
-                  :placeholder="t('picker.none')"/>
+      <WarehousePicker id="acc-wh" v-model="warehouse"/>
     </template>
     <template v-if="isGroup">
       <label for="acc-pk">{{ t('account.purposeKind') }}</label>
       <KindSelect id="acc-pk" v-model="purposeKind" table="account_purpose_kinds" :empty-label="t('picker.none')"
-                  @error="error = errorText($event)"/>
+                  :disabled="purposeLocked" @error="error = errorText($event)"/>
       <template v-if="purposeKind">
         <label for="acc-pid">{{ t('account.purposeObject') }}</label>
-        <ListPicker id="acc-pid" v-model="purposeId" :options="purposeOptions" empty-value="0"
-                    :placeholder="t('picker.none')"/>
+        <WarehousePicker v-if="purposeTable === 'warehouses'" id="acc-pid" v-model="purposeId" :disabled="purposeLocked"/>
+        <CounterpartyPicker v-else id="acc-pid" v-model="purposeId" :disabled="purposeLocked"/>
       </template>
     </template>
     <template v-if="!account">

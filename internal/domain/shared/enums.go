@@ -109,6 +109,7 @@ const (
 	SettingAccountSeparator SettingKey = "account_separator"
 	SettingBaseCommodityID  SettingKey = "base_commodity_id"
 	SettingInitializedAt    SettingKey = "initialized_at"
+	SettingDataLanguage     SettingKey = "data_language"
 )
 
 // Виды назначения счетов (таблица account_purpose_kinds).
@@ -206,7 +207,8 @@ func EnumValues() map[LookupTable][]string {
 			string(SysConsumptionDefaultExpense), string(SysGroupMoney), string(SysGroupDeposits), string(SysGroupReceivable),
 			string(SysGroupInventory), string(SysGroupPayable), string(SysGroupLoans), string(SysGroupIncome),
 			string(SysGroupExpense)),
-		TableSettingKeys: conv(string(SettingAccountSeparator), string(SettingBaseCommodityID), string(SettingInitializedAt)),
+		TableSettingKeys: conv(string(SettingAccountSeparator), string(SettingBaseCommodityID), string(SettingInitializedAt),
+			string(SettingDataLanguage)),
 		TableSettingValueTypes: conv(string(ValueString), string(ValueInt), string(ValueBool), string(ValueChar),
 			string(ValueDate), string(ValueDateTime), string(ValueRefCommodity)),
 	}
@@ -216,4 +218,21 @@ func EnumValues() map[LookupTable][]string {
 func IsLookupTable(t LookupTable) bool {
 	_, ok := EnumValues()[t]
 	return ok
+}
+
+// DataLanguage — язык данных БД (код как у языков интерфейса); хранится в readonly-настройке data_language.
+type DataLanguage string
+
+// Поддерживаемые языки данных.
+const (
+	LangRU DataLanguage = "RU_ru"
+	LangEN DataLanguage = "EN_us"
+)
+
+// NormalizeLanguage возвращает известный язык или LangRU (пусто и неизвестные коды).
+func NormalizeLanguage(l DataLanguage) DataLanguage {
+	if l == LangEN {
+		return LangEN
+	}
+	return LangRU
 }

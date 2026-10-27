@@ -9,12 +9,15 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/menu"
 	"github.com/wailsapp/wails/v2/pkg/menu/keys"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"github.com/dv-proj/ledger-it/internal/i18n"
 )
 
 // События меню, на которые реагирует фронтенд (App.vue).
 const (
 	EventSettings       = "settings:open"
 	EventAbout          = "about:open"
+	EventHistory        = "history:open"
 	EventCommodities    = "commodities:open"
 	EventWarehouses     = "warehouses:open"
 	EventCounterparties = "counterparties:open"
@@ -27,40 +30,34 @@ const (
 	eventReportPrefix = "report:"
 )
 
-// menuItem — пункт меню, открывающий диалог операции или отчёт: id события и подпись.
-type menuItem struct{ id, text string }
+// menuItem — пункт меню, открывающий диалог операции или отчёт: id события и ключ перевода подписи.
+type menuItem struct{ id, key string }
 
-// opGroups — подменю «Операции»: заголовок группы и её операции.
+// opItem — пункт операции: подпись — перевод «op.<id>» с многоточием.
+func opItem(id string) menuItem { return menuItem{id, "op." + id} }
+
+// opGroups — подменю «Операции»: ключ заголовка группы и её операции.
 var opGroups = []struct {
-	title string
-	items []menuItem
+	titleKey string
+	items    []menuItem
 }{
-	{"Деньги", []menuItem{
-		{"opening_balance", "Начальный остаток…"}, {"salary", "Зарплата…"}, {"income", "Прочий доход…"},
-		{"transfer", "Перевод между счетами…"}, {"exchange", "Конвертация валют…"},
+	{"menu.group.money", []menuItem{opItem("opening_balance"), opItem("salary"), opItem("income"), opItem("transfer"), opItem("exchange")}},
+	{"menu.group.debts", []menuItem{
+		opItem("debt_give"), opItem("debt_collect"), opItem("debt_take"), opItem("debt_repay"), opItem("debt_write_off"),
 	}},
-	{"Долги", []menuItem{
-		{"debt_give", "Дал в долг…"}, {"debt_collect", "Мне вернули долг…"}, {"debt_take", "Взял в долг…"},
-		{"debt_repay", "Вернул долг…"}, {"debt_write_off", "Списание долга…"},
+	{"menu.group.deposits", []menuItem{opItem("deposit_put"), opItem("deposit_withdraw"), opItem("deposit_interest")}},
+	{"menu.group.loans", []menuItem{opItem("loan_receive"), opItem("loan_payment"), opItem("loan_accrue_interest")}},
+	{"menu.group.stock", []menuItem{
+		opItem("purchase"), opItem("consume"), opItem("stock_transfer"), opItem("sale"), opItem("inventory_adjust"),
 	}},
-	{"Вклады", []menuItem{
-		{"deposit_put", "Пополнение вклада…"}, {"deposit_withdraw", "Снятие со вклада…"}, {"deposit_interest", "Проценты по вкладу…"},
-	}},
-	{"Кредиты", []menuItem{
-		{"loan_receive", "Получение кредита…"}, {"loan_payment", "Платёж по кредиту…"}, {"loan_accrue_interest", "Начисление процентов…"},
-	}},
-	{"Запасы", []menuItem{
-		{"purchase", "Покупка…"}, {"consume", "Списание…"}, {"stock_transfer", "Перемещение между складами…"},
-		{"sale", "Продажа имущества…"}, {"inventory_adjust", "Инвентаризация…"},
-	}},
-	{"Переоценка", []menuItem{{"revalue", "Переоценка счёта…"}, {"revalue_all", "Переоценка всех счетов…"}}},
+	{"menu.group.revalue", []menuItem{opItem("revalue"), opItem("revalue_all")}},
 }
 
-// reportItems — меню «Отчёты».
+// reportItems — меню «Отчёты»; id — как в frontend/src/reports.ts.
 var reportItems = []menuItem{
-	{"balances", "Остатки"}, {"trial_balance", "Оборотно-сальдовая ведомость"}, {"account_ledger", "Карточка счёта"},
-	{"stock", "Запасы"}, {"consumption", "Потребление"}, {"income_expense", "Доходы и расходы"},
-	{"by_counterparty", "По контрагентам"}, {"net_worth", "Чистая стоимость"},
+	{"balances", "report.balances"}, {"trial_balance", "report.trialBalance"}, {"account_ledger", "report.accountLedger"},
+	{"stock", "report.stock"}, {"consumption", "report.consumption"}, {"income_expense", "report.incomeExpense"},
+	{"by_counterparty", "report.byCounterparty"}, {"net_worth", "report.netWorth"},
 }
 
 // tabIconsJSON — символы Unicode перед названиями вкладок и пунктов меню, которые их открывают (id вкладки →
@@ -90,54 +87,57 @@ func (a *App) buildMenu() *menu.Menu {
 		root.Append(menu.AppMenu())
 	}
 
-	file := root.AddSubmenu(textMenuFile)
-	file.AddText(textMenuCreate, keys.CmdOrCtrl("n"), func(*menu.CallbackData) { a.CreateDB() })
-	file.AddText(textMenuOpen, keys.CmdOrCtrl("o"), func(*menu.CallbackData) { a.OpenDB() })
-	file.AddText(textMenuClose, keys.CmdOrCtrl("w"), func(*menu.CallbackData) { a.CloseDB() })
+	file := root.AddSubmenu(a.t("menu.file"))
+	file.AddText(a.t("menu.create"), keys.CmdOrCtrl("n"), func(*menu.CallbackData) { a.CreateDB() })
+	file.AddText(a.t("menu.open"), keys.CmdOrCtrl("o"), func(*menu.CallbackData) { a.OpenDB() })
+	file.AddText(a.t("menu.close"), keys.CmdOrCtrl("w"), func(*menu.CallbackData) { a.CloseDB() })
 	file.AddSeparator()
-	file.AddText(textMenuSettings, keys.CmdOrCtrl(","), func(*menu.CallbackData) { a.emitIfOpen(EventSettings) })
+	file.AddText(a.t("menu.settings"), keys.CmdOrCtrl(","), func(*menu.CallbackData) { a.emitIfOpen(EventSettings) })
 	file.AddSeparator()
-	file.AddText(textMenuCreateTest, nil, func(*menu.CallbackData) { a.CreateTestDB() })
+	a.addLanguageMenu(file.AddSubmenu(a.t("menu.language")))
+	file.AddSeparator()
+	file.AddText(a.t("menu.createTest"), nil, func(*menu.CallbackData) { a.CreateTestDB() })
 
 	if !isMac {
 		file.AddSeparator()
-		file.AddText(textMenuQuit, keys.CmdOrCtrl("q"), func(*menu.CallbackData) { runtime.Quit(a.ctx) })
+		file.AddText(a.t("menu.quit"), keys.CmdOrCtrl("q"), func(*menu.CallbackData) { runtime.Quit(a.ctx) })
 	}
 
 	if isMac {
 		root.Append(menu.EditMenu())
 	}
 
-	ops := root.AddSubmenu(textMenuOps)
-	ops.AddText(textMenuManual, nil, func(*menu.CallbackData) { a.emitIfOpen(eventOpPrefix + "manual") })
+	ops := root.AddSubmenu(a.t("menu.ops"))
+	ops.AddText(a.t("menu.manual"), nil, func(*menu.CallbackData) { a.emitIfOpen(eventOpPrefix + "manual") })
 
 	for _, g := range opGroups {
 		ops.AddSeparator()
 
-		sub := ops.AddSubmenu(g.title)
+		sub := ops.AddSubmenu(a.t(g.titleKey))
 		for _, it := range g.items {
-			sub.AddText(it.text, nil, func(*menu.CallbackData) { a.emitIfOpen(eventOpPrefix + it.id) })
+			sub.AddText(a.t(it.key)+"…", nil, func(*menu.CallbackData) { a.emitIfOpen(eventOpPrefix + it.id) })
 		}
 	}
 
-	dicts := root.AddSubmenu(textMenuDicts)
-	a.addEventItem(dicts, textMenuCommodities, EventCommodities)
-	a.addEventItem(dicts, textMenuWarehouses, EventWarehouses)
-	a.addEventItem(dicts, textMenuCounterparties, EventCounterparties)
+	dicts := root.AddSubmenu(a.t("menu.dicts"))
+	a.addEventItem(dicts, "tabs.commodities", EventCommodities)
+	a.addEventItem(dicts, "tabs.warehouses", EventWarehouses)
+	a.addEventItem(dicts, "tabs.counterparties", EventCounterparties)
 	dicts.AddSeparator()
-	a.addEventItem(dicts, textMenuKinds, EventKinds)
+	a.addEventItem(dicts, "tabs.kinds", EventKinds)
 
-	acct := root.AddSubmenu(textMenuAccounting)
-	a.addEventItem(acct, textMenuPrices, EventPrices)
-	a.addEventItem(acct, textMenuPeriods, EventPeriods)
+	acct := root.AddSubmenu(a.t("menu.accounting"))
+	a.addEventItem(acct, "tabs.prices", EventPrices)
+	a.addEventItem(acct, "tabs.periods", EventPeriods)
 
-	reports := root.AddSubmenu(textMenuReports)
+	reports := root.AddSubmenu(a.t("menu.reports"))
 	for _, it := range reportItems {
-		reports.AddText(it.text, nil, func(*menu.CallbackData) { a.emitIfOpen(eventReportPrefix + it.id) })
+		reports.AddText(a.t(it.key), nil, func(*menu.CallbackData) { a.emitIfOpen(eventReportPrefix + it.id) })
 	}
 
-	help := root.AddSubmenu(textMenuHelp)
-	help.AddText(textMenuAbout, nil, func(*menu.CallbackData) { runtime.EventsEmit(a.ctx, EventAbout) })
+	help := root.AddSubmenu(a.t("menu.help"))
+	help.AddText(a.t("menu.history"), nil, func(*menu.CallbackData) { runtime.EventsEmit(a.ctx, EventHistory) })
+	help.AddText(a.t("menu.about"), nil, func(*menu.CallbackData) { runtime.EventsEmit(a.ctx, EventAbout) })
 
 	return root
 }
@@ -154,8 +154,17 @@ func (a *App) emitIfOpen(event string) {
 	}
 }
 
-// addEventItem добавляет в подменю sub пункт с подписью text, который просит фронтенд открыть вкладку
+// addEventItem добавляет в подменю sub пункт с подписью — переводом textKey, который просит фронтенд открыть вкладку
 // (событие event) — только при открытой БД.
-func (a *App) addEventItem(sub *menu.Menu, text, event string) {
-	sub.AddText(tabIcons[strings.TrimSuffix(event, ":open")]+" "+text, nil, func(*menu.CallbackData) { a.emitIfOpen(event) })
+func (a *App) addEventItem(sub *menu.Menu, textKey, event string) {
+	sub.AddText(tabIcons[strings.TrimSuffix(event, ":open")]+" "+a.t(textKey), nil, func(*menu.CallbackData) { a.emitIfOpen(event) })
+}
+
+// addLanguageMenu добавляет по пункту на каждый язык. Подписи — коды языков, они не переводятся.
+func (a *App) addLanguageMenu(sub *menu.Menu) {
+	current := a.lang()
+
+	for _, lang := range i18n.Languages() {
+		sub.AddRadio(lang, lang == current, nil, func(*menu.CallbackData) { a.SetLanguage(lang) })
+	}
 }

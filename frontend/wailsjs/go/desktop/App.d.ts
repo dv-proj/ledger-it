@@ -12,10 +12,18 @@ export function CreateTestDB():Promise<void>;
 
 export function DialogSize(arg1:string):Promise<desktop.DialogSize>;
 
+export function Language():Promise<string>;
+
+export function Languages():Promise<Array<string>>;
+
+export function Messages():Promise<Record<string, string>>;
+
 export function OpenDB():Promise<void>;
 
 export function SaveColumnWidths(arg1:string,arg2:Record<string, number>):Promise<void>;
 
 export function SaveDialogSize(arg1:string,arg2:number,arg3:number):Promise<void>;
+
+export function SetLanguage(arg1:string):Promise<void>;
 
 export function Status():Promise<desktop.DBStatus>;

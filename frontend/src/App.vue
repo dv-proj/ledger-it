@@ -4,9 +4,11 @@ import {CreateDB, CreateTestDB, OpenDB, Status} from '../wailsjs/go/desktop/App'
 import {desktop} from '../wailsjs/go/models'
 import {EventsOff, EventsOn} from '../wailsjs/runtime'
 import AboutDialog from './AboutDialog.vue'
+import HistoryWindow from './HistoryWindow.vue'
 import AccountsTab from './AccountsTab.vue'
 import DictTab from './DictTab.vue'
 import InitDialog from './InitDialog.vue'
+import LanguageSelect from './LanguageSelect.vue'
 import KindsTab from './KindsTab.vue'
 import ManualTransactionDialog from './ManualTransactionDialog.vue'
 import OperationDialog from './OperationDialog.vue'
@@ -26,6 +28,7 @@ import {iconPrefix} from './tabIcons'
 // Совпадают с desktop.EventDBChanged и событиями меню в Go.
 const eventDBChanged = 'db:changed'
 const eventAbout = 'about:open'
+const eventHistory = 'history:open'
 const eventSettings = 'settings:open'
 
 // Реестр вкладок. Постоянные вкладки есть, пока открыта БД; закрываемые открываются событием меню
@@ -69,6 +72,7 @@ const status = ref<desktop.DBStatus | null>(null)
 // revision растёт при каждом открытии/закрытии БД: вкладки по нему перечитывают данные.
 const revision = ref(0)
 const showingAbout = ref(false)
+const showingHistory = ref(false)
 const editingSettings = ref(false)
 // needInit — в открытой БД не выполнена инициализация (System.Init); initOpen — показан диалог инициализации.
 const needInit = ref(false)
@@ -134,6 +138,9 @@ onMounted(async () => {
   EventsOn(eventSettings, () => {
     editingSettings.value = true
   })
+  EventsOn(eventHistory, () => {
+    showingHistory.value = true
+  })
   EventsOn(eventAbout, () => {
     showingAbout.value = true
   })
@@ -148,7 +155,7 @@ onMounted(async () => {
   await checkInit()
 })
 
-onUnmounted(() => EventsOff(eventDBChanged, eventAbout, eventSettings, ...Object.keys(tabEvents), ...opEvents.map(id => `op:${id}`)))
+onUnmounted(() => EventsOff(eventDBChanged, eventAbout, eventHistory, eventSettings, ...Object.keys(tabEvents), ...opEvents.map(id => `op:${id}`)))
 </script>
 
 <template>
@@ -171,6 +178,7 @@ onUnmounted(() => EventsOff(eventDBChanged, eventAbout, eventSettings, ...Object
         <button @click="CreateDB">{{ t('welcome.createDb') }}</button>
         <button @click="CreateTestDB">{{ t('welcome.createTestDb') }}</button>
       </div>
+      <LanguageSelect/>
     </main>
 
     <main v-else-if="needInit" class="center welcome">
@@ -179,6 +187,7 @@ onUnmounted(() => EventsOff(eventDBChanged, eventAbout, eventSettings, ...Object
       <div class="actions">
         <button class="primary" @click="initOpen = true">{{ t('init.run') }}</button>
       </div>
+      <LanguageSelect/>
     </main>
 
     <main v-else class="center tabs">
@@ -214,6 +223,7 @@ onUnmounted(() => EventsOff(eventDBChanged, eventAbout, eventSettings, ...Object
   <ManualTransactionDialog v-if="manualOpen" @close="manualOpen = false" @done="revision++"/>
   <InitDialog v-if="initOpen" @close="initOpen = false" @done="initialized"/>
   <SettingsDialog v-if="editingSettings" @close="editingSettings = false"/>
+  <HistoryWindow v-if="showingHistory" @close="showingHistory = false"/>
   <AboutDialog v-if="showingAbout" @close="showingAbout = false"/>
 </template>
 

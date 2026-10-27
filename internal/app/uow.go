@@ -3,6 +3,7 @@ package app
 
 import (
 	"context"
+	"github.com/dv-proj/ledger-it/internal/datatext"
 
 	"github.com/dv-proj/ledger-it/internal/domain/catalog"
 	"github.com/dv-proj/ledger-it/internal/domain/chart"
@@ -27,6 +28,12 @@ type KindItem struct {
 // LookupReader читает справочные таблицы перечислений.
 type LookupReader interface {
 	List(ctx context.Context, table shared.LookupTable) ([]KindItem, error)
+}
+
+// Seeder записывает строки справочников и начальные настройки (только System.Init).
+type Seeder interface {
+	// Seed наполняет справочные таблицы названиями на языке txt; повторный вызов безопасен.
+	Seed(ctx context.Context, txt datatext.Set) error
 }
 
 // BalanceFix — исправленное расхождение остатка счёта.
@@ -93,6 +100,7 @@ type Repositories interface {
 	SystemAccounts() chart.SystemAccountRepository
 	Subjects() chart.SubjectSource
 	Lookups() LookupReader
+	Seeder() Seeder
 	Maintenance() Maintenance
 	AccountTree() AccountTreeReader
 	Transactions() ledger.Repository

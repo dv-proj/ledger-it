@@ -8,7 +8,7 @@ import DateField from './DateField.vue'
 import {formatDate} from './format'
 import Icon from './Icon.vue'
 import KindSelect from './KindSelect.vue'
-import ListPicker, {ListOption} from './ListPicker.vue'
+import CounterpartyPicker from './CounterpartyPicker.vue'
 import {counterpartyName, filteredAccounts, loadAll, operationTypeName, txnKindName} from './lookup'
 import ManualTransactionDialog from './ManualTransactionDialog.vue'
 import PostingsView from './PostingsView.vue'
@@ -65,7 +65,6 @@ watch([dateFrom, dateTo, account, counterparty, operationType, kind], () => { of
 
 const selected = computed(() => items.value.find(i => i.id === selectedId.value))
 const accountList = computed(() => filteredAccounts({}))
-const cpOptions = computed((): ListOption[] => (counterparties.data.value ?? []).map(c => ({value: c.id, code: c.code, title: c.name})))
 const pages = computed(() => Math.max(Math.ceil(total.value / PAGE), 1))
 const page = computed(() => Math.floor(offset.value / PAGE) + 1)
 
@@ -105,7 +104,7 @@ const remove = async () => { await transactionApi.delete({id: selectedId.value})
       <span class="f wide"><label>{{ t('txn.account') }}</label>
         <AccountPicker v-model="account" :accounts="accountList" :none-label="t('txn.any')"/></span>
       <span class="f wide"><label>{{ t('op.counterparty') }}</label>
-        <ListPicker v-model="counterparty" :options="cpOptions" empty-value="" :empty-label="t('txn.any')" :placeholder="t('txn.any')"/></span>
+        <CounterpartyPicker v-model="counterparty" empty-value="" :empty-label="t('txn.any')" :placeholder="t('txn.any')"/></span>
       <span class="f"><label>{{ t('txn.operationType') }}</label>
         <KindSelect v-model="operationType" table="operation_types" :empty-label="t('txn.any')"/></span>
       <span class="f"><label>{{ t('txn.kind') }}</label>

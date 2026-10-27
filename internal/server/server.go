@@ -3,7 +3,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"github.com/dv-proj/ledger-it/internal/version"
 	"io"
 	"log/slog"
 	"net/http"
@@ -20,6 +22,7 @@ import (
 // Config — параметры сборки сервера.
 type Config struct {
 	DBPath  string       // путь к файлу БД (создаётся и мигрируется при старте)
+	DB      *sql.DB      // уже открытая и мигрированная БД (тесты, БД в памяти); вместо DBPath, закрывает её вызывающий
 	Version string       // версия сборки
 	Clock   shared.Clock // nil → системные часы
 	Logger  *slog.Logger // nil → slog.Default()
@@ -31,14 +34,18 @@ func New(cfg Config) (http.Handler, io.Closer, error) {
 		cfg.Clock = shared.SystemClock{}
 	}
 	if cfg.Version == "" {
-		cfg.Version = "dev"
+		cfg.Version = version.Version
 	}
-	if cfg.DBPath == "" {
-		return nil, nil, fmt.Errorf("server: DBPath is required")
-	}
-	db, err := sqlite.Open(context.Background(), cfg.DBPath)
-	if err != nil {
-		return nil, nil, fmt.Errorf("server: %w", err)
+	db, closeDB := cfg.DB, func() error { return nil }
+	if db == nil {
+		if cfg.DBPath == "" {
+			return nil, nil, fmt.Errorf("server: DBPath or DB is required")
+		}
+		var err error
+		if db, err = sqlite.Open(context.Background(), cfg.DBPath); err != nil {
+			return nil, nil, fmt.Errorf("server: %w", err)
+		}
+		closeDB = db.Close
 	}
 	uow := sqlite.NewUnitOfWork(db)
 	qSys, qSet, qCat, qAcc := queries.NewSystem(uow), queries.NewSettings(uow), queries.NewCatalog(uow), queries.NewAccounts(uow)
@@ -61,7 +68,7 @@ func New(cfg Config) (http.Handler, io.Closer, error) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, "ok") })
-	return mux, closerFunc(db.Close), nil
+	return mux, closerFunc(closeDB), nil
 }
 
 type closerFunc func() error

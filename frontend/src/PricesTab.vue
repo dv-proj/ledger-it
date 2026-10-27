@@ -7,7 +7,7 @@ import ConvertDialog from './ConvertDialog.vue'
 import DateField from './DateField.vue'
 import {formatAmount, formatDate} from './format'
 import Icon from './Icon.vue'
-import ListPicker, {ListOption} from './ListPicker.vue'
+import CommodityPicker from './CommodityPicker.vue'
 import {commodityCode, loadAll} from './lookup'
 import PriceDialog from './PriceDialog.vue'
 import {t} from './i18n'
@@ -41,7 +41,6 @@ onMounted(load)
 watch(() => props.revision, load)
 watch([commodity, dateFrom, dateTo], load)
 
-const options = computed((): ListOption[] => (commodities.data.value ?? []).map(c => ({value: c.id, code: c.code, title: c.name})))
 const selected = computed(() => items.value.find(i => i.id === selectedId.value))
 const remove = async () => { await priceApi.delete({commodity_id: selected.value!.commodity_id, date: selected.value!.date}) }
 
@@ -60,7 +59,7 @@ async function reload() {
       <button @click="dialog = 'convert'">{{ t('price.convert') }}</button>
       <button @click="load">{{ t('toolbar.refresh') }}</button>
       <span class="sep"></span>
-      <span class="flt"><ListPicker v-model="commodity" :options="options" empty-value="" :empty-label="t('txn.any')" :placeholder="t('txn.any')"/></span>
+      <span class="flt"><CommodityPicker v-model="commodity" empty-value="" :empty-label="t('txn.any')" :placeholder="t('txn.any')"/></span>
       <span class="flt"><DateField v-model="dateFrom"/></span>
       <span class="flt"><DateField v-model="dateTo"/></span>
     </div>

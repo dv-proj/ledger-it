@@ -37,7 +37,8 @@ docs/DECISIONS.md                # decisions log
 - Money and quantities are `int64` minor units, **never float**. Rounding: half away from zero via `math/big`; int64 overflow → `OVERFLOW`.
 - Aggregates guard their invariants; fields unexported; one repository per aggregate (interface in domain, implementation in infra). Reports are read-models (`app/queries` → `infra/sqlite/readmodel`, plain SQL).
 - One SQLite transaction per command (`UnitOfWork`, `BEGIN IMMEDIATE`). Time only through `shared.Clock`.
-- Schema changes **only by new migrations**; released migrations are never edited (skill `add-migration`). Enum values are lookup tables with text PK + FK; Go constants mirror them and a test compares them with the seeded rows.
+- Schema changes **only by new migrations**; released migrations are never edited (skill `add-migration`) — единственное исключение: разовая чистка 2026-10-28 (вынос `INSERT` в код, см. DECISIONS). **Миграции содержат только схему; ни одного `INSERT INTO`**: все справочные и начальные строки (lookup-таблицы, настройки, коды системных счетов, план счетов) создаёт из кода `System.Init` на языке БД, выбранном при создании.
+- **Контроль версий:** версия схемы = `PRAGMA user_version`. Приложение не открывает БД с более новой структурой (`ErrNewerDB`, без записи в файл) — старая программа с новой БД не работает; более старую БД мигрирует. Версия приложения и схемы показывается пользователю. Enum values are lookup tables with text PK + FK; Go constants mirror them and a test compares them with the seeded rows.
 - SQLite: `modernc.org/sqlite` (no cgo), `database/sql`, hand-written SQL, no ORM. PRAGMAs `foreign_keys=ON`, `journal_mode=WAL`, `busy_timeout=5000`; `SetMaxOpenConns(1)`.
 - `RAISE(ABORT,'<CODE>')` texts are mapped by infra to domain errors with the same name; api/jsonrpc maps domain errors to the codes of TZ §5.4 with `error.data = {"name": …, "details": …}`.
 - Comments in Go code: short, in Russian or English consistently per file (prefer Russian, as in own-money). Log with `log/slog`.
@@ -55,6 +56,26 @@ docs/DECISIONS.md                # decisions log
 - `internal/demo.Build(ctx, clients)` runs the TZ §9 scenario (Init → dictionaries → accounts → operations 1–9) through the generated JSON-RPC clients and returns the created ids.
 - `go run ./cmd/ledgerd -demo -db tmp/test.ledger` (task `db:test`) creates a fresh test DB file and exits. The desktop menu «Файл → Создать тестовую базу…» does the same.
 - `internal/e2e` tests build the demo DB on a temp file and check every expected number of TZ §9; other API tests use their own temp DBs (`t.TempDir()`), never `:memory:` shared between tests.
+
+- **Тесты берут данные из тестовой БД и работают в памяти.** `internal/testdb` строит БД `demo` один раз на процесс (образ `sqlite.Serialize`; «сегодня» `testdb.Today` = 2026-11-15, месяц сценария — октябрь 2026, период закрыт, ноябрь открыт) и выдаёт каждому тесту независимую копию в памяти: `testdb.DB(t, testdb.RU|EN)`, `testdb.Server(t, lang)` (клиенты + `*sql.DB`). В `server_test` — `newDemoEnv(t)`; пустая БД в памяти (`newEnv`, `sqlite.OpenMemory(ctx, nil)`, `openTemp`) — только для проверок инициализации, миграций, триггеров и ошибок на «чистом» состоянии. `server.Config.DB` принимает готовую БД (закрывает вызывающий). Файловые БД в тестах не используются (кроме проверки отказа открыть не-SQLite файл и `demo.BuildFileAt`); работа драйвера SQLite (WAL, порча файла, перезапуск) не тестируется; миграции тестируются на БД в памяти — код `Migrate` не зависит от способа подключения. В `infra/sqlite` тесты на тестовой БД лежат во внешнем пакете `sqlite_test` (иначе цикл импортов).
+
+## Interface language (i18n)
+
+- Два языка интерфейса: `RU_ru` (по умолчанию и fallback) и `EN_us`; выбор — «Файл → Язык» и в стартовом окне (открыть/создать/создать тестовую БД). Язык хранится в `state.json` (`language`); смена языка **всегда перезапускает** приложение (все ОС).
+- Переводы только в `internal/i18n/locales/<код>.json` (плоский `"ключ": "текст"`, плейсхолдеры `{name}`), встроены в бинарь; тест `TestLocalesComplete` сверяет набор ключей с `RU_ru`. Пользовательский текст в Go и Vue **не хардкодится**. Названия пунктов языков (`RU_ru`, `EN_us`) не переводятся.
+- Язык влияет **только на интерфейс**. Данные БД (названия, описания, настройки) смена языка не меняет и не переводит.
+- Язык выбранный в диалоге создания БД определяет только начальное наполнение: настройки и «план счетов по умолчанию» (`System.Init`), а также данные тестовой БД.
+
+## UI-контролы
+
+- **Один тип значения — один контрол** (DRY): счёт, товар/валюта, контрагент, склад, вид, дата, сумма, количество и т.д. везде вводятся одним и тем же переиспользуемым компонентом; копировать разметку выбора/ввода в диалогах запрещено.
+- **Кнопка добавления в списках:** каждый контрол выбора из списка (справочник или иной редактируемый набор) содержит внизу выпадающего списка кнопку «+ Добавить» (по одной на сущность), открывающую диалог создания элемента; созданный элемент сразу выбирается в поле. Кнопка не отнимает фокус у поля поиска, действие первой кнопки — Insert. Не показывается для перечислений, не редактируемых пользователем.
+- **История команд** («Помощь → История команд»): отдельное (плавающее, не вкладка, не модальное) окно с журналом JSON-RPC — запросы и ответы, запись в конец, только чтение; кнопки «Очистить» и «Пауза/Продолжить». Журнал пишется в одном месте — клиенте `frontend/src/api`, в памяти до перезапуска (лимит записей).
+- Иконки в меню/вкладках — только монохромные символы BMP (не emoji): emoji не отображаются в GTK/WSL.
+
+## Тестовая база: описания
+
+- В тестовой БД **у каждой операции, документа, строки и записи справочника/плана счетов заполнено описание** на выбранном языке: у документа — что делает операция в целом, у строки — что делает именно эта строка. Пустых описаний в `demo.Build` быть не должно; тест `internal/e2e` проверяет это.
 
 ## Commands
 

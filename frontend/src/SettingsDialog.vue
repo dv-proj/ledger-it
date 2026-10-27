@@ -4,7 +4,9 @@ import {AccountTemplate, errorText, SettingItem, settingsApi} from './api'
 import {commodities, counterparties, warehouses} from './api/cache'
 import BaseDialog from './BaseDialog.vue'
 import FlagField from './FlagField.vue'
-import ListPicker, {ListOption} from './ListPicker.vue'
+import CommodityPicker from './CommodityPicker.vue'
+import CounterpartyPicker from './CounterpartyPicker.vue'
+import WarehousePicker from './WarehousePicker.vue'
 import {t} from './i18n'
 
 // Настройки (Settings.List / Set) и шаблоны кодов и наименований автосчетов (ListAccountTemplates /
@@ -51,12 +53,7 @@ onMounted(async () => {
   }
 })
 
-const toOptions = (list: { id: string, code: string, name: string }[]): ListOption[] => list.map(c => ({value: c.id, code: c.code, title: c.name}))
-const commodityOptions = computed(() => toOptions(commodities.data.value ?? []))
-const objectOptions = computed(() => {
-  const table = tpls.value.find(x => x.orig.purpose_kind === pvKind.value)?.orig.ref_table
-  return toOptions((table === 'warehouses' ? warehouses.data.value : counterparties.data.value) ?? [])
-})
+const objectTable = computed(() => tpls.value.find(x => x.orig.purpose_kind === pvKind.value)?.orig.ref_table)
 
 const commodityCode = (id: string) => commodities.data.value?.find(c => c.id === id)?.code ?? id
 const boolValue = (r: Row) => r.value === 'true' || r.value === '1'
@@ -138,9 +135,10 @@ async function submit() {
       <option v-for="x in tpls" :key="x.orig.purpose_kind" :value="x.orig.purpose_kind">{{ x.orig.name }}</option>
     </select>
     <label for="pv-obj">{{ t('settings.purposeObject') }}</label>
-    <ListPicker id="pv-obj" v-model="pvObject" :options="objectOptions" empty-value="0" :placeholder="t('picker.none')"/>
+    <WarehousePicker v-if="objectTable === 'warehouses'" id="pv-obj" v-model="pvObject"/>
+    <CounterpartyPicker v-else id="pv-obj" v-model="pvObject"/>
     <label for="pv-com">{{ t('account.commodity') }}</label>
-    <ListPicker id="pv-com" v-model="pvCommodity" :options="commodityOptions" empty-value="0" :placeholder="t('account.chooseCommodity')"/>
+    <CommodityPicker id="pv-com" v-model="pvCommodity"/>
     <span></span>
     <div class="pv">
       <button type="button" @click="preview">{{ t('settings.previewButton') }}</button>

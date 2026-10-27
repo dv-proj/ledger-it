@@ -19,8 +19,7 @@ type node struct {
 // Случайная последовательность из 200 вставок, перемещений, переименований и удалений (seed фиксирован)
 // сохраняет инварианты nested sets, а результат совпадает с System.RebuildTree.
 func TestRandomTreeOperations(t *testing.T) {
-	e := newEnv(t)
-	e.initRUB()
+	e := newDemoEnv(t) // начальное дерево — план счетов тестовой БД с автосчетами и группами назначения
 	rng := rand.New(rand.NewSource(20261027))
 	model := map[int64]*node{}
 	for _, a := range e.listAll() {

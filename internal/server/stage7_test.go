@@ -4,7 +4,10 @@ import (
 	"testing"
 
 	ledgerv1 "github.com/dv-proj/ledger-it/gen/ledger/v1"
+	"github.com/dv-proj/ledger-it/internal/testdb"
 )
+
+// Отчёты строятся на копии тестовой БД (internal/testdb): сентябрь/октябрь сценария закрыт, следующий месяц открыт.
 
 func tbRow(rows []*ledgerv1.TrialBalanceRow, id int64) *ledgerv1.TrialBalanceRow {
 	for _, r := range rows {
@@ -15,128 +18,129 @@ func tbRow(rows []*ledgerv1.TrialBalanceRow, id int64) *ledgerv1.TrialBalanceRow
 	return nil
 }
 
-func TestStage7TrialBalanceAndIncomeExpense(t *testing.T) {
-	b := newBooks(t)
-	salary, retained := b.byCode("INCOME|SALARY").Id, b.byCode("EQUITY|RETAINED").Id
-	b.opening(20261001, b.card, 100_000, nil)
-	must(b.manual(op(20261005), line(b.card, 50_000), line(salary, -50_000)))
-	must(b.manual(op(20261010), line(b.food, 12_000), line(b.card, -12_000)))
-	p1 := must(b.mkPeriod(20261001, 20261031))
-	must(b.mkPeriod(20261101, 20261130))
-	must(b.manual(op(20261105), line(b.card, 7_000), line(salary, -7_000)))
-	must(b.per.Close(b.ctx, &ledgerv1.ClosePeriodRequest{Id: p1.Id}))
+func (e *env) counterparty(code string) int64 {
+	e.t.Helper()
+	for _, c := range must(e.dict.ListCounterparties(e.ctx, &ledgerv1.ListCounterpartiesRequest{})).Items {
+		if c.Code == code {
+			return c.Id
+		}
+	}
+	e.t.Fatalf("counterparty %s not found", code)
+	return 0
+}
 
-	// октябрь: без closing; сумма closing_value = 0
-	tb := must(b.rep.TrialBalance(b.ctx, &ledgerv1.TrialBalanceRequest{DateFrom: 20261001, DateTo: 20261031}))
+func TestStage7TrialBalanceDemoDB(t *testing.T) {
+	e := newDemoEnv(t)
+	card, salary, retained := e.byCode("ASSET|MONEY|CARD").Id, e.byCode("INCOME|SALARY").Id, e.byCode("EQUITY|RETAINED").Id
+	req := &ledgerv1.TrialBalanceRequest{DateFrom: testdb.DateFrom, DateTo: testdb.DateTo}
+
+	// месяц сценария, без closing: сумма остатков = 0; оборот дохода виден, остаток после closing = 0
+	tb := must(e.rep.TrialBalance(e.ctx, req))
 	if tb.TotalClosingValue != 0 || tb.TotalOpeningValue != 0 {
 		t.Fatalf("totals %+v", tb)
 	}
-	if r := tbRow(tb.Rows, salary); r == nil || r.CreditValue != 50_000 || r.DebitValue != 0 || r.ClosingValue != 0 || r.IsGroup {
-		t.Fatalf("salary %+v", r) // оборот без closing, остаток после closing = 0
+	if r := tbRow(tb.Rows, salary); r == nil || r.CreditValue != 15_000_000 || r.DebitValue != 0 || r.ClosingValue != 0 || r.IsGroup {
+		t.Fatalf("salary %+v", r)
 	}
-	if r := tbRow(tb.Rows, retained); r == nil || r.ClosingValue != -38_000 || r.DebitValue != 0 {
+	if r := tbRow(tb.Rows, retained); r == nil || r.ClosingValue != -13_304_800 || r.DebitValue != 0 {
 		t.Fatalf("retained %+v", r)
 	}
-	if r := tbRow(tb.Rows, b.card); r.OpeningValue != 0 || r.DebitValue != 150_000 || r.CreditValue != 12_000 || r.ClosingValue != 138_000 {
+	if r := tbRow(tb.Rows, card); r.OpeningValue != 0 || r.ClosingValue != 15_662_000 || r.DebitValue-r.CreditValue != 15_662_000 ||
+		r.FullCode != "ASSET|MONEY|CARD" || r.DisplayCode != "ASSET:MONEY:CARD" || r.Depth != 2 {
 		t.Fatalf("card %+v", r)
 	}
-	// строки по lft, display_code с разделителем
-	if r := tbRow(tb.Rows, b.card); r.FullCode != "ASSET|MONEY|CARD" || r.DisplayCode != "ASSET:MONEY:CARD" || r.Depth != 2 {
-		t.Fatalf("card codes %+v", r)
-	}
 
-	// include_closing добавляет закрывающие обороты
-	tbc := must(b.rep.TrialBalance(b.ctx, &ledgerv1.TrialBalanceRequest{DateFrom: 20261001, DateTo: 20261031, IncludeClosing: true}))
-	if r := tbRow(tbc.Rows, salary); r.DebitValue != 50_000 || r.CreditValue != 50_000 || tbc.TotalClosingValue != 0 || tbc.TotalDebitValue != tbc.TotalCreditValue {
+	// include_closing добавляет закрывающие обороты: дебет и кредит дохода равны
+	tbc := must(e.rep.TrialBalance(e.ctx, &ledgerv1.TrialBalanceRequest{DateFrom: testdb.DateFrom, DateTo: testdb.DateTo, IncludeClosing: true}))
+	if r := tbRow(tbc.Rows, salary); r.DebitValue != 15_000_000 || r.CreditValue != 15_000_000 || tbc.TotalClosingValue != 0 || tbc.TotalDebitValue != tbc.TotalCreditValue {
 		t.Fatalf("with closing %+v", r)
 	}
 
-	// ноябрь: входящий остаток Карты, rollup групп
-	nov := must(b.rep.TrialBalance(b.ctx, &ledgerv1.TrialBalanceRequest{DateFrom: 20261101, DateTo: 20261130, RollupGroups: true}))
-	money := b.byCode("ASSET|MONEY").Id
-	if r := tbRow(nov.Rows, b.card); r.OpeningValue != 138_000 || r.DebitValue != 7_000 || r.ClosingValue != 145_000 {
-		t.Fatalf("nov card %+v", r)
+	// следующий месяц без операций: входящий остаток = исходящий месяца сценария, свёртка групп
+	nov := must(e.rep.TrialBalance(e.ctx, &ledgerv1.TrialBalanceRequest{DateFrom: testdb.NextMonth, DateTo: 20261130, RollupGroups: true}))
+	if r := tbRow(nov.Rows, card); r.OpeningValue != 15_662_000 || r.DebitValue != 0 || r.CreditValue != 0 || r.ClosingValue != 15_662_000 {
+		t.Fatalf("next month card %+v", r)
 	}
-	if g := tbRow(nov.Rows, money); g == nil || !g.IsGroup || g.ClosingValue != 145_000 || g.OpeningValue != 138_000 {
+	// деньги: карта + USD (960 000) + наличные RUB (1 000 000)
+	if g := tbRow(nov.Rows, e.byCode("ASSET|MONEY").Id); g == nil || !g.IsGroup || g.ClosingValue != 17_622_000 || g.OpeningValue != 17_622_000 {
 		t.Fatalf("money group %+v", g)
 	}
-	if g := tbRow(nov.Rows, b.byCode("ASSET").Id); g == nil || g.ClosingValue != 145_000 {
-		t.Fatalf("asset group %+v", g)
-	}
 	if nov.TotalClosingValue != 0 {
-		t.Fatalf("nov total %d", nov.TotalClosingValue)
+		t.Fatalf("next month total %d", nov.TotalClosingValue)
 	}
 	for i := 1; i < len(nov.Rows); i++ { // порядок по lft: родитель перед потомками
 		if nov.Rows[i].Depth > nov.Rows[i-1].Depth+1 {
 			t.Fatalf("order at %d", i)
 		}
 	}
-	_, err := b.rep.TrialBalance(b.ctx, &ledgerv1.TrialBalanceRequest{DateFrom: 20261105, DateTo: 20261101})
+	_, err := e.rep.TrialBalance(e.ctx, &ledgerv1.TrialBalanceRequest{DateFrom: 20261105, DateTo: 20261101})
 	wantErr(t, err, "VALIDATION")
+}
 
-	// доходы и расходы: closing не входит
-	ie := must(b.rep.IncomeExpense(b.ctx, &ledgerv1.IncomeExpenseRequest{DateFrom: 20261001, DateTo: 20261031}))
-	if len(ie.Rows) != 2 || ie.TotalIncome != -50_000 || ie.TotalExpense != 12_000 || ie.Result != 38_000 {
+func TestStage7IncomeExpenseDemoDB(t *testing.T) {
+	e := newDemoEnv(t)
+	// closing не входит в доходы и расходы
+	ie := must(e.rep.IncomeExpense(e.ctx, &ledgerv1.IncomeExpenseRequest{DateFrom: testdb.DateFrom, DateTo: testdb.DateTo}))
+	if len(ie.Rows) != 10 || ie.TotalIncome != -15_061_000 || ie.TotalExpense != 1_756_200 || ie.Result != 13_304_800 {
 		t.Fatalf("income/expense %+v", ie)
 	}
-	ier := must(b.rep.IncomeExpense(b.ctx, &ledgerv1.IncomeExpenseRequest{DateFrom: 20261001, DateTo: 20261231, RollupGroups: true}))
+	ier := must(e.rep.IncomeExpense(e.ctx, &ledgerv1.IncomeExpenseRequest{DateFrom: testdb.DateFrom, DateTo: 20261231, RollupGroups: true}))
 	var groups int
 	for _, r := range ier.Rows {
-		if r.IsGroup && r.FullCode == "INCOME" && r.Value != -57_000 {
+		if r.IsGroup && r.FullCode == "INCOME" && r.Value != -15_061_000 {
 			t.Fatalf("income group %+v", r)
 		}
 		if r.IsGroup {
 			groups++
 		}
 	}
-	if groups == 0 || ier.TotalIncome != -57_000 {
+	if groups == 0 || ier.TotalIncome != -15_061_000 {
 		t.Fatalf("rollup %+v", ier)
+	}
+	// в следующем месяце операций нет
+	if next := must(e.rep.IncomeExpense(e.ctx, &ledgerv1.IncomeExpenseRequest{DateFrom: testdb.NextMonth, DateTo: 20261130})); len(next.Rows) != 0 {
+		t.Fatalf("next month %+v", next.Rows)
 	}
 }
 
-func TestStage7ByCounterpartyAndNetWorth(t *testing.T) {
-	b := newBooks(t)
-	boss := must(b.dict.CreateCounterparty(b.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "BOSS", Name: "Босс", Kind: "employer"})).Id
-	shop := must(b.dict.CreateCounterparty(b.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "SHOP", Name: "Магазин", Kind: "shop"})).Id
-	b.opening(20261001, b.card, 100_000, nil)
-	must(b.op.Salary(b.ctx, &ledgerv1.SalaryRequest{Op: opcp(20261005, boss), ToAccountId: b.card, Amount: 50_000}))
-	// контрагент строки приоритетнее контрагента операции
-	must(b.txn.Create(b.ctx, &ledgerv1.CreateTransactionRequest{Op: opcp(20261010, boss), Postings: []*ledgerv1.PostingInput{
-		{AccountId: b.food, Qty: 12_000, CounterpartyId: shop}, {AccountId: b.card, Qty: -12_000}}}))
+func TestStage7ByCounterpartyAndNetWorthDemoDB(t *testing.T) {
+	e := newDemoEnv(t)
+	employer, ivan := e.counterparty("EMPLOYER"), e.counterparty("IVAN")
+	card, salary := e.byCode("ASSET|MONEY|CARD").Id, e.byCode("INCOME|SALARY").Id
 
-	all := must(b.rep.ByCounterparty(b.ctx, &ledgerv1.ByCounterpartyRequest{})).Rows
 	got := map[[2]int64][2]int64{}
-	for _, r := range all {
+	for _, r := range must(e.rep.ByCounterparty(e.ctx, &ledgerv1.ByCounterpartyRequest{})).Rows {
 		got[[2]int64{r.CounterpartyId, r.AccountId}] = [2]int64{r.DebitValue, r.CreditValue}
 	}
-	if len(all) != 3 || got[[2]int64{boss, b.card}] != [2]int64{50_000, 12_000} || got[[2]int64{shop, b.food}] != [2]int64{12_000, 0} ||
-		got[[2]int64{boss, b.byCode("INCOME|SALARY").Id}] != [2]int64{0, 50_000} {
-		t.Fatalf("by counterparty %+v", all)
+	if got[[2]int64{employer, card}] != [2]int64{15_000_000, 0} || got[[2]int64{employer, salary}] != [2]int64{0, 15_000_000} {
+		t.Fatalf("employer rows %+v", got)
 	}
-	if r := must(b.rep.ByCounterparty(b.ctx, &ledgerv1.ByCounterpartyRequest{CounterpartyId: shop})).Rows; len(r) != 1 {
+	// у работодателя ровно две строки; фильтр по виду контрагента и дате
+	if r := must(e.rep.ByCounterparty(e.ctx, &ledgerv1.ByCounterpartyRequest{CounterpartyId: employer})).Rows; len(r) != 2 {
 		t.Fatalf("filter by id %+v", r)
 	}
-	if r := must(b.rep.ByCounterparty(b.ctx, &ledgerv1.ByCounterpartyRequest{Kind: "employer", DateFrom: 20261006})).Rows; len(r) != 1 || r[0].CounterpartyId != boss {
-		t.Fatalf("filter by kind/date %+v", r) // с 6 октября у босса только строка Карты (расход по строке магазина)
+	if r := must(e.rep.ByCounterparty(e.ctx, &ledgerv1.ByCounterpartyRequest{Kind: "employer"})).Rows; len(r) != 2 {
+		t.Fatalf("filter by kind %+v", r)
+	}
+	if r := must(e.rep.ByCounterparty(e.ctx, &ledgerv1.ByCounterpartyRequest{CounterpartyId: employer, DateFrom: 20261002})).Rows; len(r) != 0 {
+		t.Fatalf("filter by date %+v", r) // зарплата — 1 октября
+	}
+	if r := must(e.rep.ByCounterparty(e.ctx, &ledgerv1.ByCounterpartyRequest{CounterpartyId: ivan})).Rows; len(r) == 0 {
+		t.Fatal("no rows for Ivan")
 	}
 
-	// чистая стоимость: доллары 10 000 по 96 ₽ (value 960 000), цены на дату нет → предупреждение
-	must(b.op.Exchange(b.ctx, &ledgerv1.ExchangeRequest{Op: op(20261012), FromAccountId: b.card, FromAmount: 950_000 / 10, ToAccountId: b.cash, ToAmount: 1_000}))
-	nw := must(b.rep.NetWorth(b.ctx, &ledgerv1.NetWorthRequest{}))
-	if nw.Assets != 138_000 || nw.Liabilities != 0 || nw.Net != 138_000 {
+	// чистая стоимость: активы 19 554 800, обязательства −51 250 000
+	nw := must(e.rep.NetWorth(e.ctx, &ledgerv1.NetWorthRequest{}))
+	if nw.Assets != 19_554_800 || nw.Liabilities != -51_250_000 || nw.Net != -31_695_200 {
 		t.Fatalf("book net worth %+v", nw)
 	}
-	nm := must(b.rep.NetWorth(b.ctx, &ledgerv1.NetWorthRequest{AtMarket: true}))
-	if nm.Net != 138_000 || len(nm.Warnings) != 1 {
-		t.Fatalf("market without price %+v", nm)
-	}
-	must(b.pr.Set(b.ctx, &ledgerv1.SetPriceRequest{CommodityId: b.usd, Date: 20261020, Qty: 100, Value: 9_600}))
-	nm = must(b.rep.NetWorth(b.ctx, &ledgerv1.NetWorthRequest{AtMarket: true}))
-	if len(nm.Warnings) != 0 || nm.Net != 139_000 { // 1 000 центов × 96 = 96 000 вместо 95 000
+	// курс доллара задан (переоценка = рыночная оценка), у кофе цены нет: книжная и рыночная совпадают, одно предупреждение
+	nm := must(e.rep.NetWorth(e.ctx, &ledgerv1.NetWorthRequest{AtMarket: true}))
+	if nm.Net != nw.Net || len(nm.Warnings) != 1 {
 		t.Fatalf("market %+v book %+v", nm, nw)
 	}
-	// на дату до появления цены оценка рыночная невозможна
-	if early := must(b.rep.NetWorth(b.ctx, &ledgerv1.NetWorthRequest{AsOf: 20261015, AtMarket: true})); len(early.Warnings) != 1 {
+	// на дату до появления цены доллара без оценки остаются и доллары, и кофе
+	if early := must(e.rep.NetWorth(e.ctx, &ledgerv1.NetWorthRequest{AsOf: 20261015, AtMarket: true})); len(early.Warnings) != 2 {
 		t.Fatalf("early %+v", early)
 	}
 }

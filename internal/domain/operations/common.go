@@ -12,12 +12,13 @@ type Header struct {
 	CounterpartyID shared.CounterpartyID
 	Description    shared.Description
 	IdempotencyKey shared.IdempotencyKey
+	LineMemos      []shared.Memo // примечания проводок по порядку (см. ledger.Draft.LineMemos)
 }
 
 // Draft — черновик с шапкой операции вида kind и типа op.
 func (h Header) Draft(kind shared.TransactionKind, op shared.OperationType) ledger.Draft {
 	return ledger.Draft{Date: h.Date, Kind: kind, OperationType: op, CounterpartyID: h.CounterpartyID,
-		Description: h.Description, IdempotencyKey: h.IdempotencyKey}
+		Description: h.Description, IdempotencyKey: h.IdempotencyKey, LineMemos: h.LineMemos}
 }
 
 // Env — окружение построителей: базовая валюта и поиск системных счетов.

@@ -40,6 +40,11 @@ export interface InitRequest {
   account_separator: string;
   /** Создать план счетов по умолчанию и привязать системные счета. */
   create_default_chart: boolean;
+  /**
+   * Язык начального наполнения данных: RU_ru или EN_us (пусто = RU_ru). Определяет язык плана счетов по умолчанию,
+   * примечаний и системных описаний; сохраняется в readonly-настройке data_language и далее данные не переводятся.
+   */
+  language: string;
 }
 
 /** RecalculateRequest — какие счета пересчитывать. */
@@ -163,6 +168,7 @@ export const InitRequest: MessageFns<InitRequest> = {
         : isSet(object.create_default_chart)
         ? globalThis.Boolean(object.create_default_chart)
         : false,
+      language: isSet(object.language) ? globalThis.String(object.language) : "",
     };
   },
 
@@ -185,6 +191,9 @@ export const InitRequest: MessageFns<InitRequest> = {
     }
     if (message.create_default_chart !== false) {
       obj.createDefaultChart = message.create_default_chart;
+    }
+    if (message.language !== "") {
+      obj.language = message.language;
     }
     return obj;
   },

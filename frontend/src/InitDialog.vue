@@ -1,8 +1,10 @@
 <script lang="ts" setup>
-import {ref} from 'vue'
+import {onMounted, ref} from 'vue'
+import {Language} from '../wailsjs/go/desktop/App'
 import {errorText, systemApi} from './api'
 import BaseDialog from './BaseDialog.vue'
 import FlagField from './FlagField.vue'
+import LanguageSelect from './LanguageSelect.vue'
 import {t} from './i18n'
 
 // Однократная инициализация новой БД (System.Init): базовая валюта, разделитель кодов счетов, план счетов по
@@ -17,6 +19,11 @@ const separator = ref(':')
 const chart = ref(true)
 const error = ref('')
 const busy = ref(false)
+const language = ref('')
+
+onMounted(async () => {
+  language.value = await Language()
+})
 
 async function submit() {
   busy.value = true
@@ -24,7 +31,7 @@ async function submit() {
   try {
     await systemApi.init({
       base_code: code.value, base_name: name.value, base_unit: unit.value, base_scale: Number(scale.value),
-      account_separator: separator.value, create_default_chart: chart.value,
+      account_separator: separator.value, create_default_chart: chart.value, language: language.value,
     })
     emit('done')
   } catch (e) {
@@ -39,6 +46,7 @@ async function submit() {
   <BaseDialog name="init" :title="t('init.title')" :busy="busy" :error="error" :ok-label="t('init.ok')" @ok="submit"
               @cancel="emit('close')">
     <p class="hint">{{ t('init.hint') }}</p>
+    <LanguageSelect class="hint"/>
     <label for="init-code">{{ t('init.code') }}</label>
     <input id="init-code" v-model="code" autocomplete="off"/>
     <label for="init-name">{{ t('init.name') }}</label>

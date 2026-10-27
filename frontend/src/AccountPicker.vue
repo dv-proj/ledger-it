@@ -1,5 +1,8 @@
 <script lang="ts" setup>
 import {computed, nextTick, onUnmounted, ref} from 'vue'
+import PickerAddRow from './PickerAddRow.vue'
+import QuickCreate from './QuickCreate.vue'
+import {QuickEntity} from './quickCreate'
 import {t} from './i18n'
 
 // Единое поле выбора счёта (в диалогах и в таблицах): выпадающее дерево счетов с кодом (display_code),
@@ -26,6 +29,8 @@ const props = defineProps<{
   noneLabel?: string
   compact?: boolean
   id?: string
+  // Кнопки быстрого добавления в списке; по умолчанию — «Добавить счёт».
+  create?: QuickEntity[]
 }>()
 
 const model = defineModel<string>({required: true})
@@ -109,6 +114,21 @@ function onOutside(e: MouseEvent) {
   if (!popup.value?.contains(target) && !trigger.value?.contains(target)) hide(false)
 }
 
+// Быстрое добавление счёта: диалог создания поверх текущего, новый счёт выбирается.
+const creating = ref<QuickEntity | ''>('')
+const addEntities = computed(() => props.create ?? ['account' as QuickEntity])
+
+function add(entity: QuickEntity) {
+  hide(false)
+  creating.value = entity
+}
+
+function onCreated(id: string) {
+  model.value = id
+  creating.value = ''
+  nextTick(() => trigger.value?.focus())
+}
+
 function choose(id: string) {
   model.value = id
   hide()
@@ -127,6 +147,9 @@ function onFilterKeydown(e: KeyboardEvent) {
     e.preventDefault()
     const row = rows.value[active.value]
     if (row?.selectable) choose(row.account.id)
+  } else if (e.key === 'Insert' && addEntities.value.length) {
+    e.preventDefault()
+    add(addEntities.value[0])
   } else if (e.key === 'Escape') {
     // Escape закрывает только список: до обработчика диалога на document событие не доходит.
     e.stopPropagation()
@@ -180,8 +203,11 @@ function onTriggerKeydown(e: KeyboardEvent) {
         </div>
         <div v-if="!rows.length" class="none">{{ t('picker.empty') }}</div>
       </div>
+      <PickerAddRow :entities="addEntities" @add="add"/>
     </div>
   </Teleport>
+
+  <QuickCreate v-if="creating" :entity="creating" @close="creating = ''" @created="onCreated"/>
 </template>
 
 <style scoped>

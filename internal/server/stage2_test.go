@@ -1,11 +1,9 @@
 package server_test
 
 import (
-	"database/sql"
 	"testing"
 
 	ledgerv1 "github.com/dv-proj/ledger-it/gen/ledger/v1"
-	_ "modernc.org/sqlite"
 )
 
 // books — инициализированная БД: RUB (база), USD, счета «Карта» (RUB) и «Наличные USD».
@@ -194,14 +192,9 @@ func TestStage2IntegrityAndRecalculate(t *testing.T) {
 	if is := must(b.sys.CheckIntegrity(b.ctx, &ledgerv1.Empty{})).Issues; len(is) != 0 {
 		t.Fatalf("issues %+v", is)
 	}
-	db, err := sql.Open("sqlite", "file:"+b.path+"?_pragma=busy_timeout(5000)")
-	if err != nil {
+	if _, err := b.db.Exec("UPDATE accounts SET balance_qty = balance_qty + 7 WHERE id = ?", b.card); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("UPDATE accounts SET balance_qty = balance_qty + 7 WHERE id = ?", b.card); err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
 	is := must(b.sys.CheckIntegrity(b.ctx, &ledgerv1.Empty{})).Issues
 	if len(is) != 1 || is[0].Code != "BALANCE_MISMATCH" || is[0].AccountId != b.card {
 		t.Fatalf("issues %+v", is)

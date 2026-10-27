@@ -3,20 +3,27 @@ package demo
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/dv-proj/ledger-it/internal/platform/jsonrpc"
 	"github.com/dv-proj/ledger-it/internal/server"
 )
 
-// BuildFile создаёт в path новую БД (существующий файл и -wal/-shm удаляются) и строит в ней сценарий ТЗ §9.
-// Сервер работает в процессе: запросы идут напрямую в http.Handler, сетевой порт не открывается.
-func BuildFile(ctx context.Context, path string) (err error) {
+// BuildFile создаёт тестовую БД с операциями за предыдущий месяц (относительно текущей даты).
+func BuildFile(ctx context.Context, path, language string) error {
+	return BuildFileAt(ctx, path, language, time.Now())
+}
+
+// BuildFileAt создаёт в path новую БД на языке language (существующий файл и -wal/-shm удаляются) и строит в ней сценарий ТЗ §9
+// в месяце, предшествующем месяцу now. Сервер работает в процессе: запросы идут напрямую в http.Handler, сетевой порт не открывается.
+func BuildFileAt(ctx context.Context, path, language string, now time.Time) (err error) {
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		if e := os.Remove(path + suffix); e != nil && !os.IsNotExist(e) {
 			return fmt.Errorf("demo: remove %s: %w", path+suffix, e)
@@ -35,7 +42,18 @@ func BuildFile(ctx context.Context, path string) (err error) {
 		}
 	}()
 	hc := &http.Client{Transport: handlerTransport{h}}
-	_, err = Build(ctx, NewClients(jsonrpc.NewClient("http://ledger.invalid/rpc", hc)))
+	_, err = Build(ctx, NewClients(jsonrpc.NewClient("http://ledger.invalid/rpc", hc)), language, now)
+	return err
+}
+
+// BuildDB строит сценарий в уже открытой пустой БД (например, в памяти); закрывает БД вызывающий.
+func BuildDB(ctx context.Context, db *sql.DB, language string, now time.Time) error {
+	h, _, err := server.New(server.Config{DB: db, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err != nil {
+		return fmt.Errorf("demo: %w", err)
+	}
+	hc := &http.Client{Transport: handlerTransport{h}}
+	_, err = Build(ctx, NewClients(jsonrpc.NewClient("http://ledger.invalid/rpc", hc)), language, now)
 	return err
 }
 

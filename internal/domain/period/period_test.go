@@ -27,7 +27,7 @@ func TestSeriesMonthsClamp(t *testing.T) {
 func TestClosingTransaction(t *testing.T) {
 	p, _ := New(20261001, 20261031, "")
 	p.Stored(7)
-	tx, err := ClosingTransaction(p, 1, 99, []Balance{{10, -50, -50}, {11, 12, 12}, {12, 0, 0}}, 20261031000000)
+	tx, err := ClosingTransaction(p, 1, 99, []Balance{{10, -50, -50}, {11, 12, 12}, {12, 0, 0}}, 20261031000000, ClosingTexts{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,11 +38,11 @@ func TestClosingTransaction(t *testing.T) {
 	if h := tx.Header(); h.PeriodID != 7 || h.Kind != shared.KindClosing || h.Date != 20261031 {
 		t.Fatalf("header %+v", h)
 	}
-	if tx, err := ClosingTransaction(p, 1, 99, nil, 0); tx != nil || err != nil {
+	if tx, err := ClosingTransaction(p, 1, 99, nil, 0, ClosingTexts{}); tx != nil || err != nil {
 		t.Fatalf("empty: %v %v", tx, err)
 	}
 	// доходы и расходы взаимно гасятся: строки retained не нужно
-	tx, err = ClosingTransaction(p, 1, 99, []Balance{{10, -5, -5}, {11, 5, 5}}, 0)
+	tx, err = ClosingTransaction(p, 1, 99, []Balance{{10, -5, -5}, {11, 5, 5}}, 0, ClosingTexts{})
 	if err != nil || len(tx.Postings()) != 2 {
 		t.Fatalf("netted: %v %v", tx, err)
 	}

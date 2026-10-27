@@ -23,6 +23,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/dv-proj/ledger-it/internal/desktop/appstate"
+	"github.com/dv-proj/ledger-it/internal/i18n"
 	"github.com/dv-proj/ledger-it/internal/server"
 )
 
@@ -40,16 +41,13 @@ const (
 	EventDBChanged = "db:changed"
 )
 
-// DemoBuilder создаёт тестовую БД по сценарию ТЗ §9 в новом файле path (реализует internal/demo).
-type DemoBuilder func(ctx context.Context, path string) error
+// DemoBuilder создаёт тестовую БД по сценарию ТЗ §9 на языке language в новом файле path (реализует internal/demo).
+type DemoBuilder func(ctx context.Context, path, language string) error
 
 // BuildDemo — построитель тестовой БД для пункта меню «Создать тестовую базу…».
 // TODO: подключить internal/demo.Build, когда пакет появится (main.go присваивает эту переменную);
 // пока nil, и пункт меню показывает сообщение «не реализовано».
 var BuildDemo DemoBuilder
-
-// errNotImplemented — построитель тестовой БД не подключён.
-var errNotImplemented = errors.New("создание тестовой базы пока не реализовано")
 
 // DBStatus — состояние подключения к БД для фронтенда.
 type DBStatus struct {
@@ -70,6 +68,7 @@ type App struct {
 	handler http.Handler // обработчик /rpc открытой БД; nil — БД не открыта
 	closer  io.Closer
 	status  DBStatus
+	restart bool // после закрытия окна запустить приложение заново (смена языка)
 }
 
 // New создаёт приложение, загружая сохранённое состояние из statePath.
@@ -78,6 +77,8 @@ func New(statePath string) *App {
 	if err != nil {
 		slog.Warn("load app state", "err", err)
 	}
+
+	st.Language = i18n.Normalize(st.Language)
 
 	return &App{statePath: statePath, state: st}
 }
@@ -94,6 +95,15 @@ func Run(assets fs.FS, icon []byte) error {
 
 	if err = wails.Run(a.options(assets, icon)); err != nil {
 		return fmt.Errorf("run wails: %w", err)
+	}
+
+	a.mu.Lock()
+	restart := a.restart
+	a.mu.Unlock()
+
+	// Смена языка: окно закрыто штатно (состояние сохранено, БД закрыта) — запускаем приложение заново.
+	if restart {
+		return restartProcess()
 	}
 
 	return nil
@@ -146,7 +156,7 @@ func (a *App) onStartup(ctx context.Context) {
 
 	if err := a.open(lastDB); err != nil {
 		a.mu.Lock()
-		a.status.Error = fmt.Sprintf("%s: %v", lastDB, err)
+		a.status.Error = fmt.Sprintf("%s: %s", lastDB, a.errText(err))
 		a.mu.Unlock()
 	}
 }
@@ -211,52 +221,52 @@ func (a *App) Status() DBStatus {
 // OpenDB показывает диалог выбора файла и открывает выбранную БД.
 func (a *App) OpenDB() {
 	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title:            textOpenTitle,
+		Title:            a.t("native.openTitle"),
 		DefaultDirectory: documentsDir(),
-		Filters:          dbFilters(),
+		Filters:          a.dbFilters(),
 	})
 	if err != nil || path == "" {
 		return
 	}
 
 	if err = a.open(path); err != nil {
-		a.showError(textOpenError, err)
+		a.showError("native.openError", err)
 	}
 }
 
 // CreateDB показывает диалог сохранения и создаёт в выбранном файле новую БД.
 func (a *App) CreateDB() {
-	path := a.chooseNewPath(textCreateTitle)
+	path := a.chooseNewPath(a.t("native.createTitle"))
 	if path == "" {
 		return
 	}
 
 	if err := a.open(path); err != nil {
-		a.showError(textCreateError, err)
+		a.showError("native.createError", err)
 	}
 }
 
 // CreateTestDB показывает диалог сохранения, строит в выбранном файле тестовую БД (BuildDemo) и открывает её.
 func (a *App) CreateTestDB() {
-	path := a.chooseNewPath(textDemoTitle)
+	path := a.chooseNewPath(a.t("native.demoTitle"))
 	if path == "" {
 		return
 	}
 
 	if BuildDemo == nil {
-		a.showError(textDemoError, errNotImplemented)
+		a.showError("native.demoError", errors.New(a.t("native.demoNotImplemented")))
 
 		return
 	}
 
-	if err := BuildDemo(a.ctx, path); err != nil {
-		a.showError(textDemoError, err)
+	if err := BuildDemo(a.ctx, path, a.lang()); err != nil {
+		a.showError("native.demoError", err)
 
 		return
 	}
 
 	if err := a.open(path); err != nil {
-		a.showError(textDemoError, err)
+		a.showError("native.demoError", err)
 	}
 }
 
@@ -275,7 +285,7 @@ func (a *App) CloseDB() {
 	a.mu.Unlock()
 
 	if err != nil {
-		a.showError(textCloseError, err)
+		a.showError("native.closeError", err)
 	}
 
 	a.notify()
@@ -287,7 +297,7 @@ func (a *App) chooseNewPath(title string) string {
 		Title:            title,
 		DefaultDirectory: documentsDir(),
 		DefaultFilename:  defaultDBName(),
-		Filters:          dbFilters(),
+		Filters:          a.dbFilters(),
 	})
 	if err != nil || path == "" {
 		return ""
@@ -364,11 +374,12 @@ func (a *App) notify() {
 	runtime.EventsEmit(a.ctx, EventDBChanged, st)
 }
 
-func (a *App) showError(title string, err error) {
+// showError показывает нативный диалог ошибки; titleKey — ключ перевода заголовка.
+func (a *App) showError(titleKey string, err error) {
 	_, derr := runtime.MessageDialog(a.ctx, runtime.MessageDialogOptions{
 		Type:    runtime.ErrorDialog,
-		Title:   title,
-		Message: err.Error(),
+		Title:   a.t(titleKey),
+		Message: a.errText(err),
 	})
 	if derr != nil {
 		slog.Error("show error dialog", "err", derr, "message", err)

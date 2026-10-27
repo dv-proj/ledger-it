@@ -22,6 +22,18 @@ export function DialogSize(arg1) {
   return window['go']['desktop']['App']['DialogSize'](arg1);
 }
 
+export function Language() {
+  return window['go']['desktop']['App']['Language']();
+}
+
+export function Languages() {
+  return window['go']['desktop']['App']['Languages']();
+}
+
+export function Messages() {
+  return window['go']['desktop']['App']['Messages']();
+}
+
 export function OpenDB() {
   return window['go']['desktop']['App']['OpenDB']();
 }
@@ -32,6 +44,10 @@ export function SaveColumnWidths(arg1, arg2) {
 
 export function SaveDialogSize(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['SaveDialogSize'](arg1, arg2, arg3);
+}
+
+export function SetLanguage(arg1) {
+  return window['go']['desktop']['App']['SetLanguage'](arg1);
 }
 
 export function Status() {

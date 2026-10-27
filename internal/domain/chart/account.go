@@ -177,8 +177,12 @@ func (a *Account) Rename(n shared.Name, now shared.DateTime) error {
 func (a *Account) SetNote(n shared.Note, now shared.DateTime) { a.note, a.updatedAt = n, now }
 
 // SetPurpose задаёт, меняет или снимает (пустые значения) назначение; только для групп.
+// Для автосчёта назначение неизменяемо: смена значения → IMMUTABLE (повтор того же значения допустим).
 func (a *Account) SetPurpose(k shared.PurposeKind, id shared.PurposeID, now shared.DateTime) error {
 	prevK, prevID := a.purposeKind, a.purposeID
+	if a.isAuto && (k != prevK || id != prevID) {
+		return shared.NewError(shared.NameImmutable, "назначение автосчёта нельзя менять").With("field", "purpose_kind")
+	}
 	a.purposeKind, a.purposeID = k, id
 	if err := a.validateShape(); err != nil {
 		a.purposeKind, a.purposeID = prevK, prevID

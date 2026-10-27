@@ -27,6 +27,7 @@ type Draft struct {
 	Description    shared.Description
 	IdempotencyKey shared.IdempotencyKey
 	Lines          []Line
+	LineMemos      []shared.Memo            // примечания проводок по порядку; последнее повторяется на остальные пустые
 	BalanceTo      shared.SystemAccountCode // счёт для разницы оценки; "" = разница запрещена
 	BalanceToLoss  shared.SystemAccountCode // счёт для отрицательной разницы (если отличается)
 }
@@ -144,6 +145,22 @@ func (v *valuation) balance(ctx context.Context, id shared.AccountID) (Balance, 
 
 // run вычисляет value всех строк и добавляет балансирующую строку.
 func (v *valuation) run(ctx context.Context) ([]Posting, error) {
+	ps, err := v.postings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if m := v.d.LineMemos; len(m) > 0 { // примечания шапки заполняют только пустые примечания проводок
+		for i := range ps {
+			if ps[i].Memo == "" {
+				ps[i].Memo = m[min(i, len(m)-1)]
+			}
+		}
+	}
+	return ps, nil
+}
+
+// postings строит проводки по строкам черновика.
+func (v *valuation) postings(ctx context.Context) ([]Posting, error) {
 	n := len(v.d.Lines)
 	lines := slices.Clone(v.d.Lines)
 	vals := make([]*shared.Amount, n)

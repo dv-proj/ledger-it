@@ -102,6 +102,11 @@ export interface OpBase {
   idempotency_key: string;
   /** Рассчитать и вернуть проводки без сохранения. */
   dry_run: boolean;
+  /**
+   * Примечания проводок по порядку проводок операции (включая балансирующую). Если их меньше, чем проводок,
+   * последнее примечание повторяется для остальных; явное примечание строки (memo) имеет приоритет.
+   */
+  line_memos: string[];
 }
 
 export const Empty: MessageFns<Empty> = {
@@ -347,6 +352,11 @@ export const OpBase: MessageFns<OpBase> = {
         : isSet(object.dry_run)
         ? globalThis.Boolean(object.dry_run)
         : false,
+      line_memos: globalThis.Array.isArray(object?.lineMemos)
+        ? object.lineMemos.map((e: any) => globalThis.String(e))
+        : globalThis.Array.isArray(object?.line_memos)
+        ? object.line_memos.map((e: any) => globalThis.String(e))
+        : [],
     };
   },
 
@@ -366,6 +376,9 @@ export const OpBase: MessageFns<OpBase> = {
     }
     if (message.dry_run !== false) {
       obj.dryRun = message.dry_run;
+    }
+    if (message.line_memos?.length) {
+      obj.lineMemos = message.line_memos;
     }
     return obj;
   },

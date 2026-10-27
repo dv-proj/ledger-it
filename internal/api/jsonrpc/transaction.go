@@ -32,8 +32,12 @@ func opBase(op *ledgerv1.OpBase) (commands.OpBase, error) {
 	if err != nil {
 		return commands.OpBase{}, err
 	}
+	memos := make([]shared.Memo, 0, len(op.GetLineMemos()))
+	for _, m := range op.GetLineMemos() {
+		memos = append(memos, shared.Memo(m))
+	}
 	return commands.OpBase{Header: operations.Header{Date: d, CounterpartyID: cp, Description: shared.Description(op.GetDescription()),
-		IdempotencyKey: shared.IdempotencyKey(op.GetIdempotencyKey())}, DryRun: op.GetDryRun()}, nil
+		IdempotencyKey: shared.IdempotencyKey(op.GetIdempotencyKey()), LineMemos: memos}, DryRun: op.GetDryRun()}, nil
 }
 
 func amountPtr(p *int64) *shared.Amount {

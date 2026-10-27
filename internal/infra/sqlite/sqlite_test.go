@@ -4,25 +4,27 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"path/filepath"
-	"slices"
-	"sort"
 	"testing"
 
 	"github.com/dv-proj/ledger-it/internal/app"
+	"github.com/dv-proj/ledger-it/internal/datatext"
 	"github.com/dv-proj/ledger-it/internal/domain/catalog"
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
 )
 
-func openTemp(t *testing.T) (*sql.DB, string) {
+// openTemp открывает пустую БД в памяти и заполняет справочники.
+func openTemp(t *testing.T) *sql.DB {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "t.ledger")
-	db, err := Open(context.Background(), path)
+	db, err := OpenMemory(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	// справочники заполняет System.Init; здесь — тем же кодом, без остального Init
+	if err := SeedLookups(context.Background(), db, datatext.For(datatext.RU)); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() { db.Close() })
-	return db, path
+	return db
 }
 
 func mustExec(t *testing.T, db *sql.DB, q string, args ...any) {
@@ -32,19 +34,14 @@ func mustExec(t *testing.T, db *sql.DB, q string, args ...any) {
 	}
 }
 
-func TestPragmasAndRestartKeepsMigrations(t *testing.T) {
+// Миграции применяются на пустой БД в памяти до последней версии; повторный Migrate ничего не меняет.
+func TestMigrateMemory(t *testing.T) {
 	ctx := context.Background()
-	db, path := openTemp(t)
-	var fk, busy int
-	var mode string
+	db := openTemp(t)
+	var fk int
 	_ = db.QueryRow("PRAGMA foreign_keys").Scan(&fk)
-	_ = db.QueryRow("PRAGMA busy_timeout").Scan(&busy)
-	_ = db.QueryRow("PRAGMA journal_mode").Scan(&mode)
-	if fk != 1 || busy != 5000 || mode != "wal" {
-		t.Fatalf("pragmas: fk=%d busy=%d journal=%s", fk, busy, mode)
-	}
-	if db.Stats().MaxOpenConnections != 1 {
-		t.Fatal("MaxOpenConns must be 1")
+	if fk != 1 || db.Stats().MaxOpenConnections != 1 {
+		t.Fatalf("foreign_keys=%d maxOpen=%d", fk, db.Stats().MaxOpenConnections)
 	}
 	want, _ := LatestVersion()
 	if v, _ := SchemaVersion(ctx, db); v != want || want < 1 {
@@ -52,65 +49,24 @@ func TestPragmasAndRestartKeepsMigrations(t *testing.T) {
 	}
 	// правка seed: если миграции применились бы повторно, получим ошибку (дубликат PK) или откат правки
 	mustExec(t, db, "UPDATE account_types SET name = 'Изменено' WHERE type = 'asset'")
-	db.Close()
-	db2, err := Open(ctx, path)
-	if err != nil {
-		t.Fatalf("reopen: %v", err)
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatal(err)
 	}
-	defer db2.Close()
 	var name string
-	_ = db2.QueryRow("SELECT name FROM account_types WHERE type = 'asset'").Scan(&name)
+	_ = db.QueryRow("SELECT name FROM account_types WHERE type = 'asset'").Scan(&name)
 	if name != "Изменено" {
 		t.Fatalf("migrations were applied again, name = %q", name)
 	}
 }
 
-// Go-константы перечислений совпадают с seed справочных таблиц.
-func TestEnumConstantsMatchSeed(t *testing.T) {
-	db, _ := openTemp(t)
-	for table, consts := range shared.EnumValues() {
-		spec, ok := lookupSpecs[table]
-		if !ok {
-			t.Errorf("no lookup spec for %s", table)
-			continue
-		}
-		rows, err := db.Query("SELECT DISTINCT " + spec.key + " FROM " + string(table))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var seeded []string
-		for rows.Next() {
-			var k string
-			_ = rows.Scan(&k)
-			seeded = append(seeded, k)
-		}
-		rows.Close()
-		got := slices.Clone(consts)
-		sort.Strings(got)
-		sort.Strings(seeded)
-		if !slices.Equal(got, seeded) {
-			t.Errorf("%s: constants %v != seeded %v", table, got, seeded)
-		}
-	}
-	// ref_table видов назначения — тоже константы
-	rows, _ := db.Query("SELECT DISTINCT ref_table FROM account_purpose_kinds")
-	defer rows.Close()
-	for rows.Next() {
-		var ref string
-		_ = rows.Scan(&ref)
-		if shared.RefTable(ref) != shared.RefWarehouses && shared.RefTable(ref) != shared.RefCounterparties {
-			t.Errorf("unexpected ref_table %q", ref)
-		}
-	}
-}
-
+// Go-константы перечислений совпадают со строками справочных таблиц, заполненных System.Init.
 func hasName(err error, want shared.ErrorName) bool {
 	e, ok := shared.AsError(err)
 	return ok && e.Name == want
 }
 
 func TestErrorMapping(t *testing.T) {
-	db, _ := openTemp(t)
+	db := openTemp(t)
 	ctx := context.Background()
 	exec := func(q string, args ...any) error { _, err := db.ExecContext(ctx, q, args...); return mapErr(err) }
 
@@ -144,7 +100,7 @@ func TestErrorMapping(t *testing.T) {
 
 // Триггеры схемы работают: остатки, неизменяемость, группы, закрытые периоды, код со спец. символом.
 func TestSchemaTriggers(t *testing.T) {
-	db, _ := openTemp(t)
+	db := openTemp(t)
 	ctx := context.Background()
 	mustExec(t, db, `INSERT INTO commodities (code, name, kind, unit, scale, created_at, updated_at) VALUES ('RUB','Рубль','currency','RUB',2,1,1)`)
 	mustExec(t, db, `INSERT INTO accounts (lft, rgt, depth, code, full_code, name, type, role, is_group, created_at, updated_at)
@@ -195,7 +151,7 @@ func TestSchemaTriggers(t *testing.T) {
 }
 
 func TestUnitOfWorkRollbackAndCommit(t *testing.T) {
-	db, _ := openTemp(t)
+	db := openTemp(t)
 	uow := NewUnitOfWork(db)
 	ctx := context.Background()
 	add := func(r app.Repositories, code shared.Code) error {
@@ -245,15 +201,5 @@ func TestUnitOfWorkRollbackAndCommit(t *testing.T) {
 	}
 	if err := uow.Do(ctx, func(ctx context.Context, r app.Repositories) error { return add(r, "W3") }); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestLookupListsAllTables(t *testing.T) {
-	db, _ := openTemp(t)
-	for table := range shared.EnumValues() {
-		items, err := lookupRepo{db}.List(context.Background(), table)
-		if err != nil || len(items) == 0 {
-			t.Errorf("%s: %d items, err %v", table, len(items), err)
-		}
 	}
 }

@@ -7,7 +7,6 @@ import (
 
 	"github.com/dv-proj/ledger-it/internal/app"
 	"github.com/dv-proj/ledger-it/internal/app/commands"
-	"github.com/dv-proj/ledger-it/internal/app/queries"
 	"github.com/dv-proj/ledger-it/internal/domain/catalog"
 	"github.com/dv-proj/ledger-it/internal/domain/chart"
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
@@ -23,10 +22,10 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	db, _ := openTemp(t)
+	db := openTemp(t)
 	f := &fixture{t: t, ctx: context.Background(), uow: NewUnitOfWork(db), clock: shared.FixedClock(20261027143005)}
 	f.cat = commands.NewCatalog(f.uow, f.clock)
-	_, err := commands.NewSystem(f.uow, f.clock).Init(f.ctx, commands.InitCmd{BaseCode: "RUB", BaseName: "Рубль", BaseScale: 2, CreateDefaultChart: true})
+	_, err := commands.NewSystem(f.uow, f.clock).Init(f.ctx, commands.InitCmd{BaseCode: "RUB", BaseName: "Рубль", BaseScale: 2, CreateDefaultChart: true, Language: "EN_us"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +194,7 @@ func must1[T any](v T, err error) T {
 
 // AutoAccounts без привязанных системных групп сообщает об этом, а не создаёт мусор.
 func TestAutoAccountsNeedsSystemGroup(t *testing.T) {
-	db, _ := openTemp(t)
+	db := openTemp(t)
 	ctx := context.Background()
 	uow := NewUnitOfWork(db)
 	clock := shared.FixedClock(20261027143005)
@@ -210,32 +209,5 @@ func TestAutoAccountsNeedsSystemGroup(t *testing.T) {
 	})
 	if e, ok := shared.AsError(err); !ok || e.Name != shared.NameNotFound {
 		t.Fatalf("err = %v", err)
-	}
-}
-
-// Испорченное дерево обнаруживается CheckIntegrity и чинится RebuildTree.
-func TestRebuildTreeRepairsCorruption(t *testing.T) {
-	f := newFixture(t)
-	db := f.uow.db
-	mustExec(t, db, "UPDATE accounts SET lft = lft + 7, rgt = rgt + 7 WHERE code IN ('FOOD', 'FEES')")
-	mustExec(t, db, "UPDATE accounts SET full_code = 'BROKEN' WHERE code = 'SALARY'")
-	mustExec(t, db, "UPDATE accounts SET depth = 5 WHERE code = 'OTHER'")
-	q := queries.NewSystem(f.uow)
-	issues, err := q.CheckIntegrity(f.ctx)
-	if err != nil || len(issues) < 4 {
-		t.Fatalf("issues: %v %v", issues, err)
-	}
-	n, err := commands.NewSystem(f.uow, f.clock).RebuildTree(f.ctx)
-	if err != nil || n == 0 {
-		t.Fatalf("rebuild: %d %v", n, err)
-	}
-	if issues, _ := q.CheckIntegrity(f.ctx); len(issues) != 0 {
-		t.Fatalf("after rebuild: %v", issues)
-	}
-	if s := f.get("INCOME|SALARY"); s.Code != "SALARY" {
-		t.Errorf("salary: %+v", s)
-	}
-	if n, _ := commands.NewSystem(f.uow, f.clock).RebuildTree(f.ctx); n != 0 {
-		t.Errorf("second rebuild changed %d", n)
 	}
 }

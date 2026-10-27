@@ -16,7 +16,7 @@ export type DictKind = 'commodity' | 'warehouse' | 'counterparty'
 type Item = Commodity | Warehouse | Counterparty
 
 const props = defineProps<{ kind: DictKind, item?: Item }>()
-const emit = defineEmits<{ close: [], saved: [regenerated: RegeneratedAccount[]] }>()
+const emit = defineEmits<{ close: [], saved: [regenerated: RegeneratedAccount[], id: string] }>()
 
 const it = props.item as (Commodity & Counterparty) | undefined
 const code = ref(it?.code ?? '')
@@ -43,13 +43,13 @@ async function submit() {
   error.value = ''
   try {
     let regenerated: RegeneratedAccount[] = []
-    const id = it?.id ?? '0'
+    let id = it?.id ?? '0'
     if (props.kind === 'commodity') {
       if (!it) {
-        await dictionaryApi.createCommodity({
+        id = (await dictionaryApi.createCommodity({
           code: code.value, name: name.value, kind: itemKind.value, unit: unit.value, scale: Number(scale.value),
           default_expense_account_id: expense.value, note: note.value,
-        })
+        })).id
       } else {
         regenerated = (await dictionaryApi.updateCommodity({
           id, code: diff(code.value, it.code), name: diff(name.value, it.name), kind: diff(itemKind.value, it.kind),
@@ -60,7 +60,7 @@ async function submit() {
       }
     } else if (props.kind === 'warehouse') {
       if (!it) {
-        await dictionaryApi.createWarehouse({code: code.value, name: name.value, note: note.value})
+        id = (await dictionaryApi.createWarehouse({code: code.value, name: name.value, note: note.value})).id
       } else {
         regenerated = (await dictionaryApi.updateWarehouse({
           id, code: diff(code.value, it.code), name: diff(name.value, it.name),
@@ -68,14 +68,14 @@ async function submit() {
         })).regenerated_accounts
       }
     } else if (!it) {
-      await dictionaryApi.createCounterparty({code: code.value, name: name.value, kind: itemKind.value, note: note.value})
+      id = (await dictionaryApi.createCounterparty({code: code.value, name: name.value, kind: itemKind.value, note: note.value})).id
     } else {
       regenerated = (await dictionaryApi.updateCounterparty({
         id, code: diff(code.value, it.code), name: diff(name.value, it.name), kind: diff(itemKind.value, it.kind),
         is_active: diff(active.value, it.is_active), note: diff(note.value, it.note),
       })).regenerated_accounts
     }
-    emit('saved', regenerated)
+    emit('saved', regenerated, id)
   } catch (e) {
     error.value = errorText(e)
   } finally {

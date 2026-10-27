@@ -1,7 +1,6 @@
 package server_test
 
 import (
-	"database/sql"
 	"testing"
 
 	ledgerv1 "github.com/dv-proj/ledger-it/gen/ledger/v1"
@@ -241,11 +240,7 @@ func TestStage6IntegrityChecks(t *testing.T) {
 	if is := must(b.sys.CheckIntegrity(b.ctx, &ledgerv1.Empty{})).Issues; len(is) != 0 {
 		t.Fatalf("issues %+v", is)
 	}
-	db, err := sql.Open("sqlite", "file:"+b.path+"?_pragma=busy_timeout(5000)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := b.db
 	if _, err := db.Exec("UPDATE balance_snapshots SET value = value + 1 WHERE account_id = ?", b.card); err != nil {
 		t.Fatal(err)
 	}

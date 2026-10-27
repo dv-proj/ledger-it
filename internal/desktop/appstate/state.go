@@ -40,6 +40,8 @@ type Size struct {
 // State — сохраняемое состояние приложения.
 type State struct {
 	Window Window `json:"window"`
+	// Language — код языка интерфейса (internal/i18n); пусто — язык по умолчанию. Влияет только на интерфейс, не на данные БД.
+	Language string `json:"language,omitempty"`
 	// LastDB — путь к БД, открытой при закрытии приложения; пусто, если БД была закрыта.
 	LastDB string `json:"lastDb,omitempty"`
 	// Dialogs — размеры диалогов, измененные пользователем, по имени диалога (BaseDialog name).

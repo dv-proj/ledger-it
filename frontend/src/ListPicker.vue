@@ -1,5 +1,8 @@
 <script lang="ts" setup>
 import {computed, nextTick, onUnmounted, ref} from 'vue'
+import PickerAddRow from './PickerAddRow.vue'
+import QuickCreate from './QuickCreate.vue'
+import {QuickEntity} from './quickCreate'
 import {t} from './i18n'
 
 // Основа полей выбора из плоского справочника (единицы учёта, контрагенты и т. п.): выпадающий список с кодом
@@ -12,11 +15,13 @@ export interface ListOption {
 }
 
 const props = defineProps<{
+  create?: QuickEntity[]
   options: ListOption[]
   emptyValue: string | number
   placeholder: string
   emptyLabel?: string
   id?: string
+  disabled?: boolean
 }>()
 
 const model = defineModel<string | number>({required: true})
@@ -68,6 +73,20 @@ function onOutside(e: MouseEvent) {
   if (!popup.value?.contains(target) && !trigger.value?.contains(target)) hide(false)
 }
 
+// Быстрое добавление (props.create): диалог создания поверх текущего, новый элемент выбирается.
+const creating = ref<QuickEntity | ''>('')
+
+function add(entity: QuickEntity) {
+  hide(false)
+  creating.value = entity
+}
+
+function onCreated(id: string) {
+  model.value = typeof props.emptyValue === 'number' ? Number(id) : id
+  creating.value = ''
+  nextTick(() => trigger.value?.focus())
+}
+
 function choose(value: string | number) {
   model.value = value
   hide()
@@ -87,6 +106,9 @@ function onFilterKeydown(e: KeyboardEvent) {
     e.preventDefault()
     const row = rows.value[active.value]
     if (row) choose(row.value)
+  } else if (e.key === 'Insert' && props.create?.length) {
+    e.preventDefault()
+    add(props.create[0])
   } else if (e.key === 'Escape') {
     e.stopPropagation()
     hide()
@@ -104,7 +126,8 @@ function onTriggerKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <button :id="id" ref="trigger" type="button" :class="['picker', {empty: !selected}]" @click="open ? hide() : show()"
+  <button :id="id" ref="trigger" type="button" :class="['picker', {empty: !selected}]" :disabled="disabled"
+          @click="open ? hide() : show()"
           @keydown="onTriggerKeydown">
     <template v-if="selected">
       <span class="code">{{ selected.code }}</span>
@@ -129,8 +152,11 @@ function onTriggerKeydown(e: KeyboardEvent) {
         </div>
         <div v-if="!rows.length" class="none">{{ t('picker.none') }}</div>
       </div>
+      <PickerAddRow v-if="create?.length" :entities="create" @add="add"/>
     </div>
   </Teleport>
+
+  <QuickCreate v-if="creating" :entity="creating" @close="creating = ''" @created="onCreated"/>
 </template>
 
 <style scoped>

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/dv-proj/ledger-it/internal/app"
+	"github.com/dv-proj/ledger-it/internal/datatext"
 	"github.com/dv-proj/ledger-it/internal/domain/catalog"
 	"github.com/dv-proj/ledger-it/internal/domain/chart"
 	"github.com/dv-proj/ledger-it/internal/domain/settings"
@@ -27,6 +28,7 @@ type InitCmd struct {
 	BaseScale          shared.Scale
 	Separator          shared.Separator // "" = по умолчанию
 	CreateDefaultChart bool
+	Language           shared.DataLanguage // язык начального наполнения; "" = RU_ru
 }
 
 // Init выполняет однократную инициализацию: базовая валюта, настройки, план счетов по умолчанию.
@@ -41,6 +43,18 @@ func (s *System) Init(ctx context.Context, c InitCmd) (*settings.Settings, error
 			return shared.Conflict("the system is already initialized")
 		}
 		now := s.clock.Now()
+		lang := shared.NormalizeLanguage(c.Language)
+		txt := datatext.For(string(lang))
+		// справочники и настройки заполняются здесь, а не миграциями; названия — на языке данных БД
+		if err := r.Seeder().Seed(ctx, txt); err != nil {
+			return err
+		}
+		if st, err = r.Settings().Load(ctx); err != nil {
+			return err
+		}
+		if err := st.SetLanguage(lang); err != nil {
+			return err
+		}
 		if c.Separator != "" {
 			if _, err := st.Set(shared.SettingAccountSeparator, shared.SettingValue(c.Separator)); err != nil {
 				return err
@@ -51,7 +65,7 @@ func (s *System) Init(ctx context.Context, c InitCmd) (*settings.Settings, error
 			unit = shared.Unit(c.BaseCode)
 		}
 		base, err := catalog.NewCommodity(catalog.NewCommodityParams{Code: c.BaseCode, Name: c.BaseName,
-			Kind: shared.CommodityCurrency, Unit: unit, Scale: c.BaseScale, Now: now})
+			Kind: shared.CommodityCurrency, Unit: unit, Scale: c.BaseScale, Note: shared.Note(txt.BaseNote), Now: now})
 		if err != nil {
 			return err
 		}
@@ -66,7 +80,7 @@ func (s *System) Init(ctx context.Context, c InitCmd) (*settings.Settings, error
 			return err
 		}
 		if c.CreateDefaultChart {
-			if err := createDefaultChart(ctx, r, id, st.Separator(), now); err != nil {
+			if err := createDefaultChart(ctx, r, id, st.Separator(), now, txt); err != nil {
 				return err
 			}
 		}

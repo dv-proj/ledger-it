@@ -315,9 +315,9 @@ func TestStage5AutoAccounts(t *testing.T) {
 	b.opening(20261001, b.card, 1_000_000, nil)
 	b.buy(20261002, s.home, s.coffee, 1, 100)
 
-	// первое поступление: группа Склад_HOME с назначением и лист COFFEE, оба is_auto
-	g := b.byCode("ASSET|INVENTORY|Склад_HOME")
-	leaf := b.byCode("ASSET|INVENTORY|Склад_HOME|COFFEE")
+	// первое поступление: группа Warehouse_HOME с назначением и лист COFFEE, оба is_auto
+	g := b.byCode("ASSET|INVENTORY|Warehouse_HOME")
+	leaf := b.byCode("ASSET|INVENTORY|Warehouse_HOME|COFFEE")
 	if !g.IsGroup || !g.IsAuto || g.PurposeKind != "warehouse" || g.PurposeId != s.home || g.Name != "Дом" {
 		t.Fatalf("group %+v", g)
 	}
@@ -377,7 +377,7 @@ func TestStage5AutoAccountsRegeneration(t *testing.T) {
 	b.buy(20261002, dacha, s.coffee, 1, 100)
 	b.buy(20261002, garage, s.coffee, 1, 100)
 	// группу гаража правят вручную
-	gg := b.byCode("ASSET|INVENTORY|Склад_GARAGE")
+	gg := b.byCode("ASSET|INVENTORY|Warehouse_GARAGE")
 	must(b.acc.Update(b.ctx, &ledgerv1.UpdateAccountRequest{Id: gg.Id, Code: ptr("GAR")}))
 
 	// HOME → HOUSE: группа переименована, full_code листа пересчитан
@@ -385,10 +385,10 @@ func TestStage5AutoAccountsRegeneration(t *testing.T) {
 	if len(up.RegeneratedAccounts) != 2 {
 		t.Fatalf("regenerated %+v", up.RegeneratedAccounts)
 	}
-	if got := b.get(b.inv(s.home, s.coffee)).FullCode; got != "ASSET|INVENTORY|Склад_HOUSE|COFFEE" {
+	if got := b.get(b.inv(s.home, s.coffee)).FullCode; got != "ASSET|INVENTORY|Warehouse_HOUSE|COFFEE" {
 		t.Fatalf("leaf %s", got)
 	}
-	b.byCode("ASSET|INVENTORY|Склад_HOUSE")
+	b.byCode("ASSET|INVENTORY|Warehouse_HOUSE")
 	// ручная правка не затрагивается
 	must(b.dict.UpdateWarehouse(b.ctx, &ledgerv1.UpdateWarehouseRequest{Id: garage, Code: ptr("GARAGE2")}))
 	if got := b.get(gg.Id).Code; got != "GAR" {
@@ -401,11 +401,11 @@ func TestStage5AutoAccountsRegeneration(t *testing.T) {
 	ivan := b.cp("IVAN", "Иван")
 	must(b.op.DebtGive(b.ctx, &ledgerv1.DebtRequest{Op: opcp(20261003, ivan), MoneyAccountId: b.cash, Amount: 1_000}))
 	debts := must(b.acc.List(b.ctx, &ledgerv1.ListAccountsRequest{Role: "receivable"})).Items
-	if len(debts) != 1 || debts[0].Code != "Долги_"+itoa(ivan)+"_USD" {
+	if len(debts) != 1 || debts[0].Code != "Debts_"+itoa(ivan)+"_USD" {
 		t.Fatalf("debt %+v", debts)
 	}
 	must(b.dict.UpdateCommodity(b.ctx, &ledgerv1.UpdateCommodityRequest{Id: b.usd, Code: ptr("DOLLAR")}))
-	if got := b.get(debts[0].Id).Code; got != "Долги_"+itoa(ivan)+"_DOLLAR" {
+	if got := b.get(debts[0].Id).Code; got != "Debts_"+itoa(ivan)+"_DOLLAR" {
 		t.Fatalf("debt code %s", got)
 	}
 	cu := must(b.dict.UpdateCommodity(b.ctx, &ledgerv1.UpdateCommodityRequest{Id: s.coffee, Code: ptr("ARABICA")}))
@@ -433,7 +433,7 @@ func TestStage5CodeCollision(t *testing.T) {
 	if got := b.get(b.inv(s.home, s.coffee)).Code; got != "ITEM" {
 		t.Fatalf("first %s", got)
 	}
-	if got := b.get(b.inv(s.home, tea)).FullCode; got != "ASSET|INVENTORY|Склад_HOME|ITEM_2" {
+	if got := b.get(b.inv(s.home, tea)).FullCode; got != "ASSET|INVENTORY|Warehouse_HOME|ITEM_2" {
 		t.Fatalf("second %s", got)
 	}
 }

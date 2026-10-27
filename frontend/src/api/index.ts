@@ -5,6 +5,7 @@
 // Ошибка — исключение ApiError (код JSON-RPC, имя error.data.name, сообщение сервера).
 // Данные читаются и меняются только здесь; fetch в компонентах не вызывается.
 import {hasKey, t} from '../i18n'
+import {logRpc} from '../rpcLog'
 import {AccountServiceDefinition} from './gen/ledger/v1/account'
 import {DictionaryServiceDefinition} from './gen/ledger/v1/dictionary'
 import {OperationServiceDefinition} from './gen/ledger/v1/operation'
@@ -66,6 +67,22 @@ interface RpcReply {
 
 // rpc вызывает метод JSON-RPC 2.0 с параметрами params и возвращает result.
 async function rpc(method: string, params: unknown): Promise<unknown> {
+  const at = Date.now()
+  const t0 = performance.now()
+  try {
+    const result = await call(method, params)
+    logRpc({at, method, request: params, ok: true, response: result, ms: performance.now() - t0})
+    return result
+  } catch (e) {
+    const response = e instanceof ApiError
+        ? {code: e.code, message: e.message, data: {name: e.name, details: e.details}}
+        : {message: e instanceof Error ? e.message : String(e)}
+    logRpc({at, method, request: params, ok: false, response, ms: performance.now() - t0})
+    throw e
+  }
+}
+
+async function call(method: string, params: unknown): Promise<unknown> {
   const id = ++lastId
   let r: Response
   try {

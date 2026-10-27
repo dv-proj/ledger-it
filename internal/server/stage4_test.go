@@ -167,7 +167,7 @@ func TestStage4Debts(t *testing.T) {
 	_, err := b.op.DebtGive(b.ctx, &ledgerv1.DebtRequest{Op: op(20261002), MoneyAccountId: b.card, Amount: 1})
 	wantErr(t, err, "VALIDATION") // нет контрагента
 
-	// выдача в RUB: автосчёт Долги_<id>_RUB прямо в «Мне должны»
+	// выдача в RUB: автосчёт Debts_<id>_RUB прямо в «Мне должны»
 	r := must(b.op.DebtGive(b.ctx, &ledgerv1.DebtRequest{Op: opcp(20261002, ivan), MoneyAccountId: b.card, Amount: 100_000}))
 	var rub int64
 	for _, p := range r.Transaction.Postings {
@@ -176,7 +176,7 @@ func TestStage4Debts(t *testing.T) {
 		}
 	}
 	a := must(b.acc.Get(b.ctx, &ledgerv1.IdRequest{Id: rub}))
-	if a.ParentId != recv.Id || a.Code != fmt.Sprintf("Долги_%d_RUB", ivan) || a.Name != "Иван (RUB)" || !a.IsAuto || a.Role != "receivable" || a.CounterpartyId != ivan {
+	if a.ParentId != recv.Id || a.Code != fmt.Sprintf("Debts_%d_RUB", ivan) || a.Name != "Иван (RUB)" || !a.IsAuto || a.Role != "receivable" || a.CounterpartyId != ivan {
 		t.Fatalf("auto account %+v", a)
 	}
 	wantPosting(t, r.Transaction, b.card, -100_000, -100_000)
@@ -197,7 +197,7 @@ func TestStage4Debts(t *testing.T) {
 		}
 	}
 	au := must(b.acc.Get(b.ctx, &ledgerv1.IdRequest{Id: usd}))
-	if usd == rub || au.ParentId != recv.Id || au.Code != fmt.Sprintf("Долги_%d_USD", ivan) || au.CommodityId != b.usd {
+	if usd == rub || au.ParentId != recv.Id || au.Code != fmt.Sprintf("Debts_%d_USD", ivan) || au.CommodityId != b.usd {
 		t.Fatalf("usd account %+v", au)
 	}
 	b.wantBal(rub, 120_000, 120_000)
@@ -244,7 +244,7 @@ func TestStage4Debts(t *testing.T) {
 		}
 	}
 	ad := must(b.acc.Get(b.ctx, &ledgerv1.IdRequest{Id: due}))
-	if ad.ParentId != pay.Id || ad.Role != "payable" || ad.Code != fmt.Sprintf("Долги_%d_RUB", petr) || ad.Name != "Пётр (RUB)" {
+	if ad.ParentId != pay.Id || ad.Role != "payable" || ad.Code != fmt.Sprintf("Debts_%d_RUB", petr) || ad.Name != "Пётр (RUB)" {
 		t.Fatalf("payable %+v", ad)
 	}
 	wantPosting(t, r.Transaction, b.card, 50_000, 50_000)
@@ -303,7 +303,7 @@ func TestStage4DebtAccountPlacementAndRename(t *testing.T) {
 		}
 	}
 	a := must(b.acc.Get(b.ctx, &ledgerv1.IdRequest{Id: leaf}))
-	if a.ParentId != g.Id || a.Code != fmt.Sprintf("Долги_%d_RUB", anna) {
+	if a.ParentId != g.Id || a.Code != fmt.Sprintf("Debts_%d_RUB", anna) {
 		t.Fatalf("leaf %+v", a)
 	}
 

@@ -6,8 +6,8 @@ import AmountField from './AmountField.vue'
 import {baseScale} from './api/cache'
 import BaseDialog from './BaseDialog.vue'
 import Icon from './Icon.vue'
-import ListPicker, {ListOption} from './ListPicker.vue'
-import {counterparties} from './api/cache'
+import CounterpartyPicker from './CounterpartyPicker.vue'
+import KindSelect from './KindSelect.vue'
 import {accountScale, filteredAccounts, loadAll} from './lookup'
 import OperationResult from './OperationResult.vue'
 import OpBaseBlock, {OpBaseForm} from './OpBaseBlock.vue'
@@ -41,7 +41,6 @@ const resultDry = ref(false)
 onMounted(() => loadAll().catch(e => error.value = errorText(e)))
 
 const accountList = computed(() => filteredAccounts({}))
-const cpOptions = computed((): ListOption[] => (counterparties.data.value ?? []).map(c => ({value: c.id, code: c.code, title: c.name})))
 const scaleOf = (r: Row) => (r.account_id ? accountScale(r.account_id) : 2)
 
 async function submit() {
@@ -50,7 +49,7 @@ async function submit() {
   try {
     const dry = base.dry_run
     result.value = await transactionApi.create({
-      op: {date: base.date, counterparty_id: base.counterparty_id || '0', description: base.description, idempotency_key: key, dry_run: dry},
+      op: {date: base.date, counterparty_id: base.counterparty_id || '0', description: base.description, idempotency_key: key, dry_run: dry, line_memos: []},
       kind: kind.value,
       // Полностью пустые строки таблицы отбрасываются.
       postings: rows.filter(r => r.account_id || r.qty || r.value || r.memo).map(r => ({
@@ -76,10 +75,8 @@ const finished = () => result.value !== null && !resultDry.value
     <template v-if="!finished()">
       <OpBaseBlock v-model="base"/>
       <label for="mt-kind">{{ t('txn.kind') }}</label>
-      <select id="mt-kind" v-model="kind">
-        <option value="regular">{{ t('txn.kind.regular') }}</option>
-        <option value="adjustment">{{ t('txn.kind.adjustment') }}</option>
-      </select>
+      <KindSelect id="mt-kind" v-model="kind" table="transaction_kinds" :filter="k => k.code === 'regular' || k.code === 'adjustment'"
+                  @error="error = errorText($event)"/>
       <div class="lines">
         <table>
           <thead>
@@ -97,8 +94,7 @@ const finished = () => result.value !== null && !resultDry.value
             <td class="acc"><AccountPicker v-model="r.account_id" :accounts="accountList" compact/></td>
             <td><AmountField v-model="r.qty" :scale="scaleOf(r)"/></td>
             <td><AmountField v-model="r.value" :scale="baseScale()"/></td>
-            <td><ListPicker v-model="r.counterparty_id" :options="cpOptions" empty-value="" :empty-label="t('picker.none')"
-                            :placeholder="t('picker.none')"/></td>
+            <td><CounterpartyPicker v-model="r.counterparty_id" empty-value="" :empty-label="t('picker.none')"/></td>
             <td><input v-model="r.memo" autocomplete="off"/></td>
             <td><button type="button" class="icon" @click="rows.splice(i, 1)"><Icon name="trash"/></button></td>
           </tr>

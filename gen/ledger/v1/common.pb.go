@@ -498,7 +498,10 @@ type OpBase struct {
 	// Ключ идемпотентности.
 	IdempotencyKey string `protobuf:"bytes,4,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	// Рассчитать и вернуть проводки без сохранения.
-	DryRun        bool `protobuf:"varint,5,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
+	DryRun bool `protobuf:"varint,5,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
+	// Примечания проводок по порядку проводок операции (включая балансирующую). Если их меньше, чем проводок,
+	// последнее примечание повторяется для остальных; явное примечание строки (memo) имеет приоритет.
+	LineMemos     []string `protobuf:"bytes,6,rep,name=line_memos,json=lineMemos,proto3" json:"line_memos,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -568,6 +571,13 @@ func (x *OpBase) GetDryRun() bool {
 	return false
 }
 
+func (x *OpBase) GetLineMemos() []string {
+	if x != nil {
+		return x.LineMemos
+	}
+	return nil
+}
+
 var File_ledger_v1_common_proto protoreflect.FileDescriptor
 
 const file_ledger_v1_common_proto_rawDesc = "" +
@@ -609,13 +619,15 @@ const file_ledger_v1_common_proto_rawDesc = "" +
 	"\x13TransactionResponse\x128\n" +
 	"\vtransaction\x18\x01 \x01(\v2\x16.ledger.v1.TransactionR\vtransaction\x12\x1a\n" +
 	"\bwarnings\x18\x02 \x03(\tR\bwarnings\x12\x1a\n" +
-	"\breplayed\x18\x03 \x01(\bR\breplayed\"\xa9\x01\n" +
+	"\breplayed\x18\x03 \x01(\bR\breplayed\"\xc8\x01\n" +
 	"\x06OpBase\x12\x12\n" +
 	"\x04date\x18\x01 \x01(\x05R\x04date\x12'\n" +
 	"\x0fcounterparty_id\x18\x02 \x01(\x03R\x0ecounterpartyId\x12 \n" +
 	"\vdescription\x18\x03 \x01(\tR\vdescription\x12'\n" +
 	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\x12\x17\n" +
-	"\adry_run\x18\x05 \x01(\bR\x06dryRunB5Z3github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1b\x06proto3"
+	"\adry_run\x18\x05 \x01(\bR\x06dryRun\x12\x1d\n" +
+	"\n" +
+	"line_memos\x18\x06 \x03(\tR\tlineMemosB5Z3github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1b\x06proto3"
 
 var (
 	file_ledger_v1_common_proto_rawDescOnce sync.Once

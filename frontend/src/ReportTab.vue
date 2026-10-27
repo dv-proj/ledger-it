@@ -6,7 +6,9 @@ import AccountPicker from './AccountPicker.vue'
 import DateField from './DateField.vue'
 import FlagField from './FlagField.vue'
 import KindSelect from './KindSelect.vue'
-import ListPicker, {ListOption} from './ListPicker.vue'
+import CommodityPicker from './CommodityPicker.vue'
+import CounterpartyPicker from './CounterpartyPicker.vue'
+import WarehousePicker from './WarehousePicker.vue'
 import {accountScale, filteredAccounts, loadAll} from './lookup'
 import {formatAmount} from './format'
 import {reportById, ReportResult} from './reports'
@@ -58,7 +60,6 @@ async function run() {
   }
 }
 
-const toOptions = (list: { id: string, code: string, name: string }[] | undefined): ListOption[] => (list ?? []).map(c => ({value: c.id, code: c.code, title: c.name}))
 const accountList = computed(() => filteredAccounts({}))
 </script>
 
@@ -70,12 +71,12 @@ const accountList = computed(() => filteredAccounts({}))
         <DateField v-if="p.type === 'date'" v-model="params[p.key]"/>
         <AccountPicker v-else-if="p.type === 'account'" v-model="params[p.key]" :accounts="accountList"/>
         <FlagField v-else-if="p.type === 'flag'" v-model="params[p.key]" :label="t(p.label)"/>
-        <ListPicker v-else-if="p.type === 'warehouse'" v-model="params[p.key]" :options="toOptions(warehouses.data.value)"
-                    empty-value="" :empty-label="t('txn.any')" :placeholder="t('txn.any')"/>
-        <ListPicker v-else-if="p.type === 'counterparty'" v-model="params[p.key]" :options="toOptions(counterparties.data.value)"
-                    empty-value="" :empty-label="t('txn.any')" :placeholder="t('txn.any')"/>
-        <ListPicker v-else-if="p.type === 'commodity'" v-model="params[p.key]" :options="toOptions(commodities.data.value)"
-                    empty-value="" :empty-label="t('txn.any')" :placeholder="t('txn.any')"/>
+        <WarehousePicker v-else-if="p.type === 'warehouse'" v-model="params[p.key]" empty-value=""
+                         :empty-label="t('txn.any')" :placeholder="t('txn.any')"/>
+        <CounterpartyPicker v-else-if="p.type === 'counterparty'" v-model="params[p.key]" empty-value=""
+                            :empty-label="t('txn.any')" :placeholder="t('txn.any')"/>
+        <CommodityPicker v-else-if="p.type === 'commodity'" v-model="params[p.key]" empty-value=""
+                         :empty-label="t('txn.any')" :placeholder="t('txn.any')"/>
         <KindSelect v-else-if="p.type === 'commodity_kind'" v-model="params[p.key]" table="commodity_kinds" :empty-label="t('txn.any')"/>
         <KindSelect v-else-if="p.type === 'counterparty_kind'" v-model="params[p.key]" table="counterparty_kinds" :empty-label="t('txn.any')"/>
       </span>

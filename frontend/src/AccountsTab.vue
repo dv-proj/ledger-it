@@ -10,6 +10,7 @@ import {formatAmount} from './format'
 import Icon from './Icon.vue'
 import MoveAccountDialog from './MoveAccountDialog.vue'
 import {t} from './i18n'
+import {applyTreeDefaults, collapsedIds} from './treeState'
 
 // Вкладка «План счетов»: дерево счетов (Account.Tree) с отступом по depth, сворачиванием групп, остатками
 // количества (по scale единицы учёта) и стоимости (по scale базовой валюты). Фильтры «закрытые» и «пустые
@@ -21,7 +22,7 @@ const nodes = ref<AccountTreeNode[]>([])
 const error = ref('')
 const loaded = ref(false)
 const selectedId = ref('')
-const collapsed = ref(new Set<string>())
+const collapsed = collapsedIds
 const showClosed = ref(false)
 const hideEmptyAuto = ref(true)
 
@@ -33,6 +34,7 @@ async function load() {
   try {
     await Promise.all([loadRefs(), kinds('account_types').get(), kinds('account_roles').get()])
     nodes.value = (await accountApi.tree({root_id: '0', max_depth: 0})).nodes
+    applyTreeDefaults(nodes.value.map(n => ({id: n.account!.id, depth: n.account!.depth, isGroup: n.account!.is_group})))
   } catch (e) {
     error.value = errorText(e)
   } finally {

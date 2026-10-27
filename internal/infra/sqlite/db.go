@@ -1,11 +1,16 @@
 package sqlite
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"embed"
+	"encoding/binary"
+	"errors"
 	"fmt"
+	"io"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,9 +21,49 @@ import (
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
+// ErrNewerDB — БД создана более новой версией программы (PRAGMA user_version больше числа встроенных миграций).
+// Старая программа не открывает такую БД: не мигрирует и ничего не пишет.
+var ErrNewerDB = errors.New("база создана более новой версией программы")
+
+// ErrNotLedgerDB — файл не является базой SQLite.
+var ErrNotLedgerDB = errors.New("файл не является базой данных Legder It")
+
+// sqliteMagic — заголовок файла SQLite; user_version лежит в заголовке по смещению 60 (big-endian).
+var sqliteMagic = []byte("SQLite format 3\x00")
+
+// precheckFile читает заголовок существующего непустого файла до открытия драйвером (PRAGMA journal_mode
+// на открытии уже пишет в файл), отсекает не-SQLite файлы и БД новее поддерживаемой версии.
+// Окончательная проверка — в MigrateTo (учитывает WAL).
+func precheckFile(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil //nolint:nilerr // нет файла — будет создан; прочие ошибки поймает драйвер
+	}
+	defer f.Close()
+	hdr := make([]byte, 64)
+	n, err := io.ReadFull(f, hdr)
+	if n == 0 {
+		return nil // пустой файл — новая БД
+	}
+	if err != nil || !bytes.HasPrefix(hdr, sqliteMagic) {
+		return ErrNotLedgerDB
+	}
+	latest, err := LatestVersion()
+	if err != nil {
+		return err
+	}
+	if v := int(binary.BigEndian.Uint32(hdr[60:64])); v > latest {
+		return fmt.Errorf("%w: schema version %d, supported %d", ErrNewerDB, v, latest)
+	}
+	return nil
+}
+
 // Open открывает файл БД с нужными PRAGMA (foreign_keys, WAL, busy_timeout) и одним соединением,
 // затем применяет недостающие миграции.
 func Open(ctx context.Context, path string) (*sql.DB, error) {
+	if err := precheckFile(path); err != nil {
+		return nil, err
+	}
 	q := url.Values{}
 	for _, p := range []string{"foreign_keys(1)", "journal_mode(WAL)", "busy_timeout(5000)"} {
 		q.Add("_pragma", p)
@@ -92,6 +137,9 @@ func MigrateTo(ctx context.Context, db *sql.DB, target int) error {
 	cur, err := SchemaVersion(ctx, db)
 	if err != nil {
 		return err
+	}
+	if cur > len(ms) {
+		return fmt.Errorf("%w: schema version %d, supported %d", ErrNewerDB, cur, len(ms))
 	}
 	for _, m := range ms {
 		if m.version <= cur || m.version > target {

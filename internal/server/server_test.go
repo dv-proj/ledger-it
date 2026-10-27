@@ -8,19 +8,24 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	ledgerv1 "github.com/dv-proj/ledger-it/gen/ledger/v1"
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
+	"github.com/dv-proj/ledger-it/internal/infra/sqlite"
 	"github.com/dv-proj/ledger-it/internal/platform/jsonrpc"
 	"github.com/dv-proj/ledger-it/internal/server"
 )
 
 func newTS(t *testing.T) *httptest.Server {
 	t.Helper()
-	h, closer, err := server.New(server.Config{DBPath: filepath.Join(t.TempDir(), "test.ledger"), Version: "test", Clock: shared.FixedClock(20261027143005),
+	db, err := sqlite.OpenMemory(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	h, closer, err := server.New(server.Config{DB: db, Version: "test", Clock: shared.FixedClock(20261027143005),
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)

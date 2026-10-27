@@ -53,6 +53,9 @@ message InitRequest {
   string account_separator = 5;
   // Создать план счетов по умолчанию и привязать системные счета.
   bool create_default_chart = 6;
+  // Язык начального наполнения данных: RU_ru или EN_us (пусто = RU_ru). Определяет язык плана счетов по умолчанию,
+  // примечаний и системных описаний; сохраняется в readonly-настройке data_language и далее данные не переводятся.
+  string language = 7;
 }
 
 // RecalculateRequest — какие счета пересчитывать.

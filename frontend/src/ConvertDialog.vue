@@ -6,7 +6,7 @@ import AmountField from './AmountField.vue'
 import BaseDialog from './BaseDialog.vue'
 import DateField from './DateField.vue'
 import {formatAmount, formatDate, today} from './format'
-import ListPicker, {ListOption} from './ListPicker.vue'
+import CommodityPicker from './CommodityPicker.vue'
 import {loadAll} from './lookup'
 import {t} from './i18n'
 
@@ -22,7 +22,6 @@ const error = ref('')
 const busy = ref(false)
 
 onMounted(() => loadAll().catch(e => error.value = errorText(e)))
-const options = computed((): ListOption[] => (commodities.data.value ?? []).map(c => ({value: c.id, code: c.code, title: c.name})))
 
 async function submit() {
   busy.value = true
@@ -44,7 +43,7 @@ async function submit() {
   <BaseDialog name="price-convert" icon="prices" :title="t('price.convert')" :busy="busy" :error="error" :ok-label="t('price.calc')"
               @ok="submit" @cancel="emit('close')">
     <label for="cv-com">{{ t('account.commodity') }}</label>
-    <ListPicker id="cv-com" v-model="commodity" :options="options" empty-value="" :placeholder="t('account.chooseCommodity')"/>
+    <CommodityPicker id="cv-com" v-model="commodity" empty-value=""/>
     <label for="cv-qty">{{ t('account.qty') }}</label>
     <AmountField id="cv-qty" v-model="qty" :scale="scaleOf(commodity)"/>
     <label for="cv-date">{{ t('price.onDate') }}</label>

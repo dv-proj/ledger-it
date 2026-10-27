@@ -2,9 +2,9 @@ package commands
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/dv-proj/ledger-it/internal/app"
+	"github.com/dv-proj/ledger-it/internal/datatext"
 	"github.com/dv-proj/ledger-it/internal/domain/ledger"
 	"github.com/dv-proj/ledger-it/internal/domain/operations"
 	"github.com/dv-proj/ledger-it/internal/domain/settings"
@@ -162,7 +162,7 @@ func (s *Transactions) Reverse(ctx context.Context, c ReverseCmd) (ledger.Result
 			c.Date = now.Date()
 		}
 		if c.Description == "" {
-			c.Description = shared.Description(fmt.Sprintf("Сторно #%d", c.ID))
+			c.Description = shared.Description(datatext.For(string(st.Language())).ReversalText(int64(c.ID)))
 		}
 		_, base := engine(st, now)
 		rt, err := t.Reversal(ledger.ReversalParams{Date: c.Date, Description: c.Description, IdempotencyKey: c.IdempotencyKey, Now: now}, base)

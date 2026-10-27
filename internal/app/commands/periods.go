@@ -2,9 +2,9 @@ package commands
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/dv-proj/ledger-it/internal/app"
+	"github.com/dv-proj/ledger-it/internal/datatext"
 	"github.com/dv-proj/ledger-it/internal/domain/ledger"
 	"github.com/dv-proj/ledger-it/internal/domain/operations"
 	"github.com/dv-proj/ledger-it/internal/domain/period"
@@ -115,8 +115,10 @@ func (s *Periods) Close(ctx context.Context, id shared.PeriodID, revalue bool) (
 			return err
 		}
 		to := p.Snapshot().DateTo
+		txt := datatext.For(string(st.Language()))
 		if revalue { // 3.
-			b := OpBase{Header: operations.Header{Date: to, Description: shared.Description(fmt.Sprintf("Переоценка при закрытии периода %d", to))}}
+			b := OpBase{Header: operations.Header{Date: to, Description: shared.Description(txt.RevalueText(int32(to))),
+				LineMemos: []shared.Memo{shared.Memo(txt.RevalueMemo)}}}
 			rr, err := s.ops.postTx(ctx, r, b, revalueAllBuilder(b, nil, nil))
 			if err != nil {
 				return err
@@ -132,7 +134,8 @@ func (s *Periods) Close(ctx context.Context, id shared.PeriodID, revalue bool) (
 		if err != nil {
 			return err
 		}
-		ct, err := period.ClosingTransaction(p, base, ret, bals, s.clock.Now())
+		ct, err := period.ClosingTransaction(p, base, ret, bals, s.clock.Now(), period.ClosingTexts{
+			Description: shared.Description(txt.Closing), ZeroMemo: shared.Memo(txt.ClosingZero), ResultMemo: shared.Memo(txt.ClosingResult)})
 		if err != nil {
 			return err
 		}

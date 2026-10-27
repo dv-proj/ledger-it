@@ -5,6 +5,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	appversion "github.com/dv-proj/ledger-it/internal/version"
 	"log/slog"
 	"net/http"
 	"os"
@@ -13,11 +14,12 @@ import (
 	"time"
 
 	"github.com/dv-proj/ledger-it/internal/demo"
+	"github.com/dv-proj/ledger-it/internal/i18n"
 	"github.com/dv-proj/ledger-it/internal/server"
 )
 
-// version задаётся через -ldflags "-X main.version=...".
-var version = "dev"
+// version — версия сборки (internal/version, задаётся через -ldflags).
+var version = appversion.Version
 
 func main() {
 	if err := run(); err != nil {
@@ -37,10 +39,11 @@ func run() error {
 	db := flag.String("db", envOr("LEDGER_DB", "./ledger.db"), "путь к файлу БД (LEDGER_DB)")
 	addr := flag.String("addr", envOr("LEDGER_ADDR", "127.0.0.1:8080"), "адрес сервера (LEDGER_ADDR)")
 	buildDemo := flag.Bool("demo", false, "создать тестовую БД и выйти")
+	lang := flag.String("lang", i18n.Default, "язык данных тестовой БД с -demo: RU_ru или EN_us")
 	flag.Parse()
 
 	if *buildDemo {
-		if err := demo.BuildFile(context.Background(), *db); err != nil {
+		if err := demo.BuildFile(context.Background(), *db, *lang); err != nil {
 			return err //nolint:wrapcheck // уже содержит контекст
 		}
 		slog.Info("test database created", "db", *db)

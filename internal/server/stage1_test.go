@@ -2,19 +2,21 @@ package server_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	ledgerv1 "github.com/dv-proj/ledger-it/gen/ledger/v1"
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
+	"github.com/dv-proj/ledger-it/internal/infra/sqlite"
 	"github.com/dv-proj/ledger-it/internal/platform/jsonrpc"
 	"github.com/dv-proj/ledger-it/internal/server"
+	"github.com/dv-proj/ledger-it/internal/testdb"
 )
 
 // env — сервер на временной БД и сгенерированные клиенты.
@@ -30,13 +32,28 @@ type env struct {
 	pr   *ledgerv1.PriceServiceClient
 	rep  *ledgerv1.ReportServiceClient
 	per  *ledgerv1.PeriodServiceClient
-	path string // файл БД (для прямой порчи данных в тестах)
+	db   *sql.DB // БД в памяти (для прямой правки данных в тестах целостности)
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "s1.ledger")
-	h, closer, err := server.New(server.Config{DBPath: path, Version: "test",
+	db, err := sqlite.OpenMemory(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return envAt(t, db)
+}
+
+// newDemoEnv — сервер на копии тестовой БД (internal/testdb, данные EN_us; «сегодня» — testdb.Today).
+func newDemoEnv(t *testing.T) *env {
+	t.Helper()
+	return envAt(t, testdb.DB(t, testdb.EN))
+}
+
+func envAt(t *testing.T, db *sql.DB) *env {
+	t.Helper()
+	h, closer, err := server.New(server.Config{DB: db, Version: "test",
 		Clock: shared.FixedClock(20261027143005), Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
@@ -47,13 +64,13 @@ func newEnv(t *testing.T) *env {
 	c := jsonrpc.NewClient(ts.URL+"/rpc", ts.Client())
 	return &env{t, context.Background(), ledgerv1.NewSystemServiceClient(c), ledgerv1.NewSettingsServiceClient(c),
 		ledgerv1.NewDictionaryServiceClient(c), ledgerv1.NewAccountServiceClient(c), ledgerv1.NewTransactionServiceClient(c),
-		ledgerv1.NewOperationServiceClient(c), ledgerv1.NewPriceServiceClient(c), ledgerv1.NewReportServiceClient(c), ledgerv1.NewPeriodServiceClient(c), path}
+		ledgerv1.NewOperationServiceClient(c), ledgerv1.NewPriceServiceClient(c), ledgerv1.NewReportServiceClient(c), ledgerv1.NewPeriodServiceClient(c), db}
 }
 
 // initRUB инициализирует систему с планом по умолчанию.
 func (e *env) initRUB() {
 	e.t.Helper()
-	if _, err := e.sys.Init(e.ctx, &ledgerv1.InitRequest{BaseCode: "RUB", BaseName: "Рубль", BaseUnit: "RUB", BaseScale: 2, CreateDefaultChart: true}); err != nil {
+	if _, err := e.sys.Init(e.ctx, &ledgerv1.InitRequest{BaseCode: "RUB", BaseName: "Рубль", BaseUnit: "RUB", BaseScale: 2, CreateDefaultChart: true, Language: "EN_us"}); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -113,13 +130,11 @@ func TestNotInitializedGate(t *testing.T) {
 		t.Errorf("schema_version = %d", v.SchemaVersion)
 	}
 	must(e.sys.Ping(e.ctx, &ledgerv1.Empty{}))
-	if l := must(e.set.List(e.ctx, &ledgerv1.Empty{})); len(l.Items) != 3 {
+	// справочники и настройки заполняет Init: до него пусто
+	if l := must(e.set.List(e.ctx, &ledgerv1.Empty{})); len(l.Items) != 0 {
 		t.Errorf("settings: %d", len(l.Items))
 	}
-	if g := must(e.set.Get(e.ctx, &ledgerv1.GetSettingRequest{Key: "account_separator"})); g.Value != ":" || g.DefaultValue != ":" {
-		t.Errorf("get: %+v", g)
-	}
-	if k := must(e.dict.ListKinds(e.ctx, &ledgerv1.ListKindsRequest{Table: "account_types"})); len(k.Items) != 5 {
+	if k := must(e.dict.ListKinds(e.ctx, &ledgerv1.ListKindsRequest{Table: "account_types"})); len(k.Items) != 0 {
 		t.Errorf("kinds: %d", len(k.Items))
 	}
 	// запрещено до Init
@@ -142,7 +157,7 @@ func TestNotInitializedGate(t *testing.T) {
 func TestInitCreatesDefaultChart(t *testing.T) {
 	e := newEnv(t)
 	// неудачный Init откатывается целиком
-	_, err := e.sys.Init(e.ctx, &ledgerv1.InitRequest{BaseCode: "RUB", BaseName: "Рубль", AccountSeparator: "|", CreateDefaultChart: true})
+	_, err := e.sys.Init(e.ctx, &ledgerv1.InitRequest{BaseCode: "RUB", BaseName: "Рубль", AccountSeparator: "|", CreateDefaultChart: true, Language: "EN_us"})
 	wantErr(t, err, "INVALID_SEPARATOR")
 	_, err = e.sys.Init(e.ctx, &ledgerv1.InitRequest{BaseCode: "", BaseName: "Рубль"})
 	wantErr(t, err, "INVALID_CODE")
@@ -154,7 +169,7 @@ func TestInitCreatesDefaultChart(t *testing.T) {
 		}
 	}
 
-	res := must(e.sys.Init(e.ctx, &ledgerv1.InitRequest{BaseCode: "RUB", BaseName: "Рубль", BaseUnit: "₽", BaseScale: 2, CreateDefaultChart: true}))
+	res := must(e.sys.Init(e.ctx, &ledgerv1.InitRequest{BaseCode: "RUB", BaseName: "Рубль", BaseUnit: "₽", BaseScale: 2, CreateDefaultChart: true, Language: "EN_us"}))
 	vals := map[string]string{}
 	for _, it := range res.Items {
 		vals[it.Key] = it.Value
@@ -330,7 +345,7 @@ func TestSeparatorRules(t *testing.T) {
 		_, err := e.set.Set(e.ctx, &ledgerv1.SetSettingRequest{Key: "account_separator", Value: bad})
 		wantErr(t, err, "INVALID_SEPARATOR")
 	}
-	// символ встречается в кодах счетов (REVAL_LOSS) и в шаблонах (Склад_{code})
+	// символ встречается в кодах счетов (REVAL_LOSS) и в шаблонах (Warehouse_{code})
 	_, err := e.set.Set(e.ctx, &ledgerv1.SetSettingRequest{Key: "account_separator", Value: "_"})
 	wantErr(t, err, "INVALID_SEPARATOR")
 	_, err = e.set.Set(e.ctx, &ledgerv1.SetSettingRequest{Key: "base_commodity_id", Value: "5"})
@@ -559,15 +574,15 @@ func TestAccountTemplates(t *testing.T) {
 	ivan := must(e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "IVAN", Name: "Иван", Kind: "person"}))
 
 	if l := must(e.set.ListAccountTemplates(e.ctx, &ledgerv1.Empty{})); len(l.Items) != 3 || l.Items[0].PurposeKind != "warehouse" ||
-		l.Items[0].GroupCodeTemplate != "Склад_{code}" || l.Items[1].GroupCodeTemplate != "" || l.Items[1].ParentSystemCode != "group_receivable" {
+		l.Items[0].GroupCodeTemplate != "Warehouse_{code}" || l.Items[1].GroupCodeTemplate != "" || l.Items[1].ParentSystemCode != "group_receivable" {
 		t.Errorf("templates: %+v", l.Items)
 	}
 	p := must(e.set.PreviewAccountCode(e.ctx, &ledgerv1.PreviewAccountCodeRequest{PurposeKind: "warehouse", PurposeId: home.Id, CommodityId: coffee.Id}))
-	if p.GroupCode != "Склад_HOME" || p.GroupName != "Дом" || p.ItemCode != "COFFEE" || p.ItemName != "Кофе в зёрнах" {
+	if p.GroupCode != "Warehouse_HOME" || p.GroupName != "Дом" || p.ItemCode != "COFFEE" || p.ItemName != "Кофе в зёрнах" {
 		t.Errorf("preview warehouse: %+v", p)
 	}
 	p = must(e.set.PreviewAccountCode(e.ctx, &ledgerv1.PreviewAccountCodeRequest{PurposeKind: "debtor", PurposeId: ivan.Id, CommodityId: 1}))
-	if p.GroupCode != "" || p.GroupName != "" || p.ItemCode != fmt.Sprintf("Долги_%d_RUB", ivan.Id) || p.ItemName != "Иван (RUB)" {
+	if p.GroupCode != "" || p.GroupName != "" || p.ItemCode != fmt.Sprintf("Debts_%d_RUB", ivan.Id) || p.ItemName != "Иван (RUB)" {
 		t.Errorf("preview debtor: %+v", p)
 	}
 	_, err := e.set.PreviewAccountCode(e.ctx, &ledgerv1.PreviewAccountCodeRequest{PurposeKind: "warehouse", PurposeId: 99, CommodityId: 1})
@@ -611,14 +626,15 @@ func TestAccountTemplates(t *testing.T) {
 	_, err = e.set.SetAccountTemplates(e.ctx, &ledgerv1.SetAccountTemplatesRequest{PurposeKind: "nope"})
 	wantErr(t, err, "NOT_FOUND")
 	// вернуть группу
-	must(e.set.SetAccountTemplates(e.ctx, &ledgerv1.SetAccountTemplatesRequest{PurposeKind: "warehouse", GroupCodeTemplate: ptr("Склад_{code}"), GroupNameTemplate: ptr("{name}")}))
+	must(e.set.SetAccountTemplates(e.ctx, &ledgerv1.SetAccountTemplatesRequest{PurposeKind: "warehouse", GroupCodeTemplate: ptr("Warehouse_{code}"), GroupNameTemplate: ptr("{name}")}))
 }
 
 func TestListKinds(t *testing.T) {
 	e := newEnv(t)
+	e.initRUB() // справочники заполняет Init
 	for table, n := range map[string]int{"account_types": 5, "account_roles": 18, "account_purpose_kinds": 3, "commodity_kinds": 5,
 		"counterparty_kinds": 7, "transaction_kinds": 6, "operation_types": 25, "period_statuses": 3, "system_account_codes": 27,
-		"setting_keys": 3, "setting_value_types": 7} {
+		"setting_keys": 4, "setting_value_types": 7} {
 		r := must(e.dict.ListKinds(e.ctx, &ledgerv1.ListKindsRequest{Table: table}))
 		if len(r.Items) != n {
 			t.Errorf("%s: %d items, want %d", table, len(r.Items), n)

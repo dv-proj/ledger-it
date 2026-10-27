@@ -1,48 +1,14 @@
 package desktop
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
-)
 
-// Тексты нативных диалогов и меню (интерфейс только русский, docs/DECISIONS.md); тексты окна — в frontend/src/locales/ru.ts.
-const (
-	textMenuFile       = "Файл"
-	textMenuCreate     = "Создать базу…"
-	textMenuOpen       = "Открыть базу…"
-	textMenuClose      = "Закрыть базу"
-	textMenuCreateTest = "Создать тестовую базу…"
-	textMenuQuit       = "Выход"
-	textMenuSettings   = "Настройки…"
-
-	textMenuOps            = "Операции"
-	textMenuManual         = "Ручная операция…"
-	textMenuAccounting     = "Учёт"
-	textMenuPrices         = "Цены"
-	textMenuPeriods        = "Периоды"
-	textMenuReports        = "Отчёты"
-	textMenuDicts          = "Справочники"
-	textMenuCommodities    = "Товары и валюты"
-	textMenuWarehouses     = "Склады"
-	textMenuCounterparties = "Контрагенты"
-	textMenuKinds          = "Значения перечислений"
-	textMenuHelp           = "Помощь"
-	textMenuAbout          = "О программе"
-
-	textOpenTitle   = "Открыть базу"
-	textCreateTitle = "Создать базу"
-	textDemoTitle   = "Создать тестовую базу"
-
-	textOpenError   = "Не удалось открыть базу"
-	textCreateError = "Не удалось создать базу"
-	textDemoError   = "Не удалось создать тестовую базу"
-	textCloseError  = "Не удалось закрыть базу"
-
-	textFilterDB  = "База Legder It (*.ledger)"
-	textFilterAll = "Все файлы (*)"
+	"github.com/dv-proj/ledger-it/internal/infra/sqlite"
 )
 
 // dbExt — расширение файлов БД.
@@ -62,9 +28,22 @@ func defaultDBName() string {
 	return appTitle + " " + time.Now().Format(time.DateOnly) + dbExt
 }
 
-func dbFilters() []runtime.FileFilter {
+// dbFilters — фильтры файловых диалогов на текущем языке интерфейса.
+func (a *App) dbFilters() []runtime.FileFilter {
 	return []runtime.FileFilter{
-		{DisplayName: textFilterDB, Pattern: "*" + dbExt},
-		{DisplayName: textFilterAll, Pattern: "*"},
+		{DisplayName: a.t("native.filterDB"), Pattern: "*" + dbExt},
+		{DisplayName: a.t("native.filterAll"), Pattern: "*"},
 	}
+}
+
+// errText — локализованный текст ошибки открытия БД; прочие ошибки — как есть.
+func (a *App) errText(err error) string {
+	switch {
+	case errors.Is(err, sqlite.ErrNewerDB):
+		return a.t("error.newerDb")
+	case errors.Is(err, sqlite.ErrNotLedgerDB):
+		return a.t("error.notLedgerDb")
+	}
+
+	return err.Error()
 }

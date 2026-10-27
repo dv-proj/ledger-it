@@ -1,12 +1,13 @@
 <script lang="ts" setup>
 import {computed} from 'vue'
-import {baseScale, commodities, scaleOf, warehouses} from './api/cache'
+import {baseScale, scaleOf} from './api/cache'
 import AccountPicker from './AccountPicker.vue'
 import AmountField from './AmountField.vue'
 import FlagField from './FlagField.vue'
-import ListPicker, {ListOption} from './ListPicker.vue'
+import CommodityPicker from './CommodityPicker.vue'
+import CounterpartyPicker from './CounterpartyPicker.vue'
+import WarehousePicker from './WarehousePicker.vue'
 import {accountOf, accountScale, filteredAccounts} from './lookup'
-import {counterparties} from './api/cache'
 import type {Field} from './operations'
 import {t} from './i18n'
 
@@ -39,19 +40,21 @@ const accountList = computed(() => {
   }
   return filteredAccounts({roles: f.roles, types: f.types, commodityId})
 })
-
-const toOptions = (list: { id: string, code: string, name: string }[]): ListOption[] => list.map(c => ({value: c.id, code: c.code, title: c.name}))
-const options = computed(() => toOptions((f.type === 'commodity' ? commodities.data.value : f.type === 'warehouse' ? warehouses.data.value :
-    counterparties.data.value) ?? []))
 </script>
 
 <template>
   <AccountPicker v-if="field.type === 'account'" v-model="values[field.key]" :accounts="accountList" :compact="compact"
                  :none-label="field.optional ? t('picker.none') : undefined"/>
   <AmountField v-else-if="field.type === 'amount' || field.type === 'value'" v-model="values[field.key]" :scale="scale"/>
-  <ListPicker v-else-if="field.type === 'commodity' || field.type === 'warehouse' || field.type === 'counterparty'"
-              v-model="values[field.key]" :options="options" empty-value="" :empty-label="field.optional ? t('picker.none') : undefined"
-              :placeholder="field.optional ? t('picker.none') : t('picker.choose')"/>
+  <CommodityPicker v-else-if="field.type === 'commodity'" v-model="values[field.key]" empty-value=""
+                   :empty-label="field.optional ? t('picker.none') : undefined"
+                   :placeholder="field.optional ? t('picker.none') : t('picker.choose')"/>
+  <WarehousePicker v-else-if="field.type === 'warehouse'" v-model="values[field.key]" empty-value=""
+                   :empty-label="field.optional ? t('picker.none') : undefined"
+                   :placeholder="field.optional ? t('picker.none') : t('picker.choose')"/>
+  <CounterpartyPicker v-else-if="field.type === 'counterparty'" v-model="values[field.key]" empty-value=""
+                      :empty-label="field.optional ? t('picker.none') : undefined"
+                      :placeholder="field.optional ? t('picker.none') : t('picker.choose')"/>
   <FlagField v-else-if="field.type === 'flag'" v-model="values[field.key]"/>
   <input v-else v-model="values[field.key]" autocomplete="off"/>
 </template>

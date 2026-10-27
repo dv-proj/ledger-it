@@ -13,11 +13,25 @@ type AutoAccounts struct {
 	tree *AccountTree
 	sep  shared.Separator
 	now  shared.DateTime
+	note func(kind shared.PurposeKind, group bool) shared.Note // примечание создаваемого автосчёта (nil = пусто)
 }
 
 // NewAutoAccounts создаёт сервис; sep — текущий разделитель, now — момент создания счетов.
 func NewAutoAccounts(d Deps, sep shared.Separator, now shared.DateTime) *AutoAccounts {
 	return &AutoAccounts{d: d, tree: NewAccountTree(d.Accounts), sep: sep, now: now}
+}
+
+// WithNotes задаёт примечания создаваемых автосчетов (group — счёт-группа объекта).
+func (s *AutoAccounts) WithNotes(f func(kind shared.PurposeKind, group bool) shared.Note) *AutoAccounts {
+	s.note = f
+	return s
+}
+
+func (s *AutoAccounts) noteOf(kind shared.PurposeKind, group bool) shared.Note {
+	if s.note == nil {
+		return ""
+	}
+	return s.note(kind, group)
 }
 
 // InventoryAccount находит или создаёт счёт запасов (склад, commodity).
@@ -89,7 +103,7 @@ func (s *AutoAccounts) create(ctx context.Context, kind shared.PurposeKind, id s
 		parent = sys
 		if p.HasGroup() {
 			g, err := s.insert(ctx, sys, NewAccountParams{
-				Type: p.itemType, Role: shared.RoleGroup, IsGroup: true, PurposeKind: kind, PurposeID: id,
+				Type: p.itemType, Role: shared.RoleGroup, IsGroup: true, PurposeKind: kind, PurposeID: id, Note: s.noteOf(kind, true),
 			}, pv.GroupCode, pv.GroupName)
 			if err != nil {
 				return nil, err
@@ -100,7 +114,7 @@ func (s *AutoAccounts) create(ctx context.Context, kind shared.PurposeKind, id s
 	return s.insert(ctx, parent, NewAccountParams{
 		Type: p.itemType, Role: p.itemRole, CommodityID: c,
 		WarehouseID:    shared.WarehouseID(idIf(p.refTable == shared.RefWarehouses, id)),
-		CounterpartyID: shared.CounterpartyID(idIf(p.refTable == shared.RefCounterparties, id)),
+		CounterpartyID: shared.CounterpartyID(idIf(p.refTable == shared.RefCounterparties, id)), Note: s.noteOf(kind, false),
 	}, pv.ItemCode, pv.ItemName)
 }
 

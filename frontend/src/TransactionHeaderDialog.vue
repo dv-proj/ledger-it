@@ -3,7 +3,7 @@ import {computed, onMounted, ref} from 'vue'
 import {errorText, Transaction, transactionApi} from './api'
 import {counterparties} from './api/cache'
 import BaseDialog from './BaseDialog.vue'
-import ListPicker, {ListOption} from './ListPicker.vue'
+import CounterpartyPicker from './CounterpartyPicker.vue'
 import {t} from './i18n'
 
 // Правка шапки операции (Transaction.UpdateHeader): описание и контрагент; проводки не меняются.
@@ -16,7 +16,6 @@ const error = ref('')
 const busy = ref(false)
 
 onMounted(() => counterparties.get().catch(e => error.value = errorText(e)))
-const options = computed((): ListOption[] => (counterparties.data.value ?? []).map(c => ({value: c.id, code: c.code, title: c.name})))
 
 async function submit() {
   busy.value = true
@@ -40,7 +39,7 @@ async function submit() {
   <BaseDialog name="txn-header" icon="operations" :title="t('txn.editHeader', {id: txn.id})" :busy="busy" :error="error"
               @ok="submit" @cancel="emit('close')">
     <label>{{ t('op.counterparty') }}</label>
-    <ListPicker v-model="counterparty" :options="options" empty-value="0" :empty-label="t('picker.none')" :placeholder="t('picker.none')"/>
+    <CounterpartyPicker v-model="counterparty" :empty-label="t('picker.none')"/>
     <label for="th-desc">{{ t('op.description') }}</label>
     <input id="th-desc" v-model="description" autocomplete="off"/>
   </BaseDialog>

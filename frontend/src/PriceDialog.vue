@@ -5,7 +5,7 @@ import {baseScale, commodities, scaleOf, settings} from './api/cache'
 import AmountField from './AmountField.vue'
 import BaseDialog from './BaseDialog.vue'
 import DateField from './DateField.vue'
-import ListPicker, {ListOption} from './ListPicker.vue'
+import CommodityPicker from './CommodityPicker.vue'
 import {loadAll} from './lookup'
 import {today} from './format'
 import {t} from './i18n'
@@ -34,7 +34,6 @@ onMounted(async () => {
 })
 
 const baseId = computed(() => settings.data.value?.find(s => s.key === 'base_commodity_id')?.value)
-const options = computed((): ListOption[] => (commodities.data.value ?? []).filter(c => c.id !== baseId.value).map(c => ({value: c.id, code: c.code, title: c.name})))
 
 function onCommodity() {
   if (!props.price && commodity.value) qty.value = String(10 ** scaleOf(commodity.value))
@@ -58,8 +57,8 @@ async function submit() {
   <BaseDialog name="price" icon="prices" :title="t(price ? 'price.edit' : 'price.create')" :busy="busy" :error="error" @ok="submit"
               @cancel="emit('close')">
     <label for="pr-com">{{ t('account.commodity') }}</label>
-    <ListPicker id="pr-com" v-model="commodity" :options="options" empty-value="" :placeholder="t('account.chooseCommodity')"
-                @update:model-value="onCommodity"/>
+    <CommodityPicker id="pr-com" v-model="commodity" empty-value="" :exclude="baseId ? [baseId] : []"
+                     @update:model-value="onCommodity"/>
     <label for="pr-date">{{ t('op.date') }}</label>
     <DateField id="pr-date" v-model="date"/>
     <label for="pr-qty">{{ t('price.qty') }}</label>
