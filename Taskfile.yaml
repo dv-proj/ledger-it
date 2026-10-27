@@ -9,7 +9,7 @@ vars:
   LOCAL_BIN: '{{.TASKFILE_DIR}}/bin'
 
 env:
-  PATH: '{{.USER_WORKING_DIR}}/bin:{{.PATH}}'
+  PATH: '{{.TASKFILE_DIR}}/bin:{{env "PATH"}}'
 
 tasks:
   # ──────────────────────────────────────────────
@@ -94,11 +94,11 @@ tasks:
     cmds:
       - |
         go build -o {{.LOCAL_BIN}}/protoc-gen-go-jsonrpc ./cmd/protoc-gen-go-jsonrpc
-        buf generate
+        {{.LOCAL_BIN}}/buf generate
 
   lint:proto:
     desc: Проверка proto-файлов линтером buf
-    cmd: 'buf lint'
+    cmd: '{{.LOCAL_BIN}}/buf lint'
 
   lint:
     desc: Проверка кода линтером golangci
