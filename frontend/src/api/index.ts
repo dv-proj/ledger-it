@@ -5,9 +5,17 @@
 // Ошибка — исключение ApiError (код JSON-RPC, имя error.data.name, сообщение сервера).
 // Данные читаются и меняются только здесь; fetch в компонентах не вызывается.
 import {hasKey, t} from '../i18n'
+import {AccountServiceDefinition} from './gen/ledger/v1/account'
+import {DictionaryServiceDefinition} from './gen/ledger/v1/dictionary'
+import {SettingsServiceDefinition} from './gen/ledger/v1/settings'
 import {SystemServiceDefinition} from './gen/ledger/v1/system'
 
-export type {PingResponse, VersionResponse} from './gen/ledger/v1/system'
+export type {Account, AccountTreeNode, SystemAccount} from './gen/ledger/v1/account'
+export type {
+  Commodity, Counterparty, KindItem, RegeneratedAccount, Warehouse,
+} from './gen/ledger/v1/dictionary'
+export type {AccountTemplate, SettingItem} from './gen/ledger/v1/settings'
+export type {InitRequest, PingResponse, VersionResponse} from './gen/ledger/v1/system'
 
 // ApiError — ошибка вызова API: code — код JSON-RPC, name — error.data.name прикладной ошибки ("" у стандартных).
 export class ApiError extends Error {
@@ -20,9 +28,15 @@ export class ApiError extends Error {
 // JSON-RPC, иначе сообщение сервера.
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.name && hasKey('error.' + e.name)) return t('error.' + e.name)
-    if (hasKey('error.rpc.' + e.code)) return t('error.rpc.' + e.code)
-    return e.message || t('error.unknown')
+    let text: string
+    if (e.name && hasKey('error.' + e.name)) text = t('error.' + e.name)
+    else if (hasKey('error.rpc.' + e.code)) text = t('error.rpc.' + e.code)
+    else text = e.message || t('error.unknown')
+    // Поле, на которое указывает сервер (error.data.details.field), и его пояснение.
+    const d = e.details as { field?: string, reason?: string } | undefined
+    if (d?.field) text += ` [${hasKey('field.' + d.field) ? t('field.' + d.field) : d.field}]`
+    if (e.name === 'VALIDATION' && d?.reason) text += `: ${d.reason}`
+    return text
   }
   return e instanceof Error ? e.message : String(e)
 }
@@ -102,3 +116,9 @@ function client<S extends ServiceDef>(def: S): Client<S> {
 
 // Сервис System — связь, версии.
 export const systemApi = client(SystemServiceDefinition)
+// Сервис Settings — настройки и шаблоны кодов автосчетов.
+export const settingsApi = client(SettingsServiceDefinition)
+// Сервис Dictionary — справочники: перечисления, единицы учёта, склады, контрагенты.
+export const dictionaryApi = client(DictionaryServiceDefinition)
+// Сервис Account — план счетов.
+export const accountApi = client(AccountServiceDefinition)

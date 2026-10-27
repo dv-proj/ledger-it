@@ -16,6 +16,15 @@ const (
 	textMenuClose      = "Закрыть базу"
 	textMenuCreateTest = "Создать тестовую базу…"
 	textMenuQuit       = "Выход"
+	textMenuSettings   = "Настройки…"
+
+	textMenuDicts          = "Справочники"
+	textMenuCommodities    = "Товары и валюты"
+	textMenuWarehouses     = "Склады"
+	textMenuCounterparties = "Контрагенты"
+	textMenuKinds          = "Значения перечислений"
+	textMenuHelp           = "Помощь"
+	textMenuAbout          = "О программе"
 
 	textOpenTitle   = "Открыть базу"
 	textCreateTitle = "Создать базу"

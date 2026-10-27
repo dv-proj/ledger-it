@@ -4,8 +4,13 @@ import {CreateDB, CreateTestDB, OpenDB, Status} from '../wailsjs/go/desktop/App'
 import {desktop} from '../wailsjs/go/models'
 import {EventsOff, EventsOn} from '../wailsjs/runtime'
 import AboutDialog from './AboutDialog.vue'
+import AccountsTab from './AccountsTab.vue'
+import DictTab from './DictTab.vue'
+import InitDialog from './InitDialog.vue'
+import KindsTab from './KindsTab.vue'
+import SettingsDialog from './SettingsDialog.vue'
+import {ApiError, accountApi} from './api'
 import Icon from './Icon.vue'
-import PlaceholderTab from './PlaceholderTab.vue'
 import StatusBar from './StatusBar.vue'
 import {t} from './i18n'
 import {iconPrefix} from './tabIcons'
@@ -13,6 +18,7 @@ import {iconPrefix} from './tabIcons'
 // Совпадают с desktop.EventDBChanged и событиями меню в Go.
 const eventDBChanged = 'db:changed'
 const eventAbout = 'about:open'
+const eventSettings = 'settings:open'
 
 // Реестр вкладок. Постоянные вкладки есть, пока открыта БД; закрываемые открываются событием меню
 // (tabEvents: событие → id вкладки) и закрываются кнопкой «×». Экраны данных подключаются сюда:
@@ -26,19 +32,40 @@ interface TabDef {
 
 const fixedTabs: TabDef[] = [
   {id: 'accounts', title: 'tabs.accounts', closable: false},
-  {id: 'operations', title: 'tabs.operations', closable: false},
 ]
 
 const tabEvents: Record<string, string> = {
   'commodities:open': 'commodities',
+  'warehouses:open': 'warehouses',
   'counterparties:open': 'counterparties',
-  'reports:open': 'reports',
+  'kinds:open': 'kinds',
 }
 
 const status = ref<desktop.DBStatus | null>(null)
 // revision растёт при каждом открытии/закрытии БД: вкладки по нему перечитывают данные.
 const revision = ref(0)
 const showingAbout = ref(false)
+const editingSettings = ref(false)
+// needInit — в открытой БД не выполнена инициализация (System.Init); initOpen — показан диалог инициализации.
+const needInit = ref(false)
+const initOpen = ref(false)
+
+// Проверка инициализации: до System.Init методы данных отвечают NOT_INITIALIZED.
+async function checkInit() {
+  needInit.value = false
+  initOpen.value = false
+  if (!status.value?.path) return
+  try {
+    await accountApi.tree({root_id: '0', max_depth: 1})
+  } catch (e) {
+    if (e instanceof ApiError && e.name === 'NOT_INITIALIZED') needInit.value = initOpen.value = true
+  }
+}
+
+function initialized() {
+  needInit.value = initOpen.value = false
+  revision.value++
+}
 
 // openTabs — id открытых закрываемых вкладок в порядке открытия.
 const openTabs = ref<string[]>([])
@@ -76,15 +103,22 @@ onMounted(async () => {
   EventsOn(eventDBChanged, (st: desktop.DBStatus) => {
     status.value = st
     revision.value++
+    openTabs.value = []
+    activeTab.value = 'accounts'
+    void checkInit()
+  })
+  EventsOn(eventSettings, () => {
+    editingSettings.value = true
   })
   EventsOn(eventAbout, () => {
     showingAbout.value = true
   })
   for (const [event, id] of Object.entries(tabEvents)) EventsOn(event, () => openTab(id))
   status.value = await Status()
+  await checkInit()
 })
 
-onUnmounted(() => EventsOff(eventDBChanged, eventAbout, ...Object.keys(tabEvents)))
+onUnmounted(() => EventsOff(eventDBChanged, eventAbout, eventSettings, ...Object.keys(tabEvents)))
 </script>
 
 <template>
@@ -109,6 +143,14 @@ onUnmounted(() => EventsOff(eventDBChanged, eventAbout, ...Object.keys(tabEvents
       </div>
     </main>
 
+    <main v-else-if="needInit" class="center welcome">
+      <h1>{{ t('init.needed') }}</h1>
+      <p class="muted">{{ t('init.neededHint') }}</p>
+      <div class="actions">
+        <button class="primary" @click="initOpen = true">{{ t('init.run') }}</button>
+      </div>
+    </main>
+
     <main v-else class="center tabs">
       <nav ref="tabBar" class="tab-bar" role="tablist" @wheel="wheelTabs">
         <button
@@ -123,13 +165,19 @@ onUnmounted(() => EventsOff(eventDBChanged, eventAbout, ...Object.keys(tabEvents
         </button>
       </nav>
       <section class="tab-content">
-        <PlaceholderTab v-for="tab in tabs.filter(x => x.id === activeTab)" :key="tab.id" :title="tab.title"/>
+        <AccountsTab v-if="activeTab === 'accounts'" :revision="revision"/>
+        <DictTab v-else-if="activeTab === 'commodities'" kind="commodity" :revision="revision"/>
+        <DictTab v-else-if="activeTab === 'warehouses'" kind="warehouse" :revision="revision"/>
+        <DictTab v-else-if="activeTab === 'counterparties'" kind="counterparty" :revision="revision"/>
+        <KindsTab v-else-if="activeTab === 'kinds'" :revision="revision"/>
       </section>
     </main>
 
     <StatusBar :path="status?.path ?? ''" :revision="revision"/>
   </div>
 
+  <InitDialog v-if="initOpen" @close="initOpen = false" @done="initialized"/>
+  <SettingsDialog v-if="editingSettings" @close="editingSettings = false"/>
   <AboutDialog v-if="showingAbout" @close="showingAbout = false"/>
 </template>
 
