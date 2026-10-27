@@ -1,4 +1,4 @@
-// Команда ledger-it — десктопное приложение «HomeLedger» (Wails). Композиционный корень №2:
+// Команда ledger-it — десктопное приложение «Legder It» (Wails). Композиционный корень №2:
 // окно, меню и обработчик JSON-RPC находятся в internal/desktop.
 package main
 

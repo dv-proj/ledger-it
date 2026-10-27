@@ -1,4 +1,4 @@
-// Клиент API HomeLedger: JSON-RPC 2.0 через POST /rpc (контракт — api/proto/ledger/v1/*.proto, описание OpenRPC).
+// Клиент API Legder It: JSON-RPC 2.0 через POST /rpc (контракт — api/proto/ledger/v1/*.proto, описание OpenRPC).
 // Типы сообщений и описания сервисов генерирует ts-proto в ./gen (task gen): по описанию сервиса
 // (XxxServiceDefinition) client() собирает объект с методами, например systemApi.version() вызывает
 // "System.Version". Имена полей — snake_case как в protojson (UseProtoNames), int64 — строки (forceLong=string).

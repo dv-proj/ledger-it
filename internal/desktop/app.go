@@ -27,7 +27,7 @@ import (
 )
 
 const (
-	appTitle = "HomeLedger"
+	appTitle = "Legder It"
 
 	defaultWidth  = 1100
 	defaultHeight = 760

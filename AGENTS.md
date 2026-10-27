@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) and other agents wor
 
 ## Project
 
-`ledger-it` is a desktop home-accounting app «HomeLedger»: Go (module `github.com/dv-proj/ledger-it`, Go 1.27) backend + Wails v2 (v2.16) + Vue 3/TypeScript (Vite) UI. It is a sibling of `~/proj/own-money` (same tooling, conventions and UI approach) but has its **own data model**.
+`ledger-it` is a desktop home-accounting app «Legder It»: Go (module `github.com/dv-proj/ledger-it`, Go 1.27) backend + Wails v2 (v2.16) + Vue 3/TypeScript (Vite) UI. It is a sibling of `~/proj/own-money` (same tooling, conventions and UI approach) but has its **own data model**.
 
 **The specification is `tasks/TZ.md`** (Russian, the single source of truth for the domain, schema, API and acceptance criteria; `tasks/` is git-ignored but present locally). Read the sections relevant to your task before coding. Where this file deviates from the TZ, this file wins; every deviation is recorded in `docs/DECISIONS.md` (date, question, decision). When the TZ is ambiguous, pick the simplest option that does not contradict it and append it to `docs/DECISIONS.md`.
 

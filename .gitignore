@@ -64,7 +64,7 @@ tmp/
 /bin/
 /vendor-proto/
 
-# Файлы БД HomeLedger и SQLite WAL/shm-журналы
+# Файлы БД Legder It и SQLite WAL/shm-журналы
 *.ledger
 *.ledger-*
 

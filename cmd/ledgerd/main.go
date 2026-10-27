@@ -1,4 +1,4 @@
-// Команда ledgerd — headless JSON-RPC сервер HomeLedger.
+// Команда ledgerd — headless JSON-RPC сервер Legder It.
 package main
 
 import (

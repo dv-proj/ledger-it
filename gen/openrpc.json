@@ -1,7 +1,7 @@
 {
   "openrpc": "1.2.6",
   "info": {
-    "title": "HomeLedger JSON-RPC API",
+    "title": "Legder It JSON-RPC API",
     "version": "v1",
     "description": "JSON-RPC 2.0 поверх HTTP (POST /rpc). params — только объект (protojson, имена полей как в proto). int64 выдаётся строками, принимается строкой или числом."
   },

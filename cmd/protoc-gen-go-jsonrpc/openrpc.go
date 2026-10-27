@@ -62,7 +62,7 @@ const openRPCInfo = "JSON-RPC 2.0 поверх HTTP (POST /rpc). params — то
 func genOpenRPC(gen *protogen.Plugin, files []*protogen.File) error {
 	doc := orDoc{
 		OpenRPC:    "1.2.6",
-		Info:       orInfo{Title: "HomeLedger JSON-RPC API", Version: "v1", Description: openRPCInfo},
+		Info:       orInfo{Title: "Legder It JSON-RPC API", Version: "v1", Description: openRPCInfo},
 		Methods:    []orMethod{},
 		Components: orComponents{Schemas: map[string]orSchema{}},
 	}

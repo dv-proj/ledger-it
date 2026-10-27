@@ -1,7 +1,7 @@
 // Единственный словарь интерфейса (русский). Ключ → текст; {имя} подставляется параметром t(key, {имя: …}).
 // Новый текст добавляется сюда, в компонентах пользовательский текст не пишется.
 export const ru: Record<string, string> = {
-  'app.title': 'HomeLedger',
+  'app.title': 'Legder It',
 
   'dialog.ok': 'OK',
   'dialog.cancel': 'Отмена',
@@ -28,7 +28,7 @@ export const ru: Record<string, string> = {
   'tabs.close': 'Закрыть вкладку',
 
   'about.title': 'О программе',
-  'about.text': 'HomeLedger — домашняя бухгалтерия.',
+  'about.text': 'Legder It — домашняя бухгалтерия.',
   'about.version': 'Версия: {version}',
   'about.schema': 'Версия схемы БД: {schema}',
 

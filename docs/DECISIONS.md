@@ -2,7 +2,7 @@
 
 Формат: дата — вопрос — решение.
 
-- 2026-10-27 — Путь модуля и `go_package` (в ТЗ `homeledger/...`). — Модуль репозитория `github.com/dv-proj/ledger-it`; `go_package = "github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1"`.
+- 2026-10-27 — Путь модуля и `go_package` (в ТЗ `Legder It/...`). — Модуль репозитория `github.com/dv-proj/ledger-it`; `go_package = "github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1"`.
 - 2026-10-27 — Пользовательский интерфейс (в ТЗ «вне рамок»). — По требованию заказчика добавлен десктопный UI на Wails v2 + Vue 3, как в проекте own-money. UI работает только через тот же JSON-RPC API (`POST /rpc`), обработчик подключён как `AssetServer.Handler` Wails, без сетевого порта. Отдельный сервер `cmd/ledgerd` сохранён.
 - 2026-10-27 — Где собирается `http.Handler` для двух точек входа. — Пакет `internal/server` (открытие БД, сборка app и адаптеров), используется `cmd/ledgerd` и `internal/desktop`.
 - 2026-10-27 — Тестовая БД. — `internal/demo` выполняет сквозной сценарий ТЗ §9 через сгенерированные JSON-RPC клиенты; `ledgerd -demo -db <файл>` и пункт меню десктопа создают файл тестовой БД; `internal/e2e` проверяет ожидаемые числа.

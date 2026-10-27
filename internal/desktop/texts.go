@@ -41,7 +41,7 @@ const (
 	textDemoError   = "Не удалось создать тестовую базу"
 	textCloseError  = "Не удалось закрыть базу"
 
-	textFilterDB  = "База HomeLedger (*.ledger)"
+	textFilterDB  = "База Legder It (*.ledger)"
 	textFilterAll = "Все файлы (*)"
 )
 
@@ -57,7 +57,7 @@ func withDBExt(path string) string {
 	return path
 }
 
-// defaultDBName — имя файла новой БД по умолчанию: «HomeLedger YYYY-MM-DD.ledger».
+// defaultDBName — имя файла новой БД по умолчанию: «Legder It YYYY-MM-DD.ledger».
 func defaultDBName() string {
 	return appTitle + " " + time.Now().Format(time.DateOnly) + dbExt
 }
