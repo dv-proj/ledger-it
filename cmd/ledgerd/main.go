@@ -1,0 +1,69 @@
+// Команда ledgerd — headless JSON-RPC сервер HomeLedger.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/dv-proj/ledger-it/internal/server"
+)
+
+// version задаётся через -ldflags "-X main.version=...".
+var version = "dev"
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error("ledgerd", "err", err)
+		os.Exit(1)
+	}
+}
+
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+func run() error {
+	db := flag.String("db", envOr("LEDGER_DB", "./ledger.db"), "путь к файлу БД (LEDGER_DB)")
+	addr := flag.String("addr", envOr("LEDGER_ADDR", "127.0.0.1:8080"), "адрес сервера (LEDGER_ADDR)")
+	demo := flag.Bool("demo", false, "создать тестовую БД и выйти")
+	flag.Parse()
+
+	if *demo {
+		return errors.New("-demo: not implemented yet")
+	}
+
+	h, closer, err := server.New(server.Config{DBPath: *db, Version: version})
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+	defer closer.Close()
+
+	srv := &http.Server{Addr: *addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	slog.Info("ledgerd started", "addr", *addr, "db", *db, "version", version)
+
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	slog.Info("shutting down")
+	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return srv.Shutdown(sctx)
+}

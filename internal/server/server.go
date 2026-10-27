@@ -1,0 +1,48 @@
+// Пакет server собирает http.Handler (JSON-RPC + healthz); общий для ledgerd и десктопа.
+package server
+
+import (
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+
+	ledgerv1 "github.com/dv-proj/ledger-it/gen/ledger/v1"
+	apirpc "github.com/dv-proj/ledger-it/internal/api/jsonrpc"
+	"github.com/dv-proj/ledger-it/internal/domain/shared"
+	"github.com/dv-proj/ledger-it/internal/platform/jsonrpc"
+)
+
+// Config — параметры сборки сервера.
+type Config struct {
+	DBPath  string       // путь к файлу БД (используется с этапа 1)
+	Version string       // версия сборки
+	Clock   shared.Clock // nil → системные часы
+	Logger  *slog.Logger // nil → slog.Default()
+}
+
+// New собирает обработчик и функцию освобождения ресурсов (БД и т.п.).
+func New(cfg Config) (http.Handler, io.Closer, error) {
+	if cfg.Clock == nil {
+		cfg.Clock = shared.SystemClock{}
+	}
+	if cfg.Version == "" {
+		cfg.Version = "dev"
+	}
+	// TODO(этап 1): открыть БД (sqlite.Open(cfg.DBPath)), применить миграции, собрать UnitOfWork и сценарии.
+	reg := jsonrpc.NewRegistry()
+	ledgerv1.RegisterSystemService(reg, apirpc.NewSystem(cfg.Clock, cfg.Version))
+
+	mux := http.NewServeMux()
+	mux.Handle("POST /rpc", jsonrpc.NewHandler(reg, cfg.Logger))
+	mux.HandleFunc("/rpc", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	})
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, "ok") })
+	return mux, closerFunc(func() error { return nil }), nil
+}
+
+type closerFunc func() error
+
+func (f closerFunc) Close() error { return f() }

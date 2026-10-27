@@ -1,0 +1,282 @@
+{
+  "openrpc": "1.2.6",
+  "info": {
+    "title": "HomeLedger JSON-RPC API",
+    "version": "v1",
+    "description": "JSON-RPC 2.0 поверх HTTP (POST /rpc). params — только объект (protojson, имена полей как в proto). int64 выдаётся строками, принимается строкой или числом."
+  },
+  "methods": [
+    {
+      "name": "System.Ping",
+      "summary": "Ping проверяет связь и возвращает текущее время сервера.",
+      "tags": [
+        {
+          "name": "System"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "Empty",
+          "schema": {
+            "$ref": "#/components/schemas/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "PingResponse",
+        "schema": {
+          "$ref": "#/components/schemas/PingResponse"
+        }
+      }
+    },
+    {
+      "name": "System.Version",
+      "summary": "Version возвращает версию сборки и версию схемы БД.",
+      "tags": [
+        {
+          "name": "System"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "Empty",
+          "schema": {
+            "$ref": "#/components/schemas/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "VersionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/VersionResponse"
+        }
+      }
+    }
+  ],
+  "components": {
+    "schemas": {
+      "Empty": {
+        "type": "object",
+        "description": "Empty — пустое сообщение (запрос или ответ без полей)."
+      },
+      "IdRequest": {
+        "type": "object",
+        "description": "IdRequest — запрос объекта по идентификатору.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор объекта."
+          }
+        }
+      },
+      "OpBase": {
+        "type": "object",
+        "description": "OpBase — общие поля любой бизнес-операции.",
+        "properties": {
+          "counterparty_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Контрагент операции."
+          },
+          "date": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата операции, YYYYMMDD (обязательно)."
+          },
+          "description": {
+            "type": "string",
+            "description": "Описание операции."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Рассчитать и вернуть проводки без сохранения."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "description": "Ключ идемпотентности."
+          }
+        }
+      },
+      "PageRequest": {
+        "type": "object",
+        "description": "PageRequest — постраничная выборка.",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Максимум записей: 0 = 100, максимум 1000."
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Смещение от начала выборки."
+          }
+        }
+      },
+      "PingResponse": {
+        "type": "object",
+        "description": "PingResponse — ответ на Ping.",
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "int64",
+            "description": "Текущее время сервера, YYYYMMDDhhmmss."
+          }
+        }
+      },
+      "Posting": {
+        "type": "object",
+        "description": "Posting — проводка: строка операции на одном счёте.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт проводки."
+          },
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Единица учёта (commodity) счёта."
+          },
+          "counterparty_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Контрагент проводки (0 = не задан, берётся из шапки операции)."
+          },
+          "date": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата проводки, YYYYMMDD."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор проводки."
+          },
+          "line_no": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Номер строки в операции."
+          },
+          "memo": {
+            "type": "string",
+            "description": "Примечание к строке."
+          },
+          "qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Количество в минимальных единицах commodity счёта."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Балансовая стоимость в минимальных единицах базовой валюты."
+          }
+        }
+      },
+      "Transaction": {
+        "type": "object",
+        "description": "Transaction — операция: шапка и проводки (SUM(value) = 0).",
+        "properties": {
+          "counterparty_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Контрагент операции (0 = не задан)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "int64",
+            "description": "Момент создания, YYYYMMDDhhmmss."
+          },
+          "date": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата операции, YYYYMMDD."
+          },
+          "description": {
+            "type": "string",
+            "description": "Описание операции."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор операции."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "description": "Ключ идемпотентности, заданный клиентом."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Вид операции (код из справочника transaction_kinds)."
+          },
+          "operation_type": {
+            "type": "string",
+            "description": "Тип бизнес-операции (код из справочника operation_types)."
+          },
+          "period_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Период, в который попадает операция."
+          },
+          "postings": {
+            "type": "array",
+            "description": "Проводки операции.",
+            "items": {
+              "$ref": "#/components/schemas/Posting"
+            }
+          },
+          "reverses_txn_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Операция, которую сторнирует данная (0 = нет)."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "int64",
+            "description": "Момент последнего изменения, YYYYMMDDhhmmss."
+          }
+        }
+      },
+      "TransactionResponse": {
+        "type": "object",
+        "description": "TransactionResponse — результат операции, создающей транзакцию.",
+        "properties": {
+          "replayed": {
+            "type": "boolean",
+            "description": "true — возвращена ранее созданная операция по idempotency_key."
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/Transaction",
+            "description": "Созданная (или ранее созданная) операция."
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Предупреждения, например BACKDATED_BEFORE_WRITE_OFFS.",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "VersionResponse": {
+        "type": "object",
+        "description": "VersionResponse — версии сборки и схемы.",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Версия схемы БД (PRAGMA user_version)."
+          },
+          "version": {
+            "type": "string",
+            "description": "Версия сборки сервера."
+          }
+        }
+      }
+    }
+  }
+}

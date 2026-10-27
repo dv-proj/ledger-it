@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package ledger.v1;
+
+import "ledger/v1/common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1";
+
+// SystemService — служебные методы: связь, версии, инициализация.
+service SystemService {
+  // Ping проверяет связь и возвращает текущее время сервера.
+  rpc Ping(Empty) returns (PingResponse);
+  // Version возвращает версию сборки и версию схемы БД.
+  rpc Version(Empty) returns (VersionResponse);
+}
+
+// PingResponse — ответ на Ping.
+message PingResponse {
+  // Текущее время сервера, YYYYMMDDhhmmss.
+  int64 time = 1;
+}
+
+// VersionResponse — версии сборки и схемы.
+message VersionResponse {
+  // Версия сборки сервера.
+  string version = 1;
+  // Версия схемы БД (PRAGMA user_version).
+  int32 schema_version = 2;
+}
