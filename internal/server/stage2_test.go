@@ -233,10 +233,11 @@ func TestStage2ReportsAndList(t *testing.T) {
 	if rows := must(b.rep.Balances(b.ctx, &ledgerv1.BalancesRequest{Roles: []string{"bank"}, IncludeZero: true})).Rows; len(rows) != 1 || rows[0].DisplayCode != "ASSET:MONEY:CARD" {
 		t.Fatalf("bank balances %+v", rows)
 	}
-	_, err := b.rep.Balances(b.ctx, &ledgerv1.BalancesRequest{AsOf: 20261005})
-	if errName(err) != "NOT_IMPLEMENTED" {
-		t.Fatalf("as_of: %v", err)
+	if rows := must(b.rep.Balances(b.ctx, &ledgerv1.BalancesRequest{AsOf: 20261005})).Rows; len(rows) != 3 { // as_of без закрытых периодов — по проводкам
+		t.Fatalf("as_of rows %+v", rows)
 	}
+	_, err := b.rep.Balances(b.ctx, &ledgerv1.BalancesRequest{AsOf: 20261345})
+	wantErr(t, err, "VALIDATION")
 
 	l := must(b.rep.AccountLedger(b.ctx, &ledgerv1.AccountLedgerRequest{AccountId: b.card, DateFrom: 20261002, DateTo: 20261031}))
 	if l.OpeningValue != 5_000_000 || len(l.Rows) != 2 || l.Rows[0].RunningValue != 4_900_000 || l.Rows[0].Description != "еда" ||

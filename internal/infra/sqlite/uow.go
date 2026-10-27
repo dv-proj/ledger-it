@@ -9,6 +9,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/domain/catalog"
 	"github.com/dv-proj/ledger-it/internal/domain/chart"
 	"github.com/dv-proj/ledger-it/internal/domain/ledger"
+	"github.com/dv-proj/ledger-it/internal/domain/period"
 	"github.com/dv-proj/ledger-it/internal/domain/pricing"
 	"github.com/dv-proj/ledger-it/internal/domain/settings"
 	"github.com/dv-proj/ledger-it/internal/infra/sqlite/readmodel"
@@ -81,6 +82,7 @@ func (r repos) Balances() ledger.BalanceReader                 { return balanceR
 func (r repos) Prices() pricing.Repository                     { return priceRepo{r.q} }
 func (r repos) Journal() app.JournalReader                     { return readmodel.Journal{DB: r.q} }
 func (r repos) Reports() app.ReportReader                      { return readmodel.Reports{DB: r.q} }
+func (r repos) Periods() period.Repository                     { return periodRepo{r.q} }
 
 // b2i переводит флаг в 0/1.
 func b2i(b bool) int {

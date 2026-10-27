@@ -15,26 +15,40 @@ type Reports struct{ DB DB }
 
 var _ app.ReportReader = Reports{}
 
-// Balances — текущие остатки листьев из accounts.balance_* по lft.
+// Balances — остатки листьев по lft: текущие (accounts.balance_*) или на дату AsOf (снимок + проводки после него).
 func (r Reports) Balances(ctx context.Context, f app.BalanceFilter, sep shared.Separator) ([]app.BalanceRow, error) {
-	q := "SELECT id, full_code, depth, commodity_id, balance_qty, balance_value FROM accounts WHERE is_group = 0"
+	var q string
 	var args []any
+	if f.AsOf == 0 {
+		q = "SELECT id, full_code, depth, commodity_id, balance_qty, balance_value FROM accounts a WHERE a.is_group = 0"
+	} else {
+		q = lastSnapshot + "SELECT id, full_code, depth, commodity_id, q, v FROM (SELECT a.id, a.full_code, a.depth, a.commodity_id, " + balanceExpr("qty", "a.id") + " AS q, " +
+			balanceExpr("value", "a.id") + " AS v, a.lft FROM accounts a WHERE a.is_group = 0"
+		args = append(args, sql.Named("d", int64(f.AsOf)))
+	}
 	if len(f.AccountIDs) > 0 {
-		q += " AND id IN (" + placeholders(len(f.AccountIDs)) + ")"
+		q += " AND a.id IN (" + placeholders(len(f.AccountIDs)) + ")"
 		for _, id := range f.AccountIDs {
 			args = append(args, int64(id))
 		}
 	}
 	if len(f.Roles) > 0 {
-		q += " AND role IN (" + placeholders(len(f.Roles)) + ")"
+		q += " AND a.role IN (" + placeholders(len(f.Roles)) + ")"
 		for _, r := range f.Roles {
 			args = append(args, string(r))
 		}
 	}
-	if !f.IncludeZero {
-		q += " AND (balance_qty <> 0 OR balance_value <> 0)"
+	switch {
+	case f.AsOf != 0 && f.IncludeZero:
+		q += ") ORDER BY lft"
+	case f.AsOf != 0:
+		q += ") WHERE q <> 0 OR v <> 0 ORDER BY lft"
+	case f.IncludeZero:
+		q += " ORDER BY lft"
+	default:
+		q += " AND (balance_qty <> 0 OR balance_value <> 0) ORDER BY lft"
 	}
-	rows, err := r.DB.QueryContext(ctx, q+" ORDER BY lft", args...)
+	rows, err := r.DB.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}

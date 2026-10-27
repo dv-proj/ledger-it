@@ -17,6 +17,9 @@ var _ ledger.Repository = txnRepo{}
 
 func (r txnRepo) Insert(ctx context.Context, t *ledger.Transaction) error {
 	h := t.Header()
+	if err := guardClosing(ctx, r.q, h); err != nil {
+		return err
+	}
 	res, err := r.q.ExecContext(ctx, `INSERT INTO transactions (date, kind, operation_type, counterparty_id, description,
 		reverses_txn_id, period_id, idempotency_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		int64(h.Date), string(h.Kind), string(h.OperationType), nz(h.CounterpartyID), nzs(h.Description),
@@ -99,9 +102,8 @@ type balanceRepo struct{ q dbtx }
 var _ ledger.BalanceReader = balanceRepo{}
 
 func (r balanceRepo) BalanceAt(ctx context.Context, acc shared.AccountID, d shared.Date) (ledger.Balance, error) {
-	var q, v int64
-	err := r.q.QueryRowContext(ctx, "SELECT COALESCE(SUM(qty),0), COALESCE(SUM(value),0) FROM postings WHERE account_id = ? AND date <= ?",
-		int64(acc), int64(d)).Scan(&q, &v)
+	// снимок последнего закрытого периода с date_to ≤ d плюс проводки после него
+	q, v, err := readmodel.BalanceAt(ctx, r.q, int64(acc), int64(d))
 	return ledger.Balance{Qty: shared.Quantity(q), Value: shared.Amount(v)}, mapErr(err)
 }
 

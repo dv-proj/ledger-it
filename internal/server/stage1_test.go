@@ -29,6 +29,7 @@ type env struct {
 	op   *ledgerv1.OperationServiceClient
 	pr   *ledgerv1.PriceServiceClient
 	rep  *ledgerv1.ReportServiceClient
+	per  *ledgerv1.PeriodServiceClient
 	path string // файл БД (для прямой порчи данных в тестах)
 }
 
@@ -46,7 +47,7 @@ func newEnv(t *testing.T) *env {
 	c := jsonrpc.NewClient(ts.URL+"/rpc", ts.Client())
 	return &env{t, context.Background(), ledgerv1.NewSystemServiceClient(c), ledgerv1.NewSettingsServiceClient(c),
 		ledgerv1.NewDictionaryServiceClient(c), ledgerv1.NewAccountServiceClient(c), ledgerv1.NewTransactionServiceClient(c),
-		ledgerv1.NewOperationServiceClient(c), ledgerv1.NewPriceServiceClient(c), ledgerv1.NewReportServiceClient(c), path}
+		ledgerv1.NewOperationServiceClient(c), ledgerv1.NewPriceServiceClient(c), ledgerv1.NewReportServiceClient(c), ledgerv1.NewPeriodServiceClient(c), path}
 }
 
 // initRUB инициализирует систему с планом по умолчанию.

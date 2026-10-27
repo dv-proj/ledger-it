@@ -43,6 +43,7 @@ type JournalReader interface {
 
 // BalanceFilter — фильтр отчёта Balances.
 type BalanceFilter struct {
+	AsOf        shared.Date // 0 = текущие остатки (accounts.balance_*)
 	AccountIDs  []shared.AccountID
 	Roles       []shared.AccountRole
 	IncludeZero bool

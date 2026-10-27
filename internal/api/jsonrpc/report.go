@@ -17,16 +17,17 @@ var _ ledgerv1.ReportServiceServer = (*Report)(nil)
 // NewReport создаёт адаптер ReportService.
 func NewReport(qry *queries.Reports) *Report { return &Report{qry} }
 
-// Balances — текущие остатки (as_of реализуется на этапе 6).
+// Balances — остатки: текущие или на дату (снимок закрытого периода + проводки после него).
 func (s *Report) Balances(ctx context.Context, req *ledgerv1.BalancesRequest) (*ledgerv1.BalancesResponse, error) {
-	if req.GetAsOf() != 0 {
-		return nil, notImplemented("Report.Balances(as_of)")
+	asOf, err := dateOf("as_of", req.GetAsOf())
+	if err != nil {
+		return nil, mapErr(err)
 	}
 	ids, err := idList("account_ids", req.GetAccountIds())
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	f := app.BalanceFilter{AccountIDs: ids, IncludeZero: req.GetIncludeZero(),
+	f := app.BalanceFilter{AsOf: asOf, AccountIDs: ids, IncludeZero: req.GetIncludeZero(),
 		Roles: mapSlice(req.GetRoles(), func(s string) shared.AccountRole { return shared.AccountRole(s) })}
 	rows, err := s.qry.Balances(ctx, f)
 	return call(rows, err, func(rs []app.BalanceRow) *ledgerv1.BalancesResponse {

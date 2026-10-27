@@ -27,40 +27,46 @@ func NewOperations(uow app.UnitOfWork, clock shared.Clock) *Operations {
 // builder строит черновик операции и дополнительные предупреждения по данным транзакции БД.
 type builder func(ctx context.Context, r app.Repositories, env operations.Env) (ledger.Draft, []shared.Warning, error)
 
-// post — общий сценарий: RequireInit → повтор по ключу → построитель → Post. Пустой черновик → ответ без операции.
+// post — общий сценарий в собственной транзакции: см. postTx.
 func (o *Operations) post(ctx context.Context, b OpBase, build builder) (ledger.Result, error) {
-	if _, err := shared.ParseDate(int32(b.Header.Date)); err != nil {
-		return ledger.Result{}, err
-	}
 	var res ledger.Result
-	err := o.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
-		st, err := app.RequireInit(ctx, r)
-		if err != nil {
-			return err
-		}
-		var ok bool
-		if res, ok, err = replay(ctx, r, b.Header.IdempotencyKey); ok || err != nil {
-			return err
-		}
-		svc, base := engine(st, o.clock.Now())
-		env := operations.Env{Base: base, System: func(c shared.SystemAccountCode) (shared.AccountID, error) {
-			return ledger.ResolveSystem(ctx, r.SystemAccounts(), c)
-		}}
-		d, warns, err := build(ctx, r, env)
-		if err != nil {
-			return err
-		}
-		if len(d.Lines) == 0 {
-			res = ledger.Result{Warnings: warns}
-			return nil
-		}
-		if res, err = svc.Post(ctx, app.Ledger(r), d, b.DryRun); err != nil {
-			return err
-		}
-		res.Warnings = append(warns, res.Warnings...)
-		return nil
+	err := o.uow.Do(ctx, func(ctx context.Context, r app.Repositories) (err error) {
+		res, err = o.postTx(ctx, r, b, build)
+		return err
 	})
 	return res, err
+}
+
+// postTx — сценарий внутри уже открытой транзакции: RequireInit → повтор по ключу → построитель → Post.
+// Пустой черновик → ответ без операции.
+func (o *Operations) postTx(ctx context.Context, r app.Repositories, b OpBase, build builder) (res ledger.Result, err error) {
+	if _, err = shared.ParseDate(int32(b.Header.Date)); err != nil {
+		return res, err
+	}
+	st, err := app.RequireInit(ctx, r)
+	if err != nil {
+		return res, err
+	}
+	var ok bool
+	if res, ok, err = replay(ctx, r, b.Header.IdempotencyKey); ok || err != nil {
+		return res, err
+	}
+	svc, base := engine(st, o.clock.Now())
+	env := operations.Env{Base: base, System: func(c shared.SystemAccountCode) (shared.AccountID, error) {
+		return ledger.ResolveSystem(ctx, r.SystemAccounts(), c)
+	}}
+	d, warns, err := build(ctx, r, env)
+	if err != nil {
+		return res, err
+	}
+	if len(d.Lines) == 0 {
+		return ledger.Result{Warnings: warns}, nil
+	}
+	if res, err = svc.Post(ctx, app.Ledger(r), d, b.DryRun); err != nil {
+		return ledger.Result{}, err
+	}
+	res.Warnings = append(warns, res.Warnings...)
+	return res, nil
 }
 
 // account загружает счёт операции; нет счёта → VALIDATION по полю.
@@ -140,10 +146,15 @@ func (o *Operations) Revalue(ctx context.Context, b OpBase, id shared.AccountID,
 // RevalueAll переоценивает все открытые счета активов и обязательств с ролями roles (пусто = все)
 // и commodity видов kinds (пусто = currency) одной операцией.
 func (o *Operations) RevalueAll(ctx context.Context, b OpBase, roles []shared.AccountRole, kinds []shared.CommodityKind) (ledger.Result, error) {
+	return o.post(ctx, b, revalueAllBuilder(b, roles, kinds))
+}
+
+// revalueAllBuilder — построитель RevalueAll (общий для Operations.RevalueAll и закрытия периода).
+func revalueAllBuilder(b OpBase, roles []shared.AccountRole, kinds []shared.CommodityKind) builder {
 	if len(kinds) == 0 {
 		kinds = []shared.CommodityKind{shared.CommodityCurrency}
 	}
-	return o.post(ctx, b, func(ctx context.Context, r app.Repositories, env operations.Env) (ledger.Draft, []shared.Warning, error) {
+	return func(ctx context.Context, r app.Repositories, env operations.Env) (ledger.Draft, []shared.Warning, error) {
 		var items []operations.RevalueItem
 		cache := map[shared.CommodityID]shared.CommodityKind{}
 		for _, t := range []shared.AccountType{shared.TypeAsset, shared.TypeLiability} {
@@ -165,7 +176,7 @@ func (o *Operations) RevalueAll(ctx context.Context, b OpBase, roles []shared.Ac
 			}
 		}
 		return operations.RevalueAll(env, b.Header, items)
-	})
+	}
 }
 
 // Prices — сценарии изменения цен.

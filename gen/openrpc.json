@@ -1186,6 +1186,153 @@
       }
     },
     {
+      "name": "Period.Create",
+      "summary": "Create создаёт период. Первый период — любые даты; следующий — строго date_from = date_to последнего + 1 день,",
+      "description": "Create создаёт период. Первый период — любые даты; следующий — строго date_from = date_to последнего + 1 день,\n иначе CONFLICT.",
+      "tags": [
+        {
+          "name": "Period"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "CreatePeriodRequest",
+          "schema": {
+            "$ref": "#/components/schemas/CreatePeriodRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Period",
+        "schema": {
+          "$ref": "#/components/schemas/Period"
+        }
+      }
+    },
+    {
+      "name": "Period.Generate",
+      "summary": "Generate создаёт серию подряд идущих периодов одной транзакцией; правила стыковки как у Create.",
+      "tags": [
+        {
+          "name": "Period"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "GeneratePeriodsRequest",
+          "schema": {
+            "$ref": "#/components/schemas/GeneratePeriodsRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "ListPeriodsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ListPeriodsResponse"
+        }
+      }
+    },
+    {
+      "name": "Period.List",
+      "summary": "List возвращает все периоды по возрастанию даты со статусами.",
+      "tags": [
+        {
+          "name": "Period"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "Empty",
+          "schema": {
+            "$ref": "#/components/schemas/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "ListPeriodsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ListPeriodsResponse"
+        }
+      }
+    },
+    {
+      "name": "Period.Close",
+      "summary": "Close закрывает период (одна транзакция БД): все предыдущие периоды должны быть закрыты, текущий — открыт;",
+      "description": "Close закрывает период (одна транзакция БД): все предыдущие периоды должны быть закрыты, текущий — открыт;\n при revalue_currencies выполняется RevalueAll на date_to; создаётся операция closing (доходы и расходы\n переносятся на retained_earnings); записываются снимки остатков.",
+      "tags": [
+        {
+          "name": "Period"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ClosePeriodRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ClosePeriodRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "ClosePeriodResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ClosePeriodResponse"
+        }
+      }
+    },
+    {
+      "name": "Period.Reopen",
+      "summary": "Reopen переоткрывает последний закрытый период: удаляет операцию closing и снимки остатков.",
+      "description": "Reopen переоткрывает последний закрытый период: удаляет операцию closing и снимки остатков.\n Не последний закрытый период → CONFLICT.",
+      "tags": [
+        {
+          "name": "Period"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "IdRequest",
+          "schema": {
+            "$ref": "#/components/schemas/IdRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Period",
+        "schema": {
+          "$ref": "#/components/schemas/Period"
+        }
+      }
+    },
+    {
+      "name": "Period.Delete",
+      "summary": "Delete удаляет последний период, если он открыт и без операции closing; иначе CONFLICT.",
+      "tags": [
+        {
+          "name": "Period"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "IdRequest",
+          "schema": {
+            "$ref": "#/components/schemas/IdRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Empty",
+        "schema": {
+          "$ref": "#/components/schemas/Empty"
+        }
+      }
+    },
+    {
       "name": "Price.Set",
       "summary": "Set записывает цену на дату (upsert по commodity и date). Для базовой валюты цена не задаётся.",
       "tags": [
@@ -2414,6 +2561,48 @@
           }
         }
       },
+      "ClosePeriodRequest": {
+        "type": "object",
+        "description": "ClosePeriodRequest — закрытие периода.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Период."
+          },
+          "revalue_currencies": {
+            "type": "boolean",
+            "description": "Перед закрытием переоценить валютные счета (RevalueAll на date_to)."
+          }
+        }
+      },
+      "ClosePeriodResponse": {
+        "type": "object",
+        "description": "ClosePeriodResponse — итог закрытия периода.",
+        "properties": {
+          "closing_txn_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Операция closing (0 = все остатки доходов и расходов были нулевыми, операция не создана)."
+          },
+          "period": {
+            "$ref": "#/components/schemas/Period",
+            "description": "Закрытый период."
+          },
+          "revaluation_txn_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Операция переоценки (0 = не создавалась)."
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Предупреждения (например, NO_PRICE:\u003caccount_id\u003e при переоценке).",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Commodity": {
         "type": "object",
         "description": "Commodity — единица учёта: валюта, товар, имущество, ценная бумага.",
@@ -2789,6 +2978,26 @@
           }
         }
       },
+      "CreatePeriodRequest": {
+        "type": "object",
+        "description": "CreatePeriodRequest — создание периода.",
+        "properties": {
+          "date_from": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Первый день периода, YYYYMMDD."
+          },
+          "date_to": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Последний день периода, YYYYMMDD (≥ date_from)."
+          },
+          "note": {
+            "type": "string",
+            "description": "Примечание."
+          }
+        }
+      },
       "CreateTransactionRequest": {
         "type": "object",
         "description": "CreateTransactionRequest — ручная операция.",
@@ -2999,6 +3208,31 @@
           "purpose_kind": {
             "type": "string",
             "description": "Вид назначения."
+          }
+        }
+      },
+      "GeneratePeriodsRequest": {
+        "type": "object",
+        "description": "GeneratePeriodsRequest — серия периодов.",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Сколько периодов создать (1..1000)."
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Первый день первого периода, YYYYMMDD."
+          },
+          "step": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Длина каждого периода в единицах unit (0 = 1)."
+          },
+          "unit": {
+            "type": "string",
+            "description": "Единица длины периода: day, week, month."
           }
         }
       },
@@ -3551,6 +3785,19 @@
           }
         }
       },
+      "ListPeriodsResponse": {
+        "type": "object",
+        "description": "ListPeriodsResponse — периоды по возрастанию даты.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Периоды.",
+            "items": {
+              "$ref": "#/components/schemas/Period"
+            }
+          }
+        }
+      },
       "ListPricesRequest": {
         "type": "object",
         "description": "ListPricesRequest — цены за период.",
@@ -3915,6 +4162,45 @@
             "type": "integer",
             "format": "int32",
             "description": "Смещение от начала выборки."
+          }
+        }
+      },
+      "Period": {
+        "type": "object",
+        "description": "Period — период учёта.",
+        "properties": {
+          "closed_at": {
+            "type": "string",
+            "format": "int64",
+            "description": "Момент закрытия, YYYYMMDDhhmmss (0 = не закрыт)."
+          },
+          "closing_txn_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Операция closing этого периода (0 = нет)."
+          },
+          "date_from": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Первый день периода, YYYYMMDD."
+          },
+          "date_to": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Последний день периода, YYYYMMDD."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор."
+          },
+          "note": {
+            "type": "string",
+            "description": "Примечание."
+          },
+          "status": {
+            "type": "string",
+            "description": "Статус: open, closing, closed."
           }
         }
       },
