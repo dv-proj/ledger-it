@@ -2,6 +2,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -9,13 +10,16 @@ import (
 
 	ledgerv1 "github.com/dv-proj/ledger-it/gen/ledger/v1"
 	apirpc "github.com/dv-proj/ledger-it/internal/api/jsonrpc"
+	"github.com/dv-proj/ledger-it/internal/app/commands"
+	"github.com/dv-proj/ledger-it/internal/app/queries"
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
+	"github.com/dv-proj/ledger-it/internal/infra/sqlite"
 	"github.com/dv-proj/ledger-it/internal/platform/jsonrpc"
 )
 
 // Config — параметры сборки сервера.
 type Config struct {
-	DBPath  string       // путь к файлу БД (используется с этапа 1)
+	DBPath  string       // путь к файлу БД (создаётся и мигрируется при старте)
 	Version string       // версия сборки
 	Clock   shared.Clock // nil → системные часы
 	Logger  *slog.Logger // nil → slog.Default()
@@ -29,9 +33,21 @@ func New(cfg Config) (http.Handler, io.Closer, error) {
 	if cfg.Version == "" {
 		cfg.Version = "dev"
 	}
-	// TODO(этап 1): открыть БД (sqlite.Open(cfg.DBPath)), применить миграции, собрать UnitOfWork и сценарии.
+	if cfg.DBPath == "" {
+		return nil, nil, fmt.Errorf("server: DBPath is required")
+	}
+	db, err := sqlite.Open(context.Background(), cfg.DBPath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("server: %w", err)
+	}
+	uow := sqlite.NewUnitOfWork(db)
+	qSys, qSet, qCat, qAcc := queries.NewSystem(uow), queries.NewSettings(uow), queries.NewCatalog(uow), queries.NewAccounts(uow)
+
 	reg := jsonrpc.NewRegistry()
-	ledgerv1.RegisterSystemService(reg, apirpc.NewSystem(cfg.Clock, cfg.Version))
+	ledgerv1.RegisterSystemService(reg, apirpc.NewSystem(cfg.Clock, cfg.Version, commands.NewSystem(uow, cfg.Clock), qSys))
+	ledgerv1.RegisterSettingsService(reg, apirpc.NewSettings(commands.NewSettings(uow, cfg.Clock), qSet))
+	ledgerv1.RegisterDictionaryService(reg, apirpc.NewDictionary(commands.NewCatalog(uow, cfg.Clock), qCat, qSys))
+	ledgerv1.RegisterAccountService(reg, apirpc.NewAccount(commands.NewAccounts(uow, cfg.Clock), qAcc))
 
 	mux := http.NewServeMux()
 	mux.Handle("POST /rpc", jsonrpc.NewHandler(reg, cfg.Logger))
@@ -40,7 +56,7 @@ func New(cfg Config) (http.Handler, io.Closer, error) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, "ok") })
-	return mux, closerFunc(func() error { return nil }), nil
+	return mux, closerFunc(db.Close), nil
 }
 
 type closerFunc func() error

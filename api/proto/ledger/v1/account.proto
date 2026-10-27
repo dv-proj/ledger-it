@@ -1,0 +1,266 @@
+syntax = "proto3";
+
+package ledger.v1;
+
+import "ledger/v1/common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1";
+
+// AccountService — план счетов: дерево nested sets, назначения, системные счета.
+service AccountService {
+  // Create создаёт счёт и вставляет его в дерево на место по порядку кодов (full_code строится автоматически).
+  rpc Create(CreateAccountRequest) returns (Account);
+  // Update меняет код, имя, примечание, назначение (а также тип, роль, commodity, если нет проводок).
+  // Смена кода пересчитывает full_code поддерева и переставляет узел среди братьев.
+  rpc Update(UpdateAccountRequest) returns (Account);
+  // Move переносит поддерево под нового родителя (0 = в корень).
+  rpc Move(MoveAccountRequest) returns (Account);
+  // Get возвращает счёт с текущим остатком, full_code и display_code.
+  rpc Get(IdRequest) returns (Account);
+  // GetByFullCode ищет счёт по хранимому (A|B|C) или отображаемому (A:B:C) полному коду.
+  rpc GetByFullCode(GetAccountByFullCodeRequest) returns (Account);
+  // List возвращает счета по фильтрам в порядке lft.
+  rpc List(ListAccountsRequest) returns (ListAccountsResponse);
+  // FindByPurpose возвращает группу с заданным назначением или NOT_FOUND.
+  rpc FindByPurpose(FindByPurposeRequest) returns (Account);
+  // Tree возвращает плоский список поддерева по lft с глубиной и агрегированными остатками групп.
+  rpc Tree(AccountTreeRequest) returns (AccountTreeResponse);
+  // Close закрывает счёт на дату; остаток должен быть нулевым, иначе CONFLICT.
+  rpc Close(CloseAccountRequest) returns (Account);
+  // Reopen снимает закрытие счёта.
+  rpc Reopen(IdRequest) returns (Account);
+  // Delete удаляет лист без проводок и ссылок и закрывает место в нумерации nested sets.
+  rpc Delete(IdRequest) returns (Empty);
+  // ListSystem возвращает системные коды и привязанные к ним счета.
+  rpc ListSystem(Empty) returns (ListSystemResponse);
+  // SetSystem перепривязывает системный код к счёту с проверкой роли и типа.
+  rpc SetSystem(SetSystemRequest) returns (SystemAccount);
+}
+
+// Account — счёт плана счетов.
+message Account {
+  // Идентификатор.
+  int64 id = 1;
+  // Родитель (0 = корень).
+  int64 parent_id = 2;
+  // Левая граница nested sets.
+  int64 lft = 3;
+  // Правая граница nested sets.
+  int64 rgt = 4;
+  // Глубина (0 = корень).
+  int32 depth = 5;
+  // Код элемента, уникален внутри родителя.
+  string code = 6;
+  // Хранимый полный код: коды от корня через '|'.
+  string full_code = 7;
+  // Полный код с текущим разделителем отображения.
+  string display_code = 8;
+  // Наименование.
+  string name = 9;
+  // Тип: asset, liability, equity, income, expense.
+  string type = 10;
+  // Роль: group, cash, bank, deposit, ...
+  string role = 11;
+  // true — группа (проводки запрещены).
+  bool is_group = 12;
+  // Единица учёта (0 = нет, у групп).
+  int64 commodity_id = 13;
+  // Контрагент (долговые счета, 0 = нет).
+  int64 counterparty_id = 14;
+  // Склад (счета запасов, 0 = нет).
+  int64 warehouse_id = 15;
+  // Вид назначения группы (пусто = нет).
+  string purpose_kind = 16;
+  // Объект назначения группы (0 = нет).
+  int64 purpose_id = 17;
+  // true — создан системой.
+  bool is_auto = 18;
+  // Последний код, сгенерированный по шаблону.
+  string auto_code = 19;
+  // Последнее наименование, сгенерированное по шаблону.
+  string auto_name = 20;
+  // Дата открытия, YYYYMMDD (0 = не задана).
+  int32 opened_on = 21;
+  // Дата закрытия, YYYYMMDD (0 = открыт).
+  int32 closed_on = 22;
+  // Текущий остаток количества в единицах commodity счёта.
+  int64 balance_qty = 23;
+  // Текущий остаток стоимости в минимальных единицах базовой валюты.
+  int64 balance_value = 24;
+  // Примечание.
+  string note = 25;
+  // Момент создания, YYYYMMDDhhmmss.
+  int64 created_at = 26;
+  // Момент изменения, YYYYMMDDhhmmss.
+  int64 updated_at = 27;
+}
+
+// CreateAccountRequest — создание счёта.
+message CreateAccountRequest {
+  // Родитель: группа того же типа (0 = корень).
+  int64 parent_id = 1;
+  // Код (обязательно): без '|' и текущего разделителя, уникален в группе.
+  string code = 2;
+  // Наименование.
+  string name = 3;
+  // Тип счёта.
+  string type = 4;
+  // Роль счёта.
+  string role = 5;
+  // true — группа.
+  bool is_group = 6;
+  // Единица учёта (обязательна для не-групп).
+  int64 commodity_id = 7;
+  // Контрагент (обязателен для receivable/payable).
+  int64 counterparty_id = 8;
+  // Склад (обязателен для inventory).
+  int64 warehouse_id = 9;
+  // Вид назначения (только для групп, вместе с purpose_id).
+  string purpose_kind = 10;
+  // Объект назначения (только для групп).
+  int64 purpose_id = 11;
+  // Дата открытия, YYYYMMDD (0 = не задана).
+  int32 opened_on = 12;
+  // Примечание.
+  string note = 13;
+}
+
+// UpdateAccountRequest — изменение счёта; незаданные поля не меняются.
+message UpdateAccountRequest {
+  // Идентификатор.
+  int64 id = 1;
+  // Новый код.
+  optional string code = 2;
+  // Новое наименование.
+  optional string name = 3;
+  // Новое примечание.
+  optional string note = 4;
+  // Назначение: вид (пустая строка вместе с purpose_id = 0 снимает назначение; задавать вместе с purpose_id).
+  optional string purpose_kind = 5;
+  // Назначение: объект.
+  optional int64 purpose_id = 6;
+  // Новый тип (только если нет проводок).
+  optional string type = 7;
+  // Новая роль (только если нет проводок).
+  optional string role = 8;
+  // Новая единица учёта (только если нет проводок).
+  optional int64 commodity_id = 9;
+}
+
+// MoveAccountRequest — перемещение поддерева.
+message MoveAccountRequest {
+  // Перемещаемый счёт.
+  int64 id = 1;
+  // Новый родитель: группа того же типа вне поддерева (0 = в корень).
+  int64 new_parent_id = 2;
+}
+
+// GetAccountByFullCodeRequest — поиск по полному коду.
+message GetAccountByFullCodeRequest {
+  // Хранимая (A|B|C) или отображаемая (A:B:C) форма полного кода.
+  string full_code = 1;
+}
+
+// ListAccountsRequest — фильтры списка счетов (пустое значение = без фильтра).
+message ListAccountsRequest {
+  // Тип счёта.
+  string type = 1;
+  // Роль счёта.
+  string role = 2;
+  // Единица учёта.
+  int64 commodity_id = 3;
+  // Контрагент.
+  int64 counterparty_id = 4;
+  // Склад.
+  int64 warehouse_id = 5;
+  // Вид назначения.
+  string purpose_kind = 6;
+  // Объект назначения.
+  int64 purpose_id = 7;
+  // Только созданные системой (true) или только созданные вручную (false).
+  optional bool is_auto = 8;
+  // Только поддерево этого счёта (включая его самого).
+  int64 subtree_of = 9;
+  // Включать закрытые счета.
+  bool include_closed = 10;
+  // Включать группы.
+  bool include_groups = 11;
+}
+
+// ListAccountsResponse — список счетов.
+message ListAccountsResponse {
+  // Счета в порядке lft.
+  repeated Account items = 1;
+}
+
+// FindByPurposeRequest — поиск группы по назначению.
+message FindByPurposeRequest {
+  // Вид назначения.
+  string purpose_kind = 1;
+  // Объект назначения.
+  int64 purpose_id = 2;
+}
+
+// AccountTreeRequest — запрос поддерева.
+message AccountTreeRequest {
+  // Корень поддерева (0 = весь лес).
+  int64 root_id = 1;
+  // Число уровней, начиная с уровня корня (1 = только корень; 0 = без ограничения).
+  int32 max_depth = 2;
+}
+
+// AccountTreeNode — узел плоского списка дерева.
+message AccountTreeNode {
+  // Счёт (balance_* — собственные остатки узла).
+  Account account = 1;
+  // Остаток количества: у листа собственный, у группы — сумма по листьям, если у всех одна commodity.
+  int64 qty = 2;
+  // false — количество по группе не определено (листья в разных commodity).
+  bool qty_defined = 3;
+  // Остаток стоимости: у группы — сумма по листьям.
+  int64 value = 4;
+}
+
+// AccountTreeResponse — поддерево.
+message AccountTreeResponse {
+  // Узлы в порядке lft.
+  repeated AccountTreeNode nodes = 1;
+}
+
+// CloseAccountRequest — закрытие счёта.
+message CloseAccountRequest {
+  // Счёт.
+  int64 id = 1;
+  // Дата закрытия, YYYYMMDD.
+  int32 date = 2;
+}
+
+// SystemAccount — системный код и привязанный к нему счёт.
+message SystemAccount {
+  // Системный код (opening_equity, group_inventory, ...).
+  string code = 1;
+  // Назначение системного счёта.
+  string name = 2;
+  // Требуемая роль.
+  string role = 3;
+  // Требуемый тип.
+  string type = 4;
+  // true — привязывается группа.
+  bool is_group = 5;
+  // Привязанный счёт (0 = не привязан).
+  int64 account_id = 6;
+}
+
+// ListSystemResponse — системные счета.
+message ListSystemResponse {
+  // Системные коды с привязкой.
+  repeated SystemAccount items = 1;
+}
+
+// SetSystemRequest — перепривязка системного кода.
+message SetSystemRequest {
+  // Системный код.
+  string code = 1;
+  // Новый счёт.
+  int64 account_id = 2;
+}

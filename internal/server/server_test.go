@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -18,7 +20,8 @@ import (
 
 func newTS(t *testing.T) *httptest.Server {
 	t.Helper()
-	h, closer, err := server.New(server.Config{Version: "test", Clock: shared.FixedClock(20261027143005)})
+	h, closer, err := server.New(server.Config{DBPath: filepath.Join(t.TempDir(), "test.ledger"), Version: "test", Clock: shared.FixedClock(20261027143005),
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +119,7 @@ func TestBatch(t *testing.T) {
 		t.Fatalf("want 3 responses, got %d: %s", len(rs), out)
 	}
 	if rs[0].Result["time"] != "20261027143005" || rs[1].Error == nil || rs[1].Error.Code != -32601 ||
-		rs[2].Result["version"] != "test" || rs[2].Result["schema_version"] != float64(0) {
+		rs[2].Result["version"] != "test" || rs[2].Result["schema_version"] != float64(1) {
 		t.Fatalf("unexpected batch result: %s", out)
 	}
 }

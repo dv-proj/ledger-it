@@ -1,0 +1,245 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+
+	"github.com/dv-proj/ledger-it/internal/domain/catalog"
+	"github.com/dv-proj/ledger-it/internal/domain/shared"
+)
+
+// filterSQL собирает WHERE по условиям (AND); пустой список → "".
+func filterSQL(conds []string) string {
+	if len(conds) == 0 {
+		return ""
+	}
+	return " WHERE " + strings.Join(conds, " AND ")
+}
+
+// textFilter добавляет условия поиска подстроки по коду/имени, kind и активности.
+func textFilter(conds []string, args []any, query string, kind string, active bool) ([]string, []any) {
+	if query != "" {
+		conds = append(conds, "(instr(code, ?) > 0 OR instr(name, ?) > 0)")
+		args = append(args, query, query)
+	}
+	if kind != "" {
+		conds = append(conds, "kind = ?")
+		args = append(args, kind)
+	}
+	if active {
+		conds = append(conds, "is_active = 1")
+	}
+	return conds, args
+}
+
+func notFound(err error, what string, key any) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return shared.NotFound(what, key)
+	}
+	return mapErr(err)
+}
+
+// ---- commodities ----
+
+type commodityRepo struct{ q dbtx }
+
+const commodityCols = `id, code, name, kind, unit, scale, COALESCE(default_expense_account_id,0), is_active, COALESCE(note,''), created_at, updated_at`
+
+func scanCommodity(sc interface{ Scan(...any) error }) (*catalog.Commodity, error) {
+	var s catalog.CommoditySnapshot
+	var id, scale, acc, created, updated int64
+	var code, name, kind, unit, note string
+	var active int
+	if err := sc.Scan(&id, &code, &name, &kind, &unit, &scale, &acc, &active, &note, &created, &updated); err != nil {
+		return nil, err
+	}
+	s = catalog.CommoditySnapshot{ID: shared.CommodityID(id), Code: shared.Code(code), Name: shared.Name(name),
+		Kind: shared.CommodityKind(kind), Unit: shared.Unit(unit), Scale: shared.Scale(scale),
+		DefaultExpenseAccountID: shared.AccountID(acc), Active: active == 1, Note: shared.Note(note),
+		CreatedAt: shared.DateTime(created), UpdatedAt: shared.DateTime(updated)}
+	return catalog.RestoreCommodity(s), nil
+}
+
+func (r commodityRepo) Insert(ctx context.Context, c *catalog.Commodity) (shared.CommodityID, error) {
+	s := c.Snapshot()
+	res, err := r.q.ExecContext(ctx, `INSERT INTO commodities (code, name, kind, unit, scale, default_expense_account_id, is_active, note, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, string(s.Code), string(s.Name), string(s.Kind), string(s.Unit), int(s.Scale),
+		nz(s.DefaultExpenseAccountID), b2i(s.Active), nzs(s.Note), int64(s.CreatedAt), int64(s.UpdatedAt))
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	id, err := res.LastInsertId()
+	return shared.CommodityID(id), err
+}
+
+func (r commodityRepo) Save(ctx context.Context, c *catalog.Commodity) error {
+	s := c.Snapshot()
+	_, err := r.q.ExecContext(ctx, `UPDATE commodities SET code=?, name=?, kind=?, unit=?, scale=?, default_expense_account_id=?,
+		is_active=?, note=?, updated_at=? WHERE id=?`, string(s.Code), string(s.Name), string(s.Kind), string(s.Unit), int(s.Scale),
+		nz(s.DefaultExpenseAccountID), b2i(s.Active), nzs(s.Note), int64(s.UpdatedAt), int64(s.ID))
+	return mapErr(err)
+}
+
+func (r commodityRepo) Get(ctx context.Context, id shared.CommodityID) (*catalog.Commodity, error) {
+	c, err := scanCommodity(r.q.QueryRowContext(ctx, "SELECT "+commodityCols+" FROM commodities WHERE id = ?", int64(id)))
+	return c, notFound(err, "commodity", int64(id))
+}
+
+func (r commodityRepo) GetByCode(ctx context.Context, code shared.Code) (*catalog.Commodity, error) {
+	c, err := scanCommodity(r.q.QueryRowContext(ctx, "SELECT "+commodityCols+" FROM commodities WHERE code = ?", string(code)))
+	return c, notFound(err, "commodity", string(code))
+}
+
+func (r commodityRepo) List(ctx context.Context, f catalog.CommodityFilter) ([]*catalog.Commodity, error) {
+	conds, args := textFilter(nil, nil, f.Query, string(f.Kind), f.ActiveOnly)
+	rows, err := r.q.QueryContext(ctx, "SELECT "+commodityCols+" FROM commodities"+filterSQL(conds)+" ORDER BY id", args...)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+	var res []*catalog.Commodity
+	for rows.Next() {
+		c, err := scanCommodity(rows)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, c)
+	}
+	return res, rows.Err()
+}
+
+func (r commodityRepo) InUse(ctx context.Context, id shared.CommodityID) (bool, error) {
+	var used bool
+	err := r.q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM postings WHERE commodity_id = ?1) OR EXISTS(SELECT 1 FROM prices WHERE commodity_id = ?1)`,
+		int64(id)).Scan(&used)
+	return used, mapErr(err)
+}
+
+// ---- warehouses ----
+
+type warehouseRepo struct{ q dbtx }
+
+const warehouseCols = `id, code, name, is_active, COALESCE(note,''), created_at, updated_at`
+
+func scanWarehouse(sc interface{ Scan(...any) error }) (*catalog.Warehouse, error) {
+	var id, created, updated int64
+	var code, name, note string
+	var active int
+	if err := sc.Scan(&id, &code, &name, &active, &note, &created, &updated); err != nil {
+		return nil, err
+	}
+	return catalog.RestoreWarehouse(catalog.WarehouseSnapshot{ID: shared.WarehouseID(id), Code: shared.Code(code), Name: shared.Name(name),
+		Active: active == 1, Note: shared.Note(note), CreatedAt: shared.DateTime(created), UpdatedAt: shared.DateTime(updated)}), nil
+}
+
+func (r warehouseRepo) Insert(ctx context.Context, w *catalog.Warehouse) (shared.WarehouseID, error) {
+	s := w.Snapshot()
+	res, err := r.q.ExecContext(ctx, `INSERT INTO warehouses (code, name, is_active, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		string(s.Code), string(s.Name), b2i(s.Active), nzs(s.Note), int64(s.CreatedAt), int64(s.UpdatedAt))
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	id, err := res.LastInsertId()
+	return shared.WarehouseID(id), err
+}
+
+func (r warehouseRepo) Save(ctx context.Context, w *catalog.Warehouse) error {
+	s := w.Snapshot()
+	_, err := r.q.ExecContext(ctx, `UPDATE warehouses SET code=?, name=?, is_active=?, note=?, updated_at=? WHERE id=?`,
+		string(s.Code), string(s.Name), b2i(s.Active), nzs(s.Note), int64(s.UpdatedAt), int64(s.ID))
+	return mapErr(err)
+}
+
+func (r warehouseRepo) Get(ctx context.Context, id shared.WarehouseID) (*catalog.Warehouse, error) {
+	w, err := scanWarehouse(r.q.QueryRowContext(ctx, "SELECT "+warehouseCols+" FROM warehouses WHERE id = ?", int64(id)))
+	return w, notFound(err, "warehouse", int64(id))
+}
+
+func (r warehouseRepo) GetByCode(ctx context.Context, code shared.Code) (*catalog.Warehouse, error) {
+	w, err := scanWarehouse(r.q.QueryRowContext(ctx, "SELECT "+warehouseCols+" FROM warehouses WHERE code = ?", string(code)))
+	return w, notFound(err, "warehouse", string(code))
+}
+
+func (r warehouseRepo) List(ctx context.Context, f catalog.WarehouseFilter) ([]*catalog.Warehouse, error) {
+	conds, args := textFilter(nil, nil, f.Query, "", f.ActiveOnly)
+	rows, err := r.q.QueryContext(ctx, "SELECT "+warehouseCols+" FROM warehouses"+filterSQL(conds)+" ORDER BY id", args...)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+	var res []*catalog.Warehouse
+	for rows.Next() {
+		w, err := scanWarehouse(rows)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, w)
+	}
+	return res, rows.Err()
+}
+
+// ---- counterparties ----
+
+type counterpartyRepo struct{ q dbtx }
+
+const counterpartyCols = `id, code, name, kind, is_active, COALESCE(note,''), created_at, updated_at`
+
+func scanCounterparty(sc interface{ Scan(...any) error }) (*catalog.Counterparty, error) {
+	var id, created, updated int64
+	var code, name, kind, note string
+	var active int
+	if err := sc.Scan(&id, &code, &name, &kind, &active, &note, &created, &updated); err != nil {
+		return nil, err
+	}
+	return catalog.RestoreCounterparty(catalog.CounterpartySnapshot{ID: shared.CounterpartyID(id), Code: shared.Code(code),
+		Name: shared.Name(name), Kind: shared.CounterpartyKind(kind), Active: active == 1, Note: shared.Note(note),
+		CreatedAt: shared.DateTime(created), UpdatedAt: shared.DateTime(updated)}), nil
+}
+
+func (r counterpartyRepo) Insert(ctx context.Context, c *catalog.Counterparty) (shared.CounterpartyID, error) {
+	s := c.Snapshot()
+	res, err := r.q.ExecContext(ctx, `INSERT INTO counterparties (code, name, kind, is_active, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		string(s.Code), string(s.Name), string(s.Kind), b2i(s.Active), nzs(s.Note), int64(s.CreatedAt), int64(s.UpdatedAt))
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	id, err := res.LastInsertId()
+	return shared.CounterpartyID(id), err
+}
+
+func (r counterpartyRepo) Save(ctx context.Context, c *catalog.Counterparty) error {
+	s := c.Snapshot()
+	_, err := r.q.ExecContext(ctx, `UPDATE counterparties SET code=?, name=?, kind=?, is_active=?, note=?, updated_at=? WHERE id=?`,
+		string(s.Code), string(s.Name), string(s.Kind), b2i(s.Active), nzs(s.Note), int64(s.UpdatedAt), int64(s.ID))
+	return mapErr(err)
+}
+
+func (r counterpartyRepo) Get(ctx context.Context, id shared.CounterpartyID) (*catalog.Counterparty, error) {
+	c, err := scanCounterparty(r.q.QueryRowContext(ctx, "SELECT "+counterpartyCols+" FROM counterparties WHERE id = ?", int64(id)))
+	return c, notFound(err, "counterparty", int64(id))
+}
+
+func (r counterpartyRepo) GetByCode(ctx context.Context, code shared.Code) (*catalog.Counterparty, error) {
+	c, err := scanCounterparty(r.q.QueryRowContext(ctx, "SELECT "+counterpartyCols+" FROM counterparties WHERE code = ?", string(code)))
+	return c, notFound(err, "counterparty", string(code))
+}
+
+func (r counterpartyRepo) List(ctx context.Context, f catalog.CounterpartyFilter) ([]*catalog.Counterparty, error) {
+	conds, args := textFilter(nil, nil, f.Query, string(f.Kind), f.ActiveOnly)
+	rows, err := r.q.QueryContext(ctx, "SELECT "+counterpartyCols+" FROM counterparties"+filterSQL(conds)+" ORDER BY id", args...)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+	var res []*catalog.Counterparty
+	for rows.Next() {
+		c, err := scanCounterparty(rows)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, c)
+	}
+	return res, rows.Err()
+}

@@ -1,0 +1,324 @@
+syntax = "proto3";
+
+package ledger.v1;
+
+option go_package = "github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1";
+
+// DictionaryService — справочники: перечисления, единицы учёта, склады, контрагенты.
+// Удаление не предусмотрено — только деактивация (is_active = false).
+service DictionaryService {
+  // ListKinds возвращает значения справочной таблицы перечислений (доступно до инициализации).
+  rpc ListKinds(ListKindsRequest) returns (ListKindsResponse);
+
+  // CreateCommodity создаёт единицу учёта.
+  rpc CreateCommodity(CreateCommodityRequest) returns (Commodity);
+  // UpdateCommodity меняет единицу учёта; при смене code/name пересчитывает автосчета.
+  rpc UpdateCommodity(UpdateCommodityRequest) returns (UpdateCommodityResponse);
+  // GetCommodity возвращает единицу учёта по id или code.
+  rpc GetCommodity(GetCommodityRequest) returns (Commodity);
+  // ListCommodities возвращает единицы учёта по фильтру.
+  rpc ListCommodities(ListCommoditiesRequest) returns (ListCommoditiesResponse);
+
+  // CreateWarehouse создаёт склад.
+  rpc CreateWarehouse(CreateWarehouseRequest) returns (Warehouse);
+  // UpdateWarehouse меняет склад; при смене code/name пересчитывает автосчета.
+  rpc UpdateWarehouse(UpdateWarehouseRequest) returns (UpdateWarehouseResponse);
+  // GetWarehouse возвращает склад по id или code.
+  rpc GetWarehouse(GetWarehouseRequest) returns (Warehouse);
+  // ListWarehouses возвращает склады по фильтру.
+  rpc ListWarehouses(ListWarehousesRequest) returns (ListWarehousesResponse);
+
+  // CreateCounterparty создаёт контрагента.
+  rpc CreateCounterparty(CreateCounterpartyRequest) returns (Counterparty);
+  // UpdateCounterparty меняет контрагента; при смене code/name пересчитывает автосчета.
+  rpc UpdateCounterparty(UpdateCounterpartyRequest) returns (UpdateCounterpartyResponse);
+  // GetCounterparty возвращает контрагента по id или code.
+  rpc GetCounterparty(GetCounterpartyRequest) returns (Counterparty);
+  // ListCounterparties возвращает контрагентов по фильтру.
+  rpc ListCounterparties(ListCounterpartiesRequest) returns (ListCounterpartiesResponse);
+}
+
+// ListKindsRequest — какую справочную таблицу прочитать.
+message ListKindsRequest {
+  // Таблица: account_types, account_roles, account_purpose_kinds, commodity_kinds, counterparty_kinds,
+  // transaction_kinds, operation_types, period_statuses, system_account_codes, setting_keys, setting_value_types.
+  string table = 1;
+}
+
+// KindItem — строка справочной таблицы.
+message KindItem {
+  // Ключ (код) значения.
+  string code = 1;
+  // Наименование.
+  string name = 2;
+  // Порядок показа.
+  int32 sort_order = 3;
+  // Остальные колонки таблицы (имя колонки → значение в текстовом виде).
+  map<string, string> extra = 4;
+}
+
+// ListKindsResponse — значения справочника.
+message ListKindsResponse {
+  // Строки таблицы в порядке показа.
+  repeated KindItem items = 1;
+}
+
+// RegeneratedAccount — автосчёт, у которого пересчитаны код или наименование.
+message RegeneratedAccount {
+  // Счёт.
+  int64 account_id = 1;
+  // Полный код до пересчёта (через '|').
+  string old_full_code = 2;
+  // Полный код после пересчёта (через '|').
+  string new_full_code = 3;
+}
+
+// Commodity — единица учёта: валюта, товар, имущество, ценная бумага.
+message Commodity {
+  // Идентификатор.
+  int64 id = 1;
+  // Символьный код (RUB, USD, COFFEE).
+  string code = 2;
+  // Наименование.
+  string name = 3;
+  // Вид: currency, goods, property, security, other.
+  string kind = 4;
+  // Единица измерения (RUB, $, г, шт).
+  string unit = 5;
+  // Знаков после запятой, 0..9.
+  int32 scale = 6;
+  // Счёт расхода по умолчанию (0 = не задан).
+  int64 default_expense_account_id = 7;
+  // false — деактивирована.
+  bool is_active = 8;
+  // Примечание.
+  string note = 9;
+  // Момент создания, YYYYMMDDhhmmss.
+  int64 created_at = 10;
+  // Момент изменения, YYYYMMDDhhmmss.
+  int64 updated_at = 11;
+}
+
+// CreateCommodityRequest — создание единицы учёта.
+message CreateCommodityRequest {
+  // Символьный код (обязательно).
+  string code = 1;
+  // Наименование (обязательно).
+  string name = 2;
+  // Вид (обязательно).
+  string kind = 3;
+  // Единица измерения (обязательно).
+  string unit = 4;
+  // Знаков после запятой, 0..9.
+  int32 scale = 5;
+  // Счёт расхода по умолчанию (0 = не задан).
+  int64 default_expense_account_id = 6;
+  // Примечание.
+  string note = 7;
+}
+
+// UpdateCommodityRequest — изменение единицы учёта; незаданные поля не меняются.
+message UpdateCommodityRequest {
+  // Идентификатор.
+  int64 id = 1;
+  // Новый код.
+  optional string code = 2;
+  // Новое наименование.
+  optional string name = 3;
+  // Новый вид.
+  optional string kind = 4;
+  // Новая единица измерения.
+  optional string unit = 5;
+  // Новый scale; нельзя менять, если есть проводки или цены.
+  optional int32 scale = 6;
+  // Новый счёт расхода по умолчанию (0 = снять).
+  optional int64 default_expense_account_id = 7;
+  // Признак активности.
+  optional bool is_active = 8;
+  // Новое примечание.
+  optional string note = 9;
+}
+
+// UpdateCommodityResponse — результат изменения единицы учёта.
+message UpdateCommodityResponse {
+  // Единица учёта после изменения.
+  Commodity commodity = 1;
+  // Пересчитанные автосчета.
+  repeated RegeneratedAccount regenerated_accounts = 2;
+}
+
+// GetCommodityRequest — поиск по id или code (достаточно одного).
+message GetCommodityRequest {
+  // Идентификатор (0 = искать по коду).
+  int64 id = 1;
+  // Символьный код.
+  string code = 2;
+}
+
+// ListCommoditiesRequest — фильтры списка единиц учёта.
+message ListCommoditiesRequest {
+  // Вид (пусто = любой).
+  string kind = 1;
+  // Подстрока кода или наименования.
+  string query = 2;
+  // true — только активные.
+  bool active_only = 3;
+}
+
+// ListCommoditiesResponse — список единиц учёта.
+message ListCommoditiesResponse {
+  // Единицы учёта по возрастанию id.
+  repeated Commodity items = 1;
+}
+
+// Warehouse — склад: место хранения товаров и имущества.
+message Warehouse {
+  // Идентификатор.
+  int64 id = 1;
+  // Символьный код.
+  string code = 2;
+  // Наименование.
+  string name = 3;
+  // false — деактивирован.
+  bool is_active = 4;
+  // Примечание.
+  string note = 5;
+  // Момент создания, YYYYMMDDhhmmss.
+  int64 created_at = 6;
+  // Момент изменения, YYYYMMDDhhmmss.
+  int64 updated_at = 7;
+}
+
+// CreateWarehouseRequest — создание склада.
+message CreateWarehouseRequest {
+  // Символьный код (обязательно).
+  string code = 1;
+  // Наименование (обязательно).
+  string name = 2;
+  // Примечание.
+  string note = 3;
+}
+
+// UpdateWarehouseRequest — изменение склада; незаданные поля не меняются.
+message UpdateWarehouseRequest {
+  // Идентификатор.
+  int64 id = 1;
+  // Новый код.
+  optional string code = 2;
+  // Новое наименование.
+  optional string name = 3;
+  // Признак активности.
+  optional bool is_active = 4;
+  // Новое примечание.
+  optional string note = 5;
+}
+
+// UpdateWarehouseResponse — результат изменения склада.
+message UpdateWarehouseResponse {
+  // Склад после изменения.
+  Warehouse warehouse = 1;
+  // Пересчитанные автосчета.
+  repeated RegeneratedAccount regenerated_accounts = 2;
+}
+
+// GetWarehouseRequest — поиск по id или code (достаточно одного).
+message GetWarehouseRequest {
+  // Идентификатор (0 = искать по коду).
+  int64 id = 1;
+  // Символьный код.
+  string code = 2;
+}
+
+// ListWarehousesRequest — фильтры списка складов.
+message ListWarehousesRequest {
+  // Подстрока кода или наименования.
+  string query = 1;
+  // true — только активные.
+  bool active_only = 2;
+}
+
+// ListWarehousesResponse — список складов.
+message ListWarehousesResponse {
+  // Склады по возрастанию id.
+  repeated Warehouse items = 1;
+}
+
+// Counterparty — контрагент: работодатель, банк, магазин, частное лицо.
+message Counterparty {
+  // Идентификатор.
+  int64 id = 1;
+  // Символьный код.
+  string code = 2;
+  // Наименование.
+  string name = 3;
+  // Вид: employer, bank, shop, person, broker, government, other.
+  string kind = 4;
+  // false — деактивирован.
+  bool is_active = 5;
+  // Примечание.
+  string note = 6;
+  // Момент создания, YYYYMMDDhhmmss.
+  int64 created_at = 7;
+  // Момент изменения, YYYYMMDDhhmmss.
+  int64 updated_at = 8;
+}
+
+// CreateCounterpartyRequest — создание контрагента.
+message CreateCounterpartyRequest {
+  // Символьный код (обязательно).
+  string code = 1;
+  // Наименование (обязательно).
+  string name = 2;
+  // Вид (обязательно).
+  string kind = 3;
+  // Примечание.
+  string note = 4;
+}
+
+// UpdateCounterpartyRequest — изменение контрагента; незаданные поля не меняются.
+message UpdateCounterpartyRequest {
+  // Идентификатор.
+  int64 id = 1;
+  // Новый код.
+  optional string code = 2;
+  // Новое наименование.
+  optional string name = 3;
+  // Новый вид.
+  optional string kind = 4;
+  // Признак активности.
+  optional bool is_active = 5;
+  // Новое примечание.
+  optional string note = 6;
+}
+
+// UpdateCounterpartyResponse — результат изменения контрагента.
+message UpdateCounterpartyResponse {
+  // Контрагент после изменения.
+  Counterparty counterparty = 1;
+  // Пересчитанные автосчета.
+  repeated RegeneratedAccount regenerated_accounts = 2;
+}
+
+// GetCounterpartyRequest — поиск по id или code (достаточно одного).
+message GetCounterpartyRequest {
+  // Идентификатор (0 = искать по коду).
+  int64 id = 1;
+  // Символьный код.
+  string code = 2;
+}
+
+// ListCounterpartiesRequest — фильтры списка контрагентов.
+message ListCounterpartiesRequest {
+  // Вид (пусто = любой).
+  string kind = 1;
+  // Подстрока кода или наименования.
+  string query = 2;
+  // true — только активные.
+  bool active_only = 3;
+}
+
+// ListCounterpartiesResponse — список контрагентов.
+message ListCounterpartiesResponse {
+  // Контрагенты по возрастанию id.
+  repeated Counterparty items = 1;
+}

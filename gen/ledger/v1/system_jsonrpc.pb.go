@@ -10,12 +10,22 @@ import (
 )
 
 // SystemServiceServer — сервер сервиса SystemService.
-// SystemService — служебные методы: связь, версии, инициализация.
+// SystemService — служебные методы: связь, версии, инициализация, обслуживание.
+// Все методы, кроме Ping, Version и Init, до инициализации возвращают NOT_INITIALIZED.
 type SystemServiceServer interface {
 	// Ping проверяет связь и возвращает текущее время сервера.
 	Ping(context.Context, *Empty) (*PingResponse, error)
 	// Version возвращает версию сборки и версию схемы БД.
 	Version(context.Context, *Empty) (*VersionResponse, error)
+	// Init выполняет однократную инициализацию: базовая валюта, разделитель, план счетов по умолчанию
+	// и привязка системных счетов. Повторный вызов — CONFLICT.
+	Init(context.Context, *InitRequest) (*SettingsListResponse, error)
+	// RecalculateBalances пересчитывает остатки accounts из проводок и возвращает исправленные расхождения.
+	RecalculateBalances(context.Context, *RecalculateRequest) (*RecalculateResponse, error)
+	// CheckIntegrity проверяет целостность данных и возвращает найденные проблемы (пустой список — всё в порядке).
+	CheckIntegrity(context.Context, *Empty) (*IntegrityResponse, error)
+	// RebuildTree пересчитывает lft/rgt/depth/full_code плана счетов по parent_id и порядку кодов (аварийное восстановление).
+	RebuildTree(context.Context, *Empty) (*RebuildTreeResponse, error)
 }
 
 // RegisterSystemService регистрирует методы сервиса в реестре JSON-RPC.
@@ -27,6 +37,22 @@ func RegisterSystemService(r *jsonrpc.Registry, srv SystemServiceServer) {
 	r.Register("System.Version", func() proto.Message { return new(Empty) },
 		func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return srv.Version(ctx, req.(*Empty))
+		})
+	r.Register("System.Init", func() proto.Message { return new(InitRequest) },
+		func(ctx context.Context, req proto.Message) (proto.Message, error) {
+			return srv.Init(ctx, req.(*InitRequest))
+		})
+	r.Register("System.RecalculateBalances", func() proto.Message { return new(RecalculateRequest) },
+		func(ctx context.Context, req proto.Message) (proto.Message, error) {
+			return srv.RecalculateBalances(ctx, req.(*RecalculateRequest))
+		})
+	r.Register("System.CheckIntegrity", func() proto.Message { return new(Empty) },
+		func(ctx context.Context, req proto.Message) (proto.Message, error) {
+			return srv.CheckIntegrity(ctx, req.(*Empty))
+		})
+	r.Register("System.RebuildTree", func() proto.Message { return new(Empty) },
+		func(ctx context.Context, req proto.Message) (proto.Message, error) {
+			return srv.RebuildTree(ctx, req.(*Empty))
 		})
 }
 
@@ -51,6 +77,42 @@ func (x *SystemServiceClient) Ping(ctx context.Context, in *Empty) (*PingRespons
 func (x *SystemServiceClient) Version(ctx context.Context, in *Empty) (*VersionResponse, error) {
 	out := new(VersionResponse)
 	if err := x.c.Call(ctx, "System.Version", in, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Init вызывает System.Init.
+func (x *SystemServiceClient) Init(ctx context.Context, in *InitRequest) (*SettingsListResponse, error) {
+	out := new(SettingsListResponse)
+	if err := x.c.Call(ctx, "System.Init", in, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// RecalculateBalances вызывает System.RecalculateBalances.
+func (x *SystemServiceClient) RecalculateBalances(ctx context.Context, in *RecalculateRequest) (*RecalculateResponse, error) {
+	out := new(RecalculateResponse)
+	if err := x.c.Call(ctx, "System.RecalculateBalances", in, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// CheckIntegrity вызывает System.CheckIntegrity.
+func (x *SystemServiceClient) CheckIntegrity(ctx context.Context, in *Empty) (*IntegrityResponse, error) {
+	out := new(IntegrityResponse)
+	if err := x.c.Call(ctx, "System.CheckIntegrity", in, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// RebuildTree вызывает System.RebuildTree.
+func (x *SystemServiceClient) RebuildTree(ctx context.Context, in *Empty) (*RebuildTreeResponse, error) {
+	out := new(RebuildTreeResponse)
+	if err := x.c.Call(ctx, "System.RebuildTree", in, out); err != nil {
 		return nil, err
 	}
 	return out, nil

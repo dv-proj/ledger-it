@@ -7,6 +7,776 @@
   },
   "methods": [
     {
+      "name": "Account.Create",
+      "summary": "Create создаёт счёт и вставляет его в дерево на место по порядку кодов (full_code строится автоматически).",
+      "tags": [
+        {
+          "name": "Account"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "CreateAccountRequest",
+          "schema": {
+            "$ref": "#/components/schemas/CreateAccountRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Account",
+        "schema": {
+          "$ref": "#/components/schemas/Account"
+        }
+      }
+    },
+    {
+      "name": "Account.Update",
+      "summary": "Update меняет код, имя, примечание, назначение (а также тип, роль, commodity, если нет проводок).",
+      "description": "Update меняет код, имя, примечание, назначение (а также тип, роль, commodity, если нет проводок).\n Смена кода пересчитывает full_code поддерева и переставляет узел среди братьев.",
+      "tags": [
+        {
+          "name": "Account"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "UpdateAccountRequest",
+          "schema": {
+            "$ref": "#/components/schemas/UpdateAccountRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Account",
+        "schema": {
+          "$ref": "#/components/schemas/Account"
+        }
+      }
+    },
+    {
+      "name": "Account.Move",
+      "summary": "Move переносит поддерево под нового родителя (0 = в корень).",
+      "tags": [
+        {
+          "name": "Account"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "MoveAccountRequest",
+          "schema": {
+            "$ref": "#/components/schemas/MoveAccountRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Account",
+        "schema": {
+          "$ref": "#/components/schemas/Account"
+        }
+      }
+    },
+    {
+      "name": "Account.Get",
+      "summary": "Get возвращает счёт с текущим остатком, full_code и display_code.",
+      "tags": [
+        {
+          "name": "Account"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "IdRequest",
+          "schema": {
+            "$ref": "#/components/schemas/IdRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Account",
+        "schema": {
+          "$ref": "#/components/schemas/Account"
+        }
+      }
+    },
+    {
+      "name": "Account.GetByFullCode",
+      "summary": "GetByFullCode ищет счёт по хранимому (A|B|C) или отображаемому (A:B:C) полному коду.",
+      "tags": [
+        {
+          "name": "Account"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "GetAccountByFullCodeRequest",
+          "schema": {
+            "$ref": "#/components/schemas/GetAccountByFullCodeRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Account",
+        "schema": {
+          "$ref": "#/components/schemas/Account"
+        }
+      }
+    },
+    {
+      "name": "Account.List",
+      "summary": "List возвращает счета по фильтрам в порядке lft.",
+      "tags": [
+        {
+          "name": "Account"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ListAccountsRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ListAccountsRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "ListAccountsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ListAccountsResponse"
+        }
+      }
+    },
+    {
+      "name": "Account.FindByPurpose",
+      "summary": "FindByPurpose возвращает группу с заданным назначением или NOT_FOUND.",
+      "tags": [
+        {
+          "name": "Account"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "FindByPurposeRequest",
+          "schema": {
+            "$ref": "#/components/schemas/FindByPurposeRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Account",
+        "schema": {
+          "$ref": "#/components/schemas/Account"
+        }
+      }
+    },
+    {
+      "name": "Account.Tree",
+      "summary": "Tree возвращает плоский список поддерева по lft с глубиной и агрегированными остатками групп.",
+      "tags": [
+        {
+          "name": "Account"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "AccountTreeRequest",
+          "schema": {
+            "$ref": "#/components/schemas/AccountTreeRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "AccountTreeResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AccountTreeResponse"
+        }
+      }
+    },
+    {
+      "name": "Account.Close",
+      "summary": "Close закрывает счёт на дату; остаток должен быть нулевым, иначе CONFLICT.",
+      "tags": [
+        {
+          "name": "Account"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "CloseAccountRequest",
+          "schema": {
+            "$ref": "#/components/schemas/CloseAccountRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Account",
+        "schema": {
+          "$ref": "#/components/schemas/Account"
+        }
+      }
+    },
+    {
+      "name": "Account.Reopen",
+      "summary": "Reopen снимает закрытие счёта.",
+      "tags": [
+        {
+          "name": "Account"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "IdRequest",
+          "schema": {
+            "$ref": "#/components/schemas/IdRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Account",
+        "schema": {
+          "$ref": "#/components/schemas/Account"
+        }
+      }
+    },
+    {
+      "name": "Account.Delete",
+      "summary": "Delete удаляет лист без проводок и ссылок и закрывает место в нумерации nested sets.",
+      "tags": [
+        {
+          "name": "Account"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "IdRequest",
+          "schema": {
+            "$ref": "#/components/schemas/IdRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Empty",
+        "schema": {
+          "$ref": "#/components/schemas/Empty"
+        }
+      }
+    },
+    {
+      "name": "Account.ListSystem",
+      "summary": "ListSystem возвращает системные коды и привязанные к ним счета.",
+      "tags": [
+        {
+          "name": "Account"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "Empty",
+          "schema": {
+            "$ref": "#/components/schemas/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "ListSystemResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ListSystemResponse"
+        }
+      }
+    },
+    {
+      "name": "Account.SetSystem",
+      "summary": "SetSystem перепривязывает системный код к счёту с проверкой роли и типа.",
+      "tags": [
+        {
+          "name": "Account"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "SetSystemRequest",
+          "schema": {
+            "$ref": "#/components/schemas/SetSystemRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "SystemAccount",
+        "schema": {
+          "$ref": "#/components/schemas/SystemAccount"
+        }
+      }
+    },
+    {
+      "name": "Dictionary.ListKinds",
+      "summary": "ListKinds возвращает значения справочной таблицы перечислений (доступно до инициализации).",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ListKindsRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ListKindsRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "ListKindsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ListKindsResponse"
+        }
+      }
+    },
+    {
+      "name": "Dictionary.CreateCommodity",
+      "summary": "CreateCommodity создаёт единицу учёта.",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "CreateCommodityRequest",
+          "schema": {
+            "$ref": "#/components/schemas/CreateCommodityRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Commodity",
+        "schema": {
+          "$ref": "#/components/schemas/Commodity"
+        }
+      }
+    },
+    {
+      "name": "Dictionary.UpdateCommodity",
+      "summary": "UpdateCommodity меняет единицу учёта; при смене code/name пересчитывает автосчета.",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "UpdateCommodityRequest",
+          "schema": {
+            "$ref": "#/components/schemas/UpdateCommodityRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "UpdateCommodityResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UpdateCommodityResponse"
+        }
+      }
+    },
+    {
+      "name": "Dictionary.GetCommodity",
+      "summary": "GetCommodity возвращает единицу учёта по id или code.",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "GetCommodityRequest",
+          "schema": {
+            "$ref": "#/components/schemas/GetCommodityRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Commodity",
+        "schema": {
+          "$ref": "#/components/schemas/Commodity"
+        }
+      }
+    },
+    {
+      "name": "Dictionary.ListCommodities",
+      "summary": "ListCommodities возвращает единицы учёта по фильтру.",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ListCommoditiesRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ListCommoditiesRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "ListCommoditiesResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ListCommoditiesResponse"
+        }
+      }
+    },
+    {
+      "name": "Dictionary.CreateWarehouse",
+      "summary": "CreateWarehouse создаёт склад.",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "CreateWarehouseRequest",
+          "schema": {
+            "$ref": "#/components/schemas/CreateWarehouseRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Warehouse",
+        "schema": {
+          "$ref": "#/components/schemas/Warehouse"
+        }
+      }
+    },
+    {
+      "name": "Dictionary.UpdateWarehouse",
+      "summary": "UpdateWarehouse меняет склад; при смене code/name пересчитывает автосчета.",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "UpdateWarehouseRequest",
+          "schema": {
+            "$ref": "#/components/schemas/UpdateWarehouseRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "UpdateWarehouseResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UpdateWarehouseResponse"
+        }
+      }
+    },
+    {
+      "name": "Dictionary.GetWarehouse",
+      "summary": "GetWarehouse возвращает склад по id или code.",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "GetWarehouseRequest",
+          "schema": {
+            "$ref": "#/components/schemas/GetWarehouseRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Warehouse",
+        "schema": {
+          "$ref": "#/components/schemas/Warehouse"
+        }
+      }
+    },
+    {
+      "name": "Dictionary.ListWarehouses",
+      "summary": "ListWarehouses возвращает склады по фильтру.",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ListWarehousesRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ListWarehousesRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "ListWarehousesResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ListWarehousesResponse"
+        }
+      }
+    },
+    {
+      "name": "Dictionary.CreateCounterparty",
+      "summary": "CreateCounterparty создаёт контрагента.",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "CreateCounterpartyRequest",
+          "schema": {
+            "$ref": "#/components/schemas/CreateCounterpartyRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Counterparty",
+        "schema": {
+          "$ref": "#/components/schemas/Counterparty"
+        }
+      }
+    },
+    {
+      "name": "Dictionary.UpdateCounterparty",
+      "summary": "UpdateCounterparty меняет контрагента; при смене code/name пересчитывает автосчета.",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "UpdateCounterpartyRequest",
+          "schema": {
+            "$ref": "#/components/schemas/UpdateCounterpartyRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "UpdateCounterpartyResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UpdateCounterpartyResponse"
+        }
+      }
+    },
+    {
+      "name": "Dictionary.GetCounterparty",
+      "summary": "GetCounterparty возвращает контрагента по id или code.",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "GetCounterpartyRequest",
+          "schema": {
+            "$ref": "#/components/schemas/GetCounterpartyRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Counterparty",
+        "schema": {
+          "$ref": "#/components/schemas/Counterparty"
+        }
+      }
+    },
+    {
+      "name": "Dictionary.ListCounterparties",
+      "summary": "ListCounterparties возвращает контрагентов по фильтру.",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ListCounterpartiesRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ListCounterpartiesRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "ListCounterpartiesResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ListCounterpartiesResponse"
+        }
+      }
+    },
+    {
+      "name": "Settings.List",
+      "summary": "List возвращает все настройки (доступно до инициализации).",
+      "tags": [
+        {
+          "name": "Settings"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "Empty",
+          "schema": {
+            "$ref": "#/components/schemas/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "SettingsListResponse",
+        "schema": {
+          "$ref": "#/components/schemas/SettingsListResponse"
+        }
+      }
+    },
+    {
+      "name": "Settings.Get",
+      "summary": "Get возвращает настройку по ключу; value пусто, если значение не задано (доступно до инициализации).",
+      "tags": [
+        {
+          "name": "Settings"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "GetSettingRequest",
+          "schema": {
+            "$ref": "#/components/schemas/GetSettingRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "SettingItem",
+        "schema": {
+          "$ref": "#/components/schemas/SettingItem"
+        }
+      }
+    },
+    {
+      "name": "Settings.Set",
+      "summary": "Set меняет настройку: проверка по типу значения; readonly → IMMUTABLE;",
+      "description": "Set меняет настройку: проверка по типу значения; readonly → IMMUTABLE;\n для account_separator — правила разделителя (INVALID_SEPARATOR).",
+      "tags": [
+        {
+          "name": "Settings"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "SetSettingRequest",
+          "schema": {
+            "$ref": "#/components/schemas/SetSettingRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "SettingItem",
+        "schema": {
+          "$ref": "#/components/schemas/SettingItem"
+        }
+      }
+    },
+    {
+      "name": "Settings.ListAccountTemplates",
+      "summary": "ListAccountTemplates возвращает виды назначения счетов с шаблонами автосоздания.",
+      "tags": [
+        {
+          "name": "Settings"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "Empty",
+          "schema": {
+            "$ref": "#/components/schemas/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "ListAccountTemplatesResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ListAccountTemplatesResponse"
+        }
+      }
+    },
+    {
+      "name": "Settings.SetAccountTemplates",
+      "summary": "SetAccountTemplates меняет шаблоны вида назначения; незаданные поля не меняются; существующие счета не меняются.",
+      "tags": [
+        {
+          "name": "Settings"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "SetAccountTemplatesRequest",
+          "schema": {
+            "$ref": "#/components/schemas/SetAccountTemplatesRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "AccountTemplate",
+        "schema": {
+          "$ref": "#/components/schemas/AccountTemplate"
+        }
+      }
+    },
+    {
+      "name": "Settings.PreviewAccountCode",
+      "summary": "PreviewAccountCode показывает результат шаблонов без создания счетов.",
+      "tags": [
+        {
+          "name": "Settings"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "PreviewAccountCodeRequest",
+          "schema": {
+            "$ref": "#/components/schemas/PreviewAccountCodeRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "PreviewAccountCodeResponse",
+        "schema": {
+          "$ref": "#/components/schemas/PreviewAccountCodeResponse"
+        }
+      }
+    },
+    {
       "name": "System.Ping",
       "summary": "Ping проверяет связь и возвращает текущее время сервера.",
       "tags": [
@@ -53,13 +823,697 @@
           "$ref": "#/components/schemas/VersionResponse"
         }
       }
+    },
+    {
+      "name": "System.Init",
+      "summary": "Init выполняет однократную инициализацию: базовая валюта, разделитель, план счетов по умолчанию",
+      "description": "Init выполняет однократную инициализацию: базовая валюта, разделитель, план счетов по умолчанию\n и привязка системных счетов. Повторный вызов — CONFLICT.",
+      "tags": [
+        {
+          "name": "System"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "InitRequest",
+          "schema": {
+            "$ref": "#/components/schemas/InitRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "SettingsListResponse",
+        "schema": {
+          "$ref": "#/components/schemas/SettingsListResponse"
+        }
+      }
+    },
+    {
+      "name": "System.RecalculateBalances",
+      "summary": "RecalculateBalances пересчитывает остатки accounts из проводок и возвращает исправленные расхождения.",
+      "tags": [
+        {
+          "name": "System"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "RecalculateRequest",
+          "schema": {
+            "$ref": "#/components/schemas/RecalculateRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "RecalculateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/RecalculateResponse"
+        }
+      }
+    },
+    {
+      "name": "System.CheckIntegrity",
+      "summary": "CheckIntegrity проверяет целостность данных и возвращает найденные проблемы (пустой список — всё в порядке).",
+      "tags": [
+        {
+          "name": "System"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "Empty",
+          "schema": {
+            "$ref": "#/components/schemas/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "IntegrityResponse",
+        "schema": {
+          "$ref": "#/components/schemas/IntegrityResponse"
+        }
+      }
+    },
+    {
+      "name": "System.RebuildTree",
+      "summary": "RebuildTree пересчитывает lft/rgt/depth/full_code плана счетов по parent_id и порядку кодов (аварийное восстановление).",
+      "tags": [
+        {
+          "name": "System"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "Empty",
+          "schema": {
+            "$ref": "#/components/schemas/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "RebuildTreeResponse",
+        "schema": {
+          "$ref": "#/components/schemas/RebuildTreeResponse"
+        }
+      }
     }
   ],
   "components": {
     "schemas": {
+      "Account": {
+        "type": "object",
+        "description": "Account — счёт плана счетов.",
+        "properties": {
+          "auto_code": {
+            "type": "string",
+            "description": "Последний код, сгенерированный по шаблону."
+          },
+          "auto_name": {
+            "type": "string",
+            "description": "Последнее наименование, сгенерированное по шаблону."
+          },
+          "balance_qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Текущий остаток количества в единицах commodity счёта."
+          },
+          "balance_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Текущий остаток стоимости в минимальных единицах базовой валюты."
+          },
+          "closed_on": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата закрытия, YYYYMMDD (0 = открыт)."
+          },
+          "code": {
+            "type": "string",
+            "description": "Код элемента, уникален внутри родителя."
+          },
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Единица учёта (0 = нет, у групп)."
+          },
+          "counterparty_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Контрагент (долговые счета, 0 = нет)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "int64",
+            "description": "Момент создания, YYYYMMDDhhmmss."
+          },
+          "depth": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Глубина (0 = корень)."
+          },
+          "display_code": {
+            "type": "string",
+            "description": "Полный код с текущим разделителем отображения."
+          },
+          "full_code": {
+            "type": "string",
+            "description": "Хранимый полный код: коды от корня через '|'."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор."
+          },
+          "is_auto": {
+            "type": "boolean",
+            "description": "true — создан системой."
+          },
+          "is_group": {
+            "type": "boolean",
+            "description": "true — группа (проводки запрещены)."
+          },
+          "lft": {
+            "type": "string",
+            "format": "int64",
+            "description": "Левая граница nested sets."
+          },
+          "name": {
+            "type": "string",
+            "description": "Наименование."
+          },
+          "note": {
+            "type": "string",
+            "description": "Примечание."
+          },
+          "opened_on": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата открытия, YYYYMMDD (0 = не задана)."
+          },
+          "parent_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Родитель (0 = корень)."
+          },
+          "purpose_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Объект назначения группы (0 = нет)."
+          },
+          "purpose_kind": {
+            "type": "string",
+            "description": "Вид назначения группы (пусто = нет)."
+          },
+          "rgt": {
+            "type": "string",
+            "format": "int64",
+            "description": "Правая граница nested sets."
+          },
+          "role": {
+            "type": "string",
+            "description": "Роль: group, cash, bank, deposit, ..."
+          },
+          "type": {
+            "type": "string",
+            "description": "Тип: asset, liability, equity, income, expense."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "int64",
+            "description": "Момент изменения, YYYYMMDDhhmmss."
+          },
+          "warehouse_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Склад (счета запасов, 0 = нет)."
+          }
+        }
+      },
+      "AccountTemplate": {
+        "type": "object",
+        "description": "AccountTemplate — вид назначения счетов и шаблоны автосоздания (подстановки {id} {code} {name} и для листа {commodity_id} {commodity_code} {commodity_name}; {{ и }} — литеральные скобки).",
+        "properties": {
+          "group_code_template": {
+            "type": "string",
+            "description": "Шаблон кода группы объекта (пусто — группа не создаётся)."
+          },
+          "group_name_template": {
+            "type": "string",
+            "description": "Шаблон наименования группы объекта."
+          },
+          "item_code_template": {
+            "type": "string",
+            "description": "Шаблон кода листа."
+          },
+          "item_name_template": {
+            "type": "string",
+            "description": "Шаблон наименования листа."
+          },
+          "item_role": {
+            "type": "string",
+            "description": "Роль автосоздаваемых листьев."
+          },
+          "name": {
+            "type": "string",
+            "description": "Наименование вида."
+          },
+          "parent_system_code": {
+            "type": "string",
+            "description": "Системный код группы-родителя."
+          },
+          "purpose_kind": {
+            "type": "string",
+            "description": "Вид назначения: warehouse, debtor, creditor."
+          },
+          "ref_table": {
+            "type": "string",
+            "description": "Таблица объекта назначения (warehouses, counterparties)."
+          }
+        }
+      },
+      "AccountTreeNode": {
+        "type": "object",
+        "description": "AccountTreeNode — узел плоского списка дерева.",
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/Account",
+            "description": "Счёт (balance_* — собственные остатки узла)."
+          },
+          "qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Остаток количества: у листа собственный, у группы — сумма по листьям, если у всех одна commodity."
+          },
+          "qty_defined": {
+            "type": "boolean",
+            "description": "false — количество по группе не определено (листья в разных commodity)."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Остаток стоимости: у группы — сумма по листьям."
+          }
+        }
+      },
+      "AccountTreeRequest": {
+        "type": "object",
+        "description": "AccountTreeRequest — запрос поддерева.",
+        "properties": {
+          "max_depth": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Число уровней, начиная с уровня корня (1 = только корень; 0 = без ограничения)."
+          },
+          "root_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Корень поддерева (0 = весь лес)."
+          }
+        }
+      },
+      "AccountTreeResponse": {
+        "type": "object",
+        "description": "AccountTreeResponse — поддерево.",
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "description": "Узлы в порядке lft.",
+            "items": {
+              "$ref": "#/components/schemas/AccountTreeNode"
+            }
+          }
+        }
+      },
+      "BalanceFix": {
+        "type": "object",
+        "description": "BalanceFix — исправленное расхождение остатка счёта.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт."
+          },
+          "new_qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Остаток количества после пересчёта."
+          },
+          "new_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Остаток стоимости после пересчёта."
+          },
+          "old_qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Остаток количества до пересчёта."
+          },
+          "old_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Остаток стоимости до пересчёта."
+          }
+        }
+      },
+      "CloseAccountRequest": {
+        "type": "object",
+        "description": "CloseAccountRequest — закрытие счёта.",
+        "properties": {
+          "date": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата закрытия, YYYYMMDD."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт."
+          }
+        }
+      },
+      "Commodity": {
+        "type": "object",
+        "description": "Commodity — единица учёта: валюта, товар, имущество, ценная бумага.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Символьный код (RUB, USD, COFFEE)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "int64",
+            "description": "Момент создания, YYYYMMDDhhmmss."
+          },
+          "default_expense_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт расхода по умолчанию (0 = не задан)."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор."
+          },
+          "is_active": {
+            "type": "boolean",
+            "description": "false — деактивирована."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Вид: currency, goods, property, security, other."
+          },
+          "name": {
+            "type": "string",
+            "description": "Наименование."
+          },
+          "note": {
+            "type": "string",
+            "description": "Примечание."
+          },
+          "scale": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Знаков после запятой, 0..9."
+          },
+          "unit": {
+            "type": "string",
+            "description": "Единица измерения (RUB, $, г, шт)."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "int64",
+            "description": "Момент изменения, YYYYMMDDhhmmss."
+          }
+        }
+      },
+      "Counterparty": {
+        "type": "object",
+        "description": "Counterparty — контрагент: работодатель, банк, магазин, частное лицо.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Символьный код."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "int64",
+            "description": "Момент создания, YYYYMMDDhhmmss."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор."
+          },
+          "is_active": {
+            "type": "boolean",
+            "description": "false — деактивирован."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Вид: employer, bank, shop, person, broker, government, other."
+          },
+          "name": {
+            "type": "string",
+            "description": "Наименование."
+          },
+          "note": {
+            "type": "string",
+            "description": "Примечание."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "int64",
+            "description": "Момент изменения, YYYYMMDDhhmmss."
+          }
+        }
+      },
+      "CreateAccountRequest": {
+        "type": "object",
+        "description": "CreateAccountRequest — создание счёта.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Код (обязательно): без '|' и текущего разделителя, уникален в группе."
+          },
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Единица учёта (обязательна для не-групп)."
+          },
+          "counterparty_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Контрагент (обязателен для receivable/payable)."
+          },
+          "is_group": {
+            "type": "boolean",
+            "description": "true — группа."
+          },
+          "name": {
+            "type": "string",
+            "description": "Наименование."
+          },
+          "note": {
+            "type": "string",
+            "description": "Примечание."
+          },
+          "opened_on": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата открытия, YYYYMMDD (0 = не задана)."
+          },
+          "parent_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Родитель: группа того же типа (0 = корень)."
+          },
+          "purpose_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Объект назначения (только для групп)."
+          },
+          "purpose_kind": {
+            "type": "string",
+            "description": "Вид назначения (только для групп, вместе с purpose_id)."
+          },
+          "role": {
+            "type": "string",
+            "description": "Роль счёта."
+          },
+          "type": {
+            "type": "string",
+            "description": "Тип счёта."
+          },
+          "warehouse_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Склад (обязателен для inventory)."
+          }
+        }
+      },
+      "CreateCommodityRequest": {
+        "type": "object",
+        "description": "CreateCommodityRequest — создание единицы учёта.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Символьный код (обязательно)."
+          },
+          "default_expense_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт расхода по умолчанию (0 = не задан)."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Вид (обязательно)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Наименование (обязательно)."
+          },
+          "note": {
+            "type": "string",
+            "description": "Примечание."
+          },
+          "scale": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Знаков после запятой, 0..9."
+          },
+          "unit": {
+            "type": "string",
+            "description": "Единица измерения (обязательно)."
+          }
+        }
+      },
+      "CreateCounterpartyRequest": {
+        "type": "object",
+        "description": "CreateCounterpartyRequest — создание контрагента.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Символьный код (обязательно)."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Вид (обязательно)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Наименование (обязательно)."
+          },
+          "note": {
+            "type": "string",
+            "description": "Примечание."
+          }
+        }
+      },
+      "CreateWarehouseRequest": {
+        "type": "object",
+        "description": "CreateWarehouseRequest — создание склада.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Символьный код (обязательно)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Наименование (обязательно)."
+          },
+          "note": {
+            "type": "string",
+            "description": "Примечание."
+          }
+        }
+      },
       "Empty": {
         "type": "object",
         "description": "Empty — пустое сообщение (запрос или ответ без полей)."
+      },
+      "FindByPurposeRequest": {
+        "type": "object",
+        "description": "FindByPurposeRequest — поиск группы по назначению.",
+        "properties": {
+          "purpose_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Объект назначения."
+          },
+          "purpose_kind": {
+            "type": "string",
+            "description": "Вид назначения."
+          }
+        }
+      },
+      "GetAccountByFullCodeRequest": {
+        "type": "object",
+        "description": "GetAccountByFullCodeRequest — поиск по полному коду.",
+        "properties": {
+          "full_code": {
+            "type": "string",
+            "description": "Хранимая (A|B|C) или отображаемая (A:B:C) форма полного кода."
+          }
+        }
+      },
+      "GetCommodityRequest": {
+        "type": "object",
+        "description": "GetCommodityRequest — поиск по id или code (достаточно одного).",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Символьный код."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор (0 = искать по коду)."
+          }
+        }
+      },
+      "GetCounterpartyRequest": {
+        "type": "object",
+        "description": "GetCounterpartyRequest — поиск по id или code (достаточно одного).",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Символьный код."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор (0 = искать по коду)."
+          }
+        }
+      },
+      "GetSettingRequest": {
+        "type": "object",
+        "description": "GetSettingRequest — запрос настройки.",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Ключ настройки."
+          }
+        }
+      },
+      "GetWarehouseRequest": {
+        "type": "object",
+        "description": "GetWarehouseRequest — поиск по id или code (достаточно одного).",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Символьный код."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор (0 = искать по коду)."
+          }
+        }
       },
       "IdRequest": {
         "type": "object",
@@ -69,6 +1523,322 @@
             "type": "string",
             "format": "int64",
             "description": "Идентификатор объекта."
+          }
+        }
+      },
+      "InitRequest": {
+        "type": "object",
+        "description": "InitRequest — параметры инициализации системы.",
+        "properties": {
+          "account_separator": {
+            "type": "string",
+            "description": "Разделитель отображения кодов счетов (пусто = значение по умолчанию \":\")."
+          },
+          "base_code": {
+            "type": "string",
+            "description": "Код базовой валюты, например RUB (обязательно)."
+          },
+          "base_name": {
+            "type": "string",
+            "description": "Наименование базовой валюты."
+          },
+          "base_scale": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Знаков после запятой базовой валюты, 0..9."
+          },
+          "base_unit": {
+            "type": "string",
+            "description": "Единица измерения базовой валюты, например RUB или ₽ (пусто = base_code)."
+          },
+          "create_default_chart": {
+            "type": "boolean",
+            "description": "Создать план счетов по умолчанию и привязать системные счета."
+          }
+        }
+      },
+      "IntegrityIssue": {
+        "type": "object",
+        "description": "IntegrityIssue — найденная проблема целостности.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Связанный счёт (0 = нет)."
+          },
+          "code": {
+            "type": "string",
+            "description": "Код проблемы, например TXN_UNBALANCED, BALANCE_MISMATCH, TREE_INVARIANT, FULL_CODE."
+          },
+          "message": {
+            "type": "string",
+            "description": "Описание проблемы."
+          },
+          "txn_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Связанная операция (0 = нет)."
+          }
+        }
+      },
+      "IntegrityResponse": {
+        "type": "object",
+        "description": "IntegrityResponse — результат проверки целостности.",
+        "properties": {
+          "issues": {
+            "type": "array",
+            "description": "Найденные проблемы.",
+            "items": {
+              "$ref": "#/components/schemas/IntegrityIssue"
+            }
+          }
+        }
+      },
+      "KindItem": {
+        "type": "object",
+        "description": "KindItem — строка справочной таблицы.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Ключ (код) значения."
+          },
+          "extra": {
+            "type": "object",
+            "description": "Остальные колонки таблицы (имя колонки → значение в текстовом виде).",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string",
+            "description": "Наименование."
+          },
+          "sort_order": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Порядок показа."
+          }
+        }
+      },
+      "ListAccountTemplatesResponse": {
+        "type": "object",
+        "description": "ListAccountTemplatesResponse — список видов назначения.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Виды назначения с шаблонами.",
+            "items": {
+              "$ref": "#/components/schemas/AccountTemplate"
+            }
+          }
+        }
+      },
+      "ListAccountsRequest": {
+        "type": "object",
+        "description": "ListAccountsRequest — фильтры списка счетов (пустое значение = без фильтра).",
+        "properties": {
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Единица учёта."
+          },
+          "counterparty_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Контрагент."
+          },
+          "include_closed": {
+            "type": "boolean",
+            "description": "Включать закрытые счета."
+          },
+          "include_groups": {
+            "type": "boolean",
+            "description": "Включать группы."
+          },
+          "is_auto": {
+            "type": "boolean",
+            "description": "Только созданные системой (true) или только созданные вручную (false)."
+          },
+          "purpose_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Объект назначения."
+          },
+          "purpose_kind": {
+            "type": "string",
+            "description": "Вид назначения."
+          },
+          "role": {
+            "type": "string",
+            "description": "Роль счёта."
+          },
+          "subtree_of": {
+            "type": "string",
+            "format": "int64",
+            "description": "Только поддерево этого счёта (включая его самого)."
+          },
+          "type": {
+            "type": "string",
+            "description": "Тип счёта."
+          },
+          "warehouse_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Склад."
+          }
+        }
+      },
+      "ListAccountsResponse": {
+        "type": "object",
+        "description": "ListAccountsResponse — список счетов.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Счета в порядке lft.",
+            "items": {
+              "$ref": "#/components/schemas/Account"
+            }
+          }
+        }
+      },
+      "ListCommoditiesRequest": {
+        "type": "object",
+        "description": "ListCommoditiesRequest — фильтры списка единиц учёта.",
+        "properties": {
+          "active_only": {
+            "type": "boolean",
+            "description": "true — только активные."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Вид (пусто = любой)."
+          },
+          "query": {
+            "type": "string",
+            "description": "Подстрока кода или наименования."
+          }
+        }
+      },
+      "ListCommoditiesResponse": {
+        "type": "object",
+        "description": "ListCommoditiesResponse — список единиц учёта.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Единицы учёта по возрастанию id.",
+            "items": {
+              "$ref": "#/components/schemas/Commodity"
+            }
+          }
+        }
+      },
+      "ListCounterpartiesRequest": {
+        "type": "object",
+        "description": "ListCounterpartiesRequest — фильтры списка контрагентов.",
+        "properties": {
+          "active_only": {
+            "type": "boolean",
+            "description": "true — только активные."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Вид (пусто = любой)."
+          },
+          "query": {
+            "type": "string",
+            "description": "Подстрока кода или наименования."
+          }
+        }
+      },
+      "ListCounterpartiesResponse": {
+        "type": "object",
+        "description": "ListCounterpartiesResponse — список контрагентов.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Контрагенты по возрастанию id.",
+            "items": {
+              "$ref": "#/components/schemas/Counterparty"
+            }
+          }
+        }
+      },
+      "ListKindsRequest": {
+        "type": "object",
+        "description": "ListKindsRequest — какую справочную таблицу прочитать.",
+        "properties": {
+          "table": {
+            "type": "string",
+            "description": "Таблица: account_types, account_roles, account_purpose_kinds, commodity_kinds, counterparty_kinds, transaction_kinds, operation_types, period_statuses, system_account_codes, setting_keys, setting_value_types."
+          }
+        }
+      },
+      "ListKindsResponse": {
+        "type": "object",
+        "description": "ListKindsResponse — значения справочника.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Строки таблицы в порядке показа.",
+            "items": {
+              "$ref": "#/components/schemas/KindItem"
+            }
+          }
+        }
+      },
+      "ListSystemResponse": {
+        "type": "object",
+        "description": "ListSystemResponse — системные счета.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Системные коды с привязкой.",
+            "items": {
+              "$ref": "#/components/schemas/SystemAccount"
+            }
+          }
+        }
+      },
+      "ListWarehousesRequest": {
+        "type": "object",
+        "description": "ListWarehousesRequest — фильтры списка складов.",
+        "properties": {
+          "active_only": {
+            "type": "boolean",
+            "description": "true — только активные."
+          },
+          "query": {
+            "type": "string",
+            "description": "Подстрока кода или наименования."
+          }
+        }
+      },
+      "ListWarehousesResponse": {
+        "type": "object",
+        "description": "ListWarehousesResponse — список складов.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Склады по возрастанию id.",
+            "items": {
+              "$ref": "#/components/schemas/Warehouse"
+            }
+          }
+        }
+      },
+      "MoveAccountRequest": {
+        "type": "object",
+        "description": "MoveAccountRequest — перемещение поддерева.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Перемещаемый счёт."
+          },
+          "new_parent_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Новый родитель: группа того же типа вне поддерева (0 = в корень)."
           }
         }
       },
@@ -177,6 +1947,238 @@
           }
         }
       },
+      "PreviewAccountCodeRequest": {
+        "type": "object",
+        "description": "PreviewAccountCodeRequest — для какого объекта показать результат шаблонов.",
+        "properties": {
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Единица учёта листа."
+          },
+          "purpose_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор объекта назначения (склад или контрагент)."
+          },
+          "purpose_kind": {
+            "type": "string",
+            "description": "Вид назначения."
+          }
+        }
+      },
+      "PreviewAccountCodeResponse": {
+        "type": "object",
+        "description": "PreviewAccountCodeResponse — результат шаблонов.",
+        "properties": {
+          "group_code": {
+            "type": "string",
+            "description": "Код группы объекта (пусто, если шаблоны группы не заданы)."
+          },
+          "group_name": {
+            "type": "string",
+            "description": "Наименование группы объекта (пусто, если шаблоны группы не заданы)."
+          },
+          "item_code": {
+            "type": "string",
+            "description": "Код листа."
+          },
+          "item_name": {
+            "type": "string",
+            "description": "Наименование листа."
+          }
+        }
+      },
+      "RebuildTreeResponse": {
+        "type": "object",
+        "description": "RebuildTreeResponse — результат пересчёта дерева счетов.",
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Число счетов, у которых изменились lft/rgt/depth/full_code."
+          }
+        }
+      },
+      "RecalculateRequest": {
+        "type": "object",
+        "description": "RecalculateRequest — какие счета пересчитывать.",
+        "properties": {
+          "account_ids": {
+            "type": "array",
+            "description": "Идентификаторы счетов; пусто = все счета.",
+            "items": {
+              "type": "string",
+              "format": "int64"
+            }
+          }
+        }
+      },
+      "RecalculateResponse": {
+        "type": "object",
+        "description": "RecalculateResponse — результат пересчёта остатков.",
+        "properties": {
+          "fixed": {
+            "type": "array",
+            "description": "Исправленные расхождения (пусто, если остатки были верны).",
+            "items": {
+              "$ref": "#/components/schemas/BalanceFix"
+            }
+          }
+        }
+      },
+      "RegeneratedAccount": {
+        "type": "object",
+        "description": "RegeneratedAccount — автосчёт, у которого пересчитаны код или наименование.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт."
+          },
+          "new_full_code": {
+            "type": "string",
+            "description": "Полный код после пересчёта (через '|')."
+          },
+          "old_full_code": {
+            "type": "string",
+            "description": "Полный код до пересчёта (через '|')."
+          }
+        }
+      },
+      "SetAccountTemplatesRequest": {
+        "type": "object",
+        "description": "SetAccountTemplatesRequest — изменение шаблонов вида назначения.",
+        "properties": {
+          "clear_group_templates": {
+            "type": "boolean",
+            "description": "true — обнулить шаблоны группы (группа объекта создаваться не будет)."
+          },
+          "group_code_template": {
+            "type": "string",
+            "description": "Новый шаблон кода группы (не задано = не менять)."
+          },
+          "group_name_template": {
+            "type": "string",
+            "description": "Новый шаблон наименования группы (не задано = не менять)."
+          },
+          "item_code_template": {
+            "type": "string",
+            "description": "Новый шаблон кода листа (не задано = не менять)."
+          },
+          "item_name_template": {
+            "type": "string",
+            "description": "Новый шаблон наименования листа (не задано = не менять)."
+          },
+          "purpose_kind": {
+            "type": "string",
+            "description": "Вид назначения."
+          }
+        }
+      },
+      "SetSettingRequest": {
+        "type": "object",
+        "description": "SetSettingRequest — изменение настройки.",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Ключ настройки."
+          },
+          "value": {
+            "type": "string",
+            "description": "Новое значение в строковом представлении."
+          }
+        }
+      },
+      "SetSystemRequest": {
+        "type": "object",
+        "description": "SetSystemRequest — перепривязка системного кода.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Новый счёт."
+          },
+          "code": {
+            "type": "string",
+            "description": "Системный код."
+          }
+        }
+      },
+      "SettingItem": {
+        "type": "object",
+        "description": "SettingItem — настройка приложения.",
+        "properties": {
+          "default_value": {
+            "type": "string",
+            "description": "Значение по умолчанию (пусто, если задаётся системой)."
+          },
+          "is_readonly": {
+            "type": "boolean",
+            "description": "true — настройку нельзя менять через Settings.Set."
+          },
+          "key": {
+            "type": "string",
+            "description": "Ключ настройки."
+          },
+          "name": {
+            "type": "string",
+            "description": "Наименование."
+          },
+          "value": {
+            "type": "string",
+            "description": "Действующее значение (сохранённое или по умолчанию); пусто, если не задано."
+          },
+          "value_type": {
+            "type": "string",
+            "description": "Тип значения: string, int, bool, char, date, datetime, ref_commodity."
+          }
+        }
+      },
+      "SettingsListResponse": {
+        "type": "object",
+        "description": "SettingsListResponse — список настроек.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Настройки в порядке показа.",
+            "items": {
+              "$ref": "#/components/schemas/SettingItem"
+            }
+          }
+        }
+      },
+      "SystemAccount": {
+        "type": "object",
+        "description": "SystemAccount — системный код и привязанный к нему счёт.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Привязанный счёт (0 = не привязан)."
+          },
+          "code": {
+            "type": "string",
+            "description": "Системный код (opening_equity, group_inventory, ...)."
+          },
+          "is_group": {
+            "type": "boolean",
+            "description": "true — привязывается группа."
+          },
+          "name": {
+            "type": "string",
+            "description": "Назначение системного счёта."
+          },
+          "role": {
+            "type": "string",
+            "description": "Требуемая роль."
+          },
+          "type": {
+            "type": "string",
+            "description": "Требуемый тип."
+          }
+        }
+      },
       "Transaction": {
         "type": "object",
         "description": "Transaction — операция: шапка и проводки (SUM(value) = 0).",
@@ -262,6 +2264,205 @@
           }
         }
       },
+      "UpdateAccountRequest": {
+        "type": "object",
+        "description": "UpdateAccountRequest — изменение счёта; незаданные поля не меняются.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Новый код."
+          },
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Новая единица учёта (только если нет проводок)."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор."
+          },
+          "name": {
+            "type": "string",
+            "description": "Новое наименование."
+          },
+          "note": {
+            "type": "string",
+            "description": "Новое примечание."
+          },
+          "purpose_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Назначение: объект."
+          },
+          "purpose_kind": {
+            "type": "string",
+            "description": "Назначение: вид (пустая строка вместе с purpose_id = 0 снимает назначение; задавать вместе с purpose_id)."
+          },
+          "role": {
+            "type": "string",
+            "description": "Новая роль (только если нет проводок)."
+          },
+          "type": {
+            "type": "string",
+            "description": "Новый тип (только если нет проводок)."
+          }
+        }
+      },
+      "UpdateCommodityRequest": {
+        "type": "object",
+        "description": "UpdateCommodityRequest — изменение единицы учёта; незаданные поля не меняются.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Новый код."
+          },
+          "default_expense_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Новый счёт расхода по умолчанию (0 = снять)."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор."
+          },
+          "is_active": {
+            "type": "boolean",
+            "description": "Признак активности."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Новый вид."
+          },
+          "name": {
+            "type": "string",
+            "description": "Новое наименование."
+          },
+          "note": {
+            "type": "string",
+            "description": "Новое примечание."
+          },
+          "scale": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Новый scale; нельзя менять, если есть проводки или цены."
+          },
+          "unit": {
+            "type": "string",
+            "description": "Новая единица измерения."
+          }
+        }
+      },
+      "UpdateCommodityResponse": {
+        "type": "object",
+        "description": "UpdateCommodityResponse — результат изменения единицы учёта.",
+        "properties": {
+          "commodity": {
+            "$ref": "#/components/schemas/Commodity",
+            "description": "Единица учёта после изменения."
+          },
+          "regenerated_accounts": {
+            "type": "array",
+            "description": "Пересчитанные автосчета.",
+            "items": {
+              "$ref": "#/components/schemas/RegeneratedAccount"
+            }
+          }
+        }
+      },
+      "UpdateCounterpartyRequest": {
+        "type": "object",
+        "description": "UpdateCounterpartyRequest — изменение контрагента; незаданные поля не меняются.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Новый код."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор."
+          },
+          "is_active": {
+            "type": "boolean",
+            "description": "Признак активности."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Новый вид."
+          },
+          "name": {
+            "type": "string",
+            "description": "Новое наименование."
+          },
+          "note": {
+            "type": "string",
+            "description": "Новое примечание."
+          }
+        }
+      },
+      "UpdateCounterpartyResponse": {
+        "type": "object",
+        "description": "UpdateCounterpartyResponse — результат изменения контрагента.",
+        "properties": {
+          "counterparty": {
+            "$ref": "#/components/schemas/Counterparty",
+            "description": "Контрагент после изменения."
+          },
+          "regenerated_accounts": {
+            "type": "array",
+            "description": "Пересчитанные автосчета.",
+            "items": {
+              "$ref": "#/components/schemas/RegeneratedAccount"
+            }
+          }
+        }
+      },
+      "UpdateWarehouseRequest": {
+        "type": "object",
+        "description": "UpdateWarehouseRequest — изменение склада; незаданные поля не меняются.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Новый код."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор."
+          },
+          "is_active": {
+            "type": "boolean",
+            "description": "Признак активности."
+          },
+          "name": {
+            "type": "string",
+            "description": "Новое наименование."
+          },
+          "note": {
+            "type": "string",
+            "description": "Новое примечание."
+          }
+        }
+      },
+      "UpdateWarehouseResponse": {
+        "type": "object",
+        "description": "UpdateWarehouseResponse — результат изменения склада.",
+        "properties": {
+          "regenerated_accounts": {
+            "type": "array",
+            "description": "Пересчитанные автосчета.",
+            "items": {
+              "$ref": "#/components/schemas/RegeneratedAccount"
+            }
+          },
+          "warehouse": {
+            "$ref": "#/components/schemas/Warehouse",
+            "description": "Склад после изменения."
+          }
+        }
+      },
       "VersionResponse": {
         "type": "object",
         "description": "VersionResponse — версии сборки и схемы.",
@@ -274,6 +2475,43 @@
           "version": {
             "type": "string",
             "description": "Версия сборки сервера."
+          }
+        }
+      },
+      "Warehouse": {
+        "type": "object",
+        "description": "Warehouse — склад: место хранения товаров и имущества.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Символьный код."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "int64",
+            "description": "Момент создания, YYYYMMDDhhmmss."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор."
+          },
+          "is_active": {
+            "type": "boolean",
+            "description": "false — деактивирован."
+          },
+          "name": {
+            "type": "string",
+            "description": "Наименование."
+          },
+          "note": {
+            "type": "string",
+            "description": "Примечание."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "int64",
+            "description": "Момент изменения, YYYYMMDDhhmmss."
           }
         }
       }

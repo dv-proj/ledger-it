@@ -6,6 +6,7 @@
 
 /* eslint-disable */
 import { Empty } from "./common";
+import { SettingsListResponse } from "./settings";
 
 export const protobufPackage = "ledger.v1";
 
@@ -23,6 +24,72 @@ export interface VersionResponse {
   version: string;
   /** Версия схемы БД (PRAGMA user_version). */
   schema_version: number;
+}
+
+/** InitRequest — параметры инициализации системы. */
+export interface InitRequest {
+  /** Код базовой валюты, например RUB (обязательно). */
+  base_code: string;
+  /** Наименование базовой валюты. */
+  base_name: string;
+  /** Единица измерения базовой валюты, например RUB или ₽ (пусто = base_code). */
+  base_unit: string;
+  /** Знаков после запятой базовой валюты, 0..9. */
+  base_scale: number;
+  /** Разделитель отображения кодов счетов (пусто = значение по умолчанию ":"). */
+  account_separator: string;
+  /** Создать план счетов по умолчанию и привязать системные счета. */
+  create_default_chart: boolean;
+}
+
+/** RecalculateRequest — какие счета пересчитывать. */
+export interface RecalculateRequest {
+  /** Идентификаторы счетов; пусто = все счета. */
+  account_ids: string[];
+}
+
+/** BalanceFix — исправленное расхождение остатка счёта. */
+export interface BalanceFix {
+  /** Счёт. */
+  account_id: string;
+  /** Остаток количества до пересчёта. */
+  old_qty: string;
+  /** Остаток количества после пересчёта. */
+  new_qty: string;
+  /** Остаток стоимости до пересчёта. */
+  old_value: string;
+  /** Остаток стоимости после пересчёта. */
+  new_value: string;
+}
+
+/** RecalculateResponse — результат пересчёта остатков. */
+export interface RecalculateResponse {
+  /** Исправленные расхождения (пусто, если остатки были верны). */
+  fixed: BalanceFix[];
+}
+
+/** IntegrityIssue — найденная проблема целостности. */
+export interface IntegrityIssue {
+  /** Код проблемы, например TXN_UNBALANCED, BALANCE_MISMATCH, TREE_INVARIANT, FULL_CODE. */
+  code: string;
+  /** Описание проблемы. */
+  message: string;
+  /** Связанная операция (0 = нет). */
+  txn_id: string;
+  /** Связанный счёт (0 = нет). */
+  account_id: string;
+}
+
+/** IntegrityResponse — результат проверки целостности. */
+export interface IntegrityResponse {
+  /** Найденные проблемы. */
+  issues: IntegrityIssue[];
+}
+
+/** RebuildTreeResponse — результат пересчёта дерева счетов. */
+export interface RebuildTreeResponse {
+  /** Число счетов, у которых изменились lft/rgt/depth/full_code. */
+  changed: number;
 }
 
 export const PingResponse: MessageFns<PingResponse> = {
@@ -63,7 +130,224 @@ export const VersionResponse: MessageFns<VersionResponse> = {
   },
 };
 
-/** SystemService — служебные методы: связь, версии, инициализация. */
+export const InitRequest: MessageFns<InitRequest> = {
+  fromJSON(object: any): InitRequest {
+    return {
+      base_code: isSet(object.baseCode)
+        ? globalThis.String(object.baseCode)
+        : isSet(object.base_code)
+        ? globalThis.String(object.base_code)
+        : "",
+      base_name: isSet(object.baseName)
+        ? globalThis.String(object.baseName)
+        : isSet(object.base_name)
+        ? globalThis.String(object.base_name)
+        : "",
+      base_unit: isSet(object.baseUnit)
+        ? globalThis.String(object.baseUnit)
+        : isSet(object.base_unit)
+        ? globalThis.String(object.base_unit)
+        : "",
+      base_scale: isSet(object.baseScale)
+        ? globalThis.Number(object.baseScale)
+        : isSet(object.base_scale)
+        ? globalThis.Number(object.base_scale)
+        : 0,
+      account_separator: isSet(object.accountSeparator)
+        ? globalThis.String(object.accountSeparator)
+        : isSet(object.account_separator)
+        ? globalThis.String(object.account_separator)
+        : "",
+      create_default_chart: isSet(object.createDefaultChart)
+        ? globalThis.Boolean(object.createDefaultChart)
+        : isSet(object.create_default_chart)
+        ? globalThis.Boolean(object.create_default_chart)
+        : false,
+    };
+  },
+
+  toJSON(message: InitRequest): unknown {
+    const obj: any = {};
+    if (message.base_code !== "") {
+      obj.baseCode = message.base_code;
+    }
+    if (message.base_name !== "") {
+      obj.baseName = message.base_name;
+    }
+    if (message.base_unit !== "") {
+      obj.baseUnit = message.base_unit;
+    }
+    if (message.base_scale !== 0) {
+      obj.baseScale = Math.round(message.base_scale);
+    }
+    if (message.account_separator !== "") {
+      obj.accountSeparator = message.account_separator;
+    }
+    if (message.create_default_chart !== false) {
+      obj.createDefaultChart = message.create_default_chart;
+    }
+    return obj;
+  },
+};
+
+export const RecalculateRequest: MessageFns<RecalculateRequest> = {
+  fromJSON(object: any): RecalculateRequest {
+    return {
+      account_ids: globalThis.Array.isArray(object?.accountIds)
+        ? object.accountIds.map((e: any) => globalThis.String(e))
+        : globalThis.Array.isArray(object?.account_ids)
+        ? object.account_ids.map((e: any) => globalThis.String(e))
+        : [],
+    };
+  },
+
+  toJSON(message: RecalculateRequest): unknown {
+    const obj: any = {};
+    if (message.account_ids?.length) {
+      obj.accountIds = message.account_ids;
+    }
+    return obj;
+  },
+};
+
+export const BalanceFix: MessageFns<BalanceFix> = {
+  fromJSON(object: any): BalanceFix {
+    return {
+      account_id: isSet(object.accountId)
+        ? globalThis.String(object.accountId)
+        : isSet(object.account_id)
+        ? globalThis.String(object.account_id)
+        : "0",
+      old_qty: isSet(object.oldQty)
+        ? globalThis.String(object.oldQty)
+        : isSet(object.old_qty)
+        ? globalThis.String(object.old_qty)
+        : "0",
+      new_qty: isSet(object.newQty)
+        ? globalThis.String(object.newQty)
+        : isSet(object.new_qty)
+        ? globalThis.String(object.new_qty)
+        : "0",
+      old_value: isSet(object.oldValue)
+        ? globalThis.String(object.oldValue)
+        : isSet(object.old_value)
+        ? globalThis.String(object.old_value)
+        : "0",
+      new_value: isSet(object.newValue)
+        ? globalThis.String(object.newValue)
+        : isSet(object.new_value)
+        ? globalThis.String(object.new_value)
+        : "0",
+    };
+  },
+
+  toJSON(message: BalanceFix): unknown {
+    const obj: any = {};
+    if (message.account_id !== "0") {
+      obj.accountId = message.account_id;
+    }
+    if (message.old_qty !== "0") {
+      obj.oldQty = message.old_qty;
+    }
+    if (message.new_qty !== "0") {
+      obj.newQty = message.new_qty;
+    }
+    if (message.old_value !== "0") {
+      obj.oldValue = message.old_value;
+    }
+    if (message.new_value !== "0") {
+      obj.newValue = message.new_value;
+    }
+    return obj;
+  },
+};
+
+export const RecalculateResponse: MessageFns<RecalculateResponse> = {
+  fromJSON(object: any): RecalculateResponse {
+    return {
+      fixed: globalThis.Array.isArray(object?.fixed) ? object.fixed.map((e: any) => BalanceFix.fromJSON(e)) : [],
+    };
+  },
+
+  toJSON(message: RecalculateResponse): unknown {
+    const obj: any = {};
+    if (message.fixed?.length) {
+      obj.fixed = message.fixed.map((e) => BalanceFix.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const IntegrityIssue: MessageFns<IntegrityIssue> = {
+  fromJSON(object: any): IntegrityIssue {
+    return {
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      message: isSet(object.message) ? globalThis.String(object.message) : "",
+      txn_id: isSet(object.txnId)
+        ? globalThis.String(object.txnId)
+        : isSet(object.txn_id)
+        ? globalThis.String(object.txn_id)
+        : "0",
+      account_id: isSet(object.accountId)
+        ? globalThis.String(object.accountId)
+        : isSet(object.account_id)
+        ? globalThis.String(object.account_id)
+        : "0",
+    };
+  },
+
+  toJSON(message: IntegrityIssue): unknown {
+    const obj: any = {};
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.message !== "") {
+      obj.message = message.message;
+    }
+    if (message.txn_id !== "0") {
+      obj.txnId = message.txn_id;
+    }
+    if (message.account_id !== "0") {
+      obj.accountId = message.account_id;
+    }
+    return obj;
+  },
+};
+
+export const IntegrityResponse: MessageFns<IntegrityResponse> = {
+  fromJSON(object: any): IntegrityResponse {
+    return {
+      issues: globalThis.Array.isArray(object?.issues) ? object.issues.map((e: any) => IntegrityIssue.fromJSON(e)) : [],
+    };
+  },
+
+  toJSON(message: IntegrityResponse): unknown {
+    const obj: any = {};
+    if (message.issues?.length) {
+      obj.issues = message.issues.map((e) => IntegrityIssue.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const RebuildTreeResponse: MessageFns<RebuildTreeResponse> = {
+  fromJSON(object: any): RebuildTreeResponse {
+    return { changed: isSet(object.changed) ? globalThis.Number(object.changed) : 0 };
+  },
+
+  toJSON(message: RebuildTreeResponse): unknown {
+    const obj: any = {};
+    if (message.changed !== 0) {
+      obj.changed = Math.round(message.changed);
+    }
+    return obj;
+  },
+};
+
+/**
+ * SystemService — служебные методы: связь, версии, инициализация, обслуживание.
+ * Все методы, кроме Ping, Version и Init, до инициализации возвращают NOT_INITIALIZED.
+ */
 export type SystemServiceDefinition = typeof SystemServiceDefinition;
 export const SystemServiceDefinition = {
   name: "SystemService",
@@ -84,6 +368,45 @@ export const SystemServiceDefinition = {
       requestType: Empty as typeof Empty,
       requestStream: false,
       responseType: VersionResponse as typeof VersionResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * Init выполняет однократную инициализацию: базовая валюта, разделитель, план счетов по умолчанию
+     * и привязка системных счетов. Повторный вызов — CONFLICT.
+     */
+    init: {
+      name: "Init",
+      requestType: InitRequest as typeof InitRequest,
+      requestStream: false,
+      responseType: SettingsListResponse as typeof SettingsListResponse,
+      responseStream: false,
+      options: {},
+    },
+    /** RecalculateBalances пересчитывает остатки accounts из проводок и возвращает исправленные расхождения. */
+    recalculateBalances: {
+      name: "RecalculateBalances",
+      requestType: RecalculateRequest as typeof RecalculateRequest,
+      requestStream: false,
+      responseType: RecalculateResponse as typeof RecalculateResponse,
+      responseStream: false,
+      options: {},
+    },
+    /** CheckIntegrity проверяет целостность данных и возвращает найденные проблемы (пустой список — всё в порядке). */
+    checkIntegrity: {
+      name: "CheckIntegrity",
+      requestType: Empty as typeof Empty,
+      requestStream: false,
+      responseType: IntegrityResponse as typeof IntegrityResponse,
+      responseStream: false,
+      options: {},
+    },
+    /** RebuildTree пересчитывает lft/rgt/depth/full_code плана счетов по parent_id и порядку кодов (аварийное восстановление). */
+    rebuildTree: {
+      name: "RebuildTree",
+      requestType: Empty as typeof Empty,
+      requestStream: false,
+      responseType: RebuildTreeResponse as typeof RebuildTreeResponse,
       responseStream: false,
       options: {},
     },

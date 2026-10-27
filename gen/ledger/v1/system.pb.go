@@ -122,19 +122,484 @@ func (x *VersionResponse) GetSchemaVersion() int32 {
 	return 0
 }
 
+// InitRequest — параметры инициализации системы.
+type InitRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Код базовой валюты, например RUB (обязательно).
+	BaseCode string `protobuf:"bytes,1,opt,name=base_code,json=baseCode,proto3" json:"base_code,omitempty"`
+	// Наименование базовой валюты.
+	BaseName string `protobuf:"bytes,2,opt,name=base_name,json=baseName,proto3" json:"base_name,omitempty"`
+	// Единица измерения базовой валюты, например RUB или ₽ (пусто = base_code).
+	BaseUnit string `protobuf:"bytes,3,opt,name=base_unit,json=baseUnit,proto3" json:"base_unit,omitempty"`
+	// Знаков после запятой базовой валюты, 0..9.
+	BaseScale int32 `protobuf:"varint,4,opt,name=base_scale,json=baseScale,proto3" json:"base_scale,omitempty"`
+	// Разделитель отображения кодов счетов (пусто = значение по умолчанию ":").
+	AccountSeparator string `protobuf:"bytes,5,opt,name=account_separator,json=accountSeparator,proto3" json:"account_separator,omitempty"`
+	// Создать план счетов по умолчанию и привязать системные счета.
+	CreateDefaultChart bool `protobuf:"varint,6,opt,name=create_default_chart,json=createDefaultChart,proto3" json:"create_default_chart,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *InitRequest) Reset() {
+	*x = InitRequest{}
+	mi := &file_ledger_v1_system_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InitRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InitRequest) ProtoMessage() {}
+
+func (x *InitRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_system_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InitRequest.ProtoReflect.Descriptor instead.
+func (*InitRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_system_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *InitRequest) GetBaseCode() string {
+	if x != nil {
+		return x.BaseCode
+	}
+	return ""
+}
+
+func (x *InitRequest) GetBaseName() string {
+	if x != nil {
+		return x.BaseName
+	}
+	return ""
+}
+
+func (x *InitRequest) GetBaseUnit() string {
+	if x != nil {
+		return x.BaseUnit
+	}
+	return ""
+}
+
+func (x *InitRequest) GetBaseScale() int32 {
+	if x != nil {
+		return x.BaseScale
+	}
+	return 0
+}
+
+func (x *InitRequest) GetAccountSeparator() string {
+	if x != nil {
+		return x.AccountSeparator
+	}
+	return ""
+}
+
+func (x *InitRequest) GetCreateDefaultChart() bool {
+	if x != nil {
+		return x.CreateDefaultChart
+	}
+	return false
+}
+
+// RecalculateRequest — какие счета пересчитывать.
+type RecalculateRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Идентификаторы счетов; пусто = все счета.
+	AccountIds    []int64 `protobuf:"varint,1,rep,packed,name=account_ids,json=accountIds,proto3" json:"account_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecalculateRequest) Reset() {
+	*x = RecalculateRequest{}
+	mi := &file_ledger_v1_system_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecalculateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecalculateRequest) ProtoMessage() {}
+
+func (x *RecalculateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_system_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecalculateRequest.ProtoReflect.Descriptor instead.
+func (*RecalculateRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_system_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *RecalculateRequest) GetAccountIds() []int64 {
+	if x != nil {
+		return x.AccountIds
+	}
+	return nil
+}
+
+// BalanceFix — исправленное расхождение остатка счёта.
+type BalanceFix struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Счёт.
+	AccountId int64 `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	// Остаток количества до пересчёта.
+	OldQty int64 `protobuf:"varint,2,opt,name=old_qty,json=oldQty,proto3" json:"old_qty,omitempty"`
+	// Остаток количества после пересчёта.
+	NewQty int64 `protobuf:"varint,3,opt,name=new_qty,json=newQty,proto3" json:"new_qty,omitempty"`
+	// Остаток стоимости до пересчёта.
+	OldValue int64 `protobuf:"varint,4,opt,name=old_value,json=oldValue,proto3" json:"old_value,omitempty"`
+	// Остаток стоимости после пересчёта.
+	NewValue      int64 `protobuf:"varint,5,opt,name=new_value,json=newValue,proto3" json:"new_value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BalanceFix) Reset() {
+	*x = BalanceFix{}
+	mi := &file_ledger_v1_system_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BalanceFix) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BalanceFix) ProtoMessage() {}
+
+func (x *BalanceFix) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_system_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BalanceFix.ProtoReflect.Descriptor instead.
+func (*BalanceFix) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_system_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *BalanceFix) GetAccountId() int64 {
+	if x != nil {
+		return x.AccountId
+	}
+	return 0
+}
+
+func (x *BalanceFix) GetOldQty() int64 {
+	if x != nil {
+		return x.OldQty
+	}
+	return 0
+}
+
+func (x *BalanceFix) GetNewQty() int64 {
+	if x != nil {
+		return x.NewQty
+	}
+	return 0
+}
+
+func (x *BalanceFix) GetOldValue() int64 {
+	if x != nil {
+		return x.OldValue
+	}
+	return 0
+}
+
+func (x *BalanceFix) GetNewValue() int64 {
+	if x != nil {
+		return x.NewValue
+	}
+	return 0
+}
+
+// RecalculateResponse — результат пересчёта остатков.
+type RecalculateResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Исправленные расхождения (пусто, если остатки были верны).
+	Fixed         []*BalanceFix `protobuf:"bytes,1,rep,name=fixed,proto3" json:"fixed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecalculateResponse) Reset() {
+	*x = RecalculateResponse{}
+	mi := &file_ledger_v1_system_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecalculateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecalculateResponse) ProtoMessage() {}
+
+func (x *RecalculateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_system_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecalculateResponse.ProtoReflect.Descriptor instead.
+func (*RecalculateResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_system_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *RecalculateResponse) GetFixed() []*BalanceFix {
+	if x != nil {
+		return x.Fixed
+	}
+	return nil
+}
+
+// IntegrityIssue — найденная проблема целостности.
+type IntegrityIssue struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Код проблемы, например TXN_UNBALANCED, BALANCE_MISMATCH, TREE_INVARIANT, FULL_CODE.
+	Code string `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	// Описание проблемы.
+	Message string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	// Связанная операция (0 = нет).
+	TxnId int64 `protobuf:"varint,3,opt,name=txn_id,json=txnId,proto3" json:"txn_id,omitempty"`
+	// Связанный счёт (0 = нет).
+	AccountId     int64 `protobuf:"varint,4,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IntegrityIssue) Reset() {
+	*x = IntegrityIssue{}
+	mi := &file_ledger_v1_system_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IntegrityIssue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IntegrityIssue) ProtoMessage() {}
+
+func (x *IntegrityIssue) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_system_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IntegrityIssue.ProtoReflect.Descriptor instead.
+func (*IntegrityIssue) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_system_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *IntegrityIssue) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *IntegrityIssue) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *IntegrityIssue) GetTxnId() int64 {
+	if x != nil {
+		return x.TxnId
+	}
+	return 0
+}
+
+func (x *IntegrityIssue) GetAccountId() int64 {
+	if x != nil {
+		return x.AccountId
+	}
+	return 0
+}
+
+// IntegrityResponse — результат проверки целостности.
+type IntegrityResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Найденные проблемы.
+	Issues        []*IntegrityIssue `protobuf:"bytes,1,rep,name=issues,proto3" json:"issues,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IntegrityResponse) Reset() {
+	*x = IntegrityResponse{}
+	mi := &file_ledger_v1_system_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IntegrityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IntegrityResponse) ProtoMessage() {}
+
+func (x *IntegrityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_system_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IntegrityResponse.ProtoReflect.Descriptor instead.
+func (*IntegrityResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_system_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *IntegrityResponse) GetIssues() []*IntegrityIssue {
+	if x != nil {
+		return x.Issues
+	}
+	return nil
+}
+
+// RebuildTreeResponse — результат пересчёта дерева счетов.
+type RebuildTreeResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Число счетов, у которых изменились lft/rgt/depth/full_code.
+	Changed       int32 `protobuf:"varint,1,opt,name=changed,proto3" json:"changed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RebuildTreeResponse) Reset() {
+	*x = RebuildTreeResponse{}
+	mi := &file_ledger_v1_system_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RebuildTreeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RebuildTreeResponse) ProtoMessage() {}
+
+func (x *RebuildTreeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_system_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RebuildTreeResponse.ProtoReflect.Descriptor instead.
+func (*RebuildTreeResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_system_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *RebuildTreeResponse) GetChanged() int32 {
+	if x != nil {
+		return x.Changed
+	}
+	return 0
+}
+
 var File_ledger_v1_system_proto protoreflect.FileDescriptor
 
 const file_ledger_v1_system_proto_rawDesc = "" +
 	"\n" +
-	"\x16ledger/v1/system.proto\x12\tledger.v1\x1a\x16ledger/v1/common.proto\"\"\n" +
+	"\x16ledger/v1/system.proto\x12\tledger.v1\x1a\x16ledger/v1/common.proto\x1a\x18ledger/v1/settings.proto\"\"\n" +
 	"\fPingResponse\x12\x12\n" +
 	"\x04time\x18\x01 \x01(\x03R\x04time\"R\n" +
 	"\x0fVersionResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12%\n" +
-	"\x0eschema_version\x18\x02 \x01(\x05R\rschemaVersion2{\n" +
+	"\x0eschema_version\x18\x02 \x01(\x05R\rschemaVersion\"\xe2\x01\n" +
+	"\vInitRequest\x12\x1b\n" +
+	"\tbase_code\x18\x01 \x01(\tR\bbaseCode\x12\x1b\n" +
+	"\tbase_name\x18\x02 \x01(\tR\bbaseName\x12\x1b\n" +
+	"\tbase_unit\x18\x03 \x01(\tR\bbaseUnit\x12\x1d\n" +
+	"\n" +
+	"base_scale\x18\x04 \x01(\x05R\tbaseScale\x12+\n" +
+	"\x11account_separator\x18\x05 \x01(\tR\x10accountSeparator\x120\n" +
+	"\x14create_default_chart\x18\x06 \x01(\bR\x12createDefaultChart\"5\n" +
+	"\x12RecalculateRequest\x12\x1f\n" +
+	"\vaccount_ids\x18\x01 \x03(\x03R\n" +
+	"accountIds\"\x97\x01\n" +
+	"\n" +
+	"BalanceFix\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\x03R\taccountId\x12\x17\n" +
+	"\aold_qty\x18\x02 \x01(\x03R\x06oldQty\x12\x17\n" +
+	"\anew_qty\x18\x03 \x01(\x03R\x06newQty\x12\x1b\n" +
+	"\told_value\x18\x04 \x01(\x03R\boldValue\x12\x1b\n" +
+	"\tnew_value\x18\x05 \x01(\x03R\bnewValue\"B\n" +
+	"\x13RecalculateResponse\x12+\n" +
+	"\x05fixed\x18\x01 \x03(\v2\x15.ledger.v1.BalanceFixR\x05fixed\"t\n" +
+	"\x0eIntegrityIssue\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12\x15\n" +
+	"\x06txn_id\x18\x03 \x01(\x03R\x05txnId\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x04 \x01(\x03R\taccountId\"F\n" +
+	"\x11IntegrityResponse\x121\n" +
+	"\x06issues\x18\x01 \x03(\v2\x19.ledger.v1.IntegrityIssueR\x06issues\"/\n" +
+	"\x13RebuildTreeResponse\x12\x18\n" +
+	"\achanged\x18\x01 \x01(\x05R\achanged2\x95\x03\n" +
 	"\rSystemService\x121\n" +
 	"\x04Ping\x12\x10.ledger.v1.Empty\x1a\x17.ledger.v1.PingResponse\x127\n" +
-	"\aVersion\x12\x10.ledger.v1.Empty\x1a\x1a.ledger.v1.VersionResponseB5Z3github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1b\x06proto3"
+	"\aVersion\x12\x10.ledger.v1.Empty\x1a\x1a.ledger.v1.VersionResponse\x12?\n" +
+	"\x04Init\x12\x16.ledger.v1.InitRequest\x1a\x1f.ledger.v1.SettingsListResponse\x12T\n" +
+	"\x13RecalculateBalances\x12\x1d.ledger.v1.RecalculateRequest\x1a\x1e.ledger.v1.RecalculateResponse\x12@\n" +
+	"\x0eCheckIntegrity\x12\x10.ledger.v1.Empty\x1a\x1c.ledger.v1.IntegrityResponse\x12?\n" +
+	"\vRebuildTree\x12\x10.ledger.v1.Empty\x1a\x1e.ledger.v1.RebuildTreeResponseB5Z3github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1b\x06proto3"
 
 var (
 	file_ledger_v1_system_proto_rawDescOnce sync.Once
@@ -148,22 +613,40 @@ func file_ledger_v1_system_proto_rawDescGZIP() []byte {
 	return file_ledger_v1_system_proto_rawDescData
 }
 
-var file_ledger_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_ledger_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_ledger_v1_system_proto_goTypes = []any{
-	(*PingResponse)(nil),    // 0: ledger.v1.PingResponse
-	(*VersionResponse)(nil), // 1: ledger.v1.VersionResponse
-	(*Empty)(nil),           // 2: ledger.v1.Empty
+	(*PingResponse)(nil),         // 0: ledger.v1.PingResponse
+	(*VersionResponse)(nil),      // 1: ledger.v1.VersionResponse
+	(*InitRequest)(nil),          // 2: ledger.v1.InitRequest
+	(*RecalculateRequest)(nil),   // 3: ledger.v1.RecalculateRequest
+	(*BalanceFix)(nil),           // 4: ledger.v1.BalanceFix
+	(*RecalculateResponse)(nil),  // 5: ledger.v1.RecalculateResponse
+	(*IntegrityIssue)(nil),       // 6: ledger.v1.IntegrityIssue
+	(*IntegrityResponse)(nil),    // 7: ledger.v1.IntegrityResponse
+	(*RebuildTreeResponse)(nil),  // 8: ledger.v1.RebuildTreeResponse
+	(*Empty)(nil),                // 9: ledger.v1.Empty
+	(*SettingsListResponse)(nil), // 10: ledger.v1.SettingsListResponse
 }
 var file_ledger_v1_system_proto_depIdxs = []int32{
-	2, // 0: ledger.v1.SystemService.Ping:input_type -> ledger.v1.Empty
-	2, // 1: ledger.v1.SystemService.Version:input_type -> ledger.v1.Empty
-	0, // 2: ledger.v1.SystemService.Ping:output_type -> ledger.v1.PingResponse
-	1, // 3: ledger.v1.SystemService.Version:output_type -> ledger.v1.VersionResponse
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	4,  // 0: ledger.v1.RecalculateResponse.fixed:type_name -> ledger.v1.BalanceFix
+	6,  // 1: ledger.v1.IntegrityResponse.issues:type_name -> ledger.v1.IntegrityIssue
+	9,  // 2: ledger.v1.SystemService.Ping:input_type -> ledger.v1.Empty
+	9,  // 3: ledger.v1.SystemService.Version:input_type -> ledger.v1.Empty
+	2,  // 4: ledger.v1.SystemService.Init:input_type -> ledger.v1.InitRequest
+	3,  // 5: ledger.v1.SystemService.RecalculateBalances:input_type -> ledger.v1.RecalculateRequest
+	9,  // 6: ledger.v1.SystemService.CheckIntegrity:input_type -> ledger.v1.Empty
+	9,  // 7: ledger.v1.SystemService.RebuildTree:input_type -> ledger.v1.Empty
+	0,  // 8: ledger.v1.SystemService.Ping:output_type -> ledger.v1.PingResponse
+	1,  // 9: ledger.v1.SystemService.Version:output_type -> ledger.v1.VersionResponse
+	10, // 10: ledger.v1.SystemService.Init:output_type -> ledger.v1.SettingsListResponse
+	5,  // 11: ledger.v1.SystemService.RecalculateBalances:output_type -> ledger.v1.RecalculateResponse
+	7,  // 12: ledger.v1.SystemService.CheckIntegrity:output_type -> ledger.v1.IntegrityResponse
+	8,  // 13: ledger.v1.SystemService.RebuildTree:output_type -> ledger.v1.RebuildTreeResponse
+	8,  // [8:14] is the sub-list for method output_type
+	2,  // [2:8] is the sub-list for method input_type
+	2,  // [2:2] is the sub-list for extension type_name
+	2,  // [2:2] is the sub-list for extension extendee
+	0,  // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_ledger_v1_system_proto_init() }
@@ -172,13 +655,14 @@ func file_ledger_v1_system_proto_init() {
 		return
 	}
 	file_ledger_v1_common_proto_init()
+	file_ledger_v1_settings_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ledger_v1_system_proto_rawDesc), len(file_ledger_v1_system_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

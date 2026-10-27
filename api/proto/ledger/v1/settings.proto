@@ -1,0 +1,127 @@
+syntax = "proto3";
+
+package ledger.v1;
+
+import "ledger/v1/common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1";
+
+// SettingsService — настройки приложения и шаблоны кодов автосоздаваемых счетов.
+service SettingsService {
+  // List возвращает все настройки (доступно до инициализации).
+  rpc List(Empty) returns (SettingsListResponse);
+  // Get возвращает настройку по ключу; value пусто, если значение не задано (доступно до инициализации).
+  rpc Get(GetSettingRequest) returns (SettingItem);
+  // Set меняет настройку: проверка по типу значения; readonly → IMMUTABLE;
+  // для account_separator — правила разделителя (INVALID_SEPARATOR).
+  rpc Set(SetSettingRequest) returns (SettingItem);
+  // ListAccountTemplates возвращает виды назначения счетов с шаблонами автосоздания.
+  rpc ListAccountTemplates(Empty) returns (ListAccountTemplatesResponse);
+  // SetAccountTemplates меняет шаблоны вида назначения; незаданные поля не меняются; существующие счета не меняются.
+  rpc SetAccountTemplates(SetAccountTemplatesRequest) returns (AccountTemplate);
+  // PreviewAccountCode показывает результат шаблонов без создания счетов.
+  rpc PreviewAccountCode(PreviewAccountCodeRequest) returns (PreviewAccountCodeResponse);
+}
+
+// SettingItem — настройка приложения.
+message SettingItem {
+  // Ключ настройки.
+  string key = 1;
+  // Наименование.
+  string name = 2;
+  // Тип значения: string, int, bool, char, date, datetime, ref_commodity.
+  string value_type = 3;
+  // Действующее значение (сохранённое или по умолчанию); пусто, если не задано.
+  string value = 4;
+  // Значение по умолчанию (пусто, если задаётся системой).
+  string default_value = 5;
+  // true — настройку нельзя менять через Settings.Set.
+  bool is_readonly = 6;
+}
+
+// SettingsListResponse — список настроек.
+message SettingsListResponse {
+  // Настройки в порядке показа.
+  repeated SettingItem items = 1;
+}
+
+// GetSettingRequest — запрос настройки.
+message GetSettingRequest {
+  // Ключ настройки.
+  string key = 1;
+}
+
+// SetSettingRequest — изменение настройки.
+message SetSettingRequest {
+  // Ключ настройки.
+  string key = 1;
+  // Новое значение в строковом представлении.
+  string value = 2;
+}
+
+// AccountTemplate — вид назначения счетов и шаблоны автосоздания (подстановки {id} {code} {name}
+// и для листа {commodity_id} {commodity_code} {commodity_name}; {{ и }} — литеральные скобки).
+message AccountTemplate {
+  // Вид назначения: warehouse, debtor, creditor.
+  string purpose_kind = 1;
+  // Наименование вида.
+  string name = 2;
+  // Таблица объекта назначения (warehouses, counterparties).
+  string ref_table = 3;
+  // Системный код группы-родителя.
+  string parent_system_code = 4;
+  // Роль автосоздаваемых листьев.
+  string item_role = 5;
+  // Шаблон кода группы объекта (пусто — группа не создаётся).
+  string group_code_template = 6;
+  // Шаблон наименования группы объекта.
+  string group_name_template = 7;
+  // Шаблон кода листа.
+  string item_code_template = 8;
+  // Шаблон наименования листа.
+  string item_name_template = 9;
+}
+
+// ListAccountTemplatesResponse — список видов назначения.
+message ListAccountTemplatesResponse {
+  // Виды назначения с шаблонами.
+  repeated AccountTemplate items = 1;
+}
+
+// SetAccountTemplatesRequest — изменение шаблонов вида назначения.
+message SetAccountTemplatesRequest {
+  // Вид назначения.
+  string purpose_kind = 1;
+  // Новый шаблон кода группы (не задано = не менять).
+  optional string group_code_template = 2;
+  // Новый шаблон наименования группы (не задано = не менять).
+  optional string group_name_template = 3;
+  // Новый шаблон кода листа (не задано = не менять).
+  optional string item_code_template = 4;
+  // Новый шаблон наименования листа (не задано = не менять).
+  optional string item_name_template = 5;
+  // true — обнулить шаблоны группы (группа объекта создаваться не будет).
+  bool clear_group_templates = 6;
+}
+
+// PreviewAccountCodeRequest — для какого объекта показать результат шаблонов.
+message PreviewAccountCodeRequest {
+  // Вид назначения.
+  string purpose_kind = 1;
+  // Идентификатор объекта назначения (склад или контрагент).
+  int64 purpose_id = 2;
+  // Единица учёта листа.
+  int64 commodity_id = 3;
+}
+
+// PreviewAccountCodeResponse — результат шаблонов.
+message PreviewAccountCodeResponse {
+  // Код группы объекта (пусто, если шаблоны группы не заданы).
+  string group_code = 1;
+  // Наименование группы объекта (пусто, если шаблоны группы не заданы).
+  string group_name = 2;
+  // Код листа.
+  string item_code = 3;
+  // Наименование листа.
+  string item_name = 4;
+}
