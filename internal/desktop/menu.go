@@ -19,7 +19,49 @@ const (
 	EventWarehouses     = "warehouses:open"
 	EventCounterparties = "counterparties:open"
 	EventKinds          = "kinds:open"
+	EventPrices         = "prices:open"
+	EventPeriods        = "periods:open"
+	// Диалог операции: "op:<id>" (id — как в frontend/src/operations.ts); "op:manual" — ручная операция.
+	// Отчёт: "report:<id>" (id — как в frontend/src/reports.ts).
+	eventOpPrefix     = "op:"
+	eventReportPrefix = "report:"
 )
+
+// menuItem — пункт меню, открывающий диалог операции или отчёт: id события и подпись.
+type menuItem struct{ id, text string }
+
+// opGroups — подменю «Операции»: заголовок группы и её операции.
+var opGroups = []struct {
+	title string
+	items []menuItem
+}{
+	{"Деньги", []menuItem{
+		{"opening_balance", "Начальный остаток…"}, {"salary", "Зарплата…"}, {"income", "Прочий доход…"},
+		{"transfer", "Перевод между счетами…"}, {"exchange", "Конвертация валют…"},
+	}},
+	{"Долги", []menuItem{
+		{"debt_give", "Дал в долг…"}, {"debt_collect", "Мне вернули долг…"}, {"debt_take", "Взял в долг…"},
+		{"debt_repay", "Вернул долг…"}, {"debt_write_off", "Списание долга…"},
+	}},
+	{"Вклады", []menuItem{
+		{"deposit_put", "Пополнение вклада…"}, {"deposit_withdraw", "Снятие со вклада…"}, {"deposit_interest", "Проценты по вкладу…"},
+	}},
+	{"Кредиты", []menuItem{
+		{"loan_receive", "Получение кредита…"}, {"loan_payment", "Платёж по кредиту…"}, {"loan_accrue_interest", "Начисление процентов…"},
+	}},
+	{"Запасы", []menuItem{
+		{"purchase", "Покупка…"}, {"consume", "Списание…"}, {"stock_transfer", "Перемещение между складами…"},
+		{"sale", "Продажа имущества…"}, {"inventory_adjust", "Инвентаризация…"},
+	}},
+	{"Переоценка", []menuItem{{"revalue", "Переоценка счёта…"}, {"revalue_all", "Переоценка всех счетов…"}}},
+}
+
+// reportItems — меню «Отчёты».
+var reportItems = []menuItem{
+	{"balances", "Остатки"}, {"trial_balance", "Оборотно-сальдовая ведомость"}, {"account_ledger", "Карточка счёта"},
+	{"stock", "Запасы"}, {"consumption", "Потребление"}, {"income_expense", "Доходы и расходы"},
+	{"by_counterparty", "По контрагентам"}, {"net_worth", "Чистая стоимость"},
+}
 
 // tabIconsJSON — символы Unicode перед названиями вкладок и пунктов меню, которые их открывают (id вкладки →
 // символ). Единственный источник: этот же файл импортирует фронтенд (frontend/src/tabIcons.ts). Id вкладки —
@@ -66,12 +108,33 @@ func (a *App) buildMenu() *menu.Menu {
 		root.Append(menu.EditMenu())
 	}
 
+	ops := root.AddSubmenu(textMenuOps)
+	ops.AddText(textMenuManual, nil, func(*menu.CallbackData) { a.emitIfOpen(eventOpPrefix + "manual") })
+
+	for _, g := range opGroups {
+		ops.AddSeparator()
+
+		sub := ops.AddSubmenu(g.title)
+		for _, it := range g.items {
+			sub.AddText(it.text, nil, func(*menu.CallbackData) { a.emitIfOpen(eventOpPrefix + it.id) })
+		}
+	}
+
 	dicts := root.AddSubmenu(textMenuDicts)
 	a.addEventItem(dicts, textMenuCommodities, EventCommodities)
 	a.addEventItem(dicts, textMenuWarehouses, EventWarehouses)
 	a.addEventItem(dicts, textMenuCounterparties, EventCounterparties)
 	dicts.AddSeparator()
 	a.addEventItem(dicts, textMenuKinds, EventKinds)
+
+	acct := root.AddSubmenu(textMenuAccounting)
+	a.addEventItem(acct, textMenuPrices, EventPrices)
+	a.addEventItem(acct, textMenuPeriods, EventPeriods)
+
+	reports := root.AddSubmenu(textMenuReports)
+	for _, it := range reportItems {
+		reports.AddText(it.text, nil, func(*menu.CallbackData) { a.emitIfOpen(eventReportPrefix + it.id) })
+	}
 
 	help := root.AddSubmenu(textMenuHelp)
 	help.AddText(textMenuAbout, nil, func(*menu.CallbackData) { runtime.EventsEmit(a.ctx, EventAbout) })

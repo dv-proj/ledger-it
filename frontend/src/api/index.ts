@@ -7,6 +7,11 @@
 import {hasKey, t} from '../i18n'
 import {AccountServiceDefinition} from './gen/ledger/v1/account'
 import {DictionaryServiceDefinition} from './gen/ledger/v1/dictionary'
+import {OperationServiceDefinition} from './gen/ledger/v1/operation'
+import {PeriodServiceDefinition} from './gen/ledger/v1/period'
+import {PriceServiceDefinition} from './gen/ledger/v1/price'
+import {ReportServiceDefinition} from './gen/ledger/v1/report'
+import {TransactionServiceDefinition} from './gen/ledger/v1/transaction'
 import {SettingsServiceDefinition} from './gen/ledger/v1/settings'
 import {SystemServiceDefinition} from './gen/ledger/v1/system'
 
@@ -14,6 +19,9 @@ export type {Account, AccountTreeNode, SystemAccount} from './gen/ledger/v1/acco
 export type {
   Commodity, Counterparty, KindItem, RegeneratedAccount, Warehouse,
 } from './gen/ledger/v1/dictionary'
+export type {ClosePeriodResponse, Period} from './gen/ledger/v1/period'
+export type {Price} from './gen/ledger/v1/price'
+export type {Posting, Transaction, TransactionResponse} from './gen/ledger/v1/common'
 export type {AccountTemplate, SettingItem} from './gen/ledger/v1/settings'
 export type {InitRequest, PingResponse, VersionResponse} from './gen/ledger/v1/system'
 
@@ -122,3 +130,13 @@ export const settingsApi = client(SettingsServiceDefinition)
 export const dictionaryApi = client(DictionaryServiceDefinition)
 // Сервис Account — план счетов.
 export const accountApi = client(AccountServiceDefinition)
+// Сервис Transaction — журнал операций.
+export const transactionApi = client(TransactionServiceDefinition)
+// Сервис Operation — бизнес-операции.
+export const operationApi = client(OperationServiceDefinition)
+// Сервис Price — курсы и цены.
+export const priceApi = client(PriceServiceDefinition)
+// Сервис Period — периоды учёта.
+export const periodApi = client(PeriodServiceDefinition)
+// Сервис Report — отчёты.
+export const reportApi = client(ReportServiceDefinition)

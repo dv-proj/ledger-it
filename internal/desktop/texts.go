@@ -18,6 +18,12 @@ const (
 	textMenuQuit       = "Выход"
 	textMenuSettings   = "Настройки…"
 
+	textMenuOps            = "Операции"
+	textMenuManual         = "Ручная операция…"
+	textMenuAccounting     = "Учёт"
+	textMenuPrices         = "Цены"
+	textMenuPeriods        = "Периоды"
+	textMenuReports        = "Отчёты"
 	textMenuDicts          = "Справочники"
 	textMenuCommodities    = "Товары и валюты"
 	textMenuWarehouses     = "Склады"

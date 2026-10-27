@@ -8,6 +8,14 @@ import AccountsTab from './AccountsTab.vue'
 import DictTab from './DictTab.vue'
 import InitDialog from './InitDialog.vue'
 import KindsTab from './KindsTab.vue'
+import ManualTransactionDialog from './ManualTransactionDialog.vue'
+import OperationDialog from './OperationDialog.vue'
+import PeriodsTab from './PeriodsTab.vue'
+import PricesTab from './PricesTab.vue'
+import ReportTab from './ReportTab.vue'
+import TransactionsTab from './TransactionsTab.vue'
+import {operationById, operations, OpSpec} from './operations'
+import {reports} from './reports'
 import SettingsDialog from './SettingsDialog.vue'
 import {ApiError, accountApi} from './api'
 import Icon from './Icon.vue'
@@ -32,6 +40,7 @@ interface TabDef {
 
 const fixedTabs: TabDef[] = [
   {id: 'accounts', title: 'tabs.accounts', closable: false},
+  {id: 'journal', title: 'tabs.journal', closable: false},
 ]
 
 const tabEvents: Record<string, string> = {
@@ -39,7 +48,22 @@ const tabEvents: Record<string, string> = {
   'warehouses:open': 'warehouses',
   'counterparties:open': 'counterparties',
   'kinds:open': 'kinds',
+  'prices:open': 'prices',
+  'periods:open': 'periods',
+  // отчёты: report:<id> → вкладка report-<id>
+  ...Object.fromEntries(reports.map(r => [`report:${r.id}`, `report-${r.id}`])),
 }
+
+// Заголовок вкладки по id: отчёты берут название из описания.
+function tabTitle(id: string): string {
+  return id.startsWith('report-') ? reports.find(r => `report-${r.id}` === id)!.title : 'tabs.' + id
+}
+
+// Диалоги операций, открываемые событиями меню op:<id>.
+const opEvents = [...operations.map(o => o.id), 'manual']
+const activeOp = ref<OpSpec | null>(null)
+const manualOpen = ref(false)
+
 
 const status = ref<desktop.DBStatus | null>(null)
 // revision растёт при каждом открытии/закрытии БД: вкладки по нему перечитывают данные.
@@ -71,7 +95,7 @@ function initialized() {
 const openTabs = ref<string[]>([])
 const tabs = computed<TabDef[]>(() => [
   ...fixedTabs,
-  ...openTabs.value.map(id => ({id, title: 'tabs.' + id, closable: true})),
+  ...openTabs.value.map(id => ({id, title: tabTitle(id), closable: true})),
 ])
 const activeTab = ref('accounts')
 
@@ -114,11 +138,17 @@ onMounted(async () => {
     showingAbout.value = true
   })
   for (const [event, id] of Object.entries(tabEvents)) EventsOn(event, () => openTab(id))
+  for (const id of opEvents) {
+    EventsOn(`op:${id}`, () => {
+      if (id === 'manual') manualOpen.value = true
+      else activeOp.value = operationById(id) ?? null
+    })
+  }
   status.value = await Status()
   await checkInit()
 })
 
-onUnmounted(() => EventsOff(eventDBChanged, eventAbout, eventSettings, ...Object.keys(tabEvents)))
+onUnmounted(() => EventsOff(eventDBChanged, eventAbout, eventSettings, ...Object.keys(tabEvents), ...opEvents.map(id => `op:${id}`)))
 </script>
 
 <template>
@@ -169,6 +199,10 @@ onUnmounted(() => EventsOff(eventDBChanged, eventAbout, eventSettings, ...Object
         <DictTab v-else-if="activeTab === 'commodities'" kind="commodity" :revision="revision"/>
         <DictTab v-else-if="activeTab === 'warehouses'" kind="warehouse" :revision="revision"/>
         <DictTab v-else-if="activeTab === 'counterparties'" kind="counterparty" :revision="revision"/>
+        <TransactionsTab v-else-if="activeTab === 'journal'" :revision="revision"/>
+        <PricesTab v-else-if="activeTab === 'prices'" :revision="revision"/>
+        <PeriodsTab v-else-if="activeTab === 'periods'" :revision="revision"/>
+        <ReportTab v-else-if="activeTab.startsWith('report-')" :key="activeTab" :report="activeTab.slice(7)" :revision="revision"/>
         <KindsTab v-else-if="activeTab === 'kinds'" :revision="revision"/>
       </section>
     </main>
@@ -176,6 +210,8 @@ onUnmounted(() => EventsOff(eventDBChanged, eventAbout, eventSettings, ...Object
     <StatusBar :path="status?.path ?? ''" :revision="revision"/>
   </div>
 
+  <OperationDialog v-if="activeOp" :key="activeOp.id" :spec="activeOp" @close="activeOp = null" @done="revision++"/>
+  <ManualTransactionDialog v-if="manualOpen" @close="manualOpen = false" @done="revision++"/>
   <InitDialog v-if="initOpen" @close="initOpen = false" @done="initialized"/>
   <SettingsDialog v-if="editingSettings" @close="editingSettings = false"/>
   <AboutDialog v-if="showingAbout" @close="showingAbout = false"/>

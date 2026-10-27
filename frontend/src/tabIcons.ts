@@ -6,5 +6,6 @@ const tabIcons: Record<string, string> = icons
 
 // Символ вкладки с пробелом для подстановки перед названием; пусто для неизвестного id.
 export function iconPrefix(id: string | undefined): string {
-  return id && tabIcons[id] ? tabIcons[id] + ' ' : ''
+  const key = id && !tabIcons[id] ? id.split('-')[0] : id
+  return key && tabIcons[key] ? tabIcons[key] + ' ' : ''
 }

@@ -1,7 +1,12 @@
 {
   "accounts": "🗂",
+  "journal": "📒",
   "commodities": "💱",
   "warehouses": "🏬",
   "counterparties": "👥",
-  "kinds": "📖"
+  "kinds": "📖",
+  "prices": "💹",
+  "periods": "🗓",
+  "operations": "⚙",
+  "report": "📊"
 }

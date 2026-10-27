@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/dv-proj/ledger-it/internal/demo"
 	"github.com/dv-proj/ledger-it/internal/desktop"
 )
 
@@ -32,6 +33,6 @@ func run() error {
 		return err //nolint:wrapcheck // ошибка встроенной ФС, контекст не нужен
 	}
 
-	// TODO: desktop.BuildDemo = demo.Build-обёртка, когда появится internal/demo.
+	desktop.BuildDemo = demo.BuildFile
 	return desktop.Run(dist, icon) //nolint:wrapcheck // уже содержит контекст
 }
