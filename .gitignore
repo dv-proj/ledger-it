@@ -64,5 +64,7 @@ tmp/
 /bin/
 /vendor-proto/
 
-*.ownmoney
+# Файлы БД HomeLedger и SQLite WAL/shm-журналы
+*.ledger
+*.ledger-*
 

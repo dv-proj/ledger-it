@@ -32,3 +32,11 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-go-
 
+      # Wails на Linux собирается через cgo с GTK/WebKit: пакет internal/desktop без них не компилируется
+      - name: Установка GTK/WebKit для Wails
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      # Запуск всех тестов; тег webkit2_41 нужен для пакета internal/desktop
+      - name: Тесты
+        run: go test -tags webkit2_41 ./...
+

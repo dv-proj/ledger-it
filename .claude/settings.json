@@ -1,0 +1,23 @@
+{
+  "env": {
+    "GOFLAGS": "-tags=webkit2_41"
+  },
+  "permissions": {
+    "allow": [
+      "Read(./**/*.ledger)"
+    ],
+    "deny": [
+      "Read(./gen/**)",
+      "Edit(./gen/**)",
+      "Read(./frontend/src/api/gen/**)",
+      "Edit(./frontend/src/api/gen/**)",
+      "Read(./frontend/wailsjs/**)",
+      "Read(./frontend/dist/**)",
+      "Read(./frontend/node_modules/**)",
+      "Read(./frontend/package-lock.json)",
+      "Read(./bin/**)",
+      "Read(./build/bin/**)",
+      "Read(./go.sum)"
+    ]
+  }
+}
