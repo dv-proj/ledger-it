@@ -81,7 +81,7 @@ func TestErrorMapping(t *testing.T) {
 	if err := exec(`INSERT INTO warehouses (code, name, is_active, created_at, updated_at) VALUES ('W', 'W', 1, 1, 1)`); err != nil {
 		t.Fatal(err)
 	}
-	if err := exec(`INSERT INTO counterparties (code, name, kind, created_at, updated_at) VALUES ('C', 'C', 'nope', 1, 1)`); !hasName(err, shared.NameValidation) {
+	if err := exec(`INSERT INTO counterparties (code, name, kind_id, created_at, updated_at) VALUES ('C', 'C', 99, 1, 1)`); !hasName(err, shared.NameValidation) {
 		t.Errorf("fk: %v", err)
 	}
 	// UNIQUE -> CONFLICT

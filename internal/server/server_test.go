@@ -124,7 +124,7 @@ func TestBatch(t *testing.T) {
 		t.Fatalf("want 3 responses, got %d: %s", len(rs), out)
 	}
 	if rs[0].Result["time"] != "20261027143005" || rs[1].Error == nil || rs[1].Error.Code != -32601 ||
-		rs[2].Result["version"] != "test" || rs[2].Result["schema_version"] != float64(2) {
+		rs[2].Result["version"] != "test" || rs[2].Result["schema_version"] != float64(3) {
 		t.Fatalf("unexpected batch result: %s", out)
 	}
 }

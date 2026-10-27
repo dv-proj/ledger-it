@@ -632,8 +632,32 @@
       }
     },
     {
+      "name": "Dictionary.ListCounterpartyKinds",
+      "summary": "ListCounterpartyKinds возвращает виды контрагентов по алфавиту наименования.",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "Empty",
+          "schema": {
+            "$ref": "#/components/schemas/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "ListCounterpartyKindsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ListCounterpartyKindsResponse"
+        }
+      }
+    },
+    {
       "name": "Dictionary.CreateCounterpartyKind",
-      "summary": "CreateCounterpartyKind создаёт вид контрагента. Список видов — ListKinds(table = \"counterparty_kinds\": code = name = значение), по алфавиту.",
+      "summary": "CreateCounterpartyKind создаёт вид контрагента.",
       "tags": [
         {
           "name": "Dictionary"
@@ -2572,9 +2596,10 @@
             "format": "int32",
             "description": "Конец периода включительно."
           },
-          "kind": {
+          "kind_id": {
             "type": "string",
-            "description": "Вид контрагента (\"\" = все)."
+            "format": "int64",
+            "description": "Вид контрагента (0 = все)."
           }
         }
       },
@@ -2909,9 +2934,10 @@
             "type": "boolean",
             "description": "false — деактивирован."
           },
-          "kind": {
+          "kind_id": {
             "type": "string",
-            "description": "Вид контрагента — значение справочника видов (Dictionary.ListKinds, counterparty_kinds)."
+            "format": "int64",
+            "description": "Идентификатор вида контрагента (Dictionary.ListCounterpartyKinds)."
           },
           "name": {
             "type": "string",
@@ -2930,11 +2956,16 @@
       },
       "CounterpartyKind": {
         "type": "object",
-        "description": "CounterpartyKind — вид контрагента: одно значение, оно же ключ.",
+        "description": "CounterpartyKind — вид контрагента.",
         "properties": {
-          "kind": {
+          "id": {
             "type": "string",
-            "description": "Значение вида (уникально без учёта регистра)."
+            "format": "int64",
+            "description": "Идентификатор."
+          },
+          "name": {
+            "type": "string",
+            "description": "Наименование (уникально без учёта регистра)."
           }
         }
       },
@@ -3042,9 +3073,9 @@
         "type": "object",
         "description": "CreateCounterpartyKindRequest — создание вида контрагента.",
         "properties": {
-          "kind": {
+          "name": {
             "type": "string",
-            "description": "Значение вида (обязательно, без пробелов по краям)."
+            "description": "Наименование (обязательно, без пробелов по краям)."
           }
         }
       },
@@ -3056,9 +3087,10 @@
             "type": "string",
             "description": "Символьный код (обязательно)."
           },
-          "kind": {
+          "kind_id": {
             "type": "string",
-            "description": "Вид (обязательно)."
+            "format": "int64",
+            "description": "Идентификатор вида контрагента (обязательно)."
           },
           "name": {
             "type": "string",
@@ -3188,9 +3220,10 @@
         "type": "object",
         "description": "DeleteCounterpartyKindRequest — удаление вида контрагента.",
         "properties": {
-          "kind": {
+          "id": {
             "type": "string",
-            "description": "Значение вида."
+            "format": "int64",
+            "description": "Идентификатор вида."
           }
         }
       },
@@ -3658,7 +3691,7 @@
           "sort_order": {
             "type": "integer",
             "format": "int32",
-            "description": "Порядок показа (у counterparty_kinds не используется: список по алфавиту)."
+            "description": "Порядок показа."
           }
         }
       },
@@ -3845,9 +3878,10 @@
             "type": "boolean",
             "description": "true — только активные."
           },
-          "kind": {
+          "kind_id": {
             "type": "string",
-            "description": "Вид (пусто = любой)."
+            "format": "int64",
+            "description": "Вид контрагента (0 = любой)."
           },
           "query": {
             "type": "string",
@@ -3868,13 +3902,26 @@
           }
         }
       },
+      "ListCounterpartyKindsResponse": {
+        "type": "object",
+        "description": "ListCounterpartyKindsResponse — виды контрагентов.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Виды по алфавиту наименования.",
+            "items": {
+              "$ref": "#/components/schemas/CounterpartyKind"
+            }
+          }
+        }
+      },
       "ListKindsRequest": {
         "type": "object",
         "description": "ListKindsRequest — какую справочную таблицу прочитать.",
         "properties": {
           "table": {
             "type": "string",
-            "description": "Таблица: account_types, account_roles, account_purpose_kinds, commodity_kinds, counterparty_kinds, transaction_kinds, operation_types, period_statuses, system_account_codes, setting_keys, setting_value_types."
+            "description": "Таблица: account_types, account_roles, account_purpose_kinds, commodity_kinds, transaction_kinds, operation_types, period_statuses, system_account_codes, setting_keys, setting_value_types."
           }
         }
       },
@@ -5434,15 +5481,16 @@
       },
       "UpdateCounterpartyKindRequest": {
         "type": "object",
-        "description": "UpdateCounterpartyKindRequest — переименование вида контрагента; контрагенты переходят на новое значение.",
+        "description": "UpdateCounterpartyKindRequest — переименование вида контрагента.",
         "properties": {
-          "kind": {
+          "id": {
             "type": "string",
-            "description": "Текущее значение вида."
+            "format": "int64",
+            "description": "Идентификатор вида."
           },
-          "new_kind": {
+          "name": {
             "type": "string",
-            "description": "Новое значение вида."
+            "description": "Новое наименование."
           }
         }
       },
@@ -5463,9 +5511,10 @@
             "type": "boolean",
             "description": "Признак активности."
           },
-          "kind": {
+          "kind_id": {
             "type": "string",
-            "description": "Новый вид."
+            "format": "int64",
+            "description": "Новый вид контрагента."
           },
           "name": {
             "type": "string",

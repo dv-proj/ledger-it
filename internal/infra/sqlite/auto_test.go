@@ -65,7 +65,7 @@ func TestAutoAccountsFindOrCreate(t *testing.T) {
 	cof := must1(f.cat.CreateCommodity(f.ctx, catalog.NewCommodityParams{Code: "COFFEE", Name: "Кофе в зёрнах", Kind: shared.CommodityGoods, Unit: "г"}))
 	tea := must1(f.cat.CreateCommodity(f.ctx, catalog.NewCommodityParams{Code: "TEA", Name: "Чай", Kind: shared.CommodityGoods, Unit: "г"}))
 	person := must1(f.cat.CreateCounterpartyKind(f.ctx, "Тестовый вид"))
-	ivan := must1(f.cat.CreateCounterparty(f.ctx, "IVAN", "Иван", person, ""))
+	ivan := must1(f.cat.CreateCounterparty(f.ctx, "IVAN", "Иван", person.ID, ""))
 
 	var inv, inv2, invTea, debt, debt2, debtCred chart.Snapshot
 	f.auto(func(a *chart.AutoAccounts, _ app.Repositories) error {

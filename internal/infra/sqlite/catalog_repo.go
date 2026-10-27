@@ -185,24 +185,25 @@ func (r warehouseRepo) List(ctx context.Context, f catalog.WarehouseFilter) ([]*
 
 type counterpartyRepo struct{ q dbtx }
 
-const counterpartyCols = `id, code, name, kind, is_active, COALESCE(note,''), created_at, updated_at`
+const counterpartyCols = `id, code, name, kind_id, is_active, COALESCE(note,''), created_at, updated_at`
 
 func scanCounterparty(sc interface{ Scan(...any) error }) (*catalog.Counterparty, error) {
 	var id, created, updated int64
-	var code, name, kind, note string
+	var kindID int64
+	var code, name, note string
 	var active int
-	if err := sc.Scan(&id, &code, &name, &kind, &active, &note, &created, &updated); err != nil {
+	if err := sc.Scan(&id, &code, &name, &kindID, &active, &note, &created, &updated); err != nil {
 		return nil, err
 	}
 	return catalog.RestoreCounterparty(catalog.CounterpartySnapshot{ID: shared.CounterpartyID(id), Code: shared.Code(code),
-		Name: shared.Name(name), Kind: shared.CounterpartyKind(kind), Active: active == 1, Note: shared.Note(note),
+		Name: shared.Name(name), KindID: shared.CounterpartyKindID(kindID), Active: active == 1, Note: shared.Note(note),
 		CreatedAt: shared.DateTime(created), UpdatedAt: shared.DateTime(updated)}), nil
 }
 
 func (r counterpartyRepo) Insert(ctx context.Context, c *catalog.Counterparty) (shared.CounterpartyID, error) {
 	s := c.Snapshot()
-	res, err := r.q.ExecContext(ctx, `INSERT INTO counterparties (code, name, kind, is_active, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		string(s.Code), string(s.Name), string(s.Kind), b2i(s.Active), nzs(s.Note), int64(s.CreatedAt), int64(s.UpdatedAt))
+	res, err := r.q.ExecContext(ctx, `INSERT INTO counterparties (code, name, kind_id, is_active, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		string(s.Code), string(s.Name), int64(s.KindID), b2i(s.Active), nzs(s.Note), int64(s.CreatedAt), int64(s.UpdatedAt))
 	if err != nil {
 		return 0, mapErr(err)
 	}
@@ -212,8 +213,8 @@ func (r counterpartyRepo) Insert(ctx context.Context, c *catalog.Counterparty) (
 
 func (r counterpartyRepo) Save(ctx context.Context, c *catalog.Counterparty) error {
 	s := c.Snapshot()
-	_, err := r.q.ExecContext(ctx, `UPDATE counterparties SET code=?, name=?, kind=?, is_active=?, note=?, updated_at=? WHERE id=?`,
-		string(s.Code), string(s.Name), string(s.Kind), b2i(s.Active), nzs(s.Note), int64(s.UpdatedAt), int64(s.ID))
+	_, err := r.q.ExecContext(ctx, `UPDATE counterparties SET code=?, name=?, kind_id=?, is_active=?, note=?, updated_at=? WHERE id=?`,
+		string(s.Code), string(s.Name), int64(s.KindID), b2i(s.Active), nzs(s.Note), int64(s.UpdatedAt), int64(s.ID))
 	return mapErr(err)
 }
 
@@ -228,7 +229,11 @@ func (r counterpartyRepo) GetByCode(ctx context.Context, code shared.Code) (*cat
 }
 
 func (r counterpartyRepo) List(ctx context.Context, f catalog.CounterpartyFilter) ([]*catalog.Counterparty, error) {
-	conds, args := textFilter(nil, nil, f.Query, string(f.Kind), f.ActiveOnly)
+	conds, args := textFilter(nil, nil, f.Query, "", f.ActiveOnly)
+	if f.KindID != 0 {
+		conds = append(conds, "kind_id = ?")
+		args = append(args, int64(f.KindID))
+	}
 	rows, err := r.q.QueryContext(ctx, "SELECT "+counterpartyCols+" FROM counterparties"+filterSQL(conds)+" ORDER BY id", args...)
 	if err != nil {
 		return nil, mapErr(err)
@@ -249,50 +254,55 @@ func (r counterpartyRepo) List(ctx context.Context, f catalog.CounterpartyFilter
 
 type counterpartyKindRepo struct{ q dbtx }
 
-func (r counterpartyKindRepo) Insert(ctx context.Context, k *catalog.CounterpartyKind) error {
-	_, err := r.q.ExecContext(ctx, `INSERT INTO counterparty_kinds (kind) VALUES (?)`, string(k.Value()))
+func (r counterpartyKindRepo) Insert(ctx context.Context, k *catalog.CounterpartyKind) (shared.CounterpartyKindID, error) {
+	res, err := r.q.ExecContext(ctx, `INSERT INTO counterparty_kinds (name) VALUES (?)`, string(k.Snapshot().Name))
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	id, err := res.LastInsertId()
+	return shared.CounterpartyKindID(id), err
+}
+
+func (r counterpartyKindRepo) Save(ctx context.Context, k *catalog.CounterpartyKind) error {
+	s := k.Snapshot()
+	_, err := r.q.ExecContext(ctx, `UPDATE counterparty_kinds SET name=? WHERE id=?`, string(s.Name), int64(s.ID))
 	return mapErr(err)
 }
 
-func (r counterpartyKindRepo) Rename(ctx context.Context, old, next shared.CounterpartyKind) error {
-	_, err := r.q.ExecContext(ctx, `UPDATE counterparty_kinds SET kind=? WHERE kind=?`, string(next), string(old))
+func (r counterpartyKindRepo) Delete(ctx context.Context, id shared.CounterpartyKindID) error {
+	_, err := r.q.ExecContext(ctx, `DELETE FROM counterparty_kinds WHERE id=?`, int64(id))
 	return mapErr(err)
 }
 
-func (r counterpartyKindRepo) Delete(ctx context.Context, kind shared.CounterpartyKind) error {
-	_, err := r.q.ExecContext(ctx, `DELETE FROM counterparty_kinds WHERE kind=?`, string(kind))
-	return mapErr(err)
+func (r counterpartyKindRepo) Get(ctx context.Context, id shared.CounterpartyKindID) (*catalog.CounterpartyKind, error) {
+	var name string
+	if err := r.q.QueryRowContext(ctx, `SELECT name FROM counterparty_kinds WHERE id = ?`, int64(id)).Scan(&name); err != nil {
+		return nil, notFound(err, "counterparty kind", int64(id))
+	}
+	return catalog.RestoreCounterpartyKind(catalog.CounterpartyKindSnapshot{ID: id, Name: shared.Name(name)}), nil
 }
 
-func (r counterpartyKindRepo) Exists(ctx context.Context, kind shared.CounterpartyKind) (bool, error) {
-	var n int
-	err := r.q.QueryRowContext(ctx, `SELECT count(*) FROM counterparty_kinds WHERE kind = ?`, string(kind)).Scan(&n)
-	return n > 0, mapErr(err)
-}
-
-func (r counterpartyKindRepo) List(ctx context.Context) ([]shared.CounterpartyKind, error) {
-	rows, err := r.q.QueryContext(ctx, `SELECT kind FROM counterparty_kinds`)
+func (r counterpartyKindRepo) List(ctx context.Context) ([]*catalog.CounterpartyKind, error) {
+	rows, err := r.q.QueryContext(ctx, `SELECT id, name FROM counterparty_kinds`)
 	if err != nil {
 		return nil, mapErr(err)
 	}
 	defer rows.Close()
-	var res []shared.CounterpartyKind
+	var res []*catalog.CounterpartyKind
 	for rows.Next() {
-		var k string
-		if err := rows.Scan(&k); err != nil {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
 			return nil, err
 		}
-		res = append(res, shared.CounterpartyKind(k))
+		res = append(res, catalog.RestoreCounterpartyKind(catalog.CounterpartyKindSnapshot{ID: shared.CounterpartyKindID(id), Name: shared.Name(name)}))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	// алфавит без учёта регистра (SQLite NOCASE не знает кириллицу)
 	sort.SliceStable(res, func(i, j int) bool {
-		if x, y := strings.ToLower(string(res[i])), strings.ToLower(string(res[j])); x != y {
-			return x < y
-		}
-		return res[i] < res[j]
+		return strings.ToLower(string(res[i].Snapshot().Name)) < strings.ToLower(string(res[j].Snapshot().Name))
 	})
 	return res, nil
 }

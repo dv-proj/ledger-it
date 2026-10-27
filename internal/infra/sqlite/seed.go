@@ -56,9 +56,9 @@ func seedAll(ctx context.Context, q dbtx, txt datatext.Set) error {
 			}
 		}
 	}
-	// виды контрагентов: значение = название на языке БД; порядок показа не хранится (список по алфавиту)
+	// виды контрагентов: название на языке БД; порядок показа не хранится (список по алфавиту)
 	for _, c := range dict.CounterpartyKinds {
-		if err := exec("counterparty_kinds (kind) VALUES (?)", name(shared.TableCounterpartyKinds, c)); err != nil {
+		if err := exec("counterparty_kinds (name) VALUES (?)", txt.Names["counterparty_kinds/"+c]); err != nil {
 			return err
 		}
 	}

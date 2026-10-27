@@ -126,7 +126,7 @@ func (e *env) listAll() []*ledgerv1.Account {
 func TestNotInitializedGate(t *testing.T) {
 	e := newEnv(t)
 	// разрешено до Init
-	if v := must(e.sys.Version(e.ctx, &ledgerv1.Empty{})); v.SchemaVersion != 2 {
+	if v := must(e.sys.Version(e.ctx, &ledgerv1.Empty{})); v.SchemaVersion != 3 {
 		t.Errorf("schema_version = %d", v.SchemaVersion)
 	}
 	must(e.sys.Ping(e.ctx, &ledgerv1.Empty{}))
@@ -226,7 +226,7 @@ func TestInitCreatesDefaultChart(t *testing.T) {
 func TestEnumFKViolationIsValidation(t *testing.T) {
 	e := newEnv(t)
 	e.initRUB()
-	_, err := e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "X", Name: "X", Kind: "nope"})
+	_, err := e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "X", Name: "X", KindId: 999})
 	wantErr(t, err, "VALIDATION")
 	_, err = e.dict.CreateCommodity(e.ctx, &ledgerv1.CreateCommodityRequest{Code: "X", Name: "X", Kind: "nope", Unit: "шт"})
 	wantErr(t, err, "VALIDATION")
@@ -244,13 +244,13 @@ func TestCatalogCodes(t *testing.T) {
 	for _, code := range []string{"", "A|B", " X", strings.Repeat("a", 65)} {
 		_, err := e.dict.CreateWarehouse(e.ctx, &ledgerv1.CreateWarehouseRequest{Code: code, Name: "Дом"})
 		wantErr(t, err, "INVALID_CODE")
-		_, err = e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: code, Name: "Иван", Kind: "Private person"})
+		_, err = e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: code, Name: "Иван", KindId: 4})
 		wantErr(t, err, "INVALID_CODE")
 		_, err = e.dict.CreateCommodity(e.ctx, &ledgerv1.CreateCommodityRequest{Code: code, Name: "Кофе", Kind: "goods", Unit: "г"})
 		wantErr(t, err, "INVALID_CODE")
 	}
 	wh := must(e.dict.CreateWarehouse(e.ctx, &ledgerv1.CreateWarehouseRequest{Code: "HOME", Name: "Дом"}))
-	cp := must(e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "IVAN", Name: "Иван", Kind: "Private person"}))
+	cp := must(e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "IVAN", Name: "Иван", KindId: 4}))
 	cm := must(e.dict.CreateCommodity(e.ctx, &ledgerv1.CreateCommodityRequest{Code: "COFFEE", Name: "Кофе в зёрнах", Kind: "goods", Unit: "г"}))
 	if !wh.IsActive || !cp.IsActive || !cm.IsActive || wh.CreatedAt != 20261027143005 {
 		t.Errorf("created: %+v %+v %+v", wh, cp, cm)
@@ -571,7 +571,7 @@ func TestAccountTemplates(t *testing.T) {
 	e.initRUB()
 	home := must(e.dict.CreateWarehouse(e.ctx, &ledgerv1.CreateWarehouseRequest{Code: "HOME", Name: "Дом"}))
 	coffee := must(e.dict.CreateCommodity(e.ctx, &ledgerv1.CreateCommodityRequest{Code: "COFFEE", Name: "Кофе в зёрнах", Kind: "goods", Unit: "г"}))
-	ivan := must(e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "IVAN", Name: "Иван", Kind: "Private person"}))
+	ivan := must(e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "IVAN", Name: "Иван", KindId: 4}))
 
 	if l := must(e.set.ListAccountTemplates(e.ctx, &ledgerv1.Empty{})); len(l.Items) != 3 || l.Items[0].PurposeKind != "warehouse" ||
 		l.Items[0].GroupCodeTemplate != "Warehouse_{code}" || l.Items[1].GroupCodeTemplate != "" || l.Items[1].ParentSystemCode != "group_receivable" {
@@ -633,7 +633,7 @@ func TestListKinds(t *testing.T) {
 	e := newEnv(t)
 	e.initRUB() // справочники заполняет Init
 	for table, n := range map[string]int{"account_types": 5, "account_roles": 18, "account_purpose_kinds": 3, "commodity_kinds": 5,
-		"counterparty_kinds": 7, "transaction_kinds": 6, "operation_types": 25, "period_statuses": 3, "system_account_codes": 27,
+		"transaction_kinds": 6, "operation_types": 25, "period_statuses": 3, "system_account_codes": 27,
 		"setting_keys": 4, "setting_value_types": 7} {
 		r := must(e.dict.ListKinds(e.ctx, &ledgerv1.ListKindsRequest{Table: table}))
 		if len(r.Items) != n {

@@ -39,7 +39,9 @@ type DictionaryServiceServer interface {
 	GetCounterparty(context.Context, *GetCounterpartyRequest) (*Counterparty, error)
 	// ListCounterparties возвращает контрагентов по фильтру.
 	ListCounterparties(context.Context, *ListCounterpartiesRequest) (*ListCounterpartiesResponse, error)
-	// CreateCounterpartyKind создаёт вид контрагента. Список видов — ListKinds(table = "counterparty_kinds": code = name = значение), по алфавиту.
+	// ListCounterpartyKinds возвращает виды контрагентов по алфавиту наименования.
+	ListCounterpartyKinds(context.Context, *Empty) (*ListCounterpartyKindsResponse, error)
+	// CreateCounterpartyKind создаёт вид контрагента.
 	CreateCounterpartyKind(context.Context, *CreateCounterpartyKindRequest) (*CounterpartyKind, error)
 	// UpdateCounterpartyKind переименовывает вид контрагента (контрагенты переходят на новое значение).
 	UpdateCounterpartyKind(context.Context, *UpdateCounterpartyKindRequest) (*CounterpartyKind, error)
@@ -100,6 +102,10 @@ func RegisterDictionaryService(r *jsonrpc.Registry, srv DictionaryServiceServer)
 	r.Register("Dictionary.ListCounterparties", func() proto.Message { return new(ListCounterpartiesRequest) },
 		func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return srv.ListCounterparties(ctx, req.(*ListCounterpartiesRequest))
+		})
+	r.Register("Dictionary.ListCounterpartyKinds", func() proto.Message { return new(Empty) },
+		func(ctx context.Context, req proto.Message) (proto.Message, error) {
+			return srv.ListCounterpartyKinds(ctx, req.(*Empty))
 		})
 	r.Register("Dictionary.CreateCounterpartyKind", func() proto.Message { return new(CreateCounterpartyKindRequest) },
 		func(ctx context.Context, req proto.Message) (proto.Message, error) {
@@ -235,6 +241,15 @@ func (x *DictionaryServiceClient) GetCounterparty(ctx context.Context, in *GetCo
 func (x *DictionaryServiceClient) ListCounterparties(ctx context.Context, in *ListCounterpartiesRequest) (*ListCounterpartiesResponse, error) {
 	out := new(ListCounterpartiesResponse)
 	if err := x.c.Call(ctx, "Dictionary.ListCounterparties", in, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ListCounterpartyKinds вызывает Dictionary.ListCounterpartyKinds.
+func (x *DictionaryServiceClient) ListCounterpartyKinds(ctx context.Context, in *Empty) (*ListCounterpartyKindsResponse, error) {
+	out := new(ListCounterpartyKindsResponse)
+	if err := x.c.Call(ctx, "Dictionary.ListCounterpartyKinds", in, out); err != nil {
 		return nil, err
 	}
 	return out, nil

@@ -283,8 +283,8 @@ message ByCounterpartyRequest {
   int32 date_to = 2;
   // Контрагент (0 = все).
   int64 counterparty_id = 3;
-  // Вид контрагента ("" = все).
-  string kind = 4;
+  // Вид контрагента (0 = все).
+  int64 kind_id = 4;
 }
 
 // ByCounterpartyRow — обороты контрагента по счёту.

@@ -106,7 +106,7 @@ type Counterparty struct {
 	id                   shared.CounterpartyID
 	code                 shared.Code
 	name                 shared.Name
-	kind                 shared.CounterpartyKind
+	kindID               shared.CounterpartyKindID
 	active               bool
 	note                 shared.Note
 	createdAt, updatedAt shared.DateTime
@@ -117,7 +117,7 @@ type CounterpartySnapshot struct {
 	ID                   shared.CounterpartyID
 	Code                 shared.Code
 	Name                 shared.Name
-	Kind                 shared.CounterpartyKind
+	KindID               shared.CounterpartyKindID
 	Active               bool
 	Note                 shared.Note
 	CreatedAt, UpdatedAt shared.DateTime
@@ -125,36 +125,36 @@ type CounterpartySnapshot struct {
 
 // RestoreCounterparty восстанавливает агрегат из хранилища.
 func RestoreCounterparty(s CounterpartySnapshot) *Counterparty {
-	return &Counterparty{s.ID, s.Code, s.Name, s.Kind, s.Active, s.Note, s.CreatedAt, s.UpdatedAt}
+	return &Counterparty{s.ID, s.Code, s.Name, s.KindID, s.Active, s.Note, s.CreatedAt, s.UpdatedAt}
 }
 
 // Snapshot возвращает состояние.
 func (c *Counterparty) Snapshot() CounterpartySnapshot {
-	return CounterpartySnapshot{c.id, c.code, c.name, c.kind, c.active, c.note, c.createdAt, c.updatedAt}
+	return CounterpartySnapshot{c.id, c.code, c.name, c.kindID, c.active, c.note, c.createdAt, c.updatedAt}
 }
 
 // SetID присваивает id после вставки.
 func (c *Counterparty) SetID(id shared.CounterpartyID) { c.id = id }
 
 // NewCounterparty создаёт активного контрагента.
-func NewCounterparty(code shared.Code, name shared.Name, kind shared.CounterpartyKind, note shared.Note, now shared.DateTime) (*Counterparty, error) {
+func NewCounterparty(code shared.Code, name shared.Name, kindID shared.CounterpartyKindID, note shared.Note, now shared.DateTime) (*Counterparty, error) {
 	if _, err := shared.NewCode(string(code)); err != nil {
 		return nil, err
 	}
 	if err := requireText("name", string(name)); err != nil {
 		return nil, err
 	}
-	if err := requireText("kind", string(kind)); err != nil {
-		return nil, err
+	if kindID <= 0 {
+		return nil, shared.Validation("kind_id", "kind_id is required")
 	}
-	return &Counterparty{code: code, name: name, kind: kind, active: true, note: note, createdAt: now, updatedAt: now}, nil
+	return &Counterparty{code: code, name: name, kindID: kindID, active: true, note: note, createdAt: now, updatedAt: now}, nil
 }
 
 // CounterpartyPatch — изменение полей (nil = не менять).
 type CounterpartyPatch struct {
 	Code   *shared.Code
 	Name   *shared.Name
-	Kind   *shared.CounterpartyKind
+	KindID *shared.CounterpartyKindID
 	Active *bool
 	Note   *shared.Note
 }
@@ -171,8 +171,8 @@ func (c *Counterparty) Update(p CounterpartyPatch, now shared.DateTime) (bool, e
 	if p.Name != nil {
 		next.name = *p.Name
 	}
-	if p.Kind != nil {
-		next.kind = *p.Kind
+	if p.KindID != nil {
+		next.kindID = *p.KindID
 	}
 	if p.Active != nil {
 		next.active = *p.Active
@@ -183,8 +183,8 @@ func (c *Counterparty) Update(p CounterpartyPatch, now shared.DateTime) (bool, e
 	if err := requireText("name", string(next.name)); err != nil {
 		return false, err
 	}
-	if err := requireText("kind", string(next.kind)); err != nil {
-		return false, err
+	if next.kindID <= 0 {
+		return false, shared.Validation("kind_id", "kind_id is required")
 	}
 	renamed := next.code != c.code || next.name != c.name
 	next.updatedAt = now
@@ -194,7 +194,7 @@ func (c *Counterparty) Update(p CounterpartyPatch, now shared.DateTime) (bool, e
 
 // CounterpartyFilter — фильтр списка контрагентов.
 type CounterpartyFilter struct {
-	Kind       shared.CounterpartyKind
+	KindID     shared.CounterpartyKindID
 	Query      string
 	ActiveOnly bool
 }
@@ -208,30 +208,60 @@ type CounterpartyRepository interface {
 	List(ctx context.Context, f CounterpartyFilter) ([]*Counterparty, error)
 }
 
-// CounterpartyKind — вид контрагента (редактируемый справочник из одного значения: оно же ключ).
-type CounterpartyKind struct{ kind shared.CounterpartyKind }
-
-// NewCounterpartyKind создаёт вид контрагента.
-func NewCounterpartyKind(kind shared.CounterpartyKind) (*CounterpartyKind, error) {
-	if err := requireText("kind", string(kind)); err != nil {
-		return nil, err
-	}
-	if kind != shared.CounterpartyKind(strings.TrimSpace(string(kind))) {
-		return nil, shared.Validation("kind", "must not have leading or trailing spaces")
-	}
-	return &CounterpartyKind{kind}, nil
+// CounterpartyKind — вид контрагента (редактируемый справочник: идентификатор и наименование).
+type CounterpartyKind struct {
+	id   shared.CounterpartyKindID
+	name shared.Name
 }
 
-// Value возвращает значение вида.
-func (k *CounterpartyKind) Value() shared.CounterpartyKind { return k.kind }
+// CounterpartyKindSnapshot — состояние вида контрагента как значения.
+type CounterpartyKindSnapshot struct {
+	ID   shared.CounterpartyKindID
+	Name shared.Name
+}
+
+// RestoreCounterpartyKind восстанавливает агрегат из хранилища.
+func RestoreCounterpartyKind(s CounterpartyKindSnapshot) *CounterpartyKind { return &CounterpartyKind{s.ID, s.Name} }
+
+// Snapshot возвращает состояние.
+func (k *CounterpartyKind) Snapshot() CounterpartyKindSnapshot { return CounterpartyKindSnapshot{k.id, k.name} }
+
+// SetID присваивает id после вставки.
+func (k *CounterpartyKind) SetID(id shared.CounterpartyKindID) { k.id = id }
+
+func validKindName(name shared.Name) error {
+	if err := requireText("name", string(name)); err != nil {
+		return err
+	}
+	if string(name) != strings.TrimSpace(string(name)) {
+		return shared.Validation("name", "must not have leading or trailing spaces")
+	}
+	return nil
+}
+
+// NewCounterpartyKind создаёт вид контрагента.
+func NewCounterpartyKind(name shared.Name) (*CounterpartyKind, error) {
+	if err := validKindName(name); err != nil {
+		return nil, err
+	}
+	return &CounterpartyKind{name: name}, nil
+}
+
+// Rename меняет наименование.
+func (k *CounterpartyKind) Rename(name shared.Name) error {
+	if err := validKindName(name); err != nil {
+		return err
+	}
+	k.name = name
+	return nil
+}
 
 // CounterpartyKindRepository — репозиторий видов контрагентов.
 type CounterpartyKindRepository interface {
-	Insert(ctx context.Context, k *CounterpartyKind) error
-	// Rename меняет значение вида; контрагенты переходят на новое значение (ON UPDATE CASCADE).
-	Rename(ctx context.Context, old, next shared.CounterpartyKind) error
-	Delete(ctx context.Context, kind shared.CounterpartyKind) error
-	Exists(ctx context.Context, kind shared.CounterpartyKind) (bool, error)
-	// List возвращает виды по алфавиту.
-	List(ctx context.Context) ([]shared.CounterpartyKind, error)
+	Insert(ctx context.Context, k *CounterpartyKind) (shared.CounterpartyKindID, error)
+	Save(ctx context.Context, k *CounterpartyKind) error
+	Delete(ctx context.Context, id shared.CounterpartyKindID) error
+	Get(ctx context.Context, id shared.CounterpartyKindID) (*CounterpartyKind, error)
+	// List возвращает виды по алфавиту наименования.
+	List(ctx context.Context) ([]*CounterpartyKind, error)
 }

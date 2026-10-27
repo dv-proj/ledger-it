@@ -1488,8 +1488,8 @@ type ByCounterpartyRequest struct {
 	DateTo int32 `protobuf:"varint,2,opt,name=date_to,json=dateTo,proto3" json:"date_to,omitempty"`
 	// Контрагент (0 = все).
 	CounterpartyId int64 `protobuf:"varint,3,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
-	// Вид контрагента ("" = все).
-	Kind          string `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
+	// Вид контрагента (0 = все).
+	KindId        int64 `protobuf:"varint,4,opt,name=kind_id,json=kindId,proto3" json:"kind_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1545,11 +1545,11 @@ func (x *ByCounterpartyRequest) GetCounterpartyId() int64 {
 	return 0
 }
 
-func (x *ByCounterpartyRequest) GetKind() string {
+func (x *ByCounterpartyRequest) GetKindId() int64 {
 	if x != nil {
-		return x.Kind
+		return x.KindId
 	}
-	return ""
+	return 0
 }
 
 // ByCounterpartyRow — обороты контрагента по счёту.
@@ -1927,12 +1927,12 @@ const file_ledger_v1_report_proto_rawDesc = "" +
 	"\x04rows\x18\x01 \x03(\v2\x1b.ledger.v1.IncomeExpenseRowR\x04rows\x12!\n" +
 	"\ftotal_income\x18\x02 \x01(\x03R\vtotalIncome\x12#\n" +
 	"\rtotal_expense\x18\x03 \x01(\x03R\ftotalExpense\x12\x16\n" +
-	"\x06result\x18\x04 \x01(\x03R\x06result\"\x8a\x01\n" +
+	"\x06result\x18\x04 \x01(\x03R\x06result\"\x8f\x01\n" +
 	"\x15ByCounterpartyRequest\x12\x1b\n" +
 	"\tdate_from\x18\x01 \x01(\x05R\bdateFrom\x12\x17\n" +
 	"\adate_to\x18\x02 \x01(\x05R\x06dateTo\x12'\n" +
-	"\x0fcounterparty_id\x18\x03 \x01(\x03R\x0ecounterpartyId\x12\x12\n" +
-	"\x04kind\x18\x04 \x01(\tR\x04kind\"\x9f\x01\n" +
+	"\x0fcounterparty_id\x18\x03 \x01(\x03R\x0ecounterpartyId\x12\x17\n" +
+	"\akind_id\x18\x04 \x01(\x03R\x06kindId\"\x9f\x01\n" +
 	"\x11ByCounterpartyRow\x12'\n" +
 	"\x0fcounterparty_id\x18\x01 \x01(\x03R\x0ecounterpartyId\x12\x1d\n" +
 	"\n" +

@@ -336,3 +336,15 @@ func (q *Accounts) ListSystem(ctx context.Context) ([]chart.SystemBinding, error
 		return r.SystemAccounts().List(ctx)
 	})
 }
+
+// ListCounterpartyKinds возвращает виды контрагентов по алфавиту наименования.
+func (c *Catalog) ListCounterpartyKinds(ctx context.Context) ([]catalog.CounterpartyKindSnapshot, error) {
+	return view(ctx, c.uow, func(ctx context.Context, r app.Repositories) ([]catalog.CounterpartyKindSnapshot, error) {
+		ks, err := r.CounterpartyKinds().List(ctx)
+		res := make([]catalog.CounterpartyKindSnapshot, len(ks))
+		for i, k := range ks {
+			res[i] = k.Snapshot()
+		}
+		return res, err
+	})
+}

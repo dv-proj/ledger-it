@@ -156,9 +156,9 @@ export const reports: ReportDef[] = [
   {
     id: 'by_counterparty', title: 'report.byCounterparty',
     params: [{...from}, {...to}, {key: 'counterparty_id', label: 'op.counterparty', type: 'counterparty'},
-      {key: 'kind', label: 'report.counterpartyKind', type: 'counterparty_kind'}],
+      {key: 'kind_id', label: 'report.counterpartyKind', type: 'counterparty_kind'}],
     run: async p => ({rows: (await reportApi.byCounterparty({
-      date_from: p.date_from, date_to: p.date_to, counterparty_id: id0(p.counterparty_id), kind: p.kind,
+      date_from: p.date_from, date_to: p.date_to, counterparty_id: id0(p.counterparty_id), kind_id: id0(p.kind_id),
     })).rows}),
     columns: [
       {title: 'op.counterparty', get: r => counterpartyName(r.counterparty_id)},

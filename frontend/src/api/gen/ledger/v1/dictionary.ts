@@ -14,7 +14,7 @@ export const protobufFileName = "ledger/v1/dictionary.proto";
 /** ListKindsRequest — какую справочную таблицу прочитать. */
 export interface ListKindsRequest {
   /**
-   * Таблица: account_types, account_roles, account_purpose_kinds, commodity_kinds, counterparty_kinds,
+   * Таблица: account_types, account_roles, account_purpose_kinds, commodity_kinds,
    * transaction_kinds, operation_types, period_statuses, system_account_codes, setting_keys, setting_value_types.
    */
   table: string;
@@ -26,7 +26,7 @@ export interface KindItem {
   code: string;
   /** Наименование. */
   name: string;
-  /** Порядок показа (у counterparty_kinds не используется: список по алфавиту). */
+  /** Порядок показа. */
   sort_order: number;
   /** Остальные колонки таблицы (имя колонки → значение в текстовом виде). */
   extra: { [key: string]: string };
@@ -255,8 +255,8 @@ export interface Counterparty {
   code: string;
   /** Наименование. */
   name: string;
-  /** Вид контрагента — значение справочника видов (Dictionary.ListKinds, counterparty_kinds). */
-  kind: string;
+  /** Идентификатор вида контрагента (Dictionary.ListCounterpartyKinds). */
+  kind_id: string;
   /** false — деактивирован. */
   is_active: boolean;
   /** Примечание. */
@@ -273,8 +273,8 @@ export interface CreateCounterpartyRequest {
   code: string;
   /** Наименование (обязательно). */
   name: string;
-  /** Вид (обязательно). */
-  kind: string;
+  /** Идентификатор вида контрагента (обязательно). */
+  kind_id: string;
   /** Примечание. */
   note: string;
 }
@@ -291,8 +291,8 @@ export interface UpdateCounterpartyRequest {
   name?:
     | string
     | undefined;
-  /** Новый вид. */
-  kind?:
+  /** Новый вид контрагента. */
+  kind_id?:
     | string
     | undefined;
   /** Признак активности. */
@@ -323,8 +323,8 @@ export interface GetCounterpartyRequest {
 
 /** ListCounterpartiesRequest — фильтры списка контрагентов. */
 export interface ListCounterpartiesRequest {
-  /** Вид (пусто = любой). */
-  kind: string;
+  /** Вид контрагента (0 = любой). */
+  kind_id: string;
   /** Подстрока кода или наименования. */
   query: string;
   /** true — только активные. */
@@ -337,30 +337,38 @@ export interface ListCounterpartiesResponse {
   items: Counterparty[];
 }
 
-/** CounterpartyKind — вид контрагента: одно значение, оно же ключ. */
+/** CounterpartyKind — вид контрагента. */
 export interface CounterpartyKind {
-  /** Значение вида (уникально без учёта регистра). */
-  kind: string;
+  /** Идентификатор. */
+  id: string;
+  /** Наименование (уникально без учёта регистра). */
+  name: string;
+}
+
+/** ListCounterpartyKindsResponse — виды контрагентов. */
+export interface ListCounterpartyKindsResponse {
+  /** Виды по алфавиту наименования. */
+  items: CounterpartyKind[];
 }
 
 /** CreateCounterpartyKindRequest — создание вида контрагента. */
 export interface CreateCounterpartyKindRequest {
-  /** Значение вида (обязательно, без пробелов по краям). */
-  kind: string;
+  /** Наименование (обязательно, без пробелов по краям). */
+  name: string;
 }
 
-/** UpdateCounterpartyKindRequest — переименование вида контрагента; контрагенты переходят на новое значение. */
+/** UpdateCounterpartyKindRequest — переименование вида контрагента. */
 export interface UpdateCounterpartyKindRequest {
-  /** Текущее значение вида. */
-  kind: string;
-  /** Новое значение вида. */
-  new_kind: string;
+  /** Идентификатор вида. */
+  id: string;
+  /** Новое наименование. */
+  name: string;
 }
 
 /** DeleteCounterpartyKindRequest — удаление вида контрагента. */
 export interface DeleteCounterpartyKindRequest {
-  /** Значение вида. */
-  kind: string;
+  /** Идентификатор вида. */
+  id: string;
 }
 
 export const ListKindsRequest: MessageFns<ListKindsRequest> = {
@@ -964,7 +972,11 @@ export const Counterparty: MessageFns<Counterparty> = {
       id: isSet(object.id) ? globalThis.String(object.id) : "0",
       code: isSet(object.code) ? globalThis.String(object.code) : "",
       name: isSet(object.name) ? globalThis.String(object.name) : "",
-      kind: isSet(object.kind) ? globalThis.String(object.kind) : "",
+      kind_id: isSet(object.kindId)
+        ? globalThis.String(object.kindId)
+        : isSet(object.kind_id)
+        ? globalThis.String(object.kind_id)
+        : "0",
       is_active: isSet(object.isActive)
         ? globalThis.Boolean(object.isActive)
         : isSet(object.is_active)
@@ -995,8 +1007,8 @@ export const Counterparty: MessageFns<Counterparty> = {
     if (message.name !== "") {
       obj.name = message.name;
     }
-    if (message.kind !== "") {
-      obj.kind = message.kind;
+    if (message.kind_id !== "0") {
+      obj.kindId = message.kind_id;
     }
     if (message.is_active !== false) {
       obj.isActive = message.is_active;
@@ -1019,7 +1031,11 @@ export const CreateCounterpartyRequest: MessageFns<CreateCounterpartyRequest> = 
     return {
       code: isSet(object.code) ? globalThis.String(object.code) : "",
       name: isSet(object.name) ? globalThis.String(object.name) : "",
-      kind: isSet(object.kind) ? globalThis.String(object.kind) : "",
+      kind_id: isSet(object.kindId)
+        ? globalThis.String(object.kindId)
+        : isSet(object.kind_id)
+        ? globalThis.String(object.kind_id)
+        : "0",
       note: isSet(object.note) ? globalThis.String(object.note) : "",
     };
   },
@@ -1032,8 +1048,8 @@ export const CreateCounterpartyRequest: MessageFns<CreateCounterpartyRequest> = 
     if (message.name !== "") {
       obj.name = message.name;
     }
-    if (message.kind !== "") {
-      obj.kind = message.kind;
+    if (message.kind_id !== "0") {
+      obj.kindId = message.kind_id;
     }
     if (message.note !== "") {
       obj.note = message.note;
@@ -1048,7 +1064,11 @@ export const UpdateCounterpartyRequest: MessageFns<UpdateCounterpartyRequest> = 
       id: isSet(object.id) ? globalThis.String(object.id) : "0",
       code: isSet(object.code) ? globalThis.String(object.code) : undefined,
       name: isSet(object.name) ? globalThis.String(object.name) : undefined,
-      kind: isSet(object.kind) ? globalThis.String(object.kind) : undefined,
+      kind_id: isSet(object.kindId)
+        ? globalThis.String(object.kindId)
+        : isSet(object.kind_id)
+        ? globalThis.String(object.kind_id)
+        : undefined,
       is_active: isSet(object.isActive)
         ? globalThis.Boolean(object.isActive)
         : isSet(object.is_active)
@@ -1069,8 +1089,8 @@ export const UpdateCounterpartyRequest: MessageFns<UpdateCounterpartyRequest> = 
     if (message.name !== undefined) {
       obj.name = message.name;
     }
-    if (message.kind !== undefined) {
-      obj.kind = message.kind;
+    if (message.kind_id !== undefined) {
+      obj.kindId = message.kind_id;
     }
     if (message.is_active !== undefined) {
       obj.isActive = message.is_active;
@@ -1131,7 +1151,11 @@ export const GetCounterpartyRequest: MessageFns<GetCounterpartyRequest> = {
 export const ListCounterpartiesRequest: MessageFns<ListCounterpartiesRequest> = {
   fromJSON(object: any): ListCounterpartiesRequest {
     return {
-      kind: isSet(object.kind) ? globalThis.String(object.kind) : "",
+      kind_id: isSet(object.kindId)
+        ? globalThis.String(object.kindId)
+        : isSet(object.kind_id)
+        ? globalThis.String(object.kind_id)
+        : "0",
       query: isSet(object.query) ? globalThis.String(object.query) : "",
       active_only: isSet(object.activeOnly)
         ? globalThis.Boolean(object.activeOnly)
@@ -1143,8 +1167,8 @@ export const ListCounterpartiesRequest: MessageFns<ListCounterpartiesRequest> = 
 
   toJSON(message: ListCounterpartiesRequest): unknown {
     const obj: any = {};
-    if (message.kind !== "") {
-      obj.kind = message.kind;
+    if (message.kind_id !== "0") {
+      obj.kindId = message.kind_id;
     }
     if (message.query !== "") {
       obj.query = message.query;
@@ -1176,13 +1200,37 @@ export const ListCounterpartiesResponse: MessageFns<ListCounterpartiesResponse> 
 
 export const CounterpartyKind: MessageFns<CounterpartyKind> = {
   fromJSON(object: any): CounterpartyKind {
-    return { kind: isSet(object.kind) ? globalThis.String(object.kind) : "" };
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+    };
   },
 
   toJSON(message: CounterpartyKind): unknown {
     const obj: any = {};
-    if (message.kind !== "") {
-      obj.kind = message.kind;
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    return obj;
+  },
+};
+
+export const ListCounterpartyKindsResponse: MessageFns<ListCounterpartyKindsResponse> = {
+  fromJSON(object: any): ListCounterpartyKindsResponse {
+    return {
+      items: globalThis.Array.isArray(object?.items)
+        ? object.items.map((e: any) => CounterpartyKind.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListCounterpartyKindsResponse): unknown {
+    const obj: any = {};
+    if (message.items?.length) {
+      obj.items = message.items.map((e) => CounterpartyKind.toJSON(e));
     }
     return obj;
   },
@@ -1190,13 +1238,13 @@ export const CounterpartyKind: MessageFns<CounterpartyKind> = {
 
 export const CreateCounterpartyKindRequest: MessageFns<CreateCounterpartyKindRequest> = {
   fromJSON(object: any): CreateCounterpartyKindRequest {
-    return { kind: isSet(object.kind) ? globalThis.String(object.kind) : "" };
+    return { name: isSet(object.name) ? globalThis.String(object.name) : "" };
   },
 
   toJSON(message: CreateCounterpartyKindRequest): unknown {
     const obj: any = {};
-    if (message.kind !== "") {
-      obj.kind = message.kind;
+    if (message.name !== "") {
+      obj.name = message.name;
     }
     return obj;
   },
@@ -1205,22 +1253,18 @@ export const CreateCounterpartyKindRequest: MessageFns<CreateCounterpartyKindReq
 export const UpdateCounterpartyKindRequest: MessageFns<UpdateCounterpartyKindRequest> = {
   fromJSON(object: any): UpdateCounterpartyKindRequest {
     return {
-      kind: isSet(object.kind) ? globalThis.String(object.kind) : "",
-      new_kind: isSet(object.newKind)
-        ? globalThis.String(object.newKind)
-        : isSet(object.new_kind)
-        ? globalThis.String(object.new_kind)
-        : "",
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
     };
   },
 
   toJSON(message: UpdateCounterpartyKindRequest): unknown {
     const obj: any = {};
-    if (message.kind !== "") {
-      obj.kind = message.kind;
+    if (message.id !== "0") {
+      obj.id = message.id;
     }
-    if (message.new_kind !== "") {
-      obj.newKind = message.new_kind;
+    if (message.name !== "") {
+      obj.name = message.name;
     }
     return obj;
   },
@@ -1228,13 +1272,13 @@ export const UpdateCounterpartyKindRequest: MessageFns<UpdateCounterpartyKindReq
 
 export const DeleteCounterpartyKindRequest: MessageFns<DeleteCounterpartyKindRequest> = {
   fromJSON(object: any): DeleteCounterpartyKindRequest {
-    return { kind: isSet(object.kind) ? globalThis.String(object.kind) : "" };
+    return { id: isSet(object.id) ? globalThis.String(object.id) : "0" };
   },
 
   toJSON(message: DeleteCounterpartyKindRequest): unknown {
     const obj: any = {};
-    if (message.kind !== "") {
-      obj.kind = message.kind;
+    if (message.id !== "0") {
+      obj.id = message.id;
     }
     return obj;
   },
@@ -1366,7 +1410,16 @@ export const DictionaryServiceDefinition = {
       responseStream: false,
       options: {},
     },
-    /** CreateCounterpartyKind создаёт вид контрагента. Список видов — ListKinds(table = "counterparty_kinds": code = name = значение), по алфавиту. */
+    /** ListCounterpartyKinds возвращает виды контрагентов по алфавиту наименования. */
+    listCounterpartyKinds: {
+      name: "ListCounterpartyKinds",
+      requestType: Empty as typeof Empty,
+      requestStream: false,
+      responseType: ListCounterpartyKindsResponse as typeof ListCounterpartyKindsResponse,
+      responseStream: false,
+      options: {},
+    },
+    /** CreateCounterpartyKind создаёт вид контрагента. */
     createCounterpartyKind: {
       name: "CreateCounterpartyKind",
       requestType: CreateCounterpartyKindRequest as typeof CreateCounterpartyKindRequest,

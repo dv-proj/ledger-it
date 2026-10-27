@@ -5,6 +5,8 @@ type (
 	AccountID      int64
 	CommodityID    int64
 	CounterpartyID int64
+	// CounterpartyKindID — идентификатор вида контрагента.
+	CounterpartyKindID int64
 	WarehouseID    int64
 	TransactionID  int64
 	PostingID      int64
@@ -41,7 +43,6 @@ type (
 	AccountType       string
 	AccountRole       string
 	CommodityKind     string
-	CounterpartyKind  string
 	TransactionKind   string
 	OperationType     string
 	PeriodStatus      string

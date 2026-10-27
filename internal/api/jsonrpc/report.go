@@ -110,8 +110,11 @@ func (s *Report) IncomeExpense(ctx context.Context, req *ledgerv1.IncomeExpenseR
 
 // ByCounterparty — обороты по контрагентам.
 func (s *Report) ByCounterparty(ctx context.Context, req *ledgerv1.ByCounterpartyRequest) (*ledgerv1.ByCounterpartyResponse, error) {
-	f := app.CounterpartyFilter{Kind: shared.CounterpartyKind(req.GetKind())}
+	f := app.CounterpartyFilter{}
 	var err error
+	if f.KindID, err = id[shared.CounterpartyKindID]("kind_id", req.GetKindId()); err != nil {
+		return nil, mapErr(err)
+	}
 	if f.From, err = dateOf("date_from", req.GetDateFrom()); err != nil {
 		return nil, mapErr(err)
 	}

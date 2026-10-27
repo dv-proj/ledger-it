@@ -79,7 +79,7 @@ const accountList = computed(() => filteredAccounts({}))
         <CommodityPicker v-else-if="p.type === 'commodity'" v-model="params[p.key]" empty-value=""
                          :empty-label="t('txn.any')" :placeholder="t('txn.any')"/>
         <KindSelect v-else-if="p.type === 'commodity_kind'" v-model="params[p.key]" table="commodity_kinds" :empty-label="t('txn.any')"/>
-        <CounterpartyKindPicker v-else-if="p.type === 'counterparty_kind'" v-model="params[p.key]" :empty-label="t('txn.any')"
+        <CounterpartyKindPicker v-else-if="p.type === 'counterparty_kind'" v-model="params[p.key]" empty-value="" :empty-label="t('txn.any')"
                                 :placeholder="t('txn.any')"/>
       </span>
       <button class="primary" :disabled="busy" @click="run">{{ t('report.run') }}</button>

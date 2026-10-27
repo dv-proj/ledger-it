@@ -78,7 +78,7 @@ func TestMigrateCounterpartyKindsSingleColumn(t *testing.T) {
 	mustExec(t, db, `INSERT INTO counterparty_kinds (kind, name, sort_order) VALUES ('bank', 'Банк', 2), ('person', 'Частное лицо', 4)`)
 	mustExec(t, db, `INSERT INTO counterparties (code, name, kind, created_at, updated_at) VALUES ('SBER', 'Сбер', 'bank', 1, 1), ('IVAN', 'Иван', 'person', 1, 1)`)
 	mustExec(t, db, `DELETE FROM counterparties WHERE code = 'IVAN'`) // счётчик id должен остаться 2
-	if err = Migrate(ctx, db); err != nil {
+	if err = MigrateTo(ctx, db, 2); err != nil {
 		t.Fatal(err)
 	}
 	var kind string
@@ -108,5 +108,43 @@ func TestMigrateCounterpartyKindsSingleColumn(t *testing.T) {
 	}
 	if _, err = db.Exec(`INSERT INTO counterparties (code, name, kind, created_at, updated_at) VALUES ('BAD', 'Bad', 'нет такого', 1, 1)`); err == nil {
 		t.Fatal("foreign key not enforced after migration")
+	}
+}
+
+// Миграция 0003: у видов контрагентов суррогатный id и наименование, контрагенты ссылаются на kind_id.
+func TestMigrateCounterpartyKindsID(t *testing.T) {
+	ctx := context.Background()
+	db, err := openMemoryRaw(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = MigrateTo(ctx, db, 2); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `INSERT INTO counterparty_kinds (kind) VALUES ('Банк'), ('Частное лицо')`)
+	mustExec(t, db, `INSERT INTO counterparties (code, name, kind, created_at, updated_at) VALUES ('SBER', 'Сбер', 'Банк', 1, 1), ('IVAN', 'Иван', 'Частное лицо', 1, 1)`)
+	mustExec(t, db, `DELETE FROM counterparties WHERE code = 'IVAN'`)
+	if err = Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	var name string
+	if err = db.QueryRow(`SELECT k.name FROM counterparties c JOIN counterparty_kinds k ON k.id = c.kind_id WHERE c.code = 'SBER'`).Scan(&name); err != nil || name != "Банк" {
+		t.Fatalf("kind name = %q, err %v", name, err)
+	}
+	var id int
+	if err = db.QueryRow(`SELECT id FROM counterparty_kinds WHERE name = 'Частное лицо'`).Scan(&id); err != nil || id != 2 {
+		t.Fatalf("kind id = %d, err %v", id, err)
+	}
+	mustExec(t, db, `INSERT INTO counterparties (code, name, kind_id, created_at, updated_at) VALUES ('NEW', 'Новый', 1, 1, 1)`)
+	_ = db.QueryRow(`SELECT id FROM counterparties WHERE code = 'NEW'`).Scan(&id)
+	if id != 3 {
+		t.Fatalf("AUTOINCREMENT counter lost: id = %d", id)
+	}
+	if _, err = db.Exec(`INSERT INTO counterparties (code, name, kind_id, created_at, updated_at) VALUES ('BAD', 'Bad', 99, 1, 1)`); err == nil {
+		t.Fatal("foreign key not enforced after migration")
+	}
+	if _, err = db.Exec(`INSERT INTO counterparty_kinds (name) VALUES ('Банк')`); err == nil {
+		t.Fatal("duplicate name accepted")
 	}
 }

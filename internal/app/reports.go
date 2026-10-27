@@ -59,7 +59,7 @@ type IncomeExpense struct {
 type CounterpartyFilter struct {
 	From, To       shared.Date
 	CounterpartyID shared.CounterpartyID
-	Kind           shared.CounterpartyKind
+	KindID         shared.CounterpartyKindID
 }
 
 // CounterpartyRow — обороты контрагента по счёту.

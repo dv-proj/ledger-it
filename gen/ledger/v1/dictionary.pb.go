@@ -24,7 +24,7 @@ const (
 // ListKindsRequest — какую справочную таблицу прочитать.
 type ListKindsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Таблица: account_types, account_roles, account_purpose_kinds, commodity_kinds, counterparty_kinds,
+	// Таблица: account_types, account_roles, account_purpose_kinds, commodity_kinds,
 	// transaction_kinds, operation_types, period_statuses, system_account_codes, setting_keys, setting_value_types.
 	Table         string `protobuf:"bytes,1,opt,name=table,proto3" json:"table,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -75,7 +75,7 @@ type KindItem struct {
 	Code string `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
 	// Наименование.
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	// Порядок показа (у counterparty_kinds не используется: список по алфавиту).
+	// Порядок показа.
 	SortOrder int32 `protobuf:"varint,3,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"`
 	// Остальные колонки таблицы (имя колонки → значение в текстовом виде).
 	Extra         map[string]string `protobuf:"bytes,4,rep,name=extra,proto3" json:"extra,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -1291,8 +1291,8 @@ type Counterparty struct {
 	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
 	// Наименование.
 	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	// Вид контрагента — значение справочника видов (Dictionary.ListKinds, counterparty_kinds).
-	Kind string `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
+	// Идентификатор вида контрагента (Dictionary.ListCounterpartyKinds).
+	KindId int64 `protobuf:"varint,4,opt,name=kind_id,json=kindId,proto3" json:"kind_id,omitempty"`
 	// false — деактивирован.
 	IsActive bool `protobuf:"varint,5,opt,name=is_active,json=isActive,proto3" json:"is_active,omitempty"`
 	// Примечание.
@@ -1356,11 +1356,11 @@ func (x *Counterparty) GetName() string {
 	return ""
 }
 
-func (x *Counterparty) GetKind() string {
+func (x *Counterparty) GetKindId() int64 {
 	if x != nil {
-		return x.Kind
+		return x.KindId
 	}
-	return ""
+	return 0
 }
 
 func (x *Counterparty) GetIsActive() bool {
@@ -1398,8 +1398,8 @@ type CreateCounterpartyRequest struct {
 	Code string `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
 	// Наименование (обязательно).
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	// Вид (обязательно).
-	Kind string `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	// Идентификатор вида контрагента (обязательно).
+	KindId int64 `protobuf:"varint,3,opt,name=kind_id,json=kindId,proto3" json:"kind_id,omitempty"`
 	// Примечание.
 	Note          string `protobuf:"bytes,4,opt,name=note,proto3" json:"note,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1450,11 +1450,11 @@ func (x *CreateCounterpartyRequest) GetName() string {
 	return ""
 }
 
-func (x *CreateCounterpartyRequest) GetKind() string {
+func (x *CreateCounterpartyRequest) GetKindId() int64 {
 	if x != nil {
-		return x.Kind
+		return x.KindId
 	}
-	return ""
+	return 0
 }
 
 func (x *CreateCounterpartyRequest) GetNote() string {
@@ -1473,8 +1473,8 @@ type UpdateCounterpartyRequest struct {
 	Code *string `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
 	// Новое наименование.
 	Name *string `protobuf:"bytes,3,opt,name=name,proto3,oneof" json:"name,omitempty"`
-	// Новый вид.
-	Kind *string `protobuf:"bytes,4,opt,name=kind,proto3,oneof" json:"kind,omitempty"`
+	// Новый вид контрагента.
+	KindId *int64 `protobuf:"varint,4,opt,name=kind_id,json=kindId,proto3,oneof" json:"kind_id,omitempty"`
 	// Признак активности.
 	IsActive *bool `protobuf:"varint,5,opt,name=is_active,json=isActive,proto3,oneof" json:"is_active,omitempty"`
 	// Новое примечание.
@@ -1534,11 +1534,11 @@ func (x *UpdateCounterpartyRequest) GetName() string {
 	return ""
 }
 
-func (x *UpdateCounterpartyRequest) GetKind() string {
-	if x != nil && x.Kind != nil {
-		return *x.Kind
+func (x *UpdateCounterpartyRequest) GetKindId() int64 {
+	if x != nil && x.KindId != nil {
+		return *x.KindId
 	}
-	return ""
+	return 0
 }
 
 func (x *UpdateCounterpartyRequest) GetIsActive() bool {
@@ -1668,8 +1668,8 @@ func (x *GetCounterpartyRequest) GetCode() string {
 // ListCounterpartiesRequest — фильтры списка контрагентов.
 type ListCounterpartiesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Вид (пусто = любой).
-	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// Вид контрагента (0 = любой).
+	KindId int64 `protobuf:"varint,1,opt,name=kind_id,json=kindId,proto3" json:"kind_id,omitempty"`
 	// Подстрока кода или наименования.
 	Query string `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"`
 	// true — только активные.
@@ -1708,11 +1708,11 @@ func (*ListCounterpartiesRequest) Descriptor() ([]byte, []int) {
 	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{23}
 }
 
-func (x *ListCounterpartiesRequest) GetKind() string {
+func (x *ListCounterpartiesRequest) GetKindId() int64 {
 	if x != nil {
-		return x.Kind
+		return x.KindId
 	}
-	return ""
+	return 0
 }
 
 func (x *ListCounterpartiesRequest) GetQuery() string {
@@ -1775,11 +1775,13 @@ func (x *ListCounterpartiesResponse) GetItems() []*Counterparty {
 	return nil
 }
 
-// CounterpartyKind — вид контрагента: одно значение, оно же ключ.
+// CounterpartyKind — вид контрагента.
 type CounterpartyKind struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Значение вида (уникально без учёта регистра).
-	Kind          string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// Идентификатор.
+	Id int64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Наименование (уникально без учёта регистра).
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1814,25 +1816,78 @@ func (*CounterpartyKind) Descriptor() ([]byte, []int) {
 	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{25}
 }
 
-func (x *CounterpartyKind) GetKind() string {
+func (x *CounterpartyKind) GetId() int64 {
 	if x != nil {
-		return x.Kind
+		return x.Id
+	}
+	return 0
+}
+
+func (x *CounterpartyKind) GetName() string {
+	if x != nil {
+		return x.Name
 	}
 	return ""
+}
+
+// ListCounterpartyKindsResponse — виды контрагентов.
+type ListCounterpartyKindsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Виды по алфавиту наименования.
+	Items         []*CounterpartyKind `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCounterpartyKindsResponse) Reset() {
+	*x = ListCounterpartyKindsResponse{}
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCounterpartyKindsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCounterpartyKindsResponse) ProtoMessage() {}
+
+func (x *ListCounterpartyKindsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCounterpartyKindsResponse.ProtoReflect.Descriptor instead.
+func (*ListCounterpartyKindsResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *ListCounterpartyKindsResponse) GetItems() []*CounterpartyKind {
+	if x != nil {
+		return x.Items
+	}
+	return nil
 }
 
 // CreateCounterpartyKindRequest — создание вида контрагента.
 type CreateCounterpartyKindRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Значение вида (обязательно, без пробелов по краям).
-	Kind          string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// Наименование (обязательно, без пробелов по краям).
+	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateCounterpartyKindRequest) Reset() {
 	*x = CreateCounterpartyKindRequest{}
-	mi := &file_ledger_v1_dictionary_proto_msgTypes[26]
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1844,7 +1899,7 @@ func (x *CreateCounterpartyKindRequest) String() string {
 func (*CreateCounterpartyKindRequest) ProtoMessage() {}
 
 func (x *CreateCounterpartyKindRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_dictionary_proto_msgTypes[26]
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1857,30 +1912,30 @@ func (x *CreateCounterpartyKindRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCounterpartyKindRequest.ProtoReflect.Descriptor instead.
 func (*CreateCounterpartyKindRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{26}
+	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{27}
 }
 
-func (x *CreateCounterpartyKindRequest) GetKind() string {
+func (x *CreateCounterpartyKindRequest) GetName() string {
 	if x != nil {
-		return x.Kind
+		return x.Name
 	}
 	return ""
 }
 
-// UpdateCounterpartyKindRequest — переименование вида контрагента; контрагенты переходят на новое значение.
+// UpdateCounterpartyKindRequest — переименование вида контрагента.
 type UpdateCounterpartyKindRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Текущее значение вида.
-	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	// Новое значение вида.
-	NewKind       string `protobuf:"bytes,2,opt,name=new_kind,json=newKind,proto3" json:"new_kind,omitempty"`
+	// Идентификатор вида.
+	Id int64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Новое наименование.
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateCounterpartyKindRequest) Reset() {
 	*x = UpdateCounterpartyKindRequest{}
-	mi := &file_ledger_v1_dictionary_proto_msgTypes[27]
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1892,7 +1947,7 @@ func (x *UpdateCounterpartyKindRequest) String() string {
 func (*UpdateCounterpartyKindRequest) ProtoMessage() {}
 
 func (x *UpdateCounterpartyKindRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_dictionary_proto_msgTypes[27]
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1905,19 +1960,19 @@ func (x *UpdateCounterpartyKindRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCounterpartyKindRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCounterpartyKindRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{27}
+	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{28}
 }
 
-func (x *UpdateCounterpartyKindRequest) GetKind() string {
+func (x *UpdateCounterpartyKindRequest) GetId() int64 {
 	if x != nil {
-		return x.Kind
+		return x.Id
 	}
-	return ""
+	return 0
 }
 
-func (x *UpdateCounterpartyKindRequest) GetNewKind() string {
+func (x *UpdateCounterpartyKindRequest) GetName() string {
 	if x != nil {
-		return x.NewKind
+		return x.Name
 	}
 	return ""
 }
@@ -1925,15 +1980,15 @@ func (x *UpdateCounterpartyKindRequest) GetNewKind() string {
 // DeleteCounterpartyKindRequest — удаление вида контрагента.
 type DeleteCounterpartyKindRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Значение вида.
-	Kind          string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// Идентификатор вида.
+	Id            int64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DeleteCounterpartyKindRequest) Reset() {
 	*x = DeleteCounterpartyKindRequest{}
-	mi := &file_ledger_v1_dictionary_proto_msgTypes[28]
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1945,7 +2000,7 @@ func (x *DeleteCounterpartyKindRequest) String() string {
 func (*DeleteCounterpartyKindRequest) ProtoMessage() {}
 
 func (x *DeleteCounterpartyKindRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_dictionary_proto_msgTypes[28]
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1958,14 +2013,14 @@ func (x *DeleteCounterpartyKindRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCounterpartyKindRequest.ProtoReflect.Descriptor instead.
 func (*DeleteCounterpartyKindRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{28}
+	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{29}
 }
 
-func (x *DeleteCounterpartyKindRequest) GetKind() string {
+func (x *DeleteCounterpartyKindRequest) GetId() int64 {
 	if x != nil {
-		return x.Kind
+		return x.Id
 	}
-	return ""
+	return 0
 }
 
 var File_ledger_v1_dictionary_proto protoreflect.FileDescriptor
@@ -2083,33 +2138,34 @@ const file_ledger_v1_dictionary_proto_rawDesc = "" +
 	"\vactive_only\x18\x02 \x01(\bR\n" +
 	"activeOnly\"D\n" +
 	"\x16ListWarehousesResponse\x12*\n" +
-	"\x05items\x18\x01 \x03(\v2\x14.ledger.v1.WarehouseR\x05items\"\xc9\x01\n" +
+	"\x05items\x18\x01 \x03(\v2\x14.ledger.v1.WarehouseR\x05items\"\xce\x01\n" +
 	"\fCounterparty\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\x12\x12\n" +
-	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x1b\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12\x17\n" +
+	"\akind_id\x18\x04 \x01(\x03R\x06kindId\x12\x1b\n" +
 	"\tis_active\x18\x05 \x01(\bR\bisActive\x12\x12\n" +
 	"\x04note\x18\x06 \x01(\tR\x04note\x12\x1d\n" +
 	"\n" +
 	"created_at\x18\a \x01(\x03R\tcreatedAt\x12\x1d\n" +
 	"\n" +
-	"updated_at\x18\b \x01(\x03R\tupdatedAt\"k\n" +
+	"updated_at\x18\b \x01(\x03R\tupdatedAt\"p\n" +
 	"\x19CreateCounterpartyRequest\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
-	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x12\n" +
-	"\x04note\x18\x04 \x01(\tR\x04note\"\xe3\x01\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x17\n" +
+	"\akind_id\x18\x03 \x01(\x03R\x06kindId\x12\x12\n" +
+	"\x04note\x18\x04 \x01(\tR\x04note\"\xeb\x01\n" +
 	"\x19UpdateCounterpartyRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x17\n" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12\x17\n" +
-	"\x04name\x18\x03 \x01(\tH\x01R\x04name\x88\x01\x01\x12\x17\n" +
-	"\x04kind\x18\x04 \x01(\tH\x02R\x04kind\x88\x01\x01\x12 \n" +
+	"\x04name\x18\x03 \x01(\tH\x01R\x04name\x88\x01\x01\x12\x1c\n" +
+	"\akind_id\x18\x04 \x01(\x03H\x02R\x06kindId\x88\x01\x01\x12 \n" +
 	"\tis_active\x18\x05 \x01(\bH\x03R\bisActive\x88\x01\x01\x12\x17\n" +
 	"\x04note\x18\x06 \x01(\tH\x04R\x04note\x88\x01\x01B\a\n" +
 	"\x05_codeB\a\n" +
-	"\x05_nameB\a\n" +
-	"\x05_kindB\f\n" +
+	"\x05_nameB\n" +
+	"\n" +
+	"\b_kind_idB\f\n" +
 	"\n" +
 	"_is_activeB\a\n" +
 	"\x05_note\"\xab\x01\n" +
@@ -2118,24 +2174,26 @@ const file_ledger_v1_dictionary_proto_rawDesc = "" +
 	"\x14regenerated_accounts\x18\x02 \x03(\v2\x1d.ledger.v1.RegeneratedAccountR\x13regeneratedAccounts\"<\n" +
 	"\x16GetCounterpartyRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
-	"\x04code\x18\x02 \x01(\tR\x04code\"f\n" +
-	"\x19ListCounterpartiesRequest\x12\x12\n" +
-	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x14\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\"k\n" +
+	"\x19ListCounterpartiesRequest\x12\x17\n" +
+	"\akind_id\x18\x01 \x01(\x03R\x06kindId\x12\x14\n" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x1f\n" +
 	"\vactive_only\x18\x03 \x01(\bR\n" +
 	"activeOnly\"K\n" +
 	"\x1aListCounterpartiesResponse\x12-\n" +
-	"\x05items\x18\x01 \x03(\v2\x17.ledger.v1.CounterpartyR\x05items\"&\n" +
-	"\x10CounterpartyKind\x12\x12\n" +
-	"\x04kind\x18\x01 \x01(\tR\x04kind\"3\n" +
+	"\x05items\x18\x01 \x03(\v2\x17.ledger.v1.CounterpartyR\x05items\"6\n" +
+	"\x10CounterpartyKind\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"R\n" +
+	"\x1dListCounterpartyKindsResponse\x121\n" +
+	"\x05items\x18\x01 \x03(\v2\x1b.ledger.v1.CounterpartyKindR\x05items\"3\n" +
 	"\x1dCreateCounterpartyKindRequest\x12\x12\n" +
-	"\x04kind\x18\x01 \x01(\tR\x04kind\"N\n" +
-	"\x1dUpdateCounterpartyKindRequest\x12\x12\n" +
-	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x19\n" +
-	"\bnew_kind\x18\x02 \x01(\tR\anewKind\"3\n" +
-	"\x1dDeleteCounterpartyKindRequest\x12\x12\n" +
-	"\x04kind\x18\x01 \x01(\tR\x04kind2\xe6\n" +
-	"\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\"C\n" +
+	"\x1dUpdateCounterpartyKindRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"/\n" +
+	"\x1dDeleteCounterpartyKindRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id2\xbb\v\n" +
 	"\x11DictionaryService\x12F\n" +
 	"\tListKinds\x12\x1b.ledger.v1.ListKindsRequest\x1a\x1c.ledger.v1.ListKindsResponse\x12J\n" +
 	"\x0fCreateCommodity\x12!.ledger.v1.CreateCommodityRequest\x1a\x14.ledger.v1.Commodity\x12X\n" +
@@ -2149,7 +2207,8 @@ const file_ledger_v1_dictionary_proto_rawDesc = "" +
 	"\x12CreateCounterparty\x12$.ledger.v1.CreateCounterpartyRequest\x1a\x17.ledger.v1.Counterparty\x12a\n" +
 	"\x12UpdateCounterparty\x12$.ledger.v1.UpdateCounterpartyRequest\x1a%.ledger.v1.UpdateCounterpartyResponse\x12M\n" +
 	"\x0fGetCounterparty\x12!.ledger.v1.GetCounterpartyRequest\x1a\x17.ledger.v1.Counterparty\x12a\n" +
-	"\x12ListCounterparties\x12$.ledger.v1.ListCounterpartiesRequest\x1a%.ledger.v1.ListCounterpartiesResponse\x12_\n" +
+	"\x12ListCounterparties\x12$.ledger.v1.ListCounterpartiesRequest\x1a%.ledger.v1.ListCounterpartiesResponse\x12S\n" +
+	"\x15ListCounterpartyKinds\x12\x10.ledger.v1.Empty\x1a(.ledger.v1.ListCounterpartyKindsResponse\x12_\n" +
 	"\x16CreateCounterpartyKind\x12(.ledger.v1.CreateCounterpartyKindRequest\x1a\x1b.ledger.v1.CounterpartyKind\x12_\n" +
 	"\x16UpdateCounterpartyKind\x12(.ledger.v1.UpdateCounterpartyKindRequest\x1a\x1b.ledger.v1.CounterpartyKind\x12T\n" +
 	"\x16DeleteCounterpartyKind\x12(.ledger.v1.DeleteCounterpartyKindRequest\x1a\x10.ledger.v1.EmptyB5Z3github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1b\x06proto3"
@@ -2166,7 +2225,7 @@ func file_ledger_v1_dictionary_proto_rawDescGZIP() []byte {
 	return file_ledger_v1_dictionary_proto_rawDescData
 }
 
-var file_ledger_v1_dictionary_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
+var file_ledger_v1_dictionary_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_ledger_v1_dictionary_proto_goTypes = []any{
 	(*ListKindsRequest)(nil),              // 0: ledger.v1.ListKindsRequest
 	(*KindItem)(nil),                      // 1: ledger.v1.KindItem
@@ -2194,14 +2253,15 @@ var file_ledger_v1_dictionary_proto_goTypes = []any{
 	(*ListCounterpartiesRequest)(nil),     // 23: ledger.v1.ListCounterpartiesRequest
 	(*ListCounterpartiesResponse)(nil),    // 24: ledger.v1.ListCounterpartiesResponse
 	(*CounterpartyKind)(nil),              // 25: ledger.v1.CounterpartyKind
-	(*CreateCounterpartyKindRequest)(nil), // 26: ledger.v1.CreateCounterpartyKindRequest
-	(*UpdateCounterpartyKindRequest)(nil), // 27: ledger.v1.UpdateCounterpartyKindRequest
-	(*DeleteCounterpartyKindRequest)(nil), // 28: ledger.v1.DeleteCounterpartyKindRequest
-	nil,                                   // 29: ledger.v1.KindItem.ExtraEntry
-	(*Empty)(nil),                         // 30: ledger.v1.Empty
+	(*ListCounterpartyKindsResponse)(nil), // 26: ledger.v1.ListCounterpartyKindsResponse
+	(*CreateCounterpartyKindRequest)(nil), // 27: ledger.v1.CreateCounterpartyKindRequest
+	(*UpdateCounterpartyKindRequest)(nil), // 28: ledger.v1.UpdateCounterpartyKindRequest
+	(*DeleteCounterpartyKindRequest)(nil), // 29: ledger.v1.DeleteCounterpartyKindRequest
+	nil,                                   // 30: ledger.v1.KindItem.ExtraEntry
+	(*Empty)(nil),                         // 31: ledger.v1.Empty
 }
 var file_ledger_v1_dictionary_proto_depIdxs = []int32{
-	29, // 0: ledger.v1.KindItem.extra:type_name -> ledger.v1.KindItem.ExtraEntry
+	30, // 0: ledger.v1.KindItem.extra:type_name -> ledger.v1.KindItem.ExtraEntry
 	1,  // 1: ledger.v1.ListKindsResponse.items:type_name -> ledger.v1.KindItem
 	4,  // 2: ledger.v1.UpdateCommodityResponse.commodity:type_name -> ledger.v1.Commodity
 	3,  // 3: ledger.v1.UpdateCommodityResponse.regenerated_accounts:type_name -> ledger.v1.RegeneratedAccount
@@ -2212,43 +2272,46 @@ var file_ledger_v1_dictionary_proto_depIdxs = []int32{
 	18, // 8: ledger.v1.UpdateCounterpartyResponse.counterparty:type_name -> ledger.v1.Counterparty
 	3,  // 9: ledger.v1.UpdateCounterpartyResponse.regenerated_accounts:type_name -> ledger.v1.RegeneratedAccount
 	18, // 10: ledger.v1.ListCounterpartiesResponse.items:type_name -> ledger.v1.Counterparty
-	0,  // 11: ledger.v1.DictionaryService.ListKinds:input_type -> ledger.v1.ListKindsRequest
-	5,  // 12: ledger.v1.DictionaryService.CreateCommodity:input_type -> ledger.v1.CreateCommodityRequest
-	6,  // 13: ledger.v1.DictionaryService.UpdateCommodity:input_type -> ledger.v1.UpdateCommodityRequest
-	8,  // 14: ledger.v1.DictionaryService.GetCommodity:input_type -> ledger.v1.GetCommodityRequest
-	9,  // 15: ledger.v1.DictionaryService.ListCommodities:input_type -> ledger.v1.ListCommoditiesRequest
-	12, // 16: ledger.v1.DictionaryService.CreateWarehouse:input_type -> ledger.v1.CreateWarehouseRequest
-	13, // 17: ledger.v1.DictionaryService.UpdateWarehouse:input_type -> ledger.v1.UpdateWarehouseRequest
-	15, // 18: ledger.v1.DictionaryService.GetWarehouse:input_type -> ledger.v1.GetWarehouseRequest
-	16, // 19: ledger.v1.DictionaryService.ListWarehouses:input_type -> ledger.v1.ListWarehousesRequest
-	19, // 20: ledger.v1.DictionaryService.CreateCounterparty:input_type -> ledger.v1.CreateCounterpartyRequest
-	20, // 21: ledger.v1.DictionaryService.UpdateCounterparty:input_type -> ledger.v1.UpdateCounterpartyRequest
-	22, // 22: ledger.v1.DictionaryService.GetCounterparty:input_type -> ledger.v1.GetCounterpartyRequest
-	23, // 23: ledger.v1.DictionaryService.ListCounterparties:input_type -> ledger.v1.ListCounterpartiesRequest
-	26, // 24: ledger.v1.DictionaryService.CreateCounterpartyKind:input_type -> ledger.v1.CreateCounterpartyKindRequest
-	27, // 25: ledger.v1.DictionaryService.UpdateCounterpartyKind:input_type -> ledger.v1.UpdateCounterpartyKindRequest
-	28, // 26: ledger.v1.DictionaryService.DeleteCounterpartyKind:input_type -> ledger.v1.DeleteCounterpartyKindRequest
-	2,  // 27: ledger.v1.DictionaryService.ListKinds:output_type -> ledger.v1.ListKindsResponse
-	4,  // 28: ledger.v1.DictionaryService.CreateCommodity:output_type -> ledger.v1.Commodity
-	7,  // 29: ledger.v1.DictionaryService.UpdateCommodity:output_type -> ledger.v1.UpdateCommodityResponse
-	4,  // 30: ledger.v1.DictionaryService.GetCommodity:output_type -> ledger.v1.Commodity
-	10, // 31: ledger.v1.DictionaryService.ListCommodities:output_type -> ledger.v1.ListCommoditiesResponse
-	11, // 32: ledger.v1.DictionaryService.CreateWarehouse:output_type -> ledger.v1.Warehouse
-	14, // 33: ledger.v1.DictionaryService.UpdateWarehouse:output_type -> ledger.v1.UpdateWarehouseResponse
-	11, // 34: ledger.v1.DictionaryService.GetWarehouse:output_type -> ledger.v1.Warehouse
-	17, // 35: ledger.v1.DictionaryService.ListWarehouses:output_type -> ledger.v1.ListWarehousesResponse
-	18, // 36: ledger.v1.DictionaryService.CreateCounterparty:output_type -> ledger.v1.Counterparty
-	21, // 37: ledger.v1.DictionaryService.UpdateCounterparty:output_type -> ledger.v1.UpdateCounterpartyResponse
-	18, // 38: ledger.v1.DictionaryService.GetCounterparty:output_type -> ledger.v1.Counterparty
-	24, // 39: ledger.v1.DictionaryService.ListCounterparties:output_type -> ledger.v1.ListCounterpartiesResponse
-	25, // 40: ledger.v1.DictionaryService.CreateCounterpartyKind:output_type -> ledger.v1.CounterpartyKind
-	25, // 41: ledger.v1.DictionaryService.UpdateCounterpartyKind:output_type -> ledger.v1.CounterpartyKind
-	30, // 42: ledger.v1.DictionaryService.DeleteCounterpartyKind:output_type -> ledger.v1.Empty
-	27, // [27:43] is the sub-list for method output_type
-	11, // [11:27] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	25, // 11: ledger.v1.ListCounterpartyKindsResponse.items:type_name -> ledger.v1.CounterpartyKind
+	0,  // 12: ledger.v1.DictionaryService.ListKinds:input_type -> ledger.v1.ListKindsRequest
+	5,  // 13: ledger.v1.DictionaryService.CreateCommodity:input_type -> ledger.v1.CreateCommodityRequest
+	6,  // 14: ledger.v1.DictionaryService.UpdateCommodity:input_type -> ledger.v1.UpdateCommodityRequest
+	8,  // 15: ledger.v1.DictionaryService.GetCommodity:input_type -> ledger.v1.GetCommodityRequest
+	9,  // 16: ledger.v1.DictionaryService.ListCommodities:input_type -> ledger.v1.ListCommoditiesRequest
+	12, // 17: ledger.v1.DictionaryService.CreateWarehouse:input_type -> ledger.v1.CreateWarehouseRequest
+	13, // 18: ledger.v1.DictionaryService.UpdateWarehouse:input_type -> ledger.v1.UpdateWarehouseRequest
+	15, // 19: ledger.v1.DictionaryService.GetWarehouse:input_type -> ledger.v1.GetWarehouseRequest
+	16, // 20: ledger.v1.DictionaryService.ListWarehouses:input_type -> ledger.v1.ListWarehousesRequest
+	19, // 21: ledger.v1.DictionaryService.CreateCounterparty:input_type -> ledger.v1.CreateCounterpartyRequest
+	20, // 22: ledger.v1.DictionaryService.UpdateCounterparty:input_type -> ledger.v1.UpdateCounterpartyRequest
+	22, // 23: ledger.v1.DictionaryService.GetCounterparty:input_type -> ledger.v1.GetCounterpartyRequest
+	23, // 24: ledger.v1.DictionaryService.ListCounterparties:input_type -> ledger.v1.ListCounterpartiesRequest
+	31, // 25: ledger.v1.DictionaryService.ListCounterpartyKinds:input_type -> ledger.v1.Empty
+	27, // 26: ledger.v1.DictionaryService.CreateCounterpartyKind:input_type -> ledger.v1.CreateCounterpartyKindRequest
+	28, // 27: ledger.v1.DictionaryService.UpdateCounterpartyKind:input_type -> ledger.v1.UpdateCounterpartyKindRequest
+	29, // 28: ledger.v1.DictionaryService.DeleteCounterpartyKind:input_type -> ledger.v1.DeleteCounterpartyKindRequest
+	2,  // 29: ledger.v1.DictionaryService.ListKinds:output_type -> ledger.v1.ListKindsResponse
+	4,  // 30: ledger.v1.DictionaryService.CreateCommodity:output_type -> ledger.v1.Commodity
+	7,  // 31: ledger.v1.DictionaryService.UpdateCommodity:output_type -> ledger.v1.UpdateCommodityResponse
+	4,  // 32: ledger.v1.DictionaryService.GetCommodity:output_type -> ledger.v1.Commodity
+	10, // 33: ledger.v1.DictionaryService.ListCommodities:output_type -> ledger.v1.ListCommoditiesResponse
+	11, // 34: ledger.v1.DictionaryService.CreateWarehouse:output_type -> ledger.v1.Warehouse
+	14, // 35: ledger.v1.DictionaryService.UpdateWarehouse:output_type -> ledger.v1.UpdateWarehouseResponse
+	11, // 36: ledger.v1.DictionaryService.GetWarehouse:output_type -> ledger.v1.Warehouse
+	17, // 37: ledger.v1.DictionaryService.ListWarehouses:output_type -> ledger.v1.ListWarehousesResponse
+	18, // 38: ledger.v1.DictionaryService.CreateCounterparty:output_type -> ledger.v1.Counterparty
+	21, // 39: ledger.v1.DictionaryService.UpdateCounterparty:output_type -> ledger.v1.UpdateCounterpartyResponse
+	18, // 40: ledger.v1.DictionaryService.GetCounterparty:output_type -> ledger.v1.Counterparty
+	24, // 41: ledger.v1.DictionaryService.ListCounterparties:output_type -> ledger.v1.ListCounterpartiesResponse
+	26, // 42: ledger.v1.DictionaryService.ListCounterpartyKinds:output_type -> ledger.v1.ListCounterpartyKindsResponse
+	25, // 43: ledger.v1.DictionaryService.CreateCounterpartyKind:output_type -> ledger.v1.CounterpartyKind
+	25, // 44: ledger.v1.DictionaryService.UpdateCounterpartyKind:output_type -> ledger.v1.CounterpartyKind
+	31, // 45: ledger.v1.DictionaryService.DeleteCounterpartyKind:output_type -> ledger.v1.Empty
+	29, // [29:46] is the sub-list for method output_type
+	12, // [12:29] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_ledger_v1_dictionary_proto_init() }
@@ -2266,7 +2329,7 @@ func file_ledger_v1_dictionary_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ledger_v1_dictionary_proto_rawDesc), len(file_ledger_v1_dictionary_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   30,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

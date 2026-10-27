@@ -194,9 +194,9 @@ func (r Reports) ByCounterparty(ctx context.Context, f app.CounterpartyFilter) (
 		q += " AND cp.id = :cp"
 		args = append(args, sql.Named("cp", int64(f.CounterpartyID)))
 	}
-	if f.Kind != "" {
-		q += " AND cp.kind = :kind"
-		args = append(args, sql.Named("kind", string(f.Kind)))
+	if f.KindID != 0 {
+		q += " AND cp.kind_id = :kind"
+		args = append(args, sql.Named("kind", int64(f.KindID)))
 	}
 	rows, err := r.DB.QueryContext(ctx, q+" GROUP BY cp.id, p.account_id ORDER BY cp.id, a.lft", args...)
 	if err != nil {

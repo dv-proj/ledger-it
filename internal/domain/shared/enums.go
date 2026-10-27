@@ -155,7 +155,6 @@ const (
 	TableAccountRoles        LookupTable = "account_roles"
 	TableAccountPurposeKinds LookupTable = "account_purpose_kinds"
 	TableCommodityKinds      LookupTable = "commodity_kinds"
-	TableCounterpartyKinds   LookupTable = "counterparty_kinds"
 	TableTransactionKinds    LookupTable = "transaction_kinds"
 	TableOperationTypes      LookupTable = "operation_types"
 	TablePeriodStatuses      LookupTable = "period_statuses"
@@ -204,7 +203,7 @@ func EnumValues() map[LookupTable][]string {
 // IsLookupTable — таблица входит в список Dictionary.ListKinds.
 func IsLookupTable(t LookupTable) bool {
 	_, ok := EnumValues()[t]
-	return ok || t == TableCounterpartyKinds // редактируемый справочник, в EnumValues его нет
+	return ok
 }
 
 // DataLanguage — язык данных БД (код как у языков интерфейса); хранится в readonly-настройке data_language.

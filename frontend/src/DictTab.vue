@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import {computed, onMounted, ref, watch} from 'vue'
 import {Commodity, Counterparty, dictionaryApi, errorText, RegeneratedAccount, Warehouse} from './api'
-import {kindName, kinds} from './api/cache'
+import {counterpartyKindName, counterpartyKinds, kindName, kinds} from './api/cache'
 import DictDialog, {DictKind} from './DictDialog.vue'
 import FlagField from './FlagField.vue'
 import Icon from './Icon.vue'
@@ -22,17 +22,18 @@ const selectedId = ref('')
 const dialog = ref<'' | 'create' | 'edit'>('')
 const regenerated = ref<RegeneratedAccount[]>([])
 
-const kindTable = computed(() => props.kind === 'commodity' ? 'commodity_kinds' : 'counterparty_kinds')
+const kindTable = 'commodity_kinds'
 const hasKind = computed(() => props.kind !== 'warehouse')
 
 async function load() {
   error.value = ''
   try {
-    if (hasKind.value) await kinds(kindTable.value).get()
+    if (props.kind === 'commodity') await kinds(kindTable).get()
+    else if (props.kind === 'counterparty') await counterpartyKinds.get()
     const q = {query: query.value, active_only: activeOnly.value}
     if (props.kind === 'commodity') items.value = (await dictionaryApi.listCommodities({...q, kind: ''})).items
     else if (props.kind === 'warehouse') items.value = (await dictionaryApi.listWarehouses(q)).items
-    else items.value = (await dictionaryApi.listCounterparties({...q, kind: ''})).items
+    else items.value = (await dictionaryApi.listCounterparties({...q, kind_id: '0'})).items
   } catch (e) {
     error.value = errorText(e)
   } finally {
@@ -84,7 +85,7 @@ function saved(list: RegeneratedAccount[]) {
             @dblclick="selectedId = i.id; dialog = 'edit'">
           <td>{{ i.code }}</td>
           <td>{{ i.name }}</td>
-          <td v-if="hasKind" class="muted">{{ kindName(kindTable, row(i).kind) }}</td>
+          <td v-if="hasKind" class="muted">{{ kind === 'commodity' ? kindName(kindTable, row(i).kind) : counterpartyKindName(row(i).kind_id) }}</td>
           <template v-if="kind === 'commodity'">
             <td>{{ row(i).unit }}</td>
             <td class="num">{{ row(i).scale }}</td>

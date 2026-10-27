@@ -166,7 +166,11 @@ func (d *Dictionary) CreateCounterparty(ctx context.Context, req *ledgerv1.Creat
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	s, err := d.cmd.CreateCounterparty(ctx, code, shared.Name(req.GetName()), shared.CounterpartyKind(req.GetKind()), shared.Note(req.GetNote()))
+	kid, err := id[shared.CounterpartyKindID]("kind_id", req.GetKindId())
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	s, err := d.cmd.CreateCounterparty(ctx, code, shared.Name(req.GetName()), kid, shared.Note(req.GetNote()))
 	return call(s, err, counterpartyMsg)
 }
 
@@ -176,9 +180,11 @@ func (d *Dictionary) UpdateCounterparty(ctx context.Context, req *ledgerv1.Updat
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	p := catalog.CounterpartyPatch{Name: cast[shared.Name](req.Name), Kind: cast[shared.CounterpartyKind](req.Kind),
-		Note: cast[shared.Note](req.Note), Active: req.IsActive}
+	p := catalog.CounterpartyPatch{Name: cast[shared.Name](req.Name), Note: cast[shared.Note](req.Note), Active: req.IsActive}
 	if p.Code, err = opt(req.Code, codeOf); err != nil {
+		return nil, mapErr(err)
+	}
+	if p.KindID, err = opt(req.KindId, func(v int64) (shared.CounterpartyKindID, error) { return id[shared.CounterpartyKindID]("kind_id", v) }); err != nil {
 		return nil, mapErr(err)
 	}
 	s, regen, err := d.cmd.UpdateCounterparty(ctx, cid, p)
@@ -200,7 +206,11 @@ func (d *Dictionary) GetCounterparty(ctx context.Context, req *ledgerv1.GetCount
 
 // ListCounterparties возвращает контрагентов по фильтру.
 func (d *Dictionary) ListCounterparties(ctx context.Context, req *ledgerv1.ListCounterpartiesRequest) (*ledgerv1.ListCounterpartiesResponse, error) {
-	items, err := d.qry.ListCounterparties(ctx, catalog.CounterpartyFilter{Kind: shared.CounterpartyKind(req.GetKind()), Query: req.GetQuery(), ActiveOnly: req.GetActiveOnly()})
+	kid, err := id[shared.CounterpartyKindID]("kind_id", req.GetKindId())
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	items, err := d.qry.ListCounterparties(ctx, catalog.CounterpartyFilter{KindID: kid, Query: req.GetQuery(), ActiveOnly: req.GetActiveOnly()})
 	return call(items, err, func(is []catalog.CounterpartySnapshot) *ledgerv1.ListCounterpartiesResponse {
 		return &ledgerv1.ListCounterpartiesResponse{Items: mapSlice(is, counterpartyMsg)}
 	})
@@ -208,21 +218,39 @@ func (d *Dictionary) ListCounterparties(ctx context.Context, req *ledgerv1.ListC
 
 // ---- counterparty kinds ----
 
-func kindMsg(k shared.CounterpartyKind) *ledgerv1.CounterpartyKind { return &ledgerv1.CounterpartyKind{Kind: string(k)} }
+func kindMsg(k catalog.CounterpartyKindSnapshot) *ledgerv1.CounterpartyKind {
+	return &ledgerv1.CounterpartyKind{Id: int64(k.ID), Name: string(k.Name)}
+}
+
+// ListCounterpartyKinds возвращает виды контрагентов по алфавиту наименования.
+func (d *Dictionary) ListCounterpartyKinds(ctx context.Context, _ *ledgerv1.Empty) (*ledgerv1.ListCounterpartyKindsResponse, error) {
+	items, err := d.qry.ListCounterpartyKinds(ctx)
+	return call(items, err, func(is []catalog.CounterpartyKindSnapshot) *ledgerv1.ListCounterpartyKindsResponse {
+		return &ledgerv1.ListCounterpartyKindsResponse{Items: mapSlice(is, kindMsg)}
+	})
+}
 
 // CreateCounterpartyKind создаёт вид контрагента.
 func (d *Dictionary) CreateCounterpartyKind(ctx context.Context, req *ledgerv1.CreateCounterpartyKindRequest) (*ledgerv1.CounterpartyKind, error) {
-	k, err := d.cmd.CreateCounterpartyKind(ctx, shared.CounterpartyKind(req.GetKind()))
+	k, err := d.cmd.CreateCounterpartyKind(ctx, shared.Name(req.GetName()))
 	return call(k, err, kindMsg)
 }
 
 // UpdateCounterpartyKind переименовывает вид контрагента.
 func (d *Dictionary) UpdateCounterpartyKind(ctx context.Context, req *ledgerv1.UpdateCounterpartyKindRequest) (*ledgerv1.CounterpartyKind, error) {
-	k, err := d.cmd.RenameCounterpartyKind(ctx, shared.CounterpartyKind(req.GetKind()), shared.CounterpartyKind(req.GetNewKind()))
+	kid, err := id[shared.CounterpartyKindID]("id", req.GetId())
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	k, err := d.cmd.UpdateCounterpartyKind(ctx, kid, shared.Name(req.GetName()))
 	return call(k, err, kindMsg)
 }
 
 // DeleteCounterpartyKind удаляет вид контрагента.
 func (d *Dictionary) DeleteCounterpartyKind(ctx context.Context, req *ledgerv1.DeleteCounterpartyKindRequest) (*ledgerv1.Empty, error) {
-	return call(struct{}{}, d.cmd.DeleteCounterpartyKind(ctx, shared.CounterpartyKind(req.GetKind())), func(struct{}) *ledgerv1.Empty { return &ledgerv1.Empty{} })
+	kid, err := id[shared.CounterpartyKindID]("id", req.GetId())
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return call(struct{}{}, d.cmd.DeleteCounterpartyKind(ctx, kid), func(struct{}) *ledgerv1.Empty { return &ledgerv1.Empty{} })
 }

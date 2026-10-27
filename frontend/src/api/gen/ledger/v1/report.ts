@@ -266,8 +266,8 @@ export interface ByCounterpartyRequest {
   date_to: number;
   /** Контрагент (0 = все). */
   counterparty_id: string;
-  /** Вид контрагента ("" = все). */
-  kind: string;
+  /** Вид контрагента (0 = все). */
+  kind_id: string;
 }
 
 /** ByCounterpartyRow — обороты контрагента по счёту. */
@@ -1148,7 +1148,11 @@ export const ByCounterpartyRequest: MessageFns<ByCounterpartyRequest> = {
         : isSet(object.counterparty_id)
         ? globalThis.String(object.counterparty_id)
         : "0",
-      kind: isSet(object.kind) ? globalThis.String(object.kind) : "",
+      kind_id: isSet(object.kindId)
+        ? globalThis.String(object.kindId)
+        : isSet(object.kind_id)
+        ? globalThis.String(object.kind_id)
+        : "0",
     };
   },
 
@@ -1163,8 +1167,8 @@ export const ByCounterpartyRequest: MessageFns<ByCounterpartyRequest> = {
     if (message.counterparty_id !== "0") {
       obj.counterpartyId = message.counterparty_id;
     }
-    if (message.kind !== "") {
-      obj.kind = message.kind;
+    if (message.kind_id !== "0") {
+      obj.kindId = message.kind_id;
     }
     return obj;
   },

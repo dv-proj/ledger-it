@@ -1,27 +1,27 @@
 <script lang="ts" setup>
 import {computed, onMounted, ref, watch} from 'vue'
-import {dictionaryApi, errorText, KindItem} from './api'
+import {CounterpartyKind, dictionaryApi, errorText} from './api'
 import ConfirmDialog from './ConfirmDialog.vue'
 import CounterpartyKindDialog from './CounterpartyKindDialog.vue'
 import Icon from './Icon.vue'
 import {t} from './i18n'
 
-// Вкладка справочника «Виды контрагентов»: список (Dictionary.ListKinds, по алфавиту), создание, переименование и
-// удаление (Dictionary.*CounterpartyKind). Вид — одно значение; используемый контрагентами вид удалить нельзя.
+// Вкладка справочника «Виды контрагентов»: список (Dictionary.ListCounterpartyKinds, по алфавиту), создание, переименование и
+// удаление (Dictionary.*CounterpartyKind). используемый контрагентами вид удалить нельзя.
 // Список запрашивается у API при каждом открытии, обновлении и после изменения (каждый вызов виден в «Истории команд»).
 const props = defineProps<{ revision: number }>()
 
-const items = ref<KindItem[]>([])
+const items = ref<CounterpartyKind[]>([])
 const error = ref('')
 const loaded = ref(false)
-const selectedKind = ref('')
+const selectedId = ref('')
 const dialog = ref<'' | 'create' | 'edit' | 'delete'>('')
 
 async function load() {
   error.value = ''
   try {
-    items.value = (await dictionaryApi.listKinds({table: 'counterparty_kinds'})).items
-    if (!items.value.some(k => k.code === selectedKind.value)) selectedKind.value = ''
+    items.value = (await dictionaryApi.listCounterpartyKinds()).items
+    if (!items.value.some(k => k.id === selectedId.value)) selectedId.value = ''
   } catch (e) {
     error.value = errorText(e)
   } finally {
@@ -32,12 +32,12 @@ async function load() {
 onMounted(load)
 watch(() => props.revision, load)
 
-const selected = computed(() => items.value.find(k => k.code === selectedKind.value))
-const remove = async () => { await dictionaryApi.deleteCounterpartyKind({kind: selectedKind.value}) }
+const selected = computed(() => items.value.find(k => k.id === selectedId.value))
+const remove = async () => { await dictionaryApi.deleteCounterpartyKind({id: selectedId.value}) }
 
-function saved(_: unknown, kind: string) {
+function saved(_: unknown, id: string) {
   dialog.value = ''
-  selectedKind.value = kind
+  selectedId.value = id
   void load()
 }
 
@@ -60,12 +60,12 @@ function removed() {
       <table v-if="items.length" v-col-widths="'counterparty-kinds'">
         <thead>
         <tr>
-          <th data-col="kind">{{ t('dict.kind') }}</th>
+          <th data-col="name">{{ t('dict.name') }}</th>
         </tr>
         </thead>
         <tbody>
-        <tr v-for="k in items" :key="k.code" :class="{selected: k.code === selectedKind}" @click="selectedKind = k.code"
-            @dblclick="selectedKind = k.code; dialog = 'edit'">
+        <tr v-for="k in items" :key="k.id" :class="{selected: k.id === selectedId}" @click="selectedId = k.id"
+            @dblclick="selectedId = k.id; dialog = 'edit'">
           <td>{{ k.name }}</td>
         </tr>
         </tbody>
@@ -74,7 +74,7 @@ function removed() {
     </div>
 
     <CounterpartyKindDialog v-if="dialog === 'create'" @close="dialog = ''" @saved="saved"/>
-    <CounterpartyKindDialog v-if="dialog === 'edit' && selected" :kind="selected.code" @close="dialog = ''" @saved="saved"/>
+    <CounterpartyKindDialog v-if="dialog === 'edit' && selected" :item="selected" @close="dialog = ''" @saved="saved"/>
     <ConfirmDialog v-if="dialog === 'delete' && selected" :title="t('action.delete')" :action="remove"
                    :message="t('counterpartyKind.deleteConfirm', {name: selected.name})" @close="dialog = ''" @done="removed"/>
   </div>

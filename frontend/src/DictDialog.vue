@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import {computed, onMounted, ref} from 'vue'
 import {Commodity, Counterparty, dictionaryApi, errorText, RegeneratedAccount, Warehouse} from './api'
-import {accounts, kinds} from './api/cache'
+import {accounts, counterpartyKinds} from './api/cache'
 import {accountOptions} from './accountOptions'
 import AccountPicker from './AccountPicker.vue'
 import BaseDialog from './BaseDialog.vue'
@@ -22,7 +22,7 @@ const emit = defineEmits<{ close: [], saved: [regenerated: RegeneratedAccount[],
 const it = props.item as (Commodity & Counterparty) | undefined
 const code = ref(it?.code ?? '')
 const name = ref(it?.name ?? '')
-const itemKind = ref(it?.kind ?? (props.kind === 'commodity' ? 'currency' : ''))
+const itemKind = ref(props.kind === 'commodity' ? (it?.kind ?? 'currency') : (it?.kind_id ?? ''))
 const unit = ref(it?.unit ?? '')
 const scale = ref(String(it?.scale ?? 2))
 const expense = ref(it?.default_expense_account_id ?? '0')
@@ -34,13 +34,13 @@ const busy = ref(false)
 onMounted(() => {
   if (props.kind === 'counterparty' && !itemKind.value) {
     // новому контрагенту предлагается первый вид списка
-    kinds('counterparty_kinds').get().then(list => { if (!itemKind.value) itemKind.value = list[0]?.code ?? '' }).catch(e => error.value = errorText(e))
+    counterpartyKinds.get().then(list => { if (!itemKind.value) itemKind.value = list[0]?.id ?? '' }).catch(e => error.value = errorText(e))
   }
   if (props.kind === 'commodity') accounts.get().catch(e => error.value = errorText(e))
 })
 
 const expenseAccounts = computed(() => accountOptions((accounts.data.value ?? []).filter(a => a.type === 'expense' || a.is_group)))
-const kindTable = computed(() => props.kind === 'commodity' ? 'commodity_kinds' : 'counterparty_kinds')
+const kindTable = 'commodity_kinds'
 const diff = <T,>(now: T, was: T | undefined): T | undefined => (now !== was ? now : undefined)
 
 async function submit() {
@@ -73,10 +73,10 @@ async function submit() {
         })).regenerated_accounts
       }
     } else if (!it) {
-      id = (await dictionaryApi.createCounterparty({code: code.value, name: name.value, kind: itemKind.value, note: note.value})).id
+      id = (await dictionaryApi.createCounterparty({code: code.value, name: name.value, kind_id: itemKind.value, note: note.value})).id
     } else {
       regenerated = (await dictionaryApi.updateCounterparty({
-        id, code: diff(code.value, it.code), name: diff(name.value, it.name), kind: diff(itemKind.value, it.kind),
+        id, code: diff(code.value, it.code), name: diff(name.value, it.name), kind_id: diff(itemKind.value, it.kind_id),
         is_active: diff(active.value, it.is_active), note: diff(note.value, it.note),
       })).regenerated_accounts
     }

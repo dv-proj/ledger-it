@@ -18,7 +18,7 @@ import {SystemServiceDefinition} from './gen/ledger/v1/system'
 
 export type {Account, AccountTreeNode, SystemAccount} from './gen/ledger/v1/account'
 export type {
-  Commodity, Counterparty, KindItem, RegeneratedAccount, Warehouse,
+  Commodity, Counterparty, CounterpartyKind, KindItem, RegeneratedAccount, Warehouse,
 } from './gen/ledger/v1/dictionary'
 export type {ClosePeriodResponse, Period} from './gen/ledger/v1/period'
 export type {Price} from './gen/ledger/v1/price'

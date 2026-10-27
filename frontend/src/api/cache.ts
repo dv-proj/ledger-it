@@ -8,7 +8,7 @@
 import {shallowRef, ShallowRef} from 'vue'
 import {EventsOn} from '../../wailsjs/runtime'
 import {
-  Account, accountApi, Commodity, Counterparty, dictionaryApi, KindItem, onSuccess, SettingItem, settingsApi, Warehouse,
+  Account, accountApi, Commodity, Counterparty, CounterpartyKind, dictionaryApi, KindItem, onSuccess, SettingItem, settingsApi, Warehouse,
 } from './index'
 
 // Совпадает с desktop.EventDBChanged в Go.
@@ -84,7 +84,7 @@ export const warehouses = cached<Warehouse[]>(
 
 // counterparties — контрагенты.
 export const counterparties = cached<Counterparty[]>(
-    async () => (await dictionaryApi.listCounterparties({kind: '', query: '', active_only: false})).items,
+    async () => (await dictionaryApi.listCounterparties({kind_id: '0', query: '', active_only: false})).items,
     dictionaryChanges('Counterparty'))
 
 // accounts — плоский список всех счетов (с группами и закрытыми) в порядке дерева, с depth: выбор счёта и группы.
@@ -99,20 +99,25 @@ export const accounts = cached<Account[]>(
       ...dictionaryChanges('Counterparty')])
 
 // kinds — значения справочных таблиц перечислений (типы и роли счетов, виды единиц и контрагентов…) по имени
-// таблицы; значения неизменны, пока открыта БД (кроме видов контрагентов — их редактирует пользователь).
+// таблицы; значения неизменны, пока открыта БД.
 const kindCaches = new Map<string, Cached<KindItem[]>>()
 
 export function kinds(table: string): Cached<KindItem[]> {
   let c = kindCaches.get(table)
   if (!c) {
-    // виды контрагентов редактируются пользователем, остальные значения неизменны
-    const changedBy = table === 'counterparty_kinds'
-        ? ['System.Init', 'Dictionary.CreateCounterpartyKind', 'Dictionary.UpdateCounterpartyKind', 'Dictionary.DeleteCounterpartyKind']
-        : ['System.Init']
-    c = cached<KindItem[]>(async () => (await dictionaryApi.listKinds({table})).items, changedBy)
+    c = cached<KindItem[]>(async () => (await dictionaryApi.listKinds({table})).items, ['System.Init'])
     kindCaches.set(table, c)
   }
   return c
+}
+
+// counterpartyKinds — виды контрагентов (редактируются пользователем) по алфавиту наименования.
+export const counterpartyKinds = cached<CounterpartyKind[]>(async () => (await dictionaryApi.listCounterpartyKinds()).items,
+    ['System.Init', 'Dictionary.CreateCounterpartyKind', 'Dictionary.UpdateCounterpartyKind', 'Dictionary.DeleteCounterpartyKind'])
+
+// counterpartyKindName — наименование вида контрагента по id (если справочник загружен), иначе пусто.
+export function counterpartyKindName(id: string): string {
+  return counterpartyKinds.data.value?.find(k => k.id === id)?.name ?? ''
 }
 
 // kindName возвращает наименование значения перечисления по коду (если справочник загружен), иначе сам код.

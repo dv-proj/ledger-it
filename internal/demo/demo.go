@@ -119,14 +119,31 @@ func (b *builder) commodity(code string, n named, kind, unit string, scale int32
 	return m.Id
 }
 
-// kindName — название вида контрагента по умолчанию на языке данных.
-func (b *builder) kindName(key string) string { return datatext.For(b.lang).Names["counterparty_kinds/"+key] }
-
-func (b *builder) counterparty(code string, n named, kind string) int64 {
+// kindID — идентификатор вида контрагента по умолчанию (по ключу названия) на языке данных.
+func (b *builder) kindID(key string) int64 {
 	if b.err != nil {
 		return 0
 	}
-	cp, err := b.c.Dictionary.CreateCounterparty(b.ctx, &ledgerv1.CreateCounterpartyRequest{Code: code, Name: n.Name, Kind: kind, Note: n.Note})
+	want := datatext.For(b.lang).Names["counterparty_kinds/"+key]
+	list, err := b.c.Dictionary.ListCounterpartyKinds(b.ctx, &ledgerv1.Empty{})
+	b.fail("counterparty kinds", err)
+	if err != nil {
+		return 0
+	}
+	for _, k := range list.Items {
+		if k.Name == want {
+			return k.Id
+		}
+	}
+	b.fail("counterparty kinds", fmt.Errorf("kind %q not found", want))
+	return 0
+}
+
+func (b *builder) counterparty(code string, n named, kindID int64) int64 {
+	if b.err != nil {
+		return 0
+	}
+	cp, err := b.c.Dictionary.CreateCounterparty(b.ctx, &ledgerv1.CreateCounterpartyRequest{Code: code, Name: n.Name, KindId: kindID, Note: n.Note})
 	b.fail("counterparty "+code, err)
 	if err != nil {
 		return 0
@@ -178,10 +195,10 @@ func (b *builder) run() {
 		return
 	}
 	i.Home = wh.Id
-	i.Employer = b.counterparty("EMPLOYER", b.t.Employer, b.kindName("employer"))
-	i.Sber = b.counterparty("SBER", b.t.Sber, b.kindName("bank"))
-	i.Pyaterochka = b.counterparty("PYATEROCHKA", b.t.Shop, b.kindName("shop"))
-	i.Ivan = b.counterparty("IVAN", b.t.Ivan, b.kindName("person"))
+	i.Employer = b.counterparty("EMPLOYER", b.t.Employer, b.kindID("employer"))
+	i.Sber = b.counterparty("SBER", b.t.Sber, b.kindID("bank"))
+	i.Pyaterochka = b.counterparty("PYATEROCHKA", b.t.Shop, b.kindID("shop"))
+	i.Ivan = b.counterparty("IVAN", b.t.Ivan, b.kindID("person"))
 	i.Card = b.account(datatext.For(b.lang).ChartPath("ASSET|MONEY"), "CARD", b.t.Card, "asset", "bank", 1, 0)
 	i.CashUSD = b.account(datatext.For(b.lang).ChartPath("ASSET|MONEY"), "CASH_USD", b.t.CashUSD, "asset", "cash", i.USD, 0)
 	i.Car = b.account(datatext.For(b.lang).ChartPath("LIAB|LOANS"), "CAR", b.t.Car, "liability", "loan", 1, i.Sber)

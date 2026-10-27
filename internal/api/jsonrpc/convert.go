@@ -100,7 +100,7 @@ func warehouseMsg(s catalog.WarehouseSnapshot) *ledgerv1.Warehouse {
 }
 
 func counterpartyMsg(s catalog.CounterpartySnapshot) *ledgerv1.Counterparty {
-	return &ledgerv1.Counterparty{Id: int64(s.ID), Code: string(s.Code), Name: string(s.Name), Kind: string(s.Kind), IsActive: s.Active,
+	return &ledgerv1.Counterparty{Id: int64(s.ID), Code: string(s.Code), Name: string(s.Name), KindId: int64(s.KindID), IsActive: s.Active,
 		Note: string(s.Note), CreatedAt: int64(s.CreatedAt), UpdatedAt: int64(s.UpdatedAt)}
 }
 
