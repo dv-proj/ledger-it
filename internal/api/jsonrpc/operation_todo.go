@@ -6,7 +6,7 @@ import (
 	ledgerv1 "github.com/dv-proj/ledger-it/gen/ledger/v1"
 )
 
-// Заглушки методов OperationService этапов 3–5: при реализации метод переносится в operation.go.
+// Заглушки методов OperationService этапов 4–5: при реализации метод переносится в operation.go.
 
 func (s *Operation) Salary(context.Context, *ledgerv1.SalaryRequest) (*ledgerv1.TransactionResponse, error) {
 	return nil, notImplemented("Operation.Salary")
@@ -86,12 +86,4 @@ func (s *Operation) Sale(context.Context, *ledgerv1.SaleRequest) (*ledgerv1.Tran
 
 func (s *Operation) InventoryAdjust(context.Context, *ledgerv1.InventoryAdjustRequest) (*ledgerv1.TransactionResponse, error) {
 	return nil, notImplemented("Operation.InventoryAdjust")
-}
-
-func (s *Operation) Revalue(context.Context, *ledgerv1.RevalueRequest) (*ledgerv1.TransactionResponse, error) {
-	return nil, notImplemented("Operation.Revalue")
-}
-
-func (s *Operation) RevalueAll(context.Context, *ledgerv1.RevalueAllRequest) (*ledgerv1.TransactionResponse, error) {
-	return nil, notImplemented("Operation.RevalueAll")
 }

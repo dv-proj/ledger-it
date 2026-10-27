@@ -2,11 +2,14 @@ package commands
 
 import (
 	"context"
+	"errors"
+	"slices"
 
 	"github.com/dv-proj/ledger-it/internal/app"
 	"github.com/dv-proj/ledger-it/internal/domain/chart"
 	"github.com/dv-proj/ledger-it/internal/domain/ledger"
 	"github.com/dv-proj/ledger-it/internal/domain/operations"
+	"github.com/dv-proj/ledger-it/internal/domain/pricing"
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
 )
 
@@ -17,7 +20,9 @@ type Operations struct {
 }
 
 // NewOperations создаёт сценарии бизнес-операций.
-func NewOperations(uow app.UnitOfWork, clock shared.Clock) *Operations { return &Operations{uow, clock} }
+func NewOperations(uow app.UnitOfWork, clock shared.Clock) *Operations {
+	return &Operations{uow, clock}
+}
 
 // builder строит черновик операции и дополнительные предупреждения по данным транзакции БД.
 type builder func(ctx context.Context, r app.Repositories, env operations.Env) (ledger.Draft, []shared.Warning, error)
@@ -79,5 +84,138 @@ func (o *Operations) OpeningBalance(ctx context.Context, b OpBase, id shared.Acc
 		}
 		d, err := operations.OpeningBalance(env, operations.OpeningBalanceInput{Header: b.Header, Account: operations.AccountOf(a), Qty: qty, Value: value})
 		return d, nil, err
+	})
+}
+
+// revalueItem собирает данные переоценки счёта: вид commodity, остаток на дату, последняя цена (nil — нет цены).
+func revalueItem(ctx context.Context, r app.Repositories, a *chart.Account, d shared.Date, kinds map[shared.CommodityID]shared.CommodityKind) (operations.RevalueItem, error) {
+	it := operations.RevalueItem{Account: operations.AccountOf(a)}
+	kind, ok := kinds[a.CommodityID()]
+	if !ok {
+		c, err := r.Commodities().Get(ctx, a.CommodityID())
+		if err != nil {
+			return it, err
+		}
+		kind = c.Snapshot().Kind
+		kinds[a.CommodityID()] = kind
+	}
+	it.CommodityKind = kind
+	var err error
+	if it.Balance, err = r.Balances().BalanceAt(ctx, a.ID(), d); err != nil {
+		return it, err
+	}
+	p, err := r.Prices().Latest(ctx, a.CommodityID(), d)
+	switch {
+	case err == nil:
+		it.Price = &p
+	case !errors.Is(err, shared.ErrNoPrice):
+		return it, err
+	}
+	return it, nil
+}
+
+// Revalue переоценивает счёт: по new_value или по последней цене на дату.
+func (o *Operations) Revalue(ctx context.Context, b OpBase, id shared.AccountID, newValue *shared.Amount) (ledger.Result, error) {
+	return o.post(ctx, b, func(ctx context.Context, r app.Repositories, env operations.Env) (ledger.Draft, []shared.Warning, error) {
+		a, err := account(ctx, r, "account_id", id)
+		if err != nil {
+			return ledger.Draft{}, nil, err
+		}
+		if a.IsGroup() {
+			return ledger.Draft{}, nil, shared.Validation("account_id", "a group cannot be revalued")
+		}
+		it, err := revalueItem(ctx, r, a, b.Header.Date, map[shared.CommodityID]shared.CommodityKind{})
+		if err != nil {
+			return ledger.Draft{}, nil, err
+		}
+		it.NewValue = newValue
+		d, err := operations.Revalue(env, b.Header, it)
+		if err == nil && len(d.Lines) == 0 {
+			return d, []shared.Warning{operations.WarnNothingToRevalue}, nil
+		}
+		return d, nil, err
+	})
+}
+
+// RevalueAll переоценивает все открытые счета активов и обязательств с ролями roles (пусто = все)
+// и commodity видов kinds (пусто = currency) одной операцией.
+func (o *Operations) RevalueAll(ctx context.Context, b OpBase, roles []shared.AccountRole, kinds []shared.CommodityKind) (ledger.Result, error) {
+	if len(kinds) == 0 {
+		kinds = []shared.CommodityKind{shared.CommodityCurrency}
+	}
+	return o.post(ctx, b, func(ctx context.Context, r app.Repositories, env operations.Env) (ledger.Draft, []shared.Warning, error) {
+		var items []operations.RevalueItem
+		cache := map[shared.CommodityID]shared.CommodityKind{}
+		for _, t := range []shared.AccountType{shared.TypeAsset, shared.TypeLiability} {
+			accs, err := r.Accounts().List(ctx, chart.Filter{Type: t})
+			if err != nil {
+				return ledger.Draft{}, nil, err
+			}
+			for _, a := range accs {
+				if a.CommodityID() == env.Base || (len(roles) > 0 && !slices.Contains(roles, a.Role())) {
+					continue
+				}
+				it, err := revalueItem(ctx, r, a, b.Header.Date, cache)
+				if err != nil {
+					return ledger.Draft{}, nil, err
+				}
+				if slices.Contains(kinds, it.CommodityKind) {
+					items = append(items, it)
+				}
+			}
+		}
+		return operations.RevalueAll(env, b.Header, items)
+	})
+}
+
+// Prices — сценарии изменения цен.
+type Prices struct {
+	uow   app.UnitOfWork
+	clock shared.Clock
+}
+
+// NewPrices создаёт сценарии цен.
+func NewPrices(uow app.UnitOfWork, clock shared.Clock) *Prices { return &Prices{uow, clock} }
+
+// SetPriceCmd — цена на дату.
+type SetPriceCmd struct {
+	CommodityID shared.CommodityID
+	Date        shared.Date
+	Qty         shared.Quantity
+	Value       shared.Amount
+	Source      pricing.Source
+}
+
+// Set записывает цену (upsert по commodity и дате); для базовой валюты цена не задаётся.
+func (s *Prices) Set(ctx context.Context, c SetPriceCmd) (pricing.Price, error) {
+	var res pricing.Price
+	err := s.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
+		st, err := app.RequireInit(ctx, r)
+		if err != nil {
+			return err
+		}
+		if _, err := r.Commodities().Get(ctx, c.CommodityID); err != nil {
+			return err
+		}
+		if base, _ := st.BaseCommodity(); base == c.CommodityID {
+			return shared.Validation("commodity_id", "the base currency has no price")
+		}
+		p, err := pricing.NewPrice(c.CommodityID, c.Date, c.Qty, c.Value, c.Source, s.clock.Now())
+		if err != nil {
+			return err
+		}
+		res, err = r.Prices().Upsert(ctx, p)
+		return err
+	})
+	return res, err
+}
+
+// Delete удаляет цену на дату.
+func (s *Prices) Delete(ctx context.Context, c shared.CommodityID, d shared.Date) error {
+	return s.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
+		if _, err := app.RequireInit(ctx, r); err != nil {
+			return err
+		}
+		return r.Prices().Delete(ctx, c, d)
 	})
 }

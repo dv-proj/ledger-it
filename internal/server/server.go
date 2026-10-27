@@ -50,6 +50,7 @@ func New(cfg Config) (http.Handler, io.Closer, error) {
 	ledgerv1.RegisterAccountService(reg, apirpc.NewAccount(commands.NewAccounts(uow, cfg.Clock), qAcc))
 	ledgerv1.RegisterTransactionService(reg, apirpc.NewTransaction(commands.NewTransactions(uow, cfg.Clock), queries.NewTransactions(uow)))
 	ledgerv1.RegisterOperationService(reg, apirpc.NewOperation(commands.NewOperations(uow, cfg.Clock)))
+	ledgerv1.RegisterPriceService(reg, apirpc.NewPrice(commands.NewPrices(uow, cfg.Clock), queries.NewPrices(uow)))
 	ledgerv1.RegisterReportService(reg, apirpc.NewReport(queries.NewReports(uow)))
 
 	mux := http.NewServeMux()

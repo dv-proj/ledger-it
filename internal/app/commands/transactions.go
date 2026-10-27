@@ -44,7 +44,9 @@ type Transactions struct {
 }
 
 // NewTransactions создаёт сценарии журнала.
-func NewTransactions(uow app.UnitOfWork, clock shared.Clock) *Transactions { return &Transactions{uow, clock} }
+func NewTransactions(uow app.UnitOfWork, clock shared.Clock) *Transactions {
+	return &Transactions{uow, clock}
+}
 
 // CreateTxnCmd — ручная операция.
 type CreateTxnCmd struct {

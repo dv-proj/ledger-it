@@ -55,7 +55,8 @@ func (j Journal) load(ctx context.Context, withPostings bool, tail string, args 
 			ids[i] = h.id
 		}
 		prow, err := j.DB.QueryContext(ctx, `SELECT id, txn_id, line_no, account_id, commodity_id, qty, value,
-			COALESCE(counterparty_id,0), COALESCE(memo,'') FROM postings WHERE txn_id IN (`+placeholders(len(ids))+`) ORDER BY txn_id, line_no`, ids...)
+			COALESCE(counterparty_id,0), COALESCE(memo,'') FROM postings
+			WHERE txn_id IN (`+placeholders(len(ids))+`) ORDER BY txn_id, line_no`, ids...)
 		if err != nil {
 			return nil, err
 		}

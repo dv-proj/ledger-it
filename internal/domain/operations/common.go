@@ -50,7 +50,7 @@ type OpeningBalanceInput struct {
 	Value   *shared.Amount // nil: базовая валюта → qty, иначе рыночная оценка
 }
 
-// OpeningBalance: счёт qty / value; opening_equity: −value (перенос).
+// OpeningBalance — начальный остаток: счёт qty / value; opening_equity: −value (перенос).
 func OpeningBalance(env Env, in OpeningBalanceInput) (ledger.Draft, error) {
 	if in.Qty == 0 && (in.Value == nil || *in.Value == 0) {
 		return ledger.Draft{}, shared.Validation("qty", "qty or value must be non-zero")

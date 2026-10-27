@@ -105,15 +105,17 @@ func (t txnFake) Insert(_ context.Context, x *ledger.Transaction) error {
 	}
 	return nil
 }
-func (t txnFake) Get(context.Context, shared.TransactionID) (*ledger.Transaction, error) { return nil, nil }
+func (t txnFake) Get(context.Context, shared.TransactionID) (*ledger.Transaction, error) {
+	return nil, nil
+}
 func (t txnFake) FindByIdempotencyKey(_ context.Context, k shared.IdempotencyKey) (*ledger.Transaction, error) {
 	if x, ok := t.f.keys[k]; ok {
 		return x, nil
 	}
 	return nil, shared.NotFound("transaction", k)
 }
-func (t txnFake) SaveHeader(context.Context, *ledger.Transaction) error   { return nil }
-func (t txnFake) Delete(context.Context, shared.TransactionID) error      { return nil }
+func (t txnFake) SaveHeader(context.Context, *ledger.Transaction) error { return nil }
+func (t txnFake) Delete(context.Context, shared.TransactionID) error    { return nil }
 func (t txnFake) ReversedBy(context.Context, shared.TransactionID) (shared.TransactionID, error) {
 	return 0, nil
 }

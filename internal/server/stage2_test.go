@@ -60,7 +60,9 @@ func (b *books) manual(o *ledgerv1.OpBase, ps ...*ledgerv1.PostingInput) (*ledge
 	return b.txn.Create(b.ctx, &ledgerv1.CreateTransactionRequest{Op: o, Postings: ps})
 }
 
-func line(acc, qty int64) *ledgerv1.PostingInput { return &ledgerv1.PostingInput{AccountId: acc, Qty: qty} }
+func line(acc, qty int64) *ledgerv1.PostingInput {
+	return &ledgerv1.PostingInput{AccountId: acc, Qty: qty}
+}
 
 func (b *books) total() int64 {
 	return must(b.txn.List(b.ctx, &ledgerv1.ListTransactionsRequest{})).Total
@@ -146,7 +148,7 @@ func TestStage2AverageCostAndChecks(t *testing.T) {
 		t.Fatalf("avg cost %+v", r.Transaction.Postings)
 	}
 	// остаток целиком: value = −V без остатков округления
-	r = must(b.manual(op(20261003), line(b.cash, -20_000), line(b.card, 1_866_667)))
+	must(b.manual(op(20261003), line(b.cash, -20_000), line(b.card, 1_866_667)))
 	b.wantBal(b.cash, 0, 0)
 
 	_, err = b.manual(op(20261004), line(b.cash, -1), line(b.card, 1))
