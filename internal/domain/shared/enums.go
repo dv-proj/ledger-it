@@ -36,18 +36,6 @@ const (
 	CommodityOther    CommodityKind = "other"
 )
 
-// Виды контрагентов по умолчанию: создаются System.Init, дальше справочник редактируется пользователем
-// (логика кода на значения не завязана, в EnumValues их нет).
-const (
-	CounterpartyEmployer   CounterpartyKind = "employer"
-	CounterpartyBank       CounterpartyKind = "bank"
-	CounterpartyShop       CounterpartyKind = "shop"
-	CounterpartyPerson     CounterpartyKind = "person"
-	CounterpartyBroker     CounterpartyKind = "broker"
-	CounterpartyGovernment CounterpartyKind = "government"
-	CounterpartyOther      CounterpartyKind = "other"
-)
-
 // Виды операций (таблица transaction_kinds).
 const (
 	KindRegular     TransactionKind = "regular"

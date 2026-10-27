@@ -126,7 +126,7 @@ func (e *env) listAll() []*ledgerv1.Account {
 func TestNotInitializedGate(t *testing.T) {
 	e := newEnv(t)
 	// разрешено до Init
-	if v := must(e.sys.Version(e.ctx, &ledgerv1.Empty{})); v.SchemaVersion != 1 {
+	if v := must(e.sys.Version(e.ctx, &ledgerv1.Empty{})); v.SchemaVersion != 2 {
 		t.Errorf("schema_version = %d", v.SchemaVersion)
 	}
 	must(e.sys.Ping(e.ctx, &ledgerv1.Empty{}))
@@ -244,13 +244,13 @@ func TestCatalogCodes(t *testing.T) {
 	for _, code := range []string{"", "A|B", " X", strings.Repeat("a", 65)} {
 		_, err := e.dict.CreateWarehouse(e.ctx, &ledgerv1.CreateWarehouseRequest{Code: code, Name: "Дом"})
 		wantErr(t, err, "INVALID_CODE")
-		_, err = e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: code, Name: "Иван", Kind: "person"})
+		_, err = e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: code, Name: "Иван", Kind: "Private person"})
 		wantErr(t, err, "INVALID_CODE")
 		_, err = e.dict.CreateCommodity(e.ctx, &ledgerv1.CreateCommodityRequest{Code: code, Name: "Кофе", Kind: "goods", Unit: "г"})
 		wantErr(t, err, "INVALID_CODE")
 	}
 	wh := must(e.dict.CreateWarehouse(e.ctx, &ledgerv1.CreateWarehouseRequest{Code: "HOME", Name: "Дом"}))
-	cp := must(e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "IVAN", Name: "Иван", Kind: "person"}))
+	cp := must(e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "IVAN", Name: "Иван", Kind: "Private person"}))
 	cm := must(e.dict.CreateCommodity(e.ctx, &ledgerv1.CreateCommodityRequest{Code: "COFFEE", Name: "Кофе в зёрнах", Kind: "goods", Unit: "г"}))
 	if !wh.IsActive || !cp.IsActive || !cm.IsActive || wh.CreatedAt != 20261027143005 {
 		t.Errorf("created: %+v %+v %+v", wh, cp, cm)
@@ -571,7 +571,7 @@ func TestAccountTemplates(t *testing.T) {
 	e.initRUB()
 	home := must(e.dict.CreateWarehouse(e.ctx, &ledgerv1.CreateWarehouseRequest{Code: "HOME", Name: "Дом"}))
 	coffee := must(e.dict.CreateCommodity(e.ctx, &ledgerv1.CreateCommodityRequest{Code: "COFFEE", Name: "Кофе в зёрнах", Kind: "goods", Unit: "г"}))
-	ivan := must(e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "IVAN", Name: "Иван", Kind: "person"}))
+	ivan := must(e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "IVAN", Name: "Иван", Kind: "Private person"}))
 
 	if l := must(e.set.ListAccountTemplates(e.ctx, &ledgerv1.Empty{})); len(l.Items) != 3 || l.Items[0].PurposeKind != "warehouse" ||
 		l.Items[0].GroupCodeTemplate != "Warehouse_{code}" || l.Items[1].GroupCodeTemplate != "" || l.Items[1].ParentSystemCode != "group_receivable" {

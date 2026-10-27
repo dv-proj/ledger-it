@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import {computed, onMounted, ref} from 'vue'
 import {Commodity, Counterparty, dictionaryApi, errorText, RegeneratedAccount, Warehouse} from './api'
-import {accounts} from './api/cache'
+import {accounts, kinds} from './api/cache'
 import {accountOptions} from './accountOptions'
 import AccountPicker from './AccountPicker.vue'
 import BaseDialog from './BaseDialog.vue'
@@ -22,7 +22,7 @@ const emit = defineEmits<{ close: [], saved: [regenerated: RegeneratedAccount[],
 const it = props.item as (Commodity & Counterparty) | undefined
 const code = ref(it?.code ?? '')
 const name = ref(it?.name ?? '')
-const itemKind = ref(it?.kind ?? (props.kind === 'commodity' ? 'currency' : 'other'))
+const itemKind = ref(it?.kind ?? (props.kind === 'commodity' ? 'currency' : ''))
 const unit = ref(it?.unit ?? '')
 const scale = ref(String(it?.scale ?? 2))
 const expense = ref(it?.default_expense_account_id ?? '0')
@@ -32,6 +32,10 @@ const error = ref('')
 const busy = ref(false)
 
 onMounted(() => {
+  if (props.kind === 'counterparty' && !itemKind.value) {
+    // новому контрагенту предлагается первый вид списка
+    kinds('counterparty_kinds').get().then(list => { if (!itemKind.value) itemKind.value = list[0]?.code ?? '' }).catch(e => error.value = errorText(e))
+  }
   if (props.kind === 'commodity') accounts.get().catch(e => error.value = errorText(e))
 })
 

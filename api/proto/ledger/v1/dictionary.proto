@@ -39,10 +39,10 @@ service DictionaryService {
   // ListCounterparties возвращает контрагентов по фильтру.
   rpc ListCounterparties(ListCounterpartiesRequest) returns (ListCounterpartiesResponse);
 
-  // CreateCounterpartyKind создаёт вид контрагента. Список видов — ListKinds(table = "counterparty_kinds"), по алфавиту наименования.
-  rpc CreateCounterpartyKind(CreateCounterpartyKindRequest) returns (KindItem);
-  // UpdateCounterpartyKind меняет наименование вида контрагента (код неизменяем).
-  rpc UpdateCounterpartyKind(UpdateCounterpartyKindRequest) returns (KindItem);
+  // CreateCounterpartyKind создаёт вид контрагента. Список видов — ListKinds(table = "counterparty_kinds": code = name = значение), по алфавиту.
+  rpc CreateCounterpartyKind(CreateCounterpartyKindRequest) returns (CounterpartyKind);
+  // UpdateCounterpartyKind переименовывает вид контрагента (контрагенты переходят на новое значение).
+  rpc UpdateCounterpartyKind(UpdateCounterpartyKindRequest) returns (CounterpartyKind);
   // DeleteCounterpartyKind удаляет вид контрагента; если вид используется контрагентами — CONFLICT.
   rpc DeleteCounterpartyKind(DeleteCounterpartyKindRequest) returns (Empty);
 }
@@ -260,7 +260,7 @@ message Counterparty {
   string code = 2;
   // Наименование.
   string name = 3;
-  // Код вида контрагента (справочник counterparty_kinds, по умолчанию: employer, bank, shop, person, broker, government, other).
+  // Вид контрагента — значение справочника видов (Dictionary.ListKinds, counterparty_kinds).
   string kind = 4;
   // false — деактивирован.
   bool is_active = 5;
@@ -332,24 +332,28 @@ message ListCounterpartiesResponse {
   repeated Counterparty items = 1;
 }
 
-// CreateCounterpartyKindRequest — создание вида контрагента.
-message CreateCounterpartyKindRequest {
-  // Символьный код (обязательно, уникален).
-  string code = 1;
-  // Наименование (обязательно, уникально без учёта регистра).
-  string name = 2;
+// CounterpartyKind — вид контрагента: одно значение, оно же ключ.
+message CounterpartyKind {
+  // Значение вида (уникально без учёта регистра).
+  string kind = 1;
 }
 
-// UpdateCounterpartyKindRequest — изменение наименования вида контрагента.
+// CreateCounterpartyKindRequest — создание вида контрагента.
+message CreateCounterpartyKindRequest {
+  // Значение вида (обязательно, без пробелов по краям).
+  string kind = 1;
+}
+
+// UpdateCounterpartyKindRequest — переименование вида контрагента; контрагенты переходят на новое значение.
 message UpdateCounterpartyKindRequest {
-  // Код вида.
-  string code = 1;
-  // Новое наименование.
-  string name = 2;
+  // Текущее значение вида.
+  string kind = 1;
+  // Новое значение вида.
+  string new_kind = 2;
 }
 
 // DeleteCounterpartyKindRequest — удаление вида контрагента.
 message DeleteCounterpartyKindRequest {
-  // Код вида.
-  string code = 1;
+  // Значение вида.
+  string kind = 1;
 }

@@ -47,11 +47,9 @@ var CommodityKinds = []shared.CommodityKind{
 	shared.CommodityCurrency, shared.CommodityGoods, shared.CommodityProperty, shared.CommoditySecurity, shared.CommodityOther,
 }
 
-// CounterpartyKinds — виды контрагентов по умолчанию (начальное наполнение; дальше справочник редактируется).
-var CounterpartyKinds = []shared.CounterpartyKind{
-	shared.CounterpartyEmployer, shared.CounterpartyBank, shared.CounterpartyShop, shared.CounterpartyPerson,
-	shared.CounterpartyBroker, shared.CounterpartyGovernment, shared.CounterpartyOther,
-}
+// CounterpartyKinds — ключи названий видов контрагентов по умолчанию (datatext: counterparty_kinds/<ключ>);
+// System.Init заводит виды с этими названиями на языке БД, дальше справочник редактирует пользователь.
+var CounterpartyKinds = []string{"employer", "bank", "shop", "person", "broker", "government", "other"}
 
 // TransactionKinds — виды проводок по порядку показа.
 var TransactionKinds = []shared.TransactionKind{

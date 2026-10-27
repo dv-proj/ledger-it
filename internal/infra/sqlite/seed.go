@@ -47,7 +47,6 @@ func seedAll(ctx context.Context, q dbtx, txt datatext.Set) error {
 		codes      []string
 	}{
 		{"commodity_kinds", "kind", toStrings(dict.CommodityKinds)},
-		{"counterparty_kinds", "kind", toStrings(dict.CounterpartyKinds)},
 		{"transaction_kinds", "kind", toStrings(dict.TransactionKinds)},
 	} {
 		for i, c := range step.codes {
@@ -55,6 +54,12 @@ func seedAll(ctx context.Context, q dbtx, txt datatext.Set) error {
 				c, name(shared.LookupTable(step.table), c), i+1); err != nil {
 				return err
 			}
+		}
+	}
+	// виды контрагентов: значение = название на языке БД; порядок показа не хранится (список по алфавиту)
+	for _, c := range dict.CounterpartyKinds {
+		if err := exec("counterparty_kinds (kind) VALUES (?)", name(shared.TableCounterpartyKinds, c)); err != nil {
+			return err
 		}
 	}
 	for i, r := range dict.OperationTypes {

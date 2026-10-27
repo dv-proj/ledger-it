@@ -22,7 +22,7 @@ var lookupSpecs = map[shared.LookupTable]lookupSpec{
 	shared.TableAccountRoles:        {"role", true, []string{"type"}},
 	shared.TableAccountPurposeKinds: {"purpose_kind", true, []string{"ref_table", "parent_system_code", "item_role", "item_type", "group_code_template", "group_name_template", "item_code_template", "item_name_template"}},
 	shared.TableCommodityKinds:      {"kind", true, nil},
-	shared.TableCounterpartyKinds:   {"kind", false, nil}, // редактируемый, по алфавиту
+	shared.TableCounterpartyKinds:   {"kind", false, nil}, // редактируемый: одно значение, по алфавиту
 	shared.TableTransactionKinds:    {"kind", true, nil},
 	shared.TableOperationTypes:      {"operation_type", true, []string{"kind"}},
 	shared.TablePeriodStatuses:      {"status", true, nil},
@@ -42,7 +42,11 @@ func (r lookupRepo) List(ctx context.Context, table shared.LookupTable) ([]app.K
 	if spec.hasSort {
 		sortCol, order = "sort_order", "sort_order, rowid"
 	}
-	cols := []string{"CAST(" + spec.key + " AS TEXT)", "name", sortCol}
+	nameCol := "name"
+	if table == shared.TableCounterpartyKinds {
+		nameCol = spec.key // у видов контрагентов одно значение: код = наименование
+	}
+	cols := []string{"CAST(" + spec.key + " AS TEXT)", nameCol, sortCol}
 	for _, c := range spec.extraCols {
 		cols = append(cols, "CAST("+c+" AS TEXT)")
 	}

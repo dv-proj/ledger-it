@@ -208,27 +208,21 @@ func (d *Dictionary) ListCounterparties(ctx context.Context, req *ledgerv1.ListC
 
 // ---- counterparty kinds ----
 
-func kindItemMsg(k catalog.CounterpartyKindSnapshot) *ledgerv1.KindItem {
-	return &ledgerv1.KindItem{Code: string(k.Code), Name: string(k.Name)}
-}
+func kindMsg(k shared.CounterpartyKind) *ledgerv1.CounterpartyKind { return &ledgerv1.CounterpartyKind{Kind: string(k)} }
 
 // CreateCounterpartyKind создаёт вид контрагента.
-func (d *Dictionary) CreateCounterpartyKind(ctx context.Context, req *ledgerv1.CreateCounterpartyKindRequest) (*ledgerv1.KindItem, error) {
-	code, err := codeOf(req.GetCode())
-	if err != nil {
-		return nil, mapErr(err)
-	}
-	s, err := d.cmd.CreateCounterpartyKind(ctx, code, shared.Name(req.GetName()))
-	return call(s, err, kindItemMsg)
+func (d *Dictionary) CreateCounterpartyKind(ctx context.Context, req *ledgerv1.CreateCounterpartyKindRequest) (*ledgerv1.CounterpartyKind, error) {
+	k, err := d.cmd.CreateCounterpartyKind(ctx, shared.CounterpartyKind(req.GetKind()))
+	return call(k, err, kindMsg)
 }
 
-// UpdateCounterpartyKind меняет наименование вида контрагента.
-func (d *Dictionary) UpdateCounterpartyKind(ctx context.Context, req *ledgerv1.UpdateCounterpartyKindRequest) (*ledgerv1.KindItem, error) {
-	s, err := d.cmd.UpdateCounterpartyKind(ctx, shared.CounterpartyKind(req.GetCode()), shared.Name(req.GetName()))
-	return call(s, err, kindItemMsg)
+// UpdateCounterpartyKind переименовывает вид контрагента.
+func (d *Dictionary) UpdateCounterpartyKind(ctx context.Context, req *ledgerv1.UpdateCounterpartyKindRequest) (*ledgerv1.CounterpartyKind, error) {
+	k, err := d.cmd.RenameCounterpartyKind(ctx, shared.CounterpartyKind(req.GetKind()), shared.CounterpartyKind(req.GetNewKind()))
+	return call(k, err, kindMsg)
 }
 
 // DeleteCounterpartyKind удаляет вид контрагента.
 func (d *Dictionary) DeleteCounterpartyKind(ctx context.Context, req *ledgerv1.DeleteCounterpartyKindRequest) (*ledgerv1.Empty, error) {
-	return call(struct{}{}, d.cmd.DeleteCounterpartyKind(ctx, shared.CounterpartyKind(req.GetCode())), func(struct{}) *ledgerv1.Empty { return &ledgerv1.Empty{} })
+	return call(struct{}{}, d.cmd.DeleteCounterpartyKind(ctx, shared.CounterpartyKind(req.GetKind())), func(struct{}) *ledgerv1.Empty { return &ledgerv1.Empty{} })
 }

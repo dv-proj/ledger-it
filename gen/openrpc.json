@@ -633,7 +633,7 @@
     },
     {
       "name": "Dictionary.CreateCounterpartyKind",
-      "summary": "CreateCounterpartyKind создаёт вид контрагента. Список видов — ListKinds(table = \"counterparty_kinds\"), по алфавиту наименования.",
+      "summary": "CreateCounterpartyKind создаёт вид контрагента. Список видов — ListKinds(table = \"counterparty_kinds\": code = name = значение), по алфавиту.",
       "tags": [
         {
           "name": "Dictionary"
@@ -649,15 +649,15 @@
         }
       ],
       "result": {
-        "name": "KindItem",
+        "name": "CounterpartyKind",
         "schema": {
-          "$ref": "#/components/schemas/KindItem"
+          "$ref": "#/components/schemas/CounterpartyKind"
         }
       }
     },
     {
       "name": "Dictionary.UpdateCounterpartyKind",
-      "summary": "UpdateCounterpartyKind меняет наименование вида контрагента (код неизменяем).",
+      "summary": "UpdateCounterpartyKind переименовывает вид контрагента (контрагенты переходят на новое значение).",
       "tags": [
         {
           "name": "Dictionary"
@@ -673,9 +673,9 @@
         }
       ],
       "result": {
-        "name": "KindItem",
+        "name": "CounterpartyKind",
         "schema": {
-          "$ref": "#/components/schemas/KindItem"
+          "$ref": "#/components/schemas/CounterpartyKind"
         }
       }
     },
@@ -2911,7 +2911,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "Код вида контрагента (справочник counterparty_kinds, по умолчанию: employer, bank, shop, person, broker, government, other)."
+            "description": "Вид контрагента — значение справочника видов (Dictionary.ListKinds, counterparty_kinds)."
           },
           "name": {
             "type": "string",
@@ -2925,6 +2925,16 @@
             "type": "string",
             "format": "int64",
             "description": "Момент изменения, YYYYMMDDhhmmss."
+          }
+        }
+      },
+      "CounterpartyKind": {
+        "type": "object",
+        "description": "CounterpartyKind — вид контрагента: одно значение, оно же ключ.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Значение вида (уникально без учёта регистра)."
           }
         }
       },
@@ -3032,13 +3042,9 @@
         "type": "object",
         "description": "CreateCounterpartyKindRequest — создание вида контрагента.",
         "properties": {
-          "code": {
+          "kind": {
             "type": "string",
-            "description": "Символьный код (обязательно, уникален)."
-          },
-          "name": {
-            "type": "string",
-            "description": "Наименование (обязательно, уникально без учёта регистра)."
+            "description": "Значение вида (обязательно, без пробелов по краям)."
           }
         }
       },
@@ -3182,9 +3188,9 @@
         "type": "object",
         "description": "DeleteCounterpartyKindRequest — удаление вида контрагента.",
         "properties": {
-          "code": {
+          "kind": {
             "type": "string",
-            "description": "Код вида."
+            "description": "Значение вида."
           }
         }
       },
@@ -5428,15 +5434,15 @@
       },
       "UpdateCounterpartyKindRequest": {
         "type": "object",
-        "description": "UpdateCounterpartyKindRequest — изменение наименования вида контрагента.",
+        "description": "UpdateCounterpartyKindRequest — переименование вида контрагента; контрагенты переходят на новое значение.",
         "properties": {
-          "code": {
+          "kind": {
             "type": "string",
-            "description": "Код вида."
+            "description": "Текущее значение вида."
           },
-          "name": {
+          "new_kind": {
             "type": "string",
-            "description": "Новое наименование."
+            "description": "Новое значение вида."
           }
         }
       },

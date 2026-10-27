@@ -12,7 +12,7 @@ func TestNewRequiresValidCode(t *testing.T) {
 		if _, err := NewWarehouse(code, "Дом", "", 1); !errors.Is(err, shared.ErrInvalidCode) {
 			t.Errorf("warehouse %q: %v", code, err)
 		}
-		if _, err := NewCounterparty(code, "Иван", shared.CounterpartyPerson, "", 1); !errors.Is(err, shared.ErrInvalidCode) {
+		if _, err := NewCounterparty(code, "Иван", "Person", "", 1); !errors.Is(err, shared.ErrInvalidCode) {
 			t.Errorf("counterparty %q: %v", code, err)
 		}
 		if _, err := NewCommodity(NewCommodityParams{Code: code, Name: "n", Kind: shared.CommodityGoods, Unit: "шт"}); !errors.Is(err, shared.ErrInvalidCode) {

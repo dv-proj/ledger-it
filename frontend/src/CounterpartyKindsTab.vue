@@ -1,26 +1,27 @@
 <script lang="ts" setup>
 import {computed, onMounted, ref, watch} from 'vue'
-import {dictionaryApi, errorText} from './api'
-import {kinds} from './api/cache'
+import {dictionaryApi, errorText, KindItem} from './api'
 import ConfirmDialog from './ConfirmDialog.vue'
 import CounterpartyKindDialog from './CounterpartyKindDialog.vue'
 import Icon from './Icon.vue'
 import {t} from './i18n'
 
-// Вкладка справочника «Виды контрагентов»: список (Dictionary.ListKinds, по алфавиту наименования),
-// создание, изменение наименования и удаление (Dictionary.*CounterpartyKind). Используемый вид удалить нельзя.
-defineProps<{ revision: number }>()
+// Вкладка справочника «Виды контрагентов»: список (Dictionary.ListKinds, по алфавиту), создание, переименование и
+// удаление (Dictionary.*CounterpartyKind). Вид — одно значение; используемый контрагентами вид удалить нельзя.
+// Список запрашивается у API при каждом открытии, обновлении и после изменения (каждый вызов виден в «Истории команд»).
+const props = defineProps<{ revision: number }>()
 
-const cache = kinds('counterparty_kinds')
+const items = ref<KindItem[]>([])
 const error = ref('')
 const loaded = ref(false)
-const selectedCode = ref('')
+const selectedKind = ref('')
 const dialog = ref<'' | 'create' | 'edit' | 'delete'>('')
 
 async function load() {
   error.value = ''
   try {
-    await cache.get()
+    items.value = (await dictionaryApi.listKinds({table: 'counterparty_kinds'})).items
+    if (!items.value.some(k => k.code === selectedKind.value)) selectedKind.value = ''
   } catch (e) {
     error.value = errorText(e)
   } finally {
@@ -29,16 +30,20 @@ async function load() {
 }
 
 onMounted(load)
-watch(cache.data, list => {
-  if (!list?.some(k => k.code === selectedCode.value)) selectedCode.value = ''
-})
+watch(() => props.revision, load)
 
-const selected = computed(() => cache.data.value?.find(k => k.code === selectedCode.value))
-const remove = async () => { await dictionaryApi.deleteCounterpartyKind({code: selectedCode.value}) }
+const selected = computed(() => items.value.find(k => k.code === selectedKind.value))
+const remove = async () => { await dictionaryApi.deleteCounterpartyKind({kind: selectedKind.value}) }
 
-function saved(_: unknown, code: string) {
+function saved(_: unknown, kind: string) {
   dialog.value = ''
-  selectedCode.value = code
+  selectedKind.value = kind
+  void load()
+}
+
+function removed() {
+  dialog.value = ''
+  void load()
 }
 </script>
 
@@ -52,17 +57,15 @@ function saved(_: unknown, code: string) {
     </div>
     <p v-if="error" class="error">{{ error }}</p>
     <div class="table-wrap" tabindex="0">
-      <table v-if="cache.data.value?.length" v-col-widths="'counterparty-kinds'">
+      <table v-if="items.length" v-col-widths="'counterparty-kinds'">
         <thead>
         <tr>
-          <th data-col="code">{{ t('dict.code') }}</th>
-          <th data-col="name">{{ t('dict.name') }}</th>
+          <th data-col="kind">{{ t('dict.kind') }}</th>
         </tr>
         </thead>
         <tbody>
-        <tr v-for="k in cache.data.value" :key="k.code" :class="{selected: k.code === selectedCode}" @click="selectedCode = k.code"
-            @dblclick="selectedCode = k.code; dialog = 'edit'">
-          <td>{{ k.code }}</td>
+        <tr v-for="k in items" :key="k.code" :class="{selected: k.code === selectedKind}" @click="selectedKind = k.code"
+            @dblclick="selectedKind = k.code; dialog = 'edit'">
           <td>{{ k.name }}</td>
         </tr>
         </tbody>
@@ -71,8 +74,8 @@ function saved(_: unknown, code: string) {
     </div>
 
     <CounterpartyKindDialog v-if="dialog === 'create'" @close="dialog = ''" @saved="saved"/>
-    <CounterpartyKindDialog v-if="dialog === 'edit' && selected" :item="selected" @close="dialog = ''" @saved="saved"/>
+    <CounterpartyKindDialog v-if="dialog === 'edit' && selected" :kind="selected.code" @close="dialog = ''" @saved="saved"/>
     <ConfirmDialog v-if="dialog === 'delete' && selected" :title="t('action.delete')" :action="remove"
-                   :message="t('counterpartyKind.deleteConfirm', {name: selected.name})" @close="dialog = ''" @done="dialog = ''"/>
+                   :message="t('counterpartyKind.deleteConfirm', {name: selected.name})" @close="dialog = ''" @done="removed"/>
   </div>
 </template>

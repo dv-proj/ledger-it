@@ -17,7 +17,7 @@ func wantPosting(t *testing.T, tx *ledgerv1.Transaction, acc, qty, value int64) 
 }
 
 func (b *books) cp(code, name string) int64 {
-	return must(b.dict.CreateCounterparty(b.ctx, &ledgerv1.CreateCounterpartyRequest{Code: code, Name: name, Kind: "person"})).Id
+	return must(b.dict.CreateCounterparty(b.ctx, &ledgerv1.CreateCounterpartyRequest{Code: code, Name: name, Kind: "Private person"})).Id
 }
 
 func opcp(date int32, cp int64) *ledgerv1.OpBase {

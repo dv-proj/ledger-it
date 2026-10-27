@@ -255,7 +255,7 @@ export interface Counterparty {
   code: string;
   /** Наименование. */
   name: string;
-  /** Код вида контрагента (справочник counterparty_kinds, по умолчанию: employer, bank, shop, person, broker, government, other). */
+  /** Вид контрагента — значение справочника видов (Dictionary.ListKinds, counterparty_kinds). */
   kind: string;
   /** false — деактивирован. */
   is_active: boolean;
@@ -337,26 +337,30 @@ export interface ListCounterpartiesResponse {
   items: Counterparty[];
 }
 
-/** CreateCounterpartyKindRequest — создание вида контрагента. */
-export interface CreateCounterpartyKindRequest {
-  /** Символьный код (обязательно, уникален). */
-  code: string;
-  /** Наименование (обязательно, уникально без учёта регистра). */
-  name: string;
+/** CounterpartyKind — вид контрагента: одно значение, оно же ключ. */
+export interface CounterpartyKind {
+  /** Значение вида (уникально без учёта регистра). */
+  kind: string;
 }
 
-/** UpdateCounterpartyKindRequest — изменение наименования вида контрагента. */
+/** CreateCounterpartyKindRequest — создание вида контрагента. */
+export interface CreateCounterpartyKindRequest {
+  /** Значение вида (обязательно, без пробелов по краям). */
+  kind: string;
+}
+
+/** UpdateCounterpartyKindRequest — переименование вида контрагента; контрагенты переходят на новое значение. */
 export interface UpdateCounterpartyKindRequest {
-  /** Код вида. */
-  code: string;
-  /** Новое наименование. */
-  name: string;
+  /** Текущее значение вида. */
+  kind: string;
+  /** Новое значение вида. */
+  new_kind: string;
 }
 
 /** DeleteCounterpartyKindRequest — удаление вида контрагента. */
 export interface DeleteCounterpartyKindRequest {
-  /** Код вида. */
-  code: string;
+  /** Значение вида. */
+  kind: string;
 }
 
 export const ListKindsRequest: MessageFns<ListKindsRequest> = {
@@ -1170,21 +1174,29 @@ export const ListCounterpartiesResponse: MessageFns<ListCounterpartiesResponse> 
   },
 };
 
+export const CounterpartyKind: MessageFns<CounterpartyKind> = {
+  fromJSON(object: any): CounterpartyKind {
+    return { kind: isSet(object.kind) ? globalThis.String(object.kind) : "" };
+  },
+
+  toJSON(message: CounterpartyKind): unknown {
+    const obj: any = {};
+    if (message.kind !== "") {
+      obj.kind = message.kind;
+    }
+    return obj;
+  },
+};
+
 export const CreateCounterpartyKindRequest: MessageFns<CreateCounterpartyKindRequest> = {
   fromJSON(object: any): CreateCounterpartyKindRequest {
-    return {
-      code: isSet(object.code) ? globalThis.String(object.code) : "",
-      name: isSet(object.name) ? globalThis.String(object.name) : "",
-    };
+    return { kind: isSet(object.kind) ? globalThis.String(object.kind) : "" };
   },
 
   toJSON(message: CreateCounterpartyKindRequest): unknown {
     const obj: any = {};
-    if (message.code !== "") {
-      obj.code = message.code;
-    }
-    if (message.name !== "") {
-      obj.name = message.name;
+    if (message.kind !== "") {
+      obj.kind = message.kind;
     }
     return obj;
   },
@@ -1193,18 +1205,22 @@ export const CreateCounterpartyKindRequest: MessageFns<CreateCounterpartyKindReq
 export const UpdateCounterpartyKindRequest: MessageFns<UpdateCounterpartyKindRequest> = {
   fromJSON(object: any): UpdateCounterpartyKindRequest {
     return {
-      code: isSet(object.code) ? globalThis.String(object.code) : "",
-      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      kind: isSet(object.kind) ? globalThis.String(object.kind) : "",
+      new_kind: isSet(object.newKind)
+        ? globalThis.String(object.newKind)
+        : isSet(object.new_kind)
+        ? globalThis.String(object.new_kind)
+        : "",
     };
   },
 
   toJSON(message: UpdateCounterpartyKindRequest): unknown {
     const obj: any = {};
-    if (message.code !== "") {
-      obj.code = message.code;
+    if (message.kind !== "") {
+      obj.kind = message.kind;
     }
-    if (message.name !== "") {
-      obj.name = message.name;
+    if (message.new_kind !== "") {
+      obj.newKind = message.new_kind;
     }
     return obj;
   },
@@ -1212,13 +1228,13 @@ export const UpdateCounterpartyKindRequest: MessageFns<UpdateCounterpartyKindReq
 
 export const DeleteCounterpartyKindRequest: MessageFns<DeleteCounterpartyKindRequest> = {
   fromJSON(object: any): DeleteCounterpartyKindRequest {
-    return { code: isSet(object.code) ? globalThis.String(object.code) : "" };
+    return { kind: isSet(object.kind) ? globalThis.String(object.kind) : "" };
   },
 
   toJSON(message: DeleteCounterpartyKindRequest): unknown {
     const obj: any = {};
-    if (message.code !== "") {
-      obj.code = message.code;
+    if (message.kind !== "") {
+      obj.kind = message.kind;
     }
     return obj;
   },
@@ -1350,21 +1366,21 @@ export const DictionaryServiceDefinition = {
       responseStream: false,
       options: {},
     },
-    /** CreateCounterpartyKind создаёт вид контрагента. Список видов — ListKinds(table = "counterparty_kinds"), по алфавиту наименования. */
+    /** CreateCounterpartyKind создаёт вид контрагента. Список видов — ListKinds(table = "counterparty_kinds": code = name = значение), по алфавиту. */
     createCounterpartyKind: {
       name: "CreateCounterpartyKind",
       requestType: CreateCounterpartyKindRequest as typeof CreateCounterpartyKindRequest,
       requestStream: false,
-      responseType: KindItem as typeof KindItem,
+      responseType: CounterpartyKind as typeof CounterpartyKind,
       responseStream: false,
       options: {},
     },
-    /** UpdateCounterpartyKind меняет наименование вида контрагента (код неизменяем). */
+    /** UpdateCounterpartyKind переименовывает вид контрагента (контрагенты переходят на новое значение). */
     updateCounterpartyKind: {
       name: "UpdateCounterpartyKind",
       requestType: UpdateCounterpartyKindRequest as typeof UpdateCounterpartyKindRequest,
       requestStream: false,
-      responseType: KindItem as typeof KindItem,
+      responseType: CounterpartyKind as typeof CounterpartyKind,
       responseStream: false,
       options: {},
     },

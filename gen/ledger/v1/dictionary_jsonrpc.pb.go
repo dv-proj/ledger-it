@@ -39,10 +39,10 @@ type DictionaryServiceServer interface {
 	GetCounterparty(context.Context, *GetCounterpartyRequest) (*Counterparty, error)
 	// ListCounterparties возвращает контрагентов по фильтру.
 	ListCounterparties(context.Context, *ListCounterpartiesRequest) (*ListCounterpartiesResponse, error)
-	// CreateCounterpartyKind создаёт вид контрагента. Список видов — ListKinds(table = "counterparty_kinds"), по алфавиту наименования.
-	CreateCounterpartyKind(context.Context, *CreateCounterpartyKindRequest) (*KindItem, error)
-	// UpdateCounterpartyKind меняет наименование вида контрагента (код неизменяем).
-	UpdateCounterpartyKind(context.Context, *UpdateCounterpartyKindRequest) (*KindItem, error)
+	// CreateCounterpartyKind создаёт вид контрагента. Список видов — ListKinds(table = "counterparty_kinds": code = name = значение), по алфавиту.
+	CreateCounterpartyKind(context.Context, *CreateCounterpartyKindRequest) (*CounterpartyKind, error)
+	// UpdateCounterpartyKind переименовывает вид контрагента (контрагенты переходят на новое значение).
+	UpdateCounterpartyKind(context.Context, *UpdateCounterpartyKindRequest) (*CounterpartyKind, error)
 	// DeleteCounterpartyKind удаляет вид контрагента; если вид используется контрагентами — CONFLICT.
 	DeleteCounterpartyKind(context.Context, *DeleteCounterpartyKindRequest) (*Empty, error)
 }
@@ -241,8 +241,8 @@ func (x *DictionaryServiceClient) ListCounterparties(ctx context.Context, in *Li
 }
 
 // CreateCounterpartyKind вызывает Dictionary.CreateCounterpartyKind.
-func (x *DictionaryServiceClient) CreateCounterpartyKind(ctx context.Context, in *CreateCounterpartyKindRequest) (*KindItem, error) {
-	out := new(KindItem)
+func (x *DictionaryServiceClient) CreateCounterpartyKind(ctx context.Context, in *CreateCounterpartyKindRequest) (*CounterpartyKind, error) {
+	out := new(CounterpartyKind)
 	if err := x.c.Call(ctx, "Dictionary.CreateCounterpartyKind", in, out); err != nil {
 		return nil, err
 	}
@@ -250,8 +250,8 @@ func (x *DictionaryServiceClient) CreateCounterpartyKind(ctx context.Context, in
 }
 
 // UpdateCounterpartyKind вызывает Dictionary.UpdateCounterpartyKind.
-func (x *DictionaryServiceClient) UpdateCounterpartyKind(ctx context.Context, in *UpdateCounterpartyKindRequest) (*KindItem, error) {
-	out := new(KindItem)
+func (x *DictionaryServiceClient) UpdateCounterpartyKind(ctx context.Context, in *UpdateCounterpartyKindRequest) (*CounterpartyKind, error) {
+	out := new(CounterpartyKind)
 	if err := x.c.Call(ctx, "Dictionary.UpdateCounterpartyKind", in, out); err != nil {
 		return nil, err
 	}

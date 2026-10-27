@@ -1291,7 +1291,7 @@ type Counterparty struct {
 	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
 	// Наименование.
 	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	// Код вида контрагента (справочник counterparty_kinds, по умолчанию: employer, bank, shop, person, broker, government, other).
+	// Вид контрагента — значение справочника видов (Dictionary.ListKinds, counterparty_kinds).
 	Kind string `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
 	// false — деактивирован.
 	IsActive bool `protobuf:"varint,5,opt,name=is_active,json=isActive,proto3" json:"is_active,omitempty"`
@@ -1775,20 +1775,64 @@ func (x *ListCounterpartiesResponse) GetItems() []*Counterparty {
 	return nil
 }
 
+// CounterpartyKind — вид контрагента: одно значение, оно же ключ.
+type CounterpartyKind struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Значение вида (уникально без учёта регистра).
+	Kind          string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CounterpartyKind) Reset() {
+	*x = CounterpartyKind{}
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CounterpartyKind) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CounterpartyKind) ProtoMessage() {}
+
+func (x *CounterpartyKind) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CounterpartyKind.ProtoReflect.Descriptor instead.
+func (*CounterpartyKind) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *CounterpartyKind) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
 // CreateCounterpartyKindRequest — создание вида контрагента.
 type CreateCounterpartyKindRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Символьный код (обязательно, уникален).
-	Code string `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
-	// Наименование (обязательно, уникально без учёта регистра).
-	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Значение вида (обязательно, без пробелов по краям).
+	Kind          string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateCounterpartyKindRequest) Reset() {
 	*x = CreateCounterpartyKindRequest{}
-	mi := &file_ledger_v1_dictionary_proto_msgTypes[25]
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1800,7 +1844,7 @@ func (x *CreateCounterpartyKindRequest) String() string {
 func (*CreateCounterpartyKindRequest) ProtoMessage() {}
 
 func (x *CreateCounterpartyKindRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_dictionary_proto_msgTypes[25]
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1813,37 +1857,30 @@ func (x *CreateCounterpartyKindRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCounterpartyKindRequest.ProtoReflect.Descriptor instead.
 func (*CreateCounterpartyKindRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{25}
+	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{26}
 }
 
-func (x *CreateCounterpartyKindRequest) GetCode() string {
+func (x *CreateCounterpartyKindRequest) GetKind() string {
 	if x != nil {
-		return x.Code
+		return x.Kind
 	}
 	return ""
 }
 
-func (x *CreateCounterpartyKindRequest) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-// UpdateCounterpartyKindRequest — изменение наименования вида контрагента.
+// UpdateCounterpartyKindRequest — переименование вида контрагента; контрагенты переходят на новое значение.
 type UpdateCounterpartyKindRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Код вида.
-	Code string `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
-	// Новое наименование.
-	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Текущее значение вида.
+	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// Новое значение вида.
+	NewKind       string `protobuf:"bytes,2,opt,name=new_kind,json=newKind,proto3" json:"new_kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateCounterpartyKindRequest) Reset() {
 	*x = UpdateCounterpartyKindRequest{}
-	mi := &file_ledger_v1_dictionary_proto_msgTypes[26]
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1855,7 +1892,7 @@ func (x *UpdateCounterpartyKindRequest) String() string {
 func (*UpdateCounterpartyKindRequest) ProtoMessage() {}
 
 func (x *UpdateCounterpartyKindRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_dictionary_proto_msgTypes[26]
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1868,19 +1905,19 @@ func (x *UpdateCounterpartyKindRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCounterpartyKindRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCounterpartyKindRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{26}
+	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{27}
 }
 
-func (x *UpdateCounterpartyKindRequest) GetCode() string {
+func (x *UpdateCounterpartyKindRequest) GetKind() string {
 	if x != nil {
-		return x.Code
+		return x.Kind
 	}
 	return ""
 }
 
-func (x *UpdateCounterpartyKindRequest) GetName() string {
+func (x *UpdateCounterpartyKindRequest) GetNewKind() string {
 	if x != nil {
-		return x.Name
+		return x.NewKind
 	}
 	return ""
 }
@@ -1888,15 +1925,15 @@ func (x *UpdateCounterpartyKindRequest) GetName() string {
 // DeleteCounterpartyKindRequest — удаление вида контрагента.
 type DeleteCounterpartyKindRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Код вида.
-	Code          string `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	// Значение вида.
+	Kind          string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DeleteCounterpartyKindRequest) Reset() {
 	*x = DeleteCounterpartyKindRequest{}
-	mi := &file_ledger_v1_dictionary_proto_msgTypes[27]
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1908,7 +1945,7 @@ func (x *DeleteCounterpartyKindRequest) String() string {
 func (*DeleteCounterpartyKindRequest) ProtoMessage() {}
 
 func (x *DeleteCounterpartyKindRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_dictionary_proto_msgTypes[27]
+	mi := &file_ledger_v1_dictionary_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1921,12 +1958,12 @@ func (x *DeleteCounterpartyKindRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCounterpartyKindRequest.ProtoReflect.Descriptor instead.
 func (*DeleteCounterpartyKindRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{27}
+	return file_ledger_v1_dictionary_proto_rawDescGZIP(), []int{28}
 }
 
-func (x *DeleteCounterpartyKindRequest) GetCode() string {
+func (x *DeleteCounterpartyKindRequest) GetKind() string {
 	if x != nil {
-		return x.Code
+		return x.Kind
 	}
 	return ""
 }
@@ -2088,15 +2125,16 @@ const file_ledger_v1_dictionary_proto_rawDesc = "" +
 	"\vactive_only\x18\x03 \x01(\bR\n" +
 	"activeOnly\"K\n" +
 	"\x1aListCounterpartiesResponse\x12-\n" +
-	"\x05items\x18\x01 \x03(\v2\x17.ledger.v1.CounterpartyR\x05items\"G\n" +
+	"\x05items\x18\x01 \x03(\v2\x17.ledger.v1.CounterpartyR\x05items\"&\n" +
+	"\x10CounterpartyKind\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\"3\n" +
 	"\x1dCreateCounterpartyKindRequest\x12\x12\n" +
-	"\x04code\x18\x01 \x01(\tR\x04code\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"G\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\"N\n" +
 	"\x1dUpdateCounterpartyKindRequest\x12\x12\n" +
-	"\x04code\x18\x01 \x01(\tR\x04code\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"3\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x19\n" +
+	"\bnew_kind\x18\x02 \x01(\tR\anewKind\"3\n" +
 	"\x1dDeleteCounterpartyKindRequest\x12\x12\n" +
-	"\x04code\x18\x01 \x01(\tR\x04code2\xd6\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind2\xe6\n" +
 	"\n" +
 	"\x11DictionaryService\x12F\n" +
 	"\tListKinds\x12\x1b.ledger.v1.ListKindsRequest\x1a\x1c.ledger.v1.ListKindsResponse\x12J\n" +
@@ -2111,9 +2149,9 @@ const file_ledger_v1_dictionary_proto_rawDesc = "" +
 	"\x12CreateCounterparty\x12$.ledger.v1.CreateCounterpartyRequest\x1a\x17.ledger.v1.Counterparty\x12a\n" +
 	"\x12UpdateCounterparty\x12$.ledger.v1.UpdateCounterpartyRequest\x1a%.ledger.v1.UpdateCounterpartyResponse\x12M\n" +
 	"\x0fGetCounterparty\x12!.ledger.v1.GetCounterpartyRequest\x1a\x17.ledger.v1.Counterparty\x12a\n" +
-	"\x12ListCounterparties\x12$.ledger.v1.ListCounterpartiesRequest\x1a%.ledger.v1.ListCounterpartiesResponse\x12W\n" +
-	"\x16CreateCounterpartyKind\x12(.ledger.v1.CreateCounterpartyKindRequest\x1a\x13.ledger.v1.KindItem\x12W\n" +
-	"\x16UpdateCounterpartyKind\x12(.ledger.v1.UpdateCounterpartyKindRequest\x1a\x13.ledger.v1.KindItem\x12T\n" +
+	"\x12ListCounterparties\x12$.ledger.v1.ListCounterpartiesRequest\x1a%.ledger.v1.ListCounterpartiesResponse\x12_\n" +
+	"\x16CreateCounterpartyKind\x12(.ledger.v1.CreateCounterpartyKindRequest\x1a\x1b.ledger.v1.CounterpartyKind\x12_\n" +
+	"\x16UpdateCounterpartyKind\x12(.ledger.v1.UpdateCounterpartyKindRequest\x1a\x1b.ledger.v1.CounterpartyKind\x12T\n" +
 	"\x16DeleteCounterpartyKind\x12(.ledger.v1.DeleteCounterpartyKindRequest\x1a\x10.ledger.v1.EmptyB5Z3github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1b\x06proto3"
 
 var (
@@ -2128,7 +2166,7 @@ func file_ledger_v1_dictionary_proto_rawDescGZIP() []byte {
 	return file_ledger_v1_dictionary_proto_rawDescData
 }
 
-var file_ledger_v1_dictionary_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_ledger_v1_dictionary_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_ledger_v1_dictionary_proto_goTypes = []any{
 	(*ListKindsRequest)(nil),              // 0: ledger.v1.ListKindsRequest
 	(*KindItem)(nil),                      // 1: ledger.v1.KindItem
@@ -2155,14 +2193,15 @@ var file_ledger_v1_dictionary_proto_goTypes = []any{
 	(*GetCounterpartyRequest)(nil),        // 22: ledger.v1.GetCounterpartyRequest
 	(*ListCounterpartiesRequest)(nil),     // 23: ledger.v1.ListCounterpartiesRequest
 	(*ListCounterpartiesResponse)(nil),    // 24: ledger.v1.ListCounterpartiesResponse
-	(*CreateCounterpartyKindRequest)(nil), // 25: ledger.v1.CreateCounterpartyKindRequest
-	(*UpdateCounterpartyKindRequest)(nil), // 26: ledger.v1.UpdateCounterpartyKindRequest
-	(*DeleteCounterpartyKindRequest)(nil), // 27: ledger.v1.DeleteCounterpartyKindRequest
-	nil,                                   // 28: ledger.v1.KindItem.ExtraEntry
-	(*Empty)(nil),                         // 29: ledger.v1.Empty
+	(*CounterpartyKind)(nil),              // 25: ledger.v1.CounterpartyKind
+	(*CreateCounterpartyKindRequest)(nil), // 26: ledger.v1.CreateCounterpartyKindRequest
+	(*UpdateCounterpartyKindRequest)(nil), // 27: ledger.v1.UpdateCounterpartyKindRequest
+	(*DeleteCounterpartyKindRequest)(nil), // 28: ledger.v1.DeleteCounterpartyKindRequest
+	nil,                                   // 29: ledger.v1.KindItem.ExtraEntry
+	(*Empty)(nil),                         // 30: ledger.v1.Empty
 }
 var file_ledger_v1_dictionary_proto_depIdxs = []int32{
-	28, // 0: ledger.v1.KindItem.extra:type_name -> ledger.v1.KindItem.ExtraEntry
+	29, // 0: ledger.v1.KindItem.extra:type_name -> ledger.v1.KindItem.ExtraEntry
 	1,  // 1: ledger.v1.ListKindsResponse.items:type_name -> ledger.v1.KindItem
 	4,  // 2: ledger.v1.UpdateCommodityResponse.commodity:type_name -> ledger.v1.Commodity
 	3,  // 3: ledger.v1.UpdateCommodityResponse.regenerated_accounts:type_name -> ledger.v1.RegeneratedAccount
@@ -2186,9 +2225,9 @@ var file_ledger_v1_dictionary_proto_depIdxs = []int32{
 	20, // 21: ledger.v1.DictionaryService.UpdateCounterparty:input_type -> ledger.v1.UpdateCounterpartyRequest
 	22, // 22: ledger.v1.DictionaryService.GetCounterparty:input_type -> ledger.v1.GetCounterpartyRequest
 	23, // 23: ledger.v1.DictionaryService.ListCounterparties:input_type -> ledger.v1.ListCounterpartiesRequest
-	25, // 24: ledger.v1.DictionaryService.CreateCounterpartyKind:input_type -> ledger.v1.CreateCounterpartyKindRequest
-	26, // 25: ledger.v1.DictionaryService.UpdateCounterpartyKind:input_type -> ledger.v1.UpdateCounterpartyKindRequest
-	27, // 26: ledger.v1.DictionaryService.DeleteCounterpartyKind:input_type -> ledger.v1.DeleteCounterpartyKindRequest
+	26, // 24: ledger.v1.DictionaryService.CreateCounterpartyKind:input_type -> ledger.v1.CreateCounterpartyKindRequest
+	27, // 25: ledger.v1.DictionaryService.UpdateCounterpartyKind:input_type -> ledger.v1.UpdateCounterpartyKindRequest
+	28, // 26: ledger.v1.DictionaryService.DeleteCounterpartyKind:input_type -> ledger.v1.DeleteCounterpartyKindRequest
 	2,  // 27: ledger.v1.DictionaryService.ListKinds:output_type -> ledger.v1.ListKindsResponse
 	4,  // 28: ledger.v1.DictionaryService.CreateCommodity:output_type -> ledger.v1.Commodity
 	7,  // 29: ledger.v1.DictionaryService.UpdateCommodity:output_type -> ledger.v1.UpdateCommodityResponse
@@ -2202,9 +2241,9 @@ var file_ledger_v1_dictionary_proto_depIdxs = []int32{
 	21, // 37: ledger.v1.DictionaryService.UpdateCounterparty:output_type -> ledger.v1.UpdateCounterpartyResponse
 	18, // 38: ledger.v1.DictionaryService.GetCounterparty:output_type -> ledger.v1.Counterparty
 	24, // 39: ledger.v1.DictionaryService.ListCounterparties:output_type -> ledger.v1.ListCounterpartiesResponse
-	1,  // 40: ledger.v1.DictionaryService.CreateCounterpartyKind:output_type -> ledger.v1.KindItem
-	1,  // 41: ledger.v1.DictionaryService.UpdateCounterpartyKind:output_type -> ledger.v1.KindItem
-	29, // 42: ledger.v1.DictionaryService.DeleteCounterpartyKind:output_type -> ledger.v1.Empty
+	25, // 40: ledger.v1.DictionaryService.CreateCounterpartyKind:output_type -> ledger.v1.CounterpartyKind
+	25, // 41: ledger.v1.DictionaryService.UpdateCounterpartyKind:output_type -> ledger.v1.CounterpartyKind
+	30, // 42: ledger.v1.DictionaryService.DeleteCounterpartyKind:output_type -> ledger.v1.Empty
 	27, // [27:43] is the sub-list for method output_type
 	11, // [11:27] is the sub-list for method input_type
 	11, // [11:11] is the sub-list for extension type_name
@@ -2227,7 +2266,7 @@ func file_ledger_v1_dictionary_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ledger_v1_dictionary_proto_rawDesc), len(file_ledger_v1_dictionary_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   29,
+			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

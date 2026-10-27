@@ -159,6 +159,12 @@ func applyMigration(ctx context.Context, db *sql.DB, m migration) error {
 		return err
 	}
 	defer conn.Close()
+	// внешние ключи на время миграции отключаются (пересоздание таблиц); PRAGMA действует только вне транзакции,
+	// целостность проверяет foreign_key_check перед COMMIT
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+		return err
+	}
+	defer func() { _, _ = conn.ExecContext(context.WithoutCancel(ctx), "PRAGMA foreign_keys = ON") }()
 	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
 		return err
 	}

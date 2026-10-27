@@ -63,3 +63,50 @@ func TestOpenNotSQLite(t *testing.T) {
 		t.Fatal("file changed by refused Open")
 	}
 }
+
+// Миграция 0002 переносит виды контрагентов на одно значение: контрагенты, ссылки на них и счётчик id сохраняются.
+func TestMigrateCounterpartyKindsSingleColumn(t *testing.T) {
+	ctx := context.Background()
+	db, err := openMemoryRaw(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = MigrateTo(ctx, db, 1); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `INSERT INTO counterparty_kinds (kind, name, sort_order) VALUES ('bank', 'Банк', 2), ('person', 'Частное лицо', 4)`)
+	mustExec(t, db, `INSERT INTO counterparties (code, name, kind, created_at, updated_at) VALUES ('SBER', 'Сбер', 'bank', 1, 1), ('IVAN', 'Иван', 'person', 1, 1)`)
+	mustExec(t, db, `DELETE FROM counterparties WHERE code = 'IVAN'`) // счётчик id должен остаться 2
+	if err = Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	var kind string
+	if err = db.QueryRow(`SELECT kind FROM counterparties WHERE code = 'SBER'`).Scan(&kind); err != nil || kind != "Банк" {
+		t.Fatalf("counterparty kind = %q, err %v", kind, err)
+	}
+	var n int
+	_ = db.QueryRow(`SELECT count(*) FROM pragma_table_info('counterparty_kinds')`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("counterparty_kinds has %d columns; want 1", n)
+	}
+	_ = db.QueryRow(`SELECT count(*) FROM counterparty_kinds WHERE kind IN ('Банк', 'Частное лицо')`).Scan(&n)
+	if n != 2 {
+		t.Fatalf("kinds not carried over: %d", n)
+	}
+	mustExec(t, db, `INSERT INTO counterparties (code, name, kind, created_at, updated_at) VALUES ('NEW', 'Новый', 'Банк', 1, 1)`)
+	var id int
+	_ = db.QueryRow(`SELECT id FROM counterparties WHERE code = 'NEW'`).Scan(&id)
+	if id != 3 {
+		t.Fatalf("id = %d; AUTOINCREMENT counter lost (want 3)", id)
+	}
+	// переименование вида переносится на контрагентов; внешний ключ включён обратно
+	mustExec(t, db, `UPDATE counterparty_kinds SET kind = 'Банки' WHERE kind = 'Банк'`)
+	_ = db.QueryRow(`SELECT count(*) FROM counterparties WHERE kind = 'Банки'`).Scan(&n)
+	if n != 2 {
+		t.Fatalf("rename not cascaded: %d", n)
+	}
+	if _, err = db.Exec(`INSERT INTO counterparties (code, name, kind, created_at, updated_at) VALUES ('BAD', 'Bad', 'нет такого', 1, 1)`); err == nil {
+		t.Fatal("foreign key not enforced after migration")
+	}
+}

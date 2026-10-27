@@ -7,83 +7,85 @@ import (
 	ledgerv1 "github.com/dv-proj/ledger-it/gen/ledger/v1"
 )
 
-// kindNames читает виды контрагентов через Dictionary.ListKinds (порядок — по алфавиту наименования).
-func (e *env) kindNames() ([]string, map[string]string) {
+// kindList читает виды контрагентов через Dictionary.ListKinds (по алфавиту).
+func (e *env) kindList() []string {
 	e.t.Helper()
-	res := must(e.dict.ListKinds(e.ctx, &ledgerv1.ListKindsRequest{Table: "counterparty_kinds"}))
-	var names []string
-	byCode := map[string]string{}
-	for _, it := range res.Items {
-		names = append(names, it.Name)
-		byCode[it.Code] = it.Name
+	var res []string
+	for _, it := range must(e.dict.ListKinds(e.ctx, &ledgerv1.ListKindsRequest{Table: "counterparty_kinds"})).Items {
+		if it.Code != it.Name {
+			e.t.Fatalf("kind %q != name %q", it.Code, it.Name)
+		}
+		res = append(res, it.Name)
 	}
-	return names, byCode
+	return res
 }
 
-// CRUD видов контрагентов: создание, чтение (по алфавиту), изменение наименования, удаление, защита использованных.
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// CRUD видов контрагентов: создание, чтение (по алфавиту), переименование с переносом на контрагентов,
+// удаление и защита используемых.
 func TestCounterpartyKindsCRUD(t *testing.T) {
 	e := newDemoEnv(t)
-	names0, _ := e.kindNames()
-	if len(names0) != 7 {
-		t.Fatalf("default kinds: %v", names0)
+	if k := e.kindList(); len(k) != 7 {
+		t.Fatalf("default kinds: %v", k)
 	}
 
 	// Create + Read: новый вид в списке, список по алфавиту
-	k := must(e.dict.CreateCounterpartyKind(e.ctx, &ledgerv1.CreateCounterpartyKindRequest{Code: "ngo", Name: "Aid fund"}))
-	if k.Code != "ngo" || k.Name != "Aid fund" {
-		t.Fatalf("created %+v", k)
+	must(e.dict.CreateCounterpartyKind(e.ctx, &ledgerv1.CreateCounterpartyKindRequest{Kind: "Aid fund"}))
+	list := e.kindList()
+	if len(list) != 8 || !contains(list, "Aid fund") {
+		t.Fatalf("after create: %v", list)
 	}
-	names, byCode := e.kindNames()
-	if len(names) != 8 || byCode["ngo"] != "Aid fund" {
-		t.Fatalf("after create: %v", names)
-	}
-	for i := 1; i < len(names); i++ {
-		if strings.ToLower(names[i-1]) > strings.ToLower(names[i]) {
-			t.Errorf("not alphabetical: %v", names)
+	for i := 1; i < len(list); i++ {
+		if strings.ToLower(list[i-1]) > strings.ToLower(list[i]) {
+			t.Errorf("not alphabetical: %v", list)
 		}
 	}
 
-	// дубликаты: код и наименование (без учёта регистра)
-	_, err := e.dict.CreateCounterpartyKind(e.ctx, &ledgerv1.CreateCounterpartyKindRequest{Code: "ngo", Name: "Other"})
+	// дубликат (без учёта регистра) и пустое/некрасивое значение
+	_, err := e.dict.CreateCounterpartyKind(e.ctx, &ledgerv1.CreateCounterpartyKindRequest{Kind: "aid FUND"})
 	wantErr(t, err, "CONFLICT")
-	_, err = e.dict.CreateCounterpartyKind(e.ctx, &ledgerv1.CreateCounterpartyKindRequest{Code: "ngo2", Name: "aid FUND"})
-	wantErr(t, err, "CONFLICT")
-	// валидация
-	_, err = e.dict.CreateCounterpartyKind(e.ctx, &ledgerv1.CreateCounterpartyKindRequest{Code: "x", Name: " "})
+	_, err = e.dict.CreateCounterpartyKind(e.ctx, &ledgerv1.CreateCounterpartyKindRequest{Kind: " "})
 	wantErr(t, err, "VALIDATION")
-	_, err = e.dict.CreateCounterpartyKind(e.ctx, &ledgerv1.CreateCounterpartyKindRequest{Code: "", Name: "Empty code"})
-	wantErr(t, err, "INVALID_CODE")
+	_, err = e.dict.CreateCounterpartyKind(e.ctx, &ledgerv1.CreateCounterpartyKindRequest{Kind: " padded "})
+	wantErr(t, err, "VALIDATION")
 
-	// Update: наименование меняется, код нет; несуществующий — NOT_FOUND; занятое наименование — CONFLICT
-	k = must(e.dict.UpdateCounterpartyKind(e.ctx, &ledgerv1.UpdateCounterpartyKindRequest{Code: "ngo", Name: "Zeta fund"}))
-	if k.Name != "Zeta fund" {
-		t.Fatalf("updated %+v", k)
+	// Update: переименование переносится на контрагентов
+	cp := must(e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "FUND1", Name: "Fund 1", Kind: "Aid fund"}))
+	must(e.dict.UpdateCounterpartyKind(e.ctx, &ledgerv1.UpdateCounterpartyKindRequest{Kind: "Aid fund", NewKind: "Zeta fund"}))
+	list = e.kindList()
+	if contains(list, "Aid fund") || !contains(list, "Zeta fund") {
+		t.Fatalf("not renamed: %v", list)
 	}
-	if _, byCode = e.kindNames(); byCode["ngo"] != "Zeta fund" {
-		t.Fatalf("not renamed: %v", byCode)
+	if got := must(e.dict.GetCounterparty(e.ctx, &ledgerv1.GetCounterpartyRequest{Id: cp.Id})).Kind; got != "Zeta fund" {
+		t.Fatalf("counterparty kind %q", got)
 	}
-	_, err = e.dict.UpdateCounterpartyKind(e.ctx, &ledgerv1.UpdateCounterpartyKindRequest{Code: "nope", Name: "X"})
+	_, err = e.dict.UpdateCounterpartyKind(e.ctx, &ledgerv1.UpdateCounterpartyKindRequest{Kind: "nope", NewKind: "X"})
 	wantErr(t, err, "NOT_FOUND")
-	_, err = e.dict.UpdateCounterpartyKind(e.ctx, &ledgerv1.UpdateCounterpartyKindRequest{Code: "ngo", Name: byCode["bank"]})
+	_, err = e.dict.UpdateCounterpartyKind(e.ctx, &ledgerv1.UpdateCounterpartyKindRequest{Kind: "Zeta fund", NewKind: "bank"})
 	wantErr(t, err, "CONFLICT")
+	// смена регистра собственного значения допустима
+	must(e.dict.UpdateCounterpartyKind(e.ctx, &ledgerv1.UpdateCounterpartyKindRequest{Kind: "Zeta fund", NewKind: "ZETA FUND"}))
 
 	// использованный вид удалить нельзя, после освобождения — можно
-	cp := must(e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "FUND1", Name: "Fund 1", Kind: "ngo"}))
-	_, err = e.dict.DeleteCounterpartyKind(e.ctx, &ledgerv1.DeleteCounterpartyKindRequest{Code: "ngo"})
+	_, err = e.dict.DeleteCounterpartyKind(e.ctx, &ledgerv1.DeleteCounterpartyKindRequest{Kind: "ZETA FUND"})
 	wantErr(t, err, "CONFLICT")
-	kind := "other"
-	must(e.dict.UpdateCounterparty(e.ctx, &ledgerv1.UpdateCounterpartyRequest{Id: cp.Id, Kind: &kind}))
-
-	// Delete
-	must(e.dict.DeleteCounterpartyKind(e.ctx, &ledgerv1.DeleteCounterpartyKindRequest{Code: "ngo"}))
-	if names, _ = e.kindNames(); len(names) != 7 {
-		t.Fatalf("after delete: %v", names)
+	other := "Other"
+	must(e.dict.UpdateCounterparty(e.ctx, &ledgerv1.UpdateCounterpartyRequest{Id: cp.Id, Kind: &other}))
+	must(e.dict.DeleteCounterpartyKind(e.ctx, &ledgerv1.DeleteCounterpartyKindRequest{Kind: "ZETA FUND"}))
+	if list = e.kindList(); len(list) != 7 {
+		t.Fatalf("after delete: %v", list)
 	}
-	_, err = e.dict.DeleteCounterpartyKind(e.ctx, &ledgerv1.DeleteCounterpartyKindRequest{Code: "ngo"})
+	_, err = e.dict.DeleteCounterpartyKind(e.ctx, &ledgerv1.DeleteCounterpartyKindRequest{Kind: "ZETA FUND"})
 	wantErr(t, err, "NOT_FOUND")
-	// контрагента с удалённым видом создать нельзя
-	_, err = e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "F2", Name: "F2", Kind: "ngo"})
+	// контрагента с несуществующим видом создать нельзя
+	_, err = e.dict.CreateCounterparty(e.ctx, &ledgerv1.CreateCounterpartyRequest{Code: "F2", Name: "F2", Kind: "ZETA FUND"})
 	wantErr(t, err, "VALIDATION")
-	// встроенный вид без контрагентов тоже удаляется (логика кода на значения не завязана)
-	must(e.dict.DeleteCounterpartyKind(e.ctx, &ledgerv1.DeleteCounterpartyKindRequest{Code: "government"}))
 }

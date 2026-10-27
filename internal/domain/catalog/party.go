@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"strings"
 	"context"
 
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
@@ -207,54 +208,30 @@ type CounterpartyRepository interface {
 	List(ctx context.Context, f CounterpartyFilter) ([]*Counterparty, error)
 }
 
-// CounterpartyKind — вид контрагента (редактируемый справочник: код и наименование).
-type CounterpartyKind struct {
-	code shared.CounterpartyKind
-	name shared.Name
-}
-
-// CounterpartyKindSnapshot — состояние вида контрагента как значения.
-type CounterpartyKindSnapshot struct {
-	Code shared.CounterpartyKind
-	Name shared.Name
-}
-
-// RestoreCounterpartyKind восстанавливает агрегат из хранилища.
-func RestoreCounterpartyKind(s CounterpartyKindSnapshot) *CounterpartyKind {
-	return &CounterpartyKind{s.Code, s.Name}
-}
-
-// Snapshot возвращает состояние.
-func (k *CounterpartyKind) Snapshot() CounterpartyKindSnapshot {
-	return CounterpartyKindSnapshot{k.code, k.name}
-}
+// CounterpartyKind — вид контрагента (редактируемый справочник из одного значения: оно же ключ).
+type CounterpartyKind struct{ kind shared.CounterpartyKind }
 
 // NewCounterpartyKind создаёт вид контрагента.
-func NewCounterpartyKind(code shared.Code, name shared.Name) (*CounterpartyKind, error) {
-	if _, err := shared.NewCode(string(code)); err != nil {
+func NewCounterpartyKind(kind shared.CounterpartyKind) (*CounterpartyKind, error) {
+	if err := requireText("kind", string(kind)); err != nil {
 		return nil, err
 	}
-	if err := requireText("name", string(name)); err != nil {
-		return nil, err
+	if kind != shared.CounterpartyKind(strings.TrimSpace(string(kind))) {
+		return nil, shared.Validation("kind", "must not have leading or trailing spaces")
 	}
-	return &CounterpartyKind{shared.CounterpartyKind(code), name}, nil
+	return &CounterpartyKind{kind}, nil
 }
 
-// Rename меняет наименование (код неизменяем: на него ссылаются контрагенты).
-func (k *CounterpartyKind) Rename(name shared.Name) error {
-	if err := requireText("name", string(name)); err != nil {
-		return err
-	}
-	k.name = name
-	return nil
-}
+// Value возвращает значение вида.
+func (k *CounterpartyKind) Value() shared.CounterpartyKind { return k.kind }
 
 // CounterpartyKindRepository — репозиторий видов контрагентов.
 type CounterpartyKindRepository interface {
 	Insert(ctx context.Context, k *CounterpartyKind) error
-	Save(ctx context.Context, k *CounterpartyKind) error
-	Delete(ctx context.Context, code shared.CounterpartyKind) error
-	Get(ctx context.Context, code shared.CounterpartyKind) (*CounterpartyKind, error)
-	// List возвращает виды по алфавиту наименования.
-	List(ctx context.Context) ([]*CounterpartyKind, error)
+	// Rename меняет значение вида; контрагенты переходят на новое значение (ON UPDATE CASCADE).
+	Rename(ctx context.Context, old, next shared.CounterpartyKind) error
+	Delete(ctx context.Context, kind shared.CounterpartyKind) error
+	Exists(ctx context.Context, kind shared.CounterpartyKind) (bool, error)
+	// List возвращает виды по алфавиту.
+	List(ctx context.Context) ([]shared.CounterpartyKind, error)
 }

@@ -119,6 +119,9 @@ func (b *builder) commodity(code string, n named, kind, unit string, scale int32
 	return m.Id
 }
 
+// kindName — название вида контрагента по умолчанию на языке данных.
+func (b *builder) kindName(key string) string { return datatext.For(b.lang).Names["counterparty_kinds/"+key] }
+
 func (b *builder) counterparty(code string, n named, kind string) int64 {
 	if b.err != nil {
 		return 0
@@ -175,10 +178,10 @@ func (b *builder) run() {
 		return
 	}
 	i.Home = wh.Id
-	i.Employer = b.counterparty("EMPLOYER", b.t.Employer, "employer")
-	i.Sber = b.counterparty("SBER", b.t.Sber, "bank")
-	i.Pyaterochka = b.counterparty("PYATEROCHKA", b.t.Shop, "shop")
-	i.Ivan = b.counterparty("IVAN", b.t.Ivan, "person")
+	i.Employer = b.counterparty("EMPLOYER", b.t.Employer, b.kindName("employer"))
+	i.Sber = b.counterparty("SBER", b.t.Sber, b.kindName("bank"))
+	i.Pyaterochka = b.counterparty("PYATEROCHKA", b.t.Shop, b.kindName("shop"))
+	i.Ivan = b.counterparty("IVAN", b.t.Ivan, b.kindName("person"))
 	i.Card = b.account(datatext.For(b.lang).ChartPath("ASSET|MONEY"), "CARD", b.t.Card, "asset", "bank", 1, 0)
 	i.CashUSD = b.account(datatext.For(b.lang).ChartPath("ASSET|MONEY"), "CASH_USD", b.t.CashUSD, "asset", "cash", i.USD, 0)
 	i.Car = b.account(datatext.For(b.lang).ChartPath("LIAB|LOANS"), "CAR", b.t.Car, "liability", "loan", 1, i.Sber)

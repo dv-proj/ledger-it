@@ -191,85 +191,84 @@ func (c *Catalog) UpdateCounterparty(ctx context.Context, id shared.Counterparty
 }
 
 // CreateCounterpartyKind создаёт вид контрагента.
-func (c *Catalog) CreateCounterpartyKind(ctx context.Context, code shared.Code, name shared.Name) (catalog.CounterpartyKindSnapshot, error) {
-	var res catalog.CounterpartyKindSnapshot
+func (c *Catalog) CreateCounterpartyKind(ctx context.Context, kind shared.CounterpartyKind) (shared.CounterpartyKind, error) {
 	err := c.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
 		if _, err := app.RequireInit(ctx, r); err != nil {
 			return err
 		}
-		k, err := catalog.NewCounterpartyKind(code, name)
+		k, err := catalog.NewCounterpartyKind(kind)
 		if err != nil {
 			return err
 		}
-		if err := requireUniqueKindName(ctx, r, k); err != nil {
+		if err := requireFreeKind(ctx, r, "", kind); err != nil {
 			return err
 		}
-		if err := r.CounterpartyKinds().Insert(ctx, k); err != nil {
-			return err
-		}
-		res = k.Snapshot()
-		return nil
+		return r.CounterpartyKinds().Insert(ctx, k)
 	})
-	return res, err
+	return kind, err
 }
 
-// UpdateCounterpartyKind меняет наименование вида контрагента.
-func (c *Catalog) UpdateCounterpartyKind(ctx context.Context, code shared.CounterpartyKind, name shared.Name) (catalog.CounterpartyKindSnapshot, error) {
-	var res catalog.CounterpartyKindSnapshot
+// RenameCounterpartyKind меняет значение вида контрагента; контрагенты этого вида переходят на новое значение.
+func (c *Catalog) RenameCounterpartyKind(ctx context.Context, old, next shared.CounterpartyKind) (shared.CounterpartyKind, error) {
 	err := c.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
 		if _, err := app.RequireInit(ctx, r); err != nil {
 			return err
 		}
-		k, err := r.CounterpartyKinds().Get(ctx, code)
+		if err := requireKind(ctx, r, old); err != nil {
+			return err
+		}
+		k, err := catalog.NewCounterpartyKind(next)
 		if err != nil {
 			return err
 		}
-		if err := k.Rename(name); err != nil {
+		if err := requireFreeKind(ctx, r, old, next); err != nil {
 			return err
 		}
-		if err := requireUniqueKindName(ctx, r, k); err != nil {
-			return err
-		}
-		if err := r.CounterpartyKinds().Save(ctx, k); err != nil {
-			return err
-		}
-		res = k.Snapshot()
-		return nil
+		return r.CounterpartyKinds().Rename(ctx, old, k.Value())
 	})
-	return res, err
+	return next, err
 }
 
 // DeleteCounterpartyKind удаляет вид контрагента, если ни один контрагент его не использует (иначе CONFLICT).
-func (c *Catalog) DeleteCounterpartyKind(ctx context.Context, code shared.CounterpartyKind) error {
+func (c *Catalog) DeleteCounterpartyKind(ctx context.Context, kind shared.CounterpartyKind) error {
 	return c.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
 		if _, err := app.RequireInit(ctx, r); err != nil {
 			return err
 		}
-		if _, err := r.CounterpartyKinds().Get(ctx, code); err != nil {
+		if err := requireKind(ctx, r, kind); err != nil {
 			return err
 		}
-		used, err := r.Counterparties().List(ctx, catalog.CounterpartyFilter{Kind: code})
+		used, err := r.Counterparties().List(ctx, catalog.CounterpartyFilter{Kind: kind})
 		if err != nil {
 			return err
 		}
 		if len(used) > 0 {
-			return shared.Conflict("counterparty kind %s is used by %d counterparties", code, len(used)).With("reason", "KIND_IN_USE")
+			return shared.Conflict("counterparty kind %s is used by %d counterparties", kind, len(used)).With("reason", "KIND_IN_USE")
 		}
-		return r.CounterpartyKinds().Delete(ctx, code)
+		return r.CounterpartyKinds().Delete(ctx, kind)
 	})
 }
 
-// requireUniqueKindName запрещает два вида с одинаковым наименованием (без учёта регистра).
-func requireUniqueKindName(ctx context.Context, r app.Repositories, k *catalog.CounterpartyKind) error {
+func requireKind(ctx context.Context, r app.Repositories, kind shared.CounterpartyKind) error {
+	ok, err := r.CounterpartyKinds().Exists(ctx, kind)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return shared.NotFound("counterparty kind", string(kind))
+	}
+	return nil
+}
+
+// requireFreeKind запрещает два вида с одинаковым значением (без учёта регистра); except — переименовываемый вид.
+func requireFreeKind(ctx context.Context, r app.Repositories, except, kind shared.CounterpartyKind) error {
 	all, err := r.CounterpartyKinds().List(ctx)
 	if err != nil {
 		return err
 	}
-	me := k.Snapshot()
 	for _, o := range all {
-		s := o.Snapshot()
-		if s.Code != me.Code && strings.EqualFold(string(s.Name), string(me.Name)) {
-			return shared.Conflict("counterparty kind name %q already exists", me.Name).With("constraint", "counterparty_kinds.name")
+		if o != except && strings.EqualFold(string(o), string(kind)) {
+			return shared.Conflict("counterparty kind %q already exists", kind).With("constraint", "counterparty_kinds.kind")
 		}
 	}
 	return nil

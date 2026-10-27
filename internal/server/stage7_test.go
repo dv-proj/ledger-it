@@ -119,7 +119,7 @@ func TestStage7ByCounterpartyAndNetWorthDemoDB(t *testing.T) {
 	if r := must(e.rep.ByCounterparty(e.ctx, &ledgerv1.ByCounterpartyRequest{CounterpartyId: employer})).Rows; len(r) != 2 {
 		t.Fatalf("filter by id %+v", r)
 	}
-	if r := must(e.rep.ByCounterparty(e.ctx, &ledgerv1.ByCounterpartyRequest{Kind: "employer"})).Rows; len(r) != 2 {
+	if r := must(e.rep.ByCounterparty(e.ctx, &ledgerv1.ByCounterpartyRequest{Kind: "Employer"})).Rows; len(r) != 2 {
 		t.Fatalf("filter by kind %+v", r)
 	}
 	if r := must(e.rep.ByCounterparty(e.ctx, &ledgerv1.ByCounterpartyRequest{CounterpartyId: employer, DateFrom: 20261002})).Rows; len(r) != 0 {
