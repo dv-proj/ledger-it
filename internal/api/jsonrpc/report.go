@@ -63,22 +63,81 @@ func (s *Report) AccountLedger(ctx context.Context, req *ledgerv1.AccountLedgerR
 	})
 }
 
-// TrialBalance — этап 7.
-func (s *Report) TrialBalance(context.Context, *ledgerv1.TrialBalanceRequest) (*ledgerv1.TrialBalanceResponse, error) {
-	return nil, notImplemented("Report.TrialBalance")
+// TrialBalance — ОСВ за период.
+func (s *Report) TrialBalance(ctx context.Context, req *ledgerv1.TrialBalanceRequest) (*ledgerv1.TrialBalanceResponse, error) {
+	f := app.TrialBalanceFilter{RollupGroups: req.GetRollupGroups(), IncludeClosing: req.GetIncludeClosing()}
+	var err error
+	if f.From, err = dateOf("date_from", req.GetDateFrom()); err != nil {
+		return nil, mapErr(err)
+	}
+	if f.To, err = dateOf("date_to", req.GetDateTo()); err != nil {
+		return nil, mapErr(err)
+	}
+	tb, err := s.qry.TrialBalance(ctx, f)
+	return call(tb, err, func(tb app.TrialBalance) *ledgerv1.TrialBalanceResponse {
+		return &ledgerv1.TrialBalanceResponse{
+			Rows: mapSlice(tb.Rows, func(r app.TrialBalanceRow) *ledgerv1.TrialBalanceRow {
+				return &ledgerv1.TrialBalanceRow{AccountId: int64(r.AccountID), FullCode: string(r.FullCode), DisplayCode: string(r.DisplayCode),
+					Depth: r.Depth, IsGroup: r.IsGroup, OpeningQty: int64(r.OpeningQty), OpeningValue: int64(r.OpeningValue),
+					DebitQty: int64(r.DebitQty), DebitValue: int64(r.DebitValue), CreditQty: int64(r.CreditQty), CreditValue: int64(r.CreditValue),
+					ClosingQty: int64(r.ClosingQty), ClosingValue: int64(r.ClosingValue)}
+			}),
+			TotalOpeningValue: int64(tb.TotalOpening), TotalDebitValue: int64(tb.TotalDebit),
+			TotalCreditValue: int64(tb.TotalCredit), TotalClosingValue: int64(tb.TotalClosing)}
+	})
 }
 
-// IncomeExpense — этап 7.
-func (s *Report) IncomeExpense(context.Context, *ledgerv1.IncomeExpenseRequest) (*ledgerv1.IncomeExpenseResponse, error) {
-	return nil, notImplemented("Report.IncomeExpense")
+// IncomeExpense — обороты доходов и расходов без closing, результат.
+func (s *Report) IncomeExpense(ctx context.Context, req *ledgerv1.IncomeExpenseRequest) (*ledgerv1.IncomeExpenseResponse, error) {
+	f := app.IncomeExpenseFilter{RollupGroups: req.GetRollupGroups()}
+	var err error
+	if f.From, err = dateOf("date_from", req.GetDateFrom()); err != nil {
+		return nil, mapErr(err)
+	}
+	if f.To, err = dateOf("date_to", req.GetDateTo()); err != nil {
+		return nil, mapErr(err)
+	}
+	ie, err := s.qry.IncomeExpense(ctx, f)
+	return call(ie, err, func(ie app.IncomeExpense) *ledgerv1.IncomeExpenseResponse {
+		return &ledgerv1.IncomeExpenseResponse{
+			Rows: mapSlice(ie.Rows, func(r app.IncomeExpenseRow) *ledgerv1.IncomeExpenseRow {
+				return &ledgerv1.IncomeExpenseRow{AccountId: int64(r.AccountID), FullCode: string(r.FullCode), DisplayCode: string(r.DisplayCode),
+					Depth: r.Depth, IsGroup: r.IsGroup, Type: string(r.Type), Value: int64(r.Value)}
+			}),
+			TotalIncome: int64(ie.TotalIncome), TotalExpense: int64(ie.TotalExpense), Result: int64(ie.Result)}
+	})
 }
 
-// ByCounterparty — этап 7.
-func (s *Report) ByCounterparty(context.Context, *ledgerv1.ByCounterpartyRequest) (*ledgerv1.ByCounterpartyResponse, error) {
-	return nil, notImplemented("Report.ByCounterparty")
+// ByCounterparty — обороты по контрагентам.
+func (s *Report) ByCounterparty(ctx context.Context, req *ledgerv1.ByCounterpartyRequest) (*ledgerv1.ByCounterpartyResponse, error) {
+	f := app.CounterpartyFilter{Kind: shared.CounterpartyKind(req.GetKind())}
+	var err error
+	if f.From, err = dateOf("date_from", req.GetDateFrom()); err != nil {
+		return nil, mapErr(err)
+	}
+	if f.To, err = dateOf("date_to", req.GetDateTo()); err != nil {
+		return nil, mapErr(err)
+	}
+	if f.CounterpartyID, err = id[shared.CounterpartyID]("counterparty_id", req.GetCounterpartyId()); err != nil {
+		return nil, mapErr(err)
+	}
+	rows, err := s.qry.ByCounterparty(ctx, f)
+	return call(rows, err, func(rs []app.CounterpartyRow) *ledgerv1.ByCounterpartyResponse {
+		return &ledgerv1.ByCounterpartyResponse{Rows: mapSlice(rs, func(r app.CounterpartyRow) *ledgerv1.ByCounterpartyRow {
+			return &ledgerv1.ByCounterpartyRow{CounterpartyId: int64(r.CounterpartyID), AccountId: int64(r.AccountID),
+				DebitValue: int64(r.DebitValue), CreditValue: int64(r.CreditValue)}
+		})}
+	})
 }
 
-// NetWorth — этап 7.
-func (s *Report) NetWorth(context.Context, *ledgerv1.NetWorthRequest) (*ledgerv1.NetWorthResponse, error) {
-	return nil, notImplemented("Report.NetWorth")
+// NetWorth — чистая стоимость (балансовая или по последним ценам).
+func (s *Report) NetWorth(ctx context.Context, req *ledgerv1.NetWorthRequest) (*ledgerv1.NetWorthResponse, error) {
+	asOf, err := dateOf("as_of", req.GetAsOf())
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	nw, err := s.qry.NetWorth(ctx, asOf, req.GetAtMarket())
+	return call(nw, err, func(nw app.NetWorth) *ledgerv1.NetWorthResponse {
+		return &ledgerv1.NetWorthResponse{Assets: int64(nw.Assets), Liabilities: int64(nw.Liabilities), Net: int64(nw.Net), Warnings: nw.Warnings}
+	})
 }

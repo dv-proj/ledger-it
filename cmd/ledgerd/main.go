@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -13,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/dv-proj/ledger-it/internal/demo"
 	"github.com/dv-proj/ledger-it/internal/server"
 )
 
@@ -36,11 +36,15 @@ func envOr(key, def string) string {
 func run() error {
 	db := flag.String("db", envOr("LEDGER_DB", "./ledger.db"), "путь к файлу БД (LEDGER_DB)")
 	addr := flag.String("addr", envOr("LEDGER_ADDR", "127.0.0.1:8080"), "адрес сервера (LEDGER_ADDR)")
-	demo := flag.Bool("demo", false, "создать тестовую БД и выйти")
+	buildDemo := flag.Bool("demo", false, "создать тестовую БД и выйти")
 	flag.Parse()
 
-	if *demo {
-		return errors.New("-demo: not implemented yet")
+	if *buildDemo {
+		if err := demo.BuildFile(context.Background(), *db); err != nil {
+			return err //nolint:wrapcheck // уже содержит контекст
+		}
+		slog.Info("test database created", "db", *db)
+		return nil
 	}
 
 	h, closer, err := server.New(server.Config{DBPath: *db, Version: version})

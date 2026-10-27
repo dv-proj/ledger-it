@@ -91,6 +91,7 @@ type AccountLedger struct {
 
 // ReportReader — read-модель отчётов.
 type ReportReader interface {
+	FinancialReports
 	// Balances — текущие остатки листьев (accounts.balance_*) по lft.
 	Balances(ctx context.Context, f BalanceFilter, sep shared.Separator) ([]BalanceRow, error)
 	// AccountLedger — карточка счёта.
