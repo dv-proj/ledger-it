@@ -7,7 +7,15 @@ plugins:
   - local: ./bin/protoc-gen-go-jsonrpc
     out: gen
     opt: paths=source_relative
-  # TS-типы для фронтенда (ts-proto) — подключим вместе с frontend/:
-  # - local: ./frontend/node_modules/.bin/protoc-gen-ts_proto
-  #   out: frontend/src/api/gen
-  #   opt: [snakeToCamel=false, onlyTypes=true]
+  # TS-типы для фронтенда (ts-proto): snake_case как в protojson UseProtoNames, int64 — строки как в JSON
+  - local: ./frontend/node_modules/.bin/protoc-gen-ts_proto
+    out: frontend/src/api/gen
+    opt:
+      - snakeToCamel=false
+      - forceLong=string
+      - outputEncodeMethods=false
+      - outputJsonMethods=true
+      - outputPartialMethods=false
+      - outputServices=generic-definitions
+      - useOptionals=none
+      - esModuleInterop=true
