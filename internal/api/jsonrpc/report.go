@@ -68,16 +68,6 @@ func (s *Report) TrialBalance(context.Context, *ledgerv1.TrialBalanceRequest) (*
 	return nil, notImplemented("Report.TrialBalance")
 }
 
-// Stock — этап 5.
-func (s *Report) Stock(context.Context, *ledgerv1.StockRequest) (*ledgerv1.StockResponse, error) {
-	return nil, notImplemented("Report.Stock")
-}
-
-// Consumption — этап 5.
-func (s *Report) Consumption(context.Context, *ledgerv1.ConsumptionRequest) (*ledgerv1.ConsumptionResponse, error) {
-	return nil, notImplemented("Report.Consumption")
-}
-
 // IncomeExpense — этап 7.
 func (s *Report) IncomeExpense(context.Context, *ledgerv1.IncomeExpenseRequest) (*ledgerv1.IncomeExpenseResponse, error) {
 	return nil, notImplemented("Report.IncomeExpense")

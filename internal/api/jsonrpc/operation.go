@@ -8,7 +8,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
 )
 
-// Operation реализует ledgerv1.OperationServiceServer; ещё не реализованные методы — в operation_todo.go.
+// Operation реализует ledgerv1.OperationServiceServer; этапы 4–5 — в operation_finance.go и operation_stock.go.
 type Operation struct {
 	cmd *commands.Operations
 }

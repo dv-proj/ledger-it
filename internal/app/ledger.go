@@ -95,6 +95,10 @@ type ReportReader interface {
 	Balances(ctx context.Context, f BalanceFilter, sep shared.Separator) ([]BalanceRow, error)
 	// AccountLedger — карточка счёта.
 	AccountLedger(ctx context.Context, f LedgerFilter) (AccountLedger, error)
+	// Stock — остатки запасов по складам и товарам.
+	Stock(ctx context.Context, f StockFilter) ([]StockRow, error)
+	// Consumption — потребление за период.
+	Consumption(ctx context.Context, f ConsumptionFilter) ([]ConsumptionRow, error)
 }
 
 // Ledger собирает зависимости движка проведения из репозиториев транзакции.
