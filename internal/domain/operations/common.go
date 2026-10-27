@@ -32,11 +32,13 @@ type Account struct {
 	CommodityID shared.CommodityID
 	Type        shared.AccountType
 	Role        shared.AccountRole
+	// CounterpartyID — контрагент долгового счёта (0 = не задан).
+	CounterpartyID shared.CounterpartyID
 }
 
 // AccountOf берёт атрибуты из агрегата счёта.
 func AccountOf(a *chart.Account) Account {
-	return Account{ID: a.ID(), CommodityID: a.CommodityID(), Type: a.Type(), Role: a.Role()}
+	return Account{ID: a.ID(), CommodityID: a.CommodityID(), Type: a.Type(), Role: a.Role(), CounterpartyID: a.Snapshot().CounterpartyID}
 }
 
 // IsBase — счёт в базовой валюте.
