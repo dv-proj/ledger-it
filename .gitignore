@@ -14,7 +14,6 @@
 # Code coverage profiles and other test artifacts
 *.out
 coverage.*
-!coverage.go
 *.coverprofile
 profile.cov
 
@@ -25,9 +24,45 @@ profile.cov
 go.work
 go.work.sum
 
-# env file
-.env
+.*/
+!.github/
 
-# Editor/IDE
-# .idea/
-# .vscode/
+.*
+!.git*
+!.*.yaml
+
+# Общая конфигурация Claude Code: настройки проекта и skills (личное — в settings.local.json)
+!/.claude/
+/.claude/*
+!/.claude/settings.json
+!/.claude/skills/
+
+# backups
+*.bak
+*.bak.*
+*.copy
+*.copy.*
+
+/*.md
+!README*.md
+!/PROJECT*.md
+!CLAUDE.md
+!AGENTS.md
+
+tmp/
+
+/tasks
+# Wails: build/ генерируется при сборке из встроенных в Wails шаблонов;
+# в git хранятся только измененные файлы (добавлять исключением !/build/...)
+/build/*
+!/build/appicon.png
+/frontend/node_modules/
+/frontend/package.json.md5
+/frontend/dist/*
+!/frontend/dist/gitkeep
+# Инструменты (task install) и vendor-описания proto (task vendor-proto)
+/bin/
+/vendor-proto/
+
+*.ownmoney
+

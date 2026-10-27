@@ -1,0 +1,176 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+version: '3'
+
+vars:
+  # На Ubuntu 24.04+ есть только webkit2gtk-4.1; тег безвреден на других ОС
+  BUILD_TAGS: webkit2_41
+  LOCAL_BIN: '{{.TASKFILE_DIR}}/bin'
+
+  # API (JSON-RPC 2.0): описания в api, Go-код — в pkg/api, TS-типы и описания сервисов — во frontend/src/api/gen
+  API_PROTO_SRC: api
+  API_PROTO_DST_ROOT: pkg
+  API_PROTO_DST: '{{.API_PROTO_DST_ROOT}}'
+  API_TS_DST: frontend/src/api/gen
+  VENDOR_PROTO: vendor-proto
+
+env:
+  PATH: '{{.USER_WORKING_DIR}}/bin:{{.PATH}}'
+
+includes:
+  vendor-proto: ./Taskfile-vendor-proto.yaml
+
+tasks:
+  # ──────────────────────────────────────────────
+  # Help-заглушка
+  # ──────────────────────────────────────────────
+  default:
+    desc: Список доступных задач
+    # deps: [clean, install-deps] # Сначала очистит и установит зависимости
+    cmds:
+      - task --list
+    silent: true
+
+  # Универсальная задача для проверки/установки любой команды
+  ensure:
+    silent: true
+    internal: true
+    cmds:
+      - |
+        echo "Checking if '{{.CMD}}' is installed..."
+        if command -v {{.CMD}} >/dev/null 2>&1; then
+          echo "'{{.CMD}}' is already installed."
+        else
+          echo "'{{.CMD}}' not found. Installing..."
+          {{.INSTALL_CMD}}
+          echo "Installation of '{{.CMD}}' complete."
+        fi
+    vars:
+      # Значения по умолчанию (можно оставить пустыми)
+      CMD: '{{default "" .CMD}}'
+      INSTALL_CMD: '{{default "" .INSTALL_CMD}}'
+
+
+  install:
+    desc: Установка программ
+    cmds:
+      - task: install:lint
+      - task: install:wails
+      - task: install:protoc
+
+
+  install:lint: ## Установка golangci-lint
+    cmds:
+      - task: ensure
+        vars:
+          CMD: golangci-lint
+          INSTALL_CMD: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+
+  install:wails: ## Установка Wails CLI
+    cmds:
+      - task: ensure
+        vars:
+          CMD: wails
+          INSTALL_CMD: go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
+
+  install:protoc: ## Установка компилятора proto-файлов и плагинов генерации
+    deps:
+      - task: ensure
+        vars:
+          CMD: protoc
+          INSTALL_CMD: sudo apt update && sudo apt install -y protobuf-compiler
+      - task: ensure
+        vars:
+          CMD: '{{.LOCAL_BIN}}/protoc-gen-go'
+          INSTALL_CMD: GOBIN={{.LOCAL_BIN}} go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+      - task: ensure
+        vars:
+          CMD: '{{.LOCAL_BIN}}/protoc-gen-go-grpc'
+          INSTALL_CMD: GOBIN={{.LOCAL_BIN}} go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+      - task: ensure
+        vars:
+          CMD: frontend/node_modules/.bin/protoc-gen-ts_proto
+          INSTALL_CMD: cd frontend && npm install
+
+  gen:api:
+    desc: Генерация кода API (Go-сообщения и описания сервисов для JSON-RPC, описание OpenRPC, TS-типы и описания сервисов фронтенда) из api
+    silent: true
+    cmds:
+      - |
+        rm -rf {{.API_PROTO_DST}} {{.API_TS_DST}}
+        go build -o {{.LOCAL_BIN}}/protoc-gen-openrpc ./cmd/protoc-gen-openrpc
+        mkdir -p {{.API_PROTO_DST}}
+        mkdir -p {{.API_TS_DST}}
+        mkdir -p {{.VENDOR_PROTO}}
+
+        protoc \
+        -I . \
+        -I {{.VENDOR_PROTO}} \
+        --plugin=protoc-gen-go={{.LOCAL_BIN}}/protoc-gen-go \
+        --go_out {{.API_PROTO_DST}} \
+        --go_opt paths=source_relative \
+        --plugin=protoc-gen-go-grpc={{.LOCAL_BIN}}/protoc-gen-go-grpc \
+        --go-grpc_out {{.API_PROTO_DST}} \
+        --go-grpc_opt paths=source_relative \
+        --go-grpc_opt=require_unimplemented_servers=false \
+        --plugin=protoc-gen-openrpc={{.LOCAL_BIN}}/protoc-gen-openrpc \
+        --openrpc_out {{.API_PROTO_DST}} \
+        --openrpc_opt paths=source_relative \
+        --plugin=protoc-gen-ts_proto=frontend/node_modules/.bin/protoc-gen-ts_proto \
+        --ts_proto_out {{.API_TS_DST}} \
+        --ts_proto_opt forceLong=number,outputEncodeMethods=false,outputPartialMethods=false,outputServices=generic-definitions,useOptionals=none,esModuleInterop=true,emitImportedFiles=false \
+        {{.API_PROTO_SRC}}/*.proto
+
+#.PHONY: lint
+  lint:
+    desc: Проверка кода линтером golangci
+    cmd: 'golangci-lint run --config=.golangci.pipeline.yaml --build-tags={{.BUILD_TAGS}}'
+
+  dev:
+    desc: Запуск приложения в режиме разработки (горячая перезагрузка фронтенда)
+    cmd: 'wails dev -tags {{.BUILD_TAGS}}'
+
+  build:
+    desc: Сборка приложения в build/bin
+    cmd: 'wails build -tags {{.BUILD_TAGS}}'
+
+  build:linux:
+    desc: Сборка под Linux (amd64) в build/bin
+    cmd: 'wails build -platform linux/amd64 -tags {{.BUILD_TAGS}}'
+
+  build:macos:
+    desc: Сборка под macOS (universal) в build/bin; собирается только на macOS
+    cmd: 'wails build -platform darwin/universal'
+
+  build:windows:
+    desc: Сборка под Windows (amd64) в build/bin; тег webkit2_41 не нужен
+    cmd: 'wails build -platform windows/amd64'
+
+  build:windows:arm:
+    desc: Сборка под Windows (arm64) в build/bin; тег webkit2_41 не нужен
+    cmd: 'wails build -platform windows/arm64'
+
+  generate:
+    desc: Генерация JS-биндингов Go-методов в frontend/wailsjs
+    cmd: 'wails generate module -tags {{.BUILD_TAGS}}'
+
+  test:
+    desc: Запуск тестов
+    cmd: 'go test ./...'
+
+  # Краткие варианты для ИИ-агентов: в вывод попадают только ошибки и итог, чтобы не тратить контекст
+  test:q:
+    desc: Тесты с кратким выводом (только упавшие тесты и итог); аргументы go test — после --, по умолчанию ./...
+    silent: true
+    cmds:
+      - |
+        out=$(go test {{default "./..." .CLI_ARGS}} 2>&1) && rc=0 || rc=$?
+        printf '%s\n' "$out" | grep -Ev '^(ok |\?  |=== (RUN|PAUSE|CONT)|--- PASS|PASS$)' || true
+        echo "пакетов ok: $(printf '%s\n' "$out" | grep -c '^ok '), код выхода: $rc"
+        exit $rc
+
+  lint:q:
+    desc: Проверка линтером с кратким выводом (без строк кода и статистики)
+    cmd: >-
+      golangci-lint run --config=.golangci.pipeline.yaml --build-tags={{.BUILD_TAGS}}
+      --output.text.print-issued-lines=false --output.text.colors=false --show-stats=false
