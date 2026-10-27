@@ -11,7 +11,7 @@ import (
 
 // DictionaryServiceServer — сервер сервиса DictionaryService.
 // DictionaryService — справочники: перечисления, единицы учёта, склады, контрагенты.
-// Удаление не предусмотрено — только деактивация (is_active = false).
+// Единицы учёта, склады и контрагенты не удаляются — только деактивация (is_active = false); виды контрагентов удаляются.
 type DictionaryServiceServer interface {
 	// ListKinds возвращает значения справочной таблицы перечислений (доступно до инициализации).
 	ListKinds(context.Context, *ListKindsRequest) (*ListKindsResponse, error)
@@ -39,6 +39,12 @@ type DictionaryServiceServer interface {
 	GetCounterparty(context.Context, *GetCounterpartyRequest) (*Counterparty, error)
 	// ListCounterparties возвращает контрагентов по фильтру.
 	ListCounterparties(context.Context, *ListCounterpartiesRequest) (*ListCounterpartiesResponse, error)
+	// CreateCounterpartyKind создаёт вид контрагента. Список видов — ListKinds(table = "counterparty_kinds"), по алфавиту наименования.
+	CreateCounterpartyKind(context.Context, *CreateCounterpartyKindRequest) (*KindItem, error)
+	// UpdateCounterpartyKind меняет наименование вида контрагента (код неизменяем).
+	UpdateCounterpartyKind(context.Context, *UpdateCounterpartyKindRequest) (*KindItem, error)
+	// DeleteCounterpartyKind удаляет вид контрагента; если вид используется контрагентами — CONFLICT.
+	DeleteCounterpartyKind(context.Context, *DeleteCounterpartyKindRequest) (*Empty, error)
 }
 
 // RegisterDictionaryService регистрирует методы сервиса в реестре JSON-RPC.
@@ -94,6 +100,18 @@ func RegisterDictionaryService(r *jsonrpc.Registry, srv DictionaryServiceServer)
 	r.Register("Dictionary.ListCounterparties", func() proto.Message { return new(ListCounterpartiesRequest) },
 		func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return srv.ListCounterparties(ctx, req.(*ListCounterpartiesRequest))
+		})
+	r.Register("Dictionary.CreateCounterpartyKind", func() proto.Message { return new(CreateCounterpartyKindRequest) },
+		func(ctx context.Context, req proto.Message) (proto.Message, error) {
+			return srv.CreateCounterpartyKind(ctx, req.(*CreateCounterpartyKindRequest))
+		})
+	r.Register("Dictionary.UpdateCounterpartyKind", func() proto.Message { return new(UpdateCounterpartyKindRequest) },
+		func(ctx context.Context, req proto.Message) (proto.Message, error) {
+			return srv.UpdateCounterpartyKind(ctx, req.(*UpdateCounterpartyKindRequest))
+		})
+	r.Register("Dictionary.DeleteCounterpartyKind", func() proto.Message { return new(DeleteCounterpartyKindRequest) },
+		func(ctx context.Context, req proto.Message) (proto.Message, error) {
+			return srv.DeleteCounterpartyKind(ctx, req.(*DeleteCounterpartyKindRequest))
 		})
 }
 
@@ -217,6 +235,33 @@ func (x *DictionaryServiceClient) GetCounterparty(ctx context.Context, in *GetCo
 func (x *DictionaryServiceClient) ListCounterparties(ctx context.Context, in *ListCounterpartiesRequest) (*ListCounterpartiesResponse, error) {
 	out := new(ListCounterpartiesResponse)
 	if err := x.c.Call(ctx, "Dictionary.ListCounterparties", in, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// CreateCounterpartyKind вызывает Dictionary.CreateCounterpartyKind.
+func (x *DictionaryServiceClient) CreateCounterpartyKind(ctx context.Context, in *CreateCounterpartyKindRequest) (*KindItem, error) {
+	out := new(KindItem)
+	if err := x.c.Call(ctx, "Dictionary.CreateCounterpartyKind", in, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// UpdateCounterpartyKind вызывает Dictionary.UpdateCounterpartyKind.
+func (x *DictionaryServiceClient) UpdateCounterpartyKind(ctx context.Context, in *UpdateCounterpartyKindRequest) (*KindItem, error) {
+	out := new(KindItem)
+	if err := x.c.Call(ctx, "Dictionary.UpdateCounterpartyKind", in, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// DeleteCounterpartyKind вызывает Dictionary.DeleteCounterpartyKind.
+func (x *DictionaryServiceClient) DeleteCounterpartyKind(ctx context.Context, in *DeleteCounterpartyKindRequest) (*Empty, error) {
+	out := new(Empty)
+	if err := x.c.Call(ctx, "Dictionary.DeleteCounterpartyKind", in, out); err != nil {
 		return nil, err
 	}
 	return out, nil

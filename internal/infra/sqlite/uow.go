@@ -70,6 +70,9 @@ func (r repos) Settings() settings.Repository                  { return settings
 func (r repos) Commodities() catalog.CommodityRepository       { return commodityRepo{r.q} }
 func (r repos) Warehouses() catalog.WarehouseRepository        { return warehouseRepo{r.q} }
 func (r repos) Counterparties() catalog.CounterpartyRepository { return counterpartyRepo{r.q} }
+func (r repos) CounterpartyKinds() catalog.CounterpartyKindRepository {
+	return counterpartyKindRepo{r.q}
+}
 func (r repos) Accounts() chart.Repository                     { return accountRepo{r.q} }
 func (r repos) Purposes() chart.PurposeRepository              { return purposeRepo{r.q} }
 func (r repos) SystemAccounts() chart.SystemAccountRepository  { return systemRepo{r.q} }

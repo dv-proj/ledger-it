@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"sort"
 	"strings"
 
 	"github.com/dv-proj/ledger-it/internal/app"
@@ -21,7 +22,7 @@ var lookupSpecs = map[shared.LookupTable]lookupSpec{
 	shared.TableAccountRoles:        {"role", true, []string{"type"}},
 	shared.TableAccountPurposeKinds: {"purpose_kind", true, []string{"ref_table", "parent_system_code", "item_role", "item_type", "group_code_template", "group_name_template", "item_code_template", "item_name_template"}},
 	shared.TableCommodityKinds:      {"kind", true, nil},
-	shared.TableCounterpartyKinds:   {"kind", true, nil},
+	shared.TableCounterpartyKinds:   {"kind", false, nil}, // редактируемый, по алфавиту
 	shared.TableTransactionKinds:    {"kind", true, nil},
 	shared.TableOperationTypes:      {"operation_type", true, []string{"kind"}},
 	shared.TablePeriodStatuses:      {"status", true, nil},
@@ -71,5 +72,13 @@ func (r lookupRepo) List(ctx context.Context, table shared.LookupTable) ([]app.K
 		}
 		res = append(res, it)
 	}
-	return res, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if table == shared.TableCounterpartyKinds {
+		sort.SliceStable(res, func(i, j int) bool {
+			return strings.ToLower(string(res[i].Name)) < strings.ToLower(string(res[j].Name))
+		})
+	}
+	return res, nil
 }

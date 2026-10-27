@@ -205,3 +205,30 @@ func (d *Dictionary) ListCounterparties(ctx context.Context, req *ledgerv1.ListC
 		return &ledgerv1.ListCounterpartiesResponse{Items: mapSlice(is, counterpartyMsg)}
 	})
 }
+
+// ---- counterparty kinds ----
+
+func kindItemMsg(k catalog.CounterpartyKindSnapshot) *ledgerv1.KindItem {
+	return &ledgerv1.KindItem{Code: string(k.Code), Name: string(k.Name)}
+}
+
+// CreateCounterpartyKind создаёт вид контрагента.
+func (d *Dictionary) CreateCounterpartyKind(ctx context.Context, req *ledgerv1.CreateCounterpartyKindRequest) (*ledgerv1.KindItem, error) {
+	code, err := codeOf(req.GetCode())
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	s, err := d.cmd.CreateCounterpartyKind(ctx, code, shared.Name(req.GetName()))
+	return call(s, err, kindItemMsg)
+}
+
+// UpdateCounterpartyKind меняет наименование вида контрагента.
+func (d *Dictionary) UpdateCounterpartyKind(ctx context.Context, req *ledgerv1.UpdateCounterpartyKindRequest) (*ledgerv1.KindItem, error) {
+	s, err := d.cmd.UpdateCounterpartyKind(ctx, shared.CounterpartyKind(req.GetCode()), shared.Name(req.GetName()))
+	return call(s, err, kindItemMsg)
+}
+
+// DeleteCounterpartyKind удаляет вид контрагента.
+func (d *Dictionary) DeleteCounterpartyKind(ctx context.Context, req *ledgerv1.DeleteCounterpartyKindRequest) (*ledgerv1.Empty, error) {
+	return call(struct{}{}, d.cmd.DeleteCounterpartyKind(ctx, shared.CounterpartyKind(req.GetCode())), func(struct{}) *ledgerv1.Empty { return &ledgerv1.Empty{} })
+}

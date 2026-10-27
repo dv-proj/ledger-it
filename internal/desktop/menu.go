@@ -15,15 +15,16 @@ import (
 
 // События меню, на которые реагирует фронтенд (App.vue).
 const (
-	EventSettings       = "settings:open"
-	EventAbout          = "about:open"
-	EventHistory        = "history:open"
-	EventCommodities    = "commodities:open"
-	EventWarehouses     = "warehouses:open"
-	EventCounterparties = "counterparties:open"
-	EventKinds          = "kinds:open"
-	EventPrices         = "prices:open"
-	EventPeriods        = "periods:open"
+	EventSettings          = "settings:open"
+	EventAbout             = "about:open"
+	EventHistory           = "history:open"
+	EventCommodities       = "commodities:open"
+	EventWarehouses        = "warehouses:open"
+	EventCounterparties    = "counterparties:open"
+	EventCounterpartyKinds = "counterpartyKinds:open"
+	EventKinds             = "kinds:open"
+	EventPrices            = "prices:open"
+	EventPeriods           = "periods:open"
 	// Диалог операции: "op:<id>" (id — как в frontend/src/operations.ts); "op:manual" — ручная операция.
 	// Отчёт: "report:<id>" (id — как в frontend/src/reports.ts).
 	eventOpPrefix     = "op:"
@@ -123,6 +124,7 @@ func (a *App) buildMenu() *menu.Menu {
 	a.addEventItem(dicts, "tabs.commodities", EventCommodities)
 	a.addEventItem(dicts, "tabs.warehouses", EventWarehouses)
 	a.addEventItem(dicts, "tabs.counterparties", EventCounterparties)
+	a.addEventItem(dicts, "tabs.counterpartyKinds", EventCounterpartyKinds)
 	dicts.AddSeparator()
 	a.addEventItem(dicts, "tabs.kinds", EventKinds)
 

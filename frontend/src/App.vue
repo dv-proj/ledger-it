@@ -6,6 +6,7 @@ import {EventsOff, EventsOn} from '../wailsjs/runtime'
 import AboutDialog from './AboutDialog.vue'
 import HistoryWindow from './HistoryWindow.vue'
 import AccountsTab from './AccountsTab.vue'
+import CounterpartyKindsTab from './CounterpartyKindsTab.vue'
 import DictTab from './DictTab.vue'
 import InitDialog from './InitDialog.vue'
 import LanguageSelect from './LanguageSelect.vue'
@@ -50,6 +51,7 @@ const tabEvents: Record<string, string> = {
   'commodities:open': 'commodities',
   'warehouses:open': 'warehouses',
   'counterparties:open': 'counterparties',
+  'counterpartyKinds:open': 'counterpartyKinds',
   'kinds:open': 'kinds',
   'prices:open': 'prices',
   'periods:open': 'periods',
@@ -208,6 +210,7 @@ onUnmounted(() => EventsOff(eventDBChanged, eventAbout, eventHistory, eventSetti
         <DictTab v-else-if="activeTab === 'commodities'" kind="commodity" :revision="revision"/>
         <DictTab v-else-if="activeTab === 'warehouses'" kind="warehouse" :revision="revision"/>
         <DictTab v-else-if="activeTab === 'counterparties'" kind="counterparty" :revision="revision"/>
+        <CounterpartyKindsTab v-else-if="activeTab === 'counterpartyKinds'" :revision="revision"/>
         <TransactionsTab v-else-if="activeTab === 'journal'" :revision="revision"/>
         <PricesTab v-else-if="activeTab === 'prices'" :revision="revision"/>
         <PeriodsTab v-else-if="activeTab === 'periods'" :revision="revision"/>

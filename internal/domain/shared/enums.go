@@ -36,7 +36,8 @@ const (
 	CommodityOther    CommodityKind = "other"
 )
 
-// Виды контрагентов (таблица counterparty_kinds).
+// Виды контрагентов по умолчанию: создаются System.Init, дальше справочник редактируется пользователем
+// (логика кода на значения не завязана, в EnumValues их нет).
 const (
 	CounterpartyEmployer   CounterpartyKind = "employer"
 	CounterpartyBank       CounterpartyKind = "bank"
@@ -186,8 +187,6 @@ func EnumValues() map[LookupTable][]string {
 		TableAccountPurposeKinds: conv(string(PurposeWarehouse), string(PurposeDebtor), string(PurposeCreditor)),
 		TableCommodityKinds: conv(string(CommodityCurrency), string(CommodityGoods), string(CommodityProperty),
 			string(CommoditySecurity), string(CommodityOther)),
-		TableCounterpartyKinds: conv(string(CounterpartyEmployer), string(CounterpartyBank), string(CounterpartyShop),
-			string(CounterpartyPerson), string(CounterpartyBroker), string(CounterpartyGovernment), string(CounterpartyOther)),
 		TableTransactionKinds: conv(string(KindRegular), string(KindOpening), string(KindAdjustment), string(KindRevaluation),
 			string(KindClosing), string(KindReversal)),
 		TableOperationTypes: conv(string(OperationManual), string(OperationOpeningBalance), string(OperationSalary),
@@ -217,7 +216,7 @@ func EnumValues() map[LookupTable][]string {
 // IsLookupTable — таблица входит в список Dictionary.ListKinds.
 func IsLookupTable(t LookupTable) bool {
 	_, ok := EnumValues()[t]
-	return ok
+	return ok || t == TableCounterpartyKinds // редактируемый справочник, в EnumValues его нет
 }
 
 // DataLanguage — язык данных БД (код как у языков интерфейса); хранится в readonly-настройке data_language.

@@ -206,3 +206,55 @@ type CounterpartyRepository interface {
 	GetByCode(ctx context.Context, code shared.Code) (*Counterparty, error)
 	List(ctx context.Context, f CounterpartyFilter) ([]*Counterparty, error)
 }
+
+// CounterpartyKind — вид контрагента (редактируемый справочник: код и наименование).
+type CounterpartyKind struct {
+	code shared.CounterpartyKind
+	name shared.Name
+}
+
+// CounterpartyKindSnapshot — состояние вида контрагента как значения.
+type CounterpartyKindSnapshot struct {
+	Code shared.CounterpartyKind
+	Name shared.Name
+}
+
+// RestoreCounterpartyKind восстанавливает агрегат из хранилища.
+func RestoreCounterpartyKind(s CounterpartyKindSnapshot) *CounterpartyKind {
+	return &CounterpartyKind{s.Code, s.Name}
+}
+
+// Snapshot возвращает состояние.
+func (k *CounterpartyKind) Snapshot() CounterpartyKindSnapshot {
+	return CounterpartyKindSnapshot{k.code, k.name}
+}
+
+// NewCounterpartyKind создаёт вид контрагента.
+func NewCounterpartyKind(code shared.Code, name shared.Name) (*CounterpartyKind, error) {
+	if _, err := shared.NewCode(string(code)); err != nil {
+		return nil, err
+	}
+	if err := requireText("name", string(name)); err != nil {
+		return nil, err
+	}
+	return &CounterpartyKind{shared.CounterpartyKind(code), name}, nil
+}
+
+// Rename меняет наименование (код неизменяем: на него ссылаются контрагенты).
+func (k *CounterpartyKind) Rename(name shared.Name) error {
+	if err := requireText("name", string(name)); err != nil {
+		return err
+	}
+	k.name = name
+	return nil
+}
+
+// CounterpartyKindRepository — репозиторий видов контрагентов.
+type CounterpartyKindRepository interface {
+	Insert(ctx context.Context, k *CounterpartyKind) error
+	Save(ctx context.Context, k *CounterpartyKind) error
+	Delete(ctx context.Context, code shared.CounterpartyKind) error
+	Get(ctx context.Context, code shared.CounterpartyKind) (*CounterpartyKind, error)
+	// List возвращает виды по алфавиту наименования.
+	List(ctx context.Context) ([]*CounterpartyKind, error)
+}

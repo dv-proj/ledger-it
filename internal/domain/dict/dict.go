@@ -47,7 +47,7 @@ var CommodityKinds = []shared.CommodityKind{
 	shared.CommodityCurrency, shared.CommodityGoods, shared.CommodityProperty, shared.CommoditySecurity, shared.CommodityOther,
 }
 
-// CounterpartyKinds — виды контрагентов по порядку показа.
+// CounterpartyKinds — виды контрагентов по умолчанию (начальное наполнение; дальше справочник редактируется).
 var CounterpartyKinds = []shared.CounterpartyKind{
 	shared.CounterpartyEmployer, shared.CounterpartyBank, shared.CounterpartyShop, shared.CounterpartyPerson,
 	shared.CounterpartyBroker, shared.CounterpartyGovernment, shared.CounterpartyOther,
@@ -189,9 +189,6 @@ func Codes() map[shared.LookupTable][]string {
 	}
 	for _, r := range CommodityKinds {
 		add(shared.TableCommodityKinds, string(r))
-	}
-	for _, r := range CounterpartyKinds {
-		add(shared.TableCounterpartyKinds, string(r))
 	}
 	for _, r := range TransactionKinds {
 		add(shared.TableTransactionKinds, string(r))

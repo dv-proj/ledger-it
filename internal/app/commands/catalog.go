@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"strings"
 
 	"github.com/dv-proj/ledger-it/internal/app"
 	"github.com/dv-proj/ledger-it/internal/domain/catalog"
@@ -187,4 +188,89 @@ func (c *Catalog) UpdateCounterparty(ctx context.Context, id shared.Counterparty
 		return nil
 	})
 	return res, regen, err
+}
+
+// CreateCounterpartyKind создаёт вид контрагента.
+func (c *Catalog) CreateCounterpartyKind(ctx context.Context, code shared.Code, name shared.Name) (catalog.CounterpartyKindSnapshot, error) {
+	var res catalog.CounterpartyKindSnapshot
+	err := c.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
+		if _, err := app.RequireInit(ctx, r); err != nil {
+			return err
+		}
+		k, err := catalog.NewCounterpartyKind(code, name)
+		if err != nil {
+			return err
+		}
+		if err := requireUniqueKindName(ctx, r, k); err != nil {
+			return err
+		}
+		if err := r.CounterpartyKinds().Insert(ctx, k); err != nil {
+			return err
+		}
+		res = k.Snapshot()
+		return nil
+	})
+	return res, err
+}
+
+// UpdateCounterpartyKind меняет наименование вида контрагента.
+func (c *Catalog) UpdateCounterpartyKind(ctx context.Context, code shared.CounterpartyKind, name shared.Name) (catalog.CounterpartyKindSnapshot, error) {
+	var res catalog.CounterpartyKindSnapshot
+	err := c.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
+		if _, err := app.RequireInit(ctx, r); err != nil {
+			return err
+		}
+		k, err := r.CounterpartyKinds().Get(ctx, code)
+		if err != nil {
+			return err
+		}
+		if err := k.Rename(name); err != nil {
+			return err
+		}
+		if err := requireUniqueKindName(ctx, r, k); err != nil {
+			return err
+		}
+		if err := r.CounterpartyKinds().Save(ctx, k); err != nil {
+			return err
+		}
+		res = k.Snapshot()
+		return nil
+	})
+	return res, err
+}
+
+// DeleteCounterpartyKind удаляет вид контрагента, если ни один контрагент его не использует (иначе CONFLICT).
+func (c *Catalog) DeleteCounterpartyKind(ctx context.Context, code shared.CounterpartyKind) error {
+	return c.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
+		if _, err := app.RequireInit(ctx, r); err != nil {
+			return err
+		}
+		if _, err := r.CounterpartyKinds().Get(ctx, code); err != nil {
+			return err
+		}
+		used, err := r.Counterparties().List(ctx, catalog.CounterpartyFilter{Kind: code})
+		if err != nil {
+			return err
+		}
+		if len(used) > 0 {
+			return shared.Conflict("counterparty kind %s is used by %d counterparties", code, len(used)).With("reason", "KIND_IN_USE")
+		}
+		return r.CounterpartyKinds().Delete(ctx, code)
+	})
+}
+
+// requireUniqueKindName запрещает два вида с одинаковым наименованием (без учёта регистра).
+func requireUniqueKindName(ctx context.Context, r app.Repositories, k *catalog.CounterpartyKind) error {
+	all, err := r.CounterpartyKinds().List(ctx)
+	if err != nil {
+		return err
+	}
+	me := k.Snapshot()
+	for _, o := range all {
+		s := o.Snapshot()
+		if s.Code != me.Code && strings.EqualFold(string(s.Name), string(me.Name)) {
+			return shared.Conflict("counterparty kind name %q already exists", me.Name).With("constraint", "counterparty_kinds.name")
+		}
+	}
+	return nil
 }

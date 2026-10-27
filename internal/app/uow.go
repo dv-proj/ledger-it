@@ -95,6 +95,7 @@ type Repositories interface {
 	Commodities() catalog.CommodityRepository
 	Warehouses() catalog.WarehouseRepository
 	Counterparties() catalog.CounterpartyRepository
+	CounterpartyKinds() catalog.CounterpartyKindRepository
 	Accounts() chart.Repository
 	Purposes() chart.PurposeRepository
 	SystemAccounts() chart.SystemAccountRepository

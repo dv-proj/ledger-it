@@ -632,6 +632,78 @@
       }
     },
     {
+      "name": "Dictionary.CreateCounterpartyKind",
+      "summary": "CreateCounterpartyKind создаёт вид контрагента. Список видов — ListKinds(table = \"counterparty_kinds\"), по алфавиту наименования.",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "CreateCounterpartyKindRequest",
+          "schema": {
+            "$ref": "#/components/schemas/CreateCounterpartyKindRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "KindItem",
+        "schema": {
+          "$ref": "#/components/schemas/KindItem"
+        }
+      }
+    },
+    {
+      "name": "Dictionary.UpdateCounterpartyKind",
+      "summary": "UpdateCounterpartyKind меняет наименование вида контрагента (код неизменяем).",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "UpdateCounterpartyKindRequest",
+          "schema": {
+            "$ref": "#/components/schemas/UpdateCounterpartyKindRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "KindItem",
+        "schema": {
+          "$ref": "#/components/schemas/KindItem"
+        }
+      }
+    },
+    {
+      "name": "Dictionary.DeleteCounterpartyKind",
+      "summary": "DeleteCounterpartyKind удаляет вид контрагента; если вид используется контрагентами — CONFLICT.",
+      "tags": [
+        {
+          "name": "Dictionary"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "DeleteCounterpartyKindRequest",
+          "schema": {
+            "$ref": "#/components/schemas/DeleteCounterpartyKindRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Empty",
+        "schema": {
+          "$ref": "#/components/schemas/Empty"
+        }
+      }
+    },
+    {
       "name": "Operation.OpeningBalance",
       "summary": "OpeningBalance вводит начальный остаток счёта; корреспондирующий счёт — системный opening_equity.",
       "tags": [
@@ -2839,7 +2911,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "Вид: employer, bank, shop, person, broker, government, other."
+            "description": "Код вида контрагента (справочник counterparty_kinds, по умолчанию: employer, bank, shop, person, broker, government, other)."
           },
           "name": {
             "type": "string",
@@ -2953,6 +3025,20 @@
           "unit": {
             "type": "string",
             "description": "Единица измерения (обязательно)."
+          }
+        }
+      },
+      "CreateCounterpartyKindRequest": {
+        "type": "object",
+        "description": "CreateCounterpartyKindRequest — создание вида контрагента.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Символьный код (обязательно, уникален)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Наименование (обязательно, уникально без учёта регистра)."
           }
         }
       },
@@ -3089,6 +3175,16 @@
             "type": "string",
             "format": "int64",
             "description": "Счёт результата (0 = bad_debt_expense / debt_forgiven_income)."
+          }
+        }
+      },
+      "DeleteCounterpartyKindRequest": {
+        "type": "object",
+        "description": "DeleteCounterpartyKindRequest — удаление вида контрагента.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Код вида."
           }
         }
       },
@@ -3556,7 +3652,7 @@
           "sort_order": {
             "type": "integer",
             "format": "int32",
-            "description": "Порядок показа."
+            "description": "Порядок показа (у counterparty_kinds не используется: список по алфавиту)."
           }
         }
       },
@@ -5327,6 +5423,20 @@
             "items": {
               "$ref": "#/components/schemas/RegeneratedAccount"
             }
+          }
+        }
+      },
+      "UpdateCounterpartyKindRequest": {
+        "type": "object",
+        "description": "UpdateCounterpartyKindRequest — изменение наименования вида контрагента.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Код вида."
+          },
+          "name": {
+            "type": "string",
+            "description": "Новое наименование."
           }
         }
       },

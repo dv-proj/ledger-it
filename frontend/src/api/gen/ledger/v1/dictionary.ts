@@ -5,6 +5,7 @@
 // source: ledger/v1/dictionary.proto
 
 /* eslint-disable */
+import { Empty } from "./common";
 
 export const protobufPackage = "ledger.v1";
 
@@ -25,7 +26,7 @@ export interface KindItem {
   code: string;
   /** Наименование. */
   name: string;
-  /** Порядок показа. */
+  /** Порядок показа (у counterparty_kinds не используется: список по алфавиту). */
   sort_order: number;
   /** Остальные колонки таблицы (имя колонки → значение в текстовом виде). */
   extra: { [key: string]: string };
@@ -254,7 +255,7 @@ export interface Counterparty {
   code: string;
   /** Наименование. */
   name: string;
-  /** Вид: employer, bank, shop, person, broker, government, other. */
+  /** Код вида контрагента (справочник counterparty_kinds, по умолчанию: employer, bank, shop, person, broker, government, other). */
   kind: string;
   /** false — деактивирован. */
   is_active: boolean;
@@ -334,6 +335,28 @@ export interface ListCounterpartiesRequest {
 export interface ListCounterpartiesResponse {
   /** Контрагенты по возрастанию id. */
   items: Counterparty[];
+}
+
+/** CreateCounterpartyKindRequest — создание вида контрагента. */
+export interface CreateCounterpartyKindRequest {
+  /** Символьный код (обязательно, уникален). */
+  code: string;
+  /** Наименование (обязательно, уникально без учёта регистра). */
+  name: string;
+}
+
+/** UpdateCounterpartyKindRequest — изменение наименования вида контрагента. */
+export interface UpdateCounterpartyKindRequest {
+  /** Код вида. */
+  code: string;
+  /** Новое наименование. */
+  name: string;
+}
+
+/** DeleteCounterpartyKindRequest — удаление вида контрагента. */
+export interface DeleteCounterpartyKindRequest {
+  /** Код вида. */
+  code: string;
 }
 
 export const ListKindsRequest: MessageFns<ListKindsRequest> = {
@@ -1147,9 +1170,63 @@ export const ListCounterpartiesResponse: MessageFns<ListCounterpartiesResponse> 
   },
 };
 
+export const CreateCounterpartyKindRequest: MessageFns<CreateCounterpartyKindRequest> = {
+  fromJSON(object: any): CreateCounterpartyKindRequest {
+    return {
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+    };
+  },
+
+  toJSON(message: CreateCounterpartyKindRequest): unknown {
+    const obj: any = {};
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    return obj;
+  },
+};
+
+export const UpdateCounterpartyKindRequest: MessageFns<UpdateCounterpartyKindRequest> = {
+  fromJSON(object: any): UpdateCounterpartyKindRequest {
+    return {
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+    };
+  },
+
+  toJSON(message: UpdateCounterpartyKindRequest): unknown {
+    const obj: any = {};
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    return obj;
+  },
+};
+
+export const DeleteCounterpartyKindRequest: MessageFns<DeleteCounterpartyKindRequest> = {
+  fromJSON(object: any): DeleteCounterpartyKindRequest {
+    return { code: isSet(object.code) ? globalThis.String(object.code) : "" };
+  },
+
+  toJSON(message: DeleteCounterpartyKindRequest): unknown {
+    const obj: any = {};
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    return obj;
+  },
+};
+
 /**
  * DictionaryService — справочники: перечисления, единицы учёта, склады, контрагенты.
- * Удаление не предусмотрено — только деактивация (is_active = false).
+ * Единицы учёта, склады и контрагенты не удаляются — только деактивация (is_active = false); виды контрагентов удаляются.
  */
 export type DictionaryServiceDefinition = typeof DictionaryServiceDefinition;
 export const DictionaryServiceDefinition = {
@@ -1270,6 +1347,33 @@ export const DictionaryServiceDefinition = {
       requestType: ListCounterpartiesRequest as typeof ListCounterpartiesRequest,
       requestStream: false,
       responseType: ListCounterpartiesResponse as typeof ListCounterpartiesResponse,
+      responseStream: false,
+      options: {},
+    },
+    /** CreateCounterpartyKind создаёт вид контрагента. Список видов — ListKinds(table = "counterparty_kinds"), по алфавиту наименования. */
+    createCounterpartyKind: {
+      name: "CreateCounterpartyKind",
+      requestType: CreateCounterpartyKindRequest as typeof CreateCounterpartyKindRequest,
+      requestStream: false,
+      responseType: KindItem as typeof KindItem,
+      responseStream: false,
+      options: {},
+    },
+    /** UpdateCounterpartyKind меняет наименование вида контрагента (код неизменяем). */
+    updateCounterpartyKind: {
+      name: "UpdateCounterpartyKind",
+      requestType: UpdateCounterpartyKindRequest as typeof UpdateCounterpartyKindRequest,
+      requestStream: false,
+      responseType: KindItem as typeof KindItem,
+      responseStream: false,
+      options: {},
+    },
+    /** DeleteCounterpartyKind удаляет вид контрагента; если вид используется контрагентами — CONFLICT. */
+    deleteCounterpartyKind: {
+      name: "DeleteCounterpartyKind",
+      requestType: DeleteCounterpartyKindRequest as typeof DeleteCounterpartyKindRequest,
+      requestStream: false,
+      responseType: Empty as typeof Empty,
       responseStream: false,
       options: {},
     },

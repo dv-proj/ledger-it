@@ -99,13 +99,17 @@ export const accounts = cached<Account[]>(
       ...dictionaryChanges('Counterparty')])
 
 // kinds — значения справочных таблиц перечислений (типы и роли счетов, виды единиц и контрагентов…) по имени
-// таблицы; значения неизменны, пока открыта БД.
+// таблицы; значения неизменны, пока открыта БД (кроме видов контрагентов — их редактирует пользователь).
 const kindCaches = new Map<string, Cached<KindItem[]>>()
 
 export function kinds(table: string): Cached<KindItem[]> {
   let c = kindCaches.get(table)
   if (!c) {
-    c = cached<KindItem[]>(async () => (await dictionaryApi.listKinds({table})).items, ['System.Init'])
+    // виды контрагентов редактируются пользователем, остальные значения неизменны
+    const changedBy = table === 'counterparty_kinds'
+        ? ['System.Init', 'Dictionary.CreateCounterpartyKind', 'Dictionary.UpdateCounterpartyKind', 'Dictionary.DeleteCounterpartyKind']
+        : ['System.Init']
+    c = cached<KindItem[]>(async () => (await dictionaryApi.listKinds({table})).items, changedBy)
     kindCaches.set(table, c)
   }
   return c

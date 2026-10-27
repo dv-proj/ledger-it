@@ -2,10 +2,12 @@ syntax = "proto3";
 
 package ledger.v1;
 
+import "ledger/v1/common.proto";
+
 option go_package = "github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1";
 
 // DictionaryService — справочники: перечисления, единицы учёта, склады, контрагенты.
-// Удаление не предусмотрено — только деактивация (is_active = false).
+// Единицы учёта, склады и контрагенты не удаляются — только деактивация (is_active = false); виды контрагентов удаляются.
 service DictionaryService {
   // ListKinds возвращает значения справочной таблицы перечислений (доступно до инициализации).
   rpc ListKinds(ListKindsRequest) returns (ListKindsResponse);
@@ -36,6 +38,13 @@ service DictionaryService {
   rpc GetCounterparty(GetCounterpartyRequest) returns (Counterparty);
   // ListCounterparties возвращает контрагентов по фильтру.
   rpc ListCounterparties(ListCounterpartiesRequest) returns (ListCounterpartiesResponse);
+
+  // CreateCounterpartyKind создаёт вид контрагента. Список видов — ListKinds(table = "counterparty_kinds"), по алфавиту наименования.
+  rpc CreateCounterpartyKind(CreateCounterpartyKindRequest) returns (KindItem);
+  // UpdateCounterpartyKind меняет наименование вида контрагента (код неизменяем).
+  rpc UpdateCounterpartyKind(UpdateCounterpartyKindRequest) returns (KindItem);
+  // DeleteCounterpartyKind удаляет вид контрагента; если вид используется контрагентами — CONFLICT.
+  rpc DeleteCounterpartyKind(DeleteCounterpartyKindRequest) returns (Empty);
 }
 
 // ListKindsRequest — какую справочную таблицу прочитать.
@@ -51,7 +60,7 @@ message KindItem {
   string code = 1;
   // Наименование.
   string name = 2;
-  // Порядок показа.
+  // Порядок показа (у counterparty_kinds не используется: список по алфавиту).
   int32 sort_order = 3;
   // Остальные колонки таблицы (имя колонки → значение в текстовом виде).
   map<string, string> extra = 4;
@@ -251,7 +260,7 @@ message Counterparty {
   string code = 2;
   // Наименование.
   string name = 3;
-  // Вид: employer, bank, shop, person, broker, government, other.
+  // Код вида контрагента (справочник counterparty_kinds, по умолчанию: employer, bank, shop, person, broker, government, other).
   string kind = 4;
   // false — деактивирован.
   bool is_active = 5;
@@ -321,4 +330,26 @@ message ListCounterpartiesRequest {
 message ListCounterpartiesResponse {
   // Контрагенты по возрастанию id.
   repeated Counterparty items = 1;
+}
+
+// CreateCounterpartyKindRequest — создание вида контрагента.
+message CreateCounterpartyKindRequest {
+  // Символьный код (обязательно, уникален).
+  string code = 1;
+  // Наименование (обязательно, уникально без учёта регистра).
+  string name = 2;
+}
+
+// UpdateCounterpartyKindRequest — изменение наименования вида контрагента.
+message UpdateCounterpartyKindRequest {
+  // Код вида.
+  string code = 1;
+  // Новое наименование.
+  string name = 2;
+}
+
+// DeleteCounterpartyKindRequest — удаление вида контрагента.
+message DeleteCounterpartyKindRequest {
+  // Код вида.
+  string code = 1;
 }

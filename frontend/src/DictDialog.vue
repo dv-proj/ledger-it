@@ -5,6 +5,7 @@ import {accounts} from './api/cache'
 import {accountOptions} from './accountOptions'
 import AccountPicker from './AccountPicker.vue'
 import BaseDialog from './BaseDialog.vue'
+import CounterpartyKindPicker from './CounterpartyKindPicker.vue'
 import FlagField from './FlagField.vue'
 import KindSelect from './KindSelect.vue'
 import {t} from './i18n'
@@ -93,7 +94,8 @@ async function submit() {
     <input id="d-name" v-model="name" autocomplete="off"/>
     <template v-if="kind !== 'warehouse'">
       <label for="d-kind">{{ t('dict.kind') }}</label>
-      <KindSelect id="d-kind" v-model="itemKind" :table="kindTable" @error="error = errorText($event)"/>
+      <CounterpartyKindPicker v-if="kind === 'counterparty'" id="d-kind" v-model="itemKind" @error="error = errorText($event)"/>
+      <KindSelect v-else id="d-kind" v-model="itemKind" :table="kindTable" @error="error = errorText($event)"/>
     </template>
     <template v-if="kind === 'commodity'">
       <label for="d-unit">{{ t('commodity.unit') }}</label>

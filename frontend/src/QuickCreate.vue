@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import AccountDialog from './AccountDialog.vue'
+import CounterpartyKindDialog from './CounterpartyKindDialog.vue'
 import DictDialog from './DictDialog.vue'
 import {QuickEntity} from './quickCreate'
 
@@ -14,6 +15,7 @@ const emit = defineEmits<{ close: [], created: [id: string] }>()
 <template>
   <Teleport to="body">
     <AccountDialog v-if="entity === 'account'" parent-id="0" @close="emit('close')" @saved="emit('created', $event)"/>
+    <CounterpartyKindDialog v-else-if="entity === 'counterparty_kind'" @close="emit('close')" @saved="(_, code) => emit('created', code)"/>
     <DictDialog v-else :kind="entity" @close="emit('close')" @saved="(_, id) => emit('created', id)"/>
   </Teleport>
 </template>

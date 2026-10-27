@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sort"
 	"strings"
 
 	"github.com/dv-proj/ledger-it/internal/domain/catalog"
@@ -242,4 +243,62 @@ func (r counterpartyRepo) List(ctx context.Context, f catalog.CounterpartyFilter
 		res = append(res, c)
 	}
 	return res, rows.Err()
+}
+
+// ---- counterparty kinds ----
+
+type counterpartyKindRepo struct{ q dbtx }
+
+func (r counterpartyKindRepo) Insert(ctx context.Context, k *catalog.CounterpartyKind) error {
+	s := k.Snapshot()
+	_, err := r.q.ExecContext(ctx, `INSERT INTO counterparty_kinds (kind, name, sort_order) VALUES (?, ?, 0)`, string(s.Code), string(s.Name))
+	return mapErr(err)
+}
+
+func (r counterpartyKindRepo) Save(ctx context.Context, k *catalog.CounterpartyKind) error {
+	s := k.Snapshot()
+	_, err := r.q.ExecContext(ctx, `UPDATE counterparty_kinds SET name=? WHERE kind=?`, string(s.Name), string(s.Code))
+	return mapErr(err)
+}
+
+func (r counterpartyKindRepo) Delete(ctx context.Context, code shared.CounterpartyKind) error {
+	_, err := r.q.ExecContext(ctx, `DELETE FROM counterparty_kinds WHERE kind=?`, string(code))
+	return mapErr(err)
+}
+
+func (r counterpartyKindRepo) Get(ctx context.Context, code shared.CounterpartyKind) (*catalog.CounterpartyKind, error) {
+	var name string
+	err := r.q.QueryRowContext(ctx, `SELECT name FROM counterparty_kinds WHERE kind = ?`, string(code)).Scan(&name)
+	if err != nil {
+		return nil, notFound(err, "counterparty kind", string(code))
+	}
+	return catalog.RestoreCounterpartyKind(catalog.CounterpartyKindSnapshot{Code: code, Name: shared.Name(name)}), nil
+}
+
+func (r counterpartyKindRepo) List(ctx context.Context) ([]*catalog.CounterpartyKind, error) {
+	rows, err := r.q.QueryContext(ctx, `SELECT kind, name FROM counterparty_kinds`)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+	var res []*catalog.CounterpartyKind
+	for rows.Next() {
+		var code, name string
+		if err := rows.Scan(&code, &name); err != nil {
+			return nil, err
+		}
+		res = append(res, catalog.RestoreCounterpartyKind(catalog.CounterpartyKindSnapshot{Code: shared.CounterpartyKind(code), Name: shared.Name(name)}))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// алфавит без учёта регистра (SQLite NOCASE не знает кириллицу)
+	sort.SliceStable(res, func(i, j int) bool {
+		a, b := res[i].Snapshot(), res[j].Snapshot()
+		if x, y := strings.ToLower(string(a.Name)), strings.ToLower(string(b.Name)); x != y {
+			return x < y
+		}
+		return a.Code < b.Code
+	})
+	return res, nil
 }
