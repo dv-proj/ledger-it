@@ -48,6 +48,9 @@ func New(cfg Config) (http.Handler, io.Closer, error) {
 	ledgerv1.RegisterSettingsService(reg, apirpc.NewSettings(commands.NewSettings(uow, cfg.Clock), qSet))
 	ledgerv1.RegisterDictionaryService(reg, apirpc.NewDictionary(commands.NewCatalog(uow, cfg.Clock), qCat, qSys))
 	ledgerv1.RegisterAccountService(reg, apirpc.NewAccount(commands.NewAccounts(uow, cfg.Clock), qAcc))
+	ledgerv1.RegisterTransactionService(reg, apirpc.NewTransaction(commands.NewTransactions(uow, cfg.Clock), queries.NewTransactions(uow)))
+	ledgerv1.RegisterOperationService(reg, apirpc.NewOperation(commands.NewOperations(uow, cfg.Clock)))
+	ledgerv1.RegisterReportService(reg, apirpc.NewReport(queries.NewReports(uow)))
 
 	mux := http.NewServeMux()
 	mux.Handle("POST /rpc", jsonrpc.NewHandler(reg, cfg.Logger))

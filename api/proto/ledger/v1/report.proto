@@ -1,0 +1,326 @@
+syntax = "proto3";
+
+package ledger.v1;
+
+option go_package = "github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1";
+
+// ReportService — отчёты (read-модели). Обороты по умолчанию исключают операции closing для счетов
+// доходов и расходов (include_closing = false); остатки на дату считаются с учётом всех операций.
+// Строки отчётов по счетам сортируются по lft и содержат full_code, display_code, depth.
+service ReportService {
+  // Balances — остатки счетов: без as_of — текущие (accounts.balance_*), с as_of — от снимка последнего
+  // закрытого периода с date_to ≤ as_of плюс проводки после него.
+  rpc Balances(BalancesRequest) returns (BalancesResponse);
+  // TrialBalance — оборотно-сальдовая ведомость за период.
+  rpc TrialBalance(TrialBalanceRequest) returns (TrialBalanceResponse);
+  // AccountLedger — карточка счёта: входящий остаток, проводки с нарастающим итогом, исходящий остаток.
+  rpc AccountLedger(AccountLedgerRequest) returns (AccountLedgerResponse);
+  // Stock — остатки запасов по складам и товарам.
+  rpc Stock(StockRequest) returns (StockResponse);
+  // Consumption — потребление: отрицательные проводки на счетах inventory в операциях consumption и purchase.
+  rpc Consumption(ConsumptionRequest) returns (ConsumptionResponse);
+  // IncomeExpense — обороты счетов доходов и расходов без closing и итоговый результат.
+  rpc IncomeExpense(IncomeExpenseRequest) returns (IncomeExpenseResponse);
+  // ByCounterparty — обороты в разрезе контрагентов (COALESCE(postings.counterparty_id, transactions.counterparty_id)).
+  rpc ByCounterparty(ByCounterpartyRequest) returns (ByCounterpartyResponse);
+  // NetWorth — чистая стоимость: активы, обязательства, итог (по балансовой оценке или по последним ценам).
+  rpc NetWorth(NetWorthRequest) returns (NetWorthResponse);
+}
+
+// BalancesRequest — фильтры остатков.
+message BalancesRequest {
+  // Дата, YYYYMMDD (0 = текущие остатки).
+  int32 as_of = 1;
+  // Только эти счета (пусто = все листья).
+  repeated int64 account_ids = 2;
+  // Только эти роли (пусто = все).
+  repeated string roles = 3;
+  // Включать счета с нулевым остатком.
+  bool include_zero = 4;
+}
+
+// BalanceRow — остаток счёта.
+message BalanceRow {
+  // Счёт.
+  int64 account_id = 1;
+  // Хранимый полный код.
+  string full_code = 2;
+  // Полный код с текущим разделителем.
+  string display_code = 3;
+  // Глубина в дереве.
+  int32 depth = 4;
+  // Commodity счёта.
+  int64 commodity_id = 5;
+  // Остаток количества.
+  int64 qty = 6;
+  // Остаток стоимости в базовой валюте.
+  int64 value = 7;
+}
+
+// BalancesResponse — остатки по lft.
+message BalancesResponse {
+  // Строки по lft.
+  repeated BalanceRow rows = 1;
+}
+
+// TrialBalanceRequest — параметры ОСВ.
+message TrialBalanceRequest {
+  // Начало периода, YYYYMMDD.
+  int32 date_from = 1;
+  // Конец периода, YYYYMMDD.
+  int32 date_to = 2;
+  // Добавить строки групп со свёрткой по nested sets.
+  bool rollup_groups = 3;
+  // Учитывать операции closing в оборотах доходов и расходов.
+  bool include_closing = 4;
+}
+
+// TrialBalanceRow — строка ОСВ.
+message TrialBalanceRow {
+  // Счёт или группа.
+  int64 account_id = 1;
+  // Хранимый полный код.
+  string full_code = 2;
+  // Полный код с текущим разделителем.
+  string display_code = 3;
+  // Глубина в дереве.
+  int32 depth = 4;
+  // Строка группы (свёртка).
+  bool is_group = 5;
+  // Входящий остаток количества.
+  int64 opening_qty = 6;
+  // Входящий остаток стоимости.
+  int64 opening_value = 7;
+  // Дебетовый оборот количества.
+  int64 debit_qty = 8;
+  // Дебетовый оборот стоимости.
+  int64 debit_value = 9;
+  // Кредитовый оборот количества (положительное число).
+  int64 credit_qty = 10;
+  // Кредитовый оборот стоимости (положительное число).
+  int64 credit_value = 11;
+  // Исходящий остаток количества.
+  int64 closing_qty = 12;
+  // Исходящий остаток стоимости.
+  int64 closing_value = 13;
+}
+
+// TrialBalanceResponse — ОСВ с итогами по value.
+message TrialBalanceResponse {
+  // Строки по lft.
+  repeated TrialBalanceRow rows = 1;
+  // Итог входящих остатков (листья).
+  int64 total_opening_value = 2;
+  // Итог дебетовых оборотов.
+  int64 total_debit_value = 3;
+  // Итог кредитовых оборотов.
+  int64 total_credit_value = 4;
+  // Итог исходящих остатков.
+  int64 total_closing_value = 5;
+}
+
+// AccountLedgerRequest — параметры карточки счёта.
+message AccountLedgerRequest {
+  // Счёт (не группа).
+  int64 account_id = 1;
+  // Начало периода включительно (0 = с начала учёта).
+  int32 date_from = 2;
+  // Конец периода включительно (0 = без ограничения).
+  int32 date_to = 3;
+}
+
+// LedgerRow — проводка в карточке счёта.
+message LedgerRow {
+  // Операция.
+  int64 txn_id = 1;
+  // Проводка.
+  int64 posting_id = 2;
+  // Номер строки в операции.
+  int32 line_no = 3;
+  // Дата, YYYYMMDD.
+  int32 date = 4;
+  // Тип бизнес-операции.
+  string operation_type = 5;
+  // Контрагент: строки, иначе шапки (0 = нет).
+  int64 counterparty_id = 6;
+  // Количество.
+  int64 qty = 7;
+  // Стоимость.
+  int64 value = 8;
+  // Нарастающий остаток количества.
+  int64 running_qty = 9;
+  // Нарастающий остаток стоимости.
+  int64 running_value = 10;
+  // Примечание строки.
+  string memo = 11;
+  // Описание операции.
+  string description = 12;
+}
+
+// AccountLedgerResponse — карточка счёта.
+message AccountLedgerResponse {
+  // Счёт.
+  int64 account_id = 1;
+  // Входящий остаток количества (проводки до date_from).
+  int64 opening_qty = 2;
+  // Входящий остаток стоимости.
+  int64 opening_value = 3;
+  // Проводки по дате, операции и строке.
+  repeated LedgerRow rows = 4;
+  // Исходящий остаток количества.
+  int64 closing_qty = 5;
+  // Исходящий остаток стоимости.
+  int64 closing_value = 6;
+}
+
+// StockRequest — параметры отчёта по запасам.
+message StockRequest {
+  // Дата, YYYYMMDD (0 = текущие остатки).
+  int32 as_of = 1;
+  // Склад (0 = все).
+  int64 warehouse_id = 2;
+  // Вид commodity ("" = все).
+  string commodity_kind = 3;
+}
+
+// StockRow — остаток товара на складе.
+message StockRow {
+  // Склад.
+  int64 warehouse_id = 1;
+  // Товар.
+  int64 commodity_id = 2;
+  // Остаток количества.
+  int64 qty = 3;
+  // Остаток стоимости.
+  int64 value = 4;
+  // Средняя стоимость одной единицы (10^scale минимальных единиц) в минимальных единицах базовой валюты.
+  int64 avg_cost = 5;
+  // Счёт запасов.
+  int64 account_id = 6;
+}
+
+// StockResponse — остатки запасов.
+message StockResponse {
+  // Строки по складу и товару.
+  repeated StockRow rows = 1;
+}
+
+// ConsumptionRequest — параметры отчёта о потреблении.
+message ConsumptionRequest {
+  // Начало периода включительно.
+  int32 date_from = 1;
+  // Конец периода включительно.
+  int32 date_to = 2;
+  // Склад (0 = все).
+  int64 warehouse_id = 3;
+  // Товар (0 = все).
+  int64 commodity_id = 4;
+}
+
+// ConsumptionRow — потребление товара.
+message ConsumptionRow {
+  // Товар.
+  int64 commodity_id = 1;
+  // Склад.
+  int64 warehouse_id = 2;
+  // Потреблённое количество (положительное).
+  int64 qty = 3;
+  // Стоимость потреблённого (положительная).
+  int64 value = 4;
+}
+
+// ConsumptionResponse — потребление.
+message ConsumptionResponse {
+  // Строки по товару и складу.
+  repeated ConsumptionRow rows = 1;
+}
+
+// IncomeExpenseRequest — параметры отчёта о доходах и расходах.
+message IncomeExpenseRequest {
+  // Начало периода включительно.
+  int32 date_from = 1;
+  // Конец периода включительно.
+  int32 date_to = 2;
+  // Добавить строки групп со свёрткой.
+  bool rollup_groups = 3;
+}
+
+// IncomeExpenseRow — оборот счёта доходов или расходов.
+message IncomeExpenseRow {
+  // Счёт или группа.
+  int64 account_id = 1;
+  // Хранимый полный код.
+  string full_code = 2;
+  // Полный код с текущим разделителем.
+  string display_code = 3;
+  // Глубина в дереве.
+  int32 depth = 4;
+  // Строка группы.
+  bool is_group = 5;
+  // Тип счёта: income или expense.
+  string type = 6;
+  // Оборот (сумма value проводок, доходы отрицательные).
+  int64 value = 7;
+}
+
+// IncomeExpenseResponse — доходы, расходы и результат.
+message IncomeExpenseResponse {
+  // Строки по lft.
+  repeated IncomeExpenseRow rows = 1;
+  // Сумма оборотов доходов (отрицательная).
+  int64 total_income = 2;
+  // Сумма оборотов расходов.
+  int64 total_expense = 3;
+  // Результат: −(total_income + total_expense), положительный = прибыль.
+  int64 result = 4;
+}
+
+// ByCounterpartyRequest — параметры отчёта по контрагентам.
+message ByCounterpartyRequest {
+  // Начало периода включительно.
+  int32 date_from = 1;
+  // Конец периода включительно.
+  int32 date_to = 2;
+  // Контрагент (0 = все).
+  int64 counterparty_id = 3;
+  // Вид контрагента ("" = все).
+  string kind = 4;
+}
+
+// ByCounterpartyRow — обороты контрагента по счёту.
+message ByCounterpartyRow {
+  // Контрагент.
+  int64 counterparty_id = 1;
+  // Счёт.
+  int64 account_id = 2;
+  // Дебетовый оборот стоимости.
+  int64 debit_value = 3;
+  // Кредитовый оборот стоимости (положительное число).
+  int64 credit_value = 4;
+}
+
+// ByCounterpartyResponse — обороты по контрагентам.
+message ByCounterpartyResponse {
+  // Строки по контрагенту и счёту.
+  repeated ByCounterpartyRow rows = 1;
+}
+
+// NetWorthRequest — параметры отчёта о чистой стоимости.
+message NetWorthRequest {
+  // Дата, YYYYMMDD (0 = текущие остатки).
+  int32 as_of = 1;
+  // Оценивать по последним ценам на дату вместо балансовой стоимости.
+  bool at_market = 2;
+}
+
+// NetWorthResponse — чистая стоимость.
+message NetWorthResponse {
+  // Активы.
+  int64 assets = 1;
+  // Обязательства (отрицательное число).
+  int64 liabilities = 2;
+  // Итог: assets + liabilities.
+  int64 net = 3;
+  // Предупреждения (например, нет цены для оценки по рынку).
+  repeated string warnings = 4;
+}

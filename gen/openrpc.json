@@ -632,6 +632,873 @@
       }
     },
     {
+      "name": "Operation.OpeningBalance",
+      "summary": "OpeningBalance вводит начальный остаток счёта; корреспондирующий счёт — системный opening_equity.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "OpeningBalanceRequest",
+          "schema": {
+            "$ref": "#/components/schemas/OpeningBalanceRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.Salary",
+      "summary": "Salary — зарплата: деньги на счёт, налог в tax_expense, доход salary_income.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "SalaryRequest",
+          "schema": {
+            "$ref": "#/components/schemas/SalaryRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.Income",
+      "summary": "Income — прочий доход на счёт.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "IncomeRequest",
+          "schema": {
+            "$ref": "#/components/schemas/IncomeRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.Transfer",
+      "summary": "Transfer — перевод между своими счетами одной commodity (с комиссией).",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "TransferRequest",
+          "schema": {
+            "$ref": "#/components/schemas/TransferRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.Exchange",
+      "summary": "Exchange — конвертация валют; разница оценки — fx_gain / fx_loss.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ExchangeRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ExchangeRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.DebtGive",
+      "summary": "DebtGive — дал в долг (receivable контрагента).",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "DebtRequest",
+          "schema": {
+            "$ref": "#/components/schemas/DebtRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.DebtCollect",
+      "summary": "DebtCollect — мне вернули долг; разница оценки — fx_gain / fx_loss.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "DebtRequest",
+          "schema": {
+            "$ref": "#/components/schemas/DebtRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.DebtTake",
+      "summary": "DebtTake — взял в долг (payable контрагента).",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "DebtRequest",
+          "schema": {
+            "$ref": "#/components/schemas/DebtRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.DebtRepay",
+      "summary": "DebtRepay — вернул долг; разница оценки — fx_gain / fx_loss.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "DebtRequest",
+          "schema": {
+            "$ref": "#/components/schemas/DebtRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.DebtWriteOff",
+      "summary": "DebtWriteOff — списание долга: bad_debt_expense или debt_forgiven_income.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "DebtWriteOffRequest",
+          "schema": {
+            "$ref": "#/components/schemas/DebtWriteOffRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.DepositPut",
+      "summary": "DepositPut — пополнение вклада.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "DepositMoveRequest",
+          "schema": {
+            "$ref": "#/components/schemas/DepositMoveRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.DepositWithdraw",
+      "summary": "DepositWithdraw — снятие со вклада; разница оценки — fx_gain / fx_loss.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "DepositMoveRequest",
+          "schema": {
+            "$ref": "#/components/schemas/DepositMoveRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.DepositInterest",
+      "summary": "DepositInterest — проценты по вкладу (на счёт или капитализация).",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "DepositInterestRequest",
+          "schema": {
+            "$ref": "#/components/schemas/DepositInterestRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.LoanReceive",
+      "summary": "LoanReceive — получение кредита.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "LoanReceiveRequest",
+          "schema": {
+            "$ref": "#/components/schemas/LoanReceiveRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.LoanPayment",
+      "summary": "LoanPayment — платёж по кредиту: тело, проценты, комиссия.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "LoanPaymentRequest",
+          "schema": {
+            "$ref": "#/components/schemas/LoanPaymentRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.LoanAccrueInterest",
+      "summary": "LoanAccrueInterest — начисление процентов по кредиту.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "LoanAccrueInterestRequest",
+          "schema": {
+            "$ref": "#/components/schemas/LoanAccrueInterestRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.Purchase",
+      "summary": "Purchase — покупка товаров и услуг с распределением оплаты по строкам.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "PurchaseRequest",
+          "schema": {
+            "$ref": "#/components/schemas/PurchaseRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.Consume",
+      "summary": "Consume — списание (потребление) запасов в расход.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ConsumeRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ConsumeRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.StockTransfer",
+      "summary": "StockTransfer — перемещение запасов между складами.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "StockTransferRequest",
+          "schema": {
+            "$ref": "#/components/schemas/StockTransferRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.Sale",
+      "summary": "Sale — продажа имущества; результат — asset_sale_gain / asset_sale_loss.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "SaleRequest",
+          "schema": {
+            "$ref": "#/components/schemas/SaleRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.InventoryAdjust",
+      "summary": "InventoryAdjust — инвентаризация: недостача или излишек до фактического остатка.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "InventoryAdjustRequest",
+          "schema": {
+            "$ref": "#/components/schemas/InventoryAdjustRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.Revalue",
+      "summary": "Revalue — переоценка счёта: строка qty 0 / Δ = new_value − V; разница — fx_gain/fx_loss для валют,",
+      "description": "Revalue — переоценка счёта: строка qty 0 / Δ = new_value − V; разница — fx_gain/fx_loss для валют,\n revaluation_gain/revaluation_loss для товаров, имущества и бумаг. Δ = 0 → операция не создаётся.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "RevalueRequest",
+          "schema": {
+            "$ref": "#/components/schemas/RevalueRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Operation.RevalueAll",
+      "summary": "RevalueAll — одна операция revaluation по всем подходящим счетам с qty ≠ 0 и Δ ≠ 0 по последним ценам;",
+      "description": "RevalueAll — одна операция revaluation по всем подходящим счетам с qty ≠ 0 и Δ ≠ 0 по последним ценам;\n счета без цены попадают в warnings (NO_PRICE:\u003caccount_id\u003e). Нет строк → операция не создаётся.",
+      "tags": [
+        {
+          "name": "Operation"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "RevalueAllRequest",
+          "schema": {
+            "$ref": "#/components/schemas/RevalueAllRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Price.Set",
+      "summary": "Set записывает цену на дату (upsert по commodity и date). Для базовой валюты цена не задаётся.",
+      "tags": [
+        {
+          "name": "Price"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "SetPriceRequest",
+          "schema": {
+            "$ref": "#/components/schemas/SetPriceRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Price",
+        "schema": {
+          "$ref": "#/components/schemas/Price"
+        }
+      }
+    },
+    {
+      "name": "Price.Delete",
+      "summary": "Delete удаляет цену на дату; нет такой цены → NOT_FOUND.",
+      "tags": [
+        {
+          "name": "Price"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "PriceKeyRequest",
+          "schema": {
+            "$ref": "#/components/schemas/PriceKeyRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Empty",
+        "schema": {
+          "$ref": "#/components/schemas/Empty"
+        }
+      }
+    },
+    {
+      "name": "Price.List",
+      "summary": "List возвращает цены commodity за период по возрастанию даты.",
+      "tags": [
+        {
+          "name": "Price"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ListPricesRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ListPricesRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "ListPricesResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ListPricesResponse"
+        }
+      }
+    },
+    {
+      "name": "Price.Get",
+      "summary": "Get возвращает последнюю цену с date ≤ заданной даты или NO_PRICE.",
+      "tags": [
+        {
+          "name": "Price"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "PriceKeyRequest",
+          "schema": {
+            "$ref": "#/components/schemas/PriceKeyRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Price",
+        "schema": {
+          "$ref": "#/components/schemas/Price"
+        }
+      }
+    },
+    {
+      "name": "Price.Convert",
+      "summary": "Convert оценивает количество по правилу рыночной оценки: round(qty × price.value / price.qty).",
+      "tags": [
+        {
+          "name": "Price"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ConvertRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ConvertRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "ConvertResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ConvertResponse"
+        }
+      }
+    },
+    {
+      "name": "Report.Balances",
+      "summary": "Balances — остатки счетов: без as_of — текущие (accounts.balance_*), с as_of — от снимка последнего",
+      "description": "Balances — остатки счетов: без as_of — текущие (accounts.balance_*), с as_of — от снимка последнего\n закрытого периода с date_to ≤ as_of плюс проводки после него.",
+      "tags": [
+        {
+          "name": "Report"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "BalancesRequest",
+          "schema": {
+            "$ref": "#/components/schemas/BalancesRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "BalancesResponse",
+        "schema": {
+          "$ref": "#/components/schemas/BalancesResponse"
+        }
+      }
+    },
+    {
+      "name": "Report.TrialBalance",
+      "summary": "TrialBalance — оборотно-сальдовая ведомость за период.",
+      "tags": [
+        {
+          "name": "Report"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "TrialBalanceRequest",
+          "schema": {
+            "$ref": "#/components/schemas/TrialBalanceRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TrialBalanceResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TrialBalanceResponse"
+        }
+      }
+    },
+    {
+      "name": "Report.AccountLedger",
+      "summary": "AccountLedger — карточка счёта: входящий остаток, проводки с нарастающим итогом, исходящий остаток.",
+      "tags": [
+        {
+          "name": "Report"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "AccountLedgerRequest",
+          "schema": {
+            "$ref": "#/components/schemas/AccountLedgerRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "AccountLedgerResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AccountLedgerResponse"
+        }
+      }
+    },
+    {
+      "name": "Report.Stock",
+      "summary": "Stock — остатки запасов по складам и товарам.",
+      "tags": [
+        {
+          "name": "Report"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "StockRequest",
+          "schema": {
+            "$ref": "#/components/schemas/StockRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "StockResponse",
+        "schema": {
+          "$ref": "#/components/schemas/StockResponse"
+        }
+      }
+    },
+    {
+      "name": "Report.Consumption",
+      "summary": "Consumption — потребление: отрицательные проводки на счетах inventory в операциях consumption и purchase.",
+      "tags": [
+        {
+          "name": "Report"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ConsumptionRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ConsumptionRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "ConsumptionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ConsumptionResponse"
+        }
+      }
+    },
+    {
+      "name": "Report.IncomeExpense",
+      "summary": "IncomeExpense — обороты счетов доходов и расходов без closing и итоговый результат.",
+      "tags": [
+        {
+          "name": "Report"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "IncomeExpenseRequest",
+          "schema": {
+            "$ref": "#/components/schemas/IncomeExpenseRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "IncomeExpenseResponse",
+        "schema": {
+          "$ref": "#/components/schemas/IncomeExpenseResponse"
+        }
+      }
+    },
+    {
+      "name": "Report.ByCounterparty",
+      "summary": "ByCounterparty — обороты в разрезе контрагентов (COALESCE(postings.counterparty_id, transactions.counterparty_id)).",
+      "tags": [
+        {
+          "name": "Report"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ByCounterpartyRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ByCounterpartyRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "ByCounterpartyResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ByCounterpartyResponse"
+        }
+      }
+    },
+    {
+      "name": "Report.NetWorth",
+      "summary": "NetWorth — чистая стоимость: активы, обязательства, итог (по балансовой оценке или по последним ценам).",
+      "tags": [
+        {
+          "name": "Report"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "NetWorthRequest",
+          "schema": {
+            "$ref": "#/components/schemas/NetWorthRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "NetWorthResponse",
+        "schema": {
+          "$ref": "#/components/schemas/NetWorthResponse"
+        }
+      }
+    },
+    {
       "name": "Settings.List",
       "summary": "List возвращает все настройки (доступно до инициализации).",
       "tags": [
@@ -920,6 +1787,153 @@
           "$ref": "#/components/schemas/RebuildTreeResponse"
         }
       }
+    },
+    {
+      "name": "Transaction.Create",
+      "summary": "Create проводит ручную операцию (operation_type = manual). Незаданный value строки вычисляется по правилам оценки;",
+      "description": "Create проводит ручную операцию (operation_type = manual). Незаданный value строки вычисляется по правилам оценки;\n итог обязан сбалансироваться (SUM(value) = 0), иначе UNBALANCED — автоматической балансировки нет.",
+      "tags": [
+        {
+          "name": "Transaction"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "CreateTransactionRequest",
+          "schema": {
+            "$ref": "#/components/schemas/CreateTransactionRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
+    },
+    {
+      "name": "Transaction.Get",
+      "summary": "Get возвращает операцию с проводками.",
+      "tags": [
+        {
+          "name": "Transaction"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "IdRequest",
+          "schema": {
+            "$ref": "#/components/schemas/IdRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Transaction",
+        "schema": {
+          "$ref": "#/components/schemas/Transaction"
+        }
+      }
+    },
+    {
+      "name": "Transaction.List",
+      "summary": "List возвращает операции по фильтрам, сортировка date DESC, id DESC.",
+      "tags": [
+        {
+          "name": "Transaction"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ListTransactionsRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ListTransactionsRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "ListTransactionsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ListTransactionsResponse"
+        }
+      }
+    },
+    {
+      "name": "Transaction.UpdateHeader",
+      "summary": "UpdateHeader меняет только шапку операции: описание и контрагента.",
+      "tags": [
+        {
+          "name": "Transaction"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "UpdateTransactionHeaderRequest",
+          "schema": {
+            "$ref": "#/components/schemas/UpdateTransactionHeaderRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Transaction",
+        "schema": {
+          "$ref": "#/components/schemas/Transaction"
+        }
+      }
+    },
+    {
+      "name": "Transaction.Delete",
+      "summary": "Delete удаляет операцию в открытом периоде; операции closing удаляются только через Period.Reopen,",
+      "description": "Delete удаляет операцию в открытом периоде; операции closing удаляются только через Period.Reopen,\n сторнированную операцию удалить нельзя (CONFLICT), сначала удаляется сторно.",
+      "tags": [
+        {
+          "name": "Transaction"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "IdRequest",
+          "schema": {
+            "$ref": "#/components/schemas/IdRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Empty",
+        "schema": {
+          "$ref": "#/components/schemas/Empty"
+        }
+      }
+    },
+    {
+      "name": "Transaction.Reverse",
+      "summary": "Reverse создаёт сторно: kind = reversal, operation_type = reversal, строки с обратными знаками qty и value,",
+      "description": "Reverse создаёт сторно: kind = reversal, operation_type = reversal, строки с обратными знаками qty и value,\n reverses_txn_id = id. Операцию можно сторнировать один раз.",
+      "tags": [
+        {
+          "name": "Transaction"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ReverseTransactionRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ReverseTransactionRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "TransactionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        }
+      }
     }
   ],
   "components": {
@@ -1053,6 +2067,65 @@
           }
         }
       },
+      "AccountLedgerRequest": {
+        "type": "object",
+        "description": "AccountLedgerRequest — параметры карточки счёта.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт (не группа)."
+          },
+          "date_from": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Начало периода включительно (0 = с начала учёта)."
+          },
+          "date_to": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Конец периода включительно (0 = без ограничения)."
+          }
+        }
+      },
+      "AccountLedgerResponse": {
+        "type": "object",
+        "description": "AccountLedgerResponse — карточка счёта.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт."
+          },
+          "closing_qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Исходящий остаток количества."
+          },
+          "closing_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Исходящий остаток стоимости."
+          },
+          "opening_qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Входящий остаток количества (проводки до date_from)."
+          },
+          "opening_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Входящий остаток стоимости."
+          },
+          "rows": {
+            "type": "array",
+            "description": "Проводки по дате, операции и строке.",
+            "items": {
+              "$ref": "#/components/schemas/LedgerRow"
+            }
+          }
+        }
+      },
       "AccountTemplate": {
         "type": "object",
         "description": "AccountTemplate — вид назначения счетов и шаблоны автосоздания (подстановки {id} {code} {name} и для листа {commodity_id} {commodity_code} {commodity_name}; {{ и }} — литеральные скобки).",
@@ -1179,6 +2252,152 @@
           }
         }
       },
+      "BalanceRow": {
+        "type": "object",
+        "description": "BalanceRow — остаток счёта.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт."
+          },
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Commodity счёта."
+          },
+          "depth": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Глубина в дереве."
+          },
+          "display_code": {
+            "type": "string",
+            "description": "Полный код с текущим разделителем."
+          },
+          "full_code": {
+            "type": "string",
+            "description": "Хранимый полный код."
+          },
+          "qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Остаток количества."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Остаток стоимости в базовой валюте."
+          }
+        }
+      },
+      "BalancesRequest": {
+        "type": "object",
+        "description": "BalancesRequest — фильтры остатков.",
+        "properties": {
+          "account_ids": {
+            "type": "array",
+            "description": "Только эти счета (пусто = все листья).",
+            "items": {
+              "type": "string",
+              "format": "int64"
+            }
+          },
+          "as_of": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата, YYYYMMDD (0 = текущие остатки)."
+          },
+          "include_zero": {
+            "type": "boolean",
+            "description": "Включать счета с нулевым остатком."
+          },
+          "roles": {
+            "type": "array",
+            "description": "Только эти роли (пусто = все).",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "BalancesResponse": {
+        "type": "object",
+        "description": "BalancesResponse — остатки по lft.",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "description": "Строки по lft.",
+            "items": {
+              "$ref": "#/components/schemas/BalanceRow"
+            }
+          }
+        }
+      },
+      "ByCounterpartyRequest": {
+        "type": "object",
+        "description": "ByCounterpartyRequest — параметры отчёта по контрагентам.",
+        "properties": {
+          "counterparty_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Контрагент (0 = все)."
+          },
+          "date_from": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Начало периода включительно."
+          },
+          "date_to": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Конец периода включительно."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Вид контрагента (\"\" = все)."
+          }
+        }
+      },
+      "ByCounterpartyResponse": {
+        "type": "object",
+        "description": "ByCounterpartyResponse — обороты по контрагентам.",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "description": "Строки по контрагенту и счёту.",
+            "items": {
+              "$ref": "#/components/schemas/ByCounterpartyRow"
+            }
+          }
+        }
+      },
+      "ByCounterpartyRow": {
+        "type": "object",
+        "description": "ByCounterpartyRow — обороты контрагента по счёту.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт."
+          },
+          "counterparty_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Контрагент."
+          },
+          "credit_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Кредитовый оборот стоимости (положительное число)."
+          },
+          "debit_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Дебетовый оборот стоимости."
+          }
+        }
+      },
       "CloseAccountRequest": {
         "type": "object",
         "description": "CloseAccountRequest — закрытие счёта.",
@@ -1247,6 +2466,163 @@
             "type": "string",
             "format": "int64",
             "description": "Момент изменения, YYYYMMDDhhmmss."
+          }
+        }
+      },
+      "ConsumeLine": {
+        "type": "object",
+        "description": "ConsumeLine — строка списания.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Либо явный счёт запасов,"
+          },
+          "all": {
+            "type": "boolean",
+            "description": "Списать весь остаток (qty игнорируется)."
+          },
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "и товар."
+          },
+          "expense_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт расхода (0 = commodity.default_expense_account_id, иначе consumption_default_expense)."
+          },
+          "memo": {
+            "type": "string",
+            "description": "Примечание к строке."
+          },
+          "qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Количество к списанию."
+          },
+          "warehouse_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "либо склад"
+          }
+        }
+      },
+      "ConsumeRequest": {
+        "type": "object",
+        "description": "ConsumeRequest — списание (потребление).",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "description": "Строки списания.",
+            "items": {
+              "$ref": "#/components/schemas/ConsumeLine"
+            }
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          }
+        }
+      },
+      "ConsumptionRequest": {
+        "type": "object",
+        "description": "ConsumptionRequest — параметры отчёта о потреблении.",
+        "properties": {
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Товар (0 = все)."
+          },
+          "date_from": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Начало периода включительно."
+          },
+          "date_to": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Конец периода включительно."
+          },
+          "warehouse_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Склад (0 = все)."
+          }
+        }
+      },
+      "ConsumptionResponse": {
+        "type": "object",
+        "description": "ConsumptionResponse — потребление.",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "description": "Строки по товару и складу.",
+            "items": {
+              "$ref": "#/components/schemas/ConsumptionRow"
+            }
+          }
+        }
+      },
+      "ConsumptionRow": {
+        "type": "object",
+        "description": "ConsumptionRow — потребление товара.",
+        "properties": {
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Товар."
+          },
+          "qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Потреблённое количество (положительное)."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Стоимость потреблённого (положительная)."
+          },
+          "warehouse_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Склад."
+          }
+        }
+      },
+      "ConvertRequest": {
+        "type": "object",
+        "description": "ConvertRequest — оценка количества.",
+        "properties": {
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Commodity."
+          },
+          "date": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата оценки, YYYYMMDD."
+          },
+          "qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Количество в минимальных единицах commodity."
+          }
+        }
+      },
+      "ConvertResponse": {
+        "type": "object",
+        "description": "ConvertResponse — результат оценки.",
+        "properties": {
+          "price": {
+            "$ref": "#/components/schemas/Price",
+            "description": "Использованная цена (пусто для базовой валюты)."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Стоимость в минимальных единицах базовой валюты."
           }
         }
       },
@@ -1413,6 +2789,27 @@
           }
         }
       },
+      "CreateTransactionRequest": {
+        "type": "object",
+        "description": "CreateTransactionRequest — ручная операция.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Вид операции: regular или adjustment (\"\" = regular)."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции (дата обязательна)."
+          },
+          "postings": {
+            "type": "array",
+            "description": "Строки операции (не меньше двух).",
+            "items": {
+              "$ref": "#/components/schemas/PostingInput"
+            }
+          }
+        }
+      },
       "CreateWarehouseRequest": {
         "type": "object",
         "description": "CreateWarehouseRequest — создание склада.",
@@ -1431,9 +2828,164 @@
           }
         }
       },
+      "DebtRequest": {
+        "type": "object",
+        "description": "DebtRequest — выдача, возврат, получение и погашение долга.",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сумма в единицах money_account."
+          },
+          "debt_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Долговой счёт (0 = найти или создать по роли, контрагенту и commodity)."
+          },
+          "money_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Денежный счёт: откуда отдаём / куда получаем."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля; op.counterparty_id обязательно."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Оценка поступления."
+          }
+        }
+      },
+      "DebtWriteOffRequest": {
+        "type": "object",
+        "description": "DebtWriteOffRequest — списание долга.",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сколько списать, \u003e 0."
+          },
+          "debt_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Долговой счёт: receivable или payable."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          },
+          "result_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт результата (0 = bad_debt_expense / debt_forgiven_income)."
+          }
+        }
+      },
+      "DepositInterestRequest": {
+        "type": "object",
+        "description": "DepositInterestRequest — проценты по вкладу.",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сумма процентов."
+          },
+          "deposit_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Вклад."
+          },
+          "income_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт дохода (0 = interest_income)."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          },
+          "to_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт зачисления (0 = капитализация на сам вклад)."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Оценка для валютных процентов."
+          }
+        }
+      },
+      "DepositMoveRequest": {
+        "type": "object",
+        "description": "DepositMoveRequest — пополнение или снятие вклада.",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сумма."
+          },
+          "deposit_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Вклад: роль deposit или investment."
+          },
+          "money_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Денежный счёт."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          }
+        }
+      },
       "Empty": {
         "type": "object",
         "description": "Empty — пустое сообщение (запрос или ответ без полей)."
+      },
+      "ExchangeRequest": {
+        "type": "object",
+        "description": "ExchangeRequest — конвертация валют.",
+        "properties": {
+          "fee_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт комиссии (0 = bank_fee_expense)."
+          },
+          "fee_amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Комиссия в единицах from_account."
+          },
+          "from_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт списания."
+          },
+          "from_amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сумма списания в единицах from_account."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          },
+          "to_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт зачисления (commodity отличается от from)."
+          },
+          "to_amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сумма зачисления в единицах to_account."
+          }
+        }
       },
       "FindByPurposeRequest": {
         "type": "object",
@@ -1526,6 +3078,121 @@
           }
         }
       },
+      "IncomeExpenseRequest": {
+        "type": "object",
+        "description": "IncomeExpenseRequest — параметры отчёта о доходах и расходах.",
+        "properties": {
+          "date_from": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Начало периода включительно."
+          },
+          "date_to": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Конец периода включительно."
+          },
+          "rollup_groups": {
+            "type": "boolean",
+            "description": "Добавить строки групп со свёрткой."
+          }
+        }
+      },
+      "IncomeExpenseResponse": {
+        "type": "object",
+        "description": "IncomeExpenseResponse — доходы, расходы и результат.",
+        "properties": {
+          "result": {
+            "type": "string",
+            "format": "int64",
+            "description": "Результат: −(total_income + total_expense), положительный = прибыль."
+          },
+          "rows": {
+            "type": "array",
+            "description": "Строки по lft.",
+            "items": {
+              "$ref": "#/components/schemas/IncomeExpenseRow"
+            }
+          },
+          "total_expense": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сумма оборотов расходов."
+          },
+          "total_income": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сумма оборотов доходов (отрицательная)."
+          }
+        }
+      },
+      "IncomeExpenseRow": {
+        "type": "object",
+        "description": "IncomeExpenseRow — оборот счёта доходов или расходов.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт или группа."
+          },
+          "depth": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Глубина в дереве."
+          },
+          "display_code": {
+            "type": "string",
+            "description": "Полный код с текущим разделителем."
+          },
+          "full_code": {
+            "type": "string",
+            "description": "Хранимый полный код."
+          },
+          "is_group": {
+            "type": "boolean",
+            "description": "Строка группы."
+          },
+          "type": {
+            "type": "string",
+            "description": "Тип счёта: income или expense."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Оборот (сумма value проводок, доходы отрицательные)."
+          }
+        }
+      },
+      "IncomeRequest": {
+        "type": "object",
+        "description": "IncomeRequest — прочий доход.",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сумма в единицах to_account."
+          },
+          "income_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт дохода (обязательно): дивиденды, кэшбэк, подарок и т.п."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          },
+          "to_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт зачисления."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Оценка для валютного дохода."
+          }
+        }
+      },
       "InitRequest": {
         "type": "object",
         "description": "InitRequest — параметры инициализации системы.",
@@ -1594,6 +3261,41 @@
           }
         }
       },
+      "InventoryAdjustRequest": {
+        "type": "object",
+        "description": "InventoryAdjustRequest — инвентаризация.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт запасов, либо склад + товар."
+          },
+          "actual_qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Фактический остаток."
+          },
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Товар."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          },
+          "surplus_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Оценка излишка (иначе рыночная, иначе средняя)."
+          },
+          "warehouse_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Склад."
+          }
+        }
+      },
       "KindItem": {
         "type": "object",
         "description": "KindItem — строка справочной таблицы.",
@@ -1617,6 +3319,69 @@
             "type": "integer",
             "format": "int32",
             "description": "Порядок показа."
+          }
+        }
+      },
+      "LedgerRow": {
+        "type": "object",
+        "description": "LedgerRow — проводка в карточке счёта.",
+        "properties": {
+          "counterparty_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Контрагент: строки, иначе шапки (0 = нет)."
+          },
+          "date": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата, YYYYMMDD."
+          },
+          "description": {
+            "type": "string",
+            "description": "Описание операции."
+          },
+          "line_no": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Номер строки в операции."
+          },
+          "memo": {
+            "type": "string",
+            "description": "Примечание строки."
+          },
+          "operation_type": {
+            "type": "string",
+            "description": "Тип бизнес-операции."
+          },
+          "posting_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Проводка."
+          },
+          "qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Количество."
+          },
+          "running_qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Нарастающий остаток количества."
+          },
+          "running_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Нарастающий остаток стоимости."
+          },
+          "txn_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Операция."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Стоимость."
           }
         }
       },
@@ -1786,6 +3551,40 @@
           }
         }
       },
+      "ListPricesRequest": {
+        "type": "object",
+        "description": "ListPricesRequest — цены за период.",
+        "properties": {
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Commodity (0 = все)."
+          },
+          "date_from": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Начало периода включительно (0 = без ограничения)."
+          },
+          "date_to": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Конец периода включительно (0 = без ограничения)."
+          }
+        }
+      },
+      "ListPricesResponse": {
+        "type": "object",
+        "description": "ListPricesResponse — список цен.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Цены по commodity и дате.",
+            "items": {
+              "$ref": "#/components/schemas/Price"
+            }
+          }
+        }
+      },
       "ListSystemResponse": {
         "type": "object",
         "description": "ListSystemResponse — системные счета.",
@@ -1796,6 +3595,66 @@
             "items": {
               "$ref": "#/components/schemas/SystemAccount"
             }
+          }
+        }
+      },
+      "ListTransactionsRequest": {
+        "type": "object",
+        "description": "ListTransactionsRequest — фильтры журнала (нулевые значения = без фильтра).",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Только операции с проводками по этому счёту."
+          },
+          "counterparty_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Контрагент шапки или любой строки."
+          },
+          "date_from": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Начало периода, YYYYMMDD включительно."
+          },
+          "date_to": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Конец периода, YYYYMMDD включительно."
+          },
+          "include_postings": {
+            "type": "boolean",
+            "description": "Включить проводки в ответ."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Вид операции."
+          },
+          "operation_type": {
+            "type": "string",
+            "description": "Тип бизнес-операции."
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageRequest",
+            "description": "Постраничная выборка."
+          }
+        }
+      },
+      "ListTransactionsResponse": {
+        "type": "object",
+        "description": "ListTransactionsResponse — страница журнала.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Операции (проводки — только при include_postings).",
+            "items": {
+              "$ref": "#/components/schemas/Transaction"
+            }
+          },
+          "total": {
+            "type": "string",
+            "format": "int64",
+            "description": "Общее число операций по фильтру (без учёта страницы)."
           }
         }
       },
@@ -1826,6 +3685,111 @@
           }
         }
       },
+      "LoanAccrueInterestRequest": {
+        "type": "object",
+        "description": "LoanAccrueInterestRequest — начисление процентов по кредиту.",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сумма процентов в единицах кредита."
+          },
+          "interest_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт процентов (0 = loan_interest_expense)."
+          },
+          "loan_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт кредита."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          }
+        }
+      },
+      "LoanPaymentRequest": {
+        "type": "object",
+        "description": "LoanPaymentRequest — платёж по кредиту.",
+        "properties": {
+          "fee": {
+            "type": "string",
+            "format": "int64",
+            "description": "Комиссия."
+          },
+          "fee_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт комиссии (0 = bank_fee_expense)."
+          },
+          "from_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт оплаты (та же commodity, что у кредита)."
+          },
+          "interest": {
+            "type": "string",
+            "format": "int64",
+            "description": "Гашение процентов."
+          },
+          "interest_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт процентов (0 = loan_interest_expense)."
+          },
+          "loan_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт кредита."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          },
+          "principal": {
+            "type": "string",
+            "format": "int64",
+            "description": "Гашение тела."
+          }
+        }
+      },
+      "LoanReceiveRequest": {
+        "type": "object",
+        "description": "LoanReceiveRequest — получение кредита.",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сумма кредита."
+          },
+          "fee_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт комиссии (0 = bank_fee_expense)."
+          },
+          "fee_amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Комиссия, списывается со счёта зачисления."
+          },
+          "loan_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт кредита."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          },
+          "to_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт зачисления (та же commodity)."
+          }
+        }
+      },
       "MoveAccountRequest": {
         "type": "object",
         "description": "MoveAccountRequest — перемещение поддерева.",
@@ -1839,6 +3803,49 @@
             "type": "string",
             "format": "int64",
             "description": "Новый родитель: группа того же типа вне поддерева (0 = в корень)."
+          }
+        }
+      },
+      "NetWorthRequest": {
+        "type": "object",
+        "description": "NetWorthRequest — параметры отчёта о чистой стоимости.",
+        "properties": {
+          "as_of": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата, YYYYMMDD (0 = текущие остатки)."
+          },
+          "at_market": {
+            "type": "boolean",
+            "description": "Оценивать по последним ценам на дату вместо балансовой стоимости."
+          }
+        }
+      },
+      "NetWorthResponse": {
+        "type": "object",
+        "description": "NetWorthResponse — чистая стоимость.",
+        "properties": {
+          "assets": {
+            "type": "string",
+            "format": "int64",
+            "description": "Активы."
+          },
+          "liabilities": {
+            "type": "string",
+            "format": "int64",
+            "description": "Обязательства (отрицательное число)."
+          },
+          "net": {
+            "type": "string",
+            "format": "int64",
+            "description": "Итог: assets + liabilities."
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Предупреждения (например, нет цены для оценки по рынку).",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -1867,6 +3874,31 @@
           "idempotency_key": {
             "type": "string",
             "description": "Ключ идемпотентности."
+          }
+        }
+      },
+      "OpeningBalanceRequest": {
+        "type": "object",
+        "description": "OpeningBalanceRequest — начальный остаток.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          },
+          "qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Количество со знаком: для обязательств отрицательное."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Оценка; не задано: базовая валюта → qty, иначе рыночная оценка."
           }
         }
       },
@@ -1947,6 +3979,36 @@
           }
         }
       },
+      "PostingInput": {
+        "type": "object",
+        "description": "PostingInput — строка ручной операции.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт (не группа)."
+          },
+          "counterparty_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Контрагент строки (0 = из шапки)."
+          },
+          "memo": {
+            "type": "string",
+            "description": "Примечание к строке."
+          },
+          "qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Количество в минимальных единицах commodity счёта, со знаком (+ дебет, − кредит)."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Балансовая стоимость в базовой валюте; не задано — вычислить по правилам оценки (ТЗ §1.4)."
+          }
+        }
+      },
       "PreviewAccountCodeRequest": {
         "type": "object",
         "description": "PreviewAccountCodeRequest — для какого объекта показать результат шаблонов.",
@@ -1986,6 +4048,133 @@
           "item_name": {
             "type": "string",
             "description": "Наименование листа."
+          }
+        }
+      },
+      "Price": {
+        "type": "object",
+        "description": "Price — цена commodity на дату.",
+        "properties": {
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Commodity."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "int64",
+            "description": "Момент создания, YYYYMMDDhhmmss."
+          },
+          "date": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата цены, YYYYMMDD."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Идентификатор."
+          },
+          "qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "За столько минимальных единиц commodity (\u003e 0)."
+          },
+          "source": {
+            "type": "string",
+            "description": "Источник цены."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Столько минимальных единиц базовой валюты (≥ 0)."
+          }
+        }
+      },
+      "PriceKeyRequest": {
+        "type": "object",
+        "description": "PriceKeyRequest — commodity и дата.",
+        "properties": {
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Commodity."
+          },
+          "date": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата, YYYYMMDD."
+          }
+        }
+      },
+      "PurchaseLine": {
+        "type": "object",
+        "description": "PurchaseLine — строка покупки: товар на склад или услуга.",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сумма строки в единицах pay_account."
+          },
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Товар (0 = услуга без склада)."
+          },
+          "consume_immediately": {
+            "type": "boolean",
+            "description": "Сразу списать в расход (продукты)."
+          },
+          "expense_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт расхода: для услуги обязательно, для товара — счёт списания."
+          },
+          "memo": {
+            "type": "string",
+            "description": "Примечание к строке."
+          },
+          "qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Количество товара, \u003e 0."
+          },
+          "target_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Либо явный счёт актива (inventory, investment, other_asset)."
+          },
+          "warehouse_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Склад товара."
+          }
+        }
+      },
+      "PurchaseRequest": {
+        "type": "object",
+        "description": "PurchaseRequest — покупка.",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "description": "Строки покупки.",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseLine"
+            }
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля; op.counterparty_id = магазин."
+          },
+          "pay_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт оплаты: cash, bank или loan (кредитная карта)."
+          },
+          "pay_amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сумма оплаты, равна сумме amount строк."
           }
         }
       },
@@ -2046,6 +4235,173 @@
           }
         }
       },
+      "RevalueAllRequest": {
+        "type": "object",
+        "description": "RevalueAllRequest — переоценка всех подходящих счетов.",
+        "properties": {
+          "commodity_kinds": {
+            "type": "array",
+            "description": "Виды commodity (пусто = [\"currency\"]).",
+            "items": {
+              "type": "string"
+            }
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          },
+          "roles": {
+            "type": "array",
+            "description": "Роли счетов (пусто = все роли активов и обязательств).",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RevalueRequest": {
+        "type": "object",
+        "description": "RevalueRequest — переоценка счёта.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт не в базовой валюте (актив или обязательство)."
+          },
+          "new_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Новая балансовая стоимость; не задано — по последней цене из prices с date ≤ op.date."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          }
+        }
+      },
+      "ReverseTransactionRequest": {
+        "type": "object",
+        "description": "ReverseTransactionRequest — сторно операции.",
+        "properties": {
+          "date": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата сторно, YYYYMMDD (0 = текущая дата)."
+          },
+          "description": {
+            "type": "string",
+            "description": "Описание сторно (\"\" = «Сторно #\u003cid\u003e»)."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Рассчитать и вернуть проводки без сохранения."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сторнируемая операция."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "description": "Ключ идемпотентности."
+          }
+        }
+      },
+      "SalaryRequest": {
+        "type": "object",
+        "description": "SalaryRequest — зарплата.",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сумма «на руки» в единицах to_account."
+          },
+          "income_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт дохода (0 = salary_income)."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля; op.counterparty_id = работодатель, обязательно."
+          },
+          "tax_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт налога (0 = tax_expense)."
+          },
+          "tax_amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Удержанный налог в базовой валюте (0 = нет)."
+          },
+          "to_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт зачисления: cash, bank или deposit."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Оценка для валютной зарплаты."
+          }
+        }
+      },
+      "SaleRequest": {
+        "type": "object",
+        "description": "SaleRequest — продажа имущества.",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Выручка в единицах to_account."
+          },
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "и товар."
+          },
+          "fee_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт комиссии (0 = bank_fee_expense)."
+          },
+          "fee_amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Комиссия в единицах to_account, уменьшает поступление."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          },
+          "qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Количество к продаже."
+          },
+          "received_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Оценка выручки в базовой валюте."
+          },
+          "source_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Либо явный счёт актива,"
+          },
+          "to_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт, куда получены деньги."
+          },
+          "warehouse_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "либо склад"
+          }
+        }
+      },
       "SetAccountTemplatesRequest": {
         "type": "object",
         "description": "SetAccountTemplatesRequest — изменение шаблонов вида назначения.",
@@ -2073,6 +4429,36 @@
           "purpose_kind": {
             "type": "string",
             "description": "Вид назначения."
+          }
+        }
+      },
+      "SetPriceRequest": {
+        "type": "object",
+        "description": "SetPriceRequest — запись цены.",
+        "properties": {
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Commodity (не базовая валюта)."
+          },
+          "date": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата, YYYYMMDD."
+          },
+          "qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "За столько минимальных единиц commodity (\u003e 0)."
+          },
+          "source": {
+            "type": "string",
+            "description": "Источник цены."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Столько минимальных единиц базовой валюты (≥ 0)."
           }
         }
       },
@@ -2145,6 +4531,122 @@
             "items": {
               "$ref": "#/components/schemas/SettingItem"
             }
+          }
+        }
+      },
+      "StockRequest": {
+        "type": "object",
+        "description": "StockRequest — параметры отчёта по запасам.",
+        "properties": {
+          "as_of": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Дата, YYYYMMDD (0 = текущие остатки)."
+          },
+          "commodity_kind": {
+            "type": "string",
+            "description": "Вид commodity (\"\" = все)."
+          },
+          "warehouse_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Склад (0 = все)."
+          }
+        }
+      },
+      "StockResponse": {
+        "type": "object",
+        "description": "StockResponse — остатки запасов.",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "description": "Строки по складу и товару.",
+            "items": {
+              "$ref": "#/components/schemas/StockRow"
+            }
+          }
+        }
+      },
+      "StockRow": {
+        "type": "object",
+        "description": "StockRow — остаток товара на складе.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт запасов."
+          },
+          "avg_cost": {
+            "type": "string",
+            "format": "int64",
+            "description": "Средняя стоимость одной единицы (10^scale минимальных единиц) в минимальных единицах базовой валюты."
+          },
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Товар."
+          },
+          "qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Остаток количества."
+          },
+          "value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Остаток стоимости."
+          },
+          "warehouse_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Склад."
+          }
+        }
+      },
+      "StockTransferLine": {
+        "type": "object",
+        "description": "StockTransferLine — строка перемещения.",
+        "properties": {
+          "all": {
+            "type": "boolean",
+            "description": "Переместить весь остаток."
+          },
+          "commodity_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Товар."
+          },
+          "qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Количество."
+          }
+        }
+      },
+      "StockTransferRequest": {
+        "type": "object",
+        "description": "StockTransferRequest — перемещение между складами.",
+        "properties": {
+          "from_warehouse_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Склад-источник."
+          },
+          "lines": {
+            "type": "array",
+            "description": "Строки перемещения.",
+            "items": {
+              "$ref": "#/components/schemas/StockTransferLine"
+            }
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          },
+          "to_warehouse_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Склад-получатель."
           }
         }
       },
@@ -2261,6 +4763,166 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "TransferRequest": {
+        "type": "object",
+        "description": "TransferRequest — перевод между своими счетами.",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Сумма перевода."
+          },
+          "fee_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт комиссии (0 = bank_fee_expense)."
+          },
+          "fee_amount": {
+            "type": "string",
+            "format": "int64",
+            "description": "Комиссия: дополнительное списание с from_account."
+          },
+          "from_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт списания (та же commodity, что у to)."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpBase",
+            "description": "Общие поля операции."
+          },
+          "to_account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт зачисления."
+          }
+        }
+      },
+      "TrialBalanceRequest": {
+        "type": "object",
+        "description": "TrialBalanceRequest — параметры ОСВ.",
+        "properties": {
+          "date_from": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Начало периода, YYYYMMDD."
+          },
+          "date_to": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Конец периода, YYYYMMDD."
+          },
+          "include_closing": {
+            "type": "boolean",
+            "description": "Учитывать операции closing в оборотах доходов и расходов."
+          },
+          "rollup_groups": {
+            "type": "boolean",
+            "description": "Добавить строки групп со свёрткой по nested sets."
+          }
+        }
+      },
+      "TrialBalanceResponse": {
+        "type": "object",
+        "description": "TrialBalanceResponse — ОСВ с итогами по value.",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "description": "Строки по lft.",
+            "items": {
+              "$ref": "#/components/schemas/TrialBalanceRow"
+            }
+          },
+          "total_closing_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Итог исходящих остатков."
+          },
+          "total_credit_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Итог кредитовых оборотов."
+          },
+          "total_debit_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Итог дебетовых оборотов."
+          },
+          "total_opening_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Итог входящих остатков (листья)."
+          }
+        }
+      },
+      "TrialBalanceRow": {
+        "type": "object",
+        "description": "TrialBalanceRow — строка ОСВ.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Счёт или группа."
+          },
+          "closing_qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Исходящий остаток количества."
+          },
+          "closing_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Исходящий остаток стоимости."
+          },
+          "credit_qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Кредитовый оборот количества (положительное число)."
+          },
+          "credit_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Кредитовый оборот стоимости (положительное число)."
+          },
+          "debit_qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Дебетовый оборот количества."
+          },
+          "debit_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Дебетовый оборот стоимости."
+          },
+          "depth": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Глубина в дереве."
+          },
+          "display_code": {
+            "type": "string",
+            "description": "Полный код с текущим разделителем."
+          },
+          "full_code": {
+            "type": "string",
+            "description": "Хранимый полный код."
+          },
+          "is_group": {
+            "type": "boolean",
+            "description": "Строка группы (свёртка)."
+          },
+          "opening_qty": {
+            "type": "string",
+            "format": "int64",
+            "description": "Входящий остаток количества."
+          },
+          "opening_value": {
+            "type": "string",
+            "format": "int64",
+            "description": "Входящий остаток стоимости."
           }
         }
       },
@@ -2416,6 +5078,26 @@
             "items": {
               "$ref": "#/components/schemas/RegeneratedAccount"
             }
+          }
+        }
+      },
+      "UpdateTransactionHeaderRequest": {
+        "type": "object",
+        "description": "UpdateTransactionHeaderRequest — изменение шапки; незаданное поле не меняется.",
+        "properties": {
+          "counterparty_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Новый контрагент шапки (0 = снять)."
+          },
+          "description": {
+            "type": "string",
+            "description": "Новое описание."
+          },
+          "id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Операция."
           }
         }
       },

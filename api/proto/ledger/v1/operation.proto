@@ -1,0 +1,380 @@
+syntax = "proto3";
+
+package ledger.v1;
+
+import "ledger/v1/common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1";
+
+// OperationService — бизнес-операции: каждая строит проводки по своим правилам (ТЗ §7.6),
+// поддерживает op.dry_run и op.idempotency_key. Поле amount — в единицах счёта, value — в базовой валюте.
+service OperationService {
+  // OpeningBalance вводит начальный остаток счёта; корреспондирующий счёт — системный opening_equity.
+  rpc OpeningBalance(OpeningBalanceRequest) returns (TransactionResponse);
+  // Salary — зарплата: деньги на счёт, налог в tax_expense, доход salary_income.
+  rpc Salary(SalaryRequest) returns (TransactionResponse);
+  // Income — прочий доход на счёт.
+  rpc Income(IncomeRequest) returns (TransactionResponse);
+  // Transfer — перевод между своими счетами одной commodity (с комиссией).
+  rpc Transfer(TransferRequest) returns (TransactionResponse);
+  // Exchange — конвертация валют; разница оценки — fx_gain / fx_loss.
+  rpc Exchange(ExchangeRequest) returns (TransactionResponse);
+  // DebtGive — дал в долг (receivable контрагента).
+  rpc DebtGive(DebtRequest) returns (TransactionResponse);
+  // DebtCollect — мне вернули долг; разница оценки — fx_gain / fx_loss.
+  rpc DebtCollect(DebtRequest) returns (TransactionResponse);
+  // DebtTake — взял в долг (payable контрагента).
+  rpc DebtTake(DebtRequest) returns (TransactionResponse);
+  // DebtRepay — вернул долг; разница оценки — fx_gain / fx_loss.
+  rpc DebtRepay(DebtRequest) returns (TransactionResponse);
+  // DebtWriteOff — списание долга: bad_debt_expense или debt_forgiven_income.
+  rpc DebtWriteOff(DebtWriteOffRequest) returns (TransactionResponse);
+  // DepositPut — пополнение вклада.
+  rpc DepositPut(DepositMoveRequest) returns (TransactionResponse);
+  // DepositWithdraw — снятие со вклада; разница оценки — fx_gain / fx_loss.
+  rpc DepositWithdraw(DepositMoveRequest) returns (TransactionResponse);
+  // DepositInterest — проценты по вкладу (на счёт или капитализация).
+  rpc DepositInterest(DepositInterestRequest) returns (TransactionResponse);
+  // LoanReceive — получение кредита.
+  rpc LoanReceive(LoanReceiveRequest) returns (TransactionResponse);
+  // LoanPayment — платёж по кредиту: тело, проценты, комиссия.
+  rpc LoanPayment(LoanPaymentRequest) returns (TransactionResponse);
+  // LoanAccrueInterest — начисление процентов по кредиту.
+  rpc LoanAccrueInterest(LoanAccrueInterestRequest) returns (TransactionResponse);
+  // Purchase — покупка товаров и услуг с распределением оплаты по строкам.
+  rpc Purchase(PurchaseRequest) returns (TransactionResponse);
+  // Consume — списание (потребление) запасов в расход.
+  rpc Consume(ConsumeRequest) returns (TransactionResponse);
+  // StockTransfer — перемещение запасов между складами.
+  rpc StockTransfer(StockTransferRequest) returns (TransactionResponse);
+  // Sale — продажа имущества; результат — asset_sale_gain / asset_sale_loss.
+  rpc Sale(SaleRequest) returns (TransactionResponse);
+  // InventoryAdjust — инвентаризация: недостача или излишек до фактического остатка.
+  rpc InventoryAdjust(InventoryAdjustRequest) returns (TransactionResponse);
+  // Revalue — переоценка счёта: строка qty 0 / Δ = new_value − V; разница — fx_gain/fx_loss для валют,
+  // revaluation_gain/revaluation_loss для товаров, имущества и бумаг. Δ = 0 → операция не создаётся.
+  rpc Revalue(RevalueRequest) returns (TransactionResponse);
+  // RevalueAll — одна операция revaluation по всем подходящим счетам с qty ≠ 0 и Δ ≠ 0 по последним ценам;
+  // счета без цены попадают в warnings (NO_PRICE:<account_id>). Нет строк → операция не создаётся.
+  rpc RevalueAll(RevalueAllRequest) returns (TransactionResponse);
+}
+
+// OpeningBalanceRequest — начальный остаток.
+message OpeningBalanceRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Счёт.
+  int64 account_id = 2;
+  // Количество со знаком: для обязательств отрицательное.
+  int64 qty = 3;
+  // Оценка; не задано: базовая валюта → qty, иначе рыночная оценка.
+  optional int64 value = 4;
+}
+
+// SalaryRequest — зарплата.
+message SalaryRequest {
+  // Общие поля; op.counterparty_id = работодатель, обязательно.
+  OpBase op = 1;
+  // Счёт зачисления: cash, bank или deposit.
+  int64 to_account_id = 2;
+  // Сумма «на руки» в единицах to_account.
+  int64 amount = 3;
+  // Оценка для валютной зарплаты.
+  optional int64 value = 4;
+  // Удержанный налог в базовой валюте (0 = нет).
+  int64 tax_amount = 5;
+  // Счёт дохода (0 = salary_income).
+  int64 income_account_id = 6;
+  // Счёт налога (0 = tax_expense).
+  int64 tax_account_id = 7;
+}
+
+// IncomeRequest — прочий доход.
+message IncomeRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Счёт зачисления.
+  int64 to_account_id = 2;
+  // Счёт дохода (обязательно): дивиденды, кэшбэк, подарок и т.п.
+  int64 income_account_id = 3;
+  // Сумма в единицах to_account.
+  int64 amount = 4;
+  // Оценка для валютного дохода.
+  optional int64 value = 5;
+}
+
+// TransferRequest — перевод между своими счетами.
+message TransferRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Счёт списания (та же commodity, что у to).
+  int64 from_account_id = 2;
+  // Счёт зачисления.
+  int64 to_account_id = 3;
+  // Сумма перевода.
+  int64 amount = 4;
+  // Комиссия: дополнительное списание с from_account.
+  int64 fee_amount = 5;
+  // Счёт комиссии (0 = bank_fee_expense).
+  int64 fee_account_id = 6;
+}
+
+// ExchangeRequest — конвертация валют.
+message ExchangeRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Счёт списания.
+  int64 from_account_id = 2;
+  // Сумма списания в единицах from_account.
+  int64 from_amount = 3;
+  // Счёт зачисления (commodity отличается от from).
+  int64 to_account_id = 4;
+  // Сумма зачисления в единицах to_account.
+  int64 to_amount = 5;
+  // Комиссия в единицах from_account.
+  int64 fee_amount = 6;
+  // Счёт комиссии (0 = bank_fee_expense).
+  int64 fee_account_id = 7;
+}
+
+// DebtRequest — выдача, возврат, получение и погашение долга.
+message DebtRequest {
+  // Общие поля; op.counterparty_id обязательно.
+  OpBase op = 1;
+  // Денежный счёт: откуда отдаём / куда получаем.
+  int64 money_account_id = 2;
+  // Сумма в единицах money_account.
+  int64 amount = 3;
+  // Долговой счёт (0 = найти или создать по роли, контрагенту и commodity).
+  int64 debt_account_id = 4;
+  // Оценка поступления.
+  optional int64 value = 5;
+}
+
+// DebtWriteOffRequest — списание долга.
+message DebtWriteOffRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Долговой счёт: receivable или payable.
+  int64 debt_account_id = 2;
+  // Сколько списать, > 0.
+  int64 amount = 3;
+  // Счёт результата (0 = bad_debt_expense / debt_forgiven_income).
+  int64 result_account_id = 4;
+}
+
+// DepositMoveRequest — пополнение или снятие вклада.
+message DepositMoveRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Вклад: роль deposit или investment.
+  int64 deposit_account_id = 2;
+  // Денежный счёт.
+  int64 money_account_id = 3;
+  // Сумма.
+  int64 amount = 4;
+}
+
+// DepositInterestRequest — проценты по вкладу.
+message DepositInterestRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Вклад.
+  int64 deposit_account_id = 2;
+  // Счёт зачисления (0 = капитализация на сам вклад).
+  int64 to_account_id = 3;
+  // Сумма процентов.
+  int64 amount = 4;
+  // Оценка для валютных процентов.
+  optional int64 value = 5;
+  // Счёт дохода (0 = interest_income).
+  int64 income_account_id = 6;
+}
+
+// LoanReceiveRequest — получение кредита.
+message LoanReceiveRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Счёт кредита.
+  int64 loan_account_id = 2;
+  // Счёт зачисления (та же commodity).
+  int64 to_account_id = 3;
+  // Сумма кредита.
+  int64 amount = 4;
+  // Комиссия, списывается со счёта зачисления.
+  int64 fee_amount = 5;
+  // Счёт комиссии (0 = bank_fee_expense).
+  int64 fee_account_id = 6;
+}
+
+// LoanPaymentRequest — платёж по кредиту.
+message LoanPaymentRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Счёт кредита.
+  int64 loan_account_id = 2;
+  // Счёт оплаты (та же commodity, что у кредита).
+  int64 from_account_id = 3;
+  // Гашение тела.
+  int64 principal = 4;
+  // Гашение процентов.
+  int64 interest = 5;
+  // Комиссия.
+  int64 fee = 6;
+  // Счёт процентов (0 = loan_interest_expense).
+  int64 interest_account_id = 7;
+  // Счёт комиссии (0 = bank_fee_expense).
+  int64 fee_account_id = 8;
+}
+
+// LoanAccrueInterestRequest — начисление процентов по кредиту.
+message LoanAccrueInterestRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Счёт кредита.
+  int64 loan_account_id = 2;
+  // Сумма процентов в единицах кредита.
+  int64 amount = 3;
+  // Счёт процентов (0 = loan_interest_expense).
+  int64 interest_account_id = 4;
+}
+
+// PurchaseLine — строка покупки: товар на склад или услуга.
+message PurchaseLine {
+  // Товар (0 = услуга без склада).
+  int64 commodity_id = 1;
+  // Количество товара, > 0.
+  int64 qty = 2;
+  // Склад товара.
+  int64 warehouse_id = 3;
+  // Либо явный счёт актива (inventory, investment, other_asset).
+  int64 target_account_id = 4;
+  // Сумма строки в единицах pay_account.
+  int64 amount = 5;
+  // Сразу списать в расход (продукты).
+  bool consume_immediately = 6;
+  // Счёт расхода: для услуги обязательно, для товара — счёт списания.
+  int64 expense_account_id = 7;
+  // Примечание к строке.
+  string memo = 8;
+}
+
+// PurchaseRequest — покупка.
+message PurchaseRequest {
+  // Общие поля; op.counterparty_id = магазин.
+  OpBase op = 1;
+  // Счёт оплаты: cash, bank или loan (кредитная карта).
+  int64 pay_account_id = 2;
+  // Сумма оплаты, равна сумме amount строк.
+  int64 pay_amount = 3;
+  // Строки покупки.
+  repeated PurchaseLine lines = 4;
+}
+
+// ConsumeLine — строка списания.
+message ConsumeLine {
+  // Либо явный счёт запасов,
+  int64 account_id = 1;
+  // либо склад
+  int64 warehouse_id = 2;
+  // и товар.
+  int64 commodity_id = 3;
+  // Количество к списанию.
+  int64 qty = 4;
+  // Списать весь остаток (qty игнорируется).
+  bool all = 5;
+  // Счёт расхода (0 = commodity.default_expense_account_id, иначе consumption_default_expense).
+  int64 expense_account_id = 6;
+  // Примечание к строке.
+  string memo = 7;
+}
+
+// ConsumeRequest — списание (потребление).
+message ConsumeRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Строки списания.
+  repeated ConsumeLine lines = 2;
+}
+
+// StockTransferLine — строка перемещения.
+message StockTransferLine {
+  // Товар.
+  int64 commodity_id = 1;
+  // Количество.
+  int64 qty = 2;
+  // Переместить весь остаток.
+  bool all = 3;
+}
+
+// StockTransferRequest — перемещение между складами.
+message StockTransferRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Склад-источник.
+  int64 from_warehouse_id = 2;
+  // Склад-получатель.
+  int64 to_warehouse_id = 3;
+  // Строки перемещения.
+  repeated StockTransferLine lines = 4;
+}
+
+// SaleRequest — продажа имущества.
+message SaleRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Либо явный счёт актива,
+  int64 source_account_id = 2;
+  // либо склад
+  int64 warehouse_id = 3;
+  // и товар.
+  int64 commodity_id = 4;
+  // Количество к продаже.
+  int64 qty = 5;
+  // Счёт, куда получены деньги.
+  int64 to_account_id = 6;
+  // Выручка в единицах to_account.
+  int64 amount = 7;
+  // Оценка выручки в базовой валюте.
+  optional int64 received_value = 8;
+  // Комиссия в единицах to_account, уменьшает поступление.
+  int64 fee_amount = 9;
+  // Счёт комиссии (0 = bank_fee_expense).
+  int64 fee_account_id = 10;
+}
+
+// InventoryAdjustRequest — инвентаризация.
+message InventoryAdjustRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Счёт запасов, либо склад + товар.
+  int64 account_id = 2;
+  // Склад.
+  int64 warehouse_id = 3;
+  // Товар.
+  int64 commodity_id = 4;
+  // Фактический остаток.
+  int64 actual_qty = 5;
+  // Оценка излишка (иначе рыночная, иначе средняя).
+  optional int64 surplus_value = 6;
+}
+
+// RevalueRequest — переоценка счёта.
+message RevalueRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Счёт не в базовой валюте (актив или обязательство).
+  int64 account_id = 2;
+  // Новая балансовая стоимость; не задано — по последней цене из prices с date ≤ op.date.
+  optional int64 new_value = 3;
+}
+
+// RevalueAllRequest — переоценка всех подходящих счетов.
+message RevalueAllRequest {
+  // Общие поля операции.
+  OpBase op = 1;
+  // Роли счетов (пусто = все роли активов и обязательств).
+  repeated string roles = 2;
+  // Виды commodity (пусто = ["currency"]).
+  repeated string commodity_kinds = 3;
+}

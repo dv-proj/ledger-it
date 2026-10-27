@@ -25,11 +25,17 @@ type env struct {
 	set  *ledgerv1.SettingsServiceClient
 	dict *ledgerv1.DictionaryServiceClient
 	acc  *ledgerv1.AccountServiceClient
+	txn  *ledgerv1.TransactionServiceClient
+	op   *ledgerv1.OperationServiceClient
+	pr   *ledgerv1.PriceServiceClient
+	rep  *ledgerv1.ReportServiceClient
+	path string // файл БД (для прямой порчи данных в тестах)
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	h, closer, err := server.New(server.Config{DBPath: filepath.Join(t.TempDir(), "s1.ledger"), Version: "test",
+	path := filepath.Join(t.TempDir(), "s1.ledger")
+	h, closer, err := server.New(server.Config{DBPath: path, Version: "test",
 		Clock: shared.FixedClock(20261027143005), Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
@@ -39,7 +45,8 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(ts.Close)
 	c := jsonrpc.NewClient(ts.URL+"/rpc", ts.Client())
 	return &env{t, context.Background(), ledgerv1.NewSystemServiceClient(c), ledgerv1.NewSettingsServiceClient(c),
-		ledgerv1.NewDictionaryServiceClient(c), ledgerv1.NewAccountServiceClient(c)}
+		ledgerv1.NewDictionaryServiceClient(c), ledgerv1.NewAccountServiceClient(c), ledgerv1.NewTransactionServiceClient(c),
+		ledgerv1.NewOperationServiceClient(c), ledgerv1.NewPriceServiceClient(c), ledgerv1.NewReportServiceClient(c), path}
 }
 
 // initRUB инициализирует систему с планом по умолчанию.

@@ -6,6 +6,8 @@ import (
 
 	"github.com/dv-proj/ledger-it/internal/domain/catalog"
 	"github.com/dv-proj/ledger-it/internal/domain/chart"
+	"github.com/dv-proj/ledger-it/internal/domain/ledger"
+	"github.com/dv-proj/ledger-it/internal/domain/pricing"
 	"github.com/dv-proj/ledger-it/internal/domain/settings"
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
 )
@@ -92,6 +94,11 @@ type Repositories interface {
 	Lookups() LookupReader
 	Maintenance() Maintenance
 	AccountTree() AccountTreeReader
+	Transactions() ledger.Repository
+	Balances() ledger.BalanceReader
+	Prices() pricing.Repository
+	Journal() JournalReader
+	Reports() ReportReader
 }
 
 // UnitOfWork выполняет fn в одной транзакции SQLite; ошибка fn → откат.
