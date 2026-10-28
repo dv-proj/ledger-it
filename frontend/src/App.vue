@@ -1,9 +1,10 @@
 <script lang="ts" setup>
 import {nextTick, onMounted, onUnmounted, ref, watch, computed} from 'vue'
-import {CreateDB, CreateTestDB, OpenDB, Status} from '../wailsjs/go/desktop/App'
+import {ChooseExportPath, ChooseImportPath, CreateDB, CreateTestDB, OpenDB, SaveLastExportPath, Status} from '../wailsjs/go/desktop/App'
 import {desktop} from '../wailsjs/go/models'
 import {EventsOff, EventsOn} from '../wailsjs/runtime'
 import AboutDialog from './AboutDialog.vue'
+import ExportDialog from './ExportDialog.vue'
 import HistoryWindow from './HistoryWindow.vue'
 import AccountsTab from './AccountsTab.vue'
 import CounterpartyKindsTab from './CounterpartyKindsTab.vue'
@@ -20,7 +21,7 @@ import TransactionsTab from './TransactionsTab.vue'
 import {operationById, operations, OpSpec} from './operations'
 import {reports} from './reports'
 import SettingsDialog from './SettingsDialog.vue'
-import {ApiError, accountApi} from './api'
+import {ApiError, accountApi, errorText, exportApi} from './api'
 import Icon from './Icon.vue'
 import StatusBar from './StatusBar.vue'
 import {t} from './i18n'
@@ -31,6 +32,9 @@ const eventDBChanged = 'db:changed'
 const eventAbout = 'about:open'
 const eventHistory = 'history:open'
 const eventSettings = 'settings:open'
+const eventExport = 'export:open'
+const eventChartExport = 'chart-export:open'
+const eventChartImport = 'chart-import:open'
 
 // Реестр вкладок. Постоянные вкладки есть, пока открыта БД; закрываемые открываются событием меню
 // (tabEvents: событие → id вкладки) и закрываются кнопкой «×». Экраны данных подключаются сюда:
@@ -76,6 +80,9 @@ const revision = ref(0)
 const showingAbout = ref(false)
 const showingHistory = ref(false)
 const editingSettings = ref(false)
+const exporting = ref(false)
+// notice — сообщение в строке состояния (результат экспорта); сбрасывается при смене БД.
+const notice = ref('')
 // needInit — в открытой БД не выполнена инициализация (System.Init); initOpen — показан диалог инициализации.
 const needInit = ref(false)
 const initOpen = ref(false)
@@ -129,10 +136,36 @@ function closeTab(id: string) {
   if (activeTab.value === id) activeTab.value = 'accounts'
 }
 
+async function chartExport() {
+  const path = await ChooseExportPath('chart-of-accounts.json', 'json')
+  if (!path) return
+  try {
+    const r = await exportApi.exportChart({path})
+    await SaveLastExportPath(r.path || path)
+    notice.value = t('chart.export.done', {count: r.accounts, path: r.path || path})
+  } catch (e) {
+    notice.value = errorText(e)
+  }
+}
+
+async function chartImport() {
+  const path = await ChooseImportPath()
+  if (!path) return
+  try {
+    const r = await exportApi.importChart({path})
+    await SaveLastExportPath(path)
+    notice.value = t('chart.import.done', {count: r.accounts})
+    revision.value++
+  } catch (e) {
+    notice.value = errorText(e)
+  }
+}
+
 onMounted(async () => {
   EventsOn(eventDBChanged, (st: desktop.DBStatus) => {
     status.value = st
     revision.value++
+    notice.value = ''
     openTabs.value = []
     activeTab.value = 'accounts'
     void checkInit()
@@ -140,6 +173,11 @@ onMounted(async () => {
   EventsOn(eventSettings, () => {
     editingSettings.value = true
   })
+  EventsOn(eventExport, () => {
+    exporting.value = true
+  })
+  EventsOn(eventChartExport, () => void chartExport())
+  EventsOn(eventChartImport, () => void chartImport())
   EventsOn(eventHistory, () => {
     showingHistory.value = true
   })
@@ -157,7 +195,7 @@ onMounted(async () => {
   await checkInit()
 })
 
-onUnmounted(() => EventsOff(eventDBChanged, eventAbout, eventHistory, eventSettings, ...Object.keys(tabEvents), ...opEvents.map(id => `op:${id}`)))
+onUnmounted(() => EventsOff(eventDBChanged, eventExport, eventChartExport, eventChartImport, eventAbout, eventHistory, eventSettings, ...Object.keys(tabEvents), ...opEvents.map(id => `op:${id}`)))
 </script>
 
 <template>
@@ -219,12 +257,13 @@ onUnmounted(() => EventsOff(eventDBChanged, eventAbout, eventHistory, eventSetti
       </section>
     </main>
 
-    <StatusBar :path="status?.path ?? ''" :revision="revision"/>
+    <StatusBar :path="status?.path ?? ''" :revision="revision" :notice="notice"/>
   </div>
 
   <OperationDialog v-if="activeOp" :key="activeOp.id" :spec="activeOp" @close="activeOp = null" @done="revision++"/>
   <ManualTransactionDialog v-if="manualOpen" @close="manualOpen = false" @done="revision++"/>
   <InitDialog v-if="initOpen" @close="initOpen = false" @done="initialized"/>
+  <ExportDialog v-if="exporting" @close="exporting = false" @done="m => notice = m"/>
   <SettingsDialog v-if="editingSettings" @close="editingSettings = false"/>
   <HistoryWindow v-if="showingHistory" @close="showingHistory = false"/>
   <AboutDialog v-if="showingAbout" @close="showingAbout = false"/>

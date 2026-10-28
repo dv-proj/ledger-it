@@ -19,3 +19,5 @@ Common rules:
 | `IncomeExpense` | `date_from, date_to, rollup_groups` → turnovers of income/expense + result | closing excluded entirely |
 | `ByCounterparty` | `date_from, date_to, counterparty_id, kind_id` (0 = any) → `{counterparty_id, account_id, debit_value, credit_value}` | only postings with a counterparty; closing excluded |
 | `NetWorth` | `as_of, at_market` → `assets, liabilities, net` | liabilities negative; `at_market`: qty × last price ≤ date (`as_of = 0` — any last); no price → book value + warning `NO_PRICE` (one per commodity) |
+
+**Export** (`export.go`, `export.Source`). Transactions are read in batches by key `(date, id)` (`LIMIT 200`, then one postings query `WHERE txn_id IN …`); the cursor is closed before the next query (one connection), memory is one batch. Dictionaries are loaded fully; enum tables come through an injected `KindsReader` (`infra/sqlite` over the lookup repo). `Info` has the DB part only.

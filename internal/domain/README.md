@@ -15,6 +15,7 @@ Pure Go, stdlib only (+ own subpackages). No `database/sql`, driver, `gen/...`, 
 | `period` | Period aggregate, sequence rules, closing | `period/README.md` |
 | `settings` | Settings aggregate, typed getters (`Separator()`, `BaseCommodity()`) | `internal/api/jsonrpc/README.md` (Settings) |
 | `operations` | pure builders `Xxx(env, in) (ledger.Draft, error)` | `operations/README.md` |
+| `export` | export types, `Source` (dictionaries as slices, `Transactions` as `iter.Seq2`), `Writer`/`Writers`/`Registry`, `Sink`/`SinkFile`, path validation, value formatting | below |
 | `dict` | enum value constants mirrored from lookup tables | `internal/infra/sqlite/README.md` |
 
 Rules: aggregates guard invariants, fields unexported, change only via methods (`ledger.NewTransaction` cannot return an unbalanced transaction). One repository per aggregate: interface here, implementation in `infra/sqlite`. Reports are not domain: `app/queries` → `infra/sqlite/readmodel`.
@@ -39,10 +40,17 @@ Every concept has its own type; primitives are allowed only in infra row I/O and
 
 ## Domain errors
 
-Sentinel errors named as API error names (`internal/api/jsonrpc/README.md` has the code table): `NOT_FOUND, VALIDATION, PERIOD_CLOSED, UNBALANCED, INSUFFICIENT_QTY, NO_PRICE, CONFLICT, NOT_INITIALIZED, OVERFLOW, ACCOUNT_CLOSED, PERIOD_CLOSING, IMMUTABLE, COMMODITY_MISMATCH, INVALID_CODE, INVALID_SEPARATOR, TREE_CONFLICT`. `VALIDATION` carries `details.field` (and `reason` where useful).
+Sentinel errors named as API error names (`internal/api/jsonrpc/README.md` has the code table): `NOT_FOUND, VALIDATION, PERIOD_CLOSED, UNBALANCED, INSUFFICIENT_QTY, NO_PRICE, CONFLICT, NOT_INITIALIZED, OVERFLOW, ACCOUNT_CLOSED, PERIOD_CLOSING, IMMUTABLE, COMMODITY_MISMATCH, INVALID_CODE, INVALID_SEPARATOR, TREE_CONFLICT, EXPORT_WRITE_FAILED`. `VALIDATION` carries `details.field` (and `reason` where useful).
 
 ## Application layer (`internal/app`)
 
 - `commands` (writes) run in `UnitOfWork.Do` — one `BEGIN IMMEDIATE` transaction per command; `View` for reads. `app.Repositories` gives repositories bound to the connection; `app.Ledger(r)` builds `ledger.Repositories`.
 - `app.RequireInit` at the start of every scenario returns `NOT_INITIALIZED` before `System.Init`, except `Ping`, `Version`, `Init`, `Settings.List`, `Settings.Get`, `Dictionary.ListKinds`.
 - No `database/sql`, no `gen/...`. Time only via `shared.Clock`.
+
+## Export (`export`)
+
+- `Source` lives inside one read transaction: `Info` (DB part: schema version, language, base currency, range; the query adds `AppVersion`, `ExportedAt`, `FormatVersion`), `Dictionaries` (all accounts by `lft`, commodities, warehouses, counterparties, counterparty kinds, periods, enum tables `export.KindTables`), `Transactions` (stream `date, id`, postings by `line_no`, drafts without postings; `PeriodID` = stored one for `closing`, else the period containing the date; an error is the last element).
+- `Writer.Write(ctx, io.Writer, Source)` knows nothing about files or zip; formats are registered in `internal/server` into an `export.Registry`; an unregistered format → `VALIDATION` (`reason=NOT_SUPPORTED`). Writers must check `ctx.Err()` per transaction.
+- `Sink.Create(path)` returns a `SinkFile` (`Write`, `Commit`, `Abort`); nothing is published before `Commit`. A missing directory is `*DirMissingError` (`errors.Is(err, ErrDirMissing)`) → `VALIDATION`; other sink errors → `EXPORT_WRITE_FAILED`. Implementations: `infra/export/osfs` (`<path>.tmp`, `Sync` + rename), `infra/export/memsink` (tests).
+- `ValidatePath(path, format, zip)` is pure (absolute, extension by format or `.zip`); `ZipEntryName`; value helpers `Decimal`/`QtyString`/`ValueString` (decimal string by scale, no float), `DateString`, `DateTimeString`, `DateTimeISOString` (empty for 0).

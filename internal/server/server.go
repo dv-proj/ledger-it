@@ -14,7 +14,10 @@ import (
 	apirpc "github.com/dv-proj/ledger-it/internal/api/jsonrpc"
 	"github.com/dv-proj/ledger-it/internal/app/commands"
 	"github.com/dv-proj/ledger-it/internal/app/queries"
+	"github.com/dv-proj/ledger-it/internal/domain/export"
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
+	infraexport "github.com/dv-proj/ledger-it/internal/infra/export"
+	"github.com/dv-proj/ledger-it/internal/infra/export/osfs"
 	"github.com/dv-proj/ledger-it/internal/infra/sqlite"
 	"github.com/dv-proj/ledger-it/internal/platform/jsonrpc"
 )
@@ -27,6 +30,21 @@ type Config struct {
 	Version string       // версия сборки
 	Clock   shared.Clock // nil → системные часы
 	Logger  *slog.Logger // nil → slog.Default()
+
+	ExportSink    export.Sink    // приёмник файлов выгрузки; nil → файловая система ОС (osfs)
+	ExportWriters export.Writers // писатели форматов выгрузки; nil → exportWriters(UILanguage)
+	ImportReader  export.Reader  // чтение файлов импорта; nil → ExportSink, если он умеет читать, иначе ФС ОС (osfs)
+	UILanguage    string         // язык UI для заголовков CSV/ODS (internal/i18n); пусто → i18n.Default
+}
+
+// exportWriters — писатели форматов выгрузки по умолчанию. Писатель формата регистрируется здесь:
+// reg.Register(export.FormatJSON, …); незарегистрированный формат Export отклоняет с VALIDATION.
+func exportWriters(uiLang string) export.Writers {
+	reg := export.Registry{}
+	reg.Register(export.FormatCSV, infraexport.NewCSV(infraexport.NewTranslate(uiLang)))
+	reg.Register(export.FormatJSON, infraexport.JSONWriter{})
+	reg.Register(export.FormatODS, infraexport.NewODS(infraexport.NewTranslate(uiLang)))
+	return reg
 }
 
 // New собирает обработчик и функцию освобождения ресурсов (БД и т.п.).
@@ -48,6 +66,19 @@ func New(cfg Config) (http.Handler, io.Closer, error) {
 		}
 		closeDB = db.Close
 	}
+	if cfg.ExportSink == nil {
+		cfg.ExportSink = osfs.Sink{}
+	}
+	if cfg.ImportReader == nil {
+		if rd, ok := cfg.ExportSink.(export.Reader); ok {
+			cfg.ImportReader = rd
+		} else {
+			cfg.ImportReader = osfs.Reader{}
+		}
+	}
+	if cfg.ExportWriters == nil {
+		cfg.ExportWriters = exportWriters(cfg.UILanguage)
+	}
 	uow := sqlite.NewUnitOfWork(db)
 	qSys, qSet, qCat, qAcc := queries.NewSystem(uow), queries.NewSettings(uow), queries.NewCatalog(uow), queries.NewAccounts(uow)
 
@@ -61,6 +92,8 @@ func New(cfg Config) (http.Handler, io.Closer, error) {
 	ledgerv1.RegisterPriceService(reg, apirpc.NewPrice(commands.NewPrices(uow, cfg.Clock), queries.NewPrices(uow)))
 	ledgerv1.RegisterPeriodService(reg, apirpc.NewPeriod(commands.NewPeriods(uow, cfg.Clock), queries.NewPeriods(uow)))
 	ledgerv1.RegisterReportService(reg, apirpc.NewReport(queries.NewReports(uow)))
+	ledgerv1.RegisterExportService(reg, apirpc.NewExport(queries.NewExporter(uow, cfg.Clock, cfg.ExportSink, cfg.ExportWriters, cfg.Version),
+		queries.NewChartExporter(uow, cfg.ExportSink), commands.NewChartImporter(uow, cfg.Clock, cfg.ImportReader)))
 
 	mux := http.NewServeMux()
 	mux.Handle("POST /rpc", jsonrpc.NewHandler(reg, cfg.Logger))

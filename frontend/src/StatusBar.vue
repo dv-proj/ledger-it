@@ -6,7 +6,7 @@ import {t} from './i18n'
 
 // Строка состояния: путь к файлу БД, версия схемы БД (System.Version) и текущая дата.
 // revision растёт при каждом открытии/закрытии БД: тогда версия схемы перечитывается.
-const props = defineProps<{ path: string, revision: number }>()
+const props = defineProps<{ path: string, revision: number, notice?: string }>()
 
 const now = ref(new Date())
 const schema = ref('')
@@ -38,6 +38,7 @@ const date = computed(() => formatToday(now.value))
 <template>
   <footer class="statusbar">
     <span class="path" :title="path">{{ path || t('status.noDb') }}</span>
+    <span v-if="notice" class="notice" :title="notice">{{ notice }}</span>
     <span v-if="schema" class="schema">{{ t('status.schema', {schema}) }}</span>
     <span v-if="failure" class="failure" :title="failure">{{ failure }}</span>
     <span class="date">{{ date }}</span>
@@ -63,6 +64,13 @@ const date = computed(() => formatToday(now.value))
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: ui-monospace, monospace;
+}
+
+.notice {
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .failure {

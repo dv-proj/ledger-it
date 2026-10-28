@@ -95,7 +95,7 @@ export const accounts = cached<Account[]>(
       purpose_id: '0', is_auto: undefined, subtree_of: '0', include_closed: true, include_groups: true,
     })).items,
     ['Account.Create', 'Account.Update', 'Account.Move', 'Account.Close', 'Account.Reopen', 'Account.Delete',
-      'Settings.Set', 'System.Init', ...dictionaryChanges('Commodity'), ...dictionaryChanges('Warehouse'),
+      'Settings.Set', 'System.Init', 'Export.ImportChart', ...dictionaryChanges('Commodity'), ...dictionaryChanges('Warehouse'),
       ...dictionaryChanges('Counterparty')])
 
 // kinds — значения справочных таблиц перечислений (типы и роли счетов, виды единиц и контрагентов…) по имени

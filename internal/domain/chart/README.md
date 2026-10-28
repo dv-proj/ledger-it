@@ -52,3 +52,9 @@ LIAB: LOANS [group_loans], PAYABLE [group_payable]
 ```
 
 Each leaf is bound to its system code. Without `create_default_chart` nothing is bound; `AutoAccounts` returns `NOT_FOUND` until groups are bound via `Account.SetSystem`. Money, deposit and loan accounts are created by the user. UI: groups without subgroups are collapsed on first show.
+
+## Chart file (`ExportChart` / `ImportChart`)
+
+Exchange model `chart.File` (`file.go`): JSON tree of accounts without ids, balances and tree columns (`format=ledger-it-chart`, `version=1`); commodity, warehouse, counterparty and purpose objects are given by code; system bindings by `system_code`. `File.Validate` checks the file against the DB-independent rules (format, enums, group/leaf shape, codes, sibling uniqueness, parent type, purpose pair, each known system code bound exactly once), `File.Nodes` walks it parent-first.
+
+Import (`app/commands/chartfile.go`) runs only into a DB with an empty chart: resolves codes to ids (all missing codes at once), builds every account with `NewAccount` (+ base-currency rule and `MatchesSystem`) before writing, then inserts parent-first through `AccountTree.Insert` (sibling order = code order), checks `ValidatePurpose` and binds system codes through `SystemAccounts.Bind`. Errors carry `details.field` = JSON path in the file. Full format and error list: `internal/api/jsonrpc/README.md` (ExportService).

@@ -8,7 +8,7 @@ import (
 
 // Все ключи, на которые ссылается меню, должны быть в базовом языке.
 func TestMenuKeysTranslated(t *testing.T) {
-	keys := []string{"menu.preferences", "menu.settings", "menu.language", "menu.wal"}
+	keys := []string{"menu.preferences", "menu.settings", "menu.language", "menu.wal", "menu.export", "menu.exchange", "menu.exportChart", "menu.importChart", "native.importTitle", "native.exportTitle", "native.filterExport"}
 
 	for _, g := range opGroups {
 		keys = append(keys, g.titleKey)

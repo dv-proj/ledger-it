@@ -8,10 +8,12 @@ import (
 	"github.com/dv-proj/ledger-it/internal/app"
 	"github.com/dv-proj/ledger-it/internal/domain/catalog"
 	"github.com/dv-proj/ledger-it/internal/domain/chart"
+	"github.com/dv-proj/ledger-it/internal/domain/export"
 	"github.com/dv-proj/ledger-it/internal/domain/ledger"
 	"github.com/dv-proj/ledger-it/internal/domain/period"
 	"github.com/dv-proj/ledger-it/internal/domain/pricing"
 	"github.com/dv-proj/ledger-it/internal/domain/settings"
+	"github.com/dv-proj/ledger-it/internal/domain/shared"
 	"github.com/dv-proj/ledger-it/internal/infra/sqlite/readmodel"
 )
 
@@ -73,20 +75,32 @@ func (r repos) Counterparties() catalog.CounterpartyRepository { return counterp
 func (r repos) CounterpartyKinds() catalog.CounterpartyKindRepository {
 	return counterpartyKindRepo{r.q}
 }
-func (r repos) Accounts() chart.Repository                     { return accountRepo{r.q} }
-func (r repos) Purposes() chart.PurposeRepository              { return purposeRepo{r.q} }
-func (r repos) SystemAccounts() chart.SystemAccountRepository  { return systemRepo{r.q} }
-func (r repos) Subjects() chart.SubjectSource                  { return subjectRepo{r.q} }
-func (r repos) Seeder() app.Seeder                             { return seeder{r.q} }
-func (r repos) Lookups() app.LookupReader                      { return lookupRepo{r.q} }
-func (r repos) Maintenance() app.Maintenance                   { return maintenance{r.q} }
-func (r repos) AccountTree() app.AccountTreeReader             { return readmodel.Accounts{DB: r.q} }
-func (r repos) Transactions() ledger.Repository                { return txnRepo{r.q} }
-func (r repos) Balances() ledger.BalanceReader                 { return balanceRepo{r.q} }
-func (r repos) Prices() pricing.Repository                     { return priceRepo{r.q} }
-func (r repos) Journal() app.JournalReader                     { return readmodel.Journal{DB: r.q} }
-func (r repos) Reports() app.ReportReader                      { return readmodel.Reports{DB: r.q} }
-func (r repos) Periods() period.Repository                     { return periodRepo{r.q} }
+func (r repos) Accounts() chart.Repository                    { return accountRepo{r.q} }
+func (r repos) Purposes() chart.PurposeRepository             { return purposeRepo{r.q} }
+func (r repos) SystemAccounts() chart.SystemAccountRepository { return systemRepo{r.q} }
+func (r repos) Subjects() chart.SubjectSource                 { return subjectRepo{r.q} }
+func (r repos) Seeder() app.Seeder                            { return seeder{r.q} }
+func (r repos) Lookups() app.LookupReader                     { return lookupRepo{r.q} }
+func (r repos) Maintenance() app.Maintenance                  { return maintenance{r.q} }
+func (r repos) AccountTree() app.AccountTreeReader            { return readmodel.Accounts{DB: r.q} }
+func (r repos) Transactions() ledger.Repository               { return txnRepo{r.q} }
+func (r repos) Balances() ledger.BalanceReader                { return balanceRepo{r.q} }
+func (r repos) Prices() pricing.Repository                    { return priceRepo{r.q} }
+func (r repos) Journal() app.JournalReader                    { return readmodel.Journal{DB: r.q} }
+func (r repos) Reports() app.ReportReader                     { return readmodel.Reports{DB: r.q} }
+func (r repos) Periods() period.Repository                    { return periodRepo{r.q} }
+
+func (r repos) ExportSource(from, to shared.Date) export.Source {
+	lookups := lookupRepo{r.q}
+	return readmodel.NewExportSource(r.q, func(ctx context.Context, t shared.LookupTable) ([]export.Kind, error) {
+		items, err := lookups.List(ctx, t)
+		kinds := make([]export.Kind, len(items))
+		for i, it := range items {
+			kinds[i] = export.Kind{Code: export.KindCode(it.Code), Name: it.Name, SortOrder: it.SortOrder, Extra: it.Extra}
+		}
+		return kinds, err
+	}, from, to)
+}
 
 // b2i переводит флаг в 0/1.
 func b2i(b bool) int {

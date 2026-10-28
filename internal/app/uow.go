@@ -7,6 +7,7 @@ import (
 
 	"github.com/dv-proj/ledger-it/internal/domain/catalog"
 	"github.com/dv-proj/ledger-it/internal/domain/chart"
+	"github.com/dv-proj/ledger-it/internal/domain/export"
 	"github.com/dv-proj/ledger-it/internal/domain/ledger"
 	"github.com/dv-proj/ledger-it/internal/domain/period"
 	"github.com/dv-proj/ledger-it/internal/domain/pricing"
@@ -110,6 +111,8 @@ type Repositories interface {
 	Journal() JournalReader
 	Reports() ReportReader
 	Periods() period.Repository
+	// ExportSource — источник выгрузки операций с датой в [from, to] поверх этой транзакции.
+	ExportSource(from, to shared.Date) export.Source
 }
 
 // UnitOfWork выполняет fn в одной транзакции SQLite; ошибка fn → откат.
