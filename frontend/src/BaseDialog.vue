@@ -28,6 +28,7 @@ const props = defineProps<{
   error?: string
   closeOnly?: boolean
   okLabel?: string
+  okDisabled?: boolean
   secondaryLabel?: string
   wide?: boolean
   full?: boolean
@@ -124,7 +125,7 @@ function secondary() {
 
 function ok() {
   if (props.closeOnly) cancel()
-  else if (!props.busy) emit('ok')
+  else if (!props.busy && !props.okDisabled) emit('ok')
 }
 
 function cancel() {
@@ -156,7 +157,7 @@ function cancel() {
         <button v-if="secondaryLabel" type="button" :disabled="busy" title="Shift+Enter" @click="secondary">
           {{ secondaryLabel }}
         </button>
-        <button type="button" class="primary" :disabled="busy" title="Ctrl+Enter" @click="ok">
+        <button type="button" class="primary" :disabled="busy || okDisabled" title="Ctrl+Enter" @click="ok">
           {{ okLabel ?? t('dialog.ok') }}
         </button>
       </div>

@@ -306,6 +306,27 @@ func (a *App) chooseNewPath(title string) string {
 	return withDBExt(path)
 }
 
+// ChooseExportPath открывает диалог сохранения файла экспорта с именем по умолчанию defaultName и фильтром по
+// расширению ext (без точки); пустая строка — отказ. Каталог по умолчанию — каталог последнего экспорта, иначе документы.
+func (a *App) ChooseExportPath(defaultName, ext string) string {
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:            a.t("native.exportTitle"),
+		DefaultDirectory: a.exportDir(),
+		DefaultFilename:  defaultName,
+		Filters:          a.exportFilters(ext),
+	})
+	if err != nil {
+		return ""
+	}
+
+	return path
+}
+
+// DocumentsDir возвращает каталог документов пользователя (для пути экспорта по умолчанию).
+func (a *App) DocumentsDir() string {
+	return documentsDir()
+}
+
 // open открывает (или создаёт) БД и делает её текущей. Текущая закрывается только после успешного открытия новой.
 func (a *App) open(path string) error {
 	path, err := filepath.Abs(path)
@@ -313,7 +334,7 @@ func (a *App) open(path string) error {
 		return fmt.Errorf("abs path: %w", err)
 	}
 
-	handler, closer, err := server.New(server.Config{DBPath: path, WAL: a.WAL()})
+	handler, closer, err := server.New(server.Config{DBPath: path, WAL: a.WAL(), UILanguage: a.Language()})
 	if err != nil {
 		return fmt.Errorf("open %s: %w", path, err)
 	}

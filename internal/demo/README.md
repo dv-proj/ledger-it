@@ -28,3 +28,5 @@ Extra (`extra.go`): one transaction of every remaining operation type (income, t
 ## Tests on the demo DB (`internal/testdb`)
 
 `testdb` builds the image once per process (`sqlite.Serialize`) and gives each test an independent in-memory copy: `testdb.DB(t, testdb.RU|EN)`, `testdb.Server(t, lang)` (clients + `*sql.DB`); in `server` tests `newDemoEnv(t)`. An empty memory DB (`newEnv`, `sqlite.OpenMemory(ctx, nil)`) only for init, migrations, triggers and errors on a clean state. Tests that expect English codes init with `Language: "EN_us"`. `server.Config.DB` accepts a ready DB (the caller closes it).
+
+Export tests: results go to the in-memory `memsink`; the only test that touches the file system is the `infra/export/osfs` adapter (`t.TempDir()`).

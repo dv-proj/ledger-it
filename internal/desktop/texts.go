@@ -36,6 +36,14 @@ func (a *App) dbFilters() []runtime.FileFilter {
 	}
 }
 
+// exportFilters — фильтры диалога сохранения экспорта: файлы с расширением ext (без точки) и все файлы.
+func (a *App) exportFilters(ext string) []runtime.FileFilter {
+	return []runtime.FileFilter{
+		{DisplayName: a.t("native.filterExport") + " (*." + ext + ")", Pattern: "*." + ext},
+		{DisplayName: a.t("native.filterAll"), Pattern: "*"},
+	}
+}
+
 // errText — локализованный текст ошибки открытия БД; прочие ошибки — как есть.
 func (a *App) errText(err error) string {
 	switch {

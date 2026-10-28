@@ -8,6 +8,7 @@ import {hasKey, t} from '../i18n'
 import {logRpc} from '../rpcLog'
 import {AccountServiceDefinition} from './gen/ledger/v1/account'
 import {DictionaryServiceDefinition} from './gen/ledger/v1/dictionary'
+import {ExportServiceDefinition} from './gen/ledger/v1/export'
 import {OperationServiceDefinition} from './gen/ledger/v1/operation'
 import {PeriodServiceDefinition} from './gen/ledger/v1/period'
 import {PriceServiceDefinition} from './gen/ledger/v1/price'
@@ -157,3 +158,4 @@ export const priceApi = client(PriceServiceDefinition)
 export const periodApi = client(PeriodServiceDefinition)
 // Сервис Report — отчёты.
 export const reportApi = client(ReportServiceDefinition)
+export const exportApi = client(ExportServiceDefinition)

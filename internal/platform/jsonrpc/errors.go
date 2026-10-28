@@ -29,6 +29,7 @@ const (
 	CodeInvalidCode       = -32014
 	CodeInvalidSeparator  = -32015
 	CodeTreeConflict      = -32016
+	CodeExportWriteFailed = -32017
 )
 
 // AppErrorNames — имена прикладных ошибок по кодам (error.data.name).
@@ -49,6 +50,7 @@ var AppErrorNames = map[int]string{
 	CodeInvalidCode:       "INVALID_CODE",
 	CodeInvalidSeparator:  "INVALID_SEPARATOR",
 	CodeTreeConflict:      "TREE_CONFLICT",
+	CodeExportWriteFailed: "EXPORT_WRITE_FAILED",
 }
 
 // ErrorData — error.data прикладной ошибки.

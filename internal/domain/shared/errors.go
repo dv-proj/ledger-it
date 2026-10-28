@@ -26,6 +26,7 @@ const (
 	NameInvalidCode       ErrorName = "INVALID_CODE"
 	NameInvalidSeparator  ErrorName = "INVALID_SEPARATOR"
 	NameTreeConflict      ErrorName = "TREE_CONFLICT"
+	NameExportWriteFailed ErrorName = "EXPORT_WRITE_FAILED"
 )
 
 // Error — типизированная доменная ошибка: имя + подробности.
@@ -66,6 +67,7 @@ var (
 	ErrInvalidCode       = &Error{Name: NameInvalidCode}
 	ErrInvalidSeparator  = &Error{Name: NameInvalidSeparator}
 	ErrTreeConflict      = &Error{Name: NameTreeConflict}
+	ErrExportWriteFailed = &Error{Name: NameExportWriteFailed}
 )
 
 // NewError создаёт ошибку с именем и сообщением.
@@ -110,6 +112,11 @@ func InvalidSeparator(format string, args ...any) *Error {
 // TreeConflict — ошибка TREE_CONFLICT.
 func TreeConflict(format string, args ...any) *Error {
 	return NewError(NameTreeConflict, format, args...)
+}
+
+// ExportWriteFailed — ошибка EXPORT_WRITE_FAILED: сбой записи файла выгрузки (нет места, нет прав…).
+func ExportWriteFailed(cause error) *Error {
+	return NewError(NameExportWriteFailed, "export write failed: %v", cause)
 }
 
 // Overflow — ошибка OVERFLOW.

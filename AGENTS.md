@@ -15,6 +15,7 @@ Rules that apply everywhere. Layer rules live in nested `AGENTS.md` (`frontend/`
 | periods, closing | `internal/domain/period/README.md` |
 | schema, triggers, migrations, seed | `internal/infra/sqlite/README.md` (+ `migrations/*.sql`) |
 | reports | `internal/infra/sqlite/readmodel/README.md` |
+| export (JSON/CSV/ODS) writers | `internal/infra/export/README.md` |
 | transport, error codes, System/Settings/Dictionary/Price | `internal/api/jsonrpc/README.md` |
 | proto conventions, codegen | `api/README.md` |
 | test DB, e2e scenario, `testdb` | `internal/demo/README.md` |

@@ -46,6 +46,8 @@ type State struct {
 	WAL bool `json:"wal,omitempty"`
 	// LastDB — путь к БД, открытой при закрытии приложения; пусто, если БД была закрыта.
 	LastDB string `json:"lastDb,omitempty"`
+	// ExportPath — полный путь последнего успешного экспорта; пусто — экспорта ещё не было.
+	ExportPath string `json:"exportPath,omitempty"`
 	// Dialogs — размеры диалогов, измененные пользователем, по имени диалога (BaseDialog name).
 	Dialogs map[string]Size `json:"dialogs,omitempty"`
 	// Columns — ширины столбцов таблиц, измененные пользователем: имя таблицы → ключ столбца → ширина в CSS-пикселях.
