@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import {onMounted, reactive, ref} from 'vue'
-import {errorText, operationApi, TransactionResponse} from './api'
+import {errorText, operationApi, Transaction, TransactionResponse} from './api'
 import BaseDialog from './BaseDialog.vue'
 import OperationResult from './OperationResult.vue'
 import OpBaseBlock, {OpBaseForm} from './OpBaseBlock.vue'
@@ -10,21 +10,30 @@ import {today} from './format'
 import Icon from './Icon.vue'
 import type {Field, OpSpec} from './operations'
 import {t} from './i18n'
+import {docParams, useDocSubmit} from './draft'
 
 // Диалог бизнес-операции по описанию OpSpec (operations.ts): общие поля OpBase, поля операции и таблица строк
 // (покупка, списание, перемещение). «Только рассчитать» (dry_run) показывает проводки и предупреждения под формой
-// и ничего не сохраняет; после настоящего проведения диалог показывает результат. Ключ идемпотентности
-// создаётся при открытии диалога. Введённое отправляется как есть, проверки — на API.
-const props = defineProps<{ spec: OpSpec }>()
+// и ничего не сохраняет; после настоящего проведения диалог показывает результат. «Записать» сохраняет черновик
+// без проведения и оставляет диалог открытым. draft — черновик: форма заполняется его параметрами, «Провести»
+// проводит его (id сохраняется). Введённое отправляется как есть, проверки — на API.
+const props = defineProps<{ spec: OpSpec, draft?: Transaction }>()
 const emit = defineEmits<{ close: [], done: [] }>()
 
-const base = reactive<OpBaseForm>({date: today(), counterparty_id: '0', description: '', dry_run: false})
-const idempotencyKey = crypto.randomUUID()
+const src: Record<string, any> = (props.draft && docParams(props.draft)?.params) || {}
+const base = reactive<OpBaseForm>({
+  date: src.op?.date ?? props.draft?.date ?? today(), counterparty_id: src.op?.counterparty_id ?? '0',
+  description: src.op?.description ?? '', dry_run: false,
+})
+const doc = useDocSubmit(props.draft)
 
 const initial = (f: Field): string | boolean => (f.type === 'flag' ? false : '')
-const makeRow = (fields: Field[]): Record<string, any> => Object.fromEntries(fields.map(f => [f.key, initial(f)]))
-const values = reactive<Record<string, any>>(makeRow(props.spec.fields))
-const rows = reactive<Record<string, any>[]>(props.spec.lines ? [makeRow(props.spec.lines.fields)] : [])
+const makeRow = (fields: Field[], from: Record<string, any> = {}): Record<string, any> =>
+    Object.fromEntries(fields.map(f => [f.key, from[f.key] === undefined ? initial(f) : fromRequest(f, from[f.key])]))
+const values = reactive<Record<string, any>>(makeRow(props.spec.fields, src))
+const srcRows: Record<string, any>[] = (props.spec.lines && src[props.spec.lines.key]) || []
+const rows = reactive<Record<string, any>[]>(!props.spec.lines ? []
+    : srcRows.length ? srcRows.map(r => makeRow(props.spec.lines!.fields, r)) : [makeRow(props.spec.lines.fields)])
 
 const error = ref('')
 const busy = ref(false)
@@ -49,14 +58,26 @@ function toRequest(f: Field, v: any): unknown {
   }
 }
 
+// Значение поля из сохранённого запроса (обратно toRequest).
+function fromRequest(f: Field, v: any): string | boolean {
+  switch (f.type) {
+    case 'flag':
+      return !!v
+    case 'list':
+      return (v ?? []).join(', ')
+    case 'value':
+    case 'text':
+      return String(v)
+    default:
+      return String(v) === '0' ? '' : String(v)
+  }
+}
+
 const isBlank = (fields: Field[], row: Record<string, any>) => fields.every(f => row[f.key] === initial(f))
 
-function buildRequest(): Record<string, unknown> {
+function buildRequest(save: boolean): Record<string, unknown> {
   const req: Record<string, unknown> = {
-    op: {
-      date: base.date, counterparty_id: base.counterparty_id || '0', description: base.description,
-      idempotency_key: idempotencyKey, dry_run: base.dry_run,
-    },
+    op: {date: base.date, counterparty_id: base.counterparty_id || '0', description: base.description, ...doc.op(save, base.dry_run)},
   }
   for (const f of props.spec.fields) req[f.key] = toRequest(f, values[f.key])
   const lines = props.spec.lines
@@ -67,14 +88,20 @@ function buildRequest(): Record<string, unknown> {
   return req
 }
 
-async function submit() {
+async function submit(save = false) {
   busy.value = true
   error.value = ''
   try {
     const call = (operationApi as unknown as Record<string, (r: unknown) => Promise<TransactionResponse>>)[props.spec.method]
-    const dry = base.dry_run
-    result.value = await call(buildRequest())
-    resultDry.value = dry
+    const dry = base.dry_run && !save
+    const r = await call(buildRequest(save))
+    if (save) {
+      doc.wasSaved(r)
+      result.value = null
+    } else {
+      result.value = r
+      resultDry.value = dry
+    }
     if (!dry) emit('done')
   } catch (e) {
     error.value = errorText(e)
@@ -89,8 +116,10 @@ const finished = () => result.value !== null && !resultDry.value
 <template>
   <BaseDialog :name="'op-' + spec.id" icon="operations" :wide="!!spec.lines" :full="!!spec.lines" :title="t(spec.title)"
               :busy="busy" :error="error" :close-only="finished()" :ok-label="base.dry_run ? t('op.calculate') : t('op.post')"
-              @ok="submit" @cancel="emit('close')">
+              :secondary-label="finished() ? undefined : t('op.save')" @ok="submit()" @secondary="submit(true)" @cancel="emit('close')">
     <template v-if="!finished()">
+      <p v-if="doc.saved.value || doc.draftId.value !== '0'" class="draft-note">
+        {{ doc.saved.value || t('txn.draftEditing', {id: doc.draftId.value}) }}</p>
       <OpBaseBlock v-model="base" :counterparty-label="spec.counterpartyLabel ? t(spec.counterpartyLabel) : undefined"/>
       <template v-for="f in spec.fields" :key="f.key">
         <label>{{ t(f.label) }}</label>
@@ -123,6 +152,12 @@ const finished = () => result.value !== null && !resultDry.value
 </template>
 
 <style scoped>
+.draft-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+}
+
 .cell {
   display: flex;
   flex-direction: column;

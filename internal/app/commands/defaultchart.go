@@ -10,7 +10,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
 )
 
-// chartItem — строка плана счетов по умолчанию (ТЗ §7.10); родители идут раньше детей. Тексты — в datatext.
+// chartItem — строка плана счетов по умолчанию (domain/chart/README.md); родители идут раньше детей. Тексты — в datatext.
 type chartItem struct {
 	full   shared.FullCode
 	typ    shared.AccountType

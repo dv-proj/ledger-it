@@ -1,4 +1,4 @@
-// Пакет e2e — сквозной сценарий ТЗ §9 на сохранённой тестовой БД.
+// Пакет e2e — сквозной сценарий internal/demo на сохранённой тестовой БД.
 package e2e_test
 
 import (
@@ -74,7 +74,7 @@ func checkDescriptions(t *testing.T, c demo.Clients, lang string) {
 		x.check(fmt.Sprintf("period %d note", p.Id), p.Note)
 	}
 	txns := must(c.Transaction.List(ctx, &ledgerv1.ListTransactionsRequest{IncludePostings: true})).Items
-	if len(txns) != 27 { // сценарий ТЗ §9 (10: 2 начальных остатка, операции 2–8, закрытие) + 17 операций остальных типов и сторно
+	if len(txns) != 27 { // сценарий internal/demo (10: 2 начальных остатка, операции 2–8, закрытие) + 17 операций остальных типов и сторно
 		t.Errorf("transactions: %d, want 27", len(txns))
 	}
 	// в тестовой БД есть операции всех типов и всех видов

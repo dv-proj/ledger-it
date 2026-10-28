@@ -2177,6 +2177,31 @@
           "$ref": "#/components/schemas/TransactionResponse"
         }
       }
+    },
+    {
+      "name": "Transaction.Unpost",
+      "summary": "Unpost отменяет проведение: проводки удаляются (остатки откатываются), операция остаётся черновиком",
+      "description": "Unpost отменяет проведение: проводки удаляются (остатки откатываются), операция остаётся черновиком\n (is_draft) с параметрами документа для правки и повторного проведения (op.draft_id). Без сохранённых параметров\n они строятся как ручная операция (Transaction.Create) по проводкам. closing и сторно — IMMUTABLE, черновик и\n сторнированная операция — CONFLICT, закрытый период — PERIOD_CLOSED.",
+      "tags": [
+        {
+          "name": "Transaction"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "IdRequest",
+          "schema": {
+            "$ref": "#/components/schemas/IdRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "Transaction",
+        "schema": {
+          "$ref": "#/components/schemas/Transaction"
+        }
+      }
     }
   ],
   "components": {
@@ -4267,6 +4292,11 @@
             "type": "string",
             "description": "Описание операции."
           },
+          "draft_id": {
+            "type": "string",
+            "format": "int64",
+            "description": "Черновик, который заменяет операция (0 = новая операция): исправленный черновик проводится или, при save_draft, перезаписывается; id черновика сохраняется. Не черновик → CONFLICT."
+          },
           "dry_run": {
             "type": "boolean",
             "description": "Рассчитать и вернуть проводки без сохранения."
@@ -4281,6 +4311,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "save_draft": {
+            "type": "boolean",
+            "description": "Записать черновик без проведения: входные данные проверяются, но проводки не создаются — сохраняются шапка и параметры документа (Transaction.is_draft = true)."
           }
         }
       },
@@ -4451,7 +4485,7 @@
           "value": {
             "type": "string",
             "format": "int64",
-            "description": "Балансовая стоимость в базовой валюте; не задано — вычислить по правилам оценки (ТЗ §1.4)."
+            "description": "Балансовая стоимость в базовой валюте; не задано — вычислить по правилам оценки (domain/ledger/README.md)."
           }
         }
       },
@@ -5159,6 +5193,10 @@
             "type": "string",
             "description": "Ключ идемпотентности, заданный клиентом."
           },
+          "is_draft": {
+            "type": "boolean",
+            "description": "Черновик: проведение отменено (Transaction.Unpost) или документ только записан (op.save_draft); проводок нет, остатки и отчёты его не учитывают."
+          },
           "kind": {
             "type": "string",
             "description": "Вид операции (код из справочника transaction_kinds)."
@@ -5167,6 +5205,10 @@
             "type": "string",
             "description": "Тип бизнес-операции (код из справочника operation_types)."
           },
+          "params": {
+            "type": "string",
+            "description": "Исходные параметры документа для правки: JSON {\"method\": \"\u003cService\u003e.\u003cRpc\u003e\", \"params\": {…запрос…}} (\"\" = не сохранены). Повторный вызов method с params и op.draft_id = id проводит черновик."
+          },
           "period_id": {
             "type": "string",
             "format": "int64",
@@ -5174,7 +5216,7 @@
           },
           "postings": {
             "type": "array",
-            "description": "Проводки операции.",
+            "description": "Проводки операции (у черновика — пусто).",
             "items": {
               "$ref": "#/components/schemas/Posting"
             }

@@ -10,7 +10,7 @@ import (
 )
 
 // OperationServiceServer — сервер сервиса OperationService.
-// OperationService — бизнес-операции: каждая строит проводки по своим правилам (ТЗ §7.6),
+// OperationService — бизнес-операции: каждая строит проводки по своим правилам (domain/operations/README.md),
 // поддерживает op.dry_run и op.idempotency_key. Поле amount — в единицах счёта, value — в базовой валюте.
 type OperationServiceServer interface {
 	// OpeningBalance вводит начальный остаток счёта; корреспондирующий счёт — системный opening_equity.

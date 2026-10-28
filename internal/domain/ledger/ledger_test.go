@@ -115,7 +115,11 @@ func (t txnFake) FindByIdempotencyKey(_ context.Context, k shared.IdempotencyKey
 	return nil, shared.NotFound("transaction", k)
 }
 func (t txnFake) SaveHeader(context.Context, *ledger.Transaction) error { return nil }
-func (t txnFake) Delete(context.Context, shared.TransactionID) error    { return nil }
+func (t txnFake) Update(context.Context, *ledger.Transaction) error     { return nil }
+func (t txnFake) DraftUpTo(context.Context, shared.Date) (shared.TransactionID, error) {
+	return 0, nil
+}
+func (t txnFake) Delete(context.Context, shared.TransactionID) error { return nil }
 func (t txnFake) ReversedBy(context.Context, shared.TransactionID) (shared.TransactionID, error) {
 	return 0, nil
 }

@@ -7,7 +7,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
 )
 
-// AutoAccounts — доменный сервис «найти или создать» автосчетов и пересчёта их кодов (ТЗ §1.10).
+// AutoAccounts — доменный сервис «найти или создать» автосчетов и пересчёта их кодов (domain/chart/README.md).
 type AutoAccounts struct {
 	d    Deps
 	tree *AccountTree

@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import {onMounted, reactive, ref} from 'vue'
-import {errorText, TransactionResponse, transactionApi} from './api'
+import {errorText, Transaction, TransactionResponse, transactionApi} from './api'
 import AccountPicker from './AccountPicker.vue'
 import AmountField from './AmountField.vue'
 import {baseScale} from './api/cache'
@@ -14,10 +14,13 @@ import OpBaseBlock, {OpBaseForm} from './OpBaseBlock.vue'
 import {today} from './format'
 import {computed} from 'vue'
 import {t} from './i18n'
+import {docParams, useDocSubmit} from './draft'
 
 // Ручная операция (Transaction.Create): шапка, вид (обычная / корректировка) и таблица проводок, как строки
 // проводки в own-money: счёт, количество со знаком (+ дебет, − кредит) по scale commodity счёта, необязательная
 // стоимость в базовой валюте (пусто — оценит API), контрагент строки и примечание. Баланс (SUM(value) = 0) проверяет API.
+// «Записать» и draft (черновик для правки) — как в OperationDialog.
+const props = defineProps<{ draft?: Transaction }>()
 const emit = defineEmits<{ close: [], done: [] }>()
 
 interface Row {
@@ -29,10 +32,18 @@ interface Row {
 }
 
 const blank = (): Row => ({account_id: '', qty: '', value: '', counterparty_id: '', memo: ''})
-const base = reactive<OpBaseForm>({date: today(), counterparty_id: '0', description: '', dry_run: false})
-const kind = ref('regular')
-const rows = reactive<Row[]>([blank(), blank()])
-const key = crypto.randomUUID()
+const src: Record<string, any> = (props.draft && docParams(props.draft)?.params) || {}
+const id = (v: any) => (v === undefined || String(v) === '0' ? '' : String(v))
+const base = reactive<OpBaseForm>({
+  date: src.op?.date ?? props.draft?.date ?? today(), counterparty_id: src.op?.counterparty_id ?? '0',
+  description: src.op?.description ?? '', dry_run: false,
+})
+const kind = ref<string>(src.kind || 'regular')
+const rows = reactive<Row[]>(src.postings?.length
+    ? src.postings.map((p: any): Row => ({account_id: id(p.account_id), qty: id(p.qty), value: p.value === undefined ? '' : String(p.value),
+      counterparty_id: id(p.counterparty_id), memo: p.memo ?? ''}))
+    : [blank(), blank()])
+const doc = useDocSubmit(props.draft)
 const error = ref('')
 const busy = ref(false)
 const result = ref<TransactionResponse | null>(null)
@@ -43,13 +54,13 @@ onMounted(() => loadAll().catch(e => error.value = errorText(e)))
 const accountList = computed(() => filteredAccounts({}))
 const scaleOf = (r: Row) => (r.account_id ? accountScale(r.account_id) : 2)
 
-async function submit() {
+async function submit(save = false) {
   busy.value = true
   error.value = ''
   try {
-    const dry = base.dry_run
-    result.value = await transactionApi.create({
-      op: {date: base.date, counterparty_id: base.counterparty_id || '0', description: base.description, idempotency_key: key, dry_run: dry, line_memos: []},
+    const dry = base.dry_run && !save
+    const r = await transactionApi.create({
+      op: {date: base.date, counterparty_id: base.counterparty_id || '0', description: base.description, ...doc.op(save, base.dry_run)},
       kind: kind.value,
       // Полностью пустые строки таблицы отбрасываются.
       postings: rows.filter(r => r.account_id || r.qty || r.value || r.memo).map(r => ({
@@ -57,7 +68,13 @@ async function submit() {
         counterparty_id: r.counterparty_id || '0', memo: r.memo,
       })),
     })
-    resultDry.value = dry
+    if (save) {
+      doc.wasSaved(r)
+      result.value = null
+    } else {
+      result.value = r
+      resultDry.value = dry
+    }
     if (!dry) emit('done')
   } catch (e) {
     error.value = errorText(e)
@@ -71,8 +88,11 @@ const finished = () => result.value !== null && !resultDry.value
 
 <template>
   <BaseDialog name="txn-manual" icon="operations" full :title="t('txn.manual')" :busy="busy" :error="error" :close-only="finished()"
-              :ok-label="base.dry_run ? t('op.calculate') : t('op.post')" @ok="submit" @cancel="emit('close')">
+              :ok-label="base.dry_run ? t('op.calculate') : t('op.post')" :secondary-label="finished() ? undefined : t('op.save')"
+              @ok="submit()" @secondary="submit(true)" @cancel="emit('close')">
     <template v-if="!finished()">
+      <p v-if="doc.saved.value || doc.draftId.value !== '0'" class="draft-note">
+        {{ doc.saved.value || t('txn.draftEditing', {id: doc.draftId.value}) }}</p>
       <OpBaseBlock v-model="base"/>
       <label for="mt-kind">{{ t('txn.kind') }}</label>
       <KindSelect id="mt-kind" v-model="kind" table="transaction_kinds" :filter="k => k.code === 'regular' || k.code === 'adjustment'"
@@ -109,6 +129,12 @@ const finished = () => result.value !== null && !resultDry.value
 </template>
 
 <style scoped>
+.draft-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+}
+
 .lines {
   grid-column: 1 / -1;
 }

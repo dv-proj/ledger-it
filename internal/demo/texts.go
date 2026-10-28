@@ -28,7 +28,7 @@ type texts struct {
 	X                            extraTexts // операции остальных типов и видов (см. extra.go)
 }
 
-// extraTexts — тексты дополнительных счетов и операций: вместе со сценарием ТЗ §9 покрывают все типы и виды операций.
+// extraTexts — тексты дополнительных счетов и операций: вместе со сценарием internal/demo покрывают все типы и виды операций.
 type extraTexts struct {
 	CashRub, Deposit, Loan2, Dacha named
 	Income, Transfer               op

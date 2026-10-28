@@ -20,7 +20,7 @@ func NewOperation(cmd *commands.Operations) *Operation { return &Operation{cmd} 
 
 // OpeningBalance вводит начальный остаток счёта.
 func (s *Operation) OpeningBalance(ctx context.Context, req *ledgerv1.OpeningBalanceRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.OpeningBalance", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -34,7 +34,7 @@ func (s *Operation) OpeningBalance(ctx context.Context, req *ledgerv1.OpeningBal
 
 // Revalue переоценивает счёт.
 func (s *Operation) Revalue(ctx context.Context, req *ledgerv1.RevalueRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.Revalue", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -48,7 +48,7 @@ func (s *Operation) Revalue(ctx context.Context, req *ledgerv1.RevalueRequest) (
 
 // RevalueAll переоценивает все подходящие счета одной операцией.
 func (s *Operation) RevalueAll(ctx context.Context, req *ledgerv1.RevalueAllRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.RevalueAll", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}

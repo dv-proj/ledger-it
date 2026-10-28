@@ -74,8 +74,18 @@ export interface Transaction {
   created_at: string;
   /** Момент последнего изменения, YYYYMMDDhhmmss. */
   updated_at: string;
-  /** Проводки операции. */
+  /** Проводки операции (у черновика — пусто). */
   postings: Posting[];
+  /**
+   * Черновик: проведение отменено (Transaction.Unpost) или документ только записан (op.save_draft); проводок нет,
+   * остатки и отчёты его не учитывают.
+   */
+  is_draft: boolean;
+  /**
+   * Исходные параметры документа для правки: JSON {"method": "<Service>.<Rpc>", "params": {…запрос…}}
+   * ("" = не сохранены). Повторный вызов method с params и op.draft_id = id проводит черновик.
+   */
+  params: string;
 }
 
 /** TransactionResponse — результат операции, создающей транзакцию. */
@@ -107,6 +117,16 @@ export interface OpBase {
    * последнее примечание повторяется для остальных; явное примечание строки (memo) имеет приоритет.
    */
   line_memos: string[];
+  /**
+   * Черновик, который заменяет операция (0 = новая операция): исправленный черновик проводится или, при save_draft,
+   * перезаписывается; id черновика сохраняется. Не черновик → CONFLICT.
+   */
+  draft_id: string;
+  /**
+   * Записать черновик без проведения: входные данные проверяются, но проводки не создаются — сохраняются шапка и
+   * параметры документа (Transaction.is_draft = true).
+   */
+  save_draft: boolean;
 }
 
 export const Empty: MessageFns<Empty> = {
@@ -263,6 +283,12 @@ export const Transaction: MessageFns<Transaction> = {
       postings: globalThis.Array.isArray(object?.postings)
         ? object.postings.map((e: any) => Posting.fromJSON(e))
         : [],
+      is_draft: isSet(object.isDraft)
+        ? globalThis.Boolean(object.isDraft)
+        : isSet(object.is_draft)
+        ? globalThis.Boolean(object.is_draft)
+        : false,
+      params: isSet(object.params) ? globalThis.String(object.params) : "",
     };
   },
 
@@ -303,6 +329,12 @@ export const Transaction: MessageFns<Transaction> = {
     }
     if (message.postings?.length) {
       obj.postings = message.postings.map((e) => Posting.toJSON(e));
+    }
+    if (message.is_draft !== false) {
+      obj.isDraft = message.is_draft;
+    }
+    if (message.params !== "") {
+      obj.params = message.params;
     }
     return obj;
   },
@@ -357,6 +389,16 @@ export const OpBase: MessageFns<OpBase> = {
         : globalThis.Array.isArray(object?.line_memos)
         ? object.line_memos.map((e: any) => globalThis.String(e))
         : [],
+      draft_id: isSet(object.draftId)
+        ? globalThis.String(object.draftId)
+        : isSet(object.draft_id)
+        ? globalThis.String(object.draft_id)
+        : "0",
+      save_draft: isSet(object.saveDraft)
+        ? globalThis.Boolean(object.saveDraft)
+        : isSet(object.save_draft)
+        ? globalThis.Boolean(object.save_draft)
+        : false,
     };
   },
 
@@ -379,6 +421,12 @@ export const OpBase: MessageFns<OpBase> = {
     }
     if (message.line_memos?.length) {
       obj.lineMemos = message.line_memos;
+    }
+    if (message.draft_id !== "0") {
+      obj.draftId = message.draft_id;
+    }
+    if (message.save_draft !== false) {
+      obj.saveDraft = message.save_draft;
     }
     return obj;
   },

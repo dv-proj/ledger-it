@@ -21,9 +21,10 @@ func (r txnRepo) Insert(ctx context.Context, t *ledger.Transaction) error {
 		return err
 	}
 	res, err := r.q.ExecContext(ctx, `INSERT INTO transactions (date, kind, operation_type, counterparty_id, description,
-		reverses_txn_id, period_id, idempotency_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		reverses_txn_id, period_id, idempotency_key, created_at, updated_at, is_draft, params)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		int64(h.Date), string(h.Kind), string(h.OperationType), nz(h.CounterpartyID), nzs(h.Description),
-		nz(h.ReversesID), nz(h.PeriodID), nzs(h.IdempotencyKey), int64(h.CreatedAt), int64(h.UpdatedAt))
+		nz(h.ReversesID), nz(h.PeriodID), nzs(h.IdempotencyKey), int64(h.CreatedAt), int64(h.UpdatedAt), h.Draft, nzs(h.Params))
 	if err != nil {
 		return mapErr(err)
 	}
@@ -31,12 +32,39 @@ func (r txnRepo) Insert(ctx context.Context, t *ledger.Transaction) error {
 	if err != nil {
 		return err
 	}
+	return r.insertPostings(ctx, shared.TransactionID(id), t)
+}
+
+func (r txnRepo) Update(ctx context.Context, t *ledger.Transaction) error {
+	h := t.Header()
+	if err := guardClosing(ctx, r.q, h); err != nil {
+		return err
+	}
+	// сначала снимаются старые проводки (триггер trg_postings_ad откатывает остатки): у черновика их быть не должно
+	if _, err := r.q.ExecContext(ctx, "DELETE FROM postings WHERE txn_id = ?", int64(t.ID())); err != nil {
+		return mapErr(err)
+	}
+	res, err := r.q.ExecContext(ctx, `UPDATE transactions SET date = ?, kind = ?, operation_type = ?, counterparty_id = ?,
+		description = ?, idempotency_key = ?, created_at = ?, updated_at = ?, is_draft = ?, params = ? WHERE id = ?`,
+		int64(h.Date), string(h.Kind), string(h.OperationType), nz(h.CounterpartyID), nzs(h.Description), nzs(h.IdempotencyKey),
+		int64(h.CreatedAt), int64(h.UpdatedAt), h.Draft, nzs(h.Params), int64(t.ID()))
+	if err != nil {
+		return mapErr(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return shared.NotFound("transaction", int64(t.ID()))
+	}
+	return r.insertPostings(ctx, t.ID(), t)
+}
+
+// insertPostings записывает проводки операции id и присваивает id (Transaction.Stored).
+func (r txnRepo) insertPostings(ctx context.Context, id shared.TransactionID, t *ledger.Transaction) error {
 	ps := t.Postings()
 	ids := make([]shared.PostingID, len(ps))
 	for i, p := range ps {
 		res, err := r.q.ExecContext(ctx, `INSERT INTO postings (txn_id, line_no, date, account_id, commodity_id, qty, value,
 			counterparty_id, memo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, int64(p.LineNo), int64(h.Date), int64(p.AccountID), int64(p.CommodityID), int64(p.Qty), int64(p.Value),
+			int64(id), int64(p.LineNo), int64(t.Date()), int64(p.AccountID), int64(p.CommodityID), int64(p.Qty), int64(p.Value),
 			nz(p.CounterpartyID), nzs(p.Memo))
 		if err != nil {
 			return mapErr(err)
@@ -47,8 +75,14 @@ func (r txnRepo) Insert(ctx context.Context, t *ledger.Transaction) error {
 		}
 		ids[i] = shared.PostingID(pid)
 	}
-	t.Stored(shared.TransactionID(id), ids)
+	t.Stored(id, ids)
 	return nil
+}
+
+func (r txnRepo) DraftUpTo(ctx context.Context, d shared.Date) (shared.TransactionID, error) {
+	var id int64
+	err := r.q.QueryRowContext(ctx, "SELECT COALESCE(MIN(id), 0) FROM transactions WHERE is_draft = 1 AND date <= ?", int64(d)).Scan(&id)
+	return shared.TransactionID(id), mapErr(err)
 }
 
 func (r txnRepo) one(ctx context.Context, where string, key any, arg any) (*ledger.Transaction, error) {

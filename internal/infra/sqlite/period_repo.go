@@ -113,7 +113,7 @@ func (r periodRepo) DeleteSnapshots(ctx context.Context, id shared.PeriodID) err
 }
 
 // guardClosing: пока период в статусе closing, операции вида regular и прочие (кроме closing и revaluation)
-// с датой внутри него запрещены (PERIOD_CLOSING, ТЗ §3.4).
+// с датой внутри него запрещены (PERIOD_CLOSING, domain/period/README.md).
 func guardClosing(ctx context.Context, q dbtx, h ledger.Header) error {
 	if h.Kind == shared.KindClosing || h.Kind == shared.KindRevaluation {
 		return nil

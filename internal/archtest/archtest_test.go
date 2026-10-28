@@ -1,4 +1,4 @@
-// Пакет archtest проверяет запреты импортов между слоями DDD (ТЗ §2.1) через go list -deps.
+// Пакет archtest проверяет запреты импортов между слоями DDD (AGENTS.md) через go list -deps.
 package archtest
 
 import (

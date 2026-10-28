@@ -87,7 +87,7 @@ type CloseResult struct {
 	Warnings    []shared.Warning
 }
 
-// Close закрывает период (ТЗ §7.7): closing → [RevalueAll] → операция closing → снимки → closed; одна транзакция БД.
+// Close закрывает период (domain/period/README.md): closing → [RevalueAll] → операция closing → снимки → closed; одна транзакция БД.
 func (s *Periods) Close(ctx context.Context, id shared.PeriodID, revalue bool) (CloseResult, error) {
 	var res CloseResult
 	err := s.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
@@ -107,6 +107,12 @@ func (s *Periods) Close(ctx context.Context, id shared.PeriodID, revalue bool) (
 			if o.Snapshot().DateTo < p.Snapshot().DateFrom && o.Snapshot().Status != shared.PeriodClosed {
 				return shared.Conflict("period %d must be closed first", o.ID()).With("period_id", int64(o.ID()))
 			}
+		}
+		if d, err := r.Transactions().DraftUpTo(ctx, p.Snapshot().DateTo); err != nil {
+			return err
+		} else if d != 0 { // черновик в закрытом периоде нельзя было бы ни провести, ни удалить
+			return shared.Conflict("draft transaction %d must be posted or deleted first", d).With("reason", "PERIOD_HAS_DRAFTS").
+				With("transaction_id", int64(d))
 		}
 		if err := p.BeginClosing(); err != nil { // 2.
 			return err

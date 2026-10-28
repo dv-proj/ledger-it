@@ -17,7 +17,7 @@ export interface PostingInput {
   account_id: string;
   /** Количество в минимальных единицах commodity счёта, со знаком (+ дебет, − кредит). */
   qty: string;
-  /** Балансовая стоимость в базовой валюте; не задано — вычислить по правилам оценки (ТЗ §1.4). */
+  /** Балансовая стоимость в базовой валюте; не задано — вычислить по правилам оценки (domain/ledger/README.md). */
   value?:
     | string
     | undefined;
@@ -317,7 +317,7 @@ export const ReverseTransactionRequest: MessageFns<ReverseTransactionRequest> = 
   },
 };
 
-/** TransactionService — журнал операций: ручные операции, просмотр, правка шапки, удаление и сторно. */
+/** TransactionService — журнал операций: ручные операции, просмотр, правка шапки, удаление, сторно и отмена проведения. */
 export type TransactionServiceDefinition = typeof TransactionServiceDefinition;
 export const TransactionServiceDefinition = {
   name: "TransactionService",
@@ -383,6 +383,20 @@ export const TransactionServiceDefinition = {
       requestType: ReverseTransactionRequest as typeof ReverseTransactionRequest,
       requestStream: false,
       responseType: TransactionResponse as typeof TransactionResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * Unpost отменяет проведение: проводки удаляются (остатки откатываются), операция остаётся черновиком
+     * (is_draft) с параметрами документа для правки и повторного проведения (op.draft_id). Без сохранённых параметров
+     * они строятся как ручная операция (Transaction.Create) по проводкам. closing и сторно — IMMUTABLE, черновик и
+     * сторнированная операция — CONFLICT, закрытый период — PERIOD_CLOSED.
+     */
+    unpost: {
+      name: "Unpost",
+      requestType: IdRequest as typeof IdRequest,
+      requestStream: false,
+      responseType: Transaction as typeof Transaction,
       responseStream: false,
       options: {},
     },

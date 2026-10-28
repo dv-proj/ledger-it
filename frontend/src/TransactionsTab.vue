@@ -11,15 +11,18 @@ import KindSelect from './KindSelect.vue'
 import CounterpartyPicker from './CounterpartyPicker.vue'
 import {counterpartyName, filteredAccounts, loadAll, operationTypeName, txnKindName} from './lookup'
 import ManualTransactionDialog from './ManualTransactionDialog.vue'
+import OperationDialog from './OperationDialog.vue'
 import PostingsView from './PostingsView.vue'
 import ReverseDialog from './ReverseDialog.vue'
 import TransactionHeaderDialog from './TransactionHeaderDialog.vue'
 import TransactionViewDialog from './TransactionViewDialog.vue'
 import {t} from './i18n'
+import {canUnpost, docParams, MANUAL_METHOD, specOfMethod} from './draft'
 
 // Вкладка «Журнал операций»: Transaction.List с фильтрами (период, счёт, контрагент, тип операции, вид) и
 // страницами; проводки операции раскрываются строкой. Действия: просмотр (Transaction.Get), правка шапки,
-// сторно, удаление и ручная операция.
+// сторно, удаление, ручная операция и отмена проведения (Transaction.Unpost): операция становится черновиком и
+// сразу открывается в диалоге своего документа для исправления. «Открыть» черновик — тот же диалог.
 const props = defineProps<{ revision: number }>()
 const PAGE = 50
 
@@ -38,7 +41,7 @@ const counterparty = ref('')
 const operationType = ref('')
 const kind = ref('')
 
-type Dialog = '' | 'view' | 'header' | 'reverse' | 'delete' | 'manual'
+type Dialog = '' | 'view' | 'header' | 'reverse' | 'delete' | 'manual' | 'unpost' | 'edit'
 const dialog = ref<Dialog>('')
 
 async function load() {
@@ -85,15 +88,36 @@ async function reload() {
 }
 
 const remove = async () => { await transactionApi.delete({id: selectedId.value}) }
+const unpost = async () => { await transactionApi.unpost({id: selectedId.value}) }
+
+// Черновик в диалоге документа (запоминается при открытии: после проведения список перечитывается):
+// ручная операция или бизнес-операция по методу из параметров.
+const editing = ref<Transaction | null>(null)
+const draftMethod = computed(() => (editing.value && docParams(editing.value)?.method) || '')
+const draftSpec = computed(() => specOfMethod(draftMethod.value))
+
+function open(x: Transaction) {
+  selectedId.value = x.id
+  editing.value = x.is_draft && docParams(x) ? x : null
+  dialog.value = editing.value ? 'edit' : 'view'
+}
+
+async function unposted() {
+  await load()
+  const x = selected.value
+  if (x) open(x)
+  else dialog.value = ''
+}
 </script>
 
 <template>
   <div class="rt">
     <div class="toolbar">
       <button @click="dialog = 'manual'"><Icon name="plus"/>{{ t('txn.manual') }}</button>
-      <button :disabled="!selected" @click="dialog = 'view'">{{ t('txn.open') }}</button>
+      <button :disabled="!selected" @click="open(selected!)">{{ t('txn.open') }}</button>
+      <button :disabled="!selected || !canUnpost(selected)" @click="dialog = 'unpost'"><Icon name="undo"/>{{ t('txn.unpostButton') }}</button>
       <button :disabled="!selected" @click="dialog = 'header'"><Icon name="edit"/>{{ t('txn.editHeaderButton') }}</button>
-      <button :disabled="!selected" @click="dialog = 'reverse'"><Icon name="undo"/>{{ t('txn.reverseButton') }}</button>
+      <button :disabled="!selected || selected.is_draft" @click="dialog = 'reverse'"><Icon name="undo"/>{{ t('txn.reverseButton') }}</button>
       <button :disabled="!selected" @click="dialog = 'delete'"><Icon name="trash"/>{{ t('action.delete') }}</button>
       <span class="sep"></span>
       <button @click="load">{{ t('toolbar.refresh') }}</button>
@@ -126,11 +150,12 @@ const remove = async () => { await transactionApi.delete({id: selectedId.value})
         </thead>
         <tbody>
         <template v-for="x in items" :key="x.id">
-          <tr :class="{selected: x.id === selectedId}" @click="selectedId = x.id" @dblclick="selectedId = x.id; dialog = 'view'">
+          <tr :class="{selected: x.id === selectedId, draft: x.is_draft}" :title="x.is_draft ? t('txn.draft') : undefined"
+              @click="selectedId = x.id" @dblclick="open(x)">
             <td class="twist" @click.stop="toggle(x.id)">{{ expanded.has(x.id) ? '▾' : '▸' }}</td>
             <td class="num">{{ x.id }}</td>
             <td>{{ formatDate(x.date) }}</td>
-            <td>{{ operationTypeName(x.operation_type) }}</td>
+            <td>{{ x.is_draft ? '✎ ' : '' }}{{ operationTypeName(x.operation_type) }}</td>
             <td class="muted">{{ txnKindName(x.kind) }}</td>
             <td>{{ counterpartyName(x.counterparty_id) }}</td>
             <td class="wide">{{ x.description }}</td>
@@ -154,6 +179,10 @@ const remove = async () => { await transactionApi.delete({id: selectedId.value})
     <TransactionViewDialog v-if="dialog === 'view' && selected" :id="selected.id" @close="dialog = ''"/>
     <TransactionHeaderDialog v-if="dialog === 'header' && selected" :txn="selected" @close="dialog = ''" @saved="reload"/>
     <ReverseDialog v-if="dialog === 'reverse' && selected" :txn="selected" @close="dialog = ''" @saved="reload"/>
+    <ConfirmDialog v-if="dialog === 'unpost' && selected" :title="t('txn.unpostButton')" :action="unpost"
+                   :message="t('txn.unpostConfirm', {id: selected.id})" @close="dialog = ''" @done="unposted"/>
+    <ManualTransactionDialog v-if="dialog === 'edit' && draftMethod === MANUAL_METHOD" :draft="editing!" @close="reload" @done="load"/>
+    <OperationDialog v-else-if="dialog === 'edit' && draftSpec" :spec="draftSpec" :draft="editing!" @close="reload" @done="load"/>
     <ConfirmDialog v-if="dialog === 'delete' && selected" :title="t('action.delete')" :action="remove"
                    :message="t('txn.deleteConfirm', {id: selected.id})" @close="dialog = ''" @done="reload"/>
   </div>
@@ -181,6 +210,11 @@ const remove = async () => { await transactionApi.delete({id: selectedId.value})
 .f label {
   color: var(--muted);
   font-size: 0.8rem;
+}
+
+.draft td {
+  font-style: italic;
+  color: var(--muted);
 }
 
 .twist {

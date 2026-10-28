@@ -11,7 +11,7 @@ const (
 	CodeInternalError  = -32603
 )
 
-// Прикладные коды (ТЗ §5.4).
+// Прикладные коды (api/jsonrpc/README.md).
 const (
 	CodeNotFound          = -32001
 	CodeValidation        = -32002

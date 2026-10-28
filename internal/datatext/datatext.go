@@ -19,7 +19,7 @@ type Account struct{ Name, Note string }
 
 // Set — все тексты одного языка.
 type Set struct {
-	Chart          map[string]Account // план счетов по умолчанию, ключ — полный код (ТЗ §7.10)
+	Chart          map[string]Account // план счетов по умолчанию, ключ — полный код (domain/chart/README.md)
 	BaseNote       string             // примечание базовой валюты
 	Closing        string             // описание операции закрытия периода
 	ClosingZero    string             // примечание проводки обнуления счёта результата

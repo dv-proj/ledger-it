@@ -30,7 +30,7 @@ func (r *idReader) qty(field string, v int64) shared.Quantity {
 
 // Salary — зарплата.
 func (s *Operation) Salary(ctx context.Context, req *ledgerv1.SalaryRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.Salary", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -47,7 +47,7 @@ func (s *Operation) Salary(ctx context.Context, req *ledgerv1.SalaryRequest) (*l
 
 // Income — прочий доход.
 func (s *Operation) Income(ctx context.Context, req *ledgerv1.IncomeRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.Income", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -63,7 +63,7 @@ func (s *Operation) Income(ctx context.Context, req *ledgerv1.IncomeRequest) (*l
 
 // Transfer — перевод между своими счетами.
 func (s *Operation) Transfer(ctx context.Context, req *ledgerv1.TransferRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.Transfer", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -79,7 +79,7 @@ func (s *Operation) Transfer(ctx context.Context, req *ledgerv1.TransferRequest)
 
 // Exchange — конвертация валют.
 func (s *Operation) Exchange(ctx context.Context, req *ledgerv1.ExchangeRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.Exchange", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -94,8 +94,8 @@ func (s *Operation) Exchange(ctx context.Context, req *ledgerv1.ExchangeRequest)
 	return call(res, err, txnResponse)
 }
 
-func debtCmd(req *ledgerv1.DebtRequest) (commands.DebtCmd, error) {
-	b, err := opBase(req.GetOp())
+func debtCmd(method string, req *ledgerv1.DebtRequest) (commands.DebtCmd, error) {
+	b, err := opBase(method, req)
 	if err != nil {
 		return commands.DebtCmd{}, err
 	}
@@ -107,7 +107,7 @@ func debtCmd(req *ledgerv1.DebtRequest) (commands.DebtCmd, error) {
 
 // DebtGive — дал в долг.
 func (s *Operation) DebtGive(ctx context.Context, req *ledgerv1.DebtRequest) (*ledgerv1.TransactionResponse, error) {
-	c, err := debtCmd(req)
+	c, err := debtCmd("Operation.DebtGive", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -117,7 +117,7 @@ func (s *Operation) DebtGive(ctx context.Context, req *ledgerv1.DebtRequest) (*l
 
 // DebtCollect — мне вернули долг.
 func (s *Operation) DebtCollect(ctx context.Context, req *ledgerv1.DebtRequest) (*ledgerv1.TransactionResponse, error) {
-	c, err := debtCmd(req)
+	c, err := debtCmd("Operation.DebtCollect", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -127,7 +127,7 @@ func (s *Operation) DebtCollect(ctx context.Context, req *ledgerv1.DebtRequest) 
 
 // DebtTake — взял в долг.
 func (s *Operation) DebtTake(ctx context.Context, req *ledgerv1.DebtRequest) (*ledgerv1.TransactionResponse, error) {
-	c, err := debtCmd(req)
+	c, err := debtCmd("Operation.DebtTake", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -137,7 +137,7 @@ func (s *Operation) DebtTake(ctx context.Context, req *ledgerv1.DebtRequest) (*l
 
 // DebtRepay — вернул долг.
 func (s *Operation) DebtRepay(ctx context.Context, req *ledgerv1.DebtRequest) (*ledgerv1.TransactionResponse, error) {
-	c, err := debtCmd(req)
+	c, err := debtCmd("Operation.DebtRepay", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -147,7 +147,7 @@ func (s *Operation) DebtRepay(ctx context.Context, req *ledgerv1.DebtRequest) (*
 
 // DebtWriteOff — списание долга.
 func (s *Operation) DebtWriteOff(ctx context.Context, req *ledgerv1.DebtWriteOffRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.DebtWriteOff", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -161,8 +161,8 @@ func (s *Operation) DebtWriteOff(ctx context.Context, req *ledgerv1.DebtWriteOff
 	return call(res, err, txnResponse)
 }
 
-func depositMoveCmd(req *ledgerv1.DepositMoveRequest) (commands.DepositMoveCmd, error) {
-	b, err := opBase(req.GetOp())
+func depositMoveCmd(method string, req *ledgerv1.DepositMoveRequest) (commands.DepositMoveCmd, error) {
+	b, err := opBase(method, req)
 	if err != nil {
 		return commands.DepositMoveCmd{}, err
 	}
@@ -174,7 +174,7 @@ func depositMoveCmd(req *ledgerv1.DepositMoveRequest) (commands.DepositMoveCmd, 
 
 // DepositPut — пополнение вклада.
 func (s *Operation) DepositPut(ctx context.Context, req *ledgerv1.DepositMoveRequest) (*ledgerv1.TransactionResponse, error) {
-	c, err := depositMoveCmd(req)
+	c, err := depositMoveCmd("Operation.DepositPut", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -184,7 +184,7 @@ func (s *Operation) DepositPut(ctx context.Context, req *ledgerv1.DepositMoveReq
 
 // DepositWithdraw — снятие со вклада.
 func (s *Operation) DepositWithdraw(ctx context.Context, req *ledgerv1.DepositMoveRequest) (*ledgerv1.TransactionResponse, error) {
-	c, err := depositMoveCmd(req)
+	c, err := depositMoveCmd("Operation.DepositWithdraw", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -194,7 +194,7 @@ func (s *Operation) DepositWithdraw(ctx context.Context, req *ledgerv1.DepositMo
 
 // DepositInterest — проценты по вкладу.
 func (s *Operation) DepositInterest(ctx context.Context, req *ledgerv1.DepositInterestRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.DepositInterest", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -211,7 +211,7 @@ func (s *Operation) DepositInterest(ctx context.Context, req *ledgerv1.DepositIn
 
 // LoanReceive — получение кредита.
 func (s *Operation) LoanReceive(ctx context.Context, req *ledgerv1.LoanReceiveRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.LoanReceive", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -227,7 +227,7 @@ func (s *Operation) LoanReceive(ctx context.Context, req *ledgerv1.LoanReceiveRe
 
 // LoanPayment — платёж по кредиту.
 func (s *Operation) LoanPayment(ctx context.Context, req *ledgerv1.LoanPaymentRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.LoanPayment", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -244,7 +244,7 @@ func (s *Operation) LoanPayment(ctx context.Context, req *ledgerv1.LoanPaymentRe
 
 // LoanAccrueInterest — начисление процентов по кредиту.
 func (s *Operation) LoanAccrueInterest(ctx context.Context, req *ledgerv1.LoanAccrueInterestRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.LoanAccrueInterest", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}

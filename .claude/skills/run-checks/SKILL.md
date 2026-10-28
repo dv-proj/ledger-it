@@ -5,7 +5,7 @@ description: Use to run the stage acceptance sequence of ledger-it (codegen with
 
 # Stage acceptance checks (ledger-it)
 
-Run from the repository root. Agents use the compact variants so only failures and a summary reach the context (`AGENTS.md` → Commands).
+Run from the repository root. Shortcut: `task check:q` runs steps 1–5 and stops at the first failing step with a short excerpt. Agents use the compact variants so only failures and a summary reach the context (`AGENTS.md` → Commands).
 
 1. Codegen is reproducible — committed output must not change:
    `task gen && git diff --exit-code gen frontend/src/api/gen`

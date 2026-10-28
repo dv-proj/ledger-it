@@ -8,7 +8,7 @@ import (
 // ErrorName — имя доменной ошибки (совпадает с error.data.name в API и с текстом RAISE в SQLite).
 type ErrorName string
 
-// Имена доменных ошибок (ТЗ §5.4).
+// Имена доменных ошибок (api/jsonrpc/README.md).
 const (
 	NameNotFound          ErrorName = "NOT_FOUND"
 	NameValidation        ErrorName = "VALIDATION"

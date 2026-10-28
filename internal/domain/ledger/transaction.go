@@ -19,6 +19,8 @@ type Header struct {
 	IdempotencyKey shared.IdempotencyKey
 	CreatedAt      shared.DateTime
 	UpdatedAt      shared.DateTime
+	Draft          bool                   // черновик: проведение отменено или не выполнялось, проводок нет
+	Params         shared.OperationParams // исходные параметры документа ("" = не сохранены)
 }
 
 // Posting — проводка (сущность внутри агрегата) как значение.
@@ -81,6 +83,21 @@ func NewTransaction(h Header, ps []Posting, base shared.CommodityID) (*Transacti
 	return &Transaction{h: h, postings: ps}, nil
 }
 
+// NewDraft строит черновик: шапка без проводок.
+func NewDraft(h Header) (*Transaction, error) {
+	if _, err := shared.ParseDate(int32(h.Date)); err != nil {
+		return nil, err
+	}
+	switch {
+	case h.Kind == "":
+		return nil, shared.Validation("kind", "kind is required")
+	case h.OperationType == "":
+		return nil, shared.Validation("operation_type", "operation_type is required")
+	}
+	h.Draft, h.UpdatedAt = true, h.CreatedAt
+	return &Transaction{h: h}, nil
+}
+
 // Restore восстанавливает операцию из хранилища без проверок.
 func Restore(id shared.TransactionID, h Header, ps []Posting) *Transaction {
 	return &Transaction{id: id, h: h, postings: ps}
@@ -105,6 +122,45 @@ func (t *Transaction) Stored(id shared.TransactionID, postingIDs []shared.Postin
 		if i < len(postingIDs) {
 			t.postings[i].ID = postingIDs[i]
 		}
+	}
+}
+
+// IsDraft — операция не проведена.
+func (t *Transaction) IsDraft() bool { return t.h.Draft }
+
+// CheckDraft — операция должна быть черновиком (иначе CONFLICT).
+func (t *Transaction) CheckDraft() error {
+	if !t.h.Draft {
+		return shared.Conflict("transaction %d is posted: unpost it first", t.id).With("reason", "TXN_POSTED")
+	}
+	return nil
+}
+
+// Unpost отменяет проведение: проводки снимаются, операция становится черновиком. closing и сторно не
+// отменяются (IMMUTABLE), черновик — CONFLICT. Без сохранённых параметров документа берутся fallback.
+func (t *Transaction) Unpost(fallback shared.OperationParams, now shared.DateTime) error {
+	switch {
+	case t.h.Draft:
+		return shared.Conflict("transaction %d is already a draft", t.id).With("reason", "TXN_IS_DRAFT")
+	case t.h.Kind == shared.KindClosing:
+		return shared.NewError(shared.NameImmutable, "closing transactions are unposted only by Period.Reopen").With("reason", "CLOSING_TXN")
+	case t.h.Kind == shared.KindReversal:
+		return shared.NewError(shared.NameImmutable, "a reversal cannot be unposted: delete it").With("reason", "REVERSAL_TXN")
+	}
+	if t.h.Params == "" {
+		t.h.Params = fallback
+	}
+	t.h.Draft, t.h.UpdatedAt, t.postings = true, now, nil
+	return nil
+}
+
+// Replace делает t новой версией черновика d: id, момент создания и ключ идемпотентности (если новый не задан)
+// берутся у черновика, момент создания t становится моментом изменения.
+func (t *Transaction) Replace(d *Transaction) {
+	t.id = d.id
+	t.h.UpdatedAt, t.h.CreatedAt = t.h.CreatedAt, d.h.CreatedAt
+	if t.h.IdempotencyKey == "" {
+		t.h.IdempotencyKey = d.h.IdempotencyKey
 	}
 }
 
@@ -139,6 +195,9 @@ type ReversalParams struct {
 func (t *Transaction) Reversal(p ReversalParams, base shared.CommodityID) (*Transaction, error) {
 	if t.h.Kind == shared.KindClosing {
 		return nil, shared.NewError(shared.NameImmutable, "closing transactions cannot be reversed").With("reason", "CLOSING_TXN")
+	}
+	if t.h.Draft {
+		return nil, shared.Conflict("transaction %d is a draft: there is nothing to reverse", t.id).With("reason", "TXN_IS_DRAFT")
 	}
 	ps := t.Postings()
 	for i := range ps {

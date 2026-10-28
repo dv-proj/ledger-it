@@ -16,7 +16,7 @@ func balanceExpr(col, acc string) string {
 }
 
 // BalanceAt — остаток счёта на дату d (включительно): снимок последнего закрытого периода с date_to ≤ d плюс
-// проводки после него (ТЗ §1.5).
+// проводки после него (infra/sqlite/readmodel/README.md).
 func BalanceAt(ctx context.Context, db DB, acc, d int64) (qty, value int64, err error) {
 	q := lastSnapshot + `SELECT ` + balanceExpr("qty", ":a") + `, ` + balanceExpr("value", ":a")
 	err = db.QueryRowContext(ctx, q, sql.Named("d", d), sql.Named("a", acc)).Scan(&qty, &value)

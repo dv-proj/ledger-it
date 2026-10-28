@@ -59,10 +59,10 @@ func (o *Operations) postTx(ctx context.Context, r app.Repositories, b OpBase, b
 	if err != nil {
 		return res, err
 	}
-	if len(d.Lines) == 0 {
+	if len(d.Lines) == 0 && !b.Save {
 		return ledger.Result{Warnings: warns}, nil
 	}
-	if res, err = svc.Post(ctx, app.Ledger(r), d, b.DryRun); err != nil {
+	if res, err = b.commit(ctx, svc, r, d); err != nil {
 		return ledger.Result{}, err
 	}
 	res.Warnings = append(warns, res.Warnings...)

@@ -9,7 +9,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
 )
 
-// Сценарии финансовых операций (этап 4, ТЗ §7.6): загрузка счетов → построитель operations.* → PostingService.
+// Сценарии финансовых операций (domain/operations/README.md): загрузка счетов → построитель operations.* → PostingService.
 
 // result — результат построителя без дополнительных предупреждений.
 func result(d ledger.Draft, err error) (ledger.Draft, []shared.Warning, error) { return d, nil, err }

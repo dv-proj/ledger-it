@@ -131,7 +131,7 @@ func NewAccount(p NewAccountParams) (*Account, error) {
 	return a, nil
 }
 
-// validateShape проверяет согласованность типа, роли, группы и атрибутов (ТЗ §3.4).
+// validateShape проверяет согласованность типа, роли, группы и атрибутов (domain/chart/README.md).
 func (a *Account) validateShape() error {
 	switch {
 	case strings.TrimSpace(string(a.name)) == "":

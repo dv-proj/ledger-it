@@ -6,7 +6,7 @@ import "ledger/v1/common.proto";
 
 option go_package = "github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1";
 
-// TransactionService — журнал операций: ручные операции, просмотр, правка шапки, удаление и сторно.
+// TransactionService — журнал операций: ручные операции, просмотр, правка шапки, удаление, сторно и отмена проведения.
 service TransactionService {
   // Create проводит ручную операцию (operation_type = manual). Незаданный value строки вычисляется по правилам оценки;
   // итог обязан сбалансироваться (SUM(value) = 0), иначе UNBALANCED — автоматической балансировки нет.
@@ -23,6 +23,11 @@ service TransactionService {
   // Reverse создаёт сторно: kind = reversal, operation_type = reversal, строки с обратными знаками qty и value,
   // reverses_txn_id = id. Операцию можно сторнировать один раз.
   rpc Reverse(ReverseTransactionRequest) returns (TransactionResponse);
+  // Unpost отменяет проведение: проводки удаляются (остатки откатываются), операция остаётся черновиком
+  // (is_draft) с параметрами документа для правки и повторного проведения (op.draft_id). Без сохранённых параметров
+  // они строятся как ручная операция (Transaction.Create) по проводкам. closing и сторно — IMMUTABLE, черновик и
+  // сторнированная операция — CONFLICT, закрытый период — PERIOD_CLOSED.
+  rpc Unpost(IdRequest) returns (Transaction);
 }
 
 // PostingInput — строка ручной операции.
@@ -31,7 +36,7 @@ message PostingInput {
   int64 account_id = 1;
   // Количество в минимальных единицах commodity счёта, со знаком (+ дебет, − кредит).
   int64 qty = 2;
-  // Балансовая стоимость в базовой валюте; не задано — вычислить по правилам оценки (ТЗ §1.4).
+  // Балансовая стоимость в базовой валюте; не задано — вычислить по правилам оценки (domain/ledger/README.md).
   optional int64 value = 3;
   // Контрагент строки (0 = из шапки).
   int64 counterparty_id = 4;

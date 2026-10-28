@@ -28,7 +28,7 @@ func (r *idReader) commodity(field string, v int64) shared.CommodityID {
 
 // Purchase — покупка товаров и услуг.
 func (s *Operation) Purchase(ctx context.Context, req *ledgerv1.PurchaseRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.Purchase", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -50,7 +50,7 @@ func (s *Operation) Purchase(ctx context.Context, req *ledgerv1.PurchaseRequest)
 
 // Consume — списание запасов.
 func (s *Operation) Consume(ctx context.Context, req *ledgerv1.ConsumeRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.Consume", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -71,7 +71,7 @@ func (s *Operation) Consume(ctx context.Context, req *ledgerv1.ConsumeRequest) (
 
 // StockTransfer — перемещение между складами.
 func (s *Operation) StockTransfer(ctx context.Context, req *ledgerv1.StockTransferRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.StockTransfer", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -90,7 +90,7 @@ func (s *Operation) StockTransfer(ctx context.Context, req *ledgerv1.StockTransf
 
 // Sale — продажа имущества.
 func (s *Operation) Sale(ctx context.Context, req *ledgerv1.SaleRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.Sale", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -108,7 +108,7 @@ func (s *Operation) Sale(ctx context.Context, req *ledgerv1.SaleRequest) (*ledge
 
 // InventoryAdjust — инвентаризация.
 func (s *Operation) InventoryAdjust(ctx context.Context, req *ledgerv1.InventoryAdjustRequest) (*ledgerv1.TransactionResponse, error) {
-	b, err := opBase(req.GetOp())
+	b, err := opBase("Operation.InventoryAdjust", req)
 	if err != nil {
 		return nil, mapErr(err)
 	}

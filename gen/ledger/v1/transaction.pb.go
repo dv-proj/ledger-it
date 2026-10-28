@@ -28,7 +28,7 @@ type PostingInput struct {
 	AccountId int64 `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// Количество в минимальных единицах commodity счёта, со знаком (+ дебет, − кредит).
 	Qty int64 `protobuf:"varint,2,opt,name=qty,proto3" json:"qty,omitempty"`
-	// Балансовая стоимость в базовой валюте; не задано — вычислить по правилам оценки (ТЗ §1.4).
+	// Балансовая стоимость в базовой валюте; не задано — вычислить по правилам оценки (domain/ledger/README.md).
 	Value *int64 `protobuf:"varint,3,opt,name=value,proto3,oneof" json:"value,omitempty"`
 	// Контрагент строки (0 = из шапки).
 	CounterpartyId int64 `protobuf:"varint,4,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
@@ -518,14 +518,15 @@ const file_ledger_v1_transaction_proto_rawDesc = "" +
 	"\x04date\x18\x02 \x01(\x05R\x04date\x12 \n" +
 	"\vdescription\x18\x03 \x01(\tR\vdescription\x12'\n" +
 	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\x12\x17\n" +
-	"\adry_run\x18\x05 \x01(\bR\x06dryRun2\xbf\x03\n" +
+	"\adry_run\x18\x05 \x01(\bR\x06dryRun2\xf7\x03\n" +
 	"\x12TransactionService\x12M\n" +
 	"\x06Create\x12#.ledger.v1.CreateTransactionRequest\x1a\x1e.ledger.v1.TransactionResponse\x123\n" +
 	"\x03Get\x12\x14.ledger.v1.IdRequest\x1a\x16.ledger.v1.Transaction\x12O\n" +
 	"\x04List\x12\".ledger.v1.ListTransactionsRequest\x1a#.ledger.v1.ListTransactionsResponse\x12Q\n" +
 	"\fUpdateHeader\x12).ledger.v1.UpdateTransactionHeaderRequest\x1a\x16.ledger.v1.Transaction\x120\n" +
 	"\x06Delete\x12\x14.ledger.v1.IdRequest\x1a\x10.ledger.v1.Empty\x12O\n" +
-	"\aReverse\x12$.ledger.v1.ReverseTransactionRequest\x1a\x1e.ledger.v1.TransactionResponseB5Z3github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1b\x06proto3"
+	"\aReverse\x12$.ledger.v1.ReverseTransactionRequest\x1a\x1e.ledger.v1.TransactionResponse\x126\n" +
+	"\x06Unpost\x12\x14.ledger.v1.IdRequest\x1a\x16.ledger.v1.TransactionB5Z3github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1b\x06proto3"
 
 var (
 	file_ledger_v1_transaction_proto_rawDescOnce sync.Once
@@ -565,14 +566,16 @@ var file_ledger_v1_transaction_proto_depIdxs = []int32{
 	4,  // 7: ledger.v1.TransactionService.UpdateHeader:input_type -> ledger.v1.UpdateTransactionHeaderRequest
 	9,  // 8: ledger.v1.TransactionService.Delete:input_type -> ledger.v1.IdRequest
 	5,  // 9: ledger.v1.TransactionService.Reverse:input_type -> ledger.v1.ReverseTransactionRequest
-	10, // 10: ledger.v1.TransactionService.Create:output_type -> ledger.v1.TransactionResponse
-	8,  // 11: ledger.v1.TransactionService.Get:output_type -> ledger.v1.Transaction
-	3,  // 12: ledger.v1.TransactionService.List:output_type -> ledger.v1.ListTransactionsResponse
-	8,  // 13: ledger.v1.TransactionService.UpdateHeader:output_type -> ledger.v1.Transaction
-	11, // 14: ledger.v1.TransactionService.Delete:output_type -> ledger.v1.Empty
-	10, // 15: ledger.v1.TransactionService.Reverse:output_type -> ledger.v1.TransactionResponse
-	10, // [10:16] is the sub-list for method output_type
-	4,  // [4:10] is the sub-list for method input_type
+	9,  // 10: ledger.v1.TransactionService.Unpost:input_type -> ledger.v1.IdRequest
+	10, // 11: ledger.v1.TransactionService.Create:output_type -> ledger.v1.TransactionResponse
+	8,  // 12: ledger.v1.TransactionService.Get:output_type -> ledger.v1.Transaction
+	3,  // 13: ledger.v1.TransactionService.List:output_type -> ledger.v1.ListTransactionsResponse
+	8,  // 14: ledger.v1.TransactionService.UpdateHeader:output_type -> ledger.v1.Transaction
+	11, // 15: ledger.v1.TransactionService.Delete:output_type -> ledger.v1.Empty
+	10, // 16: ledger.v1.TransactionService.Reverse:output_type -> ledger.v1.TransactionResponse
+	8,  // 17: ledger.v1.TransactionService.Unpost:output_type -> ledger.v1.Transaction
+	11, // [11:18] is the sub-list for method output_type
+	4,  // [4:11] is the sub-list for method input_type
 	4,  // [4:4] is the sub-list for extension type_name
 	4,  // [4:4] is the sub-list for extension extendee
 	0,  // [0:4] is the sub-list for field type_name

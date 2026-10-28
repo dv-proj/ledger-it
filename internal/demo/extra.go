@@ -7,7 +7,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/datatext"
 )
 
-// extraAccounts создаёт счета и склад для операций, которых нет в сценарии ТЗ §9.
+// extraAccounts создаёт счета и склад для операций, которых нет в сценарии internal/demo.
 func (b *builder) extraAccounts() {
 	x, dt := b.t.X, datatext.For(b.lang)
 	i := &b.ids
@@ -24,7 +24,7 @@ func (b *builder) extraAccounts() {
 	}
 }
 
-// extraOperations добавляет по операции каждого типа, не вошедшего в сценарий ТЗ §9, и сторно:
+// extraOperations добавляет по операции каждого типа, не вошедшего в сценарий internal/demo, и сторно:
 // вместе со сценарием получаются все 25 типов и все 6 видов операций. Все операции — в день d26, до переоценки.
 func (b *builder) extraOperations() {
 	c, ctx, i, x := b.c, b.ctx, &b.ids, b.t.X

@@ -15,7 +15,8 @@ type Journal struct{ DB DB }
 var _ app.JournalReader = Journal{}
 
 const txnCols = `t.id, t.date, t.kind, t.operation_type, COALESCE(t.counterparty_id,0), COALESCE(t.description,''),
-	COALESCE(t.reverses_txn_id,0), COALESCE(t.period_id,0), COALESCE(t.idempotency_key,''), t.created_at, t.updated_at`
+	COALESCE(t.reverses_txn_id,0), COALESCE(t.period_id,0), COALESCE(t.idempotency_key,''), t.created_at, t.updated_at,
+	t.is_draft, COALESCE(t.params,'')`
 
 // Load читает операции с проводками; tail — WHERE/ORDER/LIMIT для transactions t.
 func (j Journal) Load(ctx context.Context, tail string, args ...any) ([]*ledger.Transaction, error) {
@@ -34,15 +35,16 @@ func (j Journal) load(ctx context.Context, withPostings bool, tail string, args 
 	var heads []head
 	for rows.Next() {
 		var id, d, cp, rev, per, created, updated int64
-		var kind, op, desc, key string
-		if err := rows.Scan(&id, &d, &kind, &op, &cp, &desc, &rev, &per, &key, &created, &updated); err != nil {
+		var kind, op, desc, key, params string
+		var draft bool
+		if err := rows.Scan(&id, &d, &kind, &op, &cp, &desc, &rev, &per, &key, &created, &updated, &draft, &params); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		heads = append(heads, head{id, ledger.Header{Date: shared.Date(d), Kind: shared.TransactionKind(kind),
 			OperationType: shared.OperationType(op), CounterpartyID: shared.CounterpartyID(cp), Description: shared.Description(desc),
 			ReversesID: shared.TransactionID(rev), PeriodID: shared.PeriodID(per), IdempotencyKey: shared.IdempotencyKey(key),
-			CreatedAt: shared.DateTime(created), UpdatedAt: shared.DateTime(updated)}})
+			CreatedAt: shared.DateTime(created), UpdatedAt: shared.DateTime(updated), Draft: draft, Params: shared.OperationParams(params)}})
 	}
 	rows.Close() // одно соединение: курсор закрывается до следующего запроса
 	if err := rows.Err(); err != nil {

@@ -11,7 +11,7 @@ import (
 // TemplateVar — подстановка в шаблоне.
 type TemplateVar string
 
-// Допустимые подстановки (ТЗ §1.10).
+// Допустимые подстановки (domain/chart/README.md).
 const (
 	VarID            TemplateVar = "id"
 	VarCode          TemplateVar = "code"

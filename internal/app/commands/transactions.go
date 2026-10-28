@@ -15,6 +15,15 @@ import (
 type OpBase struct {
 	Header operations.Header
 	DryRun bool
+	Save   bool // записать черновик без проведения
+}
+
+// commit проводит черновик операции или, при b.Save, записывает его без проведения.
+func (b OpBase) commit(ctx context.Context, svc *ledger.PostingService, r app.Repositories, d ledger.Draft) (ledger.Result, error) {
+	if b.Save {
+		return svc.SaveDraft(ctx, app.Ledger(r), d, b.DryRun)
+	}
+	return svc.Post(ctx, app.Ledger(r), d, b.DryRun)
 }
 
 // engine создаёт движок проведения по настройкам (базовая валюта) и текущему времени.
@@ -64,7 +73,7 @@ func (s *Transactions) Create(ctx context.Context, c CreateTxnCmd) (ledger.Resul
 	default:
 		return ledger.Result{}, shared.Validation("kind", "manual transactions are regular or adjustment")
 	}
-	if len(c.Lines) < 2 {
+	if len(c.Lines) < 2 && !c.Save {
 		return ledger.Result{}, shared.Validation("postings", "a transaction needs at least two postings")
 	}
 	var res ledger.Result
@@ -76,7 +85,7 @@ func (s *Transactions) Create(ctx context.Context, c CreateTxnCmd) (ledger.Resul
 		d := c.Header.Draft(c.Kind, shared.OperationManual)
 		d.Lines = c.Lines
 		svc, _ := engine(st, s.clock.Now())
-		res, err = svc.Post(ctx, app.Ledger(r), d, c.DryRun)
+		res, err = c.commit(ctx, svc, r, d)
 		return err
 	})
 	return res, err
@@ -125,6 +134,44 @@ func (s *Transactions) Delete(ctx context.Context, id shared.TransactionID) erro
 		}
 		return r.Transactions().Delete(ctx, id)
 	})
+}
+
+// Unpost отменяет проведение: проводки снимаются (остатки откатываются), операция остаётся черновиком с
+// параметрами документа; manual строит параметры для операции, у которой они не сохранены. Сторнированную
+// операцию отменить нельзя (CONFLICT), сначала удаляется сторно.
+func (s *Transactions) Unpost(ctx context.Context, id shared.TransactionID, manual func(*ledger.Transaction) (shared.OperationParams, error)) (*ledger.Transaction, error) {
+	var res *ledger.Transaction
+	err := s.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
+		if _, err := app.RequireInit(ctx, r); err != nil {
+			return err
+		}
+		t, err := r.Transactions().Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		rev, err := r.Transactions().ReversedBy(ctx, id)
+		if err != nil {
+			return err
+		}
+		if rev != 0 {
+			return shared.Conflict("transaction %d is reversed by %d: delete the reversal first", id, rev).With("reversal_id", int64(rev))
+		}
+		var fallback shared.OperationParams
+		if t.Header().Params == "" && !t.IsDraft() {
+			if fallback, err = manual(t); err != nil {
+				return err
+			}
+		}
+		if err := t.Unpost(fallback, s.clock.Now()); err != nil {
+			return err
+		}
+		if err := r.Transactions().Update(ctx, t); err != nil {
+			return err
+		}
+		res = t
+		return nil
+	})
+	return res, err
 }
 
 // ReverseCmd — сторно операции.

@@ -67,7 +67,7 @@ var issueQueries = []issueQuery{
 	{app.IssueTxnUnbalanced, "SUM(value) of the transaction is not zero",
 		"SELECT txn_id, 0 FROM postings GROUP BY txn_id HAVING SUM(value) <> 0"},
 	{app.IssueTxnFewPostings, "transaction has fewer than two postings",
-		"SELECT t.id, 0 FROM transactions t LEFT JOIN postings p ON p.txn_id = t.id GROUP BY t.id HAVING COUNT(p.id) < 2"},
+		"SELECT t.id, 0 FROM transactions t LEFT JOIN postings p ON p.txn_id = t.id WHERE t.is_draft = 0 GROUP BY t.id HAVING COUNT(p.id) < 2"},
 	{app.IssueBaseQtyValue, "posting in the base currency has qty <> value",
 		`SELECT txn_id, account_id FROM postings WHERE qty <> value AND commodity_id =
 			(SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'base_commodity_id')`},

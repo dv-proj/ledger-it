@@ -21,7 +21,7 @@ func BuildFile(ctx context.Context, path, language string) error {
 	return BuildFileAt(ctx, path, language, time.Now())
 }
 
-// BuildFileAt создаёт в path новую БД на языке language (существующий файл и -wal/-shm удаляются) и строит в ней сценарий ТЗ §9
+// BuildFileAt создаёт в path новую БД на языке language (существующий файл и -wal/-shm удаляются) и строит в ней сценарий internal/demo
 // в месяце, предшествующем месяцу now. Сервер работает в процессе: запросы идут напрямую в http.Handler, сетевой порт не открывается.
 func BuildFileAt(ctx context.Context, path, language string, now time.Time) (err error) {
 	for _, suffix := range []string{"", "-wal", "-shm"} {

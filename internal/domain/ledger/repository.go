@@ -16,6 +16,11 @@ type Repository interface {
 	Get(ctx context.Context, id shared.TransactionID) (*Transaction, error)
 	// FindByIdempotencyKey возвращает операцию по ключу или NOT_FOUND.
 	FindByIdempotencyKey(ctx context.Context, key shared.IdempotencyKey) (*Transaction, error)
+	// Update перезаписывает сохранённую операцию t.ID(): шапку (включая дату, вид, тип, признак черновика и
+	// параметры) и проводки.
+	Update(ctx context.Context, t *Transaction) error
+	// DraftUpTo возвращает id черновика с датой ≤ d (0 = нет).
+	DraftUpTo(ctx context.Context, d shared.Date) (shared.TransactionID, error)
 	// SaveHeader сохраняет изменяемые поля шапки (описание, контрагент, updated_at).
 	SaveHeader(ctx context.Context, t *Transaction) error
 	// Delete удаляет операцию с проводками.

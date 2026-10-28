@@ -10,7 +10,7 @@ import (
 )
 
 // TransactionServiceServer — сервер сервиса TransactionService.
-// TransactionService — журнал операций: ручные операции, просмотр, правка шапки, удаление и сторно.
+// TransactionService — журнал операций: ручные операции, просмотр, правка шапки, удаление, сторно и отмена проведения.
 type TransactionServiceServer interface {
 	// Create проводит ручную операцию (operation_type = manual). Незаданный value строки вычисляется по правилам оценки;
 	// итог обязан сбалансироваться (SUM(value) = 0), иначе UNBALANCED — автоматической балансировки нет.
@@ -27,6 +27,11 @@ type TransactionServiceServer interface {
 	// Reverse создаёт сторно: kind = reversal, operation_type = reversal, строки с обратными знаками qty и value,
 	// reverses_txn_id = id. Операцию можно сторнировать один раз.
 	Reverse(context.Context, *ReverseTransactionRequest) (*TransactionResponse, error)
+	// Unpost отменяет проведение: проводки удаляются (остатки откатываются), операция остаётся черновиком
+	// (is_draft) с параметрами документа для правки и повторного проведения (op.draft_id). Без сохранённых параметров
+	// они строятся как ручная операция (Transaction.Create) по проводкам. closing и сторно — IMMUTABLE, черновик и
+	// сторнированная операция — CONFLICT, закрытый период — PERIOD_CLOSED.
+	Unpost(context.Context, *IdRequest) (*Transaction, error)
 }
 
 // RegisterTransactionService регистрирует методы сервиса в реестре JSON-RPC.
@@ -54,6 +59,10 @@ func RegisterTransactionService(r *jsonrpc.Registry, srv TransactionServiceServe
 	r.Register("Transaction.Reverse", func() proto.Message { return new(ReverseTransactionRequest) },
 		func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return srv.Reverse(ctx, req.(*ReverseTransactionRequest))
+		})
+	r.Register("Transaction.Unpost", func() proto.Message { return new(IdRequest) },
+		func(ctx context.Context, req proto.Message) (proto.Message, error) {
+			return srv.Unpost(ctx, req.(*IdRequest))
 		})
 }
 
@@ -114,6 +123,15 @@ func (x *TransactionServiceClient) Delete(ctx context.Context, in *IdRequest) (*
 func (x *TransactionServiceClient) Reverse(ctx context.Context, in *ReverseTransactionRequest) (*TransactionResponse, error) {
 	out := new(TransactionResponse)
 	if err := x.c.Call(ctx, "Transaction.Reverse", in, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Unpost вызывает Transaction.Unpost.
+func (x *TransactionServiceClient) Unpost(ctx context.Context, in *IdRequest) (*Transaction, error) {
+	out := new(Transaction)
+	if err := x.c.Call(ctx, "Transaction.Unpost", in, out); err != nil {
 		return nil, err
 	}
 	return out, nil

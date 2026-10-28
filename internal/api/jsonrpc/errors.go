@@ -7,7 +7,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/platform/jsonrpc"
 )
 
-// codeByName — код JSON-RPC по имени доменной ошибки (ТЗ §5.4).
+// codeByName — код JSON-RPC по имени доменной ошибки (api/jsonrpc/README.md).
 var codeByName = func() map[shared.ErrorName]int {
 	m := make(map[shared.ErrorName]int, len(jsonrpc.AppErrorNames))
 	for code, name := range jsonrpc.AppErrorNames {

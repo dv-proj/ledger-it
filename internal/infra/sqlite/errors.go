@@ -23,6 +23,8 @@ var raiseNames = map[string]shared.ErrorName{
 	"PERIOD_CLOSED":      shared.NamePeriodClosed,
 	"INVALID_CODE":       shared.NameInvalidCode,
 	"INVALID_SEPARATOR":  shared.NameInvalidSeparator,
+	"TXN_IS_DRAFT":       shared.NameConflict,
+	"DRAFT_HAS_POSTINGS": shared.NameConflict,
 }
 
 var uniqueRe = regexp.MustCompile(`UNIQUE constraint failed: (.+)`)

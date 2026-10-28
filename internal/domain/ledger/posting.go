@@ -26,6 +26,8 @@ type Draft struct {
 	CounterpartyID shared.CounterpartyID
 	Description    shared.Description
 	IdempotencyKey shared.IdempotencyKey
+	DraftID        shared.TransactionID   // >0: черновик, который заменяет операция (проведение/запись черновика)
+	Params         shared.OperationParams // исходные параметры документа
 	Lines          []Line
 	LineMemos      []shared.Memo            // примечания проводок по порядку; последнее повторяется на остальные пустые
 	BalanceTo      shared.SystemAccountCode // счёт для разницы оценки; "" = разница запрещена
@@ -45,7 +47,7 @@ type Result struct {
 	Replayed    bool // возвращена ранее созданная операция по idempotency_key
 }
 
-// PostingService — движок проведения: оценка, балансировка, проверки, запись (ТЗ §4).
+// PostingService — движок проведения: оценка, балансировка, проверки, запись (domain/ledger/README.md).
 type PostingService struct {
 	base shared.CommodityID
 	now  shared.DateTime
@@ -58,14 +60,10 @@ func NewPostingService(base shared.CommodityID, now shared.DateTime) *PostingSer
 
 // Post вычисляет value, балансирует, валидирует и сохраняет через репозитории.
 // dryRun=true — всё то же, но без записи (возвращает рассчитанную операцию с id = 0).
+// DraftID > 0 — проводится этот черновик (id сохраняется).
 func (s *PostingService) Post(ctx context.Context, r Repositories, d Draft, dryRun bool) (Result, error) {
-	if d.IdempotencyKey != "" {
-		t, err := r.Transactions.FindByIdempotencyKey(ctx, d.IdempotencyKey)
-		if err == nil {
-			return Result{Transaction: t, Replayed: true}, nil
-		} else if !shared.IsNotFound(err) {
-			return Result{}, err
-		}
+	if res, ok, err := s.replay(ctx, r, d); ok || err != nil {
+		return res, err
 	}
 	if _, err := shared.ParseDate(int32(d.Date)); err != nil {
 		return Result{}, err
@@ -73,14 +71,16 @@ func (s *PostingService) Post(ctx context.Context, r Repositories, d Draft, dryR
 	if len(d.Lines) == 0 {
 		return Result{}, shared.Validation("postings", "no lines")
 	}
+	old, err := s.draft(ctx, r, d)
+	if err != nil {
+		return Result{}, err
+	}
 	v := &valuation{s: s, r: r, d: d, accs: map[shared.AccountID]*chart.Account{}, start: map[shared.AccountID]Balance{}}
 	ps, err := v.run(ctx)
 	if err != nil {
 		return Result{}, err
 	}
-	h := Header{Date: d.Date, Kind: d.Kind, OperationType: d.OperationType, CounterpartyID: d.CounterpartyID,
-		Description: d.Description, IdempotencyKey: d.IdempotencyKey, CreatedAt: s.now}
-	t, err := NewTransaction(h, ps, s.base)
+	t, err := NewTransaction(s.header(d), ps, s.base)
 	if err != nil {
 		return Result{}, err
 	}
@@ -88,12 +88,75 @@ func (s *PostingService) Post(ctx context.Context, r Repositories, d Draft, dryR
 	if err != nil {
 		return Result{}, err
 	}
-	if !dryRun {
-		if err := r.Transactions.Insert(ctx, t); err != nil {
-			return Result{}, err
-		}
+	if err := s.store(ctx, r, t, old, dryRun); err != nil {
+		return Result{}, err
 	}
 	return Result{Transaction: t, Warnings: warns}, nil
+}
+
+// SaveDraft записывает черновик без проведения: только шапка и параметры документа, строки не оцениваются.
+// DraftID > 0 — перезаписывается этот черновик.
+func (s *PostingService) SaveDraft(ctx context.Context, r Repositories, d Draft, dryRun bool) (Result, error) {
+	if res, ok, err := s.replay(ctx, r, d); ok || err != nil {
+		return res, err
+	}
+	old, err := s.draft(ctx, r, d)
+	if err != nil {
+		return Result{}, err
+	}
+	t, err := NewDraft(s.header(d))
+	if err != nil {
+		return Result{}, err
+	}
+	if err := s.store(ctx, r, t, old, dryRun); err != nil {
+		return Result{}, err
+	}
+	return Result{Transaction: t}, nil
+}
+
+// replay возвращает ранее созданную операцию по ключу идемпотентности.
+func (s *PostingService) replay(ctx context.Context, r Repositories, d Draft) (Result, bool, error) {
+	if d.IdempotencyKey == "" {
+		return Result{}, false, nil
+	}
+	t, err := r.Transactions.FindByIdempotencyKey(ctx, d.IdempotencyKey)
+	if err == nil {
+		return Result{Transaction: t, Replayed: true}, true, nil
+	} else if !shared.IsNotFound(err) {
+		return Result{}, false, err
+	}
+	return Result{}, false, nil
+}
+
+func (s *PostingService) header(d Draft) Header {
+	return Header{Date: d.Date, Kind: d.Kind, OperationType: d.OperationType, CounterpartyID: d.CounterpartyID,
+		Description: d.Description, IdempotencyKey: d.IdempotencyKey, CreatedAt: s.now, Params: d.Params}
+}
+
+// draft загружает заменяемый черновик (nil — новая операция).
+func (s *PostingService) draft(ctx context.Context, r Repositories, d Draft) (*Transaction, error) {
+	if d.DraftID == 0 {
+		return nil, nil
+	}
+	old, err := r.Transactions.Get(ctx, d.DraftID)
+	if err != nil {
+		return nil, err
+	}
+	return old, old.CheckDraft()
+}
+
+// store записывает новую операцию или новую версию черновика old.
+func (s *PostingService) store(ctx context.Context, r Repositories, t, old *Transaction, dryRun bool) error {
+	if old != nil {
+		t.Replace(old)
+	}
+	switch {
+	case dryRun:
+		return nil
+	case old != nil:
+		return r.Transactions.Update(ctx, t)
+	}
+	return r.Transactions.Insert(ctx, t)
 }
 
 // valuation — состояние расчёта одной операции.

@@ -7,11 +7,11 @@ type (
 	CounterpartyID int64
 	// CounterpartyKindID — идентификатор вида контрагента.
 	CounterpartyKindID int64
-	WarehouseID    int64
-	TransactionID  int64
-	PostingID      int64
-	PeriodID       int64
-	PriceID        int64
+	WarehouseID        int64
+	TransactionID      int64
+	PostingID          int64
+	PeriodID           int64
+	PriceID            int64
 	// PurposeID — id объекта назначения счёта (PK в account_purpose_kinds.ref_table), без FK.
 	PurposeID int64
 
@@ -38,6 +38,8 @@ type (
 	DisplayCode string
 	// TemplateText — текст шаблона кода/имени автосчёта.
 	TemplateText string
+	// OperationParams — исходные параметры документа (непрозрачный JSON адаптера API) для правки черновика.
+	OperationParams string
 
 	// Перечисления (значения = ключи справочных таблиц).
 	AccountType       string

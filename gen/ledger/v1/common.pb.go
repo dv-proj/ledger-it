@@ -302,8 +302,14 @@ type Transaction struct {
 	CreatedAt int64 `protobuf:"varint,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// Момент последнего изменения, YYYYMMDDhhmmss.
 	UpdatedAt int64 `protobuf:"varint,11,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	// Проводки операции.
-	Postings      []*Posting `protobuf:"bytes,12,rep,name=postings,proto3" json:"postings,omitempty"`
+	// Проводки операции (у черновика — пусто).
+	Postings []*Posting `protobuf:"bytes,12,rep,name=postings,proto3" json:"postings,omitempty"`
+	// Черновик: проведение отменено (Transaction.Unpost) или документ только записан (op.save_draft); проводок нет,
+	// остатки и отчёты его не учитывают.
+	IsDraft bool `protobuf:"varint,13,opt,name=is_draft,json=isDraft,proto3" json:"is_draft,omitempty"`
+	// Исходные параметры документа для правки: JSON {"method": "<Service>.<Rpc>", "params": {…запрос…}}
+	// ("" = не сохранены). Повторный вызов method с params и op.draft_id = id проводит черновик.
+	Params        string `protobuf:"bytes,14,opt,name=params,proto3" json:"params,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -422,6 +428,20 @@ func (x *Transaction) GetPostings() []*Posting {
 	return nil
 }
 
+func (x *Transaction) GetIsDraft() bool {
+	if x != nil {
+		return x.IsDraft
+	}
+	return false
+}
+
+func (x *Transaction) GetParams() string {
+	if x != nil {
+		return x.Params
+	}
+	return ""
+}
+
 // TransactionResponse — результат операции, создающей транзакцию.
 type TransactionResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -501,7 +521,13 @@ type OpBase struct {
 	DryRun bool `protobuf:"varint,5,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
 	// Примечания проводок по порядку проводок операции (включая балансирующую). Если их меньше, чем проводок,
 	// последнее примечание повторяется для остальных; явное примечание строки (memo) имеет приоритет.
-	LineMemos     []string `protobuf:"bytes,6,rep,name=line_memos,json=lineMemos,proto3" json:"line_memos,omitempty"`
+	LineMemos []string `protobuf:"bytes,6,rep,name=line_memos,json=lineMemos,proto3" json:"line_memos,omitempty"`
+	// Черновик, который заменяет операция (0 = новая операция): исправленный черновик проводится или, при save_draft,
+	// перезаписывается; id черновика сохраняется. Не черновик → CONFLICT.
+	DraftId int64 `protobuf:"varint,7,opt,name=draft_id,json=draftId,proto3" json:"draft_id,omitempty"`
+	// Записать черновик без проведения: входные данные проверяются, но проводки не создаются — сохраняются шапка и
+	// параметры документа (Transaction.is_draft = true).
+	SaveDraft     bool `protobuf:"varint,8,opt,name=save_draft,json=saveDraft,proto3" json:"save_draft,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -578,6 +604,20 @@ func (x *OpBase) GetLineMemos() []string {
 	return nil
 }
 
+func (x *OpBase) GetDraftId() int64 {
+	if x != nil {
+		return x.DraftId
+	}
+	return 0
+}
+
+func (x *OpBase) GetSaveDraft() bool {
+	if x != nil {
+		return x.SaveDraft
+	}
+	return false
+}
+
 var File_ledger_v1_common_proto protoreflect.FileDescriptor
 
 const file_ledger_v1_common_proto_rawDesc = "" +
@@ -599,7 +639,7 @@ const file_ledger_v1_common_proto_rawDesc = "" +
 	"\x03qty\x18\x06 \x01(\x03R\x03qty\x12\x14\n" +
 	"\x05value\x18\a \x01(\x03R\x05value\x12'\n" +
 	"\x0fcounterparty_id\x18\b \x01(\x03R\x0ecounterpartyId\x12\x12\n" +
-	"\x04memo\x18\t \x01(\tR\x04memo\"\x93\x03\n" +
+	"\x04memo\x18\t \x01(\tR\x04memo\"\xc6\x03\n" +
 	"\vTransaction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04date\x18\x02 \x01(\x05R\x04date\x12\x12\n" +
@@ -615,11 +655,13 @@ const file_ledger_v1_common_proto_rawDesc = "" +
 	" \x01(\x03R\tcreatedAt\x12\x1d\n" +
 	"\n" +
 	"updated_at\x18\v \x01(\x03R\tupdatedAt\x12.\n" +
-	"\bpostings\x18\f \x03(\v2\x12.ledger.v1.PostingR\bpostings\"\x87\x01\n" +
+	"\bpostings\x18\f \x03(\v2\x12.ledger.v1.PostingR\bpostings\x12\x19\n" +
+	"\bis_draft\x18\r \x01(\bR\aisDraft\x12\x16\n" +
+	"\x06params\x18\x0e \x01(\tR\x06params\"\x87\x01\n" +
 	"\x13TransactionResponse\x128\n" +
 	"\vtransaction\x18\x01 \x01(\v2\x16.ledger.v1.TransactionR\vtransaction\x12\x1a\n" +
 	"\bwarnings\x18\x02 \x03(\tR\bwarnings\x12\x1a\n" +
-	"\breplayed\x18\x03 \x01(\bR\breplayed\"\xc8\x01\n" +
+	"\breplayed\x18\x03 \x01(\bR\breplayed\"\x82\x02\n" +
 	"\x06OpBase\x12\x12\n" +
 	"\x04date\x18\x01 \x01(\x05R\x04date\x12'\n" +
 	"\x0fcounterparty_id\x18\x02 \x01(\x03R\x0ecounterpartyId\x12 \n" +
@@ -627,7 +669,10 @@ const file_ledger_v1_common_proto_rawDesc = "" +
 	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\x12\x17\n" +
 	"\adry_run\x18\x05 \x01(\bR\x06dryRun\x12\x1d\n" +
 	"\n" +
-	"line_memos\x18\x06 \x03(\tR\tlineMemosB5Z3github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1b\x06proto3"
+	"line_memos\x18\x06 \x03(\tR\tlineMemos\x12\x19\n" +
+	"\bdraft_id\x18\a \x01(\x03R\adraftId\x12\x1d\n" +
+	"\n" +
+	"save_draft\x18\b \x01(\bR\tsaveDraftB5Z3github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1b\x06proto3"
 
 var (
 	file_ledger_v1_common_proto_rawDescOnce sync.Once

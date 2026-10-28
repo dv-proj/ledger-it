@@ -1,4 +1,4 @@
-// Пакет demo — построитель тестовой БД по сценарию ТЗ §9 через JSON-RPC клиенты.
+// Пакет demo — построитель тестовой БД по сценарию internal/demo через JSON-RPC клиенты.
 package demo
 
 import (
@@ -66,7 +66,7 @@ func previousMonth(now time.Time) dates {
 		last: ym + int32(first.AddDate(0, 1, -1).Day()), month: first.Format("2006-01")}
 }
 
-// Build выполняет сценарий ТЗ §9 на пустой БД: Init → справочники → счета → операции 1–9. Все данные и описания
+// Build выполняет сценарий internal/demo на пустой БД: Init → справочники → счета → операции 1–9. Все данные и описания
 // создаются на языке language (RU_ru/EN_us, пусто = RU_ru); операции укладываются в месяц, предшествующий месяцу now.
 func Build(ctx context.Context, c Clients, language string, now time.Time) (IDs, error) {
 	b := builder{ctx: ctx, c: c, lang: language, t: textsFor(language), d: previousMonth(now)}

@@ -41,7 +41,7 @@ const (
 	EventDBChanged = "db:changed"
 )
 
-// DemoBuilder создаёт тестовую БД по сценарию ТЗ §9 на языке language в новом файле path (реализует internal/demo).
+// DemoBuilder создаёт тестовую БД по сценарию internal/demo на языке language в новом файле path (реализует internal/demo).
 type DemoBuilder func(ctx context.Context, path, language string) error
 
 // BuildDemo — построитель тестовой БД для пункта меню «Создать тестовую базу…».

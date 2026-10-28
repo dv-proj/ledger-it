@@ -4,7 +4,8 @@
   },
   "permissions": {
     "allow": [
-      "Read(./**/*.ledger)"
+      "Bash(sqlite3 tmp/*.ledger *)",
+      "Bash(sqlite3 -readonly tmp/*.ledger *)"
     ],
     "deny": [
       "Read(./gen/**)",
@@ -17,7 +18,22 @@
       "Read(./frontend/package-lock.json)",
       "Read(./bin/**)",
       "Read(./build/bin/**)",
-      "Read(./go.sum)"
+      "Read(./go.sum)",
+      "Read(./**/*.ledger)",
+      "Read(./tmp/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/skills/optimize-tokens/compact-hook.py\""
+          }
+        ]
+      }
     ]
   }
 }
