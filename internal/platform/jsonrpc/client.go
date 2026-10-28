@@ -35,7 +35,7 @@ func (c *Client) Call(ctx context.Context, method string, in, out proto.Message)
 		return fmt.Errorf("jsonrpc: marshal params: %w", err)
 	}
 	body, err := json.Marshal(map[string]any{
-		"jsonrpc": "2.0", "id": c.seq.Add(1), "method": method, "params": json.RawMessage(params),
+		"jsonrpc": version, "id": c.seq.Add(1), "method": method, "params": json.RawMessage(params),
 	})
 	if err != nil {
 		return err
@@ -55,13 +55,13 @@ func (c *Client) Call(ctx context.Context, method string, in, out proto.Message)
 		return fmt.Errorf("jsonrpc: read response: %w", err)
 	}
 	var resp response
-	if err := json.Unmarshal(data, &resp); err != nil {
+	if err = json.Unmarshal(data, &resp); err != nil {
 		return fmt.Errorf("jsonrpc: http %d: bad response: %w", httpResp.StatusCode, err)
 	}
 	if resp.Error != nil {
 		return resp.Error
 	}
-	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(resp.Result, out); err != nil {
+	if err = (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(resp.Result, out); err != nil {
 		return fmt.Errorf("jsonrpc: unmarshal result: %w", err)
 	}
 	return nil

@@ -57,19 +57,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if err != nil {
-		writeJSON(w, response{JSONRPC: "2.0", Error: NewError(CodeParseError, "Parse error: "+err.Error())})
+		writeJSON(w, response{JSONRPC: version, Error: NewError(CodeParseError, "Parse error: "+err.Error())})
 		return
 	}
 	body = bytes.TrimSpace(body)
 	if !json.Valid(body) {
-		writeJSON(w, response{JSONRPC: "2.0", Error: NewError(CodeParseError, "Parse error")})
+		writeJSON(w, response{JSONRPC: version, Error: NewError(CodeParseError, "Parse error")})
 		return
 	}
 	if len(body) > 0 && body[0] == '[' {
 		var items []json.RawMessage
 		_ = json.Unmarshal(body, &items)
 		if len(items) == 0 {
-			writeJSON(w, response{JSONRPC: "2.0", Error: NewError(CodeInvalidRequest, "Invalid Request: empty batch")})
+			writeJSON(w, response{JSONRPC: version, Error: NewError(CodeInvalidRequest, "Invalid Request: empty batch")})
 			return
 		}
 		out := make([]response, 0, len(items))
@@ -107,9 +107,9 @@ func writeJSON(w http.ResponseWriter, v any) {
 func (h *Handler) one(ctx context.Context, raw json.RawMessage) (response, bool) {
 	var req request
 	if err := json.Unmarshal(raw, &req); err != nil {
-		return response{JSONRPC: "2.0", Error: NewError(CodeInvalidRequest, "Invalid Request")}, true
+		return response{JSONRPC: version, Error: NewError(CodeInvalidRequest, "Invalid Request")}, true
 	}
-	resp := response{JSONRPC: "2.0", ID: req.ID}
+	resp := response{JSONRPC: version, ID: req.ID}
 	notify := req.ID == nil
 	if !notify && !validID(req.ID) {
 		resp.ID = nil
@@ -117,7 +117,7 @@ func (h *Handler) one(ctx context.Context, raw json.RawMessage) (response, bool)
 		return resp, true
 	}
 	var name string
-	if req.JSONRPC != "2.0" || json.Unmarshal(req.Method, &name) != nil || name == "" {
+	if req.JSONRPC != version || json.Unmarshal(req.Method, &name) != nil || name == "" {
 		resp.Error = NewError(CodeInvalidRequest, `Invalid Request: need "jsonrpc":"2.0" and string "method"`)
 		return resp, true // на невалидный запрос отвечаем всегда
 	}
@@ -188,7 +188,7 @@ func (h *Handler) call(ctx context.Context, name string, params json.RawMessage)
 		return nil, NewError(CodeInternalError, "Internal error")
 	}
 	var buf bytes.Buffer // protojson нестабилен по пробелам — сжимаем
-	if err := json.Compact(&buf, b); err != nil {
+	if err = json.Compact(&buf, b); err != nil {
 		return nil, NewError(CodeInternalError, fmt.Sprintf("Internal error: %v", err))
 	}
 	return buf.Bytes(), nil

@@ -1,2 +1,2 @@
-// Пакет chart — агрегат Account, AccountTree, SystemAccounts, автосоздание счетов.
+// Package chart — агрегат Account, AccountTree, SystemAccounts, автосоздание счетов.
 package chart

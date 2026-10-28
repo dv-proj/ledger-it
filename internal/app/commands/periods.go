@@ -8,6 +8,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/domain/ledger"
 	"github.com/dv-proj/ledger-it/internal/domain/operations"
 	"github.com/dv-proj/ledger-it/internal/domain/period"
+	"github.com/dv-proj/ledger-it/internal/domain/settings"
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
 )
 
@@ -24,12 +25,12 @@ func NewPeriods(uow app.UnitOfWork, clock shared.Clock) *Periods {
 }
 
 // last возвращает последний период (nil — периодов нет).
-func last(ctx context.Context, r app.Repositories) (*period.Period, []*period.Period, error) {
+func last(ctx context.Context, r app.Repositories) (*period.Period, error) {
 	all, err := r.Periods().List(ctx)
 	if err != nil || len(all) == 0 {
-		return nil, all, err
+		return nil, err
 	}
-	return all[len(all)-1], all, nil
+	return all[len(all)-1], nil
 }
 
 // Create создаёт период; следующий период должен начинаться на следующий день после последнего.
@@ -56,20 +57,20 @@ func (s *Periods) generate(ctx context.Context, ranges [][2]shared.Date, note sh
 		if _, err := app.RequireInit(ctx, r); err != nil {
 			return err
 		}
-		prev, _, err := last(ctx, r)
+		prev, err := last(ctx, r)
 		if err != nil {
 			return err
 		}
 		res = res[:0]
 		for _, rg := range ranges {
-			p, err := period.New(rg[0], rg[1], note)
-			if err != nil {
+			var p *period.Period
+			if p, err = period.New(rg[0], rg[1], note); err != nil {
 				return err
 			}
-			if err := p.CheckFollows(prev); err != nil {
+			if err = p.CheckFollows(prev); err != nil {
 				return err
 			}
-			if err := r.Periods().Insert(ctx, p); err != nil {
+			if err = r.Periods().Insert(ctx, p); err != nil {
 				return err
 			}
 			res, prev = append(res, p), p
@@ -87,7 +88,8 @@ type CloseResult struct {
 	Warnings    []shared.Warning
 }
 
-// Close закрывает период (domain/period/README.md): closing → [RevalueAll] → операция closing → снимки → closed; одна транзакция БД.
+// Close закрывает период (domain/period/README.md): closing → [RevalueAll] → операция closing → снимки → closed;
+// одна транзакция БД.
 func (s *Periods) Close(ctx context.Context, id shared.PeriodID, revalue bool) (CloseResult, error) {
 	var res CloseResult
 	err := s.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
@@ -99,59 +101,28 @@ func (s *Periods) Close(ctx context.Context, id shared.PeriodID, revalue bool) (
 		if err != nil {
 			return err
 		}
-		all, err := r.Periods().List(ctx)
-		if err != nil {
+		if err = checkCanClose(ctx, r, p); err != nil {
 			return err
 		}
-		for _, o := range all { // 1. все предыдущие периоды закрыты
-			if o.Snapshot().DateTo < p.Snapshot().DateFrom && o.Snapshot().Status != shared.PeriodClosed {
-				return shared.Conflict("period %d must be closed first", o.ID()).With("period_id", int64(o.ID()))
-			}
-		}
-		if d, err := r.Transactions().DraftUpTo(ctx, p.Snapshot().DateTo); err != nil {
-			return err
-		} else if d != 0 { // черновик в закрытом периоде нельзя было бы ни провести, ни удалить
-			return shared.Conflict("draft transaction %d must be posted or deleted first", d).With("reason", "PERIOD_HAS_DRAFTS").
-				With("transaction_id", int64(d))
-		}
-		if err := p.BeginClosing(); err != nil { // 2.
+		if err = p.BeginClosing(); err != nil { // 2.
 			return err
 		}
-		if err := r.Periods().Save(ctx, p); err != nil {
+		if err = r.Periods().Save(ctx, p); err != nil {
 			return err
 		}
 		to := p.Snapshot().DateTo
 		txt := datatext.For(string(st.Language()))
 		if revalue { // 3.
-			b := OpBase{Header: operations.Header{Date: to, Description: shared.Description(txt.RevalueText(int32(to))),
-				LineMemos: []shared.Memo{shared.Memo(txt.RevalueMemo)}}}
-			rr, err := s.ops.postTx(ctx, r, b, revalueAllBuilder(b, nil, nil))
-			if err != nil {
+			var rr ledger.Result
+			if rr, err = s.revalueAtClose(ctx, r, txt, to); err != nil {
 				return err
 			}
 			res.Revaluation, res.Warnings = rr.Transaction, rr.Warnings
 		}
-		_, base := engine(st, s.clock.Now())
-		ret, err := ledger.ResolveSystem(ctx, r.SystemAccounts(), shared.SysRetainedEarnings)
-		if err != nil {
+		if res.Closing, err = s.postClosing(ctx, r, st, p, txt); err != nil { // 4.
 			return err
 		}
-		bals, err := r.Periods().ResultBalances(ctx, to) // 4.
-		if err != nil {
-			return err
-		}
-		ct, err := period.ClosingTransaction(p, base, ret, bals, s.clock.Now(), period.ClosingTexts{
-			Description: shared.Description(txt.Closing), ZeroMemo: shared.Memo(txt.ClosingZero), ResultMemo: shared.Memo(txt.ClosingResult)})
-		if err != nil {
-			return err
-		}
-		if ct != nil {
-			if err := r.Transactions().Insert(ctx, ct); err != nil {
-				return err
-			}
-			res.Closing = ct
-		}
-		if err := r.Periods().WriteSnapshots(ctx, id, to); err != nil { // 5.
+		if err = r.Periods().WriteSnapshots(ctx, id, to); err != nil { // 5.
 			return err
 		}
 		p.MarkClosed(s.clock.Now()) // 6.
@@ -159,6 +130,58 @@ func (s *Periods) Close(ctx context.Context, id shared.PeriodID, revalue bool) (
 		return r.Periods().Save(ctx, p)
 	})
 	return res, err
+}
+
+// checkCanClose: все предыдущие периоды закрыты и в периоде нет черновиков.
+func checkCanClose(ctx context.Context, r app.Repositories, p *period.Period) error {
+	all, err := r.Periods().List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, o := range all { // 1. все предыдущие периоды закрыты
+		if o.Snapshot().DateTo < p.Snapshot().DateFrom && o.Snapshot().Status != shared.PeriodClosed {
+			return shared.Conflict("period %d must be closed first", o.ID()).With("period_id", int64(o.ID()))
+		}
+	}
+	d, err := r.Transactions().DraftUpTo(ctx, p.Snapshot().DateTo)
+	if err != nil {
+		return err
+	}
+	if d != 0 { // черновик в закрытом периоде нельзя было бы ни провести, ни удалить
+		return shared.Conflict("draft transaction %d must be posted or deleted first", d).With("reason", "PERIOD_HAS_DRAFTS").
+			With("transaction_id", int64(d))
+	}
+	return nil
+}
+
+// revalueAtClose переоценивает все счета на конец периода.
+func (s *Periods) revalueAtClose(ctx context.Context, r app.Repositories, txt datatext.Set, to shared.Date) (ledger.Result, error) {
+	b := OpBase{Header: operations.Header{Date: to, Description: shared.Description(txt.RevalueText(int32(to))),
+		LineMemos: []shared.Memo{shared.Memo(txt.RevalueMemo)}}}
+	return s.ops.postTx(ctx, r, b, revalueAllBuilder(b, nil, nil))
+}
+
+// postClosing вставляет операцию closing (обнуление доходов и расходов на нераспределённый результат); nil — нечего закрывать.
+func (s *Periods) postClosing(ctx context.Context, r app.Repositories, st *settings.Settings, p *period.Period,
+	txt datatext.Set) (*ledger.Transaction, error) {
+	_, base := engine(st, s.clock.Now())
+	ret, err := ledger.ResolveSystem(ctx, r.SystemAccounts(), shared.SysRetainedEarnings)
+	if err != nil {
+		return nil, err
+	}
+	bals, err := r.Periods().ResultBalances(ctx, p.Snapshot().DateTo)
+	if err != nil {
+		return nil, err
+	}
+	ct, err := period.ClosingTransaction(p, base, ret, bals, s.clock.Now(), period.ClosingTexts{
+		Description: shared.Description(txt.Closing), ZeroMemo: shared.Memo(txt.ClosingZero), ResultMemo: shared.Memo(txt.ClosingResult)})
+	if err != nil || ct == nil {
+		return nil, err
+	}
+	if err = r.Transactions().Insert(ctx, ct); err != nil {
+		return nil, err
+	}
+	return ct, nil
 }
 
 // Reopen переоткрывает последний закрытый период: status = open, затем удаляются операция closing и снимки.
@@ -172,20 +195,13 @@ func (s *Periods) Reopen(ctx context.Context, id shared.PeriodID) (*period.Perio
 		if err != nil {
 			return err
 		}
-		all, err := r.Periods().List(ctx)
-		if err != nil {
+		if err = checkLastClosed(ctx, r, p); err != nil {
 			return err
 		}
-		for _, o := range all {
-			if o.Snapshot().Status == shared.PeriodClosed && o.Snapshot().DateTo > p.Snapshot().DateTo {
-				return shared.Conflict("only the last closed period can be reopened: period %d is closed later", o.ID()).
-					With("period_id", int64(o.ID()))
-			}
-		}
-		if err := p.Reopen(); err != nil {
+		if err = p.Reopen(); err != nil {
 			return err
 		}
-		if err := r.Periods().Save(ctx, p); err != nil {
+		if err = r.Periods().Save(ctx, p); err != nil {
 			return err
 		}
 		tid, err := r.Periods().ClosingTxn(ctx, id)
@@ -193,7 +209,7 @@ func (s *Periods) Reopen(ctx context.Context, id shared.PeriodID) (*period.Perio
 			return err
 		}
 		if tid != 0 {
-			if err := r.Transactions().Delete(ctx, tid); err != nil {
+			if err = r.Transactions().Delete(ctx, tid); err != nil {
 				return err
 			}
 		}
@@ -201,6 +217,21 @@ func (s *Periods) Reopen(ctx context.Context, id shared.PeriodID) (*period.Perio
 		return r.Periods().DeleteSnapshots(ctx, id)
 	})
 	return res, err
+}
+
+// checkLastClosed: переоткрыть можно только последний закрытый период.
+func checkLastClosed(ctx context.Context, r app.Repositories, p *period.Period) error {
+	all, err := r.Periods().List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, o := range all {
+		if o.Snapshot().Status == shared.PeriodClosed && o.Snapshot().DateTo > p.Snapshot().DateTo {
+			return shared.Conflict("only the last closed period can be reopened: period %d is closed later", o.ID()).
+				With("period_id", int64(o.ID()))
+		}
+	}
+	return nil
 }
 
 // Delete удаляет последний период, если он открыт и без операции closing.
@@ -213,7 +244,7 @@ func (s *Periods) Delete(ctx context.Context, id shared.PeriodID) error {
 		if err != nil {
 			return err
 		}
-		l, _, err := last(ctx, r)
+		l, err := last(ctx, r)
 		if err != nil {
 			return err
 		}
@@ -223,9 +254,11 @@ func (s *Periods) Delete(ctx context.Context, id shared.PeriodID) error {
 		if p.Snapshot().Status != shared.PeriodOpen {
 			return shared.Conflict("period %d is %s, not open", id, p.Snapshot().Status)
 		}
-		if tid, err := r.Periods().ClosingTxn(ctx, id); err != nil {
+		tid, err := r.Periods().ClosingTxn(ctx, id)
+		if err != nil {
 			return err
-		} else if tid != 0 {
+		}
+		if tid != 0 {
 			return shared.Conflict("period %d has closing transaction %d", id, tid)
 		}
 		return r.Periods().Delete(ctx, id)

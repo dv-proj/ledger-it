@@ -68,15 +68,17 @@ func tpl(p *string) *shared.TemplateText {
 
 // SetAccountTemplates меняет шаблоны вида назначения.
 func (s *Settings) SetAccountTemplates(ctx context.Context, req *ledgerv1.SetAccountTemplatesRequest) (*ledgerv1.AccountTemplate, error) {
-	p, err := s.cmd.SetAccountTemplates(ctx, commands.SetTemplatesCmd{Kind: shared.PurposeKind(req.GetPurposeKind()), Patch: chart.TemplatesPatch{
-		GroupCode: tpl(req.GroupCodeTemplate), GroupName: tpl(req.GroupNameTemplate),
-		ItemCode: tpl(req.ItemCodeTemplate), ItemName: tpl(req.ItemNameTemplate), ClearGroup: req.GetClearGroupTemplates(),
-	}})
+	p, err := s.cmd.SetAccountTemplates(ctx, commands.SetTemplatesCmd{Kind: shared.PurposeKind(req.GetPurposeKind()),
+		Patch: chart.TemplatesPatch{
+			GroupCode: tpl(req.GroupCodeTemplate), GroupName: tpl(req.GroupNameTemplate),
+			ItemCode: tpl(req.ItemCodeTemplate), ItemName: tpl(req.ItemNameTemplate), ClearGroup: req.GetClearGroupTemplates(),
+		}})
 	return call(p, err, templateMsg)
 }
 
 // PreviewAccountCode показывает результат шаблонов без создания счетов.
-func (s *Settings) PreviewAccountCode(ctx context.Context, req *ledgerv1.PreviewAccountCodeRequest) (*ledgerv1.PreviewAccountCodeResponse, error) {
+func (s *Settings) PreviewAccountCode(ctx context.Context,
+	req *ledgerv1.PreviewAccountCodeRequest) (*ledgerv1.PreviewAccountCodeResponse, error) {
 	pid, err := id[shared.PurposeID]("purpose_id", req.GetPurposeId())
 	if err != nil {
 		return nil, mapErr(err)

@@ -18,7 +18,8 @@ type tbLeaf struct {
 }
 
 func (l tbLeaf) zero() bool {
-	return l.TrialBalanceRow == app.TrialBalanceRow{AccountID: l.AccountID, FullCode: l.FullCode, DisplayCode: l.DisplayCode, Depth: l.Depth, IsGroup: l.IsGroup}
+	return l.TrialBalanceRow == app.TrialBalanceRow{AccountID: l.AccountID, FullCode: l.FullCode, DisplayCode: l.DisplayCode,
+		Depth: l.Depth, IsGroup: l.IsGroup}
 }
 
 // TrialBalance — ОСВ: входящий остаток (до From), обороты периода, исходящий остаток (на To, все операции).
@@ -52,16 +53,17 @@ func (r Reports) TrialBalance(ctx context.Context, f app.TrialBalanceFilter, sep
 		var id, oq, ov, dq, dv, cq, cv, xq, xv int64
 		var full string
 		var grp bool
-		if err := rows.Scan(&id, &full, &l.Depth, &grp, &l.lft, &l.rgt, &l.commodity, &oq, &ov, &dq, &dv, &cq, &cv, &xq, &xv); err != nil {
+		if err = rows.Scan(&id, &full, &l.Depth, &grp, &l.lft, &l.rgt, &l.commodity, &oq, &ov, &dq, &dv, &cq, &cv, &xq, &xv); err != nil {
 			return app.TrialBalance{}, err
 		}
 		fc := shared.FullCode(full)
-		l.TrialBalanceRow = app.TrialBalanceRow{AccountID: shared.AccountID(id), FullCode: fc, DisplayCode: fc.Display(sep), Depth: l.Depth, IsGroup: grp,
+		l.TrialBalanceRow = app.TrialBalanceRow{AccountID: shared.AccountID(id), FullCode: fc,
+			DisplayCode: fc.Display(sep), Depth: l.Depth, IsGroup: grp,
 			OpeningQty: shared.Quantity(oq), OpeningValue: shared.Amount(ov), DebitQty: shared.Quantity(dq), DebitValue: shared.Amount(dv),
 			CreditQty: shared.Quantity(cq), CreditValue: shared.Amount(cv), ClosingQty: shared.Quantity(xq), ClosingValue: shared.Amount(xv)}
 		all = append(all, l)
 	}
-	if err := rows.Err(); err != nil {
+	if err = rows.Err(); err != nil {
 		return app.TrialBalance{}, err
 	}
 	var res app.TrialBalance
@@ -116,6 +118,26 @@ func (g *tbLeaf) rollup(rest []tbLeaf) {
 	}
 }
 
+// ieNode — строка отчёта о доходах и расходах с границами поддерева.
+type ieNode struct {
+	app.IncomeExpenseRow
+	lft, rgt int64
+}
+
+// groupSum суммирует листья поддерева группы (они следуют за группой по lft до rgt).
+func groupSum(rest []ieNode, rgt int64) shared.Amount {
+	var sum shared.Amount
+	for _, l := range rest {
+		if l.lft > rgt {
+			break
+		}
+		if !l.IsGroup {
+			sum += l.Value
+		}
+	}
+	return sum
+}
+
 // IncomeExpense — обороты (сумма value) счетов доходов и расходов за период без closing; результат = −(доходы + расходы).
 func (r Reports) IncomeExpense(ctx context.Context, f app.IncomeExpenseFilter, sep shared.Separator) (app.IncomeExpense, error) {
 	to := int64(f.To)
@@ -130,46 +152,33 @@ func (r Reports) IncomeExpense(ctx context.Context, f app.IncomeExpenseFilter, s
 		return app.IncomeExpense{}, err
 	}
 	defer rows.Close()
-	type node struct {
-		app.IncomeExpenseRow
-		lft, rgt int64
-	}
-	var all []node
+	var all []ieNode
 	for rows.Next() {
-		var n node
+		var n ieNode
 		var id, v int64
 		var full, typ string
-		if err := rows.Scan(&id, &full, &n.Depth, &n.IsGroup, &typ, &n.lft, &n.rgt, &v); err != nil {
+		if err = rows.Scan(&id, &full, &n.Depth, &n.IsGroup, &typ, &n.lft, &n.rgt, &v); err != nil {
 			return app.IncomeExpense{}, err
 		}
 		fc := shared.FullCode(full)
-		n.AccountID, n.FullCode, n.DisplayCode, n.Type, n.Value = shared.AccountID(id), fc, fc.Display(sep), shared.AccountType(typ), shared.Amount(v)
+		n.AccountID, n.FullCode, n.DisplayCode = shared.AccountID(id), fc, fc.Display(sep)
+		n.Type, n.Value = shared.AccountType(typ), shared.Amount(v)
 		all = append(all, n)
 	}
-	if err := rows.Err(); err != nil {
+	if err = rows.Err(); err != nil {
 		return app.IncomeExpense{}, err
 	}
 	var res app.IncomeExpense
 	for i, n := range all {
-		if !n.IsGroup {
-			if n.Type == shared.TypeIncome {
-				res.TotalIncome += n.Value
-			} else {
-				res.TotalExpense += n.Value
-			}
-		} else {
-			if !f.RollupGroups {
-				continue
-			}
-			n.Value = 0
-			for _, l := range all[i+1:] {
-				if l.lft > n.rgt {
-					break
-				}
-				if !l.IsGroup {
-					n.Value += l.Value
-				}
-			}
+		switch {
+		case !n.IsGroup && n.Type == shared.TypeIncome:
+			res.TotalIncome += n.Value
+		case !n.IsGroup:
+			res.TotalExpense += n.Value
+		case !f.RollupGroups:
+			continue
+		default:
+			n.Value = groupSum(all[i+1:], n.rgt)
 		}
 		if n.Value != 0 {
 			res.Rows = append(res.Rows, n.IncomeExpenseRow)
@@ -185,7 +194,8 @@ func (r Reports) ByCounterparty(ctx context.Context, f app.CounterpartyFilter) (
 	if to == 0 {
 		to = maxDate
 	}
-	q := `SELECT cp.id, p.account_id, COALESCE(SUM(CASE WHEN p.value > 0 THEN p.value END),0), COALESCE(-SUM(CASE WHEN p.value < 0 THEN p.value END),0)
+	q := `SELECT cp.id, p.account_id, COALESCE(SUM(CASE WHEN p.value > 0 THEN p.value END),0),
+		COALESCE(-SUM(CASE WHEN p.value < 0 THEN p.value END),0)
 		FROM postings p JOIN transactions t ON t.id = p.txn_id JOIN accounts a ON a.id = p.account_id
 		JOIN counterparties cp ON cp.id = COALESCE(p.counterparty_id, t.counterparty_id)
 		WHERE t.kind <> 'closing' AND p.date >= :from AND p.date <= :to`
@@ -206,7 +216,7 @@ func (r Reports) ByCounterparty(ctx context.Context, f app.CounterpartyFilter) (
 	var res []app.CounterpartyRow
 	for rows.Next() {
 		var c, a, d, cr int64
-		if err := rows.Scan(&c, &a, &d, &cr); err != nil {
+		if err = rows.Scan(&c, &a, &d, &cr); err != nil {
 			return nil, err
 		}
 		res = append(res, app.CounterpartyRow{CounterpartyID: shared.CounterpartyID(c), AccountID: shared.AccountID(a),
@@ -220,7 +230,8 @@ func (r Reports) NetWorthLeaves(ctx context.Context, asOf shared.Date) ([]app.Ne
 	var q string
 	var args []any
 	if asOf == 0 {
-		q = "SELECT a.type, a.commodity_id, a.balance_qty, a.balance_value FROM accounts a WHERE a.is_group = 0 AND a.type IN ('asset','liability') ORDER BY a.lft"
+		q = "SELECT a.type, a.commodity_id, a.balance_qty, a.balance_value FROM accounts a " +
+			"WHERE a.is_group = 0 AND a.type IN ('asset','liability') ORDER BY a.lft"
 	} else {
 		q = lastSnapshot + "SELECT a.type, a.commodity_id, " + balanceExpr("qty", "a.id") + ", " + balanceExpr("value", "a.id") +
 			" FROM accounts a WHERE a.is_group = 0 AND a.type IN ('asset','liability') ORDER BY a.lft"
@@ -235,10 +246,11 @@ func (r Reports) NetWorthLeaves(ctx context.Context, asOf shared.Date) ([]app.Ne
 	for rows.Next() {
 		var t string
 		var c, qty, v int64
-		if err := rows.Scan(&t, &c, &qty, &v); err != nil {
+		if err = rows.Scan(&t, &c, &qty, &v); err != nil {
 			return nil, err
 		}
-		res = append(res, app.NetWorthLeaf{Type: shared.AccountType(t), CommodityID: shared.CommodityID(c), Qty: shared.Quantity(qty), Value: shared.Amount(v)})
+		res = append(res, app.NetWorthLeaf{Type: shared.AccountType(t), CommodityID: shared.CommodityID(c),
+			Qty: shared.Quantity(qty), Value: shared.Amount(v)})
 	}
 	return res, rows.Err()
 }

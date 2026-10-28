@@ -76,7 +76,8 @@ func (s *Operation) StockTransfer(ctx context.Context, req *ledgerv1.StockTransf
 		return nil, mapErr(err)
 	}
 	var r idReader
-	c := commands.StockTransferCmd{OpBase: b, From: r.wh("from_warehouse_id", req.GetFromWarehouseId()), To: r.wh("to_warehouse_id", req.GetToWarehouseId())}
+	c := commands.StockTransferCmd{OpBase: b, From: r.wh("from_warehouse_id", req.GetFromWarehouseId()), To: r.wh("to_warehouse_id",
+		req.GetToWarehouseId())}
 	for _, l := range req.GetLines() {
 		c.Lines = append(c.Lines, commands.StockTransferLineCmd{Commodity: r.commodity("lines.commodity_id", l.GetCommodityId()),
 			Qty: r.qty("lines.qty", l.GetQty()), All: l.GetAll()})
@@ -95,8 +96,10 @@ func (s *Operation) Sale(ctx context.Context, req *ledgerv1.SaleRequest) (*ledge
 		return nil, mapErr(err)
 	}
 	var r idReader
-	c := commands.SaleCmd{OpBase: b, Source: r.acc("source_account_id", req.GetSourceAccountId()), Warehouse: r.wh("warehouse_id", req.GetWarehouseId()),
-		Commodity: r.commodity("commodity_id", req.GetCommodityId()), Qty: shared.Quantity(req.GetQty()), To: r.acc("to_account_id", req.GetToAccountId()),
+	c := commands.SaleCmd{OpBase: b, Source: r.acc("source_account_id", req.GetSourceAccountId()), Warehouse: r.wh("warehouse_id",
+		req.GetWarehouseId()),
+		Commodity: r.commodity("commodity_id", req.GetCommodityId()), Qty: shared.Quantity(req.GetQty()), To: r.acc("to_account_id",
+			req.GetToAccountId()),
 		Amount: shared.Quantity(req.GetAmount()), ReceivedValue: amountPtr(req.ReceivedValue), Fee: r.qty("fee_amount", req.GetFeeAmount()),
 		FeeAccount: r.acc("fee_account_id", req.GetFeeAccountId())}
 	if r.err != nil {
@@ -113,8 +116,10 @@ func (s *Operation) InventoryAdjust(ctx context.Context, req *ledgerv1.Inventory
 		return nil, mapErr(err)
 	}
 	var r idReader
-	c := commands.InventoryAdjustCmd{OpBase: b, Account: r.acc("account_id", req.GetAccountId()), Warehouse: r.wh("warehouse_id", req.GetWarehouseId()),
-		Commodity: r.commodity("commodity_id", req.GetCommodityId()), ActualQty: shared.Quantity(req.GetActualQty()), SurplusValue: amountPtr(req.SurplusValue)}
+	c := commands.InventoryAdjustCmd{OpBase: b, Account: r.acc("account_id", req.GetAccountId()), Warehouse: r.wh("warehouse_id",
+		req.GetWarehouseId()),
+		Commodity: r.commodity("commodity_id",
+			req.GetCommodityId()), ActualQty: shared.Quantity(req.GetActualQty()), SurplusValue: amountPtr(req.SurplusValue)}
 	if r.err != nil {
 		return nil, mapErr(r.err)
 	}

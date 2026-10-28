@@ -17,7 +17,7 @@ type InventoryAdjustInput struct {
 	SurplusValue shared.Amount
 }
 
-// InventoryAdjust: недостача — inv −Δ / себест. ↔ inventory_shortage; излишек — inv +Δ / value ↔ inventory_surplus.
+// InventoryAdjust — недостача — inv −Δ / себест. ↔ inventory_shortage; излишек — inv +Δ / value ↔ inventory_surplus.
 // Δ = 0 — пустой черновик.
 func InventoryAdjust(env Env, in InventoryAdjustInput) (ledger.Draft, error) {
 	if err := roleIn("account_id", in.Inventory, inventoryRoles...); err != nil {

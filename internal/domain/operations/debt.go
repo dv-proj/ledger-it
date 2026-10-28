@@ -33,7 +33,7 @@ func (in DebtInput) check(role shared.AccountRole) error {
 	return positive("amount", in.Amount)
 }
 
-// DebtGive: M −amount / себест.; receivable(cp) +amount / перенос.
+// DebtGive — M −amount / себест.; receivable(cp) +amount / перенос.
 func DebtGive(_ Env, in DebtInput) (ledger.Draft, error) {
 	if err := in.check(shared.RoleReceivable); err != nil {
 		return ledger.Draft{}, err
@@ -49,7 +49,7 @@ func DebtGive(_ Env, in DebtInput) (ledger.Draft, error) {
 	return d, nil
 }
 
-// DebtCollect: M +amount / оценка; receivable(cp) −amount / себест.; разница — fx_gain / fx_loss.
+// DebtCollect — M +amount / оценка; receivable(cp) −amount / себест.; разница — fx_gain / fx_loss.
 func DebtCollect(_ Env, in DebtInput) (ledger.Draft, error) {
 	if err := in.check(shared.RoleReceivable); err != nil {
 		return ledger.Draft{}, err
@@ -65,7 +65,7 @@ func DebtCollect(_ Env, in DebtInput) (ledger.Draft, error) {
 	return d, nil
 }
 
-// DebtTake: M +amount / оценка; payable(cp) −amount / перенос.
+// DebtTake — M +amount / оценка; payable(cp) −amount / перенос.
 func DebtTake(_ Env, in DebtInput) (ledger.Draft, error) {
 	if err := in.check(shared.RolePayable); err != nil {
 		return ledger.Draft{}, err
@@ -82,7 +82,7 @@ func DebtTake(_ Env, in DebtInput) (ledger.Draft, error) {
 	return d, nil
 }
 
-// DebtRepay: payable(cp) +amount / себест.; M −amount / себест.; разница — fx_gain / fx_loss.
+// DebtRepay — payable(cp) +amount / себест.; M −amount / себест.; разница — fx_gain / fx_loss.
 func DebtRepay(_ Env, in DebtInput) (ledger.Draft, error) {
 	if err := in.check(shared.RolePayable); err != nil {
 		return ledger.Draft{}, err
@@ -106,7 +106,7 @@ type DebtWriteOffInput struct {
 	Result Account // ID 0 = bad_debt_expense / debt_forgiven_income
 }
 
-// DebtWriteOff: receivable −amount / себест. ↔ bad_debt_expense; payable +amount / себест. ↔ debt_forgiven_income.
+// DebtWriteOff — receivable −amount / себест. ↔ bad_debt_expense; payable +amount / себест. ↔ debt_forgiven_income.
 func DebtWriteOff(env Env, in DebtWriteOffInput) (ledger.Draft, error) {
 	if err := roleIn("debt_account_id", in.Debt, shared.RoleReceivable, shared.RolePayable); err != nil {
 		return ledger.Draft{}, err
@@ -126,7 +126,8 @@ func DebtWriteOff(env Env, in DebtWriteOffInput) (ledger.Draft, error) {
 		if err != nil {
 			return ledger.Draft{}, err
 		}
-		n, err := b.out(in.Debt.ID, in.Amount)
+		var n shared.LineNo
+		n, err = b.out(in.Debt.ID, in.Amount)
 		if err != nil {
 			return ledger.Draft{}, err
 		}

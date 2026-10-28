@@ -78,7 +78,7 @@ type lines struct{ ls []ledger.Line }
 
 func (b *lines) add(l ledger.Line) shared.LineNo {
 	b.ls = append(b.ls, l)
-	return shared.LineNo(len(b.ls))
+	return shared.LineNo(len(b.ls)) //nolint:gosec // число строк операции мало
 }
 
 // out — списание amount со счёта (по средней себестоимости).
@@ -91,8 +91,8 @@ func (b *lines) out(acc shared.AccountID, amount shared.Quantity) (shared.LineNo
 }
 
 // carry — строка с переносом стоимости из строки src.
-func (b *lines) carry(acc shared.AccountID, qty shared.Quantity, src shared.LineNo) shared.LineNo {
-	return b.add(ledger.Line{AccountID: acc, Qty: qty, CarryFromLine: src})
+func (b *lines) carry(acc shared.AccountID, qty shared.Quantity, src shared.LineNo) {
+	b.add(ledger.Line{AccountID: acc, Qty: qty, CarryFromLine: src})
 }
 
 func balanceFx(d *ledger.Draft) { d.BalanceTo, d.BalanceToLoss = shared.SysFxGain, shared.SysFxLoss }

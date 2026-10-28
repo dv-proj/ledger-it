@@ -53,7 +53,7 @@ func (s *ExportSource) Info(ctx context.Context) (export.Info, error) {
 	info.Language, info.BaseCommodityID = shared.DataLanguage(lang), shared.CommodityID(base)
 	if base != 0 {
 		var code string
-		if err := s.db.QueryRowContext(ctx, "SELECT code FROM commodities WHERE id = ?", base).Scan(&code); err != nil {
+		if err = s.db.QueryRowContext(ctx, "SELECT code FROM commodities WHERE id = ?", base).Scan(&code); err != nil {
 			return info, err
 		}
 		info.BaseCommodityCode = shared.Code(code)
@@ -83,7 +83,7 @@ func queryAll(ctx context.Context, db DB, q string, scan func(Scanner) error, ar
 	}
 	defer rows.Close()
 	for rows.Next() {
-		if err := scan(rows); err != nil {
+		if err = scan(rows); err != nil {
 			return err
 		}
 	}
@@ -112,10 +112,12 @@ func (s *ExportSource) accounts(ctx context.Context, d *export.Dictionaries) err
 			return err
 		}
 		a = export.Account{ID: shared.AccountID(id), ParentID: shared.AccountID(parent), Left: lft, Right: rgt, Depth: depth,
+			//nolint:gosec // значение ограничено схемой БД
 			Code: shared.Code(code), FullCode: shared.FullCode(full), DisplayCode: shared.FullCode(full).Display(sep),
 			Name: shared.Name(name), Type: shared.AccountType(typ), Role: shared.AccountRole(role), IsGroup: group,
 			CommodityID: shared.CommodityID(com), CounterpartyID: shared.CounterpartyID(cp), WarehouseID: shared.WarehouseID(wh),
 			PurposeKind: shared.PurposeKind(pk), PurposeID: shared.PurposeID(pid), IsAuto: auto, AutoCode: shared.Code(ac),
+			//nolint:gosec // значение ограничено схемой БД
 			AutoName: shared.Name(an), OpenedOn: shared.Date(open), ClosedOn: shared.Date(closed), Note: shared.Note(note),
 			CreatedAt: shared.DateTime(created), UpdatedAt: shared.DateTime(updated)}
 		d.Accounts = append(d.Accounts, a)
@@ -194,6 +196,7 @@ func (s *ExportSource) periods(ctx context.Context, d *export.Dictionaries) erro
 		if err := sc.Scan(&id, &from, &to, &status, &closed, &note, &closing); err != nil {
 			return err
 		}
+		//nolint:gosec // значение ограничено схемой БД
 		d.Periods = append(d.Periods, export.Period{ID: shared.PeriodID(id), DateFrom: shared.Date(from), DateTo: shared.Date(to),
 			Status: shared.PeriodStatus(status), ClosedAt: shared.DateTime(closed), Note: shared.Note(note),
 			ClosingTxnID: shared.TransactionID(closing)})
@@ -228,14 +231,8 @@ func (s *ExportSource) Transactions(ctx context.Context) iter.Seq2[export.Transa
 				yield(export.Transaction{}, err)
 				return
 			}
-			for _, t := range batch {
-				if err := ctx.Err(); err != nil {
-					yield(export.Transaction{}, err)
-					return
-				}
-				if !yield(t, nil) {
-					return
-				}
+			if !yieldBatch(ctx, batch, yield) {
+				return
 			}
 			if len(batch) < s.batchLen {
 				return
@@ -244,6 +241,20 @@ func (s *ExportSource) Transactions(ctx context.Context) iter.Seq2[export.Transa
 			lastDate, lastID = int64(last.Date), int64(last.ID)
 		}
 	}
+}
+
+// yieldBatch отдаёт операции пакета; false — потребитель остановил обход или контекст отменён.
+func yieldBatch(ctx context.Context, batch []export.Transaction, yield func(export.Transaction, error) bool) bool {
+	for _, t := range batch {
+		if err := ctx.Err(); err != nil {
+			yield(export.Transaction{}, err)
+			return false
+		}
+		if !yield(t, nil) {
+			return false
+		}
+	}
+	return true
 }
 
 // batch читает до exportBatch операций строго после ключа (date, id) вместе с проводками.
@@ -262,6 +273,7 @@ func (s *ExportSource) batch(ctx context.Context, date, id int64) ([]export.Tran
 		if err := sc.Scan(&tid, &d, &kind, &op, &cp, &desc, &rev, &per, &key, &created, &updated, &draft, &params); err != nil {
 			return err
 		}
+		//nolint:gosec // значение ограничено схемой БД
 		t = export.Transaction{ID: shared.TransactionID(tid), Date: shared.Date(d), Kind: shared.TransactionKind(kind),
 			OperationType: shared.OperationType(op), CounterpartyID: shared.CounterpartyID(cp), Description: shared.Description(desc),
 			ReversesID: shared.TransactionID(rev), PeriodID: shared.PeriodID(per), IdempotencyKey: shared.IdempotencyKey(key),
@@ -279,13 +291,14 @@ func (s *ExportSource) batch(ctx context.Context, date, id int64) ([]export.Tran
 	}
 	err = queryAll(ctx, s.db, `SELECT id, txn_id, line_no, date, account_id, commodity_id, qty, value, COALESCE(counterparty_id,0),
 		COALESCE(memo,'') FROM postings WHERE txn_id IN (`+placeholders(len(ids))+`) ORDER BY txn_id, line_no`, func(sc Scanner) error {
-		var id, txn, line, d, acc, com, qty, val, cp int64
+		var pid, txn, line, d, acc, com, qty, val, cp int64
 		var memo string
-		if err := sc.Scan(&id, &txn, &line, &d, &acc, &com, &qty, &val, &cp, &memo); err != nil {
+		if err = sc.Scan(&pid, &txn, &line, &d, &acc, &com, &qty, &val, &cp, &memo); err != nil {
 			return err
 		}
 		i := index[txn]
-		res[i].Postings = append(res[i].Postings, export.Posting{ID: shared.PostingID(id), LineNo: shared.LineNo(line),
+		//nolint:gosec // значение ограничено схемой БД
+		res[i].Postings = append(res[i].Postings, export.Posting{ID: shared.PostingID(pid), LineNo: shared.LineNo(line),
 			Date: shared.Date(d), AccountID: shared.AccountID(acc), CommodityID: shared.CommodityID(com), Qty: shared.Quantity(qty),
 			Value: shared.Amount(val), CounterpartyID: shared.CounterpartyID(cp), Memo: shared.Memo(memo)})
 		return nil

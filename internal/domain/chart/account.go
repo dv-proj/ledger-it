@@ -69,29 +69,6 @@ func Restore(s Snapshot) *Account {
 		s.ClosedOn, s.BalanceQty, s.BalanceValue, s.Note, s.CreatedAt, s.UpdatedAt}
 }
 
-// Snapshot возвращает состояние счёта.
-func (a *Account) Snapshot() Snapshot {
-	return Snapshot{a.id, a.parentID, a.set, a.code, a.fullCode, a.name, a.typ, a.role, a.isGroup, a.commodityID,
-		a.counterpartyID, a.warehouseID, a.purposeKind, a.purposeID, a.isAuto, a.autoCode, a.autoName, a.openedOn,
-		a.closedOn, a.balanceQty, a.balanceValue, a.note, a.createdAt, a.updatedAt}
-}
-
-// Геттеры, нужные доменным сервисам и сценариям.
-func (a *Account) ID() shared.AccountID            { return a.id }
-func (a *Account) ParentID() shared.AccountID      { return a.parentID }
-func (a *Account) Set() shared.NestedSet           { return a.set }
-func (a *Account) Code() shared.Code               { return a.code }
-func (a *Account) FullCode() shared.FullCode       { return a.fullCode }
-func (a *Account) Name() shared.Name               { return a.name }
-func (a *Account) Type() shared.AccountType        { return a.typ }
-func (a *Account) Role() shared.AccountRole        { return a.role }
-func (a *Account) IsGroup() bool                   { return a.isGroup }
-func (a *Account) CommodityID() shared.CommodityID { return a.commodityID }
-func (a *Account) IsAuto() bool                    { return a.isAuto }
-func (a *Account) PurposeKind() shared.PurposeKind { return a.purposeKind }
-func (a *Account) PurposeID() shared.PurposeID     { return a.purposeID }
-func (a *Account) ClosedOn() shared.Date           { return a.closedOn }
-
 // NewAccountParams — данные для создания счёта.
 type NewAccountParams struct {
 	ParentID       shared.AccountID
@@ -130,6 +107,29 @@ func NewAccount(p NewAccountParams) (*Account, error) {
 	}
 	return a, nil
 }
+
+// Snapshot возвращает состояние счёта.
+func (a *Account) Snapshot() Snapshot {
+	return Snapshot{a.id, a.parentID, a.set, a.code, a.fullCode, a.name, a.typ, a.role, a.isGroup, a.commodityID,
+		a.counterpartyID, a.warehouseID, a.purposeKind, a.purposeID, a.isAuto, a.autoCode, a.autoName, a.openedOn,
+		a.closedOn, a.balanceQty, a.balanceValue, a.note, a.createdAt, a.updatedAt}
+}
+
+// ID и далее — геттеры, нужные доменным сервисам и сценариям.
+func (a *Account) ID() shared.AccountID            { return a.id }
+func (a *Account) ParentID() shared.AccountID      { return a.parentID }
+func (a *Account) Set() shared.NestedSet           { return a.set }
+func (a *Account) Code() shared.Code               { return a.code }
+func (a *Account) FullCode() shared.FullCode       { return a.fullCode }
+func (a *Account) Name() shared.Name               { return a.name }
+func (a *Account) Type() shared.AccountType        { return a.typ }
+func (a *Account) Role() shared.AccountRole        { return a.role }
+func (a *Account) IsGroup() bool                   { return a.isGroup }
+func (a *Account) CommodityID() shared.CommodityID { return a.commodityID }
+func (a *Account) IsAuto() bool                    { return a.isAuto }
+func (a *Account) PurposeKind() shared.PurposeKind { return a.purposeKind }
+func (a *Account) PurposeID() shared.PurposeID     { return a.purposeID }
+func (a *Account) ClosedOn() shared.Date           { return a.closedOn }
 
 // validateShape проверяет согласованность типа, роли, группы и атрибутов (domain/chart/README.md).
 func (a *Account) validateShape() error {
@@ -210,7 +210,8 @@ func (a *Account) Close(on shared.Date, now shared.DateTime) error {
 	case a.isGroup:
 		return shared.Validation("id", "a group cannot be closed")
 	case a.balanceQty != 0 || a.balanceValue != 0:
-		return shared.Conflict("account balance is not zero").With("balance_qty", int64(a.balanceQty)).With("balance_value", int64(a.balanceValue))
+		return shared.Conflict("account balance is not zero").
+			With("balance_qty", int64(a.balanceQty)).With("balance_value", int64(a.balanceValue))
 	}
 	a.closedOn, a.updatedAt = on, now
 	return nil

@@ -29,7 +29,7 @@ func (r Reports) Stock(ctx context.Context, f app.StockFilter) ([]app.StockRow, 
 		q += " AND c.kind = ?"
 		args = append(args, string(f.CommodityKind))
 	}
-	rows, err := r.DB.QueryContext(ctx, "SELECT * FROM ("+q+") ORDER BY 2, 3", args...)
+	rows, err := r.DB.QueryContext(ctx, "SELECT * FROM ("+q+") ORDER BY 2, 3", args...) //nolint:unqueryvet // обёртка над составным запросом
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +37,7 @@ func (r Reports) Stock(ctx context.Context, f app.StockFilter) ([]app.StockRow, 
 	var res []app.StockRow
 	for rows.Next() {
 		var acc, wh, cm, qty, val, scale int64
-		if err := rows.Scan(&acc, &wh, &cm, &qty, &val, &scale); err != nil {
+		if err = rows.Scan(&acc, &wh, &cm, &qty, &val, &scale); err != nil {
 			return nil, err
 		}
 		if qty == 0 && val == 0 {
@@ -85,7 +85,7 @@ func (r Reports) Consumption(ctx context.Context, f app.ConsumptionFilter) ([]ap
 	var res []app.ConsumptionRow
 	for rows.Next() {
 		var cm, wh, qty, val int64
-		if err := rows.Scan(&cm, &wh, &qty, &val); err != nil {
+		if err = rows.Scan(&cm, &wh, &qty, &val); err != nil {
 			return nil, err
 		}
 		res = append(res, app.ConsumptionRow{Commodity: shared.CommodityID(cm), Warehouse: shared.WarehouseID(wh),

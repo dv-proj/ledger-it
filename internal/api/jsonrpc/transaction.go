@@ -14,13 +14,20 @@ import (
 	"github.com/dv-proj/ledger-it/internal/domain/ledger"
 	"github.com/dv-proj/ledger-it/internal/domain/operations"
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
-	"github.com/dv-proj/ledger-it/internal/platform/jsonrpc"
 )
 
-// notImplemented — метод объявлен в контракте, но реализуется на следующих этапах: -32603, data.name = NOT_IMPLEMENTED.
-func notImplemented(method string) error {
-	return &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "not implemented yet: " + method,
-		Data: &jsonrpc.ErrorData{Name: "NOT_IMPLEMENTED", Details: map[string]any{"method": method}}}
+// postingLine переводит строку проводки запроса в строку домена.
+func postingLine(p *ledgerv1.PostingInput) (ledger.Line, error) {
+	acc, err := id[shared.AccountID]("postings.account_id", p.GetAccountId())
+	if err != nil {
+		return ledger.Line{}, err
+	}
+	cp, err := id[shared.CounterpartyID]("postings.counterparty_id", p.GetCounterpartyId())
+	if err != nil {
+		return ledger.Line{}, err
+	}
+	return ledger.Line{AccountID: acc, Qty: shared.Quantity(p.GetQty()), Value: amountPtr(p.Value),
+		CounterpartyID: cp, Memo: shared.Memo(p.GetMemo())}, nil
 }
 
 // opRequest — запрос метода, создающего операцию.
@@ -108,7 +115,8 @@ func amountPtr(p *int64) *shared.Amount {
 func postingMsg(d shared.Date) func(ledger.Posting) *ledgerv1.Posting {
 	return func(p ledger.Posting) *ledgerv1.Posting {
 		return &ledgerv1.Posting{Id: int64(p.ID), LineNo: int32(p.LineNo), Date: int32(d), AccountId: int64(p.AccountID),
-			CommodityId: int64(p.CommodityID), Qty: int64(p.Qty), Value: int64(p.Value), CounterpartyId: int64(p.CounterpartyID), Memo: string(p.Memo)}
+			CommodityId: int64(p.CommodityID), Qty: int64(p.Qty), Value: int64(p.Value),
+			CounterpartyId: int64(p.CounterpartyID), Memo: string(p.Memo)}
 	}
 }
 
@@ -149,16 +157,11 @@ func (s *Transaction) Create(ctx context.Context, req *ledgerv1.CreateTransactio
 	}
 	c := commands.CreateTxnCmd{OpBase: b, Kind: shared.TransactionKind(req.GetKind())}
 	for _, p := range req.GetPostings() {
-		acc, err := id[shared.AccountID]("postings.account_id", p.GetAccountId())
-		if err != nil {
-			return nil, mapErr(err)
+		line, lerr := postingLine(p)
+		if lerr != nil {
+			return nil, mapErr(lerr)
 		}
-		cp, err := id[shared.CounterpartyID]("postings.counterparty_id", p.GetCounterpartyId())
-		if err != nil {
-			return nil, mapErr(err)
-		}
-		c.Lines = append(c.Lines, ledger.Line{AccountID: acc, Qty: shared.Quantity(p.GetQty()), Value: amountPtr(p.Value),
-			CounterpartyID: cp, Memo: shared.Memo(p.GetMemo())})
+		c.Lines = append(c.Lines, line)
 	}
 	res, err := s.cmd.Create(ctx, c)
 	return call(res, err, txnResponse)

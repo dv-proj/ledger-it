@@ -53,6 +53,9 @@ var AppErrorNames = map[int]string{
 	CodeExportWriteFailed: "EXPORT_WRITE_FAILED",
 }
 
+// version — значение поля jsonrpc.
+const version = "2.0"
+
 // ErrorData — error.data прикладной ошибки.
 type ErrorData struct {
 	Name    string         `json:"name"`
@@ -64,6 +67,14 @@ type Error struct {
 	Code    int        `json:"code"`
 	Message string     `json:"message"`
 	Data    *ErrorData `json:"data,omitempty"`
+}
+
+// NewError создаёт стандартную ошибку без data.
+func NewError(code int, msg string) *Error { return &Error{Code: code, Message: msg} }
+
+// NewAppError создаёт прикладную ошибку; имя берётся из AppErrorNames по коду.
+func NewAppError(code int, msg string, details map[string]any) *Error {
+	return &Error{Code: code, Message: msg, Data: &ErrorData{Name: AppErrorNames[code], Details: details}}
 }
 
 func (e *Error) Error() string {
@@ -79,12 +90,4 @@ func (e *Error) Name() string {
 		return ""
 	}
 	return e.Data.Name
-}
-
-// NewError создаёт стандартную ошибку без data.
-func NewError(code int, msg string) *Error { return &Error{Code: code, Message: msg} }
-
-// NewAppError создаёт прикладную ошибку; имя берётся из AppErrorNames по коду.
-func NewAppError(code int, msg string, details map[string]any) *Error {
-	return &Error{Code: code, Message: msg, Data: &ErrorData{Name: AppErrorNames[code], Details: details}}
 }

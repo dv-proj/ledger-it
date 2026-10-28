@@ -1,8 +1,8 @@
 package catalog
 
 import (
-	"strings"
 	"context"
+	"strings"
 
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
 )
@@ -32,14 +32,6 @@ func RestoreWarehouse(s WarehouseSnapshot) *Warehouse {
 	return &Warehouse{s.ID, s.Code, s.Name, s.Active, s.Note, s.CreatedAt, s.UpdatedAt}
 }
 
-// Snapshot возвращает состояние.
-func (w *Warehouse) Snapshot() WarehouseSnapshot {
-	return WarehouseSnapshot{w.id, w.code, w.name, w.active, w.note, w.createdAt, w.updatedAt}
-}
-
-// SetID присваивает id после вставки.
-func (w *Warehouse) SetID(id shared.WarehouseID) { w.id = id }
-
 // NewWarehouse создаёт активный склад.
 func NewWarehouse(code shared.Code, name shared.Name, note shared.Note, now shared.DateTime) (*Warehouse, error) {
 	if _, err := shared.NewCode(string(code)); err != nil {
@@ -50,6 +42,14 @@ func NewWarehouse(code shared.Code, name shared.Name, note shared.Note, now shar
 	}
 	return &Warehouse{code: code, name: name, active: true, note: note, createdAt: now, updatedAt: now}, nil
 }
+
+// Snapshot возвращает состояние.
+func (w *Warehouse) Snapshot() WarehouseSnapshot {
+	return WarehouseSnapshot{w.id, w.code, w.name, w.active, w.note, w.createdAt, w.updatedAt}
+}
+
+// SetID присваивает id после вставки.
+func (w *Warehouse) SetID(id shared.WarehouseID) { w.id = id }
 
 // WarehousePatch — изменение полей (nil = не менять).
 type WarehousePatch struct {
@@ -128,16 +128,9 @@ func RestoreCounterparty(s CounterpartySnapshot) *Counterparty {
 	return &Counterparty{s.ID, s.Code, s.Name, s.KindID, s.Active, s.Note, s.CreatedAt, s.UpdatedAt}
 }
 
-// Snapshot возвращает состояние.
-func (c *Counterparty) Snapshot() CounterpartySnapshot {
-	return CounterpartySnapshot{c.id, c.code, c.name, c.kindID, c.active, c.note, c.createdAt, c.updatedAt}
-}
-
-// SetID присваивает id после вставки.
-func (c *Counterparty) SetID(id shared.CounterpartyID) { c.id = id }
-
 // NewCounterparty создаёт активного контрагента.
-func NewCounterparty(code shared.Code, name shared.Name, kindID shared.CounterpartyKindID, note shared.Note, now shared.DateTime) (*Counterparty, error) {
+func NewCounterparty(code shared.Code, name shared.Name, kindID shared.CounterpartyKindID, note shared.Note,
+	now shared.DateTime) (*Counterparty, error) {
 	if _, err := shared.NewCode(string(code)); err != nil {
 		return nil, err
 	}
@@ -149,6 +142,14 @@ func NewCounterparty(code shared.Code, name shared.Name, kindID shared.Counterpa
 	}
 	return &Counterparty{code: code, name: name, kindID: kindID, active: true, note: note, createdAt: now, updatedAt: now}, nil
 }
+
+// Snapshot возвращает состояние.
+func (c *Counterparty) Snapshot() CounterpartySnapshot {
+	return CounterpartySnapshot{c.id, c.code, c.name, c.kindID, c.active, c.note, c.createdAt, c.updatedAt}
+}
+
+// SetID присваивает id после вставки.
+func (c *Counterparty) SetID(id shared.CounterpartyID) { c.id = id }
 
 // CounterpartyPatch — изменение полей (nil = не менять).
 type CounterpartyPatch struct {
@@ -221,13 +222,9 @@ type CounterpartyKindSnapshot struct {
 }
 
 // RestoreCounterpartyKind восстанавливает агрегат из хранилища.
-func RestoreCounterpartyKind(s CounterpartyKindSnapshot) *CounterpartyKind { return &CounterpartyKind{s.ID, s.Name} }
-
-// Snapshot возвращает состояние.
-func (k *CounterpartyKind) Snapshot() CounterpartyKindSnapshot { return CounterpartyKindSnapshot{k.id, k.name} }
-
-// SetID присваивает id после вставки.
-func (k *CounterpartyKind) SetID(id shared.CounterpartyKindID) { k.id = id }
+func RestoreCounterpartyKind(s CounterpartyKindSnapshot) *CounterpartyKind {
+	return &CounterpartyKind{s.ID, s.Name}
+}
 
 func validKindName(name shared.Name) error {
 	if err := requireText("name", string(name)); err != nil {
@@ -246,6 +243,14 @@ func NewCounterpartyKind(name shared.Name) (*CounterpartyKind, error) {
 	}
 	return &CounterpartyKind{name: name}, nil
 }
+
+// Snapshot возвращает состояние.
+func (k *CounterpartyKind) Snapshot() CounterpartyKindSnapshot {
+	return CounterpartyKindSnapshot{k.id, k.name}
+}
+
+// SetID присваивает id после вставки.
+func (k *CounterpartyKind) SetID(id shared.CounterpartyKindID) { k.id = id }
 
 // Rename меняет наименование.
 func (k *CounterpartyKind) Rename(name shared.Name) error {

@@ -105,7 +105,7 @@ func Allocate(total Amount, weights []Quantity) ([]Amount, error) {
 		if sum, err = sum.Add(w); err != nil {
 			return nil, err
 		}
-		if w > weights[maxIdx] {
+		if w > weights[maxIdx] { //nolint:gosec // maxIdx < len(weights)
 			maxIdx = i
 		}
 	}
@@ -137,7 +137,7 @@ func Allocate(total Amount, weights []Quantity) ([]Amount, error) {
 // Format выводит количество в виде десятичной дроби: Format(-150050, 2) = "-1500.50".
 func Format(q Quantity, s Scale) string {
 	neg := q < 0
-	u := uint64(q)
+	u := uint64(q) //nolint:gosec // знак обрабатывается ниже
 	if neg {
 		u = -u // корректно и для MinInt64
 	}

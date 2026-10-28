@@ -27,20 +27,36 @@ func (b *builder) extraAccounts() {
 // extraOperations добавляет по операции каждого типа, не вошедшего в сценарий internal/demo, и сторно:
 // вместе со сценарием получаются все 25 типов и все 6 видов операций. Все операции — в день d26, до переоценки.
 func (b *builder) extraOperations() {
-	c, ctx, i, x := b.c, b.ctx, &b.ids, b.t.X
-	base := func(o op, cp int64) *ledgerv1.OpBase {
-		return &ledgerv1.OpBase{Date: b.d.d26, CounterpartyId: cp, Description: o.Desc, LineMemos: o.Memos}
+	b.extraFinance()
+	b.extraStock()
+	if b.err != nil {
+		return
 	}
+	b.extraManual()
+}
+
+// extraBase — общие поля операций дополнительных операций: день d26, описание и примечания строк.
+func (b *builder) extraBase(o op, cp int64) *ledgerv1.OpBase {
+	return &ledgerv1.OpBase{Date: b.d.d26, CounterpartyId: cp, Description: o.Desc, LineMemos: o.Memos}
+}
+
+// extraStep фиксирует результат операции, если сценарий ещё не упал.
+func (b *builder) extraStep(name string, r *ledgerv1.TransactionResponse, err error) {
+	if b.err == nil {
+		b.txn(name, r, err)
+	}
+}
+
+// extraFinance — денежные операции: доход, перевод, вклад, заём, долги.
+func (b *builder) extraFinance() {
+	c, ctx, i, x := b.c, b.ctx, &b.ids, b.t.X
+	base, step := b.extraBase, b.extraStep
 	dt := datatext.For(b.lang)
 	acc := func(path string) int64 { return b.accountID(dt.ChartPath(path)) }
 	other, fees, interest := acc("INCOME|OTHER"), acc("EXPENSE|FEES"), acc("INCOME|INTEREST")
 	loanInterest, badDebt := acc("EXPENSE|LOAN_INTEREST"), acc("EXPENSE|BAD_DEBT")
-	step := func(name string, r *ledgerv1.TransactionResponse, err error) {
-		if b.err == nil {
-			b.txn(name, r, err)
-		}
-	}
-	r, err := c.Operation.Income(ctx, &ledgerv1.IncomeRequest{Op: base(x.Income, 0), ToAccountId: i.Card, IncomeAccountId: other, Amount: 30_000})
+	r, err := c.Operation.Income(ctx, &ledgerv1.IncomeRequest{Op: base(x.Income, 0), ToAccountId: i.Card, IncomeAccountId: other,
+		Amount: 30_000})
 	step("income", r, err)
 	r, err = c.Operation.Transfer(ctx, &ledgerv1.TransferRequest{Op: base(x.Transfer, 0), FromAccountId: i.Card, ToAccountId: i.CashRub,
 		Amount: 1_000_000, FeeAmount: 10_000, FeeAccountId: fees})
@@ -48,8 +64,9 @@ func (b *builder) extraOperations() {
 	r, err = c.Operation.DepositPut(ctx, &ledgerv1.DepositMoveRequest{Op: base(x.DepositPut, i.Sber), DepositAccountId: i.Deposit,
 		MoneyAccountId: i.Card, Amount: 2_000_000})
 	step("deposit put", r, err)
-	r, err = c.Operation.DepositInterest(ctx, &ledgerv1.DepositInterestRequest{Op: base(x.DepositInterest, i.Sber), DepositAccountId: i.Deposit,
-		ToAccountId: i.Card, IncomeAccountId: interest, Amount: 15_000})
+	r, err = c.Operation.DepositInterest(ctx, &ledgerv1.DepositInterestRequest{Op: base(x.DepositInterest, i.Sber),
+		DepositAccountId: i.Deposit,
+		ToAccountId:      i.Card, IncomeAccountId: interest, Amount: 15_000})
 	step("deposit interest", r, err)
 	r, err = c.Operation.DepositWithdraw(ctx, &ledgerv1.DepositMoveRequest{Op: base(x.DepositWithdraw, i.Sber), DepositAccountId: i.Deposit,
 		MoneyAccountId: i.Card, Amount: 500_000})
@@ -57,7 +74,8 @@ func (b *builder) extraOperations() {
 	r, err = c.Operation.LoanReceive(ctx, &ledgerv1.LoanReceiveRequest{Op: base(x.LoanReceive, i.Sber), LoanAccountId: i.Loan2,
 		ToAccountId: i.Card, Amount: 3_000_000, FeeAmount: 30_000, FeeAccountId: fees})
 	step("loan receive", r, err)
-	r, err = c.Operation.LoanAccrueInterest(ctx, &ledgerv1.LoanAccrueInterestRequest{Op: base(x.LoanAccrue, i.Sber), LoanAccountId: i.Car, InterestAccountId: loanInterest, Amount: 100_000})
+	r, err = c.Operation.LoanAccrueInterest(ctx, &ledgerv1.LoanAccrueInterestRequest{Op: base(x.LoanAccrue, i.Sber), LoanAccountId: i.Car,
+		InterestAccountId: loanInterest, Amount: 100_000})
 	step("loan accrue", r, err)
 	r, err = c.Operation.DebtCollect(ctx, &ledgerv1.DebtRequest{Op: base(x.DebtCollect, i.Ivan), MoneyAccountId: i.Card, Amount: 100_000})
 	step("debt collect", r, err)
@@ -68,26 +86,42 @@ func (b *builder) extraOperations() {
 	prefix := map[bool]string{true: "Debts_", false: "Долги_"}[b.lang == "EN_us"]
 	recv := b.accountID(datatext.For(b.lang).ChartPath(fmt.Sprintf("ASSET|RECEIVABLE|%s%d_RUB", prefix, i.Ivan)))
 	if b.err == nil {
-		r, err = c.Operation.DebtWriteOff(ctx, &ledgerv1.DebtWriteOffRequest{Op: base(x.DebtWriteOff, i.Ivan), DebtAccountId: recv, ResultAccountId: badDebt, Amount: 50_000})
+		r, err = c.Operation.DebtWriteOff(ctx, &ledgerv1.DebtWriteOffRequest{Op: base(x.DebtWriteOff, i.Ivan), DebtAccountId: recv,
+			ResultAccountId: badDebt, Amount: 50_000})
 		step("debt write off", r, err)
 	}
-	r, err = c.Operation.StockTransfer(ctx, &ledgerv1.StockTransferRequest{Op: base(x.StockTransfer, 0), FromWarehouseId: i.Home, ToWarehouseId: i.Dacha,
-		Lines: []*ledgerv1.StockTransferLine{{CommodityId: i.Coffee, Qty: 100}}})
+}
+
+// extraStock — складские операции: перемещение, продажа, инвентаризация.
+func (b *builder) extraStock() {
+	c, ctx, i, x := b.c, b.ctx, &b.ids, b.t.X
+	base, step := b.extraBase, b.extraStep
+	var r *ledgerv1.TransactionResponse
+	var err error
+	r, err = c.Operation.StockTransfer(ctx, &ledgerv1.StockTransferRequest{Op: base(x.StockTransfer, 0), FromWarehouseId: i.Home,
+		ToWarehouseId: i.Dacha,
+		Lines:         []*ledgerv1.StockTransferLine{{CommodityId: i.Coffee, Qty: 100}}})
 	step("stock transfer", r, err)
 	r, err = c.Operation.Sale(ctx, &ledgerv1.SaleRequest{Op: base(x.Sale, 0), WarehouseId: i.Home, CommodityId: i.Coffee, Qty: 50,
 		ToAccountId: i.Card, Amount: 12_000})
 	step("sale", r, err)
-	r, err = c.Operation.InventoryAdjust(ctx, &ledgerv1.InventoryAdjustRequest{Op: base(x.Adjust, 0), WarehouseId: i.Home, CommodityId: i.Coffee,
-		ActualQty: 590})
+	r, err = c.Operation.InventoryAdjust(ctx, &ledgerv1.InventoryAdjustRequest{Op: base(x.Adjust, 0), WarehouseId: i.Home,
+		CommodityId: i.Coffee,
+		ActualQty:   590})
 	step("inventory adjust", r, err)
-	if b.err != nil {
-		return
-	}
-	r, err = c.Transaction.Create(ctx, &ledgerv1.CreateTransactionRequest{Op: base(x.Manual, 0), Postings: []*ledgerv1.PostingInput{
+}
+
+// extraManual — ручная проводка, корректировка и сторно ручной проводки.
+func (b *builder) extraManual() {
+	c, ctx, i, x := b.c, b.ctx, &b.ids, b.t.X
+	base, step := b.extraBase, b.extraStep
+	fees := b.accountID(datatext.For(b.lang).ChartPath("EXPENSE|FEES"))
+	r, err := c.Transaction.Create(ctx, &ledgerv1.CreateTransactionRequest{Op: base(x.Manual, 0), Postings: []*ledgerv1.PostingInput{
 		{AccountId: i.Card, Qty: -20_000, Memo: x.Manual.Memos[0]}, {AccountId: i.Food, Qty: 20_000, Memo: x.Manual.Memos[1]}}})
 	step("manual", r, err)
-	adj, err := c.Transaction.Create(ctx, &ledgerv1.CreateTransactionRequest{Op: base(x.Correct, 0), Kind: "adjustment", Postings: []*ledgerv1.PostingInput{
-		{AccountId: i.Card, Qty: -5_000}, {AccountId: fees, Qty: 5_000}}})
+	adj, err := c.Transaction.Create(ctx, &ledgerv1.CreateTransactionRequest{Op: base(x.Correct, 0), Kind: "adjustment",
+		Postings: []*ledgerv1.PostingInput{
+			{AccountId: i.Card, Qty: -5_000}, {AccountId: fees, Qty: 5_000}}})
 	step("adjustment", adj, err)
 	if b.err != nil {
 		return

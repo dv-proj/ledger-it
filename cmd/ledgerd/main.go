@@ -5,7 +5,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	appversion "github.com/dv-proj/ledger-it/internal/version"
 	"log/slog"
 	"net/http"
 	"os"
@@ -16,6 +15,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/demo"
 	"github.com/dv-proj/ledger-it/internal/i18n"
 	"github.com/dv-proj/ledger-it/internal/server"
+	appversion "github.com/dv-proj/ledger-it/internal/version"
 )
 
 // version — версия сборки (internal/version, задаётся через -ldflags).
@@ -66,8 +66,8 @@ func run() error {
 	slog.Info("ledgerd started", "addr", *addr, "db", *db, "version", version)
 
 	select {
-	case err := <-errc:
-		return err
+	case lerr := <-errc:
+		return lerr
 	case <-ctx.Done():
 	}
 	slog.Info("shutting down")

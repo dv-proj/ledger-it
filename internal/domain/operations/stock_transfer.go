@@ -17,7 +17,7 @@ type StockTransferInput struct {
 	Lines  []StockTransferLine
 }
 
-// StockTransfer: inv(from): −qty / себест.; inv(to): +qty / перенос.
+// StockTransfer — inv(from): −qty / себест.; inv(to): +qty / перенос.
 func StockTransfer(_ Env, in StockTransferInput) (ledger.Draft, error) {
 	if len(in.Lines) == 0 {
 		return ledger.Draft{}, shared.Validation("lines", "at least one line is required")

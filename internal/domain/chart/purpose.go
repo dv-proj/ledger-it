@@ -84,50 +84,68 @@ type TemplatesPatch struct {
 // SetTemplates применяет изменение шаблонов с проверкой подстановок, '|' и разделителя sep.
 func (p *Purpose) SetTemplates(patch TemplatesPatch, sep shared.Separator) error {
 	next := *p
-	parse := func(field string, src *shared.TemplateText, scope TemplateScope) (*CodeTemplate, error) {
-		t, err := ParseTemplate(*src)
-		if err == nil {
-			err = t.Validate(scope, sep)
-		}
-		if e, ok := shared.AsError(err); ok {
-			return nil, e.With("field", field)
-		}
-		return &t, err
-	}
 	if patch.ClearGroup {
 		if patch.GroupCode != nil || patch.GroupName != nil {
 			return shared.Validation("clear_group_templates", "clear_group_templates conflicts with group templates")
 		}
 		next.groupCode, next.groupName = nil, nil
 	}
+	if err := next.setGroupTemplates(patch, sep); err != nil {
+		return err
+	}
+	if (next.groupCode == nil) != (next.groupName == nil) {
+		return shared.Validation("group_name_template", "group code and name templates must be set together")
+	}
+	if err := next.setItemTemplates(patch, sep); err != nil {
+		return err
+	}
+	*p = next
+	return nil
+}
+
+// parseTemplate разбирает и проверяет шаблон поля field; ошибка получает details.field.
+func parseTemplate(field string, src *shared.TemplateText, scope TemplateScope, sep shared.Separator) (*CodeTemplate, error) {
+	t, err := ParseTemplate(*src)
+	if err == nil {
+		err = t.Validate(scope, sep)
+	}
+	if e, ok := shared.AsError(err); ok {
+		return nil, e.With("field", field)
+	}
+	return &t, err
+}
+
+// setGroupTemplates применяет шаблоны группы из patch.
+func (p *Purpose) setGroupTemplates(patch TemplatesPatch, sep shared.Separator) error {
 	for _, f := range []struct {
 		field string
 		src   *shared.TemplateText
 		dst   **CodeTemplate
-		scope TemplateScope
 	}{
-		{"group_code_template", patch.GroupCode, &next.groupCode, ScopeGroup},
-		{"group_name_template", patch.GroupName, &next.groupName, ScopeGroup},
+		{"group_code_template", patch.GroupCode, &p.groupCode},
+		{"group_name_template", patch.GroupName, &p.groupName},
 	} {
 		if f.src == nil {
 			continue
 		}
-		t, err := parse(f.field, f.src, f.scope)
+		t, err := parseTemplate(f.field, f.src, ScopeGroup, sep)
 		if err != nil {
 			return err
 		}
 		*f.dst = t
 	}
-	if (next.groupCode == nil) != (next.groupName == nil) {
-		return shared.Validation("group_name_template", "group code and name templates must be set together")
-	}
+	return nil
+}
+
+// setItemTemplates применяет шаблоны объекта (листа) из patch; пустой шаблон недопустим.
+func (p *Purpose) setItemTemplates(patch TemplatesPatch, sep shared.Separator) error {
 	for _, f := range []struct {
 		field string
 		src   *shared.TemplateText
 		dst   *CodeTemplate
 	}{
-		{"item_code_template", patch.ItemCode, &next.itemCode},
-		{"item_name_template", patch.ItemName, &next.itemName},
+		{"item_code_template", patch.ItemCode, &p.itemCode},
+		{"item_name_template", patch.ItemName, &p.itemName},
 	} {
 		if f.src == nil {
 			continue
@@ -135,13 +153,12 @@ func (p *Purpose) SetTemplates(patch TemplatesPatch, sep shared.Separator) error
 		if *f.src == "" {
 			return shared.Validation(f.field, "template must not be empty")
 		}
-		t, err := parse(f.field, f.src, ScopeItem)
+		t, err := parseTemplate(f.field, f.src, ScopeItem, sep)
 		if err != nil {
 			return err
 		}
 		*f.dst = *t
 	}
-	*p = next
 	return nil
 }
 
@@ -178,7 +195,8 @@ func (p *Purpose) render(group, item TemplateData, sep shared.Separator) (Previe
 }
 
 // PreviewFor рендерит шаблоны для объекта и commodity (Settings.PreviewAccountCode).
-func PreviewFor(ctx context.Context, d Deps, kind shared.PurposeKind, id shared.PurposeID, c shared.CommodityID, sep shared.Separator) (Preview, error) {
+func PreviewFor(ctx context.Context, d Deps, kind shared.PurposeKind, id shared.PurposeID, c shared.CommodityID,
+	sep shared.Separator) (Preview, error) {
 	p, err := d.Purposes.Get(ctx, kind)
 	if err != nil {
 		return Preview{}, err
@@ -225,7 +243,7 @@ func ValidatePurpose(ctx context.Context, d Deps, a *Account) error {
 	if p.itemType != a.typ {
 		return shared.Validation("type", "group type must be "+string(p.itemType)+" for purpose "+string(p.kind))
 	}
-	if _, err := d.Subjects.Subject(ctx, p.refTable, a.purposeID); err != nil {
+	if _, err = d.Subjects.Subject(ctx, p.refTable, a.purposeID); err != nil {
 		return subjectErr(err, "purpose_id")
 	}
 	other, err := d.Accounts.FindByPurpose(ctx, a.purposeKind, a.purposeID)

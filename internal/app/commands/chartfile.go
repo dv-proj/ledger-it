@@ -44,7 +44,7 @@ func (c *ChartImporter) Import(ctx context.Context, path string) (int64, error) 
 		return 0, err
 	}
 	var n int64
-	err = c.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
+	err = c.uow.Do(ctx, func(ctx context.Context, r app.Repositories) (err error) {
 		st, err := app.RequireInit(ctx, r)
 		if err != nil {
 			return err
@@ -54,7 +54,8 @@ func (c *ChartImporter) Import(ctx context.Context, path string) (int64, error) 
 			return err
 		}
 		if len(existing) > 0 {
-			return shared.Conflict("the chart of accounts is not empty: import needs a database without accounts").With("accounts", len(existing))
+			return shared.Conflict("the chart of accounts is not empty: import needs a database without accounts").
+				With("accounts", len(existing))
 		}
 		n, err = c.importFile(ctx, r, st, &file)
 		return err
@@ -74,7 +75,7 @@ func (c *ChartImporter) importFile(ctx context.Context, r app.Repositories, st *
 		known[i], byCode[b.Code] = b.Code, b
 	}
 	sep := st.Separator()
-	if err := f.Validate(sep, known); err != nil {
+	if err = f.Validate(sep, known); err != nil {
 		return 0, err
 	}
 	nodes := f.Nodes()
@@ -82,22 +83,35 @@ func (c *ChartImporter) importFile(ctx context.Context, r app.Repositories, st *
 	if err != nil {
 		return 0, err
 	}
-	now := c.clock.Now()
 	// Проход 1 — проверки без записи: форма счёта, база для доходов/расходов/капитала, соответствие системному коду.
+	now := c.clock.Now()
 	for i, n := range nodes {
 		params[i].Separator, params[i].Now = sep, now
-		a, err := chart.NewAccount(params[i])
-		if err == nil {
-			err = baseOnly(st, a)
-		}
-		if err == nil && n.Account.SystemCode != "" {
-			err = a.MatchesSystem(byCode[shared.SystemAccountCode(n.Account.SystemCode)])
-		}
-		if err != nil {
+		if err = checkNode(st, params[i], n, byCode); err != nil {
 			return 0, atPath(err, n.Path)
 		}
 	}
-	// Проход 2 — вставка: родители раньше детей, позиция и full_code — по порядку кодов.
+	return insertNodes(ctx, r, nodes, params)
+}
+
+// checkNode проверяет узел файла без записи.
+func checkNode(st *settings.Settings, p chart.NewAccountParams, n chart.FileNode,
+	byCode map[shared.SystemAccountCode]chart.SystemBinding) error {
+	a, err := chart.NewAccount(p)
+	if err != nil {
+		return err
+	}
+	if err = baseOnly(st, a); err != nil {
+		return err
+	}
+	if n.Account.SystemCode != "" {
+		return a.MatchesSystem(byCode[shared.SystemAccountCode(n.Account.SystemCode)])
+	}
+	return nil
+}
+
+// insertNodes вставляет счета: родители раньше детей, позиция и full_code — по порядку кодов.
+func insertNodes(ctx context.Context, r app.Repositories, nodes []chart.FileNode, params []chart.NewAccountParams) (int64, error) {
 	tree := chart.NewAccountTree(r.Accounts())
 	sys := chart.NewSystemAccounts(r.Accounts(), r.SystemAccounts())
 	ids := make([]shared.AccountID, len(nodes))
@@ -106,22 +120,34 @@ func (c *ChartImporter) importFile(ctx context.Context, r app.Repositories, st *
 		if n.Parent >= 0 {
 			p.ParentID = ids[n.Parent]
 		}
-		a, err := chart.NewAccount(p)
-		if err == nil {
-			err = chart.ValidatePurpose(ctx, app.Deps(r), a)
-		}
-		if err == nil {
-			err = tree.Insert(ctx, a)
-		}
-		if err == nil && n.Account.SystemCode != "" {
-			_, err = sys.Bind(ctx, shared.SystemAccountCode(n.Account.SystemCode), a.ID())
-		}
+		id, err := insertNode(ctx, r, tree, sys, p, n)
 		if err != nil {
 			return 0, atPath(err, n.Path)
 		}
-		ids[i] = a.ID()
+		ids[i] = id
 	}
 	return int64(len(nodes)), nil
+}
+
+// insertNode создаёт счёт узла, вставляет его в дерево и привязывает системный код.
+func insertNode(ctx context.Context, r app.Repositories, tree *chart.AccountTree, sys *chart.SystemAccounts,
+	p chart.NewAccountParams, n chart.FileNode) (shared.AccountID, error) {
+	a, err := chart.NewAccount(p)
+	if err != nil {
+		return 0, err
+	}
+	if err = chart.ValidatePurpose(ctx, app.Deps(r), a); err != nil {
+		return 0, err
+	}
+	if err = tree.Insert(ctx, a); err != nil {
+		return 0, err
+	}
+	if n.Account.SystemCode != "" {
+		if _, err = sys.Bind(ctx, shared.SystemAccountCode(n.Account.SystemCode), a.ID()); err != nil {
+			return 0, err
+		}
+	}
+	return a.ID(), nil
 }
 
 // missingRef — не найденный в БД справочный объект.
@@ -131,100 +157,112 @@ type missingRef struct {
 	Code   string `json:"code"`
 }
 
+// refResolver заменяет коды справочных объектов идентификаторами (с кэшем) и собирает ненайденные.
+type refResolver struct {
+	ctx     context.Context
+	r       app.Repositories
+	cache   map[refCacheKey]int64
+	missing []missingRef
+}
+
+type refCacheKey struct{ object, code string }
+
+// fetch читает идентификатор объекта по коду (0 + NOT_FOUND, если нет).
+func (rs *refResolver) fetch(object, code string) (int64, error) {
+	switch object {
+	case "commodity":
+		v, err := rs.r.Commodities().GetByCode(rs.ctx, shared.Code(code))
+		if err != nil {
+			return 0, err
+		}
+		return int64(v.Snapshot().ID), nil
+	case "warehouse":
+		v, err := rs.r.Warehouses().GetByCode(rs.ctx, shared.Code(code))
+		if err != nil {
+			return 0, err
+		}
+		return int64(v.Snapshot().ID), nil
+	default:
+		v, err := rs.r.Counterparties().GetByCode(rs.ctx, shared.Code(code))
+		if err != nil {
+			return 0, err
+		}
+		return int64(v.Snapshot().ID), nil
+	}
+}
+
+// get возвращает идентификатор объекта по коду; пустой код → 0, ненайденный → 0 и запись в missing.
+func (rs *refResolver) get(path, field, object, code string) (int64, error) {
+	if code == "" {
+		return 0, nil
+	}
+	k := refCacheKey{object, code}
+	id, ok := rs.cache[k]
+	if !ok {
+		var err error
+		if id, err = rs.fetch(object, code); err != nil && !shared.IsNotFound(err) {
+			return 0, err
+		}
+		rs.cache[k] = id // 0 = не найден
+	}
+	if id == 0 {
+		rs.missing = append(rs.missing, missingRef{path + "." + field, object, code})
+	}
+	return id, nil
+}
+
 // resolve заменяет коды справочных объектов идентификаторами. Все отсутствующие в БД коды собираются
 // в details.missing_refs (одна ошибка VALIDATION, field = первый из них).
 func (c *ChartImporter) resolve(ctx context.Context, r app.Repositories, nodes []chart.FileNode) ([]chart.NewAccountParams, error) {
-	type key struct{ object, code string }
-	cache := map[key]int64{}
-	var missing []missingRef
-	lookup := func(path, field, object, code string, get func() (int64, error)) (int64, error) {
-		if code == "" {
-			return 0, nil
-		}
-		k := key{object, code}
-		id, ok := cache[k]
-		if !ok {
-			var err error
-			if id, err = get(); err != nil && !shared.IsNotFound(err) {
-				return 0, err
-			}
-			cache[k] = id // 0 = не найден
-		}
-		if id == 0 {
-			missing = append(missing, missingRef{path + "." + field, object, code})
-		}
-		return id, nil
-	}
-	getters := map[string]func(code string) func() (int64, error){
-		"commodity": func(code string) func() (int64, error) {
-			return func() (int64, error) {
-				v, err := r.Commodities().GetByCode(ctx, shared.Code(code))
-				if err != nil {
-					return 0, err
-				}
-				return int64(v.Snapshot().ID), nil
-			}
-		},
-		"warehouse": func(code string) func() (int64, error) {
-			return func() (int64, error) {
-				v, err := r.Warehouses().GetByCode(ctx, shared.Code(code))
-				if err != nil {
-					return 0, err
-				}
-				return int64(v.Snapshot().ID), nil
-			}
-		},
-		"counterparty": func(code string) func() (int64, error) {
-			return func() (int64, error) {
-				v, err := r.Counterparties().GetByCode(ctx, shared.Code(code))
-				if err != nil {
-					return 0, err
-				}
-				return int64(v.Snapshot().ID), nil
-			}
-		},
-	}
-	get := func(path, field, object, code string) (int64, error) {
-		return lookup(path, field, object, code, getters[object](code))
-	}
-
+	rs := &refResolver{ctx: ctx, r: r, cache: map[refCacheKey]int64{}}
 	params := make([]chart.NewAccountParams, len(nodes))
 	for i, n := range nodes {
-		a := n.Account
-		p := chart.NewAccountParams{Code: shared.Code(a.Code), Name: shared.Name(a.Name), Type: shared.AccountType(a.Type),
-			Role: shared.AccountRole(a.Role), IsGroup: a.IsGroup, PurposeKind: shared.PurposeKind(a.PurposeKind),
-			IsAuto: a.IsAuto, AutoCode: shared.Code(a.AutoCode), AutoName: shared.Name(a.AutoName),
-			OpenedOn: shared.Date(a.OpenedOn), Note: shared.Note(a.Note)}
-		var err error
-		var id int64
-		if id, err = get(n.Path, "commodity_code", "commodity", a.CommodityCode); err != nil {
+		p, err := c.resolveNode(ctx, r, rs, n)
+		if err != nil {
 			return nil, err
-		}
-		p.CommodityID = shared.CommodityID(id)
-		if id, err = get(n.Path, "warehouse_code", "warehouse", a.WarehouseCode); err != nil {
-			return nil, err
-		}
-		p.WarehouseID = shared.WarehouseID(id)
-		if id, err = get(n.Path, "counterparty_code", "counterparty", a.CounterCode); err != nil {
-			return nil, err
-		}
-		p.CounterpartyID = shared.CounterpartyID(id)
-		if a.PurposeKind != "" {
-			object, err := c.purposeObject(ctx, r, a.PurposeKind, n.Path)
-			if err != nil {
-				return nil, err
-			}
-			if id, err = get(n.Path, "purpose_code", object, a.PurposeCode); err != nil {
-				return nil, err
-			}
-			p.PurposeID = shared.PurposeID(id)
 		}
 		params[i] = p
 	}
-	if len(missing) > 0 {
-		return nil, shared.Validation(missing[0].Field, "referenced dictionary objects not found in the database").With("missing_refs", missing)
+	if len(rs.missing) > 0 {
+		return nil, shared.Validation(rs.missing[0].Field, "referenced dictionary objects not found in the database").
+			With("missing_refs", rs.missing)
 	}
 	return params, nil
+}
+
+// resolveNode строит параметры счёта узла, заменяя коды справочников идентификаторами.
+func (c *ChartImporter) resolveNode(ctx context.Context, r app.Repositories, rs *refResolver, n chart.FileNode) (chart.NewAccountParams,
+	error) {
+	a := n.Account
+	p := chart.NewAccountParams{Code: shared.Code(a.Code), Name: shared.Name(a.Name), Type: shared.AccountType(a.Type),
+		Role: shared.AccountRole(a.Role), IsGroup: a.IsGroup, PurposeKind: shared.PurposeKind(a.PurposeKind),
+		IsAuto: a.IsAuto, AutoCode: shared.Code(a.AutoCode), AutoName: shared.Name(a.AutoName),
+		OpenedOn: shared.Date(a.OpenedOn), Note: shared.Note(a.Note)}
+	var err error
+	var id int64
+	if id, err = rs.get(n.Path, "commodity_code", "commodity", a.CommodityCode); err != nil {
+		return p, err
+	}
+	p.CommodityID = shared.CommodityID(id)
+	if id, err = rs.get(n.Path, "warehouse_code", "warehouse", a.WarehouseCode); err != nil {
+		return p, err
+	}
+	p.WarehouseID = shared.WarehouseID(id)
+	if id, err = rs.get(n.Path, "counterparty_code", "counterparty", a.CounterCode); err != nil {
+		return p, err
+	}
+	p.CounterpartyID = shared.CounterpartyID(id)
+	if a.PurposeKind != "" {
+		var object string
+		if object, err = c.purposeObject(ctx, r, a.PurposeKind, n.Path); err != nil {
+			return p, err
+		}
+		if id, err = rs.get(n.Path, "purpose_code", object, a.PurposeCode); err != nil {
+			return p, err
+		}
+		p.PurposeID = shared.PurposeID(id)
+	}
+	return p, nil
 }
 
 // purposeObject возвращает справочник (warehouse/counterparty), на который указывает вид назначения.
@@ -255,7 +293,7 @@ func atPath(err error, path string) error {
 		return err
 	}
 	field, _ := e.Details["field"].(string)
-	if mapped, ok := fieldNames[field]; ok {
+	if mapped, has := fieldNames[field]; has {
 		field = mapped
 	}
 	if field == "" {

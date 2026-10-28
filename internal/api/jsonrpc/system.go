@@ -1,4 +1,4 @@
-// Пакет jsonrpc (api) — адаптеры сгенерированных серверов: proto ↔ домен, маппинг ошибок.
+// Package jsonrpc (api) — адаптеры сгенерированных серверов: proto ↔ домен, маппинг ошибок.
 package jsonrpc
 
 import (
@@ -35,7 +35,7 @@ func (s *System) Ping(context.Context, *ledgerv1.Empty) (*ledgerv1.PingResponse,
 func (s *System) Version(ctx context.Context, _ *ledgerv1.Empty) (*ledgerv1.VersionResponse, error) {
 	v, err := s.qry.SchemaVersion(ctx)
 	return call(v, err, func(v int) *ledgerv1.VersionResponse {
-		return &ledgerv1.VersionResponse{Version: s.version, SchemaVersion: int32(v)}
+		return &ledgerv1.VersionResponse{Version: s.version, SchemaVersion: int32(v)} //nolint:gosec // версия схемы мала
 	})
 }
 
@@ -91,5 +91,7 @@ func (s *System) CheckIntegrity(ctx context.Context, _ *ledgerv1.Empty) (*ledger
 // RebuildTree пересчитывает nested sets и full_code плана счетов.
 func (s *System) RebuildTree(ctx context.Context, _ *ledgerv1.Empty) (*ledgerv1.RebuildTreeResponse, error) {
 	n, err := s.cmd.RebuildTree(ctx)
-	return call(n, err, func(n int) *ledgerv1.RebuildTreeResponse { return &ledgerv1.RebuildTreeResponse{Changed: int32(n)} })
+	return call(n, err, func(n int) *ledgerv1.RebuildTreeResponse {
+		return &ledgerv1.RebuildTreeResponse{Changed: int32(n)} //nolint:gosec // число узлов мало
+	})
 }

@@ -48,8 +48,15 @@ func textsFor(lang string) texts {
 	return ru
 }
 
+// Повторяющиеся значения сценария.
+const (
+	baseCode      = "RUB"
+	moneyOnCardRU = "Деньги поступили на карту"
+	moneyOnCardEN = "Money received on the card"
+)
+
 var ru = texts{
-	BaseName: "Рубль", BaseUnit: "RUB", GramUnit: "г", PieceUnit: "шт",
+	BaseName: "Рубль", BaseUnit: baseCode, GramUnit: "г", PieceUnit: "шт",
 	USD:      named{"Доллар США", "Иностранная валюта: наличные доллары"},
 	Coffee:   named{"Кофе", "Кофе в зёрнах, учёт в граммах"},
 	Milk:     named{"Молоко", "Молоко, учёт в штуках"},
@@ -102,9 +109,9 @@ var ru = texts{
 		LoanAccrue: op{"Начисление процентов по автокредиту за месяц без платежа",
 			[]string{"Проценты отнесены на расходы", "Проценты добавлены к долгу по кредиту"}},
 		DebtCollect: op{"Иван вернул часть долга на карту",
-			[]string{"Деньги поступили на карту", "Долг Ивана уменьшился"}},
+			[]string{moneyOnCardRU, "Долг Ивана уменьшился"}},
 		DebtTake: op{"Взял в долг у Ивана на карту",
-			[]string{"Деньги поступили на карту", "Ваш долг перед Иваном"}},
+			[]string{moneyOnCardRU, "Ваш долг перед Иваном"}},
 		DebtRepay: op{"Вернул часть долга Ивану с карты",
 			[]string{"Списание с карты", "Ваш долг перед Иваном уменьшился"}},
 		DebtWriteOff: op{"Списание безнадёжной части долга Ивана",
@@ -112,7 +119,7 @@ var ru = texts{
 		StockTransfer: op{"Перемещение части кофе со склада «Дом» на дачу",
 			[]string{"Кофе списан со склада «Дом»", "Кофе поступил на склад «Дача»"}},
 		Sale: op{"Продажа части кофе соседу за наличные на карту",
-			[]string{"Кофе списан со склада", "Деньги поступили на карту", "Результат продажи"}},
+			[]string{"Кофе списан со склада", moneyOnCardRU, "Результат продажи"}},
 		Adjust: op{"Инвентаризация: фактический остаток кофе меньше учётного",
 			[]string{"Недостача кофе списана со склада", "Недостача отнесена на расходы"}},
 		Manual: op{"Ручная операция: оплата услуги с карты",
@@ -124,7 +131,7 @@ var ru = texts{
 }
 
 var en = texts{
-	BaseName: "Ruble", BaseUnit: "RUB", GramUnit: "g", PieceUnit: "pcs",
+	BaseName: "Ruble", BaseUnit: baseCode, GramUnit: "g", PieceUnit: "pcs",
 	USD:      named{"US dollar", "Foreign currency: cash dollars"},
 	Coffee:   named{"Coffee", "Coffee beans, accounted in grams"},
 	Milk:     named{"Milk", "Milk, accounted in pieces"},
@@ -177,9 +184,9 @@ var en = texts{
 		LoanAccrue: op{"Accruing monthly interest on the car loan without a payment",
 			[]string{"Interest charged to expenses", "Interest added to the loan debt"}},
 		DebtCollect: op{"Ivan repaid part of the debt to the card",
-			[]string{"Money received on the card", "Ivan's debt decreased"}},
+			[]string{moneyOnCardEN, "Ivan's debt decreased"}},
 		DebtTake: op{"Borrowed money from Ivan to the card",
-			[]string{"Money received on the card", "Your debt to Ivan"}},
+			[]string{moneyOnCardEN, "Your debt to Ivan"}},
 		DebtRepay: op{"Repaid part of the debt to Ivan from the card",
 			[]string{"Withdrawn from the card", "Your debt to Ivan decreased"}},
 		DebtWriteOff: op{"Writing off the bad part of Ivan's debt",
@@ -187,7 +194,7 @@ var en = texts{
 		StockTransfer: op{"Moving some coffee from the Home warehouse to the dacha",
 			[]string{"Coffee taken from the Home warehouse", "Coffee received at the Dacha warehouse"}},
 		Sale: op{"Selling some coffee to a neighbour, money to the card",
-			[]string{"Coffee taken from the warehouse", "Money received on the card", "Result of the sale"}},
+			[]string{"Coffee taken from the warehouse", moneyOnCardEN, "Result of the sale"}},
 		Adjust: op{"Stocktaking: actual coffee stock is below the book value",
 			[]string{"Coffee shortage written off the warehouse", "Shortage charged to expenses"}},
 		Manual: op{"Manual operation: paying for a service from the card",

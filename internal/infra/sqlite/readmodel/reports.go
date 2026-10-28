@@ -22,7 +22,8 @@ func (r Reports) Balances(ctx context.Context, f app.BalanceFilter, sep shared.S
 	if f.AsOf == 0 {
 		q = "SELECT id, full_code, depth, commodity_id, balance_qty, balance_value FROM accounts a WHERE a.is_group = 0"
 	} else {
-		q = lastSnapshot + "SELECT id, full_code, depth, commodity_id, q, v FROM (SELECT a.id, a.full_code, a.depth, a.commodity_id, " + balanceExpr("qty", "a.id") + " AS q, " +
+		q = lastSnapshot + "SELECT id, full_code, depth, commodity_id, q, v FROM (SELECT a.id, a.full_code, a.depth, a.commodity_id, " +
+			balanceExpr("qty", "a.id") + " AS q, " +
 			balanceExpr("value", "a.id") + " AS v, a.lft FROM accounts a WHERE a.is_group = 0"
 		args = append(args, sql.Named("d", int64(f.AsOf)))
 	}
@@ -58,7 +59,7 @@ func (r Reports) Balances(ctx context.Context, f app.BalanceFilter, sep shared.S
 		var id, c, qty, val int64
 		var depth int32
 		var full string
-		if err := rows.Scan(&id, &full, &depth, &c, &qty, &val); err != nil {
+		if err = rows.Scan(&id, &full, &depth, &c, &qty, &val); err != nil {
 			return nil, err
 		}
 		fc := shared.FullCode(full)
@@ -82,7 +83,7 @@ func (r Reports) AccountLedger(ctx context.Context, f app.LedgerFilter) (app.Acc
 		return res, shared.Validation("account_id", "account ledger is built for a non-group account")
 	}
 	var oq, ov int64
-	if err := r.DB.QueryRowContext(ctx, "SELECT COALESCE(SUM(qty),0), COALESCE(SUM(value),0) FROM postings WHERE account_id = ? AND date < ?",
+	if err = r.DB.QueryRowContext(ctx, "SELECT COALESCE(SUM(qty),0), COALESCE(SUM(value),0) FROM postings WHERE account_id = ? AND date < ?",
 		int64(f.AccountID), int64(f.From)).Scan(&oq, &ov); err != nil {
 		return res, err
 	}
@@ -105,7 +106,7 @@ func (r Reports) AccountLedger(ctx context.Context, f app.LedgerFilter) (app.Acc
 		var txn, pid, d, cp, q, v int64
 		var line int32
 		var op, memo, desc string
-		if err := rows.Scan(&txn, &pid, &line, &d, &op, &cp, &q, &v, &memo, &desc); err != nil {
+		if err = rows.Scan(&txn, &pid, &line, &d, &op, &cp, &q, &v, &memo, &desc); err != nil {
 			return res, err
 		}
 		if run.Qty, err = run.Qty.Add(shared.Quantity(q)); err != nil {
@@ -114,6 +115,7 @@ func (r Reports) AccountLedger(ctx context.Context, f app.LedgerFilter) (app.Acc
 		if run.Value, err = run.Value.Add(shared.Amount(v)); err != nil {
 			return res, err
 		}
+		//nolint:gosec // значение ограничено схемой БД
 		res.Rows = append(res.Rows, app.LedgerRow{TxnID: shared.TransactionID(txn), PostingID: shared.PostingID(pid), LineNo: shared.LineNo(line),
 			Date: shared.Date(d), OperationType: shared.OperationType(op), CounterpartyID: shared.CounterpartyID(cp),
 			Qty: shared.Quantity(q), Value: shared.Amount(v), Running: run, Memo: shared.Memo(memo), Description: shared.Description(desc)})

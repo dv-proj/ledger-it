@@ -10,7 +10,8 @@ const lastSnapshot = `WITH sp AS (SELECT id, date_to FROM periods WHERE status =
 
 // balanceExpr — остаток счёта на дату :d: снимок + проводки после него.
 func balanceExpr(col, acc string) string {
-	return `COALESCE((SELECT s.` + col + ` FROM balance_snapshots s WHERE s.period_id = (SELECT id FROM sp) AND s.account_id = ` + acc + `), 0) +
+	return `COALESCE((SELECT s.` + col + ` FROM balance_snapshots s WHERE s.period_id = (SELECT id FROM sp) AND ` +
+		`s.account_id = ` + acc + `), 0) +
 		COALESCE((SELECT SUM(p.` + col + `) FROM postings p WHERE p.account_id = ` + acc +
 		` AND p.date > COALESCE((SELECT date_to FROM sp), 0) AND p.date <= :d), 0)`
 }

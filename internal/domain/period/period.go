@@ -1,4 +1,4 @@
-// Пакет period — агрегат Period (периоды учёта подряд, без разрывов) и построение операции закрытия.
+// Package period — агрегат Period (периоды учёта подряд, без разрывов) и построение операции закрытия.
 package period
 
 import (
@@ -151,7 +151,7 @@ func ClosingTransaction(p *Period, base shared.CommodityID, retained shared.Acco
 		}
 	}
 	if len(ps) == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil // nil без ошибки — нечего закрывать
 	}
 	if sum != 0 {
 		ps = append(ps, ledger.Posting{AccountID: retained, CommodityID: base, Qty: shared.Quantity(sum), Value: sum, Memo: tx.ResultMemo})
@@ -209,5 +209,5 @@ func addMonths(d shared.Date, n int) shared.Date {
 	if day > last {
 		day = last
 	}
-	return shared.Date(y*10000 + m*100 + day)
+	return shared.Date(y*10000 + m*100 + day) //nolint:gosec // год ограничен ParseDate
 }

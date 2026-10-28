@@ -20,7 +20,7 @@ func NewAccountTree(repo Repository) *AccountTree { return &AccountTree{repo: re
 // parentOf загружает и проверяет будущего родителя (nil для корня).
 func (t *AccountTree) parentOf(ctx context.Context, id shared.AccountID, typ shared.AccountType) (*Account, error) {
 	if id == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil // nil без ошибки — корень, родителя нет
 	}
 	p, err := t.repo.Get(ctx, id)
 	if err != nil {
@@ -76,7 +76,7 @@ func (t *AccountTree) Insert(ctx context.Context, a *Account) error {
 		ps = &parent.set
 	}
 	pos, depth := tree.Position(ps, sibs, a.code, 0)
-	if err := t.repo.Shift(ctx, tree.InsertShift(pos)); err != nil {
+	if err = t.repo.Shift(ctx, tree.InsertShift(pos)); err != nil {
 		return err
 	}
 	a.place(a.parentID, shared.NestedSet{Left: pos, Right: pos + 1, Depth: depth}, childFullCode(parent, a.code))
@@ -150,7 +150,7 @@ func (t *AccountTree) relocate(ctx context.Context, a *Account, newParent shared
 		},
 	}
 	for _, step := range steps {
-		if err := step(); err != nil {
+		if err = step(); err != nil {
 			return err
 		}
 	}

@@ -80,13 +80,7 @@ func (f *File) Validate(sep shared.Separator, known []shared.SystemAccountCode) 
 	}
 	enums := shared.EnumValues()
 	nodes := f.Nodes()
-	type sibKey struct {
-		parent int
-		code   string
-	}
-	sibs := map[sibKey]bool{}
-	bound := map[string]string{} // системный код → путь привязанного узла
-	purposes := map[string]bool{}
+	seen := fileSeen{sibs: map[sibKey]bool{}, bound: map[string]string{}, purposes: map[string]bool{}}
 	for _, n := range nodes {
 		a, at := n.Account, func(field string) string { return n.Path + "." + field }
 		if err := validateNode(a, at, sep, enums); err != nil {
@@ -95,37 +89,60 @@ func (f *File) Validate(sep shared.Separator, known []shared.SystemAccountCode) 
 		if n.Parent >= 0 && nodes[n.Parent].Account.Type != a.Type {
 			return shared.Validation(at("type"), "type must be the same as the parent's type")
 		}
-		sk := sibKey{n.Parent, a.Code}
-		if sibs[sk] {
-			return shared.Validation(at("code"), fmt.Sprintf("duplicate code %q among siblings", a.Code))
-		}
-		sibs[sk] = true
-		if a.PurposeKind != "" {
-			pk := a.PurposeKind + "/" + a.PurposeCode
-			if purposes[pk] {
-				return shared.Validation(at("purpose_code"), "the purpose is already assigned to another account")
-			}
-			purposes[pk] = true
-		}
-		if a.SystemCode != "" {
-			if !slices.Contains(known, shared.SystemAccountCode(a.SystemCode)) {
-				return shared.Validation(at("system_code"), fmt.Sprintf("unknown system code %q", a.SystemCode))
-			}
-			if prev, dup := bound[a.SystemCode]; dup {
-				return shared.Validation(at("system_code"), fmt.Sprintf("system code %q is already bound at %s", a.SystemCode, prev))
-			}
-			bound[a.SystemCode] = n.Path
+		if err := seen.check(n, at, known); err != nil {
+			return err
 		}
 	}
 	var missing []string
 	for _, c := range known {
-		if _, ok := bound[string(c)]; !ok {
+		if _, ok := seen.bound[string(c)]; !ok {
 			missing = append(missing, string(c))
 		}
 	}
 	if len(missing) > 0 {
 		return shared.Validation("accounts", "system codes are not bound: "+strings.Join(missing, ", ")).With("missing_system_codes", missing)
 	}
+	return nil
+}
+
+// sibKey — ключ уникальности кода среди братьев.
+type sibKey struct {
+	parent int
+	code   string
+}
+
+// fileSeen — уже встреченные коды, назначения и привязки системных кодов при обходе файла.
+type fileSeen struct {
+	sibs     map[sibKey]bool
+	bound    map[string]string // системный код → путь привязанного узла
+	purposes map[string]bool
+}
+
+// check проверяет уникальность кода среди братьев, назначения и системного кода узла и запоминает их.
+func (s *fileSeen) check(n FileNode, at func(string) string, known []shared.SystemAccountCode) error {
+	a := n.Account
+	sk := sibKey{n.Parent, a.Code}
+	if s.sibs[sk] {
+		return shared.Validation(at("code"), fmt.Sprintf("duplicate code %q among siblings", a.Code))
+	}
+	s.sibs[sk] = true
+	if a.PurposeKind != "" {
+		pk := a.PurposeKind + "/" + a.PurposeCode
+		if s.purposes[pk] {
+			return shared.Validation(at("purpose_code"), "the purpose is already assigned to another account")
+		}
+		s.purposes[pk] = true
+	}
+	if a.SystemCode == "" {
+		return nil
+	}
+	if !slices.Contains(known, shared.SystemAccountCode(a.SystemCode)) {
+		return shared.Validation(at("system_code"), fmt.Sprintf("unknown system code %q", a.SystemCode))
+	}
+	if prev, dup := s.bound[a.SystemCode]; dup {
+		return shared.Validation(at("system_code"), fmt.Sprintf("system code %q is already bound at %s", a.SystemCode, prev))
+	}
+	s.bound[a.SystemCode] = n.Path
 	return nil
 }
 
@@ -155,6 +172,11 @@ func validateNode(a *FileAccount, at func(string) string, sep shared.Separator, 
 	if a.IsGroup != (a.Role == string(shared.RoleGroup)) {
 		return shared.Validation(at("role"), "role 'group' is for groups (is_group=true) only, and groups must have it")
 	}
+	return validateNodeShape(a, at, enums)
+}
+
+// validateNodeShape — проверки формы узла: дети, привязки группы/листа, назначение, автосчёт, дата открытия.
+func validateNodeShape(a *FileAccount, at func(string) string, enums map[shared.LookupTable][]string) error {
 	if a.Children == nil {
 		return shared.Validation(at("children"), "children is required (use [] for a leaf)")
 	}

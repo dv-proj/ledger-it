@@ -33,6 +33,6 @@ func run() error {
 		return err //nolint:wrapcheck // ошибка встроенной ФС, контекст не нужен
 	}
 
-	desktop.BuildDemo = demo.BuildFile
-	return desktop.Run(dist, icon) //nolint:wrapcheck // уже содержит контекст
+	desktop.BuildDemo = demo.BuildFile //nolint:reassign // внедрение построителя из composition root
+	return desktop.Run(dist, icon)     //nolint:wrapcheck // уже содержит контекст
 }

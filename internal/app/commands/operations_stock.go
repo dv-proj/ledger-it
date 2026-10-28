@@ -41,7 +41,8 @@ func inventoryAccount(ctx context.Context, r app.Repositories, o *Operations, fi
 }
 
 // expenseFor выбирает счёт расхода списания: заданный → commodity.default_expense_account_id → consumption_default_expense.
-func expenseFor(ctx context.Context, r app.Repositories, env operations.Env, id shared.AccountID, c shared.CommodityID) (operations.Account, error) {
+func expenseFor(ctx context.Context, r app.Repositories, env operations.Env, id shared.AccountID,
+	c shared.CommodityID) (operations.Account, error) {
 	if id != 0 {
 		return opAccount(ctx, r, "expense_account_id", id)
 	}
@@ -91,9 +92,9 @@ func payValue(ctx context.Context, r app.Repositories, env operations.Env, pay o
 	}
 	decrease := b.Qty > 0 || (b.Qty == 0 && pay.Type == shared.TypeAsset)
 	if decrease {
-		neg, err := amount.Neg()
-		if err != nil {
-			return 0, false, err
+		neg, nerr := amount.Neg()
+		if nerr != nil {
+			return 0, false, nerr
 		}
 		v, err = ledger.AverageCost(b, neg)
 		if err != nil {
@@ -118,29 +119,9 @@ func (o *Operations) Purchase(ctx context.Context, c PurchaseCmd) (ledger.Result
 		}
 		in := operations.PurchaseInput{Header: c.Header, Pay: pay, PayAmount: c.PayAmount}
 		for _, l := range c.Lines {
-			pl := operations.PurchaseLine{Amount: l.Amount, ConsumeNow: l.ConsumeNow, Memo: l.Memo, Qty: l.Qty,
-				IsGoods: l.CommodityID != 0 || l.Target != 0}
-			if !pl.IsGoods && l.Qty != 0 {
-				return result(ledger.Draft{}, shared.Validation("lines.commodity_id", "commodity_id or target_account_id is required for goods"))
-			}
-			if pl.IsGoods {
-				if pl.Target, err = inventoryAccount(ctx, r, o, "lines.target_account_id", l.Target, l.Warehouse, l.CommodityID, true); err != nil {
-					return result(ledger.Draft{}, err)
-				}
-				if l.CommodityID != 0 && pl.Target.CommodityID != l.CommodityID {
-					return result(ledger.Draft{}, shared.NewError(shared.NameCommodityMismatch, "target account has another commodity").
-						With("field", "lines.target_account_id"))
-				}
-			}
-			if !pl.IsGoods || l.ConsumeNow {
-				if pl.IsGoods {
-					pl.Expense, err = expenseFor(ctx, r, env, l.Expense, pl.Target.CommodityID)
-				} else {
-					pl.Expense, err = opAccount(ctx, r, "lines.expense_account_id", l.Expense)
-				}
-				if err != nil {
-					return result(ledger.Draft{}, err)
-				}
+			var pl operations.PurchaseLine
+			if pl, err = o.purchaseLine(ctx, r, env, l); err != nil {
+				return result(ledger.Draft{}, err)
 			}
 			in.Lines = append(in.Lines, pl)
 		}
@@ -150,6 +131,46 @@ func (o *Operations) Purchase(ctx context.Context, c PurchaseCmd) (ledger.Result
 		}
 		return result(operations.Purchase(env, in))
 	})
+}
+
+// purchaseLine строит строку покупки: счёт запасов для товара и счёт расхода, если купленное сразу расходуется.
+func (o *Operations) purchaseLine(ctx context.Context, r app.Repositories, env operations.Env,
+	l PurchaseLineCmd) (operations.PurchaseLine, error) {
+	pl := operations.PurchaseLine{Amount: l.Amount, ConsumeNow: l.ConsumeNow, Memo: l.Memo, Qty: l.Qty,
+		IsGoods: l.CommodityID != 0 || l.Target != 0}
+	if !pl.IsGoods && l.Qty != 0 {
+		return pl, shared.Validation("lines.commodity_id", "commodity_id or target_account_id is required for goods")
+	}
+	var err error
+	if pl.IsGoods {
+		if pl.Target, err = o.goodsTarget(ctx, r, l); err != nil {
+			return pl, err
+		}
+	}
+	if !pl.IsGoods || l.ConsumeNow {
+		if pl.IsGoods {
+			pl.Expense, err = expenseFor(ctx, r, env, l.Expense, pl.Target.CommodityID)
+		} else {
+			pl.Expense, err = opAccount(ctx, r, "lines.expense_account_id", l.Expense)
+		}
+		if err != nil {
+			return pl, err
+		}
+	}
+	return pl, nil
+}
+
+// goodsTarget возвращает счёт запасов строки покупки (создаёт при необходимости) и проверяет его commodity.
+func (o *Operations) goodsTarget(ctx context.Context, r app.Repositories, l PurchaseLineCmd) (operations.Account, error) {
+	t, err := inventoryAccount(ctx, r, o, "lines.target_account_id", l.Target, l.Warehouse, l.CommodityID, true)
+	if err != nil {
+		return t, err
+	}
+	if l.CommodityID != 0 && t.CommodityID != l.CommodityID {
+		return t, shared.NewError(shared.NameCommodityMismatch, "target account has another commodity").
+			With("field", "lines.target_account_id")
+	}
+	return t, nil
 }
 
 // ConsumeLineCmd — строка списания.
@@ -170,7 +191,8 @@ type ConsumeCmd struct {
 }
 
 // availableQty — остаток счёта на дату за вычетом уже списанного в этой операции (used).
-func availableQty(ctx context.Context, r app.Repositories, a operations.Account, d shared.Date, used map[shared.AccountID]shared.Quantity) (shared.Quantity, error) {
+func availableQty(ctx context.Context, r app.Repositories, a operations.Account, d shared.Date,
+	used map[shared.AccountID]shared.Quantity) (shared.Quantity, error) {
 	b, err := r.Balances().BalanceAt(ctx, a.ID, d)
 	if err != nil {
 		return 0, err
@@ -188,30 +210,53 @@ func (o *Operations) Consume(ctx context.Context, c ConsumeCmd) (ledger.Result, 
 		in := operations.ConsumeInput{Header: c.Header}
 		used := map[shared.AccountID]shared.Quantity{}
 		for _, l := range c.Lines {
-			inv, err := inventoryAccount(ctx, r, o, "lines.account_id", l.Account, l.Warehouse, l.Commodity, false)
+			cl, err := o.consumeLine(ctx, r, env, c.Header.Date, used, l)
 			if err != nil {
 				return result(ledger.Draft{}, err)
 			}
-			qty := l.Qty
-			if l.All {
-				if qty, err = availableQty(ctx, r, inv, c.Header.Date, used); err != nil {
-					return result(ledger.Draft{}, err)
-				}
-				if qty <= 0 {
-					return result(ledger.Draft{}, nothingLeft(inv))
-				}
-			}
-			if used[inv.ID], err = used[inv.ID].Add(qty); err != nil {
-				return result(ledger.Draft{}, err)
-			}
-			exp, err := expenseFor(ctx, r, env, l.Expense, inv.CommodityID)
-			if err != nil {
-				return result(ledger.Draft{}, err)
-			}
-			in.Lines = append(in.Lines, operations.ConsumeLine{Inventory: inv, Qty: qty, Expense: exp, Memo: l.Memo})
+			in.Lines = append(in.Lines, cl)
 		}
 		return result(operations.Consume(env, in))
 	})
+}
+
+// consumeLine строит строку списания; used накапливает уже списанное в операции.
+func (o *Operations) consumeLine(ctx context.Context, r app.Repositories, env operations.Env, d shared.Date,
+	used map[shared.AccountID]shared.Quantity, l ConsumeLineCmd) (operations.ConsumeLine, error) {
+	inv, err := inventoryAccount(ctx, r, o, "lines.account_id", l.Account, l.Warehouse, l.Commodity, false)
+	if err != nil {
+		return operations.ConsumeLine{}, err
+	}
+	qty, err := takeQty(ctx, r, inv, d, used, l.Qty, l.All)
+	if err != nil {
+		return operations.ConsumeLine{}, err
+	}
+	exp, err := expenseFor(ctx, r, env, l.Expense, inv.CommodityID)
+	if err != nil {
+		return operations.ConsumeLine{}, err
+	}
+	return operations.ConsumeLine{Inventory: inv, Qty: qty, Expense: exp, Memo: l.Memo}, nil
+}
+
+// takeQty определяет количество строки (all = весь остаток) и добавляет его к used.
+func takeQty(ctx context.Context, r app.Repositories, inv operations.Account, d shared.Date,
+	used map[shared.AccountID]shared.Quantity, q shared.Quantity, all bool) (shared.Quantity, error) {
+	qty := q
+	if all {
+		var err error
+		if qty, err = availableQty(ctx, r, inv, d, used); err != nil {
+			return 0, err
+		}
+		if qty <= 0 {
+			return 0, nothingLeft(inv)
+		}
+	}
+	sum, err := used[inv.ID].Add(qty)
+	if err != nil {
+		return 0, err
+	}
+	used[inv.ID] = sum
+	return qty, nil
 }
 
 // StockTransferLineCmd — строка перемещения.
@@ -237,33 +282,35 @@ func (o *Operations) StockTransfer(ctx context.Context, c StockTransferCmd) (led
 		in := operations.StockTransferInput{Header: c.Header}
 		used := map[shared.AccountID]shared.Quantity{}
 		for _, l := range c.Lines {
-			from, err := inventoryAccount(ctx, r, o, "lines.commodity_id", 0, c.From, l.Commodity, false)
-			if shared.IsNotFound(err) {
-				err = nothingLeft(operations.Account{})
-			}
+			tl, err := o.transferLine(ctx, r, c, used, l)
 			if err != nil {
 				return result(ledger.Draft{}, err)
 			}
-			qty := l.Qty
-			if l.All {
-				if qty, err = availableQty(ctx, r, from, c.Header.Date, used); err != nil {
-					return result(ledger.Draft{}, err)
-				}
-				if qty <= 0 {
-					return result(ledger.Draft{}, nothingLeft(from))
-				}
-			}
-			if used[from.ID], err = used[from.ID].Add(qty); err != nil {
-				return result(ledger.Draft{}, err)
-			}
-			to, err := inventoryAccount(ctx, r, o, "lines.commodity_id", 0, c.To, l.Commodity, true)
-			if err != nil {
-				return result(ledger.Draft{}, err)
-			}
-			in.Lines = append(in.Lines, operations.StockTransferLine{From: from, To: to, Qty: qty})
+			in.Lines = append(in.Lines, tl)
 		}
 		return result(operations.StockTransfer(env, in))
 	})
+}
+
+// transferLine строит строку перемещения; used накапливает уже перемещённое в операции.
+func (o *Operations) transferLine(ctx context.Context, r app.Repositories, c StockTransferCmd,
+	used map[shared.AccountID]shared.Quantity, l StockTransferLineCmd) (operations.StockTransferLine, error) {
+	from, err := inventoryAccount(ctx, r, o, "lines.commodity_id", 0, c.From, l.Commodity, false)
+	if shared.IsNotFound(err) {
+		err = nothingLeft(operations.Account{})
+	}
+	if err != nil {
+		return operations.StockTransferLine{}, err
+	}
+	qty, err := takeQty(ctx, r, from, c.Header.Date, used, l.Qty, l.All)
+	if err != nil {
+		return operations.StockTransferLine{}, err
+	}
+	to, err := inventoryAccount(ctx, r, o, "lines.commodity_id", 0, c.To, l.Commodity, true)
+	if err != nil {
+		return operations.StockTransferLine{}, err
+	}
+	return operations.StockTransferLine{From: from, To: to, Qty: qty}, nil
 }
 
 // SaleCmd — продажа имущества.

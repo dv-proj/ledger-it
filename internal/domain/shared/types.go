@@ -1,7 +1,7 @@
 package shared
 
 type (
-	// Идентификаторы.
+	// AccountID и далее — идентификаторы.
 	AccountID      int64
 	CommodityID    int64
 	CounterpartyID int64
@@ -24,7 +24,7 @@ type (
 	// LineNo — номер строки операции.
 	LineNo int32
 
-	// Тексты.
+	// Name и далее — тексты.
 	Name           string
 	Description    string
 	Memo           string
@@ -41,7 +41,7 @@ type (
 	// OperationParams — исходные параметры документа (непрозрачный JSON адаптера API) для правки черновика.
 	OperationParams string
 
-	// Перечисления (значения = ключи справочных таблиц).
+	// AccountType и далее — перечисления (значения = ключи справочных таблиц).
 	AccountType       string
 	AccountRole       string
 	CommodityKind     string

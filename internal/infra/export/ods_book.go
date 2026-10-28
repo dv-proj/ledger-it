@@ -67,12 +67,12 @@ func newBook(tr Translate, limit int, info dx.Info, d dx.Dictionaries) *book {
 		b.opsValid[k] = validName(l.dict, l.field)
 		if l.name != "" {
 			b.opsLinks[idx(l.name)] = &lookup{keyCol: colLetters(k), keyRange: rangeName(l.dict, l.field),
-				nameRange: rangeName(l.dict, "name")}
+				nameRange: rangeName(l.dict, colName)}
 		}
 	}
 	// вид контрагента — через контрагента: kind_id по коду, затем имя вида по kind_id
-	b.opsLinks[idx("counterparty_kind_name")] = &lookup{keyRange: rangeName(dCpKinds, "id"), nameRange: rangeName(dCpKinds, "name"),
-		via: &lookup{keyCol: colLetters(idx("counterparty_code")), keyRange: rangeName(dCounterparties, "code"),
+	b.opsLinks[idx("counterparty_kind_name")] = &lookup{keyRange: rangeName(dCpKinds, "id"), nameRange: rangeName(dCpKinds, colName),
+		via: &lookup{keyCol: colLetters(idx(colCpCode)), keyRange: rangeName(dCounterparties, colCode),
 			nameRange: rangeName(dCounterparties, "kind_id")}}
 	return b
 }
@@ -164,12 +164,14 @@ func (b *book) styles(x *xw) {
 		x.raw(`<style:style style:name="co` + strconv.Itoa(t) + `" style:family="table-column">` +
 			`<style:table-column-properties fo:break-before="auto" style:column-width="` + w + `"/></style:style>`)
 	}
-	x.raw(`<style:style style:name="ta1" style:family="table"><style:table-properties table:display="true" style:writing-mode="lr-tb"/></style:style>`)
+	x.raw(`<style:style style:name="ta1" style:family="table"><style:table-properties table:display="true" ` +
+		`style:writing-mode="lr-tb"/></style:style>`)
 	for _, s := range b.scales {
 		n := strconv.Itoa(int(s))
 		x.raw(`<number:number-style style:name="N` + n + `"><number:number number:decimal-places="` + n +
 			`" number:min-integer-digits="1"/></number:number-style>`)
-		x.raw(`<style:style style:name="` + styleNumPref + n + `" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="N` + n + `"/>`)
+		x.raw(`<style:style style:name="` + styleNumPref + n + `" style:family="table-cell" style:parent-style-name="Default" ` +
+			`style:data-style-name="N` + n + `"/>`)
 	}
 	const ymd = `<number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/>` +
 		`<number:text>-</number:text><number:day number:style="long"/>`
@@ -178,9 +180,12 @@ func (b *book) styles(x *xw) {
 		`<number:text>:</number:text><number:minutes number:style="long"/><number:text>:</number:text>` +
 		`<number:seconds number:style="long"/></number:date-style>`)
 	x.raw(`<number:boolean-style style:name="NB"><number:boolean/></number:boolean-style>`)
-	x.raw(`<style:style style:name="` + styleDate + `" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="ND"/>`)
-	x.raw(`<style:style style:name="` + styleDateTime + `" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="NDT"/>`)
-	x.raw(`<style:style style:name="` + styleBool + `" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="NB"/>`)
+	x.raw(`<style:style style:name="` + styleDate + `" style:family="table-cell" style:parent-style-name="Default" ` +
+		`style:data-style-name="ND"/>`)
+	x.raw(`<style:style style:name="` + styleDateTime + `" style:family="table-cell" style:parent-style-name="Default" ` +
+		`style:data-style-name="NDT"/>`)
+	x.raw(`<style:style style:name="` + styleBool + `" style:family="table-cell" style:parent-style-name="Default" ` +
+		`style:data-style-name="NB"/>`)
 	x.raw(`<style:style style:name="` + styleHead + `" style:family="table-cell" style:parent-style-name="Default">` +
 		`<style:table-cell-properties fo:background-color="#e6e6e6"/><style:text-properties fo:font-weight="bold"/></style:style>`)
 	x.raw(`<style:style style:name="` + styleFormula + `" style:family="table-cell" style:parent-style-name="Default">` +
@@ -255,8 +260,8 @@ func (b *book) infoSheet(x *xw) {
 		{"schema_version", intCell(int64(i.SchemaVersion))},
 		{"export_format_version", intCell(int64(i.FormatVersion))},
 		{"exported_at", dateTimeCell(i.ExportedAt)},
-		{"date_from", dateCell(i.DateFrom)},
-		{"date_to", dateCell(i.DateTo)},
+		{colDateFrom, dateCell(i.DateFrom)},
+		{colDateTo, dateCell(i.DateTo)},
 		{"language", strCell(string(i.Language))},
 		{"base_commodity_code", strCell(string(i.BaseCommodityCode))},
 	}
@@ -283,9 +288,9 @@ func (b *book) opsSheets(ctx context.Context, x *xw, src dx.Source) error {
 		closeSheet  = func() { b.closeTable(x, name, rows, len(Columns), true) }
 		writePosted = func() { rows++; writeRow(x, r, rows, b.opsValid, b.opsLinks) }
 	)
-	for t, err := range src.Transactions(ctx) {
-		if err != nil {
-			return err
+	for t, terr := range src.Transactions(ctx) {
+		if terr != nil {
+			return terr
 		}
 		if err := ctx.Err(); err != nil {
 			return err
@@ -447,5 +452,6 @@ func (b *book) settings(x *xw) {
 		x.esc(b.sheets[0].name)
 		x.raw(`</config:config-item>`)
 	}
-	x.raw(`</config:config-item-map-entry></config:config-item-map-indexed></config:config-item-set></office:settings></office:document-settings>`)
+	x.raw(`</config:config-item-map-entry></config:config-item-map-indexed>` +
+		`</config:config-item-set></office:settings></office:document-settings>`)
 }

@@ -42,10 +42,10 @@ func (s *SystemAccounts) Bind(ctx context.Context, code shared.SystemAccountCode
 		}
 		return SystemBinding{}, err
 	}
-	if err := a.MatchesSystem(b); err != nil {
+	if err = a.MatchesSystem(b); err != nil {
 		return SystemBinding{}, err
 	}
-	if err := s.repo.Bind(ctx, code, id); err != nil {
+	if err = s.repo.Bind(ctx, code, id); err != nil {
 		return SystemBinding{}, err
 	}
 	b.AccountID = id

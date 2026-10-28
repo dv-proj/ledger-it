@@ -1,2 +1,2 @@
-// Пакет pricing — Price и PriceBook (курс/цена на дату).
+// Package pricing — Price и PriceBook (курс/цена на дату).
 package pricing

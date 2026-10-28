@@ -48,51 +48,24 @@ func (s *System) Init(ctx context.Context, c InitCmd) (*settings.Settings, error
 		lang := shared.NormalizeLanguage(c.Language)
 		txt := datatext.For(string(lang))
 		// справочники и настройки заполняются здесь, а не миграциями; названия — на языке данных БД
-		if err := r.Seeder().Seed(ctx, txt); err != nil {
+		if st, err = seedAndLoad(ctx, r, txt); err != nil {
 			return err
 		}
-		if st, err = r.Settings().Load(ctx); err != nil {
+		if err = applyInitSettings(st, c, lang); err != nil {
 			return err
 		}
-		if err := st.SetLanguage(lang); err != nil {
-			return err
-		}
-		if c.Separator != "" {
-			if _, err := st.Set(shared.SettingAccountSeparator, shared.SettingValue(c.Separator)); err != nil {
-				return err
-			}
-		}
-		for k, v := range map[shared.SettingKey]shared.SettingValue{
-			shared.SettingDateFormat: c.DateFormat, shared.SettingTimeFormat: c.TimeFormat,
-		} {
-			if v == "" {
-				continue
-			}
-			if _, err := st.Set(k, v); err != nil {
-				return err
-			}
-		}
-		unit := c.BaseUnit
-		if unit == "" {
-			unit = shared.Unit(c.BaseCode)
-		}
-		base, err := catalog.NewCommodity(catalog.NewCommodityParams{Code: c.BaseCode, Name: c.BaseName,
-			Kind: shared.CommodityCurrency, Unit: unit, Scale: c.BaseScale, Note: shared.Note(txt.BaseNote), Now: now})
+		id, err := insertBaseCommodity(ctx, r, c, txt, now)
 		if err != nil {
 			return err
 		}
-		id, err := r.Commodities().Insert(ctx, base)
-		if err != nil {
+		if err = st.Initialize(id, now); err != nil {
 			return err
 		}
-		if err := st.Initialize(id, now); err != nil {
-			return err
-		}
-		if err := r.Settings().Save(ctx, st, now); err != nil {
+		if err = r.Settings().Save(ctx, st, now); err != nil {
 			return err
 		}
 		if c.CreateDefaultChart {
-			if err := createDefaultChart(ctx, r, id, st.Separator(), now, txt); err != nil {
+			if err = createDefaultChart(ctx, r, id, st.Separator(), now, txt); err != nil {
 				return err
 			}
 		}
@@ -100,6 +73,52 @@ func (s *System) Init(ctx context.Context, c InitCmd) (*settings.Settings, error
 		return err
 	})
 	return res, err
+}
+
+// seedAndLoad заполняет справочники и настройки на языке данных и перечитывает настройки.
+func seedAndLoad(ctx context.Context, r app.Repositories, txt datatext.Set) (*settings.Settings, error) {
+	if err := r.Seeder().Seed(ctx, txt); err != nil {
+		return nil, err
+	}
+	return r.Settings().Load(ctx)
+}
+
+// applyInitSettings задаёт язык данных, разделитель кодов и форматы даты и времени.
+func applyInitSettings(st *settings.Settings, c InitCmd, lang shared.DataLanguage) error {
+	if err := st.SetLanguage(lang); err != nil {
+		return err
+	}
+	if c.Separator != "" {
+		if _, err := st.Set(shared.SettingAccountSeparator, shared.SettingValue(c.Separator)); err != nil {
+			return err
+		}
+	}
+	for k, v := range map[shared.SettingKey]shared.SettingValue{
+		shared.SettingDateFormat: c.DateFormat, shared.SettingTimeFormat: c.TimeFormat,
+	} {
+		if v == "" {
+			continue
+		}
+		if _, err := st.Set(k, v); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// insertBaseCommodity создаёт базовую валюту.
+func insertBaseCommodity(ctx context.Context, r app.Repositories, c InitCmd, txt datatext.Set,
+	now shared.DateTime) (shared.CommodityID, error) {
+	unit := c.BaseUnit
+	if unit == "" {
+		unit = shared.Unit(c.BaseCode)
+	}
+	base, err := catalog.NewCommodity(catalog.NewCommodityParams{Code: c.BaseCode, Name: c.BaseName,
+		Kind: shared.CommodityCurrency, Unit: unit, Scale: c.BaseScale, Note: shared.Note(txt.BaseNote), Now: now})
+	if err != nil {
+		return 0, err
+	}
+	return r.Commodities().Insert(ctx, base)
 }
 
 // RebuildTree пересчитывает lft/rgt/depth/full_code плана счетов; возвращает число изменённых счетов.

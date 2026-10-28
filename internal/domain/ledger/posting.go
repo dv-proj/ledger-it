@@ -88,7 +88,7 @@ func (s *PostingService) Post(ctx context.Context, r Repositories, d Draft, dryR
 	if err != nil {
 		return Result{}, err
 	}
-	if err := s.store(ctx, r, t, old, dryRun); err != nil {
+	if err = s.store(ctx, r, t, old, dryRun); err != nil {
 		return Result{}, err
 	}
 	return Result{Transaction: t, Warnings: warns}, nil
@@ -108,7 +108,7 @@ func (s *PostingService) SaveDraft(ctx context.Context, r Repositories, d Draft,
 	if err != nil {
 		return Result{}, err
 	}
-	if err := s.store(ctx, r, t, old, dryRun); err != nil {
+	if err = s.store(ctx, r, t, old, dryRun); err != nil {
 		return Result{}, err
 	}
 	return Result{Transaction: t}, nil
@@ -136,7 +136,7 @@ func (s *PostingService) header(d Draft) Header {
 // draft загружает заменяемый черновик (nil — новая операция).
 func (s *PostingService) draft(ctx context.Context, r Repositories, d Draft) (*Transaction, error) {
 	if d.DraftID == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil // nil без ошибки — новая операция, заменяемого черновика нет
 	}
 	old, err := r.Transactions.Get(ctx, d.DraftID)
 	if err != nil {
@@ -226,7 +226,31 @@ func (v *valuation) run(ctx context.Context) ([]Posting, error) {
 func (v *valuation) postings(ctx context.Context) ([]Posting, error) {
 	n := len(v.d.Lines)
 	lines := slices.Clone(v.d.Lines)
-	vals := make([]*shared.Amount, n)
+	decrease, err := v.classify(ctx, lines)
+	if err != nil {
+		return nil, err
+	}
+	vals, err := v.resolve(ctx, lines, decrease)
+	if err != nil {
+		return nil, err
+	}
+	ps, sum, err := v.build(lines, vals)
+	if err != nil {
+		return nil, err
+	}
+	if sum == 0 {
+		return ps, nil
+	}
+	bl, err := v.balancing(ctx, sum, n+1)
+	if err != nil {
+		return nil, err
+	}
+	return append(ps, bl), nil
+}
+
+// classify проверяет ссылки переноса и отмечает строки-уменьшения позиции не в базовой валюте.
+func (v *valuation) classify(ctx context.Context, lines []Line) ([]bool, error) {
+	n := len(lines)
 	decrease := make([]bool, n)
 	running := map[shared.AccountID]shared.Quantity{} // остаток до текущей строки (по qty)
 	for i, l := range lines {
@@ -234,7 +258,7 @@ func (v *valuation) postings(ctx context.Context) ([]Posting, error) {
 		if err != nil {
 			return nil, err
 		}
-		if l.CarryFromLine < 0 || int(l.CarryFromLine) > n || int(l.CarryFromLine) == i+1 {
+		if badCarry(l, i, n) {
 			return nil, shared.Validation("carry_from_line", "carry refers to a missing line").With("line_no", i+1)
 		}
 		if a.CommodityID() == v.s.base {
@@ -248,19 +272,34 @@ func (v *valuation) postings(ctx context.Context) ([]Posting, error) {
 		if !ok {
 			q = b.Qty
 		}
-		// уменьшение: знак против остатка; при нулевом остатке — против нормальной стороны счёта (актив в минус,
-		// обязательство в плюс), что даст INSUFFICIENT_QTY
-		against := (a.Type() == shared.TypeAsset && l.Qty < 0) || (a.Type() == shared.TypeLiability && l.Qty > 0)
-		decrease[i] = l.Qty != 0 && ((q != 0 && (l.Qty < 0) != (q < 0)) || (q == 0 && against))
+		decrease[i] = isDecrease(a, l.Qty, q)
 		if decrease[i] && (l.Value != nil || l.CarryFromLine > 0) {
-			return nil, shared.Validation("value", "a decreasing line is valued at average cost: value and carry are not allowed").With("line_no", i+1)
+			return nil, shared.Validation("value", "a decreasing line is valued at average cost: value and carry are not allowed").
+				With("line_no", i+1)
 		}
 		if running[a.ID()], err = q.Add(l.Qty); err != nil {
 			return nil, err
 		}
 	}
-	// разрешение строк: уменьшения ждут все предыдущие строки своего счёта, переносы — строку-источник
-	for left := n; left > 0; {
+	return decrease, nil
+}
+
+// badCarry — строка i (с 0) из n ссылается на несуществующую строку или на себя.
+func badCarry(l Line, i, n int) bool {
+	return l.CarryFromLine < 0 || int(l.CarryFromLine) > n || int(l.CarryFromLine) == i+1
+}
+
+// isDecrease — строка с изменением qty уменьшает позицию счёта a с остатком q: знак против остатка; при нулевом остатке —
+// против нормальной стороны счёта (актив в минус, обязательство в плюс), что даст INSUFFICIENT_QTY.
+func isDecrease(a *chart.Account, qty, q shared.Quantity) bool {
+	against := (a.Type() == shared.TypeAsset && qty < 0) || (a.Type() == shared.TypeLiability && qty > 0)
+	return qty != 0 && ((q != 0 && (qty < 0) != (q < 0)) || (q == 0 && against))
+}
+
+// resolve разрешает оценки строк: уменьшения ждут все предыдущие строки своего счёта, переносы — строку-источник.
+func (v *valuation) resolve(ctx context.Context, lines []Line, decrease []bool) ([]*shared.Amount, error) {
+	vals := make([]*shared.Amount, len(lines))
+	for left := len(lines); left > 0; {
 		progress := false
 		for i := range lines {
 			if vals[i] != nil {
@@ -278,7 +317,12 @@ func (v *valuation) postings(ctx context.Context) ([]Posting, error) {
 			return nil, shared.Validation("carry_from_line", "carry chain cannot be resolved")
 		}
 	}
-	ps := make([]Posting, n)
+	return vals, nil
+}
+
+// build собирает проводки по строкам и оценкам; возвращает также сумму оценок.
+func (v *valuation) build(lines []Line, vals []*shared.Amount) ([]Posting, shared.Amount, error) {
+	ps := make([]Posting, len(lines))
 	var sum shared.Amount
 	for i, l := range lines {
 		a := v.accs[l.AccountID]
@@ -290,70 +334,75 @@ func (v *valuation) postings(ctx context.Context) ([]Posting, error) {
 			CounterpartyID: l.CounterpartyID, Memo: l.Memo}
 		var err error
 		if sum, err = sum.Add(*vals[i]); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
-	if sum == 0 {
-		return ps, nil
+	return ps, sum, nil
+}
+
+// carryValue — оценка строки l переносом стоимости (−value строки-источника); ok = false — источник не вычислен.
+func carryValue(l Line, vals []*shared.Amount) (shared.Amount, bool, error) {
+	src := vals[l.CarryFromLine-1]
+	if src == nil {
+		return 0, false, nil
 	}
-	bl, err := v.balancing(ctx, sum, n+1)
-	if err != nil {
-		return nil, err
+	n, err := src.Neg()
+	return n, err == nil, err
+}
+
+// baseValue — оценка строки счёта в базовой валюте.
+func baseValue(i int, l Line, vals []*shared.Amount) (shared.Amount, bool, error) {
+	switch {
+	case l.Qty != 0:
+		if l.Value != nil && *l.Value != shared.AmountOfBase(l.Qty) {
+			return 0, false, shared.Validation("value", "qty must equal value in the base currency").With("line_no", i+1)
+		}
+		return shared.AmountOfBase(l.Qty), true, nil
+	case l.Value != nil:
+		return *l.Value, true, nil
+	case l.CarryFromLine > 0:
+		return carryValue(l, vals)
 	}
-	return append(ps, bl), nil
+	return 0, true, nil
+}
+
+// decreaseValue — оценка уменьшения по средней себестоимости остатка на дату с учётом предыдущих строк этого счёта.
+func (v *valuation) decreaseValue(i int, lines []Line, vals []*shared.Amount) (shared.Amount, bool, error) {
+	l := lines[i]
+	b := v.start[l.AccountID]
+	for j := range i {
+		if lines[j].AccountID != l.AccountID {
+			continue
+		}
+		if vals[j] == nil {
+			return 0, false, nil
+		}
+		var err error
+		if b.Qty, err = b.Qty.Add(lines[j].Qty); err != nil {
+			return 0, false, err
+		}
+		if b.Value, err = b.Value.Add(*vals[j]); err != nil {
+			return 0, false, err
+		}
+	}
+	return averageCost(b, l.Qty, i+1)
 }
 
 // value вычисляет оценку строки i; ok = false — зависимость ещё не вычислена.
 func (v *valuation) value(ctx context.Context, i int, lines []Line, vals []*shared.Amount, decrease bool) (shared.Amount, bool, error) {
 	l := lines[i]
 	a := v.accs[l.AccountID]
-	carry := func() (shared.Amount, bool, error) {
-		src := vals[l.CarryFromLine-1]
-		if src == nil {
-			return 0, false, nil
-		}
-		n, err := src.Neg()
-		return n, err == nil, err
-	}
 	if a.CommodityID() == v.s.base {
-		switch {
-		case l.Qty != 0:
-			if l.Value != nil && *l.Value != shared.AmountOfBase(l.Qty) {
-				return 0, false, shared.Validation("value", "qty must equal value in the base currency").With("line_no", i+1)
-			}
-			return shared.AmountOfBase(l.Qty), true, nil
-		case l.Value != nil:
-			return *l.Value, true, nil
-		case l.CarryFromLine > 0:
-			return carry()
-		}
-		return 0, true, nil
+		return baseValue(i, l, vals)
 	}
 	if decrease {
-		// средняя себестоимость по остатку на дату с учётом предыдущих строк этого счёта
-		b := v.start[a.ID()]
-		for j := 0; j < i; j++ {
-			if lines[j].AccountID != a.ID() {
-				continue
-			}
-			if vals[j] == nil {
-				return 0, false, nil
-			}
-			var err error
-			if b.Qty, err = b.Qty.Add(lines[j].Qty); err != nil {
-				return 0, false, err
-			}
-			if b.Value, err = b.Value.Add(*vals[j]); err != nil {
-				return 0, false, err
-			}
-		}
-		return averageCost(b, l.Qty, i+1)
+		return v.decreaseValue(i, lines, vals)
 	}
 	switch {
 	case l.Value != nil:
 		return *l.Value, true, nil
 	case l.CarryFromLine > 0:
-		return carry()
+		return carryValue(l, vals)
 	}
 	p, err := v.r.Prices.Latest(ctx, a.CommodityID(), v.d.Date)
 	if err != nil {
@@ -374,7 +423,8 @@ func averageCost(b Balance, qty shared.Quantity, line int) (shared.Amount, bool,
 		return 0, false, shared.NewError(shared.NameInsufficientQty, "write-off %d exceeds the balance %d", -qty, b.Qty).
 			With("line_no", line).With("balance_qty", int64(b.Qty))
 	case nq == b.Qty:
-		v, err := b.Value.Neg()
+		var v shared.Amount
+		v, err = b.Value.Neg()
 		return v, err == nil, err
 	}
 	v, err := shared.MulDiv(b.Value, qty, b.Qty)
@@ -435,26 +485,44 @@ func (v *valuation) warnings(ctx context.Context, ps []Posting) ([]shared.Warnin
 		outflow[p.AccountID] = outflow[p.AccountID] || p.Qty < 0
 	}
 	for _, id := range order {
-		a := v.accs[id]
-		if a.CommodityID() != v.s.base {
-			debit := a.Type() == shared.TypeAsset || a.Type() == shared.TypeExpense
-			later, err := v.r.Balances.HasLaterDecrease(ctx, id, v.d.Date, debit)
-			if err != nil {
-				return nil, err
-			}
-			if later {
-				add(WarnBackdated)
-			}
+		backdated, err := v.backdated(ctx, id)
+		if err != nil {
+			return nil, err
 		}
-		if (a.Role() == shared.RoleCash || a.Role() == shared.RoleBank) && outflow[id] {
-			b, err := v.balance(ctx, id)
-			if err != nil {
-				return nil, err
-			}
-			if after, err := b.Qty.Add(delta[id]); err == nil && after < 0 {
-				add(WarnNegativeMoney)
-			}
+		if backdated {
+			add(WarnBackdated)
+		}
+		negative, err := v.negativeMoney(ctx, id, delta[id], outflow[id])
+		if err != nil {
+			return nil, err
+		}
+		if negative {
+			add(WarnNegativeMoney)
 		}
 	}
 	return res, nil
+}
+
+// backdated — у счёта не в базовой валюте есть более поздние уменьшения.
+func (v *valuation) backdated(ctx context.Context, id shared.AccountID) (bool, error) {
+	a := v.accs[id]
+	if a.CommodityID() == v.s.base {
+		return false, nil
+	}
+	debit := a.Type() == shared.TypeAsset || a.Type() == shared.TypeExpense
+	return v.r.Balances.HasLaterDecrease(ctx, id, v.d.Date, debit)
+}
+
+// negativeMoney — остаток счёта cash/bank с выбытием после операции (изменение delta) отрицателен.
+func (v *valuation) negativeMoney(ctx context.Context, id shared.AccountID, delta shared.Quantity, outflow bool) (bool, error) {
+	a := v.accs[id]
+	if (a.Role() != shared.RoleCash && a.Role() != shared.RoleBank) || !outflow {
+		return false, nil
+	}
+	b, err := v.balance(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	after, err := b.Qty.Add(delta)
+	return err == nil && after < 0, nil
 }

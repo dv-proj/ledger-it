@@ -35,7 +35,8 @@ func (s *Operation) Salary(ctx context.Context, req *ledgerv1.SalaryRequest) (*l
 		return nil, mapErr(err)
 	}
 	var r idReader
-	c := commands.SalaryCmd{OpBase: b, To: r.acc("to_account_id", req.GetToAccountId()), Income: r.acc("income_account_id", req.GetIncomeAccountId()),
+	c := commands.SalaryCmd{OpBase: b, To: r.acc("to_account_id", req.GetToAccountId()), Income: r.acc("income_account_id",
+		req.GetIncomeAccountId()),
 		TaxAccount: r.acc("tax_account_id", req.GetTaxAccountId()), Amount: shared.Quantity(req.GetAmount()),
 		Tax: r.qty("tax_amount", req.GetTaxAmount()), Value: amountPtr(req.Value)}
 	if r.err != nil {
@@ -52,7 +53,8 @@ func (s *Operation) Income(ctx context.Context, req *ledgerv1.IncomeRequest) (*l
 		return nil, mapErr(err)
 	}
 	var r idReader
-	c := commands.IncomeCmd{OpBase: b, To: r.acc("to_account_id", req.GetToAccountId()), Income: r.acc("income_account_id", req.GetIncomeAccountId()),
+	c := commands.IncomeCmd{OpBase: b, To: r.acc("to_account_id", req.GetToAccountId()), Income: r.acc("income_account_id",
+		req.GetIncomeAccountId()),
 		Amount: shared.Quantity(req.GetAmount()), Value: amountPtr(req.Value)}
 	if r.err != nil {
 		return nil, mapErr(r.err)
@@ -68,8 +70,10 @@ func (s *Operation) Transfer(ctx context.Context, req *ledgerv1.TransferRequest)
 		return nil, mapErr(err)
 	}
 	var r idReader
-	c := commands.TransferCmd{OpBase: b, From: r.acc("from_account_id", req.GetFromAccountId()), To: r.acc("to_account_id", req.GetToAccountId()),
-		FeeAccount: r.acc("fee_account_id", req.GetFeeAccountId()), Amount: shared.Quantity(req.GetAmount()), Fee: r.qty("fee_amount", req.GetFeeAmount())}
+	c := commands.TransferCmd{OpBase: b, From: r.acc("from_account_id", req.GetFromAccountId()), To: r.acc("to_account_id",
+		req.GetToAccountId()),
+		FeeAccount: r.acc("fee_account_id", req.GetFeeAccountId()), Amount: shared.Quantity(req.GetAmount()), Fee: r.qty("fee_amount",
+			req.GetFeeAmount())}
 	if r.err != nil {
 		return nil, mapErr(r.err)
 	}
@@ -84,7 +88,8 @@ func (s *Operation) Exchange(ctx context.Context, req *ledgerv1.ExchangeRequest)
 		return nil, mapErr(err)
 	}
 	var r idReader
-	c := commands.ExchangeCmd{OpBase: b, From: r.acc("from_account_id", req.GetFromAccountId()), To: r.acc("to_account_id", req.GetToAccountId()),
+	c := commands.ExchangeCmd{OpBase: b, From: r.acc("from_account_id", req.GetFromAccountId()), To: r.acc("to_account_id",
+		req.GetToAccountId()),
 		FeeAccount: r.acc("fee_account_id", req.GetFeeAccountId()), FromAmount: shared.Quantity(req.GetFromAmount()),
 		ToAmount: shared.Quantity(req.GetToAmount()), Fee: r.qty("fee_amount", req.GetFeeAmount())}
 	if r.err != nil {
@@ -100,7 +105,8 @@ func debtCmd(method string, req *ledgerv1.DebtRequest) (commands.DebtCmd, error)
 		return commands.DebtCmd{}, err
 	}
 	var r idReader
-	c := commands.DebtCmd{OpBase: b, Money: r.acc("money_account_id", req.GetMoneyAccountId()), Debt: r.acc("debt_account_id", req.GetDebtAccountId()),
+	c := commands.DebtCmd{OpBase: b, Money: r.acc("money_account_id", req.GetMoneyAccountId()), Debt: r.acc("debt_account_id",
+		req.GetDebtAccountId()),
 		Amount: shared.Quantity(req.GetAmount()), Value: amountPtr(req.Value)}
 	return c, r.err
 }
@@ -216,8 +222,10 @@ func (s *Operation) LoanReceive(ctx context.Context, req *ledgerv1.LoanReceiveRe
 		return nil, mapErr(err)
 	}
 	var r idReader
-	c := commands.LoanReceiveCmd{OpBase: b, Loan: r.acc("loan_account_id", req.GetLoanAccountId()), To: r.acc("to_account_id", req.GetToAccountId()),
-		FeeAccount: r.acc("fee_account_id", req.GetFeeAccountId()), Amount: shared.Quantity(req.GetAmount()), Fee: r.qty("fee_amount", req.GetFeeAmount())}
+	c := commands.LoanReceiveCmd{OpBase: b, Loan: r.acc("loan_account_id", req.GetLoanAccountId()), To: r.acc("to_account_id",
+		req.GetToAccountId()),
+		FeeAccount: r.acc("fee_account_id", req.GetFeeAccountId()), Amount: shared.Quantity(req.GetAmount()), Fee: r.qty("fee_amount",
+			req.GetFeeAmount())}
 	if r.err != nil {
 		return nil, mapErr(r.err)
 	}
@@ -232,7 +240,8 @@ func (s *Operation) LoanPayment(ctx context.Context, req *ledgerv1.LoanPaymentRe
 		return nil, mapErr(err)
 	}
 	var r idReader
-	c := commands.LoanPaymentCmd{OpBase: b, Loan: r.acc("loan_account_id", req.GetLoanAccountId()), From: r.acc("from_account_id", req.GetFromAccountId()),
+	c := commands.LoanPaymentCmd{OpBase: b, Loan: r.acc("loan_account_id", req.GetLoanAccountId()), From: r.acc("from_account_id",
+		req.GetFromAccountId()),
 		InterestAccount: r.acc("interest_account_id", req.GetInterestAccountId()), FeeAccount: r.acc("fee_account_id", req.GetFeeAccountId()),
 		Principal: r.qty("principal", req.GetPrincipal()), Interest: r.qty("interest", req.GetInterest()), Fee: r.qty("fee", req.GetFee())}
 	if r.err != nil {
@@ -243,7 +252,8 @@ func (s *Operation) LoanPayment(ctx context.Context, req *ledgerv1.LoanPaymentRe
 }
 
 // LoanAccrueInterest — начисление процентов по кредиту.
-func (s *Operation) LoanAccrueInterest(ctx context.Context, req *ledgerv1.LoanAccrueInterestRequest) (*ledgerv1.TransactionResponse, error) {
+func (s *Operation) LoanAccrueInterest(ctx context.Context, req *ledgerv1.LoanAccrueInterestRequest) (*ledgerv1.TransactionResponse,
+	error) {
 	b, err := opBase("Operation.LoanAccrueInterest", req)
 	if err != nil {
 		return nil, mapErr(err)

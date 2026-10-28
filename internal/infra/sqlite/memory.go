@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"time"
@@ -16,7 +17,7 @@ func OpenMemory(ctx context.Context, template []byte) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := Migrate(ctx, db); err != nil {
+	if err = Migrate(ctx, db); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -38,7 +39,7 @@ func openMemoryRaw(ctx context.Context, template []byte) (*sql.DB, error) {
 	db.SetConnMaxLifetime(time.Duration(0))
 	db.SetConnMaxIdleTime(time.Duration(0))
 	if template != nil {
-		if err := deserialize(ctx, db, template); err != nil {
+		if err = deserialize(ctx, db, template); err != nil {
 			_ = db.Close()
 			return nil, err
 		}
@@ -57,7 +58,7 @@ func Serialize(ctx context.Context, db *sql.DB) ([]byte, error) {
 	err = conn.Raw(func(dc any) error {
 		s, ok := dc.(interface{ Serialize() ([]byte, error) })
 		if !ok {
-			return fmt.Errorf("sqlite driver does not support Serialize")
+			return errors.New("sqlite driver does not support Serialize")
 		}
 		var e error
 		out, e = s.Serialize()
@@ -75,7 +76,7 @@ func deserialize(ctx context.Context, db *sql.DB, img []byte) error {
 	return conn.Raw(func(dc any) error {
 		d, ok := dc.(interface{ Deserialize([]byte) error })
 		if !ok {
-			return fmt.Errorf("sqlite driver does not support Deserialize")
+			return errors.New("sqlite driver does not support Deserialize")
 		}
 		return d.Deserialize(img)
 	})

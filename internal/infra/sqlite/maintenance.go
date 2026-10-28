@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/dv-proj/ledger-it/internal/app"
@@ -33,7 +34,7 @@ func (m maintenance) balanceDiffs(ctx context.Context, ids []shared.AccountID) (
 	var res []app.BalanceFix
 	for rows.Next() {
 		var id, oq, ov, nq, nv int64
-		if err := rows.Scan(&id, &oq, &ov, &nq, &nv); err != nil {
+		if err = rows.Scan(&id, &oq, &ov, &nq, &nv); err != nil {
 			return nil, err
 		}
 		res = append(res, app.BalanceFix{AccountID: shared.AccountID(id), OldQty: shared.Quantity(oq), NewQty: shared.Quantity(nq),
@@ -48,7 +49,7 @@ func (m maintenance) RecalculateBalances(ctx context.Context, ids []shared.Accou
 		return nil, err
 	}
 	for _, f := range fixes {
-		if _, err := m.q.ExecContext(ctx, "UPDATE accounts SET balance_qty = ?, balance_value = ? WHERE id = ?",
+		if _, err = m.q.ExecContext(ctx, "UPDATE accounts SET balance_qty = ?, balance_value = ? WHERE id = ?",
 			int64(f.NewQty), int64(f.NewValue), int64(f.AccountID)); err != nil {
 			return nil, mapErr(err)
 		}
@@ -83,24 +84,12 @@ var issueQueries = []issueQuery{
 
 func (m maintenance) Integrity(ctx context.Context) ([]app.IntegrityIssue, error) {
 	var res []app.IntegrityIssue
-	for _, iq := range issueQueries {
-		rows, err := m.q.QueryContext(ctx, iq.sql)
+	for _, iq := range slices.Concat(issueQueries, periodIssueQueries) {
+		found, err := m.runIssueQuery(ctx, iq)
 		if err != nil {
-			return nil, mapErr(err)
-		}
-		for rows.Next() {
-			var txn, acc int64
-			if err := rows.Scan(&txn, &acc); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			res = append(res, app.IntegrityIssue{Code: iq.code, Message: iq.msg, TxnID: shared.TransactionID(txn), AccountID: shared.AccountID(acc)})
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
 			return nil, err
 		}
-		rows.Close()
+		res = append(res, found...)
 	}
 	diffs, err := m.balanceDiffs(ctx, nil)
 	if err != nil {
@@ -111,4 +100,23 @@ func (m maintenance) Integrity(ctx context.Context) ([]app.IntegrityIssue, error
 			Message: fmt.Sprintf("stored balance (%d, %d) differs from postings (%d, %d)", d.OldQty, d.OldValue, d.NewQty, d.NewValue)})
 	}
 	return res, nil
+}
+
+// runIssueQuery выполняет одну SQL-проверку целостности.
+func (m maintenance) runIssueQuery(ctx context.Context, iq issueQuery) ([]app.IntegrityIssue, error) {
+	rows, err := m.q.QueryContext(ctx, iq.sql)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+	var res []app.IntegrityIssue
+	for rows.Next() {
+		var txn, acc int64
+		if err = rows.Scan(&txn, &acc); err != nil {
+			return nil, err
+		}
+		res = append(res, app.IntegrityIssue{Code: iq.code, Message: iq.msg, TxnID: shared.TransactionID(txn),
+			AccountID: shared.AccountID(acc)})
+	}
+	return res, rows.Err()
 }

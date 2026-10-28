@@ -57,8 +57,8 @@ func (q *Exporter) Export(ctx context.Context, from, to shared.Date, format expo
 
 	res := ExportResult{Path: path}
 	out := &countWriter{w: f}
-	err = q.uow.View(ctx, func(ctx context.Context, r app.Repositories) error {
-		if _, err := app.RequireInit(ctx, r); err != nil {
+	err = q.uow.View(ctx, func(ctx context.Context, r app.Repositories) (err error) {
+		if _, err = app.RequireInit(ctx, r); err != nil {
 			return err
 		}
 		src := r.ExportSource(from, to)
@@ -69,7 +69,7 @@ func (q *Exporter) Export(ctx context.Context, from, to shared.Date, format expo
 		info.AppVersion, info.ExportedAt = q.version, q.clock.Now()
 		res.Info = info
 		cs := &countSource{Source: src, info: info}
-		if err := writeResult(ctx, writer, out, cs, format, path, zip, info.ExportedAt); err != nil {
+		if err = writeResult(ctx, writer, out, cs, format, path, zip, info.ExportedAt); err != nil {
 			return err
 		}
 		res.Transactions = cs.n
@@ -78,10 +78,10 @@ func (q *Exporter) Export(ctx context.Context, from, to shared.Date, format expo
 	if err != nil {
 		return ExportResult{}, err
 	}
-	if err := ctx.Err(); err != nil { // отмена после записи: результат не публикуется
+	if err = ctx.Err(); err != nil { // отмена после записи: результат не публикуется
 		return ExportResult{}, err
 	}
-	if err := f.Commit(); err != nil {
+	if err = f.Commit(); err != nil {
 		return ExportResult{}, shared.ExportWriteFailed(err)
 	}
 	committed = true
@@ -121,7 +121,7 @@ func writeResult(ctx context.Context, w export.Writer, out io.Writer, src export
 	if err != nil {
 		return wrapWrite(err)
 	}
-	if err := w.Write(ctx, &failWriter{w: entry}, src); err != nil {
+	if err = w.Write(ctx, &failWriter{w: entry}, src); err != nil {
 		return err
 	}
 	return wrapWrite(zw.Close())

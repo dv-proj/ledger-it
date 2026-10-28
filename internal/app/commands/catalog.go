@@ -20,7 +20,8 @@ type Catalog struct {
 func NewCatalog(uow app.UnitOfWork, clock shared.Clock) *Catalog { return &Catalog{uow, clock} }
 
 // regenerate пересчитывает автосчета после смены кода/имени объекта.
-func (c *Catalog) regenerate(ctx context.Context, r app.Repositories, sep shared.Separator, ref shared.RefTable, id int64) ([]chart.Regenerated, error) {
+func (c *Catalog) regenerate(ctx context.Context, r app.Repositories, sep shared.Separator, ref shared.RefTable,
+	id int64) ([]chart.Regenerated, error) {
 	return chart.NewAutoAccounts(app.Deps(r), sep, c.clock.Now()).Regenerate(ctx, ref, shared.PurposeID(id))
 }
 
@@ -48,7 +49,8 @@ func (c *Catalog) CreateCommodity(ctx context.Context, p catalog.NewCommodityPar
 }
 
 // UpdateCommodity меняет единицу учёта и пересчитывает зависящие автосчета.
-func (c *Catalog) UpdateCommodity(ctx context.Context, id shared.CommodityID, p catalog.CommodityPatch) (catalog.CommoditySnapshot, []chart.Regenerated, error) {
+func (c *Catalog) UpdateCommodity(ctx context.Context, id shared.CommodityID, p catalog.CommodityPatch) (catalog.CommoditySnapshot,
+	[]chart.Regenerated, error) {
 	var res catalog.CommoditySnapshot
 	var regen []chart.Regenerated
 	err := c.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
@@ -70,7 +72,7 @@ func (c *Catalog) UpdateCommodity(ctx context.Context, id shared.CommodityID, p 
 		if err != nil {
 			return err
 		}
-		if err := r.Commodities().Save(ctx, m); err != nil {
+		if err = r.Commodities().Save(ctx, m); err != nil {
 			return err
 		}
 		if renamed {
@@ -85,7 +87,8 @@ func (c *Catalog) UpdateCommodity(ctx context.Context, id shared.CommodityID, p 
 }
 
 // CreateWarehouse создаёт склад.
-func (c *Catalog) CreateWarehouse(ctx context.Context, code shared.Code, name shared.Name, note shared.Note) (catalog.WarehouseSnapshot, error) {
+func (c *Catalog) CreateWarehouse(ctx context.Context, code shared.Code, name shared.Name, note shared.Note) (catalog.WarehouseSnapshot,
+	error) {
 	var res catalog.WarehouseSnapshot
 	err := c.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
 		if _, err := app.RequireInit(ctx, r); err != nil {
@@ -107,7 +110,8 @@ func (c *Catalog) CreateWarehouse(ctx context.Context, code shared.Code, name sh
 }
 
 // UpdateWarehouse меняет склад и пересчитывает зависящие автосчета.
-func (c *Catalog) UpdateWarehouse(ctx context.Context, id shared.WarehouseID, p catalog.WarehousePatch) (catalog.WarehouseSnapshot, []chart.Regenerated, error) {
+func (c *Catalog) UpdateWarehouse(ctx context.Context, id shared.WarehouseID, p catalog.WarehousePatch) (catalog.WarehouseSnapshot,
+	[]chart.Regenerated, error) {
 	var res catalog.WarehouseSnapshot
 	var regen []chart.Regenerated
 	err := c.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
@@ -123,7 +127,7 @@ func (c *Catalog) UpdateWarehouse(ctx context.Context, id shared.WarehouseID, p 
 		if err != nil {
 			return err
 		}
-		if err := r.Warehouses().Save(ctx, w); err != nil {
+		if err = r.Warehouses().Save(ctx, w); err != nil {
 			return err
 		}
 		if renamed {
@@ -138,7 +142,8 @@ func (c *Catalog) UpdateWarehouse(ctx context.Context, id shared.WarehouseID, p 
 }
 
 // CreateCounterparty создаёт контрагента.
-func (c *Catalog) CreateCounterparty(ctx context.Context, code shared.Code, name shared.Name, kindID shared.CounterpartyKindID, note shared.Note) (catalog.CounterpartySnapshot, error) {
+func (c *Catalog) CreateCounterparty(ctx context.Context, code shared.Code, name shared.Name, kindID shared.CounterpartyKindID,
+	note shared.Note) (catalog.CounterpartySnapshot, error) {
 	var res catalog.CounterpartySnapshot
 	err := c.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
 		if _, err := app.RequireInit(ctx, r); err != nil {
@@ -160,7 +165,8 @@ func (c *Catalog) CreateCounterparty(ctx context.Context, code shared.Code, name
 }
 
 // UpdateCounterparty меняет контрагента и пересчитывает зависящие автосчета.
-func (c *Catalog) UpdateCounterparty(ctx context.Context, id shared.CounterpartyID, p catalog.CounterpartyPatch) (catalog.CounterpartySnapshot, []chart.Regenerated, error) {
+func (c *Catalog) UpdateCounterparty(ctx context.Context, id shared.CounterpartyID,
+	p catalog.CounterpartyPatch) (catalog.CounterpartySnapshot, []chart.Regenerated, error) {
 	var res catalog.CounterpartySnapshot
 	var regen []chart.Regenerated
 	err := c.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
@@ -176,7 +182,7 @@ func (c *Catalog) UpdateCounterparty(ctx context.Context, id shared.Counterparty
 		if err != nil {
 			return err
 		}
-		if err := r.Counterparties().Save(ctx, cp); err != nil {
+		if err = r.Counterparties().Save(ctx, cp); err != nil {
 			return err
 		}
 		if renamed {
@@ -201,7 +207,7 @@ func (c *Catalog) CreateCounterpartyKind(ctx context.Context, name shared.Name) 
 		if err != nil {
 			return err
 		}
-		if err := requireFreeKindName(ctx, r, k); err != nil {
+		if err = requireFreeKindName(ctx, r, k); err != nil {
 			return err
 		}
 		id, err := r.CounterpartyKinds().Insert(ctx, k)
@@ -216,7 +222,8 @@ func (c *Catalog) CreateCounterpartyKind(ctx context.Context, name shared.Name) 
 }
 
 // UpdateCounterpartyKind переименовывает вид контрагента.
-func (c *Catalog) UpdateCounterpartyKind(ctx context.Context, id shared.CounterpartyKindID, name shared.Name) (catalog.CounterpartyKindSnapshot, error) {
+func (c *Catalog) UpdateCounterpartyKind(ctx context.Context, id shared.CounterpartyKindID,
+	name shared.Name) (catalog.CounterpartyKindSnapshot, error) {
 	var res catalog.CounterpartyKindSnapshot
 	err := c.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
 		if _, err := app.RequireInit(ctx, r); err != nil {
@@ -226,13 +233,13 @@ func (c *Catalog) UpdateCounterpartyKind(ctx context.Context, id shared.Counterp
 		if err != nil {
 			return err
 		}
-		if err := k.Rename(name); err != nil {
+		if err = k.Rename(name); err != nil {
 			return err
 		}
-		if err := requireFreeKindName(ctx, r, k); err != nil {
+		if err = requireFreeKindName(ctx, r, k); err != nil {
 			return err
 		}
-		if err := r.CounterpartyKinds().Save(ctx, k); err != nil {
+		if err = r.CounterpartyKinds().Save(ctx, k); err != nil {
 			return err
 		}
 		res = k.Snapshot()

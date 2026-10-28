@@ -66,14 +66,18 @@ func (a *Account) Update(ctx context.Context, req *ledgerv1.UpdateAccountRequest
 	if u.Code, err = opt(req.Code, codeOf); err != nil {
 		return nil, mapErr(err)
 	}
-	if u.CommodityID, err = opt(req.CommodityId, func(v int64) (shared.CommodityID, error) { return id[shared.CommodityID]("commodity_id", v) }); err != nil {
+	if u.CommodityID, err = opt(req.CommodityId, func(v int64) (shared.CommodityID, error) {
+		return id[shared.CommodityID]("commodity_id",
+			v)
+	}); err != nil {
 		return nil, mapErr(err)
 	}
 	if req.PurposeKind != nil || req.PurposeId != nil {
 		if req.PurposeKind == nil || req.PurposeId == nil {
 			return nil, mapErr(shared.Validation("purpose_id", "purpose_kind and purpose_id must be set together"))
 		}
-		pid, err := id[shared.PurposeID]("purpose_id", *req.PurposeId)
+		var pid shared.PurposeID
+		pid, err = id[shared.PurposeID]("purpose_id", *req.PurposeId)
 		if err != nil {
 			return nil, mapErr(err)
 		}
@@ -200,7 +204,7 @@ func (a *Account) Delete(ctx context.Context, req *ledgerv1.IdRequest) (*ledgerv
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	if err := a.cmd.Delete(ctx, aid); err != nil {
+	if err = a.cmd.Delete(ctx, aid); err != nil {
 		return nil, mapErr(err)
 	}
 	return &ledgerv1.Empty{}, nil

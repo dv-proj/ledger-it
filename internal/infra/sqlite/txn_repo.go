@@ -166,12 +166,14 @@ func scanPrice(sc readmodel.Scanner) (pricing.Price, error) {
 	if err := sc.Scan(&id, &c, &d, &q, &v, &src, &created); err != nil {
 		return pricing.Price{}, err
 	}
+	//nolint:gosec // значение ограничено схемой БД
 	return pricing.Restore(pricing.Snapshot{ID: shared.PriceID(id), CommodityID: shared.CommodityID(c), Date: shared.Date(d),
 		Qty: shared.Quantity(q), Value: shared.Amount(v), Source: pricing.Source(src), CreatedAt: shared.DateTime(created)}), nil
 }
 
 func (r priceRepo) Latest(ctx context.Context, c shared.CommodityID, d shared.Date) (pricing.Price, error) {
-	p, err := scanPrice(r.q.QueryRowContext(ctx, "SELECT "+priceCols+" FROM prices WHERE commodity_id = ? AND date <= ? ORDER BY date DESC LIMIT 1",
+	p, err := scanPrice(r.q.QueryRowContext(ctx, "SELECT "+priceCols+
+		" FROM prices WHERE commodity_id = ? AND date <= ? ORDER BY date DESC LIMIT 1",
 		int64(c), int64(d)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return pricing.Price{}, pricing.NoPrice(c, d)
@@ -222,9 +224,9 @@ func (r priceRepo) List(ctx context.Context, f pricing.Filter) ([]pricing.Price,
 	defer rows.Close()
 	var res []pricing.Price
 	for rows.Next() {
-		p, err := scanPrice(rows)
-		if err != nil {
-			return nil, err
+		p, serr := scanPrice(rows)
+		if serr != nil {
+			return nil, serr
 		}
 		res = append(res, p)
 	}

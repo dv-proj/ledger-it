@@ -5,17 +5,18 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"github.com/dv-proj/ledger-it/internal/datatext"
-	_ "modernc.org/sqlite"
 	"path/filepath"
 	"strings"
 	"testing"
 	"unicode"
 
 	ledgerv1 "github.com/dv-proj/ledger-it/gen/ledger/v1"
+	"github.com/dv-proj/ledger-it/internal/datatext"
 	"github.com/dv-proj/ledger-it/internal/demo"
 	"github.com/dv-proj/ledger-it/internal/infra/sqlite"
 	"github.com/dv-proj/ledger-it/internal/testdb"
+
+	_ "modernc.org/sqlite"
 )
 
 func must[T any](v T, err error) T {

@@ -26,36 +26,8 @@ func seedAll(ctx context.Context, q dbtx, txt datatext.Set) error {
 		_, err := q.ExecContext(ctx, "INSERT OR IGNORE INTO "+query, args...)
 		return mapErr(err)
 	}
-	// порядок учитывает внешние ключи
-	for i, r := range dict.AccountTypes {
-		if err := exec("account_types (type, name, normal_sign, sort_order) VALUES (?, ?, ?, ?)",
-			string(r.Type), name(shared.TableAccountTypes, string(r.Type)), r.NormalSign, i+1); err != nil {
-			return err
-		}
-	}
-	for _, r := range dict.AccountRoles {
-		sort := 0 // у group — 0, у остальных — номер роли внутри типа
-		if r.Role != shared.RoleGroup {
-			sort = roleIndexInType(r)
-		}
-		if err := exec("account_roles (role, type, name, sort_order) VALUES (?, ?, ?, ?)",
-			string(r.Role), string(r.Type), name(shared.TableAccountRoles, string(r.Role)), sort); err != nil {
-			return err
-		}
-	}
-	for _, step := range []struct {
-		table, col string
-		codes      []string
-	}{
-		{"commodity_kinds", "kind", toStrings(dict.CommodityKinds)},
-		{"transaction_kinds", "kind", toStrings(dict.TransactionKinds)},
-	} {
-		for i, c := range step.codes {
-			if err := exec(step.table+" ("+step.col+", name, sort_order) VALUES (?, ?, ?)",
-				c, name(shared.LookupTable(step.table), c), i+1); err != nil {
-				return err
-			}
-		}
+	if err := seedAccountDicts(exec, name); err != nil {
+		return err
 	}
 	// виды контрагентов: название на языке БД; порядок показа не хранится (список по алфавиту)
 	for _, c := range dict.CounterpartyKinds {
@@ -91,6 +63,42 @@ func seedAll(ctx context.Context, q dbtx, txt datatext.Set) error {
 		}
 	}
 	return seedPurposes(ctx, q, txt, exec)
+}
+
+// seedAccountDicts заполняет типы, роли счетов и виды товаров и операций.
+func seedAccountDicts(exec func(string, ...any) error, name func(shared.LookupTable, string) string) error {
+	// порядок учитывает внешние ключи
+	for i, r := range dict.AccountTypes {
+		if err := exec("account_types (type, name, normal_sign, sort_order) VALUES (?, ?, ?, ?)",
+			string(r.Type), name(shared.TableAccountTypes, string(r.Type)), r.NormalSign, i+1); err != nil {
+			return err
+		}
+	}
+	for _, r := range dict.AccountRoles {
+		sort := 0 // у group — 0, у остальных — номер роли внутри типа
+		if r.Role != shared.RoleGroup {
+			sort = roleIndexInType(r)
+		}
+		if err := exec("account_roles (role, type, name, sort_order) VALUES (?, ?, ?, ?)",
+			string(r.Role), string(r.Type), name(shared.TableAccountRoles, string(r.Role)), sort); err != nil {
+			return err
+		}
+	}
+	for _, step := range []struct {
+		table, col string
+		codes      []string
+	}{
+		{"commodity_kinds", colKind, toStrings(dict.CommodityKinds)},
+		{"transaction_kinds", colKind, toStrings(dict.TransactionKinds)},
+	} {
+		for i, c := range step.codes {
+			if err := exec(step.table+" ("+step.col+", name, sort_order) VALUES (?, ?, ?)",
+				c, name(shared.LookupTable(step.table), c), i+1); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func seedPurposes(_ context.Context, _ dbtx, txt datatext.Set, exec func(string, ...any) error) error {

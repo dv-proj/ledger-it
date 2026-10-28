@@ -82,19 +82,22 @@ func account(ctx context.Context, r app.Repositories, field string, id shared.Ac
 }
 
 // OpeningBalance вводит начальный остаток счёта (корреспонденция — opening_equity).
-func (o *Operations) OpeningBalance(ctx context.Context, b OpBase, id shared.AccountID, qty shared.Quantity, value *shared.Amount) (ledger.Result, error) {
+func (o *Operations) OpeningBalance(ctx context.Context, b OpBase, id shared.AccountID, qty shared.Quantity,
+	value *shared.Amount) (ledger.Result, error) {
 	return o.post(ctx, b, func(ctx context.Context, r app.Repositories, env operations.Env) (ledger.Draft, []shared.Warning, error) {
 		a, err := account(ctx, r, "account_id", id)
 		if err != nil {
 			return ledger.Draft{}, nil, err
 		}
-		d, err := operations.OpeningBalance(env, operations.OpeningBalanceInput{Header: b.Header, Account: operations.AccountOf(a), Qty: qty, Value: value})
+		d, err := operations.OpeningBalance(env, operations.OpeningBalanceInput{Header: b.Header, Account: operations.AccountOf(a), Qty: qty,
+			Value: value})
 		return d, nil, err
 	})
 }
 
 // revalueItem собирает данные переоценки счёта: вид commodity, остаток на дату, последняя цена (nil — нет цены).
-func revalueItem(ctx context.Context, r app.Repositories, a *chart.Account, d shared.Date, kinds map[shared.CommodityID]shared.CommodityKind) (operations.RevalueItem, error) {
+func revalueItem(ctx context.Context, r app.Repositories, a *chart.Account, d shared.Date,
+	kinds map[shared.CommodityID]shared.CommodityKind) (operations.RevalueItem, error) {
 	it := operations.RevalueItem{Account: operations.AccountOf(a)}
 	kind, ok := kinds[a.CommodityID()]
 	if !ok {
@@ -145,7 +148,8 @@ func (o *Operations) Revalue(ctx context.Context, b OpBase, id shared.AccountID,
 
 // RevalueAll переоценивает все открытые счета активов и обязательств с ролями roles (пусто = все)
 // и commodity видов kinds (пусто = currency) одной операцией.
-func (o *Operations) RevalueAll(ctx context.Context, b OpBase, roles []shared.AccountRole, kinds []shared.CommodityKind) (ledger.Result, error) {
+func (o *Operations) RevalueAll(ctx context.Context, b OpBase, roles []shared.AccountRole, kinds []shared.CommodityKind) (ledger.Result,
+	error) {
 	return o.post(ctx, b, revalueAllBuilder(b, roles, kinds))
 }
 
@@ -166,17 +170,26 @@ func revalueAllBuilder(b OpBase, roles []shared.AccountRole, kinds []shared.Comm
 				if a.CommodityID() == env.Base || (len(roles) > 0 && !slices.Contains(roles, a.Role())) {
 					continue
 				}
-				it, err := revalueItem(ctx, r, a, b.Header.Date, cache)
-				if err != nil {
+				if items, err = appendRevalueItem(ctx, r, items, a, b.Header.Date, cache, kinds); err != nil {
 					return ledger.Draft{}, nil, err
-				}
-				if slices.Contains(kinds, it.CommodityKind) {
-					items = append(items, it)
 				}
 			}
 		}
 		return operations.RevalueAll(env, b.Header, items)
 	}
+}
+
+// appendRevalueItem добавляет позицию переоценки счёта, если вид его commodity входит в kinds.
+func appendRevalueItem(ctx context.Context, r app.Repositories, items []operations.RevalueItem, a *chart.Account, d shared.Date,
+	cache map[shared.CommodityID]shared.CommodityKind, kinds []shared.CommodityKind) ([]operations.RevalueItem, error) {
+	it, err := revalueItem(ctx, r, a, d, cache)
+	if err != nil {
+		return items, err
+	}
+	if slices.Contains(kinds, it.CommodityKind) {
+		items = append(items, it)
+	}
+	return items, nil
 }
 
 // Prices — сценарии изменения цен.
@@ -205,7 +218,7 @@ func (s *Prices) Set(ctx context.Context, c SetPriceCmd) (pricing.Price, error) 
 		if err != nil {
 			return err
 		}
-		if _, err := r.Commodities().Get(ctx, c.CommodityID); err != nil {
+		if _, err = r.Commodities().Get(ctx, c.CommodityID); err != nil {
 			return err
 		}
 		if base, _ := st.BaseCommodity(); base == c.CommodityID {

@@ -37,17 +37,18 @@ func (j Journal) load(ctx context.Context, withPostings bool, tail string, args 
 		var id, d, cp, rev, per, created, updated int64
 		var kind, op, desc, key, params string
 		var draft bool
-		if err := rows.Scan(&id, &d, &kind, &op, &cp, &desc, &rev, &per, &key, &created, &updated, &draft, &params); err != nil {
-			rows.Close()
+		if err = rows.Scan(&id, &d, &kind, &op, &cp, &desc, &rev, &per, &key, &created, &updated, &draft, &params); err != nil {
+			_ = rows.Close() //nolint:sqlclosecheck // курсор закрывается до следующего запроса
 			return nil, err
 		}
+		//nolint:gosec // значение ограничено схемой БД
 		heads = append(heads, head{id, ledger.Header{Date: shared.Date(d), Kind: shared.TransactionKind(kind),
 			OperationType: shared.OperationType(op), CounterpartyID: shared.CounterpartyID(cp), Description: shared.Description(desc),
 			ReversesID: shared.TransactionID(rev), PeriodID: shared.PeriodID(per), IdempotencyKey: shared.IdempotencyKey(key),
 			CreatedAt: shared.DateTime(created), UpdatedAt: shared.DateTime(updated), Draft: draft, Params: shared.OperationParams(params)}})
 	}
-	rows.Close() // одно соединение: курсор закрывается до следующего запроса
-	if err := rows.Err(); err != nil {
+	_ = rows.Close() // одно соединение: курсор закрывается до следующего запроса
+	if err = rows.Err(); err != nil {
 		return nil, err
 	}
 	postings := map[int64][]ledger.Posting{}
@@ -56,24 +57,25 @@ func (j Journal) load(ctx context.Context, withPostings bool, tail string, args 
 		for i, h := range heads {
 			ids[i] = h.id
 		}
-		prow, err := j.DB.QueryContext(ctx, `SELECT id, txn_id, line_no, account_id, commodity_id, qty, value,
+		prow, qerr := j.DB.QueryContext(ctx, `SELECT id, txn_id, line_no, account_id, commodity_id, qty, value,
 			COALESCE(counterparty_id,0), COALESCE(memo,'') FROM postings
 			WHERE txn_id IN (`+placeholders(len(ids))+`) ORDER BY txn_id, line_no`, ids...)
-		if err != nil {
-			return nil, err
+		if qerr != nil {
+			return nil, qerr
 		}
 		defer prow.Close()
 		for prow.Next() {
 			var id, txn, line, acc, c, q, v, cp int64
 			var memo string
-			if err := prow.Scan(&id, &txn, &line, &acc, &c, &q, &v, &cp, &memo); err != nil {
+			if err = prow.Scan(&id, &txn, &line, &acc, &c, &q, &v, &cp, &memo); err != nil {
 				return nil, err
 			}
+			//nolint:gosec // значение ограничено схемой БД
 			postings[txn] = append(postings[txn], ledger.Posting{ID: shared.PostingID(id), LineNo: shared.LineNo(line),
 				AccountID: shared.AccountID(acc), CommodityID: shared.CommodityID(c), Qty: shared.Quantity(q), Value: shared.Amount(v),
 				CounterpartyID: shared.CounterpartyID(cp), Memo: shared.Memo(memo)})
 		}
-		if err := prow.Err(); err != nil {
+		if err = prow.Err(); err != nil {
 			return nil, err
 		}
 	}

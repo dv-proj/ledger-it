@@ -95,7 +95,7 @@ func Open(ctx context.Context, path string, opts ...Option) (*sql.DB, error) {
 		return nil, fmt.Errorf("sqlite open: %w", err)
 	}
 	db.SetMaxOpenConns(1)
-	if err := Migrate(ctx, db); err != nil {
+	if err = Migrate(ctx, db); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -116,13 +116,13 @@ func loadMigrations() ([]migration, error) {
 	var res []migration
 	for _, e := range entries {
 		num, _, ok := strings.Cut(e.Name(), "_")
-		v, err := strconv.Atoi(num)
-		if !ok || err != nil {
+		v, serr := strconv.Atoi(num)
+		if !ok || serr != nil {
 			return nil, fmt.Errorf("bad migration file name %q", e.Name())
 		}
-		body, err := migrationsFS.ReadFile("migrations/" + e.Name())
-		if err != nil {
-			return nil, err
+		body, serr := migrationsFS.ReadFile("migrations/" + e.Name())
+		if serr != nil {
+			return nil, serr
 		}
 		res = append(res, migration{v, e.Name(), string(body)})
 	}
@@ -167,7 +167,7 @@ func MigrateTo(ctx context.Context, db *sql.DB, target int) error {
 		if m.version <= cur || m.version > target {
 			continue
 		}
-		if err := applyMigration(ctx, db, m); err != nil {
+		if err = applyMigration(ctx, db, m); err != nil {
 			return fmt.Errorf("migration %s: %w", m.name, err)
 		}
 	}
@@ -183,11 +183,11 @@ func applyMigration(ctx context.Context, db *sql.DB, m migration) error {
 	defer conn.Close()
 	// внешние ключи на время миграции отключаются (пересоздание таблиц); PRAGMA действует только вне транзакции,
 	// целостность проверяет foreign_key_check перед COMMIT
-	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+	if _, err = conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
 		return err
 	}
 	defer func() { _, _ = conn.ExecContext(context.WithoutCancel(ctx), "PRAGMA foreign_keys = ON") }()
-	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+	if _, err = conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
 		return err
 	}
 	_, err = conn.ExecContext(ctx, m.sql)

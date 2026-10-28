@@ -21,7 +21,7 @@ func id[T ~int64](field string, v int64) (T, error) {
 // opt применяет конвертер к необязательному полю: nil → nil.
 func opt[S, D any](p *S, conv func(S) (D, error)) (*D, error) {
 	if p == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // отсутствие необязательного поля — не ошибка
 	}
 	d, err := conv(*p)
 	return &d, err
@@ -83,7 +83,8 @@ func accountMsg(v app.AccountView) *ledgerv1.Account {
 func regeneratedMsgs(rs []chart.Regenerated) []*ledgerv1.RegeneratedAccount {
 	res := make([]*ledgerv1.RegeneratedAccount, len(rs))
 	for i, r := range rs {
-		res[i] = &ledgerv1.RegeneratedAccount{AccountId: int64(r.AccountID), OldFullCode: string(r.OldFullCode), NewFullCode: string(r.NewFullCode)}
+		res[i] = &ledgerv1.RegeneratedAccount{AccountId: int64(r.AccountID), OldFullCode: string(r.OldFullCode),
+			NewFullCode: string(r.NewFullCode)}
 	}
 	return res
 }

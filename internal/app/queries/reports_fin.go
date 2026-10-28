@@ -39,7 +39,8 @@ func (q *Reports) ByCounterparty(ctx context.Context, f app.CounterpartyFilter) 
 	})
 }
 
-// NetWorth — чистая стоимость: по балансовой оценке или по последним ценам на дату (нет цены → предупреждение и балансовая стоимость).
+// NetWorth — чистая стоимость: по балансовой оценке или по последним ценам на дату
+// (нет цены → предупреждение и балансовая стоимость).
 func (q *Reports) NetWorth(ctx context.Context, asOf shared.Date, atMarket bool) (app.NetWorth, error) {
 	var res app.NetWorth
 	err := q.uow.View(ctx, func(ctx context.Context, r app.Repositories) error {
@@ -60,19 +61,8 @@ func (q *Reports) NetWorth(ctx context.Context, asOf shared.Date, atMarket bool)
 		for _, l := range leaves {
 			v := l.Value
 			if atMarket && l.CommodityID != base && l.Qty != 0 {
-				p, perr := r.Prices().Latest(ctx, l.CommodityID, priceDate)
-				switch {
-				case perr == nil:
-					if v, err = p.ValueOf(l.Qty); err != nil {
-						return err
-					}
-				case errors.Is(perr, shared.ErrNoPrice):
-					if !warned[l.CommodityID] {
-						warned[l.CommodityID] = true
-						res.Warnings = append(res.Warnings, fmt.Sprintf("NO_PRICE: commodity %d valued at book cost", l.CommodityID))
-					}
-				default:
-					return perr
+				if v, err = marketLeafValue(ctx, r, l, priceDate, warned, &res); err != nil {
+					return err
 				}
 			}
 			if l.Type == shared.TypeAsset {
@@ -85,6 +75,25 @@ func (q *Reports) NetWorth(ctx context.Context, asOf shared.Date, atMarket bool)
 		return nil
 	})
 	return res, err
+}
+
+// marketLeafValue оценивает остаток листа по последней цене; нет цены → балансовая стоимость и одно предупреждение
+// на commodity (warned) в res.Warnings.
+func marketLeafValue(ctx context.Context, r app.Repositories, l app.NetWorthLeaf, priceDate shared.Date,
+	warned map[shared.CommodityID]bool, res *app.NetWorth) (shared.Amount, error) {
+	p, err := r.Prices().Latest(ctx, l.CommodityID, priceDate)
+	switch {
+	case err == nil:
+		return p.ValueOf(l.Qty)
+	case errors.Is(err, shared.ErrNoPrice):
+		if !warned[l.CommodityID] {
+			warned[l.CommodityID] = true
+			res.Warnings = append(res.Warnings, fmt.Sprintf("NO_PRICE: commodity %d valued at book cost", l.CommodityID))
+		}
+		return l.Value, nil
+	default:
+		return 0, err
+	}
 }
 
 const maxDate shared.Date = 99991231

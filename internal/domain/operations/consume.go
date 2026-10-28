@@ -19,7 +19,7 @@ type ConsumeInput struct {
 	Lines  []ConsumeLine
 }
 
-// Consume: inventory −qty / себест.; expense +перенос стоимости.
+// Consume — inventory −qty / себест.; expense +перенос стоимости.
 func Consume(_ Env, in ConsumeInput) (ledger.Draft, error) {
 	if len(in.Lines) == 0 {
 		return ledger.Draft{}, shared.Validation("lines", "at least one line is required")

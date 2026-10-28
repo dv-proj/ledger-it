@@ -17,7 +17,7 @@ type SalaryInput struct {
 	TaxAcc Account         // ID 0 = tax_expense
 }
 
-// Salary: to +amount / оценка; tax_expense +tax; income −(value+tax).
+// Salary — to +amount / оценка; tax_expense +tax; income −(value+tax).
 func Salary(env Env, in SalaryInput) (ledger.Draft, error) {
 	if in.Header.CounterpartyID == 0 {
 		return ledger.Draft{}, shared.Validation("op.counterparty_id", "the employer is required")
@@ -50,7 +50,8 @@ func Salary(env Env, in SalaryInput) (ledger.Draft, error) {
 	var b lines
 	b.add(ledger.Line{AccountID: in.To.ID, Qty: in.Amount, Value: in.Value})
 	if in.Tax > 0 {
-		tax, err := env.override("tax_account_id", in.TaxAcc, shared.SysTaxExpense, shared.TypeExpense)
+		var tax shared.AccountID
+		tax, err = env.override("tax_account_id", in.TaxAcc, shared.SysTaxExpense, shared.TypeExpense)
 		if err != nil {
 			return ledger.Draft{}, err
 		}
