@@ -29,6 +29,8 @@ type InitCmd struct {
 	Separator          shared.Separator // "" = по умолчанию
 	CreateDefaultChart bool
 	Language           shared.DataLanguage // язык начального наполнения; "" = RU_ru
+	DateFormat         shared.SettingValue // шаблон даты; "" = DD.MM.YYYY
+	TimeFormat         shared.SettingValue // шаблон времени; "" = HH:mm:ss
 }
 
 // Init выполняет однократную инициализацию: базовая валюта, настройки, план счетов по умолчанию.
@@ -57,6 +59,16 @@ func (s *System) Init(ctx context.Context, c InitCmd) (*settings.Settings, error
 		}
 		if c.Separator != "" {
 			if _, err := st.Set(shared.SettingAccountSeparator, shared.SettingValue(c.Separator)); err != nil {
+				return err
+			}
+		}
+		for k, v := range map[shared.SettingKey]shared.SettingValue{
+			shared.SettingDateFormat: c.DateFormat, shared.SettingTimeFormat: c.TimeFormat,
+		} {
+			if v == "" {
+				continue
+			}
+			if _, err := st.Set(k, v); err != nil {
 				return err
 			}
 		}

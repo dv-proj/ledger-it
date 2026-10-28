@@ -15,7 +15,7 @@ export const protobufFileName = "ledger/v1/dictionary.proto";
 export interface ListKindsRequest {
   /**
    * Таблица: account_types, account_roles, account_purpose_kinds, commodity_kinds,
-   * transaction_kinds, operation_types, period_statuses, system_account_codes, setting_keys, setting_value_types.
+   * transaction_kinds, operation_types, period_statuses, system_account_codes.
    */
   table: string;
 }

@@ -11,7 +11,6 @@ import (
 // Entry — настройка: описание ключа и сохранённое значение (HasValue == false → действует Default).
 type Entry struct {
 	Key        shared.SettingKey
-	Name       shared.Name
 	ValueType  shared.SettingValueType
 	Value      shared.SettingValue
 	HasValue   bool
@@ -115,6 +114,10 @@ func normalize(k shared.SettingKey, t shared.SettingValueType, v shared.SettingV
 	bad := func(msg string) error { return shared.Validation("value", msg) }
 	switch t {
 	case shared.ValueString:
+		if (k == shared.SettingDateFormat && !ValidDateFormat(string(v))) ||
+			(k == shared.SettingTimeFormat && !ValidTimeFormat(string(v))) {
+			return "", bad("invalid format pattern")
+		}
 		return v, nil
 	case shared.ValueChar:
 		if k == shared.SettingAccountSeparator {

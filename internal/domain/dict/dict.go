@@ -84,13 +84,7 @@ var OperationTypes = []OperationType{
 // PeriodStatuses — статусы периодов по порядку показа.
 var PeriodStatuses = []shared.PeriodStatus{shared.PeriodOpen, shared.PeriodClosing, shared.PeriodClosed}
 
-// SettingValueTypes — типы значений настроек по порядку показа.
-var SettingValueTypes = []shared.SettingValueType{
-	shared.ValueString, shared.ValueInt, shared.ValueBool, shared.ValueChar, shared.ValueDate, shared.ValueDateTime,
-	shared.ValueRefCommodity,
-}
-
-// SettingKey — строка setting_keys. Default == nil — значения по умолчанию нет.
+// SettingKey — описание настройки: колонка таблицы settings. Default == nil — значения по умолчанию нет.
 type SettingKey struct {
 	Key       shared.SettingKey
 	ValueType shared.SettingValueType
@@ -106,6 +100,8 @@ var SettingKeys = []SettingKey{
 	{shared.SettingBaseCommodityID, shared.ValueRefCommodity, nil, true},
 	{shared.SettingInitializedAt, shared.ValueDateTime, nil, true},
 	{shared.SettingDataLanguage, shared.ValueString, nil, true},
+	{shared.SettingDateFormat, shared.ValueString, ptr("DD.MM.YYYY"), false},
+	{shared.SettingTimeFormat, shared.ValueString, ptr("HH:mm:ss"), false},
 }
 
 // SystemAccount — строка system_account_codes.
@@ -199,12 +195,6 @@ func Codes() map[shared.LookupTable][]string {
 	}
 	for _, r := range SystemAccounts {
 		add(shared.TableSystemAccountCodes, string(r.Code))
-	}
-	for _, r := range SettingKeys {
-		add(shared.TableSettingKeys, string(r.Key))
-	}
-	for _, r := range SettingValueTypes {
-		add(shared.TableSettingValueTypes, string(r))
 	}
 	return res
 }

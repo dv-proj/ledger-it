@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import {computed, onMounted, ref, watch} from 'vue'
 import {Account, AccountTreeNode, accountApi, errorText} from './api'
-import {baseScale, commodityOf, kindName, kinds, loadRefs, scaleOf} from './api/cache'
+import {baseCode, baseScale, commodityOf, kindName, kinds, loadRefs, scaleOf} from './api/cache'
 import AccountDialog from './AccountDialog.vue'
 import CloseAccountDialog from './CloseAccountDialog.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
@@ -10,6 +10,7 @@ import {formatAmount} from './format'
 import Icon from './Icon.vue'
 import MoveAccountDialog from './MoveAccountDialog.vue'
 import {t} from './i18n'
+import {useHotkeys} from './hotkeys'
 import {applyTreeDefaults, collapsedIds} from './treeState'
 
 // Вкладка «План счетов»: дерево счетов (Account.Tree) с отступом по depth, сворачиванием групп, остатками
@@ -88,7 +89,27 @@ function qtyText(n: AccountTreeNode): string {
   return id === '0' ? '' : formatAmount(n.qty, scaleOf(id))
 }
 
-const valueText = (n: AccountTreeNode) => formatAmount(n.value, baseScale())
+const withCode = (v: string) => (baseCode() ? v + ' ' + baseCode() : v)
+const valueText = (n: AccountTreeNode) => withCode(formatAmount(n.value, baseScale()))
+
+// Итоги по активам (в базовой валюте): имущество — роль inventory, финансы — остальные активы; суммы по листьям.
+const totals = computed(() => {
+  let property = 0n
+  let finance = 0n
+  for (const n of nodes.value) {
+    const a = n.account!
+    if (a.is_group || a.type !== 'asset') continue
+    if (a.role === 'inventory') property += BigInt(n.value)
+    else finance += BigInt(n.value)
+  }
+  const text = (v: bigint) => withCode(formatAmount(v.toString(), baseScale()))
+  return [
+    {key: 'total', label: t('account.totalAssets'), value: text(property + finance)},
+    {key: 'property', label: t('account.totalProperty'), value: text(property)},
+    {key: 'finance', label: t('account.totalFinance'), value: text(finance)},
+  ]
+})
+const totalRows = computed(() => totals.value)
 const commodityCode = (a: Account) => commodityOf(a.commodity_id)?.code ?? ''
 
 function onKeydown(e: KeyboardEvent) {
@@ -106,6 +127,14 @@ async function reload() {
 }
 
 const createParent = computed(() => selected.value?.is_group ? selected.value.id : selected.value?.parent_id ?? '0')
+useHotkeys({
+  Insert: () => { dialog.value = 'create' },
+  F2: () => { if (selected.value) dialog.value = 'edit' },
+  Enter: () => { if (selected.value) dialog.value = 'edit' },
+  F6: () => { if (selected.value) dialog.value = 'move' },
+  Delete: () => { if (selected.value) dialog.value = 'delete' },
+  F5: load,
+})
 const remove = async () => { await accountApi.delete({id: selectedId.value}) }
 const reopen = async () => { await accountApi.reopen({id: selectedId.value}) }
 </script>
@@ -113,14 +142,14 @@ const reopen = async () => { await accountApi.reopen({id: selectedId.value}) }
 <template>
   <div class="rt">
     <div class="toolbar">
-      <button @click="dialog = 'create'"><Icon name="plus"/>{{ t('account.create') }}</button>
-      <button :disabled="!selected" @click="dialog = 'edit'"><Icon name="edit"/>{{ t('action.edit') }}</button>
-      <button :disabled="!selected" @click="dialog = 'move'"><Icon name="move"/>{{ t('account.move') }}</button>
+      <button title="Insert" @click="dialog = 'create'"><Icon name="plus"/>{{ t('account.create') }}</button>
+      <button :disabled="!selected" title="F2" @click="dialog = 'edit'"><Icon name="edit"/>{{ t('action.edit') }}</button>
+      <button :disabled="!selected" title="F6" @click="dialog = 'move'"><Icon name="move"/>{{ t('account.move') }}</button>
       <button v-if="selected && selected.closed_on" @click="dialog = 'reopen'"><Icon name="undo"/>{{ t('account.reopen') }}</button>
       <button v-else :disabled="!selected" @click="dialog = 'close'"><Icon name="check"/>{{ t('account.close') }}</button>
-      <button :disabled="!selected" @click="dialog = 'delete'"><Icon name="trash"/>{{ t('action.delete') }}</button>
+      <button :disabled="!selected" title="Delete" @click="dialog = 'delete'"><Icon name="trash"/>{{ t('action.delete') }}</button>
       <span class="sep"></span>
-      <button @click="load">{{ t('toolbar.refresh') }}</button>
+      <button title="F5" @click="load">{{ t('toolbar.refresh') }}</button>
       <span class="sep"></span>
       <FlagField v-model="showClosed" :label="t('account.showClosed')"/>
       <FlagField v-model="hideEmptyAuto" :label="t('account.hideEmptyAuto')"/>
@@ -134,12 +163,17 @@ const reopen = async () => { await accountApi.reopen({id: selectedId.value}) }
           <th data-col="name">{{ t('account.name') }}</th>
           <th data-col="type">{{ t('account.type') }}</th>
           <th data-col="role">{{ t('account.role') }}</th>
-          <th data-col="commodity">{{ t('account.commodity') }}</th>
           <th data-col="qty" class="num">{{ t('account.qty') }}</th>
+          <th data-col="commodity">{{ t('account.commodity') }}</th>
           <th data-col="value" class="num">{{ t('account.value') }}</th>
         </tr>
         </thead>
         <tbody>
+        <tr v-for="r in totalRows" :key="r.key" class="total-row">
+          <td colspan="2"><span class="twist"></span><span class="group">{{ r.label }}</span></td>
+          <td colspan="4"></td>
+          <td class="num group">{{ r.value }}</td>
+        </tr>
         <tr v-for="n in rows" :key="n.account!.id" :class="{selected: n.account!.id === selectedId}"
             @click="selectedId = n.account!.id" @dblclick="selectedId = n.account!.id; dialog = 'edit'">
           <td>
@@ -151,8 +185,8 @@ const reopen = async () => { await accountApi.reopen({id: selectedId.value}) }
           <td :class="{group: n.account!.is_group, closed: n.account!.closed_on}">{{ n.account!.name }}</td>
           <td class="muted">{{ kindName('account_types', n.account!.type) }}</td>
           <td class="muted">{{ kindName('account_roles', n.account!.role) }}</td>
-          <td class="muted">{{ commodityCode(n.account!) }}</td>
           <td class="num">{{ qtyText(n) }}</td>
+          <td class="muted">{{ commodityCode(n.account!) }}</td>
           <td class="num">{{ valueText(n) }}</td>
         </tr>
         </tbody>
@@ -172,6 +206,10 @@ const reopen = async () => { await accountApi.reopen({id: selectedId.value}) }
 </template>
 
 <style scoped>
+.total-row {
+  background: color-mix(in srgb, var(--border) 35%, transparent);
+}
+
 .group {
   font-weight: 600;
 }

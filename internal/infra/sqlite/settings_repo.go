@@ -3,42 +3,47 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"strings"
 
+	"github.com/dv-proj/ledger-it/internal/domain/dict"
 	"github.com/dv-proj/ledger-it/internal/domain/settings"
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
 )
 
+// Настройки хранятся одной строкой таблицы settings (id = 1): колонка = ключ из dict.SettingKeys (тип, умолчание
+// и признак readonly — там же). Имена колонок берутся только из этих констант, поэтому подставляются в SQL напрямую.
 type settingsRepo struct{ q dbtx }
 
 func (r settingsRepo) Load(ctx context.Context) (*settings.Settings, error) {
-	rows, err := r.q.QueryContext(ctx, `SELECT k.key, k.name, k.value_type, s.value, k.default_value, k.is_readonly
-		FROM setting_keys k LEFT JOIN settings s ON s.key = k.key ORDER BY k.sort_order, k.key`)
+	cols := make([]string, len(dict.SettingKeys))
+	vals := make([]sql.NullString, len(dict.SettingKeys))
+	ptrs := make([]any, len(vals))
+	for i, k := range dict.SettingKeys {
+		cols[i] = "CAST(s." + string(k.Key) + " AS TEXT)"
+		ptrs[i] = &vals[i]
+	}
+	// до System.Init строки settings нет: все значения не заданы, действуют умолчания
+	err := r.q.QueryRowContext(ctx, "SELECT "+strings.Join(cols, ", ")+" FROM (SELECT 1) LEFT JOIN settings s ON s.id = 1").Scan(ptrs...)
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	defer rows.Close()
-	var es []settings.Entry
-	for rows.Next() {
-		var key, name, vt string
-		var val, def sql.NullString
-		var ro int
-		if err := rows.Scan(&key, &name, &vt, &val, &def, &ro); err != nil {
-			return nil, err
+	es := make([]settings.Entry, len(dict.SettingKeys))
+	for i, k := range dict.SettingKeys {
+		e := settings.Entry{Key: k.Key, ValueType: k.ValueType, Value: shared.SettingValue(vals[i].String), HasValue: vals[i].Valid,
+			ReadOnly: k.ReadOnly}
+		if k.Default != nil {
+			e.Default, e.HasDefault = shared.SettingValue(*k.Default), true
 		}
-		es = append(es, settings.Entry{
-			Key: shared.SettingKey(key), Name: shared.Name(name), ValueType: shared.SettingValueType(vt),
-			Value: shared.SettingValue(val.String), HasValue: val.Valid,
-			Default: shared.SettingValue(def.String), HasDefault: def.Valid, ReadOnly: ro == 1,
-		})
+		es[i] = e
 	}
-	return settings.Restore(es), rows.Err()
+	return settings.Restore(es), nil
 }
 
 func (r settingsRepo) Save(ctx context.Context, s *settings.Settings, now shared.DateTime) error {
 	for _, e := range s.Changed() {
-		_, err := r.q.ExecContext(ctx, `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-			string(e.Key), string(e.Value), int64(now))
+		// имя колонки — ключ из dict.SettingKeys (Settings знает только их)
+		_, err := r.q.ExecContext(ctx, "UPDATE settings SET "+string(e.Key)+" = ?, updated_at = ? WHERE id = 1",
+			string(e.Value), int64(now))
 		if err != nil {
 			return mapErr(err)
 		}

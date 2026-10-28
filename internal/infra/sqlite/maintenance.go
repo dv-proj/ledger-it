@@ -70,7 +70,7 @@ var issueQueries = []issueQuery{
 		"SELECT t.id, 0 FROM transactions t LEFT JOIN postings p ON p.txn_id = t.id WHERE t.is_draft = 0 GROUP BY t.id HAVING COUNT(p.id) < 2"},
 	{app.IssueBaseQtyValue, "posting in the base currency has qty <> value",
 		`SELECT txn_id, account_id FROM postings WHERE qty <> value AND commodity_id =
-			(SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'base_commodity_id')`},
+			(SELECT base_commodity_id FROM settings)`},
 	{app.IssuePostingOnGroup, "posting on a group account",
 		"SELECT p.txn_id, p.account_id FROM postings p JOIN accounts a ON a.id = p.account_id WHERE a.is_group = 1"},
 	{app.IssuePurposeRef, "purpose_id points to a missing object",

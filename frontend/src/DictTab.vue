@@ -7,6 +7,7 @@ import FlagField from './FlagField.vue'
 import Icon from './Icon.vue'
 import RegeneratedDialog from './RegeneratedDialog.vue'
 import {t} from './i18n'
+import {useHotkeys} from './hotkeys'
 
 // Вкладка справочника «Товары и валюты» / «Склады» / «Контрагенты» (kind): список по фильтру (Dictionary.List*)
 // и диалоги создания и изменения. Удаления нет — только деактивация (в диалоге изменения).
@@ -47,6 +48,13 @@ watch(() => [props.revision, props.kind, activeOnly.value], load)
 const selected = computed(() => items.value.find(i => i.id === selectedId.value))
 const row = (i: Item) => i as Commodity & Counterparty
 
+useHotkeys({
+  Insert: () => { dialog.value = 'create' },
+  F2: () => { if (selected.value) dialog.value = 'edit' },
+  Enter: () => { if (selected.value) dialog.value = 'edit' },
+  F5: load,
+})
+
 function saved(list: RegeneratedAccount[]) {
   dialog.value = ''
   regenerated.value = list
@@ -57,9 +65,9 @@ function saved(list: RegeneratedAccount[]) {
 <template>
   <div class="rt">
     <div class="toolbar">
-      <button @click="dialog = 'create'"><Icon name="plus"/>{{ t('action.create') }}</button>
-      <button :disabled="!selected" @click="dialog = 'edit'"><Icon name="edit"/>{{ t('action.edit') }}</button>
-      <button @click="load">{{ t('toolbar.refresh') }}</button>
+      <button title="Insert" @click="dialog = 'create'"><Icon name="plus"/>{{ t('action.create') }}</button>
+      <button :disabled="!selected" title="F2" @click="dialog = 'edit'"><Icon name="edit"/>{{ t('action.edit') }}</button>
+      <button title="F5" @click="load">{{ t('toolbar.refresh') }}</button>
       <span class="sep"></span>
       <input v-model="query" class="search" :placeholder="t('dict.search')" @keydown.enter.prevent="load"/>
       <FlagField v-model="activeOnly" :label="t('dict.activeOnly')"/>

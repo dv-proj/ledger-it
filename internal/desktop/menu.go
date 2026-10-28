@@ -93,9 +93,8 @@ func (a *App) buildMenu() *menu.Menu {
 	file.AddText(a.t("menu.open"), keys.CmdOrCtrl("o"), func(*menu.CallbackData) { a.OpenDB() })
 	file.AddText(a.t("menu.close"), keys.CmdOrCtrl("w"), func(*menu.CallbackData) { a.CloseDB() })
 	file.AddSeparator()
-	file.AddText(a.t("menu.settings"), keys.CmdOrCtrl(","), func(*menu.CallbackData) { a.emitIfOpen(EventSettings) })
 	file.AddSeparator()
-	a.addLanguageMenu(file.AddSubmenu(a.t("menu.language")))
+	a.addSettingsMenu(file.AddSubmenu(a.t("menu.preferences")))
 	file.AddSeparator()
 	file.AddText(a.t("menu.createTest"), nil, func(*menu.CallbackData) { a.CreateTestDB() })
 
@@ -160,6 +159,14 @@ func (a *App) emitIfOpen(event string) {
 // (событие event) — только при открытой БД.
 func (a *App) addEventItem(sub *menu.Menu, textKey, event string) {
 	sub.AddText(tabIcons[strings.TrimSuffix(event, ":open")]+" "+a.t(textKey), nil, func(*menu.CallbackData) { a.emitIfOpen(event) })
+}
+
+// addSettingsMenu наполняет подменю «Настройки»: настройки БД, язык интерфейса, режим журнала WAL.
+func (a *App) addSettingsMenu(sub *menu.Menu) {
+	sub.AddText(a.t("menu.settings"), keys.CmdOrCtrl(","), func(*menu.CallbackData) { a.emitIfOpen(EventSettings) })
+	sub.AddSeparator()
+	a.addLanguageMenu(sub.AddSubmenu(a.t("menu.language")))
+	sub.AddCheckbox(a.t("menu.wal"), a.WAL(), nil, func(cd *menu.CallbackData) { a.SetWAL(cd.MenuItem.Checked) })
 }
 
 // addLanguageMenu добавляет по пункту на каждый язык. Подписи — коды языков, они не переводятся.

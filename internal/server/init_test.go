@@ -21,13 +21,15 @@ var defaultChart = []string{
 func TestNotInitializedGate(t *testing.T) {
 	e := newEnv(t)
 	// разрешено до Init
-	if v := must(e.sys.Version(e.ctx, &ledgerv1.Empty{})); v.SchemaVersion != 4 {
+	if v := must(e.sys.Version(e.ctx, &ledgerv1.Empty{})); v.SchemaVersion != 5 {
 		t.Errorf("schema_version = %d", v.SchemaVersion)
 	}
 	must(e.sys.Ping(e.ctx, &ledgerv1.Empty{}))
-	// справочники и настройки заполняет Init: до него пусто
-	if l := must(e.set.List(e.ctx, &ledgerv1.Empty{})); len(l.Items) != 0 {
-		t.Errorf("settings: %d", len(l.Items))
+	// строку настроек и справочники заполняет Init: до него действуют только умолчания
+	for _, it := range must(e.set.List(e.ctx, &ledgerv1.Empty{})).Items {
+		if it.Value != it.DefaultValue {
+			t.Errorf("setting %s = %q before Init, default %q", it.Key, it.Value, it.DefaultValue)
+		}
 	}
 	if k := must(e.dict.ListKinds(e.ctx, &ledgerv1.ListKindsRequest{Table: "account_types"})); len(k.Items) != 0 {
 		t.Errorf("kinds: %d", len(k.Items))
@@ -54,22 +56,26 @@ func TestInitCreatesDefaultChart(t *testing.T) {
 	// неудачный Init откатывается целиком
 	_, err := e.sys.Init(e.ctx, &ledgerv1.InitRequest{BaseCode: "RUB", BaseName: "Рубль", AccountSeparator: "|", CreateDefaultChart: true, Language: "EN_us"})
 	wantErr(t, err, "INVALID_SEPARATOR")
+	_, err = e.sys.Init(e.ctx, &ledgerv1.InitRequest{BaseCode: "RUB", BaseName: "Рубль", DateFormat: "DD.MM"})
+	wantErr(t, err, "VALIDATION")
 	_, err = e.sys.Init(e.ctx, &ledgerv1.InitRequest{BaseCode: "", BaseName: "Рубль"})
 	wantErr(t, err, "INVALID_CODE")
 	_, err = e.sys.Init(e.ctx, &ledgerv1.InitRequest{BaseCode: "RUB", BaseName: "Рубль", BaseScale: 10})
 	wantErr(t, err, "VALIDATION")
 	for _, it := range must(e.set.List(e.ctx, &ledgerv1.Empty{})).Items {
-		if it.Key != "account_separator" && it.Value != "" {
+		if it.Value != it.DefaultValue {
 			t.Fatalf("failed Init left %s = %q", it.Key, it.Value)
 		}
 	}
 
-	res := must(e.sys.Init(e.ctx, &ledgerv1.InitRequest{BaseCode: "RUB", BaseName: "Рубль", BaseUnit: "₽", BaseScale: 2, CreateDefaultChart: true, Language: "EN_us"}))
+	res := must(e.sys.Init(e.ctx, &ledgerv1.InitRequest{BaseCode: "RUB", BaseName: "Рубль", BaseUnit: "₽", BaseScale: 2, CreateDefaultChart: true, Language: "EN_us",
+		DateFormat: "YYYY-MM-DD", TimeFormat: "hh:mm A"}))
 	vals := map[string]string{}
 	for _, it := range res.Items {
 		vals[it.Key] = it.Value
 	}
-	if vals["account_separator"] != ":" || vals["base_commodity_id"] == "" || vals["initialized_at"] != "20261027143005" {
+	if vals["account_separator"] != ":" || vals["base_commodity_id"] == "" || vals["initialized_at"] != "20261027143005" ||
+		vals["date_format"] != "YYYY-MM-DD" || vals["time_format"] != "hh:mm A" || vals["data_language"] != "EN_us" {
 		t.Fatalf("settings after init: %v", vals)
 	}
 	_, err = e.sys.Init(e.ctx, &ledgerv1.InitRequest{BaseCode: "USD", BaseName: "Доллар"})
@@ -137,8 +143,7 @@ func TestListKinds(t *testing.T) {
 	e := newEnv(t)
 	e.initRUB() // справочники заполняет Init
 	for table, n := range map[string]int{"account_types": 5, "account_roles": 18, "account_purpose_kinds": 3, "commodity_kinds": 5,
-		"transaction_kinds": 6, "operation_types": 25, "period_statuses": 3, "system_account_codes": 27,
-		"setting_keys": 4, "setting_value_types": 7} {
+		"transaction_kinds": 6, "operation_types": 25, "period_statuses": 3, "system_account_codes": 27} {
 		r := must(e.dict.ListKinds(e.ctx, &ledgerv1.ListKindsRequest{Table: table}))
 		if len(r.Items) != n {
 			t.Errorf("%s: %d items, want %d", table, len(r.Items), n)

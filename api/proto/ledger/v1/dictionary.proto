@@ -52,7 +52,7 @@ service DictionaryService {
 // ListKindsRequest — какую справочную таблицу прочитать.
 message ListKindsRequest {
   // Таблица: account_types, account_roles, account_purpose_kinds, commodity_kinds,
-  // transaction_kinds, operation_types, period_statuses, system_account_codes, setting_keys, setting_value_types.
+  // transaction_kinds, operation_types, period_statuses, system_account_codes.
   string table = 1;
 }
 

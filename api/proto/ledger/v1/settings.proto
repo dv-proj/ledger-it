@@ -27,8 +27,8 @@ service SettingsService {
 message SettingItem {
   // Ключ настройки.
   string key = 1;
-  // Наименование.
-  string name = 2;
+  reserved 2;
+  reserved "name";
   // Тип значения: string, int, bool, char, date, datetime, ref_commodity.
   string value_type = 3;
   // Действующее значение (сохранённое или по умолчанию); пусто, если не задано.

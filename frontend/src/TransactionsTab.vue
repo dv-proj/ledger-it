@@ -17,6 +17,7 @@ import ReverseDialog from './ReverseDialog.vue'
 import TransactionHeaderDialog from './TransactionHeaderDialog.vue'
 import TransactionViewDialog from './TransactionViewDialog.vue'
 import {t} from './i18n'
+import {useHotkeys} from './hotkeys'
 import {canUnpost, docParams, MANUAL_METHOD, specOfMethod} from './draft'
 
 // Вкладка «Журнал операций»: Transaction.List с фильтрами (период, счёт, контрагент, тип операции, вид) и
@@ -102,6 +103,14 @@ function open(x: Transaction) {
   dialog.value = editing.value ? 'edit' : 'view'
 }
 
+useHotkeys({
+  Insert: () => { dialog.value = 'manual' },
+  F2: () => { if (selected.value) dialog.value = 'header' },
+  Enter: () => { if (selected.value) open(selected.value) },
+  Delete: () => { if (selected.value) dialog.value = 'delete' },
+  F5: load,
+})
+
 async function unposted() {
   await load()
   const x = selected.value
@@ -113,14 +122,14 @@ async function unposted() {
 <template>
   <div class="rt">
     <div class="toolbar">
-      <button @click="dialog = 'manual'"><Icon name="plus"/>{{ t('txn.manual') }}</button>
-      <button :disabled="!selected" @click="open(selected!)">{{ t('txn.open') }}</button>
+      <button title="Insert" @click="dialog = 'manual'"><Icon name="plus"/>{{ t('txn.manual') }}</button>
+      <button :disabled="!selected" title="Enter" @click="open(selected!)">{{ t('txn.open') }}</button>
       <button :disabled="!selected || !canUnpost(selected)" @click="dialog = 'unpost'"><Icon name="undo"/>{{ t('txn.unpostButton') }}</button>
-      <button :disabled="!selected" @click="dialog = 'header'"><Icon name="edit"/>{{ t('txn.editHeaderButton') }}</button>
+      <button :disabled="!selected" title="F2" @click="dialog = 'header'"><Icon name="edit"/>{{ t('txn.editHeaderButton') }}</button>
       <button :disabled="!selected || selected.is_draft" @click="dialog = 'reverse'"><Icon name="undo"/>{{ t('txn.reverseButton') }}</button>
-      <button :disabled="!selected" @click="dialog = 'delete'"><Icon name="trash"/>{{ t('action.delete') }}</button>
+      <button :disabled="!selected" title="Delete" @click="dialog = 'delete'"><Icon name="trash"/>{{ t('action.delete') }}</button>
       <span class="sep"></span>
-      <button @click="load">{{ t('toolbar.refresh') }}</button>
+      <button title="F5" @click="load">{{ t('toolbar.refresh') }}</button>
     </div>
     <div class="filters">
       <span class="f"><label>{{ t('txn.from') }}</label><DateField v-model="dateFrom"/></span>

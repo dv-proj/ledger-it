@@ -8,6 +8,7 @@ import Icon from './Icon.vue'
 import {kindName, kinds} from './api/cache'
 import PeriodDialog from './PeriodDialog.vue'
 import {t} from './i18n'
+import {useHotkeys} from './hotkeys'
 
 // Вкладка «Периоды»: Period.List и действия Create, Generate, Close (с переоценкой валют), Reopen, Delete.
 // Правила (подряд, без разрывов, закрытие по порядку, переоткрытие только последнего) проверяет API.
@@ -38,6 +39,12 @@ const selected = computed(() => items.value.find(i => i.id === selectedId.value)
 const remove = async () => { await periodApi.delete({id: selectedId.value}) }
 const reopen = async () => { await periodApi.reopen({id: selectedId.value}) }
 
+useHotkeys({
+  Insert: () => { dialog.value = 'create' },
+  Delete: () => { if (selected.value) dialog.value = 'delete' },
+  F5: load,
+})
+
 async function reload() {
   dialog.value = ''
   await load()
@@ -47,13 +54,13 @@ async function reload() {
 <template>
   <div class="rt">
     <div class="toolbar">
-      <button @click="dialog = 'create'"><Icon name="plus"/>{{ t('period.create') }}</button>
+      <button title="Insert" @click="dialog = 'create'"><Icon name="plus"/>{{ t('period.create') }}</button>
       <button @click="dialog = 'generate'">{{ t('period.generate') }}</button>
       <span class="sep"></span>
       <button :disabled="!selected" @click="dialog = 'close'"><Icon name="check"/>{{ t('period.close') }}</button>
       <button :disabled="!selected" @click="dialog = 'reopen'"><Icon name="undo"/>{{ t('period.reopen') }}</button>
-      <button :disabled="!selected" @click="dialog = 'delete'"><Icon name="trash"/>{{ t('action.delete') }}</button>
-      <button @click="load">{{ t('toolbar.refresh') }}</button>
+      <button :disabled="!selected" title="Delete" @click="dialog = 'delete'"><Icon name="trash"/>{{ t('action.delete') }}</button>
+      <button title="F5" @click="load">{{ t('toolbar.refresh') }}</button>
     </div>
     <p v-if="error" class="error">{{ error }}</p>
     <div class="table-wrap" tabindex="0">

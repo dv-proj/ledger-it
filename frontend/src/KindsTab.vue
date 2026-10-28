@@ -9,7 +9,7 @@ defineProps<{ revision: number }>()
 
 const tables = [
   'account_types', 'account_roles', 'account_purpose_kinds', 'commodity_kinds',
-  'transaction_kinds', 'operation_types', 'period_statuses', 'system_account_codes', 'setting_keys', 'setting_value_types',
+  'transaction_kinds', 'operation_types', 'period_statuses', 'system_account_codes',
 ]
 const table = ref(tables[0])
 const items = ref<KindItem[]>([])

@@ -15,8 +15,6 @@ export const protobufFileName = "ledger/v1/settings.proto";
 export interface SettingItem {
   /** Ключ настройки. */
   key: string;
-  /** Наименование. */
-  name: string;
   /** Тип значения: string, int, bool, char, date, datetime, ref_commodity. */
   value_type: string;
   /** Действующее значение (сохранённое или по умолчанию); пусто, если не задано. */
@@ -128,7 +126,6 @@ export const SettingItem: MessageFns<SettingItem> = {
   fromJSON(object: any): SettingItem {
     return {
       key: isSet(object.key) ? globalThis.String(object.key) : "",
-      name: isSet(object.name) ? globalThis.String(object.name) : "",
       value_type: isSet(object.valueType)
         ? globalThis.String(object.valueType)
         : isSet(object.value_type)
@@ -152,9 +149,6 @@ export const SettingItem: MessageFns<SettingItem> = {
     const obj: any = {};
     if (message.key !== "") {
       obj.key = message.key;
-    }
-    if (message.name !== "") {
-      obj.name = message.name;
     }
     if (message.value_type !== "") {
       obj.valueType = message.value_type;

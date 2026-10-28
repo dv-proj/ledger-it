@@ -58,17 +58,39 @@ func precheckFile(path string) error {
 	return nil
 }
 
-// Open открывает файл БД с нужными PRAGMA (foreign_keys, WAL, busy_timeout) и одним соединением,
+// Option — параметр Open.
+type Option func(*openOptions)
+
+type openOptions struct{ wal bool }
+
+// WithWAL включает режим журнала WAL (рядом с файлом БД появляются -wal и -shm). По умолчанию режим выключен:
+// journal_mode=DELETE, причём БД, ранее открытая в WAL, возвращается в DELETE.
+func WithWAL(on bool) Option { return func(o *openOptions) { o.wal = on } }
+
+// dsn строит строку подключения: PRAGMA задаются в DSN и действуют на каждое соединение.
+func dsn(path string, wal bool) string {
+	journal := "journal_mode(DELETE)"
+	if wal {
+		journal = "journal_mode(WAL)"
+	}
+	q := url.Values{}
+	for _, p := range []string{"foreign_keys(1)", journal, "busy_timeout(5000)"} {
+		q.Add("_pragma", p)
+	}
+	return "file:" + path + "?" + q.Encode()
+}
+
+// Open открывает файл БД с нужными PRAGMA (foreign_keys, journal_mode, busy_timeout) и одним соединением,
 // затем применяет недостающие миграции.
-func Open(ctx context.Context, path string) (*sql.DB, error) {
+func Open(ctx context.Context, path string, opts ...Option) (*sql.DB, error) {
 	if err := precheckFile(path); err != nil {
 		return nil, err
 	}
-	q := url.Values{}
-	for _, p := range []string{"foreign_keys(1)", "journal_mode(WAL)", "busy_timeout(5000)"} {
-		q.Add("_pragma", p)
+	var o openOptions
+	for _, opt := range opts {
+		opt(&o)
 	}
-	db, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
+	db, err := sql.Open("sqlite", dsn(path, o.wal))
 	if err != nil {
 		return nil, fmt.Errorf("sqlite open: %w", err)
 	}

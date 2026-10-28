@@ -82,7 +82,7 @@ const (
 	PeriodClosed  PeriodStatus = "closed"
 )
 
-// Типы значений настроек (таблица setting_value_types).
+// Типы значений настроек.
 const (
 	ValueString       SettingValueType = "string"
 	ValueInt          SettingValueType = "int"
@@ -93,12 +93,14 @@ const (
 	ValueRefCommodity SettingValueType = "ref_commodity"
 )
 
-// Ключи настроек (таблица setting_keys).
+// Ключи настроек (колонки таблицы settings).
 const (
 	SettingAccountSeparator SettingKey = "account_separator"
 	SettingBaseCommodityID  SettingKey = "base_commodity_id"
 	SettingInitializedAt    SettingKey = "initialized_at"
 	SettingDataLanguage     SettingKey = "data_language"
+	SettingDateFormat       SettingKey = "date_format"
+	SettingTimeFormat       SettingKey = "time_format"
 )
 
 // Виды назначения счетов (таблица account_purpose_kinds).
@@ -159,8 +161,6 @@ const (
 	TableOperationTypes      LookupTable = "operation_types"
 	TablePeriodStatuses      LookupTable = "period_statuses"
 	TableSystemAccountCodes  LookupTable = "system_account_codes"
-	TableSettingKeys         LookupTable = "setting_keys"
-	TableSettingValueTypes   LookupTable = "setting_value_types"
 )
 
 // EnumValues возвращает все объявленные константы по справочным таблицам (для сверки с seed в тесте).
@@ -193,10 +193,6 @@ func EnumValues() map[LookupTable][]string {
 			string(SysConsumptionDefaultExpense), string(SysGroupMoney), string(SysGroupDeposits), string(SysGroupReceivable),
 			string(SysGroupInventory), string(SysGroupPayable), string(SysGroupLoans), string(SysGroupIncome),
 			string(SysGroupExpense)),
-		TableSettingKeys: conv(string(SettingAccountSeparator), string(SettingBaseCommodityID), string(SettingInitializedAt),
-			string(SettingDataLanguage)),
-		TableSettingValueTypes: conv(string(ValueString), string(ValueInt), string(ValueBool), string(ValueChar),
-			string(ValueDate), string(ValueDateTime), string(ValueRefCommodity)),
 	}
 }
 

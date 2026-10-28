@@ -145,6 +145,12 @@ export function baseScale(): number {
   return id ? scaleOf(id) : 2
 }
 
+// baseCode — код базовой валюты из настроек ('' пока справочник не загружен).
+export function baseCode(): string {
+  const id = settings.data.value?.find(x => x.key === 'base_commodity_id')?.value
+  return (id && commodityOf(id)?.code) || ''
+}
+
 // loadRefs загружает справочники, нужные для показа сумм и выбора.
 export function loadRefs(): Promise<unknown> {
   return Promise.all([commodities.get(), settings.get()])

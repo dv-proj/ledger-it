@@ -5,6 +5,7 @@ import ConfirmDialog from './ConfirmDialog.vue'
 import CounterpartyKindDialog from './CounterpartyKindDialog.vue'
 import Icon from './Icon.vue'
 import {t} from './i18n'
+import {useHotkeys} from './hotkeys'
 
 // Вкладка справочника «Виды контрагентов»: список (Dictionary.ListCounterpartyKinds, по алфавиту), создание, переименование и
 // удаление (Dictionary.*CounterpartyKind). используемый контрагентами вид удалить нельзя.
@@ -35,6 +36,14 @@ watch(() => props.revision, load)
 const selected = computed(() => items.value.find(k => k.id === selectedId.value))
 const remove = async () => { await dictionaryApi.deleteCounterpartyKind({id: selectedId.value}) }
 
+useHotkeys({
+  Insert: () => { dialog.value = 'create' },
+  F2: () => { if (selected.value) dialog.value = 'edit' },
+  Enter: () => { if (selected.value) dialog.value = 'edit' },
+  Delete: () => { if (selected.value) dialog.value = 'delete' },
+  F5: load,
+})
+
 function saved(_: unknown, id: string) {
   dialog.value = ''
   selectedId.value = id
@@ -50,10 +59,10 @@ function removed() {
 <template>
   <div class="rt">
     <div class="toolbar">
-      <button @click="dialog = 'create'"><Icon name="plus"/>{{ t('action.create') }}</button>
-      <button :disabled="!selected" @click="dialog = 'edit'"><Icon name="edit"/>{{ t('action.edit') }}</button>
-      <button :disabled="!selected" @click="dialog = 'delete'"><Icon name="trash"/>{{ t('action.delete') }}</button>
-      <button @click="load">{{ t('toolbar.refresh') }}</button>
+      <button title="Insert" @click="dialog = 'create'"><Icon name="plus"/>{{ t('action.create') }}</button>
+      <button :disabled="!selected" title="F2" @click="dialog = 'edit'"><Icon name="edit"/>{{ t('action.edit') }}</button>
+      <button :disabled="!selected" title="Delete" @click="dialog = 'delete'"><Icon name="trash"/>{{ t('action.delete') }}</button>
+      <button title="F5" @click="load">{{ t('toolbar.refresh') }}</button>
     </div>
     <p v-if="error" class="error">{{ error }}</p>
     <div class="table-wrap" tabindex="0">

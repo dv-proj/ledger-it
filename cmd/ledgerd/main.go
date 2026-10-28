@@ -40,6 +40,7 @@ func run() error {
 	addr := flag.String("addr", envOr("LEDGER_ADDR", "127.0.0.1:8080"), "адрес сервера (LEDGER_ADDR)")
 	buildDemo := flag.Bool("demo", false, "создать тестовую БД и выйти")
 	lang := flag.String("lang", i18n.Default, "язык данных тестовой БД с -demo: RU_ru или EN_us")
+	wal := flag.Bool("wal", os.Getenv("LEDGER_WAL") == "1", "режим журнала WAL (LEDGER_WAL=1); по умолчанию выключен")
 	flag.Parse()
 
 	if *buildDemo {
@@ -50,7 +51,7 @@ func run() error {
 		return nil
 	}
 
-	h, closer, err := server.New(server.Config{DBPath: *db, Version: version})
+	h, closer, err := server.New(server.Config{DBPath: *db, WAL: *wal, Version: version})
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}

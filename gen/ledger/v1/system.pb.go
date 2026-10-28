@@ -139,7 +139,11 @@ type InitRequest struct {
 	CreateDefaultChart bool `protobuf:"varint,6,opt,name=create_default_chart,json=createDefaultChart,proto3" json:"create_default_chart,omitempty"`
 	// Язык начального наполнения данных: RU_ru или EN_us (пусто = RU_ru). Определяет язык плана счетов по умолчанию,
 	// примечаний и системных описаний; сохраняется в readonly-настройке data_language и далее данные не переводятся.
-	Language      string `protobuf:"bytes,7,opt,name=language,proto3" json:"language,omitempty"`
+	Language string `protobuf:"bytes,7,opt,name=language,proto3" json:"language,omitempty"`
+	// Шаблон даты, например DD.MM.YYYY (пусто = DD.MM.YYYY); проверка как у настройки date_format.
+	DateFormat string `protobuf:"bytes,8,opt,name=date_format,json=dateFormat,proto3" json:"date_format,omitempty"`
+	// Шаблон времени, например HH:mm:ss (пусто = HH:mm:ss); проверка как у настройки time_format.
+	TimeFormat    string `protobuf:"bytes,9,opt,name=time_format,json=timeFormat,proto3" json:"time_format,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -219,6 +223,20 @@ func (x *InitRequest) GetCreateDefaultChart() bool {
 func (x *InitRequest) GetLanguage() string {
 	if x != nil {
 		return x.Language
+	}
+	return ""
+}
+
+func (x *InitRequest) GetDateFormat() string {
+	if x != nil {
+		return x.DateFormat
+	}
+	return ""
+}
+
+func (x *InitRequest) GetTimeFormat() string {
+	if x != nil {
+		return x.TimeFormat
 	}
 	return ""
 }
@@ -571,7 +589,7 @@ const file_ledger_v1_system_proto_rawDesc = "" +
 	"\x04time\x18\x01 \x01(\x03R\x04time\"R\n" +
 	"\x0fVersionResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12%\n" +
-	"\x0eschema_version\x18\x02 \x01(\x05R\rschemaVersion\"\xfe\x01\n" +
+	"\x0eschema_version\x18\x02 \x01(\x05R\rschemaVersion\"\xc0\x02\n" +
 	"\vInitRequest\x12\x1b\n" +
 	"\tbase_code\x18\x01 \x01(\tR\bbaseCode\x12\x1b\n" +
 	"\tbase_name\x18\x02 \x01(\tR\bbaseName\x12\x1b\n" +
@@ -580,7 +598,11 @@ const file_ledger_v1_system_proto_rawDesc = "" +
 	"base_scale\x18\x04 \x01(\x05R\tbaseScale\x12+\n" +
 	"\x11account_separator\x18\x05 \x01(\tR\x10accountSeparator\x120\n" +
 	"\x14create_default_chart\x18\x06 \x01(\bR\x12createDefaultChart\x12\x1a\n" +
-	"\blanguage\x18\a \x01(\tR\blanguage\"5\n" +
+	"\blanguage\x18\a \x01(\tR\blanguage\x12\x1f\n" +
+	"\vdate_format\x18\b \x01(\tR\n" +
+	"dateFormat\x12\x1f\n" +
+	"\vtime_format\x18\t \x01(\tR\n" +
+	"timeFormat\"5\n" +
 	"\x12RecalculateRequest\x12\x1f\n" +
 	"\vaccount_ids\x18\x01 \x03(\x03R\n" +
 	"accountIds\"\x97\x01\n" +

@@ -50,6 +50,14 @@ export function SetLanguage(arg1) {
   return window['go']['desktop']['App']['SetLanguage'](arg1);
 }
 
+export function SetWAL(arg1) {
+  return window['go']['desktop']['App']['SetWAL'](arg1);
+}
+
 export function Status() {
   return window['go']['desktop']['App']['Status']();
+}
+
+export function WAL() {
+  return window['go']['desktop']['App']['WAL']();
 }

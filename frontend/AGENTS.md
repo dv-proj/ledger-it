@@ -20,7 +20,7 @@ UI rules. Global rules: root `AGENTS.md`; API semantics: `internal/api/jsonrpc/R
 
 - API uses minor units; `scale` comes from the account's commodity. Conversion minor ↔ decimal text only in `src/format.ts` (`formatAmount`, `amountToInput`, `parseAmount`, BigInt). `AmountField.vue` (`v-model` = minor-units string, `scale` required): unparsable text or extra digits → empty value, highlighted.
 - Quantity is formatted by the account commodity's scale, `value` by the base currency scale (`baseScale()` from `base_commodity_id`).
-- Dates: fixed pattern `DD.MM.YYYY` (`datefmt.ts`), `v-model` YYYYMMDD, 0 = empty. Native `<input type="date">`, `toLocaleString` and ad-hoc formats are forbidden.
+- Dates: patterns from settings `date_format` / `time_format` (default `DD.MM.YYYY` / `HH:mm:ss`; tokens `YYYY YY MM M DD D HH H hh h mm m ss s A a`), reactive `formats` in `datefmt.ts` (reloaded on `db:changed` and `Settings.Set`). Show/parse only via `datefmt.ts` / `format.ts` (`formatDate`, `formatDateTime`); `v-model` YYYYMMDD, 0 = empty. Native `<input type="date">` as the main input, `toLocaleString` and ad-hoc formats are forbidden.
 
 ## Dialogs
 
@@ -32,15 +32,21 @@ UI rules. Global rules: root `AGENTS.md`; API semantics: `internal/api/jsonrpc/R
 ## Unified input controls
 
 **One value type — one component**, in dialogs and tables; no raw `<input>`/`<select>` for them, no copied picker markup:
-account `AccountPicker.vue` (tree, `display_code` + name, `selectable: false` for groups, `v-model` = id string); flat dictionaries on `ListPicker.vue` — `CommodityPicker`, `CounterpartyPicker`, `WarehousePicker`, `CounterpartyKindPicker`; non-editable enums `KindSelect`; flag `FlagField.vue`; amount/qty `AmountField.vue`; date `DateField.vue` on `PatternInput.vue` (digits without separators, ↑/↓ change the part under caret, Tab via `focusNav.ts`). A new value type used in more than one place first gets its own `XxxField.vue`.
+account `AccountPicker.vue` (tree, `display_code` + name, `selectable: false` for groups, `v-model` = id string); flat dictionaries on `ListPicker.vue` — `CommodityPicker`, `CounterpartyPicker`, `WarehousePicker`, `CounterpartyKindPicker`; non-editable enums `KindSelect`; flag `FlagField.vue`; amount/qty `AmountField.vue`; date/time pattern `FormatField.vue` (typed or picked from presets; in `InitDialog` and `SettingsDialog`); date `DateField.vue` on `PatternInput.vue` (`kind` `date`|`datetime`) (digits without separators, ↑/↓ change the part under caret, Tab via `focusNav.ts`). A new value type used in more than one place first gets its own `XxxField.vue`.
 
 **«+ Add» in pick lists:** every picker of an editable set has at the bottom of its dropdown `PickerAddRow.vue` (one button per entity, does not steal focus from search, Insert = first button) opening `QuickCreate.vue` (the existing create dialog over the current one); the created item is selected. Not shown for non-editable enums.
 
 Menu/tab icons: monochrome BMP symbols only (`internal/desktop/tab_icons.json`), no emoji (not rendered in GTK/WSL).
 
+## Hot keys
+
+- Tab-level keys: `src/hotkeys.ts` `useHotkeys({key: action})` in every list tab (works while the tab is mounted). Common set: **Insert** create, **F2** edit, **Enter** open/edit the selected row, **Delete** delete, **F5** refresh (always suppresses WebView reload); extra per tab: **F6** move (chart of accounts). Not active while any dialog (`.overlay`) is open, with modifiers, or in input fields (F-keys still work there); Enter is ignored on buttons.
+- After any dialog closes `BaseDialog` returns focus to the element that had it before opening (fallback: `.table-wrap`); without it the WebView stops receiving keys and hot keys die. Keep a focusable `.table-wrap` in list tabs.
+- A tab only binds the actions its toolbar has; the button gets the key as `title`. A new list tab or toolbar action = entry in `useHotkeys` + `title`. Pickers already use Insert for «+ Add».
+
 ## Screens
 
-- Tabs: «Chart of accounts» (`AccountsTab`; groups without subgroups collapsed on first show, expansion kept until restart — `treeState.ts`) and «Journal» (`TransactionsTab`) are fixed; closable: `commodities|warehouses|counterparties` (`DictTab` + `DictDialog`), `counterparty-kinds` (`CounterpartyKindsTab`, reloads from API on every open/refresh), `kinds` (`KindsTab`, read-only), `prices` (`PricesTab`, `PriceDialog`, `ConvertDialog`), `periods` (`PeriodsTab`, `PeriodDialog`, `ClosePeriodDialog`), `report:<id>` → `ReportTab`.
+- Tabs: «Chart of accounts» (`AccountsTab`, column order quantity → unit → value; value suffixed with base currency code (`baseCode()`); top rows with asset totals: property = role `inventory`, finances = other assets; groups without subgroups collapsed on first show, expansion kept until restart — `treeState.ts`) and «Journal» (`TransactionsTab`) are fixed; closable: `commodities|warehouses|counterparties` (`DictTab` + `DictDialog`), `counterparty-kinds` (`CounterpartyKindsTab`, reloads from API on every open/refresh), `kinds` (`KindsTab`, read-only), `prices` (`PricesTab`, `PriceDialog`, `ConvertDialog`), `periods` (`PeriodsTab`, `PeriodDialog`, `ClosePeriodDialog`), `report:<id>` → `ReportTab`.
 - Init: after opening a DB `App.vue` calls `Account.Tree`; `NOT_INITIALIZED` → `InitDialog`. Settings: `SettingsDialog` (`settings:open`). The `kinds` cache is reset on `System.Init`.
 - Journal: `Transaction.List` (filters, pages of 50, expandable postings), view, header edit, reversal, delete, manual transaction (`ManualTransactionDialog`). Drafts shown in italics with «✎»; «Open»/double click opens the document dialog; «Unpost» (after confirmation) reopens the draft in its dialog.
 - **Operations are data-driven:** `operations.ts` describes each `OperationService` method (fields, line table); `OperationDialog.vue` builds form and request; `OpBaseBlock` = date, counterparty, description, «Calculate only» (`dry_run`); idempotency key created on dialog open; result in `OperationResult`. «Save» (`save_draft`) keeps the dialog open; later Save/Post work on the same draft (`draft.ts`, `op.draft_id`). New operation = entry in `operations.ts` + `op.*` keys + item in `opGroups` (`internal/desktop/menu.go`). Empty ids are `''` in the form and `'0'` in the request; empty optional `value` is not sent.

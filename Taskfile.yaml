@@ -120,6 +120,10 @@ tasks:
     desc: Сборка под Windows (amd64) в build/bin; тег webkit2_41 не нужен
     cmd: 'wails build -platform windows/amd64'
 
+  build:windows:arm:
+    desc: Сборка под Windows (amd64) в build/bin; тег webkit2_41 не нужен
+    cmd: 'wails build -platform windows/arm64'
+
   generate:
     desc: Генерация JS-биндингов Go-методов в frontend/wailsjs (только для OS/окна, данные идут через JSON-RPC)
     cmd: 'wails generate module -tags {{.BUILD_TAGS}}'

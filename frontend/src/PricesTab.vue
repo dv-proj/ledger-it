@@ -11,6 +11,7 @@ import CommodityPicker from './CommodityPicker.vue'
 import {commodityCode, loadAll} from './lookup'
 import PriceDialog from './PriceDialog.vue'
 import {t} from './i18n'
+import {useHotkeys} from './hotkeys'
 
 // Вкладка «Цены»: Price.List по единице учёта и периоду; Price.Set (создание и изменение), Price.Delete и
 // помощник оценки Price.Convert. Цена — за qty минимальных единиц commodity столько-то value базовой валюты.
@@ -44,6 +45,14 @@ watch([commodity, dateFrom, dateTo], load)
 const selected = computed(() => items.value.find(i => i.id === selectedId.value))
 const remove = async () => { await priceApi.delete({commodity_id: selected.value!.commodity_id, date: selected.value!.date}) }
 
+useHotkeys({
+  Insert: () => { dialog.value = 'create' },
+  F2: () => { if (selected.value) dialog.value = 'edit' },
+  Enter: () => { if (selected.value) dialog.value = 'edit' },
+  Delete: () => { if (selected.value) dialog.value = 'delete' },
+  F5: load,
+})
+
 async function reload() {
   dialog.value = ''
   await load()
@@ -53,11 +62,11 @@ async function reload() {
 <template>
   <div class="rt">
     <div class="toolbar">
-      <button @click="dialog = 'create'"><Icon name="plus"/>{{ t('action.create') }}</button>
-      <button :disabled="!selected" @click="dialog = 'edit'"><Icon name="edit"/>{{ t('action.edit') }}</button>
-      <button :disabled="!selected" @click="dialog = 'delete'"><Icon name="trash"/>{{ t('action.delete') }}</button>
+      <button title="Insert" @click="dialog = 'create'"><Icon name="plus"/>{{ t('action.create') }}</button>
+      <button :disabled="!selected" title="F2" @click="dialog = 'edit'"><Icon name="edit"/>{{ t('action.edit') }}</button>
+      <button :disabled="!selected" title="Delete" @click="dialog = 'delete'"><Icon name="trash"/>{{ t('action.delete') }}</button>
       <button @click="dialog = 'convert'">{{ t('price.convert') }}</button>
-      <button @click="load">{{ t('toolbar.refresh') }}</button>
+      <button title="F5" @click="load">{{ t('toolbar.refresh') }}</button>
       <span class="sep"></span>
       <span class="flt"><CommodityPicker v-model="commodity" empty-value="" :empty-label="t('txn.any')" :placeholder="t('txn.any')"/></span>
       <span class="flt"><DateField v-model="dateFrom"/></span>

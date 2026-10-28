@@ -26,8 +26,6 @@ type SettingItem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Ключ настройки.
 	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
-	// Наименование.
-	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// Тип значения: string, int, bool, char, date, datetime, ref_commodity.
 	ValueType string `protobuf:"bytes,3,opt,name=value_type,json=valueType,proto3" json:"value_type,omitempty"`
 	// Действующее значение (сохранённое или по умолчанию); пусто, если не задано.
@@ -73,13 +71,6 @@ func (*SettingItem) Descriptor() ([]byte, []int) {
 func (x *SettingItem) GetKey() string {
 	if x != nil {
 		return x.Key
-	}
-	return ""
-}
-
-func (x *SettingItem) GetName() string {
-	if x != nil {
-		return x.Name
 	}
 	return ""
 }
@@ -656,16 +647,15 @@ var File_ledger_v1_settings_proto protoreflect.FileDescriptor
 
 const file_ledger_v1_settings_proto_rawDesc = "" +
 	"\n" +
-	"\x18ledger/v1/settings.proto\x12\tledger.v1\x1a\x16ledger/v1/common.proto\"\xae\x01\n" +
+	"\x18ledger/v1/settings.proto\x12\tledger.v1\x1a\x16ledger/v1/common.proto\"\xa6\x01\n" +
 	"\vSettingItem\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x1d\n" +
 	"\n" +
 	"value_type\x18\x03 \x01(\tR\tvalueType\x12\x14\n" +
 	"\x05value\x18\x04 \x01(\tR\x05value\x12#\n" +
 	"\rdefault_value\x18\x05 \x01(\tR\fdefaultValue\x12\x1f\n" +
 	"\vis_readonly\x18\x06 \x01(\bR\n" +
-	"isReadonly\"D\n" +
+	"isReadonlyJ\x04\b\x02\x10\x03R\x04name\"D\n" +
 	"\x14SettingsListResponse\x12,\n" +
 	"\x05items\x18\x01 \x03(\v2\x16.ledger.v1.SettingItemR\x05items\"%\n" +
 	"\x11GetSettingRequest\x12\x10\n" +

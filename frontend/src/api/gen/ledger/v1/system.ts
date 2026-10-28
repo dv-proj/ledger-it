@@ -45,6 +45,10 @@ export interface InitRequest {
    * примечаний и системных описаний; сохраняется в readonly-настройке data_language и далее данные не переводятся.
    */
   language: string;
+  /** Шаблон даты, например DD.MM.YYYY (пусто = DD.MM.YYYY); проверка как у настройки date_format. */
+  date_format: string;
+  /** Шаблон времени, например HH:mm:ss (пусто = HH:mm:ss); проверка как у настройки time_format. */
+  time_format: string;
 }
 
 /** RecalculateRequest — какие счета пересчитывать. */
@@ -169,6 +173,16 @@ export const InitRequest: MessageFns<InitRequest> = {
         ? globalThis.Boolean(object.create_default_chart)
         : false,
       language: isSet(object.language) ? globalThis.String(object.language) : "",
+      date_format: isSet(object.dateFormat)
+        ? globalThis.String(object.dateFormat)
+        : isSet(object.date_format)
+        ? globalThis.String(object.date_format)
+        : "",
+      time_format: isSet(object.timeFormat)
+        ? globalThis.String(object.timeFormat)
+        : isSet(object.time_format)
+        ? globalThis.String(object.time_format)
+        : "",
     };
   },
 
@@ -194,6 +208,12 @@ export const InitRequest: MessageFns<InitRequest> = {
     }
     if (message.language !== "") {
       obj.language = message.language;
+    }
+    if (message.date_format !== "") {
+      obj.dateFormat = message.date_format;
+    }
+    if (message.time_format !== "") {
+      obj.timeFormat = message.time_format;
     }
     return obj;
   },

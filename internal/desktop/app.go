@@ -313,7 +313,7 @@ func (a *App) open(path string) error {
 		return fmt.Errorf("abs path: %w", err)
 	}
 
-	handler, closer, err := server.New(server.Config{DBPath: path})
+	handler, closer, err := server.New(server.Config{DBPath: path, WAL: a.WAL()})
 	if err != nil {
 		return fmt.Errorf("open %s: %w", path, err)
 	}

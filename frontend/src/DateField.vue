@@ -2,7 +2,7 @@
 import {ref} from 'vue'
 import PatternInput from './PatternInput.vue'
 
-// Поле даты. v-model — число API YYYYMMDD (0 — пусто); показ и ввод — по шаблону DD.MM.YYYY
+// Поле даты. v-model — число API YYYYMMDD (0 — пусто); показ и ввод — по шаблону даты из настроек БД
 // (datefmt.ts, PatternInput.vue).
 defineProps<{ id?: string }>()
 const model = defineModel<number>({required: true})

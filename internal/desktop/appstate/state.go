@@ -42,6 +42,8 @@ type State struct {
 	Window Window `json:"window"`
 	// Language — код языка интерфейса (internal/i18n); пусто — язык по умолчанию. Влияет только на интерфейс, не на данные БД.
 	Language string `json:"language,omitempty"`
+	// WAL — режим журнала WAL для открываемых БД; по умолчанию выключен. Свойство окружения (диск, синхронизация), не данных.
+	WAL bool `json:"wal,omitempty"`
 	// LastDB — путь к БД, открытой при закрытии приложения; пусто, если БД была закрыта.
 	LastDB string `json:"lastDb,omitempty"`
 	// Dialogs — размеры диалогов, измененные пользователем, по имени диалога (BaseDialog name).

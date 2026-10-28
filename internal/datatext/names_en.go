@@ -74,19 +74,6 @@ var namesEN = map[string]string{
 	"period_statuses/closing": "Closing",
 	"period_statuses/closed":  "Closed",
 
-	"setting_value_types/string":        "String",
-	"setting_value_types/int":           "Integer",
-	"setting_value_types/bool":          "Boolean",
-	"setting_value_types/char":          "Single character",
-	"setting_value_types/date":          "Date YYYYMMDD",
-	"setting_value_types/datetime":      "Date-time YYYYMMDDhhmmss",
-	"setting_value_types/ref_commodity": "Commodity reference",
-
-	"setting_keys/account_separator": "Account separator for display",
-	"setting_keys/base_commodity_id": "Base currency",
-	"setting_keys/initialized_at":    "Initialization time",
-	"setting_keys/data_language":     "Data language (set when the database is created)",
-
 	"system_account_codes/opening_equity":              "Opening balances",
 	"system_account_codes/retained_earnings":           "Retained result",
 	"system_account_codes/salary_income":               "Salary",

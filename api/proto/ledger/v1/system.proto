@@ -56,6 +56,10 @@ message InitRequest {
   // Язык начального наполнения данных: RU_ru или EN_us (пусто = RU_ru). Определяет язык плана счетов по умолчанию,
   // примечаний и системных описаний; сохраняется в readonly-настройке data_language и далее данные не переводятся.
   string language = 7;
+  // Шаблон даты, например DD.MM.YYYY (пусто = DD.MM.YYYY); проверка как у настройки date_format.
+  string date_format = 8;
+  // Шаблон времени, например HH:mm:ss (пусто = HH:mm:ss); проверка как у настройки time_format.
+  string time_format = 9;
 }
 
 // RecalculateRequest — какие счета пересчитывать.

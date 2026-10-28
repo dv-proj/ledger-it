@@ -5,6 +5,7 @@ import (
 
 	"github.com/dv-proj/ledger-it/internal/datatext"
 	"github.com/dv-proj/ledger-it/internal/domain/dict"
+	"github.com/dv-proj/ledger-it/internal/domain/settings"
 	"github.com/dv-proj/ledger-it/internal/domain/shared"
 )
 
@@ -74,23 +75,9 @@ func seedAll(ctx context.Context, q dbtx, txt datatext.Set) error {
 			return err
 		}
 	}
-	for i, c := range dict.SettingValueTypes {
-		if err := exec("setting_value_types (value_type, name, sort_order) VALUES (?, ?, ?)",
-			string(c), name(shared.TableSettingValueTypes, string(c)), i+1); err != nil {
-			return err
-		}
-	}
-	for i, r := range dict.SettingKeys {
-		ro := 0
-		if r.ReadOnly {
-			ro = 1
-		}
-		if err := exec("setting_keys (key, name, value_type, default_value, is_readonly, sort_order) VALUES (?, ?, ?, ?, ?, ?)",
-			string(r.Key), name(shared.TableSettingKeys, string(r.Key)), string(r.ValueType), r.Default, ro, i+1); err != nil {
-			return err
-		}
-	}
-	if err := exec("settings (key, value, updated_at) VALUES (?, ?, 0)", string(shared.SettingAccountSeparator), ":"); err != nil {
+	// единственная строка настроек со значениями по умолчанию; System.Init заменяет их введёнными
+	if err := exec("settings (id, account_separator, data_language, date_format, time_format, updated_at) VALUES (1, ?, ?, ?, ?, 0)",
+		":", string(shared.NormalizeLanguage("")), settings.DefaultDateFormat, settings.DefaultTimeFormat); err != nil {
 		return err
 	}
 	for _, r := range dict.SystemAccounts {

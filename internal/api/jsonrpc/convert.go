@@ -55,7 +55,7 @@ func idList(field string, vs []int64) ([]shared.AccountID, error) {
 
 func settingItem(e settings.Entry) *ledgerv1.SettingItem {
 	v, _ := e.Effective()
-	return &ledgerv1.SettingItem{Key: string(e.Key), Name: string(e.Name), ValueType: string(e.ValueType), Value: string(v),
+	return &ledgerv1.SettingItem{Key: string(e.Key), ValueType: string(e.ValueType), Value: string(v),
 		DefaultValue: string(e.Default), IsReadonly: e.ReadOnly}
 }
 

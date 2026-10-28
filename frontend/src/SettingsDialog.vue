@@ -4,6 +4,7 @@ import {AccountTemplate, errorText, SettingItem, settingsApi} from './api'
 import {commodities, counterparties, warehouses} from './api/cache'
 import BaseDialog from './BaseDialog.vue'
 import FlagField from './FlagField.vue'
+import FormatField from './FormatField.vue'
 import CommodityPicker from './CommodityPicker.vue'
 import CounterpartyPicker from './CounterpartyPicker.vue'
 import WarehousePicker from './WarehousePicker.vue'
@@ -108,10 +109,12 @@ async function submit() {
   <BaseDialog name="settings" wide :title="t('settings.title')" :busy="busy" :error="error" @ok="submit" @cancel="emit('close')">
     <h3 class="section">{{ t('settings.general') }}</h3>
     <template v-for="r in rows" :key="r.item.key">
-      <label :for="'set-' + r.item.key">{{ r.item.name }}</label>
+      <label :for="'set-' + r.item.key">{{ t('setting.' + r.item.key) }}</label>
       <span v-if="r.item.is_readonly">{{ r.item.value_type === 'ref_commodity' ? commodityCode(r.value) : r.value }}</span>
       <FlagField v-else-if="r.item.value_type === 'bool'" :id="'set-' + r.item.key" :model-value="boolValue(r)"
                  @update:model-value="r.value = $event ? 'true' : 'false'"/>
+      <FormatField v-else-if="r.item.key === 'date_format'" :id="'set-' + r.item.key" v-model="r.value" kind="date"/>
+      <FormatField v-else-if="r.item.key === 'time_format'" :id="'set-' + r.item.key" v-model="r.value" kind="time"/>
       <input v-else :id="'set-' + r.item.key" v-model="r.value" autocomplete="off"/>
     </template>
 

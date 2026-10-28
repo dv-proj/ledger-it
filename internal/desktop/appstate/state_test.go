@@ -24,6 +24,7 @@ func TestSaveLoad(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sub", "state.json")
 	want := appstate.State{
 		Window:  appstate.Window{X: -10, Y: 20, Width: 800, Height: 600, Maximised: true},
+		WAL:     true,
 		LastDB:  "/home/user/Деньги.db",
 		Dialogs: map[string]appstate.Size{"entry": {Width: 900, Height: 700}},
 	}

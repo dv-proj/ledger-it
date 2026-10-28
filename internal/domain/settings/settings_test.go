@@ -74,3 +74,29 @@ func TestValueTypes(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatSettings(t *testing.T) {
+	s := Restore([]Entry{
+		{Key: shared.SettingDateFormat, ValueType: shared.ValueString, Default: DefaultDateFormat, HasDefault: true},
+		{Key: shared.SettingTimeFormat, ValueType: shared.ValueString, Default: DefaultTimeFormat, HasDefault: true},
+	})
+	for _, k := range []struct {
+		key  shared.SettingKey
+		good []string
+		bad  []string
+	}{
+		{shared.SettingDateFormat, []string{"DD.MM.YYYY", "YYYY-MM-DD", "M/D/YY", "D MM YYYY"}, []string{"", "DD.MM", "DD.DD.YYYY", "DD.MM.YYYYa", "DDMM1YYYY"}},
+		{shared.SettingTimeFormat, []string{"HH:mm:ss", "H:mm", "hh:mm A", "h.m.s a"}, []string{"", "HH", "HH:mm:ss:ss", "HH:mm AA", "HH-mm-x"}},
+	} {
+		for _, v := range k.good {
+			if _, err := s.Set(k.key, shared.SettingValue(v)); err != nil {
+				t.Errorf("%s %q: %v", k.key, v, err)
+			}
+		}
+		for _, v := range k.bad {
+			if _, err := s.Set(k.key, shared.SettingValue(v)); !errors.Is(err, shared.ErrValidation) {
+				t.Errorf("%s %q: %v", k.key, v, err)
+			}
+		}
+	}
+}

@@ -3616,9 +3616,17 @@
             "type": "boolean",
             "description": "Создать план счетов по умолчанию и привязать системные счета."
           },
+          "date_format": {
+            "type": "string",
+            "description": "Шаблон даты, например DD.MM.YYYY (пусто = DD.MM.YYYY); проверка как у настройки date_format."
+          },
           "language": {
             "type": "string",
             "description": "Язык начального наполнения данных: RU_ru или EN_us (пусто = RU_ru). Определяет язык плана счетов по умолчанию, примечаний и системных описаний; сохраняется в readonly-настройке data_language и далее данные не переводятся."
+          },
+          "time_format": {
+            "type": "string",
+            "description": "Шаблон времени, например HH:mm:ss (пусто = HH:mm:ss); проверка как у настройки time_format."
           }
         }
       },
@@ -3946,7 +3954,7 @@
         "properties": {
           "table": {
             "type": "string",
-            "description": "Таблица: account_types, account_roles, account_purpose_kinds, commodity_kinds, transaction_kinds, operation_types, period_statuses, system_account_codes, setting_keys, setting_value_types."
+            "description": "Таблица: account_types, account_roles, account_purpose_kinds, commodity_kinds, transaction_kinds, operation_types, period_statuses, system_account_codes."
           }
         }
       },
@@ -4986,10 +4994,6 @@
           "key": {
             "type": "string",
             "description": "Ключ настройки."
-          },
-          "name": {
-            "type": "string",
-            "description": "Наименование."
           },
           "value": {
             "type": "string",

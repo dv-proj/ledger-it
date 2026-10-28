@@ -27,7 +27,7 @@ Every concept has its own type; primitives are allowed only in infra row I/O and
 - Numbers: `Quantity` (minor units of the account's commodity, `postings.qty`), `Amount` (minor units of base currency, `postings.value`), `Scale` (0..9), `LineNo`. `Quantity` and `Amount` never mix without a domain function (`AmountOfBase(q)` for base-currency accounts, valuation).
 - Dates: `Date` (int32 YYYYMMDD, real calendar date), `DateTime` (int64 YYYYMMDDhhmmss, local server time).
 - Texts: `Code, FullCode, Separator, Name, Description, Memo, IdempotencyKey, Warning`, `OperationParams` (opaque JSON of a draft, see ledger).
-- Enums (values = lookup-table rows, constant per value): `AccountType, AccountRole, CommodityKind, TransactionKind, OperationType, PeriodStatus, SystemAccountCode, SettingKey, SettingValueType`.
+- Enums (values = lookup-table rows, constant per value): `AccountType, AccountRole, CommodityKind, TransactionKind, OperationType, PeriodStatus, SystemAccountCode`; `SettingKey`/`SettingValueType` are Go-only (settings are columns, no lookup tables).
 - Constructors validate: `ParseDate`, `ParseDateTime`, `NewCode`, `NewSeparator`. Methods: `Date.AddDays/Before`, `DateTime.Date`, `Quantity/Amount.Add/Sub/Neg` (overflow-checked), `FullCode.Append/Parent/Codes/Display`, `ParseDisplayCode`, `Format(Quantity, Scale)`.
 - `MulDiv(v, num, den)` — `math/big`, half away from zero; int64 overflow → `OVERFLOW`.
 - `Allocate(total, weights)` — shares truncated toward zero, the whole rounding remainder goes to the line with the largest weight (first on ties); weights ≥ 0, sum > 0.

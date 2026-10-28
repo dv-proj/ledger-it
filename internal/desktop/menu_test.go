@@ -8,7 +8,7 @@ import (
 
 // Все ключи, на которые ссылается меню, должны быть в базовом языке.
 func TestMenuKeysTranslated(t *testing.T) {
-	var keys []string
+	keys := []string{"menu.preferences", "menu.settings", "menu.language", "menu.wal"}
 
 	for _, g := range opGroups {
 		keys = append(keys, g.titleKey)

@@ -71,10 +71,10 @@ func TestErrorMapping(t *testing.T) {
 	exec := func(q string, args ...any) error { _, err := db.ExecContext(ctx, q, args...); return mapErr(err) }
 
 	// RAISE -> одноимённая ошибка
-	if err := exec("UPDATE settings SET value = '|' WHERE key = 'account_separator'"); !hasName(err, shared.NameInvalidSeparator) {
+	if err := exec("UPDATE settings SET account_separator = '|'"); !hasName(err, shared.NameInvalidSeparator) {
 		t.Errorf("separator: %v", err)
 	}
-	if err := exec("UPDATE settings SET value = 'ab' WHERE key = 'account_separator'"); !hasName(err, shared.NameInvalidSeparator) {
+	if err := exec("UPDATE settings SET account_separator = 'ab'"); !hasName(err, shared.NameInvalidSeparator) {
 		t.Errorf("separator: %v", err)
 	}
 	// FK -> VALIDATION

@@ -51,7 +51,8 @@ func (s *System) Init(ctx context.Context, req *ledgerv1.InitRequest) (*ledgerv1
 	}
 	cmd := commands.InitCmd{BaseCode: code, BaseName: shared.Name(req.GetBaseName()), BaseUnit: shared.Unit(req.GetBaseUnit()),
 		BaseScale: scale, Separator: shared.Separator(req.GetAccountSeparator()), CreateDefaultChart: req.GetCreateDefaultChart(),
-		Language: shared.DataLanguage(req.GetLanguage())}
+		Language:   shared.DataLanguage(req.GetLanguage()),
+		DateFormat: shared.SettingValue(req.GetDateFormat()), TimeFormat: shared.SettingValue(req.GetTimeFormat())}
 	if cmd.BaseName == "" {
 		return nil, mapErr(shared.Validation("base_name", "base_name is required"))
 	}

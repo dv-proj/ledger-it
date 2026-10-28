@@ -25,8 +25,6 @@ var lookupSpecs = map[shared.LookupTable]lookupSpec{
 	shared.TableOperationTypes:      {"operation_type", true, []string{"kind"}},
 	shared.TablePeriodStatuses:      {"status", true, nil},
 	shared.TableSystemAccountCodes:  {"code", false, []string{"role", "type", "is_group"}},
-	shared.TableSettingKeys:         {"key", true, []string{"value_type", "default_value", "is_readonly"}},
-	shared.TableSettingValueTypes:   {"value_type", true, nil},
 }
 
 type lookupRepo struct{ q dbtx }

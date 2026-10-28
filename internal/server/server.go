@@ -23,6 +23,7 @@ import (
 type Config struct {
 	DBPath  string       // путь к файлу БД (создаётся и мигрируется при старте)
 	DB      *sql.DB      // уже открытая и мигрированная БД (тесты, БД в памяти); вместо DBPath, закрывает её вызывающий
+	WAL     bool         // режим журнала WAL для DBPath (по умолчанию выключен)
 	Version string       // версия сборки
 	Clock   shared.Clock // nil → системные часы
 	Logger  *slog.Logger // nil → slog.Default()
@@ -42,7 +43,7 @@ func New(cfg Config) (http.Handler, io.Closer, error) {
 			return nil, nil, fmt.Errorf("server: DBPath or DB is required")
 		}
 		var err error
-		if db, err = sqlite.Open(context.Background(), cfg.DBPath); err != nil {
+		if db, err = sqlite.Open(context.Background(), cfg.DBPath, sqlite.WithWAL(cfg.WAL)); err != nil {
 			return nil, nil, fmt.Errorf("server: %w", err)
 		}
 		closeDB = db.Close

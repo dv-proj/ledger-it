@@ -1,3 +1,4 @@
+import {formatDateNum, formatDateTimeNum} from './datefmt'
 import {locale} from './i18n'
 
 // Суммы и количества: API принимает и отдаёт целые в минимальных единицах (int64, в JSON — строки);
@@ -49,18 +50,13 @@ export function parseAmount(text: string, scale: number): string | null {
   return (digits !== '0' ? m[1] : '') + digits
 }
 
-// Дата API YYYYMMDD → «ДД.ММ.ГГГГ».
+// Дата API YYYYMMDD и момент YYYYMMDDhhmmss — по шаблонам из настроек БД (datefmt.ts); 0 — пустая строка.
 export function formatDate(date: number): string {
-  if (!date) return ''
-  const s = String(date).padStart(8, '0')
-  return `${s.slice(6, 8)}.${s.slice(4, 6)}.${s.slice(0, 4)}`
+  return formatDateNum(date)
 }
 
-// Момент API YYYYMMDDhhmmss → «ДД.ММ.ГГГГ чч:мм:сс».
 export function formatDateTime(v: Minor): string {
-  const s = String(v).padStart(14, '0')
-  if (toBig(v) === 0n) return ''
-  return `${formatDate(Number(s.slice(0, 8)))} ${s.slice(8, 10)}:${s.slice(10, 12)}:${s.slice(12, 14)}`
+  return toBig(v) === 0n ? '' : formatDateTimeNum(Number(v))
 }
 
 // Сегодняшняя дата в формате YYYYMMDD.

@@ -4,14 +4,14 @@ App/UI boundary rules. Global rules: root `AGENTS.md`.
 
 ## Package
 
-- `app.go` — `Run(assets, icon)`, window, lifecycle, open/close DB. Exported `*App` methods are bound to JS and serve **only OS/window actions**: `OpenDB`, `CloseDB`, `CreateDB`, `CreateTestDB` (file dialogs), `Status`, `DialogSize`/`SaveDialogSize`, `ColumnWidths`/`SaveColumnWidths`, language (`Language`, `Languages`, `Messages`, `SetLanguage` — saves to `state.json` and restarts the app, `restart_*.go`). Accounting data never goes through bindings.
+- `app.go` — `Run(assets, icon)`, window, lifecycle, open/close DB. Exported `*App` methods are bound to JS and serve **only OS/window actions**: `OpenDB`, `CloseDB`, `CreateDB`, `CreateTestDB` (file dialogs), `Status`, `DialogSize`/`SaveDialogSize`, `ColumnWidths`/`SaveColumnWidths`, language (`Language`, `Languages`, `Messages`, `SetLanguage` — saves to `state.json` and restarts the app, `restart_*.go`), WAL mode (`WAL`, `SetWAL` in `wal.go` — saves `wal` to `state.json`, off by default; closes and reopens the current DB without restart, the old connection is closed first because `journal_mode` cannot be switched with two connections). Accounting data never goes through bindings.
 - Keep helpers unexported; bound methods return plain types (`map[string]int`, not a named map). After changing bindings run `task generate` (updates committed `frontend/wailsjs/`).
 - `rpc.go` — `AssetServer.Handler`: `POST /rpc` → `http.Handler` of the open DB from `internal/server`; no DB → JSON-RPC `-32000`, `data.name = "NO_DB"`; other paths 404.
-- `menu.go` — File (create, open, close, test DB, language, settings, exit), Operations (`opGroups`, event `op:<id>`, ids = `frontend/src/operations.ts`), Dictionaries and Accounting (`*:open`), Reports (`reportItems`, `report:<id>` = `frontend/src/reports.ts`), Help («Command history» → `history:open`, sent even without a DB). Items emit only with an open DB (`emitIfOpen`). Tab icons `tab_icons.json` (embedded, shared with frontend).
+- `menu.go` — File (create, open, close, test DB, «Settings» submenu = DB settings + language + «WAL mode» checkbox, exit), Operations (`opGroups`, event `op:<id>`, ids = `frontend/src/operations.ts`), Dictionaries and Accounting (`*:open`), Reports (`reportItems`, `report:<id>` = `frontend/src/reports.ts`), Help («Command history» → `history:open`, sent even without a DB). Items emit only with an open DB (`emitIfOpen`). Tab icons `tab_icons.json` (embedded, shared with frontend).
 - Menu and native dialog texts via `a.t(key)` from `internal/i18n` (no hard-coded text).
-- `dialogs.go`, `appstate/` — `os.UserConfigDir()/ledger-it/state.json` (window geometry, `lastDb`, `language`, `dialogs`, `columns`).
+- `dialogs.go`, `appstate/` — `os.UserConfigDir()/ledger-it/state.json` (window geometry, `lastDb`, `language`, `wal`, `dialogs`, `columns`).
 - `db:changed` with `DBStatus{path, error}` on every open/close; DB files `*.ledger`.
-- Opening: `server.New(server.Config{DBPath})`; the old DB is closed only after the new one opened. Test DB: `BuildDemo` (set to `demo.BuildFile` in `main.go`). No validation or business rules here.
+- Opening: `server.New(server.Config{DBPath, WAL})`; the old DB is closed only after the new one opened. Test DB: `BuildDemo` (set to `demo.BuildFile` in `main.go`). No validation or business rules here.
 
 ## Wails quirks (v2, Linux)
 

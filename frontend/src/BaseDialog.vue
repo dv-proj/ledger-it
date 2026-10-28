@@ -5,7 +5,7 @@ const stack: symbol[] = []
 </script>
 
 <script lang="ts" setup>
-import {onMounted, onUnmounted, ref} from 'vue'
+import {nextTick, onMounted, onUnmounted, ref} from 'vue'
 import {DialogSize, SaveDialogSize} from '../wailsjs/go/desktop/App'
 import {t} from './i18n'
 import {iconPrefix} from './tabIcons'
@@ -43,6 +43,9 @@ let timer: ReturnType<typeof setTimeout> | undefined
 // пользователя (рост содержимого и программная установка размера не запоминаются).
 let dragging = false
 const me = Symbol('dialog')
+// Элемент, имевший фокус до открытия: после закрытия фокус возвращается ему (иначе, потеряв сфокусированный
+// элемент, WebView перестаёт получать клавиши, и hot keys вкладки не работают до клика мышью).
+const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
 
 onMounted(() => {
   stack.push(me)
@@ -55,7 +58,17 @@ onUnmounted(() => {
   window.removeEventListener('mouseup', onMouseUp, true)
   observer?.disconnect()
   clearTimeout(timer)
+  restoreFocus()
 })
+
+function restoreFocus() {
+  void nextTick(() => {
+    // Другой диалог уже открыт поверх (или вместо) этого — фокус его.
+    if (stack.length || document.querySelector('.overlay')) return
+    const target = opener && opener.isConnected && opener !== document.body ? opener : document.querySelector<HTMLElement>('.table-wrap')
+    target?.focus()
+  })
+}
 
 async function startResizing() {
   try {

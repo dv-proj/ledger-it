@@ -25,7 +25,7 @@ const (
 type ListKindsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Таблица: account_types, account_roles, account_purpose_kinds, commodity_kinds,
-	// transaction_kinds, operation_types, period_statuses, system_account_codes, setting_keys, setting_value_types.
+	// transaction_kinds, operation_types, period_statuses, system_account_codes.
 	Table         string `protobuf:"bytes,1,opt,name=table,proto3" json:"table,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
