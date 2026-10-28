@@ -36,13 +36,13 @@ func Sale(env Env, in SaleInput) (ledger.Draft, error) {
 		return ledger.Draft{}, err
 	}
 	if in.Fee >= in.Amount {
-		return ledger.Draft{}, shared.Validation("fee_amount", "fee must be less than amount")
+		return ledger.Draft{}, shared.Validation("fee_amount", "fee must be less than amount").Reason("FEE_NOT_LESS_THAN_AMOUNT")
 	}
 	net := in.Amount - in.Fee
 	var toVal, feeVal *shared.Amount
 	if !env.IsBase(in.To) {
 		if in.Revenue == nil {
-			return ledger.Draft{}, shared.Validation("received_value", "valuation of the revenue is required")
+			return ledger.Draft{}, shared.Validation("received_value", "valuation of the revenue is required").Reason("VALUE_REQUIRED")
 		}
 		parts, err := shared.Allocate(*in.Revenue, []shared.Quantity{net, in.Fee})
 		if err != nil {
@@ -59,10 +59,13 @@ func Sale(env Env, in SaleInput) (ledger.Draft, error) {
 		if err != nil {
 			return ledger.Draft{}, err
 		}
-		if feeVal != nil {
+		switch {
+		case feeVal == nil:
+			b.baseAmount(fee, in.Fee)
+		case in.FeeAcc.ID != 0 && in.FeeAcc.CommodityID == in.To.CommodityID: // расход в валюте выручки
+			b.add(ledger.Line{AccountID: fee, Qty: in.Fee, Value: feeVal})
+		default:
 			b.add(ledger.Line{AccountID: fee, Value: feeVal})
-		} else {
-			b.add(ledger.Line{AccountID: fee, Qty: in.Fee})
 		}
 	}
 	if _, err := b.out(in.Source.ID, in.Qty); err != nil {

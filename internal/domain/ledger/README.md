@@ -21,12 +21,13 @@ Lines are resolved iteratively:
 - **carry** — when the source line (may come later) is known; unresolvable chain → `VALIDATION`;
 - **market** — last price `≤ date`, `round(qty × price.value / price.qty)`; none → `NO_PRICE`.
 - Zero balance: a line against the account's normal side (asset to minus, liability to plus) on a non-base commodity is a decrease → `INSUFFICIENT_QTY`; other lines at `Q = 0` are increases (first currency credit is valued at market).
+- Non-base `income`/`expense`/`equity` line with `qty = 0`: `qty = −qty` of its carry source when that line's account has the same commodity; otherwise (explicit value only, carry from another commodity) → `COMMODITY_MISMATCH` (`NON_BASE_QTY_REQUIRED`). For asset/liability `qty = 0` is a revaluation. Then it is valued like any non-base line (an increase: value/carry/market; a decrease: average cost); `value` stays in base, so reports sum it as usual.
 - Base-currency lines: `qty ≠ 0` → `value = qty` (explicit different value → `VALIDATION`, carry ignored); `qty = 0` with explicit value or carry → `qty = value` (used for the counter line on `opening_equity` / result accounts).
 
 ## Balancing and checks
 
 - Remainder line `value = −SUM`: `< 0` (income) → `BalanceTo`, `> 0` → `BalanceToLoss`; one code set → used for both signs; both empty → `UNBALANCED`. Balancing account must be base currency.
-- No account → `VALIDATION` (`field=account_id`); group → `VALIDATION` (`reason=ACCOUNT_IS_GROUP`); `closed_on < date` → `ACCOUNT_CLOSED`; income/expense/equity not in base → `COMMODITY_MISMATCH`; empty line (`qty = value = 0`) → `VALIDATION`.
+- No account → `VALIDATION` (`field=account_id`); group → `VALIDATION` (`reason=ACCOUNT_IS_GROUP`); `closed_on < date` → `ACCOUNT_CLOSED`; any account type may be in any commodity; empty line (`qty = value = 0`) → `VALIDATION`.
 - Warnings (deduplicated, also on `dry_run`): `BACKDATED_BEFORE_WRITE_OFFS` — a non-base account has later postings reducing the position (`qty < 0` for assets/expenses, `> 0` otherwise); `NEGATIVE_MONEY_BALANCE` — a `cash`/`bank` account debited by the operation is `< 0` on the date after it.
 - Idempotency: a repeated `idempotency_key` returns the stored transaction with `replayed=true` without comparing params, checked before building the draft. `dry_run` returns the computed transaction with `id = 0`.
 - `AverageCost` — the same average-cost rule for scenarios that must know a write-off value in advance (Purchase).

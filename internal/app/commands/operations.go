@@ -72,11 +72,11 @@ func (o *Operations) postTx(ctx context.Context, r app.Repositories, b OpBase, b
 // account загружает счёт операции; нет счёта → VALIDATION по полю.
 func account(ctx context.Context, r app.Repositories, field string, id shared.AccountID) (*chart.Account, error) {
 	if id == 0 {
-		return nil, shared.Validation(field, field+" is required")
+		return nil, shared.Validation(field, field+" is required").Reason("REQUIRED")
 	}
 	a, err := r.Accounts().Get(ctx, id)
 	if shared.IsNotFound(err) {
-		return nil, shared.Validation(field, "account not found").With("account_id", int64(id))
+		return nil, shared.Validation(field, "account not found").Reason("ACCOUNT_NOT_FOUND").With("account_id", int64(id))
 	}
 	return a, err
 }
@@ -131,7 +131,7 @@ func (o *Operations) Revalue(ctx context.Context, b OpBase, id shared.AccountID,
 			return ledger.Draft{}, nil, err
 		}
 		if a.IsGroup() {
-			return ledger.Draft{}, nil, shared.Validation("account_id", "a group cannot be revalued")
+			return ledger.Draft{}, nil, shared.Validation("account_id", "a group cannot be revalued").Reason("GROUP_NOT_REVALUED")
 		}
 		it, err := revalueItem(ctx, r, a, b.Header.Date, map[shared.CommodityID]shared.CommodityKind{})
 		if err != nil {
@@ -222,7 +222,7 @@ func (s *Prices) Set(ctx context.Context, c SetPriceCmd) (pricing.Price, error) 
 			return err
 		}
 		if base, _ := st.BaseCommodity(); base == c.CommodityID {
-			return shared.Validation("commodity_id", "the base currency has no price")
+			return shared.Validation("commodity_id", "the base currency has no price").Reason("BASE_CURRENCY_NO_PRICE")
 		}
 		p, err := pricing.NewPrice(c.CommodityID, c.Date, c.Qty, c.Value, c.Source, s.clock.Now())
 		if err != nil {

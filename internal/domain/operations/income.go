@@ -20,10 +20,10 @@ func Income(env Env, in IncomeInput) (ledger.Draft, error) {
 		return ledger.Draft{}, err
 	}
 	if in.Income.ID == 0 {
-		return ledger.Draft{}, shared.Validation("income_account_id", "income_account_id is required")
+		return ledger.Draft{}, shared.Validation("income_account_id", "income_account_id is required").Reason("REQUIRED")
 	}
 	if in.Income.Type != shared.TypeIncome {
-		return ledger.Draft{}, shared.Validation("income_account_id", "account must be of type income")
+		return ledger.Draft{}, shared.Validation("income_account_id", "account must be of type income").Reason("ACCOUNT_WRONG_TYPE").With("type", "income")
 	}
 	if err := positive("amount", in.Amount); err != nil {
 		return ledger.Draft{}, err

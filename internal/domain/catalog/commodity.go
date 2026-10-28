@@ -9,7 +9,7 @@ import (
 
 func requireText(field, v string) error {
 	if strings.TrimSpace(v) == "" {
-		return shared.Validation(field, field+" is required")
+		return shared.Validation(field, field+" is required").Reason("REQUIRED")
 	}
 	return nil
 }
@@ -129,7 +129,7 @@ func (c *Commodity) Update(p CommodityPatch, inUse bool, now shared.DateTime) (b
 		}
 	}
 	if next.scale != c.scale && inUse {
-		return false, shared.Conflict("scale cannot be changed: the commodity has postings or prices").With("field", "scale")
+		return false, shared.Conflict("scale cannot be changed: the commodity has postings or prices").With("field", "scale").Reason("SCALE_FROZEN")
 	}
 	renamed := next.code != c.code || next.name != c.name
 	next.updatedAt = now

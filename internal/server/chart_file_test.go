@@ -333,14 +333,17 @@ func TestChartFileImportFieldPaths(t *testing.T) {
 	}
 	empty()
 
-	// доходный счёт не в базовой валюте — ошибка инварианта указывает на поле файла
+	// счёт дебиторки без контрагента — ошибка инварианта указывает на поле файла
 	f = decodeChart(t, base)
 	var path string
 	for _, n := range f.Nodes() {
-		if n.Account.Role == "income" {
-			n.Account.CommodityCode, path = "USD", n.Path+".commodity_code"
+		if n.Account.Role == "cash" && n.Account.SystemCode == "" {
+			n.Account.Role, n.Account.CounterCode, path = "receivable", "", n.Path+".counterparty_code"
 			break
 		}
+	}
+	if path == "" {
+		t.Fatal("no cash account in the chart")
 	}
 	_, err = dst.importChart(encodeChart(t, f))
 	wantField(t, err, "VALIDATION", path)

@@ -34,6 +34,22 @@ export class ApiError extends Error {
   }
 }
 
+// fieldLabel — название поля для пользователя: путь вида "op.date" или "accounts[2].type" сводится
+// к последнему имени; нет перевода — имя как есть.
+function fieldLabel(field: string): string {
+  const name = field.replace(/\[\d+\]/g, '').split('.').pop() ?? field
+  return hasKey('field.' + name) ? t('field.' + name) : field
+}
+
+// reasonParams — скалярные details как параметры перевода причины.
+function reasonParams(details: unknown): Record<string, string | number> {
+  const r: Record<string, string | number> = {}
+  for (const [k, v] of Object.entries((details ?? {}) as Record<string, unknown>)) {
+    if (typeof v === 'string' || typeof v === 'number') r[k] = v
+  }
+  return r
+}
+
 // errorText — текст ошибки для показа пользователю: перевод по имени прикладной ошибки, иначе по коду
 // JSON-RPC, иначе сообщение сервера.
 export function errorText(e: unknown): string {
@@ -44,10 +60,14 @@ export function errorText(e: unknown): string {
     else text = e.message || t('error.unknown')
     // Поле, на которое указывает сервер (error.data.details.field), и его пояснение.
     const d = e.details as { field?: string, reason?: string } | undefined
-    if (d?.field) text += ` [${hasKey('field.' + d.field) ? t('field.' + d.field) : d.field}]`
+    if (d?.field) text += ` [${fieldLabel(d.field)}]`
+    // Что именно не так: перевод по details.reason (параметры — остальные details), иначе сообщение сервера.
+    // Перевод с незаполненным {параметром} (ошибка триггера БД без details) не показываем.
+    const why = d?.reason && hasKey('reason.' + d.reason) ? t('reason.' + d.reason, reasonParams(e.details)) : ''
+    if (why && !/\{\w+}/.test(why)) text += ': ' + why
+    else if (e.message && e.message !== text && !text.includes(e.message)) text += `: ${e.message}`
     const refs = (e.details as { missing_refs?: unknown[] } | undefined)?.missing_refs
     if (Array.isArray(refs) && refs.length) text += '. ' + t('error.missingRefs', {refs: refs.map(String).join(', ')})
-    if (e.name === 'VALIDATION' && d?.reason) text += `: ${d.reason}`
     return text
   }
   return e instanceof Error ? e.message : String(e)

@@ -14,6 +14,7 @@ import (
 const (
 	rub shared.CommodityID = 1
 	usd shared.CommodityID = 2
+	oil shared.CommodityID = 3 // товар
 	day shared.Date        = 20261010
 )
 
@@ -28,6 +29,10 @@ const (
 	closed
 	expenseUSD
 	loanUSD
+	incomeUSD
+	equityUSD
+	stockOil
+	incomeOil
 )
 
 // fakes — репозитории в памяти.
@@ -57,6 +62,10 @@ func newFakes() *fakes {
 			closed:     chart.Restore(chart.Snapshot{ID: closed, Type: shared.TypeAsset, Role: shared.RoleBank, CommodityID: rub, ClosedOn: 20261001}),
 			expenseUSD: acc(expenseUSD, shared.TypeExpense, shared.RoleExpense, usd),
 			loanUSD:    acc(loanUSD, shared.TypeLiability, shared.RoleLoan, usd),
+			incomeUSD:  acc(incomeUSD, shared.TypeIncome, shared.RoleIncome, usd),
+			equityUSD:  acc(equityUSD, shared.TypeEquity, shared.RoleEquity, usd),
+			stockOil:   acc(stockOil, shared.TypeAsset, shared.RoleInventory, oil),
+			incomeOil:  acc(incomeOil, shared.TypeIncome, shared.RoleIncome, oil),
 		},
 		bal:    map[shared.AccountID]ledger.Balance{},
 		later:  map[shared.AccountID]bool{},
@@ -210,6 +219,91 @@ func TestPostAverageCost(t *testing.T) {
 	wantName(t, err, shared.NameValidation)
 }
 
+// Расход в иностранной валюте: qty в валюте счёта, value в базовой.
+func TestPostForeignExpense(t *testing.T) {
+	f := newFakes()
+	f.bal[cashUSD] = ledger.Balance{Qty: 300, Value: 28000}
+	// перенос без qty со списания той же валюты: qty = −qty источника, value = себестоимость списания
+	r, err := post(t, f, ledger.Draft{Lines: []ledger.Line{{AccountID: cashUSD, Qty: -15}, {AccountID: expenseUSD, CarryFromLine: 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps := r.Transaction.Postings(); ps[1].CommodityID != usd || ps[1].Qty != 15 || ps[1].Value != 1400 || ps[0].Value != -1400 {
+		t.Fatalf("carry %+v", ps)
+	}
+	// явные qty и value; разница с себестоимостью — fx_loss
+	r, err = post(t, f, ledger.Draft{BalanceTo: shared.SysFxGain, BalanceToLoss: shared.SysFxLoss,
+		Lines: []ledger.Line{{AccountID: expenseUSD, Qty: 10, Value: amt(1000)}, {AccountID: cashUSD, Qty: -10}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps := r.Transaction.Postings(); len(ps) != 3 || ps[0].Qty != 10 || ps[1].Value != -933 || ps[2].AccountID != fxGain || ps[2].Value != -67 {
+		t.Fatalf("explicit %+v", ps)
+	}
+	// qty в валюте неизвестна: только value или перенос из другой commodity
+	_, err = post(t, f, ledger.Draft{Lines: []ledger.Line{{AccountID: expenseUSD, Value: amt(500)}, {AccountID: card, Qty: -500}}})
+	wantName(t, err, shared.NameCommodityMismatch)
+	_, err = post(t, f, ledger.Draft{Lines: []ledger.Line{{AccountID: card, Qty: -500}, {AccountID: expenseUSD, CarryFromLine: 1}}})
+	wantName(t, err, shared.NameCommodityMismatch)
+}
+
+// Доход в иностранной валюте и в натуральной форме: qty в commodity счёта (отрицательный), value в базовой.
+func TestPostForeignIncome(t *testing.T) {
+	f := newFakes()
+	// перенос без qty с зачисления той же валюты: qty = −qty источника, value = −оценка зачисления
+	r, err := post(t, f, ledger.Draft{Lines: []ledger.Line{{AccountID: cashUSD, Qty: 20, Value: amt(1800)}, {AccountID: incomeUSD, CarryFromLine: 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps := r.Transaction.Postings(); ps[1].CommodityID != usd || ps[1].Qty != -20 || ps[1].Value != -1800 {
+		t.Fatalf("carry %+v", ps)
+	}
+	// товар в счёт дохода по рыночной цене
+	p, _ := pricing.NewPrice(oil, 20261001, 1, 70, "", 0)
+	f.prices[oil] = p
+	r, err = post(t, f, ledger.Draft{Lines: []ledger.Line{{AccountID: stockOil, Qty: 3}, {AccountID: incomeOil, CarryFromLine: 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps := r.Transaction.Postings(); ps[0].Value != 210 || ps[1].CommodityID != oil || ps[1].Qty != -3 || ps[1].Value != -210 {
+		t.Fatalf("in kind %+v", ps)
+	}
+	// явные qty и value
+	r, err = post(t, f, ledger.Draft{Lines: []ledger.Line{{AccountID: cashUSD, Qty: 10, Value: amt(900)}, {AccountID: incomeUSD, Qty: -10, Value: amt(-900)}}})
+	if err != nil || r.Transaction.Postings()[1].Qty != -10 {
+		t.Fatalf("explicit %v %v", r, err)
+	}
+	// qty в commodity дохода неизвестна: только value или перенос из другой commodity
+	_, err = post(t, f, ledger.Draft{Lines: []ledger.Line{{AccountID: card, Qty: 500}, {AccountID: incomeUSD, Value: amt(-500)}}})
+	wantName(t, err, shared.NameCommodityMismatch)
+	_, err = post(t, f, ledger.Draft{Lines: []ledger.Line{{AccountID: cashUSD, Qty: 5, Value: amt(450)}, {AccountID: incomeOil, CarryFromLine: 1}}})
+	wantName(t, err, shared.NameCommodityMismatch)
+}
+
+// Капитал в иностранной валюте: тот же перенос qty, что для доходов и расходов.
+func TestPostForeignEquity(t *testing.T) {
+	f := newFakes()
+	r, err := post(t, f, ledger.Draft{Lines: []ledger.Line{{AccountID: cashUSD, Qty: 50, Value: amt(4500)}, {AccountID: equityUSD, CarryFromLine: 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps := r.Transaction.Postings(); ps[1].CommodityID != usd || ps[1].Qty != -50 || ps[1].Value != -4500 {
+		t.Fatalf("carry %+v", ps)
+	}
+	// изъятие: уменьшение по средней себестоимости
+	f.bal[equityUSD] = ledger.Balance{Qty: -50, Value: -4500}
+	f.bal[cashUSD] = ledger.Balance{Qty: 50, Value: 4500}
+	r, err = post(t, f, ledger.Draft{Lines: []ledger.Line{{AccountID: equityUSD, Qty: 10}, {AccountID: cashUSD, Qty: -10}}})
+	if err != nil || r.Transaction.Postings()[0].Value != 900 {
+		t.Fatalf("withdrawal %v %v", r, err)
+	}
+	// value из базовой валюты без qty → отказ
+	_, err = post(t, f, ledger.Draft{Lines: []ledger.Line{{AccountID: card, Qty: 500}, {AccountID: equityUSD, Value: amt(-500)}}})
+	wantName(t, err, shared.NameCommodityMismatch)
+	_, err = post(t, f, ledger.Draft{Lines: []ledger.Line{{AccountID: card, Qty: 500}, {AccountID: equityUSD, CarryFromLine: 1}}})
+	wantName(t, err, shared.NameCommodityMismatch)
+}
+
 func TestPostRunningBalanceWithinDraft(t *testing.T) {
 	f := newFakes()
 	// приход 100 / 9000 и сразу списание 100 той же операцией: себестоимость берётся с учётом первой строки
@@ -269,8 +363,6 @@ func TestPostAccountChecksAndWarnings(t *testing.T) {
 	wantName(t, err, shared.NameValidation)
 	_, err = post(t, f, ledger.Draft{Lines: two(closed)})
 	wantName(t, err, shared.NameAccountClosed)
-	_, err = post(t, f, ledger.Draft{Lines: []ledger.Line{{AccountID: expenseUSD, Qty: 1, Value: amt(1)}, {AccountID: equity, Qty: -1}}})
-	wantName(t, err, shared.NameCommodityMismatch)
 	_, err = post(t, f, ledger.Draft{Lines: two(99)})
 	wantName(t, err, shared.NameValidation)
 

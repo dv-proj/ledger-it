@@ -14,6 +14,9 @@ func (b *builder) extraAccounts() {
 	i.CashRub = b.account(dt.ChartPath("ASSET|MONEY"), "CASH_RUB", x.CashRub, "asset", "cash", 1, 0)
 	i.Deposit = b.account(dt.ChartPath("ASSET|DEPOSITS"), "DEPOSIT", x.Deposit, "asset", "deposit", 1, 0)
 	i.Loan2 = b.account(dt.ChartPath("LIAB|LOANS"), "LOAN2", x.Loan2, "liability", "loan", 1, i.Sber)
+	i.DepositUSD = b.account(dt.ChartPath("ASSET|DEPOSITS"), "DEPOSIT_USD", x.DepositUSD, "asset", "deposit", i.USD, 0)
+	i.SubsUSD = b.account(dt.ChartPath("EXPENSE"), "SUBSCRIPTIONS_USD", x.SubsUSD, "expense", "expense", i.USD, 0)
+	i.InterestUSD = b.account(dt.ChartPath("INCOME"), "DEPOSIT_INTEREST_USD", x.InterestUSD, "income", "income", i.USD, 0)
 	if b.err != nil {
 		return
 	}
@@ -52,6 +55,7 @@ func (b *builder) extraFinance() {
 	c, ctx, i, x := b.c, b.ctx, &b.ids, b.t.X
 	base, step := b.extraBase, b.extraStep
 	dt := datatext.For(b.lang)
+	usdValue := int64(24_000) // оценка 250 USD по курсу 96
 	acc := func(path string) int64 { return b.accountID(dt.ChartPath(path)) }
 	other, fees, interest := acc("INCOME|OTHER"), acc("EXPENSE|FEES"), acc("INCOME|INTEREST")
 	loanInterest, badDebt := acc("EXPENSE|LOAN_INTEREST"), acc("EXPENSE|BAD_DEBT")
@@ -68,6 +72,13 @@ func (b *builder) extraFinance() {
 		DepositAccountId: i.Deposit,
 		ToAccountId:      i.Card, IncomeAccountId: interest, Amount: 15_000})
 	step("deposit interest", r, err)
+	// валютные счета дохода и расхода: qty строки в валюте счёта берётся из суммы операции
+	r, err = c.Operation.Purchase(ctx, &ledgerv1.PurchaseRequest{Op: base(x.SubsPurchase, 0), PayAccountId: i.CashUSD, PayAmount: 500,
+		Lines: []*ledgerv1.PurchaseLine{{Amount: 500, ExpenseAccountId: i.SubsUSD, Memo: x.SubsPurchase.Memos[1]}}})
+	step("purchase usd service", r, err)
+	r, err = c.Operation.DepositInterest(ctx, &ledgerv1.DepositInterestRequest{Op: base(x.DepositInterestUSD, i.Sber),
+		DepositAccountId: i.DepositUSD, IncomeAccountId: i.InterestUSD, Amount: 250, Value: &usdValue})
+	step("deposit interest usd", r, err)
 	r, err = c.Operation.DepositWithdraw(ctx, &ledgerv1.DepositMoveRequest{Op: base(x.DepositWithdraw, i.Sber), DepositAccountId: i.Deposit,
 		MoneyAccountId: i.Card, Amount: 500_000})
 	step("deposit withdraw", r, err)

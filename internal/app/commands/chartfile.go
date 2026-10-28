@@ -33,11 +33,11 @@ func (c *ChartImporter) Import(ctx context.Context, path string) (int64, error) 
 	data, err := c.reader.ReadFile(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return 0, shared.Validation("path", "file does not exist").With("reason", "FILE_MISSING")
+		return 0, shared.Validation("path", "file does not exist").Reason("FILE_MISSING")
 	case errors.Is(err, export.ErrFileTooLarge):
-		return 0, shared.Validation("path", "file is too large").With("reason", "FILE_TOO_LARGE")
+		return 0, shared.Validation("path", "file is too large").Reason("FILE_TOO_LARGE")
 	case err != nil:
-		return 0, shared.Validation("path", "file cannot be read: "+err.Error()).With("reason", "READ_FAILED")
+		return 0, shared.Validation("path", "file cannot be read: "+err.Error()).Reason("READ_FAILED")
 	}
 	file, err := app.DecodeChartFile(data)
 	if err != nil {
@@ -54,7 +54,7 @@ func (c *ChartImporter) Import(ctx context.Context, path string) (int64, error) 
 			return err
 		}
 		if len(existing) > 0 {
-			return shared.Conflict("the chart of accounts is not empty: import needs a database without accounts").
+			return shared.Conflict("the chart of accounts is not empty: import needs a database without accounts").Reason("CHART_NOT_EMPTY").
 				With("accounts", len(existing))
 		}
 		n, err = c.importFile(ctx, r, st, &file)
@@ -83,11 +83,11 @@ func (c *ChartImporter) importFile(ctx context.Context, r app.Repositories, st *
 	if err != nil {
 		return 0, err
 	}
-	// Проход 1 — проверки без записи: форма счёта, база для доходов/расходов/капитала, соответствие системному коду.
+	// Проход 1 — проверки без записи: форма счёта, соответствие системному коду.
 	now := c.clock.Now()
 	for i, n := range nodes {
 		params[i].Separator, params[i].Now = sep, now
-		if err = checkNode(st, params[i], n, byCode); err != nil {
+		if err = checkNode(params[i], n, byCode); err != nil {
 			return 0, atPath(err, n.Path)
 		}
 	}
@@ -95,13 +95,9 @@ func (c *ChartImporter) importFile(ctx context.Context, r app.Repositories, st *
 }
 
 // checkNode проверяет узел файла без записи.
-func checkNode(st *settings.Settings, p chart.NewAccountParams, n chart.FileNode,
-	byCode map[shared.SystemAccountCode]chart.SystemBinding) error {
+func checkNode(p chart.NewAccountParams, n chart.FileNode, byCode map[shared.SystemAccountCode]chart.SystemBinding) error {
 	a, err := chart.NewAccount(p)
 	if err != nil {
-		return err
-	}
-	if err = baseOnly(st, a); err != nil {
 		return err
 	}
 	if n.Account.SystemCode != "" {
@@ -224,7 +220,7 @@ func (c *ChartImporter) resolve(ctx context.Context, r app.Repositories, nodes [
 		params[i] = p
 	}
 	if len(rs.missing) > 0 {
-		return nil, shared.Validation(rs.missing[0].Field, "referenced dictionary objects not found in the database").
+		return nil, shared.Validation(rs.missing[0].Field, "referenced dictionary objects not found in the database").Reason("REFS_MISSING").
 			With("missing_refs", rs.missing)
 	}
 	return params, nil
@@ -270,7 +266,7 @@ func (c *ChartImporter) purposeObject(ctx context.Context, r app.Repositories, k
 	p, err := r.Purposes().Get(ctx, shared.PurposeKind(kind))
 	if err != nil {
 		if shared.IsNotFound(err) {
-			return "", shared.Validation(path+".purpose_kind", "unknown purpose kind")
+			return "", shared.Validation(path+".purpose_kind", "unknown purpose kind").Reason("UNKNOWN_PURPOSE_KIND")
 		}
 		return "", err
 	}

@@ -60,7 +60,7 @@ func writeSink(sink export.Sink, path string, data []byte) error {
 	f, err := sink.Create(path)
 	if err != nil {
 		if errors.Is(err, export.ErrDirMissing) {
-			return shared.Validation("path", "directory does not exist").With("reason", "DIR_MISSING")
+			return shared.Validation("path", "directory does not exist").Reason("DIR_MISSING")
 		}
 		return shared.ExportWriteFailed(err)
 	}

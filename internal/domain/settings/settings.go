@@ -115,7 +115,7 @@ func normalize(k shared.SettingKey, t shared.SettingValueType, v shared.SettingV
 	case shared.ValueString:
 		if (k == shared.SettingDateFormat && !ValidDateFormat(string(v))) ||
 			(k == shared.SettingTimeFormat && !ValidTimeFormat(string(v))) {
-			return "", badValue("invalid format pattern")
+			return "", badValue("invalid format pattern", "INVALID_FORMAT_PATTERN")
 		}
 		return v, nil
 	case shared.ValueChar:
@@ -123,12 +123,12 @@ func normalize(k shared.SettingKey, t shared.SettingValueType, v shared.SettingV
 	case shared.ValueInt, shared.ValueRefCommodity:
 		n, err := strconv.ParseInt(string(v), 10, 64)
 		if err != nil || (t == shared.ValueRefCommodity && n <= 0) {
-			return "", badValue("value must be an integer")
+			return "", badValue("value must be an integer", "MUST_BE_INTEGER")
 		}
 		return shared.SettingValue(strconv.FormatInt(n, 10)), nil
 	case shared.ValueBool:
 		if v != "true" && v != "false" {
-			return "", badValue(`value must be "true" or "false"`)
+			return "", badValue(`value must be "true" or "false"`, "MUST_BE_BOOL")
 		}
 		return v, nil
 	case shared.ValueDate:
@@ -136,10 +136,10 @@ func normalize(k shared.SettingKey, t shared.SettingValueType, v shared.SettingV
 	case shared.ValueDateTime:
 		return normalizeDateTime(v)
 	}
-	return "", badValue("unsupported value type " + string(t))
+	return "", badValue("unsupported value type "+string(t), "UNSUPPORTED_VALUE_TYPE")
 }
 
-func badValue(msg string) error { return shared.Validation("value", msg) }
+func badValue(msg, reason string) error { return shared.Validation("value", msg).Reason(reason) }
 
 // normalizeDate проверяет значение типа date (YYYYMMDD).
 func normalizeDate(v shared.SettingValue) (shared.SettingValue, error) {
@@ -148,7 +148,7 @@ func normalizeDate(v shared.SettingValue) (shared.SettingValue, error) {
 		_, err = shared.ParseDate(int32(n))
 	}
 	if err != nil {
-		return "", badValue("value must be a date YYYYMMDD")
+		return "", badValue("value must be a date YYYYMMDD", "INVALID_DATE")
 	}
 	return v, nil
 }
@@ -160,7 +160,7 @@ func normalizeDateTime(v shared.SettingValue) (shared.SettingValue, error) {
 		_, err = shared.ParseDateTime(n)
 	}
 	if err != nil {
-		return "", badValue("value must be a datetime YYYYMMDDhhmmss")
+		return "", badValue("value must be a datetime YYYYMMDDhhmmss", "INVALID_DATETIME")
 	}
 	return v, nil
 }
@@ -172,7 +172,7 @@ func normalizeChar(k shared.SettingKey, v shared.SettingValue) (shared.SettingVa
 		return shared.SettingValue(sep), err
 	}
 	if len([]rune(string(v))) != 1 {
-		return "", badValue("value must be exactly one character")
+		return "", badValue("value must be exactly one character", "MUST_BE_ONE_CHAR")
 	}
 	return v, nil
 }
@@ -184,7 +184,7 @@ func (s *Settings) set(k shared.SettingKey, v shared.SettingValue, internal bool
 	}
 	e := s.entries[i]
 	if e.ReadOnly && !internal {
-		return Entry{}, shared.NewError(shared.NameImmutable, "setting %s is read-only", k).With("key", string(k))
+		return Entry{}, shared.NewError(shared.NameImmutable, "setting %s is read-only", k).With("key", string(k)).Reason("SETTING_READONLY")
 	}
 	nv, err := normalize(k, e.ValueType, v)
 	if err != nil {
@@ -207,7 +207,7 @@ func (s *Settings) Set(k shared.SettingKey, v shared.SettingValue) (Entry, error
 // Initialize фиксирует результат System.Init: базовую валюту и момент инициализации (readonly-настройки).
 func (s *Settings) Initialize(base shared.CommodityID, at shared.DateTime) error {
 	if s.IsInitialized() {
-		return shared.Conflict("the system is already initialized")
+		return shared.Conflict("the system is already initialized").Reason("ALREADY_INITIALIZED")
 	}
 	if _, err := s.set(shared.SettingBaseCommodityID, shared.SettingValue(strconv.FormatInt(int64(base), 10)), true); err != nil {
 		return err

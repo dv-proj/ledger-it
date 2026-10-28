@@ -25,7 +25,7 @@ func Exchange(env Env, in ExchangeInput) (ledger.Draft, error) {
 		return ledger.Draft{}, err
 	}
 	if in.From.CommodityID == in.To.CommodityID {
-		return ledger.Draft{}, shared.NewError(shared.NameCommodityMismatch, "exchange accounts must have different commodities").
+		return ledger.Draft{}, shared.NewError(shared.NameCommodityMismatch, "exchange accounts must have different commodities").Reason("EXCHANGE_SAME_COMMODITY").
 			With("field", "to_account_id")
 	}
 	if err := positive("from_amount", in.FromAmount); err != nil {

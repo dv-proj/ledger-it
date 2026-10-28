@@ -46,7 +46,7 @@ func New(from, to shared.Date, note shared.Note) (*Period, error) {
 		}
 	}
 	if from > to {
-		return nil, shared.Validation("date_to", "date_to must not be before date_from")
+		return nil, shared.Validation("date_to", "date_to must not be before date_from").Reason("DATE_RANGE_INVERTED")
 	}
 	return &Period{Snapshot{DateFrom: from, DateTo: to, Status: shared.PeriodOpen, Note: note}}, nil
 }
@@ -70,7 +70,7 @@ func (p *Period) CheckFollows(last *Period) error {
 	}
 	if want := last.s.DateTo.AddDays(1); p.s.DateFrom != want {
 		return shared.Conflict("period must start on %d (the day after the last period ends), got %d", want, p.s.DateFrom).
-			With("expected_date_from", int32(want))
+			With("expected_date_from", int32(want)).Reason("PERIOD_START_GAP")
 	}
 	return nil
 }
@@ -78,7 +78,7 @@ func (p *Period) CheckFollows(last *Period) error {
 // BeginClosing переводит открытый период в closing.
 func (p *Period) BeginClosing() error {
 	if p.s.Status != shared.PeriodOpen {
-		return shared.Conflict("period %d is %s, not open", p.s.ID, p.s.Status).With("status", string(p.s.Status))
+		return shared.Conflict("period %d is %s, not open", p.s.ID, p.s.Status).With("status", string(p.s.Status)).Reason("PERIOD_NOT_OPEN")
 	}
 	p.s.Status = shared.PeriodClosing
 	return nil
@@ -92,7 +92,7 @@ func (p *Period) MarkClosed(now shared.DateTime) {
 // Reopen возвращает закрытый период в open.
 func (p *Period) Reopen() error {
 	if p.s.Status != shared.PeriodClosed {
-		return shared.Conflict("period %d is %s, not closed", p.s.ID, p.s.Status).With("status", string(p.s.Status))
+		return shared.Conflict("period %d is %s, not closed", p.s.ID, p.s.Status).With("status", string(p.s.Status)).Reason("PERIOD_NOT_CLOSED")
 	}
 	p.s.Status, p.s.ClosedAt = shared.PeriodOpen, 0
 	return nil
@@ -100,9 +100,10 @@ func (p *Period) Reopen() error {
 
 // Balance — ненулевой остаток счёта дохода или расхода на дату закрытия.
 type Balance struct {
-	AccountID shared.AccountID
-	Qty       shared.Quantity
-	Value     shared.Amount
+	AccountID   shared.AccountID
+	CommodityID shared.CommodityID // commodity счёта (доходы и расходы могут быть не в базовой валюте)
+	Qty         shared.Quantity
+	Value       shared.Amount
 }
 
 // Repository — хранилище периодов, снимков остатков и данных закрытия (реализация в infra).
@@ -144,7 +145,7 @@ func ClosingTransaction(p *Period, base shared.CommodityID, retained shared.Acco
 		if b.Qty == 0 && b.Value == 0 {
 			continue
 		}
-		ps = append(ps, ledger.Posting{AccountID: b.AccountID, CommodityID: base, Qty: -b.Qty, Value: -b.Value, Memo: tx.ZeroMemo})
+		ps = append(ps, ledger.Posting{AccountID: b.AccountID, CommodityID: b.CommodityID, Qty: -b.Qty, Value: -b.Value, Memo: tx.ZeroMemo})
 		var err error
 		if sum, err = sum.Add(b.Value); err != nil {
 			return nil, err
@@ -164,16 +165,16 @@ func ClosingTransaction(p *Period, base shared.CommodityID, retained shared.Acco
 // Series разбивает серию на count подряд идущих интервалов длиной step×unit, начиная с start.
 func Series(start shared.Date, unit Unit, step, count int32) ([][2]shared.Date, error) {
 	if _, err := shared.ParseDate(int32(start)); err != nil {
-		return nil, shared.Validation("start", "invalid date, want YYYYMMDD")
+		return nil, shared.Validation("start", "invalid date, want YYYYMMDD").Reason("INVALID_DATE")
 	}
 	if step == 0 {
 		step = 1
 	}
 	switch {
 	case step < 0:
-		return nil, shared.Validation("step", "step must be positive")
+		return nil, shared.Validation("step", "step must be positive").Reason("MUST_BE_POSITIVE")
 	case count < 1 || count > MaxSeries:
-		return nil, shared.Validation("count", "count must be between 1 and 1000")
+		return nil, shared.Validation("count", "count must be between 1 and 1000").Reason("COUNT_OUT_OF_RANGE")
 	}
 	next := func(i int32) (shared.Date, error) { // начало i-го периода
 		n := int(i) * int(step)
@@ -185,7 +186,7 @@ func Series(start shared.Date, unit Unit, step, count int32) ([][2]shared.Date, 
 		case UnitMonth:
 			return addMonths(start, n), nil
 		}
-		return 0, shared.Validation("unit", "unit must be day, week or month")
+		return 0, shared.Validation("unit", "unit must be day, week or month").Reason("UNIT_INVALID")
 	}
 	res := make([][2]shared.Date, 0, count)
 	from, err := next(0)

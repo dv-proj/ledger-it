@@ -21,7 +21,7 @@ Commodities `USD` (currency, 2), `COFFEE` (goods, `г`, 0), `MILK` (goods, `шт
 | 8 | last | Price.Set + RevalueAll | USD qty 100 → value 9 600 |
 | 9 | — | Period.Create + Close | the whole month |
 
-Extra (`extra.go`): one transaction of every remaining operation type (income, transfer, deposit_*, loan_receive, loan_interest_accrual, debt_collect/take/repay/write_off, stock_transfer, sale, inventory_adjustment, manual), an `adjustment` and a reversal — 27 transactions, all 25 types and 6 kinds; extra accounts CASH_RUB, DEPOSIT, LOAN2, warehouse DACHA. The extra operations change the original expected balances of CARD, CAR, COFFEE, IVAN's debt and income/expense totals.
+Extra (`extra.go`): one transaction of every remaining operation type (income, transfer, deposit_*, loan_receive, loan_interest_accrual, debt_collect/take/repay/write_off, stock_transfer, sale, inventory_adjustment, manual), an `adjustment` and a reversal — 29 transactions, all 25 types and 6 kinds; extra accounts CASH_RUB, DEPOSIT, LOAN2, warehouse DACHA. Non-base income/expense examples (USD): expense `SUBSCRIPTIONS_USD` (Purchase of a service, 500 USD from CASH_USD, qty = line amount), income `DEPOSIT_INTEREST_USD` and deposit `DEPOSIT_USD` (DepositInterest 250 USD, value 24 000, qty = −amount). The extra operations change the original expected balances of CARD, CAR, COFFEE, IVAN's debt and income/expense totals.
 
 **Expected numbers are the source of truth in `internal/e2e/e2e_test.go`** (balances, IncomeExpense, Consumption, TrialBalance `SUM(closing_value) = 0`, CheckIntegrity clean, type/kind coverage).
 

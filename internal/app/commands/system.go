@@ -42,7 +42,7 @@ func (s *System) Init(ctx context.Context, c InitCmd) (*settings.Settings, error
 			return err
 		}
 		if st.IsInitialized() {
-			return shared.Conflict("the system is already initialized")
+			return shared.Conflict("the system is already initialized").Reason("ALREADY_INITIALIZED")
 		}
 		now := s.clock.Now()
 		lang := shared.NormalizeLanguage(c.Language)

@@ -35,7 +35,7 @@ func periodList(ps []*period.Period) *ledgerv1.ListPeriodsResponse {
 func requiredDate(field string, v int32) (shared.Date, error) {
 	d, err := dateOf(field, v)
 	if err == nil && d == 0 {
-		err = shared.Validation(field, field+" is required")
+		err = shared.Validation(field, field+" is required").Reason("REQUIRED")
 	}
 	return d, err
 }

@@ -74,7 +74,7 @@ func (a *Account) Update(ctx context.Context, req *ledgerv1.UpdateAccountRequest
 	}
 	if req.PurposeKind != nil || req.PurposeId != nil {
 		if req.PurposeKind == nil || req.PurposeId == nil {
-			return nil, mapErr(shared.Validation("purpose_id", "purpose_kind and purpose_id must be set together"))
+			return nil, mapErr(shared.Validation("purpose_id", "purpose_kind and purpose_id must be set together").Reason("PURPOSE_PAIR_REQUIRED"))
 		}
 		var pid shared.PurposeID
 		pid, err = id[shared.PurposeID]("purpose_id", *req.PurposeId)
@@ -161,7 +161,7 @@ func (a *Account) Tree(ctx context.Context, req *ledgerv1.AccountTreeRequest) (*
 		return nil, mapErr(err)
 	}
 	if req.GetMaxDepth() < 0 {
-		return nil, mapErr(shared.Validation("max_depth", "must not be negative"))
+		return nil, mapErr(shared.Validation("max_depth", "must not be negative").Reason("NOT_NEGATIVE"))
 	}
 	ns, err := a.qry.Tree(ctx, root, int(req.GetMaxDepth()))
 	return call(ns, err, func(ns []queries.TreeNode) *ledgerv1.AccountTreeResponse {
@@ -179,7 +179,7 @@ func (a *Account) Close(ctx context.Context, req *ledgerv1.CloseAccountRequest) 
 	}
 	d, err := dateOf("date", req.GetDate())
 	if err == nil && d == 0 {
-		err = shared.Validation("date", "date is required")
+		err = shared.Validation("date", "date is required").Reason("REQUIRED")
 	}
 	if err != nil {
 		return nil, mapErr(err)

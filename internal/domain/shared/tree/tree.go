@@ -176,7 +176,7 @@ func Rebuild[K comparable](nodes []Node[K]) ([]Node[K], error) {
 	}
 	for i, n := range nodes {
 		if n.Parent != zero && !ids[n.Parent] {
-			return nil, shared.TreeConflict("node %v has a missing parent %v", n.ID, n.Parent)
+			return nil, shared.TreeConflict("node %v has a missing parent %v", n.ID, n.Parent).Reason("TREE_MISSING_PARENT")
 		}
 		kids[n.Parent] = append(kids[n.Parent], i)
 	}
@@ -199,7 +199,7 @@ func Rebuild[K comparable](nodes []Node[K]) ([]Node[K], error) {
 	}
 	walk(zero, 0)
 	if done != len(nodes) {
-		return nil, shared.TreeConflict("the tree has a cycle")
+		return nil, shared.TreeConflict("the tree has a cycle").Reason("TREE_CYCLE")
 	}
 	return res, nil
 }

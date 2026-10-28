@@ -44,7 +44,7 @@ func (q *Exporter) Export(ctx context.Context, from, to shared.Date, format expo
 	f, err := q.sink.Create(path)
 	if err != nil {
 		if errors.Is(err, export.ErrDirMissing) {
-			return ExportResult{}, shared.Validation("path", "directory does not exist").With("reason", "DIR_MISSING")
+			return ExportResult{}, shared.Validation("path", "directory does not exist").Reason("DIR_MISSING")
 		}
 		return ExportResult{}, shared.ExportWriteFailed(err)
 	}
@@ -92,19 +92,19 @@ func (q *Exporter) Export(ctx context.Context, from, to shared.Date, format expo
 // validate проверяет диапазон, формат (в том числе наличие писателя) и путь; БД и файлы не трогает.
 func (q *Exporter) validate(from, to shared.Date, format export.Format, path string, zip bool) error {
 	if from == 0 {
-		return shared.Validation("date_from", "date_from is required")
+		return shared.Validation("date_from", "date_from is required").Reason("REQUIRED")
 	}
 	if to == 0 {
-		return shared.Validation("date_to", "date_to is required")
+		return shared.Validation("date_to", "date_to is required").Reason("REQUIRED")
 	}
 	if from > to {
-		return shared.Validation("date_to", "date_to must not be before date_from")
+		return shared.Validation("date_to", "date_to must not be before date_from").Reason("DATE_RANGE_INVERTED")
 	}
 	if _, err := export.ParseFormat(string(format)); err != nil {
 		return err
 	}
 	if _, ok := q.writers.Writer(format); !ok {
-		return shared.Validation("format", "format is not supported yet").With("reason", "NOT_SUPPORTED")
+		return shared.Validation("format", "format is not supported yet").Reason("NOT_SUPPORTED")
 	}
 	return export.ValidatePath(path, format, zip)
 }

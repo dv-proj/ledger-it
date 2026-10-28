@@ -30,7 +30,7 @@ func ParseFormat(s string) (Format, error) {
 			return f, nil
 		}
 	}
-	return "", shared.Validation("format", "format must be one of json, csv, ods")
+	return "", shared.Validation("format", "format must be one of json, csv, ods").Reason("UNKNOWN_FORMAT")
 }
 
 // Ext возвращает расширение файла формата с точкой.
@@ -40,10 +40,10 @@ func (f Format) Ext() string { return "." + string(f) }
 // расширение по формату (при zip — .zip). Наличие каталога проверяет Sink.Create.
 func ValidatePath(path string, f Format, zip bool) error {
 	if path == "" {
-		return shared.Validation("path", "path is required")
+		return shared.Validation("path", "path is required").Reason("REQUIRED")
 	}
 	if !filepath.IsAbs(path) {
-		return shared.Validation("path", "path must be absolute")
+		return shared.Validation("path", "path must be absolute").Reason("PATH_NOT_ABSOLUTE")
 	}
 	want := f.Ext()
 	if zip {
@@ -52,10 +52,10 @@ func ValidatePath(path string, f Format, zip bool) error {
 	base := filepath.Base(path)
 	ext := filepath.Ext(base)
 	if !strings.EqualFold(ext, want) {
-		return shared.Validation("path", "path must have extension "+want)
+		return shared.Validation("path", "path must have extension "+want).Reason("WRONG_EXTENSION").With("want", want)
 	}
 	if base == ext {
-		return shared.Validation("path", "file name is empty")
+		return shared.Validation("path", "file name is empty").Reason("FILE_NAME_EMPTY")
 	}
 	return nil
 }

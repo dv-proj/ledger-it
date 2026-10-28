@@ -42,7 +42,7 @@ func TestStage7TrialBalanceDemoDB(t *testing.T) {
 	if r := tbRow(tb.Rows, salary); r == nil || r.CreditValue != 15_000_000 || r.DebitValue != 0 || r.ClosingValue != 0 || r.IsGroup {
 		t.Fatalf("salary %+v", r)
 	}
-	if r := tbRow(tb.Rows, retained); r == nil || r.ClosingValue != -13_304_800 || r.DebitValue != 0 {
+	if r := tbRow(tb.Rows, retained); r == nil || r.ClosingValue != -13_280_800 || r.DebitValue != 0 {
 		t.Fatalf("retained %+v", r)
 	}
 	if r := tbRow(tb.Rows, card); r.OpeningValue != 0 || r.ClosingValue != 15_662_000 || r.DebitValue-r.CreditValue != 15_662_000 ||
@@ -62,7 +62,7 @@ func TestStage7TrialBalanceDemoDB(t *testing.T) {
 		t.Fatalf("next month card %+v", r)
 	}
 	// деньги: карта + USD (960 000) + наличные RUB (1 000 000)
-	if g := tbRow(nov.Rows, e.byCode("ASSET|MONEY").Id); g == nil || !g.IsGroup || g.ClosingValue != 17_622_000 || g.OpeningValue != 17_622_000 {
+	if g := tbRow(nov.Rows, e.byCode("ASSET|MONEY").Id); g == nil || !g.IsGroup || g.ClosingValue != 17_574_000 || g.OpeningValue != 17_574_000 {
 		t.Fatalf("money group %+v", g)
 	}
 	if nov.TotalClosingValue != 0 {
@@ -81,20 +81,20 @@ func TestStage7IncomeExpenseDemoDB(t *testing.T) {
 	e := newDemoEnv(t)
 	// closing не входит в доходы и расходы
 	ie := must(e.rep.IncomeExpense(e.ctx, &ledgerv1.IncomeExpenseRequest{DateFrom: testdb.DateFrom, DateTo: testdb.DateTo}))
-	if len(ie.Rows) != 10 || ie.TotalIncome != -15_061_000 || ie.TotalExpense != 1_756_200 || ie.Result != 13_304_800 {
+	if len(ie.Rows) != 12 || ie.TotalIncome != -15_084_500 || ie.TotalExpense != 1_803_700 || ie.Result != 13_280_800 {
 		t.Fatalf("income/expense %+v", ie)
 	}
 	ier := must(e.rep.IncomeExpense(e.ctx, &ledgerv1.IncomeExpenseRequest{DateFrom: testdb.DateFrom, DateTo: 20261231, RollupGroups: true}))
 	var groups int
 	for _, r := range ier.Rows {
-		if r.IsGroup && r.FullCode == "INCOME" && r.Value != -15_061_000 {
+		if r.IsGroup && r.FullCode == "INCOME" && r.Value != -15_084_500 {
 			t.Fatalf("income group %+v", r)
 		}
 		if r.IsGroup {
 			groups++
 		}
 	}
-	if groups == 0 || ier.TotalIncome != -15_061_000 {
+	if groups == 0 || ier.TotalIncome != -15_084_500 {
 		t.Fatalf("rollup %+v", ier)
 	}
 	// в следующем месяце операций нет
@@ -131,7 +131,7 @@ func TestStage7ByCounterpartyAndNetWorthDemoDB(t *testing.T) {
 
 	// чистая стоимость: активы 19 554 800, обязательства −51 250 000
 	nw := must(e.rep.NetWorth(e.ctx, &ledgerv1.NetWorthRequest{}))
-	if nw.Assets != 19_554_800 || nw.Liabilities != -51_250_000 || nw.Net != -31_695_200 {
+	if nw.Assets != 19_530_800 || nw.Liabilities != -51_250_000 || nw.Net != -31_719_200 {
 		t.Fatalf("book net worth %+v", nw)
 	}
 	// курс доллара задан (переоценка = рыночная оценка), у кофе цены нет: книжная и рыночная совпадают, одно предупреждение

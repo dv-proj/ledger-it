@@ -17,14 +17,14 @@ var cashRoles = []shared.AccountRole{shared.RoleCash, shared.RoleBank}
 
 func positive(field string, q shared.Quantity) error {
 	if q <= 0 {
-		return shared.Validation(field, field+" must be greater than zero")
+		return shared.Validation(field, field+" must be greater than zero").Reason("MUST_BE_POSITIVE")
 	}
 	return nil
 }
 
 func nonNegative(field string, q shared.Quantity) error {
 	if q < 0 {
-		return shared.Validation(field, field+" must not be negative")
+		return shared.Validation(field, field+" must not be negative").Reason("NOT_NEGATIVE")
 	}
 	return nil
 }
@@ -32,10 +32,10 @@ func nonNegative(field string, q shared.Quantity) error {
 // roleIn проверяет роль счёта.
 func roleIn(field string, a Account, roles ...shared.AccountRole) error {
 	if a.ID == 0 {
-		return shared.Validation(field, field+" is required")
+		return shared.Validation(field, field+" is required").Reason("REQUIRED")
 	}
 	if !slices.Contains(roles, a.Role) {
-		return shared.Validation(field, "unsupported account role").With("role", string(a.Role)).With("account_id", int64(a.ID))
+		return shared.Validation(field, "unsupported account role").Reason("UNSUPPORTED_ROLE").With("role", string(a.Role)).With("account_id", int64(a.ID))
 	}
 	return nil
 }
@@ -43,7 +43,7 @@ func roleIn(field string, a Account, roles ...shared.AccountRole) error {
 // sameCommodity требует одну commodity у двух счетов.
 func sameCommodity(field string, a, b Account) error {
 	if a.CommodityID != b.CommodityID {
-		return shared.NewError(shared.NameCommodityMismatch, "accounts must have the same commodity").With("field", field).
+		return shared.NewError(shared.NameCommodityMismatch, "accounts must have the same commodity").Reason("SAME_COMMODITY_REQUIRED").With("field", field).
 			With("account_id", int64(a.ID))
 	}
 	return nil
@@ -55,7 +55,7 @@ func (e Env) override(field string, over Account, def shared.SystemAccountCode, 
 		return e.System(def)
 	}
 	if over.Type != typ {
-		return 0, shared.Validation(field, "account must be of type "+string(typ)).With("account_id", int64(over.ID))
+		return 0, shared.Validation(field, "account must be of type "+string(typ)).Reason("ACCOUNT_WRONG_TYPE").With("type", string(typ)).With("account_id", int64(over.ID))
 	}
 	return over.ID, nil
 }
@@ -88,6 +88,13 @@ func (b *lines) out(acc shared.AccountID, amount shared.Quantity) (shared.LineNo
 		return 0, err
 	}
 	return b.add(ledger.Line{AccountID: acc, Qty: n}), nil
+}
+
+// baseAmount — строка расхода на сумму q в базовой валюте, заданная через value: на счёт расхода в базовой валюте
+// движок ставит qty = value, на счёт в иностранной валюте не принимает (NON_BASE_QTY_REQUIRED).
+func (b *lines) baseAmount(acc shared.AccountID, q shared.Quantity) {
+	v := shared.AmountOfBase(q)
+	b.add(ledger.Line{AccountID: acc, Value: &v})
 }
 
 // carry — строка с переносом стоимости из строки src.

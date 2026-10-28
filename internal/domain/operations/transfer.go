@@ -25,7 +25,7 @@ func Transfer(env Env, in TransferInput) (ledger.Draft, error) {
 		return ledger.Draft{}, err
 	}
 	if in.From.ID == in.To.ID {
-		return ledger.Draft{}, shared.Validation("to_account_id", "source and destination accounts must differ")
+		return ledger.Draft{}, shared.Validation("to_account_id", "source and destination accounts must differ").Reason("SAME_ACCOUNT_TRANSFER")
 	}
 	if err := sameCommodity("to_account_id", in.From, in.To); err != nil {
 		return ledger.Draft{}, err
@@ -63,7 +63,7 @@ func Transfer(env Env, in TransferInput) (ledger.Draft, error) {
 			return ledger.Draft{}, err
 		}
 		b.carry(in.To.ID, in.Amount, n)
-		b.add(ledger.Line{AccountID: fee, Qty: in.Fee})
+		b.baseAmount(fee, in.Fee)
 		d.Lines = b.ls
 		return d, nil
 	}

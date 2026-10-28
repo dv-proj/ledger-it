@@ -41,7 +41,7 @@ func Purchase(env Env, in PurchaseInput) (ledger.Draft, error) {
 		return ledger.Draft{}, err
 	}
 	if len(in.Lines) == 0 {
-		return ledger.Draft{}, shared.Validation("lines", "at least one line is required")
+		return ledger.Draft{}, shared.Validation("lines", "at least one line is required").Reason("LINES_REQUIRED")
 	}
 	weights := make([]shared.Quantity, len(in.Lines))
 	var sum shared.Quantity
@@ -56,7 +56,7 @@ func Purchase(env Env, in PurchaseInput) (ledger.Draft, error) {
 		}
 	}
 	if sum != in.PayAmount {
-		return ledger.Draft{}, shared.Validation("pay_amount", "pay_amount must equal the sum of line amounts").
+		return ledger.Draft{}, shared.Validation("pay_amount", "pay_amount must equal the sum of line amounts").Reason("PAY_AMOUNT_MISMATCH").
 			With("sum", int64(sum)).With("pay_amount", int64(in.PayAmount))
 	}
 	vals, err := shared.Allocate(in.PayValue, weights)
@@ -78,8 +78,12 @@ func Purchase(env Env, in PurchaseInput) (ledger.Draft, error) {
 		pay.Value = &nv
 	}
 	b.add(pay)
+	var payCur shared.CommodityID // валюта оплаты не базовая — расходы в ней получают qty = amount строки
+	if !env.IsBase(in.Pay) {
+		payCur = in.Pay.CommodityID
+	}
 	for i, l := range in.Lines {
-		if err = addPurchaseLines(&b, l, vals[i]); err != nil {
+		if err = addPurchaseLines(&b, l, vals[i], payCur); err != nil {
 			return ledger.Draft{}, err
 		}
 	}
@@ -96,7 +100,7 @@ func validatePurchaseLine(i int, l PurchaseLine) error {
 		return expenseAccount("lines.expense_account_id", l.Expense)
 	}
 	if l.Qty <= 0 || l.Target.ID == 0 {
-		return shared.Validation("lines.qty", "goods line needs qty > 0 and a warehouse or target account").With("line", i+1)
+		return shared.Validation("lines.qty", "goods line needs qty > 0 and a warehouse or target account").Reason("GOODS_LINE_INVALID").With("line", i+1)
 	}
 	if err := roleIn("lines.target_account_id", l.Target, inventoryRoles...); err != nil {
 		return err
@@ -108,9 +112,14 @@ func validatePurchaseLine(i int, l PurchaseLine) error {
 }
 
 // addPurchaseLines добавляет строки покупки l с оценкой v: услуга — расход; товар — на склад, при ConsumeNow ещё и в расход.
-func addPurchaseLines(b *lines, l PurchaseLine, v shared.Amount) error {
+// payCur — валюта оплаты, если она не базовая (0 — базовая).
+func addPurchaseLines(b *lines, l PurchaseLine, v shared.Amount, payCur shared.CommodityID) error {
 	if !l.IsGoods {
-		b.add(ledger.Line{AccountID: l.Expense.ID, Qty: 0, Value: &v, Memo: l.Memo})
+		var q shared.Quantity // расход в базовой валюте: qty = value
+		if payCur != 0 && l.Expense.CommodityID == payCur {
+			q = l.Amount // расход в валюте оплаты: qty = сумма строки
+		}
+		b.add(ledger.Line{AccountID: l.Expense.ID, Qty: q, Value: &v, Memo: l.Memo})
 		return nil
 	}
 	b.add(ledger.Line{AccountID: l.Target.ID, Qty: l.Qty, Value: &v, Memo: l.Memo})
@@ -127,10 +136,10 @@ func addPurchaseLines(b *lines, l PurchaseLine, v shared.Amount) error {
 // expenseAccount требует счёт расхода.
 func expenseAccount(field string, a Account) error {
 	if a.ID == 0 {
-		return shared.Validation(field, field+" is required")
+		return shared.Validation(field, field+" is required").Reason("REQUIRED")
 	}
 	if a.Type != shared.TypeExpense {
-		return shared.Validation(field, "account must be of type expense").With("account_id", int64(a.ID))
+		return shared.Validation(field, "account must be of type expense").Reason("ACCOUNT_WRONG_TYPE").With("type", "expense").With("account_id", int64(a.ID))
 	}
 	return nil
 }

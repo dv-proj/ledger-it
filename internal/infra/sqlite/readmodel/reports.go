@@ -80,7 +80,7 @@ func (r Reports) AccountLedger(ctx context.Context, f app.LedgerFilter) (app.Acc
 		return res, err
 	}
 	if group {
-		return res, shared.Validation("account_id", "account ledger is built for a non-group account")
+		return res, shared.Validation("account_id", "account ledger is built for a non-group account").Reason("LEDGER_LEAF_ONLY")
 	}
 	var oq, ov int64
 	if err = r.DB.QueryRowContext(ctx, "SELECT COALESCE(SUM(qty),0), COALESCE(SUM(value),0) FROM postings WHERE account_id = ? AND date < ?",

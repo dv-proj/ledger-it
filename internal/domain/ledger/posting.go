@@ -69,7 +69,7 @@ func (s *PostingService) Post(ctx context.Context, r Repositories, d Draft, dryR
 		return Result{}, err
 	}
 	if len(d.Lines) == 0 {
-		return Result{}, shared.Validation("postings", "no lines")
+		return Result{}, shared.Validation("postings", "no lines").Reason("NO_LINES")
 	}
 	old, err := s.draft(ctx, r, d)
 	if err != nil {
@@ -168,26 +168,23 @@ type valuation struct {
 	start map[shared.AccountID]Balance // остатки на дату операции (date ≤ d.Date)
 }
 
-// account загружает счёт и проверяет: существует, не группа, открыт на дату, доходы/расходы/капитал — в базовой валюте.
+// account загружает счёт и проверяет: существует, не группа, открыт на дату.
 func (v *valuation) account(ctx context.Context, id shared.AccountID, line int) (*chart.Account, error) {
 	if a, ok := v.accs[id]; ok {
 		return a, nil
 	}
 	a, err := v.r.Accounts.Get(ctx, id)
 	if shared.IsNotFound(err) {
-		return nil, shared.Validation("account_id", "account not found").With("line_no", line).With("account_id", int64(id))
+		return nil, shared.Validation("account_id", "account not found").Reason("ACCOUNT_NOT_FOUND").With("line_no", line).With("account_id", int64(id))
 	} else if err != nil {
 		return nil, err
 	}
 	switch {
 	case a.IsGroup():
-		return nil, shared.Validation("account_id", "postings to a group are not allowed").With("reason", "ACCOUNT_IS_GROUP").
+		return nil, shared.Validation("account_id", "postings to a group are not allowed").Reason("ACCOUNT_IS_GROUP").
 			With("line_no", line).With("account_id", int64(id))
 	case a.ClosedOn() != 0 && a.ClosedOn() < v.d.Date:
-		return nil, shared.NewError(shared.NameAccountClosed, "account %d is closed on %d", id, a.ClosedOn()).
-			With("line_no", line).With("account_id", int64(id))
-	case a.CommodityID() != v.s.base && (a.Type() == shared.TypeIncome || a.Type() == shared.TypeExpense || a.Type() == shared.TypeEquity):
-		return nil, shared.NewError(shared.NameCommodityMismatch, "income, expense and equity accounts must be in the base currency").
+		return nil, shared.NewError(shared.NameAccountClosed, "account %d is closed on %d", id, a.ClosedOn()).Reason("ACCOUNT_CLOSED").With("closed_on", int64(a.ClosedOn())).
 			With("line_no", line).With("account_id", int64(id))
 	}
 	v.accs[id] = a
@@ -226,6 +223,9 @@ func (v *valuation) run(ctx context.Context) ([]Posting, error) {
 func (v *valuation) postings(ctx context.Context) ([]Posting, error) {
 	n := len(v.d.Lines)
 	lines := slices.Clone(v.d.Lines)
+	if err := v.carriedQty(ctx, lines); err != nil {
+		return nil, err
+	}
 	decrease, err := v.classify(ctx, lines)
 	if err != nil {
 		return nil, err
@@ -259,7 +259,7 @@ func (v *valuation) classify(ctx context.Context, lines []Line) ([]bool, error) 
 			return nil, err
 		}
 		if badCarry(l, i, n) {
-			return nil, shared.Validation("carry_from_line", "carry refers to a missing line").With("line_no", i+1)
+			return nil, shared.Validation("carry_from_line", "carry refers to a missing line").Reason("CARRY_LINE_MISSING").With("line_no", i+1)
 		}
 		if a.CommodityID() == v.s.base {
 			continue
@@ -274,7 +274,7 @@ func (v *valuation) classify(ctx context.Context, lines []Line) ([]bool, error) 
 		}
 		decrease[i] = isDecrease(a, l.Qty, q)
 		if decrease[i] && (l.Value != nil || l.CarryFromLine > 0) {
-			return nil, shared.Validation("value", "a decreasing line is valued at average cost: value and carry are not allowed").
+			return nil, shared.Validation("value", "a decreasing line is valued at average cost: value and carry are not allowed").Reason("DECREASE_AT_AVERAGE_COST").
 				With("line_no", i+1)
 		}
 		if running[a.ID()], err = q.Add(l.Qty); err != nil {
@@ -282,6 +282,38 @@ func (v *valuation) classify(ctx context.Context, lines []Line) ([]bool, error) 
 		}
 	}
 	return decrease, nil
+}
+
+// carriedQty: строка дохода, расхода или капитала не в базовой валюте с qty = 0 берёт qty из строки-источника переноса той же
+// commodity (−qty источника); иначе количество в commodity счёта неизвестно → COMMODITY_MISMATCH (NON_BASE_QTY_REQUIRED).
+// Для актива и обязательства qty = 0 — переоценка, правило не применяется.
+func (v *valuation) carriedQty(ctx context.Context, lines []Line) error {
+	for i := range lines {
+		l := &lines[i]
+		a, err := v.account(ctx, l.AccountID, i+1)
+		if err != nil {
+			return err
+		}
+		if a.Type() == shared.TypeAsset || a.Type() == shared.TypeLiability || a.CommodityID() == v.s.base || l.Qty != 0 {
+			continue
+		}
+		if l.CarryFromLine > 0 && !badCarry(*l, i, len(lines)) {
+			src := lines[l.CarryFromLine-1]
+			var sa *chart.Account
+			if sa, err = v.account(ctx, src.AccountID, int(l.CarryFromLine)); err != nil {
+				return err
+			}
+			if sa.CommodityID() == a.CommodityID() && src.Qty != 0 {
+				if l.Qty, err = src.Qty.Neg(); err != nil {
+					return err
+				}
+				continue
+			}
+		}
+		return shared.NewError(shared.NameCommodityMismatch, "an income, expense or equity line in a non-base commodity needs qty in that commodity").
+			Reason("NON_BASE_QTY_REQUIRED").With("line_no", i+1).With("account_id", int64(l.AccountID))
+	}
+	return nil
 }
 
 // badCarry — строка i (с 0) из n ссылается на несуществующую строку или на себя.
@@ -314,7 +346,7 @@ func (v *valuation) resolve(ctx context.Context, lines []Line, decrease []bool) 
 			}
 		}
 		if !progress && left > 0 {
-			return nil, shared.Validation("carry_from_line", "carry chain cannot be resolved")
+			return nil, shared.Validation("carry_from_line", "carry chain cannot be resolved").Reason("CARRY_UNRESOLVED")
 		}
 	}
 	return vals, nil
@@ -355,7 +387,7 @@ func baseValue(i int, l Line, vals []*shared.Amount) (shared.Amount, bool, error
 	switch {
 	case l.Qty != 0:
 		if l.Value != nil && *l.Value != shared.AmountOfBase(l.Qty) {
-			return 0, false, shared.Validation("value", "qty must equal value in the base currency").With("line_no", i+1)
+			return 0, false, shared.Validation("value", "qty must equal value in the base currency").Reason("QTY_NOT_EQUAL_VALUE").With("line_no", i+1)
 		}
 		return shared.AmountOfBase(l.Qty), true, nil
 	case l.Value != nil:
@@ -420,7 +452,7 @@ func averageCost(b Balance, qty shared.Quantity, line int) (shared.Amount, bool,
 	}
 	switch {
 	case b.Qty == 0 || (b.Qty > 0 && nq > b.Qty) || (b.Qty < 0 && nq < b.Qty):
-		return 0, false, shared.NewError(shared.NameInsufficientQty, "write-off %d exceeds the balance %d", -qty, b.Qty).
+		return 0, false, shared.NewError(shared.NameInsufficientQty, "write-off %d exceeds the balance %d", -qty, b.Qty).Reason("WRITE_OFF_EXCEEDS_BALANCE").With("qty", int64(-qty)).
 			With("line_no", line).With("balance_qty", int64(b.Qty))
 	case nq == b.Qty:
 		var v shared.Amount
@@ -449,7 +481,7 @@ func (v *valuation) balancing(ctx context.Context, sum shared.Amount, line int) 
 		code = loss
 	}
 	if code == "" {
-		return Posting{}, shared.NewError(shared.NameUnbalanced, "SUM(value) = %d, want 0", sum).With("sum", int64(sum))
+		return Posting{}, shared.NewError(shared.NameUnbalanced, "SUM(value) = %d, want 0", sum).Reason("SUM_NOT_ZERO").With("sum", int64(sum))
 	}
 	id, err := ResolveSystem(ctx, v.r.System, code)
 	if err != nil {
@@ -460,7 +492,7 @@ func (v *valuation) balancing(ctx context.Context, sum shared.Amount, line int) 
 		return Posting{}, err
 	}
 	if a.CommodityID() != v.s.base {
-		return Posting{}, shared.NewError(shared.NameCommodityMismatch, "balancing account %s must be in the base currency", code)
+		return Posting{}, shared.NewError(shared.NameCommodityMismatch, "balancing account %s must be in the base currency", code).Reason("BALANCING_ACCOUNT_NOT_BASE").With("code", string(code))
 	}
 	return Posting{AccountID: id, CommodityID: v.s.base, Qty: shared.Quantity(val), Value: val}, nil
 }

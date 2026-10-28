@@ -43,10 +43,9 @@ func TestAccountCodeRules(t *testing.T) {
 	if len(kids.Items) != 2 || kids.Items[0].Code != "BANK" || kids.Items[1].Code != "ZZ" {
 		t.Errorf("sibling order after rename: %+v", kids.Items)
 	}
-	// income/expense/equity — только в базовой валюте
+	// счёт любого типа — в любой commodity
 	usd := must(e.dict.CreateCommodity(e.ctx, &ledgerv1.CreateCommodityRequest{Code: "USD", Name: "Доллар", Kind: "currency", Unit: "$", Scale: 2}))
-	_, err = e.acc.Create(e.ctx, &ledgerv1.CreateAccountRequest{ParentId: e.byCode("INCOME").Id, Code: "USD_IN", Name: "x", Type: "income", Role: "income", CommodityId: usd.Id})
-	wantErr(t, err, "VALIDATION")
+	must(e.acc.Create(e.ctx, &ledgerv1.CreateAccountRequest{ParentId: e.byCode("INCOME").Id, Code: "USD_IN", Name: "x", Type: "income", Role: "income", CommodityId: usd.Id}))
 	must(e.acc.Create(e.ctx, &ledgerv1.CreateAccountRequest{ParentId: money.Id, Code: "USD", Name: "Доллары", Type: "asset", Role: "cash", CommodityId: usd.Id}))
 }
 

@@ -75,8 +75,8 @@ func checkDescriptions(t *testing.T, c demo.Clients, lang string) {
 		x.check(fmt.Sprintf("period %d note", p.Id), p.Note)
 	}
 	txns := must(c.Transaction.List(ctx, &ledgerv1.ListTransactionsRequest{IncludePostings: true})).Items
-	if len(txns) != 27 { // сценарий internal/demo (10: 2 начальных остатка, операции 2–8, закрытие) + 17 операций остальных типов и сторно
-		t.Errorf("transactions: %d, want 27", len(txns))
+	if len(txns) != 29 { // сценарий internal/demo (10: 2 начальных остатка, операции 2–8, закрытие) + 19 операций остальных типов и сторно
+		t.Errorf("transactions: %d, want 29", len(txns))
 	}
 	// в тестовой БД есть операции всех типов и всех видов
 	types, kinds := map[string]bool{}, map[string]bool{}
@@ -121,13 +121,14 @@ func checkScenario(t *testing.T, lang string) {
 	}
 	want := map[string]qv{
 		"ASSET|MONEY|CARD":                      {15_662_000, 15_662_000},
-		"ASSET|MONEY|CASH_USD":                  {10_000, 960_000},
+		"ASSET|MONEY|CASH_USD":                  {9_500, 912_000},
 		"ASSET|INVENTORY|" + wh + "HOME|COFFEE": {590, 70_800},
 		"ASSET|INVENTORY|" + wh + "HOME|MILK":   {0, 0},
 		"ASSET|RECEIVABLE|" + debt + "4_RUB":    {350_000, 350_000},
 		"LIAB|LOANS|CAR":                        {-48_100_000, -48_100_000},
+		"ASSET|DEPOSITS|DEPOSIT_USD":            {250, 24_000},
 		"EQUITY|OPENING":                        {45_000_000, 45_000_000},
-		"EQUITY|RETAINED":                       {-13_304_800, -13_304_800},
+		"EQUITY|RETAINED":                       {-13_280_800, -13_280_800},
 	}
 	rows := must(c.Report.Balances(ctx, &ledgerv1.BalancesRequest{IncludeZero: true})).Rows
 	got := map[string]qv{}
@@ -171,7 +172,7 @@ func checkScenario(t *testing.T, lang string) {
 
 	// доходы и расходы за октябрь
 	ie := must(c.Report.IncomeExpense(ctx, &ledgerv1.IncomeExpenseRequest{DateFrom: 20261001, DateTo: 20261031}))
-	wantIE := map[string]int64{"INCOME|SALARY": -15_000_000, "INCOME|FX_GAIN": -10_000, "EXPENSE|CONSUMPTION|FOOD": 60_000, "EXPENSE|LOAN_INTEREST": 1_600_000,
+	wantIE := map[string]int64{"INCOME|SALARY": -15_000_000, "INCOME|FX_GAIN": -9_500, "INCOME|DEPOSIT_INTEREST_USD": -24_000, "EXPENSE|SUBSCRIPTIONS_USD": 47_500, "EXPENSE|CONSUMPTION|FOOD": 60_000, "EXPENSE|LOAN_INTEREST": 1_600_000,
 		"INCOME|OTHER": -30_000, "INCOME|INTEREST": -15_000, "INCOME|SALE_GAIN": -6_000, "EXPENSE|FEES": 45_000, "EXPENSE|BAD_DEBT": 50_000, "EXPENSE|SHORTAGE": 1_200}
 	for k, v := range wantIE {
 		delete(wantIE, k)
@@ -185,7 +186,7 @@ func checkScenario(t *testing.T, lang string) {
 			t.Errorf("income/expense %s = %d, want %d", r.FullCode, r.Value, w)
 		}
 	}
-	if ie.TotalIncome != -15_061_000 || ie.TotalExpense != 1_756_200 || ie.Result != 13_304_800 {
+	if ie.TotalIncome != -15_084_500 || ie.TotalExpense != 1_803_700 || ie.Result != 13_280_800 {
 		t.Errorf("income/expense totals: %+v", ie)
 	}
 
@@ -281,7 +282,7 @@ func TestBuildFileOverwrites(t *testing.T) {
 	}
 	defer db.Close()
 	var n int
-	if err := db.QueryRow("SELECT COUNT(*) FROM transactions").Scan(&n); err != nil || n != 27 {
+	if err := db.QueryRow("SELECT COUNT(*) FROM transactions").Scan(&n); err != nil || n != 29 {
 		t.Fatalf("transactions = %d, err %v", n, err)
 	}
 }

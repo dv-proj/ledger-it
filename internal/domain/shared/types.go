@@ -74,7 +74,7 @@ func (s NestedSet) Contains(o NestedSet) bool { return o.Left >= s.Left && o.Rig
 // NewScale проверяет число знаков после запятой (0..9).
 func NewScale(n int32) (Scale, error) {
 	if n < 0 || n > 9 {
-		return 0, Validation("scale", "scale must be in 0..9")
+		return 0, Validation("scale", "scale must be in 0..9").Reason("SCALE_OUT_OF_RANGE")
 	}
 	return Scale(n), nil
 }

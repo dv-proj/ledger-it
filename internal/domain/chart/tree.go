@@ -25,15 +25,15 @@ func (t *AccountTree) parentOf(ctx context.Context, id shared.AccountID, typ sha
 	p, err := t.repo.Get(ctx, id)
 	if err != nil {
 		if shared.IsNotFound(err) {
-			return nil, shared.Validation("parent_id", "parent account not found")
+			return nil, shared.Validation("parent_id", "parent account not found").Reason("PARENT_NOT_FOUND")
 		}
 		return nil, err
 	}
 	switch {
 	case !p.isGroup:
-		return nil, shared.TreeConflict("parent %s is not a group", p.fullCode)
+		return nil, shared.TreeConflict("parent %s is not a group", p.fullCode).Reason("PARENT_NOT_GROUP")
 	case p.typ != typ:
-		return nil, shared.TreeConflict("parent type %s differs from %s", p.typ, typ)
+		return nil, shared.TreeConflict("parent type %s differs from %s", p.typ, typ).Reason("PARENT_TYPE_MISMATCH").With("parent_type", string(p.typ)).With("type", string(typ))
 	}
 	return p, nil
 }
@@ -55,7 +55,7 @@ func childFullCode(p *Account, c shared.Code) shared.FullCode {
 }
 
 func dupCode(c shared.Code) error {
-	return shared.InvalidCode("code %q already exists in the parent group", string(c)).With("code", string(c))
+	return shared.InvalidCode("code %q already exists in the parent group", string(c)).With("code", string(c)).Reason("CODE_DUPLICATE_IN_PARENT")
 }
 
 // Insert вставляет новый счёт на место по порядку кодов; заполняет id, положение и full_code.
@@ -91,7 +91,7 @@ func (t *AccountTree) Insert(ctx context.Context, a *Account) error {
 // Delete удаляет лист и закрывает место в нумерации. Узел с потомками → TREE_CONFLICT.
 func (t *AccountTree) Delete(ctx context.Context, a *Account) error {
 	if !a.set.IsLeaf() {
-		return shared.TreeConflict("account %s has %d descendants", a.fullCode, a.set.Descendants())
+		return shared.TreeConflict("account %s has %d descendants", a.fullCode, a.set.Descendants()).Reason("HAS_DESCENDANTS").With("count", int(a.set.Descendants()))
 	}
 	if err := t.repo.Delete(ctx, a.id); err != nil {
 		return err
@@ -114,14 +114,14 @@ func (t *AccountTree) relocate(ctx context.Context, a *Account, newParent shared
 		return nil
 	}
 	if newParent == a.id {
-		return shared.TreeConflict("cannot move an account into itself")
+		return shared.TreeConflict("cannot move an account into itself").Reason("MOVE_INTO_SELF")
 	}
 	parent, err := t.parentOf(ctx, newParent, a.typ)
 	if err != nil {
 		return err
 	}
 	if parent != nil && a.set.Contains(parent.set) {
-		return shared.TreeConflict("cannot move %s into its own subtree", a.fullCode)
+		return shared.TreeConflict("cannot move %s into its own subtree", a.fullCode).Reason("MOVE_INTO_OWN_SUBTREE")
 	}
 	sibs, err := t.repo.Siblings(ctx, newParent)
 	if err != nil {

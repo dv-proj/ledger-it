@@ -16,7 +16,7 @@ type DebtInput struct {
 
 func (in DebtInput) check(role shared.AccountRole) error {
 	if in.Header.CounterpartyID == 0 {
-		return shared.Validation("op.counterparty_id", "the counterparty is required")
+		return shared.Validation("op.counterparty_id", "the counterparty is required").Reason("REQUIRED")
 	}
 	if err := roleIn("money_account_id", in.Money, cashRoles...); err != nil {
 		return err
@@ -25,7 +25,7 @@ func (in DebtInput) check(role shared.AccountRole) error {
 		return err
 	}
 	if in.Debt.CounterpartyID != 0 && in.Debt.CounterpartyID != in.Header.CounterpartyID {
-		return shared.Validation("debt_account_id", "the debt account belongs to another counterparty").With("account_id", int64(in.Debt.ID))
+		return shared.Validation("debt_account_id", "the debt account belongs to another counterparty").Reason("DEBT_ACCOUNT_OTHER_PARTY").With("account_id", int64(in.Debt.ID))
 	}
 	if err := sameCommodity("debt_account_id", in.Money, in.Debt); err != nil {
 		return err

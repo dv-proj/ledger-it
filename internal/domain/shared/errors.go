@@ -86,6 +86,10 @@ func (e *Error) With(key string, val any) *Error {
 	return &c
 }
 
+// Reason задаёт стабильный код причины (UPPER_SNAKE): UI переводит его ключом reason.<КОД>,
+// подставляя остальные details как {параметры}. Message остаётся запасным английским текстом.
+func (e *Error) Reason(code string) *Error { return e.With("reason", code) }
+
 // Validation — ошибка VALIDATION с именем поля.
 func Validation(field, msg string) *Error {
 	return NewError(NameValidation, "%s", msg).With("field", field)

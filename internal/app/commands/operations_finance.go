@@ -42,7 +42,7 @@ func debtAccount(ctx context.Context, r app.Repositories, o *Operations, role sh
 		return opAccount(ctx, r, "debt_account_id", id)
 	}
 	if cp == 0 {
-		return operations.Account{}, shared.Validation("op.counterparty_id", "the counterparty is required")
+		return operations.Account{}, shared.Validation("op.counterparty_id", "the counterparty is required").Reason("REQUIRED")
 	}
 	st, err := app.RequireInit(ctx, r)
 	if err != nil {
@@ -85,7 +85,7 @@ func limitDebt(ctx context.Context, r app.Repositories, env operations.Env, a op
 		avail = -avail
 	}
 	if amount > avail {
-		return shared.NewError(shared.NameInsufficientQty, "amount %d exceeds the debt %d", amount, avail).
+		return shared.NewError(shared.NameInsufficientQty, "amount %d exceeds the debt %d", amount, avail).Reason("DEBT_EXCEEDED").With("amount", int64(amount)).With("debt", int64(avail)).
 			With("field", "amount").With("account_id", int64(a.ID)).With("balance_qty", int64(b.Qty))
 	}
 	return nil

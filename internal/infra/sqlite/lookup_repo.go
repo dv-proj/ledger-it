@@ -39,7 +39,7 @@ type lookupRepo struct{ q dbtx }
 func (r lookupRepo) List(ctx context.Context, table shared.LookupTable) ([]app.KindItem, error) {
 	spec, ok := lookupSpecs[table]
 	if !ok {
-		return nil, shared.Validation("table", "unknown dictionary table "+string(table))
+		return nil, shared.Validation("table", "unknown dictionary table "+string(table)).Reason("UNKNOWN_VALUE").With("value", string(table))
 	}
 	sortCol, order := "0", "rowid"
 	if spec.hasSort {

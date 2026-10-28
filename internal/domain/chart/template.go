@@ -83,17 +83,17 @@ func ParseTemplate(s shared.TemplateText) (CodeTemplate, error) {
 		case c == '{':
 			end := strings.IndexByte(src[i:], '}')
 			if end < 0 {
-				return CodeTemplate{}, shared.Validation("template", "unclosed '{' in template "+strconv.Quote(src))
+				return CodeTemplate{}, shared.Validation("template", "unclosed '{' in template "+strconv.Quote(src)).Reason("TEMPLATE_UNCLOSED_BRACE")
 			}
 			name := src[i+1 : i+end]
 			if strings.ContainsRune(name, '{') {
-				return CodeTemplate{}, shared.Validation("template", "unexpected '{' in template "+strconv.Quote(src))
+				return CodeTemplate{}, shared.Validation("template", "unexpected '{' in template "+strconv.Quote(src)).Reason("TEMPLATE_UNEXPECTED_OPEN")
 			}
 			flush()
 			t.parts = append(t.parts, tplPart{v: TemplateVar(name)})
 			i += end
 		case c == '}':
-			return CodeTemplate{}, shared.Validation("template", "unexpected '}' in template "+strconv.Quote(src))
+			return CodeTemplate{}, shared.Validation("template", "unexpected '}' in template "+strconv.Quote(src)).Reason("TEMPLATE_UNEXPECTED_CLOSE")
 		default:
 			lit.WriteByte(c)
 		}
@@ -110,12 +110,12 @@ func (t CodeTemplate) Validate(scope TemplateScope, sep shared.Separator) error 
 	for _, p := range t.parts {
 		if p.v != "" {
 			if !p.v.allowed(scope) {
-				return shared.Validation("template", "unknown substitution {"+string(p.v)+"} in template "+strconv.Quote(string(t.raw)))
+				return shared.Validation("template", "unknown substitution {"+string(p.v)+"} in template "+strconv.Quote(string(t.raw))).Reason("TEMPLATE_UNKNOWN_SUBST").With("name", string(p.v))
 			}
 			continue
 		}
 		if strings.Contains(p.text, shared.CodeDelimiter) || (sep != "" && strings.Contains(p.text, string(sep))) {
-			return shared.Validation("template", "template "+strconv.Quote(string(t.raw))+" contains '|' or the display separator")
+			return shared.Validation("template", "template "+strconv.Quote(string(t.raw))+" contains '|' or the display separator").Reason("TEMPLATE_HAS_SEPARATOR")
 		}
 	}
 	return nil
@@ -170,7 +170,7 @@ func NormalizeCode(raw string, sep shared.Separator) (shared.Code, error) {
 	}
 	raw = strings.TrimSpace(truncate(strings.TrimSpace(raw), shared.MaxCodeLen))
 	if raw == "" {
-		return "", shared.Validation("template", "rendered code is empty")
+		return "", shared.Validation("template", "rendered code is empty").Reason("TEMPLATE_RENDERED_EMPTY")
 	}
 	return shared.Code(raw), nil
 }
