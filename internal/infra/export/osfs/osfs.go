@@ -1,8 +1,9 @@
-// Пакет osfs — export.Sink на файловой системе ОС: запись во временный файл рядом, Commit = Sync + rename.
+// Пакет osfs — export.Sink и export.Reader на файловой системе ОС: запись во временный файл рядом, Commit = Sync + rename.
 package osfs
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -81,4 +82,26 @@ func (f *file) Abort() {
 		_ = f.f.Close()
 		_ = os.Remove(f.tmp)
 	})
+}
+
+// Reader — чтение файлов импорта с ФС ОС.
+type Reader struct{}
+
+var _ export.Reader = Reader{}
+
+// ReadFile читает path целиком, не более export.MaxImportBytes.
+func (Reader) ReadFile(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, export.MaxImportBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > export.MaxImportBytes {
+		return nil, export.ErrFileTooLarge
+	}
+	return data, nil
 }

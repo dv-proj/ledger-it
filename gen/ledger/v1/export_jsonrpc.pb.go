@@ -18,6 +18,15 @@ type ExportServiceServer interface {
 	// при ошибке или отмене прежний файл не затрагивается. Некорректные параметры и пути — VALIDATION,
 	// ошибка записи (нет места, нет прав) — EXPORT_WRITE_FAILED.
 	Export(context.Context, *ExportRequest) (*ExportResponse, error)
+	// ExportChart выгружает план счетов (деревом, без идентификаторов и остатков) в JSON-файл path с отступами.
+	// Справочные объекты (commodity, склад, контрагент) указываются кодами. Запись атомарна, как в Export.
+	// БД должна быть инициализирована (NOT_INITIALIZED). Формат файла — в internal/api/jsonrpc/README.md.
+	ExportChart(context.Context, *ExportChartRequest) (*ExportChartResponse, error)
+	// ImportChart загружает план счетов из JSON-файла path в БД с пустым планом (иначе CONFLICT). Всё или ничего:
+	// одна транзакция, файл проверяется целиком. Ошибки содержимого — VALIDATION с details.field в виде пути в файле
+	// (например accounts[2].children[0].type); отсутствующие в БД справочные коды перечисляются в details.missing_refs.
+	// Настройки, справочники и операции не меняются.
+	ImportChart(context.Context, *ImportChartRequest) (*ImportChartResponse, error)
 }
 
 // RegisterExportService регистрирует методы сервиса в реестре JSON-RPC.
@@ -25,6 +34,14 @@ func RegisterExportService(r *jsonrpc.Registry, srv ExportServiceServer) {
 	r.Register("Export.Export", func() proto.Message { return new(ExportRequest) },
 		func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return srv.Export(ctx, req.(*ExportRequest))
+		})
+	r.Register("Export.ExportChart", func() proto.Message { return new(ExportChartRequest) },
+		func(ctx context.Context, req proto.Message) (proto.Message, error) {
+			return srv.ExportChart(ctx, req.(*ExportChartRequest))
+		})
+	r.Register("Export.ImportChart", func() proto.Message { return new(ImportChartRequest) },
+		func(ctx context.Context, req proto.Message) (proto.Message, error) {
+			return srv.ImportChart(ctx, req.(*ImportChartRequest))
 		})
 }
 
@@ -40,6 +57,24 @@ func NewExportServiceClient(c *jsonrpc.Client) *ExportServiceClient {
 func (x *ExportServiceClient) Export(ctx context.Context, in *ExportRequest) (*ExportResponse, error) {
 	out := new(ExportResponse)
 	if err := x.c.Call(ctx, "Export.Export", in, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ExportChart вызывает Export.ExportChart.
+func (x *ExportServiceClient) ExportChart(ctx context.Context, in *ExportChartRequest) (*ExportChartResponse, error) {
+	out := new(ExportChartResponse)
+	if err := x.c.Call(ctx, "Export.ExportChart", in, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ImportChart вызывает Export.ImportChart.
+func (x *ExportServiceClient) ImportChart(ctx context.Context, in *ImportChartRequest) (*ImportChartResponse, error) {
+	out := new(ImportChartResponse)
+	if err := x.c.Call(ctx, "Export.ImportChart", in, out); err != nil {
 		return nil, err
 	}
 	return out, nil

@@ -64,3 +64,17 @@ func TestSinkFiles(t *testing.T) {
 		t.Fatalf("missing dir: %v", err)
 	}
 }
+
+// Reader читает файл целиком и отличает отсутствующий файл.
+func TestReaderReadFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "in.json")
+	if err := os.WriteFile(path, []byte("data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := (Reader{}).ReadFile(path); err != nil || string(b) != "data" {
+		t.Fatalf("ReadFile = %q, %v", b, err)
+	}
+	if _, err := (Reader{}).ReadFile(path + ".none"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing file: %v", err)
+	}
+}

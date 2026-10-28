@@ -423,7 +423,7 @@
   "history.request": "Запрос",
   "history.response": "Ответ",
   "history.error": "Ошибка",
-  "menu.export": "Экспорт…",
+  "menu.export": "Выгрузка операций…",
   "native.exportTitle": "Экспорт данных",
   "native.filterExport": "Файлы экспорта",
   "export.dialog.title": "Экспорт данных",
@@ -536,5 +536,12 @@
   "export.ods.field.closed_at": "Момент закрытия",
   "export.ods.field.closing_txn_id": "ID операции закрытия",
   "export.ods.field.sort_order": "Порядок",
-  "export.ods.field.normal_sign": "Нормальный знак"
+  "export.ods.field.normal_sign": "Нормальный знак",
+  "menu.exchange": "Экспорт и импорт",
+  "menu.exportChart": "Экспорт плана счетов…",
+  "menu.importChart": "Импорт плана счетов…",
+  "native.importTitle": "Импорт плана счетов",
+  "chart.export.done": "Выгружено счетов: {count}, файл: {path}",
+  "chart.import.done": "Импортировано счетов: {count}",
+  "error.missingRefs": "Не найдены ссылки: {refs}"
 }

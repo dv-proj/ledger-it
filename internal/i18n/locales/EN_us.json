@@ -423,7 +423,7 @@
   "history.request": "Request",
   "history.response": "Response",
   "history.error": "Error",
-  "menu.export": "Export…",
+  "menu.export": "Export transactions…",
   "native.exportTitle": "Export data",
   "native.filterExport": "Export files",
   "export.dialog.title": "Export data",
@@ -536,5 +536,12 @@
   "export.ods.field.closed_at": "Closed at",
   "export.ods.field.closing_txn_id": "Closing transaction ID",
   "export.ods.field.sort_order": "Sort order",
-  "export.ods.field.normal_sign": "Normal sign"
+  "export.ods.field.normal_sign": "Normal sign",
+  "menu.exchange": "Export and import",
+  "menu.exportChart": "Export chart of accounts…",
+  "menu.importChart": "Import chart of accounts…",
+  "native.importTitle": "Import chart of accounts",
+  "chart.export.done": "Exported {count} accounts to {path}",
+  "chart.import.done": "Imported {count} accounts",
+  "error.missingRefs": "Missing references: {refs}"
 }

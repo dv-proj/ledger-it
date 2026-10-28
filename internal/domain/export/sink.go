@@ -34,3 +34,16 @@ func (e *DirMissingError) Error() string {
 
 // Is сопоставляет с ErrDirMissing.
 func (e *DirMissingError) Is(target error) bool { return target == ErrDirMissing }
+
+// MaxImportBytes — предельный размер читаемого файла импорта.
+const MaxImportBytes = 64 << 20
+
+// ErrFileTooLarge — файл импорта больше MaxImportBytes (errors.Is).
+var ErrFileTooLarge = errors.New("export: file is too large")
+
+// Reader читает файл импорта целиком: единственное место чтения с ФС (парный к Sink).
+type Reader interface {
+	// ReadFile возвращает содержимое path; нет файла → ошибка, для которой errors.Is(err, fs.ErrNotExist);
+	// размер больше MaxImportBytes → ErrFileTooLarge.
+	ReadFile(path string) ([]byte, error)
+}

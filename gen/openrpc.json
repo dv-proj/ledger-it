@@ -753,6 +753,56 @@
       }
     },
     {
+      "name": "Export.ExportChart",
+      "summary": "ExportChart выгружает план счетов (деревом, без идентификаторов и остатков) в JSON-файл path с отступами.",
+      "description": "ExportChart выгружает план счетов (деревом, без идентификаторов и остатков) в JSON-файл path с отступами.\n Справочные объекты (commodity, склад, контрагент) указываются кодами. Запись атомарна, как в Export.\n БД должна быть инициализирована (NOT_INITIALIZED). Формат файла — в internal/api/jsonrpc/README.md.",
+      "tags": [
+        {
+          "name": "Export"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ExportChartRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ExportChartRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "ExportChartResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ExportChartResponse"
+        }
+      }
+    },
+    {
+      "name": "Export.ImportChart",
+      "summary": "ImportChart загружает план счетов из JSON-файла path в БД с пустым планом (иначе CONFLICT). Всё или ничего:",
+      "description": "ImportChart загружает план счетов из JSON-файла path в БД с пустым планом (иначе CONFLICT). Всё или ничего:\n одна транзакция, файл проверяется целиком. Ошибки содержимого — VALIDATION с details.field в виде пути в файле\n (например accounts[2].children[0].type); отсутствующие в БД справочные коды перечисляются в details.missing_refs.\n Настройки, справочники и операции не меняются.",
+      "tags": [
+        {
+          "name": "Export"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ImportChartRequest",
+          "schema": {
+            "$ref": "#/components/schemas/ImportChartRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "ImportChartResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ImportChartResponse"
+        }
+      }
+    },
+    {
       "name": "Operation.OpeningBalance",
       "summary": "OpeningBalance вводит начальный остаток счёта; корреспондирующий счёт — системный opening_equity.",
       "tags": [
@@ -3381,6 +3431,36 @@
           }
         }
       },
+      "ExportChartRequest": {
+        "type": "object",
+        "description": "ExportChartRequest — параметры выгрузки плана счетов.",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Абсолютный путь итогового JSON-файла (обязательно); каталог должен существовать. Существующий файл заменяется."
+          }
+        }
+      },
+      "ExportChartResponse": {
+        "type": "object",
+        "description": "ExportChartResponse — результат выгрузки плана счетов.",
+        "properties": {
+          "accounts": {
+            "type": "string",
+            "format": "int64",
+            "description": "Число выгруженных счетов (группы и листья)."
+          },
+          "bytes_written": {
+            "type": "string",
+            "format": "int64",
+            "description": "Размер файла в байтах."
+          },
+          "path": {
+            "type": "string",
+            "description": "Путь записанного файла (как в запросе)."
+          }
+        }
+      },
       "ExportInfo": {
         "type": "object",
         "description": "ExportInfo — сведения о БД и выгрузке, одинаковые во всех форматах.",
@@ -3594,6 +3674,27 @@
             "type": "string",
             "format": "int64",
             "description": "Идентификатор объекта."
+          }
+        }
+      },
+      "ImportChartRequest": {
+        "type": "object",
+        "description": "ImportChartRequest — параметры загрузки плана счетов.",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Абсолютный путь JSON-файла плана счетов, созданного ExportChart (обязательно)."
+          }
+        }
+      },
+      "ImportChartResponse": {
+        "type": "object",
+        "description": "ImportChartResponse — результат загрузки плана счетов.",
+        "properties": {
+          "accounts": {
+            "type": "string",
+            "format": "int64",
+            "description": "Число созданных счетов (группы и листья)."
           }
         }
       },

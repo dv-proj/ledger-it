@@ -61,6 +61,34 @@ export interface ExportInfo {
   base_commodity_code: string;
 }
 
+/** ExportChartRequest — параметры выгрузки плана счетов. */
+export interface ExportChartRequest {
+  /** Абсолютный путь итогового JSON-файла (обязательно); каталог должен существовать. Существующий файл заменяется. */
+  path: string;
+}
+
+/** ExportChartResponse — результат выгрузки плана счетов. */
+export interface ExportChartResponse {
+  /** Путь записанного файла (как в запросе). */
+  path: string;
+  /** Число выгруженных счетов (группы и листья). */
+  accounts: string;
+  /** Размер файла в байтах. */
+  bytes_written: string;
+}
+
+/** ImportChartRequest — параметры загрузки плана счетов. */
+export interface ImportChartRequest {
+  /** Абсолютный путь JSON-файла плана счетов, созданного ExportChart (обязательно). */
+  path: string;
+}
+
+/** ImportChartResponse — результат загрузки плана счетов. */
+export interface ImportChartResponse {
+  /** Число созданных счетов (группы и листья). */
+  accounts: string;
+}
+
 export const ExportRequest: MessageFns<ExportRequest> = {
   fromJSON(object: any): ExportRequest {
     return {
@@ -213,6 +241,76 @@ export const ExportInfo: MessageFns<ExportInfo> = {
   },
 };
 
+export const ExportChartRequest: MessageFns<ExportChartRequest> = {
+  fromJSON(object: any): ExportChartRequest {
+    return { path: isSet(object.path) ? globalThis.String(object.path) : "" };
+  },
+
+  toJSON(message: ExportChartRequest): unknown {
+    const obj: any = {};
+    if (message.path !== "") {
+      obj.path = message.path;
+    }
+    return obj;
+  },
+};
+
+export const ExportChartResponse: MessageFns<ExportChartResponse> = {
+  fromJSON(object: any): ExportChartResponse {
+    return {
+      path: isSet(object.path) ? globalThis.String(object.path) : "",
+      accounts: isSet(object.accounts) ? globalThis.String(object.accounts) : "0",
+      bytes_written: isSet(object.bytesWritten)
+        ? globalThis.String(object.bytesWritten)
+        : isSet(object.bytes_written)
+        ? globalThis.String(object.bytes_written)
+        : "0",
+    };
+  },
+
+  toJSON(message: ExportChartResponse): unknown {
+    const obj: any = {};
+    if (message.path !== "") {
+      obj.path = message.path;
+    }
+    if (message.accounts !== "0") {
+      obj.accounts = message.accounts;
+    }
+    if (message.bytes_written !== "0") {
+      obj.bytesWritten = message.bytes_written;
+    }
+    return obj;
+  },
+};
+
+export const ImportChartRequest: MessageFns<ImportChartRequest> = {
+  fromJSON(object: any): ImportChartRequest {
+    return { path: isSet(object.path) ? globalThis.String(object.path) : "" };
+  },
+
+  toJSON(message: ImportChartRequest): unknown {
+    const obj: any = {};
+    if (message.path !== "") {
+      obj.path = message.path;
+    }
+    return obj;
+  },
+};
+
+export const ImportChartResponse: MessageFns<ImportChartResponse> = {
+  fromJSON(object: any): ImportChartResponse {
+    return { accounts: isSet(object.accounts) ? globalThis.String(object.accounts) : "0" };
+  },
+
+  toJSON(message: ImportChartResponse): unknown {
+    const obj: any = {};
+    if (message.accounts !== "0") {
+      obj.accounts = message.accounts;
+    }
+    return obj;
+  },
+};
+
 /**
  * ExportService — выгрузка операций за период в файл (JSON, CSV, ODS). Файл пишет сервер по пути из запроса;
  * содержимое через RPC не передаётся. Данные читаются в одной read-транзакции (консистентный снимок).
@@ -233,6 +331,33 @@ export const ExportServiceDefinition = {
       requestType: ExportRequest as typeof ExportRequest,
       requestStream: false,
       responseType: ExportResponse as typeof ExportResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * ExportChart выгружает план счетов (деревом, без идентификаторов и остатков) в JSON-файл path с отступами.
+     * Справочные объекты (commodity, склад, контрагент) указываются кодами. Запись атомарна, как в Export.
+     * БД должна быть инициализирована (NOT_INITIALIZED). Формат файла — в internal/api/jsonrpc/README.md.
+     */
+    exportChart: {
+      name: "ExportChart",
+      requestType: ExportChartRequest as typeof ExportChartRequest,
+      requestStream: false,
+      responseType: ExportChartResponse as typeof ExportChartResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * ImportChart загружает план счетов из JSON-файла path в БД с пустым планом (иначе CONFLICT). Всё или ничего:
+     * одна транзакция, файл проверяется целиком. Ошибки содержимого — VALIDATION с details.field в виде пути в файле
+     * (например accounts[2].children[0].type); отсутствующие в БД справочные коды перечисляются в details.missing_refs.
+     * Настройки, справочники и операции не меняются.
+     */
+    importChart: {
+      name: "ImportChart",
+      requestType: ImportChartRequest as typeof ImportChartRequest,
+      requestStream: false,
+      responseType: ImportChartResponse as typeof ImportChartResponse,
       responseStream: false,
       options: {},
     },

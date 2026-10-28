@@ -1,0 +1,201 @@
+package chart
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/dv-proj/ledger-it/internal/domain/shared"
+)
+
+// Формат файла плана счетов (ExportChart / ImportChart).
+const (
+	FileFormat  = "ledger-it-chart"
+	FileVersion = 1
+)
+
+// File — модель обмена: план счетов деревом без идентификаторов и остатков.
+// Справочные объекты (commodity, склад, контрагент) заданы кодами. Теги json задают формат файла.
+type File struct {
+	Format   string        `json:"format"`
+	Version  int           `json:"version"`
+	Language string        `json:"language"` // информационное поле: язык данных БД-источника
+	Accounts []FileAccount `json:"accounts"`
+}
+
+// FileAccount — счёт в файле. Children обязателен (у листа — пустой массив).
+type FileAccount struct {
+	Code          string        `json:"code"`
+	Name          string        `json:"name"`
+	Type          string        `json:"type"`
+	Role          string        `json:"role"`
+	IsGroup       bool          `json:"is_group"`
+	CommodityCode string        `json:"commodity_code,omitempty"`
+	WarehouseCode string        `json:"warehouse_code,omitempty"`
+	CounterCode   string        `json:"counterparty_code,omitempty"`
+	PurposeKind   string        `json:"purpose_kind,omitempty"`
+	PurposeCode   string        `json:"purpose_code,omitempty"`
+	IsAuto        bool          `json:"is_auto"`
+	AutoCode      string        `json:"auto_code,omitempty"`
+	AutoName      string        `json:"auto_name,omitempty"`
+	OpenedOn      int32         `json:"opened_on,omitempty"`
+	Note          string        `json:"note,omitempty"`
+	SystemCode    string        `json:"system_code,omitempty"`
+	Children      []FileAccount `json:"children"`
+}
+
+// FileNode — узел файла в порядке обхода «родитель раньше детей».
+type FileNode struct {
+	Path    string // путь в файле: accounts[2].children[0]
+	Parent  int    // индекс родителя в списке узлов, -1 для корня
+	Account *FileAccount
+}
+
+// Nodes возвращает все счета файла в порядке обхода в глубину (родитель раньше детей).
+func (f *File) Nodes() []FileNode {
+	var res []FileNode
+	var walk func(list []FileAccount, parent int, prefix string)
+	walk = func(list []FileAccount, parent int, prefix string) {
+		for i := range list {
+			path := fmt.Sprintf("%s[%d]", prefix, i)
+			res = append(res, FileNode{Path: path, Parent: parent, Account: &list[i]})
+			walk(list[i].Children, len(res)-1, path+".children")
+		}
+	}
+	walk(f.Accounts, -1, "accounts")
+	return res
+}
+
+// Validate проверяет файл целиком без обращения к БД: формат, обязательные поля, перечисления, форму группа/лист,
+// коды, уникальность кодов среди братьев, совпадение типа с родителем, назначение и привязки системных кодов
+// (каждый код из known — ровно один раз). Первая найденная проблема → VALIDATION с details.field = путь в файле.
+func (f *File) Validate(sep shared.Separator, known []shared.SystemAccountCode) error {
+	switch {
+	case f.Format != FileFormat:
+		return shared.Validation("format", fmt.Sprintf("format must be %q", FileFormat))
+	case f.Version != FileVersion:
+		return shared.Validation("version", fmt.Sprintf("unsupported version %d, want %d", f.Version, FileVersion))
+	case len(f.Accounts) == 0:
+		return shared.Validation("accounts", "accounts is required and must not be empty")
+	}
+	enums := shared.EnumValues()
+	nodes := f.Nodes()
+	type sibKey struct {
+		parent int
+		code   string
+	}
+	sibs := map[sibKey]bool{}
+	bound := map[string]string{} // системный код → путь привязанного узла
+	purposes := map[string]bool{}
+	for _, n := range nodes {
+		a, at := n.Account, func(field string) string { return n.Path + "." + field }
+		if err := validateNode(a, at, sep, enums); err != nil {
+			return err
+		}
+		if n.Parent >= 0 && nodes[n.Parent].Account.Type != a.Type {
+			return shared.Validation(at("type"), "type must be the same as the parent's type")
+		}
+		sk := sibKey{n.Parent, a.Code}
+		if sibs[sk] {
+			return shared.Validation(at("code"), fmt.Sprintf("duplicate code %q among siblings", a.Code))
+		}
+		sibs[sk] = true
+		if a.PurposeKind != "" {
+			pk := a.PurposeKind + "/" + a.PurposeCode
+			if purposes[pk] {
+				return shared.Validation(at("purpose_code"), "the purpose is already assigned to another account")
+			}
+			purposes[pk] = true
+		}
+		if a.SystemCode != "" {
+			if !slices.Contains(known, shared.SystemAccountCode(a.SystemCode)) {
+				return shared.Validation(at("system_code"), fmt.Sprintf("unknown system code %q", a.SystemCode))
+			}
+			if prev, dup := bound[a.SystemCode]; dup {
+				return shared.Validation(at("system_code"), fmt.Sprintf("system code %q is already bound at %s", a.SystemCode, prev))
+			}
+			bound[a.SystemCode] = n.Path
+		}
+	}
+	var missing []string
+	for _, c := range known {
+		if _, ok := bound[string(c)]; !ok {
+			missing = append(missing, string(c))
+		}
+	}
+	if len(missing) > 0 {
+		return shared.Validation("accounts", "system codes are not bound: "+strings.Join(missing, ", ")).With("missing_system_codes", missing)
+	}
+	return nil
+}
+
+// validateNode — проверки одного узла, не зависящие от остальных.
+func validateNode(a *FileAccount, at func(string) string, sep shared.Separator, enums map[shared.LookupTable][]string) error {
+	if a.Code == "" {
+		return shared.Validation(at("code"), "code is required")
+	}
+	if err := shared.Code(a.Code).ValidateFor(sep); err != nil {
+		return shared.Validation(at("code"), err.Error())
+	}
+	if strings.TrimSpace(a.Name) == "" {
+		return shared.Validation(at("name"), "name is required")
+	}
+	if a.Type == "" {
+		return shared.Validation(at("type"), "type is required")
+	}
+	if !slices.Contains(enums[shared.TableAccountTypes], a.Type) {
+		return shared.Validation(at("type"), fmt.Sprintf("unknown account type %q", a.Type))
+	}
+	if a.Role == "" {
+		return shared.Validation(at("role"), "role is required")
+	}
+	if !slices.Contains(enums[shared.TableAccountRoles], a.Role) {
+		return shared.Validation(at("role"), fmt.Sprintf("unknown account role %q", a.Role))
+	}
+	if a.IsGroup != (a.Role == string(shared.RoleGroup)) {
+		return shared.Validation(at("role"), "role 'group' is for groups (is_group=true) only, and groups must have it")
+	}
+	if a.Children == nil {
+		return shared.Validation(at("children"), "children is required (use [] for a leaf)")
+	}
+	if a.IsGroup {
+		if a.CommodityCode != "" || a.WarehouseCode != "" || a.CounterCode != "" {
+			return shared.Validation(at("commodity_code"), "a group must not have commodity, warehouse or counterparty")
+		}
+	} else {
+		if len(a.Children) > 0 {
+			return shared.Validation(at("children"), "a leaf account must not have children")
+		}
+		if a.CommodityCode == "" {
+			return shared.Validation(at("commodity_code"), "commodity_code is required for a non-group account")
+		}
+	}
+	if err := validateFilePurpose(a, at, enums); err != nil {
+		return err
+	}
+	if !a.IsAuto && (a.AutoCode != "" || a.AutoName != "") {
+		return shared.Validation(at("auto_code"), "auto_code and auto_name are for auto accounts (is_auto=true) only")
+	}
+	if a.OpenedOn != 0 {
+		if _, err := shared.ParseDate(a.OpenedOn); err != nil {
+			return shared.Validation(at("opened_on"), "invalid date, want YYYYMMDD")
+		}
+	}
+	return nil
+}
+
+func validateFilePurpose(a *FileAccount, at func(string) string, enums map[shared.LookupTable][]string) error {
+	switch {
+	case a.PurposeKind == "" && a.PurposeCode == "":
+		return nil
+	case a.PurposeKind == "":
+		return shared.Validation(at("purpose_kind"), "purpose_kind and purpose_code must be set together")
+	case a.PurposeCode == "":
+		return shared.Validation(at("purpose_code"), "purpose_kind and purpose_code must be set together")
+	case !slices.Contains(enums[shared.TableAccountPurposeKinds], a.PurposeKind):
+		return shared.Validation(at("purpose_kind"), fmt.Sprintf("unknown purpose kind %q", a.PurposeKind))
+	case !a.IsGroup:
+		return shared.Validation(at("purpose_kind"), "purpose can be assigned to groups only")
+	}
+	return nil
+}

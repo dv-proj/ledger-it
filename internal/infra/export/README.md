@@ -9,7 +9,7 @@
 - **Source**: `Info` и `Dictionaries` — срезами (малы, держатся в памяти), операции — потоком
   `Transactions(ctx)` (`date, id`, проводки по `line_no`). Писатель проверяет `ctx.Err()` на каждой операции;
   память не зависит от числа проводок.
-- **Sink** (`domain/export`) — единственное место с ФС: `osfs` (временный `<path>.tmp`, `Commit` = `Sync` + `rename`),
+- **Sink** (`domain/export`) — единственное место с ФС (запись; чтение файла импорта — парный `export.Reader`, `osfs.Reader`, `memsink.Sink.ReadFile`): `osfs` (временный `<path>.tmp`, `Commit` = `Sync` + `rename`),
   `memsink` (буферы в памяти для тестов, учёт `Commit`/`Abort`). Zip-упаковку (`zip = true`) делает запрос
   (`app/queries`), писатель пишет в `zip.Writer` как в обычный `io.Writer`.
 - **Translate** (`columns.go`) — `func(key) string` на язык UI: заголовки колонок `export.col.<колонка>`,

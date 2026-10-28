@@ -45,6 +45,8 @@ export function errorText(e: unknown): string {
     // Поле, на которое указывает сервер (error.data.details.field), и его пояснение.
     const d = e.details as { field?: string, reason?: string } | undefined
     if (d?.field) text += ` [${hasKey('field.' + d.field) ? t('field.' + d.field) : d.field}]`
+    const refs = (e.details as { missing_refs?: unknown[] } | undefined)?.missing_refs
+    if (Array.isArray(refs) && refs.length) text += '. ' + t('error.missingRefs', {refs: refs.map(String).join(', ')})
     if (e.name === 'VALIDATION' && d?.reason) text += `: ${d.reason}`
     return text
   }

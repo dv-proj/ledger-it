@@ -295,6 +295,208 @@ func (x *ExportInfo) GetBaseCommodityCode() string {
 	return ""
 }
 
+// ExportChartRequest — параметры выгрузки плана счетов.
+type ExportChartRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Абсолютный путь итогового JSON-файла (обязательно); каталог должен существовать. Существующий файл заменяется.
+	Path          string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExportChartRequest) Reset() {
+	*x = ExportChartRequest{}
+	mi := &file_ledger_v1_export_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExportChartRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExportChartRequest) ProtoMessage() {}
+
+func (x *ExportChartRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_export_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExportChartRequest.ProtoReflect.Descriptor instead.
+func (*ExportChartRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_export_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ExportChartRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+// ExportChartResponse — результат выгрузки плана счетов.
+type ExportChartResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Путь записанного файла (как в запросе).
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// Число выгруженных счетов (группы и листья).
+	Accounts int64 `protobuf:"varint,2,opt,name=accounts,proto3" json:"accounts,omitempty"`
+	// Размер файла в байтах.
+	BytesWritten  int64 `protobuf:"varint,3,opt,name=bytes_written,json=bytesWritten,proto3" json:"bytes_written,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExportChartResponse) Reset() {
+	*x = ExportChartResponse{}
+	mi := &file_ledger_v1_export_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExportChartResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExportChartResponse) ProtoMessage() {}
+
+func (x *ExportChartResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_export_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExportChartResponse.ProtoReflect.Descriptor instead.
+func (*ExportChartResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_export_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ExportChartResponse) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *ExportChartResponse) GetAccounts() int64 {
+	if x != nil {
+		return x.Accounts
+	}
+	return 0
+}
+
+func (x *ExportChartResponse) GetBytesWritten() int64 {
+	if x != nil {
+		return x.BytesWritten
+	}
+	return 0
+}
+
+// ImportChartRequest — параметры загрузки плана счетов.
+type ImportChartRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Абсолютный путь JSON-файла плана счетов, созданного ExportChart (обязательно).
+	Path          string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ImportChartRequest) Reset() {
+	*x = ImportChartRequest{}
+	mi := &file_ledger_v1_export_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ImportChartRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ImportChartRequest) ProtoMessage() {}
+
+func (x *ImportChartRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_export_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ImportChartRequest.ProtoReflect.Descriptor instead.
+func (*ImportChartRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_export_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ImportChartRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+// ImportChartResponse — результат загрузки плана счетов.
+type ImportChartResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Число созданных счетов (группы и листья).
+	Accounts      int64 `protobuf:"varint,1,opt,name=accounts,proto3" json:"accounts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ImportChartResponse) Reset() {
+	*x = ImportChartResponse{}
+	mi := &file_ledger_v1_export_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ImportChartResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ImportChartResponse) ProtoMessage() {}
+
+func (x *ImportChartResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_export_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ImportChartResponse.ProtoReflect.Descriptor instead.
+func (*ImportChartResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_export_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ImportChartResponse) GetAccounts() int64 {
+	if x != nil {
+		return x.Accounts
+	}
+	return 0
+}
+
 var File_ledger_v1_export_proto protoreflect.FileDescriptor
 
 const file_ledger_v1_export_proto_rawDesc = "" +
@@ -323,9 +525,21 @@ const file_ledger_v1_export_proto_rawDesc = "" +
 	"\adate_to\x18\x06 \x01(\x05R\x06dateTo\x12\x1a\n" +
 	"\blanguage\x18\a \x01(\tR\blanguage\x12*\n" +
 	"\x11base_commodity_id\x18\b \x01(\x03R\x0fbaseCommodityId\x12.\n" +
-	"\x13base_commodity_code\x18\t \x01(\tR\x11baseCommodityCode2N\n" +
+	"\x13base_commodity_code\x18\t \x01(\tR\x11baseCommodityCode\"(\n" +
+	"\x12ExportChartRequest\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\"j\n" +
+	"\x13ExportChartResponse\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x1a\n" +
+	"\baccounts\x18\x02 \x01(\x03R\baccounts\x12#\n" +
+	"\rbytes_written\x18\x03 \x01(\x03R\fbytesWritten\"(\n" +
+	"\x12ImportChartRequest\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\"1\n" +
+	"\x13ImportChartResponse\x12\x1a\n" +
+	"\baccounts\x18\x01 \x01(\x03R\baccounts2\xea\x01\n" +
 	"\rExportService\x12=\n" +
-	"\x06Export\x12\x18.ledger.v1.ExportRequest\x1a\x19.ledger.v1.ExportResponseB5Z3github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1b\x06proto3"
+	"\x06Export\x12\x18.ledger.v1.ExportRequest\x1a\x19.ledger.v1.ExportResponse\x12L\n" +
+	"\vExportChart\x12\x1d.ledger.v1.ExportChartRequest\x1a\x1e.ledger.v1.ExportChartResponse\x12L\n" +
+	"\vImportChart\x12\x1d.ledger.v1.ImportChartRequest\x1a\x1e.ledger.v1.ImportChartResponseB5Z3github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1b\x06proto3"
 
 var (
 	file_ledger_v1_export_proto_rawDescOnce sync.Once
@@ -339,18 +553,26 @@ func file_ledger_v1_export_proto_rawDescGZIP() []byte {
 	return file_ledger_v1_export_proto_rawDescData
 }
 
-var file_ledger_v1_export_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_ledger_v1_export_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_ledger_v1_export_proto_goTypes = []any{
-	(*ExportRequest)(nil),  // 0: ledger.v1.ExportRequest
-	(*ExportResponse)(nil), // 1: ledger.v1.ExportResponse
-	(*ExportInfo)(nil),     // 2: ledger.v1.ExportInfo
+	(*ExportRequest)(nil),       // 0: ledger.v1.ExportRequest
+	(*ExportResponse)(nil),      // 1: ledger.v1.ExportResponse
+	(*ExportInfo)(nil),          // 2: ledger.v1.ExportInfo
+	(*ExportChartRequest)(nil),  // 3: ledger.v1.ExportChartRequest
+	(*ExportChartResponse)(nil), // 4: ledger.v1.ExportChartResponse
+	(*ImportChartRequest)(nil),  // 5: ledger.v1.ImportChartRequest
+	(*ImportChartResponse)(nil), // 6: ledger.v1.ImportChartResponse
 }
 var file_ledger_v1_export_proto_depIdxs = []int32{
 	2, // 0: ledger.v1.ExportResponse.info:type_name -> ledger.v1.ExportInfo
 	0, // 1: ledger.v1.ExportService.Export:input_type -> ledger.v1.ExportRequest
-	1, // 2: ledger.v1.ExportService.Export:output_type -> ledger.v1.ExportResponse
-	2, // [2:3] is the sub-list for method output_type
-	1, // [1:2] is the sub-list for method input_type
+	3, // 2: ledger.v1.ExportService.ExportChart:input_type -> ledger.v1.ExportChartRequest
+	5, // 3: ledger.v1.ExportService.ImportChart:input_type -> ledger.v1.ImportChartRequest
+	1, // 4: ledger.v1.ExportService.Export:output_type -> ledger.v1.ExportResponse
+	4, // 5: ledger.v1.ExportService.ExportChart:output_type -> ledger.v1.ExportChartResponse
+	6, // 6: ledger.v1.ExportService.ImportChart:output_type -> ledger.v1.ImportChartResponse
+	4, // [4:7] is the sub-list for method output_type
+	1, // [1:4] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
 	1, // [1:1] is the sub-list for extension extendee
 	0, // [0:1] is the sub-list for field type_name
@@ -367,7 +589,7 @@ func file_ledger_v1_export_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ledger_v1_export_proto_rawDesc), len(file_ledger_v1_export_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

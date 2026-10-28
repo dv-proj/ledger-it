@@ -6,6 +6,10 @@ export function ChooseExportPath(arg1, arg2) {
   return window['go']['desktop']['App']['ChooseExportPath'](arg1, arg2);
 }
 
+export function ChooseImportPath() {
+  return window['go']['desktop']['App']['ChooseImportPath']();
+}
+
 export function CloseDB() {
   return window['go']['desktop']['App']['CloseDB']();
 }

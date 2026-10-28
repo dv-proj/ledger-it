@@ -33,6 +33,7 @@ type Config struct {
 
 	ExportSink    export.Sink    // приёмник файлов выгрузки; nil → файловая система ОС (osfs)
 	ExportWriters export.Writers // писатели форматов выгрузки; nil → exportWriters(UILanguage)
+	ImportReader  export.Reader  // чтение файлов импорта; nil → ExportSink, если он умеет читать, иначе ФС ОС (osfs)
 	UILanguage    string         // язык UI для заголовков CSV/ODS (internal/i18n); пусто → i18n.Default
 }
 
@@ -68,6 +69,13 @@ func New(cfg Config) (http.Handler, io.Closer, error) {
 	if cfg.ExportSink == nil {
 		cfg.ExportSink = osfs.Sink{}
 	}
+	if cfg.ImportReader == nil {
+		if rd, ok := cfg.ExportSink.(export.Reader); ok {
+			cfg.ImportReader = rd
+		} else {
+			cfg.ImportReader = osfs.Reader{}
+		}
+	}
 	if cfg.ExportWriters == nil {
 		cfg.ExportWriters = exportWriters(cfg.UILanguage)
 	}
@@ -84,7 +92,8 @@ func New(cfg Config) (http.Handler, io.Closer, error) {
 	ledgerv1.RegisterPriceService(reg, apirpc.NewPrice(commands.NewPrices(uow, cfg.Clock), queries.NewPrices(uow)))
 	ledgerv1.RegisterPeriodService(reg, apirpc.NewPeriod(commands.NewPeriods(uow, cfg.Clock), queries.NewPeriods(uow)))
 	ledgerv1.RegisterReportService(reg, apirpc.NewReport(queries.NewReports(uow)))
-	ledgerv1.RegisterExportService(reg, apirpc.NewExport(queries.NewExporter(uow, cfg.Clock, cfg.ExportSink, cfg.ExportWriters, cfg.Version)))
+	ledgerv1.RegisterExportService(reg, apirpc.NewExport(queries.NewExporter(uow, cfg.Clock, cfg.ExportSink, cfg.ExportWriters, cfg.Version),
+		queries.NewChartExporter(uow, cfg.ExportSink), commands.NewChartImporter(uow, cfg.Clock, cfg.ImportReader)))
 
 	mux := http.NewServeMux()
 	mux.Handle("POST /rpc", jsonrpc.NewHandler(reg, cfg.Logger))

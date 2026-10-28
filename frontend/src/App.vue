@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import {nextTick, onMounted, onUnmounted, ref, watch, computed} from 'vue'
-import {CreateDB, CreateTestDB, OpenDB, Status} from '../wailsjs/go/desktop/App'
+import {ChooseExportPath, ChooseImportPath, CreateDB, CreateTestDB, OpenDB, SaveLastExportPath, Status} from '../wailsjs/go/desktop/App'
 import {desktop} from '../wailsjs/go/models'
 import {EventsOff, EventsOn} from '../wailsjs/runtime'
 import AboutDialog from './AboutDialog.vue'
@@ -21,7 +21,7 @@ import TransactionsTab from './TransactionsTab.vue'
 import {operationById, operations, OpSpec} from './operations'
 import {reports} from './reports'
 import SettingsDialog from './SettingsDialog.vue'
-import {ApiError, accountApi} from './api'
+import {ApiError, accountApi, errorText, exportApi} from './api'
 import Icon from './Icon.vue'
 import StatusBar from './StatusBar.vue'
 import {t} from './i18n'
@@ -33,6 +33,8 @@ const eventAbout = 'about:open'
 const eventHistory = 'history:open'
 const eventSettings = 'settings:open'
 const eventExport = 'export:open'
+const eventChartExport = 'chart-export:open'
+const eventChartImport = 'chart-import:open'
 
 // Реестр вкладок. Постоянные вкладки есть, пока открыта БД; закрываемые открываются событием меню
 // (tabEvents: событие → id вкладки) и закрываются кнопкой «×». Экраны данных подключаются сюда:
@@ -134,6 +136,31 @@ function closeTab(id: string) {
   if (activeTab.value === id) activeTab.value = 'accounts'
 }
 
+async function chartExport() {
+  const path = await ChooseExportPath('chart-of-accounts.json', 'json')
+  if (!path) return
+  try {
+    const r = await exportApi.exportChart({path})
+    await SaveLastExportPath(r.path || path)
+    notice.value = t('chart.export.done', {count: r.accounts, path: r.path || path})
+  } catch (e) {
+    notice.value = errorText(e)
+  }
+}
+
+async function chartImport() {
+  const path = await ChooseImportPath()
+  if (!path) return
+  try {
+    const r = await exportApi.importChart({path})
+    await SaveLastExportPath(path)
+    notice.value = t('chart.import.done', {count: r.accounts})
+    revision.value++
+  } catch (e) {
+    notice.value = errorText(e)
+  }
+}
+
 onMounted(async () => {
   EventsOn(eventDBChanged, (st: desktop.DBStatus) => {
     status.value = st
@@ -149,6 +176,8 @@ onMounted(async () => {
   EventsOn(eventExport, () => {
     exporting.value = true
   })
+  EventsOn(eventChartExport, () => void chartExport())
+  EventsOn(eventChartImport, () => void chartImport())
   EventsOn(eventHistory, () => {
     showingHistory.value = true
   })
@@ -166,7 +195,7 @@ onMounted(async () => {
   await checkInit()
 })
 
-onUnmounted(() => EventsOff(eventDBChanged, eventExport, eventAbout, eventHistory, eventSettings, ...Object.keys(tabEvents), ...opEvents.map(id => `op:${id}`)))
+onUnmounted(() => EventsOff(eventDBChanged, eventExport, eventChartExport, eventChartImport, eventAbout, eventHistory, eventSettings, ...Object.keys(tabEvents), ...opEvents.map(id => `op:${id}`)))
 </script>
 
 <template>

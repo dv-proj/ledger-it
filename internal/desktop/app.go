@@ -322,6 +322,20 @@ func (a *App) ChooseExportPath(defaultName, ext string) string {
 	return path
 }
 
+// ChooseImportPath открывает диалог выбора json-файла для импорта; пустая строка — отказ.
+func (a *App) ChooseImportPath() string {
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title:            a.t("native.importTitle"),
+		DefaultDirectory: a.exportDir(),
+		Filters:          a.exportFilters("json"),
+	})
+	if err != nil {
+		return ""
+	}
+
+	return path
+}
+
 // DocumentsDir возвращает каталог документов пользователя (для пути экспорта по умолчанию).
 func (a *App) DocumentsDir() string {
 	return documentsDir()

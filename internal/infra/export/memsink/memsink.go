@@ -3,6 +3,7 @@ package memsink
 
 import (
 	"bytes"
+	"io/fs"
 	"sync"
 
 	"github.com/dv-proj/ledger-it/internal/domain/export"
@@ -19,7 +20,10 @@ type Sink struct {
 	aborts  []string
 }
 
-var _ export.Sink = (*Sink)(nil)
+var (
+	_ export.Sink   = (*Sink)(nil)
+	_ export.Reader = (*Sink)(nil)
+)
 
 // New создаёт пустой приёмник.
 func New() *Sink { return &Sink{files: map[string][]byte{}} }
@@ -37,6 +41,15 @@ func (s *Sink) File(path string) ([]byte, bool) {
 	defer s.mu.Unlock()
 	b, ok := s.files[path]
 	return b, ok
+}
+
+// ReadFile реализует export.Reader: зафиксированное (или заданное Put) содержимое path; нет файла → fs.ErrNotExist.
+func (s *Sink) ReadFile(path string) ([]byte, error) {
+	b, ok := s.File(path)
+	if !ok {
+		return nil, fs.ErrNotExist
+	}
+	return bytes.Clone(b), nil
 }
 
 // Commits возвращает пути, по которым вызван Commit (по порядку).

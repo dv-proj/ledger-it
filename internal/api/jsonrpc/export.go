@@ -4,17 +4,38 @@ import (
 	"context"
 
 	ledgerv1 "github.com/dv-proj/ledger-it/gen/ledger/v1"
+	"github.com/dv-proj/ledger-it/internal/app/commands"
 	"github.com/dv-proj/ledger-it/internal/app/queries"
 	"github.com/dv-proj/ledger-it/internal/domain/export"
 )
 
 // Export реализует ledgerv1.ExportServiceServer.
-type Export struct{ qry *queries.Exporter }
+type Export struct {
+	qry      *queries.Exporter
+	chartQry *queries.ChartExporter
+	chartCmd *commands.ChartImporter
+}
 
 var _ ledgerv1.ExportServiceServer = (*Export)(nil)
 
 // NewExport создаёт адаптер ExportService.
-func NewExport(qry *queries.Exporter) *Export { return &Export{qry: qry} }
+func NewExport(qry *queries.Exporter, chartQry *queries.ChartExporter, chartCmd *commands.ChartImporter) *Export {
+	return &Export{qry: qry, chartQry: chartQry, chartCmd: chartCmd}
+}
+
+// ExportChart выгружает план счетов в JSON-файл на стороне сервера.
+func (e *Export) ExportChart(ctx context.Context, req *ledgerv1.ExportChartRequest) (*ledgerv1.ExportChartResponse, error) {
+	res, err := e.chartQry.Export(ctx, req.GetPath())
+	return call(res, err, func(r queries.ChartExportResult) *ledgerv1.ExportChartResponse {
+		return &ledgerv1.ExportChartResponse{Path: r.Path, Accounts: r.Accounts, BytesWritten: r.BytesWritten}
+	})
+}
+
+// ImportChart загружает план счетов из JSON-файла в БД с пустым планом.
+func (e *Export) ImportChart(ctx context.Context, req *ledgerv1.ImportChartRequest) (*ledgerv1.ImportChartResponse, error) {
+	n, err := e.chartCmd.Import(ctx, req.GetPath())
+	return call(n, err, func(n int64) *ledgerv1.ImportChartResponse { return &ledgerv1.ImportChartResponse{Accounts: n} })
+}
 
 // Export выгружает операции за период в файл на стороне сервера.
 func (e *Export) Export(ctx context.Context, req *ledgerv1.ExportRequest) (*ledgerv1.ExportResponse, error) {

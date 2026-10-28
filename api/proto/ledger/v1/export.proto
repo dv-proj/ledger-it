@@ -12,6 +12,17 @@ service ExportService {
   // при ошибке или отмене прежний файл не затрагивается. Некорректные параметры и пути — VALIDATION,
   // ошибка записи (нет места, нет прав) — EXPORT_WRITE_FAILED.
   rpc Export(ExportRequest) returns (ExportResponse);
+
+  // ExportChart выгружает план счетов (деревом, без идентификаторов и остатков) в JSON-файл path с отступами.
+  // Справочные объекты (commodity, склад, контрагент) указываются кодами. Запись атомарна, как в Export.
+  // БД должна быть инициализирована (NOT_INITIALIZED). Формат файла — в internal/api/jsonrpc/README.md.
+  rpc ExportChart(ExportChartRequest) returns (ExportChartResponse);
+
+  // ImportChart загружает план счетов из JSON-файла path в БД с пустым планом (иначе CONFLICT). Всё или ничего:
+  // одна транзакция, файл проверяется целиком. Ошибки содержимого — VALIDATION с details.field в виде пути в файле
+  // (например accounts[2].children[0].type); отсутствующие в БД справочные коды перечисляются в details.missing_refs.
+  // Настройки, справочники и операции не меняются.
+  rpc ImportChart(ImportChartRequest) returns (ImportChartResponse);
 }
 
 // ExportRequest — параметры выгрузки.
@@ -61,4 +72,32 @@ message ExportInfo {
   int64 base_commodity_id = 8;
   // Код базовой валюты.
   string base_commodity_code = 9;
+}
+
+// ExportChartRequest — параметры выгрузки плана счетов.
+message ExportChartRequest {
+  // Абсолютный путь итогового JSON-файла (обязательно); каталог должен существовать. Существующий файл заменяется.
+  string path = 1;
+}
+
+// ExportChartResponse — результат выгрузки плана счетов.
+message ExportChartResponse {
+  // Путь записанного файла (как в запросе).
+  string path = 1;
+  // Число выгруженных счетов (группы и листья).
+  int64 accounts = 2;
+  // Размер файла в байтах.
+  int64 bytes_written = 3;
+}
+
+// ImportChartRequest — параметры загрузки плана счетов.
+message ImportChartRequest {
+  // Абсолютный путь JSON-файла плана счетов, созданного ExportChart (обязательно).
+  string path = 1;
+}
+
+// ImportChartResponse — результат загрузки плана счетов.
+message ImportChartResponse {
+  // Число созданных счетов (группы и листья).
+  int64 accounts = 1;
 }

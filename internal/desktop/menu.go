@@ -19,6 +19,8 @@ const (
 	EventAbout             = "about:open"
 	EventHistory           = "history:open"
 	EventExport            = "export:open"
+	EventChartExport       = "chart-export:open"
+	EventChartImport       = "chart-import:open"
 	EventCommodities       = "commodities:open"
 	EventWarehouses        = "warehouses:open"
 	EventCounterparties    = "counterparties:open"
@@ -94,7 +96,11 @@ func (a *App) buildMenu() *menu.Menu {
 	file.AddText(a.t("menu.open"), keys.CmdOrCtrl("o"), func(*menu.CallbackData) { a.OpenDB() })
 	file.AddText(a.t("menu.close"), keys.CmdOrCtrl("w"), func(*menu.CallbackData) { a.CloseDB() })
 	file.AddSeparator()
-	file.AddText(a.t("menu.export"), nil, func(*menu.CallbackData) { a.emitIfOpen(EventExport) })
+	ex := file.AddSubmenu(a.t("menu.exchange"))
+	ex.AddText(a.t("menu.export"), nil, func(*menu.CallbackData) { a.emitIfOpen(EventExport) })
+	ex.AddSeparator()
+	ex.AddText(a.t("menu.exportChart"), nil, func(*menu.CallbackData) { a.emitIfOpen(EventChartExport) })
+	ex.AddText(a.t("menu.importChart"), nil, func(*menu.CallbackData) { a.emitIfOpen(EventChartImport) })
 	file.AddSeparator()
 	a.addSettingsMenu(file.AddSubmenu(a.t("menu.preferences")))
 	file.AddSeparator()

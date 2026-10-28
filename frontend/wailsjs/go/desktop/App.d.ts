@@ -4,6 +4,8 @@ import {desktop} from '../models';
 
 export function ChooseExportPath(arg1:string,arg2:string):Promise<string>;
 
+export function ChooseImportPath():Promise<string>;
+
 export function CloseDB():Promise<void>;
 
 export function ColumnWidths(arg1:string):Promise<Record<string, number>>;
