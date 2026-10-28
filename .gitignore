@@ -32,10 +32,10 @@ go.work.sum
 !.*.yaml
 
 # Общая конфигурация Claude Code: настройки проекта и skills (личное — в settings.local.json)
-!/.claude/
-/.claude/*
-!/.claude/settings.json
-!/.claude/skills/
+#!/.claude/
+#/.claude/*
+#!/.claude/settings.json
+#!/.claude/skills/
 
 # backups
 *.bak
@@ -64,5 +64,7 @@ tmp/
 /bin/
 /vendor-proto/
 
-*.ownmoney
+# Файлы БД Legder It и SQLite WAL/shm-журналы
+*.ledger
+*.ledger-*
 

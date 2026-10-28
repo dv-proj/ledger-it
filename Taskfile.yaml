@@ -5,20 +5,11 @@ version: '3'
 vars:
   # На Ubuntu 24.04+ есть только webkit2gtk-4.1; тег безвреден на других ОС
   BUILD_TAGS: webkit2_41
+  # Инструменты проекта (buf, protoc-gen-go, golangci-lint, wails, protoc-gen-go-jsonrpc) ставятся сюда
   LOCAL_BIN: '{{.TASKFILE_DIR}}/bin'
 
-  # API (JSON-RPC 2.0): описания в api, Go-код — в pkg/api, TS-типы и описания сервисов — во frontend/src/api/gen
-  API_PROTO_SRC: api
-  API_PROTO_DST_ROOT: pkg
-  API_PROTO_DST: '{{.API_PROTO_DST_ROOT}}'
-  API_TS_DST: frontend/src/api/gen
-  VENDOR_PROTO: vendor-proto
-
 env:
-  PATH: '{{.USER_WORKING_DIR}}/bin:{{.PATH}}'
-
-includes:
-  vendor-proto: ./Taskfile-vendor-proto.yaml
+  PATH: '{{.TASKFILE_DIR}}/bin:{{env "PATH"}}'
 
 tasks:
   # ──────────────────────────────────────────────
@@ -26,7 +17,6 @@ tasks:
   # ──────────────────────────────────────────────
   default:
     desc: Список доступных задач
-    # deps: [clean, install-deps] # Сначала очистит и установит зависимости
     cmds:
       - task --list
     silent: true
@@ -52,11 +42,13 @@ tasks:
 
 
   install:
-    desc: Установка программ
+    desc: Установка программ и зависимостей фронтенда
     cmds:
       - task: install:lint
       - task: install:wails
-      - task: install:protoc
+      - task: install:buf
+      - task: install:protoc-gen-go
+      - task: install:frontend
 
 
   install:lint: ## Установка golangci-lint
@@ -73,55 +65,41 @@ tasks:
           CMD: wails
           INSTALL_CMD: go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
 
-  install:protoc: ## Установка компилятора proto-файлов и плагинов генерации
-    deps:
+  install:buf: ## Установка buf (компилятор и линтер proto) в ./bin
+    cmds:
       - task: ensure
         vars:
-          CMD: protoc
-          INSTALL_CMD: sudo apt update && sudo apt install -y protobuf-compiler
+          CMD: '{{.LOCAL_BIN}}/buf'
+          INSTALL_CMD: GOBIN={{.LOCAL_BIN}} go install github.com/bufbuild/buf/cmd/buf@v1.75.0
+
+  install:protoc-gen-go: ## Установка плагина protoc-gen-go в ./bin
+    cmds:
       - task: ensure
         vars:
           CMD: '{{.LOCAL_BIN}}/protoc-gen-go'
           INSTALL_CMD: GOBIN={{.LOCAL_BIN}} go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
-      - task: ensure
-        vars:
-          CMD: '{{.LOCAL_BIN}}/protoc-gen-go-grpc'
-          INSTALL_CMD: GOBIN={{.LOCAL_BIN}} go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
-      - task: ensure
-        vars:
-          CMD: frontend/node_modules/.bin/protoc-gen-ts_proto
-          INSTALL_CMD: cd frontend && npm install
 
-  gen:api:
-    desc: Генерация кода API (Go-сообщения и описания сервисов для JSON-RPC, описание OpenRPC, TS-типы и описания сервисов фронтенда) из api
+  install:frontend: ## Установка npm-зависимостей фронтенда (только если есть frontend/package.json)
+    cmds:
+      - |
+        if [ -f frontend/package.json ]; then
+          cd frontend && npm install
+        else
+          echo "frontend/package.json не найден, пропускаю npm install"
+        fi
+
+  gen:
+    desc: Генерация кода из api/proto (Go, описания сервисов JSON-RPC, OpenRPC, TS-типы фронтенда); результат коммитится
     silent: true
     cmds:
       - |
-        rm -rf {{.API_PROTO_DST}} {{.API_TS_DST}}
-        go build -o {{.LOCAL_BIN}}/protoc-gen-openrpc ./cmd/protoc-gen-openrpc
-        mkdir -p {{.API_PROTO_DST}}
-        mkdir -p {{.API_TS_DST}}
-        mkdir -p {{.VENDOR_PROTO}}
+        go build -o {{.LOCAL_BIN}}/protoc-gen-go-jsonrpc ./cmd/protoc-gen-go-jsonrpc
+        {{.LOCAL_BIN}}/buf generate
 
-        protoc \
-        -I . \
-        -I {{.VENDOR_PROTO}} \
-        --plugin=protoc-gen-go={{.LOCAL_BIN}}/protoc-gen-go \
-        --go_out {{.API_PROTO_DST}} \
-        --go_opt paths=source_relative \
-        --plugin=protoc-gen-go-grpc={{.LOCAL_BIN}}/protoc-gen-go-grpc \
-        --go-grpc_out {{.API_PROTO_DST}} \
-        --go-grpc_opt paths=source_relative \
-        --go-grpc_opt=require_unimplemented_servers=false \
-        --plugin=protoc-gen-openrpc={{.LOCAL_BIN}}/protoc-gen-openrpc \
-        --openrpc_out {{.API_PROTO_DST}} \
-        --openrpc_opt paths=source_relative \
-        --plugin=protoc-gen-ts_proto=frontend/node_modules/.bin/protoc-gen-ts_proto \
-        --ts_proto_out {{.API_TS_DST}} \
-        --ts_proto_opt forceLong=number,outputEncodeMethods=false,outputPartialMethods=false,outputServices=generic-definitions,useOptionals=none,esModuleInterop=true,emitImportedFiles=false \
-        {{.API_PROTO_SRC}}/*.proto
+  lint:proto:
+    desc: Проверка proto-файлов линтером buf
+    cmd: '{{.LOCAL_BIN}}/buf lint'
 
-#.PHONY: lint
   lint:
     desc: Проверка кода линтером golangci
     cmd: 'golangci-lint run --config=.golangci.pipeline.yaml --build-tags={{.BUILD_TAGS}}'
@@ -138,25 +116,36 @@ tasks:
     desc: Сборка под Linux (amd64) в build/bin
     cmd: 'wails build -platform linux/amd64 -tags {{.BUILD_TAGS}}'
 
-  build:macos:
-    desc: Сборка под macOS (universal) в build/bin; собирается только на macOS
-    cmd: 'wails build -platform darwin/universal'
-
   build:windows:
     desc: Сборка под Windows (amd64) в build/bin; тег webkit2_41 не нужен
     cmd: 'wails build -platform windows/amd64'
 
   build:windows:arm:
-    desc: Сборка под Windows (arm64) в build/bin; тег webkit2_41 не нужен
+    desc: Сборка под Windows (amd64) в build/bin; тег webkit2_41 не нужен
     cmd: 'wails build -platform windows/arm64'
 
   generate:
-    desc: Генерация JS-биндингов Go-методов в frontend/wailsjs
+    desc: Генерация JS-биндингов Go-методов в frontend/wailsjs (только для OS/окна, данные идут через JSON-RPC)
     cmd: 'wails generate module -tags {{.BUILD_TAGS}}'
+
+  run:server:
+    desc: Запуск headless JSON-RPC сервера (cmd/ledgerd) на 127.0.0.1:8080
+    cmd: 'go run ./cmd/ledgerd'
+
+  db:test:
+    desc: Создание тестовой БД tmp/test.ledger по сценарию internal/demo (старый файл удаляется)
+    cmds:
+      - mkdir -p tmp
+      - rm -f tmp/test.ledger tmp/test.ledger-*
+      - go run ./cmd/ledgerd -demo -db tmp/test.ledger
 
   test:
     desc: Запуск тестов
     cmd: 'go test ./...'
+
+  vet:
+    desc: Статический анализ go vet
+    cmd: 'go vet ./...'
 
   # Краткие варианты для ИИ-агентов: в вывод попадают только ошибки и итог, чтобы не тратить контекст
   test:q:
@@ -168,6 +157,45 @@ tasks:
         printf '%s\n' "$out" | grep -Ev '^(ok |\?  |=== (RUN|PAUSE|CONT)|--- PASS|PASS$)' || true
         echo "пакетов ok: $(printf '%s\n' "$out" | grep -c '^ok '), код выхода: $rc"
         exit $rc
+
+  build:q:
+    desc: Сборка приложения с кратким выводом (только ошибки, предупреждения и итог)
+    silent: true
+    cmds:
+      - |
+        out=$(wails build -tags {{.BUILD_TAGS}} 2>&1) && rc=0 || rc=$?
+        printf '%s\n' "$out" | grep -iE 'error|warn|fail|panic' | grep -v 'error.go' | head -40 || true
+        echo "wails build, код выхода: $rc"
+        exit $rc
+
+  fe:check:q:
+    desc: Проверка типов и сборка фронтенда с кратким выводом (только ошибки и итог)
+    silent: true
+    dir: frontend
+    cmds:
+      - |
+        rc=0
+        out=$(npx vue-tsc --noEmit 2>&1) || rc=1
+        printf '%s\n' "$out" | head -60
+        out=$(npx vite build --logLevel error 2>&1) || rc=1
+        printf '%s\n' "$out" | grep -v '^$' | head -40 || true
+        echo "vue-tsc + vite build, код выхода: $rc"
+        exit $rc
+
+  check:q:
+    desc: Приёмка этапа одной командой (gen без diff, buf lint, build, vet, тесты) с кратким выводом; стоп на первой ошибке
+    silent: true
+    cmds:
+      - |
+        step() { name=$1; shift; out=$("$@" 2>&1) && return 0; echo "ОШИБКА на шаге «$name»:"; printf '%s\n' "$out" | head -40; exit 1; }
+        gendiff() { git diff -- gen frontend/src/api/gen | sha1sum; }
+        before=$(gendiff)
+        step gen task gen
+        [ "$before" = "$(gendiff)" ] || { echo "ОШИБКА: task gen изменил сгенерированный код — закоммитьте его вместе с .proto"; exit 1; }
+        step "buf lint" {{.LOCAL_BIN}}/buf lint
+        step build go build ./...
+        step vet go vet ./...
+        task test:q
 
   lint:q:
     desc: Проверка линтером с кратким выводом (без строк кода и статистики)

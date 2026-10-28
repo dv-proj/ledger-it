@@ -1,0 +1,113 @@
+syntax = "proto3";
+
+package ledger.v1;
+
+import "ledger/v1/common.proto";
+import "ledger/v1/settings.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/gen/ledger/v1;ledgerv1";
+
+// SystemService — служебные методы: связь, версии, инициализация, обслуживание.
+// Все методы, кроме Ping, Version и Init, до инициализации возвращают NOT_INITIALIZED.
+service SystemService {
+  // Ping проверяет связь и возвращает текущее время сервера.
+  rpc Ping(Empty) returns (PingResponse);
+  // Version возвращает версию сборки и версию схемы БД.
+  rpc Version(Empty) returns (VersionResponse);
+  // Init выполняет однократную инициализацию: базовая валюта, разделитель, план счетов по умолчанию
+  // и привязка системных счетов. Повторный вызов — CONFLICT.
+  rpc Init(InitRequest) returns (SettingsListResponse);
+  // RecalculateBalances пересчитывает остатки accounts из проводок и возвращает исправленные расхождения.
+  rpc RecalculateBalances(RecalculateRequest) returns (RecalculateResponse);
+  // CheckIntegrity проверяет целостность данных и возвращает найденные проблемы (пустой список — всё в порядке).
+  rpc CheckIntegrity(Empty) returns (IntegrityResponse);
+  // RebuildTree пересчитывает lft/rgt/depth/full_code плана счетов по parent_id и порядку кодов (аварийное восстановление).
+  rpc RebuildTree(Empty) returns (RebuildTreeResponse);
+}
+
+// PingResponse — ответ на Ping.
+message PingResponse {
+  // Текущее время сервера, YYYYMMDDhhmmss.
+  int64 time = 1;
+}
+
+// VersionResponse — версии сборки и схемы.
+message VersionResponse {
+  // Версия сборки сервера.
+  string version = 1;
+  // Версия схемы БД (PRAGMA user_version).
+  int32 schema_version = 2;
+}
+
+// InitRequest — параметры инициализации системы.
+message InitRequest {
+  // Код базовой валюты, например RUB (обязательно).
+  string base_code = 1;
+  // Наименование базовой валюты.
+  string base_name = 2;
+  // Единица измерения базовой валюты, например RUB или ₽ (пусто = base_code).
+  string base_unit = 3;
+  // Знаков после запятой базовой валюты, 0..9.
+  int32 base_scale = 4;
+  // Разделитель отображения кодов счетов (пусто = значение по умолчанию ":").
+  string account_separator = 5;
+  // Создать план счетов по умолчанию и привязать системные счета.
+  bool create_default_chart = 6;
+  // Язык начального наполнения данных: RU_ru или EN_us (пусто = RU_ru). Определяет язык плана счетов по умолчанию,
+  // примечаний и системных описаний; сохраняется в readonly-настройке data_language и далее данные не переводятся.
+  string language = 7;
+  // Шаблон даты, например DD.MM.YYYY (пусто = DD.MM.YYYY); проверка как у настройки date_format.
+  string date_format = 8;
+  // Шаблон времени, например HH:mm:ss (пусто = HH:mm:ss); проверка как у настройки time_format.
+  string time_format = 9;
+}
+
+// RecalculateRequest — какие счета пересчитывать.
+message RecalculateRequest {
+  // Идентификаторы счетов; пусто = все счета.
+  repeated int64 account_ids = 1;
+}
+
+// BalanceFix — исправленное расхождение остатка счёта.
+message BalanceFix {
+  // Счёт.
+  int64 account_id = 1;
+  // Остаток количества до пересчёта.
+  int64 old_qty = 2;
+  // Остаток количества после пересчёта.
+  int64 new_qty = 3;
+  // Остаток стоимости до пересчёта.
+  int64 old_value = 4;
+  // Остаток стоимости после пересчёта.
+  int64 new_value = 5;
+}
+
+// RecalculateResponse — результат пересчёта остатков.
+message RecalculateResponse {
+  // Исправленные расхождения (пусто, если остатки были верны).
+  repeated BalanceFix fixed = 1;
+}
+
+// IntegrityIssue — найденная проблема целостности.
+message IntegrityIssue {
+  // Код проблемы, например TXN_UNBALANCED, BALANCE_MISMATCH, TREE_INVARIANT, FULL_CODE.
+  string code = 1;
+  // Описание проблемы.
+  string message = 2;
+  // Связанная операция (0 = нет).
+  int64 txn_id = 3;
+  // Связанный счёт (0 = нет).
+  int64 account_id = 4;
+}
+
+// IntegrityResponse — результат проверки целостности.
+message IntegrityResponse {
+  // Найденные проблемы.
+  repeated IntegrityIssue issues = 1;
+}
+
+// RebuildTreeResponse — результат пересчёта дерева счетов.
+message RebuildTreeResponse {
+  // Число счетов, у которых изменились lft/rgt/depth/full_code.
+  int32 changed = 1;
+}

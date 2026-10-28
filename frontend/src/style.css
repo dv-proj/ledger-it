@@ -1,0 +1,112 @@
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --text: #1d2330;
+  --muted: #667085;
+  --border: #d9dde5;
+  --accent: #2f6fd6;
+  --accent-text: #ffffff;
+  --danger-bg: #fdecec;
+  --danger-text: #a12a2a;
+
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1f27;
+    --surface: #242a35;
+    --text: #e6e9ef;
+    --muted: #9aa3b2;
+    --border: #3a4252;
+    --accent: #5b8ff0;
+    --danger-bg: #4a2326;
+    --danger-text: #f3b4b4;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  padding: 0.5rem 1.1rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--accent);
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+input,
+select {
+  font: inherit;
+  padding: 0.45rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+
+input:focus,
+select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Изменение ширины колонок (columns.ts): ручка у правой границы заголовка. */
+.col-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 6px;
+  cursor: col-resize;
+  user-select: none;
+}
+
+th:hover > .col-handle,
+.col-resizing .col-handle {
+  background: linear-gradient(to right, transparent 2px, var(--border) 2px, var(--border) 4px, transparent 4px);
+}
+
+.col-resizing,
+.col-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
+table.col-fixed th,
+table.col-fixed td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
