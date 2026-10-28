@@ -108,7 +108,8 @@ func (s *Settings) ListAccountTemplates(ctx context.Context) ([]*chart.Purpose, 
 }
 
 // PreviewAccountCode показывает результат шаблонов без создания счетов.
-func (s *Settings) PreviewAccountCode(ctx context.Context, k shared.PurposeKind, id shared.PurposeID, c shared.CommodityID) (chart.Preview, error) {
+func (s *Settings) PreviewAccountCode(ctx context.Context, k shared.PurposeKind, id shared.PurposeID,
+	c shared.CommodityID) (chart.Preview, error) {
 	var res chart.Preview
 	err := s.uow.View(ctx, func(ctx context.Context, r app.Repositories) error {
 		st, err := app.RequireInit(ctx, r)
@@ -250,7 +251,8 @@ type Accounts struct{ uow app.UnitOfWork }
 // NewAccounts создаёт запросы плана счетов.
 func NewAccounts(uow app.UnitOfWork) *Accounts { return &Accounts{uow} }
 
-func accountView(ctx context.Context, r app.Repositories, find func(sep shared.Separator) (*chart.Account, error)) (app.AccountView, error) {
+func accountView(ctx context.Context, r app.Repositories, find func(sep shared.Separator) (*chart.Account, error)) (app.AccountView,
+	error) {
 	st, err := r.Settings().Load(ctx)
 	if err != nil {
 		return app.AccountView{}, err

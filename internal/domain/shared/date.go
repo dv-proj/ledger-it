@@ -21,7 +21,7 @@ func (d Date) time() time.Time {
 }
 
 func dateOf(t time.Time) Date {
-	return Date(t.Year()*10000 + int(t.Month())*100 + t.Day())
+	return Date(t.Year()*10000 + int(t.Month())*100 + t.Day()) //nolint:gosec // год/месяц/день в диапазоне Date
 }
 
 // IsZero — дата не задана.
@@ -49,4 +49,4 @@ func ParseDateTime(v int64) (DateTime, error) {
 }
 
 // Date возвращает дату-компоненту момента времени.
-func (t DateTime) Date() Date { return Date(t / 1e6) }
+func (t DateTime) Date() Date { return Date(t / 1e6) } //nolint:gosec // t/1e6 помещается в int32 (YYYYMMDD)

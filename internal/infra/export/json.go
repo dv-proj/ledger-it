@@ -179,10 +179,7 @@ func (JSONWriter) Write(ctx context.Context, w io.Writer, src export.Source) err
 	if err != nil {
 		return err
 	}
-	scales := make(map[shared.CommodityID]shared.Scale, len(dicts.Commodities))
-	for _, c := range dicts.Commodities {
-		scales[c.ID] = c.Scale
-	}
+	scales := commodityScales(dicts)
 	baseScale, ok := scales[info.BaseCommodityID]
 	if !ok {
 		return fmt.Errorf("export json: base commodity %d not in dictionaries", info.BaseCommodityID)
@@ -190,7 +187,58 @@ func (JSONWriter) Write(ctx context.Context, w io.Writer, src export.Source) err
 
 	bw := bufio.NewWriter(w)
 	jw := &jsonDoc{bw: bw}
+	writeJSONHead(jw, info, dicts)
+	if jw.err != nil {
+		return jw.err
+	}
+
+	n := 0
+	for t, terr := range src.Transactions(ctx) {
+		if terr != nil {
+			return terr
+		}
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		jt, jerr := toJSONTransaction(t, scales, baseScale)
+		if jerr != nil {
+			return jerr
+		}
+		if n > 0 {
+			jw.raw(",")
+		}
+		jw.raw("\n")
+		jw.value(jt)
+		if n++; n%jsonFlushEvery == 0 && jw.err == nil {
+			jw.err = bw.Flush()
+		}
+		if jw.err != nil {
+			return jw.err
+		}
+	}
+	if n > 0 {
+		jw.raw("\n")
+	}
+	jw.raw("]}\n")
+	if jw.err != nil {
+		return jw.err
+	}
+	return bw.Flush()
+}
+
+// commodityScales — точность товаров по ID.
+func commodityScales(dicts export.Dictionaries) map[shared.CommodityID]shared.Scale {
+	scales := make(map[shared.CommodityID]shared.Scale, len(dicts.Commodities))
+	for _, c := range dicts.Commodities {
+		scales[c.ID] = c.Scale
+	}
+	return scales
+}
+
+// writeJSONHead пишет info и dictionaries и открывает массив transactions.
+func writeJSONHead(jw *jsonDoc, info export.Info, dicts export.Dictionaries) {
 	jw.raw(`{"info":`)
+	//nolint:gosec // значение ограничено схемой БД
 	jw.value(jsonInfo{info.AppVersion, int32(info.SchemaVersion), int32(info.FormatVersion), jDateTime(info.ExportedAt),
 		jDate(info.DateFrom), jDate(info.DateTo), string(info.Language), int64(info.BaseCommodityID), string(info.BaseCommodityCode)})
 	jw.raw(`,"dictionaries":{"accounts":`)
@@ -217,42 +265,6 @@ func (JSONWriter) Write(ctx context.Context, w io.Writer, src export.Source) err
 		jw.value(mapSlice(kt.Items, toJSONKind))
 	}
 	jw.raw(`}},"transactions":[`)
-	if jw.err != nil {
-		return jw.err
-	}
-
-	n := 0
-	for t, err := range src.Transactions(ctx) {
-		if err != nil {
-			return err
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		jt, err := toJSONTransaction(t, scales, baseScale)
-		if err != nil {
-			return err
-		}
-		if n > 0 {
-			jw.raw(",")
-		}
-		jw.raw("\n")
-		jw.value(jt)
-		if n++; n%jsonFlushEvery == 0 && jw.err == nil {
-			jw.err = bw.Flush()
-		}
-		if jw.err != nil {
-			return jw.err
-		}
-	}
-	if n > 0 {
-		jw.raw("\n")
-	}
-	jw.raw("]}\n")
-	if jw.err != nil {
-		return jw.err
-	}
-	return bw.Flush()
 }
 
 // jsonDoc — запись фрагментов с запоминанием первой ошибки.

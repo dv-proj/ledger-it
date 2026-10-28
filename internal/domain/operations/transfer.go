@@ -14,7 +14,7 @@ type TransferInput struct {
 	FeeAcc   Account         // ID 0 = bank_fee_expense
 }
 
-// Transfer: from −(amount+fee) / себест.; to +amount / перенос; fee-расход получает остаток стоимости.
+// Transfer — from −(amount+fee) / себест.; to +amount / перенос; fee-расход получает остаток стоимости.
 // Для счёта в иностранной валюте списание разбито на две строки (перевод и комиссия), чтобы каждая часть
 // получила свою долю себестоимости; в базовой валюте — одна строка −(amount+fee).
 func Transfer(env Env, in TransferInput) (ledger.Draft, error) {
@@ -52,11 +52,13 @@ func Transfer(env Env, in TransferInput) (ledger.Draft, error) {
 		return ledger.Draft{}, err
 	}
 	if env.IsBase(in.From) {
-		total, err := sumQty(in.Amount, in.Fee)
+		var total shared.Quantity
+		total, err = sumQty(in.Amount, in.Fee)
 		if err != nil {
 			return ledger.Draft{}, err
 		}
-		n, err := b.out(in.From.ID, total)
+		var n shared.LineNo
+		n, err = b.out(in.From.ID, total)
 		if err != nil {
 			return ledger.Draft{}, err
 		}

@@ -1,2 +1,2 @@
-// Пакет sqlite — подключение, PRAGMA, UnitOfWork, репозитории, миграции.
+// Package sqlite — подключение, PRAGMA, UnitOfWork, репозитории, миграции.
 package sqlite

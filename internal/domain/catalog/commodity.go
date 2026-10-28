@@ -47,11 +47,6 @@ func RestoreCommodity(s CommoditySnapshot) *Commodity {
 	return &Commodity{s.ID, s.Code, s.Name, s.Kind, s.Unit, s.Scale, s.DefaultExpenseAccountID, s.Active, s.Note, s.CreatedAt, s.UpdatedAt}
 }
 
-// Snapshot возвращает состояние.
-func (c *Commodity) Snapshot() CommoditySnapshot {
-	return CommoditySnapshot{c.id, c.code, c.name, c.kind, c.unit, c.scale, c.defaultExpenseAccountID, c.active, c.note, c.createdAt, c.updatedAt}
-}
-
 // NewCommodityParams — данные для создания.
 type NewCommodityParams struct {
 	Code                    shared.Code
@@ -76,6 +71,13 @@ func NewCommodity(p NewCommodityParams) (*Commodity, error) {
 	}
 	return &Commodity{code: p.Code, name: p.Name, kind: p.Kind, unit: p.Unit, scale: p.Scale,
 		defaultExpenseAccountID: p.DefaultExpenseAccountID, active: true, note: p.Note, createdAt: p.Now, updatedAt: p.Now}, nil
+}
+
+// Snapshot возвращает состояние.
+func (c *Commodity) Snapshot() CommoditySnapshot {
+	return CommoditySnapshot{
+		c.id, c.code, c.name, c.kind, c.unit, c.scale, c.defaultExpenseAccountID, c.active, c.note, c.createdAt, c.updatedAt,
+	}
 }
 
 // CommodityPatch — изменение полей (nil = не менять).

@@ -18,7 +18,7 @@ type SaleInput struct {
 	Revenue *shared.Amount
 }
 
-// Sale: to +(amount−fee) / оценка; fee-расход +fee; source −qty / себест.; разница — asset_sale_gain / asset_sale_loss.
+// Sale — to +(amount−fee) / оценка; fee-расход +fee; source −qty / себест.; разница — asset_sale_gain / asset_sale_loss.
 func Sale(env Env, in SaleInput) (ledger.Draft, error) {
 	if err := roleIn("source_account_id", in.Source, inventoryRoles...); err != nil {
 		return ledger.Draft{}, err

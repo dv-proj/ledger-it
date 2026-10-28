@@ -1,2 +1,2 @@
-// Пакет catalog — справочники: Commodity, Warehouse, Counterparty.
+// Package catalog — справочники: Commodity, Warehouse, Counterparty.
 package catalog

@@ -14,18 +14,49 @@ func NewTranslate(lang string) Translate {
 	return func(key string) string { return i18n.T(lang, key) }
 }
 
+// Имена колонок и полей, встречающиеся в нескольких местах.
+const (
+	colAccountID        = "account_id"
+	colCode             = "code"
+	colCommodityCode    = "commodity_code"
+	colCpCode           = "counterparty_code"
+	colCpName           = "counterparty_name"
+	colCreatedAt        = "created_at"
+	colDateFrom         = "date_from"
+	colDateTo           = "date_to"
+	colIsActive         = "is_active"
+	colKindCode         = "kind_code"
+	colName             = "name"
+	colNote             = "note"
+	colPeriodID         = "period_id"
+	colPostingCpCode    = "posting_counterparty_code"
+	colRoleCode         = "account_role_code"
+	colUpdatedAt        = "updated_at"
+	colKindName         = "kind_name"
+	colPeriodStatusCode = "period_status_code"
+	colAccountName      = "account_name"
+	colRoleName         = "account_role_name"
+	colPostingCpName    = "posting_counterparty_name"
+	colOpTypeCode       = "operation_type_code"
+	colCommodityName    = "commodity_name"
+	colOpTypeName       = "operation_type_name"
+	colPeriodStatusName = "period_status_name"
+	colTypeCode         = "account_type_code"
+	colTypeName         = "account_type_name"
+)
+
 // Columns — колонки таблицы операций (CSV и листы ODS) в фиксированном порядке: операция, период, проводка.
 var Columns = []string{
 	// Операция
-	"txn_id", "date", "kind_code", "kind_name", "operation_type_code", "operation_type_name",
-	"counterparty_code", "counterparty_name", "counterparty_kind_name", "description", "reverses_txn_id",
-	"is_draft", "idempotency_key", "created_at", "updated_at",
+	"txn_id", "date", colKindCode, colKindName, colOpTypeCode, colOpTypeName,
+	colCpCode, colCpName, "counterparty_kind_name", "description", "reverses_txn_id",
+	"is_draft", "idempotency_key", colCreatedAt, colUpdatedAt,
 	// Период
-	"period_id", "period_date_from", "period_date_to", "period_status_code", "period_status_name",
+	colPeriodID, "period_date_from", "period_date_to", colPeriodStatusCode, colPeriodStatusName,
 	// Проводка
-	"line_no", "account_id", "account_full_code", "account_name", "account_type_code", "account_type_name",
-	"account_role_code", "account_role_name", "commodity_code", "commodity_name", "qty", "value",
-	"posting_counterparty_code", "posting_counterparty_name", "memo",
+	"line_no", colAccountID, "account_full_code", colAccountName, colTypeCode, colTypeName,
+	colRoleCode, colRoleName, colCommodityCode, colCommodityName, "qty", "value",
+	colPostingCpCode, colPostingCpName, "memo",
 }
 
 // Индексы групп в Columns: операция [0,OpCols), период [OpCols,PostingFrom), проводка [PostingFrom,len).

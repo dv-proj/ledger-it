@@ -92,7 +92,8 @@ func (s *Transactions) Create(ctx context.Context, c CreateTxnCmd) (ledger.Resul
 }
 
 // UpdateHeader меняет описание и/или контрагента (nil = не менять).
-func (s *Transactions) UpdateHeader(ctx context.Context, id shared.TransactionID, desc *shared.Description, cp *shared.CounterpartyID) (*ledger.Transaction, error) {
+func (s *Transactions) UpdateHeader(ctx context.Context, id shared.TransactionID, desc *shared.Description,
+	cp *shared.CounterpartyID) (*ledger.Transaction, error) {
 	var res *ledger.Transaction
 	err := s.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
 		if _, err := app.RequireInit(ctx, r); err != nil {
@@ -103,7 +104,7 @@ func (s *Transactions) UpdateHeader(ctx context.Context, id shared.TransactionID
 			return err
 		}
 		t.SetHeader(desc, cp, s.clock.Now())
-		if err := r.Transactions().SaveHeader(ctx, t); err != nil {
+		if err = r.Transactions().SaveHeader(ctx, t); err != nil {
 			return err
 		}
 		res = t
@@ -122,7 +123,7 @@ func (s *Transactions) Delete(ctx context.Context, id shared.TransactionID) erro
 		if err != nil {
 			return err
 		}
-		if err := t.CheckDeletable(); err != nil {
+		if err = t.CheckDeletable(); err != nil {
 			return err
 		}
 		rev, err := r.Transactions().ReversedBy(ctx, id)
@@ -139,7 +140,8 @@ func (s *Transactions) Delete(ctx context.Context, id shared.TransactionID) erro
 // Unpost отменяет проведение: проводки снимаются (остатки откатываются), операция остаётся черновиком с
 // параметрами документа; manual строит параметры для операции, у которой они не сохранены. Сторнированную
 // операцию отменить нельзя (CONFLICT), сначала удаляется сторно.
-func (s *Transactions) Unpost(ctx context.Context, id shared.TransactionID, manual func(*ledger.Transaction) (shared.OperationParams, error)) (*ledger.Transaction, error) {
+func (s *Transactions) Unpost(ctx context.Context, id shared.TransactionID, manual func(*ledger.Transaction) (shared.OperationParams,
+	error)) (*ledger.Transaction, error) {
 	var res *ledger.Transaction
 	err := s.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
 		if _, err := app.RequireInit(ctx, r); err != nil {
@@ -162,10 +164,10 @@ func (s *Transactions) Unpost(ctx context.Context, id shared.TransactionID, manu
 				return err
 			}
 		}
-		if err := t.Unpost(fallback, s.clock.Now()); err != nil {
+		if err = t.Unpost(fallback, s.clock.Now()); err != nil {
 			return err
 		}
-		if err := r.Transactions().Update(ctx, t); err != nil {
+		if err = r.Transactions().Update(ctx, t); err != nil {
 			return err
 		}
 		res = t
@@ -199,10 +201,8 @@ func (s *Transactions) Reverse(ctx context.Context, c ReverseCmd) (ledger.Result
 		if err != nil {
 			return err
 		}
-		if rev, err := r.Transactions().ReversedBy(ctx, c.ID); err != nil {
+		if err = ensureNotReversed(ctx, r, c.ID); err != nil {
 			return err
-		} else if rev != 0 {
-			return shared.Conflict("transaction %d is already reversed by %d", c.ID, rev).With("reversal_id", int64(rev))
 		}
 		now := s.clock.Now()
 		if c.Date == 0 {
@@ -217,7 +217,7 @@ func (s *Transactions) Reverse(ctx context.Context, c ReverseCmd) (ledger.Result
 			return err
 		}
 		if !c.DryRun {
-			if err := r.Transactions().Insert(ctx, rt); err != nil {
+			if err = r.Transactions().Insert(ctx, rt); err != nil {
 				return err
 			}
 		}
@@ -225,4 +225,16 @@ func (s *Transactions) Reverse(ctx context.Context, c ReverseCmd) (ledger.Result
 		return nil
 	})
 	return res, err
+}
+
+// ensureNotReversed: сторно операции создаётся один раз.
+func ensureNotReversed(ctx context.Context, r app.Repositories, id shared.TransactionID) error {
+	rev, err := r.Transactions().ReversedBy(ctx, id)
+	if err != nil {
+		return err
+	}
+	if rev != 0 {
+		return shared.Conflict("transaction %d is already reversed by %d", id, rev).With("reversal_id", int64(rev))
+	}
+	return nil
 }

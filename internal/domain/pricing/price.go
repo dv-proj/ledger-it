@@ -32,7 +32,8 @@ type Snapshot struct {
 }
 
 // NewPrice проверяет цену: commodity и дата заданы, qty > 0, value ≥ 0.
-func NewPrice(c shared.CommodityID, d shared.Date, qty shared.Quantity, value shared.Amount, src Source, now shared.DateTime) (Price, error) {
+func NewPrice(c shared.CommodityID, d shared.Date, qty shared.Quantity, value shared.Amount, src Source,
+	now shared.DateTime) (Price, error) {
 	switch {
 	case c <= 0:
 		return Price{}, shared.Validation("commodity_id", "commodity is required")

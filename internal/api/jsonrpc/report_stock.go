@@ -46,7 +46,8 @@ func (s *Report) Consumption(ctx context.Context, req *ledgerv1.ConsumptionReque
 	rows, err := s.qry.Consumption(ctx, f)
 	return call(rows, err, func(rs []app.ConsumptionRow) *ledgerv1.ConsumptionResponse {
 		return &ledgerv1.ConsumptionResponse{Rows: mapSlice(rs, func(r app.ConsumptionRow) *ledgerv1.ConsumptionRow {
-			return &ledgerv1.ConsumptionRow{CommodityId: int64(r.Commodity), WarehouseId: int64(r.Warehouse), Qty: int64(r.Qty), Value: int64(r.Value)}
+			return &ledgerv1.ConsumptionRow{CommodityId: int64(r.Commodity), WarehouseId: int64(r.Warehouse), Qty: int64(r.Qty),
+				Value: int64(r.Value)}
 		})}
 	})
 }

@@ -40,9 +40,9 @@ func (r accountRepo) list(ctx context.Context, where string, args ...any) ([]*ch
 	defer rows.Close()
 	var res []*chart.Account
 	for rows.Next() {
-		a, err := readmodel.ScanAccount(rows)
-		if err != nil {
-			return nil, err
+		a, serr := readmodel.ScanAccount(rows)
+		if serr != nil {
+			return nil, serr
 		}
 		res = append(res, a)
 	}
@@ -126,7 +126,8 @@ func (r accountRepo) FindInventory(ctx context.Context, w shared.WarehouseID, c 
 		[2]int64{int64(w), int64(c)}, int64(w), int64(c))
 }
 
-func (r accountRepo) FindDebt(ctx context.Context, role shared.AccountRole, cp shared.CounterpartyID, c shared.CommodityID) (*chart.Account, error) {
+func (r accountRepo) FindDebt(ctx context.Context, role shared.AccountRole,
+	cp shared.CounterpartyID, c shared.CommodityID) (*chart.Account, error) {
 	return r.one(ctx, "role = ? AND is_group = 0 AND counterparty_id = ? AND commodity_id = ?", "debt account",
 		[3]int64{int64(cp), int64(c)}, string(role), int64(cp), int64(c))
 }
@@ -144,7 +145,7 @@ func (r accountRepo) ids(ctx context.Context, q string, args ...any) ([]shared.A
 	var res []shared.AccountID
 	for rows.Next() {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
+		if err = rows.Scan(&id); err != nil {
 			return nil, err
 		}
 		res = append(res, shared.AccountID(id))
@@ -153,11 +154,13 @@ func (r accountRepo) ids(ctx context.Context, q string, args ...any) ([]shared.A
 }
 
 func (r accountRepo) AutoGroups(ctx context.Context, k shared.PurposeKind, id shared.PurposeID) ([]shared.AccountID, error) {
-	return r.ids(ctx, "SELECT id FROM accounts WHERE is_auto = 1 AND is_group = 1 AND purpose_kind = ? AND purpose_id = ? ORDER BY lft", string(k), int64(id))
+	return r.ids(ctx, "SELECT id FROM accounts WHERE is_auto = 1 AND is_group = 1 AND purpose_kind = ? "+
+		"AND purpose_id = ? ORDER BY lft", string(k), int64(id))
 }
 
 func (r accountRepo) AutoLeaves(ctx context.Context, ref shared.RefTable, id shared.PurposeID) ([]shared.AccountID, error) {
-	col := map[shared.RefTable]string{shared.RefWarehouses: "warehouse_id", shared.RefCounterparties: "counterparty_id", shared.RefCommodities: "commodity_id"}[ref]
+	col := map[shared.RefTable]string{shared.RefWarehouses: "warehouse_id",
+		shared.RefCounterparties: "counterparty_id", shared.RefCommodities: "commodity_id"}[ref]
 	if col == "" {
 		return nil, shared.Validation("ref_table", "unknown ref table "+string(ref))
 	}
@@ -189,7 +192,7 @@ func (r accountRepo) nodes(ctx context.Context, where string, args ...any) ([]tr
 		var id, parent int64
 		var code string
 		var n tree.Node[shared.AccountID]
-		if err := rows.Scan(&id, &parent, &code, &n.Set.Left, &n.Set.Right, &n.Set.Depth); err != nil {
+		if err = rows.Scan(&id, &parent, &code, &n.Set.Left, &n.Set.Right, &n.Set.Depth); err != nil {
 			return nil, err
 		}
 		n.ID, n.Parent, n.Code = shared.AccountID(id), shared.AccountID(parent), shared.Code(code)
@@ -213,7 +216,7 @@ func (r accountRepo) Rows(ctx context.Context) ([]chart.Row, error) {
 		var id, parent int64
 		var code, full string
 		var row chart.Row
-		if err := rows.Scan(&id, &parent, &code, &row.Set.Left, &row.Set.Right, &row.Set.Depth, &full); err != nil {
+		if err = rows.Scan(&id, &parent, &code, &row.Set.Left, &row.Set.Right, &row.Set.Depth, &full); err != nil {
 			return nil, err
 		}
 		row.ID, row.Parent, row.Code, row.FullCode = shared.AccountID(id), shared.AccountID(parent), shared.Code(code), shared.FullCode(full)
@@ -268,9 +271,9 @@ func (r purposeRepo) List(ctx context.Context) ([]*chart.Purpose, error) {
 	defer rows.Close()
 	var res []*chart.Purpose
 	for rows.Next() {
-		p, err := scanPurpose(rows)
-		if err != nil {
-			return nil, err
+		p, serr := scanPurpose(rows)
+		if serr != nil {
+			return nil, serr
 		}
 		res = append(res, p)
 	}
@@ -320,9 +323,9 @@ func (r systemRepo) List(ctx context.Context) ([]chart.SystemBinding, error) {
 	defer rows.Close()
 	var res []chart.SystemBinding
 	for rows.Next() {
-		b, err := scanBinding(rows)
-		if err != nil {
-			return nil, err
+		b, serr := scanBinding(rows)
+		if serr != nil {
+			return nil, serr
 		}
 		res = append(res, b)
 	}

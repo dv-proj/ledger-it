@@ -44,7 +44,7 @@ func (u *UnitOfWork) run(ctx context.Context, begin string, fn func(ctx context.
 		return fmt.Errorf("sqlite conn: %w", err)
 	}
 	defer conn.Close()
-	if _, err := conn.ExecContext(ctx, begin); err != nil {
+	if _, err = conn.ExecContext(ctx, begin); err != nil {
 		return mapErr(err)
 	}
 	done := false
@@ -53,10 +53,10 @@ func (u *UnitOfWork) run(ctx context.Context, begin string, fn func(ctx context.
 			_, _ = conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
 		}
 	}()
-	if err := fn(ctx, repos{conn}); err != nil {
+	if err = fn(ctx, repos{conn}); err != nil {
 		return err
 	}
-	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+	if _, err = conn.ExecContext(ctx, "COMMIT"); err != nil {
 		return mapErr(err)
 	}
 	done = true
@@ -68,30 +68,30 @@ type repos struct{ q dbtx }
 
 var _ app.Repositories = repos{}
 
-func (r repos) Settings() settings.Repository                  { return settingsRepo{r.q} }
-func (r repos) Commodities() catalog.CommodityRepository       { return commodityRepo{r.q} }
-func (r repos) Warehouses() catalog.WarehouseRepository        { return warehouseRepo{r.q} }
-func (r repos) Counterparties() catalog.CounterpartyRepository { return counterpartyRepo{r.q} }
+func (r repos) Settings() settings.Repository                  { return settingsRepo(r) }
+func (r repos) Commodities() catalog.CommodityRepository       { return commodityRepo(r) }
+func (r repos) Warehouses() catalog.WarehouseRepository        { return warehouseRepo(r) }
+func (r repos) Counterparties() catalog.CounterpartyRepository { return counterpartyRepo(r) }
 func (r repos) CounterpartyKinds() catalog.CounterpartyKindRepository {
-	return counterpartyKindRepo{r.q}
+	return counterpartyKindRepo(r)
 }
-func (r repos) Accounts() chart.Repository                    { return accountRepo{r.q} }
-func (r repos) Purposes() chart.PurposeRepository             { return purposeRepo{r.q} }
-func (r repos) SystemAccounts() chart.SystemAccountRepository { return systemRepo{r.q} }
-func (r repos) Subjects() chart.SubjectSource                 { return subjectRepo{r.q} }
-func (r repos) Seeder() app.Seeder                            { return seeder{r.q} }
-func (r repos) Lookups() app.LookupReader                     { return lookupRepo{r.q} }
-func (r repos) Maintenance() app.Maintenance                  { return maintenance{r.q} }
+func (r repos) Accounts() chart.Repository                    { return accountRepo(r) }
+func (r repos) Purposes() chart.PurposeRepository             { return purposeRepo(r) }
+func (r repos) SystemAccounts() chart.SystemAccountRepository { return systemRepo(r) }
+func (r repos) Subjects() chart.SubjectSource                 { return subjectRepo(r) }
+func (r repos) Seeder() app.Seeder                            { return seeder(r) }
+func (r repos) Lookups() app.LookupReader                     { return lookupRepo(r) }
+func (r repos) Maintenance() app.Maintenance                  { return maintenance(r) }
 func (r repos) AccountTree() app.AccountTreeReader            { return readmodel.Accounts{DB: r.q} }
-func (r repos) Transactions() ledger.Repository               { return txnRepo{r.q} }
-func (r repos) Balances() ledger.BalanceReader                { return balanceRepo{r.q} }
-func (r repos) Prices() pricing.Repository                    { return priceRepo{r.q} }
+func (r repos) Transactions() ledger.Repository               { return txnRepo(r) }
+func (r repos) Balances() ledger.BalanceReader                { return balanceRepo(r) }
+func (r repos) Prices() pricing.Repository                    { return priceRepo(r) }
 func (r repos) Journal() app.JournalReader                    { return readmodel.Journal{DB: r.q} }
 func (r repos) Reports() app.ReportReader                     { return readmodel.Reports{DB: r.q} }
-func (r repos) Periods() period.Repository                    { return periodRepo{r.q} }
+func (r repos) Periods() period.Repository                    { return periodRepo(r) }
 
 func (r repos) ExportSource(from, to shared.Date) export.Source {
-	lookups := lookupRepo{r.q}
+	lookups := lookupRepo(r)
 	return readmodel.NewExportSource(r.q, func(ctx context.Context, t shared.LookupTable) ([]export.Kind, error) {
 		items, err := lookups.List(ctx, t)
 		kinds := make([]export.Kind, len(items))

@@ -57,7 +57,7 @@ func (o *ODS) Write(ctx context.Context, w io.Writer, src dx.Source) error {
 	b := newBook(o.tr, o.rowLimit, info, dicts)
 
 	zw := zip.NewWriter(w)
-	if err := writeMimetype(zw); err != nil {
+	if err = writeMimetype(zw); err != nil {
 		return err
 	}
 	var mod time.Time
@@ -75,7 +75,7 @@ func (o *ODS) Write(ctx context.Context, w io.Writer, src dx.Source) error {
 		{"settings.xml", b.settings},
 	}
 	for _, p := range parts {
-		if err := writePart(zw, p.name, mod, p.write); err != nil {
+		if err = writePart(zw, p.name, mod, p.write); err != nil {
 			return err
 		}
 	}

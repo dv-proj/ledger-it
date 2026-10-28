@@ -43,13 +43,13 @@ func (s *Accounts) Create(ctx context.Context, p chart.NewAccountParams) (app.Ac
 		if err != nil {
 			return err
 		}
-		if err := baseOnly(st, a); err != nil {
+		if err = baseOnly(st, a); err != nil {
 			return err
 		}
-		if err := chart.ValidatePurpose(ctx, app.Deps(r), a); err != nil {
+		if err = chart.ValidatePurpose(ctx, app.Deps(r), a); err != nil {
 			return err
 		}
-		if err := chart.NewAccountTree(r.Accounts()).Insert(ctx, a); err != nil {
+		if err = chart.NewAccountTree(r.Accounts()).Insert(ctx, a); err != nil {
 			return err
 		}
 		stored, err := r.Accounts().Get(ctx, a.ID())
@@ -85,49 +85,62 @@ func (s *Accounts) Update(ctx context.Context, u UpdateAccount) (app.AccountView
 		if err != nil {
 			return err
 		}
-		now := s.clock.Now()
 		a, err := r.Accounts().Get(ctx, u.ID)
 		if err != nil {
 			return err
 		}
-		if u.Name != nil {
-			if err := a.Rename(*u.Name, now); err != nil {
-				return err
-			}
-		}
-		if u.Note != nil {
-			a.SetNote(*u.Note, now)
-		}
-		if u.Type != nil || u.Role != nil || u.CommodityID != nil {
-			if err := s.reclassify(ctx, r, st, a, u, now); err != nil {
-				return err
-			}
-		}
-		if u.Purpose != nil {
-			if err := a.SetPurpose(u.Purpose.Kind, u.Purpose.ID, now); err != nil {
-				return err
-			}
-			if err := chart.ValidatePurpose(ctx, app.Deps(r), a); err != nil {
-				return err
-			}
-		}
-		if err := r.Accounts().Save(ctx, a); err != nil {
+		if err = s.applyUpdate(ctx, r, st, a, u); err != nil {
 			return err
 		}
-		if u.Code != nil && *u.Code != a.Code() {
-			if err := u.Code.ValidateFor(st.Separator()); err != nil {
-				return err
-			}
-			if err := chart.NewAccountTree(r.Accounts()).ChangeCode(ctx, a, *u.Code); err != nil {
-				return err
-			}
+		if err = changeCode(ctx, r, st, a, u.Code); err != nil {
+			return err
 		}
 		return s.load(ctx, r, st, u.ID, &res)
 	})
 	return res, err
 }
 
-func (s *Accounts) reclassify(ctx context.Context, r app.Repositories, st *settings.Settings, a *chart.Account, u UpdateAccount, now shared.DateTime) error {
+// applyUpdate применяет к счёту изменения u, кроме кода, и сохраняет его.
+func (s *Accounts) applyUpdate(ctx context.Context, r app.Repositories, st *settings.Settings, a *chart.Account,
+	u UpdateAccount) error {
+	now := s.clock.Now()
+	if u.Name != nil {
+		if err := a.Rename(*u.Name, now); err != nil {
+			return err
+		}
+	}
+	if u.Note != nil {
+		a.SetNote(*u.Note, now)
+	}
+	if u.Type != nil || u.Role != nil || u.CommodityID != nil {
+		if err := s.reclassify(ctx, r, st, a, u, now); err != nil {
+			return err
+		}
+	}
+	if u.Purpose != nil {
+		if err := a.SetPurpose(u.Purpose.Kind, u.Purpose.ID, now); err != nil {
+			return err
+		}
+		if err := chart.ValidatePurpose(ctx, app.Deps(r), a); err != nil {
+			return err
+		}
+	}
+	return r.Accounts().Save(ctx, a)
+}
+
+// changeCode меняет код счёта, если он задан и отличается от текущего.
+func changeCode(ctx context.Context, r app.Repositories, st *settings.Settings, a *chart.Account, code *shared.Code) error {
+	if code == nil || *code == a.Code() {
+		return nil
+	}
+	if err := code.ValidateFor(st.Separator()); err != nil {
+		return err
+	}
+	return chart.NewAccountTree(r.Accounts()).ChangeCode(ctx, a, *code)
+}
+
+func (s *Accounts) reclassify(ctx context.Context, r app.Repositories, st *settings.Settings, a *chart.Account, u UpdateAccount,
+	now shared.DateTime) error {
 	has, err := r.Accounts().HasPostings(ctx, a.ID())
 	if err != nil {
 		return err
@@ -145,24 +158,33 @@ func (s *Accounts) reclassify(ctx context.Context, r app.Repositories, st *setti
 	if u.CommodityID != nil {
 		cm = *u.CommodityID
 	}
-	if typ != a.Type() { // тип должен совпадать с типом родителя; у группы не должно быть потомков
-		if a.ParentID() != 0 {
-			p, err := r.Accounts().Get(ctx, a.ParentID())
-			if err != nil {
-				return err
-			}
-			if p.Type() != typ {
-				return shared.TreeConflict("type %s differs from the parent type %s", typ, p.Type())
-			}
-		}
-		if !a.Set().IsLeaf() {
-			return shared.TreeConflict("the type of an account with descendants cannot be changed")
-		}
+	if err = checkTypeChange(ctx, r, a, typ); err != nil {
+		return err
 	}
-	if err := a.Reclassify(typ, role, cm, now); err != nil {
+	if err = a.Reclassify(typ, role, cm, now); err != nil {
 		return err
 	}
 	return baseOnly(st, a)
+}
+
+// checkTypeChange: тип должен совпадать с типом родителя; у группы не должно быть потомков.
+func checkTypeChange(ctx context.Context, r app.Repositories, a *chart.Account, typ shared.AccountType) error {
+	if typ == a.Type() {
+		return nil
+	}
+	if a.ParentID() != 0 {
+		p, err := r.Accounts().Get(ctx, a.ParentID())
+		if err != nil {
+			return err
+		}
+		if p.Type() != typ {
+			return shared.TreeConflict("type %s differs from the parent type %s", typ, p.Type())
+		}
+	}
+	if !a.Set().IsLeaf() {
+		return shared.TreeConflict("the type of an account with descendants cannot be changed")
+	}
+	return nil
 }
 
 func (s *Accounts) load(ctx context.Context, r app.Repositories, st *settings.Settings, id shared.AccountID, out *app.AccountView) error {
@@ -186,7 +208,7 @@ func (s *Accounts) Move(ctx context.Context, id, newParent shared.AccountID) (ap
 		if err != nil {
 			return err
 		}
-		if err := chart.NewAccountTree(r.Accounts()).Move(ctx, a, newParent); err != nil {
+		if err = chart.NewAccountTree(r.Accounts()).Move(ctx, a, newParent); err != nil {
 			return err
 		}
 		return s.load(ctx, r, st, id, &res)
@@ -204,7 +226,8 @@ func (s *Accounts) Reopen(ctx context.Context, id shared.AccountID) (app.Account
 	return s.changeState(ctx, id, func(a *chart.Account, now shared.DateTime) error { a.Reopen(now); return nil })
 }
 
-func (s *Accounts) changeState(ctx context.Context, id shared.AccountID, f func(*chart.Account, shared.DateTime) error) (app.AccountView, error) {
+func (s *Accounts) changeState(ctx context.Context, id shared.AccountID, f func(*chart.Account,
+	shared.DateTime) error) (app.AccountView, error) {
 	var res app.AccountView
 	err := s.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
 		st, err := app.RequireInit(ctx, r)
@@ -215,10 +238,10 @@ func (s *Accounts) changeState(ctx context.Context, id shared.AccountID, f func(
 		if err != nil {
 			return err
 		}
-		if err := f(a, s.clock.Now()); err != nil {
+		if err = f(a, s.clock.Now()); err != nil {
 			return err
 		}
-		if err := r.Accounts().Save(ctx, a); err != nil {
+		if err = r.Accounts().Save(ctx, a); err != nil {
 			return err
 		}
 		return s.load(ctx, r, st, id, &res)
@@ -239,16 +262,18 @@ func (s *Accounts) Delete(ctx context.Context, id shared.AccountID) error {
 		if !a.Set().IsLeaf() {
 			return shared.TreeConflict("account %s has descendants", a.FullCode())
 		}
-		if has, err := r.Accounts().HasPostings(ctx, id); err != nil || has {
-			if err != nil {
-				return err
-			}
+		has, err := r.Accounts().HasPostings(ctx, id)
+		if err != nil {
+			return err
+		}
+		if has {
 			return shared.Conflict("account %s has postings", a.FullCode())
 		}
-		if ref, err := r.Accounts().IsReferenced(ctx, id); err != nil || ref {
-			if err != nil {
-				return err
-			}
+		ref, err := r.Accounts().IsReferenced(ctx, id)
+		if err != nil {
+			return err
+		}
+		if ref {
 			return shared.Conflict("account %s is referenced by other objects", a.FullCode())
 		}
 		return chart.NewAccountTree(r.Accounts()).Delete(ctx, a)

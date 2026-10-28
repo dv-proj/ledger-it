@@ -26,7 +26,7 @@ func (in DepositMoveInput) check() error {
 	return positive("amount", in.Amount)
 }
 
-// DepositPut: M −amount / себест.; deposit +amount / перенос.
+// DepositPut — M −amount / себест.; deposit +amount / перенос.
 func DepositPut(_ Env, in DepositMoveInput) (ledger.Draft, error) {
 	if err := in.check(); err != nil {
 		return ledger.Draft{}, err
@@ -42,7 +42,7 @@ func DepositPut(_ Env, in DepositMoveInput) (ledger.Draft, error) {
 	return d, nil
 }
 
-// DepositWithdraw: M +amount / оценка (рынок); deposit −amount / себест.; разница — fx_gain / fx_loss.
+// DepositWithdraw — M +amount / оценка (рынок); deposit −amount / себест.; разница — fx_gain / fx_loss.
 func DepositWithdraw(_ Env, in DepositMoveInput) (ledger.Draft, error) {
 	if err := in.check(); err != nil {
 		return ledger.Draft{}, err
@@ -68,7 +68,7 @@ type DepositInterestInput struct {
 	Income  Account // ID 0 = interest_income
 }
 
-// DepositInterest: to (или deposit) +amount / оценка; interest_income −value.
+// DepositInterest — to (или deposit) +amount / оценка; interest_income −value.
 func DepositInterest(env Env, in DepositInterestInput) (ledger.Draft, error) {
 	if err := roleIn("deposit_account_id", in.Deposit, shared.RoleDeposit, shared.RoleInvestment); err != nil {
 		return ledger.Draft{}, err

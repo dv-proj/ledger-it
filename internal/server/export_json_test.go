@@ -110,7 +110,7 @@ func jsonExport(t *testing.T, from, to int32) (doc jsonDoc, raw []byte, e *env) 
 	if !ok || resp.BytesWritten != int64(len(raw)) {
 		t.Fatalf("file: ok=%v bytes=%d/%d", ok, resp.BytesWritten, len(raw))
 	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
+	if err := json.Unmarshal(raw, &doc); err != nil { //nolint:musttag // имена полей совпадают без учёта регистра
 		t.Fatal(err)
 	}
 	if int(resp.Transactions) != len(doc.Transactions) {
@@ -169,7 +169,7 @@ func TestExportJSONDocument(t *testing.T) {
 		}
 		for dec.More() {
 			var tx jsonTxn
-			if err := dec.Decode(&tx); err != nil {
+			if err := dec.Decode(&tx); err != nil { //nolint:musttag // имена полей совпадают без учёта регистра
 				t.Fatal(err)
 			}
 			streamed++

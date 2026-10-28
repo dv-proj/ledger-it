@@ -93,7 +93,7 @@ func (q *Prices) Convert(ctx context.Context, c shared.CommodityID, qty shared.Q
 		if err != nil {
 			return err
 		}
-		if _, err := r.Commodities().Get(ctx, c); err != nil {
+		if _, err = r.Commodities().Get(ctx, c); err != nil {
 			return err
 		}
 		if base, _ := st.BaseCommodity(); base == c {

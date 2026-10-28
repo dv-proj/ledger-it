@@ -44,7 +44,8 @@ func (s *AutoAccounts) InventoryAccount(ctx context.Context, w shared.WarehouseI
 }
 
 // DebtAccount находит или создаёт долговой счёт (роль receivable/payable, контрагент, commodity).
-func (s *AutoAccounts) DebtAccount(ctx context.Context, role shared.AccountRole, cp shared.CounterpartyID, c shared.CommodityID) (*Account, error) {
+func (s *AutoAccounts) DebtAccount(ctx context.Context, role shared.AccountRole, cp shared.CounterpartyID,
+	c shared.CommodityID) (*Account, error) {
 	var kind shared.PurposeKind
 	switch role {
 	case shared.RoleReceivable:
@@ -87,35 +88,41 @@ func (s *AutoAccounts) create(ctx context.Context, kind shared.PurposeKind, id s
 	if err != nil {
 		return nil, err
 	}
-	// родитель листа: группа объекта (существующая или новая) либо системная группа
-	var parent shared.AccountID
-	group, err := s.d.Accounts.FindByPurpose(ctx, kind, id)
-	switch {
-	case err == nil:
-		parent = group.id
-	case !shared.IsNotFound(err):
+	parent, err := s.leafParent(ctx, p, kind, id, pv)
+	if err != nil {
 		return nil, err
-	default:
-		sys, err := NewSystemAccounts(s.d.Accounts, s.d.System).Resolve(ctx, p.parentCode)
-		if err != nil {
-			return nil, err
-		}
-		parent = sys
-		if p.HasGroup() {
-			g, err := s.insert(ctx, sys, NewAccountParams{
-				Type: p.itemType, Role: shared.RoleGroup, IsGroup: true, PurposeKind: kind, PurposeID: id, Note: s.noteOf(kind, true),
-			}, pv.GroupCode, pv.GroupName)
-			if err != nil {
-				return nil, err
-			}
-			parent = g.id
-		}
 	}
 	return s.insert(ctx, parent, NewAccountParams{
 		Type: p.itemType, Role: p.itemRole, CommodityID: c,
 		WarehouseID:    shared.WarehouseID(idIf(p.refTable == shared.RefWarehouses, id)),
 		CounterpartyID: shared.CounterpartyID(idIf(p.refTable == shared.RefCounterparties, id)), Note: s.noteOf(kind, false),
 	}, pv.ItemCode, pv.ItemName)
+}
+
+// leafParent — родитель листа: группа объекта (существующая или новая) либо системная группа.
+func (s *AutoAccounts) leafParent(ctx context.Context, p *Purpose, kind shared.PurposeKind, id shared.PurposeID,
+	pv Preview) (shared.AccountID, error) {
+	group, err := s.d.Accounts.FindByPurpose(ctx, kind, id)
+	switch {
+	case err == nil:
+		return group.id, nil
+	case !shared.IsNotFound(err):
+		return 0, err
+	}
+	sys, err := NewSystemAccounts(s.d.Accounts, s.d.System).Resolve(ctx, p.parentCode)
+	if err != nil {
+		return 0, err
+	}
+	if !p.HasGroup() {
+		return sys, nil
+	}
+	g, err := s.insert(ctx, sys, NewAccountParams{
+		Type: p.itemType, Role: shared.RoleGroup, IsGroup: true, PurposeKind: kind, PurposeID: id, Note: s.noteOf(kind, true),
+	}, pv.GroupCode, pv.GroupName)
+	if err != nil {
+		return 0, err
+	}
+	return g.id, nil
 }
 
 func idIf(cond bool, id shared.PurposeID) shared.PurposeID {
@@ -126,7 +133,8 @@ func idIf(cond bool, id shared.PurposeID) shared.PurposeID {
 }
 
 // insert создаёт автосчёт в группе parent с уникальным кодом.
-func (s *AutoAccounts) insert(ctx context.Context, parent shared.AccountID, p NewAccountParams, code shared.Code, name shared.Name) (*Account, error) {
+func (s *AutoAccounts) insert(ctx context.Context, parent shared.AccountID, p NewAccountParams, code shared.Code,
+	name shared.Name) (*Account, error) {
 	taken, err := s.taken(ctx, parent, 0)
 	if err != nil {
 		return nil, err
@@ -138,7 +146,7 @@ func (s *AutoAccounts) insert(ctx context.Context, parent shared.AccountID, p Ne
 	if err != nil {
 		return nil, err
 	}
-	if err := s.tree.Insert(ctx, a); err != nil {
+	if err = s.tree.Insert(ctx, a); err != nil {
 		return nil, err
 	}
 	return a, nil
@@ -158,6 +166,68 @@ func (s *AutoAccounts) Regenerate(ctx context.Context, ref shared.RefTable, id s
 	if err != nil {
 		return nil, err
 	}
+	ids, err := s.dependent(ctx, purposes, ref, id)
+	if err != nil {
+		return nil, err
+	}
+	old, err := s.fullCodes(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	changed, err := s.regenerateEach(ctx, ids, purposes)
+	if err != nil {
+		return nil, err
+	}
+	return s.regenerated(ctx, ids, old, changed)
+}
+
+// fullCodes возвращает текущие полные коды счетов ids.
+func (s *AutoAccounts) fullCodes(ctx context.Context, ids []shared.AccountID) (map[shared.AccountID]shared.FullCode, error) {
+	res := make(map[shared.AccountID]shared.FullCode, len(ids))
+	for _, aid := range ids {
+		a, err := s.d.Accounts.Get(ctx, aid)
+		if err != nil {
+			return nil, err
+		}
+		res[aid] = a.fullCode
+	}
+	return res, nil
+}
+
+// regenerateEach пересчитывает счета ids по очереди; возвращает, у каких изменились код или имя.
+func (s *AutoAccounts) regenerateEach(ctx context.Context, ids []shared.AccountID, purposes []*Purpose) (map[shared.AccountID]bool, error) {
+	res := make(map[shared.AccountID]bool, len(ids))
+	for _, aid := range ids {
+		a, err := s.d.Accounts.Get(ctx, aid) // заново: родитель мог переименоваться
+		if err != nil {
+			return nil, err
+		}
+		if res[aid], err = s.regenerateOne(ctx, a, purposes); err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+// regenerated собирает счета, у которых изменились код/имя или полный код относительно old.
+func (s *AutoAccounts) regenerated(ctx context.Context, ids []shared.AccountID, old map[shared.AccountID]shared.FullCode,
+	changed map[shared.AccountID]bool) ([]Regenerated, error) {
+	var res []Regenerated
+	for _, aid := range ids {
+		a, err := s.d.Accounts.Get(ctx, aid)
+		if err != nil {
+			return nil, err
+		}
+		if changed[aid] || old[aid] != a.fullCode {
+			res = append(res, Regenerated{aid, old[aid], a.fullCode})
+		}
+	}
+	return res, nil
+}
+
+// dependent возвращает id автосчетов (групп и листьев), зависящих от объекта (ref, id), без повторов и по возрастанию.
+func (s *AutoAccounts) dependent(ctx context.Context, purposes []*Purpose, ref shared.RefTable,
+	id shared.PurposeID) ([]shared.AccountID, error) {
 	var ids []shared.AccountID
 	for _, p := range purposes {
 		if p.refTable != ref {
@@ -175,89 +245,75 @@ func (s *AutoAccounts) Regenerate(ctx context.Context, ref shared.RefTable, id s
 	}
 	ids = append(ids, ls...)
 	slices.Sort(ids)
-	ids = slices.Compact(ids)
-
-	type before struct {
-		full shared.FullCode
-		done bool
-	}
-	old := make(map[shared.AccountID]*before, len(ids))
-	for _, aid := range ids {
-		a, err := s.d.Accounts.Get(ctx, aid)
-		if err != nil {
-			return nil, err
-		}
-		old[aid] = &before{full: a.fullCode}
-	}
-	for _, aid := range ids {
-		a, err := s.d.Accounts.Get(ctx, aid) // заново: родитель мог переименоваться
-		if err != nil {
-			return nil, err
-		}
-		changed, err := s.regenerateOne(ctx, a, purposes)
-		if err != nil {
-			return nil, err
-		}
-		old[aid].done = changed
-	}
-	var res []Regenerated
-	for _, aid := range ids {
-		a, err := s.d.Accounts.Get(ctx, aid)
-		if err != nil {
-			return nil, err
-		}
-		if old[aid].done || old[aid].full != a.fullCode {
-			res = append(res, Regenerated{aid, old[aid].full, a.fullCode})
-		}
-	}
-	return res, nil
+	return slices.Compact(ids), nil
 }
 
-// regenerateOne пересчитывает один автосчёт; возвращает, изменились ли код или имя.
-func (s *AutoAccounts) regenerateOne(ctx context.Context, a *Account, purposes []*Purpose) (bool, error) {
+// purposeOf находит назначение автосчёта (последнее подходящее) или nil.
+func purposeOf(a *Account, purposes []*Purpose) *Purpose {
 	var p *Purpose
 	for _, c := range purposes {
 		if (a.isGroup && c.kind == a.purposeKind) || (!a.isGroup && c.itemRole == a.role) {
 			p = c
 		}
 	}
+	return p
+}
+
+// templateData возвращает шаблоны кода и наименования автосчёта и данные для их подстановки.
+func (s *AutoAccounts) templateData(ctx context.Context, a *Account, p *Purpose) (codeTpl, nameTpl CodeTemplate,
+	data TemplateData, err error) {
+	obj, err := s.d.Subjects.Subject(ctx, p.refTable, a.objectID(p))
+	if err != nil {
+		return codeTpl, nameTpl, data, err
+	}
+	if a.isGroup {
+		return *p.groupCode, *p.groupName, dataOf(obj, nil), nil
+	}
+	cm, err := s.d.Subjects.Subject(ctx, shared.RefCommodities, shared.PurposeID(a.commodityID))
+	if err != nil {
+		return codeTpl, nameTpl, data, err
+	}
+	return p.itemCode, p.itemName, dataOf(obj, &cm), nil
+}
+
+// regenerateCode пересчитывает код автосчёта, если его не правили вручную; возвращает новый auto_code и признак смены кода.
+func (s *AutoAccounts) regenerateCode(ctx context.Context, a *Account, tpl CodeTemplate, data TemplateData) (shared.Code, bool, error) {
+	if a.autoCode == "" || a.code != a.autoCode { // код правили вручную
+		return a.autoCode, false, nil
+	}
+	base, err := NormalizeCode(tpl.Render(data), s.sep)
+	if err != nil {
+		return "", false, err
+	}
+	taken, err := s.taken(ctx, a.parentID, a.id)
+	if err != nil {
+		return "", false, err
+	}
+	newCode := UniqueCode(base, taken)
+	if newCode == a.code {
+		return newCode, false, nil
+	}
+	if err = s.tree.ChangeCode(ctx, a, newCode); err != nil {
+		return "", false, err
+	}
+	return newCode, true, nil
+}
+
+// regenerateOne пересчитывает один автосчёт; возвращает, изменились ли код или имя.
+func (s *AutoAccounts) regenerateOne(ctx context.Context, a *Account, purposes []*Purpose) (bool, error) {
+	p := purposeOf(a, purposes)
 	if p == nil || (a.isGroup && !p.HasGroup()) {
 		return false, nil
 	}
-	obj, err := s.d.Subjects.Subject(ctx, p.refTable, a.objectID(p))
+	codeTpl, nameTpl, data, err := s.templateData(ctx, a, p)
 	if err != nil {
 		return false, err
 	}
-	data := dataOf(obj, nil)
-	var codeTpl, nameTpl CodeTemplate
-	if a.isGroup {
-		codeTpl, nameTpl = *p.groupCode, *p.groupName
-	} else {
-		cm, err := s.d.Subjects.Subject(ctx, shared.RefCommodities, shared.PurposeID(a.commodityID))
-		if err != nil {
-			return false, err
-		}
-		data = dataOf(obj, &cm)
-		codeTpl, nameTpl = p.itemCode, p.itemName
+	newCode, changed, err := s.regenerateCode(ctx, a, codeTpl, data)
+	if err != nil {
+		return false, err
 	}
-	changed := false
-	newCode, newName := a.autoCode, a.autoName
-	if a.autoCode != "" && a.code == a.autoCode { // код не правили вручную
-		base, err := NormalizeCode(codeTpl.Render(data), s.sep)
-		if err != nil {
-			return false, err
-		}
-		taken, err := s.taken(ctx, a.parentID, a.id)
-		if err != nil {
-			return false, err
-		}
-		if newCode = UniqueCode(base, taken); newCode != a.code {
-			if err := s.tree.ChangeCode(ctx, a, newCode); err != nil {
-				return false, err
-			}
-			changed = true
-		}
-	}
+	newName := a.autoName
 	nameChanged := false
 	if a.name == a.autoName { // имя не правили вручную
 		if n := NormalizeName(nameTpl.Render(data)); n != a.name && n != "" {
@@ -266,7 +322,7 @@ func (s *AutoAccounts) regenerateOne(ctx context.Context, a *Account, purposes [
 	}
 	if changed || nameChanged || newCode != a.autoCode {
 		a.setAuto(newCode, newName, s.now)
-		if err := s.d.Accounts.Save(ctx, a); err != nil {
+		if err = s.d.Accounts.Save(ctx, a); err != nil {
 			return false, err
 		}
 	}

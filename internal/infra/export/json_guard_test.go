@@ -53,7 +53,7 @@ func TestJSONDTOMatchesProto(t *testing.T) {
 			// int64 в protojson — строка
 			// (даты/моменты и decimal — строки по §1.5, не требуют ,string)
 			ft := rt.Field(i).Type
-			if ft.Kind() == reflect.Ptr && ft.Elem().Kind() == reflect.String {
+			if ft.Kind() == reflect.Pointer && ft.Elem().Kind() == reflect.String {
 				continue
 			}
 			if kind == protoreflect.Int64Kind && opts != "string" && ft.Kind() != reflect.String {

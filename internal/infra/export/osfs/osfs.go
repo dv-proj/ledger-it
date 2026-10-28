@@ -1,4 +1,4 @@
-// Пакет osfs — export.Sink и export.Reader на файловой системе ОС: запись во временный файл рядом, Commit = Sync + rename.
+// Package osfs — export.Sink и export.Reader на файловой системе ОС: запись во временный файл рядом, Commit = Sync + rename.
 package osfs
 
 import (
@@ -30,7 +30,7 @@ func (Sink) Create(path string) (export.SinkFile, error) {
 		return nil, err
 	}
 	tmp := path + TmpSuffix
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644) //nolint:gosec // файл экспорта должен читаться пользователем
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 			return nil, &export.DirMissingError{Dir: dir}

@@ -46,7 +46,8 @@ func notFound(err error, what string, key any) error {
 
 type commodityRepo struct{ q dbtx }
 
-const commodityCols = `id, code, name, kind, unit, scale, COALESCE(default_expense_account_id,0), is_active, COALESCE(note,''), created_at, updated_at`
+const commodityCols = `id, code, name, kind, unit, scale,
+	COALESCE(default_expense_account_id,0), is_active, COALESCE(note,''), created_at, updated_at`
 
 func scanCommodity(sc interface{ Scan(...any) error }) (*catalog.Commodity, error) {
 	var s catalog.CommoditySnapshot
@@ -56,6 +57,7 @@ func scanCommodity(sc interface{ Scan(...any) error }) (*catalog.Commodity, erro
 	if err := sc.Scan(&id, &code, &name, &kind, &unit, &scale, &acc, &active, &note, &created, &updated); err != nil {
 		return nil, err
 	}
+	//nolint:gosec // значение ограничено схемой БД
 	s = catalog.CommoditySnapshot{ID: shared.CommodityID(id), Code: shared.Code(code), Name: shared.Name(name),
 		Kind: shared.CommodityKind(kind), Unit: shared.Unit(unit), Scale: shared.Scale(scale),
 		DefaultExpenseAccountID: shared.AccountID(acc), Active: active == 1, Note: shared.Note(note),
@@ -65,7 +67,8 @@ func scanCommodity(sc interface{ Scan(...any) error }) (*catalog.Commodity, erro
 
 func (r commodityRepo) Insert(ctx context.Context, c *catalog.Commodity) (shared.CommodityID, error) {
 	s := c.Snapshot()
-	res, err := r.q.ExecContext(ctx, `INSERT INTO commodities (code, name, kind, unit, scale, default_expense_account_id, is_active, note, created_at, updated_at)
+	res, err := r.q.ExecContext(ctx, `INSERT INTO commodities (code, name, kind, unit, scale,
+		default_expense_account_id, is_active, note, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, string(s.Code), string(s.Name), string(s.Kind), string(s.Unit), int(s.Scale),
 		nz(s.DefaultExpenseAccountID), b2i(s.Active), nzs(s.Note), int64(s.CreatedAt), int64(s.UpdatedAt))
 	if err != nil {
@@ -102,9 +105,9 @@ func (r commodityRepo) List(ctx context.Context, f catalog.CommodityFilter) ([]*
 	defer rows.Close()
 	var res []*catalog.Commodity
 	for rows.Next() {
-		c, err := scanCommodity(rows)
-		if err != nil {
-			return nil, err
+		c, serr := scanCommodity(rows)
+		if serr != nil {
+			return nil, serr
 		}
 		res = append(res, c)
 	}
@@ -113,7 +116,8 @@ func (r commodityRepo) List(ctx context.Context, f catalog.CommodityFilter) ([]*
 
 func (r commodityRepo) InUse(ctx context.Context, id shared.CommodityID) (bool, error) {
 	var used bool
-	err := r.q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM postings WHERE commodity_id = ?1) OR EXISTS(SELECT 1 FROM prices WHERE commodity_id = ?1)`,
+	err := r.q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM postings WHERE commodity_id = ?1)
+		OR EXISTS(SELECT 1 FROM prices WHERE commodity_id = ?1)`,
 		int64(id)).Scan(&used)
 	return used, mapErr(err)
 }
@@ -172,9 +176,9 @@ func (r warehouseRepo) List(ctx context.Context, f catalog.WarehouseFilter) ([]*
 	defer rows.Close()
 	var res []*catalog.Warehouse
 	for rows.Next() {
-		w, err := scanWarehouse(rows)
-		if err != nil {
-			return nil, err
+		w, serr := scanWarehouse(rows)
+		if serr != nil {
+			return nil, serr
 		}
 		res = append(res, w)
 	}
@@ -202,7 +206,8 @@ func scanCounterparty(sc interface{ Scan(...any) error }) (*catalog.Counterparty
 
 func (r counterpartyRepo) Insert(ctx context.Context, c *catalog.Counterparty) (shared.CounterpartyID, error) {
 	s := c.Snapshot()
-	res, err := r.q.ExecContext(ctx, `INSERT INTO counterparties (code, name, kind_id, is_active, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+	res, err := r.q.ExecContext(ctx, `INSERT INTO counterparties (code, name, kind_id, is_active, note, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		string(s.Code), string(s.Name), int64(s.KindID), b2i(s.Active), nzs(s.Note), int64(s.CreatedAt), int64(s.UpdatedAt))
 	if err != nil {
 		return 0, mapErr(err)
@@ -241,9 +246,9 @@ func (r counterpartyRepo) List(ctx context.Context, f catalog.CounterpartyFilter
 	defer rows.Close()
 	var res []*catalog.Counterparty
 	for rows.Next() {
-		c, err := scanCounterparty(rows)
-		if err != nil {
-			return nil, err
+		c, serr := scanCounterparty(rows)
+		if serr != nil {
+			return nil, serr
 		}
 		res = append(res, c)
 	}
@@ -292,12 +297,13 @@ func (r counterpartyKindRepo) List(ctx context.Context) ([]*catalog.Counterparty
 	for rows.Next() {
 		var id int64
 		var name string
-		if err := rows.Scan(&id, &name); err != nil {
+		if err = rows.Scan(&id, &name); err != nil {
 			return nil, err
 		}
-		res = append(res, catalog.RestoreCounterpartyKind(catalog.CounterpartyKindSnapshot{ID: shared.CounterpartyKindID(id), Name: shared.Name(name)}))
+		res = append(res, catalog.RestoreCounterpartyKind(catalog.CounterpartyKindSnapshot{ID: shared.CounterpartyKindID(id),
+			Name: shared.Name(name)}))
 	}
-	if err := rows.Err(); err != nil {
+	if err = rows.Err(); err != nil {
 		return nil, err
 	}
 	// алфавит без учёта регистра (SQLite NOCASE не знает кириллицу)

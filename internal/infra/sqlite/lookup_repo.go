@@ -16,15 +16,22 @@ type lookupSpec struct {
 	extraCols []string
 }
 
+// Имена колонок lookup-таблиц, повторяющиеся в нескольких местах.
+const (
+	colType = "type"
+	colKind = "kind"
+)
+
 var lookupSpecs = map[shared.LookupTable]lookupSpec{
-	shared.TableAccountTypes:        {"type", true, []string{"normal_sign"}},
-	shared.TableAccountRoles:        {"role", true, []string{"type"}},
-	shared.TableAccountPurposeKinds: {"purpose_kind", true, []string{"ref_table", "parent_system_code", "item_role", "item_type", "group_code_template", "group_name_template", "item_code_template", "item_name_template"}},
-	shared.TableCommodityKinds:      {"kind", true, nil},
-	shared.TableTransactionKinds:    {"kind", true, nil},
-	shared.TableOperationTypes:      {"operation_type", true, []string{"kind"}},
-	shared.TablePeriodStatuses:      {"status", true, nil},
-	shared.TableSystemAccountCodes:  {"code", false, []string{"role", "type", "is_group"}},
+	shared.TableAccountTypes: {colType, true, []string{"normal_sign"}},
+	shared.TableAccountRoles: {"role", true, []string{colType}},
+	shared.TableAccountPurposeKinds: {"purpose_kind", true, []string{"ref_table", "parent_system_code", "item_role", "item_type",
+		"group_code_template", "group_name_template", "item_code_template", "item_name_template"}},
+	shared.TableCommodityKinds:     {colKind, true, nil},
+	shared.TableTransactionKinds:   {colKind, true, nil},
+	shared.TableOperationTypes:     {"operation_type", true, []string{colKind}},
+	shared.TablePeriodStatuses:     {"status", true, nil},
+	shared.TableSystemAccountCodes: {"code", false, []string{"role", "type", "is_group"}},
 }
 
 type lookupRepo struct{ q dbtx }
@@ -56,7 +63,7 @@ func (r lookupRepo) List(ctx context.Context, table shared.LookupTable) ([]app.K
 		for i := range extra {
 			dest = append(dest, &extra[i])
 		}
-		if err := rows.Scan(dest...); err != nil {
+		if err = rows.Scan(dest...); err != nil {
 			return nil, err
 		}
 		it := app.KindItem{Code: app.LookupKey(key), Name: shared.Name(name), SortOrder: sort}
@@ -68,7 +75,7 @@ func (r lookupRepo) List(ctx context.Context, table shared.LookupTable) ([]app.K
 		}
 		res = append(res, it)
 	}
-	if err := rows.Err(); err != nil {
+	if err = rows.Err(); err != nil {
 		return nil, err
 	}
 	return res, nil

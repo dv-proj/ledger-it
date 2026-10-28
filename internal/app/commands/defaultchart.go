@@ -82,12 +82,12 @@ func createDefaultChart(ctx context.Context, r app.Repositories, base shared.Com
 		if err != nil {
 			return err
 		}
-		if err := tree.Insert(ctx, a); err != nil {
+		if err = tree.Insert(ctx, a); err != nil {
 			return err
 		}
 		ids[it.full] = a.ID()
 		if it.system != "" {
-			if _, err := sys.Bind(ctx, it.system, a.ID()); err != nil {
+			if _, err = sys.Bind(ctx, it.system, a.ID()); err != nil {
 				return err
 			}
 		}

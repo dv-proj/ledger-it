@@ -1,2 +1,2 @@
-// Пакет settings — агрегат Settings с типизированными геттерами.
+// Package settings — агрегат Settings с типизированными геттерами.
 package settings

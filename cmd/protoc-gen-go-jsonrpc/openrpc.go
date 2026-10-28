@@ -140,19 +140,22 @@ func scalarSchema(f protoreflect.FieldDescriptor) orSchema {
 	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
 		return orSchema{Type: "integer", Format: "uint32"}
 	case protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind:
-		return orSchema{Type: "string", Format: "int64"}
+		return orSchema{Type: typeString, Format: "int64"}
 	case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
-		return orSchema{Type: "string", Format: "uint64"}
+		return orSchema{Type: typeString, Format: "uint64"}
 	case protoreflect.FloatKind, protoreflect.DoubleKind:
 		return orSchema{Type: "number"}
 	case protoreflect.BytesKind:
-		return orSchema{Type: "string", Format: "byte"}
+		return orSchema{Type: typeString, Format: "byte"}
 	case protoreflect.MessageKind, protoreflect.GroupKind:
 		return orSchema{Ref: ref(f.Message())}
 	}
-	return orSchema{Type: "string"} // string, enum
+	return orSchema{Type: typeString} // string, enum
 }
 
 func oneLine(c protogen.Comments) string {
 	return strings.Join(strings.Fields(string(c)), " ")
 }
+
+// typeString — тип JSON Schema «строка».
+const typeString = "string"

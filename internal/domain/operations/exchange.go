@@ -15,7 +15,7 @@ type ExchangeInput struct {
 	FeeAcc     Account         // ID 0 = bank_fee_expense
 }
 
-// Exchange: from −from_amount / себест. (база: = qty); to +to_amount (база: qty, иначе перенос стоимости from);
+// Exchange — from −from_amount / себест. (база: = qty); to +to_amount (база: qty, иначе перенос стоимости from);
 // комиссия — отдельное списание с from в расход. Разница оценки — fx_gain / fx_loss.
 func Exchange(env Env, in ExchangeInput) (ledger.Draft, error) {
 	if err := roleIn("from_account_id", in.From, moneyRoles...); err != nil {
@@ -50,11 +50,13 @@ func Exchange(env Env, in ExchangeInput) (ledger.Draft, error) {
 		b.carry(in.To.ID, in.ToAmount, n)
 	}
 	if in.Fee > 0 {
-		fee, err := env.override("fee_account_id", in.FeeAcc, shared.SysBankFeeExpense, shared.TypeExpense)
+		var fee shared.AccountID
+		fee, err = env.override("fee_account_id", in.FeeAcc, shared.SysBankFeeExpense, shared.TypeExpense)
 		if err != nil {
 			return ledger.Draft{}, err
 		}
-		nf, err := b.out(in.From.ID, in.Fee)
+		var nf shared.LineNo
+		nf, err = b.out(in.From.ID, in.Fee)
 		if err != nil {
 			return ledger.Draft{}, err
 		}

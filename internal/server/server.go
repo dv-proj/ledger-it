@@ -1,11 +1,11 @@
-// Пакет server собирает http.Handler (JSON-RPC + healthz); общий для ledgerd и десктопа.
+// Package server собирает http.Handler (JSON-RPC + healthz); общий для ledgerd и десктопа.
 package server
 
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
-	"github.com/dv-proj/ledger-it/internal/version"
 	"io"
 	"log/slog"
 	"net/http"
@@ -20,6 +20,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/infra/export/osfs"
 	"github.com/dv-proj/ledger-it/internal/infra/sqlite"
 	"github.com/dv-proj/ledger-it/internal/platform/jsonrpc"
+	"github.com/dv-proj/ledger-it/internal/version"
 )
 
 // Config — параметры сборки сервера.
@@ -58,7 +59,7 @@ func New(cfg Config) (http.Handler, io.Closer, error) {
 	db, closeDB := cfg.DB, func() error { return nil }
 	if db == nil {
 		if cfg.DBPath == "" {
-			return nil, nil, fmt.Errorf("server: DBPath or DB is required")
+			return nil, nil, errors.New("server: DBPath or DB is required")
 		}
 		var err error
 		if db, err = sqlite.Open(context.Background(), cfg.DBPath, sqlite.WithWAL(cfg.WAL)); err != nil {

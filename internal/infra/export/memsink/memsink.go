@@ -1,4 +1,4 @@
-// Пакет memsink — export.Sink в памяти для тестов и e2e: буфер на каждый path, учёт Commit и Abort.
+// Package memsink — export.Sink в памяти для тестов и e2e: буфер на каждый path, учёт Commit и Abort.
 package memsink
 
 import (

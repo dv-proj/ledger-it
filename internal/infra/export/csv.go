@@ -40,11 +40,33 @@ func (c *CSV) Write(ctx context.Context, w io.Writer, src dx.Source) error {
 	}
 	ix := newDictIndex(dicts, info)
 
+	cw := csv.NewWriter(w)
+	cw.Comma, cw.UseCRLF = ';', true
+	if err = c.writeHead(w, cw, info); err != nil {
+		return err
+	}
+
+	row := make([]string, len(Columns))
+	for t, terr := range src.Transactions(ctx) {
+		if terr != nil {
+			return terr
+		}
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		if err = writeTxn(cw, row, t, ix); err != nil {
+			return err
+		}
+	}
+	cw.Flush()
+	return cw.Error()
+}
+
+// writeHead пишет BOM, блок сведений и строку заголовков.
+func (c *CSV) writeHead(w io.Writer, cw *csv.Writer, info dx.Info) error {
 	if _, err := io.WriteString(w, bom); err != nil {
 		return err
 	}
-	cw := csv.NewWriter(w)
-	cw.Comma, cw.UseCRLF = ';', true
 	for _, kv := range infoPairs(info) {
 		if err := cw.Write([]string{"# " + kv[0], kv[1]}); err != nil {
 			return err
@@ -57,33 +79,21 @@ func (c *CSV) Write(ctx context.Context, w io.Writer, src dx.Source) error {
 	if _, err := io.WriteString(w, "\r\n"); err != nil { // пустая строка отделяет блок сведений от заголовков
 		return err
 	}
-	if err := cw.Write(c.tr.Header()); err != nil {
-		return err
-	}
+	return cw.Write(c.tr.Header())
+}
 
-	row := make([]string, len(Columns))
-	for t, err := range src.Transactions(ctx) {
-		if err != nil {
+// writeTxn пишет строки одной операции (строка на проводку, либо одна без проводок).
+func writeTxn(cw *csv.Writer, row []string, t dx.Transaction, ix *dictIndex) error {
+	fillOperation(row, t, ix)
+	if t.IsDraft || len(t.Postings) == 0 {
+		clear(row[PostingFrom:])
+		if err := cw.Write(row); err != nil {
 			return err
 		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		fillOperation(row, t, ix)
-		if t.IsDraft || len(t.Postings) == 0 {
-			clear(row[PostingFrom:])
-			if err := cw.Write(row); err != nil {
-				return err
-			}
-		}
-		for _, p := range t.Postings {
-			fillPosting(row, p, ix)
-			if err := cw.Write(row); err != nil {
-				return err
-			}
-		}
-		cw.Flush()
-		if err := cw.Error(); err != nil {
+	}
+	for _, p := range t.Postings {
+		fillPosting(row, p, ix)
+		if err := cw.Write(row); err != nil {
 			return err
 		}
 	}
@@ -98,8 +108,8 @@ func infoPairs(i dx.Info) [][2]string {
 		{"schema_version", strconv.Itoa(i.SchemaVersion)},
 		{"export_format_version", strconv.Itoa(i.FormatVersion)},
 		{"exported_at", dx.DateTimeString(i.ExportedAt)},
-		{"date_from", dx.DateString(i.DateFrom)},
-		{"date_to", dx.DateString(i.DateTo)},
+		{colDateFrom, dx.DateString(i.DateFrom)},
+		{colDateTo, dx.DateString(i.DateTo)},
 		{"language", string(i.Language)},
 		{"base_commodity_code", string(i.BaseCommodityCode)},
 	}

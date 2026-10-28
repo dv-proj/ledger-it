@@ -85,19 +85,13 @@ func RevalueAll(env Env, h Header, items []RevalueItem) (ledger.Draft, []shared.
 	var warns []shared.Warning
 	totals := map[shared.SystemAccountCode]shared.Amount{}
 	for _, it := range items {
-		if err := checkRevaluable(env, it.Account); err != nil {
-			return ledger.Draft{}, nil, err
-		}
-		if it.NewValue == nil && it.Balance.Qty == 0 {
-			continue
-		}
-		if it.NewValue == nil && it.Price == nil {
-			warns = append(warns, NoPriceWarning(it.Account.ID))
-			continue
-		}
-		delta, err := it.delta()
+		delta, warn, err := revalueDelta(env, it)
 		if err != nil {
 			return ledger.Draft{}, nil, err
+		}
+		if warn != nil {
+			warns = append(warns, *warn)
+			continue
 		}
 		if delta == 0 {
 			continue
@@ -115,6 +109,30 @@ func RevalueAll(env Env, h Header, items []RevalueItem) (ledger.Draft, []shared.
 	if len(d.Lines) == 0 {
 		return d, append(warns, WarnNothingToRevalue), nil
 	}
+	if err := appendRevalueResults(env, &d, totals); err != nil {
+		return ledger.Draft{}, nil, err
+	}
+	return d, warns, nil
+}
+
+// revalueDelta — Δ переоценки элемента; delta = 0 без предупреждения — элемент пропускается, warn — нет цены.
+func revalueDelta(env Env, it RevalueItem) (delta shared.Amount, warn *shared.Warning, err error) {
+	if err = checkRevaluable(env, it.Account); err != nil {
+		return 0, nil, err
+	}
+	if it.NewValue == nil && it.Balance.Qty == 0 {
+		return 0, nil, nil
+	}
+	if it.NewValue == nil && it.Price == nil {
+		w := NoPriceWarning(it.Account.ID)
+		return 0, &w, nil
+	}
+	delta, err = it.delta()
+	return delta, nil, err
+}
+
+// appendRevalueResults добавляет строки результата переоценки на системные счета по итогам totals.
+func appendRevalueResults(env Env, d *ledger.Draft, totals map[shared.SystemAccountCode]shared.Amount) error {
 	for _, code := range []shared.SystemAccountCode{shared.SysFxGain, shared.SysFxLoss, shared.SysRevaluationGain, shared.SysRevaluationLoss} {
 		t, ok := totals[code]
 		if !ok {
@@ -122,13 +140,13 @@ func RevalueAll(env Env, h Header, items []RevalueItem) (ledger.Draft, []shared.
 		}
 		id, err := env.System(code)
 		if err != nil {
-			return ledger.Draft{}, nil, err
+			return err
 		}
 		q, err := t.Neg()
 		if err != nil {
-			return ledger.Draft{}, nil, err
+			return err
 		}
 		d.Lines = append(d.Lines, ledger.Line{AccountID: id, Qty: shared.Quantity(q)})
 	}
-	return d, warns, nil
+	return nil
 }

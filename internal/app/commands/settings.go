@@ -30,12 +30,12 @@ func (s *Settings) Set(ctx context.Context, key shared.SettingKey, value shared.
 			return err
 		}
 		if key == shared.SettingAccountSeparator {
-			ps, err := r.Purposes().List(ctx)
-			if err != nil {
-				return err
+			ps, lerr := r.Purposes().List(ctx)
+			if lerr != nil {
+				return lerr
 			}
 			for _, p := range ps {
-				if err := p.CheckSeparator(st.Separator()); err != nil {
+				if err = p.CheckSeparator(st.Separator()); err != nil {
 					return err
 				}
 			}
@@ -63,10 +63,10 @@ func (s *Settings) SetAccountTemplates(ctx context.Context, c SetTemplatesCmd) (
 		if err != nil {
 			return err
 		}
-		if err := p.SetTemplates(c.Patch, st.Separator()); err != nil {
+		if err = p.SetTemplates(c.Patch, st.Separator()); err != nil {
 			return err
 		}
-		if err := r.Purposes().Save(ctx, p, s.clock.Now()); err != nil {
+		if err = r.Purposes().Save(ctx, p, s.clock.Now()); err != nil {
 			return err
 		}
 		res = p

@@ -1,4 +1,4 @@
-// Пакет ledger — агрегат Transaction с проводками, оценка (Valuation) и PostingService.
+// Package ledger — агрегат Transaction с проводками, оценка (Valuation) и PostingService.
 package ledger
 
 import (

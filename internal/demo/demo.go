@@ -1,4 +1,4 @@
-// Пакет demo — построитель тестовой БД по сценарию internal/demo через JSON-RPC клиенты.
+// Package demo — построитель тестовой БД по сценарию internal/demo через JSON-RPC клиенты.
 package demo
 
 import (
@@ -61,9 +61,10 @@ type dates struct {
 // previousMonth возвращает даты сценария в месяце, предшествующем месяцу now.
 func previousMonth(now time.Time) dates {
 	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -1, 0)
-	ym := int32(first.Year()*10000) + int32(first.Month())*100
+	ym := int32(first.Year()*10000) + int32(first.Month())*100 //nolint:gosec // YYYYMM00 помещается в int32
+	lastDay := int32(first.AddDate(0, 1, -1).Day())            //nolint:gosec // день месяца
 	return dates{d1: ym + 1, d2: ym + 2, d5: ym + 5, d20: ym + 20, d25: ym + 25, d26: ym + 26,
-		last: ym + int32(first.AddDate(0, 1, -1).Day()), month: first.Format("2006-01")}
+		last: ym + lastDay, month: first.Format("2006-01")}
 }
 
 // Build выполняет сценарий internal/demo на пустой БД: Init → справочники → счета → операции 1–9. Все данные и описания
@@ -143,7 +144,8 @@ func (b *builder) counterparty(code string, n named, kindID int64) int64 {
 	if b.err != nil {
 		return 0
 	}
-	cp, err := b.c.Dictionary.CreateCounterparty(b.ctx, &ledgerv1.CreateCounterpartyRequest{Code: code, Name: n.Name, KindId: kindID, Note: n.Note})
+	cp, err := b.c.Dictionary.CreateCounterparty(b.ctx, &ledgerv1.CreateCounterpartyRequest{Code: code, Name: n.Name, KindId: kindID,
+		Note: n.Note})
 	b.fail("counterparty "+code, err)
 	if err != nil {
 		return 0
@@ -175,7 +177,7 @@ func (b *builder) txn(step string, r *ledgerv1.TransactionResponse, err error) {
 
 func (b *builder) run() {
 	c, ctx := b.c, b.ctx
-	_, err := c.System.Init(ctx, &ledgerv1.InitRequest{BaseCode: "RUB", BaseName: b.t.BaseName, BaseUnit: b.t.BaseUnit, BaseScale: 2,
+	_, err := c.System.Init(ctx, &ledgerv1.InitRequest{BaseCode: baseCode, BaseName: b.t.BaseName, BaseUnit: b.t.BaseUnit, BaseScale: 2,
 		CreateDefaultChart: true, Language: b.lang})
 	b.fail("init", err)
 	if b.err != nil {
@@ -216,16 +218,19 @@ func (b *builder) operations() {
 		return &ledgerv1.OpBase{Date: d, CounterpartyId: cp, Description: o.Desc, LineMemos: o.Memos}
 	}
 
-	r, err := c.Operation.OpeningBalance(ctx, &ledgerv1.OpeningBalanceRequest{Op: base(b.d.d1, 0, t.Opening1), AccountId: i.Card, Qty: 5_000_000})
+	r, err := c.Operation.OpeningBalance(ctx, &ledgerv1.OpeningBalanceRequest{Op: base(b.d.d1, 0, t.Opening1), AccountId: i.Card,
+		Qty: 5_000_000})
 	b.txn("1 opening card", r, err)
-	r, err = c.Operation.OpeningBalance(ctx, &ledgerv1.OpeningBalanceRequest{Op: base(b.d.d1, 0, t.Opening2), AccountId: i.Car, Qty: -50_000_000})
+	r, err = c.Operation.OpeningBalance(ctx, &ledgerv1.OpeningBalanceRequest{Op: base(b.d.d1, 0, t.Opening2), AccountId: i.Car,
+		Qty: -50_000_000})
 	b.txn("1 opening car", r, err)
 	r, err = c.Operation.Salary(ctx, &ledgerv1.SalaryRequest{Op: base(b.d.d1, i.Employer, t.Salary), ToAccountId: i.Card, Amount: 15_000_000})
 	b.txn("2 salary", r, err)
 	r, err = c.Operation.Exchange(ctx, &ledgerv1.ExchangeRequest{Op: base(b.d.d2, 0, t.Exchange), FromAccountId: i.Card, FromAmount: 950_000,
 		ToAccountId: i.CashUSD, ToAmount: 10_000})
 	b.txn("3 exchange", r, err)
-	r, err = c.Operation.Purchase(ctx, &ledgerv1.PurchaseRequest{Op: base(b.d.d5, i.Pyaterochka, t.Purchase), PayAccountId: i.Card, PayAmount: 150_000,
+	r, err = c.Operation.Purchase(ctx, &ledgerv1.PurchaseRequest{Op: base(b.d.d5, i.Pyaterochka, t.Purchase), PayAccountId: i.Card,
+		PayAmount: 150_000,
 		Lines: []*ledgerv1.PurchaseLine{
 			{CommodityId: i.Coffee, Qty: 1000, WarehouseId: i.Home, Amount: 120_000, Memo: t.PurchaseCoffee},
 			{CommodityId: i.Milk, Qty: 2, WarehouseId: i.Home, Amount: 30_000, ConsumeImmediately: true, Memo: t.PurchaseMilk},
@@ -234,8 +239,9 @@ func (b *builder) operations() {
 	r, err = c.Operation.Consume(ctx, &ledgerv1.ConsumeRequest{Op: base(b.d.d20, 0, t.Consume),
 		Lines: []*ledgerv1.ConsumeLine{{WarehouseId: i.Home, CommodityId: i.Coffee, Qty: 250, Memo: t.ConsumeCoffee}}})
 	b.txn("5 consume", r, err)
-	r, err = c.Operation.LoanPayment(ctx, &ledgerv1.LoanPaymentRequest{Op: base(b.d.d25, i.Sber, t.Loan), LoanAccountId: i.Car, FromAccountId: i.Card,
-		Principal: 2_000_000, Interest: 1_500_000})
+	r, err = c.Operation.LoanPayment(ctx, &ledgerv1.LoanPaymentRequest{Op: base(b.d.d25, i.Sber, t.Loan), LoanAccountId: i.Car,
+		FromAccountId: i.Card,
+		Principal:     2_000_000, Interest: 1_500_000})
 	b.txn("6 loan payment", r, err)
 	r, err = c.Operation.DebtGive(ctx, &ledgerv1.DebtRequest{Op: base(b.d.d26, i.Ivan, t.Debt), MoneyAccountId: i.Card, Amount: 500_000})
 	b.txn("7 debt give", r, err)
@@ -246,7 +252,8 @@ func (b *builder) operations() {
 	if b.err != nil {
 		return
 	}
-	_, err = c.Price.Set(ctx, &ledgerv1.SetPriceRequest{CommodityId: i.USD, Date: b.d.last, Qty: 100, Value: 9_600, Source: fmt.Sprintf(t.PriceSource, b.d.month)})
+	_, err = c.Price.Set(ctx, &ledgerv1.SetPriceRequest{CommodityId: i.USD, Date: b.d.last, Qty: 100, Value: 9_600,
+		Source: fmt.Sprintf(t.PriceSource, b.d.month)})
 	b.fail("8 price", err)
 	if b.err != nil {
 		return
@@ -256,7 +263,8 @@ func (b *builder) operations() {
 	if b.err != nil {
 		return
 	}
-	p, err := c.Period.Create(ctx, &ledgerv1.CreatePeriodRequest{DateFrom: b.d.d1, DateTo: b.d.last, Note: fmt.Sprintf(t.PeriodNote, b.d.month)})
+	p, err := c.Period.Create(ctx, &ledgerv1.CreatePeriodRequest{DateFrom: b.d.d1, DateTo: b.d.last, Note: fmt.Sprintf(t.PeriodNote,
+		b.d.month)})
 	b.fail("9 period", err)
 	if b.err != nil {
 		return

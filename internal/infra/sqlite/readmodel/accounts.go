@@ -58,11 +58,13 @@ func ScanAccount(sc Scanner, extra ...any) (*chart.Account, error) {
 		return nil, err
 	}
 	s = chart.Snapshot{
+		//nolint:gosec // значение ограничено схемой БД
 		ID: shared.AccountID(id), ParentID: shared.AccountID(parent), Set: shared.NestedSet{Left: lft, Right: rgt, Depth: depth},
 		Code: shared.Code(code), FullCode: shared.FullCode(full), Name: shared.Name(name),
 		Type: shared.AccountType(typ), Role: shared.AccountRole(role), IsGroup: group == 1,
 		CommodityID: shared.CommodityID(commodity), CounterpartyID: shared.CounterpartyID(cp), WarehouseID: shared.WarehouseID(wh),
 		PurposeKind: shared.PurposeKind(pk), PurposeID: shared.PurposeID(pid), IsAuto: auto == 1,
+		//nolint:gosec // значение ограничено схемой БД
 		AutoCode: shared.Code(ac), AutoName: shared.Name(an), OpenedOn: shared.Date(open), ClosedOn: shared.Date(closed),
 		BalanceQty: shared.Quantity(qty), BalanceValue: shared.Amount(val), Note: shared.Note(note),
 		CreatedAt: shared.DateTime(created), UpdatedAt: shared.DateTime(updated),
@@ -107,9 +109,9 @@ func (r Accounts) Tree(ctx context.Context, root shared.AccountID, maxDepth int)
 	var res []app.TreeRow
 	for rows.Next() {
 		var qty, val, ncm int64
-		a, err := ScanAccount(rows, &qty, &val, &ncm)
-		if err != nil {
-			return nil, err
+		a, serr := ScanAccount(rows, &qty, &val, &ncm)
+		if serr != nil {
+			return nil, serr
 		}
 		res = append(res, app.TreeRow{Account: a.Snapshot(), Qty: shared.Quantity(qty), QtyDefined: ncm <= 1, Value: shared.Amount(val)})
 	}

@@ -58,8 +58,9 @@ func (e *Export) Export(ctx context.Context, req *ledgerv1.ExportRequest) (*ledg
 }
 
 func exportInfoMsg(i export.Info) *ledgerv1.ExportInfo {
-	return &ledgerv1.ExportInfo{AppVersion: i.AppVersion, SchemaVersion: int32(i.SchemaVersion),
-		ExportFormatVersion: int32(i.FormatVersion), ExportedAt: int64(i.ExportedAt), DateFrom: int32(i.DateFrom),
+	return &ledgerv1.ExportInfo{AppVersion: i.AppVersion, SchemaVersion: int32(i.SchemaVersion), //nolint:gosec // версии малы
+		ExportFormatVersion: int32(i.FormatVersion), //nolint:gosec // версии малы
+		ExportedAt:          int64(i.ExportedAt), DateFrom: int32(i.DateFrom),
 		DateTo: int32(i.DateTo), Language: string(i.Language), BaseCommodityId: int64(i.BaseCommodityID),
 		BaseCommodityCode: string(i.BaseCommodityCode)}
 }

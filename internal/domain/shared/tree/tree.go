@@ -96,6 +96,16 @@ func Check[K comparable](nodes []Node[K]) []Violation[K] {
 	add := func(id K, format string, args ...any) {
 		res = append(res, Violation[K]{id, fmt.Sprintf(format, args...)})
 	}
+	byID := checkBounds(nodes, add)
+	children := checkParents(nodes, byID, add)
+	checkSiblings(children, add)
+	return res
+}
+
+type addViolation[K comparable] func(id K, format string, args ...any)
+
+// checkBounds проверяет границы lft/rgt (диапазон, порядок, повторы) и возвращает узлы по id.
+func checkBounds[K comparable](nodes []Node[K], add addViolation[K]) map[K]Node[K] {
 	byID := make(map[K]Node[K], len(nodes))
 	seen := make(map[int64]K, 2*len(nodes))
 	for _, n := range nodes {
@@ -112,17 +122,23 @@ func Check[K comparable](nodes []Node[K]) []Violation[K] {
 			seen[v] = n.ID
 		}
 	}
+	return byID
+}
+
+// checkParents проверяет вложенность и глубину относительно родителя и группирует детей по родителю.
+func checkParents[K comparable](nodes []Node[K], byID map[K]Node[K], add addViolation[K]) map[K][]Node[K] {
 	var zero K
 	children := map[K][]Node[K]{}
 	for _, n := range nodes {
-		if n.Parent == zero {
+		switch p, ok := byID[n.Parent]; {
+		case n.Parent == zero:
 			if n.Set.Depth != 0 {
 				add(n.ID, "root depth %d != 0", n.Set.Depth)
 			}
-		} else if p, ok := byID[n.Parent]; !ok {
+		case !ok:
 			add(n.ID, "parent %v is missing", n.Parent)
-		} else {
-			if !(p.Set.Left < n.Set.Left && n.Set.Right < p.Set.Right) {
+		default:
+			if p.Set.Left >= n.Set.Left || n.Set.Right >= p.Set.Right {
 				add(n.ID, "not nested in parent %v", n.Parent)
 			}
 			if n.Set.Depth != p.Set.Depth+1 {
@@ -131,6 +147,11 @@ func Check[K comparable](nodes []Node[K]) []Violation[K] {
 		}
 		children[n.Parent] = append(children[n.Parent], n)
 	}
+	return children
+}
+
+// checkSiblings проверяет порядок братьев по коду и отсутствие пересечений.
+func checkSiblings[K comparable](children map[K][]Node[K], add addViolation[K]) {
 	for parent, kids := range children {
 		slices.SortFunc(kids, func(a, b Node[K]) int { return int(a.Set.Left - b.Set.Left) })
 		for i := 1; i < len(kids); i++ {
@@ -142,7 +163,6 @@ func Check[K comparable](nodes []Node[K]) []Violation[K] {
 			}
 		}
 	}
-	return res
 }
 
 // Rebuild пересчитывает lft/rgt/depth по parent и порядку кодов (лес: корни по коду подряд, нумерация с 1).

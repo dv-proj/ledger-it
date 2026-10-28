@@ -1,2 +1,2 @@
-// Пакет queries — сценарии чтения и отчёты (read-модели).
+// Package queries — сценарии чтения и отчёты (read-модели).
 package queries

@@ -111,54 +111,70 @@ func (s *Settings) IsInitialized() bool {
 
 // normalize проверяет значение по типу и возвращает каноническую запись.
 func normalize(k shared.SettingKey, t shared.SettingValueType, v shared.SettingValue) (shared.SettingValue, error) {
-	bad := func(msg string) error { return shared.Validation("value", msg) }
 	switch t {
 	case shared.ValueString:
 		if (k == shared.SettingDateFormat && !ValidDateFormat(string(v))) ||
 			(k == shared.SettingTimeFormat && !ValidTimeFormat(string(v))) {
-			return "", bad("invalid format pattern")
+			return "", badValue("invalid format pattern")
 		}
 		return v, nil
 	case shared.ValueChar:
-		if k == shared.SettingAccountSeparator {
-			sep, err := shared.NewSeparator(string(v))
-			return shared.SettingValue(sep), err
-		}
-		if len([]rune(string(v))) != 1 {
-			return "", bad("value must be exactly one character")
-		}
-		return v, nil
+		return normalizeChar(k, v)
 	case shared.ValueInt, shared.ValueRefCommodity:
 		n, err := strconv.ParseInt(string(v), 10, 64)
 		if err != nil || (t == shared.ValueRefCommodity && n <= 0) {
-			return "", bad("value must be an integer")
+			return "", badValue("value must be an integer")
 		}
 		return shared.SettingValue(strconv.FormatInt(n, 10)), nil
 	case shared.ValueBool:
 		if v != "true" && v != "false" {
-			return "", bad(`value must be "true" or "false"`)
+			return "", badValue(`value must be "true" or "false"`)
 		}
 		return v, nil
 	case shared.ValueDate:
-		n, err := strconv.ParseInt(string(v), 10, 32)
-		if err == nil {
-			_, err = shared.ParseDate(int32(n))
-		}
-		if err != nil {
-			return "", bad("value must be a date YYYYMMDD")
-		}
-		return v, nil
+		return normalizeDate(v)
 	case shared.ValueDateTime:
-		n, err := strconv.ParseInt(string(v), 10, 64)
-		if err == nil {
-			_, err = shared.ParseDateTime(n)
-		}
-		if err != nil {
-			return "", bad("value must be a datetime YYYYMMDDhhmmss")
-		}
-		return v, nil
+		return normalizeDateTime(v)
 	}
-	return "", bad("unsupported value type " + string(t))
+	return "", badValue("unsupported value type " + string(t))
+}
+
+func badValue(msg string) error { return shared.Validation("value", msg) }
+
+// normalizeDate проверяет значение типа date (YYYYMMDD).
+func normalizeDate(v shared.SettingValue) (shared.SettingValue, error) {
+	n, err := strconv.ParseInt(string(v), 10, 32)
+	if err == nil {
+		_, err = shared.ParseDate(int32(n))
+	}
+	if err != nil {
+		return "", badValue("value must be a date YYYYMMDD")
+	}
+	return v, nil
+}
+
+// normalizeDateTime проверяет значение типа datetime (YYYYMMDDhhmmss).
+func normalizeDateTime(v shared.SettingValue) (shared.SettingValue, error) {
+	n, err := strconv.ParseInt(string(v), 10, 64)
+	if err == nil {
+		_, err = shared.ParseDateTime(n)
+	}
+	if err != nil {
+		return "", badValue("value must be a datetime YYYYMMDDhhmmss")
+	}
+	return v, nil
+}
+
+// normalizeChar проверяет значение типа char (для разделителя счетов — по правилам разделителя).
+func normalizeChar(k shared.SettingKey, v shared.SettingValue) (shared.SettingValue, error) {
+	if k == shared.SettingAccountSeparator {
+		sep, err := shared.NewSeparator(string(v))
+		return shared.SettingValue(sep), err
+	}
+	if len([]rune(string(v))) != 1 {
+		return "", badValue("value must be exactly one character")
+	}
+	return v, nil
 }
 
 func (s *Settings) set(k shared.SettingKey, v shared.SettingValue, internal bool) (Entry, error) {

@@ -59,7 +59,7 @@ func debtAccount(ctx context.Context, r app.Repositories, o *Operations, role sh
 func marketValue(ctx context.Context, r app.Repositories, env operations.Env, a operations.Account, d shared.Date,
 	qty shared.Quantity) (*shared.Amount, error) {
 	if env.IsBase(a) {
-		return nil, nil
+		return nil, nil //nolint:nilnil // nil — «оценка не нужна»
 	}
 	p, err := r.Prices().Latest(ctx, a.CommodityID, d)
 	if err != nil {
@@ -71,7 +71,8 @@ func marketValue(ctx context.Context, r app.Repositories, env operations.Env, a 
 
 // limitDebt не даёт уменьшить долг в базовой валюте больше остатка (для иностранных валют это делает движок:
 // INSUFFICIENT_QTY по средней себестоимости).
-func limitDebt(ctx context.Context, r app.Repositories, env operations.Env, a operations.Account, d shared.Date, amount shared.Quantity) error {
+func limitDebt(ctx context.Context, r app.Repositories, env operations.Env, a operations.Account, d shared.Date,
+	amount shared.Quantity) error {
 	if !env.IsBase(a) || amount <= 0 || (a.Role != shared.RoleReceivable && a.Role != shared.RolePayable && a.Role != shared.RoleLoan) {
 		return nil
 	}
@@ -166,7 +167,8 @@ func (o *Operations) Transfer(ctx context.Context, c TransferCmd) (ledger.Result
 		if err != nil {
 			return result(ledger.Draft{}, err)
 		}
-		return result(operations.Transfer(env, operations.TransferInput{Header: c.Header, From: from, To: to, Amount: c.Amount, Fee: c.Fee, FeeAcc: fee}))
+		return result(operations.Transfer(env, operations.TransferInput{Header: c.Header, From: from, To: to, Amount: c.Amount, Fee: c.Fee,
+			FeeAcc: fee}))
 	})
 }
 
@@ -219,7 +221,7 @@ func (o *Operations) debt(ctx context.Context, c DebtCmd, role shared.AccountRol
 			return result(ledger.Draft{}, err)
 		}
 		if role == shared.RoleReceivable && op == shared.OperationDebtCollect || role == shared.RolePayable && op == shared.OperationDebtRepay {
-			if err := limitDebt(ctx, r, env, debt, c.Header.Date, c.Amount); err != nil {
+			if err = limitDebt(ctx, r, env, debt, c.Header.Date, c.Amount); err != nil {
 				return result(ledger.Draft{}, err)
 			}
 		}
@@ -261,7 +263,7 @@ func (o *Operations) DebtWriteOff(ctx context.Context, c DebtWriteOffCmd) (ledge
 		if err != nil {
 			return result(ledger.Draft{}, err)
 		}
-		if err := limitDebt(ctx, r, env, debt, c.Header.Date, c.Amount); err != nil {
+		if err = limitDebt(ctx, r, env, debt, c.Header.Date, c.Amount); err != nil {
 			return result(ledger.Draft{}, err)
 		}
 		res, err := optAccount(ctx, r, "result_account_id", c.Result)
@@ -354,7 +356,8 @@ func (o *Operations) LoanReceive(ctx context.Context, c LoanReceiveCmd) (ledger.
 		if err != nil {
 			return result(ledger.Draft{}, err)
 		}
-		return result(operations.LoanReceive(env, operations.LoanReceiveInput{Header: c.Header, Loan: loan, To: to, Amount: c.Amount, Fee: c.Fee, FeeAcc: fee}))
+		return result(operations.LoanReceive(env, operations.LoanReceiveInput{Header: c.Header, Loan: loan, To: to, Amount: c.Amount,
+			Fee: c.Fee, FeeAcc: fee}))
 	})
 }
 
@@ -376,7 +379,7 @@ func (o *Operations) LoanPayment(ctx context.Context, c LoanPaymentCmd) (ledger.
 		if err != nil {
 			return result(ledger.Draft{}, err)
 		}
-		if err := limitDebt(ctx, r, env, loan, c.Header.Date, c.Principal); err != nil {
+		if err = limitDebt(ctx, r, env, loan, c.Header.Date, c.Principal); err != nil {
 			return result(ledger.Draft{}, err)
 		}
 		ia, err := optAccount(ctx, r, "interest_account_id", c.InterestAccount)
@@ -410,6 +413,7 @@ func (o *Operations) LoanAccrueInterest(ctx context.Context, c LoanAccrueInteres
 		if err != nil {
 			return result(ledger.Draft{}, err)
 		}
-		return result(operations.LoanAccrueInterest(env, operations.LoanAccrueInterestInput{Header: c.Header, Loan: loan, Amount: c.Amount, Interest: ia}))
+		return result(operations.LoanAccrueInterest(env, operations.LoanAccrueInterestInput{Header: c.Header, Loan: loan, Amount: c.Amount,
+			Interest: ia}))
 	})
 }

@@ -14,7 +14,7 @@ type IncomeInput struct {
 	Value  *shared.Amount // nil = по правилам движка (рынок для валюты)
 }
 
-// Income: to +amount / оценка; income −value (перенос).
+// Income — to +amount / оценка; income −value (перенос).
 func Income(env Env, in IncomeInput) (ledger.Draft, error) {
 	if err := roleIn("to_account_id", in.To, moneyRoles...); err != nil {
 		return ledger.Draft{}, err

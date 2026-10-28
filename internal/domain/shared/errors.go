@@ -36,6 +36,11 @@ type Error struct {
 	Details map[string]any
 }
 
+// NewError создаёт ошибку с именем и сообщением.
+func NewError(name ErrorName, format string, args ...any) *Error {
+	return &Error{Name: name, Message: fmt.Sprintf(format, args...)}
+}
+
 func (e *Error) Error() string {
 	if e.Message == "" {
 		return string(e.Name)
@@ -69,11 +74,6 @@ var (
 	ErrTreeConflict      = &Error{Name: NameTreeConflict}
 	ErrExportWriteFailed = &Error{Name: NameExportWriteFailed}
 )
-
-// NewError создаёт ошибку с именем и сообщением.
-func NewError(name ErrorName, format string, args ...any) *Error {
-	return &Error{Name: name, Message: fmt.Sprintf(format, args...)}
-}
 
 // With возвращает копию ошибки с дополнительной подробностью.
 func (e *Error) With(key string, val any) *Error {

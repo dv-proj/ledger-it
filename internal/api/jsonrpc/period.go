@@ -68,7 +68,10 @@ func (s *Period) Generate(ctx context.Context, req *ledgerv1.GeneratePeriodsRequ
 func (s *Period) List(ctx context.Context, _ *ledgerv1.Empty) (*ledgerv1.ListPeriodsResponse, error) {
 	items, err := s.qry.List(ctx)
 	return call(items, err, func(is []queries.PeriodItem) *ledgerv1.ListPeriodsResponse {
-		return &ledgerv1.ListPeriodsResponse{Items: mapSlice(is, func(i queries.PeriodItem) *ledgerv1.Period { return periodMsg(i.Period, i.ClosingTxn) })}
+		return &ledgerv1.ListPeriodsResponse{Items: mapSlice(is, func(i queries.PeriodItem) *ledgerv1.Period {
+			return periodMsg(i.Period,
+				i.ClosingTxn)
+		})}
 	})
 }
 

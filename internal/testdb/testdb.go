@@ -1,4 +1,4 @@
-// Пакет testdb — общая тестовая БД для тестов: сценарий internal/demo строится один раз на процесс
+// Package testdb — общая тестовая БД для тестов: сценарий internal/demo строится один раз на процесс
 // в БД в памяти, каждому тесту достаётся своя независимая копия в памяти (файлов нет).
 package testdb
 
@@ -19,7 +19,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/server"
 )
 
-// Месяц сценария и «сегодня» тестов: предыдущий месяц от Today — октябрь 2026, период закрыт; следующий месяц открыт.
+// Today — «сегодня» тестов и месяц сценария: предыдущий месяц от Today — октябрь 2026, период закрыт; следующий месяц открыт.
 var Today = time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
 
 const (
@@ -53,7 +53,7 @@ func template(tb testing.TB, lang string) []byte {
 		tb.Fatal(err)
 	}
 	defer db.Close()
-	if err := demo.BuildDB(ctx, db, lang, Today); err != nil {
+	if err = demo.BuildDB(ctx, db, lang, Today); err != nil {
 		tb.Fatal(err)
 	}
 	b, err := sqlite.Serialize(ctx, db)
@@ -71,7 +71,7 @@ func DB(tb testing.TB, lang string) *sql.DB {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	tb.Cleanup(func() { db.Close() })
+	tb.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

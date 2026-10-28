@@ -53,8 +53,9 @@ func (s *Report) AccountLedger(ctx context.Context, req *ledgerv1.AccountLedgerR
 	}
 	l, err := s.qry.AccountLedger(ctx, f)
 	return call(l, err, func(l app.AccountLedger) *ledgerv1.AccountLedgerResponse {
-		return &ledgerv1.AccountLedgerResponse{AccountId: int64(l.AccountID), OpeningQty: int64(l.Opening.Qty), OpeningValue: int64(l.Opening.Value),
-			ClosingQty: int64(l.Closing.Qty), ClosingValue: int64(l.Closing.Value),
+		return &ledgerv1.AccountLedgerResponse{AccountId: int64(l.AccountID), OpeningQty: int64(l.Opening.Qty),
+			OpeningValue: int64(l.Opening.Value),
+			ClosingQty:   int64(l.Closing.Qty), ClosingValue: int64(l.Closing.Value),
 			Rows: mapSlice(l.Rows, func(r app.LedgerRow) *ledgerv1.LedgerRow {
 				return &ledgerv1.LedgerRow{TxnId: int64(r.TxnID), PostingId: int64(r.PostingID), LineNo: int32(r.LineNo), Date: int32(r.Date),
 					OperationType: string(r.OperationType), CounterpartyId: int64(r.CounterpartyID), Qty: int64(r.Qty), Value: int64(r.Value),

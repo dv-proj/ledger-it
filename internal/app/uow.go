@@ -1,10 +1,10 @@
-// Пакет app — слой приложения: сценарии, UnitOfWork, транзакционные границы.
+// Package app — слой приложения: сценарии, UnitOfWork, транзакционные границы.
 package app
 
 import (
 	"context"
-	"github.com/dv-proj/ledger-it/internal/datatext"
 
+	"github.com/dv-proj/ledger-it/internal/datatext"
 	"github.com/dv-proj/ledger-it/internal/domain/catalog"
 	"github.com/dv-proj/ledger-it/internal/domain/chart"
 	"github.com/dv-proj/ledger-it/internal/domain/export"
