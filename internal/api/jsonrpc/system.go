@@ -54,7 +54,7 @@ func (s *System) Init(ctx context.Context, req *ledgerv1.InitRequest) (*ledgerv1
 		Language:   shared.DataLanguage(req.GetLanguage()),
 		DateFormat: shared.SettingValue(req.GetDateFormat()), TimeFormat: shared.SettingValue(req.GetTimeFormat())}
 	if cmd.BaseName == "" {
-		return nil, mapErr(shared.Validation("base_name", "base_name is required"))
+		return nil, mapErr(shared.Validation("base_name", "base_name is required").Reason("REQUIRED"))
 	}
 	st, err := s.cmd.Init(ctx, cmd)
 	if err != nil {
