@@ -1,6 +1,20 @@
-# ledger-it
+# Legder It
 
-Home accounting desktop app (Go + SQLite + Wails/Vue).
+Заготовка десктопного приложения (Go + Wails v2 + Vue 3/TS) без прикладного функционала.
 
-- English: [README.en_en.md](README.en_en.md)
-- Русский: [README.ru_ru.md](README.ru_ru.md)
+Умеет:
+
+* запускать главное окно с меню «Файл»: «Открыть базу», «Создать базу», «Закрыть базу», «Язык» (RU_ru, EN_us), «Выход»;
+* запоминать между запусками файл БД, язык и размер/положение окна (`state.json` в `os.UserConfigDir()/ledger-it`);
+* показывать статусную строку (путь к файлу БД, дата).
+
+Создаваемая БД — пустой файл `*.ledger` без таблиц, триггеров и миграций.
+
+## Сборка
+
+```bash
+task install   # golangci-lint, wails, npm-зависимости
+task dev       # режим разработки
+task build     # сборка в build/bin
+task test      # тесты
+```

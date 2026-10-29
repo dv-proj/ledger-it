@@ -44,8 +44,7 @@ go.work.sum
 *.copy.*
 
 /*.md
-!README*.md
-!/PROJECT*.md
+!README.md
 !CLAUDE.md
 !AGENTS.md
 
@@ -60,11 +59,9 @@ tmp/
 /frontend/package.json.md5
 /frontend/dist/*
 !/frontend/dist/gitkeep
-# Инструменты (task install) и vendor-описания proto (task vendor-proto)
+# Инструменты (task install)
 /bin/
-/vendor-proto/
 
-# Файлы БД Legder It и SQLite WAL/shm-журналы
+# Файлы БД Legder It
 *.ledger
-*.ledger-*
 

@@ -1,5 +1,5 @@
 // Package appstate хранит состояние приложения между запусками:
-// геометрию окна, путь к последней открытой БД, размеры диалогов и ширины столбцов.
+// геометрию окна, язык интерфейса и путь к последней открытой БД.
 package appstate
 
 import (
@@ -31,27 +31,13 @@ func (w Window) HasGeometry() bool {
 	return w.Width > 0 && w.Height > 0
 }
 
-// Size — размер диалогового окна в CSS-пикселях.
-type Size struct {
-	Width  int `json:"width"`
-	Height int `json:"height"`
-}
-
 // State — сохраняемое состояние приложения.
 type State struct {
 	Window Window `json:"window"`
 	// Language — код языка интерфейса (internal/i18n); пусто — язык по умолчанию. Влияет только на интерфейс, не на данные БД.
 	Language string `json:"language,omitempty"`
-	// WAL — режим журнала WAL для открываемых БД; по умолчанию выключен. Свойство окружения (диск, синхронизация), не данных.
-	WAL bool `json:"wal,omitempty"`
 	// LastDB — путь к БД, открытой при закрытии приложения; пусто, если БД была закрыта.
 	LastDB string `json:"lastDb,omitempty"`
-	// ExportPath — полный путь последнего успешного экспорта; пусто — экспорта ещё не было.
-	ExportPath string `json:"exportPath,omitempty"`
-	// Dialogs — размеры диалогов, измененные пользователем, по имени диалога (BaseDialog name).
-	Dialogs map[string]Size `json:"dialogs,omitempty"`
-	// Columns — ширины столбцов таблиц, измененные пользователем: имя таблицы → ключ столбца → ширина в CSS-пикселях.
-	Columns map[string]map[string]int `json:"columns,omitempty"`
 }
 
 // DefaultPath возвращает путь к файлу состояния в пользовательском каталоге настроек.

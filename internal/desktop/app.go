@@ -1,17 +1,12 @@
-// Package desktop связывает Go-часть приложения с окном Wails (композиционный корень №2): жизненный цикл окна,
-// меню «Файл», открытие/закрытие БД и несколько методов, привязанных к JS, — только для действий ОС и окна
-// (файловые диалоги, состояние окна). Данные фронтенд получает исключительно через JSON-RPC: обработчик
-// internal/server обслуживает POST /rpc как AssetServer.Handler Wails.
+// Package desktop связывает Go-часть приложения с окном Wails: жизненный цикл окна, меню «Файл»,
+// выбор файла БД, сохранение параметров (БД, язык, окно) и методы, привязанные к JS.
 package desktop
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log/slog"
-	"net/http"
 	"path/filepath"
 	goruntime "runtime"
 	"sync"
@@ -24,7 +19,6 @@ import (
 
 	"github.com/dv-proj/ledger-it/internal/desktop/appstate"
 	"github.com/dv-proj/ledger-it/internal/i18n"
-	"github.com/dv-proj/ledger-it/internal/server"
 )
 
 const (
@@ -40,14 +34,6 @@ const (
 	// EventDBChanged отправляется фронтенду при открытии/закрытии БД, данные — DBStatus.
 	EventDBChanged = "db:changed"
 )
-
-// DemoBuilder создаёт тестовую БД по сценарию internal/demo на языке language в новом файле path (реализует internal/demo).
-type DemoBuilder func(ctx context.Context, path, language string) error
-
-// BuildDemo — построитель тестовой БД для пункта меню «Создать тестовую базу…».
-// TODO: подключить internal/demo.Build, когда пакет появится (main.go присваивает эту переменную);
-// пока nil, и пункт меню показывает сообщение «не реализовано».
-var BuildDemo DemoBuilder
 
 // DBStatus — состояние подключения к БД для фронтенда.
 type DBStatus struct {
@@ -65,8 +51,6 @@ type App struct {
 
 	mu      sync.Mutex
 	state   appstate.State
-	handler http.Handler // обработчик /rpc открытой БД; nil — БД не открыта
-	closer  io.Closer
 	status  DBStatus
 	restart bool // после закрытия окна запустить приложение заново (смена языка)
 }
@@ -132,7 +116,7 @@ func (a *App) options(assets fs.FS, icon []byte) *options.App {
 		WindowStartState: startState,
 		// Окно показывается в onDomReady, после восстановления положения.
 		StartHidden:   true,
-		AssetServer:   &assetserver.Options{Assets: assets, Handler: a.rpcHandler()},
+		AssetServer:   &assetserver.Options{Assets: assets},
 		Menu:          a.buildMenu(),
 		OnStartup:     a.onStartup,
 		OnDomReady:    a.onDomReady,
@@ -203,10 +187,6 @@ func (a *App) onShutdown(_ context.Context) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	if err := a.closeLocked(); err != nil {
-		slog.Error("close db", "err", err)
-	}
-
 	a.saveStateLocked()
 }
 
@@ -241,52 +221,30 @@ func (a *App) CreateDB() {
 		return
 	}
 
+	if err := createDBFile(path); err != nil {
+		a.showError("native.createError", err)
+
+		return
+	}
+
 	if err := a.open(path); err != nil {
 		a.showError("native.createError", err)
-	}
-}
-
-// CreateTestDB показывает диалог сохранения, строит в выбранном файле тестовую БД (BuildDemo) и открывает её.
-func (a *App) CreateTestDB() {
-	path := a.chooseNewPath(a.t("native.demoTitle"))
-	if path == "" {
-		return
-	}
-
-	if BuildDemo == nil {
-		a.showError("native.demoError", errors.New(a.t("native.demoNotImplemented")))
-
-		return
-	}
-
-	if err := BuildDemo(a.ctx, path, a.lang()); err != nil {
-		a.showError("native.demoError", err)
-
-		return
-	}
-
-	if err := a.open(path); err != nil {
-		a.showError("native.demoError", err)
 	}
 }
 
 // CloseDB закрывает текущую БД. Если БД не открыта, ничего не делает.
 func (a *App) CloseDB() {
 	a.mu.Lock()
-	if a.handler == nil {
+	if a.status.Path == "" {
 		a.mu.Unlock()
 
 		return
 	}
 
-	err := a.closeLocked()
+	a.status = DBStatus{}
 	a.state.LastDB = ""
 	a.saveStateLocked()
 	a.mu.Unlock()
-
-	if err != nil {
-		a.showError("native.closeError", err)
-	}
 
 	a.notify()
 }
@@ -306,83 +264,24 @@ func (a *App) chooseNewPath(title string) string {
 	return withDBExt(path)
 }
 
-// ChooseExportPath открывает диалог сохранения файла экспорта с именем по умолчанию defaultName и фильтром по
-// расширению ext (без точки); пустая строка — отказ. Каталог по умолчанию — каталог последнего экспорта, иначе документы.
-func (a *App) ChooseExportPath(defaultName, ext string) string {
-	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title:            a.t("native.exportTitle"),
-		DefaultDirectory: a.exportDir(),
-		DefaultFilename:  defaultName,
-		Filters:          a.exportFilters(ext),
-	})
-	if err != nil {
-		return ""
-	}
-
-	return path
-}
-
-// ChooseImportPath открывает диалог выбора json-файла для импорта; пустая строка — отказ.
-func (a *App) ChooseImportPath() string {
-	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title:            a.t("native.importTitle"),
-		DefaultDirectory: a.exportDir(),
-		Filters:          a.exportFilters("json"),
-	})
-	if err != nil {
-		return ""
-	}
-
-	return path
-}
-
-// DocumentsDir возвращает каталог документов пользователя (для пути экспорта по умолчанию).
-func (a *App) DocumentsDir() string {
-	return documentsDir()
-}
-
-// open открывает (или создаёт) БД и делает её текущей. Текущая закрывается только после успешного открытия новой.
+// open проверяет файл БД и делает его текущим.
 func (a *App) open(path string) error {
 	path, err := filepath.Abs(path)
 	if err != nil {
 		return fmt.Errorf("abs path: %w", err)
 	}
 
-	handler, closer, err := server.New(server.Config{DBPath: path, WAL: a.WAL(), UILanguage: a.Language()})
-	if err != nil {
+	if err = checkDBFile(path); err != nil {
 		return fmt.Errorf("open %s: %w", path, err)
 	}
 
 	a.mu.Lock()
-	if cerr := a.closeLocked(); cerr != nil {
-		slog.Error("close previous db", "err", cerr)
-	}
-
-	a.handler, a.closer = handler, closer
 	a.status = DBStatus{Path: path}
 	a.state.LastDB = path
 	a.saveStateLocked()
 	a.mu.Unlock()
 
 	a.notify()
-
-	return nil
-}
-
-func (a *App) closeLocked() error {
-	a.status = DBStatus{}
-	a.handler = nil
-
-	if a.closer == nil {
-		return nil
-	}
-
-	err := a.closer.Close()
-	a.closer = nil
-
-	if err != nil {
-		return fmt.Errorf("close db: %w", err)
-	}
 
 	return nil
 }

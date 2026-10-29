@@ -5,7 +5,7 @@ version: '3'
 vars:
   # На Ubuntu 24.04+ есть только webkit2gtk-4.1; тег безвреден на других ОС
   BUILD_TAGS: webkit2_41
-  # Инструменты проекта (buf, protoc-gen-go, golangci-lint, wails, protoc-gen-go-jsonrpc) ставятся сюда
+  # Локальные инструменты проекта
   LOCAL_BIN: '{{.TASKFILE_DIR}}/bin'
 
 env:
@@ -46,8 +46,6 @@ tasks:
     cmds:
       - task: install:lint
       - task: install:wails
-      - task: install:buf
-      - task: install:protoc-gen-go
       - task: install:frontend
 
 
@@ -65,20 +63,6 @@ tasks:
           CMD: wails
           INSTALL_CMD: go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
 
-  install:buf: ## Установка buf (компилятор и линтер proto) в ./bin
-    cmds:
-      - task: ensure
-        vars:
-          CMD: '{{.LOCAL_BIN}}/buf'
-          INSTALL_CMD: GOBIN={{.LOCAL_BIN}} go install github.com/bufbuild/buf/cmd/buf@v1.75.0
-
-  install:protoc-gen-go: ## Установка плагина protoc-gen-go в ./bin
-    cmds:
-      - task: ensure
-        vars:
-          CMD: '{{.LOCAL_BIN}}/protoc-gen-go'
-          INSTALL_CMD: GOBIN={{.LOCAL_BIN}} go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
-
   install:frontend: ## Установка npm-зависимостей фронтенда (только если есть frontend/package.json)
     cmds:
       - |
@@ -87,18 +71,6 @@ tasks:
         else
           echo "frontend/package.json не найден, пропускаю npm install"
         fi
-
-  gen:
-    desc: Генерация кода из api/proto (Go, описания сервисов JSON-RPC, OpenRPC, TS-типы фронтенда); результат коммитится
-    silent: true
-    cmds:
-      - |
-        go build -o {{.LOCAL_BIN}}/protoc-gen-go-jsonrpc ./cmd/protoc-gen-go-jsonrpc
-        {{.LOCAL_BIN}}/buf generate
-
-  lint:proto:
-    desc: Проверка proto-файлов линтером buf
-    cmd: '{{.LOCAL_BIN}}/buf lint'
 
   lint:
     desc: Проверка кода линтером golangci
@@ -125,19 +97,8 @@ tasks:
     cmd: 'wails build -platform windows/arm64'
 
   generate:
-    desc: Генерация JS-биндингов Go-методов в frontend/wailsjs (только для OS/окна, данные идут через JSON-RPC)
+    desc: Генерация JS-биндингов Go-методов в frontend/wailsjs
     cmd: 'wails generate module -tags {{.BUILD_TAGS}}'
-
-  run:server:
-    desc: Запуск headless JSON-RPC сервера (cmd/ledgerd) на 127.0.0.1:8080
-    cmd: 'go run ./cmd/ledgerd'
-
-  db:test:
-    desc: Создание тестовой БД tmp/test.ledger по сценарию internal/demo (старый файл удаляется)
-    cmds:
-      - mkdir -p tmp
-      - rm -f tmp/test.ledger tmp/test.ledger-*
-      - go run ./cmd/ledgerd -demo -db tmp/test.ledger
 
   test:
     desc: Запуск тестов
@@ -146,59 +107,3 @@ tasks:
   vet:
     desc: Статический анализ go vet
     cmd: 'go vet ./...'
-
-  # Краткие варианты для ИИ-агентов: в вывод попадают только ошибки и итог, чтобы не тратить контекст
-  test:q:
-    desc: Тесты с кратким выводом (только упавшие тесты и итог); аргументы go test — после --, по умолчанию ./...
-    silent: true
-    cmds:
-      - |
-        out=$(go test {{default "./..." .CLI_ARGS}} 2>&1) && rc=0 || rc=$?
-        printf '%s\n' "$out" | grep -Ev '^(ok |\?  |=== (RUN|PAUSE|CONT)|--- PASS|PASS$)' || true
-        echo "пакетов ok: $(printf '%s\n' "$out" | grep -c '^ok '), код выхода: $rc"
-        exit $rc
-
-  build:q:
-    desc: Сборка приложения с кратким выводом (только ошибки, предупреждения и итог)
-    silent: true
-    cmds:
-      - |
-        out=$(wails build -tags {{.BUILD_TAGS}} 2>&1) && rc=0 || rc=$?
-        printf '%s\n' "$out" | grep -iE 'error|warn|fail|panic' | grep -v 'error.go' | head -40 || true
-        echo "wails build, код выхода: $rc"
-        exit $rc
-
-  fe:check:q:
-    desc: Проверка типов и сборка фронтенда с кратким выводом (только ошибки и итог)
-    silent: true
-    dir: frontend
-    cmds:
-      - |
-        rc=0
-        out=$(npx vue-tsc --noEmit 2>&1) || rc=1
-        printf '%s\n' "$out" | head -60
-        out=$(npx vite build --logLevel error 2>&1) || rc=1
-        printf '%s\n' "$out" | grep -v '^$' | head -40 || true
-        echo "vue-tsc + vite build, код выхода: $rc"
-        exit $rc
-
-  check:q:
-    desc: Приёмка этапа одной командой (gen без diff, buf lint, build, vet, тесты) с кратким выводом; стоп на первой ошибке
-    silent: true
-    cmds:
-      - |
-        step() { name=$1; shift; out=$("$@" 2>&1) && return 0; echo "ОШИБКА на шаге «$name»:"; printf '%s\n' "$out" | head -40; exit 1; }
-        gendiff() { git diff -- gen frontend/src/api/gen | sha1sum; }
-        before=$(gendiff)
-        step gen task gen
-        [ "$before" = "$(gendiff)" ] || { echo "ОШИБКА: task gen изменил сгенерированный код — закоммитьте его вместе с .proto"; exit 1; }
-        step "buf lint" {{.LOCAL_BIN}}/buf lint
-        step build go build ./...
-        step vet go vet ./...
-        task test:q
-
-  lint:q:
-    desc: Проверка линтером с кратким выводом (без строк кода и статистики)
-    cmd: >-
-      golangci-lint run --config=.golangci.pipeline.yaml --build-tags={{.BUILD_TAGS}}
-      --output.text.print-issued-lines=false --output.text.colors=false --show-stats=false

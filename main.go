@@ -1,5 +1,4 @@
-// Команда ledger-it — десктопное приложение «Legder It» (Wails). Композиционный корень №2:
-// окно, меню и обработчик JSON-RPC находятся в internal/desktop.
+// Команда ledger-it — десктопное приложение «Legder It» (Wails). Окно и меню находятся в internal/desktop.
 package main
 
 import (
@@ -8,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/dv-proj/ledger-it/internal/demo"
 	"github.com/dv-proj/ledger-it/internal/desktop"
 )
 
@@ -33,6 +31,5 @@ func run() error {
 		return err //nolint:wrapcheck // ошибка встроенной ФС, контекст не нужен
 	}
 
-	desktop.BuildDemo = demo.BuildFile //nolint:reassign // внедрение построителя из composition root
-	return desktop.Run(dist, icon)     //nolint:wrapcheck // уже содержит контекст
+	return desktop.Run(dist, icon) //nolint:wrapcheck // уже содержит контекст
 }

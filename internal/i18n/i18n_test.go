@@ -26,8 +26,4 @@ func TestT(t *testing.T) {
 		t.Errorf("missing key = %q, want key itself", got)
 	}
 
-	got := i18n.T("EN_us", "about.version", "version", "1.0")
-	if want := "Version: 1.0"; got != want {
-		t.Errorf("params: got %q, want %q", got, want)
-	}
 }
