@@ -37,7 +37,7 @@ func RestorePurpose(s PurposeSnapshot) (*Purpose, error) {
 	p := &Purpose{kind: s.Kind, name: s.Name, refTable: s.RefTable, parentCode: s.ParentSystemCode, itemRole: s.ItemRole, itemType: s.ItemType}
 	var err error
 	if (s.GroupCode == nil) != (s.GroupName == nil) {
-		return nil, shared.Validation("group_code_template", "group templates must be set together")
+		return nil, shared.Validation("group_code_template", "group templates must be set together").Reason("GROUP_TEMPLATES_TOGETHER")
 	}
 	if s.GroupCode != nil {
 		p.groupCode, p.groupName = new(CodeTemplate), new(CodeTemplate)
@@ -86,7 +86,7 @@ func (p *Purpose) SetTemplates(patch TemplatesPatch, sep shared.Separator) error
 	next := *p
 	if patch.ClearGroup {
 		if patch.GroupCode != nil || patch.GroupName != nil {
-			return shared.Validation("clear_group_templates", "clear_group_templates conflicts with group templates")
+			return shared.Validation("clear_group_templates", "clear_group_templates conflicts with group templates").Reason("CLEAR_TEMPLATES_CONFLICT")
 		}
 		next.groupCode, next.groupName = nil, nil
 	}
@@ -94,7 +94,7 @@ func (p *Purpose) SetTemplates(patch TemplatesPatch, sep shared.Separator) error
 		return err
 	}
 	if (next.groupCode == nil) != (next.groupName == nil) {
-		return shared.Validation("group_name_template", "group code and name templates must be set together")
+		return shared.Validation("group_name_template", "group code and name templates must be set together").Reason("GROUP_TEMPLATES_TOGETHER")
 	}
 	if err := next.setItemTemplates(patch, sep); err != nil {
 		return err
@@ -151,7 +151,7 @@ func (p *Purpose) setItemTemplates(patch TemplatesPatch, sep shared.Separator) e
 			continue
 		}
 		if *f.src == "" {
-			return shared.Validation(f.field, "template must not be empty")
+			return shared.Validation(f.field, "template must not be empty").Reason("TEMPLATE_EMPTY")
 		}
 		t, err := parseTemplate(f.field, f.src, ScopeItem, sep)
 		if err != nil {
@@ -166,7 +166,7 @@ func (p *Purpose) setItemTemplates(patch TemplatesPatch, sep shared.Separator) e
 func (p *Purpose) CheckSeparator(sep shared.Separator) error {
 	for _, t := range []*CodeTemplate{p.groupCode, p.groupName, &p.itemCode, &p.itemName} {
 		if t != nil && t.HasSeparator(sep) {
-			return shared.InvalidSeparator("separator %q is used in a code template of %q", string(sep), string(p.kind))
+			return shared.InvalidSeparator("separator %q is used in a code template of %q", string(sep), string(p.kind)).Reason("SEPARATOR_IN_TEMPLATE").With("separator", string(sep))
 		}
 	}
 	return nil
@@ -222,7 +222,7 @@ func dataOf(obj Subject, cm *Subject) TemplateData {
 
 func subjectErr(err error, field string) error {
 	if shared.IsNotFound(err) {
-		return shared.Validation(field, "object not found")
+		return shared.Validation(field, "object not found").Reason("OBJECT_NOT_FOUND")
 	}
 	return err
 }
@@ -236,12 +236,12 @@ func ValidatePurpose(ctx context.Context, d Deps, a *Account) error {
 	p, err := d.Purposes.Get(ctx, a.purposeKind)
 	if err != nil {
 		if shared.IsNotFound(err) {
-			return shared.Validation("purpose_kind", "unknown purpose kind")
+			return shared.Validation("purpose_kind", "unknown purpose kind").Reason("UNKNOWN_PURPOSE_KIND")
 		}
 		return err
 	}
 	if p.itemType != a.typ {
-		return shared.Validation("type", "group type must be "+string(p.itemType)+" for purpose "+string(p.kind))
+		return shared.Validation("type", "group type must be "+string(p.itemType)+" for purpose "+string(p.kind)).Reason("GROUP_TYPE_MISMATCH").With("type", string(p.itemType))
 	}
 	if _, err = d.Subjects.Subject(ctx, p.refTable, a.purposeID); err != nil {
 		return subjectErr(err, "purpose_id")
@@ -253,7 +253,7 @@ func ValidatePurpose(ctx context.Context, d Deps, a *Account) error {
 	case err != nil:
 		return err
 	case other.id != a.id:
-		return shared.Conflict("purpose (%s, %d) is already assigned to %s", p.kind, a.purposeID, other.fullCode)
+		return shared.Conflict("purpose (%s, %d) is already assigned to %s", p.kind, a.purposeID, other.fullCode).Reason("PURPOSE_ALREADY_ASSIGNED").With("account", other.fullCode)
 	}
 	return nil
 }

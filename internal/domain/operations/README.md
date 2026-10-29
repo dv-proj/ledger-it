@@ -7,7 +7,7 @@ Notation: `M` money account, `B` base currency, `[sys]` system account; `cost` =
 | Method | Postings (account: qty / value) | Remainder |
 |---|---|---|
 | OpeningBalance | account: qty / value (unset: B → qty, else market); `[opening_equity]`: −value | — |
-| Salary | `to`: +amount / est; `[tax_expense]`: +tax; income: −(value+tax) | — |
+| Salary | `to`: +amount / est; `[tax_expense]`: +tax; income: −(value+tax) (income in the currency of `to`: qty −amount) | — |
 | Income | `to`: +amount / est; income: −value | — |
 | Transfer | `from`: −(amount+fee) / cost; `to`: +amount / carry; fee: rest of value | — |
 | Exchange | `from`: −from_amount / cost; `to`: +to_amount (B → to_amount, else carry); fee from `from` | `fx_gain`/`fx_loss` |
@@ -34,6 +34,8 @@ Notation: `M` money account, `B` base currency, `[sys]` system account; `cost` =
 **Money and roles.** Money accounts: `cash/bank` (+ `deposit/investment` for Transfer/Exchange/Income/DepositInterest); deposit `deposit/investment`; loan `loan`. Any pair of accounts with different commodities → `COMMODITY_MISMATCH` (Exchange requires different ones); `details.field` always set. Defaults for 0 ids: income `salary_income`/`interest_income`, tax `tax_expense`, fee `bank_fee_expense`, interest `loan_interest_expense`, write-off `bad_debt_expense`/`debt_forgiven_income`.
 
 **Foreign-currency debits.** Transfer with fee and Exchange/LoanPayment from a non-base account write each part (transfer, fee, interest) as its own line so each gets its share of average cost; the expense line carries its line's value. In base currency Transfer and LoanPayment write one line `−(amount+fee)` / `−(principal+interest+fee)`. Difference between credited value and written-off cost (Exchange, LoanPayment principal, Debt*, DepositWithdraw) → `fx_gain`/`fx_loss`.
+
+**Income, expense and equity accounts in a non-base commodity.** Such a line gets its qty only from an amount in the same commodity: carry lines take it from their source (engine: Income, DepositInterest, DebtWriteOff, OpeningBalance through `opening_equity`, LoanAccrueInterest), Purchase service line paid in non-base currency `X` with an expense account in `X` → `qty = amount`, Sale fee in the currency of `to` (explicit `fee_account_id`) → `qty = fee`, Salary income account in the currency of `to` → `qty = −amount` (value includes tax). Amounts in base currency (fees/interest/tax paid from base, Salary tax, revaluation and balancing results) are written as `value`-only lines, so a non-base account there → `COMMODITY_MISMATCH` (`NON_BASE_QTY_REQUIRED`); same for a commodity different from the received/paid one (goods → expense in Consume, consume_immediately, shortage; USD income for a EUR receipt). Default system accounts are base; a foreign one is chosen explicitly. Income in kind: Income to an `investment` account in that commodity, or a manual transaction for inventory.
 
 **Valuation sources.** DepositWithdraw — market (`NO_PRICE`); DebtCollect/DebtTake — explicit `value` or market; LoanReceive/LoanAccrueInterest — market (no value field). Salary in foreign currency: the scenario computes value (explicit or market) so the income line is one `−(value+tax)`.
 

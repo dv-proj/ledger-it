@@ -46,6 +46,7 @@ type IDs struct {
 	Employer, Sber, Pyaterochka, Ivan int64
 	Card, CashUSD, Car                int64
 	CashRub, Deposit, Loan2, Dacha    int64
+	DepositUSD, SubsUSD, InterestUSD  int64
 	Food                              int64
 	Period                            int64
 	Txns                              []int64 // операции 1–8 в порядке сценария

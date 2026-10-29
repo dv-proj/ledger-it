@@ -31,6 +31,10 @@ type texts struct {
 // extraTexts — тексты дополнительных счетов и операций: вместе со сценарием internal/demo покрывают все типы и виды операций.
 type extraTexts struct {
 	CashRub, Deposit, Loan2, Dacha named
+	DepositUSD, SubsUSD            named
+	InterestUSD                    named
+	SubsPurchase                   op
+	DepositInterestUSD             op
 	Income, Transfer               op
 	DepositPut, DepositInterest    op
 	DepositWithdraw, LoanReceive   op
@@ -90,10 +94,17 @@ var ru = texts{
 	PurchaseCoffee: "Кофе в зёрнах, 1 кг", PurchaseMilk: "Молоко, 2 упаковки", ConsumeCoffee: "Кофе израсходован за месяц",
 	PriceSource: "Курс доллара на конец месяца %s (тестовые данные)", PeriodNote: "%s: период тестового сценария",
 	X: extraTexts{
-		CashRub: named{"Наличные рубли", "Рубли наличными в кошельке"},
-		Deposit: named{"Вклад в банке", "Накопительный вклад с выплатой процентов"},
-		Loan2:   named{"Потребительский кредит", "Кредит наличными на ремонт"},
-		Dacha:   named{"Дача", "Склад на даче"},
+		CashRub:     named{"Наличные рубли", "Рубли наличными в кошельке"},
+		Deposit:     named{"Вклад в банке", "Накопительный вклад с выплатой процентов"},
+		Loan2:       named{"Потребительский кредит", "Кредит наличными на ремонт"},
+		Dacha:       named{"Дача", "Склад на даче"},
+		DepositUSD:  named{"Вклад в долларах", "Валютный вклад в долларах США"},
+		SubsUSD:     named{"Подписки (USD)", "Расходы на подписки, оплачиваемые в долларах"},
+		InterestUSD: named{"Проценты по вкладу (USD)", "Доход по валютному вкладу в долларах"},
+		SubsPurchase: op{"Оплата сервисной подписки в долларах из наличных USD",
+			[]string{"Списание долларов из наличных", "Расход на подписку в долларах"}},
+		DepositInterestUSD: op{"Начисленные проценты по валютному вкладу в долларах",
+			[]string{"Проценты зачислены на валютный вклад", "Процентный доход в долларах"}},
 		Income: op{"Прочий доход: кэшбэк за покупки на карту",
 			[]string{"Кэшбэк зачислен на карту", "Кэшбэк признан прочим доходом"}},
 		Transfer: op{"Перевод с карты в наличные с комиссией",
@@ -165,10 +176,17 @@ var en = texts{
 	PurchaseCoffee: "Coffee beans, 1 kg", PurchaseMilk: "Milk, 2 packs", ConsumeCoffee: "Coffee used up during the month",
 	PriceSource: "Dollar rate at the end of month %s (test data)", PeriodNote: "%s: period of the test scenario",
 	X: extraTexts{
-		CashRub: named{"Cash rubles", "Rubles in the wallet"},
-		Deposit: named{"Bank deposit", "Savings deposit with interest payout"},
-		Loan2:   named{"Consumer loan", "Cash loan for renovation"},
-		Dacha:   named{"Dacha", "Storage at the dacha"},
+		CashRub:     named{"Cash rubles", "Rubles in the wallet"},
+		Deposit:     named{"Bank deposit", "Savings deposit with interest payout"},
+		Loan2:       named{"Consumer loan", "Cash loan for renovation"},
+		Dacha:       named{"Dacha", "Storage at the dacha"},
+		DepositUSD:  named{"USD deposit", "Foreign currency deposit in US dollars"},
+		SubsUSD:     named{"Subscriptions (USD)", "Subscription expenses paid in dollars"},
+		InterestUSD: named{"Deposit interest (USD)", "Income from the dollar deposit"},
+		SubsPurchase: op{"Paying for a service subscription in dollars from cash USD",
+			[]string{"Dollars taken from the cash", "Subscription expense in dollars"}},
+		DepositInterestUSD: op{"Accrued interest on the dollar deposit",
+			[]string{"Interest credited to the dollar deposit", "Interest income in dollars"}},
 		Income: op{"Other income: cashback for card purchases",
 			[]string{"Cashback credited to the card", "Cashback recognised as other income"}},
 		Transfer: op{"Transfer from the card to cash with a fee",

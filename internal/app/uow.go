@@ -135,7 +135,7 @@ func RequireInit(ctx context.Context, r Repositories) (*settings.Settings, error
 		return nil, err
 	}
 	if !s.IsInitialized() {
-		return nil, shared.NewError(shared.NameNotInitialized, "the system is not initialized: call System.Init")
+		return nil, shared.NewError(shared.NameNotInitialized, "the system is not initialized: call System.Init").Reason("SYSTEM_NOT_INITIALIZED")
 	}
 	return s, nil
 }

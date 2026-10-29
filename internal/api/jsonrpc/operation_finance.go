@@ -23,7 +23,7 @@ func (r *idReader) acc(field string, v int64) shared.AccountID {
 
 func (r *idReader) qty(field string, v int64) shared.Quantity {
 	if v < 0 && r.err == nil {
-		r.err = shared.Validation(field, "must not be negative")
+		r.err = shared.Validation(field, "must not be negative").Reason("NOT_NEGATIVE")
 	}
 	return shared.Quantity(v)
 }

@@ -38,7 +38,7 @@ func (s *SystemAccounts) Bind(ctx context.Context, code shared.SystemAccountCode
 	a, err := s.accounts.Get(ctx, id)
 	if err != nil {
 		if shared.IsNotFound(err) {
-			return SystemBinding{}, shared.Validation("account_id", "account not found")
+			return SystemBinding{}, shared.Validation("account_id", "account not found").Reason("ACCOUNT_NOT_FOUND")
 		}
 		return SystemBinding{}, err
 	}

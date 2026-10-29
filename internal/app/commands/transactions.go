@@ -71,10 +71,10 @@ func (s *Transactions) Create(ctx context.Context, c CreateTxnCmd) (ledger.Resul
 		c.Kind = shared.KindRegular
 	case shared.KindRegular, shared.KindAdjustment:
 	default:
-		return ledger.Result{}, shared.Validation("kind", "manual transactions are regular or adjustment")
+		return ledger.Result{}, shared.Validation("kind", "manual transactions are regular or adjustment").Reason("MANUAL_KIND_ONLY")
 	}
 	if len(c.Lines) < 2 && !c.Save {
-		return ledger.Result{}, shared.Validation("postings", "a transaction needs at least two postings")
+		return ledger.Result{}, shared.Validation("postings", "a transaction needs at least two postings").Reason("TOO_FEW_POSTINGS")
 	}
 	var res ledger.Result
 	err := s.uow.Do(ctx, func(ctx context.Context, r app.Repositories) error {
@@ -131,7 +131,7 @@ func (s *Transactions) Delete(ctx context.Context, id shared.TransactionID) erro
 			return err
 		}
 		if rev != 0 {
-			return shared.Conflict("transaction %d is reversed by %d: delete the reversal first", id, rev).With("reversal_id", int64(rev))
+			return shared.Conflict("transaction %d is reversed by %d: delete the reversal first", id, rev).Reason("REVERSED_DELETE_FIRST").With("reversal_id", int64(rev))
 		}
 		return r.Transactions().Delete(ctx, id)
 	})
@@ -156,7 +156,7 @@ func (s *Transactions) Unpost(ctx context.Context, id shared.TransactionID, manu
 			return err
 		}
 		if rev != 0 {
-			return shared.Conflict("transaction %d is reversed by %d: delete the reversal first", id, rev).With("reversal_id", int64(rev))
+			return shared.Conflict("transaction %d is reversed by %d: delete the reversal first", id, rev).Reason("REVERSED_DELETE_FIRST").With("reversal_id", int64(rev))
 		}
 		var fallback shared.OperationParams
 		if t.Header().Params == "" && !t.IsDraft() {
@@ -234,7 +234,7 @@ func ensureNotReversed(ctx context.Context, r app.Repositories, id shared.Transa
 		return err
 	}
 	if rev != 0 {
-		return shared.Conflict("transaction %d is already reversed by %d", id, rev).With("reversal_id", int64(rev))
+		return shared.Conflict("transaction %d is already reversed by %d", id, rev).Reason("ALREADY_REVERSED").With("reversal_id", int64(rev))
 	}
 	return nil
 }

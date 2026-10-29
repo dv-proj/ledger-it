@@ -14,7 +14,7 @@ Russian version: [README.ru_ru.md](README.ru_ru.md).
 - Every economic event is a **transaction** of two or more **postings**. All postings (money and goods) live in one table.
 - An **account** is kept in one **commodity**: currency, goods, property or security.
 - A posting has two numbers: `qty` — quantity in minor units of the account's commodity (cents, grams, pieces); `value` — book value in minor units of the **base currency**. For every transaction `SUM(value) = 0`; for base-currency accounts `qty = value`.
-- Signs: `+` debit (assets, expenses grow), `−` credit (liabilities, income, equity grow). Income, expense and equity accounts are base-currency only.
+- Signs: `+` debit (assets, expenses grow), `−` credit (liabilities, income, equity grow). Accounts of any type may be in any commodity: an income, expense or equity account in a non-base commodity keeps its quantity in that commodity and its value in base (it is posted against an account of the same commodity or with an explicit quantity); reports sum `value`.
 - Money and quantities are `int64` minor units, never floats. Rounding is half away from zero; overflow is an error.
 - Formats: date `YYYYMMDD`, date-time `YYYYMMDDhhmmss`, price = "`qty` minor units of commodity cost `value` minor units of base currency" (1 USD = 96.00 RUB → `qty=100, value=9600`).
 

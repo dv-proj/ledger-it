@@ -53,7 +53,7 @@ func (s *AutoAccounts) DebtAccount(ctx context.Context, role shared.AccountRole,
 	case shared.RolePayable:
 		kind = shared.PurposeCreditor
 	default:
-		return nil, shared.Validation("role", "debt account role must be receivable or payable")
+		return nil, shared.Validation("role", "debt account role must be receivable or payable").Reason("DEBT_ROLE_INVALID")
 	}
 	a, err := s.d.Accounts.FindDebt(ctx, role, cp, c)
 	if !shared.IsNotFound(err) {

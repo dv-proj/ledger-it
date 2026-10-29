@@ -115,7 +115,7 @@ func (in LoanPaymentInput) resolve(env Env) (total shared.Quantity, interest, fe
 		return 0, 0, 0, err
 	}
 	if total == 0 {
-		return 0, 0, 0, shared.Validation("principal", "principal, interest or fee must be greater than zero")
+		return 0, 0, 0, shared.Validation("principal", "principal, interest or fee must be greater than zero").Reason("LOAN_AMOUNT_REQUIRED")
 	}
 	if in.Interest > 0 {
 		if interest, err = env.override("interest_account_id", in.InterestAcc, shared.SysLoanInterestExpense, shared.TypeExpense); err != nil {
@@ -136,10 +136,10 @@ func (in LoanPaymentInput) baseLines(b *lines, interest, fee shared.AccountID, t
 		b.add(ledger.Line{AccountID: in.Loan.ID, Qty: in.Principal})
 	}
 	if in.Interest > 0 {
-		b.add(ledger.Line{AccountID: interest, Qty: in.Interest})
+		b.baseAmount(interest, in.Interest)
 	}
 	if in.Fee > 0 {
-		b.add(ledger.Line{AccountID: fee, Qty: in.Fee})
+		b.baseAmount(fee, in.Fee)
 	}
 	_, err := b.out(in.From.ID, total)
 	return err

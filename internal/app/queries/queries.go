@@ -29,7 +29,7 @@ func (s *System) SchemaVersion(ctx context.Context) (int, error) {
 // ListKinds возвращает строки справочной таблицы (доступно до инициализации).
 func (s *System) ListKinds(ctx context.Context, t shared.LookupTable) ([]app.KindItem, error) {
 	if !shared.IsLookupTable(t) {
-		return nil, shared.Validation("table", "unknown dictionary table "+string(t))
+		return nil, shared.Validation("table", "unknown dictionary table "+string(t)).Reason("UNKNOWN_VALUE").With("value", string(t))
 	}
 	var res []app.KindItem
 	err := s.uow.View(ctx, func(ctx context.Context, r app.Repositories) (err error) {
@@ -144,7 +144,7 @@ func view[T any](ctx context.Context, uow app.UnitOfWork, f func(ctx context.Con
 // need проверяет, что задан id или code.
 func need(id int64, code string) error {
 	if id == 0 && code == "" {
-		return shared.Validation("id", "id or code is required")
+		return shared.Validation("id", "id or code is required").Reason("ID_OR_CODE_REQUIRED")
 	}
 	return nil
 }

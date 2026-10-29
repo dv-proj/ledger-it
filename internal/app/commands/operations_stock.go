@@ -21,7 +21,7 @@ func inventoryAccount(ctx context.Context, r app.Repositories, o *Operations, fi
 		return opAccount(ctx, r, field, id)
 	}
 	if w == 0 || c == 0 {
-		return operations.Account{}, shared.Validation(field, "account_id or warehouse_id with commodity_id is required")
+		return operations.Account{}, shared.Validation(field, "account_id or warehouse_id with commodity_id is required").Reason("ACCOUNT_OR_WAREHOUSE_REQUIRED")
 	}
 	var a *chart.Account
 	var err error
@@ -139,7 +139,7 @@ func (o *Operations) purchaseLine(ctx context.Context, r app.Repositories, env o
 	pl := operations.PurchaseLine{Amount: l.Amount, ConsumeNow: l.ConsumeNow, Memo: l.Memo, Qty: l.Qty,
 		IsGoods: l.CommodityID != 0 || l.Target != 0}
 	if !pl.IsGoods && l.Qty != 0 {
-		return pl, shared.Validation("lines.commodity_id", "commodity_id or target_account_id is required for goods")
+		return pl, shared.Validation("lines.commodity_id", "commodity_id or target_account_id is required for goods").Reason("COMMODITY_OR_TARGET_REQUIRED")
 	}
 	var err error
 	if pl.IsGoods {
@@ -167,7 +167,7 @@ func (o *Operations) goodsTarget(ctx context.Context, r app.Repositories, l Purc
 		return t, err
 	}
 	if l.CommodityID != 0 && t.CommodityID != l.CommodityID {
-		return t, shared.NewError(shared.NameCommodityMismatch, "target account has another commodity").
+		return t, shared.NewError(shared.NameCommodityMismatch, "target account has another commodity").Reason("TARGET_COMMODITY_MISMATCH").
 			With("field", "lines.target_account_id")
 	}
 	return t, nil
@@ -201,7 +201,7 @@ func availableQty(ctx context.Context, r app.Repositories, a operations.Account,
 }
 
 func nothingLeft(a operations.Account) error {
-	return shared.NewError(shared.NameInsufficientQty, "the account has no balance").With("account_id", int64(a.ID))
+	return shared.NewError(shared.NameInsufficientQty, "the account has no balance").Reason("NO_BALANCE").With("account_id", int64(a.ID))
 }
 
 // Consume списывает запасы в расход.
@@ -277,7 +277,7 @@ type StockTransferCmd struct {
 func (o *Operations) StockTransfer(ctx context.Context, c StockTransferCmd) (ledger.Result, error) {
 	return o.post(ctx, c.OpBase, func(ctx context.Context, r app.Repositories, env operations.Env) (ledger.Draft, []shared.Warning, error) {
 		if c.From == 0 || c.To == 0 || c.From == c.To {
-			return result(ledger.Draft{}, shared.Validation("to_warehouse_id", "two different warehouses are required"))
+			return result(ledger.Draft{}, shared.Validation("to_warehouse_id", "two different warehouses are required").Reason("WAREHOUSES_MUST_DIFFER"))
 		}
 		in := operations.StockTransferInput{Header: c.Header}
 		used := map[shared.AccountID]shared.Quantity{}
@@ -387,7 +387,7 @@ func surplusValue(ctx context.Context, r app.Repositories, env operations.Env, i
 func (o *Operations) InventoryAdjust(ctx context.Context, c InventoryAdjustCmd) (ledger.Result, error) {
 	return o.post(ctx, c.OpBase, func(ctx context.Context, r app.Repositories, env operations.Env) (ledger.Draft, []shared.Warning, error) {
 		if c.ActualQty < 0 {
-			return result(ledger.Draft{}, shared.Validation("actual_qty", "actual_qty must not be negative"))
+			return result(ledger.Draft{}, shared.Validation("actual_qty", "actual_qty must not be negative").Reason("NOT_NEGATIVE"))
 		}
 		inv, err := inventoryAccount(ctx, r, o, "account_id", c.Account, c.Warehouse, c.Commodity, true)
 		if err != nil {

@@ -262,7 +262,7 @@ func (c *Catalog) DeleteCounterpartyKind(ctx context.Context, id shared.Counterp
 			return err
 		}
 		if len(used) > 0 {
-			return shared.Conflict("counterparty kind %d is used by %d counterparties", id, len(used)).With("reason", "KIND_IN_USE")
+			return shared.Conflict("counterparty kind %d is used by %d counterparties", id, len(used)).Reason("KIND_IN_USE").With("count", len(used))
 		}
 		return r.CounterpartyKinds().Delete(ctx, id)
 	})
@@ -278,7 +278,7 @@ func requireFreeKindName(ctx context.Context, r app.Repositories, k *catalog.Cou
 	for _, o := range all {
 		s := o.Snapshot()
 		if s.ID != me.ID && strings.EqualFold(string(s.Name), string(me.Name)) {
-			return shared.Conflict("counterparty kind %q already exists", me.Name).With("constraint", "counterparty_kinds.name")
+			return shared.Conflict("counterparty kind %q already exists", me.Name).Reason("KIND_NAME_EXISTS").With("name", me.Name).With("constraint", "counterparty_kinds.name")
 		}
 	}
 	return nil

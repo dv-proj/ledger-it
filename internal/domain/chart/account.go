@@ -135,31 +135,31 @@ func (a *Account) ClosedOn() shared.Date           { return a.closedOn }
 func (a *Account) validateShape() error {
 	switch {
 	case strings.TrimSpace(string(a.name)) == "":
-		return shared.Validation("name", "name is required")
+		return shared.Validation("name", "name is required").Reason("REQUIRED")
 	case a.typ == "":
-		return shared.Validation("type", "type is required")
+		return shared.Validation("type", "type is required").Reason("REQUIRED")
 	case a.role == "":
-		return shared.Validation("role", "role is required")
+		return shared.Validation("role", "role is required").Reason("REQUIRED")
 	case a.isGroup != (a.role == shared.RoleGroup):
-		return shared.Validation("role", "role 'group' is for groups only (and groups must have it)")
+		return shared.Validation("role", "role 'group' is for groups only (and groups must have it)").Reason("ROLE_GROUP_MISMATCH")
 	case (a.purposeKind == "") != (a.purposeID == 0):
-		return shared.Validation("purpose_id", "purpose_kind and purpose_id must be set together")
+		return shared.Validation("purpose_id", "purpose_kind and purpose_id must be set together").Reason("PURPOSE_PAIR_REQUIRED")
 	}
 	if a.isGroup {
 		if a.commodityID != 0 || a.counterpartyID != 0 || a.warehouseID != 0 {
-			return shared.Validation("commodity_id", "a group must not have commodity, counterparty or warehouse")
+			return shared.Validation("commodity_id", "a group must not have commodity, counterparty or warehouse").Reason("GROUP_HAS_LEAF_FIELDS")
 		}
 		return nil
 	}
 	switch {
 	case a.purposeKind != "":
-		return shared.Validation("purpose_kind", "purpose can be assigned to groups only")
+		return shared.Validation("purpose_kind", "purpose can be assigned to groups only").Reason("PURPOSE_GROUPS_ONLY")
 	case a.commodityID == 0:
-		return shared.Validation("commodity_id", "commodity is required for a non-group account")
+		return shared.Validation("commodity_id", "commodity is required for a non-group account").Reason("REQUIRED")
 	case a.role == shared.RoleInventory && a.warehouseID == 0:
-		return shared.Validation("warehouse_id", "warehouse is required for an inventory account")
+		return shared.Validation("warehouse_id", "warehouse is required for an inventory account").Reason("REQUIRED")
 	case (a.role == shared.RoleReceivable || a.role == shared.RolePayable) && a.counterpartyID == 0:
-		return shared.Validation("counterparty_id", "counterparty is required for a receivable/payable account")
+		return shared.Validation("counterparty_id", "counterparty is required for a receivable/payable account").Reason("REQUIRED")
 	}
 	return nil
 }
@@ -167,7 +167,7 @@ func (a *Account) validateShape() error {
 // Rename меняет наименование.
 func (a *Account) Rename(n shared.Name, now shared.DateTime) error {
 	if strings.TrimSpace(string(n)) == "" {
-		return shared.Validation("name", "name is required")
+		return shared.Validation("name", "name is required").Reason("REQUIRED")
 	}
 	a.name, a.updatedAt = n, now
 	return nil
@@ -181,7 +181,7 @@ func (a *Account) SetNote(n shared.Note, now shared.DateTime) { a.note, a.update
 func (a *Account) SetPurpose(k shared.PurposeKind, id shared.PurposeID, now shared.DateTime) error {
 	prevK, prevID := a.purposeKind, a.purposeID
 	if a.isAuto && (k != prevK || id != prevID) {
-		return shared.NewError(shared.NameImmutable, "назначение автосчёта нельзя менять").With("field", "purpose_kind")
+		return shared.NewError(shared.NameImmutable, "назначение автосчёта нельзя менять").With("field", "purpose_kind").Reason("AUTO_PURPOSE_IMMUTABLE")
 	}
 	a.purposeKind, a.purposeID = k, id
 	if err := a.validateShape(); err != nil {
@@ -208,10 +208,10 @@ func (a *Account) Reclassify(t shared.AccountType, r shared.AccountRole, c share
 func (a *Account) Close(on shared.Date, now shared.DateTime) error {
 	switch {
 	case a.isGroup:
-		return shared.Validation("id", "a group cannot be closed")
+		return shared.Validation("id", "a group cannot be closed").Reason("GROUP_CANNOT_CLOSE")
 	case a.balanceQty != 0 || a.balanceValue != 0:
 		return shared.Conflict("account balance is not zero").
-			With("balance_qty", int64(a.balanceQty)).With("balance_value", int64(a.balanceValue))
+			With("balance_qty", int64(a.balanceQty)).With("balance_value", int64(a.balanceValue)).Reason("BALANCE_NOT_ZERO")
 	}
 	a.closedOn, a.updatedAt = on, now
 	return nil
@@ -223,7 +223,7 @@ func (a *Account) Reopen(now shared.DateTime) { a.closedOn, a.updatedAt = 0, now
 // MatchesSystem проверяет, что счёт подходит для системного кода.
 func (a *Account) MatchesSystem(b SystemBinding) error {
 	if a.role != b.Role || a.typ != b.Type || a.isGroup != b.IsGroup {
-		return shared.Validation("account_id", "account role/type/group does not match the system code "+string(b.Code))
+		return shared.Validation("account_id", "account role/type/group does not match the system code "+string(b.Code)).Reason("SYSTEM_CODE_MISMATCH").With("code", string(b.Code))
 	}
 	return nil
 }

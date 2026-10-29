@@ -100,7 +100,7 @@ const maxDate shared.Date = 99991231
 
 func checkRange(from, to shared.Date) error {
 	if to != 0 && from > to {
-		return shared.Validation("date_to", "date_to must not be before date_from")
+		return shared.Validation("date_to", "date_to must not be before date_from").Reason("DATE_RANGE_INVERTED")
 	}
 	return nil
 }

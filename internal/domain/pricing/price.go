@@ -36,13 +36,13 @@ func NewPrice(c shared.CommodityID, d shared.Date, qty shared.Quantity, value sh
 	now shared.DateTime) (Price, error) {
 	switch {
 	case c <= 0:
-		return Price{}, shared.Validation("commodity_id", "commodity is required")
+		return Price{}, shared.Validation("commodity_id", "commodity is required").Reason("REQUIRED")
 	case d.IsZero():
-		return Price{}, shared.Validation("date", "date is required")
+		return Price{}, shared.Validation("date", "date is required").Reason("REQUIRED")
 	case qty <= 0:
-		return Price{}, shared.Validation("qty", "price qty must be positive")
+		return Price{}, shared.Validation("qty", "price qty must be positive").Reason("MUST_BE_POSITIVE")
 	case value < 0:
-		return Price{}, shared.Validation("value", "price value must not be negative")
+		return Price{}, shared.Validation("value", "price value must not be negative").Reason("NOT_NEGATIVE")
 	}
 	return Price{commodityID: c, date: d, qty: qty, value: value, source: src, createdAt: now}, nil
 }
@@ -94,5 +94,5 @@ type Repository interface {
 // NoPrice — ошибка NO_PRICE для commodity на дату.
 func NoPrice(c shared.CommodityID, d shared.Date) error {
 	return shared.NewError(shared.NameNoPrice, "no price for commodity %d on or before %d", c, d).
-		With("commodity_id", int64(c)).With("date", int32(d))
+		With("commodity_id", int64(c)).With("date", int32(d)).Reason("NO_PRICE_ON_DATE")
 }

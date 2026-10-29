@@ -107,6 +107,7 @@ useHotkeys({
   Insert: () => { dialog.value = 'manual' },
   F2: () => { if (selected.value) dialog.value = 'header' },
   Enter: () => { if (selected.value) open(selected.value) },
+  ' ': () => { if (selected.value) toggle(selected.value.id) },
   Delete: () => { if (selected.value) dialog.value = 'delete' },
   F5: load,
 })

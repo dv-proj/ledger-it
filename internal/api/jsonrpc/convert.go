@@ -13,7 +13,7 @@ import (
 // id проверяет идентификатор из запроса: неотрицательный (0 = «не задан»).
 func id[T ~int64](field string, v int64) (T, error) {
 	if v < 0 {
-		return 0, shared.Validation(field, "must not be negative")
+		return 0, shared.Validation(field, "must not be negative").Reason("NOT_NEGATIVE")
 	}
 	return T(v), nil
 }

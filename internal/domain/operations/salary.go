@@ -17,10 +17,10 @@ type SalaryInput struct {
 	TaxAcc Account         // ID 0 = tax_expense
 }
 
-// Salary — to +amount / оценка; tax_expense +tax; income −(value+tax).
+// Salary — to +amount / оценка; tax_expense +tax; income −(value+tax) (счёт дохода в валюте to: qty −amount).
 func Salary(env Env, in SalaryInput) (ledger.Draft, error) {
 	if in.Header.CounterpartyID == 0 {
-		return ledger.Draft{}, shared.Validation("op.counterparty_id", "the employer is required")
+		return ledger.Draft{}, shared.Validation("op.counterparty_id", "the employer is required").Reason("REQUIRED")
 	}
 	if err := roleIn("to_account_id", in.To, shared.RoleCash, shared.RoleBank, shared.RoleDeposit); err != nil {
 		return ledger.Draft{}, err
@@ -34,7 +34,7 @@ func Salary(env Env, in SalaryInput) (ledger.Draft, error) {
 	value := shared.AmountOfBase(in.Amount)
 	if !env.IsBase(in.To) {
 		if in.Value == nil {
-			return ledger.Draft{}, shared.Validation("value", "value is required for a foreign currency salary")
+			return ledger.Draft{}, shared.Validation("value", "value is required for a foreign currency salary").Reason("VALUE_REQUIRED_FOREIGN")
 		}
 		value = *in.Value
 	}
@@ -55,13 +55,19 @@ func Salary(env Env, in SalaryInput) (ledger.Draft, error) {
 		if err != nil {
 			return ledger.Draft{}, err
 		}
-		b.add(ledger.Line{AccountID: tax, Qty: in.Tax})
+		b.baseAmount(tax, in.Tax)
 	}
 	g, err := gross.Neg()
 	if err != nil {
 		return ledger.Draft{}, err
 	}
-	b.add(ledger.Line{AccountID: income, Value: &g})
+	var q shared.Quantity // доход в базовой валюте: qty = value
+	if in.Income.ID != 0 && !env.IsBase(in.Income) && in.Income.CommodityID == in.To.CommodityID {
+		if q, err = in.Amount.Neg(); err != nil { // доход в валюте зачисления: qty = −amount, value включает налог
+			return ledger.Draft{}, err
+		}
+	}
+	b.add(ledger.Line{AccountID: income, Qty: q, Value: &g})
 	d.Lines = b.ls
 	return d, nil
 }

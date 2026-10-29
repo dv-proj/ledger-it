@@ -162,7 +162,7 @@ func (r accountRepo) AutoLeaves(ctx context.Context, ref shared.RefTable, id sha
 	col := map[shared.RefTable]string{shared.RefWarehouses: "warehouse_id",
 		shared.RefCounterparties: "counterparty_id", shared.RefCommodities: "commodity_id"}[ref]
 	if col == "" {
-		return nil, shared.Validation("ref_table", "unknown ref table "+string(ref))
+		return nil, shared.Validation("ref_table", "unknown ref table "+string(ref)).Reason("UNKNOWN_VALUE").With("value", string(ref))
 	}
 	return r.ids(ctx, "SELECT id FROM accounts WHERE is_auto = 1 AND is_group = 0 AND "+col+" = ? ORDER BY lft", int64(id))
 }
@@ -351,7 +351,7 @@ func (r subjectRepo) Subject(ctx context.Context, ref shared.RefTable, id shared
 	switch ref {
 	case shared.RefWarehouses, shared.RefCounterparties, shared.RefCommodities:
 	default:
-		return chart.Subject{}, shared.Validation("ref_table", "unknown ref table "+string(ref))
+		return chart.Subject{}, shared.Validation("ref_table", "unknown ref table "+string(ref)).Reason("UNKNOWN_VALUE").With("value", string(ref))
 	}
 	var code, name string
 	err := r.q.QueryRowContext(ctx, "SELECT code, name FROM "+string(ref)+" WHERE id = ?", int64(id)).Scan(&code, &name)

@@ -25,13 +25,13 @@ type (
 func NewCode(s string) (Code, error) {
 	switch {
 	case s == "":
-		return "", InvalidCode("code is empty")
+		return "", InvalidCode("code is empty").Reason("CODE_EMPTY")
 	case strings.TrimSpace(s) != s:
-		return "", InvalidCode("code has leading or trailing whitespace")
+		return "", InvalidCode("code has leading or trailing whitespace").Reason("CODE_HAS_PADDING")
 	case utf8.RuneCountInString(s) > MaxCodeLen:
-		return "", InvalidCode("code is longer than %d characters", MaxCodeLen)
+		return "", InvalidCode("code is longer than %d characters", MaxCodeLen).Reason("CODE_TOO_LONG").With("max", MaxCodeLen)
 	case strings.Contains(s, CodeDelimiter):
-		return "", InvalidCode("code contains %q", CodeDelimiter)
+		return "", InvalidCode("code contains %q", CodeDelimiter).Reason("CODE_HAS_DELIMITER").With("delimiter", CodeDelimiter)
 	}
 	return Code(s), nil
 }
@@ -42,7 +42,7 @@ func (c Code) ValidateFor(sep Separator) error {
 		return err
 	}
 	if sep != "" && strings.Contains(string(c), string(sep)) {
-		return InvalidCode("code contains the display separator %q", string(sep))
+		return InvalidCode("code contains the display separator %q", string(sep)).Reason("CODE_HAS_SEPARATOR").With("separator", string(sep))
 	}
 	return nil
 }
@@ -51,13 +51,13 @@ func (c Code) ValidateFor(sep Separator) error {
 func NewSeparator(s string) (Separator, error) {
 	r, n := utf8.DecodeRuneInString(s)
 	if n == 0 || n != len(s) || r == utf8.RuneError {
-		return "", InvalidSeparator("separator must be exactly one character")
+		return "", InvalidSeparator("separator must be exactly one character").Reason("SEPARATOR_NOT_ONE_CHAR")
 	}
 	if s == CodeDelimiter {
-		return "", InvalidSeparator("separator must not be %q", CodeDelimiter)
+		return "", InvalidSeparator("separator must not be %q", CodeDelimiter).Reason("SEPARATOR_IS_DELIMITER").With("delimiter", CodeDelimiter)
 	}
 	if unicode.IsSpace(r) {
-		return "", InvalidSeparator("separator must not be whitespace")
+		return "", InvalidSeparator("separator must not be whitespace").Reason("SEPARATOR_IS_SPACE")
 	}
 	return Separator(s), nil
 }
@@ -108,7 +108,7 @@ func (f FullCode) Display(sep Separator) DisplayCode {
 // ParseDisplayCode принимает хранимую форму (A|B) или форму отображения (A:B) и возвращает хранимую.
 func ParseDisplayCode(s string, sep Separator) (FullCode, error) {
 	if s == "" {
-		return "", InvalidCode("code is empty")
+		return "", InvalidCode("code is empty").Reason("CODE_EMPTY")
 	}
 	if sep != "" && sep != CodeDelimiter {
 		s = strings.ReplaceAll(s, string(sep), CodeDelimiter)

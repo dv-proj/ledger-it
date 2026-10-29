@@ -27,10 +27,10 @@ func DecodeChartFile(data []byte) (chart.File, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&f); err != nil {
-		return chart.File{}, shared.Validation("file", "invalid chart file: "+err.Error()).With("reason", "BAD_JSON")
+		return chart.File{}, shared.Validation("file", "invalid chart file: "+err.Error()).Reason("BAD_JSON")
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return chart.File{}, shared.Validation("file", "invalid chart file: unexpected data after the JSON document").With("reason", "BAD_JSON")
+		return chart.File{}, shared.Validation("file", "invalid chart file: unexpected data after the JSON document").Reason("BAD_JSON")
 	}
 	return f, nil
 }

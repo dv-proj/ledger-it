@@ -138,7 +138,7 @@ func NewCounterparty(code shared.Code, name shared.Name, kindID shared.Counterpa
 		return nil, err
 	}
 	if kindID <= 0 {
-		return nil, shared.Validation("kind_id", "kind_id is required")
+		return nil, shared.Validation("kind_id", "kind_id is required").Reason("REQUIRED")
 	}
 	return &Counterparty{code: code, name: name, kindID: kindID, active: true, note: note, createdAt: now, updatedAt: now}, nil
 }
@@ -185,7 +185,7 @@ func (c *Counterparty) Update(p CounterpartyPatch, now shared.DateTime) (bool, e
 		return false, err
 	}
 	if next.kindID <= 0 {
-		return false, shared.Validation("kind_id", "kind_id is required")
+		return false, shared.Validation("kind_id", "kind_id is required").Reason("REQUIRED")
 	}
 	renamed := next.code != c.code || next.name != c.name
 	next.updatedAt = now
@@ -231,7 +231,7 @@ func validKindName(name shared.Name) error {
 		return err
 	}
 	if string(name) != strings.TrimSpace(string(name)) {
-		return shared.Validation("name", "must not have leading or trailing spaces")
+		return shared.Validation("name", "must not have leading or trailing spaces").Reason("NAME_HAS_SPACES")
 	}
 	return nil
 }

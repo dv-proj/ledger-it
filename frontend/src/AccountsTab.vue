@@ -113,10 +113,27 @@ const totalRows = computed(() => totals.value)
 const commodityCode = (a: Account) => commodityOf(a.commodity_id)?.code ?? ''
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-  e.preventDefault()
   const list = rows.value
   const i = list.findIndex(n => n.account!.id === selectedId.value)
+  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+    // Как в файловых менеджерах: → раскрывает группу, затем уходит в первого потомка; ← сворачивает группу, затем уходит к родителю.
+    const a = list[i]?.account
+    if (!a) return
+    e.preventDefault()
+    const open = a.is_group && !collapsed.value.has(a.id)
+    if (e.key === 'ArrowRight') {
+      if (!a.is_group) return
+      if (!open) toggle(a)
+      else if (list[i + 1]?.account!.parent_id === a.id) selectedId.value = list[i + 1].account!.id
+    } else if (open) {
+      toggle(a)
+    } else if (list.some(n => n.account!.id === a.parent_id)) {
+      selectedId.value = a.parent_id
+    }
+    return
+  }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+  e.preventDefault()
   const next = list[Math.min(Math.max(i + (e.key === 'ArrowDown' ? 1 : -1), 0), list.length - 1)]
   if (next) selectedId.value = next.account!.id
 }
@@ -131,6 +148,7 @@ useHotkeys({
   Insert: () => { dialog.value = 'create' },
   F2: () => { if (selected.value) dialog.value = 'edit' },
   Enter: () => { if (selected.value) dialog.value = 'edit' },
+  ' ': () => { if (selected.value?.is_group) toggle(selected.value) },
   F6: () => { if (selected.value) dialog.value = 'move' },
   Delete: () => { if (selected.value) dialog.value = 'delete' },
   F5: load,

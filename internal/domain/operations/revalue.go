@@ -57,9 +57,9 @@ func (it RevalueItem) delta() (shared.Amount, error) {
 func checkRevaluable(env Env, a Account) error {
 	switch {
 	case env.IsBase(a):
-		return shared.Validation("account_id", "accounts in the base currency are not revalued")
+		return shared.Validation("account_id", "accounts in the base currency are not revalued").Reason("BASE_CURRENCY_NOT_REVALUED")
 	case a.Type != shared.TypeAsset && a.Type != shared.TypeLiability:
-		return shared.Validation("account_id", "only asset and liability accounts are revalued")
+		return shared.Validation("account_id", "only asset and liability accounts are revalued").Reason("ONLY_ASSET_LIABILITY_REVALUED")
 	}
 	return nil
 }

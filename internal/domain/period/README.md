@@ -12,7 +12,7 @@
 
 1. Previous periods closed, this one `open` → set `closing`.
 2. If `revalue_currencies`: `RevalueAll(date_to)` through `Operations.postTx` in the same transaction (kinds `closing`/`revaluation` are allowed in a `closing` period; others → `PERIOD_CLOSING`, checked by `txnRepo.Insert`/`guardClosing`).
-3. For each `income`/`expense` account with non-zero balance on `date_to`: line `−balance`; plus `retained_earnings` line with the opposite sum (omitted when it is 0). `kind=closing`, `operation_type=period_closing`, `date=date_to`, `period_id`. All zero → no closing transaction (snapshots still written).
+3. For each `income`/`expense` account with non-zero balance on `date_to`: line `−balance` (qty in the account commodity, so a non-base income/expense account gets `−qty / −value`); plus `retained_earnings` line with the opposite sum in base (omitted when it is 0; a non-base `retained_earnings` account → `COMMODITY_MISMATCH`, `RETAINED_EARNINGS_NOT_BASE`). Equity accounts in any commodity are not closed. `kind=closing`, `operation_type=period_closing`, `date=date_to`, `period_id`. All zero → no closing transaction (snapshots still written).
 4. `balance_snapshots` for all non-group accounts (zeros included) on `date_to`, after closing.
 5. `closed`, `closed_at = now`.
 

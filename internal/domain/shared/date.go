@@ -9,7 +9,7 @@ type Date int32
 func ParseDate(v int32) (Date, error) {
 	y, m, d := int(v/10000), time.Month(v/100%100), int(v%100)
 	if v <= 0 || y < 1 || y > 9999 || m < 1 || m > 12 || d < 1 || d > daysIn(y, m) {
-		return 0, Validation("date", "invalid date, want YYYYMMDD")
+		return 0, Validation("date", "invalid date, want YYYYMMDD").Reason("INVALID_DATE")
 	}
 	return Date(v), nil
 }
@@ -36,14 +36,14 @@ func (d Date) Before(o Date) bool { return d < o }
 // ParseDateTime проверяет значение YYYYMMDDhhmmss.
 func ParseDateTime(v int64) (DateTime, error) {
 	if v < 0 || v/1e6 > 99991231 {
-		return 0, Validation("datetime", "invalid datetime, want YYYYMMDDhhmmss")
+		return 0, Validation("datetime", "invalid datetime, want YYYYMMDDhhmmss").Reason("INVALID_DATETIME")
 	}
 	if _, err := ParseDate(int32(v / 1e6)); err != nil {
-		return 0, Validation("datetime", "invalid datetime, want YYYYMMDDhhmmss")
+		return 0, Validation("datetime", "invalid datetime, want YYYYMMDDhhmmss").Reason("INVALID_DATETIME")
 	}
 	h, mi, s := v/1e4%100, v/1e2%100, v%100
 	if h > 23 || mi > 59 || s > 59 {
-		return 0, Validation("datetime", "invalid datetime, want YYYYMMDDhhmmss")
+		return 0, Validation("datetime", "invalid datetime, want YYYYMMDDhhmmss").Reason("INVALID_DATETIME")
 	}
 	return DateTime(v), nil
 }

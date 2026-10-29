@@ -64,7 +64,7 @@ func opBase(method string, req opRequest) (commands.OpBase, error) {
 		return commands.OpBase{}, err
 	}
 	if d == 0 {
-		return commands.OpBase{}, shared.Validation("op.date", "date is required")
+		return commands.OpBase{}, shared.Validation("op.date", "date is required").Reason("REQUIRED")
 	}
 	cp, err := id[shared.CounterpartyID]("op.counterparty_id", op.GetCounterpartyId())
 	if err != nil {

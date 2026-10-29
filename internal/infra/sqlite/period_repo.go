@@ -84,7 +84,7 @@ func (r periodRepo) ClosingTxn(ctx context.Context, id shared.PeriodID) (shared.
 }
 
 func (r periodRepo) ResultBalances(ctx context.Context, d shared.Date) ([]period.Balance, error) {
-	rows, err := r.q.QueryContext(ctx, `SELECT a.id, SUM(p.qty), SUM(p.value) FROM accounts a JOIN postings p ON p.account_id = a.id
+	rows, err := r.q.QueryContext(ctx, `SELECT a.id, a.commodity_id, SUM(p.qty), SUM(p.value) FROM accounts a JOIN postings p ON p.account_id = a.id
 		WHERE a.is_group = 0 AND a.type IN ('income', 'expense') AND p.date <= ?
 		GROUP BY a.id HAVING SUM(p.qty) <> 0 OR SUM(p.value) <> 0 ORDER BY a.lft`, int64(d))
 	if err != nil {
@@ -93,11 +93,12 @@ func (r periodRepo) ResultBalances(ctx context.Context, d shared.Date) ([]period
 	defer rows.Close()
 	var res []period.Balance
 	for rows.Next() {
-		var id, q, v int64
-		if err = rows.Scan(&id, &q, &v); err != nil {
+		var id, c, q, v int64
+		if err = rows.Scan(&id, &c, &q, &v); err != nil {
 			return nil, err
 		}
-		res = append(res, period.Balance{AccountID: shared.AccountID(id), Qty: shared.Quantity(q), Value: shared.Amount(v)})
+		res = append(res, period.Balance{AccountID: shared.AccountID(id), CommodityID: shared.CommodityID(c), Qty: shared.Quantity(q),
+			Value: shared.Amount(v)})
 	}
 	return res, rows.Err()
 }
@@ -126,7 +127,7 @@ func guardClosing(ctx context.Context, q dbtx, h ledger.Header) error {
 		return mapErr(err)
 	}
 	if busy {
-		return shared.NewError(shared.NamePeriodClosing, "the period containing %d is being closed", h.Date)
+		return shared.NewError(shared.NamePeriodClosing, "the period containing %d is being closed", h.Date).Reason("PERIOD_CLOSING_IN_PROGRESS")
 	}
 	return nil
 }

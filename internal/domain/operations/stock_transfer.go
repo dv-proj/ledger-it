@@ -20,7 +20,7 @@ type StockTransferInput struct {
 // StockTransfer — inv(from): −qty / себест.; inv(to): +qty / перенос.
 func StockTransfer(_ Env, in StockTransferInput) (ledger.Draft, error) {
 	if len(in.Lines) == 0 {
-		return ledger.Draft{}, shared.Validation("lines", "at least one line is required")
+		return ledger.Draft{}, shared.Validation("lines", "at least one line is required").Reason("LINES_REQUIRED")
 	}
 	d := in.Header.Draft(shared.KindRegular, shared.OperationStockTransfer)
 	var b lines
@@ -32,7 +32,7 @@ func StockTransfer(_ Env, in StockTransferInput) (ledger.Draft, error) {
 			return ledger.Draft{}, err
 		}
 		if l.From.ID == l.To.ID {
-			return ledger.Draft{}, shared.Validation("to_warehouse_id", "source and destination must differ")
+			return ledger.Draft{}, shared.Validation("to_warehouse_id", "source and destination must differ").Reason("SAME_WAREHOUSE")
 		}
 		if err := sameCommodity("lines.to", l.From, l.To); err != nil {
 			return ledger.Draft{}, err

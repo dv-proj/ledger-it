@@ -70,7 +70,7 @@ func AmountOfBase(q Quantity) Amount { return Amount(q) }
 // MulDiv считает v*num/den с округлением half away from zero через math/big; не влезло в int64 → OVERFLOW.
 func MulDiv(v Amount, num, den Quantity) (Amount, error) {
 	if den == 0 {
-		return 0, Validation("den", "division by zero")
+		return 0, Validation("den", "division by zero").Reason("DIVISION_BY_ZERO")
 	}
 	n := new(big.Int).Mul(big.NewInt(int64(v)), big.NewInt(int64(num)))
 	d := big.NewInt(int64(den))
@@ -93,13 +93,13 @@ func MulDiv(v Amount, num, den Quantity) (Amount, error) {
 // строка с наибольшим весом (при равенстве — первая). Веса неотрицательны, их сумма положительна.
 func Allocate(total Amount, weights []Quantity) ([]Amount, error) {
 	if len(weights) == 0 {
-		return nil, Validation("weights", "no weights")
+		return nil, Validation("weights", "no weights").Reason("WEIGHTS_EMPTY")
 	}
 	var sum Quantity
 	maxIdx := 0
 	for i, w := range weights {
 		if w < 0 {
-			return nil, Validation("weights", "negative weight")
+			return nil, Validation("weights", "negative weight").Reason("WEIGHT_NEGATIVE")
 		}
 		var err error
 		if sum, err = sum.Add(w); err != nil {
@@ -110,7 +110,7 @@ func Allocate(total Amount, weights []Quantity) ([]Amount, error) {
 		}
 	}
 	if sum == 0 {
-		return nil, Validation("weights", "zero total weight")
+		return nil, Validation("weights", "zero total weight").Reason("WEIGHTS_ZERO_TOTAL")
 	}
 	res := make([]Amount, len(weights))
 	var allocated Amount

@@ -35,7 +35,7 @@ func priceKey(c int64, d int32) (shared.CommodityID, shared.Date, error) {
 	}
 	date, err := dateOf("date", d)
 	if err == nil && date == 0 {
-		err = shared.Validation("date", "date is required")
+		err = shared.Validation("date", "date is required").Reason("REQUIRED")
 	}
 	return cid, date, err
 }

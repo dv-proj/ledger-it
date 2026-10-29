@@ -40,7 +40,7 @@ Menu/tab icons: monochrome BMP symbols only (`internal/desktop/tab_icons.json`),
 
 ## Hot keys
 
-- Tab-level keys: `src/hotkeys.ts` `useHotkeys({key: action})` in every list tab (works while the tab is mounted). Common set: **Insert** create, **F2** edit, **Enter** open/edit the selected row, **Delete** delete, **F5** refresh (always suppresses WebView reload); extra per tab: **F6** move (chart of accounts). Not active while any dialog (`.overlay`) is open, with modifiers, or in input fields (F-keys still work there); Enter is ignored on buttons.
+- Tab-level keys: `src/hotkeys.ts` `useHotkeys({key: action})` in every list tab (works while the tab is mounted). Common set: **Insert** create, **F2** edit, **Enter** open/edit the selected row, **Delete** delete, **F5** refresh (always suppresses WebView reload); extra per tab: **F6** move (chart of accounts), **Space** expand/collapse the selected group (chart of accounts) or transaction postings (journal); chart of accounts also **→** expand / go to first child, **←** collapse / go to parent. Not active while any dialog (`.overlay`) is open, with modifiers, or in input fields (F-keys still work there); Enter is ignored on buttons.
 - After any dialog closes `BaseDialog` returns focus to the element that had it before opening (fallback: `.table-wrap`); without it the WebView stops receiving keys and hot keys die. Keep a focusable `.table-wrap` in list tabs.
 - A tab only binds the actions its toolbar has; the button gets the key as `title`. A new list tab or toolbar action = entry in `useHotkeys` + `title`. Pickers already use Insert for «+ Add».
 

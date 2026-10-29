@@ -140,7 +140,7 @@ func checkCanClose(ctx context.Context, r app.Repositories, p *period.Period) er
 	}
 	for _, o := range all { // 1. все предыдущие периоды закрыты
 		if o.Snapshot().DateTo < p.Snapshot().DateFrom && o.Snapshot().Status != shared.PeriodClosed {
-			return shared.Conflict("period %d must be closed first", o.ID()).With("period_id", int64(o.ID()))
+			return shared.Conflict("period %d must be closed first", o.ID()).Reason("PERIOD_CLOSE_FIRST").With("period_id", int64(o.ID()))
 		}
 	}
 	d, err := r.Transactions().DraftUpTo(ctx, p.Snapshot().DateTo)
@@ -148,7 +148,7 @@ func checkCanClose(ctx context.Context, r app.Repositories, p *period.Period) er
 		return err
 	}
 	if d != 0 { // черновик в закрытом периоде нельзя было бы ни провести, ни удалить
-		return shared.Conflict("draft transaction %d must be posted or deleted first", d).With("reason", "PERIOD_HAS_DRAFTS").
+		return shared.Conflict("draft transaction %d must be posted or deleted first", d).Reason("PERIOD_HAS_DRAFTS").
 			With("transaction_id", int64(d))
 	}
 	return nil
@@ -173,6 +173,11 @@ func (s *Periods) postClosing(ctx context.Context, r app.Repositories, st *setti
 	if err != nil {
 		return nil, err
 	}
+	if len(bals) > 0 {
+		if err = retainedInBase(ctx, r, ret, base); err != nil {
+			return nil, err
+		}
+	}
 	ct, err := period.ClosingTransaction(p, base, ret, bals, s.clock.Now(), period.ClosingTexts{
 		Description: shared.Description(txt.Closing), ZeroMemo: shared.Memo(txt.ClosingZero), ResultMemo: shared.Memo(txt.ClosingResult)})
 	if err != nil || ct == nil {
@@ -182,6 +187,19 @@ func (s *Periods) postClosing(ctx context.Context, r app.Repositories, st *setti
 		return nil, err
 	}
 	return ct, nil
+}
+
+// retainedInBase: итог периода — в базовой валюте, qty для счёта нераспределённого результата в другой commodity неизвестно.
+func retainedInBase(ctx context.Context, r app.Repositories, ret shared.AccountID, base shared.CommodityID) error {
+	a, err := r.Accounts().Get(ctx, ret)
+	if err != nil {
+		return err
+	}
+	if a.CommodityID() != base {
+		return shared.NewError(shared.NameCommodityMismatch, "the retained earnings account must be in the base currency").
+			Reason("RETAINED_EARNINGS_NOT_BASE").With("account_id", int64(ret))
+	}
+	return nil
 }
 
 // Reopen переоткрывает последний закрытый период: status = open, затем удаляются операция closing и снимки.
@@ -227,7 +245,7 @@ func checkLastClosed(ctx context.Context, r app.Repositories, p *period.Period) 
 	}
 	for _, o := range all {
 		if o.Snapshot().Status == shared.PeriodClosed && o.Snapshot().DateTo > p.Snapshot().DateTo {
-			return shared.Conflict("only the last closed period can be reopened: period %d is closed later", o.ID()).
+			return shared.Conflict("only the last closed period can be reopened: period %d is closed later", o.ID()).Reason("PERIOD_REOPEN_ORDER").
 				With("period_id", int64(o.ID()))
 		}
 	}
@@ -249,17 +267,17 @@ func (s *Periods) Delete(ctx context.Context, id shared.PeriodID) error {
 			return err
 		}
 		if l.ID() != id {
-			return shared.Conflict("only the last period can be deleted").With("last_period_id", int64(l.ID()))
+			return shared.Conflict("only the last period can be deleted").Reason("PERIOD_DELETE_ORDER").With("last_period_id", int64(l.ID()))
 		}
 		if p.Snapshot().Status != shared.PeriodOpen {
-			return shared.Conflict("period %d is %s, not open", id, p.Snapshot().Status)
+			return shared.Conflict("period %d is %s, not open", id, p.Snapshot().Status).Reason("PERIOD_NOT_OPEN").With("status", string(p.Snapshot().Status))
 		}
 		tid, err := r.Periods().ClosingTxn(ctx, id)
 		if err != nil {
 			return err
 		}
 		if tid != 0 {
-			return shared.Conflict("period %d has closing transaction %d", id, tid)
+			return shared.Conflict("period %d has closing transaction %d", id, tid).Reason("PERIOD_HAS_CLOSING_TXN")
 		}
 		return r.Periods().Delete(ctx, id)
 	})

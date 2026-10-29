@@ -58,7 +58,7 @@ type OpeningBalanceInput struct {
 // OpeningBalance — начальный остаток: счёт qty / value; opening_equity: −value (перенос).
 func OpeningBalance(env Env, in OpeningBalanceInput) (ledger.Draft, error) {
 	if in.Qty == 0 && (in.Value == nil || *in.Value == 0) {
-		return ledger.Draft{}, shared.Validation("qty", "qty or value must be non-zero")
+		return ledger.Draft{}, shared.Validation("qty", "qty or value must be non-zero").Reason("QTY_OR_VALUE_REQUIRED")
 	}
 	eq, err := env.System(shared.SysOpeningEquity)
 	if err != nil {

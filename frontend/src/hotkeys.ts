@@ -4,7 +4,7 @@ import {onBeforeUnmount, onMounted} from 'vue'
 // (неактивные вкладки размонтируются). Не срабатывает, пока открыт любой диалог (.overlay), при Ctrl/Alt/Meta/Shift
 // и в полях ввода (кроме F-клавиш); Enter — только вне кнопок и полей (на строке таблицы). F5 всегда глушит
 // перезагрузку страницы WebView. Общий набор: Insert — создать, F2 — изменить, Enter — открыть/изменить,
-// Delete — удалить, F5 — обновить; остальное — по вкладке.
+// Delete — удалить, F5 — обновить, Пробел (' ') — раскрыть/свернуть строку (как Enter, не на кнопках); остальное — по вкладке.
 export type Hotkeys = Record<string, () => void>
 
 const inField = (el: EventTarget | null) => el instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)
@@ -17,7 +17,7 @@ export function useHotkeys(keys: Hotkeys) {
     if (!fn || document.querySelector('.overlay')) return
     const fkey = /^F\d+$/.test(e.key)
     if (!fkey && inField(e.target)) return
-    if (e.key === 'Enter' && e.target instanceof HTMLElement && /^(BUTTON|A)$/.test(e.target.tagName)) return
+    if ((e.key === 'Enter' || e.key === ' ') && e.target instanceof HTMLElement && /^(BUTTON|A)$/.test(e.target.tagName)) return
     e.preventDefault()
     fn()
   }

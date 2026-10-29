@@ -41,7 +41,7 @@ func mapErr(err error) error {
 	}
 	msg := se.Error()
 	if name, ok := raiseNames[raiseText(msg)]; ok {
-		return shared.NewError(name, "%s", raiseText(msg)).With("reason", raiseText(msg))
+		return shared.NewError(name, "%s", raiseText(msg)).Reason(raiseText(msg))
 	}
 	switch se.Code() {
 	case sqlite3.SQLITE_CONSTRAINT_UNIQUE, sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY:
@@ -50,13 +50,13 @@ func mapErr(err error) error {
 			what = strings.SplitN(m[1], " (", 2)[0]
 		}
 		if strings.Contains(what, "ux_accounts_parent_code") || strings.Contains(what, "accounts.full_code") {
-			return shared.InvalidCode("duplicate account code in the parent group")
+			return shared.InvalidCode("duplicate account code in the parent group").Reason("ACCOUNT_CODE_DUPLICATE")
 		}
-		return shared.Conflict("duplicate value: %s", what).With("constraint", what)
+		return shared.Conflict("duplicate value: %s", what).Reason("DUPLICATE_VALUE").With("constraint", what)
 	case sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY:
-		return shared.NewError(shared.NameValidation, "referenced object does not exist or is in use").With("constraint", "foreign key")
+		return shared.NewError(shared.NameValidation, "referenced object does not exist or is in use").Reason("REFERENCE_VIOLATION").With("constraint", "foreign key")
 	case sqlite3.SQLITE_CONSTRAINT_NOTNULL, sqlite3.SQLITE_CONSTRAINT_CHECK:
-		return shared.NewError(shared.NameValidation, "%s", msg)
+		return shared.NewError(shared.NameValidation, "%s", msg).Reason("CONSTRAINT_FAILED")
 	}
 	return err
 }
