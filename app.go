@@ -1,0 +1,157 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"github.com/dv-proj/ledger-it/internal/appstate"
+	"github.com/dv-proj/ledger-it/internal/database"
+	"github.com/dv-proj/ledger-it/internal/i18n"
+	"github.com/dv-proj/ledger-it/internal/shell"
+)
+
+// ShellState - состояние оболочки приложения, которое фронтенд получает при старте.
+//
+// Контракт с фронтендом: имена и типы полей менять только вместе с frontend/src/api.
+type ShellState struct {
+	// Language - текущий язык интерфейса (имя файла локали без расширения, например "en_US").
+	Language string `json:"language"`
+	// Languages - все доступные языки интерфейса.
+	Languages []string `json:"languages"`
+	// DBPath - путь к открытой БД; пустая строка, если БД не открыта.
+	DBPath string `json:"db_path"`
+	// Version - версия приложения.
+	Version string `json:"version"`
+}
+
+// App - оболочка приложения: тонкий адаптер Wails над shell.Shell.
+type App struct {
+	ctx   context.Context
+	shell *shell.Shell
+	log   *slog.Logger
+}
+
+// NewApp создает оболочку приложения.
+func NewApp(sh *shell.Shell, log *slog.Logger) *App {
+	return &App{shell: sh, log: log}
+}
+
+// startup запоминает контекст, восстанавливает позицию окна и открывает последнюю БД.
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	a.restorePosition()
+	a.shell.OpenLastDatabase()
+}
+
+// restorePosition возвращает окно на сохраненную позицию, если она внутри одного из экранов.
+func (a *App) restorePosition() {
+	w := a.shell.Window(appstate.WindowMain)
+	if !w.HasPosition {
+		return
+	}
+	screens, err := runtime.ScreenGetAll(a.ctx)
+	if err != nil {
+		// Экраны недоступны: проверку пропускаем и позицию восстанавливаем как есть.
+		a.log.Warn("failed to get the screen list", "err", err)
+	} else if !insideScreens(w.X, w.Y, screens) {
+		return
+	}
+	runtime.WindowSetPosition(a.ctx, w.X, w.Y)
+}
+
+// insideScreens проверяет, что точка попадает в экраны. Wails не отдает смещения экранов,
+// поэтому экраны считаются расположенными в ряд от (0, 0).
+func insideScreens(x, y int, screens []runtime.Screen) bool {
+	left := 0
+	for _, s := range screens {
+		if x >= left && x < left+s.Size.Width && y >= 0 && y < s.Size.Height {
+			return true
+		}
+		left += s.Size.Width
+	}
+	return false
+}
+
+// beforeClose сохраняет состояние окна перед выходом; всегда разрешает закрытие.
+func (a *App) beforeClose(ctx context.Context) bool {
+	if runtime.WindowIsMinimised(ctx) || runtime.WindowIsFullscreen(ctx) {
+		return false
+	}
+	w := appstate.Window{Maximised: runtime.WindowIsMaximised(ctx)}
+	if !w.Maximised {
+		w.Width, w.Height = runtime.WindowGetSize(ctx)
+		w.X, w.Y = runtime.WindowGetPosition(ctx)
+	}
+	a.shell.SaveWindow(appstate.WindowMain, w)
+	return false
+}
+
+// ShellState возвращает текущее состояние оболочки.
+func (a *App) ShellState() ShellState {
+	s := a.shell.Snapshot()
+	langs := make([]string, len(s.Languages))
+	for i, l := range s.Languages {
+		langs[i] = string(l)
+	}
+	return ShellState{Language: string(s.Language), Languages: langs, DBPath: string(s.DBPath), Version: s.Version}
+}
+
+// SetLanguage переключает язык интерфейса и запоминает его между запусками.
+func (a *App) SetLanguage(lang string) error {
+	return a.shell.SetLanguage(i18n.Lang(lang))
+}
+
+// dbFilter возвращает фильтр файлов БД для диалогов.
+func (a *App) dbFilter() []runtime.FileFilter {
+	return []runtime.FileFilter{{
+		DisplayName: i18n.T(a.shell.Language(), "dialog.db_filter"),
+		Pattern:     "*" + database.Extension,
+	}}
+}
+
+// OpenDatabase показывает диалог выбора файла и открывает выбранную БД.
+// Возвращает путь к открытой БД или пустую строку, если пользователь отменил выбор.
+func (a *App) OpenDatabase() (string, error) {
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title:   i18n.T(a.shell.Language(), "dialog.open_db.title"),
+		Filters: a.dbFilter(),
+	})
+	if err != nil {
+		return "", fmt.Errorf("open database dialog: %w", err)
+	}
+	if path == "" {
+		return "", nil
+	}
+	if err = a.shell.OpenDatabase(database.Path(path)); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+// CreateDatabase показывает диалог сохранения файла и создает БД.
+// Возвращает путь к созданной БД или пустую строку, если пользователь отменил выбор.
+func (a *App) CreateDatabase() (string, error) {
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:   i18n.T(a.shell.Language(), "dialog.create_db.title"),
+		Filters: a.dbFilter(),
+	})
+	if err != nil {
+		return "", fmt.Errorf("create database dialog: %w", err)
+	}
+	if path == "" {
+		return "", nil
+	}
+	dbPath := database.WithExtension(database.Path(path))
+	if err = a.shell.CreateDatabase(dbPath); err != nil {
+		return "", err
+	}
+	return string(dbPath), nil
+}
+
+// CloseDatabase закрывает открытую БД.
+func (a *App) CloseDatabase() error {
+	return a.shell.CloseDatabase()
+}

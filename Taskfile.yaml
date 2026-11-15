@@ -7,6 +7,10 @@ vars:
   BUILD_TAGS: webkit2_41
   # Локальные инструменты проекта
   LOCAL_BIN: '{{.TASKFILE_DIR}}/bin'
+  # Версия приложения (показывается в окне «О программе»): ближайший тег git, иначе хеш коммита
+  VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+  LDFLAGS: '-X main.version={{.VERSION}}'
 
 env:
   PATH: '{{.TASKFILE_DIR}}/bin:{{env "PATH"}}'
@@ -93,6 +97,11 @@ tasks:
     silent: true
     cmds:
       - |
+        # API (api/*.proto) и плагин JSON-RPC появятся вместе с первым rpc; до тех пор генерировать нечего
+        if [ ! -d api ] || [ ! -d cmd/protoc-gen-go-jsonrpc ]; then
+          echo "api/ или cmd/protoc-gen-go-jsonrpc не найдены, пропускаю генерацию"
+          exit 0
+        fi
         # ts-proto ставится вместе с npm-зависимостями фронтенда
         [ -x frontend/node_modules/.bin/protoc-gen-ts_proto ] || (cd frontend && npm install)
         go build -o {{.LOCAL_BIN}}/protoc-gen-go-jsonrpc ./cmd/protoc-gen-go-jsonrpc
@@ -100,11 +109,22 @@ tasks:
 
   lint:proto:
     desc: Проверка proto-файлов линтером buf
-    cmd: '{{.LOCAL_BIN}}/buf lint'
+    silent: true
+    cmd: |
+      if [ ! -d api ]; then
+        echo "api/ не найден, пропускаю buf lint"
+        exit 0
+      fi
+      {{.LOCAL_BIN}}/buf lint
 
   lint:
     desc: Проверка кода линтером golangci
     cmd: 'golangci-lint run --config=.golangci.pipeline.yaml --build-tags={{.BUILD_TAGS}}'
+
+  lint:frontend:
+    desc: Проверка типов фронтенда (vue-tsc)
+    dir: frontend
+    cmd: 'npm run --silent typecheck'
 
   dev:
     desc: Запуск приложения в режиме разработки (горячая перезагрузка фронтенда)
@@ -112,14 +132,14 @@ tasks:
 
   build:
     desc: Сборка приложения в build/bin
-    cmd: 'wails build -tags {{.BUILD_TAGS}}'
+    cmd: 'wails build -tags {{.BUILD_TAGS}} -ldflags "{{.LDFLAGS}}"'
 
   build:q:
     desc: Тихая сборка - выводит только ошибки, при успехе одну строку (код возврата сохраняется)
     silent: true
     cmd: |
       code=0
-      out=$(wails build -nocolour -tags {{.BUILD_TAGS}} 2>&1) || code=$?
+      out=$(wails build -nocolour -tags {{.BUILD_TAGS}} -ldflags "{{.LDFLAGS}}" 2>&1) || code=$?
       if [ $code -ne 0 ]; then
         printf '%s\n' "$out"
       else
@@ -129,15 +149,19 @@ tasks:
 
   build:linux:
     desc: Сборка под Linux (amd64) в build/bin
-    cmd: 'wails build -platform linux/amd64 -tags {{.BUILD_TAGS}}'
+    cmd: 'wails build -platform linux/amd64 -tags {{.BUILD_TAGS}} -ldflags "{{.LDFLAGS}}"'
+
+  build:linux:arm:
+    desc: Сборка под Linux (arm64) в build/bin
+    cmd: 'wails build -platform linux/arm64 -tags {{.BUILD_TAGS}} -ldflags "{{.LDFLAGS}}"'
 
   build:windows:
     desc: Сборка под Windows (amd64) в build/bin; тег webkit2_41 не нужен
-    cmd: 'wails build -platform windows/amd64'
+    cmd: 'wails build -platform windows/amd64 -ldflags "{{.LDFLAGS}}"'
 
   build:windows:arm:
-    desc: Сборка под Windows (amd64) в build/bin; тег webkit2_41 не нужен
-    cmd: 'wails build -platform windows/arm64'
+    desc: Сборка под Windows (arm64) в build/bin; тег webkit2_41 не нужен
+    cmd: 'wails build -platform windows/arm64 -ldflags "{{.LDFLAGS}}"'
 
   generate:
     desc: Генерация JS-биндингов Go-методов в frontend/wailsjs (только нативные функции ОС и окна; API идёт через JSON-RPC)
@@ -157,6 +181,22 @@ tasks:
         printf '%s\n' "$out" | grep -v -E '^(ok|\?)[[:space:]]'
       fi
       exit $code
+
+  test:frontend:
+    desc: Запуск тестов фронтенда (vitest); при успехе - короткая сводка
+    dir: frontend
+    cmd: 'npm run --silent test'
+
+  check:
+    desc: Полная проверка перед сдачей - vet, линтеры, тесты Go и фронтенда, тихая сборка
+    cmds:
+      - task: vet
+      - task: lint
+      - task: lint:proto
+      - task: test:q
+      - task: lint:frontend
+      - task: test:frontend
+      - task: build:q
 
   vet:
     desc: Статический анализ go vet

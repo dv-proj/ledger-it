@@ -1,0 +1,113 @@
+package appstate
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/dv-proj/ledger-it/internal/i18n"
+)
+
+type testEnv struct {
+	store *Store
+	path  string
+}
+
+func newTestEnv(t *testing.T) *testEnv {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "sub", "state.json")
+	return &testEnv{store: NewStore(path), path: path}
+}
+
+func TestRoundTrip(t *testing.T) {
+	env := newTestEnv(t)
+	want := State{
+		Language: "ru_RU",
+		DBPath:   "/x/a.ledger",
+		Windows:  map[WindowKey]Window{WindowMain: {X: 10, Y: 20, Width: 800, Height: 600, Maximised: true, HasPosition: true}},
+	}
+	if err := env.store.Save(want); err != nil {
+		t.Fatal(err)
+	}
+	got, err := env.store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Language != want.Language || got.DBPath != want.DBPath || got.Windows[WindowMain] != want.Windows[WindowMain] {
+		t.Errorf("got %+v want %+v", got, want)
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(env.path)); len(entries) != 1 {
+		t.Errorf("temp files left behind: %v", entries)
+	}
+}
+
+func TestLoadMissing(t *testing.T) {
+	env := newTestEnv(t)
+	got, err := env.store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !i18n.Exists(got.Language) || got.Windows == nil || got.DBPath != "" {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestLoadBroken(t *testing.T) {
+	env := newTestEnv(t)
+	if err := os.MkdirAll(filepath.Dir(env.path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(env.path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := env.store.Load()
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if !i18n.Exists(got.Language) || got.Windows == nil {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestLoadNormalises(t *testing.T) {
+	env := newTestEnv(t)
+	bad := State{Language: "xx_XX", Windows: map[WindowKey]Window{WindowMain: {Width: 100, Height: 100, X: 5, HasPosition: true}}}
+	if err := env.store.Save(bad); err != nil {
+		t.Fatal(err)
+	}
+	got, err := env.store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !i18n.Exists(got.Language) {
+		t.Errorf("language %q", got.Language)
+	}
+	if w := got.Windows[WindowMain]; w.Width != DefaultWidth || w.Height != DefaultHeight || w.X != 5 {
+		t.Errorf("window %+v", w)
+	}
+}
+
+func TestSaveEmptyPath(t *testing.T) {
+	if err := NewStore("").Save(Default()); err == nil {
+		t.Fatal("expected an error")
+	}
+}
+
+func TestWindowDefault(t *testing.T) {
+	if w := Default().Window(WindowMain); w != DefaultWindow() {
+		t.Errorf("got %+v", w)
+	}
+}
+
+func TestSaveLeavesNoTempFiles(t *testing.T) {
+	env := newTestEnv(t)
+	for range 3 {
+		if err := env.store.Save(Default()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := os.ReadDir(filepath.Dir(env.path))
+	if err != nil || len(entries) != 1 || entries[0].Name() != "state.json" {
+		t.Errorf("entries = %v, err = %v", entries, err)
+	}
+}

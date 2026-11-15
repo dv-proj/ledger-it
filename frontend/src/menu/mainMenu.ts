@@ -1,0 +1,52 @@
+import {computed} from 'vue'
+import {type Command, useCommands} from '@/commands'
+import {useI18n} from '@/i18n'
+import {useShell} from '@/shell/store'
+import type {MenuItem, MenuNode} from './types'
+
+// Дерево главного меню; подписи пересчитываются при смене языка
+export function useMainMenu() {
+  const {t, language, languages} = useI18n()
+  const shell = useShell()
+  const cmd = useCommands()
+
+  const fromCommand = (c: Command): MenuItem => ({
+    id: c.id,
+    label: t(c.labelKey),
+    enabled: c.enabled.value,
+    run: c.run,
+  })
+
+  return computed<MenuNode[]>(() => [
+    {
+      id: 'file',
+      label: t('menu.file'),
+      children: [
+        fromCommand(cmd['db.open']),
+        fromCommand(cmd['db.create']),
+        fromCommand(cmd['db.close']),
+        {id: 'sep1', separator: true},
+        {
+          id: 'settings',
+          label: t('menu.file.settings'),
+          children: [
+            {
+              id: 'language',
+              label: t('menu.file.settings.language'),
+              children: languages.map((lang) => ({
+                id: `lang.${lang}`,
+                label: lang.toUpperCase(),
+                checked: language.value === lang,
+                run: () => shell.setLanguage(lang),
+              })),
+            },
+            fromCommand(cmd['db.params']),
+          ],
+        },
+        {id: 'sep2', separator: true},
+        fromCommand(cmd['app.exit']),
+      ],
+    },
+    fromCommand(cmd['app.about']),
+  ])
+}
