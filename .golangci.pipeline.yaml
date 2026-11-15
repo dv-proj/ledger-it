@@ -497,6 +497,17 @@ linters:
           - gosec
           - noctx
           - wrapcheck
+          - lll
+          - intrange
+          - nilnil
+          - unqueryvet
+          - rowserrcheck
+          - sqlclosecheck
+          - unconvert
+          - usestdlibvars
+      - path: '_test\.go'
+        text: 'shadow: declaration of'
+        linters: [govet]
     paths:
       #      - test/testdata_etc # test files
       #      - internal/go # extracted from Go code

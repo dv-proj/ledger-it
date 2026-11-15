@@ -32,10 +32,10 @@ go.work.sum
 !.*.yaml
 
 # Общая конфигурация Claude Code: настройки проекта и skills (личное — в settings.local.json)
-!/.claude/
-/.claude/*
-!/.claude/settings.json
-!/.claude/skills/
+#!/.claude/
+#/.claude/*
+#!/.claude/settings.json
+#!/.claude/skills/
 
 # backups
 *.bak
@@ -44,8 +44,7 @@ go.work.sum
 *.copy.*
 
 /*.md
-!README*.md
-!/PROJECT*.md
+!README.md
 !CLAUDE.md
 !AGENTS.md
 
@@ -60,9 +59,9 @@ tmp/
 /frontend/package.json.md5
 /frontend/dist/*
 !/frontend/dist/gitkeep
-# Инструменты (task install) и vendor-описания proto (task vendor-proto)
+# Инструменты (task install)
 /bin/
-/vendor-proto/
 
-*.ownmoney
+# Файлы БД Legder It
+*.ledger
 

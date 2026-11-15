@@ -1,0 +1,18 @@
+version: v2
+modules:
+  - path: api
+lint:
+  use:
+    - STANDARD
+  except:
+    # пакет ledger лежит плоско в api/, без иерархии папок
+    - PACKAGE_DIRECTORY_MATCH
+    # пакет API без суффикса версии
+    - PACKAGE_VERSION_SUFFIX
+    # общие сообщения (Empty) переиспользуются в разных rpc
+    - RPC_REQUEST_RESPONSE_UNIQUE
+    - RPC_REQUEST_STANDARD_NAME
+    - RPC_RESPONSE_STANDARD_NAME
+breaking:
+  use:
+    - FILE
