@@ -131,13 +131,11 @@ describe('settings form', () => {
       update.mockResolvedValue({violations: [
         viol('date_format', 'error.date_format_invalid'),
         viol('default_currency_id', 'error.default_currency_unknown', {id: 'QQQ'}),
-        viol('code_separator', 'error.code_separator_in_use', {code: 'a/b'}),
         viol('title', 'dialog.create_db.error.title_required'),
       ]})
       expect(await form.submit()).toBe(false)
-      expect(Object.keys(form.errors.value).sort()).toEqual(['codeSeparator', 'dateFormat', 'defaultCurrency', 'title'])
+      expect(Object.keys(form.errors.value).sort()).toEqual(['dateFormat', 'defaultCurrency', 'title'])
       expect(form.errors.value.defaultCurrency).toBe('Currency QQQ is not in the database currency list.')
-      expect(form.errors.value.codeSeparator).toContain('a/b')
       expect(get).not.toHaveBeenCalled()
       expect(form.busy.value).toBe(false)
     })

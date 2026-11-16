@@ -116,9 +116,6 @@ func TestUpdateSettingsViolations(t *testing.T) {
 			wantKey: "error.time_format_invalid"},
 		{name: "decimal separator", mutate: func(u *SettingsUpdate) { u.DecimalSeparator = ".." },
 			wantField: "decimal_separator", wantKey: "error.decimal_separator_invalid"},
-		{name: "separator occurs in an account code", prepare: "UPDATE ledger_table SET code = 'a/b' WHERE lft = 1",
-			mutate: func(u *SettingsUpdate) { u.CodeSeparator = "/" }, wantField: "code_separator",
-			wantKey: "error.code_separator_in_use", wantParam: "a/b"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

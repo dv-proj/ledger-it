@@ -63,7 +63,6 @@
   "error.time_format_invalid": "Use hh and mm once each and optionally ss; other characters are separators and must not be letters or digits.",
   "error.decimal_separator_invalid": "Enter one character that is not a letter, a digit or a space.",
   "error.default_currency_unknown": "Currency {id} is not in the database currency list.",
-  "error.code_separator_in_use": "The separator cannot be used: account code {code} already contains it.",
   "currency.AED": "UAE Dirham",
   "currency.AFN": "Afghan Afghani",
   "currency.ALL": "Albanian Lek",

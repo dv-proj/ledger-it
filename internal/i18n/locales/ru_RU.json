@@ -63,7 +63,6 @@
   "error.time_format_invalid": "Используйте hh и mm по одному разу и при желании ss; остальные символы - разделители, не буквы и не цифры.",
   "error.decimal_separator_invalid": "Введите один символ, не букву, не цифру и не пробел.",
   "error.default_currency_unknown": "Валюты {id} нет в списке валют базы данных.",
-  "error.code_separator_in_use": "Разделитель использовать нельзя: он уже есть в коде счета {code}.",
   "currency.AED": "Дирхам ОАЭ",
   "currency.AFN": "Афганский афгани",
   "currency.ALL": "Албанский лек",

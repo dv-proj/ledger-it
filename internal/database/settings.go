@@ -2,8 +2,6 @@ package database
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 
 	"github.com/dv-proj/ledger-it/internal/i18n"
@@ -72,7 +70,7 @@ func (s *Service) UpdateSettings(ctx context.Context, u SettingsUpdate) (vs []le
 }
 
 // settingsViolations собирает все нарушения новых настроек: правила предметной области плюс проверки,
-// которым нужна БД (валюта по умолчанию, коды существующих счетов).
+// которым нужна БД (валюта по умолчанию).
 func settingsViolations(ctx context.Context, q queryer, u SettingsUpdate) ([]ledger.Violation, error) {
 	vs := ledger.ValidateSettings(u.Title, u.Language, u.Formats())
 	var exists bool
@@ -85,40 +83,5 @@ func settingsViolations(ctx context.Context, q queryer, u SettingsUpdate) ([]led
 			Params:  map[string]string{"id": string(u.DefaultCurrency)},
 			Message: fmt.Sprintf("unknown default currency %q", u.DefaultCurrency)})
 	}
-	if v, ok, err := codeSeparatorConflict(ctx, q, u.CodeSeparator, vs); err != nil {
-		return nil, err
-	} else if ok {
-		vs = append(vs, v)
-	}
 	return vs, nil
-}
-
-// codeSeparatorConflict ищет счет, в сегменте кода которого встречается новый разделитель кодов
-// (при отображении такой код нельзя разобрать обратно). Проверка выполняется, только если сам
-// разделитель корректен и отличается от текущего.
-func codeSeparatorConflict(ctx context.Context, q queryer, sep string, found []ledger.Violation) (ledger.Violation, bool, error) {
-	for _, v := range found {
-		if v.Field == ledger.FieldCodeSeparator {
-			return ledger.Violation{}, false, nil
-		}
-	}
-	cur, err := readSettings(ctx, q)
-	if err != nil {
-		return ledger.Violation{}, false, err
-	}
-	if cur.CodeSeparator == sep {
-		return ledger.Violation{}, false, nil
-	}
-	var code string
-	err = q.QueryRowContext(ctx,
-		`SELECT code FROM ledger_table WHERE instr(code, ?) > 0 ORDER BY lft LIMIT 1`, sep).Scan(&code)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return ledger.Violation{}, false, nil
-	case err != nil:
-		return ledger.Violation{}, false, fmt.Errorf("check code separator: %w", err)
-	}
-	return ledger.Violation{Field: ledger.FieldCodeSeparator, Key: ledger.KeyCodeSeparatorInUse,
-		Params:  map[string]string{"code": code},
-		Message: fmt.Sprintf("code separator %q occurs in the code %q of an existing account", sep, code)}, true, nil
 }

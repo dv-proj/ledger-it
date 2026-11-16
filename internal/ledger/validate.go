@@ -37,7 +37,6 @@ const (
 	KeyTimeFormatInvalid      = "error.time_format_invalid"
 	KeyDecimalSepInvalid      = "error.decimal_separator_invalid"
 	KeyDefaultCurrencyUnknown = "error.default_currency_unknown"
-	KeyCodeSeparatorInUse     = "error.code_separator_in_use"
 )
 
 // Токены форматов даты и времени.
