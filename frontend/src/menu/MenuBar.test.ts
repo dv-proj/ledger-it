@@ -13,7 +13,12 @@ const items: MenuNode[] = [
       {id: 'open', label: 'Open', run: action},
       {id: 'off', label: 'Off', enabled: false, run: action},
       {id: 'sep', separator: true},
-      {id: 'settings', label: 'Settings', children: [{id: 'deep', label: 'Deep', run: action}]},
+      {id: 'settings', label: 'Settings', children: [
+        {id: 'deep', label: 'Deep', run: action},
+        {id: 'chk', label: 'Check', kind: 'checkbox', checked: true, run: action},
+        {id: 'chk0', label: 'Unchecked', kind: 'checkbox', checked: false, run: action},
+        {id: 'rad', label: 'Radio', checked: true, run: action},
+      ]},
     ],
   },
   {id: 'about', label: 'About', run: about},
@@ -53,6 +58,18 @@ describe('MenuBar', () => {
     expect(action).not.toHaveBeenCalled()
     expect(byText('Off').attributes('aria-disabled')).toBe('true')
     expect(wrapper.find('[role="menu"]').exists()).toBe(true)
+  })
+
+  it('checkbox and radio items expose proper roles and aria-checked', async () => {
+    mountBar()
+    await byText('File').trigger('click')
+    await byText('Settings').trigger('click')
+    expect(byText('Check').attributes('role')).toBe('menuitemcheckbox')
+    expect(byText('Check').attributes('aria-checked')).toBe('true')
+    expect(byText('Unchecked').attributes('aria-checked')).toBe('false')
+    expect(byText('Radio').attributes('role')).toBe('menuitemradio')
+    expect(byText('Deep').attributes('role')).toBe('menuitem')
+    expect(byText('Deep').attributes('aria-checked')).toBeUndefined()
   })
 
   it('Escape закрывает меню', async () => {

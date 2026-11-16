@@ -1,0 +1,172 @@
+package database
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/dv-proj/ledger-it/internal/i18n"
+	"github.com/dv-proj/ledger-it/internal/ledger"
+)
+
+// now возвращает текущее время; переопределяется в тестах.
+var now = time.Now
+
+// Create создает БД по пути path и открывает ее. Сначала параметры проверяются, затем БД целиком
+// строится во временном файле рядом с целевым (миграции и начальные данные), и только потом
+// переименовывается в целевой: при любой ошибке целевой файл остается нетронутым, а временный
+// удаляется. Существующий целевой файл заменяется (подтверждение запрашивает диалог сохранения).
+func (s *Service) Create(ctx context.Context, path Path, params CreateParams, opts Options) error {
+	if path == "" {
+		return invalidf("%w", ErrEmptyPath)
+	}
+	if err := params.Validate(); err != nil {
+		return err
+	}
+	currencies := buildCurrencies(params.Language, params.Currency)
+	chart := ledger.DefaultChart()
+	if params.TestData {
+		chart = ledger.TestChart()
+	}
+	accounts := buildAccounts(chart, params.Language)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tmp, err := buildTemp(ctx, string(path), params, currencies, accounts)
+	if err != nil {
+		return err
+	}
+	if s.path == path {
+		// Заменяемый файл открыт этим сервисом: соединение закрывается до замены.
+		_ = s.closeLocked()
+	}
+	if err = replaceFile(tmp, string(path)); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return s.openLocked(ctx, path, opts)
+}
+
+// buildTemp строит БД во временном файле в каталоге целевого файла и возвращает его имя.
+// При ошибке временный файл удаляется.
+func buildTemp(ctx context.Context, target string, params CreateParams, currencies []ledger.Currency,
+	accounts []accountRow) (string, error) {
+	f, err := os.CreateTemp(filepath.Dir(target), filepath.Base(target)+".new-*.tmp")
+	if err != nil {
+		return "", fmt.Errorf("create temporary database file: %w", err)
+	}
+	name := f.Name()
+	if err = f.Close(); err == nil {
+		err = fillTemp(ctx, name, params, currencies, accounts)
+	}
+	if err != nil {
+		_ = os.Remove(name)
+		_ = removeSideFiles(name)
+		return "", err
+	}
+	return name, nil
+}
+
+// fillTemp открывает пустой временный файл, строит в нем БД и закрывает соединение.
+func fillTemp(ctx context.Context, name string, params CreateParams, currencies []ledger.Currency,
+	accounts []accountRow) error {
+	db, err := openSQL(ctx, name)
+	if err != nil {
+		return err
+	}
+	// Временная БД создается в режиме журнала по умолчанию (DELETE): побочных файлов после закрытия нет.
+	err = fillDatabase(ctx, db, params, currencies, accounts)
+	if cerr := db.Close(); err == nil && cerr != nil {
+		err = fmt.Errorf("close new database: %w", cerr)
+	}
+	return err
+}
+
+// fillDatabase применяет миграции и добавляет начальные данные.
+func fillDatabase(ctx context.Context, db *sql.DB, params CreateParams, currencies []ledger.Currency,
+	accounts []accountRow) error {
+	p, err := newProvider(db)
+	if err != nil {
+		return err
+	}
+	if err = migrate(ctx, db, p); err != nil {
+		return err
+	}
+	return seed(ctx, db, params, currencies, accounts)
+}
+
+// replaceFile заменяет целевой файл готовой БД, удалив устаревшие побочные файлы целевой БД.
+func replaceFile(tmp, target string) error {
+	if err := removeSideFiles(target); err != nil {
+		return fmt.Errorf("remove stale files of %q: %w", target, err)
+	}
+	if err := os.Rename(tmp, target); err != nil {
+		return fmt.Errorf("replace database file %q: %w", target, err)
+	}
+	return nil
+}
+
+// seed наполняет БД начальными данными в одной транзакции.
+func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []ledger.Currency,
+	accounts []accountRow) (err error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin seeding: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	if err = seedCurrencies(ctx, tx, currencies); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx,
+		`INSERT INTO settings (id, created_at, title, default_currency_id, language, separator)
+		 VALUES (1, ?, ?, ?, ?, ?)`,
+		FormatDateTime(now()), params.Title, string(params.Currency.ID), string(params.Language), params.Separator); err != nil {
+		return fmt.Errorf("seed settings: %w", err)
+	}
+	for _, k := range ledger.Kinds() {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO ledger_kind (id, name) VALUES (?, ?)`,
+			string(k), i18n.T(params.Language, k.NameKey())); err != nil {
+			return fmt.Errorf("seed ledger kinds: %w", err)
+		}
+	}
+	if err = seedAccounts(ctx, tx, accounts, params.Currency.ID); err != nil {
+		return err
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("commit seeding: %w", err)
+	}
+	return nil
+}
+
+func seedCurrencies(ctx context.Context, tx *sql.Tx, currencies []ledger.Currency) error {
+	for _, c := range currencies {
+		var symbol any // пустое обозначение хранится как NULL
+		if c.Symbol != "" {
+			symbol = c.Symbol
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO currency (id, symbol, name, denom) VALUES (?, ?, ?, ?)`,
+			string(c.ID), symbol, c.Name, int64(c.Denom)); err != nil {
+			return fmt.Errorf("seed currency %s: %w", c.ID, err)
+		}
+	}
+	return nil
+}
+
+func seedAccounts(ctx context.Context, tx *sql.Tx, accounts []accountRow, currency ledger.CurrencyID) error {
+	for _, a := range accounts {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO ledger_table (lft, rgt, level, code, full_code, name, currency_id, balance, ledger_kind_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+			a.Lft, a.Rgt, a.Level, string(a.Code), a.FullCode, a.Name, string(currency), string(a.Kind)); err != nil {
+			return fmt.Errorf("seed account %q: %w", a.FullCode, err)
+		}
+	}
+	return nil
+}

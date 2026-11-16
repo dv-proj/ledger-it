@@ -1,22 +1,25 @@
-// Package database - ВРЕМЕННАЯ ЗАГЛУШКА сервиса БД.
-//
-// Файловых операций здесь нет: сервис лишь запоминает, какой путь "открыт".
-// Заменить реальной реализацией (SQLite), сохранив назначение методов.
+// Package database - сервис БД приложения на SQLite: создание файла с миграциями и начальными данными,
+// открытие с контролем версии схемы, режим журнала (WAL).
 package database
 
 import (
+	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
+	"time"
+
+	"github.com/dv-proj/ledger-it/internal/i18n"
+	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
 // Path - путь к файлу БД.
 type Path string
 
 // Extension - расширение файлов БД.
-const Extension = ".ledger"
-
-// ErrEmptyPath - передан пустой путь.
-var ErrEmptyPath = errors.New("empty database path")
+const Extension = ".ledgerit"
 
 // WithExtension добавляет расширение БД, если пользователь его не указал.
 func WithExtension(p Path) Path {
@@ -26,9 +29,32 @@ func WithExtension(p Path) Path {
 	return p + Extension
 }
 
-// Service - ЗАГЛУШКА: хранит путь "открытой" БД. Не потокобезопасна.
+// Options - параметры открытия БД.
+type Options struct {
+	// WAL - использовать режим журнала WAL (иначе DELETE).
+	WAL bool
+}
+
+// Info - сведения об открытой БД.
+type Info struct {
+	Path  Path
+	Title string
+}
+
+// Settings - параметры БД (единственная строка таблицы settings).
+type Settings struct {
+	CreatedAt       time.Time
+	Title           string
+	DefaultCurrency ledger.CurrencyID
+	Language        i18n.Lang
+	Separator       string
+}
+
+// Service - сервис БД: держит единственное открытое соединение. Потокобезопасен.
 type Service struct {
+	mu   sync.Mutex
 	path Path
+	db   *sql.DB
 }
 
 // New создает сервис без открытой БД.
@@ -36,27 +62,91 @@ func New() *Service {
 	return &Service{}
 }
 
-// Open "открывает" БД (заглушка).
-func (s *Service) Open(path Path) error {
+// Open открывает существующий файл БД: проверяет, что это БД приложения, что версия схемы не новее
+// поддерживаемой, применяет недостающие миграции и устанавливает режим журнала по opts.
+// Ранее открытая БД закрывается только после успешного открытия новой.
+func (s *Service) Open(ctx context.Context, path Path, opts Options) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.openLocked(ctx, path, opts)
+}
+
+func (s *Service) openLocked(ctx context.Context, path Path, opts Options) error {
 	if path == "" {
 		return ErrEmptyPath
 	}
-	s.path = path
+	db, err := openExisting(ctx, string(path), opts)
+	if err != nil {
+		return err
+	}
+	_ = s.closeLocked() // ошибка закрытия прежней БД не мешает работе с новой
+	s.path, s.db = path, db
 	return nil
 }
 
-// Create "создает" БД (заглушка).
-func (s *Service) Create(path Path) error {
-	return s.Open(path)
+// closeLocked закрывает соединение; ошибка закрытия не влияет на состояние сервиса.
+func (s *Service) closeLocked() error {
+	var err error
+	if s.db != nil {
+		err = s.db.Close()
+	}
+	s.path, s.db = "", nil
+	return err
 }
 
-// Close "закрывает" БД; без открытой БД ничего не делает.
+// Close закрывает БД; без открытой БД ничего не делает.
 func (s *Service) Close() error {
-	s.path = ""
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.closeLocked(); err != nil {
+		return fmt.Errorf("close database: %w", err)
+	}
 	return nil
 }
 
 // Path возвращает путь открытой БД или пустую строку.
 func (s *Service) Path() Path {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.path
+}
+
+// SetWAL переключает режим журнала открытой БД; без открытой БД ничего не делает.
+func (s *Service) SetWAL(ctx context.Context, enabled bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil
+	}
+	return setJournalMode(ctx, s.db, enabled)
+}
+
+// DB возвращает открытую БД для запросов (в том числе из тестов) или nil, если БД не открыта.
+// Закрывать возвращенный объект нельзя.
+func (s *Service) DB() *sql.DB {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db
+}
+
+// Settings читает параметры открытой БД.
+func (s *Service) Settings(ctx context.Context) (Settings, error) {
+	db := s.DB()
+	if db == nil {
+		return Settings{}, errors.New("no database is open")
+	}
+	var (
+		res     Settings
+		created int64
+	)
+	err := db.QueryRowContext(ctx,
+		`SELECT created_at, title, default_currency_id, language, separator FROM settings WHERE id = 1`).
+		Scan(&created, &res.Title, &res.DefaultCurrency, &res.Language, &res.Separator)
+	if err != nil {
+		return Settings{}, fmt.Errorf("read settings: %w", err)
+	}
+	if res.CreatedAt, err = ParseDateTime(created); err != nil {
+		return Settings{}, err
+	}
+	return res, nil
 }

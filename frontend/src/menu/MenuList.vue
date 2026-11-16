@@ -11,7 +11,11 @@ const isBar = props.level === 0
 
 const isOpen = (item: MenuItem) => ctl.openPath.value[props.level] === item.id
 const disabled = (item: MenuItem) => item.enabled === false
-const roleOf = (item: MenuItem) => (item.checked !== undefined ? 'menuitemradio' : 'menuitem')
+const roleOf = (item: MenuItem) => {
+  if (item.checked === undefined) return 'menuitem'
+  return item.kind === 'checkbox' ? 'menuitemcheckbox' : 'menuitemradio'
+}
+const mark = (item: MenuItem) => (item.checked ? (item.kind === 'checkbox' ? '✓' : '●') : '')
 
 function entries(el: HTMLElement): HTMLElement[] {
   const list = el.closest<HTMLElement>('[role="menu"],[role="menubar"]')
@@ -115,7 +119,7 @@ function onKeydown(e: KeyboardEvent, item: MenuItem) {
           @mouseenter="onHover(node)"
           @keydown="onKeydown($event, node)"
         >
-          <span class="check" aria-hidden="true">{{ node.checked ? '●' : '' }}</span>
+          <span class="check" aria-hidden="true">{{ mark(node) }}</span>
           <span class="label">{{ node.label }}</span>
           <span v-if="node.children && !isBar" class="arrow" aria-hidden="true">▸</span>
         </button>

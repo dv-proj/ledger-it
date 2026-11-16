@@ -18,6 +18,7 @@ describe('ToolBar', () => {
     expect(wrapper.findAll('button')).toHaveLength(3)
     expect(close().attributes('disabled')).toBeDefined()
     vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
     await useShell().openDatabase()
     expect(close().attributes('disabled')).toBeUndefined()
   })

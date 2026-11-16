@@ -23,6 +23,12 @@ type ShellState struct {
 	Languages []string `json:"languages"`
 	// DBPath - путь к открытой БД; пустая строка, если БД не открыта.
 	DBPath string `json:"db_path"`
+	// DBTitle - название открытой БД (settings.title); пустая строка, если БД не открыта.
+	DBTitle string `json:"db_title"`
+	// WAL - включен ли режим Write-Ahead Log для БД.
+	WAL bool `json:"wal"`
+	// StartupError - ошибка открытия последней БД при старте; пустая строка, если ошибки не было.
+	StartupError string `json:"startup_error"`
 	// Version - версия приложения.
 	Version string `json:"version"`
 }
@@ -43,7 +49,7 @@ func NewApp(sh *shell.Shell, log *slog.Logger) *App {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.restorePosition()
-	a.shell.OpenLastDatabase()
+	a.shell.OpenLastDatabase(ctx)
 }
 
 // restorePosition возвращает окно на сохраненную позицию, если она внутри одного из экранов.
@@ -96,7 +102,15 @@ func (a *App) ShellState() ShellState {
 	for i, l := range s.Languages {
 		langs[i] = string(l)
 	}
-	return ShellState{Language: string(s.Language), Languages: langs, DBPath: string(s.DBPath), Version: s.Version}
+	return ShellState{
+		Language:     string(s.Language),
+		Languages:    langs,
+		DBPath:       string(s.DBPath),
+		DBTitle:      s.DBTitle,
+		WAL:          s.WAL,
+		StartupError: s.StartupError,
+		Version:      s.Version,
+	}
 }
 
 // SetLanguage переключает язык интерфейса и запоминает его между запусками.
@@ -125,15 +139,16 @@ func (a *App) OpenDatabase() (string, error) {
 	if path == "" {
 		return "", nil
 	}
-	if err = a.shell.OpenDatabase(database.Path(path)); err != nil {
+	if err = a.shell.OpenDatabase(a.ctx, database.Path(path)); err != nil {
 		return "", err
 	}
 	return path, nil
 }
 
-// CreateDatabase показывает диалог сохранения файла и создает БД.
-// Возвращает путь к созданной БД или пустую строку, если пользователь отменил выбор.
-func (a *App) CreateDatabase() (string, error) {
+// PickNewDatabasePath показывает диалог сохранения файла для новой БД. Сам файл не создается:
+// БД создает rpc ledger.DatabaseService.CreateDatabase. Возвращает путь с расширением БД
+// или пустую строку, если пользователь отменил выбор.
+func (a *App) PickNewDatabasePath() (string, error) {
 	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
 		Title:   i18n.T(a.shell.Language(), "dialog.create_db.title"),
 		Filters: a.dbFilter(),
@@ -141,14 +156,13 @@ func (a *App) CreateDatabase() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("create database dialog: %w", err)
 	}
-	if path == "" {
-		return "", nil
-	}
-	dbPath := database.WithExtension(database.Path(path))
-	if err = a.shell.CreateDatabase(dbPath); err != nil {
-		return "", err
-	}
-	return string(dbPath), nil
+	return string(database.WithExtension(database.Path(path))), nil
+}
+
+// SetWAL включает или выключает режим Write-Ahead Log и запоминает флаг между запусками.
+// К открытой БД применяется сразу.
+func (a *App) SetWAL(enabled bool) error {
+	return a.shell.SetWAL(a.ctx, enabled)
 }
 
 // CloseDatabase закрывает открытую БД.

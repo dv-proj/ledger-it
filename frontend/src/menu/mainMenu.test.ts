@@ -20,7 +20,7 @@ describe('useMainMenu', () => {
   it('структура соответствует спецификации', () => {
     const menu = useMainMenu()
     expect(shape(menu.value)).toEqual([
-      {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, 'db.params']}, '-', 'app.exit']},
+      {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, 'db.wal', 'db.params']}, '-', 'app.exit']},
       'app.about',
     ])
   })
@@ -32,11 +32,29 @@ describe('useMainMenu', () => {
     expect(langs.filter((l) => l.checked).map((l) => l.id)).toEqual(['lang.en_US'])
   })
 
+  const settings = () => ((useMainMenu().value[0] as MenuItem).children?.find((n) => n.id === 'settings') as MenuItem)
+
+  it('WAL is a checkbox item that follows the state', async () => {
+    const wal = () => settings().children?.find((n) => n.id === 'db.wal') as MenuItem
+    expect(wal().kind).toBe('checkbox')
+    expect(wal().checked).toBe(false)
+    vi.mocked(api.setWAL).mockResolvedValue()
+    await useShell().toggleWal()
+    expect(wal().checked).toBe(true)
+    await useShell().toggleWal()
+  })
+
+  it('language items stay radio items', () => {
+    const langs = (settings().children?.[0] as MenuItem).children as MenuItem[]
+    expect(langs.every((l) => l.kind === undefined && l.checked !== undefined)).toBe(true)
+  })
+
   it('Close database недоступен без открытой базы', async () => {
     const menu = useMainMenu()
     const close = () => ((menu.value[0] as MenuItem).children?.[2] as MenuItem).enabled
     expect(close()).toBe(false)
     vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
     await useShell().openDatabase()
     expect(close()).toBe(true)
   })

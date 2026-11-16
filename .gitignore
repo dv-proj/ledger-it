@@ -63,5 +63,8 @@ tmp/
 /bin/
 
 # Файлы БД Legder It
-*.ledger
+*.ledgerit
+*.ledgerit-wal
+*.ledgerit-shm
+*.ledgerit-journal
 

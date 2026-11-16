@@ -1,0 +1,89 @@
+// Типизированный клиент JSON-RPC 2.0 поверх определений сервисов ts-proto (generic-definitions).
+// Транспорт: POST /rpc (middleware ассет-сервера Wails). Привязки wailsjs здесь не используются.
+import {DatabaseServiceDefinition, ReferenceServiceDefinition} from './gen/ledger'
+
+const RPC_PATH = '/rpc'
+
+// Сообщения proto в терминах сгенерированных toJSON/fromJSON (параметры методов выводятся из определения сервиса)
+interface MethodDefinition {
+  readonly name: string
+  readonly requestType: {toJSON(message: never): unknown}
+  readonly responseType: {fromJSON(object: unknown): unknown}
+}
+
+interface ServiceDefinition {
+  readonly fullName: string
+  readonly methods: Readonly<Record<string, MethodDefinition>>
+}
+
+type RequestOf<M extends MethodDefinition> = Parameters<M['requestType']['toJSON']>[0]
+type ResponseOf<M extends MethodDefinition> = ReturnType<M['responseType']['fromJSON']>
+
+export type Client<D extends ServiceDefinition> = {
+  [K in keyof D['methods']]: (request: RequestOf<D['methods'][K]>) => Promise<ResponseOf<D['methods'][K]>>
+}
+
+/** Ошибка JSON-RPC, возвращённая сервером. */
+export class RpcError extends Error {
+  readonly code: number
+  readonly data: unknown
+
+  constructor(code: number, message: string, data?: unknown) {
+    super(message)
+    this.name = 'RpcError'
+    this.code = code
+    this.data = data
+  }
+}
+
+let nextId = 1
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
+
+/** Вызывает метод JSON-RPC и возвращает «сырой» result. */
+async function call(method: string, params: unknown): Promise<unknown> {
+  let response: Response
+  try {
+    response = await fetch(RPC_PATH, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({jsonrpc: '2.0', id: nextId++, method, params}),
+    })
+  } catch (e) {
+    throw new Error(`RPC transport failure: ${e instanceof Error ? e.message : String(e)}`)
+  }
+  if (!response.ok) {
+    throw new Error(`RPC HTTP error: ${response.status} ${response.statusText}`.trim())
+  }
+  let payload: unknown
+  try {
+    payload = await response.json()
+  } catch {
+    throw new Error('RPC response is not valid JSON')
+  }
+  if (!isRecord(payload)) {
+    throw new Error('RPC response is not a JSON object')
+  }
+  const err = payload.error
+  if (isRecord(err)) {
+    const code = typeof err.code === 'number' ? err.code : -32603
+    const message = typeof err.message === 'string' ? err.message : 'Unknown RPC error'
+    throw new RpcError(code, message, err.data)
+  }
+  return payload.result
+}
+
+/** Создаёт клиент сервиса: по функции на каждый rpc из определения. */
+export function createClient<D extends ServiceDefinition>(definition: D): Client<D> {
+  const client: Record<string, (request: never) => Promise<unknown>> = {}
+  for (const [key, method] of Object.entries(definition.methods)) {
+    client[key] = async (request) => {
+      const result = await call(`${definition.fullName}.${method.name}`, method.requestType.toJSON(request))
+      return method.responseType.fromJSON(result)
+    }
+  }
+  return client as Client<D>
+}
+
+export const databaseService = createClient(DatabaseServiceDefinition)
+export const referenceService = createClient(ReferenceServiceDefinition)

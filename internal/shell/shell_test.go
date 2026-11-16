@@ -1,25 +1,29 @@
 package shell
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/dv-proj/ledger-it/internal/appstate"
 	"github.com/dv-proj/ledger-it/internal/database"
+	"github.com/dv-proj/ledger-it/internal/database/dbtest"
 )
 
 type testEnv struct {
 	t     *testing.T
+	ctx   context.Context
 	store *appstate.Store
 	db    *database.Service
 	shell *Shell
 }
 
-// newTestEnv создает оболочку с реальным хранилищем во временном каталоге.
+// newTestEnv создает оболочку с реальным хранилищем и сервисом БД во временном каталоге.
 func newTestEnv(t *testing.T, init func(*appstate.State)) *testEnv {
 	t.Helper()
 	store := appstate.NewStore(filepath.Join(t.TempDir(), "state.json"))
@@ -29,7 +33,8 @@ func newTestEnv(t *testing.T, init func(*appstate.State)) *testEnv {
 		init(&st)
 	}
 	db := database.New()
-	return &testEnv{t: t, store: store, db: db,
+	t.Cleanup(func() { _ = db.Close() })
+	return &testEnv{t: t, ctx: context.Background(), store: store, db: db,
 		shell: New(store, db, st, "1.2.3", slog.New(slog.NewTextHandler(io.Discard, nil)))}
 }
 
@@ -43,10 +48,33 @@ func (e *testEnv) reload() appstate.State {
 	return st
 }
 
+// createDB создает БД с тестовыми данными через оболочку и возвращает путь.
+func (e *testEnv) createDB(title string) database.Path {
+	e.t.Helper()
+	p := dbtest.Params()
+	p.Title = title
+	path := dbtest.NewPath(e.t)
+	if _, err := e.shell.CreateDatabase(e.ctx, path, p); err != nil {
+		e.t.Fatal(err)
+	}
+	return path
+}
+
+// journalMode возвращает режим журнала открытой БД.
+func (e *testEnv) journalMode() string {
+	e.t.Helper()
+	var mode string
+	if err := e.db.DB().QueryRowContext(e.ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
+		e.t.Fatal(err)
+	}
+	return mode
+}
+
 func TestSnapshot(t *testing.T) {
 	env := newTestEnv(t, nil)
 	s := env.shell.Snapshot()
-	if s.Language != "en_US" || s.Version != "1.2.3" || s.DBPath != "" || len(s.Languages) < 2 {
+	if s.Language != "en_US" || s.Version != "1.2.3" || s.DBPath != "" || s.DBTitle != "" || s.WAL ||
+		s.StartupError != "" || len(s.Languages) < 2 {
 		t.Errorf("snapshot = %+v", s)
 	}
 }
@@ -66,42 +94,120 @@ func TestSetLanguage(t *testing.T) {
 
 func TestDatabaseLifecycle(t *testing.T) {
 	env := newTestEnv(t, nil)
-	if err := env.shell.OpenDatabase("/x/a.ledger"); err != nil {
+	first := env.createDB("First")
+	if s := env.shell.Snapshot(); s.DBPath != first || s.DBTitle != "First" || env.reload().DBPath != first {
+		t.Errorf("create: snapshot = %+v", s)
+	}
+	second := env.createDB("Second")
+	if env.db.Path() != second || env.shell.Snapshot().DBTitle != "Second" {
+		t.Error("create did not switch the database")
+	}
+	if err := env.shell.OpenDatabase(env.ctx, first); err != nil {
 		t.Fatal(err)
 	}
-	if env.db.Path() != "/x/a.ledger" || env.reload().DBPath != "/x/a.ledger" {
-		t.Error("open was not saved")
+	if s := env.shell.Snapshot(); s.DBPath != first || s.DBTitle != "First" || env.reload().DBPath != first {
+		t.Errorf("open: snapshot = %+v", s)
 	}
-	if err := env.shell.CreateDatabase("/x/b.ledger"); err != nil {
-		t.Fatal(err)
+	for name, bad := range map[string]database.Path{"empty": "", "missing": database.Path(filepath.Join(t.TempDir(), "x.ledgerit"))} {
+		if err := env.shell.OpenDatabase(env.ctx, bad); err == nil {
+			t.Errorf("%s path must return an error", name)
+		}
 	}
-	if env.shell.Snapshot().DBPath != "/x/b.ledger" || env.reload().DBPath != "/x/b.ledger" {
-		t.Error("create was not saved")
-	}
-	if err := env.shell.OpenDatabase(""); err == nil {
-		t.Error("empty path must return an error")
+	if s := env.shell.Snapshot(); s.DBPath != first || s.DBTitle != "First" || env.db.Path() != first {
+		t.Errorf("failed open changed the state: %+v", s)
 	}
 	if err := env.shell.CloseDatabase(); err != nil {
 		t.Fatal(err)
 	}
-	if env.db.Path() != "" || env.reload().DBPath != "" {
-		t.Error("close did not clear the path")
+	if s := env.shell.Snapshot(); s.DBPath != "" || s.DBTitle != "" || env.db.Path() != "" || env.reload().DBPath != "" {
+		t.Errorf("close: snapshot = %+v", s)
+	}
+}
+
+func TestCreateDatabaseResult(t *testing.T) {
+	env := newTestEnv(t, nil)
+	path := dbtest.NewPath(t)
+	info, err := env.shell.CreateDatabase(env.ctx, path, dbtest.Params())
+	if err != nil || info.Path != path || info.Title != "Test DB" {
+		t.Errorf("info = %+v, err = %v", info, err)
+	}
+	bad := dbtest.Params()
+	bad.Title = ""
+	var verr *database.ValidationError
+	if _, err = env.shell.CreateDatabase(env.ctx, dbtest.NewPath(t), bad); !errors.As(err, &verr) {
+		t.Errorf("err = %v, want a validation error", err)
+	}
+	if env.shell.Snapshot().DBPath != path {
+		t.Error("failed create changed the state")
+	}
+}
+
+func TestWAL(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if err := env.shell.SetWAL(env.ctx, true); err != nil {
+		t.Fatalf("SetWAL without a database: %v", err)
+	}
+	if !env.shell.Snapshot().WAL || !env.reload().WAL {
+		t.Error("the flag was not saved")
+	}
+	env.createDB("A")
+	if env.journalMode() != "wal" {
+		t.Errorf("a new database must use the saved flag, journal_mode = %q", env.journalMode())
+	}
+	if err := env.shell.SetWAL(env.ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if env.journalMode() != "delete" || env.shell.Snapshot().WAL || env.reload().WAL {
+		t.Errorf("switch off failed, journal_mode = %q", env.journalMode())
+	}
+	if err := env.shell.SetWAL(env.ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if env.journalMode() != "wal" {
+		t.Errorf("journal_mode = %q", env.journalMode())
 	}
 }
 
 func TestOpenLastDatabase(t *testing.T) {
-	env := newTestEnv(t, func(s *appstate.State) { s.DBPath = "/x/a.ledger" })
-	env.shell.OpenLastDatabase()
-	if env.db.Path() != "/x/a.ledger" {
-		t.Errorf("path = %q", env.db.Path())
+	src := newTestEnv(t, nil)
+	path := src.createDB("Last")
+	if err := src.shell.CloseDatabase(); err != nil {
+		t.Fatal(err)
+	}
+	env := newTestEnv(t, func(s *appstate.State) { s.DBPath = path; s.WAL = true })
+	env.shell.startupError = "stale"
+	env.shell.OpenLastDatabase(env.ctx)
+	if s := env.shell.Snapshot(); env.db.Path() != path || s.DBTitle != "Last" || s.StartupError != "" || !s.WAL {
+		t.Errorf("snapshot = %+v", s)
+	}
+	if env.journalMode() != "wal" {
+		t.Errorf("journal_mode = %q", env.journalMode())
 	}
 }
 
 func TestOpenLastDatabaseEmpty(t *testing.T) {
 	env := newTestEnv(t, nil)
-	env.shell.OpenLastDatabase()
-	if env.db.Path() != "" {
+	env.shell.OpenLastDatabase(env.ctx)
+	if env.db.Path() != "" || env.shell.Snapshot().StartupError != "" {
 		t.Error("database must not be opened")
+	}
+}
+
+func TestOpenLastDatabaseFailureKeepsError(t *testing.T) {
+	missing := database.Path(filepath.Join(t.TempDir(), "gone.ledgerit"))
+	env := newTestEnv(t, func(s *appstate.State) { s.DBPath = missing })
+	env.shell.OpenLastDatabase(env.ctx)
+	s := env.shell.Snapshot()
+	if s.DBPath != "" || env.reload().DBPath != "" {
+		t.Error("path must be cleared")
+	}
+	if !strings.Contains(s.StartupError, "gone.ledgerit") {
+		t.Errorf("StartupError = %q", s.StartupError)
+	}
+	// Успешное открытие сбрасывает ошибку запуска.
+	env.createDB("Fresh")
+	if env.shell.Snapshot().StartupError != "" {
+		t.Error("StartupError must be cleared after a successful open")
 	}
 }
 
@@ -121,17 +227,24 @@ func TestSaveWindow(t *testing.T) {
 	}
 }
 
-// failingDB - БД, у которой Open всегда завершается ошибкой.
-type failingDB struct{ database.Service }
+// failingDB - БД, у которой Open и SetWAL всегда завершаются ошибкой.
+type failingDB struct{ *database.Service }
 
-func (*failingDB) Open(database.Path) error { return errors.New("boom") }
+func (*failingDB) Open(context.Context, database.Path, database.Options) error {
+	return errors.New("boom")
+}
 
-func TestOpenLastDatabaseFailureClearsPath(t *testing.T) {
-	env := newTestEnv(t, func(s *appstate.State) { s.DBPath = "/x/a.ledger" })
-	env.shell.db = &failingDB{}
-	env.shell.OpenLastDatabase()
-	if env.shell.Snapshot().DBPath != "" || env.reload().DBPath != "" {
-		t.Error("path must be cleared")
+func (*failingDB) SetWAL(context.Context, bool) error { return errors.New("wal boom") }
+
+func TestFailingDatabase(t *testing.T) {
+	env := newTestEnv(t, func(s *appstate.State) { s.DBPath = "/x/a.ledgerit" })
+	env.shell.db = &failingDB{Service: database.New()}
+	env.shell.OpenLastDatabase(env.ctx)
+	if s := env.shell.Snapshot(); s.DBPath != "" || env.reload().DBPath != "" || !strings.Contains(s.StartupError, "boom") {
+		t.Errorf("snapshot = %+v", s)
+	}
+	if err := env.shell.SetWAL(env.ctx, true); err == nil || env.shell.Snapshot().WAL || env.reload().WAL {
+		t.Errorf("a failed SetWAL must not change the flag, err = %v", err)
 	}
 }
 
@@ -150,25 +263,13 @@ func TestSaveFailureDoesNotFailActions(t *testing.T) {
 			if err := env.shell.SetLanguage("ru_RU"); err != nil {
 				t.Fatal(err)
 			}
-			if err := env.shell.OpenDatabase("/x/a.ledger"); err != nil {
-				t.Fatal(err)
-			}
-			if s := env.shell.Snapshot(); s.Language != "ru_RU" || s.DBPath != "/x/a.ledger" {
+			path := env.createDB("A")
+			if s := env.shell.Snapshot(); s.Language != "ru_RU" || s.DBPath != path {
 				t.Errorf("snapshot = %+v", s)
 			}
 			if err := env.shell.CloseDatabase(); err != nil || env.shell.Snapshot().DBPath != "" {
 				t.Error("close")
 			}
 		})
-	}
-}
-
-func TestErrorsKeepState(t *testing.T) {
-	env := newTestEnv(t, nil)
-	_ = env.shell.OpenDatabase("/x/a.ledger")
-	_ = env.shell.SetLanguage("xx_XX")
-	_ = env.shell.OpenDatabase("")
-	if s := env.shell.Snapshot(); s.Language != "en_US" || s.DBPath != "/x/a.ledger" {
-		t.Errorf("snapshot = %+v", s)
 	}
 }

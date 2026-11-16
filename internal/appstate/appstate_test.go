@@ -23,7 +23,8 @@ func TestRoundTrip(t *testing.T) {
 	env := newTestEnv(t)
 	want := State{
 		Language: "ru_RU",
-		DBPath:   "/x/a.ledger",
+		DBPath:   "/x/a.ledgerit",
+		WAL:      true,
 		Windows:  map[WindowKey]Window{WindowMain: {X: 10, Y: 20, Width: 800, Height: 600, Maximised: true, HasPosition: true}},
 	}
 	if err := env.store.Save(want); err != nil {
@@ -33,7 +34,7 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Language != want.Language || got.DBPath != want.DBPath || got.Windows[WindowMain] != want.Windows[WindowMain] {
+	if got.Language != want.Language || got.DBPath != want.DBPath || got.WAL != want.WAL || got.Windows[WindowMain] != want.Windows[WindowMain] {
 		t.Errorf("got %+v want %+v", got, want)
 	}
 	if entries, _ := os.ReadDir(filepath.Dir(env.path)); len(entries) != 1 {
@@ -47,7 +48,7 @@ func TestLoadMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !i18n.Exists(got.Language) || got.Windows == nil || got.DBPath != "" {
+	if !i18n.Exists(got.Language) || got.Windows == nil || got.DBPath != "" || got.WAL {
 		t.Errorf("got %+v", got)
 	}
 }

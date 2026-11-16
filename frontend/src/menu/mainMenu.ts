@@ -40,6 +40,7 @@ export function useMainMenu() {
                 run: () => shell.setLanguage(lang),
               })),
             },
+            {...fromCommand(cmd['db.wal']), kind: 'checkbox', checked: shell.wal.value},
             fromCommand(cmd['db.params']),
           ],
         },
