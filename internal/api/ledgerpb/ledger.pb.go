@@ -110,12 +110,18 @@ type CreateDatabaseRequest struct {
 	Language string `protobuf:"bytes,3,opt,name=language,proto3" json:"language,omitempty"`
 	// Валюта по умолчанию; добавляется в справочник валют или заменяет в нем запись с тем же кодом.
 	Currency *Currency `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
-	// Символ-разделитель счетов: один символ, не '~'.
-	Separator string `protobuf:"bytes,5,opt,name=separator,proto3" json:"separator,omitempty"`
+	// Символ-разделитель кодов счетов: один символ, не '~'.
+	CodeSeparator string `protobuf:"bytes,5,opt,name=code_separator,json=codeSeparator,proto3" json:"code_separator,omitempty"`
 	// Заполнить тестовый план счетов вместо стандартного.
-	TestData      bool `protobuf:"varint,6,opt,name=test_data,json=testData,proto3" json:"test_data,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	TestData bool `protobuf:"varint,6,opt,name=test_data,json=testData,proto3" json:"test_data,omitempty"`
+	// Формат даты, например "YYYY.MM.DD" (токены YYYY, MM, DD).
+	DateFormat string `protobuf:"bytes,7,opt,name=date_format,json=dateFormat,proto3" json:"date_format,omitempty"`
+	// Формат времени, например "hh:mm:ss" (токены hh, mm, ss).
+	TimeFormat string `protobuf:"bytes,8,opt,name=time_format,json=timeFormat,proto3" json:"time_format,omitempty"`
+	// Разделитель дробной части числа: один символ, например "." или ",".
+	DecimalSeparator string `protobuf:"bytes,9,opt,name=decimal_separator,json=decimalSeparator,proto3" json:"decimal_separator,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *CreateDatabaseRequest) Reset() {
@@ -176,9 +182,9 @@ func (x *CreateDatabaseRequest) GetCurrency() *Currency {
 	return nil
 }
 
-func (x *CreateDatabaseRequest) GetSeparator() string {
+func (x *CreateDatabaseRequest) GetCodeSeparator() string {
 	if x != nil {
-		return x.Separator
+		return x.CodeSeparator
 	}
 	return ""
 }
@@ -190,11 +196,264 @@ func (x *CreateDatabaseRequest) GetTestData() bool {
 	return false
 }
 
+func (x *CreateDatabaseRequest) GetDateFormat() string {
+	if x != nil {
+		return x.DateFormat
+	}
+	return ""
+}
+
+func (x *CreateDatabaseRequest) GetTimeFormat() string {
+	if x != nil {
+		return x.TimeFormat
+	}
+	return ""
+}
+
+func (x *CreateDatabaseRequest) GetDecimalSeparator() string {
+	if x != nil {
+		return x.DecimalSeparator
+	}
+	return ""
+}
+
+type GetSettingsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSettingsRequest) Reset() {
+	*x = GetSettingsRequest{}
+	mi := &file_ledger_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSettingsRequest) ProtoMessage() {}
+
+func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSettingsRequest.ProtoReflect.Descriptor instead.
+func (*GetSettingsRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{2}
+}
+
+// Settings - настройки БД (таблица settings).
+type Settings struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Дата и время создания БД в UTC, целое YYYYMMDDhhmmss; только чтение.
+	CreatedAt         int64  `protobuf:"varint,1,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Title             string `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	DefaultCurrencyId string `protobuf:"bytes,3,opt,name=default_currency_id,json=defaultCurrencyId,proto3" json:"default_currency_id,omitempty"`
+	Language          string `protobuf:"bytes,4,opt,name=language,proto3" json:"language,omitempty"`
+	CodeSeparator     string `protobuf:"bytes,5,opt,name=code_separator,json=codeSeparator,proto3" json:"code_separator,omitempty"`
+	DateFormat        string `protobuf:"bytes,6,opt,name=date_format,json=dateFormat,proto3" json:"date_format,omitempty"`
+	TimeFormat        string `protobuf:"bytes,7,opt,name=time_format,json=timeFormat,proto3" json:"time_format,omitempty"`
+	DecimalSeparator  string `protobuf:"bytes,8,opt,name=decimal_separator,json=decimalSeparator,proto3" json:"decimal_separator,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *Settings) Reset() {
+	*x = Settings{}
+	mi := &file_ledger_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Settings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Settings) ProtoMessage() {}
+
+func (x *Settings) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Settings.ProtoReflect.Descriptor instead.
+func (*Settings) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Settings) GetCreatedAt() int64 {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return 0
+}
+
+func (x *Settings) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *Settings) GetDefaultCurrencyId() string {
+	if x != nil {
+		return x.DefaultCurrencyId
+	}
+	return ""
+}
+
+func (x *Settings) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+func (x *Settings) GetCodeSeparator() string {
+	if x != nil {
+		return x.CodeSeparator
+	}
+	return ""
+}
+
+func (x *Settings) GetDateFormat() string {
+	if x != nil {
+		return x.DateFormat
+	}
+	return ""
+}
+
+func (x *Settings) GetTimeFormat() string {
+	if x != nil {
+		return x.TimeFormat
+	}
+	return ""
+}
+
+func (x *Settings) GetDecimalSeparator() string {
+	if x != nil {
+		return x.DecimalSeparator
+	}
+	return ""
+}
+
+// UpdateSettingsRequest - новые значения изменяемых настроек (все, кроме id и created_at).
+type UpdateSettingsRequest struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Title             string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
+	DefaultCurrencyId string                 `protobuf:"bytes,2,opt,name=default_currency_id,json=defaultCurrencyId,proto3" json:"default_currency_id,omitempty"`
+	Language          string                 `protobuf:"bytes,3,opt,name=language,proto3" json:"language,omitempty"`
+	CodeSeparator     string                 `protobuf:"bytes,4,opt,name=code_separator,json=codeSeparator,proto3" json:"code_separator,omitempty"`
+	DateFormat        string                 `protobuf:"bytes,5,opt,name=date_format,json=dateFormat,proto3" json:"date_format,omitempty"`
+	TimeFormat        string                 `protobuf:"bytes,6,opt,name=time_format,json=timeFormat,proto3" json:"time_format,omitempty"`
+	DecimalSeparator  string                 `protobuf:"bytes,7,opt,name=decimal_separator,json=decimalSeparator,proto3" json:"decimal_separator,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *UpdateSettingsRequest) Reset() {
+	*x = UpdateSettingsRequest{}
+	mi := &file_ledger_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateSettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateSettingsRequest) ProtoMessage() {}
+
+func (x *UpdateSettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateSettingsRequest.ProtoReflect.Descriptor instead.
+func (*UpdateSettingsRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *UpdateSettingsRequest) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *UpdateSettingsRequest) GetDefaultCurrencyId() string {
+	if x != nil {
+		return x.DefaultCurrencyId
+	}
+	return ""
+}
+
+func (x *UpdateSettingsRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+func (x *UpdateSettingsRequest) GetCodeSeparator() string {
+	if x != nil {
+		return x.CodeSeparator
+	}
+	return ""
+}
+
+func (x *UpdateSettingsRequest) GetDateFormat() string {
+	if x != nil {
+		return x.DateFormat
+	}
+	return ""
+}
+
+func (x *UpdateSettingsRequest) GetTimeFormat() string {
+	if x != nil {
+		return x.TimeFormat
+	}
+	return ""
+}
+
+func (x *UpdateSettingsRequest) GetDecimalSeparator() string {
+	if x != nil {
+		return x.DecimalSeparator
+	}
+	return ""
+}
+
 // Violation - нарушение правила проверки в одном поле запроса.
 type Violation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Путь к полю запроса: "title", "language", "currency.id", "currency.symbol", "currency.name",
-	// "currency.denom", "separator".
+	// "currency.denom", "code_separator", "date_format", "time_format", "decimal_separator"
+	// (для настроек - также "default_currency_id").
 	Field string `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
 	// Ключ перевода сообщения для пользователя, например "dialog.create_db.error.title_required".
 	Key string `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
@@ -208,7 +467,7 @@ type Violation struct {
 
 func (x *Violation) Reset() {
 	*x = Violation{}
-	mi := &file_ledger_proto_msgTypes[2]
+	mi := &file_ledger_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -220,7 +479,7 @@ func (x *Violation) String() string {
 func (*Violation) ProtoMessage() {}
 
 func (x *Violation) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[2]
+	mi := &file_ledger_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -233,7 +492,7 @@ func (x *Violation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Violation.ProtoReflect.Descriptor instead.
 func (*Violation) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{2}
+	return file_ledger_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Violation) GetField() string {
@@ -274,7 +533,7 @@ type ValidationResult struct {
 
 func (x *ValidationResult) Reset() {
 	*x = ValidationResult{}
-	mi := &file_ledger_proto_msgTypes[3]
+	mi := &file_ledger_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -286,7 +545,7 @@ func (x *ValidationResult) String() string {
 func (*ValidationResult) ProtoMessage() {}
 
 func (x *ValidationResult) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[3]
+	mi := &file_ledger_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -299,7 +558,7 @@ func (x *ValidationResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidationResult.ProtoReflect.Descriptor instead.
 func (*ValidationResult) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{3}
+	return file_ledger_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ValidationResult) GetViolations() []*Violation {
@@ -322,7 +581,7 @@ type DatabaseInfo struct {
 
 func (x *DatabaseInfo) Reset() {
 	*x = DatabaseInfo{}
-	mi := &file_ledger_proto_msgTypes[4]
+	mi := &file_ledger_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -334,7 +593,7 @@ func (x *DatabaseInfo) String() string {
 func (*DatabaseInfo) ProtoMessage() {}
 
 func (x *DatabaseInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[4]
+	mi := &file_ledger_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -347,7 +606,7 @@ func (x *DatabaseInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DatabaseInfo.ProtoReflect.Descriptor instead.
 func (*DatabaseInfo) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{4}
+	return file_ledger_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *DatabaseInfo) GetPath() string {
@@ -375,7 +634,7 @@ type ListCurrenciesRequest struct {
 
 func (x *ListCurrenciesRequest) Reset() {
 	*x = ListCurrenciesRequest{}
-	mi := &file_ledger_proto_msgTypes[5]
+	mi := &file_ledger_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -387,7 +646,7 @@ func (x *ListCurrenciesRequest) String() string {
 func (*ListCurrenciesRequest) ProtoMessage() {}
 
 func (x *ListCurrenciesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[5]
+	mi := &file_ledger_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -400,7 +659,7 @@ func (x *ListCurrenciesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCurrenciesRequest.ProtoReflect.Descriptor instead.
 func (*ListCurrenciesRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{5}
+	return file_ledger_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListCurrenciesRequest) GetLanguage() string {
@@ -420,7 +679,7 @@ type ListCurrenciesResponse struct {
 
 func (x *ListCurrenciesResponse) Reset() {
 	*x = ListCurrenciesResponse{}
-	mi := &file_ledger_proto_msgTypes[6]
+	mi := &file_ledger_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -432,7 +691,7 @@ func (x *ListCurrenciesResponse) String() string {
 func (*ListCurrenciesResponse) ProtoMessage() {}
 
 func (x *ListCurrenciesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[6]
+	mi := &file_ledger_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -445,7 +704,7 @@ func (x *ListCurrenciesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCurrenciesResponse.ProtoReflect.Descriptor instead.
 func (*ListCurrenciesResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{6}
+	return file_ledger_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListCurrenciesResponse) GetCurrencies() []*Currency {
@@ -464,14 +723,42 @@ const file_ledger_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06symbol\x18\x02 \x01(\tR\x06symbol\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x14\n" +
-	"\x05denom\x18\x04 \x01(\x05R\x05denom\"\xc6\x01\n" +
+	"\x05denom\x18\x04 \x01(\x05R\x05denom\"\xbe\x02\n" +
 	"\x15CreateDatabaseRequest\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x1a\n" +
 	"\blanguage\x18\x03 \x01(\tR\blanguage\x12,\n" +
-	"\bcurrency\x18\x04 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12\x1c\n" +
-	"\tseparator\x18\x05 \x01(\tR\tseparator\x12\x1b\n" +
-	"\ttest_data\x18\x06 \x01(\bR\btestData\"\xbf\x01\n" +
+	"\bcurrency\x18\x04 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12%\n" +
+	"\x0ecode_separator\x18\x05 \x01(\tR\rcodeSeparator\x12\x1b\n" +
+	"\ttest_data\x18\x06 \x01(\bR\btestData\x12\x1f\n" +
+	"\vdate_format\x18\a \x01(\tR\n" +
+	"dateFormat\x12\x1f\n" +
+	"\vtime_format\x18\b \x01(\tR\n" +
+	"timeFormat\x12+\n" +
+	"\x11decimal_separator\x18\t \x01(\tR\x10decimalSeparator\"\x14\n" +
+	"\x12GetSettingsRequest\"\xa1\x02\n" +
+	"\bSettings\x12\x1d\n" +
+	"\n" +
+	"created_at\x18\x01 \x01(\x03R\tcreatedAt\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12.\n" +
+	"\x13default_currency_id\x18\x03 \x01(\tR\x11defaultCurrencyId\x12\x1a\n" +
+	"\blanguage\x18\x04 \x01(\tR\blanguage\x12%\n" +
+	"\x0ecode_separator\x18\x05 \x01(\tR\rcodeSeparator\x12\x1f\n" +
+	"\vdate_format\x18\x06 \x01(\tR\n" +
+	"dateFormat\x12\x1f\n" +
+	"\vtime_format\x18\a \x01(\tR\n" +
+	"timeFormat\x12+\n" +
+	"\x11decimal_separator\x18\b \x01(\tR\x10decimalSeparator\"\x8f\x02\n" +
+	"\x15UpdateSettingsRequest\x12\x14\n" +
+	"\x05title\x18\x01 \x01(\tR\x05title\x12.\n" +
+	"\x13default_currency_id\x18\x02 \x01(\tR\x11defaultCurrencyId\x12\x1a\n" +
+	"\blanguage\x18\x03 \x01(\tR\blanguage\x12%\n" +
+	"\x0ecode_separator\x18\x04 \x01(\tR\rcodeSeparator\x12\x1f\n" +
+	"\vdate_format\x18\x05 \x01(\tR\n" +
+	"dateFormat\x12\x1f\n" +
+	"\vtime_format\x18\x06 \x01(\tR\n" +
+	"timeFormat\x12+\n" +
+	"\x11decimal_separator\x18\a \x01(\tR\x10decimalSeparator\"\xbf\x01\n" +
 	"\tViolation\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x125\n" +
@@ -492,10 +779,13 @@ const file_ledger_proto_rawDesc = "" +
 	"\x16ListCurrenciesResponse\x120\n" +
 	"\n" +
 	"currencies\x18\x01 \x03(\v2\x10.ledger.CurrencyR\n" +
-	"currencies2\xab\x01\n" +
+	"currencies2\x80\x03\n" +
 	"\x0fDatabaseService\x12E\n" +
 	"\x0eCreateDatabase\x12\x1d.ledger.CreateDatabaseRequest\x1a\x14.ledger.DatabaseInfo\x12Q\n" +
-	"\x16ValidateCreateDatabase\x12\x1d.ledger.CreateDatabaseRequest\x1a\x18.ledger.ValidationResult2c\n" +
+	"\x16ValidateCreateDatabase\x12\x1d.ledger.CreateDatabaseRequest\x1a\x18.ledger.ValidationResult\x12;\n" +
+	"\vGetSettings\x12\x1a.ledger.GetSettingsRequest\x1a\x10.ledger.Settings\x12K\n" +
+	"\x10ValidateSettings\x12\x1d.ledger.UpdateSettingsRequest\x1a\x18.ledger.ValidationResult\x12I\n" +
+	"\x0eUpdateSettings\x12\x1d.ledger.UpdateSettingsRequest\x1a\x18.ledger.ValidationResult2c\n" +
 	"\x10ReferenceService\x12O\n" +
 	"\x0eListCurrencies\x12\x1d.ledger.ListCurrenciesRequest\x1a\x1e.ledger.ListCurrenciesResponseB=Z;github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpbb\x06proto3"
 
@@ -511,33 +801,42 @@ func file_ledger_proto_rawDescGZIP() []byte {
 	return file_ledger_proto_rawDescData
 }
 
-var file_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_ledger_proto_goTypes = []any{
 	(*Currency)(nil),               // 0: ledger.Currency
 	(*CreateDatabaseRequest)(nil),  // 1: ledger.CreateDatabaseRequest
-	(*Violation)(nil),              // 2: ledger.Violation
-	(*ValidationResult)(nil),       // 3: ledger.ValidationResult
-	(*DatabaseInfo)(nil),           // 4: ledger.DatabaseInfo
-	(*ListCurrenciesRequest)(nil),  // 5: ledger.ListCurrenciesRequest
-	(*ListCurrenciesResponse)(nil), // 6: ledger.ListCurrenciesResponse
-	nil,                            // 7: ledger.Violation.ParamsEntry
+	(*GetSettingsRequest)(nil),     // 2: ledger.GetSettingsRequest
+	(*Settings)(nil),               // 3: ledger.Settings
+	(*UpdateSettingsRequest)(nil),  // 4: ledger.UpdateSettingsRequest
+	(*Violation)(nil),              // 5: ledger.Violation
+	(*ValidationResult)(nil),       // 6: ledger.ValidationResult
+	(*DatabaseInfo)(nil),           // 7: ledger.DatabaseInfo
+	(*ListCurrenciesRequest)(nil),  // 8: ledger.ListCurrenciesRequest
+	(*ListCurrenciesResponse)(nil), // 9: ledger.ListCurrenciesResponse
+	nil,                            // 10: ledger.Violation.ParamsEntry
 }
 var file_ledger_proto_depIdxs = []int32{
-	0, // 0: ledger.CreateDatabaseRequest.currency:type_name -> ledger.Currency
-	7, // 1: ledger.Violation.params:type_name -> ledger.Violation.ParamsEntry
-	2, // 2: ledger.ValidationResult.violations:type_name -> ledger.Violation
-	0, // 3: ledger.ListCurrenciesResponse.currencies:type_name -> ledger.Currency
-	1, // 4: ledger.DatabaseService.CreateDatabase:input_type -> ledger.CreateDatabaseRequest
-	1, // 5: ledger.DatabaseService.ValidateCreateDatabase:input_type -> ledger.CreateDatabaseRequest
-	5, // 6: ledger.ReferenceService.ListCurrencies:input_type -> ledger.ListCurrenciesRequest
-	4, // 7: ledger.DatabaseService.CreateDatabase:output_type -> ledger.DatabaseInfo
-	3, // 8: ledger.DatabaseService.ValidateCreateDatabase:output_type -> ledger.ValidationResult
-	6, // 9: ledger.ReferenceService.ListCurrencies:output_type -> ledger.ListCurrenciesResponse
-	7, // [7:10] is the sub-list for method output_type
-	4, // [4:7] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	0,  // 0: ledger.CreateDatabaseRequest.currency:type_name -> ledger.Currency
+	10, // 1: ledger.Violation.params:type_name -> ledger.Violation.ParamsEntry
+	5,  // 2: ledger.ValidationResult.violations:type_name -> ledger.Violation
+	0,  // 3: ledger.ListCurrenciesResponse.currencies:type_name -> ledger.Currency
+	1,  // 4: ledger.DatabaseService.CreateDatabase:input_type -> ledger.CreateDatabaseRequest
+	1,  // 5: ledger.DatabaseService.ValidateCreateDatabase:input_type -> ledger.CreateDatabaseRequest
+	2,  // 6: ledger.DatabaseService.GetSettings:input_type -> ledger.GetSettingsRequest
+	4,  // 7: ledger.DatabaseService.ValidateSettings:input_type -> ledger.UpdateSettingsRequest
+	4,  // 8: ledger.DatabaseService.UpdateSettings:input_type -> ledger.UpdateSettingsRequest
+	8,  // 9: ledger.ReferenceService.ListCurrencies:input_type -> ledger.ListCurrenciesRequest
+	7,  // 10: ledger.DatabaseService.CreateDatabase:output_type -> ledger.DatabaseInfo
+	6,  // 11: ledger.DatabaseService.ValidateCreateDatabase:output_type -> ledger.ValidationResult
+	3,  // 12: ledger.DatabaseService.GetSettings:output_type -> ledger.Settings
+	6,  // 13: ledger.DatabaseService.ValidateSettings:output_type -> ledger.ValidationResult
+	6,  // 14: ledger.DatabaseService.UpdateSettings:output_type -> ledger.ValidationResult
+	9,  // 15: ledger.ReferenceService.ListCurrencies:output_type -> ledger.ListCurrenciesResponse
+	10, // [10:16] is the sub-list for method output_type
+	4,  // [4:10] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_ledger_proto_init() }
@@ -551,7 +850,7 @@ func file_ledger_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ledger_proto_rawDesc), len(file_ledger_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

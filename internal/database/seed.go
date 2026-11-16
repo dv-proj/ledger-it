@@ -7,17 +7,27 @@ import (
 
 // CreateParams - параметры создаваемой БД.
 type CreateParams struct {
-	Title     string
-	Language  i18n.Lang
-	Currency  ledger.Currency
-	Separator string
-	TestData  bool
+	Title    string
+	Language i18n.Lang
+	Currency ledger.Currency
+	// CodeSeparator, DateFormat, TimeFormat и DecimalSeparator - форматы отображения (см. ledger.Formats).
+	CodeSeparator    string
+	DateFormat       string
+	TimeFormat       string
+	DecimalSeparator string
+	TestData         bool
+}
+
+// Formats возвращает форматы отображения из параметров.
+func (p CreateParams) Formats() ledger.Formats {
+	return ledger.Formats{CodeSeparator: p.CodeSeparator, DateFormat: p.DateFormat, TimeFormat: p.TimeFormat,
+		DecimalSeparator: p.DecimalSeparator}
 }
 
 // Validate проверяет параметры, не обращаясь к файловой системе; возвращает *ValidationError
 // со всеми нарушениями сразу.
 func (p CreateParams) Validate() error {
-	return violationsError(ledger.ValidateCreateParams(p.Title, p.Language, p.Currency, p.Separator))
+	return violationsError(ledger.ValidateCreateParams(p.Title, p.Language, p.Currency, p.Formats()))
 }
 
 // buildCurrencies возвращает справочник валют новой БД: ISO 4217 плюс валюта пользователя

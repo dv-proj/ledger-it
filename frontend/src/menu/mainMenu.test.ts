@@ -44,6 +44,11 @@ describe('useMainMenu', () => {
     await useShell().toggleWal()
   })
 
+  it('database parameters are available only with an open database', () => {
+    const params = () => settings().children?.find((n) => n.id === 'db.params') as MenuItem
+    expect(params().enabled).toBe(false)
+  })
+
   it('language items stay radio items', () => {
     const langs = (settings().children?.[0] as MenuItem).children as MenuItem[]
     expect(langs.every((l) => l.kind === undefined && l.checked !== undefined)).toBe(true)

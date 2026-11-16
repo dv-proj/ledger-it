@@ -14,11 +14,14 @@ import (
 // Params возвращает параметры тестовой БД: английский язык, USD, тестовый план счетов.
 func Params() database.CreateParams {
 	return database.CreateParams{
-		Title:     "Test DB",
-		Language:  i18n.Default,
-		Currency:  ledger.Currency{ID: "USD", Symbol: "$", Name: "US Dollar", Denom: 100},
-		Separator: ":",
-		TestData:  true,
+		Title:            "Test DB",
+		Language:         i18n.Default,
+		Currency:         ledger.Currency{ID: "USD", Symbol: "$", Name: "US Dollar", Denom: 100},
+		CodeSeparator:    ":",
+		DateFormat:       "YYYY-MM-DD",
+		TimeFormat:       "hh:mm:ss",
+		DecimalSeparator: ".",
+		TestData:         true,
 	}
 }
 

@@ -17,7 +17,12 @@ const (
 	FieldCurrencySymbol = "currency.symbol"
 	FieldCurrencyName   = "currency.name"
 	FieldCurrencyDenom  = "currency.denom"
-	FieldSeparator      = "separator"
+	FieldCodeSeparator  = "code_separator"
+	FieldDateFormat     = "date_format"
+	FieldTimeFormat     = "time_format"
+	FieldDecimalSep     = "decimal_separator"
+	// FieldDefaultCurrency - поле только настроек БД (в параметрах создания валюта передается целиком).
+	FieldDefaultCurrency = "default_currency_id"
 
 	KeyTitleRequired    = "dialog.create_db.error.title_required"
 	KeyLanguageUnknown  = "dialog.create_db.error.language_unknown"
@@ -27,7 +32,35 @@ const (
 	KeyNameConflict     = "dialog.create_db.error.name_conflict"
 	KeyDenomInvalid     = "dialog.create_db.error.denom_invalid"
 	KeySeparatorInvalid = "dialog.create_db.error.separator_invalid"
+
+	KeyDateFormatInvalid      = "error.date_format_invalid"
+	KeyTimeFormatInvalid      = "error.time_format_invalid"
+	KeyDecimalSepInvalid      = "error.decimal_separator_invalid"
+	KeyDefaultCurrencyUnknown = "error.default_currency_unknown"
+	KeyCodeSeparatorInUse     = "error.code_separator_in_use"
 )
+
+// Токены форматов даты и времени.
+const (
+	tokenYear   = "YYYY"
+	tokenMonth  = "MM"
+	tokenDay    = "DD"
+	tokenHour   = "hh"
+	tokenMinute = "mm"
+	tokenSecond = "ss"
+)
+
+// Formats - форматы отображения данных БД.
+type Formats struct {
+	// CodeSeparator - разделитель кодов счетов при отображении.
+	CodeSeparator string
+	// DateFormat - формат даты: токены YYYY, MM, DD.
+	DateFormat string
+	// TimeFormat - формат времени: токены hh, mm и необязательный ss.
+	TimeFormat string
+	// DecimalSeparator - разделитель дробной части числа.
+	DecimalSeparator string
+}
 
 // Violation - нарушение правила проверки в одном поле.
 type Violation struct {
@@ -52,23 +85,113 @@ func ViolationsText(vs []Violation) string {
 
 // ValidateCreateParams проверяет весь набор параметров создания БД (кроме пути) и возвращает ВСЕ нарушения.
 // Пустой результат - параметры корректны.
-func ValidateCreateParams(title string, lang i18n.Lang, cur Currency, separator string) []Violation {
-	var res []Violation
-	if strings.TrimSpace(title) == "" {
-		res = append(res, Violation{Field: FieldTitle, Key: KeyTitleRequired, Message: "database title is empty"})
-	}
-	langOK := i18n.Exists(lang)
-	if !langOK {
-		res = append(res, Violation{Field: FieldLanguage, Key: KeyLanguageUnknown,
-			Message: fmt.Sprintf("unknown language %q", lang)})
-	}
+func ValidateCreateParams(title string, lang i18n.Lang, cur Currency, f Formats) []Violation {
+	res := titleLanguageViolations(title, lang)
 	res = append(res, currencyViolations(cur)...)
-	if langOK {
+	if i18n.Exists(lang) {
 		if v, ok := nameConflict(lang, cur); ok {
 			res = append(res, v)
 		}
 	}
-	return append(res, separatorViolations(separator)...)
+	return append(res, FormatViolations(f)...)
+}
+
+// ValidateSettings проверяет изменяемые настройки БД, не обращаясь к БД: название, язык и форматы.
+// Существование валюты по умолчанию и конфликт разделителя кодов с кодами счетов проверяет слой БД.
+func ValidateSettings(title string, lang i18n.Lang, f Formats) []Violation {
+	return append(titleLanguageViolations(title, lang), FormatViolations(f)...)
+}
+
+// titleLanguageViolations проверяет название и язык БД.
+func titleLanguageViolations(title string, lang i18n.Lang) []Violation {
+	var res []Violation
+	if strings.TrimSpace(title) == "" {
+		res = append(res, Violation{Field: FieldTitle, Key: KeyTitleRequired, Message: "database title is empty"})
+	}
+	if !i18n.Exists(lang) {
+		res = append(res, Violation{Field: FieldLanguage, Key: KeyLanguageUnknown,
+			Message: fmt.Sprintf("unknown language %q", lang)})
+	}
+	return res
+}
+
+// FormatViolations проверяет форматы отображения: разделитель кодов, форматы даты и времени,
+// разделитель дробной части.
+func FormatViolations(f Formats) []Violation {
+	res := separatorViolations(f.CodeSeparator)
+	if msg := dateFormatProblem(f.DateFormat); msg != "" {
+		res = append(res, Violation{Field: FieldDateFormat, Key: KeyDateFormatInvalid, Message: msg})
+	}
+	if msg := timeFormatProblem(f.TimeFormat); msg != "" {
+		res = append(res, Violation{Field: FieldTimeFormat, Key: KeyTimeFormatInvalid, Message: msg})
+	}
+	if msg := decimalSeparatorProblem(f.DecimalSeparator); msg != "" {
+		res = append(res, Violation{Field: FieldDecimalSep, Key: KeyDecimalSepInvalid, Message: msg})
+	}
+	return res
+}
+
+// dateFormatProblem возвращает описание нарушения формата даты или пустую строку.
+func dateFormatProblem(format string) string {
+	return layoutProblem("date format", format, []string{tokenYear, tokenMonth, tokenDay}, nil)
+}
+
+// timeFormatProblem возвращает описание нарушения формата времени или пустую строку.
+func timeFormatProblem(format string) string {
+	return layoutProblem("time format", format, []string{tokenHour, tokenMinute}, []string{tokenSecond})
+}
+
+// layoutProblem проверяет формат из токенов и разделителей: каждый обязательный токен встречается
+// ровно один раз, необязательный - не более одного раза, остальные символы - не буквы и не цифры.
+// Токены ищутся слева направо, поэтому лишняя буква (например, третья "M") - недопустимый символ.
+func layoutProblem(name, format string, required, optional []string) string {
+	all := append(append([]string(nil), required...), optional...)
+	counts := make(map[string]int, len(all))
+	for i := 0; i < len(format); {
+		if tok := tokenAt(format[i:], all); tok != "" {
+			counts[tok]++
+			i += len(tok)
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(format[i:])
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return fmt.Sprintf("%s has unexpected character %q", name, r)
+		}
+		i += size
+	}
+	for _, tok := range required {
+		if counts[tok] != 1 {
+			return fmt.Sprintf("%s must contain %s exactly once", name, tok)
+		}
+	}
+	for _, tok := range optional {
+		if counts[tok] > 1 {
+			return fmt.Sprintf("%s must contain %s at most once", name, tok)
+		}
+	}
+	return ""
+}
+
+// tokenAt возвращает токен, с которого начинается s, или пустую строку.
+func tokenAt(s string, tokens []string) string {
+	for _, tok := range tokens {
+		if strings.HasPrefix(s, tok) {
+			return tok
+		}
+	}
+	return ""
+}
+
+// decimalSeparatorProblem возвращает описание нарушения разделителя дробной части или пустую строку.
+func decimalSeparatorProblem(sep string) string {
+	r, _ := utf8.DecodeRuneInString(sep)
+	switch {
+	case utf8.RuneCountInString(sep) != 1:
+		return "decimal code separator must be exactly one character"
+	case unicode.IsLetter(r), unicode.IsDigit(r):
+		return "decimal separator must not be a letter or digit"
+	}
+	return ""
 }
 
 // nameConflict ищет встроенную валюту ISO с другим кодом, но тем же названием на языке БД.
@@ -120,15 +243,15 @@ func separatorViolations(sep string) []Violation {
 	r, _ := utf8.DecodeRuneInString(sep)
 	switch {
 	case utf8.RuneCountInString(sep) != 1:
-		msg = "separator must be exactly one character"
+		msg = "code separator must be exactly one character"
 	case sep == FullCodeSeparator:
-		msg = "separator must not be the full code separator"
+		msg = "code separator must not be the full code separator \"~\""
 	case unicode.IsLetter(r), unicode.IsDigit(r), unicode.IsSpace(r):
-		msg = "separator must not be a letter, digit or whitespace"
+		msg = "code separator must not be a letter, digit or whitespace"
 	default:
 		return nil
 	}
-	return []Violation{{Field: FieldSeparator, Key: KeySeparatorInvalid, Message: msg}}
+	return []Violation{{Field: FieldCodeSeparator, Key: KeySeparatorInvalid, Message: msg}}
 }
 
 // violationError - ошибка с текстом нарушения.

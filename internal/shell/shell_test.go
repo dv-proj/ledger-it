@@ -273,3 +273,32 @@ func TestSaveFailureDoesNotFailActions(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdateSettingsRefreshesTitle(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if _, err := env.shell.Settings(env.ctx); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("Settings without a database: err = %v", err)
+	}
+	env.createDB("First")
+	st, err := env.shell.Settings(env.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := database.SettingsUpdate{Title: "", DefaultCurrency: st.DefaultCurrency, Language: st.Language,
+		CodeSeparator: st.CodeSeparator, DateFormat: st.DateFormat, TimeFormat: st.TimeFormat,
+		DecimalSeparator: st.DecimalSeparator}
+	vs, err := env.shell.ValidateSettings(env.ctx, u)
+	if err != nil || len(vs) != 1 {
+		t.Fatalf("ValidateSettings: violations = %+v, err = %v", vs, err)
+	}
+	if vs, err = env.shell.UpdateSettings(env.ctx, u); err != nil || len(vs) != 1 || env.shell.Snapshot().DBTitle != "First" {
+		t.Fatalf("invalid update: violations = %+v, err = %v, title = %q", vs, err, env.shell.Snapshot().DBTitle)
+	}
+	u.Title = "Second"
+	if vs, err = env.shell.UpdateSettings(env.ctx, u); err != nil || len(vs) != 0 {
+		t.Fatalf("UpdateSettings: violations = %+v, err = %v", vs, err)
+	}
+	if got := env.shell.Snapshot().DBTitle; got != "Second" {
+		t.Errorf("title = %q", got)
+	}
+}

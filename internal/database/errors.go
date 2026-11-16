@@ -10,6 +10,8 @@ import (
 var (
 	// ErrEmptyPath - передан пустой путь.
 	ErrEmptyPath = errors.New("empty database path")
+	// ErrNoDatabase - операция требует открытой БД, а она не открыта.
+	ErrNoDatabase = errors.New("no database is open")
 	// ErrNotSQLite - файл не является базой данных SQLite.
 	ErrNotSQLite = errors.New("file is not a SQLite database")
 	// ErrForeignDatabase - БД SQLite создана не этим приложением.

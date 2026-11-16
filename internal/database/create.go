@@ -125,9 +125,11 @@ func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []led
 		return err
 	}
 	if _, err = tx.ExecContext(ctx,
-		`INSERT INTO settings (id, created_at, title, default_currency_id, language, separator)
-		 VALUES (1, ?, ?, ?, ?, ?)`,
-		FormatDateTime(now()), params.Title, string(params.Currency.ID), string(params.Language), params.Separator); err != nil {
+		`INSERT INTO settings (id, created_at, title, default_currency_id, language,
+		 code_separator, date_format, time_format, decimal_separator)
+		 VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		FormatDateTime(now()), params.Title, string(params.Currency.ID), string(params.Language),
+		params.CodeSeparator, params.DateFormat, params.TimeFormat, params.DecimalSeparator); err != nil {
 		return fmt.Errorf("seed settings: %w", err)
 	}
 	for _, k := range ledger.Kinds() {

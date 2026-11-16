@@ -10,6 +10,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/appstate"
 	"github.com/dv-proj/ledger-it/internal/database"
 	"github.com/dv-proj/ledger-it/internal/i18n"
+	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
 // Snapshot - данные для фронтенда о текущем состоянии оболочки.
@@ -33,6 +34,8 @@ type db interface {
 	Close() error
 	SetWAL(ctx context.Context, enabled bool) error
 	Settings(ctx context.Context) (database.Settings, error)
+	ValidateSettings(ctx context.Context, u database.SettingsUpdate) ([]ledger.Violation, error)
+	UpdateSettings(ctx context.Context, u database.SettingsUpdate) ([]ledger.Violation, error)
 }
 
 // Shell хранит состояние оболочки и сохраняет каждое изменение через Store.
@@ -145,6 +148,33 @@ func (s *Shell) opened(ctx context.Context, path database.Path) {
 		s.dbTitle = st.Title
 	}
 	s.persistLocked()
+}
+
+// Settings возвращает настройки открытой БД.
+func (s *Shell) Settings(ctx context.Context) (database.Settings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.Settings(ctx)
+}
+
+// ValidateSettings проверяет новые настройки открытой БД, ничего не сохраняя.
+func (s *Shell) ValidateSettings(ctx context.Context, u database.SettingsUpdate) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ValidateSettings(ctx, u)
+}
+
+// UpdateSettings сохраняет настройки открытой БД и обновляет кэш названия БД. При нарушениях
+// возвращает их, ничего не сохраняя.
+func (s *Shell) UpdateSettings(ctx context.Context, u database.SettingsUpdate) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	vs, err := s.db.UpdateSettings(ctx, u)
+	if err != nil || len(vs) > 0 {
+		return vs, err
+	}
+	s.dbTitle = u.Title
+	return nil, nil
 }
 
 // CloseDatabase закрывает БД и забывает путь.

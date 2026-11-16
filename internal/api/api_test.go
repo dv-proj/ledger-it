@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gojuno/minimock/v3"
 
@@ -25,9 +26,9 @@ import (
 
 // testEnv - JSON-RPC сервер с зарегистрированными сервисами и мок оболочки.
 type testEnv struct {
-	t       *testing.T
-	creator *DatabaseCreatorMock
-	rpc     *jsonrpc.Server
+	t     *testing.T
+	shell *DatabaseShellMock
+	rpc   *jsonrpc.Server
 }
 
 func newTestEnv(t *testing.T) *testEnv {
@@ -35,19 +36,19 @@ func newTestEnv(t *testing.T) *testEnv {
 	return newEnvWith(t, NewDatabaseService(nil), nil)
 }
 
-func newEnvWith(t *testing.T, svc *DatabaseService, creator *DatabaseCreatorMock) *testEnv {
+func newEnvWith(t *testing.T, svc *DatabaseService, mock *DatabaseShellMock) *testEnv {
 	t.Helper()
 	rpc := jsonrpc.NewServer(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ledgerpb.RegisterDatabaseServiceServer(rpc, svc)
 	ledgerpb.RegisterReferenceServiceServer(rpc, NewReferenceService())
-	return &testEnv{t: t, creator: creator, rpc: rpc}
+	return &testEnv{t: t, shell: mock, rpc: rpc}
 }
 
 // newMockedEnv создает окружение с моком оболочки.
 func newMockedEnv(t *testing.T) *testEnv {
 	t.Helper()
-	creator := NewDatabaseCreatorMock(minimock.NewController(t))
-	return newEnvWith(t, NewDatabaseService(creator), creator)
+	sh := NewDatabaseShellMock(minimock.NewController(t))
+	return newEnvWith(t, NewDatabaseService(sh), sh)
 }
 
 type rpcResponse struct {
@@ -67,18 +68,21 @@ func (e *testEnv) call(method, params string) rpcResponse {
 }
 
 const createReq = `{"path":"/data/home","title":"Home","language":"ru_RU",` +
-	`"currency":{"id":"USD","symbol":"$","name":"US Dollar","denom":100},"separator":":","test_data":true}`
+	`"currency":{"id":"USD","symbol":"$","name":"US Dollar","denom":100},"code_separator":":","date_format":"YYYY.MM.DD","time_format":"hh:mm:ss","decimal_separator":",","test_data":true}`
 
 func TestCreateDatabaseConvertsRequest(t *testing.T) {
 	env := newMockedEnv(t)
 	wantParams := database.CreateParams{
-		Title:     "Home",
-		Language:  "ru_RU",
-		Currency:  ledger.Currency{ID: "USD", Symbol: "$", Name: "US Dollar", Denom: 100},
-		Separator: ":",
-		TestData:  true,
+		Title:            "Home",
+		Language:         "ru_RU",
+		Currency:         ledger.Currency{ID: "USD", Symbol: "$", Name: "US Dollar", Denom: 100},
+		CodeSeparator:    ":",
+		DateFormat:       "YYYY.MM.DD",
+		TimeFormat:       "hh:mm:ss",
+		DecimalSeparator: ",",
+		TestData:         true,
 	}
-	env.creator.CreateDatabaseMock.Expect(minimock.AnyContext, "/data/home.ledgerit", wantParams).
+	env.shell.CreateDatabaseMock.Expect(minimock.AnyContext, "/data/home.ledgerit", wantParams).
 		Return(database.Info{Path: "/data/home.ledgerit", Title: "Home"}, nil)
 	resp := env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, createReq)
 	if resp.Error != nil {
@@ -113,7 +117,7 @@ func TestCreateDatabaseErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			env := newMockedEnv(t)
 			if tt.mockErr != nil {
-				env.creator.CreateDatabaseMock.Return(database.Info{}, tt.mockErr)
+				env.shell.CreateDatabaseMock.Return(database.Info{}, tt.mockErr)
 			}
 			resp := env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, tt.params)
 			if resp.Error == nil || resp.Error.Code != tt.wantCode || !strings.Contains(resp.Error.Message, tt.wantMsg) {
@@ -147,14 +151,14 @@ func TestCreateDatabaseWithRealShell(t *testing.T) {
 		t.Errorf("snapshot = %+v", snap)
 	}
 
-	bad := strings.Replace(params, `"separator":":"`, `"separator":"~"`, 1)
+	bad := strings.Replace(params, `"code_separator":":"`, `"code_separator":"~"`, 1)
 	if resp = env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, bad); resp.Error == nil ||
 		resp.Error.Code != jsonrpc.CodeInvalidParams {
 		t.Errorf("invalid separator: error = %+v", resp.Error)
 	}
 	wantData := map[string]any{"violations": []any{map[string]any{
-		"field": "separator", "key": "dialog.create_db.error.separator_invalid",
-		"params": map[string]any{}, "message": "separator must not be the full code separator"}}}
+		"field": "code_separator", "key": "dialog.create_db.error.separator_invalid",
+		"params": map[string]any{}, "message": "code separator must not be the full code separator \"~\""}}}
 	if gotData := normalizeJSON(t, resp.Error.Data); !reflect.DeepEqual(gotData, wantData) {
 		t.Errorf("error data = %v, want %v", gotData, wantData)
 	}
@@ -177,7 +181,7 @@ func normalizeJSON(t *testing.T, v any) any {
 func TestValidateCreateDatabase(t *testing.T) {
 	isoName := ledger.ISOCurrencies("en_US")[0]
 	mk := func(title, lang, cur, sep string) string {
-		return `{"title":"` + title + `","language":"` + lang + `","currency":` + cur + `,"separator":"` + sep + `"}`
+		return `{"title":"` + title + `","language":"` + lang + `","currency":` + cur + `,"code_separator":"` + sep + `","date_format":"YYYY-MM-DD","time_format":"hh:mm:ss","decimal_separator":"."}`
 	}
 	okCur := `{"id":"XYZ","symbol":"$","name":"My coin","denom":100}`
 	tests := []struct {
@@ -199,10 +203,10 @@ func TestValidateCreateDatabase(t *testing.T) {
 			want: [][2]string{{"currency.name", "dialog.create_db.error.name_conflict"}}, wantParams: map[string]string{"id": string(isoName.ID)}},
 		{name: "denom", params: mk("T", "en_US", `{"id":"XYZ","name":"n","denom":7}`, ":"),
 			want: [][2]string{{"currency.denom", "dialog.create_db.error.denom_invalid"}}},
-		{name: "separator", params: mk("T", "en_US", okCur, "a"), want: [][2]string{{"separator", "dialog.create_db.error.separator_invalid"}}},
+		{name: "separator", params: mk("T", "en_US", okCur, "a"), want: [][2]string{{"code_separator", "dialog.create_db.error.separator_invalid"}}},
 		{name: "several at once", params: mk("", "en_US", `{"id":"x","name":"n","denom":100}`, "a"),
 			want: [][2]string{{"title", "dialog.create_db.error.title_required"},
-				{"currency.id", "dialog.create_db.error.code_invalid"}, {"separator", "dialog.create_db.error.separator_invalid"}}},
+				{"currency.id", "dialog.create_db.error.code_invalid"}, {"code_separator", "dialog.create_db.error.separator_invalid"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -274,5 +278,118 @@ func TestListCurrenciesErrors(t *testing.T) {
 		if resp.Error == nil || resp.Error.Code != jsonrpc.CodeInvalidParams {
 			t.Errorf("%s: error = %+v", name, resp.Error)
 		}
+	}
+}
+
+const settingsReq = `{"title":"Work","default_currency_id":"EUR","language":"ru_RU","code_separator":"/",` +
+	`"date_format":"DD.MM.YYYY","time_format":"hh:mm","decimal_separator":","}`
+
+var wantSettingsUpdate = database.SettingsUpdate{Title: "Work", DefaultCurrency: "EUR", Language: "ru_RU",
+	CodeSeparator: "/", DateFormat: "DD.MM.YYYY", TimeFormat: "hh:mm", DecimalSeparator: ","}
+
+func TestGetSettings(t *testing.T) {
+	env := newMockedEnv(t)
+	created := time.Date(2026, 11, 15, 10, 20, 30, 0, time.UTC)
+	env.shell.SettingsMock.Return(database.Settings{CreatedAt: created, Title: "Home", DefaultCurrency: "USD",
+		Language: "en_US", CodeSeparator: ":", DateFormat: "YYYY-MM-DD", TimeFormat: "hh:mm:ss", DecimalSeparator: "."}, nil)
+	resp := env.call(ledgerpb.DatabaseServiceGetSettingsMethod, `{}`)
+	if resp.Error != nil {
+		t.Fatalf("error = %+v", resp.Error)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(resp.Result, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"created_at": "20261115102030", "title": "Home", "default_currency_id": "USD",
+		"language": "en_US", "code_separator": ":", "date_format": "YYYY-MM-DD", "time_format": "hh:mm:ss",
+		"decimal_separator": "."}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("result = %v, want %v", got, want)
+	}
+}
+
+func TestSettingsConvertsRequestAndViolations(t *testing.T) {
+	vs := []ledger.Violation{{Field: "date_format", Key: "error.date_format_invalid", Message: "bad"}}
+	for _, method := range []string{ledgerpb.DatabaseServiceValidateSettingsMethod, ledgerpb.DatabaseServiceUpdateSettingsMethod} {
+		t.Run(method, func(t *testing.T) {
+			env := newMockedEnv(t)
+			if method == ledgerpb.DatabaseServiceValidateSettingsMethod {
+				env.shell.ValidateSettingsMock.Expect(minimock.AnyContext, wantSettingsUpdate).Return(vs, nil)
+			} else {
+				env.shell.UpdateSettingsMock.Expect(minimock.AnyContext, wantSettingsUpdate).Return(vs, nil)
+			}
+			resp := env.call(method, settingsReq)
+			if resp.Error != nil {
+				t.Fatalf("error = %+v", resp.Error)
+			}
+			var got struct {
+				Violations []struct {
+					Field string `json:"field"`
+					Key   string `json:"key"`
+				} `json:"violations"`
+			}
+			if err := json.Unmarshal(resp.Result, &got); err != nil || len(got.Violations) != 1 ||
+				got.Violations[0].Field != "date_format" || got.Violations[0].Key != "error.date_format_invalid" {
+				t.Errorf("result = %s, err = %v", resp.Result, err)
+			}
+		})
+	}
+}
+
+func TestSettingsErrors(t *testing.T) {
+	env := newMockedEnv(t)
+	env.shell.SettingsMock.Return(database.Settings{}, database.ErrNoDatabase)
+	env.shell.ValidateSettingsMock.Return(nil, database.ErrNoDatabase)
+	env.shell.UpdateSettingsMock.Return(nil, database.ErrNoDatabase)
+	for _, m := range []string{ledgerpb.DatabaseServiceGetSettingsMethod,
+		ledgerpb.DatabaseServiceValidateSettingsMethod, ledgerpb.DatabaseServiceUpdateSettingsMethod} {
+		resp := env.call(m, settingsReq)
+		if resp.Error == nil || resp.Error.Code != jsonrpc.CodeApplication || !strings.Contains(resp.Error.Message, "no database is open") {
+			t.Errorf("%s: error = %+v", m, resp.Error)
+		}
+	}
+}
+
+func TestSettingsWithRealShell(t *testing.T) {
+	dir := t.TempDir()
+	db := database.New()
+	t.Cleanup(func() { _ = db.Close() })
+	sh := shell.New(appstate.NewStore(filepath.Join(dir, "state.json")), db, appstate.Default(), "test",
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	env := newEnvWith(t, NewDatabaseService(sh), nil)
+
+	// Без открытой БД - понятная ошибка.
+	if resp := env.call(ledgerpb.DatabaseServiceGetSettingsMethod, `{}`); resp.Error == nil ||
+		!strings.Contains(resp.Error.Message, "no database is open") {
+		t.Fatalf("no database: error = %+v", resp.Error)
+	}
+
+	params := strings.Replace(createReq, "/data/home", filepath.ToSlash(filepath.Join(dir, "home")), 1)
+	if resp := env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, params); resp.Error != nil {
+		t.Fatalf("create: %+v", resp.Error)
+	}
+	if resp := env.call(ledgerpb.DatabaseServiceUpdateSettingsMethod, settingsReq); resp.Error != nil ||
+		strings.Contains(string(resp.Result), "field") {
+		t.Fatalf("update: result = %s, error = %+v", resp.Result, resp.Error)
+	}
+	if got := sh.Snapshot().DBTitle; got != "Work" {
+		t.Errorf("title in the snapshot = %q", got)
+	}
+	resp := env.call(ledgerpb.DatabaseServiceGetSettingsMethod, `{}`)
+	var got struct {
+		Title            string `json:"title"`
+		CodeSeparator    string `json:"code_separator"`
+		DateFormat       string `json:"date_format"`
+		DecimalSeparator string `json:"decimal_separator"`
+	}
+	if err := json.Unmarshal(resp.Result, &got); err != nil || got.Title != "Work" || got.CodeSeparator != "/" ||
+		got.DateFormat != "DD.MM.YYYY" || got.DecimalSeparator != "," {
+		t.Errorf("settings = %s, err = %v", resp.Result, err)
+	}
+
+	bad := strings.Replace(settingsReq, `"EUR"`, `"QQQ"`, 1)
+	resp = env.call(ledgerpb.DatabaseServiceUpdateSettingsMethod, bad)
+	if resp.Error != nil || !strings.Contains(string(resp.Result), "error.default_currency_unknown") {
+		t.Errorf("unknown currency: result = %s, error = %+v", resp.Result, resp.Error)
 	}
 }

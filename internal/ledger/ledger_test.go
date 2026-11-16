@@ -213,3 +213,63 @@ func TestChartIsFreshCopy(t *testing.T) {
 		t.Error("shared state mutated")
 	}
 }
+
+func TestDateFormatProblem(t *testing.T) {
+	for _, tc := range []struct {
+		format string
+		ok     bool
+	}{
+		{"YYYY-MM-DD", true}, {"DD.MM.YYYY", true}, {"MM/DD/YYYY", true}, {"YYYYMMDD", true}, {"YYYY MM DD", true},
+		{"", false}, {"YYYY-MM", false}, {"YYYY-MM-DD-DD", false}, {"YYYY-MM-DDD", false}, {"YY-MM-DD", false},
+		{"YYYY-MM-D", false}, {"yyyy-mm-dd", false}, {"YYYY-MM-DD1", false}, {"YYYY-MM-DDx", false},
+	} {
+		if got := dateFormatProblem(tc.format); (got == "") != tc.ok {
+			t.Errorf("%q: problem = %q, want ok=%v", tc.format, got, tc.ok)
+		}
+	}
+}
+
+func TestTimeFormatProblem(t *testing.T) {
+	for _, tc := range []struct {
+		format string
+		ok     bool
+	}{
+		{"hh:mm:ss", true}, {"hh:mm", true}, {"hh.mm.ss", true}, {"hhmmss", true}, {"hh mm", true},
+		{"", false}, {"hh", false}, {"mm:ss", false}, {"hh:mm:ss:ss", false}, {"hh:mm:mm", false},
+		{"HH:mm", false}, {"hh:mm:s", false}, {"hh:mm 1", false}, {"hh:mmm", false},
+	} {
+		if got := timeFormatProblem(tc.format); (got == "") != tc.ok {
+			t.Errorf("%q: problem = %q, want ok=%v", tc.format, got, tc.ok)
+		}
+	}
+}
+
+func TestDecimalSeparatorProblem(t *testing.T) {
+	for _, tc := range []struct {
+		sep string
+		ok  bool
+	}{{".", true}, {",", true}, {"·", true}, {"'", true}, {"", false}, {"..", false}, {"5", false}, {"a", false}, {"я", false}} {
+		if got := decimalSeparatorProblem(tc.sep); (got == "") != tc.ok {
+			t.Errorf("%q: problem = %q, want ok=%v", tc.sep, got, tc.ok)
+		}
+	}
+}
+
+func TestFormatViolationsFields(t *testing.T) {
+	vs := FormatViolations(Formats{CodeSeparator: "a", DateFormat: "x", TimeFormat: "x", DecimalSeparator: "x"})
+	want := []struct{ field, key string }{
+		{"code_separator", KeySeparatorInvalid}, {"date_format", "error.date_format_invalid"},
+		{"time_format", "error.time_format_invalid"}, {"decimal_separator", "error.decimal_separator_invalid"},
+	}
+	if len(vs) != len(want) {
+		t.Fatalf("violations = %+v", vs)
+	}
+	for i, w := range want {
+		if vs[i].Field != w.field || vs[i].Key != w.key || vs[i].Message == "" {
+			t.Errorf("violation %d = %+v, want %v", i, vs[i], w)
+		}
+	}
+	if vs = FormatViolations(Formats{CodeSeparator: ":", DateFormat: "YYYY-MM-DD", TimeFormat: "hh:mm:ss", DecimalSeparator: "."}); len(vs) != 0 {
+		t.Errorf("valid formats: %+v", vs)
+	}
+}

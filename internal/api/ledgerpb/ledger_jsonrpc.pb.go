@@ -13,12 +13,18 @@ import (
 const (
 	DatabaseServiceCreateDatabaseMethod         = "ledger.DatabaseService.CreateDatabase"
 	DatabaseServiceValidateCreateDatabaseMethod = "ledger.DatabaseService.ValidateCreateDatabase"
+	DatabaseServiceGetSettingsMethod            = "ledger.DatabaseService.GetSettings"
+	DatabaseServiceValidateSettingsMethod       = "ledger.DatabaseService.ValidateSettings"
+	DatabaseServiceUpdateSettingsMethod         = "ledger.DatabaseService.UpdateSettings"
 )
 
 // DatabaseServiceServer - серверная часть сервиса DatabaseService.
 type DatabaseServiceServer interface {
 	CreateDatabase(ctx context.Context, req *CreateDatabaseRequest) (*DatabaseInfo, error)
 	ValidateCreateDatabase(ctx context.Context, req *CreateDatabaseRequest) (*ValidationResult, error)
+	GetSettings(ctx context.Context, req *GetSettingsRequest) (*Settings, error)
+	ValidateSettings(ctx context.Context, req *UpdateSettingsRequest) (*ValidationResult, error)
+	UpdateSettings(ctx context.Context, req *UpdateSettingsRequest) (*ValidationResult, error)
 }
 
 // RegisterDatabaseServiceServer регистрирует методы сервиса в JSON-RPC сервере.
@@ -36,6 +42,27 @@ func RegisterDatabaseServiceServer(r jsonrpc.Registrar, srv DatabaseServiceServe
 			return nil, err
 		}
 		return srv.ValidateCreateDatabase(ctx, req)
+	})
+	r.Register(DatabaseServiceGetSettingsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(GetSettingsRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.GetSettings(ctx, req)
+	})
+	r.Register(DatabaseServiceValidateSettingsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(UpdateSettingsRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ValidateSettings(ctx, req)
+	})
+	r.Register(DatabaseServiceUpdateSettingsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(UpdateSettingsRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.UpdateSettings(ctx, req)
 	})
 }
 

@@ -1,16 +1,18 @@
-import {computed, ref, type WritableComputedRef} from 'vue'
-import type {Currency, Violation} from '@/api/gen/ledger'
+import {computed, ref} from 'vue'
+import type {Currency} from '@/api/gen/ledger'
 import {databaseService, referenceService} from '@/api/rpc'
 import {pickNewDatabasePath} from '@/api/shell'
-import {translate, useI18n} from '@/i18n'
+import {DEFAULT_DATE_FORMAT, DEFAULT_DECIMAL_SEPARATOR, DEFAULT_TIME_FORMAT} from '@/format/presets'
+import {type MessageParams, translate, useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {useDialogs} from './store'
+import {useViolations} from './violations'
 
 export const DENOMS = [1, 10, 100, 1000, 10000, 100000, 1000000] as const
 const DEFAULT_DENOM = 100
 
-export type FieldName = 'title' | 'language' | 'code' | 'symbol' | 'name' | 'denom' | 'separator'
-export type FieldErrors = Partial<Record<FieldName, string>>
+export type FieldName = 'title' | 'language' | 'code' | 'symbol' | 'name' | 'denom'
+  | 'codeSeparator' | 'dateFormat' | 'timeFormat' | 'decimalSeparator'
 
 // Соответствие поля нарушения (backend) полю формы
 const FIELD_MAP: Record<string, FieldName> = {
@@ -20,7 +22,10 @@ const FIELD_MAP: Record<string, FieldName> = {
   'currency.symbol': 'symbol',
   'currency.name': 'name',
   'currency.denom': 'denom',
-  'separator': 'separator',
+  'code_separator': 'codeSeparator',
+  'date_format': 'dateFormat',
+  'time_format': 'timeFormat',
+  'decimal_separator': 'decimalSeparator',
 }
 
 // Состояние, отправка и автозаполнение формы «Создать базу данных» (без привязки к компоненту)
@@ -34,13 +39,15 @@ export function useCreateDatabaseForm() {
   const symbolValue = ref('')
   const nameValue = ref('')
   const denomValue = ref<number>(DEFAULT_DENOM)
-  const separatorValue = ref(':')
+  const codeSeparatorValue = ref(':')
+  const dateFormatValue = ref(DEFAULT_DATE_FORMAT)
+  const timeFormatValue = ref(DEFAULT_TIME_FORMAT)
+  const decimalSeparatorValue = ref(DEFAULT_DECIMAL_SEPARATOR)
   const testData = ref(false)
   const codeValue = ref(translate(dbLanguage.value, 'dialog.create_db.default_currency').toUpperCase())
   const currencies = ref<Currency[]>([])
   const busy = ref(false)
-  // Нарушения, полученные от backend; локализуются при выводе
-  const violations = ref<Violation[]>([])
+  const {clear, editable, errors, generalError, violations} = useViolations(FIELD_MAP, () => dbLanguage.value)
   // Название правили вручную после последнего автозаполнения
   let nameEdited = false
   let loadSeq = 0
@@ -67,24 +74,6 @@ export function useCreateDatabaseForm() {
     } catch (err) {
       if (seq === loadSeq) dialogs.showError(err)
     }
-  }
-
-  const fieldOf = (v: Violation): FieldName | undefined => FIELD_MAP[v.field]
-
-  // Правка поля снимает его ошибки
-  function clear(field: FieldName): void {
-    violations.value = violations.value.filter((v) => fieldOf(v) !== field)
-  }
-
-  // Поле ввода, сбрасывающее свои ошибки при правке
-  function editable<T>(source: { value: T }, field: FieldName, prepare: (v: T) => T = (v) => v): WritableComputedRef<T> {
-    return computed({
-      get: () => source.value,
-      set(value: T) {
-        source.value = prepare(value)
-        clear(field)
-      },
-    })
   }
 
   // Смена языка перерисовывает тексты формы и перезагружает список валют
@@ -120,26 +109,10 @@ export function useCreateDatabaseForm() {
   const title = editable(titleValue, 'title')
   const symbol = editable(symbolValue, 'symbol')
   const denom = editable(denomValue, 'denom')
-  const separator = editable(separatorValue, 'separator')
-
-  const text = (v: Violation): string => {
-    const res = translate(dbLanguage.value, v.key, v.params)
-    return res === v.key ? v.message : res
-  }
-
-  // Ошибки полей на языке БД
-  const errors = computed<FieldErrors>(() => {
-    const e: FieldErrors = {}
-    for (const v of violations.value) {
-      const f = fieldOf(v)
-      if (f && !e[f]) e[f] = text(v)
-    }
-    return e
-  })
-
-  // Нарушения неизвестных полей
-  const generalError = computed(() =>
-    violations.value.filter((v) => !fieldOf(v)).map(text).join(' '))
+  const codeSeparator = editable(codeSeparatorValue, 'codeSeparator')
+  const dateFormat = editable(dateFormatValue, 'dateFormat')
+  const timeFormat = editable(timeFormatValue, 'timeFormat')
+  const decimalSeparator = editable(decimalSeparatorValue, 'decimalSeparator')
 
   // true - БД создана и форму можно закрыть
   async function submit(): Promise<boolean> {
@@ -151,8 +124,11 @@ export function useCreateDatabaseForm() {
         title: titleValue.value.trim(),
         language: dbLanguage.value,
         currency: {id: codeValue.value, symbol: symbolValue.value.trim(), name: nameValue.value.trim(), denom: denomValue.value},
-        separator: separatorValue.value,
+        code_separator: codeSeparatorValue.value,
         test_data: testData.value,
+        date_format: dateFormatValue.value,
+        time_format: timeFormatValue.value,
+        decimal_separator: decimalSeparatorValue.value,
       }
       const result = await databaseService.validateCreateDatabase(request)
       violations.value = result.violations
@@ -171,10 +147,11 @@ export function useCreateDatabaseForm() {
   }
 
   // Подпись на языке БД
-  const tr = (key: string): string => translate(dbLanguage.value, key)
+  const tr = (key: string, params?: MessageParams): string => translate(dbLanguage.value, key, params)
 
   return {
-    language, title, code, symbol, name, denom, separator, testData,
+    language, title, code, symbol, name, denom, testData,
+    codeSeparator, dateFormat, timeFormat, decimalSeparator,
     currencies, busy, errors, generalError, tr,
     loadCurrencies: () => loadCurrencies(true),
     submit,

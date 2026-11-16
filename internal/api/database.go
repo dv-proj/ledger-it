@@ -12,23 +12,26 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// databaseCreator - то, что сервис БД требует от оболочки.
+// databaseShell - то, что сервис БД требует от оболочки: создание БД и настройки открытой БД.
 //
-//go:generate minimock -i databaseCreator -o databasecreator_mock_test.go -n DatabaseCreatorMock -p api
-type databaseCreator interface {
+//go:generate minimock -i databaseShell -o databaseshell_mock_test.go -n DatabaseShellMock -p api
+type databaseShell interface {
 	CreateDatabase(ctx context.Context, path database.Path, params database.CreateParams) (database.Info, error)
+	Settings(ctx context.Context) (database.Settings, error)
+	ValidateSettings(ctx context.Context, u database.SettingsUpdate) ([]ledger.Violation, error)
+	UpdateSettings(ctx context.Context, u database.SettingsUpdate) ([]ledger.Violation, error)
 }
 
 // DatabaseService реализует ledgerpb.DatabaseServiceServer.
 type DatabaseService struct {
-	creator databaseCreator
+	shell databaseShell
 }
 
 var _ ledgerpb.DatabaseServiceServer = (*DatabaseService)(nil)
 
 // NewDatabaseService создает сервис БД поверх оболочки.
-func NewDatabaseService(creator databaseCreator) *DatabaseService {
-	return &DatabaseService{creator: creator}
+func NewDatabaseService(sh databaseShell) *DatabaseService {
+	return &DatabaseService{shell: sh}
 }
 
 // invalidParams создает ошибку JSON-RPC "неверные параметры".
@@ -72,12 +75,67 @@ func violationsJSON(vs []ledger.Violation) []violationJSON {
 func (s *DatabaseService) ValidateCreateDatabase(_ context.Context,
 	req *ledgerpb.CreateDatabaseRequest) (*ledgerpb.ValidationResult, error) {
 	p := createParams(req)
-	vs := ledger.ValidateCreateParams(p.Title, p.Language, p.Currency, p.Separator)
+	return validationResult(ledger.ValidateCreateParams(p.Title, p.Language, p.Currency, p.Formats())), nil
+}
+
+// validationResult переводит нарушения в ответ API (пустой список - ответ без нарушений).
+func validationResult(vs []ledger.Violation) *ledgerpb.ValidationResult {
 	res := &ledgerpb.ValidationResult{Violations: make([]*ledgerpb.Violation, len(vs))}
 	for i, v := range vs {
 		res.Violations[i] = &ledgerpb.Violation{Field: v.Field, Key: v.Key, Params: v.Params, Message: v.Message}
 	}
-	return res, nil
+	return res
+}
+
+// GetSettings возвращает настройки открытой БД.
+func (s *DatabaseService) GetSettings(ctx context.Context, _ *ledgerpb.GetSettingsRequest) (*ledgerpb.Settings, error) {
+	st, err := s.shell.Settings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &ledgerpb.Settings{
+		CreatedAt:         database.FormatDateTime(st.CreatedAt),
+		Title:             st.Title,
+		DefaultCurrencyId: string(st.DefaultCurrency),
+		Language:          string(st.Language),
+		CodeSeparator:     st.CodeSeparator,
+		DateFormat:        st.DateFormat,
+		TimeFormat:        st.TimeFormat,
+		DecimalSeparator:  st.DecimalSeparator,
+	}, nil
+}
+
+// ValidateSettings проверяет новые настройки открытой БД, ничего не сохраняя.
+func (s *DatabaseService) ValidateSettings(ctx context.Context,
+	req *ledgerpb.UpdateSettingsRequest) (*ledgerpb.ValidationResult, error) {
+	vs, err := s.shell.ValidateSettings(ctx, settingsUpdate(req))
+	if err != nil {
+		return nil, err
+	}
+	return validationResult(vs), nil
+}
+
+// UpdateSettings сохраняет настройки открытой БД; при нарушениях возвращает их и ничего не сохраняет.
+func (s *DatabaseService) UpdateSettings(ctx context.Context,
+	req *ledgerpb.UpdateSettingsRequest) (*ledgerpb.ValidationResult, error) {
+	vs, err := s.shell.UpdateSettings(ctx, settingsUpdate(req))
+	if err != nil {
+		return nil, err
+	}
+	return validationResult(vs), nil
+}
+
+// settingsUpdate переводит запрос в доменные типы.
+func settingsUpdate(req *ledgerpb.UpdateSettingsRequest) database.SettingsUpdate {
+	return database.SettingsUpdate{
+		Title:            req.GetTitle(),
+		DefaultCurrency:  ledger.CurrencyID(req.GetDefaultCurrencyId()),
+		Language:         i18n.Lang(req.GetLanguage()),
+		CodeSeparator:    req.GetCodeSeparator(),
+		DateFormat:       req.GetDateFormat(),
+		TimeFormat:       req.GetTimeFormat(),
+		DecimalSeparator: req.GetDecimalSeparator(),
+	}
 }
 
 // CreateDatabase создает БД, открывает ее и возвращает путь (с расширением) и название.
@@ -89,7 +147,7 @@ func (s *DatabaseService) CreateDatabase(ctx context.Context, req *ledgerpb.Crea
 		return nil, invalidParams("currency is required")
 	}
 	path := database.WithExtension(database.Path(req.GetPath()))
-	info, err := s.creator.CreateDatabase(ctx, path, createParams(req))
+	info, err := s.shell.CreateDatabase(ctx, path, createParams(req))
 	if err != nil {
 		var verr *database.ValidationError
 		if errors.As(err, &verr) {
@@ -112,7 +170,10 @@ func createParams(req *ledgerpb.CreateDatabaseRequest) database.CreateParams {
 			Name:   c.GetName(),
 			Denom:  ledger.Denom(c.GetDenom()),
 		},
-		Separator: req.GetSeparator(),
-		TestData:  req.GetTestData(),
+		CodeSeparator:    req.GetCodeSeparator(),
+		DateFormat:       req.GetDateFormat(),
+		TimeFormat:       req.GetTimeFormat(),
+		DecimalSeparator: req.GetDecimalSeparator(),
+		TestData:         req.GetTestData(),
 	}
 }

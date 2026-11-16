@@ -41,17 +41,51 @@ export interface CreateDatabaseRequest {
   currency:
     | Currency
     | undefined;
-  /** Символ-разделитель счетов: один символ, не '~'. */
-  separator: string;
+  /** Символ-разделитель кодов счетов: один символ, не '~'. */
+  code_separator: string;
   /** Заполнить тестовый план счетов вместо стандартного. */
   test_data: boolean;
+  /** Формат даты, например "YYYY.MM.DD" (токены YYYY, MM, DD). */
+  date_format: string;
+  /** Формат времени, например "hh:mm:ss" (токены hh, mm, ss). */
+  time_format: string;
+  /** Разделитель дробной части числа: один символ, например "." или ",". */
+  decimal_separator: string;
+}
+
+export interface GetSettingsRequest {
+}
+
+/** Settings - настройки БД (таблица settings). */
+export interface Settings {
+  /** Дата и время создания БД в UTC, целое YYYYMMDDhhmmss; только чтение. */
+  created_at: string;
+  title: string;
+  default_currency_id: string;
+  language: string;
+  code_separator: string;
+  date_format: string;
+  time_format: string;
+  decimal_separator: string;
+}
+
+/** UpdateSettingsRequest - новые значения изменяемых настроек (все, кроме id и created_at). */
+export interface UpdateSettingsRequest {
+  title: string;
+  default_currency_id: string;
+  language: string;
+  code_separator: string;
+  date_format: string;
+  time_format: string;
+  decimal_separator: string;
 }
 
 /** Violation - нарушение правила проверки в одном поле запроса. */
 export interface Violation {
   /**
    * Путь к полю запроса: "title", "language", "currency.id", "currency.symbol", "currency.name",
-   * "currency.denom", "separator".
+   * "currency.denom", "code_separator", "date_format", "time_format", "decimal_separator"
+   * (для настроек - также "default_currency_id").
    */
   field: string;
   /** Ключ перевода сообщения для пользователя, например "dialog.create_db.error.title_required". */
@@ -126,12 +160,31 @@ export const CreateDatabaseRequest: MessageFns<CreateDatabaseRequest> = {
       title: isSet(object.title) ? globalThis.String(object.title) : "",
       language: isSet(object.language) ? globalThis.String(object.language) : "",
       currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
-      separator: isSet(object.separator) ? globalThis.String(object.separator) : "",
+      code_separator: isSet(object.codeSeparator)
+        ? globalThis.String(object.codeSeparator)
+        : isSet(object.code_separator)
+        ? globalThis.String(object.code_separator)
+        : "",
       test_data: isSet(object.testData)
         ? globalThis.Boolean(object.testData)
         : isSet(object.test_data)
         ? globalThis.Boolean(object.test_data)
         : false,
+      date_format: isSet(object.dateFormat)
+        ? globalThis.String(object.dateFormat)
+        : isSet(object.date_format)
+        ? globalThis.String(object.date_format)
+        : "",
+      time_format: isSet(object.timeFormat)
+        ? globalThis.String(object.timeFormat)
+        : isSet(object.time_format)
+        ? globalThis.String(object.time_format)
+        : "",
+      decimal_separator: isSet(object.decimalSeparator)
+        ? globalThis.String(object.decimalSeparator)
+        : isSet(object.decimal_separator)
+        ? globalThis.String(object.decimal_separator)
+        : "",
     };
   },
 
@@ -149,11 +202,159 @@ export const CreateDatabaseRequest: MessageFns<CreateDatabaseRequest> = {
     if (message.currency !== undefined) {
       obj.currency = Currency.toJSON(message.currency);
     }
-    if (message.separator !== "") {
-      obj.separator = message.separator;
+    if (message.code_separator !== "") {
+      obj.codeSeparator = message.code_separator;
     }
     if (message.test_data !== false) {
       obj.testData = message.test_data;
+    }
+    if (message.date_format !== "") {
+      obj.dateFormat = message.date_format;
+    }
+    if (message.time_format !== "") {
+      obj.timeFormat = message.time_format;
+    }
+    if (message.decimal_separator !== "") {
+      obj.decimalSeparator = message.decimal_separator;
+    }
+    return obj;
+  },
+};
+
+export const GetSettingsRequest: MessageFns<GetSettingsRequest> = {
+  fromJSON(_: any): GetSettingsRequest {
+    return {};
+  },
+
+  toJSON(_: GetSettingsRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+};
+
+export const Settings: MessageFns<Settings> = {
+  fromJSON(object: any): Settings {
+    return {
+      created_at: isSet(object.createdAt)
+        ? globalThis.String(object.createdAt)
+        : isSet(object.created_at)
+        ? globalThis.String(object.created_at)
+        : "0",
+      title: isSet(object.title) ? globalThis.String(object.title) : "",
+      default_currency_id: isSet(object.defaultCurrencyId)
+        ? globalThis.String(object.defaultCurrencyId)
+        : isSet(object.default_currency_id)
+        ? globalThis.String(object.default_currency_id)
+        : "",
+      language: isSet(object.language) ? globalThis.String(object.language) : "",
+      code_separator: isSet(object.codeSeparator)
+        ? globalThis.String(object.codeSeparator)
+        : isSet(object.code_separator)
+        ? globalThis.String(object.code_separator)
+        : "",
+      date_format: isSet(object.dateFormat)
+        ? globalThis.String(object.dateFormat)
+        : isSet(object.date_format)
+        ? globalThis.String(object.date_format)
+        : "",
+      time_format: isSet(object.timeFormat)
+        ? globalThis.String(object.timeFormat)
+        : isSet(object.time_format)
+        ? globalThis.String(object.time_format)
+        : "",
+      decimal_separator: isSet(object.decimalSeparator)
+        ? globalThis.String(object.decimalSeparator)
+        : isSet(object.decimal_separator)
+        ? globalThis.String(object.decimal_separator)
+        : "",
+    };
+  },
+
+  toJSON(message: Settings): unknown {
+    const obj: any = {};
+    if (message.created_at !== "0") {
+      obj.createdAt = message.created_at;
+    }
+    if (message.title !== "") {
+      obj.title = message.title;
+    }
+    if (message.default_currency_id !== "") {
+      obj.defaultCurrencyId = message.default_currency_id;
+    }
+    if (message.language !== "") {
+      obj.language = message.language;
+    }
+    if (message.code_separator !== "") {
+      obj.codeSeparator = message.code_separator;
+    }
+    if (message.date_format !== "") {
+      obj.dateFormat = message.date_format;
+    }
+    if (message.time_format !== "") {
+      obj.timeFormat = message.time_format;
+    }
+    if (message.decimal_separator !== "") {
+      obj.decimalSeparator = message.decimal_separator;
+    }
+    return obj;
+  },
+};
+
+export const UpdateSettingsRequest: MessageFns<UpdateSettingsRequest> = {
+  fromJSON(object: any): UpdateSettingsRequest {
+    return {
+      title: isSet(object.title) ? globalThis.String(object.title) : "",
+      default_currency_id: isSet(object.defaultCurrencyId)
+        ? globalThis.String(object.defaultCurrencyId)
+        : isSet(object.default_currency_id)
+        ? globalThis.String(object.default_currency_id)
+        : "",
+      language: isSet(object.language) ? globalThis.String(object.language) : "",
+      code_separator: isSet(object.codeSeparator)
+        ? globalThis.String(object.codeSeparator)
+        : isSet(object.code_separator)
+        ? globalThis.String(object.code_separator)
+        : "",
+      date_format: isSet(object.dateFormat)
+        ? globalThis.String(object.dateFormat)
+        : isSet(object.date_format)
+        ? globalThis.String(object.date_format)
+        : "",
+      time_format: isSet(object.timeFormat)
+        ? globalThis.String(object.timeFormat)
+        : isSet(object.time_format)
+        ? globalThis.String(object.time_format)
+        : "",
+      decimal_separator: isSet(object.decimalSeparator)
+        ? globalThis.String(object.decimalSeparator)
+        : isSet(object.decimal_separator)
+        ? globalThis.String(object.decimal_separator)
+        : "",
+    };
+  },
+
+  toJSON(message: UpdateSettingsRequest): unknown {
+    const obj: any = {};
+    if (message.title !== "") {
+      obj.title = message.title;
+    }
+    if (message.default_currency_id !== "") {
+      obj.defaultCurrencyId = message.default_currency_id;
+    }
+    if (message.language !== "") {
+      obj.language = message.language;
+    }
+    if (message.code_separator !== "") {
+      obj.codeSeparator = message.code_separator;
+    }
+    if (message.date_format !== "") {
+      obj.dateFormat = message.date_format;
+    }
+    if (message.time_format !== "") {
+      obj.timeFormat = message.time_format;
+    }
+    if (message.decimal_separator !== "") {
+      obj.decimalSeparator = message.decimal_separator;
     }
     return obj;
   },
@@ -321,6 +522,36 @@ export const DatabaseServiceDefinition = {
     validateCreateDatabase: {
       name: "ValidateCreateDatabase",
       requestType: CreateDatabaseRequest as typeof CreateDatabaseRequest,
+      requestStream: false,
+      responseType: ValidationResult as typeof ValidationResult,
+      responseStream: false,
+      options: {},
+    },
+    /** GetSettings возвращает настройки открытой БД (единственная строка таблицы settings). */
+    getSettings: {
+      name: "GetSettings",
+      requestType: GetSettingsRequest as typeof GetSettingsRequest,
+      requestStream: false,
+      responseType: Settings as typeof Settings,
+      responseStream: false,
+      options: {},
+    },
+    /** ValidateSettings проверяет новые значения настроек, ничего не сохраняя. */
+    validateSettings: {
+      name: "ValidateSettings",
+      requestType: UpdateSettingsRequest as typeof UpdateSettingsRequest,
+      requestStream: false,
+      responseType: ValidationResult as typeof ValidationResult,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * UpdateSettings сохраняет изменяемые настройки открытой БД. Нарушения возвращаются в ответе,
+     * при их наличии ничего не сохраняется.
+     */
+    updateSettings: {
+      name: "UpdateSettings",
+      requestType: UpdateSettingsRequest as typeof UpdateSettingsRequest,
       requestStream: false,
       responseType: ValidationResult as typeof ValidationResult,
       responseStream: false,
