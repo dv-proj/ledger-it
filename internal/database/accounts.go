@@ -51,7 +51,7 @@ const accountSelect = `SELECT a.id, a.lft, a.rgt, a.level, a.code, a.full_code, 
 	        EXISTS (SELECT 1 FROM ledger_trans t WHERE t.ledger_account_id = a.id), a.trading_currency_id IS NOT NULL,
 	        k.id, k.name, c.id, c.symbol, c.name, c.denom
 	FROM ledger_accounts a
-	JOIN ledger_kind k ON k.id = a.ledger_kind_id
+	JOIN account_kind k ON k.id = a.account_kind_id
 	JOIN currency c ON c.id = a.currency_id`
 
 // scanAccountRow читает столбцы accountSelect; вид возвращается в kind.
@@ -143,7 +143,7 @@ func insertChildAccount(ctx context.Context, tx *sql.Tx, parent ledger.AccountID
 		fullCode = parentCode + ledger.FullCodeSeparator + string(a.Code)
 	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, balance, ledger_kind_id,
+		`INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, balance, account_kind_id,
 		 trading_currency_id) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 		lft, lft+1, level+1, string(a.Code), fullCode, a.Name, string(a.Currency), string(a.Kind), trading)
 	if err != nil {
@@ -162,7 +162,7 @@ func (s *Service) ListKinds(ctx context.Context) ([]ledger.Kind, error) {
 	if db == nil {
 		return nil, ErrNoDatabase
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id, name, invert_sign FROM ledger_kind ORDER BY sort_order, id`)
+	rows, err := db.QueryContext(ctx, `SELECT id, name, invert_sign FROM account_kind ORDER BY sort_order, id`)
 	if err != nil {
 		return nil, fmt.Errorf("list kinds: %w", err)
 	}

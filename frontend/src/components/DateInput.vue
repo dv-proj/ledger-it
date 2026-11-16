@@ -176,7 +176,7 @@ watch(() => shell.dateFormat.value, hide)
 </style>
 
 <style>
-.date-popup { position: fixed; z-index: 300; padding: 6px; background: var(--menu-bg); border: 1px solid var(--border); box-shadow: 0 4px 12px var(--shadow); user-select: none; }
+.date-popup { position: fixed; z-index: 300; box-sizing: border-box; width: 248px; padding: 6px; background: var(--menu-bg); border: 1px solid var(--border); box-shadow: 0 4px 12px var(--shadow); user-select: none; }
 .date-popup .bar { display: flex; gap: 4px; margin-bottom: 4px; }
 .date-popup .bar select { width: auto; flex: 1; min-width: 0; padding: 2px 4px; }
 .date-popup .bar .year { flex: 0 0 72px; }

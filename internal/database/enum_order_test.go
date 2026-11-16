@@ -27,7 +27,7 @@ func TestMigration9UpgradeFromVersion8(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := env.queryStr(`SELECT group_concat(id || '=' || sort_order) FROM
-		(SELECT id, sort_order FROM ledger_kind ORDER BY sort_order)`); got !=
+		(SELECT id, sort_order FROM account_kind ORDER BY sort_order)`); got !=
 		"assets=100,liabilities=200,equity=300,income=400,expenses=500" {
 		t.Errorf("kind sort_order = %s", got)
 	}
@@ -40,7 +40,7 @@ func TestEnumSortOrderOnCreate(t *testing.T) {
 	env := newTestEnv(t)
 	env.create("a.ledgerit", env.params(), Options{})
 	if got := env.queryStr(`SELECT group_concat(id || '=' || sort_order) FROM
-		(SELECT id, sort_order FROM ledger_kind ORDER BY sort_order)`); got !=
+		(SELECT id, sort_order FROM account_kind ORDER BY sort_order)`); got !=
 		"assets=100,liabilities=200,equity=300,income=400,expenses=500,trading=600" {
 		t.Errorf("kind sort_order = %s", got)
 	}
@@ -53,7 +53,7 @@ func TestEnumSortOrderNotNull(t *testing.T) {
 	env := newTestEnv(t)
 	env.create("a.ledgerit", env.params(), Options{})
 	for _, q := range []string{
-		`INSERT INTO ledger_kind (id, name, sort_order) VALUES ('x', 'X', NULL)`,
+		`INSERT INTO account_kind (id, name, sort_order) VALUES ('x', 'X', NULL)`,
 		`INSERT INTO ledger_operation (id, label, sort_order) VALUES ('x', 'X', NULL)`,
 	} {
 		if err := env.exec(q); err == nil || !strings.Contains(err.Error(), "NOT NULL") {
@@ -79,13 +79,13 @@ func TestListOperationsOrderBySortOrder(t *testing.T) {
 		}
 		return strings.Join(s, ",")
 	}
-	if got := ids(); got != "aaa,money_move" {
+	if got := ids(); got != "aaa,money_move,currency_exchange" {
 		t.Errorf("order = %s", got)
 	}
 	if err := env.exec(`UPDATE ledger_operation SET sort_order = 500 WHERE id = 'aaa'`); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(); got != "money_move,aaa" {
+	if got := ids(); got != "money_move,currency_exchange,aaa" {
 		t.Errorf("order after change = %s", got)
 	}
 }

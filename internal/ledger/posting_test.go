@@ -48,43 +48,56 @@ const dt = 20260615120000
 func TestPlanPostingViolations(t *testing.T) {
 	tests := []struct {
 		name     string
+		op       OperationID
 		dateTime int64
 		lines    []PostingLine
 		want     []vk
 	}{
-		{"no lines", dt, nil, []vk{{"lines", KeyBatchLinesRequired}}},
-		{"one line", dt, indexed(pl(1, usdCur, 5)), []vk{{"lines", KeyBatchLinesRequired}}},
-		{"invalid date", 20261340000000, indexed(pl(1, usdCur, 5), pl(2, usdCur, -5)),
+		{"no lines", MoneyMove, dt, nil, []vk{{"lines", KeyBatchLinesRequired}}},
+		{"one line", MoneyMove, dt, indexed(pl(1, usdCur, 5)), []vk{{"lines", KeyBatchLinesRequired}}},
+		{"invalid date", MoneyMove, 20261340000000, indexed(pl(1, usdCur, 5), pl(2, usdCur, -5)),
 			[]vk{{"date_time", KeyBatchDateInvalid}}},
-		{"draft and zero lines with indexes", dt,
+		{"draft and zero lines with indexes", CurrencyExchange, dt,
 			indexed(pl(1, usdCur, 5), PostingLine{Amount: 3}, pl(2, usdCur, 0), pl(3, usdCur, 5), PostingLine{}),
 			[]vk{{"lines[1].account_id", KeyBatchAccountRequired}, {"lines[2].amount", KeyBatchAmountZero},
 				{"lines[4].account_id", KeyBatchAccountRequired}, {"lines[4].amount", KeyBatchAmountZero}}},
-		{"three currencies", dt, indexed(pl(1, usdCur, 5), pl(2, eurCur, -5), pl(3, jpyCur, 1)),
-			[]vk{{"lines", KeyBatchCurrenciesLimit}}},
-		{"unbalanced in one currency", dt, indexed(pl(1, usdCur, 5), pl(2, usdCur, -4)),
+		{"money move: unbalanced in one currency", MoneyMove, dt, indexed(pl(1, usdCur, 5), pl(2, usdCur, -4)),
 			[]vk{{"lines", KeyBatchUnbalanced}}},
-		{"same signs", dt, indexed(pl(1, usdCur, 5), pl(2, eurCur, 4)), []vk{{"lines", KeyBatchRateSign}}},
-		{"one currency sums to zero", dt, indexed(pl(1, usdCur, 5), pl(2, usdCur, -5), pl(3, eurCur, 4)),
+		{"money move: two currencies", MoneyMove, dt, indexed(pl(1, usdCur, 5), pl(2, eurCur, -5)),
+			[]vk{{"lines", KeyBatchSingleCurrency}}},
+		{"money move: three currencies", MoneyMove, dt, indexed(pl(1, usdCur, 5), pl(2, eurCur, -5), pl(3, jpyCur, 1)),
+			[]vk{{"lines", KeyBatchSingleCurrency}}},
+		{"money move: trading line", MoneyMove, dt, indexed(pl(1, usdCur, 5), tl(2, usdCur, -5)),
+			[]vk{{"lines[1].account_id", KeyBatchTradingAccountForbidden}}},
+		{"money move: trading lines and unbalanced", MoneyMove, dt,
+			indexed(tl(1, usdCur, 5), pl(2, usdCur, -4), tl(3, usdCur, -2)),
+			[]vk{{"lines[0].account_id", KeyBatchTradingAccountForbidden},
+				{"lines[2].account_id", KeyBatchTradingAccountForbidden}, {"lines", KeyBatchUnbalanced}}},
+		{"exchange: one currency", CurrencyExchange, dt, indexed(pl(1, usdCur, 5), pl(2, usdCur, -5)),
+			[]vk{{"lines", KeyBatchExchangeCurrencies}}},
+		{"exchange: three currencies", CurrencyExchange, dt,
+			indexed(pl(1, usdCur, 5), pl(2, eurCur, -5), pl(3, jpyCur, 1)), []vk{{"lines", KeyBatchExchangeCurrencies}}},
+		{"exchange: a trading line of the third currency does not count", CurrencyExchange, dt,
+			indexed(pl(1, usdCur, 5), pl(2, eurCur, -4), tl(3, jpyCur, 9)), nil},
+		{"exchange: same signs", CurrencyExchange, dt, indexed(pl(1, usdCur, 5), pl(2, eurCur, 4)),
 			[]vk{{"lines", KeyBatchRateSign}}},
-		{"trading lines that do not balance", dt,
-			indexed(pl(1, usdCur, 100), pl(2, eurCur, -90), tl(3, usdCur, -100), tl(4, eurCur, 80)),
-			[]vk{{"lines", KeyBatchUnbalanced}}},
-		{"one ordinary currency with a foreign trading line", dt, indexed(pl(1, usdCur, 100), tl(2, eurCur, -100)),
-			[]vk{{"lines", KeyBatchUnbalanced}, {"lines", KeyBatchUnbalanced}}},
+		{"exchange: one currency sums to zero", CurrencyExchange, dt,
+			indexed(pl(1, usdCur, 5), pl(2, usdCur, -5), pl(3, eurCur, 4)), []vk{{"lines", KeyBatchRateSign}}},
+		{"exchange: manual trading lines are replaced, not checked", CurrencyExchange, dt,
+			indexed(pl(1, usdCur, 100), pl(2, eurCur, -90), tl(3, usdCur, -100), tl(4, eurCur, 80)), nil},
+		{"unknown type: structural rules only", "x", dt, indexed(pl(1, usdCur, 5), pl(2, eurCur, 4)), nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			plan, vs, err := PlanPosting(tt.dateTime, tt.lines)
+			plan, vs, err := PlanPosting(tt.op, tt.dateTime, tt.lines)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got := keysOf(vs); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("violations = %v, want %v", got, tt.want)
 			}
-			// При структурных нарушениях план не строится.
-			structural := tt.want[0].key != KeyBatchRateSign && tt.want[0].key != KeyBatchUnbalanced
-			if structural && (plan.Rate != nil || len(plan.TradingLines) > 0) {
+			// Курс и торговые проводки строятся только для обмена без нарушений.
+			if len(tt.want) > 0 && (plan.Rate != nil || plan.ReplaceTrading || len(plan.TradingLines) > 0) {
 				t.Errorf("plan = %+v, want empty", plan)
 			}
 		})
@@ -92,33 +105,28 @@ func TestPlanPostingViolations(t *testing.T) {
 }
 
 func TestPlanPostingViolationParams(t *testing.T) {
-	_, vs, _ := PlanPosting(dt, indexed(pl(1, usdCur, 5), pl(2, jpyCur, -5), pl(3, eurCur, 1)))
+	_, vs, _ := PlanPosting(MoneyMove, dt, indexed(pl(1, usdCur, 5), pl(2, jpyCur, -5), pl(3, eurCur, 1)))
 	if vs[0].Params["currencies"] != "EUR, JPY, USD" {
-		t.Errorf("currencies params = %v", vs[1].Params)
+		t.Errorf("currencies params = %v", vs[0].Params)
 	}
-	_, vs, _ = PlanPosting(dt, indexed(pl(1, jpyCur, 5), pl(2, jpyCur, -12)))
+	_, vs, _ = PlanPosting(MoneyMove, dt, indexed(pl(1, jpyCur, 5), pl(2, jpyCur, -12)))
 	if want := map[string]string{"currency_id": "JPY", "sum": "-7", "denom": "1"}; !reflect.DeepEqual(vs[0].Params, want) {
 		t.Errorf("unbalanced params = %v, want %v", vs[0].Params, want)
 	}
-	_, vs, _ = PlanPosting(dt, indexed(pl(1, usdCur, -5), pl(2, eurCur, -4)))
+	_, vs, _ = PlanPosting(CurrencyExchange, dt, indexed(pl(1, usdCur, -5), pl(2, eurCur, -4)))
 	if want := map[string]string{"from": "EUR", "to": "USD"}; !reflect.DeepEqual(vs[0].Params, want) {
 		t.Errorf("rate sign params = %v, want %v", vs[0].Params, want)
 	}
 }
 
-func TestPlanPostingSameCurrency(t *testing.T) {
-	plan, vs, err := PlanPosting(dt, indexed(pl(1, usdCur, 150), pl(2, usdCur, -100), pl(3, usdCur, -50)))
-	if err != nil || len(vs) != 0 || plan.Rate != nil || len(plan.TradingLines) != 0 {
-		t.Errorf("plan = %+v, violations = %v, err = %v", plan, vs, err)
-	}
-	// Две валюты, каждая со своим нулевым итогом: обмена нет.
-	plan, vs, err = PlanPosting(dt, indexed(pl(1, usdCur, 1), pl(2, usdCur, -1), pl(3, eurCur, 2), pl(4, eurCur, -2)))
-	if err != nil || len(vs) != 0 || plan.Rate != nil || len(plan.TradingLines) != 0 {
+func TestPlanPostingMoneyMove(t *testing.T) {
+	plan, vs, err := PlanPosting(MoneyMove, dt, indexed(pl(1, usdCur, 150), pl(2, usdCur, -100), pl(3, usdCur, -50)))
+	if err != nil || len(vs) != 0 || plan.Rate != nil || plan.ReplaceTrading || len(plan.TradingLines) != 0 {
 		t.Errorf("plan = %+v, violations = %v, err = %v", plan, vs, err)
 	}
 }
 
-func TestPlanPostingConversion(t *testing.T) {
+func TestPlanPostingExchange(t *testing.T) {
 	tests := []struct {
 		name    string
 		lines   []PostingLine
@@ -133,18 +141,22 @@ func TestPlanPostingConversion(t *testing.T) {
 			indexed(pl(1, eurCur, -600), pl(2, jpyCur, 50000), pl(3, eurCur, -400), pl(4, jpyCur, 30000)),
 			ExchangeRateInput{DateTime: dt, From: "EUR", To: "JPY", FromAmount: 1, ToAmount: 80},
 			[]TradingLine{{"EUR", 1000}, {"JPY", -80000}}},
-		{"existing trading lines: nothing added, rate from ordinary lines",
-			indexed(pl(1, usdCur, -300), tl(2, usdCur, 300), pl(3, eurCur, 200), tl(4, eurCur, -200)),
-			ExchangeRateInput{DateTime: dt, From: "EUR", To: "USD", FromAmount: 2, ToAmount: 3}, nil},
+		{"existing trading lines are service lines: ignored for the rate and re-created",
+			indexed(pl(1, usdCur, -300), tl(2, usdCur, 7), pl(3, eurCur, 200), tl(4, eurCur, -1), tl(5, jpyCur, 3)),
+			ExchangeRateInput{DateTime: dt, From: "EUR", To: "USD", FromAmount: 2, ToAmount: 3},
+			[]TradingLine{{"EUR", -200}, {"USD", 300}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			plan, vs, err := PlanPosting(dt, tt.lines)
+			plan, vs, err := PlanPosting(CurrencyExchange, dt, tt.lines)
 			if err != nil || len(vs) != 0 {
 				t.Fatalf("violations = %v, err = %v", vs, err)
 			}
 			if plan.Rate == nil || *plan.Rate != tt.rate {
 				t.Errorf("rate = %+v, want %+v", plan.Rate, tt.rate)
+			}
+			if !plan.ReplaceTrading {
+				t.Error("ReplaceTrading = false, want true")
 			}
 			if !reflect.DeepEqual(plan.TradingLines, tt.trading) {
 				t.Errorf("trading lines = %+v, want %+v", plan.TradingLines, tt.trading)
@@ -154,11 +166,11 @@ func TestPlanPostingConversion(t *testing.T) {
 }
 
 func TestPlanPostingOverflow(t *testing.T) {
-	_, _, err := PlanPosting(dt, indexed(pl(1, usdCur, math.MaxInt64), pl(2, usdCur, 1), pl(3, usdCur, -1)))
+	_, _, err := PlanPosting(MoneyMove, dt, indexed(pl(1, usdCur, math.MaxInt64), pl(2, usdCur, 1), pl(3, usdCur, -1)))
 	if !errors.Is(err, ErrAmountOverflow) {
 		t.Errorf("err = %v, want ErrAmountOverflow", err)
 	}
-	_, _, err = PlanPosting(dt, indexed(pl(1, usdCur, math.MinInt64), pl(2, eurCur, 1)))
+	_, _, err = PlanPosting(CurrencyExchange, dt, indexed(pl(1, usdCur, math.MinInt64), pl(2, eurCur, 1)))
 	if !errors.Is(err, ErrAmountOverflow) {
 		t.Errorf("abs of MinInt64: err = %v, want ErrAmountOverflow", err)
 	}

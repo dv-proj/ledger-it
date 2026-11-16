@@ -22,11 +22,14 @@ type OperationID string
 const (
 	// MoneyMove - движение денег между счетами; тип по умолчанию.
 	MoneyMove OperationID = "money_move"
+	// CurrencyExchange - обмен валюты: ровно две валюты, курс пары выводится из сумм, служебные проводки
+	// по торговым счетам создаются при проведении.
+	CurrencyExchange OperationID = "currency_exchange"
 )
 
-// Operations возвращает все типы операций, известные приложению, в порядке id.
+// Operations возвращает все типы операций, известные приложению, в порядке показа (sort_order).
 func Operations() []OperationID {
-	return []OperationID{MoneyMove}
+	return []OperationID{MoneyMove, CurrencyExchange}
 }
 
 // NameKey возвращает ключ перевода названия типа операции.

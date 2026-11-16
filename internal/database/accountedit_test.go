@@ -53,7 +53,7 @@ func (e *testEnv) subtreeOf(root string) []string {
 func (e *testEnv) accountDump() string {
 	e.t.Helper()
 	return e.queryStr(`SELECT group_concat(x, ';') FROM (SELECT id || '|' || lft || '|' || rgt || '|' || level || '|' ||
-	  code || '|' || full_code || '|' || name || '|' || currency_id || '|' || balance || '|' || ledger_kind_id || '|' ||
+	  code || '|' || full_code || '|' || name || '|' || currency_id || '|' || balance || '|' || account_kind_id || '|' ||
 	  ifnull(trading_currency_id, '') AS x FROM ledger_accounts ORDER BY id)`)
 }
 
@@ -328,7 +328,7 @@ func TestUpdateAccountReparent(t *testing.T) {
 	if tail := tree[len(tree)-3:]; !reflect.DeepEqual(tail, []string{"BANK", ind(1, "BANK~CHECKING"), ind(1, "BANK~SAVINGS")}) {
 		t.Errorf("tail after moving to the top: %v", tail)
 	}
-	if got := env.queryStr(`SELECT group_concat(ledger_kind_id) FROM ledger_accounts WHERE full_code = 'BANK' OR full_code LIKE 'BANK~%'`); got != "assets,assets,assets" {
+	if got := env.queryStr(`SELECT group_concat(account_kind_id) FROM ledger_accounts WHERE full_code = 'BANK' OR full_code LIKE 'BANK~%'`); got != "assets,assets,assets" {
 		t.Errorf("kinds = %s", got)
 	}
 	// Целый корень под другой корень того же вида, затем обратно.
@@ -388,7 +388,7 @@ func TestUpdateAccountKind(t *testing.T) {
 	in := env.input(cCash)
 	in.Kind = ledger.KindIncome
 	env.updateOK(env.accountID(cCash), in)
-	if got := env.queryStr(`SELECT ledger_kind_id FROM ledger_accounts WHERE full_code = ` + q(cCash)); got != "assets" {
+	if got := env.queryStr(`SELECT account_kind_id FROM ledger_accounts WHERE full_code = ` + q(cCash)); got != "assets" {
 		t.Errorf("child kind = %s", got)
 	}
 	// Корень: неизвестный вид.
@@ -403,12 +403,12 @@ func TestUpdateAccountKind(t *testing.T) {
 	env.createOK(ledger.AccountInput{Parent: env.accountID("6"), Code: "10", Name: "Fresh child", Currency: "USD"})
 	in = env.input("6")
 	in.Kind = ledger.KindLiabilities
-	liabilities := env.queryInt(`SELECT count(*) FROM ledger_accounts WHERE ledger_kind_id = 'liabilities'`)
+	liabilities := env.queryInt(`SELECT count(*) FROM ledger_accounts WHERE account_kind_id = 'liabilities'`)
 	env.updateOK(env.accountID("6"), in)
-	if got := env.queryStr(`SELECT group_concat(DISTINCT ledger_kind_id) FROM ledger_accounts WHERE full_code = '6' OR full_code LIKE '6~%'`); got != "liabilities" {
+	if got := env.queryStr(`SELECT group_concat(DISTINCT account_kind_id) FROM ledger_accounts WHERE full_code = '6' OR full_code LIKE '6~%'`); got != "liabilities" {
 		t.Errorf("subtree kinds = %s", got)
 	}
-	if got := env.queryInt(`SELECT count(*) FROM ledger_accounts WHERE ledger_kind_id = 'liabilities'`); got != liabilities+2 {
+	if got := env.queryInt(`SELECT count(*) FROM ledger_accounts WHERE account_kind_id = 'liabilities'`); got != liabilities+2 {
 		t.Errorf("liabilities = %d, want %d", got, liabilities+2)
 	}
 	// Проводка в поддереве запрещает смену вида.

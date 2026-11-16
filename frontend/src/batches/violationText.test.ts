@@ -17,4 +17,10 @@ describe('violationText', () => {
     expect(violationText(v('error.batch_unbalanced', {currency_id: 'USD', sum: '-150', denom: '100'}), ctx)).toContain('difference -1,50')
     expect(violationText(v('error.unknown_key', {}), ctx)).toBe('fallback')
   })
+
+  it('formats the currency list of the single-currency violation and translates the exchange keys', () => {
+    expect(violationText(v('error.batch_single_currency', {currencies: 'EUR,USD'}), ctx)).toContain('has: EUR, USD.')
+    expect(violationText(v('error.batch_exchange_currencies', {}), ctx)).toBe('A currency exchange must involve exactly two currencies.')
+    expect(violationText(v('error.batch_trading_account_forbidden', {}), ctx)).toContain('Trading accounts cannot be used')
+  })
 })

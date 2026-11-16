@@ -7,7 +7,12 @@ export interface AccountOption {
   code: string
   name: string
   currency: Currency | undefined
+  // торговый счет или группа торговых счетов: строки по ним создает только проведение обмена валюты
+  isTrading: boolean
 }
+
+// Вид счетов "торговые" (ledger.KindTrading): группа верхнего уровня и счета валют под ней
+const TRADING_KIND = 'trading'
 
 const isTop = (parentId: string): boolean => parentId === '' || parentId === '0'
 
@@ -18,7 +23,7 @@ export function accountOptions(accounts: readonly Account[], separator: string):
     const parent = isTop(a.parent_id) ? undefined : codes.get(a.parent_id)
     const code = parent === undefined ? a.code : `${parent}${separator}${a.code}`
     codes.set(a.id, code)
-    return {id: a.id, code, name: a.name, currency: a.currency}
+    return {id: a.id, code, name: a.name, currency: a.currency, isTrading: a.is_trading || a.kind_id === TRADING_KIND}
   })
 }
 
@@ -37,3 +42,6 @@ export function suggestions(options: readonly AccountOption[], text: string, lim
   const found = needle === '' ? options : options.filter((o) => o.code.toLowerCase().includes(needle) || o.name.toLowerCase().includes(needle))
   return found.slice(0, limit).map((o) => ({value: o.code, label: optionLabel(o)}))
 }
+
+/** Счета, которые можно предлагать в редакторе операции: без торговых и их группы (введенный код торгового счета все равно находится через findByCode). */
+export const pickable = (options: readonly AccountOption[]): AccountOption[] => options.filter((o) => !o.isTrading)

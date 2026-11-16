@@ -10,6 +10,7 @@ import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {useBatchForm} from './batchForm'
+import type {ExchangeSide} from './exchange'
 
 // Редактор операции: создание (batch не задан), изменение непроведенной или просмотр проведенной
 const props = defineProps<{ batch?: Batch; accounts: readonly Account[] }>()
@@ -20,7 +21,7 @@ const {t} = useI18n()
 const shell = useShell()
 const dialogs = useDialogs()
 const form = useBatchForm(props.batch, () => props.accounts)
-const {lines, posted, busy, totals, generalErrors, rateConflict} = form
+const {lines, posted, busy, totals, generalErrors, rateConflict, exchangeMode, service} = form
 
 const title = computed(() => (posted.value ? t('dialog.batch_edit.title_view') : props.batch ? t('dialog.batch_edit.title_edit') : t('dialog.batch_edit.title_new')))
 const currentKey = ref<number | null>(null)
@@ -36,7 +37,14 @@ const DEL_WIDTH = 32
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('batch_lines', columns)
 const gridStyle = computed(() => ({width: `calc(${tableStyle.value.width} + ${DEL_WIDTH}px)`}))
 const nameOf = (line: (typeof lines.value)[number]): string => form.accountOf(line)?.name ?? ''
-const currencyOf = (line: (typeof lines.value)[number]): string => form.accountOf(line)?.currency?.id ?? ''
+const currencyOf = (line: {account: string}): string => form.accountOf(line)?.currency?.id ?? ''
+// Стороны формы обмена: подпись, сторона и текст ошибок
+const sides = computed(() => [
+  {id: 'give', label: t('batches.exchange.give'), side: form.exchange.value.give},
+  {id: 'receive', label: t('batches.exchange.receive'), side: form.exchange.value.receive},
+])
+const sideName = (side: ExchangeSide): string => form.accountOf(side)?.name ?? ''
+const onOperation = (e: Event): void => form.setOperation((e.target as HTMLSelectElement).value)
 
 
 async function onSave(): Promise<void> {
@@ -82,7 +90,7 @@ function onKeydown(e: KeyboardEvent): void {
         </label>
         <label>
           <span>{{ t('batches.field.operation') }}</span>
-          <select v-model="form.operationId.value" :disabled="posted">
+          <select :value="form.operationId.value" :disabled="posted" @change="onOperation">
             <option v-for="o in form.operations.value" :key="o.id" :value="o.id">{{ o.label }}</option>
           </select>
         </label>
@@ -92,7 +100,37 @@ function onKeydown(e: KeyboardEvent): void {
         <textarea v-model="form.notes.value" rows="2" :readonly="posted"/>
       </label>
 
-      <div class="table-wrap grid-wrap">
+      <div v-if="exchangeMode" class="exchange">
+        <p v-if="!posted" class="hint">{{ t('batches.exchange.hint') }}</p>
+        <div v-for="row in sides" :key="row.id" class="side" :data-side="row.id">
+          <span class="side-label">{{ row.label }}</span>
+          <template v-if="posted">
+            <span class="side-account">{{ row.side.account }}</span>
+            <span class="side-name">{{ sideName(row.side) }}</span>
+            <span class="side-amount num">{{ row.side.amount }}</span>
+            <span class="side-currency">{{ currencyOf(row.side) }}</span>
+          </template>
+          <template v-else>
+            <div class="side-account">
+              <ComboBox :model-value="row.side.account" :options="form.accountSuggestions(row.side)" :invalid="!!form.rowError(row.side, 'account')"
+                        :aria-label="row.label" :title="form.rowError(row.side, 'account') || undefined"
+                        @update:model-value="form.setSideAccount(row.side, $event)"/>
+              <p v-if="form.rowError(row.side, 'account')" class="cell-error" role="alert">{{ form.rowError(row.side, 'account') }}</p>
+            </div>
+            <span class="side-name">{{ sideName(row.side) }}</span>
+            <div class="side-amount">
+              <AmountInput :model-value="row.side.amount" :digits="form.digitsOf(row.side)" :separator="shell.decimalSeparator.value"
+                           :invalid="!!form.rowError(row.side, 'amount')" :aria-label="`${row.label}: ${t('batches.exchange.amount')}`"
+                           @update:model-value="form.setSideAmount(row.side, $event)"/>
+              <p v-if="form.rowError(row.side, 'amount')" class="cell-error" role="alert">{{ form.rowError(row.side, 'amount') }}</p>
+            </div>
+            <span class="side-currency">{{ currencyOf(row.side) }}</span>
+          </template>
+        </div>
+        <p v-if="form.ratePreview.value" class="rate-preview">{{ t('batches.exchange.rate') }}: {{ form.ratePreview.value }}</p>
+      </div>
+
+      <div v-else class="table-wrap grid-wrap">
         <table class="grid" :style="gridStyle">
           <colgroup>
             <col v-for="c in columns" :key="c.key" :style="colStyle(c.key)">
@@ -146,7 +184,23 @@ function onKeydown(e: KeyboardEvent): void {
         </table>
       </div>
 
-      <table v-if="totals.length > 0" class="totals">
+      <div v-if="service.length > 0" class="service">
+        <p class="service-title">{{ t('batches.exchange.service_title') }}</p>
+        <p class="hint">{{ t('batches.exchange.service_note') }}</p>
+        <table class="service-lines">
+          <tbody>
+          <tr v-for="l in service" :key="l.key">
+            <td>{{ l.account }}</td>
+            <td>{{ l.name }}</td>
+            <td>{{ l.currency }}</td>
+            <td class="num">{{ l.debit }}</td>
+            <td class="num">{{ l.credit }}</td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <table v-if="!exchangeMode && totals.length > 0" class="totals">
         <caption>{{ t('batches.totals.title') }}</caption>
         <thead>
         <tr>
@@ -187,6 +241,17 @@ function onKeydown(e: KeyboardEvent): void {
 </template>
 
 <style scoped>
+.exchange { display: flex; flex-direction: column; gap: 6px; }
+.side { display: grid; grid-template-columns: 90px minmax(140px, 1fr) minmax(100px, 1fr) 150px 60px; gap: 8px; align-items: start; }
+.side-label { padding-top: 4px; font-weight: 600; }
+.side-name, .side-currency { padding-top: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.side-account, .side-amount { min-width: 0; }
+.side-amount :deep(input) { width: 100%; box-sizing: border-box; }
+.rate-preview { margin: 0; font-variant-numeric: tabular-nums; }
+.hint { margin: 0; font-size: 12px; color: var(--text-disabled); }
+.service { display: flex; flex-direction: column; gap: 2px; }
+.service-title { margin: 0; font-weight: 600; }
+.service-lines { width: 100%; color: var(--text-disabled); }
 .batch-form { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 560px; }
 .notice { margin: 0; color: var(--text-disabled); }
 .head { display: flex; flex-wrap: wrap; gap: 12px; }

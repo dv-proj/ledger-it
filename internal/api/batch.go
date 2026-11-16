@@ -31,7 +31,7 @@ func NewBatchService(sh batchShell) *BatchService {
 	return &BatchService{shell: sh}
 }
 
-// ListOperations возвращает типы операций по id.
+// ListOperations возвращает типы операций в порядке показа (sort_order).
 func (s *BatchService) ListOperations(ctx context.Context,
 	_ *ledgerpb.ListOperationsRequest) (*ledgerpb.ListOperationsResponse, error) {
 	list, err := s.shell.ListOperations(ctx)
