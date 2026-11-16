@@ -9,8 +9,11 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 
+	"github.com/dv-proj/ledger-it/internal/api"
+	"github.com/dv-proj/ledger-it/internal/api/ledgerpb"
 	"github.com/dv-proj/ledger-it/internal/appstate"
 	"github.com/dv-proj/ledger-it/internal/database"
+	"github.com/dv-proj/ledger-it/internal/jsonrpc"
 	"github.com/dv-proj/ledger-it/internal/shell"
 )
 
@@ -40,7 +43,13 @@ func loadState(logger *slog.Logger) (*appstate.Store, appstate.State) {
 func main() {
 	logger := slog.Default()
 	store, state := loadState(logger)
-	app := NewApp(shell.New(store, database.New(), state, version, logger), logger)
+	sh := shell.New(store, database.New(), state, version, logger)
+	app := NewApp(sh, logger)
+
+	// Прикладной API: JSON-RPC 2.0 по POST /rpc через middleware файлового сервера Wails.
+	rpc := jsonrpc.NewServer(logger)
+	ledgerpb.RegisterDatabaseServiceServer(rpc, api.NewDatabaseService(sh))
+	ledgerpb.RegisterReferenceServiceServer(rpc, api.NewReferenceService())
 
 	win := state.Window(appstate.WindowMain)
 	startState := options.Normal
@@ -56,7 +65,8 @@ func main() {
 		MinHeight:        appstate.MinHeight,
 		WindowStartState: startState,
 		AssetServer: &assetserver.Options{
-			Assets: assets,
+			Assets:     assets,
+			Middleware: rpc.Middleware("/rpc"),
 		},
 		OnStartup:     app.startup,
 		OnBeforeClose: app.beforeClose,

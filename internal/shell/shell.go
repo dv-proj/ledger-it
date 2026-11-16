@@ -2,6 +2,7 @@
 package shell
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -16,14 +17,22 @@ type Snapshot struct {
 	Language  i18n.Lang
 	Languages []i18n.Lang
 	DBPath    database.Path
-	Version   string
+	// DBTitle - название открытой БД; пусто, если БД не открыта.
+	DBTitle string
+	// WAL - включен ли режим WAL.
+	WAL bool
+	// StartupError - ошибка открытия последней БД при старте; пусто, если ошибки не было.
+	StartupError string
+	Version      string
 }
 
 // db - сервис БД, который использует оболочка.
 type db interface {
-	Open(path database.Path) error
-	Create(path database.Path) error
+	Open(ctx context.Context, path database.Path, opts database.Options) error
+	Create(ctx context.Context, path database.Path, params database.CreateParams, opts database.Options) error
 	Close() error
+	SetWAL(ctx context.Context, enabled bool) error
+	Settings(ctx context.Context) (database.Settings, error)
 }
 
 // Shell хранит состояние оболочки и сохраняет каждое изменение через Store.
@@ -34,6 +43,10 @@ type Shell struct {
 	state   appstate.State
 	version string
 	log     *slog.Logger
+	// dbTitle - название открытой БД (кэш settings.title); пусто, если БД не открыта.
+	dbTitle string
+	// startupError - текст ошибки открытия последней БД при старте.
+	startupError string
 }
 
 // New создает оболочку с уже загруженным состоянием.
@@ -45,7 +58,15 @@ func New(store *appstate.Store, db db, state appstate.State, version string, log
 func (s *Shell) Snapshot() Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return Snapshot{Language: s.state.Language, Languages: i18n.Languages(), DBPath: s.state.DBPath, Version: s.version}
+	return Snapshot{
+		Language:     s.state.Language,
+		Languages:    i18n.Languages(),
+		DBPath:       s.state.DBPath,
+		DBTitle:      s.dbTitle,
+		WAL:          s.state.WAL,
+		StartupError: s.startupError,
+		Version:      s.version,
+	}
 }
 
 // Language возвращает текущий язык.
@@ -74,25 +95,56 @@ func (s *Shell) SetLanguage(lang i18n.Lang) error {
 	return nil
 }
 
-// OpenDatabase открывает БД по выбранному пути и запоминает его.
-func (s *Shell) OpenDatabase(path database.Path) error {
-	return s.setDatabase(path, s.db.Open, "open")
-}
-
-// CreateDatabase создает БД по выбранному пути и запоминает его.
-func (s *Shell) CreateDatabase(path database.Path) error {
-	return s.setDatabase(path, s.db.Create, "create")
-}
-
-func (s *Shell) setDatabase(path database.Path, do func(database.Path) error, what string) error {
+// SetWAL включает или выключает режим WAL: флаг запоминается между запусками и сразу
+// применяется к открытой БД. Если применить не удалось, флаг не меняется.
+func (s *Shell) SetWAL(ctx context.Context, enabled bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := do(path); err != nil {
-		return fmt.Errorf("%s database %q: %w", what, path, err)
+	if err := s.db.SetWAL(ctx, enabled); err != nil {
+		return fmt.Errorf("set WAL mode: %w", err)
 	}
-	s.state.DBPath = path
+	s.state.WAL = enabled
 	s.persistLocked()
 	return nil
+}
+
+// OpenDatabase открывает БД по выбранному пути и запоминает его.
+func (s *Shell) OpenDatabase(ctx context.Context, path database.Path) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.db.Open(ctx, path, s.optionsLocked()); err != nil {
+		return fmt.Errorf("open database %q: %w", path, err)
+	}
+	s.opened(ctx, path)
+	return nil
+}
+
+// CreateDatabase создает БД по выбранному пути, открывает ее и запоминает путь.
+func (s *Shell) CreateDatabase(ctx context.Context, path database.Path, params database.CreateParams) (database.Info, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.db.Create(ctx, path, params, s.optionsLocked()); err != nil {
+		return database.Info{}, fmt.Errorf("create database %q: %w", path, err)
+	}
+	s.opened(ctx, path)
+	return database.Info{Path: path, Title: s.dbTitle}, nil
+}
+
+func (s *Shell) optionsLocked() database.Options {
+	return database.Options{WAL: s.state.WAL}
+}
+
+// opened запоминает путь и название только что открытой БД.
+func (s *Shell) opened(ctx context.Context, path database.Path) {
+	s.state.DBPath = path
+	s.startupError = ""
+	s.dbTitle = ""
+	if st, err := s.db.Settings(ctx); err != nil {
+		s.log.Error("failed to read database settings", "path", path, "err", err)
+	} else {
+		s.dbTitle = st.Title
+	}
+	s.persistLocked()
 }
 
 // CloseDatabase закрывает БД и забывает путь.
@@ -103,24 +155,28 @@ func (s *Shell) CloseDatabase() error {
 		return fmt.Errorf("close database: %w", err)
 	}
 	s.state.DBPath = ""
+	s.dbTitle = ""
 	s.persistLocked()
 	return nil
 }
 
-// OpenLastDatabase открывает БД, запомненную в прошлом запуске. При ошибке пишет в лог
-// и забывает путь.
-func (s *Shell) OpenLastDatabase() {
+// OpenLastDatabase открывает БД, запомненную в прошлом запуске. При ошибке пишет в лог,
+// запоминает текст ошибки для фронтенда (Snapshot.StartupError) и забывает путь.
+func (s *Shell) OpenLastDatabase(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	path := s.state.DBPath
 	if path == "" {
 		return
 	}
-	if err := s.db.Open(path); err != nil {
+	if err := s.db.Open(ctx, path, s.optionsLocked()); err != nil {
 		s.log.Error("failed to open the last database", "path", path, "err", err)
+		s.startupError = fmt.Sprintf("open database %q: %v", path, err)
 		s.state.DBPath = ""
 		s.persistLocked()
+		return
 	}
+	s.opened(ctx, path)
 }
 
 // SaveWindow сохраняет состояние окна. Для развернутого окна запоминается только флаг,

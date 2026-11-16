@@ -4,10 +4,12 @@ import {main} from '../models';
 
 export function CloseDatabase():Promise<void>;
 
-export function CreateDatabase():Promise<string>;
-
 export function OpenDatabase():Promise<string>;
 
+export function PickNewDatabasePath():Promise<string>;
+
 export function SetLanguage(arg1:string):Promise<void>;
+
+export function SetWAL(arg1:boolean):Promise<void>;
 
 export function ShellState():Promise<main.ShellState>;

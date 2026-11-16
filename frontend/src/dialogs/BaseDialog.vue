@@ -57,8 +57,8 @@ function onKeydown(e: KeyboardEvent) {
 
 <style scoped>
 .overlay { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; background: var(--overlay); }
-.dialog { min-width: 320px; max-width: 80vw; background: var(--menu-bg); border: 1px solid var(--border); box-shadow: 0 8px 24px var(--shadow); }
+.dialog { min-width: 320px; max-width: 80vw; max-height: 90vh; display: flex; flex-direction: column; background: var(--menu-bg); border: 1px solid var(--border); box-shadow: 0 8px 24px var(--shadow); }
 .dialog-title { padding: 8px 12px; font-weight: 600; background: var(--chrome-bg); border-bottom: 1px solid var(--border); }
-.dialog-body { padding: 14px 12px; user-select: text; cursor: auto; }
+.dialog-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 12px; user-select: text; cursor: auto; }
 .dialog-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; }
 </style>

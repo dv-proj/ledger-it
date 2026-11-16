@@ -1,0 +1,215 @@
+package ledger
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/dv-proj/ledger-it/internal/i18n"
+)
+
+func TestDenomValid(t *testing.T) {
+	for _, tc := range []struct {
+		d    Denom
+		want bool
+	}{{1, true}, {100, true}, {1000000, true}, {0, false}, {-1, false}, {5, false}, {10000000, false}} {
+		if got := tc.d.Valid(); got != tc.want {
+			t.Errorf("Denom(%d).Valid() = %v, want %v", tc.d, got, tc.want)
+		}
+	}
+}
+
+func TestCurrencyValidate(t *testing.T) {
+	ok := Currency{ID: "USD", Symbol: "$", Name: "US Dollar", Denom: 100}
+	if err := ok.Validate(); err != nil {
+		t.Fatalf("valid currency: %v", err)
+	}
+	for name, mod := range map[string]func(*Currency){
+		"empty id":      func(c *Currency) { c.ID = "" },
+		"lowercase id":  func(c *Currency) { c.ID = "usd" },
+		"digit first":   func(c *Currency) { c.ID = "1AB" },
+		"long id":       func(c *Currency) { c.ID = "ABCDEFGHIJK" },
+		"empty name":    func(c *Currency) { c.Name = "  " },
+		"padded name":   func(c *Currency) { c.Name = " X" },
+		"padded symbol": func(c *Currency) { c.Symbol = "$ " },
+		"long symbol":   func(c *Currency) { c.Symbol = "123456789" },
+		"bad denom":     func(c *Currency) { c.Denom = 7 },
+	} {
+		c := ok
+		mod(&c)
+		if err := c.Validate(); err == nil {
+			t.Errorf("%s: expected error", name)
+		}
+	}
+	c := ok
+	c.Symbol = ""
+	if err := c.Validate(); err != nil {
+		t.Errorf("empty symbol: %v", err)
+	}
+}
+
+func TestISOCurrencies(t *testing.T) {
+	for _, lang := range i18n.Languages() {
+		list := ISOCurrencies(lang)
+		if len(list) < 100 {
+			t.Fatalf("%s: too few currencies: %d", lang, len(list))
+		}
+		ids := map[CurrencyID]bool{}
+		names := map[string]CurrencyID{}
+		for i, c := range list {
+			if err := c.Validate(); err != nil {
+				t.Errorf("%s %s: %v", lang, c.ID, err)
+			}
+			if i > 0 && list[i-1].ID >= c.ID {
+				t.Errorf("%s: not sorted at %s", lang, c.ID)
+			}
+			if ids[c.ID] {
+				t.Errorf("duplicate id %s", c.ID)
+			}
+			ids[c.ID] = true
+			if c.Name == "currency."+string(c.ID) {
+				t.Errorf("%s %s: no translation", lang, c.ID)
+			}
+			if prev, dup := names[c.Name]; dup {
+				t.Errorf("%s: name %q used by %s and %s", lang, c.Name, prev, c.ID)
+			}
+			names[c.Name] = c.ID
+		}
+	}
+}
+
+func TestISOCurrency(t *testing.T) {
+	c, ok := ISOCurrency(i18n.Default, "USD")
+	if !ok || c.Symbol != "$" || c.Denom != 100 || c.Name != "US Dollar" {
+		t.Errorf("USD: %+v %v", c, ok)
+	}
+	if c, ok = ISOCurrency(i18n.Default, "JPY"); !ok || c.Denom != 1 {
+		t.Errorf("JPY: %+v %v", c, ok)
+	}
+	if _, ok = ISOCurrency(i18n.Default, "XAU"); ok {
+		t.Error("XAU must not be present")
+	}
+}
+
+func TestAccountCodeValidate(t *testing.T) {
+	for _, tc := range []struct {
+		code AccountCode
+		ok   bool
+	}{{"1", true}, {"A-01", true}, {"", false}, {"a~b", false}, {" 1", false}, {"1 ", false}} {
+		if err := tc.code.Validate(); (err == nil) != tc.ok {
+			t.Errorf("%q: err=%v, want ok=%v", tc.code, err, tc.ok)
+		}
+	}
+}
+
+func TestFullCode(t *testing.T) {
+	if got := FullCode("1", "20", "01"); got != "1~20~01" {
+		t.Errorf("got %q", got)
+	}
+	if got := FullCode(); got != "" {
+		t.Errorf("empty: %q", got)
+	}
+}
+
+func TestValidateSeparator(t *testing.T) {
+	for _, tc := range []struct {
+		sep string
+		ok  bool
+	}{{":", true}, {".", true}, {"-", true}, {"·", true}, {"", false}, {"::", false}, {"~", false}, {"a", false}, {"5", false}, {" ", false}, {"я", false}} {
+		if err := ValidateSeparator(tc.sep); (err == nil) != tc.ok {
+			t.Errorf("%q: err=%v, want ok=%v", tc.sep, err, tc.ok)
+		}
+	}
+}
+
+func TestKinds(t *testing.T) {
+	want := []KindID{KindAssets, KindLiabilities, KindEquity, KindIncome, KindExpenses}
+	if !slices.Equal(Kinds(), want) {
+		t.Fatalf("kinds: %v", Kinds())
+	}
+	for _, lang := range i18n.Languages() {
+		for _, k := range Kinds() {
+			if i18n.T(lang, k.NameKey()) == k.NameKey() {
+				t.Errorf("%s: no translation for %s", lang, k.NameKey())
+			}
+		}
+	}
+}
+
+// walk обходит план счетов с глубиной (корень - 1).
+func walk(accs []ChartAccount, depth int, fn func(a ChartAccount, depth int)) {
+	for _, a := range accs {
+		fn(a, depth)
+		walk(a.Children, depth+1, fn)
+	}
+}
+
+func checkChart(t *testing.T, chart []ChartAccount) {
+	t.Helper()
+	var checkLevel func(accs []ChartAccount, kind KindID)
+	checkLevel = func(accs []ChartAccount, kind KindID) {
+		seen := map[AccountCode]bool{}
+		for _, a := range accs {
+			if err := a.Code.Validate(); err != nil {
+				t.Errorf("code %q: %v", a.Code, err)
+			}
+			if seen[a.Code] {
+				t.Errorf("duplicate sibling code %q", a.Code)
+			}
+			seen[a.Code] = true
+			if kind != "" && a.Kind != kind {
+				t.Errorf("account %q: kind %q, want %q", a.Code, a.Kind, kind)
+			}
+			if !strings.HasPrefix(a.NameKey, "account.") {
+				t.Errorf("account %q: bad name key %q", a.Code, a.NameKey)
+			}
+			for _, lang := range i18n.Languages() {
+				if i18n.T(lang, a.NameKey) == a.NameKey {
+					t.Errorf("%s: no translation for %s", lang, a.NameKey)
+				}
+			}
+			checkLevel(a.Children, a.Kind)
+		}
+	}
+	checkLevel(chart, "")
+}
+
+func TestDefaultChart(t *testing.T) {
+	chart := DefaultChart()
+	checkChart(t, chart)
+	if len(chart) != 5 {
+		t.Fatalf("roots: %d", len(chart))
+	}
+	kinds := map[KindID]bool{}
+	for _, a := range chart {
+		kinds[a.Kind] = true
+		if len(a.Children) != 0 {
+			t.Errorf("root %q has children", a.Code)
+		}
+	}
+	if len(kinds) != 5 {
+		t.Errorf("kinds not distinct: %v", kinds)
+	}
+}
+
+func TestTestChart(t *testing.T) {
+	chart := TestChart()
+	checkChart(t, chart)
+	if len(chart) != 5 {
+		t.Fatalf("roots: %d", len(chart))
+	}
+	deep := false
+	walk(chart, 1, func(_ ChartAccount, depth int) { deep = deep || depth >= 3 })
+	if !deep {
+		t.Error("no account at depth 3")
+	}
+}
+
+func TestChartIsFreshCopy(t *testing.T) {
+	a := TestChart()
+	a[0].Children[0].Code = "changed"
+	a[0].Children = a[0].Children[:1]
+	if b := TestChart(); b[0].Children[0].Code != "10" || len(b[0].Children) != 3 {
+		t.Error("shared state mutated")
+	}
+}

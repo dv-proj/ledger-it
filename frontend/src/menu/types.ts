@@ -3,8 +3,10 @@ export interface MenuItem {
   id: string
   label: string
   enabled?: boolean
-  // задан -> radio-пункт
+  // задан -> отмечаемый пункт (по умолчанию radio, см. kind)
   checked?: boolean
+  // вид отмечаемого пункта: radio (по умолчанию) или checkbox
+  kind?: 'radio' | 'checkbox'
   children?: MenuNode[]
   run?: () => void | Promise<void>
 }

@@ -1,0 +1,90 @@
+// Прикладной API Ledger It. Из этого файла генерируются Go-типы, серверная часть
+// JSON-RPC 2.0 и TS-типы фронтенда (task gen).
+//
+// Имя метода JSON-RPC: "<пакет>.<сервис>.<метод>", например "ledger.DatabaseService.CreateDatabase".
+syntax = "proto3";
+
+package ledger;
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// DatabaseService - операции с файлом БД.
+service DatabaseService {
+  // CreateDatabase создает файл БД, применяет миграции, наполняет справочники
+  // и делает созданную БД открытой.
+  rpc CreateDatabase(CreateDatabaseRequest) returns (DatabaseInfo);
+  // ValidateCreateDatabase проверяет параметры создания БД, ничего не создавая; поле path не проверяется.
+  // Вызывается диалогом до выбора файла. Нарушения возвращаются в ответе, а не ошибкой.
+  rpc ValidateCreateDatabase(CreateDatabaseRequest) returns (ValidationResult);
+}
+
+// ReferenceService - встроенные справочные данные приложения (не из БД).
+service ReferenceService {
+  // ListCurrencies возвращает валюты ISO 4217 с названиями на заданном языке.
+  rpc ListCurrencies(ListCurrenciesRequest) returns (ListCurrenciesResponse);
+}
+
+// Currency - валюта.
+message Currency {
+  // Код валюты, только заглавные латинские буквы и цифры, например "USD".
+  string id = 1;
+  // Обозначение валюты, например "$"; пустая строка - обозначения нет.
+  string symbol = 2;
+  // Название валюты.
+  string name = 3;
+  // Число минимальных единиц в одной целой: 1, 10, 100, ... 1000000 (100 = копейки/центы).
+  int32 denom = 4;
+}
+
+// CreateDatabaseRequest - параметры создания БД.
+message CreateDatabaseRequest {
+  // Путь к создаваемому файлу БД.
+  string path = 1;
+  // Название БД, отображается в заголовке окна.
+  string title = 2;
+  // Язык БД (имя локали, например "en_US"): на нем заполняются справочники.
+  string language = 3;
+  // Валюта по умолчанию; добавляется в справочник валют или заменяет в нем запись с тем же кодом.
+  Currency currency = 4;
+  // Символ-разделитель счетов: один символ, не '~'.
+  string separator = 5;
+  // Заполнить тестовый план счетов вместо стандартного.
+  bool test_data = 6;
+}
+
+// Violation - нарушение правила проверки в одном поле запроса.
+message Violation {
+  // Путь к полю запроса: "title", "language", "currency.id", "currency.symbol", "currency.name",
+  // "currency.denom", "separator".
+  string field = 1;
+  // Ключ перевода сообщения для пользователя, например "dialog.create_db.error.title_required".
+  string key = 2;
+  // Параметры для подстановки в перевод ({имя} в тексте).
+  map<string, string> params = 3;
+  // Сообщение на английском - для лога и на случай отсутствия перевода.
+  string message = 4;
+}
+
+// ValidationResult - результат проверки; пустой список - параметры корректны.
+message ValidationResult {
+  repeated Violation violations = 1;
+}
+
+// DatabaseInfo - сведения об открытой БД.
+message DatabaseInfo {
+  // Путь к файлу БД.
+  string path = 1;
+  // Название БД.
+  string title = 2;
+}
+
+// ListCurrenciesRequest - запрос списка валют.
+message ListCurrenciesRequest {
+  // Язык названий (имя локали, например "ru_RU").
+  string language = 1;
+}
+
+// ListCurrenciesResponse - список валют, отсортированный по коду.
+message ListCurrenciesResponse {
+  repeated Currency currencies = 1;
+}

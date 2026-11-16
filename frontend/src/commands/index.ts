@@ -8,6 +8,7 @@ export type CommandId =
   | 'db.open'
   | 'db.create'
   | 'db.close'
+  | 'db.wal'
   | 'db.params'
   | 'app.exit'
   | 'app.about'
@@ -27,8 +28,9 @@ const always = computed(() => true)
 // Единый реестр: меню и панель инструментов берут подписи, доступность и обработчики отсюда
 const commands: Record<CommandId, Command> = {
   'db.open': {id: 'db.open', labelKey: 'menu.file.open_db', icon: 'open', enabled: always, run: shell.openDatabase},
-  'db.create': {id: 'db.create', labelKey: 'menu.file.create_db', icon: 'create', enabled: always, run: shell.createDatabase},
+  'db.create': {id: 'db.create', labelKey: 'menu.file.create_db', icon: 'create', enabled: always, run: dialogs.openCreateDatabase},
   'db.close': {id: 'db.close', labelKey: 'menu.file.close_db', icon: 'close', enabled: shell.hasDatabase, run: shell.closeDatabase},
+  'db.wal': {id: 'db.wal', labelKey: 'menu.file.settings.wal', enabled: always, run: shell.toggleWal},
   'db.params': {id: 'db.params', labelKey: 'menu.file.settings.db_params', enabled: always, run: dialogs.showNotImplemented},
   'app.exit': {id: 'app.exit', labelKey: 'menu.file.exit', enabled: always, run: shell.exit},
   'app.about': {id: 'app.about', labelKey: 'menu.about', enabled: always, run: dialogs.openAbout},

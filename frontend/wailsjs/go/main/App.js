@@ -6,16 +6,20 @@ export function CloseDatabase() {
   return window['go']['main']['App']['CloseDatabase']();
 }
 
-export function CreateDatabase() {
-  return window['go']['main']['App']['CreateDatabase']();
-}
-
 export function OpenDatabase() {
   return window['go']['main']['App']['OpenDatabase']();
 }
 
+export function PickNewDatabasePath() {
+  return window['go']['main']['App']['PickNewDatabasePath']();
+}
+
 export function SetLanguage(arg1) {
   return window['go']['main']['App']['SetLanguage'](arg1);
+}
+
+export function SetWAL(arg1) {
+  return window['go']['main']['App']['SetWAL'](arg1);
 }
 
 export function ShellState() {

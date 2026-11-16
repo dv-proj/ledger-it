@@ -46,6 +46,7 @@ func DefaultWindow() Window {
 type State struct {
 	Language i18n.Lang            `json:"language"`
 	DBPath   database.Path        `json:"db_path"`
+	WAL      bool                 `json:"wal"`
 	Windows  map[WindowKey]Window `json:"windows"`
 }
 
