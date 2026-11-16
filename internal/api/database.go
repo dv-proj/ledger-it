@@ -20,6 +20,7 @@ type databaseShell interface {
 	Settings(ctx context.Context) (database.Settings, error)
 	ValidateSettings(ctx context.Context, u database.SettingsUpdate) ([]ledger.Violation, error)
 	UpdateSettings(ctx context.Context, u database.SettingsUpdate) ([]ledger.Violation, error)
+	ListCurrencies(ctx context.Context) ([]ledger.Currency, error)
 }
 
 // DatabaseService реализует ledgerpb.DatabaseServiceServer.
@@ -123,6 +124,25 @@ func (s *DatabaseService) UpdateSettings(ctx context.Context,
 		return nil, err
 	}
 	return validationResult(vs), nil
+}
+
+// ListDatabaseCurrencies возвращает справочник валют открытой БД, отсортированный по коду.
+func (s *DatabaseService) ListDatabaseCurrencies(ctx context.Context,
+	_ *ledgerpb.ListDatabaseCurrenciesRequest) (*ledgerpb.ListCurrenciesResponse, error) {
+	list, err := s.shell.ListCurrencies(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res := &ledgerpb.ListCurrenciesResponse{Currencies: make([]*ledgerpb.Currency, len(list))}
+	for i, c := range list {
+		res.Currencies[i] = currencyToProto(c)
+	}
+	return res, nil
+}
+
+// currencyToProto переводит валюту в сообщение API.
+func currencyToProto(c ledger.Currency) *ledgerpb.Currency {
+	return &ledgerpb.Currency{Id: string(c.ID), Symbol: c.Symbol, Name: c.Name, Denom: denomToProto(c.Denom)}
 }
 
 // settingsUpdate переводит запрос в доменные типы.

@@ -27,6 +27,13 @@ type DatabaseShellMock struct {
 	beforeCreateDatabaseCounter uint64
 	CreateDatabaseMock          mDatabaseShellMockCreateDatabase
 
+	funcListCurrencies          func(ctx context.Context) (ca1 []ledger.Currency, err error)
+	funcListCurrenciesOrigin    string
+	inspectFuncListCurrencies   func(ctx context.Context)
+	afterListCurrenciesCounter  uint64
+	beforeListCurrenciesCounter uint64
+	ListCurrenciesMock          mDatabaseShellMockListCurrencies
+
 	funcSettings          func(ctx context.Context) (s1 database.Settings, err error)
 	funcSettingsOrigin    string
 	inspectFuncSettings   func(ctx context.Context)
@@ -59,6 +66,9 @@ func NewDatabaseShellMock(t minimock.Tester) *DatabaseShellMock {
 
 	m.CreateDatabaseMock = mDatabaseShellMockCreateDatabase{mock: m}
 	m.CreateDatabaseMock.callArgs = []*DatabaseShellMockCreateDatabaseParams{}
+
+	m.ListCurrenciesMock = mDatabaseShellMockListCurrencies{mock: m}
+	m.ListCurrenciesMock.callArgs = []*DatabaseShellMockListCurrenciesParams{}
 
 	m.SettingsMock = mDatabaseShellMockSettings{mock: m}
 	m.SettingsMock.callArgs = []*DatabaseShellMockSettingsParams{}
@@ -445,6 +455,318 @@ func (m *DatabaseShellMock) MinimockCreateDatabaseInspect() {
 	if !m.CreateDatabaseMock.invocationsDone() && afterCreateDatabaseCounter > 0 {
 		m.t.Errorf("Expected %d calls to DatabaseShellMock.CreateDatabase at\n%s but found %d calls",
 			mm_atomic.LoadUint64(&m.CreateDatabaseMock.expectedInvocations), m.CreateDatabaseMock.expectedInvocationsOrigin, afterCreateDatabaseCounter)
+	}
+}
+
+type mDatabaseShellMockListCurrencies struct {
+	optional           bool
+	mock               *DatabaseShellMock
+	defaultExpectation *DatabaseShellMockListCurrenciesExpectation
+	expectations       []*DatabaseShellMockListCurrenciesExpectation
+
+	callArgs []*DatabaseShellMockListCurrenciesParams
+	mutex    sync.RWMutex
+
+	expectedInvocations       uint64
+	expectedInvocationsOrigin string
+}
+
+// DatabaseShellMockListCurrenciesExpectation specifies expectation struct of the databaseShell.ListCurrencies
+type DatabaseShellMockListCurrenciesExpectation struct {
+	mock               *DatabaseShellMock
+	params             *DatabaseShellMockListCurrenciesParams
+	paramPtrs          *DatabaseShellMockListCurrenciesParamPtrs
+	expectationOrigins DatabaseShellMockListCurrenciesExpectationOrigins
+	results            *DatabaseShellMockListCurrenciesResults
+	returnOrigin       string
+	Counter            uint64
+}
+
+// DatabaseShellMockListCurrenciesParams contains parameters of the databaseShell.ListCurrencies
+type DatabaseShellMockListCurrenciesParams struct {
+	ctx context.Context
+}
+
+// DatabaseShellMockListCurrenciesParamPtrs contains pointers to parameters of the databaseShell.ListCurrencies
+type DatabaseShellMockListCurrenciesParamPtrs struct {
+	ctx *context.Context
+}
+
+// DatabaseShellMockListCurrenciesResults contains results of the databaseShell.ListCurrencies
+type DatabaseShellMockListCurrenciesResults struct {
+	ca1 []ledger.Currency
+	err error
+}
+
+// DatabaseShellMockListCurrenciesOrigins contains origins of expectations of the databaseShell.ListCurrencies
+type DatabaseShellMockListCurrenciesExpectationOrigins struct {
+	origin    string
+	originCtx string
+}
+
+// Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
+// the test will fail minimock's automatic final call check if the mocked method was not called at least once.
+// Optional() makes method check to work in '0 or more' mode.
+// It is NOT RECOMMENDED to use this option unless you really need it, as default behaviour helps to
+// catch the problems when the expected method call is totally skipped during test run.
+func (mmListCurrencies *mDatabaseShellMockListCurrencies) Optional() *mDatabaseShellMockListCurrencies {
+	mmListCurrencies.optional = true
+	return mmListCurrencies
+}
+
+// Expect sets up expected params for databaseShell.ListCurrencies
+func (mmListCurrencies *mDatabaseShellMockListCurrencies) Expect(ctx context.Context) *mDatabaseShellMockListCurrencies {
+	if mmListCurrencies.mock.funcListCurrencies != nil {
+		mmListCurrencies.mock.t.Fatalf("DatabaseShellMock.ListCurrencies mock is already set by Set")
+	}
+
+	if mmListCurrencies.defaultExpectation == nil {
+		mmListCurrencies.defaultExpectation = &DatabaseShellMockListCurrenciesExpectation{}
+	}
+
+	if mmListCurrencies.defaultExpectation.paramPtrs != nil {
+		mmListCurrencies.mock.t.Fatalf("DatabaseShellMock.ListCurrencies mock is already set by ExpectParams functions")
+	}
+
+	mmListCurrencies.defaultExpectation.params = &DatabaseShellMockListCurrenciesParams{ctx}
+	mmListCurrencies.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
+	for _, e := range mmListCurrencies.expectations {
+		if minimock.Equal(e.params, mmListCurrencies.defaultExpectation.params) {
+			mmListCurrencies.mock.t.Fatalf("Expectation set by When has same params: %#v", *mmListCurrencies.defaultExpectation.params)
+		}
+	}
+
+	return mmListCurrencies
+}
+
+// ExpectCtxParam1 sets up expected param ctx for databaseShell.ListCurrencies
+func (mmListCurrencies *mDatabaseShellMockListCurrencies) ExpectCtxParam1(ctx context.Context) *mDatabaseShellMockListCurrencies {
+	if mmListCurrencies.mock.funcListCurrencies != nil {
+		mmListCurrencies.mock.t.Fatalf("DatabaseShellMock.ListCurrencies mock is already set by Set")
+	}
+
+	if mmListCurrencies.defaultExpectation == nil {
+		mmListCurrencies.defaultExpectation = &DatabaseShellMockListCurrenciesExpectation{}
+	}
+
+	if mmListCurrencies.defaultExpectation.params != nil {
+		mmListCurrencies.mock.t.Fatalf("DatabaseShellMock.ListCurrencies mock is already set by Expect")
+	}
+
+	if mmListCurrencies.defaultExpectation.paramPtrs == nil {
+		mmListCurrencies.defaultExpectation.paramPtrs = &DatabaseShellMockListCurrenciesParamPtrs{}
+	}
+	mmListCurrencies.defaultExpectation.paramPtrs.ctx = &ctx
+	mmListCurrencies.defaultExpectation.expectationOrigins.originCtx = minimock.CallerInfo(1)
+
+	return mmListCurrencies
+}
+
+// Inspect accepts an inspector function that has same arguments as the databaseShell.ListCurrencies
+func (mmListCurrencies *mDatabaseShellMockListCurrencies) Inspect(f func(ctx context.Context)) *mDatabaseShellMockListCurrencies {
+	if mmListCurrencies.mock.inspectFuncListCurrencies != nil {
+		mmListCurrencies.mock.t.Fatalf("Inspect function is already set for DatabaseShellMock.ListCurrencies")
+	}
+
+	mmListCurrencies.mock.inspectFuncListCurrencies = f
+
+	return mmListCurrencies
+}
+
+// Return sets up results that will be returned by databaseShell.ListCurrencies
+func (mmListCurrencies *mDatabaseShellMockListCurrencies) Return(ca1 []ledger.Currency, err error) *DatabaseShellMock {
+	if mmListCurrencies.mock.funcListCurrencies != nil {
+		mmListCurrencies.mock.t.Fatalf("DatabaseShellMock.ListCurrencies mock is already set by Set")
+	}
+
+	if mmListCurrencies.defaultExpectation == nil {
+		mmListCurrencies.defaultExpectation = &DatabaseShellMockListCurrenciesExpectation{mock: mmListCurrencies.mock}
+	}
+	mmListCurrencies.defaultExpectation.results = &DatabaseShellMockListCurrenciesResults{ca1, err}
+	mmListCurrencies.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
+	return mmListCurrencies.mock
+}
+
+// Set uses given function f to mock the databaseShell.ListCurrencies method
+func (mmListCurrencies *mDatabaseShellMockListCurrencies) Set(f func(ctx context.Context) (ca1 []ledger.Currency, err error)) *DatabaseShellMock {
+	if mmListCurrencies.defaultExpectation != nil {
+		mmListCurrencies.mock.t.Fatalf("Default expectation is already set for the databaseShell.ListCurrencies method")
+	}
+
+	if len(mmListCurrencies.expectations) > 0 {
+		mmListCurrencies.mock.t.Fatalf("Some expectations are already set for the databaseShell.ListCurrencies method")
+	}
+
+	mmListCurrencies.mock.funcListCurrencies = f
+	mmListCurrencies.mock.funcListCurrenciesOrigin = minimock.CallerInfo(1)
+	return mmListCurrencies.mock
+}
+
+// When sets expectation for the databaseShell.ListCurrencies which will trigger the result defined by the following
+// Then helper
+func (mmListCurrencies *mDatabaseShellMockListCurrencies) When(ctx context.Context) *DatabaseShellMockListCurrenciesExpectation {
+	if mmListCurrencies.mock.funcListCurrencies != nil {
+		mmListCurrencies.mock.t.Fatalf("DatabaseShellMock.ListCurrencies mock is already set by Set")
+	}
+
+	expectation := &DatabaseShellMockListCurrenciesExpectation{
+		mock:               mmListCurrencies.mock,
+		params:             &DatabaseShellMockListCurrenciesParams{ctx},
+		expectationOrigins: DatabaseShellMockListCurrenciesExpectationOrigins{origin: minimock.CallerInfo(1)},
+	}
+	mmListCurrencies.expectations = append(mmListCurrencies.expectations, expectation)
+	return expectation
+}
+
+// Then sets up databaseShell.ListCurrencies return parameters for the expectation previously defined by the When method
+func (e *DatabaseShellMockListCurrenciesExpectation) Then(ca1 []ledger.Currency, err error) *DatabaseShellMock {
+	e.results = &DatabaseShellMockListCurrenciesResults{ca1, err}
+	return e.mock
+}
+
+// Times sets number of times databaseShell.ListCurrencies should be invoked
+func (mmListCurrencies *mDatabaseShellMockListCurrencies) Times(n uint64) *mDatabaseShellMockListCurrencies {
+	if n == 0 {
+		mmListCurrencies.mock.t.Fatalf("Times of DatabaseShellMock.ListCurrencies mock can not be zero")
+	}
+	mm_atomic.StoreUint64(&mmListCurrencies.expectedInvocations, n)
+	mmListCurrencies.expectedInvocationsOrigin = minimock.CallerInfo(1)
+	return mmListCurrencies
+}
+
+func (mmListCurrencies *mDatabaseShellMockListCurrencies) invocationsDone() bool {
+	if len(mmListCurrencies.expectations) == 0 && mmListCurrencies.defaultExpectation == nil && mmListCurrencies.mock.funcListCurrencies == nil {
+		return true
+	}
+
+	totalInvocations := mm_atomic.LoadUint64(&mmListCurrencies.mock.afterListCurrenciesCounter)
+	expectedInvocations := mm_atomic.LoadUint64(&mmListCurrencies.expectedInvocations)
+
+	return totalInvocations > 0 && (expectedInvocations == 0 || expectedInvocations == totalInvocations)
+}
+
+// ListCurrencies implements databaseShell
+func (mmListCurrencies *DatabaseShellMock) ListCurrencies(ctx context.Context) (ca1 []ledger.Currency, err error) {
+	mm_atomic.AddUint64(&mmListCurrencies.beforeListCurrenciesCounter, 1)
+	defer mm_atomic.AddUint64(&mmListCurrencies.afterListCurrenciesCounter, 1)
+
+	mmListCurrencies.t.Helper()
+
+	if mmListCurrencies.inspectFuncListCurrencies != nil {
+		mmListCurrencies.inspectFuncListCurrencies(ctx)
+	}
+
+	mm_params := DatabaseShellMockListCurrenciesParams{ctx}
+
+	// Record call args
+	mmListCurrencies.ListCurrenciesMock.mutex.Lock()
+	mmListCurrencies.ListCurrenciesMock.callArgs = append(mmListCurrencies.ListCurrenciesMock.callArgs, &mm_params)
+	mmListCurrencies.ListCurrenciesMock.mutex.Unlock()
+
+	for _, e := range mmListCurrencies.ListCurrenciesMock.expectations {
+		if minimock.Equal(*e.params, mm_params) {
+			mm_atomic.AddUint64(&e.Counter, 1)
+			return e.results.ca1, e.results.err
+		}
+	}
+
+	if mmListCurrencies.ListCurrenciesMock.defaultExpectation != nil {
+		mm_atomic.AddUint64(&mmListCurrencies.ListCurrenciesMock.defaultExpectation.Counter, 1)
+		mm_want := mmListCurrencies.ListCurrenciesMock.defaultExpectation.params
+		mm_want_ptrs := mmListCurrencies.ListCurrenciesMock.defaultExpectation.paramPtrs
+
+		mm_got := DatabaseShellMockListCurrenciesParams{ctx}
+
+		if mm_want_ptrs != nil {
+
+			if mm_want_ptrs.ctx != nil && !minimock.Equal(*mm_want_ptrs.ctx, mm_got.ctx) {
+				mmListCurrencies.t.Errorf("DatabaseShellMock.ListCurrencies got unexpected parameter ctx, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmListCurrencies.ListCurrenciesMock.defaultExpectation.expectationOrigins.originCtx, *mm_want_ptrs.ctx, mm_got.ctx, minimock.Diff(*mm_want_ptrs.ctx, mm_got.ctx))
+			}
+
+		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
+			mmListCurrencies.t.Errorf("DatabaseShellMock.ListCurrencies got unexpected parameters, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+				mmListCurrencies.ListCurrenciesMock.defaultExpectation.expectationOrigins.origin, *mm_want, mm_got, minimock.Diff(*mm_want, mm_got))
+		}
+
+		mm_results := mmListCurrencies.ListCurrenciesMock.defaultExpectation.results
+		if mm_results == nil {
+			mmListCurrencies.t.Fatal("No results are set for the DatabaseShellMock.ListCurrencies")
+		}
+		return (*mm_results).ca1, (*mm_results).err
+	}
+	if mmListCurrencies.funcListCurrencies != nil {
+		return mmListCurrencies.funcListCurrencies(ctx)
+	}
+	mmListCurrencies.t.Fatalf("Unexpected call to DatabaseShellMock.ListCurrencies. %v", ctx)
+	return
+}
+
+// ListCurrenciesAfterCounter returns a count of finished DatabaseShellMock.ListCurrencies invocations
+func (mmListCurrencies *DatabaseShellMock) ListCurrenciesAfterCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmListCurrencies.afterListCurrenciesCounter)
+}
+
+// ListCurrenciesBeforeCounter returns a count of DatabaseShellMock.ListCurrencies invocations
+func (mmListCurrencies *DatabaseShellMock) ListCurrenciesBeforeCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmListCurrencies.beforeListCurrenciesCounter)
+}
+
+// Calls returns a list of arguments used in each call to DatabaseShellMock.ListCurrencies.
+// The list is in the same order as the calls were made (i.e. recent calls have a higher index)
+func (mmListCurrencies *mDatabaseShellMockListCurrencies) Calls() []*DatabaseShellMockListCurrenciesParams {
+	mmListCurrencies.mutex.RLock()
+
+	argCopy := make([]*DatabaseShellMockListCurrenciesParams, len(mmListCurrencies.callArgs))
+	copy(argCopy, mmListCurrencies.callArgs)
+
+	mmListCurrencies.mutex.RUnlock()
+
+	return argCopy
+}
+
+// MinimockListCurrenciesDone returns true if the count of the ListCurrencies invocations corresponds
+// the number of defined expectations
+func (m *DatabaseShellMock) MinimockListCurrenciesDone() bool {
+	if m.ListCurrenciesMock.optional {
+		// Optional methods provide '0 or more' call count restriction.
+		return true
+	}
+
+	for _, e := range m.ListCurrenciesMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			return false
+		}
+	}
+
+	return m.ListCurrenciesMock.invocationsDone()
+}
+
+// MinimockListCurrenciesInspect logs each unmet expectation
+func (m *DatabaseShellMock) MinimockListCurrenciesInspect() {
+	for _, e := range m.ListCurrenciesMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			m.t.Errorf("Expected call to DatabaseShellMock.ListCurrencies at\n%s with params: %#v", e.expectationOrigins.origin, *e.params)
+		}
+	}
+
+	afterListCurrenciesCounter := mm_atomic.LoadUint64(&m.afterListCurrenciesCounter)
+	// if default expectation was set then invocations count should be greater than zero
+	if m.ListCurrenciesMock.defaultExpectation != nil && afterListCurrenciesCounter < 1 {
+		if m.ListCurrenciesMock.defaultExpectation.params == nil {
+			m.t.Errorf("Expected call to DatabaseShellMock.ListCurrencies at\n%s", m.ListCurrenciesMock.defaultExpectation.returnOrigin)
+		} else {
+			m.t.Errorf("Expected call to DatabaseShellMock.ListCurrencies at\n%s with params: %#v", m.ListCurrenciesMock.defaultExpectation.expectationOrigins.origin, *m.ListCurrenciesMock.defaultExpectation.params)
+		}
+	}
+	// if func was set then invocations count should be greater than zero
+	if m.funcListCurrencies != nil && afterListCurrenciesCounter < 1 {
+		m.t.Errorf("Expected call to DatabaseShellMock.ListCurrencies at\n%s", m.funcListCurrenciesOrigin)
+	}
+
+	if !m.ListCurrenciesMock.invocationsDone() && afterListCurrenciesCounter > 0 {
+		m.t.Errorf("Expected %d calls to DatabaseShellMock.ListCurrencies at\n%s but found %d calls",
+			mm_atomic.LoadUint64(&m.ListCurrenciesMock.expectedInvocations), m.ListCurrenciesMock.expectedInvocationsOrigin, afterListCurrenciesCounter)
 	}
 }
 
@@ -1452,6 +1774,8 @@ func (m *DatabaseShellMock) MinimockFinish() {
 		if !m.minimockDone() {
 			m.MinimockCreateDatabaseInspect()
 
+			m.MinimockListCurrenciesInspect()
+
 			m.MinimockSettingsInspect()
 
 			m.MinimockUpdateSettingsInspect()
@@ -1481,6 +1805,7 @@ func (m *DatabaseShellMock) minimockDone() bool {
 	done := true
 	return done &&
 		m.MinimockCreateDatabaseDone() &&
+		m.MinimockListCurrenciesDone() &&
 		m.MinimockSettingsDone() &&
 		m.MinimockUpdateSettingsDone() &&
 		m.MinimockValidateSettingsDone()

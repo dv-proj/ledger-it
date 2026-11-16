@@ -30,8 +30,8 @@ func TestMigration5UpgradeFromVersion4(t *testing.T) {
 	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := env.queryInt("PRAGMA user_version"); got != 5 {
-		t.Errorf("user_version = %d, want 5", got)
+	if got := env.queryInt("PRAGMA user_version"); got != 6 {
+		t.Errorf("user_version = %d, want 6", got)
 	}
 	st, err := env.svc.Settings(env.ctx)
 	if err != nil {

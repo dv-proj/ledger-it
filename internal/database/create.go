@@ -149,12 +149,8 @@ func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []led
 
 func seedCurrencies(ctx context.Context, tx *sql.Tx, currencies []ledger.Currency) error {
 	for _, c := range currencies {
-		var symbol any // пустое обозначение хранится как NULL
-		if c.Symbol != "" {
-			symbol = c.Symbol
-		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO currency (id, symbol, name, denom) VALUES (?, ?, ?, ?)`,
-			string(c.ID), symbol, c.Name, int64(c.Denom)); err != nil {
+			string(c.ID), symbolArg(c.Symbol), c.Name, int64(c.Denom)); err != nil {
 			return fmt.Errorf("seed currency %s: %w", c.ID, err)
 		}
 	}

@@ -16,6 +16,7 @@ const (
 	DatabaseServiceGetSettingsMethod            = "ledger.DatabaseService.GetSettings"
 	DatabaseServiceValidateSettingsMethod       = "ledger.DatabaseService.ValidateSettings"
 	DatabaseServiceUpdateSettingsMethod         = "ledger.DatabaseService.UpdateSettings"
+	DatabaseServiceListDatabaseCurrenciesMethod = "ledger.DatabaseService.ListDatabaseCurrencies"
 )
 
 // DatabaseServiceServer - серверная часть сервиса DatabaseService.
@@ -25,6 +26,7 @@ type DatabaseServiceServer interface {
 	GetSettings(ctx context.Context, req *GetSettingsRequest) (*Settings, error)
 	ValidateSettings(ctx context.Context, req *UpdateSettingsRequest) (*ValidationResult, error)
 	UpdateSettings(ctx context.Context, req *UpdateSettingsRequest) (*ValidationResult, error)
+	ListDatabaseCurrencies(ctx context.Context, req *ListDatabaseCurrenciesRequest) (*ListCurrenciesResponse, error)
 }
 
 // RegisterDatabaseServiceServer регистрирует методы сервиса в JSON-RPC сервере.
@@ -63,6 +65,109 @@ func RegisterDatabaseServiceServer(r jsonrpc.Registrar, srv DatabaseServiceServe
 			return nil, err
 		}
 		return srv.UpdateSettings(ctx, req)
+	})
+	r.Register(DatabaseServiceListDatabaseCurrenciesMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListDatabaseCurrenciesRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListDatabaseCurrencies(ctx, req)
+	})
+}
+
+// Имена методов JSON-RPC сервиса CurrencyService.
+const (
+	CurrencyServiceListCurrencyRowsMethod = "ledger.CurrencyService.ListCurrencyRows"
+	CurrencyServiceCreateCurrencyMethod   = "ledger.CurrencyService.CreateCurrency"
+	CurrencyServiceUpdateCurrencyMethod   = "ledger.CurrencyService.UpdateCurrency"
+	CurrencyServiceDeleteCurrencyMethod   = "ledger.CurrencyService.DeleteCurrency"
+)
+
+// CurrencyServiceServer - серверная часть сервиса CurrencyService.
+type CurrencyServiceServer interface {
+	ListCurrencyRows(ctx context.Context, req *ListCurrencyRowsRequest) (*ListCurrencyRowsResponse, error)
+	CreateCurrency(ctx context.Context, req *Currency) (*CurrencyResult, error)
+	UpdateCurrency(ctx context.Context, req *UpdateCurrencyRequest) (*CurrencyResult, error)
+	DeleteCurrency(ctx context.Context, req *DeleteCurrencyRequest) (*DeleteCurrencyResponse, error)
+}
+
+// RegisterCurrencyServiceServer регистрирует методы сервиса в JSON-RPC сервере.
+func RegisterCurrencyServiceServer(r jsonrpc.Registrar, srv CurrencyServiceServer) {
+	r.Register(CurrencyServiceListCurrencyRowsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListCurrencyRowsRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListCurrencyRows(ctx, req)
+	})
+	r.Register(CurrencyServiceCreateCurrencyMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(Currency)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.CreateCurrency(ctx, req)
+	})
+	r.Register(CurrencyServiceUpdateCurrencyMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(UpdateCurrencyRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.UpdateCurrency(ctx, req)
+	})
+	r.Register(CurrencyServiceDeleteCurrencyMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(DeleteCurrencyRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.DeleteCurrency(ctx, req)
+	})
+}
+
+// Имена методов JSON-RPC сервиса ExchangeRateService.
+const (
+	ExchangeRateServiceListExchangeRatesMethod  = "ledger.ExchangeRateService.ListExchangeRates"
+	ExchangeRateServiceCreateExchangeRateMethod = "ledger.ExchangeRateService.CreateExchangeRate"
+	ExchangeRateServiceUpdateExchangeRateMethod = "ledger.ExchangeRateService.UpdateExchangeRate"
+	ExchangeRateServiceDeleteExchangeRateMethod = "ledger.ExchangeRateService.DeleteExchangeRate"
+)
+
+// ExchangeRateServiceServer - серверная часть сервиса ExchangeRateService.
+type ExchangeRateServiceServer interface {
+	ListExchangeRates(ctx context.Context, req *ListExchangeRatesRequest) (*ListExchangeRatesResponse, error)
+	CreateExchangeRate(ctx context.Context, req *ExchangeRateInput) (*ExchangeRateResult, error)
+	UpdateExchangeRate(ctx context.Context, req *UpdateExchangeRateRequest) (*ExchangeRateResult, error)
+	DeleteExchangeRate(ctx context.Context, req *DeleteExchangeRateRequest) (*DeleteExchangeRateResponse, error)
+}
+
+// RegisterExchangeRateServiceServer регистрирует методы сервиса в JSON-RPC сервере.
+func RegisterExchangeRateServiceServer(r jsonrpc.Registrar, srv ExchangeRateServiceServer) {
+	r.Register(ExchangeRateServiceListExchangeRatesMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListExchangeRatesRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListExchangeRates(ctx, req)
+	})
+	r.Register(ExchangeRateServiceCreateExchangeRateMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ExchangeRateInput)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.CreateExchangeRate(ctx, req)
+	})
+	r.Register(ExchangeRateServiceUpdateExchangeRateMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(UpdateExchangeRateRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.UpdateExchangeRate(ctx, req)
+	})
+	r.Register(ExchangeRateServiceDeleteExchangeRateMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(DeleteExchangeRateRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.DeleteExchangeRate(ctx, req)
 	})
 }
 

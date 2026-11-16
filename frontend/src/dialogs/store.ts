@@ -6,22 +6,36 @@ export interface MessageState {
   text: string
 }
 
+// Запрос подтверждения: диалог отвечает через answerConfirm
+export interface ConfirmState {
+  title: string
+  text: string
+  confirmLabel?: string
+  resolve: (ok: boolean) => void
+}
+
 const message = ref<MessageState | null>(null)
+const confirm = ref<ConfirmState | null>(null)
 const aboutOpen = ref(false)
 const createDbOpen = ref(false)
 const settingsOpen = ref(false)
+const ratesOpen = ref(false)
+const currenciesOpen = ref(false)
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-// Общее состояние диалогов: сообщение (ошибки), "О программе", создание БД и параметры БД
+// Общее состояние диалогов: сообщение (ошибки), подтверждение, "О программе", создание БД, параметры БД, курсы валют и справочник валют
 export function useDialogs() {
   return {
     message,
+    confirm,
     aboutOpen,
     createDbOpen,
     settingsOpen,
+    ratesOpen,
+    currenciesOpen,
     showMessage(title: string, text: string): void {
       message.value = {title, text}
     },
@@ -30,6 +44,18 @@ export function useDialogs() {
     },
     closeMessage(): void {
       message.value = null
+    },
+    // Спрашивает подтверждение; true - пользователь согласился. Повторный запрос отменяет предыдущий
+    askConfirm(title: string, text: string, confirmLabel?: string): Promise<boolean> {
+      confirm.value?.resolve(false)
+      return new Promise((resolve) => {
+        confirm.value = {title, text, confirmLabel, resolve}
+      })
+    },
+    answerConfirm(ok: boolean): void {
+      const pending = confirm.value
+      confirm.value = null
+      pending?.resolve(ok)
     },
     openAbout(): void {
       aboutOpen.value = true
@@ -48,6 +74,18 @@ export function useDialogs() {
     },
     closeSettings(): void {
       settingsOpen.value = false
+    },
+    openRates(): void {
+      ratesOpen.value = true
+    },
+    closeRates(): void {
+      ratesOpen.value = false
+    },
+    openCurrencies(): void {
+      currenciesOpen.value = true
+    },
+    closeCurrencies(): void {
+      currenciesOpen.value = false
     },
   }
 }

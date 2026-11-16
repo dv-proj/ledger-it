@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import {onBeforeUnmount, onMounted, ref, useId} from 'vue'
+import {computed, onBeforeUnmount, onMounted, ref, useId} from 'vue'
+import {getDialogBounds, saveDialogBounds} from '@/api/shell'
 import {useI18n} from '@/i18n'
+import {clampRect, type Edge, isValidRect, moveRect, type Rect, resizeRect, restoreRect, type Size} from './bounds'
 
-defineProps<{ title: string }>()
-const emit = defineEmits<{ close: [] }>()
+// resizable - заголовок перетаскивается, рамка тянется; boundsKey - запоминать и восстанавливать положение и размер между запусками.
+// submitOnCtrlEnter - Ctrl+Enter / Cmd+Enter из любого места диалога (в том числе из полей) вызывает submit; обычный Enter не затрагивается.
+// initialFocus - CSS-селектор элемента внутри диалога, получающего фокус при открытии (по умолчанию - первый фокусируемый).
+// defaultWidth/defaultHeight - CSS-размер, пока диалог не перемещали и не растягивали (иначе размер по содержимому)
+const props = defineProps<{ title: string; resizable?: boolean; boundsKey?: string; defaultWidth?: string; defaultHeight?: string; initialFocus?: string; submitOnCtrlEnter?: boolean }>()
+const emit = defineEmits<{ close: []; submit: [] }>()
 
 const {t} = useI18n()
 const titleId = useId()
@@ -11,14 +17,89 @@ const dialog = ref<HTMLElement | null>(null)
 let previous: HTMLElement | null = null
 
 const FOCUSABLE = 'button:not([disabled]),[href],input,select,textarea,[tabindex]:not([tabindex="-1"])'
+const EDGES: Edge[] = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se']
+
+// Явные границы: null - диалог по центру со своими размерами; после перемещения, растяжения или восстановления - позиция и размер
+const rect = ref<Rect | null>(null)
+// Пока восстанавливаются сохранённые границы, диалог прозрачен, чтобы не мигать в центре
+const pending = ref(!!props.boundsKey)
+
+const viewport = (): Size => ({width: window.innerWidth, height: window.innerHeight})
+
+const dialogStyle = computed(() => {
+  if (rect.value) {
+    const r = rect.value
+    return {left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px`}
+  }
+  return {width: props.defaultWidth, height: props.defaultHeight}
+})
 
 // Фокус уходит внутрь диалога и возвращается при закрытии
-onMounted(() => {
+onMounted(async () => {
   previous = document.activeElement as HTMLElement | null
-  const first = dialog.value?.querySelector<HTMLElement>(FOCUSABLE)
+  const first = (props.initialFocus ? dialog.value?.querySelector<HTMLElement>(props.initialFocus) : null) ?? dialog.value?.querySelector<HTMLElement>(FOCUSABLE)
   ;(first ?? dialog.value)?.focus()
+  if (props.resizable) window.addEventListener('resize', onWindowResize)
+  if (props.boundsKey) {
+    const saved = restoreRect(await getDialogBounds(props.boundsKey), viewport())
+    if (saved && !rect.value) rect.value = saved
+    pending.value = false
+  }
 })
-onBeforeUnmount(() => previous?.focus())
+onBeforeUnmount(() => {
+  previous?.focus()
+  window.removeEventListener('resize', onWindowResize)
+  stopDrag()
+})
+
+// При изменении окна приложения диалог остаётся внутри него (в сохранённые границы это не пишется)
+function onWindowResize(): void {
+  if (rect.value) rect.value = clampRect(rect.value, viewport())
+}
+
+// Перетаскивание заголовка и рамки: движение применяется к границам на момент нажатия, сохранение - по отпусканию
+let drag: { edge: Edge | null; startX: number; startY: number; start: Rect } | null = null
+
+function startDrag(e: PointerEvent, edge: Edge | null): void {
+  if (!props.resizable || !dialog.value || e.button > 0) return
+  e.preventDefault()
+  const box = dialog.value.getBoundingClientRect()
+  const start = rect.value ?? clampRect({x: box.left, y: box.top, width: box.width, height: box.height}, viewport())
+  rect.value = start
+  drag = {edge, startX: e.clientX, startY: e.clientY, start}
+  window.addEventListener('pointermove', onDragMove)
+  window.addEventListener('pointerup', onDragEnd)
+  window.addEventListener('pointercancel', onDragEnd)
+}
+
+function onDragMove(e: PointerEvent): void {
+  if (!drag) return
+  const dx = e.clientX - drag.startX
+  const dy = e.clientY - drag.startY
+  rect.value = drag.edge ? resizeRect(drag.start, drag.edge, dx, dy, viewport()) : moveRect(drag.start, dx, dy, viewport())
+}
+
+function stopDrag(): void {
+  drag = null
+  window.removeEventListener('pointermove', onDragMove)
+  window.removeEventListener('pointerup', onDragEnd)
+  window.removeEventListener('pointercancel', onDragEnd)
+}
+
+// Границы пишутся один раз - когда перетаскивание закончено, и только корректные
+function onDragEnd(): void {
+  if (!drag) return
+  stopDrag()
+  if (props.boundsKey && rect.value && isValidRect(rect.value)) void saveDialogBounds(props.boundsKey, rect.value)
+}
+
+// Фаза перехвата: сочетание работает и внутри полей и списков; автоповтор клавиши игнорируется
+function onCaptureKeydown(e: KeyboardEvent): void {
+  if (!props.submitOnCtrlEnter || e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
+  e.preventDefault()
+  e.stopPropagation()
+  if (!e.repeat) emit('submit')
+}
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
@@ -42,23 +123,43 @@ function onKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="overlay" @keydown="onKeydown" @mousedown.self="emit('close')">
-    <div ref="dialog" class="dialog" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1">
-      <header :id="titleId" class="dialog-title">{{ title }}</header>
+  <div class="overlay" :class="{ pending }" @keydown.capture="onCaptureKeydown" @keydown="onKeydown" @mousedown.self="emit('close')">
+    <div ref="dialog" class="dialog" :class="{ explicit: rect }" :style="dialogStyle" role="dialog" aria-modal="true"
+         :aria-labelledby="titleId" tabindex="-1">
+      <header :id="titleId" class="dialog-title" :class="{ draggable: resizable }" @pointerdown="startDrag($event, null)">{{ title }}</header>
       <div class="dialog-body"><slot/></div>
       <footer class="dialog-footer">
         <slot name="footer">
           <button type="button" class="btn" @click="emit('close')">{{ t('dialog.close') }}</button>
         </slot>
       </footer>
+      <template v-if="resizable">
+        <div v-for="edge in EDGES" :key="edge" class="grip" :class="`grip-${edge}`" @pointerdown="startDrag($event, edge)"/>
+      </template>
     </div>
   </div>
 </template>
 
 <style scoped>
 .overlay { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; background: var(--overlay); }
-.dialog { min-width: 320px; max-width: 80vw; max-height: 90vh; display: flex; flex-direction: column; background: var(--menu-bg); border: 1px solid var(--border); box-shadow: 0 8px 24px var(--shadow); }
+.overlay.pending { opacity: 0; }
+.dialog { position: relative; box-sizing: border-box; min-width: 320px; max-width: 80vw; max-height: 90vh; display: flex; flex-direction: column; background: var(--menu-bg); border: 1px solid var(--border); box-shadow: 0 8px 24px var(--shadow); }
+.dialog.explicit { position: absolute; min-width: 0; max-width: none; max-height: none; }
 .dialog-title { padding: 8px 12px; font-weight: 600; background: var(--chrome-bg); border-bottom: 1px solid var(--border); }
-.dialog-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 12px; user-select: text; cursor: auto; }
+.dialog-title.draggable { cursor: move; user-select: none; touch-action: none; }
+.dialog-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 14px 12px; user-select: text; cursor: auto; }
 .dialog-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; }
+/* Невидимые зоны растяжения по краям и углам рамки */
+.grip { position: absolute; z-index: 1; touch-action: none; }
+.grip-n, .grip-s { left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+.grip-w, .grip-e { top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+.grip-n { top: 0; }
+.grip-s { bottom: 0; }
+.grip-w { left: 0; }
+.grip-e { right: 0; }
+.grip-nw, .grip-ne, .grip-sw, .grip-se { width: 10px; height: 10px; }
+.grip-nw { top: 0; left: 0; cursor: nwse-resize; }
+.grip-se { bottom: 0; right: 0; cursor: nwse-resize; }
+.grip-ne { top: 0; right: 0; cursor: nesw-resize; }
+.grip-sw { bottom: 0; left: 0; cursor: nesw-resize; }
 </style>

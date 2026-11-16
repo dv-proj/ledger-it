@@ -6,12 +6,20 @@ export function CloseDatabase() {
   return window['go']['main']['App']['CloseDatabase']();
 }
 
+export function GetDialogBounds(arg1) {
+  return window['go']['main']['App']['GetDialogBounds'](arg1);
+}
+
 export function OpenDatabase() {
   return window['go']['main']['App']['OpenDatabase']();
 }
 
 export function PickNewDatabasePath() {
   return window['go']['main']['App']['PickNewDatabasePath']();
+}
+
+export function SaveDialogBounds(arg1, arg2) {
+  return window['go']['main']['App']['SaveDialogBounds'](arg1, arg2);
 }
 
 export function SetLanguage(arg1) {

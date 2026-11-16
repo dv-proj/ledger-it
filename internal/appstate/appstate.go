@@ -37,6 +37,15 @@ type Window struct {
 	HasPosition bool `json:"has_position"`
 }
 
+// DialogBounds - положение и размер диалога.
+type DialogBounds struct {
+	X         int  `json:"x"`
+	Y         int  `json:"y"`
+	Width     int  `json:"width"`
+	Height    int  `json:"height"`
+	HasBounds bool `json:"has_bounds"`
+}
+
 // DefaultWindow - состояние окна по умолчанию.
 func DefaultWindow() Window {
 	return Window{Width: DefaultWidth, Height: DefaultHeight}
@@ -48,11 +57,14 @@ type State struct {
 	DBPath   database.Path        `json:"db_path"`
 	WAL      bool                 `json:"wal"`
 	Windows  map[WindowKey]Window `json:"windows"`
+	// Dialogs - положение и размер диалогов по их ключам.
+	Dialogs map[string]DialogBounds `json:"dialogs"`
 }
 
 // Default возвращает состояние по умолчанию; язык определяется по окружению.
 func Default() State {
-	return State{Language: i18n.Detect(os.Getenv), Windows: map[WindowKey]Window{}}
+	return State{Language: i18n.Detect(os.Getenv), Windows: map[WindowKey]Window{},
+		Dialogs: map[string]DialogBounds{}}
 }
 
 // Window возвращает состояние окна или значение по умолчанию.
@@ -70,6 +82,14 @@ func (s *State) normalise() {
 	}
 	if s.Windows == nil {
 		s.Windows = map[WindowKey]Window{}
+	}
+	if s.Dialogs == nil {
+		s.Dialogs = map[string]DialogBounds{}
+	}
+	for k, b := range s.Dialogs {
+		if b.Width <= 0 || b.Height <= 0 {
+			delete(s.Dialogs, k)
+		}
 	}
 	for k, w := range s.Windows {
 		if w.Width < MinWidth || w.Height < MinHeight {

@@ -23,6 +23,127 @@ service DatabaseService {
   // UpdateSettings сохраняет изменяемые настройки открытой БД. Нарушения возвращаются в ответе,
   // при их наличии ничего не сохраняется.
   rpc UpdateSettings(UpdateSettingsRequest) returns (ValidationResult);
+  // ListDatabaseCurrencies возвращает справочник валют открытой БД (таблица currency), по коду.
+  rpc ListDatabaseCurrencies(ListDatabaseCurrenciesRequest) returns (ListCurrenciesResponse);
+}
+
+// CurrencyService - справочник валют открытой БД (таблица currency).
+service CurrencyService {
+  // ListCurrencyRows возвращает все валюты БД по коду с признаком использования.
+  rpc ListCurrencyRows(ListCurrencyRowsRequest) returns (ListCurrencyRowsResponse);
+  // CreateCurrency добавляет валюту. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateCurrency(Currency) returns (CurrencyResult);
+  // UpdateCurrency изменяет валюту с кодом id. symbol и name меняются всегда; id и denom - только
+  // у валюты, на которую нет ссылок из других таблиц БД (иначе нарушение "error.currency_used").
+  rpc UpdateCurrency(UpdateCurrencyRequest) returns (CurrencyResult);
+  // DeleteCurrency удаляет валюту; если на нее есть ссылки (внешние ключи), возвращается нарушение
+  // "error.currency_used" в поле "id", ничего не удаляется. Неизвестный id - ошибка.
+  rpc DeleteCurrency(DeleteCurrencyRequest) returns (DeleteCurrencyResponse);
+}
+
+message ListCurrencyRowsRequest {}
+
+// CurrencyRow - валюта БД и признак того, что на нее ссылаются другие таблицы.
+message CurrencyRow {
+  Currency currency = 1;
+  // true, если есть хотя бы одна ссылка (settings, ledger_table, exchange_rates, ...).
+  bool used = 2;
+}
+
+message ListCurrencyRowsResponse {
+  repeated CurrencyRow currencies = 1;
+}
+
+message UpdateCurrencyRequest {
+  // Текущий код изменяемой валюты.
+  string id = 1;
+  // Новые значения (в том числе новый код).
+  Currency currency = 2;
+}
+
+// CurrencyResult - итог создания/изменения валюты. Поля нарушений: "id", "symbol", "name", "denom";
+// ключи - как в диалоге создания БД (dialog.create_db.error.*) плюс "error.currency_used" с параметром
+// {tables} (список таблиц-ссылок через запятую).
+message CurrencyResult {
+  Currency currency = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteCurrencyRequest {
+  string id = 1;
+}
+
+message DeleteCurrencyResponse {
+  repeated Violation violations = 1;
+}
+
+// ExchangeRateService - курсы валют открытой БД (таблица exchange_rates).
+service ExchangeRateService {
+  // ListExchangeRates возвращает курсы по фильтру, по убыванию date_time, затем from_currency_id, to_currency_id.
+  rpc ListExchangeRates(ListExchangeRatesRequest) returns (ListExchangeRatesResponse);
+  // CreateExchangeRate добавляет курс. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateExchangeRate(ExchangeRateInput) returns (ExchangeRateResult);
+  // UpdateExchangeRate изменяет курс с заданным id (те же правила, что при создании).
+  rpc UpdateExchangeRate(UpdateExchangeRateRequest) returns (ExchangeRateResult);
+  // DeleteExchangeRate удаляет курс по id; неизвестный id - ошибка.
+  rpc DeleteExchangeRate(DeleteExchangeRateRequest) returns (DeleteExchangeRateResponse);
+}
+
+message DeleteExchangeRateRequest {
+  int64 id = 1;
+}
+
+message DeleteExchangeRateResponse {}
+
+message ListDatabaseCurrenciesRequest {}
+
+// ExchangeRate - курс: from_amount единиц валюты from_currency в обмен на to_amount единиц to_currency.
+// Суммы - в минимальных единицах валют (currency.denom), всегда > 0 и сокращены на общий делитель.
+// Код from_currency_id всегда меньше кода to_currency_id в алфавитном порядке.
+message ExchangeRate {
+  int64 id = 1;
+  // Дата и время в UTC, целое YYYYMMDDhhmmss.
+  int64 date_time = 2;
+  Currency from_currency = 3;
+  Currency to_currency = 4;
+  int64 from_amount = 5;
+  int64 to_amount = 6;
+}
+
+// ExchangeRateInput - значения курса при создании/изменении. Если from_currency_id больше to_currency_id,
+// сервер сам меняет валюты и суммы местами, затем сокращает суммы на общий делитель.
+message ExchangeRateInput {
+  int64 date_time = 1;
+  string from_currency_id = 2;
+  string to_currency_id = 3;
+  int64 from_amount = 4;
+  int64 to_amount = 5;
+}
+
+message UpdateExchangeRateRequest {
+  int64 id = 1;
+  ExchangeRateInput rate = 2;
+}
+
+// ExchangeRateResult - итог создания/изменения: сохраненный курс (в нормализованном виде) либо нарушения.
+// Поля нарушений: "date_time", "from_currency_id", "to_currency_id", "from_amount", "to_amount".
+message ExchangeRateResult {
+  ExchangeRate rate = 1;
+  repeated Violation violations = 2;
+}
+
+// ListExchangeRatesRequest - фильтр списка курсов; пустые значения - без ограничения.
+message ListExchangeRatesRequest {
+  // Нижняя граница date_time включительно (YYYYMMDDhhmmss), 0 - нет.
+  int64 date_from = 1;
+  // Верхняя граница date_time включительно (YYYYMMDDhhmmss), 0 - нет.
+  int64 date_to = 2;
+  // Курсы, в которых валюта участвует с любой стороны; пустая строка - любые.
+  string currency_id = 3;
+}
+
+message ListExchangeRatesResponse {
+  repeated ExchangeRate rates = 1;
 }
 
 // ReferenceService - встроенные справочные данные приложения (не из БД).

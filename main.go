@@ -49,6 +49,8 @@ func main() {
 	// Прикладной API: JSON-RPC 2.0 по POST /rpc через middleware файлового сервера Wails.
 	rpc := jsonrpc.NewServer(logger)
 	ledgerpb.RegisterDatabaseServiceServer(rpc, api.NewDatabaseService(sh))
+	ledgerpb.RegisterCurrencyServiceServer(rpc, api.NewCurrencyService(sh))
+	ledgerpb.RegisterExchangeRateServiceServer(rpc, api.NewExchangeRateService(sh))
 	ledgerpb.RegisterReferenceServiceServer(rpc, api.NewReferenceService())
 
 	win := state.Window(appstate.WindowMain)

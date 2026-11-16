@@ -25,6 +25,7 @@ func TestRoundTrip(t *testing.T) {
 		Language: "ru_RU",
 		DBPath:   "/x/a.ledgerit",
 		WAL:      true,
+		Dialogs:  map[string]DialogBounds{"rates": {X: 1, Y: 2, Width: 400, Height: 300, HasBounds: true}},
 		Windows:  map[WindowKey]Window{WindowMain: {X: 10, Y: 20, Width: 800, Height: 600, Maximised: true, HasPosition: true}},
 	}
 	if err := env.store.Save(want); err != nil {
@@ -33,6 +34,9 @@ func TestRoundTrip(t *testing.T) {
 	got, err := env.store.Load()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got.Dialogs["rates"] != want.Dialogs["rates"] {
+		t.Errorf("dialogs: got %+v want %+v", got.Dialogs, want.Dialogs)
 	}
 	if got.Language != want.Language || got.DBPath != want.DBPath || got.WAL != want.WAL || got.Windows[WindowMain] != want.Windows[WindowMain] {
 		t.Errorf("got %+v want %+v", got, want)
@@ -110,5 +114,29 @@ func TestSaveLeavesNoTempFiles(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Dir(env.path))
 	if err != nil || len(entries) != 1 || entries[0].Name() != "state.json" {
 		t.Errorf("entries = %v, err = %v", entries, err)
+	}
+}
+
+func TestDialogsNormalise(t *testing.T) {
+	env := newTestEnv(t)
+	if err := os.MkdirAll(filepath.Dir(env.path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	data := `{"language":"en_US","dialogs":{"ok":{"width":300,"height":200,"has_bounds":true},"zero":{"width":0,"height":200},"neg":{"width":300,"height":-1}}}`
+	if err := os.WriteFile(env.path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := env.store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Dialogs) != 1 || got.Dialogs["ok"].Width != 300 {
+		t.Errorf("dialogs = %+v", got.Dialogs)
+	}
+	if err = os.WriteFile(env.path, []byte(`{"language":"en_US"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = env.store.Load(); err != nil || got.Dialogs == nil {
+		t.Errorf("nil dialogs map: %+v, err = %v", got.Dialogs, err)
 	}
 }

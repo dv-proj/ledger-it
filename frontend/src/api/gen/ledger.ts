@@ -17,6 +17,112 @@ export const protobufFileName = "ledger.proto";
  * Имя метода JSON-RPC: "<пакет>.<сервис>.<метод>", например "ledger.DatabaseService.CreateDatabase".
  */
 
+export interface ListCurrencyRowsRequest {
+}
+
+/** CurrencyRow - валюта БД и признак того, что на нее ссылаются другие таблицы. */
+export interface CurrencyRow {
+  currency:
+    | Currency
+    | undefined;
+  /** true, если есть хотя бы одна ссылка (settings, ledger_table, exchange_rates, ...). */
+  used: boolean;
+}
+
+export interface ListCurrencyRowsResponse {
+  currencies: CurrencyRow[];
+}
+
+export interface UpdateCurrencyRequest {
+  /** Текущий код изменяемой валюты. */
+  id: string;
+  /** Новые значения (в том числе новый код). */
+  currency: Currency | undefined;
+}
+
+/**
+ * CurrencyResult - итог создания/изменения валюты. Поля нарушений: "id", "symbol", "name", "denom";
+ * ключи - как в диалоге создания БД (dialog.create_db.error.*) плюс "error.currency_used" с параметром
+ * {tables} (список таблиц-ссылок через запятую).
+ */
+export interface CurrencyResult {
+  currency: Currency | undefined;
+  violations: Violation[];
+}
+
+export interface DeleteCurrencyRequest {
+  id: string;
+}
+
+export interface DeleteCurrencyResponse {
+  violations: Violation[];
+}
+
+export interface DeleteExchangeRateRequest {
+  id: string;
+}
+
+export interface DeleteExchangeRateResponse {
+}
+
+export interface ListDatabaseCurrenciesRequest {
+}
+
+/**
+ * ExchangeRate - курс: from_amount единиц валюты from_currency в обмен на to_amount единиц to_currency.
+ * Суммы - в минимальных единицах валют (currency.denom), всегда > 0 и сокращены на общий делитель.
+ * Код from_currency_id всегда меньше кода to_currency_id в алфавитном порядке.
+ */
+export interface ExchangeRate {
+  id: string;
+  /** Дата и время в UTC, целое YYYYMMDDhhmmss. */
+  date_time: string;
+  from_currency: Currency | undefined;
+  to_currency: Currency | undefined;
+  from_amount: string;
+  to_amount: string;
+}
+
+/**
+ * ExchangeRateInput - значения курса при создании/изменении. Если from_currency_id больше to_currency_id,
+ * сервер сам меняет валюты и суммы местами, затем сокращает суммы на общий делитель.
+ */
+export interface ExchangeRateInput {
+  date_time: string;
+  from_currency_id: string;
+  to_currency_id: string;
+  from_amount: string;
+  to_amount: string;
+}
+
+export interface UpdateExchangeRateRequest {
+  id: string;
+  rate: ExchangeRateInput | undefined;
+}
+
+/**
+ * ExchangeRateResult - итог создания/изменения: сохраненный курс (в нормализованном виде) либо нарушения.
+ * Поля нарушений: "date_time", "from_currency_id", "to_currency_id", "from_amount", "to_amount".
+ */
+export interface ExchangeRateResult {
+  rate: ExchangeRate | undefined;
+  violations: Violation[];
+}
+
+/** ListExchangeRatesRequest - фильтр списка курсов; пустые значения - без ограничения. */
+export interface ListExchangeRatesRequest {
+  /** Нижняя граница date_time включительно (YYYYMMDDhhmmss), 0 - нет. */
+  date_from: string;
+  /** Верхняя граница date_time включительно (YYYYMMDDhhmmss), 0 - нет. */
+  date_to: string;
+  /** Курсы, в которых валюта участвует с любой стороны; пустая строка - любые. */
+  currency_id: string;
+}
+
+export interface ListExchangeRatesResponse {
+  rates: ExchangeRate[];
+}
+
 /** Currency - валюта. */
 export interface Currency {
   /** Код валюты, только заглавные латинские буквы и цифры, например "USD". */
@@ -124,6 +230,369 @@ export interface ListCurrenciesRequest {
 export interface ListCurrenciesResponse {
   currencies: Currency[];
 }
+
+export const ListCurrencyRowsRequest: MessageFns<ListCurrencyRowsRequest> = {
+  fromJSON(_: any): ListCurrencyRowsRequest {
+    return {};
+  },
+
+  toJSON(_: ListCurrencyRowsRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+};
+
+export const CurrencyRow: MessageFns<CurrencyRow> = {
+  fromJSON(object: any): CurrencyRow {
+    return {
+      currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
+      used: isSet(object.used) ? globalThis.Boolean(object.used) : false,
+    };
+  },
+
+  toJSON(message: CurrencyRow): unknown {
+    const obj: any = {};
+    if (message.currency !== undefined) {
+      obj.currency = Currency.toJSON(message.currency);
+    }
+    if (message.used !== false) {
+      obj.used = message.used;
+    }
+    return obj;
+  },
+};
+
+export const ListCurrencyRowsResponse: MessageFns<ListCurrencyRowsResponse> = {
+  fromJSON(object: any): ListCurrencyRowsResponse {
+    return {
+      currencies: globalThis.Array.isArray(object?.currencies)
+        ? object.currencies.map((e: any) => CurrencyRow.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListCurrencyRowsResponse): unknown {
+    const obj: any = {};
+    if (message.currencies?.length) {
+      obj.currencies = message.currencies.map((e) => CurrencyRow.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const UpdateCurrencyRequest: MessageFns<UpdateCurrencyRequest> = {
+  fromJSON(object: any): UpdateCurrencyRequest {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "",
+      currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
+    };
+  },
+
+  toJSON(message: UpdateCurrencyRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "") {
+      obj.id = message.id;
+    }
+    if (message.currency !== undefined) {
+      obj.currency = Currency.toJSON(message.currency);
+    }
+    return obj;
+  },
+};
+
+export const CurrencyResult: MessageFns<CurrencyResult> = {
+  fromJSON(object: any): CurrencyResult {
+    return {
+      currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: CurrencyResult): unknown {
+    const obj: any = {};
+    if (message.currency !== undefined) {
+      obj.currency = Currency.toJSON(message.currency);
+    }
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const DeleteCurrencyRequest: MessageFns<DeleteCurrencyRequest> = {
+  fromJSON(object: any): DeleteCurrencyRequest {
+    return { id: isSet(object.id) ? globalThis.String(object.id) : "" };
+  },
+
+  toJSON(message: DeleteCurrencyRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "") {
+      obj.id = message.id;
+    }
+    return obj;
+  },
+};
+
+export const DeleteCurrencyResponse: MessageFns<DeleteCurrencyResponse> = {
+  fromJSON(object: any): DeleteCurrencyResponse {
+    return {
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: DeleteCurrencyResponse): unknown {
+    const obj: any = {};
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const DeleteExchangeRateRequest: MessageFns<DeleteExchangeRateRequest> = {
+  fromJSON(object: any): DeleteExchangeRateRequest {
+    return { id: isSet(object.id) ? globalThis.String(object.id) : "0" };
+  },
+
+  toJSON(message: DeleteExchangeRateRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    return obj;
+  },
+};
+
+export const DeleteExchangeRateResponse: MessageFns<DeleteExchangeRateResponse> = {
+  fromJSON(_: any): DeleteExchangeRateResponse {
+    return {};
+  },
+
+  toJSON(_: DeleteExchangeRateResponse): unknown {
+    const obj: any = {};
+    return obj;
+  },
+};
+
+export const ListDatabaseCurrenciesRequest: MessageFns<ListDatabaseCurrenciesRequest> = {
+  fromJSON(_: any): ListDatabaseCurrenciesRequest {
+    return {};
+  },
+
+  toJSON(_: ListDatabaseCurrenciesRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+};
+
+export const ExchangeRate: MessageFns<ExchangeRate> = {
+  fromJSON(object: any): ExchangeRate {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      date_time: isSet(object.dateTime)
+        ? globalThis.String(object.dateTime)
+        : isSet(object.date_time)
+        ? globalThis.String(object.date_time)
+        : "0",
+      from_currency: isSet(object.fromCurrency)
+        ? Currency.fromJSON(object.fromCurrency)
+        : isSet(object.from_currency)
+        ? Currency.fromJSON(object.from_currency)
+        : undefined,
+      to_currency: isSet(object.toCurrency)
+        ? Currency.fromJSON(object.toCurrency)
+        : isSet(object.to_currency)
+        ? Currency.fromJSON(object.to_currency)
+        : undefined,
+      from_amount: isSet(object.fromAmount)
+        ? globalThis.String(object.fromAmount)
+        : isSet(object.from_amount)
+        ? globalThis.String(object.from_amount)
+        : "0",
+      to_amount: isSet(object.toAmount)
+        ? globalThis.String(object.toAmount)
+        : isSet(object.to_amount)
+        ? globalThis.String(object.to_amount)
+        : "0",
+    };
+  },
+
+  toJSON(message: ExchangeRate): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.date_time !== "0") {
+      obj.dateTime = message.date_time;
+    }
+    if (message.from_currency !== undefined) {
+      obj.fromCurrency = Currency.toJSON(message.from_currency);
+    }
+    if (message.to_currency !== undefined) {
+      obj.toCurrency = Currency.toJSON(message.to_currency);
+    }
+    if (message.from_amount !== "0") {
+      obj.fromAmount = message.from_amount;
+    }
+    if (message.to_amount !== "0") {
+      obj.toAmount = message.to_amount;
+    }
+    return obj;
+  },
+};
+
+export const ExchangeRateInput: MessageFns<ExchangeRateInput> = {
+  fromJSON(object: any): ExchangeRateInput {
+    return {
+      date_time: isSet(object.dateTime)
+        ? globalThis.String(object.dateTime)
+        : isSet(object.date_time)
+        ? globalThis.String(object.date_time)
+        : "0",
+      from_currency_id: isSet(object.fromCurrencyId)
+        ? globalThis.String(object.fromCurrencyId)
+        : isSet(object.from_currency_id)
+        ? globalThis.String(object.from_currency_id)
+        : "",
+      to_currency_id: isSet(object.toCurrencyId)
+        ? globalThis.String(object.toCurrencyId)
+        : isSet(object.to_currency_id)
+        ? globalThis.String(object.to_currency_id)
+        : "",
+      from_amount: isSet(object.fromAmount)
+        ? globalThis.String(object.fromAmount)
+        : isSet(object.from_amount)
+        ? globalThis.String(object.from_amount)
+        : "0",
+      to_amount: isSet(object.toAmount)
+        ? globalThis.String(object.toAmount)
+        : isSet(object.to_amount)
+        ? globalThis.String(object.to_amount)
+        : "0",
+    };
+  },
+
+  toJSON(message: ExchangeRateInput): unknown {
+    const obj: any = {};
+    if (message.date_time !== "0") {
+      obj.dateTime = message.date_time;
+    }
+    if (message.from_currency_id !== "") {
+      obj.fromCurrencyId = message.from_currency_id;
+    }
+    if (message.to_currency_id !== "") {
+      obj.toCurrencyId = message.to_currency_id;
+    }
+    if (message.from_amount !== "0") {
+      obj.fromAmount = message.from_amount;
+    }
+    if (message.to_amount !== "0") {
+      obj.toAmount = message.to_amount;
+    }
+    return obj;
+  },
+};
+
+export const UpdateExchangeRateRequest: MessageFns<UpdateExchangeRateRequest> = {
+  fromJSON(object: any): UpdateExchangeRateRequest {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      rate: isSet(object.rate) ? ExchangeRateInput.fromJSON(object.rate) : undefined,
+    };
+  },
+
+  toJSON(message: UpdateExchangeRateRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.rate !== undefined) {
+      obj.rate = ExchangeRateInput.toJSON(message.rate);
+    }
+    return obj;
+  },
+};
+
+export const ExchangeRateResult: MessageFns<ExchangeRateResult> = {
+  fromJSON(object: any): ExchangeRateResult {
+    return {
+      rate: isSet(object.rate) ? ExchangeRate.fromJSON(object.rate) : undefined,
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ExchangeRateResult): unknown {
+    const obj: any = {};
+    if (message.rate !== undefined) {
+      obj.rate = ExchangeRate.toJSON(message.rate);
+    }
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const ListExchangeRatesRequest: MessageFns<ListExchangeRatesRequest> = {
+  fromJSON(object: any): ListExchangeRatesRequest {
+    return {
+      date_from: isSet(object.dateFrom)
+        ? globalThis.String(object.dateFrom)
+        : isSet(object.date_from)
+        ? globalThis.String(object.date_from)
+        : "0",
+      date_to: isSet(object.dateTo)
+        ? globalThis.String(object.dateTo)
+        : isSet(object.date_to)
+        ? globalThis.String(object.date_to)
+        : "0",
+      currency_id: isSet(object.currencyId)
+        ? globalThis.String(object.currencyId)
+        : isSet(object.currency_id)
+        ? globalThis.String(object.currency_id)
+        : "",
+    };
+  },
+
+  toJSON(message: ListExchangeRatesRequest): unknown {
+    const obj: any = {};
+    if (message.date_from !== "0") {
+      obj.dateFrom = message.date_from;
+    }
+    if (message.date_to !== "0") {
+      obj.dateTo = message.date_to;
+    }
+    if (message.currency_id !== "") {
+      obj.currencyId = message.currency_id;
+    }
+    return obj;
+  },
+};
+
+export const ListExchangeRatesResponse: MessageFns<ListExchangeRatesResponse> = {
+  fromJSON(object: any): ListExchangeRatesResponse {
+    return {
+      rates: globalThis.Array.isArray(object?.rates)
+        ? object.rates.map((e: any) => ExchangeRate.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListExchangeRatesResponse): unknown {
+    const obj: any = {};
+    if (message.rates?.length) {
+      obj.rates = message.rates.map((e) => ExchangeRate.toJSON(e));
+    }
+    return obj;
+  },
+};
 
 export const Currency: MessageFns<Currency> = {
   fromJSON(object: any): Currency {
@@ -554,6 +1023,111 @@ export const DatabaseServiceDefinition = {
       requestType: UpdateSettingsRequest as typeof UpdateSettingsRequest,
       requestStream: false,
       responseType: ValidationResult as typeof ValidationResult,
+      responseStream: false,
+      options: {},
+    },
+    /** ListDatabaseCurrencies возвращает справочник валют открытой БД (таблица currency), по коду. */
+    listDatabaseCurrencies: {
+      name: "ListDatabaseCurrencies",
+      requestType: ListDatabaseCurrenciesRequest as typeof ListDatabaseCurrenciesRequest,
+      requestStream: false,
+      responseType: ListCurrenciesResponse as typeof ListCurrenciesResponse,
+      responseStream: false,
+      options: {},
+    },
+  },
+} as const;
+
+/** CurrencyService - справочник валют открытой БД (таблица currency). */
+export type CurrencyServiceDefinition = typeof CurrencyServiceDefinition;
+export const CurrencyServiceDefinition = {
+  name: "CurrencyService",
+  fullName: "ledger.CurrencyService",
+  methods: {
+    /** ListCurrencyRows возвращает все валюты БД по коду с признаком использования. */
+    listCurrencyRows: {
+      name: "ListCurrencyRows",
+      requestType: ListCurrencyRowsRequest as typeof ListCurrencyRowsRequest,
+      requestStream: false,
+      responseType: ListCurrencyRowsResponse as typeof ListCurrencyRowsResponse,
+      responseStream: false,
+      options: {},
+    },
+    /** CreateCurrency добавляет валюту. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется. */
+    createCurrency: {
+      name: "CreateCurrency",
+      requestType: Currency as typeof Currency,
+      requestStream: false,
+      responseType: CurrencyResult as typeof CurrencyResult,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * UpdateCurrency изменяет валюту с кодом id. symbol и name меняются всегда; id и denom - только
+     * у валюты, на которую нет ссылок из других таблиц БД (иначе нарушение "error.currency_used").
+     */
+    updateCurrency: {
+      name: "UpdateCurrency",
+      requestType: UpdateCurrencyRequest as typeof UpdateCurrencyRequest,
+      requestStream: false,
+      responseType: CurrencyResult as typeof CurrencyResult,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * DeleteCurrency удаляет валюту; если на нее есть ссылки (внешние ключи), возвращается нарушение
+     * "error.currency_used" в поле "id", ничего не удаляется. Неизвестный id - ошибка.
+     */
+    deleteCurrency: {
+      name: "DeleteCurrency",
+      requestType: DeleteCurrencyRequest as typeof DeleteCurrencyRequest,
+      requestStream: false,
+      responseType: DeleteCurrencyResponse as typeof DeleteCurrencyResponse,
+      responseStream: false,
+      options: {},
+    },
+  },
+} as const;
+
+/** ExchangeRateService - курсы валют открытой БД (таблица exchange_rates). */
+export type ExchangeRateServiceDefinition = typeof ExchangeRateServiceDefinition;
+export const ExchangeRateServiceDefinition = {
+  name: "ExchangeRateService",
+  fullName: "ledger.ExchangeRateService",
+  methods: {
+    /** ListExchangeRates возвращает курсы по фильтру, по убыванию date_time, затем from_currency_id, to_currency_id. */
+    listExchangeRates: {
+      name: "ListExchangeRates",
+      requestType: ListExchangeRatesRequest as typeof ListExchangeRatesRequest,
+      requestStream: false,
+      responseType: ListExchangeRatesResponse as typeof ListExchangeRatesResponse,
+      responseStream: false,
+      options: {},
+    },
+    /** CreateExchangeRate добавляет курс. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется. */
+    createExchangeRate: {
+      name: "CreateExchangeRate",
+      requestType: ExchangeRateInput as typeof ExchangeRateInput,
+      requestStream: false,
+      responseType: ExchangeRateResult as typeof ExchangeRateResult,
+      responseStream: false,
+      options: {},
+    },
+    /** UpdateExchangeRate изменяет курс с заданным id (те же правила, что при создании). */
+    updateExchangeRate: {
+      name: "UpdateExchangeRate",
+      requestType: UpdateExchangeRateRequest as typeof UpdateExchangeRateRequest,
+      requestStream: false,
+      responseType: ExchangeRateResult as typeof ExchangeRateResult,
+      responseStream: false,
+      options: {},
+    },
+    /** DeleteExchangeRate удаляет курс по id; неизвестный id - ошибка. */
+    deleteExchangeRate: {
+      name: "DeleteExchangeRate",
+      requestType: DeleteExchangeRateRequest as typeof DeleteExchangeRateRequest,
+      requestStream: false,
+      responseType: DeleteExchangeRateResponse as typeof DeleteExchangeRateResponse,
       responseStream: false,
       options: {},
     },

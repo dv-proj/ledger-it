@@ -15,17 +15,19 @@ const {
   currencies, busy, errors, generalError, tr,
 } = form
 const formId = useId()
+const okLabel = computed(() => `${tr('dialog.ok')} (Ctrl+Enter)`)
 const currencyOptions = computed(() => currencies.value.map((c) => ({value: c.id, label: c.name})))
 
 onMounted(form.loadCurrencies)
 
 async function onSubmit() {
+  if (busy.value) return
   if (await form.submit()) emit('close')
 }
 </script>
 
 <template>
-  <BaseDialog :title="tr('dialog.create_db.title')" @close="emit('close')">
+  <BaseDialog :title="tr('dialog.create_db.title')" submit-on-ctrl-enter @close="emit('close')" @submit="onSubmit">
     <form :id="formId" novalidate @submit.prevent="onSubmit">
       <FormField v-slot="f" :label="tr('dialog.create_db.field.title')" :error="errors.title">
         <input :id="f.id" v-model="title" type="text" :aria-invalid="f.invalid" :aria-describedby="f.describedBy">
@@ -62,7 +64,7 @@ async function onSubmit() {
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
     </form>
     <template #footer>
-      <button type="submit" class="btn" :form="formId" :disabled="busy">{{ tr('dialog.ok') }}</button>
+      <button type="submit" class="btn" :form="formId" :disabled="busy" :title="okLabel">{{ okLabel }}</button>
       <button type="button" class="btn" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
     </template>
   </BaseDialog>

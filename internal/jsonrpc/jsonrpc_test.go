@@ -36,6 +36,10 @@ func (f *fakeDatabase) UpdateSettings(context.Context, *ledgerpb.UpdateSettingsR
 	return &ledgerpb.ValidationResult{}, nil
 }
 
+func (f *fakeDatabase) ListDatabaseCurrencies(context.Context, *ledgerpb.ListDatabaseCurrenciesRequest) (*ledgerpb.ListCurrenciesResponse, error) {
+	return &ledgerpb.ListCurrenciesResponse{}, nil
+}
+
 func (f *fakeDatabase) CreateDatabase(_ context.Context, req *ledgerpb.CreateDatabaseRequest) (*ledgerpb.DatabaseInfo, error) {
 	f.got = req
 	if f.err != nil {

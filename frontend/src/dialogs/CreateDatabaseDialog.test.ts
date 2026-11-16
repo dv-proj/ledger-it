@@ -31,7 +31,7 @@ describe('CreateDatabaseDialog', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Язык базы данных')
     expect(wrapper.find('legend').text()).toBe('Валюта')
-    expect(wrapper.find('button[type="submit"]').text()).toBe('OK')
+    expect(wrapper.find('button[type="submit"]').text()).toBe('OK (Ctrl+Enter)')
     wrapper.unmount()
   })
 
@@ -64,6 +64,23 @@ describe('CreateDatabaseDialog', () => {
     expect(wrapper.find('[role="alert"]').text()).toBe('Enter a title.')
     await wrapper.findAll('footer button')[1]!.trigger('click')
     expect(wrapper.emitted('close')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('submits on Ctrl+Enter and Cmd+Enter, not on plain Enter, and not twice in a row', async () => {
+    const wrapper = mount(CreateDatabaseDialog, {attachTo: document.body})
+    await flushPromises()
+    const input = wrapper.find('input[type="text"]')
+    await input.trigger('keydown', {key: 'Enter'})
+    await flushPromises()
+    expect(databaseService.validateCreateDatabase).not.toHaveBeenCalled()
+    await input.trigger('keydown', {key: 'Enter', ctrlKey: true, repeat: true})
+    expect(databaseService.validateCreateDatabase).not.toHaveBeenCalled()
+    // запрос не завершён: повторное нажатие не должно запускать второй
+    vi.mocked(databaseService.validateCreateDatabase).mockReturnValue(new Promise(() => {}))
+    await input.trigger('keydown', {key: 'Enter', ctrlKey: true})
+    await input.trigger('keydown', {key: 'Enter', metaKey: true})
+    expect(databaseService.validateCreateDatabase).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
 })

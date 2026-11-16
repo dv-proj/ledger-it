@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {formatDate, formatDecimal, formatStamp, formatTime, parseStamp} from './datetime'
+import {formatDate, formatDecimal, formatStamp, formatTime, parseDate, parseDateTime, parseStamp, parseTime, toStamp} from './datetime'
 
 const moment = new Date(2026, 10, 5, 7, 8, 9)
 
@@ -104,5 +104,63 @@ describe('formatStamp', () => {
 
   it('returns an empty string for a bad stamp', () => {
     expect(formatStamp('0', 'YYYY', 'hh')).toBe('')
+  })
+})
+
+describe('parseDate', () => {
+  it.each([
+    ['2026-11-05', 'YYYY-MM-DD'],
+    ['05.11.2026', 'DD.MM.YYYY'],
+    ['11/05/2026', 'MM/DD/YYYY'],
+    ['5.11.2026', 'DD.MM.YYYY'],
+  ])('%s by %s is 5 November 2026', (text, format) => {
+    const date = parseDate(text, format)
+    expect([date?.getFullYear(), date?.getMonth(), date?.getDate()]).toEqual([2026, 10, 5])
+    expect([date?.getHours(), date?.getMinutes()]).toEqual([0, 0])
+  })
+
+  it('round-trips with formatDate', () => {
+    expect(formatDate(parseDate(' 05.11.2026 ', 'DD.MM.YYYY')!, 'DD.MM.YYYY')).toBe('05.11.2026')
+  })
+
+  it.each([
+    ['2026-02-30', 'YYYY-MM-DD'],
+    ['2026-13-01', 'YYYY-MM-DD'],
+    ['05.11.2026', 'YYYY-MM-DD'],
+    ['26-11-05', 'YYYY-MM-DD'],
+    ['2026-11-05x', 'YYYY-MM-DD'],
+    ['', 'YYYY-MM-DD'],
+    ['2026-11-05', ''],
+    ['2026-11-05', 'hh:mm'],
+  ])('rejects %j by %j', (text, format) => {
+    expect(parseDate(text, format)).toBeUndefined()
+  })
+})
+
+describe('parseTime', () => {
+  it('parses hours, minutes and optional seconds', () => {
+    expect(parseTime('07:08:09', 'hh:mm:ss')).toEqual({hours: 7, minutes: 8, seconds: 9})
+    expect(parseTime('7:08', 'hh:mm')).toEqual({hours: 7, minutes: 8, seconds: 0})
+  })
+
+  it.each([['24:00', 'hh:mm'], ['12:60', 'hh:mm'], ['12:00', 'hh:mm:ss'], ['', 'hh:mm'], ['12:00', 'YYYY']])('rejects %j by %j', (text, format) => {
+    expect(parseTime(text, format)).toBeUndefined()
+  })
+})
+
+describe('parseDateTime and toStamp', () => {
+  it('combines date and time into a local moment', () => {
+    const date = parseDateTime('05.11.2026', '07:08', 'DD.MM.YYYY', 'hh:mm')
+    expect(date).toEqual(new Date(2026, 10, 5, 7, 8, 0))
+  })
+
+  it('returns undefined when either part is invalid', () => {
+    expect(parseDateTime('x', '07:08', 'DD.MM.YYYY', 'hh:mm')).toBeUndefined()
+    expect(parseDateTime('05.11.2026', 'x', 'DD.MM.YYYY', 'hh:mm')).toBeUndefined()
+  })
+
+  it('toStamp is the inverse of parseStamp', () => {
+    expect(toStamp(new Date(Date.UTC(2026, 10, 5, 7, 8, 9)))).toBe('20261105070809')
+    expect(toStamp(parseStamp('20261231235959')!)).toBe('20261231235959')
   })
 })

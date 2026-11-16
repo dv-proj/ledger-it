@@ -15,6 +15,7 @@ const {
   createdAt, currencies, loaded, busy, errors, generalError, tr,
 } = form
 const formId = useId()
+const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
 const currencyOptions = computed(() => currencies.value.map((c) => ({value: c.id, label: c.name})))
 
 onMounted(async () => {
@@ -22,12 +23,13 @@ onMounted(async () => {
 })
 
 async function onSubmit() {
+  if (busy.value || !loaded.value) return
   if (await form.submit()) emit('close')
 }
 </script>
 
 <template>
-  <BaseDialog :title="tr('dialog.settings.title')" @close="emit('close')">
+  <BaseDialog :title="tr('dialog.settings.title')" resizable bounds-key="settings" submit-on-ctrl-enter @close="emit('close')" @submit="onSubmit">
     <form :id="formId" novalidate @submit.prevent="onSubmit">
       <template v-if="loaded">
         <FormField v-slot="f" :label="tr('settings.field.created_at')">
@@ -52,7 +54,7 @@ async function onSubmit() {
       </template>
     </form>
     <template #footer>
-      <button type="submit" class="btn" :form="formId" :disabled="busy || !loaded">{{ tr('dialog.save') }}</button>
+      <button type="submit" class="btn" :form="formId" :disabled="busy || !loaded" :title="saveLabel">{{ saveLabel }}</button>
       <button type="button" class="btn" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
     </template>
   </BaseDialog>

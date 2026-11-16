@@ -273,3 +273,26 @@ func TestFormatViolationsFields(t *testing.T) {
 		t.Errorf("valid formats: %+v", vs)
 	}
 }
+
+func TestCurrencyRefViolationsUseShortFieldNames(t *testing.T) {
+	vs := CurrencyRefViolations(Currency{ID: "bad", Symbol: " ", Name: "", Denom: 3})
+	var fields []string
+	for _, v := range vs {
+		fields = append(fields, v.Field)
+	}
+	want := []string{"id", "name", "symbol", "denom"}
+	if !slices.Equal(fields, want) {
+		t.Errorf("fields = %v, want %v", fields, want)
+	}
+	if vs := CurrencyRefViolations(Currency{ID: "XYZ", Name: "Coin", Denom: 100}); len(vs) != 0 {
+		t.Errorf("violations = %+v, want none", vs)
+	}
+}
+
+func TestCurrencyUsedViolation(t *testing.T) {
+	v := CurrencyUsed(FieldRefCurrencyDenom, "USD", []string{"ledger_table", "settings"})
+	if v.Field != "denom" || v.Key != "error.currency_used" || v.Params["tables"] != "ledger_table, settings" ||
+		!strings.Contains(v.Message, "USD") {
+		t.Errorf("violation = %+v", v)
+	}
+}

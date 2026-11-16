@@ -3,6 +3,7 @@ package shell
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -36,6 +37,15 @@ type db interface {
 	Settings(ctx context.Context) (database.Settings, error)
 	ValidateSettings(ctx context.Context, u database.SettingsUpdate) ([]ledger.Violation, error)
 	UpdateSettings(ctx context.Context, u database.SettingsUpdate) ([]ledger.Violation, error)
+	ListCurrencies(ctx context.Context) ([]ledger.Currency, error)
+	ListCurrencyRows(ctx context.Context) ([]ledger.CurrencyRow, error)
+	CreateCurrency(ctx context.Context, c ledger.Currency) (ledger.Currency, []ledger.Violation, error)
+	UpdateCurrency(ctx context.Context, id ledger.CurrencyID, c ledger.Currency) (ledger.Currency, []ledger.Violation, error)
+	DeleteCurrency(ctx context.Context, id ledger.CurrencyID) ([]ledger.Violation, error)
+	ListExchangeRates(ctx context.Context, f ledger.RateFilter) ([]ledger.ExchangeRate, error)
+	CreateExchangeRate(ctx context.Context, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error)
+	UpdateExchangeRate(ctx context.Context, id ledger.RateID, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error)
+	DeleteExchangeRate(ctx context.Context, id ledger.RateID) error
 }
 
 // Shell хранит состояние оболочки и сохраняет каждое изменение через Store.
@@ -177,6 +187,71 @@ func (s *Shell) UpdateSettings(ctx context.Context, u database.SettingsUpdate) (
 	return nil, nil
 }
 
+// ListCurrencies возвращает справочник валют открытой БД.
+func (s *Shell) ListCurrencies(ctx context.Context) ([]ledger.Currency, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListCurrencies(ctx)
+}
+
+// ListCurrencyRows возвращает валюты открытой БД с признаком использования.
+func (s *Shell) ListCurrencyRows(ctx context.Context) ([]ledger.CurrencyRow, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListCurrencyRows(ctx)
+}
+
+// CreateCurrency добавляет валюту; при нарушениях возвращает их, ничего не сохраняя.
+func (s *Shell) CreateCurrency(ctx context.Context, c ledger.Currency) (ledger.Currency, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateCurrency(ctx, c)
+}
+
+// UpdateCurrency изменяет валюту с кодом id; при нарушениях возвращает их, ничего не меняя.
+func (s *Shell) UpdateCurrency(ctx context.Context, id ledger.CurrencyID,
+	c ledger.Currency) (ledger.Currency, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateCurrency(ctx, id, c)
+}
+
+// DeleteCurrency удаляет валюту; если на нее есть ссылки, возвращает нарушение, ничего не удаляя.
+func (s *Shell) DeleteCurrency(ctx context.Context, id ledger.CurrencyID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteCurrency(ctx, id)
+}
+
+// ListExchangeRates возвращает курсы валют открытой БД по фильтру.
+func (s *Shell) ListExchangeRates(ctx context.Context, f ledger.RateFilter) ([]ledger.ExchangeRate, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListExchangeRates(ctx, f)
+}
+
+// CreateExchangeRate добавляет курс; при нарушениях возвращает их, ничего не сохраняя.
+func (s *Shell) CreateExchangeRate(ctx context.Context, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateExchangeRate(ctx, in)
+}
+
+// UpdateExchangeRate изменяет курс с заданным id; при нарушениях возвращает их, ничего не меняя.
+func (s *Shell) UpdateExchangeRate(ctx context.Context, id ledger.RateID,
+	in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateExchangeRate(ctx, id, in)
+}
+
+// DeleteExchangeRate удаляет курс с заданным id; неизвестный id - ошибка.
+func (s *Shell) DeleteExchangeRate(ctx context.Context, id ledger.RateID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteExchangeRate(ctx, id)
+}
+
 // CloseDatabase закрывает БД и забывает путь.
 func (s *Shell) CloseDatabase() error {
 	s.mu.Lock()
@@ -223,6 +298,44 @@ func (s *Shell) SaveWindow(key appstate.WindowKey, w appstate.Window) {
 	}
 	s.state.Windows[key] = w
 	s.persistLocked()
+}
+
+// DialogBounds возвращает сохраненные положение и размер диалога; HasBounds=false, если ничего не сохранено.
+func (s *Shell) DialogBounds(key string) appstate.DialogBounds {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if b, ok := s.state.Dialogs[key]; ok {
+		return b
+	}
+	return appstate.DialogBounds{}
+}
+
+// SaveDialogBounds запоминает положение и размер диалога между запусками. Пустой ключ и
+// неположительный размер - ошибка; при ошибке записи состояние в памяти откатывается.
+func (s *Shell) SaveDialogBounds(key string, b appstate.DialogBounds) error {
+	if key == "" {
+		return errors.New("dialog key is empty")
+	}
+	if b.Width <= 0 || b.Height <= 0 {
+		return fmt.Errorf("invalid dialog size %dx%d", b.Width, b.Height)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state.Dialogs == nil {
+		s.state.Dialogs = map[string]appstate.DialogBounds{}
+	}
+	prev, had := s.state.Dialogs[key]
+	b.HasBounds = true
+	s.state.Dialogs[key] = b
+	if err := s.store.Save(s.state); err != nil {
+		if had {
+			s.state.Dialogs[key] = prev
+		} else {
+			delete(s.state.Dialogs, key)
+		}
+		return fmt.Errorf("save dialog bounds: %w", err)
+	}
+	return nil
 }
 
 // persistLocked сохраняет состояние; ошибка только пишется в лог, действие пользователя

@@ -118,6 +118,16 @@ func (a *App) SetLanguage(lang string) error {
 	return a.shell.SetLanguage(i18n.Lang(lang))
 }
 
+// GetDialogBounds возвращает сохраненные положение и размер диалога; HasBounds=false, если ничего не сохранено.
+func (a *App) GetDialogBounds(key string) appstate.DialogBounds {
+	return a.shell.DialogBounds(key)
+}
+
+// SaveDialogBounds запоминает положение и размер диалога между запусками.
+func (a *App) SaveDialogBounds(key string, b appstate.DialogBounds) error {
+	return a.shell.SaveDialogBounds(key, b)
+}
+
 // dbFilter возвращает фильтр файлов БД для диалогов.
 func (a *App) dbFilter() []runtime.FileFilter {
 	return []runtime.FileFilter{{
