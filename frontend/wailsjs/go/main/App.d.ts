@@ -5,11 +5,15 @@ import {main} from '../models';
 
 export function CloseDatabase():Promise<void>;
 
+export function GetColumnWidths(arg1:string):Promise<Record<string, number>>;
+
 export function GetDialogBounds(arg1:string):Promise<appstate.DialogBounds>;
 
 export function OpenDatabase():Promise<string>;
 
 export function PickNewDatabasePath():Promise<string>;
+
+export function SaveColumnWidths(arg1:string,arg2:Record<string, number>):Promise<void>;
 
 export function SaveDialogBounds(arg1:string,arg2:appstate.DialogBounds):Promise<void>;
 

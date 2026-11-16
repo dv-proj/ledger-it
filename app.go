@@ -128,6 +128,16 @@ func (a *App) SaveDialogBounds(key string, b appstate.DialogBounds) error {
 	return a.shell.SaveDialogBounds(key, b)
 }
 
+// GetColumnWidths возвращает сохраненные ширины столбцов таблицы (px) по ключам столбцов.
+func (a *App) GetColumnWidths(table string) map[string]int {
+	return a.shell.ColumnWidths(table)
+}
+
+// SaveColumnWidths запоминает ширины столбцов таблицы между запусками.
+func (a *App) SaveColumnWidths(table string, widths map[string]int) error {
+	return a.shell.SaveColumnWidths(table, widths)
+}
+
 // dbFilter возвращает фильтр файлов БД для диалогов.
 func (a *App) dbFilter() []runtime.FileFilter {
 	return []runtime.FileFilter{{

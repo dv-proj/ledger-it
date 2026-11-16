@@ -4,6 +4,7 @@ import type {CurrencyRow} from '@/api/gen/ledger'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
+import {useColumnWidths} from '@/table/useColumnWidths'
 import CurrencyEditDialog from './CurrencyEditDialog.vue'
 import {useCurrencyList} from './currencyList'
 
@@ -16,6 +17,16 @@ const {rows, selectedId, selected, selectedRow} = list
 
 // Редактор открыт: null - закрыт, {row: undefined} - новая валюта
 const editor = ref<{ row?: CurrencyRow } | null>(null)
+
+// Столбцы таблицы: стабильные ключи для сохранения ширин
+const columns = [
+  {key: 'code', defaultWidth: 90, minWidth: 40},
+  {key: 'symbol', defaultWidth: 90, minWidth: 40},
+  {key: 'name', defaultWidth: 280, minWidth: 40},
+  {key: 'denom', defaultWidth: 110, minWidth: 40},
+  {key: 'used', defaultWidth: 80, minWidth: 40},
+]
+const {colStyle, tableStyle, resizerProps} = useColumnWidths('currencies', columns)
 
 const tableEl = ref<HTMLElement | null>(null)
 const focusTable = (): void => void nextTick(() => tableEl.value?.focus())
@@ -80,14 +91,17 @@ function onTableKeydown(e: KeyboardEvent): void {
               @close="emit('close')" @keydown="onKeydown">
     <div class="currencies">
       <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">
-        <table>
+        <table :style="tableStyle">
+          <colgroup>
+            <col v-for="c in columns" :key="c.key" :style="colStyle(c.key)">
+          </colgroup>
           <thead>
           <tr>
-            <th>{{ t('currencies.column.code') }}</th>
-            <th>{{ t('currencies.column.symbol') }}</th>
-            <th>{{ t('currencies.column.name') }}</th>
-            <th>{{ t('currencies.column.precision') }}</th>
-            <th class="mark">{{ t('currencies.column.used') }}</th>
+            <th class="resizable">{{ t('currencies.column.code') }}<span class="col-resizer" v-bind="resizerProps('code')"/></th>
+            <th class="resizable">{{ t('currencies.column.symbol') }}<span class="col-resizer" v-bind="resizerProps('symbol')"/></th>
+            <th class="resizable">{{ t('currencies.column.name') }}<span class="col-resizer" v-bind="resizerProps('name')"/></th>
+            <th class="resizable">{{ t('currencies.column.precision') }}<span class="col-resizer" v-bind="resizerProps('denom')"/></th>
+            <th class="resizable mark">{{ t('currencies.column.used') }}<span class="col-resizer" v-bind="resizerProps('used')"/></th>
           </tr>
           </thead>
           <tbody>
@@ -118,9 +132,8 @@ function onTableKeydown(e: KeyboardEvent): void {
 
 <style scoped>
 .currencies { flex: 1; min-height: 200px; display: flex; flex-direction: column; }
-.table-wrap { flex: 1; min-height: 80px; overflow: auto; border: 1px solid var(--border); }
-table { width: 100%; border-collapse: collapse; }
-th, td { padding: 3px 8px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); }
+table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
+th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .mark { text-align: center; }
 tbody tr { cursor: default; }

@@ -6,6 +6,7 @@ import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
+import {useColumnWidths} from '@/table/useColumnWidths'
 import RateEditDialog from './RateEditDialog.vue'
 import {useRatesList} from './ratesList'
 
@@ -21,6 +22,17 @@ const {filter, rows, currencies, selectedId, selected, dateFromInvalid, dateToIn
 const editor = ref<{ rate?: ExchangeRate } | null>(null)
 const currencyOptions = computed(() => currencies.value.map((c) => ({value: c.id, label: c.name})))
 const dateHint = computed(() => t('rates.filter.date_invalid', {format: shell.dateFormat.value}))
+
+// Столбцы таблицы: стабильные ключи для сохранения ширин
+const columns = [
+  {key: 'date_time', defaultWidth: 160, minWidth: 40},
+  {key: 'from', defaultWidth: 180, minWidth: 40},
+  {key: 'to', defaultWidth: 180, minWidth: 40},
+  {key: 'from_amount', defaultWidth: 120, minWidth: 40},
+  {key: 'to_amount', defaultWidth: 120, minWidth: 40},
+  {key: 'text', defaultWidth: 240, minWidth: 40},
+]
+const {colStyle, tableStyle, resizerProps} = useColumnWidths('rates', columns)
 
 const tableEl = ref<HTMLElement | null>(null)
 const focusTable = (): void => void nextTick(() => tableEl.value?.focus())
@@ -103,15 +115,18 @@ function onTableKeydown(e: KeyboardEvent): void {
       <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>
 
       <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">
-        <table>
+        <table :style="tableStyle">
+          <colgroup>
+            <col v-for="c in columns" :key="c.key" :style="colStyle(c.key)">
+          </colgroup>
           <thead>
           <tr>
-            <th>{{ t('rates.column.date_time') }}</th>
-            <th>{{ t('rates.column.from_currency') }}</th>
-            <th>{{ t('rates.column.to_currency') }}</th>
-            <th class="num">{{ t('rates.column.from_amount') }}</th>
-            <th class="num">{{ t('rates.column.to_amount') }}</th>
-            <th>{{ t('rates.column.rate') }}</th>
+            <th class="resizable">{{ t('rates.column.date_time') }}<span class="col-resizer" v-bind="resizerProps('date_time')"/></th>
+            <th class="resizable">{{ t('rates.column.from_currency') }}<span class="col-resizer" v-bind="resizerProps('from')"/></th>
+            <th class="resizable">{{ t('rates.column.to_currency') }}<span class="col-resizer" v-bind="resizerProps('to')"/></th>
+            <th class="resizable num">{{ t('rates.column.from_amount') }}<span class="col-resizer" v-bind="resizerProps('from_amount')"/></th>
+            <th class="resizable num">{{ t('rates.column.to_amount') }}<span class="col-resizer" v-bind="resizerProps('to_amount')"/></th>
+            <th class="resizable">{{ t('rates.column.rate') }}<span class="col-resizer" v-bind="resizerProps('text')"/></th>
           </tr>
           </thead>
           <tbody>
@@ -147,9 +162,8 @@ function onTableKeydown(e: KeyboardEvent): void {
 .filter label { display: flex; flex-direction: column; gap: 2px; }
 .filter input.invalid { border-color: var(--danger); }
 .filter-error { margin: 0 0 6px; font-size: 12px; color: var(--danger); }
-.table-wrap { flex: 1; min-height: 80px; overflow: auto; border: 1px solid var(--border); }
-table { width: 100%; border-collapse: collapse; }
-th, td { padding: 3px 8px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); }
+table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
+th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 tbody tr { cursor: default; }

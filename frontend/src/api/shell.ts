@@ -1,9 +1,11 @@
 // Единственный модуль, импортирующий wailsjs: типизированный слой над бэкендом
 import {
   CloseDatabase,
+  GetColumnWidths,
   GetDialogBounds,
   OpenDatabase,
   PickNewDatabasePath,
+  SaveColumnWidths,
   SaveDialogBounds,
   SetLanguage,
   SetWAL,
@@ -43,5 +45,23 @@ export async function saveDialogBounds(key: string, r: Rect): Promise<void> {
     await SaveDialogBounds(key, appstate.DialogBounds.createFrom({...r, has_bounds: true}))
   } catch {
     // не критично: в следующий раз диалог откроется в прежнем месте
+  }
+}
+
+// Ширины столбцов таблицы - необязательная настройка: без привязки или при сбое возвращается пусто (ширины по умолчанию)
+export async function getColumnWidths(table: string): Promise<Record<string, number>> {
+  try {
+    return (await GetColumnWidths(table)) ?? {}
+  } catch {
+    return {}
+  }
+}
+
+// Отправляются только положительные целые; ошибка сохранения не мешает работе
+export async function saveColumnWidths(table: string, widths: Record<string, number>): Promise<void> {
+  try {
+    await SaveColumnWidths(table, widths)
+  } catch {
+    // не критично: в следующий раз будут прежние ширины
   }
 }

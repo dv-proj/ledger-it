@@ -3,6 +3,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest'
 import type {ExchangeRate} from '@/api/gen/ledger'
 import {databaseService, exchangeRateService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
+import {saveColumnWidths} from '@/api/shell'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import RatesDialog from './RatesDialog.vue'
@@ -177,5 +178,21 @@ describe('RatesDialog', () => {
       expect(useDialogs().confirm.value).toBeNull()
       w.unmount()
     })
+  })
+
+  it('renders a colgroup with resizer handles and a drag changes the column width', async () => {
+    const w = await mountDialog()
+    const cols = w.findAll('colgroup col')
+    expect(cols).toHaveLength(w.findAll('th').length)
+    expect(w.findAll('th .col-resizer')).toHaveLength(cols.length)
+    const before = parseInt((cols[0]!.element as HTMLElement).style.width)
+    const handle = w.findAll('th .col-resizer')[0]!
+    await handle.trigger('pointerdown', {clientX: 100, button: 0})
+    window.dispatchEvent(Object.assign(new Event('pointermove'), {clientX: 160}))
+    window.dispatchEvent(new Event('pointerup'))
+    await flushPromises()
+    expect(parseInt((w.findAll('colgroup col')[0]!.element as HTMLElement).style.width)).toBe(before + 60)
+    expect(saveColumnWidths).toHaveBeenCalledTimes(1)
+    w.unmount()
   })
 })

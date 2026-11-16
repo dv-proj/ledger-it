@@ -253,6 +253,44 @@ func TestDialogBounds(t *testing.T) {
 	}
 }
 
+func TestColumnWidths(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if got := env.shell.ColumnWidths("t"); got == nil || len(got) != 0 {
+		t.Errorf("want empty map, got %#v", got)
+	}
+	in := map[string]int{"a": 100, "b": 50}
+	if err := env.shell.SaveColumnWidths("t", in); err != nil {
+		t.Fatal(err)
+	}
+	in["a"] = 1 // изменение исходной карты не должно влиять на состояние
+	got := env.shell.ColumnWidths("t")
+	if got["a"] != 100 || got["b"] != 50 {
+		t.Errorf("got %+v", got)
+	}
+	got["a"] = 7 // и копия тоже
+	if env.shell.ColumnWidths("t")["a"] != 100 {
+		t.Error("returned map must be a copy")
+	}
+	if p := env.reload().Columns["t"]; p["a"] != 100 || p["b"] != 50 {
+		t.Errorf("persisted %+v", p)
+	}
+	if err := env.shell.SaveColumnWidths("", in); err == nil {
+		t.Error("empty table key must fail")
+	}
+	if err := env.shell.SaveColumnWidths("t", map[string]int{"a": 0}); err == nil {
+		t.Error("zero width must fail")
+	}
+	if env.shell.ColumnWidths("t")["a"] != 100 {
+		t.Error("failed save must not change state")
+	}
+	if err := env.shell.SaveColumnWidths("t", map[string]int{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := env.reload().Columns["t"]; ok || len(env.shell.ColumnWidths("t")) != 0 {
+		t.Error("empty widths must remove the entry")
+	}
+}
+
 // failingDB - БД, у которой Open и SetWAL всегда завершаются ошибкой.
 type failingDB struct{ *database.Service }
 

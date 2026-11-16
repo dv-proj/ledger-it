@@ -338,6 +338,55 @@ func (s *Shell) SaveDialogBounds(key string, b appstate.DialogBounds) error {
 	return nil
 }
 
+// ColumnWidths возвращает копию сохраненных ширин столбцов таблицы; пустая карта, если ничего нет.
+func (s *Shell) ColumnWidths(table string) map[string]int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]int, len(s.state.Columns[table]))
+	for k, w := range s.state.Columns[table] {
+		out[k] = w
+	}
+	return out
+}
+
+// SaveColumnWidths запоминает ширины столбцов таблицы между запусками. Пустой ключ таблицы и
+// неположительная ширина - ошибка; пустая карта удаляет запись; при ошибке записи
+// состояние в памяти откатывается.
+func (s *Shell) SaveColumnWidths(table string, widths map[string]int) error {
+	if table == "" {
+		return errors.New("table key is empty")
+	}
+	for c, w := range widths {
+		if w <= 0 {
+			return fmt.Errorf("invalid width %d of column %q", w, c)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state.Columns == nil {
+		s.state.Columns = map[string]map[string]int{}
+	}
+	prev, had := s.state.Columns[table]
+	if len(widths) == 0 {
+		delete(s.state.Columns, table)
+	} else {
+		cp := make(map[string]int, len(widths))
+		for k, w := range widths {
+			cp[k] = w
+		}
+		s.state.Columns[table] = cp
+	}
+	if err := s.store.Save(s.state); err != nil {
+		if had {
+			s.state.Columns[table] = prev
+		} else {
+			delete(s.state.Columns, table)
+		}
+		return fmt.Errorf("save column widths: %w", err)
+	}
+	return nil
+}
+
 // persistLocked сохраняет состояние; ошибка только пишется в лог, действие пользователя
 // в текущем сеансе остается в силе.
 func (s *Shell) persistLocked() {

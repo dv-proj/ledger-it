@@ -73,3 +73,20 @@ input[type='text'], select {
 }
 
 .btn:disabled { color: var(--text-disabled); }
+
+/* Ручка изменения ширины столбца: правый край ячейки заголовка (см. table/useColumnWidths.ts) */
+th.resizable { position: sticky; }
+.col-resizer { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; touch-action: none; user-select: none; }
+.col-resizer:hover { background: var(--hover); }
+/* Видимый разделитель столбцов: 1px по правому краю ячейки, не влияет на размеры (абсолютное позиционирование, хит-зона та же) */
+.col-resizer::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 1px; background: var(--border); pointer-events: none; }
+.col-resizer:hover::after, .col-resizer:active::after { width: 2px; background: var(--accent); }
+
+/* Контейнер таблицы: вертикальная полоса прокрутки всегда видна и занимает собственное место справа от таблицы
+   (классическая, не оверлейная: ::-webkit-scrollbar отключает оверлей в WebKitGTK), поэтому ручка последнего столбца не перекрывается */
+.table-wrap { flex: 1; min-height: 80px; overflow-x: auto; overflow-y: scroll; border: 1px solid var(--border); scrollbar-gutter: stable; }
+.table-wrap::-webkit-scrollbar { width: 14px; height: 14px; background: var(--chrome-bg); }
+.table-wrap::-webkit-scrollbar-track { background: var(--chrome-bg); border-left: 1px solid var(--border); }
+.table-wrap::-webkit-scrollbar-thumb { background: var(--text-disabled); border: 3px solid var(--chrome-bg); border-radius: 7px; min-height: 30px; }
+.table-wrap::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+.table-wrap::-webkit-scrollbar-corner { background: var(--chrome-bg); }

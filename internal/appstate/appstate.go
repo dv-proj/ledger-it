@@ -59,12 +59,14 @@ type State struct {
 	Windows  map[WindowKey]Window `json:"windows"`
 	// Dialogs - положение и размер диалогов по их ключам.
 	Dialogs map[string]DialogBounds `json:"dialogs"`
+	// Columns - ширины столбцов таблиц в px: ключ таблицы -> ключ столбца -> ширина.
+	Columns map[string]map[string]int `json:"columns"`
 }
 
 // Default возвращает состояние по умолчанию; язык определяется по окружению.
 func Default() State {
 	return State{Language: i18n.Detect(os.Getenv), Windows: map[WindowKey]Window{},
-		Dialogs: map[string]DialogBounds{}}
+		Dialogs: map[string]DialogBounds{}, Columns: map[string]map[string]int{}}
 }
 
 // Window возвращает состояние окна или значение по умолчанию.
@@ -89,6 +91,19 @@ func (s *State) normalise() {
 	for k, b := range s.Dialogs {
 		if b.Width <= 0 || b.Height <= 0 {
 			delete(s.Dialogs, k)
+		}
+	}
+	if s.Columns == nil {
+		s.Columns = map[string]map[string]int{}
+	}
+	for t, cols := range s.Columns {
+		for c, w := range cols {
+			if w <= 0 {
+				delete(cols, c)
+			}
+		}
+		if len(cols) == 0 {
+			delete(s.Columns, t)
 		}
 	}
 	for k, w := range s.Windows {
