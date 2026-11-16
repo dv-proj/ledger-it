@@ -75,6 +75,27 @@ func RegisterDatabaseServiceServer(r jsonrpc.Registrar, srv DatabaseServiceServe
 	})
 }
 
+// Имена методов JSON-RPC сервиса AccountService.
+const (
+	AccountServiceListAccountsMethod = "ledger.AccountService.ListAccounts"
+)
+
+// AccountServiceServer - серверная часть сервиса AccountService.
+type AccountServiceServer interface {
+	ListAccounts(ctx context.Context, req *ListAccountsRequest) (*ListAccountsResponse, error)
+}
+
+// RegisterAccountServiceServer регистрирует методы сервиса в JSON-RPC сервере.
+func RegisterAccountServiceServer(r jsonrpc.Registrar, srv AccountServiceServer) {
+	r.Register(AccountServiceListAccountsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListAccountsRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListAccounts(ctx, req)
+	})
+}
+
 // Имена методов JSON-RPC сервиса CurrencyService.
 const (
 	CurrencyServiceListCurrencyRowsMethod = "ledger.CurrencyService.ListCurrencyRows"

@@ -30,8 +30,8 @@ func TestMigration5UpgradeFromVersion4(t *testing.T) {
 	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := env.queryInt("PRAGMA user_version"); got != 6 {
-		t.Errorf("user_version = %d, want 6", got)
+	if got := env.queryInt("PRAGMA user_version"); got != 7 {
+		t.Errorf("user_version = %d, want 7", got)
 	}
 	st, err := env.svc.Settings(env.ctx)
 	if err != nil {
@@ -69,7 +69,7 @@ func TestUpdateSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fullCodes := env.queryStr("SELECT group_concat(full_code) FROM ledger_table")
+	fullCodes := env.queryStr("SELECT group_concat(full_code) FROM ledger_accounts")
 	u.Title, u.DefaultCurrency, u.Language = "Work", "EUR", "ru_RU"
 	u.CodeSeparator, u.DateFormat, u.TimeFormat, u.DecimalSeparator = "/", "DD.MM.YYYY", "hh:mm", ","
 	vs, err := env.svc.UpdateSettings(env.ctx, u)
@@ -88,7 +88,7 @@ func TestUpdateSettings(t *testing.T) {
 	if env.queryInt("SELECT count(*) FROM settings") != 1 || env.queryInt("SELECT id FROM settings") != 1 {
 		t.Error("the settings row must stay single with id = 1")
 	}
-	if got := env.queryStr("SELECT group_concat(full_code) FROM ledger_table"); got != fullCodes {
+	if got := env.queryStr("SELECT group_concat(full_code) FROM ledger_accounts"); got != fullCodes {
 		t.Errorf("full codes changed: %q, want %q", got, fullCodes)
 	}
 }
@@ -160,7 +160,7 @@ func TestUpdateSettingsViolations(t *testing.T) {
 func TestUpdateSettingsKeepsSameSeparator(t *testing.T) {
 	// Неизменный разделитель не проверяется на конфликт с кодами: старые данные не блокируют сохранение остальных полей.
 	env, u := settingsEnv(t)
-	if err := env.exec("UPDATE ledger_table SET code = 'a:b' WHERE lft = 1"); err != nil {
+	if err := env.exec("UPDATE ledger_accounts SET code = 'a:b' WHERE lft = 1"); err != nil {
 		t.Fatal(err)
 	}
 	u.Title = "Renamed"

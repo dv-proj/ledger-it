@@ -17,6 +17,50 @@ export const protobufFileName = "ledger.proto";
  * Имя метода JSON-RPC: "<пакет>.<сервис>.<метод>", например "ledger.DatabaseService.CreateDatabase".
  */
 
+export interface ListAccountsRequest {
+}
+
+/** CurrencyPair - пара валют, для которой нет курса пересчета. */
+export interface CurrencyPair {
+  from_currency_id: string;
+  to_currency_id: string;
+}
+
+/** Account - счет главной книги. */
+export interface Account {
+  id: string;
+  /** Глубина вложенности: 0 у счетов верхнего уровня. */
+  level: number;
+  /** true, если у счета есть субсчета. */
+  has_children: boolean;
+  /** id родительского счета; 0 - счет верхнего уровня. */
+  parent_id: string;
+  /** Сегмент кода счета. */
+  code: string;
+  name: string;
+  kind_id: string;
+  /** Название вида счета на языке БД. */
+  kind_name: string;
+  currency:
+    | Currency
+    | undefined;
+  /** Остаток самого счета в минимальных единицах его валюты. */
+  balance: string;
+  /**
+   * Остаток счета и всех субсчетов в валюте счета, минимальные единицы. Сумма считается по валютам,
+   * каждая группа пересчитывается один раз по последнему курсу пары (в любом направлении) с date_time
+   * не позже текущего момента UTC, округление до целого от нуля при .5. Не имеет смысла, если
+   * missing_rates не пуст.
+   */
+  total_balance: string;
+  /** Пары валют субсчетов с ненулевым остатком, для которых нет курса пересчета; пусто - итог корректен. */
+  missing_rates: CurrencyPair[];
+}
+
+export interface ListAccountsResponse {
+  accounts: Account[];
+}
+
 export interface ListCurrencyRowsRequest {
 }
 
@@ -25,7 +69,7 @@ export interface CurrencyRow {
   currency:
     | Currency
     | undefined;
-  /** true, если есть хотя бы одна ссылка (settings, ledger_table, exchange_rates, ...). */
+  /** true, если есть хотя бы одна ссылка (settings, ledger_accounts, exchange_rates, ...). */
   used: boolean;
 }
 
@@ -230,6 +274,145 @@ export interface ListCurrenciesRequest {
 export interface ListCurrenciesResponse {
   currencies: Currency[];
 }
+
+export const ListAccountsRequest: MessageFns<ListAccountsRequest> = {
+  fromJSON(_: any): ListAccountsRequest {
+    return {};
+  },
+
+  toJSON(_: ListAccountsRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+};
+
+export const CurrencyPair: MessageFns<CurrencyPair> = {
+  fromJSON(object: any): CurrencyPair {
+    return {
+      from_currency_id: isSet(object.fromCurrencyId)
+        ? globalThis.String(object.fromCurrencyId)
+        : isSet(object.from_currency_id)
+        ? globalThis.String(object.from_currency_id)
+        : "",
+      to_currency_id: isSet(object.toCurrencyId)
+        ? globalThis.String(object.toCurrencyId)
+        : isSet(object.to_currency_id)
+        ? globalThis.String(object.to_currency_id)
+        : "",
+    };
+  },
+
+  toJSON(message: CurrencyPair): unknown {
+    const obj: any = {};
+    if (message.from_currency_id !== "") {
+      obj.fromCurrencyId = message.from_currency_id;
+    }
+    if (message.to_currency_id !== "") {
+      obj.toCurrencyId = message.to_currency_id;
+    }
+    return obj;
+  },
+};
+
+export const Account: MessageFns<Account> = {
+  fromJSON(object: any): Account {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      level: isSet(object.level) ? globalThis.Number(object.level) : 0,
+      has_children: isSet(object.hasChildren)
+        ? globalThis.Boolean(object.hasChildren)
+        : isSet(object.has_children)
+        ? globalThis.Boolean(object.has_children)
+        : false,
+      parent_id: isSet(object.parentId)
+        ? globalThis.String(object.parentId)
+        : isSet(object.parent_id)
+        ? globalThis.String(object.parent_id)
+        : "0",
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      kind_id: isSet(object.kindId)
+        ? globalThis.String(object.kindId)
+        : isSet(object.kind_id)
+        ? globalThis.String(object.kind_id)
+        : "",
+      kind_name: isSet(object.kindName)
+        ? globalThis.String(object.kindName)
+        : isSet(object.kind_name)
+        ? globalThis.String(object.kind_name)
+        : "",
+      currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
+      balance: isSet(object.balance) ? globalThis.String(object.balance) : "0",
+      total_balance: isSet(object.totalBalance)
+        ? globalThis.String(object.totalBalance)
+        : isSet(object.total_balance)
+        ? globalThis.String(object.total_balance)
+        : "0",
+      missing_rates: globalThis.Array.isArray(object?.missingRates)
+        ? object.missingRates.map((e: any) => CurrencyPair.fromJSON(e))
+        : globalThis.Array.isArray(object?.missing_rates)
+        ? object.missing_rates.map((e: any) => CurrencyPair.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: Account): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.level !== 0) {
+      obj.level = Math.round(message.level);
+    }
+    if (message.has_children !== false) {
+      obj.hasChildren = message.has_children;
+    }
+    if (message.parent_id !== "0") {
+      obj.parentId = message.parent_id;
+    }
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.kind_id !== "") {
+      obj.kindId = message.kind_id;
+    }
+    if (message.kind_name !== "") {
+      obj.kindName = message.kind_name;
+    }
+    if (message.currency !== undefined) {
+      obj.currency = Currency.toJSON(message.currency);
+    }
+    if (message.balance !== "0") {
+      obj.balance = message.balance;
+    }
+    if (message.total_balance !== "0") {
+      obj.totalBalance = message.total_balance;
+    }
+    if (message.missing_rates?.length) {
+      obj.missingRates = message.missing_rates.map((e) => CurrencyPair.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const ListAccountsResponse: MessageFns<ListAccountsResponse> = {
+  fromJSON(object: any): ListAccountsResponse {
+    return {
+      accounts: globalThis.Array.isArray(object?.accounts) ? object.accounts.map((e: any) => Account.fromJSON(e)) : [],
+    };
+  },
+
+  toJSON(message: ListAccountsResponse): unknown {
+    const obj: any = {};
+    if (message.accounts?.length) {
+      obj.accounts = message.accounts.map((e) => Account.toJSON(e));
+    }
+    return obj;
+  },
+};
 
 export const ListCurrencyRowsRequest: MessageFns<ListCurrencyRowsRequest> = {
   fromJSON(_: any): ListCurrencyRowsRequest {
@@ -1032,6 +1215,24 @@ export const DatabaseServiceDefinition = {
       requestType: ListDatabaseCurrenciesRequest as typeof ListDatabaseCurrenciesRequest,
       requestStream: false,
       responseType: ListCurrenciesResponse as typeof ListCurrenciesResponse,
+      responseStream: false,
+      options: {},
+    },
+  },
+} as const;
+
+/** AccountService - счета главной книги открытой БД (таблица ledger_accounts). */
+export type AccountServiceDefinition = typeof AccountServiceDefinition;
+export const AccountServiceDefinition = {
+  name: "AccountService",
+  fullName: "ledger.AccountService",
+  methods: {
+    /** ListAccounts возвращает все счета в порядке обхода дерева (по lft) с остатками и итогами по субсчетам. */
+    listAccounts: {
+      name: "ListAccounts",
+      requestType: ListAccountsRequest as typeof ListAccountsRequest,
+      requestStream: false,
+      responseType: ListAccountsResponse as typeof ListAccountsResponse,
       responseStream: false,
       options: {},
     },

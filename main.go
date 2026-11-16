@@ -51,6 +51,7 @@ func main() {
 	ledgerpb.RegisterDatabaseServiceServer(rpc, api.NewDatabaseService(sh))
 	ledgerpb.RegisterCurrencyServiceServer(rpc, api.NewCurrencyService(sh))
 	ledgerpb.RegisterExchangeRateServiceServer(rpc, api.NewExchangeRateService(sh))
+	ledgerpb.RegisterAccountServiceServer(rpc, api.NewAccountService(sh))
 	ledgerpb.RegisterReferenceServiceServer(rpc, api.NewReferenceService())
 
 	win := state.Window(appstate.WindowMain)

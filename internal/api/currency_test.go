@@ -100,7 +100,7 @@ func TestCreateAndUpdateCurrency(t *testing.T) {
 }
 
 func TestCurrencyViolationsInResult(t *testing.T) {
-	vs := []ledger.Violation{ledger.CurrencyUsed("id", "XYZ", []string{"ledger_table", "settings"})}
+	vs := []ledger.Violation{ledger.CurrencyUsed("id", "XYZ", []string{"ledger_accounts", "settings"})}
 	for _, method := range []string{ledgerpb.CurrencyServiceCreateCurrencyMethod, ledgerpb.CurrencyServiceUpdateCurrencyMethod} {
 		t.Run(method, func(t *testing.T) {
 			env := newCurrencyEnv(t)
@@ -114,7 +114,7 @@ func TestCurrencyViolationsInResult(t *testing.T) {
 			got := parseCurrencyResult(t, env.call(method, params))
 			if got.Currency != nil || len(got.Violations) != 1 || got.Violations[0].Field != "id" ||
 				got.Violations[0].Key != "error.currency_used" ||
-				!reflect.DeepEqual(got.Violations[0].Params, map[string]string{"tables": "ledger_table, settings"}) {
+				!reflect.DeepEqual(got.Violations[0].Params, map[string]string{"tables": "ledger_accounts, settings"}) {
 				t.Errorf("result = %+v", got)
 			}
 		})

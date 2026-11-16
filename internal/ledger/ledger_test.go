@@ -290,8 +290,8 @@ func TestCurrencyRefViolationsUseShortFieldNames(t *testing.T) {
 }
 
 func TestCurrencyUsedViolation(t *testing.T) {
-	v := CurrencyUsed(FieldRefCurrencyDenom, "USD", []string{"ledger_table", "settings"})
-	if v.Field != "denom" || v.Key != "error.currency_used" || v.Params["tables"] != "ledger_table, settings" ||
+	v := CurrencyUsed(FieldRefCurrencyDenom, "USD", []string{"ledger_accounts", "settings"})
+	if v.Field != "denom" || v.Key != "error.currency_used" || v.Params["tables"] != "ledger_accounts, settings" ||
 		!strings.Contains(v.Message, "USD") {
 		t.Errorf("violation = %+v", v)
 	}

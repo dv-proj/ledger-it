@@ -152,7 +152,7 @@ func TestOpenNewerVersion(t *testing.T) {
 	if verr.DBVersion != newer || verr.AppVersion != newer-3 {
 		t.Errorf("versions = %+v", verr)
 	}
-	if want := "database schema version 9 is newer than supported version 6: update the application"; verr.Error() != want {
+	if want := "database schema version 10 is newer than supported version 7: update the application"; verr.Error() != want {
 		t.Errorf("message = %q", verr.Error())
 	}
 	if !bytes.Equal(before, readFile(t, string(path))) {
@@ -178,12 +178,12 @@ func TestOpenUpgradesOlderVersion(t *testing.T) {
 	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"currency", "settings", "ledger_kind", "ledger_table"} {
+	for _, table := range []string{"currency", "settings", "ledger_kind", "ledger_accounts"} {
 		if env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table) != 1 {
 			t.Errorf("table %s is missing after the upgrade", table)
 		}
 	}
-	if got := env.queryInt("PRAGMA user_version"); got != 6 {
+	if got := env.queryInt("PRAGMA user_version"); got != 7 {
 		t.Errorf("user_version = %d", got)
 	}
 }
@@ -197,7 +197,7 @@ func TestOpenEmptyFileBecomesDatabase(t *testing.T) {
 	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if env.queryInt("PRAGMA application_id") != ApplicationID || env.queryInt("PRAGMA user_version") != 6 {
+	if env.queryInt("PRAGMA application_id") != ApplicationID || env.queryInt("PRAGMA user_version") != 7 {
 		t.Error("the empty file was not initialised")
 	}
 }
@@ -216,14 +216,14 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	if err = migrate(env.ctx, db, p); err != nil {
 		t.Fatal(err)
 	}
-	if got := queryInt(t, db, "PRAGMA user_version"); got != 6 {
+	if got := queryInt(t, db, "PRAGMA user_version"); got != 7 {
 		t.Errorf("user_version = %d", got)
 	}
 	if got := queryInt(t, db, "PRAGMA application_id"); got != ApplicationID {
 		t.Errorf("application_id = %d", got)
 	}
 	strict := queryInt(t, db, "SELECT count(*) FROM pragma_table_list WHERE schema = 'main' AND strict = 1 "+
-		"AND name IN ('currency', 'settings', 'ledger_kind', 'ledger_table', 'exchange_rates')")
+		"AND name IN ('currency', 'settings', 'ledger_kind', 'ledger_accounts', 'exchange_rates')")
 	if strict != 5 {
 		t.Errorf("strict tables = %d, want 5", strict)
 	}

@@ -50,7 +50,7 @@ func TestConstraints(t *testing.T) {
 		{"account unknown currency", strings.Replace(accountInsert("z", 100, 101, 0, "z"), "'USD'", "'QQQ'", 1), nil, "FOREIGN KEY"},
 		{"account valid insert", accountInsert("z", 100, 101, 0, "z"), nil, ""},
 		{"referenced currency cannot be deleted from accounts", "DELETE FROM currency WHERE id = 'USD'", nil, "FOREIGN KEY"},
-		{"balance can change", "UPDATE ledger_table SET balance = 1050 WHERE full_code = '1'", nil, ""},
+		{"balance can change", "UPDATE ledger_accounts SET balance = 1050 WHERE full_code = '1'", nil, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -71,7 +71,7 @@ func TestConstraints(t *testing.T) {
 
 // accountInsert возвращает запрос добавления счета.
 func accountInsert(code string, lft, rgt, level int, fullCode string) string {
-	return "INSERT INTO ledger_table (lft, rgt, level, code, full_code, name, currency_id, ledger_kind_id) VALUES (" +
+	return "INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, ledger_kind_id) VALUES (" +
 		itoa(int64(lft)) + ", " + itoa(int64(rgt)) + ", " + itoa(int64(level)) + ", '" + code + "', '" + fullCode +
 		"', 'n', 'USD', 'assets')"
 }

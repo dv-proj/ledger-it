@@ -27,6 +27,51 @@ service DatabaseService {
   rpc ListDatabaseCurrencies(ListDatabaseCurrenciesRequest) returns (ListCurrenciesResponse);
 }
 
+// AccountService - счета главной книги открытой БД (таблица ledger_accounts).
+service AccountService {
+  // ListAccounts возвращает все счета в порядке обхода дерева (по lft) с остатками и итогами по субсчетам.
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse);
+}
+
+message ListAccountsRequest {}
+
+// CurrencyPair - пара валют, для которой нет курса пересчета.
+message CurrencyPair {
+  string from_currency_id = 1;
+  string to_currency_id = 2;
+}
+
+// Account - счет главной книги.
+message Account {
+  int64 id = 1;
+  // Глубина вложенности: 0 у счетов верхнего уровня.
+  int32 level = 2;
+  // true, если у счета есть субсчета.
+  bool has_children = 3;
+  // id родительского счета; 0 - счет верхнего уровня.
+  int64 parent_id = 4;
+  // Сегмент кода счета.
+  string code = 5;
+  string name = 6;
+  string kind_id = 7;
+  // Название вида счета на языке БД.
+  string kind_name = 8;
+  Currency currency = 9;
+  // Остаток самого счета в минимальных единицах его валюты.
+  int64 balance = 10;
+  // Остаток счета и всех субсчетов в валюте счета, минимальные единицы. Сумма считается по валютам,
+  // каждая группа пересчитывается один раз по последнему курсу пары (в любом направлении) с date_time
+  // не позже текущего момента UTC, округление до целого от нуля при .5. Не имеет смысла, если
+  // missing_rates не пуст.
+  int64 total_balance = 11;
+  // Пары валют субсчетов с ненулевым остатком, для которых нет курса пересчета; пусто - итог корректен.
+  repeated CurrencyPair missing_rates = 12;
+}
+
+message ListAccountsResponse {
+  repeated Account accounts = 1;
+}
+
 // CurrencyService - справочник валют открытой БД (таблица currency).
 service CurrencyService {
   // ListCurrencyRows возвращает все валюты БД по коду с признаком использования.
@@ -46,7 +91,7 @@ message ListCurrencyRowsRequest {}
 // CurrencyRow - валюта БД и признак того, что на нее ссылаются другие таблицы.
 message CurrencyRow {
   Currency currency = 1;
-  // true, если есть хотя бы одна ссылка (settings, ledger_table, exchange_rates, ...).
+  // true, если есть хотя бы одна ссылка (settings, ledger_accounts, exchange_rates, ...).
   bool used = 2;
 }
 

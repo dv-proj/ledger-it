@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {useI18n} from '@/i18n'
+import StartPanel from './StartPanel.vue'
 import {type Tab, useTabs} from './store'
 
 const {t} = useI18n()
@@ -10,6 +11,8 @@ const titleOf = (tab: Tab) => (tab.titleKey ? t(tab.titleKey) : (tab.title ?? ta
 
 <template>
   <section class="tab-panel">
+    <StartPanel v-if="tabs.length === 0"/>
+    <template v-else>
     <div class="strip" role="tablist">
       <div v-for="tab in tabs" :key="tab.id" class="tab" :class="{active: tab.id === activeId}">
         <button
@@ -35,6 +38,7 @@ const titleOf = (tab: Tab) => (tab.titleKey ? t(tab.titleKey) : (tab.title ?? ta
     <div v-if="active" :id="`tabpanel-${active.id}`" class="content" role="tabpanel" :aria-labelledby="`tab-${active.id}`">
       <component :is="active.component" :key="active.id" v-bind="active.props"/>
     </div>
+    </template>
   </section>
 </template>
 
@@ -46,5 +50,5 @@ const titleOf = (tab: Tab) => (tab.titleKey ? t(tab.titleKey) : (tab.title ?? ta
 .tab-title, .tab-close { border: 0; background: none; color: inherit; font: inherit; padding: 5px 10px; }
 .tab-close { padding: 2px 6px; margin-right: 4px; border-radius: 3px; }
 .tab-close:hover { background: var(--hover); }
-.content { flex: 1; overflow: auto; background: var(--content-bg); user-select: text; cursor: auto; }
+.content { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; background: var(--content-bg); user-select: text; cursor: auto; }
 </style>

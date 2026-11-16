@@ -46,6 +46,7 @@ type db interface {
 	CreateExchangeRate(ctx context.Context, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error)
 	UpdateExchangeRate(ctx context.Context, id ledger.RateID, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error)
 	DeleteExchangeRate(ctx context.Context, id ledger.RateID) error
+	ListAccounts(ctx context.Context) ([]ledger.Account, error)
 }
 
 // Shell хранит состояние оболочки и сохраняет каждое изменение через Store.
@@ -250,6 +251,13 @@ func (s *Shell) DeleteExchangeRate(ctx context.Context, id ledger.RateID) error 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.DeleteExchangeRate(ctx, id)
+}
+
+// ListAccounts возвращает счета открытой БД в порядке обхода дерева с остатками и итогами.
+func (s *Shell) ListAccounts(ctx context.Context) ([]ledger.Account, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListAccounts(ctx)
 }
 
 // CloseDatabase закрывает БД и забывает путь.

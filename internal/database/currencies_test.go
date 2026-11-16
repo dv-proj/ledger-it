@@ -49,9 +49,9 @@ func TestCurrencyRefsAreFoundDynamically(t *testing.T) {
 		got[r.table] = r.columns
 	}
 	want := map[string][]string{
-		"exchange_rates": {"from_currency_id", "to_currency_id"},
-		"ledger_table":   {"currency_id"},
-		"settings":       {"default_currency_id"},
+		"exchange_rates":  {"from_currency_id", "to_currency_id"},
+		"ledger_accounts": {"currency_id"},
+		"settings":        {"default_currency_id"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("refs = %v, want %v", got, want)
@@ -100,7 +100,7 @@ func TestListCurrencyRowsUsedFlags(t *testing.T) {
 		t.Errorf("after rate: used = %v, want [EUR USD]", used)
 	}
 	// Счет в другой валюте.
-	if err = env.exec(`UPDATE ledger_table SET currency_id = 'GBP' WHERE id = (SELECT min(id) FROM ledger_table)`); err != nil {
+	if err = env.exec(`UPDATE ledger_accounts SET currency_id = 'GBP' WHERE id = (SELECT min(id) FROM ledger_accounts)`); err != nil {
 		t.Fatal(err)
 	}
 	if used := env.usedFlags(); !reflect.DeepEqual(used, []string{"EUR", "GBP", "USD"}) {
@@ -214,7 +214,7 @@ func TestUpdateCurrencyLockedWhenUsed(t *testing.T) {
 		wantTables string
 	}{
 		{"id of default currency", "USD", ledger.Currency{ID: "USX", Symbol: "$", Name: "US Dollar", Denom: 100},
-			[][2]string{{"id", "error.currency_used"}}, "exchange_rates, ledger_table, settings"},
+			[][2]string{{"id", "error.currency_used"}}, "exchange_rates, ledger_accounts, settings"},
 		{"denom of rate currency", "EUR", ledger.Currency{ID: "EUR", Symbol: "€", Name: "Euro", Denom: 1000},
 			[][2]string{{"denom", "error.currency_used"}}, "exchange_rates"},
 		{"id and denom", "EUR", ledger.Currency{ID: "EUX", Symbol: "€", Name: "Euro", Denom: 1000},
@@ -313,7 +313,7 @@ func TestDeleteCurrency(t *testing.T) {
 	}
 
 	env.mustCreate(rateInput(20260101000000))
-	for id, tables := range map[ledger.CurrencyID]string{"USD": "exchange_rates, ledger_table, settings", "EUR": "exchange_rates"} {
+	for id, tables := range map[ledger.CurrencyID]string{"USD": "exchange_rates, ledger_accounts, settings", "EUR": "exchange_rates"} {
 		vs, err = env.svc.DeleteCurrency(env.ctx, id)
 		if err != nil || len(vs) != 1 || vs[0].Field != "id" || vs[0].Key != "error.currency_used" || vs[0].Params["tables"] != tables {
 			t.Errorf("%s: violations = %+v, err = %v, want tables %q", id, vs, err, tables)

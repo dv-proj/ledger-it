@@ -431,3 +431,18 @@ func TestCurrenciesThroughShell(t *testing.T) {
 		t.Errorf("rows: %d, err = %v", len(rows), err)
 	}
 }
+
+func TestListAccountsThroughShell(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if _, err := env.shell.ListAccounts(env.ctx); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("accounts without database: err = %v", err)
+	}
+	env.createDB("Accounts")
+	list, err := env.shell.ListAccounts(env.ctx)
+	if err != nil || len(list) == 0 {
+		t.Fatalf("accounts = %d, err = %v", len(list), err)
+	}
+	if list[0].ParentID != 0 || list[0].Currency.ID == "" {
+		t.Errorf("first account = %+v", list[0])
+	}
+}

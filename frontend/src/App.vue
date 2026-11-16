@@ -7,11 +7,13 @@ import {useI18n} from '@/i18n'
 import MenuBar from '@/menu/MenuBar.vue'
 import {useMainMenu} from '@/menu/mainMenu'
 import {useShell} from '@/shell/store'
+import {useDatabaseTabs} from '@/tabs/databaseTabs'
 import TabPanel from '@/tabs/TabPanel.vue'
 
 const {t} = useI18n()
 const menu = useMainMenu()
 const shell = useShell()
+useDatabaseTabs()
 
 onMounted(() => shell.init())
 </script>
