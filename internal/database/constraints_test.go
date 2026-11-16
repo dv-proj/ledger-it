@@ -25,11 +25,16 @@ func TestConstraints(t *testing.T) {
 		{"currency duplicate name", "INSERT INTO currency (id, name) VALUES ('AAA', 'US Dollar')", nil, "UNIQUE"},
 		{"currency denom zero", "INSERT INTO currency (id, name, denom) VALUES ('AAA', 'a', 0)", nil, "CHECK"},
 		{"currency default denom", "INSERT INTO currency (id, name) VALUES ('AAA', 'a')", nil, ""},
-		{"settings id must be 1", `INSERT INTO settings (id, created_at, title, default_currency_id, language, separator)
-			VALUES (2, 20260101000000, 't', 'USD', 'en_US', ':')`, nil, "CHECK"},
-		{"settings separator tilde", "UPDATE settings SET separator = '~'", nil, "CHECK"},
-		{"settings separator two chars", "UPDATE settings SET separator = '::'", nil, "CHECK"},
-		{"settings separator can change", "UPDATE settings SET separator = '/'", nil, ""},
+		{"settings id must be 1", `INSERT INTO settings (id, created_at, title, default_currency_id, language, code_separator, date_format, time_format, decimal_separator)
+			VALUES (2, 20260101000000, 't', 'USD', 'en_US', ':', 'YYYY-MM-DD', 'hh:mm:ss', '.')`, nil, "CHECK"},
+		{"settings code separator tilde", "UPDATE settings SET code_separator = '~'", nil, "CHECK"},
+		{"settings code separator two chars", "UPDATE settings SET code_separator = '::'", nil, "CHECK"},
+		{"settings code separator can change", "UPDATE settings SET code_separator = '/'", nil, ""},
+		{"settings date format empty", "UPDATE settings SET date_format = ''", nil, "CHECK"},
+		{"settings time format empty", "UPDATE settings SET time_format = ''", nil, "CHECK"},
+		{"settings decimal separator empty", "UPDATE settings SET decimal_separator = ''", nil, "CHECK"},
+		{"settings decimal separator two chars", "UPDATE settings SET decimal_separator = '..'", nil, "CHECK"},
+		{"settings decimal separator can change", "UPDATE settings SET decimal_separator = ','", nil, ""},
 		{"settings title empty", "UPDATE settings SET title = ''", nil, "CHECK"},
 		{"settings language empty", "UPDATE settings SET language = ''", nil, "CHECK"},
 		{"settings unknown currency", "UPDATE settings SET default_currency_id = 'QQQ'", nil, "FOREIGN KEY"},
@@ -45,7 +50,7 @@ func TestConstraints(t *testing.T) {
 		{"account unknown currency", strings.Replace(accountInsert("z", 100, 101, 0, "z"), "'USD'", "'QQQ'", 1), nil, "FOREIGN KEY"},
 		{"account valid insert", accountInsert("z", 100, 101, 0, "z"), nil, ""},
 		{"referenced currency cannot be deleted from accounts", "DELETE FROM currency WHERE id = 'USD'", nil, "FOREIGN KEY"},
-		{"balance can change", "UPDATE ledger_table SET balance = 1050 WHERE full_code = '1'", nil, ""},
+		{"balance can change", "UPDATE ledger_accounts SET balance = 1050 WHERE full_code = '1'", nil, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -66,7 +71,7 @@ func TestConstraints(t *testing.T) {
 
 // accountInsert возвращает запрос добавления счета.
 func accountInsert(code string, lft, rgt, level int, fullCode string) string {
-	return "INSERT INTO ledger_table (lft, rgt, level, code, full_code, name, currency_id, ledger_kind_id) VALUES (" +
+	return "INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, ledger_kind_id) VALUES (" +
 		itoa(int64(lft)) + ", " + itoa(int64(rgt)) + ", " + itoa(int64(level)) + ", '" + code + "', '" + fullCode +
 		"', 'n', 'USD', 'assets')"
 }

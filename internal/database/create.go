@@ -125,9 +125,11 @@ func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []led
 		return err
 	}
 	if _, err = tx.ExecContext(ctx,
-		`INSERT INTO settings (id, created_at, title, default_currency_id, language, separator)
-		 VALUES (1, ?, ?, ?, ?, ?)`,
-		FormatDateTime(now()), params.Title, string(params.Currency.ID), string(params.Language), params.Separator); err != nil {
+		`INSERT INTO settings (id, created_at, title, default_currency_id, language,
+		 code_separator, date_format, time_format, decimal_separator)
+		 VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		FormatDateTime(now()), params.Title, string(params.Currency.ID), string(params.Language),
+		params.CodeSeparator, params.DateFormat, params.TimeFormat, params.DecimalSeparator); err != nil {
 		return fmt.Errorf("seed settings: %w", err)
 	}
 	for _, k := range ledger.Kinds() {
@@ -147,12 +149,8 @@ func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []led
 
 func seedCurrencies(ctx context.Context, tx *sql.Tx, currencies []ledger.Currency) error {
 	for _, c := range currencies {
-		var symbol any // пустое обозначение хранится как NULL
-		if c.Symbol != "" {
-			symbol = c.Symbol
-		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO currency (id, symbol, name, denom) VALUES (?, ?, ?, ?)`,
-			string(c.ID), symbol, c.Name, int64(c.Denom)); err != nil {
+			string(c.ID), symbolArg(c.Symbol), c.Name, int64(c.Denom)); err != nil {
 			return fmt.Errorf("seed currency %s: %w", c.ID, err)
 		}
 	}
@@ -162,7 +160,7 @@ func seedCurrencies(ctx context.Context, tx *sql.Tx, currencies []ledger.Currenc
 func seedAccounts(ctx context.Context, tx *sql.Tx, accounts []accountRow, currency ledger.CurrencyID) error {
 	for _, a := range accounts {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO ledger_table (lft, rgt, level, code, full_code, name, currency_id, balance, ledger_kind_id)
+			`INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, balance, ledger_kind_id)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
 			a.Lft, a.Rgt, a.Level, string(a.Code), a.FullCode, a.Name, string(currency), string(a.Kind)); err != nil {
 			return fmt.Errorf("seed account %q: %w", a.FullCode, err)

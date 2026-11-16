@@ -29,7 +29,7 @@ func (*ReferenceService) ListCurrencies(_ context.Context, req *ledgerpb.ListCur
 	list := ledger.ISOCurrencies(lang)
 	res := &ledgerpb.ListCurrenciesResponse{Currencies: make([]*ledgerpb.Currency, len(list))}
 	for i, c := range list {
-		res.Currencies[i] = &ledgerpb.Currency{Id: string(c.ID), Symbol: c.Symbol, Name: c.Name, Denom: denomToProto(c.Denom)}
+		res.Currencies[i] = currencyToProto(c)
 	}
 	return res, nil
 }

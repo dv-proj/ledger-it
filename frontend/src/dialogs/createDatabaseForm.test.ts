@@ -9,7 +9,7 @@ import {useDialogs} from './store'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
-  databaseService: {createDatabase: vi.fn(), validateCreateDatabase: vi.fn()},
+  databaseService: {createDatabase: vi.fn(), validateCreateDatabase: vi.fn(), getSettings: vi.fn()},
   referenceService: {listCurrencies: vi.fn()},
 }))
 
@@ -52,7 +52,9 @@ describe('create database form', () => {
     expect(form.symbol.value).toBe('$')
     expect(form.name.value).toBe('US Dollar')
     expect(form.denom.value).toBe(100)
-    expect(form.separator.value).toBe(':')
+    expect(form.codeSeparator.value).toBe(':')
+    expect([form.dateFormat.value, form.timeFormat.value, form.decimalSeparator.value])
+      .toEqual(['YYYY-MM-DD', 'hh:mm:ss', '.'])
   })
 
   it('upper-cases the code and autofills on a known code', async () => {
@@ -123,7 +125,8 @@ describe('create database form', () => {
       expect(validate).toHaveBeenCalledWith({
         path: '', title: 'Home', language: 'en_US',
         currency: {id: 'USD', symbol: '$', name: 'US Dollar', denom: 100},
-        separator: ':', test_data: false,
+        code_separator: ':', test_data: false,
+        date_format: 'YYYY-MM-DD', time_format: 'hh:mm:ss', decimal_separator: '.',
       })
     })
 
@@ -153,9 +156,9 @@ describe('create database form', () => {
 
     it('falls back to the message for an untranslated key', async () => {
       const form = await makeForm()
-      validate.mockResolvedValue({violations: [viol('separator', 'no.such.key', {}, 'Bad separator')]})
+      validate.mockResolvedValue({violations: [viol('code_separator', 'no.such.key', {}, 'Bad separator')]})
       await form.submit()
-      expect(form.errors.value.separator).toBe('Bad separator')
+      expect(form.errors.value.codeSeparator).toBe('Bad separator')
     })
 
     it('shows a violation of an unknown field in the general line', async () => {
@@ -170,13 +173,32 @@ describe('create database form', () => {
       const form = await makeForm()
       validate.mockResolvedValue({violations: [
         viol('title', 'dialog.create_db.error.title_required'),
-        viol('separator', 'dialog.create_db.error.separator_invalid'),
+        viol('code_separator', 'dialog.create_db.error.separator_invalid'),
         viol('currency.id', 'dialog.create_db.error.code_invalid'),
       ]})
       await form.submit()
       form.title.value = 'Home'
       form.code.value = 'abc'
-      expect(Object.keys(form.errors.value)).toEqual(['separator'])
+      expect(Object.keys(form.errors.value)).toEqual(['codeSeparator'])
+    })
+
+    it('sends edited formats and maps their violations to the fields', async () => {
+      const form = await makeForm()
+      form.dateFormat.value = 'DD.MM.YYYY'
+      form.timeFormat.value = 'hh:mm'
+      form.decimalSeparator.value = ','
+      validate.mockResolvedValue({violations: [
+        viol('date_format', 'error.date_format_invalid'),
+        viol('time_format', 'error.time_format_invalid'),
+        viol('decimal_separator', 'error.decimal_separator_invalid'),
+      ]})
+      expect(await form.submit()).toBe(false)
+      expect(validate).toHaveBeenCalledWith(expect.objectContaining({
+        date_format: 'DD.MM.YYYY', time_format: 'hh:mm', decimal_separator: ',',
+      }))
+      expect(Object.keys(form.errors.value).sort()).toEqual(['dateFormat', 'decimalSeparator', 'timeFormat'])
+      form.dateFormat.value = 'YYYY'
+      expect(form.errors.value.dateFormat).toBeUndefined()
     })
 
     it('validate RPC failure shows the error dialog', async () => {
@@ -206,13 +228,17 @@ describe('create database form', () => {
       pick.mockResolvedValue('/tmp/h.ledgerit')
       create.mockResolvedValue({path: '/tmp/h.ledgerit', title: 'Home'})
       vi.mocked(api.shellState).mockResolvedValue({wal: true} as api.ShellStateDto)
+      vi.mocked(databaseService.getSettings).mockResolvedValue(
+        {created_at: '0', title: 'Home', default_currency_id: 'USD', language: 'en_US', code_separator: ':',
+          date_format: 'YYYY-MM-DD', time_format: 'hh:mm:ss', decimal_separator: '.'})
       expect(await form.submit()).toBe(true)
       expect(validate.mock.invocationCallOrder[0]).toBeLessThan(pick.mock.invocationCallOrder[0]!)
       expect(pick.mock.invocationCallOrder[0]).toBeLessThan(create.mock.invocationCallOrder[0]!)
       expect(create).toHaveBeenCalledWith({
         path: '/tmp/h.ledgerit', title: 'Home', language: 'en_US',
         currency: {id: 'USD', symbol: '$', name: 'US Dollar', denom: 100},
-        separator: ':', test_data: true,
+        code_separator: ':', test_data: true,
+        date_format: 'YYYY-MM-DD', time_format: 'hh:mm:ss', decimal_separator: '.',
       })
       const shell = useShell()
       expect(shell.dbPath.value).toBe('/tmp/h.ledgerit')

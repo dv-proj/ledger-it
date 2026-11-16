@@ -48,6 +48,11 @@ export function useMainMenu() {
         fromCommand(cmd['app.exit']),
       ],
     },
+    {
+      id: 'references',
+      label: t('menu.references'),
+      children: [fromCommand(cmd['currencies.open']), fromCommand(cmd['rates.open'])],
+    },
     fromCommand(cmd['app.about']),
   ])
 }

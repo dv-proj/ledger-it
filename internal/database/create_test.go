@@ -22,10 +22,10 @@ func countAccounts(chart []ledger.ChartAccount) int {
 	return n
 }
 
-// assertNestedSet проверяет инварианты вложенных множеств по таблице ledger_table.
+// assertNestedSet проверяет инварианты вложенных множеств по таблице ledger_accounts.
 func assertNestedSet(t *testing.T, env *testEnv) {
 	t.Helper()
-	rows, err := env.svc.DB().QueryContext(env.ctx, `SELECT lft, rgt, level, full_code FROM ledger_table ORDER BY lft`)
+	rows, err := env.svc.DB().QueryContext(env.ctx, `SELECT lft, rgt, level, full_code FROM ledger_accounts ORDER BY lft`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestCreate(t *testing.T) {
 			if got := env.queryInt("SELECT count(*) FROM settings"); got != 1 {
 				t.Fatalf("settings rows = %d", got)
 			}
-			if got := env.queryStr("SELECT title || '|' || default_currency_id || '|' || language || '|' || separator FROM settings"); got != "Home|USD|"+string(tt.language)+"|:" {
+			if got := env.queryStr("SELECT title || '|' || default_currency_id || '|' || language || '|' || code_separator || '|' || date_format || '|' || time_format || '|' || decimal_separator FROM settings"); got != "Home|USD|"+string(tt.language)+"|:|YYYY.MM.DD|hh:mm:ss|," {
 				t.Errorf("settings = %q", got)
 			}
 			if got := env.queryInt("SELECT count(*) FROM ledger_kind"); got != int64(len(ledger.Kinds())) {
@@ -111,25 +111,25 @@ func TestCreate(t *testing.T) {
 					t.Errorf("kind %s name = %q", k, got)
 				}
 			}
-			if got := env.queryInt("SELECT count(*) FROM ledger_table"); got != int64(countAccounts(tt.chart)) {
+			if got := env.queryInt("SELECT count(*) FROM ledger_accounts"); got != int64(countAccounts(tt.chart)) {
 				t.Errorf("accounts = %d, want %d", got, countAccounts(tt.chart))
 			}
-			if got := env.queryStr("SELECT name FROM ledger_table WHERE full_code = '1'"); got != i18n.T(tt.language, "account.assets") {
+			if got := env.queryStr("SELECT name FROM ledger_accounts WHERE full_code = '1'"); got != i18n.T(tt.language, "account.assets") {
 				t.Errorf("account 1 name = %q", got)
 			}
-			if got := env.queryInt("SELECT count(*) FROM ledger_table WHERE currency_id <> 'USD' OR balance <> 0"); got != 0 {
+			if got := env.queryInt("SELECT count(*) FROM ledger_accounts WHERE currency_id <> 'USD' OR balance <> 0"); got != 0 {
 				t.Errorf("%d accounts with a wrong currency or balance", got)
 			}
-			if got := env.queryStr("SELECT ledger_kind_id FROM ledger_table WHERE full_code = '5'"); got != string(ledger.KindExpenses) {
+			if got := env.queryStr("SELECT ledger_kind_id FROM ledger_accounts WHERE full_code = '5'"); got != string(ledger.KindExpenses) {
 				t.Errorf("kind of account 5 = %q", got)
 			}
 			if tt.testData {
-				if got := env.queryStr("SELECT ledger_kind_id FROM ledger_table WHERE full_code = '5~20~01'"); got != string(ledger.KindExpenses) {
+				if got := env.queryStr("SELECT ledger_kind_id FROM ledger_accounts WHERE full_code = '5~20~01'"); got != string(ledger.KindExpenses) {
 					t.Errorf("kind of 5~20~01 = %q", got)
 				}
 			}
 			assertNestedSet(t, env)
-			if got := env.queryInt("PRAGMA user_version"); got != 4 {
+			if got := env.queryInt("PRAGMA user_version"); got != 7 {
 				t.Errorf("user_version = %d", got)
 			}
 			if got := env.queryInt("PRAGMA application_id"); got != ApplicationID {
@@ -171,7 +171,7 @@ func TestCreateCustomCurrency(t *testing.T) {
 			if got := env.queryStr("SELECT default_currency_id FROM settings"); got != string(tt.cur.ID) {
 				t.Errorf("default currency = %q", got)
 			}
-			if got := env.queryInt("SELECT count(*) FROM ledger_table WHERE currency_id = ?", string(tt.cur.ID)); got == 0 {
+			if got := env.queryInt("SELECT count(*) FROM ledger_accounts WHERE currency_id = ?", string(tt.cur.ID)); got == 0 {
 				t.Error("accounts must use the default currency")
 			}
 		})
@@ -201,12 +201,20 @@ func TestCreateValidation(t *testing.T) {
 			wantField: "currency.name", wantKey: "dialog.create_db.error.name_required"},
 		{name: "bad denom", path: "x", mutate: func(p *CreateParams) { p.Currency.Denom = 7 },
 			wantField: "currency.denom", wantKey: "dialog.create_db.error.denom_invalid"},
-		{name: "separator tilde", path: "x", mutate: func(p *CreateParams) { p.Separator = "~" },
-			wantField: "separator", wantKey: "dialog.create_db.error.separator_invalid"},
-		{name: "separator two chars", path: "x", mutate: func(p *CreateParams) { p.Separator = "::" },
-			wantField: "separator", wantKey: "dialog.create_db.error.separator_invalid"},
-		{name: "separator letter", path: "x", mutate: func(p *CreateParams) { p.Separator = "a" },
-			wantField: "separator", wantKey: "dialog.create_db.error.separator_invalid"},
+		{name: "separator tilde", path: "x", mutate: func(p *CreateParams) { p.CodeSeparator = "~" },
+			wantField: "code_separator", wantKey: "dialog.create_db.error.separator_invalid"},
+		{name: "separator two chars", path: "x", mutate: func(p *CreateParams) { p.CodeSeparator = "::" },
+			wantField: "code_separator", wantKey: "dialog.create_db.error.separator_invalid"},
+		{name: "separator letter", path: "x", mutate: func(p *CreateParams) { p.CodeSeparator = "a" },
+			wantField: "code_separator", wantKey: "dialog.create_db.error.separator_invalid"},
+		{name: "date format without day", path: "x", mutate: func(p *CreateParams) { p.DateFormat = "YYYY-MM" },
+			wantField: "date_format", wantKey: "error.date_format_invalid"},
+		{name: "time format without minutes", path: "x", mutate: func(p *CreateParams) { p.TimeFormat = "hh" },
+			wantField: "time_format", wantKey: "error.time_format_invalid"},
+		{name: "decimal separator digit", path: "x", mutate: func(p *CreateParams) { p.DecimalSeparator = "1" },
+			wantField: "decimal_separator", wantKey: "error.decimal_separator_invalid"},
+		{name: "empty decimal separator", path: "x", mutate: func(p *CreateParams) { p.DecimalSeparator = "" },
+			wantField: "decimal_separator", wantKey: "error.decimal_separator_invalid"},
 		{name: "name conflict", path: "x",
 			mutate:    func(p *CreateParams) { p.Currency = ledger.Currency{ID: "XYZ", Name: iso[0].Name, Denom: 100} },
 			wantField: "currency.name", wantKey: "dialog.create_db.error.name_conflict"},
@@ -249,7 +257,7 @@ func TestCreateReportsAllViolations(t *testing.T) {
 	env := newTestEnv(t)
 	p := env.params()
 	p.Title = ""
-	p.Separator = "a"
+	p.CodeSeparator = "a"
 	p.Currency = ledger.Currency{ID: "x", Name: "N", Denom: 100}
 	err := env.svc.Create(env.ctx, env.path("a.ledgerit"), p, Options{})
 	var verr *ValidationError

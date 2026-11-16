@@ -1,10 +1,13 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {databaseService} from '@/api/rpc'
 import * as api from '@/api/shell'
+import type {Settings} from '@/api/gen/ledger'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage, useI18n} from '@/i18n'
 import {useShell} from './store'
 
 vi.mock('@/api/shell')
+vi.mock('@/api/rpc', () => ({databaseService: {getSettings: vi.fn()}}))
 const mocked = vi.mocked(api)
 const {language} = useI18n()
 
@@ -12,6 +15,11 @@ const state = (over: Partial<api.ShellStateDto> = {}): api.ShellStateDto => ({
   language: 'en_US', languages: ['en_US', 'ru_RU'], db_path: '', db_title: '', wal: false,
   startup_error: '', version: '1.0', ...over,
 }) as api.ShellStateDto
+
+const settings = (over: Partial<Settings> = {}): Settings => ({
+  created_at: '20261115102030', title: 'Home', default_currency_id: 'USD', language: 'en_US', code_separator: ':',
+  date_format: 'YYYY-MM-DD', time_format: 'hh:mm:ss', decimal_separator: '.', ...over,
+})
 
 describe('shell actions', () => {
   const shell = useShell()
@@ -24,12 +32,14 @@ describe('shell actions', () => {
     mocked.closeDatabase.mockResolvedValue()
     mocked.openDatabase.mockResolvedValue('/tmp/a.ledgerit')
     mocked.shellState.mockResolvedValue(state({db_path: '/tmp/a.ledgerit', db_title: 'Home'}))
+    vi.mocked(databaseService.getSettings).mockResolvedValue(settings())
     await shell.openDatabase()
     vi.mocked(api.setWindowTitle).mockClear()
   })
 
   it('open records path and title and sets the window title', async () => {
     mocked.shellState.mockResolvedValue(state({db_path: '/tmp/b.ledgerit', db_title: 'Work', wal: true}))
+    vi.mocked(databaseService.getSettings).mockResolvedValue(settings({title: 'Work'}))
     await shell.openDatabase()
     expect(shell.dbPath.value).toBe('/tmp/b.ledgerit')
     expect(shell.dbTitle.value).toBe('Work')
@@ -48,6 +58,7 @@ describe('shell actions', () => {
 
   it('create applies path, title and window title', async () => {
     mocked.shellState.mockResolvedValue(state({wal: true}))
+    vi.mocked(databaseService.getSettings).mockResolvedValue(settings({title: 'New'}))
     await shell.applyCreated({path: '/tmp/c.ledgerit', title: 'New'})
     expect(shell.dbPath.value).toBe('/tmp/c.ledgerit')
     expect(shell.dbTitle.value).toBe('New')
@@ -60,6 +71,46 @@ describe('shell actions', () => {
     expect(shell.dbPath.value).toBe('')
     expect(shell.dbTitle.value).toBe('')
     expect(mocked.setWindowTitle).toHaveBeenLastCalledWith('Ledger It')
+  })
+
+  it('open loads the formats of the database and the helpers use them', async () => {
+    vi.mocked(databaseService.getSettings).mockResolvedValue(
+      settings({date_format: 'DD.MM.YYYY', time_format: 'hh:mm', decimal_separator: ','}))
+    await shell.openDatabase()
+    const moment = new Date(2026, 10, 5, 7, 8, 9)
+    expect(shell.formatDate(moment)).toBe('05.11.2026')
+    expect(shell.formatTime(moment)).toBe('07:08')
+    expect(shell.formatDecimal(1234.5, 2)).toBe('1234,50')
+    expect(shell.formatDateTime('20261115102030')).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/)
+  })
+
+  it('close resets the formats to the defaults', async () => {
+    vi.mocked(databaseService.getSettings).mockResolvedValue(settings({date_format: 'DD.MM.YYYY', decimal_separator: ','}))
+    await shell.openDatabase()
+    await shell.closeDatabase()
+    expect(shell.dateFormat.value).toBe('YYYY-MM-DD')
+    expect(shell.decimalSeparator.value).toBe('.')
+  })
+
+  it('refreshSettings updates the formats and the window title', async () => {
+    vi.mocked(databaseService.getSettings).mockResolvedValue(settings({title: 'Renamed', time_format: 'hh:mm'}))
+    await shell.refreshSettings()
+    expect(shell.dbTitle.value).toBe('Renamed')
+    expect(shell.timeFormat.value).toBe('hh:mm')
+    expect(mocked.setWindowTitle).toHaveBeenLastCalledWith('Renamed — Ledger It')
+  })
+
+  it('settings load failure opens the error dialog', async () => {
+    vi.mocked(databaseService.getSettings).mockRejectedValue(new Error('no settings'))
+    await shell.refreshSettings()
+    expect(dialogs.message.value?.text).toBe('no settings')
+  })
+
+  it('init loads the settings of the last opened database', async () => {
+    mocked.shellState.mockResolvedValue(state({db_path: '/tmp/a.ledgerit', db_title: 'Home'}))
+    vi.mocked(databaseService.getSettings).mockResolvedValue(settings({decimal_separator: ','}))
+    await shell.init()
+    expect(shell.decimalSeparator.value).toBe(',')
   })
 
   it('backend error opens the error dialog', async () => {

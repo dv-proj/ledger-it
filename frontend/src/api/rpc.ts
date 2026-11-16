@@ -1,6 +1,6 @@
 // Типизированный клиент JSON-RPC 2.0 поверх определений сервисов ts-proto (generic-definitions).
 // Транспорт: POST /rpc (middleware ассет-сервера Wails). Привязки wailsjs здесь не используются.
-import {DatabaseServiceDefinition, ReferenceServiceDefinition} from './gen/ledger'
+import {AccountServiceDefinition, CurrencyServiceDefinition, DatabaseServiceDefinition, ExchangeRateServiceDefinition, ReferenceServiceDefinition} from './gen/ledger'
 
 const RPC_PATH = '/rpc'
 
@@ -85,5 +85,8 @@ export function createClient<D extends ServiceDefinition>(definition: D): Client
   return client as Client<D>
 }
 
+export const accountService = createClient(AccountServiceDefinition)
+export const currencyService = createClient(CurrencyServiceDefinition)
 export const databaseService = createClient(DatabaseServiceDefinition)
+export const exchangeRateService = createClient(ExchangeRateServiceDefinition)
 export const referenceService = createClient(ReferenceServiceDefinition)

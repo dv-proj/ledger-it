@@ -34,10 +34,13 @@ func (e *testEnv) path(name string) Path {
 // params возвращает корректные параметры создания БД.
 func (e *testEnv) params() CreateParams {
 	return CreateParams{
-		Title:     "Home",
-		Language:  "en_US",
-		Currency:  ledger.Currency{ID: "USD", Symbol: "$", Name: "US Dollar", Denom: 100},
-		Separator: ":",
+		Title:            "Home",
+		Language:         "en_US",
+		Currency:         ledger.Currency{ID: "USD", Symbol: "$", Name: "US Dollar", Denom: 100},
+		CodeSeparator:    ":",
+		DateFormat:       "YYYY.MM.DD",
+		TimeFormat:       "hh:mm:ss",
+		DecimalSeparator: ",",
 	}
 }
 
@@ -147,7 +150,7 @@ func TestServiceLifecycle(t *testing.T) {
 	}
 	want := Settings{
 		CreatedAt: time.Date(2026, 11, 15, 10, 20, 30, 0, time.UTC), Title: "Home", DefaultCurrency: "USD",
-		Language: "en_US", Separator: ":",
+		Language: "en_US", CodeSeparator: ":", DateFormat: "YYYY.MM.DD", TimeFormat: "hh:mm:ss", DecimalSeparator: ",",
 	}
 	if st != want {
 		t.Errorf("settings = %+v, want %+v", st, want)

@@ -1,5 +1,7 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import * as api from '@/api/shell'
+import {useCommands} from '@/commands'
+import {useDialogs} from '@/dialogs/store'
 import {languages, setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {useMainMenu} from './mainMenu'
@@ -21,6 +23,7 @@ describe('useMainMenu', () => {
     const menu = useMainMenu()
     expect(shape(menu.value)).toEqual([
       {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, 'db.wal', 'db.params']}, '-', 'app.exit']},
+      {references: ['currencies.open', 'rates.open']},
       'app.about',
     ])
   })
@@ -44,9 +47,41 @@ describe('useMainMenu', () => {
     await useShell().toggleWal()
   })
 
+  it('database parameters are available only with an open database', () => {
+    const params = () => settings().children?.find((n) => n.id === 'db.params') as MenuItem
+    expect(params().enabled).toBe(false)
+  })
+
   it('language items stay radio items', () => {
     const langs = (settings().children?.[0] as MenuItem).children as MenuItem[]
     expect(langs.every((l) => l.kind === undefined && l.checked !== undefined)).toBe(true)
+  })
+
+  it('Exchange rates are available only with an open database', async () => {
+    const menu = useMainMenu()
+    const rates = () => ((menu.value[1] as MenuItem).children?.[1] as MenuItem)
+    expect(rates().label).toBe('Exchange rates')
+    expect(rates().enabled).toBe(false)
+    vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
+    await useShell().openDatabase()
+    expect(rates().enabled).toBe(true)
+  })
+
+  it('Currencies are available only with an open database and open the window', async () => {
+    const menu = useMainMenu()
+    const currencies = () => ((menu.value[1] as MenuItem).children?.[0] as MenuItem)
+    expect(currencies().label).toBe('Currencies')
+    expect(currencies().enabled).toBe(false)
+    expect(useCommands()['currencies.open'].labelKey).toBe('menu.references.currencies')
+    vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
+    await useShell().openDatabase()
+    expect(currencies().enabled).toBe(true)
+    useDialogs().closeCurrencies()
+    await currencies().run?.()
+    expect(useDialogs().currenciesOpen.value).toBe(true)
+    useDialogs().closeCurrencies()
   })
 
   it('Close database недоступен без открытой базы', async () => {

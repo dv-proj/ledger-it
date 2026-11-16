@@ -24,6 +24,22 @@ func (f *fakeDatabase) ValidateCreateDatabase(context.Context, *ledgerpb.CreateD
 	return &ledgerpb.ValidationResult{}, nil
 }
 
+func (f *fakeDatabase) GetSettings(context.Context, *ledgerpb.GetSettingsRequest) (*ledgerpb.Settings, error) {
+	return &ledgerpb.Settings{}, nil
+}
+
+func (f *fakeDatabase) ValidateSettings(context.Context, *ledgerpb.UpdateSettingsRequest) (*ledgerpb.ValidationResult, error) {
+	return &ledgerpb.ValidationResult{}, nil
+}
+
+func (f *fakeDatabase) UpdateSettings(context.Context, *ledgerpb.UpdateSettingsRequest) (*ledgerpb.ValidationResult, error) {
+	return &ledgerpb.ValidationResult{}, nil
+}
+
+func (f *fakeDatabase) ListDatabaseCurrencies(context.Context, *ledgerpb.ListDatabaseCurrenciesRequest) (*ledgerpb.ListCurrenciesResponse, error) {
+	return &ledgerpb.ListCurrenciesResponse{}, nil
+}
+
 func (f *fakeDatabase) CreateDatabase(_ context.Context, req *ledgerpb.CreateDatabaseRequest) (*ledgerpb.DatabaseInfo, error) {
 	f.got = req
 	if f.err != nil {

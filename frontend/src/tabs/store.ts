@@ -1,6 +1,5 @@
 import {type Component, computed, markRaw, shallowRef} from 'vue'
 import type {MessageKey} from '@/i18n'
-import HomeTab from './HomeTab.vue'
 
 export interface Tab {
   id: string
@@ -13,10 +12,8 @@ export interface Tab {
 }
 
 export function createTabsStore() {
-  const tabs = shallowRef<Tab[]>([
-    {id: 'home', titleKey: 'tabs.home', component: markRaw(HomeTab), closable: false},
-  ])
-  const activeId = shallowRef('home')
+  const tabs = shallowRef<Tab[]>([])
+  const activeId = shallowRef('')
   const active = computed(() => tabs.value.find((tab) => tab.id === activeId.value))
 
   // Если вкладка уже открыта - активируем её, а не дублируем
@@ -42,7 +39,13 @@ export function createTabsStore() {
     }
   }
 
-  return {tabs, activeId, active, open, activate, close}
+  // Удаляет все вкладки (например, при закрытии БД)
+  function clear(): void {
+    tabs.value = []
+    activeId.value = ''
+  }
+
+  return {tabs, activeId, active, open, activate, close, clear}
 }
 
 export type TabsStore = ReturnType<typeof createTabsStore>

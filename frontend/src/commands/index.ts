@@ -10,6 +10,8 @@ export type CommandId =
   | 'db.close'
   | 'db.wal'
   | 'db.params'
+  | 'rates.open'
+  | 'currencies.open'
   | 'app.exit'
   | 'app.about'
 
@@ -31,7 +33,9 @@ const commands: Record<CommandId, Command> = {
   'db.create': {id: 'db.create', labelKey: 'menu.file.create_db', icon: 'create', enabled: always, run: dialogs.openCreateDatabase},
   'db.close': {id: 'db.close', labelKey: 'menu.file.close_db', icon: 'close', enabled: shell.hasDatabase, run: shell.closeDatabase},
   'db.wal': {id: 'db.wal', labelKey: 'menu.file.settings.wal', enabled: always, run: shell.toggleWal},
-  'db.params': {id: 'db.params', labelKey: 'menu.file.settings.db_params', enabled: always, run: dialogs.showNotImplemented},
+  'db.params': {id: 'db.params', labelKey: 'menu.file.settings.db_params', enabled: shell.hasDatabase, run: dialogs.openSettings},
+  'rates.open': {id: 'rates.open', labelKey: 'menu.references.rates', enabled: shell.hasDatabase, run: dialogs.openRates},
+  'currencies.open': {id: 'currencies.open', labelKey: 'menu.references.currencies', enabled: shell.hasDatabase, run: dialogs.openCurrencies},
   'app.exit': {id: 'app.exit', labelKey: 'menu.file.exit', enabled: always, run: shell.exit},
   'app.about': {id: 'app.about', labelKey: 'menu.about', enabled: always, run: dialogs.openAbout},
 }

@@ -1,0 +1,76 @@
+<script setup lang="ts">
+import {computed, useId} from 'vue'
+import type {Currency, ExchangeRate} from '@/api/gen/ledger'
+import AmountInput from '@/components/AmountInput.vue'
+import ComboBox from '@/components/ComboBox.vue'
+import FormField from '@/components/FormField.vue'
+import BaseDialog from '@/dialogs/BaseDialog.vue'
+import {useShell} from '@/shell/store'
+import {useRateForm} from './rateForm'
+
+// Редактор курса: создание (rate не задан) или изменение выбранного курса
+const props = defineProps<{ rate?: ExchangeRate; currencies: readonly Currency[] }>()
+const emit = defineEmits<{ close: []; saved: [rate: ExchangeRate] }>()
+
+const shell = useShell()
+const form = useRateForm(props.rate, () => props.currencies)
+const {date, time, fromCurrency, toCurrency, fromAmount, toAmount, fromDigits, toDigits, preview, busy, errors, generalError, tr} = form
+const formId = useId()
+const currencyOptions = computed(() => props.currencies.map((c) => ({value: c.id, label: c.name})))
+
+const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
+
+async function onSubmit() {
+  if (busy.value) return
+  const saved = await form.submit()
+  if (saved) emit('saved', saved)
+}
+</script>
+
+<template>
+  <BaseDialog :title="rate ? tr('dialog.rate_edit.title_edit') : tr('dialog.rate_edit.title_new')" resizable bounds-key="rate_edit"
+              submit-on-ctrl-enter @close="emit('close')" @submit="onSubmit">
+    <form :id="formId" class="rate-form" novalidate @submit.prevent="onSubmit">
+      <FormField v-slot="f" :label="tr('rates.field.date_time')" :error="errors.dateTime">
+        <div class="moment">
+          <input :id="f.id" v-model="date" type="text" :placeholder="shell.dateFormat.value" :aria-invalid="f.invalid"
+                 :aria-describedby="f.describedBy">
+          <input v-model="time" type="text" :placeholder="shell.timeFormat.value" :aria-invalid="f.invalid"
+                 :aria-label="tr('rates.field.date_time')">
+        </div>
+      </FormField>
+      <FormField v-slot="f" :label="tr('rates.field.from_currency')" :error="errors.fromCurrency">
+        <ComboBox :id="f.id" v-model="fromCurrency" :options="currencyOptions" :maxlength="10" :invalid="f.invalid"
+                  :described-by="f.describedBy"/>
+      </FormField>
+      <FormField v-slot="f" :label="tr('rates.field.from_amount')" :error="errors.fromAmount">
+        <AmountInput :id="f.id" v-model="fromAmount" :digits="fromDigits" :separator="shell.decimalSeparator.value"
+                     :invalid="f.invalid" :aria-describedby="f.describedBy"/>
+      </FormField>
+      <FormField v-slot="f" :label="tr('rates.field.to_currency')" :error="errors.toCurrency">
+        <ComboBox :id="f.id" v-model="toCurrency" :options="currencyOptions" :maxlength="10" :invalid="f.invalid"
+                  :described-by="f.describedBy"/>
+      </FormField>
+      <FormField v-slot="f" :label="tr('rates.field.to_amount')" :error="errors.toAmount">
+        <AmountInput :id="f.id" v-model="toAmount" :digits="toDigits" :separator="shell.decimalSeparator.value"
+                     :invalid="f.invalid" :aria-describedby="f.describedBy"/>
+      </FormField>
+      <FormField v-slot="f" :label="tr('rates.field.preview')">
+        <output :id="f.id" class="preview">{{ preview }}</output>
+      </FormField>
+      <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
+    </form>
+    <template #footer>
+      <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveLabel">{{ saveLabel }}</button>
+      <button type="button" class="btn" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
+    </template>
+  </BaseDialog>
+</template>
+
+<style scoped>
+.rate-form { min-width: 420px; }
+.moment { display: flex; gap: 8px; }
+.moment input { flex: 1; min-width: 0; }
+.preview { display: block; min-height: 1.4em; padding-top: 3px; font-variant-numeric: tabular-nums; }
+.general-error { margin: 6px 0; color: var(--danger); }
+</style>

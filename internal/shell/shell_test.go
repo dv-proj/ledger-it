@@ -13,6 +13,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/appstate"
 	"github.com/dv-proj/ledger-it/internal/database"
 	"github.com/dv-proj/ledger-it/internal/database/dbtest"
+	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
 type testEnv struct {
@@ -227,6 +228,69 @@ func TestSaveWindow(t *testing.T) {
 	}
 }
 
+func TestDialogBounds(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if b := env.shell.DialogBounds("rates"); b.HasBounds {
+		t.Errorf("unexpected bounds %+v", b)
+	}
+	in := appstate.DialogBounds{X: 5, Y: 6, Width: 300, Height: 200}
+	if err := env.shell.SaveDialogBounds("rates", in); err != nil {
+		t.Fatal(err)
+	}
+	want := in
+	want.HasBounds = true
+	if got := env.shell.DialogBounds("rates"); got != want {
+		t.Errorf("got %+v want %+v", got, want)
+	}
+	if got := env.reload().Dialogs["rates"]; got != want {
+		t.Errorf("persisted %+v want %+v", got, want)
+	}
+	if err := env.shell.SaveDialogBounds("", in); err == nil {
+		t.Error("empty key must fail")
+	}
+	if err := env.shell.SaveDialogBounds("x", appstate.DialogBounds{Width: 0, Height: 10}); err == nil {
+		t.Error("zero width must fail")
+	}
+}
+
+func TestColumnWidths(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if got := env.shell.ColumnWidths("t"); got == nil || len(got) != 0 {
+		t.Errorf("want empty map, got %#v", got)
+	}
+	in := map[string]int{"a": 100, "b": 50}
+	if err := env.shell.SaveColumnWidths("t", in); err != nil {
+		t.Fatal(err)
+	}
+	in["a"] = 1 // изменение исходной карты не должно влиять на состояние
+	got := env.shell.ColumnWidths("t")
+	if got["a"] != 100 || got["b"] != 50 {
+		t.Errorf("got %+v", got)
+	}
+	got["a"] = 7 // и копия тоже
+	if env.shell.ColumnWidths("t")["a"] != 100 {
+		t.Error("returned map must be a copy")
+	}
+	if p := env.reload().Columns["t"]; p["a"] != 100 || p["b"] != 50 {
+		t.Errorf("persisted %+v", p)
+	}
+	if err := env.shell.SaveColumnWidths("", in); err == nil {
+		t.Error("empty table key must fail")
+	}
+	if err := env.shell.SaveColumnWidths("t", map[string]int{"a": 0}); err == nil {
+		t.Error("zero width must fail")
+	}
+	if env.shell.ColumnWidths("t")["a"] != 100 {
+		t.Error("failed save must not change state")
+	}
+	if err := env.shell.SaveColumnWidths("t", map[string]int{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := env.reload().Columns["t"]; ok || len(env.shell.ColumnWidths("t")) != 0 {
+		t.Error("empty widths must remove the entry")
+	}
+}
+
 // failingDB - БД, у которой Open и SetWAL всегда завершаются ошибкой.
 type failingDB struct{ *database.Service }
 
@@ -271,5 +335,114 @@ func TestSaveFailureDoesNotFailActions(t *testing.T) {
 				t.Error("close")
 			}
 		})
+	}
+}
+
+func TestUpdateSettingsRefreshesTitle(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if _, err := env.shell.Settings(env.ctx); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("Settings without a database: err = %v", err)
+	}
+	env.createDB("First")
+	st, err := env.shell.Settings(env.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := database.SettingsUpdate{Title: "", DefaultCurrency: st.DefaultCurrency, Language: st.Language,
+		CodeSeparator: st.CodeSeparator, DateFormat: st.DateFormat, TimeFormat: st.TimeFormat,
+		DecimalSeparator: st.DecimalSeparator}
+	vs, err := env.shell.ValidateSettings(env.ctx, u)
+	if err != nil || len(vs) != 1 {
+		t.Fatalf("ValidateSettings: violations = %+v, err = %v", vs, err)
+	}
+	if vs, err = env.shell.UpdateSettings(env.ctx, u); err != nil || len(vs) != 1 || env.shell.Snapshot().DBTitle != "First" {
+		t.Fatalf("invalid update: violations = %+v, err = %v, title = %q", vs, err, env.shell.Snapshot().DBTitle)
+	}
+	u.Title = "Second"
+	if vs, err = env.shell.UpdateSettings(env.ctx, u); err != nil || len(vs) != 0 {
+		t.Fatalf("UpdateSettings: violations = %+v, err = %v", vs, err)
+	}
+	if got := env.shell.Snapshot().DBTitle; got != "Second" {
+		t.Errorf("title = %q", got)
+	}
+}
+
+func TestExchangeRatesThroughShell(t *testing.T) {
+	env := newTestEnv(t, nil)
+	in := ledger.ExchangeRateInput{DateTime: 20260315123045, From: "USD", To: "EUR", FromAmount: 80, ToAmount: 100}
+	if _, _, err := env.shell.CreateExchangeRate(env.ctx, in); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("create without database: err = %v", err)
+	}
+	if _, err := env.shell.ListCurrencies(env.ctx); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("currencies without database: err = %v", err)
+	}
+	env.createDB("Rates")
+	rate, vs, err := env.shell.CreateExchangeRate(env.ctx, in)
+	if err != nil || len(vs) > 0 || rate.From.ID != "EUR" || rate.FromAmount != 5 || rate.ToAmount != 4 {
+		t.Fatalf("create: rate = %+v, violations = %+v, err = %v", rate, vs, err)
+	}
+	in.FromAmount = 160
+	if rate, vs, err = env.shell.UpdateExchangeRate(env.ctx, rate.ID, in); err != nil || len(vs) > 0 || rate.FromAmount != 5 ||
+		rate.ToAmount != 8 {
+		t.Fatalf("update: rate = %+v, violations = %+v, err = %v", rate, vs, err)
+	}
+	if list, err := env.shell.ListExchangeRates(env.ctx, ledger.RateFilter{Currency: "EUR"}); err != nil || len(list) != 1 {
+		t.Errorf("list = %+v, err = %v", list, err)
+	}
+	if err := env.shell.DeleteExchangeRate(env.ctx, rate.ID); err != nil {
+		t.Errorf("delete: %v", err)
+	}
+	if err := env.shell.DeleteExchangeRate(env.ctx, rate.ID); !errors.Is(err, database.ErrRateNotFound) {
+		t.Errorf("delete again: err = %v", err)
+	}
+	if list, err := env.shell.ListCurrencies(env.ctx); err != nil || len(list) < 100 {
+		t.Errorf("currencies: %d, err = %v", len(list), err)
+	}
+}
+
+func TestCurrenciesThroughShell(t *testing.T) {
+	env := newTestEnv(t, nil)
+	coin := ledger.Currency{ID: "XYZ", Symbol: "X", Name: "My coin", Denom: 100}
+	if _, err := env.shell.ListCurrencyRows(env.ctx); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("list without database: err = %v", err)
+	}
+	if _, _, err := env.shell.CreateCurrency(env.ctx, coin); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("create without database: err = %v", err)
+	}
+	if _, err := env.shell.DeleteCurrency(env.ctx, "XYZ"); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("delete without database: err = %v", err)
+	}
+	env.createDB("Currencies")
+	if got, vs, err := env.shell.CreateCurrency(env.ctx, coin); err != nil || len(vs) > 0 || got != coin {
+		t.Fatalf("create: currency = %+v, violations = %+v, err = %v", got, vs, err)
+	}
+	coin.Name = "Renamed coin"
+	if got, vs, err := env.shell.UpdateCurrency(env.ctx, "XYZ", coin); err != nil || len(vs) > 0 || got != coin {
+		t.Fatalf("update: currency = %+v, violations = %+v, err = %v", got, vs, err)
+	}
+	if vs, err := env.shell.DeleteCurrency(env.ctx, "USD"); err != nil || len(vs) != 1 || vs[0].Key != "error.currency_used" {
+		t.Errorf("delete used: violations = %+v, err = %v", vs, err)
+	}
+	if vs, err := env.shell.DeleteCurrency(env.ctx, "XYZ"); err != nil || len(vs) > 0 {
+		t.Errorf("delete: violations = %+v, err = %v", vs, err)
+	}
+	rows, err := env.shell.ListCurrencyRows(env.ctx)
+	if err != nil || len(rows) < 100 {
+		t.Errorf("rows: %d, err = %v", len(rows), err)
+	}
+}
+
+func TestListAccountsThroughShell(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if _, err := env.shell.ListAccounts(env.ctx); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("accounts without database: err = %v", err)
+	}
+	env.createDB("Accounts")
+	list, err := env.shell.ListAccounts(env.ctx)
+	if err != nil || len(list) == 0 {
+		t.Fatalf("accounts = %d, err = %v", len(list), err)
+	}
+	if list[0].ParentID != 0 || list[0].Currency.ID == "" {
+		t.Errorf("first account = %+v", list[0])
 	}
 }

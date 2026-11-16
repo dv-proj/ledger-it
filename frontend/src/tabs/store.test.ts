@@ -6,11 +6,18 @@ const Dummy = defineComponent({template: '<div/>'})
 const tab = (id: string) => ({id, title: id, component: Dummy})
 
 describe('tabs store', () => {
-  it('начинается с некрываемой Home', () => {
+  it('starts with no tabs', () => {
     const s = createTabsStore()
-    expect(s.tabs.value.map((x) => x.id)).toEqual(['home'])
-    s.close('home')
-    expect(s.tabs.value).toHaveLength(1)
+    expect(s.tabs.value).toEqual([])
+    expect(s.active.value).toBeUndefined()
+  })
+
+  it('clear removes all tabs, including non-closable ones', () => {
+    const s = createTabsStore()
+    s.open({...tab('a'), closable: false})
+    s.clear()
+    expect(s.tabs.value).toEqual([])
+    expect(s.activeId.value).toBe('')
   })
 
   it('open активирует и не дублирует вкладку', () => {
@@ -18,7 +25,7 @@ describe('tabs store', () => {
     s.open(tab('a'))
     s.open(tab('b'))
     s.open(tab('a'))
-    expect(s.tabs.value.map((x) => x.id)).toEqual(['home', 'a', 'b'])
+    expect(s.tabs.value.map((x) => x.id)).toEqual(['a', 'b'])
     expect(s.activeId.value).toBe('a')
   })
 
@@ -30,7 +37,9 @@ describe('tabs store', () => {
     s.close('a')
     expect(s.activeId.value).toBe('b')
     s.close('b')
-    expect(s.activeId.value).toBe('home')
+    expect(s.tabs.value).toHaveLength(0)
+    s.close('a')
+    expect(s.tabs.value).toEqual([])
   })
 
   it('закрытие неактивной вкладки не меняет активную', () => {
@@ -44,14 +53,14 @@ describe('tabs store', () => {
   it('closable: undefined даёт закрываемую вкладку', () => {
     const s = createTabsStore()
     s.open({...tab('a'), closable: undefined})
-    expect(s.tabs.value[1]?.closable).toBe(true)
+    expect(s.tabs.value[0]?.closable).toBe(true)
   })
 
   it('некрываемая вкладка не закрывается', () => {
     const s = createTabsStore()
     s.open({...tab('a'), closable: false})
     s.close('a')
-    expect(s.tabs.value.map((x) => x.id)).toEqual(['home', 'a'])
+    expect(s.tabs.value.map((x) => x.id)).toEqual(['a'])
   })
 
   it('закрытие крайней правой активной активирует левого соседа', () => {

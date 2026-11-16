@@ -5,7 +5,6 @@ package database
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -47,7 +46,11 @@ type Settings struct {
 	Title           string
 	DefaultCurrency ledger.CurrencyID
 	Language        i18n.Lang
-	Separator       string
+	// CodeSeparator, DateFormat, TimeFormat и DecimalSeparator - форматы отображения (см. ledger.Formats).
+	CodeSeparator    string
+	DateFormat       string
+	TimeFormat       string
+	DecimalSeparator string
 }
 
 // Service - сервис БД: держит единственное открытое соединение. Потокобезопасен.
@@ -133,15 +136,27 @@ func (s *Service) DB() *sql.DB {
 func (s *Service) Settings(ctx context.Context) (Settings, error) {
 	db := s.DB()
 	if db == nil {
-		return Settings{}, errors.New("no database is open")
+		return Settings{}, ErrNoDatabase
 	}
+	return readSettings(ctx, db)
+}
+
+// queryer - то, чем читают одну строку: *sql.DB или *sql.Tx.
+type queryer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// readSettings читает единственную строку settings.
+func readSettings(ctx context.Context, q queryer) (Settings, error) {
 	var (
 		res     Settings
 		created int64
 	)
-	err := db.QueryRowContext(ctx,
-		`SELECT created_at, title, default_currency_id, language, separator FROM settings WHERE id = 1`).
-		Scan(&created, &res.Title, &res.DefaultCurrency, &res.Language, &res.Separator)
+	err := q.QueryRowContext(ctx,
+		`SELECT created_at, title, default_currency_id, language, code_separator, date_format, time_format,
+		        decimal_separator FROM settings WHERE id = 1`).
+		Scan(&created, &res.Title, &res.DefaultCurrency, &res.Language, &res.CodeSeparator, &res.DateFormat,
+			&res.TimeFormat, &res.DecimalSeparator)
 	if err != nil {
 		return Settings{}, fmt.Errorf("read settings: %w", err)
 	}

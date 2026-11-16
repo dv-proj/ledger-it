@@ -6,12 +6,28 @@ export function CloseDatabase() {
   return window['go']['main']['App']['CloseDatabase']();
 }
 
+export function GetColumnWidths(arg1) {
+  return window['go']['main']['App']['GetColumnWidths'](arg1);
+}
+
+export function GetDialogBounds(arg1) {
+  return window['go']['main']['App']['GetDialogBounds'](arg1);
+}
+
 export function OpenDatabase() {
   return window['go']['main']['App']['OpenDatabase']();
 }
 
 export function PickNewDatabasePath() {
   return window['go']['main']['App']['PickNewDatabasePath']();
+}
+
+export function SaveColumnWidths(arg1, arg2) {
+  return window['go']['main']['App']['SaveColumnWidths'](arg1, arg2);
+}
+
+export function SaveDialogBounds(arg1, arg2) {
+  return window['go']['main']['App']['SaveDialogBounds'](arg1, arg2);
 }
 
 export function SetLanguage(arg1) {
