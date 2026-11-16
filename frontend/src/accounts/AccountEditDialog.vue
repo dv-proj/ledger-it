@@ -1,0 +1,84 @@
+<script setup lang="ts">
+import {computed, onMounted, useId} from 'vue'
+import type {Account} from '@/api/gen/ledger'
+import ComboBox from '@/components/ComboBox.vue'
+import FormField from '@/components/FormField.vue'
+import BaseDialog from '@/dialogs/BaseDialog.vue'
+import {limitAccountCode, useAccountForm} from './accountForm'
+
+// Редактор счета: создание (account не задан) или изменение; смена родителя переподчиняет счет вместе с поддеревом
+const props = defineProps<{
+  account?: Account
+  accounts: readonly Account[]
+  // Начальные значения нового счета
+  parentId?: string
+  currencyId?: string
+  kindId?: string
+}>()
+const emit = defineEmits<{ close: []; saved: [id: string] }>()
+
+const form = useAccountForm(props, () => props.accounts)
+const {parent, code, name, currency, kindField, kind, kindName, kinds, parentOptions, currencyOptions, currencyLocked, tradingLocked, busy, errors, generalError, tr} = form
+const formId = useId()
+
+const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
+const currencyHint = computed(() => (currencyLocked.value ? tr('accounts.hint.currency_locked') : undefined))
+const tradingHint = computed(() => (tradingLocked.value ? tr('accounts.hint.trading_locked') : undefined))
+const kindHint = computed(() => (kind.value.editable ? undefined : tr('accounts.hint.kind_inherited')))
+
+// Ограничение ввода кода: значение в поле правится явно, модель может остаться прежней и Vue не перерисует поле
+function onCodeInput(e: Event): void {
+  const input = e.target as HTMLInputElement
+  const limited = limitAccountCode(input.value)
+  if (limited !== input.value) input.value = limited
+  code.value = limited
+}
+
+async function onSubmit() {
+  if (busy.value) return
+  const saved = await form.submit()
+  if (saved) emit('saved', saved)
+}
+
+onMounted(() => void form.loadCurrencies())
+</script>
+
+<template>
+  <BaseDialog :title="account ? tr('dialog.account_edit.title_edit') : tr('dialog.account_edit.title_new')" resizable bounds-key="account_edit"
+              submit-on-ctrl-enter @close="emit('close')" @submit="onSubmit">
+    <form :id="formId" class="account-form" novalidate @submit.prevent="onSubmit">
+      <FormField v-slot="f" :label="tr('accounts.field.parent')" :error="errors.parent" :hint="tradingHint">
+        <ComboBox v-if="!tradingLocked" :id="f.id" v-model="parent" :options="parentOptions" :invalid="f.invalid" :described-by="f.describedBy"/>
+        <input v-else :id="f.id" :value="parent" type="text" disabled :aria-describedby="f.describedBy">
+      </FormField>
+      <FormField v-slot="f" :label="tr('accounts.field.code')" :error="errors.code" :hint="tradingHint">
+        <input :id="f.id" :value="code" type="text" autocomplete="off" :disabled="tradingLocked"
+               :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy" @input="onCodeInput">
+      </FormField>
+      <FormField v-slot="f" :label="tr('accounts.field.name')" :error="errors.name">
+        <input :id="f.id" v-model="name" type="text" autocomplete="off" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy">
+      </FormField>
+      <FormField v-slot="f" :label="tr('accounts.field.currency')" :error="errors.currency" :hint="currencyHint">
+        <ComboBox v-if="!currencyLocked" :id="f.id" v-model="currency" :options="currencyOptions" :maxlength="10" :invalid="f.invalid"
+                  :described-by="f.describedBy"/>
+        <input v-else :id="f.id" :value="currency" type="text" disabled :aria-describedby="f.describedBy">
+      </FormField>
+      <FormField v-slot="f" :label="tr('accounts.field.kind')" :error="errors.kind" :hint="kindHint">
+        <select v-if="kind.editable" :id="f.id" v-model="kindField" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy">
+          <option v-for="k in kinds" :key="k.id" :value="k.id">{{ k.name }}</option>
+        </select>
+        <input v-else :id="f.id" :value="kindName" type="text" disabled :aria-describedby="f.describedBy">
+      </FormField>
+      <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
+    </form>
+    <template #footer>
+      <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveLabel">{{ saveLabel }}</button>
+      <button type="button" class="btn" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
+    </template>
+  </BaseDialog>
+</template>
+
+<style scoped>
+.account-form { min-width: 460px; }
+.general-error { margin: 6px 0; color: var(--danger); }
+</style>

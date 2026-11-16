@@ -377,6 +377,11 @@ func TestExchangeRatesThroughShell(t *testing.T) {
 		t.Fatalf("currencies without database: err = %v", err)
 	}
 	env.createDB("Rates")
+	// Тестовые данные уже содержат курсы EUR/USD, выведенные при проведении операций.
+	seeded, err := env.shell.ListExchangeRates(env.ctx, ledger.RateFilter{Currency: "EUR"})
+	if err != nil || len(seeded) == 0 {
+		t.Fatalf("seeded rates = %+v, err = %v", seeded, err)
+	}
 	rate, vs, err := env.shell.CreateExchangeRate(env.ctx, in)
 	if err != nil || len(vs) > 0 || rate.From.ID != "EUR" || rate.FromAmount != 5 || rate.ToAmount != 4 {
 		t.Fatalf("create: rate = %+v, violations = %+v, err = %v", rate, vs, err)
@@ -386,7 +391,7 @@ func TestExchangeRatesThroughShell(t *testing.T) {
 		rate.ToAmount != 8 {
 		t.Fatalf("update: rate = %+v, violations = %+v, err = %v", rate, vs, err)
 	}
-	if list, err := env.shell.ListExchangeRates(env.ctx, ledger.RateFilter{Currency: "EUR"}); err != nil || len(list) != 1 {
+	if list, err := env.shell.ListExchangeRates(env.ctx, ledger.RateFilter{Currency: "EUR"}); err != nil || len(list) != len(seeded)+1 {
 		t.Errorf("list = %+v, err = %v", list, err)
 	}
 	if err := env.shell.DeleteExchangeRate(env.ctx, rate.ID); err != nil {
@@ -444,5 +449,70 @@ func TestListAccountsThroughShell(t *testing.T) {
 	}
 	if list[0].ParentID != 0 || list[0].Currency.ID == "" {
 		t.Errorf("first account = %+v", list[0])
+	}
+}
+
+func TestAccountEditThroughShell(t *testing.T) {
+	env := newTestEnv(t, nil)
+	in := ledger.AccountInput{Code: "9", Name: "Savings", Currency: "USD", Kind: ledger.KindAssets}
+	if _, _, err := env.shell.CreateAccount(env.ctx, in); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("create without database: err = %v", err)
+	}
+	if _, _, err := env.shell.UpdateAccount(env.ctx, 1, in); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("update without database: err = %v", err)
+	}
+	if _, err := env.shell.DeleteAccount(env.ctx, 1); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("delete without database: err = %v", err)
+	}
+	env.createDB("Accounts")
+	acc, vs, err := env.shell.CreateAccount(env.ctx, in)
+	if err != nil || len(vs) > 0 || acc.FullCode != "9" {
+		t.Fatalf("create: %+v, violations = %+v, err = %v", acc, vs, err)
+	}
+	in.Name = "Renamed"
+	if acc, vs, err = env.shell.UpdateAccount(env.ctx, acc.ID, in); err != nil || len(vs) > 0 || acc.Name != "Renamed" {
+		t.Fatalf("update: %+v, violations = %+v, err = %v", acc, vs, err)
+	}
+	if vs, err = env.shell.DeleteAccount(env.ctx, acc.ID); err != nil || len(vs) > 0 {
+		t.Fatalf("delete: violations = %+v, err = %v", vs, err)
+	}
+}
+
+func TestBatchesThroughShell(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if _, err := env.shell.ListOperations(env.ctx); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("operations without database: err = %v", err)
+	}
+	if _, err := env.shell.ListBatches(env.ctx, ledger.BatchFilter{}); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("batches without database: err = %v", err)
+	}
+	env.createDB("Batches")
+	ops, err := env.shell.ListOperations(env.ctx)
+	if err != nil || len(ops) != 1 || ops[0].ID != ledger.MoneyMove {
+		t.Fatalf("operations = %+v, err = %v", ops, err)
+	}
+	seeded, err := env.shell.ListBatches(env.ctx, ledger.BatchFilter{})
+	if err != nil || len(seeded) == 0 {
+		t.Fatalf("test data batches = %d, err = %v", len(seeded), err)
+	}
+	b, vs, err := env.shell.SaveBatch(env.ctx, ledger.BatchInput{Notes: "n"})
+	if err != nil || len(vs) != 0 || b.ID == 0 {
+		t.Fatalf("save: batch = %+v, violations = %v, err = %v", b, vs, err)
+	}
+	list, err := env.shell.ListBatches(env.ctx, ledger.BatchFilter{})
+	if err != nil || len(list) != len(seeded)+1 || list[0].ID != b.ID {
+		t.Fatalf("list = %+v, err = %v", list, err)
+	}
+	if _, vs, err = env.shell.PostBatch(env.ctx, b.ID); err != nil || len(vs) != 1 || vs[0].Key != ledger.KeyBatchLinesRequired {
+		t.Errorf("post: violations = %v, err = %v", vs, err)
+	}
+	if _, vs, err = env.shell.UnpostBatch(env.ctx, b.ID); err != nil || len(vs) != 1 || vs[0].Key != ledger.KeyBatchNotPosted {
+		t.Errorf("unpost: violations = %v, err = %v", vs, err)
+	}
+	if _, _, err = env.shell.PostBatch(env.ctx, b.ID+100); !errors.Is(err, database.ErrBatchNotFound) {
+		t.Errorf("post unknown: err = %v", err)
+	}
+	if err = env.shell.DeleteBatch(env.ctx, b.ID); err != nil {
+		t.Errorf("delete: %v", err)
 	}
 }

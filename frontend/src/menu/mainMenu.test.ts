@@ -4,6 +4,7 @@ import {useCommands} from '@/commands'
 import {useDialogs} from '@/dialogs/store'
 import {languages, setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
+import {useTabs} from '@/tabs/store'
 import {useMainMenu} from './mainMenu'
 import {isSeparator, type MenuItem} from './types'
 
@@ -24,6 +25,7 @@ describe('useMainMenu', () => {
     expect(shape(menu.value)).toEqual([
       {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, 'db.wal', 'db.params']}, '-', 'app.exit']},
       {references: ['currencies.open', 'rates.open']},
+      {operations: ['batches.open']},
       'app.about',
     ])
   })
@@ -92,5 +94,25 @@ describe('useMainMenu', () => {
     vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
     await useShell().openDatabase()
     expect(close()).toBe(true)
+  })
+
+  it('GL entries item is enabled only with an open database and opens the closable tab', async () => {
+    const item = () => ((useMainMenu().value[2] as MenuItem).children?.[0] as MenuItem)
+    expect((useMainMenu().value[2] as MenuItem).label).toBe('Operations')
+    expect(item().label).toBe('General ledger entries')
+    expect(item().enabled).toBe(false)
+    vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
+    await useShell().openDatabase()
+    expect(item().enabled).toBe(true)
+    const tabs = useTabs()
+    tabs.clear()
+    await item().run?.()
+    expect(tabs.activeId.value).toBe('batches')
+    expect(tabs.active.value?.closable).toBe(true)
+    // повторный вызов не дублирует вкладку
+    await item().run?.()
+    expect(tabs.tabs.value.filter((x) => x.id === 'batches')).toHaveLength(1)
+    tabs.clear()
   })
 })

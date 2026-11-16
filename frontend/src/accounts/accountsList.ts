@@ -1,13 +1,15 @@
 import {computed, ref} from 'vue'
-import type {Account} from '@/api/gen/ledger'
+import type {Account, Violation} from '@/api/gen/ledger'
 import {accountService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
+import {t, translate, useI18n} from '@/i18n'
 import {useCollapse} from './collapse'
 import {parentOf, visibleAccounts} from './tree'
 
 // Состояние вкладки счетов: список с сервера, выбор, развертывание/свертывание
 export function useAccountsList() {
   const dialogs = useDialogs()
+  const {language} = useI18n()
   const {collapsed, isCollapsed, setCollapsed, toggle} = useCollapse()
 
   const accounts = ref<Account[]>([])
@@ -18,8 +20,9 @@ export function useAccountsList() {
 
   const rows = computed(() => visibleAccounts(accounts.value, collapsed.value))
 
-  // Перезагрузка сохраняет выбор (если счет остался видимым) и состояние свертывания
-  async function reload(): Promise<void> {
+  // Перезагрузка сохраняет выбор (если счет остался видимым) и состояние свертывания;
+  // preferId - выбрать этот счет и развернуть цепочку его родителей (свернутый предок его не скроет)
+  async function reload(preferId?: string): Promise<void> {
     const seq = ++loadSeq
     loading.value = true
     try {
@@ -27,6 +30,13 @@ export function useAccountsList() {
       if (seq !== loadSeq) return
       accounts.value = resp.accounts
       loaded.value = true
+      const preferred = preferId === undefined ? undefined : resp.accounts.find((a) => a.id === preferId)
+      if (preferred) {
+        for (let p = parentOf(resp.accounts, preferred); p; p = parentOf(resp.accounts, p)) setCollapsed(p.id, false)
+        selectedId.value = preferred.id
+      } else if (preferId !== undefined) {
+        selectedId.value = ''
+      }
       if (!rows.value.some((a) => a.id === selectedId.value)) selectedId.value = ''
     } catch (err) {
       if (seq === loadSeq) dialogs.showError(err)
@@ -40,6 +50,36 @@ export function useAccountsList() {
   }
 
   const selected = computed(() => rows.value.find((a) => a.id === selectedId.value))
+
+  const violationText = (v: Violation): string => {
+    const text = translate(language.value, v.key, v.params)
+    return text === v.key ? v.message : text
+  }
+
+  // Удаляет выбранный счет после подтверждения; затем выбирается следующая строка, а если ее нет - предыдущая.
+  // Нарушения (есть субсчета или проводки) показываются сообщением; список перечитывается в любом случае
+  async function removeSelected(): Promise<void> {
+    const account = selected.value
+    if (!account) return
+    const index = rows.value.findIndex((a) => a.id === account.id)
+    const label = [account.full_code || account.code, account.name].filter(Boolean).join(' ')
+    const ok = await dialogs.askConfirm(t('dialog.account_delete.title'), t('dialog.account_delete.text', {account: label}), t('dialog.delete'))
+    if (!ok) return
+    let violations: Violation[]
+    try {
+      violations = (await accountService.deleteAccount({id: account.id})).violations
+    } catch (err) {
+      dialogs.showError(err)
+      return
+    }
+    if (violations.length > 0) {
+      dialogs.showMessage(t('dialog.account_delete.error_title'), violations.map(violationText).join('\n'))
+      await reload()
+      return
+    }
+    const neighbour = rows.value[index + 1] ?? rows.value[index - 1]
+    await reload(neighbour?.id ?? '')
+  }
 
   function move(delta: number): void {
     if (rows.value.length === 0) return
@@ -84,5 +124,5 @@ export function useAccountsList() {
     }
   }
 
-  return {accounts, rows, selectedId, selected, loading, loaded, isCollapsed, toggle, select, reload, onKey}
+  return {accounts, rows, selectedId, selected, loading, loaded, isCollapsed, toggle, select, reload, removeSelected, onKey}
 }

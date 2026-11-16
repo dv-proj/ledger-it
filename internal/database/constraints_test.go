@@ -13,7 +13,7 @@ func TestConstraints(t *testing.T) {
 		wantErr string // подстрока ошибки; пусто - запрос должен выполниться
 	}{
 		{"FK protects a referenced currency", "DELETE FROM currency WHERE id = 'USD'", nil, "FOREIGN KEY"},
-		{"unreferenced currency can be deleted", "DELETE FROM currency WHERE id = 'EUR'", nil, ""},
+		{"unreferenced currency can be deleted", "DELETE FROM currency WHERE id = 'CHF'", nil, ""},
 		{"currency name can change", "UPDATE currency SET name = 'Euro!' WHERE id = 'EUR'", nil, ""},
 		{"currency id lower case", "INSERT INTO currency (id, name) VALUES ('usd2', 'a')", nil, "CHECK"},
 		{"currency id starts with a digit", "INSERT INTO currency (id, name) VALUES ('1AB', 'a')", nil, "CHECK"},
@@ -41,7 +41,7 @@ func TestConstraints(t *testing.T) {
 		{"kind name duplicate", "INSERT INTO ledger_kind (id, name) VALUES ('x', (SELECT name FROM ledger_kind LIMIT 1))", nil, "UNIQUE"},
 		{"kind id empty", "INSERT INTO ledger_kind (id, name) VALUES ('', 'n')", nil, "CHECK"},
 		{"kind referenced by accounts", "DELETE FROM ledger_kind WHERE id = 'assets'", nil, "FOREIGN KEY"},
-		{"account duplicate full code", accountInsert("1", 100, 101, 0, "1"), nil, "UNIQUE"},
+		{"account duplicate full code", accountInsert(cAssets, 100, 101, 0, cAssets), nil, "UNIQUE"},
 		{"account lft below 1", accountInsert("z", 0, 1, 0, "z"), nil, "CHECK"},
 		{"account rgt not above lft", accountInsert("z", 100, 100, 0, "z"), nil, "CHECK"},
 		{"account negative level", accountInsert("z", 100, 101, -1, "z"), nil, "CHECK"},
@@ -50,7 +50,7 @@ func TestConstraints(t *testing.T) {
 		{"account unknown currency", strings.Replace(accountInsert("z", 100, 101, 0, "z"), "'USD'", "'QQQ'", 1), nil, "FOREIGN KEY"},
 		{"account valid insert", accountInsert("z", 100, 101, 0, "z"), nil, ""},
 		{"referenced currency cannot be deleted from accounts", "DELETE FROM currency WHERE id = 'USD'", nil, "FOREIGN KEY"},
-		{"balance can change", "UPDATE ledger_accounts SET balance = 1050 WHERE full_code = '1'", nil, ""},
+		{"balance can change", "UPDATE ledger_accounts SET balance = 1050 WHERE full_code = " + q(cAssets), nil, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -93,10 +93,11 @@ func TestForeignKeysEnabledOnConnection(t *testing.T) {
 	}
 }
 
-func TestNoTriggers(t *testing.T) {
+// TestOnlyBatchTriggers проверяет, что триггеры есть только у операций (защита проведенных операций).
+func TestOnlyBatchTriggers(t *testing.T) {
 	env := newTestEnv(t)
 	env.create("a.ledgerit", env.params(), Options{})
-	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 0 {
-		t.Errorf("triggers in schema: %d", got)
+	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name NOT LIKE 'ledger_batch_posted_%' AND name NOT LIKE 'ledger_trans_posted_%'"); got != 0 {
+		t.Errorf("unexpected triggers in schema: %d", got)
 	}
 }

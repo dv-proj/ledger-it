@@ -1,0 +1,71 @@
+package database
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"github.com/dv-proj/ledger-it/internal/i18n"
+	"github.com/dv-proj/ledger-it/internal/ledger"
+)
+
+// sortOrderStep - шаг sort_order у значений перечислений.
+const sortOrderStep = 100
+
+// execer - то, чем выполняют запрос без результата: *sql.DB или *sql.Tx.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// seedOperations добавляет недостающие типы операций с названиями на языке lang; существующие
+// строки не меняются, поэтому вызов идемпотентен.
+func seedOperations(ctx context.Context, e execer, lang i18n.Lang) error {
+	for i, o := range ledger.Operations() {
+		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO ledger_operation (id, label, sort_order) VALUES (?, ?, ?)`,
+			string(o), i18n.T(lang, o.NameKey()), (i+1)*sortOrderStep); err != nil {
+			return fmt.Errorf("seed ledger operation %q: %w", o, err)
+		}
+	}
+	return nil
+}
+
+// seedKinds добавляет недостающие виды счетов с названиями на языке lang; существующие строки не
+// меняются, поэтому вызов идемпотентен. Порядок показа - позиция вида в ledger.Kinds() с шагом sortOrderStep.
+func seedKinds(ctx context.Context, e execer, lang i18n.Lang) error {
+	for i, k := range ledger.Kinds() {
+		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO ledger_kind (id, name, sort_order, invert_sign)
+			VALUES (?, ?, ?, ?)`, string(k), i18n.T(lang, k.NameKey()), (i+1)*sortOrderStep, k.InvertSign()); err != nil {
+			return fmt.Errorf("seed ledger kind %q: %w", k, err)
+		}
+	}
+	return nil
+}
+
+// fillDictionaries добавляет недостающие типы операций и виды счетов в уже существующую БД (после миграций)
+// на языке settings.language: их названия зависят от языка, поэтому в миграциях их нет. Если настроек еще
+// нет (пустая БД, создаваемая при открытии), ничего не делает.
+func fillDictionaries(ctx context.Context, db *sql.DB) error {
+	var lang string
+	if err := db.QueryRowContext(ctx, `SELECT language FROM settings WHERE id = 1`).Scan(&lang); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return fmt.Errorf("read database language: %w", err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin dictionaries fill: %w", err)
+	}
+	if err = seedOperations(ctx, tx, i18n.Lang(lang)); err == nil {
+		err = seedKinds(ctx, tx, i18n.Lang(lang))
+	}
+	if err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("commit dictionaries fill: %w", err)
+	}
+	return nil
+}

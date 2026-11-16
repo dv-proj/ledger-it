@@ -47,6 +47,16 @@ type db interface {
 	UpdateExchangeRate(ctx context.Context, id ledger.RateID, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error)
 	DeleteExchangeRate(ctx context.Context, id ledger.RateID) error
 	ListAccounts(ctx context.Context) ([]ledger.Account, error)
+	ListKinds(ctx context.Context) ([]ledger.Kind, error)
+	CreateAccount(ctx context.Context, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error)
+	UpdateAccount(ctx context.Context, id ledger.AccountID, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error)
+	DeleteAccount(ctx context.Context, id ledger.AccountID) ([]ledger.Violation, error)
+	ListOperations(ctx context.Context) ([]ledger.Operation, error)
+	ListBatches(ctx context.Context, f ledger.BatchFilter) ([]ledger.Batch, error)
+	SaveBatch(ctx context.Context, in ledger.BatchInput) (ledger.Batch, []ledger.Violation, error)
+	PostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error)
+	UnpostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error)
+	DeleteBatch(ctx context.Context, id ledger.BatchID) error
 }
 
 // Shell хранит состояние оболочки и сохраняет каждое изменение через Store.
@@ -258,6 +268,77 @@ func (s *Shell) ListAccounts(ctx context.Context) ([]ledger.Account, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.ListAccounts(ctx)
+}
+
+// ListKinds возвращает виды счетов открытой БД в каноническом порядке.
+func (s *Shell) ListKinds(ctx context.Context) ([]ledger.Kind, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListKinds(ctx)
+}
+
+// CreateAccount добавляет счет последним потомком in.Parent в открытой БД; при нарушениях возвращает их.
+func (s *Shell) CreateAccount(ctx context.Context, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateAccount(ctx, in)
+}
+
+// UpdateAccount изменяет счет открытой БД (с переносом поддерева); при нарушениях возвращает их.
+func (s *Shell) UpdateAccount(ctx context.Context, id ledger.AccountID,
+	in ledger.AccountInput) (ledger.Account, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateAccount(ctx, id, in)
+}
+
+// DeleteAccount удаляет счет открытой БД; если нельзя, возвращает нарушения.
+func (s *Shell) DeleteAccount(ctx context.Context, id ledger.AccountID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteAccount(ctx, id)
+}
+
+// ListOperations возвращает типы операций открытой БД.
+func (s *Shell) ListOperations(ctx context.Context) ([]ledger.Operation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListOperations(ctx)
+}
+
+// ListBatches возвращает операции открытой БД с проводками по фильтру.
+func (s *Shell) ListBatches(ctx context.Context, f ledger.BatchFilter) ([]ledger.Batch, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListBatches(ctx, f)
+}
+
+// SaveBatch создает или изменяет непроведенную операцию; при нарушениях возвращает их, ничего не сохраняя.
+func (s *Shell) SaveBatch(ctx context.Context, in ledger.BatchInput) (ledger.Batch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.SaveBatch(ctx, in)
+}
+
+// PostBatch проводит операцию; при нарушениях возвращает их, ничего не меняя.
+func (s *Shell) PostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.PostBatch(ctx, id)
+}
+
+// UnpostBatch снимает проведение операции; при нарушениях возвращает их, ничего не меняя.
+func (s *Shell) UnpostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UnpostBatch(ctx, id)
+}
+
+// DeleteBatch удаляет непроведенную операцию вместе с проводками.
+func (s *Shell) DeleteBatch(ctx context.Context, id ledger.BatchID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteBatch(ctx, id)
 }
 
 // CloseDatabase закрывает БД и забывает путь.

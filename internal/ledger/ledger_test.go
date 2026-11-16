@@ -123,7 +123,7 @@ func TestValidateSeparator(t *testing.T) {
 }
 
 func TestKinds(t *testing.T) {
-	want := []KindID{KindAssets, KindLiabilities, KindEquity, KindIncome, KindExpenses}
+	want := []KindID{KindAssets, KindLiabilities, KindEquity, KindIncome, KindExpenses, KindTrading}
 	if !slices.Equal(Kinds(), want) {
 		t.Fatalf("kinds: %v", Kinds())
 	}
@@ -150,13 +150,19 @@ func checkChart(t *testing.T, chart []ChartAccount) {
 	checkLevel = func(accs []ChartAccount, kind KindID) {
 		seen := map[AccountCode]bool{}
 		for _, a := range accs {
-			if err := a.Code.Validate(); err != nil {
-				t.Errorf("code %q: %v", a.Code, err)
+			for _, lang := range i18n.Languages() {
+				code := a.CodeIn(lang)
+				if err := code.Validate(); err != nil {
+					t.Errorf("%s: code %q: %v", lang, code, err)
+				}
+				if strings.ContainsAny(string(code), ".:/-| ") {
+					t.Errorf("%s: code %q has a separator-like character", lang, code)
+				}
+				if seen[AccountCode(string(lang)+":"+string(code))] {
+					t.Errorf("%s: duplicate sibling code %q", lang, code)
+				}
+				seen[AccountCode(string(lang)+":"+string(code))] = true
 			}
-			if seen[a.Code] {
-				t.Errorf("duplicate sibling code %q", a.Code)
-			}
-			seen[a.Code] = true
 			if kind != "" && a.Kind != kind {
 				t.Errorf("account %q: kind %q, want %q", a.Code, a.Kind, kind)
 			}
@@ -193,7 +199,7 @@ func TestDefaultChart(t *testing.T) {
 }
 
 func TestTestChart(t *testing.T) {
-	chart := TestChart()
+	chart := TestChart("USD")
 	checkChart(t, chart)
 	if len(chart) != 5 {
 		t.Fatalf("roots: %d", len(chart))
@@ -205,11 +211,65 @@ func TestTestChart(t *testing.T) {
 	}
 }
 
+func TestChartForeignCurrencies(t *testing.T) {
+	walk(DefaultChart(), 1, func(a ChartAccount, _ int) {
+		if a.Currency != "" {
+			t.Errorf("default chart account %q has a currency %q", a.Code, a.Currency)
+		}
+	})
+	for def, want := range map[CurrencyID][2]CurrencyID{"USD": {"EUR", "GBP"}, "EUR": {"USD", "GBP"}, "RUB": {"EUR", "USD"}} {
+		got := map[CurrencyID]int{}
+		walk(TestChart(def), 1, func(a ChartAccount, _ int) {
+			if a.Currency != "" {
+				got[a.Currency]++
+			}
+			if a.Currency == def {
+				t.Errorf("%s: account %q is in the default currency", def, a.Code)
+			}
+		})
+		if TestForeignCurrencies(def) != want || got[want[0]] != 2 || got[want[1]] != 2 || len(got) != 2 {
+			t.Errorf("%s: foreign currencies = %v, accounts = %v, want %v", def, TestForeignCurrencies(def), got, want)
+		}
+	}
+}
+
+func TestKindInvertSign(t *testing.T) {
+	want := map[KindID]bool{KindAssets: false, KindLiabilities: true, KindEquity: true, KindIncome: true, KindExpenses: false, KindTrading: false}
+	for _, k := range Kinds() {
+		if k.InvertSign() != want[k] {
+			t.Errorf("%s: InvertSign = %v, want %v", k, k.InvertSign(), want[k])
+		}
+	}
+	if KindID("custom").InvertSign() {
+		t.Error("an unknown kind must not invert the sign")
+	}
+}
+
+func TestTestChartTextCodes(t *testing.T) {
+	if got := ChartFullCode("en_US", "assets", "bank", "checking"); got != "ASSETS~BANK~CHECKING" {
+		t.Errorf("en_US full code = %q", got)
+	}
+	if got := ChartFullCode("ru_RU", "assets", "bank", "checking"); got != "АКТИВЫ~БАНК~РАСЧЕТНЫЙ" {
+		t.Errorf("ru_RU full code = %q", got)
+	}
+	// Стандартный план - числовые коды, тестовый - слова с ключами перевода.
+	for _, a := range DefaultChart() {
+		if a.CodeKey != "" || a.Code == "" {
+			t.Errorf("default chart root %+v", a)
+		}
+	}
+	for _, a := range TestChart("USD") {
+		if a.CodeKey == "" || a.Code != "" || a.CodeIn("en_US") == "" {
+			t.Errorf("test chart root %+v", a)
+		}
+	}
+}
+
 func TestChartIsFreshCopy(t *testing.T) {
-	a := TestChart()
-	a[0].Children[0].Code = "changed"
+	a := TestChart("USD")
+	a[0].Children[0].CodeKey = "changed"
 	a[0].Children = a[0].Children[:1]
-	if b := TestChart(); b[0].Children[0].Code != "10" || len(b[0].Children) != 3 {
+	if b := TestChart("USD"); b[0].Children[0].CodeKey != "accountcode.cash" || len(b[0].Children) != 4 {
 		t.Error("shared state mutated")
 	}
 }

@@ -15,14 +15,20 @@ type AccountRow struct {
 	ID       AccountID
 	Lft, Rgt int64
 	// Level - глубина вложенности: 0 у счетов верхнего уровня.
-	Level    int32
-	Code     AccountCode
+	Level int32
+	Code  AccountCode
+	// FullCode - коды предков и самого счета через FullCodeSeparator.
+	FullCode string
 	Name     string
 	Kind     KindID
 	KindName string
 	Currency Currency
 	// Balance - собственный остаток в минимальных единицах валюты счета.
 	Balance Amount
+	// HasOperations - есть проводки по счету (в том числе в непроведенных операциях).
+	HasOperations bool
+	// IsTrading - счет торговый (trading_currency_id не пуст).
+	IsTrading bool
 }
 
 // CurrencyPair - пара валют: из какой в какую нужно пересчитать сумму.

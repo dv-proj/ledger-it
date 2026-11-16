@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 import {acc, usd, uzs} from './testData'
-import {accountCurrencyLabel, formatBalance, isNegative, missingRatesText, parentOf, visibleAccounts} from './tree'
+import {accountCurrencyLabel, displayMinor, formatBalance, isNegative, missingRatesText, parentOf, visibleAccounts} from './tree'
 
 // 1 -> (2 -> 3), 4; 5
 const tree = [acc('1', '0', 0, {has_children: true}), acc('2', '1', 1, {has_children: true}), acc('3', '2', 2), acc('4', '1', 1), acc('5', '0', 0)]
@@ -42,5 +42,15 @@ describe('helpers', () => {
     expect(accountCurrencyLabel(usd)).toBe('USD US Dollar')
     expect(parentOf(tree, tree[2]!)?.id).toBe('2')
     expect(parentOf(tree, tree[0]!)).toBeUndefined()
+  })
+})
+
+describe('displayMinor', () => {
+  it('flips the sign only for inverted kinds and keeps zero', () => {
+    expect(displayMinor('500', true)).toBe('-500')
+    expect(displayMinor('-500', true)).toBe('500')
+    expect(displayMinor('0', true)).toBe('0')
+    expect(displayMinor('-0', true)).toBe('-0')
+    expect(displayMinor('-500', false)).toBe('-500')
   })
 })

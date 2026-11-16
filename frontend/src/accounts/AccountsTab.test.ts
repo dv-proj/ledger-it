@@ -1,6 +1,7 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {accountService} from '@/api/rpc'
+import {useEnums} from '@/enums/store'
+import {accountService, batchService, databaseService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -9,7 +10,11 @@ import {useCollapse} from './collapse'
 import {acc} from './testData'
 
 vi.mock('@/api/shell')
-vi.mock('@/api/rpc', () => ({accountService: {listAccounts: vi.fn()}, databaseService: {getSettings: vi.fn()}}))
+vi.mock('@/api/rpc', () => ({
+  batchService: {listOperations: vi.fn()},
+  accountService: {listKinds: vi.fn(), listAccounts: vi.fn(), createAccount: vi.fn(), updateAccount: vi.fn(), deleteAccount: vi.fn()},
+  databaseService: {getSettings: vi.fn(), listDatabaseCurrencies: vi.fn()},
+}))
 
 const data = [
   acc('1', '0', 0, {has_children: true, balance: '100', total_balance: '250', code: 'A'}),
@@ -28,12 +33,18 @@ const mountTab = async () => {
 describe('AccountsTab', () => {
   afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.resetAllMocks()
+    vi.mocked(accountService.listKinds).mockResolvedValue({kinds: [{id: 'assets', name: 'Assets', invert_sign: false}, {id: 'equity', name: 'Equity', invert_sign: true}, {id: 'income', name: 'Revenue', invert_sign: true}]})
+    vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'other', label: 'Other'}, {id: 'money_move', label: 'Money movement'}]})
+    await useEnums().load()
     setLanguage('en_US')
     useCollapse().reset()
     useDialogs().closeRates()
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: data})
+    vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: []})
+    useDialogs().closeMessage()
+    useDialogs().answerConfirm(false)
   })
 
   it('renders balances and the missing-rate text with a tooltip', async () => {
@@ -48,12 +59,26 @@ describe('AccountsTab', () => {
     expect(rows[2]!.findAll('td')[4]!.classes()).toContain('negative')
   })
 
+  it('shows inverted kinds with the opposite sign and normal kinds as is', async () => {
+    vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: [
+      acc('1', '0', 0, {kind_id: 'equity', balance: '-5000', total_balance: '-7500'}),
+      acc('2', '0', 0, {kind_id: 'assets', balance: '-5000', total_balance: '0'}),
+    ]})
+    const w = await mountTab()
+    const rows = w.findAll('tbody tr')
+    expect(rows[0]!.findAll('td')[4]!.text()).toBe('50.00 $')
+    expect(rows[0]!.findAll('td')[4]!.classes()).not.toContain('negative')
+    expect(rows[0]!.findAll('td')[5]!.text()).toBe('75.00 $')
+    expect(rows[1]!.findAll('td')[4]!.text()).toBe('-50.00 $')
+    expect(rows[1]!.findAll('td')[4]!.classes()).toContain('negative')
+  })
+
   it('collapses by keyboard and keeps the state across reload', async () => {
     const w = await mountTab()
     await w.findAll('tbody tr')[0]!.trigger('click')
     await w.find('.table-wrap').trigger('keydown', {key: 'ArrowLeft'})
     expect(w.findAll('tbody tr')).toHaveLength(1)
-    await w.find('.accounts .btn').trigger('click')
+    await w.findAll('.accounts .btn')[3]!.trigger('click')
     await flushPromises()
     expect(w.findAll('tbody tr')).toHaveLength(1)
     expect(w.find('tbody tr').classes()).toContain('selected')
@@ -66,6 +91,15 @@ describe('AccountsTab', () => {
     useShell().dbPath.value = '/tmp/other.db'
     await flushPromises()
     expect(useCollapse().isCollapsed('1')).toBe(false)
+    useShell().dbPath.value = ''
+  })
+
+  it('reloads the accounts when another database is opened while the tab is mounted', async () => {
+    await mountTab()
+    const before = vi.mocked(accountService.listAccounts).mock.calls.length
+    useShell().dbPath.value = '/tmp/created.db'
+    await flushPromises()
+    expect(vi.mocked(accountService.listAccounts).mock.calls.length).toBe(before + 1)
     useShell().dbPath.value = ''
   })
 
@@ -83,5 +117,106 @@ describe('AccountsTab', () => {
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: []})
     const w = await mountTab()
     expect(w.find('tr.empty').text()).toBe('No accounts.')
+  })
+
+  const press = async (key: string, init: KeyboardEventInit = {}, target: EventTarget = window) => {
+    target.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true, ...init}))
+    await flushPromises()
+  }
+  const selectRow = async (w: VueWrapper, i: number) => {
+    await w.findAll('tbody tr')[i]!.trigger('click')
+  }
+
+  it('labels the buttons with their hotkeys', async () => {
+    const w = await mountTab()
+    expect(w.findAll('.accounts .btn').map((b) => b.text())).toEqual(['New (Insert)', 'Edit (F2)', 'Delete (Del)', 'Refresh (F5)'])
+  })
+
+  it('Insert opens a new account next to the selected one', async () => {
+    const w = await mountTab()
+    await selectRow(w, 1)
+    await press('Insert')
+    expect(w.findComponent({name: 'AccountEditDialog'}).exists()).toBe(true)
+    expect((w.find('form input').element as HTMLInputElement).value).toBe('A')
+  })
+
+  it('Insert without selection opens a top-level account', async () => {
+    const w = await mountTab()
+    await press('Insert')
+    expect((w.find('form input').element as HTMLInputElement).value).toBe('— top level —')
+  })
+
+  it('F2 edits the selected account; hotkeys are ignored while a dialog is open or typing', async () => {
+    const w = await mountTab()
+    await selectRow(w, 0)
+    await press('F2')
+    const dlg = w.findComponent({name: 'AccountEditDialog'})
+    expect(dlg.exists()).toBe(true)
+    await press('Delete')
+    expect(useDialogs().confirm.value).toBeNull()
+    await press('F5')
+    expect(accountService.listAccounts).toHaveBeenCalledTimes(1)
+    await dlg.vm.$emit('close')
+    await flushPromises()
+    expect(w.findComponent({name: 'AccountEditDialog'}).exists()).toBe(false)
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    await press('Delete', {}, input)
+    expect(useDialogs().confirm.value).toBeNull()
+    input.remove()
+  })
+
+  it('reloads after saving, selects the saved account and expands its parents', async () => {
+    const w = await mountTab()
+    await selectRow(w, 0)
+    useCollapse().setCollapsed('1', true)
+    useCollapse().setCollapsed('2', true)
+    await flushPromises()
+    expect(w.findAll('tbody tr')).toHaveLength(1)
+    await selectRow(w, 0)
+    await press('Insert', {ctrlKey: true})
+    vi.mocked(accountService.createAccount).mockResolvedValue({account: data[2], violations: []})
+    await w.find('form input:not([disabled])').setValue('x')
+    const inputs = w.findAll('form input')
+    await inputs[2]!.setValue('Name')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(w.findAll('tbody tr')).toHaveLength(3)
+    expect(w.find('tr.selected').text()).toContain('C')
+    expect(w.findComponent({name: 'AccountEditDialog'}).exists()).toBe(false)
+  })
+
+  it('Delete asks for confirmation with the full code and name, then selects the next row', async () => {
+    const w = await mountTab()
+    await selectRow(w, 1)
+    vi.mocked(accountService.deleteAccount).mockResolvedValue({violations: []})
+    vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: [data[0]!, data[2]!]})
+    void press('Delete')
+    await flushPromises()
+    expect(useDialogs().confirm.value?.text).toBe('Delete the account?\n2 n2')
+    useDialogs().answerConfirm(true)
+    await flushPromises()
+    expect(accountService.deleteAccount).toHaveBeenCalledWith({id: '2'})
+    expect(w.find('tr.selected').text()).toContain('C')
+  })
+
+  it('shows translated violations when deleting is refused', async () => {
+    const w = await mountTab()
+    await selectRow(w, 0)
+    vi.mocked(accountService.deleteAccount).mockResolvedValue({violations: [{field: 'id', key: 'error.account_has_children', params: {}, message: ''}]})
+    await w.findAll('.accounts .btn')[2]!.trigger('click')
+    useDialogs().answerConfirm(true)
+    await flushPromises()
+    expect(useDialogs().message.value).toEqual({title: 'Cannot delete the account', text: 'The account has subaccounts.'})
+    expect(accountService.listAccounts).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not delete when the confirmation is declined', async () => {
+    const w = await mountTab()
+    await selectRow(w, 0)
+    await w.findAll('.accounts .btn')[2]!.trigger('click')
+    useDialogs().answerConfirm(false)
+    await flushPromises()
+    expect(accountService.deleteAccount).not.toHaveBeenCalled()
   })
 })

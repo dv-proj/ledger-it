@@ -77,12 +77,20 @@ func RegisterDatabaseServiceServer(r jsonrpc.Registrar, srv DatabaseServiceServe
 
 // Имена методов JSON-RPC сервиса AccountService.
 const (
-	AccountServiceListAccountsMethod = "ledger.AccountService.ListAccounts"
+	AccountServiceListAccountsMethod  = "ledger.AccountService.ListAccounts"
+	AccountServiceListKindsMethod     = "ledger.AccountService.ListKinds"
+	AccountServiceCreateAccountMethod = "ledger.AccountService.CreateAccount"
+	AccountServiceUpdateAccountMethod = "ledger.AccountService.UpdateAccount"
+	AccountServiceDeleteAccountMethod = "ledger.AccountService.DeleteAccount"
 )
 
 // AccountServiceServer - серверная часть сервиса AccountService.
 type AccountServiceServer interface {
 	ListAccounts(ctx context.Context, req *ListAccountsRequest) (*ListAccountsResponse, error)
+	ListKinds(ctx context.Context, req *ListKindsRequest) (*ListKindsResponse, error)
+	CreateAccount(ctx context.Context, req *AccountInput) (*AccountResult, error)
+	UpdateAccount(ctx context.Context, req *UpdateAccountRequest) (*AccountResult, error)
+	DeleteAccount(ctx context.Context, req *DeleteAccountRequest) (*DeleteAccountResponse, error)
 }
 
 // RegisterAccountServiceServer регистрирует методы сервиса в JSON-RPC сервере.
@@ -93,6 +101,100 @@ func RegisterAccountServiceServer(r jsonrpc.Registrar, srv AccountServiceServer)
 			return nil, err
 		}
 		return srv.ListAccounts(ctx, req)
+	})
+	r.Register(AccountServiceListKindsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListKindsRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListKinds(ctx, req)
+	})
+	r.Register(AccountServiceCreateAccountMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(AccountInput)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.CreateAccount(ctx, req)
+	})
+	r.Register(AccountServiceUpdateAccountMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(UpdateAccountRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.UpdateAccount(ctx, req)
+	})
+	r.Register(AccountServiceDeleteAccountMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(DeleteAccountRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.DeleteAccount(ctx, req)
+	})
+}
+
+// Имена методов JSON-RPC сервиса BatchService.
+const (
+	BatchServiceListOperationsMethod = "ledger.BatchService.ListOperations"
+	BatchServiceListBatchesMethod    = "ledger.BatchService.ListBatches"
+	BatchServiceSaveBatchMethod      = "ledger.BatchService.SaveBatch"
+	BatchServicePostBatchMethod      = "ledger.BatchService.PostBatch"
+	BatchServiceUnpostBatchMethod    = "ledger.BatchService.UnpostBatch"
+	BatchServiceDeleteBatchMethod    = "ledger.BatchService.DeleteBatch"
+)
+
+// BatchServiceServer - серверная часть сервиса BatchService.
+type BatchServiceServer interface {
+	ListOperations(ctx context.Context, req *ListOperationsRequest) (*ListOperationsResponse, error)
+	ListBatches(ctx context.Context, req *ListBatchesRequest) (*ListBatchesResponse, error)
+	SaveBatch(ctx context.Context, req *BatchInput) (*BatchResult, error)
+	PostBatch(ctx context.Context, req *BatchIdRequest) (*BatchResult, error)
+	UnpostBatch(ctx context.Context, req *BatchIdRequest) (*BatchResult, error)
+	DeleteBatch(ctx context.Context, req *BatchIdRequest) (*DeleteBatchResponse, error)
+}
+
+// RegisterBatchServiceServer регистрирует методы сервиса в JSON-RPC сервере.
+func RegisterBatchServiceServer(r jsonrpc.Registrar, srv BatchServiceServer) {
+	r.Register(BatchServiceListOperationsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListOperationsRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListOperations(ctx, req)
+	})
+	r.Register(BatchServiceListBatchesMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListBatchesRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListBatches(ctx, req)
+	})
+	r.Register(BatchServiceSaveBatchMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(BatchInput)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.SaveBatch(ctx, req)
+	})
+	r.Register(BatchServicePostBatchMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(BatchIdRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.PostBatch(ctx, req)
+	})
+	r.Register(BatchServiceUnpostBatchMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(BatchIdRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.UnpostBatch(ctx, req)
+	})
+	r.Register(BatchServiceDeleteBatchMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(BatchIdRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.DeleteBatch(ctx, req)
 	})
 }
 

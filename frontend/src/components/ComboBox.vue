@@ -108,7 +108,7 @@ function onFocusout(e: FocusEvent): void {
 .arrow { display: flex; align-items: center; justify-content: center; width: 22px; padding: 0; color: inherit; background: var(--chrome-bg); border: 1px solid var(--border); border-left: 0; border-radius: 0 3px 3px 0; }
 .arrow:hover:not(:disabled) { background: var(--hover); }
 .arrow:disabled { color: var(--text-disabled); }
-.list { position: absolute; top: 100%; left: 0; right: 0; z-index: 10; max-height: 180px; margin: 1px 0 0; padding: 2px 0; overflow-y: auto; list-style: none; background: var(--menu-bg); border: 1px solid var(--border); box-shadow: 0 4px 12px var(--shadow); }
+.list { position: absolute; top: 100%; left: 0; right: 0; min-width: 240px; z-index: 10; max-height: 180px; margin: 1px 0 0; padding: 2px 0; overflow-y: auto; list-style: none; background: var(--menu-bg); border: 1px solid var(--border); box-shadow: 0 4px 12px var(--shadow); }
 .list li { display: flex; gap: 8px; padding: 2px 8px; }
 .list li:hover, .list li.active { background: var(--hover); }
 .list li[aria-selected='true'] .value { font-weight: 600; }

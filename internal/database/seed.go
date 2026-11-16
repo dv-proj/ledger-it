@@ -59,6 +59,8 @@ type accountRow struct {
 	FullCode string
 	Name     string
 	Kind     ledger.KindID
+	// Currency - валюта счета; пусто - валюта БД по умолчанию.
+	Currency ledger.CurrencyID
 }
 
 // buildAccounts раскладывает план счетов в строки в порядке обхода в глубину (родитель перед потомками).
@@ -70,14 +72,20 @@ func buildAccounts(chart []ledger.ChartAccount, lang i18n.Lang) []accountRow {
 	walk = func(accs []ledger.ChartAccount, parents []ledger.AccountCode) {
 		for _, a := range accs {
 			idx := len(rows)
-			path := append(append([]ledger.AccountCode(nil), parents...), a.Code)
+			code := a.CodeIn(lang)
+			path := append(append([]ledger.AccountCode(nil), parents...), code)
+			name := i18n.T(lang, a.NameKey)
+			if a.Currency != "" {
+				name += " " + string(a.Currency)
+			}
 			rows = append(rows, accountRow{
 				Lft:      counter,
 				Level:    int64(len(parents)),
-				Code:     a.Code,
+				Code:     code,
 				FullCode: ledger.FullCode(path...),
-				Name:     i18n.T(lang, a.NameKey),
+				Name:     name,
 				Kind:     a.Kind,
+				Currency: a.Currency,
 			})
 			counter++
 			walk(a.Children, path)

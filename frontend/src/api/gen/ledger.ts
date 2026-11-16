@@ -17,6 +17,109 @@ export const protobufFileName = "ledger.proto";
  * Имя метода JSON-RPC: "<пакет>.<сервис>.<метод>", например "ledger.DatabaseService.CreateDatabase".
  */
 
+/** PostedFilter - фильтр списка операций по признаку проведения. */
+export enum PostedFilter {
+  /** POSTED_FILTER_UNSPECIFIED - Все операции (значение по умолчанию). */
+  POSTED_FILTER_UNSPECIFIED = 0,
+  /** POSTED_FILTER_YES - Только проведенные. */
+  POSTED_FILTER_YES = 1,
+  /** POSTED_FILTER_NO - Только непроведенные. */
+  POSTED_FILTER_NO = 2,
+  UNRECOGNIZED = -1,
+}
+
+export function postedFilterFromJSON(object: any): PostedFilter {
+  switch (object) {
+    case 0:
+    case "POSTED_FILTER_UNSPECIFIED":
+      return PostedFilter.POSTED_FILTER_UNSPECIFIED;
+    case 1:
+    case "POSTED_FILTER_YES":
+      return PostedFilter.POSTED_FILTER_YES;
+    case 2:
+    case "POSTED_FILTER_NO":
+      return PostedFilter.POSTED_FILTER_NO;
+    case -1:
+    case "UNRECOGNIZED":
+    default:
+      return PostedFilter.UNRECOGNIZED;
+  }
+}
+
+export function postedFilterToJSON(object: PostedFilter): string {
+  switch (object) {
+    case PostedFilter.POSTED_FILTER_UNSPECIFIED:
+      return "POSTED_FILTER_UNSPECIFIED";
+    case PostedFilter.POSTED_FILTER_YES:
+      return "POSTED_FILTER_YES";
+    case PostedFilter.POSTED_FILTER_NO:
+      return "POSTED_FILTER_NO";
+    case PostedFilter.UNRECOGNIZED:
+    default:
+      return "UNRECOGNIZED";
+  }
+}
+
+export interface ListKindsRequest {
+}
+
+/** Kind - вид счета. */
+export interface Kind {
+  id: string;
+  name: string;
+  /**
+   * true, если остатки счетов этого вида показываются с обратным знаком (пассивы, капитал, доходы):
+   * в БД и в API остатки хранятся в учетном знаке (дебет +, кредит -), инверсия - только отображение.
+   */
+  invert_sign: boolean;
+}
+
+export interface ListKindsResponse {
+  kinds: Kind[];
+}
+
+/** AccountInput - значения счета при создании/изменении. */
+export interface AccountInput {
+  /** Родитель; 0 - счет верхнего уровня. */
+  parent_id: string;
+  /** Сегмент кода счета (без '~'). */
+  code: string;
+  name: string;
+  currency_id: string;
+  /** Вид счета: нужен только у счета верхнего уровня; у потомка берется от родителя (иное значение - нарушение). */
+  kind_id: string;
+}
+
+export interface UpdateAccountRequest {
+  id: string;
+  account: AccountInput | undefined;
+}
+
+export interface DeleteAccountRequest {
+  id: string;
+}
+
+/**
+ * AccountResult - итог создания/изменения счета: счет в актуальном виде (как в ListAccounts, но без
+ * итогов по субсчетам) либо нарушения. Поля нарушений: "parent_id", "code", "name", "currency_id", "kind_id".
+ * Ключи (параметры в скобках): error.account_code_invalid, error.account_name_required,
+ * error.account_code_duplicate {full_code}, error.account_currency_unknown {id}, error.account_currency_locked,
+ * error.account_kind_unknown {id}, error.account_kind_mismatch, error.account_parent_unknown {id},
+ * error.account_parent_cycle, error.account_trading_locked.
+ */
+export interface AccountResult {
+  account: Account | undefined;
+  violations: Violation[];
+}
+
+/**
+ * DeleteAccountResponse - нарушения при удалении (поле "id"): error.account_has_children,
+ * error.account_has_operations.
+ */
+export interface DeleteAccountResponse {
+  violations: Violation[];
+}
+
 export interface ListAccountsRequest {
 }
 
@@ -55,10 +158,117 @@ export interface Account {
   total_balance: string;
   /** Пары валют субсчетов с ненулевым остатком, для которых нет курса пересчета; пусто - итог корректен. */
   missing_rates: CurrencyPair[];
+  /** true, если есть проводки по счету (тогда валюту менять нельзя, счет нельзя удалить). */
+  has_operations: boolean;
+  /** true у торгового счета валюты (создается при проведении). */
+  is_trading: boolean;
+  /** Полный код счета: коды предков и самого счета через '~'. */
+  full_code: string;
 }
 
 export interface ListAccountsResponse {
   accounts: Account[];
+}
+
+export interface ListOperationsRequest {
+}
+
+/** Operation - тип операции главной книги. */
+export interface Operation {
+  /** Например "money_move". */
+  id: string;
+  /** Название на языке БД. */
+  label: string;
+}
+
+export interface ListOperationsResponse {
+  operations: Operation[];
+}
+
+/** ListBatchesRequest - фильтр списка операций; пустые значения - без ограничения. */
+export interface ListBatchesRequest {
+  /** Границы date_time заголовка включительно (YYYYMMDDhhmmss), 0 - нет. */
+  date_from: string;
+  date_to: string;
+  /**
+   * Операции, в проводках которых участвует счет или любой его подчиненный счет; 0 - любые.
+   * Операция показывается целиком.
+   */
+  account_id: string;
+  /** Фильтр по признаку проведения. */
+  posted: PostedFilter;
+}
+
+/**
+ * BatchLine - проводка операции. Положительный amount - дебет (приход), отрицательный - кредит (расход);
+ * сумма в минимальных единицах валюты счета.
+ */
+export interface BatchLine {
+  id: string;
+  /** Счет проводки; 0 - счет не выбран (черновик). */
+  account_id: string;
+  /** Полный код счета (коды предков через '~') и название; пусто, если счет не выбран. */
+  account_full_code: string;
+  account_name: string;
+  /** Валюта счета; пусто, если счет не выбран. */
+  currency: Currency | undefined;
+  amount: string;
+}
+
+/** Batch - операция главной книги с проводками, по порядку ввода (id). */
+export interface Batch {
+  id: string;
+  date_time: string;
+  notes: string;
+  operation: Operation | undefined;
+  posted: boolean;
+  lines: BatchLine[];
+}
+
+export interface ListBatchesResponse {
+  batches: Batch[];
+}
+
+export interface BatchLineInput {
+  /** 0 - счет не выбран. */
+  account_id: string;
+  amount: string;
+}
+
+/** BatchInput - значения операции при сохранении; строки заменяют прежние целиком. */
+export interface BatchInput {
+  /** 0 - новая операция. */
+  id: string;
+  /** Дата и время UTC YYYYMMDDhhmmss; 0 - текущий момент. */
+  date_time: string;
+  notes: string;
+  /** Тип операции; пусто - "money_move". */
+  operation_id: string;
+  lines: BatchLineInput[];
+}
+
+export interface BatchIdRequest {
+  id: string;
+}
+
+/**
+ * BatchResult - итог сохранения/проведения/снятия: операция в актуальном виде либо нарушения.
+ * Поля нарушений: "date_time", "operation_id", "lines" (операция в целом) и "lines[i].account_id" /
+ * "lines[i].amount" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
+ * error.batch_date_invalid, error.batch_operation_unknown {id}, error.batch_account_unknown {id},
+ * error.batch_lines_required, error.batch_account_required, error.batch_account_not_leaf {code},
+ * error.batch_amount_zero, error.batch_currencies_limit {currencies}, error.batch_unbalanced
+ * {currency_id, sum, denom}, error.batch_rate_sign {from, to},
+ * error.batch_rate_conflict {from, to, date_time, existing_from_amount, existing_to_amount,
+ * new_from_amount, new_to_amount}, error.batch_trading_parent_missing, error.batch_already_posted,
+ * error.batch_not_posted.
+ */
+export interface BatchResult {
+  batch: Batch | undefined;
+  violations: Violation[];
+}
+
+export interface DeleteBatchResponse {
 }
 
 export interface ListCurrencyRowsRequest {
@@ -275,6 +485,177 @@ export interface ListCurrenciesResponse {
   currencies: Currency[];
 }
 
+export const ListKindsRequest: MessageFns<ListKindsRequest> = {
+  fromJSON(_: any): ListKindsRequest {
+    return {};
+  },
+
+  toJSON(_: ListKindsRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+};
+
+export const Kind: MessageFns<Kind> = {
+  fromJSON(object: any): Kind {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      invert_sign: isSet(object.invertSign)
+        ? globalThis.Boolean(object.invertSign)
+        : isSet(object.invert_sign)
+        ? globalThis.Boolean(object.invert_sign)
+        : false,
+    };
+  },
+
+  toJSON(message: Kind): unknown {
+    const obj: any = {};
+    if (message.id !== "") {
+      obj.id = message.id;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.invert_sign !== false) {
+      obj.invertSign = message.invert_sign;
+    }
+    return obj;
+  },
+};
+
+export const ListKindsResponse: MessageFns<ListKindsResponse> = {
+  fromJSON(object: any): ListKindsResponse {
+    return { kinds: globalThis.Array.isArray(object?.kinds) ? object.kinds.map((e: any) => Kind.fromJSON(e)) : [] };
+  },
+
+  toJSON(message: ListKindsResponse): unknown {
+    const obj: any = {};
+    if (message.kinds?.length) {
+      obj.kinds = message.kinds.map((e) => Kind.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const AccountInput: MessageFns<AccountInput> = {
+  fromJSON(object: any): AccountInput {
+    return {
+      parent_id: isSet(object.parentId)
+        ? globalThis.String(object.parentId)
+        : isSet(object.parent_id)
+        ? globalThis.String(object.parent_id)
+        : "0",
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      currency_id: isSet(object.currencyId)
+        ? globalThis.String(object.currencyId)
+        : isSet(object.currency_id)
+        ? globalThis.String(object.currency_id)
+        : "",
+      kind_id: isSet(object.kindId)
+        ? globalThis.String(object.kindId)
+        : isSet(object.kind_id)
+        ? globalThis.String(object.kind_id)
+        : "",
+    };
+  },
+
+  toJSON(message: AccountInput): unknown {
+    const obj: any = {};
+    if (message.parent_id !== "0") {
+      obj.parentId = message.parent_id;
+    }
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.currency_id !== "") {
+      obj.currencyId = message.currency_id;
+    }
+    if (message.kind_id !== "") {
+      obj.kindId = message.kind_id;
+    }
+    return obj;
+  },
+};
+
+export const UpdateAccountRequest: MessageFns<UpdateAccountRequest> = {
+  fromJSON(object: any): UpdateAccountRequest {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      account: isSet(object.account) ? AccountInput.fromJSON(object.account) : undefined,
+    };
+  },
+
+  toJSON(message: UpdateAccountRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.account !== undefined) {
+      obj.account = AccountInput.toJSON(message.account);
+    }
+    return obj;
+  },
+};
+
+export const DeleteAccountRequest: MessageFns<DeleteAccountRequest> = {
+  fromJSON(object: any): DeleteAccountRequest {
+    return { id: isSet(object.id) ? globalThis.String(object.id) : "0" };
+  },
+
+  toJSON(message: DeleteAccountRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    return obj;
+  },
+};
+
+export const AccountResult: MessageFns<AccountResult> = {
+  fromJSON(object: any): AccountResult {
+    return {
+      account: isSet(object.account) ? Account.fromJSON(object.account) : undefined,
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: AccountResult): unknown {
+    const obj: any = {};
+    if (message.account !== undefined) {
+      obj.account = Account.toJSON(message.account);
+    }
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const DeleteAccountResponse: MessageFns<DeleteAccountResponse> = {
+  fromJSON(object: any): DeleteAccountResponse {
+    return {
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: DeleteAccountResponse): unknown {
+    const obj: any = {};
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
 export const ListAccountsRequest: MessageFns<ListAccountsRequest> = {
   fromJSON(_: any): ListAccountsRequest {
     return {};
@@ -353,6 +734,21 @@ export const Account: MessageFns<Account> = {
         : globalThis.Array.isArray(object?.missing_rates)
         ? object.missing_rates.map((e: any) => CurrencyPair.fromJSON(e))
         : [],
+      has_operations: isSet(object.hasOperations)
+        ? globalThis.Boolean(object.hasOperations)
+        : isSet(object.has_operations)
+        ? globalThis.Boolean(object.has_operations)
+        : false,
+      is_trading: isSet(object.isTrading)
+        ? globalThis.Boolean(object.isTrading)
+        : isSet(object.is_trading)
+        ? globalThis.Boolean(object.is_trading)
+        : false,
+      full_code: isSet(object.fullCode)
+        ? globalThis.String(object.fullCode)
+        : isSet(object.full_code)
+        ? globalThis.String(object.full_code)
+        : "",
     };
   },
 
@@ -394,6 +790,15 @@ export const Account: MessageFns<Account> = {
     if (message.missing_rates?.length) {
       obj.missingRates = message.missing_rates.map((e) => CurrencyPair.toJSON(e));
     }
+    if (message.has_operations !== false) {
+      obj.hasOperations = message.has_operations;
+    }
+    if (message.is_trading !== false) {
+      obj.isTrading = message.is_trading;
+    }
+    if (message.full_code !== "") {
+      obj.fullCode = message.full_code;
+    }
     return obj;
   },
 };
@@ -410,6 +815,314 @@ export const ListAccountsResponse: MessageFns<ListAccountsResponse> = {
     if (message.accounts?.length) {
       obj.accounts = message.accounts.map((e) => Account.toJSON(e));
     }
+    return obj;
+  },
+};
+
+export const ListOperationsRequest: MessageFns<ListOperationsRequest> = {
+  fromJSON(_: any): ListOperationsRequest {
+    return {};
+  },
+
+  toJSON(_: ListOperationsRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+};
+
+export const Operation: MessageFns<Operation> = {
+  fromJSON(object: any): Operation {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "",
+      label: isSet(object.label) ? globalThis.String(object.label) : "",
+    };
+  },
+
+  toJSON(message: Operation): unknown {
+    const obj: any = {};
+    if (message.id !== "") {
+      obj.id = message.id;
+    }
+    if (message.label !== "") {
+      obj.label = message.label;
+    }
+    return obj;
+  },
+};
+
+export const ListOperationsResponse: MessageFns<ListOperationsResponse> = {
+  fromJSON(object: any): ListOperationsResponse {
+    return {
+      operations: globalThis.Array.isArray(object?.operations)
+        ? object.operations.map((e: any) => Operation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListOperationsResponse): unknown {
+    const obj: any = {};
+    if (message.operations?.length) {
+      obj.operations = message.operations.map((e) => Operation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const ListBatchesRequest: MessageFns<ListBatchesRequest> = {
+  fromJSON(object: any): ListBatchesRequest {
+    return {
+      date_from: isSet(object.dateFrom)
+        ? globalThis.String(object.dateFrom)
+        : isSet(object.date_from)
+        ? globalThis.String(object.date_from)
+        : "0",
+      date_to: isSet(object.dateTo)
+        ? globalThis.String(object.dateTo)
+        : isSet(object.date_to)
+        ? globalThis.String(object.date_to)
+        : "0",
+      account_id: isSet(object.accountId)
+        ? globalThis.String(object.accountId)
+        : isSet(object.account_id)
+        ? globalThis.String(object.account_id)
+        : "0",
+      posted: isSet(object.posted) ? postedFilterFromJSON(object.posted) : 0,
+    };
+  },
+
+  toJSON(message: ListBatchesRequest): unknown {
+    const obj: any = {};
+    if (message.date_from !== "0") {
+      obj.dateFrom = message.date_from;
+    }
+    if (message.date_to !== "0") {
+      obj.dateTo = message.date_to;
+    }
+    if (message.account_id !== "0") {
+      obj.accountId = message.account_id;
+    }
+    if (message.posted !== 0) {
+      obj.posted = postedFilterToJSON(message.posted);
+    }
+    return obj;
+  },
+};
+
+export const BatchLine: MessageFns<BatchLine> = {
+  fromJSON(object: any): BatchLine {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      account_id: isSet(object.accountId)
+        ? globalThis.String(object.accountId)
+        : isSet(object.account_id)
+        ? globalThis.String(object.account_id)
+        : "0",
+      account_full_code: isSet(object.accountFullCode)
+        ? globalThis.String(object.accountFullCode)
+        : isSet(object.account_full_code)
+        ? globalThis.String(object.account_full_code)
+        : "",
+      account_name: isSet(object.accountName)
+        ? globalThis.String(object.accountName)
+        : isSet(object.account_name)
+        ? globalThis.String(object.account_name)
+        : "",
+      currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
+      amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
+    };
+  },
+
+  toJSON(message: BatchLine): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.account_id !== "0") {
+      obj.accountId = message.account_id;
+    }
+    if (message.account_full_code !== "") {
+      obj.accountFullCode = message.account_full_code;
+    }
+    if (message.account_name !== "") {
+      obj.accountName = message.account_name;
+    }
+    if (message.currency !== undefined) {
+      obj.currency = Currency.toJSON(message.currency);
+    }
+    if (message.amount !== "0") {
+      obj.amount = message.amount;
+    }
+    return obj;
+  },
+};
+
+export const Batch: MessageFns<Batch> = {
+  fromJSON(object: any): Batch {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      date_time: isSet(object.dateTime)
+        ? globalThis.String(object.dateTime)
+        : isSet(object.date_time)
+        ? globalThis.String(object.date_time)
+        : "0",
+      notes: isSet(object.notes) ? globalThis.String(object.notes) : "",
+      operation: isSet(object.operation) ? Operation.fromJSON(object.operation) : undefined,
+      posted: isSet(object.posted) ? globalThis.Boolean(object.posted) : false,
+      lines: globalThis.Array.isArray(object?.lines)
+        ? object.lines.map((e: any) => BatchLine.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: Batch): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.date_time !== "0") {
+      obj.dateTime = message.date_time;
+    }
+    if (message.notes !== "") {
+      obj.notes = message.notes;
+    }
+    if (message.operation !== undefined) {
+      obj.operation = Operation.toJSON(message.operation);
+    }
+    if (message.posted !== false) {
+      obj.posted = message.posted;
+    }
+    if (message.lines?.length) {
+      obj.lines = message.lines.map((e) => BatchLine.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const ListBatchesResponse: MessageFns<ListBatchesResponse> = {
+  fromJSON(object: any): ListBatchesResponse {
+    return {
+      batches: globalThis.Array.isArray(object?.batches) ? object.batches.map((e: any) => Batch.fromJSON(e)) : [],
+    };
+  },
+
+  toJSON(message: ListBatchesResponse): unknown {
+    const obj: any = {};
+    if (message.batches?.length) {
+      obj.batches = message.batches.map((e) => Batch.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const BatchLineInput: MessageFns<BatchLineInput> = {
+  fromJSON(object: any): BatchLineInput {
+    return {
+      account_id: isSet(object.accountId)
+        ? globalThis.String(object.accountId)
+        : isSet(object.account_id)
+        ? globalThis.String(object.account_id)
+        : "0",
+      amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
+    };
+  },
+
+  toJSON(message: BatchLineInput): unknown {
+    const obj: any = {};
+    if (message.account_id !== "0") {
+      obj.accountId = message.account_id;
+    }
+    if (message.amount !== "0") {
+      obj.amount = message.amount;
+    }
+    return obj;
+  },
+};
+
+export const BatchInput: MessageFns<BatchInput> = {
+  fromJSON(object: any): BatchInput {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      date_time: isSet(object.dateTime)
+        ? globalThis.String(object.dateTime)
+        : isSet(object.date_time)
+        ? globalThis.String(object.date_time)
+        : "0",
+      notes: isSet(object.notes) ? globalThis.String(object.notes) : "",
+      operation_id: isSet(object.operationId)
+        ? globalThis.String(object.operationId)
+        : isSet(object.operation_id)
+        ? globalThis.String(object.operation_id)
+        : "",
+      lines: globalThis.Array.isArray(object?.lines)
+        ? object.lines.map((e: any) => BatchLineInput.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: BatchInput): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.date_time !== "0") {
+      obj.dateTime = message.date_time;
+    }
+    if (message.notes !== "") {
+      obj.notes = message.notes;
+    }
+    if (message.operation_id !== "") {
+      obj.operationId = message.operation_id;
+    }
+    if (message.lines?.length) {
+      obj.lines = message.lines.map((e) => BatchLineInput.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const BatchIdRequest: MessageFns<BatchIdRequest> = {
+  fromJSON(object: any): BatchIdRequest {
+    return { id: isSet(object.id) ? globalThis.String(object.id) : "0" };
+  },
+
+  toJSON(message: BatchIdRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    return obj;
+  },
+};
+
+export const BatchResult: MessageFns<BatchResult> = {
+  fromJSON(object: any): BatchResult {
+    return {
+      batch: isSet(object.batch) ? Batch.fromJSON(object.batch) : undefined,
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: BatchResult): unknown {
+    const obj: any = {};
+    if (message.batch !== undefined) {
+      obj.batch = Batch.toJSON(message.batch);
+    }
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const DeleteBatchResponse: MessageFns<DeleteBatchResponse> = {
+  fromJSON(_: any): DeleteBatchResponse {
+    return {};
+  },
+
+  toJSON(_: DeleteBatchResponse): unknown {
+    const obj: any = {};
     return obj;
   },
 };
@@ -1233,6 +1946,125 @@ export const AccountServiceDefinition = {
       requestType: ListAccountsRequest as typeof ListAccountsRequest,
       requestStream: false,
       responseType: ListAccountsResponse as typeof ListAccountsResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * ListKinds возвращает виды счетов БД (таблица ledger_kind) в каноническом порядке
+     * (assets, liabilities, equity, income, expenses), затем прочие по id; названия на языке БД.
+     */
+    listKinds: {
+      name: "ListKinds",
+      requestType: ListKindsRequest as typeof ListKindsRequest,
+      requestStream: false,
+      responseType: ListKindsResponse as typeof ListKindsResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * CreateAccount добавляет счет последним потомком parent_id (0 - счет верхнего уровня). Нарушения
+     * возвращаются в ответе; при их наличии ничего не сохраняется.
+     */
+    createAccount: {
+      name: "CreateAccount",
+      requestType: AccountInput as typeof AccountInput,
+      requestStream: false,
+      responseType: AccountResult as typeof AccountResult,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * UpdateAccount изменяет счет: код, название, валюту и родителя (переподчинение вместе с поддеревом).
+     * Валюта меняется, только пока у счета нет проводок; у торгового счета код, валюта и родитель не
+     * меняются; вид счета потомка всегда равен виду родителя.
+     */
+    updateAccount: {
+      name: "UpdateAccount",
+      requestType: UpdateAccountRequest as typeof UpdateAccountRequest,
+      requestStream: false,
+      responseType: AccountResult as typeof AccountResult,
+      responseStream: false,
+      options: {},
+    },
+    /** DeleteAccount удаляет счет без субсчетов и без проводок; иначе нарушение в ответе. */
+    deleteAccount: {
+      name: "DeleteAccount",
+      requestType: DeleteAccountRequest as typeof DeleteAccountRequest,
+      requestStream: false,
+      responseType: DeleteAccountResponse as typeof DeleteAccountResponse,
+      responseStream: false,
+      options: {},
+    },
+  },
+} as const;
+
+/** BatchService - операции главной книги (ledger_batch) и их проводки (ledger_trans). */
+export type BatchServiceDefinition = typeof BatchServiceDefinition;
+export const BatchServiceDefinition = {
+  name: "BatchService",
+  fullName: "ledger.BatchService",
+  methods: {
+    /** ListOperations возвращает типы операций (ledger_operation) по id; названия на языке БД. */
+    listOperations: {
+      name: "ListOperations",
+      requestType: ListOperationsRequest as typeof ListOperationsRequest,
+      requestStream: false,
+      responseType: ListOperationsResponse as typeof ListOperationsResponse,
+      responseStream: false,
+      options: {},
+    },
+    /** ListBatches возвращает операции с проводками по фильтру, по убыванию date_time, затем id. */
+    listBatches: {
+      name: "ListBatches",
+      requestType: ListBatchesRequest as typeof ListBatchesRequest,
+      requestStream: false,
+      responseType: ListBatchesResponse as typeof ListBatchesResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * SaveBatch создает (id = 0) или изменяет непроведенную операцию БЕЗ проверки полноты и баланса:
+     * строки сохраняются как есть (строки без счета и с нулевой суммой отбрасываются). Проведенную операцию
+     * изменить нельзя - ошибка. Нарушения возвращаются только структурные (дата, неизвестные id).
+     */
+    saveBatch: {
+      name: "SaveBatch",
+      requestType: BatchInput as typeof BatchInput,
+      requestStream: false,
+      responseType: BatchResult as typeof BatchResult,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * PostBatch проверяет и проводит сохраненную операцию (в одной транзакции): нарушения возвращаются
+     * в ответе, при их наличии ничего не меняется. Проведение money_move меняет balance счетов проводок.
+     */
+    postBatch: {
+      name: "PostBatch",
+      requestType: BatchIdRequest as typeof BatchIdRequest,
+      requestStream: false,
+      responseType: BatchResult as typeof BatchResult,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * UnpostBatch снимает проведение: balance счетов возвращаются, строки остаются как есть
+     * (в том числе добавленные при проведении), курс в exchange_rates не удаляется.
+     */
+    unpostBatch: {
+      name: "UnpostBatch",
+      requestType: BatchIdRequest as typeof BatchIdRequest,
+      requestStream: false,
+      responseType: BatchResult as typeof BatchResult,
+      responseStream: false,
+      options: {},
+    },
+    /** DeleteBatch удаляет непроведенную операцию вместе со строками; проведенную удалить нельзя - ошибка. */
+    deleteBatch: {
+      name: "DeleteBatch",
+      requestType: BatchIdRequest as typeof BatchIdRequest,
+      requestStream: false,
+      responseType: DeleteBatchResponse as typeof DeleteBatchResponse,
       responseStream: false,
       options: {},
     },

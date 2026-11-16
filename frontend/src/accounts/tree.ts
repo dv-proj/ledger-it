@@ -40,3 +40,9 @@ export const accountCurrencyLabel = (currency: Account['currency']): string => (
 export function parentOf(accounts: Account[], account: Account): Account | undefined {
   return isTop(account.parent_id) ? undefined : accounts.find((a) => a.id === account.parent_id)
 }
+
+/** Знак для показа: у видов с инверсией (пассивы, капитал, доходы) сумма меняет знак; ноль остается "0". */
+export function displayMinor(minor: string, inverted: boolean): string {
+  if (!inverted || !/[1-9]/.test(minor)) return minor
+  return minor.startsWith('-') ? minor.slice(1) : `-${minor}`
+}

@@ -1,0 +1,345 @@
+package database
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"github.com/dv-proj/ledger-it/internal/ledger"
+)
+
+var (
+	// ErrBatchNotFound - операции с заданным id нет.
+	ErrBatchNotFound = errors.New("batch not found")
+	// ErrBatchPosted - операция проведена и не может быть изменена или удалена.
+	ErrBatchPosted = errors.New("batch is posted")
+)
+
+// rowsQueryer - то, чем читают несколько строк: *sql.DB или *sql.Tx.
+type rowsQueryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// ListOperations возвращает типы операций по sort_order, затем по id.
+func (s *Service) ListOperations(ctx context.Context) ([]ledger.Operation, error) {
+	db := s.DB()
+	if db == nil {
+		return nil, ErrNoDatabase
+	}
+	rows, err := db.QueryContext(ctx, `SELECT id, label FROM ledger_operation ORDER BY sort_order, id`)
+	if err != nil {
+		return nil, fmt.Errorf("list operations: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var res []ledger.Operation
+	for rows.Next() {
+		var o ledger.Operation
+		if err = rows.Scan(&o.ID, &o.Label); err != nil {
+			return nil, fmt.Errorf("scan operation: %w", err)
+		}
+		res = append(res, o)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("list operations: %w", err)
+	}
+	return res, nil
+}
+
+// ListBatches возвращает операции по фильтру вместе со всеми их проводками: по убыванию date_time,
+// затем id; проводки по id. Операция с проводкой по счету фильтра или по любому его подчиненному счету
+// (вложенные множества) возвращается целиком.
+func (s *Service) ListBatches(ctx context.Context, f ledger.BatchFilter) ([]ledger.Batch, error) {
+	db := s.DB()
+	if db == nil {
+		return nil, ErrNoDatabase
+	}
+	return loadBatches(ctx, db, `(? = 0 OR b.date_time >= ?) AND (? = 0 OR b.date_time <= ?)
+	  AND (? = 0 OR EXISTS (SELECT 1 FROM ledger_trans x
+	                        JOIN ledger_accounts xa ON xa.id = x.ledger_account_id
+	                        JOIN ledger_accounts fa ON fa.id = ?
+	                        WHERE x.ledger_batch_id = b.id AND xa.lft >= fa.lft AND xa.rgt <= fa.rgt))
+	  AND (? = 0 OR b.posted = (? = 1))`,
+		f.DateFrom, f.DateFrom, f.DateTo, f.DateTo, int64(f.Account), int64(f.Account), int(f.Posted), int(f.Posted))
+}
+
+// loadBatches читает операции, подходящие под условие where (над таблицей ledger_batch с псевдонимом b),
+// и их проводки: два запроса, без запроса на каждую операцию. Первый запрос закрывается до начала
+// второго (соединение с БД одно).
+func loadBatches(ctx context.Context, q rowsQueryer, where string, args ...any) ([]ledger.Batch, error) {
+	res, err := readBatchHeaders(ctx, q, where, args)
+	if err != nil {
+		return nil, err
+	}
+	index := make(map[ledger.BatchID]int, len(res))
+	for i, b := range res {
+		index[b.ID] = i
+	}
+	if len(res) == 0 {
+		return res, nil
+	}
+	lines, err := q.QueryContext(ctx, `SELECT t.ledger_batch_id, t.id, t.ledger_account_id, a.full_code, a.name,
+	        c.id, c.symbol, c.name, c.denom, t.amount
+	FROM ledger_trans t
+	LEFT JOIN ledger_accounts a ON a.id = t.ledger_account_id
+	LEFT JOIN currency c ON c.id = a.currency_id
+	WHERE t.ledger_batch_id IN (SELECT b.id FROM ledger_batch b WHERE `+where+`)
+	ORDER BY t.ledger_batch_id, t.id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list batch lines: %w", err)
+	}
+	defer func() { _ = lines.Close() }()
+	for lines.Next() {
+		var (
+			batchID                         ledger.BatchID
+			l                               ledger.BatchLine
+			account                         sql.NullInt64
+			fullCode, accName, curID, curSy sql.NullString
+			curName                         sql.NullString
+			denom                           sql.NullInt64
+		)
+		if err = lines.Scan(&batchID, &l.ID, &account, &fullCode, &accName, &curID, &curSy, &curName, &denom,
+			&l.Amount); err != nil {
+			return nil, fmt.Errorf("scan batch line: %w", err)
+		}
+		l.AccountID = ledger.AccountID(account.Int64)
+		l.AccountFullCode, l.AccountName = fullCode.String, accName.String
+		l.Currency = ledger.Currency{ID: ledger.CurrencyID(curID.String), Symbol: curSy.String, Name: curName.String,
+			Denom: ledger.Denom(denom.Int64)}
+		i, ok := index[batchID]
+		if !ok {
+			return nil, fmt.Errorf("batch line %d refers to unexpected batch %d", l.ID, batchID)
+		}
+		res[i].Lines = append(res[i].Lines, l)
+	}
+	if err = lines.Err(); err != nil {
+		return nil, fmt.Errorf("list batch lines: %w", err)
+	}
+	return res, nil
+}
+
+// readBatchHeaders читает операции без проводок, подходящие под условие where.
+func readBatchHeaders(ctx context.Context, q rowsQueryer, where string, args []any) ([]ledger.Batch, error) {
+	rows, err := q.QueryContext(ctx, `SELECT b.id, b.date_time, b.notes, b.posted, o.id, o.label
+	FROM ledger_batch b
+	JOIN ledger_operation o ON o.id = b.ledger_operation_id
+	WHERE `+where+`
+	ORDER BY b.date_time DESC, b.id DESC`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list batches: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var res []ledger.Batch
+	for rows.Next() {
+		var b ledger.Batch
+		var posted int64
+		if err = rows.Scan(&b.ID, &b.DateTime, &b.Notes, &posted, &b.Operation.ID, &b.Operation.Label); err != nil {
+			return nil, fmt.Errorf("scan batch: %w", err)
+		}
+		b.Posted = posted == 1
+		res = append(res, b)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("list batches: %w", err)
+	}
+	return res, nil
+}
+
+// loadBatch читает одну операцию с проводками.
+func loadBatch(ctx context.Context, q rowsQueryer, id ledger.BatchID) (ledger.Batch, error) {
+	list, err := loadBatches(ctx, q, `b.id = ?`, int64(id))
+	if err != nil {
+		return ledger.Batch{}, err
+	}
+	if len(list) != 1 {
+		return ledger.Batch{}, fmt.Errorf("%w: id %d", ErrBatchNotFound, id)
+	}
+	return list[0], nil
+}
+
+// batchPosted читает признак проведения операции; неизвестный id - ErrBatchNotFound.
+func batchPosted(ctx context.Context, q queryer, id ledger.BatchID) (bool, error) {
+	var posted int64
+	err := q.QueryRowContext(ctx, `SELECT posted FROM ledger_batch WHERE id = ?`, int64(id)).Scan(&posted)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("%w: id %d", ErrBatchNotFound, id)
+	}
+	if err != nil {
+		return false, fmt.Errorf("read batch: %w", err)
+	}
+	return posted == 1, nil
+}
+
+// requireUnposted проверяет, что операция существует и не проведена.
+func requireUnposted(ctx context.Context, q queryer, id ledger.BatchID) error {
+	posted, err := batchPosted(ctx, q, id)
+	if err != nil {
+		return err
+	}
+	if posted {
+		return fmt.Errorf("%w: id %d", ErrBatchPosted, id)
+	}
+	return nil
+}
+
+// SaveBatch создает (id = 0) или изменяет непроведенную операцию в одной транзакции. Полнота и баланс
+// не проверяются: проводки сохраняются как есть (без счета и с нулевой суммой отбрасываются, без счета
+// с ненулевой суммой - черновые строки с NULL вместо счета) и заменяют прежние целиком. Возвращает
+// только структурные нарушения (дата, неизвестные тип операции и счета), ничего не сохраняя.
+// Проведенная операция - ErrBatchPosted, неизвестный id - ErrBatchNotFound.
+func (s *Service) SaveBatch(ctx context.Context, in ledger.BatchInput) (batch ledger.Batch, vs []ledger.Violation, err error) {
+	db := s.DB()
+	if db == nil {
+		return ledger.Batch{}, nil, ErrNoDatabase
+	}
+	if in.ID < 0 {
+		return ledger.Batch{}, nil, fmt.Errorf("%w: id %d", ErrBatchNotFound, in.ID)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return ledger.Batch{}, nil, fmt.Errorf("begin batch save: %w", err)
+	}
+	defer func() {
+		if err != nil || len(vs) > 0 {
+			_ = tx.Rollback()
+		}
+	}()
+	if in.ID != 0 {
+		if err = requireUnposted(ctx, tx, in.ID); err != nil {
+			return ledger.Batch{}, nil, err
+		}
+	}
+	if in.DateTime == 0 {
+		in.DateTime = FormatDateTime(now())
+	}
+	if in.OperationID == "" {
+		in.OperationID = ledger.MoneyMove
+	}
+	lines := in.StoredLines()
+	if vs, err = batchViolations(ctx, tx, in, lines); err != nil || len(vs) > 0 {
+		return ledger.Batch{}, vs, err
+	}
+	id, err := writeBatch(ctx, tx, in, lines)
+	if err != nil {
+		return ledger.Batch{}, nil, err
+	}
+	if batch, err = loadBatch(ctx, tx, id); err != nil {
+		return ledger.Batch{}, nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return ledger.Batch{}, nil, fmt.Errorf("commit batch save: %w", err)
+	}
+	return batch, nil, nil
+}
+
+// writeBatch записывает заголовок операции (новый при in.ID == 0, иначе обновляет) и заменяет проводки
+// на lines; возвращает id операции.
+func writeBatch(ctx context.Context, tx *sql.Tx, in ledger.BatchInput, lines []ledger.IndexedLine) (ledger.BatchID, error) {
+	id, err := writeBatchHeader(ctx, tx, in)
+	if err != nil {
+		return 0, err
+	}
+	for _, l := range lines {
+		var account any // NULL для строки без счета
+		if l.AccountID != 0 {
+			account = int64(l.AccountID)
+		}
+		if _, err = tx.ExecContext(ctx,
+			`INSERT INTO ledger_trans (ledger_batch_id, ledger_account_id, amount) VALUES (?, ?, ?)`,
+			int64(id), account, int64(l.Amount)); err != nil {
+			return 0, fmt.Errorf("insert batch line: %w", err)
+		}
+	}
+	return id, nil
+}
+
+// writeBatchHeader вставляет заголовок новой операции (in.ID == 0) либо обновляет заголовок существующей
+// и удаляет ее прежние проводки; возвращает id операции.
+func writeBatchHeader(ctx context.Context, tx *sql.Tx, in ledger.BatchInput) (ledger.BatchID, error) {
+	if in.ID != 0 {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE ledger_batch SET date_time = ?, notes = ?, ledger_operation_id = ? WHERE id = ?`,
+			in.DateTime, in.Notes, string(in.OperationID), int64(in.ID)); err != nil {
+			return 0, fmt.Errorf("update batch: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM ledger_trans WHERE ledger_batch_id = ?`, int64(in.ID)); err != nil {
+			return 0, fmt.Errorf("delete batch lines: %w", err)
+		}
+		return in.ID, nil
+	}
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO ledger_batch (date_time, notes, ledger_operation_id) VALUES (?, ?, ?)`,
+		in.DateTime, in.Notes, string(in.OperationID))
+	if err != nil {
+		return 0, fmt.Errorf("insert batch: %w", err)
+	}
+	newID, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("get batch id: %w", err)
+	}
+	return ledger.BatchID(newID), nil
+}
+
+// batchViolations собирает структурные нарушения операции: дату, тип операции и существование счетов
+// сохраняемых проводок. Номера в путях полей - номера проводок во входном списке.
+func batchViolations(ctx context.Context, q queryer, in ledger.BatchInput,
+	lines []ledger.IndexedLine) ([]ledger.Violation, error) {
+	var vs []ledger.Violation
+	if !ledger.ValidDateTime(in.DateTime) {
+		vs = append(vs, ledger.InvalidBatchDate(in.DateTime))
+	}
+	var exists bool
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ledger_operation WHERE id = ?)`,
+		string(in.OperationID)).Scan(&exists); err != nil {
+		return nil, fmt.Errorf("check batch operation: %w", err)
+	}
+	if !exists {
+		vs = append(vs, ledger.UnknownBatchOperation(in.OperationID))
+	}
+	known := map[ledger.AccountID]bool{}
+	for _, l := range lines {
+		if l.AccountID == 0 {
+			continue
+		}
+		ok, cached := known[l.AccountID]
+		if !cached {
+			if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ledger_accounts WHERE id = ?)`,
+				int64(l.AccountID)).Scan(&ok); err != nil {
+				return nil, fmt.Errorf("check batch account: %w", err)
+			}
+			known[l.AccountID] = ok
+		}
+		if !ok {
+			vs = append(vs, ledger.UnknownBatchAccount(l.Index, l.AccountID))
+		}
+	}
+	return vs, nil
+}
+
+// DeleteBatch удаляет непроведенную операцию вместе с проводками. Проведенная операция - ErrBatchPosted,
+// неизвестный id - ErrBatchNotFound.
+func (s *Service) DeleteBatch(ctx context.Context, id ledger.BatchID) (err error) {
+	db := s.DB()
+	if db == nil {
+		return ErrNoDatabase
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin batch delete: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	if err = requireUnposted(ctx, tx, id); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM ledger_batch WHERE id = ?`, int64(id)); err != nil {
+		return fmt.Errorf("delete batch: %w", err)
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("commit batch delete: %w", err)
+	}
+	return nil
+}

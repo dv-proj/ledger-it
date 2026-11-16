@@ -1,0 +1,528 @@
+package database
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/dv-proj/ledger-it/internal/ledger"
+)
+
+// ErrAccountNotFound - счета с заданным id нет.
+var ErrAccountNotFound = errors.New("account not found")
+
+// moveOffset - временное смещение границ переносимого поддерева: пока оно перенумеровывается, его строки
+// не пересекаются с остальными, а ограничение lft >= 1 не нарушается.
+const moveOffset = int64(1) << 40
+
+// accountNode - положение счета в дереве и сведения, нужные для проверок изменения.
+type accountNode struct {
+	ID       ledger.AccountID
+	Lft, Rgt int64
+	Level    int64
+	Code     ledger.AccountCode
+	FullCode string
+	Currency ledger.CurrencyID
+	Kind     ledger.KindID
+	// Trading - счет торговый (trading_currency_id не пуст).
+	Trading bool
+	// Parent - ближайший предок; 0 у счета верхнего уровня.
+	Parent ledger.AccountID
+}
+
+// readAccountNode читает счет вместе с родителем; неизвестный id - ErrAccountNotFound.
+func readAccountNode(ctx context.Context, q queryer, id ledger.AccountID) (accountNode, error) {
+	n := accountNode{ID: id}
+	err := q.QueryRowContext(ctx, `SELECT lft, rgt, level, code, full_code, currency_id, ledger_kind_id,
+	        trading_currency_id IS NOT NULL FROM ledger_accounts WHERE id = ?`, int64(id)).
+		Scan(&n.Lft, &n.Rgt, &n.Level, &n.Code, &n.FullCode, &n.Currency, &n.Kind, &n.Trading)
+	if errors.Is(err, sql.ErrNoRows) {
+		return accountNode{}, fmt.Errorf("%w: id %d", ErrAccountNotFound, id)
+	}
+	if err != nil {
+		return accountNode{}, fmt.Errorf("read account %d: %w", id, err)
+	}
+	if n.Parent, err = readParentID(ctx, q, n.Lft, n.Rgt); err != nil {
+		return accountNode{}, err
+	}
+	return n, nil
+}
+
+// readParentID возвращает ближайшего предка счета с границами [lft, rgt] или 0 для счета верхнего уровня.
+func readParentID(ctx context.Context, q queryer, lft, rgt int64) (ledger.AccountID, error) {
+	var parent int64
+	err := q.QueryRowContext(ctx, `SELECT id FROM ledger_accounts WHERE lft < ? AND rgt > ? ORDER BY lft DESC LIMIT 1`,
+		lft, rgt).Scan(&parent)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("read parent account: %w", err)
+	}
+	return ledger.AccountID(parent), nil
+}
+
+// exists выполняет запрос вида "SELECT EXISTS (...)".
+func exists(ctx context.Context, q queryer, query string, args ...any) (bool, error) {
+	var res bool
+	if err := q.QueryRowContext(ctx, query, args...).Scan(&res); err != nil {
+		return false, fmt.Errorf("check existence: %w", err)
+	}
+	return res, nil
+}
+
+// hasOperations сообщает, есть ли проводки по счетам с границами в [lft, rgt] (то есть по счету и его поддереву).
+func hasOperations(ctx context.Context, q queryer, lft, rgt int64) (bool, error) {
+	return exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM ledger_trans t JOIN ledger_accounts a
+	  ON a.id = t.ledger_account_id WHERE a.lft >= ? AND a.rgt <= ?)`, lft, rgt)
+}
+
+// CreateAccount добавляет счет последним потомком in.Parent (0 - последним счетом верхнего уровня) с нулевым
+// остатком в одной транзакции. При любом нарушении возвращает все найденные и ничего не сохраняет.
+func (s *Service) CreateAccount(ctx context.Context, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error) {
+	return s.saveAccount(ctx, 0, in)
+}
+
+// UpdateAccount изменяет код, название, валюту и родителя счета (с переносом поддерева) в одной транзакции;
+// правила - в writeAccount. Неизвестный id - ErrAccountNotFound. При нарушениях возвращает их, ничего не меняя.
+func (s *Service) UpdateAccount(ctx context.Context, id ledger.AccountID,
+	in ledger.AccountInput) (ledger.Account, []ledger.Violation, error) {
+	if id <= 0 {
+		return ledger.Account{}, nil, fmt.Errorf("%w: id %d", ErrAccountNotFound, id)
+	}
+	return s.saveAccount(ctx, id, in)
+}
+
+// saveAccount создает (id == 0) или изменяет счет в одной транзакции и читает результат.
+func (s *Service) saveAccount(ctx context.Context, id ledger.AccountID,
+	in ledger.AccountInput) (ledger.Account, []ledger.Violation, error) {
+	db := s.DB()
+	if db == nil {
+		return ledger.Account{}, nil, ErrNoDatabase
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return ledger.Account{}, nil, fmt.Errorf("begin account save: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	saved, vs, err := writeAccount(ctx, tx, id, in)
+	if err != nil || len(vs) > 0 {
+		return ledger.Account{}, vs, err
+	}
+	acc, err := readAccount(ctx, tx, saved)
+	if err != nil {
+		return ledger.Account{}, nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return ledger.Account{}, nil, fmt.Errorf("commit account save: %w", err)
+	}
+	return acc, nil, nil
+}
+
+// readAccount читает счет в виде элемента списка, но без итогов по субсчетам: TotalBalance равен Balance.
+func readAccount(ctx context.Context, q queryer, id ledger.AccountID) (ledger.Account, error) {
+	var a ledger.Account
+	var kind string
+	if err := scanAccountRow(q.QueryRowContext(ctx, accountSelect+` WHERE a.id = ?`, int64(id)), &a.AccountRow, &kind); err != nil {
+		return ledger.Account{}, fmt.Errorf("read account %d: %w", id, err)
+	}
+	a.Kind = ledger.KindID(kind)
+	parent, err := readParentID(ctx, q, a.Lft, a.Rgt)
+	if err != nil {
+		return ledger.Account{}, err
+	}
+	a.ParentID, a.HasChildren, a.TotalBalance = parent, a.Rgt-a.Lft > 1, a.Balance
+	return a, nil
+}
+
+// writeAccount проверяет и записывает счет в транзакции tx. Создание (id == 0): код, название, существующая
+// валюта, существующий родитель, вид (у корня - существующий, у потомка - вид родителя), уникальный полный код.
+// Изменение: те же проверки для новых значений, а также: валюта меняется, только пока нет проводок; у торгового
+// счета не меняются код, валюта и родитель; перенос не в себя и не в потомка и в родителя того же вида; вид
+// корня меняется (вместе с поддеревом), только пока в поддереве нет проводок; полные коды поддерева
+// пересчитываются и не должны совпадать с чужими. При нарушениях ничего не записывает.
+func writeAccount(ctx context.Context, tx *sql.Tx, id ledger.AccountID,
+	in ledger.AccountInput) (ledger.AccountID, []ledger.Violation, error) {
+	var cur accountNode
+	if id != 0 {
+		var err error
+		if cur, err = readAccountNode(ctx, tx, id); err != nil {
+			return 0, nil, err
+		}
+	}
+	vs := ledger.AccountInputViolations(in)
+	in.Name = strings.TrimSpace(in.Name)
+	ok, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM currency WHERE id = ?)`, string(in.Currency))
+	if err != nil {
+		return 0, nil, err
+	}
+	if !ok {
+		vs = append(vs, ledger.AccountCurrencyUnknown(in.Currency))
+	}
+	var parent accountNode // нулевое значение - счет верхнего уровня
+	if in.Parent != 0 {
+		switch parent, err = readAccountNode(ctx, tx, in.Parent); {
+		case errors.Is(err, ErrAccountNotFound):
+			vs = append(vs, ledger.AccountParentUnknown(in.Parent))
+		case err != nil:
+			return 0, nil, err
+		case id != 0 && parent.Lft >= cur.Lft && parent.Rgt <= cur.Rgt:
+			vs = append(vs, ledger.AccountParentCycle(id, in.Parent))
+		}
+	}
+	parentOK := !hasKey(vs, ledger.KeyAccountParentUnknown, ledger.KeyAccountParentCycle)
+	if id == 0 {
+		return createAccount(ctx, tx, in, parent, parentOK, vs)
+	}
+	return updateAccount(ctx, tx, cur, in, parent, parentOK, vs)
+}
+
+// hasKey сообщает, есть ли среди нарушений одно из ключей keys.
+func hasKey(vs []ledger.Violation, keys ...string) bool {
+	for _, v := range vs {
+		for _, k := range keys {
+			if v.Key == k {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// createAccount завершает создание: проверяет вид и уникальность полного кода и вставляет счет. vs - уже
+// найденные нарушения, parentOK - родитель найден (или счет верхнего уровня).
+func createAccount(ctx context.Context, tx *sql.Tx, in ledger.AccountInput, parent accountNode, parentOK bool,
+	vs []ledger.Violation) (ledger.AccountID, []ledger.Violation, error) {
+	kind := in.Kind
+	switch {
+	case in.Parent != 0 && parentOK:
+		if in.Kind != "" && in.Kind != parent.Kind {
+			vs = append(vs, ledger.AccountKindMismatch(in.Kind, parent.Kind))
+		}
+		kind = parent.Kind
+	case in.Parent == 0:
+		kvs, err := kindViolations(ctx, tx, in.Kind)
+		if err != nil {
+			return 0, nil, err
+		}
+		vs = append(vs, kvs...)
+	}
+	if parentOK && in.Code.Validate() == nil {
+		full := childFullCode(parent, in.Code)
+		taken, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_accounts WHERE full_code = ?)`, full)
+		if err != nil {
+			return 0, nil, err
+		}
+		if taken {
+			vs = append(vs, ledger.AccountCodeDuplicate(ledger.FieldAccountCode, full))
+		}
+	}
+	if len(vs) > 0 {
+		return 0, vs, nil
+	}
+	id, err := insertChildAccount(ctx, tx, in.Parent, newAccount{Code: in.Code, Name: in.Name, Currency: in.Currency, Kind: kind})
+	return id, nil, err
+}
+
+// kindViolations проверяет, что вид корневого счета существует.
+func kindViolations(ctx context.Context, q queryer, kind ledger.KindID) ([]ledger.Violation, error) {
+	ok, err := exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM ledger_kind WHERE id = ?)`, string(kind))
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return []ledger.Violation{ledger.AccountKindUnknown(kind)}, nil
+	}
+	return nil, nil
+}
+
+// childFullCode возвращает полный код потомка parent с сегментом code (parent нулевой - счет верхнего уровня).
+func childFullCode(parent accountNode, code ledger.AccountCode) string {
+	if parent.ID == 0 {
+		return string(code)
+	}
+	return parent.FullCode + ledger.FullCodeSeparator + string(code)
+}
+
+// subtreeNode - счет поддерева с прежним полным кодом.
+type subtreeNode struct {
+	ID       ledger.AccountID
+	FullCode string
+}
+
+// readSubtree читает счет cur и всех его потомков в порядке lft.
+func readSubtree(ctx context.Context, q rowQueryer, cur accountNode) ([]subtreeNode, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, full_code FROM ledger_accounts WHERE lft >= ? AND rgt <= ? ORDER BY lft`,
+		cur.Lft, cur.Rgt)
+	if err != nil {
+		return nil, fmt.Errorf("read account subtree: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var res []subtreeNode
+	for rows.Next() {
+		var n subtreeNode
+		if err = rows.Scan(&n.ID, &n.FullCode); err != nil {
+			return nil, fmt.Errorf("scan account subtree: %w", err)
+		}
+		res = append(res, n)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("read account subtree: %w", err)
+	}
+	return res, nil
+}
+
+// updateAccount завершает изменение счета cur: проверяет блокировки, вид и уникальность полных кодов
+// поддерева и записывает изменения. parent - новый родитель (нулевой - верхний уровень).
+func updateAccount(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.AccountInput, parent accountNode,
+	parentOK bool, vs []ledger.Violation) (ledger.AccountID, []ledger.Violation, error) {
+	lockVs, err := lockViolations(ctx, tx, cur, in)
+	if err != nil {
+		return 0, nil, err
+	}
+	newKind, kindVs, err := updatedKind(ctx, tx, cur, in, parent, parentOK, in.Parent != cur.Parent)
+	if err != nil {
+		return 0, nil, err
+	}
+	vs = append(append(vs, lockVs...), kindVs...)
+	var renames []subtreeNode
+	if parentOK && in.Code.Validate() == nil {
+		var dupVs []ledger.Violation
+		if renames, dupVs, err = subtreeRenames(ctx, tx, cur, in, parent); err != nil {
+			return 0, nil, err
+		}
+		vs = append(vs, dupVs...)
+	}
+	if len(vs) > 0 {
+		return 0, vs, nil
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE ledger_accounts SET code = ?, name = ?, currency_id = ? WHERE id = ?`,
+		string(in.Code), in.Name, string(in.Currency), int64(cur.ID)); err != nil {
+		return 0, nil, fmt.Errorf("update account %d: %w", cur.ID, err)
+	}
+	if newKind != cur.Kind {
+		if _, err = tx.ExecContext(ctx, `UPDATE ledger_accounts SET ledger_kind_id = ? WHERE lft >= ? AND rgt <= ?`,
+			string(newKind), cur.Lft, cur.Rgt); err != nil {
+			return 0, nil, fmt.Errorf("update kind of account %d subtree: %w", cur.ID, err)
+		}
+	}
+	if in.Parent != cur.Parent {
+		if err = moveSubtree(ctx, tx, cur, parent); err != nil {
+			return 0, nil, err
+		}
+	}
+	for _, n := range renames {
+		if _, err = tx.ExecContext(ctx, `UPDATE ledger_accounts SET full_code = ? WHERE id = ?`, n.FullCode, int64(n.ID)); err != nil {
+			return 0, nil, fmt.Errorf("update full code of account %d: %w", n.ID, err)
+		}
+	}
+	return cur.ID, nil, nil
+}
+
+// lockViolations проверяет блокировки изменения: у торгового счета не меняются код, валюта и родитель;
+// валюта обычного счета не меняется, пока по нему есть проводки.
+func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.AccountInput) ([]ledger.Violation, error) {
+	changedCode, changedCurrency, changedParent := in.Code != cur.Code, in.Currency != cur.Currency, in.Parent != cur.Parent
+	var vs []ledger.Violation
+	if cur.Trading {
+		for _, f := range []struct {
+			changed bool
+			field   string
+		}{{changedCode, ledger.FieldAccountCode}, {changedCurrency, ledger.FieldAccountCurrency},
+			{changedParent, ledger.FieldAccountParent}} {
+			if f.changed {
+				vs = append(vs, ledger.AccountTradingLocked(f.field, cur.ID))
+			}
+		}
+		return vs, nil
+	}
+	if !changedCurrency {
+		return nil, nil
+	}
+	locked, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_trans WHERE ledger_account_id = ?)`, int64(cur.ID))
+	if err != nil {
+		return nil, err
+	}
+	if locked {
+		vs = append(vs, ledger.AccountCurrencyLocked(cur.ID))
+	}
+	return vs, nil
+}
+
+// subtreeRenames возвращает новые полные коды поддерева cur после смены кода и (или) родителя (замена
+// префикса пути, а не подстроки) и нарушения: новый полный код не должен совпадать с кодом счета вне поддерева.
+// Без смены кода и родителя возвращает пустой результат.
+func subtreeRenames(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.AccountInput,
+	parent accountNode) ([]subtreeNode, []ledger.Violation, error) {
+	changedCode := in.Code != cur.Code
+	if !changedCode && in.Parent == cur.Parent {
+		return nil, nil, nil
+	}
+	field := ledger.FieldAccountParent
+	if changedCode {
+		field = ledger.FieldAccountCode
+	}
+	subtree, err := readSubtree(ctx, tx, cur)
+	if err != nil {
+		return nil, nil, err
+	}
+	newRoot := childFullCode(parent, in.Code)
+	var vs []ledger.Violation
+	for i, n := range subtree {
+		subtree[i].FullCode = newRoot + strings.TrimPrefix(n.FullCode, cur.FullCode)
+		var taken bool
+		if taken, err = exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_accounts WHERE full_code = ?
+		  AND NOT (lft >= ? AND rgt <= ?))`, subtree[i].FullCode, cur.Lft, cur.Rgt); err != nil {
+			return nil, nil, err
+		}
+		if taken {
+			vs = append(vs, ledger.AccountCodeDuplicate(field, subtree[i].FullCode))
+		}
+	}
+	return subtree, vs, nil
+}
+
+// updatedKind возвращает вид поддерева после изменения и нарушения вида. Вид потомка берется от родителя:
+// при переносе под нового родителя он должен совпадать с видом поддерева, иначе kind_id игнорируется.
+// Вид счета верхнего уровня (в том числе после переноса наверх) меняется на in.Kind, если тот не пуст,
+// существует и в поддереве нет проводок.
+func updatedKind(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.AccountInput, parent accountNode,
+	parentOK, changedParent bool) (ledger.KindID, []ledger.Violation, error) {
+	switch {
+	case !parentOK:
+		return cur.Kind, nil, nil
+	case in.Parent != 0:
+		if changedParent && parent.Kind != cur.Kind {
+			return cur.Kind, []ledger.Violation{ledger.AccountKindMismatch(cur.Kind, parent.Kind)}, nil
+		}
+		return cur.Kind, nil, nil
+	case in.Kind == "" || in.Kind == cur.Kind:
+		return cur.Kind, nil, nil
+	}
+	vs, err := kindViolations(ctx, tx, in.Kind)
+	if err != nil || len(vs) > 0 {
+		return cur.Kind, vs, err
+	}
+	used, err := hasOperations(ctx, tx, cur.Lft, cur.Rgt)
+	if err != nil {
+		return cur.Kind, nil, err
+	}
+	if used {
+		return cur.Kind, []ledger.Violation{ledger.AccountKindMismatch(in.Kind, cur.Kind)}, nil
+	}
+	return in.Kind, nil, nil
+}
+
+// moveSubtree переносит поддерево cur последним потомком parent (нулевой parent - после последнего корня)
+// во вложенных множествах: поддерево временно выносится за пределы нумерации, дыра закрывается, в новом месте
+// открывается место шириной с поддерево и поддерево встает туда с новыми lft, rgt и level. Полные коды не
+// меняются. Родитель не должен лежать в поддереве.
+func moveSubtree(ctx context.Context, tx *sql.Tx, cur accountNode, parent accountNode) error {
+	width := cur.Rgt - cur.Lft + 1
+	steps := []struct {
+		what  string
+		query string
+		args  []any
+	}{
+		{"detach subtree", `UPDATE ledger_accounts SET lft = lft + ?, rgt = rgt + ? WHERE lft >= ? AND rgt <= ?`,
+			[]any{moveOffset, moveOffset, cur.Lft, cur.Rgt}},
+		// Закрывая дыру, сначала сдвигают левые границы: иначе у счетов правее rgt станет меньше lft.
+		{"close gap in left bounds", `UPDATE ledger_accounts SET lft = lft - ? WHERE lft > ? AND lft < ?`,
+			[]any{width, cur.Rgt, moveOffset}},
+		{"close gap in right bounds", `UPDATE ledger_accounts SET rgt = rgt - ? WHERE rgt > ? AND rgt < ?`,
+			[]any{width, cur.Rgt, moveOffset}},
+	}
+	for _, st := range steps {
+		if _, err := tx.ExecContext(ctx, st.query, st.args...); err != nil {
+			return fmt.Errorf("move account %d: %s: %w", cur.ID, st.what, err)
+		}
+	}
+	newLft, err := openMoveGap(ctx, tx, parent, width)
+	if err != nil {
+		return fmt.Errorf("move account %d: %w", cur.ID, err)
+	}
+	newLevel := int64(0)
+	if parent.ID != 0 {
+		newLevel = parent.Level + 1
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE ledger_accounts SET lft = lft - ? + ?, rgt = rgt - ? + ?, level = level + ?
+	  WHERE lft >= ?`, moveOffset, newLft-cur.Lft, moveOffset, newLft-cur.Lft, newLevel-cur.Level, moveOffset); err != nil {
+		return fmt.Errorf("move account %d: place subtree: %w", cur.ID, err)
+	}
+	return nil
+}
+
+// openMoveGap открывает место шириной width последним потомком parent (нулевой parent - после последнего
+// корня) среди счетов, оставшихся в нумерации, и возвращает левую границу этого места.
+func openMoveGap(ctx context.Context, tx *sql.Tx, parent accountNode, width int64) (int64, error) {
+	var lft int64
+	if parent.ID == 0 {
+		if err := tx.QueryRowContext(ctx, `SELECT ifnull(max(rgt), 0) + 1 FROM ledger_accounts WHERE rgt < ?`, moveOffset).
+			Scan(&lft); err != nil {
+			return 0, fmt.Errorf("read last root: %w", err)
+		}
+		return lft, nil
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT rgt FROM ledger_accounts WHERE id = ?`, int64(parent.ID)).Scan(&lft); err != nil {
+		return 0, fmt.Errorf("read parent bounds: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE ledger_accounts SET rgt = rgt + ? WHERE rgt >= ? AND rgt < ?`,
+		width, lft, moveOffset); err != nil {
+		return 0, fmt.Errorf("open gap in right bounds: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE ledger_accounts SET lft = lft + ? WHERE lft > ? AND lft < ?`,
+		width, lft, moveOffset); err != nil {
+		return 0, fmt.Errorf("open gap in left bounds: %w", err)
+	}
+	return lft, nil
+}
+
+// DeleteAccount удаляет счет без субсчетов и без проводок и закрывает дыру в нумерации вложенных множеств
+// в одной транзакции. Иначе возвращает нарушения (поле "id") и ничего не меняет. Неизвестный id -
+// ErrAccountNotFound. Торговый счет удаляется по тем же правилам.
+func (s *Service) DeleteAccount(ctx context.Context, id ledger.AccountID) ([]ledger.Violation, error) {
+	db := s.DB()
+	if db == nil {
+		return nil, ErrNoDatabase
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin account delete: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	cur, err := readAccountNode(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	var vs []ledger.Violation
+	if cur.Rgt-cur.Lft > 1 {
+		vs = append(vs, ledger.AccountHasChildren(id))
+	}
+	used, err := hasOperations(ctx, tx, cur.Lft, cur.Rgt)
+	if err != nil {
+		return nil, err
+	}
+	if used {
+		vs = append(vs, ledger.AccountHasOperations(id))
+	}
+	if len(vs) > 0 {
+		return vs, nil
+	}
+	steps := []struct {
+		what  string
+		query string
+		arg   int64
+	}{
+		{"delete", `DELETE FROM ledger_accounts WHERE id = ?`, int64(id)},
+		{"close gap in left bounds", `UPDATE ledger_accounts SET lft = lft - 2 WHERE lft > ?`, cur.Rgt},
+		{"close gap in right bounds", `UPDATE ledger_accounts SET rgt = rgt - 2 WHERE rgt > ?`, cur.Rgt},
+	}
+	for _, st := range steps {
+		if _, err = tx.ExecContext(ctx, st.query, st.arg); err != nil {
+			return nil, fmt.Errorf("%s account %d: %w", st.what, id, err)
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit account delete: %w", err)
+	}
+	return nil, nil
+}

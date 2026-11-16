@@ -1,0 +1,72 @@
+import type {Batch} from '@/api/gen/ledger'
+import {formatBalance} from '@/accounts/tree'
+import {currencyTotals} from './lines'
+
+// Строка заголовка операции в дереве
+export interface BatchRow {
+  kind: 'batch'
+  key: string
+  batchId: string
+  dateTime: string
+  operation: string
+  notes: string
+  posted: boolean
+  expandable: boolean
+  collapsed: boolean
+  // итоги по валютам, например "1.00 $; 5 UZS"
+  debit: string
+  credit: string
+}
+
+// Строка проводки внутри операции
+export interface LineRow {
+  kind: 'line'
+  key: string
+  batchId: string
+  account: string
+  currency: string
+  debit: string
+  credit: string
+}
+
+export type TreeRow = BatchRow | LineRow
+
+export interface RowFormat {
+  decimalSeparator: string
+  codeSeparator: string
+  dateTime: (stamp: string) => string
+}
+
+export const batchKey = (id: string): string => `b${id}`
+
+/** Полный код счета проводки: сервер отдает коды предков через "~", в тексте они разделяются знаком БД. */
+export const lineAccountText = (code: string, name: string, codeSeparator: string): string =>
+  [code.split('~').join(codeSeparator), name].filter(Boolean).join(' ')
+
+/** Дерево строк: операция, затем её проводки (если не свернута). Порядок сервера сохраняется. */
+export function batchRows(batches: readonly Batch[], collapsed: ReadonlySet<string>, fmt: RowFormat): TreeRow[] {
+  const rows: TreeRow[] = []
+  for (const b of batches) {
+    const isCollapsed = collapsed.has(b.id)
+    const totals = currencyTotals(b.lines.flatMap((l) => (l.currency ? [{currency: l.currency, amount: l.amount}] : [])))
+    const sum = (pick: 'debit' | 'credit'): string => totals.filter((t) => t[pick] !== '0').map((t) => formatBalance(t[pick], t.currency, fmt.decimalSeparator)).join('; ')
+    rows.push({
+      kind: 'batch', key: batchKey(b.id), batchId: b.id, dateTime: fmt.dateTime(b.date_time), operation: b.operation?.label ?? '',
+      notes: b.notes, posted: b.posted, expandable: b.lines.length > 0, collapsed: isCollapsed, debit: sum('debit'), credit: sum('credit'),
+    })
+    if (isCollapsed) continue
+    for (const l of b.lines) {
+      const negative = l.amount.startsWith('-')
+      const abs = negative ? l.amount.slice(1) : l.amount
+      const zero = !/[1-9]/.test(l.amount)
+      rows.push({
+        kind: 'line', key: `l${b.id}-${l.id}`, batchId: b.id,
+        account: l.account_id === '0' ? '' : lineAccountText(l.account_full_code, l.account_name, fmt.codeSeparator),
+        currency: l.currency?.id ?? '',
+        debit: !negative && !zero ? formatBalance(abs, l.currency, fmt.decimalSeparator) : '',
+        credit: negative && !zero ? formatBalance(abs, l.currency, fmt.decimalSeparator) : '',
+      })
+    }
+  }
+  return rows
+}
