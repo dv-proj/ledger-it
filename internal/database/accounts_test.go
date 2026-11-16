@@ -102,7 +102,7 @@ func TestListAccountsTreeOrderAndFields(t *testing.T) {
 	if acc[cChecking].HasChildren || acc[cCash].HasChildren || !acc[cExpenses].HasChildren {
 		t.Errorf("has_children is wrong")
 	}
-	if want := env.queryStr("SELECT name FROM ledger_kind WHERE id = 'expenses'"); acc[cTransport].KindName != want {
+	if want := env.queryStr("SELECT name FROM account_kind WHERE id = 'expenses'"); acc[cTransport].KindName != want {
 		t.Errorf("kind name = %q, want %q", acc[cTransport].KindName, want)
 	}
 }
@@ -209,7 +209,7 @@ func TestListAccountsMissingRates(t *testing.T) {
 
 func TestListKindsOrderAndNames(t *testing.T) {
 	env := accountEnv(t)
-	if err := env.exec(`INSERT INTO ledger_kind (id, name, sort_order) VALUES ('zeta', 'Z', 0), ('alpha', 'A', 0)`); err != nil {
+	if err := env.exec(`INSERT INTO account_kind (id, name, sort_order) VALUES ('zeta', 'Z', 0), ('alpha', 'A', 0)`); err != nil {
 		t.Fatalf("insert kinds: %v", err)
 	}
 	got, err := env.svc.ListKinds(env.ctx)
@@ -223,7 +223,7 @@ func TestListKindsOrderAndNames(t *testing.T) {
 	if want := "alpha,zeta,assets,liabilities,equity,income,expenses,trading"; strings.Join(ids, ",") != want {
 		t.Errorf("order = %s, want %s", strings.Join(ids, ","), want)
 	}
-	if err = env.exec(`UPDATE ledger_kind SET sort_order = 999 WHERE id = 'alpha'`); err != nil {
+	if err = env.exec(`UPDATE account_kind SET sort_order = 999 WHERE id = 'alpha'`); err != nil {
 		t.Fatal(err)
 	}
 	got, err = env.svc.ListKinds(env.ctx)

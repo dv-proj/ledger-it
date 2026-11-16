@@ -3,6 +3,7 @@ import {translate} from '@/i18n'
 import {fractionDigits, formatMinor} from '@/rates/amount'
 
 export const RATE_CONFLICT_KEY = 'error.batch_rate_conflict'
+export const SINGLE_CURRENCY_KEY = 'error.batch_single_currency'
 
 // Контекст форматирования параметров нарушений
 export interface ViolationContext {
@@ -22,6 +23,9 @@ function prepare(v: Violation, ctx: ViolationContext): Record<string, string> {
   const sep = ctx.decimalSeparator
   if (v.key === 'error.batch_unbalanced') {
     p.sum = formatAmount(p.sum, p.denom !== undefined ? Number(p.denom) : ctx.denomOf(p.currency_id ?? ''), sep) ?? ''
+  } else if (v.key === SINGLE_CURRENCY_KEY) {
+    // список валют приходит через запятую: приводится к единому виду "A, B"
+    p.currencies = (p.currencies ?? '').split(',').map((c) => c.trim()).filter(Boolean).join(', ')
   } else if (v.key === RATE_CONFLICT_KEY) {
     const fromDenom = ctx.denomOf(p.from ?? '')
     const toDenom = ctx.denomOf(p.to ?? '')

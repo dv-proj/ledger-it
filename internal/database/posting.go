@@ -26,17 +26,19 @@ type postingHandler interface {
 
 // postingHandlers - обработчики проведения по типам операций; тип без обработчика провести нельзя.
 var postingHandlers = map[ledger.OperationID]postingHandler{
-	ledger.MoneyMove: moneyMove{},
+	ledger.MoneyMove:        balanceHandler{},
+	ledger.CurrencyExchange: balanceHandler{},
 }
 
-// moneyMove - движение денег: остаток счета каждой проводки меняется на ее сумму.
-type moneyMove struct{}
+// balanceHandler - движение денег и обмен валюты: остаток счета каждой проводки (в том числе служебной
+// по торговому счету) меняется на ее сумму.
+type balanceHandler struct{}
 
-func (moneyMove) post(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) error {
+func (balanceHandler) post(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) error {
 	return applyLineBalances(ctx, tx, lines, false)
 }
 
-func (moneyMove) unpost(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) error {
+func (balanceHandler) unpost(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) error {
 	return applyLineBalances(ctx, tx, lines, true)
 }
 
@@ -125,11 +127,12 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 	return res, nil
 }
 
-// PostBatch проводит сохраненную операцию в одной транзакции: проверяет проводки (ledger.PlanPosting),
-// при обмене двух валют находит или создает торговые счета валют и добавляет по ним проводки (если в
-// операции их еще нет), сохраняет следующий из операции курс (если на то же время для пары курса нет;
-// другой курс на то же время - нарушение), применяет действие операции (money_move - остатки счетов) и
-// помечает операцию проведенной. При любом нарушении возвращает все найденные нарушения и ничего не меняет.
+// PostBatch проводит сохраненную операцию в одной транзакции: проверяет проводки по правилам ее типа
+// (ledger.PlanPosting); при обмене валюты удаляет прежние проводки операции по торговым счетам (они
+// служебные), находит или создает торговые счета обеих валют и добавляет по ним новые проводки, сохраняет
+// следующий из операции курс (если на то же время для пары курса нет; другой курс на то же время -
+// нарушение); применяет действие операции (остатки счетов) и помечает операцию проведенной. Движение
+// денег курса и торговых проводок не создает. При любом нарушении возвращает все найденные нарушения и ничего не меняет.
 // Неизвестный id - ErrBatchNotFound.
 func (s *Service) PostBatch(ctx context.Context, id ledger.BatchID) (batch ledger.Batch, vs []ledger.Violation, err error) {
 	db := s.DB()
@@ -160,7 +163,7 @@ func (s *Service) PostBatch(ctx context.Context, id ledger.BatchID) (batch ledge
 	if err != nil {
 		return ledger.Batch{}, nil, err
 	}
-	plan, planVs, err := ledger.PlanPosting(h.DateTime, lines)
+	plan, planVs, err := ledger.PlanPosting(h.Operation, h.DateTime, lines)
 	if err != nil {
 		return ledger.Batch{}, nil, fmt.Errorf("plan batch %d posting: %w", id, err)
 	}
@@ -172,7 +175,7 @@ func (s *Service) PostBatch(ctx context.Context, id ledger.BatchID) (batch ledge
 	if vs = append(vs, execVs...); len(vs) > 0 {
 		return ledger.Batch{}, vs, nil
 	}
-	if len(plan.TradingLines) > 0 {
+	if plan.ReplaceTrading {
 		if lines, err = readPostingLines(ctx, tx, id); err != nil {
 			return ledger.Batch{}, nil, err
 		}
@@ -183,9 +186,14 @@ func (s *Service) PostBatch(ctx context.Context, id ledger.BatchID) (batch ledge
 	return finishPosting(ctx, tx, id, true)
 }
 
-// executePlan выполняет план проведения в транзакции: добавляет проводки по торговым счетам (создавая
+// executePlan выполняет план проведения в транзакции: заменяет проводки по торговым счетам (создавая
 // недостающие счета) и сохраняет курс. Возвращает нарушения (конфликт курса).
 func executePlan(ctx context.Context, tx *sql.Tx, id ledger.BatchID, plan ledger.PostingPlan) ([]ledger.Violation, error) {
+	if plan.ReplaceTrading {
+		if err := deleteTradingLines(ctx, tx, id); err != nil {
+			return nil, err
+		}
+	}
 	if len(plan.TradingLines) > 0 {
 		if err := addTradingLines(ctx, tx, id, plan.TradingLines); err != nil {
 			return nil, err
@@ -195,6 +203,15 @@ func executePlan(ctx context.Context, tx *sql.Tx, id ledger.BatchID, plan ledger
 		return ensureRate(ctx, tx, *plan.Rate)
 	}
 	return nil, nil
+}
+
+// deleteTradingLines удаляет проводки операции по торговым счетам: при проведении обмена они создаются заново.
+func deleteTradingLines(ctx context.Context, tx *sql.Tx, id ledger.BatchID) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM ledger_trans WHERE ledger_batch_id = ? AND ledger_account_id IN
+		(SELECT id FROM ledger_accounts WHERE trading_currency_id IS NOT NULL)`, int64(id)); err != nil {
+		return fmt.Errorf("delete trading lines of batch %d: %w", id, err)
+	}
+	return nil
 }
 
 // addTradingLines добавляет в операцию проводки по торговым счетам, создавая недостающие счета.
@@ -236,7 +253,7 @@ func finishPosting(ctx context.Context, tx *sql.Tx, id ledger.BatchID, posted bo
 	return batch, nil, nil
 }
 
-// UnpostBatch снимает проведение в одной транзакции: отменяет действие операции (money_move - остатки
+// UnpostBatch снимает проведение в одной транзакции: отменяет действие операции (остатки
 // счетов) и снимает признак. Проводки (в том числе добавленные при проведении) и курс остаются.
 // Непроведенная операция - нарушение, неизвестный id - ErrBatchNotFound.
 func (s *Service) UnpostBatch(ctx context.Context, id ledger.BatchID) (batch ledger.Batch, vs []ledger.Violation, err error) {

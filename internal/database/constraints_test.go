@@ -38,9 +38,9 @@ func TestConstraints(t *testing.T) {
 		{"settings title empty", "UPDATE settings SET title = ''", nil, "CHECK"},
 		{"settings language empty", "UPDATE settings SET language = ''", nil, "CHECK"},
 		{"settings unknown currency", "UPDATE settings SET default_currency_id = 'QQQ'", nil, "FOREIGN KEY"},
-		{"kind name duplicate", "INSERT INTO ledger_kind (id, name) VALUES ('x', (SELECT name FROM ledger_kind LIMIT 1))", nil, "UNIQUE"},
-		{"kind id empty", "INSERT INTO ledger_kind (id, name) VALUES ('', 'n')", nil, "CHECK"},
-		{"kind referenced by accounts", "DELETE FROM ledger_kind WHERE id = 'assets'", nil, "FOREIGN KEY"},
+		{"kind name duplicate", "INSERT INTO account_kind (id, name) VALUES ('x', (SELECT name FROM account_kind LIMIT 1))", nil, "UNIQUE"},
+		{"kind id empty", "INSERT INTO account_kind (id, name) VALUES ('', 'n')", nil, "CHECK"},
+		{"kind referenced by accounts", "DELETE FROM account_kind WHERE id = 'assets'", nil, "FOREIGN KEY"},
 		{"account duplicate full code", accountInsert(cAssets, 100, 101, 0, cAssets), nil, "UNIQUE"},
 		{"account lft below 1", accountInsert("z", 0, 1, 0, "z"), nil, "CHECK"},
 		{"account rgt not above lft", accountInsert("z", 100, 100, 0, "z"), nil, "CHECK"},
@@ -71,7 +71,7 @@ func TestConstraints(t *testing.T) {
 
 // accountInsert возвращает запрос добавления счета.
 func accountInsert(code string, lft, rgt, level int, fullCode string) string {
-	return "INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, ledger_kind_id) VALUES (" +
+	return "INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, account_kind_id) VALUES (" +
 		itoa(int64(lft)) + ", " + itoa(int64(rgt)) + ", " + itoa(int64(level)) + ", '" + code + "', '" + fullCode +
 		"', 'n', 'USD', 'assets')"
 }

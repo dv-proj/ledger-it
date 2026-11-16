@@ -35,7 +35,7 @@ type accountNode struct {
 // readAccountNode читает счет вместе с родителем; неизвестный id - ErrAccountNotFound.
 func readAccountNode(ctx context.Context, q queryer, id ledger.AccountID) (accountNode, error) {
 	n := accountNode{ID: id}
-	err := q.QueryRowContext(ctx, `SELECT lft, rgt, level, code, full_code, currency_id, ledger_kind_id,
+	err := q.QueryRowContext(ctx, `SELECT lft, rgt, level, code, full_code, currency_id, account_kind_id,
 	        trading_currency_id IS NOT NULL FROM ledger_accounts WHERE id = ?`, int64(id)).
 		Scan(&n.Lft, &n.Rgt, &n.Level, &n.Code, &n.FullCode, &n.Currency, &n.Kind, &n.Trading)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -225,7 +225,7 @@ func createAccount(ctx context.Context, tx *sql.Tx, in ledger.AccountInput, pare
 
 // kindViolations проверяет, что вид корневого счета существует.
 func kindViolations(ctx context.Context, q queryer, kind ledger.KindID) ([]ledger.Violation, error) {
-	ok, err := exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM ledger_kind WHERE id = ?)`, string(kind))
+	ok, err := exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM account_kind WHERE id = ?)`, string(kind))
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +300,7 @@ func updateAccount(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.A
 		return 0, nil, fmt.Errorf("update account %d: %w", cur.ID, err)
 	}
 	if newKind != cur.Kind {
-		if _, err = tx.ExecContext(ctx, `UPDATE ledger_accounts SET ledger_kind_id = ? WHERE lft >= ? AND rgt <= ?`,
+		if _, err = tx.ExecContext(ctx, `UPDATE ledger_accounts SET account_kind_id = ? WHERE lft >= ? AND rgt <= ?`,
 			string(newKind), cur.Lft, cur.Rgt); err != nil {
 			return 0, nil, fmt.Errorf("update kind of account %d subtree: %w", cur.ID, err)
 		}

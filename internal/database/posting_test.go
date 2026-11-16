@@ -51,6 +51,12 @@ func (e *testEnv) newBatch(lines ...ledger.BatchLineInput) ledger.BatchID {
 	return e.saveBatch(ledger.BatchInput{DateTime: postDT, Lines: lines}).ID
 }
 
+// newExchange сохраняет непроведенный обмен валюты на время postDT.
+func (e *testEnv) newExchange(lines ...ledger.BatchLineInput) ledger.BatchID {
+	e.t.Helper()
+	return e.saveBatch(ledger.BatchInput{DateTime: postDT, OperationID: ledger.CurrencyExchange, Lines: lines}).ID
+}
+
 // post проводит операцию и проверяет отсутствие нарушений и ошибки.
 func (e *testEnv) post(id ledger.BatchID) ledger.Batch {
 	e.t.Helper()
@@ -257,6 +263,14 @@ func TestPostStateErrors(t *testing.T) {
 	}
 }
 
+// asExchange переводит сохраненную операцию в тип currency_exchange (в обход SaveBatch).
+func asExchange(e *testEnv, id ledger.BatchID) {
+	e.t.Helper()
+	if err := e.exec(`UPDATE ledger_batch SET ledger_operation_id = 'currency_exchange' WHERE id = ?`, int64(id)); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func TestPostViolations(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -274,15 +288,30 @@ func TestPostViolations(t *testing.T) {
 			return []ledger.BatchLineInput{{}, e.line(cChecking, 5), {Amount: 7}, {}, e.line(cFood, 0), e.line(cBank, -5),
 				e.line(cSalary, -7)}
 		}, nil, [][2]string{{"lines[1].account_id", "error.batch_account_required"}, {"lines[2].amount", "error.batch_amount_zero"}}},
-		{"three currencies", func(e *testEnv) []ledger.BatchLineInput {
+		{"money move: two currencies", func(e *testEnv) []ledger.BatchLineInput {
+			return []ledger.BatchLineInput{e.line(cChecking, 5), e.line(cCash, -5)}
+		}, nil, [][2]string{{"lines", "error.batch_single_currency"}}},
+		{"money move: three currencies", func(e *testEnv) []ledger.BatchLineInput {
 			return []ledger.BatchLineInput{e.line(cChecking, 5), e.line(cCash, -5), e.line(cReceivables, 1)}
-		}, nil, [][2]string{{"lines", "error.batch_currencies_limit"}}},
+		}, nil, [][2]string{{"lines", "error.batch_single_currency"}}},
+		{"money move: a trading line", func(e *testEnv) []ledger.BatchLineInput {
+			return []ledger.BatchLineInput{e.line(cChecking, 5), e.line(cTradingOf("USD"), -5)}
+		}, nil, [][2]string{{"lines[1].account_id", "error.batch_trading_account_forbidden"}}},
 		{"unbalanced", func(e *testEnv) []ledger.BatchLineInput {
 			return []ledger.BatchLineInput{e.line(cChecking, 5), e.line(cSalary, -4)}
 		}, nil, [][2]string{{"lines", "error.batch_unbalanced"}}},
-		{"same signs of two currencies", func(e *testEnv) []ledger.BatchLineInput {
+		{"exchange: one currency", func(e *testEnv) []ledger.BatchLineInput {
+			return []ledger.BatchLineInput{e.line(cChecking, 5), e.line(cSalary, -5)}
+		}, asExchange, [][2]string{{"lines", "error.batch_exchange_currencies"}}},
+		{"exchange: three currencies", func(e *testEnv) []ledger.BatchLineInput {
+			return []ledger.BatchLineInput{e.line(cChecking, 5), e.line(cCash, -5), e.line(cReceivables, 1)}
+		}, asExchange, [][2]string{{"lines", "error.batch_exchange_currencies"}}},
+		{"exchange: same signs of two currencies", func(e *testEnv) []ledger.BatchLineInput {
 			return []ledger.BatchLineInput{e.line(cChecking, -5), e.line(cCash, -4)}
-		}, nil, [][2]string{{"lines", "error.batch_rate_sign"}}},
+		}, asExchange, [][2]string{{"lines", "error.batch_rate_sign"}}},
+		{"exchange: a currency sums to zero", func(e *testEnv) []ledger.BatchLineInput {
+			return []ledger.BatchLineInput{e.line(cChecking, -5), e.line(cChecking, 5), e.line(cCash, 4)}
+		}, asExchange, [][2]string{{"lines", "error.batch_rate_sign"}}},
 		{"invalid stored date", func(e *testEnv) []ledger.BatchLineInput {
 			return []ledger.BatchLineInput{e.line(cChecking, 5), e.line(cSalary, -5)}
 		}, func(e *testEnv, id ledger.BatchID) {
@@ -320,7 +349,7 @@ func TestPostViolationParams(t *testing.T) {
 	env := postEnv(t)
 	vs := env.postViolations(env.newBatch(env.line(cChecking, 5), env.line(cCash, -4), env.line(cReceivables, 1)))
 	if vs[0].Params["currencies"] != "CHF, JPY, USD" {
-		t.Errorf("currencies params = %v", vs[1].Params)
+		t.Errorf("currencies params = %v", vs[0].Params)
 	}
 }
 
@@ -333,7 +362,7 @@ func TestPostTwoCurrenciesAddsTradingLinesAndRate(t *testing.T) {
 	equityRgt := env.queryInt(`SELECT rgt FROM ledger_accounts WHERE full_code = ` + q(cEquity))
 	incomeLft := env.queryInt(`SELECT lft FROM ledger_accounts WHERE full_code = ` + q(cIncome))
 	// Куплено 100.00 CHF за 110.00 USD: валюты по коду - CHF, затем USD.
-	id := env.newBatch(env.line(cChecking, -11000), env.line(cCash, 10000))
+	id := env.newExchange(env.line(cChecking, -11000), env.line(cCash, 10000))
 	b := env.post(id)
 	want := []string{cChecking + ": -11000", cCash + ": 10000", cTradingOf("CHF") + ": -10000", cTradingOf("USD") + ": 11000"}
 	if got := lineCodes(b); !reflect.DeepEqual(got, want) {
@@ -357,7 +386,7 @@ func TestPostTwoCurrenciesAddsTradingLinesAndRate(t *testing.T) {
 	var lft, rgt, level int64
 	var name, cur, trade, kind string
 	if err := env.svc.DB().QueryRowContext(env.ctx, `SELECT lft, rgt, level, name, currency_id,
-	    ifnull(trading_currency_id, ''), ledger_kind_id FROM ledger_accounts WHERE full_code = ?`, cTradingOf("CHF")).
+	    ifnull(trading_currency_id, ''), account_kind_id FROM ledger_accounts WHERE full_code = ?`, cTradingOf("CHF")).
 		Scan(&lft, &rgt, &level, &name, &cur, &trade, &kind); err != nil {
 		t.Fatal(err)
 	}
@@ -389,21 +418,21 @@ func TestPostCreatesTradingGroupAndAccounts(t *testing.T) {
 	env.create("a.ledgerit", env.params(), Options{})
 	env.createOK(ledger.AccountInput{Parent: env.accountID("1"), Code: "10", Name: "Cash", Currency: "CHF"})
 	env.createOK(ledger.AccountInput{Parent: env.accountID("1"), Code: "20", Name: "Bank", Currency: "USD"})
-	if err := env.exec(`DELETE FROM ledger_kind WHERE id = 'trading'`); err != nil {
+	if err := env.exec(`DELETE FROM account_kind WHERE id = 'trading'`); err != nil {
 		t.Fatal(err)
 	}
 	// Счета вида equity нет вовсе: группа торговых счетов от него не зависит.
-	if err := env.exec(`UPDATE ledger_accounts SET ledger_kind_id = 'assets' WHERE full_code = '3'`); err != nil {
+	if err := env.exec(`UPDATE ledger_accounts SET account_kind_id = 'assets' WHERE full_code = '3'`); err != nil {
 		t.Fatal(err)
 	}
 	lastRgt := env.queryInt(`SELECT max(rgt) FROM ledger_accounts`)
-	b := env.post(env.newBatch(env.line("1~20", -11000), env.line("1~10", 10000)))
+	b := env.post(env.newExchange(env.line("1~20", -11000), env.line("1~10", 10000)))
 	want := []string{"1~20: -11000", "1~10: 10000", "TRADING~CHF: -10000", "TRADING~USD: 11000"}
 	if got := lineCodes(b); !reflect.DeepEqual(got, want) {
 		t.Fatalf("lines = %v, want %v", got, want)
 	}
-	if got := env.queryStr(`SELECT name || '|' || sort_order || '|' || invert_sign FROM ledger_kind WHERE id = 'trading'`); got !=
-		i18n.T("en_US", "ledger_kind.trading")+"|600|0" {
+	if got := env.queryStr(`SELECT name || '|' || sort_order || '|' || invert_sign FROM account_kind WHERE id = 'trading'`); got !=
+		i18n.T("en_US", "account_kind.trading")+"|600|0" {
 		t.Errorf("trading kind = %q", got)
 	}
 	type acc struct {
@@ -414,7 +443,7 @@ func TestPostCreatesTradingGroupAndAccounts(t *testing.T) {
 	read := func(code string) acc {
 		var a acc
 		if err := env.svc.DB().QueryRowContext(env.ctx, `SELECT lft, rgt, level, code, name, currency_id,
-		    ifnull(trading_currency_id, ''), ledger_kind_id FROM ledger_accounts WHERE full_code = ?`, code).
+		    ifnull(trading_currency_id, ''), account_kind_id FROM ledger_accounts WHERE full_code = ?`, code).
 			Scan(&a.lft, &a.rgt, &a.level, &a.code, &a.name, &a.cur, &a.trade, &a.kind); err != nil {
 			t.Fatalf("%s: %v", code, err)
 		}
@@ -442,7 +471,7 @@ func TestPostTradingGroupCodeFollowsLanguage(t *testing.T) {
 	env.create("a.ledgerit", p, Options{})
 	env.createOK(ledger.AccountInput{Parent: env.accountID("1"), Code: "10", Name: "Cash", Currency: "CHF"})
 	env.createOK(ledger.AccountInput{Parent: env.accountID("1"), Code: "20", Name: "Bank", Currency: "USD"})
-	b := env.post(env.newBatch(env.line("1~20", -11000), env.line("1~10", 10000)))
+	b := env.post(env.newExchange(env.line("1~20", -11000), env.line("1~10", 10000)))
 	group := i18n.T("ru_RU", "accountcode.trading")
 	if got := lineCodes(b); !reflect.DeepEqual(got[2:], []string{group + "~CHF: -10000", group + "~USD: 11000"}) {
 		t.Errorf("lines = %v", got)
@@ -456,7 +485,7 @@ func TestPostDirectionWhenFirstCurrencySortsLater(t *testing.T) {
 	env := postEnv(t)
 	rates := env.rates()
 	// Продано 1000 JPY (без дробной части) за 7.00 USD; первая строка - в USD, но курс JPY/USD.
-	b := env.post(env.newBatch(env.line(cChecking, 700), env.line(cReceivables, -1000)))
+	b := env.post(env.newExchange(env.line(cChecking, 700), env.line(cReceivables, -1000)))
 	if got := env.ratesSince(rates); !reflect.DeepEqual(got, []string{"20260301101500 JPY/USD 10/7"}) {
 		t.Errorf("new rates = %v", got)
 	}
@@ -469,10 +498,10 @@ func TestPostDirectionWhenFirstCurrencySortsLater(t *testing.T) {
 func TestPostReusesTradingAccounts(t *testing.T) {
 	env := postEnv(t)
 	b0, trading := env.snapshot(), env.tradingCount()
-	env.post(env.newBatch(env.line(cChecking, -11000), env.line(cCash, 10000)))
+	env.post(env.newExchange(env.line(cChecking, -11000), env.line(cCash, 10000)))
 	accounts := env.queryInt(`SELECT count(*) FROM ledger_accounts`)
 	// Тот же курс в другое время и та же пара: новых счетов нет.
-	b := env.post(env.saveBatch(ledger.BatchInput{DateTime: postDT + 100, Lines: []ledger.BatchLineInput{
+	b := env.post(env.saveBatch(ledger.BatchInput{DateTime: postDT + 100, OperationID: ledger.CurrencyExchange, Lines: []ledger.BatchLineInput{
 		env.line(cChecking, 2200), env.line(cCash, -2000)}}).ID)
 	if got := lineCodes(b); !reflect.DeepEqual(got[2:], []string{cTradingOf("CHF") + ": 2000", cTradingOf("USD") + ": -2200"}) {
 		t.Errorf("lines = %v", got)
@@ -484,7 +513,7 @@ func TestPostReusesTradingAccounts(t *testing.T) {
 		t.Errorf("trading balance changes = %d, %d", env.moved(b0, cTradingOf("CHF")), env.moved(b0, cTradingOf("USD")))
 	}
 	// Новая валюта: группа используется прежняя, добавляется только счет JPY.
-	env.post(env.newBatch(env.line(cChecking, 700), env.line(cReceivables, -1000)))
+	env.post(env.newExchange(env.line(cChecking, 700), env.line(cReceivables, -1000)))
 	if got := env.queryInt(`SELECT count(*) FROM ledger_accounts`); got != accounts+1 {
 		t.Errorf("accounts = %d, want %d", got, accounts+1)
 	}
@@ -514,7 +543,7 @@ func TestPostUsesExistingTradingAccountAndGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	trading := env.tradingCount()
-	b := env.post(env.newBatch(env.line(cChecking, -11000), env.line(cCash, 10000)))
+	b := env.post(env.newExchange(env.line(cChecking, -11000), env.line(cCash, 10000)))
 	if got := lineCodes(b); !reflect.DeepEqual(got[2:], []string{cEquity + "~90: -10000", cTradingOf("USD") + ": 11000"}) {
 		t.Errorf("lines = %v", got)
 	}
@@ -529,7 +558,7 @@ func TestPostUsesExistingTradingAccountAndGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	children := env2.queryInt(`SELECT count(*) FROM ledger_accounts WHERE full_code LIKE ` + q(cTrading+"~%"))
-	env2.post(env2.newBatch(env2.line(cChecking, -11000), env2.line(cCash, 10000)))
+	env2.post(env2.newExchange(env2.line(cChecking, -11000), env2.line(cCash, 10000)))
 	if got := env2.queryStr(`SELECT name FROM ledger_accounts WHERE full_code = ` + q(cTrading)); got != "Mine" {
 		t.Errorf("group name = %q, want the existing group", got)
 	}
@@ -548,7 +577,7 @@ func TestPostFailsOnUnmarkedTradingCode(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	id := env.newBatch(env.line(cChecking, -11000), env.line(cCash, 10000))
+	id := env.newExchange(env.line(cChecking, -11000), env.line(cCash, 10000))
 	before := env.dump()
 	_, vs, err := env.svc.PostBatch(env.ctx, id)
 	if err == nil || !strings.Contains(err.Error(), "is not marked as the trading account") || len(vs) != 0 {
@@ -563,7 +592,7 @@ func TestPostIdenticalExistingRate(t *testing.T) {
 	env := postEnv(t)
 	rates := env.rates()
 	env.mustCreate(ledger.ExchangeRateInput{DateTime: postDT, From: "USD", To: "CHF", FromAmount: 220, ToAmount: 200})
-	env.post(env.newBatch(env.line(cChecking, -11000), env.line(cCash, 10000)))
+	env.post(env.newExchange(env.line(cChecking, -11000), env.line(cCash, 10000)))
 	if got := env.ratesSince(rates); !reflect.DeepEqual(got, []string{"20260301101500 CHF/USD 10/11"}) {
 		t.Errorf("new rates = %v, want one", got)
 	}
@@ -575,7 +604,7 @@ func TestPostRateConflict(t *testing.T) {
 	env.mustCreate(ledger.ExchangeRateInput{DateTime: postDT, From: "CHF", To: "USD", FromAmount: 9, ToAmount: 10})
 	// Курс на другое время значения не имеет.
 	env.mustCreate(ledger.ExchangeRateInput{DateTime: postDT + 1, From: "CHF", To: "USD", FromAmount: 1, ToAmount: 2})
-	id := env.newBatch(env.line(cChecking, -11000), env.line(cCash, 10000))
+	id := env.newExchange(env.line(cChecking, -11000), env.line(cCash, 10000))
 	vs := env.postViolations(id)
 	if got := violationKeys(vs); !reflect.DeepEqual(got, [][2]string{{"lines", "error.batch_rate_conflict"}}) {
 		t.Fatalf("violations = %v", got)
@@ -606,7 +635,7 @@ func TestPostIsAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 	rates := env.rates()
-	id := env.newBatch(env.line(cChecking, -11000), env.line(cCash, 10000))
+	id := env.newExchange(env.line(cChecking, -11000), env.line(cCash, 10000))
 	before := env.dump()
 	b, vs, err := env.svc.PostBatch(env.ctx, id)
 	if !errors.Is(err, ledger.ErrAmountOverflow) || len(vs) != 0 || b.ID != 0 {
@@ -623,7 +652,7 @@ func TestPostIsAtomic(t *testing.T) {
 func TestUnpostKeepsLinesAndRateAndRepostIsIdempotent(t *testing.T) {
 	env := postEnv(t)
 	b0, rates := env.snapshot(), env.rates()
-	id := env.newBatch(env.line(cChecking, -11000), env.line(cCash, 10000))
+	id := env.newExchange(env.line(cChecking, -11000), env.line(cCash, 10000))
 	posted := env.post(id)
 	accounts := env.queryInt(`SELECT count(*) FROM ledger_accounts`)
 	u := env.unpost(id)
@@ -654,17 +683,99 @@ func TestUnpostKeepsLinesAndRateAndRepostIsIdempotent(t *testing.T) {
 	if got := env.ratesSince(rates); len(got) != 1 {
 		t.Errorf("new rates = %v", got)
 	}
-	// Строки по торговым счетам можно поправить: несбалансированные - нарушение.
-	lines := make([]ledger.BatchLineInput, len(u.Lines))
-	for i, l := range u.Lines {
+}
+
+// linesInput превращает проводки операции обратно во входные строки (с проводками по торговым счетам).
+func linesInput(b ledger.Batch) []ledger.BatchLineInput {
+	lines := make([]ledger.BatchLineInput, len(b.Lines))
+	for i, l := range b.Lines {
 		lines[i] = ledger.BatchLineInput{AccountID: l.AccountID, Amount: l.Amount}
 	}
-	lines[2].Amount = -9000
-	env.saveBatch(ledger.BatchInput{ID: id, DateTime: postDT, Lines: lines})
+	return lines
+}
+
+// Проводки по торговым счетам в обмене служебные: при проведении удаляются и создаются заново, поэтому
+// после правки сумм и повторного проведения устаревших строк нет, а ручные строки не бывают ошибкой.
+func TestPostExchangeReplacesStaleTradingLines(t *testing.T) {
+	env := postEnv(t)
+	b0, rates := env.snapshot(), env.rates()
+	id := env.newExchange(env.line(cChecking, -11000), env.line(cCash, 10000))
+	posted := env.post(id)
+	u := env.unpost(id)
+	// Суммы обычных строк удвоены (курс тот же), а прежние строки по торговым счетам оставлены как есть.
+	lines := linesInput(u)
+	lines[0].Amount, lines[1].Amount = -22000, 20000
+	env.saveBatch(ledger.BatchInput{ID: id, DateTime: postDT, OperationID: ledger.CurrencyExchange, Lines: lines})
+	b := env.post(id)
+	want := []string{cChecking + ": -22000", cCash + ": 20000", cTradingOf("CHF") + ": -20000", cTradingOf("USD") + ": 22000"}
+	if got := lineCodes(b); !reflect.DeepEqual(got, want) {
+		t.Errorf("lines = %v, want %v (posted before: %v)", got, want, lineCodes(posted))
+	}
+	for code, want := range map[string]int64{cChecking: -22000, cCash: 20000, cTradingOf("CHF"): -20000, cTradingOf("USD"): 22000} {
+		if got := env.moved(b0, code); got != want {
+			t.Errorf("balance change of %s = %d, want %d", code, got, want)
+		}
+	}
+	if got := env.ratesSince(rates); !reflect.DeepEqual(got, []string{"20260301101500 CHF/USD 10/11"}) {
+		t.Errorf("rates = %v", got)
+	}
+	// Торговые строки, добавленные вручную (в том числе чужой валюты и несбалансированные), заменяются.
+	lines = linesInput(env.unpost(id))
+	lines = append(lines, env.line(cTradingOf("CHF"), 1), env.line(cTradingOf("EUR"), 7))
+	env.saveBatch(ledger.BatchInput{ID: id, DateTime: postDT, OperationID: ledger.CurrencyExchange, Lines: lines})
+	if got := env.post(id); !reflect.DeepEqual(lineCodes(got), want) {
+		t.Errorf("lines after manual trading lines = %v, want %v", lineCodes(got), want)
+	}
+	if env.moved(b0, cTradingOf("EUR")) != 0 || env.moved(b0, cTradingOf("CHF")) != -20000 {
+		t.Errorf("trading balances = %d, %d", env.moved(b0, cTradingOf("EUR")), env.moved(b0, cTradingOf("CHF")))
+	}
+	// Обмен, сохраненный сразу с ручными строками по торговым счетам.
+	id2 := env.newExchange(env.line(cChecking, -11000), env.line(cCash, 10000), env.line(cTradingOf("USD"), 5))
+	if got := lineCodes(env.post(id2)); !reflect.DeepEqual(got, []string{cChecking + ": -11000", cCash + ": 10000",
+		cTradingOf("CHF") + ": -10000", cTradingOf("USD") + ": 11000"}) {
+		t.Errorf("lines = %v", got)
+	}
+}
+
+// Правка сумм, меняющая курс, при повторном проведении на то же время дает конфликт курса: ничего не меняется.
+func TestPostExchangeRateConflictAfterEdit(t *testing.T) {
+	env := postEnv(t)
+	id := env.newExchange(env.line(cChecking, -11000), env.line(cCash, 10000))
+	u := env.unpost(env.post(id).ID)
+	lines := linesInput(u)
+	lines[1].Amount = 9000
+	env.saveBatch(ledger.BatchInput{ID: id, DateTime: postDT, OperationID: ledger.CurrencyExchange, Lines: lines})
 	vs := env.postViolations(id)
-	if got := violationKeys(vs); !reflect.DeepEqual(got, [][2]string{{"lines", "error.batch_unbalanced"}}) ||
-		vs[0].Params["currency_id"] != "CHF" || vs[0].Params["sum"] != "1000" || vs[0].Params["denom"] != "100" {
+	if got := violationKeys(vs); !reflect.DeepEqual(got, [][2]string{{"lines", "error.batch_rate_conflict"}}) ||
+		vs[0].Params["existing_from_amount"] != "10" || vs[0].Params["new_from_amount"] != "9" {
 		t.Errorf("violations = %+v", vs)
+	}
+}
+
+// Движение денег курса и торговых проводок не создает; проводки остаются как введены.
+func TestPostMoneyMoveWritesNoRateAndNoTradingLines(t *testing.T) {
+	env := postEnv(t)
+	rates, trading := env.rates(), env.tradingCount()
+	id := env.newBatch(env.line(cCash, 700), env.line(cCash, -700))
+	b := env.post(id)
+	if got := lineCodes(b); !reflect.DeepEqual(got, []string{cCash + ": 700", cCash + ": -700"}) {
+		t.Errorf("lines = %v", got)
+	}
+	if got := env.ratesSince(rates); len(got) != 0 || len(env.rates()) != len(rates) {
+		t.Errorf("new rates = %v, want none", got)
+	}
+	if got := env.tradingCount(); got != trading {
+		t.Errorf("trading accounts = %d, want %d", got, trading)
+	}
+}
+
+// Строка движения денег по торговому счету - нарушение, БД не меняется.
+func TestPostMoneyMoveTradingAccountRejected(t *testing.T) {
+	env := postEnv(t)
+	id := env.newBatch(env.line(cChecking, 10000), env.line(cTradingOf("USD"), -10000))
+	vs := env.postViolations(id)
+	if got := violationKeys(vs); !reflect.DeepEqual(got, [][2]string{{"lines[1].account_id", "error.batch_trading_account_forbidden"}}) {
+		t.Errorf("violations = %v", got)
 	}
 }
 

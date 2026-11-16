@@ -155,7 +155,7 @@ func TestOpenNewerVersion(t *testing.T) {
 	if verr.DBVersion != newer || verr.AppVersion != newer-3 {
 		t.Errorf("versions = %+v", verr)
 	}
-	if want := "database schema version 13 is newer than supported version 10: update the application"; verr.Error() != want {
+	if want := "database schema version 15 is newer than supported version 12: update the application"; verr.Error() != want {
 		t.Errorf("message = %q", verr.Error())
 	}
 	if !bytes.Equal(before, readFile(t, string(path))) {
@@ -181,12 +181,12 @@ func TestOpenUpgradesOlderVersion(t *testing.T) {
 	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"currency", "settings", "ledger_kind", "ledger_accounts"} {
+	for _, table := range []string{"currency", "settings", "account_kind", "ledger_accounts"} {
 		if env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table) != 1 {
 			t.Errorf("table %s is missing after the upgrade", table)
 		}
 	}
-	if got := env.queryInt("PRAGMA user_version"); got != 10 {
+	if got := env.queryInt("PRAGMA user_version"); got != 12 {
 		t.Errorf("user_version = %d", got)
 	}
 }
@@ -200,7 +200,7 @@ func TestOpenEmptyFileBecomesDatabase(t *testing.T) {
 	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if env.queryInt("PRAGMA application_id") != ApplicationID || env.queryInt("PRAGMA user_version") != 10 {
+	if env.queryInt("PRAGMA application_id") != ApplicationID || env.queryInt("PRAGMA user_version") != 12 {
 		t.Error("the empty file was not initialised")
 	}
 }
@@ -219,14 +219,14 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	if err = migrate(env.ctx, db, p); err != nil {
 		t.Fatal(err)
 	}
-	if got := queryInt(t, db, "PRAGMA user_version"); got != 10 {
+	if got := queryInt(t, db, "PRAGMA user_version"); got != 12 {
 		t.Errorf("user_version = %d", got)
 	}
 	if got := queryInt(t, db, "PRAGMA application_id"); got != ApplicationID {
 		t.Errorf("application_id = %d", got)
 	}
 	strict := queryInt(t, db, "SELECT count(*) FROM pragma_table_list WHERE schema = 'main' AND strict = 1 "+
-		"AND name IN ('currency', 'settings', 'ledger_kind', 'ledger_accounts', 'exchange_rates', "+
+		"AND name IN ('currency', 'settings', 'account_kind', 'ledger_accounts', 'exchange_rates', "+
 		"'ledger_operation', 'ledger_batch', 'ledger_trans')")
 	if strict != 8 {
 		t.Errorf("strict tables = %d, want 8", strict)
@@ -258,16 +258,16 @@ func TestMigrationKindInvertSign(t *testing.T) {
 	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := env.queryInt("PRAGMA user_version"); got != 10 {
-		t.Errorf("user_version = %d, want 10", got)
+	if got := env.queryInt("PRAGMA user_version"); got != 12 {
+		t.Errorf("user_version = %d, want 12", got)
 	}
 	want := "assets=0,liabilities=1,equity=1,income=1,expenses=0,trading=0,custom=0"
 	got := env.queryStr(`SELECT group_concat(id || '=' || invert_sign) FROM
-		(SELECT id, invert_sign FROM ledger_kind ORDER BY sort_order)`)
+		(SELECT id, invert_sign FROM account_kind ORDER BY sort_order)`)
 	if got != want {
 		t.Errorf("invert_sign = %q, want %q", got, want)
 	}
-	if err = env.exec(`UPDATE ledger_kind SET invert_sign = 2 WHERE id = 'assets'`); err == nil {
+	if err = env.exec(`UPDATE account_kind SET invert_sign = 2 WHERE id = 'assets'`); err == nil {
 		t.Error("invert_sign = 2 must violate the CHECK constraint")
 	}
 }
@@ -279,24 +279,24 @@ func TestOpenFillsTradingKind(t *testing.T) {
 	p := env.params()
 	p.Language = "ru_RU"
 	path := env.create("a.ledgerit", p, Options{})
-	if err := env.exec(`DELETE FROM ledger_kind WHERE id = 'trading'`); err != nil {
+	if err := env.exec(`DELETE FROM account_kind WHERE id = 'trading'`); err != nil {
 		t.Fatal(err)
 	}
 	if err := env.svc.Close(); err != nil {
 		t.Fatal(err)
 	}
-	row := `SELECT name || '|' || sort_order || '|' || invert_sign FROM ledger_kind WHERE id = 'trading'`
+	row := `SELECT name || '|' || sort_order || '|' || invert_sign FROM account_kind WHERE id = 'trading'`
 	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := env.queryStr(row), i18n.T("ru_RU", "ledger_kind.trading")+"|600|0"; got != want {
+	if got, want := env.queryStr(row), i18n.T("ru_RU", "account_kind.trading")+"|600|0"; got != want {
 		t.Errorf("trading kind = %q, want %q", got, want)
 	}
-	if got := env.queryInt(`SELECT count(*) FROM ledger_kind`); got != int64(len(ledger.Kinds())) {
+	if got := env.queryInt(`SELECT count(*) FROM account_kind`); got != int64(len(ledger.Kinds())) {
 		t.Errorf("kinds = %d, want %d", got, len(ledger.Kinds()))
 	}
 	// Идемпотентность: повторное открытие не создает дубликатов и не затирает правки.
-	if err := env.exec(`UPDATE ledger_kind SET name = 'Mine' WHERE id = 'trading'`); err != nil {
+	if err := env.exec(`UPDATE account_kind SET name = 'Mine' WHERE id = 'trading'`); err != nil {
 		t.Fatal(err)
 	}
 	if err := env.svc.Close(); err != nil {
@@ -308,7 +308,7 @@ func TestOpenFillsTradingKind(t *testing.T) {
 	if got := env.queryStr(row); got != "Mine|600|0" {
 		t.Errorf("trading kind after reopening = %q", got)
 	}
-	if got := env.queryInt(`SELECT count(*) FROM ledger_kind`); got != int64(len(ledger.Kinds())) {
+	if got := env.queryInt(`SELECT count(*) FROM account_kind`); got != int64(len(ledger.Kinds())) {
 		t.Errorf("kinds after reopening = %d", got)
 	}
 }

@@ -90,7 +90,8 @@ func decodeBatchResult(t *testing.T, resp rpcResponse) batchResultJSON {
 
 func TestListOperations(t *testing.T) {
 	env := newBatchEnv(t)
-	env.batches.ListOperationsMock.Return([]ledger.Operation{{ID: ledger.MoneyMove, Label: "Money movement"}}, nil)
+	env.batches.ListOperationsMock.Return([]ledger.Operation{{ID: ledger.MoneyMove, Label: "Money movement"},
+		{ID: ledger.CurrencyExchange, Label: "Currency exchange"}}, nil)
 	resp := env.call(ledgerpb.BatchServiceListOperationsMethod, `{}`)
 	if resp.Error != nil {
 		t.Fatalf("error = %+v", resp.Error)
@@ -101,8 +102,9 @@ func TestListOperations(t *testing.T) {
 			Label string `json:"label"`
 		} `json:"operations"`
 	}
-	if err := json.Unmarshal(resp.Result, &got); err != nil || len(got.Operations) != 1 ||
-		got.Operations[0].ID != "money_move" || got.Operations[0].Label != "Money movement" {
+	if err := json.Unmarshal(resp.Result, &got); err != nil || len(got.Operations) != 2 ||
+		got.Operations[0].ID != "money_move" || got.Operations[0].Label != "Money movement" ||
+		got.Operations[1].ID != "currency_exchange" || got.Operations[1].Label != "Currency exchange" {
 		t.Errorf("result = %s, err = %v", resp.Result, err)
 	}
 }
@@ -414,12 +416,18 @@ func newPostingEnv(t *testing.T) *postingEnv {
 // save сохраняет операцию из пар "полный код счета, сумма" и возвращает ее id.
 func (e *postingEnv) save(dateTime string, lines ...any) string {
 	e.t.Helper()
+	return e.saveOp("money_move", dateTime, lines...)
+}
+
+// saveOp сохраняет операцию типа op из пар "полный код счета, сумма" и возвращает ее id.
+func (e *postingEnv) saveOp(op, dateTime string, lines ...any) string {
+	e.t.Helper()
 	parts := make([]string, 0, len(lines)/2)
 	for i := 0; i < len(lines); i += 2 {
 		parts = append(parts, `{"account_id":`+itoa64(e.accounts[lines[i].(string)])+`,"amount":`+itoa64(int64(lines[i+1].(int)))+`}`)
 	}
 	got := decodeBatchResult(e.t, e.call(ledgerpb.BatchServiceSaveBatchMethod,
-		`{"date_time":`+dateTime+`,"lines":[`+strings.Join(parts, ",")+`]}`))
+		`{"operation_id":"`+op+`","date_time":`+dateTime+`,"lines":[`+strings.Join(parts, ",")+`]}`))
 	if got.Batch == nil {
 		e.t.Fatalf("save: %+v", got)
 	}
@@ -440,7 +448,7 @@ func TestPostingWithRealShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Обмен 110.00 USD на 100.00 EUR: торговые счета создаются, курс сохраняется.
-	id := env.save("20260301101500", postChecking, -11000, postCash, 10000)
+	id := env.saveOp("currency_exchange", "20260301101500", postChecking, -11000, postCash, 10000)
 	got := decodeBatchResult(t, env.call(ledgerpb.BatchServicePostBatchMethod, `{"id":`+id+`}`))
 	if got.Batch == nil || !got.Batch.Posted || len(got.Batch.Lines) != 4 {
 		t.Fatalf("post = %+v", got)
@@ -461,7 +469,7 @@ func TestPostingWithRealShell(t *testing.T) {
 		t.Errorf("delete posted: error = %+v", r.Error)
 	}
 	// Тот же момент, другой курс - конфликт; ничего не меняется.
-	other := env.save("20260301101500", postChecking, -12000, postCash, 10000)
+	other := env.saveOp("currency_exchange", "20260301101500", postChecking, -12000, postCash, 10000)
 	conflict := decodeBatchResult(t, env.call(ledgerpb.BatchServicePostBatchMethod, `{"id":`+other+`}`))
 	if len(conflict.Violations) != 1 || conflict.Violations[0].Key != "error.batch_rate_conflict" ||
 		conflict.Violations[0].Params["existing_to_amount"] != "11" || conflict.Violations[0].Params["new_to_amount"] != "6" {
@@ -469,7 +477,7 @@ func TestPostingWithRealShell(t *testing.T) {
 	}
 	// Одинаковые знаки и несбалансированная операция в одной валюте.
 	sign := decodeBatchResult(t, env.call(ledgerpb.BatchServicePostBatchMethod,
-		`{"id":`+env.save("20260302000000", postChecking, -100, postCash, -100)+`}`))
+		`{"id":`+env.saveOp("currency_exchange", "20260302000000", postChecking, -100, postCash, -100)+`}`))
 	if len(sign.Violations) != 1 || sign.Violations[0].Key != "error.batch_rate_sign" ||
 		sign.Violations[0].Params["from"] != "EUR" || sign.Violations[0].Params["to"] != "USD" {
 		t.Errorf("rate sign = %+v", sign)

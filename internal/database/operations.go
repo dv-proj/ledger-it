@@ -34,7 +34,7 @@ func seedOperations(ctx context.Context, e execer, lang i18n.Lang) error {
 // меняются, поэтому вызов идемпотентен. Порядок показа - позиция вида в ledger.Kinds() с шагом sortOrderStep.
 func seedKinds(ctx context.Context, e execer, lang i18n.Lang) error {
 	for i, k := range ledger.Kinds() {
-		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO ledger_kind (id, name, sort_order, invert_sign)
+		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO account_kind (id, name, sort_order, invert_sign)
 			VALUES (?, ?, ?, ?)`, string(k), i18n.T(lang, k.NameKey()), (i+1)*sortOrderStep, k.InvertSign()); err != nil {
 			return fmt.Errorf("seed ledger kind %q: %w", k, err)
 		}

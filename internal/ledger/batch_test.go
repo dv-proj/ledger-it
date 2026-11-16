@@ -20,10 +20,11 @@ func TestStoredLinesDropsEmptyKeepsIndexes(t *testing.T) {
 }
 
 func TestOperationsAndBatchViolations(t *testing.T) {
-	if ops := Operations(); len(ops) != 1 || ops[0] != MoneyMove || MoneyMove != "money_move" {
+	if ops := Operations(); !reflect.DeepEqual(ops, []OperationID{"money_move", "currency_exchange"}) ||
+		MoneyMove != "money_move" || CurrencyExchange != "currency_exchange" {
 		t.Errorf("operations = %v", ops)
 	}
-	if got := MoneyMove.NameKey(); got != "operation.money_move" {
+	if got := CurrencyExchange.NameKey(); got != "operation.currency_exchange" {
 		t.Errorf("NameKey = %q", got)
 	}
 	v := UnknownBatchAccount(3, 42)

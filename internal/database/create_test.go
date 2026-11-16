@@ -115,18 +115,18 @@ func TestCreate(t *testing.T) {
 			if got := env.queryStr("SELECT title || '|' || default_currency_id || '|' || language || '|' || code_separator || '|' || date_format || '|' || time_format || '|' || decimal_separator FROM settings"); got != "Home|USD|"+string(tt.language)+"|:|YYYY.MM.DD|hh:mm:ss|," {
 				t.Errorf("settings = %q", got)
 			}
-			if got := env.queryInt("SELECT count(*) FROM ledger_kind"); got != int64(len(ledger.Kinds())) {
+			if got := env.queryInt("SELECT count(*) FROM account_kind"); got != int64(len(ledger.Kinds())) {
 				t.Errorf("kinds = %d", got)
 			}
 			for _, k := range ledger.Kinds() {
-				if got := env.queryStr("SELECT name FROM ledger_kind WHERE id = ?", string(k)); got != i18n.T(tt.language, k.NameKey()) {
+				if got := env.queryStr("SELECT name FROM account_kind WHERE id = ?", string(k)); got != i18n.T(tt.language, k.NameKey()) {
 					t.Errorf("kind %s name = %q", k, got)
 				}
 				wantInvert := int64(0)
 				if k == ledger.KindLiabilities || k == ledger.KindEquity || k == ledger.KindIncome {
 					wantInvert = 1
 				}
-				if got := env.queryInt("SELECT invert_sign FROM ledger_kind WHERE id = ?", string(k)); got != wantInvert {
+				if got := env.queryInt("SELECT invert_sign FROM account_kind WHERE id = ?", string(k)); got != wantInvert {
 					t.Errorf("kind %s invert_sign = %d, want %d", k, got, wantInvert)
 				}
 			}
@@ -169,16 +169,16 @@ func TestCreate(t *testing.T) {
 			if got := env.queryInt("SELECT count(*) FROM ledger_accounts WHERE balance <> 0"); (got != 0) == !tt.testData {
 				t.Errorf("%d accounts with non-zero balance, test data = %v", got, tt.testData)
 			}
-			if got := env.queryStr("SELECT ledger_kind_id FROM ledger_accounts WHERE full_code = " + q(code("5", "expenses"))); got != string(ledger.KindExpenses) {
+			if got := env.queryStr("SELECT account_kind_id FROM ledger_accounts WHERE full_code = " + q(code("5", "expenses"))); got != string(ledger.KindExpenses) {
 				t.Errorf("kind of the expenses root = %q", got)
 			}
 			if tt.testData {
-				if got := env.queryStr("SELECT ledger_kind_id FROM ledger_accounts WHERE full_code = " + q(code("", "expenses", "housing", "rent"))); got != string(ledger.KindExpenses) {
+				if got := env.queryStr("SELECT account_kind_id FROM ledger_accounts WHERE full_code = " + q(code("", "expenses", "housing", "rent"))); got != string(ledger.KindExpenses) {
 					t.Errorf("kind of the rent account = %q", got)
 				}
 			}
 			assertNestedSet(t, env)
-			if got := env.queryInt("PRAGMA user_version"); got != 10 {
+			if got := env.queryInt("PRAGMA user_version"); got != 12 {
 				t.Errorf("user_version = %d", got)
 			}
 			if got := env.queryInt("PRAGMA application_id"); got != ApplicationID {

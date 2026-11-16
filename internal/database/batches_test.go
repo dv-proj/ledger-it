@@ -114,8 +114,8 @@ func TestMigration8UpgradeFromVersion7(t *testing.T) {
 	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := env.queryInt("PRAGMA user_version"); got != 10 {
-		t.Errorf("user_version = %d, want 10", got)
+	if got := env.queryInt("PRAGMA user_version"); got != 12 {
+		t.Errorf("user_version = %d, want 12", got)
 	}
 	if got := env.queryStr("SELECT name || '|' || ifnull(trading_currency_id, '<null>') FROM ledger_accounts"); got != "Assets|<null>" {
 		t.Errorf("account after upgrade = %q", got)
@@ -125,13 +125,14 @@ func TestMigration8UpgradeFromVersion7(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []ledger.Operation{{ID: ledger.MoneyMove, Label: i18n.T("ru_RU", "operation.money_move")}}
+	want := []ledger.Operation{{ID: ledger.MoneyMove, Label: i18n.T("ru_RU", "operation.money_move")},
+		{ID: ledger.CurrencyExchange, Label: i18n.T("ru_RU", "operation.currency_exchange")}}
 	if !reflect.DeepEqual(ops, want) {
 		t.Errorf("operations = %+v, want %+v", ops, want)
 	}
 	// Вид торговых счетов дописан при открытии на языке БД.
-	if got := env.queryStr("SELECT name || '|' || sort_order || '|' || invert_sign FROM ledger_kind WHERE id = 'trading'"); got !=
-		i18n.T("ru_RU", "ledger_kind.trading")+"|600|0" {
+	if got := env.queryStr("SELECT name || '|' || sort_order || '|' || invert_sign FROM account_kind WHERE id = 'trading'"); got !=
+		i18n.T("ru_RU", "account_kind.trading")+"|600|0" {
 		t.Errorf("trading kind after upgrade = %q", got)
 	}
 	b := env.saveBatch(ledger.BatchInput{Lines: []ledger.BatchLineInput{{AccountID: env.accountID("1"), Amount: 5}}})
@@ -297,12 +298,16 @@ func TestOperationsSeededOnCreate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := []ledger.Operation{{ID: ledger.MoneyMove, Label: i18n.T(lang, "operation.money_move")}}
+			want := []ledger.Operation{{ID: ledger.MoneyMove, Label: i18n.T(lang, "operation.money_move")},
+				{ID: ledger.CurrencyExchange, Label: i18n.T(lang, "operation.currency_exchange")}}
 			if !reflect.DeepEqual(ops, want) {
 				t.Errorf("operations = %+v, want %+v", ops, want)
 			}
-			if want[0].Label == "operation.money_move" {
+			if want[0].Label == "operation.money_move" || want[1].Label == "operation.currency_exchange" {
 				t.Error("operation label is not translated")
+			}
+			if got := env.queryStr(`SELECT group_concat(sort_order) FROM (SELECT sort_order FROM ledger_operation ORDER BY sort_order)`); got != "100,200" {
+				t.Errorf("sort orders = %s, want 100,200", got)
 			}
 		})
 	}
@@ -321,8 +326,8 @@ func TestFillOperationsOnOpenIsIdempotent(t *testing.T) {
 		if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 			t.Fatal(err)
 		}
-		if got := env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'money_move'`); got != 1 {
-			t.Errorf("open %d: operations = %d, want 1", i, got)
+		if got := env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id IN ('money_move', 'currency_exchange')`); got != 2 {
+			t.Errorf("open %d: operations = %d, want 2", i, got)
 		}
 		if err := env.svc.Close(); err != nil {
 			t.Fatal(err)
@@ -332,7 +337,7 @@ func TestFillOperationsOnOpenIsIdempotent(t *testing.T) {
 	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := env.exec(`UPDATE ledger_operation SET label = 'Custom'`); err != nil {
+	if err := env.exec(`UPDATE ledger_operation SET label = 'Custom ' || id`); err != nil {
 		t.Fatal(err)
 	}
 	if err := env.svc.Close(); err != nil {
@@ -341,8 +346,36 @@ func TestFillOperationsOnOpenIsIdempotent(t *testing.T) {
 	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := env.queryStr(`SELECT label FROM ledger_operation`); got != "Custom" {
-		t.Errorf("label = %q, want it untouched", got)
+	if got := env.queryStr(`SELECT group_concat(label, ';') FROM (SELECT label FROM ledger_operation ORDER BY sort_order)`); got !=
+		"Custom money_move;Custom currency_exchange" {
+		t.Errorf("labels = %q, want them untouched", got)
+	}
+}
+
+// БД, созданная до появления обмена валюты, получает новый тип при открытии; существующий тип не меняется.
+func TestFillAddsCurrencyExchangeToExistingDatabase(t *testing.T) {
+	env := newTestEnv(t)
+	p := env.params()
+	p.Language = "ru_RU"
+	path := env.create("a.ledgerit", p, Options{})
+	if err := env.exec(`DELETE FROM ledger_operation WHERE id = 'currency_exchange'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.exec(`UPDATE ledger_operation SET label = 'Mine' WHERE id = 'money_move'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.svc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := env.queryStr(`SELECT label || '|' || sort_order FROM ledger_operation WHERE id = 'currency_exchange'`); got !=
+		i18n.T("ru_RU", "operation.currency_exchange")+"|200" {
+		t.Errorf("currency_exchange = %q", got)
+	}
+	if got := env.queryStr(`SELECT label FROM ledger_operation WHERE id = 'money_move'`); got != "Mine" {
+		t.Errorf("money_move label = %q, want it untouched", got)
 	}
 }
 

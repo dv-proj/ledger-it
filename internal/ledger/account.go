@@ -43,7 +43,7 @@ func (k KindID) InvertSign() bool {
 }
 
 // NameKey возвращает ключ перевода названия вида.
-func (k KindID) NameKey() string { return "ledger_kind." + string(k) }
+func (k KindID) NameKey() string { return "account_kind." + string(k) }
 
 // AccountCode - один сегмент кода счёта.
 type AccountCode string

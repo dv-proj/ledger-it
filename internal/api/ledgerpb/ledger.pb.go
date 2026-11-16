@@ -1414,11 +1414,17 @@ func (x *BatchIdRequest) GetId() int64 {
 // "lines[i].amount" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
 // error.batch_date_invalid, error.batch_operation_unknown {id}, error.batch_account_unknown {id},
 // error.batch_lines_required, error.batch_account_required, error.batch_account_not_leaf {code},
-// error.batch_amount_zero, error.batch_currencies_limit {currencies}, error.batch_unbalanced
+// error.batch_amount_zero, error.batch_unbalanced
 // {currency_id, sum, denom}, error.batch_rate_sign {from, to},
 // error.batch_rate_conflict {from, to, date_time, existing_from_amount, existing_to_amount,
 // new_from_amount, new_to_amount}, error.batch_trading_parent_missing, error.batch_already_posted,
-// error.batch_not_posted.
+// error.batch_not_posted, error.batch_single_currency {currencies} (money_move допускает одну валюту),
+// error.batch_exchange_currencies (currency_exchange требует ровно две валюты),
+// error.batch_trading_account_forbidden (строки на торговых счетах создает только проведение обмена).
+//
+// Типы операций: "money_move" - одна валюта, без торговых счетов, курс не пишется; "currency_exchange" -
+// ровно две валюты, строки торговых счетов служебные: при проведении существующие строки на торговых
+// счетах операции удаляются и создаются заново, курс пары записывается в exchange_rates.
 type BatchResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Batch         *Batch                 `protobuf:"bytes,1,opt,name=batch,proto3" json:"batch,omitempty"`
