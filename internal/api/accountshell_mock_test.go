@@ -19,12 +19,40 @@ type AccountShellMock struct {
 	t          minimock.Tester
 	finishOnce sync.Once
 
+	funcCreateAccount          func(ctx context.Context, in ledger.AccountInput) (a1 ledger.Account, va1 []ledger.Violation, err error)
+	funcCreateAccountOrigin    string
+	inspectFuncCreateAccount   func(ctx context.Context, in ledger.AccountInput)
+	afterCreateAccountCounter  uint64
+	beforeCreateAccountCounter uint64
+	CreateAccountMock          mAccountShellMockCreateAccount
+
+	funcDeleteAccount          func(ctx context.Context, id ledger.AccountID) (va1 []ledger.Violation, err error)
+	funcDeleteAccountOrigin    string
+	inspectFuncDeleteAccount   func(ctx context.Context, id ledger.AccountID)
+	afterDeleteAccountCounter  uint64
+	beforeDeleteAccountCounter uint64
+	DeleteAccountMock          mAccountShellMockDeleteAccount
+
 	funcListAccounts          func(ctx context.Context) (aa1 []ledger.Account, err error)
 	funcListAccountsOrigin    string
 	inspectFuncListAccounts   func(ctx context.Context)
 	afterListAccountsCounter  uint64
 	beforeListAccountsCounter uint64
 	ListAccountsMock          mAccountShellMockListAccounts
+
+	funcListKinds          func(ctx context.Context) (ka1 []ledger.Kind, err error)
+	funcListKindsOrigin    string
+	inspectFuncListKinds   func(ctx context.Context)
+	afterListKindsCounter  uint64
+	beforeListKindsCounter uint64
+	ListKindsMock          mAccountShellMockListKinds
+
+	funcUpdateAccount          func(ctx context.Context, id ledger.AccountID, in ledger.AccountInput) (a1 ledger.Account, va1 []ledger.Violation, err error)
+	funcUpdateAccountOrigin    string
+	inspectFuncUpdateAccount   func(ctx context.Context, id ledger.AccountID, in ledger.AccountInput)
+	afterUpdateAccountCounter  uint64
+	beforeUpdateAccountCounter uint64
+	UpdateAccountMock          mAccountShellMockUpdateAccount
 }
 
 // NewAccountShellMock returns a mock for accountShell
@@ -35,12 +63,711 @@ func NewAccountShellMock(t minimock.Tester) *AccountShellMock {
 		controller.RegisterMocker(m)
 	}
 
+	m.CreateAccountMock = mAccountShellMockCreateAccount{mock: m}
+	m.CreateAccountMock.callArgs = []*AccountShellMockCreateAccountParams{}
+
+	m.DeleteAccountMock = mAccountShellMockDeleteAccount{mock: m}
+	m.DeleteAccountMock.callArgs = []*AccountShellMockDeleteAccountParams{}
+
 	m.ListAccountsMock = mAccountShellMockListAccounts{mock: m}
 	m.ListAccountsMock.callArgs = []*AccountShellMockListAccountsParams{}
+
+	m.ListKindsMock = mAccountShellMockListKinds{mock: m}
+	m.ListKindsMock.callArgs = []*AccountShellMockListKindsParams{}
+
+	m.UpdateAccountMock = mAccountShellMockUpdateAccount{mock: m}
+	m.UpdateAccountMock.callArgs = []*AccountShellMockUpdateAccountParams{}
 
 	t.Cleanup(m.MinimockFinish)
 
 	return m
+}
+
+type mAccountShellMockCreateAccount struct {
+	optional           bool
+	mock               *AccountShellMock
+	defaultExpectation *AccountShellMockCreateAccountExpectation
+	expectations       []*AccountShellMockCreateAccountExpectation
+
+	callArgs []*AccountShellMockCreateAccountParams
+	mutex    sync.RWMutex
+
+	expectedInvocations       uint64
+	expectedInvocationsOrigin string
+}
+
+// AccountShellMockCreateAccountExpectation specifies expectation struct of the accountShell.CreateAccount
+type AccountShellMockCreateAccountExpectation struct {
+	mock               *AccountShellMock
+	params             *AccountShellMockCreateAccountParams
+	paramPtrs          *AccountShellMockCreateAccountParamPtrs
+	expectationOrigins AccountShellMockCreateAccountExpectationOrigins
+	results            *AccountShellMockCreateAccountResults
+	returnOrigin       string
+	Counter            uint64
+}
+
+// AccountShellMockCreateAccountParams contains parameters of the accountShell.CreateAccount
+type AccountShellMockCreateAccountParams struct {
+	ctx context.Context
+	in  ledger.AccountInput
+}
+
+// AccountShellMockCreateAccountParamPtrs contains pointers to parameters of the accountShell.CreateAccount
+type AccountShellMockCreateAccountParamPtrs struct {
+	ctx *context.Context
+	in  *ledger.AccountInput
+}
+
+// AccountShellMockCreateAccountResults contains results of the accountShell.CreateAccount
+type AccountShellMockCreateAccountResults struct {
+	a1  ledger.Account
+	va1 []ledger.Violation
+	err error
+}
+
+// AccountShellMockCreateAccountOrigins contains origins of expectations of the accountShell.CreateAccount
+type AccountShellMockCreateAccountExpectationOrigins struct {
+	origin    string
+	originCtx string
+	originIn  string
+}
+
+// Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
+// the test will fail minimock's automatic final call check if the mocked method was not called at least once.
+// Optional() makes method check to work in '0 or more' mode.
+// It is NOT RECOMMENDED to use this option unless you really need it, as default behaviour helps to
+// catch the problems when the expected method call is totally skipped during test run.
+func (mmCreateAccount *mAccountShellMockCreateAccount) Optional() *mAccountShellMockCreateAccount {
+	mmCreateAccount.optional = true
+	return mmCreateAccount
+}
+
+// Expect sets up expected params for accountShell.CreateAccount
+func (mmCreateAccount *mAccountShellMockCreateAccount) Expect(ctx context.Context, in ledger.AccountInput) *mAccountShellMockCreateAccount {
+	if mmCreateAccount.mock.funcCreateAccount != nil {
+		mmCreateAccount.mock.t.Fatalf("AccountShellMock.CreateAccount mock is already set by Set")
+	}
+
+	if mmCreateAccount.defaultExpectation == nil {
+		mmCreateAccount.defaultExpectation = &AccountShellMockCreateAccountExpectation{}
+	}
+
+	if mmCreateAccount.defaultExpectation.paramPtrs != nil {
+		mmCreateAccount.mock.t.Fatalf("AccountShellMock.CreateAccount mock is already set by ExpectParams functions")
+	}
+
+	mmCreateAccount.defaultExpectation.params = &AccountShellMockCreateAccountParams{ctx, in}
+	mmCreateAccount.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
+	for _, e := range mmCreateAccount.expectations {
+		if minimock.Equal(e.params, mmCreateAccount.defaultExpectation.params) {
+			mmCreateAccount.mock.t.Fatalf("Expectation set by When has same params: %#v", *mmCreateAccount.defaultExpectation.params)
+		}
+	}
+
+	return mmCreateAccount
+}
+
+// ExpectCtxParam1 sets up expected param ctx for accountShell.CreateAccount
+func (mmCreateAccount *mAccountShellMockCreateAccount) ExpectCtxParam1(ctx context.Context) *mAccountShellMockCreateAccount {
+	if mmCreateAccount.mock.funcCreateAccount != nil {
+		mmCreateAccount.mock.t.Fatalf("AccountShellMock.CreateAccount mock is already set by Set")
+	}
+
+	if mmCreateAccount.defaultExpectation == nil {
+		mmCreateAccount.defaultExpectation = &AccountShellMockCreateAccountExpectation{}
+	}
+
+	if mmCreateAccount.defaultExpectation.params != nil {
+		mmCreateAccount.mock.t.Fatalf("AccountShellMock.CreateAccount mock is already set by Expect")
+	}
+
+	if mmCreateAccount.defaultExpectation.paramPtrs == nil {
+		mmCreateAccount.defaultExpectation.paramPtrs = &AccountShellMockCreateAccountParamPtrs{}
+	}
+	mmCreateAccount.defaultExpectation.paramPtrs.ctx = &ctx
+	mmCreateAccount.defaultExpectation.expectationOrigins.originCtx = minimock.CallerInfo(1)
+
+	return mmCreateAccount
+}
+
+// ExpectInParam2 sets up expected param in for accountShell.CreateAccount
+func (mmCreateAccount *mAccountShellMockCreateAccount) ExpectInParam2(in ledger.AccountInput) *mAccountShellMockCreateAccount {
+	if mmCreateAccount.mock.funcCreateAccount != nil {
+		mmCreateAccount.mock.t.Fatalf("AccountShellMock.CreateAccount mock is already set by Set")
+	}
+
+	if mmCreateAccount.defaultExpectation == nil {
+		mmCreateAccount.defaultExpectation = &AccountShellMockCreateAccountExpectation{}
+	}
+
+	if mmCreateAccount.defaultExpectation.params != nil {
+		mmCreateAccount.mock.t.Fatalf("AccountShellMock.CreateAccount mock is already set by Expect")
+	}
+
+	if mmCreateAccount.defaultExpectation.paramPtrs == nil {
+		mmCreateAccount.defaultExpectation.paramPtrs = &AccountShellMockCreateAccountParamPtrs{}
+	}
+	mmCreateAccount.defaultExpectation.paramPtrs.in = &in
+	mmCreateAccount.defaultExpectation.expectationOrigins.originIn = minimock.CallerInfo(1)
+
+	return mmCreateAccount
+}
+
+// Inspect accepts an inspector function that has same arguments as the accountShell.CreateAccount
+func (mmCreateAccount *mAccountShellMockCreateAccount) Inspect(f func(ctx context.Context, in ledger.AccountInput)) *mAccountShellMockCreateAccount {
+	if mmCreateAccount.mock.inspectFuncCreateAccount != nil {
+		mmCreateAccount.mock.t.Fatalf("Inspect function is already set for AccountShellMock.CreateAccount")
+	}
+
+	mmCreateAccount.mock.inspectFuncCreateAccount = f
+
+	return mmCreateAccount
+}
+
+// Return sets up results that will be returned by accountShell.CreateAccount
+func (mmCreateAccount *mAccountShellMockCreateAccount) Return(a1 ledger.Account, va1 []ledger.Violation, err error) *AccountShellMock {
+	if mmCreateAccount.mock.funcCreateAccount != nil {
+		mmCreateAccount.mock.t.Fatalf("AccountShellMock.CreateAccount mock is already set by Set")
+	}
+
+	if mmCreateAccount.defaultExpectation == nil {
+		mmCreateAccount.defaultExpectation = &AccountShellMockCreateAccountExpectation{mock: mmCreateAccount.mock}
+	}
+	mmCreateAccount.defaultExpectation.results = &AccountShellMockCreateAccountResults{a1, va1, err}
+	mmCreateAccount.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
+	return mmCreateAccount.mock
+}
+
+// Set uses given function f to mock the accountShell.CreateAccount method
+func (mmCreateAccount *mAccountShellMockCreateAccount) Set(f func(ctx context.Context, in ledger.AccountInput) (a1 ledger.Account, va1 []ledger.Violation, err error)) *AccountShellMock {
+	if mmCreateAccount.defaultExpectation != nil {
+		mmCreateAccount.mock.t.Fatalf("Default expectation is already set for the accountShell.CreateAccount method")
+	}
+
+	if len(mmCreateAccount.expectations) > 0 {
+		mmCreateAccount.mock.t.Fatalf("Some expectations are already set for the accountShell.CreateAccount method")
+	}
+
+	mmCreateAccount.mock.funcCreateAccount = f
+	mmCreateAccount.mock.funcCreateAccountOrigin = minimock.CallerInfo(1)
+	return mmCreateAccount.mock
+}
+
+// When sets expectation for the accountShell.CreateAccount which will trigger the result defined by the following
+// Then helper
+func (mmCreateAccount *mAccountShellMockCreateAccount) When(ctx context.Context, in ledger.AccountInput) *AccountShellMockCreateAccountExpectation {
+	if mmCreateAccount.mock.funcCreateAccount != nil {
+		mmCreateAccount.mock.t.Fatalf("AccountShellMock.CreateAccount mock is already set by Set")
+	}
+
+	expectation := &AccountShellMockCreateAccountExpectation{
+		mock:               mmCreateAccount.mock,
+		params:             &AccountShellMockCreateAccountParams{ctx, in},
+		expectationOrigins: AccountShellMockCreateAccountExpectationOrigins{origin: minimock.CallerInfo(1)},
+	}
+	mmCreateAccount.expectations = append(mmCreateAccount.expectations, expectation)
+	return expectation
+}
+
+// Then sets up accountShell.CreateAccount return parameters for the expectation previously defined by the When method
+func (e *AccountShellMockCreateAccountExpectation) Then(a1 ledger.Account, va1 []ledger.Violation, err error) *AccountShellMock {
+	e.results = &AccountShellMockCreateAccountResults{a1, va1, err}
+	return e.mock
+}
+
+// Times sets number of times accountShell.CreateAccount should be invoked
+func (mmCreateAccount *mAccountShellMockCreateAccount) Times(n uint64) *mAccountShellMockCreateAccount {
+	if n == 0 {
+		mmCreateAccount.mock.t.Fatalf("Times of AccountShellMock.CreateAccount mock can not be zero")
+	}
+	mm_atomic.StoreUint64(&mmCreateAccount.expectedInvocations, n)
+	mmCreateAccount.expectedInvocationsOrigin = minimock.CallerInfo(1)
+	return mmCreateAccount
+}
+
+func (mmCreateAccount *mAccountShellMockCreateAccount) invocationsDone() bool {
+	if len(mmCreateAccount.expectations) == 0 && mmCreateAccount.defaultExpectation == nil && mmCreateAccount.mock.funcCreateAccount == nil {
+		return true
+	}
+
+	totalInvocations := mm_atomic.LoadUint64(&mmCreateAccount.mock.afterCreateAccountCounter)
+	expectedInvocations := mm_atomic.LoadUint64(&mmCreateAccount.expectedInvocations)
+
+	return totalInvocations > 0 && (expectedInvocations == 0 || expectedInvocations == totalInvocations)
+}
+
+// CreateAccount implements accountShell
+func (mmCreateAccount *AccountShellMock) CreateAccount(ctx context.Context, in ledger.AccountInput) (a1 ledger.Account, va1 []ledger.Violation, err error) {
+	mm_atomic.AddUint64(&mmCreateAccount.beforeCreateAccountCounter, 1)
+	defer mm_atomic.AddUint64(&mmCreateAccount.afterCreateAccountCounter, 1)
+
+	mmCreateAccount.t.Helper()
+
+	if mmCreateAccount.inspectFuncCreateAccount != nil {
+		mmCreateAccount.inspectFuncCreateAccount(ctx, in)
+	}
+
+	mm_params := AccountShellMockCreateAccountParams{ctx, in}
+
+	// Record call args
+	mmCreateAccount.CreateAccountMock.mutex.Lock()
+	mmCreateAccount.CreateAccountMock.callArgs = append(mmCreateAccount.CreateAccountMock.callArgs, &mm_params)
+	mmCreateAccount.CreateAccountMock.mutex.Unlock()
+
+	for _, e := range mmCreateAccount.CreateAccountMock.expectations {
+		if minimock.Equal(*e.params, mm_params) {
+			mm_atomic.AddUint64(&e.Counter, 1)
+			return e.results.a1, e.results.va1, e.results.err
+		}
+	}
+
+	if mmCreateAccount.CreateAccountMock.defaultExpectation != nil {
+		mm_atomic.AddUint64(&mmCreateAccount.CreateAccountMock.defaultExpectation.Counter, 1)
+		mm_want := mmCreateAccount.CreateAccountMock.defaultExpectation.params
+		mm_want_ptrs := mmCreateAccount.CreateAccountMock.defaultExpectation.paramPtrs
+
+		mm_got := AccountShellMockCreateAccountParams{ctx, in}
+
+		if mm_want_ptrs != nil {
+
+			if mm_want_ptrs.ctx != nil && !minimock.Equal(*mm_want_ptrs.ctx, mm_got.ctx) {
+				mmCreateAccount.t.Errorf("AccountShellMock.CreateAccount got unexpected parameter ctx, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmCreateAccount.CreateAccountMock.defaultExpectation.expectationOrigins.originCtx, *mm_want_ptrs.ctx, mm_got.ctx, minimock.Diff(*mm_want_ptrs.ctx, mm_got.ctx))
+			}
+
+			if mm_want_ptrs.in != nil && !minimock.Equal(*mm_want_ptrs.in, mm_got.in) {
+				mmCreateAccount.t.Errorf("AccountShellMock.CreateAccount got unexpected parameter in, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmCreateAccount.CreateAccountMock.defaultExpectation.expectationOrigins.originIn, *mm_want_ptrs.in, mm_got.in, minimock.Diff(*mm_want_ptrs.in, mm_got.in))
+			}
+
+		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
+			mmCreateAccount.t.Errorf("AccountShellMock.CreateAccount got unexpected parameters, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+				mmCreateAccount.CreateAccountMock.defaultExpectation.expectationOrigins.origin, *mm_want, mm_got, minimock.Diff(*mm_want, mm_got))
+		}
+
+		mm_results := mmCreateAccount.CreateAccountMock.defaultExpectation.results
+		if mm_results == nil {
+			mmCreateAccount.t.Fatal("No results are set for the AccountShellMock.CreateAccount")
+		}
+		return (*mm_results).a1, (*mm_results).va1, (*mm_results).err
+	}
+	if mmCreateAccount.funcCreateAccount != nil {
+		return mmCreateAccount.funcCreateAccount(ctx, in)
+	}
+	mmCreateAccount.t.Fatalf("Unexpected call to AccountShellMock.CreateAccount. %v %v", ctx, in)
+	return
+}
+
+// CreateAccountAfterCounter returns a count of finished AccountShellMock.CreateAccount invocations
+func (mmCreateAccount *AccountShellMock) CreateAccountAfterCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmCreateAccount.afterCreateAccountCounter)
+}
+
+// CreateAccountBeforeCounter returns a count of AccountShellMock.CreateAccount invocations
+func (mmCreateAccount *AccountShellMock) CreateAccountBeforeCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmCreateAccount.beforeCreateAccountCounter)
+}
+
+// Calls returns a list of arguments used in each call to AccountShellMock.CreateAccount.
+// The list is in the same order as the calls were made (i.e. recent calls have a higher index)
+func (mmCreateAccount *mAccountShellMockCreateAccount) Calls() []*AccountShellMockCreateAccountParams {
+	mmCreateAccount.mutex.RLock()
+
+	argCopy := make([]*AccountShellMockCreateAccountParams, len(mmCreateAccount.callArgs))
+	copy(argCopy, mmCreateAccount.callArgs)
+
+	mmCreateAccount.mutex.RUnlock()
+
+	return argCopy
+}
+
+// MinimockCreateAccountDone returns true if the count of the CreateAccount invocations corresponds
+// the number of defined expectations
+func (m *AccountShellMock) MinimockCreateAccountDone() bool {
+	if m.CreateAccountMock.optional {
+		// Optional methods provide '0 or more' call count restriction.
+		return true
+	}
+
+	for _, e := range m.CreateAccountMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			return false
+		}
+	}
+
+	return m.CreateAccountMock.invocationsDone()
+}
+
+// MinimockCreateAccountInspect logs each unmet expectation
+func (m *AccountShellMock) MinimockCreateAccountInspect() {
+	for _, e := range m.CreateAccountMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			m.t.Errorf("Expected call to AccountShellMock.CreateAccount at\n%s with params: %#v", e.expectationOrigins.origin, *e.params)
+		}
+	}
+
+	afterCreateAccountCounter := mm_atomic.LoadUint64(&m.afterCreateAccountCounter)
+	// if default expectation was set then invocations count should be greater than zero
+	if m.CreateAccountMock.defaultExpectation != nil && afterCreateAccountCounter < 1 {
+		if m.CreateAccountMock.defaultExpectation.params == nil {
+			m.t.Errorf("Expected call to AccountShellMock.CreateAccount at\n%s", m.CreateAccountMock.defaultExpectation.returnOrigin)
+		} else {
+			m.t.Errorf("Expected call to AccountShellMock.CreateAccount at\n%s with params: %#v", m.CreateAccountMock.defaultExpectation.expectationOrigins.origin, *m.CreateAccountMock.defaultExpectation.params)
+		}
+	}
+	// if func was set then invocations count should be greater than zero
+	if m.funcCreateAccount != nil && afterCreateAccountCounter < 1 {
+		m.t.Errorf("Expected call to AccountShellMock.CreateAccount at\n%s", m.funcCreateAccountOrigin)
+	}
+
+	if !m.CreateAccountMock.invocationsDone() && afterCreateAccountCounter > 0 {
+		m.t.Errorf("Expected %d calls to AccountShellMock.CreateAccount at\n%s but found %d calls",
+			mm_atomic.LoadUint64(&m.CreateAccountMock.expectedInvocations), m.CreateAccountMock.expectedInvocationsOrigin, afterCreateAccountCounter)
+	}
+}
+
+type mAccountShellMockDeleteAccount struct {
+	optional           bool
+	mock               *AccountShellMock
+	defaultExpectation *AccountShellMockDeleteAccountExpectation
+	expectations       []*AccountShellMockDeleteAccountExpectation
+
+	callArgs []*AccountShellMockDeleteAccountParams
+	mutex    sync.RWMutex
+
+	expectedInvocations       uint64
+	expectedInvocationsOrigin string
+}
+
+// AccountShellMockDeleteAccountExpectation specifies expectation struct of the accountShell.DeleteAccount
+type AccountShellMockDeleteAccountExpectation struct {
+	mock               *AccountShellMock
+	params             *AccountShellMockDeleteAccountParams
+	paramPtrs          *AccountShellMockDeleteAccountParamPtrs
+	expectationOrigins AccountShellMockDeleteAccountExpectationOrigins
+	results            *AccountShellMockDeleteAccountResults
+	returnOrigin       string
+	Counter            uint64
+}
+
+// AccountShellMockDeleteAccountParams contains parameters of the accountShell.DeleteAccount
+type AccountShellMockDeleteAccountParams struct {
+	ctx context.Context
+	id  ledger.AccountID
+}
+
+// AccountShellMockDeleteAccountParamPtrs contains pointers to parameters of the accountShell.DeleteAccount
+type AccountShellMockDeleteAccountParamPtrs struct {
+	ctx *context.Context
+	id  *ledger.AccountID
+}
+
+// AccountShellMockDeleteAccountResults contains results of the accountShell.DeleteAccount
+type AccountShellMockDeleteAccountResults struct {
+	va1 []ledger.Violation
+	err error
+}
+
+// AccountShellMockDeleteAccountOrigins contains origins of expectations of the accountShell.DeleteAccount
+type AccountShellMockDeleteAccountExpectationOrigins struct {
+	origin    string
+	originCtx string
+	originId  string
+}
+
+// Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
+// the test will fail minimock's automatic final call check if the mocked method was not called at least once.
+// Optional() makes method check to work in '0 or more' mode.
+// It is NOT RECOMMENDED to use this option unless you really need it, as default behaviour helps to
+// catch the problems when the expected method call is totally skipped during test run.
+func (mmDeleteAccount *mAccountShellMockDeleteAccount) Optional() *mAccountShellMockDeleteAccount {
+	mmDeleteAccount.optional = true
+	return mmDeleteAccount
+}
+
+// Expect sets up expected params for accountShell.DeleteAccount
+func (mmDeleteAccount *mAccountShellMockDeleteAccount) Expect(ctx context.Context, id ledger.AccountID) *mAccountShellMockDeleteAccount {
+	if mmDeleteAccount.mock.funcDeleteAccount != nil {
+		mmDeleteAccount.mock.t.Fatalf("AccountShellMock.DeleteAccount mock is already set by Set")
+	}
+
+	if mmDeleteAccount.defaultExpectation == nil {
+		mmDeleteAccount.defaultExpectation = &AccountShellMockDeleteAccountExpectation{}
+	}
+
+	if mmDeleteAccount.defaultExpectation.paramPtrs != nil {
+		mmDeleteAccount.mock.t.Fatalf("AccountShellMock.DeleteAccount mock is already set by ExpectParams functions")
+	}
+
+	mmDeleteAccount.defaultExpectation.params = &AccountShellMockDeleteAccountParams{ctx, id}
+	mmDeleteAccount.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
+	for _, e := range mmDeleteAccount.expectations {
+		if minimock.Equal(e.params, mmDeleteAccount.defaultExpectation.params) {
+			mmDeleteAccount.mock.t.Fatalf("Expectation set by When has same params: %#v", *mmDeleteAccount.defaultExpectation.params)
+		}
+	}
+
+	return mmDeleteAccount
+}
+
+// ExpectCtxParam1 sets up expected param ctx for accountShell.DeleteAccount
+func (mmDeleteAccount *mAccountShellMockDeleteAccount) ExpectCtxParam1(ctx context.Context) *mAccountShellMockDeleteAccount {
+	if mmDeleteAccount.mock.funcDeleteAccount != nil {
+		mmDeleteAccount.mock.t.Fatalf("AccountShellMock.DeleteAccount mock is already set by Set")
+	}
+
+	if mmDeleteAccount.defaultExpectation == nil {
+		mmDeleteAccount.defaultExpectation = &AccountShellMockDeleteAccountExpectation{}
+	}
+
+	if mmDeleteAccount.defaultExpectation.params != nil {
+		mmDeleteAccount.mock.t.Fatalf("AccountShellMock.DeleteAccount mock is already set by Expect")
+	}
+
+	if mmDeleteAccount.defaultExpectation.paramPtrs == nil {
+		mmDeleteAccount.defaultExpectation.paramPtrs = &AccountShellMockDeleteAccountParamPtrs{}
+	}
+	mmDeleteAccount.defaultExpectation.paramPtrs.ctx = &ctx
+	mmDeleteAccount.defaultExpectation.expectationOrigins.originCtx = minimock.CallerInfo(1)
+
+	return mmDeleteAccount
+}
+
+// ExpectIdParam2 sets up expected param id for accountShell.DeleteAccount
+func (mmDeleteAccount *mAccountShellMockDeleteAccount) ExpectIdParam2(id ledger.AccountID) *mAccountShellMockDeleteAccount {
+	if mmDeleteAccount.mock.funcDeleteAccount != nil {
+		mmDeleteAccount.mock.t.Fatalf("AccountShellMock.DeleteAccount mock is already set by Set")
+	}
+
+	if mmDeleteAccount.defaultExpectation == nil {
+		mmDeleteAccount.defaultExpectation = &AccountShellMockDeleteAccountExpectation{}
+	}
+
+	if mmDeleteAccount.defaultExpectation.params != nil {
+		mmDeleteAccount.mock.t.Fatalf("AccountShellMock.DeleteAccount mock is already set by Expect")
+	}
+
+	if mmDeleteAccount.defaultExpectation.paramPtrs == nil {
+		mmDeleteAccount.defaultExpectation.paramPtrs = &AccountShellMockDeleteAccountParamPtrs{}
+	}
+	mmDeleteAccount.defaultExpectation.paramPtrs.id = &id
+	mmDeleteAccount.defaultExpectation.expectationOrigins.originId = minimock.CallerInfo(1)
+
+	return mmDeleteAccount
+}
+
+// Inspect accepts an inspector function that has same arguments as the accountShell.DeleteAccount
+func (mmDeleteAccount *mAccountShellMockDeleteAccount) Inspect(f func(ctx context.Context, id ledger.AccountID)) *mAccountShellMockDeleteAccount {
+	if mmDeleteAccount.mock.inspectFuncDeleteAccount != nil {
+		mmDeleteAccount.mock.t.Fatalf("Inspect function is already set for AccountShellMock.DeleteAccount")
+	}
+
+	mmDeleteAccount.mock.inspectFuncDeleteAccount = f
+
+	return mmDeleteAccount
+}
+
+// Return sets up results that will be returned by accountShell.DeleteAccount
+func (mmDeleteAccount *mAccountShellMockDeleteAccount) Return(va1 []ledger.Violation, err error) *AccountShellMock {
+	if mmDeleteAccount.mock.funcDeleteAccount != nil {
+		mmDeleteAccount.mock.t.Fatalf("AccountShellMock.DeleteAccount mock is already set by Set")
+	}
+
+	if mmDeleteAccount.defaultExpectation == nil {
+		mmDeleteAccount.defaultExpectation = &AccountShellMockDeleteAccountExpectation{mock: mmDeleteAccount.mock}
+	}
+	mmDeleteAccount.defaultExpectation.results = &AccountShellMockDeleteAccountResults{va1, err}
+	mmDeleteAccount.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
+	return mmDeleteAccount.mock
+}
+
+// Set uses given function f to mock the accountShell.DeleteAccount method
+func (mmDeleteAccount *mAccountShellMockDeleteAccount) Set(f func(ctx context.Context, id ledger.AccountID) (va1 []ledger.Violation, err error)) *AccountShellMock {
+	if mmDeleteAccount.defaultExpectation != nil {
+		mmDeleteAccount.mock.t.Fatalf("Default expectation is already set for the accountShell.DeleteAccount method")
+	}
+
+	if len(mmDeleteAccount.expectations) > 0 {
+		mmDeleteAccount.mock.t.Fatalf("Some expectations are already set for the accountShell.DeleteAccount method")
+	}
+
+	mmDeleteAccount.mock.funcDeleteAccount = f
+	mmDeleteAccount.mock.funcDeleteAccountOrigin = minimock.CallerInfo(1)
+	return mmDeleteAccount.mock
+}
+
+// When sets expectation for the accountShell.DeleteAccount which will trigger the result defined by the following
+// Then helper
+func (mmDeleteAccount *mAccountShellMockDeleteAccount) When(ctx context.Context, id ledger.AccountID) *AccountShellMockDeleteAccountExpectation {
+	if mmDeleteAccount.mock.funcDeleteAccount != nil {
+		mmDeleteAccount.mock.t.Fatalf("AccountShellMock.DeleteAccount mock is already set by Set")
+	}
+
+	expectation := &AccountShellMockDeleteAccountExpectation{
+		mock:               mmDeleteAccount.mock,
+		params:             &AccountShellMockDeleteAccountParams{ctx, id},
+		expectationOrigins: AccountShellMockDeleteAccountExpectationOrigins{origin: minimock.CallerInfo(1)},
+	}
+	mmDeleteAccount.expectations = append(mmDeleteAccount.expectations, expectation)
+	return expectation
+}
+
+// Then sets up accountShell.DeleteAccount return parameters for the expectation previously defined by the When method
+func (e *AccountShellMockDeleteAccountExpectation) Then(va1 []ledger.Violation, err error) *AccountShellMock {
+	e.results = &AccountShellMockDeleteAccountResults{va1, err}
+	return e.mock
+}
+
+// Times sets number of times accountShell.DeleteAccount should be invoked
+func (mmDeleteAccount *mAccountShellMockDeleteAccount) Times(n uint64) *mAccountShellMockDeleteAccount {
+	if n == 0 {
+		mmDeleteAccount.mock.t.Fatalf("Times of AccountShellMock.DeleteAccount mock can not be zero")
+	}
+	mm_atomic.StoreUint64(&mmDeleteAccount.expectedInvocations, n)
+	mmDeleteAccount.expectedInvocationsOrigin = minimock.CallerInfo(1)
+	return mmDeleteAccount
+}
+
+func (mmDeleteAccount *mAccountShellMockDeleteAccount) invocationsDone() bool {
+	if len(mmDeleteAccount.expectations) == 0 && mmDeleteAccount.defaultExpectation == nil && mmDeleteAccount.mock.funcDeleteAccount == nil {
+		return true
+	}
+
+	totalInvocations := mm_atomic.LoadUint64(&mmDeleteAccount.mock.afterDeleteAccountCounter)
+	expectedInvocations := mm_atomic.LoadUint64(&mmDeleteAccount.expectedInvocations)
+
+	return totalInvocations > 0 && (expectedInvocations == 0 || expectedInvocations == totalInvocations)
+}
+
+// DeleteAccount implements accountShell
+func (mmDeleteAccount *AccountShellMock) DeleteAccount(ctx context.Context, id ledger.AccountID) (va1 []ledger.Violation, err error) {
+	mm_atomic.AddUint64(&mmDeleteAccount.beforeDeleteAccountCounter, 1)
+	defer mm_atomic.AddUint64(&mmDeleteAccount.afterDeleteAccountCounter, 1)
+
+	mmDeleteAccount.t.Helper()
+
+	if mmDeleteAccount.inspectFuncDeleteAccount != nil {
+		mmDeleteAccount.inspectFuncDeleteAccount(ctx, id)
+	}
+
+	mm_params := AccountShellMockDeleteAccountParams{ctx, id}
+
+	// Record call args
+	mmDeleteAccount.DeleteAccountMock.mutex.Lock()
+	mmDeleteAccount.DeleteAccountMock.callArgs = append(mmDeleteAccount.DeleteAccountMock.callArgs, &mm_params)
+	mmDeleteAccount.DeleteAccountMock.mutex.Unlock()
+
+	for _, e := range mmDeleteAccount.DeleteAccountMock.expectations {
+		if minimock.Equal(*e.params, mm_params) {
+			mm_atomic.AddUint64(&e.Counter, 1)
+			return e.results.va1, e.results.err
+		}
+	}
+
+	if mmDeleteAccount.DeleteAccountMock.defaultExpectation != nil {
+		mm_atomic.AddUint64(&mmDeleteAccount.DeleteAccountMock.defaultExpectation.Counter, 1)
+		mm_want := mmDeleteAccount.DeleteAccountMock.defaultExpectation.params
+		mm_want_ptrs := mmDeleteAccount.DeleteAccountMock.defaultExpectation.paramPtrs
+
+		mm_got := AccountShellMockDeleteAccountParams{ctx, id}
+
+		if mm_want_ptrs != nil {
+
+			if mm_want_ptrs.ctx != nil && !minimock.Equal(*mm_want_ptrs.ctx, mm_got.ctx) {
+				mmDeleteAccount.t.Errorf("AccountShellMock.DeleteAccount got unexpected parameter ctx, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmDeleteAccount.DeleteAccountMock.defaultExpectation.expectationOrigins.originCtx, *mm_want_ptrs.ctx, mm_got.ctx, minimock.Diff(*mm_want_ptrs.ctx, mm_got.ctx))
+			}
+
+			if mm_want_ptrs.id != nil && !minimock.Equal(*mm_want_ptrs.id, mm_got.id) {
+				mmDeleteAccount.t.Errorf("AccountShellMock.DeleteAccount got unexpected parameter id, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmDeleteAccount.DeleteAccountMock.defaultExpectation.expectationOrigins.originId, *mm_want_ptrs.id, mm_got.id, minimock.Diff(*mm_want_ptrs.id, mm_got.id))
+			}
+
+		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
+			mmDeleteAccount.t.Errorf("AccountShellMock.DeleteAccount got unexpected parameters, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+				mmDeleteAccount.DeleteAccountMock.defaultExpectation.expectationOrigins.origin, *mm_want, mm_got, minimock.Diff(*mm_want, mm_got))
+		}
+
+		mm_results := mmDeleteAccount.DeleteAccountMock.defaultExpectation.results
+		if mm_results == nil {
+			mmDeleteAccount.t.Fatal("No results are set for the AccountShellMock.DeleteAccount")
+		}
+		return (*mm_results).va1, (*mm_results).err
+	}
+	if mmDeleteAccount.funcDeleteAccount != nil {
+		return mmDeleteAccount.funcDeleteAccount(ctx, id)
+	}
+	mmDeleteAccount.t.Fatalf("Unexpected call to AccountShellMock.DeleteAccount. %v %v", ctx, id)
+	return
+}
+
+// DeleteAccountAfterCounter returns a count of finished AccountShellMock.DeleteAccount invocations
+func (mmDeleteAccount *AccountShellMock) DeleteAccountAfterCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmDeleteAccount.afterDeleteAccountCounter)
+}
+
+// DeleteAccountBeforeCounter returns a count of AccountShellMock.DeleteAccount invocations
+func (mmDeleteAccount *AccountShellMock) DeleteAccountBeforeCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmDeleteAccount.beforeDeleteAccountCounter)
+}
+
+// Calls returns a list of arguments used in each call to AccountShellMock.DeleteAccount.
+// The list is in the same order as the calls were made (i.e. recent calls have a higher index)
+func (mmDeleteAccount *mAccountShellMockDeleteAccount) Calls() []*AccountShellMockDeleteAccountParams {
+	mmDeleteAccount.mutex.RLock()
+
+	argCopy := make([]*AccountShellMockDeleteAccountParams, len(mmDeleteAccount.callArgs))
+	copy(argCopy, mmDeleteAccount.callArgs)
+
+	mmDeleteAccount.mutex.RUnlock()
+
+	return argCopy
+}
+
+// MinimockDeleteAccountDone returns true if the count of the DeleteAccount invocations corresponds
+// the number of defined expectations
+func (m *AccountShellMock) MinimockDeleteAccountDone() bool {
+	if m.DeleteAccountMock.optional {
+		// Optional methods provide '0 or more' call count restriction.
+		return true
+	}
+
+	for _, e := range m.DeleteAccountMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			return false
+		}
+	}
+
+	return m.DeleteAccountMock.invocationsDone()
+}
+
+// MinimockDeleteAccountInspect logs each unmet expectation
+func (m *AccountShellMock) MinimockDeleteAccountInspect() {
+	for _, e := range m.DeleteAccountMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			m.t.Errorf("Expected call to AccountShellMock.DeleteAccount at\n%s with params: %#v", e.expectationOrigins.origin, *e.params)
+		}
+	}
+
+	afterDeleteAccountCounter := mm_atomic.LoadUint64(&m.afterDeleteAccountCounter)
+	// if default expectation was set then invocations count should be greater than zero
+	if m.DeleteAccountMock.defaultExpectation != nil && afterDeleteAccountCounter < 1 {
+		if m.DeleteAccountMock.defaultExpectation.params == nil {
+			m.t.Errorf("Expected call to AccountShellMock.DeleteAccount at\n%s", m.DeleteAccountMock.defaultExpectation.returnOrigin)
+		} else {
+			m.t.Errorf("Expected call to AccountShellMock.DeleteAccount at\n%s with params: %#v", m.DeleteAccountMock.defaultExpectation.expectationOrigins.origin, *m.DeleteAccountMock.defaultExpectation.params)
+		}
+	}
+	// if func was set then invocations count should be greater than zero
+	if m.funcDeleteAccount != nil && afterDeleteAccountCounter < 1 {
+		m.t.Errorf("Expected call to AccountShellMock.DeleteAccount at\n%s", m.funcDeleteAccountOrigin)
+	}
+
+	if !m.DeleteAccountMock.invocationsDone() && afterDeleteAccountCounter > 0 {
+		m.t.Errorf("Expected %d calls to AccountShellMock.DeleteAccount at\n%s but found %d calls",
+			mm_atomic.LoadUint64(&m.DeleteAccountMock.expectedInvocations), m.DeleteAccountMock.expectedInvocationsOrigin, afterDeleteAccountCounter)
+	}
 }
 
 type mAccountShellMockListAccounts struct {
@@ -355,11 +1082,706 @@ func (m *AccountShellMock) MinimockListAccountsInspect() {
 	}
 }
 
+type mAccountShellMockListKinds struct {
+	optional           bool
+	mock               *AccountShellMock
+	defaultExpectation *AccountShellMockListKindsExpectation
+	expectations       []*AccountShellMockListKindsExpectation
+
+	callArgs []*AccountShellMockListKindsParams
+	mutex    sync.RWMutex
+
+	expectedInvocations       uint64
+	expectedInvocationsOrigin string
+}
+
+// AccountShellMockListKindsExpectation specifies expectation struct of the accountShell.ListKinds
+type AccountShellMockListKindsExpectation struct {
+	mock               *AccountShellMock
+	params             *AccountShellMockListKindsParams
+	paramPtrs          *AccountShellMockListKindsParamPtrs
+	expectationOrigins AccountShellMockListKindsExpectationOrigins
+	results            *AccountShellMockListKindsResults
+	returnOrigin       string
+	Counter            uint64
+}
+
+// AccountShellMockListKindsParams contains parameters of the accountShell.ListKinds
+type AccountShellMockListKindsParams struct {
+	ctx context.Context
+}
+
+// AccountShellMockListKindsParamPtrs contains pointers to parameters of the accountShell.ListKinds
+type AccountShellMockListKindsParamPtrs struct {
+	ctx *context.Context
+}
+
+// AccountShellMockListKindsResults contains results of the accountShell.ListKinds
+type AccountShellMockListKindsResults struct {
+	ka1 []ledger.Kind
+	err error
+}
+
+// AccountShellMockListKindsOrigins contains origins of expectations of the accountShell.ListKinds
+type AccountShellMockListKindsExpectationOrigins struct {
+	origin    string
+	originCtx string
+}
+
+// Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
+// the test will fail minimock's automatic final call check if the mocked method was not called at least once.
+// Optional() makes method check to work in '0 or more' mode.
+// It is NOT RECOMMENDED to use this option unless you really need it, as default behaviour helps to
+// catch the problems when the expected method call is totally skipped during test run.
+func (mmListKinds *mAccountShellMockListKinds) Optional() *mAccountShellMockListKinds {
+	mmListKinds.optional = true
+	return mmListKinds
+}
+
+// Expect sets up expected params for accountShell.ListKinds
+func (mmListKinds *mAccountShellMockListKinds) Expect(ctx context.Context) *mAccountShellMockListKinds {
+	if mmListKinds.mock.funcListKinds != nil {
+		mmListKinds.mock.t.Fatalf("AccountShellMock.ListKinds mock is already set by Set")
+	}
+
+	if mmListKinds.defaultExpectation == nil {
+		mmListKinds.defaultExpectation = &AccountShellMockListKindsExpectation{}
+	}
+
+	if mmListKinds.defaultExpectation.paramPtrs != nil {
+		mmListKinds.mock.t.Fatalf("AccountShellMock.ListKinds mock is already set by ExpectParams functions")
+	}
+
+	mmListKinds.defaultExpectation.params = &AccountShellMockListKindsParams{ctx}
+	mmListKinds.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
+	for _, e := range mmListKinds.expectations {
+		if minimock.Equal(e.params, mmListKinds.defaultExpectation.params) {
+			mmListKinds.mock.t.Fatalf("Expectation set by When has same params: %#v", *mmListKinds.defaultExpectation.params)
+		}
+	}
+
+	return mmListKinds
+}
+
+// ExpectCtxParam1 sets up expected param ctx for accountShell.ListKinds
+func (mmListKinds *mAccountShellMockListKinds) ExpectCtxParam1(ctx context.Context) *mAccountShellMockListKinds {
+	if mmListKinds.mock.funcListKinds != nil {
+		mmListKinds.mock.t.Fatalf("AccountShellMock.ListKinds mock is already set by Set")
+	}
+
+	if mmListKinds.defaultExpectation == nil {
+		mmListKinds.defaultExpectation = &AccountShellMockListKindsExpectation{}
+	}
+
+	if mmListKinds.defaultExpectation.params != nil {
+		mmListKinds.mock.t.Fatalf("AccountShellMock.ListKinds mock is already set by Expect")
+	}
+
+	if mmListKinds.defaultExpectation.paramPtrs == nil {
+		mmListKinds.defaultExpectation.paramPtrs = &AccountShellMockListKindsParamPtrs{}
+	}
+	mmListKinds.defaultExpectation.paramPtrs.ctx = &ctx
+	mmListKinds.defaultExpectation.expectationOrigins.originCtx = minimock.CallerInfo(1)
+
+	return mmListKinds
+}
+
+// Inspect accepts an inspector function that has same arguments as the accountShell.ListKinds
+func (mmListKinds *mAccountShellMockListKinds) Inspect(f func(ctx context.Context)) *mAccountShellMockListKinds {
+	if mmListKinds.mock.inspectFuncListKinds != nil {
+		mmListKinds.mock.t.Fatalf("Inspect function is already set for AccountShellMock.ListKinds")
+	}
+
+	mmListKinds.mock.inspectFuncListKinds = f
+
+	return mmListKinds
+}
+
+// Return sets up results that will be returned by accountShell.ListKinds
+func (mmListKinds *mAccountShellMockListKinds) Return(ka1 []ledger.Kind, err error) *AccountShellMock {
+	if mmListKinds.mock.funcListKinds != nil {
+		mmListKinds.mock.t.Fatalf("AccountShellMock.ListKinds mock is already set by Set")
+	}
+
+	if mmListKinds.defaultExpectation == nil {
+		mmListKinds.defaultExpectation = &AccountShellMockListKindsExpectation{mock: mmListKinds.mock}
+	}
+	mmListKinds.defaultExpectation.results = &AccountShellMockListKindsResults{ka1, err}
+	mmListKinds.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
+	return mmListKinds.mock
+}
+
+// Set uses given function f to mock the accountShell.ListKinds method
+func (mmListKinds *mAccountShellMockListKinds) Set(f func(ctx context.Context) (ka1 []ledger.Kind, err error)) *AccountShellMock {
+	if mmListKinds.defaultExpectation != nil {
+		mmListKinds.mock.t.Fatalf("Default expectation is already set for the accountShell.ListKinds method")
+	}
+
+	if len(mmListKinds.expectations) > 0 {
+		mmListKinds.mock.t.Fatalf("Some expectations are already set for the accountShell.ListKinds method")
+	}
+
+	mmListKinds.mock.funcListKinds = f
+	mmListKinds.mock.funcListKindsOrigin = minimock.CallerInfo(1)
+	return mmListKinds.mock
+}
+
+// When sets expectation for the accountShell.ListKinds which will trigger the result defined by the following
+// Then helper
+func (mmListKinds *mAccountShellMockListKinds) When(ctx context.Context) *AccountShellMockListKindsExpectation {
+	if mmListKinds.mock.funcListKinds != nil {
+		mmListKinds.mock.t.Fatalf("AccountShellMock.ListKinds mock is already set by Set")
+	}
+
+	expectation := &AccountShellMockListKindsExpectation{
+		mock:               mmListKinds.mock,
+		params:             &AccountShellMockListKindsParams{ctx},
+		expectationOrigins: AccountShellMockListKindsExpectationOrigins{origin: minimock.CallerInfo(1)},
+	}
+	mmListKinds.expectations = append(mmListKinds.expectations, expectation)
+	return expectation
+}
+
+// Then sets up accountShell.ListKinds return parameters for the expectation previously defined by the When method
+func (e *AccountShellMockListKindsExpectation) Then(ka1 []ledger.Kind, err error) *AccountShellMock {
+	e.results = &AccountShellMockListKindsResults{ka1, err}
+	return e.mock
+}
+
+// Times sets number of times accountShell.ListKinds should be invoked
+func (mmListKinds *mAccountShellMockListKinds) Times(n uint64) *mAccountShellMockListKinds {
+	if n == 0 {
+		mmListKinds.mock.t.Fatalf("Times of AccountShellMock.ListKinds mock can not be zero")
+	}
+	mm_atomic.StoreUint64(&mmListKinds.expectedInvocations, n)
+	mmListKinds.expectedInvocationsOrigin = minimock.CallerInfo(1)
+	return mmListKinds
+}
+
+func (mmListKinds *mAccountShellMockListKinds) invocationsDone() bool {
+	if len(mmListKinds.expectations) == 0 && mmListKinds.defaultExpectation == nil && mmListKinds.mock.funcListKinds == nil {
+		return true
+	}
+
+	totalInvocations := mm_atomic.LoadUint64(&mmListKinds.mock.afterListKindsCounter)
+	expectedInvocations := mm_atomic.LoadUint64(&mmListKinds.expectedInvocations)
+
+	return totalInvocations > 0 && (expectedInvocations == 0 || expectedInvocations == totalInvocations)
+}
+
+// ListKinds implements accountShell
+func (mmListKinds *AccountShellMock) ListKinds(ctx context.Context) (ka1 []ledger.Kind, err error) {
+	mm_atomic.AddUint64(&mmListKinds.beforeListKindsCounter, 1)
+	defer mm_atomic.AddUint64(&mmListKinds.afterListKindsCounter, 1)
+
+	mmListKinds.t.Helper()
+
+	if mmListKinds.inspectFuncListKinds != nil {
+		mmListKinds.inspectFuncListKinds(ctx)
+	}
+
+	mm_params := AccountShellMockListKindsParams{ctx}
+
+	// Record call args
+	mmListKinds.ListKindsMock.mutex.Lock()
+	mmListKinds.ListKindsMock.callArgs = append(mmListKinds.ListKindsMock.callArgs, &mm_params)
+	mmListKinds.ListKindsMock.mutex.Unlock()
+
+	for _, e := range mmListKinds.ListKindsMock.expectations {
+		if minimock.Equal(*e.params, mm_params) {
+			mm_atomic.AddUint64(&e.Counter, 1)
+			return e.results.ka1, e.results.err
+		}
+	}
+
+	if mmListKinds.ListKindsMock.defaultExpectation != nil {
+		mm_atomic.AddUint64(&mmListKinds.ListKindsMock.defaultExpectation.Counter, 1)
+		mm_want := mmListKinds.ListKindsMock.defaultExpectation.params
+		mm_want_ptrs := mmListKinds.ListKindsMock.defaultExpectation.paramPtrs
+
+		mm_got := AccountShellMockListKindsParams{ctx}
+
+		if mm_want_ptrs != nil {
+
+			if mm_want_ptrs.ctx != nil && !minimock.Equal(*mm_want_ptrs.ctx, mm_got.ctx) {
+				mmListKinds.t.Errorf("AccountShellMock.ListKinds got unexpected parameter ctx, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmListKinds.ListKindsMock.defaultExpectation.expectationOrigins.originCtx, *mm_want_ptrs.ctx, mm_got.ctx, minimock.Diff(*mm_want_ptrs.ctx, mm_got.ctx))
+			}
+
+		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
+			mmListKinds.t.Errorf("AccountShellMock.ListKinds got unexpected parameters, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+				mmListKinds.ListKindsMock.defaultExpectation.expectationOrigins.origin, *mm_want, mm_got, minimock.Diff(*mm_want, mm_got))
+		}
+
+		mm_results := mmListKinds.ListKindsMock.defaultExpectation.results
+		if mm_results == nil {
+			mmListKinds.t.Fatal("No results are set for the AccountShellMock.ListKinds")
+		}
+		return (*mm_results).ka1, (*mm_results).err
+	}
+	if mmListKinds.funcListKinds != nil {
+		return mmListKinds.funcListKinds(ctx)
+	}
+	mmListKinds.t.Fatalf("Unexpected call to AccountShellMock.ListKinds. %v", ctx)
+	return
+}
+
+// ListKindsAfterCounter returns a count of finished AccountShellMock.ListKinds invocations
+func (mmListKinds *AccountShellMock) ListKindsAfterCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmListKinds.afterListKindsCounter)
+}
+
+// ListKindsBeforeCounter returns a count of AccountShellMock.ListKinds invocations
+func (mmListKinds *AccountShellMock) ListKindsBeforeCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmListKinds.beforeListKindsCounter)
+}
+
+// Calls returns a list of arguments used in each call to AccountShellMock.ListKinds.
+// The list is in the same order as the calls were made (i.e. recent calls have a higher index)
+func (mmListKinds *mAccountShellMockListKinds) Calls() []*AccountShellMockListKindsParams {
+	mmListKinds.mutex.RLock()
+
+	argCopy := make([]*AccountShellMockListKindsParams, len(mmListKinds.callArgs))
+	copy(argCopy, mmListKinds.callArgs)
+
+	mmListKinds.mutex.RUnlock()
+
+	return argCopy
+}
+
+// MinimockListKindsDone returns true if the count of the ListKinds invocations corresponds
+// the number of defined expectations
+func (m *AccountShellMock) MinimockListKindsDone() bool {
+	if m.ListKindsMock.optional {
+		// Optional methods provide '0 or more' call count restriction.
+		return true
+	}
+
+	for _, e := range m.ListKindsMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			return false
+		}
+	}
+
+	return m.ListKindsMock.invocationsDone()
+}
+
+// MinimockListKindsInspect logs each unmet expectation
+func (m *AccountShellMock) MinimockListKindsInspect() {
+	for _, e := range m.ListKindsMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			m.t.Errorf("Expected call to AccountShellMock.ListKinds at\n%s with params: %#v", e.expectationOrigins.origin, *e.params)
+		}
+	}
+
+	afterListKindsCounter := mm_atomic.LoadUint64(&m.afterListKindsCounter)
+	// if default expectation was set then invocations count should be greater than zero
+	if m.ListKindsMock.defaultExpectation != nil && afterListKindsCounter < 1 {
+		if m.ListKindsMock.defaultExpectation.params == nil {
+			m.t.Errorf("Expected call to AccountShellMock.ListKinds at\n%s", m.ListKindsMock.defaultExpectation.returnOrigin)
+		} else {
+			m.t.Errorf("Expected call to AccountShellMock.ListKinds at\n%s with params: %#v", m.ListKindsMock.defaultExpectation.expectationOrigins.origin, *m.ListKindsMock.defaultExpectation.params)
+		}
+	}
+	// if func was set then invocations count should be greater than zero
+	if m.funcListKinds != nil && afterListKindsCounter < 1 {
+		m.t.Errorf("Expected call to AccountShellMock.ListKinds at\n%s", m.funcListKindsOrigin)
+	}
+
+	if !m.ListKindsMock.invocationsDone() && afterListKindsCounter > 0 {
+		m.t.Errorf("Expected %d calls to AccountShellMock.ListKinds at\n%s but found %d calls",
+			mm_atomic.LoadUint64(&m.ListKindsMock.expectedInvocations), m.ListKindsMock.expectedInvocationsOrigin, afterListKindsCounter)
+	}
+}
+
+type mAccountShellMockUpdateAccount struct {
+	optional           bool
+	mock               *AccountShellMock
+	defaultExpectation *AccountShellMockUpdateAccountExpectation
+	expectations       []*AccountShellMockUpdateAccountExpectation
+
+	callArgs []*AccountShellMockUpdateAccountParams
+	mutex    sync.RWMutex
+
+	expectedInvocations       uint64
+	expectedInvocationsOrigin string
+}
+
+// AccountShellMockUpdateAccountExpectation specifies expectation struct of the accountShell.UpdateAccount
+type AccountShellMockUpdateAccountExpectation struct {
+	mock               *AccountShellMock
+	params             *AccountShellMockUpdateAccountParams
+	paramPtrs          *AccountShellMockUpdateAccountParamPtrs
+	expectationOrigins AccountShellMockUpdateAccountExpectationOrigins
+	results            *AccountShellMockUpdateAccountResults
+	returnOrigin       string
+	Counter            uint64
+}
+
+// AccountShellMockUpdateAccountParams contains parameters of the accountShell.UpdateAccount
+type AccountShellMockUpdateAccountParams struct {
+	ctx context.Context
+	id  ledger.AccountID
+	in  ledger.AccountInput
+}
+
+// AccountShellMockUpdateAccountParamPtrs contains pointers to parameters of the accountShell.UpdateAccount
+type AccountShellMockUpdateAccountParamPtrs struct {
+	ctx *context.Context
+	id  *ledger.AccountID
+	in  *ledger.AccountInput
+}
+
+// AccountShellMockUpdateAccountResults contains results of the accountShell.UpdateAccount
+type AccountShellMockUpdateAccountResults struct {
+	a1  ledger.Account
+	va1 []ledger.Violation
+	err error
+}
+
+// AccountShellMockUpdateAccountOrigins contains origins of expectations of the accountShell.UpdateAccount
+type AccountShellMockUpdateAccountExpectationOrigins struct {
+	origin    string
+	originCtx string
+	originId  string
+	originIn  string
+}
+
+// Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
+// the test will fail minimock's automatic final call check if the mocked method was not called at least once.
+// Optional() makes method check to work in '0 or more' mode.
+// It is NOT RECOMMENDED to use this option unless you really need it, as default behaviour helps to
+// catch the problems when the expected method call is totally skipped during test run.
+func (mmUpdateAccount *mAccountShellMockUpdateAccount) Optional() *mAccountShellMockUpdateAccount {
+	mmUpdateAccount.optional = true
+	return mmUpdateAccount
+}
+
+// Expect sets up expected params for accountShell.UpdateAccount
+func (mmUpdateAccount *mAccountShellMockUpdateAccount) Expect(ctx context.Context, id ledger.AccountID, in ledger.AccountInput) *mAccountShellMockUpdateAccount {
+	if mmUpdateAccount.mock.funcUpdateAccount != nil {
+		mmUpdateAccount.mock.t.Fatalf("AccountShellMock.UpdateAccount mock is already set by Set")
+	}
+
+	if mmUpdateAccount.defaultExpectation == nil {
+		mmUpdateAccount.defaultExpectation = &AccountShellMockUpdateAccountExpectation{}
+	}
+
+	if mmUpdateAccount.defaultExpectation.paramPtrs != nil {
+		mmUpdateAccount.mock.t.Fatalf("AccountShellMock.UpdateAccount mock is already set by ExpectParams functions")
+	}
+
+	mmUpdateAccount.defaultExpectation.params = &AccountShellMockUpdateAccountParams{ctx, id, in}
+	mmUpdateAccount.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
+	for _, e := range mmUpdateAccount.expectations {
+		if minimock.Equal(e.params, mmUpdateAccount.defaultExpectation.params) {
+			mmUpdateAccount.mock.t.Fatalf("Expectation set by When has same params: %#v", *mmUpdateAccount.defaultExpectation.params)
+		}
+	}
+
+	return mmUpdateAccount
+}
+
+// ExpectCtxParam1 sets up expected param ctx for accountShell.UpdateAccount
+func (mmUpdateAccount *mAccountShellMockUpdateAccount) ExpectCtxParam1(ctx context.Context) *mAccountShellMockUpdateAccount {
+	if mmUpdateAccount.mock.funcUpdateAccount != nil {
+		mmUpdateAccount.mock.t.Fatalf("AccountShellMock.UpdateAccount mock is already set by Set")
+	}
+
+	if mmUpdateAccount.defaultExpectation == nil {
+		mmUpdateAccount.defaultExpectation = &AccountShellMockUpdateAccountExpectation{}
+	}
+
+	if mmUpdateAccount.defaultExpectation.params != nil {
+		mmUpdateAccount.mock.t.Fatalf("AccountShellMock.UpdateAccount mock is already set by Expect")
+	}
+
+	if mmUpdateAccount.defaultExpectation.paramPtrs == nil {
+		mmUpdateAccount.defaultExpectation.paramPtrs = &AccountShellMockUpdateAccountParamPtrs{}
+	}
+	mmUpdateAccount.defaultExpectation.paramPtrs.ctx = &ctx
+	mmUpdateAccount.defaultExpectation.expectationOrigins.originCtx = minimock.CallerInfo(1)
+
+	return mmUpdateAccount
+}
+
+// ExpectIdParam2 sets up expected param id for accountShell.UpdateAccount
+func (mmUpdateAccount *mAccountShellMockUpdateAccount) ExpectIdParam2(id ledger.AccountID) *mAccountShellMockUpdateAccount {
+	if mmUpdateAccount.mock.funcUpdateAccount != nil {
+		mmUpdateAccount.mock.t.Fatalf("AccountShellMock.UpdateAccount mock is already set by Set")
+	}
+
+	if mmUpdateAccount.defaultExpectation == nil {
+		mmUpdateAccount.defaultExpectation = &AccountShellMockUpdateAccountExpectation{}
+	}
+
+	if mmUpdateAccount.defaultExpectation.params != nil {
+		mmUpdateAccount.mock.t.Fatalf("AccountShellMock.UpdateAccount mock is already set by Expect")
+	}
+
+	if mmUpdateAccount.defaultExpectation.paramPtrs == nil {
+		mmUpdateAccount.defaultExpectation.paramPtrs = &AccountShellMockUpdateAccountParamPtrs{}
+	}
+	mmUpdateAccount.defaultExpectation.paramPtrs.id = &id
+	mmUpdateAccount.defaultExpectation.expectationOrigins.originId = minimock.CallerInfo(1)
+
+	return mmUpdateAccount
+}
+
+// ExpectInParam3 sets up expected param in for accountShell.UpdateAccount
+func (mmUpdateAccount *mAccountShellMockUpdateAccount) ExpectInParam3(in ledger.AccountInput) *mAccountShellMockUpdateAccount {
+	if mmUpdateAccount.mock.funcUpdateAccount != nil {
+		mmUpdateAccount.mock.t.Fatalf("AccountShellMock.UpdateAccount mock is already set by Set")
+	}
+
+	if mmUpdateAccount.defaultExpectation == nil {
+		mmUpdateAccount.defaultExpectation = &AccountShellMockUpdateAccountExpectation{}
+	}
+
+	if mmUpdateAccount.defaultExpectation.params != nil {
+		mmUpdateAccount.mock.t.Fatalf("AccountShellMock.UpdateAccount mock is already set by Expect")
+	}
+
+	if mmUpdateAccount.defaultExpectation.paramPtrs == nil {
+		mmUpdateAccount.defaultExpectation.paramPtrs = &AccountShellMockUpdateAccountParamPtrs{}
+	}
+	mmUpdateAccount.defaultExpectation.paramPtrs.in = &in
+	mmUpdateAccount.defaultExpectation.expectationOrigins.originIn = minimock.CallerInfo(1)
+
+	return mmUpdateAccount
+}
+
+// Inspect accepts an inspector function that has same arguments as the accountShell.UpdateAccount
+func (mmUpdateAccount *mAccountShellMockUpdateAccount) Inspect(f func(ctx context.Context, id ledger.AccountID, in ledger.AccountInput)) *mAccountShellMockUpdateAccount {
+	if mmUpdateAccount.mock.inspectFuncUpdateAccount != nil {
+		mmUpdateAccount.mock.t.Fatalf("Inspect function is already set for AccountShellMock.UpdateAccount")
+	}
+
+	mmUpdateAccount.mock.inspectFuncUpdateAccount = f
+
+	return mmUpdateAccount
+}
+
+// Return sets up results that will be returned by accountShell.UpdateAccount
+func (mmUpdateAccount *mAccountShellMockUpdateAccount) Return(a1 ledger.Account, va1 []ledger.Violation, err error) *AccountShellMock {
+	if mmUpdateAccount.mock.funcUpdateAccount != nil {
+		mmUpdateAccount.mock.t.Fatalf("AccountShellMock.UpdateAccount mock is already set by Set")
+	}
+
+	if mmUpdateAccount.defaultExpectation == nil {
+		mmUpdateAccount.defaultExpectation = &AccountShellMockUpdateAccountExpectation{mock: mmUpdateAccount.mock}
+	}
+	mmUpdateAccount.defaultExpectation.results = &AccountShellMockUpdateAccountResults{a1, va1, err}
+	mmUpdateAccount.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
+	return mmUpdateAccount.mock
+}
+
+// Set uses given function f to mock the accountShell.UpdateAccount method
+func (mmUpdateAccount *mAccountShellMockUpdateAccount) Set(f func(ctx context.Context, id ledger.AccountID, in ledger.AccountInput) (a1 ledger.Account, va1 []ledger.Violation, err error)) *AccountShellMock {
+	if mmUpdateAccount.defaultExpectation != nil {
+		mmUpdateAccount.mock.t.Fatalf("Default expectation is already set for the accountShell.UpdateAccount method")
+	}
+
+	if len(mmUpdateAccount.expectations) > 0 {
+		mmUpdateAccount.mock.t.Fatalf("Some expectations are already set for the accountShell.UpdateAccount method")
+	}
+
+	mmUpdateAccount.mock.funcUpdateAccount = f
+	mmUpdateAccount.mock.funcUpdateAccountOrigin = minimock.CallerInfo(1)
+	return mmUpdateAccount.mock
+}
+
+// When sets expectation for the accountShell.UpdateAccount which will trigger the result defined by the following
+// Then helper
+func (mmUpdateAccount *mAccountShellMockUpdateAccount) When(ctx context.Context, id ledger.AccountID, in ledger.AccountInput) *AccountShellMockUpdateAccountExpectation {
+	if mmUpdateAccount.mock.funcUpdateAccount != nil {
+		mmUpdateAccount.mock.t.Fatalf("AccountShellMock.UpdateAccount mock is already set by Set")
+	}
+
+	expectation := &AccountShellMockUpdateAccountExpectation{
+		mock:               mmUpdateAccount.mock,
+		params:             &AccountShellMockUpdateAccountParams{ctx, id, in},
+		expectationOrigins: AccountShellMockUpdateAccountExpectationOrigins{origin: minimock.CallerInfo(1)},
+	}
+	mmUpdateAccount.expectations = append(mmUpdateAccount.expectations, expectation)
+	return expectation
+}
+
+// Then sets up accountShell.UpdateAccount return parameters for the expectation previously defined by the When method
+func (e *AccountShellMockUpdateAccountExpectation) Then(a1 ledger.Account, va1 []ledger.Violation, err error) *AccountShellMock {
+	e.results = &AccountShellMockUpdateAccountResults{a1, va1, err}
+	return e.mock
+}
+
+// Times sets number of times accountShell.UpdateAccount should be invoked
+func (mmUpdateAccount *mAccountShellMockUpdateAccount) Times(n uint64) *mAccountShellMockUpdateAccount {
+	if n == 0 {
+		mmUpdateAccount.mock.t.Fatalf("Times of AccountShellMock.UpdateAccount mock can not be zero")
+	}
+	mm_atomic.StoreUint64(&mmUpdateAccount.expectedInvocations, n)
+	mmUpdateAccount.expectedInvocationsOrigin = minimock.CallerInfo(1)
+	return mmUpdateAccount
+}
+
+func (mmUpdateAccount *mAccountShellMockUpdateAccount) invocationsDone() bool {
+	if len(mmUpdateAccount.expectations) == 0 && mmUpdateAccount.defaultExpectation == nil && mmUpdateAccount.mock.funcUpdateAccount == nil {
+		return true
+	}
+
+	totalInvocations := mm_atomic.LoadUint64(&mmUpdateAccount.mock.afterUpdateAccountCounter)
+	expectedInvocations := mm_atomic.LoadUint64(&mmUpdateAccount.expectedInvocations)
+
+	return totalInvocations > 0 && (expectedInvocations == 0 || expectedInvocations == totalInvocations)
+}
+
+// UpdateAccount implements accountShell
+func (mmUpdateAccount *AccountShellMock) UpdateAccount(ctx context.Context, id ledger.AccountID, in ledger.AccountInput) (a1 ledger.Account, va1 []ledger.Violation, err error) {
+	mm_atomic.AddUint64(&mmUpdateAccount.beforeUpdateAccountCounter, 1)
+	defer mm_atomic.AddUint64(&mmUpdateAccount.afterUpdateAccountCounter, 1)
+
+	mmUpdateAccount.t.Helper()
+
+	if mmUpdateAccount.inspectFuncUpdateAccount != nil {
+		mmUpdateAccount.inspectFuncUpdateAccount(ctx, id, in)
+	}
+
+	mm_params := AccountShellMockUpdateAccountParams{ctx, id, in}
+
+	// Record call args
+	mmUpdateAccount.UpdateAccountMock.mutex.Lock()
+	mmUpdateAccount.UpdateAccountMock.callArgs = append(mmUpdateAccount.UpdateAccountMock.callArgs, &mm_params)
+	mmUpdateAccount.UpdateAccountMock.mutex.Unlock()
+
+	for _, e := range mmUpdateAccount.UpdateAccountMock.expectations {
+		if minimock.Equal(*e.params, mm_params) {
+			mm_atomic.AddUint64(&e.Counter, 1)
+			return e.results.a1, e.results.va1, e.results.err
+		}
+	}
+
+	if mmUpdateAccount.UpdateAccountMock.defaultExpectation != nil {
+		mm_atomic.AddUint64(&mmUpdateAccount.UpdateAccountMock.defaultExpectation.Counter, 1)
+		mm_want := mmUpdateAccount.UpdateAccountMock.defaultExpectation.params
+		mm_want_ptrs := mmUpdateAccount.UpdateAccountMock.defaultExpectation.paramPtrs
+
+		mm_got := AccountShellMockUpdateAccountParams{ctx, id, in}
+
+		if mm_want_ptrs != nil {
+
+			if mm_want_ptrs.ctx != nil && !minimock.Equal(*mm_want_ptrs.ctx, mm_got.ctx) {
+				mmUpdateAccount.t.Errorf("AccountShellMock.UpdateAccount got unexpected parameter ctx, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmUpdateAccount.UpdateAccountMock.defaultExpectation.expectationOrigins.originCtx, *mm_want_ptrs.ctx, mm_got.ctx, minimock.Diff(*mm_want_ptrs.ctx, mm_got.ctx))
+			}
+
+			if mm_want_ptrs.id != nil && !minimock.Equal(*mm_want_ptrs.id, mm_got.id) {
+				mmUpdateAccount.t.Errorf("AccountShellMock.UpdateAccount got unexpected parameter id, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmUpdateAccount.UpdateAccountMock.defaultExpectation.expectationOrigins.originId, *mm_want_ptrs.id, mm_got.id, minimock.Diff(*mm_want_ptrs.id, mm_got.id))
+			}
+
+			if mm_want_ptrs.in != nil && !minimock.Equal(*mm_want_ptrs.in, mm_got.in) {
+				mmUpdateAccount.t.Errorf("AccountShellMock.UpdateAccount got unexpected parameter in, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmUpdateAccount.UpdateAccountMock.defaultExpectation.expectationOrigins.originIn, *mm_want_ptrs.in, mm_got.in, minimock.Diff(*mm_want_ptrs.in, mm_got.in))
+			}
+
+		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
+			mmUpdateAccount.t.Errorf("AccountShellMock.UpdateAccount got unexpected parameters, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+				mmUpdateAccount.UpdateAccountMock.defaultExpectation.expectationOrigins.origin, *mm_want, mm_got, minimock.Diff(*mm_want, mm_got))
+		}
+
+		mm_results := mmUpdateAccount.UpdateAccountMock.defaultExpectation.results
+		if mm_results == nil {
+			mmUpdateAccount.t.Fatal("No results are set for the AccountShellMock.UpdateAccount")
+		}
+		return (*mm_results).a1, (*mm_results).va1, (*mm_results).err
+	}
+	if mmUpdateAccount.funcUpdateAccount != nil {
+		return mmUpdateAccount.funcUpdateAccount(ctx, id, in)
+	}
+	mmUpdateAccount.t.Fatalf("Unexpected call to AccountShellMock.UpdateAccount. %v %v %v", ctx, id, in)
+	return
+}
+
+// UpdateAccountAfterCounter returns a count of finished AccountShellMock.UpdateAccount invocations
+func (mmUpdateAccount *AccountShellMock) UpdateAccountAfterCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmUpdateAccount.afterUpdateAccountCounter)
+}
+
+// UpdateAccountBeforeCounter returns a count of AccountShellMock.UpdateAccount invocations
+func (mmUpdateAccount *AccountShellMock) UpdateAccountBeforeCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmUpdateAccount.beforeUpdateAccountCounter)
+}
+
+// Calls returns a list of arguments used in each call to AccountShellMock.UpdateAccount.
+// The list is in the same order as the calls were made (i.e. recent calls have a higher index)
+func (mmUpdateAccount *mAccountShellMockUpdateAccount) Calls() []*AccountShellMockUpdateAccountParams {
+	mmUpdateAccount.mutex.RLock()
+
+	argCopy := make([]*AccountShellMockUpdateAccountParams, len(mmUpdateAccount.callArgs))
+	copy(argCopy, mmUpdateAccount.callArgs)
+
+	mmUpdateAccount.mutex.RUnlock()
+
+	return argCopy
+}
+
+// MinimockUpdateAccountDone returns true if the count of the UpdateAccount invocations corresponds
+// the number of defined expectations
+func (m *AccountShellMock) MinimockUpdateAccountDone() bool {
+	if m.UpdateAccountMock.optional {
+		// Optional methods provide '0 or more' call count restriction.
+		return true
+	}
+
+	for _, e := range m.UpdateAccountMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			return false
+		}
+	}
+
+	return m.UpdateAccountMock.invocationsDone()
+}
+
+// MinimockUpdateAccountInspect logs each unmet expectation
+func (m *AccountShellMock) MinimockUpdateAccountInspect() {
+	for _, e := range m.UpdateAccountMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			m.t.Errorf("Expected call to AccountShellMock.UpdateAccount at\n%s with params: %#v", e.expectationOrigins.origin, *e.params)
+		}
+	}
+
+	afterUpdateAccountCounter := mm_atomic.LoadUint64(&m.afterUpdateAccountCounter)
+	// if default expectation was set then invocations count should be greater than zero
+	if m.UpdateAccountMock.defaultExpectation != nil && afterUpdateAccountCounter < 1 {
+		if m.UpdateAccountMock.defaultExpectation.params == nil {
+			m.t.Errorf("Expected call to AccountShellMock.UpdateAccount at\n%s", m.UpdateAccountMock.defaultExpectation.returnOrigin)
+		} else {
+			m.t.Errorf("Expected call to AccountShellMock.UpdateAccount at\n%s with params: %#v", m.UpdateAccountMock.defaultExpectation.expectationOrigins.origin, *m.UpdateAccountMock.defaultExpectation.params)
+		}
+	}
+	// if func was set then invocations count should be greater than zero
+	if m.funcUpdateAccount != nil && afterUpdateAccountCounter < 1 {
+		m.t.Errorf("Expected call to AccountShellMock.UpdateAccount at\n%s", m.funcUpdateAccountOrigin)
+	}
+
+	if !m.UpdateAccountMock.invocationsDone() && afterUpdateAccountCounter > 0 {
+		m.t.Errorf("Expected %d calls to AccountShellMock.UpdateAccount at\n%s but found %d calls",
+			mm_atomic.LoadUint64(&m.UpdateAccountMock.expectedInvocations), m.UpdateAccountMock.expectedInvocationsOrigin, afterUpdateAccountCounter)
+	}
+}
+
 // MinimockFinish checks that all mocked methods have been called the expected number of times
 func (m *AccountShellMock) MinimockFinish() {
 	m.finishOnce.Do(func() {
 		if !m.minimockDone() {
+			m.MinimockCreateAccountInspect()
+
+			m.MinimockDeleteAccountInspect()
+
 			m.MinimockListAccountsInspect()
+
+			m.MinimockListKindsInspect()
+
+			m.MinimockUpdateAccountInspect()
 		}
 	})
 }
@@ -383,5 +1805,9 @@ func (m *AccountShellMock) MinimockWait(timeout mm_time.Duration) {
 func (m *AccountShellMock) minimockDone() bool {
 	done := true
 	return done &&
-		m.MinimockListAccountsDone()
+		m.MinimockCreateAccountDone() &&
+		m.MinimockDeleteAccountDone() &&
+		m.MinimockListAccountsDone() &&
+		m.MinimockListKindsDone() &&
+		m.MinimockUpdateAccountDone()
 }

@@ -2,6 +2,7 @@
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import type {ExchangeRate} from '@/api/gen/ledger'
 import ComboBox from '@/components/ComboBox.vue'
+import DateInput from '@/components/DateInput.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
@@ -99,13 +100,11 @@ function onTableKeydown(e: KeyboardEvent): void {
       <div class="filter">
         <label>
           <span>{{ t('rates.filter.date_from') }}</span>
-          <input v-model="filter.dateFrom" type="text" :placeholder="shell.dateFormat.value" :aria-invalid="dateFromInvalid || undefined"
-                 :title="dateFromInvalid ? dateHint : undefined" :class="{ invalid: dateFromInvalid }">
+          <DateInput v-model="filter.dateFrom" clearable :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
         </label>
         <label>
           <span>{{ t('rates.filter.date_to') }}</span>
-          <input v-model="filter.dateTo" type="text" :placeholder="shell.dateFormat.value" :aria-invalid="dateToInvalid || undefined"
-                 :title="dateToInvalid ? dateHint : undefined" :class="{ invalid: dateToInvalid }">
+          <DateInput v-model="filter.dateTo" clearable :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
         </label>
         <label>
           <span>{{ t('rates.filter.currency') }}</span>

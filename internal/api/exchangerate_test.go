@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -263,19 +264,26 @@ func TestExchangeRatesWithRealShell(t *testing.T) {
 
 	resp := env.call(ledgerpb.ExchangeRateServiceCreateExchangeRateMethod, rateInputJSON)
 	assertRateResultFor(t, resp, "EUR", "USD", 5, 4)
+	// Тестовые данные уже содержат курсы: id созданного курса берется из ответа.
+	var created struct {
+		Rate rateJSON `json:"rate"`
+	}
+	if err := json.Unmarshal(resp.Result, &created); err != nil || created.Rate.ID == 0 {
+		t.Fatalf("created = %s, err = %v", resp.Result, err)
+	}
 	// Дубликат (в обратном порядке) - нарушение в ответе.
 	dup := `{"date_time":20260315123045,"from_currency_id":"EUR","to_currency_id":"USD","from_amount":1,"to_amount":1}`
 	assertRateResult(t, env.call(ledgerpb.ExchangeRateServiceCreateExchangeRateMethod, dup), "error.rate_duplicate")
 
 	resp = env.call(ledgerpb.ExchangeRateServiceUpdateExchangeRateMethod,
-		`{"id":1,"rate":{"date_time":20260316000000,"from_currency_id":"EUR","to_currency_id":"USD","from_amount":100,"to_amount":110}}`)
+		`{"id":`+strconv.FormatInt(created.Rate.ID, 10)+`,"rate":{"date_time":20260316000000,"from_currency_id":"EUR","to_currency_id":"USD","from_amount":100,"to_amount":110}}`)
 	assertRateResultFor(t, resp, "EUR", "USD", 10, 11)
 	if resp = env.call(ledgerpb.ExchangeRateServiceUpdateExchangeRateMethod, `{"id":99,"rate":`+rateInputJSON+`}`); resp.Error == nil ||
 		resp.Error.Code != jsonrpc.CodeApplication || !strings.Contains(resp.Error.Message, "not found") {
 		t.Errorf("unknown id: error = %+v", resp.Error)
 	}
 
-	resp = env.call(ledgerpb.ExchangeRateServiceListExchangeRatesMethod, `{"currency_id":"USD","date_from":20260316000000}`)
+	resp = env.call(ledgerpb.ExchangeRateServiceListExchangeRatesMethod, `{"currency_id":"USD","date_from":20260316000000,"date_to":20260316000000}`)
 	var list struct {
 		Rates []rateJSON `json:"rates"`
 	}

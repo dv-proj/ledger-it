@@ -11,7 +11,7 @@ export interface RateFilter {
 export const EMPTY_FILTER: RateFilter = {dateFrom: '', dateTo: '', currency: ''}
 
 // Начало и конец локального дня переводятся в UTC; пустая дата - без ограничения ("0")
-function bound(text: string, dateFormat: string, endOfDay: boolean): string | undefined {
+export function bound(text: string, dateFormat: string, endOfDay: boolean): string | undefined {
   if (!text.trim()) return '0'
   const date = parseDate(text, dateFormat)
   if (!date) return undefined

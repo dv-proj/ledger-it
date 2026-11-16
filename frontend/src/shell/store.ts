@@ -4,6 +4,7 @@ import * as api from '@/api/shell'
 import {useDialogs} from '@/dialogs/store'
 import {formatDate as fmtDate, formatDecimal as fmtDecimal, formatStamp as fmtStamp, formatTime as fmtTime} from '@/format/datetime'
 import {DEFAULT_DATE_FORMAT, DEFAULT_DECIMAL_SEPARATOR, DEFAULT_TIME_FORMAT} from '@/format/presets'
+import {useEnums} from '@/enums/store'
 import {languages, setLanguage as setUiLanguage, t} from '@/i18n'
 
 const dbPath = ref('')
@@ -15,11 +16,14 @@ const version = ref('')
 const dateFormat = ref(DEFAULT_DATE_FORMAT)
 const timeFormat = ref(DEFAULT_TIME_FORMAT)
 const decimalSeparator = ref(DEFAULT_DECIMAL_SEPARATOR)
+// Разделитель сегментов кода счета (для полного кода)
+const codeSeparator = ref(':')
 
 function resetFormats(): void {
   dateFormat.value = DEFAULT_DATE_FORMAT
   timeFormat.value = DEFAULT_TIME_FORMAT
   decimalSeparator.value = DEFAULT_DECIMAL_SEPARATOR
+  codeSeparator.value = ':'
 }
 
 // Загружает настройки открытой БД (форматы, название) и применяет их; название попадает в заголовок окна
@@ -28,7 +32,10 @@ async function loadSettings(): Promise<void> {
   dateFormat.value = settings.date_format
   timeFormat.value = settings.time_format
   decimalSeparator.value = settings.decimal_separator
+  codeSeparator.value = settings.code_separator || ':'
   applyDatabase(dbPath.value, settings.title)
+  // Справочники грузятся один раз на БД (смена пути - перезагрузка)
+  await useEnums().sync(dbPath.value)
 }
 
 // Единая обработка ошибок бэкенда: показываем общий диалог ошибки
@@ -87,6 +94,7 @@ const closeDatabase = () =>
     await api.closeDatabase()
     applyDatabase('', '')
     resetFormats()
+    await useEnums().sync('')
   })
 
 // Язык в UI меняется только после успеха бэкенда
@@ -116,6 +124,7 @@ export function useShell() {
     dateFormat,
     timeFormat,
     decimalSeparator,
+    codeSeparator,
     // Форматирование по настройкам активной БД
     formatDate: (date: Date): string => fmtDate(date, dateFormat.value),
     formatTime: (date: Date): string => fmtTime(date, timeFormat.value),

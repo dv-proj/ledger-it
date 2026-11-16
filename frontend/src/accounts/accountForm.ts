@@ -1,0 +1,165 @@
+import {computed, ref} from 'vue'
+import type {Account, Currency} from '@/api/gen/ledger'
+import {accountService, databaseService} from '@/api/rpc'
+import {useDialogs} from '@/dialogs/store'
+import {useViolations} from '@/dialogs/violations'
+import {type MessageParams, translate, useI18n} from '@/i18n'
+import {useEnums} from '@/enums/store'
+import {useShell} from '@/shell/store'
+
+export type AccountFieldName = 'parent' | 'code' | 'name' | 'currency' | 'kind'
+
+// Соответствие поля нарушения (backend) полю формы
+const FIELD_MAP: Record<string, AccountFieldName> = {parent_id: 'parent', code: 'code', name: 'name', currency_id: 'currency', kind_id: 'kind'}
+
+// id родителя, которого нет ни у одного счета: backend ответит нарушением error.account_parent_unknown
+export const UNKNOWN_PARENT_ID = '-1'
+
+export const isTopId = (id: string): boolean => id === '' || id === '0'
+
+/** Ограничение ввода кода счета: разделитель '~' в сегменте недопустим (остальное проверяет backend). */
+export const limitAccountCode = (text: string): string => text.replaceAll('~', '')
+
+/** id счета и всех его потомков (по parent_id, порядок списка не важен). */
+export function subtreeIds(accounts: readonly Account[], id: string): Set<string> {
+  const result = new Set<string>([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const a of accounts) {
+      if (!result.has(a.id) && result.has(a.parent_id)) {
+        result.add(a.id)
+        grew = true
+      }
+    }
+  }
+  return result
+}
+
+/** Возможные родители: все счета, кроме редактируемого и его потомков (иначе получился бы цикл). */
+export function parentCandidates(accounts: readonly Account[], editedId?: string): Account[] {
+  if (!editedId) return [...accounts]
+  const excluded = subtreeIds(accounts, editedId)
+  return accounts.filter((a) => !excluded.has(a.id))
+}
+
+/** Родитель по умолчанию для нового счета: тот же, что у выбранного (верхний уровень без выбора); меняется в диалоге. */
+export function defaultParentId(selected: Account | undefined): string {
+  if (!selected) return '0'
+  return isTopId(selected.parent_id) ? '0' : selected.parent_id
+}
+
+/** Вид счета: у потомка он только читается и равен виду родителя, у счета верхнего уровня выбирается. */
+export function kindRule(parent: Account | undefined, chosenKindId: string): { editable: boolean; kindId: string } {
+  return parent ? {editable: false, kindId: parent.kind_id} : {editable: true, kindId: chosenKindId}
+}
+
+export interface AccountFormInit {
+  account?: Account
+  // Родитель и начальные значения нового счета
+  parentId?: string
+  currencyId?: string
+  kindId?: string
+}
+
+// Состояние и отправка формы счета (создание, если account не задан); без привязки к компоненту
+export function useAccountForm(init: AccountFormInit, accounts: () => readonly Account[]) {
+  const {language} = useI18n()
+  const dialogs = useDialogs()
+  const shell = useShell()
+  const edited = init.account
+  const tr = (key: string, params?: MessageParams): string => translate(language.value, key, params)
+
+  const candidates = computed(() => parentCandidates(accounts(), edited?.id))
+  const topLabel = computed(() => tr('accounts.parent.top'))
+
+  // Полный код кандидата (сегменты предков через разделитель БД)
+  const codeById = computed(() => {
+    const codes = new Map<string, string>()
+    for (const a of accounts()) {
+      const parent = isTopId(a.parent_id) ? undefined : codes.get(a.parent_id)
+      codes.set(a.id, parent === undefined ? a.code : `${parent}${shell.codeSeparator.value}${a.code}`)
+    }
+    return codes
+  })
+  const parentOptions = computed(() => [
+    {value: topLabel.value},
+    ...candidates.value.map((a) => ({value: codeById.value.get(a.id) ?? a.code, label: a.name})),
+  ])
+
+  const initialParentId = edited ? edited.parent_id : (init.parentId ?? '0')
+  const parentText = ref(isTopId(initialParentId) ? topLabel.value : (codeById.value.get(initialParentId) ?? ''))
+  const codeValue = ref(edited?.code ?? '')
+  const nameValue = ref(edited?.name ?? '')
+  const currencyValue = ref(edited?.currency?.id ?? init.currencyId ?? '')
+  const kindValue = ref(edited?.kind_id ?? init.kindId ?? '')
+  const currencies = ref<Currency[]>([])
+  const busy = ref(false)
+
+  // Выбранный родитель: undefined - верхний уровень; неизвестный текст - UNKNOWN_PARENT_ID
+  const parentId = computed(() => {
+    const text = parentText.value.trim()
+    if (text === '' || text === topLabel.value) return '0'
+    const found = candidates.value.find((a) => (codeById.value.get(a.id) ?? '').toLowerCase() === text.toLowerCase())
+    return found ? found.id : UNKNOWN_PARENT_ID
+  })
+  const parent = computed(() => accounts().find((a) => a.id === parentId.value))
+
+  const enums = useEnums()
+  // Виды счетов - из кэша справочников; по умолчанию первый вид в каноническом порядке
+  const kinds = computed(() => enums.kinds.value)
+  if (!kindValue.value) kindValue.value = kinds.value[0]?.id ?? ''
+  const kind = computed(() => kindRule(parent.value, kindValue.value))
+  const kindName = computed(() => enums.kindName(parent.value ? parent.value.kind_id : kindValue.value))
+
+  // Блокировки: правила на стороне backend, здесь только удобство
+  const currencyLocked = computed(() => !!edited && (edited.has_operations || edited.is_trading))
+  const tradingLocked = computed(() => !!edited?.is_trading)
+
+  const {clear, editable, errors, generalError, violations} = useViolations(FIELD_MAP, () => language.value)
+  const parentField = editable(parentText, 'parent')
+  const code = editable(codeValue, 'code', limitAccountCode)
+  const name = editable(nameValue, 'name')
+  const currency = editable(currencyValue, 'currency')
+  const kindField = editable(kindValue, 'kind')
+
+  const currencyOptions = computed(() => currencies.value.map((c) => ({value: c.id, label: c.name})))
+
+  async function loadCurrencies(): Promise<void> {
+    try {
+      currencies.value = (await databaseService.listDatabaseCurrencies({})).currencies
+    } catch (err) {
+      dialogs.showError(err)
+    }
+  }
+
+  // id сохраненного счета или undefined (нарушения показаны у полей либо показана ошибка)
+  async function submit(): Promise<string | undefined> {
+    if (busy.value) return undefined
+    busy.value = true
+    try {
+      const input = {
+        parent_id: parentId.value,
+        code: codeValue.value.trim(),
+        name: nameValue.value.trim(),
+        currency_id: currencyValue.value.trim(),
+        kind_id: kind.value.kindId,
+      }
+      const result = edited
+        ? await accountService.updateAccount({id: edited.id, account: input})
+        : await accountService.createAccount(input)
+      violations.value = result.violations
+      return result.violations.length > 0 ? undefined : (result.account?.id ?? edited?.id)
+    } catch (err) {
+      dialogs.showError(err)
+      return undefined
+    } finally {
+      busy.value = false
+    }
+  }
+
+  return {
+    parent: parentField, code, name, currency, kindField, kind, kindName, kinds, parentOptions, currencyOptions,
+    currencyLocked, tradingLocked, busy, errors, generalError, tr, clear, loadCurrencies, submit,
+  }
+}

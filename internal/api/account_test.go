@@ -107,3 +107,163 @@ func TestListAccountsErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestListAccountsNewFields(t *testing.T) {
+	env := newAccountEnv(t)
+	env.accounts.ListAccountsMock.Expect(minimock.AnyContext).Return([]ledger.Account{{
+		AccountRow: ledger.AccountRow{ID: 7, Code: "EUR", FullCode: "3~TRADING~EUR", Currency: eur, HasOperations: true, IsTrading: true},
+	}}, nil)
+	resp := env.call(ledgerpb.AccountServiceListAccountsMethod, `{}`)
+	var got struct {
+		Accounts []struct {
+			HasOperations bool   `json:"has_operations"`
+			IsTrading     bool   `json:"is_trading"`
+			FullCode      string `json:"full_code"`
+		} `json:"accounts"`
+	}
+	if err := json.Unmarshal(resp.Result, &got); err != nil || len(got.Accounts) != 1 ||
+		!got.Accounts[0].HasOperations || !got.Accounts[0].IsTrading || got.Accounts[0].FullCode != "3~TRADING~EUR" {
+		t.Errorf("result = %s, err = %v", resp.Result, err)
+	}
+}
+
+func TestCreateAccountConvertsInputAndResult(t *testing.T) {
+	env := newAccountEnv(t)
+	env.accounts.CreateAccountMock.Expect(minimock.AnyContext, ledger.AccountInput{Parent: 4, Code: "10", Name: "Cash",
+		Currency: "USD", Kind: ledger.KindAssets}).Return(ledger.Account{
+		AccountRow: ledger.AccountRow{ID: 9, Level: 1, Code: "10", FullCode: "1~10", Name: "Cash", Kind: ledger.KindAssets,
+			Currency: usd},
+		ParentID: 4,
+	}, nil, nil)
+	resp := env.call(ledgerpb.AccountServiceCreateAccountMethod,
+		`{"parent_id":4,"code":"10","name":"Cash","currency_id":"USD","kind_id":"assets"}`)
+	if resp.Error != nil {
+		t.Fatalf("error = %+v", resp.Error)
+	}
+	var got struct {
+		Account struct {
+			ID       int64  `json:"id,string"`
+			ParentID int64  `json:"parent_id,string"`
+			FullCode string `json:"full_code"`
+		} `json:"account"`
+		Violations []any `json:"violations"`
+	}
+	if err := json.Unmarshal(resp.Result, &got); err != nil || got.Account.ID != 9 || got.Account.ParentID != 4 ||
+		got.Account.FullCode != "1~10" || got.Violations == nil || len(got.Violations) != 0 {
+		t.Errorf("result = %s, err = %v", resp.Result, err)
+	}
+}
+
+func TestCreateAccountViolations(t *testing.T) {
+	env := newAccountEnv(t)
+	env.accounts.CreateAccountMock.Return(ledger.Account{}, []ledger.Violation{ledger.AccountCodeDuplicate("code", "1~10"),
+		ledger.AccountNameRequired()}, nil)
+	resp := env.call(ledgerpb.AccountServiceCreateAccountMethod, `{"code":"10"}`)
+	var got struct {
+		Account    any `json:"account"`
+		Violations []struct {
+			Field  string            `json:"field"`
+			Key    string            `json:"key"`
+			Params map[string]string `json:"params"`
+		} `json:"violations"`
+	}
+	if err := json.Unmarshal(resp.Result, &got); err != nil || got.Account != nil || len(got.Violations) != 2 ||
+		got.Violations[0].Key != "error.account_code_duplicate" || got.Violations[0].Params["full_code"] != "1~10" ||
+		got.Violations[1].Field != "name" {
+		t.Errorf("result = %s, err = %v", resp.Result, err)
+	}
+}
+
+func TestUpdateAccount(t *testing.T) {
+	env := newAccountEnv(t)
+	env.accounts.UpdateAccountMock.Expect(minimock.AnyContext, 5, ledger.AccountInput{Code: "20", Name: "Bank",
+		Currency: "EUR"}).Return(ledger.Account{AccountRow: ledger.AccountRow{ID: 5, Code: "20", Currency: eur}}, nil, nil)
+	resp := env.call(ledgerpb.AccountServiceUpdateAccountMethod,
+		`{"id":5,"account":{"code":"20","name":"Bank","currency_id":"EUR"}}`)
+	if resp.Error != nil || !strings.Contains(string(resp.Result), `"id":"5"`) {
+		t.Errorf("result = %s, error = %+v", resp.Result, resp.Error)
+	}
+	// Без значений счета запрос некорректен.
+	if resp = env.call(ledgerpb.AccountServiceUpdateAccountMethod, `{"id":5}`); resp.Error == nil ||
+		resp.Error.Code != jsonrpc.CodeInvalidParams {
+		t.Errorf("without account: error = %+v", resp.Error)
+	}
+	// Неизвестный id - ошибка.
+	env = newAccountEnv(t)
+	env.accounts.UpdateAccountMock.Return(ledger.Account{}, nil, database.ErrAccountNotFound)
+	if resp = env.call(ledgerpb.AccountServiceUpdateAccountMethod, `{"id":99,"account":{}}`); resp.Error == nil ||
+		resp.Error.Code != jsonrpc.CodeApplication || !strings.Contains(resp.Error.Message, "account not found") {
+		t.Errorf("unknown id: error = %+v", resp.Error)
+	}
+}
+
+func TestDeleteAccount(t *testing.T) {
+	env := newAccountEnv(t)
+	env.accounts.DeleteAccountMock.Expect(minimock.AnyContext, 3).Return([]ledger.Violation{
+		ledger.AccountHasChildren(3), ledger.AccountHasOperations(3)}, nil)
+	resp := env.call(ledgerpb.AccountServiceDeleteAccountMethod, `{"id":3}`)
+	var got struct {
+		Violations []struct {
+			Field string `json:"field"`
+			Key   string `json:"key"`
+		} `json:"violations"`
+	}
+	if err := json.Unmarshal(resp.Result, &got); err != nil || len(got.Violations) != 2 || got.Violations[0].Field != "id" ||
+		got.Violations[0].Key != "error.account_has_children" || got.Violations[1].Key != "error.account_has_operations" {
+		t.Errorf("result = %s, err = %v", resp.Result, err)
+	}
+	env = newAccountEnv(t)
+	env.accounts.DeleteAccountMock.Return(nil, database.ErrAccountNotFound)
+	if resp = env.call(ledgerpb.AccountServiceDeleteAccountMethod, `{"id":4}`); resp.Error == nil ||
+		!strings.Contains(resp.Error.Message, "account not found") {
+		t.Errorf("unknown id: error = %+v", resp.Error)
+	}
+}
+
+func TestAccountEditErrors(t *testing.T) {
+	env := newAccountEnv(t)
+	env.accounts.CreateAccountMock.Return(ledger.Account{}, nil, database.ErrNoDatabase)
+	env.accounts.UpdateAccountMock.Return(ledger.Account{}, nil, database.ErrNoDatabase)
+	env.accounts.DeleteAccountMock.Return(nil, database.ErrNoDatabase)
+	for method, params := range map[string]string{
+		ledgerpb.AccountServiceCreateAccountMethod: `{}`,
+		ledgerpb.AccountServiceUpdateAccountMethod: `{"id":1,"account":{}}`,
+		ledgerpb.AccountServiceDeleteAccountMethod: `{"id":1}`,
+	} {
+		resp := env.call(method, params)
+		if resp.Error == nil || resp.Error.Code != jsonrpc.CodeApplication || !strings.Contains(resp.Error.Message, "no database is open") {
+			t.Errorf("%s: error = %+v", method, resp.Error)
+		}
+	}
+}
+
+func TestListKindsConvertsResult(t *testing.T) {
+	env := newAccountEnv(t)
+	env.accounts.ListKindsMock.Expect(minimock.AnyContext).Return([]ledger.Kind{{ID: ledger.KindAssets, Name: "Assets"},
+		{ID: ledger.KindIncome, Name: "Income", InvertSign: true}}, nil)
+	resp := env.call(ledgerpb.AccountServiceListKindsMethod, `{}`)
+	if resp.Error != nil {
+		t.Fatalf("error = %+v", resp.Error)
+	}
+	var got struct {
+		Kinds []struct {
+			ID         string `json:"id"`
+			Name       string `json:"name"`
+			InvertSign bool   `json:"invert_sign"`
+		} `json:"kinds"`
+	}
+	if err := json.Unmarshal(resp.Result, &got); err != nil || len(got.Kinds) != 2 ||
+		got.Kinds[0].ID != "assets" || got.Kinds[0].Name != "Assets" || got.Kinds[0].InvertSign ||
+		got.Kinds[1].ID != "income" || !got.Kinds[1].InvertSign {
+		t.Errorf("result = %s, err = %v", resp.Result, err)
+	}
+}
+
+func TestListKindsNoDatabase(t *testing.T) {
+	env := newAccountEnv(t)
+	env.accounts.ListKindsMock.Return(nil, database.ErrNoDatabase)
+	resp := env.call(ledgerpb.AccountServiceListKindsMethod, `{}`)
+	if resp.Error == nil || !strings.Contains(resp.Error.Message, "no database is open") {
+		t.Errorf("response = %+v", resp)
+	}
+}

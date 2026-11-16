@@ -1,4 +1,5 @@
 import {computed, type Ref} from 'vue'
+import {openBatchesTab} from '@/batches/openTab'
 import type {IconName} from '@/components/icons'
 import {useDialogs} from '@/dialogs/store'
 import type {MessageKey} from '@/i18n'
@@ -12,6 +13,7 @@ export type CommandId =
   | 'db.params'
   | 'rates.open'
   | 'currencies.open'
+  | 'batches.open'
   | 'app.exit'
   | 'app.about'
 
@@ -36,6 +38,7 @@ const commands: Record<CommandId, Command> = {
   'db.params': {id: 'db.params', labelKey: 'menu.file.settings.db_params', enabled: shell.hasDatabase, run: dialogs.openSettings},
   'rates.open': {id: 'rates.open', labelKey: 'menu.references.rates', enabled: shell.hasDatabase, run: dialogs.openRates},
   'currencies.open': {id: 'currencies.open', labelKey: 'menu.references.currencies', enabled: shell.hasDatabase, run: dialogs.openCurrencies},
+  'batches.open': {id: 'batches.open', labelKey: 'menu.operations.batches', enabled: shell.hasDatabase, run: openBatchesTab},
   'app.exit': {id: 'app.exit', labelKey: 'menu.file.exit', enabled: always, run: shell.exit},
   'app.about': {id: 'app.about', labelKey: 'menu.about', enabled: always, run: dialogs.openAbout},
 }

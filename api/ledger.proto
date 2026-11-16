@@ -31,6 +31,71 @@ service DatabaseService {
 service AccountService {
   // ListAccounts возвращает все счета в порядке обхода дерева (по lft) с остатками и итогами по субсчетам.
   rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse);
+  // ListKinds возвращает виды счетов БД (таблица ledger_kind) в каноническом порядке
+  // (assets, liabilities, equity, income, expenses), затем прочие по id; названия на языке БД.
+  rpc ListKinds(ListKindsRequest) returns (ListKindsResponse);
+  // CreateAccount добавляет счет последним потомком parent_id (0 - счет верхнего уровня). Нарушения
+  // возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateAccount(AccountInput) returns (AccountResult);
+  // UpdateAccount изменяет счет: код, название, валюту и родителя (переподчинение вместе с поддеревом).
+  // Валюта меняется, только пока у счета нет проводок; у торгового счета код, валюта и родитель не
+  // меняются; вид счета потомка всегда равен виду родителя.
+  rpc UpdateAccount(UpdateAccountRequest) returns (AccountResult);
+  // DeleteAccount удаляет счет без субсчетов и без проводок; иначе нарушение в ответе.
+  rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
+}
+
+message ListKindsRequest {}
+
+// Kind - вид счета.
+message Kind {
+  string id = 1;
+  string name = 2;
+  // true, если остатки счетов этого вида показываются с обратным знаком (пассивы, капитал, доходы):
+  // в БД и в API остатки хранятся в учетном знаке (дебет +, кредит -), инверсия - только отображение.
+  bool invert_sign = 3;
+}
+
+message ListKindsResponse {
+  repeated Kind kinds = 1;
+}
+
+// AccountInput - значения счета при создании/изменении.
+message AccountInput {
+  // Родитель; 0 - счет верхнего уровня.
+  int64 parent_id = 1;
+  // Сегмент кода счета (без '~').
+  string code = 2;
+  string name = 3;
+  string currency_id = 4;
+  // Вид счета: нужен только у счета верхнего уровня; у потомка берется от родителя (иное значение - нарушение).
+  string kind_id = 5;
+}
+
+message UpdateAccountRequest {
+  int64 id = 1;
+  AccountInput account = 2;
+}
+
+message DeleteAccountRequest {
+  int64 id = 1;
+}
+
+// AccountResult - итог создания/изменения счета: счет в актуальном виде (как в ListAccounts, но без
+// итогов по субсчетам) либо нарушения. Поля нарушений: "parent_id", "code", "name", "currency_id", "kind_id".
+// Ключи (параметры в скобках): error.account_code_invalid, error.account_name_required,
+// error.account_code_duplicate {full_code}, error.account_currency_unknown {id}, error.account_currency_locked,
+// error.account_kind_unknown {id}, error.account_kind_mismatch, error.account_parent_unknown {id},
+// error.account_parent_cycle, error.account_trading_locked.
+message AccountResult {
+  Account account = 1;
+  repeated Violation violations = 2;
+}
+
+// DeleteAccountResponse - нарушения при удалении (поле "id"): error.account_has_children,
+// error.account_has_operations.
+message DeleteAccountResponse {
+  repeated Violation violations = 1;
 }
 
 message ListAccountsRequest {}
@@ -66,11 +131,140 @@ message Account {
   int64 total_balance = 11;
   // Пары валют субсчетов с ненулевым остатком, для которых нет курса пересчета; пусто - итог корректен.
   repeated CurrencyPair missing_rates = 12;
+  // true, если есть проводки по счету (тогда валюту менять нельзя, счет нельзя удалить).
+  bool has_operations = 13;
+  // true у торгового счета валюты (создается при проведении).
+  bool is_trading = 14;
+  // Полный код счета: коды предков и самого счета через '~'.
+  string full_code = 15;
 }
 
 message ListAccountsResponse {
   repeated Account accounts = 1;
 }
+
+// BatchService - операции главной книги (ledger_batch) и их проводки (ledger_trans).
+service BatchService {
+  // ListOperations возвращает типы операций (ledger_operation) по id; названия на языке БД.
+  rpc ListOperations(ListOperationsRequest) returns (ListOperationsResponse);
+  // ListBatches возвращает операции с проводками по фильтру, по убыванию date_time, затем id.
+  rpc ListBatches(ListBatchesRequest) returns (ListBatchesResponse);
+  // SaveBatch создает (id = 0) или изменяет непроведенную операцию БЕЗ проверки полноты и баланса:
+  // строки сохраняются как есть (строки без счета и с нулевой суммой отбрасываются). Проведенную операцию
+  // изменить нельзя - ошибка. Нарушения возвращаются только структурные (дата, неизвестные id).
+  rpc SaveBatch(BatchInput) returns (BatchResult);
+  // PostBatch проверяет и проводит сохраненную операцию (в одной транзакции): нарушения возвращаются
+  // в ответе, при их наличии ничего не меняется. Проведение money_move меняет balance счетов проводок.
+  rpc PostBatch(BatchIdRequest) returns (BatchResult);
+  // UnpostBatch снимает проведение: balance счетов возвращаются, строки остаются как есть
+  // (в том числе добавленные при проведении), курс в exchange_rates не удаляется.
+  rpc UnpostBatch(BatchIdRequest) returns (BatchResult);
+  // DeleteBatch удаляет непроведенную операцию вместе со строками; проведенную удалить нельзя - ошибка.
+  rpc DeleteBatch(BatchIdRequest) returns (DeleteBatchResponse);
+}
+
+message ListOperationsRequest {}
+
+// Operation - тип операции главной книги.
+message Operation {
+  // Например "money_move".
+  string id = 1;
+  // Название на языке БД.
+  string label = 2;
+}
+
+message ListOperationsResponse {
+  repeated Operation operations = 1;
+}
+
+// ListBatchesRequest - фильтр списка операций; пустые значения - без ограничения.
+message ListBatchesRequest {
+  // Границы date_time заголовка включительно (YYYYMMDDhhmmss), 0 - нет.
+  int64 date_from = 1;
+  int64 date_to = 2;
+  // Операции, в проводках которых участвует счет или любой его подчиненный счет; 0 - любые.
+  // Операция показывается целиком.
+  int64 account_id = 3;
+  // Фильтр по признаку проведения.
+  PostedFilter posted = 4;
+}
+
+// PostedFilter - фильтр списка операций по признаку проведения.
+enum PostedFilter {
+  // Все операции (значение по умолчанию).
+  POSTED_FILTER_UNSPECIFIED = 0;
+  // Только проведенные.
+  POSTED_FILTER_YES = 1;
+  // Только непроведенные.
+  POSTED_FILTER_NO = 2;
+}
+
+// BatchLine - проводка операции. Положительный amount - дебет (приход), отрицательный - кредит (расход);
+// сумма в минимальных единицах валюты счета.
+message BatchLine {
+  int64 id = 1;
+  // Счет проводки; 0 - счет не выбран (черновик).
+  int64 account_id = 2;
+  // Полный код счета (коды предков через '~') и название; пусто, если счет не выбран.
+  string account_full_code = 3;
+  string account_name = 4;
+  // Валюта счета; пусто, если счет не выбран.
+  Currency currency = 5;
+  int64 amount = 6;
+}
+
+// Batch - операция главной книги с проводками, по порядку ввода (id).
+message Batch {
+  int64 id = 1;
+  int64 date_time = 2;
+  string notes = 3;
+  Operation operation = 4;
+  bool posted = 5;
+  repeated BatchLine lines = 6;
+}
+
+message ListBatchesResponse {
+  repeated Batch batches = 1;
+}
+
+message BatchLineInput {
+  // 0 - счет не выбран.
+  int64 account_id = 1;
+  int64 amount = 2;
+}
+
+// BatchInput - значения операции при сохранении; строки заменяют прежние целиком.
+message BatchInput {
+  // 0 - новая операция.
+  int64 id = 1;
+  // Дата и время UTC YYYYMMDDhhmmss; 0 - текущий момент.
+  int64 date_time = 2;
+  string notes = 3;
+  // Тип операции; пусто - "money_move".
+  string operation_id = 4;
+  repeated BatchLineInput lines = 5;
+}
+
+message BatchIdRequest {
+  int64 id = 1;
+}
+
+// BatchResult - итог сохранения/проведения/снятия: операция в актуальном виде либо нарушения.
+// Поля нарушений: "date_time", "operation_id", "lines" (операция в целом) и "lines[i].account_id" /
+// "lines[i].amount" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
+// error.batch_date_invalid, error.batch_operation_unknown {id}, error.batch_account_unknown {id},
+// error.batch_lines_required, error.batch_account_required, error.batch_account_not_leaf {code},
+// error.batch_amount_zero, error.batch_currencies_limit {currencies}, error.batch_unbalanced
+// {currency_id, sum, denom}, error.batch_rate_sign {from, to},
+// error.batch_rate_conflict {from, to, date_time, existing_from_amount, existing_to_amount,
+// new_from_amount, new_to_amount}, error.batch_trading_parent_missing, error.batch_already_posted,
+// error.batch_not_posted.
+message BatchResult {
+  Batch batch = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteBatchResponse {}
 
 // CurrencyService - справочник валют открытой БД (таблица currency).
 service CurrencyService {

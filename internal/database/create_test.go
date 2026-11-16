@@ -14,6 +14,18 @@ import (
 )
 
 // countAccounts считает счета плана вместе с вложенными.
+// countForeign возвращает число счетов плана с валютой, отличной от валюты по умолчанию.
+func countForeign(chart []ledger.ChartAccount) int {
+	n := 0
+	for _, a := range chart {
+		if a.Currency != "" {
+			n++
+		}
+		n += countForeign(a.Children)
+	}
+	return n
+}
+
 func countAccounts(chart []ledger.ChartAccount) int {
 	n := 0
 	for _, a := range chart {
@@ -81,8 +93,8 @@ func TestCreate(t *testing.T) {
 		chart    []ledger.ChartAccount
 	}{
 		{"default chart en_US", "en_US", false, ledger.DefaultChart()},
-		{"test chart ru_RU", "ru_RU", true, ledger.TestChart()},
-		{"test chart en_US", "en_US", true, ledger.TestChart()},
+		{"test chart ru_RU", "ru_RU", true, ledger.TestChart("USD")},
+		{"test chart en_US", "en_US", true, ledger.TestChart("USD")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -110,26 +122,63 @@ func TestCreate(t *testing.T) {
 				if got := env.queryStr("SELECT name FROM ledger_kind WHERE id = ?", string(k)); got != i18n.T(tt.language, k.NameKey()) {
 					t.Errorf("kind %s name = %q", k, got)
 				}
+				wantInvert := int64(0)
+				if k == ledger.KindLiabilities || k == ledger.KindEquity || k == ledger.KindIncome {
+					wantInvert = 1
+				}
+				if got := env.queryInt("SELECT invert_sign FROM ledger_kind WHERE id = ?", string(k)); got != wantInvert {
+					t.Errorf("kind %s invert_sign = %d, want %d", k, got, wantInvert)
+				}
 			}
-			if got := env.queryInt("SELECT count(*) FROM ledger_accounts"); got != int64(countAccounts(tt.chart)) {
-				t.Errorf("accounts = %d, want %d", got, countAccounts(tt.chart))
+			// Тестовые операции с обменом валют создают группу торговых счетов и торговые счета трех валют:
+			// валюты по умолчанию и двух иностранных.
+			wantAccounts, wantForeign := countAccounts(tt.chart), countForeign(tt.chart)
+			if tt.testData {
+				wantAccounts, wantForeign = wantAccounts+1+3, wantForeign+2
 			}
-			if got := env.queryStr("SELECT name FROM ledger_accounts WHERE full_code = '1'"); got != i18n.T(tt.language, "account.assets") {
+			if got := env.queryInt("SELECT count(*) FROM ledger_accounts"); got != int64(wantAccounts) {
+				t.Errorf("accounts = %d, want %d", got, wantAccounts)
+			}
+			// Коды счетов: стандартный план - числовые, тестовый - слова на языке БД.
+			code := func(numeric string, slugs ...string) string {
+				if !tt.testData {
+					return numeric
+				}
+				return ledger.ChartFullCode(tt.language, slugs...)
+			}
+			if got := env.queryStr("SELECT name FROM ledger_accounts WHERE full_code = " + q(code("1", "assets"))); got != i18n.T(tt.language, "account.assets") {
 				t.Errorf("account 1 name = %q", got)
 			}
-			if got := env.queryInt("SELECT count(*) FROM ledger_accounts WHERE currency_id <> 'USD' OR balance <> 0"); got != 0 {
-				t.Errorf("%d accounts with a wrong currency or balance", got)
-			}
-			if got := env.queryStr("SELECT ledger_kind_id FROM ledger_accounts WHERE full_code = '5'"); got != string(ledger.KindExpenses) {
-				t.Errorf("kind of account 5 = %q", got)
+			if got := env.queryInt("SELECT count(*) FROM ledger_accounts WHERE currency_id <> 'USD'"); got != int64(wantForeign) {
+				t.Errorf("%d accounts in foreign currencies, want %d", got, wantForeign)
 			}
 			if tt.testData {
-				if got := env.queryStr("SELECT ledger_kind_id FROM ledger_accounts WHERE full_code = '5~20~01'"); got != string(ledger.KindExpenses) {
-					t.Errorf("kind of 5~20~01 = %q", got)
+				for slugs, cur := range map[string]string{"assets foreign foreign_first": "EUR", "assets foreign foreign_second": "GBP",
+					"income freelance": "GBP", "expenses travel abroad": "EUR", "expenses travel": "USD"} {
+					full := ledger.ChartFullCode(tt.language, strings.Fields(slugs)...)
+					if got := env.queryStr("SELECT currency_id FROM ledger_accounts WHERE full_code = ?", full); got != cur {
+						t.Errorf("currency of %s = %s, want %s", full, got, cur)
+					}
+				}
+				if got := env.queryStr("SELECT name FROM ledger_accounts WHERE full_code = " +
+					q(ledger.ChartFullCode(tt.language, "assets", "foreign", "foreign_first"))); got !=
+					i18n.T(tt.language, "account.bank_foreign_account")+" EUR" {
+					t.Errorf("name of the first foreign account = %q", got)
+				}
+			}
+			if got := env.queryInt("SELECT count(*) FROM ledger_accounts WHERE balance <> 0"); (got != 0) == !tt.testData {
+				t.Errorf("%d accounts with non-zero balance, test data = %v", got, tt.testData)
+			}
+			if got := env.queryStr("SELECT ledger_kind_id FROM ledger_accounts WHERE full_code = " + q(code("5", "expenses"))); got != string(ledger.KindExpenses) {
+				t.Errorf("kind of the expenses root = %q", got)
+			}
+			if tt.testData {
+				if got := env.queryStr("SELECT ledger_kind_id FROM ledger_accounts WHERE full_code = " + q(code("", "expenses", "housing", "rent"))); got != string(ledger.KindExpenses) {
+					t.Errorf("kind of the rent account = %q", got)
 				}
 			}
 			assertNestedSet(t, env)
-			if got := env.queryInt("PRAGMA user_version"); got != 7 {
+			if got := env.queryInt("PRAGMA user_version"); got != 10 {
 				t.Errorf("user_version = %d", got)
 			}
 			if got := env.queryInt("PRAGMA application_id"); got != ApplicationID {
@@ -211,7 +260,7 @@ func TestCreateValidation(t *testing.T) {
 			wantField: "date_format", wantKey: "error.date_format_invalid"},
 		{name: "time format without minutes", path: "x", mutate: func(p *CreateParams) { p.TimeFormat = "hh" },
 			wantField: "time_format", wantKey: "error.time_format_invalid"},
-		{name: "decimal separator digit", path: "x", mutate: func(p *CreateParams) { p.DecimalSeparator = "1" },
+		{name: "decimal separator digit", path: "x", mutate: func(p *CreateParams) { p.DecimalSeparator = cAssets },
 			wantField: "decimal_separator", wantKey: "error.decimal_separator_invalid"},
 		{name: "empty decimal separator", path: "x", mutate: func(p *CreateParams) { p.DecimalSeparator = "" },
 			wantField: "decimal_separator", wantKey: "error.decimal_separator_invalid"},

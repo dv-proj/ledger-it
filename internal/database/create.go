@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/dv-proj/ledger-it/internal/i18n"
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
@@ -29,7 +28,7 @@ func (s *Service) Create(ctx context.Context, path Path, params CreateParams, op
 	currencies := buildCurrencies(params.Language, params.Currency)
 	chart := ledger.DefaultChart()
 	if params.TestData {
-		chart = ledger.TestChart()
+		chart = ledger.TestChart(params.Currency.ID)
 	}
 	accounts := buildAccounts(chart, params.Language)
 
@@ -95,7 +94,15 @@ func fillDatabase(ctx context.Context, db *sql.DB, params CreateParams, currenci
 	if err = migrate(ctx, db, p); err != nil {
 		return err
 	}
-	return seed(ctx, db, params, currencies, accounts)
+	if err = seed(ctx, db, params, currencies, accounts); err != nil {
+		return err
+	}
+	if params.TestData {
+		// Операции создаются штатной логикой сохранения и проведения; ошибка прерывает создание целиком
+		// (временный файл удаляется, целевой не затрагивается).
+		return seedTestOperations(ctx, db, params)
+	}
+	return nil
 }
 
 // replaceFile заменяет целевой файл готовой БД, удалив устаревшие побочные файлы целевой БД.
@@ -132,11 +139,11 @@ func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []led
 		params.CodeSeparator, params.DateFormat, params.TimeFormat, params.DecimalSeparator); err != nil {
 		return fmt.Errorf("seed settings: %w", err)
 	}
-	for _, k := range ledger.Kinds() {
-		if _, err = tx.ExecContext(ctx, `INSERT INTO ledger_kind (id, name) VALUES (?, ?)`,
-			string(k), i18n.T(params.Language, k.NameKey())); err != nil {
-			return fmt.Errorf("seed ledger kinds: %w", err)
-		}
+	if err = seedKinds(ctx, tx, params.Language); err != nil {
+		return err
+	}
+	if err = seedOperations(ctx, tx, params.Language); err != nil {
+		return err
 	}
 	if err = seedAccounts(ctx, tx, accounts, params.Currency.ID); err != nil {
 		return err
@@ -157,8 +164,12 @@ func seedCurrencies(ctx context.Context, tx *sql.Tx, currencies []ledger.Currenc
 	return nil
 }
 
-func seedAccounts(ctx context.Context, tx *sql.Tx, accounts []accountRow, currency ledger.CurrencyID) error {
+func seedAccounts(ctx context.Context, tx *sql.Tx, accounts []accountRow, defaultCurrency ledger.CurrencyID) error {
 	for _, a := range accounts {
+		currency := defaultCurrency
+		if a.Currency != "" {
+			currency = a.Currency
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, balance, ledger_kind_id)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,

@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {databaseService} from '@/api/rpc'
+import {accountService, batchService, databaseService} from '@/api/rpc'
 import * as api from '@/api/shell'
 import type {Settings} from '@/api/gen/ledger'
 import {useDialogs} from '@/dialogs/store'
@@ -7,7 +7,11 @@ import {setLanguage, useI18n} from '@/i18n'
 import {useShell} from './store'
 
 vi.mock('@/api/shell')
-vi.mock('@/api/rpc', () => ({databaseService: {getSettings: vi.fn()}}))
+vi.mock('@/api/rpc', () => ({
+  databaseService: {getSettings: vi.fn()},
+  accountService: {listKinds: vi.fn()},
+  batchService: {listOperations: vi.fn()},
+}))
 const mocked = vi.mocked(api)
 const {language} = useI18n()
 
@@ -27,6 +31,8 @@ describe('shell actions', () => {
 
   beforeEach(async () => {
     vi.resetAllMocks()
+    vi.mocked(accountService.listKinds).mockResolvedValue({kinds: []})
+    vi.mocked(batchService.listOperations).mockResolvedValue({operations: []})
     dialogs.closeMessage()
     setLanguage('en_US')
     mocked.closeDatabase.mockResolvedValue()

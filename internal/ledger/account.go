@@ -15,11 +15,31 @@ const (
 	KindEquity      KindID = "equity"
 	KindIncome      KindID = "income"
 	KindExpenses    KindID = "expenses"
+	// KindTrading - торговые счета: группа торговых счетов верхнего уровня и счета валют под ней.
+	KindTrading KindID = "trading"
 )
 
 // Kinds возвращает виды счетов в порядке плана счетов.
 func Kinds() []KindID {
-	return []KindID{KindAssets, KindLiabilities, KindEquity, KindIncome, KindExpenses}
+	return []KindID{KindAssets, KindLiabilities, KindEquity, KindIncome, KindExpenses, KindTrading}
+}
+
+// Kind - вид счета с названием на языке БД.
+type Kind struct {
+	ID   KindID
+	Name string
+	// InvertSign - остатки счетов вида показываются с обратным знаком. Остатки в БД и API всегда в учетном
+	// знаке (дебет +, кредит -): инверсия - только отображение.
+	InvertSign bool
+}
+
+// InvertSign сообщает, что остатки счетов вида показываются с обратным знаком (пассивы, капитал, доходы).
+func (k KindID) InvertSign() bool {
+	switch k {
+	case KindLiabilities, KindEquity, KindIncome:
+		return true
+	}
+	return false
 }
 
 // NameKey возвращает ключ перевода названия вида.

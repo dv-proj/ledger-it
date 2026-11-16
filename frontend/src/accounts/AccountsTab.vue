@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import {nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import type {Account} from '@/api/gen/ledger'
+import AccountEditDialog from './AccountEditDialog.vue'
+import {defaultParentId} from './accountForm'
 import {useDialogs} from '@/dialogs/store'
+import {useEnums} from '@/enums/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {useAccountsList} from './accountsList'
-import {accountCurrencyLabel, formatBalance, isNegative, missingRatesText} from './tree'
+import {accountCurrencyLabel, displayMinor, formatBalance, isNegative, missingRatesText} from './tree'
 
 const {t} = useI18n()
 const shell = useShell()
+const {kindName, kindInverted} = useEnums()
 const dialogs = useDialogs()
 const list = useAccountsList()
 const {rows, selectedId, isCollapsed} = list
@@ -24,11 +28,32 @@ const columns = [
 ]
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('accounts', columns)
 
+// Редактор открыт: null - закрыт; без account - новый счет с начальными значениями
+const editor = ref<{ account?: Account; parentId?: string; currencyId?: string; kindId?: string } | null>(null)
+
+const openNew = (): void => {
+  const sel = list.selected.value
+  const parentId = defaultParentId(sel)
+  const parent = list.accounts.value.find((a) => a.id === parentId)
+  // Валюта и вид берутся от родителя, а без него - от выбранного счета
+  const basis = parent ?? sel
+  editor.value = {parentId, currencyId: basis?.currency?.id, kindId: basis?.kind_id}
+}
+const openEdit = (): void => {
+  const a = list.selected.value
+  if (a) editor.value = {account: a}
+}
+async function onSaved(id: string): Promise<void> {
+  editor.value = null
+  await list.reload(id)
+}
+
 const tableEl = ref<HTMLElement | null>(null)
 const INDENT_PX = 16
 
-const balance = (a: Account): string => formatBalance(a.balance, a.currency, shell.decimalSeparator.value)
-const total = (a: Account): string => formatBalance(a.total_balance, a.currency, shell.decimalSeparator.value)
+const shown = (a: Account, minor: string): string => displayMinor(minor, kindInverted(a.kind_id))
+const balance = (a: Account): string => formatBalance(shown(a, a.balance), a.currency, shell.decimalSeparator.value)
+const total = (a: Account): string => formatBalance(shown(a, a.total_balance), a.currency, shell.decimalSeparator.value)
 const missingTitle = (a: Account): string => t('accounts.missing_rate.tooltip', {pairs: missingRatesText(a.missing_rates)})
 
 function onKeydown(e: KeyboardEvent): void {
@@ -37,11 +62,25 @@ function onKeydown(e: KeyboardEvent): void {
 }
 
 // F5 обновляет данные, пока вкладка показана и поверх нет диалогов
-const dialogOpen = (): boolean => dialogs.ratesOpen.value || dialogs.currenciesOpen.value || dialogs.settingsOpen.value || dialogs.createDbOpen.value || dialogs.aboutOpen.value || !!dialogs.message.value || !!dialogs.confirm.value
+const dialogOpen = (): boolean => !!editor.value || dialogs.ratesOpen.value || dialogs.currenciesOpen.value || dialogs.settingsOpen.value || dialogs.createDbOpen.value || dialogs.aboutOpen.value || !!dialogs.message.value || !!dialogs.confirm.value
+// Ввод текста: клавиша Delete там стирает символы, а не удаляет счет
+const isTextField = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+
+// Горячие клавиши: Insert - новый счет (родитель по умолчанию - как у выбранного, меняется в диалоге), F2 - изменить, Delete - удалить
 function onWindowKeydown(e: KeyboardEvent): void {
-  if (e.key === 'F5' && !dialogOpen()) {
+  if (dialogOpen() || e.altKey || e.metaKey) return
+  if (e.key === 'F5' && !e.ctrlKey) {
     e.preventDefault()
     void list.reload()
+  } else if (e.key === 'Insert') {
+    e.preventDefault()
+    openNew()
+  } else if (e.key === 'F2' && !e.ctrlKey) {
+    e.preventDefault()
+    openEdit()
+  } else if (e.key === 'Delete' && !e.ctrlKey && !isTextField(e.target)) {
+    e.preventDefault()
+    void list.removeSelected()
   }
 }
 
@@ -53,12 +92,22 @@ watch(selectedId, () =>
   }),
 )
 
+// После закрытия редактора фокус возвращается к таблице
+watch(editor, (v) => {
+  if (!v) void nextTick(() => tableEl.value?.focus())
+})
+
 // Курсы и валюты влияют на итоги и символы: после закрытия их окон данные перечитываются
 for (const open of [dialogs.ratesOpen, dialogs.currenciesOpen]) {
   watch(open, (isOpen) => {
     if (!isOpen) void list.reload()
   })
 }
+
+// Создание или открытие другой БД при открытой вкладке: компонент не пересоздается, данные нужно перечитать
+watch(shell.dbPath, (path) => {
+  if (path) void list.reload()
+})
 
 onMounted(() => {
   window.addEventListener('keydown', onWindowKeydown)
@@ -71,6 +120,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 <template>
   <div class="accounts">
     <div class="bar">
+      <button type="button" class="btn" :title="`${t('accounts.button.new')} (Insert)`" @click="openNew()">{{ t('accounts.button.new') }} (Insert)</button>
+      <button type="button" class="btn" :disabled="!list.selected.value" :title="`${t('accounts.button.edit')} (F2)`" @click="openEdit">{{ t('accounts.button.edit') }} (F2)</button>
+      <button type="button" class="btn" :disabled="!list.selected.value" :title="`${t('accounts.button.delete')} (Del)`" @click="list.removeSelected()">{{ t('accounts.button.delete') }} (Del)</button>
       <button type="button" class="btn" :disabled="list.loading.value" :title="`${t('accounts.refresh')} (F5)`" @click="list.reload()">{{ t('accounts.refresh') }} (F5)</button>
     </div>
     <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onKeydown">
@@ -100,11 +152,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             </span>
           </td>
           <td>{{ a.name }}</td>
-          <td>{{ a.kind_name }}</td>
+          <td>{{ kindName(a.kind_id) }}</td>
           <td>{{ accountCurrencyLabel(a.currency) }}</td>
-          <td class="num" :class="{negative: isNegative(a.balance)}">{{ balance(a) }}</td>
+          <td class="num" :class="{negative: isNegative(shown(a, a.balance))}">{{ balance(a) }}</td>
           <td v-if="a.missing_rates.length > 0" class="num missing" :title="missingTitle(a)">{{ t('accounts.missing_rate') }}</td>
-          <td v-else class="num" :class="{negative: isNegative(a.total_balance)}">{{ total(a) }}</td>
+          <td v-else class="num" :class="{negative: isNegative(shown(a, a.total_balance))}">{{ total(a) }}</td>
         </tr>
         <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
           <td colspan="6">{{ t('accounts.empty') }}</td>
@@ -112,6 +164,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         </tbody>
       </table>
     </div>
+    <AccountEditDialog v-if="editor" :account="editor.account" :accounts="list.accounts.value" :parent-id="editor.parentId"
+                       :currency-id="editor.currencyId" :kind-id="editor.kindId" @close="editor = null" @saved="onSaved"/>
   </div>
 </template>
 

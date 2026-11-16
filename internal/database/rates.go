@@ -149,19 +149,32 @@ func (s *Service) saveExchangeRate(ctx context.Context, id ledger.RateID,
 			_ = tx.Rollback()
 		}
 	}()
+	if rate, vs, err = writeExchangeRate(ctx, tx, id, in); err != nil || len(vs) > 0 {
+		return ledger.ExchangeRate{}, vs, err
+	}
+	if err = tx.Commit(); err != nil {
+		return ledger.ExchangeRate{}, nil, fmt.Errorf("commit exchange rate save: %w", err)
+	}
+	return rate, nil, nil
+}
+
+// writeExchangeRate проверяет и записывает курс в транзакции tx: вставляет новый (id == 0) или изменяет
+// существующий; неизвестный id - ErrRateNotFound. При нарушениях возвращает их, ничего не записывая.
+func writeExchangeRate(ctx context.Context, tx *sql.Tx, id ledger.RateID,
+	in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error) {
 	if id != 0 {
 		var exists bool
-		if err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM exchange_rates WHERE id = ?)`, int64(id)).
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM exchange_rates WHERE id = ?)`, int64(id)).
 			Scan(&exists); err != nil {
 			return ledger.ExchangeRate{}, nil, fmt.Errorf("check exchange rate: %w", err)
 		}
 		if !exists {
-			err = fmt.Errorf("%w: id %d", ErrRateNotFound, id)
-			return ledger.ExchangeRate{}, nil, err
+			return ledger.ExchangeRate{}, nil, fmt.Errorf("%w: id %d", ErrRateNotFound, id)
 		}
 	}
 	norm := in.Normalize()
-	if vs, err = rateViolations(ctx, tx, id, in, norm); err != nil || len(vs) > 0 {
+	vs, err := rateViolations(ctx, tx, id, in, norm)
+	if err != nil || len(vs) > 0 {
 		return ledger.ExchangeRate{}, vs, err
 	}
 	if id == 0 {
@@ -184,11 +197,9 @@ func (s *Service) saveExchangeRate(ctx context.Context, id ledger.RateID,
 		norm.DateTime, string(norm.From), string(norm.To), int64(norm.FromAmount), int64(norm.ToAmount), int64(id)); err != nil {
 		return ledger.ExchangeRate{}, nil, fmt.Errorf("update exchange rate: %w", err)
 	}
+	var rate ledger.ExchangeRate
 	if err = scanRate(tx.QueryRowContext(ctx, rateSelect+` WHERE r.id = ?`, int64(id)), &rate); err != nil {
 		return ledger.ExchangeRate{}, nil, fmt.Errorf("read exchange rate: %w", err)
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.ExchangeRate{}, nil, fmt.Errorf("commit exchange rate save: %w", err)
 	}
 	return rate, nil, nil
 }

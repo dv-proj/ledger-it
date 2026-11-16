@@ -3,6 +3,7 @@ import {computed, useId} from 'vue'
 import type {Currency, ExchangeRate} from '@/api/gen/ledger'
 import AmountInput from '@/components/AmountInput.vue'
 import ComboBox from '@/components/ComboBox.vue'
+import DateTimeInput from '@/components/DateTimeInput.vue'
 import FormField from '@/components/FormField.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {useShell} from '@/shell/store'
@@ -32,12 +33,7 @@ async function onSubmit() {
               submit-on-ctrl-enter @close="emit('close')" @submit="onSubmit">
     <form :id="formId" class="rate-form" novalidate @submit.prevent="onSubmit">
       <FormField v-slot="f" :label="tr('rates.field.date_time')" :error="errors.dateTime">
-        <div class="moment">
-          <input :id="f.id" v-model="date" type="text" :placeholder="shell.dateFormat.value" :aria-invalid="f.invalid"
-                 :aria-describedby="f.describedBy">
-          <input v-model="time" type="text" :placeholder="shell.timeFormat.value" :aria-invalid="f.invalid"
-                 :aria-label="tr('rates.field.date_time')">
-        </div>
+        <DateTimeInput v-model:date="date" v-model:time="time" :id="f.id" :invalid="f.invalid" :described-by="f.describedBy" :aria-label="tr('rates.field.date_time')"/>
       </FormField>
       <FormField v-slot="f" :label="tr('rates.field.from_currency')" :error="errors.fromCurrency">
         <ComboBox :id="f.id" v-model="fromCurrency" :options="currencyOptions" :maxlength="10" :invalid="f.invalid"
@@ -69,8 +65,6 @@ async function onSubmit() {
 
 <style scoped>
 .rate-form { min-width: 420px; }
-.moment { display: flex; gap: 8px; }
-.moment input { flex: 1; min-width: 0; }
 .preview { display: block; min-height: 1.4em; padding-top: 3px; font-variant-numeric: tabular-nums; }
 .general-error { margin: 6px 0; color: var(--danger); }
 </style>

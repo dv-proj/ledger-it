@@ -69,3 +69,33 @@ func TestBuildCurrencies(t *testing.T) {
 		})
 	}
 }
+
+// Тестовый план строится с текстовыми кодами на языке БД, стандартный - с числовыми.
+func TestBuildAccountsTextCodes(t *testing.T) {
+	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
+		rows := buildAccounts(ledger.TestChart("USD"), lang)
+		byFull := map[string]accountRow{}
+		for _, r := range rows {
+			if err := r.Code.Validate(); err != nil {
+				t.Errorf("%s: code %q: %v", lang, r.Code, err)
+			}
+			if _, dup := byFull[r.FullCode]; dup {
+				t.Errorf("%s: duplicate full code %q", lang, r.FullCode)
+			}
+			byFull[r.FullCode] = r
+		}
+		full := ledger.ChartFullCode(lang, "assets", "bank", "checking")
+		if r, ok := byFull[full]; !ok || r.Level != 2 || string(r.Code) != i18n.T(lang, "accountcode.checking") ||
+			r.Kind != ledger.KindAssets {
+			t.Errorf("%s: account %q = %+v, ok = %v", lang, full, r, ok)
+		}
+		if _, ok := byFull[ledger.ChartFullCode(lang, "expenses", "travel", "abroad")]; !ok {
+			t.Errorf("%s: travel account not found", lang)
+		}
+	}
+	for _, r := range buildAccounts(ledger.DefaultChart(), "ru_RU") {
+		if r.FullCode != string(r.Code) || r.Code == "" || r.Code[0] < '1' || r.Code[0] > '5' {
+			t.Errorf("default chart row %+v must have a numeric code", r)
+		}
+	}
+}
