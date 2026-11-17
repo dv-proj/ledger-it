@@ -18,12 +18,13 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const form = useAccountForm(props, () => props.accounts)
-const {parent, code, name, currency, kindField, kind, kindName, kinds, parentOptions, currencyOptions, currencyLocked, tradingLocked, busy, errors, generalError, tr} = form
+const {parent, code, name, currency, kindField, counterpartyField, counterpartyOptions, defaultCounterpartyField, defaultCounterpartySuggestions, defaultCounterpartyHint, counterpartyYesLocked, kind, kindName, kinds, parentOptions, currencyOptions, currencyLocked, tradingLocked, busy, errors, generalError, tr} = form
 const formId = useId()
 
 const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
 const currencyHint = computed(() => (currencyLocked.value ? tr('accounts.hint.currency_locked') : undefined))
 const tradingHint = computed(() => (tradingLocked.value ? tr('accounts.hint.trading_locked') : undefined))
+const counterpartyHint = computed(() => (counterpartyYesLocked.value ? tr('accounts.hint.counterparty_trading') : undefined))
 const kindHint = computed(() => (kind.value.editable ? undefined : tr('accounts.hint.kind_inherited')))
 
 // Ограничение ввода кода: значение в поле правится явно, модель может остаться прежней и Vue не перерисует поле
@@ -40,7 +41,7 @@ async function onSubmit() {
   if (saved) emit('saved', saved)
 }
 
-onMounted(() => void form.loadCurrencies())
+onMounted(() => void Promise.all([form.loadCurrencies(), form.loadCounterparties()]))
 </script>
 
 <template>
@@ -68,6 +69,15 @@ onMounted(() => void form.loadCurrencies())
           <option v-for="k in kinds" :key="k.id" :value="k.id">{{ k.name }}</option>
         </select>
         <input v-else :id="f.id" :value="kindName" type="text" disabled :aria-describedby="f.describedBy">
+      </FormField>
+      <FormField v-slot="f" :label="tr('accounts.field.counterparty_required')" :error="errors.counterparty" :hint="counterpartyHint">
+        <select :id="f.id" v-model.number="counterpartyField" data-test="counterparty-required" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy">
+          <option v-for="o in counterpartyOptions" :key="o.value" :value="o.value" :disabled="o.disabled">{{ o.label }}</option>
+        </select>
+      </FormField>
+      <FormField v-slot="f" :label="tr('accounts.field.default_counterparty')" :error="errors.defaultCounterparty" :hint="defaultCounterpartyHint">
+        <ComboBox :id="f.id" v-model="defaultCounterpartyField" :options="defaultCounterpartySuggestions" data-test="default-counterparty"
+                  :invalid="f.invalid" :described-by="f.describedBy"/>
       </FormField>
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
     </form>

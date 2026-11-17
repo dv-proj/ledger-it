@@ -21,12 +21,13 @@ const createDbOpen = ref(false)
 const settingsOpen = ref(false)
 const ratesOpen = ref(false)
 const currenciesOpen = ref(false)
+const counterpartiesOpen = ref(false)
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-// Общее состояние диалогов: сообщение (ошибки), подтверждение, "О программе", создание БД, параметры БД, курсы валют и справочник валют
+// Общее состояние диалогов: сообщение (ошибки), подтверждение, "О программе", создание БД, параметры БД, курсы валют, справочники валют и контрагентов
 export function useDialogs() {
   return {
     message,
@@ -36,6 +37,7 @@ export function useDialogs() {
     settingsOpen,
     ratesOpen,
     currenciesOpen,
+    counterpartiesOpen,
     showMessage(title: string, text: string): void {
       message.value = {title, text}
     },
@@ -86,6 +88,12 @@ export function useDialogs() {
     },
     closeCurrencies(): void {
       currenciesOpen.value = false
+    },
+    openCounterparties(): void {
+      counterpartiesOpen.value = true
+    },
+    closeCounterparties(): void {
+      counterpartiesOpen.value = false
     },
   }
 }

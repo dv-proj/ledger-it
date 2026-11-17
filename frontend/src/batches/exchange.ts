@@ -9,10 +9,11 @@ export const EXCHANGE_OPERATION = 'currency_exchange'
 export const GIVE_KEY = -1
 export const RECEIVE_KEY = -2
 
-// Сторона обмена: счет и положительная сумма в целых единицах валюты счета
+// Сторона обмена: счет, контрагент и положительная сумма в целых единицах валюты счета
 export interface ExchangeSide {
   key: number
   account: string
+  counterparty: string
   amount: string
 }
 
@@ -22,11 +23,11 @@ export interface ExchangeForm {
 }
 
 export const emptyExchange = (): ExchangeForm => ({
-  give: {key: GIVE_KEY, account: '', amount: ''},
-  receive: {key: RECEIVE_KEY, account: '', amount: ''},
+  give: {key: GIVE_KEY, account: '', counterparty: '', amount: ''},
+  receive: {key: RECEIVE_KEY, account: '', counterparty: '', amount: ''},
 })
 
-const isEmptySide = (s: ExchangeSide): boolean => s.account.trim() === '' && s.amount.trim() === ''
+const isEmptySide = (s: ExchangeSide): boolean => s.account.trim() === '' && s.counterparty.trim() === '' && s.amount.trim() === ''
 
 /**
  * Строки сетки -> форма обмена: кредитовая строка - "отдаю", дебетовая - "получаю".
@@ -44,24 +45,24 @@ export function linesToExchange(lines: readonly GridLine[], currencyOf: (line: G
   const [give, receive] = [credit[0]!, debit[0]!]
   const [c1, c2] = [currencyOf(give), currencyOf(receive)]
   if (c1 !== undefined && c1 === c2) return undefined
-  form.give = {key: GIVE_KEY, account: give.account, amount: give.credit}
-  form.receive = {key: RECEIVE_KEY, account: receive.account, amount: receive.debit}
+  form.give = {key: GIVE_KEY, account: give.account, counterparty: give.counterparty, amount: give.credit}
+  form.receive = {key: RECEIVE_KEY, account: receive.account, counterparty: receive.counterparty, amount: receive.debit}
   return form
 }
 
 /** Форма обмена -> строки сетки (сначала "отдаю" как кредит, затем "получаю" как дебет); пустые стороны пропускаются. */
 export function exchangeToLines(form: ExchangeForm, nextKey: () => number): GridLine[] {
   const lines: GridLine[] = []
-  if (!isEmptySide(form.give)) lines.push({key: nextKey(), account: form.give.account, debit: '', credit: form.give.amount})
-  if (!isEmptySide(form.receive)) lines.push({key: nextKey(), account: form.receive.account, debit: form.receive.amount, credit: ''})
+  if (!isEmptySide(form.give)) lines.push({key: nextKey(), account: form.give.account, counterparty: form.give.counterparty, debit: '', credit: form.give.amount})
+  if (!isEmptySide(form.receive)) lines.push({key: nextKey(), account: form.receive.account, counterparty: form.receive.counterparty, debit: form.receive.amount, credit: ''})
   return lines
 }
 
 /** Строки формы для отправки: отправляются в порядке give, receive (ключ строки - ключ стороны). */
 export function exchangeSendLines(form: ExchangeForm): GridLine[] {
   return [
-    {key: form.give.key, account: form.give.account, debit: '', credit: form.give.amount},
-    {key: form.receive.key, account: form.receive.account, debit: form.receive.amount, credit: ''},
+    {key: form.give.key, account: form.give.account, counterparty: form.give.counterparty, debit: '', credit: form.give.amount},
+    {key: form.receive.key, account: form.receive.account, counterparty: form.receive.counterparty, debit: form.receive.amount, credit: ''},
   ]
 }
 

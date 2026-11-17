@@ -54,6 +54,8 @@ type BatchLine struct {
 	AccountName     string
 	Currency        Currency
 	Amount          Amount
+	// Counterparty - контрагент проводки; нулевой ID - не выбран.
+	Counterparty CounterpartyRef
 }
 
 // Batch - операция главной книги с проводками в порядке ввода (id).
@@ -72,6 +74,8 @@ type BatchFilter struct {
 	DateFrom, DateTo int64
 	// Account - счет, участвующий в проводках операции; 0 - любой.
 	Account AccountID
+	// Counterparty - контрагент (или любой его подчиненный), участвующий в проводках операции; 0 - любой.
+	Counterparty CounterpartyID
 	// Posted - фильтр по признаку проведения; по умолчанию - любые.
 	Posted PostedFilter
 }
@@ -88,10 +92,13 @@ const (
 	PostedNo
 )
 
-// BatchLineInput - проводка при сохранении операции; AccountID = 0 - счет не выбран.
+// BatchLineInput - проводка при сохранении операции; AccountID = 0 - счет не выбран, CounterpartyID = 0 -
+// контрагент не выбран.
 type BatchLineInput struct {
 	AccountID AccountID
 	Amount    Amount
+	// CounterpartyID - контрагент проводки; 0 - не выбран.
+	CounterpartyID CounterpartyID
 }
 
 // BatchInput - значения операции при сохранении. ID = 0 - новая операция. Нулевые DateTime и

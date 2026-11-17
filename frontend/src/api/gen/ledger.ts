@@ -17,6 +17,49 @@ export const protobufFileName = "ledger.proto";
  * Имя метода JSON-RPC: "<пакет>.<сервис>.<метод>", например "ledger.DatabaseService.CreateDatabase".
  */
 
+/** CounterpartyRequirement - признак счета «проводки требуют контрагента». */
+export enum CounterpartyRequirement {
+  /** COUNTERPARTY_REQUIREMENT_UNSPECIFIED - Наследовать от родителя (значение по умолчанию; в БД NULL). */
+  COUNTERPARTY_REQUIREMENT_UNSPECIFIED = 0,
+  /** COUNTERPARTY_REQUIREMENT_YES - Да: строки проводок по счету требуют контрагента (в БД 1). */
+  COUNTERPARTY_REQUIREMENT_YES = 1,
+  /** COUNTERPARTY_REQUIREMENT_NO - Нет: строки по счету не должны иметь контрагента (в БД 0). */
+  COUNTERPARTY_REQUIREMENT_NO = 2,
+  UNRECOGNIZED = -1,
+}
+
+export function counterpartyRequirementFromJSON(object: any): CounterpartyRequirement {
+  switch (object) {
+    case 0:
+    case "COUNTERPARTY_REQUIREMENT_UNSPECIFIED":
+      return CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_UNSPECIFIED;
+    case 1:
+    case "COUNTERPARTY_REQUIREMENT_YES":
+      return CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_YES;
+    case 2:
+    case "COUNTERPARTY_REQUIREMENT_NO":
+      return CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_NO;
+    case -1:
+    case "UNRECOGNIZED":
+    default:
+      return CounterpartyRequirement.UNRECOGNIZED;
+  }
+}
+
+export function counterpartyRequirementToJSON(object: CounterpartyRequirement): string {
+  switch (object) {
+    case CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_UNSPECIFIED:
+      return "COUNTERPARTY_REQUIREMENT_UNSPECIFIED";
+    case CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_YES:
+      return "COUNTERPARTY_REQUIREMENT_YES";
+    case CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_NO:
+      return "COUNTERPARTY_REQUIREMENT_NO";
+    case CounterpartyRequirement.UNRECOGNIZED:
+    default:
+      return "UNRECOGNIZED";
+  }
+}
+
 /** PostedFilter - фильтр списка операций по признаку проведения. */
 export enum PostedFilter {
   /** POSTED_FILTER_UNSPECIFIED - Все операции (значение по умолчанию). */
@@ -88,6 +131,17 @@ export interface AccountInput {
   currency_id: string;
   /** Вид счета: нужен только у счета верхнего уровня; у потомка берется от родителя (иное значение - нарушение). */
   kind_id: string;
+  /**
+   * Признак «вести по контрагентам»: INHERIT - взять у ближайшего предка с заданным значением
+   * (если такого нет - «нет»). У торгового счета значение YES недопустимо.
+   */
+  counterparty_required: CounterpartyRequirement;
+  /**
+   * Контрагент по умолчанию: подставляется во фронтенде в новую проводку при выборе счета (его можно
+   * изменить); 0 - не задан, тогда действует значение ближайшего предка с заданным (как у
+   * counterparty_required).
+   */
+  default_counterparty_id: string;
 }
 
 export interface UpdateAccountRequest {
@@ -105,7 +159,8 @@ export interface DeleteAccountRequest {
  * Ключи (параметры в скобках): error.account_code_invalid, error.account_name_required,
  * error.account_code_duplicate {full_code}, error.account_currency_unknown {id}, error.account_currency_locked,
  * error.account_kind_unknown {id}, error.account_kind_mismatch, error.account_parent_unknown {id},
- * error.account_parent_cycle, error.account_trading_locked.
+ * error.account_parent_cycle, error.account_trading_locked, error.account_counterparty_trading; поле "default_counterparty_id":
+ * error.account_default_counterparty_unknown {id}.
  */
 export interface AccountResult {
   account: Account | undefined;
@@ -164,6 +219,19 @@ export interface Account {
   is_trading: boolean;
   /** Полный код счета: коды предков и самого счета через '~'. */
   full_code: string;
+  /** Собственное значение признака «вести по контрагентам» (INHERIT - не задано). */
+  counterparty_required: CounterpartyRequirement;
+  /** Действующее значение: собственное либо ближайшего предка с заданным значением; иначе false. */
+  counterparty_required_effective: boolean;
+  /** Собственный контрагент по умолчанию; пусто (id = 0), если не задан. */
+  default_counterparty:
+    | CounterpartyRef
+    | undefined;
+  /**
+   * Действующий контрагент по умолчанию: собственный либо ближайшего предка с заданным; пусто, если
+   * нет ни у счета, ни у предков.
+   */
+  default_counterparty_effective: CounterpartyRef | undefined;
 }
 
 export interface ListAccountsResponse {
@@ -197,6 +265,11 @@ export interface ListBatchesRequest {
   account_id: string;
   /** Фильтр по признаку проведения. */
   posted: PostedFilter;
+  /**
+   * Операции, в проводках которых участвует контрагент или любой его подчиненный; 0 - любые.
+   * Операция показывается целиком.
+   */
+  counterparty_id: string;
 }
 
 /**
@@ -213,6 +286,15 @@ export interface BatchLine {
   /** Валюта счета; пусто, если счет не выбран. */
   currency: Currency | undefined;
   amount: string;
+  /** Контрагент проводки; пусто (id = 0), если не выбран. */
+  counterparty: CounterpartyRef | undefined;
+}
+
+/** CounterpartyRef - краткие сведения о контрагенте в проводке. */
+export interface CounterpartyRef {
+  id: string;
+  full_code: string;
+  name: string;
 }
 
 /** Batch - операция главной книги с проводками, по порядку ввода (id). */
@@ -233,6 +315,8 @@ export interface BatchLineInput {
   /** 0 - счет не выбран. */
   account_id: string;
   amount: string;
+  /** 0 - контрагент не выбран. */
+  counterparty_id: string;
 }
 
 /** BatchInput - значения операции при сохранении; строки заменяют прежние целиком. */
@@ -254,7 +338,7 @@ export interface BatchIdRequest {
 /**
  * BatchResult - итог сохранения/проведения/снятия: операция в актуальном виде либо нарушения.
  * Поля нарушений: "date_time", "operation_id", "lines" (операция в целом) и "lines[i].account_id" /
- * "lines[i].amount" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
+ * "lines[i].amount" / "lines[i].counterparty_id" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
  * error.batch_date_invalid, error.batch_operation_unknown {id}, error.batch_account_unknown {id},
  * error.batch_lines_required, error.batch_account_required, error.batch_account_not_leaf {code},
  * error.batch_amount_zero, error.batch_unbalanced
@@ -263,7 +347,10 @@ export interface BatchIdRequest {
  * new_from_amount, new_to_amount}, error.batch_trading_parent_missing, error.batch_already_posted,
  * error.batch_not_posted, error.batch_single_currency {currencies} (money_move допускает одну валюту),
  * error.batch_exchange_currencies (currency_exchange требует ровно две валюты),
- * error.batch_trading_account_forbidden (строки на торговых счетах создает только проведение обмена).
+ * error.batch_trading_account_forbidden (строки на торговых счетах создает только проведение обмена),
+ * error.batch_counterparty_unknown {id} (при сохранении), error.batch_counterparty_required (признак
+ * счета «Да», контрагента нет) и error.batch_counterparty_forbidden (признак «Нет», контрагент есть) -
+ * два последних при проведении, для обычных строк с выбранным счетом.
  *
  * Типы операций: "money_move" - одна валюта, без торговых счетов, курс не пишется; "currency_exchange" -
  * ровно две валюты, строки торговых счетов служебные: при проведении существующие строки на торговых
@@ -275,6 +362,68 @@ export interface BatchResult {
 }
 
 export interface DeleteBatchResponse {
+}
+
+export interface ListCounterpartiesRequest {
+}
+
+/** Counterparty - узел справочника контрагентов. */
+export interface Counterparty {
+  id: string;
+  /** Глубина вложенности: 0 у узлов верхнего уровня. */
+  level: number;
+  has_children: boolean;
+  /** id родителя; 0 - верхний уровень. */
+  parent_id: string;
+  /** Сегмент кода. */
+  code: string;
+  /** Полный код: коды предков и самого узла через разделитель кодов БД. */
+  full_code: string;
+  name: string;
+  /** true, если есть проводки с контрагентом (черновики тоже). */
+  has_operations: boolean;
+}
+
+export interface ListCounterpartiesResponse {
+  counterparties: Counterparty[];
+}
+
+/** CounterpartyInput - значения контрагента при создании/изменении. */
+export interface CounterpartyInput {
+  /** Родитель; 0 - верхний уровень. */
+  parent_id: string;
+  /** Сегмент кода (без разделителя кодов). */
+  code: string;
+  name: string;
+}
+
+export interface UpdateCounterpartyRequest {
+  id: string;
+  counterparty: CounterpartyInput | undefined;
+}
+
+/**
+ * CounterpartyResult - итог создания/изменения: узел в актуальном виде либо нарушения. Поля нарушений:
+ * "parent_id", "code", "name". Ключи (параметры в скобках): error.counterparty_code_invalid,
+ * error.counterparty_code_duplicate {full_code}, error.counterparty_name_required,
+ * error.counterparty_parent_unknown {id}, error.counterparty_parent_cycle.
+ */
+export interface CounterpartyResult {
+  counterparty: Counterparty | undefined;
+  violations: Violation[];
+}
+
+export interface DeleteCounterpartyRequest {
+  id: string;
+}
+
+/**
+ * DeleteCounterpartyResponse - нарушения при удалении (поле "id"): error.counterparty_has_children,
+ * error.counterparty_has_operations, error.counterparty_default_of_account {full_code} (контрагент
+ * задан контрагентом по умолчанию у счета).
+ */
+export interface DeleteCounterpartyResponse {
+  violations: Violation[];
 }
 
 export interface ListCurrencyRowsRequest {
@@ -564,6 +713,16 @@ export const AccountInput: MessageFns<AccountInput> = {
         : isSet(object.kind_id)
         ? globalThis.String(object.kind_id)
         : "",
+      counterparty_required: isSet(object.counterpartyRequired)
+        ? counterpartyRequirementFromJSON(object.counterpartyRequired)
+        : isSet(object.counterparty_required)
+        ? counterpartyRequirementFromJSON(object.counterparty_required)
+        : 0,
+      default_counterparty_id: isSet(object.defaultCounterpartyId)
+        ? globalThis.String(object.defaultCounterpartyId)
+        : isSet(object.default_counterparty_id)
+        ? globalThis.String(object.default_counterparty_id)
+        : "0",
     };
   },
 
@@ -583,6 +742,12 @@ export const AccountInput: MessageFns<AccountInput> = {
     }
     if (message.kind_id !== "") {
       obj.kindId = message.kind_id;
+    }
+    if (message.counterparty_required !== 0) {
+      obj.counterpartyRequired = counterpartyRequirementToJSON(message.counterparty_required);
+    }
+    if (message.default_counterparty_id !== "0") {
+      obj.defaultCounterpartyId = message.default_counterparty_id;
     }
     return obj;
   },
@@ -755,6 +920,26 @@ export const Account: MessageFns<Account> = {
         : isSet(object.full_code)
         ? globalThis.String(object.full_code)
         : "",
+      counterparty_required: isSet(object.counterpartyRequired)
+        ? counterpartyRequirementFromJSON(object.counterpartyRequired)
+        : isSet(object.counterparty_required)
+        ? counterpartyRequirementFromJSON(object.counterparty_required)
+        : 0,
+      counterparty_required_effective: isSet(object.counterpartyRequiredEffective)
+        ? globalThis.Boolean(object.counterpartyRequiredEffective)
+        : isSet(object.counterparty_required_effective)
+        ? globalThis.Boolean(object.counterparty_required_effective)
+        : false,
+      default_counterparty: isSet(object.defaultCounterparty)
+        ? CounterpartyRef.fromJSON(object.defaultCounterparty)
+        : isSet(object.default_counterparty)
+        ? CounterpartyRef.fromJSON(object.default_counterparty)
+        : undefined,
+      default_counterparty_effective: isSet(object.defaultCounterpartyEffective)
+        ? CounterpartyRef.fromJSON(object.defaultCounterpartyEffective)
+        : isSet(object.default_counterparty_effective)
+        ? CounterpartyRef.fromJSON(object.default_counterparty_effective)
+        : undefined,
     };
   },
 
@@ -804,6 +989,18 @@ export const Account: MessageFns<Account> = {
     }
     if (message.full_code !== "") {
       obj.fullCode = message.full_code;
+    }
+    if (message.counterparty_required !== 0) {
+      obj.counterpartyRequired = counterpartyRequirementToJSON(message.counterparty_required);
+    }
+    if (message.counterparty_required_effective !== false) {
+      obj.counterpartyRequiredEffective = message.counterparty_required_effective;
+    }
+    if (message.default_counterparty !== undefined) {
+      obj.defaultCounterparty = CounterpartyRef.toJSON(message.default_counterparty);
+    }
+    if (message.default_counterparty_effective !== undefined) {
+      obj.defaultCounterpartyEffective = CounterpartyRef.toJSON(message.default_counterparty_effective);
     }
     return obj;
   },
@@ -893,6 +1090,11 @@ export const ListBatchesRequest: MessageFns<ListBatchesRequest> = {
         ? globalThis.String(object.account_id)
         : "0",
       posted: isSet(object.posted) ? postedFilterFromJSON(object.posted) : 0,
+      counterparty_id: isSet(object.counterpartyId)
+        ? globalThis.String(object.counterpartyId)
+        : isSet(object.counterparty_id)
+        ? globalThis.String(object.counterparty_id)
+        : "0",
     };
   },
 
@@ -909,6 +1111,9 @@ export const ListBatchesRequest: MessageFns<ListBatchesRequest> = {
     }
     if (message.posted !== 0) {
       obj.posted = postedFilterToJSON(message.posted);
+    }
+    if (message.counterparty_id !== "0") {
+      obj.counterpartyId = message.counterparty_id;
     }
     return obj;
   },
@@ -935,6 +1140,7 @@ export const BatchLine: MessageFns<BatchLine> = {
         : "",
       currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
+      counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
     };
   },
 
@@ -957,6 +1163,37 @@ export const BatchLine: MessageFns<BatchLine> = {
     }
     if (message.amount !== "0") {
       obj.amount = message.amount;
+    }
+    if (message.counterparty !== undefined) {
+      obj.counterparty = CounterpartyRef.toJSON(message.counterparty);
+    }
+    return obj;
+  },
+};
+
+export const CounterpartyRef: MessageFns<CounterpartyRef> = {
+  fromJSON(object: any): CounterpartyRef {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      full_code: isSet(object.fullCode)
+        ? globalThis.String(object.fullCode)
+        : isSet(object.full_code)
+        ? globalThis.String(object.full_code)
+        : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+    };
+  },
+
+  toJSON(message: CounterpartyRef): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.full_code !== "") {
+      obj.fullCode = message.full_code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
     }
     return obj;
   },
@@ -1029,6 +1266,11 @@ export const BatchLineInput: MessageFns<BatchLineInput> = {
         ? globalThis.String(object.account_id)
         : "0",
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
+      counterparty_id: isSet(object.counterpartyId)
+        ? globalThis.String(object.counterpartyId)
+        : isSet(object.counterparty_id)
+        ? globalThis.String(object.counterparty_id)
+        : "0",
     };
   },
 
@@ -1039,6 +1281,9 @@ export const BatchLineInput: MessageFns<BatchLineInput> = {
     }
     if (message.amount !== "0") {
       obj.amount = message.amount;
+    }
+    if (message.counterparty_id !== "0") {
+      obj.counterpartyId = message.counterparty_id;
     }
     return obj;
   },
@@ -1129,6 +1374,197 @@ export const DeleteBatchResponse: MessageFns<DeleteBatchResponse> = {
 
   toJSON(_: DeleteBatchResponse): unknown {
     const obj: any = {};
+    return obj;
+  },
+};
+
+export const ListCounterpartiesRequest: MessageFns<ListCounterpartiesRequest> = {
+  fromJSON(_: any): ListCounterpartiesRequest {
+    return {};
+  },
+
+  toJSON(_: ListCounterpartiesRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+};
+
+export const Counterparty: MessageFns<Counterparty> = {
+  fromJSON(object: any): Counterparty {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      level: isSet(object.level) ? globalThis.Number(object.level) : 0,
+      has_children: isSet(object.hasChildren)
+        ? globalThis.Boolean(object.hasChildren)
+        : isSet(object.has_children)
+        ? globalThis.Boolean(object.has_children)
+        : false,
+      parent_id: isSet(object.parentId)
+        ? globalThis.String(object.parentId)
+        : isSet(object.parent_id)
+        ? globalThis.String(object.parent_id)
+        : "0",
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      full_code: isSet(object.fullCode)
+        ? globalThis.String(object.fullCode)
+        : isSet(object.full_code)
+        ? globalThis.String(object.full_code)
+        : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      has_operations: isSet(object.hasOperations)
+        ? globalThis.Boolean(object.hasOperations)
+        : isSet(object.has_operations)
+        ? globalThis.Boolean(object.has_operations)
+        : false,
+    };
+  },
+
+  toJSON(message: Counterparty): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.level !== 0) {
+      obj.level = Math.round(message.level);
+    }
+    if (message.has_children !== false) {
+      obj.hasChildren = message.has_children;
+    }
+    if (message.parent_id !== "0") {
+      obj.parentId = message.parent_id;
+    }
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.full_code !== "") {
+      obj.fullCode = message.full_code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.has_operations !== false) {
+      obj.hasOperations = message.has_operations;
+    }
+    return obj;
+  },
+};
+
+export const ListCounterpartiesResponse: MessageFns<ListCounterpartiesResponse> = {
+  fromJSON(object: any): ListCounterpartiesResponse {
+    return {
+      counterparties: globalThis.Array.isArray(object?.counterparties)
+        ? object.counterparties.map((e: any) => Counterparty.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListCounterpartiesResponse): unknown {
+    const obj: any = {};
+    if (message.counterparties?.length) {
+      obj.counterparties = message.counterparties.map((e) => Counterparty.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const CounterpartyInput: MessageFns<CounterpartyInput> = {
+  fromJSON(object: any): CounterpartyInput {
+    return {
+      parent_id: isSet(object.parentId)
+        ? globalThis.String(object.parentId)
+        : isSet(object.parent_id)
+        ? globalThis.String(object.parent_id)
+        : "0",
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+    };
+  },
+
+  toJSON(message: CounterpartyInput): unknown {
+    const obj: any = {};
+    if (message.parent_id !== "0") {
+      obj.parentId = message.parent_id;
+    }
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    return obj;
+  },
+};
+
+export const UpdateCounterpartyRequest: MessageFns<UpdateCounterpartyRequest> = {
+  fromJSON(object: any): UpdateCounterpartyRequest {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      counterparty: isSet(object.counterparty) ? CounterpartyInput.fromJSON(object.counterparty) : undefined,
+    };
+  },
+
+  toJSON(message: UpdateCounterpartyRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.counterparty !== undefined) {
+      obj.counterparty = CounterpartyInput.toJSON(message.counterparty);
+    }
+    return obj;
+  },
+};
+
+export const CounterpartyResult: MessageFns<CounterpartyResult> = {
+  fromJSON(object: any): CounterpartyResult {
+    return {
+      counterparty: isSet(object.counterparty) ? Counterparty.fromJSON(object.counterparty) : undefined,
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: CounterpartyResult): unknown {
+    const obj: any = {};
+    if (message.counterparty !== undefined) {
+      obj.counterparty = Counterparty.toJSON(message.counterparty);
+    }
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const DeleteCounterpartyRequest: MessageFns<DeleteCounterpartyRequest> = {
+  fromJSON(object: any): DeleteCounterpartyRequest {
+    return { id: isSet(object.id) ? globalThis.String(object.id) : "0" };
+  },
+
+  toJSON(message: DeleteCounterpartyRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    return obj;
+  },
+};
+
+export const DeleteCounterpartyResponse: MessageFns<DeleteCounterpartyResponse> = {
+  fromJSON(object: any): DeleteCounterpartyResponse {
+    return {
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: DeleteCounterpartyResponse): unknown {
+    const obj: any = {};
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
     return obj;
   },
 };
@@ -2071,6 +2507,54 @@ export const BatchServiceDefinition = {
       requestType: BatchIdRequest as typeof BatchIdRequest,
       requestStream: false,
       responseType: DeleteBatchResponse as typeof DeleteBatchResponse,
+      responseStream: false,
+      options: {},
+    },
+  },
+} as const;
+
+/** CounterpartyService - справочник контрагентов открытой БД (таблица counterparty, вложенные множества). */
+export type CounterpartyServiceDefinition = typeof CounterpartyServiceDefinition;
+export const CounterpartyServiceDefinition = {
+  name: "CounterpartyService",
+  fullName: "ledger.CounterpartyService",
+  methods: {
+    /** ListCounterparties возвращает все узлы в порядке обхода дерева (по lft). */
+    listCounterparties: {
+      name: "ListCounterparties",
+      requestType: ListCounterpartiesRequest as typeof ListCounterpartiesRequest,
+      requestStream: false,
+      responseType: ListCounterpartiesResponse as typeof ListCounterpartiesResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * CreateCounterparty добавляет узел последним потомком parent_id (0 - верхний уровень). Нарушения
+     * возвращаются в ответе; при их наличии ничего не сохраняется.
+     */
+    createCounterparty: {
+      name: "CreateCounterparty",
+      requestType: CounterpartyInput as typeof CounterpartyInput,
+      requestStream: false,
+      responseType: CounterpartyResult as typeof CounterpartyResult,
+      responseStream: false,
+      options: {},
+    },
+    /** UpdateCounterparty изменяет код, название и родителя (переподчинение вместе с поддеревом). */
+    updateCounterparty: {
+      name: "UpdateCounterparty",
+      requestType: UpdateCounterpartyRequest as typeof UpdateCounterpartyRequest,
+      requestStream: false,
+      responseType: CounterpartyResult as typeof CounterpartyResult,
+      responseStream: false,
+      options: {},
+    },
+    /** DeleteCounterparty удаляет узел без потомков и без проводок; иначе нарушение в ответе. */
+    deleteCounterparty: {
+      name: "DeleteCounterparty",
+      requestType: DeleteCounterpartyRequest as typeof DeleteCounterpartyRequest,
+      requestStream: false,
+      responseType: DeleteCounterpartyResponse as typeof DeleteCounterpartyResponse,
       responseStream: false,
       options: {},
     },

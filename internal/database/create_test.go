@@ -37,7 +37,13 @@ func countAccounts(chart []ledger.ChartAccount) int {
 // assertNestedSet проверяет инварианты вложенных множеств по таблице ledger_accounts.
 func assertNestedSet(t *testing.T, env *testEnv) {
 	t.Helper()
-	rows, err := env.svc.DB().QueryContext(env.ctx, `SELECT lft, rgt, level, full_code FROM ledger_accounts ORDER BY lft`)
+	assertNestedSetOf(t, env, tableAccounts)
+}
+
+// assertNestedSetOf проверяет инварианты вложенных множеств по таблице table (счета или контрагенты).
+func assertNestedSetOf(t *testing.T, env *testEnv, table string) {
+	t.Helper()
+	rows, err := env.svc.DB().QueryContext(env.ctx, `SELECT lft, rgt, level, full_code FROM `+table+` ORDER BY lft`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +184,7 @@ func TestCreate(t *testing.T) {
 				}
 			}
 			assertNestedSet(t, env)
-			if got := env.queryInt("PRAGMA user_version"); got != 12 {
+			if got := env.queryInt("PRAGMA user_version"); got != 14 {
 				t.Errorf("user_version = %d", got)
 			}
 			if got := env.queryInt("PRAGMA application_id"); got != ApplicationID {

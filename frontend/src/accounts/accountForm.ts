@@ -1,19 +1,24 @@
 import {computed, ref} from 'vue'
-import type {Account, Currency} from '@/api/gen/ledger'
-import {accountService, databaseService} from '@/api/rpc'
+import {type Account, type Counterparty, CounterpartyRequirement, type Currency} from '@/api/gen/ledger'
+import {accountService, counterpartyService, databaseService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {useEnums} from '@/enums/store'
 import {useShell} from '@/shell/store'
+import {counterpartyCode, counterpartyOptions as toCounterpartyOptions, counterpartySuggestions, findCounterparty} from '@/counterparties/options'
+import type {TreeNode} from './tree'
 
-export type AccountFieldName = 'parent' | 'code' | 'name' | 'currency' | 'kind'
+export type AccountFieldName = 'parent' | 'code' | 'name' | 'currency' | 'kind' | 'counterparty' | 'defaultCounterparty'
 
 // Соответствие поля нарушения (backend) полю формы
-const FIELD_MAP: Record<string, AccountFieldName> = {parent_id: 'parent', code: 'code', name: 'name', currency_id: 'currency', kind_id: 'kind'}
+const FIELD_MAP: Record<string, AccountFieldName> = {parent_id: 'parent', code: 'code', name: 'name', currency_id: 'currency', kind_id: 'kind', counterparty_required: 'counterparty', default_counterparty_id: 'defaultCounterparty'}
 
 // id родителя, которого нет ни у одного счета: backend ответит нарушением error.account_parent_unknown
 export const UNKNOWN_PARENT_ID = '-1'
+
+// id контрагента, которого нет: backend ответит нарушением error.account_default_counterparty_unknown
+export const UNKNOWN_COUNTERPARTY_ID = '-1'
 
 export const isTopId = (id: string): boolean => id === '' || id === '0'
 
@@ -21,7 +26,7 @@ export const isTopId = (id: string): boolean => id === '' || id === '0'
 export const limitAccountCode = (text: string): string => text.replaceAll('~', '')
 
 /** id счета и всех его потомков (по parent_id, порядок списка не важен). */
-export function subtreeIds(accounts: readonly Account[], id: string): Set<string> {
+export function subtreeIds(accounts: readonly TreeNode[], id: string): Set<string> {
   const result = new Set<string>([id])
   let grew = true
   while (grew) {
@@ -37,14 +42,14 @@ export function subtreeIds(accounts: readonly Account[], id: string): Set<string
 }
 
 /** Возможные родители: все счета, кроме редактируемого и его потомков (иначе получился бы цикл). */
-export function parentCandidates(accounts: readonly Account[], editedId?: string): Account[] {
+export function parentCandidates<T extends TreeNode>(accounts: readonly T[], editedId?: string): T[] {
   if (!editedId) return [...accounts]
   const excluded = subtreeIds(accounts, editedId)
   return accounts.filter((a) => !excluded.has(a.id))
 }
 
 /** Родитель по умолчанию для нового счета: тот же, что у выбранного (верхний уровень без выбора); меняется в диалоге. */
-export function defaultParentId(selected: Account | undefined): string {
+export function defaultParentId(selected: Pick<TreeNode, 'parent_id'> | undefined): string {
   if (!selected) return '0'
   return isTopId(selected.parent_id) ? '0' : selected.parent_id
 }
@@ -93,6 +98,9 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   const nameValue = ref(edited?.name ?? '')
   const currencyValue = ref(edited?.currency?.id ?? init.currencyId ?? '')
   const kindValue = ref(edited?.kind_id ?? init.kindId ?? '')
+  const counterpartyValue = ref<CounterpartyRequirement>(edited?.counterparty_required ?? CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_UNSPECIFIED)
+  const counterparties = ref<Counterparty[]>([])
+  const defaultCounterpartyValue = ref(edited?.default_counterparty && edited.default_counterparty.id !== '0' ? counterpartyCode(edited.default_counterparty.full_code, shell.codeSeparator.value) : '')
   const currencies = ref<Currency[]>([])
   const busy = ref(false)
 
@@ -115,6 +123,15 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   // Блокировки: правила на стороне backend, здесь только удобство
   const currencyLocked = computed(() => !!edited && (edited.has_operations || edited.is_trading))
   const tradingLocked = computed(() => !!edited?.is_trading)
+  // Значение «Да» для торгового счета недоступно (правило backend; здесь только удобство)
+  const counterpartyYesLocked = tradingLocked
+  // Что даст «Наследовать»: действующее значение родителя (по данным API); у счета верхнего уровня - «Нет»
+  const inheritedCounterparty = computed(() => parent.value?.counterparty_required_effective ?? false)
+  const counterpartyOptions = computed(() => [
+    {value: CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_UNSPECIFIED, label: tr('accounts.counterparty.inherit_now', {value: tr(inheritedCounterparty.value ? 'accounts.counterparty.yes' : 'accounts.counterparty.no')}), disabled: false},
+    {value: CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_YES, label: tr('accounts.counterparty.yes'), disabled: counterpartyYesLocked.value},
+    {value: CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_NO, label: tr('accounts.counterparty.no'), disabled: false},
+  ])
 
   const {clear, editable, errors, generalError, violations} = useViolations(FIELD_MAP, () => language.value)
   const parentField = editable(parentText, 'parent')
@@ -122,12 +139,39 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   const name = editable(nameValue, 'name')
   const currency = editable(currencyValue, 'currency')
   const kindField = editable(kindValue, 'kind')
+  const counterpartyField = editable(counterpartyValue, 'counterparty')
+
+  const defaultCounterpartyField = editable(defaultCounterpartyValue, 'defaultCounterparty')
+  const counterpartyChoices = computed(() => toCounterpartyOptions(counterparties.value, shell.codeSeparator.value))
+  const defaultCounterpartySuggestions = computed(() => counterpartySuggestions(counterpartyChoices.value, defaultCounterpartyValue.value))
+  // Что даст пустое значение: действующий контрагент родителя (по данным API); у счета верхнего уровня - «нет»
+  const defaultCounterpartyHint = computed(() => {
+    if (defaultCounterpartyValue.value.trim() !== '') return undefined
+    const inherited = parent.value?.default_counterparty_effective
+    const value = inherited && inherited.id !== '0'
+      ? `${counterpartyCode(inherited.full_code, shell.codeSeparator.value)} ${inherited.name}`
+      : tr('accounts.default_counterparty.none')
+    return tr('accounts.default_counterparty.inherit_now', {value})
+  })
+  // id контрагента по умолчанию: '0' - не задан; неизвестный текст - UNKNOWN_COUNTERPARTY_ID
+  const defaultCounterpartyId = computed(() => {
+    const text = defaultCounterpartyValue.value.trim()
+    return text === '' ? '0' : (findCounterparty(counterpartyChoices.value, text)?.id ?? UNKNOWN_COUNTERPARTY_ID)
+  })
 
   const currencyOptions = computed(() => currencies.value.map((c) => ({value: c.id, label: c.name})))
 
   async function loadCurrencies(): Promise<void> {
     try {
       currencies.value = (await databaseService.listDatabaseCurrencies({})).currencies
+    } catch (err) {
+      dialogs.showError(err)
+    }
+  }
+
+  async function loadCounterparties(): Promise<void> {
+    try {
+      counterparties.value = (await counterpartyService.listCounterparties({})).counterparties
     } catch (err) {
       dialogs.showError(err)
     }
@@ -144,6 +188,8 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
         name: nameValue.value.trim(),
         currency_id: currencyValue.value.trim(),
         kind_id: kind.value.kindId,
+        counterparty_required: counterpartyValue.value,
+        default_counterparty_id: defaultCounterpartyId.value,
       }
       const result = edited
         ? await accountService.updateAccount({id: edited.id, account: input})
@@ -159,7 +205,7 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   }
 
   return {
-    parent: parentField, code, name, currency, kindField, kind, kindName, kinds, parentOptions, currencyOptions,
-    currencyLocked, tradingLocked, busy, errors, generalError, tr, clear, loadCurrencies, submit,
+    parent: parentField, code, name, currency, kindField, counterpartyField, counterpartyOptions, defaultCounterpartyField, defaultCounterpartySuggestions, defaultCounterpartyHint, counterpartyYesLocked, kind, kindName, kinds, parentOptions, currencyOptions,
+    currencyLocked, tradingLocked, busy, errors, generalError, tr, clear, loadCurrencies, loadCounterparties, submit,
   }
 }

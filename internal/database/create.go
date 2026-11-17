@@ -11,6 +11,12 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
+// seedRows - строки деревьев (план счетов и справочник контрагентов), добавляемые при создании БД.
+type seedRows struct {
+	accounts       []accountRow
+	counterparties []counterpartyRow
+}
+
 // now возвращает текущее время; переопределяется в тестах.
 var now = time.Now
 
@@ -26,15 +32,16 @@ func (s *Service) Create(ctx context.Context, path Path, params CreateParams, op
 		return err
 	}
 	currencies := buildCurrencies(params.Language, params.Currency)
-	chart := ledger.DefaultChart()
+	chart, counterpartyTree := ledger.DefaultChart(), ledger.DefaultCounterparties()
 	if params.TestData {
-		chart = ledger.TestChart(params.Currency.ID)
+		chart, counterpartyTree = ledger.TestChart(params.Currency.ID), ledger.TestCounterparties()
 	}
-	accounts := buildAccounts(chart, params.Language)
+	rows := seedRows{accounts: buildAccounts(chart, params.Language),
+		counterparties: buildCounterparties(counterpartyTree, params.Language)}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tmp, err := buildTemp(ctx, string(path), params, currencies, accounts)
+	tmp, err := buildTemp(ctx, string(path), params, currencies, rows)
 	if err != nil {
 		return err
 	}
@@ -52,14 +59,14 @@ func (s *Service) Create(ctx context.Context, path Path, params CreateParams, op
 // buildTemp строит БД во временном файле в каталоге целевого файла и возвращает его имя.
 // При ошибке временный файл удаляется.
 func buildTemp(ctx context.Context, target string, params CreateParams, currencies []ledger.Currency,
-	accounts []accountRow) (string, error) {
+	rows seedRows) (string, error) {
 	f, err := os.CreateTemp(filepath.Dir(target), filepath.Base(target)+".new-*.tmp")
 	if err != nil {
 		return "", fmt.Errorf("create temporary database file: %w", err)
 	}
 	name := f.Name()
 	if err = f.Close(); err == nil {
-		err = fillTemp(ctx, name, params, currencies, accounts)
+		err = fillTemp(ctx, name, params, currencies, rows)
 	}
 	if err != nil {
 		_ = os.Remove(name)
@@ -71,13 +78,13 @@ func buildTemp(ctx context.Context, target string, params CreateParams, currenci
 
 // fillTemp открывает пустой временный файл, строит в нем БД и закрывает соединение.
 func fillTemp(ctx context.Context, name string, params CreateParams, currencies []ledger.Currency,
-	accounts []accountRow) error {
+	rows seedRows) error {
 	db, err := openSQL(ctx, name)
 	if err != nil {
 		return err
 	}
 	// Временная БД создается в режиме журнала по умолчанию (DELETE): побочных файлов после закрытия нет.
-	err = fillDatabase(ctx, db, params, currencies, accounts)
+	err = fillDatabase(ctx, db, params, currencies, rows)
 	if cerr := db.Close(); err == nil && cerr != nil {
 		err = fmt.Errorf("close new database: %w", cerr)
 	}
@@ -86,7 +93,7 @@ func fillTemp(ctx context.Context, name string, params CreateParams, currencies 
 
 // fillDatabase применяет миграции и добавляет начальные данные.
 func fillDatabase(ctx context.Context, db *sql.DB, params CreateParams, currencies []ledger.Currency,
-	accounts []accountRow) error {
+	rows seedRows) error {
 	p, err := newProvider(db)
 	if err != nil {
 		return err
@@ -94,7 +101,7 @@ func fillDatabase(ctx context.Context, db *sql.DB, params CreateParams, currenci
 	if err = migrate(ctx, db, p); err != nil {
 		return err
 	}
-	if err = seed(ctx, db, params, currencies, accounts); err != nil {
+	if err = seed(ctx, db, params, currencies, rows); err != nil {
 		return err
 	}
 	if params.TestData {
@@ -118,7 +125,7 @@ func replaceFile(tmp, target string) error {
 
 // seed наполняет БД начальными данными в одной транзакции.
 func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []ledger.Currency,
-	accounts []accountRow) (err error) {
+	rows seedRows) (err error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin seeding: %w", err)
@@ -145,7 +152,11 @@ func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []led
 	if err = seedOperations(ctx, tx, params.Language); err != nil {
 		return err
 	}
-	if err = seedAccounts(ctx, tx, accounts, params.Currency.ID); err != nil {
+	// Контрагенты раньше счетов: счета ссылаются на контрагента по умолчанию.
+	if err = seedCounterparties(ctx, tx, rows.counterparties); err != nil {
+		return err
+	}
+	if err = seedAccounts(ctx, tx, rows.accounts, params.Currency.ID); err != nil {
 		return err
 	}
 	if err = tx.Commit(); err != nil {
@@ -171,11 +182,32 @@ func seedAccounts(ctx context.Context, tx *sql.Tx, accounts []accountRow, defaul
 			currency = a.Currency
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, balance, account_kind_id)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
-			a.Lft, a.Rgt, a.Level, string(a.Code), a.FullCode, a.Name, string(currency), string(a.Kind)); err != nil {
+			`INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, balance, account_kind_id,
+			 counterparty_required, default_counterparty_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, (SELECT id FROM counterparty WHERE full_code = ?))`,
+			a.Lft, a.Rgt, a.Level, string(a.Code), a.FullCode, a.Name, string(currency), string(a.Kind),
+			a.CounterpartyRequired.DBValue(), nullIfEmpty(a.DefaultCounterparty)); err != nil {
 			return fmt.Errorf("seed account %q: %w", a.FullCode, err)
 		}
 	}
 	return nil
+}
+
+func seedCounterparties(ctx context.Context, tx *sql.Tx, rows []counterpartyRow) error {
+	for _, c := range rows {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO counterparty (lft, rgt, level, code, full_code, name) VALUES (?, ?, ?, ?, ?, ?)`,
+			c.Lft, c.Rgt, c.Level, string(c.Code), c.FullCode, c.Name); err != nil {
+			return fmt.Errorf("seed counterparty %q: %w", c.FullCode, err)
+		}
+	}
+	return nil
+}
+
+// nullIfEmpty переводит пустую строку в NULL.
+func nullIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }

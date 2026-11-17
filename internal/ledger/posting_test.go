@@ -227,3 +227,49 @@ func TestPostingStateViolations(t *testing.T) {
 }
 
 func ptr(v Violation) *Violation { return &v }
+
+// cpl создает проводку по обычному счету с контрагентом cp и действующим признаком счета required.
+func cpl(acc AccountID, amount Amount, cp CounterpartyID, required bool) PostingLine {
+	l := pl(acc, usdCur, amount)
+	l.Counterparty, l.CounterpartyRequired = cp, required
+	return l
+}
+
+func TestPlanPostingCounterparty(t *testing.T) {
+	tests := []struct {
+		name  string
+		op    OperationID
+		lines []PostingLine
+		want  []vk
+	}{
+		{"required and present", MoneyMove, indexed(cpl(1, 5, 7, true), cpl(2, -5, 0, false)), nil},
+		{"required and missing", MoneyMove, indexed(cpl(1, 5, 0, true), cpl(2, -5, 0, false)),
+			[]vk{{"lines[0].counterparty_id", KeyBatchCounterpartyRequired}}},
+		{"forbidden and present", MoneyMove, indexed(cpl(1, 5, 0, false), cpl(2, -5, 7, false)),
+			[]vk{{"lines[1].counterparty_id", KeyBatchCounterpartyForbidden}}},
+		{"both on different lines", MoneyMove, indexed(cpl(1, 5, 0, true), cpl(2, -5, 7, false)),
+			[]vk{{"lines[0].counterparty_id", KeyBatchCounterpartyRequired}, {"lines[1].counterparty_id", KeyBatchCounterpartyForbidden}}},
+		{"returned together with line violations", MoneyMove, indexed(cpl(1, 5, 0, true), cpl(2, 0, 0, false), cpl(3, -5, 0, false)),
+			[]vk{{"lines[0].counterparty_id", KeyBatchCounterpartyRequired}, {"lines[1].amount", KeyBatchAmountZero}}},
+		{"line without an account is not checked", MoneyMove,
+			indexed(cpl(1, 5, 0, false), cpl(2, -5, 0, false), PostingLine{Account: 0, Amount: 1, Counterparty: 7}),
+			[]vk{{"lines[2].account_id", KeyBatchAccountRequired}}},
+		{"service trading lines are exempt (exchange)", CurrencyExchange, indexed(cpl(1, 5, 0, false),
+			func() PostingLine { l := tl(2, eurCur, 5); l.CounterpartyRequired = true; return l }(),
+			func() PostingLine { l := cpl(3, -5, 0, false); l.Currency = eurCur; return l }()), nil},
+		{"trading line with a counterparty gets only the trading violation", MoneyMove, indexed(cpl(1, 5, 0, false),
+			func() PostingLine { l := tl(2, usdCur, -5); l.Counterparty = 7; return l }()),
+			[]vk{{"lines[1].account_id", KeyBatchTradingAccountForbidden}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, vs, err := PlanPosting(tt.op, dt, tt.lines)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := keysOf(vs); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("violations = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

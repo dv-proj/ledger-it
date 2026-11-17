@@ -75,7 +75,7 @@ func TestMigration8OnEmptyDB(t *testing.T) {
 			t.Errorf("%s must be a STRICT table", table)
 		}
 	}
-	for table, want := range map[string]int64{"ledger_batch": 2, "ledger_trans": 2} {
+	for table, want := range map[string]int64{"ledger_batch": 2, "ledger_trans": 3} {
 		if got := env.queryInt("SELECT count(*) FROM pragma_index_list(?) WHERE origin = 'c'", table); got != want {
 			t.Errorf("%s indexes = %d, want %d", table, got, want)
 		}
@@ -114,8 +114,8 @@ func TestMigration8UpgradeFromVersion7(t *testing.T) {
 	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := env.queryInt("PRAGMA user_version"); got != 12 {
-		t.Errorf("user_version = %d, want 12", got)
+	if got := env.queryInt("PRAGMA user_version"); got != 14 {
+		t.Errorf("user_version = %d, want 14", got)
 	}
 	if got := env.queryStr("SELECT name || '|' || ifnull(trading_currency_id, '<null>') FROM ledger_accounts"); got != "Assets|<null>" {
 		t.Errorf("account after upgrade = %q", got)

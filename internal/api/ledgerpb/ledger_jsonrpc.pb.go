@@ -198,6 +198,54 @@ func RegisterBatchServiceServer(r jsonrpc.Registrar, srv BatchServiceServer) {
 	})
 }
 
+// Имена методов JSON-RPC сервиса CounterpartyService.
+const (
+	CounterpartyServiceListCounterpartiesMethod = "ledger.CounterpartyService.ListCounterparties"
+	CounterpartyServiceCreateCounterpartyMethod = "ledger.CounterpartyService.CreateCounterparty"
+	CounterpartyServiceUpdateCounterpartyMethod = "ledger.CounterpartyService.UpdateCounterparty"
+	CounterpartyServiceDeleteCounterpartyMethod = "ledger.CounterpartyService.DeleteCounterparty"
+)
+
+// CounterpartyServiceServer - серверная часть сервиса CounterpartyService.
+type CounterpartyServiceServer interface {
+	ListCounterparties(ctx context.Context, req *ListCounterpartiesRequest) (*ListCounterpartiesResponse, error)
+	CreateCounterparty(ctx context.Context, req *CounterpartyInput) (*CounterpartyResult, error)
+	UpdateCounterparty(ctx context.Context, req *UpdateCounterpartyRequest) (*CounterpartyResult, error)
+	DeleteCounterparty(ctx context.Context, req *DeleteCounterpartyRequest) (*DeleteCounterpartyResponse, error)
+}
+
+// RegisterCounterpartyServiceServer регистрирует методы сервиса в JSON-RPC сервере.
+func RegisterCounterpartyServiceServer(r jsonrpc.Registrar, srv CounterpartyServiceServer) {
+	r.Register(CounterpartyServiceListCounterpartiesMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListCounterpartiesRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListCounterparties(ctx, req)
+	})
+	r.Register(CounterpartyServiceCreateCounterpartyMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(CounterpartyInput)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.CreateCounterparty(ctx, req)
+	})
+	r.Register(CounterpartyServiceUpdateCounterpartyMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(UpdateCounterpartyRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.UpdateCounterparty(ctx, req)
+	})
+	r.Register(CounterpartyServiceDeleteCounterpartyMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(DeleteCounterpartyRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.DeleteCounterparty(ctx, req)
+	})
+}
+
 // Имена методов JSON-RPC сервиса CurrencyService.
 const (
 	CurrencyServiceListCurrencyRowsMethod = "ledger.CurrencyService.ListCurrencyRows"

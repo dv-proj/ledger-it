@@ -8,6 +8,7 @@ import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {PostedFilter} from '@/api/gen/ledger'
+import {counterpartySuggestions} from '@/counterparties/options'
 import {suggestions} from './accounts'
 import BatchEditDialog from './BatchEditDialog.vue'
 import BatchViolationsDialog from './BatchViolationsDialog.vue'
@@ -17,18 +18,20 @@ const {t} = useI18n()
 const shell = useShell()
 const dialogs = useDialogs()
 const list = useBatchesList()
-const {filter, rows, selectedKey, selected, violationsView, dateFromInvalid, dateToInvalid, accountInvalid} = list
+const {filter, rows, selectedKey, selected, violationsView, dateFromInvalid, dateToInvalid, accountInvalid, counterpartyInvalid} = list
 
 // Редактор открыт: null - закрыт, {batch: undefined} - новая операция; savedId - операция, сохраненная в редакторе
 const editor = ref<{ batch?: Batch; savedId?: string } | null>(null)
 const dateHint = computed(() => t('rates.filter.date_invalid', {format: shell.dateFormat.value}))
 const accountOptions = computed(() => suggestions(list.options.value, filter.account))
+const counterpartyFilterOptions = computed(() => counterpartySuggestions(list.counterpartyOpts.value, filter.counterparty))
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
   {key: 'date_time', defaultWidth: 200, minWidth: 40},
   {key: 'operation', defaultWidth: 320, minWidth: 40},
   {key: 'notes', defaultWidth: 240, minWidth: 40},
+  {key: 'counterparty', defaultWidth: 220, minWidth: 40},
   {key: 'debit', defaultWidth: 160, minWidth: 40},
   {key: 'credit', defaultWidth: 160, minWidth: 40},
   {key: 'posted', defaultWidth: 90, minWidth: 40},
@@ -56,7 +59,7 @@ const isTextField = (el: EventTarget | null): boolean => el instanceof HTMLEleme
 
 // Горячие клавиши работают, пока вкладка показана и поверх нет диалогов
 const dialogOpen = (): boolean =>
-  !!editor.value || !!violationsView.value || dialogs.ratesOpen.value || dialogs.currenciesOpen.value || dialogs.settingsOpen.value ||
+  !!editor.value || !!violationsView.value || dialogs.ratesOpen.value || dialogs.currenciesOpen.value || dialogs.counterpartiesOpen.value || dialogs.settingsOpen.value ||
   dialogs.createDbOpen.value || dialogs.aboutOpen.value || !!dialogs.message.value || !!dialogs.confirm.value
 
 async function removeSelected(): Promise<void> {
@@ -129,7 +132,7 @@ watch(selectedKey, () =>
 )
 
 // Курсы и валюты влияют на проведение и символы: после закрытия их окон данные перечитываются
-for (const open of [dialogs.ratesOpen, dialogs.currenciesOpen]) {
+for (const open of [dialogs.ratesOpen, dialogs.currenciesOpen, dialogs.counterpartiesOpen]) {
   watch(open, (isOpen) => {
     if (!isOpen) void list.refresh()
   })
@@ -159,6 +162,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         <span>{{ t('batches.filter.account') }}</span>
         <ComboBox v-model="filter.account" :options="accountOptions" :invalid="accountInvalid"/>
       </label>
+      <label class="counterparty">
+        <span>{{ t('batches.filter.counterparty') }}</span>
+        <ComboBox v-model="filter.counterparty" :options="counterpartyFilterOptions" :invalid="counterpartyInvalid" data-test="counterparty-filter"/>
+      </label>
       <label class="posted">
         <span>{{ t('batches.filter.posted') }}</span>
         <select v-model.number="filter.posted" data-test="posted-filter">
@@ -170,6 +177,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     </div>
     <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>
     <p v-else-if="accountInvalid" class="filter-error" role="alert">{{ t('batches.filter.account_invalid') }}</p>
+
+    <p v-if="counterpartyInvalid" class="filter-error" role="alert">{{ t('batches.filter.counterparty_invalid') }}</p>
 
     <div class="bar">
       <button type="button" class="btn" :title="`${t('batches.button.new')} (Insert)`" @click="openNew">{{ t('batches.button.new') }} (Insert)</button>
@@ -190,6 +199,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <th class="resizable">{{ t('batches.column.date_time') }}<span class="col-resizer" v-bind="resizerProps('date_time')"/></th>
           <th class="resizable">{{ t('batches.column.operation') }}<span class="col-resizer" v-bind="resizerProps('operation')"/></th>
           <th class="resizable">{{ t('batches.column.notes') }}<span class="col-resizer" v-bind="resizerProps('notes')"/></th>
+          <th class="resizable">{{ t('batches.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
           <th class="resizable num">{{ t('batches.column.debit') }}<span class="col-resizer" v-bind="resizerProps('debit')"/></th>
           <th class="resizable num">{{ t('batches.column.credit') }}<span class="col-resizer" v-bind="resizerProps('credit')"/></th>
           <th class="resizable">{{ t('batches.column.posted') }}<span class="col-resizer" v-bind="resizerProps('posted')"/></th>
@@ -209,6 +219,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             </td>
             <td>{{ row.operation }}</td>
             <td>{{ row.notes }}</td>
+            <td/>
             <td class="num">{{ row.debit }}</td>
             <td class="num">{{ row.credit }}</td>
             <td class="posted"><span v-if="row.posted" :title="t('batches.posted')">✓</span></td>
@@ -218,19 +229,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             <td/>
             <td><span :style="{paddingLeft: `${INDENT_PX}px`}">{{ row.account }}</span></td>
             <td>{{ row.currency }}</td>
+            <td>{{ row.counterparty }}</td>
             <td class="num">{{ row.debit }}</td>
             <td class="num">{{ row.credit }}</td>
             <td/>
           </tr>
         </template>
         <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
-          <td colspan="6">{{ t('batches.empty') }}</td>
+          <td colspan="7">{{ t('batches.empty') }}</td>
         </tr>
         </tbody>
       </table>
     </div>
 
-    <BatchEditDialog v-if="editor" :batch="editor.batch" :accounts="list.accounts.value" @close="closeEditor" @saved="onEditorSaved"/>
+    <BatchEditDialog v-if="editor" :batch="editor.batch" :accounts="list.accounts.value" :counterparties="list.counterparties.value" @close="closeEditor" @saved="onEditorSaved"/>
     <BatchViolationsDialog v-if="violationsView" :title="violationsView.title" :lines="violationsView.lines" :rate-conflict="violationsView.rateConflict"
                            can-edit @close="list.closeViolations()" @open-rates="onViolationsRates" @edit="onViolationsEdit"/>
   </div>
@@ -241,6 +253,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 .filter { display: flex; flex-wrap: wrap; gap: 12px; }
 .filter label { display: flex; flex-direction: column; gap: 2px; }
 .filter .account { min-width: 280px; }
+.filter .counterparty { min-width: 240px; }
 .filter input.invalid { border-color: var(--danger); }
 .filter-error { margin: 0; font-size: 12px; color: var(--danger); }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; }

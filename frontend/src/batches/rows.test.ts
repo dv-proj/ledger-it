@@ -8,9 +8,9 @@ const fmt = {decimalSeparator: ',', codeSeparator: ':', dateTime: (s: string) =>
 const batch = (id: string, over: Partial<Batch> = {}): Batch => ({
   id, date_time: '2026010100000' + id, notes: 'n' + id, operation: {id: 'money_move', label: 'Move'}, posted: false,
   lines: [
-    {id: '1', account_id: '5', account_full_code: '1~2', account_name: 'Cash', currency: usd, amount: '1050'},
-    {id: '2', account_id: '6', account_full_code: '3', account_name: 'Bank', currency: usd, amount: '-1050'},
-    {id: '3', account_id: '0', account_full_code: '', account_name: '', currency: undefined, amount: '0'},
+    {id: '1', account_id: '5', account_full_code: '1~2', account_name: 'Cash', currency: usd, amount: '1050', counterparty: undefined},
+    {id: '2', account_id: '6', account_full_code: '3', account_name: 'Bank', currency: usd, amount: '-1050', counterparty: undefined},
+    {id: '3', account_id: '0', account_full_code: '', account_name: '', currency: undefined, amount: '0', counterparty: undefined},
   ], ...over,
 })
 
@@ -28,8 +28,8 @@ describe('batchRows', () => {
 
   it('hides lines of collapsed operations and lists totals per currency', () => {
     const multi = batch('1', {lines: [
-      {id: '1', account_id: '5', account_full_code: '1', account_name: 'A', currency: usd, amount: '100'},
-      {id: '2', account_id: '6', account_full_code: '2', account_name: 'B', currency: uzs, amount: '7'},
+      {id: '1', account_id: '5', account_full_code: '1', account_name: 'A', currency: usd, amount: '100', counterparty: undefined},
+      {id: '2', account_id: '6', account_full_code: '2', account_name: 'B', currency: uzs, amount: '7', counterparty: undefined},
     ]})
     const rows = batchRows([multi], new Set(['1']), fmt)
     expect(rows).toHaveLength(1)

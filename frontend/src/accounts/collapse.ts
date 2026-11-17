@@ -1,17 +1,24 @@
-import {ref, watch} from 'vue'
+import {type Ref, ref, watch} from 'vue'
 import {useShell} from '@/shell/store'
 
-// Свернутые счета (по id): живут до закрытия приложения, переживают перезагрузку данных
-const collapsed = ref<ReadonlySet<string>>(new Set())
+/**
+ * Состояние свертывания дерева (по id узлов): живет до закрытия приложения, переживает перезагрузку данных.
+ * Каждое дерево (счета, контрагенты) создает свой экземпляр.
+ */
+export function createCollapse() {
+  const collapsed = ref<ReadonlySet<string>>(new Set())
 
-function reset(): void {
-  collapsed.value = new Set()
+  function reset(): void {
+    collapsed.value = new Set()
+  }
+
+  // Закрытие БД или открытие другой БД сбрасывает состояние (по умолчанию всё развернуто)
+  watch(useShell().dbPath, reset)
+
+  return () => collapseApi(collapsed, reset)
 }
 
-// Закрытие БД или открытие другой БД сбрасывает состояние (по умолчанию всё развернуто)
-watch(useShell().dbPath, reset)
-
-export function useCollapse() {
+function collapseApi(collapsed: Ref<ReadonlySet<string>>, reset: () => void) {
   const set = (id: string, value: boolean): void => {
     if (collapsed.value.has(id) === value) return
     const next = new Set(collapsed.value)
@@ -27,3 +34,6 @@ export function useCollapse() {
     reset,
   }
 }
+
+// Свернутые счета
+export const useCollapse = createCollapse()

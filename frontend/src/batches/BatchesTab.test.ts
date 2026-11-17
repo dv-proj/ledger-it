@@ -2,18 +2,19 @@ import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {useEnums} from '@/enums/store'
 import {PostedFilter} from '@/api/gen/ledger'
-import {accountService, batchService, databaseService} from '@/api/rpc'
+import {accountService, batchService, counterpartyService, databaseService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import BatchesTab from './BatchesTab.vue'
 import {BATCH_FILTER_DEBOUNCE_MS, resetBatchFilter} from './batchesList'
 import {useBatchCollapse} from './collapse'
-import {accounts, batch, settings} from './testData'
+import {accounts, batch, counterparties, line, settings} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   accountService: {listKinds: vi.fn(), listAccounts: vi.fn()},
+  counterpartyService: {listCounterparties: vi.fn()},
   databaseService: {getSettings: vi.fn()},
   batchService: {listBatches: vi.fn(), postBatch: vi.fn(), unpostBatch: vi.fn(), deleteBatch: vi.fn(), listOperations: vi.fn(), saveBatch: vi.fn()},
 }))
@@ -55,23 +56,25 @@ describe('BatchesTab', () => {
     dialogs.closeCurrencies()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts})
+    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
     vi.mocked(batchService.listBatches).mockResolvedValue({batches: [batch('1'), posted]})
     await useShell().refreshSettings()
   })
 
   it('renders operations with nested lines in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Date and time', 'Operation / account', 'Notes / currency', 'Debit', 'Credit', 'Posted'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Date and time', 'Operation / account', 'Notes / currency', 'Counterparty', 'Debit', 'Credit', 'Posted'])
     const rows = w.findAll('tbody tr')
     expect(rows).toHaveLength(6)
     expect(rows[0]!.classes()).toContain('batch')
     expect(rows[0]!.findAll('td')[0]!.text()).toMatch(/^▾\s*05\.11\.2026 \d{2}:\d{2}$/)
-    expect(rows[0]!.findAll('td').slice(1, 5).map((c) => c.text())).toEqual(['Money movement', 'note1', '10,50 $', '10,50 $'])
-    expect(rows[1]!.findAll('td').map((c) => c.text())).toEqual(['', '10:01 n2', 'USD', '10,50 $', '', ''])
-    expect(rows[2]!.findAll('td').map((c) => c.text())).toEqual(['', '20 n4', 'USD', '', '10,50 $', ''])
-    expect(rows[3]!.findAll('td')[5]!.text()).toBe('✓')
+    expect(rows[0]!.findAll('td').slice(1, 6).map((c) => c.text())).toEqual(['Money movement', 'note1', '', '10,50 $', '10,50 $'])
+    expect(rows[1]!.findAll('td').map((c) => c.text())).toEqual(['', '10:01 n2', 'USD', '', '10,50 $', '', ''])
+    expect(rows[2]!.findAll('td').map((c) => c.text())).toEqual(['', '20 n4', 'USD', '', '', '10,50 $', ''])
+    expect(rows[3]!.findAll('td')[6]!.text()).toBe('✓')
     const req = vi.mocked(batchService.listBatches).mock.calls[0]![0]
     expect(req.account_id).toBe('0')
+    expect(req.counterparty_id).toBe('0')
     expect(req.date_from).toMatch(/^\d{14}$/)
     expect(req.date_to).toMatch(/^\d{14}$/)
     expect(Number(req.date_to)).toBeGreaterThan(Number(req.date_from))
@@ -86,6 +89,33 @@ describe('BatchesTab', () => {
     await flushPromises()
     expect(batchService.listBatches).toHaveBeenCalledTimes(1)
     expect(vi.mocked(batchService.listBatches).mock.calls[0]![0].account_id).toBe('2')
+  })
+
+  it('shows the counterparty of a line next to its currency', async () => {
+    vi.mocked(batchService.listBatches).mockResolvedValue({batches: [batch('1', {lines: [
+      {...line('1', '2', '10~01', '1050'), counterparty: {id: '2', full_code: 'A:1', name: 'Alpha one'}},
+      line('2', '4', '20', '-1050'),
+    ]})]})
+    const w = await mountTab()
+    const rows = w.findAll('tbody tr')
+    expect(rows[1]!.findAll('td')[3]!.text()).toBe('A:1 Alpha one')
+    expect(rows[2]!.findAll('td')[3]!.text()).toBe('')
+  })
+
+  it('requests the counterparty filter by its id and rejects an unknown one', async () => {
+    const w = await mountTab()
+    vi.mocked(batchService.listBatches).mockClear()
+    const input = w.find('[data-test=counterparty-filter] input')
+    await input.setValue('a:1')
+    await wait(BATCH_FILTER_DEBOUNCE_MS + 60)
+    await flushPromises()
+    expect(batchService.listBatches).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(batchService.listBatches).mock.calls[0]![0].counterparty_id).toBe('2')
+    vi.mocked(batchService.listBatches).mockClear()
+    await input.setValue('nope')
+    await wait(BATCH_FILTER_DEBOUNCE_MS + 60)
+    expect(batchService.listBatches).not.toHaveBeenCalled()
+    expect(w.find('.filter-error').text()).toBe('Choose a counterparty from the list.')
   })
 
   it('requests the posted filter from the backend and resets it on DB change', async () => {

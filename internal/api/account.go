@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/dv-proj/ledger-it/internal/api/ledgerpb"
 	"github.com/dv-proj/ledger-it/internal/ledger"
@@ -60,7 +61,11 @@ func (s *AccountService) ListKinds(ctx context.Context,
 
 // CreateAccount добавляет счет; при нарушениях возвращает их, ничего не сохраняя.
 func (s *AccountService) CreateAccount(ctx context.Context, req *ledgerpb.AccountInput) (*ledgerpb.AccountResult, error) {
-	acc, vs, err := s.shell.CreateAccount(ctx, accountInput(req))
+	in, err := accountInput(req)
+	if err != nil {
+		return nil, err
+	}
+	acc, vs, err := s.shell.CreateAccount(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +77,11 @@ func (s *AccountService) UpdateAccount(ctx context.Context, req *ledgerpb.Update
 	if req.GetAccount() == nil {
 		return nil, invalidParams("account is required")
 	}
-	acc, vs, err := s.shell.UpdateAccount(ctx, ledger.AccountID(req.GetId()), accountInput(req.GetAccount()))
+	in, err := accountInput(req.GetAccount())
+	if err != nil {
+		return nil, err
+	}
+	acc, vs, err := s.shell.UpdateAccount(ctx, ledger.AccountID(req.GetId()), in)
 	if err != nil {
 		return nil, err
 	}
@@ -89,10 +98,39 @@ func (s *AccountService) DeleteAccount(ctx context.Context,
 	return &ledgerpb.DeleteAccountResponse{Violations: validationResult(vs).Violations}, nil
 }
 
-// accountInput переводит запрос в доменные типы.
-func accountInput(req *ledgerpb.AccountInput) ledger.AccountInput {
+// accountInput переводит запрос в доменные типы; неизвестное значение признака контрагента - неверные параметры.
+func accountInput(req *ledgerpb.AccountInput) (ledger.AccountInput, error) {
+	required, ok := requirementFromProto(req.GetCounterpartyRequired())
+	if !ok {
+		return ledger.AccountInput{}, invalidParams(fmt.Sprintf("unknown counterparty_required %d", req.GetCounterpartyRequired()))
+	}
 	return ledger.AccountInput{Parent: ledger.AccountID(req.GetParentId()), Code: ledger.AccountCode(req.GetCode()),
-		Name: req.GetName(), Currency: ledger.CurrencyID(req.GetCurrencyId()), Kind: ledger.KindID(req.GetKindId())}
+		Name: req.GetName(), Currency: ledger.CurrencyID(req.GetCurrencyId()), Kind: ledger.KindID(req.GetKindId()),
+		CounterpartyRequired: required, DefaultCounterparty: ledger.CounterpartyID(req.GetDefaultCounterpartyId())}, nil
+}
+
+// requirementFromProto переводит признак контрагента из API в доменный; ok == false для неизвестного значения.
+func requirementFromProto(r ledgerpb.CounterpartyRequirement) (req ledger.CounterpartyRequirement, ok bool) {
+	switch r {
+	case ledgerpb.CounterpartyRequirement_COUNTERPARTY_REQUIREMENT_UNSPECIFIED:
+		return ledger.RequirementInherit, true
+	case ledgerpb.CounterpartyRequirement_COUNTERPARTY_REQUIREMENT_YES:
+		return ledger.RequirementYes, true
+	case ledgerpb.CounterpartyRequirement_COUNTERPARTY_REQUIREMENT_NO:
+		return ledger.RequirementNo, true
+	}
+	return ledger.RequirementInherit, false
+}
+
+// requirementToProto переводит признак контрагента в сообщение API.
+func requirementToProto(r ledger.CounterpartyRequirement) ledgerpb.CounterpartyRequirement {
+	switch r {
+	case ledger.RequirementYes:
+		return ledgerpb.CounterpartyRequirement_COUNTERPARTY_REQUIREMENT_YES
+	case ledger.RequirementNo:
+		return ledgerpb.CounterpartyRequirement_COUNTERPARTY_REQUIREMENT_NO
+	}
+	return ledgerpb.CounterpartyRequirement_COUNTERPARTY_REQUIREMENT_UNSPECIFIED
 }
 
 // accountResult строит ответ: счет при успехе, иначе нарушения.
@@ -125,5 +163,10 @@ func accountToProto(a ledger.Account) *ledgerpb.Account {
 		HasOperations: a.HasOperations,
 		IsTrading:     a.IsTrading,
 		FullCode:      a.FullCode,
+
+		CounterpartyRequired:          requirementToProto(a.CounterpartyRequired),
+		CounterpartyRequiredEffective: a.CounterpartyRequiredEffective,
+		DefaultCounterparty:           counterpartyRefToProto(a.DefaultCounterparty),
+		DefaultCounterpartyEffective:  counterpartyRefToProto(a.DefaultCounterpartyEffective),
 	}
 }

@@ -155,7 +155,7 @@ func TestOpenNewerVersion(t *testing.T) {
 	if verr.DBVersion != newer || verr.AppVersion != newer-3 {
 		t.Errorf("versions = %+v", verr)
 	}
-	if want := "database schema version 15 is newer than supported version 12: update the application"; verr.Error() != want {
+	if want := "database schema version 17 is newer than supported version 14: update the application"; verr.Error() != want {
 		t.Errorf("message = %q", verr.Error())
 	}
 	if !bytes.Equal(before, readFile(t, string(path))) {
@@ -186,7 +186,7 @@ func TestOpenUpgradesOlderVersion(t *testing.T) {
 			t.Errorf("table %s is missing after the upgrade", table)
 		}
 	}
-	if got := env.queryInt("PRAGMA user_version"); got != 12 {
+	if got := env.queryInt("PRAGMA user_version"); got != 14 {
 		t.Errorf("user_version = %d", got)
 	}
 }
@@ -200,7 +200,7 @@ func TestOpenEmptyFileBecomesDatabase(t *testing.T) {
 	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if env.queryInt("PRAGMA application_id") != ApplicationID || env.queryInt("PRAGMA user_version") != 12 {
+	if env.queryInt("PRAGMA application_id") != ApplicationID || env.queryInt("PRAGMA user_version") != 14 {
 		t.Error("the empty file was not initialised")
 	}
 }
@@ -219,7 +219,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	if err = migrate(env.ctx, db, p); err != nil {
 		t.Fatal(err)
 	}
-	if got := queryInt(t, db, "PRAGMA user_version"); got != 12 {
+	if got := queryInt(t, db, "PRAGMA user_version"); got != 14 {
 		t.Errorf("user_version = %d", got)
 	}
 	if got := queryInt(t, db, "PRAGMA application_id"); got != ApplicationID {
@@ -227,9 +227,9 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	}
 	strict := queryInt(t, db, "SELECT count(*) FROM pragma_table_list WHERE schema = 'main' AND strict = 1 "+
 		"AND name IN ('currency', 'settings', 'account_kind', 'ledger_accounts', 'exchange_rates', "+
-		"'ledger_operation', 'ledger_batch', 'ledger_trans')")
-	if strict != 8 {
-		t.Errorf("strict tables = %d, want 8", strict)
+		"'ledger_operation', 'ledger_batch', 'ledger_trans', 'counterparty')")
+	if strict != 9 {
+		t.Errorf("strict tables = %d, want 9", strict)
 	}
 	if _, err = p.DownTo(env.ctx, 0); err != nil {
 		t.Fatal(err)
@@ -258,8 +258,8 @@ func TestMigrationKindInvertSign(t *testing.T) {
 	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := env.queryInt("PRAGMA user_version"); got != 12 {
-		t.Errorf("user_version = %d, want 12", got)
+	if got := env.queryInt("PRAGMA user_version"); got != 14 {
+		t.Errorf("user_version = %d, want 14", got)
 	}
 	want := "assets=0,liabilities=1,equity=1,income=1,expenses=0,trading=0,custom=0"
 	got := env.queryStr(`SELECT group_concat(id || '=' || invert_sign) FROM

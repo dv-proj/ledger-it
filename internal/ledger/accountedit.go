@@ -40,6 +40,10 @@ type AccountInput struct {
 	Currency CurrencyID
 	// Kind - вид счета: нужен у счета верхнего уровня; у потомка пусто или равен виду родителя.
 	Kind KindID
+	// CounterpartyRequired - признак "вести по контрагентам"; у торгового счета значение "да" недопустимо.
+	CounterpartyRequired CounterpartyRequirement
+	// DefaultCounterparty - контрагент по умолчанию; 0 - не задан. Наследуется от ближайшего предка с заданным значением.
+	DefaultCounterparty CounterpartyID
 }
 
 // AccountInputViolations проверяет значения счета, не требующие БД: сегмент кода и название.
@@ -68,7 +72,7 @@ func AccountNameRequired() Violation {
 // AccountCodeDuplicate создает нарушение "полный код уже занят другим счетом". Field - поле, изменение
 // которого привело к конфликту (код или родитель).
 func AccountCodeDuplicate(field, fullCode string) Violation {
-	return Violation{Field: field, Key: KeyAccountCodeDuplicate, Params: map[string]string{"full_code": fullCode},
+	return Violation{Field: field, Key: KeyAccountCodeDuplicate, Params: map[string]string{ParamFullCode: fullCode},
 		Message: fmt.Sprintf("account with full code %q already exists", fullCode)}
 }
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue'
-import type {Account, Batch} from '@/api/gen/ledger'
+import type {Account, Batch, Counterparty} from '@/api/gen/ledger'
 import AmountInput from '@/components/AmountInput.vue'
 import ComboBox from '@/components/ComboBox.vue'
 import DateTimeInput from '@/components/DateTimeInput.vue'
@@ -13,14 +13,14 @@ import {useBatchForm} from './batchForm'
 import type {ExchangeSide} from './exchange'
 
 // Редактор операции: создание (batch не задан), изменение непроведенной или просмотр проведенной
-const props = defineProps<{ batch?: Batch; accounts: readonly Account[] }>()
+const props = withDefaults(defineProps<{ batch?: Batch; accounts: readonly Account[]; counterparties?: readonly Counterparty[] }>(), {batch: undefined, counterparties: () => []})
 // saved - id операции после сохранения/проведения/снятия (по нему список выбирает строку)
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const {t} = useI18n()
 const shell = useShell()
 const dialogs = useDialogs()
-const form = useBatchForm(props.batch, () => props.accounts)
+const form = useBatchForm(props.batch, () => props.accounts, () => props.counterparties)
 const {lines, posted, busy, totals, generalErrors, rateConflict, exchangeMode, service} = form
 
 const title = computed(() => (posted.value ? t('dialog.batch_edit.title_view') : props.batch ? t('dialog.batch_edit.title_edit') : t('dialog.batch_edit.title_new')))
@@ -30,6 +30,7 @@ const columns = [
   {key: 'account', defaultWidth: 170, minWidth: 80},
   {key: 'name', defaultWidth: 240, minWidth: 40},
   {key: 'currency', defaultWidth: 80, minWidth: 40},
+  {key: 'counterparty', defaultWidth: 200, minWidth: 80},
   {key: 'debit', defaultWidth: 130, minWidth: 60},
   {key: 'credit', defaultWidth: 130, minWidth: 60},
 ]
@@ -107,6 +108,7 @@ function onKeydown(e: KeyboardEvent): void {
           <template v-if="posted">
             <span class="side-account">{{ row.side.account }}</span>
             <span class="side-name">{{ sideName(row.side) }}</span>
+            <span class="side-counterparty">{{ row.side.counterparty }}</span>
             <span class="side-amount num">{{ row.side.amount }}</span>
             <span class="side-currency">{{ currencyOf(row.side) }}</span>
           </template>
@@ -118,6 +120,13 @@ function onKeydown(e: KeyboardEvent): void {
               <p v-if="form.rowError(row.side, 'account')" class="cell-error" role="alert">{{ form.rowError(row.side, 'account') }}</p>
             </div>
             <span class="side-name">{{ sideName(row.side) }}</span>
+            <div class="side-counterparty">
+              <ComboBox :model-value="row.side.counterparty" :options="form.counterpartyChoices(row.side)" :disabled="!form.counterpartyEnabled(row.side)"
+                        :placeholder="form.counterpartyHint(row.side)" :invalid="!!form.rowError(row.side, 'counterparty')"
+                        :aria-label="`${row.label}: ${t('batches.grid.counterparty')}`" :title="form.rowError(row.side, 'counterparty') || form.counterpartyHint(row.side) || undefined"
+                        @update:model-value="form.setSideCounterparty(row.side, $event)"/>
+              <p v-if="form.rowError(row.side, 'counterparty')" class="cell-error" role="alert">{{ form.rowError(row.side, 'counterparty') }}</p>
+            </div>
             <div class="side-amount">
               <AmountInput :model-value="row.side.amount" :digits="form.digitsOf(row.side)" :separator="shell.decimalSeparator.value"
                            :invalid="!!form.rowError(row.side, 'amount')" :aria-label="`${row.label}: ${t('batches.exchange.amount')}`"
@@ -141,6 +150,7 @@ function onKeydown(e: KeyboardEvent): void {
             <th class="resizable">{{ t('batches.grid.account') }}<span class="col-resizer" v-bind="resizerProps('account')"/></th>
             <th class="resizable">{{ t('batches.grid.account_name') }}<span class="col-resizer" v-bind="resizerProps('name')"/></th>
             <th class="resizable">{{ t('batches.grid.currency') }}<span class="col-resizer" v-bind="resizerProps('currency')"/></th>
+            <th class="resizable">{{ t('batches.grid.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
             <th class="resizable num">{{ t('batches.grid.debit') }}<span class="col-resizer" v-bind="resizerProps('debit')"/></th>
             <th class="resizable num">{{ t('batches.grid.credit') }}<span class="col-resizer" v-bind="resizerProps('credit')"/></th>
             <th class="del"/>
@@ -152,6 +162,7 @@ function onKeydown(e: KeyboardEvent): void {
               <td>{{ line.account }}</td>
               <td class="name">{{ nameOf(line) }}</td>
               <td>{{ currencyOf(line) }}</td>
+              <td class="name">{{ line.counterparty }}</td>
               <td class="num">{{ line.debit }}</td>
               <td class="num">{{ line.credit }}</td>
               <td/>
@@ -164,6 +175,13 @@ function onKeydown(e: KeyboardEvent): void {
               </td>
               <td class="name">{{ nameOf(line) }}</td>
               <td>{{ currencyOf(line) }}</td>
+              <td>
+                <ComboBox :model-value="line.counterparty" :options="form.counterpartyChoices(line)" :disabled="!form.counterpartyEnabled(line)"
+                          :placeholder="form.counterpartyHint(line)" :invalid="!!form.rowError(line, 'counterparty')" :aria-label="t('batches.grid.counterparty')"
+                          :title="form.rowError(line, 'counterparty') || form.counterpartyHint(line) || undefined"
+                          @update:model-value="form.setCounterparty(line, $event)"/>
+                <p v-if="form.rowError(line, 'counterparty')" class="cell-error" role="alert">{{ form.rowError(line, 'counterparty') }}</p>
+              </td>
               <td>
                 <AmountInput :model-value="line.debit" :digits="form.digitsOf(line)" :separator="shell.decimalSeparator.value"
                              :invalid="!!form.rowError(line, 'amount')" :aria-label="t('batches.grid.debit')"
@@ -242,10 +260,10 @@ function onKeydown(e: KeyboardEvent): void {
 
 <style scoped>
 .exchange { display: flex; flex-direction: column; gap: 6px; }
-.side { display: grid; grid-template-columns: 90px minmax(140px, 1fr) minmax(100px, 1fr) 150px 60px; gap: 8px; align-items: start; }
+.side { display: grid; grid-template-columns: 90px minmax(140px, 1fr) minmax(140px, 1fr) minmax(100px, 1fr) 150px 60px; gap: 8px; align-items: start; }
 .side-label { padding-top: 4px; font-weight: 600; }
-.side-name, .side-currency { padding-top: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.side-account, .side-amount { min-width: 0; }
+.side-name, .side-currency, .side-counterparty:not(div) { padding-top: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.side-account, .side-amount, .side-counterparty { min-width: 0; }
 .side-amount :deep(input) { width: 100%; box-sizing: border-box; }
 .rate-preview { margin: 0; font-variant-numeric: tabular-nums; }
 .hint { margin: 0; font-size: 12px; color: var(--text-disabled); }

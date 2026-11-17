@@ -43,6 +43,11 @@ type batchLineJSON struct {
 	AccountName     string        `json:"account_name"`
 	Currency        *currencyJSON `json:"currency"`
 	Amount          int64         `json:"amount,string"`
+	Counterparty    *struct {
+		ID       int64  `json:"id,string"`
+		FullCode string `json:"full_code"`
+		Name     string `json:"name"`
+	} `json:"counterparty"`
 }
 
 type batchJSON struct {

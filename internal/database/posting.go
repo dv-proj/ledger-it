@@ -92,7 +92,8 @@ func readBatchHeader(ctx context.Context, q queryer, id ledger.BatchID) (batchHe
 // readPostingLines читает проводки операции по id со сведениями о счетах; Index - номер в этом порядке.
 func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]ledger.PostingLine, error) {
 	rows, err := q.QueryContext(ctx, `SELECT t.ledger_account_id, t.amount, a.full_code,
-	        a.trading_currency_id IS NOT NULL, c.id, c.symbol, c.name, c.denom
+	        a.trading_currency_id IS NOT NULL, c.id, c.symbol, c.name, c.denom, t.counterparty_id,
+	        `+effectiveCounterpartyRequired+`
 	FROM ledger_trans t
 	LEFT JOIN ledger_accounts a ON a.id = t.ledger_account_id
 	LEFT JOIN currency c ON c.id = a.currency_id
@@ -106,17 +107,18 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 	for rows.Next() {
 		var (
 			l                                ledger.PostingLine
-			account, denom                   sql.NullInt64
+			account, denom, counterparty     sql.NullInt64
 			fullCode, curID, symbol, curName sql.NullString
 			trading                          sql.NullBool
 		)
 		if err = rows.Scan(&account, &l.Amount, &fullCode, &trading, &curID, &symbol, &curName,
-			&denom); err != nil {
+			&denom, &counterparty, &l.CounterpartyRequired); err != nil {
 			return nil, fmt.Errorf("scan batch line: %w", err)
 		}
 		l.Index = len(res)
 		l.Account, l.FullCode = ledger.AccountID(account.Int64), fullCode.String
 		l.Trading = trading.Bool
+		l.Counterparty = ledger.CounterpartyID(counterparty.Int64)
 		l.Currency = ledger.Currency{ID: ledger.CurrencyID(curID.String), Symbol: symbol.String, Name: curName.String,
 			Denom: ledger.Denom(denom.Int64)}
 		res = append(res, l)
@@ -128,7 +130,8 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 }
 
 // PostBatch проводит сохраненную операцию в одной транзакции: проверяет проводки по правилам ее типа
-// (ledger.PlanPosting); при обмене валюты удаляет прежние проводки операции по торговым счетам (они
+// (ledger.PlanPosting; для обычных строк - и контрагента по действующему признаку счета);
+// при обмене валюты удаляет прежние проводки операции по торговым счетам (они
 // служебные), находит или создает торговые счета обеих валют и добавляет по ним новые проводки, сохраняет
 // следующий из операции курс (если на то же время для пары курса нет; другой курс на то же время -
 // нарушение); применяет действие операции (остатки счетов) и помечает операцию проведенной. Движение

@@ -29,6 +29,16 @@ type AccountRow struct {
 	HasOperations bool
 	// IsTrading - счет торговый (trading_currency_id не пуст).
 	IsTrading bool
+	// CounterpartyRequired - собственное значение признака "вести по контрагентам".
+	CounterpartyRequired CounterpartyRequirement
+	// CounterpartyRequiredEffective - действующее значение: собственное либо ближайшего предка с заданным
+	// значением; иначе false. Вычисляется запросом по вложенным множествам, в БД не хранится.
+	CounterpartyRequiredEffective bool
+	// DefaultCounterparty - контрагент по умолчанию; нулевой ID - не задан.
+	DefaultCounterparty CounterpartyRef
+	// DefaultCounterpartyEffective - действующий контрагент по умолчанию: собственный либо ближайшего
+	// предка с заданным значением; нулевой ID - не задан. Вычисляется запросом, в БД не хранится.
+	DefaultCounterpartyEffective CounterpartyRef
 }
 
 // CurrencyPair - пара валют: из какой в какую нужно пересчитать сумму.

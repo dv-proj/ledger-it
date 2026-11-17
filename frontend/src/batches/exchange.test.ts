@@ -16,7 +16,7 @@ describe('linesToExchange', () => {
   })
 
   it('maps the credit line to give and the debit line to receive in any order', () => {
-    const expected = {give: {key: GIVE_KEY, account: 'a', amount: '10'}, receive: {key: RECEIVE_KEY, account: 'b', amount: '120'}}
+    const expected = {give: {key: GIVE_KEY, account: 'a', counterparty: '', amount: '10'}, receive: {key: RECEIVE_KEY, account: 'b', counterparty: '', amount: '120'}}
     expect(linesToExchange([line(1, {account: 'a', credit: '10'}), line(2, {account: 'b', debit: '120'}), line(3)], currencyOf)).toEqual(expected)
     expect(linesToExchange([line(1, {account: 'b', debit: '120'}), line(2, {account: 'a', credit: '10'})], currencyOf)).toEqual(expected)
   })
@@ -36,7 +36,7 @@ describe('exchange lines conversion', () => {
   const next = () => ++n
 
   it('converts the form to lines, skipping empty sides, and back', () => {
-    const form = {give: {key: GIVE_KEY, account: 'a', amount: '10'}, receive: {key: RECEIVE_KEY, account: 'b', amount: '120'}}
+    const form = {give: {key: GIVE_KEY, account: 'a', counterparty: '', amount: '10'}, receive: {key: RECEIVE_KEY, account: 'b', counterparty: '', amount: '120'}}
     const lines = exchangeToLines(form, next)
     expect(lines.map((l) => [l.account, l.debit, l.credit])).toEqual([['a', '', '10'], ['b', '120', '']])
     expect(linesToExchange(lines, currencyOf)).toEqual(form)
@@ -45,7 +45,7 @@ describe('exchange lines conversion', () => {
   })
 
   it('sends give first and receive second with fixed keys', () => {
-    const form = {give: {key: GIVE_KEY, account: 'a', amount: '10'}, receive: {key: RECEIVE_KEY, account: 'b', amount: '120'}}
+    const form = {give: {key: GIVE_KEY, account: 'a', counterparty: '', amount: '10'}, receive: {key: RECEIVE_KEY, account: 'b', counterparty: '', amount: '120'}}
     expect(exchangeSendLines(form).map((l) => [l.key, l.debit, l.credit])).toEqual([[GIVE_KEY, '', '10'], [RECEIVE_KEY, '120', '']])
   })
 })

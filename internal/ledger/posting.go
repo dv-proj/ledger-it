@@ -63,6 +63,10 @@ type PostingLine struct {
 	// Currency - валюта счета.
 	Currency Currency
 	Amount   Amount
+	// Counterparty - контрагент проводки; 0 - не выбран.
+	Counterparty CounterpartyID
+	// CounterpartyRequired - действующий признак счета "вести по контрагентам" (см. AccountRow).
+	CounterpartyRequired bool
 }
 
 // TradingLine - служебная проводка по торговому счету валюты, добавляемая при проведении обмена.
@@ -83,7 +87,8 @@ type PostingPlan struct {
 }
 
 // PlanPosting проверяет сохраненные проводки операции типа op на дату dateTime и строит план проведения.
-// Сначала - структурные правила (дата, счет и сумма каждой строки, не меньше двух полных строк); при их
+// Сначала - структурные правила (дата, счет и сумма каждой строки, контрагент обычной строки с выбранным
+// счетом по действующему признаку счета, не меньше двух полных строк); при их
 // нарушении дальнейшие правила не проверяются. Затем - правила типа:
 //   - money_move: все проводки в одной валюте, торговых счетов нет (каждая такая проводка - нарушение),
 //     сумма проводок нулевая; курс не выводится.
@@ -227,6 +232,7 @@ func postingLineViolations(lines []PostingLine) []Violation {
 			if l.Amount != 0 {
 				complete++
 			}
+			vs = append(vs, counterpartyViolations(l)...)
 		}
 	}
 	if complete < 2 {
@@ -234,6 +240,21 @@ func postingLineViolations(lines []PostingLine) []Violation {
 			Message: fmt.Sprintf("batch has %d complete lines, want at least 2", complete)})
 	}
 	return vs
+}
+
+// counterpartyViolations проверяет контрагента обычной строки с выбранным счетом: признак счета "да" - контрагент
+// обязателен, "нет" (в том числе по умолчанию) - контрагента быть не должно. Строки торговых счетов служебные
+// и не проверяются.
+func counterpartyViolations(l PostingLine) []Violation {
+	switch {
+	case l.Trading:
+		return nil
+	case l.CounterpartyRequired && l.Counterparty == 0:
+		return []Violation{BatchCounterpartyRequired(l.Index)}
+	case !l.CounterpartyRequired && l.Counterparty != 0:
+		return []Violation{BatchCounterpartyForbidden(l.Index)}
+	}
+	return nil
 }
 
 // sortedCurrencies возвращает ключи по возрастанию кода валюты.

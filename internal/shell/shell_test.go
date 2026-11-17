@@ -516,3 +516,36 @@ func TestBatchesThroughShell(t *testing.T) {
 		t.Errorf("delete: %v", err)
 	}
 }
+
+func TestCounterpartiesThroughShell(t *testing.T) {
+	env := newTestEnv(t, nil)
+	in := ledger.CounterpartyInput{Code: "C", Name: "Client"}
+	if _, err := env.shell.ListCounterparties(env.ctx); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("list without database: err = %v", err)
+	}
+	if _, _, err := env.shell.CreateCounterparty(env.ctx, in); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("create without database: err = %v", err)
+	}
+	if _, _, err := env.shell.UpdateCounterparty(env.ctx, 1, in); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("update without database: err = %v", err)
+	}
+	if _, err := env.shell.DeleteCounterparty(env.ctx, 1); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("delete without database: err = %v", err)
+	}
+	env.createDB("Counterparties")
+	c, vs, err := env.shell.CreateCounterparty(env.ctx, in)
+	if err != nil || len(vs) > 0 || c.FullCode != "C" {
+		t.Fatalf("create: %+v, violations = %+v, err = %v", c, vs, err)
+	}
+	in.Name = "Customer"
+	if c, vs, err = env.shell.UpdateCounterparty(env.ctx, c.ID, in); err != nil || len(vs) > 0 || c.Name != "Customer" {
+		t.Fatalf("update: %+v, violations = %+v, err = %v", c, vs, err)
+	}
+	list, err := env.shell.ListCounterparties(env.ctx)
+	if err != nil || len(list) == 0 || list[len(list)-1].ID != c.ID {
+		t.Fatalf("list = %+v, err = %v", list, err)
+	}
+	if vs, err = env.shell.DeleteCounterparty(env.ctx, c.ID); err != nil || len(vs) > 0 {
+		t.Fatalf("delete: violations = %+v, err = %v", vs, err)
+	}
+}

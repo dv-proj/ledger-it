@@ -70,6 +70,23 @@ message AccountInput {
   string currency_id = 4;
   // Вид счета: нужен только у счета верхнего уровня; у потомка берется от родителя (иное значение - нарушение).
   string kind_id = 5;
+  // Признак «вести по контрагентам»: INHERIT - взять у ближайшего предка с заданным значением
+  // (если такого нет - «нет»). У торгового счета значение YES недопустимо.
+  CounterpartyRequirement counterparty_required = 6;
+  // Контрагент по умолчанию: подставляется во фронтенде в новую проводку при выборе счета (его можно
+  // изменить); 0 - не задан, тогда действует значение ближайшего предка с заданным (как у
+  // counterparty_required).
+  int64 default_counterparty_id = 7;
+}
+
+// CounterpartyRequirement - признак счета «проводки требуют контрагента».
+enum CounterpartyRequirement {
+  // Наследовать от родителя (значение по умолчанию; в БД NULL).
+  COUNTERPARTY_REQUIREMENT_UNSPECIFIED = 0;
+  // Да: строки проводок по счету требуют контрагента (в БД 1).
+  COUNTERPARTY_REQUIREMENT_YES = 1;
+  // Нет: строки по счету не должны иметь контрагента (в БД 0).
+  COUNTERPARTY_REQUIREMENT_NO = 2;
 }
 
 message UpdateAccountRequest {
@@ -86,7 +103,8 @@ message DeleteAccountRequest {
 // Ключи (параметры в скобках): error.account_code_invalid, error.account_name_required,
 // error.account_code_duplicate {full_code}, error.account_currency_unknown {id}, error.account_currency_locked,
 // error.account_kind_unknown {id}, error.account_kind_mismatch, error.account_parent_unknown {id},
-// error.account_parent_cycle, error.account_trading_locked.
+// error.account_parent_cycle, error.account_trading_locked, error.account_counterparty_trading; поле "default_counterparty_id":
+// error.account_default_counterparty_unknown {id}.
 message AccountResult {
   Account account = 1;
   repeated Violation violations = 2;
@@ -137,6 +155,15 @@ message Account {
   bool is_trading = 14;
   // Полный код счета: коды предков и самого счета через '~'.
   string full_code = 15;
+  // Собственное значение признака «вести по контрагентам» (INHERIT - не задано).
+  CounterpartyRequirement counterparty_required = 16;
+  // Действующее значение: собственное либо ближайшего предка с заданным значением; иначе false.
+  bool counterparty_required_effective = 17;
+  // Собственный контрагент по умолчанию; пусто (id = 0), если не задан.
+  CounterpartyRef default_counterparty = 18;
+  // Действующий контрагент по умолчанию: собственный либо ближайшего предка с заданным; пусто, если
+  // нет ни у счета, ни у предков.
+  CounterpartyRef default_counterparty_effective = 19;
 }
 
 message ListAccountsResponse {
@@ -187,6 +214,9 @@ message ListBatchesRequest {
   int64 account_id = 3;
   // Фильтр по признаку проведения.
   PostedFilter posted = 4;
+  // Операции, в проводках которых участвует контрагент или любой его подчиненный; 0 - любые.
+  // Операция показывается целиком.
+  int64 counterparty_id = 5;
 }
 
 // PostedFilter - фильтр списка операций по признаку проведения.
@@ -211,6 +241,15 @@ message BatchLine {
   // Валюта счета; пусто, если счет не выбран.
   Currency currency = 5;
   int64 amount = 6;
+  // Контрагент проводки; пусто (id = 0), если не выбран.
+  CounterpartyRef counterparty = 7;
+}
+
+// CounterpartyRef - краткие сведения о контрагенте в проводке.
+message CounterpartyRef {
+  int64 id = 1;
+  string full_code = 2;
+  string name = 3;
 }
 
 // Batch - операция главной книги с проводками, по порядку ввода (id).
@@ -231,6 +270,8 @@ message BatchLineInput {
   // 0 - счет не выбран.
   int64 account_id = 1;
   int64 amount = 2;
+  // 0 - контрагент не выбран.
+  int64 counterparty_id = 3;
 }
 
 // BatchInput - значения операции при сохранении; строки заменяют прежние целиком.
@@ -251,7 +292,7 @@ message BatchIdRequest {
 
 // BatchResult - итог сохранения/проведения/снятия: операция в актуальном виде либо нарушения.
 // Поля нарушений: "date_time", "operation_id", "lines" (операция в целом) и "lines[i].account_id" /
-// "lines[i].amount" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
+// "lines[i].amount" / "lines[i].counterparty_id" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
 // error.batch_date_invalid, error.batch_operation_unknown {id}, error.batch_account_unknown {id},
 // error.batch_lines_required, error.batch_account_required, error.batch_account_not_leaf {code},
 // error.batch_amount_zero, error.batch_unbalanced
@@ -260,7 +301,10 @@ message BatchIdRequest {
 // new_from_amount, new_to_amount}, error.batch_trading_parent_missing, error.batch_already_posted,
 // error.batch_not_posted, error.batch_single_currency {currencies} (money_move допускает одну валюту),
 // error.batch_exchange_currencies (currency_exchange требует ровно две валюты),
-// error.batch_trading_account_forbidden (строки на торговых счетах создает только проведение обмена).
+// error.batch_trading_account_forbidden (строки на торговых счетах создает только проведение обмена),
+// error.batch_counterparty_unknown {id} (при сохранении), error.batch_counterparty_required (признак
+// счета «Да», контрагента нет) и error.batch_counterparty_forbidden (признак «Нет», контрагент есть) -
+// два последних при проведении, для обычных строк с выбранным счетом.
 //
 // Типы операций: "money_move" - одна валюта, без торговых счетов, курс не пишется; "currency_exchange" -
 // ровно две валюты, строки торговых счетов служебные: при проведении существующие строки на торговых
@@ -271,6 +315,76 @@ message BatchResult {
 }
 
 message DeleteBatchResponse {}
+
+// CounterpartyService - справочник контрагентов открытой БД (таблица counterparty, вложенные множества).
+service CounterpartyService {
+  // ListCounterparties возвращает все узлы в порядке обхода дерева (по lft).
+  rpc ListCounterparties(ListCounterpartiesRequest) returns (ListCounterpartiesResponse);
+  // CreateCounterparty добавляет узел последним потомком parent_id (0 - верхний уровень). Нарушения
+  // возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateCounterparty(CounterpartyInput) returns (CounterpartyResult);
+  // UpdateCounterparty изменяет код, название и родителя (переподчинение вместе с поддеревом).
+  rpc UpdateCounterparty(UpdateCounterpartyRequest) returns (CounterpartyResult);
+  // DeleteCounterparty удаляет узел без потомков и без проводок; иначе нарушение в ответе.
+  rpc DeleteCounterparty(DeleteCounterpartyRequest) returns (DeleteCounterpartyResponse);
+}
+
+message ListCounterpartiesRequest {}
+
+// Counterparty - узел справочника контрагентов.
+message Counterparty {
+  int64 id = 1;
+  // Глубина вложенности: 0 у узлов верхнего уровня.
+  int32 level = 2;
+  bool has_children = 3;
+  // id родителя; 0 - верхний уровень.
+  int64 parent_id = 4;
+  // Сегмент кода.
+  string code = 5;
+  // Полный код: коды предков и самого узла через разделитель кодов БД.
+  string full_code = 6;
+  string name = 7;
+  // true, если есть проводки с контрагентом (черновики тоже).
+  bool has_operations = 8;
+}
+
+message ListCounterpartiesResponse {
+  repeated Counterparty counterparties = 1;
+}
+
+// CounterpartyInput - значения контрагента при создании/изменении.
+message CounterpartyInput {
+  // Родитель; 0 - верхний уровень.
+  int64 parent_id = 1;
+  // Сегмент кода (без разделителя кодов).
+  string code = 2;
+  string name = 3;
+}
+
+message UpdateCounterpartyRequest {
+  int64 id = 1;
+  CounterpartyInput counterparty = 2;
+}
+
+// CounterpartyResult - итог создания/изменения: узел в актуальном виде либо нарушения. Поля нарушений:
+// "parent_id", "code", "name". Ключи (параметры в скобках): error.counterparty_code_invalid,
+// error.counterparty_code_duplicate {full_code}, error.counterparty_name_required,
+// error.counterparty_parent_unknown {id}, error.counterparty_parent_cycle.
+message CounterpartyResult {
+  Counterparty counterparty = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteCounterpartyRequest {
+  int64 id = 1;
+}
+
+// DeleteCounterpartyResponse - нарушения при удалении (поле "id"): error.counterparty_has_children,
+// error.counterparty_has_operations, error.counterparty_default_of_account {full_code} (контрагент
+// задан контрагентом по умолчанию у счета).
+message DeleteCounterpartyResponse {
+  repeated Violation violations = 1;
+}
 
 // CurrencyService - справочник валют открытой БД (таблица currency).
 service CurrencyService {

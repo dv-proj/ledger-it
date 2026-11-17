@@ -1,4 +1,4 @@
-import type {Batch, BatchLine} from '@/api/gen/ledger'
+import type {Batch, BatchLine, Counterparty} from '@/api/gen/ledger'
 import {acc, usd, uzs} from '@/accounts/testData'
 
 export {usd, uzs}
@@ -11,8 +11,18 @@ export const accounts = [
   acc('4', '0', 0, {code: '20', name: 'Bank'}),
 ]
 
+// Контрагенты: A (группа) -> A:1; B
+export const counterparty = (id: string, parent: string, level: number, over: Partial<Counterparty> = {}): Counterparty => ({
+  id, level, has_children: false, parent_id: parent, code: id, full_code: id, name: `c${id}`, has_operations: false, ...over,
+})
+export const counterparties = [
+  counterparty('1', '0', 0, {code: 'A', full_code: 'A', name: 'Alpha', has_children: true}),
+  counterparty('2', '1', 1, {code: '1', full_code: 'A:1', name: 'Alpha one'}),
+  counterparty('3', '0', 0, {code: 'B', full_code: 'B', name: 'Beta'}),
+]
+
 export const line = (id: string, accountId: string, code: string, amount: string, currency = usd): BatchLine => ({
-  id, account_id: accountId, account_full_code: code, account_name: 'n' + accountId, currency, amount,
+  id, account_id: accountId, account_full_code: code, account_name: 'n' + accountId, currency, amount, counterparty: undefined,
 })
 
 export const batch = (id: string, over: Partial<Batch> = {}): Batch => ({

@@ -1,14 +1,15 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {useEnums} from '@/enums/store'
-import type {Account, Batch, Violation} from '@/api/gen/ledger'
+import type {Account, Batch, Counterparty, Violation} from '@/api/gen/ledger'
 import {accountService, batchService, databaseService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import BatchEditDialog from './BatchEditDialog.vue'
 import {acc} from '@/accounts/testData'
-import {accounts, batch, line, settings, usd, uzs} from './testData'
+import {accounts, batch, counterparties, line, settings, usd, uzs} from './testData'
+import {optionsOf} from '@/components/comboTest'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
@@ -18,8 +19,8 @@ vi.mock('@/api/rpc', () => ({
 }))
 
 const mounted: VueWrapper[] = []
-const mountDialog = async (b?: Batch, list: Account[] = accounts) => {
-  const w = mount(BatchEditDialog, {props: {batch: b, accounts: list}, attachTo: document.body})
+const mountDialog = async (b?: Batch, list: Account[] = accounts, cps: Counterparty[] = counterparties) => {
+  const w = mount(BatchEditDialog, {props: {batch: b, accounts: list, counterparties: cps}, attachTo: document.body})
   mounted.push(w)
   await flushPromises()
   return w
@@ -37,9 +38,9 @@ async function fill(w: VueWrapper, index: number, code: string, side: 'debit' | 
 describe('BatchEditDialog', () => {
   it('has resizable columns with a fixed delete column', async () => {
     const w = await mountDialog()
-    expect(w.findAll('thead th.resizable')).toHaveLength(5)
-    expect(w.findAll('thead .col-resizer')).toHaveLength(5)
-    expect(w.findAll('colgroup col')).toHaveLength(6)
+    expect(w.findAll('thead th.resizable')).toHaveLength(6)
+    expect(w.findAll('thead .col-resizer')).toHaveLength(6)
+    expect(w.findAll('colgroup col')).toHaveLength(7)
     expect(w.find('thead th.del').find('.col-resizer').exists()).toBe(false)
   })
 
@@ -207,7 +208,7 @@ describe('BatchEditDialog', () => {
     expect(rows(w)).toHaveLength(2)
     expect(w.findAll('tbody input')).toHaveLength(0)
     expect(w.findAll('.head input').every((i) => i.attributes('readonly') !== undefined)).toBe(true)
-    expect(rows(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['10:01', 'Cash', 'USD', '10,50', '', ''])
+    expect(rows(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['10:01', 'Cash', 'USD', '', '10,50', '', ''])
     // F9 и Ctrl+Enter в режиме просмотра ничего не делают
     await w.find('.batch-form').trigger('keydown', {key: 'F9'})
     await w.find('.batch-form').trigger('keydown', {key: 'Enter', ctrlKey: true})
@@ -216,7 +217,7 @@ describe('BatchEditDialog', () => {
     expect(batchService.postBatch).not.toHaveBeenCalled()
 
     vi.mocked(batchService.unpostBatch).mockResolvedValue({
-      batch: batch('7', {lines: [...batch('7').lines, {id: '3', account_id: '3', account_full_code: '10~02', account_name: 'Som', currency: {id: 'UZS', symbol: '', name: 'Som', denom: 1}, amount: '5'}]}),
+      batch: batch('7', {lines: [...batch('7').lines, {id: '3', account_id: '3', account_full_code: '10~02', account_name: 'Som', currency: {id: 'UZS', symbol: '', name: 'Som', denom: 1}, amount: '5', counterparty: undefined}]}),
       violations: [],
     })
     await w.find('.batch-form').trigger('keydown', {key: 'F9', shiftKey: true})
@@ -238,6 +239,159 @@ describe('BatchEditDialog', () => {
     await flushPromises()
     expect(w.find('.errors').text()).toBe('The operation is not posted.')
     expect(w.find('header').text()).toBe('GL entry (posted)')
+  })
+
+  describe('counterparty column', () => {
+    // 10:01 (id 2) требует контрагента, 20 (id 4) - нет
+    const flagged = [
+      acc('1', '0', 0, {code: '10', has_children: true}),
+      acc('2', '1', 1, {code: '01', name: 'Cash', counterparty_required_effective: true}),
+      acc('3', '1', 1, {code: '02', name: 'Som', currency: uzs}),
+      acc('4', '0', 0, {code: '20', name: 'Bank'}),
+    ]
+    const cpInput = (w: VueWrapper, index: number) => rows(w)[index]!.findAll('input[role=combobox]')[1]!
+    const open = async (...args: Parameters<typeof mountDialog>) => mountDialog(args[0], args[1] ?? flagged, args[2])
+
+    it('is disabled until an account is chosen and hints "required" or "not used" from the effective flag', async () => {
+      const w = await open()
+      expect(w.findAll('thead th.resizable').map((h) => h.text())).toContain('Counterparty')
+      expect(cpInput(w, 0).attributes('disabled')).toBeDefined()
+      await rows(w)[0]!.find('input[role=combobox]').setValue('10:01')
+      expect(cpInput(w, 0).attributes('disabled')).toBeUndefined()
+      expect(cpInput(w, 0).attributes('placeholder')).toBe('required')
+      await rows(w)[0]!.find('input[role=combobox]').setValue('20')
+      expect(cpInput(w, 0).attributes('placeholder')).toBe('not used')
+      await rows(w)[0]!.find('input[role=combobox]').setValue('')
+      expect(cpInput(w, 0).attributes('disabled')).toBeDefined()
+    })
+
+    it('offers the tree by full code and name and sends the chosen id (unknown text as an unknown id)', async () => {
+      const w = await open()
+      await fill(w, 0, '10:01', 'debit', '5')
+      await fill(w, 1, '20', 'credit', '5')
+      await cpInput(w, 0).setValue('a')
+      await rows(w)[0]!.findAll('.combo')[1]!.find('button.arrow').trigger('click')
+      expect(optionsOf(rows(w)[0]!.findAll('.combo')[1]!)).toEqual(['AAlpha', 'A:1Alpha one', 'BBeta'])
+      await cpInput(w, 0).setValue('a:1')
+      await cpInput(w, 1).setValue('nope')
+      vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
+      await w.find('footer .btn').trigger('click')
+      await flushPromises()
+      expect(vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines).toEqual([
+        {account_id: '2', amount: '500', counterparty_id: '2'}, {account_id: '4', amount: '-500', counterparty_id: '-1'},
+      ])
+    })
+
+    it('shows the violations from the API at the counterparty cell and clears them on edit', async () => {
+      const w = await open()
+      await fill(w, 0, '10:01', 'debit', '5')
+      vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
+      vi.mocked(batchService.postBatch).mockResolvedValue({batch: undefined, violations: [v('lines[0].counterparty_id', 'error.batch_counterparty_required')]})
+      await w.find('.batch-form').trigger('keydown', {key: 'F9'})
+      await flushPromises()
+      expect(rows(w)[0]!.find('.cell-error').text()).toBe('Choose a counterparty: the account requires one.')
+      await cpInput(w, 0).setValue('b')
+      expect(rows(w)[0]!.findAll('.cell-error')).toHaveLength(0)
+    })
+
+    it('loads the counterparty of saved lines and shows it read-only in a posted operation', async () => {
+      const lines = [{...line('1', '2', '10~01', '1050'), counterparty: {id: '2', full_code: 'A:1', name: 'Alpha one'}}, line('2', '4', '20', '-1050')]
+      const w = await open(batch('7', {posted: true, lines}))
+      expect(rows(w)[0]!.findAll('td')[3]!.text()).toBe('A:1')
+      expect(rows(w)[1]!.findAll('td')[3]!.text()).toBe('')
+      w.unmount()
+      const e = await open(batch('7', {lines}))
+      expect((cpInput(e, 0).element as HTMLInputElement).value).toBe('A:1')
+    })
+
+    describe('default counterparty', () => {
+      const ref = (id: string, code: string) => ({id, full_code: code, name: 'n' + id})
+      const withDefaults = [
+        acc('1', '0', 0, {code: '10', has_children: true}),
+        acc('2', '1', 1, {code: '01', name: 'Cash', counterparty_required_effective: true, default_counterparty_effective: ref('1', 'A')}),
+        acc('3', '1', 1, {code: '02', name: 'Som', currency: uzs, counterparty_required_effective: true, default_counterparty_effective: ref('3', 'B')}),
+        acc('4', '0', 0, {code: '20', name: 'Bank', counterparty_required_effective: true}),
+        acc('5', '0', 0, {code: '30', name: 'Not used', default_counterparty_effective: ref('1', 'A')}),
+      ]
+      const acct = (w: VueWrapper, i: number) => rows(w)[i]!.find('input[role=combobox]')
+      const cpValue = (w: VueWrapper, i: number) => (cpInput(w, i).element as HTMLInputElement).value
+
+      it('fills an empty cell when the account is chosen, only if the account requires a counterparty', async () => {
+        const w = await open(undefined, withDefaults)
+        await acct(w, 0).setValue('10:01')
+        expect(cpValue(w, 0)).toBe('A')
+        await acct(w, 1).setValue('30')
+        expect(cpValue(w, 1)).toBe('')
+      })
+
+      it('replaces only an auto-filled value when the account changes', async () => {
+        const w = await open(undefined, withDefaults)
+        await acct(w, 0).setValue('10:01')
+        await acct(w, 0).setValue('10:02')
+        expect(cpValue(w, 0)).toBe('B')
+        await acct(w, 0).setValue('20')
+        expect(cpValue(w, 0)).toBe('')
+      })
+
+      it('keeps a value the user entered or edited', async () => {
+        const w = await open(undefined, withDefaults)
+        await cpInput(w, 0).setValue('')
+        await acct(w, 0).setValue('10:01')
+        await cpInput(w, 0).setValue('A:1')
+        await acct(w, 0).setValue('10:02')
+        expect(cpValue(w, 0)).toBe('A:1')
+        await acct(w, 1).setValue('10:01')
+        await cpInput(w, 1).setValue('')
+        expect(cpValue(w, 1)).toBe('')
+        await acct(w, 1).setValue('10:02')
+        expect(cpValue(w, 1)).toBe('B')
+      })
+
+      it('sends the filled counterparty id', async () => {
+        const w = await open(undefined, withDefaults)
+        await fill(w, 0, '10:01', 'debit', '5')
+        await fill(w, 1, '20', 'credit', '5')
+        await cpInput(w, 1).setValue('B')
+        vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
+        await w.find('footer .btn').trigger('click')
+        await flushPromises()
+        expect(vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines).toEqual([
+          {account_id: '2', amount: '500', counterparty_id: '1'}, {account_id: '4', amount: '-500', counterparty_id: '3'},
+        ])
+      })
+
+      it('fills the sides of a currency exchange', async () => {
+        const w = await open(undefined, withDefaults)
+        await w.find('select').setValue('currency_exchange')
+        const side = (id: string) => w.find(`[data-side=${id}]`)
+        await side('give').find('input[role=combobox]').setValue('10:01')
+        expect((side('give').findAll('input[role=combobox]')[1]!.element as HTMLInputElement).value).toBe('A')
+        await side('give').findAll('input[role=combobox]')[1]!.setValue('B')
+        await side('give').find('input[role=combobox]').setValue('10:02')
+        expect((side('give').findAll('input[role=combobox]')[1]!.element as HTMLInputElement).value).toBe('B')
+        await side('receive').find('input[role=combobox]').setValue('10:02')
+        expect((side('receive').findAll('input[role=combobox]')[1]!.element as HTMLInputElement).value).toBe('B')
+      })
+    })
+
+    it('is available for both sides of a currency exchange', async () => {
+      const w = await open()
+      await w.find('select').setValue('currency_exchange')
+      const side = (id: string) => w.find(`[data-side=${id}]`)
+      const cp = (id: string) => side(id).findAll('input[role=combobox]')[1]!
+      expect(cp('give').attributes('disabled')).toBeDefined()
+      await side('give').find('input[role=combobox]').setValue('10:01')
+      await side('give').find('input.amount').setValue('1')
+      await side('receive').find('input[role=combobox]').setValue('10:02')
+      await side('receive').find('input.amount').setValue('5')
+      await cp('give').setValue('B')
+      vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
+      await w.find('footer .btn').trigger('click')
+      await flushPromises()
+      expect(vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines).toEqual([
+        {account_id: '2', amount: '-100', counterparty_id: '3'}, {account_id: '3', amount: '5', counterparty_id: '0'},
+      ])
+    })
   })
 
   describe('currency exchange', () => {
@@ -311,17 +465,19 @@ describe('BatchEditDialog', () => {
 
     it('does not offer trading accounts in the picker, but a typed trading code reaches the backend', async () => {
       const w = await mountDialog(undefined, withTrading)
-      const offered = () => w.findAll('li[role=option] .value').map((o) => o.text())
+      await rows(w)[0]!.find('.combo button.arrow').trigger('click')
+      const offered = () => optionsOf(rows(w)[0]!.find('.combo'), '.value')
       expect(offered()).not.toContain('TR')
       expect(offered()).toContain('20')
       await chooseOperation(w, 'currency_exchange')
-      expect(w.findAll('li[role=option] .value').map((o) => o.text())).not.toContain('TR')
+      await side(w, 'give').find('.combo button.arrow').trigger('click')
+      expect(optionsOf(side(w, 'give').find('.combo'), '.value')).not.toContain('TR')
       await fillSide(w, 'give', '10:01', '1')
       await fillSide(w, 'receive', 'TR', '5')
       vi.mocked(batchService.saveBatch).mockResolvedValue({batch: undefined, violations: [v('lines[1].account_id', 'error.batch_trading_account_forbidden')]})
       await w.find('footer .btn').trigger('click')
       await flushPromises()
-      expect(vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines[1]).toEqual({account_id: '9', amount: '5'})
+      expect(vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines[1]).toEqual({account_id: '9', amount: '5', counterparty_id: '0'})
       expect(side(w, 'receive').find('.cell-error').text()).toContain('Trading accounts cannot be used')
       expect(side(w, 'give').findAll('.cell-error')).toHaveLength(0)
     })
@@ -335,7 +491,7 @@ describe('BatchEditDialog', () => {
       await w.find('.batch-form').trigger('keydown', {key: 'Enter', ctrlKey: true})
       await flushPromises()
       expect(vi.mocked(batchService.saveBatch).mock.calls[0]![0]).toMatchObject({
-        id: '0', operation_id: 'currency_exchange', lines: [{account_id: '2', amount: '-1000'}, {account_id: '3', amount: '120'}],
+        id: '0', operation_id: 'currency_exchange', lines: [{account_id: '2', amount: '-1000', counterparty_id: '0'}, {account_id: '3', amount: '120', counterparty_id: '0'}],
       })
       vi.mocked(batchService.postBatch).mockResolvedValue({batch: exchangeBatch({posted: true}), violations: []})
       await w.find('.batch-form').trigger('keydown', {key: 'F9'})
@@ -356,7 +512,7 @@ describe('BatchEditDialog', () => {
       })
       await w.find('.batch-form').trigger('keydown', {key: 'F9'})
       await flushPromises()
-      expect(vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines).toEqual([{account_id: '3', amount: '5'}])
+      expect(vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines).toEqual([{account_id: '3', amount: '5', counterparty_id: '0'}])
       expect(side(w, 'receive').find('.cell-error').text()).toBe('The amount must not be zero.')
       expect(side(w, 'give').findAll('.cell-error')).toHaveLength(0)
       expect(w.find('.errors').text()).toBe('A currency exchange must involve exactly two currencies.')

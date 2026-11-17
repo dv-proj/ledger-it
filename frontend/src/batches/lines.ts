@@ -6,14 +6,16 @@ export interface GridLine {
   key: number
   // текст поля счета (полный код)
   account: string
+  // текст поля контрагента (полный код); пусто - контрагент не выбран
+  counterparty: string
   // суммы в целых единицах валюты счета; заполнено не более одного из полей
   debit: string
   credit: string
 }
 
-export const emptyLine = (key: number): GridLine => ({key, account: '', debit: '', credit: ''})
+export const emptyLine = (key: number): GridLine => ({key, account: '', counterparty: '', debit: '', credit: ''})
 
-export const isEmptyLine = (l: GridLine): boolean => l.account.trim() === '' && l.debit.trim() === '' && l.credit.trim() === ''
+export const isEmptyLine = (l: GridLine): boolean => l.account.trim() === '' && l.counterparty.trim() === '' && l.debit.trim() === '' && l.credit.trim() === ''
 
 /**
  * Сумма проводки в минимальных единицах со знаком: дебет положительный, кредит отрицательный.
@@ -45,6 +47,8 @@ export function ensureTrailingEmpty(lines: readonly GridLine[], nextKey: () => n
 export interface ResolvedAccount {
   accountId: string
   digits: number
+  // id выбранного контрагента; '0' - не выбран
+  counterpartyId: string
 }
 
 // Отправляемые строки: пустые не отправляются; keys[i] - ключ строки таблицы для i-й отправленной
@@ -57,8 +61,8 @@ export function sentLines(lines: readonly GridLine[], resolve: (line: GridLine) 
   const sent: SentLines = {inputs: [], keys: []}
   for (const line of lines) {
     if (isEmptyLine(line)) continue
-    const {accountId, digits} = resolve(line)
-    sent.inputs.push({account_id: accountId, amount: toSignedMinor(line.debit, line.credit, digits, separator)})
+    const {accountId, digits, counterpartyId} = resolve(line)
+    sent.inputs.push({account_id: accountId, amount: toSignedMinor(line.debit, line.credit, digits, separator), counterparty_id: counterpartyId})
     sent.keys.push(line.key)
   }
   return sent
@@ -66,13 +70,13 @@ export function sentLines(lines: readonly GridLine[], resolve: (line: GridLine) 
 
 // Нарушения, разнесенные по строкам таблицы (ключ строки) и общие
 export interface MappedViolations {
-  rows: Map<number, {account: Violation[]; amount: Violation[]}>
+  rows: Map<number, {account: Violation[]; amount: Violation[]; counterparty: Violation[]}>
   general: Violation[]
 }
 
-const LINE_FIELD = /^lines\[(\d+)]\.(account_id|amount)$/
+const LINE_FIELD = /^lines\[(\d+)]\.(account_id|amount|counterparty_id)$/
 
-/** Нарушения "lines[i].account_id" / "lines[i].amount" привязываются к строке по номеру в отправленном списке; остальные - общие. */
+/** Нарушения "lines[i].account_id" / "lines[i].amount" / "lines[i].counterparty_id" привязываются к строке по номеру в отправленном списке; остальные - общие. */
 export function mapViolations(violations: readonly Violation[], keys: readonly number[]): MappedViolations {
   const mapped: MappedViolations = {rows: new Map(), general: []}
   for (const v of violations) {
@@ -82,8 +86,8 @@ export function mapViolations(violations: readonly Violation[], keys: readonly n
       mapped.general.push(v)
       continue
     }
-    const entry = mapped.rows.get(key) ?? {account: [], amount: []}
-    entry[m[2] === 'account_id' ? 'account' : 'amount'].push(v)
+    const entry = mapped.rows.get(key) ?? {account: [], amount: [], counterparty: []}
+    entry[m[2] === 'account_id' ? 'account' : m[2] === 'amount' ? 'amount' : 'counterparty'].push(v)
     mapped.rows.set(key, entry)
   }
   return mapped
@@ -111,4 +115,15 @@ export function currencyTotals(entries: readonly {currency: Currency; amount: st
   return [...sums.values()].map((s) => ({
     currency: s.currency, debit: s.debit.toString(), credit: s.credit.toString(), difference: (s.debit - s.credit).toString(),
   }))
+}
+
+/**
+ * Подстановка контрагента по умолчанию при выборе счета строки.
+ * current - текст поля контрагента, auto - он был подставлен автоматически и пользователь его не менял,
+ * defaultText - контрагент по умолчанию нового счета ('' - подставлять нечего, в том числе когда счет не требует контрагента).
+ * Пустое поле заполняется; подставленное ранее значение заменяется; введенное пользователем не трогается.
+ */
+export function applyDefaultCounterparty(current: string, auto: boolean, defaultText: string): {text: string; auto: boolean} {
+  if (current.trim() === '' || auto) return {text: defaultText, auto: defaultText !== ''}
+  return {text: current, auto: false}
 }

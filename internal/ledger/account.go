@@ -1,7 +1,7 @@
 package ledger
 
 import (
-	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -56,15 +56,18 @@ const (
 )
 
 // Validate проверяет сегмент кода.
-func (c AccountCode) Validate() error {
-	s := string(c)
+func (c AccountCode) Validate() error { return validateCodeSegment("account", string(c)) }
+
+// validateCodeSegment проверяет сегмент кода сущности what: он непуст, без разделителя полного кода и
+// без краевых пробелов. Правила общие для счетов и контрагентов.
+func validateCodeSegment(what, s string) error {
 	switch {
 	case s == "":
-		return errors.New("account code is empty")
+		return fmt.Errorf("%s code is empty", what)
 	case strings.Contains(s, FullCodeSeparator):
-		return errors.New("account code contains the full code separator")
+		return fmt.Errorf("%s code contains the full code separator", what)
 	case strings.TrimSpace(s) != s:
-		return errors.New("account code has leading or trailing spaces")
+		return fmt.Errorf("%s code has leading or trailing spaces", what)
 	}
 	return nil
 }

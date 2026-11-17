@@ -51,6 +51,11 @@ type db interface {
 	CreateAccount(ctx context.Context, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error)
 	UpdateAccount(ctx context.Context, id ledger.AccountID, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error)
 	DeleteAccount(ctx context.Context, id ledger.AccountID) ([]ledger.Violation, error)
+	ListCounterparties(ctx context.Context) ([]ledger.Counterparty, error)
+	CreateCounterparty(ctx context.Context, in ledger.CounterpartyInput) (ledger.Counterparty, []ledger.Violation, error)
+	UpdateCounterparty(ctx context.Context, id ledger.CounterpartyID,
+		in ledger.CounterpartyInput) (ledger.Counterparty, []ledger.Violation, error)
+	DeleteCounterparty(ctx context.Context, id ledger.CounterpartyID) ([]ledger.Violation, error)
 	ListOperations(ctx context.Context) ([]ledger.Operation, error)
 	ListBatches(ctx context.Context, f ledger.BatchFilter) ([]ledger.Batch, error)
 	SaveBatch(ctx context.Context, in ledger.BatchInput) (ledger.Batch, []ledger.Violation, error)
@@ -297,6 +302,35 @@ func (s *Shell) DeleteAccount(ctx context.Context, id ledger.AccountID) ([]ledge
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.DeleteAccount(ctx, id)
+}
+
+// ListCounterparties возвращает контрагентов открытой БД в порядке обхода дерева.
+func (s *Shell) ListCounterparties(ctx context.Context) ([]ledger.Counterparty, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListCounterparties(ctx)
+}
+
+// CreateCounterparty добавляет контрагента последним потомком in.Parent в открытой БД; при нарушениях возвращает их.
+func (s *Shell) CreateCounterparty(ctx context.Context, in ledger.CounterpartyInput) (ledger.Counterparty, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateCounterparty(ctx, in)
+}
+
+// UpdateCounterparty изменяет контрагента открытой БД (с переносом поддерева); при нарушениях возвращает их.
+func (s *Shell) UpdateCounterparty(ctx context.Context, id ledger.CounterpartyID,
+	in ledger.CounterpartyInput) (ledger.Counterparty, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateCounterparty(ctx, id, in)
+}
+
+// DeleteCounterparty удаляет контрагента открытой БД; если нельзя, возвращает нарушения.
+func (s *Shell) DeleteCounterparty(ctx context.Context, id ledger.CounterpartyID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteCounterparty(ctx, id)
 }
 
 // ListOperations возвращает типы операций открытой БД.
