@@ -24,7 +24,7 @@ describe('useMainMenu', () => {
     const menu = useMainMenu()
     expect(shape(menu.value)).toEqual([
       {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, 'db.wal', 'db.params']}, '-', 'app.exit']},
-      {references: ['currencies.open', 'rates.open']},
+      {references: ['currencies.open', 'counterparties.open', 'rates.open']},
       {operations: ['batches.open']},
       'app.about',
     ])
@@ -61,7 +61,7 @@ describe('useMainMenu', () => {
 
   it('Exchange rates are available only with an open database', async () => {
     const menu = useMainMenu()
-    const rates = () => ((menu.value[1] as MenuItem).children?.[1] as MenuItem)
+    const rates = () => ((menu.value[1] as MenuItem).children?.[2] as MenuItem)
     expect(rates().label).toBe('Exchange rates')
     expect(rates().enabled).toBe(false)
     vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
@@ -84,6 +84,22 @@ describe('useMainMenu', () => {
     await currencies().run?.()
     expect(useDialogs().currenciesOpen.value).toBe(true)
     useDialogs().closeCurrencies()
+  })
+
+  it('Counterparties are available only with an open database and open the window', async () => {
+    const menu = useMainMenu()
+    const item = () => ((menu.value[1] as MenuItem).children?.[1] as MenuItem)
+    expect(item().label).toBe('Counterparties')
+    expect(item().enabled).toBe(false)
+    expect(useCommands()['counterparties.open'].labelKey).toBe('menu.references.counterparties')
+    vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
+    await useShell().openDatabase()
+    expect(item().enabled).toBe(true)
+    useDialogs().closeCounterparties()
+    await item().run?.()
+    expect(useDialogs().counterpartiesOpen.value).toBe(true)
+    useDialogs().closeCounterparties()
   })
 
   it('Close database недоступен без открытой базы', async () => {

@@ -1,6 +1,7 @@
 import {computed, onScopeDispose, reactive, ref, watch} from 'vue'
-import type {Account, Batch} from '@/api/gen/ledger'
-import {accountService, batchService} from '@/api/rpc'
+import type {Account, Batch, Counterparty} from '@/api/gen/ledger'
+import {accountService, batchService, counterpartyService} from '@/api/rpc'
+import {counterpartyOptions, findCounterparty} from '@/counterparties/options'
 import {useDialogs} from '@/dialogs/store'
 import {parseDate} from '@/format/datetime'
 import {t, type MessageKey, useI18n} from '@/i18n'
@@ -10,7 +11,7 @@ import {accountOptions, findByCode} from './accounts'
 import {useBatchCollapse} from './collapse'
 import {type BatchFilter, EMPTY_BATCH_FILTER, toBatchRequest} from './filter'
 import {batchKey, batchRows, type TreeRow} from './rows'
-import {RATE_CONFLICT_KEY, violationText, type ViolationContext} from './violationText'
+import {violationText, type ViolationContext} from './violationText'
 
 // Пауза после правки фильтра перед повторным запросом
 export const BATCH_FILTER_DEBOUNCE_MS = 250
@@ -29,9 +30,7 @@ watch(useShell().dbPath, resetBatchFilter)
 // Нарушения, показываемые в диалоге после проведения или снятия проведения из списка
 export interface ViolationsView {
   title: MessageKey
-  batchId: string
   lines: string[]
-  rateConflict: boolean
 }
 
 // Контекст перевода нарушений: валюты берутся из списка счетов
@@ -54,6 +53,7 @@ export function useBatchesList() {
 
   const batches = ref<Batch[]>([])
   const accounts = ref<Account[]>([])
+  const counterparties = ref<Counterparty[]>([])
   const selectedKey = ref('')
   const loading = ref(false)
   const loaded = ref(false)
@@ -66,6 +66,9 @@ export function useBatchesList() {
   const options = computed(() => accountOptions(accounts.value, shell.codeSeparator.value))
   const filterAccount = computed(() => findByCode(options.value, filter.account))
   const accountInvalid = computed(() => filter.account.trim() !== '' && !filterAccount.value)
+  const counterpartyOpts = computed(() => counterpartyOptions(counterparties.value, shell.codeSeparator.value))
+  const filterCounterparty = computed(() => findCounterparty(counterpartyOpts.value, filter.counterparty))
+  const counterpartyInvalid = computed(() => filter.counterparty.trim() !== '' && !filterCounterparty.value)
   const invalidDate = (text: string): boolean => text.trim() !== '' && !parseDate(text, shell.dateFormat.value)
   const dateFromInvalid = computed(() => invalidDate(filter.dateFrom))
   const dateToInvalid = computed(() => invalidDate(filter.dateTo))
@@ -81,8 +84,8 @@ export function useBatchesList() {
   // Загружает операции по текущему фильтру; при некорректной дате или счете список не меняется.
   // Выбор сохраняется, если строка осталась видимой; preferId - выбрать заголовок этой операции
   async function reload(preferId?: string): Promise<void> {
-    const request = toBatchRequest(filter, shell.dateFormat.value, filterAccount.value?.id ?? '0')
-    if (!request || accountInvalid.value) return
+    const request = toBatchRequest(filter, shell.dateFormat.value, filterAccount.value?.id ?? '0', filterCounterparty.value?.id ?? '0')
+    if (!request || accountInvalid.value || counterpartyInvalid.value) return
     const seq = ++loadSeq
     loadedKey = JSON.stringify(filter)
     loading.value = true
@@ -115,9 +118,17 @@ export function useBatchesList() {
     }
   }
 
+  async function loadCounterparties(): Promise<void> {
+    try {
+      counterparties.value = (await counterpartyService.listCounterparties({})).counterparties
+    } catch (err) {
+      dialogs.showError(err)
+    }
+  }
+
   // Счета и операции перечитываются целиком (вкладка активирована, закрыты окна курсов, валют, редактор)
   async function refresh(preferId?: string): Promise<void> {
-    await Promise.all([loadAccounts(), reload(preferId)])
+    await Promise.all([loadAccounts(), loadCounterparties(), reload(preferId)])
   }
 
   // При первом открытии даты фильтра - в пределах года от текущей (пользователь может их очистить или изменить)
@@ -126,8 +137,8 @@ export function useBatchesList() {
       Object.assign(filter, defaultDateRange(now, shell.dateFormat.value))
       rangeSet = true
     }
-    // загрузка счетов нужна до запроса: по ним определяется id счета фильтра
-    await loadAccounts()
+    // загрузка счетов и контрагентов нужна до запроса: по ним определяются id фильтра
+    await Promise.all([loadAccounts(), loadCounterparties()])
     await reload()
   }
 
@@ -209,9 +220,7 @@ export function useBatchesList() {
         const ctx = violationContext()
         violationsView.value = {
           title: post ? 'batches.violations.title' : 'batches.unpost.title',
-          batchId: batch.id,
           lines: res.violations.map((v) => violationText(v, ctx)),
-          rateConflict: res.violations.some((v) => v.key === RATE_CONFLICT_KEY),
         }
         return
       }
@@ -231,8 +240,8 @@ export function useBatchesList() {
   onScopeDispose(() => clearTimeout(timer))
 
   return {
-    filter, batches, accounts, options, rows, selectedKey, selectedRow, selected, loading, loaded, violationsView,
-    dateFromInvalid, dateToInvalid, accountInvalid, isCollapsed, toggle,
+    filter, batches, accounts, counterparties, options, counterpartyOpts, rows, selectedKey, selectedRow, selected, loading, loaded, violationsView,
+    dateFromInvalid, dateToInvalid, accountInvalid, counterpartyInvalid, isCollapsed, toggle,
     init, reload, refresh, select, onKey, removeSelected,
     post: () => run(true),
     unpost: () => run(false),

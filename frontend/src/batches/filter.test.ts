@@ -9,4 +9,9 @@ describe('toBatchRequest', () => {
     expect(req?.posted).toBe(PostedFilter.POSTED_FILTER_YES)
     expect(req?.account_id).toBe('5')
   })
+
+  it('passes the counterparty id and defaults to any', () => {
+    expect(toBatchRequest(EMPTY_BATCH_FILTER, 'DD.MM.YYYY', '0')?.counterparty_id).toBe('0')
+    expect(toBatchRequest(EMPTY_BATCH_FILTER, 'DD.MM.YYYY', '0', '7')?.counterparty_id).toBe('7')
+  })
 })

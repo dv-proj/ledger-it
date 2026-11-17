@@ -9,7 +9,7 @@ import CurrenciesDialog from './CurrenciesDialog.vue'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
-  currencyService: {listCurrencyRows: vi.fn(), createCurrency: vi.fn(), updateCurrency: vi.fn(), deleteCurrency: vi.fn()},
+  currencyService: {listCurrencyRows: vi.fn(), listStandardCurrencies: vi.fn(), createCurrency: vi.fn(), updateCurrency: vi.fn(), deleteCurrency: vi.fn()},
 }))
 
 const row = (id: string, used = false, denom = 100): CurrencyRow => ({currency: {id, symbol: id === 'USD' ? '$' : '', name: `Name ${id}`, denom}, used})
@@ -20,6 +20,7 @@ describe('CurrenciesDialog', () => {
     useDialogs().closeMessage()
     useDialogs().answerConfirm(false)
     setLanguage('en_US')
+    vi.mocked(currencyService.listStandardCurrencies).mockResolvedValue({currencies: []})
     vi.mocked(currencyService.listCurrencyRows).mockResolvedValue({currencies: [row('EUR'), row('JPY', false, 1), row('USD', true)]})
   })
 
@@ -119,6 +120,7 @@ describe('CurrenciesDialog', () => {
       await w.find('.currencies').trigger('keydown', {key: 'Delete'})
       await flushPromises()
       expect(useDialogs().confirm.value?.text).toContain('EUR Name EUR')
+      expect(useDialogs().confirm.value?.text).toContain('trading account will be deleted')
       expect(currencyService.deleteCurrency).not.toHaveBeenCalled()
       vi.mocked(currencyService.listCurrencyRows).mockResolvedValue({currencies: [row('JPY', false, 1), row('USD', true)]})
       await answer(true)

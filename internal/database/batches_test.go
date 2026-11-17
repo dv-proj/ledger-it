@@ -68,76 +68,29 @@ func lineSummary(b ledger.Batch) [][2]int64 {
 	return res
 }
 
-func TestMigration8OnEmptyDB(t *testing.T) {
+func TestLedgerSchema(t *testing.T) {
 	env := batchEnv(t)
 	for _, table := range []string{"ledger_operation", "ledger_batch", "ledger_trans"} {
 		if got := env.queryInt("SELECT count(*) FROM pragma_table_list WHERE name = ? AND strict = 1", table); got != 1 {
 			t.Errorf("%s must be a STRICT table", table)
 		}
 	}
-	for table, want := range map[string]int64{"ledger_batch": 2, "ledger_trans": 2} {
+	for table, want := range map[string]int64{"ledger_batch": 2, "ledger_trans": 4} {
 		if got := env.queryInt("SELECT count(*) FROM pragma_index_list(?) WHERE origin = 'c'", table); got != want {
 			t.Errorf("%s indexes = %d, want %d", table, got, want)
 		}
 	}
-	if got := env.queryInt("SELECT count(*) FROM pragma_index_list('ledger_accounts') WHERE name LIKE '%trading_currency_id%'"); got != 2 {
-		t.Errorf("trading currency indexes = %d, want 2", got)
+	if got := env.queryInt("SELECT count(*) FROM pragma_index_list('ledger_accounts') WHERE name = 'ledger_accounts_trading_uidx' AND \"unique\" = 1 AND partial = 1"); got != 1 {
+		t.Error("partial unique index of trading accounts is missing")
 	}
-	if got := env.queryInt("SELECT count(*) FROM pragma_table_info('ledger_accounts') WHERE name = 'trading_currency_id' AND \"notnull\" = 0"); got != 1 {
-		t.Error("ledger_accounts.trading_currency_id must be a nullable column")
+	if got := env.queryInt("SELECT count(*) FROM pragma_table_info('ledger_accounts') WHERE name = 'trading_currency_id'"); got != 0 {
+		t.Error("ledger_accounts.trading_currency_id must not exist")
 	}
-	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 5 {
-		t.Errorf("triggers = %d, want 5", got)
+	if got := env.queryInt("SELECT count(*) FROM pragma_table_info('ledger_trans') WHERE name = 'currency_id' AND \"notnull\" = 0"); got != 1 {
+		t.Error("ledger_trans.currency_id must be a nullable column")
 	}
-}
-
-func TestMigration8UpgradeFromVersion7(t *testing.T) {
-	env := newTestEnv(t)
-	path := buildOldDB(t, env, "v7.ledgerit", 7)
-	old, err := openSQL(env.ctx, string(path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range []string{
-		`INSERT INTO currency (id, name) VALUES ('USD', 'US Dollar')`,
-		`INSERT INTO settings (id, created_at, title, default_currency_id, language, code_separator, date_format,
-		   time_format, decimal_separator) VALUES (1, 20260101120000, 'Old', 'USD', 'ru_RU', ':', 'YYYY-MM-DD', 'hh:mm:ss', '.')`,
-		`INSERT INTO ledger_kind (id, name) VALUES ('assets', 'Assets')`,
-		`INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, ledger_kind_id)
-		   VALUES (1, 2, 0, '1', '1', 'Assets', 'USD', 'assets')`,
-	} {
-		mustExecDB(t, env, old, q)
-	}
-	if err = old.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
-		t.Fatal(err)
-	}
-	if got := env.queryInt("PRAGMA user_version"); got != 12 {
-		t.Errorf("user_version = %d, want 12", got)
-	}
-	if got := env.queryStr("SELECT name || '|' || ifnull(trading_currency_id, '<null>') FROM ledger_accounts"); got != "Assets|<null>" {
-		t.Errorf("account after upgrade = %q", got)
-	}
-	// Типы операций дописаны при открытии на языке БД.
-	ops, err := env.svc.ListOperations(env.ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []ledger.Operation{{ID: ledger.MoneyMove, Label: i18n.T("ru_RU", "operation.money_move")},
-		{ID: ledger.CurrencyExchange, Label: i18n.T("ru_RU", "operation.currency_exchange")}}
-	if !reflect.DeepEqual(ops, want) {
-		t.Errorf("operations = %+v, want %+v", ops, want)
-	}
-	// Вид торговых счетов дописан при открытии на языке БД.
-	if got := env.queryStr("SELECT name || '|' || sort_order || '|' || invert_sign FROM account_kind WHERE id = 'trading'"); got !=
-		i18n.T("ru_RU", "account_kind.trading")+"|600|0" {
-		t.Errorf("trading kind after upgrade = %q", got)
-	}
-	b := env.saveBatch(ledger.BatchInput{Lines: []ledger.BatchLineInput{{AccountID: env.accountID("1"), Amount: 5}}})
-	if len(b.Lines) != 1 {
-		t.Errorf("batch = %+v", b)
+	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 9 {
+		t.Errorf("triggers = %d, want 9", got)
 	}
 }
 
@@ -154,14 +107,18 @@ func TestBatchConstraints(t *testing.T) {
 		{"empty operation label", `INSERT INTO ledger_operation (id, label) VALUES ('x', '')`, "CHECK"},
 		{"duplicate operation label", `INSERT INTO ledger_operation (id, label) VALUES ('x', (SELECT label FROM ledger_operation))`, "UNIQUE"},
 		{"unknown operation", `INSERT INTO ledger_batch (ledger_operation_id) VALUES ('nope')`, "FOREIGN KEY"},
-		{"posted out of range", `INSERT INTO ledger_batch (ledger_operation_id, posted) VALUES ('money_move', 2)`, "CHECK"},
-		{"text date", `INSERT INTO ledger_batch (date_time, ledger_operation_id) VALUES ('x', 'money_move')`, "cannot store"},
+		{"posted out of range", `INSERT INTO ledger_batch (ledger_operation_id, posted) VALUES ('general', 2)`, "CHECK"},
+		{"text date", `INSERT INTO ledger_batch (date_time, ledger_operation_id) VALUES ('x', 'general')`, "cannot store"},
 		{"unknown batch in line", `INSERT INTO ledger_trans (ledger_batch_id, amount) VALUES (999, 1)`, "FOREIGN KEY"},
-		{"unknown account in line", `INSERT INTO ledger_trans (ledger_batch_id, ledger_account_id, amount) VALUES (` + draft + `, 99999, 1)`, "FOREIGN KEY"},
+		{"unknown account in line", `INSERT INTO ledger_trans (ledger_batch_id, ledger_account_id, amount, currency_id) VALUES (` + draft + `, 99999, 1, 'USD')`, "FOREIGN KEY"},
+		{"line without currency", `INSERT INTO ledger_trans (ledger_batch_id, ledger_account_id, amount) VALUES (` + draft + `, ` + itoa(int64(acc)) + `, 1)`, "CHECK"},
+		{"currency without account", `INSERT INTO ledger_trans (ledger_batch_id, amount, currency_id) VALUES (` + draft + `, 1, 'USD')`, "CHECK"},
+		{"line currency differs from account", `INSERT INTO ledger_trans (ledger_batch_id, ledger_account_id, amount, currency_id) VALUES (` + draft + `, ` + itoa(int64(acc)) + `, 1, 'EUR')`, "FOREIGN KEY"},
+		{"account currency with lines is restricted", `UPDATE ledger_accounts SET currency_id = 'EUR' WHERE id = ` + itoa(int64(acc)), "FOREIGN KEY"},
 		{"text amount", `INSERT INTO ledger_trans (ledger_batch_id, amount) VALUES (` + draft + `, 'x')`, "cannot store"},
 		{"account with lines is restricted", `DELETE FROM ledger_accounts WHERE id = ` + itoa(int64(acc)), "FOREIGN KEY"},
 		{"operation with batches is restricted", `DELETE FROM ledger_operation`, "FOREIGN KEY"},
-		{"unknown trading currency", `UPDATE ledger_accounts SET trading_currency_id = 'ZZZ' WHERE id = 1`, "FOREIGN KEY"},
+		{"is_virtual out of range", `UPDATE ledger_accounts SET is_virtual = 2 WHERE id = 1`, "CHECK"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -172,7 +129,7 @@ func TestBatchConstraints(t *testing.T) {
 		})
 	}
 	// Значения по умолчанию.
-	if err := env.exec(`INSERT INTO ledger_batch (ledger_operation_id) VALUES ('money_move')`); err != nil {
+	if err := env.exec(`INSERT INTO ledger_batch (ledger_operation_id) VALUES ('general')`); err != nil {
 		t.Fatal(err)
 	}
 	if got := env.queryStr(`SELECT notes || '|' || posted || '|' || length(date_time) FROM ledger_batch ORDER BY id DESC LIMIT 1`); got != "|0|14" {
@@ -186,18 +143,18 @@ func TestBatchConstraints(t *testing.T) {
 	}
 }
 
-func TestTradingCurrencyIsUnique(t *testing.T) {
+// Торговый счет (вид trading, не виртуальный) - не более одного на валюту; виртуальных счетов может быть несколько.
+func TestTradingAccountIsUnique(t *testing.T) {
 	env := batchEnv(t)
-	if err := env.exec(`UPDATE ledger_accounts SET trading_currency_id = 'CHF' WHERE full_code = ` + q(cAssets)); err != nil {
-		t.Fatal(err)
-	}
-	// Несколько счетов без признака допустимы (NULL), второй счет той же валюты - нет.
-	err := env.exec(`UPDATE ledger_accounts SET trading_currency_id = 'CHF' WHERE full_code = ` + q(cCash))
+	err := env.exec(`UPDATE ledger_accounts SET account_kind_id = 'trading', currency_id = 'EUR' WHERE full_code = ` + q(cAssets))
 	if err == nil || !strings.Contains(err.Error(), "UNIQUE") {
-		t.Errorf("err = %v, want UNIQUE violation", err)
+		t.Errorf("second trading account of EUR: err = %v, want UNIQUE violation", err)
 	}
-	if err = env.exec(`UPDATE ledger_accounts SET trading_currency_id = 'JPY' WHERE full_code = ` + q(cCash)); err != nil {
-		t.Errorf("another currency: %v", err)
+	if err = env.exec(`UPDATE ledger_accounts SET account_kind_id = 'trading', currency_id = 'CHF' WHERE full_code = ` + q(cAssets)); err != nil {
+		t.Errorf("trading account of CHF: %v", err)
+	}
+	if err = env.exec(`UPDATE ledger_accounts SET account_kind_id = 'trading', is_virtual = 1 WHERE full_code = ` + q(cLiabilities)); err != nil {
+		t.Errorf("second virtual account: %v", err)
 	}
 }
 
@@ -221,7 +178,7 @@ func TestPostedBatchTriggers(t *testing.T) {
 		{"delete batch", `DELETE FROM ledger_batch WHERE id = ` + id, "posted batch"},
 		{"change notes", `UPDATE ledger_batch SET notes = 'z' WHERE id = ` + id, "posted batch"},
 		{"change date", `UPDATE ledger_batch SET date_time = 20260101000000 WHERE id = ` + id, "posted batch"},
-		{"change operation and notes", `UPDATE ledger_batch SET ledger_operation_id = 'money_move', notes = 'q' WHERE id = ` + id, "posted batch"},
+		{"change operation and notes", `UPDATE ledger_batch SET ledger_operation_id = 'general', notes = 'q' WHERE id = ` + id, "posted batch"},
 		{"unpost with other changes", `UPDATE ledger_batch SET posted = 0, notes = 'z' WHERE id = ` + id, "posted batch"},
 		{"delete via cascade of the operation", `DELETE FROM ledger_operation`, "FOREIGN KEY"},
 	}
@@ -262,31 +219,6 @@ func TestPostedBatchTriggers(t *testing.T) {
 	}
 }
 
-func TestMigration8Down(t *testing.T) {
-	env := batchEnv(t)
-	env.saveBatch(ledger.BatchInput{Lines: []ledger.BatchLineInput{{AccountID: env.accountID(cAssets), Amount: 1}}})
-	if err := env.exec(`UPDATE ledger_accounts SET trading_currency_id = 'CHF' WHERE full_code = ` + q(cAssets)); err != nil {
-		t.Fatal(err)
-	}
-	p, err := newProvider(env.svc.DB())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = p.DownTo(env.ctx, 7); err != nil {
-		t.Fatal(err)
-	}
-	if got := env.queryInt(`SELECT count(*) FROM sqlite_master WHERE name LIKE 'ledger_batch%' OR name LIKE 'ledger_trans%'
-	  OR name LIKE 'ledger_operation%' OR name LIKE '%trading%'`); got != 0 {
-		t.Errorf("%d objects left after Down", got)
-	}
-	if got := env.queryInt(`SELECT count(*) FROM pragma_table_info('ledger_accounts') WHERE name = 'trading_currency_id'`); got != 0 {
-		t.Error("trading_currency_id must be dropped")
-	}
-	if got := env.queryInt(`SELECT count(*) FROM ledger_accounts`); got == 0 {
-		t.Error("accounts must survive Down")
-	}
-}
-
 func TestOperationsSeededOnCreate(t *testing.T) {
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
 		t.Run(string(lang), func(t *testing.T) {
@@ -298,16 +230,15 @@ func TestOperationsSeededOnCreate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := []ledger.Operation{{ID: ledger.MoneyMove, Label: i18n.T(lang, "operation.money_move")},
-				{ID: ledger.CurrencyExchange, Label: i18n.T(lang, "operation.currency_exchange")}}
+			want := []ledger.Operation{{ID: ledger.General, Label: i18n.T(lang, "operation.general")}}
 			if !reflect.DeepEqual(ops, want) {
 				t.Errorf("operations = %+v, want %+v", ops, want)
 			}
-			if want[0].Label == "operation.money_move" || want[1].Label == "operation.currency_exchange" {
+			if want[0].Label == "operation.general" {
 				t.Error("operation label is not translated")
 			}
-			if got := env.queryStr(`SELECT group_concat(sort_order) FROM (SELECT sort_order FROM ledger_operation ORDER BY sort_order)`); got != "100,200" {
-				t.Errorf("sort orders = %s, want 100,200", got)
+			if got := env.queryStr(`SELECT group_concat(sort_order) FROM (SELECT sort_order FROM ledger_operation ORDER BY sort_order)`); got != "100" {
+				t.Errorf("sort orders = %s, want 100", got)
 			}
 		})
 	}
@@ -326,8 +257,8 @@ func TestFillOperationsOnOpenIsIdempotent(t *testing.T) {
 		if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 			t.Fatal(err)
 		}
-		if got := env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id IN ('money_move', 'currency_exchange')`); got != 2 {
-			t.Errorf("open %d: operations = %d, want 2", i, got)
+		if got := env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'general'`); got != 1 {
+			t.Errorf("open %d: operations = %d, want 1", i, got)
 		}
 		if err := env.svc.Close(); err != nil {
 			t.Fatal(err)
@@ -347,21 +278,18 @@ func TestFillOperationsOnOpenIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := env.queryStr(`SELECT group_concat(label, ';') FROM (SELECT label FROM ledger_operation ORDER BY sort_order)`); got !=
-		"Custom money_move;Custom currency_exchange" {
+		"Custom general" {
 		t.Errorf("labels = %q, want them untouched", got)
 	}
 }
 
-// БД, созданная до появления обмена валюты, получает новый тип при открытии; существующий тип не меняется.
-func TestFillAddsCurrencyExchangeToExistingDatabase(t *testing.T) {
+// Недостающий тип операции добавляется при открытии БД; существующий тип не меняется.
+func TestFillAddsMissingOperationToExistingDatabase(t *testing.T) {
 	env := newTestEnv(t)
 	p := env.params()
 	p.Language = "ru_RU"
 	path := env.create("a.ledgerit", p, Options{})
-	if err := env.exec(`DELETE FROM ledger_operation WHERE id = 'currency_exchange'`); err != nil {
-		t.Fatal(err)
-	}
-	if err := env.exec(`UPDATE ledger_operation SET label = 'Mine' WHERE id = 'money_move'`); err != nil {
+	if err := env.exec(`DELETE FROM ledger_operation WHERE id = 'general'`); err != nil {
 		t.Fatal(err)
 	}
 	if err := env.svc.Close(); err != nil {
@@ -370,12 +298,21 @@ func TestFillAddsCurrencyExchangeToExistingDatabase(t *testing.T) {
 	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := env.queryStr(`SELECT label || '|' || sort_order FROM ledger_operation WHERE id = 'currency_exchange'`); got !=
-		i18n.T("ru_RU", "operation.currency_exchange")+"|200" {
-		t.Errorf("currency_exchange = %q", got)
+	if got := env.queryStr(`SELECT label || '|' || sort_order FROM ledger_operation WHERE id = 'general'`); got !=
+		i18n.T("ru_RU", "operation.general")+"|100" {
+		t.Errorf("general = %q", got)
 	}
-	if got := env.queryStr(`SELECT label FROM ledger_operation WHERE id = 'money_move'`); got != "Mine" {
-		t.Errorf("money_move label = %q, want it untouched", got)
+	if err := env.exec(`UPDATE ledger_operation SET label = 'Mine' WHERE id = 'general'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.svc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := env.queryStr(`SELECT label FROM ledger_operation WHERE id = 'general'`); got != "Mine" {
+		t.Errorf("general label = %q, want it untouched", got)
 	}
 }
 
@@ -404,7 +341,7 @@ func TestSaveBatchNew(t *testing.T) {
 	if b.DateTime != 20260615120000 {
 		t.Errorf("date_time = %d, want the current moment", b.DateTime)
 	}
-	if b.Operation.ID != ledger.MoneyMove || b.Operation.Label != i18n.T("en_US", "operation.money_move") {
+	if b.Operation.ID != ledger.General || b.Operation.Label != i18n.T("en_US", "operation.general") {
 		t.Errorf("operation = %+v", b.Operation)
 	}
 	if got := lineSummary(b); !reflect.DeepEqual(got, [][2]int64{{int64(bank), 1500}, {int64(cash), -1500}}) {
@@ -422,7 +359,7 @@ func TestSaveBatchNew(t *testing.T) {
 
 func TestSaveBatchExplicitValues(t *testing.T) {
 	env := batchEnv(t)
-	b := env.saveBatch(ledger.BatchInput{DateTime: 20260101235959, OperationID: ledger.MoneyMove})
+	b := env.saveBatch(ledger.BatchInput{DateTime: 20260101235959, OperationID: ledger.General})
 	if b.DateTime != 20260101235959 || len(b.Lines) != 0 {
 		t.Errorf("batch = %+v", b)
 	}
@@ -638,7 +575,7 @@ func TestListBatchesOrderAndFilters(t *testing.T) {
 	if got := lineSummary(list[1]); !reflect.DeepEqual(got, [][2]int64{{int64(cash), 1}, {int64(bank), -1}}) {
 		t.Errorf("lines of a = %v", got)
 	}
-	if list[0].Operation.ID != ledger.MoneyMove || list[0].Lines[0].AccountFullCode != cChecking {
+	if list[0].Operation.ID != ledger.General || list[0].Lines[0].AccountFullCode != cChecking {
 		t.Errorf("batch = %+v", list[0])
 	}
 	// Операция без проводок возвращается без них.

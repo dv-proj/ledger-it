@@ -112,17 +112,21 @@ func TestListAccountsNewFields(t *testing.T) {
 	env := newAccountEnv(t)
 	env.accounts.ListAccountsMock.Expect(minimock.AnyContext).Return([]ledger.Account{{
 		AccountRow: ledger.AccountRow{ID: 7, Code: "EUR", FullCode: "3~TRADING~EUR", Currency: eur, HasOperations: true, IsTrading: true},
+	}, {
+		AccountRow: ledger.AccountRow{ID: 6, Code: "TRADING", FullCode: "3~TRADING", Currency: eur, IsVirtual: true},
 	}}, nil)
 	resp := env.call(ledgerpb.AccountServiceListAccountsMethod, `{}`)
 	var got struct {
 		Accounts []struct {
 			HasOperations bool   `json:"has_operations"`
 			IsTrading     bool   `json:"is_trading"`
+			IsVirtual     bool   `json:"is_virtual"`
 			FullCode      string `json:"full_code"`
 		} `json:"accounts"`
 	}
-	if err := json.Unmarshal(resp.Result, &got); err != nil || len(got.Accounts) != 1 ||
-		!got.Accounts[0].HasOperations || !got.Accounts[0].IsTrading || got.Accounts[0].FullCode != "3~TRADING~EUR" {
+	if err := json.Unmarshal(resp.Result, &got); err != nil || len(got.Accounts) != 2 ||
+		!got.Accounts[0].HasOperations || !got.Accounts[0].IsTrading || got.Accounts[0].IsVirtual ||
+		got.Accounts[0].FullCode != "3~TRADING~EUR" || !got.Accounts[1].IsVirtual || got.Accounts[1].IsTrading {
 		t.Errorf("result = %s, err = %v", resp.Result, err)
 	}
 }

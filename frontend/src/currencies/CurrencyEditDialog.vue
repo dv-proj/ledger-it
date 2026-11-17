@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import {computed, useId} from 'vue'
+import {computed, onMounted, useId} from 'vue'
 import type {CurrencyRow} from '@/api/gen/ledger'
+import ComboBox from '@/components/ComboBox.vue'
 import FormField from '@/components/FormField.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {CURRENCY_ID_MAX, DENOMS, limitCurrencyId, useCurrencyForm} from './currencyForm'
@@ -10,8 +11,11 @@ const props = defineProps<{ row?: CurrencyRow }>()
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const form = useCurrencyForm(props.row)
-const {id, symbol, name, denom, locked, busy, errors, generalError, tr} = form
+const {id, standard, loadStandard, symbol, name, denom, locked, busy, errors, generalError, tr} = form
 const formId = useId()
+const idOptions = computed(() => standard.value.map((c) => ({value: c.id, label: c.name})))
+
+onMounted(() => void loadStandard())
 
 const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
 const lockedHint = computed(() => (locked.value ? tr('currencies.hint.locked') : undefined))
@@ -36,7 +40,9 @@ async function onSubmit() {
               submit-on-ctrl-enter @close="emit('close')" @submit="onSubmit">
     <form :id="formId" class="currency-form" novalidate @submit.prevent="onSubmit">
       <FormField v-slot="f" :label="tr('currencies.field.code')" :error="errors.id" :hint="lockedHint">
-        <input :id="f.id" :value="id" type="text" autocomplete="off" :maxlength="CURRENCY_ID_MAX" :disabled="locked"
+        <ComboBox v-if="!row" :id="f.id" v-model="id" :options="idOptions" :maxlength="CURRENCY_ID_MAX" :invalid="f.invalid"
+                  :described-by="f.describedBy"/>
+        <input v-else :id="f.id" :value="id" type="text" autocomplete="off" :maxlength="CURRENCY_ID_MAX" :disabled="locked"
                :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy" @input="onIdInput">
       </FormField>
       <FormField v-slot="f" :label="tr('currencies.field.symbol')" :error="errors.symbol">

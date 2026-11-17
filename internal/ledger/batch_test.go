@@ -20,11 +20,10 @@ func TestStoredLinesDropsEmptyKeepsIndexes(t *testing.T) {
 }
 
 func TestOperationsAndBatchViolations(t *testing.T) {
-	if ops := Operations(); !reflect.DeepEqual(ops, []OperationID{"money_move", "currency_exchange"}) ||
-		MoneyMove != "money_move" || CurrencyExchange != "currency_exchange" {
+	if ops := Operations(); !reflect.DeepEqual(ops, []OperationID{"general"}) || General != "general" {
 		t.Errorf("operations = %v", ops)
 	}
-	if got := CurrencyExchange.NameKey(); got != "operation.currency_exchange" {
+	if got := General.NameKey(); got != "operation.general" {
 		t.Errorf("NameKey = %q", got)
 	}
 	v := UnknownBatchAccount(3, 42)
@@ -32,6 +31,9 @@ func TestOperationsAndBatchViolations(t *testing.T) {
 		t.Errorf("violation = %+v", v)
 	}
 	if v = UnknownBatchOperation("x"); v.Field != "operation_id" || v.Key != "error.batch_operation_unknown" || v.Params["id"] != "x" {
+		t.Errorf("violation = %+v", v)
+	}
+	if v = BatchVirtualAccount(2); v.Field != "lines[2].account_id" || v.Key != "error.batch_virtual_account" {
 		t.Errorf("violation = %+v", v)
 	}
 	if v = InvalidBatchDate(1); v.Field != "date_time" || v.Key != "error.batch_date_invalid" {

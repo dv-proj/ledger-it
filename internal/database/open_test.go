@@ -7,32 +7,12 @@ import (
 	"io/fs"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/dv-proj/ledger-it/internal/i18n"
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
-
-// buildOldDB создает БД приложения, в которой применены только миграции до версии upTo.
-func buildOldDB(t *testing.T, env *testEnv, name string, upTo int64) Path {
-	t.Helper()
-	path := env.path(name)
-	db, err := openSQL(env.ctx, string(path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
-	p, err := newProvider(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mustExecDB(t, env, db, "PRAGMA application_id = "+itoa(ApplicationID))
-	if _, err = p.UpTo(env.ctx, upTo); err != nil {
-		t.Fatal(err)
-	}
-	mustExecDB(t, env, db, "PRAGMA user_version = "+itoa(upTo))
-	return path
-}
 
 func itoa(v int64) string { return strconv.FormatInt(v, 10) }
 
@@ -155,7 +135,7 @@ func TestOpenNewerVersion(t *testing.T) {
 	if verr.DBVersion != newer || verr.AppVersion != newer-3 {
 		t.Errorf("versions = %+v", verr)
 	}
-	if want := "database schema version 15 is newer than supported version 12: update the application"; verr.Error() != want {
+	if want := "database schema version 18 is newer than supported version 15: update the application"; verr.Error() != want {
 		t.Errorf("message = %q", verr.Error())
 	}
 	if !bytes.Equal(before, readFile(t, string(path))) {
@@ -175,19 +155,31 @@ func latestVersionOfApp(t *testing.T, db *sql.DB) int64 {
 	return latestVersion(p)
 }
 
-func TestOpenUpgradesOlderVersion(t *testing.T) {
+// БД предварительной версии схемы (номер ниже начальной миграции) не открывается и не меняется.
+func TestOpenRejectsPreReleaseSchema(t *testing.T) {
 	env := newTestEnv(t)
-	path := buildOldDB(t, env, "old.ledgerit", 2)
-	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
+	path := env.path("old.ledgerit")
+	db, err := openSQL(env.ctx, string(path))
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"currency", "settings", "account_kind", "ledger_accounts"} {
-		if env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table) != 1 {
-			t.Errorf("table %s is missing after the upgrade", table)
-		}
+	mustExecDB(t, env, db, "PRAGMA application_id = "+itoa(ApplicationID))
+	mustExecDB(t, env, db, "CREATE TABLE currency (id TEXT PRIMARY KEY)")
+	mustExecDB(t, env, db, "PRAGMA user_version = 14")
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
 	}
-	if got := env.queryInt("PRAGMA user_version"); got != 12 {
-		t.Errorf("user_version = %d", got)
+	before := readFile(t, string(path))
+	err = env.svc.Open(env.ctx, path, Options{})
+	var uerr *UnsupportedSchemaError
+	if !errors.As(err, &uerr) || uerr.DBVersion != 14 || uerr.MinVersion != 15 {
+		t.Fatalf("err = %v, want *UnsupportedSchemaError for version 14", err)
+	}
+	if !strings.Contains(err.Error(), "pre-release") {
+		t.Errorf("message = %q", err.Error())
+	}
+	if !bytes.Equal(before, readFile(t, string(path))) {
+		t.Error("the file must stay untouched")
 	}
 }
 
@@ -200,7 +192,7 @@ func TestOpenEmptyFileBecomesDatabase(t *testing.T) {
 	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if env.queryInt("PRAGMA application_id") != ApplicationID || env.queryInt("PRAGMA user_version") != 12 {
+	if env.queryInt("PRAGMA application_id") != ApplicationID || env.queryInt("PRAGMA user_version") != 15 {
 		t.Error("the empty file was not initialised")
 	}
 }
@@ -219,7 +211,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	if err = migrate(env.ctx, db, p); err != nil {
 		t.Fatal(err)
 	}
-	if got := queryInt(t, db, "PRAGMA user_version"); got != 12 {
+	if got := queryInt(t, db, "PRAGMA user_version"); got != 15 {
 		t.Errorf("user_version = %d", got)
 	}
 	if got := queryInt(t, db, "PRAGMA application_id"); got != ApplicationID {
@@ -227,9 +219,9 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	}
 	strict := queryInt(t, db, "SELECT count(*) FROM pragma_table_list WHERE schema = 'main' AND strict = 1 "+
 		"AND name IN ('currency', 'settings', 'account_kind', 'ledger_accounts', 'exchange_rates', "+
-		"'ledger_operation', 'ledger_batch', 'ledger_trans')")
-	if strict != 8 {
-		t.Errorf("strict tables = %d, want 8", strict)
+		"'ledger_operation', 'ledger_batch', 'ledger_trans', 'counterparty')")
+	if strict != 9 {
+		t.Errorf("strict tables = %d, want 9", strict)
 	}
 	if _, err = p.DownTo(env.ctx, 0); err != nil {
 		t.Fatal(err)
@@ -240,38 +232,6 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	}
 }
 
-// TestMigrationKindInvertSign: миграция 10 на БД версии 9 с данными задает признак инверсии знака видов.
-func TestMigrationKindInvertSign(t *testing.T) {
-	env := newTestEnv(t)
-	path := buildOldDB(t, env, "v9.ledgerit", 9)
-	db, err := openSQL(env.ctx, string(path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i, k := range ledger.Kinds() {
-		mustExecDB(t, env, db, "INSERT INTO ledger_kind (id, name, sort_order) VALUES ('"+string(k)+"', '"+string(k)+"', "+itoa(int64(i+1))+")")
-	}
-	mustExecDB(t, env, db, "INSERT INTO ledger_kind (id, name, sort_order) VALUES ('custom', 'Custom', 1000)")
-	if err = db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
-		t.Fatal(err)
-	}
-	if got := env.queryInt("PRAGMA user_version"); got != 12 {
-		t.Errorf("user_version = %d, want 12", got)
-	}
-	want := "assets=0,liabilities=1,equity=1,income=1,expenses=0,trading=0,custom=0"
-	got := env.queryStr(`SELECT group_concat(id || '=' || invert_sign) FROM
-		(SELECT id, invert_sign FROM account_kind ORDER BY sort_order)`)
-	if got != want {
-		t.Errorf("invert_sign = %q, want %q", got, want)
-	}
-	if err = env.exec(`UPDATE account_kind SET invert_sign = 2 WHERE id = 'assets'`); err == nil {
-		t.Error("invert_sign = 2 must violate the CHECK constraint")
-	}
-}
-
 // TestOpenFillsTradingKind: вид trading (название зависит от языка) дописывается при открытии существующей БД,
 // повторное открытие ничего не меняет (в том числе уже измененное название).
 func TestOpenFillsTradingKind(t *testing.T) {
@@ -279,6 +239,7 @@ func TestOpenFillsTradingKind(t *testing.T) {
 	p := env.params()
 	p.Language = "ru_RU"
 	path := env.create("a.ledgerit", p, Options{})
+	env.dropTradingAccounts()
 	if err := env.exec(`DELETE FROM account_kind WHERE id = 'trading'`); err != nil {
 		t.Fatal(err)
 	}

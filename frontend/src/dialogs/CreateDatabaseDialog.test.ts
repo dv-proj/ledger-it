@@ -3,6 +3,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {databaseService, referenceService} from '@/api/rpc'
 import {setLanguage} from '@/i18n'
 import CreateDatabaseDialog from './CreateDatabaseDialog.vue'
+import {optionsOf} from '@/components/comboTest'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
@@ -26,7 +27,7 @@ describe('CreateDatabaseDialog', () => {
     expect(wrapper.find('legend').text()).toBe('Currency')
     // выпадающий список валют открывается видимой кнопкой-стрелкой
     await wrapper.find('button.arrow').trigger('click')
-    expect(wrapper.find('ul').findAll('li').map((o) => o.text())).toEqual(['USDUS Dollar'])
+    expect(optionsOf(wrapper.find('.combo'))).toEqual(['USDUS Dollar'])
     await wrapper.findAll('select')[0]!.setValue('ru_RU')
     await flushPromises()
     expect(wrapper.text()).toContain('Язык базы данных')
@@ -49,7 +50,7 @@ describe('CreateDatabaseDialog', () => {
     expect(wrapper.text()).not.toMatch(/Example: \d{2}\/\d{2}/)
     const arrows = wrapper.findAll('button.arrow')
     await arrows[1]!.trigger('click')
-    expect(wrapper.findAll('ul')[1]!.findAll('li').map((o) => o.text())).toContain('YYYY.MM.DD')
+    expect(optionsOf(wrapper.findAll('.combo')[1]!)).toContain('YYYY.MM.DD')
     wrapper.unmount()
   })
 

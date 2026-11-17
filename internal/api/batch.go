@@ -49,7 +49,8 @@ func (s *BatchService) ListOperations(ctx context.Context,
 func (s *BatchService) ListBatches(ctx context.Context,
 	req *ledgerpb.ListBatchesRequest) (*ledgerpb.ListBatchesResponse, error) {
 	list, err := s.shell.ListBatches(ctx, ledger.BatchFilter{DateFrom: req.GetDateFrom(), DateTo: req.GetDateTo(),
-		Account: ledger.AccountID(req.GetAccountId()), Posted: postedFilterFromProto(req.GetPosted())})
+		Account: ledger.AccountID(req.GetAccountId()), Counterparty: ledger.CounterpartyID(req.GetCounterpartyId()),
+		Posted: postedFilterFromProto(req.GetPosted())})
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +65,8 @@ func (s *BatchService) ListBatches(ctx context.Context,
 func (s *BatchService) SaveBatch(ctx context.Context, req *ledgerpb.BatchInput) (*ledgerpb.BatchResult, error) {
 	lines := make([]ledger.BatchLineInput, len(req.GetLines()))
 	for i, l := range req.GetLines() {
-		lines[i] = ledger.BatchLineInput{AccountID: ledger.AccountID(l.GetAccountId()), Amount: ledger.Amount(l.GetAmount())}
+		lines[i] = ledger.BatchLineInput{AccountID: ledger.AccountID(l.GetAccountId()), Amount: ledger.Amount(l.GetAmount()),
+			CounterpartyID: ledger.CounterpartyID(l.GetCounterpartyId())}
 	}
 	b, vs, err := s.shell.SaveBatch(ctx, ledger.BatchInput{ID: ledger.BatchID(req.GetId()), DateTime: req.GetDateTime(),
 		Notes: req.GetNotes(), OperationID: ledger.OperationID(req.GetOperationId()), Lines: lines})
@@ -122,6 +124,9 @@ func batchToProto(b ledger.Batch) *ledgerpb.Batch {
 			AccountName: l.AccountName, Amount: int64(l.Amount)}
 		if l.Currency.ID != "" {
 			line.Currency = currencyToProto(l.Currency)
+		}
+		if l.Counterparty.ID != 0 {
+			line.Counterparty = counterpartyRefToProto(l.Counterparty)
 		}
 		lines[i] = line
 	}

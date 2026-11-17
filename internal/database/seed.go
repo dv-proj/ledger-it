@@ -30,22 +30,19 @@ func (p CreateParams) Validate() error {
 	return violationsError(ledger.ValidateCreateParams(p.Title, p.Language, p.Currency, p.Formats()))
 }
 
-// buildCurrencies возвращает справочник валют новой БД: ISO 4217 плюс валюта пользователя
-// (с тем же кодом - вместо ISO-записи). Конфликт названий проверяется в CreateParams.Validate.
-func buildCurrencies(lang i18n.Lang, user ledger.Currency) []ledger.Currency {
-	iso := ledger.ISOCurrencies(lang)
-	res := make([]ledger.Currency, 0, len(iso)+1)
-	replaced := false
-	for _, c := range iso {
-		if c.ID == user.ID {
-			res = append(res, user)
-			replaced = true
-			continue
-		}
-		res = append(res, c)
+// buildCurrencies возвращает справочник валют новой БД: только валюта пользователя, а с тестовыми данными -
+// еще иностранные валюты тестовых данных (ledger.TestForeignCurrencies) из списка ISO 4217 на языке lang.
+// Конфликт названий проверяется в CreateParams.Validate.
+func buildCurrencies(lang i18n.Lang, user ledger.Currency, testData bool) []ledger.Currency {
+	res := []ledger.Currency{user}
+	if !testData {
+		return res
 	}
-	if !replaced {
-		res = append(res, user)
+	foreign := ledger.TestForeignCurrencies(user.ID)
+	for _, c := range ledger.ISOCurrencies(lang) {
+		if c.ID == foreign[0] || c.ID == foreign[1] {
+			res = append(res, c)
+		}
 	}
 	return res
 }
@@ -61,6 +58,10 @@ type accountRow struct {
 	Kind     ledger.KindID
 	// Currency - валюта счета; пусто - валюта БД по умолчанию.
 	Currency ledger.CurrencyID
+	// CounterpartyRequired - признак "вести по контрагентам".
+	CounterpartyRequired ledger.CounterpartyRequirement
+	// DefaultCounterparty - полный код контрагента по умолчанию; пусто - не задан.
+	DefaultCounterparty string
 }
 
 // buildAccounts раскладывает план счетов в строки в порядке обхода в глубину (родитель перед потомками).
@@ -79,13 +80,15 @@ func buildAccounts(chart []ledger.ChartAccount, lang i18n.Lang) []accountRow {
 				name += " " + string(a.Currency)
 			}
 			rows = append(rows, accountRow{
-				Lft:      counter,
-				Level:    int64(len(parents)),
-				Code:     code,
-				FullCode: ledger.FullCode(path...),
-				Name:     name,
-				Kind:     a.Kind,
-				Currency: a.Currency,
+				Lft:                  counter,
+				Level:                int64(len(parents)),
+				Code:                 code,
+				FullCode:             ledger.FullCode(path...),
+				Name:                 name,
+				Kind:                 a.Kind,
+				Currency:             a.Currency,
+				CounterpartyRequired: a.CounterpartyRequired,
+				DefaultCounterparty:  a.DefaultCounterparty,
 			})
 			counter++
 			walk(a.Children, path)
@@ -94,5 +97,36 @@ func buildAccounts(chart []ledger.ChartAccount, lang i18n.Lang) []accountRow {
 		}
 	}
 	walk(chart, nil)
+	return rows
+}
+
+// counterpartyRow - строка справочника контрагентов с рассчитанными вложенными множествами.
+type counterpartyRow struct {
+	Lft      int64
+	Rgt      int64
+	Level    int64
+	Code     ledger.CounterpartyCode
+	FullCode string
+	Name     string
+}
+
+// buildCounterparties раскладывает дерево контрагентов в строки в порядке обхода в глубину (как buildAccounts).
+func buildCounterparties(tree []ledger.ChartCounterparty, lang i18n.Lang) []counterpartyRow {
+	var rows []counterpartyRow
+	counter := int64(1)
+	var walk func(nodes []ledger.ChartCounterparty, parents []ledger.CounterpartyCode)
+	walk = func(nodes []ledger.ChartCounterparty, parents []ledger.CounterpartyCode) {
+		for _, n := range nodes {
+			idx := len(rows)
+			path := append(append([]ledger.CounterpartyCode(nil), parents...), n.Code)
+			rows = append(rows, counterpartyRow{Lft: counter, Level: int64(len(parents)), Code: n.Code,
+				FullCode: ledger.CounterpartyFullCode(path...), Name: i18n.T(lang, n.NameKey)})
+			counter++
+			walk(n.Children, path)
+			rows[idx].Rgt = counter
+			counter++
+		}
+	}
+	walk(tree, nil)
 	return rows
 }

@@ -16,7 +16,7 @@ describe('enums store', () => {
     useDialogs().closeMessage()
     await e.sync('')
     vi.mocked(accountService.listKinds).mockResolvedValue({kinds: [{id: 'assets', name: 'Assets', invert_sign: false}, {id: 'equity', name: 'Equity', invert_sign: true}]})
-    vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'money_move', label: 'Money'}]})
+    vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'general', label: 'General'}]})
   })
 
   it('loads both lists and resolves names with id fallback', async () => {
@@ -24,7 +24,7 @@ describe('enums store', () => {
     expect(e.loaded.value).toBe(true)
     expect(e.kindName('assets')).toBe('Assets')
     expect(e.kindName('x')).toBe('x')
-    expect(e.operationLabel('money_move')).toBe('Money')
+    expect(e.operationLabel('general')).toBe('General')
     expect(e.operationLabel('y')).toBe('y')
   })
 

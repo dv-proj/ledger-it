@@ -18,7 +18,6 @@ var (
 	cCreditCard  = tc("liabilities", "credit_card")
 	cEquity      = tc("equity")
 	cOpening     = tc("equity", "opening")
-	cIncome      = tc("income")
 	cSalary      = tc("income", "salary")
 	cInterest    = tc("income", "interest")
 	cExpenses    = tc("expenses")

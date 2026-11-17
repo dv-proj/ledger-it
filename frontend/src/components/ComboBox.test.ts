@@ -1,5 +1,6 @@
 import {mount} from '@vue/test-utils'
 import {describe, expect, it} from 'vitest'
+import {nextTick} from 'vue'
 import ComboBox from './ComboBox.vue'
 
 const options = [{value: 'USD', label: 'US Dollar'}, {value: 'EUR', label: 'Euro'}]
@@ -16,18 +17,29 @@ describe('ComboBox', () => {
   it('has a visible arrow button and a closed list', () => {
     wrapper = make()
     expect(wrapper.find('button.arrow').exists()).toBe(true)
-    expect(wrapper.find('ul').isVisible()).toBe(false)
+    expect(document.body.querySelector('ul.combo-list')).toBeNull()
     wrapper.unmount()
+  })
+
+  it('can be disabled and shows a placeholder', () => {
+    const w = mount(ComboBox, {props: {options, modelValue: '', disabled: true, placeholder: 'required'}})
+    expect(w.find('input').attributes('disabled')).toBeDefined()
+    expect(w.find('input').attributes('placeholder')).toBe('required')
+    expect(w.find('button.arrow').attributes('disabled')).toBeDefined()
+    w.unmount()
   })
 
   it('opens the list with the arrow and picks an option', async () => {
     wrapper = make()
     await wrapper.find('button.arrow').trigger('click')
-    expect(wrapper.find('ul').isVisible()).toBe(true)
-    expect(wrapper.findAll('li')).toHaveLength(2)
-    await wrapper.findAll('li')[1]!.trigger('mousedown')
+    // список выводится в body, а не внутри поля: его не обрезают границы диалога
+    expect(wrapper.find('ul').exists()).toBe(false)
+    const items = document.body.querySelectorAll('ul.combo-list li')
+    expect(items).toHaveLength(2)
+    items[1]!.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, cancelable: true}))
+    await nextTick()
     expect(wrapper.find('input').element.value).toBe('EUR')
-    expect(wrapper.find('ul').isVisible()).toBe(false)
+    expect(document.body.querySelector('ul.combo-list')).toBeNull()
     wrapper.unmount()
   })
 
@@ -48,7 +60,7 @@ describe('ComboBox', () => {
     const seen: string[] = []
     document.body.addEventListener('keydown', (e) => seen.push(e.key), {once: true})
     await input.trigger('keydown', {key: 'Escape'})
-    expect(wrapper.find('ul').isVisible()).toBe(false)
+    expect(document.body.querySelector('ul.combo-list')).toBeNull()
     expect(seen).toEqual([])
     wrapper.unmount()
   })

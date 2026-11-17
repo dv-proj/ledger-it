@@ -26,12 +26,7 @@ func (*ReferenceService) ListCurrencies(_ context.Context, req *ledgerpb.ListCur
 	if !i18n.Exists(lang) {
 		return nil, invalidParams(fmt.Sprintf("unknown language %q", req.GetLanguage()))
 	}
-	list := ledger.ISOCurrencies(lang)
-	res := &ledgerpb.ListCurrenciesResponse{Currencies: make([]*ledgerpb.Currency, len(list))}
-	for i, c := range list {
-		res.Currencies[i] = currencyToProto(c)
-	}
-	return res, nil
+	return currenciesToProto(ledger.ISOCurrencies(lang)), nil
 }
 
 // denomToProto переводит Denom в int32 протокола; допустимые Denom (до 1000000) всегда помещаются.

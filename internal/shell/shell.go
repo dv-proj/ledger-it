@@ -39,6 +39,7 @@ type db interface {
 	UpdateSettings(ctx context.Context, u database.SettingsUpdate) ([]ledger.Violation, error)
 	ListCurrencies(ctx context.Context) ([]ledger.Currency, error)
 	ListCurrencyRows(ctx context.Context) ([]ledger.CurrencyRow, error)
+	ListStandardCurrencies(ctx context.Context) ([]ledger.Currency, error)
 	CreateCurrency(ctx context.Context, c ledger.Currency) (ledger.Currency, []ledger.Violation, error)
 	UpdateCurrency(ctx context.Context, id ledger.CurrencyID, c ledger.Currency) (ledger.Currency, []ledger.Violation, error)
 	DeleteCurrency(ctx context.Context, id ledger.CurrencyID) ([]ledger.Violation, error)
@@ -51,6 +52,11 @@ type db interface {
 	CreateAccount(ctx context.Context, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error)
 	UpdateAccount(ctx context.Context, id ledger.AccountID, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error)
 	DeleteAccount(ctx context.Context, id ledger.AccountID) ([]ledger.Violation, error)
+	ListCounterparties(ctx context.Context) ([]ledger.Counterparty, error)
+	CreateCounterparty(ctx context.Context, in ledger.CounterpartyInput) (ledger.Counterparty, []ledger.Violation, error)
+	UpdateCounterparty(ctx context.Context, id ledger.CounterpartyID,
+		in ledger.CounterpartyInput) (ledger.Counterparty, []ledger.Violation, error)
+	DeleteCounterparty(ctx context.Context, id ledger.CounterpartyID) ([]ledger.Violation, error)
 	ListOperations(ctx context.Context) ([]ledger.Operation, error)
 	ListBatches(ctx context.Context, f ledger.BatchFilter) ([]ledger.Batch, error)
 	SaveBatch(ctx context.Context, in ledger.BatchInput) (ledger.Batch, []ledger.Violation, error)
@@ -212,7 +218,14 @@ func (s *Shell) ListCurrencyRows(ctx context.Context) ([]ledger.CurrencyRow, err
 	return s.db.ListCurrencyRows(ctx)
 }
 
-// CreateCurrency добавляет валюту; при нарушениях возвращает их, ничего не сохраняя.
+// ListStandardCurrencies возвращает валюты ISO 4217 с названиями на языке открытой БД.
+func (s *Shell) ListStandardCurrencies(ctx context.Context) ([]ledger.Currency, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListStandardCurrencies(ctx)
+}
+
+// CreateCurrency добавляет валюту вместе с ее торговым счетом; при нарушениях возвращает их, ничего не сохраняя.
 func (s *Shell) CreateCurrency(ctx context.Context, c ledger.Currency) (ledger.Currency, []ledger.Violation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -297,6 +310,35 @@ func (s *Shell) DeleteAccount(ctx context.Context, id ledger.AccountID) ([]ledge
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.DeleteAccount(ctx, id)
+}
+
+// ListCounterparties возвращает контрагентов открытой БД в порядке обхода дерева.
+func (s *Shell) ListCounterparties(ctx context.Context) ([]ledger.Counterparty, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListCounterparties(ctx)
+}
+
+// CreateCounterparty добавляет контрагента последним потомком in.Parent в открытой БД; при нарушениях возвращает их.
+func (s *Shell) CreateCounterparty(ctx context.Context, in ledger.CounterpartyInput) (ledger.Counterparty, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateCounterparty(ctx, in)
+}
+
+// UpdateCounterparty изменяет контрагента открытой БД (с переносом поддерева); при нарушениях возвращает их.
+func (s *Shell) UpdateCounterparty(ctx context.Context, id ledger.CounterpartyID,
+	in ledger.CounterpartyInput) (ledger.Counterparty, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateCounterparty(ctx, id, in)
+}
+
+// DeleteCounterparty удаляет контрагента открытой БД; если нельзя, возвращает нарушения.
+func (s *Shell) DeleteCounterparty(ctx context.Context, id ledger.CounterpartyID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteCounterparty(ctx, id)
 }
 
 // ListOperations возвращает типы операций открытой БД.

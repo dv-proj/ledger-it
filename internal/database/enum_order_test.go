@@ -5,37 +5,6 @@ import (
 	"testing"
 )
 
-// TestMigration9UpgradeFromVersion8 проверяет, что существующие строки получают sort_order с шагом 100.
-func TestMigration9UpgradeFromVersion8(t *testing.T) {
-	env := newTestEnv(t)
-	path := buildOldDB(t, env, "v8.ledgerit", 8)
-	old, err := openSQL(env.ctx, string(path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range []string{
-		`INSERT INTO ledger_kind (id, name) VALUES ('expenses', 'E'), ('assets', 'A'), ('income', 'I'),
-		 ('equity', 'Q'), ('liabilities', 'L')`,
-		`INSERT INTO ledger_operation (id, label) VALUES ('money_move', 'Move')`,
-	} {
-		mustExecDB(t, env, old, q)
-	}
-	if err = old.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
-		t.Fatal(err)
-	}
-	if got := env.queryStr(`SELECT group_concat(id || '=' || sort_order) FROM
-		(SELECT id, sort_order FROM account_kind ORDER BY sort_order)`); got !=
-		"assets=100,liabilities=200,equity=300,income=400,expenses=500" {
-		t.Errorf("kind sort_order = %s", got)
-	}
-	if got := env.queryInt(`SELECT sort_order FROM ledger_operation WHERE id = 'money_move'`); got != 100 {
-		t.Errorf("operation sort_order = %d, want 100", got)
-	}
-}
-
 func TestEnumSortOrderOnCreate(t *testing.T) {
 	env := newTestEnv(t)
 	env.create("a.ledgerit", env.params(), Options{})
@@ -44,7 +13,7 @@ func TestEnumSortOrderOnCreate(t *testing.T) {
 		"assets=100,liabilities=200,equity=300,income=400,expenses=500,trading=600" {
 		t.Errorf("kind sort_order = %s", got)
 	}
-	if got := env.queryInt(`SELECT sort_order FROM ledger_operation WHERE id = 'money_move'`); got != 100 {
+	if got := env.queryInt(`SELECT sort_order FROM ledger_operation WHERE id = 'general'`); got != 100 {
 		t.Errorf("operation sort_order = %d, want 100", got)
 	}
 }
@@ -79,13 +48,13 @@ func TestListOperationsOrderBySortOrder(t *testing.T) {
 		}
 		return strings.Join(s, ",")
 	}
-	if got := ids(); got != "aaa,money_move,currency_exchange" {
+	if got := ids(); got != "aaa,general" {
 		t.Errorf("order = %s", got)
 	}
 	if err := env.exec(`UPDATE ledger_operation SET sort_order = 500 WHERE id = 'aaa'`); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(); got != "money_move,currency_exchange,aaa" {
+	if got := ids(); got != "general,aaa" {
 		t.Errorf("order after change = %s", got)
 	}
 }

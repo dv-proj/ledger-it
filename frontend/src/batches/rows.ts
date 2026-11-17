@@ -8,7 +8,6 @@ export interface BatchRow {
   key: string
   batchId: string
   dateTime: string
-  operation: string
   notes: string
   posted: boolean
   expandable: boolean
@@ -25,6 +24,8 @@ export interface LineRow {
   batchId: string
   account: string
   currency: string
+  // полный код и название контрагента; пусто, если не выбран
+  counterparty: string
   debit: string
   credit: string
 }
@@ -51,7 +52,7 @@ export function batchRows(batches: readonly Batch[], collapsed: ReadonlySet<stri
     const totals = currencyTotals(b.lines.flatMap((l) => (l.currency ? [{currency: l.currency, amount: l.amount}] : [])))
     const sum = (pick: 'debit' | 'credit'): string => totals.filter((t) => t[pick] !== '0').map((t) => formatBalance(t[pick], t.currency, fmt.decimalSeparator)).join('; ')
     rows.push({
-      kind: 'batch', key: batchKey(b.id), batchId: b.id, dateTime: fmt.dateTime(b.date_time), operation: b.operation?.label ?? '',
+      kind: 'batch', key: batchKey(b.id), batchId: b.id, dateTime: fmt.dateTime(b.date_time),
       notes: b.notes, posted: b.posted, expandable: b.lines.length > 0, collapsed: isCollapsed, debit: sum('debit'), credit: sum('credit'),
     })
     if (isCollapsed) continue
@@ -63,6 +64,7 @@ export function batchRows(batches: readonly Batch[], collapsed: ReadonlySet<stri
         kind: 'line', key: `l${b.id}-${l.id}`, batchId: b.id,
         account: l.account_id === '0' ? '' : lineAccountText(l.account_full_code, l.account_name, fmt.codeSeparator),
         currency: l.currency?.id ?? '',
+        counterparty: l.counterparty && l.counterparty.id !== '0' ? lineAccountText(l.counterparty.full_code, l.counterparty.name, fmt.codeSeparator) : '',
         debit: !negative && !zero ? formatBalance(abs, l.currency, fmt.decimalSeparator) : '',
         credit: negative && !zero ? formatBalance(abs, l.currency, fmt.decimalSeparator) : '',
       })

@@ -12,7 +12,7 @@ func TestConstraints(t *testing.T) {
 		args    []any
 		wantErr string // подстрока ошибки; пусто - запрос должен выполниться
 	}{
-		{"FK protects a referenced currency", "DELETE FROM currency WHERE id = 'USD'", nil, "FOREIGN KEY"},
+		{"accounts protect a referenced currency", "DELETE FROM currency WHERE id = 'USD'", nil, "cannot delete a currency used by accounts"},
 		{"unreferenced currency can be deleted", "DELETE FROM currency WHERE id = 'CHF'", nil, ""},
 		{"currency name can change", "UPDATE currency SET name = 'Euro!' WHERE id = 'EUR'", nil, ""},
 		{"currency id lower case", "INSERT INTO currency (id, name) VALUES ('usd2', 'a')", nil, "CHECK"},
@@ -49,7 +49,27 @@ func TestConstraints(t *testing.T) {
 		{"account empty code", accountInsert("", 100, 101, 0, "z"), nil, "CHECK"},
 		{"account unknown currency", strings.Replace(accountInsert("z", 100, 101, 0, "z"), "'USD'", "'QQQ'", 1), nil, "FOREIGN KEY"},
 		{"account valid insert", accountInsert("z", 100, 101, 0, "z"), nil, ""},
-		{"referenced currency cannot be deleted from accounts", "DELETE FROM currency WHERE id = 'USD'", nil, "FOREIGN KEY"},
+		{"counterparty valid insert", counterpartyInsert("Z", 100, 101, 0, "Z"), nil, ""},
+		{"counterparty duplicate full code", counterpartyInsert("Z", 100, 101, 0, "PARTNERS"), nil, "UNIQUE"},
+		{"counterparty lft below 1", counterpartyInsert("Z", 0, 1, 0, "Z"), nil, "CHECK"},
+		{"counterparty rgt not above lft", counterpartyInsert("Z", 100, 100, 0, "Z"), nil, "CHECK"},
+		{"counterparty negative level", counterpartyInsert("Z", 100, 101, -1, "Z"), nil, "CHECK"},
+		{"counterparty code with tilde", counterpartyInsert("a~b", 100, 101, 0, "a~b"), nil, "CHECK"},
+		{"counterparty empty code", counterpartyInsert("", 100, 101, 0, "Z"), nil, "CHECK"},
+		{"counterparty empty name", strings.Replace(counterpartyInsert("Z", 100, 101, 0, "Z"), "'n'", "''", 1), nil, "CHECK"},
+		{"account counterparty_required 1", "UPDATE ledger_accounts SET counterparty_required = 1", nil, ""},
+		{"account counterparty_required 0", "UPDATE ledger_accounts SET counterparty_required = 0", nil, ""},
+		{"account counterparty_required NULL", "UPDATE ledger_accounts SET counterparty_required = NULL", nil, ""},
+		{"account counterparty_required 2", "UPDATE ledger_accounts SET counterparty_required = 2", nil, "CHECK"},
+		{"account counterparty_required -1", "UPDATE ledger_accounts SET counterparty_required = -1", nil, "CHECK"},
+		{"referenced counterparty cannot be deleted", "DELETE FROM counterparty WHERE full_code = 'PARTNERS~LANDLORD'", nil, "FOREIGN KEY"},
+		{"unreferenced counterparty can be deleted", "DELETE FROM counterparty WHERE full_code = 'EMPLOYER'", nil, ""},
+		{"line with an unknown counterparty", `INSERT INTO ledger_trans (ledger_batch_id, amount, counterparty_id)
+			SELECT id, 1, 9999 FROM ledger_batch WHERE posted = 0 LIMIT 1`, nil, "FOREIGN KEY"},
+		{"line with a counterparty in a draft", `INSERT INTO ledger_trans (ledger_batch_id, amount, counterparty_id)
+			SELECT id, 1, (SELECT id FROM counterparty LIMIT 1) FROM ledger_batch WHERE posted = 0 LIMIT 1`, nil, ""},
+		{"counterparty change in a posted line", `UPDATE ledger_trans SET counterparty_id = NULL WHERE counterparty_id IS NOT NULL
+			AND ledger_batch_id IN (SELECT id FROM ledger_batch WHERE posted = 1)`, nil, "posted batch"},
 		{"balance can change", "UPDATE ledger_accounts SET balance = 1050 WHERE full_code = " + q(cAssets), nil, ""},
 	}
 	for _, tt := range tests {
@@ -76,6 +96,12 @@ func accountInsert(code string, lft, rgt, level int, fullCode string) string {
 		"', 'n', 'USD', 'assets')"
 }
 
+// counterpartyInsert возвращает запрос добавления контрагента.
+func counterpartyInsert(code string, lft, rgt, level int, fullCode string) string {
+	return "INSERT INTO counterparty (lft, rgt, level, code, full_code, name) VALUES (" + itoa(int64(lft)) + ", " +
+		itoa(int64(rgt)) + ", " + itoa(int64(level)) + ", '" + code + "', '" + fullCode + "', 'n')"
+}
+
 func TestForeignKeysEnabledOnConnection(t *testing.T) {
 	env := newTestEnv(t)
 	env.create("a.ledgerit", env.params(), Options{})
@@ -93,11 +119,14 @@ func TestForeignKeysEnabledOnConnection(t *testing.T) {
 	}
 }
 
-// TestOnlyBatchTriggers проверяет, что триггеры есть только у операций (защита проведенных операций).
-func TestOnlyBatchTriggers(t *testing.T) {
+// TestSchemaTriggers проверяет набор триггеров схемы: защита проведенных операций, виртуальных счетов и
+// удаления валют.
+func TestSchemaTriggers(t *testing.T) {
 	env := newTestEnv(t)
 	env.create("a.ledgerit", env.params(), Options{})
-	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name NOT LIKE 'ledger_batch_posted_%' AND name NOT LIKE 'ledger_trans_posted_%'"); got != 0 {
-		t.Errorf("unexpected triggers in schema: %d", got)
+	if got := env.queryStr(`SELECT group_concat(name, ',') FROM (SELECT name FROM sqlite_master WHERE type = 'trigger'
+	  AND name NOT LIKE 'ledger_batch_posted_%' AND name NOT LIKE 'ledger_trans_posted_%' ORDER BY name)`); got !=
+		"currency_delete_accounts,ledger_accounts_virtual_update,ledger_trans_virtual_insert,ledger_trans_virtual_update" {
+		t.Errorf("triggers = %s", got)
 	}
 }

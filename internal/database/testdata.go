@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/dv-proj/ledger-it/internal/i18n"
@@ -39,28 +40,44 @@ var (
 	tdTravel    = []string{slugExpenses, "travel", "abroad"}
 )
 
+// Торговые счета валют: путь из маркера tradingMarker и номера валюты - "0" (валюта БД по умолчанию), "1" и
+// "2" (первая и вторая иностранные валюты, ledger.TestForeignCurrencies). Полный код строит tradingCode.
+const tradingMarker = "@trading"
+
+var (
+	tdTradingDefault = []string{tradingMarker, "0"}
+	tdTradingA       = []string{tradingMarker, "1"}
+	tdTradingB       = []string{tradingMarker, "2"}
+)
+
+// Полные коды контрагентов тестового справочника (ledger.TestCounterparties), используемых в проводках.
+var (
+	tdLandlord = ledger.CounterpartyFullCode(ledger.TestCounterpartyPartners, ledger.TestCounterpartyLandlord)
+	tdFriend   = ledger.CounterpartyFullCode(ledger.TestCounterpartyPartners, ledger.TestCounterpartyFriend)
+)
+
 // Ключи примечаний, используемые в нескольких операциях.
 const (
 	noteSalary = "testdata.salary"
 	noteRent   = "testdata.rent"
 )
 
-// tdLine - проводка тестовой операции: счет (путь слагов, nil - строка без счета) и сумма в целых единицах
-// валюты счета (дебет положителен, кредит отрицателен).
+// tdLine - проводка тестовой операции: счет (путь слагов, nil - строка без счета), сумма в целых единицах
+// валюты счета (дебет положителен, кредит отрицателен) и контрагент (полный код; пусто - без контрагента).
 type tdLine struct {
-	account []string
-	units   int64
+	account      []string
+	units        int64
+	counterparty string
 }
 
 // tdBatch - тестовая операция: месяц (1 - три месяца назад, 3 - прошлый), день, время, ключ примечания,
-// проводки, признак проведения и тип операции. Операции, меняющие валюту, - currency_exchange; остальные
-// (в том числе в иностранной валюте целиком) - money_move.
+// проводки и признак проведения. Все операции - общие (ledger.General); обмен валюты записан проводками по
+// обычным счетам двух валют и проводками по торговым счетам этих валют, обнуляющими сумму каждой валюты.
 type tdBatch struct {
 	month, day, hour, minute int
 	noteKey                  string
 	lines                    []tdLine
 	posted                   bool
-	operation                ledger.OperationID
 }
 
 // testBatches возвращает тестовые операции в хронологическом порядке: проведенные (начальные остатки,
@@ -69,50 +86,55 @@ type tdBatch struct {
 // умолчанию и трата последней), затем непроведенные (в том числе операции с
 // иностранными валютами и намеренно некорректный черновик с тремя валютами).
 // Все дни не позже 28-го, поэтому даты всегда раньше первого числа текущего месяца. Моменты операций
-// с обменом валют различны: курс, выведенный при проведении, не конфликтует с другими курсами.
+// с обменом валют различны: курс, выведенный при проведении, не перезаписывает курсы других операций.
 func testBatches() []tdBatch {
 	return []tdBatch{
-		{1, 1, 9, 0, "testdata.initial_balances", []tdLine{{tdCash, 800}, {tdChecking, 3000}, {tdSavings, 10000},
-			{tdCreditCard, -400}, {tdOpening, -13400}}, true, ledger.MoneyMove},
-		{1, 5, 10, 30, noteSalary, []tdLine{{tdChecking, 2500}, {tdSalary, -2500}}, true, ledger.MoneyMove},
-		{1, 6, 18, 5, noteRent, []tdLine{{tdRent, 900}, {tdChecking, -900}}, true, ledger.MoneyMove},
-		{1, 8, 13, 15, "testdata.groceries_cash", []tdLine{{tdFood, 120}, {tdCash, -120}}, true, ledger.MoneyMove},
-		{1, 10, 11, 0, "testdata.loan_received", []tdLine{{tdChecking, 2000}, {tdLoans, -2000}}, true, ledger.MoneyMove},
-		{1, 12, 16, 40, "testdata.money_lent", []tdLine{{tdReceivable, 300}, {tdCash, -300}}, true, ledger.MoneyMove},
-		{1, 15, 19, 20, "testdata.utilities", []tdLine{{tdUtilities, 110}, {tdChecking, -110}}, true, ledger.MoneyMove},
-		{1, 18, 11, 0, "testdata.fx_buy_first", []tdLine{{tdForeignA, 1000}, {tdChecking, -1100}}, true, ledger.CurrencyExchange},
-		{1, 20, 8, 45, "testdata.transport_cash", []tdLine{{tdTransport, 45}, {tdCash, -45}}, true, ledger.MoneyMove},
-		{1, 22, 15, 20, "testdata.fx_buy_second", []tdLine{{tdForeignB, 1500}, {tdChecking, -1650}}, true, ledger.CurrencyExchange},
-		{2, 1, 10, 0, noteSalary, []tdLine{{tdChecking, 2500}, {tdSalary, -2500}}, true, ledger.MoneyMove},
-		{2, 3, 18, 10, noteRent, []tdLine{{tdRent, 900}, {tdChecking, -900}}, true, ledger.MoneyMove},
-		{2, 4, 12, 30, "testdata.fx_buy_first_again", []tdLine{{tdForeignA, 500}, {tdChecking, -575}}, true, ledger.CurrencyExchange},
-		{2, 7, 12, 0, "testdata.loan_repayment", []tdLine{{tdLoans, 500}, {tdChecking, -500}}, true, ledger.MoneyMove},
-		{2, 9, 17, 50, "testdata.groceries_card", []tdLine{{tdFood, 150}, {tdCreditCard, -150}}, true, ledger.MoneyMove},
-		{2, 10, 9, 40, "testdata.fx_hotel", []tdLine{{tdTravel, 300}, {tdForeignA, -300}}, true, ledger.MoneyMove},
-		{2, 12, 20, 10, "testdata.fx_restaurant", []tdLine{{tdTravel, 85}, {tdForeignA, -85}}, true, ledger.MoneyMove},
-		{2, 14, 14, 25, "testdata.money_returned", []tdLine{{tdCash, 100}, {tdReceivable, -100}}, true, ledger.MoneyMove},
-		{2, 16, 10, 15, "testdata.fx_sell_second", []tdLine{{tdChecking, 500}, {tdForeignB, -450}}, true, ledger.CurrencyExchange},
-		{2, 18, 9, 0, "testdata.interest", []tdLine{{tdSavings, 25}, {tdInterest, -25}}, true, ledger.MoneyMove},
-		{2, 21, 8, 30, "testdata.transport_cash", []tdLine{{tdTransport, 60}, {tdCash, -60}}, true, ledger.MoneyMove},
-		{2, 22, 20, 0, "testdata.utilities", []tdLine{{tdUtilities, 95}, {tdChecking, -95}}, true, ledger.MoneyMove},
-		{2, 25, 13, 0, "testdata.fx_payment_received", []tdLine{{tdForeignB, 800}, {tdFreelance, -800}}, true, ledger.MoneyMove},
-		{3, 1, 10, 0, noteSalary, []tdLine{{tdChecking, 2600}, {tdSalary, -2600}}, true, ledger.MoneyMove},
-		{3, 3, 18, 0, noteRent, []tdLine{{tdRent, 900}, {tdChecking, -900}}, true, ledger.MoneyMove},
-		{3, 5, 16, 45, "testdata.fx_exchange_for_groceries", []tdLine{{tdCash, 60}, {tdForeignA, -55}}, true,
-			ledger.CurrencyExchange},
-		{3, 5, 16, 50, "testdata.fx_groceries_abroad", []tdLine{{tdFood, 60}, {tdCash, -60}}, true, ledger.MoneyMove},
-		{3, 10, 12, 0, "testdata.loan_repayment", []tdLine{{tdLoans, 500}, {tdChecking, -500}}, true, ledger.MoneyMove},
-		{3, 12, 13, 35, "testdata.groceries_cash", []tdLine{{tdFood, 200}, {tdCash, -200}}, true, ledger.MoneyMove},
-		{3, 16, 8, 15, "testdata.transport_card", []tdLine{{tdTransport, 70}, {tdCreditCard, -70}}, true, ledger.MoneyMove},
-		{3, 25, 9, 0, "testdata.interest", []tdLine{{tdSavings, 25}, {tdInterest, -25}}, true, ledger.MoneyMove},
-		{3, 26, 21, 10, "testdata.draft_unbalanced", []tdLine{{tdFood, 30}, {tdCash, -25}}, false, ledger.MoneyMove},
-		{3, 27, 19, 0, "testdata.utilities_planned", []tdLine{{tdUtilities, 120}, {tdChecking, -120}}, false, ledger.MoneyMove},
-		{3, 27, 22, 30, "testdata.draft_incomplete", []tdLine{{tdFood, 40}, {nil, -40}}, false, ledger.MoneyMove},
-		{3, 28, 10, 0, "testdata.transfer", []tdLine{{tdSavings, 500}, {tdChecking, -500}}, false, ledger.MoneyMove},
-		{3, 28, 12, 0, "testdata.fx_planned_purchase", []tdLine{{tdForeignA, 400}, {tdChecking, -460}}, false, ledger.CurrencyExchange},
-		{3, 28, 14, 0, "testdata.draft_three_currencies", []tdLine{{tdForeignA, 100}, {tdForeignB, 50},
-			{tdChecking, -150}}, false, ledger.CurrencyExchange},
-		{3, 28, 16, 0, "testdata.fx_draft_incomplete", []tdLine{{tdForeignB, 200}, {tdChecking, 0}}, false, ledger.CurrencyExchange},
+		{1, 1, 9, 0, "testdata.initial_balances", []tdLine{{tdCash, 800, ""}, {tdChecking, 3000, ""}, {tdSavings, 10000, ""},
+			{tdCreditCard, -400, ""}, {tdOpening, -13400, ""}}, true},
+		{1, 5, 10, 30, noteSalary, []tdLine{{tdChecking, 2500, ""}, {tdSalary, -2500, ""}}, true},
+		{1, 6, 18, 5, noteRent, []tdLine{{tdRent, 900, tdLandlord}, {tdChecking, -900, ""}}, true},
+		{1, 8, 13, 15, "testdata.groceries_cash", []tdLine{{tdFood, 120, ""}, {tdCash, -120, ""}}, true},
+		{1, 10, 11, 0, "testdata.loan_received", []tdLine{{tdChecking, 2000, ""}, {tdLoans, -2000, tdFriend}}, true},
+		{1, 12, 16, 40, "testdata.money_lent", []tdLine{{tdReceivable, 300, ""}, {tdCash, -300, ""}}, true},
+		{1, 15, 19, 20, "testdata.utilities", []tdLine{{tdUtilities, 110, ""}, {tdChecking, -110, ""}}, true},
+		{1, 18, 11, 0, "testdata.fx_buy_first", []tdLine{{tdForeignA, 1000, ""}, {tdTradingA, -1000, ""}, {tdTradingDefault, 1100, ""},
+			{tdChecking, -1100, ""}}, true},
+		{1, 20, 8, 45, "testdata.transport_cash", []tdLine{{tdTransport, 45, ""}, {tdCash, -45, ""}}, true},
+		{1, 22, 15, 20, "testdata.fx_buy_second", []tdLine{{tdForeignB, 1500, ""}, {tdTradingB, -1500, ""}, {tdTradingDefault, 1650, ""},
+			{tdChecking, -1650, ""}}, true},
+		{2, 1, 10, 0, noteSalary, []tdLine{{tdChecking, 2500, ""}, {tdSalary, -2500, ""}}, true},
+		{2, 3, 18, 10, noteRent, []tdLine{{tdRent, 900, tdLandlord}, {tdChecking, -900, ""}}, true},
+		{2, 4, 12, 30, "testdata.fx_buy_first_again", []tdLine{{tdForeignA, 500, ""}, {tdTradingA, -500, ""}, {tdTradingDefault, 575, ""},
+			{tdChecking, -575, ""}}, true},
+		{2, 7, 12, 0, "testdata.loan_repayment", []tdLine{{tdLoans, 500, tdFriend}, {tdChecking, -500, ""}}, true},
+		{2, 9, 17, 50, "testdata.groceries_card", []tdLine{{tdFood, 150, ""}, {tdCreditCard, -150, ""}}, true},
+		{2, 10, 9, 40, "testdata.fx_hotel", []tdLine{{tdTravel, 300, ""}, {tdForeignA, -300, ""}}, true},
+		{2, 12, 20, 10, "testdata.fx_restaurant", []tdLine{{tdTravel, 85, ""}, {tdForeignA, -85, ""}}, true},
+		{2, 14, 14, 25, "testdata.money_returned", []tdLine{{tdCash, 100, ""}, {tdReceivable, -100, ""}}, true},
+		{2, 16, 10, 15, "testdata.fx_sell_second", []tdLine{{tdChecking, 500, ""}, {tdTradingDefault, -500, ""}, {tdTradingB, 450, ""},
+			{tdForeignB, -450, ""}}, true},
+		{2, 18, 9, 0, "testdata.interest", []tdLine{{tdSavings, 25, ""}, {tdInterest, -25, ""}}, true},
+		{2, 21, 8, 30, "testdata.transport_cash", []tdLine{{tdTransport, 60, ""}, {tdCash, -60, ""}}, true},
+		{2, 22, 20, 0, "testdata.utilities", []tdLine{{tdUtilities, 95, ""}, {tdChecking, -95, ""}}, true},
+		{2, 25, 13, 0, "testdata.fx_payment_received", []tdLine{{tdForeignB, 800, ""}, {tdFreelance, -800, ""}}, true},
+		{3, 1, 10, 0, noteSalary, []tdLine{{tdChecking, 2600, ""}, {tdSalary, -2600, ""}}, true},
+		{3, 3, 18, 0, noteRent, []tdLine{{tdRent, 900, tdLandlord}, {tdChecking, -900, ""}}, true},
+		{3, 5, 16, 45, "testdata.fx_exchange_for_groceries", []tdLine{{tdCash, 60, ""}, {tdTradingDefault, -60, ""}, {tdTradingA, 55, ""},
+			{tdForeignA, -55, ""}}, true},
+		{3, 5, 16, 50, "testdata.fx_groceries_abroad", []tdLine{{tdFood, 60, ""}, {tdCash, -60, ""}}, true},
+		{3, 10, 12, 0, "testdata.loan_repayment", []tdLine{{tdLoans, 500, tdFriend}, {tdChecking, -500, ""}}, true},
+		{3, 12, 13, 35, "testdata.groceries_cash", []tdLine{{tdFood, 200, ""}, {tdCash, -200, ""}}, true},
+		{3, 16, 8, 15, "testdata.transport_card", []tdLine{{tdTransport, 70, ""}, {tdCreditCard, -70, ""}}, true},
+		{3, 25, 9, 0, "testdata.interest", []tdLine{{tdSavings, 25, ""}, {tdInterest, -25, ""}}, true},
+		{3, 26, 21, 10, "testdata.draft_unbalanced", []tdLine{{tdFood, 30, ""}, {tdCash, -25, ""}}, false},
+		{3, 27, 19, 0, "testdata.utilities_planned", []tdLine{{tdUtilities, 120, ""}, {tdChecking, -120, ""}}, false},
+		{3, 27, 22, 30, "testdata.draft_incomplete", []tdLine{{tdFood, 40, ""}, {nil, -40, ""}}, false},
+		{3, 28, 10, 0, "testdata.transfer", []tdLine{{tdSavings, 500, ""}, {tdChecking, -500, ""}}, false},
+		{3, 28, 12, 0, "testdata.fx_planned_purchase", []tdLine{{tdForeignA, 400, ""}, {tdTradingA, -400, ""}, {tdTradingDefault, 460, ""},
+			{tdChecking, -460, ""}}, false},
+		{3, 28, 14, 0, "testdata.draft_three_currencies", []tdLine{{tdForeignA, 100, ""}, {tdForeignB, 50, ""},
+			{tdChecking, -150, ""}}, false},
+		{3, 28, 16, 0, "testdata.fx_draft_incomplete", []tdLine{{tdForeignB, 200, ""}, {tdChecking, 0, ""}}, false},
 	}
 }
 
@@ -126,10 +148,14 @@ func seedTestOperations(ctx context.Context, db *sql.DB, params CreateParams) er
 	if err != nil {
 		return err
 	}
+	counterparties, err := testCounterpartiesByFullCode(ctx, db)
+	if err != nil {
+		return err
+	}
 	cur := now().UTC()
 	first := time.Date(cur.Year(), cur.Month(), 1, 0, 0, 0, 0, time.UTC)
 	for _, b := range testBatches() {
-		in, ierr := b.input(ids, first, params.Language)
+		in, ierr := b.input(ids, counterparties, first, params)
 		if ierr != nil {
 			return ierr
 		}
@@ -142,23 +168,45 @@ func seedTestOperations(ctx context.Context, db *sql.DB, params CreateParams) er
 
 // input строит значения операции для сохранения: дата - от первого числа текущего месяца first.
 // Сумма проводки переводится в минимальные единицы валюты счета.
-func (b tdBatch) input(accounts map[string]tdAccount, first time.Time, lang i18n.Lang) (ledger.BatchInput, error) {
+func (b tdBatch) input(accounts map[string]tdAccount, counterparties map[string]ledger.CounterpartyID, first time.Time,
+	params CreateParams) (ledger.BatchInput, error) {
+	lang := params.Language
 	at := first.AddDate(0, b.month-4, b.day-1).Add(time.Duration(b.hour*60+b.minute) * time.Minute)
 	in := ledger.BatchInput{DateTime: FormatDateTime(at), Notes: i18n.T(lang, b.noteKey),
-		OperationID: b.operation}
+		OperationID: ledger.General}
 	for _, l := range b.lines {
 		var acc tdAccount
 		if l.account != nil {
-			code := ledger.ChartFullCode(lang, l.account...)
+			code := accountFullCode(params, l.account)
 			var ok bool
 			if acc, ok = accounts[code]; !ok {
 				return in, fmt.Errorf("seed test data: account %q not found", code)
 			}
 		}
+		var cp ledger.CounterpartyID
+		if l.counterparty != "" {
+			var ok bool
+			if cp, ok = counterparties[l.counterparty]; !ok {
+				return in, fmt.Errorf("seed test data: counterparty %q not found", l.counterparty)
+			}
+		}
 		in.Lines = append(in.Lines, ledger.BatchLineInput{AccountID: acc.id,
-			Amount: ledger.Amount(l.units * int64(acc.denom))})
+			Amount: ledger.Amount(l.units * int64(acc.denom)), CounterpartyID: cp})
 	}
 	return in, nil
+}
+
+// accountFullCode строит полный код счета тестовой операции: торговый счет валюты (путь с маркером
+// tradingMarker) или счет плана счетов по пути слагов.
+func accountFullCode(params CreateParams, path []string) string {
+	if path[0] != tradingMarker {
+		return ledger.ChartFullCode(params.Language, path...)
+	}
+	cur := params.Currency.ID
+	if n, _ := strconv.Atoi(path[1]); n > 0 {
+		cur = ledger.TestForeignCurrencies(params.Currency.ID)[n-1]
+	}
+	return i18n.T(params.Language, tradingGroupCodeKey) + ledger.FullCodeSeparator + string(cur)
 }
 
 // saveAndPost сохраняет операцию и, если она проведенная, проводит ее; нарушение - ошибка.
@@ -207,6 +255,28 @@ func testAccountsByFullCode(ctx context.Context, db *sql.DB) (map[string]tdAccou
 	}
 	if err = rows.Err(); err != nil {
 		return nil, fmt.Errorf("read accounts for test data: %w", err)
+	}
+	return res, nil
+}
+
+// testCounterpartiesByFullCode читает id всех контрагентов по полному коду.
+func testCounterpartiesByFullCode(ctx context.Context, db *sql.DB) (map[string]ledger.CounterpartyID, error) {
+	rows, err := db.QueryContext(ctx, `SELECT id, full_code FROM counterparty`)
+	if err != nil {
+		return nil, fmt.Errorf("read counterparties for test data: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	res := map[string]ledger.CounterpartyID{}
+	for rows.Next() {
+		var id ledger.CounterpartyID
+		var code string
+		if err = rows.Scan(&id, &code); err != nil {
+			return nil, fmt.Errorf("scan counterparty for test data: %w", err)
+		}
+		res[code] = id
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("read counterparties for test data: %w", err)
 	}
 	return res, nil
 }

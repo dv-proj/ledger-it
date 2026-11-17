@@ -3,11 +3,17 @@ import {formatMinor, fractionDigits} from '@/rates/amount'
 
 const isTop = (parentId: string): boolean => parentId === '' || parentId === '0'
 
-/** Счета, видимые при заданном наборе свернутых: скрыты все потомки свернутого счета. Порядок сервера сохраняется. */
-export function visibleAccounts(accounts: Account[], collapsed: ReadonlySet<string>): Account[] {
+// Узел дерева со ссылкой на родителя (счет, контрагент)
+export interface TreeNode {
+  id: string
+  parent_id: string
+}
+
+/** Узлы, видимые при заданном наборе свернутых: скрыты все потомки свернутого узла. Порядок сервера сохраняется. */
+export function visibleNodes<T extends TreeNode>(nodes: readonly T[], collapsed: ReadonlySet<string>): T[] {
   const hidden = new Set<string>()
-  const result: Account[] = []
-  for (const a of accounts) {
+  const result: T[] = []
+  for (const a of nodes) {
     if (!isTop(a.parent_id) && (collapsed.has(a.parent_id) || hidden.has(a.parent_id))) {
       hidden.add(a.id)
     } else {
@@ -36,9 +42,12 @@ export function missingRatesText(pairs: CurrencyPair[]): string {
 /** Подпись валюты счета: код и название. */
 export const accountCurrencyLabel = (currency: Account['currency']): string => (currency ? [currency.id, currency.name].filter(Boolean).join(' ') : '')
 
-/** Родитель счета среди переданных счетов. */
-export function parentOf(accounts: Account[], account: Account): Account | undefined {
-  return isTop(account.parent_id) ? undefined : accounts.find((a) => a.id === account.parent_id)
+/** Счета, видимые при заданном наборе свернутых. */
+export const visibleAccounts = (accounts: Account[], collapsed: ReadonlySet<string>): Account[] => visibleNodes(accounts, collapsed)
+
+/** Родитель узла среди переданных узлов. */
+export function parentOf<T extends TreeNode>(nodes: readonly T[], node: T): T | undefined {
+  return isTop(node.parent_id) ? undefined : nodes.find((a) => a.id === node.parent_id)
 }
 
 /** Знак для показа: у видов с инверсией (пассивы, капитал, доходы) сумма меняет знак; ноль остается "0". */

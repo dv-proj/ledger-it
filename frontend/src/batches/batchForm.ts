@@ -1,42 +1,34 @@
 import {computed, ref} from 'vue'
-import type {Account, Batch, BatchLine, Currency, Violation} from '@/api/gen/ledger'
+import type {Account, Batch, BatchLine, Counterparty, Violation} from '@/api/gen/ledger'
 import {batchService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {parseDateTime, parseStamp, toStamp} from '@/format/datetime'
-import {useI18n} from '@/i18n'
+import {counterpartyCode, counterpartyOptions, counterpartySuggestions, findCounterparty} from '@/counterparties/options'
+import {t, useI18n} from '@/i18n'
 import {fractionDigits, formatMinor, limitAmountInput} from '@/rates/amount'
-import {useEnums} from '@/enums/store'
 import {useShell} from '@/shell/store'
 import {type AccountOption, accountOptions, findByCode, pickable, suggestions} from './accounts'
-import {
-  EXCHANGE_OPERATION, emptyExchange, type ExchangeForm, type ExchangeSide, exchangeRatePreview, exchangeSendLines, exchangeToLines, linesToExchange,
-} from './exchange'
 import {useViolationContext} from './batchesList'
 import {
-  currencyTotals, emptyLine, ensureTrailingEmpty, fromSignedMinor, type GridLine, isEmptyLine, mapViolations, sentLines, toSignedMinor,
+  applyDefaultCounterparty, currencyTotals, emptyLine, ensureTrailingEmpty, fromSignedMinor, type GridLine, isEmptyLine, mapViolations, sentLines, toSignedMinor,
 } from './lines'
 import {lineAccountText} from './rows'
-import {RATE_CONFLICT_KEY, violationText} from './violationText'
+import {violationText} from './violationText'
 
-// Тип операции по умолчанию
-export const DEFAULT_OPERATION = 'money_move'
+// Тип операции: остался единственный, общая операция
+export const DEFAULT_OPERATION = 'general'
 // Знаков дроби, пока счет строки не выбран
 const DEFAULT_DIGITS = 2
+// id контрагента, которого нет: нераспознанный ввод backend отвергнет нарушением, а не молча сбросит выбор
+const UNKNOWN_COUNTERPARTY_ID = '-1'
 // Дата, которую backend гарантированно отвергнет: нераспознанный ввод не должен превращаться в "сейчас"
 const INVALID_STAMP = '1'
 
-// Служебная строка (по торговому счету), показывается только для чтения
-export interface ServiceLine {
-  key: number
-  account: string
-  name: string
-  currency: string
-  debit: string
-  credit: string
-}
+// Часть строки, к которой относится ошибка
+type LinePart = 'account' | 'amount' | 'counterparty'
 
 // Состояние и отправка редактора операции (создание, если batch не задан); без привязки к компоненту
-export function useBatchForm(batch: Batch | undefined, accounts: () => readonly Account[]) {
+export function useBatchForm(batch: Batch | undefined, accounts: () => readonly Account[], counterparties: () => readonly Counterparty[] = () => []) {
   const shell = useShell()
   const dialogs = useDialogs()
   const {language} = useI18n()
@@ -44,30 +36,27 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
 
   const options = computed(() => accountOptions(accounts(), shell.codeSeparator.value))
   const separator = (): string => shell.decimalSeparator.value
+  const counterpartyOpts = computed(() => counterpartyOptions(counterparties(), shell.codeSeparator.value))
 
   const batchId = ref(batch?.id ?? '0')
   const posted = ref(batch?.posted ?? false)
   const dateValue = ref('')
   const timeValue = ref('')
-  const operationId = ref(batch?.operation?.id ?? '')
+  const operationId = ref(batch?.operation?.id ?? DEFAULT_OPERATION)
   const notes = ref(batch?.notes ?? '')
-  // Типы операций берутся из кэша справочников, повторно не запрашиваются
-  const {operations} = useEnums()
   const lines = ref<GridLine[]>([])
-  // Форма обмена: используется вместо сетки, пока операция - обмен валюты нужной формы
-  const exchange = ref<ExchangeForm>(emptyExchange())
-  const exchangeMode = ref(false)
-  const service = ref<ServiceLine[]>([])
   const busy = ref(false)
   const violations = ref<Violation[]>([])
   // Ключи строк, отправленных в последнем запросе: lines[i] в нарушениях - это sentKeys[i]
   const sentKeys = ref<number[]>([])
   // Ошибки строк, которые пользователь уже поправил
   const dismissed = ref(new Set<string>())
+  // Ключи строк и сторон, где контрагент подставлен автоматически и пользователь его не менял
+  const autoCounterparty = new Set<number>()
   let keyCounter = 0
   const nextKey = (): number => ++keyCounter
 
-  // Строки и стороны обмена, у которых есть текст счета
+  // Строки, у которых есть текст счета
   type WithAccount = {account: string}
   const accountOf = (line: WithAccount): AccountOption | undefined => findByCode(options.value, line.account)
   const digitsOf = (line: WithAccount): number => {
@@ -75,19 +64,14 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     return currency ? fractionDigits(currency.denom) : DEFAULT_DIGITS
   }
 
-  const isTradingLine = (l: BatchLine): boolean => accounts().find((a) => a.id === l.account_id)?.is_trading ?? false
   const toGrid = (l: BatchLine): GridLine => {
     const digits = l.currency ? fractionDigits(l.currency.denom) : DEFAULT_DIGITS
     const code = options.value.find((o) => o.id === l.account_id)?.code ?? lineAccountText(l.account_full_code, '', shell.codeSeparator.value)
-    return {key: nextKey(), account: l.account_id === '0' ? '' : code, ...fromSignedMinor(l.amount, digits, separator())}
+    const counterparty = l.counterparty && l.counterparty.id !== '0'
+      ? (counterpartyOpts.value.find((o) => o.id === l.counterparty?.id)?.code ?? counterpartyCode(l.counterparty.full_code, shell.codeSeparator.value))
+      : ''
+    return {key: nextKey(), account: l.account_id === '0' ? '' : code, counterparty, ...fromSignedMinor(l.amount, digits, separator())}
   }
-  // Служебные строки (по торговым счетам) из строк операции
-  const serviceLinesOf = (all: readonly BatchLine[]): ServiceLine[] =>
-    all.filter(isTradingLine).map((l) => {
-      const g = toGrid(l)
-      return {key: g.key, account: g.account, name: l.account_name, currency: l.currency?.id ?? '', debit: g.debit, credit: g.credit}
-    })
-
   // Заполняет форму значениями операции (или текущим моментом и пустой таблицей для новой)
   function load(b: Batch | undefined): void {
     const moment = parseStamp(b?.date_time ?? '') ?? new Date()
@@ -100,73 +84,36 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
       operationId.value = b.operation?.id ?? operationId.value
     }
     const all = b?.lines ?? []
-    // строки торговых счетов редактору не отдаются: они служебные и показываются отдельно
-    service.value = serviceLinesOf(all)
-    const grid = all.filter((l) => !isTradingLine(l)).map(toGrid)
-    const asExchange = operationId.value === EXCHANGE_OPERATION ? linesToExchange(grid, (l) => accountOf(l)?.currency?.id) : undefined
-    exchangeMode.value = asExchange !== undefined
-    exchange.value = asExchange ?? emptyExchange()
+    const grid = all.map(toGrid)
     // в режиме просмотра пустая строка не нужна
-    lines.value = posted.value && !asExchange ? grid : ensureTrailingEmpty(grid.length > 0 ? grid : [emptyLine(nextKey())], nextKey)
+    lines.value = posted.value ? grid : ensureTrailingEmpty(grid.length > 0 ? grid : [emptyLine(nextKey())], nextKey)
     violations.value = []
     sentKeys.value = []
     dismissed.value = new Set()
+    autoCounterparty.clear()
   }
   load(batch)
-
-  // Операция по умолчанию для новой формы (если не задана операцией из БД)
-  if (!operationId.value) {
-    operationId.value = operations.value.some((o) => o.id === DEFAULT_OPERATION) ? DEFAULT_OPERATION : (operations.value[0]?.id ?? '')
-  }
 
   const touch = (): void => {
     if (!posted.value) lines.value = ensureTrailingEmpty(lines.value, nextKey)
   }
-  const dismiss = (line: {key: number}, part: 'account' | 'amount'): void => {
+  const dismiss = (line: {key: number}, part: LinePart): void => {
     dismissed.value = new Set(dismissed.value).add(`${line.key}:${part}`)
   }
 
-  function clearViolations(): void {
-    violations.value = []
-    sentKeys.value = []
-    dismissed.value = new Set()
+  // Контрагент по умолчанию выбранного счета; подставляется, только если счет требует контрагента (иначе backend его отвергнет)
+  function defaultCounterpartyText(line: WithAccount): string {
+    const account = accountOf(line)
+    if (!account?.counterpartyRequired || account.defaultCounterpartyCode === '') return ''
+    return counterpartyCode(account.defaultCounterpartyCode, shell.codeSeparator.value)
   }
-
-  // Смена типа операции: строки переносятся между сеткой и формой обмена, если подходят; иначе остается сетка
-  function setOperation(id: string): void {
-    const previous = operationId.value
-    operationId.value = id
-    if (id === previous || posted.value) return
-    if (id === EXCHANGE_OPERATION && !exchangeMode.value) {
-      const converted = linesToExchange(lines.value, (l) => accountOf(l)?.currency?.id)
-      if (!converted) return
-      exchange.value = converted
-      exchangeMode.value = true
-      clearViolations()
-    } else if (id !== EXCHANGE_OPERATION && exchangeMode.value) {
-      lines.value = ensureTrailingEmpty(exchangeToLines(exchange.value, nextKey), nextKey)
-      exchangeMode.value = false
-      clearViolations()
-    }
+  // Применяет подстановку после смены счета строки
+  function fillCounterparty(line: WithAccount & {key: number; counterparty: string}): void {
+    const r = applyDefaultCounterparty(line.counterparty, autoCounterparty.has(line.key), defaultCounterpartyText(line))
+    line.counterparty = r.text
+    if (r.auto) autoCounterparty.add(line.key)
+    else autoCounterparty.delete(line.key)
   }
-
-  function setSideAccount(side: ExchangeSide, text: string): void {
-    side.account = text
-    // смена валюты может уменьшить число знаков дроби: введенная сумма обрезается
-    side.amount = limitAmountInput(side.amount, digitsOf(side), separator())
-    dismiss(side, 'account')
-  }
-
-  function setSideAmount(side: ExchangeSide, text: string): void {
-    side.amount = text
-    dismiss(side, 'amount')
-  }
-
-  // Предварительный курс по введенным суммам
-  const ratePreview = computed(() => {
-    const part = (s: ExchangeSide) => ({currency: accountOf(s)?.currency as Currency | undefined, amount: s.amount, digits: digitsOf(s)})
-    return exchangeRatePreview(part(exchange.value.give), part(exchange.value.receive), separator())
-  })
 
   function setAccount(line: GridLine, text: string): void {
     line.account = text
@@ -174,7 +121,15 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     const digits = digitsOf(line)
     line.debit = limitAmountInput(line.debit, digits, separator())
     line.credit = limitAmountInput(line.credit, digits, separator())
+    fillCounterparty(line)
     dismiss(line, 'account')
+    touch()
+  }
+
+  function setCounterparty(line: GridLine, text: string): void {
+    line.counterparty = text
+    autoCounterparty.delete(line.key)
+    dismiss(line, 'counterparty')
     touch()
   }
 
@@ -199,8 +154,19 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     if (lines.value.length === 0) lines.value = [emptyLine(nextKey())]
   }
 
-  // Торговые счета в подсказки не попадают
+  // Виртуальные счета в подсказки не попадают
   const accountSuggestions = (line: WithAccount) => suggestions(pickable(options.value), line.account)
+
+  const counterpartyChoices = (line: {counterparty: string}) => counterpartySuggestions(counterpartyOpts.value, line.counterparty)
+  // Выбор контрагента доступен после выбора счета
+  const counterpartyEnabled = (line: WithAccount): boolean => accountOf(line) !== undefined
+  // Предварительная подсказка по действующему признаку счета (проверку выполняет backend)
+  function counterpartyHint(line: WithAccount): string {
+    void language.value
+    const account = accountOf(line)
+    if (!account) return ''
+    return t(account.counterpartyRequired ? 'batches.grid.counterparty_required' : 'batches.grid.counterparty_unused')
+  }
 
   // Итоги по валютам - только подсказка; правила баланса проверяет backend
   const totals = computed(() => {
@@ -219,7 +185,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
   const mapped = computed(() => mapViolations(violations.value, sentKeys.value))
   const textOf = (vs: readonly Violation[]): string => vs.map((v) => violationText(v, violationContext())).join(' ')
   // Ошибка поля строки (счет или сумма); пусто, если ошибки нет или строка уже правилась
-  function rowError(line: {key: number}, part: 'account' | 'amount'): string {
+  function rowError(line: {key: number}, part: LinePart): string {
     if (dismissed.value.has(`${line.key}:${part}`)) return ''
     return textOf(mapped.value.rows.get(line.key)?.[part] ?? [])
   }
@@ -228,11 +194,14 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     void language.value
     return mapped.value.general.map((v) => violationText(v, violationContext()))
   })
-  const rateConflict = computed(() => violations.value.some((v) => v.key === RATE_CONFLICT_KEY))
+
+  // id контрагента строки: '0' - не выбран; неизвестный текст - UNKNOWN_COUNTERPARTY_ID
+  const counterpartyIdOf = (line: {counterparty: string}): string =>
+    line.counterparty.trim() === '' ? '0' : (findCounterparty(counterpartyOpts.value, line.counterparty)?.id ?? UNKNOWN_COUNTERPARTY_ID)
 
   function buildInput() {
     const moment = parseDateTime(dateValue.value, timeValue.value, shell.dateFormat.value, shell.timeFormat.value)
-    const sent = sentLines(exchangeMode.value ? exchangeSendLines(exchange.value) : lines.value, (line) => ({accountId: accountOf(line)?.id ?? '0', digits: digitsOf(line)}), separator())
+    const sent = sentLines(lines.value, (line) => ({accountId: accountOf(line)?.id ?? '0', digits: digitsOf(line), counterpartyId: counterpartyIdOf(line)}), separator())
     return {
       keys: sent.keys,
       input: {id: batchId.value, date_time: moment ? toStamp(moment) : INVALID_STAMP, notes: notes.value, operation_id: operationId.value, lines: sent.inputs},
@@ -253,8 +222,6 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     const ok = setViolations(res.violations, keys)
     if (ok && res.batch) {
       batchId.value = res.batch.id
-      // сохранение заменяет строки целиком: служебные строки берутся из ответа
-      service.value = serviceLinesOf(res.batch.lines)
     }
     return ok
   }
@@ -292,9 +259,8 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     })
 
   return {
-    batchId, posted, date: dateValue, time: timeValue, operationId, notes, operations, lines, busy, totals,
-    exchange, exchangeMode, service, ratePreview, setOperation, setSideAccount, setSideAmount,
-    generalErrors, rateConflict, accountSuggestions, accountOf, digitsOf, rowError,
-    setAccount, setDebit, setCredit, removeLine, save, post, unpost,
+    batchId, posted, date: dateValue, time: timeValue, notes, lines, busy, totals,
+    generalErrors, accountSuggestions, accountOf, digitsOf, rowError,
+    setAccount, setCounterparty, counterpartyChoices, counterpartyEnabled, counterpartyHint, setDebit, setCredit, removeLine, save, post, unpost,
   }
 }

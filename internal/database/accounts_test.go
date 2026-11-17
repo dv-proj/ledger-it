@@ -1,6 +1,7 @@
 package database
 
 import (
+	"database/sql"
 	"errors"
 	"strings"
 	"testing"
@@ -36,13 +37,32 @@ func (e *testEnv) freshAccounts(fullCodes ...string) {
 	}
 }
 
-// setAccount задает валюту и остаток счета с полным кодом fullCode.
+// setAccount задает валюту и остаток счета с полным кодом fullCode в обход правил приложения. Валюта строк
+// счета (в том числе проведенных) переписывается вместе с ней: проверка составного внешнего ключа
+// откладывается до фиксации, а признак проведения на время правки снимается.
 func (e *testEnv) setAccount(fullCode, currency string, balance int64) {
 	e.t.Helper()
-	if err := e.exec(`UPDATE ledger_accounts SET currency_id = ?, balance = ? WHERE full_code = ?`,
-		currency, balance, fullCode); err != nil {
-		e.t.Fatalf("set account %s: %v", fullCode, err)
-	}
+	acc := e.accountID(fullCode)
+	e.inTx(func(tx *sql.Tx) {
+		for _, q := range []struct {
+			sql  string
+			args []any
+		}{
+			{`PRAGMA defer_foreign_keys = ON`, nil},
+			{`CREATE TEMP TABLE IF NOT EXISTS repost (id INTEGER PRIMARY KEY)`, nil},
+			{`DELETE FROM repost`, nil},
+			{`INSERT INTO repost SELECT DISTINCT b.id FROM ledger_batch b JOIN ledger_trans t ON t.ledger_batch_id = b.id
+			  WHERE b.posted = 1 AND t.ledger_account_id = ?`, []any{int64(acc)}},
+			{`UPDATE ledger_batch SET posted = 0 WHERE id IN (SELECT id FROM repost)`, nil},
+			{`UPDATE ledger_trans SET currency_id = ? WHERE ledger_account_id = ?`, []any{currency, int64(acc)}},
+			{`UPDATE ledger_accounts SET currency_id = ?, balance = ? WHERE id = ?`, []any{currency, balance, int64(acc)}},
+			{`UPDATE ledger_batch SET posted = 1 WHERE id IN (SELECT id FROM repost)`, nil},
+		} {
+			if _, err := tx.ExecContext(e.ctx, q.sql, q.args...); err != nil {
+				e.t.Fatalf("set account %s: %s: %v", fullCode, q.sql, err)
+			}
+		}
+	})
 }
 
 // accounts возвращает счета по полному коду (код сегмента и родитель - из ответа).

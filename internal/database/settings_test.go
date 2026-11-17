@@ -2,50 +2,10 @@ package database
 
 import (
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
-
-// TestMigration5UpgradeFromVersion4 проверяет миграцию 00005 на БД версии 4 с данными.
-func TestMigration5UpgradeFromVersion4(t *testing.T) {
-	env := newTestEnv(t)
-	path := buildOldDB(t, env, "v4.ledgerit", 4)
-	old, err := openSQL(env.ctx, string(path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range []string{
-		`INSERT INTO currency (id, name) VALUES ('USD', 'US Dollar')`,
-		`INSERT INTO settings (id, created_at, title, default_currency_id, language, separator)
-		 VALUES (1, 20260101120000, 'Old', 'USD', 'en_US', '/')`,
-	} {
-		mustExecDB(t, env, old, q)
-	}
-	if err = old.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
-		t.Fatal(err)
-	}
-	if got := env.queryInt("PRAGMA user_version"); got != 12 {
-		t.Errorf("user_version = %d, want 12", got)
-	}
-	st, err := env.svc.Settings(env.ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if st.Title != "Old" || st.CodeSeparator != "/" || st.DateFormat != "YYYY-MM-DD" || st.TimeFormat != "hh:mm:ss" ||
-		st.DecimalSeparator != "." {
-		t.Errorf("settings after upgrade = %+v", st)
-	}
-	// Ограничение CHECK столбца пережило переименование.
-	if err = env.exec("UPDATE settings SET code_separator = '~'"); err == nil || !strings.Contains(err.Error(), "CHECK") {
-		t.Errorf("code_separator CHECK was lost: %v", err)
-	}
-}
 
 // settingsEnv создает БД с тестовым планом счетов и возвращает текущие настройки как обновление.
 func settingsEnv(t *testing.T) (*testEnv, SettingsUpdate) {

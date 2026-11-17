@@ -7,12 +7,13 @@ export interface AccountOption {
   code: string
   name: string
   currency: Currency | undefined
-  // торговый счет или группа торговых счетов: строки по ним создает только проведение обмена валюты
-  isTrading: boolean
+  // виртуальный счет: в строках операции использовать нельзя (правило backend; здесь только скрытие из подсказок)
+  isVirtual: boolean
+  // действующий признак счета «контрагент обязателен» (по данным API; подсказка, проверка - на backend)
+  counterpartyRequired: boolean
+  // полный код контрагента по умолчанию в виде, как его вернул сервер ('~' - разделитель); пусто, если не задан
+  defaultCounterpartyCode: string
 }
-
-// Вид счетов "торговые" (ledger.KindTrading): группа верхнего уровня и счета валют под ней
-const TRADING_KIND = 'trading'
 
 const isTop = (parentId: string): boolean => parentId === '' || parentId === '0'
 
@@ -23,7 +24,7 @@ export function accountOptions(accounts: readonly Account[], separator: string):
     const parent = isTop(a.parent_id) ? undefined : codes.get(a.parent_id)
     const code = parent === undefined ? a.code : `${parent}${separator}${a.code}`
     codes.set(a.id, code)
-    return {id: a.id, code, name: a.name, currency: a.currency, isTrading: a.is_trading || a.kind_id === TRADING_KIND}
+    return {id: a.id, code, name: a.name, currency: a.currency, isVirtual: a.is_virtual, counterpartyRequired: a.counterparty_required_effective, defaultCounterpartyCode: a.default_counterparty_effective && a.default_counterparty_effective.id !== '0' ? a.default_counterparty_effective.full_code : ''}
   })
 }
 
@@ -43,5 +44,5 @@ export function suggestions(options: readonly AccountOption[], text: string, lim
   return found.slice(0, limit).map((o) => ({value: o.code, label: optionLabel(o)}))
 }
 
-/** Счета, которые можно предлагать в редакторе операции: без торговых и их группы (введенный код торгового счета все равно находится через findByCode). */
-export const pickable = (options: readonly AccountOption[]): AccountOption[] => options.filter((o) => !o.isTrading)
+/** Счета, которые можно предлагать в редакторе операции: без виртуальных (введенный код виртуального счета все равно находится через findByCode, и backend отвергнет его нарушением). */
+export const pickable = (options: readonly AccountOption[]): AccountOption[] => options.filter((o) => !o.isVirtual)

@@ -9,7 +9,7 @@ import {limitCurrencyId} from './currencyForm'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
-  currencyService: {createCurrency: vi.fn(), updateCurrency: vi.fn()},
+  currencyService: {listStandardCurrencies: vi.fn(), createCurrency: vi.fn(), updateCurrency: vi.fn()},
 }))
 
 const row = (used: boolean): CurrencyRow => ({currency: {id: 'USD', symbol: '$', name: 'US Dollar', denom: 100}, used})
@@ -28,6 +28,7 @@ describe('CurrencyEditDialog', () => {
     vi.resetAllMocks()
     useDialogs().closeMessage()
     setLanguage('en_US')
+    vi.mocked(currencyService.listStandardCurrencies).mockResolvedValue({currencies: [{id: 'EUR', symbol: '€', name: 'Euro', denom: 100}, {id: 'JPY', symbol: '¥', name: 'Yen', denom: 1}]})
     vi.mocked(currencyService.createCurrency).mockResolvedValue({currency: {id: 'EUR', symbol: '€', name: 'Euro', denom: 100}, violations: []})
     vi.mocked(currencyService.updateCurrency).mockResolvedValue({currency: {id: 'USD', symbol: '$', name: 'US Dollar', denom: 100}, violations: []})
   })
@@ -51,6 +52,27 @@ describe('CurrencyEditDialog', () => {
     await flushPromises()
     expect(currencyService.createCurrency).toHaveBeenCalledWith({id: 'EUR', symbol: '€', name: 'Euro', denom: 1000})
     expect(w.emitted('saved')?.[0]).toEqual(['EUR'])
+    w.unmount()
+  })
+
+  it('fills symbol, name and precision from the standard list when a code is picked, and the fields stay editable', async () => {
+    const w = mountDialog()
+    await flushPromises()
+    const f = inputs(w)
+    await f.id.setValue('jpy')
+    expect((f.symbol.element as HTMLInputElement).value).toBe('¥')
+    expect((f.name.element as HTMLInputElement).value).toBe('Yen')
+    expect((f.denom.element as HTMLSelectElement).value).toBe('1')
+    await f.name.setValue('Own')
+    expect((f.name.element as HTMLInputElement).value).toBe('Own')
+    expect(currencyService.listStandardCurrencies).toHaveBeenCalledTimes(1)
+    w.unmount()
+  })
+
+  it('does not load the standard list when editing', async () => {
+    const w = mountDialog(row(false))
+    await flushPromises()
+    expect(currencyService.listStandardCurrencies).not.toHaveBeenCalled()
     w.unmount()
   })
 

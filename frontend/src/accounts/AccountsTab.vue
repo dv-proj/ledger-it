@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
-import type {Account} from '@/api/gen/ledger'
+import {type Account, CounterpartyRequirement} from '@/api/gen/ledger'
 import AccountEditDialog from './AccountEditDialog.vue'
 import {defaultParentId} from './accountForm'
 import {useDialogs} from '@/dialogs/store'
@@ -23,6 +23,7 @@ const columns = [
   {key: 'name', defaultWidth: 260, minWidth: 40},
   {key: 'kind', defaultWidth: 140, minWidth: 40},
   {key: 'currency', defaultWidth: 180, minWidth: 40},
+  {key: 'counterparty', defaultWidth: 150, minWidth: 40},
   {key: 'balance', defaultWidth: 160, minWidth: 40},
   {key: 'total', defaultWidth: 180, minWidth: 40},
 ]
@@ -62,7 +63,7 @@ function onKeydown(e: KeyboardEvent): void {
 }
 
 // F5 обновляет данные, пока вкладка показана и поверх нет диалогов
-const dialogOpen = (): boolean => !!editor.value || dialogs.ratesOpen.value || dialogs.currenciesOpen.value || dialogs.settingsOpen.value || dialogs.createDbOpen.value || dialogs.aboutOpen.value || !!dialogs.message.value || !!dialogs.confirm.value
+const dialogOpen = (): boolean => !!editor.value || dialogs.ratesOpen.value || dialogs.currenciesOpen.value || dialogs.counterpartiesOpen.value || dialogs.settingsOpen.value || dialogs.createDbOpen.value || dialogs.aboutOpen.value || !!dialogs.message.value || !!dialogs.confirm.value
 // Ввод текста: клавиша Delete там стирает символы, а не удаляет счет
 const isTextField = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
 
@@ -136,6 +137,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <th class="resizable">{{ t('accounts.column.name') }}<span class="col-resizer" v-bind="resizerProps('name')"/></th>
           <th class="resizable">{{ t('accounts.column.kind') }}<span class="col-resizer" v-bind="resizerProps('kind')"/></th>
           <th class="resizable">{{ t('accounts.column.currency') }}<span class="col-resizer" v-bind="resizerProps('currency')"/></th>
+          <th class="resizable">{{ t('accounts.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
           <th class="resizable num">{{ t('accounts.column.balance') }}<span class="col-resizer" v-bind="resizerProps('balance')"/></th>
           <th class="resizable num">{{ t('accounts.column.total') }}<span class="col-resizer" v-bind="resizerProps('total')"/></th>
         </tr>
@@ -151,15 +153,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
               <span v-else class="toggle"/>{{ a.code }}
             </span>
           </td>
-          <td>{{ a.name }}</td>
+          <td>{{ a.name }}<span v-if="a.is_virtual" class="virtual" :title="t('accounts.virtual.tooltip')" :aria-label="t('accounts.virtual.tooltip')"> ◌</span></td>
           <td>{{ kindName(a.kind_id) }}</td>
           <td>{{ accountCurrencyLabel(a.currency) }}</td>
+          <td :title="a.counterparty_required === CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_UNSPECIFIED ? t('accounts.counterparty.inherit') : undefined">{{ t(a.counterparty_required_effective ? 'accounts.counterparty.yes' : 'accounts.counterparty.no') }}</td>
           <td class="num" :class="{negative: isNegative(shown(a, a.balance))}">{{ balance(a) }}</td>
           <td v-if="a.missing_rates.length > 0" class="num missing" :title="missingTitle(a)">{{ t('accounts.missing_rate') }}</td>
           <td v-else class="num" :class="{negative: isNegative(shown(a, a.total_balance))}">{{ total(a) }}</td>
         </tr>
         <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
-          <td colspan="6">{{ t('accounts.empty') }}</td>
+          <td colspan="7">{{ t('accounts.empty') }}</td>
         </tr>
         </tbody>
       </table>
@@ -183,4 +186,5 @@ tbody tr.selected { background: var(--hover); }
 tbody tr.empty td { color: var(--text-disabled); text-align: center; }
 .code { display: inline-flex; align-items: center; }
 .toggle { display: inline-block; width: 16px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; }
+.virtual { color: var(--text-disabled); cursor: help; }
 </style>

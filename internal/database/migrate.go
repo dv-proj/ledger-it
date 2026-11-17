@@ -47,12 +47,20 @@ func newProvider(db *sql.DB) (*goose.Provider, error) {
 	return p, nil
 }
 
-// latestVersion возвращает номер последней известной приложению миграции.
-func latestVersion(p *goose.Provider) int64 {
-	var latest int64
-	for _, src := range p.ListSources() {
+// versionRange возвращает номера первой (начальная схема) и последней известных приложению миграций.
+func versionRange(p *goose.Provider) (first, latest int64) {
+	for i, src := range p.ListSources() {
+		if i == 0 || src.Version < first {
+			first = src.Version
+		}
 		latest = max(latest, src.Version)
 	}
+	return first, latest
+}
+
+// latestVersion возвращает номер последней известной приложению миграции.
+func latestVersion(p *goose.Provider) int64 {
+	_, latest := versionRange(p)
 	return latest
 }
 
@@ -143,9 +151,9 @@ func inspect(ctx context.Context, db *sql.DB) (dbInfo, error) {
 	return info, nil
 }
 
-// checkInfo сверяет файл с приложением: чужая БД и схема новее поддерживаемой - ошибки.
-// Пустая БД (без объектов и application_id) считается новой.
-func checkInfo(info dbInfo, latest int64) error {
+// checkInfo сверяет файл с приложением: чужая БД, схема предварительной версии (номер ниже первой миграции)
+// и схема новее поддерживаемой - ошибки. Пустая БД (без объектов и application_id) считается новой.
+func checkInfo(info dbInfo, first, latest int64) error {
 	if info.appID == 0 && info.tables == 0 {
 		return nil
 	}
@@ -154,6 +162,9 @@ func checkInfo(info dbInfo, latest int64) error {
 	}
 	if info.version > latest {
 		return &NewerVersionError{DBVersion: info.version, AppVersion: latest}
+	}
+	if info.version > 0 && info.version < first {
+		return &UnsupportedSchemaError{DBVersion: info.version, MinVersion: first}
 	}
 	return nil
 }
@@ -194,7 +205,7 @@ func migrate(ctx context.Context, db *sql.DB, p *goose.Provider) error {
 }
 
 // prepare проверяет БД, ставит режим журнала, применяет миграции и дописывает недостающие типы операций и
-// виды счетов. Файл БД остается нетронутым, пока не пройдены проверки на чужую БД и новую версию схемы.
+// виды счетов. Файл БД остается нетронутым, пока не пройдены проверки на чужую БД и версию схемы.
 func prepare(ctx context.Context, db *sql.DB, opts Options) error {
 	p, err := newProvider(db)
 	if err != nil {
@@ -204,7 +215,8 @@ func prepare(ctx context.Context, db *sql.DB, opts Options) error {
 	if err != nil {
 		return err
 	}
-	if err = checkInfo(info, latestVersion(p)); err != nil {
+	first, latest := versionRange(p)
+	if err = checkInfo(info, first, latest); err != nil {
 		return err
 	}
 	if err = setJournalMode(ctx, db, opts.WAL); err != nil {

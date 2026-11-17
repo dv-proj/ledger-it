@@ -132,7 +132,7 @@ func TestListCurrencies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) < 100 {
+	if int64(len(list)) != env.queryInt(`SELECT count(*) FROM currency`) {
 		t.Fatalf("got %d currencies", len(list))
 	}
 	for i := 1; i < len(list); i++ {

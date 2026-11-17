@@ -13,6 +13,7 @@ export type CommandId =
   | 'db.params'
   | 'rates.open'
   | 'currencies.open'
+  | 'counterparties.open'
   | 'batches.open'
   | 'app.exit'
   | 'app.about'
@@ -38,6 +39,7 @@ const commands: Record<CommandId, Command> = {
   'db.params': {id: 'db.params', labelKey: 'menu.file.settings.db_params', enabled: shell.hasDatabase, run: dialogs.openSettings},
   'rates.open': {id: 'rates.open', labelKey: 'menu.references.rates', enabled: shell.hasDatabase, run: dialogs.openRates},
   'currencies.open': {id: 'currencies.open', labelKey: 'menu.references.currencies', enabled: shell.hasDatabase, run: dialogs.openCurrencies},
+  'counterparties.open': {id: 'counterparties.open', labelKey: 'menu.references.counterparties', enabled: shell.hasDatabase, run: dialogs.openCounterparties},
   'batches.open': {id: 'batches.open', labelKey: 'menu.operations.batches', enabled: shell.hasDatabase, run: openBatchesTab},
   'app.exit': {id: 'app.exit', labelKey: 'menu.file.exit', enabled: always, run: shell.exit},
   'app.about': {id: 'app.about', labelKey: 'menu.about', enabled: always, run: dialogs.openAbout},

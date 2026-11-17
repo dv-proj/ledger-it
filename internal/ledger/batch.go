@@ -13,6 +13,7 @@ const (
 	KeyBatchDateInvalid      = "error.batch_date_invalid"
 	KeyBatchOperationUnknown = "error.batch_operation_unknown"
 	KeyBatchAccountUnknown   = "error.batch_account_unknown"
+	KeyBatchVirtualAccount   = "error.batch_virtual_account"
 )
 
 // OperationID - идентификатор типа операции главной книги (ledger_operation.id).
@@ -20,16 +21,14 @@ type OperationID string
 
 // Типы операций.
 const (
-	// MoneyMove - движение денег между счетами; тип по умолчанию.
-	MoneyMove OperationID = "money_move"
-	// CurrencyExchange - обмен валюты: ровно две валюты, курс пары выводится из сумм, служебные проводки
-	// по торговым счетам создаются при проведении.
-	CurrencyExchange OperationID = "currency_exchange"
+	// General - общая операция: проводки не более чем в двух валютах, нулевая сумма в каждой валюте; для двух
+	// валют курс пары выводится из проводок по обычным счетам. Единственный тип; по умолчанию.
+	General OperationID = "general"
 )
 
 // Operations возвращает все типы операций, известные приложению, в порядке показа (sort_order).
 func Operations() []OperationID {
-	return []OperationID{MoneyMove, CurrencyExchange}
+	return []OperationID{General}
 }
 
 // NameKey возвращает ключ перевода названия типа операции.
@@ -54,6 +53,8 @@ type BatchLine struct {
 	AccountName     string
 	Currency        Currency
 	Amount          Amount
+	// Counterparty - контрагент проводки; нулевой ID - не выбран.
+	Counterparty CounterpartyRef
 }
 
 // Batch - операция главной книги с проводками в порядке ввода (id).
@@ -72,6 +73,8 @@ type BatchFilter struct {
 	DateFrom, DateTo int64
 	// Account - счет, участвующий в проводках операции; 0 - любой.
 	Account AccountID
+	// Counterparty - контрагент (или любой его подчиненный), участвующий в проводках операции; 0 - любой.
+	Counterparty CounterpartyID
 	// Posted - фильтр по признаку проведения; по умолчанию - любые.
 	Posted PostedFilter
 }
@@ -88,14 +91,17 @@ const (
 	PostedNo
 )
 
-// BatchLineInput - проводка при сохранении операции; AccountID = 0 - счет не выбран.
+// BatchLineInput - проводка при сохранении операции; AccountID = 0 - счет не выбран, CounterpartyID = 0 -
+// контрагент не выбран.
 type BatchLineInput struct {
 	AccountID AccountID
 	Amount    Amount
+	// CounterpartyID - контрагент проводки; 0 - не выбран.
+	CounterpartyID CounterpartyID
 }
 
 // BatchInput - значения операции при сохранении. ID = 0 - новая операция. Нулевые DateTime и
-// OperationID заменяются значениями по умолчанию (текущий момент и MoneyMove).
+// OperationID заменяются значениями по умолчанию (текущий момент и General).
 type BatchInput struct {
 	ID          BatchID
 	DateTime    int64
@@ -142,4 +148,10 @@ func UnknownBatchOperation(id OperationID) Violation {
 func UnknownBatchAccount(index int, id AccountID) Violation {
 	return Violation{Field: LineAccountField(index), Key: KeyBatchAccountUnknown,
 		Params: map[string]string{"id": strconv.FormatInt(int64(id), 10)}, Message: fmt.Sprintf("unknown account %d", id)}
+}
+
+// BatchVirtualAccount создает нарушение "виртуальный счет в проводке не используется".
+func BatchVirtualAccount(index int) Violation {
+	return Violation{Field: LineAccountField(index), Key: KeyBatchVirtualAccount,
+		Message: fmt.Sprintf("line %d uses a virtual account", index)}
 }

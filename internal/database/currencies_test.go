@@ -50,7 +50,7 @@ func TestCurrencyRefsAreFoundDynamically(t *testing.T) {
 	}
 	want := map[string][]string{
 		"exchange_rates":  {"from_currency_id", "to_currency_id"},
-		"ledger_accounts": {"currency_id", "trading_currency_id"},
+		"ledger_accounts": {"currency_id"},
 		"settings":        {"default_currency_id"},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -77,7 +77,7 @@ func TestCurrencyRefsAreFoundDynamically(t *testing.T) {
 func TestListCurrencyRowsUsedFlags(t *testing.T) {
 	env := rateEnv(t)
 	rows, err := env.svc.ListCurrencyRows(env.ctx)
-	if err != nil || len(rows) < 100 {
+	if err != nil || int64(len(rows)) != env.queryInt(`SELECT count(*) FROM currency`) {
 		t.Fatalf("rows = %d, err = %v", len(rows), err)
 	}
 	for i := 1; i < len(rows); i++ {

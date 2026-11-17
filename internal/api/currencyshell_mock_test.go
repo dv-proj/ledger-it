@@ -40,6 +40,13 @@ type CurrencyShellMock struct {
 	beforeListCurrencyRowsCounter uint64
 	ListCurrencyRowsMock          mCurrencyShellMockListCurrencyRows
 
+	funcListStandardCurrencies          func(ctx context.Context) (ca1 []ledger.Currency, err error)
+	funcListStandardCurrenciesOrigin    string
+	inspectFuncListStandardCurrencies   func(ctx context.Context)
+	afterListStandardCurrenciesCounter  uint64
+	beforeListStandardCurrenciesCounter uint64
+	ListStandardCurrenciesMock          mCurrencyShellMockListStandardCurrencies
+
 	funcUpdateCurrency          func(ctx context.Context, id ledger.CurrencyID, c ledger.Currency) (c2 ledger.Currency, va1 []ledger.Violation, err error)
 	funcUpdateCurrencyOrigin    string
 	inspectFuncUpdateCurrency   func(ctx context.Context, id ledger.CurrencyID, c ledger.Currency)
@@ -64,6 +71,9 @@ func NewCurrencyShellMock(t minimock.Tester) *CurrencyShellMock {
 
 	m.ListCurrencyRowsMock = mCurrencyShellMockListCurrencyRows{mock: m}
 	m.ListCurrencyRowsMock.callArgs = []*CurrencyShellMockListCurrencyRowsParams{}
+
+	m.ListStandardCurrenciesMock = mCurrencyShellMockListStandardCurrencies{mock: m}
+	m.ListStandardCurrenciesMock.callArgs = []*CurrencyShellMockListStandardCurrenciesParams{}
 
 	m.UpdateCurrencyMock = mCurrencyShellMockUpdateCurrency{mock: m}
 	m.UpdateCurrencyMock.callArgs = []*CurrencyShellMockUpdateCurrencyParams{}
@@ -1072,6 +1082,318 @@ func (m *CurrencyShellMock) MinimockListCurrencyRowsInspect() {
 	}
 }
 
+type mCurrencyShellMockListStandardCurrencies struct {
+	optional           bool
+	mock               *CurrencyShellMock
+	defaultExpectation *CurrencyShellMockListStandardCurrenciesExpectation
+	expectations       []*CurrencyShellMockListStandardCurrenciesExpectation
+
+	callArgs []*CurrencyShellMockListStandardCurrenciesParams
+	mutex    sync.RWMutex
+
+	expectedInvocations       uint64
+	expectedInvocationsOrigin string
+}
+
+// CurrencyShellMockListStandardCurrenciesExpectation specifies expectation struct of the currencyShell.ListStandardCurrencies
+type CurrencyShellMockListStandardCurrenciesExpectation struct {
+	mock               *CurrencyShellMock
+	params             *CurrencyShellMockListStandardCurrenciesParams
+	paramPtrs          *CurrencyShellMockListStandardCurrenciesParamPtrs
+	expectationOrigins CurrencyShellMockListStandardCurrenciesExpectationOrigins
+	results            *CurrencyShellMockListStandardCurrenciesResults
+	returnOrigin       string
+	Counter            uint64
+}
+
+// CurrencyShellMockListStandardCurrenciesParams contains parameters of the currencyShell.ListStandardCurrencies
+type CurrencyShellMockListStandardCurrenciesParams struct {
+	ctx context.Context
+}
+
+// CurrencyShellMockListStandardCurrenciesParamPtrs contains pointers to parameters of the currencyShell.ListStandardCurrencies
+type CurrencyShellMockListStandardCurrenciesParamPtrs struct {
+	ctx *context.Context
+}
+
+// CurrencyShellMockListStandardCurrenciesResults contains results of the currencyShell.ListStandardCurrencies
+type CurrencyShellMockListStandardCurrenciesResults struct {
+	ca1 []ledger.Currency
+	err error
+}
+
+// CurrencyShellMockListStandardCurrenciesOrigins contains origins of expectations of the currencyShell.ListStandardCurrencies
+type CurrencyShellMockListStandardCurrenciesExpectationOrigins struct {
+	origin    string
+	originCtx string
+}
+
+// Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
+// the test will fail minimock's automatic final call check if the mocked method was not called at least once.
+// Optional() makes method check to work in '0 or more' mode.
+// It is NOT RECOMMENDED to use this option unless you really need it, as default behaviour helps to
+// catch the problems when the expected method call is totally skipped during test run.
+func (mmListStandardCurrencies *mCurrencyShellMockListStandardCurrencies) Optional() *mCurrencyShellMockListStandardCurrencies {
+	mmListStandardCurrencies.optional = true
+	return mmListStandardCurrencies
+}
+
+// Expect sets up expected params for currencyShell.ListStandardCurrencies
+func (mmListStandardCurrencies *mCurrencyShellMockListStandardCurrencies) Expect(ctx context.Context) *mCurrencyShellMockListStandardCurrencies {
+	if mmListStandardCurrencies.mock.funcListStandardCurrencies != nil {
+		mmListStandardCurrencies.mock.t.Fatalf("CurrencyShellMock.ListStandardCurrencies mock is already set by Set")
+	}
+
+	if mmListStandardCurrencies.defaultExpectation == nil {
+		mmListStandardCurrencies.defaultExpectation = &CurrencyShellMockListStandardCurrenciesExpectation{}
+	}
+
+	if mmListStandardCurrencies.defaultExpectation.paramPtrs != nil {
+		mmListStandardCurrencies.mock.t.Fatalf("CurrencyShellMock.ListStandardCurrencies mock is already set by ExpectParams functions")
+	}
+
+	mmListStandardCurrencies.defaultExpectation.params = &CurrencyShellMockListStandardCurrenciesParams{ctx}
+	mmListStandardCurrencies.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
+	for _, e := range mmListStandardCurrencies.expectations {
+		if minimock.Equal(e.params, mmListStandardCurrencies.defaultExpectation.params) {
+			mmListStandardCurrencies.mock.t.Fatalf("Expectation set by When has same params: %#v", *mmListStandardCurrencies.defaultExpectation.params)
+		}
+	}
+
+	return mmListStandardCurrencies
+}
+
+// ExpectCtxParam1 sets up expected param ctx for currencyShell.ListStandardCurrencies
+func (mmListStandardCurrencies *mCurrencyShellMockListStandardCurrencies) ExpectCtxParam1(ctx context.Context) *mCurrencyShellMockListStandardCurrencies {
+	if mmListStandardCurrencies.mock.funcListStandardCurrencies != nil {
+		mmListStandardCurrencies.mock.t.Fatalf("CurrencyShellMock.ListStandardCurrencies mock is already set by Set")
+	}
+
+	if mmListStandardCurrencies.defaultExpectation == nil {
+		mmListStandardCurrencies.defaultExpectation = &CurrencyShellMockListStandardCurrenciesExpectation{}
+	}
+
+	if mmListStandardCurrencies.defaultExpectation.params != nil {
+		mmListStandardCurrencies.mock.t.Fatalf("CurrencyShellMock.ListStandardCurrencies mock is already set by Expect")
+	}
+
+	if mmListStandardCurrencies.defaultExpectation.paramPtrs == nil {
+		mmListStandardCurrencies.defaultExpectation.paramPtrs = &CurrencyShellMockListStandardCurrenciesParamPtrs{}
+	}
+	mmListStandardCurrencies.defaultExpectation.paramPtrs.ctx = &ctx
+	mmListStandardCurrencies.defaultExpectation.expectationOrigins.originCtx = minimock.CallerInfo(1)
+
+	return mmListStandardCurrencies
+}
+
+// Inspect accepts an inspector function that has same arguments as the currencyShell.ListStandardCurrencies
+func (mmListStandardCurrencies *mCurrencyShellMockListStandardCurrencies) Inspect(f func(ctx context.Context)) *mCurrencyShellMockListStandardCurrencies {
+	if mmListStandardCurrencies.mock.inspectFuncListStandardCurrencies != nil {
+		mmListStandardCurrencies.mock.t.Fatalf("Inspect function is already set for CurrencyShellMock.ListStandardCurrencies")
+	}
+
+	mmListStandardCurrencies.mock.inspectFuncListStandardCurrencies = f
+
+	return mmListStandardCurrencies
+}
+
+// Return sets up results that will be returned by currencyShell.ListStandardCurrencies
+func (mmListStandardCurrencies *mCurrencyShellMockListStandardCurrencies) Return(ca1 []ledger.Currency, err error) *CurrencyShellMock {
+	if mmListStandardCurrencies.mock.funcListStandardCurrencies != nil {
+		mmListStandardCurrencies.mock.t.Fatalf("CurrencyShellMock.ListStandardCurrencies mock is already set by Set")
+	}
+
+	if mmListStandardCurrencies.defaultExpectation == nil {
+		mmListStandardCurrencies.defaultExpectation = &CurrencyShellMockListStandardCurrenciesExpectation{mock: mmListStandardCurrencies.mock}
+	}
+	mmListStandardCurrencies.defaultExpectation.results = &CurrencyShellMockListStandardCurrenciesResults{ca1, err}
+	mmListStandardCurrencies.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
+	return mmListStandardCurrencies.mock
+}
+
+// Set uses given function f to mock the currencyShell.ListStandardCurrencies method
+func (mmListStandardCurrencies *mCurrencyShellMockListStandardCurrencies) Set(f func(ctx context.Context) (ca1 []ledger.Currency, err error)) *CurrencyShellMock {
+	if mmListStandardCurrencies.defaultExpectation != nil {
+		mmListStandardCurrencies.mock.t.Fatalf("Default expectation is already set for the currencyShell.ListStandardCurrencies method")
+	}
+
+	if len(mmListStandardCurrencies.expectations) > 0 {
+		mmListStandardCurrencies.mock.t.Fatalf("Some expectations are already set for the currencyShell.ListStandardCurrencies method")
+	}
+
+	mmListStandardCurrencies.mock.funcListStandardCurrencies = f
+	mmListStandardCurrencies.mock.funcListStandardCurrenciesOrigin = minimock.CallerInfo(1)
+	return mmListStandardCurrencies.mock
+}
+
+// When sets expectation for the currencyShell.ListStandardCurrencies which will trigger the result defined by the following
+// Then helper
+func (mmListStandardCurrencies *mCurrencyShellMockListStandardCurrencies) When(ctx context.Context) *CurrencyShellMockListStandardCurrenciesExpectation {
+	if mmListStandardCurrencies.mock.funcListStandardCurrencies != nil {
+		mmListStandardCurrencies.mock.t.Fatalf("CurrencyShellMock.ListStandardCurrencies mock is already set by Set")
+	}
+
+	expectation := &CurrencyShellMockListStandardCurrenciesExpectation{
+		mock:               mmListStandardCurrencies.mock,
+		params:             &CurrencyShellMockListStandardCurrenciesParams{ctx},
+		expectationOrigins: CurrencyShellMockListStandardCurrenciesExpectationOrigins{origin: minimock.CallerInfo(1)},
+	}
+	mmListStandardCurrencies.expectations = append(mmListStandardCurrencies.expectations, expectation)
+	return expectation
+}
+
+// Then sets up currencyShell.ListStandardCurrencies return parameters for the expectation previously defined by the When method
+func (e *CurrencyShellMockListStandardCurrenciesExpectation) Then(ca1 []ledger.Currency, err error) *CurrencyShellMock {
+	e.results = &CurrencyShellMockListStandardCurrenciesResults{ca1, err}
+	return e.mock
+}
+
+// Times sets number of times currencyShell.ListStandardCurrencies should be invoked
+func (mmListStandardCurrencies *mCurrencyShellMockListStandardCurrencies) Times(n uint64) *mCurrencyShellMockListStandardCurrencies {
+	if n == 0 {
+		mmListStandardCurrencies.mock.t.Fatalf("Times of CurrencyShellMock.ListStandardCurrencies mock can not be zero")
+	}
+	mm_atomic.StoreUint64(&mmListStandardCurrencies.expectedInvocations, n)
+	mmListStandardCurrencies.expectedInvocationsOrigin = minimock.CallerInfo(1)
+	return mmListStandardCurrencies
+}
+
+func (mmListStandardCurrencies *mCurrencyShellMockListStandardCurrencies) invocationsDone() bool {
+	if len(mmListStandardCurrencies.expectations) == 0 && mmListStandardCurrencies.defaultExpectation == nil && mmListStandardCurrencies.mock.funcListStandardCurrencies == nil {
+		return true
+	}
+
+	totalInvocations := mm_atomic.LoadUint64(&mmListStandardCurrencies.mock.afterListStandardCurrenciesCounter)
+	expectedInvocations := mm_atomic.LoadUint64(&mmListStandardCurrencies.expectedInvocations)
+
+	return totalInvocations > 0 && (expectedInvocations == 0 || expectedInvocations == totalInvocations)
+}
+
+// ListStandardCurrencies implements currencyShell
+func (mmListStandardCurrencies *CurrencyShellMock) ListStandardCurrencies(ctx context.Context) (ca1 []ledger.Currency, err error) {
+	mm_atomic.AddUint64(&mmListStandardCurrencies.beforeListStandardCurrenciesCounter, 1)
+	defer mm_atomic.AddUint64(&mmListStandardCurrencies.afterListStandardCurrenciesCounter, 1)
+
+	mmListStandardCurrencies.t.Helper()
+
+	if mmListStandardCurrencies.inspectFuncListStandardCurrencies != nil {
+		mmListStandardCurrencies.inspectFuncListStandardCurrencies(ctx)
+	}
+
+	mm_params := CurrencyShellMockListStandardCurrenciesParams{ctx}
+
+	// Record call args
+	mmListStandardCurrencies.ListStandardCurrenciesMock.mutex.Lock()
+	mmListStandardCurrencies.ListStandardCurrenciesMock.callArgs = append(mmListStandardCurrencies.ListStandardCurrenciesMock.callArgs, &mm_params)
+	mmListStandardCurrencies.ListStandardCurrenciesMock.mutex.Unlock()
+
+	for _, e := range mmListStandardCurrencies.ListStandardCurrenciesMock.expectations {
+		if minimock.Equal(*e.params, mm_params) {
+			mm_atomic.AddUint64(&e.Counter, 1)
+			return e.results.ca1, e.results.err
+		}
+	}
+
+	if mmListStandardCurrencies.ListStandardCurrenciesMock.defaultExpectation != nil {
+		mm_atomic.AddUint64(&mmListStandardCurrencies.ListStandardCurrenciesMock.defaultExpectation.Counter, 1)
+		mm_want := mmListStandardCurrencies.ListStandardCurrenciesMock.defaultExpectation.params
+		mm_want_ptrs := mmListStandardCurrencies.ListStandardCurrenciesMock.defaultExpectation.paramPtrs
+
+		mm_got := CurrencyShellMockListStandardCurrenciesParams{ctx}
+
+		if mm_want_ptrs != nil {
+
+			if mm_want_ptrs.ctx != nil && !minimock.Equal(*mm_want_ptrs.ctx, mm_got.ctx) {
+				mmListStandardCurrencies.t.Errorf("CurrencyShellMock.ListStandardCurrencies got unexpected parameter ctx, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmListStandardCurrencies.ListStandardCurrenciesMock.defaultExpectation.expectationOrigins.originCtx, *mm_want_ptrs.ctx, mm_got.ctx, minimock.Diff(*mm_want_ptrs.ctx, mm_got.ctx))
+			}
+
+		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
+			mmListStandardCurrencies.t.Errorf("CurrencyShellMock.ListStandardCurrencies got unexpected parameters, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+				mmListStandardCurrencies.ListStandardCurrenciesMock.defaultExpectation.expectationOrigins.origin, *mm_want, mm_got, minimock.Diff(*mm_want, mm_got))
+		}
+
+		mm_results := mmListStandardCurrencies.ListStandardCurrenciesMock.defaultExpectation.results
+		if mm_results == nil {
+			mmListStandardCurrencies.t.Fatal("No results are set for the CurrencyShellMock.ListStandardCurrencies")
+		}
+		return (*mm_results).ca1, (*mm_results).err
+	}
+	if mmListStandardCurrencies.funcListStandardCurrencies != nil {
+		return mmListStandardCurrencies.funcListStandardCurrencies(ctx)
+	}
+	mmListStandardCurrencies.t.Fatalf("Unexpected call to CurrencyShellMock.ListStandardCurrencies. %v", ctx)
+	return
+}
+
+// ListStandardCurrenciesAfterCounter returns a count of finished CurrencyShellMock.ListStandardCurrencies invocations
+func (mmListStandardCurrencies *CurrencyShellMock) ListStandardCurrenciesAfterCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmListStandardCurrencies.afterListStandardCurrenciesCounter)
+}
+
+// ListStandardCurrenciesBeforeCounter returns a count of CurrencyShellMock.ListStandardCurrencies invocations
+func (mmListStandardCurrencies *CurrencyShellMock) ListStandardCurrenciesBeforeCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmListStandardCurrencies.beforeListStandardCurrenciesCounter)
+}
+
+// Calls returns a list of arguments used in each call to CurrencyShellMock.ListStandardCurrencies.
+// The list is in the same order as the calls were made (i.e. recent calls have a higher index)
+func (mmListStandardCurrencies *mCurrencyShellMockListStandardCurrencies) Calls() []*CurrencyShellMockListStandardCurrenciesParams {
+	mmListStandardCurrencies.mutex.RLock()
+
+	argCopy := make([]*CurrencyShellMockListStandardCurrenciesParams, len(mmListStandardCurrencies.callArgs))
+	copy(argCopy, mmListStandardCurrencies.callArgs)
+
+	mmListStandardCurrencies.mutex.RUnlock()
+
+	return argCopy
+}
+
+// MinimockListStandardCurrenciesDone returns true if the count of the ListStandardCurrencies invocations corresponds
+// the number of defined expectations
+func (m *CurrencyShellMock) MinimockListStandardCurrenciesDone() bool {
+	if m.ListStandardCurrenciesMock.optional {
+		// Optional methods provide '0 or more' call count restriction.
+		return true
+	}
+
+	for _, e := range m.ListStandardCurrenciesMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			return false
+		}
+	}
+
+	return m.ListStandardCurrenciesMock.invocationsDone()
+}
+
+// MinimockListStandardCurrenciesInspect logs each unmet expectation
+func (m *CurrencyShellMock) MinimockListStandardCurrenciesInspect() {
+	for _, e := range m.ListStandardCurrenciesMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			m.t.Errorf("Expected call to CurrencyShellMock.ListStandardCurrencies at\n%s with params: %#v", e.expectationOrigins.origin, *e.params)
+		}
+	}
+
+	afterListStandardCurrenciesCounter := mm_atomic.LoadUint64(&m.afterListStandardCurrenciesCounter)
+	// if default expectation was set then invocations count should be greater than zero
+	if m.ListStandardCurrenciesMock.defaultExpectation != nil && afterListStandardCurrenciesCounter < 1 {
+		if m.ListStandardCurrenciesMock.defaultExpectation.params == nil {
+			m.t.Errorf("Expected call to CurrencyShellMock.ListStandardCurrencies at\n%s", m.ListStandardCurrenciesMock.defaultExpectation.returnOrigin)
+		} else {
+			m.t.Errorf("Expected call to CurrencyShellMock.ListStandardCurrencies at\n%s with params: %#v", m.ListStandardCurrenciesMock.defaultExpectation.expectationOrigins.origin, *m.ListStandardCurrenciesMock.defaultExpectation.params)
+		}
+	}
+	// if func was set then invocations count should be greater than zero
+	if m.funcListStandardCurrencies != nil && afterListStandardCurrenciesCounter < 1 {
+		m.t.Errorf("Expected call to CurrencyShellMock.ListStandardCurrencies at\n%s", m.funcListStandardCurrenciesOrigin)
+	}
+
+	if !m.ListStandardCurrenciesMock.invocationsDone() && afterListStandardCurrenciesCounter > 0 {
+		m.t.Errorf("Expected %d calls to CurrencyShellMock.ListStandardCurrencies at\n%s but found %d calls",
+			mm_atomic.LoadUint64(&m.ListStandardCurrenciesMock.expectedInvocations), m.ListStandardCurrenciesMock.expectedInvocationsOrigin, afterListStandardCurrenciesCounter)
+	}
+}
+
 type mCurrencyShellMockUpdateCurrency struct {
 	optional           bool
 	mock               *CurrencyShellMock
@@ -1457,6 +1779,8 @@ func (m *CurrencyShellMock) MinimockFinish() {
 
 			m.MinimockListCurrencyRowsInspect()
 
+			m.MinimockListStandardCurrenciesInspect()
+
 			m.MinimockUpdateCurrencyInspect()
 		}
 	})
@@ -1484,5 +1808,6 @@ func (m *CurrencyShellMock) minimockDone() bool {
 		m.MinimockCreateCurrencyDone() &&
 		m.MinimockDeleteCurrencyDone() &&
 		m.MinimockListCurrencyRowsDone() &&
+		m.MinimockListStandardCurrenciesDone() &&
 		m.MinimockUpdateCurrencyDone()
 }

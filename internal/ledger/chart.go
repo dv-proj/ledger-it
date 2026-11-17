@@ -1,6 +1,10 @@
 package ledger
 
-import "github.com/dv-proj/ledger-it/internal/i18n"
+import (
+	"strings"
+
+	"github.com/dv-proj/ledger-it/internal/i18n"
+)
 
 // Префикс ключей перевода кодов счетов тестового плана: "accountcode.<slug>".
 const accountCodeKeyPrefix = "accountcode."
@@ -16,7 +20,11 @@ type ChartAccount struct {
 	// Currency - валюта счёта, отличная от валюты БД по умолчанию; пусто - валюта по умолчанию. Валюта
 	// должна быть в справочнике валют БД; код валюты добавляется к названию счёта.
 	Currency CurrencyID
-	Children []ChartAccount
+	// CounterpartyRequired - признак "вести по контрагентам"; по умолчанию - наследовать.
+	CounterpartyRequired CounterpartyRequirement
+	// DefaultCounterparty - полный код контрагента по умолчанию (CounterpartyFullCode); пусто - не задан.
+	DefaultCounterparty string
+	Children            []ChartAccount
 }
 
 // CodeIn возвращает код сегмента счёта на языке lang.
@@ -63,6 +71,18 @@ func subIn(code AccountCode, slug string, currency CurrencyID) ChartAccount {
 	return a
 }
 
+// requiring задает счету плана признак "вести по контрагентам".
+func requiring(a ChartAccount, r CounterpartyRequirement) ChartAccount {
+	a.CounterpartyRequired = r
+	return a
+}
+
+// withDefaultCounterparty задает счету плана контрагента по умолчанию (по полному коду).
+func withDefaultCounterparty(a ChartAccount, fullCode string) ChartAccount {
+	a.DefaultCounterparty = fullCode
+	return a
+}
+
 // setKind проставляет вид всем потомкам.
 func setKind(accs []ChartAccount, kind KindID) {
 	for i := range accs {
@@ -87,12 +107,15 @@ func buildChart(withChildren bool, foreign [2]CurrencyID) []ChartAccount {
 				sub("foreign", "bank_foreign", subIn("foreign_first", "bank_foreign_account", foreign[0]),
 					subIn("foreign_second", "bank_foreign_account", foreign[1])),
 			},
-			KindLiabilities: {sub("credit_card", "credit_card"), sub("loans", "loans")},
+			KindLiabilities: {sub("credit_card", "credit_card"), requiring(sub("loans", "loans"), RequirementYes)},
 			KindEquity:      {sub("opening", "opening_balances")},
 			KindIncome:      {sub("salary", "salary"), sub("interest", "interest"), subIn("freelance", "freelance", foreign[1])},
 			KindExpenses: {
 				sub("food", "food"),
-				sub("housing", "housing", sub("rent", "rent"), sub("utilities", "utilities")),
+				// Признак задан на группе "да"; у субсчета utilities он переопределен на "нет", у rent наследуется.
+				withDefaultCounterparty(requiring(sub("housing", "housing", sub("rent", "rent"),
+					requiring(sub("utilities", "utilities"), RequirementNo)), RequirementYes),
+					CounterpartyFullCode(TestCounterpartyPartners, TestCounterpartyLandlord)),
 				sub("transport", "transport"),
 				sub("travel", "travel", subIn("abroad", "travel_abroad", foreign[0])),
 			},
@@ -137,3 +160,37 @@ func DefaultChart() []ChartAccount { return buildChart(false, [2]CurrencyID{}) }
 // TestChart возвращает тестовый план счетов с вложенными счетами, в том числе со счетами в иностранных
 // валютах (TestForeignCurrencies для валюты БД по умолчанию def).
 func TestChart(def CurrencyID) []ChartAccount { return buildChart(true, TestForeignCurrencies(def)) }
+
+// ChartCounterparty - контрагент справочника, создаваемый вместе с БД; NameKey - ключ перевода названия.
+type ChartCounterparty struct {
+	// Code - код сегмента (не зависит от языка БД).
+	Code     CounterpartyCode
+	NameKey  string
+	Children []ChartCounterparty
+}
+
+// Коды контрагентов тестового справочника.
+const (
+	TestCounterpartyPartners   CounterpartyCode = "PARTNERS"
+	TestCounterpartyLandlord   CounterpartyCode = "LANDLORD"
+	TestCounterpartyFriend     CounterpartyCode = "FRIEND"
+	TestCounterpartyEmployer   CounterpartyCode = "EMPLOYER"
+	testCounterpartyNamePrefix                  = "counterparty."
+)
+
+// cp создает контрагента справочника; ключ названия - "counterparty.<slug>", slug - код в нижнем регистре.
+func cp(code CounterpartyCode, children ...ChartCounterparty) ChartCounterparty {
+	return ChartCounterparty{Code: code, NameKey: testCounterpartyNamePrefix + strings.ToLower(string(code)), Children: children}
+}
+
+// DefaultCounterparties возвращает справочник контрагентов новой БД: пустой.
+func DefaultCounterparties() []ChartCounterparty { return nil }
+
+// TestCounterparties возвращает небольшое дерево контрагентов тестовых данных: группа "Партнеры" (арендодатель,
+// друг) и работодатель верхнего уровня.
+func TestCounterparties() []ChartCounterparty {
+	return []ChartCounterparty{
+		cp(TestCounterpartyPartners, cp(TestCounterpartyLandlord), cp(TestCounterpartyFriend)),
+		cp(TestCounterpartyEmployer),
+	}
+}
