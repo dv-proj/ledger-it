@@ -74,7 +74,7 @@ type batchResultJSON struct {
 // storedBatch - сохраненная операция из тестов: проводка со счетом и черновая строка.
 func storedBatch() ledger.Batch {
 	return ledger.Batch{ID: 3, DateTime: 20260315123045, Notes: "salary", Posted: true,
-		Operation: ledger.Operation{ID: ledger.MoneyMove, Label: "Money movement"},
+		Operation: ledger.Operation{ID: ledger.General, Label: "General operation"},
 		Lines: []ledger.BatchLine{
 			{ID: 10, AccountID: 4, AccountFullCode: "1~20", AccountName: "Bank", Currency: usd, Amount: -1500},
 			{ID: 11, Amount: 700},
@@ -95,8 +95,7 @@ func decodeBatchResult(t *testing.T, resp rpcResponse) batchResultJSON {
 
 func TestListOperations(t *testing.T) {
 	env := newBatchEnv(t)
-	env.batches.ListOperationsMock.Return([]ledger.Operation{{ID: ledger.MoneyMove, Label: "Money movement"},
-		{ID: ledger.CurrencyExchange, Label: "Currency exchange"}}, nil)
+	env.batches.ListOperationsMock.Return([]ledger.Operation{{ID: ledger.General, Label: "General operation"}}, nil)
 	resp := env.call(ledgerpb.BatchServiceListOperationsMethod, `{}`)
 	if resp.Error != nil {
 		t.Fatalf("error = %+v", resp.Error)
@@ -107,9 +106,8 @@ func TestListOperations(t *testing.T) {
 			Label string `json:"label"`
 		} `json:"operations"`
 	}
-	if err := json.Unmarshal(resp.Result, &got); err != nil || len(got.Operations) != 2 ||
-		got.Operations[0].ID != "money_move" || got.Operations[0].Label != "Money movement" ||
-		got.Operations[1].ID != "currency_exchange" || got.Operations[1].Label != "Currency exchange" {
+	if err := json.Unmarshal(resp.Result, &got); err != nil || len(got.Operations) != 1 ||
+		got.Operations[0].ID != "general" || got.Operations[0].Label != "General operation" {
 		t.Errorf("result = %s, err = %v", resp.Result, err)
 	}
 }
@@ -132,7 +130,7 @@ func TestListBatchesConvertsFilterAndResult(t *testing.T) {
 	}
 	b := got.Batches[0]
 	if b.ID != 3 || b.DateTime != 20260315123045 || b.Notes != "salary" || !b.Posted ||
-		b.Operation.ID != "money_move" || b.Operation.Label != "Money movement" || len(b.Lines) != 2 {
+		b.Operation.ID != "general" || b.Operation.Label != "General operation" || len(b.Lines) != 2 {
 		t.Fatalf("batch = %+v", b)
 	}
 	if l := b.Lines[0]; l.ID != 10 || l.AccountID != 4 || l.AccountFullCode != "1~20" || l.AccountName != "Bank" ||
@@ -182,11 +180,11 @@ func TestListBatchesEmpty(t *testing.T) {
 
 func TestSaveBatchConvertsInput(t *testing.T) {
 	env := newBatchEnv(t)
-	want := ledger.BatchInput{ID: 3, DateTime: 20260315123045, Notes: "salary", OperationID: ledger.MoneyMove,
+	want := ledger.BatchInput{ID: 3, DateTime: 20260315123045, Notes: "salary", OperationID: ledger.General,
 		Lines: []ledger.BatchLineInput{{AccountID: 4, Amount: -1500}, {AccountID: 0, Amount: 700}, {}}}
 	env.batches.SaveBatchMock.Expect(minimock.AnyContext, want).Return(storedBatch(), nil, nil)
 	resp := env.call(ledgerpb.BatchServiceSaveBatchMethod, `{"id":3,"date_time":20260315123045,"notes":"salary",`+
-		`"operation_id":"money_move","lines":[{"account_id":4,"amount":-1500},{"amount":700},{}]}`)
+		`"operation_id":"general","lines":[{"account_id":4,"amount":-1500},{"amount":700},{}]}`)
 	got := decodeBatchResult(t, resp)
 	if got.Batch == nil || got.Batch.ID != 3 || len(got.Batch.Lines) != 2 || len(got.Violations) != 0 {
 		t.Errorf("result = %s", resp.Result)
@@ -295,7 +293,7 @@ func TestBatchesWithRealShell(t *testing.T) {
 	}
 
 	ops := env.call(ledgerpb.BatchServiceListOperationsMethod, `{}`)
-	if ops.Error != nil || !strings.Contains(string(ops.Result), `"id":"money_move"`) {
+	if ops.Error != nil || !strings.Contains(string(ops.Result), `"id":"general"`) {
 		t.Fatalf("operations: result = %s, error = %+v", ops.Result, ops.Error)
 	}
 	var accs struct {
@@ -317,7 +315,7 @@ func TestBatchesWithRealShell(t *testing.T) {
 		return `{"account_id":` + itoa64(acc) + `,"amount":` + amount + `}`
 	}
 	created := save(`{"date_time":20260315123045,"notes":"n","lines":[` + line(a1, "100") + `,` + line(a2, "-100") + `,{},` + line(0, "5") + `]}`)
-	if created.Batch == nil || created.Batch.ID == 0 || created.Batch.Operation.ID != "money_move" ||
+	if created.Batch == nil || created.Batch.ID == 0 || created.Batch.Operation.ID != "general" ||
 		len(created.Batch.Lines) != 3 || created.Batch.Lines[0].Currency == nil || created.Batch.Lines[2].Currency != nil {
 		t.Fatalf("created = %+v", created)
 	}
@@ -364,10 +362,9 @@ func TestBatchesWithRealShell(t *testing.T) {
 
 func TestPostBatchViolationParamsInResult(t *testing.T) {
 	env := newBatchEnv(t)
-	conflict := ledger.BatchRateConflict(ledger.ExchangeRateInput{FromAmount: 9, ToAmount: 10},
-		ledger.ExchangeRateInput{DateTime: 20260301101500, From: "EUR", To: "USD", FromAmount: 10, ToAmount: 11})
+	maxCur := ledger.BatchMaxCurrencies([]ledger.CurrencyID{"EUR", "JPY", "USD"})
 	env.batches.PostBatchMock.Expect(minimock.AnyContext, 7).Return(ledger.Batch{},
-		[]ledger.Violation{ledger.BatchUnbalanced("JPY", -7, 1), conflict}, nil)
+		[]ledger.Violation{ledger.BatchUnbalanced("JPY", -7, 1), maxCur}, nil)
 	got := decodeBatchResult(t, env.call(ledgerpb.BatchServicePostBatchMethod, `{"id":7}`))
 	if got.Batch != nil || len(got.Violations) != 2 {
 		t.Fatalf("result = %+v", got)
@@ -376,8 +373,8 @@ func TestPostBatchViolationParamsInResult(t *testing.T) {
 		!reflect.DeepEqual(v.Params, map[string]string{"currency_id": "JPY", "sum": "-7", "denom": "1"}) {
 		t.Errorf("unbalanced = %+v", v)
 	}
-	if v := got.Violations[1]; v.Key != "error.batch_rate_conflict" || !reflect.DeepEqual(v.Params, conflict.Params) {
-		t.Errorf("conflict = %+v", v)
+	if v := got.Violations[1]; v.Key != "error.batch_max_currencies" || !reflect.DeepEqual(v.Params, maxCur.Params) {
+		t.Errorf("max currencies = %+v", v)
 	}
 }
 
@@ -421,7 +418,7 @@ func newPostingEnv(t *testing.T) *postingEnv {
 // save сохраняет операцию из пар "полный код счета, сумма" и возвращает ее id.
 func (e *postingEnv) save(dateTime string, lines ...any) string {
 	e.t.Helper()
-	return e.saveOp("money_move", dateTime, lines...)
+	return e.saveOp("general", dateTime, lines...)
 }
 
 // saveOp сохраняет операцию типа op из пар "полный код счета, сумма" и возвращает ее id.
@@ -442,27 +439,21 @@ func (e *postingEnv) saveOp(op, dateTime string, lines ...any) string {
 // Полные коды счетов тестового плана на языке БД из createReq (ru_RU).
 var (
 	postChecking = ledger.ChartFullCode("ru_RU", "assets", "bank", "checking")
-	postCash     = ledger.ChartFullCode("ru_RU", "assets", "cash")
+	postForeign  = ledger.ChartFullCode("ru_RU", "assets", "foreign", "foreign_first") // счет в EUR
 	postFood     = ledger.ChartFullCode("ru_RU", "expenses", "food")
 	postTrading  = ledger.ChartFullCode("ru_RU", "trading")
 )
 
 func TestPostingWithRealShell(t *testing.T) {
 	env := newPostingEnv(t)
-	if _, err := env.db.DB().Exec(`UPDATE ledger_accounts SET currency_id = 'EUR' WHERE full_code = ?`, postCash); err != nil {
-		t.Fatal(err)
-	}
-	// Обмен 110.00 USD на 100.00 EUR: торговые счета создаются, курс сохраняется.
-	id := env.saveOp("currency_exchange", "20260301101500", postChecking, -11000, postCash, 10000)
+	// Обмен 110.00 USD на 100.00 EUR: проводки по торговым счетам вводит пользователь, курс сохраняется.
+	id := env.save("20260301101500", postChecking, -11000, postTrading+"~USD", 11000, postForeign, 10000, postTrading+"~EUR", -10000)
 	got := decodeBatchResult(t, env.call(ledgerpb.BatchServicePostBatchMethod, `{"id":`+id+`}`))
 	if got.Batch == nil || !got.Batch.Posted || len(got.Batch.Lines) != 4 {
 		t.Fatalf("post = %+v", got)
 	}
-	if l := got.Batch.Lines[2]; l.AccountFullCode != postTrading+"~EUR" || l.Amount != -10000 || l.Currency == nil ||
+	if l := got.Batch.Lines[3]; l.AccountFullCode != postTrading+"~EUR" || l.Amount != -10000 || l.Currency == nil ||
 		l.Currency.ID != "EUR" || l.AccountName != i18n.T("ru_RU", "account.trading_currency")+" EUR" {
-		t.Errorf("trading line = %+v", l)
-	}
-	if l := got.Batch.Lines[3]; l.AccountFullCode != postTrading+"~USD" || l.Amount != 11000 {
 		t.Errorf("trading line = %+v", l)
 	}
 	again := decodeBatchResult(t, env.call(ledgerpb.BatchServicePostBatchMethod, `{"id":`+id+`}`))
@@ -473,16 +464,28 @@ func TestPostingWithRealShell(t *testing.T) {
 		!strings.Contains(r.Error.Message, "batch is posted") {
 		t.Errorf("delete posted: error = %+v", r.Error)
 	}
-	// Тот же момент, другой курс - конфликт; ничего не меняется.
-	other := env.saveOp("currency_exchange", "20260301101500", postChecking, -12000, postCash, 10000)
-	conflict := decodeBatchResult(t, env.call(ledgerpb.BatchServicePostBatchMethod, `{"id":`+other+`}`))
-	if len(conflict.Violations) != 1 || conflict.Violations[0].Key != "error.batch_rate_conflict" ||
-		conflict.Violations[0].Params["existing_to_amount"] != "11" || conflict.Violations[0].Params["new_to_amount"] != "6" {
-		t.Errorf("conflict = %+v", conflict)
+	rates := func() string {
+		var s string
+		if err := env.db.DB().QueryRow(`SELECT group_concat(from_amount || '/' || to_amount) FROM exchange_rates
+		  WHERE date_time = 20260301101500 AND from_currency_id = 'EUR' AND to_currency_id = 'USD'`).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
 	}
-	// Одинаковые знаки и несбалансированная операция в одной валюте.
+	if got := rates(); got != "10/11" {
+		t.Errorf("rate = %q, want 10/11", got)
+	}
+	// Тот же момент, другой курс: прежний курс перезаписывается.
+	other := env.save("20260301101500", postChecking, -12000, postTrading+"~USD", 12000, postForeign, 10000, postTrading+"~EUR", -10000)
+	if ok := decodeBatchResult(t, env.call(ledgerpb.BatchServicePostBatchMethod, `{"id":`+other+`}`)); ok.Batch == nil || !ok.Batch.Posted {
+		t.Fatalf("second post = %+v", ok)
+	}
+	if got := rates(); got != "5/6" {
+		t.Errorf("overwritten rate = %q, want 5/6", got)
+	}
+	// Одинаковые знаки обычных строк и несбалансированная операция в одной валюте.
 	sign := decodeBatchResult(t, env.call(ledgerpb.BatchServicePostBatchMethod,
-		`{"id":`+env.saveOp("currency_exchange", "20260302000000", postChecking, -100, postCash, -100)+`}`))
+		`{"id":`+env.save("20260302000000", postChecking, -100, postTrading+"~USD", 100, postForeign, -100, postTrading+"~EUR", 100)+`}`))
 	if len(sign.Violations) != 1 || sign.Violations[0].Key != "error.batch_rate_sign" ||
 		sign.Violations[0].Params["from"] != "EUR" || sign.Violations[0].Params["to"] != "USD" {
 		t.Errorf("rate sign = %+v", sign)
@@ -492,6 +495,14 @@ func TestPostingWithRealShell(t *testing.T) {
 	if len(unbalanced.Violations) != 1 || unbalanced.Violations[0].Key != "error.batch_unbalanced" ||
 		unbalanced.Violations[0].Params["sum"] != "-10" || unbalanced.Violations[0].Params["currency_id"] != "USD" {
 		t.Errorf("unbalanced = %+v", unbalanced)
+	}
+	// Виртуальный счет (группа торговых счетов) в строке отклоняется при сохранении нарушением по полю счета.
+	virtual := decodeBatchResult(t, env.call(ledgerpb.BatchServiceSaveBatchMethod,
+		`{"date_time":20260302000000,"lines":[{"account_id":`+itoa64(env.accounts[postChecking])+`,"amount":-5},{"account_id":`+
+			itoa64(env.accounts[postTrading])+`,"amount":5}]}`))
+	if len(virtual.Violations) != 1 || virtual.Violations[0].Key != "error.batch_virtual_account" ||
+		virtual.Violations[0].Field != "lines[1].account_id" {
+		t.Errorf("virtual = %+v", virtual)
 	}
 	// Снятие проведения оставляет строки.
 	un := decodeBatchResult(t, env.call(ledgerpb.BatchServiceUnpostBatchMethod, `{"id":`+id+`}`))

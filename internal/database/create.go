@@ -31,7 +31,7 @@ func (s *Service) Create(ctx context.Context, path Path, params CreateParams, op
 	if err := params.Validate(); err != nil {
 		return err
 	}
-	currencies := buildCurrencies(params.Language, params.Currency)
+	currencies := buildCurrencies(params.Language, params.Currency, params.TestData)
 	chart, counterpartyTree := ledger.DefaultChart(), ledger.DefaultCounterparties()
 	if params.TestData {
 		chart, counterpartyTree = ledger.TestChart(params.Currency.ID), ledger.TestCounterparties()
@@ -157,6 +157,14 @@ func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []led
 		return err
 	}
 	if err = seedAccounts(ctx, tx, rows.accounts, params.Currency.ID); err != nil {
+		return err
+	}
+	// Торговые счета всех валют БД - группой после последнего корня плана счетов.
+	ids := make([]ledger.CurrencyID, len(currencies))
+	for i, c := range currencies {
+		ids[i] = c.ID
+	}
+	if err = ensureTradingAccounts(ctx, tx, ids); err != nil {
 		return err
 	}
 	if err = tx.Commit(); err != nil {

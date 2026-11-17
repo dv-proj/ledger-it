@@ -12,7 +12,7 @@ func TestConstraints(t *testing.T) {
 		args    []any
 		wantErr string // подстрока ошибки; пусто - запрос должен выполниться
 	}{
-		{"FK protects a referenced currency", "DELETE FROM currency WHERE id = 'USD'", nil, "FOREIGN KEY"},
+		{"accounts protect a referenced currency", "DELETE FROM currency WHERE id = 'USD'", nil, "cannot delete a currency used by accounts"},
 		{"unreferenced currency can be deleted", "DELETE FROM currency WHERE id = 'CHF'", nil, ""},
 		{"currency name can change", "UPDATE currency SET name = 'Euro!' WHERE id = 'EUR'", nil, ""},
 		{"currency id lower case", "INSERT INTO currency (id, name) VALUES ('usd2', 'a')", nil, "CHECK"},
@@ -49,7 +49,6 @@ func TestConstraints(t *testing.T) {
 		{"account empty code", accountInsert("", 100, 101, 0, "z"), nil, "CHECK"},
 		{"account unknown currency", strings.Replace(accountInsert("z", 100, 101, 0, "z"), "'USD'", "'QQQ'", 1), nil, "FOREIGN KEY"},
 		{"account valid insert", accountInsert("z", 100, 101, 0, "z"), nil, ""},
-		{"referenced currency cannot be deleted from accounts", "DELETE FROM currency WHERE id = 'USD'", nil, "FOREIGN KEY"},
 		{"counterparty valid insert", counterpartyInsert("Z", 100, 101, 0, "Z"), nil, ""},
 		{"counterparty duplicate full code", counterpartyInsert("Z", 100, 101, 0, "PARTNERS"), nil, "UNIQUE"},
 		{"counterparty lft below 1", counterpartyInsert("Z", 0, 1, 0, "Z"), nil, "CHECK"},
@@ -120,11 +119,14 @@ func TestForeignKeysEnabledOnConnection(t *testing.T) {
 	}
 }
 
-// TestOnlyBatchTriggers проверяет, что триггеры есть только у операций (защита проведенных операций).
-func TestOnlyBatchTriggers(t *testing.T) {
+// TestSchemaTriggers проверяет набор триггеров схемы: защита проведенных операций, виртуальных счетов и
+// удаления валют.
+func TestSchemaTriggers(t *testing.T) {
 	env := newTestEnv(t)
 	env.create("a.ledgerit", env.params(), Options{})
-	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name NOT LIKE 'ledger_batch_posted_%' AND name NOT LIKE 'ledger_trans_posted_%'"); got != 0 {
-		t.Errorf("unexpected triggers in schema: %d", got)
+	if got := env.queryStr(`SELECT group_concat(name, ',') FROM (SELECT name FROM sqlite_master WHERE type = 'trigger'
+	  AND name NOT LIKE 'ledger_batch_posted_%' AND name NOT LIKE 'ledger_trans_posted_%' ORDER BY name)`); got !=
+		"currency_delete_accounts,ledger_accounts_virtual_update,ledger_trans_virtual_insert,ledger_trans_virtual_update" {
+		t.Errorf("triggers = %s", got)
 	}
 }

@@ -159,8 +159,10 @@ export interface DeleteAccountRequest {
  * Ключи (параметры в скобках): error.account_code_invalid, error.account_name_required,
  * error.account_code_duplicate {full_code}, error.account_currency_unknown {id}, error.account_currency_locked,
  * error.account_kind_unknown {id}, error.account_kind_mismatch, error.account_parent_unknown {id},
- * error.account_parent_cycle, error.account_trading_locked, error.account_counterparty_trading; поле "default_counterparty_id":
- * error.account_default_counterparty_unknown {id}.
+ * error.account_parent_cycle, error.account_trading_locked (код, валюта, родитель и вид счета вида trading -
+ * торгового счета валюты и виртуальной группы), error.account_counterparty_trading,
+ * error.account_trading_duplicate {currency_id} (поле "currency_id" при создании, "kind_id" при смене вида корня:
+ * у валюты уже есть торговый счет); поле "default_counterparty_id": error.account_default_counterparty_unknown {id}.
  */
 export interface AccountResult {
   account: Account | undefined;
@@ -215,7 +217,10 @@ export interface Account {
   missing_rates: CurrencyPair[];
   /** true, если есть проводки по счету (тогда валюту менять нельзя, счет нельзя удалить). */
   has_operations: boolean;
-  /** true у торгового счета валюты (создается при проведении). */
+  /**
+   * true у торгового счета валюты: вид trading, не виртуальный; у каждой валюты БД ровно один такой счет
+   * (создается вместе с валютой и удаляется вместе с ней).
+   */
   is_trading: boolean;
   /** Полный код счета: коды предков и самого счета через '~'. */
   full_code: string;
@@ -231,7 +236,14 @@ export interface Account {
    * Действующий контрагент по умолчанию: собственный либо ближайшего предка с заданным; пусто, если
    * нет ни у счета, ни у предков.
    */
-  default_counterparty_effective: CounterpartyRef | undefined;
+  default_counterparty_effective:
+    | CounterpartyRef
+    | undefined;
+  /**
+   * true у виртуального счета (группа торговых счетов): его нельзя выбрать в проводке. Только чтение:
+   * через AccountInput не задается и не меняется.
+   */
+  is_virtual: boolean;
 }
 
 export interface ListAccountsResponse {
@@ -243,7 +255,7 @@ export interface ListOperationsRequest {
 
 /** Operation - тип операции главной книги. */
 export interface Operation {
-  /** Например "money_move". */
+  /** Например "general". */
   id: string;
   /** Название на языке БД. */
   label: string;
@@ -326,7 +338,7 @@ export interface BatchInput {
   /** Дата и время UTC YYYYMMDDhhmmss; 0 - текущий момент. */
   date_time: string;
   notes: string;
-  /** Тип операции; пусто - "money_move". */
+  /** Тип операции; пусто - "general". */
   operation_id: string;
   lines: BatchLineInput[];
 }
@@ -341,20 +353,19 @@ export interface BatchIdRequest {
  * "lines[i].amount" / "lines[i].counterparty_id" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
  * error.batch_date_invalid, error.batch_operation_unknown {id}, error.batch_account_unknown {id},
  * error.batch_lines_required, error.batch_account_required, error.batch_account_not_leaf {code},
- * error.batch_amount_zero, error.batch_unbalanced
- * {currency_id, sum, denom}, error.batch_rate_sign {from, to},
- * error.batch_rate_conflict {from, to, date_time, existing_from_amount, existing_to_amount,
- * new_from_amount, new_to_amount}, error.batch_trading_parent_missing, error.batch_already_posted,
- * error.batch_not_posted, error.batch_single_currency {currencies} (money_move допускает одну валюту),
- * error.batch_exchange_currencies (currency_exchange требует ровно две валюты),
- * error.batch_trading_account_forbidden (строки на торговых счетах создает только проведение обмена),
+ * error.batch_amount_zero, error.batch_unbalanced {currency_id, sum, denom} (сумма строк в валюте не нулевая),
+ * error.batch_max_currencies {currencies} (в операции больше двух валют),
+ * error.batch_rate_sign {from, to} (суммы строк по обычным счетам в двух валютах должны быть ненулевыми и
+ * разного знака), error.batch_already_posted, error.batch_not_posted,
+ * error.batch_virtual_account (поле "lines[i].account_id": виртуальный счет в строке; при сохранении и проведении),
  * error.batch_counterparty_unknown {id} (при сохранении), error.batch_counterparty_required (признак
  * счета «Да», контрагента нет) и error.batch_counterparty_forbidden (признак «Нет», контрагент есть) -
- * два последних при проведении, для обычных строк с выбранным счетом.
+ * два последних при проведении, для строк с выбранным счетом.
  *
- * Типы операций: "money_move" - одна валюта, без торговых счетов, курс не пишется; "currency_exchange" -
- * ровно две валюты, строки торговых счетов служебные: при проведении существующие строки на торговых
- * счетах операции удаляются и создаются заново, курс пары записывается в exchange_rates.
+ * Тип операции один - "general": строки в валюте своего счета, не более двух валют в операции, сумма строк в
+ * каждой валюте нулевая. Строки по торговым счетам вводит пользователь, проведение их не добавляет. Если валют
+ * две, курс пары выводится из строк по обычным (не торговым) счетам и записывается в exchange_rates на момент
+ * операции (существующий курс на тот же момент и пару перезаписывается).
  */
 export interface BatchResult {
   batch: Batch | undefined;
@@ -429,12 +440,18 @@ export interface DeleteCounterpartyResponse {
 export interface ListCurrencyRowsRequest {
 }
 
+export interface ListStandardCurrenciesRequest {
+}
+
 /** CurrencyRow - валюта БД и признак того, что на нее ссылаются другие таблицы. */
 export interface CurrencyRow {
   currency:
     | Currency
     | undefined;
-  /** true, если есть хотя бы одна ссылка (settings, ledger_accounts, exchange_rates, ...). */
+  /**
+   * true, если есть хотя бы одна ссылка (settings, ledger_accounts, exchange_rates, ...); собственный
+   * торговый счет валюты без проводок и субсчетов ссылкой не считается.
+   */
   used: boolean;
 }
 
@@ -940,6 +957,11 @@ export const Account: MessageFns<Account> = {
         : isSet(object.default_counterparty_effective)
         ? CounterpartyRef.fromJSON(object.default_counterparty_effective)
         : undefined,
+      is_virtual: isSet(object.isVirtual)
+        ? globalThis.Boolean(object.isVirtual)
+        : isSet(object.is_virtual)
+        ? globalThis.Boolean(object.is_virtual)
+        : false,
     };
   },
 
@@ -1001,6 +1023,9 @@ export const Account: MessageFns<Account> = {
     }
     if (message.default_counterparty_effective !== undefined) {
       obj.defaultCounterpartyEffective = CounterpartyRef.toJSON(message.default_counterparty_effective);
+    }
+    if (message.is_virtual !== false) {
+      obj.isVirtual = message.is_virtual;
     }
     return obj;
   },
@@ -1575,6 +1600,17 @@ export const ListCurrencyRowsRequest: MessageFns<ListCurrencyRowsRequest> = {
   },
 
   toJSON(_: ListCurrencyRowsRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+};
+
+export const ListStandardCurrenciesRequest: MessageFns<ListStandardCurrenciesRequest> = {
+  fromJSON(_: any): ListStandardCurrenciesRequest {
+    return {};
+  },
+
+  toJSON(_: ListStandardCurrenciesRequest): unknown {
     const obj: any = {};
     return obj;
   },
@@ -2479,7 +2515,7 @@ export const BatchServiceDefinition = {
     },
     /**
      * PostBatch проверяет и проводит сохраненную операцию (в одной транзакции): нарушения возвращаются
-     * в ответе, при их наличии ничего не меняется. Проведение money_move меняет balance счетов проводок.
+     * в ответе, при их наличии ничего не меняется. Проведение меняет balance счетов проводок; для операции в двух валютах записывает курс в exchange_rates.
      */
     postBatch: {
       name: "PostBatch",
@@ -2490,8 +2526,8 @@ export const BatchServiceDefinition = {
       options: {},
     },
     /**
-     * UnpostBatch снимает проведение: balance счетов возвращаются, строки остаются как есть
-     * (в том числе добавленные при проведении), курс в exchange_rates не удаляется.
+     * UnpostBatch снимает проведение: balance счетов возвращаются, строки остаются как есть,
+     * курс в exchange_rates не удаляется (перезаписанный при проведении курс не восстанавливается).
      */
     unpostBatch: {
       name: "UnpostBatch",
@@ -2576,7 +2612,22 @@ export const CurrencyServiceDefinition = {
       responseStream: false,
       options: {},
     },
-    /** CreateCurrency добавляет валюту. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется. */
+    /**
+     * ListStandardCurrencies возвращает стандартный список валют ISO 4217 (код, обозначение, название, точность)
+     * с названиями на языке открытой БД, по коду: источник для выбора при создании валюты.
+     */
+    listStandardCurrencies: {
+      name: "ListStandardCurrencies",
+      requestType: ListStandardCurrenciesRequest as typeof ListStandardCurrenciesRequest,
+      requestStream: false,
+      responseType: ListCurrenciesResponse as typeof ListCurrenciesResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * CreateCurrency добавляет валюту вместе с ее торговым счетом (в одной транзакции). Нарушения возвращаются
+     * в ответе; при их наличии ничего не сохраняется. Занятый код - "error.currency_id_duplicate" {id} в поле "id".
+     */
     createCurrency: {
       name: "CreateCurrency",
       requestType: Currency as typeof Currency,
@@ -2598,8 +2649,9 @@ export const CurrencyServiceDefinition = {
       options: {},
     },
     /**
-     * DeleteCurrency удаляет валюту; если на нее есть ссылки (внешние ключи), возвращается нарушение
-     * "error.currency_used" в поле "id", ничего не удаляется. Неизвестный id - ошибка.
+     * DeleteCurrency удаляет валюту вместе с ее торговым счетом (без проводок и субсчетов); если на валюту есть
+     * другие ссылки (внешние ключи), возвращается нарушение "error.currency_used" в поле "id", ничего не
+     * удаляется. Неизвестный id - ошибка.
      */
     deleteCurrency: {
       name: "DeleteCurrency",

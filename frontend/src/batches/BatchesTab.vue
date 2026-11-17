@@ -111,18 +111,6 @@ function closeEditor(): void {
   focusTable()
 }
 
-function onViolationsRates(): void {
-  list.closeViolations()
-  dialogs.openRates()
-}
-
-function onViolationsEdit(): void {
-  const id = violationsView.value?.batchId
-  list.closeViolations()
-  const batch = list.batches.value.find((b) => b.id === id)
-  if (batch) editor.value = {batch}
-}
-
 // Выбранная строка прокручивается в видимую область
 watch(selectedKey, () =>
   nextTick(() => {
@@ -217,7 +205,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
                 <span v-else class="toggle"/>{{ row.dateTime }}
               </span>
             </td>
-            <td>{{ row.operation }}</td>
+            <td/>
             <td>{{ row.notes }}</td>
             <td/>
             <td class="num">{{ row.debit }}</td>
@@ -243,8 +231,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     </div>
 
     <BatchEditDialog v-if="editor" :batch="editor.batch" :accounts="list.accounts.value" :counterparties="list.counterparties.value" @close="closeEditor" @saved="onEditorSaved"/>
-    <BatchViolationsDialog v-if="violationsView" :title="violationsView.title" :lines="violationsView.lines" :rate-conflict="violationsView.rateConflict"
-                           can-edit @close="list.closeViolations()" @open-rates="onViolationsRates" @edit="onViolationsEdit"/>
+    <BatchViolationsDialog v-if="violationsView" :title="violationsView.title" :lines="violationsView.lines" @close="list.closeViolations()"/>
   </div>
 </template>
 

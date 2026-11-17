@@ -60,8 +60,8 @@ const effectiveDefaultCounterpartyID = `(SELECT p.default_counterparty_id FROM l
 
 // accountSelect - запрос столбцов счета вместе с видом и валютой; порядок столбцов - как в scanAccountRow.
 const accountSelect = `SELECT a.id, a.lft, a.rgt, a.level, a.code, a.full_code, a.name, a.balance,
-	        EXISTS (SELECT 1 FROM ledger_trans t WHERE t.ledger_account_id = a.id), a.trading_currency_id IS NOT NULL,
-	        a.counterparty_required,
+	        EXISTS (SELECT 1 FROM ledger_trans t WHERE t.ledger_account_id = a.id), ` + isTradingAccount + `,
+	        a.is_virtual, a.counterparty_required,
 	        ` + effectiveCounterpartyRequired + `,
 	        k.id, k.name, c.id, c.symbol, c.name, c.denom,
 	        dc.id, dc.full_code, dc.name,
@@ -77,7 +77,7 @@ func scanAccountRow(sc scanner, r *ledger.AccountRow, kind *string) error {
 	var symbol, dcCode, dcName, ecCode, ecName sql.NullString
 	var required, dcID, ecID sql.NullInt64
 	if err := sc.Scan(&r.ID, &r.Lft, &r.Rgt, &r.Level, &r.Code, &r.FullCode, &r.Name, &r.Balance,
-		&r.HasOperations, &r.IsTrading, &required, &r.CounterpartyRequiredEffective,
+		&r.HasOperations, &r.IsTrading, &r.IsVirtual, &required, &r.CounterpartyRequiredEffective,
 		kind, &r.KindName, &r.Currency.ID, &symbol, &r.Currency.Name, &r.Currency.Denom,
 		&dcID, &dcCode, &dcName, &ecID, &ecCode, &ecName); err != nil {
 		return err
@@ -125,8 +125,8 @@ type newAccount struct {
 	Name     string
 	Currency ledger.CurrencyID
 	Kind     ledger.KindID
-	// TradingCurrency - валюта, торговым счетом которой является счет; пусто - обычный счет.
-	TradingCurrency ledger.CurrencyID
+	// Virtual - виртуальный счет (группа торговых счетов): в проводках не используется.
+	Virtual bool
 	// CounterpartyRequired - признак "вести по контрагентам".
 	CounterpartyRequired ledger.CounterpartyRequirement
 	// DefaultCounterparty - контрагент по умолчанию; 0 - не задан (NULL).
@@ -150,18 +150,14 @@ func insertChildAccount(ctx context.Context, tx *sql.Tx, parent ledger.AccountID
 	if err = shiftForInsert(ctx, tx, tableAccounts, int64(parent), sl); err != nil {
 		return 0, err
 	}
-	var trading any // NULL у обычного счета
-	if a.TradingCurrency != "" {
-		trading = string(a.TradingCurrency)
-	}
 	fullCode := string(a.Code)
 	if parent != 0 {
 		fullCode = sl.ParentFullCode + ledger.FullCodeSeparator + string(a.Code)
 	}
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, balance, account_kind_id,
-		 trading_currency_id, counterparty_required, default_counterparty_id) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
-		sl.Lft, sl.Lft+1, sl.ParentLevel+1, string(a.Code), fullCode, a.Name, string(a.Currency), string(a.Kind), trading,
+		 is_virtual, counterparty_required, default_counterparty_id) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+		sl.Lft, sl.Lft+1, sl.ParentLevel+1, string(a.Code), fullCode, a.Name, string(a.Currency), string(a.Kind), a.Virtual,
 		a.CounterpartyRequired.DBValue(), nullableID(int64(a.DefaultCounterparty)))
 	if err != nil {
 		return 0, fmt.Errorf("insert account %q: %w", fullCode, err)

@@ -39,6 +39,7 @@ type db interface {
 	UpdateSettings(ctx context.Context, u database.SettingsUpdate) ([]ledger.Violation, error)
 	ListCurrencies(ctx context.Context) ([]ledger.Currency, error)
 	ListCurrencyRows(ctx context.Context) ([]ledger.CurrencyRow, error)
+	ListStandardCurrencies(ctx context.Context) ([]ledger.Currency, error)
 	CreateCurrency(ctx context.Context, c ledger.Currency) (ledger.Currency, []ledger.Violation, error)
 	UpdateCurrency(ctx context.Context, id ledger.CurrencyID, c ledger.Currency) (ledger.Currency, []ledger.Violation, error)
 	DeleteCurrency(ctx context.Context, id ledger.CurrencyID) ([]ledger.Violation, error)
@@ -217,7 +218,14 @@ func (s *Shell) ListCurrencyRows(ctx context.Context) ([]ledger.CurrencyRow, err
 	return s.db.ListCurrencyRows(ctx)
 }
 
-// CreateCurrency добавляет валюту; при нарушениях возвращает их, ничего не сохраняя.
+// ListStandardCurrencies возвращает валюты ISO 4217 с названиями на языке открытой БД.
+func (s *Shell) ListStandardCurrencies(ctx context.Context) ([]ledger.Currency, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListStandardCurrencies(ctx)
+}
+
+// CreateCurrency добавляет валюту вместе с ее торговым счетом; при нарушениях возвращает их, ничего не сохраняя.
 func (s *Shell) CreateCurrency(ctx context.Context, c ledger.Currency) (ledger.Currency, []ledger.Violation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

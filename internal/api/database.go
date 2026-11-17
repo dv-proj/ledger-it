@@ -133,11 +133,16 @@ func (s *DatabaseService) ListDatabaseCurrencies(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
+	return currenciesToProto(list), nil
+}
+
+// currenciesToProto переводит список валют в ответ API.
+func currenciesToProto(list []ledger.Currency) *ledgerpb.ListCurrenciesResponse {
 	res := &ledgerpb.ListCurrenciesResponse{Currencies: make([]*ledgerpb.Currency, len(list))}
 	for i, c := range list {
 		res.Currencies[i] = currencyToProto(c)
 	}
-	return res, nil
+	return res
 }
 
 // currencyToProto переводит валюту в сообщение API.

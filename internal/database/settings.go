@@ -38,7 +38,8 @@ func (s *Service) ValidateSettings(ctx context.Context, u SettingsUpdate) ([]led
 // UpdateSettings сохраняет настройки открытой БД в одной транзакции вместе с проверкой. При наличии
 // нарушений возвращает их, ничего не меняя. Поля id и created_at не изменяются никогда.
 // Полный код счетов (full_code) хранится через внутренний разделитель "~" и от разделителя кодов,
-// используемого при отображении, не зависит, поэтому при смене разделителя не перестраивается.
+// используемого при отображении, не зависит, поэтому при смене разделителя не перестраивается. При смене
+// валюты по умолчанию группа торговых счетов переводится в новую валюту.
 func (s *Service) UpdateSettings(ctx context.Context, u SettingsUpdate) (vs []ledger.Violation, err error) {
 	db := s.DB()
 	if db == nil {
@@ -62,6 +63,10 @@ func (s *Service) UpdateSettings(ctx context.Context, u SettingsUpdate) (vs []le
 		u.Title, string(u.DefaultCurrency), string(u.Language), u.CodeSeparator, u.DateFormat, u.TimeFormat,
 		u.DecimalSeparator); err != nil {
 		return nil, fmt.Errorf("update settings: %w", err)
+	}
+	// Группа торговых счетов (виртуальная, без проводок) ведется в валюте БД по умолчанию.
+	if err = moveTradingGroups(ctx, tx, u.DefaultCurrency); err != nil {
+		return nil, err
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit settings update: %w", err)

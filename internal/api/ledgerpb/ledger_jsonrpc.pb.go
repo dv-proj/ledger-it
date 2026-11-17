@@ -248,15 +248,17 @@ func RegisterCounterpartyServiceServer(r jsonrpc.Registrar, srv CounterpartyServ
 
 // Имена методов JSON-RPC сервиса CurrencyService.
 const (
-	CurrencyServiceListCurrencyRowsMethod = "ledger.CurrencyService.ListCurrencyRows"
-	CurrencyServiceCreateCurrencyMethod   = "ledger.CurrencyService.CreateCurrency"
-	CurrencyServiceUpdateCurrencyMethod   = "ledger.CurrencyService.UpdateCurrency"
-	CurrencyServiceDeleteCurrencyMethod   = "ledger.CurrencyService.DeleteCurrency"
+	CurrencyServiceListCurrencyRowsMethod       = "ledger.CurrencyService.ListCurrencyRows"
+	CurrencyServiceListStandardCurrenciesMethod = "ledger.CurrencyService.ListStandardCurrencies"
+	CurrencyServiceCreateCurrencyMethod         = "ledger.CurrencyService.CreateCurrency"
+	CurrencyServiceUpdateCurrencyMethod         = "ledger.CurrencyService.UpdateCurrency"
+	CurrencyServiceDeleteCurrencyMethod         = "ledger.CurrencyService.DeleteCurrency"
 )
 
 // CurrencyServiceServer - серверная часть сервиса CurrencyService.
 type CurrencyServiceServer interface {
 	ListCurrencyRows(ctx context.Context, req *ListCurrencyRowsRequest) (*ListCurrencyRowsResponse, error)
+	ListStandardCurrencies(ctx context.Context, req *ListStandardCurrenciesRequest) (*ListCurrenciesResponse, error)
 	CreateCurrency(ctx context.Context, req *Currency) (*CurrencyResult, error)
 	UpdateCurrency(ctx context.Context, req *UpdateCurrencyRequest) (*CurrencyResult, error)
 	DeleteCurrency(ctx context.Context, req *DeleteCurrencyRequest) (*DeleteCurrencyResponse, error)
@@ -270,6 +272,13 @@ func RegisterCurrencyServiceServer(r jsonrpc.Registrar, srv CurrencyServiceServe
 			return nil, err
 		}
 		return srv.ListCurrencyRows(ctx, req)
+	})
+	r.Register(CurrencyServiceListStandardCurrenciesMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListStandardCurrenciesRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListStandardCurrencies(ctx, req)
 	})
 	r.Register(CurrencyServiceCreateCurrencyMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
 		req := new(Currency)

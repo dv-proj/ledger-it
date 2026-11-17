@@ -131,7 +131,8 @@ func TestAccountCounterpartyStoredValues(t *testing.T) {
 
 func TestTradingAccountCounterpartyRequired(t *testing.T) {
 	env := postEnv(t)
-	env.post(env.newExchange(env.line(cChecking, 700), env.line(cReceivables, -1000)))
+	env.post(env.newBatch(env.line(cChecking, 700), env.line(cTradingOf("USD"), -700),
+		env.line(cReceivables, -1000), env.line(cTradingOf("JPY"), 1000)))
 	trading := cTradingOf("JPY")
 	acc := env.accounts()[trading]
 	if !acc.IsTrading {
@@ -341,35 +342,35 @@ func TestPostCounterpartyRulesAtPostingOnly(t *testing.T) {
 	}
 }
 
-// Обмен валют: служебные строки торговых счетов контрагента не требуют ни при проведении, ни при повторном
-// проведении после снятия; признак "да" на группе торговых счетов их тоже не касается.
-func TestPostExchangeTradingLinesExemptFromCounterparty(t *testing.T) {
+// Строки торговых счетов подчиняются тому же правилу контрагента, что и остальные: признак "да" на группе
+// торговых счетов наследуется счетами валют, и тогда контрагент у их строк обязателен.
+func TestPostTradingLinesFollowCounterpartyRule(t *testing.T) {
 	env := postEnv(t)
-	id := env.newExchange(env.line(cChecking, 700), env.line(cReceivables, -1000))
+	friend := env.counterpartyID(cpFriend)
+	lines := func(cp ledger.CounterpartyID) []ledger.BatchLineInput {
+		return []ledger.BatchLineInput{env.line(cChecking, 700), env.lineWith(cTradingOf("USD"), -700, cp),
+			env.line(cReceivables, -1000), env.lineWith(cTradingOf("JPY"), 1000, cp)}
+	}
+	id := env.newBatch(lines(0)...)
 	env.post(id)
-	trading := env.accounts()[cTrading]
+	group := env.accounts()[cTrading]
 	in := env.input(cTrading)
 	in.CounterpartyRequired = ledger.RequirementYes // торговые счета валют наследуют "да"
-	env.updateOK(trading.ID, in)
+	env.updateOK(group.ID, in)
 	if !env.accounts()[cTradingOf("JPY")].CounterpartyRequiredEffective {
 		t.Fatal("trading account must inherit the group value")
 	}
 	env.unpost(id)
-	b := env.post(id)
-	n := 0
-	for _, l := range b.Lines {
-		if strings.HasPrefix(l.AccountFullCode, cTrading+ledger.FullCodeSeparator) {
-			n++
-			if l.Counterparty.ID != 0 {
-				t.Errorf("trading line %+v has a counterparty", l)
-			}
-		}
+	vs := env.postViolations(id)
+	want := [][2]string{{"lines[1].counterparty_id", "error.batch_counterparty_required"},
+		{"lines[3].counterparty_id", "error.batch_counterparty_required"}}
+	if got := violationPairs(vs); !reflect.DeepEqual(got, want) {
+		t.Errorf("violations = %v, want %v", got, want)
 	}
-	if n != 2 {
-		t.Errorf("trading lines = %d, want 2", n)
-	}
-	// Обычная строка обмена по-прежнему проверяется: счет с "да" и без контрагента.
-	vs := env.postViolations(env.newExchange(env.line(cChecking, 700), env.line(cLoans, -1000)))
+	env.saveBatch(ledger.BatchInput{ID: id, DateTime: postDT, Lines: lines(friend)})
+	env.post(id)
+	// Обычная строка по-прежнему проверяется: счет с "да" и без контрагента.
+	vs = env.postViolations(env.newBatch(env.line(cChecking, 700), env.line(cLoans, -700)))
 	if got := violationPairs(vs); len(got) == 0 || got[0][1] != "error.batch_counterparty_required" {
 		t.Errorf("violations = %v", got)
 	}

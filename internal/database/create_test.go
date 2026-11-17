@@ -91,7 +91,6 @@ func assertNestedSetOf(t *testing.T, env *testEnv, table string) {
 }
 
 func TestCreate(t *testing.T) {
-	isoCount := int64(len(ledger.ISOCurrencies("en_US")))
 	tests := []struct {
 		name     string
 		language i18n.Lang
@@ -107,13 +106,27 @@ func TestCreate(t *testing.T) {
 			env := newTestEnv(t)
 			p := env.params()
 			p.Language, p.TestData = tt.language, tt.testData
-			env.create("a.ledgerit", p, Options{})
+			env.createPlain("a.ledgerit", p, Options{})
 
-			if got := env.queryInt("SELECT count(*) FROM currency"); got != isoCount {
-				t.Errorf("currencies = %d, want %d", got, isoCount)
+			// Справочник валют - только валюта БД по умолчанию; с тестовыми данными - еще две иностранные.
+			wantCurrencies := "USD"
+			if tt.testData {
+				wantCurrencies = "EUR,GBP,USD"
+				if got := env.queryStr("SELECT name FROM currency WHERE id = 'EUR'"); got != i18n.T(tt.language, "currency.EUR") {
+					t.Errorf("EUR name = %q", got)
+				}
 			}
-			if got := env.queryStr("SELECT name FROM currency WHERE id = 'EUR'"); got != i18n.T(tt.language, "currency.EUR") {
-				t.Errorf("EUR name = %q", got)
+			if got := env.queryStr("SELECT group_concat(id, ',') FROM (SELECT id FROM currency ORDER BY id)"); got != wantCurrencies {
+				t.Errorf("currencies = %s, want %s", got, wantCurrencies)
+			}
+			// У каждой валюты - торговый счет под виртуальной группой торговых счетов в валюте по умолчанию.
+			if got := env.queryInt(`SELECT count(*) FROM currency c WHERE (SELECT count(*) FROM ledger_accounts a
+			  WHERE a.account_kind_id = 'trading' AND a.is_virtual = 0 AND a.currency_id = c.id AND a.level = 1) != 1`); got != 0 {
+				t.Errorf("%d currencies without exactly one trading account", got)
+			}
+			if got := env.queryStr(`SELECT code || '|' || currency_id || '|' || level FROM ledger_accounts
+			  WHERE is_virtual = 1`); got != i18n.T(tt.language, "accountcode.trading")+"|USD|0" {
+				t.Errorf("virtual trading group = %q", got)
 			}
 			if got := env.queryInt("SELECT count(*) FROM settings"); got != 1 {
 				t.Fatalf("settings rows = %d", got)
@@ -136,11 +149,10 @@ func TestCreate(t *testing.T) {
 					t.Errorf("kind %s invert_sign = %d, want %d", k, got, wantInvert)
 				}
 			}
-			// Тестовые операции с обменом валют создают группу торговых счетов и торговые счета трех валют:
-			// валюты по умолчанию и двух иностранных.
-			wantAccounts, wantForeign := countAccounts(tt.chart), countForeign(tt.chart)
+			// Группа торговых счетов и торговые счета всех валют БД (с тестовыми данными - трех).
+			wantAccounts, wantForeign := countAccounts(tt.chart)+1+1, countForeign(tt.chart)
 			if tt.testData {
-				wantAccounts, wantForeign = wantAccounts+1+3, wantForeign+2
+				wantAccounts, wantForeign = wantAccounts+2, wantForeign+2
 			}
 			if got := env.queryInt("SELECT count(*) FROM ledger_accounts"); got != int64(wantAccounts) {
 				t.Errorf("accounts = %d, want %d", got, wantAccounts)
@@ -184,7 +196,7 @@ func TestCreate(t *testing.T) {
 				}
 			}
 			assertNestedSet(t, env)
-			if got := env.queryInt("PRAGMA user_version"); got != 14 {
+			if got := env.queryInt("PRAGMA user_version"); got != 15 {
 				t.Errorf("user_version = %d", got)
 			}
 			if got := env.queryInt("PRAGMA application_id"); got != ApplicationID {
@@ -198,23 +210,22 @@ func TestCreate(t *testing.T) {
 }
 
 func TestCreateCustomCurrency(t *testing.T) {
-	isoCount := int64(len(ledger.ISOCurrencies("en_US")))
 	tests := []struct {
 		name      string
 		cur       ledger.Currency
 		wantCount int64
 		wantRow   string // id|symbol|name|denom
 	}{
-		{"new id", ledger.Currency{ID: "XYZ", Symbol: "#", Name: "My coin", Denom: 1000}, isoCount + 1, "XYZ|#|My coin|1000"},
-		{"override ISO", ledger.Currency{ID: "USD", Symbol: "US$", Name: "Dollar", Denom: 10}, isoCount, "USD|US$|Dollar|10"},
-		{"empty symbol is NULL", ledger.Currency{ID: "XYZ", Name: "My coin", Denom: 100}, isoCount + 1, "XYZ|<null>|My coin|100"},
+		{"new id", ledger.Currency{ID: "XYZ", Symbol: "#", Name: "My coin", Denom: 1000}, 1, "XYZ|#|My coin|1000"},
+		{"override ISO", ledger.Currency{ID: "USD", Symbol: "US$", Name: "Dollar", Denom: 10}, 1, "USD|US$|Dollar|10"},
+		{"empty symbol is NULL", ledger.Currency{ID: "XYZ", Name: "My coin", Denom: 100}, 1, "XYZ|<null>|My coin|100"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			env := newTestEnv(t)
 			p := env.params()
 			p.Currency = tt.cur
-			env.create("a.ledgerit", p, Options{})
+			env.createPlain("a.ledgerit", p, Options{})
 			if got := env.queryInt("SELECT count(*) FROM currency"); got != tt.wantCount {
 				t.Errorf("currencies = %d, want %d", got, tt.wantCount)
 			}
@@ -325,7 +336,8 @@ func TestCreateAcceptsDuplicateSymbol(t *testing.T) {
 	env := newTestEnv(t)
 	p := env.params()
 	p.Currency = ledger.Currency{ID: "XYZ", Symbol: "$", Name: "My dollar", Denom: 100}
-	env.create("a.ledgerit", p, Options{})
+	p.TestData = true // иностранные валюты тестовых данных - EUR и USD (тоже "$")
+	env.createPlain("a.ledgerit", p, Options{})
 	if got := env.queryInt("SELECT count(*) FROM currency WHERE symbol = '$'"); got < 2 {
 		t.Errorf("currencies with symbol $: %d", got)
 	}

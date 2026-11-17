@@ -138,19 +138,13 @@ func assertTestDataInvariants(t *testing.T, env *testEnv, list []ledger.Batch, l
 				trading++
 			}
 		}
-		switch b.Operation.ID {
-		case ledger.MoneyMove:
-			// Движение денег: одна валюта (включая иностранную) и никаких торговых проводок.
-			if len(perCurrency) > 1 && b.Posted || trading != 0 {
-				t.Errorf("money move %d: %d currencies, %d trading lines, want one currency and none", b.ID, len(perCurrency), trading)
-			}
-		case ledger.CurrencyExchange:
-			// Проведенный обмен: две валюты и по одной торговой проводке на валюту; непроведенный - без торговых.
-			if b.Posted && (len(perCurrency) != 2 || trading != 2) || !b.Posted && trading != 0 {
-				t.Errorf("exchange %d: posted = %v, %d currencies, %d trading lines", b.ID, b.Posted, len(perCurrency), trading)
-			}
-		default:
+		if b.Operation.ID != ledger.General {
 			t.Errorf("batch %d has operation %q", b.ID, b.Operation.ID)
+		}
+		// Проведенная операция - в одной валюте без торговых проводок либо обмен: две валюты и по две торговые
+		// проводки (по одной на валюту); обычные операции в иностранной валюте целиком - одна валюта.
+		if b.Posted && (len(perCurrency) > 2 || len(perCurrency) == 2 && trading != 2 || len(perCurrency) == 1 && trading != 0) {
+			t.Errorf("posted batch %d: %d currencies, %d trading lines", b.ID, len(perCurrency), trading)
 		}
 		if !b.Posted {
 			continue
@@ -231,10 +225,10 @@ func assertTestDataForeign(t *testing.T, env *testEnv, list []ledger.Batch, lang
 		i18n.T(lang, "account.bank_foreign_account")+" "+string(foreign[1]) {
 		t.Errorf("name of the second foreign account = %q", got)
 	}
-	// Торговые счета создаются проведением обменов: группа верхнего уровня вида trading и по одному счету на
+	// Торговые счета создаются вместе с валютами: группа верхнего уровня вида trading и по одному счету на
 	// валюту по умолчанию и обе иностранные.
 	group := code("trading")
-	if got := env.queryStr(`SELECT level || '|' || account_kind_id || '|' || ifnull(trading_currency_id, '') || '|' || name
+	if got := env.queryStr(`SELECT level || '|' || account_kind_id || '|' || ifnull((CASE WHEN account_kind_id = 'trading' AND is_virtual = 0 THEN currency_id END), '') || '|' || name
 	    FROM ledger_accounts WHERE full_code = ?`, group); got != "0|trading||"+i18n.T(lang, "account.trading") {
 		t.Errorf("trading group = %q", got)
 	}
@@ -243,13 +237,13 @@ func assertTestDataForeign(t *testing.T, env *testEnv, list []ledger.Batch, lang
 		t.Errorf("%d roots after the trading group, want it to be the last root", got)
 	}
 	for _, cur := range []ledger.CurrencyID{def, foreign[0], foreign[1]} {
-		if n := env.queryInt(`SELECT count(*) FROM ledger_accounts WHERE trading_currency_id = ? AND currency_id = ?
+		if n := env.queryInt(`SELECT count(*) FROM ledger_accounts WHERE account_kind_id = 'trading' AND is_virtual = 0 AND currency_id = ? AND currency_id = ?
 		    AND account_kind_id = 'trading' AND level = 1 AND full_code = ?`, string(cur), string(cur),
 			group+ledger.FullCodeSeparator+string(cur)); n != 1 {
 			t.Errorf("trading accounts of %s = %d, want 1", cur, n)
 		}
 	}
-	if n := env.queryInt(`SELECT count(*) FROM ledger_accounts WHERE trading_currency_id IS NOT NULL`); n != 3 {
+	if n := env.queryInt(`SELECT count(*) FROM ledger_accounts WHERE account_kind_id = 'trading' AND is_virtual = 0`); n != 3 {
 		t.Errorf("trading accounts = %d, want 3", n)
 	}
 	// Курсы: три покупки/продажи первой иностранной валюты и две - второй, все по разным курсам.
@@ -266,10 +260,10 @@ func assertTestDataForeign(t *testing.T, env *testEnv, list []ledger.Batch, lang
 			t.Errorf("distinct rates of %s and %s = %d, want %d", foreign[i], def, distinct, want)
 		}
 	}
-	// Курсы выводятся только из проведенных обменов: по одному на проведенный обмен (все они различны).
+	// Курсы выводятся только из проведенных обменов (операции в двух валютах): по одному на обмен (все различны).
 	exchanges := 0
 	for _, b := range list {
-		if b.Posted && b.Operation.ID == ledger.CurrencyExchange {
+		if b.Posted && len(batchCurrencies(b)) == 2 {
 			exchanges++
 		}
 	}
@@ -281,24 +275,18 @@ func assertTestDataForeign(t *testing.T, env *testEnv, list []ledger.Batch, lang
 	for _, b := range list {
 		byNote[b.Notes] = b
 	}
-	currencies := func(b ledger.Batch) map[ledger.CurrencyID]bool {
-		res := map[ledger.CurrencyID]bool{}
-		for _, l := range b.Lines {
-			res[l.Currency.ID] = true
-		}
-		return res
-	}
+	currencies := batchCurrencies
 	planned := byNote[i18n.T(lang, "testdata.fx_planned_purchase")]
-	if planned.Posted || planned.Operation.ID != ledger.CurrencyExchange || len(planned.Lines) != 2 || len(currencies(planned)) != 2 {
-		t.Errorf("planned purchase = %+v, want an unposted batch with 2 lines in 2 currencies", planned)
+	if planned.Posted || len(planned.Lines) != 4 || len(currencies(planned)) != 2 {
+		t.Errorf("planned purchase = %+v, want an unposted batch with 4 lines in 2 currencies", planned)
 	}
 	for _, l := range planned.Lines {
-		if l.AccountFullCode == "" || l.Amount == 0 || strings.HasPrefix(l.AccountFullCode, code("trading")) {
+		if l.AccountFullCode == "" || l.Amount == 0 {
 			t.Errorf("planned purchase line = %+v", l)
 		}
 	}
 	three := byNote[i18n.T(lang, "testdata.draft_three_currencies")]
-	if three.Posted || three.Operation.ID != ledger.CurrencyExchange || len(currencies(three)) != 3 {
+	if three.Posted || len(currencies(three)) != 3 {
 		t.Errorf("three-currency draft = %+v, want an unposted batch in 3 currencies", three)
 	}
 	incomplete := byNote[i18n.T(lang, "testdata.fx_draft_incomplete")]
@@ -308,20 +296,18 @@ func assertTestDataForeign(t *testing.T, env *testEnv, list []ledger.Batch, lang
 			zero++
 		}
 	}
-	if incomplete.Posted || incomplete.Operation.ID != ledger.CurrencyExchange || zero != 1 || !currencies(incomplete)[foreign[1]] {
+	if incomplete.Posted || zero != 1 || !currencies(incomplete)[foreign[1]] {
 		t.Errorf("incomplete foreign draft = %+v, want an unposted batch with one zero line in %s", incomplete, foreign[1])
 	}
-	// Непроведенные операции не меняют остатки: торговых проводок в них нет.
-	for _, b := range list {
-		if b.Posted {
-			continue
-		}
-		for _, l := range b.Lines {
-			if strings.HasPrefix(l.AccountFullCode, code("trading")) {
-				t.Errorf("unposted batch %d has a trading line %+v", b.ID, l)
-			}
-		}
+}
+
+// batchCurrencies возвращает множество валют проводок операции.
+func batchCurrencies(b ledger.Batch) map[ledger.CurrencyID]bool {
+	res := map[ledger.CurrencyID]bool{}
+	for _, l := range b.Lines {
+		res[l.Currency.ID] = true
 	}
+	return res
 }
 
 func TestTestDataNotesLocalized(t *testing.T) {

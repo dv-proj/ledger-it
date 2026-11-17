@@ -103,8 +103,10 @@ message DeleteAccountRequest {
 // Ключи (параметры в скобках): error.account_code_invalid, error.account_name_required,
 // error.account_code_duplicate {full_code}, error.account_currency_unknown {id}, error.account_currency_locked,
 // error.account_kind_unknown {id}, error.account_kind_mismatch, error.account_parent_unknown {id},
-// error.account_parent_cycle, error.account_trading_locked, error.account_counterparty_trading; поле "default_counterparty_id":
-// error.account_default_counterparty_unknown {id}.
+// error.account_parent_cycle, error.account_trading_locked (код, валюта, родитель и вид счета вида trading -
+// торгового счета валюты и виртуальной группы), error.account_counterparty_trading,
+// error.account_trading_duplicate {currency_id} (поле "currency_id" при создании, "kind_id" при смене вида корня:
+// у валюты уже есть торговый счет); поле "default_counterparty_id": error.account_default_counterparty_unknown {id}.
 message AccountResult {
   Account account = 1;
   repeated Violation violations = 2;
@@ -151,7 +153,8 @@ message Account {
   repeated CurrencyPair missing_rates = 12;
   // true, если есть проводки по счету (тогда валюту менять нельзя, счет нельзя удалить).
   bool has_operations = 13;
-  // true у торгового счета валюты (создается при проведении).
+  // true у торгового счета валюты: вид trading, не виртуальный; у каждой валюты БД ровно один такой счет
+  // (создается вместе с валютой и удаляется вместе с ней).
   bool is_trading = 14;
   // Полный код счета: коды предков и самого счета через '~'.
   string full_code = 15;
@@ -164,6 +167,9 @@ message Account {
   // Действующий контрагент по умолчанию: собственный либо ближайшего предка с заданным; пусто, если
   // нет ни у счета, ни у предков.
   CounterpartyRef default_counterparty_effective = 19;
+  // true у виртуального счета (группа торговых счетов): его нельзя выбрать в проводке. Только чтение:
+  // через AccountInput не задается и не меняется.
+  bool is_virtual = 20;
 }
 
 message ListAccountsResponse {
@@ -181,10 +187,10 @@ service BatchService {
   // изменить нельзя - ошибка. Нарушения возвращаются только структурные (дата, неизвестные id).
   rpc SaveBatch(BatchInput) returns (BatchResult);
   // PostBatch проверяет и проводит сохраненную операцию (в одной транзакции): нарушения возвращаются
-  // в ответе, при их наличии ничего не меняется. Проведение money_move меняет balance счетов проводок.
+  // в ответе, при их наличии ничего не меняется. Проведение меняет balance счетов проводок; для операции в двух валютах записывает курс в exchange_rates.
   rpc PostBatch(BatchIdRequest) returns (BatchResult);
-  // UnpostBatch снимает проведение: balance счетов возвращаются, строки остаются как есть
-  // (в том числе добавленные при проведении), курс в exchange_rates не удаляется.
+  // UnpostBatch снимает проведение: balance счетов возвращаются, строки остаются как есть,
+  // курс в exchange_rates не удаляется (перезаписанный при проведении курс не восстанавливается).
   rpc UnpostBatch(BatchIdRequest) returns (BatchResult);
   // DeleteBatch удаляет непроведенную операцию вместе со строками; проведенную удалить нельзя - ошибка.
   rpc DeleteBatch(BatchIdRequest) returns (DeleteBatchResponse);
@@ -194,7 +200,7 @@ message ListOperationsRequest {}
 
 // Operation - тип операции главной книги.
 message Operation {
-  // Например "money_move".
+  // Например "general".
   string id = 1;
   // Название на языке БД.
   string label = 2;
@@ -281,7 +287,7 @@ message BatchInput {
   // Дата и время UTC YYYYMMDDhhmmss; 0 - текущий момент.
   int64 date_time = 2;
   string notes = 3;
-  // Тип операции; пусто - "money_move".
+  // Тип операции; пусто - "general".
   string operation_id = 4;
   repeated BatchLineInput lines = 5;
 }
@@ -295,20 +301,19 @@ message BatchIdRequest {
 // "lines[i].amount" / "lines[i].counterparty_id" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
 // error.batch_date_invalid, error.batch_operation_unknown {id}, error.batch_account_unknown {id},
 // error.batch_lines_required, error.batch_account_required, error.batch_account_not_leaf {code},
-// error.batch_amount_zero, error.batch_unbalanced
-// {currency_id, sum, denom}, error.batch_rate_sign {from, to},
-// error.batch_rate_conflict {from, to, date_time, existing_from_amount, existing_to_amount,
-// new_from_amount, new_to_amount}, error.batch_trading_parent_missing, error.batch_already_posted,
-// error.batch_not_posted, error.batch_single_currency {currencies} (money_move допускает одну валюту),
-// error.batch_exchange_currencies (currency_exchange требует ровно две валюты),
-// error.batch_trading_account_forbidden (строки на торговых счетах создает только проведение обмена),
+// error.batch_amount_zero, error.batch_unbalanced {currency_id, sum, denom} (сумма строк в валюте не нулевая),
+// error.batch_max_currencies {currencies} (в операции больше двух валют),
+// error.batch_rate_sign {from, to} (суммы строк по обычным счетам в двух валютах должны быть ненулевыми и
+// разного знака), error.batch_already_posted, error.batch_not_posted,
+// error.batch_virtual_account (поле "lines[i].account_id": виртуальный счет в строке; при сохранении и проведении),
 // error.batch_counterparty_unknown {id} (при сохранении), error.batch_counterparty_required (признак
 // счета «Да», контрагента нет) и error.batch_counterparty_forbidden (признак «Нет», контрагент есть) -
-// два последних при проведении, для обычных строк с выбранным счетом.
+// два последних при проведении, для строк с выбранным счетом.
 //
-// Типы операций: "money_move" - одна валюта, без торговых счетов, курс не пишется; "currency_exchange" -
-// ровно две валюты, строки торговых счетов служебные: при проведении существующие строки на торговых
-// счетах операции удаляются и создаются заново, курс пары записывается в exchange_rates.
+// Тип операции один - "general": строки в валюте своего счета, не более двух валют в операции, сумма строк в
+// каждой валюте нулевая. Строки по торговым счетам вводит пользователь, проведение их не добавляет. Если валют
+// две, курс пары выводится из строк по обычным (не торговым) счетам и записывается в exchange_rates на момент
+// операции (существующий курс на тот же момент и пару перезаписывается).
 message BatchResult {
   Batch batch = 1;
   repeated Violation violations = 2;
@@ -390,22 +395,30 @@ message DeleteCounterpartyResponse {
 service CurrencyService {
   // ListCurrencyRows возвращает все валюты БД по коду с признаком использования.
   rpc ListCurrencyRows(ListCurrencyRowsRequest) returns (ListCurrencyRowsResponse);
-  // CreateCurrency добавляет валюту. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+  // ListStandardCurrencies возвращает стандартный список валют ISO 4217 (код, обозначение, название, точность)
+  // с названиями на языке открытой БД, по коду: источник для выбора при создании валюты.
+  rpc ListStandardCurrencies(ListStandardCurrenciesRequest) returns (ListCurrenciesResponse);
+  // CreateCurrency добавляет валюту вместе с ее торговым счетом (в одной транзакции). Нарушения возвращаются
+  // в ответе; при их наличии ничего не сохраняется. Занятый код - "error.currency_id_duplicate" {id} в поле "id".
   rpc CreateCurrency(Currency) returns (CurrencyResult);
   // UpdateCurrency изменяет валюту с кодом id. symbol и name меняются всегда; id и denom - только
   // у валюты, на которую нет ссылок из других таблиц БД (иначе нарушение "error.currency_used").
   rpc UpdateCurrency(UpdateCurrencyRequest) returns (CurrencyResult);
-  // DeleteCurrency удаляет валюту; если на нее есть ссылки (внешние ключи), возвращается нарушение
-  // "error.currency_used" в поле "id", ничего не удаляется. Неизвестный id - ошибка.
+  // DeleteCurrency удаляет валюту вместе с ее торговым счетом (без проводок и субсчетов); если на валюту есть
+  // другие ссылки (внешние ключи), возвращается нарушение "error.currency_used" в поле "id", ничего не
+  // удаляется. Неизвестный id - ошибка.
   rpc DeleteCurrency(DeleteCurrencyRequest) returns (DeleteCurrencyResponse);
 }
 
 message ListCurrencyRowsRequest {}
 
+message ListStandardCurrenciesRequest {}
+
 // CurrencyRow - валюта БД и признак того, что на нее ссылаются другие таблицы.
 message CurrencyRow {
   Currency currency = 1;
-  // true, если есть хотя бы одна ссылка (settings, ledger_accounts, exchange_rates, ...).
+  // true, если есть хотя бы одна ссылка (settings, ledger_accounts, exchange_rates, ...); собственный
+  // торговый счет валюты без проводок и субсчетов ссылкой не считается.
   bool used = 2;
 }
 

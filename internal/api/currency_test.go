@@ -80,6 +80,22 @@ func TestListCurrencyRows(t *testing.T) {
 	}
 }
 
+func TestListStandardCurrencies(t *testing.T) {
+	env := newCurrencyEnv(t)
+	env.cur.ListStandardCurrenciesMock.Return([]ledger.Currency{eur, coin}, nil)
+	resp := env.call(ledgerpb.CurrencyServiceListStandardCurrenciesMethod, `{}`)
+	if resp.Error != nil {
+		t.Fatalf("error = %+v", resp.Error)
+	}
+	var got struct {
+		Currencies []currencyJSON `json:"currencies"`
+	}
+	if err := json.Unmarshal(resp.Result, &got); err != nil || len(got.Currencies) != 2 ||
+		got.Currencies[0].ID != "EUR" || got.Currencies[1].Name != "My coin" || got.Currencies[1].Denom != 100 {
+		t.Errorf("result = %s, err = %v", resp.Result, err)
+	}
+}
+
 func TestCreateAndUpdateCurrency(t *testing.T) {
 	t.Run("create", func(t *testing.T) {
 		env := newCurrencyEnv(t)

@@ -33,10 +33,6 @@ const press = async (key: string, init: KeyboardEventInit = {}) => {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 const posted = batch('2', {posted: true})
-const rateConflict = {
-  field: 'lines', key: 'error.batch_rate_conflict', message: 'conflict',
-  params: {from: 'USD', to: 'UZS', date_time: '20261105103000', existing_from_amount: '100', existing_to_amount: '1000', new_from_amount: '100', new_to_amount: '2000'},
-}
 
 describe('BatchesTab', () => {
   afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
@@ -44,7 +40,7 @@ describe('BatchesTab', () => {
   beforeEach(async () => {
     vi.resetAllMocks()
     vi.mocked(accountService.listKinds).mockResolvedValue({kinds: [{id: 'assets', name: 'Assets', invert_sign: false}, {id: 'equity', name: 'Equity', invert_sign: true}, {id: 'income', name: 'Revenue', invert_sign: true}]})
-    vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'other', label: 'Other'}, {id: 'money_move', label: 'Money movement'}]})
+    vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'other', label: 'Other'}, {id: 'general', label: 'General operation'}]})
     await useEnums().load()
     setLanguage('en_US')
     resetBatchFilter()
@@ -63,12 +59,12 @@ describe('BatchesTab', () => {
 
   it('renders operations with nested lines in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Date and time', 'Operation / account', 'Notes / currency', 'Counterparty', 'Debit', 'Credit', 'Posted'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Date and time', 'Account', 'Notes / currency', 'Counterparty', 'Debit', 'Credit', 'Posted'])
     const rows = w.findAll('tbody tr')
     expect(rows).toHaveLength(6)
     expect(rows[0]!.classes()).toContain('batch')
     expect(rows[0]!.findAll('td')[0]!.text()).toMatch(/^▾\s*05\.11\.2026 \d{2}:\d{2}$/)
-    expect(rows[0]!.findAll('td').slice(1, 6).map((c) => c.text())).toEqual(['Money movement', 'note1', '', '10,50 $', '10,50 $'])
+    expect(rows[0]!.findAll('td').slice(1, 6).map((c) => c.text())).toEqual(['', 'note1', '', '10,50 $', '10,50 $'])
     expect(rows[1]!.findAll('td').map((c) => c.text())).toEqual(['', '10:01 n2', 'USD', '', '10,50 $', '', ''])
     expect(rows[2]!.findAll('td').map((c) => c.text())).toEqual(['', '20 n4', 'USD', '', '', '10,50 $', ''])
     expect(rows[3]!.findAll('td')[6]!.text()).toBe('✓')
@@ -198,22 +194,6 @@ describe('BatchesTab', () => {
     expect(w.findAll('[role=dialog] .btn').map((b) => b.text())).toEqual(['Close'])
     await w.find('[role=dialog] .btn').trigger('click')
     expect(w.find('[role=dialog]').exists()).toBe(false)
-
-    vi.mocked(batchService.postBatch).mockResolvedValue({batch: undefined, violations: [rateConflict]})
-    await press('F9')
-    expect(w.find('[role=dialog]').text()).toContain('An exchange rate USD / UZS already exists')
-    const buttons = w.findAll('[role=dialog] .btn')
-    expect(buttons.map((b) => b.text())).toEqual(['Open exchange rates', 'Edit operation', 'Close'])
-    await buttons[0]!.trigger('click')
-    expect(useDialogs().ratesOpen.value).toBe(true)
-    expect(w.find('[role=dialog]').exists()).toBe(false)
-    useDialogs().closeRates()
-
-    await press('F9')
-    await w.findAll('[role=dialog] .btn')[1]!.trigger('click')
-    await flushPromises()
-    expect(w.find('header').text()).toBe('GL entry')
-    expect(w.find('.batch-form').exists()).toBe(true)
   })
 
   it('unposts with Shift+F9 only a posted operation', async () => {
@@ -237,7 +217,7 @@ describe('BatchesTab', () => {
     await w.findAll('tbody tr')[0]!.trigger('click')
     const pending = press('Delete')
     await flushPromises()
-    expect(useDialogs().confirm.value?.text).toContain('Money movement')
+    expect(useDialogs().confirm.value?.text).toContain('General operation')
     useDialogs().answerConfirm(true)
     await pending
     await flushPromises()

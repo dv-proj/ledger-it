@@ -11,7 +11,7 @@ import {accountOptions, findByCode} from './accounts'
 import {useBatchCollapse} from './collapse'
 import {type BatchFilter, EMPTY_BATCH_FILTER, toBatchRequest} from './filter'
 import {batchKey, batchRows, type TreeRow} from './rows'
-import {RATE_CONFLICT_KEY, violationText, type ViolationContext} from './violationText'
+import {violationText, type ViolationContext} from './violationText'
 
 // Пауза после правки фильтра перед повторным запросом
 export const BATCH_FILTER_DEBOUNCE_MS = 250
@@ -30,9 +30,7 @@ watch(useShell().dbPath, resetBatchFilter)
 // Нарушения, показываемые в диалоге после проведения или снятия проведения из списка
 export interface ViolationsView {
   title: MessageKey
-  batchId: string
   lines: string[]
-  rateConflict: boolean
 }
 
 // Контекст перевода нарушений: валюты берутся из списка счетов
@@ -222,9 +220,7 @@ export function useBatchesList() {
         const ctx = violationContext()
         violationsView.value = {
           title: post ? 'batches.violations.title' : 'batches.unpost.title',
-          batchId: batch.id,
           lines: res.violations.map((v) => violationText(v, ctx)),
-          rateConflict: res.violations.some((v) => v.key === RATE_CONFLICT_KEY),
         }
         return
       }

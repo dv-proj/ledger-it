@@ -30,22 +30,19 @@ func (p CreateParams) Validate() error {
 	return violationsError(ledger.ValidateCreateParams(p.Title, p.Language, p.Currency, p.Formats()))
 }
 
-// buildCurrencies возвращает справочник валют новой БД: ISO 4217 плюс валюта пользователя
-// (с тем же кодом - вместо ISO-записи). Конфликт названий проверяется в CreateParams.Validate.
-func buildCurrencies(lang i18n.Lang, user ledger.Currency) []ledger.Currency {
-	iso := ledger.ISOCurrencies(lang)
-	res := make([]ledger.Currency, 0, len(iso)+1)
-	replaced := false
-	for _, c := range iso {
-		if c.ID == user.ID {
-			res = append(res, user)
-			replaced = true
-			continue
-		}
-		res = append(res, c)
+// buildCurrencies возвращает справочник валют новой БД: только валюта пользователя, а с тестовыми данными -
+// еще иностранные валюты тестовых данных (ledger.TestForeignCurrencies) из списка ISO 4217 на языке lang.
+// Конфликт названий проверяется в CreateParams.Validate.
+func buildCurrencies(lang i18n.Lang, user ledger.Currency, testData bool) []ledger.Currency {
+	res := []ledger.Currency{user}
+	if !testData {
+		return res
 	}
-	if !replaced {
-		res = append(res, user)
+	foreign := ledger.TestForeignCurrencies(user.ID)
+	for _, c := range ledger.ISOCurrencies(lang) {
+		if c.ID == foreign[0] || c.ID == foreign[1] {
+			res = append(res, c)
+		}
 	}
 	return res
 }

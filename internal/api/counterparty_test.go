@@ -241,7 +241,7 @@ func TestAccountUnknownCounterpartyRequirement(t *testing.T) {
 func TestBatchCounterpartyConversion(t *testing.T) {
 	env := newBatchEnv(t)
 	env.batches.ListBatchesMock.Expect(minimock.AnyContext, ledger.BatchFilter{Counterparty: 6}).
-		Return([]ledger.Batch{{ID: 3, Operation: ledger.Operation{ID: ledger.MoneyMove}, Lines: []ledger.BatchLine{
+		Return([]ledger.Batch{{ID: 3, Operation: ledger.Operation{ID: ledger.General}, Lines: []ledger.BatchLine{
 			{ID: 1, AccountID: 4, Amount: 5, Counterparty: ledger.CounterpartyRef{ID: 6, FullCode: "P~L", Name: "Landlord"}},
 			{ID: 2, AccountID: 5, Amount: -5}}}}, nil)
 	resp := env.call(ledgerpb.BatchServiceListBatchesMethod, `{"counterparty_id":6}`)

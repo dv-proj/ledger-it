@@ -153,7 +153,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
               <span v-else class="toggle"/>{{ a.code }}
             </span>
           </td>
-          <td>{{ a.name }}</td>
+          <td>{{ a.name }}<span v-if="a.is_virtual" class="virtual" :title="t('accounts.virtual.tooltip')" :aria-label="t('accounts.virtual.tooltip')"> ◌</span></td>
           <td>{{ kindName(a.kind_id) }}</td>
           <td>{{ accountCurrencyLabel(a.currency) }}</td>
           <td :title="a.counterparty_required === CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_UNSPECIFIED ? t('accounts.counterparty.inherit') : undefined">{{ t(a.counterparty_required_effective ? 'accounts.counterparty.yes' : 'accounts.counterparty.no') }}</td>
@@ -186,4 +186,5 @@ tbody tr.selected { background: var(--hover); }
 tbody tr.empty td { color: var(--text-disabled); text-align: center; }
 .code { display: inline-flex; align-items: center; }
 .toggle { display: inline-block; width: 16px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; }
+.virtual { color: var(--text-disabled); cursor: help; }
 </style>

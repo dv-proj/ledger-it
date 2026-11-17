@@ -63,16 +63,26 @@ func currencyRefs(ctx context.Context, q rowQueryer) ([]currencyRef, error) {
 	return res, nil
 }
 
+// refExclusions - строки, которые ссылкой на валюту не считаются (ключ - "таблица.столбец"): собственный
+// торговый счет валюты без субсчетов и проводок удаляется вместе с ней (каскадно) и создается вместе с ней.
+var refExclusions = map[string]string{
+	tableAccounts + ".currency_id": `account_kind_id = 'trading' AND is_virtual = 0 AND rgt = lft + 1
+	  AND NOT EXISTS (SELECT 1 FROM ledger_trans t WHERE t.ledger_account_id = ledger_accounts.id)`,
+}
+
 // condition возвращает условие "в строке таблицы есть ссылка на валюту", где cur - выражение с кодом валюты.
 func (r currencyRef) condition(cur string) string {
 	parts := make([]string, len(r.columns))
 	for i, c := range r.columns {
 		parts[i] = quoteIdent(c) + " = " + cur
+		if excl, ok := refExclusions[r.table+"."+c]; ok {
+			parts[i] = "(" + parts[i] + " AND NOT (" + excl + "))"
+		}
 	}
 	return strings.Join(parts, " OR ")
 }
 
-// usedTables возвращает таблицы, в которых есть строки со ссылкой на валюту id.
+// usedTables возвращает таблицы, в которых есть строки со ссылкой на валюту id (кроме refExclusions).
 func usedTables(ctx context.Context, q rowQueryer, id ledger.CurrencyID) ([]string, error) {
 	refs, err := currencyRefs(ctx, q)
 	if err != nil {
@@ -106,7 +116,7 @@ func symbolArg(symbol string) any {
 }
 
 // ListCurrencyRows возвращает все валюты БД по коду с признаком использования: есть ли хотя бы одна
-// строка в любой таблице, ссылающейся на валюту внешним ключом. Один запрос на все валюты.
+// строка в любой таблице, ссылающейся на валюту внешним ключом (кроме refExclusions). Один запрос на все валюты.
 func (s *Service) ListCurrencyRows(ctx context.Context) ([]ledger.CurrencyRow, error) {
 	db := s.DB()
 	if db == nil {
@@ -145,8 +155,17 @@ func (s *Service) ListCurrencyRows(ctx context.Context) ([]ledger.CurrencyRow, e
 	return res, nil
 }
 
-// CreateCurrency добавляет валюту. При нарушениях (формат полей, занятые код и название) возвращает их,
-// ничего не сохраняя.
+// ListStandardCurrencies возвращает стандартный список валют ISO 4217 с названиями на языке открытой БД.
+func (s *Service) ListStandardCurrencies(ctx context.Context) ([]ledger.Currency, error) {
+	st, err := s.Settings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return ledger.ISOCurrencies(st.Language), nil
+}
+
+// CreateCurrency добавляет валюту вместе с ее торговым счетом (ensureTradingAccounts) в одной транзакции.
+// При нарушениях (формат полей, занятые код и название) возвращает их, ничего не сохраняя.
 func (s *Service) CreateCurrency(ctx context.Context, c ledger.Currency) (stored ledger.Currency, vs []ledger.Violation, err error) {
 	db := s.DB()
 	if db == nil {
@@ -168,6 +187,9 @@ func (s *Service) CreateCurrency(ctx context.Context, c ledger.Currency) (stored
 		string(c.ID), symbolArg(c.Symbol), c.Name, int64(c.Denom)); err != nil {
 		return ledger.Currency{}, nil, fmt.Errorf("insert currency %s: %w", c.ID, err)
 	}
+	if err = ensureTradingAccounts(ctx, tx, []ledger.CurrencyID{c.ID}); err != nil {
+		return ledger.Currency{}, nil, err
+	}
 	if stored, err = readCurrency(ctx, tx, c.ID); err != nil {
 		return ledger.Currency{}, nil, err
 	}
@@ -178,8 +200,9 @@ func (s *Service) CreateCurrency(ctx context.Context, c ledger.Currency) (stored
 }
 
 // UpdateCurrency заменяет значения валюты с кодом id. Символ и название меняются всегда; код и точность -
-// только если на валюту нет ссылок из других таблиц (иначе нарушение "error.currency_used"). Неизвестный id -
-// ErrCurrencyNotFound. При нарушениях возвращает их, ничего не меняя. Возвращает сохраненную валюту.
+// только если на валюту нет ссылок из других таблиц (иначе нарушение "error.currency_used"). При смене кода
+// торговый счет валюты (без проводок) пересоздается под новым кодом. Неизвестный id - ErrCurrencyNotFound.
+// При нарушениях возвращает их, ничего не меняя. Возвращает сохраненную валюту.
 func (s *Service) UpdateCurrency(ctx context.Context, id ledger.CurrencyID,
 	c ledger.Currency) (stored ledger.Currency, vs []ledger.Violation, err error) {
 	db := s.DB()
@@ -210,9 +233,20 @@ func (s *Service) UpdateCurrency(ctx context.Context, id ledger.CurrencyID,
 	if len(vs) > 0 {
 		return ledger.Currency{}, vs, nil
 	}
+	if c.ID != id {
+		// Код не используется (проверено выше), поэтому торговый счет - лист без проводок.
+		if err = deleteTradingAccount(ctx, tx, id); err != nil {
+			return ledger.Currency{}, nil, err
+		}
+	}
 	if _, err = tx.ExecContext(ctx, `UPDATE currency SET id = ?, symbol = ?, name = ?, denom = ? WHERE id = ?`,
 		string(c.ID), symbolArg(c.Symbol), c.Name, int64(c.Denom), string(id)); err != nil {
 		return ledger.Currency{}, nil, fmt.Errorf("update currency %s: %w", id, err)
+	}
+	if c.ID != id {
+		if err = ensureTradingAccounts(ctx, tx, []ledger.CurrencyID{c.ID}); err != nil {
+			return ledger.Currency{}, nil, err
+		}
 	}
 	if stored, err = readCurrency(ctx, tx, c.ID); err != nil {
 		return ledger.Currency{}, nil, err
@@ -223,42 +257,59 @@ func (s *Service) UpdateCurrency(ctx context.Context, id ledger.CurrencyID,
 	return stored, nil, nil
 }
 
-// DeleteCurrency удаляет валюту. Защитой от удаления используемой валюты служит внешний ключ БД
-// (ON DELETE RESTRICT): при отказе возвращается нарушение "error.currency_used" в поле "id" со списком
-// таблиц-ссылок. Неизвестный id - ErrCurrencyNotFound.
-func (s *Service) DeleteCurrency(ctx context.Context, id ledger.CurrencyID) ([]ledger.Violation, error) {
+// DeleteCurrency удаляет валюту вместе с ее торговым счетом в одной транзакции (deleteCurrencyTx). Если
+// валюта используется, возвращает нарушение "error.currency_used" в поле "id" со списком таблиц-ссылок и
+// ничего не меняет. Неизвестный id - ErrCurrencyNotFound.
+func (s *Service) DeleteCurrency(ctx context.Context, id ledger.CurrencyID) (vs []ledger.Violation, err error) {
 	db := s.DB()
 	if db == nil {
 		return nil, ErrNoDatabase
 	}
-	res, err := db.ExecContext(ctx, `DELETE FROM currency WHERE id = ?`, string(id))
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		if !isForeignKeyError(err) {
-			return nil, fmt.Errorf("delete currency %s: %w", id, err)
-		}
-		tables, terr := usedTables(ctx, db, id)
-		if terr != nil {
-			return nil, terr
-		}
-		return []ledger.Violation{ledger.CurrencyUsed(ledger.FieldRefCurrencyID, id, tables)}, nil
+		return nil, fmt.Errorf("begin currency delete: %w", err)
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return nil, fmt.Errorf("delete currency %s: %w", id, err)
+	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	if vs, err = deleteCurrencyTx(ctx, tx, id); err != nil || len(vs) > 0 {
+		return vs, err
 	}
-	if n == 0 {
-		return nil, fmt.Errorf("%w: id %q", ErrCurrencyNotFound, id)
+	if err = tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit currency delete: %w", err)
 	}
 	return nil, nil
 }
 
-// isForeignKeyError сообщает, что ошибка - нарушение ограничения внешнего ключа SQLite. Для действия
-// ON DELETE RESTRICT SQLite сообщает расширенный код CONSTRAINT_TRIGGER, а не CONSTRAINT_FOREIGNKEY,
-// поэтому смотрим на основной код и текст сообщения SQLite (наружу он не попадает).
-func isForeignKeyError(err error) bool {
+// deleteCurrencyTx удаляет неиспользуемую валюту (usedTables пуст) в транзакции tx: сначала ее торговый счет
+// с закрытием дыры во вложенных множествах, затем саму валюту. Используемая валюта - нарушение
+// "error.currency_used" в поле "id" (ничего не меняется); отказ БД (внешний ключ, триггер) - то же нарушение,
+// изменения откатывает вызывающий. Неизвестный id - ErrCurrencyNotFound.
+func deleteCurrencyTx(ctx context.Context, tx *sql.Tx, id ledger.CurrencyID) ([]ledger.Violation, error) {
+	if _, err := readCurrency(ctx, tx, id); err != nil {
+		return nil, err
+	}
+	tables, err := usedTables(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(tables) > 0 {
+		return []ledger.Violation{ledger.CurrencyUsed(ledger.FieldRefCurrencyID, id, tables)}, nil
+	}
+	if err = deleteTradingAccount(ctx, tx, id); err != nil {
+		return nil, err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM currency WHERE id = ?`, string(id)); err != nil {
+		if !isConstraintError(err) {
+			return nil, fmt.Errorf("delete currency %s: %w", id, err)
+		}
+		return []ledger.Violation{ledger.CurrencyUsed(ledger.FieldRefCurrencyID, id, []string{tableAccounts})}, nil
+	}
+	return nil, nil
+}
+
+// isConstraintError сообщает, что ошибка - нарушение ограничения SQLite (внешний ключ, CHECK, RAISE в триггере).
+func isConstraintError(err error) bool {
 	var se *sqlite.Error
-	return errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_CONSTRAINT &&
-		strings.Contains(se.Error(), "FOREIGN KEY constraint failed")
+	return errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_CONSTRAINT
 }
 
 // readCurrency читает валюту по коду; неизвестный код - ErrCurrencyNotFound.

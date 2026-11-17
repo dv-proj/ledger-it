@@ -44,14 +44,43 @@ func (e *testEnv) params() CreateParams {
 	}
 }
 
-// create создает БД в каталоге теста и оставляет ее открытой в сервисе.
+// testExtraCurrencies - валюты ISO, которые тесты используют помимо валют новой БД.
+var testExtraCurrencies = []ledger.CurrencyID{"CHF", "JPY", "EUR", "GBP"}
+
+// create создает БД в каталоге теста, добавляет в справочник testExtraCurrencies (без торговых счетов:
+// деревья счетов тестов остаются прежними, недостающий торговый счет создает проведение) и оставляет БД
+// открытой в сервисе.
 func (e *testEnv) create(name string, p CreateParams, opts Options) Path {
+	e.t.Helper()
+	path := e.createPlain(name, p, opts)
+	e.addCurrencies(testExtraCurrencies...)
+	return path
+}
+
+// createPlain создает БД в каталоге теста как есть и оставляет ее открытой в сервисе.
+func (e *testEnv) createPlain(name string, p CreateParams, opts Options) Path {
 	e.t.Helper()
 	path := e.path(name)
 	if err := e.svc.Create(e.ctx, path, p, opts); err != nil {
 		e.t.Fatalf("create database: %v", err)
 	}
 	return path
+}
+
+// addCurrencies добавляет в справочник отсутствующие валюты ISO напрямую (без торговых счетов).
+func (e *testEnv) addCurrencies(ids ...ledger.CurrencyID) {
+	e.t.Helper()
+	for _, c := range ledger.ISOCurrencies("en_US") {
+		for _, id := range ids {
+			if c.ID != id {
+				continue
+			}
+			if err := e.exec(`INSERT OR IGNORE INTO currency (id, symbol, name, denom) VALUES (?, ?, ?, ?)`,
+				string(c.ID), symbolArg(c.Symbol), c.Name, int64(c.Denom)); err != nil {
+				e.t.Fatalf("add currency %s: %v", id, err)
+			}
+		}
+	}
 }
 
 // exec выполняет запрос к открытой БД.

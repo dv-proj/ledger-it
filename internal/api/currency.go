@@ -12,6 +12,7 @@ import (
 //go:generate minimock -i currencyShell -o currencyshell_mock_test.go -n CurrencyShellMock -p api
 type currencyShell interface {
 	ListCurrencyRows(ctx context.Context) ([]ledger.CurrencyRow, error)
+	ListStandardCurrencies(ctx context.Context) ([]ledger.Currency, error)
 	CreateCurrency(ctx context.Context, c ledger.Currency) (ledger.Currency, []ledger.Violation, error)
 	UpdateCurrency(ctx context.Context, id ledger.CurrencyID, c ledger.Currency) (ledger.Currency, []ledger.Violation, error)
 	DeleteCurrency(ctx context.Context, id ledger.CurrencyID) ([]ledger.Violation, error)
@@ -43,7 +44,17 @@ func (s *CurrencyService) ListCurrencyRows(ctx context.Context,
 	return res, nil
 }
 
-// CreateCurrency добавляет валюту; при нарушениях возвращает их, ничего не сохраняя.
+// ListStandardCurrencies возвращает валюты ISO 4217 с названиями на языке открытой БД, по коду.
+func (s *CurrencyService) ListStandardCurrencies(ctx context.Context,
+	_ *ledgerpb.ListStandardCurrenciesRequest) (*ledgerpb.ListCurrenciesResponse, error) {
+	list, err := s.shell.ListStandardCurrencies(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return currenciesToProto(list), nil
+}
+
+// CreateCurrency добавляет валюту вместе с ее торговым счетом; при нарушениях возвращает их, ничего не сохраняя.
 func (s *CurrencyService) CreateCurrency(ctx context.Context, req *ledgerpb.Currency) (*ledgerpb.CurrencyResult, error) {
 	c, vs, err := s.shell.CreateCurrency(ctx, currencyFromProto(req))
 	if err != nil {

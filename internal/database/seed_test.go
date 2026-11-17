@@ -36,37 +36,21 @@ func TestBuildAccounts(t *testing.T) {
 	}
 }
 
+// Справочник новой БД - только валюта пользователя; с тестовыми данными - еще две иностранные валюты из ISO.
 func TestBuildCurrencies(t *testing.T) {
-	isoCount := len(ledger.ISOCurrencies("en_US"))
-	tests := []struct {
-		name    string
-		user    ledger.Currency
-		wantLen int
-		check   func(t *testing.T, got []ledger.Currency)
-	}{
-		{name: "new id is appended", user: ledger.Currency{ID: "XYZ", Symbol: "#", Name: "My coin", Denom: 1000},
-			wantLen: isoCount + 1},
-		{name: "ISO id is replaced", user: ledger.Currency{ID: "USD", Symbol: "US$", Name: "Dollar!", Denom: 10}, wantLen: isoCount,
-			check: func(t *testing.T, got []ledger.Currency) {
-				for _, c := range got {
-					if c.ID == "USD" && (c.Symbol != "US$" || c.Name != "Dollar!" || c.Denom != 10) {
-						t.Errorf("USD = %+v", c)
-					}
-				}
-			}},
-		{name: "empty symbol", user: ledger.Currency{ID: "XYZ", Name: "My coin", Denom: 100}, wantLen: isoCount + 1},
-		{name: "duplicate symbol is accepted", user: ledger.Currency{ID: "XYZ", Symbol: "$", Name: "My coin", Denom: 100}, wantLen: isoCount + 1},
+	user := ledger.Currency{ID: "USD", Symbol: "US$", Name: "Dollar!", Denom: 10}
+	if got := buildCurrencies("en_US", user, false); len(got) != 1 || got[0] != user {
+		t.Fatalf("without test data = %+v, want only %+v", got, user)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := buildCurrencies("en_US", tt.user)
-			if len(got) != tt.wantLen {
-				t.Fatalf("len = %d, want %d", len(got), tt.wantLen)
-			}
-			if tt.check != nil {
-				tt.check(t, got)
-			}
-		})
+	got := buildCurrencies("en_US", user, true)
+	foreign := ledger.TestForeignCurrencies(user.ID)
+	if len(got) != 3 || got[0] != user {
+		t.Fatalf("with test data = %+v", got)
+	}
+	for i, c := range got[1:] {
+		if c.ID != foreign[i] || c.Name == "" || c.Denom <= 0 {
+			t.Errorf("foreign currency %d = %+v, want ISO %s", i, c, foreign[i])
+		}
 	}
 }
 

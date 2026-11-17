@@ -162,6 +162,7 @@ func accountToProto(a ledger.Account) *ledgerpb.Account {
 		MissingRates:  missing,
 		HasOperations: a.HasOperations,
 		IsTrading:     a.IsTrading,
+		IsVirtual:     a.IsVirtual,
 		FullCode:      a.FullCode,
 
 		CounterpartyRequired:          requirementToProto(a.CounterpartyRequired),

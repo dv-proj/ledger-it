@@ -54,7 +54,7 @@ func (e *testEnv) accountDump() string {
 	e.t.Helper()
 	return e.queryStr(`SELECT group_concat(x, ';') FROM (SELECT id || '|' || lft || '|' || rgt || '|' || level || '|' ||
 	  code || '|' || full_code || '|' || name || '|' || currency_id || '|' || balance || '|' || account_kind_id || '|' ||
-	  ifnull(trading_currency_id, '') AS x FROM ledger_accounts ORDER BY id)`)
+	  ifnull((CASE WHEN account_kind_id = 'trading' AND is_virtual = 0 THEN currency_id END), '') AS x FROM ledger_accounts ORDER BY id)`)
 }
 
 // input возвращает значения счета с полным кодом fullCode для изменения отдельных полей.
@@ -459,25 +459,35 @@ func TestUpdateAccountCurrencyLock(t *testing.T) {
 
 func TestUpdateTradingAccountLocked(t *testing.T) {
 	env := accountEnv(t)
-	if err := env.exec(`UPDATE ledger_accounts SET trading_currency_id = 'CHF', currency_id = 'CHF' WHERE full_code = ` + q(cOpening)); err != nil {
-		t.Fatal(err)
-	}
-	in := env.input(cOpening)
+	trading := cTradingOf("EUR")
+	in := env.input(trading)
 	in.Code, in.Currency, in.Parent = "11", "USD", env.accountID(cEquity)
 	in.Parent = 0
-	in.Kind = ledger.KindEquity
-	vs := env.updateRejected(env.accountID(cOpening), in)
+	vs := env.updateRejected(env.accountID(trading), in)
 	want := [][2]string{{"code", "error.account_trading_locked"}, {"currency_id", "error.account_trading_locked"},
 		{"parent_id", "error.account_trading_locked"}}
 	if got := violationKeys(vs); !reflect.DeepEqual(got, want) {
 		t.Errorf("violations = %v, want %v", got, want)
 	}
 	// Название меняется.
-	in = env.input(cOpening)
+	in = env.input(trading)
 	in.Name = "Trading EUR renamed"
-	a := env.updateOK(env.accountID(cOpening), in)
-	if !a.IsTrading || a.Name != "Trading EUR renamed" {
+	a := env.updateOK(env.accountID(trading), in)
+	if !a.IsTrading || a.IsVirtual || a.Name != "Trading EUR renamed" {
 		t.Errorf("updated = %+v", a)
+	}
+	// Виртуальная группа торговых счетов защищена так же, в том числе от смены вида.
+	in = env.input(cTrading)
+	in.Code, in.Currency, in.Kind = "GROUP", "EUR", ledger.KindEquity
+	want = [][2]string{{"code", "error.account_trading_locked"}, {"currency_id", "error.account_trading_locked"},
+		{"kind_id", "error.account_trading_locked"}, {"kind_id", "error.account_kind_mismatch"}}
+	if got := violationKeys(env.updateRejected(env.accountID(cTrading), in)); !reflect.DeepEqual(got, want) {
+		t.Errorf("group violations = %v, want %v", got, want)
+	}
+	in = env.input(cTrading)
+	in.Name = "Renamed group"
+	if g := env.updateOK(env.accountID(cTrading), in); g.IsTrading || !g.IsVirtual || g.Name != "Renamed group" {
+		t.Errorf("group = %+v", g)
 	}
 }
 
@@ -545,7 +555,7 @@ func TestDeleteAccount(t *testing.T) {
 		t.Errorf("6~30 = %+v, want a leaf", a)
 	}
 	// Торговый счет без проводок удаляется.
-	if err := env.exec(`UPDATE ledger_accounts SET trading_currency_id = 'CHF' WHERE full_code = '6~30'`); err != nil {
+	if err := env.exec(`UPDATE ledger_accounts SET account_kind_id = 'trading', currency_id = 'CHF' WHERE full_code = '6~30'`); err != nil {
 		t.Fatal(err)
 	}
 	if vs := del("6~30"); len(vs) != 0 {
@@ -556,7 +566,7 @@ func TestDeleteAccount(t *testing.T) {
 func TestListAccountsNewFields(t *testing.T) {
 	env := accountEnv(t)
 	env.createOK(ledger.AccountInput{Code: "6", Name: "Fresh", Currency: "USD", Kind: ledger.KindAssets})
-	if err := env.exec(`UPDATE ledger_accounts SET trading_currency_id = 'CHF' WHERE full_code = '6'`); err != nil {
+	if err := env.exec(`UPDATE ledger_accounts SET account_kind_id = 'trading', currency_id = 'CHF' WHERE full_code = '6'`); err != nil {
 		t.Fatal(err)
 	}
 	env.draftOperation(cCash, cSalary)

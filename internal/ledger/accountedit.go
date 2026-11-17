@@ -26,8 +26,10 @@ const (
 	KeyAccountParentUnknown   = "error.account_parent_unknown"
 	KeyAccountParentCycle     = "error.account_parent_cycle"
 	KeyAccountTradingLocked   = "error.account_trading_locked"
-	KeyAccountHasChildren     = "error.account_has_children"
-	KeyAccountHasOperations   = "error.account_has_operations"
+	// KeyAccountTradingDuplicate - у валюты уже есть торговый счет; параметр {currency_id} - код валюты.
+	KeyAccountTradingDuplicate = "error.account_trading_duplicate"
+	KeyAccountHasChildren      = "error.account_has_children"
+	KeyAccountHasOperations    = "error.account_has_operations"
 )
 
 // AccountInput - значения счета при создании и изменении.
@@ -117,6 +119,13 @@ func AccountParentCycle(id, parent AccountID) Violation {
 func AccountTradingLocked(field string, id AccountID) Violation {
 	return Violation{Field: field, Key: KeyAccountTradingLocked,
 		Message: fmt.Sprintf("field %s of trading account %d cannot be changed", field, id)}
+}
+
+// AccountTradingDuplicate создает нарушение "у валюты уже есть торговый счет": счет вида trading (не
+// виртуальный) - торговый счет своей валюты, а их не более одного на валюту.
+func AccountTradingDuplicate(field string, currency CurrencyID) Violation {
+	return Violation{Field: field, Key: KeyAccountTradingDuplicate, Params: map[string]string{"currency_id": string(currency)},
+		Message: fmt.Sprintf("currency %s already has a trading account", currency)}
 }
 
 // AccountHasChildren создает нарушение "у счета есть субсчета, удалить нельзя".

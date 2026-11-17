@@ -26,8 +26,11 @@ type accountNode struct {
 	FullCode string
 	Currency ledger.CurrencyID
 	Kind     ledger.KindID
-	// Trading - счет торговый (trading_currency_id не пуст).
+	// Trading - счет вида trading (торговый счет валюты или виртуальная группа торговых счетов): его код,
+	// валюта, родитель и вид не меняются.
 	Trading bool
+	// Virtual - виртуальный счет: в проводках не используется.
+	Virtual bool
 	// Parent - ближайший предок; 0 у счета верхнего уровня.
 	Parent ledger.AccountID
 }
@@ -41,14 +44,15 @@ func (n accountNode) bounds() treeBounds {
 func readAccountNode(ctx context.Context, q queryer, id ledger.AccountID) (accountNode, error) {
 	n := accountNode{ID: id}
 	err := q.QueryRowContext(ctx, `SELECT lft, rgt, level, code, full_code, currency_id, account_kind_id,
-	        trading_currency_id IS NOT NULL FROM ledger_accounts WHERE id = ?`, int64(id)).
-		Scan(&n.Lft, &n.Rgt, &n.Level, &n.Code, &n.FullCode, &n.Currency, &n.Kind, &n.Trading)
+	        is_virtual FROM ledger_accounts WHERE id = ?`, int64(id)).
+		Scan(&n.Lft, &n.Rgt, &n.Level, &n.Code, &n.FullCode, &n.Currency, &n.Kind, &n.Virtual)
 	if errors.Is(err, sql.ErrNoRows) {
 		return accountNode{}, fmt.Errorf("%w: id %d", ErrAccountNotFound, id)
 	}
 	if err != nil {
 		return accountNode{}, fmt.Errorf("read account %d: %w", id, err)
 	}
+	n.Trading = n.Kind == ledger.KindTrading
 	if n.Parent, err = readParentID(ctx, q, n.Lft, n.Rgt); err != nil {
 		return accountNode{}, err
 	}
@@ -225,6 +229,15 @@ func createAccount(ctx context.Context, tx *sql.Tx, in ledger.AccountInput, pare
 			vs = append(vs, ledger.AccountCodeDuplicate(ledger.FieldAccountCode, full))
 		}
 	}
+	if kind == ledger.KindTrading && !hasKey(vs, ledger.KeyAccountCurrencyUnknown) {
+		dup, err := tradingAccountOf(ctx, tx, in.Currency)
+		if err != nil {
+			return 0, nil, err
+		}
+		if dup != 0 {
+			vs = append(vs, ledger.AccountTradingDuplicate(ledger.FieldAccountCurrency, in.Currency))
+		}
+	}
 	if len(vs) > 0 {
 		return 0, vs, nil
 	}
@@ -329,8 +342,9 @@ func updateAccount(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.A
 	return cur.ID, nil, nil
 }
 
-// lockViolations проверяет блокировки изменения: у торгового счета не меняются код, валюта и родитель и
-// не задается признак "контрагент обязателен";
+// lockViolations проверяет блокировки изменения: у счета вида trading (торгового счета валюты и группы
+// торговых счетов) не меняются код, валюта, родитель и вид, а торговому счету валюты не задается признак
+// "контрагент обязателен";
 // валюта обычного счета не меняется, пока по нему есть проводки.
 func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.AccountInput) ([]ledger.Violation, error) {
 	changedCode, changedCurrency, changedParent := in.Code != cur.Code, in.Currency != cur.Currency, in.Parent != cur.Parent
@@ -340,12 +354,14 @@ func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.
 			changed bool
 			field   string
 		}{{changedCode, ledger.FieldAccountCode}, {changedCurrency, ledger.FieldAccountCurrency},
-			{changedParent, ledger.FieldAccountParent}} {
+			{changedParent, ledger.FieldAccountParent},
+			{cur.Parent == 0 && !changedParent && in.Kind != "" && in.Kind != cur.Kind, ledger.FieldAccountKind}} {
 			if f.changed {
 				vs = append(vs, ledger.AccountTradingLocked(f.field, cur.ID))
 			}
 		}
-		if in.CounterpartyRequired == ledger.RequirementYes {
+		// Признак "да" запрещен только торговому счету валюты; виртуальной группе он допустим.
+		if in.CounterpartyRequired == ledger.RequirementYes && !cur.Virtual {
 			vs = append(vs, ledger.AccountCounterpartyTrading(cur.ID))
 		}
 		return vs, nil
@@ -399,7 +415,7 @@ func subtreeRenames(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.
 // updatedKind возвращает вид поддерева после изменения и нарушения вида. Вид потомка берется от родителя:
 // при переносе под нового родителя он должен совпадать с видом поддерева, иначе kind_id игнорируется.
 // Вид счета верхнего уровня (в том числе после переноса наверх) меняется на in.Kind, если тот не пуст,
-// существует и в поддереве нет проводок.
+// существует и в поддереве нет проводок; смена на trading - еще и без второго торгового счета валюты.
 func updatedKind(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.AccountInput, parent accountNode,
 	parentOK, changedParent bool) (ledger.KindID, []ledger.Violation, error) {
 	switch {
@@ -424,6 +440,12 @@ func updatedKind(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.Acc
 	if used {
 		return cur.Kind, []ledger.Violation{ledger.AccountKindMismatch(in.Kind, cur.Kind)}, nil
 	}
+	if in.Kind == ledger.KindTrading {
+		// Счета поддерева станут торговыми счетами своих валют.
+		if vs, err = tradingDuplicates(ctx, tx, cur, in.Currency); err != nil || len(vs) > 0 {
+			return cur.Kind, vs, err
+		}
+	}
 	return in.Kind, nil, nil
 }
 
@@ -435,7 +457,8 @@ func moveSubtree(ctx context.Context, tx *sql.Tx, cur accountNode, parent accoun
 
 // DeleteAccount удаляет счет без субсчетов и без проводок и закрывает дыру в нумерации вложенных множеств
 // в одной транзакции. Иначе возвращает нарушения (поле "id") и ничего не меняет. Неизвестный id -
-// ErrAccountNotFound. Торговый счет удаляется по тем же правилам.
+// ErrAccountNotFound. Торговый счет удаляется по тем же правилам (недостающий создается заново при проведении
+// и при открытии БД).
 func (s *Service) DeleteAccount(ctx context.Context, id ledger.AccountID) ([]ledger.Violation, error) {
 	db := s.DB()
 	if db == nil {
@@ -464,14 +487,43 @@ func (s *Service) DeleteAccount(ctx context.Context, id ledger.AccountID) ([]led
 	if len(vs) > 0 {
 		return vs, nil
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM ledger_accounts WHERE id = ?`, int64(id)); err != nil {
-		return nil, fmt.Errorf("delete account %d: %w", id, err)
-	}
-	if err = closeGapAfterDelete(ctx, tx, tableAccounts, cur.Rgt); err != nil {
-		return nil, fmt.Errorf("delete account %d: %w", id, err)
+	if err = deleteAccountNode(ctx, tx, cur); err != nil {
+		return nil, err
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit account delete: %w", err)
 	}
 	return nil, nil
+}
+
+// deleteAccountNode удаляет счет-лист n и закрывает дыру в нумерации вложенных множеств.
+func deleteAccountNode(ctx context.Context, tx *sql.Tx, n accountNode) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM ledger_accounts WHERE id = ?`, int64(n.ID)); err != nil {
+		return fmt.Errorf("delete account %d: %w", n.ID, err)
+	}
+	if err := closeGapAfterDelete(ctx, tx, tableAccounts, n.Rgt); err != nil {
+		return fmt.Errorf("delete account %d: %w", n.ID, err)
+	}
+	return nil
+}
+
+// tradingDuplicates проверяет смену вида поддерева cur на trading: каждый его не виртуальный счет станет
+// торговым счетом своей валюты (у корня - currency), поэтому валюта не должна повторяться в поддереве и не
+// должна иметь торгового счета вне его.
+func tradingDuplicates(ctx context.Context, tx *sql.Tx, cur accountNode, currency ledger.CurrencyID) ([]ledger.Violation, error) {
+	var dup ledger.CurrencyID
+	err := tx.QueryRowContext(ctx, `SELECT c FROM (
+		SELECT CASE WHEN a.id = ? THEN ? ELSE a.currency_id END AS c FROM ledger_accounts a
+		WHERE a.lft >= ? AND a.rgt <= ? AND a.is_virtual = 0) s
+		GROUP BY c
+		HAVING count(*) > 1 OR EXISTS (SELECT 1 FROM ledger_accounts a WHERE `+isTradingAccount+` AND a.currency_id = s.c
+		       AND NOT (a.lft >= ? AND a.rgt <= ?))
+		ORDER BY c LIMIT 1`, int64(cur.ID), string(currency), cur.Lft, cur.Rgt, cur.Lft, cur.Rgt).Scan(&dup)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("check trading accounts of subtree %d: %w", cur.ID, err)
+	}
+	return []ledger.Violation{ledger.AccountTradingDuplicate(ledger.FieldAccountKind, dup)}, nil
 }

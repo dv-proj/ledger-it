@@ -85,7 +85,7 @@ export function useCurrencyList() {
     const index = items.value.findIndex((r) => idOf(r) === currency.id)
     const ok = await dialogs.askConfirm(
       t('dialog.currency_delete.title'),
-      t('dialog.currency_delete.text', {currency: [currency.id, currency.name].filter(Boolean).join(' ')}),
+      `${t('dialog.currency_delete.text', {currency: [currency.id, currency.name].filter(Boolean).join(' ')})}\n\n${t('dialog.currency_delete.cascade')}`,
       t('dialog.delete'),
     )
     if (!ok) return

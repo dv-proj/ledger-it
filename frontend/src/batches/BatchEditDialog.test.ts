@@ -8,7 +8,7 @@ import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import BatchEditDialog from './BatchEditDialog.vue'
 import {acc} from '@/accounts/testData'
-import {accounts, batch, counterparties, line, settings, usd, uzs} from './testData'
+import {accounts, batch, counterparties, line, settings, uzs} from './testData'
 import {optionsOf} from '@/components/comboTest'
 
 vi.mock('@/api/shell')
@@ -49,7 +49,7 @@ describe('BatchEditDialog', () => {
   beforeEach(async () => {
     vi.resetAllMocks()
     vi.mocked(accountService.listKinds).mockResolvedValue({kinds: [{id: 'assets', name: 'Assets', invert_sign: false}, {id: 'equity', name: 'Equity', invert_sign: true}, {id: 'income', name: 'Revenue', invert_sign: true}]})
-    vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'other', label: 'Other'}, {id: 'money_move', label: 'Money movement'}, {id: 'currency_exchange', label: 'Currency exchange'}]})
+    vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'other', label: 'Other'}, {id: 'general', label: 'General operation'}]})
     await useEnums().load()
     setLanguage('en_US')
     useDialogs().closeMessage()
@@ -58,9 +58,9 @@ describe('BatchEditDialog', () => {
     await useShell().refreshSettings()
   })
 
-  it('starts with the money_move operation, today and one empty row', async () => {
+  it('starts today with one empty row and no operation selector', async () => {
     const w = await mountDialog()
-    expect((w.find('select').element as HTMLSelectElement).value).toBe('money_move')
+    expect(w.find('select').exists()).toBe(false)
     expect((w.findAll('.head input')[0]!.element as HTMLInputElement).value).toMatch(/^\d{2}\.\d{2}\.\d{4}$/)
     expect(rows(w)).toHaveLength(1)
     expect(buttons(w)).toEqual(['Save (Ctrl+Enter)', 'Post (F9)', 'Close'])
@@ -111,7 +111,7 @@ describe('BatchEditDialog', () => {
     await w.find('footer .btn').trigger('click')
     await flushPromises()
     const first = vi.mocked(batchService.saveBatch).mock.calls[0]![0]
-    expect(first).toMatchObject({id: '0', operation_id: 'money_move', lines: [{account_id: '2', amount: '1050'}, {account_id: '4', amount: '-1050'}]})
+    expect(first).toMatchObject({id: '0', operation_id: 'general', lines: [{account_id: '2', amount: '1050'}, {account_id: '4', amount: '-1050'}]})
     expect(first.date_time).toMatch(/^\d{14}$/)
     expect(w.emitted('saved')![0]).toEqual(['42'])
     expect(w.emitted('close')).toBeUndefined()
@@ -181,24 +181,6 @@ describe('BatchEditDialog', () => {
     // правка поля снимает его ошибку
     await rows(w)[2]!.findAll('input.amount')[1]!.setValue('3')
     expect(rows(w)[2]!.findAll('.cell-error')).toHaveLength(0)
-  })
-
-  it('a rate conflict shows the message with the pair and a button opening the rates window', async () => {
-    const w = await mountDialog()
-    await fill(w, 0, '10:01', 'debit', '1')
-    vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
-    vi.mocked(batchService.postBatch).mockResolvedValue({
-      batch: undefined,
-      violations: [v('lines', 'error.batch_rate_conflict', {
-        from: 'USD', to: 'UZS', date_time: '20261105103000', existing_from_amount: '100', existing_to_amount: '1000', new_from_amount: '100', new_to_amount: '2000',
-      })],
-    })
-    await w.findAll('footer .btn')[1]!.trigger('click')
-    await flushPromises()
-    expect(w.find('.errors').text()).toContain('USD / UZS')
-    await w.find('.errors-actions .btn').trigger('click')
-    expect(useDialogs().ratesOpen.value).toBe(true)
-    useDialogs().closeRates()
   })
 
   it('opens a posted operation read-only; unpost switches the same dialog to edit mode', async () => {
@@ -360,197 +342,24 @@ describe('BatchEditDialog', () => {
         ])
       })
 
-      it('fills the sides of a currency exchange', async () => {
-        const w = await open(undefined, withDefaults)
-        await w.find('select').setValue('currency_exchange')
-        const side = (id: string) => w.find(`[data-side=${id}]`)
-        await side('give').find('input[role=combobox]').setValue('10:01')
-        expect((side('give').findAll('input[role=combobox]')[1]!.element as HTMLInputElement).value).toBe('A')
-        await side('give').findAll('input[role=combobox]')[1]!.setValue('B')
-        await side('give').find('input[role=combobox]').setValue('10:02')
-        expect((side('give').findAll('input[role=combobox]')[1]!.element as HTMLInputElement).value).toBe('B')
-        await side('receive').find('input[role=combobox]').setValue('10:02')
-        expect((side('receive').findAll('input[role=combobox]')[1]!.element as HTMLInputElement).value).toBe('B')
-      })
     })
 
-    it('is available for both sides of a currency exchange', async () => {
-      const w = await open()
-      await w.find('select').setValue('currency_exchange')
-      const side = (id: string) => w.find(`[data-side=${id}]`)
-      const cp = (id: string) => side(id).findAll('input[role=combobox]')[1]!
-      expect(cp('give').attributes('disabled')).toBeDefined()
-      await side('give').find('input[role=combobox]').setValue('10:01')
-      await side('give').find('input.amount').setValue('1')
-      await side('receive').find('input[role=combobox]').setValue('10:02')
-      await side('receive').find('input.amount').setValue('5')
-      await cp('give').setValue('B')
-      vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
-      await w.find('footer .btn').trigger('click')
-      await flushPromises()
-      expect(vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines).toEqual([
-        {account_id: '2', amount: '-100', counterparty_id: '3'}, {account_id: '3', amount: '5', counterparty_id: '0'},
-      ])
-    })
   })
 
-  describe('currency exchange', () => {
-    // 10:01 USD (id 2), 10:02 UZS (id 3), 20 USD (id 4), TR - торговый счет UZS (id 9)
-    const withTrading = [...accounts, acc('9', '0', 0, {code: 'TR', name: 'Trading UZS', currency: uzs, is_trading: true})]
-    const exchangeBatch = (over: Partial<Batch> = {}) => batch('8', {
-      operation: {id: 'currency_exchange', label: 'Currency exchange'},
-      lines: [line('1', '2', '10~01', '-1000'), line('2', '3', '10~02', '12000', uzs)], ...over,
-    })
-    const side = (w: VueWrapper, id: 'give' | 'receive') => w.find(`[data-side=${id}]`)
-    async function fillSide(w: VueWrapper, id: 'give' | 'receive', code: string, amount: string) {
-      await side(w, id).find('input[role=combobox]').setValue(code)
-      await side(w, id).find('input.amount').setValue(amount)
-    }
-    const chooseOperation = async (w: VueWrapper, id: string) => w.find('select').setValue(id)
+  describe('trading and virtual accounts', () => {
+    // TR - торговый счет UZS (id 9), VR - виртуальный счет (id 10)
+    const extra = [...accounts, acc('9', '0', 0, {code: 'TR', name: 'Trading UZS', currency: uzs, is_trading: true}), acc('10', '0', 0, {code: 'VR', name: 'Virtual', is_virtual: true})]
 
-    it('replaces the grid with the give/receive form for the exchange type and back', async () => {
-      const w = await mountDialog()
-      expect(w.find('.exchange').exists()).toBe(false)
-      await chooseOperation(w, 'currency_exchange')
-      expect(w.find('.exchange').exists()).toBe(true)
-      expect(w.find('table.grid').exists()).toBe(false)
-      expect(w.find('table.totals').exists()).toBe(false)
-      expect(side(w, 'give').find('.side-label').text()).toBe('Give')
-      expect(side(w, 'receive').find('.side-label').text()).toBe('Receive')
-      await chooseOperation(w, 'money_move')
-      expect(w.find('table.grid').exists()).toBe(true)
-      expect(rows(w)).toHaveLength(1)
-    })
-
-    it('converts the lines when switching the type if they fit, otherwise keeps the grid', async () => {
-      const w = await mountDialog()
-      await fill(w, 0, '10:01', 'credit', '10')
-      await fill(w, 1, '10:02', 'debit', '120')
-      await chooseOperation(w, 'currency_exchange')
-      expect((side(w, 'give').find('input[role=combobox]').element as HTMLInputElement).value).toBe('10:01')
-      expect((side(w, 'give').find('input.amount').element as HTMLInputElement).value).toBe('10')
-      expect((side(w, 'receive').find('input.amount').element as HTMLInputElement).value).toBe('120')
-      expect(side(w, 'receive').find('.side-currency').text()).toBe('UZS')
-      await chooseOperation(w, 'money_move')
-      expect(rows(w)).toHaveLength(3)
-      expect(rows(w)[0]!.findAll('input.amount')[1]!.element).toHaveProperty('value', '10')
-      expect(rows(w)[1]!.findAll('input.amount')[0]!.element).toHaveProperty('value', '120')
-
-      // три строки форме не подходят: остается сетка
-      await fill(w, 2, '20', 'debit', '1')
-      await chooseOperation(w, 'currency_exchange')
-      expect(w.find('.exchange').exists()).toBe(false)
-      expect(rows(w)).toHaveLength(4)
-    })
-
-    it('shows the rate preview once both rows are filled with different currencies', async () => {
-      const w = await mountDialog()
-      await chooseOperation(w, 'currency_exchange')
-      await fillSide(w, 'give', '10:01', '1')
-      expect(w.find('.rate-preview').exists()).toBe(false)
-      await fillSide(w, 'receive', '10:02', '12000')
-      expect(w.find('.rate-preview').text()).toBe('Rate: 1 USD = 12000 UZS')
-      await fillSide(w, 'receive', '20', '1,1')
-      expect(w.find('.rate-preview').exists()).toBe(false)
-    })
-
-    it('limits amounts to the currency digits', async () => {
-      const w = await mountDialog()
-      await chooseOperation(w, 'currency_exchange')
-      await fillSide(w, 'give', '10:01', '1,234')
-      await fillSide(w, 'receive', '10:02', '5,5')
-      expect((side(w, 'give').find('input.amount').element as HTMLInputElement).value).toBe('1,23')
-      expect((side(w, 'receive').find('input.amount').element as HTMLInputElement).value).toBe('55')
-    })
-
-    it('does not offer trading accounts in the picker, but a typed trading code reaches the backend', async () => {
-      const w = await mountDialog(undefined, withTrading)
-      await rows(w)[0]!.find('.combo button.arrow').trigger('click')
-      const offered = () => optionsOf(rows(w)[0]!.find('.combo'), '.value')
-      expect(offered()).not.toContain('TR')
-      expect(offered()).toContain('20')
-      await chooseOperation(w, 'currency_exchange')
-      await side(w, 'give').find('.combo button.arrow').trigger('click')
-      expect(optionsOf(side(w, 'give').find('.combo'), '.value')).not.toContain('TR')
-      await fillSide(w, 'give', '10:01', '1')
-      await fillSide(w, 'receive', 'TR', '5')
-      vi.mocked(batchService.saveBatch).mockResolvedValue({batch: undefined, violations: [v('lines[1].account_id', 'error.batch_trading_account_forbidden')]})
-      await w.find('footer .btn').trigger('click')
-      await flushPromises()
-      expect(vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines[1]).toEqual({account_id: '9', amount: '5', counterparty_id: '0'})
-      expect(side(w, 'receive').find('.cell-error').text()).toContain('Trading accounts cannot be used')
-      expect(side(w, 'give').findAll('.cell-error')).toHaveLength(0)
-    })
-
-    it('saves give as a negative and receive as a positive line; Ctrl+Enter saves, F9 posts', async () => {
-      const w = await mountDialog()
-      await chooseOperation(w, 'currency_exchange')
-      await fillSide(w, 'give', '10:01', '10')
-      await fillSide(w, 'receive', '10:02', '120')
-      vi.mocked(batchService.saveBatch).mockResolvedValue({batch: exchangeBatch(), violations: []})
-      await w.find('.batch-form').trigger('keydown', {key: 'Enter', ctrlKey: true})
-      await flushPromises()
-      expect(vi.mocked(batchService.saveBatch).mock.calls[0]![0]).toMatchObject({
-        id: '0', operation_id: 'currency_exchange', lines: [{account_id: '2', amount: '-1000', counterparty_id: '0'}, {account_id: '3', amount: '120', counterparty_id: '0'}],
-      })
-      vi.mocked(batchService.postBatch).mockResolvedValue({batch: exchangeBatch({posted: true}), violations: []})
-      await w.find('.batch-form').trigger('keydown', {key: 'F9'})
-      await flushPromises()
-      expect(batchService.postBatch).toHaveBeenCalledWith({id: '8'})
-      expect(vi.mocked(batchService.saveBatch).mock.calls[1]![0].id).toBe('8')
-      expect(w.emitted('close')).toHaveLength(1)
-    })
-
-    it('maps violations to the sent row and shows the "lines" ones in the general area', async () => {
-      const w = await mountDialog()
-      await chooseOperation(w, 'currency_exchange')
-      // отправляется только "получаю": в запросе оно имеет индекс 0
-      await fillSide(w, 'receive', '10:02', '5')
-      vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
-      vi.mocked(batchService.postBatch).mockResolvedValue({
-        batch: undefined, violations: [v('lines[0].amount', 'error.batch_amount_zero'), v('lines', 'error.batch_exchange_currencies')],
-      })
-      await w.find('.batch-form').trigger('keydown', {key: 'F9'})
-      await flushPromises()
-      expect(vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines).toEqual([{account_id: '3', amount: '5', counterparty_id: '0'}])
-      expect(side(w, 'receive').find('.cell-error').text()).toBe('The amount must not be zero.')
-      expect(side(w, 'give').findAll('.cell-error')).toHaveLength(0)
-      expect(w.find('.errors').text()).toBe('A currency exchange must involve exactly two currencies.')
-      await side(w, 'receive').find('input.amount').setValue('6')
-      expect(side(w, 'receive').findAll('.cell-error')).toHaveLength(0)
-    })
-
-    it('opens a saved exchange in the form and shows the service lines read-only', async () => {
-      const service = line('3', '9', 'TR', '-12000', uzs)
-      const w = await mountDialog(exchangeBatch({lines: [...exchangeBatch().lines, service, line('4', '9', 'TR', '1000', usd)]}), withTrading)
-      expect(side(w, 'give').find('input[role=combobox]').element).toHaveProperty('value', '10:01')
-      expect(w.findAll('.service-lines tbody tr')).toHaveLength(2)
-      expect(w.find('.service').text()).toContain('created and replaced automatically')
-      expect(w.findAll('.service input')).toHaveLength(0)
-    })
-
-    it('shows a posted exchange read-only with its service lines and keeps the unpost button', async () => {
-      const posted = exchangeBatch({posted: true, lines: [...exchangeBatch().lines, line('3', '9', 'TR', '-12000', uzs)]})
-      const w = await mountDialog(posted, withTrading)
-      expect(buttons(w)).toEqual(['Unpost (Shift+F9)', 'Close'])
-      expect(w.findAll('tbody input')).toHaveLength(0)
-      expect(w.find('.exchange').findAll('input')).toHaveLength(0)
-      expect(side(w, 'give').text()).toContain('10:01')
-      expect(side(w, 'receive').find('.side-amount').text()).toBe('12000')
-      expect(w.findAll('.service-lines tbody tr')[0]!.findAll('td').map((c) => c.text())).toEqual(['TR', 'n9', 'UZS', '', '12000'])
-      await w.find('.batch-form').trigger('keydown', {key: 'Enter', ctrlKey: true})
-      expect(batchService.saveBatch).not.toHaveBeenCalled()
-    })
-
-    it('uses the generic grid for an exchange of another shape and for money_move with trading lines', async () => {
-      const three = exchangeBatch({lines: [...exchangeBatch().lines, line('3', '4', '20', '5')]})
-      const w = await mountDialog(three, withTrading)
-      expect(w.find('.exchange').exists()).toBe(false)
-      expect(rows(w)).toHaveLength(4)
-      const move = batch('5', {lines: [line('1', '2', '10~01', '5'), line('2', '4', '20', '-5'), line('3', '9', 'TR', '1', uzs)]})
-      const w2 = await mountDialog(move, withTrading)
+    it('offers trading accounts but not virtual ones in the picker, and shows trading lines of a saved operation in the grid', async () => {
+      const w = await mountDialog(undefined, extra)
+      const combo = rows(w)[0]!.findAll('.combo')[0]!
+      await combo.find('button.arrow').trigger('click')
+      const texts = optionsOf(combo)
+      expect(texts.some((t) => t.includes('Trading UZS'))).toBe(true)
+      expect(texts.some((t) => t.includes('Virtual'))).toBe(false)
+      const saved = batch('5', {lines: [line('1', '2', '10~01', '5'), line('2', '9', 'TR', '-5', uzs)]})
+      const w2 = await mountDialog(saved, extra)
       expect(rows(w2)).toHaveLength(3)
-      expect(w2.findAll('.service-lines tbody tr')).toHaveLength(1)
     })
   })
 })

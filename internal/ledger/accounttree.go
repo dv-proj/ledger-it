@@ -27,8 +27,10 @@ type AccountRow struct {
 	Balance Amount
 	// HasOperations - есть проводки по счету (в том числе в непроведенных операциях).
 	HasOperations bool
-	// IsTrading - счет торговый (trading_currency_id не пуст).
+	// IsTrading - торговый счет валюты: вид trading и не виртуальный (не более одного на валюту).
 	IsTrading bool
+	// IsVirtual - виртуальный счет (группа торговых счетов): в проводках не используется.
+	IsVirtual bool
 	// CounterpartyRequired - собственное значение признака "вести по контрагентам".
 	CounterpartyRequired CounterpartyRequirement
 	// CounterpartyRequiredEffective - действующее значение: собственное либо ближайшего предка с заданным

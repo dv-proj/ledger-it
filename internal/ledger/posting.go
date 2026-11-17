@@ -14,21 +14,18 @@ import (
 const (
 	FieldBatchLines = "lines"
 
-	KeyBatchLinesRequired           = "error.batch_lines_required"
-	KeyBatchAccountRequired         = "error.batch_account_required"
-	KeyBatchAmountZero              = "error.batch_amount_zero"
-	KeyBatchSingleCurrency          = "error.batch_single_currency"
-	KeyBatchExchangeCurrencies      = "error.batch_exchange_currencies"
-	KeyBatchTradingAccountForbidden = "error.batch_trading_account_forbidden"
-	KeyBatchUnbalanced              = "error.batch_unbalanced"
-	KeyBatchRateSign                = "error.batch_rate_sign"
-	KeyBatchRateConflict            = "error.batch_rate_conflict"
-	KeyBatchAlreadyPosted           = "error.batch_already_posted"
-	KeyBatchNotPosted               = "error.batch_not_posted"
+	KeyBatchLinesRequired   = "error.batch_lines_required"
+	KeyBatchAccountRequired = "error.batch_account_required"
+	KeyBatchAmountZero      = "error.batch_amount_zero"
+	KeyBatchMaxCurrencies   = "error.batch_max_currencies"
+	KeyBatchUnbalanced      = "error.batch_unbalanced"
+	KeyBatchRateSign        = "error.batch_rate_sign"
+	KeyBatchAlreadyPosted   = "error.batch_already_posted"
+	KeyBatchNotPosted       = "error.batch_not_posted"
 )
 
-// ExchangeCurrencies - число валют обычных проводок обмена валют.
-const ExchangeCurrencies = 2
+// MaxBatchCurrencies - наибольшее число валют в проводках одной операции.
+const MaxBatchCurrencies = 2
 
 // ErrAmountOverflow - сумма вышла за пределы int64.
 var ErrAmountOverflow = errors.New("amount overflow")
@@ -58,8 +55,10 @@ type PostingLine struct {
 	Account AccountID
 	// FullCode - полный код счета.
 	FullCode string
-	// Trading - счет торговый (помечен валютой trading_currency_id).
+	// Trading - торговый счет валюты (вид trading, не виртуальный).
 	Trading bool
+	// Virtual - виртуальный счет (группа): в проводках не используется.
+	Virtual bool
 	// Currency - валюта счета.
 	Currency Currency
 	Amount   Amount
@@ -69,33 +68,20 @@ type PostingLine struct {
 	CounterpartyRequired bool
 }
 
-// TradingLine - служебная проводка по торговому счету валюты, добавляемая при проведении обмена.
-type TradingLine struct {
-	Currency CurrencyID
-	Amount   Amount
-}
-
 // PostingPlan - что нужно сделать при проведении сверх проверок.
 type PostingPlan struct {
 	// Rate - курс, следующий из операции, в нормализованном виде; nil - курс не выводится.
 	Rate *ExchangeRateInput
-	// ReplaceTrading - существующие проводки операции по торговым счетам удаляются (они служебные) и
-	// заменяются на TradingLines.
-	ReplaceTrading bool
-	// TradingLines - проводки по торговым счетам, которые добавляются в операцию (по валютам по возрастанию кода).
-	TradingLines []TradingLine
 }
 
 // PlanPosting проверяет сохраненные проводки операции типа op на дату dateTime и строит план проведения.
-// Сначала - структурные правила (дата, счет и сумма каждой строки, контрагент обычной строки с выбранным
-// счетом по действующему признаку счета, не меньше двух полных строк); при их
-// нарушении дальнейшие правила не проверяются. Затем - правила типа:
-//   - money_move: все проводки в одной валюте, торговых счетов нет (каждая такая проводка - нарушение),
-//     сумма проводок нулевая; курс не выводится.
-//   - currency_exchange: проводки по обычным (не торговым) счетам - ровно в двух валютах, их суммы
-//     ненулевые и разного знака, модули задают курс (FromAmount единиц первой по коду валюты = ToAmount
-//     единиц второй). Проводки по торговым счетам служебные: план удаляет их и добавляет проводки,
-//     обнуляющие сумму каждой из двух валют, поэтому баланс проверять не нужно.
+// Сначала - структурные правила (дата, счет и сумма каждой строки, виртуальный счет, контрагент строки с
+// выбранным счетом по действующему признаку счета, не меньше двух полных строк); при их нарушении дальнейшие
+// правила не проверяются. Затем - правила типа:
+//   - general: проводки не более чем в двух валютах (валюта проводки - валюта счета), сумма проводок в каждой
+//     валюте нулевая. Если валют две, курс пары выводится из проводок по обычным (не торговым) счетам: их суммы
+//     в обеих валютах ненулевые и разного знака, модули задают курс (FromAmount единиц первой по коду валюты =
+//     ToAmount единиц второй). Торговые счета вводит пользователь, система проводки не добавляет.
 //
 // Возвращает все найденные нарушения; переполнение сумм - ошибка ErrAmountOverflow. Тип без правил
 // (неизвестный) проверяется только структурно.
@@ -108,11 +94,8 @@ func PlanPosting(op OperationID, dateTime int64, lines []PostingLine) (PostingPl
 	if len(vs) > 0 {
 		return PostingPlan{}, vs, nil
 	}
-	switch op {
-	case MoneyMove:
-		return planMoneyMove(lines)
-	case CurrencyExchange:
-		return planExchange(dateTime, lines)
+	if op == General {
+		return planGeneral(dateTime, lines)
 	}
 	return PostingPlan{}, nil, nil
 }
@@ -141,59 +124,43 @@ func sumPostingLines(lines []PostingLine, withTrading bool) (currencySums, error
 	return res, nil
 }
 
-// planMoneyMove проверяет движение денег: без торговых счетов, в одной валюте, с нулевой суммой.
-func planMoneyMove(lines []PostingLine) (PostingPlan, []Violation, error) {
-	var vs []Violation
-	for _, l := range lines {
-		if l.Trading {
-			vs = append(vs, BatchTradingAccountForbidden(l.Index))
-		}
-	}
-	sums, err := sumPostingLines(lines, true)
+// planGeneral проверяет общую операцию: не больше двух валют, нулевая сумма в каждой валюте, для двух валют -
+// курс по проводкам обычных счетов (или нарушение знаков). Все нарушения собираются.
+func planGeneral(dateTime int64, lines []PostingLine) (PostingPlan, []Violation, error) {
+	all, err := sumPostingLines(lines, true)
 	if err != nil {
 		return PostingPlan{}, nil, err
 	}
-	cur := sortedCurrencies(sums.sums)
-	if len(cur) > 1 {
-		return PostingPlan{}, append(vs, BatchSingleCurrency(cur)), nil
+	var vs []Violation
+	cur := sortedCurrencies(all.sums)
+	if len(cur) > MaxBatchCurrencies {
+		vs = append(vs, BatchMaxCurrencies(cur))
 	}
 	for _, c := range cur {
-		if sums.sums[c] != 0 {
-			vs = append(vs, BatchUnbalanced(c, sums.sums[c], sums.denoms[c]))
+		if all.sums[c] != 0 {
+			vs = append(vs, BatchUnbalanced(c, all.sums[c], all.denoms[c]))
 		}
 	}
-	return PostingPlan{}, vs, nil
-}
-
-// planExchange разбирает обмен двух валют обычных проводок: курс (или нарушение знаков) и служебные
-// проводки по торговым счетам, обнуляющие сумму каждой валюты.
-func planExchange(dateTime int64, lines []PostingLine) (PostingPlan, []Violation, error) {
-	sums, err := sumPostingLines(lines, false)
+	if len(cur) != MaxBatchCurrencies {
+		return PostingPlan{}, vs, nil
+	}
+	plain, err := sumPostingLines(lines, false)
 	if err != nil {
 		return PostingPlan{}, nil, err
 	}
-	cur := sortedCurrencies(sums.sums)
-	if len(cur) != ExchangeCurrencies {
-		return PostingPlan{}, []Violation{BatchExchangeCurrencies(cur)}, nil
-	}
 	c1, c2 := cur[0], cur[1]
-	s1, s2 := sums.sums[c1], sums.sums[c2]
+	s1, s2 := plain.sums[c1], plain.sums[c2]
 	if s1 == 0 || s2 == 0 || (s1 > 0) == (s2 > 0) {
-		return PostingPlan{}, []Violation{BatchRateSign(c1, c2)}, nil
+		return PostingPlan{}, append(vs, BatchRateSign(c1, c2)), nil
 	}
 	rate, err := impliedRate(dateTime, c1, c2, s1, s2)
 	if err != nil {
 		return PostingPlan{}, nil, err
 	}
-	plan := PostingPlan{Rate: &rate, ReplaceTrading: true}
-	for _, c := range cur {
-		amount, nerr := NegateAmount(sums.sums[c])
-		if nerr != nil {
-			return PostingPlan{}, nil, nerr
-		}
-		plan.TradingLines = append(plan.TradingLines, TradingLine{Currency: c, Amount: amount})
+	if len(vs) > 0 {
+		return PostingPlan{}, vs, nil
 	}
-	return plan, nil, nil
+	return PostingPlan{Rate: &rate}, nil, nil
 }
 
 // impliedRate строит нормализованный курс по суммам разного знака: |s1| единиц c1 = |s2| единиц c2.
@@ -232,6 +199,9 @@ func postingLineViolations(lines []PostingLine) []Violation {
 			if l.Amount != 0 {
 				complete++
 			}
+			if l.Virtual {
+				vs = append(vs, BatchVirtualAccount(l.Index))
+			}
 			vs = append(vs, counterpartyViolations(l)...)
 		}
 	}
@@ -242,13 +212,11 @@ func postingLineViolations(lines []PostingLine) []Violation {
 	return vs
 }
 
-// counterpartyViolations проверяет контрагента обычной строки с выбранным счетом: признак счета "да" - контрагент
-// обязателен, "нет" (в том числе по умолчанию) - контрагента быть не должно. Строки торговых счетов служебные
-// и не проверяются.
+// counterpartyViolations проверяет контрагента строки с выбранным счетом: признак счета "да" - контрагент
+// обязателен, "нет" (в том числе по умолчанию) - контрагента быть не должно. Правило одинаково для всех счетов, в том
+// числе торговых.
 func counterpartyViolations(l PostingLine) []Violation {
 	switch {
-	case l.Trading:
-		return nil
 	case l.CounterpartyRequired && l.Counterparty == 0:
 		return []Violation{BatchCounterpartyRequired(l.Index)}
 	case !l.CounterpartyRequired && l.Counterparty != 0:
@@ -326,24 +294,11 @@ func currencyList(currencies []CurrencyID) string {
 	return strings.Join(ids, ", ")
 }
 
-// BatchSingleCurrency создает нарушение "движение денег допускает одну валюту".
-func BatchSingleCurrency(currencies []CurrencyID) Violation {
+// BatchMaxCurrencies создает нарушение "операция допускает не более двух валют".
+func BatchMaxCurrencies(currencies []CurrencyID) Violation {
 	list := currencyList(currencies)
-	return Violation{Field: FieldBatchLines, Key: KeyBatchSingleCurrency, Params: map[string]string{"currencies": list},
-		Message: fmt.Sprintf("money move must use a single currency, got %s", list)}
-}
-
-// BatchExchangeCurrencies создает нарушение "обмен валюты требует ровно две валюты".
-func BatchExchangeCurrencies(currencies []CurrencyID) Violation {
-	return Violation{Field: FieldBatchLines, Key: KeyBatchExchangeCurrencies,
-		Message: fmt.Sprintf("currency exchange must use exactly %d currencies, got %d (%s)", ExchangeCurrencies,
-			len(currencies), currencyList(currencies))}
-}
-
-// BatchTradingAccountForbidden создает нарушение "торговые счета в проводках вручную не используются".
-func BatchTradingAccountForbidden(index int) Violation {
-	return Violation{Field: LineAccountField(index), Key: KeyBatchTradingAccountForbidden,
-		Message: fmt.Sprintf("line %d uses a trading account", index)}
+	return Violation{Field: FieldBatchLines, Key: KeyBatchMaxCurrencies, Params: map[string]string{"currencies": list},
+		Message: fmt.Sprintf("batch must use at most %d currencies, got %d (%s)", MaxBatchCurrencies, len(currencies), list)}
 }
 
 // BatchUnbalanced создает нарушение "сумма проводок в валюте не равна нулю"; sum - в минимальных единицах.
@@ -354,24 +309,11 @@ func BatchUnbalanced(currency CurrencyID, sum Amount, denom Denom) Violation {
 		Message: fmt.Sprintf("batch is unbalanced in %s by %d minimal units", currency, sum)}
 }
 
-// BatchRateSign создает нарушение "суммы двух валют обмена должны быть ненулевыми и разного знака".
+// BatchRateSign создает нарушение "суммы проводок по обычным счетам в двух валютах должны быть ненулевыми и разного знака".
 func BatchRateSign(from, to CurrencyID) Violation {
 	return Violation{Field: FieldBatchLines, Key: KeyBatchRateSign,
 		Params:  map[string]string{"from": string(from), "to": string(to)},
-		Message: fmt.Sprintf("amounts in %s and %s must be non-zero and of opposite signs", from, to)}
-}
-
-// BatchRateConflict создает нарушение "на то же время для пары уже сохранен другой курс".
-func BatchRateConflict(existing, implied ExchangeRateInput) Violation {
-	return Violation{Field: FieldBatchLines, Key: KeyBatchRateConflict,
-		Params: map[string]string{"from": string(implied.From), "to": string(implied.To),
-			"date_time":            strconv.FormatInt(implied.DateTime, 10),
-			"existing_from_amount": strconv.FormatInt(int64(existing.FromAmount), 10),
-			"existing_to_amount":   strconv.FormatInt(int64(existing.ToAmount), 10),
-			"new_from_amount":      strconv.FormatInt(int64(implied.FromAmount), 10),
-			"new_to_amount":        strconv.FormatInt(int64(implied.ToAmount), 10)},
-		Message: fmt.Sprintf("exchange rate %s/%s at %d is %d/%d, the batch implies %d/%d", implied.From, implied.To,
-			implied.DateTime, existing.FromAmount, existing.ToAmount, implied.FromAmount, implied.ToAmount)}
+		Message: fmt.Sprintf("amounts of ordinary accounts in %s and %s must be non-zero and of opposite signs", from, to)}
 }
 
 // BatchAlreadyPosted создает нарушение "операция уже проведена".

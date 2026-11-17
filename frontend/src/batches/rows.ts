@@ -8,7 +8,6 @@ export interface BatchRow {
   key: string
   batchId: string
   dateTime: string
-  operation: string
   notes: string
   posted: boolean
   expandable: boolean
@@ -53,7 +52,7 @@ export function batchRows(batches: readonly Batch[], collapsed: ReadonlySet<stri
     const totals = currencyTotals(b.lines.flatMap((l) => (l.currency ? [{currency: l.currency, amount: l.amount}] : [])))
     const sum = (pick: 'debit' | 'credit'): string => totals.filter((t) => t[pick] !== '0').map((t) => formatBalance(t[pick], t.currency, fmt.decimalSeparator)).join('; ')
     rows.push({
-      kind: 'batch', key: batchKey(b.id), batchId: b.id, dateTime: fmt.dateTime(b.date_time), operation: b.operation?.label ?? '',
+      kind: 'batch', key: batchKey(b.id), batchId: b.id, dateTime: fmt.dateTime(b.date_time),
       notes: b.notes, posted: b.posted, expandable: b.lines.length > 0, collapsed: isCollapsed, debit: sum('debit'), credit: sum('credit'),
     })
     if (isCollapsed) continue

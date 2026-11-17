@@ -400,7 +400,7 @@ func TestExchangeRatesThroughShell(t *testing.T) {
 	if err := env.shell.DeleteExchangeRate(env.ctx, rate.ID); !errors.Is(err, database.ErrRateNotFound) {
 		t.Errorf("delete again: err = %v", err)
 	}
-	if list, err := env.shell.ListCurrencies(env.ctx); err != nil || len(list) < 100 {
+	if list, err := env.shell.ListCurrencies(env.ctx); err != nil || len(list) == 0 {
 		t.Errorf("currencies: %d, err = %v", len(list), err)
 	}
 }
@@ -432,8 +432,11 @@ func TestCurrenciesThroughShell(t *testing.T) {
 		t.Errorf("delete: violations = %+v, err = %v", vs, err)
 	}
 	rows, err := env.shell.ListCurrencyRows(env.ctx)
-	if err != nil || len(rows) < 100 {
+	if err != nil || len(rows) == 0 {
 		t.Errorf("rows: %d, err = %v", len(rows), err)
+	}
+	if list, err := env.shell.ListStandardCurrencies(env.ctx); err != nil || len(list) < 100 {
+		t.Errorf("standard currencies: %d, err = %v", len(list), err)
 	}
 }
 
@@ -488,7 +491,7 @@ func TestBatchesThroughShell(t *testing.T) {
 	}
 	env.createDB("Batches")
 	ops, err := env.shell.ListOperations(env.ctx)
-	if err != nil || len(ops) != 2 || ops[0].ID != ledger.MoneyMove || ops[1].ID != ledger.CurrencyExchange {
+	if err != nil || len(ops) != 1 || ops[0].ID != ledger.General {
 		t.Fatalf("operations = %+v, err = %v", ops, err)
 	}
 	seeded, err := env.shell.ListBatches(env.ctx, ledger.BatchFilter{})
