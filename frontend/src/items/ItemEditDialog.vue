@@ -43,7 +43,7 @@ async function onSubmit() {
               submit-on-ctrl-enter @close="emit('close')" @submit="onSubmit">
     <form :id="formId" class="item-form" novalidate @submit.prevent="onSubmit">
       <FormField v-slot="f" :label="tr('items.field.group')" :error="errors.group">
-        <PickerSelect :id="f.id" v-model="group" :options="groupChoices" browsable :invalid="f.invalid" :described-by="f.describedBy" data-test="group" @browse="browseGroup"/>
+        <PickerSelect :id="f.id" v-model="group" state-key="item_group" :options="groupChoices" browsable :invalid="f.invalid" :described-by="f.describedBy" data-test="group" @browse="browseGroup"/>
       </FormField>
       <FormField v-slot="f" :label="tr('items.field.sku')" :error="errors.sku">
         <input :id="f.id" v-model="sku" type="text" autocomplete="off" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy">
@@ -57,7 +57,7 @@ async function onSubmit() {
         </select>
       </FormField>
       <FormField v-slot="f" :label="tr('items.field.unit')" :error="errors.unit">
-        <PickerSelect :id="f.id" v-model="unit" :options="unitOptions" browsable :invalid="f.invalid" :described-by="f.describedBy" data-test="unit" @browse="browseUnit"/>
+        <PickerSelect :id="f.id" v-model="unit" state-key="unit" :options="unitOptions" browsable :invalid="f.invalid" :described-by="f.describedBy" data-test="unit" @browse="browseUnit"/>
       </FormField>
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
     </form>

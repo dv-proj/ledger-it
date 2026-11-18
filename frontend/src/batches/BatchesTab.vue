@@ -160,7 +160,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       </label>
       <label class="counterparty">
         <span>{{ t('batches.filter.counterparty') }}</span>
-        <PickerSelect v-model="filter.counterparty" :options="counterpartyFilterOptions" :empty-label="t('batches.filter.counterparty_any')" browsable :invalid="counterpartyInvalid"
+        <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="counterpartyFilterOptions" :empty-label="t('batches.filter.counterparty_any')" browsable :invalid="counterpartyInvalid"
                       data-test="counterparty-filter" @browse="browseCounterparty"/>
       </label>
       <label class="posted">

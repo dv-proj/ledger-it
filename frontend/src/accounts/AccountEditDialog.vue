@@ -55,7 +55,7 @@ onMounted(() => void Promise.all([form.loadCurrencies(), form.loadCounterparties
               submit-on-ctrl-enter @close="emit('close')" @submit="onSubmit">
     <form :id="formId" class="account-form" novalidate @submit.prevent="onSubmit">
       <FormField v-slot="f" :label="tr('accounts.field.parent')" :error="errors.parent" :hint="tradingHint">
-        <PickerSelect v-if="!tradingLocked" :id="f.id" v-model="parent" :options="parentOptions" :invalid="f.invalid" :described-by="f.describedBy"/>
+        <PickerSelect v-if="!tradingLocked" :id="f.id" v-model="parent" state-key="account" :options="parentOptions" :invalid="f.invalid" :described-by="f.describedBy"/>
         <input v-else :id="f.id" :value="parent" type="text" disabled :aria-describedby="f.describedBy">
       </FormField>
       <FormField v-slot="f" :label="tr('accounts.field.code')" :error="errors.code" :hint="tradingHint">
@@ -66,7 +66,7 @@ onMounted(() => void Promise.all([form.loadCurrencies(), form.loadCounterparties
         <input :id="f.id" v-model="name" type="text" autocomplete="off" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy">
       </FormField>
       <FormField v-slot="f" :label="tr('accounts.field.currency')" :error="errors.currency" :hint="currencyHint">
-        <PickerSelect v-if="!currencyLocked" :id="f.id" v-model="currency" :options="currencyOptions" browsable :invalid="f.invalid" :described-by="f.describedBy"
+        <PickerSelect v-if="!currencyLocked" :id="f.id" v-model="currency" state-key="currency" :options="currencyOptions" browsable :invalid="f.invalid" :described-by="f.describedBy"
                       data-test="currency" @browse="browseCurrency"/>
         <input v-else :id="f.id" :value="currency" type="text" disabled :aria-describedby="f.describedBy">
       </FormField>
@@ -82,7 +82,7 @@ onMounted(() => void Promise.all([form.loadCurrencies(), form.loadCounterparties
         </select>
       </FormField>
       <FormField v-slot="f" :label="tr('accounts.field.default_counterparty')" :error="errors.defaultCounterparty" :hint="defaultCounterpartyHint">
-        <PickerSelect :id="f.id" v-model="defaultCounterpartyField" :options="defaultCounterpartyChoices" :empty-label="tr('picker.not_set')" browsable data-test="default-counterparty"
+        <PickerSelect :id="f.id" v-model="defaultCounterpartyField" state-key="counterparty" :options="defaultCounterpartyChoices" :empty-label="tr('picker.not_set')" browsable data-test="default-counterparty"
                       :invalid="f.invalid" :described-by="f.describedBy" @browse="browseCounterparty"/>
       </FormField>
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>

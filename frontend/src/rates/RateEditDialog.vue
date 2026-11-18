@@ -44,14 +44,14 @@ async function onSubmit() {
         <DateTimeInput v-model:date="date" v-model:time="time" :id="f.id" :invalid="f.invalid" :described-by="f.describedBy" :aria-label="tr('rates.field.date_time')"/>
       </FormField>
       <FormField v-slot="f" :label="tr('rates.field.from_currency')" :error="errors.fromCurrency">
-        <PickerSelect :id="f.id" v-model="fromCurrency" :options="currencyOptions" browsable :invalid="f.invalid" :described-by="f.describedBy" data-test="from-currency" @browse="browseFrom"/>
+        <PickerSelect :id="f.id" v-model="fromCurrency" state-key="currency" :options="currencyOptions" browsable :invalid="f.invalid" :described-by="f.describedBy" data-test="from-currency" @browse="browseFrom"/>
       </FormField>
       <FormField v-slot="f" :label="tr('rates.field.from_amount')" :error="errors.fromAmount">
         <AmountInput :id="f.id" v-model="fromAmount" :digits="fromDigits" :separator="shell.decimalSeparator.value"
                      :invalid="f.invalid" :aria-describedby="f.describedBy"/>
       </FormField>
       <FormField v-slot="f" :label="tr('rates.field.to_currency')" :error="errors.toCurrency">
-        <PickerSelect :id="f.id" v-model="toCurrency" :options="currencyOptions" browsable :invalid="f.invalid" :described-by="f.describedBy" data-test="to-currency" @browse="browseTo"/>
+        <PickerSelect :id="f.id" v-model="toCurrency" state-key="currency" :options="currencyOptions" browsable :invalid="f.invalid" :described-by="f.describedBy" data-test="to-currency" @browse="browseTo"/>
       </FormField>
       <FormField v-slot="f" :label="tr('rates.field.to_amount')" :error="errors.toAmount">
         <AmountInput :id="f.id" v-model="toAmount" :digits="toDigits" :separator="shell.decimalSeparator.value"

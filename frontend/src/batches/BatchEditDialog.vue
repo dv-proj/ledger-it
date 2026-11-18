@@ -157,7 +157,7 @@ function onKeydown(e: KeyboardEvent): void {
             </template>
             <template v-else>
               <td>
-                <PickerSelect :model-value="line.account" :options="form.accountChoices.value" :empty-label="t('picker.not_set')" addable
+                <PickerSelect :model-value="line.account" state-key="account" :options="form.accountChoices.value" :empty-label="t('picker.not_set')" addable
                               :invalid="!!form.rowError(line, 'account')" :aria-label="t('batches.grid.account')" :title="form.rowError(line, 'account') || undefined" data-test="account"
                               @update:model-value="form.setAccount(line, $event)" @add="accountEditor = {line}"/>
                 <p v-if="form.rowError(line, 'account')" class="cell-error" role="alert">{{ form.rowError(line, 'account') }}</p>
@@ -175,20 +175,20 @@ function onKeydown(e: KeyboardEvent): void {
                              :aria-label="t('batches.grid.credit')" @update:model-value="form.setCredit(line, $event)"/>
               </td>
               <td>
-                <PickerSelect :model-value="line.counterparty" :options="form.counterpartyChoices.value" :empty-label="t('picker.not_set')" browsable
+                <PickerSelect :model-value="line.counterparty" state-key="counterparty" :options="form.counterpartyChoices.value" :empty-label="t('picker.not_set')" browsable
                               :placeholder="form.counterpartyHint(line)" :invalid="!!form.rowError(line, 'counterparty')"
                               :aria-label="t('batches.grid.counterparty')" :title="form.rowError(line, 'counterparty') || form.counterpartyHint(line) || undefined" data-test="counterparty"
                               @update:model-value="form.setCounterparty(line, $event)" @browse="browseCounterparty(line)"/>
                 <p v-if="form.rowError(line, 'counterparty')" class="cell-error" role="alert">{{ form.rowError(line, 'counterparty') }}</p>
               </td>
               <td>
-                <PickerSelect :model-value="line.location" :options="form.locationChoices.value" :empty-label="t('picker.not_set')" browsable
+                <PickerSelect :model-value="line.location" state-key="location" :options="form.locationChoices.value" :empty-label="t('picker.not_set')" browsable
                               :invalid="!!form.rowError(line, 'location')" :aria-label="t('batches.grid.location')" :title="form.rowError(line, 'location') || undefined" data-test="location"
                               @update:model-value="form.setLocation(line, $event)" @browse="browseLocation(line)"/>
                 <p v-if="form.rowError(line, 'location')" class="cell-error" role="alert">{{ form.rowError(line, 'location') }}</p>
               </td>
               <td>
-                <PickerSelect :model-value="line.item" :options="form.itemChoiceList.value" :empty-label="t('picker.not_set')" browsable
+                <PickerSelect :model-value="line.item" state-key="item" :options="form.itemChoiceList.value" :empty-label="t('picker.not_set')" browsable
                               :invalid="!!form.rowError(line, 'item')" :aria-label="t('batches.grid.item')" :title="form.rowError(line, 'item') || undefined" data-test="item"
                               @update:model-value="form.setItem(line, $event)" @browse="browseItem(line)"/>
                 <p v-if="form.rowError(line, 'item')" class="cell-error" role="alert">{{ form.rowError(line, 'item') }}</p>

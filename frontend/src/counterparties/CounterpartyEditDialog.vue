@@ -48,7 +48,7 @@ async function onSubmit() {
               submit-on-ctrl-enter @close="emit('close')" @submit="onSubmit">
     <form :id="formId" class="counterparty-form" novalidate @submit.prevent="onSubmit">
       <FormField v-slot="f" :label="tr('counterparties.field.parent')" :error="errors.parent">
-        <PickerSelect :id="f.id" v-model="parent" :options="parentOptions" browsable :invalid="f.invalid" :described-by="f.describedBy" data-test="parent" @browse="browseParent"/>
+        <PickerSelect :id="f.id" v-model="parent" state-key="counterparty" :options="parentOptions" browsable :invalid="f.invalid" :described-by="f.describedBy" data-test="parent" @browse="browseParent"/>
       </FormField>
       <FormField v-slot="f" :label="tr('counterparties.field.code')" :error="errors.code">
         <input :id="f.id" :value="code" type="text" autocomplete="off" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy" @input="onCodeInput">

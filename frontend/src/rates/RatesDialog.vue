@@ -112,7 +112,7 @@ function onTableKeydown(e: KeyboardEvent): void {
         </label>
         <label>
           <span>{{ t('rates.filter.currency') }}</span>
-          <PickerSelect v-model="filter.currency" :options="currencyOptions" :empty-label="t('rates.filter.currency_any')" browsable data-test="currency-filter" @browse="browseCurrency"/>
+          <PickerSelect v-model="filter.currency" state-key="currency" :options="currencyOptions" :empty-label="t('rates.filter.currency_any')" browsable data-test="currency-filter" @browse="browseCurrency"/>
         </label>
       </div>
       <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>

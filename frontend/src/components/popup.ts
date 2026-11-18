@@ -52,5 +52,5 @@ export function usePopup(anchor: Ref<HTMLElement | null>, popup: Ref<HTMLElement
   }
 
   onBeforeUnmount(hide)
-  return {open, style, show, hide, toggle: () => (open.value ? hide() : show())}
+  return {open, style, show, hide, place, toggle: () => (open.value ? hide() : show())}
 }
