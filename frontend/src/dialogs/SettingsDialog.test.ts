@@ -33,7 +33,7 @@ describe('SettingsDialog', () => {
     await useShell().refreshSettings()
     const wrapper = mount(SettingsDialog, {attachTo: document.body})
     await flushPromises()
-    expect(wrapper.find('header').text()).toBe('Database parameters')
+    expect(wrapper.find('.dialog-title-text').text()).toBe('Database parameters')
     const text = wrapper.find('input[readonly]')
     expect((text.element as HTMLInputElement).value).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/)
     const combos = wrapper.findAll('input[role="combobox"]').map((i) => (i.element as HTMLInputElement).value)

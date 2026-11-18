@@ -34,10 +34,12 @@ describe('BaseDialog', () => {
     w.unmount()
   })
 
-  it('closes on Escape and on an overlay click', async () => {
+  it('closes on Escape and on the title close button, not on an overlay click', async () => {
     const w = await mountDialog({resizable: true})
     await w.find('.overlay').trigger('keydown', {key: 'Escape'})
     await w.find('.overlay').trigger('mousedown')
+    expect(w.emitted('close')).toHaveLength(1)
+    await w.find('.dialog-x').trigger('click')
     expect(w.emitted('close')).toHaveLength(2)
     w.unmount()
   })

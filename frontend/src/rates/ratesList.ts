@@ -153,6 +153,6 @@ export function useRatesList() {
 
   return {
     filter, rates, rows, currencies, selectedId, selected, loading,
-    dateFromInvalid, dateToInvalid, init, reload, select, move, removeSelected,
+    dateFromInvalid, dateToInvalid, init, reload, loadCurrencies, select, move, removeSelected,
   }
 }

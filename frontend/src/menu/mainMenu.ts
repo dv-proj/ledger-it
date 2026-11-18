@@ -51,9 +51,18 @@ export function useMainMenu() {
     {
       id: 'references',
       label: t('menu.references'),
-      children: [fromCommand(cmd['currencies.open']), fromCommand(cmd['counterparties.open']), fromCommand(cmd['rates.open'])],
+      children: [
+        fromCommand(cmd['currencies.open']),
+        fromCommand(cmd['counterparties.open']),
+        fromCommand(cmd['rates.open']),
+        {id: 'sep.references', separator: true},
+        fromCommand(cmd['items.open']),
+        fromCommand(cmd['units.open']),
+        fromCommand(cmd['locations.open']),
+      ],
     },
     {id: 'operations', label: t('menu.operations'), children: [fromCommand(cmd['batches.open'])]},
+    {id: 'reports', label: t('menu.reports'), children: [fromCommand(cmd['itemStocks.open'])]},
     fromCommand(cmd['app.about']),
   ])
 }

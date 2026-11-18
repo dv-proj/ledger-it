@@ -12,8 +12,10 @@ import (
 // postingHandler - действие операции одного типа на данные БД при проведении и его отмена при снятии.
 // lines - проводки операции, проверенные PlanPosting.
 type postingHandler interface {
-	post(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) error
-	unpost(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) error
+	// Нарушения, возникшие при применении (например, недопустимый остаток), возвращаются вместо ошибки;
+	// транзакцию при них откатывает вызывающий.
+	post(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) ([]ledger.Violation, error)
+	unpost(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) ([]ledger.Violation, error)
 }
 
 // postingHandlers - обработчики проведения по типам операций; тип без обработчика провести нельзя.
@@ -22,15 +24,23 @@ var postingHandlers = map[ledger.OperationID]postingHandler{
 }
 
 // balanceHandler - общая операция: остаток счета каждой проводки (в том числе по торговому счету) меняется
-// на ее сумму.
+// на ее сумму, а остаток номенклатуры в месте хранения - на количество и сумму проводок-ТМЦ (applyLineStocks).
 type balanceHandler struct{}
 
-func (balanceHandler) post(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) error {
-	return applyLineBalances(ctx, tx, lines, false)
+func (balanceHandler) post(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) ([]ledger.Violation, error) {
+	return applyLine(ctx, tx, lines, false)
 }
 
-func (balanceHandler) unpost(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) error {
-	return applyLineBalances(ctx, tx, lines, true)
+func (balanceHandler) unpost(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) ([]ledger.Violation, error) {
+	return applyLine(ctx, tx, lines, true)
+}
+
+// applyLine применяет проводки к остаткам счетов и номенклатуры (при revert - отменяет).
+func applyLine(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine, revert bool) ([]ledger.Violation, error) {
+	if err := applyLineBalances(ctx, tx, lines, revert); err != nil {
+		return nil, err
+	}
+	return applyLineStocks(ctx, tx, lines, revert)
 }
 
 // applyLineBalances прибавляет суммы проводок к остаткам их счетов (при revert - вычитает), одной правкой
@@ -84,10 +94,11 @@ func readBatchHeader(ctx context.Context, q queryer, id ledger.BatchID) (batchHe
 func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]ledger.PostingLine, error) {
 	rows, err := q.QueryContext(ctx, `SELECT t.ledger_account_id, t.amount, a.full_code,
 	        `+isTradingAccount+`, a.is_virtual, c.id, c.symbol, c.name, c.denom, t.counterparty_id,
-	        `+effectiveCounterpartyRequired+`
+	        `+effectiveCounterpartyRequired+`, t.item_id, i.item_type_id, t.location_id, t.qty
 	FROM ledger_trans t
 	LEFT JOIN ledger_accounts a ON a.id = t.ledger_account_id
 	LEFT JOIN currency c ON c.id = a.currency_id
+	LEFT JOIN item i ON i.id = t.item_id
 	WHERE t.ledger_batch_id = ?
 	ORDER BY t.id`, int64(id))
 	if err != nil {
@@ -99,17 +110,21 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 		var (
 			l                                ledger.PostingLine
 			account, denom, counterparty     sql.NullInt64
+			item, location                   sql.NullInt64
 			fullCode, curID, symbol, curName sql.NullString
+			itemType                         sql.NullString
 			trading, virtual                 sql.NullBool
 		)
 		if err = rows.Scan(&account, &l.Amount, &fullCode, &trading, &virtual, &curID, &symbol, &curName,
-			&denom, &counterparty, &l.CounterpartyRequired); err != nil {
+			&denom, &counterparty, &l.CounterpartyRequired, &item, &itemType, &location, &l.Qty); err != nil {
 			return nil, fmt.Errorf("scan batch line: %w", err)
 		}
 		l.Index = len(res)
 		l.Account, l.FullCode = ledger.AccountID(account.Int64), fullCode.String
 		l.Trading, l.Virtual = trading.Bool, virtual.Bool
 		l.Counterparty = ledger.CounterpartyID(counterparty.Int64)
+		l.Item, l.ItemType = ledger.ItemID(item.Int64), ledger.ItemTypeID(itemType.String)
+		l.Location = ledger.LocationID(location.Int64)
 		l.Currency = ledger.Currency{ID: ledger.CurrencyID(curID.String), Symbol: symbol.String, Name: curName.String,
 			Denom: ledger.Denom(denom.Int64)}
 		res = append(res, l)
@@ -123,7 +138,7 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 // PostBatch проводит сохраненную операцию в одной транзакции: проверяет проводки по правилам ее типа
 // (ledger.PlanPosting; в том числе контрагента по действующему признаку счета и виртуальные счета),
 // сохраняет следующий из операции курс (для двух валют: запись в exchange_rates на момент операции, существующий
-// курс на тот же момент и пару перезаписывается), применяет действие операции (остатки счетов) и помечает
+// курс на тот же момент и пару перезаписывается), применяет действие операции (остатки счетов и номенклатуры) и помечает
 // операцию проведенной. Проводки система не добавляет и не меняет. При любом нарушении возвращает все
 // найденные нарушения и ничего не меняет. Неизвестный id - ErrBatchNotFound.
 func (s *Service) PostBatch(ctx context.Context, id ledger.BatchID) (batch ledger.Batch, vs []ledger.Violation, err error) {
@@ -168,8 +183,8 @@ func (s *Service) PostBatch(ctx context.Context, id ledger.BatchID) (batch ledge
 			return ledger.Batch{}, nil, err
 		}
 	}
-	if err = handler.post(ctx, tx, lines); err != nil {
-		return ledger.Batch{}, nil, err
+	if vs, err = handler.post(ctx, tx, lines); err != nil || len(vs) > 0 {
+		return ledger.Batch{}, vs, err
 	}
 	return finishPosting(ctx, tx, id, true)
 }
@@ -194,7 +209,7 @@ func finishPosting(ctx context.Context, tx *sql.Tx, id ledger.BatchID, posted bo
 }
 
 // UnpostBatch снимает проведение в одной транзакции: отменяет действие операции (остатки
-// счетов) и снимает признак. Проводки и курс остаются (прежний перезаписанный курс не восстанавливается).
+// счетов и номенклатуры) и снимает признак. Проводки и курс остаются (прежний перезаписанный курс не восстанавливается).
 // Непроведенная операция - нарушение, неизвестный id - ErrBatchNotFound.
 func (s *Service) UnpostBatch(ctx context.Context, id ledger.BatchID) (batch ledger.Batch, vs []ledger.Violation, err error) {
 	db := s.DB()
@@ -225,8 +240,8 @@ func (s *Service) UnpostBatch(ctx context.Context, id ledger.BatchID) (batch led
 	if err != nil {
 		return ledger.Batch{}, nil, err
 	}
-	if err = handler.unpost(ctx, tx, lines); err != nil {
-		return ledger.Batch{}, nil, err
+	if vs, err = handler.unpost(ctx, tx, lines); err != nil || len(vs) > 0 {
+		return ledger.Batch{}, vs, err
 	}
 	return finishPosting(ctx, tx, id, false)
 }

@@ -5,11 +5,14 @@ import CreateDatabaseDialog from './CreateDatabaseDialog.vue'
 import MessageDialog from './MessageDialog.vue'
 import CounterpartiesDialog from '@/counterparties/CounterpartiesDialog.vue'
 import CurrenciesDialog from '@/currencies/CurrenciesDialog.vue'
+import ItemsDialog from '@/items/ItemsDialog.vue'
+import LocationsDialog from '@/locations/LocationsDialog.vue'
 import RatesDialog from '@/rates/RatesDialog.vue'
+import UnitsDialog from '@/units/UnitsDialog.vue'
 import SettingsDialog from './SettingsDialog.vue'
 import {useDialogs} from './store'
 
-const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, currenciesOpen, counterpartiesOpen, closeMessage, answerConfirm, closeAbout, closeCreateDatabase, closeSettings, closeRates, closeCurrencies, closeCounterparties} = useDialogs()
+const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, currenciesOpen, counterpartiesOpen, locationsOpen, unitsOpen, itemsOpen, pickers, finishPick, closeMessage, answerConfirm, closeAbout, closeCreateDatabase, closeSettings, closeRates, closeCurrencies, closeCounterparties, closeLocations, closeUnits, closeItems} = useDialogs()
 </script>
 
 <template>
@@ -19,6 +22,18 @@ const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, curre
   <RatesDialog v-if="ratesOpen" @close="closeRates"/>
   <CurrenciesDialog v-if="currenciesOpen" @close="closeCurrencies"/>
   <CounterpartiesDialog v-if="counterpartiesOpen" @close="closeCounterparties"/>
+  <LocationsDialog v-if="locationsOpen" @close="closeLocations"/>
+  <UnitsDialog v-if="unitsOpen" @close="closeUnits"/>
+  <ItemsDialog v-if="itemsOpen" @close="closeItems"/>
+  <!-- Окна справочников в режиме выбора: отдельный слой после остальных окон, чтобы показываться поверх вызвавшего их диалога -->
+  <template v-for="p in pickers" :key="p.key">
+    <UnitsDialog v-if="p.kind === 'units'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
+    <CurrenciesDialog v-else-if="p.kind === 'currencies'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
+    <CounterpartiesDialog v-else-if="p.kind === 'counterparties'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
+    <ItemsDialog v-else-if="p.kind === 'itemGroups'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
+    <ItemsDialog v-else-if="p.kind === 'items'" pick-mode pick-target="item" @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
+    <LocationsDialog v-else-if="p.kind === 'locations'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
+  </template>
   <ConfirmDialog v-if="confirm" :title="confirm.title" :text="confirm.text" :confirm-label="confirm.confirmLabel" @answer="answerConfirm"/>
   <MessageDialog v-if="message" :title="message.title" :text="message.text" @close="closeMessage"/>
 </template>

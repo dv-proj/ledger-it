@@ -2,6 +2,7 @@ import {computed, type Ref} from 'vue'
 import {openBatchesTab} from '@/batches/openTab'
 import type {IconName} from '@/components/icons'
 import {useDialogs} from '@/dialogs/store'
+import {openItemStocksTab} from '@/reports/openTab'
 import type {MessageKey} from '@/i18n'
 import {useShell} from '@/shell/store'
 
@@ -14,6 +15,10 @@ export type CommandId =
   | 'rates.open'
   | 'currencies.open'
   | 'counterparties.open'
+  | 'items.open'
+  | 'units.open'
+  | 'locations.open'
+  | 'itemStocks.open'
   | 'batches.open'
   | 'app.exit'
   | 'app.about'
@@ -40,6 +45,10 @@ const commands: Record<CommandId, Command> = {
   'rates.open': {id: 'rates.open', labelKey: 'menu.references.rates', enabled: shell.hasDatabase, run: dialogs.openRates},
   'currencies.open': {id: 'currencies.open', labelKey: 'menu.references.currencies', enabled: shell.hasDatabase, run: dialogs.openCurrencies},
   'counterparties.open': {id: 'counterparties.open', labelKey: 'menu.references.counterparties', enabled: shell.hasDatabase, run: dialogs.openCounterparties},
+  'items.open': {id: 'items.open', labelKey: 'menu.references.items', enabled: shell.hasDatabase, run: dialogs.openItems},
+  'units.open': {id: 'units.open', labelKey: 'menu.references.units', enabled: shell.hasDatabase, run: dialogs.openUnits},
+  'locations.open': {id: 'locations.open', labelKey: 'menu.references.locations', enabled: shell.hasDatabase, run: dialogs.openLocations},
+  'itemStocks.open': {id: 'itemStocks.open', labelKey: 'menu.reports.item_stocks', enabled: shell.hasDatabase, run: openItemStocksTab},
   'batches.open': {id: 'batches.open', labelKey: 'menu.operations.batches', enabled: shell.hasDatabase, run: openBatchesTab},
   'app.exit': {id: 'app.exit', labelKey: 'menu.file.exit', enabled: always, run: shell.exit},
   'app.about': {id: 'app.about', labelKey: 'menu.about', enabled: always, run: dialogs.openAbout},

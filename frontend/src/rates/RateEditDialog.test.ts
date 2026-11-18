@@ -1,7 +1,8 @@
 import {flushPromises, mount} from '@vue/test-utils'
-import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Currency, ExchangeRate} from '@/api/gen/ledger'
 import {exchangeRateService} from '@/api/rpc'
+import {choose, openPicker, pickerLabel, pickerValues, pressBrowse} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {toStamp} from '@/format/datetime'
 import {setLanguage} from '@/i18n'
@@ -39,8 +40,9 @@ describe('RateEditDialog', () => {
 
   const fields = (w: ReturnType<typeof mountDialog>) => {
     const inputs = w.findAll('input')
-    // дата, время, из валюты, сумма из, в валюту, сумма в
-    return {date: inputs[0]!, time: inputs[1]!, from: inputs[2]!, fromAmount: inputs[3]!, to: inputs[4]!, toAmount: inputs[5]!}
+    const pickers = w.findAll('button.picker-field')
+    // дата, время, сумма из, сумма в - поля ввода; из валюты и в валюту - выбор
+    return {date: inputs[0]!, time: inputs[1]!, from: pickers[0]!, fromAmount: inputs[2]!, to: pickers[1]!, toAmount: inputs[3]!}
   }
 
   it('creates a rate sending whole-unit input as minimal units and the local moment as a UTC stamp', async () => {
@@ -48,9 +50,9 @@ describe('RateEditDialog', () => {
     const f = fields(w)
     await f.date.setValue('05.11.2026')
     await f.time.setValue('07:08')
-    await f.from.setValue('jpy')
+    await choose(f.from, 'JPY')
     await f.fromAmount.setValue('100')
-    await f.to.setValue('USD')
+    await choose(f.to, 'USD')
     await f.toAmount.setValue('0,65')
     expect(w.find('output').text()).toBe('1 USD = 153,846154 JPY')
     await w.find('form').trigger('submit')
@@ -65,10 +67,10 @@ describe('RateEditDialog', () => {
   it('restricts amount input by the currency denom', async () => {
     const w = mountDialog()
     const f = fields(w)
-    await f.from.setValue('USD')
+    await choose(f.from, 'USD')
     await f.fromAmount.setValue('1.239x')
     expect((f.fromAmount.element as HTMLInputElement).value).toBe('1,23')
-    await f.from.setValue('JPY')
+    await choose(f.from, 'JPY')
     await flushPromises()
     expect((f.fromAmount.element as HTMLInputElement).value).toBe('123')
     w.unmount()
@@ -104,8 +106,11 @@ describe('RateEditDialog', () => {
   it('prefills an existing rate in DB formats and updates it by id', async () => {
     const w = mountDialog(saved)
     const f = fields(w)
-    expect(w.find('header').text()).toBe('Edit exchange rate')
-    expect([f.from, f.fromAmount, f.to, f.toAmount].map((i) => (i.element as HTMLInputElement).value)).toEqual(['JPY', '100', 'USD', '0,65'])
+    expect(w.find('.dialog-title-text').text()).toBe('Edit exchange rate')
+    expect([pickerLabel(f.from), (f.fromAmount.element as HTMLInputElement).value, pickerLabel(f.to), (f.toAmount.element as HTMLInputElement).value]).toEqual(['JPY', '100', 'USD', '0,65'])
+    await openPicker(f.from)
+    expect(pickerValues()).toEqual(['USD', 'JPY'])
+    await f.from.trigger('keydown', {key: 'Escape'})
     await w.find('form').trigger('submit')
     await flushPromises()
     expect(exchangeRateService.updateExchangeRate).toHaveBeenCalledWith({
@@ -142,5 +147,33 @@ describe('RateEditDialog', () => {
     await flushPromises()
     expect(exchangeRateService.createExchangeRate).toHaveBeenCalledWith(expect.objectContaining({date_time: '0'}))
     w.unmount()
+  })
+
+  describe('"..." buttons open the currency window in pick mode', () => {
+    const dialogs = useDialogs()
+    afterEach(() => dialogs.pickers.value.slice().forEach((p) => dialogs.finishPick(p.key, null)))
+
+    it('picks a currency for the target field, reloads the list and selects it', async () => {
+      const reload = vi.fn().mockResolvedValue(undefined)
+      const w = mount(RateEditDialog, {props: {currencies, reloadCurrencies: reload}, attachTo: document.body})
+      await flushPromises()
+      await pressBrowse(fields(w).to)
+      expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['currencies'])
+      dialogs.finishPick(dialogs.pickers.value[0]!.key, 'JPY')
+      await flushPromises()
+      expect(reload).toHaveBeenCalledTimes(1)
+      expect(pickerLabel(fields(w).to)).toBe('JPY')
+      expect(pickerLabel(fields(w).from)).toBe('')
+      w.unmount()
+    })
+
+    it('keeps the value when the window is closed without a choice', async () => {
+      const w = mountDialog(saved)
+      await pressBrowse(fields(w).from)
+      dialogs.finishPick(dialogs.pickers.value[0]!.key, null)
+      await flushPromises()
+      expect(pickerLabel(fields(w).from)).toBe('JPY')
+      w.unmount()
+    })
   })
 })

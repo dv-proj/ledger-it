@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {nextTick, onMounted, ref, watch} from 'vue'
 import type {CurrencyRow} from '@/api/gen/ledger'
+import {usePick} from '@/catalog/usePick'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
@@ -8,7 +9,9 @@ import {useColumnWidths} from '@/table/useColumnWidths'
 import CurrencyEditDialog from './CurrencyEditDialog.vue'
 import {useCurrencyList} from './currencyList'
 
-const emit = defineEmits<{ close: [] }>()
+// pickMode - окно открыто для выбора записи (см. catalog/usePick.ts); выбранный id уходит в pick
+const props = defineProps<{ pickMode?: boolean }>()
+const emit = defineEmits<{ close: []; pick: [id: string] }>()
 
 const {t} = useI18n()
 const dialogs = useDialogs()
@@ -49,6 +52,7 @@ const openNew = (): void => {
 const openEdit = (): void => {
   if (selectedRow.value) editor.value = {row: selectedRow.value}
 }
+const {picking, chooseSelected, activate} = usePick(() => props.pickMode, () => selectedId.value, (id) => emit('pick', id), openEdit)
 
 async function onSaved(id: string): Promise<void> {
   editor.value = null
@@ -81,7 +85,7 @@ function onTableKeydown(e: KeyboardEvent): void {
     list.move(e.key === 'ArrowDown' ? 1 : -1)
   } else if (e.key === 'Enter') {
     e.preventDefault()
-    openEdit()
+    activate()
   }
 }
 </script>
@@ -106,7 +110,7 @@ function onTableKeydown(e: KeyboardEvent): void {
           </thead>
           <tbody>
           <tr v-for="row in rows" :key="row.id" :class="{ selected: row.id === selectedId }" :aria-selected="row.id === selectedId"
-              @click="list.select(row.id)" @dblclick="list.select(row.id); openEdit()">
+              @click="list.select(row.id)" @dblclick="list.select(row.id); activate()">
             <td>{{ row.id }}</td>
             <td>{{ row.symbol }}</td>
             <td>{{ row.name }}</td>
@@ -124,7 +128,8 @@ function onTableKeydown(e: KeyboardEvent): void {
       <button type="button" class="btn" :title="`${t('currencies.button.new')} (Insert)`" @click="openNew">{{ t('currencies.button.new') }} (Insert)</button>
       <button type="button" class="btn" :title="`${t('currencies.button.edit')} (F2)`" :disabled="!selected" @click="openEdit">{{ t('currencies.button.edit') }} (F2)</button>
       <button type="button" class="btn" :title="`${t('currencies.button.delete')} (Del)`" :disabled="!selected" @click="removeSelected">{{ t('currencies.button.delete') }} (Del)</button>
-      <button type="button" class="btn" @click="emit('close')">{{ t('dialog.close') }}</button>
+      <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
+      <button type="button" class="btn" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
     </template>
   </BaseDialog>
   <CurrencyEditDialog v-if="editor" :row="editor.row" @close="editor = null" @saved="onSaved"/>

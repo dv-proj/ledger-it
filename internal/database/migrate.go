@@ -204,8 +204,8 @@ func migrate(ctx context.Context, db *sql.DB, p *goose.Provider) error {
 	return nil
 }
 
-// prepare проверяет БД, ставит режим журнала, применяет миграции и дописывает недостающие типы операций и
-// виды счетов. Файл БД остается нетронутым, пока не пройдены проверки на чужую БД и версию схемы.
+// prepare проверяет БД, ставит режим журнала, применяет миграции и дописывает недостающие типы операций, виды
+// счетов и типы номенклатуры. Файл БД остается нетронутым, пока не пройдены проверки на чужую БД и версию схемы.
 func prepare(ctx context.Context, db *sql.DB, opts Options) error {
 	p, err := newProvider(db)
 	if err != nil {
@@ -226,7 +226,8 @@ func prepare(ctx context.Context, db *sql.DB, opts Options) error {
 		return err
 	}
 	// Типы операций и виды счетов, добавленные в приложении после создания БД, дописываются при открытии.
-	return fillDictionaries(ctx, db)
+	// Справочники пользователя (места хранения, единицы) добавляются один раз - при переходе с более старой схемы.
+	return fillDictionaries(ctx, db, info.version > 0 && info.version < itemsSchemaVersion)
 }
 
 // openExisting открывает существующий файл БД и приводит схему к актуальной версии.

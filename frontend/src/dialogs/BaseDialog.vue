@@ -16,7 +16,7 @@ const titleId = useId()
 const dialog = ref<HTMLElement | null>(null)
 let previous: HTMLElement | null = null
 
-const FOCUSABLE = 'button:not([disabled]),[href],input,select,textarea,[tabindex]:not([tabindex="-1"])'
+const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]),[href],input,select,textarea,[tabindex]:not([tabindex="-1"])'
 const EDGES: Edge[] = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se']
 
 // Явные границы: null - диалог по центру со своими размерами; после перемещения, растяжения или восстановления - позиция и размер
@@ -123,10 +123,15 @@ function onKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="overlay" :class="{ pending }" @keydown.capture="onCaptureKeydown" @keydown="onKeydown" @mousedown.self="emit('close')">
+  <div class="overlay" :class="{ pending }" @keydown.capture="onCaptureKeydown" @keydown="onKeydown">
     <div ref="dialog" class="dialog" :class="{ explicit: rect }" :style="dialogStyle" role="dialog" aria-modal="true"
          :aria-labelledby="titleId" tabindex="-1">
-      <header :id="titleId" class="dialog-title" :class="{ draggable: resizable }" @pointerdown="startDrag($event, null)">{{ title }}</header>
+      <header :id="titleId" class="dialog-title" :class="{ draggable: resizable }" @pointerdown="startDrag($event, null)">
+        <span class="dialog-title-text">{{ title }}</span>
+        <!-- Только для мыши: с клавиатуры окно закрывается по Escape, поэтому кнопка вне порядка Tab -->
+        <button type="button" class="dialog-x" tabindex="-1" :aria-label="t('dialog.close')" :title="t('dialog.close')"
+                @pointerdown.stop @click="emit('close')">×</button>
+      </header>
       <div class="dialog-body"><slot/></div>
       <footer class="dialog-footer">
         <slot name="footer">
@@ -145,7 +150,10 @@ function onKeydown(e: KeyboardEvent) {
 .overlay.pending { opacity: 0; }
 .dialog { position: relative; box-sizing: border-box; min-width: 320px; max-width: 80vw; max-height: 90vh; display: flex; flex-direction: column; background: var(--menu-bg); border: 1px solid var(--border); box-shadow: 0 8px 24px var(--shadow); }
 .dialog.explicit { position: absolute; min-width: 0; max-width: none; max-height: none; }
-.dialog-title { padding: 8px 12px; font-weight: 600; background: var(--chrome-bg); border-bottom: 1px solid var(--border); }
+.dialog-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; font-weight: 600; background: var(--chrome-bg); border-bottom: 1px solid var(--border); }
+.dialog-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dialog-x { flex: none; width: 22px; height: 22px; padding: 0; line-height: 1; font-size: 18px; color: inherit; background: transparent; border: 0; border-radius: 3px; cursor: pointer; }
+.dialog-x:hover { background: var(--border); }
 .dialog-title.draggable { cursor: move; user-select: none; touch-action: none; }
 .dialog-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 14px 12px; user-select: text; cursor: auto; }
 .dialog-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; }

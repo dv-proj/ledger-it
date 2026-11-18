@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import {computed, onMounted, useId} from 'vue'
 import type {Account} from '@/api/gen/ledger'
-import ComboBox from '@/components/ComboBox.vue'
+import {useBrowse} from '@/catalog/browse'
 import FormField from '@/components/FormField.vue'
+import PickerSelect from '@/components/PickerSelect.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {limitAccountCode, useAccountForm} from './accountForm'
 
@@ -18,8 +19,13 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const form = useAccountForm(props, () => props.accounts)
-const {parent, code, name, currency, kindField, counterpartyField, counterpartyOptions, defaultCounterpartyField, defaultCounterpartySuggestions, defaultCounterpartyHint, counterpartyYesLocked, kind, kindName, kinds, parentOptions, currencyOptions, currencyLocked, tradingLocked, busy, errors, generalError, tr} = form
+const {parent, code, name, currency, kindField, counterpartyField, counterpartyOptions, defaultCounterpartyField, defaultCounterpartyChoices, defaultCounterpartyHint, counterpartyYesLocked, kind, kindName, kinds, parentOptions, currencyOptions, currencyLocked, tradingLocked, busy, errors, generalError, tr} = form
 const formId = useId()
+
+// Кнопка "...": окно справочника в режиме выбора; после него списки перечитываются, выбранная запись подставляется в поле
+const browse = useBrowse()
+const browseCurrency = (): Promise<void> => browse('currencies', form.loadCurrencies, (id) => (currency.value = id))
+const browseCounterparty = (): Promise<void> => browse('counterparties', form.loadCounterparties, form.selectCounterparty)
 
 const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
 const currencyHint = computed(() => (currencyLocked.value ? tr('accounts.hint.currency_locked') : undefined))
@@ -49,7 +55,7 @@ onMounted(() => void Promise.all([form.loadCurrencies(), form.loadCounterparties
               submit-on-ctrl-enter @close="emit('close')" @submit="onSubmit">
     <form :id="formId" class="account-form" novalidate @submit.prevent="onSubmit">
       <FormField v-slot="f" :label="tr('accounts.field.parent')" :error="errors.parent" :hint="tradingHint">
-        <ComboBox v-if="!tradingLocked" :id="f.id" v-model="parent" :options="parentOptions" :invalid="f.invalid" :described-by="f.describedBy"/>
+        <PickerSelect v-if="!tradingLocked" :id="f.id" v-model="parent" :options="parentOptions" :invalid="f.invalid" :described-by="f.describedBy"/>
         <input v-else :id="f.id" :value="parent" type="text" disabled :aria-describedby="f.describedBy">
       </FormField>
       <FormField v-slot="f" :label="tr('accounts.field.code')" :error="errors.code" :hint="tradingHint">
@@ -60,8 +66,8 @@ onMounted(() => void Promise.all([form.loadCurrencies(), form.loadCounterparties
         <input :id="f.id" v-model="name" type="text" autocomplete="off" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy">
       </FormField>
       <FormField v-slot="f" :label="tr('accounts.field.currency')" :error="errors.currency" :hint="currencyHint">
-        <ComboBox v-if="!currencyLocked" :id="f.id" v-model="currency" :options="currencyOptions" :maxlength="10" :invalid="f.invalid"
-                  :described-by="f.describedBy"/>
+        <PickerSelect v-if="!currencyLocked" :id="f.id" v-model="currency" :options="currencyOptions" browsable :invalid="f.invalid" :described-by="f.describedBy"
+                      data-test="currency" @browse="browseCurrency"/>
         <input v-else :id="f.id" :value="currency" type="text" disabled :aria-describedby="f.describedBy">
       </FormField>
       <FormField v-slot="f" :label="tr('accounts.field.kind')" :error="errors.kind" :hint="kindHint">
@@ -76,8 +82,8 @@ onMounted(() => void Promise.all([form.loadCurrencies(), form.loadCounterparties
         </select>
       </FormField>
       <FormField v-slot="f" :label="tr('accounts.field.default_counterparty')" :error="errors.defaultCounterparty" :hint="defaultCounterpartyHint">
-        <ComboBox :id="f.id" v-model="defaultCounterpartyField" :options="defaultCounterpartySuggestions" data-test="default-counterparty"
-                  :invalid="f.invalid" :described-by="f.describedBy"/>
+        <PickerSelect :id="f.id" v-model="defaultCounterpartyField" :options="defaultCounterpartyChoices" :empty-label="tr('picker.not_set')" browsable data-test="default-counterparty"
+                      :invalid="f.invalid" :described-by="f.describedBy" @browse="browseCounterparty"/>
       </FormField>
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
     </form>

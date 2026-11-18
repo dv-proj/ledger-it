@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import {computed, ref} from 'vue'
+import {computed, nextTick, ref} from 'vue'
 import type {Account, Batch, Counterparty} from '@/api/gen/ledger'
 import AmountInput from '@/components/AmountInput.vue'
-import ComboBox from '@/components/ComboBox.vue'
+import {useBrowse} from '@/catalog/browse'
 import DateTimeInput from '@/components/DateTimeInput.vue'
+import PickerSelect from '@/components/PickerSelect.vue'
+import AccountEditDialog from '@/accounts/AccountEditDialog.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
+import {limitQtyInput} from '@/format/scaled'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {useBatchForm} from './batchForm'
 
 // Редактор операции: создание (batch не задан), изменение непроведенной или просмотр проведенной
-const props = withDefaults(defineProps<{ batch?: Batch; accounts: readonly Account[]; counterparties?: readonly Counterparty[] }>(), {batch: undefined, counterparties: () => []})
+// reloadCounterparties - перечитать список counterparties после работы с окном справочника контрагентов (кнопка "...")
+// reloadAccounts - перечитать список счетов после создания счета кнопкой "+" в ячейке счета
+const props = withDefaults(defineProps<{ batch?: Batch; accounts: readonly Account[]; counterparties?: readonly Counterparty[]; reloadCounterparties?: () => Promise<void>; reloadAccounts?: () => Promise<void> }>(), {batch: undefined, counterparties: () => [], reloadCounterparties: undefined, reloadAccounts: undefined})
 // saved - id операции после сохранения/проведения/снятия (по нему список выбирает строку)
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
@@ -21,19 +26,49 @@ const form = useBatchForm(props.batch, () => props.accounts, () => props.counter
 const {lines, posted, busy, totals, generalErrors} = form
 
 const title = computed(() => (posted.value ? t('dialog.batch_edit.title_view') : props.batch ? t('dialog.batch_edit.title_edit') : t('dialog.batch_edit.title_new')))
+// Кнопка "..." в ячейке контрагента: окно справочника в режиме выбора; выбранный контрагент подставляется в строку
+const browse = useBrowse()
+const browseCounterparty = (line: (typeof lines.value)[number]): Promise<void> =>
+  browse('counterparties', async () => void (await props.reloadCounterparties?.()), (id) => form.setCounterparty(line, form.counterpartyCodeOf(id)))
+// Кнопки "..." в ячейках места хранения и номенклатуры: окно справочника в режиме выбора; после него списки перечитываются
+const browseLocation = (line: (typeof lines.value)[number]): Promise<void> => browse('locations', form.loadLocations, (id) => form.setLocation(line, id))
+const browseItem = (line: (typeof lines.value)[number]): Promise<void> => browse('items', form.loadItems, (id) => form.setItem(line, id))
+// Кнопка "+" в ячейке счета: редактор счета поверх операции; после создания список счетов перечитывается и новый счет подставляется в строку
+const accountEditor = ref<{ line: (typeof lines.value)[number] } | null>(null)
+async function onAccountCreated(id: string): Promise<void> {
+  const target = accountEditor.value?.line
+  accountEditor.value = null
+  await props.reloadAccounts?.()
+  // перечитанные данные доходят до computed формы после перерисовки
+  await nextTick()
+  const code = form.accountCodeOf(id)
+  if (target && code !== '') form.setAccount(target, code)
+}
 const currentKey = ref<number | null>(null)
-// Столбцы сетки: стабильные ключи для сохранения ширин; столбец кнопки удаления фиксированный и не входит в список
+// Столбцы сетки: стабильные ключи для сохранения ширин; столбец кнопки удаления фиксированный и не входит в список.
+// Минимальные ширины подобраны так, чтобы содержимое не схлопывалось: при нехватке места сетка прокручивается по горизонтали
 const columns = [
-  {key: 'account', defaultWidth: 170, minWidth: 80},
-  {key: 'name', defaultWidth: 240, minWidth: 40},
-  {key: 'currency', defaultWidth: 80, minWidth: 40},
-  {key: 'counterparty', defaultWidth: 200, minWidth: 80},
-  {key: 'debit', defaultWidth: 130, minWidth: 60},
-  {key: 'credit', defaultWidth: 130, minWidth: 60},
+  {key: 'account', defaultWidth: 170, minWidth: 100},
+  {key: 'name', defaultWidth: 200, minWidth: 100},
+  {key: 'currency', defaultWidth: 80, minWidth: 60},
+  {key: 'debit', defaultWidth: 130, minWidth: 90},
+  {key: 'credit', defaultWidth: 130, minWidth: 90},
+  {key: 'counterparty', defaultWidth: 200, minWidth: 120},
+  {key: 'location', defaultWidth: 170, minWidth: 110},
+  {key: 'item', defaultWidth: 260, minWidth: 140},
+  {key: 'qty', defaultWidth: 120, minWidth: 80},
+  {key: 'unit', defaultWidth: 70, minWidth: 50},
 ]
 const DEL_WIDTH = 32
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('batch_lines', columns)
 const gridStyle = computed(() => ({width: `calc(${tableStyle.value.width} + ${DEL_WIDTH}px)`}))
+// Ввод количества: ограничивается числом знаков дроби единицы номенклатуры; значение в поле правится явно (модель может остаться прежней)
+function onQtyInput(line: (typeof lines.value)[number], e: Event): void {
+  const input = e.target as HTMLInputElement
+  const limited = limitQtyInput(input.value, form.qtyDigitsOf(line), shell.decimalSeparator.value)
+  if (limited !== input.value) input.value = limited
+  form.setQty(line, limited)
+}
 const nameOf = (line: (typeof lines.value)[number]): string => form.accountOf(line)?.name ?? ''
 const currencyOf = (line: {account: string}): string => form.accountOf(line)?.currency?.id ?? ''
 
@@ -69,7 +104,7 @@ function onKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <BaseDialog :title="title" resizable bounds-key="batch_edit" submit-on-ctrl-enter default-width="min(980px, 80vw)" default-height="min(640px, 85vh)"
+  <BaseDialog :title="title" resizable bounds-key="batch_edit" submit-on-ctrl-enter default-width="min(1200px, 90vw)" default-height="min(640px, 85vh)"
               @close="emit('close')" @submit="onSave" @keydown="onKeydown">
     <div class="batch-form">
       <p v-if="posted" class="notice">{{ t('batches.view_notice') }}</p>
@@ -95,9 +130,13 @@ function onKeydown(e: KeyboardEvent): void {
             <th class="resizable">{{ t('batches.grid.account') }}<span class="col-resizer" v-bind="resizerProps('account')"/></th>
             <th class="resizable">{{ t('batches.grid.account_name') }}<span class="col-resizer" v-bind="resizerProps('name')"/></th>
             <th class="resizable">{{ t('batches.grid.currency') }}<span class="col-resizer" v-bind="resizerProps('currency')"/></th>
-            <th class="resizable">{{ t('batches.grid.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
             <th class="resizable num">{{ t('batches.grid.debit') }}<span class="col-resizer" v-bind="resizerProps('debit')"/></th>
             <th class="resizable num">{{ t('batches.grid.credit') }}<span class="col-resizer" v-bind="resizerProps('credit')"/></th>
+            <th class="resizable">{{ t('batches.grid.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
+            <th class="resizable">{{ t('batches.grid.location') }}<span class="col-resizer" v-bind="resizerProps('location')"/></th>
+            <th class="resizable">{{ t('batches.grid.item') }}<span class="col-resizer" v-bind="resizerProps('item')"/></th>
+            <th class="resizable num">{{ t('batches.grid.qty') }}<span class="col-resizer" v-bind="resizerProps('qty')"/></th>
+            <th class="resizable">{{ t('batches.grid.unit') }}<span class="col-resizer" v-bind="resizerProps('unit')"/></th>
             <th class="del"/>
           </tr>
           </thead>
@@ -107,26 +146,24 @@ function onKeydown(e: KeyboardEvent): void {
               <td>{{ line.account }}</td>
               <td class="name">{{ nameOf(line) }}</td>
               <td>{{ currencyOf(line) }}</td>
-              <td class="name">{{ line.counterparty }}</td>
               <td class="num">{{ line.debit }}</td>
               <td class="num">{{ line.credit }}</td>
+              <td class="name">{{ line.counterparty }}</td>
+              <td class="name">{{ form.locationText(line) }}</td>
+              <td class="name">{{ form.itemText(line) }}</td>
+              <td class="num">{{ line.qty }}</td>
+              <td class="name">{{ form.unitCodeOf(line) }}</td>
               <td/>
             </template>
             <template v-else>
               <td>
-                <ComboBox :model-value="line.account" :options="form.accountSuggestions(line)" :invalid="!!form.rowError(line, 'account')"
-                          :title="form.rowError(line, 'account') || undefined" @update:model-value="form.setAccount(line, $event)"/>
+                <PickerSelect :model-value="line.account" :options="form.accountChoices.value" :empty-label="t('picker.not_set')" addable
+                              :invalid="!!form.rowError(line, 'account')" :aria-label="t('batches.grid.account')" :title="form.rowError(line, 'account') || undefined" data-test="account"
+                              @update:model-value="form.setAccount(line, $event)" @add="accountEditor = {line}"/>
                 <p v-if="form.rowError(line, 'account')" class="cell-error" role="alert">{{ form.rowError(line, 'account') }}</p>
               </td>
               <td class="name">{{ nameOf(line) }}</td>
               <td>{{ currencyOf(line) }}</td>
-              <td>
-                <ComboBox :model-value="line.counterparty" :options="form.counterpartyChoices(line)" :disabled="!form.counterpartyEnabled(line)"
-                          :placeholder="form.counterpartyHint(line)" :invalid="!!form.rowError(line, 'counterparty')" :aria-label="t('batches.grid.counterparty')"
-                          :title="form.rowError(line, 'counterparty') || form.counterpartyHint(line) || undefined"
-                          @update:model-value="form.setCounterparty(line, $event)"/>
-                <p v-if="form.rowError(line, 'counterparty')" class="cell-error" role="alert">{{ form.rowError(line, 'counterparty') }}</p>
-              </td>
               <td>
                 <AmountInput :model-value="line.debit" :digits="form.digitsOf(line)" :separator="shell.decimalSeparator.value"
                              :invalid="!!form.rowError(line, 'amount')" :aria-label="t('batches.grid.debit')"
@@ -137,6 +174,32 @@ function onKeydown(e: KeyboardEvent): void {
                 <AmountInput :model-value="line.credit" :digits="form.digitsOf(line)" :separator="shell.decimalSeparator.value"
                              :aria-label="t('batches.grid.credit')" @update:model-value="form.setCredit(line, $event)"/>
               </td>
+              <td>
+                <PickerSelect :model-value="line.counterparty" :options="form.counterpartyChoices.value" :empty-label="t('picker.not_set')" browsable
+                              :placeholder="form.counterpartyHint(line)" :invalid="!!form.rowError(line, 'counterparty')"
+                              :aria-label="t('batches.grid.counterparty')" :title="form.rowError(line, 'counterparty') || form.counterpartyHint(line) || undefined" data-test="counterparty"
+                              @update:model-value="form.setCounterparty(line, $event)" @browse="browseCounterparty(line)"/>
+                <p v-if="form.rowError(line, 'counterparty')" class="cell-error" role="alert">{{ form.rowError(line, 'counterparty') }}</p>
+              </td>
+              <td>
+                <PickerSelect :model-value="line.location" :options="form.locationChoices.value" :empty-label="t('picker.not_set')" browsable
+                              :invalid="!!form.rowError(line, 'location')" :aria-label="t('batches.grid.location')" :title="form.rowError(line, 'location') || undefined" data-test="location"
+                              @update:model-value="form.setLocation(line, $event)" @browse="browseLocation(line)"/>
+                <p v-if="form.rowError(line, 'location')" class="cell-error" role="alert">{{ form.rowError(line, 'location') }}</p>
+              </td>
+              <td>
+                <PickerSelect :model-value="line.item" :options="form.itemChoiceList.value" :empty-label="t('picker.not_set')" browsable
+                              :invalid="!!form.rowError(line, 'item')" :aria-label="t('batches.grid.item')" :title="form.rowError(line, 'item') || undefined" data-test="item"
+                              @update:model-value="form.setItem(line, $event)" @browse="browseItem(line)"/>
+                <p v-if="form.rowError(line, 'item')" class="cell-error" role="alert">{{ form.rowError(line, 'item') }}</p>
+              </td>
+              <td>
+                <input :value="line.qty" type="text" inputmode="decimal" autocomplete="off" class="qty" data-test="qty" :disabled="line.item === ''"
+                       :aria-invalid="!!form.rowError(line, 'qty') || undefined" :aria-label="t('batches.grid.qty')" :title="form.rowError(line, 'qty') || undefined"
+                       @input="onQtyInput(line, $event)">
+                <p v-if="form.rowError(line, 'qty')" class="cell-error" role="alert">{{ form.rowError(line, 'qty') }}</p>
+              </td>
+              <td class="name">{{ form.unitCodeOf(line) }}</td>
               <td class="del">
                 <button type="button" class="row-del" tabindex="-1" :title="t('batches.grid.delete_row')" :aria-label="t('batches.grid.delete_row')"
                         @click="form.removeLine(line.key)">×</button>
@@ -182,6 +245,7 @@ function onKeydown(e: KeyboardEvent): void {
       <button type="button" class="btn" @click="emit('close')">{{ t('dialog.close') }}</button>
     </template>
   </BaseDialog>
+  <AccountEditDialog v-if="accountEditor" :accounts="accounts" @close="accountEditor = null" @saved="onAccountCreated"/>
 </template>
 
 <style scoped>
@@ -199,6 +263,7 @@ th { position: sticky; top: 0; z-index: 1; background: var(--chrome-bg); white-s
 .totals { width: auto; align-self: flex-start; min-width: 360px; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .grid td input { width: 100%; box-sizing: border-box; }
+.qty { text-align: right; }
 .cell-error { margin: 2px 0 0; font-size: 12px; color: var(--danger); }
 .row-del { padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .row-del:hover { color: var(--danger); }

@@ -22,12 +22,30 @@ const settingsOpen = ref(false)
 const ratesOpen = ref(false)
 const currenciesOpen = ref(false)
 const counterpartiesOpen = ref(false)
+const locationsOpen = ref(false)
+const unitsOpen = ref(false)
+const itemsOpen = ref(false)
+
+// Окно справочника, открытое для выбора записи: units - единицы измерения, currencies - валюты, counterparties - контрагенты,
+// itemGroups - группы номенклатуры, items - сама номенклатура, locations - места хранения
+export type PickKind = 'units' | 'currencies' | 'counterparties' | 'itemGroups' | 'items' | 'locations'
+
+// Запрос выбора: окно показывается поверх всех остальных; resolve получает id записи или null (окно закрыто без выбора)
+export interface PickRequest {
+  key: number
+  kind: PickKind
+  resolve: (id: string | null) => void
+}
+
+// Стек запросов: из окна выбора можно открыть следующее (например, из редактора внутри него)
+const pickers = ref<PickRequest[]>([])
+let pickKey = 0
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-// Общее состояние диалогов: сообщение (ошибки), подтверждение, "О программе", создание БД, параметры БД, курсы валют, справочники валют и контрагентов
+// Общее состояние диалогов: сообщение (ошибки), подтверждение, "О программе", создание БД, параметры БД, курсы валют, справочники валют, контрагентов, мест хранения, единиц измерения и номенклатуры
 export function useDialogs() {
   return {
     message,
@@ -38,6 +56,30 @@ export function useDialogs() {
     ratesOpen,
     currenciesOpen,
     counterpartiesOpen,
+    locationsOpen,
+    unitsOpen,
+    itemsOpen,
+    pickers,
+    // Открыт ли какой-либо диалог (горячие клавиши вкладок при этом не работают)
+    anyOpen(): boolean {
+      return (
+        aboutOpen.value || createDbOpen.value || settingsOpen.value || ratesOpen.value || currenciesOpen.value || counterpartiesOpen.value ||
+        locationsOpen.value || unitsOpen.value || itemsOpen.value || pickers.value.length > 0 || !!message.value || !!confirm.value
+      )
+    },
+    // Открывает окно справочника в режиме выбора; результат - id выбранной записи или null, если окно закрыли без выбора.
+    // Обычное открытие окна (из меню) это не затрагивает: окна выбора выводятся отдельным слоем поверх остальных
+    pick(kind: PickKind): Promise<string | null> {
+      return new Promise((resolve) => {
+        pickers.value = [...pickers.value, {key: ++pickKey, kind, resolve}]
+      })
+    },
+    finishPick(key: number, id: string | null): void {
+      const request = pickers.value.find((p) => p.key === key)
+      if (!request) return
+      pickers.value = pickers.value.filter((p) => p.key !== key)
+      request.resolve(id)
+    },
     showMessage(title: string, text: string): void {
       message.value = {title, text}
     },
@@ -94,6 +136,24 @@ export function useDialogs() {
     },
     closeCounterparties(): void {
       counterpartiesOpen.value = false
+    },
+    openLocations(): void {
+      locationsOpen.value = true
+    },
+    closeLocations(): void {
+      locationsOpen.value = false
+    },
+    openUnits(): void {
+      unitsOpen.value = true
+    },
+    closeUnits(): void {
+      unitsOpen.value = false
+    },
+    openItems(): void {
+      itemsOpen.value = true
+    },
+    closeItems(): void {
+      itemsOpen.value = false
     },
   }
 }

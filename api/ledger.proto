@@ -187,9 +187,9 @@ service BatchService {
   // изменить нельзя - ошибка. Нарушения возвращаются только структурные (дата, неизвестные id).
   rpc SaveBatch(BatchInput) returns (BatchResult);
   // PostBatch проверяет и проводит сохраненную операцию (в одной транзакции): нарушения возвращаются
-  // в ответе, при их наличии ничего не меняется. Проведение меняет balance счетов проводок; для операции в двух валютах записывает курс в exchange_rates.
+  // в ответе, при их наличии ничего не меняется. Проведение меняет balance счетов проводок и остатки ТМЦ (item_stocks); для операции в двух валютах записывает курс в exchange_rates.
   rpc PostBatch(BatchIdRequest) returns (BatchResult);
-  // UnpostBatch снимает проведение: balance счетов возвращаются, строки остаются как есть,
+  // UnpostBatch снимает проведение: balance счетов и остатки ТМЦ возвращаются, строки остаются как есть,
   // курс в exchange_rates не удаляется (перезаписанный при проведении курс не восстанавливается).
   rpc UnpostBatch(BatchIdRequest) returns (BatchResult);
   // DeleteBatch удаляет непроведенную операцию вместе со строками; проведенную удалить нельзя - ошибка.
@@ -249,6 +249,29 @@ message BatchLine {
   int64 amount = 6;
   // Контрагент проводки; пусто (id = 0), если не выбран.
   CounterpartyRef counterparty = 7;
+  // Место хранения проводки; пусто, если не выбрано.
+  LocationRef location = 8;
+  // Номенклатура проводки; пусто, если не выбрана.
+  BatchLineItem item = 9;
+  // Количество номенклатуры в минимальных единицах единицы измерения номенклатуры (item.unit.denom), со знаком
+  // суммы: приход положителен, расход отрицателен; 0 - количества нет или переоценка.
+  int64 qty = 10;
+  // Счет проводки - торговый счет валюты (вид trading, не виртуальный); false, если счет не выбран.
+  bool account_is_trading = 11;
+}
+
+// BatchLineItem - номенклатура проводки с типом и единицей измерения: интерфейс показывает количество в единицах
+// item.unit (qty / unit.denom).
+message BatchLineItem {
+  int64 id = 1;
+  // Артикул; пусто - не задан.
+  string sku = 2;
+  string name = 3;
+  // Полный код группы номенклатуры.
+  string group_full_code = 4;
+  // "item" (номенклатура, ведутся остатки) или "service" (услуга, остатки не ведутся).
+  ItemType type = 5;
+  UnitRef unit = 6;
 }
 
 // CounterpartyRef - краткие сведения о контрагенте в проводке.
@@ -278,6 +301,14 @@ message BatchLineInput {
   int64 amount = 2;
   // 0 - контрагент не выбран.
   int64 counterparty_id = 3;
+  // 0 - место хранения не выбрано.
+  int64 location_id = 4;
+  // 0 - номенклатура не выбрана.
+  int64 item_id = 5;
+  // Количество в минимальных единицах единицы измерения номенклатуры (unit.denom); со знаком суммы: приход
+  // (положительная сумма) - положительное, расход (отрицательная сумма) - отрицательное; 0 - нет количества
+  // (переоценка).
+  int64 qty = 6;
 }
 
 // BatchInput - значения операции при сохранении; строки заменяют прежние целиком.
@@ -298,7 +329,7 @@ message BatchIdRequest {
 
 // BatchResult - итог сохранения/проведения/снятия: операция в актуальном виде либо нарушения.
 // Поля нарушений: "date_time", "operation_id", "lines" (операция в целом) и "lines[i].account_id" /
-// "lines[i].amount" / "lines[i].counterparty_id" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
+// "lines[i].amount" / "lines[i].counterparty_id" / "lines[i].item_id" / "lines[i].location_id" / "lines[i].qty" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
 // error.batch_date_invalid, error.batch_operation_unknown {id}, error.batch_account_unknown {id},
 // error.batch_lines_required, error.batch_account_required, error.batch_account_not_leaf {code},
 // error.batch_amount_zero, error.batch_unbalanced {currency_id, sum, denom} (сумма строк в валюте не нулевая),
@@ -309,6 +340,18 @@ message BatchIdRequest {
 // error.batch_counterparty_unknown {id} (при сохранении), error.batch_counterparty_required (признак
 // счета «Да», контрагента нет) и error.batch_counterparty_forbidden (признак «Нет», контрагент есть) -
 // два последних при проведении, для строк с выбранным счетом.
+//
+// Номенклатура, место хранения и количество строки (при сохранении проверяется только существование):
+// error.line_item_unknown {id} и error.line_location_unknown {id} (поля "lines[i].item_id" и
+// "lines[i].location_id"; при сохранении); при проведении: error.line_stock_incomplete (у строки с
+// номенклатурой-ТМЦ не выбрано место хранения - поле "lines[i].location_id", либо место хранения выбрано без
+// номенклатуры - поле "lines[i].item_id"; у услуги место необязательно), error.line_qty_without_item (поле
+// "lines[i].qty": количество без номенклатуры), error.line_qty_sign (поле "lines[i].qty": знак количества
+// противоположен знаку суммы), error.stock_insufficient {item, location, currency, item_id, location_id}
+// (поле "lines": проведение сделало бы остаток недопустимым - отрицательное количество или сумма, сумма без
+// количества). Снятие проведения: error.stock_unpost_insufficient с теми же параметрами (товар из операции
+// уже списан). Проведение и снятие меняют остатки ТМЦ (item_stocks) на итоги строк по (номенклатура, место,
+// валюта) одной транзакцией; услуги остатков не меняют; стоимость списания вводит пользователь.
 //
 // Тип операции один - "general": строки в валюте своего счета, не более двух валют в операции, сумма строк в
 // каждой валюте нулевая. Строки по торговым счетам вводит пользователь, проведение их не добавляет. Если валют
@@ -389,6 +432,373 @@ message DeleteCounterpartyRequest {
 // задан контрагентом по умолчанию у счета).
 message DeleteCounterpartyResponse {
   repeated Violation violations = 1;
+}
+
+// LocationService - места хранения открытой БД (таблица location).
+service LocationService {
+  // ListLocations возвращает места хранения по коду.
+  rpc ListLocations(ListLocationsRequest) returns (ListLocationsResponse);
+  // CreateLocation добавляет место хранения. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateLocation(LocationInput) returns (LocationResult);
+  // UpdateLocation изменяет код и название места хранения.
+  rpc UpdateLocation(UpdateLocationRequest) returns (LocationResult);
+  // DeleteLocation удаляет место хранения без остатков; иначе нарушение в ответе. Неизвестный id - ошибка.
+  rpc DeleteLocation(DeleteLocationRequest) returns (DeleteLocationResponse);
+}
+
+message ListLocationsRequest {}
+
+// Location - место хранения.
+message Location {
+  int64 id = 1;
+  string code = 2;
+  string name = 3;
+  // true, если в месте хранения есть остатки (строки item_stocks).
+  bool has_stocks = 4;
+  // true, если место хранения есть в строках операций (проведенных или черновых): удалять нельзя.
+  bool has_operations = 5;
+}
+
+message ListLocationsResponse {
+  repeated Location locations = 1;
+}
+
+// LocationInput - значения места хранения при создании/изменении.
+message LocationInput {
+  // Код: непустой, без "~" и краевых пробелов, уникальный.
+  string code = 1;
+  // Название: непустое, уникальное.
+  string name = 2;
+}
+
+message UpdateLocationRequest {
+  int64 id = 1;
+  LocationInput location = 2;
+}
+
+// LocationResult - итог создания/изменения: место хранения либо нарушения. Поля нарушений: "code", "name".
+// Ключи (параметры в скобках): error.location_code_invalid, error.location_code_duplicate {code},
+// error.location_name_required, error.location_name_duplicate {name}.
+message LocationResult {
+  Location location = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteLocationRequest {
+  int64 id = 1;
+}
+
+// DeleteLocationResponse - нарушения при удалении (поле "id"): error.location_has_operations {id} (есть в строках
+// операций), error.location_has_stocks {id}.
+message DeleteLocationResponse {
+  repeated Violation violations = 1;
+}
+
+// UnitService - единицы измерения открытой БД (таблица unit).
+service UnitService {
+  // ListUnits возвращает единицы измерения по коду с признаком использования номенклатурой.
+  rpc ListUnits(ListUnitsRequest) returns (ListUnitsResponse);
+  // CreateUnit добавляет единицу измерения. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateUnit(UnitInput) returns (UnitResult);
+  // UpdateUnit изменяет единицу. name меняется всегда; code и denom - только у единицы, на которую не
+  // ссылается номенклатура (иначе нарушение "error.unit_used").
+  rpc UpdateUnit(UpdateUnitRequest) returns (UnitResult);
+  // DeleteUnit удаляет единицу, на которую не ссылается номенклатура; иначе нарушение в ответе. Неизвестный id - ошибка.
+  rpc DeleteUnit(DeleteUnitRequest) returns (DeleteUnitResponse);
+}
+
+message ListUnitsRequest {}
+
+// Unit - единица измерения.
+message Unit {
+  int64 id = 1;
+  string code = 2;
+  string name = 3;
+  // Число минимальных единиц в одной целой (1000 у кг - граммы); количества остатков хранятся в минимальных единицах.
+  int32 denom = 4;
+  // true, если на единицу ссылается номенклатура: code и denom менять и единицу удалять нельзя.
+  bool used = 5;
+}
+
+message ListUnitsResponse {
+  repeated Unit units = 1;
+}
+
+// UnitInput - значения единицы измерения при создании/изменении.
+message UnitInput {
+  // Код: непустой, без краевых пробелов, уникальный.
+  string code = 1;
+  // Название: непустое, уникальное.
+  string name = 2;
+  // Точность: не менее 1.
+  int32 denom = 3;
+}
+
+message UpdateUnitRequest {
+  int64 id = 1;
+  UnitInput unit = 2;
+}
+
+// UnitResult - итог создания/изменения: единица либо нарушения. Поля нарушений: "code", "name", "denom".
+// Ключи (параметры в скобках): error.unit_code_invalid, error.unit_code_duplicate {code}, error.unit_name_required,
+// error.unit_name_duplicate {name}, error.unit_denom_invalid, error.unit_used {count} (поля "code" и "denom").
+message UnitResult {
+  Unit unit = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteUnitRequest {
+  int64 id = 1;
+}
+
+// DeleteUnitResponse - нарушения при удалении (поле "id"): error.unit_used {count}.
+message DeleteUnitResponse {
+  repeated Violation violations = 1;
+}
+
+// ItemGroupService - группы номенклатуры открытой БД (таблица item_group, вложенные множества, как контрагенты).
+service ItemGroupService {
+  // ListItemGroups возвращает все узлы в порядке обхода дерева (по lft).
+  rpc ListItemGroups(ListItemGroupsRequest) returns (ListItemGroupsResponse);
+  // CreateItemGroup добавляет узел последним потомком parent_id (0 - верхний уровень). Нарушения
+  // возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateItemGroup(ItemGroupInput) returns (ItemGroupResult);
+  // UpdateItemGroup изменяет код, название и родителя (переподчинение вместе с поддеревом).
+  rpc UpdateItemGroup(UpdateItemGroupRequest) returns (ItemGroupResult);
+  // DeleteItemGroup удаляет узел без подгрупп и без номенклатуры; иначе нарушения в ответе.
+  rpc DeleteItemGroup(DeleteItemGroupRequest) returns (DeleteItemGroupResponse);
+}
+
+message ListItemGroupsRequest {}
+
+// ItemGroup - узел справочника групп номенклатуры.
+message ItemGroup {
+  int64 id = 1;
+  // Глубина вложенности: 0 у узлов верхнего уровня.
+  int32 level = 2;
+  bool has_children = 3;
+  // id родителя; 0 - верхний уровень.
+  int64 parent_id = 4;
+  // Сегмент кода.
+  string code = 5;
+  // Полный код: коды предков и самого узла через разделитель кодов БД.
+  string full_code = 6;
+  string name = 7;
+  // true, если в группе (непосредственно) есть номенклатура.
+  bool has_items = 8;
+}
+
+message ListItemGroupsResponse {
+  repeated ItemGroup item_groups = 1;
+}
+
+// ItemGroupInput - значения группы номенклатуры при создании/изменении.
+message ItemGroupInput {
+  // Родитель; 0 - верхний уровень.
+  int64 parent_id = 1;
+  // Сегмент кода (без разделителя кодов).
+  string code = 2;
+  string name = 3;
+}
+
+message UpdateItemGroupRequest {
+  int64 id = 1;
+  ItemGroupInput item_group = 2;
+}
+
+// ItemGroupResult - итог создания/изменения: узел в актуальном виде либо нарушения. Поля нарушений:
+// "parent_id", "code", "name". Ключи (параметры в скобках): error.item_group_code_invalid,
+// error.item_group_code_duplicate {full_code}, error.item_group_name_required,
+// error.item_group_parent_unknown {id}, error.item_group_parent_cycle.
+message ItemGroupResult {
+  ItemGroup item_group = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteItemGroupRequest {
+  int64 id = 1;
+}
+
+// DeleteItemGroupResponse - нарушения при удалении (поле "id"): error.item_group_has_children,
+// error.item_group_has_items.
+message DeleteItemGroupResponse {
+  repeated Violation violations = 1;
+}
+
+// ItemService - номенклатура открытой БД (таблица item): ТМЦ и услуги.
+service ItemService {
+  // ListItems возвращает номенклатуру по фильтру: по группам (обход дерева), затем по названию.
+  rpc ListItems(ListItemsRequest) returns (ListItemsResponse);
+  // ListItemTypes возвращает типы номенклатуры ("item", "service") с названиями на языке БД, только чтение.
+  rpc ListItemTypes(ListItemTypesRequest) returns (ListItemTypesResponse);
+  // CreateItem добавляет номенклатуру. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateItem(ItemInput) returns (ItemResult);
+  // UpdateItem изменяет номенклатуру (в том числе переносит в другую группу). Номенклатуру с остатками нельзя
+  // сделать услугой и нельзя сменить ей единицу измерения.
+  rpc UpdateItem(UpdateItemRequest) returns (ItemResult);
+  // DeleteItem удаляет номенклатуру без остатков; иначе нарушение в ответе. Неизвестный id - ошибка.
+  rpc DeleteItem(DeleteItemRequest) returns (DeleteItemResponse);
+}
+
+// ListItemsRequest - фильтр списка номенклатуры; пустые значения - без ограничения.
+message ListItemsRequest {
+  // Группа номенклатуры (0 - любая); неизвестная группа - пустой список.
+  int64 item_group_id = 1;
+  // true - вместе с подгруппами группы item_group_id.
+  bool include_subgroups = 2;
+  // Подстрока названия или артикула без учета регистра.
+  string search = 3;
+}
+
+// ItemType - тип номенклатуры.
+message ItemType {
+  // "item" (номенклатура) или "service" (услуга).
+  string id = 1;
+  // Название на языке БД.
+  string label = 2;
+}
+
+// ItemGroupRef - краткие сведения о группе номенклатуры.
+message ItemGroupRef {
+  int64 id = 1;
+  string full_code = 2;
+  string name = 3;
+}
+
+// UnitRef - краткие сведения о единице измерения.
+message UnitRef {
+  int64 id = 1;
+  string code = 2;
+  string name = 3;
+  int32 denom = 4;
+}
+
+// Item - номенклатура.
+message Item {
+  int64 id = 1;
+  // Артикул; пусто - не задан.
+  string sku = 2;
+  string name = 3;
+  ItemGroupRef group = 4;
+  ItemType type = 5;
+  UnitRef unit = 6;
+  // true, если есть остатки (любые строки item_stocks): удалять, делать услугой и менять единицу нельзя.
+  bool has_stocks = 7;
+  // true, если номенклатура есть в строках операций (проведенных или черновых): удалять и менять единицу
+  // измерения нельзя; услугой нельзя сделать, если есть в проведенных строках.
+  bool has_operations = 8;
+}
+
+message ListItemsResponse {
+  repeated Item items = 1;
+}
+
+message ListItemTypesRequest {}
+
+message ListItemTypesResponse {
+  repeated ItemType item_types = 1;
+}
+
+// ItemInput - значения номенклатуры при создании/изменении.
+message ItemInput {
+  int64 item_group_id = 1;
+  // Артикул; пустая строка - не задан (уникален, если задан).
+  string sku = 2;
+  // Название: непустое, уникальное в группе.
+  string name = 3;
+  // "item" или "service".
+  string item_type_id = 4;
+  int64 unit_id = 5;
+}
+
+message UpdateItemRequest {
+  int64 id = 1;
+  ItemInput item = 2;
+}
+
+// ItemResult - итог создания/изменения: номенклатура либо нарушения. Поля нарушений: "item_group_id", "sku",
+// "name", "item_type_id", "unit_id". Ключи (параметры в скобках): error.item_group_unknown {id},
+// error.item_name_required, error.item_name_duplicate {name}, error.item_sku_duplicate {sku},
+// error.item_type_unknown {id}, error.item_unit_unknown {id}, error.item_has_stocks {id} (поле "item_type_id":
+// есть остатки, услугой делать нельзя), error.item_unit_locked {id} (поле "unit_id": есть остатки или строки операций); error.item_has_stocks в поле
+// "item_type_id" возвращается и для номенклатуры из проведенных строк операций.
+message ItemResult {
+  Item item = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteItemRequest {
+  int64 id = 1;
+}
+
+// DeleteItemResponse - нарушения при удалении (поле "id"): error.item_has_operations {id} (есть в строках операций),
+// error.item_has_stocks {id}.
+message DeleteItemResponse {
+  repeated Violation violations = 1;
+}
+
+// ItemStockService - остатки номенклатуры по местам хранения и валютам (таблица item_stocks), только чтение.
+service ItemStockService {
+  // ListItemStocks возвращает остатки по фильтру: по группам (обход дерева), названию номенклатуры, коду места
+  // хранения и коду валюты.
+  rpc ListItemStocks(ListItemStocksRequest) returns (ListItemStocksResponse);
+}
+
+// ListItemStocksRequest - фильтр списка остатков; пустые значения - без ограничения.
+message ListItemStocksRequest {
+  int64 location_id = 1;
+  // Группа номенклатуры вместе с подгруппами (0 - любая).
+  int64 item_group_id = 2;
+  int64 item_id = 3;
+  // Код валюты.
+  string currency_id = 4;
+  // Подстрока названия или артикула номенклатуры без учета регистра.
+  string search = 5;
+  // true - не возвращать строки с нулевым количеством.
+  bool hide_zero = 6;
+}
+
+// StockItem - номенклатура строки остатка.
+message StockItem {
+  int64 id = 1;
+  string sku = 2;
+  string name = 3;
+  // Полный код группы номенклатуры.
+  string group_full_code = 4;
+}
+
+// LocationRef - краткие сведения о месте хранения.
+message LocationRef {
+  int64 id = 1;
+  string code = 2;
+  string name = 3;
+}
+
+// StockCurrency - валюта строки остатка.
+message StockCurrency {
+  string id = 1;
+  // Число минимальных единиц в одной целой единице валюты.
+  int32 denom = 2;
+  // Обозначение; пусто - нет.
+  string symbol = 3;
+}
+
+// ItemStock - остаток номенклатуры в месте хранения в одной валюте. Значения целые, в минимальных единицах:
+// интерфейс делит qty на unit.denom, amount - на currency.denom.
+message ItemStock {
+  StockItem item = 1;
+  ItemType type = 2;
+  LocationRef location = 3;
+  StockCurrency currency = 4;
+  UnitRef unit = 5;
+  // Количество в минимальных единицах единицы измерения (unit.denom).
+  int64 qty = 6;
+  // Сумма в минимальных единицах валюты (currency.denom).
+  int64 amount = 7;
+}
+
+message ListItemStocksResponse {
+  repeated ItemStock item_stocks = 1;
 }
 
 // CurrencyService - справочник валют открытой БД (таблица currency).

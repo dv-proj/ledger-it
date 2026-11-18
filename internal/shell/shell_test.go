@@ -552,3 +552,57 @@ func TestCounterpartiesThroughShell(t *testing.T) {
 		t.Fatalf("delete: violations = %+v, err = %v", vs, err)
 	}
 }
+
+func TestItemCatalogsThroughShell(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if _, err := env.shell.ListLocations(env.ctx); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("list locations without database: err = %v", err)
+	}
+	if _, err := env.shell.ListUnits(env.ctx); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("list units without database: err = %v", err)
+	}
+	if _, err := env.shell.ListItemGroups(env.ctx); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("list item groups without database: err = %v", err)
+	}
+	if _, err := env.shell.ListItems(env.ctx, ledger.ItemFilter{}); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("list items without database: err = %v", err)
+	}
+	if _, err := env.shell.ListItemStocks(env.ctx, ledger.ItemStockFilter{}); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("list item stocks without database: err = %v", err)
+	}
+	env.createDB("Items")
+	loc, vs, err := env.shell.CreateLocation(env.ctx, ledger.LocationInput{Code: "WH", Name: "Warehouse"})
+	if err != nil || len(vs) > 0 || loc.Code != "WH" {
+		t.Fatalf("create location: %+v, %v, %v", loc, vs, err)
+	}
+	units, err := env.shell.ListUnits(env.ctx)
+	if err != nil || len(units) != 4 {
+		t.Fatalf("units = %+v, err = %v", units, err)
+	}
+	g, vs, err := env.shell.CreateItemGroup(env.ctx, ledger.ItemGroupInput{Code: "G", Name: "Goods"})
+	if err != nil || len(vs) > 0 {
+		t.Fatalf("create item group: %v, %v", vs, err)
+	}
+	it, vs, err := env.shell.CreateItem(env.ctx, ledger.ItemInput{Group: g.ID, Name: "Pen", Type: ledger.ItemTypeItem, Unit: units[0].ID})
+	if err != nil || len(vs) > 0 {
+		t.Fatalf("create item: %v, %v", vs, err)
+	}
+	if items, err := env.shell.ListItems(env.ctx, ledger.ItemFilter{Group: g.ID}); err != nil || len(items) != 1 || items[0].ID != it.ID {
+		t.Fatalf("items = %+v, err = %v", items, err)
+	}
+	if types, err := env.shell.ListItemTypes(env.ctx); err != nil || len(types) != 2 {
+		t.Fatalf("item types = %+v, err = %v", types, err)
+	}
+	if stocks, err := env.shell.ListItemStocks(env.ctx, ledger.ItemStockFilter{}); err != nil || len(stocks) != 0 {
+		t.Fatalf("stocks = %+v, err = %v", stocks, err)
+	}
+	if vs, err = env.shell.DeleteItem(env.ctx, it.ID); err != nil || len(vs) > 0 {
+		t.Fatalf("delete item: %v, %v", vs, err)
+	}
+	if vs, err = env.shell.DeleteItemGroup(env.ctx, g.ID); err != nil || len(vs) > 0 {
+		t.Fatalf("delete item group: %v, %v", vs, err)
+	}
+	if vs, err = env.shell.DeleteLocation(env.ctx, loc.ID); err != nil || len(vs) > 0 {
+		t.Fatalf("delete location: %v, %v", vs, err)
+	}
+}

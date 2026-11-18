@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import type {ExchangeRate} from '@/api/gen/ledger'
-import ComboBox from '@/components/ComboBox.vue'
+import {useBrowse} from '@/catalog/browse'
+import PickerSelect from '@/components/PickerSelect.vue'
 import DateInput from '@/components/DateInput.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {useDialogs} from '@/dialogs/store'
@@ -21,7 +22,10 @@ const {filter, rows, currencies, selectedId, selected, dateFromInvalid, dateToIn
 
 // Редактор открыт: null - закрыт, {rate: undefined} - новый курс
 const editor = ref<{ rate?: ExchangeRate } | null>(null)
-const currencyOptions = computed(() => currencies.value.map((c) => ({value: c.id, label: c.name})))
+const currencyOptions = computed(() => currencies.value.map((c) => ({value: c.id, label: c.id, detail: c.name})))
+// Кнопка "..." фильтра: окно справочника валют в режиме выбора
+const browse = useBrowse()
+const browseCurrency = (): Promise<void> => browse('currencies', list.loadCurrencies, (id) => (filter.currency = id))
 const dateHint = computed(() => t('rates.filter.date_invalid', {format: shell.dateFormat.value}))
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
@@ -108,7 +112,7 @@ function onTableKeydown(e: KeyboardEvent): void {
         </label>
         <label>
           <span>{{ t('rates.filter.currency') }}</span>
-          <ComboBox v-model="filter.currency" :options="currencyOptions" :maxlength="10"/>
+          <PickerSelect v-model="filter.currency" :options="currencyOptions" :empty-label="t('rates.filter.currency_any')" browsable data-test="currency-filter" @browse="browseCurrency"/>
         </label>
       </div>
       <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>
@@ -152,7 +156,7 @@ function onTableKeydown(e: KeyboardEvent): void {
       <button type="button" class="btn" @click="emit('close')">{{ t('dialog.close') }}</button>
     </template>
   </BaseDialog>
-  <RateEditDialog v-if="editor" :rate="editor.rate" :currencies="currencies" @close="editor = null" @saved="onSaved"/>
+  <RateEditDialog v-if="editor" :rate="editor.rate" :currencies="currencies" :reload-currencies="list.loadCurrencies" @close="editor = null" @saved="onSaved"/>
 </template>
 
 <style scoped>

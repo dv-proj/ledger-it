@@ -246,6 +246,228 @@ func RegisterCounterpartyServiceServer(r jsonrpc.Registrar, srv CounterpartyServ
 	})
 }
 
+// Имена методов JSON-RPC сервиса LocationService.
+const (
+	LocationServiceListLocationsMethod  = "ledger.LocationService.ListLocations"
+	LocationServiceCreateLocationMethod = "ledger.LocationService.CreateLocation"
+	LocationServiceUpdateLocationMethod = "ledger.LocationService.UpdateLocation"
+	LocationServiceDeleteLocationMethod = "ledger.LocationService.DeleteLocation"
+)
+
+// LocationServiceServer - серверная часть сервиса LocationService.
+type LocationServiceServer interface {
+	ListLocations(ctx context.Context, req *ListLocationsRequest) (*ListLocationsResponse, error)
+	CreateLocation(ctx context.Context, req *LocationInput) (*LocationResult, error)
+	UpdateLocation(ctx context.Context, req *UpdateLocationRequest) (*LocationResult, error)
+	DeleteLocation(ctx context.Context, req *DeleteLocationRequest) (*DeleteLocationResponse, error)
+}
+
+// RegisterLocationServiceServer регистрирует методы сервиса в JSON-RPC сервере.
+func RegisterLocationServiceServer(r jsonrpc.Registrar, srv LocationServiceServer) {
+	r.Register(LocationServiceListLocationsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListLocationsRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListLocations(ctx, req)
+	})
+	r.Register(LocationServiceCreateLocationMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(LocationInput)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.CreateLocation(ctx, req)
+	})
+	r.Register(LocationServiceUpdateLocationMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(UpdateLocationRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.UpdateLocation(ctx, req)
+	})
+	r.Register(LocationServiceDeleteLocationMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(DeleteLocationRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.DeleteLocation(ctx, req)
+	})
+}
+
+// Имена методов JSON-RPC сервиса UnitService.
+const (
+	UnitServiceListUnitsMethod  = "ledger.UnitService.ListUnits"
+	UnitServiceCreateUnitMethod = "ledger.UnitService.CreateUnit"
+	UnitServiceUpdateUnitMethod = "ledger.UnitService.UpdateUnit"
+	UnitServiceDeleteUnitMethod = "ledger.UnitService.DeleteUnit"
+)
+
+// UnitServiceServer - серверная часть сервиса UnitService.
+type UnitServiceServer interface {
+	ListUnits(ctx context.Context, req *ListUnitsRequest) (*ListUnitsResponse, error)
+	CreateUnit(ctx context.Context, req *UnitInput) (*UnitResult, error)
+	UpdateUnit(ctx context.Context, req *UpdateUnitRequest) (*UnitResult, error)
+	DeleteUnit(ctx context.Context, req *DeleteUnitRequest) (*DeleteUnitResponse, error)
+}
+
+// RegisterUnitServiceServer регистрирует методы сервиса в JSON-RPC сервере.
+func RegisterUnitServiceServer(r jsonrpc.Registrar, srv UnitServiceServer) {
+	r.Register(UnitServiceListUnitsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListUnitsRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListUnits(ctx, req)
+	})
+	r.Register(UnitServiceCreateUnitMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(UnitInput)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.CreateUnit(ctx, req)
+	})
+	r.Register(UnitServiceUpdateUnitMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(UpdateUnitRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.UpdateUnit(ctx, req)
+	})
+	r.Register(UnitServiceDeleteUnitMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(DeleteUnitRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.DeleteUnit(ctx, req)
+	})
+}
+
+// Имена методов JSON-RPC сервиса ItemGroupService.
+const (
+	ItemGroupServiceListItemGroupsMethod  = "ledger.ItemGroupService.ListItemGroups"
+	ItemGroupServiceCreateItemGroupMethod = "ledger.ItemGroupService.CreateItemGroup"
+	ItemGroupServiceUpdateItemGroupMethod = "ledger.ItemGroupService.UpdateItemGroup"
+	ItemGroupServiceDeleteItemGroupMethod = "ledger.ItemGroupService.DeleteItemGroup"
+)
+
+// ItemGroupServiceServer - серверная часть сервиса ItemGroupService.
+type ItemGroupServiceServer interface {
+	ListItemGroups(ctx context.Context, req *ListItemGroupsRequest) (*ListItemGroupsResponse, error)
+	CreateItemGroup(ctx context.Context, req *ItemGroupInput) (*ItemGroupResult, error)
+	UpdateItemGroup(ctx context.Context, req *UpdateItemGroupRequest) (*ItemGroupResult, error)
+	DeleteItemGroup(ctx context.Context, req *DeleteItemGroupRequest) (*DeleteItemGroupResponse, error)
+}
+
+// RegisterItemGroupServiceServer регистрирует методы сервиса в JSON-RPC сервере.
+func RegisterItemGroupServiceServer(r jsonrpc.Registrar, srv ItemGroupServiceServer) {
+	r.Register(ItemGroupServiceListItemGroupsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListItemGroupsRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListItemGroups(ctx, req)
+	})
+	r.Register(ItemGroupServiceCreateItemGroupMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ItemGroupInput)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.CreateItemGroup(ctx, req)
+	})
+	r.Register(ItemGroupServiceUpdateItemGroupMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(UpdateItemGroupRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.UpdateItemGroup(ctx, req)
+	})
+	r.Register(ItemGroupServiceDeleteItemGroupMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(DeleteItemGroupRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.DeleteItemGroup(ctx, req)
+	})
+}
+
+// Имена методов JSON-RPC сервиса ItemService.
+const (
+	ItemServiceListItemsMethod     = "ledger.ItemService.ListItems"
+	ItemServiceListItemTypesMethod = "ledger.ItemService.ListItemTypes"
+	ItemServiceCreateItemMethod    = "ledger.ItemService.CreateItem"
+	ItemServiceUpdateItemMethod    = "ledger.ItemService.UpdateItem"
+	ItemServiceDeleteItemMethod    = "ledger.ItemService.DeleteItem"
+)
+
+// ItemServiceServer - серверная часть сервиса ItemService.
+type ItemServiceServer interface {
+	ListItems(ctx context.Context, req *ListItemsRequest) (*ListItemsResponse, error)
+	ListItemTypes(ctx context.Context, req *ListItemTypesRequest) (*ListItemTypesResponse, error)
+	CreateItem(ctx context.Context, req *ItemInput) (*ItemResult, error)
+	UpdateItem(ctx context.Context, req *UpdateItemRequest) (*ItemResult, error)
+	DeleteItem(ctx context.Context, req *DeleteItemRequest) (*DeleteItemResponse, error)
+}
+
+// RegisterItemServiceServer регистрирует методы сервиса в JSON-RPC сервере.
+func RegisterItemServiceServer(r jsonrpc.Registrar, srv ItemServiceServer) {
+	r.Register(ItemServiceListItemsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListItemsRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListItems(ctx, req)
+	})
+	r.Register(ItemServiceListItemTypesMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListItemTypesRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListItemTypes(ctx, req)
+	})
+	r.Register(ItemServiceCreateItemMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ItemInput)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.CreateItem(ctx, req)
+	})
+	r.Register(ItemServiceUpdateItemMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(UpdateItemRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.UpdateItem(ctx, req)
+	})
+	r.Register(ItemServiceDeleteItemMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(DeleteItemRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.DeleteItem(ctx, req)
+	})
+}
+
+// Имена методов JSON-RPC сервиса ItemStockService.
+const (
+	ItemStockServiceListItemStocksMethod = "ledger.ItemStockService.ListItemStocks"
+)
+
+// ItemStockServiceServer - серверная часть сервиса ItemStockService.
+type ItemStockServiceServer interface {
+	ListItemStocks(ctx context.Context, req *ListItemStocksRequest) (*ListItemStocksResponse, error)
+}
+
+// RegisterItemStockServiceServer регистрирует методы сервиса в JSON-RPC сервере.
+func RegisterItemStockServiceServer(r jsonrpc.Registrar, srv ItemStockServiceServer) {
+	r.Register(ItemStockServiceListItemStocksMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListItemStocksRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListItemStocks(ctx, req)
+	})
+}
+
 // Имена методов JSON-RPC сервиса CurrencyService.
 const (
 	CurrencyServiceListCurrencyRowsMethod       = "ledger.CurrencyService.ListCurrencyRows"

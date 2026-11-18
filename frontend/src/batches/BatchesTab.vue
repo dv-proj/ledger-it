@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import type {Batch} from '@/api/gen/ledger'
+import {useBrowse} from '@/catalog/browse'
 import ComboBox from '@/components/ComboBox.vue'
+import PickerSelect from '@/components/PickerSelect.vue'
 import DateInput from '@/components/DateInput.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {PostedFilter} from '@/api/gen/ledger'
-import {counterpartySuggestions} from '@/counterparties/options'
+import {counterpartyChoices} from '@/counterparties/options'
 import {suggestions} from './accounts'
 import BatchEditDialog from './BatchEditDialog.vue'
 import BatchViolationsDialog from './BatchViolationsDialog.vue'
@@ -24,17 +26,24 @@ const {filter, rows, selectedKey, selected, violationsView, dateFromInvalid, dat
 const editor = ref<{ batch?: Batch; savedId?: string } | null>(null)
 const dateHint = computed(() => t('rates.filter.date_invalid', {format: shell.dateFormat.value}))
 const accountOptions = computed(() => suggestions(list.options.value, filter.account))
-const counterpartyFilterOptions = computed(() => counterpartySuggestions(list.counterpartyOpts.value, filter.counterparty))
+const counterpartyFilterOptions = computed(() => counterpartyChoices(list.counterpartyOpts.value))
+// Кнопка "..." фильтра: окно справочника контрагентов в режиме выбора
+const browse = useBrowse()
+const browseCounterparty = (): Promise<void> =>
+  browse('counterparties', list.loadCounterparties, (id) => (filter.counterparty = list.counterpartyOpts.value.find((o) => o.id === id)?.code ?? ''))
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
   {key: 'date_time', defaultWidth: 200, minWidth: 40},
   {key: 'operation', defaultWidth: 320, minWidth: 40},
   {key: 'notes', defaultWidth: 240, minWidth: 40},
-  {key: 'counterparty', defaultWidth: 220, minWidth: 40},
   {key: 'debit', defaultWidth: 160, minWidth: 40},
   {key: 'credit', defaultWidth: 160, minWidth: 40},
   {key: 'posted', defaultWidth: 90, minWidth: 40},
+  {key: 'counterparty', defaultWidth: 220, minWidth: 40},
+  {key: 'location', defaultWidth: 180, minWidth: 40},
+  {key: 'item', defaultWidth: 200, minWidth: 40},
+  {key: 'qty', defaultWidth: 130, minWidth: 40},
 ]
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('batches', columns)
 
@@ -59,8 +68,7 @@ const isTextField = (el: EventTarget | null): boolean => el instanceof HTMLEleme
 
 // Горячие клавиши работают, пока вкладка показана и поверх нет диалогов
 const dialogOpen = (): boolean =>
-  !!editor.value || !!violationsView.value || dialogs.ratesOpen.value || dialogs.currenciesOpen.value || dialogs.counterpartiesOpen.value || dialogs.settingsOpen.value ||
-  dialogs.createDbOpen.value || dialogs.aboutOpen.value || !!dialogs.message.value || !!dialogs.confirm.value
+  !!editor.value || !!violationsView.value || dialogs.anyOpen()
 
 async function removeSelected(): Promise<void> {
   await list.removeSelected()
@@ -152,7 +160,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       </label>
       <label class="counterparty">
         <span>{{ t('batches.filter.counterparty') }}</span>
-        <ComboBox v-model="filter.counterparty" :options="counterpartyFilterOptions" :invalid="counterpartyInvalid" data-test="counterparty-filter"/>
+        <PickerSelect v-model="filter.counterparty" :options="counterpartyFilterOptions" :empty-label="t('batches.filter.counterparty_any')" browsable :invalid="counterpartyInvalid"
+                      data-test="counterparty-filter" @browse="browseCounterparty"/>
       </label>
       <label class="posted">
         <span>{{ t('batches.filter.posted') }}</span>
@@ -187,10 +196,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <th class="resizable">{{ t('batches.column.date_time') }}<span class="col-resizer" v-bind="resizerProps('date_time')"/></th>
           <th class="resizable">{{ t('batches.column.operation') }}<span class="col-resizer" v-bind="resizerProps('operation')"/></th>
           <th class="resizable">{{ t('batches.column.notes') }}<span class="col-resizer" v-bind="resizerProps('notes')"/></th>
-          <th class="resizable">{{ t('batches.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
           <th class="resizable num">{{ t('batches.column.debit') }}<span class="col-resizer" v-bind="resizerProps('debit')"/></th>
           <th class="resizable num">{{ t('batches.column.credit') }}<span class="col-resizer" v-bind="resizerProps('credit')"/></th>
           <th class="resizable">{{ t('batches.column.posted') }}<span class="col-resizer" v-bind="resizerProps('posted')"/></th>
+          <th class="resizable">{{ t('batches.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
+          <th class="resizable">{{ t('batches.column.location') }}<span class="col-resizer" v-bind="resizerProps('location')"/></th>
+          <th class="resizable">{{ t('batches.column.item') }}<span class="col-resizer" v-bind="resizerProps('item')"/></th>
+          <th class="resizable num">{{ t('batches.column.qty') }}<span class="col-resizer" v-bind="resizerProps('qty')"/></th>
         </tr>
         </thead>
         <tbody>
@@ -207,30 +219,36 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             </td>
             <td/>
             <td>{{ row.notes }}</td>
-            <td/>
             <td class="num">{{ row.debit }}</td>
             <td class="num">{{ row.credit }}</td>
             <td class="posted"><span v-if="row.posted" :title="t('batches.posted')">✓</span></td>
+            <td/>
+            <td/>
+            <td/>
+            <td/>
           </tr>
           <tr v-else class="line" :class="{selected: row.key === selectedKey}" :aria-selected="row.key === selectedKey"
               @click="list.select(row.key)" @dblclick="list.select(row.key); openEdit()">
             <td/>
             <td><span :style="{paddingLeft: `${INDENT_PX}px`}">{{ row.account }}</span></td>
             <td>{{ row.currency }}</td>
-            <td>{{ row.counterparty }}</td>
             <td class="num">{{ row.debit }}</td>
             <td class="num">{{ row.credit }}</td>
             <td/>
+            <td>{{ row.counterparty }}</td>
+            <td>{{ row.location }}</td>
+            <td>{{ row.item }}</td>
+            <td class="num">{{ row.qty }}</td>
           </tr>
         </template>
         <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
-          <td colspan="7">{{ t('batches.empty') }}</td>
+          <td :colspan="columns.length">{{ t('batches.empty') }}</td>
         </tr>
         </tbody>
       </table>
     </div>
 
-    <BatchEditDialog v-if="editor" :batch="editor.batch" :accounts="list.accounts.value" :counterparties="list.counterparties.value" @close="closeEditor" @saved="onEditorSaved"/>
+    <BatchEditDialog v-if="editor" :batch="editor.batch" :accounts="list.accounts.value" :counterparties="list.counterparties.value" :reload-counterparties="list.loadCounterparties" :reload-accounts="list.loadAccounts" @close="closeEditor" @saved="onEditorSaved"/>
     <BatchViolationsDialog v-if="violationsView" :title="violationsView.title" :lines="violationsView.lines" @close="list.closeViolations()"/>
   </div>
 </template>

@@ -57,6 +57,25 @@ type db interface {
 	UpdateCounterparty(ctx context.Context, id ledger.CounterpartyID,
 		in ledger.CounterpartyInput) (ledger.Counterparty, []ledger.Violation, error)
 	DeleteCounterparty(ctx context.Context, id ledger.CounterpartyID) ([]ledger.Violation, error)
+	ListLocations(ctx context.Context) ([]ledger.Location, error)
+	CreateLocation(ctx context.Context, in ledger.LocationInput) (ledger.Location, []ledger.Violation, error)
+	UpdateLocation(ctx context.Context, id ledger.LocationID, in ledger.LocationInput) (ledger.Location, []ledger.Violation, error)
+	DeleteLocation(ctx context.Context, id ledger.LocationID) ([]ledger.Violation, error)
+	ListUnits(ctx context.Context) ([]ledger.Unit, error)
+	CreateUnit(ctx context.Context, in ledger.UnitInput) (ledger.Unit, []ledger.Violation, error)
+	UpdateUnit(ctx context.Context, id ledger.UnitID, in ledger.UnitInput) (ledger.Unit, []ledger.Violation, error)
+	DeleteUnit(ctx context.Context, id ledger.UnitID) ([]ledger.Violation, error)
+	ListItemGroups(ctx context.Context) ([]ledger.ItemGroup, error)
+	CreateItemGroup(ctx context.Context, in ledger.ItemGroupInput) (ledger.ItemGroup, []ledger.Violation, error)
+	UpdateItemGroup(ctx context.Context, id ledger.ItemGroupID,
+		in ledger.ItemGroupInput) (ledger.ItemGroup, []ledger.Violation, error)
+	DeleteItemGroup(ctx context.Context, id ledger.ItemGroupID) ([]ledger.Violation, error)
+	ListItems(ctx context.Context, f ledger.ItemFilter) ([]ledger.Item, error)
+	ListItemTypes(ctx context.Context) ([]ledger.ItemType, error)
+	CreateItem(ctx context.Context, in ledger.ItemInput) (ledger.Item, []ledger.Violation, error)
+	UpdateItem(ctx context.Context, id ledger.ItemID, in ledger.ItemInput) (ledger.Item, []ledger.Violation, error)
+	DeleteItem(ctx context.Context, id ledger.ItemID) ([]ledger.Violation, error)
+	ListItemStocks(ctx context.Context, f ledger.ItemStockFilter) ([]ledger.ItemStock, error)
 	ListOperations(ctx context.Context) ([]ledger.Operation, error)
 	ListBatches(ctx context.Context, f ledger.BatchFilter) ([]ledger.Batch, error)
 	SaveBatch(ctx context.Context, in ledger.BatchInput) (ledger.Batch, []ledger.Violation, error)
@@ -339,6 +358,134 @@ func (s *Shell) DeleteCounterparty(ctx context.Context, id ledger.CounterpartyID
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.DeleteCounterparty(ctx, id)
+}
+
+// ListLocations возвращает места хранения открытой БД по коду.
+func (s *Shell) ListLocations(ctx context.Context) ([]ledger.Location, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListLocations(ctx)
+}
+
+// CreateLocation добавляет место хранения в открытой БД; при нарушениях возвращает их.
+func (s *Shell) CreateLocation(ctx context.Context, in ledger.LocationInput) (ledger.Location, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateLocation(ctx, in)
+}
+
+// UpdateLocation изменяет место хранения открытой БД; при нарушениях возвращает их.
+func (s *Shell) UpdateLocation(ctx context.Context, id ledger.LocationID,
+	in ledger.LocationInput) (ledger.Location, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateLocation(ctx, id, in)
+}
+
+// DeleteLocation удаляет место хранения открытой БД; если нельзя, возвращает нарушения.
+func (s *Shell) DeleteLocation(ctx context.Context, id ledger.LocationID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteLocation(ctx, id)
+}
+
+// ListUnits возвращает единицы измерения открытой БД по коду.
+func (s *Shell) ListUnits(ctx context.Context) ([]ledger.Unit, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListUnits(ctx)
+}
+
+// CreateUnit добавляет единицу измерения в открытой БД; при нарушениях возвращает их.
+func (s *Shell) CreateUnit(ctx context.Context, in ledger.UnitInput) (ledger.Unit, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateUnit(ctx, in)
+}
+
+// UpdateUnit изменяет единицу измерения открытой БД; при нарушениях возвращает их.
+func (s *Shell) UpdateUnit(ctx context.Context, id ledger.UnitID, in ledger.UnitInput) (ledger.Unit, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateUnit(ctx, id, in)
+}
+
+// DeleteUnit удаляет единицу измерения открытой БД; если нельзя, возвращает нарушения.
+func (s *Shell) DeleteUnit(ctx context.Context, id ledger.UnitID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteUnit(ctx, id)
+}
+
+// ListItemGroups возвращает группы номенклатуры открытой БД в порядке обхода дерева.
+func (s *Shell) ListItemGroups(ctx context.Context) ([]ledger.ItemGroup, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListItemGroups(ctx)
+}
+
+// CreateItemGroup добавляет группу номенклатуры в открытой БД; при нарушениях возвращает их.
+func (s *Shell) CreateItemGroup(ctx context.Context, in ledger.ItemGroupInput) (ledger.ItemGroup, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateItemGroup(ctx, in)
+}
+
+// UpdateItemGroup изменяет группу номенклатуры открытой БД (с переносом поддерева); при нарушениях возвращает их.
+func (s *Shell) UpdateItemGroup(ctx context.Context, id ledger.ItemGroupID,
+	in ledger.ItemGroupInput) (ledger.ItemGroup, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateItemGroup(ctx, id, in)
+}
+
+// DeleteItemGroup удаляет группу номенклатуры открытой БД; если нельзя, возвращает нарушения.
+func (s *Shell) DeleteItemGroup(ctx context.Context, id ledger.ItemGroupID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteItemGroup(ctx, id)
+}
+
+// ListItems возвращает номенклатуру открытой БД по фильтру.
+func (s *Shell) ListItems(ctx context.Context, f ledger.ItemFilter) ([]ledger.Item, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListItems(ctx, f)
+}
+
+// ListItemTypes возвращает типы номенклатуры открытой БД.
+func (s *Shell) ListItemTypes(ctx context.Context) ([]ledger.ItemType, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListItemTypes(ctx)
+}
+
+// CreateItem добавляет номенклатуру в открытой БД; при нарушениях возвращает их.
+func (s *Shell) CreateItem(ctx context.Context, in ledger.ItemInput) (ledger.Item, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateItem(ctx, in)
+}
+
+// UpdateItem изменяет номенклатуру открытой БД; при нарушениях возвращает их.
+func (s *Shell) UpdateItem(ctx context.Context, id ledger.ItemID, in ledger.ItemInput) (ledger.Item, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateItem(ctx, id, in)
+}
+
+// DeleteItem удаляет номенклатуру открытой БД; если нельзя, возвращает нарушения.
+func (s *Shell) DeleteItem(ctx context.Context, id ledger.ItemID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteItem(ctx, id)
+}
+
+// ListItemStocks возвращает остатки номенклатуры открытой БД по фильтру.
+func (s *Shell) ListItemStocks(ctx context.Context, f ledger.ItemStockFilter) ([]ledger.ItemStock, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListItemStocks(ctx, f)
 }
 
 // ListOperations возвращает типы операций открытой БД.
