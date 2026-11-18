@@ -93,6 +93,38 @@ func TestSetLanguage(t *testing.T) {
 	}
 }
 
+func TestSetTheme(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if got := env.shell.Snapshot().Theme; got != appstate.ThemeSystem {
+		t.Errorf("default theme = %q", got)
+	}
+	if err := env.shell.SetTheme("blue"); err == nil {
+		t.Fatal("expected an error for an unknown theme")
+	}
+	if err := env.shell.SetTheme(appstate.ThemeDark); err != nil {
+		t.Fatal(err)
+	}
+	if env.shell.Snapshot().Theme != appstate.ThemeDark || env.reload().Theme != appstate.ThemeDark {
+		t.Error("theme was not saved")
+	}
+}
+
+func TestSetThemeRollback(t *testing.T) {
+	env := newTestEnv(t, nil)
+	// Путь состояния лежит внутри обычного файла - запись невозможна.
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env.shell.store = appstate.NewStore(filepath.Join(blocker, "state.json"))
+	if err := env.shell.SetTheme(appstate.ThemeLight); err == nil {
+		t.Fatal("expected a save error")
+	}
+	if got := env.shell.Snapshot().Theme; got != appstate.ThemeSystem {
+		t.Errorf("theme after failed save = %q, want system", got)
+	}
+}
+
 func TestDatabaseLifecycle(t *testing.T) {
 	env := newTestEnv(t, nil)
 	first := env.createDB("First")
@@ -288,6 +320,55 @@ func TestColumnWidths(t *testing.T) {
 	}
 	if _, ok := env.reload().Columns["t"]; ok || len(env.shell.ColumnWidths("t")) != 0 {
 		t.Error("empty widths must remove the entry")
+	}
+}
+
+func TestOpenTabs(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if got := env.shell.OpenTabs(); len(got.IDs) != 0 || got.Active != "" {
+		t.Errorf("want empty tabs, got %+v", got)
+	}
+	in := appstate.OpenTabs{DBPath: "/x.db", IDs: []string{"accounts", "batches", "batches"}, Active: "batches"}
+	if err := env.shell.SaveOpenTabs(in); err != nil {
+		t.Fatal(err)
+	}
+	in.IDs[0] = "changed" // изменение исходного среза не должно влиять на состояние
+	got := env.shell.OpenTabs()
+	if got.DBPath != "/x.db" || len(got.IDs) != 2 || got.IDs[0] != "accounts" || got.Active != "batches" {
+		t.Errorf("got %+v", got)
+	}
+	got.IDs[0] = "changed" // и копия тоже
+	if env.shell.OpenTabs().IDs[0] != "accounts" {
+		t.Error("returned tabs must be a copy")
+	}
+	if p := env.reload().Tabs; len(p.IDs) != 2 || p.Active != "batches" {
+		t.Errorf("persisted %+v", p)
+	}
+	if err := env.shell.SaveOpenTabs(appstate.OpenTabs{IDs: []string{"a", ""}}); err == nil {
+		t.Error("empty tab id must fail")
+	}
+	if len(env.shell.OpenTabs().IDs) != 2 {
+		t.Error("failed save must not change state")
+	}
+}
+
+func TestSaveOpenTabsRollback(t *testing.T) {
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// каталог состояния лежит внутри обычного файла, поэтому запись всегда завершается ошибкой
+	store := appstate.NewStore(filepath.Join(blocker, "state.json"))
+	st := appstate.Default()
+	st.Tabs = appstate.OpenTabs{DBPath: "/x.db", IDs: []string{"accounts"}, Active: "accounts"}
+	db := database.New()
+	t.Cleanup(func() { _ = db.Close() })
+	sh := New(store, db, st, "1", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err := sh.SaveOpenTabs(appstate.OpenTabs{DBPath: "/y.db", IDs: []string{"batches"}}); err == nil {
+		t.Fatal("write error expected")
+	}
+	if got := sh.OpenTabs(); got.DBPath != "/x.db" || len(got.IDs) != 1 || got.IDs[0] != "accounts" {
+		t.Errorf("state must be rolled back, got %+v", got)
 	}
 }
 
@@ -491,7 +572,7 @@ func TestBatchesThroughShell(t *testing.T) {
 	}
 	env.createDB("Batches")
 	ops, err := env.shell.ListOperations(env.ctx)
-	if err != nil || len(ops) != 1 || ops[0].ID != ledger.General {
+	if err != nil || len(ops) != 2 || ops[0].ID != ledger.General || ops[0].IsAuto || ops[1].ID != ledger.CurrencyExchange || !ops[1].IsAuto {
 		t.Fatalf("operations = %+v, err = %v", ops, err)
 	}
 	seeded, err := env.shell.ListBatches(env.ctx, ledger.BatchFilter{})
@@ -515,7 +596,7 @@ func TestBatchesThroughShell(t *testing.T) {
 	if _, _, err = env.shell.PostBatch(env.ctx, b.ID+100); !errors.Is(err, database.ErrBatchNotFound) {
 		t.Errorf("post unknown: err = %v", err)
 	}
-	if err = env.shell.DeleteBatch(env.ctx, b.ID); err != nil {
+	if vs, err = env.shell.DeleteBatch(env.ctx, b.ID); err != nil || len(vs) > 0 {
 		t.Errorf("delete: %v", err)
 	}
 }
@@ -604,5 +685,36 @@ func TestItemCatalogsThroughShell(t *testing.T) {
 	}
 	if vs, err = env.shell.DeleteLocation(env.ctx, loc.ID); err != nil || len(vs) > 0 {
 		t.Fatalf("delete location: %v, %v", vs, err)
+	}
+}
+
+func TestExchangesThroughShell(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if _, err := env.shell.ListExchanges(env.ctx, ledger.ExchangeFilter{}); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("exchanges without database: err = %v", err)
+	}
+	if _, _, err := env.shell.PostExchange(env.ctx, 1); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("post without database: err = %v", err)
+	}
+	env.createDB("Exchanges")
+	list, err := env.shell.ListExchanges(env.ctx, ledger.ExchangeFilter{})
+	if err != nil || len(list) != 4 { // примеры обменов из тестовых данных
+		t.Fatalf("exchanges = %+v, err = %v", list, err)
+	}
+	// Нарушения возвращаются, а не ошибкой; неизвестный id - ошибка.
+	if _, vs, cerr := env.shell.CreateExchange(env.ctx, ledger.ExchangeInput{}); cerr != nil || len(vs) == 0 {
+		t.Errorf("create: violations = %+v, err = %v", vs, cerr)
+	}
+	if _, _, err = env.shell.UpdateExchange(env.ctx, 100, ledger.ExchangeInput{}); !errors.Is(err, database.ErrExchangeNotFound) {
+		t.Errorf("update unknown: err = %v", err)
+	}
+	if _, err = env.shell.DeleteExchange(env.ctx, 100); !errors.Is(err, database.ErrExchangeNotFound) {
+		t.Errorf("delete unknown: err = %v", err)
+	}
+	if _, _, err = env.shell.PostExchange(env.ctx, 100); !errors.Is(err, database.ErrExchangeNotFound) {
+		t.Errorf("post unknown: err = %v", err)
+	}
+	if _, _, err = env.shell.UnpostExchange(env.ctx, 100); !errors.Is(err, database.ErrExchangeNotFound) {
+		t.Errorf("unpost unknown: err = %v", err)
 	}
 }

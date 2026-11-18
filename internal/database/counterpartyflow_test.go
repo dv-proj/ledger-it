@@ -242,13 +242,13 @@ func TestListBatchesCounterpartyFilter(t *testing.T) {
 	landlord, friend, partners := env.counterpartyID(cpLandlord), env.counterpartyID(cpFriend), env.counterpartyID(cpPartners)
 	rent := ids(ledger.BatchFilter{Counterparty: landlord})
 	loans := ids(ledger.BatchFilter{Counterparty: friend})
-	if len(rent) != 3 || len(loans) != 3 {
-		t.Fatalf("landlord batches = %d, friend batches = %d, want 3 and 3", len(rent), len(loans))
+	if len(rent) != 3 || len(loans) != 4 { // 3 по займам и обмен валюты с другом
+		t.Fatalf("landlord batches = %d, friend batches = %d, want 3 and 4", len(rent), len(loans))
 	}
 	// Группа включает потомков; операция не дублируется.
 	group := ids(ledger.BatchFilter{Counterparty: partners})
-	if len(group) != 6 {
-		t.Errorf("partners batches = %d, want 6", len(group))
+	if len(group) != 7 {
+		t.Errorf("partners batches = %d, want 7", len(group))
 	}
 	for id := range rent {
 		if !group[id] {
@@ -434,10 +434,10 @@ func TestTestDataCounterparties(t *testing.T) {
 					t.Errorf("%s: empty name", code)
 				}
 			}
-			// 3 платежа аренды и 3 операции по займам (проведены) с контрагентом.
+			// 3 платежа аренды, 3 операции по займам и обмен валюты с другом (проведены) с контрагентом.
 			if got := env.queryInt(`SELECT count(*) FROM ledger_trans t JOIN ledger_batch b ON b.id = t.ledger_batch_id
-			  WHERE t.counterparty_id IS NOT NULL AND b.posted = 1`); got != 6 {
-				t.Errorf("posted lines with a counterparty = %d, want 6", got)
+			  WHERE t.counterparty_id IS NOT NULL AND b.posted = 1`); got != 7 {
+				t.Errorf("posted lines with a counterparty = %d, want 7", got)
 			}
 		})
 	}

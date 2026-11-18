@@ -14,6 +14,14 @@ const (
 	KeyBatchOperationUnknown = "error.batch_operation_unknown"
 	KeyBatchAccountUnknown   = "error.batch_account_unknown"
 	KeyBatchVirtualAccount   = "error.batch_virtual_account"
+	// KeyBatchAutoReadonly - операция автоматического типа (ledger_operation.is_auto) не меняется, не теряет
+	// проведения и не удаляется обычным API: ею управляет бизнес-операция (например, обмен валюты).
+	KeyBatchAutoReadonly = "error.batch_auto_readonly"
+	// KeyBatchOperationAuto - тип операции автоматический: обычным сохранением операцию такого типа не создать.
+	KeyBatchOperationAuto = "error.batch_operation_auto"
+
+	// FieldBatchID - поле нарушений операции в целом (изменение, снятие проведения, удаление).
+	FieldBatchID = "id"
 )
 
 // OperationID - идентификатор типа операции главной книги (ledger_operation.id).
@@ -22,14 +30,39 @@ type OperationID string
 // Типы операций.
 const (
 	// General - общая операция: проводки не более чем в двух валютах, нулевая сумма в каждой валюте; для двух
-	// валют курс пары выводится из проводок по обычным счетам. Единственный тип; по умолчанию.
+	// валют курс пары выводится из проводок по обычным счетам. По умолчанию.
 	General OperationID = "general"
+	// CurrencyExchange - автоматическая операция, создаваемая разноской обмена валюты (exchange_table): правила
+	// проведения те же, что у общей операции; проводки создает код разноски, пользователь их не вводит и не меняет.
+	CurrencyExchange OperationID = "currency_exchange"
 )
+
+// operationDescriptor описывает тип операции: что в нем автоматическое и по каким правилам он проводится.
+// Смысл типа хранит ledger_operation (is_auto), дескриптор - его отражение в коде; нового типа без дескриптора
+// нет, а неизвестный БД тип проверяется только структурно (см. PlanPosting).
+type operationDescriptor struct {
+	// auto - автоматическая операция (ledger_operation.is_auto = 1).
+	auto bool
+	// plan - правила проведения типа; nil - только структурные проверки.
+	plan func(dateTime int64, lines []PostingLine) (PostingPlan, []Violation, error)
+}
+
+// operationDescriptors - дескрипторы типов операций в порядке показа (sort_order) - см. Operations.
+var operationDescriptors = map[OperationID]operationDescriptor{
+	General:          {plan: planGeneral},
+	CurrencyExchange: {auto: true, plan: planGeneral},
+}
+
+// operationOrder - порядок показа типов операций.
+var operationOrder = []OperationID{General, CurrencyExchange}
 
 // Operations возвращает все типы операций, известные приложению, в порядке показа (sort_order).
 func Operations() []OperationID {
-	return []OperationID{General}
+	return append([]OperationID(nil), operationOrder...)
 }
+
+// IsAuto сообщает, что тип операции автоматический (ledger_operation.is_auto = 1). Неизвестный тип - нет.
+func (o OperationID) IsAuto() bool { return operationDescriptors[o].auto }
 
 // NameKey возвращает ключ перевода названия типа операции.
 func (o OperationID) NameKey() string { return "operation." + string(o) }
@@ -38,6 +71,9 @@ func (o OperationID) NameKey() string { return "operation." + string(o) }
 type Operation struct {
 	ID    OperationID
 	Label string
+	// IsAuto - автоматическая операция: ее операции создает и снимает код (разноска бизнес-операции), обычным API
+	// они не меняются, не теряют проведения и не удаляются.
+	IsAuto bool
 }
 
 // BatchID - идентификатор операции главной книги (ledger_batch.id).
@@ -169,4 +205,17 @@ func UnknownBatchAccount(index int, id AccountID) Violation {
 func BatchVirtualAccount(index int) Violation {
 	return Violation{Field: LineAccountField(index), Key: KeyBatchVirtualAccount,
 		Message: fmt.Sprintf("line %d uses a virtual account", index)}
+}
+
+// BatchAutoReadonly создает нарушение "операция автоматического типа обычным способом не меняется".
+func BatchAutoReadonly(id BatchID, op OperationID) Violation {
+	return Violation{Field: FieldBatchID, Key: KeyBatchAutoReadonly,
+		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10), "operation_id": string(op)},
+		Message: fmt.Sprintf("batch %d of automatic operation %q cannot be changed, unposted or deleted directly", id, op)}
+}
+
+// BatchOperationAuto создает нарушение "операцию автоматического типа обычным сохранением не создать".
+func BatchOperationAuto(op OperationID) Violation {
+	return Violation{Field: FieldBatchOperationID, Key: KeyBatchOperationAuto, Params: map[string]string{"id": string(op)},
+		Message: fmt.Sprintf("operation %q is automatic and cannot be set on a batch directly", op)}
 }

@@ -624,8 +624,8 @@ func TestStockDeletionAndEditRules(t *testing.T) {
 		t.Errorf("make service with zero stock row: %v, %v", vs, err)
 	}
 	// Удаление черновой операции освобождает справочники от проводок.
-	if err = env.svc.DeleteBatch(env.ctx, draft.ID); err != nil {
-		t.Fatal(err)
+	if _, derr := env.svc.DeleteBatch(env.ctx, draft.ID); derr != nil {
+		t.Fatal(derr)
 	}
 	if a, _, c, _ := flags(); a || c {
 		t.Errorf("flags after delete = %v %v", a, c)
@@ -638,8 +638,8 @@ func TestStockDeletionAndEditRules(t *testing.T) {
 	if vs, err = env.svc.DeleteItem(env.ctx, svc.ID); err != nil || len(vs) != 1 || vs[0].Key != "error.item_has_operations" {
 		t.Errorf("delete service in a line: %v, %v", vs, err)
 	}
-	if err = env.svc.DeleteBatch(env.ctx, b.ID); err != nil {
-		t.Fatal(err)
+	if _, derr := env.svc.DeleteBatch(env.ctx, b.ID); derr != nil {
+		t.Fatal(derr)
 	}
 	if vs, err = env.svc.DeleteItem(env.ctx, svc.ID); err != nil || len(vs) != 0 {
 		t.Errorf("delete service: %v, %v", vs, err)

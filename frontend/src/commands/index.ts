@@ -2,6 +2,7 @@ import {computed, type Ref} from 'vue'
 import {openBatchesTab} from '@/batches/openTab'
 import type {IconName} from '@/components/icons'
 import {useDialogs} from '@/dialogs/store'
+import {openExchangesTab} from '@/exchanges/openTab'
 import {openItemStocksTab} from '@/reports/openTab'
 import type {MessageKey} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -10,6 +11,9 @@ export type CommandId =
   | 'db.open'
   | 'db.create'
   | 'db.close'
+  | 'theme.system'
+  | 'theme.light'
+  | 'theme.dark'
   | 'db.wal'
   | 'db.params'
   | 'rates.open'
@@ -20,6 +24,7 @@ export type CommandId =
   | 'locations.open'
   | 'itemStocks.open'
   | 'batches.open'
+  | 'exchanges.open'
   | 'app.exit'
   | 'app.about'
 
@@ -40,6 +45,9 @@ const commands: Record<CommandId, Command> = {
   'db.open': {id: 'db.open', labelKey: 'menu.file.open_db', icon: 'open', enabled: always, run: shell.openDatabase},
   'db.create': {id: 'db.create', labelKey: 'menu.file.create_db', icon: 'create', enabled: always, run: dialogs.openCreateDatabase},
   'db.close': {id: 'db.close', labelKey: 'menu.file.close_db', icon: 'close', enabled: shell.hasDatabase, run: shell.closeDatabase},
+  'theme.system': {id: 'theme.system', labelKey: 'menu.file.settings.theme.system', enabled: always, run: () => shell.setTheme('system')},
+  'theme.light': {id: 'theme.light', labelKey: 'menu.file.settings.theme.light', enabled: always, run: () => shell.setTheme('light')},
+  'theme.dark': {id: 'theme.dark', labelKey: 'menu.file.settings.theme.dark', enabled: always, run: () => shell.setTheme('dark')},
   'db.wal': {id: 'db.wal', labelKey: 'menu.file.settings.wal', enabled: always, run: shell.toggleWal},
   'db.params': {id: 'db.params', labelKey: 'menu.file.settings.db_params', enabled: shell.hasDatabase, run: dialogs.openSettings},
   'rates.open': {id: 'rates.open', labelKey: 'menu.references.rates', enabled: shell.hasDatabase, run: dialogs.openRates},
@@ -50,6 +58,7 @@ const commands: Record<CommandId, Command> = {
   'locations.open': {id: 'locations.open', labelKey: 'menu.references.locations', enabled: shell.hasDatabase, run: dialogs.openLocations},
   'itemStocks.open': {id: 'itemStocks.open', labelKey: 'menu.reports.item_stocks', enabled: shell.hasDatabase, run: openItemStocksTab},
   'batches.open': {id: 'batches.open', labelKey: 'menu.operations.batches', enabled: shell.hasDatabase, run: openBatchesTab},
+  'exchanges.open': {id: 'exchanges.open', labelKey: 'menu.operations.exchanges', enabled: shell.hasDatabase, run: openExchangesTab},
   'app.exit': {id: 'app.exit', labelKey: 'menu.file.exit', enabled: always, run: shell.exit},
   'app.about': {id: 'app.about', labelKey: 'menu.about', enabled: always, run: dialogs.openAbout},
 }

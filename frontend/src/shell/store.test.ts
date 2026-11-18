@@ -17,7 +17,7 @@ const {language} = useI18n()
 
 const state = (over: Partial<api.ShellStateDto> = {}): api.ShellStateDto => ({
   language: 'en_US', languages: ['en_US', 'ru_RU'], db_path: '', db_title: '', wal: false,
-  startup_error: '', version: '1.0', ...over,
+  startup_error: '', version: '1.0', theme: 'system', ...over,
 }) as api.ShellStateDto
 
 const settings = (over: Partial<Settings> = {}): Settings => ({
@@ -123,6 +123,24 @@ describe('shell actions', () => {
     mocked.openDatabase.mockRejectedValue('boom')
     await shell.openDatabase()
     expect(dialogs.message.value).toEqual({title: 'Error', text: 'boom'})
+  })
+
+  it('theme is applied from the saved state and on change, only after the backend succeeds', async () => {
+    mocked.shellState.mockResolvedValue(state({theme: 'dark'}))
+    await shell.init()
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    expect(shell.theme.value).toBe('dark')
+    mocked.setTheme.mockRejectedValueOnce(new Error('boom'))
+    await shell.setTheme('light')
+    expect(shell.theme.value).toBe('dark')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    mocked.setTheme.mockResolvedValue()
+    await shell.setTheme('light')
+    expect(mocked.setTheme).toHaveBeenCalledWith('light')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+    await shell.setTheme('system')
+    expect(document.documentElement.hasAttribute('data-theme')).toBe(false)
+    dialogs.closeMessage()
   })
 
   it('language changes only after the backend succeeds', async () => {

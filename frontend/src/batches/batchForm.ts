@@ -46,6 +46,9 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
 
   const batchId = ref(batch?.id ?? '0')
   const posted = ref(batch?.posted ?? false)
+  // Автоматическая операция (is_auto): только просмотр, как у проведенной, но снять проведение нельзя
+  const auto = batch?.is_auto ?? false
+  const viewOnly = computed(() => posted.value || auto)
   const dateValue = ref('')
   const timeValue = ref('')
   const operationId = ref(batch?.operation?.id ?? DEFAULT_OPERATION)
@@ -139,7 +142,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     const all = b?.lines ?? []
     const grid = all.map(toGrid)
     // в режиме просмотра пустая строка не нужна
-    lines.value = posted.value ? grid : ensureTrailingEmpty(grid.length > 0 ? grid : [emptyLine(nextKey())], nextKey)
+    lines.value = viewOnly.value ? grid : ensureTrailingEmpty(grid.length > 0 ? grid : [emptyLine(nextKey())], nextKey)
     violations.value = []
     sentKeys.value = []
     dismissed.value = new Set()
@@ -150,7 +153,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
   void loadItems()
 
   const touch = (): void => {
-    if (!posted.value) lines.value = ensureTrailingEmpty(lines.value, nextKey)
+    if (!viewOnly.value) lines.value = ensureTrailingEmpty(lines.value, nextKey)
   }
   const dismiss = (line: {key: number}, part: LinePart): void => {
     dismissed.value = new Set(dismissed.value).add(`${line.key}:${part}`)
@@ -342,7 +345,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     })
 
   return {
-    batchId, posted, date: dateValue, time: timeValue, notes, lines, busy, totals,
+    batchId, posted, auto, viewOnly, date: dateValue, time: timeValue, notes, lines, busy, totals,
     generalErrors, accountChoices, accountCodeOf, accountOf, digitsOf, rowError,
     setAccount, setCounterparty, counterpartyChoices, counterpartyCodeOf, counterpartyHint, setDebit, setCredit, removeLine, save, post, unpost,
     locationChoices, itemChoiceList, locationText, itemText, setLocation, setItem, setQty, qtyDigitsOf, unitCodeOf, loadLocations, loadItems,

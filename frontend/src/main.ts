@@ -1,5 +1,6 @@
 import {createApp} from 'vue'
 import App from './App.vue'
 import './style.css'
+import {initTheme} from './theme'
 
-createApp(App).mount('#app')
+void initTheme().then(() => createApp(App).mount('#app'))

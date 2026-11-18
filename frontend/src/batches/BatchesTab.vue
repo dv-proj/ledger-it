@@ -34,16 +34,15 @@ const browseCounterparty = (): Promise<void> =>
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
-  {key: 'date_time', defaultWidth: 200, minWidth: 40},
-  {key: 'operation', defaultWidth: 320, minWidth: 40},
-  {key: 'notes', defaultWidth: 240, minWidth: 40},
+  {key: 'date_account', defaultWidth: 320, minWidth: 40},
+  {key: 'operation_currency', defaultWidth: 200, minWidth: 40},
   {key: 'debit', defaultWidth: 160, minWidth: 40},
   {key: 'credit', defaultWidth: 160, minWidth: 40},
   {key: 'posted', defaultWidth: 90, minWidth: 40},
-  {key: 'counterparty', defaultWidth: 220, minWidth: 40},
   {key: 'location', defaultWidth: 180, minWidth: 40},
   {key: 'item', defaultWidth: 200, minWidth: 40},
   {key: 'qty', defaultWidth: 130, minWidth: 40},
+  {key: 'notes_counterparty', defaultWidth: 240, minWidth: 40},
 ]
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('batches', columns)
 
@@ -52,9 +51,10 @@ const focusTable = (): void => void nextTick(() => tableEl.value?.focus())
 const INDENT_PX = 16
 
 const canOpen = computed(() => !!selected.value)
-const canDelete = computed(() => !!selected.value && !selected.value.posted)
+// Автоматические операции (is_auto) нельзя менять, проводить, снимать с проведения и удалять: они открываются только для просмотра
+const canDelete = computed(() => !!selected.value && !selected.value.posted && !selected.value.is_auto)
 const canPost = canDelete
-const canUnpost = computed(() => !!selected.value?.posted)
+const canUnpost = computed(() => !!selected.value?.posted && !selected.value.is_auto)
 
 const openNew = (): void => {
   editor.value = {}
@@ -193,16 +193,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         </colgroup>
         <thead>
         <tr>
-          <th class="resizable">{{ t('batches.column.date_time') }}<span class="col-resizer" v-bind="resizerProps('date_time')"/></th>
-          <th class="resizable">{{ t('batches.column.operation') }}<span class="col-resizer" v-bind="resizerProps('operation')"/></th>
-          <th class="resizable">{{ t('batches.column.notes') }}<span class="col-resizer" v-bind="resizerProps('notes')"/></th>
+          <th class="resizable">{{ t('batches.column.date_account') }}<span class="col-resizer" v-bind="resizerProps('date_account')"/></th>
+          <th class="resizable">{{ t('batches.column.operation_currency') }}<span class="col-resizer" v-bind="resizerProps('operation_currency')"/></th>
           <th class="resizable num">{{ t('batches.column.debit') }}<span class="col-resizer" v-bind="resizerProps('debit')"/></th>
           <th class="resizable num">{{ t('batches.column.credit') }}<span class="col-resizer" v-bind="resizerProps('credit')"/></th>
           <th class="resizable">{{ t('batches.column.posted') }}<span class="col-resizer" v-bind="resizerProps('posted')"/></th>
-          <th class="resizable">{{ t('batches.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
           <th class="resizable">{{ t('batches.column.location') }}<span class="col-resizer" v-bind="resizerProps('location')"/></th>
           <th class="resizable">{{ t('batches.column.item') }}<span class="col-resizer" v-bind="resizerProps('item')"/></th>
           <th class="resizable num">{{ t('batches.column.qty') }}<span class="col-resizer" v-bind="resizerProps('qty')"/></th>
+          <th class="resizable">{{ t('batches.column.notes_counterparty') }}<span class="col-resizer" v-bind="resizerProps('notes_counterparty')"/></th>
         </tr>
         </thead>
         <tbody>
@@ -217,28 +216,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
                 <span v-else class="toggle"/>{{ row.dateTime }}
               </span>
             </td>
-            <td/>
-            <td>{{ row.notes }}</td>
+            <td>{{ row.operation }}</td>
             <td class="num">{{ row.debit }}</td>
             <td class="num">{{ row.credit }}</td>
             <td class="posted"><span v-if="row.posted" :title="t('batches.posted')">✓</span></td>
             <td/>
             <td/>
             <td/>
-            <td/>
+            <td>{{ row.notes }}</td>
           </tr>
           <tr v-else class="line" :class="{selected: row.key === selectedKey}" :aria-selected="row.key === selectedKey"
               @click="list.select(row.key)" @dblclick="list.select(row.key); openEdit()">
-            <td/>
             <td><span :style="{paddingLeft: `${INDENT_PX}px`}">{{ row.account }}</span></td>
             <td>{{ row.currency }}</td>
             <td class="num">{{ row.debit }}</td>
             <td class="num">{{ row.credit }}</td>
             <td/>
-            <td>{{ row.counterparty }}</td>
             <td>{{ row.location }}</td>
             <td>{{ row.item }}</td>
             <td class="num">{{ row.qty }}</td>
+            <td>{{ row.counterparty }}</td>
           </tr>
         </template>
         <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
@@ -268,9 +265,9 @@ th { position: sticky; top: 0; background: var(--chrome-bg); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .posted { text-align: center; }
 tbody tr { cursor: default; }
-tbody tr.batch { font-weight: 600; }
+tbody tr.batch { font-weight: 600; background: var(--row-head-bg); }
 tbody tr.line { font-weight: normal; }
-tbody tr.selected { background: var(--hover); }
+tbody tr.selected, tbody tr.batch.selected { background: var(--hover); }
 tbody tr.empty td { color: var(--text-disabled); text-align: center; }
 .code { display: inline-flex; align-items: center; }
 .toggle { display: inline-block; width: 16px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; }

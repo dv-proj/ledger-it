@@ -7,6 +7,30 @@ describe('fractionDigits', () => {
   })
 })
 
+describe('fractionDigits by denom', () => {
+  it.each([[1, 0], [60, 2], [100, 2], [1000, 3]])('denom %i -> %i', (denom, digits) => {
+    expect(fractionDigits(denom)).toBe(digits)
+  })
+})
+
+describe('limitAmountInput typing and pasting', () => {
+  it('typing a separator in a 0-decimal field is not accepted', () => {
+    expect(limitAmountInput('1,', 0, ',')).toBe('1')
+    expect(limitAmountInput('1.', 0, ',')).toBe('1')
+  })
+  it('pasting into a 0-decimal field cuts at the separator', () => {
+    expect(limitAmountInput('1,5', 0, ',')).toBe('1')
+  })
+  it('typing stops accepting extra fraction digits', () => {
+    let text = ''
+    for (const ch of '1,567') text = limitAmountInput(text + ch, 2, ',')
+    expect(text).toBe('1,56')
+  })
+  it('keeps a trailing separator while typing with decimals allowed', () => {
+    expect(limitAmountInput('1,', 2, ',')).toBe('1,')
+  })
+})
+
 describe('limitAmountInput', () => {
   it.each([
     ['12', 2, '.', '12'],
@@ -18,7 +42,13 @@ describe('limitAmountInput', () => {
     ['1.2.3', 2, '.', '1.23'],
     ['12.', 2, '.', '12.'],
     ['.5', 2, '.', '.5'],
-    ['12.5', 0, '.', '125'],
+    ['12.5', 0, '.', '12'],
+    ['1,5', 0, ',', '1'],
+    ['1,', 0, ',', '1'],
+    ['1,567', 2, ',', '1,56'],
+    ['1,567', 3, ',', '1,567'],
+    ['1,5678', 3, ',', '1,567'],
+    ['1,567', 1, ',', '1,5'],
     ['-5', 2, '.', '5'],
   ])('%j with %i digits and %j -> %j', (text, digits, sep, expected) => {
     expect(limitAmountInput(text, digits, sep)).toBe(expected)

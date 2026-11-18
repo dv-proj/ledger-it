@@ -189,7 +189,7 @@ export function useBatchesList() {
   // Удаляет выбранную непроведенную операцию после подтверждения; затем выбирается следующая, иначе предыдущая
   async function removeSelected(): Promise<void> {
     const batch = selected.value
-    if (!batch || batch.posted) return
+    if (!batch || batch.posted || batch.is_auto) return
     const index = batches.value.findIndex((b) => b.id === batch.id)
     const ok = await dialogs.askConfirm(
       t('batches.delete.title'),
@@ -213,7 +213,8 @@ export function useBatchesList() {
   // Проведение/снятие проведения выбранной операции без открытия редактора
   async function run(post: boolean): Promise<void> {
     const batch = selected.value
-    if (!batch || batch.posted === post) return
+    // автоматические операции управляются из исходной бизнес-операции
+    if (!batch || batch.is_auto || batch.posted === post) return
     try {
       const res = post ? await batchService.postBatch({id: batch.id}) : await batchService.unpostBatch({id: batch.id})
       if (res.violations.length > 0) {

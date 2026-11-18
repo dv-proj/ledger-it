@@ -25,7 +25,7 @@ type AccountRow struct {
 	Currency Currency
 	// Balance - собственный остаток в минимальных единицах валюты счета.
 	Balance Amount
-	// HasOperations - есть проводки по счету (в том числе в непроведенных операциях).
+	// HasOperations - есть проводки по счету (в том числе в непроведенных операциях) или он участвует в обмене валюты.
 	HasOperations bool
 	// IsTrading - торговый счет валюты: вид trading и не виртуальный (не более одного на валюту).
 	IsTrading bool

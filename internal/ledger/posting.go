@@ -89,9 +89,11 @@ type PostingPlan struct {
 //     валюте нулевая. Если валют две, курс пары выводится из проводок по обычным (не торговым) счетам: их суммы
 //     в обеих валютах ненулевые и разного знака, модули задают курс (FromAmount единиц первой по коду валюты =
 //     ToAmount единиц второй). Торговые счета вводит пользователь, система проводки не добавляет.
+//   - currency_exchange: те же правила, что у general (автоматическая операция, проводки создает разноска обмена).
 //
-// Возвращает все найденные нарушения; переполнение сумм - ошибка ErrAmountOverflow. Тип без правил
-// (неизвестный) проверяется только структурно.
+// Правила выбирает дескриптор типа (operationDescriptors), а не сравнение с конкретным типом. Возвращает все
+// найденные нарушения; переполнение сумм - ошибка ErrAmountOverflow. Тип без правил (неизвестный)
+// проверяется только структурно.
 func PlanPosting(op OperationID, dateTime int64, lines []PostingLine) (PostingPlan, []Violation, error) {
 	var vs []Violation
 	if !ValidDateTime(dateTime) {
@@ -101,8 +103,8 @@ func PlanPosting(op OperationID, dateTime int64, lines []PostingLine) (PostingPl
 	if len(vs) > 0 {
 		return PostingPlan{}, vs, nil
 	}
-	if op == General {
-		return planGeneral(dateTime, lines)
+	if d := operationDescriptors[op]; d.plan != nil {
+		return d.plan(dateTime, lines)
 	}
 	return PostingPlan{}, nil, nil
 }

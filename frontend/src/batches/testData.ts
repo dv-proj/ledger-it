@@ -26,7 +26,7 @@ export const line = (id: string, accountId: string, code: string, amount: string
 })
 
 export const batch = (id: string, over: Partial<Batch> = {}): Batch => ({
-  id, date_time: '20261105103000', notes: 'note' + id, operation: {id: 'general', label: 'General operation'}, posted: false,
+  id, date_time: '20261105103000', notes: 'note' + id, operation: {id: 'general', label: 'General operation', is_auto: false}, posted: false, is_auto: false,
   lines: [line('1', '2', '10~01', '1050'), line('2', '4', '20', '-1050')], ...over,
 })
 

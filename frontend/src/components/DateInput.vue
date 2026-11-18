@@ -189,6 +189,6 @@ watch(() => shell.dateFormat.value, hide)
 .date-popup td.day.other { color: var(--text-disabled); }
 .date-popup td.day.today { border-color: var(--accent); }
 .date-popup td.day.cursor { background: var(--hover); }
-.date-popup td.day.selected { background: var(--accent); color: var(--accent-text, #fff); font-weight: 600; }
+.date-popup td.day.selected { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 .date-popup .foot { display: flex; justify-content: space-between; gap: 6px; margin-top: 4px; }
 </style>

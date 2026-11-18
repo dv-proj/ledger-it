@@ -27,7 +27,7 @@ func (s *Service) ListOperations(ctx context.Context) ([]ledger.Operation, error
 	if db == nil {
 		return nil, ErrNoDatabase
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id, label FROM ledger_operation ORDER BY sort_order, id`)
+	rows, err := db.QueryContext(ctx, `SELECT id, label, is_auto FROM ledger_operation ORDER BY sort_order, id`)
 	if err != nil {
 		return nil, fmt.Errorf("list operations: %w", err)
 	}
@@ -35,7 +35,7 @@ func (s *Service) ListOperations(ctx context.Context) ([]ledger.Operation, error
 	var res []ledger.Operation
 	for rows.Next() {
 		var o ledger.Operation
-		if err = rows.Scan(&o.ID, &o.Label); err != nil {
+		if err = rows.Scan(&o.ID, &o.Label, &o.IsAuto); err != nil {
 			return nil, fmt.Errorf("scan operation: %w", err)
 		}
 		res = append(res, o)
@@ -163,7 +163,7 @@ func (r stockRefColumns) lineItem() ledger.LineItem {
 
 // readBatchHeaders читает операции без проводок, подходящие под условие where.
 func readBatchHeaders(ctx context.Context, q rowsQueryer, where string, args []any) ([]ledger.Batch, error) {
-	rows, err := q.QueryContext(ctx, `SELECT b.id, b.date_time, b.notes, b.posted, o.id, o.label
+	rows, err := q.QueryContext(ctx, `SELECT b.id, b.date_time, b.notes, b.posted, o.id, o.label, o.is_auto
 	FROM ledger_batch b
 	JOIN ledger_operation o ON o.id = b.ledger_operation_id
 	WHERE `+where+`
@@ -176,7 +176,7 @@ func readBatchHeaders(ctx context.Context, q rowsQueryer, where string, args []a
 	for rows.Next() {
 		var b ledger.Batch
 		var posted int64
-		if err = rows.Scan(&b.ID, &b.DateTime, &b.Notes, &posted, &b.Operation.ID, &b.Operation.Label); err != nil {
+		if err = rows.Scan(&b.ID, &b.DateTime, &b.Notes, &posted, &b.Operation.ID, &b.Operation.Label, &b.Operation.IsAuto); err != nil {
 			return nil, fmt.Errorf("scan batch: %w", err)
 		}
 		b.Posted = posted == 1
@@ -200,36 +200,12 @@ func loadBatch(ctx context.Context, q rowsQueryer, id ledger.BatchID) (ledger.Ba
 	return list[0], nil
 }
 
-// batchPosted читает признак проведения операции; неизвестный id - ErrBatchNotFound.
-func batchPosted(ctx context.Context, q queryer, id ledger.BatchID) (bool, error) {
-	var posted int64
-	err := q.QueryRowContext(ctx, `SELECT posted FROM ledger_batch WHERE id = ?`, int64(id)).Scan(&posted)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, fmt.Errorf("%w: id %d", ErrBatchNotFound, id)
-	}
-	if err != nil {
-		return false, fmt.Errorf("read batch: %w", err)
-	}
-	return posted == 1, nil
-}
-
-// requireUnposted проверяет, что операция существует и не проведена.
-func requireUnposted(ctx context.Context, q queryer, id ledger.BatchID) error {
-	posted, err := batchPosted(ctx, q, id)
-	if err != nil {
-		return err
-	}
-	if posted {
-		return fmt.Errorf("%w: id %d", ErrBatchPosted, id)
-	}
-	return nil
-}
-
 // SaveBatch создает (id = 0) или изменяет непроведенную операцию в одной транзакции. Полнота и баланс
 // не проверяются: проводки сохраняются как есть (без счета и с нулевой суммой отбрасываются, без счета
 // с ненулевой суммой - черновые строки с NULL вместо счета) и заменяют прежние целиком. Возвращает
 // только структурные нарушения (дата, неизвестные тип операции, счета, контрагенты, номенклатура и места
-// хранения, виртуальный счет в проводке), ничего не сохраняя.
+// хранения, виртуальный счет в проводке, автоматический тип операции), ничего не сохраняя. Операция
+// автоматического типа (разноска обмена валюты) обычным сохранением не создается и не меняется - нарушение.
 // Проведенная операция - ErrBatchPosted, неизвестный id - ErrBatchNotFound.
 func (s *Service) SaveBatch(ctx context.Context, in ledger.BatchInput) (batch ledger.Batch, vs []ledger.Violation, err error) {
 	db := s.DB()
@@ -249,8 +225,15 @@ func (s *Service) SaveBatch(ctx context.Context, in ledger.BatchInput) (batch le
 		}
 	}()
 	if in.ID != 0 {
-		if err = requireUnposted(ctx, tx, in.ID); err != nil {
+		var h batchHeader
+		if h, err = readBatchHeader(ctx, tx, in.ID); err != nil {
 			return ledger.Batch{}, nil, err
+		}
+		if h.Auto {
+			return ledger.Batch{}, []ledger.Violation{ledger.BatchAutoReadonly(in.ID, h.Operation)}, nil
+		}
+		if h.Posted {
+			return ledger.Batch{}, nil, fmt.Errorf("%w: id %d", ErrBatchPosted, in.ID)
 		}
 	}
 	if in.DateTime == 0 {
@@ -345,13 +328,15 @@ func batchViolations(ctx context.Context, q queryer, in ledger.BatchInput,
 	if !ledger.ValidDateTime(in.DateTime) {
 		vs = append(vs, ledger.InvalidBatchDate(in.DateTime))
 	}
-	var exists bool
-	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ledger_operation WHERE id = ?)`,
-		string(in.OperationID)).Scan(&exists); err != nil {
-		return nil, fmt.Errorf("check batch operation: %w", err)
-	}
-	if !exists {
+	var auto int64
+	switch err := q.QueryRowContext(ctx, `SELECT is_auto FROM ledger_operation WHERE id = ?`,
+		string(in.OperationID)).Scan(&auto); {
+	case errors.Is(err, sql.ErrNoRows):
 		vs = append(vs, ledger.UnknownBatchOperation(in.OperationID))
+	case err != nil:
+		return nil, fmt.Errorf("check batch operation: %w", err)
+	case auto == 1:
+		vs = append(vs, ledger.BatchOperationAuto(in.OperationID))
 	}
 	refs := lineRefChecker{q: q, accounts: map[ledger.AccountID]accountState{}, counterparties: map[ledger.CounterpartyID]bool{},
 		items: map[ledger.ItemID]bool{}, locations: map[ledger.LocationID]bool{}}
@@ -454,30 +439,37 @@ func knownID[K ~int64](ctx context.Context, q queryer, known map[K]bool, query s
 	return ok, nil
 }
 
-// DeleteBatch удаляет непроведенную операцию вместе с проводками. Проведенная операция - ErrBatchPosted,
-// неизвестный id - ErrBatchNotFound.
-func (s *Service) DeleteBatch(ctx context.Context, id ledger.BatchID) (err error) {
+// DeleteBatch удаляет непроведенную операцию вместе с проводками. Операция автоматического типа удалению
+// этим методом не подлежит - нарушение. Проведенная операция - ErrBatchPosted, неизвестный id - ErrBatchNotFound.
+func (s *Service) DeleteBatch(ctx context.Context, id ledger.BatchID) (vs []ledger.Violation, err error) {
 	db := s.DB()
 	if db == nil {
-		return ErrNoDatabase
+		return nil, ErrNoDatabase
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin batch delete: %w", err)
+		return nil, fmt.Errorf("begin batch delete: %w", err)
 	}
 	defer func() {
-		if err != nil {
+		if err != nil || len(vs) > 0 {
 			_ = tx.Rollback()
 		}
 	}()
-	if err = requireUnposted(ctx, tx, id); err != nil {
-		return err
+	h, err := readBatchHeader(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if h.Auto {
+		return []ledger.Violation{ledger.BatchAutoReadonly(id, h.Operation)}, nil
+	}
+	if h.Posted {
+		return nil, fmt.Errorf("%w: id %d", ErrBatchPosted, id)
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM ledger_batch WHERE id = ?`, int64(id)); err != nil {
-		return fmt.Errorf("delete batch: %w", err)
+		return nil, fmt.Errorf("delete batch: %w", err)
 	}
 	if err = tx.Commit(); err != nil {
-		return fmt.Errorf("commit batch delete: %w", err)
+		return nil, fmt.Errorf("commit batch delete: %w", err)
 	}
-	return nil
+	return nil, nil
 }

@@ -97,19 +97,22 @@ func decodeBatchResult(t *testing.T, resp rpcResponse) batchResultJSON {
 
 func TestListOperations(t *testing.T) {
 	env := newBatchEnv(t)
-	env.batches.ListOperationsMock.Return([]ledger.Operation{{ID: ledger.General, Label: "General operation"}}, nil)
+	env.batches.ListOperationsMock.Return([]ledger.Operation{{ID: ledger.General, Label: "General operation"},
+		{ID: ledger.CurrencyExchange, Label: "Currency exchange", IsAuto: true}}, nil)
 	resp := env.call(ledgerpb.BatchServiceListOperationsMethod, `{}`)
 	if resp.Error != nil {
 		t.Fatalf("error = %+v", resp.Error)
 	}
 	var got struct {
 		Operations []struct {
-			ID    string `json:"id"`
-			Label string `json:"label"`
+			ID     string `json:"id"`
+			Label  string `json:"label"`
+			IsAuto bool   `json:"is_auto"`
 		} `json:"operations"`
 	}
-	if err := json.Unmarshal(resp.Result, &got); err != nil || len(got.Operations) != 1 ||
-		got.Operations[0].ID != "general" || got.Operations[0].Label != "General operation" {
+	if err := json.Unmarshal(resp.Result, &got); err != nil || len(got.Operations) != 2 ||
+		got.Operations[0].ID != "general" || got.Operations[0].Label != "General operation" || got.Operations[0].IsAuto ||
+		got.Operations[1].ID != "currency_exchange" || !got.Operations[1].IsAuto {
 		t.Errorf("result = %s, err = %v", resp.Result, err)
 	}
 }
@@ -248,7 +251,7 @@ func TestPostAndUnpostBatch(t *testing.T) {
 
 func TestDeleteBatch(t *testing.T) {
 	env := newBatchEnv(t)
-	env.batches.DeleteBatchMock.Expect(minimock.AnyContext, 3).Return(nil)
+	env.batches.DeleteBatchMock.Expect(minimock.AnyContext, 3).Return(nil, nil)
 	if resp := env.call(ledgerpb.BatchServiceDeleteBatchMethod, `{"id":3}`); resp.Error != nil {
 		t.Fatalf("error = %+v", resp.Error)
 	}
@@ -262,7 +265,7 @@ func TestBatchErrors(t *testing.T) {
 	env.batches.SaveBatchMock.Return(ledger.Batch{}, nil, boom)
 	env.batches.PostBatchMock.Return(ledger.Batch{}, nil, database.ErrBatchNotFound)
 	env.batches.UnpostBatchMock.Return(ledger.Batch{}, nil, database.ErrNoDatabase)
-	env.batches.DeleteBatchMock.Return(errors.New("batch not found: id 5"))
+	env.batches.DeleteBatchMock.Return(nil, errors.New("batch not found: id 5"))
 	for method, want := range map[string]string{
 		ledgerpb.BatchServiceListOperationsMethod: "no database is open",
 		ledgerpb.BatchServiceListBatchesMethod:    "no database is open",

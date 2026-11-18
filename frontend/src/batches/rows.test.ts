@@ -6,7 +6,7 @@ const usd = {id: 'USD', symbol: '$', name: 'US Dollar', denom: 100}
 const uzs = {id: 'UZS', symbol: '', name: 'Som', denom: 1}
 const fmt = {decimalSeparator: ',', codeSeparator: ':', dateTime: (s: string) => `dt${s}`}
 const batch = (id: string, over: Partial<Batch> = {}): Batch => ({
-  id, date_time: '2026010100000' + id, notes: 'n' + id, operation: {id: 'general', label: 'General operation'}, posted: false,
+  id, date_time: '2026010100000' + id, notes: 'n' + id, operation: {id: 'general', label: 'General operation', is_auto: false}, posted: false, is_auto: false,
   lines: [
     {id: '1', account_id: '5', account_full_code: '1~2', account_name: 'Cash', currency: usd, amount: '1050', counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false},
     {id: '2', account_id: '6', account_full_code: '3', account_name: 'Bank', currency: usd, amount: '-1050', counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false},
@@ -19,7 +19,7 @@ describe('batchRows', () => {
     const rows = batchRows([batch('1'), batch('2', {lines: []})], new Set(), fmt)
     expect(rows.map((r) => r.key)).toEqual(['b1', 'l1-1', 'l1-2', 'l1-3', 'b2'])
     const head = rows[0]!
-    expect(head).toMatchObject({kind: 'batch', dateTime: 'dt20260101000001', notes: 'n1', expandable: true, debit: '10,50 $', credit: '10,50 $'})
+    expect(head).toMatchObject({kind: 'batch', dateTime: 'dt20260101000001', notes: 'n1', operation: 'General operation', expandable: true, debit: '10,50 $', credit: '10,50 $'})
     expect(rows[1]).toMatchObject({kind: 'line', account: '1:2 Cash', currency: 'USD', debit: '10,50 $', credit: ''})
     expect(rows[2]).toMatchObject({account: '3 Bank', debit: '', credit: '10,50 $'})
     expect(rows[3]).toMatchObject({account: '', currency: '', debit: '', credit: ''})

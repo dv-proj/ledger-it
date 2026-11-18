@@ -163,7 +163,13 @@ func seedTestOperations(ctx context.Context, db *sql.DB, params CreateParams) er
 			return ierr
 		}
 	}
-	return nil
+	return seedTestExchanges(ctx, svc, ids, counterparties, first, params)
+}
+
+// tdMoment возвращает момент тестовой записи: месяц (1 - три месяца назад, 3 - прошлый), день и время;
+// first - первое число текущего месяца.
+func tdMoment(first time.Time, month, day, hour, minute int) time.Time {
+	return first.AddDate(0, month-4, day-1).Add(time.Duration(hour*60+minute) * time.Minute)
 }
 
 // input строит значения операции для сохранения: дата - от первого числа текущего месяца first.
@@ -171,7 +177,7 @@ func seedTestOperations(ctx context.Context, db *sql.DB, params CreateParams) er
 func (b tdBatch) input(accounts map[string]tdAccount, counterparties map[string]ledger.CounterpartyID, first time.Time,
 	params CreateParams) (ledger.BatchInput, error) {
 	lang := params.Language
-	at := first.AddDate(0, b.month-4, b.day-1).Add(time.Duration(b.hour*60+b.minute) * time.Minute)
+	at := tdMoment(first, b.month, b.day, b.hour, b.minute)
 	in := ledger.BatchInput{DateTime: FormatDateTime(at), Notes: i18n.T(lang, b.noteKey),
 		OperationID: ledger.General}
 	for _, l := range b.lines {

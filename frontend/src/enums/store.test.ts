@@ -16,7 +16,7 @@ describe('enums store', () => {
     useDialogs().closeMessage()
     await e.sync('')
     vi.mocked(accountService.listKinds).mockResolvedValue({kinds: [{id: 'assets', name: 'Assets', invert_sign: false}, {id: 'equity', name: 'Equity', invert_sign: true}]})
-    vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'general', label: 'General'}]})
+    vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'general', label: 'General', is_auto: false}]})
   })
 
   it('loads both lists and resolves names with id fallback', async () => {
@@ -26,6 +26,16 @@ describe('enums store', () => {
     expect(e.kindName('x')).toBe('x')
     expect(e.operationLabel('general')).toBe('General')
     expect(e.operationLabel('y')).toBe('y')
+  })
+
+  it('offers only manual operation types for selection, automatic ones stay resolvable by label', async () => {
+    vi.mocked(batchService.listOperations).mockResolvedValue({operations: [
+      {id: 'general', label: 'General', is_auto: false},
+      {id: 'currency_exchange', label: 'Currency exchange', is_auto: true},
+    ]})
+    await e.load()
+    expect(e.selectableOperations.value.map((o) => o.id)).toEqual(['general'])
+    expect(e.operationLabel('currency_exchange')).toBe('Currency exchange')
   })
 
   it('reports inverted kinds, unknown is false', async () => {

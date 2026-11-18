@@ -23,9 +23,9 @@ describe('useMainMenu', () => {
   it('структура соответствует спецификации', () => {
     const menu = useMainMenu()
     expect(shape(menu.value)).toEqual([
-      {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, 'db.wal', 'db.params']}, '-', 'app.exit']},
+      {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, {theme: ['theme.system', 'theme.light', 'theme.dark']}, 'db.wal', 'db.params']}, '-', 'app.exit']},
       {references: ['currencies.open', 'counterparties.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open']},
-      {operations: ['batches.open']},
+      {operations: ['batches.open', 'exchanges.open']},
       {reports: ['itemStocks.open']},
       'app.about',
     ])
@@ -39,6 +39,22 @@ describe('useMainMenu', () => {
   })
 
   const settings = () => ((useMainMenu().value[0] as MenuItem).children?.find((n) => n.id === 'settings') as MenuItem)
+
+  const themeItems = () => (settings().children?.find((n) => n.id === 'theme') as MenuItem).children as MenuItem[]
+
+  it('theme submenu has translated items and checks the current theme', async () => {
+    expect((settings().children?.find((n) => n.id === 'theme') as MenuItem).label).toBe('Theme')
+    expect(themeItems().map((i) => i.label)).toEqual(['System', 'Light', 'Dark'])
+    expect(themeItems().filter((i) => i.checked).map((i) => i.id)).toEqual(['theme.system'])
+    vi.mocked(api.setTheme).mockResolvedValue()
+    await themeItems()[2].run?.()
+    expect(api.setTheme).toHaveBeenCalledWith('dark')
+    expect(themeItems().filter((i) => i.checked).map((i) => i.id)).toEqual(['theme.dark'])
+    expect(themeItems().every((i) => i.kind === undefined)).toBe(true)
+    setLanguage('ru_RU')
+    expect(themeItems().map((i) => i.label)).toEqual(['Как в системе', 'Светлая', 'Тёмная'])
+    await useShell().setTheme('system')
+  })
 
   it('WAL is a checkbox item that follows the state', async () => {
     const wal = () => settings().children?.find((n) => n.id === 'db.wal') as MenuItem
@@ -130,6 +146,29 @@ describe('useMainMenu', () => {
     // повторный вызов не дублирует вкладку
     await item().run?.()
     expect(tabs.tabs.value.filter((x) => x.id === 'batches')).toHaveLength(1)
+    tabs.clear()
+  })
+
+  it('Currency exchange item sits next to GL entries, is enabled only with an open database and opens the closable tab', async () => {
+    const operations = () => (useMainMenu().value[2] as MenuItem).children as MenuItem[]
+    const item = () => operations()[1] as MenuItem
+    expect(operations().map((n) => n.id)).toEqual(['batches.open', 'exchanges.open'])
+    expect(item().label).toBe('Currency exchange')
+    expect(item().enabled).toBe(false)
+    setLanguage('ru_RU')
+    expect(item().label).toBe('Обмен валюты')
+    setLanguage('en_US')
+    vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
+    await useShell().openDatabase()
+    expect(item().enabled).toBe(true)
+    const tabs = useTabs()
+    tabs.clear()
+    await item().run?.()
+    expect(tabs.activeId.value).toBe('exchanges')
+    expect(tabs.active.value?.closable).toBe(true)
+    await item().run?.()
+    expect(tabs.tabs.value.filter((x) => x.id === 'exchanges')).toHaveLength(1)
     tabs.clear()
   })
 

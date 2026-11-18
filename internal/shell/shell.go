@@ -18,7 +18,9 @@ import (
 type Snapshot struct {
 	Language  i18n.Lang
 	Languages []i18n.Lang
-	DBPath    database.Path
+	// Theme - тема оформления: "system", "light" или "dark".
+	Theme  string
+	DBPath database.Path
 	// DBTitle - название открытой БД; пусто, если БД не открыта.
 	DBTitle string
 	// WAL - включен ли режим WAL.
@@ -81,7 +83,13 @@ type db interface {
 	SaveBatch(ctx context.Context, in ledger.BatchInput) (ledger.Batch, []ledger.Violation, error)
 	PostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error)
 	UnpostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error)
-	DeleteBatch(ctx context.Context, id ledger.BatchID) error
+	DeleteBatch(ctx context.Context, id ledger.BatchID) ([]ledger.Violation, error)
+	ListExchanges(ctx context.Context, f ledger.ExchangeFilter) ([]ledger.Exchange, error)
+	CreateExchange(ctx context.Context, in ledger.ExchangeInput) (ledger.Exchange, []ledger.Violation, error)
+	UpdateExchange(ctx context.Context, id ledger.ExchangeID, in ledger.ExchangeInput) (ledger.Exchange, []ledger.Violation, error)
+	DeleteExchange(ctx context.Context, id ledger.ExchangeID) ([]ledger.Violation, error)
+	PostExchange(ctx context.Context, id ledger.ExchangeID) (ledger.Exchange, []ledger.Violation, error)
+	UnpostExchange(ctx context.Context, id ledger.ExchangeID) (ledger.Exchange, []ledger.Violation, error)
 }
 
 // Shell хранит состояние оболочки и сохраняет каждое изменение через Store.
@@ -110,6 +118,7 @@ func (s *Shell) Snapshot() Snapshot {
 	return Snapshot{
 		Language:     s.state.Language,
 		Languages:    i18n.Languages(),
+		Theme:        s.state.Theme,
 		DBPath:       s.state.DBPath,
 		DBTitle:      s.dbTitle,
 		WAL:          s.state.WAL,
@@ -141,6 +150,23 @@ func (s *Shell) SetLanguage(lang i18n.Lang) error {
 	defer s.mu.Unlock()
 	s.state.Language = lang
 	s.persistLocked()
+	return nil
+}
+
+// SetTheme переключает тему оформления; неизвестное значение - ошибка. Если состояние
+// сохранить не удалось, тема в памяти возвращается к прежней.
+func (s *Shell) SetTheme(theme string) error {
+	if !appstate.ValidTheme(theme) {
+		return fmt.Errorf("unknown theme %q", theme)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prev := s.state.Theme
+	s.state.Theme = theme
+	if err := s.store.Save(s.state); err != nil {
+		s.state.Theme = prev
+		return fmt.Errorf("save theme: %w", err)
+	}
 	return nil
 }
 
@@ -523,11 +549,54 @@ func (s *Shell) UnpostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batc
 	return s.db.UnpostBatch(ctx, id)
 }
 
-// DeleteBatch удаляет непроведенную операцию вместе с проводками.
-func (s *Shell) DeleteBatch(ctx context.Context, id ledger.BatchID) error {
+// DeleteBatch удаляет непроведенную операцию вместе с проводками; операция автоматического типа - нарушение.
+func (s *Shell) DeleteBatch(ctx context.Context, id ledger.BatchID) ([]ledger.Violation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.DeleteBatch(ctx, id)
+}
+
+// ListExchanges возвращает обмены валюты открытой БД по фильтру.
+func (s *Shell) ListExchanges(ctx context.Context, f ledger.ExchangeFilter) ([]ledger.Exchange, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListExchanges(ctx, f)
+}
+
+// CreateExchange добавляет обмен; при нарушениях возвращает их, ничего не сохраняя.
+func (s *Shell) CreateExchange(ctx context.Context, in ledger.ExchangeInput) (ledger.Exchange, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateExchange(ctx, in)
+}
+
+// UpdateExchange изменяет неразнесенный обмен; при нарушениях возвращает их, ничего не меняя.
+func (s *Shell) UpdateExchange(ctx context.Context, id ledger.ExchangeID,
+	in ledger.ExchangeInput) (ledger.Exchange, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateExchange(ctx, id, in)
+}
+
+// DeleteExchange удаляет неразнесенный обмен; разнесенный - нарушение.
+func (s *Shell) DeleteExchange(ctx context.Context, id ledger.ExchangeID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteExchange(ctx, id)
+}
+
+// PostExchange разносит обмен: создает и проводит операцию главной книги; при нарушениях ничего не создает.
+func (s *Shell) PostExchange(ctx context.Context, id ledger.ExchangeID) (ledger.Exchange, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.PostExchange(ctx, id)
+}
+
+// UnpostExchange отменяет разноску обмена: снимает проведение и удаляет операцию главной книги.
+func (s *Shell) UnpostExchange(ctx context.Context, id ledger.ExchangeID) (ledger.Exchange, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UnpostExchange(ctx, id)
 }
 
 // CloseDatabase закрывает БД и забывает путь.
@@ -661,6 +730,35 @@ func (s *Shell) SaveColumnWidths(table string, widths map[string]int) error {
 			delete(s.state.Columns, table)
 		}
 		return fmt.Errorf("save column widths: %w", err)
+	}
+	return nil
+}
+
+// OpenTabs возвращает копию сохраненных открытых вкладок.
+func (s *Shell) OpenTabs() appstate.OpenTabs {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.state.Tabs
+	out.IDs = append([]string{}, out.IDs...)
+	return out
+}
+
+// SaveOpenTabs запоминает открытые вкладки между запусками. Пустой id - ошибка; повторы
+// и неизвестная активная вкладка нормализуются; при ошибке записи состояние в памяти откатывается.
+func (s *Shell) SaveOpenTabs(t appstate.OpenTabs) error {
+	for _, id := range t.IDs {
+		if id == "" {
+			return errors.New("tab id is empty")
+		}
+	}
+	t = t.Normalise()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prev := s.state.Tabs
+	s.state.Tabs = t
+	if err := s.store.Save(s.state); err != nil {
+		s.state.Tabs = prev
+		return fmt.Errorf("save open tabs: %w", err)
 	}
 	return nil
 }

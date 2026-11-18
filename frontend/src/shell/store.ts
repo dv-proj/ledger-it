@@ -5,12 +5,14 @@ import {useDialogs} from '@/dialogs/store'
 import {formatDate as fmtDate, formatDecimal as fmtDecimal, formatStamp as fmtStamp, formatTime as fmtTime} from '@/format/datetime'
 import {DEFAULT_DATE_FORMAT, DEFAULT_DECIMAL_SEPARATOR, DEFAULT_TIME_FORMAT} from '@/format/presets'
 import {useEnums} from '@/enums/store'
+import {applyTheme, isTheme, type Theme} from '@/theme'
 import {languages, setLanguage as setUiLanguage, t} from '@/i18n'
 
 const dbPath = ref('')
 const dbTitle = ref('')
 const wal = ref(false)
 const version = ref('')
+const theme = ref<Theme>('system')
 
 // Форматы открытой БД; без БД - значения по умолчанию
 const dateFormat = ref(DEFAULT_DATE_FORMAT)
@@ -64,6 +66,8 @@ async function init(): Promise<void> {
     const state = await api.shellState()
     version.value = state.version
     if (languages.includes(state.language)) setUiLanguage(state.language)
+    applyTheme(state.theme)
+    theme.value = isTheme(state.theme) ? state.theme : 'system'
     applyState(state)
     if (state.db_path) await loadSettings()
     if (state.startup_error) useDialogs().showError(state.startup_error)
@@ -104,6 +108,14 @@ const setLanguage = (lang: string) =>
     setUiLanguage(lang)
   })
 
+// Тема применяется только после успеха бэкенда
+const setTheme = (next: Theme) =>
+  guarded(async () => {
+    await api.setTheme(next)
+    theme.value = next
+    applyTheme(next)
+  })
+
 // Флаг WAL меняется только после успеха бэкенда
 const toggleWal = () =>
   guarded(async () => {
@@ -119,6 +131,7 @@ export function useShell() {
     dbPath,
     dbTitle,
     wal,
+    theme,
     version,
     hasDatabase: computed(() => dbPath.value !== ''),
     dateFormat,
@@ -136,6 +149,7 @@ export function useShell() {
     applyCreated,
     closeDatabase,
     setLanguage,
+    setTheme,
     toggleWal,
     exit,
   }

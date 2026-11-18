@@ -1,9 +1,9 @@
 // Суммы курсов: перевод между целыми минимальными единицами валюты (строка, int64) и текстом в целых единицах.
 // Вся арифметика - на строках и BigInt, без чисел с плавающей точкой. Допустимость суммы проверяет backend.
 
-/** Число знаков дроби валюты по denom (степень десяти: 1 -> 0, 100 -> 2). */
+/** Число знаков дроби по denom: число цифр denom - 1 (1 -> 0, 100 -> 2, 1000 -> 3, 60 -> 2). */
 export function fractionDigits(denom: number): number {
-  return Math.max(String(Math.trunc(denom)).length - 1, 0)
+  return denom > 1 ? String(Math.trunc(denom) - 1).length : 0
 }
 
 interface Parts {
@@ -14,6 +14,7 @@ interface Parts {
 
 // Оставляет в тексте только цифры и первый разделитель дроби; лишние знаки дроби отбрасываются.
 // Точка и запятая считаются разделителем всегда (удобно при вводе с цифровой клавиатуры).
+// Текст обрезается по первому разделителю: при digits = 0 дробная часть отбрасывается целиком ("1,5" -> "1").
 function split(text: string, digits: number, separator: string): Parts {
   let whole = ''
   let fraction = ''
@@ -22,7 +23,7 @@ function split(text: string, digits: number, separator: string): Parts {
     if (ch >= '0' && ch <= '9') {
       if (!hasSeparator) whole += ch
       else if (fraction.length < digits) fraction += ch
-    } else if (!hasSeparator && digits > 0 && (ch === '.' || ch === ',' || ch === separator)) {
+    } else if (!hasSeparator && (ch === '.' || ch === ',' || ch === separator)) {
       hasSeparator = true
     }
   }
@@ -32,7 +33,7 @@ function split(text: string, digits: number, separator: string): Parts {
 /** Ограничение ввода: цифры, не более digits знаков после разделителя, разделитель БД. */
 export function limitAmountInput(text: string, digits: number, separator: string): string {
   const {whole, fraction, hasSeparator} = split(text, digits, separator)
-  return hasSeparator ? `${whole}${separator || '.'}${fraction}` : whole
+  return hasSeparator && digits > 0 ? `${whole}${separator || '.'}${fraction}` : whole
 }
 
 /** Текст суммы в целых единицах -> минимальные единицы (строка); пустой или нечисловой текст даёт "0". */
