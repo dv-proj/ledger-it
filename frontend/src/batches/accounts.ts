@@ -1,5 +1,6 @@
 import type {Account, Currency} from '@/api/gen/ledger'
 import type {ComboOption} from '@/components/ComboBox.vue'
+import type {PickerOption} from '@/components/PickerSelect.vue'
 
 // Счет для выбора: полный код (сегменты предков через разделитель БД), название и валюта
 export interface AccountOption {
@@ -46,3 +47,7 @@ export function suggestions(options: readonly AccountOption[], text: string, lim
 
 /** Счета, которые можно предлагать в редакторе операции: без виртуальных (введенный код виртуального счета все равно находится через findByCode, и backend отвергнет его нарушением). */
 export const pickable = (options: readonly AccountOption[]): AccountOption[] => options.filter((o) => !o.isVirtual)
+
+/** Варианты для PickerSelect: значение и подпись - полный код, пояснение - название и валюта; виртуальные счета выбрать нельзя. */
+export const accountChoices = (options: readonly AccountOption[]): PickerOption[] =>
+  options.map((o) => ({value: o.code, label: o.code, detail: optionLabel(o), disabled: o.isVirtual}))

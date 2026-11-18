@@ -1,0 +1,139 @@
+<script setup lang="ts">
+import {nextTick, onMounted, ref, watch} from 'vue'
+import type {Location} from '@/api/gen/ledger'
+import {isTextField} from '@/catalog/keys'
+import {usePick} from '@/catalog/usePick'
+import BaseDialog from '@/dialogs/BaseDialog.vue'
+import {useDialogs} from '@/dialogs/store'
+import {useI18n} from '@/i18n'
+import {useColumnWidths} from '@/table/useColumnWidths'
+import LocationEditDialog from './LocationEditDialog.vue'
+import {useLocationList} from './locationList'
+
+// pickMode - окно открыто для выбора записи (см. catalog/usePick.ts); выбранный id уходит в pick
+const props = defineProps<{ pickMode?: boolean }>()
+const emit = defineEmits<{ close: []; pick: [id: string] }>()
+
+const {t} = useI18n()
+const dialogs = useDialogs()
+const list = useLocationList()
+const {items, selectedId, selected} = list
+
+// Редактор открыт: null - закрыт, {location: undefined} - новое место хранения
+const editor = ref<{ location?: Location } | null>(null)
+
+// Столбцы таблицы: стабильные ключи для сохранения ширин
+const columns = [
+  {key: 'code', defaultWidth: 160, minWidth: 40},
+  {key: 'name', defaultWidth: 360, minWidth: 40},
+]
+const {colStyle, tableStyle, resizerProps} = useColumnWidths('locations', columns)
+
+const tableEl = ref<HTMLElement | null>(null)
+const focusTable = (): void => void nextTick(() => tableEl.value?.focus())
+
+onMounted(() => void list.init())
+// После закрытия редактора фокус возвращается к таблице
+watch(editor, (v) => {
+  if (!v) focusTable()
+})
+
+// Удаление (с подтверждением): после него фокус снова на таблице
+async function removeSelected(): Promise<void> {
+  await list.removeSelected()
+  focusTable()
+}
+
+const openNew = (): void => {
+  editor.value = {}
+}
+const openEdit = (): void => {
+  if (selected.value) editor.value = {location: selected.value}
+}
+const {picking, chooseSelected, activate} = usePick(() => props.pickMode, () => selectedId.value, (id) => emit('pick', id), openEdit)
+
+async function onSaved(id: string): Promise<void> {
+  editor.value = null
+  await list.reload(id)
+}
+
+// Горячие клавиши окна: Insert - создать, F2 - изменить, Delete - удалить, F5 - обновить; Esc обрабатывает BaseDialog
+function onKeydown(e: KeyboardEvent): void {
+  if (editor.value || dialogs.confirm.value || dialogs.message.value) return
+  if (e.key === 'Delete') {
+    if (isTextField(e.target)) return
+    e.preventDefault()
+    void removeSelected()
+  } else if (e.key === 'Insert') {
+    e.preventDefault()
+    openNew()
+  } else if (e.key === 'F2') {
+    e.preventDefault()
+    openEdit()
+  } else if (e.key === 'F5') {
+    e.preventDefault()
+    void list.reload()
+  }
+}
+
+// Навигация и Enter работают, когда фокус на таблице
+function onTableKeydown(e: KeyboardEvent): void {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    list.move(e.key === 'ArrowDown' ? 1 : -1)
+  } else if (e.key === 'Enter') {
+    e.preventDefault()
+    activate()
+  }
+}
+</script>
+
+<template>
+  <BaseDialog :title="t('dialog.locations.title')" resizable bounds-key="locations" initial-focus=".table-wrap" default-width="min(620px, 70vw)" default-height="min(480px, 80vh)"
+              @close="emit('close')" @keydown="onKeydown">
+    <div class="locations">
+      <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">
+        <table :style="tableStyle">
+          <colgroup>
+            <col v-for="c in columns" :key="c.key" :style="colStyle(c.key)">
+          </colgroup>
+          <thead>
+          <tr>
+            <th class="resizable">{{ t('locations.column.code') }}<span class="col-resizer" v-bind="resizerProps('code')"/></th>
+            <th class="resizable">{{ t('locations.column.name') }}<span class="col-resizer" v-bind="resizerProps('name')"/></th>
+          </tr>
+          </thead>
+          <tbody>
+          <tr v-for="l in items" :key="l.id" :class="{selected: l.id === selectedId}" :aria-selected="l.id === selectedId"
+              @click="list.select(l.id)" @dblclick="list.select(l.id); activate()">
+            <td>{{ l.code }}</td>
+            <td>{{ l.name }}</td>
+          </tr>
+          <tr v-if="items.length === 0 && list.loaded.value" class="empty">
+            <td colspan="2">{{ t('locations.empty') }}</td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <template #footer>
+      <button type="button" class="btn" :title="`${t('locations.button.new')} (Insert)`" @click="openNew">{{ t('locations.button.new') }} (Insert)</button>
+      <button type="button" class="btn" :title="`${t('locations.button.edit')} (F2)`" :disabled="!selected" @click="openEdit">{{ t('locations.button.edit') }} (F2)</button>
+      <button type="button" class="btn" :title="`${t('locations.button.delete')} (Del)`" :disabled="!selected" @click="removeSelected">{{ t('locations.button.delete') }} (Del)</button>
+      <button type="button" class="btn" :title="`${t('locations.button.refresh')} (F5)`" :disabled="list.loading.value" @click="list.reload()">{{ t('locations.button.refresh') }} (F5)</button>
+      <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
+      <button type="button" class="btn" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
+    </template>
+  </BaseDialog>
+  <LocationEditDialog v-if="editor" :location="editor.location" @close="editor = null" @saved="onSaved"/>
+</template>
+
+<style scoped>
+.locations { flex: 1; min-height: 200px; display: flex; flex-direction: column; }
+table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
+th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
+th { position: sticky; top: 0; background: var(--chrome-bg); }
+tbody tr { cursor: default; }
+tbody tr.selected { background: var(--hover); }
+tbody tr.empty td { color: var(--text-disabled); text-align: center; }
+</style>

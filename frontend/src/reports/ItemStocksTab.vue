@@ -1,0 +1,129 @@
+<script setup lang="ts">
+import {onBeforeUnmount, onMounted} from 'vue'
+import {useBrowse} from '@/catalog/browse'
+import PickerSelect from '@/components/PickerSelect.vue'
+import {useDialogs} from '@/dialogs/store'
+import {useI18n} from '@/i18n'
+import {useColumnWidths} from '@/table/useColumnWidths'
+import {useStocksList} from './stocksList'
+
+const {t} = useI18n()
+const dialogs = useDialogs()
+const list = useStocksList()
+const {filter, rows} = list
+
+// Кнопка "...": окно справочника в режиме выбора; после него варианты фильтров перечитываются, выбранная запись подставляется в фильтр
+const browse = useBrowse()
+const browseLocation = (): Promise<void> => browse('locations', list.loadFilters, (id) => (filter.locationId = id))
+const browseGroup = (): Promise<void> => browse('itemGroups', list.loadFilters, (id) => (filter.groupId = id))
+const browseCurrency = (): Promise<void> => browse('currencies', list.loadFilters, (id) => (filter.currencyId = id))
+
+// Столбцы таблицы: стабильные ключи для сохранения ширин
+const columns = [
+  {key: 'sku', defaultWidth: 110, minWidth: 40},
+  {key: 'name', defaultWidth: 240, minWidth: 40},
+  {key: 'group', defaultWidth: 120, minWidth: 40},
+  {key: 'type', defaultWidth: 110, minWidth: 40},
+  {key: 'location', defaultWidth: 180, minWidth: 40},
+  {key: 'currency', defaultWidth: 90, minWidth: 40},
+  {key: 'quantity', defaultWidth: 130, minWidth: 40},
+  {key: 'amount', defaultWidth: 150, minWidth: 40},
+]
+const {colStyle, tableStyle, resizerProps} = useColumnWidths('item_stocks', columns)
+
+// F5 работает, пока вкладка показана и поверх нет диалогов
+function onWindowKeydown(e: KeyboardEvent): void {
+  if (e.key !== 'F5' || dialogs.anyOpen() || e.altKey || e.ctrlKey || e.metaKey) return
+  e.preventDefault()
+  void list.refresh()
+}
+
+// Вкладка создается при каждой активации: данные загружаются заново
+onMounted(() => {
+  window.addEventListener('keydown', onWindowKeydown)
+  void list.init()
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
+</script>
+
+<template>
+  <div class="stocks">
+    <div class="filter">
+      <label>
+        <span>{{ t('stocks.filter.location') }}</span>
+        <PickerSelect v-model="filter.locationId" :options="list.locationOptions.value" :empty-label="t('stocks.filter.all_locations')" browsable data-test="location-filter" @browse="browseLocation"/>
+      </label>
+      <label class="group">
+        <span>{{ t('stocks.filter.group') }}</span>
+        <PickerSelect v-model="filter.groupId" :options="list.groupChoices.value" :empty-label="t('stocks.filter.all_groups')" browsable data-test="group-filter" @browse="browseGroup"/>
+      </label>
+      <label>
+        <span>{{ t('stocks.filter.currency') }}</span>
+        <PickerSelect v-model="filter.currencyId" :options="list.currencyOptions.value" :empty-label="t('stocks.filter.all_currencies')" browsable data-test="currency-filter" @browse="browseCurrency"/>
+      </label>
+      <label class="search">
+        <span>{{ t('stocks.filter.search') }}</span>
+        <input v-model="filter.search" type="text" autocomplete="off" data-test="search" @keydown.enter.prevent="list.refresh()">
+      </label>
+      <label class="check">
+        <input v-model="filter.hideZero" type="checkbox" data-test="hide-zero">
+        <span>{{ t('stocks.filter.hide_zero') }}</span>
+      </label>
+    </div>
+
+    <div class="bar">
+      <button type="button" class="btn" :disabled="list.loading.value" :title="`${t('stocks.button.refresh')} (F5)`" @click="list.refresh()">{{ t('stocks.button.refresh') }} (F5)</button>
+    </div>
+
+    <div class="table-wrap" tabindex="0">
+      <table :style="tableStyle">
+        <colgroup>
+          <col v-for="c in columns" :key="c.key" :style="colStyle(c.key)">
+        </colgroup>
+        <thead>
+        <tr>
+          <th class="resizable">{{ t('stocks.column.sku') }}<span class="col-resizer" v-bind="resizerProps('sku')"/></th>
+          <th class="resizable">{{ t('stocks.column.name') }}<span class="col-resizer" v-bind="resizerProps('name')"/></th>
+          <th class="resizable">{{ t('stocks.column.group') }}<span class="col-resizer" v-bind="resizerProps('group')"/></th>
+          <th class="resizable">{{ t('stocks.column.type') }}<span class="col-resizer" v-bind="resizerProps('type')"/></th>
+          <th class="resizable">{{ t('stocks.column.location') }}<span class="col-resizer" v-bind="resizerProps('location')"/></th>
+          <th class="resizable">{{ t('stocks.column.currency') }}<span class="col-resizer" v-bind="resizerProps('currency')"/></th>
+          <th class="resizable num">{{ t('stocks.column.quantity') }}<span class="col-resizer" v-bind="resizerProps('quantity')"/></th>
+          <th class="resizable num">{{ t('stocks.column.amount') }}<span class="col-resizer" v-bind="resizerProps('amount')"/></th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr v-for="r in rows" :key="r.key">
+          <td>{{ r.sku }}</td>
+          <td>{{ r.name }}</td>
+          <td>{{ r.group }}</td>
+          <td>{{ r.type }}</td>
+          <td>{{ r.location }}</td>
+          <td>{{ r.currency }}</td>
+          <td class="num">{{ r.quantity }}</td>
+          <td class="num">{{ r.amount }}</td>
+        </tr>
+        <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
+          <td colspan="8">{{ t('stocks.empty') }}</td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.stocks { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px; gap: 8px; }
+.filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.filter label { display: flex; flex-direction: column; gap: 2px; min-width: 160px; }
+.filter .group { min-width: 240px; }
+.filter .search { min-width: 200px; }
+.filter .check { flex-direction: row; align-items: center; gap: 4px; min-width: 0; padding-bottom: 4px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; }
+table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
+th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
+th { position: sticky; top: 0; background: var(--chrome-bg); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr { cursor: default; }
+tbody tr.empty td { color: var(--text-disabled); text-align: center; }
+</style>
