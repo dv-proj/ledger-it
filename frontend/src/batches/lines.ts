@@ -1,4 +1,5 @@
-import type {BatchLineInput, Currency, Violation} from '@/api/gen/ledger'
+import type {BatchLineInput} from '@/api/gen/batch'
+import type {Currency, Violation} from '@/api/gen/common'
 import {formatMinor, parseMinor} from '@/rates/amount'
 
 // Строка таблицы проводок в редакторе: значения полей как их ввел пользователь

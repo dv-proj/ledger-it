@@ -1,6 +1,6 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import type {Counterparty} from '@/api/gen/ledger'
+import type {Counterparty} from '@/api/gen/counterparty'
 import {counterpartyService} from '@/api/rpc'
 import {saveColumnWidths} from '@/api/shell'
 import {useDialogs} from '@/dialogs/store'

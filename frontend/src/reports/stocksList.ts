@@ -1,9 +1,14 @@
 import {computed, onScopeDispose, reactive, ref, shallowRef, watch} from 'vue'
-import type {Currency, ItemGroup, ItemStock, Location} from '@/api/gen/ledger'
-import {databaseService, itemGroupService, itemStockService, locationService} from '@/api/rpc'
+import type {Account} from '@/api/gen/account'
+import type {Currency} from '@/api/gen/common'
+import type {ItemGroup} from '@/api/gen/itemgroup'
+import type {ItemStock} from '@/api/gen/itemstock'
+import type {Location} from '@/api/gen/location'
+import {accountService, databaseService, itemGroupService, itemStockService, locationService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {formatMoney, formatQuantity} from '@/format/scaled'
 import type {PickerOption} from '@/components/PickerSelect.vue'
+import {accountOptions} from '@/batches/accounts'
 import {fullCodeText, groupOptions} from '@/items/groupOptions'
 import {useShell} from '@/shell/store'
 
@@ -15,11 +20,12 @@ export interface StockFilter {
   locationId: string
   groupId: string
   currencyId: string
+  accountId: string
   search: string
   hideZero: boolean
 }
 
-export const emptyStockFilter = (): StockFilter => ({locationId: '', groupId: '', currencyId: '', search: '', hideZero: false})
+export const emptyStockFilter = (): StockFilter => ({locationId: '', groupId: '', currencyId: '', accountId: '', search: '', hideZero: false})
 
 // Строка таблицы: значения готовы к показу
 export interface StockRow {
@@ -29,6 +35,7 @@ export interface StockRow {
   group: string
   type: string
   location: string
+  account: string
   currency: string
   quantity: string
   amount: string
@@ -37,12 +44,13 @@ export interface StockRow {
 /** Строка остатка -> строка таблицы: количество делится на denom единицы, сумма - на denom валюты; десятичный разделитель и разделитель кодов - из настроек БД. */
 export function toStockRow(s: ItemStock, decimalSeparator: string, codeSeparator: string): StockRow {
   return {
-    key: `${s.item?.id ?? ''}/${s.location?.id ?? ''}/${s.currency?.id ?? ''}`,
+    key: `${s.item?.id ?? ''}/${s.location?.id ?? ''}/${s.account?.id ?? ''}`,
     sku: s.item?.sku ?? '',
     name: s.item?.name ?? '',
     group: fullCodeText(s.item?.group_full_code ?? '', codeSeparator),
     type: s.type?.label ?? '',
     location: s.location ? [s.location.code, s.location.name].filter(Boolean).join(' ') : '',
+    account: s.account ? [fullCodeText(s.account.full_code, codeSeparator), s.account.name].filter(Boolean).join(' ') : '',
     currency: s.currency?.id ?? '',
     quantity: formatQuantity(s.qty, s.unit, decimalSeparator),
     amount: formatMoney(s.amount, s.currency, decimalSeparator),
@@ -55,6 +63,7 @@ export const toStockRequest = (f: StockFilter) => ({
   item_group_id: f.groupId || '0',
   item_id: '0',
   currency_id: f.currencyId,
+  account_id: f.accountId || '0',
   search: f.search.trim(),
   hide_zero: f.hideZero,
 })
@@ -69,6 +78,7 @@ export function useStocksList() {
   const locations = ref<Location[]>([])
   const groups = ref<ItemGroup[]>([])
   const currencies = ref<Currency[]>([])
+  const accounts = ref<Account[]>([])
   const loading = ref(false)
   const loaded = ref(false)
   let loadSeq = 0
@@ -78,6 +88,8 @@ export function useStocksList() {
   const locationOptions = computed<PickerOption[]>(() => locations.value.map((l) => ({value: l.id, label: l.code, detail: l.name})))
   const groupChoices = computed(() => groupOptions(groups.value, shell.codeSeparator.value))
   const currencyOptions = computed<PickerOption[]>(() => currencies.value.map((c) => ({value: c.id, label: c.id, detail: c.name})))
+
+  const accountChoices = computed<PickerOption[]>(() => accountOptions(accounts.value, shell.codeSeparator.value).map((o) => ({value: o.id, label: o.code, detail: o.name})))
 
   async function reload(): Promise<void> {
     const seq = ++loadSeq
@@ -97,10 +109,11 @@ export function useStocksList() {
   // Справочники фильтров; при ошибке показывается сообщение, фильтр остается «все»
   async function loadFilters(): Promise<void> {
     try {
-      const [l, g, c] = await Promise.all([locationService.listLocations({}), itemGroupService.listItemGroups({}), databaseService.listDatabaseCurrencies({})])
+      const [l, g, c, a] = await Promise.all([locationService.listLocations({}), itemGroupService.listItemGroups({}), databaseService.listDatabaseCurrencies({}), accountService.listAccounts({})])
       locations.value = l.locations
       groups.value = g.item_groups
       currencies.value = c.currencies
+      accounts.value = a.accounts
     } catch (err) {
       dialogs.showError(err)
     }
@@ -111,7 +124,7 @@ export function useStocksList() {
   }
 
   // Правка выбора и флажка перечитывает таблицу сразу, правка поиска - после паузы
-  watch(() => [filter.locationId, filter.groupId, filter.currencyId, filter.hideZero], () => void reload())
+  watch(() => [filter.locationId, filter.groupId, filter.currencyId, filter.accountId, filter.hideZero], () => void reload())
   let timer: ReturnType<typeof setTimeout> | undefined
   const stopTimer = (): void => {
     if (timer !== undefined) clearTimeout(timer)
@@ -129,5 +142,5 @@ export function useStocksList() {
     await Promise.all([loadFilters(), reload()])
   }
 
-  return {filter, rows, loading, loaded, locationOptions, groupChoices, currencyOptions, init, reload, refresh, loadFilters}
+  return {filter, rows, loading, loaded, locationOptions, groupChoices, currencyOptions, accountChoices, init, reload, refresh, loadFilters}
 }

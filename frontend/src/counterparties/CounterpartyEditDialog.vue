@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, useId} from 'vue'
-import type {Counterparty} from '@/api/gen/ledger'
+import type {Counterparty} from '@/api/gen/counterparty'
 import {useBrowse} from '@/catalog/browse'
 import FormField from '@/components/FormField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'

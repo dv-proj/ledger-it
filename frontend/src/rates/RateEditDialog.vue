@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, useId} from 'vue'
-import type {Currency, ExchangeRate} from '@/api/gen/ledger'
+import type {Currency} from '@/api/gen/common'
+import type {ExchangeRate} from '@/api/gen/exchangerate'
 import AmountInput from '@/components/AmountInput.vue'
 import {useBrowse} from '@/catalog/browse'
 import DateTimeInput from '@/components/DateTimeInput.vue'

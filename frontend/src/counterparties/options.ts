@@ -1,4 +1,4 @@
-import type {Counterparty} from '@/api/gen/ledger'
+import type {Counterparty} from '@/api/gen/counterparty'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 
 // Контрагент для выбора: полный код (сегменты через разделитель БД) и название

@@ -2,7 +2,10 @@ import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {defineComponent, h} from 'vue'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {useEnums} from '@/enums/store'
-import type {Account, Batch, Counterparty, Violation} from '@/api/gen/ledger'
+import type {Account} from '@/api/gen/account'
+import type {Batch} from '@/api/gen/batch'
+import type {Violation} from '@/api/gen/common'
+import type {Counterparty} from '@/api/gen/counterparty'
 import {accountService, batchService, databaseService, itemService, locationService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
@@ -532,11 +535,11 @@ describe('BatchEditDialog', () => {
       await fill(w, 0, '10:01', 'debit', '5')
       vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
       vi.mocked(batchService.postBatch).mockResolvedValue({
-        batch: undefined, violations: [v('lines', 'error.stock_insufficient', {item: 'Milk', location: 'W1', currency: 'USD'})],
+        batch: undefined, violations: [v('lines', 'error.stock_insufficient', {item: 'Milk', location: 'W1', account: '10', currency: 'USD'})],
       })
       await w.find('.batch-form').trigger('keydown', {key: 'F9'})
       await flushPromises()
-      expect(w.find('.errors').text()).toBe('Not enough stock of Milk in W1 (USD): the balance cannot become negative.')
+      expect(w.find('.errors').text()).toBe('Not enough stock of Milk in W1 on account 10 (USD): the balance cannot become negative.')
     })
   })
 

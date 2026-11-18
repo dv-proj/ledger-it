@@ -1,6 +1,6 @@
 import {flushPromises} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import type {Settings} from '@/api/gen/ledger'
+import type {Settings} from '@/api/gen/database'
 import {databaseService, referenceService} from '@/api/rpc'
 import * as api from '@/api/shell'
 import {setLanguage} from '@/i18n'

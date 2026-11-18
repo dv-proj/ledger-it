@@ -1,5 +1,6 @@
 import {computed, ref, watch} from 'vue'
-import type {Currency, ExchangeRate} from '@/api/gen/ledger'
+import type {Currency} from '@/api/gen/common'
+import type {ExchangeRate} from '@/api/gen/exchangerate'
 import {exchangeRateService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'

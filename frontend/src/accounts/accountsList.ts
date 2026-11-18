@@ -1,5 +1,6 @@
 import {computed, ref} from 'vue'
-import type {Account, Violation} from '@/api/gen/ledger'
+import type {Account} from '@/api/gen/account'
+import type {Violation} from '@/api/gen/common'
 import {accountService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {t, translate, useI18n} from '@/i18n'

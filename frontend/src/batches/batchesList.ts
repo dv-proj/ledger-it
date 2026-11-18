@@ -1,5 +1,7 @@
 import {computed, onScopeDispose, reactive, ref, watch} from 'vue'
-import type {Account, Batch, Counterparty} from '@/api/gen/ledger'
+import type {Account} from '@/api/gen/account'
+import type {Batch} from '@/api/gen/batch'
+import type {Counterparty} from '@/api/gen/counterparty'
 import {accountService, batchService, counterpartyService} from '@/api/rpc'
 import {counterpartyOptions, findCounterparty} from '@/counterparties/options'
 import {useDialogs} from '@/dialogs/store'

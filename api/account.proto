@@ -1,0 +1,147 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+import "counterparty.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// AccountService - счета главной книги открытой БД (таблица ledger_accounts).
+service AccountService {
+  // ListAccounts возвращает все счета в порядке обхода дерева (по lft) с остатками и итогами по субсчетам.
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse);
+  // ListKinds возвращает виды счетов БД (таблица account_kind) в каноническом порядке
+  // (assets, liabilities, equity, income, expenses), затем прочие по id; названия на языке БД.
+  rpc ListKinds(ListKindsRequest) returns (ListKindsResponse);
+  // CreateAccount добавляет счет последним потомком parent_id (0 - счет верхнего уровня). Нарушения
+  // возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateAccount(AccountInput) returns (AccountResult);
+  // UpdateAccount изменяет счет: код, название, валюту и родителя (переподчинение вместе с поддеревом).
+  // Валюта меняется, только пока у счета нет проводок; у торгового счета код, валюта и родитель не
+  // меняются; вид счета потомка всегда равен виду родителя.
+  rpc UpdateAccount(UpdateAccountRequest) returns (AccountResult);
+  // DeleteAccount удаляет счет без субсчетов и без проводок; иначе нарушение в ответе.
+  rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
+}
+
+message ListKindsRequest {}
+
+// Kind - вид счета.
+message Kind {
+  string id = 1;
+  string name = 2;
+  // true, если остатки счетов этого вида показываются с обратным знаком (пассивы, капитал, доходы):
+  // в БД и в API остатки хранятся в учетном знаке (дебет +, кредит -), инверсия - только отображение.
+  bool invert_sign = 3;
+}
+
+message ListKindsResponse {
+  repeated Kind kinds = 1;
+}
+
+// AccountInput - значения счета при создании/изменении.
+message AccountInput {
+  // Родитель; 0 - счет верхнего уровня.
+  int64 parent_id = 1;
+  // Сегмент кода счета (без '~').
+  string code = 2;
+  string name = 3;
+  string currency_id = 4;
+  // Вид счета: нужен только у счета верхнего уровня; у потомка берется от родителя (иное значение - нарушение).
+  string kind_id = 5;
+  // Признак «вести по контрагентам»: INHERIT - взять у ближайшего предка с заданным значением
+  // (если такого нет - «нет»). У торгового счета значение YES недопустимо.
+  CounterpartyRequirement counterparty_required = 6;
+  // Контрагент по умолчанию: подставляется во фронтенде в новую проводку при выборе счета (его можно
+  // изменить); 0 - не задан, тогда действует значение ближайшего предка с заданным (как у
+  // counterparty_required).
+  int64 default_counterparty_id = 7;
+}
+
+message UpdateAccountRequest {
+  int64 id = 1;
+  AccountInput account = 2;
+}
+
+message DeleteAccountRequest {
+  int64 id = 1;
+}
+
+// AccountResult - итог создания/изменения счета: счет в актуальном виде (как в ListAccounts, но без
+// итогов по субсчетам) либо нарушения. Поля нарушений: "parent_id", "code", "name", "currency_id", "kind_id".
+// Ключи (параметры в скобках): error.account_code_invalid, error.account_name_required,
+// error.account_code_duplicate {full_code}, error.account_currency_unknown {id}, error.account_currency_locked,
+// error.account_kind_unknown {id}, error.account_kind_mismatch, error.account_parent_unknown {id},
+// error.account_parent_cycle, error.account_trading_locked (код, валюта, родитель и вид счета вида trading -
+// торгового счета валюты и виртуальной группы), error.account_counterparty_trading,
+// error.account_trading_duplicate {currency_id} (поле "currency_id" при создании, "kind_id" при смене вида корня:
+// у валюты уже есть торговый счет); поле "default_counterparty_id": error.account_default_counterparty_unknown {id}.
+message AccountResult {
+  Account account = 1;
+  repeated Violation violations = 2;
+}
+
+// DeleteAccountResponse - нарушения при удалении (поле "id"): error.account_has_children,
+// error.account_has_operations.
+message DeleteAccountResponse {
+  repeated Violation violations = 1;
+}
+
+message ListAccountsRequest {}
+
+// CurrencyPair - пара валют, для которой нет курса пересчета.
+message CurrencyPair {
+  string from_currency_id = 1;
+  string to_currency_id = 2;
+}
+
+// Account - счет главной книги.
+message Account {
+  int64 id = 1;
+  // Глубина вложенности: 0 у счетов верхнего уровня.
+  int32 level = 2;
+  // true, если у счета есть субсчета.
+  bool has_children = 3;
+  // id родительского счета; 0 - счет верхнего уровня.
+  int64 parent_id = 4;
+  // Сегмент кода счета.
+  string code = 5;
+  string name = 6;
+  string kind_id = 7;
+  // Название вида счета на языке БД.
+  string kind_name = 8;
+  Currency currency = 9;
+  // Остаток самого счета в минимальных единицах его валюты.
+  int64 balance = 10;
+  // Остаток счета и всех субсчетов в валюте счета, минимальные единицы. Сумма считается по валютам,
+  // каждая группа пересчитывается один раз по последнему курсу пары (в любом направлении) с date_time
+  // не позже текущего момента UTC, округление до целого от нуля при .5. Не имеет смысла, если
+  // missing_rates не пуст.
+  int64 total_balance = 11;
+  // Пары валют субсчетов с ненулевым остатком, для которых нет курса пересчета; пусто - итог корректен.
+  repeated CurrencyPair missing_rates = 12;
+  // true, если есть проводки по счету (тогда валюту менять нельзя, счет нельзя удалить).
+  bool has_operations = 13;
+  // true у торгового счета валюты: вид trading, не виртуальный; у каждой валюты БД ровно один такой счет
+  // (создается вместе с валютой и удаляется вместе с ней).
+  bool is_trading = 14;
+  // Полный код счета: коды предков и самого счета через '~'.
+  string full_code = 15;
+  // Собственное значение признака «вести по контрагентам» (INHERIT - не задано).
+  CounterpartyRequirement counterparty_required = 16;
+  // Действующее значение: собственное либо ближайшего предка с заданным значением; иначе false.
+  bool counterparty_required_effective = 17;
+  // Собственный контрагент по умолчанию; пусто (id = 0), если не задан.
+  CounterpartyRef default_counterparty = 18;
+  // Действующий контрагент по умолчанию: собственный либо ближайшего предка с заданным; пусто, если
+  // нет ни у счета, ни у предков.
+  CounterpartyRef default_counterparty_effective = 19;
+  // true у виртуального счета (группа торговых счетов): его нельзя выбрать в проводке. Только чтение:
+  // через AccountInput не задается и не меняется.
+  bool is_virtual = 20;
+}
+
+message ListAccountsResponse {
+  repeated Account accounts = 1;
+}

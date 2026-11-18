@@ -1,5 +1,5 @@
 import {onScopeDispose, ref, type Ref, watch} from 'vue'
-import type {Item} from '@/api/gen/ledger'
+import type {Item} from '@/api/gen/item'
 import {itemService} from '@/api/rpc'
 import {useFlatCatalog} from '@/catalog/flatList'
 import {t} from '@/i18n'

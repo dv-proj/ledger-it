@@ -433,10 +433,11 @@ func TestItemStockService(t *testing.T) {
 	env := newTestEnv(t)
 	ledgerpb.RegisterItemStockServiceServer(env.rpc, NewItemStockService(mock))
 	mock.ListItemStocksMock.Expect(minimock.AnyContext, ledger.ItemStockFilter{Location: 1, Group: 2, Item: 3, Currency: "USD",
-		Search: "pen", HideZero: true}).Return([]ledger.ItemStock{{
+		Account: 7, Search: "pen", HideZero: true}).Return([]ledger.ItemStock{{
 		Item:     ledger.StockItem{ID: 3, SKU: "S1", Name: "Pen", GroupFullCode: "A~B"},
 		Type:     ledger.ItemType{ID: ledger.ItemTypeItem, Label: "item"},
 		Location: ledger.LocationRef{ID: 1, Code: "MAIN", Name: "Main"},
+		Account:  ledger.StockAccount{ID: 7, FullCode: "10~1", Name: "Goods"},
 		Currency: ledger.StockCurrency{ID: "USD", Denom: 100, Symbol: "$"},
 		Unit:     ledger.UnitRef{ID: 4, Code: "kg", Name: "kg", Denom: 1000},
 		Qty:      2500, Amount: 123456}}, nil)
@@ -457,6 +458,11 @@ func TestItemStockService(t *testing.T) {
 				Code string `json:"code"`
 				Name string `json:"name"`
 			} `json:"location"`
+			Account struct {
+				ID       int64  `json:"id,string"`
+				FullCode string `json:"full_code"`
+				Name     string `json:"name"`
+			} `json:"account"`
 			Currency struct {
 				ID     string `json:"id"`
 				Denom  int    `json:"denom"`
@@ -472,12 +478,13 @@ func TestItemStockService(t *testing.T) {
 		} `json:"item_stocks"`
 	}
 	decodeResult(t, env.call(ledgerpb.ItemStockServiceListItemStocksMethod,
-		`{"location_id":1,"item_group_id":2,"item_id":3,"currency_id":"USD","search":"pen","hide_zero":true}`), &got)
+		`{"location_id":1,"item_group_id":2,"item_id":3,"currency_id":"USD","account_id":7,"search":"pen","hide_zero":true}`), &got)
 	if len(got.ItemStocks) != 1 {
 		t.Fatalf("stocks = %+v", got)
 	}
 	s := got.ItemStocks[0]
 	if s.Item.ID != 3 || s.Item.SKU != "S1" || s.Item.GroupFullCode != "A~B" || s.Type.ID != "item" || s.Location.Code != "MAIN" ||
+		s.Account.ID != 7 || s.Account.FullCode != "10~1" || s.Account.Name != "Goods" ||
 		s.Currency.ID != "USD" || s.Currency.Denom != 100 || s.Currency.Symbol != "$" || s.Unit.Code != "kg" || s.Unit.Denom != 1000 ||
 		s.Qty != 2500 || s.Amount != 123456 {
 		t.Errorf("stock = %+v", s)

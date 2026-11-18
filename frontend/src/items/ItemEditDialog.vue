@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, onMounted, useId} from 'vue'
-import type {Item, ItemGroup} from '@/api/gen/ledger'
+import type {Item} from '@/api/gen/item'
+import type {ItemGroup} from '@/api/gen/itemgroup'
 import {useBrowse} from '@/catalog/browse'
 import FormField from '@/components/FormField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'

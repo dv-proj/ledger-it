@@ -1,0 +1,114 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// ExchangeService - обмены валюты открытой БД (таблица exchange_table): бизнес-операция "отдать сумму со счета
+// в одной валюте, получить сумму на счет в другой". Разноска создает и проводит операцию главной книги.
+service ExchangeService {
+  // ListExchanges возвращает обмены по фильтру дат, по убыванию date_time, затем id.
+  rpc ListExchanges(ListExchangesRequest) returns (ListExchangesResponse);
+  // CreateExchange добавляет неразнесенный обмен. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateExchange(ExchangeInput) returns (ExchangeResult);
+  // UpdateExchange изменяет неразнесенный обмен (те же правила); разнесенный - нарушение error.exchange_posted.
+  // Неизвестный id - ошибка.
+  rpc UpdateExchange(UpdateExchangeRequest) returns (ExchangeResult);
+  // DeleteExchange удаляет неразнесенный обмен; разнесенный - нарушение error.exchange_posted. Неизвестный id - ошибка.
+  rpc DeleteExchange(ExchangeIdRequest) returns (DeleteExchangeResponse);
+  // PostExchange разносит обмен (разноска) в одной транзакции: создает операцию главной книги
+  // "currency_exchange" с четырьмя строками (кредит счета "отдаю", дебет торгового счета его валюты, дебет счета
+  // "получаю", кредит торгового счета ее валюты), проводит ее штатным образом (остатки счетов, курс) и связывает
+  // с обменом (ledger_batch_id). При нарушениях ничего не создается.
+  rpc PostExchange(ExchangeIdRequest) returns (ExchangeResult);
+  // UnpostExchange отменяет разноску в одной транзакции: снимает проведение, удаляет операцию главной книги
+  // вместе со строками, обмен снова не разнесен. Остатки счетов возвращаются; курс в exchange_rates остается.
+  rpc UnpostExchange(ExchangeIdRequest) returns (ExchangeResult);
+}
+
+// ExchangeAccount - счет обмена с валютой (суммы обмена - в минимальных единицах currency.denom).
+message ExchangeAccount {
+  int64 id = 1;
+  // Полный код счета (коды предков через '~') и название.
+  string full_code = 2;
+  string name = 3;
+  Currency currency = 4;
+}
+
+// Exchange - обмен валюты: отдать from_amount со счета from_account, получить to_amount на счет to_account.
+message Exchange {
+  int64 id = 1;
+  // Дата и время в UTC, целое YYYYMMDDhhmmss.
+  int64 date_time = 2;
+  // Контрагент обмена; пусто (id = 0), если не задан.
+  CounterpartyRef counterparty = 3;
+  string note = 4;
+  // Операция главной книги, созданная разноской; 0 - не разнесен.
+  int64 ledger_batch_id = 5;
+  // Обмен разнесен (ledger_batch_id != 0): менять и удалять нельзя до отмены разноски.
+  bool posted = 6;
+  ExchangeAccount from_account = 7;
+  // Сумма в минимальных единицах валюты from_account, всегда > 0.
+  int64 from_amount = 8;
+  ExchangeAccount to_account = 9;
+  // Сумма в минимальных единицах валюты to_account, всегда > 0.
+  int64 to_amount = 10;
+}
+
+// ExchangeInput - значения обмена при создании/изменении. date_time = 0 - текущий момент. counterparty_id = 0 -
+// без контрагента.
+message ExchangeInput {
+  int64 date_time = 1;
+  int64 counterparty_id = 2;
+  string note = 3;
+  int64 from_account_id = 4;
+  int64 from_amount = 5;
+  int64 to_account_id = 6;
+  int64 to_amount = 7;
+}
+
+message UpdateExchangeRequest {
+  int64 id = 1;
+  ExchangeInput exchange = 2;
+}
+
+message ExchangeIdRequest {
+  int64 id = 1;
+}
+
+// ListExchangesRequest - фильтр списка обменов; 0 - без ограничения.
+message ListExchangesRequest {
+  // Нижняя граница date_time включительно (YYYYMMDDhhmmss).
+  int64 date_from = 1;
+  // Верхняя граница date_time включительно (YYYYMMDDhhmmss).
+  int64 date_to = 2;
+}
+
+message ListExchangesResponse {
+  repeated Exchange exchanges = 1;
+}
+
+// ExchangeResult - итог создания/изменения/разноски/отмены разноски: обмен в актуальном виде либо нарушения.
+// Поля нарушений: "date_time", "counterparty_id", "from_account_id", "from_amount", "to_account_id", "to_amount",
+// "id" (обмен в целом). Ключи (параметры в скобках): error.exchange_date_invalid, error.exchange_account_required,
+// error.exchange_account_unknown {id}, error.exchange_account_invalid {id} (виртуальный или торговый счет),
+// error.exchange_accounts_same {id} (поле "to_account_id"), error.exchange_same_currency {currency_id} (поле
+// "to_account_id"), error.exchange_amount_invalid, error.exchange_counterparty_unknown {id},
+// error.exchange_posted (изменение или удаление разнесенного обмена, поле "id"), error.exchange_already_posted и
+// error.exchange_not_posted (разноска и отмена, поле "id").
+// Нарушения разноски: error.exchange_trading_account_missing {currency_id} (у валюты счета нет торгового счета; поле
+// "from_account_id" или "to_account_id") и нарушения проведения строк операции (error.batch_counterparty_required
+// и др., поле "lines[i].xxx", i: 0 - отдаю, 1 - торговый счет валюты "отдаю", 2 - получаю, 3 - торговый счет
+// валюты "получаю"); у них в params["exchange_field"] указано поле обмена, которое нужно исправить
+// (from_account_id, to_account_id или counterparty_id: контрагент счета "получаю" - контрагент обмена, иначе
+// контрагент счета по умолчанию, у счета "отдаю" - только контрагент счета по умолчанию).
+message ExchangeResult {
+  Exchange exchange = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteExchangeResponse {
+  repeated Violation violations = 1;
+}

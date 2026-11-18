@@ -1,5 +1,5 @@
 import {computed, ref} from 'vue'
-import type {Counterparty} from '@/api/gen/ledger'
+import type {Counterparty} from '@/api/gen/counterparty'
 import {counterpartyService} from '@/api/rpc'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {parentCandidates, UNKNOWN_PARENT_ID, isTopId} from '@/accounts/accountForm'

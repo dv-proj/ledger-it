@@ -1,4 +1,4 @@
-import type {ItemGroup} from '@/api/gen/ledger'
+import type {ItemGroup} from '@/api/gen/itemgroup'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 
 /** Полный код в тексте: разделитель сегментов "~" с сервера заменяется разделителем кодов БД. */

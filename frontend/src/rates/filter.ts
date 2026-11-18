@@ -1,4 +1,4 @@
-import type {ListExchangeRatesRequest} from '@/api/gen/ledger'
+import type {ListExchangeRatesRequest} from '@/api/gen/exchangerate'
 import {parseDate, toStamp} from '@/format/datetime'
 
 // Поля фильтра списка курсов в том виде, как их вводит пользователь

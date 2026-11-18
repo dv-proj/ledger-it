@@ -1,5 +1,6 @@
 import {computed, ref} from 'vue'
-import type {Currency, CurrencyRow} from '@/api/gen/ledger'
+import type {Currency} from '@/api/gen/common'
+import type {CurrencyRow} from '@/api/gen/currency'
 import {currencyService} from '@/api/rpc'
 import {DENOMS} from '@/dialogs/createDatabaseForm'
 import {useDialogs} from '@/dialogs/store'

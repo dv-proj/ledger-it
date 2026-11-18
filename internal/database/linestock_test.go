@@ -155,8 +155,8 @@ func (e *testEnv) stockRow(item ledger.ItemID, loc ledger.LocationID, cur string
 // stocksDump возвращает все остатки одной строкой: по ней проверяется, что отклоненная операция ничего не меняет.
 func (e *testEnv) stocksDump() string {
 	e.t.Helper()
-	return e.queryStr(`SELECT ifnull(group_concat(item_id || '|' || location_id || '|' || currency_id || '|' || qty || '|' || amount, ';'), '')
-	  FROM (SELECT * FROM item_stocks ORDER BY item_id, location_id, currency_id)`)
+	return e.queryStr(`SELECT ifnull(group_concat(item_id || '|' || location_id || '|' || ledger_account_id || '|' || currency_id || '|' || qty || '|' || amount, ';'), '')
+	  FROM (SELECT * FROM item_stocks ORDER BY item_id, location_id, ledger_account_id)`)
 }
 
 // postRejected проводит операцию, ожидая нарушения, и проверяет, что остатки и операции не изменились.
@@ -459,7 +459,8 @@ func TestPostStockInsufficient(t *testing.T) {
 			}
 			p := vs[0].Params
 			if p["item"] != "Pen" || p["currency"] != "USD" || p["item_id"] != itoa(int64(pen)) ||
-				p["location_id"] != itoa(int64(tt.line.LocationID)) || p["location"] == "" {
+				p["location_id"] != itoa(int64(tt.line.LocationID)) || p["location"] == "" || p["account"] != cFood ||
+				p["account_id"] != itoa(int64(env.accountID(cFood))) {
 				t.Errorf("params = %v", p)
 			}
 			if got := env.queryInt(`SELECT posted FROM ledger_batch WHERE id = ?`, int64(id)); got != 0 {
@@ -499,7 +500,8 @@ func TestUnpostStockInsufficient(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(vs) != 1 || vs[0].Key != "error.stock_unpost_insufficient" || vs[0].Field != "lines" ||
-		vs[0].Params["item"] != "Pen" || vs[0].Params["location"] != "MAIN" || vs[0].Params["currency"] != "USD" {
+		vs[0].Params["item"] != "Pen" || vs[0].Params["location"] != "MAIN" || vs[0].Params["currency"] != "USD" ||
+		vs[0].Params["account"] != cFood || vs[0].Params["account_id"] != itoa(int64(env.accountID(cFood))) {
 		t.Fatalf("violations = %+v", vs)
 	}
 	if env.stocksDump() != stocks || env.dump() != dump {
@@ -700,5 +702,80 @@ func TestStockCheckErrorDetection(t *testing.T) {
 	}
 	if isCheckError(errors.New("plain")) || isCheckError(fmt.Errorf("wrapped: %w", errors.New("x"))) {
 		t.Error("foreign errors must not be check errors")
+	}
+}
+
+// Остатки одного (товар, место) на разных счетах - отдельные строки: ключ включает счет, средняя цена
+// (amount / qty) берется из строки своего счета.
+func TestPostStockSeparateRowsPerAccount(t *testing.T) {
+	env := newStockEnv(t)
+	pen, main := env.pen.ID, env.main
+	accFood, accChecking := env.accountID(cFood), env.accountID(cChecking)
+	stockOn := func(account ledger.AccountID) string {
+		return env.queryStr(`SELECT ifnull((SELECT qty || '/' || amount || '/' || currency_id FROM item_stocks
+		  WHERE item_id = ? AND location_id = ? AND ledger_account_id = ?), 'none')`, int64(pen), int64(main), int64(account))
+	}
+	// Одна операция: приход на два счета (в обеих строках остатка своя цена единицы).
+	b0 := env.snapshot()
+	id := env.newBatch(env.stockLine(cFood, 1000, pen, main, 10), env.stockLine(cChecking, 600, pen, main, 2),
+		env.line(cSalary, -1600))
+	env.post(id)
+	if got := env.queryInt(`SELECT count(*) FROM item_stocks`); got != 2 {
+		t.Fatalf("stock rows = %d, want 2", got)
+	}
+	if got := stockOn(accFood); got != "10/1000/USD" {
+		t.Errorf("stock on food = %s, want 10/1000/USD", got)
+	}
+	if got := stockOn(accChecking); got != "2/600/USD" {
+		t.Errorf("stock on checking = %s, want 2/600/USD", got)
+	}
+	// Списание со счета не трогает остаток другого счета.
+	out := env.newBatch(env.stockLine(cFood, -500, pen, main, -5), env.line(cSalary, 500))
+	env.post(out)
+	if stockOn(accFood) != "5/500/USD" || stockOn(accChecking) != "2/600/USD" {
+		t.Errorf("after write-off: food %s, checking %s", stockOn(accFood), stockOn(accChecking))
+	}
+	// Остатка на другом счете недостаточно, даже если на первом он есть.
+	more := env.newBatch(env.stockLine(cChecking, -900, pen, main, -3), env.line(cSalary, 900))
+	vs := env.postRejected(more)
+	if len(vs) != 1 || vs[0].Key != "error.stock_insufficient" || vs[0].Params["account"] != cChecking ||
+		vs[0].Params["account_id"] != itoa(int64(accChecking)) {
+		t.Fatalf("violations = %+v", vs)
+	}
+	// Снятие проведения возвращает остатки обоих счетов.
+	env.unpost(out)
+	env.unpost(id)
+	if stockOn(accFood) != "0/0/USD" || stockOn(accChecking) != "0/0/USD" {
+		t.Errorf("after unpost: food %s, checking %s", stockOn(accFood), stockOn(accChecking))
+	}
+	if env.moved(b0, cFood) != 0 || env.moved(b0, cChecking) != 0 {
+		t.Error("account balances must be restored")
+	}
+}
+
+// Проводка по ТМЦ на торговом счете - нарушение при проведении, а не техническая ошибка БД.
+func TestPostStockOnTradingAccount(t *testing.T) {
+	env := newStockEnv(t)
+	id := env.newBatch(env.stockLine(cTradingOf("USD"), 100, env.pen.ID, env.main, 1), env.line(cChecking, -100))
+	vs := env.postRejected(id)
+	found := false
+	for _, v := range vs {
+		if v.Key == "error.line_stock_account_invalid" && v.Field == "lines[0].account_id" &&
+			v.Params["id"] == itoa(int64(env.accountID(cTradingOf("USD")))) {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("violations = %v, want error.line_stock_account_invalid at lines[0].account_id", violationKeys(vs))
+	}
+	if got := env.queryInt(`SELECT count(*) FROM item_stocks`); got != 0 {
+		t.Errorf("stock rows = %d, want 0", got)
+	}
+	// Услуга на торговом счете допустима: остатков она не создает.
+	svc := env.createItem(ledger.ItemInput{Group: env.group.ID, Name: "Delivery", Type: ledger.ItemTypeService,
+		Unit: env.unitByCode("h")})
+	env.post(env.newBatch(env.stockLine(cTradingOf("USD"), 100, svc.ID, 0, 0), env.line(cChecking, -100)))
+	if got := env.queryInt(`SELECT count(*) FROM item_stocks`); got != 0 {
+		t.Errorf("stock rows after a service line = %d, want 0", got)
 	}
 }

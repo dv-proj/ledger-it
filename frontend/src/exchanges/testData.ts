@@ -1,4 +1,6 @@
-import type {Account, Exchange, Violation} from '@/api/gen/ledger'
+import type {Account} from '@/api/gen/account'
+import type {Violation} from '@/api/gen/common'
+import type {Exchange} from '@/api/gen/exchange'
 import {acc} from '@/accounts/testData'
 import {accounts, counterparties, settings, usd, uzs} from '@/batches/testData'
 

@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// ReferenceService - встроенные справочные данные приложения (не из БД).
+service ReferenceService {
+  // ListCurrencies возвращает валюты ISO 4217 с названиями на заданном языке.
+  rpc ListCurrencies(ListCurrenciesRequest) returns (ListCurrenciesResponse);
+}
+
+// ListCurrenciesRequest - запрос списка валют.
+message ListCurrenciesRequest {
+  // Язык названий (имя локали, например "ru_RU").
+  string language = 1;
+}
+
+// ListCurrenciesResponse - список валют, отсортированный по коду.
+message ListCurrenciesResponse {
+  repeated Currency currencies = 1;
+}

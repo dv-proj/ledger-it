@@ -1,0 +1,77 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// ItemStockService - остатки номенклатуры по местам хранения и счетам (таблица item_stocks), только чтение.
+service ItemStockService {
+  // ListItemStocks возвращает остатки по фильтру: по группам (обход дерева), названию номенклатуры, коду места
+  // хранения, счету остатка и коду валюты.
+  rpc ListItemStocks(ListItemStocksRequest) returns (ListItemStocksResponse);
+}
+
+// ListItemStocksRequest - фильтр списка остатков; пустые значения - без ограничения.
+message ListItemStocksRequest {
+  int64 location_id = 1;
+  // Группа номенклатуры вместе с подгруппами (0 - любая).
+  int64 item_group_id = 2;
+  int64 item_id = 3;
+  // Код валюты.
+  string currency_id = 4;
+  // Подстрока названия или артикула номенклатуры без учета регистра.
+  string search = 5;
+  // true - не возвращать строки с нулевым количеством.
+  bool hide_zero = 6;
+  // Счет остатка (0 - любой). Фильтр точный, без подчиненных счетов.
+  int64 account_id = 7;
+}
+
+// StockAccount - счет остатка: счет главной книги, на котором учтен остаток (ключ остатка - номенклатура,
+// место хранения, счет; валюта остатка всегда равна валюте счета).
+message StockAccount {
+  int64 id = 1;
+  // Полный код счета (коды предков через '~') и название.
+  string full_code = 2;
+  string name = 3;
+}
+
+// StockItem - номенклатура строки остатка.
+message StockItem {
+  int64 id = 1;
+  string sku = 2;
+  string name = 3;
+  // Полный код группы номенклатуры.
+  string group_full_code = 4;
+}
+
+// StockCurrency - валюта строки остатка.
+message StockCurrency {
+  string id = 1;
+  // Число минимальных единиц в одной целой единице валюты.
+  int32 denom = 2;
+  // Обозначение; пусто - нет.
+  string symbol = 3;
+}
+
+// ItemStock - остаток номенклатуры в месте хранения на одном счете (в валюте счета). Значения целые, в минимальных единицах:
+// интерфейс делит qty на unit.denom, amount - на currency.denom.
+message ItemStock {
+  StockItem item = 1;
+  ItemType type = 2;
+  LocationRef location = 3;
+  StockCurrency currency = 4;
+  UnitRef unit = 5;
+  // Количество в минимальных единицах единицы измерения (unit.denom).
+  int64 qty = 6;
+  // Сумма в минимальных единицах валюты (currency.denom).
+  int64 amount = 7;
+  // Счет остатка. Один товар в одном месте может лежать на нескольких счетах - это отдельные строки.
+  StockAccount account = 8;
+}
+
+message ListItemStocksResponse {
+  repeated ItemStock item_stocks = 1;
+}

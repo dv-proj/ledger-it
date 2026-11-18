@@ -1,5 +1,5 @@
 import {computed, ref} from 'vue'
-import type {Currency} from '@/api/gen/ledger'
+import type {Currency} from '@/api/gen/common'
 import {databaseService, referenceService} from '@/api/rpc'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'

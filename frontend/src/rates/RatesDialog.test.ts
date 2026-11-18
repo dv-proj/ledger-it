@@ -1,6 +1,6 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import type {ExchangeRate} from '@/api/gen/ledger'
+import type {ExchangeRate} from '@/api/gen/exchangerate'
 import {databaseService, exchangeRateService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {saveColumnWidths} from '@/api/shell'

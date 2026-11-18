@@ -1,4 +1,4 @@
-import type {Unit} from '@/api/gen/ledger'
+import type {Unit} from '@/api/gen/unit'
 import {unitService} from '@/api/rpc'
 import {useFlatCatalog} from '@/catalog/flatList'
 import {t} from '@/i18n'

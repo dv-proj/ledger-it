@@ -1,5 +1,5 @@
 import {computed, ref} from 'vue'
-import type {Currency} from '@/api/gen/ledger'
+import type {Currency} from '@/api/gen/common'
 import {databaseService, referenceService} from '@/api/rpc'
 import {pickNewDatabasePath} from '@/api/shell'
 import {DEFAULT_DATE_FORMAT, DEFAULT_DECIMAL_SEPARATOR, DEFAULT_TIME_FORMAT} from '@/format/presets'

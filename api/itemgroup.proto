@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// ItemGroupService - группы номенклатуры открытой БД (таблица item_group, вложенные множества, как контрагенты).
+service ItemGroupService {
+  // ListItemGroups возвращает все узлы в порядке обхода дерева (по lft).
+  rpc ListItemGroups(ListItemGroupsRequest) returns (ListItemGroupsResponse);
+  // CreateItemGroup добавляет узел последним потомком parent_id (0 - верхний уровень). Нарушения
+  // возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateItemGroup(ItemGroupInput) returns (ItemGroupResult);
+  // UpdateItemGroup изменяет код, название и родителя (переподчинение вместе с поддеревом).
+  rpc UpdateItemGroup(UpdateItemGroupRequest) returns (ItemGroupResult);
+  // DeleteItemGroup удаляет узел без подгрупп и без номенклатуры; иначе нарушения в ответе.
+  rpc DeleteItemGroup(DeleteItemGroupRequest) returns (DeleteItemGroupResponse);
+}
+
+message ListItemGroupsRequest {}
+
+// ItemGroup - узел справочника групп номенклатуры.
+message ItemGroup {
+  int64 id = 1;
+  // Глубина вложенности: 0 у узлов верхнего уровня.
+  int32 level = 2;
+  bool has_children = 3;
+  // id родителя; 0 - верхний уровень.
+  int64 parent_id = 4;
+  // Сегмент кода.
+  string code = 5;
+  // Полный код: коды предков и самого узла через разделитель кодов БД.
+  string full_code = 6;
+  string name = 7;
+  // true, если в группе (непосредственно) есть номенклатура.
+  bool has_items = 8;
+}
+
+message ListItemGroupsResponse {
+  repeated ItemGroup item_groups = 1;
+}
+
+// ItemGroupInput - значения группы номенклатуры при создании/изменении.
+message ItemGroupInput {
+  // Родитель; 0 - верхний уровень.
+  int64 parent_id = 1;
+  // Сегмент кода (без разделителя кодов).
+  string code = 2;
+  string name = 3;
+}
+
+message UpdateItemGroupRequest {
+  int64 id = 1;
+  ItemGroupInput item_group = 2;
+}
+
+// ItemGroupResult - итог создания/изменения: узел в актуальном виде либо нарушения. Поля нарушений:
+// "parent_id", "code", "name". Ключи (параметры в скобках): error.item_group_code_invalid,
+// error.item_group_code_duplicate {full_code}, error.item_group_name_required,
+// error.item_group_parent_unknown {id}, error.item_group_parent_cycle.
+message ItemGroupResult {
+  ItemGroup item_group = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteItemGroupRequest {
+  int64 id = 1;
+}
+
+// DeleteItemGroupResponse - нарушения при удалении (поле "id"): error.item_group_has_children,
+// error.item_group_has_items.
+message DeleteItemGroupResponse {
+  repeated Violation violations = 1;
+}

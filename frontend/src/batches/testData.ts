@@ -1,4 +1,7 @@
-import type {Batch, BatchLine, Counterparty, Item, Location} from '@/api/gen/ledger'
+import type {Batch, BatchLine} from '@/api/gen/batch'
+import type {Counterparty} from '@/api/gen/counterparty'
+import type {Item} from '@/api/gen/item'
+import type {Location} from '@/api/gen/location'
 import {acc, usd, uzs} from '@/accounts/testData'
 
 export {usd, uzs}

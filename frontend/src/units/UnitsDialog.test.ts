@@ -1,6 +1,6 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import type {Unit} from '@/api/gen/ledger'
+import type {Unit} from '@/api/gen/unit'
 import {unitService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'

@@ -1,7 +1,8 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import type {ItemStock} from '@/api/gen/ledger'
-import {databaseService, itemGroupService, itemStockService, locationService} from '@/api/rpc'
+import type {Account} from '@/api/gen/account'
+import type {ItemStock} from '@/api/gen/itemstock'
+import {accountService, databaseService, itemGroupService, itemStockService, locationService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {choose, openPicker, pickerLabel, pickerOptions, pressBrowse} from '@/components/pickerTest'
 import {setLanguage} from '@/i18n'
@@ -15,12 +16,14 @@ vi.mock('@/api/rpc', () => ({
   locationService: {listLocations: vi.fn()},
   itemGroupService: {listItemGroups: vi.fn()},
   databaseService: {listDatabaseCurrencies: vi.fn()},
+  accountService: {listAccounts: vi.fn()},
 }))
 
 const stock = (over: Partial<ItemStock> = {}): ItemStock => ({
   item: {id: '5', sku: 'S5', name: 'Flour', group_full_code: '1~2'},
   type: {id: 'item', label: 'item'},
   location: {id: '3', code: 'W1', name: 'Warehouse'},
+  account: {id: '7', full_code: '10', name: 'Inventory'},
   currency: {id: 'USD', denom: 100, symbol: '$'},
   unit: {id: '2', code: 'kg', name: 'Kilograms', denom: 1000},
   qty: '12500',
@@ -28,7 +31,7 @@ const stock = (over: Partial<ItemStock> = {}): ItemStock => ({
   ...over,
 })
 
-const emptyRequest = {location_id: '0', item_group_id: '0', item_id: '0', currency_id: '', search: '', hide_zero: false}
+const emptyRequest = {location_id: '0', item_group_id: '0', item_id: '0', currency_id: '', account_id: '0', search: '', hide_zero: false}
 
 const mounted: VueWrapper[] = []
 const mountTab = async () => {
@@ -51,15 +54,16 @@ describe('ItemStocksTab', () => {
     vi.mocked(itemStockService.listItemStocks).mockResolvedValue({item_stocks: [stock(), stock({item: {id: '6', sku: '', name: 'Haircut', group_full_code: '4'}, type: {id: 'service', label: 'service'}, qty: '2', amount: '-500', unit: {id: '1', code: 'pcs', name: 'Pieces', denom: 1}})]})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: [{id: '3', code: 'W1', name: 'Warehouse', has_stocks: true, has_operations: false}]})
     vi.mocked(itemGroupService.listItemGroups).mockResolvedValue({item_groups: groupTree})
+    vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: [{id: '7', parent_id: '0', code: '10', name: 'Inventory'} as Account]})
     vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: [{id: 'USD', symbol: '$', name: 'US dollar', denom: 100}]})
   })
 
   it('renders a read-only table with formatted quantity and amount', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['SKU', 'Item', 'Group', 'Type', 'Warehouse', 'Currency', 'Quantity', 'Amount'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['SKU', 'Item', 'Group', 'Type', 'Warehouse', 'Account', 'Currency', 'Quantity', 'Amount'])
     expect(w.findAll('tbody tr').map((r) => r.findAll('td').map((c) => c.text()))).toEqual([
-      ['S5', 'Flour', '1:2', 'item', 'W1 Warehouse', 'USD', '12.500 kg', '1234.56 $'],
-      ['', 'Haircut', '4', 'service', 'W1 Warehouse', 'USD', '2 pcs', '-5.00 $'],
+      ['S5', 'Flour', '1:2', 'item', 'W1 Warehouse', '10 Inventory', 'USD', '12.500 kg', '1234.56 $'],
+      ['', 'Haircut', '4', 'service', 'W1 Warehouse', '10 Inventory', 'USD', '2 pcs', '-5.00 $'],
     ])
     expect(w.find('tbody input, tbody button').exists()).toBe(false)
     expect(itemStockService.listItemStocks).toHaveBeenCalledWith(emptyRequest)
@@ -77,7 +81,10 @@ describe('ItemStocksTab', () => {
 
   it('fills the filters with "all" and the database lists', async () => {
     const w = await mountTab()
-    expect(['location', 'group', 'currency'].map((n) => pickerLabel(filterOf(w, n)))).toEqual(['All warehouses', 'All groups', 'All currencies'])
+    expect(['location', 'group', 'currency', 'account'].map((n) => pickerLabel(filterOf(w, n)))).toEqual(['All warehouses', 'All groups', 'All currencies', 'All accounts'])
+    await openPicker(filterOf(w, 'account'))
+    expect(pickerOptions()).toEqual(['All accounts', '10Inventory'])
+    await filterOf(w, 'account').trigger('keydown', {key: 'Escape'})
     await openPicker(filterOf(w, 'location'))
     expect(pickerOptions()).toEqual(['All warehouses', 'W1Warehouse'])
     await filterOf(w, 'location').trigger('keydown', {key: 'Escape'})
@@ -99,7 +106,10 @@ describe('ItemStocksTab', () => {
     await choose(filterOf(w, 'currency'), 'USD')
     await w.find('[data-test=hide-zero]').setValue(true)
     await flushPromises()
-    expect(itemStockService.listItemStocks).toHaveBeenLastCalledWith({location_id: '3', item_group_id: '1', item_id: '0', currency_id: 'USD', search: '', hide_zero: true})
+    expect(itemStockService.listItemStocks).toHaveBeenLastCalledWith({location_id: '3', item_group_id: '1', item_id: '0', currency_id: 'USD', account_id: '0', search: '', hide_zero: true})
+    await choose(filterOf(w, 'account'), '7')
+    await flushPromises()
+    expect(itemStockService.listItemStocks).toHaveBeenLastCalledWith(expect.objectContaining({account_id: '7'}))
     // пункт «все» сбрасывает фильтр
     await choose(filterOf(w, 'location'), '')
     await flushPromises()

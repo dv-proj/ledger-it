@@ -1,4 +1,4 @@
-import type {Violation} from '@/api/gen/ledger'
+import type {Violation} from '@/api/gen/common'
 import {translate, useI18n} from '@/i18n'
 
 /** Текст нарушения на текущем языке; неизвестный ключ - исходное сообщение backend. */

@@ -1,4 +1,4 @@
-import type {Violation} from '@/api/gen/ledger'
+import type {Violation} from '@/api/gen/common'
 import {translate} from '@/i18n'
 import {fractionDigits, formatMinor} from '@/rates/amount'
 

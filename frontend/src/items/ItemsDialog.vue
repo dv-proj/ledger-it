@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
-import type {Item, ItemGroup} from '@/api/gen/ledger'
+import type {Item} from '@/api/gen/item'
+import type {ItemGroup} from '@/api/gen/itemgroup'
 import {defaultParentId} from '@/accounts/accountForm'
 import {isTextField} from '@/catalog/keys'
 import {usePick} from '@/catalog/usePick'

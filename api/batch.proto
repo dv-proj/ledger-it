@@ -1,0 +1,205 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// BatchService - операции главной книги (ledger_batch) и их проводки (ledger_trans).
+service BatchService {
+  // ListOperations возвращает типы операций (ledger_operation) по id; названия на языке БД.
+  rpc ListOperations(ListOperationsRequest) returns (ListOperationsResponse);
+  // ListBatches возвращает операции с проводками по фильтру, по убыванию date_time, затем id.
+  rpc ListBatches(ListBatchesRequest) returns (ListBatchesResponse);
+  // SaveBatch создает (id = 0) или изменяет непроведенную операцию БЕЗ проверки полноты и баланса:
+  // строки сохраняются как есть (строки без счета и с нулевой суммой отбрасываются). Проведенную операцию
+  // изменить нельзя - ошибка. Нарушения возвращаются только структурные (дата, неизвестные id).
+  rpc SaveBatch(BatchInput) returns (BatchResult);
+  // PostBatch проверяет и проводит сохраненную операцию (в одной транзакции): нарушения возвращаются
+  // в ответе, при их наличии ничего не меняется. Проведение меняет balance счетов проводок и остатки ТМЦ (item_stocks); для операции в двух валютах записывает курс в exchange_rates.
+  rpc PostBatch(BatchIdRequest) returns (BatchResult);
+  // UnpostBatch снимает проведение: balance счетов и остатки ТМЦ возвращаются, строки остаются как есть,
+  // курс в exchange_rates не удаляется (перезаписанный при проведении курс не восстанавливается).
+  rpc UnpostBatch(BatchIdRequest) returns (BatchResult);
+  // DeleteBatch удаляет непроведенную операцию вместе со строками; проведенную удалить нельзя - ошибка.
+  // Операцию автоматического типа удалить нельзя - нарушение error.batch_auto_readonly (поле "id").
+  rpc DeleteBatch(BatchIdRequest) returns (DeleteBatchResponse);
+}
+
+message ListOperationsRequest {}
+
+// Operation - тип операции главной книги.
+message Operation {
+  // Например "general".
+  string id = 1;
+  // Название на языке БД.
+  string label = 2;
+  // Автоматический тип операции (ledger_operation.is_auto), например "currency_exchange": операции такого типа
+  // создает и снимает код бизнес-операции (разноска обмена валюты); через BatchService их нельзя создать,
+  // изменить, снять с проведения и удалить - нарушение error.batch_auto_readonly / error.batch_operation_auto.
+  bool is_auto = 3;
+}
+
+message ListOperationsResponse {
+  repeated Operation operations = 1;
+}
+
+// ListBatchesRequest - фильтр списка операций; пустые значения - без ограничения.
+message ListBatchesRequest {
+  // Границы date_time заголовка включительно (YYYYMMDDhhmmss), 0 - нет.
+  int64 date_from = 1;
+  int64 date_to = 2;
+  // Операции, в проводках которых участвует счет или любой его подчиненный счет; 0 - любые.
+  // Операция показывается целиком.
+  int64 account_id = 3;
+  // Фильтр по признаку проведения.
+  PostedFilter posted = 4;
+  // Операции, в проводках которых участвует контрагент или любой его подчиненный; 0 - любые.
+  // Операция показывается целиком.
+  int64 counterparty_id = 5;
+}
+
+// PostedFilter - фильтр списка операций по признаку проведения.
+enum PostedFilter {
+  // Все операции (значение по умолчанию).
+  POSTED_FILTER_UNSPECIFIED = 0;
+  // Только проведенные.
+  POSTED_FILTER_YES = 1;
+  // Только непроведенные.
+  POSTED_FILTER_NO = 2;
+}
+
+// BatchLine - проводка операции. Положительный amount - дебет (приход), отрицательный - кредит (расход);
+// сумма в минимальных единицах валюты счета.
+message BatchLine {
+  int64 id = 1;
+  // Счет проводки; 0 - счет не выбран (черновик).
+  int64 account_id = 2;
+  // Полный код счета (коды предков через '~') и название; пусто, если счет не выбран.
+  string account_full_code = 3;
+  string account_name = 4;
+  // Валюта счета; пусто, если счет не выбран.
+  Currency currency = 5;
+  int64 amount = 6;
+  // Контрагент проводки; пусто (id = 0), если не выбран.
+  CounterpartyRef counterparty = 7;
+  // Место хранения проводки; пусто, если не выбрано.
+  LocationRef location = 8;
+  // Номенклатура проводки; пусто, если не выбрана.
+  BatchLineItem item = 9;
+  // Количество номенклатуры в минимальных единицах единицы измерения номенклатуры (item.unit.denom), со знаком
+  // суммы: приход положителен, расход отрицателен; 0 - количества нет или переоценка.
+  int64 qty = 10;
+  // Счет проводки - торговый счет валюты (вид trading, не виртуальный); false, если счет не выбран.
+  bool account_is_trading = 11;
+}
+
+// BatchLineItem - номенклатура проводки с типом и единицей измерения: интерфейс показывает количество в единицах
+// item.unit (qty / unit.denom).
+message BatchLineItem {
+  int64 id = 1;
+  // Артикул; пусто - не задан.
+  string sku = 2;
+  string name = 3;
+  // Полный код группы номенклатуры.
+  string group_full_code = 4;
+  // "item" (номенклатура, ведутся остатки) или "service" (услуга, остатки не ведутся).
+  ItemType type = 5;
+  UnitRef unit = 6;
+}
+
+// Batch - операция главной книги с проводками, по порядку ввода (id).
+message Batch {
+  int64 id = 1;
+  int64 date_time = 2;
+  string notes = 3;
+  Operation operation = 4;
+  bool posted = 5;
+  repeated BatchLine lines = 6;
+  // Операция автоматического типа (operation.is_auto): интерфейс не дает ее менять, снимать проведение и удалять.
+  bool is_auto = 7;
+}
+
+message ListBatchesResponse {
+  repeated Batch batches = 1;
+}
+
+message BatchLineInput {
+  // 0 - счет не выбран.
+  int64 account_id = 1;
+  int64 amount = 2;
+  // 0 - контрагент не выбран.
+  int64 counterparty_id = 3;
+  // 0 - место хранения не выбрано.
+  int64 location_id = 4;
+  // 0 - номенклатура не выбрана.
+  int64 item_id = 5;
+  // Количество в минимальных единицах единицы измерения номенклатуры (unit.denom); со знаком суммы: приход
+  // (положительная сумма) - положительное, расход (отрицательная сумма) - отрицательное; 0 - нет количества
+  // (переоценка).
+  int64 qty = 6;
+}
+
+// BatchInput - значения операции при сохранении; строки заменяют прежние целиком.
+message BatchInput {
+  // 0 - новая операция.
+  int64 id = 1;
+  // Дата и время UTC YYYYMMDDhhmmss; 0 - текущий момент.
+  int64 date_time = 2;
+  string notes = 3;
+  // Тип операции; пусто - "general".
+  string operation_id = 4;
+  repeated BatchLineInput lines = 5;
+}
+
+message BatchIdRequest {
+  int64 id = 1;
+}
+
+// BatchResult - итог сохранения/проведения/снятия: операция в актуальном виде либо нарушения.
+// Поля нарушений: "date_time", "operation_id", "lines" (операция в целом) и "lines[i].account_id" /
+// "lines[i].amount" / "lines[i].counterparty_id" / "lines[i].item_id" / "lines[i].location_id" / "lines[i].qty" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
+// error.batch_date_invalid, error.batch_operation_unknown {id}, error.batch_account_unknown {id},
+// error.batch_lines_required, error.batch_account_required, error.batch_account_not_leaf {code},
+// error.batch_amount_zero, error.batch_unbalanced {currency_id, sum, denom} (сумма строк в валюте не нулевая),
+// error.batch_max_currencies {currencies} (в операции больше двух валют),
+// error.batch_rate_sign {from, to} (суммы строк по обычным счетам в двух валютах должны быть ненулевыми и
+// разного знака), error.batch_already_posted, error.batch_not_posted,
+// error.batch_virtual_account (поле "lines[i].account_id": виртуальный счет в строке; при сохранении и проведении),
+// error.batch_counterparty_unknown {id} (при сохранении), error.batch_counterparty_required (признак
+// счета «Да», контрагента нет) и error.batch_counterparty_forbidden (признак «Нет», контрагент есть) -
+// два последних при проведении, для строк с выбранным счетом.
+//
+// Номенклатура, место хранения и количество строки (при сохранении проверяется только существование):
+// error.line_item_unknown {id} и error.line_location_unknown {id} (поля "lines[i].item_id" и
+// "lines[i].location_id"; при сохранении); при проведении: error.line_stock_incomplete (у строки с
+// номенклатурой-ТМЦ не выбрано место хранения - поле "lines[i].location_id", либо место хранения выбрано без
+// номенклатуры - поле "lines[i].item_id"; у услуги место необязательно), error.line_qty_without_item (поле
+// "lines[i].qty": количество без номенклатуры), error.line_qty_sign (поле "lines[i].qty": знак количества
+// противоположен знаку суммы), error.stock_insufficient {item, location, currency, account, item_id, location_id, account_id}
+// (поле "lines": проведение сделало бы остаток недопустимым - отрицательное количество или сумма, сумма без
+// количества). Снятие проведения: error.stock_unpost_insufficient с теми же параметрами (товар из операции
+// уже списан). Проведение и снятие меняют остатки ТМЦ (item_stocks) на итоги строк по (номенклатура, место,
+// счет проводки; валюта остатка - валюта счета) одной транзакцией; при проведении счет строки с номенклатурой-ТМЦ не
+// может быть виртуальным или торговым - error.line_stock_account_invalid {id} (поле "lines[i].account_id"); услуги остатков не меняют; стоимость списания вводит пользователь.
+//
+// Автоматические типы (Operation.is_auto, сейчас "currency_exchange"): SaveBatch с таким operation_id -
+// error.batch_operation_auto {id} (поле "operation_id"); SaveBatch/UnpostBatch существующей операции такого типа -
+// error.batch_auto_readonly {id, operation_id} (поле "id"). Правила проведения у "currency_exchange" те же,
+// что у "general". Операция создается и проводится разноской PostExchange и снимается UnpostExchange.
+//
+// Тип "general": строки в валюте своего счета, не более двух валют в операции, сумма строк в
+// каждой валюте нулевая. Строки по торговым счетам вводит пользователь, проведение их не добавляет. Если валют
+// две, курс пары выводится из строк по обычным (не торговым) счетам и записывается в exchange_rates на момент
+// операции (существующий курс на тот же момент и пару перезаписывается).
+message BatchResult {
+  Batch batch = 1;
+  repeated Violation violations = 2;
+}
+
+// DeleteBatchResponse - итог удаления: пустые violations - операция удалена; иначе нарушения (операция
+// автоматического типа: error.batch_auto_readonly, поле "id"), ничего не удалено.
+message DeleteBatchResponse {
+  repeated Violation violations = 1;
+}

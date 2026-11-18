@@ -1,5 +1,5 @@
 import {computed, ref} from 'vue'
-import type {ItemGroup} from '@/api/gen/ledger'
+import type {ItemGroup} from '@/api/gen/itemgroup'
 import {itemGroupService} from '@/api/rpc'
 import {parentCandidates} from '@/accounts/accountForm'
 import {useDialogs} from '@/dialogs/store'

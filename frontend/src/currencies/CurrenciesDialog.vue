@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {nextTick, onMounted, ref, watch} from 'vue'
-import type {CurrencyRow} from '@/api/gen/ledger'
+import type {CurrencyRow} from '@/api/gen/currency'
 import {usePick} from '@/catalog/usePick'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {useDialogs} from '@/dialogs/store'

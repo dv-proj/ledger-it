@@ -1,6 +1,6 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import type {CurrencyRow} from '@/api/gen/ledger'
+import type {CurrencyRow} from '@/api/gen/currency'
 import {currencyService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {saveColumnWidths} from '@/api/shell'

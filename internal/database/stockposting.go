@@ -13,7 +13,7 @@ import (
 )
 
 // applyLineStocks меняет остатки номенклатуры (item_stocks) на итоги проводок-ТМЦ операции: суммы количества и
-// стоимости сначала складываются по (номенклатура, место хранения, валюта), затем каждый итог одной правкой
+// стоимости сначала складываются по (номенклатура, место хранения, счет), затем каждый итог одной правкой
 // прибавляется к строке остатка (addStock; строка создается при первом движении). При revert (снятие проведения) итоги
 // вычитаются. Ключи с нулевыми итогами пропускаются. Допустимость остатка (не отрицательные количество и сумма,
 // нет суммы без количества) гарантируют ограничения CHECK таблицы: их нарушение превращается в нарушение
@@ -30,16 +30,16 @@ func applyLineStocks(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine
 			continue
 		}
 		if !isCheckError(err) {
-			return nil, fmt.Errorf("update stock of item %d in location %d (%s): %w", d.Item, d.Location, d.Currency, err)
+			return nil, fmt.Errorf("update stock of item %d in location %d on account %d: %w", d.Item, d.Location, d.Account, err)
 		}
-		item, location, nerr := stockNames(ctx, tx, d.StockKey)
+		names, nerr := stockNames(ctx, tx, d.StockKey)
 		if nerr != nil {
 			return nil, nerr
 		}
 		if revert {
-			return []ledger.Violation{ledger.StockUnpostInsufficient(d.StockKey, item, location)}, nil
+			return []ledger.Violation{ledger.StockUnpostInsufficient(d.StockKey, names)}, nil
 		}
-		return []ledger.Violation{ledger.StockInsufficient(d.StockKey, item, location)}, nil
+		return []ledger.Violation{ledger.StockInsufficient(d.StockKey, names)}, nil
 	}
 	return nil, nil
 }
@@ -50,16 +50,16 @@ func applyLineStocks(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine
 // отрицательное изменение отклоняет CHECK - остатка нет.
 func addStock(ctx context.Context, tx *sql.Tx, d ledger.StockDelta) error {
 	res, err := tx.ExecContext(ctx, `UPDATE item_stocks SET qty = qty + ?, amount = amount + ?
-	  WHERE item_id = ? AND location_id = ? AND currency_id = ?`,
-		int64(d.Qty), int64(d.Amount), int64(d.Item), int64(d.Location), string(d.Currency))
+	  WHERE item_id = ? AND location_id = ? AND ledger_account_id = ?`,
+		int64(d.Qty), int64(d.Amount), int64(d.Item), int64(d.Location), int64(d.Account))
 	if err != nil {
 		return err
 	}
 	if n, nerr := res.RowsAffected(); nerr != nil || n > 0 {
 		return nerr
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO item_stocks (item_id, location_id, currency_id, qty, amount)
-	  VALUES (?, ?, ?, ?, ?)`, int64(d.Item), int64(d.Location), string(d.Currency), int64(d.Qty), int64(d.Amount))
+	_, err = tx.ExecContext(ctx, `INSERT INTO item_stocks (item_id, location_id, ledger_account_id, currency_id, qty, amount)
+	  VALUES (?, ?, ?, ?, ?, ?)`, int64(d.Item), int64(d.Location), int64(d.Account), string(d.Currency), int64(d.Qty), int64(d.Amount))
 	return err
 }
 
@@ -69,11 +69,13 @@ func isCheckError(err error) bool {
 	return errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_CHECK
 }
 
-// stockNames читает название номенклатуры и код места хранения для текста нарушения.
-func stockNames(ctx context.Context, q queryer, k ledger.StockKey) (item, location string, err error) {
-	if err = q.QueryRowContext(ctx, `SELECT i.name, l.code FROM item i, location l WHERE i.id = ? AND l.id = ?`,
-		int64(k.Item), int64(k.Location)).Scan(&item, &location); err != nil {
-		return "", "", fmt.Errorf("read names of stock %d/%d: %w", k.Item, k.Location, err)
+// stockNames читает название номенклатуры, код места хранения и полный код счета для текста нарушения.
+func stockNames(ctx context.Context, q queryer, k ledger.StockKey) (ledger.StockNames, error) {
+	var n ledger.StockNames
+	if err := q.QueryRowContext(ctx, `SELECT i.name, l.code, a.full_code FROM item i, location l, ledger_accounts a
+	  WHERE i.id = ? AND l.id = ? AND a.id = ?`, int64(k.Item), int64(k.Location), int64(k.Account)).
+		Scan(&n.Item, &n.Location, &n.Account); err != nil {
+		return ledger.StockNames{}, fmt.Errorf("read names of stock %d/%d/%d: %w", k.Item, k.Location, k.Account, err)
 	}
-	return item, location, nil
+	return n, nil
 }

@@ -1,4 +1,5 @@
-import {type Account, CounterpartyRequirement} from '@/api/gen/ledger'
+import {type Account} from '@/api/gen/account'
+import {CounterpartyRequirement} from '@/api/gen/counterparty'
 
 export const usd = {id: 'USD', symbol: '$', name: 'US Dollar', denom: 100}
 export const uzs = {id: 'UZS', symbol: '', name: 'Som', denom: 1}

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, useId} from 'vue'
-import type {CurrencyRow} from '@/api/gen/ledger'
+import type {CurrencyRow} from '@/api/gen/currency'
 import ComboBox from '@/components/ComboBox.vue'
 import FormField from '@/components/FormField.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'

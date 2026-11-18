@@ -144,7 +144,7 @@ func TestMigration18OnExistingDatabase(t *testing.T) {
 	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	if got := env.queryInt("PRAGMA user_version"); got != 18 {
+	if got := env.queryInt("PRAGMA user_version"); got != latestSchemaVersion {
 		t.Errorf("user_version = %d", got)
 	}
 	// Существующая операция "general" остается обычной, новый тип добавлен как автоматический, на языке БД.

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import type {Counterparty} from '@/api/gen/ledger'
+import type {Counterparty} from '@/api/gen/counterparty'
 import {counterpartyCode, counterpartyChoices, counterpartyOptions, findCounterparty} from './options'
 
 const cp = (id: string, fullCode: string, name: string): Counterparty => ({

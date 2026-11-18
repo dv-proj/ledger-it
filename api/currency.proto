@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+import "reference.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// CurrencyService - справочник валют открытой БД (таблица currency).
+service CurrencyService {
+  // ListCurrencyRows возвращает все валюты БД по коду с признаком использования.
+  rpc ListCurrencyRows(ListCurrencyRowsRequest) returns (ListCurrencyRowsResponse);
+  // ListStandardCurrencies возвращает стандартный список валют ISO 4217 (код, обозначение, название, точность)
+  // с названиями на языке открытой БД, по коду: источник для выбора при создании валюты.
+  rpc ListStandardCurrencies(ListStandardCurrenciesRequest) returns (ListCurrenciesResponse);
+  // CreateCurrency добавляет валюту вместе с ее торговым счетом (в одной транзакции). Нарушения возвращаются
+  // в ответе; при их наличии ничего не сохраняется. Занятый код - "error.currency_id_duplicate" {id} в поле "id".
+  rpc CreateCurrency(Currency) returns (CurrencyResult);
+  // UpdateCurrency изменяет валюту с кодом id. symbol и name меняются всегда; id и denom - только
+  // у валюты, на которую нет ссылок из других таблиц БД (иначе нарушение "error.currency_used").
+  rpc UpdateCurrency(UpdateCurrencyRequest) returns (CurrencyResult);
+  // DeleteCurrency удаляет валюту вместе с ее торговым счетом (без проводок и субсчетов); если на валюту есть
+  // другие ссылки (внешние ключи), возвращается нарушение "error.currency_used" в поле "id", ничего не
+  // удаляется. Неизвестный id - ошибка.
+  rpc DeleteCurrency(DeleteCurrencyRequest) returns (DeleteCurrencyResponse);
+}
+
+message ListCurrencyRowsRequest {}
+
+message ListStandardCurrenciesRequest {}
+
+// CurrencyRow - валюта БД и признак того, что на нее ссылаются другие таблицы.
+message CurrencyRow {
+  Currency currency = 1;
+  // true, если есть хотя бы одна ссылка (settings, ledger_accounts, exchange_rates, ...); собственный
+  // торговый счет валюты без проводок и субсчетов ссылкой не считается.
+  bool used = 2;
+}
+
+message ListCurrencyRowsResponse {
+  repeated CurrencyRow currencies = 1;
+}
+
+message UpdateCurrencyRequest {
+  // Текущий код изменяемой валюты.
+  string id = 1;
+  // Новые значения (в том числе новый код).
+  Currency currency = 2;
+}
+
+// CurrencyResult - итог создания/изменения валюты. Поля нарушений: "id", "symbol", "name", "denom";
+// ключи - как в диалоге создания БД (dialog.create_db.error.*) плюс "error.currency_used" с параметром
+// {tables} (список таблиц-ссылок через запятую).
+message CurrencyResult {
+  Currency currency = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteCurrencyRequest {
+  string id = 1;
+}
+
+message DeleteCurrencyResponse {
+  repeated Violation violations = 1;
+}

@@ -1,7 +1,7 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {accountService, batchService, databaseService} from '@/api/rpc'
 import * as api from '@/api/shell'
-import type {Settings} from '@/api/gen/ledger'
+import type {Settings} from '@/api/gen/database'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage, useI18n} from '@/i18n'
 import {useShell} from './store'

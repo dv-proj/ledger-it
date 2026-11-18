@@ -1,4 +1,5 @@
-import type {BatchLineItem, Item} from '@/api/gen/ledger'
+import type {BatchLineItem} from '@/api/gen/batch'
+import type {Item} from '@/api/gen/item'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {fullCodeText} from './groupOptions'
 
