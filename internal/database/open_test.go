@@ -135,7 +135,7 @@ func TestOpenNewerVersion(t *testing.T) {
 	if verr.DBVersion != newer || verr.AppVersion != newer-3 {
 		t.Errorf("versions = %+v", verr)
 	}
-	if want := "database schema version 18 is newer than supported version 15: update the application"; verr.Error() != want {
+	if want := "database schema version 20 is newer than supported version 17: update the application"; verr.Error() != want {
 		t.Errorf("message = %q", verr.Error())
 	}
 	if !bytes.Equal(before, readFile(t, string(path))) {
@@ -192,7 +192,7 @@ func TestOpenEmptyFileBecomesDatabase(t *testing.T) {
 	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if env.queryInt("PRAGMA application_id") != ApplicationID || env.queryInt("PRAGMA user_version") != 15 {
+	if env.queryInt("PRAGMA application_id") != ApplicationID || env.queryInt("PRAGMA user_version") != latestSchemaVersion {
 		t.Error("the empty file was not initialised")
 	}
 }
@@ -211,7 +211,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	if err = migrate(env.ctx, db, p); err != nil {
 		t.Fatal(err)
 	}
-	if got := queryInt(t, db, "PRAGMA user_version"); got != 15 {
+	if got := queryInt(t, db, "PRAGMA user_version"); got != latestSchemaVersion {
 		t.Errorf("user_version = %d", got)
 	}
 	if got := queryInt(t, db, "PRAGMA application_id"); got != ApplicationID {
@@ -219,9 +219,10 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	}
 	strict := queryInt(t, db, "SELECT count(*) FROM pragma_table_list WHERE schema = 'main' AND strict = 1 "+
 		"AND name IN ('currency', 'settings', 'account_kind', 'ledger_accounts', 'exchange_rates', "+
-		"'ledger_operation', 'ledger_batch', 'ledger_trans', 'counterparty')")
-	if strict != 9 {
-		t.Errorf("strict tables = %d, want 9", strict)
+		"'ledger_operation', 'ledger_batch', 'ledger_trans', 'counterparty', 'location', 'item_group', 'item_type', 'unit', "+
+		"'item', 'item_stocks')")
+	if strict != 15 {
+		t.Errorf("strict tables = %d, want 15", strict)
 	}
 	if _, err = p.DownTo(env.ctx, 0); err != nil {
 		t.Fatal(err)

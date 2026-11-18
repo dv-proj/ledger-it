@@ -293,13 +293,8 @@ func TestPostCounterpartyRules(t *testing.T) {
 	if env.moved(b0, cRent) != 110 {
 		t.Errorf("rent moved by %d", env.moved(b0, cRent))
 	}
-	// Счет с "нет" (явным и по умолчанию): контрагента быть не должно.
-	vs = env.postViolations(env.newBatch(env.lineWith(cUtilities, 5, landlord), env.lineWith(cChecking, -5, landlord)))
-	want := [][2]string{{"lines[0].counterparty_id", "error.batch_counterparty_forbidden"},
-		{"lines[1].counterparty_id", "error.batch_counterparty_forbidden"}}
-	if got := violationPairs(vs); !reflect.DeepEqual(got, want) {
-		t.Errorf("forbidden: violations = %v, want %v", got, want)
-	}
+	// Счет с "нет" (явным и по умолчанию): контрагента указывать можно (запрет только у торговых счетов).
+	env.post(env.newBatch(env.lineWith(cUtilities, 5, landlord), env.lineWith(cChecking, -5, landlord)))
 	// Нарушения контрагента возвращаются вместе с остальными структурными: нулевая сумма и строка без счета.
 	vs = env.postViolations(env.newBatch(env.line(cRent, 5), env.line(cChecking, -5),
 		ledger.BatchLineInput{Amount: 1, CounterpartyID: landlord}, env.lineWith(cCash, 0, 0)))
@@ -334,12 +329,9 @@ func TestPostCounterpartyRulesAtPostingOnly(t *testing.T) {
 	if b := findBatch(t, list, id); !b.Posted || b.Lines[0].Counterparty.ID != landlord || len(b.Lines) != len(posted.Lines) {
 		t.Errorf("posted batch = %+v", b)
 	}
-	// Снятие проведения и новое проведение уже подчиняются новому правилу.
+	// Признак "нет" контрагента не запрещает: повторное проведение проходит.
 	env.unpost(id)
-	vs := env.postViolations(id)
-	if got, want := violationPairs(vs), [][2]string{{"lines[0].counterparty_id", "error.batch_counterparty_forbidden"}}; !reflect.DeepEqual(got, want) {
-		t.Errorf("violations = %v, want %v", got, want)
-	}
+	env.post(id)
 }
 
 // Строки торговых счетов подчиняются тому же правилу контрагента, что и остальные: признак "да" на группе

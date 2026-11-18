@@ -66,6 +66,13 @@ type PostingLine struct {
 	Counterparty CounterpartyID
 	// CounterpartyRequired - действующий признак счета "вести по контрагентам" (см. AccountRow).
 	CounterpartyRequired bool
+	// Item - номенклатура проводки; 0 - не выбрана. ItemType - ее тип (пусто, если номенклатуры нет).
+	Item     ItemID
+	ItemType ItemTypeID
+	// Location - место хранения проводки; 0 - не выбрано.
+	Location LocationID
+	// Qty - количество в минимальных единицах единицы измерения номенклатуры.
+	Qty Quantity
 }
 
 // PostingPlan - что нужно сделать при проведении сверх проверок.
@@ -76,8 +83,8 @@ type PostingPlan struct {
 
 // PlanPosting проверяет сохраненные проводки операции типа op на дату dateTime и строит план проведения.
 // Сначала - структурные правила (дата, счет и сумма каждой строки, виртуальный счет, контрагент строки с
-// выбранным счетом по действующему признаку счета, не меньше двух полных строк); при их нарушении дальнейшие
-// правила не проверяются. Затем - правила типа:
+// выбранным счетом по действующему признаку счета, номенклатура, место хранения и количество строки, не меньше
+// двух полных строк); при их нарушении дальнейшие правила не проверяются. Затем - правила типа:
 //   - general: проводки не более чем в двух валютах (валюта проводки - валюта счета), сумма проводок в каждой
 //     валюте нулевая. Если валют две, курс пары выводится из проводок по обычным (не торговым) счетам: их суммы
 //     в обеих валютах ненулевые и разного знака, модули задают курс (FromAmount единиц первой по коду валюты =
@@ -204,6 +211,7 @@ func postingLineViolations(lines []PostingLine) []Violation {
 			}
 			vs = append(vs, counterpartyViolations(l)...)
 		}
+		vs = append(vs, StockLineViolations(l)...)
 	}
 	if complete < 2 {
 		vs = append(vs, Violation{Field: FieldBatchLines, Key: KeyBatchLinesRequired,
@@ -213,13 +221,13 @@ func postingLineViolations(lines []PostingLine) []Violation {
 }
 
 // counterpartyViolations проверяет контрагента строки с выбранным счетом: признак счета "да" - контрагент
-// обязателен, "нет" (в том числе по умолчанию) - контрагента быть не должно. Правило одинаково для всех счетов, в том
-// числе торговых.
+// обязателен; при "нет" (в том числе по умолчанию) контрагента указывать можно. Запрещен он только в строке
+// торгового счета, у которого действующий признак не "да" (торговый счет наследует признак группы).
 func counterpartyViolations(l PostingLine) []Violation {
 	switch {
 	case l.CounterpartyRequired && l.Counterparty == 0:
 		return []Violation{BatchCounterpartyRequired(l.Index)}
-	case !l.CounterpartyRequired && l.Counterparty != 0:
+	case l.Trading && !l.CounterpartyRequired && l.Counterparty != 0:
 		return []Violation{BatchCounterpartyForbidden(l.Index)}
 	}
 	return nil

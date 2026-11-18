@@ -1,5 +1,6 @@
 import type {Batch} from '@/api/gen/ledger'
 import {formatBalance} from '@/accounts/tree'
+import {formatQuantity} from '@/format/scaled'
 import {currencyTotals} from './lines'
 
 // Строка заголовка операции в дереве
@@ -26,6 +27,10 @@ export interface LineRow {
   currency: string
   // полный код и название контрагента; пусто, если не выбран
   counterparty: string
+  // место хранения ("код название"), номенклатура (название) и количество с кодом единицы ("1,500 kg"); пусто, если не выбраны
+  location: string
+  item: string
+  qty: string
   debit: string
   credit: string
 }
@@ -49,7 +54,10 @@ export function batchRows(batches: readonly Batch[], collapsed: ReadonlySet<stri
   const rows: TreeRow[] = []
   for (const b of batches) {
     const isCollapsed = collapsed.has(b.id)
-    const totals = currencyTotals(b.lines.flatMap((l) => (l.currency ? [{currency: l.currency, amount: l.amount}] : [])))
+    // в многовалютной операции торговые счета только балансируют валюты и в итоги заголовка не входят
+    const withCurrency = b.lines.filter((l) => l.currency)
+    const multiCurrency = new Set(withCurrency.map((l) => l.currency!.id)).size > 1
+    const totals = currencyTotals(withCurrency.filter((l) => !(multiCurrency && l.account_is_trading)).map((l) => ({currency: l.currency!, amount: l.amount})))
     const sum = (pick: 'debit' | 'credit'): string => totals.filter((t) => t[pick] !== '0').map((t) => formatBalance(t[pick], t.currency, fmt.decimalSeparator)).join('; ')
     rows.push({
       kind: 'batch', key: batchKey(b.id), batchId: b.id, dateTime: fmt.dateTime(b.date_time),
@@ -65,6 +73,10 @@ export function batchRows(batches: readonly Batch[], collapsed: ReadonlySet<stri
         account: l.account_id === '0' ? '' : lineAccountText(l.account_full_code, l.account_name, fmt.codeSeparator),
         currency: l.currency?.id ?? '',
         counterparty: l.counterparty && l.counterparty.id !== '0' ? lineAccountText(l.counterparty.full_code, l.counterparty.name, fmt.codeSeparator) : '',
+        location: l.location && l.location.id !== '0' ? [l.location.code, l.location.name].filter(Boolean).join(' ') : '',
+        item: l.item && l.item.id !== '0' ? l.item.name : '',
+        // количество показывается только при номенклатуре: без нее оно всегда 0
+        qty: l.item && l.item.id !== '0' ? formatQuantity(l.qty, l.item.unit, fmt.decimalSeparator) : '',
         debit: !negative && !zero ? formatBalance(abs, l.currency, fmt.decimalSeparator) : '',
         credit: negative && !zero ? formatBalance(abs, l.currency, fmt.decimalSeparator) : '',
       })

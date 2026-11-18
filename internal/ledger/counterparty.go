@@ -25,8 +25,13 @@ const (
 	KeyCounterpartyDefaultOfAccount = "error.counterparty_default_of_account"
 )
 
-// ParamFullCode - имя параметра нарушения с полным кодом.
-const ParamFullCode = "full_code"
+// Имена параметров нарушений.
+const (
+	// ParamFullCode - полный код.
+	ParamFullCode = "full_code"
+	// ParamName - название.
+	ParamName = "name"
+)
 
 // CounterpartyID - идентификатор контрагента (counterparty.id).
 type CounterpartyID int64
@@ -76,19 +81,15 @@ type Counterparty struct {
 }
 
 // BuildCounterpartyTree вычисляет родителя и признак наличия потомков у строк, упорядоченных по lft
-// (обход в глубину), за один проход со стеком предков.
+// (обход в глубину).
 func BuildCounterpartyTree(rows []CounterpartyRow) []Counterparty {
+	parents := treeParents(len(rows), func(i int) int64 { return rows[i].Lft }, func(i int) int64 { return rows[i].Rgt })
 	res := make([]Counterparty, len(rows))
-	var stack []int // предки текущей строки, ближайший - в конце
 	for i, r := range rows {
-		for len(stack) > 0 && rows[stack[len(stack)-1]].Rgt < r.Lft {
-			stack = stack[:len(stack)-1]
-		}
 		res[i] = Counterparty{CounterpartyRow: r, HasChildren: r.Rgt-r.Lft > 1}
-		if len(stack) > 0 {
-			res[i].ParentID = rows[stack[len(stack)-1]].ID
+		if parents[i] >= 0 {
+			res[i].ParentID = rows[parents[i]].ID
 		}
-		stack = append(stack, i)
 	}
 	return res
 }

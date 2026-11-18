@@ -37,13 +37,14 @@ func newBatchEnv(t *testing.T) *batchEnv {
 }
 
 type batchLineJSON struct {
-	ID              int64         `json:"id,string"`
-	AccountID       int64         `json:"account_id,string"`
-	AccountFullCode string        `json:"account_full_code"`
-	AccountName     string        `json:"account_name"`
-	Currency        *currencyJSON `json:"currency"`
-	Amount          int64         `json:"amount,string"`
-	Counterparty    *struct {
+	ID               int64         `json:"id,string"`
+	AccountID        int64         `json:"account_id,string"`
+	AccountFullCode  string        `json:"account_full_code"`
+	AccountName      string        `json:"account_name"`
+	Currency         *currencyJSON `json:"currency"`
+	Amount           int64         `json:"amount,string"`
+	AccountIsTrading bool          `json:"account_is_trading"`
+	Counterparty     *struct {
 		ID       int64  `json:"id,string"`
 		FullCode string `json:"full_code"`
 		Name     string `json:"name"`
@@ -77,6 +78,7 @@ func storedBatch() ledger.Batch {
 		Operation: ledger.Operation{ID: ledger.General, Label: "General operation"},
 		Lines: []ledger.BatchLine{
 			{ID: 10, AccountID: 4, AccountFullCode: "1~20", AccountName: "Bank", Currency: usd, Amount: -1500},
+			{ID: 12, AccountID: 5, AccountFullCode: "3~TRADING~USD", Currency: usd, Amount: 1500, AccountIsTrading: true},
 			{ID: 11, Amount: 700},
 		}}
 }
@@ -130,14 +132,17 @@ func TestListBatchesConvertsFilterAndResult(t *testing.T) {
 	}
 	b := got.Batches[0]
 	if b.ID != 3 || b.DateTime != 20260315123045 || b.Notes != "salary" || !b.Posted ||
-		b.Operation.ID != "general" || b.Operation.Label != "General operation" || len(b.Lines) != 2 {
+		b.Operation.ID != "general" || b.Operation.Label != "General operation" || len(b.Lines) != 3 {
 		t.Fatalf("batch = %+v", b)
 	}
 	if l := b.Lines[0]; l.ID != 10 || l.AccountID != 4 || l.AccountFullCode != "1~20" || l.AccountName != "Bank" ||
 		l.Amount != -1500 || l.Currency == nil || l.Currency.ID != "USD" || l.Currency.Denom != 100 {
 		t.Errorf("line 0 = %+v", l)
 	}
-	if l := b.Lines[1]; l.AccountID != 0 || l.Currency != nil || l.Amount != 700 || l.AccountFullCode != "" {
+	if l := b.Lines[1]; !l.AccountIsTrading || l.Amount != 1500 || b.Lines[0].AccountIsTrading {
+		t.Errorf("account_is_trading: line 1 = %+v, line 0 = %+v", l, b.Lines[0])
+	}
+	if l := b.Lines[2]; l.AccountID != 0 || l.Currency != nil || l.Amount != 700 || l.AccountFullCode != "" {
 		t.Errorf("draft line = %+v", l)
 	}
 }
@@ -186,7 +191,7 @@ func TestSaveBatchConvertsInput(t *testing.T) {
 	resp := env.call(ledgerpb.BatchServiceSaveBatchMethod, `{"id":3,"date_time":20260315123045,"notes":"salary",`+
 		`"operation_id":"general","lines":[{"account_id":4,"amount":-1500},{"amount":700},{}]}`)
 	got := decodeBatchResult(t, resp)
-	if got.Batch == nil || got.Batch.ID != 3 || len(got.Batch.Lines) != 2 || len(got.Violations) != 0 {
+	if got.Batch == nil || got.Batch.ID != 3 || len(got.Batch.Lines) != 3 || len(got.Violations) != 0 {
 		t.Errorf("result = %s", resp.Result)
 	}
 	if !strings.Contains(string(resp.Result), `"violations":[]`) {

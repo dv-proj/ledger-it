@@ -2,6 +2,7 @@
 import {nextTick, onMounted, ref, watch} from 'vue'
 import type {Counterparty} from '@/api/gen/ledger'
 import {defaultParentId} from '@/accounts/accountForm'
+import {usePick} from '@/catalog/usePick'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
@@ -9,7 +10,9 @@ import {useColumnWidths} from '@/table/useColumnWidths'
 import CounterpartyEditDialog from './CounterpartyEditDialog.vue'
 import {useCounterpartyList} from './counterpartyList'
 
-const emit = defineEmits<{ close: [] }>()
+// pickMode - окно открыто для выбора записи (см. catalog/usePick.ts); выбранный id уходит в pick
+const props = defineProps<{ pickMode?: boolean }>()
+const emit = defineEmits<{ close: []; pick: [id: string] }>()
 
 const {t} = useI18n()
 const dialogs = useDialogs()
@@ -56,6 +59,7 @@ const openNew = (): void => {
 const openEdit = (): void => {
   if (selected.value) editor.value = {counterparty: selected.value}
 }
+const {picking, chooseSelected, activate} = usePick(() => props.pickMode, () => selectedId.value, (id) => emit('pick', id), openEdit)
 
 async function onSaved(id: string): Promise<void> {
   editor.value = null
@@ -89,7 +93,7 @@ function onTableKeydown(e: KeyboardEvent): void {
   if (e.altKey || e.ctrlKey || e.metaKey) return
   if (e.key === 'Enter') {
     e.preventDefault()
-    openEdit()
+    activate()
   } else if (list.onKey(e.key)) {
     e.preventDefault()
   }
@@ -113,7 +117,7 @@ function onTableKeydown(e: KeyboardEvent): void {
           </thead>
           <tbody>
           <tr v-for="c in rows" :key="c.id" :class="{selected: c.id === selectedId}" :aria-selected="c.id === selectedId"
-              @click="list.select(c.id)" @dblclick="list.select(c.id); openEdit()">
+              @click="list.select(c.id)" @dblclick="list.select(c.id); activate()">
             <td>
               <span class="code" :style="{paddingLeft: `${c.level * INDENT_PX}px`}">
                 <button v-if="c.has_children" type="button" class="toggle" tabindex="-1" :aria-expanded="!isCollapsed(c.id)"
@@ -136,10 +140,11 @@ function onTableKeydown(e: KeyboardEvent): void {
       <button type="button" class="btn" :title="`${t('counterparties.button.edit')} (F2)`" :disabled="!selected" @click="openEdit">{{ t('counterparties.button.edit') }} (F2)</button>
       <button type="button" class="btn" :title="`${t('counterparties.button.delete')} (Del)`" :disabled="!selected" @click="removeSelected">{{ t('counterparties.button.delete') }} (Del)</button>
       <button type="button" class="btn" :title="`${t('counterparties.button.refresh')} (F5)`" :disabled="list.loading.value" @click="list.reload()">{{ t('counterparties.button.refresh') }} (F5)</button>
-      <button type="button" class="btn" @click="emit('close')">{{ t('dialog.close') }}</button>
+      <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
+      <button type="button" class="btn" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
     </template>
   </BaseDialog>
-  <CounterpartyEditDialog v-if="editor" :counterparty="editor.counterparty" :items="list.items.value" :parent-id="editor.parentId" @close="editor = null" @saved="onSaved"/>
+  <CounterpartyEditDialog v-if="editor" :counterparty="editor.counterparty" :items="list.items.value" :parent-id="editor.parentId" :reload-items="() => list.reload()" @close="editor = null" @saved="onSaved"/>
 </template>
 
 <style scoped>

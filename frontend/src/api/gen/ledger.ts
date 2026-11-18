@@ -299,7 +299,40 @@ export interface BatchLine {
   currency: Currency | undefined;
   amount: string;
   /** Контрагент проводки; пусто (id = 0), если не выбран. */
-  counterparty: CounterpartyRef | undefined;
+  counterparty:
+    | CounterpartyRef
+    | undefined;
+  /** Место хранения проводки; пусто, если не выбрано. */
+  location:
+    | LocationRef
+    | undefined;
+  /** Номенклатура проводки; пусто, если не выбрана. */
+  item:
+    | BatchLineItem
+    | undefined;
+  /**
+   * Количество номенклатуры в минимальных единицах единицы измерения номенклатуры (item.unit.denom), со знаком
+   * суммы: приход положителен, расход отрицателен; 0 - количества нет или переоценка.
+   */
+  qty: string;
+  /** Счет проводки - торговый счет валюты (вид trading, не виртуальный); false, если счет не выбран. */
+  account_is_trading: boolean;
+}
+
+/**
+ * BatchLineItem - номенклатура проводки с типом и единицей измерения: интерфейс показывает количество в единицах
+ * item.unit (qty / unit.denom).
+ */
+export interface BatchLineItem {
+  id: string;
+  /** Артикул; пусто - не задан. */
+  sku: string;
+  name: string;
+  /** Полный код группы номенклатуры. */
+  group_full_code: string;
+  /** "item" (номенклатура, ведутся остатки) или "service" (услуга, остатки не ведутся). */
+  type: ItemType | undefined;
+  unit: UnitRef | undefined;
 }
 
 /** CounterpartyRef - краткие сведения о контрагенте в проводке. */
@@ -329,6 +362,16 @@ export interface BatchLineInput {
   amount: string;
   /** 0 - контрагент не выбран. */
   counterparty_id: string;
+  /** 0 - место хранения не выбрано. */
+  location_id: string;
+  /** 0 - номенклатура не выбрана. */
+  item_id: string;
+  /**
+   * Количество в минимальных единицах единицы измерения номенклатуры (unit.denom); со знаком суммы: приход
+   * (положительная сумма) - положительное, расход (отрицательная сумма) - отрицательное; 0 - нет количества
+   * (переоценка).
+   */
+  qty: string;
 }
 
 /** BatchInput - значения операции при сохранении; строки заменяют прежние целиком. */
@@ -350,7 +393,7 @@ export interface BatchIdRequest {
 /**
  * BatchResult - итог сохранения/проведения/снятия: операция в актуальном виде либо нарушения.
  * Поля нарушений: "date_time", "operation_id", "lines" (операция в целом) и "lines[i].account_id" /
- * "lines[i].amount" / "lines[i].counterparty_id" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
+ * "lines[i].amount" / "lines[i].counterparty_id" / "lines[i].item_id" / "lines[i].location_id" / "lines[i].qty" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
  * error.batch_date_invalid, error.batch_operation_unknown {id}, error.batch_account_unknown {id},
  * error.batch_lines_required, error.batch_account_required, error.batch_account_not_leaf {code},
  * error.batch_amount_zero, error.batch_unbalanced {currency_id, sum, denom} (сумма строк в валюте не нулевая),
@@ -361,6 +404,18 @@ export interface BatchIdRequest {
  * error.batch_counterparty_unknown {id} (при сохранении), error.batch_counterparty_required (признак
  * счета «Да», контрагента нет) и error.batch_counterparty_forbidden (признак «Нет», контрагент есть) -
  * два последних при проведении, для строк с выбранным счетом.
+ *
+ * Номенклатура, место хранения и количество строки (при сохранении проверяется только существование):
+ * error.line_item_unknown {id} и error.line_location_unknown {id} (поля "lines[i].item_id" и
+ * "lines[i].location_id"; при сохранении); при проведении: error.line_stock_incomplete (у строки с
+ * номенклатурой-ТМЦ не выбрано место хранения - поле "lines[i].location_id", либо место хранения выбрано без
+ * номенклатуры - поле "lines[i].item_id"; у услуги место необязательно), error.line_qty_without_item (поле
+ * "lines[i].qty": количество без номенклатуры), error.line_qty_sign (поле "lines[i].qty": знак количества
+ * противоположен знаку суммы), error.stock_insufficient {item, location, currency, item_id, location_id}
+ * (поле "lines": проведение сделало бы остаток недопустимым - отрицательное количество или сумма, сумма без
+ * количества). Снятие проведения: error.stock_unpost_insufficient с теми же параметрами (товар из операции
+ * уже списан). Проведение и снятие меняют остатки ТМЦ (item_stocks) на итоги строк по (номенклатура, место,
+ * валюта) одной транзакцией; услуги остатков не меняют; стоимость списания вводит пользователь.
  *
  * Тип операции один - "general": строки в валюте своего счета, не более двух валют в операции, сумма строк в
  * каждой валюте нулевая. Строки по торговым счетам вводит пользователь, проведение их не добавляет. Если валют
@@ -435,6 +490,339 @@ export interface DeleteCounterpartyRequest {
  */
 export interface DeleteCounterpartyResponse {
   violations: Violation[];
+}
+
+export interface ListLocationsRequest {
+}
+
+/** Location - место хранения. */
+export interface Location {
+  id: string;
+  code: string;
+  name: string;
+  /** true, если в месте хранения есть остатки (строки item_stocks). */
+  has_stocks: boolean;
+  /** true, если место хранения есть в строках операций (проведенных или черновых): удалять нельзя. */
+  has_operations: boolean;
+}
+
+export interface ListLocationsResponse {
+  locations: Location[];
+}
+
+/** LocationInput - значения места хранения при создании/изменении. */
+export interface LocationInput {
+  /** Код: непустой, без "~" и краевых пробелов, уникальный. */
+  code: string;
+  /** Название: непустое, уникальное. */
+  name: string;
+}
+
+export interface UpdateLocationRequest {
+  id: string;
+  location: LocationInput | undefined;
+}
+
+/**
+ * LocationResult - итог создания/изменения: место хранения либо нарушения. Поля нарушений: "code", "name".
+ * Ключи (параметры в скобках): error.location_code_invalid, error.location_code_duplicate {code},
+ * error.location_name_required, error.location_name_duplicate {name}.
+ */
+export interface LocationResult {
+  location: Location | undefined;
+  violations: Violation[];
+}
+
+export interface DeleteLocationRequest {
+  id: string;
+}
+
+/**
+ * DeleteLocationResponse - нарушения при удалении (поле "id"): error.location_has_operations {id} (есть в строках
+ * операций), error.location_has_stocks {id}.
+ */
+export interface DeleteLocationResponse {
+  violations: Violation[];
+}
+
+export interface ListUnitsRequest {
+}
+
+/** Unit - единица измерения. */
+export interface Unit {
+  id: string;
+  code: string;
+  name: string;
+  /** Число минимальных единиц в одной целой (1000 у кг - граммы); количества остатков хранятся в минимальных единицах. */
+  denom: number;
+  /** true, если на единицу ссылается номенклатура: code и denom менять и единицу удалять нельзя. */
+  used: boolean;
+}
+
+export interface ListUnitsResponse {
+  units: Unit[];
+}
+
+/** UnitInput - значения единицы измерения при создании/изменении. */
+export interface UnitInput {
+  /** Код: непустой, без краевых пробелов, уникальный. */
+  code: string;
+  /** Название: непустое, уникальное. */
+  name: string;
+  /** Точность: не менее 1. */
+  denom: number;
+}
+
+export interface UpdateUnitRequest {
+  id: string;
+  unit: UnitInput | undefined;
+}
+
+/**
+ * UnitResult - итог создания/изменения: единица либо нарушения. Поля нарушений: "code", "name", "denom".
+ * Ключи (параметры в скобках): error.unit_code_invalid, error.unit_code_duplicate {code}, error.unit_name_required,
+ * error.unit_name_duplicate {name}, error.unit_denom_invalid, error.unit_used {count} (поля "code" и "denom").
+ */
+export interface UnitResult {
+  unit: Unit | undefined;
+  violations: Violation[];
+}
+
+export interface DeleteUnitRequest {
+  id: string;
+}
+
+/** DeleteUnitResponse - нарушения при удалении (поле "id"): error.unit_used {count}. */
+export interface DeleteUnitResponse {
+  violations: Violation[];
+}
+
+export interface ListItemGroupsRequest {
+}
+
+/** ItemGroup - узел справочника групп номенклатуры. */
+export interface ItemGroup {
+  id: string;
+  /** Глубина вложенности: 0 у узлов верхнего уровня. */
+  level: number;
+  has_children: boolean;
+  /** id родителя; 0 - верхний уровень. */
+  parent_id: string;
+  /** Сегмент кода. */
+  code: string;
+  /** Полный код: коды предков и самого узла через разделитель кодов БД. */
+  full_code: string;
+  name: string;
+  /** true, если в группе (непосредственно) есть номенклатура. */
+  has_items: boolean;
+}
+
+export interface ListItemGroupsResponse {
+  item_groups: ItemGroup[];
+}
+
+/** ItemGroupInput - значения группы номенклатуры при создании/изменении. */
+export interface ItemGroupInput {
+  /** Родитель; 0 - верхний уровень. */
+  parent_id: string;
+  /** Сегмент кода (без разделителя кодов). */
+  code: string;
+  name: string;
+}
+
+export interface UpdateItemGroupRequest {
+  id: string;
+  item_group: ItemGroupInput | undefined;
+}
+
+/**
+ * ItemGroupResult - итог создания/изменения: узел в актуальном виде либо нарушения. Поля нарушений:
+ * "parent_id", "code", "name". Ключи (параметры в скобках): error.item_group_code_invalid,
+ * error.item_group_code_duplicate {full_code}, error.item_group_name_required,
+ * error.item_group_parent_unknown {id}, error.item_group_parent_cycle.
+ */
+export interface ItemGroupResult {
+  item_group: ItemGroup | undefined;
+  violations: Violation[];
+}
+
+export interface DeleteItemGroupRequest {
+  id: string;
+}
+
+/**
+ * DeleteItemGroupResponse - нарушения при удалении (поле "id"): error.item_group_has_children,
+ * error.item_group_has_items.
+ */
+export interface DeleteItemGroupResponse {
+  violations: Violation[];
+}
+
+/** ListItemsRequest - фильтр списка номенклатуры; пустые значения - без ограничения. */
+export interface ListItemsRequest {
+  /** Группа номенклатуры (0 - любая); неизвестная группа - пустой список. */
+  item_group_id: string;
+  /** true - вместе с подгруппами группы item_group_id. */
+  include_subgroups: boolean;
+  /** Подстрока названия или артикула без учета регистра. */
+  search: string;
+}
+
+/** ItemType - тип номенклатуры. */
+export interface ItemType {
+  /** "item" (номенклатура) или "service" (услуга). */
+  id: string;
+  /** Название на языке БД. */
+  label: string;
+}
+
+/** ItemGroupRef - краткие сведения о группе номенклатуры. */
+export interface ItemGroupRef {
+  id: string;
+  full_code: string;
+  name: string;
+}
+
+/** UnitRef - краткие сведения о единице измерения. */
+export interface UnitRef {
+  id: string;
+  code: string;
+  name: string;
+  denom: number;
+}
+
+/** Item - номенклатура. */
+export interface Item {
+  id: string;
+  /** Артикул; пусто - не задан. */
+  sku: string;
+  name: string;
+  group: ItemGroupRef | undefined;
+  type: ItemType | undefined;
+  unit:
+    | UnitRef
+    | undefined;
+  /** true, если есть остатки (любые строки item_stocks): удалять, делать услугой и менять единицу нельзя. */
+  has_stocks: boolean;
+  /**
+   * true, если номенклатура есть в строках операций (проведенных или черновых): удалять и менять единицу
+   * измерения нельзя; услугой нельзя сделать, если есть в проведенных строках.
+   */
+  has_operations: boolean;
+}
+
+export interface ListItemsResponse {
+  items: Item[];
+}
+
+export interface ListItemTypesRequest {
+}
+
+export interface ListItemTypesResponse {
+  item_types: ItemType[];
+}
+
+/** ItemInput - значения номенклатуры при создании/изменении. */
+export interface ItemInput {
+  item_group_id: string;
+  /** Артикул; пустая строка - не задан (уникален, если задан). */
+  sku: string;
+  /** Название: непустое, уникальное в группе. */
+  name: string;
+  /** "item" или "service". */
+  item_type_id: string;
+  unit_id: string;
+}
+
+export interface UpdateItemRequest {
+  id: string;
+  item: ItemInput | undefined;
+}
+
+/**
+ * ItemResult - итог создания/изменения: номенклатура либо нарушения. Поля нарушений: "item_group_id", "sku",
+ * "name", "item_type_id", "unit_id". Ключи (параметры в скобках): error.item_group_unknown {id},
+ * error.item_name_required, error.item_name_duplicate {name}, error.item_sku_duplicate {sku},
+ * error.item_type_unknown {id}, error.item_unit_unknown {id}, error.item_has_stocks {id} (поле "item_type_id":
+ * есть остатки, услугой делать нельзя), error.item_unit_locked {id} (поле "unit_id": есть остатки или строки операций); error.item_has_stocks в поле
+ * "item_type_id" возвращается и для номенклатуры из проведенных строк операций.
+ */
+export interface ItemResult {
+  item: Item | undefined;
+  violations: Violation[];
+}
+
+export interface DeleteItemRequest {
+  id: string;
+}
+
+/**
+ * DeleteItemResponse - нарушения при удалении (поле "id"): error.item_has_operations {id} (есть в строках операций),
+ * error.item_has_stocks {id}.
+ */
+export interface DeleteItemResponse {
+  violations: Violation[];
+}
+
+/** ListItemStocksRequest - фильтр списка остатков; пустые значения - без ограничения. */
+export interface ListItemStocksRequest {
+  location_id: string;
+  /** Группа номенклатуры вместе с подгруппами (0 - любая). */
+  item_group_id: string;
+  item_id: string;
+  /** Код валюты. */
+  currency_id: string;
+  /** Подстрока названия или артикула номенклатуры без учета регистра. */
+  search: string;
+  /** true - не возвращать строки с нулевым количеством. */
+  hide_zero: boolean;
+}
+
+/** StockItem - номенклатура строки остатка. */
+export interface StockItem {
+  id: string;
+  sku: string;
+  name: string;
+  /** Полный код группы номенклатуры. */
+  group_full_code: string;
+}
+
+/** LocationRef - краткие сведения о месте хранения. */
+export interface LocationRef {
+  id: string;
+  code: string;
+  name: string;
+}
+
+/** StockCurrency - валюта строки остатка. */
+export interface StockCurrency {
+  id: string;
+  /** Число минимальных единиц в одной целой единице валюты. */
+  denom: number;
+  /** Обозначение; пусто - нет. */
+  symbol: string;
+}
+
+/**
+ * ItemStock - остаток номенклатуры в месте хранения в одной валюте. Значения целые, в минимальных единицах:
+ * интерфейс делит qty на unit.denom, amount - на currency.denom.
+ */
+export interface ItemStock {
+  item: StockItem | undefined;
+  type: ItemType | undefined;
+  location: LocationRef | undefined;
+  currency: StockCurrency | undefined;
+  unit:
+    | UnitRef
+    | undefined;
+  /** Количество в минимальных единицах единицы измерения (unit.denom). */
+  qty: string;
+  /** Сумма в минимальных единицах валюты (currency.denom). */
+  amount: string;
+}
+
+export interface ListItemStocksResponse {
+  item_stocks: ItemStock[];
 }
 
 export interface ListCurrencyRowsRequest {
@@ -1166,6 +1554,14 @@ export const BatchLine: MessageFns<BatchLine> = {
       currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
       counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
+      location: isSet(object.location) ? LocationRef.fromJSON(object.location) : undefined,
+      item: isSet(object.item) ? BatchLineItem.fromJSON(object.item) : undefined,
+      qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
+      account_is_trading: isSet(object.accountIsTrading)
+        ? globalThis.Boolean(object.accountIsTrading)
+        : isSet(object.account_is_trading)
+        ? globalThis.Boolean(object.account_is_trading)
+        : false,
     };
   },
 
@@ -1191,6 +1587,58 @@ export const BatchLine: MessageFns<BatchLine> = {
     }
     if (message.counterparty !== undefined) {
       obj.counterparty = CounterpartyRef.toJSON(message.counterparty);
+    }
+    if (message.location !== undefined) {
+      obj.location = LocationRef.toJSON(message.location);
+    }
+    if (message.item !== undefined) {
+      obj.item = BatchLineItem.toJSON(message.item);
+    }
+    if (message.qty !== "0") {
+      obj.qty = message.qty;
+    }
+    if (message.account_is_trading !== false) {
+      obj.accountIsTrading = message.account_is_trading;
+    }
+    return obj;
+  },
+};
+
+export const BatchLineItem: MessageFns<BatchLineItem> = {
+  fromJSON(object: any): BatchLineItem {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      sku: isSet(object.sku) ? globalThis.String(object.sku) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      group_full_code: isSet(object.groupFullCode)
+        ? globalThis.String(object.groupFullCode)
+        : isSet(object.group_full_code)
+        ? globalThis.String(object.group_full_code)
+        : "",
+      type: isSet(object.type) ? ItemType.fromJSON(object.type) : undefined,
+      unit: isSet(object.unit) ? UnitRef.fromJSON(object.unit) : undefined,
+    };
+  },
+
+  toJSON(message: BatchLineItem): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.sku !== "") {
+      obj.sku = message.sku;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.group_full_code !== "") {
+      obj.groupFullCode = message.group_full_code;
+    }
+    if (message.type !== undefined) {
+      obj.type = ItemType.toJSON(message.type);
+    }
+    if (message.unit !== undefined) {
+      obj.unit = UnitRef.toJSON(message.unit);
     }
     return obj;
   },
@@ -1296,6 +1744,17 @@ export const BatchLineInput: MessageFns<BatchLineInput> = {
         : isSet(object.counterparty_id)
         ? globalThis.String(object.counterparty_id)
         : "0",
+      location_id: isSet(object.locationId)
+        ? globalThis.String(object.locationId)
+        : isSet(object.location_id)
+        ? globalThis.String(object.location_id)
+        : "0",
+      item_id: isSet(object.itemId)
+        ? globalThis.String(object.itemId)
+        : isSet(object.item_id)
+        ? globalThis.String(object.item_id)
+        : "0",
+      qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
     };
   },
 
@@ -1309,6 +1768,15 @@ export const BatchLineInput: MessageFns<BatchLineInput> = {
     }
     if (message.counterparty_id !== "0") {
       obj.counterpartyId = message.counterparty_id;
+    }
+    if (message.location_id !== "0") {
+      obj.locationId = message.location_id;
+    }
+    if (message.item_id !== "0") {
+      obj.itemId = message.item_id;
+    }
+    if (message.qty !== "0") {
+      obj.qty = message.qty;
     }
     return obj;
   },
@@ -1589,6 +2057,1048 @@ export const DeleteCounterpartyResponse: MessageFns<DeleteCounterpartyResponse> 
     const obj: any = {};
     if (message.violations?.length) {
       obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const ListLocationsRequest: MessageFns<ListLocationsRequest> = {
+  fromJSON(_: any): ListLocationsRequest {
+    return {};
+  },
+
+  toJSON(_: ListLocationsRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+};
+
+export const Location: MessageFns<Location> = {
+  fromJSON(object: any): Location {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      has_stocks: isSet(object.hasStocks)
+        ? globalThis.Boolean(object.hasStocks)
+        : isSet(object.has_stocks)
+        ? globalThis.Boolean(object.has_stocks)
+        : false,
+      has_operations: isSet(object.hasOperations)
+        ? globalThis.Boolean(object.hasOperations)
+        : isSet(object.has_operations)
+        ? globalThis.Boolean(object.has_operations)
+        : false,
+    };
+  },
+
+  toJSON(message: Location): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.has_stocks !== false) {
+      obj.hasStocks = message.has_stocks;
+    }
+    if (message.has_operations !== false) {
+      obj.hasOperations = message.has_operations;
+    }
+    return obj;
+  },
+};
+
+export const ListLocationsResponse: MessageFns<ListLocationsResponse> = {
+  fromJSON(object: any): ListLocationsResponse {
+    return {
+      locations: globalThis.Array.isArray(object?.locations)
+        ? object.locations.map((e: any) => Location.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListLocationsResponse): unknown {
+    const obj: any = {};
+    if (message.locations?.length) {
+      obj.locations = message.locations.map((e) => Location.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const LocationInput: MessageFns<LocationInput> = {
+  fromJSON(object: any): LocationInput {
+    return {
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+    };
+  },
+
+  toJSON(message: LocationInput): unknown {
+    const obj: any = {};
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    return obj;
+  },
+};
+
+export const UpdateLocationRequest: MessageFns<UpdateLocationRequest> = {
+  fromJSON(object: any): UpdateLocationRequest {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      location: isSet(object.location) ? LocationInput.fromJSON(object.location) : undefined,
+    };
+  },
+
+  toJSON(message: UpdateLocationRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.location !== undefined) {
+      obj.location = LocationInput.toJSON(message.location);
+    }
+    return obj;
+  },
+};
+
+export const LocationResult: MessageFns<LocationResult> = {
+  fromJSON(object: any): LocationResult {
+    return {
+      location: isSet(object.location) ? Location.fromJSON(object.location) : undefined,
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: LocationResult): unknown {
+    const obj: any = {};
+    if (message.location !== undefined) {
+      obj.location = Location.toJSON(message.location);
+    }
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const DeleteLocationRequest: MessageFns<DeleteLocationRequest> = {
+  fromJSON(object: any): DeleteLocationRequest {
+    return { id: isSet(object.id) ? globalThis.String(object.id) : "0" };
+  },
+
+  toJSON(message: DeleteLocationRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    return obj;
+  },
+};
+
+export const DeleteLocationResponse: MessageFns<DeleteLocationResponse> = {
+  fromJSON(object: any): DeleteLocationResponse {
+    return {
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: DeleteLocationResponse): unknown {
+    const obj: any = {};
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const ListUnitsRequest: MessageFns<ListUnitsRequest> = {
+  fromJSON(_: any): ListUnitsRequest {
+    return {};
+  },
+
+  toJSON(_: ListUnitsRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+};
+
+export const Unit: MessageFns<Unit> = {
+  fromJSON(object: any): Unit {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      denom: isSet(object.denom) ? globalThis.Number(object.denom) : 0,
+      used: isSet(object.used) ? globalThis.Boolean(object.used) : false,
+    };
+  },
+
+  toJSON(message: Unit): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.denom !== 0) {
+      obj.denom = Math.round(message.denom);
+    }
+    if (message.used !== false) {
+      obj.used = message.used;
+    }
+    return obj;
+  },
+};
+
+export const ListUnitsResponse: MessageFns<ListUnitsResponse> = {
+  fromJSON(object: any): ListUnitsResponse {
+    return { units: globalThis.Array.isArray(object?.units) ? object.units.map((e: any) => Unit.fromJSON(e)) : [] };
+  },
+
+  toJSON(message: ListUnitsResponse): unknown {
+    const obj: any = {};
+    if (message.units?.length) {
+      obj.units = message.units.map((e) => Unit.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const UnitInput: MessageFns<UnitInput> = {
+  fromJSON(object: any): UnitInput {
+    return {
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      denom: isSet(object.denom) ? globalThis.Number(object.denom) : 0,
+    };
+  },
+
+  toJSON(message: UnitInput): unknown {
+    const obj: any = {};
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.denom !== 0) {
+      obj.denom = Math.round(message.denom);
+    }
+    return obj;
+  },
+};
+
+export const UpdateUnitRequest: MessageFns<UpdateUnitRequest> = {
+  fromJSON(object: any): UpdateUnitRequest {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      unit: isSet(object.unit) ? UnitInput.fromJSON(object.unit) : undefined,
+    };
+  },
+
+  toJSON(message: UpdateUnitRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.unit !== undefined) {
+      obj.unit = UnitInput.toJSON(message.unit);
+    }
+    return obj;
+  },
+};
+
+export const UnitResult: MessageFns<UnitResult> = {
+  fromJSON(object: any): UnitResult {
+    return {
+      unit: isSet(object.unit) ? Unit.fromJSON(object.unit) : undefined,
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: UnitResult): unknown {
+    const obj: any = {};
+    if (message.unit !== undefined) {
+      obj.unit = Unit.toJSON(message.unit);
+    }
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const DeleteUnitRequest: MessageFns<DeleteUnitRequest> = {
+  fromJSON(object: any): DeleteUnitRequest {
+    return { id: isSet(object.id) ? globalThis.String(object.id) : "0" };
+  },
+
+  toJSON(message: DeleteUnitRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    return obj;
+  },
+};
+
+export const DeleteUnitResponse: MessageFns<DeleteUnitResponse> = {
+  fromJSON(object: any): DeleteUnitResponse {
+    return {
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: DeleteUnitResponse): unknown {
+    const obj: any = {};
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const ListItemGroupsRequest: MessageFns<ListItemGroupsRequest> = {
+  fromJSON(_: any): ListItemGroupsRequest {
+    return {};
+  },
+
+  toJSON(_: ListItemGroupsRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+};
+
+export const ItemGroup: MessageFns<ItemGroup> = {
+  fromJSON(object: any): ItemGroup {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      level: isSet(object.level) ? globalThis.Number(object.level) : 0,
+      has_children: isSet(object.hasChildren)
+        ? globalThis.Boolean(object.hasChildren)
+        : isSet(object.has_children)
+        ? globalThis.Boolean(object.has_children)
+        : false,
+      parent_id: isSet(object.parentId)
+        ? globalThis.String(object.parentId)
+        : isSet(object.parent_id)
+        ? globalThis.String(object.parent_id)
+        : "0",
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      full_code: isSet(object.fullCode)
+        ? globalThis.String(object.fullCode)
+        : isSet(object.full_code)
+        ? globalThis.String(object.full_code)
+        : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      has_items: isSet(object.hasItems)
+        ? globalThis.Boolean(object.hasItems)
+        : isSet(object.has_items)
+        ? globalThis.Boolean(object.has_items)
+        : false,
+    };
+  },
+
+  toJSON(message: ItemGroup): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.level !== 0) {
+      obj.level = Math.round(message.level);
+    }
+    if (message.has_children !== false) {
+      obj.hasChildren = message.has_children;
+    }
+    if (message.parent_id !== "0") {
+      obj.parentId = message.parent_id;
+    }
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.full_code !== "") {
+      obj.fullCode = message.full_code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.has_items !== false) {
+      obj.hasItems = message.has_items;
+    }
+    return obj;
+  },
+};
+
+export const ListItemGroupsResponse: MessageFns<ListItemGroupsResponse> = {
+  fromJSON(object: any): ListItemGroupsResponse {
+    return {
+      item_groups: globalThis.Array.isArray(object?.itemGroups)
+        ? object.itemGroups.map((e: any) => ItemGroup.fromJSON(e))
+        : globalThis.Array.isArray(object?.item_groups)
+        ? object.item_groups.map((e: any) =>
+          ItemGroup.fromJSON(e)
+        )
+        : [],
+    };
+  },
+
+  toJSON(message: ListItemGroupsResponse): unknown {
+    const obj: any = {};
+    if (message.item_groups?.length) {
+      obj.itemGroups = message.item_groups.map((e) => ItemGroup.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const ItemGroupInput: MessageFns<ItemGroupInput> = {
+  fromJSON(object: any): ItemGroupInput {
+    return {
+      parent_id: isSet(object.parentId)
+        ? globalThis.String(object.parentId)
+        : isSet(object.parent_id)
+        ? globalThis.String(object.parent_id)
+        : "0",
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+    };
+  },
+
+  toJSON(message: ItemGroupInput): unknown {
+    const obj: any = {};
+    if (message.parent_id !== "0") {
+      obj.parentId = message.parent_id;
+    }
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    return obj;
+  },
+};
+
+export const UpdateItemGroupRequest: MessageFns<UpdateItemGroupRequest> = {
+  fromJSON(object: any): UpdateItemGroupRequest {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      item_group: isSet(object.itemGroup)
+        ? ItemGroupInput.fromJSON(object.itemGroup)
+        : isSet(object.item_group)
+        ? ItemGroupInput.fromJSON(object.item_group)
+        : undefined,
+    };
+  },
+
+  toJSON(message: UpdateItemGroupRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.item_group !== undefined) {
+      obj.itemGroup = ItemGroupInput.toJSON(message.item_group);
+    }
+    return obj;
+  },
+};
+
+export const ItemGroupResult: MessageFns<ItemGroupResult> = {
+  fromJSON(object: any): ItemGroupResult {
+    return {
+      item_group: isSet(object.itemGroup)
+        ? ItemGroup.fromJSON(object.itemGroup)
+        : isSet(object.item_group)
+        ? ItemGroup.fromJSON(object.item_group)
+        : undefined,
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ItemGroupResult): unknown {
+    const obj: any = {};
+    if (message.item_group !== undefined) {
+      obj.itemGroup = ItemGroup.toJSON(message.item_group);
+    }
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const DeleteItemGroupRequest: MessageFns<DeleteItemGroupRequest> = {
+  fromJSON(object: any): DeleteItemGroupRequest {
+    return { id: isSet(object.id) ? globalThis.String(object.id) : "0" };
+  },
+
+  toJSON(message: DeleteItemGroupRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    return obj;
+  },
+};
+
+export const DeleteItemGroupResponse: MessageFns<DeleteItemGroupResponse> = {
+  fromJSON(object: any): DeleteItemGroupResponse {
+    return {
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: DeleteItemGroupResponse): unknown {
+    const obj: any = {};
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const ListItemsRequest: MessageFns<ListItemsRequest> = {
+  fromJSON(object: any): ListItemsRequest {
+    return {
+      item_group_id: isSet(object.itemGroupId)
+        ? globalThis.String(object.itemGroupId)
+        : isSet(object.item_group_id)
+        ? globalThis.String(object.item_group_id)
+        : "0",
+      include_subgroups: isSet(object.includeSubgroups)
+        ? globalThis.Boolean(object.includeSubgroups)
+        : isSet(object.include_subgroups)
+        ? globalThis.Boolean(object.include_subgroups)
+        : false,
+      search: isSet(object.search) ? globalThis.String(object.search) : "",
+    };
+  },
+
+  toJSON(message: ListItemsRequest): unknown {
+    const obj: any = {};
+    if (message.item_group_id !== "0") {
+      obj.itemGroupId = message.item_group_id;
+    }
+    if (message.include_subgroups !== false) {
+      obj.includeSubgroups = message.include_subgroups;
+    }
+    if (message.search !== "") {
+      obj.search = message.search;
+    }
+    return obj;
+  },
+};
+
+export const ItemType: MessageFns<ItemType> = {
+  fromJSON(object: any): ItemType {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "",
+      label: isSet(object.label) ? globalThis.String(object.label) : "",
+    };
+  },
+
+  toJSON(message: ItemType): unknown {
+    const obj: any = {};
+    if (message.id !== "") {
+      obj.id = message.id;
+    }
+    if (message.label !== "") {
+      obj.label = message.label;
+    }
+    return obj;
+  },
+};
+
+export const ItemGroupRef: MessageFns<ItemGroupRef> = {
+  fromJSON(object: any): ItemGroupRef {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      full_code: isSet(object.fullCode)
+        ? globalThis.String(object.fullCode)
+        : isSet(object.full_code)
+        ? globalThis.String(object.full_code)
+        : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+    };
+  },
+
+  toJSON(message: ItemGroupRef): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.full_code !== "") {
+      obj.fullCode = message.full_code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    return obj;
+  },
+};
+
+export const UnitRef: MessageFns<UnitRef> = {
+  fromJSON(object: any): UnitRef {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      denom: isSet(object.denom) ? globalThis.Number(object.denom) : 0,
+    };
+  },
+
+  toJSON(message: UnitRef): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.denom !== 0) {
+      obj.denom = Math.round(message.denom);
+    }
+    return obj;
+  },
+};
+
+export const Item: MessageFns<Item> = {
+  fromJSON(object: any): Item {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      sku: isSet(object.sku) ? globalThis.String(object.sku) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      group: isSet(object.group) ? ItemGroupRef.fromJSON(object.group) : undefined,
+      type: isSet(object.type) ? ItemType.fromJSON(object.type) : undefined,
+      unit: isSet(object.unit) ? UnitRef.fromJSON(object.unit) : undefined,
+      has_stocks: isSet(object.hasStocks)
+        ? globalThis.Boolean(object.hasStocks)
+        : isSet(object.has_stocks)
+        ? globalThis.Boolean(object.has_stocks)
+        : false,
+      has_operations: isSet(object.hasOperations)
+        ? globalThis.Boolean(object.hasOperations)
+        : isSet(object.has_operations)
+        ? globalThis.Boolean(object.has_operations)
+        : false,
+    };
+  },
+
+  toJSON(message: Item): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.sku !== "") {
+      obj.sku = message.sku;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.group !== undefined) {
+      obj.group = ItemGroupRef.toJSON(message.group);
+    }
+    if (message.type !== undefined) {
+      obj.type = ItemType.toJSON(message.type);
+    }
+    if (message.unit !== undefined) {
+      obj.unit = UnitRef.toJSON(message.unit);
+    }
+    if (message.has_stocks !== false) {
+      obj.hasStocks = message.has_stocks;
+    }
+    if (message.has_operations !== false) {
+      obj.hasOperations = message.has_operations;
+    }
+    return obj;
+  },
+};
+
+export const ListItemsResponse: MessageFns<ListItemsResponse> = {
+  fromJSON(object: any): ListItemsResponse {
+    return { items: globalThis.Array.isArray(object?.items) ? object.items.map((e: any) => Item.fromJSON(e)) : [] };
+  },
+
+  toJSON(message: ListItemsResponse): unknown {
+    const obj: any = {};
+    if (message.items?.length) {
+      obj.items = message.items.map((e) => Item.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const ListItemTypesRequest: MessageFns<ListItemTypesRequest> = {
+  fromJSON(_: any): ListItemTypesRequest {
+    return {};
+  },
+
+  toJSON(_: ListItemTypesRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+};
+
+export const ListItemTypesResponse: MessageFns<ListItemTypesResponse> = {
+  fromJSON(object: any): ListItemTypesResponse {
+    return {
+      item_types: globalThis.Array.isArray(object?.itemTypes)
+        ? object.itemTypes.map((e: any) => ItemType.fromJSON(e))
+        : globalThis.Array.isArray(object?.item_types)
+        ? object.item_types.map((e: any) => ItemType.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListItemTypesResponse): unknown {
+    const obj: any = {};
+    if (message.item_types?.length) {
+      obj.itemTypes = message.item_types.map((e) => ItemType.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const ItemInput: MessageFns<ItemInput> = {
+  fromJSON(object: any): ItemInput {
+    return {
+      item_group_id: isSet(object.itemGroupId)
+        ? globalThis.String(object.itemGroupId)
+        : isSet(object.item_group_id)
+        ? globalThis.String(object.item_group_id)
+        : "0",
+      sku: isSet(object.sku) ? globalThis.String(object.sku) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      item_type_id: isSet(object.itemTypeId)
+        ? globalThis.String(object.itemTypeId)
+        : isSet(object.item_type_id)
+        ? globalThis.String(object.item_type_id)
+        : "",
+      unit_id: isSet(object.unitId)
+        ? globalThis.String(object.unitId)
+        : isSet(object.unit_id)
+        ? globalThis.String(object.unit_id)
+        : "0",
+    };
+  },
+
+  toJSON(message: ItemInput): unknown {
+    const obj: any = {};
+    if (message.item_group_id !== "0") {
+      obj.itemGroupId = message.item_group_id;
+    }
+    if (message.sku !== "") {
+      obj.sku = message.sku;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.item_type_id !== "") {
+      obj.itemTypeId = message.item_type_id;
+    }
+    if (message.unit_id !== "0") {
+      obj.unitId = message.unit_id;
+    }
+    return obj;
+  },
+};
+
+export const UpdateItemRequest: MessageFns<UpdateItemRequest> = {
+  fromJSON(object: any): UpdateItemRequest {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      item: isSet(object.item) ? ItemInput.fromJSON(object.item) : undefined,
+    };
+  },
+
+  toJSON(message: UpdateItemRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.item !== undefined) {
+      obj.item = ItemInput.toJSON(message.item);
+    }
+    return obj;
+  },
+};
+
+export const ItemResult: MessageFns<ItemResult> = {
+  fromJSON(object: any): ItemResult {
+    return {
+      item: isSet(object.item) ? Item.fromJSON(object.item) : undefined,
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ItemResult): unknown {
+    const obj: any = {};
+    if (message.item !== undefined) {
+      obj.item = Item.toJSON(message.item);
+    }
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const DeleteItemRequest: MessageFns<DeleteItemRequest> = {
+  fromJSON(object: any): DeleteItemRequest {
+    return { id: isSet(object.id) ? globalThis.String(object.id) : "0" };
+  },
+
+  toJSON(message: DeleteItemRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    return obj;
+  },
+};
+
+export const DeleteItemResponse: MessageFns<DeleteItemResponse> = {
+  fromJSON(object: any): DeleteItemResponse {
+    return {
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: DeleteItemResponse): unknown {
+    const obj: any = {};
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const ListItemStocksRequest: MessageFns<ListItemStocksRequest> = {
+  fromJSON(object: any): ListItemStocksRequest {
+    return {
+      location_id: isSet(object.locationId)
+        ? globalThis.String(object.locationId)
+        : isSet(object.location_id)
+        ? globalThis.String(object.location_id)
+        : "0",
+      item_group_id: isSet(object.itemGroupId)
+        ? globalThis.String(object.itemGroupId)
+        : isSet(object.item_group_id)
+        ? globalThis.String(object.item_group_id)
+        : "0",
+      item_id: isSet(object.itemId)
+        ? globalThis.String(object.itemId)
+        : isSet(object.item_id)
+        ? globalThis.String(object.item_id)
+        : "0",
+      currency_id: isSet(object.currencyId)
+        ? globalThis.String(object.currencyId)
+        : isSet(object.currency_id)
+        ? globalThis.String(object.currency_id)
+        : "",
+      search: isSet(object.search) ? globalThis.String(object.search) : "",
+      hide_zero: isSet(object.hideZero)
+        ? globalThis.Boolean(object.hideZero)
+        : isSet(object.hide_zero)
+        ? globalThis.Boolean(object.hide_zero)
+        : false,
+    };
+  },
+
+  toJSON(message: ListItemStocksRequest): unknown {
+    const obj: any = {};
+    if (message.location_id !== "0") {
+      obj.locationId = message.location_id;
+    }
+    if (message.item_group_id !== "0") {
+      obj.itemGroupId = message.item_group_id;
+    }
+    if (message.item_id !== "0") {
+      obj.itemId = message.item_id;
+    }
+    if (message.currency_id !== "") {
+      obj.currencyId = message.currency_id;
+    }
+    if (message.search !== "") {
+      obj.search = message.search;
+    }
+    if (message.hide_zero !== false) {
+      obj.hideZero = message.hide_zero;
+    }
+    return obj;
+  },
+};
+
+export const StockItem: MessageFns<StockItem> = {
+  fromJSON(object: any): StockItem {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      sku: isSet(object.sku) ? globalThis.String(object.sku) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+      group_full_code: isSet(object.groupFullCode)
+        ? globalThis.String(object.groupFullCode)
+        : isSet(object.group_full_code)
+        ? globalThis.String(object.group_full_code)
+        : "",
+    };
+  },
+
+  toJSON(message: StockItem): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.sku !== "") {
+      obj.sku = message.sku;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    if (message.group_full_code !== "") {
+      obj.groupFullCode = message.group_full_code;
+    }
+    return obj;
+  },
+};
+
+export const LocationRef: MessageFns<LocationRef> = {
+  fromJSON(object: any): LocationRef {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+    };
+  },
+
+  toJSON(message: LocationRef): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    return obj;
+  },
+};
+
+export const StockCurrency: MessageFns<StockCurrency> = {
+  fromJSON(object: any): StockCurrency {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "",
+      denom: isSet(object.denom) ? globalThis.Number(object.denom) : 0,
+      symbol: isSet(object.symbol) ? globalThis.String(object.symbol) : "",
+    };
+  },
+
+  toJSON(message: StockCurrency): unknown {
+    const obj: any = {};
+    if (message.id !== "") {
+      obj.id = message.id;
+    }
+    if (message.denom !== 0) {
+      obj.denom = Math.round(message.denom);
+    }
+    if (message.symbol !== "") {
+      obj.symbol = message.symbol;
+    }
+    return obj;
+  },
+};
+
+export const ItemStock: MessageFns<ItemStock> = {
+  fromJSON(object: any): ItemStock {
+    return {
+      item: isSet(object.item) ? StockItem.fromJSON(object.item) : undefined,
+      type: isSet(object.type) ? ItemType.fromJSON(object.type) : undefined,
+      location: isSet(object.location) ? LocationRef.fromJSON(object.location) : undefined,
+      currency: isSet(object.currency) ? StockCurrency.fromJSON(object.currency) : undefined,
+      unit: isSet(object.unit) ? UnitRef.fromJSON(object.unit) : undefined,
+      qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
+      amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
+    };
+  },
+
+  toJSON(message: ItemStock): unknown {
+    const obj: any = {};
+    if (message.item !== undefined) {
+      obj.item = StockItem.toJSON(message.item);
+    }
+    if (message.type !== undefined) {
+      obj.type = ItemType.toJSON(message.type);
+    }
+    if (message.location !== undefined) {
+      obj.location = LocationRef.toJSON(message.location);
+    }
+    if (message.currency !== undefined) {
+      obj.currency = StockCurrency.toJSON(message.currency);
+    }
+    if (message.unit !== undefined) {
+      obj.unit = UnitRef.toJSON(message.unit);
+    }
+    if (message.qty !== "0") {
+      obj.qty = message.qty;
+    }
+    if (message.amount !== "0") {
+      obj.amount = message.amount;
+    }
+    return obj;
+  },
+};
+
+export const ListItemStocksResponse: MessageFns<ListItemStocksResponse> = {
+  fromJSON(object: any): ListItemStocksResponse {
+    return {
+      item_stocks: globalThis.Array.isArray(object?.itemStocks)
+        ? object.itemStocks.map((e: any) => ItemStock.fromJSON(e))
+        : globalThis.Array.isArray(object?.item_stocks)
+        ? object.item_stocks.map((e: any) =>
+          ItemStock.fromJSON(e)
+        )
+        : [],
+    };
+  },
+
+  toJSON(message: ListItemStocksResponse): unknown {
+    const obj: any = {};
+    if (message.item_stocks?.length) {
+      obj.itemStocks = message.item_stocks.map((e) => ItemStock.toJSON(e));
     }
     return obj;
   },
@@ -2515,7 +4025,7 @@ export const BatchServiceDefinition = {
     },
     /**
      * PostBatch проверяет и проводит сохраненную операцию (в одной транзакции): нарушения возвращаются
-     * в ответе, при их наличии ничего не меняется. Проведение меняет balance счетов проводок; для операции в двух валютах записывает курс в exchange_rates.
+     * в ответе, при их наличии ничего не меняется. Проведение меняет balance счетов проводок и остатки ТМЦ (item_stocks); для операции в двух валютах записывает курс в exchange_rates.
      */
     postBatch: {
       name: "PostBatch",
@@ -2526,7 +4036,7 @@ export const BatchServiceDefinition = {
       options: {},
     },
     /**
-     * UnpostBatch снимает проведение: balance счетов возвращаются, строки остаются как есть,
+     * UnpostBatch снимает проведение: balance счетов и остатки ТМЦ возвращаются, строки остаются как есть,
      * курс в exchange_rates не удаляется (перезаписанный при проведении курс не восстанавливается).
      */
     unpostBatch: {
@@ -2591,6 +4101,225 @@ export const CounterpartyServiceDefinition = {
       requestType: DeleteCounterpartyRequest as typeof DeleteCounterpartyRequest,
       requestStream: false,
       responseType: DeleteCounterpartyResponse as typeof DeleteCounterpartyResponse,
+      responseStream: false,
+      options: {},
+    },
+  },
+} as const;
+
+/** LocationService - места хранения открытой БД (таблица location). */
+export type LocationServiceDefinition = typeof LocationServiceDefinition;
+export const LocationServiceDefinition = {
+  name: "LocationService",
+  fullName: "ledger.LocationService",
+  methods: {
+    /** ListLocations возвращает места хранения по коду. */
+    listLocations: {
+      name: "ListLocations",
+      requestType: ListLocationsRequest as typeof ListLocationsRequest,
+      requestStream: false,
+      responseType: ListLocationsResponse as typeof ListLocationsResponse,
+      responseStream: false,
+      options: {},
+    },
+    /** CreateLocation добавляет место хранения. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется. */
+    createLocation: {
+      name: "CreateLocation",
+      requestType: LocationInput as typeof LocationInput,
+      requestStream: false,
+      responseType: LocationResult as typeof LocationResult,
+      responseStream: false,
+      options: {},
+    },
+    /** UpdateLocation изменяет код и название места хранения. */
+    updateLocation: {
+      name: "UpdateLocation",
+      requestType: UpdateLocationRequest as typeof UpdateLocationRequest,
+      requestStream: false,
+      responseType: LocationResult as typeof LocationResult,
+      responseStream: false,
+      options: {},
+    },
+    /** DeleteLocation удаляет место хранения без остатков; иначе нарушение в ответе. Неизвестный id - ошибка. */
+    deleteLocation: {
+      name: "DeleteLocation",
+      requestType: DeleteLocationRequest as typeof DeleteLocationRequest,
+      requestStream: false,
+      responseType: DeleteLocationResponse as typeof DeleteLocationResponse,
+      responseStream: false,
+      options: {},
+    },
+  },
+} as const;
+
+/** UnitService - единицы измерения открытой БД (таблица unit). */
+export type UnitServiceDefinition = typeof UnitServiceDefinition;
+export const UnitServiceDefinition = {
+  name: "UnitService",
+  fullName: "ledger.UnitService",
+  methods: {
+    /** ListUnits возвращает единицы измерения по коду с признаком использования номенклатурой. */
+    listUnits: {
+      name: "ListUnits",
+      requestType: ListUnitsRequest as typeof ListUnitsRequest,
+      requestStream: false,
+      responseType: ListUnitsResponse as typeof ListUnitsResponse,
+      responseStream: false,
+      options: {},
+    },
+    /** CreateUnit добавляет единицу измерения. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется. */
+    createUnit: {
+      name: "CreateUnit",
+      requestType: UnitInput as typeof UnitInput,
+      requestStream: false,
+      responseType: UnitResult as typeof UnitResult,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * UpdateUnit изменяет единицу. name меняется всегда; code и denom - только у единицы, на которую не
+     * ссылается номенклатура (иначе нарушение "error.unit_used").
+     */
+    updateUnit: {
+      name: "UpdateUnit",
+      requestType: UpdateUnitRequest as typeof UpdateUnitRequest,
+      requestStream: false,
+      responseType: UnitResult as typeof UnitResult,
+      responseStream: false,
+      options: {},
+    },
+    /** DeleteUnit удаляет единицу, на которую не ссылается номенклатура; иначе нарушение в ответе. Неизвестный id - ошибка. */
+    deleteUnit: {
+      name: "DeleteUnit",
+      requestType: DeleteUnitRequest as typeof DeleteUnitRequest,
+      requestStream: false,
+      responseType: DeleteUnitResponse as typeof DeleteUnitResponse,
+      responseStream: false,
+      options: {},
+    },
+  },
+} as const;
+
+/** ItemGroupService - группы номенклатуры открытой БД (таблица item_group, вложенные множества, как контрагенты). */
+export type ItemGroupServiceDefinition = typeof ItemGroupServiceDefinition;
+export const ItemGroupServiceDefinition = {
+  name: "ItemGroupService",
+  fullName: "ledger.ItemGroupService",
+  methods: {
+    /** ListItemGroups возвращает все узлы в порядке обхода дерева (по lft). */
+    listItemGroups: {
+      name: "ListItemGroups",
+      requestType: ListItemGroupsRequest as typeof ListItemGroupsRequest,
+      requestStream: false,
+      responseType: ListItemGroupsResponse as typeof ListItemGroupsResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * CreateItemGroup добавляет узел последним потомком parent_id (0 - верхний уровень). Нарушения
+     * возвращаются в ответе; при их наличии ничего не сохраняется.
+     */
+    createItemGroup: {
+      name: "CreateItemGroup",
+      requestType: ItemGroupInput as typeof ItemGroupInput,
+      requestStream: false,
+      responseType: ItemGroupResult as typeof ItemGroupResult,
+      responseStream: false,
+      options: {},
+    },
+    /** UpdateItemGroup изменяет код, название и родителя (переподчинение вместе с поддеревом). */
+    updateItemGroup: {
+      name: "UpdateItemGroup",
+      requestType: UpdateItemGroupRequest as typeof UpdateItemGroupRequest,
+      requestStream: false,
+      responseType: ItemGroupResult as typeof ItemGroupResult,
+      responseStream: false,
+      options: {},
+    },
+    /** DeleteItemGroup удаляет узел без подгрупп и без номенклатуры; иначе нарушения в ответе. */
+    deleteItemGroup: {
+      name: "DeleteItemGroup",
+      requestType: DeleteItemGroupRequest as typeof DeleteItemGroupRequest,
+      requestStream: false,
+      responseType: DeleteItemGroupResponse as typeof DeleteItemGroupResponse,
+      responseStream: false,
+      options: {},
+    },
+  },
+} as const;
+
+/** ItemService - номенклатура открытой БД (таблица item): ТМЦ и услуги. */
+export type ItemServiceDefinition = typeof ItemServiceDefinition;
+export const ItemServiceDefinition = {
+  name: "ItemService",
+  fullName: "ledger.ItemService",
+  methods: {
+    /** ListItems возвращает номенклатуру по фильтру: по группам (обход дерева), затем по названию. */
+    listItems: {
+      name: "ListItems",
+      requestType: ListItemsRequest as typeof ListItemsRequest,
+      requestStream: false,
+      responseType: ListItemsResponse as typeof ListItemsResponse,
+      responseStream: false,
+      options: {},
+    },
+    /** ListItemTypes возвращает типы номенклатуры ("item", "service") с названиями на языке БД, только чтение. */
+    listItemTypes: {
+      name: "ListItemTypes",
+      requestType: ListItemTypesRequest as typeof ListItemTypesRequest,
+      requestStream: false,
+      responseType: ListItemTypesResponse as typeof ListItemTypesResponse,
+      responseStream: false,
+      options: {},
+    },
+    /** CreateItem добавляет номенклатуру. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется. */
+    createItem: {
+      name: "CreateItem",
+      requestType: ItemInput as typeof ItemInput,
+      requestStream: false,
+      responseType: ItemResult as typeof ItemResult,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * UpdateItem изменяет номенклатуру (в том числе переносит в другую группу). Номенклатуру с остатками нельзя
+     * сделать услугой и нельзя сменить ей единицу измерения.
+     */
+    updateItem: {
+      name: "UpdateItem",
+      requestType: UpdateItemRequest as typeof UpdateItemRequest,
+      requestStream: false,
+      responseType: ItemResult as typeof ItemResult,
+      responseStream: false,
+      options: {},
+    },
+    /** DeleteItem удаляет номенклатуру без остатков; иначе нарушение в ответе. Неизвестный id - ошибка. */
+    deleteItem: {
+      name: "DeleteItem",
+      requestType: DeleteItemRequest as typeof DeleteItemRequest,
+      requestStream: false,
+      responseType: DeleteItemResponse as typeof DeleteItemResponse,
+      responseStream: false,
+      options: {},
+    },
+  },
+} as const;
+
+/** ItemStockService - остатки номенклатуры по местам хранения и валютам (таблица item_stocks), только чтение. */
+export type ItemStockServiceDefinition = typeof ItemStockServiceDefinition;
+export const ItemStockServiceDefinition = {
+  name: "ItemStockService",
+  fullName: "ledger.ItemStockService",
+  methods: {
+    /**
+     * ListItemStocks возвращает остатки по фильтру: по группам (обход дерева), названию номенклатуры, коду места
+     * хранения и коду валюты.
+     */
+    listItemStocks: {
+      name: "ListItemStocks",
+      requestType: ListItemStocksRequest as typeof ListItemStocksRequest,
+      requestStream: false,
+      responseType: ListItemStocksResponse as typeof ListItemStocksResponse,
       responseStream: false,
       options: {},
     },

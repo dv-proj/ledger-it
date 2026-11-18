@@ -1,0 +1,174 @@
+import {flushPromises, mount} from '@vue/test-utils'
+import {beforeEach, describe, expect, it, vi} from 'vitest'
+import type {Location} from '@/api/gen/ledger'
+import {locationService} from '@/api/rpc'
+import {useDialogs} from '@/dialogs/store'
+import {setLanguage} from '@/i18n'
+import LocationsDialog from './LocationsDialog.vue'
+
+vi.mock('@/api/shell')
+vi.mock('@/api/rpc', () => ({
+  locationService: {listLocations: vi.fn(), createLocation: vi.fn(), updateLocation: vi.fn(), deleteLocation: vi.fn()},
+}))
+
+const loc = (id: string, over: Partial<Location> = {}): Location => ({id, code: `C${id}`, name: `Name ${id}`, has_stocks: false, has_operations: false, ...over})
+const data = [loc('1'), loc('2'), loc('3')]
+
+describe('LocationsDialog', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    useDialogs().closeMessage()
+    useDialogs().answerConfirm(false)
+    setLanguage('en_US')
+    vi.mocked(locationService.listLocations).mockResolvedValue({locations: data})
+  })
+
+  const mountDialog = async () => {
+    const w = mount(LocationsDialog, {attachTo: document.body})
+    await flushPromises()
+    return w
+  }
+  const root = (w: Awaited<ReturnType<typeof mountDialog>>) => w.find('.locations')
+  const answer = async (ok: boolean) => {
+    await flushPromises()
+    useDialogs().answerConfirm(ok)
+    await flushPromises()
+  }
+
+  it('renders a flat list with code and name, selects the first row and focuses the table', async () => {
+    const w = await mountDialog()
+    expect(w.find('.dialog-title-text').text()).toBe('Storage locations (Warehouses)')
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Code', 'Name'])
+    expect(w.findAll('tbody tr').map((r) => r.findAll('td').map((c) => c.text()))).toEqual([['C1', 'Name 1'], ['C2', 'Name 2'], ['C3', 'Name 3']])
+    expect(w.findAll('tbody tr')[0]!.classes()).toContain('selected')
+    expect(document.activeElement).toBe(w.find('.table-wrap').element)
+    w.unmount()
+  })
+
+  it('shows the empty text and the hotkeys in the buttons', async () => {
+    vi.mocked(locationService.listLocations).mockResolvedValue({locations: []})
+    const w = await mountDialog()
+    expect(w.find('tr.empty').text()).toBe('No storage locations (warehouses).')
+    expect(w.findAll('footer button').map((b) => b.text())).toEqual(['New (Insert)', 'Edit (F2)', 'Delete (Del)', 'Refresh (F5)', 'Close'])
+    expect(w.findAll('footer button')[1]!.attributes('disabled')).toBeDefined()
+    w.unmount()
+  })
+
+  it('moves the selection with arrows, opens the editor with Insert, F2 and Enter', async () => {
+    const w = await mountDialog()
+    await w.find('.table-wrap').trigger('keydown', {key: 'ArrowDown'})
+    expect(w.findAll('tbody tr')[1]!.classes()).toContain('selected')
+    await root(w).trigger('keydown', {key: 'Insert'})
+    expect(document.body.textContent).toContain('New storage location (Warehouse)')
+    w.unmount()
+
+    const w2 = await mountDialog()
+    await root(w2).trigger('keydown', {key: 'F2'})
+    expect(document.body.textContent).toContain('Edit storage location (Warehouse)')
+    expect((document.body.querySelectorAll('input')[0] as HTMLInputElement).value).toBe('C1')
+    w2.unmount()
+
+    const w3 = await mountDialog()
+    await w3.find('.table-wrap').trigger('keydown', {key: 'Enter'})
+    expect(document.body.textContent).toContain('Edit storage location (Warehouse)')
+    w3.unmount()
+  })
+
+  it('F5 reloads the list', async () => {
+    const w = await mountDialog()
+    await root(w).trigger('keydown', {key: 'F5'})
+    await flushPromises()
+    expect(locationService.listLocations).toHaveBeenCalledTimes(2)
+    w.unmount()
+  })
+
+  it('creates a location, reloads and selects it', async () => {
+    vi.mocked(locationService.createLocation).mockResolvedValue({location: loc('4'), violations: []})
+    const w = await mountDialog()
+    await root(w).trigger('keydown', {key: 'Insert'})
+    vi.mocked(locationService.listLocations).mockResolvedValue({locations: [...data, loc('4')]})
+    const editor = w.findComponent({name: 'LocationEditDialog'})
+    await editor.findAll('input')[0]!.setValue('C4')
+    await editor.findAll('input')[1]!.setValue(' Name 4 ')
+    await editor.find('form').trigger('submit')
+    await flushPromises()
+    expect(locationService.createLocation).toHaveBeenCalledWith({code: 'C4', name: 'Name 4'})
+    expect(w.findAll('tbody tr')).toHaveLength(4)
+    expect(w.findAll('tbody tr')[3]!.classes()).toContain('selected')
+    expect(document.activeElement).toBe(w.find('.table-wrap').element)
+    w.unmount()
+  })
+
+  it('shows violations from the API at the fields of the editor and keeps it open', async () => {
+    vi.mocked(locationService.createLocation).mockResolvedValue({
+      location: undefined,
+      violations: [
+        {field: 'code', key: 'error.location_code_duplicate', params: {code: 'C1'}, message: 'raw'},
+        {field: 'name', key: 'error.location_name_required', params: {}, message: 'raw'},
+      ],
+    })
+    const w = await mountDialog()
+    await root(w).trigger('keydown', {key: 'Insert'})
+    const editor = w.findComponent({name: 'LocationEditDialog'})
+    await editor.find('form').trigger('submit')
+    await flushPromises()
+    expect(editor.findAll('.error').map((e) => e.text())).toEqual(['A location with the code C1 already exists.', 'The location name is required.'])
+    expect(w.findComponent({name: 'LocationEditDialog'}).exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('removes the forbidden separator from the code input', async () => {
+    const w = await mountDialog()
+    await root(w).trigger('keydown', {key: 'Insert'})
+    const input = w.findComponent({name: 'LocationEditDialog'}).findAll('input')[0]!
+    await input.setValue('a~b')
+    expect((input.element as HTMLInputElement).value).toBe('ab')
+    w.unmount()
+  })
+
+  describe('deleting', () => {
+    it('asks for confirmation, deletes, reloads and selects the neighbour', async () => {
+      vi.mocked(locationService.deleteLocation).mockResolvedValue({violations: []})
+      const w = await mountDialog()
+      await w.findAll('tbody tr')[2]!.trigger('click')
+      await root(w).trigger('keydown', {key: 'Delete'})
+      await flushPromises()
+      expect(useDialogs().confirm.value?.text).toContain('C3 Name 3')
+      vi.mocked(locationService.listLocations).mockResolvedValue({locations: data.slice(0, 2)})
+      await answer(true)
+      expect(locationService.deleteLocation).toHaveBeenCalledWith({id: '3'})
+      expect(w.findAll('tbody tr')).toHaveLength(2)
+      expect(w.findAll('tbody tr')[1]!.classes()).toContain('selected')
+      w.unmount()
+    })
+
+    it('does nothing when cancelled', async () => {
+      const w = await mountDialog()
+      await w.findAll('footer button')[2]!.trigger('click')
+      await answer(false)
+      expect(locationService.deleteLocation).not.toHaveBeenCalled()
+      w.unmount()
+    })
+
+    it('shows violations from the API in a message dialog', async () => {
+      vi.mocked(locationService.deleteLocation).mockResolvedValue({
+        violations: [{field: 'id', key: 'error.location_has_stocks', params: {id: '1'}, message: 'raw'}],
+      })
+      const w = await mountDialog()
+      await root(w).trigger('keydown', {key: 'Delete'})
+      await answer(true)
+      expect(useDialogs().message.value).toEqual({title: 'Cannot delete the storage location (Warehouse)', text: 'The location holds stock balances.'})
+      w.unmount()
+    })
+
+    it('ignores Delete while typing in an input', async () => {
+      const w = await mountDialog()
+      const input = document.createElement('input')
+      root(w).element.appendChild(input)
+      await root(w).find('input').trigger('keydown', {key: 'Delete'})
+      await flushPromises()
+      expect(useDialogs().confirm.value).toBeNull()
+      w.unmount()
+    })
+  })
+})

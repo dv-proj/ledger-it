@@ -1,6 +1,7 @@
 import {computed, ref} from 'vue'
 import type {Counterparty} from '@/api/gen/ledger'
 import {counterpartyService} from '@/api/rpc'
+import type {PickerOption} from '@/components/PickerSelect.vue'
 import {parentCandidates, UNKNOWN_PARENT_ID, isTopId} from '@/accounts/accountForm'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
@@ -33,7 +34,10 @@ export function useCounterpartyForm(init: CounterpartyFormInit, items: () => rea
   const candidates = computed(() => parentCandidates(items(), edited?.id))
   const topLabel = computed(() => tr('counterparties.parent.top'))
   const codeOf = (c: Counterparty): string => counterpartyCode(c.full_code, shell.codeSeparator.value)
-  const parentOptions = computed(() => [{value: topLabel.value}, ...candidates.value.map((c) => ({value: codeOf(c), label: c.name}))])
+  const parentOptions = computed<PickerOption[]>(() => [
+    {value: topLabel.value, label: topLabel.value},
+    ...candidates.value.map((c) => ({value: codeOf(c), label: codeOf(c), detail: c.name})),
+  ])
 
   const initialParentId = edited ? edited.parent_id : (init.parentId ?? '0')
   const initialParent = items().find((c) => c.id === initialParentId)
@@ -50,6 +54,12 @@ export function useCounterpartyForm(init: CounterpartyFormInit, items: () => rea
     return found ? found.id : UNKNOWN_PARENT_ID
   })
   const parentNode = computed(() => items().find((c) => c.id === parentId.value))
+
+  // Родитель, выбранный в окне справочника (список items уже перечитан)
+  function selectParent(id: string): void {
+    const found = items().find((c) => c.id === id)
+    if (found) parent.value = codeOf(found)
+  }
 
   // Полный код только для чтения: код родителя и сегмент (окончательный полный код назначает backend)
   const fullCode = computed(() => {
@@ -82,5 +92,5 @@ export function useCounterpartyForm(init: CounterpartyFormInit, items: () => rea
     }
   }
 
-  return {parent, code, name, fullCode, parentOptions, busy, errors, generalError, tr, clear, submit}
+  return {parent, code, name, fullCode, parentOptions, busy, errors, generalError, tr, clear, selectParent, submit}
 }

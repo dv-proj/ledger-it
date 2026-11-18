@@ -43,7 +43,7 @@ describe('CounterpartiesDialog', () => {
 
   it('renders the tree with indentation, the toggle and the name column', async () => {
     const w = await mountDialog()
-    expect(w.find('header').text()).toBe('Counterparties')
+    expect(w.find('.dialog-title-text').text()).toBe('Counterparties')
     expect(w.findAll('th').map((h) => h.text())).toEqual(['Code', 'Name'])
     const rows = w.findAll('tbody tr')
     expect(rows.map((r) => r.findAll('td').map((c) => c.text()))).toEqual([['▾1', 'Name 1'], ['2', 'Name 2'], ['3', 'Name 3'], ['4', 'Name 4']])
@@ -84,7 +84,7 @@ describe('CounterpartiesDialog', () => {
     await w.findAll('tbody tr')[1]!.trigger('click')
     await root(w).trigger('keydown', {key: 'Insert'})
     expect(document.body.textContent).toContain('New counterparty')
-    expect((document.body.querySelectorAll('input')[0] as HTMLInputElement).value).toBe('1')
+    expect((document.body.querySelector('.counterparty-form .picker-label') as HTMLElement).textContent).toBe('1')
     w.unmount()
 
     const w2 = await mountDialog()

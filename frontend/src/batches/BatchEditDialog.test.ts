@@ -1,21 +1,24 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
+import {defineComponent, h} from 'vue'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {useEnums} from '@/enums/store'
 import type {Account, Batch, Counterparty, Violation} from '@/api/gen/ledger'
-import {accountService, batchService, databaseService} from '@/api/rpc'
+import {accountService, batchService, databaseService, itemService, locationService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import BatchEditDialog from './BatchEditDialog.vue'
 import {acc} from '@/accounts/testData'
-import {accounts, batch, counterparties, line, settings, uzs} from './testData'
-import {optionsOf} from '@/components/comboTest'
+import {accounts, batch, counterparties, itemList, line, locationList, settings, uzs} from './testData'
+import {choose, openPicker, pickerLabel, pickerOptions, popupEl, pressBrowse} from '@/components/pickerTest'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   accountService: {listKinds: vi.fn()},
   databaseService: {getSettings: vi.fn()},
   batchService: {listOperations: vi.fn(), saveBatch: vi.fn(), postBatch: vi.fn(), unpostBatch: vi.fn()},
+  itemService: {listItems: vi.fn()},
+  locationService: {listLocations: vi.fn()},
 }))
 
 const mounted: VueWrapper[] = []
@@ -28,19 +31,25 @@ const mountDialog = async (b?: Batch, list: Account[] = accounts, cps: Counterpa
 const rows = (w: VueWrapper) => w.findAll('tbody tr.line')
 const buttons = (w: VueWrapper) => w.findAll('footer .btn').map((b) => b.text())
 const v = (field: string, key: string, params: Record<string, string> = {}): Violation => ({field, key, params, message: key})
+// Отправляемая строка без места хранения, номенклатуры и количества
+const stockless = (accountId: string, amount: string, counterpartyId: string) => ({account_id: accountId, amount, counterparty_id: counterpartyId, location_id: '0', item_id: '0', qty: '0'})
+
+// Ячейка счета строки и выбор счета по полному коду ('' - очистить)
+const acctCell = (w: VueWrapper, i: number) => rows(w)[i]!.find('[data-test=account]')
+const setAcct = (w: VueWrapper, i: number, code: string) => choose(acctCell(w, i), code)
 
 // Заполняет строку: счет (полный код), затем сумма в Дт или Кт
 async function fill(w: VueWrapper, index: number, code: string, side: 'debit' | 'credit', amount: string) {
-  await rows(w)[index]!.find('input[role=combobox]').setValue(code)
+  await setAcct(w, index, code)
   await rows(w)[index]!.findAll('input.amount')[side === 'debit' ? 0 : 1]!.setValue(amount)
 }
 
 describe('BatchEditDialog', () => {
   it('has resizable columns with a fixed delete column', async () => {
     const w = await mountDialog()
-    expect(w.findAll('thead th.resizable')).toHaveLength(6)
-    expect(w.findAll('thead .col-resizer')).toHaveLength(6)
-    expect(w.findAll('colgroup col')).toHaveLength(7)
+    expect(w.findAll('thead th.resizable')).toHaveLength(10)
+    expect(w.findAll('thead .col-resizer')).toHaveLength(10)
+    expect(w.findAll('colgroup col')).toHaveLength(11)
     expect(w.find('thead th.del').find('.col-resizer').exists()).toBe(false)
   })
 
@@ -50,6 +59,8 @@ describe('BatchEditDialog', () => {
     vi.resetAllMocks()
     vi.mocked(accountService.listKinds).mockResolvedValue({kinds: [{id: 'assets', name: 'Assets', invert_sign: false}, {id: 'equity', name: 'Equity', invert_sign: true}, {id: 'income', name: 'Revenue', invert_sign: true}]})
     vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'other', label: 'Other'}, {id: 'general', label: 'General operation'}]})
+    vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
+    vi.mocked(itemService.listItems).mockResolvedValue({items: itemList})
     await useEnums().load()
     setLanguage('en_US')
     useDialogs().closeMessage()
@@ -75,9 +86,9 @@ describe('BatchEditDialog', () => {
     expect(rows(w)[1]!.findAll('td')[1]!.text()).toBe('')
     await fill(w, 1, '20', 'credit', '5')
     expect(rows(w)).toHaveLength(3)
-    await rows(w)[2]!.find('input[role=combobox]').setValue('2')
+    await setAcct(w, 2, '20')
     expect(rows(w)).toHaveLength(4)
-    await rows(w)[2]!.find('input[role=combobox]').setValue('')
+    await setAcct(w, 2, '')
     expect(rows(w)).toHaveLength(3)
   })
 
@@ -89,7 +100,7 @@ describe('BatchEditDialog', () => {
     await rows(w)[0]!.findAll('input.amount')[0]!.setValue('7')
     expect(inputs()).toEqual(['7', ''])
     // валюта без дробной части (UZS): знаки дроби отбрасываются
-    await rows(w)[0]!.find('input[role=combobox]').setValue('10:02')
+    await setAcct(w, 0, '10:02')
     expect(inputs()[0]).not.toContain(',')
     await rows(w)[0]!.findAll('input.amount')[0]!.setValue('7,5')
     expect(inputs()[0]).not.toContain(',')
@@ -132,10 +143,10 @@ describe('BatchEditDialog', () => {
     const w = await mountDialog()
     await fill(w, 0, '10:01', 'debit', '1')
     await fill(w, 1, '20', 'credit', '1')
-    await rows(w)[0]!.find('input[role=combobox]').trigger('focusin')
+    await acctCell(w, 0).trigger('focusin')
     await w.find('.batch-form').trigger('keydown', {key: 'Delete', ctrlKey: true})
     expect(rows(w)).toHaveLength(2)
-    expect((rows(w)[0]!.find('input[role=combobox]').element as HTMLInputElement).value).toBe('20')
+    expect(pickerLabel(acctCell(w, 0))).toBe('20')
     await rows(w)[0]!.find('.row-del').trigger('click')
     expect(rows(w)).toHaveLength(1)
   })
@@ -159,7 +170,7 @@ describe('BatchEditDialog', () => {
     await fill(w, 0, '10:01', 'debit', '1')
     await fill(w, 1, '20', 'credit', '5')
     await fill(w, 2, '20', 'credit', '5')
-    await rows(w)[1]!.find('input[role=combobox]').setValue('')
+    await setAcct(w, 1, '')
     await rows(w)[1]!.findAll('input.amount')[1]!.setValue('')
     await rows(w)[2]!.findAll('input.amount')[1]!.setValue('0')
     expect(rows(w)).toHaveLength(4)
@@ -185,12 +196,12 @@ describe('BatchEditDialog', () => {
 
   it('opens a posted operation read-only; unpost switches the same dialog to edit mode', async () => {
     const w = await mountDialog(batch('7', {posted: true}))
-    expect(w.find('header').text()).toBe('GL entry (posted)')
+    expect(w.find('.dialog-title-text').text()).toBe('GL entry (posted)')
     expect(buttons(w)).toEqual(['Unpost (Shift+F9)', 'Close'])
     expect(rows(w)).toHaveLength(2)
     expect(w.findAll('tbody input')).toHaveLength(0)
     expect(w.findAll('.head input').every((i) => i.attributes('readonly') !== undefined)).toBe(true)
-    expect(rows(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['10:01', 'Cash', 'USD', '', '10,50', '', ''])
+    expect(rows(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['10:01', 'Cash', 'USD', '10,50', '', '', '', '', '', '', ''])
     // F9 и Ctrl+Enter в режиме просмотра ничего не делают
     await w.find('.batch-form').trigger('keydown', {key: 'F9'})
     await w.find('.batch-form').trigger('keydown', {key: 'Enter', ctrlKey: true})
@@ -199,13 +210,13 @@ describe('BatchEditDialog', () => {
     expect(batchService.postBatch).not.toHaveBeenCalled()
 
     vi.mocked(batchService.unpostBatch).mockResolvedValue({
-      batch: batch('7', {lines: [...batch('7').lines, {id: '3', account_id: '3', account_full_code: '10~02', account_name: 'Som', currency: {id: 'UZS', symbol: '', name: 'Som', denom: 1}, amount: '5', counterparty: undefined}]}),
+      batch: batch('7', {lines: [...batch('7').lines, {id: '3', account_id: '3', account_full_code: '10~02', account_name: 'Som', currency: {id: 'UZS', symbol: '', name: 'Som', denom: 1}, amount: '5', counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false}]}),
       violations: [],
     })
     await w.find('.batch-form').trigger('keydown', {key: 'F9', shiftKey: true})
     await flushPromises()
     expect(batchService.unpostBatch).toHaveBeenCalledWith({id: '7'})
-    expect(w.find('header').text()).toBe('GL entry')
+    expect(w.find('.dialog-title-text').text()).toBe('GL entry')
     expect(buttons(w)).toEqual(['Save (Ctrl+Enter)', 'Post (F9)', 'Close'])
     // три проводки (в том числе добавленная при проведении) и пустая строка
     expect(rows(w)).toHaveLength(4)
@@ -220,7 +231,7 @@ describe('BatchEditDialog', () => {
     await w.find('footer .btn').trigger('click')
     await flushPromises()
     expect(w.find('.errors').text()).toBe('The operation is not posted.')
-    expect(w.find('header').text()).toBe('GL entry (posted)')
+    expect(w.find('.dialog-title-text').text()).toBe('GL entry (posted)')
   })
 
   describe('counterparty column', () => {
@@ -231,37 +242,59 @@ describe('BatchEditDialog', () => {
       acc('3', '1', 1, {code: '02', name: 'Som', currency: uzs}),
       acc('4', '0', 0, {code: '20', name: 'Bank'}),
     ]
-    const cpInput = (w: VueWrapper, index: number) => rows(w)[index]!.findAll('input[role=combobox]')[1]!
+    const cpInput = (w: VueWrapper, index: number) => rows(w)[index]!.find('[data-test=counterparty]')
     const open = async (...args: Parameters<typeof mountDialog>) => mountDialog(args[0], args[1] ?? flagged, args[2])
 
-    it('is disabled until an account is chosen and hints "required" or "not used" from the effective flag', async () => {
+    it('is always enabled and hints "required" or "not used" from the effective flag once an account is chosen', async () => {
       const w = await open()
       expect(w.findAll('thead th.resizable').map((h) => h.text())).toContain('Counterparty')
-      expect(cpInput(w, 0).attributes('disabled')).toBeDefined()
-      await rows(w)[0]!.find('input[role=combobox]').setValue('10:01')
       expect(cpInput(w, 0).attributes('disabled')).toBeUndefined()
-      expect(cpInput(w, 0).attributes('placeholder')).toBe('required')
-      await rows(w)[0]!.find('input[role=combobox]').setValue('20')
-      expect(cpInput(w, 0).attributes('placeholder')).toBe('not used')
-      await rows(w)[0]!.find('input[role=combobox]').setValue('')
-      expect(cpInput(w, 0).attributes('disabled')).toBeDefined()
+      await setAcct(w, 0, '10:01')
+      expect(cpInput(w, 0).attributes('disabled')).toBeUndefined()
+      expect(pickerLabel(cpInput(w, 0))).toBe('required')
+      await setAcct(w, 0, '20')
+      expect(cpInput(w, 0).attributes('disabled')).toBeUndefined()
+      expect(pickerLabel(cpInput(w, 0))).toBe('not used')
+      await setAcct(w, 0, '')
+      expect(cpInput(w, 0).attributes('disabled')).toBeUndefined()
+      // выбор доступен и без счета
+      await choose(cpInput(w, 0), 'B')
+      expect(pickerLabel(cpInput(w, 0))).toBe('B')
     })
 
-    it('offers the tree by full code and name and sends the chosen id (unknown text as an unknown id)', async () => {
+    it('offers the tree by full code and name and sends the chosen id (0 when not chosen)', async () => {
       const w = await open()
       await fill(w, 0, '10:01', 'debit', '5')
       await fill(w, 1, '20', 'credit', '5')
-      await cpInput(w, 0).setValue('a')
-      await rows(w)[0]!.findAll('.combo')[1]!.find('button.arrow').trigger('click')
-      expect(optionsOf(rows(w)[0]!.findAll('.combo')[1]!)).toEqual(['AAlpha', 'A:1Alpha one', 'BBeta'])
-      await cpInput(w, 0).setValue('a:1')
-      await cpInput(w, 1).setValue('nope')
+      await openPicker(cpInput(w, 0))
+      expect(pickerOptions()).toEqual(['— not set —', 'AAlpha', 'A:1Alpha one', 'BBeta'])
+      await cpInput(w, 0).trigger('keydown', {key: 'Escape'})
+      await choose(cpInput(w, 0), 'A:1')
       vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
       await w.find('footer .btn').trigger('click')
       await flushPromises()
       expect(vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines).toEqual([
-        {account_id: '2', amount: '500', counterparty_id: '2'}, {account_id: '4', amount: '-500', counterparty_id: '-1'},
+        {...stockless('2', '500', '2')}, {...stockless('4', '-500', '0')},
       ])
+    })
+
+    it('"..." opens the counterparty window in pick mode, reloads the list and fills the cell with the picked one', async () => {
+      const dialogs = useDialogs()
+      const reloadCounterparties = vi.fn().mockResolvedValue(undefined)
+      const w = await open()
+      await w.setProps({reloadCounterparties})
+      await fill(w, 0, '10:01', 'debit', '5')
+      await pressBrowse(cpInput(w, 0))
+      expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['counterparties'])
+      dialogs.finishPick(dialogs.pickers.value[0]!.key, '3')
+      await flushPromises()
+      expect(reloadCounterparties).toHaveBeenCalledTimes(1)
+      expect(pickerLabel(cpInput(w, 0))).toBe('B')
+      await pressBrowse(cpInput(w, 0))
+      dialogs.finishPick(dialogs.pickers.value[0]!.key, null)
+      await flushPromises()
+      expect(pickerLabel(cpInput(w, 0))).toBe('B')
+      w.unmount()
     })
 
     it('shows the violations from the API at the counterparty cell and clears them on edit', async () => {
@@ -272,18 +305,18 @@ describe('BatchEditDialog', () => {
       await w.find('.batch-form').trigger('keydown', {key: 'F9'})
       await flushPromises()
       expect(rows(w)[0]!.find('.cell-error').text()).toBe('Choose a counterparty: the account requires one.')
-      await cpInput(w, 0).setValue('b')
+      await choose(cpInput(w, 0), 'B')
       expect(rows(w)[0]!.findAll('.cell-error')).toHaveLength(0)
     })
 
     it('loads the counterparty of saved lines and shows it read-only in a posted operation', async () => {
       const lines = [{...line('1', '2', '10~01', '1050'), counterparty: {id: '2', full_code: 'A:1', name: 'Alpha one'}}, line('2', '4', '20', '-1050')]
       const w = await open(batch('7', {posted: true, lines}))
-      expect(rows(w)[0]!.findAll('td')[3]!.text()).toBe('A:1')
-      expect(rows(w)[1]!.findAll('td')[3]!.text()).toBe('')
+      expect(rows(w)[0]!.findAll('td')[5]!.text()).toBe('A:1')
+      expect(rows(w)[1]!.findAll('td')[5]!.text()).toBe('')
       w.unmount()
       const e = await open(batch('7', {lines}))
-      expect((cpInput(e, 0).element as HTMLInputElement).value).toBe('A:1')
+      expect(pickerLabel(cpInput(e, 0))).toBe('A:1')
     })
 
     describe('default counterparty', () => {
@@ -295,37 +328,36 @@ describe('BatchEditDialog', () => {
         acc('4', '0', 0, {code: '20', name: 'Bank', counterparty_required_effective: true}),
         acc('5', '0', 0, {code: '30', name: 'Not used', default_counterparty_effective: ref('1', 'A')}),
       ]
-      const acct = (w: VueWrapper, i: number) => rows(w)[i]!.find('input[role=combobox]')
-      const cpValue = (w: VueWrapper, i: number) => (cpInput(w, i).element as HTMLInputElement).value
+            // пусто, пока контрагент не выбран (вместо значения показана подсказка)
+      const cpValue = (w: VueWrapper, i: number) => (cpInput(w, i).find('.picker-text.placeholder').exists() ? '' : pickerLabel(cpInput(w, i)))
 
       it('fills an empty cell when the account is chosen, only if the account requires a counterparty', async () => {
         const w = await open(undefined, withDefaults)
-        await acct(w, 0).setValue('10:01')
+        await setAcct(w, 0, '10:01')
         expect(cpValue(w, 0)).toBe('A')
-        await acct(w, 1).setValue('30')
+        await setAcct(w, 1, '30')
         expect(cpValue(w, 1)).toBe('')
       })
 
       it('replaces only an auto-filled value when the account changes', async () => {
         const w = await open(undefined, withDefaults)
-        await acct(w, 0).setValue('10:01')
-        await acct(w, 0).setValue('10:02')
+        await setAcct(w, 0, '10:01')
+        await setAcct(w, 0, '10:02')
         expect(cpValue(w, 0)).toBe('B')
-        await acct(w, 0).setValue('20')
+        await setAcct(w, 0, '20')
         expect(cpValue(w, 0)).toBe('')
       })
 
       it('keeps a value the user entered or edited', async () => {
         const w = await open(undefined, withDefaults)
-        await cpInput(w, 0).setValue('')
-        await acct(w, 0).setValue('10:01')
-        await cpInput(w, 0).setValue('A:1')
-        await acct(w, 0).setValue('10:02')
+        await setAcct(w, 0, '10:01')
+        await choose(cpInput(w, 0), 'A:1')
+        await setAcct(w, 0, '10:02')
         expect(cpValue(w, 0)).toBe('A:1')
-        await acct(w, 1).setValue('10:01')
-        await cpInput(w, 1).setValue('')
+        await setAcct(w, 1, '10:01')
+        await choose(cpInput(w, 1), '')
         expect(cpValue(w, 1)).toBe('')
-        await acct(w, 1).setValue('10:02')
+        await setAcct(w, 1, '10:02')
         expect(cpValue(w, 1)).toBe('B')
       })
 
@@ -333,17 +365,179 @@ describe('BatchEditDialog', () => {
         const w = await open(undefined, withDefaults)
         await fill(w, 0, '10:01', 'debit', '5')
         await fill(w, 1, '20', 'credit', '5')
-        await cpInput(w, 1).setValue('B')
+        await choose(cpInput(w, 1), 'B')
         vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
         await w.find('footer .btn').trigger('click')
         await flushPromises()
         expect(vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines).toEqual([
-          {account_id: '2', amount: '500', counterparty_id: '1'}, {account_id: '4', amount: '-500', counterparty_id: '3'},
+          {...stockless('2', '500', '1')}, {...stockless('4', '-500', '3')},
         ])
       })
 
     })
 
+  })
+
+  describe('stock columns', () => {
+    const cell = (w: VueWrapper, index: number, name: 'location' | 'item' | 'qty') => rows(w)[index]!.find(`[data-test=${name}]`)
+    const unitText = (w: VueWrapper, index: number) => rows(w)[index]!.findAll('td')[9]!.text()
+    const saveAndGetLines = async (w: VueWrapper) => {
+      vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
+      await w.find('footer .btn').trigger('click')
+      await flushPromises()
+      return vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines
+    }
+
+    it('orders the columns: the account columns, then counterparty, warehouse, item, qty and unit', async () => {
+      const w = await mountDialog()
+      expect(w.findAll('thead th').map((h) => h.text())).toEqual(
+        ['Account', 'Account name', 'Currency', 'Debit (income)', 'Credit (expense)', 'Counterparty', 'Warehouse', 'Item/service', 'Qty', 'Unit', ''],
+      )
+      expect(rows(w)[0]!.findAll('td')).toHaveLength(11)
+    })
+
+    it('loads the items and locations once and offers them: items as "group / name" sorted by group, then name', async () => {
+      const w = await mountDialog()
+      expect(itemService.listItems).toHaveBeenCalledTimes(1)
+      expect(itemService.listItems).toHaveBeenCalledWith({item_group_id: '0', include_subgroups: true, search: ''})
+      expect(locationService.listLocations).toHaveBeenCalledTimes(1)
+      await openPicker(cell(w, 0, 'item'))
+      expect(pickerOptions()).toEqual(['— not set —', 'FOOD:DAIRY / Cheese', 'FOOD:DAIRY / MilkM-1', 'OFFICE / Pen', 'OFFICE / Rope'])
+      await cell(w, 0, 'item').trigger('keydown', {key: 'Escape'})
+      await openPicker(cell(w, 0, 'location'))
+      expect(pickerOptions()).toEqual(['— not set —', 'W1Main warehouse', 'W2Shop'])
+    })
+
+    it('keeps the quantity disabled until an item is chosen and shows the unit of the item', async () => {
+      const w = await mountDialog()
+      expect(cell(w, 0, 'qty').attributes('disabled')).toBeDefined()
+      expect(unitText(w, 0)).toBe('')
+      await choose(cell(w, 0, 'item'), '5')
+      expect(cell(w, 0, 'qty').attributes('disabled')).toBeUndefined()
+      expect(unitText(w, 0)).toBe('l')
+      expect(pickerLabel(cell(w, 0, 'item'))).toBe('FOOD:DAIRY / Milk')
+      // выбор в строке добавляет пустую строку внизу
+      expect(rows(w)).toHaveLength(2)
+    })
+
+    it('resets and disables the quantity when the item is cleared', async () => {
+      const w = await mountDialog()
+      await choose(cell(w, 0, 'item'), '5')
+      await cell(w, 0, 'qty').setValue('2,5')
+      expect((cell(w, 0, 'qty').element as HTMLInputElement).value).toBe('2,5')
+      await choose(cell(w, 0, 'item'), '')
+      expect((cell(w, 0, 'qty').element as HTMLInputElement).value).toBe('')
+      expect(cell(w, 0, 'qty').attributes('disabled')).toBeDefined()
+      expect(unitText(w, 0)).toBe('')
+    })
+
+    it.each([
+      ['5', 'l', '1,5', '1500'],
+      ['5', 'l', '-0,005', '-5'],
+      ['7', 'm', '12,5', '1250'],
+      ['6', 'pcs', '3', '3'],
+    ])('sends the quantity of item %s (%s) typed as "%s" as %s minimal units', async (itemId, unit, typed, raw) => {
+      const w = await mountDialog()
+      await fill(w, 0, '10:01', 'debit', '5')
+      await choose(cell(w, 0, 'location'), '1')
+      await choose(cell(w, 0, 'item'), itemId)
+      await cell(w, 0, 'qty').setValue(typed)
+      expect(unitText(w, 0)).toBe(unit)
+      expect(await saveAndGetLines(w)).toEqual([{...stockless('2', '500', '0'), location_id: '1', item_id: itemId, qty: raw}])
+    })
+
+    it('limits the quantity input to the fraction digits of the unit', async () => {
+      const w = await mountDialog()
+      await choose(cell(w, 0, 'item'), '6')
+      await cell(w, 0, 'qty').setValue('3,7')
+      expect((cell(w, 0, 'qty').element as HTMLInputElement).value).toBe('37')
+      await choose(cell(w, 0, 'item'), '5')
+      await cell(w, 0, 'qty').setValue('1,23456')
+      expect((cell(w, 0, 'qty').element as HTMLInputElement).value).toBe('1,234')
+      // смена номенклатуры на единицу с меньшей точностью обрезает введенное
+      await choose(cell(w, 0, 'item'), '7')
+      expect((cell(w, 0, 'qty').element as HTMLInputElement).value).toBe('1,23')
+    })
+
+    it('sends an empty quantity of a chosen item as 0', async () => {
+      const w = await mountDialog()
+      await fill(w, 0, '10:01', 'debit', '5')
+      await choose(cell(w, 0, 'item'), '5')
+      expect(await saveAndGetLines(w)).toEqual([{...stockless('2', '500', '0'), item_id: '5', qty: '0'}])
+    })
+
+    it('shows the saved location, item, quantity and unit in the editor (quantity by the unit denom)', async () => {
+      const milk = {id: '5', sku: 'M-1', name: 'Milk', group_full_code: 'FOOD~DAIRY', type: {id: 'item', label: 'item'}, unit: {id: 'u5', code: 'l', name: 'l', denom: 1000}}
+      const lines = [
+        {...line('1', '2', '10~01', '1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '1500', account_is_trading: false},
+        {...line('2', '4', '20', '-1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '-1500', account_is_trading: false},
+        {...line('3', '4', '20', '0'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '0', account_is_trading: false},
+      ]
+      const w = await mountDialog(batch('7', {lines}))
+      expect([0, 1, 2].map((i) => (cell(w, i, 'qty').element as HTMLInputElement).value)).toEqual(['1,500', '-1,500', ''])
+      expect(pickerLabel(cell(w, 0, 'location'))).toBe('W1')
+      expect(pickerLabel(cell(w, 0, 'item'))).toBe('FOOD:DAIRY / Milk')
+      expect(unitText(w, 0)).toBe('l')
+    })
+
+    it('shows the stock fields as text in a posted operation', async () => {
+      const milk = {id: '5', sku: 'M-1', name: 'Milk', group_full_code: 'FOOD~DAIRY', type: {id: 'item', label: 'item'}, unit: {id: 'u5', code: 'l', name: 'l', denom: 1000}}
+      const lines = [{...line('1', '2', '10~01', '1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '1500', account_is_trading: false}]
+      const w = await mountDialog(batch('7', {posted: true, lines}))
+      expect(w.findAll('tbody input')).toHaveLength(0)
+      expect(rows(w)[0]!.findAll('td').slice(6, 10).map((c) => c.text())).toEqual(['W1 Main warehouse', 'FOOD:DAIRY / Milk', '1,500', 'l'])
+    })
+
+    it('"..." opens the items window in pick mode, reloads the items and fills the cell with the picked one', async () => {
+      const dialogs = useDialogs()
+      const w = await mountDialog()
+      await pressBrowse(cell(w, 0, 'item'))
+      expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['items'])
+      dialogs.finishPick(dialogs.pickers.value[0]!.key, '6')
+      await flushPromises()
+      expect(itemService.listItems).toHaveBeenCalledTimes(2)
+      expect(pickerLabel(cell(w, 0, 'item'))).toBe('OFFICE / Pen')
+      await pressBrowse(cell(w, 0, 'location'))
+      expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['locations'])
+      dialogs.finishPick(dialogs.pickers.value[0]!.key, '2')
+      await flushPromises()
+      expect(pickerLabel(cell(w, 0, 'location'))).toBe('W2')
+    })
+
+    it('shows the violations of the new fields at their cells and clears them on edit', async () => {
+      const w = await mountDialog()
+      await fill(w, 0, '10:01', 'debit', '5')
+      await choose(cell(w, 0, 'item'), '5')
+      vi.mocked(batchService.saveBatch).mockResolvedValue({
+        batch: undefined,
+        violations: [
+          v('lines[0].item_id', 'error.line_item_unknown', {id: '5'}), v('lines[0].location_id', 'error.line_stock_incomplete'),
+          v('lines[0].qty', 'error.line_qty_sign'),
+        ],
+      })
+      await w.find('footer .btn').trigger('click')
+      await flushPromises()
+      const texts = rows(w)[0]!.findAll('.cell-error').map((e) => e.text())
+      expect(texts).toEqual([
+        'Choose both an item and a location: stock is tracked per location.', 'Unknown item: 5.', 'The quantity and the amount must have the same sign.',
+      ])
+      expect(w.find('.errors').exists()).toBe(false)
+      await choose(cell(w, 0, 'location'), '1')
+      await cell(w, 0, 'qty').setValue('1')
+      expect(rows(w)[0]!.findAll('.cell-error').map((e) => e.text())).toEqual(['Unknown item: 5.'])
+    })
+
+    it('shows the stock violations of posting in the general list', async () => {
+      const w = await mountDialog()
+      await fill(w, 0, '10:01', 'debit', '5')
+      vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
+      vi.mocked(batchService.postBatch).mockResolvedValue({
+        batch: undefined, violations: [v('lines', 'error.stock_insufficient', {item: 'Milk', location: 'W1', currency: 'USD'})],
+      })
+      await w.find('.batch-form').trigger('keydown', {key: 'F9'})
+      await flushPromises()
+      expect(w.find('.errors').text()).toBe('Not enough stock of Milk in W1 (USD): the balance cannot become negative.')
+    })
   })
 
   describe('trading and virtual accounts', () => {
@@ -352,14 +546,96 @@ describe('BatchEditDialog', () => {
 
     it('offers trading accounts but not virtual ones in the picker, and shows trading lines of a saved operation in the grid', async () => {
       const w = await mountDialog(undefined, extra)
-      const combo = rows(w)[0]!.findAll('.combo')[0]!
-      await combo.find('button.arrow').trigger('click')
-      const texts = optionsOf(combo)
+      await openPicker(acctCell(w, 0))
+      const texts = pickerOptions()
       expect(texts.some((t) => t.includes('Trading UZS'))).toBe(true)
-      expect(texts.some((t) => t.includes('Virtual'))).toBe(false)
+      // виртуальный счет виден, но выбрать его нельзя
+      const virtual = document.body.querySelector<HTMLElement>('.picker-popup li[data-value=VR]')
+      expect(virtual?.getAttribute('aria-disabled')).toBe('true')
+      virtual?.click()
+      await flushPromises()
+      expect(acctCell(w, 0).find('.picker-text.placeholder').exists()).toBe(true)
       const saved = batch('5', {lines: [line('1', '2', '10~01', '5'), line('2', '9', 'TR', '-5', uzs)]})
       const w2 = await mountDialog(saved, extra)
       expect(rows(w2)).toHaveLength(3)
+    })
+  })
+
+  describe('account cell', () => {
+    // Заглушка редактора счета: кнопки "created" и "cancel" заменяют заполнение формы
+    const Stub = defineComponent({
+      props: {accounts: {type: Array, default: () => []}},
+      emits: ['close', 'saved'],
+      setup: (_, {emit}) => () => h('div', {class: 'account-editor-stub'}, [
+        h('button', {class: 'stub-save', onClick: () => emit('saved', '9')}),
+        h('button', {class: 'stub-cancel', onClick: () => emit('close')}),
+      ]),
+    })
+    const created = acc('9', '0', 0, {code: '90', name: 'Som cash', currency: uzs})
+    const mountWith = async (reloadAccounts?: () => Promise<void>) => {
+      const w = mount(BatchEditDialog, {props: {accounts, counterparties, reloadAccounts}, global: {stubs: {AccountEditDialog: Stub}}, attachTo: document.body})
+      mounted.push(w)
+      await flushPromises()
+      return w
+    }
+
+    it('picks an account by filtering by code or name and applies its currency', async () => {
+      const w = await mountDialog(undefined, [...accounts, created])
+      await openPicker(acctCell(w, 0))
+      const filter = document.body.querySelector<HTMLInputElement>('.picker-filter')!
+      expect(document.activeElement).toBe(filter)
+      filter.value = 'SOM C'
+      filter.dispatchEvent(new Event('input'))
+      await flushPromises()
+      expect(pickerOptions()).toHaveLength(1)
+      filter.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))
+      await flushPromises()
+      expect(pickerLabel(acctCell(w, 0))).toBe('90')
+      expect(rows(w)[0]!.findAll('td')[2]!.text()).toBe('UZS')
+      expect(rows(w)).toHaveLength(2)
+    })
+
+    it('has only the "+" button in the popup (no catalog window)', async () => {
+      const w = await mountWith()
+      await openPicker(acctCell(w, 0))
+      expect(popupEl()!.querySelector('.picker-add')).not.toBeNull()
+      expect(popupEl()!.querySelector('[data-test=picker-browse]')).toBeNull()
+    })
+
+    it('"+" opens the account editor, reloads the list and selects the created account in that line', async () => {
+      const w = await mountWith()
+      const reload = vi.fn(async () => w.setProps({accounts: [...accounts, created]}))
+      await w.setProps({reloadAccounts: reload})
+      await openPicker(acctCell(w, 0))
+      document.body.querySelector<HTMLButtonElement>('.picker-add')!.click()
+      await flushPromises()
+      expect(w.find('.account-editor-stub').exists()).toBe(true)
+      expect(document.activeElement).toBe(acctCell(w, 0).element)
+      await w.find('.stub-save').trigger('click')
+      await flushPromises()
+      expect(reload).toHaveBeenCalledTimes(1)
+      expect(w.find('.account-editor-stub').exists()).toBe(false)
+      expect(pickerLabel(acctCell(w, 0))).toBe('90')
+      expect(rows(w)[0]!.findAll('td')[2]!.text()).toBe('UZS')
+    })
+
+    it('cancelling the account editor leaves the line unchanged', async () => {
+      const reload = vi.fn()
+      const w = await mountWith(reload)
+      await choose(acctCell(w, 0), '10:01')
+      await openPicker(acctCell(w, 0))
+      document.body.querySelector<HTMLButtonElement>('.picker-add')!.click()
+      await flushPromises()
+      await w.find('.stub-cancel').trigger('click')
+      await flushPromises()
+      expect(w.find('.account-editor-stub').exists()).toBe(false)
+      expect(reload).not.toHaveBeenCalled()
+      expect(pickerLabel(acctCell(w, 0))).toBe('10:01')
+    })
+
+    it('shows the account as text only in a posted operation', async () => {
+      const w = await mountDialog(batch('7', {posted: true, lines: [line('1', '2', '10~01', '5')]}))
+      expect(w.find('[data-test=account]').exists()).toBe(false)
     })
   })
 })

@@ -6,7 +6,8 @@ import {useViolations} from '@/dialogs/violations'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {useEnums} from '@/enums/store'
 import {useShell} from '@/shell/store'
-import {counterpartyCode, counterpartyOptions as toCounterpartyOptions, counterpartySuggestions, findCounterparty} from '@/counterparties/options'
+import type {PickerOption} from '@/components/PickerSelect.vue'
+import {counterpartyChoices, counterpartyCode, counterpartyOptions as toCounterpartyOptions, findCounterparty} from '@/counterparties/options'
 import type {TreeNode} from './tree'
 
 export type AccountFieldName = 'parent' | 'code' | 'name' | 'currency' | 'kind' | 'counterparty' | 'defaultCounterparty'
@@ -87,9 +88,12 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
     }
     return codes
   })
-  const parentOptions = computed(() => [
-    {value: topLabel.value},
-    ...candidates.value.map((a) => ({value: codeById.value.get(a.id) ?? a.code, label: a.name})),
+  const parentOptions = computed<PickerOption[]>(() => [
+    {value: topLabel.value, label: topLabel.value},
+    ...candidates.value.map((a) => {
+      const code = codeById.value.get(a.id) ?? a.code
+      return {value: code, label: code, detail: a.name}
+    }),
   ])
 
   const initialParentId = edited ? edited.parent_id : (init.parentId ?? '0')
@@ -142,8 +146,8 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   const counterpartyField = editable(counterpartyValue, 'counterparty')
 
   const defaultCounterpartyField = editable(defaultCounterpartyValue, 'defaultCounterparty')
-  const counterpartyChoices = computed(() => toCounterpartyOptions(counterparties.value, shell.codeSeparator.value))
-  const defaultCounterpartySuggestions = computed(() => counterpartySuggestions(counterpartyChoices.value, defaultCounterpartyValue.value))
+  const counterpartyOpts = computed(() => toCounterpartyOptions(counterparties.value, shell.codeSeparator.value))
+  const defaultCounterpartyChoices = computed(() => counterpartyChoices(counterpartyOpts.value))
   // Что даст пустое значение: действующий контрагент родителя (по данным API); у счета верхнего уровня - «нет»
   const defaultCounterpartyHint = computed(() => {
     if (defaultCounterpartyValue.value.trim() !== '') return undefined
@@ -156,10 +160,10 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   // id контрагента по умолчанию: '0' - не задан; неизвестный текст - UNKNOWN_COUNTERPARTY_ID
   const defaultCounterpartyId = computed(() => {
     const text = defaultCounterpartyValue.value.trim()
-    return text === '' ? '0' : (findCounterparty(counterpartyChoices.value, text)?.id ?? UNKNOWN_COUNTERPARTY_ID)
+    return text === '' ? '0' : (findCounterparty(counterpartyOpts.value, text)?.id ?? UNKNOWN_COUNTERPARTY_ID)
   })
 
-  const currencyOptions = computed(() => currencies.value.map((c) => ({value: c.id, label: c.name})))
+  const currencyOptions = computed<PickerOption[]>(() => currencies.value.map((c) => ({value: c.id, label: c.id, detail: c.name})))
 
   async function loadCurrencies(): Promise<void> {
     try {
@@ -175,6 +179,12 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
     } catch (err) {
       dialogs.showError(err)
     }
+  }
+
+  // Контрагент, выбранный в окне справочника (список уже перечитан), становится контрагентом по умолчанию
+  function selectCounterparty(id: string): void {
+    const found = counterparties.value.find((c) => c.id === id)
+    if (found) defaultCounterpartyField.value = counterpartyCode(found.full_code, shell.codeSeparator.value)
   }
 
   // id сохраненного счета или undefined (нарушения показаны у полей либо показана ошибка)
@@ -205,7 +215,7 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   }
 
   return {
-    parent: parentField, code, name, currency, kindField, counterpartyField, counterpartyOptions, defaultCounterpartyField, defaultCounterpartySuggestions, defaultCounterpartyHint, counterpartyYesLocked, kind, kindName, kinds, parentOptions, currencyOptions,
-    currencyLocked, tradingLocked, busy, errors, generalError, tr, clear, loadCurrencies, loadCounterparties, submit,
+    parent: parentField, code, name, currency, kindField, counterpartyField, counterpartyOptions, defaultCounterpartyField, defaultCounterpartyChoices, defaultCounterpartyHint, counterpartyYesLocked, kind, kindName, kinds, parentOptions, currencyOptions,
+    currencyLocked, tradingLocked, busy, errors, generalError, tr, clear, loadCurrencies, loadCounterparties, selectCounterparty, counterparties, submit,
   }
 }

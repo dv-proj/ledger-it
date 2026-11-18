@@ -75,7 +75,7 @@ func TestLedgerSchema(t *testing.T) {
 			t.Errorf("%s must be a STRICT table", table)
 		}
 	}
-	for table, want := range map[string]int64{"ledger_batch": 2, "ledger_trans": 4} {
+	for table, want := range map[string]int64{"ledger_batch": 2, "ledger_trans": 6} {
 		if got := env.queryInt("SELECT count(*) FROM pragma_index_list(?) WHERE origin = 'c'", table); got != want {
 			t.Errorf("%s indexes = %d, want %d", table, got, want)
 		}
@@ -89,8 +89,8 @@ func TestLedgerSchema(t *testing.T) {
 	if got := env.queryInt("SELECT count(*) FROM pragma_table_info('ledger_trans') WHERE name = 'currency_id' AND \"notnull\" = 0"); got != 1 {
 		t.Error("ledger_trans.currency_id must be a nullable column")
 	}
-	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 9 {
-		t.Errorf("triggers = %d, want 9", got)
+	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 12 {
+		t.Errorf("triggers = %d, want 12", got)
 	}
 }
 
@@ -354,6 +354,19 @@ func TestSaveBatchNew(t *testing.T) {
 	}
 	if b.Lines[0].ID >= b.Lines[1].ID {
 		t.Error("lines must be ordered by id")
+	}
+}
+
+// AccountIsTrading истинно только для проводок по торговому счету валюты; черновая строка без счета - ложно.
+func TestBatchLineAccountIsTrading(t *testing.T) {
+	env := batchEnv(t)
+	trading := env.accountID(env.tradingOf("USD"))
+	bank := env.accountID(cChecking)
+	b := env.saveBatch(ledger.BatchInput{Lines: []ledger.BatchLineInput{
+		{AccountID: bank, Amount: 5}, {AccountID: trading, Amount: -5}, {Amount: 1}}})
+	got := []bool{b.Lines[0].AccountIsTrading, b.Lines[1].AccountIsTrading, b.Lines[2].AccountIsTrading}
+	if !reflect.DeepEqual(got, []bool{false, true, false}) {
+		t.Errorf("account_is_trading = %v, want [false true false]", got)
 	}
 }
 

@@ -55,6 +55,15 @@ type BatchLine struct {
 	Amount          Amount
 	// Counterparty - контрагент проводки; нулевой ID - не выбран.
 	Counterparty CounterpartyRef
+	// Location - место хранения проводки; нулевой ID - не выбрано.
+	Location LocationRef
+	// Item - номенклатура проводки; нулевой ID - не выбрана.
+	Item LineItem
+	// Qty - количество номенклатуры в минимальных единицах ее единицы измерения (Item.Unit.Denom) со знаком
+	// суммы: приход положителен, расход отрицателен; 0 - количество не меняется (переоценка).
+	Qty Quantity
+	// AccountIsTrading - счет проводки торговый (вид trading, не виртуальный); false, если счет не выбран.
+	AccountIsTrading bool
 }
 
 // Batch - операция главной книги с проводками в порядке ввода (id).
@@ -98,6 +107,11 @@ type BatchLineInput struct {
 	Amount    Amount
 	// CounterpartyID - контрагент проводки; 0 - не выбран.
 	CounterpartyID CounterpartyID
+	// LocationID и ItemID - место хранения и номенклатура проводки; 0 - не выбраны.
+	LocationID LocationID
+	ItemID     ItemID
+	// Qty - количество в минимальных единицах единицы измерения номенклатуры; 0 - нет количества.
+	Qty Quantity
 }
 
 // BatchInput - значения операции при сохранении. ID = 0 - новая операция. Нулевые DateTime и
@@ -117,11 +131,12 @@ type IndexedLine struct {
 	BatchLineInput
 }
 
-// StoredLines возвращает проводки, которые сохраняются: строки без счета и с нулевой суммой отбрасываются.
+// StoredLines возвращает проводки, которые сохраняются: пустые строки (без счета, суммы, номенклатуры,
+// места хранения и количества) отбрасываются.
 func (in BatchInput) StoredLines() []IndexedLine {
 	res := make([]IndexedLine, 0, len(in.Lines))
 	for i, l := range in.Lines {
-		if l.AccountID == 0 && l.Amount == 0 {
+		if l.AccountID == 0 && l.Amount == 0 && l.ItemID == 0 && l.LocationID == 0 && l.Qty == 0 {
 			continue
 		}
 		res = append(res, IndexedLine{Index: i, BatchLineInput: l})

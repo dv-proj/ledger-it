@@ -40,7 +40,7 @@ describe('CurrencyEditDialog', () => {
 
   it('creates a currency with a restricted uppercase code and emits the saved id', async () => {
     const w = mountDialog()
-    expect(w.find('header').text()).toBe('New currency')
+    expect(w.find('.dialog-title-text').text()).toBe('New currency')
     const f = inputs(w)
     expect(f.id.attributes('maxlength')).toBe('10')
     await f.id.setValue('eu-r')
@@ -86,7 +86,7 @@ describe('CurrencyEditDialog', () => {
   it('edits an unused currency by its old id, allowing a new code and denom', async () => {
     const w = mountDialog(row(false))
     const f = inputs(w)
-    expect(w.find('header').text()).toBe('Edit currency')
+    expect(w.find('.dialog-title-text').text()).toBe('Edit currency')
     expect(f.id.attributes('disabled')).toBeUndefined()
     expect(f.denom.attributes('disabled')).toBeUndefined()
     expect((f.id.element as HTMLInputElement).value).toBe('USD')

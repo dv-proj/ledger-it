@@ -1,3 +1,4 @@
+import {pickerLabel} from '@/components/pickerTest'
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {useEnums} from '@/enums/store'
@@ -151,13 +152,13 @@ describe('AccountsTab', () => {
     await selectRow(w, 1)
     await press('Insert')
     expect(w.findComponent({name: 'AccountEditDialog'}).exists()).toBe(true)
-    expect((w.find('form input').element as HTMLInputElement).value).toBe('A')
+    expect(pickerLabel(w.find('form .picker-field'))).toBe('A')
   })
 
   it('Insert without selection opens a top-level account', async () => {
     const w = await mountTab()
     await press('Insert')
-    expect((w.find('form input').element as HTMLInputElement).value).toBe('— top level —')
+    expect(pickerLabel(w.find('form .picker-field'))).toBe('— top level —')
   })
 
   it('F2 edits the selected account; hotkeys are ignored while a dialog is open or typing', async () => {
@@ -190,9 +191,9 @@ describe('AccountsTab', () => {
     await selectRow(w, 0)
     await press('Insert', {ctrlKey: true})
     vi.mocked(accountService.createAccount).mockResolvedValue({account: data[2], violations: []})
-    await w.find('form input:not([disabled])').setValue('x')
     const inputs = w.findAll('form input')
-    await inputs[2]!.setValue('Name')
+    await inputs[0]!.setValue('x')
+    await inputs[1]!.setValue('Name')
     await w.find('form').trigger('submit')
     await flushPromises()
     expect(w.findAll('tbody tr')).toHaveLength(3)

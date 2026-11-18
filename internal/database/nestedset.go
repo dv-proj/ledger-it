@@ -7,10 +7,11 @@ import (
 	"fmt"
 )
 
-// Таблицы-деревья на вложенных множествах: у обеих есть столбцы id, lft, rgt, level, code, full_code.
+// Таблицы-деревья на вложенных множествах: у всех есть столбцы id, lft, rgt, level, code, full_code.
 const (
 	tableAccounts       = "ledger_accounts"
 	tableCounterparties = "counterparty"
+	tableItemGroups     = "item_group"
 )
 
 // treeBounds - положение узла дерева на вложенных множествах.
@@ -157,4 +158,27 @@ func openMoveGap(ctx context.Context, tx *sql.Tx, table string, parent treeBound
 		return 0, fmt.Errorf("open gap in left bounds: %w", err)
 	}
 	return lft, nil
+}
+
+// readSubtreeOf читает узел с границами [lft, rgt] таблицы table и всех его потомков в порядке lft вместе с
+// их полными кодами.
+func readSubtreeOf(ctx context.Context, q rowQueryer, table string, lft, rgt int64) ([]subtreeNode, error) {
+	//nolint:gosec // table - одна из констант этого файла
+	rows, err := q.QueryContext(ctx, `SELECT id, full_code FROM `+table+` WHERE lft >= ? AND rgt <= ? ORDER BY lft`, lft, rgt)
+	if err != nil {
+		return nil, fmt.Errorf("read subtree of %s: %w", table, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var res []subtreeNode
+	for rows.Next() {
+		var n subtreeNode
+		if err = rows.Scan(&n.ID, &n.FullCode); err != nil {
+			return nil, fmt.Errorf("scan subtree of %s: %w", table, err)
+		}
+		res = append(res, n)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("read subtree of %s: %w", table, err)
+	}
+	return res, nil
 }

@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 import type {Counterparty} from '@/api/gen/ledger'
-import {counterpartyCode, counterpartyOptions, counterpartySuggestions, findCounterparty} from './options'
+import {counterpartyCode, counterpartyChoices, counterpartyOptions, findCounterparty} from './options'
 
 const cp = (id: string, fullCode: string, name: string): Counterparty => ({
   id, level: 0, has_children: false, parent_id: '0', code: fullCode, full_code: fullCode, name, has_operations: false,
@@ -20,10 +20,12 @@ describe('counterparty options', () => {
     expect(findCounterparty(options, '')).toBeUndefined()
   })
 
-  it('suggests by a part of the code or the name', () => {
+  it('builds picker options with the full code and the name', () => {
     const options = counterpartyOptions(list, ':')
-    expect(counterpartySuggestions(options, '').map((o) => o.value)).toEqual(['A', 'A:1', 'B:7'])
-    expect(counterpartySuggestions(options, 'beta')).toEqual([{value: 'B:7', label: 'Beta'}])
-    expect(counterpartySuggestions(options, 'one').map((o) => o.value)).toEqual(['A:1'])
+    expect(counterpartyChoices(options)).toEqual([
+      {value: 'A', label: 'A', detail: 'Alpha'},
+      {value: 'A:1', label: 'A:1', detail: 'Alpha one'},
+      {value: 'B:7', label: 'B:7', detail: 'Beta'},
+    ])
   })
 })

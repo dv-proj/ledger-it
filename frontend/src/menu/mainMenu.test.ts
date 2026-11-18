@@ -24,8 +24,9 @@ describe('useMainMenu', () => {
     const menu = useMainMenu()
     expect(shape(menu.value)).toEqual([
       {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, 'db.wal', 'db.params']}, '-', 'app.exit']},
-      {references: ['currencies.open', 'counterparties.open', 'rates.open']},
+      {references: ['currencies.open', 'counterparties.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open']},
       {operations: ['batches.open']},
+      {reports: ['itemStocks.open']},
       'app.about',
     ])
   })
@@ -129,6 +130,46 @@ describe('useMainMenu', () => {
     // повторный вызов не дублирует вкладку
     await item().run?.()
     expect(tabs.tabs.value.filter((x) => x.id === 'batches')).toHaveLength(1)
+    tabs.clear()
+  })
+
+  it('Items, Units and Locations open their windows only with an open database', async () => {
+    const refs = () => (useMainMenu().value[1] as MenuItem).children as MenuItem[]
+    const byId = (id: string) => refs().find((n) => n.id === id) as MenuItem
+    expect(['items.open', 'units.open', 'locations.open'].map((id) => byId(id).label)).toEqual(['Items and services', 'Units', 'Storage locations (Warehouses)'])
+    expect(['items.open', 'units.open', 'locations.open'].map((id) => byId(id).enabled)).toEqual([false, false, false])
+    vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
+    await useShell().openDatabase()
+    const dialogs = useDialogs()
+    await byId('items.open').run?.()
+    await byId('units.open').run?.()
+    await byId('locations.open').run?.()
+    expect([dialogs.itemsOpen.value, dialogs.unitsOpen.value, dialogs.locationsOpen.value]).toEqual([true, true, true])
+    dialogs.closeItems()
+    dialogs.closeUnits()
+    dialogs.closeLocations()
+    expect([dialogs.itemsOpen.value, dialogs.unitsOpen.value, dialogs.locationsOpen.value]).toEqual([false, false, false])
+  })
+
+  it('Reports menu opens the closable item stocks tab only with an open database', async () => {
+    const reports = () => useMainMenu().value[3] as MenuItem
+    const item = () => reports().children?.[0] as MenuItem
+    expect(reports().label).toBe('Reports')
+    expect(item().label).toBe('Item stocks')
+    expect(useCommands()['itemStocks.open'].labelKey).toBe('menu.reports.item_stocks')
+    expect(item().enabled).toBe(false)
+    vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
+    await useShell().openDatabase()
+    expect(item().enabled).toBe(true)
+    const tabs = useTabs()
+    tabs.clear()
+    await item().run?.()
+    expect(tabs.activeId.value).toBe('item-stocks')
+    expect(tabs.active.value?.closable).toBe(true)
+    await item().run?.()
+    expect(tabs.tabs.value.filter((x) => x.id === 'item-stocks')).toHaveLength(1)
     tabs.clear()
   })
 })

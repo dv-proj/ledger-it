@@ -19,11 +19,11 @@ describe('ConfirmDialog', () => {
     w.unmount()
   })
 
-  it('answers false on Cancel, Escape and overlay click', async () => {
+  it('answers false on Cancel, Escape and the title close button', async () => {
     const w = mountDialog()
     await w.findAll('footer button')[1]!.trigger('click')
     await w.find('.overlay').trigger('keydown', {key: 'Escape'})
-    await w.find('.overlay').trigger('mousedown')
+    await w.find('.dialog-x').trigger('click')
     expect(w.emitted('answer')).toEqual([[false], [false], [false]])
     w.unmount()
   })

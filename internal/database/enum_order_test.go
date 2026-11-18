@@ -24,6 +24,7 @@ func TestEnumSortOrderNotNull(t *testing.T) {
 	for _, q := range []string{
 		`INSERT INTO account_kind (id, name, sort_order) VALUES ('x', 'X', NULL)`,
 		`INSERT INTO ledger_operation (id, label, sort_order) VALUES ('x', 'X', NULL)`,
+		`INSERT INTO item_type (id, label, sort_order) VALUES ('x', 'X', NULL)`,
 	} {
 		if err := env.exec(q); err == nil || !strings.Contains(err.Error(), "NOT NULL") {
 			t.Errorf("%s: err = %v, want NOT NULL", q, err)

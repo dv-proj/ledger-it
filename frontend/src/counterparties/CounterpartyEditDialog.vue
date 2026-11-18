@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import {computed, useId} from 'vue'
 import type {Counterparty} from '@/api/gen/ledger'
-import ComboBox from '@/components/ComboBox.vue'
+import {useBrowse} from '@/catalog/browse'
 import FormField from '@/components/FormField.vue'
+import PickerSelect from '@/components/PickerSelect.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {limitCounterpartyCode, useCounterpartyForm} from './counterpartyForm'
 
@@ -12,12 +13,18 @@ const props = defineProps<{
   items: readonly Counterparty[]
   // Родитель нового контрагента
   parentId?: string
+  // Перечитать список контрагентов (после работы с окном справочника контрагентов)
+  reloadItems?: () => Promise<void>
 }>()
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const form = useCounterpartyForm(props, () => props.items)
 const {parent, code, name, fullCode, parentOptions, busy, errors, generalError, tr} = form
 const formId = useId()
+
+// Кнопка "...": окно справочника в режиме выбора; после него список перечитывается, выбранный контрагент подставляется в поле родителя
+const browse = useBrowse()
+const browseParent = (): Promise<void> => browse('counterparties', async () => void (await props.reloadItems?.()), form.selectParent)
 
 const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
 
@@ -41,7 +48,7 @@ async function onSubmit() {
               submit-on-ctrl-enter @close="emit('close')" @submit="onSubmit">
     <form :id="formId" class="counterparty-form" novalidate @submit.prevent="onSubmit">
       <FormField v-slot="f" :label="tr('counterparties.field.parent')" :error="errors.parent">
-        <ComboBox :id="f.id" v-model="parent" :options="parentOptions" :invalid="f.invalid" :described-by="f.describedBy"/>
+        <PickerSelect :id="f.id" v-model="parent" state-key="counterparty" :options="parentOptions" browsable :invalid="f.invalid" :described-by="f.describedBy" data-test="parent" @browse="browseParent"/>
       </FormField>
       <FormField v-slot="f" :label="tr('counterparties.field.code')" :error="errors.code">
         <input :id="f.id" :value="code" type="text" autocomplete="off" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy" @input="onCodeInput">

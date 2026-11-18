@@ -50,6 +50,7 @@ func TestCurrencyRefsAreFoundDynamically(t *testing.T) {
 	}
 	want := map[string][]string{
 		"exchange_rates":  {"from_currency_id", "to_currency_id"},
+		"item_stocks":     {"currency_id"},
 		"ledger_accounts": {"currency_id"},
 		"settings":        {"default_currency_id"},
 	}

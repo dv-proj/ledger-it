@@ -11,11 +11,18 @@ export interface GridLine {
   // суммы в целых единицах валюты счета; заполнено не более одного из полей
   debit: string
   credit: string
+  // id места хранения; '' - не выбрано
+  location: string
+  // id номенклатуры; '' - не выбрана
+  item: string
+  // количество в целых единицах единицы номенклатуры, со знаком (как ввел пользователь); без номенклатуры пусто
+  qty: string
 }
 
-export const emptyLine = (key: number): GridLine => ({key, account: '', counterparty: '', debit: '', credit: ''})
+export const emptyLine = (key: number): GridLine => ({key, account: '', counterparty: '', debit: '', credit: '', location: '', item: '', qty: ''})
 
-export const isEmptyLine = (l: GridLine): boolean => l.account.trim() === '' && l.counterparty.trim() === '' && l.debit.trim() === '' && l.credit.trim() === ''
+export const isEmptyLine = (l: GridLine): boolean =>
+  l.account.trim() === '' && l.counterparty.trim() === '' && l.debit.trim() === '' && l.credit.trim() === '' && l.location === '' && l.item === '' && l.qty.trim() === ''
 
 /**
  * Сумма проводки в минимальных единицах со знаком: дебет положительный, кредит отрицательный.
@@ -49,6 +56,11 @@ export interface ResolvedAccount {
   digits: number
   // id выбранного контрагента; '0' - не выбран
   counterpartyId: string
+  // id места хранения и номенклатуры; '0' - не выбраны
+  locationId: string
+  itemId: string
+  // количество строки в минимальных единицах единицы номенклатуры со знаком; '0' - нет
+  qty: string
 }
 
 // Отправляемые строки: пустые не отправляются; keys[i] - ключ строки таблицы для i-й отправленной
@@ -61,22 +73,30 @@ export function sentLines(lines: readonly GridLine[], resolve: (line: GridLine) 
   const sent: SentLines = {inputs: [], keys: []}
   for (const line of lines) {
     if (isEmptyLine(line)) continue
-    const {accountId, digits, counterpartyId} = resolve(line)
-    sent.inputs.push({account_id: accountId, amount: toSignedMinor(line.debit, line.credit, digits, separator), counterparty_id: counterpartyId})
+    const {accountId, digits, counterpartyId, locationId, itemId, qty} = resolve(line)
+    sent.inputs.push({
+      account_id: accountId, amount: toSignedMinor(line.debit, line.credit, digits, separator), counterparty_id: counterpartyId,
+      location_id: locationId, item_id: itemId, qty,
+    })
     sent.keys.push(line.key)
   }
   return sent
 }
 
 // Нарушения, разнесенные по строкам таблицы (ключ строки) и общие
+export type LinePart = 'account' | 'amount' | 'counterparty' | 'location' | 'item' | 'qty'
+
 export interface MappedViolations {
-  rows: Map<number, {account: Violation[]; amount: Violation[]; counterparty: Violation[]}>
+  rows: Map<number, Record<LinePart, Violation[]>>
   general: Violation[]
 }
 
-const LINE_FIELD = /^lines\[(\d+)]\.(account_id|amount|counterparty_id)$/
+const LINE_FIELD = /^lines\[(\d+)]\.(account_id|amount|counterparty_id|location_id|item_id|qty)$/
+const FIELD_PART: Record<string, LinePart> = {
+  account_id: 'account', amount: 'amount', counterparty_id: 'counterparty', location_id: 'location', item_id: 'item', qty: 'qty',
+}
 
-/** Нарушения "lines[i].account_id" / "lines[i].amount" / "lines[i].counterparty_id" привязываются к строке по номеру в отправленном списке; остальные - общие. */
+/** Нарушения "lines[i].<поле>" (счет, сумма, контрагент, место хранения, номенклатура, количество) привязываются к строке по номеру в отправленном списке; остальные - общие. */
 export function mapViolations(violations: readonly Violation[], keys: readonly number[]): MappedViolations {
   const mapped: MappedViolations = {rows: new Map(), general: []}
   for (const v of violations) {
@@ -86,8 +106,8 @@ export function mapViolations(violations: readonly Violation[], keys: readonly n
       mapped.general.push(v)
       continue
     }
-    const entry = mapped.rows.get(key) ?? {account: [], amount: [], counterparty: []}
-    entry[m[2] === 'account_id' ? 'account' : m[2] === 'amount' ? 'amount' : 'counterparty'].push(v)
+    const entry = mapped.rows.get(key) ?? {account: [], amount: [], counterparty: [], location: [], item: [], qty: []}
+    entry[FIELD_PART[m[2]!]!].push(v)
     mapped.rows.set(key, entry)
   }
   return mapped

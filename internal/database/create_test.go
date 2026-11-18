@@ -196,7 +196,7 @@ func TestCreate(t *testing.T) {
 				}
 			}
 			assertNestedSet(t, env)
-			if got := env.queryInt("PRAGMA user_version"); got != 15 {
+			if got := env.queryInt("PRAGMA user_version"); got != latestSchemaVersion {
 				t.Errorf("user_version = %d", got)
 			}
 			if got := env.queryInt("PRAGMA application_id"); got != ApplicationID {

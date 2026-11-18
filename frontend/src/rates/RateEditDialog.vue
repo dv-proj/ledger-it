@@ -2,22 +2,30 @@
 import {computed, useId} from 'vue'
 import type {Currency, ExchangeRate} from '@/api/gen/ledger'
 import AmountInput from '@/components/AmountInput.vue'
-import ComboBox from '@/components/ComboBox.vue'
+import {useBrowse} from '@/catalog/browse'
 import DateTimeInput from '@/components/DateTimeInput.vue'
 import FormField from '@/components/FormField.vue'
+import PickerSelect from '@/components/PickerSelect.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {useShell} from '@/shell/store'
 import {useRateForm} from './rateForm'
 
 // Редактор курса: создание (rate не задан) или изменение выбранного курса
-const props = defineProps<{ rate?: ExchangeRate; currencies: readonly Currency[] }>()
+// reloadCurrencies - обновить список currencies после работы с окном справочника валют (кнопка "...")
+const props = defineProps<{ rate?: ExchangeRate; currencies: readonly Currency[]; reloadCurrencies?: () => Promise<void> }>()
 const emit = defineEmits<{ close: []; saved: [rate: ExchangeRate] }>()
 
 const shell = useShell()
 const form = useRateForm(props.rate, () => props.currencies)
 const {date, time, fromCurrency, toCurrency, fromAmount, toAmount, fromDigits, toDigits, preview, busy, errors, generalError, tr} = form
 const formId = useId()
-const currencyOptions = computed(() => props.currencies.map((c) => ({value: c.id, label: c.name})))
+const currencyOptions = computed(() => props.currencies.map((c) => ({value: c.id, label: c.id, detail: c.name})))
+
+// Кнопка "...": окно справочника валют в режиме выбора; после него список перечитывается, выбранная валюта подставляется в поле
+const browse = useBrowse()
+const reload = async (): Promise<void> => void (await props.reloadCurrencies?.())
+const browseFrom = (): Promise<void> => browse('currencies', reload, (id) => (fromCurrency.value = id))
+const browseTo = (): Promise<void> => browse('currencies', reload, (id) => (toCurrency.value = id))
 
 const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
 
@@ -36,16 +44,14 @@ async function onSubmit() {
         <DateTimeInput v-model:date="date" v-model:time="time" :id="f.id" :invalid="f.invalid" :described-by="f.describedBy" :aria-label="tr('rates.field.date_time')"/>
       </FormField>
       <FormField v-slot="f" :label="tr('rates.field.from_currency')" :error="errors.fromCurrency">
-        <ComboBox :id="f.id" v-model="fromCurrency" :options="currencyOptions" :maxlength="10" :invalid="f.invalid"
-                  :described-by="f.describedBy"/>
+        <PickerSelect :id="f.id" v-model="fromCurrency" state-key="currency" :options="currencyOptions" browsable :invalid="f.invalid" :described-by="f.describedBy" data-test="from-currency" @browse="browseFrom"/>
       </FormField>
       <FormField v-slot="f" :label="tr('rates.field.from_amount')" :error="errors.fromAmount">
         <AmountInput :id="f.id" v-model="fromAmount" :digits="fromDigits" :separator="shell.decimalSeparator.value"
                      :invalid="f.invalid" :aria-describedby="f.describedBy"/>
       </FormField>
       <FormField v-slot="f" :label="tr('rates.field.to_currency')" :error="errors.toCurrency">
-        <ComboBox :id="f.id" v-model="toCurrency" :options="currencyOptions" :maxlength="10" :invalid="f.invalid"
-                  :described-by="f.describedBy"/>
+        <PickerSelect :id="f.id" v-model="toCurrency" state-key="currency" :options="currencyOptions" browsable :invalid="f.invalid" :described-by="f.describedBy" data-test="to-currency" @browse="browseTo"/>
       </FormField>
       <FormField v-slot="f" :label="tr('rates.field.to_amount')" :error="errors.toAmount">
         <AmountInput :id="f.id" v-model="toAmount" :digits="toDigits" :separator="shell.decimalSeparator.value"

@@ -242,7 +242,7 @@ export function useBatchesList() {
   return {
     filter, batches, accounts, counterparties, options, counterpartyOpts, rows, selectedKey, selectedRow, selected, loading, loaded, violationsView,
     dateFromInvalid, dateToInvalid, accountInvalid, counterpartyInvalid, isCollapsed, toggle,
-    init, reload, refresh, select, onKey, removeSelected,
+    init, reload, refresh, loadAccounts, loadCounterparties, select, onKey, removeSelected,
     post: () => run(true),
     unpost: () => run(false),
     closeViolations: (): void => {

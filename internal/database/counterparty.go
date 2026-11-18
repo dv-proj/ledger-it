@@ -218,7 +218,7 @@ func counterpartyRenames(ctx context.Context, tx *sql.Tx, cur counterpartyNode, 
 	if changedCode {
 		field = ledger.FieldCounterpartyCode
 	}
-	subtree, err := readCounterpartySubtree(ctx, tx, cur)
+	subtree, err := readSubtreeOf(ctx, tx, tableCounterparties, cur.Lft, cur.Rgt)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -235,28 +235,6 @@ func counterpartyRenames(ctx context.Context, tx *sql.Tx, cur counterpartyNode, 
 		}
 	}
 	return subtree, vs, nil
-}
-
-// readCounterpartySubtree читает контрагента cur и всех его потомков в порядке lft с прежними полными кодами.
-func readCounterpartySubtree(ctx context.Context, q rowQueryer, cur counterpartyNode) ([]subtreeNode, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, full_code FROM counterparty WHERE lft >= ? AND rgt <= ? ORDER BY lft`,
-		cur.Lft, cur.Rgt)
-	if err != nil {
-		return nil, fmt.Errorf("read counterparty subtree: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var res []subtreeNode
-	for rows.Next() {
-		var n subtreeNode
-		if err = rows.Scan(&n.ID, &n.FullCode); err != nil {
-			return nil, fmt.Errorf("scan counterparty subtree: %w", err)
-		}
-		res = append(res, n)
-	}
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("read counterparty subtree: %w", err)
-	}
-	return res, nil
 }
 
 // insertCounterparty вставляет контрагента последним потомком in.Parent во вложенные множества (как

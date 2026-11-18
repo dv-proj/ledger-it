@@ -2,7 +2,8 @@ import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {useEnums} from '@/enums/store'
 import {PostedFilter} from '@/api/gen/ledger'
-import {accountService, batchService, counterpartyService, databaseService} from '@/api/rpc'
+import {accountService, batchService, counterpartyService, databaseService, itemService, locationService} from '@/api/rpc'
+import {choose, pickerLabel, pressBrowse} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -16,6 +17,8 @@ vi.mock('@/api/rpc', () => ({
   accountService: {listKinds: vi.fn(), listAccounts: vi.fn()},
   counterpartyService: {listCounterparties: vi.fn()},
   databaseService: {getSettings: vi.fn()},
+  itemService: {listItems: vi.fn()},
+  locationService: {listLocations: vi.fn()},
   batchService: {listBatches: vi.fn(), postBatch: vi.fn(), unpostBatch: vi.fn(), deleteBatch: vi.fn(), listOperations: vi.fn(), saveBatch: vi.fn()},
 }))
 
@@ -53,21 +56,23 @@ describe('BatchesTab', () => {
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts})
     vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(itemService.listItems).mockResolvedValue({items: []})
+    vi.mocked(locationService.listLocations).mockResolvedValue({locations: []})
     vi.mocked(batchService.listBatches).mockResolvedValue({batches: [batch('1'), posted]})
     await useShell().refreshSettings()
   })
 
   it('renders operations with nested lines in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Date and time', 'Account', 'Notes / currency', 'Counterparty', 'Debit', 'Credit', 'Posted'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Date and time', 'Account', 'Notes / currency', 'Debit', 'Credit', 'Posted', 'Counterparty', 'Warehouse', 'Item', 'Qty'])
     const rows = w.findAll('tbody tr')
     expect(rows).toHaveLength(6)
     expect(rows[0]!.classes()).toContain('batch')
     expect(rows[0]!.findAll('td')[0]!.text()).toMatch(/^▾\s*05\.11\.2026 \d{2}:\d{2}$/)
-    expect(rows[0]!.findAll('td').slice(1, 6).map((c) => c.text())).toEqual(['', 'note1', '', '10,50 $', '10,50 $'])
-    expect(rows[1]!.findAll('td').map((c) => c.text())).toEqual(['', '10:01 n2', 'USD', '', '10,50 $', '', ''])
-    expect(rows[2]!.findAll('td').map((c) => c.text())).toEqual(['', '20 n4', 'USD', '', '', '10,50 $', ''])
-    expect(rows[3]!.findAll('td')[6]!.text()).toBe('✓')
+    expect(rows[0]!.findAll('td').slice(1, 5).map((c) => c.text())).toEqual(['', 'note1', '10,50 $', '10,50 $'])
+    expect(rows[1]!.findAll('td').map((c) => c.text())).toEqual(['', '10:01 n2', 'USD', '10,50 $', '', '', '', '', '', ''])
+    expect(rows[2]!.findAll('td').map((c) => c.text())).toEqual(['', '20 n4', 'USD', '', '10,50 $', '', '', '', '', ''])
+    expect(rows[3]!.findAll('td')[5]!.text()).toBe('✓')
     const req = vi.mocked(batchService.listBatches).mock.calls[0]![0]
     expect(req.account_id).toBe('0')
     expect(req.counterparty_id).toBe('0')
@@ -94,24 +99,58 @@ describe('BatchesTab', () => {
     ]})]})
     const w = await mountTab()
     const rows = w.findAll('tbody tr')
-    expect(rows[1]!.findAll('td')[3]!.text()).toBe('A:1 Alpha one')
-    expect(rows[2]!.findAll('td')[3]!.text()).toBe('')
+    expect(rows[1]!.findAll('td')[6]!.text()).toBe('A:1 Alpha one')
+    expect(rows[2]!.findAll('td')[6]!.text()).toBe('')
   })
 
-  it('requests the counterparty filter by its id and rejects an unknown one', async () => {
+  it('shows the warehouse, item and quantity with the unit code at the end of a line row', async () => {
+    const milk = {id: '5', sku: 'M-1', name: 'Milk', group_full_code: 'FOOD~DAIRY', type: {id: 'item', label: 'item'}, unit: {id: 'u5', code: 'l', name: 'l', denom: 1000}}
+    vi.mocked(batchService.listBatches).mockResolvedValue({batches: [batch('1', {lines: [
+      {...line('1', '2', '10~01', '1050'), location: {id: '1', code: 'W1', name: 'Main'}, item: milk, qty: '1500'},
+      line('2', '4', '20', '-1050'),
+    ]})]})
+    const w = await mountTab()
+    const rows = w.findAll('tbody tr')
+    expect(rows[1]!.findAll('td').slice(6).map((c) => c.text())).toEqual(['', 'W1 Main', 'Milk', '1,500 l'])
+    expect(rows[2]!.findAll('td').slice(6).map((c) => c.text())).toEqual(['', '', '', ''])
+  })
+
+  it('scrolls horizontally: the table has a fixed width of its columns inside a scrollable container', async () => {
+    const w = await mountTab()
+    expect(w.findAll('colgroup col')).toHaveLength(10)
+    expect(w.find('table').attributes('style')).toMatch(/width: \d+px/)
+    expect(w.find('.table-wrap').exists()).toBe(true)
+  })
+
+  it('requests the counterparty filter by its id; the empty option resets it', async () => {
     const w = await mountTab()
     vi.mocked(batchService.listBatches).mockClear()
-    const input = w.find('[data-test=counterparty-filter] input')
-    await input.setValue('a:1')
+    const field = w.find('[data-test=counterparty-filter]')
+    expect(pickerLabel(field)).toBe('All counterparties')
+    await choose(field, 'A:1')
     await wait(BATCH_FILTER_DEBOUNCE_MS + 60)
     await flushPromises()
     expect(batchService.listBatches).toHaveBeenCalledTimes(1)
     expect(vi.mocked(batchService.listBatches).mock.calls[0]![0].counterparty_id).toBe('2')
     vi.mocked(batchService.listBatches).mockClear()
-    await input.setValue('nope')
+    await choose(field, '')
     await wait(BATCH_FILTER_DEBOUNCE_MS + 60)
-    expect(batchService.listBatches).not.toHaveBeenCalled()
-    expect(w.find('.filter-error').text()).toBe('Choose a counterparty from the list.')
+    await flushPromises()
+    expect(vi.mocked(batchService.listBatches).mock.calls[0]![0].counterparty_id).toBe('0')
+  })
+
+  it('"..." of the counterparty filter opens the counterparty window in pick mode and applies the picked one', async () => {
+    const dialogs = useDialogs()
+    const w = await mountTab()
+    vi.mocked(batchService.listBatches).mockClear()
+    const field = w.find('[data-test=counterparty-filter]')
+    await pressBrowse(field)
+    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['counterparties'])
+    dialogs.finishPick(dialogs.pickers.value[0]!.key, '2')
+    await wait(BATCH_FILTER_DEBOUNCE_MS + 60)
+    await flushPromises()
+    expect(pickerLabel(field)).toBe('A:1')
+    expect(vi.mocked(batchService.listBatches).mock.calls.at(-1)![0].counterparty_id).toBe('2')
   })
 
   it('requests the posted filter from the backend and resets it on DB change', async () => {
@@ -158,19 +197,19 @@ describe('BatchesTab', () => {
     const w = await mountTab()
     await press('Insert')
     expect(w.find('[role=dialog]').exists()).toBe(true)
-    expect(w.find('.dialog-title, header').text()).toBe('New GL entry')
+    expect(w.find('.dialog-title-text').text()).toBe('New GL entry')
     await w.find('.batch-form').trigger('keydown', {key: 'Escape'})
     await flushPromises()
     expect(w.find('[role=dialog]').exists()).toBe(false)
     await w.findAll('tbody tr')[0]!.trigger('click')
     await press('F2')
-    expect(w.find('header').text()).toBe('GL entry')
+    expect(w.find('.dialog-title-text').text()).toBe('GL entry')
     await w.find('.batch-form').trigger('keydown', {key: 'Escape'})
     await flushPromises()
     await w.findAll('tbody tr')[3]!.trigger('click')
     await w.find('.table-wrap').trigger('keydown', {key: 'Enter'})
     await flushPromises()
-    expect(w.find('header').text()).toBe('GL entry (posted)')
+    expect(w.find('.dialog-title-text').text()).toBe('GL entry (posted)')
   })
 
   it('posts the selected operation with F9 without opening the dialog and reloads keeping the selection', async () => {
