@@ -423,8 +423,8 @@ func TestDeleteCounterpartyUsedInDraft(t *testing.T) {
 	if err != nil || len(vs) != 1 || vs[0].Key != ledger.KeyCounterpartyHasOperations {
 		t.Fatalf("violations = %+v, err = %v", vs, err)
 	}
-	if err = env.svc.DeleteBatch(env.ctx, b.ID); err != nil {
-		t.Fatal(err)
+	if _, derr := env.svc.DeleteBatch(env.ctx, b.ID); derr != nil {
+		t.Fatal(derr)
 	}
 	if vs, err = env.svc.DeleteCounterparty(env.ctx, emp); err != nil || len(vs) > 0 {
 		t.Errorf("after deleting the draft: violations = %+v, err = %v", vs, err)

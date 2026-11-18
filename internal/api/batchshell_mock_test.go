@@ -19,7 +19,7 @@ type BatchShellMock struct {
 	t          minimock.Tester
 	finishOnce sync.Once
 
-	funcDeleteBatch          func(ctx context.Context, id ledger.BatchID) (err error)
+	funcDeleteBatch          func(ctx context.Context, id ledger.BatchID) (va1 []ledger.Violation, err error)
 	funcDeleteBatchOrigin    string
 	inspectFuncDeleteBatch   func(ctx context.Context, id ledger.BatchID)
 	afterDeleteBatchCounter  uint64
@@ -131,6 +131,7 @@ type BatchShellMockDeleteBatchParamPtrs struct {
 
 // BatchShellMockDeleteBatchResults contains results of the batchShell.DeleteBatch
 type BatchShellMockDeleteBatchResults struct {
+	va1 []ledger.Violation
 	err error
 }
 
@@ -234,7 +235,7 @@ func (mmDeleteBatch *mBatchShellMockDeleteBatch) Inspect(f func(ctx context.Cont
 }
 
 // Return sets up results that will be returned by batchShell.DeleteBatch
-func (mmDeleteBatch *mBatchShellMockDeleteBatch) Return(err error) *BatchShellMock {
+func (mmDeleteBatch *mBatchShellMockDeleteBatch) Return(va1 []ledger.Violation, err error) *BatchShellMock {
 	if mmDeleteBatch.mock.funcDeleteBatch != nil {
 		mmDeleteBatch.mock.t.Fatalf("BatchShellMock.DeleteBatch mock is already set by Set")
 	}
@@ -242,13 +243,13 @@ func (mmDeleteBatch *mBatchShellMockDeleteBatch) Return(err error) *BatchShellMo
 	if mmDeleteBatch.defaultExpectation == nil {
 		mmDeleteBatch.defaultExpectation = &BatchShellMockDeleteBatchExpectation{mock: mmDeleteBatch.mock}
 	}
-	mmDeleteBatch.defaultExpectation.results = &BatchShellMockDeleteBatchResults{err}
+	mmDeleteBatch.defaultExpectation.results = &BatchShellMockDeleteBatchResults{va1, err}
 	mmDeleteBatch.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
 	return mmDeleteBatch.mock
 }
 
 // Set uses given function f to mock the batchShell.DeleteBatch method
-func (mmDeleteBatch *mBatchShellMockDeleteBatch) Set(f func(ctx context.Context, id ledger.BatchID) (err error)) *BatchShellMock {
+func (mmDeleteBatch *mBatchShellMockDeleteBatch) Set(f func(ctx context.Context, id ledger.BatchID) (va1 []ledger.Violation, err error)) *BatchShellMock {
 	if mmDeleteBatch.defaultExpectation != nil {
 		mmDeleteBatch.mock.t.Fatalf("Default expectation is already set for the batchShell.DeleteBatch method")
 	}
@@ -279,8 +280,8 @@ func (mmDeleteBatch *mBatchShellMockDeleteBatch) When(ctx context.Context, id le
 }
 
 // Then sets up batchShell.DeleteBatch return parameters for the expectation previously defined by the When method
-func (e *BatchShellMockDeleteBatchExpectation) Then(err error) *BatchShellMock {
-	e.results = &BatchShellMockDeleteBatchResults{err}
+func (e *BatchShellMockDeleteBatchExpectation) Then(va1 []ledger.Violation, err error) *BatchShellMock {
+	e.results = &BatchShellMockDeleteBatchResults{va1, err}
 	return e.mock
 }
 
@@ -306,7 +307,7 @@ func (mmDeleteBatch *mBatchShellMockDeleteBatch) invocationsDone() bool {
 }
 
 // DeleteBatch implements batchShell
-func (mmDeleteBatch *BatchShellMock) DeleteBatch(ctx context.Context, id ledger.BatchID) (err error) {
+func (mmDeleteBatch *BatchShellMock) DeleteBatch(ctx context.Context, id ledger.BatchID) (va1 []ledger.Violation, err error) {
 	mm_atomic.AddUint64(&mmDeleteBatch.beforeDeleteBatchCounter, 1)
 	defer mm_atomic.AddUint64(&mmDeleteBatch.afterDeleteBatchCounter, 1)
 
@@ -326,7 +327,7 @@ func (mmDeleteBatch *BatchShellMock) DeleteBatch(ctx context.Context, id ledger.
 	for _, e := range mmDeleteBatch.DeleteBatchMock.expectations {
 		if minimock.Equal(*e.params, mm_params) {
 			mm_atomic.AddUint64(&e.Counter, 1)
-			return e.results.err
+			return e.results.va1, e.results.err
 		}
 	}
 
@@ -358,7 +359,7 @@ func (mmDeleteBatch *BatchShellMock) DeleteBatch(ctx context.Context, id ledger.
 		if mm_results == nil {
 			mmDeleteBatch.t.Fatal("No results are set for the BatchShellMock.DeleteBatch")
 		}
-		return (*mm_results).err
+		return (*mm_results).va1, (*mm_results).err
 	}
 	if mmDeleteBatch.funcDeleteBatch != nil {
 		return mmDeleteBatch.funcDeleteBatch(ctx, id)

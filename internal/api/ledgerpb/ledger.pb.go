@@ -973,7 +973,11 @@ type Operation struct {
 	// Например "general".
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// Название на языке БД.
-	Label         string `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Label string `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	// Автоматический тип операции (ledger_operation.is_auto), например "currency_exchange": операции такого типа
+	// создает и снимает код бизнес-операции (разноска обмена валюты); через BatchService их нельзя создать,
+	// изменить, снять с проведения и удалить - нарушение error.batch_auto_readonly / error.batch_operation_auto.
+	IsAuto        bool `protobuf:"varint,3,opt,name=is_auto,json=isAuto,proto3" json:"is_auto,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1020,6 +1024,13 @@ func (x *Operation) GetLabel() string {
 		return x.Label
 	}
 	return ""
+}
+
+func (x *Operation) GetIsAuto() bool {
+	if x != nil {
+		return x.IsAuto
+	}
+	return false
 }
 
 type ListOperationsResponse struct {
@@ -1436,13 +1447,15 @@ func (x *CounterpartyRef) GetName() string {
 
 // Batch - операция главной книги с проводками, по порядку ввода (id).
 type Batch struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	DateTime      int64                  `protobuf:"varint,2,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
-	Notes         string                 `protobuf:"bytes,3,opt,name=notes,proto3" json:"notes,omitempty"`
-	Operation     *Operation             `protobuf:"bytes,4,opt,name=operation,proto3" json:"operation,omitempty"`
-	Posted        bool                   `protobuf:"varint,5,opt,name=posted,proto3" json:"posted,omitempty"`
-	Lines         []*BatchLine           `protobuf:"bytes,6,rep,name=lines,proto3" json:"lines,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	DateTime  int64                  `protobuf:"varint,2,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
+	Notes     string                 `protobuf:"bytes,3,opt,name=notes,proto3" json:"notes,omitempty"`
+	Operation *Operation             `protobuf:"bytes,4,opt,name=operation,proto3" json:"operation,omitempty"`
+	Posted    bool                   `protobuf:"varint,5,opt,name=posted,proto3" json:"posted,omitempty"`
+	Lines     []*BatchLine           `protobuf:"bytes,6,rep,name=lines,proto3" json:"lines,omitempty"`
+	// Операция автоматического типа (operation.is_auto): интерфейс не дает ее менять, снимать проведение и удалять.
+	IsAuto        bool `protobuf:"varint,7,opt,name=is_auto,json=isAuto,proto3" json:"is_auto,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1517,6 +1530,13 @@ func (x *Batch) GetLines() []*BatchLine {
 		return x.Lines
 	}
 	return nil
+}
+
+func (x *Batch) GetIsAuto() bool {
+	if x != nil {
+		return x.IsAuto
+	}
+	return false
 }
 
 type ListBatchesResponse struct {
@@ -1804,7 +1824,12 @@ func (x *BatchIdRequest) GetId() int64 {
 // уже списан). Проведение и снятие меняют остатки ТМЦ (item_stocks) на итоги строк по (номенклатура, место,
 // валюта) одной транзакцией; услуги остатков не меняют; стоимость списания вводит пользователь.
 //
-// Тип операции один - "general": строки в валюте своего счета, не более двух валют в операции, сумма строк в
+// Автоматические типы (Operation.is_auto, сейчас "currency_exchange"): SaveBatch с таким operation_id -
+// error.batch_operation_auto {id} (поле "operation_id"); SaveBatch/UnpostBatch существующей операции такого типа -
+// error.batch_auto_readonly {id, operation_id} (поле "id"). Правила проведения у "currency_exchange" те же,
+// что у "general". Операция создается и проводится разноской PostExchange и снимается UnpostExchange.
+//
+// Тип "general": строки в валюте своего счета, не более двух валют в операции, сумма строк в
 // каждой валюте нулевая. Строки по торговым счетам вводит пользователь, проведение их не добавляет. Если валют
 // две, курс пары выводится из строк по обычным (не торговым) счетам и записывается в exchange_rates на момент
 // операции (существующий курс на тот же момент и пару перезаписывается).
@@ -1860,8 +1885,11 @@ func (x *BatchResult) GetViolations() []*Violation {
 	return nil
 }
 
+// DeleteBatchResponse - итог удаления: пустые violations - операция удалена; иначе нарушения (операция
+// автоматического типа: error.batch_auto_readonly, поле "id"), ничего не удалено.
 type DeleteBatchResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Violations    []*Violation           `protobuf:"bytes,1,rep,name=violations,proto3" json:"violations,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1894,6 +1922,13 @@ func (x *DeleteBatchResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use DeleteBatchResponse.ProtoReflect.Descriptor instead.
 func (*DeleteBatchResponse) Descriptor() ([]byte, []int) {
 	return file_ledger_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *DeleteBatchResponse) GetViolations() []*Violation {
+	if x != nil {
+		return x.Violations
+	}
+	return nil
 }
 
 type ListCounterpartiesRequest struct {
@@ -5170,6 +5205,598 @@ func (x *DeleteCurrencyResponse) GetViolations() []*Violation {
 	return nil
 }
 
+// ExchangeAccount - счет обмена с валютой (суммы обмена - в минимальных единицах currency.denom).
+type ExchangeAccount struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Полный код счета (коды предков через '~') и название.
+	FullCode      string    `protobuf:"bytes,2,opt,name=full_code,json=fullCode,proto3" json:"full_code,omitempty"`
+	Name          string    `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Currency      *Currency `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExchangeAccount) Reset() {
+	*x = ExchangeAccount{}
+	mi := &file_ledger_proto_msgTypes[85]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExchangeAccount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExchangeAccount) ProtoMessage() {}
+
+func (x *ExchangeAccount) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[85]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExchangeAccount.ProtoReflect.Descriptor instead.
+func (*ExchangeAccount) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{85}
+}
+
+func (x *ExchangeAccount) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *ExchangeAccount) GetFullCode() string {
+	if x != nil {
+		return x.FullCode
+	}
+	return ""
+}
+
+func (x *ExchangeAccount) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ExchangeAccount) GetCurrency() *Currency {
+	if x != nil {
+		return x.Currency
+	}
+	return nil
+}
+
+// Exchange - обмен валюты: отдать from_amount со счета from_account, получить to_amount на счет to_account.
+type Exchange struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Дата и время в UTC, целое YYYYMMDDhhmmss.
+	DateTime int64 `protobuf:"varint,2,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
+	// Контрагент обмена; пусто (id = 0), если не задан.
+	Counterparty *CounterpartyRef `protobuf:"bytes,3,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
+	Note         string           `protobuf:"bytes,4,opt,name=note,proto3" json:"note,omitempty"`
+	// Операция главной книги, созданная разноской; 0 - не разнесен.
+	LedgerBatchId int64 `protobuf:"varint,5,opt,name=ledger_batch_id,json=ledgerBatchId,proto3" json:"ledger_batch_id,omitempty"`
+	// Обмен разнесен (ledger_batch_id != 0): менять и удалять нельзя до отмены разноски.
+	Posted      bool             `protobuf:"varint,6,opt,name=posted,proto3" json:"posted,omitempty"`
+	FromAccount *ExchangeAccount `protobuf:"bytes,7,opt,name=from_account,json=fromAccount,proto3" json:"from_account,omitempty"`
+	// Сумма в минимальных единицах валюты from_account, всегда > 0.
+	FromAmount int64            `protobuf:"varint,8,opt,name=from_amount,json=fromAmount,proto3" json:"from_amount,omitempty"`
+	ToAccount  *ExchangeAccount `protobuf:"bytes,9,opt,name=to_account,json=toAccount,proto3" json:"to_account,omitempty"`
+	// Сумма в минимальных единицах валюты to_account, всегда > 0.
+	ToAmount      int64 `protobuf:"varint,10,opt,name=to_amount,json=toAmount,proto3" json:"to_amount,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Exchange) Reset() {
+	*x = Exchange{}
+	mi := &file_ledger_proto_msgTypes[86]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Exchange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Exchange) ProtoMessage() {}
+
+func (x *Exchange) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[86]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Exchange.ProtoReflect.Descriptor instead.
+func (*Exchange) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{86}
+}
+
+func (x *Exchange) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *Exchange) GetDateTime() int64 {
+	if x != nil {
+		return x.DateTime
+	}
+	return 0
+}
+
+func (x *Exchange) GetCounterparty() *CounterpartyRef {
+	if x != nil {
+		return x.Counterparty
+	}
+	return nil
+}
+
+func (x *Exchange) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *Exchange) GetLedgerBatchId() int64 {
+	if x != nil {
+		return x.LedgerBatchId
+	}
+	return 0
+}
+
+func (x *Exchange) GetPosted() bool {
+	if x != nil {
+		return x.Posted
+	}
+	return false
+}
+
+func (x *Exchange) GetFromAccount() *ExchangeAccount {
+	if x != nil {
+		return x.FromAccount
+	}
+	return nil
+}
+
+func (x *Exchange) GetFromAmount() int64 {
+	if x != nil {
+		return x.FromAmount
+	}
+	return 0
+}
+
+func (x *Exchange) GetToAccount() *ExchangeAccount {
+	if x != nil {
+		return x.ToAccount
+	}
+	return nil
+}
+
+func (x *Exchange) GetToAmount() int64 {
+	if x != nil {
+		return x.ToAmount
+	}
+	return 0
+}
+
+// ExchangeInput - значения обмена при создании/изменении. date_time = 0 - текущий момент. counterparty_id = 0 -
+// без контрагента.
+type ExchangeInput struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	DateTime       int64                  `protobuf:"varint,1,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
+	CounterpartyId int64                  `protobuf:"varint,2,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
+	Note           string                 `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
+	FromAccountId  int64                  `protobuf:"varint,4,opt,name=from_account_id,json=fromAccountId,proto3" json:"from_account_id,omitempty"`
+	FromAmount     int64                  `protobuf:"varint,5,opt,name=from_amount,json=fromAmount,proto3" json:"from_amount,omitempty"`
+	ToAccountId    int64                  `protobuf:"varint,6,opt,name=to_account_id,json=toAccountId,proto3" json:"to_account_id,omitempty"`
+	ToAmount       int64                  `protobuf:"varint,7,opt,name=to_amount,json=toAmount,proto3" json:"to_amount,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ExchangeInput) Reset() {
+	*x = ExchangeInput{}
+	mi := &file_ledger_proto_msgTypes[87]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExchangeInput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExchangeInput) ProtoMessage() {}
+
+func (x *ExchangeInput) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[87]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExchangeInput.ProtoReflect.Descriptor instead.
+func (*ExchangeInput) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{87}
+}
+
+func (x *ExchangeInput) GetDateTime() int64 {
+	if x != nil {
+		return x.DateTime
+	}
+	return 0
+}
+
+func (x *ExchangeInput) GetCounterpartyId() int64 {
+	if x != nil {
+		return x.CounterpartyId
+	}
+	return 0
+}
+
+func (x *ExchangeInput) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *ExchangeInput) GetFromAccountId() int64 {
+	if x != nil {
+		return x.FromAccountId
+	}
+	return 0
+}
+
+func (x *ExchangeInput) GetFromAmount() int64 {
+	if x != nil {
+		return x.FromAmount
+	}
+	return 0
+}
+
+func (x *ExchangeInput) GetToAccountId() int64 {
+	if x != nil {
+		return x.ToAccountId
+	}
+	return 0
+}
+
+func (x *ExchangeInput) GetToAmount() int64 {
+	if x != nil {
+		return x.ToAmount
+	}
+	return 0
+}
+
+type UpdateExchangeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Exchange      *ExchangeInput         `protobuf:"bytes,2,opt,name=exchange,proto3" json:"exchange,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateExchangeRequest) Reset() {
+	*x = UpdateExchangeRequest{}
+	mi := &file_ledger_proto_msgTypes[88]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateExchangeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateExchangeRequest) ProtoMessage() {}
+
+func (x *UpdateExchangeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[88]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateExchangeRequest.ProtoReflect.Descriptor instead.
+func (*UpdateExchangeRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{88}
+}
+
+func (x *UpdateExchangeRequest) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *UpdateExchangeRequest) GetExchange() *ExchangeInput {
+	if x != nil {
+		return x.Exchange
+	}
+	return nil
+}
+
+type ExchangeIdRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExchangeIdRequest) Reset() {
+	*x = ExchangeIdRequest{}
+	mi := &file_ledger_proto_msgTypes[89]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExchangeIdRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExchangeIdRequest) ProtoMessage() {}
+
+func (x *ExchangeIdRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[89]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExchangeIdRequest.ProtoReflect.Descriptor instead.
+func (*ExchangeIdRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{89}
+}
+
+func (x *ExchangeIdRequest) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+// ListExchangesRequest - фильтр списка обменов; 0 - без ограничения.
+type ListExchangesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Нижняя граница date_time включительно (YYYYMMDDhhmmss).
+	DateFrom int64 `protobuf:"varint,1,opt,name=date_from,json=dateFrom,proto3" json:"date_from,omitempty"`
+	// Верхняя граница date_time включительно (YYYYMMDDhhmmss).
+	DateTo        int64 `protobuf:"varint,2,opt,name=date_to,json=dateTo,proto3" json:"date_to,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListExchangesRequest) Reset() {
+	*x = ListExchangesRequest{}
+	mi := &file_ledger_proto_msgTypes[90]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListExchangesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListExchangesRequest) ProtoMessage() {}
+
+func (x *ListExchangesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[90]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListExchangesRequest.ProtoReflect.Descriptor instead.
+func (*ListExchangesRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{90}
+}
+
+func (x *ListExchangesRequest) GetDateFrom() int64 {
+	if x != nil {
+		return x.DateFrom
+	}
+	return 0
+}
+
+func (x *ListExchangesRequest) GetDateTo() int64 {
+	if x != nil {
+		return x.DateTo
+	}
+	return 0
+}
+
+type ListExchangesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Exchanges     []*Exchange            `protobuf:"bytes,1,rep,name=exchanges,proto3" json:"exchanges,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListExchangesResponse) Reset() {
+	*x = ListExchangesResponse{}
+	mi := &file_ledger_proto_msgTypes[91]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListExchangesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListExchangesResponse) ProtoMessage() {}
+
+func (x *ListExchangesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[91]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListExchangesResponse.ProtoReflect.Descriptor instead.
+func (*ListExchangesResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{91}
+}
+
+func (x *ListExchangesResponse) GetExchanges() []*Exchange {
+	if x != nil {
+		return x.Exchanges
+	}
+	return nil
+}
+
+// ExchangeResult - итог создания/изменения/разноски/отмены разноски: обмен в актуальном виде либо нарушения.
+// Поля нарушений: "date_time", "counterparty_id", "from_account_id", "from_amount", "to_account_id", "to_amount",
+// "id" (обмен в целом). Ключи (параметры в скобках): error.exchange_date_invalid, error.exchange_account_required,
+// error.exchange_account_unknown {id}, error.exchange_account_invalid {id} (виртуальный или торговый счет),
+// error.exchange_accounts_same {id} (поле "to_account_id"), error.exchange_same_currency {currency_id} (поле
+// "to_account_id"), error.exchange_amount_invalid, error.exchange_counterparty_unknown {id},
+// error.exchange_posted (изменение или удаление разнесенного обмена, поле "id"), error.exchange_already_posted и
+// error.exchange_not_posted (разноска и отмена, поле "id").
+// Нарушения разноски: error.exchange_trading_account_missing {currency_id} (у валюты счета нет торгового счета; поле
+// "from_account_id" или "to_account_id") и нарушения проведения строк операции (error.batch_counterparty_required
+// и др., поле "lines[i].xxx", i: 0 - отдаю, 1 - торговый счет валюты "отдаю", 2 - получаю, 3 - торговый счет
+// валюты "получаю"); у них в params["exchange_field"] указано поле обмена, которое нужно исправить
+// (from_account_id, to_account_id или counterparty_id: контрагент счета "получаю" - контрагент обмена, иначе
+// контрагент счета по умолчанию, у счета "отдаю" - только контрагент счета по умолчанию).
+type ExchangeResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Exchange      *Exchange              `protobuf:"bytes,1,opt,name=exchange,proto3" json:"exchange,omitempty"`
+	Violations    []*Violation           `protobuf:"bytes,2,rep,name=violations,proto3" json:"violations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExchangeResult) Reset() {
+	*x = ExchangeResult{}
+	mi := &file_ledger_proto_msgTypes[92]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExchangeResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExchangeResult) ProtoMessage() {}
+
+func (x *ExchangeResult) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[92]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExchangeResult.ProtoReflect.Descriptor instead.
+func (*ExchangeResult) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{92}
+}
+
+func (x *ExchangeResult) GetExchange() *Exchange {
+	if x != nil {
+		return x.Exchange
+	}
+	return nil
+}
+
+func (x *ExchangeResult) GetViolations() []*Violation {
+	if x != nil {
+		return x.Violations
+	}
+	return nil
+}
+
+type DeleteExchangeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Violations    []*Violation           `protobuf:"bytes,1,rep,name=violations,proto3" json:"violations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteExchangeResponse) Reset() {
+	*x = DeleteExchangeResponse{}
+	mi := &file_ledger_proto_msgTypes[93]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteExchangeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteExchangeResponse) ProtoMessage() {}
+
+func (x *DeleteExchangeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[93]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteExchangeResponse.ProtoReflect.Descriptor instead.
+func (*DeleteExchangeResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{93}
+}
+
+func (x *DeleteExchangeResponse) GetViolations() []*Violation {
+	if x != nil {
+		return x.Violations
+	}
+	return nil
+}
+
 type DeleteExchangeRateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -5179,7 +5806,7 @@ type DeleteExchangeRateRequest struct {
 
 func (x *DeleteExchangeRateRequest) Reset() {
 	*x = DeleteExchangeRateRequest{}
-	mi := &file_ledger_proto_msgTypes[85]
+	mi := &file_ledger_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5191,7 +5818,7 @@ func (x *DeleteExchangeRateRequest) String() string {
 func (*DeleteExchangeRateRequest) ProtoMessage() {}
 
 func (x *DeleteExchangeRateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[85]
+	mi := &file_ledger_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5204,7 +5831,7 @@ func (x *DeleteExchangeRateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteExchangeRateRequest.ProtoReflect.Descriptor instead.
 func (*DeleteExchangeRateRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{85}
+	return file_ledger_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *DeleteExchangeRateRequest) GetId() int64 {
@@ -5222,7 +5849,7 @@ type DeleteExchangeRateResponse struct {
 
 func (x *DeleteExchangeRateResponse) Reset() {
 	*x = DeleteExchangeRateResponse{}
-	mi := &file_ledger_proto_msgTypes[86]
+	mi := &file_ledger_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5234,7 +5861,7 @@ func (x *DeleteExchangeRateResponse) String() string {
 func (*DeleteExchangeRateResponse) ProtoMessage() {}
 
 func (x *DeleteExchangeRateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[86]
+	mi := &file_ledger_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5247,7 +5874,7 @@ func (x *DeleteExchangeRateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteExchangeRateResponse.ProtoReflect.Descriptor instead.
 func (*DeleteExchangeRateResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{86}
+	return file_ledger_proto_rawDescGZIP(), []int{95}
 }
 
 type ListDatabaseCurrenciesRequest struct {
@@ -5258,7 +5885,7 @@ type ListDatabaseCurrenciesRequest struct {
 
 func (x *ListDatabaseCurrenciesRequest) Reset() {
 	*x = ListDatabaseCurrenciesRequest{}
-	mi := &file_ledger_proto_msgTypes[87]
+	mi := &file_ledger_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5270,7 +5897,7 @@ func (x *ListDatabaseCurrenciesRequest) String() string {
 func (*ListDatabaseCurrenciesRequest) ProtoMessage() {}
 
 func (x *ListDatabaseCurrenciesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[87]
+	mi := &file_ledger_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5283,7 +5910,7 @@ func (x *ListDatabaseCurrenciesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDatabaseCurrenciesRequest.ProtoReflect.Descriptor instead.
 func (*ListDatabaseCurrenciesRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{87}
+	return file_ledger_proto_rawDescGZIP(), []int{96}
 }
 
 // ExchangeRate - курс: from_amount единиц валюты from_currency в обмен на to_amount единиц to_currency.
@@ -5304,7 +5931,7 @@ type ExchangeRate struct {
 
 func (x *ExchangeRate) Reset() {
 	*x = ExchangeRate{}
-	mi := &file_ledger_proto_msgTypes[88]
+	mi := &file_ledger_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5316,7 +5943,7 @@ func (x *ExchangeRate) String() string {
 func (*ExchangeRate) ProtoMessage() {}
 
 func (x *ExchangeRate) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[88]
+	mi := &file_ledger_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5329,7 +5956,7 @@ func (x *ExchangeRate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeRate.ProtoReflect.Descriptor instead.
 func (*ExchangeRate) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{88}
+	return file_ledger_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *ExchangeRate) GetId() int64 {
@@ -5389,7 +6016,7 @@ type ExchangeRateInput struct {
 
 func (x *ExchangeRateInput) Reset() {
 	*x = ExchangeRateInput{}
-	mi := &file_ledger_proto_msgTypes[89]
+	mi := &file_ledger_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5401,7 +6028,7 @@ func (x *ExchangeRateInput) String() string {
 func (*ExchangeRateInput) ProtoMessage() {}
 
 func (x *ExchangeRateInput) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[89]
+	mi := &file_ledger_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5414,7 +6041,7 @@ func (x *ExchangeRateInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeRateInput.ProtoReflect.Descriptor instead.
 func (*ExchangeRateInput) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{89}
+	return file_ledger_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *ExchangeRateInput) GetDateTime() int64 {
@@ -5462,7 +6089,7 @@ type UpdateExchangeRateRequest struct {
 
 func (x *UpdateExchangeRateRequest) Reset() {
 	*x = UpdateExchangeRateRequest{}
-	mi := &file_ledger_proto_msgTypes[90]
+	mi := &file_ledger_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5474,7 +6101,7 @@ func (x *UpdateExchangeRateRequest) String() string {
 func (*UpdateExchangeRateRequest) ProtoMessage() {}
 
 func (x *UpdateExchangeRateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[90]
+	mi := &file_ledger_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5487,7 +6114,7 @@ func (x *UpdateExchangeRateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateExchangeRateRequest.ProtoReflect.Descriptor instead.
 func (*UpdateExchangeRateRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{90}
+	return file_ledger_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *UpdateExchangeRateRequest) GetId() int64 {
@@ -5516,7 +6143,7 @@ type ExchangeRateResult struct {
 
 func (x *ExchangeRateResult) Reset() {
 	*x = ExchangeRateResult{}
-	mi := &file_ledger_proto_msgTypes[91]
+	mi := &file_ledger_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5528,7 +6155,7 @@ func (x *ExchangeRateResult) String() string {
 func (*ExchangeRateResult) ProtoMessage() {}
 
 func (x *ExchangeRateResult) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[91]
+	mi := &file_ledger_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5541,7 +6168,7 @@ func (x *ExchangeRateResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeRateResult.ProtoReflect.Descriptor instead.
 func (*ExchangeRateResult) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{91}
+	return file_ledger_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *ExchangeRateResult) GetRate() *ExchangeRate {
@@ -5573,7 +6200,7 @@ type ListExchangeRatesRequest struct {
 
 func (x *ListExchangeRatesRequest) Reset() {
 	*x = ListExchangeRatesRequest{}
-	mi := &file_ledger_proto_msgTypes[92]
+	mi := &file_ledger_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5585,7 +6212,7 @@ func (x *ListExchangeRatesRequest) String() string {
 func (*ListExchangeRatesRequest) ProtoMessage() {}
 
 func (x *ListExchangeRatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[92]
+	mi := &file_ledger_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5598,7 +6225,7 @@ func (x *ListExchangeRatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListExchangeRatesRequest.ProtoReflect.Descriptor instead.
 func (*ListExchangeRatesRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{92}
+	return file_ledger_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *ListExchangeRatesRequest) GetDateFrom() int64 {
@@ -5631,7 +6258,7 @@ type ListExchangeRatesResponse struct {
 
 func (x *ListExchangeRatesResponse) Reset() {
 	*x = ListExchangeRatesResponse{}
-	mi := &file_ledger_proto_msgTypes[93]
+	mi := &file_ledger_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5643,7 +6270,7 @@ func (x *ListExchangeRatesResponse) String() string {
 func (*ListExchangeRatesResponse) ProtoMessage() {}
 
 func (x *ListExchangeRatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[93]
+	mi := &file_ledger_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5656,7 +6283,7 @@ func (x *ListExchangeRatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListExchangeRatesResponse.ProtoReflect.Descriptor instead.
 func (*ListExchangeRatesResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{93}
+	return file_ledger_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *ListExchangeRatesResponse) GetRates() []*ExchangeRate {
@@ -5683,7 +6310,7 @@ type Currency struct {
 
 func (x *Currency) Reset() {
 	*x = Currency{}
-	mi := &file_ledger_proto_msgTypes[94]
+	mi := &file_ledger_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5695,7 +6322,7 @@ func (x *Currency) String() string {
 func (*Currency) ProtoMessage() {}
 
 func (x *Currency) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[94]
+	mi := &file_ledger_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5708,7 +6335,7 @@ func (x *Currency) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Currency.ProtoReflect.Descriptor instead.
 func (*Currency) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{94}
+	return file_ledger_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *Currency) GetId() string {
@@ -5766,7 +6393,7 @@ type CreateDatabaseRequest struct {
 
 func (x *CreateDatabaseRequest) Reset() {
 	*x = CreateDatabaseRequest{}
-	mi := &file_ledger_proto_msgTypes[95]
+	mi := &file_ledger_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5778,7 +6405,7 @@ func (x *CreateDatabaseRequest) String() string {
 func (*CreateDatabaseRequest) ProtoMessage() {}
 
 func (x *CreateDatabaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[95]
+	mi := &file_ledger_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5791,7 +6418,7 @@ func (x *CreateDatabaseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDatabaseRequest.ProtoReflect.Descriptor instead.
 func (*CreateDatabaseRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{95}
+	return file_ledger_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *CreateDatabaseRequest) GetPath() string {
@@ -5865,7 +6492,7 @@ type GetSettingsRequest struct {
 
 func (x *GetSettingsRequest) Reset() {
 	*x = GetSettingsRequest{}
-	mi := &file_ledger_proto_msgTypes[96]
+	mi := &file_ledger_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5877,7 +6504,7 @@ func (x *GetSettingsRequest) String() string {
 func (*GetSettingsRequest) ProtoMessage() {}
 
 func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[96]
+	mi := &file_ledger_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5890,7 +6517,7 @@ func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{96}
+	return file_ledger_proto_rawDescGZIP(), []int{105}
 }
 
 // Settings - настройки БД (таблица settings).
@@ -5911,7 +6538,7 @@ type Settings struct {
 
 func (x *Settings) Reset() {
 	*x = Settings{}
-	mi := &file_ledger_proto_msgTypes[97]
+	mi := &file_ledger_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5923,7 +6550,7 @@ func (x *Settings) String() string {
 func (*Settings) ProtoMessage() {}
 
 func (x *Settings) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[97]
+	mi := &file_ledger_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5936,7 +6563,7 @@ func (x *Settings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Settings.ProtoReflect.Descriptor instead.
 func (*Settings) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{97}
+	return file_ledger_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *Settings) GetCreatedAt() int64 {
@@ -6011,7 +6638,7 @@ type UpdateSettingsRequest struct {
 
 func (x *UpdateSettingsRequest) Reset() {
 	*x = UpdateSettingsRequest{}
-	mi := &file_ledger_proto_msgTypes[98]
+	mi := &file_ledger_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6023,7 +6650,7 @@ func (x *UpdateSettingsRequest) String() string {
 func (*UpdateSettingsRequest) ProtoMessage() {}
 
 func (x *UpdateSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[98]
+	mi := &file_ledger_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6036,7 +6663,7 @@ func (x *UpdateSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSettingsRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{98}
+	return file_ledger_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *UpdateSettingsRequest) GetTitle() string {
@@ -6107,7 +6734,7 @@ type Violation struct {
 
 func (x *Violation) Reset() {
 	*x = Violation{}
-	mi := &file_ledger_proto_msgTypes[99]
+	mi := &file_ledger_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6119,7 +6746,7 @@ func (x *Violation) String() string {
 func (*Violation) ProtoMessage() {}
 
 func (x *Violation) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[99]
+	mi := &file_ledger_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6132,7 +6759,7 @@ func (x *Violation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Violation.ProtoReflect.Descriptor instead.
 func (*Violation) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{99}
+	return file_ledger_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *Violation) GetField() string {
@@ -6173,7 +6800,7 @@ type ValidationResult struct {
 
 func (x *ValidationResult) Reset() {
 	*x = ValidationResult{}
-	mi := &file_ledger_proto_msgTypes[100]
+	mi := &file_ledger_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6185,7 +6812,7 @@ func (x *ValidationResult) String() string {
 func (*ValidationResult) ProtoMessage() {}
 
 func (x *ValidationResult) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[100]
+	mi := &file_ledger_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6198,7 +6825,7 @@ func (x *ValidationResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidationResult.ProtoReflect.Descriptor instead.
 func (*ValidationResult) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{100}
+	return file_ledger_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *ValidationResult) GetViolations() []*Violation {
@@ -6221,7 +6848,7 @@ type DatabaseInfo struct {
 
 func (x *DatabaseInfo) Reset() {
 	*x = DatabaseInfo{}
-	mi := &file_ledger_proto_msgTypes[101]
+	mi := &file_ledger_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6233,7 +6860,7 @@ func (x *DatabaseInfo) String() string {
 func (*DatabaseInfo) ProtoMessage() {}
 
 func (x *DatabaseInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[101]
+	mi := &file_ledger_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6246,7 +6873,7 @@ func (x *DatabaseInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DatabaseInfo.ProtoReflect.Descriptor instead.
 func (*DatabaseInfo) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{101}
+	return file_ledger_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *DatabaseInfo) GetPath() string {
@@ -6274,7 +6901,7 @@ type ListCurrenciesRequest struct {
 
 func (x *ListCurrenciesRequest) Reset() {
 	*x = ListCurrenciesRequest{}
-	mi := &file_ledger_proto_msgTypes[102]
+	mi := &file_ledger_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6286,7 +6913,7 @@ func (x *ListCurrenciesRequest) String() string {
 func (*ListCurrenciesRequest) ProtoMessage() {}
 
 func (x *ListCurrenciesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[102]
+	mi := &file_ledger_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6299,7 +6926,7 @@ func (x *ListCurrenciesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCurrenciesRequest.ProtoReflect.Descriptor instead.
 func (*ListCurrenciesRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{102}
+	return file_ledger_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *ListCurrenciesRequest) GetLanguage() string {
@@ -6319,7 +6946,7 @@ type ListCurrenciesResponse struct {
 
 func (x *ListCurrenciesResponse) Reset() {
 	*x = ListCurrenciesResponse{}
-	mi := &file_ledger_proto_msgTypes[103]
+	mi := &file_ledger_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6331,7 +6958,7 @@ func (x *ListCurrenciesResponse) String() string {
 func (*ListCurrenciesResponse) ProtoMessage() {}
 
 func (x *ListCurrenciesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_proto_msgTypes[103]
+	mi := &file_ledger_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6344,7 +6971,7 @@ func (x *ListCurrenciesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCurrenciesResponse.ProtoReflect.Descriptor instead.
 func (*ListCurrenciesResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_proto_rawDescGZIP(), []int{103}
+	return file_ledger_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *ListCurrenciesResponse) GetCurrencies() []*Currency {
@@ -6420,10 +7047,11 @@ const file_ledger_proto_rawDesc = "" +
 	"is_virtual\x18\x14 \x01(\bR\tisVirtual\"C\n" +
 	"\x14ListAccountsResponse\x12+\n" +
 	"\baccounts\x18\x01 \x03(\v2\x0f.ledger.AccountR\baccounts\"\x17\n" +
-	"\x15ListOperationsRequest\"1\n" +
+	"\x15ListOperationsRequest\"J\n" +
 	"\tOperation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
-	"\x05label\x18\x02 \x01(\tR\x05label\"K\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x17\n" +
+	"\ais_auto\x18\x03 \x01(\bR\x06isAuto\"K\n" +
 	"\x16ListOperationsResponse\x121\n" +
 	"\n" +
 	"operations\x18\x01 \x03(\v2\x11.ledger.OperationR\n" +
@@ -6459,14 +7087,15 @@ const file_ledger_proto_rawDesc = "" +
 	"\x0fCounterpartyRef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
 	"\tfull_code\x18\x02 \x01(\tR\bfullCode\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\"\xbc\x01\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\"\xd5\x01\n" +
 	"\x05Batch\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
 	"\tdate_time\x18\x02 \x01(\x03R\bdateTime\x12\x14\n" +
 	"\x05notes\x18\x03 \x01(\tR\x05notes\x12/\n" +
 	"\toperation\x18\x04 \x01(\v2\x11.ledger.OperationR\toperation\x12\x16\n" +
 	"\x06posted\x18\x05 \x01(\bR\x06posted\x12'\n" +
-	"\x05lines\x18\x06 \x03(\v2\x11.ledger.BatchLineR\x05lines\">\n" +
+	"\x05lines\x18\x06 \x03(\v2\x11.ledger.BatchLineR\x05lines\x12\x17\n" +
+	"\ais_auto\x18\a \x01(\bR\x06isAuto\">\n" +
 	"\x13ListBatchesResponse\x12'\n" +
 	"\abatches\x18\x01 \x03(\v2\r.ledger.BatchR\abatches\"\xbc\x01\n" +
 	"\x0eBatchLineInput\x12\x1d\n" +
@@ -6491,8 +7120,11 @@ const file_ledger_proto_rawDesc = "" +
 	"\x05batch\x18\x01 \x01(\v2\r.ledger.BatchR\x05batch\x121\n" +
 	"\n" +
 	"violations\x18\x02 \x03(\v2\x11.ledger.ViolationR\n" +
-	"violations\"\x15\n" +
-	"\x13DeleteBatchResponse\"\x1b\n" +
+	"violations\"H\n" +
+	"\x13DeleteBatchResponse\x121\n" +
+	"\n" +
+	"violations\x18\x01 \x03(\v2\x11.ledger.ViolationR\n" +
+	"violations\"\x1b\n" +
 	"\x19ListCounterpartiesRequest\"\xe0\x01\n" +
 	"\fCounterparty\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
@@ -6720,6 +7352,53 @@ const file_ledger_proto_rawDesc = "" +
 	"\x16DeleteCurrencyResponse\x121\n" +
 	"\n" +
 	"violations\x18\x01 \x03(\v2\x11.ledger.ViolationR\n" +
+	"violations\"\x80\x01\n" +
+	"\x0fExchangeAccount\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
+	"\tfull_code\x18\x02 \x01(\tR\bfullCode\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12,\n" +
+	"\bcurrency\x18\x04 \x01(\v2\x10.ledger.CurrencyR\bcurrency\"\xfa\x02\n" +
+	"\bExchange\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
+	"\tdate_time\x18\x02 \x01(\x03R\bdateTime\x12;\n" +
+	"\fcounterparty\x18\x03 \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x12\x12\n" +
+	"\x04note\x18\x04 \x01(\tR\x04note\x12&\n" +
+	"\x0fledger_batch_id\x18\x05 \x01(\x03R\rledgerBatchId\x12\x16\n" +
+	"\x06posted\x18\x06 \x01(\bR\x06posted\x12:\n" +
+	"\ffrom_account\x18\a \x01(\v2\x17.ledger.ExchangeAccountR\vfromAccount\x12\x1f\n" +
+	"\vfrom_amount\x18\b \x01(\x03R\n" +
+	"fromAmount\x126\n" +
+	"\n" +
+	"to_account\x18\t \x01(\v2\x17.ledger.ExchangeAccountR\ttoAccount\x12\x1b\n" +
+	"\tto_amount\x18\n" +
+	" \x01(\x03R\btoAmount\"\xf3\x01\n" +
+	"\rExchangeInput\x12\x1b\n" +
+	"\tdate_time\x18\x01 \x01(\x03R\bdateTime\x12'\n" +
+	"\x0fcounterparty_id\x18\x02 \x01(\x03R\x0ecounterpartyId\x12\x12\n" +
+	"\x04note\x18\x03 \x01(\tR\x04note\x12&\n" +
+	"\x0ffrom_account_id\x18\x04 \x01(\x03R\rfromAccountId\x12\x1f\n" +
+	"\vfrom_amount\x18\x05 \x01(\x03R\n" +
+	"fromAmount\x12\"\n" +
+	"\rto_account_id\x18\x06 \x01(\x03R\vtoAccountId\x12\x1b\n" +
+	"\tto_amount\x18\a \x01(\x03R\btoAmount\"Z\n" +
+	"\x15UpdateExchangeRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x121\n" +
+	"\bexchange\x18\x02 \x01(\v2\x15.ledger.ExchangeInputR\bexchange\"#\n" +
+	"\x11ExchangeIdRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"L\n" +
+	"\x14ListExchangesRequest\x12\x1b\n" +
+	"\tdate_from\x18\x01 \x01(\x03R\bdateFrom\x12\x17\n" +
+	"\adate_to\x18\x02 \x01(\x03R\x06dateTo\"G\n" +
+	"\x15ListExchangesResponse\x12.\n" +
+	"\texchanges\x18\x01 \x03(\v2\x10.ledger.ExchangeR\texchanges\"q\n" +
+	"\x0eExchangeResult\x12,\n" +
+	"\bexchange\x18\x01 \x01(\v2\x10.ledger.ExchangeR\bexchange\x121\n" +
+	"\n" +
+	"violations\x18\x02 \x03(\v2\x11.ledger.ViolationR\n" +
+	"violations\"K\n" +
+	"\x16DeleteExchangeResponse\x121\n" +
+	"\n" +
+	"violations\x18\x01 \x03(\v2\x11.ledger.ViolationR\n" +
 	"violations\"+\n" +
 	"\x19DeleteExchangeRateRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\"\x1c\n" +
@@ -6884,7 +7563,14 @@ const file_ledger_proto_rawDesc = "" +
 	"\x16ListStandardCurrencies\x12%.ledger.ListStandardCurrenciesRequest\x1a\x1e.ledger.ListCurrenciesResponse\x12:\n" +
 	"\x0eCreateCurrency\x12\x10.ledger.Currency\x1a\x16.ledger.CurrencyResult\x12G\n" +
 	"\x0eUpdateCurrency\x12\x1d.ledger.UpdateCurrencyRequest\x1a\x16.ledger.CurrencyResult\x12O\n" +
-	"\x0eDeleteCurrency\x12\x1d.ledger.DeleteCurrencyRequest\x1a\x1e.ledger.DeleteCurrencyResponse2\xee\x02\n" +
+	"\x0eDeleteCurrency\x12\x1d.ledger.DeleteCurrencyRequest\x1a\x1e.ledger.DeleteCurrencyResponse2\xbe\x03\n" +
+	"\x0fExchangeService\x12L\n" +
+	"\rListExchanges\x12\x1c.ledger.ListExchangesRequest\x1a\x1d.ledger.ListExchangesResponse\x12?\n" +
+	"\x0eCreateExchange\x12\x15.ledger.ExchangeInput\x1a\x16.ledger.ExchangeResult\x12G\n" +
+	"\x0eUpdateExchange\x12\x1d.ledger.UpdateExchangeRequest\x1a\x16.ledger.ExchangeResult\x12K\n" +
+	"\x0eDeleteExchange\x12\x19.ledger.ExchangeIdRequest\x1a\x1e.ledger.DeleteExchangeResponse\x12A\n" +
+	"\fPostExchange\x12\x19.ledger.ExchangeIdRequest\x1a\x16.ledger.ExchangeResult\x12C\n" +
+	"\x0eUnpostExchange\x12\x19.ledger.ExchangeIdRequest\x1a\x16.ledger.ExchangeResult2\xee\x02\n" +
 	"\x13ExchangeRateService\x12X\n" +
 	"\x11ListExchangeRates\x12 .ledger.ListExchangeRatesRequest\x1a!.ledger.ListExchangeRatesResponse\x12K\n" +
 	"\x12CreateExchangeRate\x12\x19.ledger.ExchangeRateInput\x1a\x1a.ledger.ExchangeRateResult\x12S\n" +
@@ -6906,7 +7592,7 @@ func file_ledger_proto_rawDescGZIP() []byte {
 }
 
 var file_ledger_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 105)
+var file_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 114)
 var file_ledger_proto_goTypes = []any{
 	(CounterpartyRequirement)(0),          // 0: ledger.CounterpartyRequirement
 	(PostedFilter)(0),                     // 1: ledger.PostedFilter
@@ -6995,35 +7681,44 @@ var file_ledger_proto_goTypes = []any{
 	(*CurrencyResult)(nil),                // 84: ledger.CurrencyResult
 	(*DeleteCurrencyRequest)(nil),         // 85: ledger.DeleteCurrencyRequest
 	(*DeleteCurrencyResponse)(nil),        // 86: ledger.DeleteCurrencyResponse
-	(*DeleteExchangeRateRequest)(nil),     // 87: ledger.DeleteExchangeRateRequest
-	(*DeleteExchangeRateResponse)(nil),    // 88: ledger.DeleteExchangeRateResponse
-	(*ListDatabaseCurrenciesRequest)(nil), // 89: ledger.ListDatabaseCurrenciesRequest
-	(*ExchangeRate)(nil),                  // 90: ledger.ExchangeRate
-	(*ExchangeRateInput)(nil),             // 91: ledger.ExchangeRateInput
-	(*UpdateExchangeRateRequest)(nil),     // 92: ledger.UpdateExchangeRateRequest
-	(*ExchangeRateResult)(nil),            // 93: ledger.ExchangeRateResult
-	(*ListExchangeRatesRequest)(nil),      // 94: ledger.ListExchangeRatesRequest
-	(*ListExchangeRatesResponse)(nil),     // 95: ledger.ListExchangeRatesResponse
-	(*Currency)(nil),                      // 96: ledger.Currency
-	(*CreateDatabaseRequest)(nil),         // 97: ledger.CreateDatabaseRequest
-	(*GetSettingsRequest)(nil),            // 98: ledger.GetSettingsRequest
-	(*Settings)(nil),                      // 99: ledger.Settings
-	(*UpdateSettingsRequest)(nil),         // 100: ledger.UpdateSettingsRequest
-	(*Violation)(nil),                     // 101: ledger.Violation
-	(*ValidationResult)(nil),              // 102: ledger.ValidationResult
-	(*DatabaseInfo)(nil),                  // 103: ledger.DatabaseInfo
-	(*ListCurrenciesRequest)(nil),         // 104: ledger.ListCurrenciesRequest
-	(*ListCurrenciesResponse)(nil),        // 105: ledger.ListCurrenciesResponse
-	nil,                                   // 106: ledger.Violation.ParamsEntry
+	(*ExchangeAccount)(nil),               // 87: ledger.ExchangeAccount
+	(*Exchange)(nil),                      // 88: ledger.Exchange
+	(*ExchangeInput)(nil),                 // 89: ledger.ExchangeInput
+	(*UpdateExchangeRequest)(nil),         // 90: ledger.UpdateExchangeRequest
+	(*ExchangeIdRequest)(nil),             // 91: ledger.ExchangeIdRequest
+	(*ListExchangesRequest)(nil),          // 92: ledger.ListExchangesRequest
+	(*ListExchangesResponse)(nil),         // 93: ledger.ListExchangesResponse
+	(*ExchangeResult)(nil),                // 94: ledger.ExchangeResult
+	(*DeleteExchangeResponse)(nil),        // 95: ledger.DeleteExchangeResponse
+	(*DeleteExchangeRateRequest)(nil),     // 96: ledger.DeleteExchangeRateRequest
+	(*DeleteExchangeRateResponse)(nil),    // 97: ledger.DeleteExchangeRateResponse
+	(*ListDatabaseCurrenciesRequest)(nil), // 98: ledger.ListDatabaseCurrenciesRequest
+	(*ExchangeRate)(nil),                  // 99: ledger.ExchangeRate
+	(*ExchangeRateInput)(nil),             // 100: ledger.ExchangeRateInput
+	(*UpdateExchangeRateRequest)(nil),     // 101: ledger.UpdateExchangeRateRequest
+	(*ExchangeRateResult)(nil),            // 102: ledger.ExchangeRateResult
+	(*ListExchangeRatesRequest)(nil),      // 103: ledger.ListExchangeRatesRequest
+	(*ListExchangeRatesResponse)(nil),     // 104: ledger.ListExchangeRatesResponse
+	(*Currency)(nil),                      // 105: ledger.Currency
+	(*CreateDatabaseRequest)(nil),         // 106: ledger.CreateDatabaseRequest
+	(*GetSettingsRequest)(nil),            // 107: ledger.GetSettingsRequest
+	(*Settings)(nil),                      // 108: ledger.Settings
+	(*UpdateSettingsRequest)(nil),         // 109: ledger.UpdateSettingsRequest
+	(*Violation)(nil),                     // 110: ledger.Violation
+	(*ValidationResult)(nil),              // 111: ledger.ValidationResult
+	(*DatabaseInfo)(nil),                  // 112: ledger.DatabaseInfo
+	(*ListCurrenciesRequest)(nil),         // 113: ledger.ListCurrenciesRequest
+	(*ListCurrenciesResponse)(nil),        // 114: ledger.ListCurrenciesResponse
+	nil,                                   // 115: ledger.Violation.ParamsEntry
 }
 var file_ledger_proto_depIdxs = []int32{
 	3,   // 0: ledger.ListKindsResponse.kinds:type_name -> ledger.Kind
 	0,   // 1: ledger.AccountInput.counterparty_required:type_name -> ledger.CounterpartyRequirement
 	5,   // 2: ledger.UpdateAccountRequest.account:type_name -> ledger.AccountInput
 	12,  // 3: ledger.AccountResult.account:type_name -> ledger.Account
-	101, // 4: ledger.AccountResult.violations:type_name -> ledger.Violation
-	101, // 5: ledger.DeleteAccountResponse.violations:type_name -> ledger.Violation
-	96,  // 6: ledger.Account.currency:type_name -> ledger.Currency
+	110, // 4: ledger.AccountResult.violations:type_name -> ledger.Violation
+	110, // 5: ledger.DeleteAccountResponse.violations:type_name -> ledger.Violation
+	105, // 6: ledger.Account.currency:type_name -> ledger.Currency
 	11,  // 7: ledger.Account.missing_rates:type_name -> ledger.CurrencyPair
 	0,   // 8: ledger.Account.counterparty_required:type_name -> ledger.CounterpartyRequirement
 	20,  // 9: ledger.Account.default_counterparty:type_name -> ledger.CounterpartyRef
@@ -7031,7 +7726,7 @@ var file_ledger_proto_depIdxs = []int32{
 	12,  // 11: ledger.ListAccountsResponse.accounts:type_name -> ledger.Account
 	15,  // 12: ledger.ListOperationsResponse.operations:type_name -> ledger.Operation
 	1,   // 13: ledger.ListBatchesRequest.posted:type_name -> ledger.PostedFilter
-	96,  // 14: ledger.BatchLine.currency:type_name -> ledger.Currency
+	105, // 14: ledger.BatchLine.currency:type_name -> ledger.Currency
 	20,  // 15: ledger.BatchLine.counterparty:type_name -> ledger.CounterpartyRef
 	75,  // 16: ledger.BatchLine.location:type_name -> ledger.LocationRef
 	19,  // 17: ledger.BatchLine.item:type_name -> ledger.BatchLineItem
@@ -7042,161 +7737,183 @@ var file_ledger_proto_depIdxs = []int32{
 	21,  // 22: ledger.ListBatchesResponse.batches:type_name -> ledger.Batch
 	23,  // 23: ledger.BatchInput.lines:type_name -> ledger.BatchLineInput
 	21,  // 24: ledger.BatchResult.batch:type_name -> ledger.Batch
-	101, // 25: ledger.BatchResult.violations:type_name -> ledger.Violation
-	29,  // 26: ledger.ListCounterpartiesResponse.counterparties:type_name -> ledger.Counterparty
-	31,  // 27: ledger.UpdateCounterpartyRequest.counterparty:type_name -> ledger.CounterpartyInput
-	29,  // 28: ledger.CounterpartyResult.counterparty:type_name -> ledger.Counterparty
-	101, // 29: ledger.CounterpartyResult.violations:type_name -> ledger.Violation
-	101, // 30: ledger.DeleteCounterpartyResponse.violations:type_name -> ledger.Violation
-	37,  // 31: ledger.ListLocationsResponse.locations:type_name -> ledger.Location
-	39,  // 32: ledger.UpdateLocationRequest.location:type_name -> ledger.LocationInput
-	37,  // 33: ledger.LocationResult.location:type_name -> ledger.Location
-	101, // 34: ledger.LocationResult.violations:type_name -> ledger.Violation
-	101, // 35: ledger.DeleteLocationResponse.violations:type_name -> ledger.Violation
-	45,  // 36: ledger.ListUnitsResponse.units:type_name -> ledger.Unit
-	47,  // 37: ledger.UpdateUnitRequest.unit:type_name -> ledger.UnitInput
-	45,  // 38: ledger.UnitResult.unit:type_name -> ledger.Unit
-	101, // 39: ledger.UnitResult.violations:type_name -> ledger.Violation
-	101, // 40: ledger.DeleteUnitResponse.violations:type_name -> ledger.Violation
-	53,  // 41: ledger.ListItemGroupsResponse.item_groups:type_name -> ledger.ItemGroup
-	55,  // 42: ledger.UpdateItemGroupRequest.item_group:type_name -> ledger.ItemGroupInput
-	53,  // 43: ledger.ItemGroupResult.item_group:type_name -> ledger.ItemGroup
-	101, // 44: ledger.ItemGroupResult.violations:type_name -> ledger.Violation
-	101, // 45: ledger.DeleteItemGroupResponse.violations:type_name -> ledger.Violation
-	62,  // 46: ledger.Item.group:type_name -> ledger.ItemGroupRef
-	61,  // 47: ledger.Item.type:type_name -> ledger.ItemType
-	63,  // 48: ledger.Item.unit:type_name -> ledger.UnitRef
-	64,  // 49: ledger.ListItemsResponse.items:type_name -> ledger.Item
-	61,  // 50: ledger.ListItemTypesResponse.item_types:type_name -> ledger.ItemType
-	68,  // 51: ledger.UpdateItemRequest.item:type_name -> ledger.ItemInput
-	64,  // 52: ledger.ItemResult.item:type_name -> ledger.Item
-	101, // 53: ledger.ItemResult.violations:type_name -> ledger.Violation
-	101, // 54: ledger.DeleteItemResponse.violations:type_name -> ledger.Violation
-	74,  // 55: ledger.ItemStock.item:type_name -> ledger.StockItem
-	61,  // 56: ledger.ItemStock.type:type_name -> ledger.ItemType
-	75,  // 57: ledger.ItemStock.location:type_name -> ledger.LocationRef
-	76,  // 58: ledger.ItemStock.currency:type_name -> ledger.StockCurrency
-	63,  // 59: ledger.ItemStock.unit:type_name -> ledger.UnitRef
-	77,  // 60: ledger.ListItemStocksResponse.item_stocks:type_name -> ledger.ItemStock
-	96,  // 61: ledger.CurrencyRow.currency:type_name -> ledger.Currency
-	81,  // 62: ledger.ListCurrencyRowsResponse.currencies:type_name -> ledger.CurrencyRow
-	96,  // 63: ledger.UpdateCurrencyRequest.currency:type_name -> ledger.Currency
-	96,  // 64: ledger.CurrencyResult.currency:type_name -> ledger.Currency
-	101, // 65: ledger.CurrencyResult.violations:type_name -> ledger.Violation
-	101, // 66: ledger.DeleteCurrencyResponse.violations:type_name -> ledger.Violation
-	96,  // 67: ledger.ExchangeRate.from_currency:type_name -> ledger.Currency
-	96,  // 68: ledger.ExchangeRate.to_currency:type_name -> ledger.Currency
-	91,  // 69: ledger.UpdateExchangeRateRequest.rate:type_name -> ledger.ExchangeRateInput
-	90,  // 70: ledger.ExchangeRateResult.rate:type_name -> ledger.ExchangeRate
-	101, // 71: ledger.ExchangeRateResult.violations:type_name -> ledger.Violation
-	90,  // 72: ledger.ListExchangeRatesResponse.rates:type_name -> ledger.ExchangeRate
-	96,  // 73: ledger.CreateDatabaseRequest.currency:type_name -> ledger.Currency
-	106, // 74: ledger.Violation.params:type_name -> ledger.Violation.ParamsEntry
-	101, // 75: ledger.ValidationResult.violations:type_name -> ledger.Violation
-	96,  // 76: ledger.ListCurrenciesResponse.currencies:type_name -> ledger.Currency
-	97,  // 77: ledger.DatabaseService.CreateDatabase:input_type -> ledger.CreateDatabaseRequest
-	97,  // 78: ledger.DatabaseService.ValidateCreateDatabase:input_type -> ledger.CreateDatabaseRequest
-	98,  // 79: ledger.DatabaseService.GetSettings:input_type -> ledger.GetSettingsRequest
-	100, // 80: ledger.DatabaseService.ValidateSettings:input_type -> ledger.UpdateSettingsRequest
-	100, // 81: ledger.DatabaseService.UpdateSettings:input_type -> ledger.UpdateSettingsRequest
-	89,  // 82: ledger.DatabaseService.ListDatabaseCurrencies:input_type -> ledger.ListDatabaseCurrenciesRequest
-	10,  // 83: ledger.AccountService.ListAccounts:input_type -> ledger.ListAccountsRequest
-	2,   // 84: ledger.AccountService.ListKinds:input_type -> ledger.ListKindsRequest
-	5,   // 85: ledger.AccountService.CreateAccount:input_type -> ledger.AccountInput
-	6,   // 86: ledger.AccountService.UpdateAccount:input_type -> ledger.UpdateAccountRequest
-	7,   // 87: ledger.AccountService.DeleteAccount:input_type -> ledger.DeleteAccountRequest
-	14,  // 88: ledger.BatchService.ListOperations:input_type -> ledger.ListOperationsRequest
-	17,  // 89: ledger.BatchService.ListBatches:input_type -> ledger.ListBatchesRequest
-	24,  // 90: ledger.BatchService.SaveBatch:input_type -> ledger.BatchInput
-	25,  // 91: ledger.BatchService.PostBatch:input_type -> ledger.BatchIdRequest
-	25,  // 92: ledger.BatchService.UnpostBatch:input_type -> ledger.BatchIdRequest
-	25,  // 93: ledger.BatchService.DeleteBatch:input_type -> ledger.BatchIdRequest
-	28,  // 94: ledger.CounterpartyService.ListCounterparties:input_type -> ledger.ListCounterpartiesRequest
-	31,  // 95: ledger.CounterpartyService.CreateCounterparty:input_type -> ledger.CounterpartyInput
-	32,  // 96: ledger.CounterpartyService.UpdateCounterparty:input_type -> ledger.UpdateCounterpartyRequest
-	34,  // 97: ledger.CounterpartyService.DeleteCounterparty:input_type -> ledger.DeleteCounterpartyRequest
-	36,  // 98: ledger.LocationService.ListLocations:input_type -> ledger.ListLocationsRequest
-	39,  // 99: ledger.LocationService.CreateLocation:input_type -> ledger.LocationInput
-	40,  // 100: ledger.LocationService.UpdateLocation:input_type -> ledger.UpdateLocationRequest
-	42,  // 101: ledger.LocationService.DeleteLocation:input_type -> ledger.DeleteLocationRequest
-	44,  // 102: ledger.UnitService.ListUnits:input_type -> ledger.ListUnitsRequest
-	47,  // 103: ledger.UnitService.CreateUnit:input_type -> ledger.UnitInput
-	48,  // 104: ledger.UnitService.UpdateUnit:input_type -> ledger.UpdateUnitRequest
-	50,  // 105: ledger.UnitService.DeleteUnit:input_type -> ledger.DeleteUnitRequest
-	52,  // 106: ledger.ItemGroupService.ListItemGroups:input_type -> ledger.ListItemGroupsRequest
-	55,  // 107: ledger.ItemGroupService.CreateItemGroup:input_type -> ledger.ItemGroupInput
-	56,  // 108: ledger.ItemGroupService.UpdateItemGroup:input_type -> ledger.UpdateItemGroupRequest
-	58,  // 109: ledger.ItemGroupService.DeleteItemGroup:input_type -> ledger.DeleteItemGroupRequest
-	60,  // 110: ledger.ItemService.ListItems:input_type -> ledger.ListItemsRequest
-	66,  // 111: ledger.ItemService.ListItemTypes:input_type -> ledger.ListItemTypesRequest
-	68,  // 112: ledger.ItemService.CreateItem:input_type -> ledger.ItemInput
-	69,  // 113: ledger.ItemService.UpdateItem:input_type -> ledger.UpdateItemRequest
-	71,  // 114: ledger.ItemService.DeleteItem:input_type -> ledger.DeleteItemRequest
-	73,  // 115: ledger.ItemStockService.ListItemStocks:input_type -> ledger.ListItemStocksRequest
-	79,  // 116: ledger.CurrencyService.ListCurrencyRows:input_type -> ledger.ListCurrencyRowsRequest
-	80,  // 117: ledger.CurrencyService.ListStandardCurrencies:input_type -> ledger.ListStandardCurrenciesRequest
-	96,  // 118: ledger.CurrencyService.CreateCurrency:input_type -> ledger.Currency
-	83,  // 119: ledger.CurrencyService.UpdateCurrency:input_type -> ledger.UpdateCurrencyRequest
-	85,  // 120: ledger.CurrencyService.DeleteCurrency:input_type -> ledger.DeleteCurrencyRequest
-	94,  // 121: ledger.ExchangeRateService.ListExchangeRates:input_type -> ledger.ListExchangeRatesRequest
-	91,  // 122: ledger.ExchangeRateService.CreateExchangeRate:input_type -> ledger.ExchangeRateInput
-	92,  // 123: ledger.ExchangeRateService.UpdateExchangeRate:input_type -> ledger.UpdateExchangeRateRequest
-	87,  // 124: ledger.ExchangeRateService.DeleteExchangeRate:input_type -> ledger.DeleteExchangeRateRequest
-	104, // 125: ledger.ReferenceService.ListCurrencies:input_type -> ledger.ListCurrenciesRequest
-	103, // 126: ledger.DatabaseService.CreateDatabase:output_type -> ledger.DatabaseInfo
-	102, // 127: ledger.DatabaseService.ValidateCreateDatabase:output_type -> ledger.ValidationResult
-	99,  // 128: ledger.DatabaseService.GetSettings:output_type -> ledger.Settings
-	102, // 129: ledger.DatabaseService.ValidateSettings:output_type -> ledger.ValidationResult
-	102, // 130: ledger.DatabaseService.UpdateSettings:output_type -> ledger.ValidationResult
-	105, // 131: ledger.DatabaseService.ListDatabaseCurrencies:output_type -> ledger.ListCurrenciesResponse
-	13,  // 132: ledger.AccountService.ListAccounts:output_type -> ledger.ListAccountsResponse
-	4,   // 133: ledger.AccountService.ListKinds:output_type -> ledger.ListKindsResponse
-	8,   // 134: ledger.AccountService.CreateAccount:output_type -> ledger.AccountResult
-	8,   // 135: ledger.AccountService.UpdateAccount:output_type -> ledger.AccountResult
-	9,   // 136: ledger.AccountService.DeleteAccount:output_type -> ledger.DeleteAccountResponse
-	16,  // 137: ledger.BatchService.ListOperations:output_type -> ledger.ListOperationsResponse
-	22,  // 138: ledger.BatchService.ListBatches:output_type -> ledger.ListBatchesResponse
-	26,  // 139: ledger.BatchService.SaveBatch:output_type -> ledger.BatchResult
-	26,  // 140: ledger.BatchService.PostBatch:output_type -> ledger.BatchResult
-	26,  // 141: ledger.BatchService.UnpostBatch:output_type -> ledger.BatchResult
-	27,  // 142: ledger.BatchService.DeleteBatch:output_type -> ledger.DeleteBatchResponse
-	30,  // 143: ledger.CounterpartyService.ListCounterparties:output_type -> ledger.ListCounterpartiesResponse
-	33,  // 144: ledger.CounterpartyService.CreateCounterparty:output_type -> ledger.CounterpartyResult
-	33,  // 145: ledger.CounterpartyService.UpdateCounterparty:output_type -> ledger.CounterpartyResult
-	35,  // 146: ledger.CounterpartyService.DeleteCounterparty:output_type -> ledger.DeleteCounterpartyResponse
-	38,  // 147: ledger.LocationService.ListLocations:output_type -> ledger.ListLocationsResponse
-	41,  // 148: ledger.LocationService.CreateLocation:output_type -> ledger.LocationResult
-	41,  // 149: ledger.LocationService.UpdateLocation:output_type -> ledger.LocationResult
-	43,  // 150: ledger.LocationService.DeleteLocation:output_type -> ledger.DeleteLocationResponse
-	46,  // 151: ledger.UnitService.ListUnits:output_type -> ledger.ListUnitsResponse
-	49,  // 152: ledger.UnitService.CreateUnit:output_type -> ledger.UnitResult
-	49,  // 153: ledger.UnitService.UpdateUnit:output_type -> ledger.UnitResult
-	51,  // 154: ledger.UnitService.DeleteUnit:output_type -> ledger.DeleteUnitResponse
-	54,  // 155: ledger.ItemGroupService.ListItemGroups:output_type -> ledger.ListItemGroupsResponse
-	57,  // 156: ledger.ItemGroupService.CreateItemGroup:output_type -> ledger.ItemGroupResult
-	57,  // 157: ledger.ItemGroupService.UpdateItemGroup:output_type -> ledger.ItemGroupResult
-	59,  // 158: ledger.ItemGroupService.DeleteItemGroup:output_type -> ledger.DeleteItemGroupResponse
-	65,  // 159: ledger.ItemService.ListItems:output_type -> ledger.ListItemsResponse
-	67,  // 160: ledger.ItemService.ListItemTypes:output_type -> ledger.ListItemTypesResponse
-	70,  // 161: ledger.ItemService.CreateItem:output_type -> ledger.ItemResult
-	70,  // 162: ledger.ItemService.UpdateItem:output_type -> ledger.ItemResult
-	72,  // 163: ledger.ItemService.DeleteItem:output_type -> ledger.DeleteItemResponse
-	78,  // 164: ledger.ItemStockService.ListItemStocks:output_type -> ledger.ListItemStocksResponse
-	82,  // 165: ledger.CurrencyService.ListCurrencyRows:output_type -> ledger.ListCurrencyRowsResponse
-	105, // 166: ledger.CurrencyService.ListStandardCurrencies:output_type -> ledger.ListCurrenciesResponse
-	84,  // 167: ledger.CurrencyService.CreateCurrency:output_type -> ledger.CurrencyResult
-	84,  // 168: ledger.CurrencyService.UpdateCurrency:output_type -> ledger.CurrencyResult
-	86,  // 169: ledger.CurrencyService.DeleteCurrency:output_type -> ledger.DeleteCurrencyResponse
-	95,  // 170: ledger.ExchangeRateService.ListExchangeRates:output_type -> ledger.ListExchangeRatesResponse
-	93,  // 171: ledger.ExchangeRateService.CreateExchangeRate:output_type -> ledger.ExchangeRateResult
-	93,  // 172: ledger.ExchangeRateService.UpdateExchangeRate:output_type -> ledger.ExchangeRateResult
-	88,  // 173: ledger.ExchangeRateService.DeleteExchangeRate:output_type -> ledger.DeleteExchangeRateResponse
-	105, // 174: ledger.ReferenceService.ListCurrencies:output_type -> ledger.ListCurrenciesResponse
-	126, // [126:175] is the sub-list for method output_type
-	77,  // [77:126] is the sub-list for method input_type
-	77,  // [77:77] is the sub-list for extension type_name
-	77,  // [77:77] is the sub-list for extension extendee
-	0,   // [0:77] is the sub-list for field type_name
+	110, // 25: ledger.BatchResult.violations:type_name -> ledger.Violation
+	110, // 26: ledger.DeleteBatchResponse.violations:type_name -> ledger.Violation
+	29,  // 27: ledger.ListCounterpartiesResponse.counterparties:type_name -> ledger.Counterparty
+	31,  // 28: ledger.UpdateCounterpartyRequest.counterparty:type_name -> ledger.CounterpartyInput
+	29,  // 29: ledger.CounterpartyResult.counterparty:type_name -> ledger.Counterparty
+	110, // 30: ledger.CounterpartyResult.violations:type_name -> ledger.Violation
+	110, // 31: ledger.DeleteCounterpartyResponse.violations:type_name -> ledger.Violation
+	37,  // 32: ledger.ListLocationsResponse.locations:type_name -> ledger.Location
+	39,  // 33: ledger.UpdateLocationRequest.location:type_name -> ledger.LocationInput
+	37,  // 34: ledger.LocationResult.location:type_name -> ledger.Location
+	110, // 35: ledger.LocationResult.violations:type_name -> ledger.Violation
+	110, // 36: ledger.DeleteLocationResponse.violations:type_name -> ledger.Violation
+	45,  // 37: ledger.ListUnitsResponse.units:type_name -> ledger.Unit
+	47,  // 38: ledger.UpdateUnitRequest.unit:type_name -> ledger.UnitInput
+	45,  // 39: ledger.UnitResult.unit:type_name -> ledger.Unit
+	110, // 40: ledger.UnitResult.violations:type_name -> ledger.Violation
+	110, // 41: ledger.DeleteUnitResponse.violations:type_name -> ledger.Violation
+	53,  // 42: ledger.ListItemGroupsResponse.item_groups:type_name -> ledger.ItemGroup
+	55,  // 43: ledger.UpdateItemGroupRequest.item_group:type_name -> ledger.ItemGroupInput
+	53,  // 44: ledger.ItemGroupResult.item_group:type_name -> ledger.ItemGroup
+	110, // 45: ledger.ItemGroupResult.violations:type_name -> ledger.Violation
+	110, // 46: ledger.DeleteItemGroupResponse.violations:type_name -> ledger.Violation
+	62,  // 47: ledger.Item.group:type_name -> ledger.ItemGroupRef
+	61,  // 48: ledger.Item.type:type_name -> ledger.ItemType
+	63,  // 49: ledger.Item.unit:type_name -> ledger.UnitRef
+	64,  // 50: ledger.ListItemsResponse.items:type_name -> ledger.Item
+	61,  // 51: ledger.ListItemTypesResponse.item_types:type_name -> ledger.ItemType
+	68,  // 52: ledger.UpdateItemRequest.item:type_name -> ledger.ItemInput
+	64,  // 53: ledger.ItemResult.item:type_name -> ledger.Item
+	110, // 54: ledger.ItemResult.violations:type_name -> ledger.Violation
+	110, // 55: ledger.DeleteItemResponse.violations:type_name -> ledger.Violation
+	74,  // 56: ledger.ItemStock.item:type_name -> ledger.StockItem
+	61,  // 57: ledger.ItemStock.type:type_name -> ledger.ItemType
+	75,  // 58: ledger.ItemStock.location:type_name -> ledger.LocationRef
+	76,  // 59: ledger.ItemStock.currency:type_name -> ledger.StockCurrency
+	63,  // 60: ledger.ItemStock.unit:type_name -> ledger.UnitRef
+	77,  // 61: ledger.ListItemStocksResponse.item_stocks:type_name -> ledger.ItemStock
+	105, // 62: ledger.CurrencyRow.currency:type_name -> ledger.Currency
+	81,  // 63: ledger.ListCurrencyRowsResponse.currencies:type_name -> ledger.CurrencyRow
+	105, // 64: ledger.UpdateCurrencyRequest.currency:type_name -> ledger.Currency
+	105, // 65: ledger.CurrencyResult.currency:type_name -> ledger.Currency
+	110, // 66: ledger.CurrencyResult.violations:type_name -> ledger.Violation
+	110, // 67: ledger.DeleteCurrencyResponse.violations:type_name -> ledger.Violation
+	105, // 68: ledger.ExchangeAccount.currency:type_name -> ledger.Currency
+	20,  // 69: ledger.Exchange.counterparty:type_name -> ledger.CounterpartyRef
+	87,  // 70: ledger.Exchange.from_account:type_name -> ledger.ExchangeAccount
+	87,  // 71: ledger.Exchange.to_account:type_name -> ledger.ExchangeAccount
+	89,  // 72: ledger.UpdateExchangeRequest.exchange:type_name -> ledger.ExchangeInput
+	88,  // 73: ledger.ListExchangesResponse.exchanges:type_name -> ledger.Exchange
+	88,  // 74: ledger.ExchangeResult.exchange:type_name -> ledger.Exchange
+	110, // 75: ledger.ExchangeResult.violations:type_name -> ledger.Violation
+	110, // 76: ledger.DeleteExchangeResponse.violations:type_name -> ledger.Violation
+	105, // 77: ledger.ExchangeRate.from_currency:type_name -> ledger.Currency
+	105, // 78: ledger.ExchangeRate.to_currency:type_name -> ledger.Currency
+	100, // 79: ledger.UpdateExchangeRateRequest.rate:type_name -> ledger.ExchangeRateInput
+	99,  // 80: ledger.ExchangeRateResult.rate:type_name -> ledger.ExchangeRate
+	110, // 81: ledger.ExchangeRateResult.violations:type_name -> ledger.Violation
+	99,  // 82: ledger.ListExchangeRatesResponse.rates:type_name -> ledger.ExchangeRate
+	105, // 83: ledger.CreateDatabaseRequest.currency:type_name -> ledger.Currency
+	115, // 84: ledger.Violation.params:type_name -> ledger.Violation.ParamsEntry
+	110, // 85: ledger.ValidationResult.violations:type_name -> ledger.Violation
+	105, // 86: ledger.ListCurrenciesResponse.currencies:type_name -> ledger.Currency
+	106, // 87: ledger.DatabaseService.CreateDatabase:input_type -> ledger.CreateDatabaseRequest
+	106, // 88: ledger.DatabaseService.ValidateCreateDatabase:input_type -> ledger.CreateDatabaseRequest
+	107, // 89: ledger.DatabaseService.GetSettings:input_type -> ledger.GetSettingsRequest
+	109, // 90: ledger.DatabaseService.ValidateSettings:input_type -> ledger.UpdateSettingsRequest
+	109, // 91: ledger.DatabaseService.UpdateSettings:input_type -> ledger.UpdateSettingsRequest
+	98,  // 92: ledger.DatabaseService.ListDatabaseCurrencies:input_type -> ledger.ListDatabaseCurrenciesRequest
+	10,  // 93: ledger.AccountService.ListAccounts:input_type -> ledger.ListAccountsRequest
+	2,   // 94: ledger.AccountService.ListKinds:input_type -> ledger.ListKindsRequest
+	5,   // 95: ledger.AccountService.CreateAccount:input_type -> ledger.AccountInput
+	6,   // 96: ledger.AccountService.UpdateAccount:input_type -> ledger.UpdateAccountRequest
+	7,   // 97: ledger.AccountService.DeleteAccount:input_type -> ledger.DeleteAccountRequest
+	14,  // 98: ledger.BatchService.ListOperations:input_type -> ledger.ListOperationsRequest
+	17,  // 99: ledger.BatchService.ListBatches:input_type -> ledger.ListBatchesRequest
+	24,  // 100: ledger.BatchService.SaveBatch:input_type -> ledger.BatchInput
+	25,  // 101: ledger.BatchService.PostBatch:input_type -> ledger.BatchIdRequest
+	25,  // 102: ledger.BatchService.UnpostBatch:input_type -> ledger.BatchIdRequest
+	25,  // 103: ledger.BatchService.DeleteBatch:input_type -> ledger.BatchIdRequest
+	28,  // 104: ledger.CounterpartyService.ListCounterparties:input_type -> ledger.ListCounterpartiesRequest
+	31,  // 105: ledger.CounterpartyService.CreateCounterparty:input_type -> ledger.CounterpartyInput
+	32,  // 106: ledger.CounterpartyService.UpdateCounterparty:input_type -> ledger.UpdateCounterpartyRequest
+	34,  // 107: ledger.CounterpartyService.DeleteCounterparty:input_type -> ledger.DeleteCounterpartyRequest
+	36,  // 108: ledger.LocationService.ListLocations:input_type -> ledger.ListLocationsRequest
+	39,  // 109: ledger.LocationService.CreateLocation:input_type -> ledger.LocationInput
+	40,  // 110: ledger.LocationService.UpdateLocation:input_type -> ledger.UpdateLocationRequest
+	42,  // 111: ledger.LocationService.DeleteLocation:input_type -> ledger.DeleteLocationRequest
+	44,  // 112: ledger.UnitService.ListUnits:input_type -> ledger.ListUnitsRequest
+	47,  // 113: ledger.UnitService.CreateUnit:input_type -> ledger.UnitInput
+	48,  // 114: ledger.UnitService.UpdateUnit:input_type -> ledger.UpdateUnitRequest
+	50,  // 115: ledger.UnitService.DeleteUnit:input_type -> ledger.DeleteUnitRequest
+	52,  // 116: ledger.ItemGroupService.ListItemGroups:input_type -> ledger.ListItemGroupsRequest
+	55,  // 117: ledger.ItemGroupService.CreateItemGroup:input_type -> ledger.ItemGroupInput
+	56,  // 118: ledger.ItemGroupService.UpdateItemGroup:input_type -> ledger.UpdateItemGroupRequest
+	58,  // 119: ledger.ItemGroupService.DeleteItemGroup:input_type -> ledger.DeleteItemGroupRequest
+	60,  // 120: ledger.ItemService.ListItems:input_type -> ledger.ListItemsRequest
+	66,  // 121: ledger.ItemService.ListItemTypes:input_type -> ledger.ListItemTypesRequest
+	68,  // 122: ledger.ItemService.CreateItem:input_type -> ledger.ItemInput
+	69,  // 123: ledger.ItemService.UpdateItem:input_type -> ledger.UpdateItemRequest
+	71,  // 124: ledger.ItemService.DeleteItem:input_type -> ledger.DeleteItemRequest
+	73,  // 125: ledger.ItemStockService.ListItemStocks:input_type -> ledger.ListItemStocksRequest
+	79,  // 126: ledger.CurrencyService.ListCurrencyRows:input_type -> ledger.ListCurrencyRowsRequest
+	80,  // 127: ledger.CurrencyService.ListStandardCurrencies:input_type -> ledger.ListStandardCurrenciesRequest
+	105, // 128: ledger.CurrencyService.CreateCurrency:input_type -> ledger.Currency
+	83,  // 129: ledger.CurrencyService.UpdateCurrency:input_type -> ledger.UpdateCurrencyRequest
+	85,  // 130: ledger.CurrencyService.DeleteCurrency:input_type -> ledger.DeleteCurrencyRequest
+	92,  // 131: ledger.ExchangeService.ListExchanges:input_type -> ledger.ListExchangesRequest
+	89,  // 132: ledger.ExchangeService.CreateExchange:input_type -> ledger.ExchangeInput
+	90,  // 133: ledger.ExchangeService.UpdateExchange:input_type -> ledger.UpdateExchangeRequest
+	91,  // 134: ledger.ExchangeService.DeleteExchange:input_type -> ledger.ExchangeIdRequest
+	91,  // 135: ledger.ExchangeService.PostExchange:input_type -> ledger.ExchangeIdRequest
+	91,  // 136: ledger.ExchangeService.UnpostExchange:input_type -> ledger.ExchangeIdRequest
+	103, // 137: ledger.ExchangeRateService.ListExchangeRates:input_type -> ledger.ListExchangeRatesRequest
+	100, // 138: ledger.ExchangeRateService.CreateExchangeRate:input_type -> ledger.ExchangeRateInput
+	101, // 139: ledger.ExchangeRateService.UpdateExchangeRate:input_type -> ledger.UpdateExchangeRateRequest
+	96,  // 140: ledger.ExchangeRateService.DeleteExchangeRate:input_type -> ledger.DeleteExchangeRateRequest
+	113, // 141: ledger.ReferenceService.ListCurrencies:input_type -> ledger.ListCurrenciesRequest
+	112, // 142: ledger.DatabaseService.CreateDatabase:output_type -> ledger.DatabaseInfo
+	111, // 143: ledger.DatabaseService.ValidateCreateDatabase:output_type -> ledger.ValidationResult
+	108, // 144: ledger.DatabaseService.GetSettings:output_type -> ledger.Settings
+	111, // 145: ledger.DatabaseService.ValidateSettings:output_type -> ledger.ValidationResult
+	111, // 146: ledger.DatabaseService.UpdateSettings:output_type -> ledger.ValidationResult
+	114, // 147: ledger.DatabaseService.ListDatabaseCurrencies:output_type -> ledger.ListCurrenciesResponse
+	13,  // 148: ledger.AccountService.ListAccounts:output_type -> ledger.ListAccountsResponse
+	4,   // 149: ledger.AccountService.ListKinds:output_type -> ledger.ListKindsResponse
+	8,   // 150: ledger.AccountService.CreateAccount:output_type -> ledger.AccountResult
+	8,   // 151: ledger.AccountService.UpdateAccount:output_type -> ledger.AccountResult
+	9,   // 152: ledger.AccountService.DeleteAccount:output_type -> ledger.DeleteAccountResponse
+	16,  // 153: ledger.BatchService.ListOperations:output_type -> ledger.ListOperationsResponse
+	22,  // 154: ledger.BatchService.ListBatches:output_type -> ledger.ListBatchesResponse
+	26,  // 155: ledger.BatchService.SaveBatch:output_type -> ledger.BatchResult
+	26,  // 156: ledger.BatchService.PostBatch:output_type -> ledger.BatchResult
+	26,  // 157: ledger.BatchService.UnpostBatch:output_type -> ledger.BatchResult
+	27,  // 158: ledger.BatchService.DeleteBatch:output_type -> ledger.DeleteBatchResponse
+	30,  // 159: ledger.CounterpartyService.ListCounterparties:output_type -> ledger.ListCounterpartiesResponse
+	33,  // 160: ledger.CounterpartyService.CreateCounterparty:output_type -> ledger.CounterpartyResult
+	33,  // 161: ledger.CounterpartyService.UpdateCounterparty:output_type -> ledger.CounterpartyResult
+	35,  // 162: ledger.CounterpartyService.DeleteCounterparty:output_type -> ledger.DeleteCounterpartyResponse
+	38,  // 163: ledger.LocationService.ListLocations:output_type -> ledger.ListLocationsResponse
+	41,  // 164: ledger.LocationService.CreateLocation:output_type -> ledger.LocationResult
+	41,  // 165: ledger.LocationService.UpdateLocation:output_type -> ledger.LocationResult
+	43,  // 166: ledger.LocationService.DeleteLocation:output_type -> ledger.DeleteLocationResponse
+	46,  // 167: ledger.UnitService.ListUnits:output_type -> ledger.ListUnitsResponse
+	49,  // 168: ledger.UnitService.CreateUnit:output_type -> ledger.UnitResult
+	49,  // 169: ledger.UnitService.UpdateUnit:output_type -> ledger.UnitResult
+	51,  // 170: ledger.UnitService.DeleteUnit:output_type -> ledger.DeleteUnitResponse
+	54,  // 171: ledger.ItemGroupService.ListItemGroups:output_type -> ledger.ListItemGroupsResponse
+	57,  // 172: ledger.ItemGroupService.CreateItemGroup:output_type -> ledger.ItemGroupResult
+	57,  // 173: ledger.ItemGroupService.UpdateItemGroup:output_type -> ledger.ItemGroupResult
+	59,  // 174: ledger.ItemGroupService.DeleteItemGroup:output_type -> ledger.DeleteItemGroupResponse
+	65,  // 175: ledger.ItemService.ListItems:output_type -> ledger.ListItemsResponse
+	67,  // 176: ledger.ItemService.ListItemTypes:output_type -> ledger.ListItemTypesResponse
+	70,  // 177: ledger.ItemService.CreateItem:output_type -> ledger.ItemResult
+	70,  // 178: ledger.ItemService.UpdateItem:output_type -> ledger.ItemResult
+	72,  // 179: ledger.ItemService.DeleteItem:output_type -> ledger.DeleteItemResponse
+	78,  // 180: ledger.ItemStockService.ListItemStocks:output_type -> ledger.ListItemStocksResponse
+	82,  // 181: ledger.CurrencyService.ListCurrencyRows:output_type -> ledger.ListCurrencyRowsResponse
+	114, // 182: ledger.CurrencyService.ListStandardCurrencies:output_type -> ledger.ListCurrenciesResponse
+	84,  // 183: ledger.CurrencyService.CreateCurrency:output_type -> ledger.CurrencyResult
+	84,  // 184: ledger.CurrencyService.UpdateCurrency:output_type -> ledger.CurrencyResult
+	86,  // 185: ledger.CurrencyService.DeleteCurrency:output_type -> ledger.DeleteCurrencyResponse
+	93,  // 186: ledger.ExchangeService.ListExchanges:output_type -> ledger.ListExchangesResponse
+	94,  // 187: ledger.ExchangeService.CreateExchange:output_type -> ledger.ExchangeResult
+	94,  // 188: ledger.ExchangeService.UpdateExchange:output_type -> ledger.ExchangeResult
+	95,  // 189: ledger.ExchangeService.DeleteExchange:output_type -> ledger.DeleteExchangeResponse
+	94,  // 190: ledger.ExchangeService.PostExchange:output_type -> ledger.ExchangeResult
+	94,  // 191: ledger.ExchangeService.UnpostExchange:output_type -> ledger.ExchangeResult
+	104, // 192: ledger.ExchangeRateService.ListExchangeRates:output_type -> ledger.ListExchangeRatesResponse
+	102, // 193: ledger.ExchangeRateService.CreateExchangeRate:output_type -> ledger.ExchangeRateResult
+	102, // 194: ledger.ExchangeRateService.UpdateExchangeRate:output_type -> ledger.ExchangeRateResult
+	97,  // 195: ledger.ExchangeRateService.DeleteExchangeRate:output_type -> ledger.DeleteExchangeRateResponse
+	114, // 196: ledger.ReferenceService.ListCurrencies:output_type -> ledger.ListCurrenciesResponse
+	142, // [142:197] is the sub-list for method output_type
+	87,  // [87:142] is the sub-list for method input_type
+	87,  // [87:87] is the sub-list for extension type_name
+	87,  // [87:87] is the sub-list for extension extendee
+	0,   // [0:87] is the sub-list for field type_name
 }
 
 func init() { file_ledger_proto_init() }
@@ -7210,9 +7927,9 @@ func file_ledger_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ledger_proto_rawDesc), len(file_ledger_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   105,
+			NumMessages:   114,
 			NumExtensions: 0,
-			NumServices:   12,
+			NumServices:   13,
 		},
 		GoTypes:           file_ledger_proto_goTypes,
 		DependencyIndexes: file_ledger_proto_depIdxs,

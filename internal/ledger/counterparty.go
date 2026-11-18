@@ -68,7 +68,7 @@ type CounterpartyRow struct {
 	// FullCode - коды предков и самого контрагента через FullCodeSeparator.
 	FullCode string
 	Name     string
-	// HasOperations - есть проводки с контрагентом (в том числе в непроведенных операциях).
+	// HasOperations - есть проводки с контрагентом (в том числе в непроведенных операциях) или он задан в обмене валюты.
 	HasOperations bool
 }
 

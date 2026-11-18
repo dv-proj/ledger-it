@@ -72,7 +72,7 @@ describe('RateEditDialog', () => {
     expect((f.fromAmount.element as HTMLInputElement).value).toBe('1,23')
     await choose(f.from, 'JPY')
     await flushPromises()
-    expect((f.fromAmount.element as HTMLInputElement).value).toBe('123')
+    expect((f.fromAmount.element as HTMLInputElement).value).toBe('1')
     w.unmount()
   })
 

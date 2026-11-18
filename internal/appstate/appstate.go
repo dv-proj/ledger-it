@@ -51,21 +51,63 @@ func DefaultWindow() Window {
 	return Window{Width: DefaultWidth, Height: DefaultHeight}
 }
 
+// OpenTabs - вкладки, открытые в БД db_path: ids в порядке вкладок, active - активная.
+// Пустой ids - ничего не сохранено.
+type OpenTabs struct {
+	DBPath database.Path `json:"db_path"`
+	IDs    []string      `json:"ids"`
+	Active string        `json:"active"`
+}
+
+// Normalise убирает пустые и повторяющиеся id; активная вкладка должна быть в списке.
+func (t OpenTabs) Normalise() OpenTabs {
+	ids := make([]string, 0, len(t.IDs))
+	seen := map[string]bool{}
+	for _, id := range t.IDs {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	t.IDs = ids
+	if !seen[t.Active] {
+		t.Active = ""
+	}
+	return t
+}
+
+// Темы оформления интерфейса.
+const (
+	ThemeSystem = "system"
+	ThemeLight  = "light"
+	ThemeDark   = "dark"
+)
+
+// ValidTheme сообщает, допустимо ли значение темы.
+func ValidTheme(theme string) bool {
+	return theme == ThemeSystem || theme == ThemeLight || theme == ThemeDark
+}
+
 // State - сохраняемое состояние приложения.
 type State struct {
-	Language i18n.Lang            `json:"language"`
-	DBPath   database.Path        `json:"db_path"`
-	WAL      bool                 `json:"wal"`
-	Windows  map[WindowKey]Window `json:"windows"`
+	Language i18n.Lang `json:"language"`
+	// Theme - тема оформления: "system" (по умолчанию), "light" или "dark".
+	Theme   string               `json:"theme"`
+	DBPath  database.Path        `json:"db_path"`
+	WAL     bool                 `json:"wal"`
+	Windows map[WindowKey]Window `json:"windows"`
 	// Dialogs - положение и размер диалогов по их ключам.
 	Dialogs map[string]DialogBounds `json:"dialogs"`
 	// Columns - ширины столбцов таблиц в px: ключ таблицы -> ключ столбца -> ширина.
 	Columns map[string]map[string]int `json:"columns"`
+	// Tabs - вкладки, открытые в прошлый раз.
+	Tabs OpenTabs `json:"tabs"`
 }
 
 // Default возвращает состояние по умолчанию; язык определяется по окружению.
 func Default() State {
-	return State{Language: i18n.Detect(os.Getenv), Windows: map[WindowKey]Window{},
+	return State{Language: i18n.Detect(os.Getenv), Theme: ThemeSystem, Windows: map[WindowKey]Window{},
 		Dialogs: map[string]DialogBounds{}, Columns: map[string]map[string]int{}}
 }
 
@@ -82,6 +124,9 @@ func (s *State) normalise() {
 	if !i18n.Exists(s.Language) {
 		s.Language = i18n.Detect(os.Getenv)
 	}
+	if !ValidTheme(s.Theme) {
+		s.Theme = ThemeSystem
+	}
 	if s.Windows == nil {
 		s.Windows = map[WindowKey]Window{}
 	}
@@ -93,6 +138,18 @@ func (s *State) normalise() {
 			delete(s.Dialogs, k)
 		}
 	}
+	s.normaliseColumns()
+	s.Tabs = s.Tabs.Normalise()
+	for k, w := range s.Windows {
+		if w.Width < MinWidth || w.Height < MinHeight {
+			w.Width, w.Height = DefaultWidth, DefaultHeight
+			s.Windows[k] = w
+		}
+	}
+}
+
+// normaliseColumns убирает некорректные ширины столбцов и пустые таблицы.
+func (s *State) normaliseColumns() {
 	if s.Columns == nil {
 		s.Columns = map[string]map[string]int{}
 	}
@@ -104,12 +161,6 @@ func (s *State) normalise() {
 		}
 		if len(cols) == 0 {
 			delete(s.Columns, t)
-		}
-	}
-	for k, w := range s.Windows {
-		if w.Width < MinWidth || w.Height < MinHeight {
-			w.Width, w.Height = DefaultWidth, DefaultHeight
-			s.Windows[k] = w
 		}
 	}
 }

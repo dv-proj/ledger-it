@@ -23,9 +23,11 @@ func TestRoundTrip(t *testing.T) {
 	env := newTestEnv(t)
 	want := State{
 		Language: "ru_RU",
+		Theme:    ThemeDark,
 		DBPath:   "/x/a.ledgerit",
 		WAL:      true,
 		Columns:  map[string]map[string]int{"t": {"a": 120}},
+		Tabs:     OpenTabs{DBPath: "/x/a.ledgerit", IDs: []string{"accounts", "batches"}, Active: "batches"},
 		Dialogs:  map[string]DialogBounds{"rates": {X: 1, Y: 2, Width: 400, Height: 300, HasBounds: true}},
 		Windows:  map[WindowKey]Window{WindowMain: {X: 10, Y: 20, Width: 800, Height: 600, Maximised: true, HasPosition: true}},
 	}
@@ -36,6 +38,9 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got.Tabs.DBPath != want.Tabs.DBPath || len(got.Tabs.IDs) != 2 || got.Tabs.Active != "batches" {
+		t.Errorf("tabs: got %+v", got.Tabs)
+	}
 	if got.Columns["t"]["a"] != 120 {
 		t.Errorf("columns: got %+v", got.Columns)
 	}
@@ -44,6 +49,9 @@ func TestRoundTrip(t *testing.T) {
 	}
 	if got.Language != want.Language || got.DBPath != want.DBPath || got.WAL != want.WAL || got.Windows[WindowMain] != want.Windows[WindowMain] {
 		t.Errorf("got %+v want %+v", got, want)
+	}
+	if got.Theme != ThemeDark {
+		t.Errorf("theme = %q", got.Theme)
 	}
 	if entries, _ := os.ReadDir(filepath.Dir(env.path)); len(entries) != 1 {
 		t.Errorf("temp files left behind: %v", entries)
@@ -166,5 +174,59 @@ func TestColumnsNormalise(t *testing.T) {
 	}
 	if got, err = env.store.Load(); err != nil || got.Columns == nil {
 		t.Errorf("nil columns map: %+v, err = %v", got.Columns, err)
+	}
+}
+
+func TestTabsNormalise(t *testing.T) {
+	env := newTestEnv(t)
+	if err := os.MkdirAll(filepath.Dir(env.path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	data := `{"language":"en_US","tabs":{"db_path":"/a","ids":["x","","y","x"],"active":"y"}}`
+	if err := os.WriteFile(env.path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := env.store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Tabs.IDs) != 2 || got.Tabs.IDs[0] != "x" || got.Tabs.IDs[1] != "y" || got.Tabs.Active != "y" {
+		t.Errorf("tabs = %+v", got.Tabs)
+	}
+	data = `{"language":"en_US","tabs":{"db_path":"/a","ids":["x"],"active":"gone"}}`
+	if err = os.WriteFile(env.path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = env.store.Load(); err != nil || got.Tabs.Active != "" || got.Tabs.IDs == nil {
+		t.Errorf("unknown active: %+v, err = %v", got.Tabs, err)
+	}
+}
+
+func TestThemeNormalise(t *testing.T) {
+	for _, tt := range []struct{ name, data, want string }{
+		{"missing", `{"language":"en_US"}`, ThemeSystem},
+		{"unknown", `{"language":"en_US","theme":"blue"}`, ThemeSystem},
+		{"light", `{"language":"en_US","theme":"light"}`, ThemeLight},
+		{"dark", `{"language":"en_US","theme":"dark"}`, ThemeDark},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			env := newTestEnv(t)
+			if err := os.MkdirAll(filepath.Dir(env.path), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(env.path, []byte(tt.data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := env.store.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Theme != tt.want {
+				t.Errorf("theme = %q, want %q", got.Theme, tt.want)
+			}
+		})
+	}
+	if Default().Theme != ThemeSystem {
+		t.Error("default theme must be system")
 	}
 }

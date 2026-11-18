@@ -10,6 +10,8 @@ export interface BatchRow {
   batchId: string
   dateTime: string
   notes: string
+  // название типа операции (ledger_operation.label); общий столбец с счетом строк проводок
+  operation: string
   posted: boolean
   expandable: boolean
   collapsed: boolean
@@ -61,7 +63,7 @@ export function batchRows(batches: readonly Batch[], collapsed: ReadonlySet<stri
     const sum = (pick: 'debit' | 'credit'): string => totals.filter((t) => t[pick] !== '0').map((t) => formatBalance(t[pick], t.currency, fmt.decimalSeparator)).join('; ')
     rows.push({
       kind: 'batch', key: batchKey(b.id), batchId: b.id, dateTime: fmt.dateTime(b.date_time),
-      notes: b.notes, posted: b.posted, expandable: b.lines.length > 0, collapsed: isCollapsed, debit: sum('debit'), credit: sum('credit'),
+      notes: b.notes, operation: b.operation?.label ?? '', posted: b.posted, expandable: b.lines.length > 0, collapsed: isCollapsed, debit: sum('debit'), credit: sum('credit'),
     })
     if (isCollapsed) continue
     for (const l of b.lines) {

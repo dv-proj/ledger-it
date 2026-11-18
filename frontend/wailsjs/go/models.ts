@@ -20,6 +20,22 @@ export namespace appstate {
 	        this.has_bounds = source["has_bounds"];
 	    }
 	}
+	export class OpenTabs {
+	    db_path: string;
+	    ids: string[];
+	    active: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OpenTabs(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.db_path = source["db_path"];
+	        this.ids = source["ids"];
+	        this.active = source["active"];
+	    }
+	}
 
 }
 
@@ -28,6 +44,7 @@ export namespace main {
 	export class ShellState {
 	    language: string;
 	    languages: string[];
+	    theme: string;
 	    db_path: string;
 	    db_title: string;
 	    wal: boolean;
@@ -42,6 +59,7 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.language = source["language"];
 	        this.languages = source["languages"];
+	        this.theme = source["theme"];
 	        this.db_path = source["db_path"];
 	        this.db_title = source["db_title"];
 	        this.wal = source["wal"];

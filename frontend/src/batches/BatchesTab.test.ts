@@ -43,7 +43,7 @@ describe('BatchesTab', () => {
   beforeEach(async () => {
     vi.resetAllMocks()
     vi.mocked(accountService.listKinds).mockResolvedValue({kinds: [{id: 'assets', name: 'Assets', invert_sign: false}, {id: 'equity', name: 'Equity', invert_sign: true}, {id: 'income', name: 'Revenue', invert_sign: true}]})
-    vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'other', label: 'Other'}, {id: 'general', label: 'General operation'}]})
+    vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'other', label: 'Other', is_auto: false}, {id: 'general', label: 'General operation', is_auto: false}]})
     await useEnums().load()
     setLanguage('en_US')
     resetBatchFilter()
@@ -64,15 +64,16 @@ describe('BatchesTab', () => {
 
   it('renders operations with nested lines in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Date and time', 'Account', 'Notes / currency', 'Debit', 'Credit', 'Posted', 'Counterparty', 'Warehouse', 'Item', 'Qty'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Date and time / account', 'Operation / currency', 'Debit', 'Credit', 'Posted', 'Warehouse', 'Item', 'Qty', 'Notes / counterparty'])
     const rows = w.findAll('tbody tr')
     expect(rows).toHaveLength(6)
     expect(rows[0]!.classes()).toContain('batch')
     expect(rows[0]!.findAll('td')[0]!.text()).toMatch(/^▾\s*05\.11\.2026 \d{2}:\d{2}$/)
-    expect(rows[0]!.findAll('td').slice(1, 5).map((c) => c.text())).toEqual(['', 'note1', '10,50 $', '10,50 $'])
-    expect(rows[1]!.findAll('td').map((c) => c.text())).toEqual(['', '10:01 n2', 'USD', '10,50 $', '', '', '', '', '', ''])
-    expect(rows[2]!.findAll('td').map((c) => c.text())).toEqual(['', '20 n4', 'USD', '', '10,50 $', '', '', '', '', ''])
-    expect(rows[3]!.findAll('td')[5]!.text()).toBe('✓')
+    expect(rows[0]!.findAll('td').slice(1, 4).map((c) => c.text())).toEqual(['General operation', '10,50 $', '10,50 $'])
+    expect(rows[0]!.findAll('td')[8]!.text()).toBe('note1')
+    expect(rows[1]!.findAll('td').map((c) => c.text())).toEqual(['10:01 n2', 'USD', '10,50 $', '', '', '', '', '', ''])
+    expect(rows[2]!.findAll('td').map((c) => c.text())).toEqual(['20 n4', 'USD', '', '10,50 $', '', '', '', '', ''])
+    expect(rows[3]!.findAll('td')[4]!.text()).toBe('✓')
     const req = vi.mocked(batchService.listBatches).mock.calls[0]![0]
     expect(req.account_id).toBe('0')
     expect(req.counterparty_id).toBe('0')
@@ -92,15 +93,15 @@ describe('BatchesTab', () => {
     expect(vi.mocked(batchService.listBatches).mock.calls[0]![0].account_id).toBe('2')
   })
 
-  it('shows the counterparty of a line next to its currency', async () => {
+  it('shows the counterparty of a line in the notes column', async () => {
     vi.mocked(batchService.listBatches).mockResolvedValue({batches: [batch('1', {lines: [
       {...line('1', '2', '10~01', '1050'), counterparty: {id: '2', full_code: 'A:1', name: 'Alpha one'}},
       line('2', '4', '20', '-1050'),
     ]})]})
     const w = await mountTab()
     const rows = w.findAll('tbody tr')
-    expect(rows[1]!.findAll('td')[6]!.text()).toBe('A:1 Alpha one')
-    expect(rows[2]!.findAll('td')[6]!.text()).toBe('')
+    expect(rows[1]!.findAll('td')[8]!.text()).toBe('A:1 Alpha one')
+    expect(rows[2]!.findAll('td')[8]!.text()).toBe('')
   })
 
   it('shows the warehouse, item and quantity with the unit code at the end of a line row', async () => {
@@ -111,13 +112,13 @@ describe('BatchesTab', () => {
     ]})]})
     const w = await mountTab()
     const rows = w.findAll('tbody tr')
-    expect(rows[1]!.findAll('td').slice(6).map((c) => c.text())).toEqual(['', 'W1 Main', 'Milk', '1,500 l'])
-    expect(rows[2]!.findAll('td').slice(6).map((c) => c.text())).toEqual(['', '', '', ''])
+    expect(rows[1]!.findAll('td').slice(5, 8).map((c) => c.text())).toEqual(['W1 Main', 'Milk', '1,500 l'])
+    expect(rows[2]!.findAll('td').slice(5, 8).map((c) => c.text())).toEqual(['', '', ''])
   })
 
   it('scrolls horizontally: the table has a fixed width of its columns inside a scrollable container', async () => {
     const w = await mountTab()
-    expect(w.findAll('colgroup col')).toHaveLength(10)
+    expect(w.findAll('colgroup col')).toHaveLength(9)
     expect(w.find('table').attributes('style')).toMatch(/width: \d+px/)
     expect(w.find('.table-wrap').exists()).toBe(true)
   })
@@ -212,6 +213,45 @@ describe('BatchesTab', () => {
     expect(w.find('.dialog-title-text').text()).toBe('GL entry (posted)')
   })
 
+  describe('automatic operations (is_auto)', () => {
+    const auto = batch('3', {posted: true, is_auto: true, operation: {id: 'currency_exchange', label: 'Currency exchange', is_auto: true}})
+    const disabledOf = (w: VueWrapper) => ['Open', 'Delete', 'Post', 'Unpost'].map((name) => w.findAll('.bar .btn').find((b) => b.text().startsWith(name))!.attributes('disabled') !== undefined)
+
+    it('opens in view mode with a notice and without unpost, save and post commands', async () => {
+      vi.mocked(batchService.listBatches).mockResolvedValue({batches: [auto]})
+      const w = await mountTab()
+      await w.findAll('tbody tr')[0]!.trigger('click')
+      await press('F2')
+      expect(w.find('.dialog-title-text').text()).toBe('GL entry (posted)')
+      expect(w.find('[data-test=auto-notice]').text()).toBe('The operation was created automatically (Currency exchange) and is managed from its source operation.')
+      expect(w.findAll('footer .btn').map((b) => b.text())).toEqual(['Close'])
+      await w.find('.batch-form').trigger('keydown', {key: 'F9', shiftKey: true})
+      expect(batchService.unpostBatch).not.toHaveBeenCalled()
+    })
+
+    it('disables delete, post and unpost and ignores their hotkeys', async () => {
+      vi.mocked(batchService.listBatches).mockResolvedValue({batches: [auto]})
+      const w = await mountTab()
+      await w.findAll('tbody tr')[0]!.trigger('click')
+      expect(disabledOf(w)).toEqual([false, true, true, true])
+      await press('Delete')
+      await press('F9')
+      await press('F9', {shiftKey: true})
+      expect(useDialogs().confirm.value).toBeNull()
+      expect(batchService.deleteBatch).not.toHaveBeenCalled()
+      expect(batchService.postBatch).not.toHaveBeenCalled()
+      expect(batchService.unpostBatch).not.toHaveBeenCalled()
+    })
+
+    it('does not affect ordinary operations', async () => {
+      const w = await mountTab()
+      await w.findAll('tbody tr')[0]!.trigger('click')
+      expect(disabledOf(w)).toEqual([false, false, false, true])
+      await w.findAll('tbody tr')[3]!.trigger('click')
+      expect(disabledOf(w)).toEqual([false, true, true, false])
+    })
+  })
+
   it('posts the selected operation with F9 without opening the dialog and reloads keeping the selection', async () => {
     const w = await mountTab()
     await w.findAll('tbody tr')[0]!.trigger('click')
@@ -249,7 +289,7 @@ describe('BatchesTab', () => {
 
   it('deletes only unposted operations after confirmation', async () => {
     const w = await mountTab()
-    vi.mocked(batchService.deleteBatch).mockResolvedValue({})
+    vi.mocked(batchService.deleteBatch).mockResolvedValue({violations: []})
     await w.findAll('tbody tr')[3]!.trigger('click')
     await press('Delete')
     expect(useDialogs().confirm.value).toBeNull()

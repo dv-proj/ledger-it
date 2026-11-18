@@ -15,7 +15,8 @@ var ErrCounterpartyNotFound = errors.New("counterparty not found")
 
 // counterpartySelect - запрос столбцов контрагента; порядок столбцов - как в scanCounterpartyRow.
 const counterpartySelect = `SELECT c.id, c.lft, c.rgt, c.level, c.code, c.full_code, c.name,
-	        EXISTS (SELECT 1 FROM ledger_trans t WHERE t.counterparty_id = c.id)
+	        (EXISTS (SELECT 1 FROM ledger_trans t WHERE t.counterparty_id = c.id)
+	         OR EXISTS (SELECT 1 FROM exchange_table x WHERE x.counterparty_id = c.id))
 	FROM counterparty c`
 
 // scanCounterpartyRow читает столбцы counterpartySelect.
@@ -313,6 +314,13 @@ func (s *Service) DeleteCounterparty(ctx context.Context, id ledger.Counterparty
 	}
 	if used {
 		vs = append(vs, ledger.CounterpartyHasOperations(id))
+	}
+	inExchange, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM exchange_table WHERE counterparty_id = ?)`, int64(id))
+	if err != nil {
+		return nil, err
+	}
+	if inExchange {
+		vs = append(vs, ledger.CounterpartyHasExchange(id))
 	}
 	var accFull string
 	switch err = tx.QueryRowContext(ctx, `SELECT full_code FROM ledger_accounts WHERE default_counterparty_id = ?

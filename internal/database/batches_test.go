@@ -89,8 +89,8 @@ func TestLedgerSchema(t *testing.T) {
 	if got := env.queryInt("SELECT count(*) FROM pragma_table_info('ledger_trans') WHERE name = 'currency_id' AND \"notnull\" = 0"); got != 1 {
 		t.Error("ledger_trans.currency_id must be a nullable column")
 	}
-	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 12 {
-		t.Errorf("triggers = %d, want 12", got)
+	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 28 {
+		t.Errorf("triggers = %d, want 28", got)
 	}
 }
 
@@ -230,15 +230,16 @@ func TestOperationsSeededOnCreate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := []ledger.Operation{{ID: ledger.General, Label: i18n.T(lang, "operation.general")}}
+			want := []ledger.Operation{{ID: ledger.General, Label: i18n.T(lang, "operation.general")},
+				{ID: ledger.CurrencyExchange, Label: i18n.T(lang, "operation.currency_exchange"), IsAuto: true}}
 			if !reflect.DeepEqual(ops, want) {
 				t.Errorf("operations = %+v, want %+v", ops, want)
 			}
-			if want[0].Label == "operation.general" {
+			if want[0].Label == "operation.general" || want[1].Label == "operation.currency_exchange" {
 				t.Error("operation label is not translated")
 			}
-			if got := env.queryStr(`SELECT group_concat(sort_order) FROM (SELECT sort_order FROM ledger_operation ORDER BY sort_order)`); got != "100" {
-				t.Errorf("sort orders = %s, want 100", got)
+			if got := env.queryStr(`SELECT group_concat(sort_order) FROM (SELECT sort_order FROM ledger_operation ORDER BY sort_order)`); got != "100,200" {
+				t.Errorf("sort orders = %s, want 100,200", got)
 			}
 		})
 	}
@@ -257,8 +258,8 @@ func TestFillOperationsOnOpenIsIdempotent(t *testing.T) {
 		if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 			t.Fatal(err)
 		}
-		if got := env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'general'`); got != 1 {
-			t.Errorf("open %d: operations = %d, want 1", i, got)
+		if got := env.queryInt(`SELECT count(*) FROM ledger_operation`); got != 2 {
+			t.Errorf("open %d: operations = %d, want 2", i, got)
 		}
 		if err := env.svc.Close(); err != nil {
 			t.Fatal(err)
@@ -278,7 +279,7 @@ func TestFillOperationsOnOpenIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := env.queryStr(`SELECT group_concat(label, ';') FROM (SELECT label FROM ledger_operation ORDER BY sort_order)`); got !=
-		"Custom general" {
+		"Custom general;Custom currency_exchange" {
 		t.Errorf("labels = %q, want them untouched", got)
 	}
 }
@@ -657,19 +658,19 @@ func TestDeleteBatch(t *testing.T) {
 	posted := env.saveBatch(ledger.BatchInput{Lines: []ledger.BatchLineInput{{AccountID: cash, Amount: 8}}})
 	env.setPosted(posted.ID, 1)
 
-	if err := env.svc.DeleteBatch(env.ctx, a.ID); err != nil {
-		t.Fatal(err)
+	if vs, err := env.svc.DeleteBatch(env.ctx, a.ID); err != nil || len(vs) > 0 {
+		t.Fatal(vs, err)
 	}
 	if got := env.queryInt(`SELECT count(*) FROM ledger_trans WHERE ledger_batch_id = ?`, int64(a.ID)); got != 0 {
 		t.Errorf("lines left = %d", got)
 	}
-	if err := env.svc.DeleteBatch(env.ctx, a.ID); !errors.Is(err, ErrBatchNotFound) {
+	if _, err := env.svc.DeleteBatch(env.ctx, a.ID); !errors.Is(err, ErrBatchNotFound) {
 		t.Errorf("repeated delete: err = %v", err)
 	}
-	if err := env.svc.DeleteBatch(env.ctx, 12345); !errors.Is(err, ErrBatchNotFound) {
+	if _, err := env.svc.DeleteBatch(env.ctx, 12345); !errors.Is(err, ErrBatchNotFound) {
 		t.Errorf("unknown id: err = %v", err)
 	}
-	if err := env.svc.DeleteBatch(env.ctx, posted.ID); !errors.Is(err, ErrBatchPosted) {
+	if _, err := env.svc.DeleteBatch(env.ctx, posted.ID); !errors.Is(err, ErrBatchPosted) {
 		t.Errorf("posted: err = %v", err)
 	}
 	list, _ := env.svc.ListBatches(env.ctx, ledger.BatchFilter{})
@@ -692,7 +693,8 @@ func TestBatchesWithoutDatabase(t *testing.T) {
 	checks["PostBatch"] = err
 	_, _, err = env.svc.UnpostBatch(ctx, 1)
 	checks["UnpostBatch"] = err
-	checks["DeleteBatch"] = env.svc.DeleteBatch(ctx, 1)
+	_, err = env.svc.DeleteBatch(ctx, 1)
+	checks["DeleteBatch"] = err
 	for name, err := range checks {
 		if !errors.Is(err, ErrNoDatabase) {
 			t.Errorf("%s: err = %v, want ErrNoDatabase", name, err)

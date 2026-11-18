@@ -85,6 +85,22 @@ func TestShellState(t *testing.T) {
 	}
 }
 
+func TestSetThemeBinding(t *testing.T) {
+	app, _ := newTestApp(t)
+	if got := app.ShellState().Theme; got != appstate.ThemeSystem {
+		t.Errorf("default theme = %q", got)
+	}
+	if err := app.SetTheme("dark"); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.ShellState().Theme; got != "dark" {
+		t.Errorf("theme = %q, want dark", got)
+	}
+	if err := app.SetTheme("blue"); err == nil {
+		t.Error("expected an error for an unknown theme")
+	}
+}
+
 func TestSetWAL(t *testing.T) {
 	app, sh := newTestApp(t)
 	if _, err := sh.CreateDatabase(app.ctx, dbtest.NewPath(t), dbtest.Params()); err != nil {
@@ -97,5 +113,22 @@ func TestSetWAL(t *testing.T) {
 		if got := app.ShellState().WAL; got != enabled {
 			t.Errorf("WAL = %v, want %v", got, enabled)
 		}
+	}
+}
+
+func TestOpenTabsBinding(t *testing.T) {
+	app, _ := newTestApp(t)
+	if got := app.GetOpenTabs(); len(got.IDs) != 0 {
+		t.Errorf("empty tabs = %+v", got)
+	}
+	in := appstate.OpenTabs{DBPath: "/x.db", IDs: []string{"accounts", "batches"}, Active: "batches"}
+	if err := app.SaveOpenTabs(in); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.GetOpenTabs(); got.DBPath != "/x.db" || len(got.IDs) != 2 || got.Active != "batches" {
+		t.Errorf("tabs = %+v", got)
+	}
+	if err := app.SaveOpenTabs(appstate.OpenTabs{IDs: []string{""}}); err == nil {
+		t.Error("empty tab id must fail")
 	}
 }

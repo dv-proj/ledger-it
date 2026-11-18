@@ -23,9 +23,9 @@ const emit = defineEmits<{ close: []; saved: [id: string] }>()
 const {t} = useI18n()
 const shell = useShell()
 const form = useBatchForm(props.batch, () => props.accounts, () => props.counterparties)
-const {lines, posted, busy, totals, generalErrors} = form
+const {lines, posted, auto, viewOnly, busy, totals, generalErrors} = form
 
-const title = computed(() => (posted.value ? t('dialog.batch_edit.title_view') : props.batch ? t('dialog.batch_edit.title_edit') : t('dialog.batch_edit.title_new')))
+const title = computed(() => (viewOnly.value ? t('dialog.batch_edit.title_view') : props.batch ? t('dialog.batch_edit.title_edit') : t('dialog.batch_edit.title_new')))
 // Кнопка "..." в ячейке контрагента: окно справочника в режиме выбора; выбранный контрагент подставляется в строку
 const browse = useBrowse()
 const browseCounterparty = (line: (typeof lines.value)[number]): Promise<void> =>
@@ -73,12 +73,12 @@ const nameOf = (line: (typeof lines.value)[number]): string => form.accountOf(li
 const currencyOf = (line: {account: string}): string => form.accountOf(line)?.currency?.id ?? ''
 
 async function onSave(): Promise<void> {
-  if (posted.value) return
+  if (viewOnly.value) return
   if (await form.save()) emit('saved', form.batchId.value)
 }
 
 async function onPost(): Promise<void> {
-  if (posted.value) return
+  if (viewOnly.value) return
   if (await form.post()) {
     emit('saved', form.batchId.value)
     emit('close')
@@ -86,7 +86,7 @@ async function onPost(): Promise<void> {
 }
 
 async function onUnpost(): Promise<void> {
-  if (!posted.value) return
+  if (!posted.value || auto) return
   if (await form.unpost()) emit('saved', form.batchId.value)
 }
 
@@ -95,7 +95,7 @@ function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'F9') {
     e.preventDefault()
     void (e.shiftKey ? onUnpost() : onPost())
-  } else if (e.key === 'Delete' && e.ctrlKey && !posted.value && currentKey.value !== null) {
+  } else if (e.key === 'Delete' && e.ctrlKey && !viewOnly.value && currentKey.value !== null) {
     e.preventDefault()
     form.removeLine(currentKey.value)
     currentKey.value = null
@@ -107,16 +107,17 @@ function onKeydown(e: KeyboardEvent): void {
   <BaseDialog :title="title" resizable bounds-key="batch_edit" submit-on-ctrl-enter default-width="min(1200px, 90vw)" default-height="min(640px, 85vh)"
               @close="emit('close')" @submit="onSave" @keydown="onKeydown">
     <div class="batch-form">
-      <p v-if="posted" class="notice">{{ t('batches.view_notice') }}</p>
+      <p v-if="auto" class="notice" data-test="auto-notice">{{ t('batches.auto_notice', {operation: batch?.operation?.label ?? ''}) }}</p>
+      <p v-else-if="posted" class="notice">{{ t('batches.view_notice') }}</p>
       <div class="head">
         <label>
           <span>{{ t('batches.field.date_time') }}</span>
-          <DateTimeInput v-model:date="form.date.value" v-model:time="form.time.value" :readonly="posted" :aria-label="t('batches.field.date_time')"/>
+          <DateTimeInput v-model:date="form.date.value" v-model:time="form.time.value" :readonly="viewOnly" :aria-label="t('batches.field.date_time')"/>
         </label>
       </div>
       <label class="notes">
         <span>{{ t('batches.field.notes') }}</span>
-        <textarea v-model="form.notes.value" rows="2" :readonly="posted"/>
+        <textarea v-model="form.notes.value" rows="2" :readonly="viewOnly"/>
       </label>
 
       <div class="table-wrap grid-wrap">
@@ -142,7 +143,7 @@ function onKeydown(e: KeyboardEvent): void {
           </thead>
           <tbody>
           <tr v-for="line in lines" :key="line.key" class="line" @focusin="currentKey = line.key">
-            <template v-if="posted">
+            <template v-if="viewOnly">
               <td>{{ line.account }}</td>
               <td class="name">{{ nameOf(line) }}</td>
               <td>{{ currencyOf(line) }}</td>
@@ -235,8 +236,8 @@ function onKeydown(e: KeyboardEvent): void {
       </div>
     </div>
     <template #footer>
-      <template v-if="posted">
-        <button type="button" class="btn" :disabled="busy" :title="`${t('batches.button.unpost')} (Shift+F9)`" @click="onUnpost">{{ t('batches.button.unpost') }} (Shift+F9)</button>
+      <template v-if="viewOnly">
+        <button v-if="!auto" type="button" class="btn" :disabled="busy" :title="`${t('batches.button.unpost')} (Shift+F9)`" @click="onUnpost">{{ t('batches.button.unpost') }} (Shift+F9)</button>
       </template>
       <template v-else>
         <button type="button" class="btn" :disabled="busy" :title="`${t('dialog.save')} (Ctrl+Enter)`" @click="onSave">{{ t('dialog.save') }} (Ctrl+Enter)</button>

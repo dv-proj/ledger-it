@@ -16,7 +16,7 @@ type batchShell interface {
 	SaveBatch(ctx context.Context, in ledger.BatchInput) (ledger.Batch, []ledger.Violation, error)
 	PostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error)
 	UnpostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error)
-	DeleteBatch(ctx context.Context, id ledger.BatchID) error
+	DeleteBatch(ctx context.Context, id ledger.BatchID) ([]ledger.Violation, error)
 }
 
 // BatchService реализует ledgerpb.BatchServiceServer.
@@ -95,13 +95,15 @@ func (s *BatchService) UnpostBatch(ctx context.Context, req *ledgerpb.BatchIdReq
 	return batchResult(b, vs), nil
 }
 
-// DeleteBatch удаляет непроведенную операцию вместе с проводками.
+// DeleteBatch удаляет непроведенную операцию вместе с проводками; операцию автоматического типа не удаляет -
+// возвращает нарушение.
 func (s *BatchService) DeleteBatch(ctx context.Context,
 	req *ledgerpb.BatchIdRequest) (*ledgerpb.DeleteBatchResponse, error) {
-	if err := s.shell.DeleteBatch(ctx, ledger.BatchID(req.GetId())); err != nil {
+	vs, err := s.shell.DeleteBatch(ctx, ledger.BatchID(req.GetId()))
+	if err != nil {
 		return nil, err
 	}
-	return &ledgerpb.DeleteBatchResponse{}, nil
+	return &ledgerpb.DeleteBatchResponse{Violations: validationResult(vs).Violations}, nil
 }
 
 // batchResult строит ответ: операция при успехе, иначе нарушения.
@@ -114,7 +116,7 @@ func batchResult(b ledger.Batch, vs []ledger.Violation) *ledgerpb.BatchResult {
 
 // operationToProto переводит тип операции в сообщение API.
 func operationToProto(o ledger.Operation) *ledgerpb.Operation {
-	return &ledgerpb.Operation{Id: string(o.ID), Label: o.Label}
+	return &ledgerpb.Operation{Id: string(o.ID), Label: o.Label, IsAuto: o.IsAuto}
 }
 
 // batchToProto переводит операцию с проводками в сообщение API.
@@ -140,7 +142,7 @@ func batchToProto(b ledger.Batch) *ledgerpb.Batch {
 		lines[i] = line
 	}
 	return &ledgerpb.Batch{Id: int64(b.ID), DateTime: b.DateTime, Notes: b.Notes, Operation: operationToProto(b.Operation),
-		Posted: b.Posted, Lines: lines}
+		Posted: b.Posted, Lines: lines, IsAuto: b.Operation.IsAuto}
 }
 
 // postedFilterFromProto переводит фильтр проведения из API в доменный; неизвестное значение - любые.

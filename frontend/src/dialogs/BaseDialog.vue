@@ -5,11 +5,12 @@ import {useI18n} from '@/i18n'
 import {clampRect, type Edge, isValidRect, moveRect, type Rect, resizeRect, restoreRect, type Size} from './bounds'
 
 // resizable - заголовок перетаскивается, рамка тянется; boundsKey - запоминать и восстанавливать положение и размер между запусками.
+// altSubmitOnCtrlShiftEnter - Ctrl+Shift+Enter вызывает altSubmit.
 // submitOnCtrlEnter - Ctrl+Enter / Cmd+Enter из любого места диалога (в том числе из полей) вызывает submit; обычный Enter не затрагивается.
 // initialFocus - CSS-селектор элемента внутри диалога, получающего фокус при открытии (по умолчанию - первый фокусируемый).
 // defaultWidth/defaultHeight - CSS-размер, пока диалог не перемещали и не растягивали (иначе размер по содержимому)
-const props = defineProps<{ title: string; resizable?: boolean; boundsKey?: string; defaultWidth?: string; defaultHeight?: string; initialFocus?: string; submitOnCtrlEnter?: boolean }>()
-const emit = defineEmits<{ close: []; submit: [] }>()
+const props = defineProps<{ title: string; resizable?: boolean; boundsKey?: string; defaultWidth?: string; defaultHeight?: string; initialFocus?: string; submitOnCtrlEnter?: boolean; altSubmitOnCtrlShiftEnter?: boolean }>()
+const emit = defineEmits<{ close: []; submit: []; altSubmit: [] }>()
 
 const {t} = useI18n()
 const titleId = useId()
@@ -98,7 +99,10 @@ function onCaptureKeydown(e: KeyboardEvent): void {
   if (!props.submitOnCtrlEnter || e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
   e.preventDefault()
   e.stopPropagation()
-  if (!e.repeat) emit('submit')
+  if (e.repeat) return
+  // Ctrl+Shift+Enter - альтернативное действие ("сохранить и разнести"), если диалог его объявил
+  if (e.shiftKey && props.altSubmitOnCtrlShiftEnter) emit('altSubmit')
+  else if (!e.shiftKey) emit('submit')
 }
 
 function onKeydown(e: KeyboardEvent) {

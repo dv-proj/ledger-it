@@ -43,8 +43,10 @@ async function sync(path: string): Promise<void> {
 const kindName = (id: string): string => kinds.value.find((k) => k.id === id)?.name ?? id
 /** Отображаются ли счета вида с обратным знаком; неизвестный вид - нет. */
 const kindInverted = (id: string): boolean => kinds.value.find((k) => k.id === id)?.invert_sign ?? false
+/** Типы операций, доступные для выбора при создании: автоматические (is_auto) создает только код бизнес-операции. */
+const selectableOperations = computed(() => operations.value.filter((o) => !o.is_auto))
 const operationLabel = (id: string): string => operations.value.find((o) => o.id === id)?.label ?? id
 
 export function useEnums() {
-  return {kinds, operations, loaded: computed(() => loaded.value), load, clear, sync, kindName, kindInverted, operationLabel}
+  return {kinds, operations, selectableOperations, loaded: computed(() => loaded.value), load, clear, sync, kindName, kindInverted, operationLabel}
 }

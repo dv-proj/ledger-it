@@ -260,11 +260,11 @@ func TestPostStateErrors(t *testing.T) {
 	if _, _, err := env.svc.SaveBatch(env.ctx, ledger.BatchInput{ID: id, Notes: "x"}); !errors.Is(err, ErrBatchPosted) {
 		t.Errorf("save posted: err = %v", err)
 	}
-	if err := env.svc.DeleteBatch(env.ctx, id); !errors.Is(err, ErrBatchPosted) {
+	if _, err := env.svc.DeleteBatch(env.ctx, id); !errors.Is(err, ErrBatchPosted) {
 		t.Errorf("delete posted: err = %v", err)
 	}
 	env.unpost(id)
-	if err := env.svc.DeleteBatch(env.ctx, id); err != nil {
+	if _, err := env.svc.DeleteBatch(env.ctx, id); err != nil {
 		t.Errorf("delete unposted: %v", err)
 	}
 }

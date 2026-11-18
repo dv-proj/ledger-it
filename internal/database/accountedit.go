@@ -80,6 +80,12 @@ func hasOperations(ctx context.Context, q queryer, lft, rgt int64) (bool, error)
 	  ON a.id = t.ledger_account_id WHERE a.lft >= ? AND a.rgt <= ?)`, lft, rgt)
 }
 
+// hasExchanges сообщает, участвуют ли в обменах валюты счета с границами в [lft, rgt] (счет и его поддерево).
+func hasExchanges(ctx context.Context, q queryer, lft, rgt int64) (bool, error) {
+	return exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM exchange_table x JOIN ledger_accounts a
+	  ON a.id IN (x.from_account_id, x.to_account_id) WHERE a.lft >= ? AND a.rgt <= ?)`, lft, rgt)
+}
+
 // CreateAccount добавляет счет последним потомком in.Parent (0 - последним счетом верхнего уровня) с нулевым
 // остатком в одной транзакции. При любом нарушении возвращает все найденные и ничего не сохраняет.
 func (s *Service) CreateAccount(ctx context.Context, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error) {
@@ -345,7 +351,8 @@ func updateAccount(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.A
 // lockViolations проверяет блокировки изменения: у счета вида trading (торгового счета валюты и группы
 // торговых счетов) не меняются код, валюта, родитель и вид, а торговому счету валюты не задается признак
 // "контрагент обязателен";
-// валюта обычного счета не меняется, пока по нему есть проводки.
+// валюта обычного счета не меняется, пока по нему есть проводки или он участвует в обмене валюты
+// (в БД защищено триггером exchange_table_account_currency_update).
 func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.AccountInput) ([]ledger.Violation, error) {
 	changedCode, changedCurrency, changedParent := in.Code != cur.Code, in.Currency != cur.Currency, in.Parent != cur.Parent
 	var vs []ledger.Violation
@@ -369,7 +376,9 @@ func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.
 	if !changedCurrency {
 		return nil, nil
 	}
-	locked, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_trans WHERE ledger_account_id = ?)`, int64(cur.ID))
+	locked, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_trans WHERE ledger_account_id = ?)
+	  OR EXISTS (SELECT 1 FROM exchange_table WHERE from_account_id = ? OR to_account_id = ?)`,
+		int64(cur.ID), int64(cur.ID), int64(cur.ID))
 	if err != nil {
 		return nil, err
 	}
@@ -437,6 +446,11 @@ func updatedKind(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.Acc
 	if err != nil {
 		return cur.Kind, nil, err
 	}
+	if !used {
+		if used, err = hasExchanges(ctx, tx, cur.Lft, cur.Rgt); err != nil {
+			return cur.Kind, nil, err
+		}
+	}
 	if used {
 		return cur.Kind, []ledger.Violation{ledger.AccountKindMismatch(in.Kind, cur.Kind)}, nil
 	}
@@ -483,6 +497,13 @@ func (s *Service) DeleteAccount(ctx context.Context, id ledger.AccountID) ([]led
 	}
 	if used {
 		vs = append(vs, ledger.AccountHasOperations(id))
+	}
+	inExchange, err := hasExchanges(ctx, tx, cur.Lft, cur.Rgt)
+	if err != nil {
+		return nil, err
+	}
+	if inExchange {
+		vs = append(vs, ledger.AccountHasExchange(id))
 	}
 	if len(vs) > 0 {
 		return vs, nil

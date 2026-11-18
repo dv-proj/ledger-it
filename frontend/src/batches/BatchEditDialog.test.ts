@@ -58,7 +58,7 @@ describe('BatchEditDialog', () => {
   beforeEach(async () => {
     vi.resetAllMocks()
     vi.mocked(accountService.listKinds).mockResolvedValue({kinds: [{id: 'assets', name: 'Assets', invert_sign: false}, {id: 'equity', name: 'Equity', invert_sign: true}, {id: 'income', name: 'Revenue', invert_sign: true}]})
-    vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'other', label: 'Other'}, {id: 'general', label: 'General operation'}]})
+    vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'other', label: 'Other', is_auto: false}, {id: 'general', label: 'General operation', is_auto: false}]})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: itemList})
     await useEnums().load()
@@ -450,7 +450,7 @@ describe('BatchEditDialog', () => {
       const w = await mountDialog()
       await choose(cell(w, 0, 'item'), '6')
       await cell(w, 0, 'qty').setValue('3,7')
-      expect((cell(w, 0, 'qty').element as HTMLInputElement).value).toBe('37')
+      expect((cell(w, 0, 'qty').element as HTMLInputElement).value).toBe('3')
       await choose(cell(w, 0, 'item'), '5')
       await cell(w, 0, 'qty').setValue('1,23456')
       expect((cell(w, 0, 'qty').element as HTMLInputElement).value).toBe('1,234')

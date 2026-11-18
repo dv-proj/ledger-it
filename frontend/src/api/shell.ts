@@ -3,11 +3,14 @@ import {
   CloseDatabase,
   GetColumnWidths,
   GetDialogBounds,
+  GetOpenTabs,
   OpenDatabase,
   PickNewDatabasePath,
   SaveColumnWidths,
   SaveDialogBounds,
+  SaveOpenTabs,
   SetLanguage,
+  SetTheme,
   SetWAL,
   ShellState,
 } from '../../wailsjs/go/main/App'
@@ -20,6 +23,7 @@ export type ShellStateDto = main.ShellState
 
 export const shellState = (): Promise<ShellStateDto> => ShellState()
 export const setLanguage = (lang: string): Promise<void> => SetLanguage(lang)
+export const setTheme = (theme: string): Promise<void> => SetTheme(theme)
 // Пустая строка - пользователь отменил диалог
 export const openDatabase = (): Promise<string> => OpenDatabase()
 // Только нативный диалог сохранения, ничего не создаёт; пустая строка - отмена
@@ -63,5 +67,25 @@ export async function saveColumnWidths(table: string, widths: Record<string, num
     await SaveColumnWidths(table, widths)
   } catch {
     // не критично: в следующий раз будут прежние ширины
+  }
+}
+
+export type OpenTabsDto = appstate.OpenTabs
+
+// Вкладки прошлого сеанса - необязательная настройка: без привязки или при сбое ничего не восстанавливается
+export async function getOpenTabs(): Promise<OpenTabsDto | undefined> {
+  try {
+    return await GetOpenTabs()
+  } catch {
+    return undefined
+  }
+}
+
+// Ошибка сохранения не мешает работе
+export async function saveOpenTabs(tabs: OpenTabsDto): Promise<void> {
+  try {
+    await SaveOpenTabs(appstate.OpenTabs.createFrom(tabs))
+  } catch {
+    // не критично: в следующий раз вкладки не восстановятся
   }
 }

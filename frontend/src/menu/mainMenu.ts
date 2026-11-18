@@ -4,6 +4,8 @@ import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import type {MenuItem, MenuNode} from './types'
 
+const THEME_COMMANDS = ['theme.system', 'theme.light', 'theme.dark'] as const
+
 // Дерево главного меню; подписи пересчитываются при смене языка
 export function useMainMenu() {
   const {t, language, languages} = useI18n()
@@ -40,6 +42,11 @@ export function useMainMenu() {
                 run: () => shell.setLanguage(lang),
               })),
             },
+            {
+              id: 'theme',
+              label: t('menu.file.settings.theme'),
+              children: THEME_COMMANDS.map((id) => ({...fromCommand(cmd[id]), checked: shell.theme.value === id.slice('theme.'.length)})),
+            },
             {...fromCommand(cmd['db.wal']), kind: 'checkbox', checked: shell.wal.value},
             fromCommand(cmd['db.params']),
           ],
@@ -61,7 +68,7 @@ export function useMainMenu() {
         fromCommand(cmd['locations.open']),
       ],
     },
-    {id: 'operations', label: t('menu.operations'), children: [fromCommand(cmd['batches.open'])]},
+    {id: 'operations', label: t('menu.operations'), children: [fromCommand(cmd['batches.open']), fromCommand(cmd['exchanges.open'])]},
     {id: 'reports', label: t('menu.reports'), children: [fromCommand(cmd['itemStocks.open'])]},
     fromCommand(cmd['app.about']),
   ])

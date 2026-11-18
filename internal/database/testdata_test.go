@@ -30,7 +30,7 @@ func testDataEnvCurrency(t *testing.T, at time.Time, lang i18n.Lang, cur ledger.
 
 // Число тестовых операций: проведенные и непроведенные.
 const (
-	testDataPosted   = 31
+	testDataPosted   = 34 // 31 общих операций и 3 автоматических от разнесенных обменов
 	testDataUnposted = 7
 )
 
@@ -138,7 +138,7 @@ func assertTestDataInvariants(t *testing.T, env *testEnv, list []ledger.Batch, l
 				trading++
 			}
 		}
-		if b.Operation.ID != ledger.General {
+		if b.Operation.ID != ledger.General && b.Operation.ID != ledger.CurrencyExchange {
 			t.Errorf("batch %d has operation %q", b.ID, b.Operation.ID)
 		}
 		// Проведенная операция - в одной валюте без торговых проводок либо обмен: две валюты и по две торговые
@@ -191,8 +191,8 @@ func assertTestDataInvariants(t *testing.T, env *testEnv, list []ledger.Batch, l
 	}
 	// Остатки иностранных счетов: в минимальных единицах иностранных валют (делитель 100).
 	foreignA, foreignB := code("assets", "foreign", "foreign_first"), code("assets", "foreign", "foreign_second")
-	if got[foreignA] != 1060*100 || got[foreignB] != 1850*100 {
-		t.Errorf("foreign balances = %d, %d, want %d, %d", got[foreignA], got[foreignB], 1060*100, 1850*100)
+	if got[foreignA] != 1490*100 || got[foreignB] != 1650*100 {
+		t.Errorf("foreign balances = %d, %d, want %d, %d", got[foreignA], got[foreignB], 1490*100, 1650*100)
 	}
 	abroad, freelance := code("expenses", "travel", "abroad"), code("income", "freelance")
 	if got[abroad] != 385*100 || got[freelance] != -800*100 {
@@ -246,8 +246,9 @@ func assertTestDataForeign(t *testing.T, env *testEnv, list []ledger.Batch, lang
 	if n := env.queryInt(`SELECT count(*) FROM ledger_accounts WHERE account_kind_id = 'trading' AND is_virtual = 0`); n != 3 {
 		t.Errorf("trading accounts = %d, want 3", n)
 	}
-	// Курсы: три покупки/продажи первой иностранной валюты и две - второй, все по разным курсам.
-	for i, want := range []int64{3, 2} {
+	// Курсы: покупки/продажи первой иностранной валюты (три операции и два обмена) и две - второй, все по
+	// разным курсам.
+	for i, want := range []int64{5, 2} {
 		n := env.queryInt(`SELECT count(*) FROM exchange_rates WHERE (from_currency_id = ? AND to_currency_id = ?)
 		    OR (from_currency_id = ? AND to_currency_id = ?)`, string(foreign[i]), string(def), string(def), string(foreign[i]))
 		if n != want {
@@ -267,8 +268,8 @@ func assertTestDataForeign(t *testing.T, env *testEnv, list []ledger.Batch, lang
 			exchanges++
 		}
 	}
-	if n := env.queryInt(`SELECT count(*) FROM exchange_rates`); n != int64(exchanges) || exchanges != 5 {
-		t.Errorf("rates = %d, posted exchanges = %d, want 5 each", n, exchanges)
+	if n := env.queryInt(`SELECT count(*) FROM exchange_rates`); n != int64(exchanges) || exchanges != 8 {
+		t.Errorf("rates = %d, posted exchanges = %d, want 8 each", n, exchanges)
 	}
 	// Непроведенные операции с валютами.
 	byNote := map[string]ledger.Batch{}
@@ -310,6 +311,62 @@ func batchCurrencies(b ledger.Batch) map[ledger.CurrencyID]bool {
 	return res
 }
 
+// Тестовые обмены валюты (exchange_table): три разнесенных и один черновик; разнесенные связаны с
+// автоматическими операциями главной книги, их торговые счета сходятся в ноль по каждой валюте.
+func TestTestDataExchanges(t *testing.T) {
+	at := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
+		env := testDataEnv(t, at, lang, 100)
+		first := FormatDateTime(time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
+		list, err := env.svc.ListExchanges(env.ctx, ledger.ExchangeFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(list) != len(testExchanges()) {
+			t.Fatalf("exchanges = %d, want %d", len(list), len(testExchanges()))
+		}
+		var posted, drafts int
+		for _, x := range list {
+			if x.DateTime >= first || x.Note == "" || x.FromAmount <= 0 || x.ToAmount <= 0 {
+				t.Errorf("exchange %d = %+v", x.ID, x)
+			}
+			if !x.Posted {
+				drafts++
+				if x.BatchID != 0 {
+					t.Errorf("draft exchange %d has batch %d", x.ID, x.BatchID)
+				}
+				continue
+			}
+			posted++
+			if n := env.queryInt(`SELECT count(*) FROM ledger_batch WHERE id = ? AND ledger_operation_id = 'currency_exchange'
+			    AND (SELECT is_auto FROM ledger_operation WHERE id = ledger_operation_id) = 1 AND posted = 1 AND (SELECT count(*) FROM ledger_trans WHERE ledger_batch_id = ?) = 4`,
+				int64(x.BatchID), int64(x.BatchID)); n != 1 {
+				t.Errorf("exchange %d: batch %d is not a posted automatic currency exchange with 4 lines", x.ID, x.BatchID)
+			}
+		}
+		if posted != 3 || drafts != 1 {
+			t.Errorf("%s: posted = %d, drafts = %d, want 3 and 1", lang, posted, drafts)
+		}
+		// Проводки каждой автоматической операции обмена, включая торговые счета, сбалансированы в каждой валюте.
+		if bad := env.queryInt(`SELECT count(*) FROM (SELECT t.ledger_batch_id, a.currency_id FROM ledger_trans t
+		    JOIN ledger_accounts a ON a.id = t.ledger_account_id JOIN ledger_batch b ON b.id = t.ledger_batch_id
+		    WHERE b.ledger_operation_id = 'currency_exchange' GROUP BY t.ledger_batch_id, a.currency_id HAVING sum(t.amount) <> 0)`); bad != 0 {
+			t.Errorf("%d unbalanced currencies in exchange batches", bad)
+		}
+	}
+}
+
+// Ключи примечаний тестовых обменов переведены на оба языка.
+func TestTestDataExchangeKeysTranslated(t *testing.T) {
+	for _, x := range testExchanges() {
+		for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
+			if got := i18n.T(lang, x.noteKey); got == "" || got == x.noteKey {
+				t.Errorf("%s: no translation of %s", lang, x.noteKey)
+			}
+		}
+	}
+}
+
 func TestTestDataNotesLocalized(t *testing.T) {
 	at := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	en := testDataEnv(t, at, "en_US", 100)
@@ -341,5 +398,8 @@ func TestNoTestDataNoOperations(t *testing.T) {
 	env.create("a.ledgerit", env.params(), Options{})
 	if got := env.queryInt("SELECT count(*) FROM ledger_batch"); got != 0 {
 		t.Errorf("batches = %d, want 0", got)
+	}
+	if got := env.queryInt("SELECT count(*) FROM exchange_table"); got != 0 {
+		t.Errorf("exchanges = %d, want 0", got)
 	}
 }

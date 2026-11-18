@@ -18,13 +18,22 @@ type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-// seedOperations добавляет недостающие типы операций с названиями на языке lang; существующие
-// строки не меняются, поэтому вызов идемпотентен.
+// seedOperations добавляет недостающие типы операций с названиями на языке lang и признаком автоматической
+// операции (is_auto); у существующих строк название и порядок не меняются, а is_auto приводится к значению
+// типа в коде (строки, созданные до появления столбца, получили 0), поэтому вызов идемпотентен.
 func seedOperations(ctx context.Context, e execer, lang i18n.Lang) error {
 	for i, o := range ledger.Operations() {
-		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO ledger_operation (id, label, sort_order) VALUES (?, ?, ?)`,
-			string(o), i18n.T(lang, o.NameKey()), (i+1)*sortOrderStep); err != nil {
+		auto := 0
+		if o.IsAuto() {
+			auto = 1
+		}
+		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO ledger_operation (id, label, sort_order, is_auto)
+			VALUES (?, ?, ?, ?)`, string(o), i18n.T(lang, o.NameKey()), (i+1)*sortOrderStep, auto); err != nil {
 			return fmt.Errorf("seed ledger operation %q: %w", o, err)
+		}
+		if _, err := e.ExecContext(ctx, `UPDATE ledger_operation SET is_auto = ? WHERE id = ? AND is_auto <> ?`,
+			auto, string(o), auto); err != nil {
+			return fmt.Errorf("update ledger operation %q: %w", o, err)
 		}
 	}
 	return nil

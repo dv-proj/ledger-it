@@ -147,5 +147,5 @@ watch(() => shell.timeFormat.value, hide)
 .time-popup .col.active { border-color: var(--accent); }
 .time-popup .col li { padding: 2px 0; text-align: center; cursor: default; }
 .time-popup .col li:hover { background: var(--hover); }
-.time-popup .col li.selected { background: var(--accent); color: var(--accent-text, #fff); font-weight: 600; }
+.time-popup .col li.selected { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 </style>

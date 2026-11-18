@@ -21,6 +21,8 @@ type ShellState struct {
 	Language string `json:"language"`
 	// Languages - все доступные языки интерфейса.
 	Languages []string `json:"languages"`
+	// Theme - тема оформления: "system", "light" или "dark".
+	Theme string `json:"theme"`
 	// DBPath - путь к открытой БД; пустая строка, если БД не открыта.
 	DBPath string `json:"db_path"`
 	// DBTitle - название открытой БД (settings.title); пустая строка, если БД не открыта.
@@ -105,6 +107,7 @@ func (a *App) ShellState() ShellState {
 	return ShellState{
 		Language:     string(s.Language),
 		Languages:    langs,
+		Theme:        s.Theme,
 		DBPath:       string(s.DBPath),
 		DBTitle:      s.DBTitle,
 		WAL:          s.WAL,
@@ -116,6 +119,11 @@ func (a *App) ShellState() ShellState {
 // SetLanguage переключает язык интерфейса и запоминает его между запусками.
 func (a *App) SetLanguage(lang string) error {
 	return a.shell.SetLanguage(i18n.Lang(lang))
+}
+
+// SetTheme переключает тему оформления ("system", "light", "dark") и запоминает ее между запусками.
+func (a *App) SetTheme(theme string) error {
+	return a.shell.SetTheme(theme)
 }
 
 // GetDialogBounds возвращает сохраненные положение и размер диалога; HasBounds=false, если ничего не сохранено.
@@ -131,6 +139,16 @@ func (a *App) SaveDialogBounds(key string, b appstate.DialogBounds) error {
 // GetColumnWidths возвращает сохраненные ширины столбцов таблицы (px) по ключам столбцов.
 func (a *App) GetColumnWidths(table string) map[string]int {
 	return a.shell.ColumnWidths(table)
+}
+
+// GetOpenTabs возвращает вкладки, открытые в прошлый раз.
+func (a *App) GetOpenTabs() appstate.OpenTabs {
+	return a.shell.OpenTabs()
+}
+
+// SaveOpenTabs запоминает открытые вкладки между запусками.
+func (a *App) SaveOpenTabs(t appstate.OpenTabs) error {
+	return a.shell.SaveOpenTabs(t)
 }
 
 // SaveColumnWidths запоминает ширины столбцов таблицы между запусками.

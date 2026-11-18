@@ -59,6 +59,7 @@ func main() {
 	ledgerpb.RegisterItemServiceServer(rpc, api.NewItemService(sh))
 	ledgerpb.RegisterItemStockServiceServer(rpc, api.NewItemStockService(sh))
 	ledgerpb.RegisterBatchServiceServer(rpc, api.NewBatchService(sh))
+	ledgerpb.RegisterExchangeServiceServer(rpc, api.NewExchangeService(sh))
 	ledgerpb.RegisterReferenceServiceServer(rpc, api.NewReferenceService())
 
 	win := state.Window(appstate.WindowMain)
