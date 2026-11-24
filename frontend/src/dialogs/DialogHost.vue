@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccountsDialog from '@/accounts/AccountsDialog.vue'
 import AboutDialog from './AboutDialog.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import CreateDatabaseDialog from './CreateDatabaseDialog.vue'
@@ -33,6 +34,7 @@ const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, curre
     <ItemsDialog v-else-if="p.kind === 'itemGroups'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
     <ItemsDialog v-else-if="p.kind === 'items'" pick-mode pick-target="item" @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
     <LocationsDialog v-else-if="p.kind === 'locations'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
+    <AccountsDialog v-else-if="p.kind === 'accounts'" @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
   </template>
   <ConfirmDialog v-if="confirm" :title="confirm.title" :text="confirm.text" :confirm-label="confirm.confirmLabel" @answer="answerConfirm"/>
   <MessageDialog v-if="message" :title="message.title" :text="message.text" @close="closeMessage"/>

@@ -526,6 +526,68 @@ func (x *ValidationResult) GetViolations() []*Violation {
 	return nil
 }
 
+// AccountRef - краткие сведения о счете главной книги (id = 0 - счет не задан).
+type AccountRef struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Полный код счета (коды предков через '~') и название.
+	FullCode      string `protobuf:"bytes,2,opt,name=full_code,json=fullCode,proto3" json:"full_code,omitempty"`
+	Name          string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AccountRef) Reset() {
+	*x = AccountRef{}
+	mi := &file_common_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountRef) ProtoMessage() {}
+
+func (x *AccountRef) ProtoReflect() protoreflect.Message {
+	mi := &file_common_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountRef.ProtoReflect.Descriptor instead.
+func (*AccountRef) Descriptor() ([]byte, []int) {
+	return file_common_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *AccountRef) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *AccountRef) GetFullCode() string {
+	if x != nil {
+		return x.FullCode
+	}
+	return ""
+}
+
+func (x *AccountRef) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 var File_common_proto protoreflect.FileDescriptor
 
 const file_common_proto_rawDesc = "" +
@@ -567,7 +629,12 @@ const file_common_proto_rawDesc = "" +
 	"\x10ValidationResult\x121\n" +
 	"\n" +
 	"violations\x18\x01 \x03(\v2\x11.ledger.ViolationR\n" +
-	"violationsB=Z;github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpbb\x06proto3"
+	"violations\"M\n" +
+	"\n" +
+	"AccountRef\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
+	"\tfull_code\x18\x02 \x01(\tR\bfullCode\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04nameB=Z;github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpbb\x06proto3"
 
 var (
 	file_common_proto_rawDescOnce sync.Once
@@ -581,7 +648,7 @@ func file_common_proto_rawDescGZIP() []byte {
 	return file_common_proto_rawDescData
 }
 
-var file_common_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_common_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_common_proto_goTypes = []any{
 	(*CounterpartyRef)(nil),  // 0: ledger.CounterpartyRef
 	(*ItemType)(nil),         // 1: ledger.ItemType
@@ -591,10 +658,11 @@ var file_common_proto_goTypes = []any{
 	(*Currency)(nil),         // 5: ledger.Currency
 	(*Violation)(nil),        // 6: ledger.Violation
 	(*ValidationResult)(nil), // 7: ledger.ValidationResult
-	nil,                      // 8: ledger.Violation.ParamsEntry
+	(*AccountRef)(nil),       // 8: ledger.AccountRef
+	nil,                      // 9: ledger.Violation.ParamsEntry
 }
 var file_common_proto_depIdxs = []int32{
-	8, // 0: ledger.Violation.params:type_name -> ledger.Violation.ParamsEntry
+	9, // 0: ledger.Violation.params:type_name -> ledger.Violation.ParamsEntry
 	6, // 1: ledger.ValidationResult.violations:type_name -> ledger.Violation
 	2, // [2:2] is the sub-list for method output_type
 	2, // [2:2] is the sub-list for method input_type
@@ -614,7 +682,7 @@ func file_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_common_proto_rawDesc), len(file_common_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

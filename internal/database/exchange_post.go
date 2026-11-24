@@ -11,7 +11,7 @@ import (
 // withAutoBypass выполняет fn при действующем обходе защиты автоматических операций: строка-признак
 // ledger_auto_bypass вставляется перед fn и удаляется после нее (в том числе при ошибке fn). Строка живет
 // только внутри транзакции tx: ее не пропустит фиксация (отложенный внешний ключ guard), откат убирает сама
-// транзакция. Вызывать только из разноски и отмены разноски обмена валюты.
+// транзакция. Вызывать только из разноски и отмены разноски автоматических операций (обмен валюты, складской журнал).
 func withAutoBypass(ctx context.Context, tx *sql.Tx, fn func() error) error {
 	if _, err := tx.ExecContext(ctx, `INSERT INTO ledger_auto_bypass (id) VALUES (1)`); err != nil {
 		return fmt.Errorf("enable automatic batch bypass: %w", err)

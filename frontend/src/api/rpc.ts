@@ -7,6 +7,7 @@ import {CurrencyServiceDefinition} from './gen/currency'
 import {DatabaseServiceDefinition} from './gen/database'
 import {ExchangeServiceDefinition} from './gen/exchange'
 import {ExchangeRateServiceDefinition} from './gen/exchangerate'
+import {InventServiceDefinition} from './gen/invent'
 import {ItemServiceDefinition} from './gen/item'
 import {ItemGroupServiceDefinition} from './gen/itemgroup'
 import {ItemStockServiceDefinition} from './gen/itemstock'
@@ -104,6 +105,7 @@ export const currencyService = createClient(CurrencyServiceDefinition)
 export const databaseService = createClient(DatabaseServiceDefinition)
 export const exchangeRateService = createClient(ExchangeRateServiceDefinition)
 export const exchangeService = createClient(ExchangeServiceDefinition)
+export const inventService = createClient(InventServiceDefinition)
 export const itemGroupService = createClient(ItemGroupServiceDefinition)
 export const itemService = createClient(ItemServiceDefinition)
 export const itemStockService = createClient(ItemStockServiceDefinition)

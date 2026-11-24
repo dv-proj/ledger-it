@@ -140,8 +140,8 @@ describe('AccountEditDialog', () => {
 
   describe('default counterparty', () => {
     const cps = [
-      {id: '1', level: 0, has_children: true, parent_id: '0', code: 'A', full_code: 'A', name: 'Alpha', has_operations: false},
-      {id: '2', level: 1, has_children: false, parent_id: '1', code: '1', full_code: 'A~1', name: 'Alpha one', has_operations: false},
+      {id: '1', level: 0, has_children: true, parent_id: '0', code: 'A', full_code: 'A', name: 'Alpha', has_operations: false, income_account: undefined, income_account_effective: undefined, writeoff_account: undefined, writeoff_account_effective: undefined},
+      {id: '2', level: 1, has_children: false, parent_id: '1', code: '1', full_code: 'A~1', name: 'Alpha one', has_operations: false, income_account: undefined, income_account_effective: undefined, writeoff_account: undefined, writeoff_account_effective: undefined},
     ]
     const field = (w: ReturnType<typeof mountDialog>) => w.find('[data-test=default-counterparty]')
     const list = [
@@ -297,7 +297,7 @@ describe('AccountEditDialog', () => {
     })
 
     it('picks a counterparty and sets it as the default one', async () => {
-      const first = {id: '1', level: 0, has_children: false, parent_id: '0', code: 'A', full_code: 'A', name: 'Alpha', has_operations: false}
+      const first = {id: '1', level: 0, has_children: false, parent_id: '0', code: 'A', full_code: 'A', name: 'Alpha', has_operations: false, income_account: undefined, income_account_effective: undefined, writeoff_account: undefined, writeoff_account_effective: undefined}
       vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties: [first]})
       const w = mountDialog()
       await flushPromises()

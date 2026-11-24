@@ -5,7 +5,7 @@
 // source: itemgroup.proto
 
 /* eslint-disable */
-import { Violation } from "./common";
+import { AccountRef, Violation } from "./common";
 
 export const protobufPackage = "ledger";
 
@@ -29,6 +29,12 @@ export interface ItemGroup {
   name: string;
   /** true, если в группе (непосредственно) есть номенклатура. */
   has_items: boolean;
+  /** Собственный счет учета по умолчанию (счет остатка при поступлении); пусто (id = 0), если не задан. */
+  default_account:
+    | AccountRef
+    | undefined;
+  /** Действующий счет учета по умолчанию: собственный либо ближайшей родительской группы с заданным; пусто, если нет. */
+  default_account_effective: AccountRef | undefined;
 }
 
 export interface ListItemGroupsResponse {
@@ -42,6 +48,8 @@ export interface ItemGroupInput {
   /** Сегмент кода (без разделителя кодов). */
   code: string;
   name: string;
+  /** Счет учета по умолчанию; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый. */
+  default_account_id: string;
 }
 
 export interface UpdateItemGroupRequest {
@@ -53,7 +61,8 @@ export interface UpdateItemGroupRequest {
  * ItemGroupResult - итог создания/изменения: узел в актуальном виде либо нарушения. Поля нарушений:
  * "parent_id", "code", "name". Ключи (параметры в скобках): error.item_group_code_invalid,
  * error.item_group_code_duplicate {full_code}, error.item_group_name_required,
- * error.item_group_parent_unknown {id}, error.item_group_parent_cycle.
+ * error.item_group_parent_unknown {id}, error.item_group_parent_cycle; поле "default_account_id":
+ * error.item_group_default_account_unknown {id}, error.item_group_default_account_invalid {id} (виртуальный или торговый счет).
  */
 export interface ItemGroupResult {
   item_group: ItemGroup | undefined;
@@ -110,6 +119,16 @@ export const ItemGroup: MessageFns<ItemGroup> = {
         : isSet(object.has_items)
         ? globalThis.Boolean(object.has_items)
         : false,
+      default_account: isSet(object.defaultAccount)
+        ? AccountRef.fromJSON(object.defaultAccount)
+        : isSet(object.default_account)
+        ? AccountRef.fromJSON(object.default_account)
+        : undefined,
+      default_account_effective: isSet(object.defaultAccountEffective)
+        ? AccountRef.fromJSON(object.defaultAccountEffective)
+        : isSet(object.default_account_effective)
+        ? AccountRef.fromJSON(object.default_account_effective)
+        : undefined,
     };
   },
 
@@ -138,6 +157,12 @@ export const ItemGroup: MessageFns<ItemGroup> = {
     }
     if (message.has_items !== false) {
       obj.hasItems = message.has_items;
+    }
+    if (message.default_account !== undefined) {
+      obj.defaultAccount = AccountRef.toJSON(message.default_account);
+    }
+    if (message.default_account_effective !== undefined) {
+      obj.defaultAccountEffective = AccountRef.toJSON(message.default_account_effective);
     }
     return obj;
   },
@@ -175,6 +200,11 @@ export const ItemGroupInput: MessageFns<ItemGroupInput> = {
         : "0",
       code: isSet(object.code) ? globalThis.String(object.code) : "",
       name: isSet(object.name) ? globalThis.String(object.name) : "",
+      default_account_id: isSet(object.defaultAccountId)
+        ? globalThis.String(object.defaultAccountId)
+        : isSet(object.default_account_id)
+        ? globalThis.String(object.default_account_id)
+        : "0",
     };
   },
 
@@ -188,6 +218,9 @@ export const ItemGroupInput: MessageFns<ItemGroupInput> = {
     }
     if (message.name !== "") {
       obj.name = message.name;
+    }
+    if (message.default_account_id !== "0") {
+      obj.defaultAccountId = message.default_account_id;
     }
     return obj;
   },

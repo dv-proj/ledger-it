@@ -180,7 +180,7 @@ describe('BatchEditDialog', () => {
     vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
     vi.mocked(batchService.postBatch).mockResolvedValue({
       batch: undefined,
-      violations: [v('lines[1].amount', 'error.batch_amount_zero'), v('lines[0].account_id', 'error.batch_account_required'), v('lines', 'error.batch_lines_required')],
+      violations: [v('lines[1].amount', 'error.invent_amount_invalid'), v('lines[0].account_id', 'error.batch_account_required'), v('lines', 'error.batch_lines_required')],
     })
     await w.find('.batch-form').trigger('keydown', {key: 'F9'})
     await flushPromises()
@@ -189,7 +189,7 @@ describe('BatchEditDialog', () => {
     const errors = rows(w).map((r) => r.findAll('.cell-error').map((e) => e.text()))
     expect(errors[0]).toEqual(['Choose an account.'])
     expect(errors[1]).toEqual([])
-    expect(errors[2]).toEqual(['The amount must not be zero.'])
+    expect(errors[2]).toEqual(['The amount must not be negative.'])
     expect(w.find('.errors').text()).toBe('Add at least one entry line.')
     expect(w.emitted('close')).toBeUndefined()
     // правка поля снимает его ошибку

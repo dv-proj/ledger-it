@@ -1,0 +1,214 @@
+syntax = "proto3";
+
+package ledger;
+
+import "batch.proto";
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// InventService - складские журналы открытой БД (таблицы invent_journal и invent_trans): бизнес-документы
+// движения номенклатуры. Реализованы операции "income" (Поступление, sort_order 100) и "writeoff" (Списание,
+// sort_order 500). Разноска создает и проводит операцию главной книги: "invent_income" или "invent_writeoff".
+service InventService {
+  // ListInventOperations возвращает типы складских операций (invent_operation) по sort_order; названия на языке БД.
+  rpc ListInventOperations(ListInventOperationsRequest) returns (ListInventOperationsResponse);
+  // ListInventJournals возвращает журналы со строками по фильтру, по убыванию date_time, затем id.
+  rpc ListInventJournals(ListInventJournalsRequest) returns (ListInventJournalsResponse);
+  // ResolveInventDefaults подбирает счета по умолчанию для ввода (без сохранения). Поступление ("income", по
+  // умолчанию): счет шапки - действующий income_account контрагента, счет строки - действующий default_account
+  // группы номенклатуры. Списание ("writeoff"): счет шапки - действующий writeoff_account контрагента, счет строки -
+  // единственный счет, на котором номенклатура лежит в месте хранения location_id (остаток qty > 0), если такой
+  // счет ровно один, иначе действующий default_account группы номенклатуры.
+  rpc ResolveInventDefaults(ResolveInventDefaultsRequest) returns (ResolveInventDefaultsResponse);
+  // CreateInventJournal добавляет неразнесенный журнал. Пустые счета шапки и строк заполняются значениями по
+  // умолчанию (как ResolveInventDefaults); amount_sum при одной валюте счета шапки и счетов строк вычисляется
+  // (сумма amount строк), введенное значение не учитывается. Нарушения возвращаются в ответе; при их наличии
+  // ничего не сохраняется. Здесь проверяется структура (даты, неизвестные id, номенклатура-услуга, виртуальные и
+  // торговые счета); полнота и баланс - при разноске.
+  rpc CreateInventJournal(InventJournalInput) returns (InventJournalResult);
+  // UpdateInventJournal изменяет неразнесенный журнал; строки заменяют прежние целиком. Разнесенный -
+  // нарушение error.invent_posted. Неизвестный id - ошибка.
+  rpc UpdateInventJournal(UpdateInventJournalRequest) returns (InventJournalResult);
+  // DeleteInventJournal удаляет неразнесенный журнал вместе со строками; разнесенный - нарушение
+  // error.invent_posted. Неизвестный id - ошибка.
+  rpc DeleteInventJournal(InventJournalIdRequest) returns (DeleteInventJournalResponse);
+  // PostInventJournal разносит журнал в одной транзакции: создает операцию главной книги "invent_income"
+  // (поступление) или "invent_writeoff" (списание).
+  // Поступление: кредит счета шапки на amount_sum с контрагентом журнала; на каждую строку дебет счета строки на
+  // amount с номенклатурой, местом хранения и количеством; если валюты счета шапки и счетов строк различны - еще
+  // дебет торгового счета валюты шапки на amount_sum и кредит торгового счета валюты строк на сумму amount (одна
+  // пара на журнал).
+  // Списание зеркально: дебет счета шапки на amount_sum с контрагентом журнала; на каждую строку кредит счета строки
+  // на amount с номенклатурой, местом хранения и отрицательным количеством; при разных валютах - кредит торгового
+  // счета валюты шапки на amount_sum и дебет торгового счета валюты строк на сумму amount. Достаточность остатка
+  // проверяется при проведении (error.stock_insufficient).
+  // Операция проводится штатным образом (остатки счетов и ТМЦ, курс в exchange_rates) и связывается с журналом
+  // (ledger_batch_id). При нарушениях ничего не создается.
+  rpc PostInventJournal(InventJournalIdRequest) returns (InventJournalResult);
+  // UnpostInventJournal отменяет разноску в одной транзакции: снимает проведение, удаляет операцию главной книги
+  // вместе со строками, журнал снова не разнесен. Остатки возвращаются; курс в exchange_rates остается. Если товар
+  // уже списан - нарушение error.stock_unpost_insufficient.
+  rpc UnpostInventJournal(InventJournalIdRequest) returns (InventJournalResult);
+}
+
+message ListInventOperationsRequest {}
+
+// InventOperation - тип складской операции.
+message InventOperation {
+  // Например "income".
+  string id = 1;
+  // Название на языке БД.
+  string label = 2;
+}
+
+message ListInventOperationsResponse {
+  repeated InventOperation operations = 1;
+}
+
+// ListInventJournalsRequest - фильтр списка журналов; пустые значения - без ограничения.
+message ListInventJournalsRequest {
+  // Границы date_time включительно (YYYYMMDDhhmmss), 0 - нет.
+  int64 date_from = 1;
+  int64 date_to = 2;
+  // Тип операции; пусто - любой. Если заданы и operation_id, и operation_ids, действует их объединение
+  // (журнал подходит, если его тип равен operation_id или входит в operation_ids).
+  string operation_id = 3;
+  // Фильтр по признаку разноски.
+  PostedFilter posted = 4;
+  // Типы операций (множественный выбор); пусто - любой. См. operation_id.
+  repeated string operation_ids = 5;
+}
+
+// InventLine - строка журнала. Суммы - в минимальных единицах: qty - единицы измерения номенклатуры (unit.denom),
+// amount - валюты счета строки (currency.denom).
+message InventLine {
+  int64 id = 1;
+  BatchLineItem item = 2;
+  int64 qty = 3;
+  int64 amount = 4;
+  // Счет строки (счет остатка); пусто (id = 0), если не задан.
+  AccountRef account = 5;
+  // Валюта счета строки; пусто, если счет не задан.
+  Currency currency = 6;
+}
+
+// InventJournal - складской журнал со строками, по порядку ввода (id).
+message InventJournal {
+  int64 id = 1;
+  // Дата и время UTC YYYYMMDDhhmmss.
+  int64 date_time = 2;
+  string note = 3;
+  InventOperation operation = 4;
+  // Контрагент; пусто (id = 0), если не задан.
+  CounterpartyRef counterparty = 5;
+  LocationRef location = 6;
+  // Счет шапки (у поступления - источник, кредит; у списания - счет списания, дебет); пусто, если не задан.
+  AccountRef header_account = 7;
+  // Валюта счета шапки; пусто, если счет не задан.
+  Currency header_currency = 8;
+  // Сумма в минимальных единицах валюты счета шапки.
+  int64 amount_sum = 9;
+  // Операция главной книги, созданная разноской; 0 - не разнесен.
+  int64 ledger_batch_id = 10;
+  // Журнал разнесен (ledger_batch_id != 0): менять и удалять нельзя до отмены разноски.
+  bool posted = 11;
+  repeated InventLine lines = 12;
+}
+
+message ListInventJournalsResponse {
+  repeated InventJournal journals = 1;
+}
+
+// InventLineInput - значения строки при сохранении. qty - количество в единицах номенклатуры, всегда положительное
+// (знак у списания проставляет разноска). amount - сумма строки в валюте счета строки: >= 0 (при разноске у поступления
+// > 0, у списания допустим 0, но сумма строк должна быть > 0). account_id = 0 - подставить по умолчанию (как
+// ResolveInventDefaults: у поступления от группы номенклатуры, у списания - от остатка в месте хранения журнала либо
+// от группы).
+message InventLineInput {
+  int64 item_id = 1;
+  int64 qty = 2;
+  int64 amount = 3;
+  int64 account_id = 4;
+}
+
+// InventJournalInput - значения журнала при создании/изменении; строки заменяют прежние целиком. date_time = 0 -
+// текущий момент; counterparty_id = 0 - без контрагента; header_account_id = 0 - подставить по умолчанию от
+// контрагента (у поступления income_account, у списания writeoff_account).
+message InventJournalInput {
+  int64 date_time = 1;
+  string note = 2;
+  // Тип операции: "income" или "writeoff"; пусто - "income".
+  string operation_id = 3;
+  int64 counterparty_id = 4;
+  int64 location_id = 5;
+  int64 header_account_id = 6;
+  // Учитывается только при разных валютах счета шапки и счетов строк (иначе вычисляется).
+  int64 amount_sum = 7;
+  repeated InventLineInput lines = 8;
+}
+
+message UpdateInventJournalRequest {
+  int64 id = 1;
+  InventJournalInput journal = 2;
+}
+
+message InventJournalIdRequest {
+  int64 id = 1;
+}
+
+// ResolveInventDefaultsRequest - контрагент и номенклатуры, для которых нужны счета по умолчанию.
+message ResolveInventDefaultsRequest {
+  // 0 - контрагента нет.
+  int64 counterparty_id = 1;
+  repeated int64 item_ids = 2;
+  // Тип операции: "income" или "writeoff"; пусто - "income".
+  string operation_id = 3;
+  // Место хранения журнала; 0 - не задано. Нужно списанию для подстановки счета строки по остатку.
+  int64 location_id = 4;
+}
+
+// InventItemDefault - счет по умолчанию для номенклатуры.
+message InventItemDefault {
+  int64 item_id = 1;
+  // Счет строки по умолчанию: у поступления действующий default_account группы номенклатуры; у списания
+  // единственный счет остатка номенклатуры в месте хранения, иначе default_account группы; пусто, если не найден.
+  AccountRef account = 2;
+  Currency currency = 3;
+}
+
+message ResolveInventDefaultsResponse {
+  // Действующий income_account (у списания writeoff_account) контрагента; пусто, если не задан.
+  AccountRef header_account = 1;
+  Currency header_currency = 2;
+  repeated InventItemDefault items = 3;
+}
+
+// InventJournalResult - итог создания/изменения/разноски/отмены: журнал в актуальном виде либо нарушения.
+// Поля нарушений: "date_time", "operation_id", "counterparty_id", "location_id", "header_account_id", "amount_sum",
+// "lines" (журнал в целом), "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" / "lines[i].account_id"
+// (i - номер строки в отправленном списке, с 0), "id" (журнал в целом). Ключи (параметры в скобках):
+// error.invent_date_invalid, error.invent_operation_unknown {id}, error.invent_counterparty_unknown {id},
+// error.invent_location_required, error.invent_location_unknown {id}, error.invent_account_unknown {id},
+// error.invent_account_invalid {id} (виртуальный или торговый счет), error.invent_item_unknown {id},
+// error.invent_item_service {id} (услуга в строке), error.invent_posted (изменение или удаление разнесенного журнала),
+// error.invent_already_posted и error.invent_not_posted (разноска и отмена, поле "id").
+// Нарушения разноски: error.invent_lines_required, error.invent_header_account_required (поле "header_account_id"),
+// error.invent_line_account_required (поле "lines[i].account_id"), error.invent_qty_invalid (qty <= 0),
+// error.invent_amount_invalid (amount < 0),
+// error.invent_lines_currency_mixed (счета строк в разных валютах, поле
+// "lines"), error.invent_amount_sum_required (валюты шапки и строк различны, а amount_sum не задан, поле
+// "amount_sum"), error.invent_accounts_same {id} (при одной валюте счет шапки равен счету строки),
+// error.invent_trading_account_missing {currency_id} (нет торгового счета валюты счета шапки - поле
+// "header_account_id", или валюты счетов строк - поле "lines"), нарушения
+// проведения строк операции главной книги (error.batch_counterparty_required и др.), у которых в
+// params["invent_field"] указано поле журнала, которое нужно исправить (counterparty_id, header_account_id или
+// lines[i].account_id), и error.stock_unpost_insufficient при отмене (поле "lines").
+message InventJournalResult {
+  InventJournal journal = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteInventJournalResponse {
+  repeated Violation violations = 1;
+}

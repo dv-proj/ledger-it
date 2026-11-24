@@ -289,7 +289,7 @@ func TestPostStockLineViolations(t *testing.T) {
 			env.stockLine(cSalary, 0, 0, 0, 1)}, [][2]string{
 			{"lines[0].location_id", "error.line_stock_incomplete"}, {"lines[0].qty", "error.line_qty_sign"},
 			{"lines[1].qty", "error.line_qty_without_item"}, {"lines[1].item_id", "error.line_stock_incomplete"},
-			{"lines[2].amount", "error.batch_amount_zero"}, {"lines[2].qty", "error.line_qty_without_item"}}},
+			{"lines[2].qty", "error.line_qty_without_item"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

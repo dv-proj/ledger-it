@@ -14,14 +14,22 @@ import (
 var ErrCounterpartyNotFound = errors.New("counterparty not found")
 
 // counterpartySelect - запрос столбцов контрагента; порядок столбцов - как в scanCounterpartyRow.
-const counterpartySelect = `SELECT c.id, c.lft, c.rgt, c.level, c.code, c.full_code, c.name,
+var counterpartySelect = `SELECT c.id, c.lft, c.rgt, c.level, c.code, c.full_code, c.name,
 	        (EXISTS (SELECT 1 FROM ledger_trans t WHERE t.counterparty_id = c.id)
-	         OR EXISTS (SELECT 1 FROM exchange_table x WHERE x.counterparty_id = c.id))
-	FROM counterparty c`
+	         OR EXISTS (SELECT 1 FROM exchange_table x WHERE x.counterparty_id = c.id)
+	         OR EXISTS (SELECT 1 FROM invent_journal j WHERE j.counterparty_id = c.id)),
+	        ia.id, ia.full_code, ia.name, ea.id, ea.full_code, ea.name,
+	        wa.id, wa.full_code, wa.name, we.id, we.full_code, we.name
+	FROM counterparty c
+	LEFT JOIN ledger_accounts ia ON ia.id = c.income_account_id
+	LEFT JOIN ledger_accounts ea ON ea.id = ` + effectiveIncomeAccountID + `
+	LEFT JOIN ledger_accounts wa ON wa.id = c.writeoff_account_id
+	LEFT JOIN ledger_accounts we ON we.id = ` + effectiveWriteoffAccountID
 
 // scanCounterpartyRow читает столбцы counterpartySelect.
 func scanCounterpartyRow(sc scanner, r *ledger.CounterpartyRow) error {
-	return sc.Scan(&r.ID, &r.Lft, &r.Rgt, &r.Level, &r.Code, &r.FullCode, &r.Name, &r.HasOperations)
+	return scanWithAccountRefs(sc, []any{&r.ID, &r.Lft, &r.Rgt, &r.Level, &r.Code, &r.FullCode, &r.Name, &r.HasOperations},
+		&r.IncomeAccount, &r.IncomeAccountEffective, &r.WriteoffAccount, &r.WriteoffAccountEffective)
 }
 
 // ListCounterparties возвращает всех контрагентов в порядке обхода дерева (по lft) с родителем, признаками
@@ -107,7 +115,7 @@ func (s *Service) CreateCounterparty(ctx context.Context,
 	return s.saveCounterparty(ctx, 0, in)
 }
 
-// UpdateCounterparty изменяет код, название и родителя контрагента (с переносом поддерева) в одной транзакции;
+// UpdateCounterparty изменяет код, название, счет источника поступлений и родителя контрагента (с переносом поддерева) в одной транзакции;
 // правила - в writeCounterparty. Неизвестный id - ErrCounterpartyNotFound. При нарушениях возвращает их,
 // ничего не меняя.
 func (s *Service) UpdateCounterparty(ctx context.Context, id ledger.CounterpartyID,
@@ -166,9 +174,27 @@ func writeCounterparty(ctx context.Context, tx *sql.Tx, id ledger.CounterpartyID
 	}
 	vs := ledger.CounterpartyInputViolations(in)
 	in.Name = strings.TrimSpace(in.Name)
+	known, plain, err := plainAccount(ctx, tx, in.IncomeAccount)
+	if err != nil {
+		return 0, nil, err
+	}
+	switch {
+	case !known:
+		vs = append(vs, ledger.CounterpartyIncomeAccountUnknown(in.IncomeAccount))
+	case !plain:
+		vs = append(vs, ledger.CounterpartyIncomeAccountInvalid(in.IncomeAccount))
+	}
+	if known, plain, err = plainAccount(ctx, tx, in.WriteoffAccount); err != nil {
+		return 0, nil, err
+	}
+	switch {
+	case !known:
+		vs = append(vs, ledger.CounterpartyWriteoffAccountUnknown(in.WriteoffAccount))
+	case !plain:
+		vs = append(vs, ledger.CounterpartyWriteoffAccountInvalid(in.WriteoffAccount))
+	}
 	var parent counterpartyNode // нулевое значение - контрагент верхнего уровня
 	if in.Parent != 0 {
-		var err error
 		switch parent, err = readCounterpartyNode(ctx, tx, in.Parent); {
 		case errors.Is(err, ErrCounterpartyNotFound):
 			vs = append(vs, ledger.CounterpartyParentUnknown(in.Parent))
@@ -182,7 +208,6 @@ func writeCounterparty(ctx context.Context, tx *sql.Tx, id ledger.CounterpartyID
 	var renames []subtreeNode
 	if parentOK && in.Code.Validate() == nil {
 		var dupVs []ledger.Violation
-		var err error
 		if renames, dupVs, err = counterpartyRenames(ctx, tx, cur, in, parent); err != nil {
 			return 0, nil, err
 		}
@@ -192,7 +217,8 @@ func writeCounterparty(ctx context.Context, tx *sql.Tx, id ledger.CounterpartyID
 		return 0, vs, nil
 	}
 	if id == 0 {
-		newID, err := insertCounterparty(ctx, tx, in)
+		var newID ledger.CounterpartyID
+		newID, err = insertCounterparty(ctx, tx, in)
 		return newID, nil, err
 	}
 	return id, nil, updateCounterparty(ctx, tx, cur, in, parent, renames)
@@ -253,8 +279,10 @@ func insertCounterparty(ctx context.Context, tx *sql.Tx, in ledger.CounterpartyI
 		fullCode = sl.ParentFullCode + ledger.FullCodeSeparator + string(in.Code)
 	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO counterparty (lft, rgt, level, code, full_code, name) VALUES (?, ?, ?, ?, ?, ?)`,
-		sl.Lft, sl.Lft+1, sl.ParentLevel+1, string(in.Code), fullCode, in.Name)
+		`INSERT INTO counterparty (lft, rgt, level, code, full_code, name, income_account_id, writeoff_account_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		sl.Lft, sl.Lft+1, sl.ParentLevel+1, string(in.Code), fullCode, in.Name, nullableID(int64(in.IncomeAccount)),
+		nullableID(int64(in.WriteoffAccount)))
 	if err != nil {
 		return 0, fmt.Errorf("insert counterparty %q: %w", fullCode, err)
 	}
@@ -269,8 +297,8 @@ func insertCounterparty(ctx context.Context, tx *sql.Tx, in ledger.CounterpartyI
 // нового родителя parent и новые полные коды поддерева renames.
 func updateCounterparty(ctx context.Context, tx *sql.Tx, cur counterpartyNode, in ledger.CounterpartyInput,
 	parent counterpartyNode, renames []subtreeNode) error {
-	if _, err := tx.ExecContext(ctx, `UPDATE counterparty SET code = ?, name = ? WHERE id = ?`,
-		string(in.Code), in.Name, int64(cur.ID)); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE counterparty SET code = ?, name = ?, income_account_id = ?, writeoff_account_id = ? WHERE id = ?`,
+		string(in.Code), in.Name, nullableID(int64(in.IncomeAccount)), nullableID(int64(in.WriteoffAccount)), int64(cur.ID)); err != nil {
 		return fmt.Errorf("update counterparty %d: %w", cur.ID, err)
 	}
 	if in.Parent != cur.Parent {
@@ -308,7 +336,8 @@ func (s *Service) DeleteCounterparty(ctx context.Context, id ledger.Counterparty
 	if cur.Rgt-cur.Lft > 1 {
 		vs = append(vs, ledger.CounterpartyHasChildren(id))
 	}
-	used, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_trans WHERE counterparty_id = ?)`, int64(id))
+	used, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_trans WHERE counterparty_id = ?)
+	  OR EXISTS (SELECT 1 FROM invent_journal WHERE counterparty_id = ?)`, int64(id), int64(id))
 	if err != nil {
 		return nil, err
 	}

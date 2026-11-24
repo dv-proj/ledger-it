@@ -90,6 +90,16 @@ type db interface {
 	DeleteExchange(ctx context.Context, id ledger.ExchangeID) ([]ledger.Violation, error)
 	PostExchange(ctx context.Context, id ledger.ExchangeID) (ledger.Exchange, []ledger.Violation, error)
 	UnpostExchange(ctx context.Context, id ledger.ExchangeID) (ledger.Exchange, []ledger.Violation, error)
+	ListInventOperations(ctx context.Context) ([]ledger.InventOperation, error)
+	ListInventJournals(ctx context.Context, f ledger.InventFilter) ([]ledger.InventJournal, error)
+	ResolveInventDefaults(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID,
+		location ledger.LocationID, items []ledger.ItemID) (ledger.InventDefaults, error)
+	CreateInventJournal(ctx context.Context, in ledger.InventInput) (ledger.InventJournal, []ledger.Violation, error)
+	UpdateInventJournal(ctx context.Context, id ledger.InventJournalID,
+		in ledger.InventInput) (ledger.InventJournal, []ledger.Violation, error)
+	DeleteInventJournal(ctx context.Context, id ledger.InventJournalID) ([]ledger.Violation, error)
+	PostInventJournal(ctx context.Context, id ledger.InventJournalID) (ledger.InventJournal, []ledger.Violation, error)
+	UnpostInventJournal(ctx context.Context, id ledger.InventJournalID) (ledger.InventJournal, []ledger.Violation, error)
 }
 
 // Shell хранит состояние оболочки и сохраняет каждое изменение через Store.
@@ -597,6 +607,64 @@ func (s *Shell) UnpostExchange(ctx context.Context, id ledger.ExchangeID) (ledge
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.UnpostExchange(ctx, id)
+}
+
+// ListInventOperations возвращает типы складских операций открытой БД.
+func (s *Shell) ListInventOperations(ctx context.Context) ([]ledger.InventOperation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListInventOperations(ctx)
+}
+
+// ListInventJournals возвращает складские журналы открытой БД по фильтру.
+func (s *Shell) ListInventJournals(ctx context.Context, f ledger.InventFilter) ([]ledger.InventJournal, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListInventJournals(ctx, f)
+}
+
+// ResolveInventDefaults подбирает счета по умолчанию для ввода журнала.
+func (s *Shell) ResolveInventDefaults(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID,
+	location ledger.LocationID, items []ledger.ItemID) (ledger.InventDefaults, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ResolveInventDefaults(ctx, op, counterparty, location, items)
+}
+
+// CreateInventJournal добавляет журнал; при нарушениях возвращает их, ничего не сохраняя.
+func (s *Shell) CreateInventJournal(ctx context.Context, in ledger.InventInput) (ledger.InventJournal, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateInventJournal(ctx, in)
+}
+
+// UpdateInventJournal изменяет неразнесенный журнал; при нарушениях возвращает их, ничего не меняя.
+func (s *Shell) UpdateInventJournal(ctx context.Context, id ledger.InventJournalID,
+	in ledger.InventInput) (ledger.InventJournal, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateInventJournal(ctx, id, in)
+}
+
+// DeleteInventJournal удаляет неразнесенный журнал; разнесенный - нарушение.
+func (s *Shell) DeleteInventJournal(ctx context.Context, id ledger.InventJournalID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteInventJournal(ctx, id)
+}
+
+// PostInventJournal разносит журнал: создает и проводит операцию главной книги; при нарушениях ничего не создает.
+func (s *Shell) PostInventJournal(ctx context.Context, id ledger.InventJournalID) (ledger.InventJournal, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.PostInventJournal(ctx, id)
+}
+
+// UnpostInventJournal отменяет разноску журнала: снимает проведение и удаляет операцию главной книги.
+func (s *Shell) UnpostInventJournal(ctx context.Context, id ledger.InventJournalID) (ledger.InventJournal, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UnpostInventJournal(ctx, id)
 }
 
 // CloseDatabase закрывает БД и забывает путь.

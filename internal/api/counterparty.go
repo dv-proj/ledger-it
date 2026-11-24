@@ -80,7 +80,8 @@ func (s *CounterpartyService) DeleteCounterparty(ctx context.Context,
 // counterpartyInput переводит запрос в доменные типы.
 func counterpartyInput(req *ledgerpb.CounterpartyInput) ledger.CounterpartyInput {
 	return ledger.CounterpartyInput{Parent: ledger.CounterpartyID(req.GetParentId()),
-		Code: ledger.CounterpartyCode(req.GetCode()), Name: req.GetName()}
+		Code: ledger.CounterpartyCode(req.GetCode()), Name: req.GetName(), IncomeAccount: ledger.AccountID(req.GetIncomeAccountId()),
+		WriteoffAccount: ledger.AccountID(req.GetWriteoffAccountId())}
 }
 
 // counterpartyResult строит ответ: контрагент при успехе, иначе нарушения.
@@ -95,7 +96,9 @@ func counterpartyResult(c ledger.Counterparty, vs []ledger.Violation) *ledgerpb.
 func counterpartyToProto(c ledger.Counterparty) *ledgerpb.Counterparty {
 	return &ledgerpb.Counterparty{Id: int64(c.ID), Level: c.Level, HasChildren: c.HasChildren,
 		ParentId: int64(c.ParentID), Code: string(c.Code), FullCode: c.FullCode, Name: c.Name,
-		HasOperations: c.HasOperations}
+		HasOperations: c.HasOperations, IncomeAccount: accountRefToProto(c.IncomeAccount),
+		IncomeAccountEffective: accountRefToProto(c.IncomeAccountEffective), WriteoffAccount: accountRefToProto(c.WriteoffAccount),
+		WriteoffAccountEffective: accountRefToProto(c.WriteoffAccountEffective)}
 }
 
 // counterpartyRefToProto переводит краткие сведения о контрагенте проводки в сообщение API.

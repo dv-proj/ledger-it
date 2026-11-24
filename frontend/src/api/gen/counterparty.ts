@@ -5,7 +5,7 @@
 // source: counterparty.proto
 
 /* eslint-disable */
-import { Violation } from "./common";
+import { AccountRef, Violation } from "./common";
 
 export const protobufPackage = "ledger";
 
@@ -72,6 +72,20 @@ export interface Counterparty {
   name: string;
   /** true, если есть проводки с контрагентом (черновики тоже). */
   has_operations: boolean;
+  /** Собственный счет источника поступлений (кредит проводки поступления); пусто (id = 0), если не задан. */
+  income_account:
+    | AccountRef
+    | undefined;
+  /** Действующий счет источника поступлений: собственный либо ближайшего предка с заданным; пусто, если нет. */
+  income_account_effective:
+    | AccountRef
+    | undefined;
+  /** Собственный счет списания (дебет счета шапки журнала "Списание"); пусто (id = 0), если не задан. */
+  writeoff_account:
+    | AccountRef
+    | undefined;
+  /** Действующий счет списания: собственный либо ближайшего предка с заданным; пусто, если нет. */
+  writeoff_account_effective: AccountRef | undefined;
 }
 
 export interface ListCounterpartiesResponse {
@@ -85,6 +99,10 @@ export interface CounterpartyInput {
   /** Сегмент кода (без разделителя кодов). */
   code: string;
   name: string;
+  /** Счет источника поступлений; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый. */
+  income_account_id: string;
+  /** Счет списания; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый. */
+  writeoff_account_id: string;
 }
 
 export interface UpdateCounterpartyRequest {
@@ -96,7 +114,9 @@ export interface UpdateCounterpartyRequest {
  * CounterpartyResult - итог создания/изменения: узел в актуальном виде либо нарушения. Поля нарушений:
  * "parent_id", "code", "name". Ключи (параметры в скобках): error.counterparty_code_invalid,
  * error.counterparty_code_duplicate {full_code}, error.counterparty_name_required,
- * error.counterparty_parent_unknown {id}, error.counterparty_parent_cycle.
+ * error.counterparty_parent_unknown {id}, error.counterparty_parent_cycle; поле "income_account_id":
+ * error.counterparty_income_account_unknown {id}, error.counterparty_income_account_invalid {id} (виртуальный или торговый счет);
+ * поле "writeoff_account_id": error.counterparty_writeoff_account_unknown {id}, error.counterparty_writeoff_account_invalid {id}.
  */
 export interface CounterpartyResult {
   counterparty: Counterparty | undefined;
@@ -154,6 +174,26 @@ export const Counterparty: MessageFns<Counterparty> = {
         : isSet(object.has_operations)
         ? globalThis.Boolean(object.has_operations)
         : false,
+      income_account: isSet(object.incomeAccount)
+        ? AccountRef.fromJSON(object.incomeAccount)
+        : isSet(object.income_account)
+        ? AccountRef.fromJSON(object.income_account)
+        : undefined,
+      income_account_effective: isSet(object.incomeAccountEffective)
+        ? AccountRef.fromJSON(object.incomeAccountEffective)
+        : isSet(object.income_account_effective)
+        ? AccountRef.fromJSON(object.income_account_effective)
+        : undefined,
+      writeoff_account: isSet(object.writeoffAccount)
+        ? AccountRef.fromJSON(object.writeoffAccount)
+        : isSet(object.writeoff_account)
+        ? AccountRef.fromJSON(object.writeoff_account)
+        : undefined,
+      writeoff_account_effective: isSet(object.writeoffAccountEffective)
+        ? AccountRef.fromJSON(object.writeoffAccountEffective)
+        : isSet(object.writeoff_account_effective)
+        ? AccountRef.fromJSON(object.writeoff_account_effective)
+        : undefined,
     };
   },
 
@@ -182,6 +222,18 @@ export const Counterparty: MessageFns<Counterparty> = {
     }
     if (message.has_operations !== false) {
       obj.hasOperations = message.has_operations;
+    }
+    if (message.income_account !== undefined) {
+      obj.incomeAccount = AccountRef.toJSON(message.income_account);
+    }
+    if (message.income_account_effective !== undefined) {
+      obj.incomeAccountEffective = AccountRef.toJSON(message.income_account_effective);
+    }
+    if (message.writeoff_account !== undefined) {
+      obj.writeoffAccount = AccountRef.toJSON(message.writeoff_account);
+    }
+    if (message.writeoff_account_effective !== undefined) {
+      obj.writeoffAccountEffective = AccountRef.toJSON(message.writeoff_account_effective);
     }
     return obj;
   },
@@ -215,6 +267,16 @@ export const CounterpartyInput: MessageFns<CounterpartyInput> = {
         : "0",
       code: isSet(object.code) ? globalThis.String(object.code) : "",
       name: isSet(object.name) ? globalThis.String(object.name) : "",
+      income_account_id: isSet(object.incomeAccountId)
+        ? globalThis.String(object.incomeAccountId)
+        : isSet(object.income_account_id)
+        ? globalThis.String(object.income_account_id)
+        : "0",
+      writeoff_account_id: isSet(object.writeoffAccountId)
+        ? globalThis.String(object.writeoffAccountId)
+        : isSet(object.writeoff_account_id)
+        ? globalThis.String(object.writeoff_account_id)
+        : "0",
     };
   },
 
@@ -228,6 +290,12 @@ export const CounterpartyInput: MessageFns<CounterpartyInput> = {
     }
     if (message.name !== "") {
       obj.name = message.name;
+    }
+    if (message.income_account_id !== "0") {
+      obj.incomeAccountId = message.income_account_id;
+    }
+    if (message.writeoff_account_id !== "0") {
+      obj.writeoffAccountId = message.writeoff_account_id;
     }
     return obj;
   },

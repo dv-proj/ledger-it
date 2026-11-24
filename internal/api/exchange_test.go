@@ -244,7 +244,7 @@ func TestExchangeWithRealShell(t *testing.T) {
 			IsAuto bool   `json:"is_auto"`
 		} `json:"operations"`
 	}
-	if err := json.Unmarshal(ops.Result, &opList); err != nil || len(opList.Operations) != 2 || opList.Operations[0].IsAuto ||
+	if err := json.Unmarshal(ops.Result, &opList); err != nil || len(opList.Operations) != 4 || opList.Operations[0].IsAuto ||
 		opList.Operations[1].ID != "currency_exchange" || !opList.Operations[1].IsAuto {
 		t.Fatalf("operations = %s, err = %v", ops.Result, err)
 	}

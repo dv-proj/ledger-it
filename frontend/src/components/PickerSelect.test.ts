@@ -3,7 +3,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {defineComponent, nextTick, ref} from 'vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {setLanguage} from '@/i18n'
-import PickerSelect, {type PickerOption} from './PickerSelect.vue'
+import PickerSelect, {type PickerOption, type PickerSource} from './PickerSelect.vue'
 import {pickerLabel, pickerOptions, popupEl} from './pickerTest'
 
 vi.mock('@/api/shell')
@@ -15,7 +15,7 @@ const options: PickerOption[] = [
   {value: 'RUB', label: 'RUB', detail: 'Рубль'},
 ]
 
-type Props = {modelValue?: string; options?: PickerOption[]; emptyLabel?: string; browsable?: boolean; addable?: boolean; disabled?: boolean; placeholder?: string}
+type Props = {modelValue?: string; options?: PickerOption[]; sources?: PickerSource[]; onOpen?: () => void; onSelect?: (o: PickerOption) => void; emptyLabel?: string; browsable?: boolean; addable?: boolean; disabled?: boolean; placeholder?: string}
 
 function make(props: Props = {}) {
   const w = mount(PickerSelect, {
@@ -333,6 +333,63 @@ describe('PickerSelect type-ahead', () => {
     await w.setProps({disabled: true})
     await key(field.element, 'a')
     expect(popupEl()).toBeNull()
+    w.unmount()
+  })
+})
+
+describe('PickerSelect sources mode', () => {
+  const stocks: PickerOption[] = [
+    {value: 'a', label: 'Apple', detail: '5 kg', key: 'a:1', meta: '1'},
+    {value: 'a', label: 'Apple', detail: '2 kg', key: 'a:2', meta: '2'},
+  ]
+  const catalog: PickerOption[] = [{value: 'a', label: 'Apple'}, {value: 'b', label: 'Banana'}]
+  const sources: PickerSource[] = [{id: 'stocks', label: 'In stock', options: stocks}, {id: 'catalog', label: 'Catalog', options: catalog}]
+  const tab = (id: string): HTMLButtonElement => document.body.querySelector<HTMLButtonElement>(`[data-test=picker-source-${id}]`)!
+  const values = (): string[] => [...document.body.querySelectorAll('.picker-popup li[role=option]')].map((e) => (e.textContent ?? '').trim())
+
+  it('shows tabs with the first source active and tells the host when the popup opens', async () => {
+    const onOpen = vi.fn()
+    const w = make({options: catalog, sources, onOpen})
+    expect(document.body.querySelector('.picker-sources')).toBeNull()
+    await w.find('button').trigger('click')
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    expect([...document.body.querySelectorAll('[role=tab]')].map((t) => t.textContent)).toEqual(['In stock', 'Catalog'])
+    expect(tab('stocks').getAttribute('aria-selected')).toBe('true')
+    // одна и та же номенклатура на разных счетах - разные строки
+    expect(values()).toEqual(['Apple5 kg', 'Apple2 kg'])
+    w.unmount()
+  })
+
+  it('switches sources by click and Alt+Arrow keys, filters inside the active source', async () => {
+    const w = make({options: catalog, sources})
+    await w.find('button').trigger('click')
+    tab('catalog').click()
+    await nextTick()
+    expect(tab('catalog').getAttribute('aria-selected')).toBe('true')
+    expect(values()).toEqual(['Apple', 'Banana'])
+    await key(filterInput(), 'ArrowLeft', {altKey: true})
+    expect(values()).toEqual(['Apple5 kg', 'Apple2 kg'])
+    await key(filterInput(), 'ArrowRight', {altKey: true})
+    expect(values()).toEqual(['Apple', 'Banana'])
+    filterInput().value = 'ban'
+    filterInput().dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(values()).toEqual(['Banana'])
+    w.unmount()
+  })
+
+  it('emits select with the chosen option (and its meta) before the model update; the label is found in any source', async () => {
+    const order: string[] = []
+    const onSelect = (o: PickerOption): void => void order.push(`select:${o.meta}`)
+    const w = make({options: [], sources, onSelect, 'onUpdate:modelValue': (v: string) => {
+      order.push(`model:${v}`)
+      void w.setProps({modelValue: v})
+    }} as Props)
+    await w.find('button').trigger('click')
+    ;(document.body.querySelectorAll('.picker-popup li[role=option]')[1] as HTMLElement).click()
+    await nextTick()
+    expect(order).toEqual(['select:2', 'model:a'])
+    expect(pickerLabel(w.find('button'))).toBe('Apple')
     w.unmount()
   })
 })

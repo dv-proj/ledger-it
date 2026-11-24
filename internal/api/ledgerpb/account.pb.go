@@ -369,7 +369,9 @@ func (x *DeleteAccountRequest) GetId() int64 {
 // error.account_parent_cycle, error.account_trading_locked (код, валюта, родитель и вид счета вида trading -
 // торгового счета валюты и виртуальной группы), error.account_counterparty_trading,
 // error.account_trading_duplicate {currency_id} (поле "currency_id" при создании, "kind_id" при смене вида корня:
-// у валюты уже есть торговый счет); поле "default_counterparty_id": error.account_default_counterparty_unknown {id}.
+// у валюты уже есть торговый счет); поле "default_counterparty_id": error.account_default_counterparty_unknown {id};
+// поле "kind_id": error.account_kind_referenced (счет или счет его поддерева задан счетом источника поступлений
+// или счета списания контрагента, либо счетом учета по умолчанию группы номенклатуры - торговым его сделать нельзя).
 type AccountResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Account       *Account               `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
@@ -423,7 +425,10 @@ func (x *AccountResult) GetViolations() []*Violation {
 }
 
 // DeleteAccountResponse - нарушения при удалении (поле "id"): error.account_has_children,
-// error.account_has_operations.
+// error.account_has_operations, error.account_income_of_counterparty {full_code} (счет задан счетом источника
+// поступлений контрагента), error.account_writeoff_of_counterparty {full_code} (счет задан счетом списания
+// контрагента), error.account_default_of_item_group {full_code} (счет задан счетом учета по умолчанию
+// группы номенклатуры).
 type DeleteAccountResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Violations    []*Violation           `protobuf:"bytes,1,rep,name=violations,proto3" json:"violations,omitempty"`

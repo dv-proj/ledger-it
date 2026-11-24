@@ -1,0 +1,79 @@
+package database
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"github.com/dv-proj/ledger-it/internal/ledger"
+)
+
+// nearestAncestorValue возвращает выражение значения столбца col таблицы вложенных множеств table для строки
+// с псевдонимом alias: собственное значение либо значение ближайшего предка (по вложенным множествам) с
+// заданным значением; иначе NULL.
+func nearestAncestorValue(table, col, alias string) string {
+	return `(SELECT p.` + col + ` FROM ` + table + ` p WHERE p.lft <= ` + alias + `.lft AND p.rgt >= ` + alias +
+		`.rgt AND p.` + col + ` IS NOT NULL ORDER BY p.lft DESC LIMIT 1)`
+}
+
+// effectiveIncomeAccountID - выражение id действующего счета источника поступлений контрагента с псевдонимом c.
+var effectiveIncomeAccountID = nearestAncestorValue("counterparty", "income_account_id", "c")
+
+// effectiveWriteoffAccountID - выражение id действующего счета списания контрагента с псевдонимом c.
+var effectiveWriteoffAccountID = nearestAncestorValue("counterparty", "writeoff_account_id", "c")
+
+// effectiveDefaultAccountID - выражение id действующего счета учета по умолчанию группы номенклатуры с псевдонимом g.
+var effectiveDefaultAccountID = nearestAncestorValue("item_group", "default_ledger_account_id", "g")
+
+// nullAccountRef - столбцы краткого описания счета (id, полный код, название), полученные LEFT JOIN: у
+// незаданного счета все три NULL.
+type nullAccountRef struct {
+	id         sql.NullInt64
+	code, name sql.NullString
+}
+
+// dest возвращает адреса для Scan в порядке id, полный код, название.
+func (n *nullAccountRef) dest() []any { return []any{&n.id, &n.code, &n.name} }
+
+// ref переводит прочитанные столбцы в краткое описание счета; пустое - нулевой ID.
+func (n nullAccountRef) ref() ledger.AccountRef {
+	return ledger.AccountRef{ID: ledger.AccountID(n.id.Int64), FullCode: n.code.String, Name: n.name.String}
+}
+
+// scanWithAccountRefs читает строку запроса: сначала dst, затем краткие описания счетов в порядке refs (например,
+// собственное и действующее значение).
+func scanWithAccountRefs(sc scanner, dst []any, refs ...*ledger.AccountRef) error {
+	cols := make([]nullAccountRef, len(refs))
+	for i := range cols {
+		dst = append(dst, cols[i].dest()...)
+	}
+	if err := sc.Scan(dst...); err != nil {
+		return err
+	}
+	for i, r := range refs {
+		*r = cols[i].ref()
+	}
+	return nil
+}
+
+// plainAccount проверяет счет, заданный в справочнике как счет по умолчанию: он должен существовать (known) и быть
+// обычным - не виртуальным и не торговым (plain). Нулевой id - счет не задан, проверка пройдена.
+func plainAccount(ctx context.Context, q queryer, id ledger.AccountID) (known, plain bool, err error) {
+	if id == 0 {
+		return true, true, nil
+	}
+	var virtual, trading bool
+	switch err = q.QueryRowContext(ctx, `SELECT is_virtual, account_kind_id = 'trading' FROM ledger_accounts WHERE id = ?`,
+		int64(id)).Scan(&virtual, &trading); {
+	case errors.Is(err, sql.ErrNoRows):
+		return false, false, nil
+	case err != nil:
+		return false, false, fmt.Errorf("read account %d: %w", id, err)
+	}
+	return true, !virtual && !trading, nil
+}
+
+// accountInInvent - условие "на счет с псевдонимом a ссылается складской журнал": счет шапки или счет строки.
+const accountInInvent = `(EXISTS (SELECT 1 FROM invent_journal ij WHERE ij.header_account_id = a.id)
+	         OR EXISTS (SELECT 1 FROM invent_trans it WHERE it.ledger_account_id = a.id))`

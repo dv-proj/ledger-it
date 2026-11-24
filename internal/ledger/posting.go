@@ -16,7 +16,6 @@ const (
 
 	KeyBatchLinesRequired   = "error.batch_lines_required"
 	KeyBatchAccountRequired = "error.batch_account_required"
-	KeyBatchAmountZero      = "error.batch_amount_zero"
 	KeyBatchMaxCurrencies   = "error.batch_max_currencies"
 	KeyBatchUnbalanced      = "error.batch_unbalanced"
 	KeyBatchRateSign        = "error.batch_rate_sign"
@@ -159,6 +158,10 @@ func planGeneral(dateTime int64, lines []PostingLine) (PostingPlan, []Violation,
 	}
 	c1, c2 := cur[0], cur[1]
 	s1, s2 := plain.sums[c1], plain.sums[c2]
+	if s1 == 0 && s2 == 0 {
+		// Нулевые суммы в обеих валютах: курс вывести не из чего, документ проводится без курса.
+		return PostingPlan{}, vs, nil
+	}
 	if s1 == 0 || s2 == 0 || (s1 > 0) == (s2 > 0) {
 		return PostingPlan{}, append(vs, BatchRateSign(c1, c2)), nil
 	}
@@ -193,7 +196,7 @@ func absAmount(a Amount) (Amount, error) {
 	return a, nil
 }
 
-// postingLineViolations проверяет каждую строку (счет выбран, сумма ненулевая) и число полных строк.
+// postingLineViolations проверяет каждую строку (счет выбран; нулевая сумма допустима) и число полных строк.
 func postingLineViolations(lines []PostingLine) []Violation {
 	var vs []Violation
 	complete := 0
@@ -201,13 +204,8 @@ func postingLineViolations(lines []PostingLine) []Violation {
 		if l.Account == 0 {
 			vs = append(vs, BatchAccountRequired(l.Index))
 		}
-		if l.Amount == 0 {
-			vs = append(vs, BatchAmountZero(l.Index))
-		}
 		if l.Account != 0 {
-			if l.Amount != 0 {
-				complete++
-			}
+			complete++
 			if l.Virtual {
 				vs = append(vs, BatchVirtualAccount(l.Index))
 			}
@@ -287,12 +285,6 @@ func LineAmountField(i int) string { return "lines[" + strconv.Itoa(i) + "].amou
 func BatchAccountRequired(index int) Violation {
 	return Violation{Field: LineAccountField(index), Key: KeyBatchAccountRequired,
 		Message: fmt.Sprintf("line %d has no account", index)}
-}
-
-// BatchAmountZero создает нарушение "сумма проводки нулевая".
-func BatchAmountZero(index int) Violation {
-	return Violation{Field: LineAmountField(index), Key: KeyBatchAmountZero,
-		Message: fmt.Sprintf("line %d has a zero amount", index)}
 }
 
 // currencyList собирает коды валют в строку через запятую.

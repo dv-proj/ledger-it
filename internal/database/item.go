@@ -17,7 +17,8 @@ var ErrItemNotFound = errors.New("item not found")
 // столбцов - как в scanItem.
 const itemSelect = `SELECT i.id, ifnull(i.sku, ''), i.name, g.id, g.full_code, g.name, t.id, t.label,
 	        u.id, u.code, u.name, u.denom, EXISTS (SELECT 1 FROM item_stocks s WHERE s.item_id = i.id),
-	        EXISTS (SELECT 1 FROM ledger_trans x WHERE x.item_id = i.id)
+	        (EXISTS (SELECT 1 FROM ledger_trans x WHERE x.item_id = i.id)
+	         OR EXISTS (SELECT 1 FROM invent_trans y WHERE y.item_id = i.id))
 	FROM item i
 	JOIN item_group g ON g.id = i.item_group_id
 	JOIN item_type t ON t.id = i.item_type_id
@@ -229,8 +230,8 @@ func itemViolations(ctx context.Context, q queryer, cur ledger.Item, in ledger.I
 }
 
 // itemUsageViolations возвращает запреты изменения номенклатуры cur, которая уже учитывается: услугой нельзя сделать
-// номенклатуру с остатками и с проведенными проводками (их остатки уже учтены), единицу измерения нельзя сменить
-// при остатках и любых проводках (количества записаны в единицах номенклатуры).
+// номенклатуру с остатками, с проведенными проводками (их остатки уже учтены) и со строками складских журналов,
+// единицу измерения нельзя сменить при остатках и любых проводках (количества записаны в единицах номенклатуры).
 func itemUsageViolations(ctx context.Context, q queryer, cur ledger.Item, in ledger.ItemInput) ([]ledger.Violation, error) {
 	var vs []ledger.Violation
 	if in.Type == ledger.ItemTypeService && cur.ID != 0 && cur.Type.ID != ledger.ItemTypeService {
@@ -241,6 +242,13 @@ func itemUsageViolations(ctx context.Context, q queryer, cur ledger.Item, in led
 		}
 		if cur.HasStocks || posted {
 			vs = append(vs, ledger.ItemHasStocks(ledger.FieldItemType, cur.ID))
+		}
+		inInvent, err := exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM invent_trans WHERE item_id = ?)`, int64(cur.ID))
+		if err != nil {
+			return nil, err
+		}
+		if inInvent {
+			vs = append(vs, ledger.ItemInInventJournal(cur.ID))
 		}
 	}
 	if (cur.HasStocks || cur.HasOperations) && in.Unit != cur.Unit.ID {

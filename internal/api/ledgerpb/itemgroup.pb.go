@@ -72,9 +72,13 @@ type ItemGroup struct {
 	FullCode string `protobuf:"bytes,6,opt,name=full_code,json=fullCode,proto3" json:"full_code,omitempty"`
 	Name     string `protobuf:"bytes,7,opt,name=name,proto3" json:"name,omitempty"`
 	// true, если в группе (непосредственно) есть номенклатура.
-	HasItems      bool `protobuf:"varint,8,opt,name=has_items,json=hasItems,proto3" json:"has_items,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	HasItems bool `protobuf:"varint,8,opt,name=has_items,json=hasItems,proto3" json:"has_items,omitempty"`
+	// Собственный счет учета по умолчанию (счет остатка при поступлении); пусто (id = 0), если не задан.
+	DefaultAccount *AccountRef `protobuf:"bytes,9,opt,name=default_account,json=defaultAccount,proto3" json:"default_account,omitempty"`
+	// Действующий счет учета по умолчанию: собственный либо ближайшей родительской группы с заданным; пусто, если нет.
+	DefaultAccountEffective *AccountRef `protobuf:"bytes,10,opt,name=default_account_effective,json=defaultAccountEffective,proto3" json:"default_account_effective,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *ItemGroup) Reset() {
@@ -163,6 +167,20 @@ func (x *ItemGroup) GetHasItems() bool {
 	return false
 }
 
+func (x *ItemGroup) GetDefaultAccount() *AccountRef {
+	if x != nil {
+		return x.DefaultAccount
+	}
+	return nil
+}
+
+func (x *ItemGroup) GetDefaultAccountEffective() *AccountRef {
+	if x != nil {
+		return x.DefaultAccountEffective
+	}
+	return nil
+}
+
 type ListItemGroupsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ItemGroups    []*ItemGroup           `protobuf:"bytes,1,rep,name=item_groups,json=itemGroups,proto3" json:"item_groups,omitempty"`
@@ -213,10 +231,12 @@ type ItemGroupInput struct {
 	// Родитель; 0 - верхний уровень.
 	ParentId int64 `protobuf:"varint,1,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
 	// Сегмент кода (без разделителя кодов).
-	Code          string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
-	Name          string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	// Счет учета по умолчанию; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
+	DefaultAccountId int64 `protobuf:"varint,4,opt,name=default_account_id,json=defaultAccountId,proto3" json:"default_account_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ItemGroupInput) Reset() {
@@ -268,6 +288,13 @@ func (x *ItemGroupInput) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *ItemGroupInput) GetDefaultAccountId() int64 {
+	if x != nil {
+		return x.DefaultAccountId
+	}
+	return 0
 }
 
 type UpdateItemGroupRequest struct {
@@ -325,7 +352,8 @@ func (x *UpdateItemGroupRequest) GetItemGroup() *ItemGroupInput {
 // ItemGroupResult - итог создания/изменения: узел в актуальном виде либо нарушения. Поля нарушений:
 // "parent_id", "code", "name". Ключи (параметры в скобках): error.item_group_code_invalid,
 // error.item_group_code_duplicate {full_code}, error.item_group_name_required,
-// error.item_group_parent_unknown {id}, error.item_group_parent_cycle.
+// error.item_group_parent_unknown {id}, error.item_group_parent_cycle; поле "default_account_id":
+// error.item_group_default_account_unknown {id}, error.item_group_default_account_invalid {id} (виртуальный или торговый счет).
 type ItemGroupResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ItemGroup     *ItemGroup             `protobuf:"bytes,1,opt,name=item_group,json=itemGroup,proto3" json:"item_group,omitempty"`
@@ -473,7 +501,7 @@ var File_itemgroup_proto protoreflect.FileDescriptor
 const file_itemgroup_proto_rawDesc = "" +
 	"\n" +
 	"\x0fitemgroup.proto\x12\x06ledger\x1a\fcommon.proto\"\x17\n" +
-	"\x15ListItemGroupsRequest\"\xd3\x01\n" +
+	"\x15ListItemGroupsRequest\"\xe0\x02\n" +
 	"\tItemGroup\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05level\x18\x02 \x01(\x05R\x05level\x12!\n" +
@@ -482,14 +510,18 @@ const file_itemgroup_proto_rawDesc = "" +
 	"\x04code\x18\x05 \x01(\tR\x04code\x12\x1b\n" +
 	"\tfull_code\x18\x06 \x01(\tR\bfullCode\x12\x12\n" +
 	"\x04name\x18\a \x01(\tR\x04name\x12\x1b\n" +
-	"\thas_items\x18\b \x01(\bR\bhasItems\"L\n" +
+	"\thas_items\x18\b \x01(\bR\bhasItems\x12;\n" +
+	"\x0fdefault_account\x18\t \x01(\v2\x12.ledger.AccountRefR\x0edefaultAccount\x12N\n" +
+	"\x19default_account_effective\x18\n" +
+	" \x01(\v2\x12.ledger.AccountRefR\x17defaultAccountEffective\"L\n" +
 	"\x16ListItemGroupsResponse\x122\n" +
 	"\vitem_groups\x18\x01 \x03(\v2\x11.ledger.ItemGroupR\n" +
-	"itemGroups\"U\n" +
+	"itemGroups\"\x83\x01\n" +
 	"\x0eItemGroupInput\x12\x1b\n" +
 	"\tparent_id\x18\x01 \x01(\x03R\bparentId\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\"_\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12,\n" +
+	"\x12default_account_id\x18\x04 \x01(\x03R\x10defaultAccountId\"_\n" +
 	"\x16UpdateItemGroupRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x125\n" +
 	"\n" +
@@ -534,27 +566,30 @@ var file_itemgroup_proto_goTypes = []any{
 	(*ItemGroupResult)(nil),         // 5: ledger.ItemGroupResult
 	(*DeleteItemGroupRequest)(nil),  // 6: ledger.DeleteItemGroupRequest
 	(*DeleteItemGroupResponse)(nil), // 7: ledger.DeleteItemGroupResponse
-	(*Violation)(nil),               // 8: ledger.Violation
+	(*AccountRef)(nil),              // 8: ledger.AccountRef
+	(*Violation)(nil),               // 9: ledger.Violation
 }
 var file_itemgroup_proto_depIdxs = []int32{
-	1, // 0: ledger.ListItemGroupsResponse.item_groups:type_name -> ledger.ItemGroup
-	3, // 1: ledger.UpdateItemGroupRequest.item_group:type_name -> ledger.ItemGroupInput
-	1, // 2: ledger.ItemGroupResult.item_group:type_name -> ledger.ItemGroup
-	8, // 3: ledger.ItemGroupResult.violations:type_name -> ledger.Violation
-	8, // 4: ledger.DeleteItemGroupResponse.violations:type_name -> ledger.Violation
-	0, // 5: ledger.ItemGroupService.ListItemGroups:input_type -> ledger.ListItemGroupsRequest
-	3, // 6: ledger.ItemGroupService.CreateItemGroup:input_type -> ledger.ItemGroupInput
-	4, // 7: ledger.ItemGroupService.UpdateItemGroup:input_type -> ledger.UpdateItemGroupRequest
-	6, // 8: ledger.ItemGroupService.DeleteItemGroup:input_type -> ledger.DeleteItemGroupRequest
-	2, // 9: ledger.ItemGroupService.ListItemGroups:output_type -> ledger.ListItemGroupsResponse
-	5, // 10: ledger.ItemGroupService.CreateItemGroup:output_type -> ledger.ItemGroupResult
-	5, // 11: ledger.ItemGroupService.UpdateItemGroup:output_type -> ledger.ItemGroupResult
-	7, // 12: ledger.ItemGroupService.DeleteItemGroup:output_type -> ledger.DeleteItemGroupResponse
-	9, // [9:13] is the sub-list for method output_type
-	5, // [5:9] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	8,  // 0: ledger.ItemGroup.default_account:type_name -> ledger.AccountRef
+	8,  // 1: ledger.ItemGroup.default_account_effective:type_name -> ledger.AccountRef
+	1,  // 2: ledger.ListItemGroupsResponse.item_groups:type_name -> ledger.ItemGroup
+	3,  // 3: ledger.UpdateItemGroupRequest.item_group:type_name -> ledger.ItemGroupInput
+	1,  // 4: ledger.ItemGroupResult.item_group:type_name -> ledger.ItemGroup
+	9,  // 5: ledger.ItemGroupResult.violations:type_name -> ledger.Violation
+	9,  // 6: ledger.DeleteItemGroupResponse.violations:type_name -> ledger.Violation
+	0,  // 7: ledger.ItemGroupService.ListItemGroups:input_type -> ledger.ListItemGroupsRequest
+	3,  // 8: ledger.ItemGroupService.CreateItemGroup:input_type -> ledger.ItemGroupInput
+	4,  // 9: ledger.ItemGroupService.UpdateItemGroup:input_type -> ledger.UpdateItemGroupRequest
+	6,  // 10: ledger.ItemGroupService.DeleteItemGroup:input_type -> ledger.DeleteItemGroupRequest
+	2,  // 11: ledger.ItemGroupService.ListItemGroups:output_type -> ledger.ListItemGroupsResponse
+	5,  // 12: ledger.ItemGroupService.CreateItemGroup:output_type -> ledger.ItemGroupResult
+	5,  // 13: ledger.ItemGroupService.UpdateItemGroup:output_type -> ledger.ItemGroupResult
+	7,  // 14: ledger.ItemGroupService.DeleteItemGroup:output_type -> ledger.DeleteItemGroupResponse
+	11, // [11:15] is the sub-list for method output_type
+	7,  // [7:11] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_itemgroup_proto_init() }

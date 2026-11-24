@@ -88,7 +88,8 @@ func (e *testEnv) counterpartyInput(fullCode string) ledger.CounterpartyInput {
 	if !ok {
 		e.t.Fatalf("counterparty %q not found", fullCode)
 	}
-	return ledger.CounterpartyInput{Parent: c.ParentID, Code: c.Code, Name: c.Name}
+	return ledger.CounterpartyInput{Parent: c.ParentID, Code: c.Code, Name: c.Name, IncomeAccount: c.IncomeAccount.ID,
+		WriteoffAccount: c.WriteoffAccount.ID}
 }
 
 // violationPairs возвращает нарушения как пары "поле, ключ".

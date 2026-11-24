@@ -79,7 +79,7 @@ func (s *ItemGroupService) DeleteItemGroup(ctx context.Context,
 // itemGroupInput переводит запрос в доменные типы.
 func itemGroupInput(req *ledgerpb.ItemGroupInput) ledger.ItemGroupInput {
 	return ledger.ItemGroupInput{Parent: ledger.ItemGroupID(req.GetParentId()), Code: ledger.ItemGroupCode(req.GetCode()),
-		Name: req.GetName()}
+		Name: req.GetName(), DefaultAccount: ledger.AccountID(req.GetDefaultAccountId())}
 }
 
 // itemGroupResult строит ответ: группа при успехе, иначе нарушения.
@@ -93,5 +93,6 @@ func itemGroupResult(g ledger.ItemGroup, vs []ledger.Violation) *ledgerpb.ItemGr
 // itemGroupToProto переводит группу в сообщение API.
 func itemGroupToProto(g ledger.ItemGroup) *ledgerpb.ItemGroup {
 	return &ledgerpb.ItemGroup{Id: int64(g.ID), Level: g.Level, HasChildren: g.HasChildren, ParentId: int64(g.ParentID),
-		Code: string(g.Code), FullCode: g.FullCode, Name: g.Name, HasItems: g.HasItems}
+		Code: string(g.Code), FullCode: g.FullCode, Name: g.Name, HasItems: g.HasItems,
+		DefaultAccount: accountRefToProto(g.DefaultAccount), DefaultAccountEffective: accountRefToProto(g.DefaultAccountEffective)}
 }

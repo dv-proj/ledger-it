@@ -1,6 +1,6 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {itemGroupService, itemService, unitService} from '@/api/rpc'
+import {accountService, itemGroupService, itemService, unitService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {pickerLabel} from '@/components/pickerTest'
 import {setLanguage} from '@/i18n'
@@ -11,6 +11,7 @@ import {group, groupTree, item, itemTypes, unitList} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
+  accountService: {listAccounts: vi.fn()},
   itemGroupService: {listItemGroups: vi.fn(), createItemGroup: vi.fn(), updateItemGroup: vi.fn(), deleteItemGroup: vi.fn()},
   itemService: {listItems: vi.fn(), listItemTypes: vi.fn(), createItem: vi.fn(), updateItem: vi.fn(), deleteItem: vi.fn()},
   unitService: {listUnits: vi.fn()},
@@ -21,6 +22,7 @@ const items = [item('1'), item('2', {sku: '', name: 'Service', type: {id: 'servi
 describe('ItemsDialog', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: []})
     useDialogs().closeMessage()
     useDialogs().answerConfirm(false)
     useItemGroupCollapse().reset()

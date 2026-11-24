@@ -1,7 +1,7 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import type {Component} from 'vue'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {counterpartyService, currencyService, itemGroupService, itemService, locationService, unitService} from '@/api/rpc'
+import {accountService, counterpartyService, currencyService, itemGroupService, itemService, locationService, unitService} from '@/api/rpc'
 import CounterpartiesDialog from '@/counterparties/CounterpartiesDialog.vue'
 import CurrenciesDialog from '@/currencies/CurrenciesDialog.vue'
 import {useDialogs} from '@/dialogs/store'
@@ -13,6 +13,7 @@ import UnitsDialog from '@/units/UnitsDialog.vue'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
+  accountService: {listAccounts: vi.fn()},
   counterpartyService: {listCounterparties: vi.fn(), createCounterparty: vi.fn(), updateCounterparty: vi.fn(), deleteCounterparty: vi.fn()},
   currencyService: {listCurrencyRows: vi.fn(), listStandardCurrencies: vi.fn(), createCurrency: vi.fn(), updateCurrency: vi.fn(), deleteCurrency: vi.fn()},
   itemGroupService: {listItemGroups: vi.fn(), createItemGroup: vi.fn(), updateItemGroup: vi.fn(), deleteItemGroup: vi.fn()},
@@ -21,7 +22,7 @@ vi.mock('@/api/rpc', () => ({
   unitService: {listUnits: vi.fn(), createUnit: vi.fn(), updateUnit: vi.fn(), deleteUnit: vi.fn()},
 }))
 
-const cp = (id: string) => ({id, level: 0, has_children: false, parent_id: '0', code: `C${id}`, full_code: `C${id}`, name: `Name ${id}`, has_operations: false})
+const cp = (id: string) => ({id, level: 0, has_children: false, parent_id: '0', code: `C${id}`, full_code: `C${id}`, name: `Name ${id}`, has_operations: false, income_account: undefined, income_account_effective: undefined, writeoff_account: undefined, writeoff_account_effective: undefined})
 
 // Окна справочников в режиме выбора: общие правила (Enter и двойной щелчок выбирают, кнопка «Выбрать», отмена, редакторы работают как обычно)
 const windows: {name: string; component: Component; table: string; editor: string; ids: [string, string]; setup: () => void}[] = [
@@ -58,6 +59,7 @@ const windows: {name: string; component: Component; table: string; editor: strin
 describe.each(windows)('pick mode of the $name window', (spec) => {
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: []})
     useDialogs().closeMessage()
     useDialogs().answerConfirm(false)
     setLanguage('en_US')

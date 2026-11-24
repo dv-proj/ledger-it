@@ -171,3 +171,8 @@ func accountToProto(a ledger.Account) *ledgerpb.Account {
 		DefaultCounterpartyEffective:  counterpartyRefToProto(a.DefaultCounterpartyEffective),
 	}
 }
+
+// accountRefToProto переводит краткие сведения о счете в сообщение API; нулевой ID - счет не задан.
+func accountRefToProto(r ledger.AccountRef) *ledgerpb.AccountRef {
+	return &ledgerpb.AccountRef{Id: int64(r.ID), FullCode: r.FullCode, Name: r.Name}
+}

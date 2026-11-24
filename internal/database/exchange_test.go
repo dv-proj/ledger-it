@@ -149,11 +149,12 @@ func TestMigration18OnExistingDatabase(t *testing.T) {
 	}
 	// Существующая операция "general" остается обычной, новый тип добавлен как автоматический, на языке БД.
 	if got := env.queryStr(`SELECT group_concat(id || '=' || label || '=' || is_auto || '=' || sort_order, ';')
-	  FROM (SELECT * FROM ledger_operation ORDER BY sort_order)`); got != "general=Общая=0=100;currency_exchange=Обмен валюты=1=200" {
+	  FROM (SELECT * FROM ledger_operation ORDER BY sort_order)`); got !=
+		"general=Общая=0=100;currency_exchange=Обмен валюты=1=200;invent_income=Поступление товаров=1=300;invent_writeoff=Списание товаров=1=400" {
 		t.Errorf("operations = %q", got)
 	}
 	ops, err := env.svc.ListOperations(env.ctx)
-	if err != nil || len(ops) != 2 || ops[0].IsAuto || !ops[1].IsAuto {
+	if err != nil || len(ops) != 4 || ops[0].IsAuto || !ops[1].IsAuto || !ops[2].IsAuto || !ops[3].IsAuto {
 		t.Errorf("operations = %+v, err = %v", ops, err)
 	}
 	// Старые данные не затронуты.
@@ -170,7 +171,7 @@ func TestMigration18OnExistingDatabase(t *testing.T) {
 	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	if env.queryInt(`SELECT count(*) FROM ledger_operation`) != 2 || env.queryInt(`SELECT is_auto FROM ledger_operation WHERE id = 'general'`) != 0 {
+	if env.queryInt(`SELECT count(*) FROM ledger_operation`) != 4 || env.queryInt(`SELECT is_auto FROM ledger_operation WHERE id = 'general'`) != 0 {
 		t.Error("operations changed on reopen")
 	}
 }
@@ -189,7 +190,7 @@ func TestOpenSetsIsAutoOfExistingOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := env.queryStr(`SELECT group_concat(id || '=' || is_auto) FROM (SELECT * FROM ledger_operation ORDER BY sort_order)`); got !=
-		"general=0,currency_exchange=1" {
+		"general=0,currency_exchange=1,invent_income=1,invent_writeoff=1" {
 		t.Errorf("is_auto = %q", got)
 	}
 }
@@ -1025,7 +1026,9 @@ func TestListOperationsIsAuto(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []ledger.Operation{{ID: ledger.General, Label: "General operation"},
-		{ID: ledger.CurrencyExchange, Label: "Currency exchange", IsAuto: true}}
+		{ID: ledger.CurrencyExchange, Label: "Currency exchange", IsAuto: true},
+		{ID: ledger.InventIncome, Label: "Inventory receipt", IsAuto: true},
+		{ID: ledger.InventWriteoff, Label: "Inventory writeoff", IsAuto: true}}
 	if !reflect.DeepEqual(ops, want) {
 		t.Errorf("operations = %+v, want %+v", ops, want)
 	}

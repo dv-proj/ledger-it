@@ -61,7 +61,8 @@ const effectiveDefaultCounterpartyID = `(SELECT p.default_counterparty_id FROM l
 // accountSelect - запрос столбцов счета вместе с видом и валютой; порядок столбцов - как в scanAccountRow.
 const accountSelect = `SELECT a.id, a.lft, a.rgt, a.level, a.code, a.full_code, a.name, a.balance,
 	        (EXISTS (SELECT 1 FROM ledger_trans t WHERE t.ledger_account_id = a.id)
-	         OR EXISTS (SELECT 1 FROM exchange_table x WHERE x.from_account_id = a.id OR x.to_account_id = a.id)), ` + isTradingAccount + `,
+	         OR EXISTS (SELECT 1 FROM exchange_table x WHERE x.from_account_id = a.id OR x.to_account_id = a.id)
+	         OR ` + accountInInvent + `), ` + isTradingAccount + `,
 	        a.is_virtual, a.counterparty_required,
 	        ` + effectiveCounterpartyRequired + `,
 	        k.id, k.name, c.id, c.symbol, c.name, c.denom,

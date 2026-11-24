@@ -3,7 +3,7 @@ import type {Counterparty} from '@/api/gen/counterparty'
 import {counterpartyCode, counterpartyChoices, counterpartyOptions, findCounterparty} from './options'
 
 const cp = (id: string, fullCode: string, name: string): Counterparty => ({
-  id, level: 0, has_children: false, parent_id: '0', code: fullCode, full_code: fullCode, name, has_operations: false,
+  id, level: 0, has_children: false, parent_id: '0', code: fullCode, full_code: fullCode, name, has_operations: false, income_account: undefined, income_account_effective: undefined, writeoff_account: undefined, writeoff_account_effective: undefined,
 })
 const list = [cp('1', 'A', 'Alpha'), cp('2', 'A:1', 'Alpha one'), cp('3', 'B~7', 'Beta')]
 

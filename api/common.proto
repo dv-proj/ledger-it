@@ -76,3 +76,11 @@ message Violation {
 message ValidationResult {
   repeated Violation violations = 1;
 }
+
+// AccountRef - краткие сведения о счете главной книги (id = 0 - счет не задан).
+message AccountRef {
+  int64 id = 1;
+  // Полный код счета (коды предков через '~') и название.
+  string full_code = 2;
+  string name = 3;
+}

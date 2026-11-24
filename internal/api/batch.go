@@ -136,8 +136,7 @@ func batchToProto(b ledger.Batch) *ledgerpb.Batch {
 			line.Location = &ledgerpb.LocationRef{Id: int64(l.Location.ID), Code: l.Location.Code, Name: l.Location.Name}
 		}
 		if l.Item.ID != 0 {
-			line.Item = &ledgerpb.BatchLineItem{Id: int64(l.Item.ID), Sku: l.Item.SKU, Name: l.Item.Name,
-				GroupFullCode: l.Item.GroupFullCode, Type: itemTypeToProto(l.Item.Type), Unit: unitRefToProto(l.Item.Unit)}
+			line.Item = lineItemToProto(l.Item)
 		}
 		lines[i] = line
 	}
@@ -155,4 +154,10 @@ func postedFilterFromProto(p ledgerpb.PostedFilter) ledger.PostedFilter {
 	default:
 		return ledger.PostedAny
 	}
+}
+
+// lineItemToProto переводит номенклатуру строки (проводки или журнала) в сообщение API.
+func lineItemToProto(it ledger.LineItem) *ledgerpb.BatchLineItem {
+	return &ledgerpb.BatchLineItem{Id: int64(it.ID), Sku: it.SKU, Name: it.Name, GroupFullCode: it.GroupFullCode,
+		Type: itemTypeToProto(it.Type), Unit: unitRefToProto(it.Unit)}
 }

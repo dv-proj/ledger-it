@@ -46,6 +46,14 @@ message Counterparty {
   string name = 7;
   // true, если есть проводки с контрагентом (черновики тоже).
   bool has_operations = 8;
+  // Собственный счет источника поступлений (кредит проводки поступления); пусто (id = 0), если не задан.
+  AccountRef income_account = 9;
+  // Действующий счет источника поступлений: собственный либо ближайшего предка с заданным; пусто, если нет.
+  AccountRef income_account_effective = 10;
+  // Собственный счет списания (дебет счета шапки журнала "Списание"); пусто (id = 0), если не задан.
+  AccountRef writeoff_account = 11;
+  // Действующий счет списания: собственный либо ближайшего предка с заданным; пусто, если нет.
+  AccountRef writeoff_account_effective = 12;
 }
 
 message ListCounterpartiesResponse {
@@ -59,6 +67,10 @@ message CounterpartyInput {
   // Сегмент кода (без разделителя кодов).
   string code = 2;
   string name = 3;
+  // Счет источника поступлений; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
+  int64 income_account_id = 4;
+  // Счет списания; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
+  int64 writeoff_account_id = 5;
 }
 
 message UpdateCounterpartyRequest {
@@ -69,7 +81,9 @@ message UpdateCounterpartyRequest {
 // CounterpartyResult - итог создания/изменения: узел в актуальном виде либо нарушения. Поля нарушений:
 // "parent_id", "code", "name". Ключи (параметры в скобках): error.counterparty_code_invalid,
 // error.counterparty_code_duplicate {full_code}, error.counterparty_name_required,
-// error.counterparty_parent_unknown {id}, error.counterparty_parent_cycle.
+// error.counterparty_parent_unknown {id}, error.counterparty_parent_cycle; поле "income_account_id":
+// error.counterparty_income_account_unknown {id}, error.counterparty_income_account_invalid {id} (виртуальный или торговый счет);
+// поле "writeoff_account_id": error.counterparty_writeoff_account_unknown {id}, error.counterparty_writeoff_account_invalid {id}.
 message CounterpartyResult {
   Counterparty counterparty = 1;
   repeated Violation violations = 2;

@@ -126,8 +126,16 @@ type Counterparty struct {
 	Name     string `protobuf:"bytes,7,opt,name=name,proto3" json:"name,omitempty"`
 	// true, если есть проводки с контрагентом (черновики тоже).
 	HasOperations bool `protobuf:"varint,8,opt,name=has_operations,json=hasOperations,proto3" json:"has_operations,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Собственный счет источника поступлений (кредит проводки поступления); пусто (id = 0), если не задан.
+	IncomeAccount *AccountRef `protobuf:"bytes,9,opt,name=income_account,json=incomeAccount,proto3" json:"income_account,omitempty"`
+	// Действующий счет источника поступлений: собственный либо ближайшего предка с заданным; пусто, если нет.
+	IncomeAccountEffective *AccountRef `protobuf:"bytes,10,opt,name=income_account_effective,json=incomeAccountEffective,proto3" json:"income_account_effective,omitempty"`
+	// Собственный счет списания (дебет счета шапки журнала "Списание"); пусто (id = 0), если не задан.
+	WriteoffAccount *AccountRef `protobuf:"bytes,11,opt,name=writeoff_account,json=writeoffAccount,proto3" json:"writeoff_account,omitempty"`
+	// Действующий счет списания: собственный либо ближайшего предка с заданным; пусто, если нет.
+	WriteoffAccountEffective *AccountRef `protobuf:"bytes,12,opt,name=writeoff_account_effective,json=writeoffAccountEffective,proto3" json:"writeoff_account_effective,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *Counterparty) Reset() {
@@ -216,6 +224,34 @@ func (x *Counterparty) GetHasOperations() bool {
 	return false
 }
 
+func (x *Counterparty) GetIncomeAccount() *AccountRef {
+	if x != nil {
+		return x.IncomeAccount
+	}
+	return nil
+}
+
+func (x *Counterparty) GetIncomeAccountEffective() *AccountRef {
+	if x != nil {
+		return x.IncomeAccountEffective
+	}
+	return nil
+}
+
+func (x *Counterparty) GetWriteoffAccount() *AccountRef {
+	if x != nil {
+		return x.WriteoffAccount
+	}
+	return nil
+}
+
+func (x *Counterparty) GetWriteoffAccountEffective() *AccountRef {
+	if x != nil {
+		return x.WriteoffAccountEffective
+	}
+	return nil
+}
+
 type ListCounterpartiesResponse struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Counterparties []*Counterparty        `protobuf:"bytes,1,rep,name=counterparties,proto3" json:"counterparties,omitempty"`
@@ -266,10 +302,14 @@ type CounterpartyInput struct {
 	// Родитель; 0 - верхний уровень.
 	ParentId int64 `protobuf:"varint,1,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
 	// Сегмент кода (без разделителя кодов).
-	Code          string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
-	Name          string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	// Счет источника поступлений; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
+	IncomeAccountId int64 `protobuf:"varint,4,opt,name=income_account_id,json=incomeAccountId,proto3" json:"income_account_id,omitempty"`
+	// Счет списания; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
+	WriteoffAccountId int64 `protobuf:"varint,5,opt,name=writeoff_account_id,json=writeoffAccountId,proto3" json:"writeoff_account_id,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *CounterpartyInput) Reset() {
@@ -321,6 +361,20 @@ func (x *CounterpartyInput) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *CounterpartyInput) GetIncomeAccountId() int64 {
+	if x != nil {
+		return x.IncomeAccountId
+	}
+	return 0
+}
+
+func (x *CounterpartyInput) GetWriteoffAccountId() int64 {
+	if x != nil {
+		return x.WriteoffAccountId
+	}
+	return 0
 }
 
 type UpdateCounterpartyRequest struct {
@@ -378,7 +432,9 @@ func (x *UpdateCounterpartyRequest) GetCounterparty() *CounterpartyInput {
 // CounterpartyResult - итог создания/изменения: узел в актуальном виде либо нарушения. Поля нарушений:
 // "parent_id", "code", "name". Ключи (параметры в скобках): error.counterparty_code_invalid,
 // error.counterparty_code_duplicate {full_code}, error.counterparty_name_required,
-// error.counterparty_parent_unknown {id}, error.counterparty_parent_cycle.
+// error.counterparty_parent_unknown {id}, error.counterparty_parent_cycle; поле "income_account_id":
+// error.counterparty_income_account_unknown {id}, error.counterparty_income_account_invalid {id} (виртуальный или торговый счет);
+// поле "writeoff_account_id": error.counterparty_writeoff_account_unknown {id}, error.counterparty_writeoff_account_invalid {id}.
 type CounterpartyResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Counterparty  *Counterparty          `protobuf:"bytes,1,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
@@ -527,7 +583,7 @@ var File_counterparty_proto protoreflect.FileDescriptor
 const file_counterparty_proto_rawDesc = "" +
 	"\n" +
 	"\x12counterparty.proto\x12\x06ledger\x1a\fcommon.proto\"\x1b\n" +
-	"\x19ListCounterpartiesRequest\"\xe0\x01\n" +
+	"\x19ListCounterpartiesRequest\"\xfa\x03\n" +
 	"\fCounterparty\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05level\x18\x02 \x01(\x05R\x05level\x12!\n" +
@@ -536,13 +592,20 @@ const file_counterparty_proto_rawDesc = "" +
 	"\x04code\x18\x05 \x01(\tR\x04code\x12\x1b\n" +
 	"\tfull_code\x18\x06 \x01(\tR\bfullCode\x12\x12\n" +
 	"\x04name\x18\a \x01(\tR\x04name\x12%\n" +
-	"\x0ehas_operations\x18\b \x01(\bR\rhasOperations\"Z\n" +
+	"\x0ehas_operations\x18\b \x01(\bR\rhasOperations\x129\n" +
+	"\x0eincome_account\x18\t \x01(\v2\x12.ledger.AccountRefR\rincomeAccount\x12L\n" +
+	"\x18income_account_effective\x18\n" +
+	" \x01(\v2\x12.ledger.AccountRefR\x16incomeAccountEffective\x12=\n" +
+	"\x10writeoff_account\x18\v \x01(\v2\x12.ledger.AccountRefR\x0fwriteoffAccount\x12P\n" +
+	"\x1awriteoff_account_effective\x18\f \x01(\v2\x12.ledger.AccountRefR\x18writeoffAccountEffective\"Z\n" +
 	"\x1aListCounterpartiesResponse\x12<\n" +
-	"\x0ecounterparties\x18\x01 \x03(\v2\x14.ledger.CounterpartyR\x0ecounterparties\"X\n" +
+	"\x0ecounterparties\x18\x01 \x03(\v2\x14.ledger.CounterpartyR\x0ecounterparties\"\xb4\x01\n" +
 	"\x11CounterpartyInput\x12\x1b\n" +
 	"\tparent_id\x18\x01 \x01(\x03R\bparentId\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\"j\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12*\n" +
+	"\x11income_account_id\x18\x04 \x01(\x03R\x0fincomeAccountId\x12.\n" +
+	"\x13writeoff_account_id\x18\x05 \x01(\x03R\x11writeoffAccountId\"j\n" +
 	"\x19UpdateCounterpartyRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12=\n" +
 	"\fcounterparty\x18\x02 \x01(\v2\x19.ledger.CounterpartyInputR\fcounterparty\"\x81\x01\n" +
@@ -591,27 +654,32 @@ var file_counterparty_proto_goTypes = []any{
 	(*CounterpartyResult)(nil),         // 6: ledger.CounterpartyResult
 	(*DeleteCounterpartyRequest)(nil),  // 7: ledger.DeleteCounterpartyRequest
 	(*DeleteCounterpartyResponse)(nil), // 8: ledger.DeleteCounterpartyResponse
-	(*Violation)(nil),                  // 9: ledger.Violation
+	(*AccountRef)(nil),                 // 9: ledger.AccountRef
+	(*Violation)(nil),                  // 10: ledger.Violation
 }
 var file_counterparty_proto_depIdxs = []int32{
-	2, // 0: ledger.ListCounterpartiesResponse.counterparties:type_name -> ledger.Counterparty
-	4, // 1: ledger.UpdateCounterpartyRequest.counterparty:type_name -> ledger.CounterpartyInput
-	2, // 2: ledger.CounterpartyResult.counterparty:type_name -> ledger.Counterparty
-	9, // 3: ledger.CounterpartyResult.violations:type_name -> ledger.Violation
-	9, // 4: ledger.DeleteCounterpartyResponse.violations:type_name -> ledger.Violation
-	1, // 5: ledger.CounterpartyService.ListCounterparties:input_type -> ledger.ListCounterpartiesRequest
-	4, // 6: ledger.CounterpartyService.CreateCounterparty:input_type -> ledger.CounterpartyInput
-	5, // 7: ledger.CounterpartyService.UpdateCounterparty:input_type -> ledger.UpdateCounterpartyRequest
-	7, // 8: ledger.CounterpartyService.DeleteCounterparty:input_type -> ledger.DeleteCounterpartyRequest
-	3, // 9: ledger.CounterpartyService.ListCounterparties:output_type -> ledger.ListCounterpartiesResponse
-	6, // 10: ledger.CounterpartyService.CreateCounterparty:output_type -> ledger.CounterpartyResult
-	6, // 11: ledger.CounterpartyService.UpdateCounterparty:output_type -> ledger.CounterpartyResult
-	8, // 12: ledger.CounterpartyService.DeleteCounterparty:output_type -> ledger.DeleteCounterpartyResponse
-	9, // [9:13] is the sub-list for method output_type
-	5, // [5:9] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	9,  // 0: ledger.Counterparty.income_account:type_name -> ledger.AccountRef
+	9,  // 1: ledger.Counterparty.income_account_effective:type_name -> ledger.AccountRef
+	9,  // 2: ledger.Counterparty.writeoff_account:type_name -> ledger.AccountRef
+	9,  // 3: ledger.Counterparty.writeoff_account_effective:type_name -> ledger.AccountRef
+	2,  // 4: ledger.ListCounterpartiesResponse.counterparties:type_name -> ledger.Counterparty
+	4,  // 5: ledger.UpdateCounterpartyRequest.counterparty:type_name -> ledger.CounterpartyInput
+	2,  // 6: ledger.CounterpartyResult.counterparty:type_name -> ledger.Counterparty
+	10, // 7: ledger.CounterpartyResult.violations:type_name -> ledger.Violation
+	10, // 8: ledger.DeleteCounterpartyResponse.violations:type_name -> ledger.Violation
+	1,  // 9: ledger.CounterpartyService.ListCounterparties:input_type -> ledger.ListCounterpartiesRequest
+	4,  // 10: ledger.CounterpartyService.CreateCounterparty:input_type -> ledger.CounterpartyInput
+	5,  // 11: ledger.CounterpartyService.UpdateCounterparty:input_type -> ledger.UpdateCounterpartyRequest
+	7,  // 12: ledger.CounterpartyService.DeleteCounterparty:input_type -> ledger.DeleteCounterpartyRequest
+	3,  // 13: ledger.CounterpartyService.ListCounterparties:output_type -> ledger.ListCounterpartiesResponse
+	6,  // 14: ledger.CounterpartyService.CreateCounterparty:output_type -> ledger.CounterpartyResult
+	6,  // 15: ledger.CounterpartyService.UpdateCounterparty:output_type -> ledger.CounterpartyResult
+	8,  // 16: ledger.CounterpartyService.DeleteCounterparty:output_type -> ledger.DeleteCounterpartyResponse
+	13, // [13:17] is the sub-list for method output_type
+	9,  // [9:13] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_counterparty_proto_init() }

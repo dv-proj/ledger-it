@@ -153,6 +153,12 @@ func ItemHasStocks(field string, id ItemID) Violation {
 		Message: fmt.Sprintf("item %d has stock balances", id)}
 }
 
+// ItemInInventJournal создает нарушение "номенклатуру из строки складского журнала нельзя сделать услугой".
+func ItemInInventJournal(id ItemID) Violation {
+	return Violation{Field: FieldItemType, Key: KeyItemHasOperations, Params: map[string]string{"id": strconv.FormatInt(int64(id), 10)},
+		Message: fmt.Sprintf("item %d is used in inventory journal lines and cannot become a service", id)}
+}
+
 // ItemUnitLocked создает нарушение "единицу измерения нельзя сменить: есть остатки или проводки".
 func ItemUnitLocked(id ItemID) Violation {
 	return Violation{Field: FieldItemUnit, Key: KeyItemUnitLocked, Params: map[string]string{"id": strconv.FormatInt(int64(id), 10)},

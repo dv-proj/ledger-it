@@ -74,10 +74,12 @@ func exists(ctx context.Context, q queryer, query string, args ...any) (bool, er
 	return res, nil
 }
 
-// hasOperations сообщает, есть ли проводки по счетам с границами в [lft, rgt] (то есть по счету и его поддереву).
+// hasOperations сообщает, есть ли проводки или ссылки складских журналов (счет шапки и счета строк) по счетам с границами
+// в [lft, rgt] (то есть по счету и его поддереву).
 func hasOperations(ctx context.Context, q queryer, lft, rgt int64) (bool, error) {
 	return exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM ledger_trans t JOIN ledger_accounts a
-	  ON a.id = t.ledger_account_id WHERE a.lft >= ? AND a.rgt <= ?)`, lft, rgt)
+	  ON a.id = t.ledger_account_id WHERE a.lft >= ? AND a.rgt <= ?)
+	  OR EXISTS (SELECT 1 FROM ledger_accounts a WHERE a.lft >= ? AND a.rgt <= ? AND `+accountInInvent+`)`, lft, rgt, lft, rgt)
 }
 
 // hasExchanges сообщает, участвуют ли в обменах валюты счета с границами в [lft, rgt] (счет и его поддерево).
@@ -352,7 +354,7 @@ func updateAccount(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.A
 // торговых счетов) не меняются код, валюта, родитель и вид, а торговому счету валюты не задается признак
 // "контрагент обязателен";
 // валюта обычного счета не меняется, пока по нему есть проводки или он участвует в обмене валюты
-// (в БД защищено триггером exchange_table_account_currency_update).
+// или в складском журнале (в БД защищено составными внешними ключами и триггером exchange_table_account_currency_update).
 func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.AccountInput) ([]ledger.Violation, error) {
 	changedCode, changedCurrency, changedParent := in.Code != cur.Code, in.Currency != cur.Currency, in.Parent != cur.Parent
 	var vs []ledger.Violation
@@ -377,8 +379,10 @@ func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.
 		return nil, nil
 	}
 	locked, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_trans WHERE ledger_account_id = ?)
-	  OR EXISTS (SELECT 1 FROM exchange_table WHERE from_account_id = ? OR to_account_id = ?)`,
-		int64(cur.ID), int64(cur.ID), int64(cur.ID))
+	  OR EXISTS (SELECT 1 FROM exchange_table WHERE from_account_id = ? OR to_account_id = ?)
+	  OR EXISTS (SELECT 1 FROM invent_journal WHERE header_account_id = ?)
+	  OR EXISTS (SELECT 1 FROM invent_trans WHERE ledger_account_id = ?)`,
+		int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID))
 	if err != nil {
 		return nil, err
 	}
@@ -455,6 +459,16 @@ func updatedKind(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.Acc
 		return cur.Kind, []ledger.Violation{ledger.AccountKindMismatch(in.Kind, cur.Kind)}, nil
 	}
 	if in.Kind == ledger.KindTrading {
+		// Торговый счет не бывает счетом по умолчанию контрагента и группы номенклатуры (журнал учтен в used).
+		var referenced bool
+		if referenced, err = exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_accounts a WHERE a.lft >= ? AND a.rgt <= ?
+		  AND (EXISTS (SELECT 1 FROM counterparty c WHERE c.income_account_id = a.id OR c.writeoff_account_id = a.id)
+		       OR EXISTS (SELECT 1 FROM item_group g WHERE g.default_ledger_account_id = a.id)))`, cur.Lft, cur.Rgt); err != nil {
+			return cur.Kind, nil, err
+		}
+		if referenced {
+			return cur.Kind, []ledger.Violation{ledger.AccountKindReferenced(cur.ID)}, nil
+		}
 		// Счета поддерева станут торговыми счетами своих валют.
 		if vs, err = tradingDuplicates(ctx, tx, cur, in.Currency); err != nil || len(vs) > 0 {
 			return cur.Kind, vs, err
@@ -505,6 +519,11 @@ func (s *Service) DeleteAccount(ctx context.Context, id ledger.AccountID) ([]led
 	if inExchange {
 		vs = append(vs, ledger.AccountHasExchange(id))
 	}
+	defaultVs, err := accountDefaultViolations(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	vs = append(vs, defaultVs...)
 	if len(vs) > 0 {
 		return vs, nil
 	}
@@ -515,6 +534,36 @@ func (s *Service) DeleteAccount(ctx context.Context, id ledger.AccountID) ([]led
 		return nil, fmt.Errorf("commit account delete: %w", err)
 	}
 	return nil, nil
+}
+
+// accountDefaultViolations возвращает нарушения удаления счета id, заданного счетом источника поступлений или
+// счетом списания контрагента либо счетом учета по умолчанию группы номенклатуры (по одному нарушению с полным кодом первого
+// контрагента или группы в порядке обхода дерева).
+func accountDefaultViolations(ctx context.Context, q queryer, id ledger.AccountID) ([]ledger.Violation, error) {
+	var vs []ledger.Violation
+	var full string
+	switch err := q.QueryRowContext(ctx, `SELECT full_code FROM counterparty WHERE income_account_id = ?
+	  ORDER BY lft LIMIT 1`, int64(id)).Scan(&full); {
+	case err == nil:
+		vs = append(vs, ledger.AccountIncomeOfCounterparty(id, full))
+	case !errors.Is(err, sql.ErrNoRows):
+		return nil, fmt.Errorf("check income account %d: %w", id, err)
+	}
+	switch err := q.QueryRowContext(ctx, `SELECT full_code FROM counterparty WHERE writeoff_account_id = ?
+	  ORDER BY lft LIMIT 1`, int64(id)).Scan(&full); {
+	case err == nil:
+		vs = append(vs, ledger.AccountWriteoffOfCounterparty(id, full))
+	case !errors.Is(err, sql.ErrNoRows):
+		return nil, fmt.Errorf("check writeoff account %d: %w", id, err)
+	}
+	switch err := q.QueryRowContext(ctx, `SELECT full_code FROM item_group WHERE default_ledger_account_id = ?
+	  ORDER BY lft LIMIT 1`, int64(id)).Scan(&full); {
+	case err == nil:
+		vs = append(vs, ledger.AccountDefaultOfItemGroup(id, full))
+	case !errors.Is(err, sql.ErrNoRows):
+		return nil, fmt.Errorf("check default account %d: %w", id, err)
+	}
+	return vs, nil
 }
 
 // deleteAccountNode удаляет счет-лист n и закрывает дыру в нумерации вложенных множеств.

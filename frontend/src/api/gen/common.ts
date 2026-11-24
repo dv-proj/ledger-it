@@ -85,6 +85,14 @@ export interface ValidationResult {
   violations: Violation[];
 }
 
+/** AccountRef - краткие сведения о счете главной книги (id = 0 - счет не задан). */
+export interface AccountRef {
+  id: string;
+  /** Полный код счета (коды предков через '~') и название. */
+  full_code: string;
+  name: string;
+}
+
 export const CounterpartyRef: MessageFns<CounterpartyRef> = {
   fromJSON(object: any): CounterpartyRef {
     return {
@@ -321,6 +329,34 @@ export const ValidationResult: MessageFns<ValidationResult> = {
     const obj: any = {};
     if (message.violations?.length) {
       obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const AccountRef: MessageFns<AccountRef> = {
+  fromJSON(object: any): AccountRef {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      full_code: isSet(object.fullCode)
+        ? globalThis.String(object.fullCode)
+        : isSet(object.full_code)
+        ? globalThis.String(object.full_code)
+        : "",
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+    };
+  },
+
+  toJSON(message: AccountRef): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.full_code !== "") {
+      obj.fullCode = message.full_code;
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
     }
     return obj;
   },
