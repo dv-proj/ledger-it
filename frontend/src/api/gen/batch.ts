@@ -201,7 +201,7 @@ export interface BatchIdRequest {
  * "lines[i].amount" / "lines[i].counterparty_id" / "lines[i].item_id" / "lines[i].location_id" / "lines[i].qty" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
  * error.batch_date_invalid, error.batch_operation_unknown {id}, error.batch_account_unknown {id},
  * error.batch_lines_required, error.batch_account_required, error.batch_account_not_leaf {code},
- * error.batch_amount_zero, error.batch_unbalanced {currency_id, sum, denom} (сумма строк в валюте не нулевая),
+ * error.batch_unbalanced {currency_id, sum, denom} (сумма строк в валюте не нулевая),
  * error.batch_max_currencies {currencies} (в операции больше двух валют),
  * error.batch_rate_sign {from, to} (суммы строк по обычным счетам в двух валютах должны быть ненулевыми и
  * разного знака), error.batch_already_posted, error.batch_not_posted,

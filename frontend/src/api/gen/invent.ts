@@ -177,8 +177,7 @@ export interface ResolveInventDefaultsResponse {
  * error.invent_already_posted и error.invent_not_posted (разноска и отмена, поле "id").
  * Нарушения разноски: error.invent_lines_required, error.invent_header_account_required (поле "header_account_id"),
  * error.invent_line_account_required (поле "lines[i].account_id"), error.invent_qty_invalid (qty <= 0),
- * error.invent_amount_invalid (amount <= 0, у списания amount < 0),
- * error.invent_lines_sum_zero (только списание: сумма amount строк равна нулю, поле "lines"),
+ * error.invent_amount_invalid (amount < 0),
  * error.invent_lines_currency_mixed (счета строк в разных валютах, поле
  * "lines"), error.invent_amount_sum_required (валюты шапки и строк различны, а amount_sum не задан, поле
  * "amount_sum"), error.invent_accounts_same {id} (при одной валюте счет шапки равен счету строки),
