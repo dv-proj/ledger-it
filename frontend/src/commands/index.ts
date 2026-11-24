@@ -28,6 +28,8 @@ export type CommandId =
   | 'exchanges.open'
   | 'invent.open'
   | 'invent.new.income'
+  | 'invent.new.transfer'
+  | 'invent.new.correction'
   | 'invent.new.writeoff'
   | 'app.exit'
   | 'app.about'
@@ -65,6 +67,8 @@ const commands: Record<CommandId, Command> = {
   'exchanges.open': {id: 'exchanges.open', labelKey: 'menu.operations.exchanges', enabled: shell.hasDatabase, run: openExchangesTab},
   'invent.open': {id: 'invent.open', labelKey: 'menu.operations.invent', enabled: shell.hasDatabase, run: openInventTab},
   'invent.new.income': {id: 'invent.new.income', labelKey: 'invent.command.new_income', enabled: shell.hasDatabase, run: () => openNewInvent('income')},
+  'invent.new.transfer': {id: 'invent.new.transfer', labelKey: 'invent.command.new_transfer', enabled: shell.hasDatabase, run: () => openNewInvent('transfer')},
+  'invent.new.correction': {id: 'invent.new.correction', labelKey: 'invent.command.new_correction', enabled: shell.hasDatabase, run: () => openNewInvent('correction')},
   'invent.new.writeoff': {id: 'invent.new.writeoff', labelKey: 'invent.command.new_writeoff', enabled: shell.hasDatabase, run: () => openNewInvent('writeoff')},
   'app.exit': {id: 'app.exit', labelKey: 'menu.file.exit', enabled: always, run: shell.exit},
   'app.about': {id: 'app.about', labelKey: 'menu.about', enabled: always, run: dialogs.openAbout},

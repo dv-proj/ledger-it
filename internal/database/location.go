@@ -16,7 +16,7 @@ var ErrLocationNotFound = errors.New("location not found")
 // locationSelect - запрос столбцов места хранения; порядок столбцов - как в scanLocation.
 const locationSelect = `SELECT l.id, l.code, l.name, EXISTS (SELECT 1 FROM item_stocks s WHERE s.location_id = l.id),
 	        (EXISTS (SELECT 1 FROM ledger_trans x WHERE x.location_id = l.id)
-	         OR EXISTS (SELECT 1 FROM invent_journal j WHERE j.location_id = l.id))
+	         OR EXISTS (SELECT 1 FROM invent_journal j WHERE j.from_location_id = l.id OR j.to_location_id = l.id))
 	FROM location l`
 
 // scanLocation читает столбцы locationSelect.

@@ -32,7 +32,8 @@ const browse = useBrowse()
 const browseCounterparty = (): Promise<void> => browse('counterparties', form.loadCounterparties, (id) => void form.setCounterparty(id))
 const browseLocation = (): Promise<void> => browse('locations', form.loadLocations, form.setLocation)
 const browseAccount = (line: (typeof lines.value)[number]): Promise<void> => browse('accounts', form.loadAccounts, (id) => form.setAccount(line, id))
-const browseHeaderAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setHeaderAccount)
+const browsePairAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setPairAccount)
+const browseStockAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setStockAccount)
 const browseItem = (line: (typeof lines.value)[number]): Promise<void> => browse('items', form.loadItems, (id) => void form.setItem(line, id))
 
 type Line = (typeof lines.value)[number]
@@ -103,23 +104,30 @@ function onKeydown(e: KeyboardEvent): void {
       </FormField>
       </div>
       <div class="pair">
-      <FormField v-slot="f" :label="tr('invent.field.header_account')" :error="form.headerError('header_account_id')">
-        <span v-if="viewOnly" data-test="header-account">{{ form.accountText(form.headerAccount.value) }}</span>
-        <PickerSelect v-else :id="f.id" :model-value="form.headerAccount.value" state-key="account" :options="form.accountChoices.value" :empty-label="noneLabel" browsable
-                      :invalid="f.invalid" :described-by="f.describedBy" data-test="header-account" @update:model-value="form.setHeaderAccount($event)" @browse="browseHeaderAccount"/>
+      <FormField v-slot="f" :label="tr('invent.field.header_account')" :error="form.headerError('pair_account_id')">
+        <span v-if="viewOnly" data-test="pair-account">{{ form.accountText(form.pairAccount.value) }}</span>
+        <PickerSelect v-else :id="f.id" :model-value="form.pairAccount.value" state-key="account" :options="form.accountChoices.value" :empty-label="noneLabel" browsable
+                      :invalid="f.invalid" :described-by="f.describedBy" data-test="pair-account" @update:model-value="form.setPairAccount($event)" @browse="browsePairAccount"/>
       </FormField>
-      <FormField v-slot="f" :label="tr('invent.field.amount_sum')" :error="form.headerError('amount_sum')">
-        <span class="amount-row">
-          <AmountInput v-if="form.sumEditable.value && !viewOnly" :id="f.id" :model-value="form.amountSumText.value" :digits="form.headerDigits.value" :separator="shell.decimalSeparator.value"
-                       :invalid="f.invalid" :aria-describedby="f.describedBy" data-test="amount-sum" @update:model-value="form.setAmountSum"/>
-          <input v-else :id="f.id" :value="viewOnly ? form.amountSumText.value : form.computedSumText.value" type="text" class="amount" readonly data-test="amount-sum">
-          <span class="mark" data-test="sum-mark">{{ form.headerMark.value }}</span>
-        </span>
+      <FormField v-slot="f" :label="tr('invent.field.stock_account')" :error="form.headerError('stock_account_id')">
+        <span v-if="viewOnly" data-test="stock-account">{{ form.accountText(form.stockAccount.value) }}</span>
+        <PickerSelect v-else :id="f.id" :model-value="form.stockAccount.value" state-key="account" :options="form.accountChoices.value" :empty-label="noneLabel" browsable
+                      :invalid="f.invalid" :described-by="f.describedBy" data-test="stock-account" @update:model-value="form.setStockAccount($event)" @browse="browseStockAccount"/>
       </FormField>
       </div>
+      <div class="pair">
+      <FormField v-slot="f" :label="tr('invent.field.amount_sum')" :error="form.headerError('amount_sum')">
+        <span class="amount-row">
+          <AmountInput v-if="form.sumEditable.value && !viewOnly" :id="f.id" :model-value="form.amountSumText.value" :digits="form.pairDigits.value" :separator="shell.decimalSeparator.value"
+                       :invalid="f.invalid" :aria-describedby="f.describedBy" data-test="amount-sum" @update:model-value="form.setAmountSum"/>
+          <input v-else :id="f.id" :value="viewOnly ? form.amountSumText.value : form.computedSumText.value" type="text" class="amount" readonly data-test="amount-sum">
+          <span class="mark" data-test="sum-mark">{{ form.pairMark.value }}</span>
+        </span>
+      </FormField>
       <FormField v-slot="f" :label="tr('invent.field.note')">
         <input :id="f.id" :value="form.note.value" type="text" autocomplete="off" :readonly="viewOnly" data-test="note" @input="form.setNote(($event.target as HTMLInputElement).value)">
       </FormField>
+      </div>
 
       <div class="table-wrap grid-wrap">
         <table class="grid">
@@ -142,7 +150,7 @@ function onKeydown(e: KeyboardEvent): void {
               <td>{{ form.unitCodeOf(line) }}</td>
               <td class="num">{{ line.amount }}</td>
               <td>{{ form.currencyMark(form.lineCurrency(line)) }}</td>
-              <td>{{ form.accountText(line.account) }}</td>
+              <td>{{ form.accountText(form.effectiveAccount(line)) }}</td>
               <td/>
             </template>
             <template v-else>
@@ -166,7 +174,7 @@ function onKeydown(e: KeyboardEvent): void {
               </td>
               <td data-test="line-currency">{{ form.currencyMark(form.lineCurrency(line)) }}</td>
               <td>
-                <PickerSelect :model-value="line.account" state-key="account" :options="form.accountChoices.value" :empty-label="noneLabel" browsable
+                <PickerSelect :model-value="form.effectiveAccount(line)" :disabled="form.stockAccount.value !== ''" state-key="account" :options="form.accountChoices.value" :empty-label="noneLabel" browsable
                               :invalid="!!form.lineError(line, 'account_id')" :aria-label="tr('invent.grid.account')" :title="form.lineError(line, 'account_id') || undefined" data-test="line-account"
                               @update:model-value="form.setAccount(line, $event)" @browse="browseAccount(line)"/>
                 <p v-if="form.lineError(line, 'account_id')" class="cell-error" role="alert">{{ form.lineError(line, 'account_id') }}</p>

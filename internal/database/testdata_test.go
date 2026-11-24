@@ -1,6 +1,7 @@
 package database
 
 import (
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -30,7 +31,7 @@ func testDataEnvCurrency(t *testing.T, at time.Time, lang i18n.Lang, cur ledger.
 
 // Число тестовых операций: проведенные и непроведенные.
 const (
-	testDataPosted   = 34 // 31 общих операций и 3 автоматических от разнесенных обменов
+	testDataPosted   = 39 // 31 общая операция, 3 автоматических от разнесенных обменов и 5 от складских журналов
 	testDataUnposted = 7
 )
 
@@ -138,7 +139,10 @@ func assertTestDataInvariants(t *testing.T, env *testEnv, list []ledger.Batch, l
 				trading++
 			}
 		}
-		if b.Operation.ID != ledger.General && b.Operation.ID != ledger.CurrencyExchange {
+		switch b.Operation.ID {
+		case ledger.General, ledger.CurrencyExchange, ledger.InventIncome, ledger.InventWriteoff, ledger.InventTransfer,
+			ledger.InventCorrection:
+		default:
 			t.Errorf("batch %d has operation %q", b.ID, b.Operation.ID)
 		}
 		// Проведенная операция - в одной валюте без торговых проводок либо обмен: две валюты и по две торговые
@@ -191,8 +195,8 @@ func assertTestDataInvariants(t *testing.T, env *testEnv, list []ledger.Batch, l
 	}
 	// Остатки иностранных счетов: в минимальных единицах иностранных валют (делитель 100).
 	foreignA, foreignB := code("assets", "foreign", "foreign_first"), code("assets", "foreign", "foreign_second")
-	if got[foreignA] != 1490*100 || got[foreignB] != 1650*100 {
-		t.Errorf("foreign balances = %d, %d, want %d, %d", got[foreignA], got[foreignB], 1490*100, 1650*100)
+	if got[foreignA] != 1370*100 || got[foreignB] != 1650*100 {
+		t.Errorf("foreign balances = %d, %d, want %d, %d", got[foreignA], got[foreignB], 1370*100, 1650*100)
 	}
 	abroad, freelance := code("expenses", "travel", "abroad"), code("income", "freelance")
 	if got[abroad] != 385*100 || got[freelance] != -800*100 {
@@ -246,9 +250,9 @@ func assertTestDataForeign(t *testing.T, env *testEnv, list []ledger.Batch, lang
 	if n := env.queryInt(`SELECT count(*) FROM ledger_accounts WHERE account_kind_id = 'trading' AND is_virtual = 0`); n != 3 {
 		t.Errorf("trading accounts = %d, want 3", n)
 	}
-	// Курсы: покупки/продажи первой иностранной валюты (три операции и два обмена) и две - второй, все по
+	// Курсы: покупки/продажи первой иностранной валюты (три операции, два обмена и поступление склада) и две - второй, все по
 	// разным курсам.
-	for i, want := range []int64{5, 2} {
+	for i, want := range []int64{6, 2} {
 		n := env.queryInt(`SELECT count(*) FROM exchange_rates WHERE (from_currency_id = ? AND to_currency_id = ?)
 		    OR (from_currency_id = ? AND to_currency_id = ?)`, string(foreign[i]), string(def), string(def), string(foreign[i]))
 		if n != want {
@@ -261,15 +265,16 @@ func assertTestDataForeign(t *testing.T, env *testEnv, list []ledger.Batch, lang
 			t.Errorf("distinct rates of %s and %s = %d, want %d", foreign[i], def, distinct, want)
 		}
 	}
-	// Курсы выводятся только из проведенных обменов (операции в двух валютах): по одному на обмен (все различны).
+	// Курсы выводятся только из проведенных обменов и поступления склада в иностранной валюте (операции в двух
+	// валютах): по одному на операцию (все различны).
 	exchanges := 0
 	for _, b := range list {
 		if b.Posted && len(batchCurrencies(b)) == 2 {
 			exchanges++
 		}
 	}
-	if n := env.queryInt(`SELECT count(*) FROM exchange_rates`); n != int64(exchanges) || exchanges != 8 {
-		t.Errorf("rates = %d, posted exchanges = %d, want 8 each", n, exchanges)
+	if n := env.queryInt(`SELECT count(*) FROM exchange_rates`); n != int64(exchanges) || exchanges != 9 {
+		t.Errorf("rates = %d, posted exchanges = %d, want 9 each", n, exchanges)
 	}
 	// Непроведенные операции с валютами.
 	byNote := map[string]ledger.Batch{}
@@ -401,5 +406,59 @@ func TestNoTestDataNoOperations(t *testing.T) {
 	}
 	if got := env.queryInt("SELECT count(*) FROM exchange_table"); got != 0 {
 		t.Errorf("exchanges = %d, want 0", got)
+	}
+}
+
+// Тестовые складские журналы: число по типам операций, проведенные и черновики, даты, примечания, справочники
+// (счета контрагента и групп) и остатки номенклатуры.
+func TestTestDataInvent(t *testing.T) {
+	at := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
+		env := testDataEnv(t, at, lang, 100)
+		first := FormatDateTime(time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
+		list, err := env.svc.ListInventJournals(env.ctx, ledger.InventFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(list) != len(testInvents()) {
+			t.Fatalf("%s: invent journals = %d, want %d", lang, len(list), len(testInvents()))
+		}
+		type key struct {
+			op     ledger.InventOperationID
+			posted bool
+		}
+		got := map[key]int{}
+		for _, j := range list {
+			got[key{j.Operation.ID, j.Posted}]++
+			if j.DateTime >= first || j.Note == "" || len(j.Lines) == 0 || j.Posted != (j.BatchID != 0) {
+				t.Errorf("%s: journal %d = %+v", lang, j.ID, j)
+			}
+		}
+		want := map[key]int{}
+		for _, op := range ledger.InventOperations() {
+			want[key{op, true}], want[key{op, false}] = 1, 1
+		}
+		want[key{ledger.InventIncomeOperation, true}] = 2
+		delete(want, key{ledger.InventIncomeOperation, false})
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: journals by operation and posting = %v, want %v", lang, got, want)
+		}
+		// Поступление с парным счетом в иностранной валюте проведено с торговыми проводками.
+		foreignIncome := env.queryInt(`SELECT count(*) FROM invent_journal j JOIN ledger_trans t ON t.ledger_batch_id = j.ledger_batch_id
+		  WHERE j.note = ? AND t.ledger_account_id IN (SELECT id FROM ledger_accounts WHERE account_kind_id = 'trading')`,
+			i18n.T(lang, "testdata.invent_income_foreign"))
+		if foreignIncome != 2 {
+			t.Errorf("%s: trading lines of the foreign receipt = %d, want 2", lang, foreignIncome)
+		}
+		// Справочники: счета учета групп и счета контрагента заданы, остатки неотрицательны.
+		if n := env.queryInt(`SELECT count(*) FROM item_group WHERE default_ledger_account_id IS NOT NULL`); n != 2 {
+			t.Errorf("%s: groups with a default account = %d, want 2", lang, n)
+		}
+		if n := env.queryInt(`SELECT count(*) FROM counterparty WHERE income_account_id IS NOT NULL AND writeoff_account_id IS NOT NULL`); n != 1 {
+			t.Errorf("%s: counterparties with invent accounts = %d, want 1", lang, n)
+		}
+		if n := env.queryInt(`SELECT count(*) FROM item_stocks WHERE qty < 0`); n != 0 {
+			t.Errorf("%s: negative stocks = %d, want 0", lang, n)
+		}
 	}
 }

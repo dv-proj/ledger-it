@@ -41,6 +41,12 @@ const (
 	// InventWriteoff - автоматическая операция, создаваемая разноской списания складского журнала
 	// (invent_journal): правила проведения те же, что у общей операции; проводки создает код разноски.
 	InventWriteoff OperationID = "invent_writeoff"
+	// InventTransfer - автоматическая операция, создаваемая разноской перемещения складского журнала
+	// (invent_journal): правила проведения те же, что у общей операции; проводки создает код разноски.
+	InventTransfer OperationID = "invent_transfer"
+	// InventCorrection - автоматическая операция, создаваемая разноской корректировки остатков складского журнала
+	// (invent_journal): правила проведения те же, что у общей операции; проводки создает код разноски.
+	InventCorrection OperationID = "invent_correction"
 )
 
 // operationDescriptor описывает тип операции: что в нем автоматическое и по каким правилам он проводится.
@@ -59,10 +65,13 @@ var operationDescriptors = map[OperationID]operationDescriptor{
 	CurrencyExchange: {auto: true, plan: planGeneral},
 	InventIncome:     {auto: true, plan: planGeneral},
 	InventWriteoff:   {auto: true, plan: planGeneral},
+	InventTransfer:   {auto: true, plan: planGeneral},
+	InventCorrection: {auto: true, plan: planGeneral},
 }
 
 // operationOrder - порядок показа типов операций.
-var operationOrder = []OperationID{General, CurrencyExchange, InventIncome, InventWriteoff}
+var operationOrder = []OperationID{General, CurrencyExchange, InventIncome, InventTransfer, InventCorrection,
+	InventWriteoff}
 
 // Operations возвращает все типы операций, известные приложению, в порядке показа (sort_order).
 func Operations() []OperationID {

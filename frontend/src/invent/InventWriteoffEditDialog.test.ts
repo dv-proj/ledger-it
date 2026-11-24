@@ -55,7 +55,7 @@ describe('InventWriteoffEditDialog', () => {
     vi.mocked(itemService.listItems).mockResolvedValue({items: [...itemList, service]})
     vi.mocked(itemStockService.listItemStocks).mockImplementation(async (req) => ({item_stocks: req.item_id === '0' || req.item_id === '5' ? [stockRow('2')] : []}))
     vi.mocked(inventService.listInventOperations).mockResolvedValue({operations: [{id: 'income', label: 'Receipt'}, {id: 'writeoff', label: 'Writeoff'}]})
-    vi.mocked(inventService.resolveInventDefaults).mockResolvedValue({header_account: undefined, header_currency: undefined, items: []})
+    vi.mocked(inventService.resolveInventDefaults).mockResolvedValue({pair_account: undefined, pair_currency: undefined, items: []})
     await useShell().refreshSettings()
   })
 
@@ -77,14 +77,14 @@ describe('InventWriteoffEditDialog', () => {
 
   it('asks for the writeoff defaults of the counterparty and of the item, passing the location', async () => {
     vi.mocked(inventService.resolveInventDefaults).mockImplementation(async (req) => req.item_ids.length > 0
-      ? {header_account: undefined, header_currency: undefined, items: [{item_id: '5', account: {id: '2', full_code: '10~01', name: 'Cash'}, currency: usd}]}
-      : {header_account: {id: '4', full_code: '20', name: 'Bank'}, header_currency: usd, items: []})
+      ? {pair_account: undefined, pair_currency: undefined, items: [{item_id: '5', account: {id: '2', full_code: '10~01', name: 'Cash'}, currency: usd}]}
+      : {pair_account: {id: '4', full_code: '20', name: 'Bank'}, pair_currency: usd, items: []})
     const w = await mountDialog()
     await choose(w.find('[data-test=location]'), '1')
     await choose(w.find('[data-test=counterparty]'), '1')
     await flushPromises()
     expect(inventService.resolveInventDefaults).toHaveBeenCalledWith({counterparty_id: '1', item_ids: [], operation_id: 'writeoff', location_id: '1'})
-    expect(pickerLabel(w.find('[data-test=header-account]'))).toBe('20')
+    expect(pickerLabel(w.find('[data-test=pair-account]'))).toBe('20')
     await chooseFrom(cell(w, 'item'), 'catalog', '5')
     await flushPromises()
     expect(inventService.resolveInventDefaults).toHaveBeenLastCalledWith({counterparty_id: '1', item_ids: ['5'], operation_id: 'writeoff', location_id: '1'})
@@ -114,6 +114,53 @@ describe('InventWriteoffEditDialog', () => {
     await openPicker(cell(w, 'item'))
     await flushPromises()
     expect(stocksCall().at(-1)).toMatchObject({location_id: '1', account_id: '4'})
+  })
+
+  it('the stock account (N/O) disables the line accounts, narrows the item stocks and is sent as from_account_id', async () => {
+    vi.mocked(inventService.createInventJournal).mockResolvedValue(ok())
+    const w = await mountDialog()
+    await choose(w.find('[data-test=location]'), '1')
+    await choose(w.find('[data-test=pair-account]'), '4')
+    await chooseFrom(cell(w, 'line-account'), 'catalog', '2')
+    await choose(w.find('[data-test=stock-account]'), '4')
+    expect(cell(w, 'line-account').attributes('disabled')).toBeDefined()
+    expect(pickerLabel(cell(w, 'line-account'))).toBe('20')
+    await openPicker(cell(w, 'item'))
+    await flushPromises()
+    expect(stocksCall().at(-1)).toMatchObject({location_id: '1', account_id: '4'})
+    await chooseFrom(cell(w, 'item'), 'catalog', '5')
+    await cell(w, 'qty').setValue('0,5')
+    await cell(w, 'amount').setValue('1')
+    await save(w)
+    expect(inventService.createInventJournal).toHaveBeenCalledWith(expect.objectContaining({
+      operation_id: 'writeoff', from_location_id: '1', to_location_id: '0', to_account_id: '4', from_account_id: '4', lines: [expect.objectContaining({item_id: '5', account_id: '2'})],
+    }))
+    await choose(w.find('[data-test=stock-account]'), '')
+    expect(cell(w, 'line-account').attributes('disabled')).toBeUndefined()
+    expect(pickerLabel(cell(w, 'line-account'))).toBe('10:01')
+  })
+
+  it('opens an existing writeoff with the stock account from from_account', async () => {
+    const w = await mountDialog(writeoffJournal('4', {from_account: {id: '4', full_code: '20', name: 'Bank'}, from_currency: usd}))
+    expect(pickerLabel(w.find('[data-test=stock-account]'))).toBe('20')
+    expect(pickerLabel(w.find('[data-test=pair-account]'))).toBe('20')
+    expect(pickerLabel(w.find('[data-test=location]'))).toBe('W1')
+    expect(cell(w, 'line-account').attributes('disabled')).toBeDefined()
+  })
+
+  it('maps the writeoff violations by the field names of the operation', async () => {
+    vi.mocked(inventService.createInventJournal).mockResolvedValue({journal: undefined, violations: [
+      violation('from_location_id', 'error.invent_location_required'),
+      violation('to_account_id', 'error.invent_header_account_required'),
+      violation('from_account_id', 'error.invent_account_invalid'),
+      violation('to_location_id', 'error.invent_field_unused'),
+    ]})
+    const w = await mountDialog()
+    await save(w)
+    expect(w.text()).toContain('Select a location.')
+    expect(w.text()).toContain('Select the account.')
+    expect(w.text()).toContain('A virtual or trading account cannot be used in an inventory journal.')
+    expect(w.find('[data-test=general-errors]').text()).toBe('This field is not used by the operation and must be empty.')
   })
 
   it('picking an item from the stocks takes its account and proposes the amount by the quantity', async () => {
@@ -175,11 +222,11 @@ describe('InventWriteoffEditDialog', () => {
   it('opens the accounts catalog with "..." for the header and line accounts', async () => {
     const dialogs = useDialogs()
     const w = await mountDialog()
-    await pressBrowse(w.find('[data-test=header-account]'))
+    await pressBrowse(w.find('[data-test=pair-account]'))
     expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['accounts'])
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '4')
     await flushPromises()
-    expect(pickerLabel(w.find('[data-test=header-account]'))).toBe('20')
+    expect(pickerLabel(w.find('[data-test=pair-account]'))).toBe('20')
     await pressBrowse(cell(w, 'line-account'))
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '2')
     await flushPromises()
@@ -190,14 +237,14 @@ describe('InventWriteoffEditDialog', () => {
     vi.mocked(inventService.createInventJournal).mockResolvedValue(ok())
     const w = await mountDialog()
     await choose(w.find('[data-test=location]'), '1')
-    await choose(w.find('[data-test=header-account]'), '4')
+    await choose(w.find('[data-test=pair-account]'), '4')
     await chooseFrom(cell(w, 'item'), 'catalog', '5')
     await chooseFrom(cell(w, 'line-account'), 'catalog', '2')
     await cell(w, 'qty').setValue('0,5')
     await cell(w, 'amount').setValue('0')
     await save(w)
     expect(inventService.createInventJournal).toHaveBeenCalledWith(expect.objectContaining({
-      operation_id: 'writeoff', location_id: '1', header_account_id: '4', amount_sum: '0', lines: [{item_id: '5', qty: '500', amount: '0', account_id: '2'}],
+      operation_id: 'writeoff', from_location_id: '1', to_location_id: '0', to_account_id: '4', from_account_id: '0', amount_sum: '0', lines: [{item_id: '5', qty: '500', amount: '0', account_id: '2'}],
     }))
     expect(w.emitted('saved')![0]).toEqual(['9'])
     expect(w.emitted('close')).toHaveLength(1)
@@ -205,11 +252,11 @@ describe('InventWriteoffEditDialog', () => {
 
   it('shows the amount sum read-only when the currencies are equal and editable when they differ', async () => {
     const w = await mountDialog()
-    await choose(w.find('[data-test=header-account]'), '4')
+    await choose(w.find('[data-test=pair-account]'), '4')
     await chooseFrom(cell(w, 'line-account'), 'catalog', '2')
     await cell(w, 'amount').setValue('10,5')
     expect(w.find('[data-test=amount-sum]').attributes('readonly')).toBeDefined()
-    await choose(w.find('[data-test=header-account]'), '3')
+    await choose(w.find('[data-test=pair-account]'), '3')
     expect(w.find('[data-test=amount-sum]').attributes('readonly')).toBeUndefined()
   })
 

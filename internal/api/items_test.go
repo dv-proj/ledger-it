@@ -542,7 +542,8 @@ func TestItemCatalogsWithRealShell(t *testing.T) {
 		Locations []struct{ Code, Name string } `json:"locations"`
 	}
 	decodeResult(t, env.call(ledgerpb.LocationServiceListLocationsMethod, `{}`), &locs)
-	if len(locs.Locations) != 1 || locs.Locations[0].Code != "MAIN" || locs.Locations[0].Name != "Основной" {
+	// Кроме места хранения по умолчанию в тестовых данных есть второй склад.
+	if len(locs.Locations) != 2 || locs.Locations[0].Code != "MAIN" || locs.Locations[0].Name != "Основной" {
 		t.Errorf("locations = %+v", locs)
 	}
 	var units struct {
@@ -602,7 +603,7 @@ func TestItemCatalogsWithRealShell(t *testing.T) {
 		t.Errorf("list items: %s, %+v", resp.Result, resp.Error)
 	}
 	if resp := env.call(ledgerpb.ItemStockServiceListItemStocksMethod, `{}`); resp.Error != nil ||
-		!strings.Contains(string(resp.Result), `"item_stocks":[]`) {
+		!strings.Contains(string(resp.Result), `"item_stocks":[{`) || strings.Contains(string(resp.Result), `"name":"Pen"`) {
 		t.Errorf("list stocks: %s, %+v", resp.Result, resp.Error)
 	}
 	// Группа с номенклатурой и единица в использовании не удаляются.

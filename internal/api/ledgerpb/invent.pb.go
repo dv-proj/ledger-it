@@ -326,7 +326,26 @@ func (x *InventLine) GetCurrency() *Currency {
 	return nil
 }
 
-// InventJournal - складской журнал со строками, по порядку ввода (id).
+// InventJournal - складской журнал со строками, по порядку ввода (id). Поля from_* / to_* зависят от операции;
+// неиспользуемые пусты (id = 0, валюта пуста).
+// Поступление ("income"): to_location - место хранения; from_account/from_currency - парный (балансирующий)
+// счет, кредит (по умолчанию - счет поступлений контрагента); to_account/to_currency - необязательный N/O счет
+// остатка: пусто - счета берутся из строк, значение - действующий счет всех строк при разноске; from_location
+// не используется.
+// Списание ("writeoff"): from_location - место хранения; from_account/from_currency - необязательный N/O счет
+// остатка (как у поступления); to_account/to_currency - парный счет, дебет (по умолчанию - счет списания
+// контрагента); to_location не используется.
+// Перемещение ("transfer"): источник - from_location + from_account/from_currency, получатель - to_location +
+// to_account/to_currency (все четыре обязательны, счета не виртуальные и не торговые, пара "склад + счет" источника
+// и получателя может совпадать); counterparty не используется; счета строк не используются (действующий счет строк -
+// from_account, account/currency строк пусты); amount_sum - в валюте to_currency.
+// Корректировка ("correction"): from_location - единственное место хранения документа (to_location пусто либо равно
+// from_location); from_account/from_currency - парный (балансирующий) счет излишков, кредит; to_account/to_currency -
+// парный счет недостач, дебет (парный счет обязателен, только если есть строки своего направления; если заданы оба,
+// их валюты совпадают); counterparty (необязателен) попадает в парные проводки; "N/O" нет, у каждой строки свой
+// счет остатка; amount_sum - со знаком, нетто-изменение в валюте парных счетов (qty, amount строк и amount_sum
+// хранятся и отдаются со своим знаком).
+// Валюта счета - валюта самого счета; валюта действующего счета строки - валюта N/O счета, если он задан.
 type InventJournal struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -336,18 +355,26 @@ type InventJournal struct {
 	Operation *InventOperation `protobuf:"bytes,4,opt,name=operation,proto3" json:"operation,omitempty"`
 	// Контрагент; пусто (id = 0), если не задан.
 	Counterparty *CounterpartyRef `protobuf:"bytes,5,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
-	Location     *LocationRef     `protobuf:"bytes,6,opt,name=location,proto3" json:"location,omitempty"`
-	// Счет шапки (у поступления - источник, кредит; у списания - счет списания, дебет); пусто, если не задан.
-	HeaderAccount *AccountRef `protobuf:"bytes,7,opt,name=header_account,json=headerAccount,proto3" json:"header_account,omitempty"`
-	// Валюта счета шапки; пусто, если счет не задан.
-	HeaderCurrency *Currency `protobuf:"bytes,8,opt,name=header_currency,json=headerCurrency,proto3" json:"header_currency,omitempty"`
-	// Сумма в минимальных единицах валюты счета шапки.
+	// Место хранения-источник (у списания); пусто (id = 0), если не используется.
+	FromLocation *LocationRef `protobuf:"bytes,6,opt,name=from_location,json=fromLocation,proto3" json:"from_location,omitempty"`
+	// Счет-источник (у поступления - парный счет; у списания - N/O счет остатка); пусто, если не задан.
+	FromAccount *AccountRef `protobuf:"bytes,7,opt,name=from_account,json=fromAccount,proto3" json:"from_account,omitempty"`
+	// Валюта счета-источника; пусто, если счет не задан.
+	FromCurrency *Currency `protobuf:"bytes,8,opt,name=from_currency,json=fromCurrency,proto3" json:"from_currency,omitempty"`
+	// Сумма в минимальных единицах валюты парного счета (у поступления - from_currency, у списания и перемещения -
+	// to_currency).
 	AmountSum int64 `protobuf:"varint,9,opt,name=amount_sum,json=amountSum,proto3" json:"amount_sum,omitempty"`
 	// Операция главной книги, созданная разноской; 0 - не разнесен.
 	LedgerBatchId int64 `protobuf:"varint,10,opt,name=ledger_batch_id,json=ledgerBatchId,proto3" json:"ledger_batch_id,omitempty"`
 	// Журнал разнесен (ledger_batch_id != 0): менять и удалять нельзя до отмены разноски.
-	Posted        bool          `protobuf:"varint,11,opt,name=posted,proto3" json:"posted,omitempty"`
-	Lines         []*InventLine `protobuf:"bytes,12,rep,name=lines,proto3" json:"lines,omitempty"`
+	Posted bool          `protobuf:"varint,11,opt,name=posted,proto3" json:"posted,omitempty"`
+	Lines  []*InventLine `protobuf:"bytes,12,rep,name=lines,proto3" json:"lines,omitempty"`
+	// Место хранения-получатель (у поступления); пусто (id = 0), если не используется.
+	ToLocation *LocationRef `protobuf:"bytes,13,opt,name=to_location,json=toLocation,proto3" json:"to_location,omitempty"`
+	// Счет-получатель (у поступления - N/O счет остатка; у списания - парный счет); пусто, если не задан.
+	ToAccount *AccountRef `protobuf:"bytes,14,opt,name=to_account,json=toAccount,proto3" json:"to_account,omitempty"`
+	// Валюта счета-получателя; пусто, если счет не задан.
+	ToCurrency    *Currency `protobuf:"bytes,15,opt,name=to_currency,json=toCurrency,proto3" json:"to_currency,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -417,23 +444,23 @@ func (x *InventJournal) GetCounterparty() *CounterpartyRef {
 	return nil
 }
 
-func (x *InventJournal) GetLocation() *LocationRef {
+func (x *InventJournal) GetFromLocation() *LocationRef {
 	if x != nil {
-		return x.Location
+		return x.FromLocation
 	}
 	return nil
 }
 
-func (x *InventJournal) GetHeaderAccount() *AccountRef {
+func (x *InventJournal) GetFromAccount() *AccountRef {
 	if x != nil {
-		return x.HeaderAccount
+		return x.FromAccount
 	}
 	return nil
 }
 
-func (x *InventJournal) GetHeaderCurrency() *Currency {
+func (x *InventJournal) GetFromCurrency() *Currency {
 	if x != nil {
-		return x.HeaderCurrency
+		return x.FromCurrency
 	}
 	return nil
 }
@@ -462,6 +489,27 @@ func (x *InventJournal) GetPosted() bool {
 func (x *InventJournal) GetLines() []*InventLine {
 	if x != nil {
 		return x.Lines
+	}
+	return nil
+}
+
+func (x *InventJournal) GetToLocation() *LocationRef {
+	if x != nil {
+		return x.ToLocation
+	}
+	return nil
+}
+
+func (x *InventJournal) GetToAccount() *AccountRef {
+	if x != nil {
+		return x.ToAccount
+	}
+	return nil
+}
+
+func (x *InventJournal) GetToCurrency() *Currency {
+	if x != nil {
+		return x.ToCurrency
 	}
 	return nil
 }
@@ -514,7 +562,11 @@ func (x *ListInventJournalsResponse) GetJournals() []*InventJournal {
 // (знак у списания проставляет разноска). amount - сумма строки в валюте счета строки: >= 0 (при разноске у поступления
 // > 0, у списания допустим 0, но сумма строк должна быть > 0). account_id = 0 - подставить по умолчанию (как
 // ResolveInventDefaults: у поступления от группы номенклатуры, у списания - от остатка в месте хранения журнала либо
-// от группы).
+// от группы). У перемещения account_id игнорируется (счета строки нет, значение в БД - NULL), amount - сумма строки в
+// валюте счета-источника (>= 0, ноль допустим), qty > 0. У корректировки qty и amount вводятся со своим знаком
+// (излишек: положительные, недостача: отрицательные), допустим ноль в одном или обоих полях, но не противоположные
+// знаки (error.invent_line_sign_mismatch, поле "lines[i].amount"); account_id - собственный счет остатка строки
+// (0 - по умолчанию как у списания), обязателен у действующих строк (qty или amount не ноль).
 type InventLineInput struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ItemId        int64                  `protobuf:"varint,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
@@ -584,20 +636,31 @@ func (x *InventLineInput) GetAccountId() int64 {
 }
 
 // InventJournalInput - значения журнала при создании/изменении; строки заменяют прежние целиком. date_time = 0 -
-// текущий момент; counterparty_id = 0 - без контрагента; header_account_id = 0 - подставить по умолчанию от
-// контрагента (у поступления income_account, у списания writeoff_account).
+// текущий момент; counterparty_id = 0 - без контрагента. Пустой (0) парный счет подставляется по умолчанию от
+// контрагента (у поступления from_account_id <- income_account, у списания to_account_id <- writeoff_account).
+// Значения полей по операциям (см. InventJournal): поступление - to_location_id (место хранения, обязательно),
+// from_account_id (парный счет), to_account_id (N/O), from_location_id должен быть 0; списание - from_location_id
+// (место хранения, обязательно), to_account_id (парный счет), from_account_id (N/O), to_location_id должен быть
+// 0. Перемещение - from_location_id, from_account_id, to_location_id, to_account_id (все обязательны), counterparty_id
+// должен быть 0. Корректировка - from_location_id (обязателен; to_location_id пуст либо равен ему), from_account_id
+// (парный счет излишков), to_account_id (парный счет недостач), counterparty_id необязателен; парные счета по
+// умолчанию не подставляются. Валюты счетов определяются самими счетами.
 type InventJournalInput struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	DateTime int64                  `protobuf:"varint,1,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
 	Note     string                 `protobuf:"bytes,2,opt,name=note,proto3" json:"note,omitempty"`
-	// Тип операции: "income" или "writeoff"; пусто - "income".
-	OperationId     string `protobuf:"bytes,3,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
-	CounterpartyId  int64  `protobuf:"varint,4,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
-	LocationId      int64  `protobuf:"varint,5,opt,name=location_id,json=locationId,proto3" json:"location_id,omitempty"`
-	HeaderAccountId int64  `protobuf:"varint,6,opt,name=header_account_id,json=headerAccountId,proto3" json:"header_account_id,omitempty"`
-	// Учитывается только при разных валютах счета шапки и счетов строк (иначе вычисляется).
+	// Тип операции: "income", "transfer", "correction" или "writeoff"; пусто - "income".
+	OperationId    string `protobuf:"bytes,3,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	CounterpartyId int64  `protobuf:"varint,4,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
+	FromLocationId int64  `protobuf:"varint,5,opt,name=from_location_id,json=fromLocationId,proto3" json:"from_location_id,omitempty"`
+	FromAccountId  int64  `protobuf:"varint,6,opt,name=from_account_id,json=fromAccountId,proto3" json:"from_account_id,omitempty"`
+	// Сумма в валюте парного счета (у перемещения - счета получателя); учитывается только при разных валютах парного
+	// счета и действующих счетов строк (у перемещения - источника и получателя), иначе вычисляется. У корректировки -
+	// со знаком (нетто-изменение в валюте парных счетов).
 	AmountSum     int64              `protobuf:"varint,7,opt,name=amount_sum,json=amountSum,proto3" json:"amount_sum,omitempty"`
 	Lines         []*InventLineInput `protobuf:"bytes,8,rep,name=lines,proto3" json:"lines,omitempty"`
+	ToLocationId  int64              `protobuf:"varint,9,opt,name=to_location_id,json=toLocationId,proto3" json:"to_location_id,omitempty"`
+	ToAccountId   int64              `protobuf:"varint,10,opt,name=to_account_id,json=toAccountId,proto3" json:"to_account_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -660,16 +723,16 @@ func (x *InventJournalInput) GetCounterpartyId() int64 {
 	return 0
 }
 
-func (x *InventJournalInput) GetLocationId() int64 {
+func (x *InventJournalInput) GetFromLocationId() int64 {
 	if x != nil {
-		return x.LocationId
+		return x.FromLocationId
 	}
 	return 0
 }
 
-func (x *InventJournalInput) GetHeaderAccountId() int64 {
+func (x *InventJournalInput) GetFromAccountId() int64 {
 	if x != nil {
-		return x.HeaderAccountId
+		return x.FromAccountId
 	}
 	return 0
 }
@@ -686,6 +749,20 @@ func (x *InventJournalInput) GetLines() []*InventLineInput {
 		return x.Lines
 	}
 	return nil
+}
+
+func (x *InventJournalInput) GetToLocationId() int64 {
+	if x != nil {
+		return x.ToLocationId
+	}
+	return 0
+}
+
+func (x *InventJournalInput) GetToAccountId() int64 {
+	if x != nil {
+		return x.ToAccountId
+	}
+	return 0
 }
 
 type UpdateInventJournalRequest struct {
@@ -790,9 +867,11 @@ type ResolveInventDefaultsRequest struct {
 	// 0 - контрагента нет.
 	CounterpartyId int64   `protobuf:"varint,1,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
 	ItemIds        []int64 `protobuf:"varint,2,rep,packed,name=item_ids,json=itemIds,proto3" json:"item_ids,omitempty"`
-	// Тип операции: "income" или "writeoff"; пусто - "income".
+	// Тип операции: "income", "transfer", "correction" или "writeoff"; пусто - "income". У перемещения счета не
+	// подбираются; у корректировки подбирается только счет строки (как у списания).
 	OperationId string `protobuf:"bytes,3,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
-	// Место хранения журнала; 0 - не задано. Нужно списанию для подстановки счета строки по остатку.
+	// Место хранения журнала (to_location у поступления, from_location у списания, перемещения и корректировки); 0 - не
+	// задано. Нужно списанию и корректировке для подстановки счета строки по остатку.
 	LocationId    int64 `protobuf:"varint,4,opt,name=location_id,json=locationId,proto3" json:"location_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -921,12 +1000,13 @@ func (x *InventItemDefault) GetCurrency() *Currency {
 
 type ResolveInventDefaultsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Действующий income_account (у списания writeoff_account) контрагента; пусто, если не задан.
-	HeaderAccount  *AccountRef          `protobuf:"bytes,1,opt,name=header_account,json=headerAccount,proto3" json:"header_account,omitempty"`
-	HeaderCurrency *Currency            `protobuf:"bytes,2,opt,name=header_currency,json=headerCurrency,proto3" json:"header_currency,omitempty"`
-	Items          []*InventItemDefault `protobuf:"bytes,3,rep,name=items,proto3" json:"items,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Парный счет по умолчанию: действующий income_account (у списания writeoff_account) контрагента; пусто, если
+	// не задан.
+	PairAccount   *AccountRef          `protobuf:"bytes,1,opt,name=pair_account,json=pairAccount,proto3" json:"pair_account,omitempty"`
+	PairCurrency  *Currency            `protobuf:"bytes,2,opt,name=pair_currency,json=pairCurrency,proto3" json:"pair_currency,omitempty"`
+	Items         []*InventItemDefault `protobuf:"bytes,3,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ResolveInventDefaultsResponse) Reset() {
@@ -959,16 +1039,16 @@ func (*ResolveInventDefaultsResponse) Descriptor() ([]byte, []int) {
 	return file_invent_proto_rawDescGZIP(), []int{13}
 }
 
-func (x *ResolveInventDefaultsResponse) GetHeaderAccount() *AccountRef {
+func (x *ResolveInventDefaultsResponse) GetPairAccount() *AccountRef {
 	if x != nil {
-		return x.HeaderAccount
+		return x.PairAccount
 	}
 	return nil
 }
 
-func (x *ResolveInventDefaultsResponse) GetHeaderCurrency() *Currency {
+func (x *ResolveInventDefaultsResponse) GetPairCurrency() *Currency {
 	if x != nil {
-		return x.HeaderCurrency
+		return x.PairCurrency
 	}
 	return nil
 }
@@ -981,25 +1061,56 @@ func (x *ResolveInventDefaultsResponse) GetItems() []*InventItemDefault {
 }
 
 // InventJournalResult - итог создания/изменения/разноски/отмены: журнал в актуальном виде либо нарушения.
-// Поля нарушений: "date_time", "operation_id", "counterparty_id", "location_id", "header_account_id", "amount_sum",
-// "lines" (журнал в целом), "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" / "lines[i].account_id"
-// (i - номер строки в отправленном списке, с 0), "id" (журнал в целом). Ключи (параметры в скобках):
+// Поля нарушений: "date_time", "operation_id", "counterparty_id", "from_location_id" / "to_location_id" (место
+// хранения: у поступления to_location_id, у списания from_location_id; неиспользуемое непустое - тоже),
+// "from_account_id" / "to_account_id" (у поступления from_account_id - парный счет, to_account_id - N/O счет; у
+// списания наоборот), "amount_sum", "lines" (журнал в целом), "lines[i].item_id" / "lines[i].qty" /
+// "lines[i].amount" / "lines[i].account_id" (i - номер строки в отправленном списке, с 0), "id" (журнал в целом).
+// Ключи (параметры в скобках):
 // error.invent_date_invalid, error.invent_operation_unknown {id}, error.invent_counterparty_unknown {id},
-// error.invent_location_required, error.invent_location_unknown {id}, error.invent_account_unknown {id},
-// error.invent_account_invalid {id} (виртуальный или торговый счет), error.invent_item_unknown {id},
-// error.invent_item_service {id} (услуга в строке), error.invent_posted (изменение или удаление разнесенного журнала),
-// error.invent_already_posted и error.invent_not_posted (разноска и отмена, поле "id").
-// Нарушения разноски: error.invent_lines_required, error.invent_header_account_required (поле "header_account_id"),
-// error.invent_line_account_required (поле "lines[i].account_id"), error.invent_qty_invalid (qty <= 0),
+// error.invent_location_required (поле места хранения), error.invent_location_unknown {id},
+// error.invent_field_unused (неиспользуемое операцией поле непусто: место хранения, а у перемещения - counterparty_id),
+// error.invent_account_unknown {id}, error.invent_account_invalid {id} (виртуальный или торговый счет),
+// error.invent_item_unknown {id}, error.invent_item_service {id} (услуга в строке), error.invent_posted
+// (изменение или удаление разнесенного журнала), error.invent_already_posted и error.invent_not_posted (разноска
+// и отмена, поле "id").
+// Перемещение: при сохранении error.invent_location_required (from_location_id, to_location_id),
+// error.invent_header_account_required (from_account_id, to_account_id) и error.invent_field_unused
+// (counterparty_id); при разных валютах источника и получателя error.invent_amount_sum_required (поле "amount_sum":
+// при сохранении и разноске, нужна сумма > 0, если сумма amount строк > 0); нарушения разноски
+// error.invent_lines_required, error.invent_qty_invalid, error.invent_trading_account_missing (поле to_account_id -
+// валюта получателя, from_account_id - валюта источника), error.stock_insufficient (поле "lines");
+// params["invent_field"] у нарушений проводок - поле счета или места хранения источника (from_*) либо получателя
+// (to_*), lines[i].item_id / lines[i].qty.
+// Корректировка: при сохранении error.invent_location_required (from_location_id), error.invent_location_mismatch
+// (to_location_id задано и не равно from_location_id), error.invent_line_sign_mismatch (qty и amount строки
+// противоположных знаков, поле "lines[i].amount"), error.invent_pair_currency_mismatch {currencies} (заданные парные
+// счета в разных валютах: по одному нарушению в полях from_account_id и to_account_id); при разноске
+// error.invent_lines_required (нет строк с ненулевым qty или amount), error.invent_header_account_required (поле
+// from_account_id - есть излишки, to_account_id - есть недостачи), error.invent_line_account_required
+// ("lines[i].account_id" действующей строки), error.invent_lines_currency_mixed (поле "lines"),
+// error.invent_amount_sum_required (разные валюты, нетто строк не ноль, amount_sum = 0, поле "amount_sum"),
+// error.invent_amount_sum_sign (знак amount_sum не равен знаку нетто строк; нетто ноль, суммы строк нулевые, а
+// amount_sum не ноль; поле "amount_sum"), error.batch_rate_sign (разные валюты, нетто ноль при ненулевых суммах:
+// курс вывести нельзя; поле "lines"), error.invent_accounts_same {id} (одна валюта, счет строки равен парному счету
+// своего направления, поле "lines[i].account_id"), error.invent_trading_account_missing {currency_id} (поле
+// from_account_id или to_account_id - валюта пары, поле "lines" - валюта строк), error.stock_insufficient и
+// error.stock_unpost_insufficient (поле "lines"); params["invent_field"] у нарушений проводок - поле счета
+// (lines[i].account_id, from_account_id или to_account_id), lines[i].item_id / lines[i].qty, from_location_id или
+// counterparty_id.
+// Нарушения разноски: error.invent_lines_required, error.invent_header_account_required (парный счет не задан:
+// поле from_account_id у поступления, to_account_id у списания), error.invent_line_account_required (поле
+// "lines[i].account_id"; только если N/O счет шапки не задан), error.invent_qty_invalid (qty <= 0),
 // error.invent_amount_invalid (amount < 0),
-// error.invent_lines_currency_mixed (счета строк в разных валютах, поле
-// "lines"), error.invent_amount_sum_required (валюты шапки и строк различны, а amount_sum не задан, поле
-// "amount_sum"), error.invent_accounts_same {id} (при одной валюте счет шапки равен счету строки),
-// error.invent_trading_account_missing {currency_id} (нет торгового счета валюты счета шапки - поле
-// "header_account_id", или валюты счетов строк - поле "lines"), нарушения
+// error.invent_lines_currency_mixed (действующие счета строк в разных валютах, поле "lines"),
+// error.invent_amount_sum_required (валюты парного счета и действующих счетов строк различны, а amount_sum не
+// задан, поле "amount_sum"), error.invent_accounts_same {id} (при одной валюте парный счет равен действующему
+// счету строки: поле "lines[i].account_id", а при заданном N/O счете - поле N/O счета),
+// error.invent_trading_account_missing {currency_id} (нет торгового счета валюты парного счета - поле парного
+// счета, или валюты действующих счетов строк - поле "lines", а при заданном N/O счете - его поле), нарушения
 // проведения строк операции главной книги (error.batch_counterparty_required и др.), у которых в
-// params["invent_field"] указано поле журнала, которое нужно исправить (counterparty_id, header_account_id или
-// lines[i].account_id), и error.stock_unpost_insufficient при отмене (поле "lines").
+// params["invent_field"] указано поле журнала, которое нужно исправить (counterparty_id, парный счет,
+// N/O счет или lines[i].account_id), и error.stock_unpost_insufficient при отмене (поле "lines").
 type InventJournalResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Journal       *InventJournal         `protobuf:"bytes,1,opt,name=journal,proto3" json:"journal,omitempty"`
@@ -1122,22 +1233,28 @@ const file_invent_proto_rawDesc = "" +
 	"\x03qty\x18\x03 \x01(\x03R\x03qty\x12\x16\n" +
 	"\x06amount\x18\x04 \x01(\x03R\x06amount\x12,\n" +
 	"\aaccount\x18\x05 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12,\n" +
-	"\bcurrency\x18\x06 \x01(\v2\x10.ledger.CurrencyR\bcurrency\"\xf4\x03\n" +
+	"\bcurrency\x18\x06 \x01(\v2\x10.ledger.CurrencyR\bcurrency\"\x91\x05\n" +
 	"\rInventJournal\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
 	"\tdate_time\x18\x02 \x01(\x03R\bdateTime\x12\x12\n" +
 	"\x04note\x18\x03 \x01(\tR\x04note\x125\n" +
 	"\toperation\x18\x04 \x01(\v2\x17.ledger.InventOperationR\toperation\x12;\n" +
-	"\fcounterparty\x18\x05 \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x12/\n" +
-	"\blocation\x18\x06 \x01(\v2\x13.ledger.LocationRefR\blocation\x129\n" +
-	"\x0eheader_account\x18\a \x01(\v2\x12.ledger.AccountRefR\rheaderAccount\x129\n" +
-	"\x0fheader_currency\x18\b \x01(\v2\x10.ledger.CurrencyR\x0eheaderCurrency\x12\x1d\n" +
+	"\fcounterparty\x18\x05 \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x128\n" +
+	"\rfrom_location\x18\x06 \x01(\v2\x13.ledger.LocationRefR\ffromLocation\x125\n" +
+	"\ffrom_account\x18\a \x01(\v2\x12.ledger.AccountRefR\vfromAccount\x125\n" +
+	"\rfrom_currency\x18\b \x01(\v2\x10.ledger.CurrencyR\ffromCurrency\x12\x1d\n" +
 	"\n" +
 	"amount_sum\x18\t \x01(\x03R\tamountSum\x12&\n" +
 	"\x0fledger_batch_id\x18\n" +
 	" \x01(\x03R\rledgerBatchId\x12\x16\n" +
 	"\x06posted\x18\v \x01(\bR\x06posted\x12(\n" +
-	"\x05lines\x18\f \x03(\v2\x12.ledger.InventLineR\x05lines\"O\n" +
+	"\x05lines\x18\f \x03(\v2\x12.ledger.InventLineR\x05lines\x124\n" +
+	"\vto_location\x18\r \x01(\v2\x13.ledger.LocationRefR\n" +
+	"toLocation\x121\n" +
+	"\n" +
+	"to_account\x18\x0e \x01(\v2\x12.ledger.AccountRefR\ttoAccount\x121\n" +
+	"\vto_currency\x18\x0f \x01(\v2\x10.ledger.CurrencyR\n" +
+	"toCurrency\"O\n" +
 	"\x1aListInventJournalsResponse\x121\n" +
 	"\bjournals\x18\x01 \x03(\v2\x15.ledger.InventJournalR\bjournals\"s\n" +
 	"\x0fInventLineInput\x12\x17\n" +
@@ -1145,18 +1262,20 @@ const file_invent_proto_rawDesc = "" +
 	"\x03qty\x18\x02 \x01(\x03R\x03qty\x12\x16\n" +
 	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12\x1d\n" +
 	"\n" +
-	"account_id\x18\x04 \x01(\x03R\taccountId\"\xac\x02\n" +
+	"account_id\x18\x04 \x01(\x03R\taccountId\"\xfb\x02\n" +
 	"\x12InventJournalInput\x12\x1b\n" +
 	"\tdate_time\x18\x01 \x01(\x03R\bdateTime\x12\x12\n" +
 	"\x04note\x18\x02 \x01(\tR\x04note\x12!\n" +
 	"\foperation_id\x18\x03 \x01(\tR\voperationId\x12'\n" +
-	"\x0fcounterparty_id\x18\x04 \x01(\x03R\x0ecounterpartyId\x12\x1f\n" +
-	"\vlocation_id\x18\x05 \x01(\x03R\n" +
-	"locationId\x12*\n" +
-	"\x11header_account_id\x18\x06 \x01(\x03R\x0fheaderAccountId\x12\x1d\n" +
+	"\x0fcounterparty_id\x18\x04 \x01(\x03R\x0ecounterpartyId\x12(\n" +
+	"\x10from_location_id\x18\x05 \x01(\x03R\x0efromLocationId\x12&\n" +
+	"\x0ffrom_account_id\x18\x06 \x01(\x03R\rfromAccountId\x12\x1d\n" +
 	"\n" +
 	"amount_sum\x18\a \x01(\x03R\tamountSum\x12-\n" +
-	"\x05lines\x18\b \x03(\v2\x17.ledger.InventLineInputR\x05lines\"b\n" +
+	"\x05lines\x18\b \x03(\v2\x17.ledger.InventLineInputR\x05lines\x12$\n" +
+	"\x0eto_location_id\x18\t \x01(\x03R\ftoLocationId\x12\"\n" +
+	"\rto_account_id\x18\n" +
+	" \x01(\x03R\vtoAccountId\"b\n" +
 	"\x1aUpdateInventJournalRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x124\n" +
 	"\ajournal\x18\x02 \x01(\v2\x1a.ledger.InventJournalInputR\ajournal\"(\n" +
@@ -1171,10 +1290,10 @@ const file_invent_proto_rawDesc = "" +
 	"\x11InventItemDefault\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\x03R\x06itemId\x12,\n" +
 	"\aaccount\x18\x02 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12,\n" +
-	"\bcurrency\x18\x03 \x01(\v2\x10.ledger.CurrencyR\bcurrency\"\xc6\x01\n" +
-	"\x1dResolveInventDefaultsResponse\x129\n" +
-	"\x0eheader_account\x18\x01 \x01(\v2\x12.ledger.AccountRefR\rheaderAccount\x129\n" +
-	"\x0fheader_currency\x18\x02 \x01(\v2\x10.ledger.CurrencyR\x0eheaderCurrency\x12/\n" +
+	"\bcurrency\x18\x03 \x01(\v2\x10.ledger.CurrencyR\bcurrency\"\xbe\x01\n" +
+	"\x1dResolveInventDefaultsResponse\x125\n" +
+	"\fpair_account\x18\x01 \x01(\v2\x12.ledger.AccountRefR\vpairAccount\x125\n" +
+	"\rpair_currency\x18\x02 \x01(\v2\x10.ledger.CurrencyR\fpairCurrency\x12/\n" +
 	"\x05items\x18\x03 \x03(\v2\x19.ledger.InventItemDefaultR\x05items\"y\n" +
 	"\x13InventJournalResult\x12/\n" +
 	"\ajournal\x18\x01 \x01(\v2\x15.ledger.InventJournalR\ajournal\x121\n" +
@@ -1241,42 +1360,45 @@ var file_invent_proto_depIdxs = []int32{
 	19, // 4: ledger.InventLine.currency:type_name -> ledger.Currency
 	1,  // 5: ledger.InventJournal.operation:type_name -> ledger.InventOperation
 	20, // 6: ledger.InventJournal.counterparty:type_name -> ledger.CounterpartyRef
-	21, // 7: ledger.InventJournal.location:type_name -> ledger.LocationRef
-	18, // 8: ledger.InventJournal.header_account:type_name -> ledger.AccountRef
-	19, // 9: ledger.InventJournal.header_currency:type_name -> ledger.Currency
+	21, // 7: ledger.InventJournal.from_location:type_name -> ledger.LocationRef
+	18, // 8: ledger.InventJournal.from_account:type_name -> ledger.AccountRef
+	19, // 9: ledger.InventJournal.from_currency:type_name -> ledger.Currency
 	4,  // 10: ledger.InventJournal.lines:type_name -> ledger.InventLine
-	5,  // 11: ledger.ListInventJournalsResponse.journals:type_name -> ledger.InventJournal
-	7,  // 12: ledger.InventJournalInput.lines:type_name -> ledger.InventLineInput
-	8,  // 13: ledger.UpdateInventJournalRequest.journal:type_name -> ledger.InventJournalInput
-	18, // 14: ledger.InventItemDefault.account:type_name -> ledger.AccountRef
-	19, // 15: ledger.InventItemDefault.currency:type_name -> ledger.Currency
-	18, // 16: ledger.ResolveInventDefaultsResponse.header_account:type_name -> ledger.AccountRef
-	19, // 17: ledger.ResolveInventDefaultsResponse.header_currency:type_name -> ledger.Currency
-	12, // 18: ledger.ResolveInventDefaultsResponse.items:type_name -> ledger.InventItemDefault
-	5,  // 19: ledger.InventJournalResult.journal:type_name -> ledger.InventJournal
-	22, // 20: ledger.InventJournalResult.violations:type_name -> ledger.Violation
-	22, // 21: ledger.DeleteInventJournalResponse.violations:type_name -> ledger.Violation
-	0,  // 22: ledger.InventService.ListInventOperations:input_type -> ledger.ListInventOperationsRequest
-	3,  // 23: ledger.InventService.ListInventJournals:input_type -> ledger.ListInventJournalsRequest
-	11, // 24: ledger.InventService.ResolveInventDefaults:input_type -> ledger.ResolveInventDefaultsRequest
-	8,  // 25: ledger.InventService.CreateInventJournal:input_type -> ledger.InventJournalInput
-	9,  // 26: ledger.InventService.UpdateInventJournal:input_type -> ledger.UpdateInventJournalRequest
-	10, // 27: ledger.InventService.DeleteInventJournal:input_type -> ledger.InventJournalIdRequest
-	10, // 28: ledger.InventService.PostInventJournal:input_type -> ledger.InventJournalIdRequest
-	10, // 29: ledger.InventService.UnpostInventJournal:input_type -> ledger.InventJournalIdRequest
-	2,  // 30: ledger.InventService.ListInventOperations:output_type -> ledger.ListInventOperationsResponse
-	6,  // 31: ledger.InventService.ListInventJournals:output_type -> ledger.ListInventJournalsResponse
-	13, // 32: ledger.InventService.ResolveInventDefaults:output_type -> ledger.ResolveInventDefaultsResponse
-	14, // 33: ledger.InventService.CreateInventJournal:output_type -> ledger.InventJournalResult
-	14, // 34: ledger.InventService.UpdateInventJournal:output_type -> ledger.InventJournalResult
-	15, // 35: ledger.InventService.DeleteInventJournal:output_type -> ledger.DeleteInventJournalResponse
-	14, // 36: ledger.InventService.PostInventJournal:output_type -> ledger.InventJournalResult
-	14, // 37: ledger.InventService.UnpostInventJournal:output_type -> ledger.InventJournalResult
-	30, // [30:38] is the sub-list for method output_type
-	22, // [22:30] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	21, // 11: ledger.InventJournal.to_location:type_name -> ledger.LocationRef
+	18, // 12: ledger.InventJournal.to_account:type_name -> ledger.AccountRef
+	19, // 13: ledger.InventJournal.to_currency:type_name -> ledger.Currency
+	5,  // 14: ledger.ListInventJournalsResponse.journals:type_name -> ledger.InventJournal
+	7,  // 15: ledger.InventJournalInput.lines:type_name -> ledger.InventLineInput
+	8,  // 16: ledger.UpdateInventJournalRequest.journal:type_name -> ledger.InventJournalInput
+	18, // 17: ledger.InventItemDefault.account:type_name -> ledger.AccountRef
+	19, // 18: ledger.InventItemDefault.currency:type_name -> ledger.Currency
+	18, // 19: ledger.ResolveInventDefaultsResponse.pair_account:type_name -> ledger.AccountRef
+	19, // 20: ledger.ResolveInventDefaultsResponse.pair_currency:type_name -> ledger.Currency
+	12, // 21: ledger.ResolveInventDefaultsResponse.items:type_name -> ledger.InventItemDefault
+	5,  // 22: ledger.InventJournalResult.journal:type_name -> ledger.InventJournal
+	22, // 23: ledger.InventJournalResult.violations:type_name -> ledger.Violation
+	22, // 24: ledger.DeleteInventJournalResponse.violations:type_name -> ledger.Violation
+	0,  // 25: ledger.InventService.ListInventOperations:input_type -> ledger.ListInventOperationsRequest
+	3,  // 26: ledger.InventService.ListInventJournals:input_type -> ledger.ListInventJournalsRequest
+	11, // 27: ledger.InventService.ResolveInventDefaults:input_type -> ledger.ResolveInventDefaultsRequest
+	8,  // 28: ledger.InventService.CreateInventJournal:input_type -> ledger.InventJournalInput
+	9,  // 29: ledger.InventService.UpdateInventJournal:input_type -> ledger.UpdateInventJournalRequest
+	10, // 30: ledger.InventService.DeleteInventJournal:input_type -> ledger.InventJournalIdRequest
+	10, // 31: ledger.InventService.PostInventJournal:input_type -> ledger.InventJournalIdRequest
+	10, // 32: ledger.InventService.UnpostInventJournal:input_type -> ledger.InventJournalIdRequest
+	2,  // 33: ledger.InventService.ListInventOperations:output_type -> ledger.ListInventOperationsResponse
+	6,  // 34: ledger.InventService.ListInventJournals:output_type -> ledger.ListInventJournalsResponse
+	13, // 35: ledger.InventService.ResolveInventDefaults:output_type -> ledger.ResolveInventDefaultsResponse
+	14, // 36: ledger.InventService.CreateInventJournal:output_type -> ledger.InventJournalResult
+	14, // 37: ledger.InventService.UpdateInventJournal:output_type -> ledger.InventJournalResult
+	15, // 38: ledger.InventService.DeleteInventJournal:output_type -> ledger.DeleteInventJournalResponse
+	14, // 39: ledger.InventService.PostInventJournal:output_type -> ledger.InventJournalResult
+	14, // 40: ledger.InventService.UnpostInventJournal:output_type -> ledger.InventJournalResult
+	33, // [33:41] is the sub-list for method output_type
+	25, // [25:33] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_invent_proto_init() }

@@ -12,12 +12,13 @@ export const inventLine = (id: string, over: Partial<InventLine> = {}): InventLi
   qty: '2500', amount: '1050', account: {id: '2', full_code: '10~01', name: 'Cash'}, currency: usd, ...over,
 })
 
-// Журнал: контрагент Alpha, место W1, счет шапки 20 (USD), сумма 10,50 USD
+// Журнал поступления: контрагент Alpha, место хранения W1 (to_location), парный счет 20 (from_account, USD), сумма 10,50 USD;
+// неиспользуемые поля пусты, N/O (to_account) не задан
 export const journal = (id: string, over: Partial<InventJournal> = {}): InventJournal => ({
   id, date_time: '20261105103000', note: 'note' + id, operation: {id: 'income', label: 'Receipt'},
-  counterparty: {id: '1', full_code: 'A', name: 'Alpha'}, location: {id: '1', code: 'W1', name: 'Main warehouse'},
-  header_account: {id: '4', full_code: '20', name: 'Bank'}, header_currency: usd, amount_sum: '1050', ledger_batch_id: '0', posted: false,
-  lines: [inventLine('1')], ...over,
+  counterparty: {id: '1', full_code: 'A', name: 'Alpha'}, from_location: undefined, to_location: {id: '1', code: 'W1', name: 'Main warehouse'},
+  from_account: {id: '4', full_code: '20', name: 'Bank'}, from_currency: usd, to_account: undefined, to_currency: undefined,
+  amount_sum: '1050', ledger_batch_id: '0', posted: false, lines: [inventLine('1')], ...over,
 })
 
 export const violation = (field: string, key: string, params: Record<string, string> = {}): Violation => ({field, key, params, message: key})
@@ -30,5 +31,23 @@ export const stockRow = (accountId = '2', qty = '2500', amount = '1050', over: P
   account: accountId === '2' ? {id: '2', full_code: '10~01', name: 'Cash'} : {id: '4', full_code: '20', name: 'Bank'}, ...over,
 })
 
-// Журнал списания: тот же контент, что у поступления, другая операция
-export const writeoffJournal = (id: string, over: Partial<InventJournal> = {}): InventJournal => journal(id, {operation: {id: 'writeoff', label: 'Writeoff'}, ...over})
+// Журнал списания: место хранения W1 - from_location, парный счет 20 - to_account; N/O (from_account) не задан
+export const writeoffJournal = (id: string, over: Partial<InventJournal> = {}): InventJournal => journal(id, {
+  operation: {id: 'writeoff', label: 'Writeoff'}, from_location: {id: '1', code: 'W1', name: 'Main warehouse'}, to_location: undefined,
+  from_account: undefined, from_currency: undefined, to_account: {id: '4', full_code: '20', name: 'Bank'}, to_currency: usd, ...over,
+})
+
+// Журнал перемещения: источник - склад W1 и счет 10:01 (USD), получатель - склад W2 и счет 20 (USD), сумма 10,50 USD; контрагента и счета строки нет
+export const transferJournal = (id: string, over: Partial<InventJournal> = {}): InventJournal => journal(id, {
+  operation: {id: 'transfer', label: 'Transfer'}, counterparty: undefined, from_location: {id: '1', code: 'W1', name: 'Main warehouse'},
+  to_location: {id: '2', code: 'W2', name: 'Shop'}, from_account: {id: '2', full_code: '10~01', name: 'Cash'}, from_currency: usd,
+  to_account: {id: '4', full_code: '20', name: 'Bank'}, to_currency: usd, lines: [inventLine('1', {account: undefined})], ...over,
+})
+
+// Журнал корректировки остатков: склад W1 (from_location), парный счет излишков 20 (from_account, USD), парного счета недостач нет;
+// строка - недостача 2,5 л на 10,50 USD со счета 10:01 (количество и сумма отрицательные), сумма изменений -10,50 USD
+export const correctionJournal = (id: string, over: Partial<InventJournal> = {}): InventJournal => journal(id, {
+  operation: {id: 'correction', label: 'Correction'}, counterparty: undefined, from_location: {id: '1', code: 'W1', name: 'Main warehouse'}, to_location: undefined,
+  from_account: {id: '4', full_code: '20', name: 'Bank'}, from_currency: usd, to_account: undefined, to_currency: undefined, amount_sum: '-1050',
+  lines: [inventLine('1', {qty: '-2500', amount: '-1050'})], ...over,
+})

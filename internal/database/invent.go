@@ -43,6 +43,20 @@ func (c inventAccountColumns) value() ledger.InventAccount {
 	return ledger.InventAccount{AccountRef: c.account.ref(), Currency: c.cur.currency()}
 }
 
+// nullLocationRef - столбцы места хранения (id, код, название), полученные LEFT JOIN: у пустой ссылки все NULL.
+type nullLocationRef struct {
+	id         sql.NullInt64
+	code, name sql.NullString
+}
+
+// dest возвращает адреса для Scan в порядке id, код, название.
+func (n *nullLocationRef) dest() []any { return []any{&n.id, &n.code, &n.name} }
+
+// ref переводит прочитанные столбцы в краткое описание места хранения; пустое - нулевой ID.
+func (n nullLocationRef) ref() ledger.LocationRef {
+	return ledger.LocationRef{ID: ledger.LocationID(n.id.Int64), Code: n.code.String, Name: n.name.String}
+}
+
 // ListInventOperations возвращает типы складских операций по sort_order, затем по id.
 func (s *Service) ListInventOperations(ctx context.Context) ([]ledger.InventOperation, error) {
 	db := s.DB()
@@ -70,35 +84,42 @@ func (s *Service) ListInventOperations(ctx context.Context) ([]ledger.InventOper
 
 // inventHeaderSelect - запрос заголовков журналов; порядок столбцов - как в scanInventHeader.
 const inventHeaderSelect = `SELECT j.id, j.date_time, j.note, o.id, o.label, j.counterparty_id, cp.full_code, cp.name,
-	        l.id, l.code, l.name, a.id, a.full_code, a.name, c.id, c.symbol, c.name, c.denom, j.amount_sum, j.ledger_batch_id
+	        fl.id, fl.code, fl.name, tl.id, tl.code, tl.name,
+	        fa.id, fa.full_code, fa.name, fc.id, fc.symbol, fc.name, fc.denom,
+	        ta.id, ta.full_code, ta.name, tc.id, tc.symbol, tc.name, tc.denom, j.amount_sum, j.ledger_batch_id
 	FROM invent_journal j
 	JOIN invent_operation o ON o.id = j.invent_operation_id
 	LEFT JOIN counterparty cp ON cp.id = j.counterparty_id
-	JOIN location l ON l.id = j.location_id
-	LEFT JOIN ledger_accounts a ON a.id = j.header_account_id
-	LEFT JOIN currency c ON c.id = j.currency_id`
+	LEFT JOIN location fl ON fl.id = j.from_location_id
+	LEFT JOIN location tl ON tl.id = j.to_location_id
+	LEFT JOIN ledger_accounts fa ON fa.id = j.from_account_id
+	LEFT JOIN currency fc ON fc.id = j.from_currency_id
+	LEFT JOIN ledger_accounts ta ON ta.id = j.to_account_id
+	LEFT JOIN currency tc ON tc.id = j.to_currency_id`
 
-// scanInventHeader читает столбцы inventHeaderSelect.
+// scanInventHeader читает столбцы inventHeaderSelect как хранятся (без перевода знака, см. invent_sign.go).
 func scanInventHeader(sc scanner, j *ledger.InventJournal) error {
 	var counterparty, batch sql.NullInt64
 	var cpFull, cpName sql.NullString
-	var header inventAccountColumns
-	dst := []any{&j.ID, &j.DateTime, &j.Note, &j.Operation.ID, &j.Operation.Label, &counterparty, &cpFull, &cpName,
-		&j.Location.ID, &j.Location.Code, &j.Location.Name}
-	dst = append(dst, header.dest()...)
+	var fromLoc, toLoc nullLocationRef
+	var fromAcc, toAcc inventAccountColumns
+	dst := []any{&j.ID, &j.DateTime, &j.Note, &j.Operation.ID, &j.Operation.Label, &counterparty, &cpFull, &cpName}
+	dst = append(append(dst, fromLoc.dest()...), toLoc.dest()...)
+	dst = append(append(dst, fromAcc.dest()...), toAcc.dest()...)
 	if err := sc.Scan(append(dst, &j.AmountSum, &batch)...); err != nil {
 		return err
 	}
 	j.Counterparty = ledger.CounterpartyRef{ID: ledger.CounterpartyID(counterparty.Int64), FullCode: cpFull.String,
 		Name: cpName.String}
-	j.HeaderAccount = header.value()
+	j.FromLocation, j.ToLocation = fromLoc.ref(), toLoc.ref()
+	j.FromAccount, j.ToAccount = fromAcc.value(), toAcc.value()
 	j.BatchID = ledger.BatchID(batch.Int64)
 	j.Posted = batch.Valid
 	return nil
 }
 
 // loadInventJournals читает журналы по условию where (над inventHeaderSelect, таблица j) по убыванию date_time,
-// затем id, вместе со строками (по id).
+// затем id, вместе со строками (по id); значения - как хранятся в БД (без перевода знака, см. invent_sign.go).
 func loadInventJournals(ctx context.Context, q rowsQueryer, where string, args ...any) ([]ledger.InventJournal, error) {
 	rows, err := q.QueryContext(ctx, inventHeaderSelect+` WHERE `+where+` ORDER BY j.date_time DESC, j.id DESC`, args...)
 	if err != nil {
@@ -162,7 +183,8 @@ func loadInventJournals(ctx context.Context, q rowsQueryer, where string, args .
 	return res, nil
 }
 
-// readInventJournal читает один журнал со строками; неизвестный id - ErrInventJournalNotFound.
+// readInventJournal читает один журнал со строками как хранится в БД (без перевода знака,
+// см. getInventJournal); неизвестный id - ErrInventJournalNotFound.
 func readInventJournal(ctx context.Context, q rowsQueryer, id ledger.InventJournalID) (ledger.InventJournal, error) {
 	list, err := loadInventJournals(ctx, q, `j.id = ?`, int64(id))
 	if err != nil {
@@ -190,7 +212,7 @@ func (s *Service) ListInventJournals(ctx context.Context, f ledger.InventFilter)
 			args = append(args, string(o))
 		}
 	}
-	return loadInventJournals(ctx, db, where, args...)
+	return listInventJournals(ctx, db, where, args...)
 }
 
 // inventFilterOperations возвращает типы операций фильтра без повторов: объединение Operation и Operations; пусто -
@@ -231,9 +253,9 @@ func defaultWriteoffAccount(ctx context.Context, q queryer, id ledger.Counterpar
 	return defaultAccountOf(ctx, q, `SELECT `+effectiveWriteoffAccountID+` FROM counterparty c WHERE c.id = ?`, int64(id))
 }
 
-// defaultHeaderAccount возвращает счет шапки журнала типа op по умолчанию: у поступления - действующий счет
+// defaultPairAccount возвращает парный счет журнала типа op по умолчанию: у поступления - действующий счет
 // источника поступлений контрагента, у списания - действующий счет списания; 0 - не задан или контрагента нет.
-func defaultHeaderAccount(ctx context.Context, q queryer, op ledger.InventOperationID,
+func defaultPairAccount(ctx context.Context, q queryer, op ledger.InventOperationID,
 	id ledger.CounterpartyID) (ledger.AccountID, error) {
 	if op == ledger.InventWriteoffOperation {
 		return defaultWriteoffAccount(ctx, q, id)
@@ -252,12 +274,12 @@ func stockAccountOf(ctx context.Context, q queryer, loc ledger.LocationID, item 
 	return ledger.AccountID(acc.Int64), nil
 }
 
-// defaultLineAccount возвращает счет строки журнала типа op по умолчанию: у списания - единственный счет, на
-// котором номенклатура лежит в месте хранения loc, иначе (и у поступления) - действующий счет учета по умолчанию
-// группы номенклатуры; 0 - не задан или номенклатуры нет.
+// defaultLineAccount возвращает счет строки журнала типа op по умолчанию: у списания и корректировки - единственный
+// счет, на котором номенклатура лежит в месте хранения loc, иначе (и у поступления) - действующий счет учета по
+// умолчанию группы номенклатуры; 0 - не задан или номенклатуры нет.
 func defaultLineAccount(ctx context.Context, q queryer, op ledger.InventOperationID, loc ledger.LocationID,
 	item ledger.ItemID) (ledger.AccountID, error) {
-	if op == ledger.InventWriteoffOperation && loc != 0 {
+	if (op == ledger.InventWriteoffOperation || op == ledger.InventCorrectionOperation) && loc != 0 {
 		if acc, err := stockAccountOf(ctx, q, loc, item); err != nil || acc != 0 {
 			return acc, err
 		}
@@ -285,10 +307,12 @@ func defaultAccountOf(ctx context.Context, q queryer, query string, id int64) (l
 }
 
 // ResolveInventDefaults подбирает счета по умолчанию для ввода журнала типа op (пусто - "income") без сохранения:
-// счет шапки - действующий счет источника поступлений (у списания - счета списания) контрагента cp, счет строки у
+// парный счет - действующий счет источника поступлений (у списания - счета списания) контрагента cp, счет строки у
 // поступления - действующий счет учета по умолчанию группы номенклатуры, у списания - единственный счет, на котором
 // номенклатура лежит в месте хранения loc (если он один), иначе счет группы. Неизвестные контрагент и номенклатура
-// дают пустой счет. По одному элементу на каждую номенклатуру, в порядке запроса.
+// дают пустой счет. У перемещения ("transfer") счета не подбираются (все пусто). У корректировки ("correction")
+// парного счета по умолчанию нет, счет строки подбирается как у списания. По одному элементу на каждую номенклатуру,
+// в порядке запроса.
 func (s *Service) ResolveInventDefaults(ctx context.Context, op ledger.InventOperationID, cp ledger.CounterpartyID,
 	loc ledger.LocationID, items []ledger.ItemID) (ledger.InventDefaults, error) {
 	db := s.DB()
@@ -300,9 +324,17 @@ func (s *Service) ResolveInventDefaults(ctx context.Context, op ledger.InventOpe
 	}
 	var res ledger.InventDefaults
 	var err error
-	if cp != 0 {
-		if res.HeaderAccount, err = defaultInventAccount(ctx, db, func() (ledger.AccountID, error) {
-			return defaultHeaderAccount(ctx, db, op, cp)
+	if op == ledger.InventTransferOperation {
+		// У перемещения нет ни контрагента, ни счетов строк: счета не подбираются.
+		res.Items = make([]ledger.InventItemDefault, len(items))
+		for i, it := range items {
+			res.Items[i].Item = it
+		}
+		return res, nil
+	}
+	if cp != 0 && op.HasPairDefault() {
+		if res.PairAccount, err = defaultInventAccount(ctx, db, func() (ledger.AccountID, error) {
+			return defaultPairAccount(ctx, db, op, cp)
 		}); err != nil {
 			return ledger.InventDefaults{}, err
 		}
@@ -329,9 +361,10 @@ func defaultInventAccount(ctx context.Context, q queryer, find func() (ledger.Ac
 	return acc, err
 }
 
-// CreateInventJournal добавляет неразнесенный журнал в одной транзакции. Пустые счета шапки и строк
-// заполняются значениями по умолчанию, amount_sum при одной валюте счета шапки и счетов строк вычисляется. Проверяет
-// только структуру (дата, неизвестные справочники, номенклатура-услуга, виртуальные и торговые счета, количество
+// CreateInventJournal добавляет неразнесенный журнал в одной транзакции. Пустые парный счет и счета строк
+// заполняются значениями по умолчанию, amount_sum при одной валюте парного счета и действующих счетов строк (счет
+// "N/O" шапки, если он задан, иначе счет строки) вычисляется. Проверяет только структуру (дата, неизвестные
+// справочники, место хранения и неиспользуемые поля, номенклатура-услуга, виртуальные и торговые счета, количество
 // и сумма строк); полнота и баланс - при разноске. При нарушениях возвращает их и ничего не сохраняет.
 func (s *Service) CreateInventJournal(ctx context.Context, in ledger.InventInput) (ledger.InventJournal, []ledger.Violation, error) {
 	return s.saveInventJournal(ctx, 0, in)
@@ -361,7 +394,7 @@ func (s *Service) saveInventJournal(ctx context.Context, id ledger.InventJournal
 	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
 	if id != 0 {
 		var cur ledger.InventJournal
-		if cur, err = readInventJournal(ctx, tx, id); err != nil {
+		if cur, err = getInventJournal(ctx, tx, id); err != nil {
 			return ledger.InventJournal{}, nil, err
 		}
 		if cur.Posted {
@@ -379,21 +412,26 @@ func (s *Service) saveInventJournal(ctx context.Context, id ledger.InventJournal
 	if err != nil {
 		return ledger.InventJournal{}, nil, err
 	}
-	if vs = append(vs, dbVs...); len(vs) > 0 {
+	vs = append(append(vs, dbVs...), inventSaveViolations(in, resolved)...)
+	if len(vs) > 0 {
 		return ledger.InventJournal{}, vs, nil
 	}
-	if resolved.amountSum, err = ledger.InventAmountSum(resolved.header, resolved.lines, in.AmountSum); err != nil {
+	if resolved.amountSum, err = ledger.InventAmountSum(resolved.pair(in.OperationID), resolved.effectiveLines(in.OperationID),
+		in.AmountSum); err != nil {
 		return ledger.InventJournal{}, []ledger.Violation{ledger.InventAmountInvalid(ledger.FieldInventLines, in.AmountSum)}, nil
 	}
+	// В БД пишутся хранимые значения: знак инвертируется здесь, на границе сервиса.
+	stored := toStoredInput(in)
+	resolved.amountSum = toStoredAmount(in.OperationID, resolved.amountSum)
 	if id == 0 {
-		id, err = insertInventJournal(ctx, tx, in, resolved)
+		id, err = insertInventJournal(ctx, tx, stored, resolved)
 	} else {
-		err = updateInventJournal(ctx, tx, id, in, resolved)
+		err = updateInventJournal(ctx, tx, id, stored, resolved)
 	}
 	if err != nil {
 		return ledger.InventJournal{}, nil, err
 	}
-	saved, err := readInventJournal(ctx, tx, id)
+	saved, err := getInventJournal(ctx, tx, id)
 	if err != nil {
 		return ledger.InventJournal{}, nil, err
 	}
@@ -403,35 +441,100 @@ func (s *Service) saveInventJournal(ctx context.Context, id ledger.InventJournal
 	return saved, nil, nil
 }
 
+// inventSaveViolations проверяет при сохранении значения, зависящие от счетов, определенных по БД: у перемещения -
+// сумму получателя (сумма строк в валюте источника; при разных валютах обязательна amount_sum), у корректировки -
+// единую валюту парных счетов излишков и недостач.
+func inventSaveViolations(in ledger.InventInput, r inventResolved) []ledger.Violation {
+	switch {
+	case in.OperationID == ledger.InventTransferOperation:
+		if linesSum, err := ledger.InventLinesSum(r.lines); err == nil {
+			return ledger.InventTransferAmountSumViolations(r.from, r.to, linesSum, in.AmountSum)
+		}
+	case in.OperationID.IsCorrection():
+		return ledger.InventCorrectionAccountViolations(r.from, r.to)
+	}
+	return nil
+}
+
 // inventResolved - значения журнала после подстановки счетов по умолчанию.
 type inventResolved struct {
-	header ledger.InventAccount
-	// lines - счета строк (остальные поля строк берутся из входных данных по номеру).
+	// from и to - счета шапки (парный и "N/O" - в зависимости от операции, см. ledger.InventOperationID.PairOverride).
+	from, to ledger.InventAccount
+	// lines - собственные счета строк (остальные поля строк берутся из входных данных по номеру).
 	lines     []ledger.InventLine
 	amountSum ledger.Amount
 }
 
+// pair возвращает парный счет журнала типа op.
+func (r inventResolved) pair(op ledger.InventOperationID) ledger.InventAccount {
+	pair, _ := op.PairOverride(r.from, r.to)
+	return pair
+}
+
+// effectiveLines возвращает строки с действующими счетами (счет "N/O" шапки, если задан) журнала типа op.
+func (r inventResolved) effectiveLines(op ledger.InventOperationID) []ledger.InventLine {
+	return ledger.InventJournal{Operation: ledger.InventOperation{ID: op}, FromAccount: r.from, ToAccount: r.to,
+		Lines: r.lines}.EffectiveLines()
+}
+
 // resolveInventInput проверяет по БД справочники и счета значений журнала и подставляет счета по умолчанию:
-// заголовок - от контрагента, строку - от остатка или группы ее номенклатуры (см. defaultLineAccount). Возвращает все найденные нарушения.
+// парный счет - от контрагента, счет строки - от остатка или группы ее номенклатуры (см. defaultLineAccount). Возвращает
+// все найденные нарушения.
 func resolveInventInput(ctx context.Context, q queryer, in ledger.InventInput) (inventResolved, []ledger.Violation, error) {
 	res := inventResolved{lines: make([]ledger.InventLine, len(in.Lines))}
 	vs, cpKnown, err := inventReferenceViolations(ctx, q, in)
 	if err != nil {
 		return res, nil, err
 	}
-	headerID := in.HeaderAccountID
-	if headerID == 0 && in.CounterpartyID != 0 && cpKnown {
-		if headerID, err = defaultHeaderAccount(ctx, q, in.OperationID, in.CounterpartyID); err != nil {
+	op := in.OperationID
+	if op.IsCorrection() {
+		// Парные счета корректировки выбирает пользователь (по умолчанию их нет), "N/O" нет: счета строк - собственные.
+		if res.from, res.to, vs, err = checkedCorrectionAccounts(ctx, q, in, vs); err != nil {
+			return res, nil, err
+		}
+		return resolveInventLines(ctx, q, in, res, vs)
+	}
+	pairID := in.PairAccountID()
+	if pairID == 0 && in.CounterpartyID != 0 && cpKnown && op.HasPairDefault() {
+		if pairID, err = defaultPairAccount(ctx, q, op, in.CounterpartyID); err != nil {
 			return res, nil, err
 		}
 	}
-	var accVs []ledger.Violation
-	if res.header, accVs, err = checkedInventAccount(ctx, q, ledger.FieldInventHeaderAccount, headerID); err != nil {
+	pair, accVs, err := checkedInventAccount(ctx, q, op.PairAccountField(), pairID)
+	if err != nil {
 		return res, nil, err
 	}
 	vs = append(vs, accVs...)
+	override, accVs, err := checkedInventAccount(ctx, q, op.OverrideAccountField(), in.OverrideAccountID())
+	if err != nil {
+		return res, nil, err
+	}
+	vs = append(vs, accVs...)
+	res.from, res.to = op.PairOverride(pair, override) // разделение обратимо: (парный, N/O) -> (from, to)
+	return resolveInventLines(ctx, q, in, res, vs)
+}
+
+// checkedCorrectionAccounts проверяет парные счета корректировки (from - излишков, to - недостач) и дописывает
+// нарушения к vs.
+func checkedCorrectionAccounts(ctx context.Context, q queryer, in ledger.InventInput,
+	vs []ledger.Violation) (from, to ledger.InventAccount, _ []ledger.Violation, err error) {
+	from, fromVs, err := checkedInventAccount(ctx, q, ledger.FieldInventFromAccount, in.FromAccountID)
+	if err != nil {
+		return from, to, nil, err
+	}
+	to, toVs, err := checkedInventAccount(ctx, q, ledger.FieldInventToAccount, in.ToAccountID)
+	if err != nil {
+		return from, to, nil, err
+	}
+	return from, to, append(append(vs, fromVs...), toVs...), nil
+}
+
+// resolveInventLines проверяет строки журнала и подставляет счета строк по умолчанию; нарушения дописываются к vs.
+func resolveInventLines(ctx context.Context, q queryer, in ledger.InventInput, res inventResolved,
+	vs []ledger.Violation) (inventResolved, []ledger.Violation, error) {
 	for i, l := range in.Lines {
-		if accVs, err = resolveInventLine(ctx, q, in, i, l, &res.lines[i]); err != nil {
+		accVs, err := resolveInventLine(ctx, q, in, i, l, &res.lines[i])
+		if err != nil {
 			return res, nil, err
 		}
 		vs = append(vs, accVs...)
@@ -439,7 +542,7 @@ func resolveInventInput(ctx context.Context, q queryer, in ledger.InventInput) (
 	return res, vs, nil
 }
 
-// inventReferenceViolations проверяет тип операции, контрагента и место хранения журнала; cpKnown - контрагент
+// inventReferenceViolations проверяет тип операции, контрагента и места хранения журнала; cpKnown - контрагент
 // не задан или найден (для него можно искать счет по умолчанию).
 func inventReferenceViolations(ctx context.Context, q queryer, in ledger.InventInput) (vs []ledger.Violation, cpKnown bool, err error) {
 	known, err := exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM invent_operation WHERE id = ?)`, string(in.OperationID))
@@ -458,13 +561,19 @@ func inventReferenceViolations(ctx context.Context, q queryer, in ledger.InventI
 			vs = append(vs, ledger.InventCounterpartyUnknown(in.CounterpartyID))
 		}
 	}
-	if in.LocationID != 0 {
+	for _, loc := range []struct {
+		field string
+		id    ledger.LocationID
+	}{{ledger.FieldInventFromLocation, in.FromLocationID}, {ledger.FieldInventToLocation, in.ToLocationID}} {
+		if loc.id == 0 {
+			continue
+		}
 		var ok bool
-		if ok, err = exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM location WHERE id = ?)`, int64(in.LocationID)); err != nil {
+		if ok, err = exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM location WHERE id = ?)`, int64(loc.id)); err != nil {
 			return nil, false, err
 		}
 		if !ok {
-			vs = append(vs, ledger.InventLocationUnknown(in.LocationID))
+			vs = append(vs, ledger.InventLocationUnknown(loc.field, loc.id))
 		}
 	}
 	return vs, cpKnown, nil
@@ -479,8 +588,13 @@ func resolveInventLine(ctx context.Context, q queryer, in ledger.InventInput, i 
 		return nil, err
 	}
 	accID := l.AccountID
+	if in.OperationID == ledger.InventTransferOperation {
+		// Счета строк у перемещения нет: действует счет источника шапки; переданное значение игнорируется.
+		dst.Amount = l.Amount
+		return vs, nil
+	}
 	if accID == 0 && itemOK {
-		if accID, err = defaultLineAccount(ctx, q, in.OperationID, in.LocationID, l.ItemID); err != nil {
+		if accID, err = defaultLineAccount(ctx, q, in.OperationID, in.StockLocationID(), l.ItemID); err != nil {
 			return nil, err
 		}
 	}
@@ -534,12 +648,16 @@ func accountColumns(a ledger.InventAccount) (account, currency any) {
 	return int64(a.ID), string(a.Currency.ID)
 }
 
-// insertInventJournal вставляет неразнесенный журнал со строками и возвращает его id.
+// insertInventJournal вставляет неразнесенный журнал со строками и возвращает его id; in.Lines и r.amountSum
+// записываются как есть (хранимые значения).
 func insertInventJournal(ctx context.Context, tx *sql.Tx, in ledger.InventInput, r inventResolved) (ledger.InventJournalID, error) {
-	account, currency := accountColumns(r.header)
+	fromAccount, fromCurrency := accountColumns(r.from)
+	toAccount, toCurrency := accountColumns(r.to)
 	res, err := tx.ExecContext(ctx, `INSERT INTO invent_journal (date_time, note, invent_operation_id, counterparty_id,
-	  location_id, header_account_id, currency_id, amount_sum) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, in.DateTime, in.Note,
-		string(in.OperationID), nullableID(int64(in.CounterpartyID)), int64(in.LocationID), account, currency, int64(r.amountSum))
+	  from_location_id, to_location_id, from_account_id, from_currency_id, to_account_id, to_currency_id, amount_sum)
+	  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, in.DateTime, in.Note, string(in.OperationID),
+		nullableID(int64(in.CounterpartyID)), nullableID(int64(in.FromLocationID)), nullableID(int64(in.ToLocationID)),
+		fromAccount, fromCurrency, toAccount, toCurrency, int64(r.amountSum))
 	if err != nil {
 		return 0, fmt.Errorf("insert invent journal: %w", err)
 	}
@@ -551,13 +669,17 @@ func insertInventJournal(ctx context.Context, tx *sql.Tx, in ledger.InventInput,
 	return id, insertInventLines(ctx, tx, id, in, r)
 }
 
-// updateInventJournal записывает значения неразнесенного журнала и заменяет его строки.
+// updateInventJournal записывает значения неразнесенного журнала и заменяет его строки; in.Lines и r.amountSum
+// записываются как есть (хранимые значения).
 func updateInventJournal(ctx context.Context, tx *sql.Tx, id ledger.InventJournalID, in ledger.InventInput, r inventResolved) error {
-	account, currency := accountColumns(r.header)
+	fromAccount, fromCurrency := accountColumns(r.from)
+	toAccount, toCurrency := accountColumns(r.to)
 	if _, err := tx.ExecContext(ctx, `UPDATE invent_journal SET date_time = ?, note = ?, invent_operation_id = ?,
-	  counterparty_id = ?, location_id = ?, header_account_id = ?, currency_id = ?, amount_sum = ? WHERE id = ?`,
-		in.DateTime, in.Note, string(in.OperationID), nullableID(int64(in.CounterpartyID)), int64(in.LocationID), account,
-		currency, int64(r.amountSum), int64(id)); err != nil {
+	  counterparty_id = ?, from_location_id = ?, to_location_id = ?, from_account_id = ?, from_currency_id = ?,
+	  to_account_id = ?, to_currency_id = ?, amount_sum = ? WHERE id = ?`,
+		in.DateTime, in.Note, string(in.OperationID), nullableID(int64(in.CounterpartyID)), nullableID(int64(in.FromLocationID)),
+		nullableID(int64(in.ToLocationID)), fromAccount, fromCurrency, toAccount, toCurrency,
+		int64(r.amountSum), int64(id)); err != nil {
 		return fmt.Errorf("update invent journal %d: %w", id, err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM invent_trans WHERE invent_journal_id = ?`, int64(id)); err != nil {
@@ -566,13 +688,13 @@ func updateInventJournal(ctx context.Context, tx *sql.Tx, id ledger.InventJourna
 	return insertInventLines(ctx, tx, id, in, r)
 }
 
-// insertInventLines вставляет строки журнала в порядке ввода.
+// insertInventLines вставляет строки журнала в порядке ввода; количество и сумма записываются как есть.
 func insertInventLines(ctx context.Context, tx *sql.Tx, id ledger.InventJournalID, in ledger.InventInput, r inventResolved) error {
 	for i, l := range in.Lines {
 		account, currency := accountColumns(r.lines[i].Account)
 		if _, err := tx.ExecContext(ctx, `INSERT INTO invent_trans (invent_journal_id, item_id, qty, amount, ledger_account_id,
-		  currency_id) VALUES (?, ?, ?, ?, ?, ?)`, int64(id), int64(l.ItemID), int64(l.Qty), int64(l.Amount), account,
-			currency); err != nil {
+		  currency_id) VALUES (?, ?, ?, ?, ?, ?)`, int64(id), int64(l.ItemID), int64(l.Qty), int64(l.Amount),
+			account, currency); err != nil {
 			return fmt.Errorf("insert line %d of invent journal %d: %w", i, id, err)
 		}
 	}
@@ -591,7 +713,7 @@ func (s *Service) DeleteInventJournal(ctx context.Context, id ledger.InventJourn
 		return nil, fmt.Errorf("begin invent journal delete: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	cur, err := readInventJournal(ctx, tx, id)
+	cur, err := getInventJournal(ctx, tx, id)
 	if err != nil {
 		return nil, err
 	}

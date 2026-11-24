@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {type Component, computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {PostedFilter} from '@/api/gen/batch'
 import type {InventJournal} from '@/api/gen/invent'
 import BatchViolationsDialog from '@/batches/BatchViolationsDialog.vue'
@@ -10,7 +10,9 @@ import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {useColumnWidths} from '@/table/useColumnWidths'
+import InventCorrectionEditDialog from './InventCorrectionEditDialog.vue'
 import InventEditDialog from './InventEditDialog.vue'
+import InventTransferEditDialog from './InventTransferEditDialog.vue'
 import InventWriteoffEditDialog from './InventWriteoffEditDialog.vue'
 import {useInventList} from './inventList'
 import {inventNewRequest} from './newRequest'
@@ -22,14 +24,18 @@ const list = useInventList()
 const {filter, treeRows, selectedId, selected, violationsView, dateFromInvalid, dateToInvalid} = list
 const cmd = useCommands()
 // Команды создания документов - из общего реестра (те же, что у меню и панели инструментов)
-const newCommands = [cmd['invent.new.income'], cmd['invent.new.writeoff']]
+const newCommands = [cmd['invent.new.income'], cmd['invent.new.transfer'], cmd['invent.new.writeoff'], cmd['invent.new.correction']]
 const newMenu = ref<InstanceType<typeof DropdownPanel> | null>(null)
 const INCOME = 'income'
 const WRITEOFF = 'writeoff'
+const TRANSFER = 'transfer'
+const CORRECTION = 'correction'
 
 // Редактор открыт: null - закрыт, {journal: undefined} - новый журнал операции operation; savedId - журнал, сохраненный в редакторе
 const editor = ref<{ operation: string; journal?: InventJournal; savedId?: string } | null>(null)
-const editorComponent = computed(() => (editor.value?.operation === WRITEOFF ? InventWriteoffEditDialog : InventEditDialog))
+// Редактор выбирается по операции: поступление, списание, перемещение или корректировка
+const EDITORS: Record<string, Component> = {[WRITEOFF]: InventWriteoffEditDialog, [TRANSFER]: InventTransferEditDialog, [CORRECTION]: InventCorrectionEditDialog}
+const editorComponent = computed(() => EDITORS[editor.value?.operation ?? ''] ?? InventEditDialog)
 
 // Подпись фильтра по типу документа: выбранные типы через запятую; пусто - любой
 const operationText = computed(() => {

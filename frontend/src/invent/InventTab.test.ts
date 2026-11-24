@@ -9,7 +9,7 @@ import {useShell} from '@/shell/store'
 import {INVENT_FILTER_DEBOUNCE_MS, resetInventFilter} from './inventList'
 import {postInventNewRequest} from './newRequest'
 import InventTab from './InventTab.vue'
-import {counterparties, exchangeAccounts, itemList, journal, locationList, settings, violation} from './testData'
+import {correctionJournal, counterparties, exchangeAccounts, itemList, journal, locationList, settings, transferJournal, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
@@ -62,14 +62,14 @@ describe('InventTab', () => {
     vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: itemList})
-    vi.mocked(inventService.listInventOperations).mockResolvedValue({operations: [{id: 'income', label: 'Receipt'}, {id: 'writeoff', label: 'Writeoff'}]})
+    vi.mocked(inventService.listInventOperations).mockResolvedValue({operations: [{id: 'income', label: 'Receipt'}, {id: 'transfer', label: 'Transfer'}, {id: 'writeoff', label: 'Writeoff'}, {id: 'correction', label: 'Correction'}]})
     vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [plain, posted]})
     await useShell().refreshSettings()
   })
 
   it('renders the columns in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Date and time', 'Operation', 'Counterparty', 'Location', 'Header account', 'Amount', 'GL entry'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Date and time', 'Operation', 'Counterparty', 'Location', 'Paired entries account', 'Amount', 'GL entry'])
     const rows = rowsOf(w)
     expect(rows).toHaveLength(2)
     expect(rows[0]!.findAll('td').map((c) => c.text()).slice(1)).toEqual(['Receipt', 'A Alpha', 'W1', '20 Bank', '10,50 $', 'Not posted'])
@@ -116,11 +116,11 @@ describe('InventTab', () => {
     expect(w.findAll('tbody tr.line')).toHaveLength(1)
   })
 
-  it('offers the two create commands from the registry in a dropdown opened by the button and Insert', async () => {
+  it('offers the three create commands from the registry in a dropdown opened by the button and Insert', async () => {
     const w = await mountTab()
     expect(w.find('[data-test="invent.new.income"]').exists()).toBe(false)
     await btn(w, 'new').trigger('click')
-    expect(w.findAll('[role=menuitem]').map((b) => b.text())).toEqual(['Item receipt', 'Item writeoff'])
+    expect(w.findAll('[role=menuitem]').map((b) => b.text())).toEqual(['Item receipt', 'Item transfer', 'Item writeoff', 'Stock correction'])
     await btn(w, 'new').trigger('click')
     expect(w.find('[role=menu]').exists()).toBe(false)
     await press('Insert')
@@ -129,7 +129,7 @@ describe('InventTab', () => {
     expect(w.find('[role=menu]').exists()).toBe(false)
   })
 
-  it('creates a receipt or a writeoff journal through the commands (the menu items need an open database)', async () => {
+  it('creates a receipt, transfer or writeoff journal through the commands (the menu items need an open database)', async () => {
     const w = await mountTab()
     await btn(w, 'new').trigger('click')
     expect(w.find('[data-test="invent.new.income"]').attributes('disabled')).toBeDefined()
@@ -142,6 +142,11 @@ describe('InventTab', () => {
     expect(w.find('.dialog-title-text').text()).toBe('New item writeoff journal')
     await closeDialog(w)
     await btn(w, 'new').trigger('click')
+    await w.find('[data-test="invent.new.transfer"]').trigger('click')
+    await flushPromises()
+    expect(w.find('.dialog-title-text').text()).toBe('New item transfer journal')
+    await closeDialog(w)
+    await btn(w, 'new').trigger('click')
     await w.find('[data-test="invent.new.income"]').trigger('click')
     await flushPromises()
     expect(w.find('.dialog-title-text').text()).toBe('New item receipt journal')
@@ -151,9 +156,31 @@ describe('InventTab', () => {
     await flushPromises()
     expect(w.find('.dialog-title-text').text()).toBe('New item writeoff journal')
     await closeDialog(w)
+    postInventNewRequest('transfer')
+    await flushPromises()
+    expect(w.find('.dialog-title-text').text()).toBe('New item transfer journal')
+    await closeDialog(w)
+    postInventNewRequest('correction')
+    await flushPromises()
+    expect(w.find('.dialog-title-text').text()).toBe('New stock correction journal')
+    await closeDialog(w)
+    await btn(w, 'new').trigger('click')
+    await w.find('[data-test="invent.new.correction"]').trigger('click')
+    await flushPromises()
+    expect(w.find('.dialog-title-text').text()).toBe('New stock correction journal')
+    await closeDialog(w)
   })
 
-  it('opens the dialog of the journal operation: receipt or writeoff', async () => {
+  it('opens the dialog of the journal operation: receipt, writeoff or transfer', async () => {
+    vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [transferJournal('7'), plain]})
+    const t = await mountTab()
+    expect(rowsOf(t)[0]!.findAll('td').map((c) => c.text()).slice(1, 6)).toEqual(['Transfer', '', 'W1 → W2', '10:01 Cash → 20 Bank', '10,50 $'])
+    await rowsOf(t)[0]!.trigger('dblclick')
+    await flushPromises()
+    expect(t.find('.dialog-title-text').text()).toBe('Item transfer journal')
+    expect(t.find('[data-test=to-location]').exists()).toBe(true)
+    await closeDialog(t)
+    t.unmount()
     const writeoff = journal('3', {operation: {id: 'writeoff', label: 'Writeoff'}})
     vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [writeoff, plain]})
     const w = await mountTab()
@@ -164,6 +191,19 @@ describe('InventTab', () => {
     await rowsOf(w)[1]!.trigger('dblclick')
     await flushPromises()
     expect(w.find('.dialog-title-text').text()).toBe('Item receipt journal')
+  })
+
+  it('shows a correction row with the location, the paired accounts and the signed lines and opens its dialog', async () => {
+    const c = correctionJournal('6', {to_account: {id: '2', full_code: '10~01', name: 'Cash'}, to_currency: undefined})
+    vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [c, plain]})
+    const w = await mountTab()
+    expect(rowsOf(w)[0]!.findAll('td').map((x) => x.text()).slice(1, 6)).toEqual(['Correction', '', 'W1', '20 Bank / 10:01 Cash', '-10,50 $'])
+    expect(w.findAll('tbody tr.line')[0]!.findAll('td').map((x) => x.text())).toEqual(['Milk', '-2,500 l', '', '', '10:01 Cash', '-10,50 $', ''])
+    await rowsOf(w)[0]!.trigger('dblclick')
+    await flushPromises()
+    expect(w.find('.dialog-title-text').text()).toBe('Stock correction journal')
+    expect(w.find('[data-test=surplus-account]').exists()).toBe(true)
+    await closeDialog(w)
   })
 
   it('filters by document types with checkboxes and sends operation_ids', async () => {
@@ -177,10 +217,19 @@ describe('InventTab', () => {
     await wait(INVENT_FILTER_DEBOUNCE_MS + 60)
     await flushPromises()
     expect(vi.mocked(inventService.listInventJournals).mock.calls[0]![0].operation_ids).toEqual(['writeoff'])
+    await w.find('[data-test=operation-transfer]').setValue(true)
+    await wait(INVENT_FILTER_DEBOUNCE_MS + 60)
+    await flushPromises()
+    expect(vi.mocked(inventService.listInventJournals).mock.calls[1]![0].operation_ids).toEqual(['writeoff', 'transfer'])
+    expect(btn(w, 'operation-filter').text()).toContain('Transfer')
     await w.find('[data-test=operation-income]').setValue(true)
     await wait(INVENT_FILTER_DEBOUNCE_MS + 60)
     await flushPromises()
-    expect(vi.mocked(inventService.listInventJournals).mock.calls[1]![0].operation_ids).toEqual(['writeoff', 'income'])
+    expect(vi.mocked(inventService.listInventJournals).mock.calls[2]![0].operation_ids).toEqual(['writeoff', 'transfer', 'income'])
+    await w.find('[data-test=operation-correction]').setValue(true)
+    await wait(INVENT_FILTER_DEBOUNCE_MS + 60)
+    await flushPromises()
+    expect(vi.mocked(inventService.listInventJournals).mock.calls[3]![0].operation_ids).toEqual(['writeoff', 'transfer', 'income', 'correction'])
   })
 
   it('opens the editor with F2, Enter and double click; a posted journal opens read-only', async () => {
@@ -238,7 +287,7 @@ describe('InventTab', () => {
 
   it('shows the posting violations in the common dialog and does not reload', async () => {
     vi.mocked(inventService.postInventJournal).mockResolvedValue({journal: undefined, violations: [
-      violation('header_account_id', 'error.invent_trading_account_missing', {currency_id: 'UZS'}),
+      violation('from_account_id', 'error.invent_trading_account_missing', {currency_id: 'UZS'}),
       violation('lines', 'error.invent_lines_required'),
     ]})
     const w = await mountTab()

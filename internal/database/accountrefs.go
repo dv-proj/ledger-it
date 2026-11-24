@@ -74,6 +74,7 @@ func plainAccount(ctx context.Context, q queryer, id ledger.AccountID) (known, p
 	return true, !virtual && !trading, nil
 }
 
-// accountInInvent - условие "на счет с псевдонимом a ссылается складской журнал": счет шапки или счет строки.
-const accountInInvent = `(EXISTS (SELECT 1 FROM invent_journal ij WHERE ij.header_account_id = a.id)
+// accountInInvent - условие "на счет с псевдонимом a ссылается складской журнал": один из счетов шапки
+// (from_account_id, to_account_id) или счет строки.
+const accountInInvent = `(EXISTS (SELECT 1 FROM invent_journal ij WHERE ij.from_account_id = a.id OR ij.to_account_id = a.id)
 	         OR EXISTS (SELECT 1 FROM invent_trans it WHERE it.ledger_account_id = a.id))`

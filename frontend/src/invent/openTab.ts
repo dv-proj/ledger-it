@@ -10,7 +10,7 @@ export function openInventTab(): void {
   useTabs().open({id: INVENT_TAB_ID, titleKey: 'tabs.invent', component: InventTab, closable: true})
 }
 
-// Открывает вкладку и в ней редактор нового журнала указанной операции ("income" или "writeoff")
+// Открывает вкладку и в ней редактор нового журнала указанной операции ("income", "transfer", "correction" или "writeoff")
 export function openNewInvent(operation: string): void {
   openInventTab()
   postInventNewRequest(operation)

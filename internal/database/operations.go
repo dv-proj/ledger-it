@@ -40,11 +40,11 @@ func seedOperations(ctx context.Context, e execer, lang i18n.Lang) error {
 }
 
 // seedInventOperations добавляет недостающие типы складских операций с названиями на языке lang; существующие
-// строки не меняются, поэтому вызов идемпотентен. Порядок показа - ledger.InventOperationID.SortOrder.
+// строки не меняются, поэтому вызов идемпотентен. Порядок показа - ledger.InventOperationID.SortOrder, способ хранения знака - SignMode.
 func seedInventOperations(ctx context.Context, e execer, lang i18n.Lang) error {
 	for _, o := range ledger.InventOperations() {
-		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO invent_operation (id, label, sort_order) VALUES (?, ?, ?)`,
-			string(o), i18n.T(lang, o.NameKey()), o.SortOrder()); err != nil {
+		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO invent_operation (id, label, sort_order, sign_mode)
+			VALUES (?, ?, ?, ?)`, string(o), i18n.T(lang, o.NameKey()), o.SortOrder(), string(o.SignMode())); err != nil {
 			return fmt.Errorf("seed invent operation %q: %w", o, err)
 		}
 	}

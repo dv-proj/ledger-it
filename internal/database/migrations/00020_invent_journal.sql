@@ -10,12 +10,25 @@ CREATE TABLE invent_operation (
         CHECK (id <> ''),
     label      TEXT    NOT NULL UNIQUE
         CHECK (label <> ''),
-    sort_order INTEGER NOT NULL DEFAULT 0
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    -- Знак количества и суммы строк (qty, amount) и суммы шапки (amount_sum) и его инверсия при записи и чтении:
+    -- 'positive' - значения вводятся и хранятся неотрицательными как есть (поступление, перемещение);
+    -- 'negative' - код вводит и показывает неотрицательные величины, а в БД они хранятся неположительными, то есть
+    -- с инверсией знака при записи и чтении (списание); 'signed' - значения вводятся и хранятся со своим знаком, без
+    -- инверсии (корректировка). Допустимые знаки проверяют триггеры ниже. Значение задает код при создании строки.
+    sign_mode  TEXT    NOT NULL
+        CHECK (sign_mode IN ('positive', 'negative', 'signed'))
 ) STRICT;
 
--- Складской журнал (заголовок). Суммы - в минимальных единицах валюты своего счета. Счет шапки и валюта
--- связаны составным внешним ключом (header_account_id, currency_id) как у ledger_trans: на черновике счет может
--- быть пуст. ledger_batch_id - операция главной книги, созданная разноской; NULL - журнал не разнесен.
+-- Складской журнал (заголовок). Суммы - в минимальных единицах валюты. Поля from_* и to_* зависят от типа операции
+-- (какие используются и что означают, проверяет код; БД держит только целостность): у поступления to_location - склад
+-- поступления, from_account - парный (балансирующий) счет, to_account - "N/O" счет остатка; у списания
+-- from_location - склад, from_account - "N/O" счет остатка, to_account - парный счет; у перемещения from_location и
+-- from_account - источник, to_location и to_account - получатель (amount_sum - в валюте получателя), counterparty_id и
+-- счета строк пусты; неиспользуемые поля - NULL.
+-- "N/O": пусто - игнорируется, значение - действующий счет всех строк при разноске (счет самой строки не меняется).
+-- Счет и валюта каждой пары связаны составным внешним ключом (account, currency) как у ledger_trans: на черновике
+-- счет может быть пуст. ledger_batch_id - операция главной книги, созданная разноской; NULL - журнал не разнесен.
 CREATE TABLE invent_journal (
     id                  INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     -- Дата и время в UTC, целое YYYYMMDDhhmmss (как ledger_batch.date_time).
@@ -27,49 +40,59 @@ CREATE TABLE invent_journal (
     -- Контрагент журнала; NULL - не задан.
     counterparty_id     INTEGER NULL
         REFERENCES counterparty (id) ON UPDATE RESTRICT ON DELETE RESTRICT,
-    location_id         INTEGER NOT NULL
+    -- Места хранения: источник и получатель; NULL - не используется или не выбрано.
+    from_location_id    INTEGER NULL
         REFERENCES location (id) ON UPDATE RESTRICT ON DELETE RESTRICT,
-    -- Счет шапки: не виртуальный и не торговый (триггеры ниже); NULL - не выбран.
-    header_account_id   INTEGER NULL,
-    -- Валюта счета шапки; NULL только без счета.
-    currency_id         TEXT    NULL,
-    -- Сумма шапки в валюте счета шапки.
-    amount_sum          INTEGER NOT NULL DEFAULT 0
-        CHECK (amount_sum >= 0),
+    to_location_id      INTEGER NULL
+        REFERENCES location (id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+    -- Счета и их валюты: не виртуальные и не торговые (триггеры ниже); NULL - не используется или не выбран.
+    from_account_id     INTEGER NULL,
+    from_currency_id    TEXT    NULL,
+    to_account_id       INTEGER NULL,
+    to_currency_id      TEXT    NULL,
+    -- Сумма шапки в валюте парного счета.
+    -- Знак зависит от sign_mode типа операции (триггеры ниже).
+    amount_sum          INTEGER NOT NULL DEFAULT 0,
     -- Операция главной книги; NULL - не разнесен. Ставится и снимается только разноской и ее отменой.
     ledger_batch_id     INTEGER NULL
         REFERENCES ledger_batch (id) ON UPDATE RESTRICT ON DELETE RESTRICT,
-    CHECK ((header_account_id IS NULL) = (currency_id IS NULL)),
-    FOREIGN KEY (header_account_id, currency_id) REFERENCES ledger_accounts (id, currency_id)
+    CHECK ((from_account_id IS NULL) = (from_currency_id IS NULL)),
+    CHECK ((to_account_id IS NULL) = (to_currency_id IS NULL)),
+    FOREIGN KEY (from_account_id, from_currency_id) REFERENCES ledger_accounts (id, currency_id)
+        ON UPDATE RESTRICT ON DELETE RESTRICT,
+    FOREIGN KEY (to_account_id, to_currency_id) REFERENCES ledger_accounts (id, currency_id)
         ON UPDATE RESTRICT ON DELETE RESTRICT
 ) STRICT;
 
 CREATE INDEX invent_journal_date_time_idx ON invent_journal (date_time);
 CREATE INDEX invent_journal_invent_operation_id_idx ON invent_journal (invent_operation_id);
 CREATE INDEX invent_journal_counterparty_id_idx ON invent_journal (counterparty_id);
-CREATE INDEX invent_journal_location_id_idx ON invent_journal (location_id);
-CREATE INDEX invent_journal_header_account_id_idx ON invent_journal (header_account_id);
-CREATE INDEX invent_journal_currency_id_idx ON invent_journal (currency_id);
+CREATE INDEX invent_journal_from_location_id_idx ON invent_journal (from_location_id);
+CREATE INDEX invent_journal_to_location_id_idx ON invent_journal (to_location_id);
+CREATE INDEX invent_journal_from_account_id_idx ON invent_journal (from_account_id);
+CREATE INDEX invent_journal_to_account_id_idx ON invent_journal (to_account_id);
+CREATE INDEX invent_journal_from_currency_id_idx ON invent_journal (from_currency_id);
+CREATE INDEX invent_journal_to_currency_id_idx ON invent_journal (to_currency_id);
 -- Операция главной книги принадлежит не более чем одному журналу.
 CREATE UNIQUE INDEX invent_journal_ledger_batch_id_uidx ON invent_journal (ledger_batch_id)
     WHERE ledger_batch_id IS NOT NULL;
 
 -- Строка журнала. Количество - в минимальных единицах единицы измерения номенклатуры (unit.denom), сумма - в
--- валюте счета строки. Счет строки может быть пуст (черновик); он связан с валютой составным внешним ключом.
+-- валюте счета строки; знак - по sign_mode типа операции журнала (триггеры ниже), количество и сумма строки не
+-- бывают разных знаков. Счет строки может быть пуст (черновик); он связан с валютой составным внешним ключом.
 CREATE TABLE invent_trans (
     id                INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     invent_journal_id INTEGER NOT NULL
         REFERENCES invent_journal (id) ON UPDATE RESTRICT ON DELETE CASCADE,
     item_id           INTEGER NOT NULL
         REFERENCES item (id) ON UPDATE RESTRICT ON DELETE RESTRICT,
-    qty               INTEGER NOT NULL
-        CHECK (qty <> 0),
-    amount            INTEGER NOT NULL DEFAULT 0
-        CHECK (amount >= 0),
+    qty               INTEGER NOT NULL,
+    amount            INTEGER NOT NULL DEFAULT 0,
     -- Счет учета: не виртуальный и не торговый (триггеры ниже); NULL - не выбран.
     ledger_account_id INTEGER NULL,
     currency_id       TEXT    NULL,
     CHECK ((ledger_account_id IS NULL) = (currency_id IS NULL)),
+    CHECK (NOT ((qty > 0 AND amount < 0) OR (qty < 0 AND amount > 0))),
     FOREIGN KEY (ledger_account_id, currency_id) REFERENCES ledger_accounts (id, currency_id)
         ON UPDATE RESTRICT ON DELETE RESTRICT
 ) STRICT;
@@ -92,7 +115,7 @@ CREATE INDEX item_group_default_ledger_account_id_idx ON item_group (default_led
 -- Счета журнала и значений по умолчанию не виртуальные и не торговые.
 -- +goose StatementBegin
 CREATE TRIGGER invent_journal_account_insert BEFORE INSERT ON invent_journal
-WHEN EXISTS (SELECT 1 FROM ledger_accounts WHERE id = NEW.header_account_id
+WHEN EXISTS (SELECT 1 FROM ledger_accounts WHERE id IN (NEW.from_account_id, NEW.to_account_id)
              AND (is_virtual = 1 OR account_kind_id = 'trading'))
 BEGIN
     SELECT RAISE(ABORT, 'cannot use a virtual or trading account in an inventory journal');
@@ -100,8 +123,8 @@ END;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
-CREATE TRIGGER invent_journal_account_update BEFORE UPDATE OF header_account_id ON invent_journal
-WHEN EXISTS (SELECT 1 FROM ledger_accounts WHERE id = NEW.header_account_id
+CREATE TRIGGER invent_journal_account_update BEFORE UPDATE OF from_account_id, to_account_id ON invent_journal
+WHEN EXISTS (SELECT 1 FROM ledger_accounts WHERE id IN (NEW.from_account_id, NEW.to_account_id)
              AND (is_virtual = 1 OR account_kind_id = 'trading'))
 BEGIN
     SELECT RAISE(ABORT, 'cannot use a virtual or trading account in an inventory journal');
@@ -167,7 +190,7 @@ END;
 -- +goose StatementBegin
 CREATE TRIGGER invent_account_kind_update BEFORE UPDATE OF account_kind_id, is_virtual ON ledger_accounts
 WHEN (NEW.is_virtual = 1 OR NEW.account_kind_id = 'trading')
- AND (EXISTS (SELECT 1 FROM invent_journal WHERE header_account_id = OLD.id)
+ AND (EXISTS (SELECT 1 FROM invent_journal WHERE from_account_id = OLD.id OR to_account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM invent_trans WHERE ledger_account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM counterparty WHERE income_account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM item_group WHERE default_ledger_account_id = OLD.id))
@@ -218,8 +241,10 @@ CREATE TRIGGER invent_journal_posted_update BEFORE UPDATE ON invent_journal
 WHEN (OLD.ledger_batch_id IS NOT NULL OR NEW.ledger_batch_id IS NOT NULL)
  AND (NEW.id IS NOT OLD.id OR NEW.date_time IS NOT OLD.date_time OR NEW.note IS NOT OLD.note
       OR NEW.invent_operation_id IS NOT OLD.invent_operation_id OR NEW.counterparty_id IS NOT OLD.counterparty_id
-      OR NEW.location_id IS NOT OLD.location_id OR NEW.header_account_id IS NOT OLD.header_account_id
-      OR NEW.currency_id IS NOT OLD.currency_id OR NEW.amount_sum IS NOT OLD.amount_sum)
+      OR NEW.from_location_id IS NOT OLD.from_location_id OR NEW.to_location_id IS NOT OLD.to_location_id
+      OR NEW.from_account_id IS NOT OLD.from_account_id OR NEW.from_currency_id IS NOT OLD.from_currency_id
+      OR NEW.to_account_id IS NOT OLD.to_account_id OR NEW.to_currency_id IS NOT OLD.to_currency_id
+      OR NEW.amount_sum IS NOT OLD.amount_sum)
 BEGIN
     SELECT RAISE(ABORT, 'cannot change a posted inventory journal');
 END;
@@ -271,7 +296,56 @@ BEGIN
 END;
 -- +goose StatementEnd
 
+-- Знак значений по sign_mode типа операции журнала: 'positive' - количество, сумма строки и сумма шапки
+-- неотрицательны, 'negative' - неположительны, 'signed' - любые. Сумму шапки проверяют вставка журнала и смена
+-- типа или суммы; строки журнала при смене типа не проверяются (их заменяет код).
+-- +goose StatementBegin
+CREATE TRIGGER invent_trans_sign_insert BEFORE INSERT ON invent_trans
+WHEN EXISTS (SELECT 1 FROM invent_journal j JOIN invent_operation o ON o.id = j.invent_operation_id
+             WHERE j.id = NEW.invent_journal_id
+               AND ((o.sign_mode = 'positive' AND (NEW.qty < 0 OR NEW.amount < 0))
+                    OR (o.sign_mode = 'negative' AND (NEW.qty > 0 OR NEW.amount > 0))))
+BEGIN
+    SELECT RAISE(ABORT, 'sign of an inventory line does not match the operation');
+END;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE TRIGGER invent_trans_sign_update BEFORE UPDATE OF qty, amount, invent_journal_id ON invent_trans
+WHEN EXISTS (SELECT 1 FROM invent_journal j JOIN invent_operation o ON o.id = j.invent_operation_id
+             WHERE j.id = NEW.invent_journal_id
+               AND ((o.sign_mode = 'positive' AND (NEW.qty < 0 OR NEW.amount < 0))
+                    OR (o.sign_mode = 'negative' AND (NEW.qty > 0 OR NEW.amount > 0))))
+BEGIN
+    SELECT RAISE(ABORT, 'sign of an inventory line does not match the operation');
+END;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE TRIGGER invent_journal_sign_insert BEFORE INSERT ON invent_journal
+WHEN EXISTS (SELECT 1 FROM invent_operation o WHERE o.id = NEW.invent_operation_id
+             AND ((o.sign_mode = 'positive' AND NEW.amount_sum < 0)
+                  OR (o.sign_mode = 'negative' AND NEW.amount_sum > 0)))
+BEGIN
+    SELECT RAISE(ABORT, 'sign of an inventory journal amount does not match the operation');
+END;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE TRIGGER invent_journal_sign_update BEFORE UPDATE OF invent_operation_id, amount_sum ON invent_journal
+WHEN EXISTS (SELECT 1 FROM invent_operation o WHERE o.id = NEW.invent_operation_id
+             AND ((o.sign_mode = 'positive' AND NEW.amount_sum < 0)
+                  OR (o.sign_mode = 'negative' AND NEW.amount_sum > 0)))
+BEGIN
+    SELECT RAISE(ABORT, 'sign of an inventory journal amount does not match the operation');
+END;
+-- +goose StatementEnd
+
 -- +goose Down
+DROP TRIGGER invent_journal_sign_update;
+DROP TRIGGER invent_journal_sign_insert;
+DROP TRIGGER invent_trans_sign_update;
+DROP TRIGGER invent_trans_sign_insert;
 DROP TRIGGER invent_trans_posted_delete;
 DROP TRIGGER invent_trans_posted_update;
 DROP TRIGGER invent_trans_posted_insert;

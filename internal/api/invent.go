@@ -80,8 +80,8 @@ func (s *InventService) ResolveInventDefaults(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	res := &ledgerpb.ResolveInventDefaultsResponse{HeaderAccount: accountRefToProto(d.HeaderAccount.AccountRef),
-		HeaderCurrency: inventCurrencyToProto(d.HeaderAccount), Items: make([]*ledgerpb.InventItemDefault, len(d.Items))}
+	res := &ledgerpb.ResolveInventDefaultsResponse{PairAccount: accountRefToProto(d.PairAccount.AccountRef),
+		PairCurrency: inventCurrencyToProto(d.PairAccount), Items: make([]*ledgerpb.InventItemDefault, len(d.Items))}
 	for i, it := range d.Items {
 		res.Items[i] = &ledgerpb.InventItemDefault{ItemId: int64(it.Item), Account: accountRefToProto(it.Account.AccountRef),
 			Currency: inventCurrencyToProto(it.Account)}
@@ -150,7 +150,8 @@ func inventInput(req *ledgerpb.InventJournalInput) ledger.InventInput {
 	}
 	return ledger.InventInput{DateTime: req.GetDateTime(), Note: req.GetNote(),
 		OperationID: ledger.InventOperationID(req.GetOperationId()), CounterpartyID: ledger.CounterpartyID(req.GetCounterpartyId()),
-		LocationID: ledger.LocationID(req.GetLocationId()), HeaderAccountID: ledger.AccountID(req.GetHeaderAccountId()),
+		FromLocationID: ledger.LocationID(req.GetFromLocationId()), ToLocationID: ledger.LocationID(req.GetToLocationId()),
+		FromAccountID: ledger.AccountID(req.GetFromAccountId()), ToAccountID: ledger.AccountID(req.GetToAccountId()),
 		AmountSum: ledger.Amount(req.GetAmountSum()), Lines: lines}
 }
 
@@ -183,11 +184,18 @@ func inventJournalToProto(j ledger.InventJournal) *ledgerpb.InventJournal {
 			Account: accountRefToProto(l.Account.AccountRef), Currency: inventCurrencyToProto(l.Account)}
 	}
 	res := &ledgerpb.InventJournal{Id: int64(j.ID), DateTime: j.DateTime, Note: j.Note, Operation: inventOperationToProto(j.Operation),
-		Location:      &ledgerpb.LocationRef{Id: int64(j.Location.ID), Code: j.Location.Code, Name: j.Location.Name},
-		HeaderAccount: accountRefToProto(j.HeaderAccount.AccountRef), HeaderCurrency: inventCurrencyToProto(j.HeaderAccount),
+		FromLocation: locationRefToProto(j.FromLocation), ToLocation: locationRefToProto(j.ToLocation),
+		FromAccount: accountRefToProto(j.FromAccount.AccountRef), FromCurrency: inventCurrencyToProto(j.FromAccount),
+		ToAccount: accountRefToProto(j.ToAccount.AccountRef), ToCurrency: inventCurrencyToProto(j.ToAccount),
 		AmountSum: int64(j.AmountSum), LedgerBatchId: int64(j.BatchID), Posted: j.Posted, Lines: lines}
 	if j.Counterparty.ID != 0 {
 		res.Counterparty = counterpartyRefToProto(j.Counterparty)
 	}
 	return res
+}
+
+// locationRefToProto переводит краткие сведения о месте хранения в сообщение API; у незаданного места (id = 0) - пустое
+// сообщение.
+func locationRefToProto(l ledger.LocationRef) *ledgerpb.LocationRef {
+	return &ledgerpb.LocationRef{Id: int64(l.ID), Code: l.Code, Name: l.Name}
 }

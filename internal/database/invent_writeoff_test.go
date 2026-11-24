@@ -10,10 +10,13 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// wo возвращает значения журнала списания: счет шапки - USD ASSET, место MAIN, переданные строки.
+// wo возвращает значения журнала списания: парный счет (to_account) - USD ASSET, место (from_location) MAIN,
+// переданные строки.
 func (e *inventEnv) wo(lines ...ledger.InventLineInput) ledger.InventInput {
 	in := e.in(lines...)
 	in.OperationID, in.Note = ledger.InventWriteoffOperation, "writeoff"
+	in.FromLocationID, in.ToLocationID = in.ToLocationID, 0
+	in.ToAccountID, in.FromAccountID = in.FromAccountID, 0
 	return in
 }
 
@@ -125,7 +128,8 @@ func TestPostWriteoffTwoCurrencies(t *testing.T) {
 	env.receive(5, 1500, env.usd2)
 	b0, rates := env.snapshot(), env.rates()
 	in := env.wo(env.ln(2, 1000, env.usd2))
-	in.HeaderAccountID, in.AmountSum = env.eur, 1350 // 1350 EUR за 1000 USD
+	setPair(&in, env.eur)
+	in.AmountSum = 1350 // 1350 EUR за 1000 USD
 	j := env.postJ(env.newJ(in).ID)
 	if j.AmountSum != 1350 {
 		t.Errorf("amount_sum = %d", j.AmountSum)
@@ -252,16 +256,15 @@ func TestPostWriteoffRules(t *testing.T) {
 		in   ledger.InventInput
 		want [][2]string
 	}{
-		{"no lines", ledger.InventInput{OperationID: "writeoff", DateTime: inventDT, LocationID: ledger.LocationID(env.loc), HeaderAccountID: env.usd},
+		{"no lines", ledger.InventInput{OperationID: "writeoff", DateTime: inventDT, FromLocationID: ledger.LocationID(env.loc), ToAccountID: env.usd},
 			[][2]string{{"lines", "error.invent_lines_required"}}},
-		{"no header account", func() ledger.InventInput { in := good(); in.HeaderAccountID = 0; return in }(),
-			[][2]string{{"header_account_id", "error.invent_header_account_required"}}},
+		{"no header account", func() ledger.InventInput { in := good(); setPair(&in, 0); return in }(),
+			[][2]string{{"to_account_id", "error.invent_header_account_required"}}},
 		{"no line account", env.wo(ledger.InventLineInput{ItemID: noAcc.ID, Qty: 1, Amount: 100}),
 			[][2]string{{"lines[0].account_id", "error.invent_line_account_required"}}},
-		{"negative qty", env.wo(env.ln(-1, 100, env.usd2)), [][2]string{{"lines[0].qty", "error.invent_qty_invalid"}}},
 		{"mixed currencies", env.wo(env.ln(1, 100, env.usd2), env.ln(1, 100, env.eur)),
 			[][2]string{{"lines", "error.invent_lines_currency_mixed"}}},
-		{"amount_sum required", func() ledger.InventInput { in := good(); in.HeaderAccountID = env.eur; return in }(),
+		{"amount_sum required", func() ledger.InventInput { in := good(); setPair(&in, env.eur); return in }(),
 			[][2]string{{"amount_sum", "error.invent_amount_sum_required"}}},
 		{"same account", func() ledger.InventInput { in := good(); in.Lines[0].AccountID = env.usd; return in }(),
 			[][2]string{{"lines[0].account_id", "error.invent_accounts_same"}}},
@@ -318,7 +321,7 @@ func TestWriteoffDefaults(t *testing.T) {
 		"income":             {ledger.InventIncomeOperation, child.ID, env.usd2},
 		"default is income":  {"", child.ID, env.usd2},
 	} {
-		if got := resolve(tc.op, tc.cp, loc).HeaderAccount.ID; got != tc.want {
+		if got := resolve(tc.op, tc.cp, loc).PairAccount.ID; got != tc.want {
 			t.Errorf("%s: header = %d, want %d", name, got, tc.want)
 		}
 	}
@@ -358,16 +361,16 @@ func TestWriteoffDefaults(t *testing.T) {
 	}
 
 	// Сохранение журнала списания подставляет те же счета.
-	in := ledger.InventInput{DateTime: inventDT, OperationID: "writeoff", CounterpartyID: child.ID, LocationID: loc,
+	in := ledger.InventInput{DateTime: inventDT, OperationID: "writeoff", CounterpartyID: child.ID, FromLocationID: loc,
 		Lines: []ledger.InventLineInput{{ItemID: env.item, Qty: 1, Amount: 10}}}
 	j := env.newJ(in)
-	if j.HeaderAccount.ID != env.usd || j.Lines[0].Account.ID != env.usd2 {
-		t.Errorf("saved defaults: header %d, line %d", j.HeaderAccount.ID, j.Lines[0].Account.ID)
+	if j.ToAccount.ID != env.usd || j.FromAccount.ID != 0 || j.Lines[0].Account.ID != env.usd2 {
+		t.Errorf("saved defaults: pair %d, override %d, line %d", j.ToAccount.ID, j.FromAccount.ID, j.Lines[0].Account.ID)
 	}
-	in.OperationID = "income"
+	in.OperationID, in.FromLocationID, in.ToLocationID = "income", 0, loc
 	j = env.newJ(in)
-	if j.HeaderAccount.ID != env.usd2 || j.Lines[0].Account.ID != env.eur {
-		t.Errorf("saved income defaults: header %d, line %d", j.HeaderAccount.ID, j.Lines[0].Account.ID)
+	if j.FromAccount.ID != env.usd2 || j.ToAccount.ID != 0 || j.Lines[0].Account.ID != env.eur {
+		t.Errorf("saved income defaults: pair %d, override %d, line %d", j.FromAccount.ID, j.ToAccount.ID, j.Lines[0].Account.ID)
 	}
 }
 

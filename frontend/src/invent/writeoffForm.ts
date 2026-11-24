@@ -7,7 +7,7 @@ import type {PickerOption, PickerSource} from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
 import {formatScaled, parseScaled} from '@/format/scaled'
 import {itemChoices} from '@/items/itemOptions'
-import {type InventGridLine, useInventForm, WRITEOFF_OPERATION} from './inventForm'
+import {CORRECTION_OPERATION, type InventGridLine, TRANSFER_OPERATION, useInventForm, WRITEOFF_OPERATION} from './inventForm'
 import {accountStockOptions, itemStockOptions, proposeAmount, stockKey} from './writeoffStocks'
 
 // Остатки, загруженные для выпадающих списков строки: номенклатура (по месту и счету строки) и счета (по номенклатуре и месту)
@@ -16,9 +16,12 @@ interface LineStocks {
   accounts: ItemStock[]
 }
 
-// Состояние и отправка формы журнала списания: общая часть - useInventForm, здесь остатки (источники выбора) и автоподбор суммы строки
-export function useWriteoffForm(journal?: InventJournal) {
-  const base = useInventForm(journal, WRITEOFF_OPERATION)
+// Состояние и отправка формы журнала, уменьшающего остаток (списание, перемещение): общая часть - useInventForm, здесь остатки (источники выбора)
+// и автоподбор суммы строки. У перемещения счет строки - всегда счет источника шапки (effectiveAccount), собственного счета у строки нет
+export function useStockOutForm(journal: InventJournal | undefined, operation: string) {
+  const base = useInventForm(journal, operation)
+  const transfer = (journal?.operation?.id || operation) === TRANSFER_OPERATION
+  const correction = (journal?.operation?.id || operation) === CORRECTION_OPERATION
   const dialogs = useDialogs()
   const {location, viewOnly} = base
 
@@ -43,9 +46,9 @@ export function useWriteoffForm(journal?: InventJournal) {
 
   const slot = (line: InventGridLine): LineStocks => (lineStocks[line.key] ??= {items: [], accounts: []})
 
-  // Открыт список номенклатуры строки: остатки места хранения (с учетом счета строки, если он выбран)
+  // Открыт список номенклатуры строки: остатки места хранения (с учетом действующего счета строки, если он есть)
   async function loadItemStocks(line: InventGridLine): Promise<void> {
-    const found = await fetchStocks({account_id: line.account || '0'})
+    const found = await fetchStocks({account_id: base.effectiveAccount(line) || '0'})
     slot(line).items = found
   }
   // Открыт список счетов строки: остатки ее номенклатуры в месте хранения
@@ -82,18 +85,32 @@ export function useWriteoffForm(journal?: InventJournal) {
     if (viewOnly.value || line.amountManual) return
     const mine = (seq.get(line.key) ?? 0) + 1
     seq.set(line.key, mine)
-    const {item, account} = line
+    const item = line.item
+    // Действующий счет: N/O счет остатка шапки или счет строки
+    const account = base.effectiveAccount(line)
     const stock = item !== '' && account !== '' && line.qty.trim() !== '' && location.value !== '' ? await stockOf(item, account) : undefined
     // за время запроса строка изменилась или сумму ввели вручную
-    if (seq.get(line.key) !== mine || line.amountManual || line.item !== item || line.account !== account) return
+    if (seq.get(line.key) !== mine || line.amountManual || line.item !== item || base.effectiveAccount(line) !== account) return
     const qtyMinor = parseScaled(line.qty, base.itemInfoById(item)?.denom ?? 1, base.separator())
-    const amount = proposeAmount(stock, qtyMinor)
-    line.amount = amount !== undefined && stock?.currency ? formatScaled(amount, stock.currency.denom, base.separator()) : ''
+    // Корректировка: количество со знаком; предлагается только сумма недостачи (отрицательное количество) - со знаком минус, для излишка предложить нечего
+    const shortage = correction && qtyMinor.startsWith('-')
+    const amount = correction && !shortage ? undefined : proposeAmount(stock, shortage ? qtyMinor.slice(1) : qtyMinor)
+    line.amount = amount !== undefined && stock?.currency ? formatScaled(shortage ? `-${amount}` : amount, stock.currency.denom, base.separator()) : ''
   }
 
   // --- правка полей: общая часть + автоподбор ---
   // Выбор строки из списка «По остаткам» номенклатуры подставляет и счет остатка (до обновления самого значения)
+  // У перемещения выбор остатка подставляет в пустой счет источника счет этого остатка
   function onItemSelect(line: InventGridLine, option: PickerOption): void {
+    if (transfer) {
+      if (!option.meta || base.stockAccount.value !== '') return
+      const stock = slot(line).items.find((s) => stockKey(s) === option.key)
+      if (stock?.account) {
+        base.seedAccount(stock.account, stock.currency ? ({id: stock.currency.id, symbol: stock.currency.symbol, name: '', denom: stock.currency.denom} satisfies Currency) : undefined)
+      }
+      setStockAccount(option.meta)
+      return
+    }
     if (!option.meta || line.account !== '') return
     const stock = slot(line).items.find((s) => stockKey(s) === option.key)
     if (stock?.account) {
@@ -118,12 +135,22 @@ export function useWriteoffForm(journal?: InventJournal) {
     base.setAccount(line, id)
     void propose(line)
   }
+  // Смена N/O счета меняет действующий счет строк: предлагаемые суммы пересчитываются (введенные вручную не трогаются)
+  function setStockAccount(id: string): void {
+    base.setStockAccount(id)
+    // у корректировки это парный счет излишков: действующий счет строк от него не зависит
+    if (correction) return
+    for (const line of base.lines.value) void propose(line)
+  }
   function setLocation(id: string): void {
     stockCache.clear()
     base.setLocation(id)
   }
 
   return {
-    ...base, itemSources, accountSources, loadItemStocks, loadAccountStocks, onItemSelect, setItem, setQty, setAccount, setLocation,
+    ...base, itemSources, accountSources, loadItemStocks, loadAccountStocks, onItemSelect, setItem, setQty, setAccount, setLocation, setStockAccount,
   }
 }
+
+// Форма журнала списания
+export const useWriteoffForm = (journal?: InventJournal) => useStockOutForm(journal, WRITEOFF_OPERATION)

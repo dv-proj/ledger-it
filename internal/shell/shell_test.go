@@ -572,7 +572,7 @@ func TestBatchesThroughShell(t *testing.T) {
 	}
 	env.createDB("Batches")
 	ops, err := env.shell.ListOperations(env.ctx)
-	if err != nil || len(ops) != 4 || ops[0].ID != ledger.General || ops[0].IsAuto || ops[1].ID != ledger.CurrencyExchange || !ops[1].IsAuto {
+	if err != nil || len(ops) != 6 || ops[0].ID != ledger.General || ops[0].IsAuto || ops[1].ID != ledger.CurrencyExchange || !ops[1].IsAuto {
 		t.Fatalf("operations = %+v, err = %v", ops, err)
 	}
 	seeded, err := env.shell.ListBatches(env.ctx, ledger.BatchFilter{})
@@ -674,7 +674,7 @@ func TestItemCatalogsThroughShell(t *testing.T) {
 	if types, err := env.shell.ListItemTypes(env.ctx); err != nil || len(types) != 2 {
 		t.Fatalf("item types = %+v, err = %v", types, err)
 	}
-	if stocks, err := env.shell.ListItemStocks(env.ctx, ledger.ItemStockFilter{}); err != nil || len(stocks) != 0 {
+	if stocks, err := env.shell.ListItemStocks(env.ctx, ledger.ItemStockFilter{}); err != nil || len(stocks) != 4 { // остатки тестовых складских журналов
 		t.Fatalf("stocks = %+v, err = %v", stocks, err)
 	}
 	if vs, err = env.shell.DeleteItem(env.ctx, it.ID); err != nil || len(vs) > 0 {

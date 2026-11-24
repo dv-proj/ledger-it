@@ -163,7 +163,10 @@ func seedTestOperations(ctx context.Context, db *sql.DB, params CreateParams) er
 			return ierr
 		}
 	}
-	return seedTestExchanges(ctx, svc, ids, counterparties, first, params)
+	if err = seedTestExchanges(ctx, svc, ids, counterparties, first, params); err != nil {
+		return err
+	}
+	return seedTestInvent(ctx, svc, ids, counterparties, first, params)
 }
 
 // tdMoment возвращает момент тестовой записи: месяц (1 - три месяца назад, 3 - прошлый), день и время;

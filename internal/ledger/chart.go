@@ -103,6 +103,9 @@ func buildChart(withChildren bool, foreign [2]CurrencyID) []ChartAccount {
 				sub("cash", "cash"),
 				sub("bank", "bank", sub("checking", "bank_checking"), sub("savings", "bank_savings")),
 				sub("receivables", "receivables"),
+				// Счета учета запасов номенклатуры (только тестовый план): товары и материалы.
+				sub("goods", "inventory_goods"),
+				sub("materials", "inventory_materials"),
 				// Счета в иностранных валютах (только тестовый план).
 				sub("foreign", "bank_foreign", subIn("foreign_first", "bank_foreign_account", foreign[0]),
 					subIn("foreign_second", "bank_foreign_account", foreign[1])),

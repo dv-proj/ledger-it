@@ -269,7 +269,7 @@ func TestChartIsFreshCopy(t *testing.T) {
 	a := TestChart("USD")
 	a[0].Children[0].CodeKey = "changed"
 	a[0].Children = a[0].Children[:1]
-	if b := TestChart("USD"); b[0].Children[0].CodeKey != "accountcode.cash" || len(b[0].Children) != 4 {
+	if b := TestChart("USD"); b[0].Children[0].CodeKey != "accountcode.cash" || len(b[0].Children) != 6 {
 		t.Error("shared state mutated")
 	}
 }

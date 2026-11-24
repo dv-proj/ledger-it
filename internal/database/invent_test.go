@@ -46,7 +46,7 @@ func (e *inventEnv) tradingAccount() int64 {
 // journal вставляет журнал поступления без счета шапки и возвращает его id.
 func (e *inventEnv) journal() int64 {
 	e.t.Helper()
-	if err := e.exec(`INSERT INTO invent_journal (invent_operation_id, location_id) VALUES ('income', ?)`, e.loc); err != nil {
+	if err := e.exec(`INSERT INTO invent_journal (invent_operation_id, to_location_id) VALUES ('income', ?)`, e.loc); err != nil {
 		e.t.Fatal(err)
 	}
 	return e.queryInt(`SELECT max(id) FROM invent_journal`)
@@ -96,10 +96,11 @@ func TestInventSchema(t *testing.T) {
 	}
 	// Все внешние ключи покрыты индексами.
 	for table, cols := range map[string][]string{
-		"invent_journal": {"invent_operation_id", "counterparty_id", "location_id", "header_account_id", "currency_id", "ledger_batch_id"},
-		"invent_trans":   {"invent_journal_id", "item_id", "ledger_account_id", "currency_id"},
-		"counterparty":   {"income_account_id"},
-		"item_group":     {"default_ledger_account_id"},
+		"invent_journal": {"invent_operation_id", "counterparty_id", "from_location_id", "to_location_id", "from_account_id",
+			"from_currency_id", "to_account_id", "to_currency_id", "ledger_batch_id"},
+		"invent_trans": {"invent_journal_id", "item_id", "ledger_account_id", "currency_id"},
+		"counterparty": {"income_account_id"},
+		"item_group":   {"default_ledger_account_id"},
 	} {
 		for _, c := range cols {
 			if env.queryInt(`SELECT count(*) FROM pragma_index_list(?) l JOIN pragma_index_info(l.name) i
@@ -113,40 +114,49 @@ func TestInventSchema(t *testing.T) {
 	}
 	j := env.journal()
 	if got := env.queryStr(`SELECT date_time > 20200101000000 AND note = '' AND amount_sum = 0 AND counterparty_id IS NULL
-	  AND header_account_id IS NULL AND currency_id IS NULL AND ledger_batch_id IS NULL FROM invent_journal WHERE id = ?`, j); got != "1" {
+	  AND from_location_id IS NULL AND from_account_id IS NULL AND from_currency_id IS NULL AND to_account_id IS NULL
+	  AND to_currency_id IS NULL AND ledger_batch_id IS NULL FROM invent_journal WHERE id = ?`, j); got != "1" {
 		t.Errorf("journal defaults = %q", got)
 	}
 }
 
-// Ограничения столбцов: qty <> 0, amount >= 0, парность счета и валюты, составной внешний ключ, один журнал на операцию.
+// Ограничения столбцов: знак по sign_mode (см. invent_sign_test.go), парность счета и валюты, составной внешний ключ, один журнал на операцию.
 func TestInventConstraints(t *testing.T) {
 	env := newInventEnv(t)
 	j := env.journal()
 	usd, eur := int64(env.usd), int64(env.eur)
 	item := int64(env.item)
 	for name, tc := range map[string]struct{ part, q string }{
-		"zero qty":              {"CHECK", `INSERT INTO invent_trans (invent_journal_id, item_id, qty) VALUES (` + itoa(j) + `, ` + itoa(item) + `, 0)`},
-		"negative amount":       {"CHECK", `INSERT INTO invent_trans (invent_journal_id, item_id, qty, amount) VALUES (` + itoa(j) + `, ` + itoa(item) + `, 1, -1)`},
-		"negative amount_sum":   {"CHECK", `UPDATE invent_journal SET amount_sum = -1`},
-		"account without cur":   {"CHECK", `UPDATE invent_journal SET header_account_id = ` + itoa(usd)},
-		"currency without acc":  {"CHECK", `UPDATE invent_journal SET currency_id = 'USD'`},
-		"header wrong currency": {"FOREIGN KEY", `UPDATE invent_journal SET header_account_id = ` + itoa(usd) + `, currency_id = 'EUR'`},
+		"negative amount":           {"sign of an inventory line", `INSERT INTO invent_trans (invent_journal_id, item_id, qty, amount) VALUES (` + itoa(j) + `, ` + itoa(item) + `, 1, -1)`},
+		"negative amount_sum":       {"sign of an inventory journal", `UPDATE invent_journal SET amount_sum = -1`},
+		"from account without cur":  {"CHECK", `UPDATE invent_journal SET from_account_id = ` + itoa(usd)},
+		"from currency without acc": {"CHECK", `UPDATE invent_journal SET from_currency_id = 'USD'`},
+		"from wrong currency":       {"FOREIGN KEY", `UPDATE invent_journal SET from_account_id = ` + itoa(usd) + `, from_currency_id = 'EUR'`},
+		"to account without cur":    {"CHECK", `UPDATE invent_journal SET to_account_id = ` + itoa(usd)},
+		"to currency without acc":   {"CHECK", `UPDATE invent_journal SET to_currency_id = 'USD'`},
+		"to wrong currency":         {"FOREIGN KEY", `UPDATE invent_journal SET to_account_id = ` + itoa(usd) + `, to_currency_id = 'EUR'`},
 		"line wrong currency": {"FOREIGN KEY", `INSERT INTO invent_trans (invent_journal_id, item_id, qty, ledger_account_id, currency_id)
 		  VALUES (` + itoa(j) + `, ` + itoa(item) + `, 1, ` + itoa(eur) + `, 'USD')`},
 		"line account without cur": {"CHECK", `INSERT INTO invent_trans (invent_journal_id, item_id, qty, ledger_account_id)
 		  VALUES (` + itoa(j) + `, ` + itoa(item) + `, 1, ` + itoa(usd) + `)`},
-		"unknown operation": {"FOREIGN KEY", `INSERT INTO invent_journal (invent_operation_id, location_id) VALUES ('nope', ` + itoa(env.loc) + `)`},
-		"unknown location":  {"FOREIGN KEY", `INSERT INTO invent_journal (invent_operation_id, location_id) VALUES ('income', 9999)`},
-		"unknown item":      {"FOREIGN KEY", `INSERT INTO invent_trans (invent_journal_id, item_id, qty) VALUES (` + itoa(j) + `, 9999, 1)`},
-		"unknown journal":   {"FOREIGN KEY", `INSERT INTO invent_trans (invent_journal_id, item_id, qty) VALUES (9999, ` + itoa(item) + `, 1)`},
-		"unknown counterparty": {"FOREIGN KEY", `INSERT INTO invent_journal (invent_operation_id, location_id, counterparty_id)
+		"unknown operation":     {"FOREIGN KEY", `INSERT INTO invent_journal (invent_operation_id, to_location_id) VALUES ('nope', ` + itoa(env.loc) + `)`},
+		"unknown to location":   {"FOREIGN KEY", `INSERT INTO invent_journal (invent_operation_id, to_location_id) VALUES ('income', 9999)`},
+		"unknown from location": {"FOREIGN KEY", `INSERT INTO invent_journal (invent_operation_id, from_location_id) VALUES ('writeoff', 9999)`},
+		"unknown item":          {"FOREIGN KEY", `INSERT INTO invent_trans (invent_journal_id, item_id, qty) VALUES (` + itoa(j) + `, 9999, 1)`},
+		"unknown journal":       {"FOREIGN KEY", `INSERT INTO invent_trans (invent_journal_id, item_id, qty) VALUES (9999, ` + itoa(item) + `, 1)`},
+		"unknown counterparty": {"FOREIGN KEY", `INSERT INTO invent_journal (invent_operation_id, to_location_id, counterparty_id)
 		  VALUES ('income', ` + itoa(env.loc) + `, 9999)`},
 	} {
 		env.wantErr(name, tc.part, tc.q)
 	}
 	// Корректные значения проходят; валюта строки равна валюте счета.
-	if err := env.exec(`UPDATE invent_journal SET header_account_id = ?, currency_id = 'USD', amount_sum = 500 WHERE id = ?`, usd, j); err != nil {
+	if err := env.exec(`UPDATE invent_journal SET from_account_id = ?, from_currency_id = 'USD', to_account_id = ?,
+	  to_currency_id = 'EUR', amount_sum = 500 WHERE id = ?`, usd, eur, j); err != nil {
 		t.Errorf("valid header: %v", err)
+	}
+	// Места хранения не обязательны на уровне БД (неиспользуемые поля - NULL).
+	if err := env.exec(`UPDATE invent_journal SET from_location_id = ?, to_location_id = NULL WHERE id = ?`, env.loc, j); err != nil {
+		t.Errorf("from location only: %v", err)
 	}
 	if err := env.exec(`INSERT INTO invent_trans (invent_journal_id, item_id, qty, amount, ledger_account_id, currency_id)
 	  VALUES (?, ?, 5, 100, ?, 'EUR')`, j, item, eur); err != nil {
@@ -155,7 +165,8 @@ func TestInventConstraints(t *testing.T) {
 	// Валюту счета, на который ссылаются журнал или строка, менять нельзя (составной внешний ключ RESTRICT).
 	env.wantErr("currency of header account", "FOREIGN KEY", `UPDATE ledger_accounts SET currency_id = 'EUR' WHERE id = ?`, usd)
 	env.wantErr("currency of line account", "FOREIGN KEY", `UPDATE ledger_accounts SET currency_id = 'USD' WHERE id = ?`, eur)
-	env.wantErr("delete header account", "FOREIGN KEY", `DELETE FROM ledger_accounts WHERE id = ?`, usd)
+	env.wantErr("currency of to account", "FOREIGN KEY", `UPDATE ledger_accounts SET currency_id = 'USD' WHERE id = ?`, eur)
+	env.wantErr("delete from account", "FOREIGN KEY", `DELETE FROM ledger_accounts WHERE id = ?`, usd)
 	// Строки удаляются вместе с журналом.
 	if err := env.exec(`DELETE FROM invent_journal WHERE id = ?`, j); err != nil {
 		t.Fatal(err)
@@ -190,9 +201,12 @@ func TestInventTriggers(t *testing.T) {
 	cp := env.newCounterparty("C1")
 	g := env.createGroup("G1")
 	for name, acc := range map[string]int64{"virtual": virt, "trading": trad} {
-		env.wantErr(name+" header insert", "virtual or trading", `INSERT INTO invent_journal (invent_operation_id, location_id, header_account_id, currency_id)
+		env.wantErr(name+" from insert", "virtual or trading", `INSERT INTO invent_journal (invent_operation_id, to_location_id, from_account_id, from_currency_id)
 		  VALUES ('income', ?, ?, 'USD')`, env.loc, acc)
-		env.wantErr(name+" header update", "virtual or trading", `UPDATE invent_journal SET header_account_id = ?, currency_id = 'USD' WHERE id = ?`, acc, j)
+		env.wantErr(name+" to insert", "virtual or trading", `INSERT INTO invent_journal (invent_operation_id, to_location_id, to_account_id, to_currency_id)
+		  VALUES ('income', ?, ?, 'USD')`, env.loc, acc)
+		env.wantErr(name+" from update", "virtual or trading", `UPDATE invent_journal SET from_account_id = ?, from_currency_id = 'USD' WHERE id = ?`, acc, j)
+		env.wantErr(name+" to update", "virtual or trading", `UPDATE invent_journal SET to_account_id = ?, to_currency_id = 'USD' WHERE id = ?`, acc, j)
 		env.wantErr(name+" line insert", "virtual or trading", `INSERT INTO invent_trans (invent_journal_id, item_id, qty, ledger_account_id, currency_id)
 		  VALUES (?, ?, 1, ?, 'USD')`, j, int64(env.item), acc)
 		env.wantErr(name+" line update", "virtual or trading", `UPDATE invent_trans SET ledger_account_id = ?, currency_id = 'USD' WHERE id = ?`, acc, l)
@@ -215,7 +229,8 @@ func TestInventAccountKindLock(t *testing.T) {
 	env.newCounterparty("C1")
 	env.createGroup("G1")
 	for name, setup := range map[string]string{
-		"header":       `UPDATE invent_journal SET header_account_id = ?, currency_id = 'USD'`,
+		"from":         `UPDATE invent_journal SET from_account_id = ?, from_currency_id = 'USD'`,
+		"to":           `UPDATE invent_journal SET to_account_id = ?, to_currency_id = 'USD'`,
 		"line":         `UPDATE invent_trans SET ledger_account_id = ?, currency_id = 'USD'`,
 		"counterparty": `UPDATE counterparty SET income_account_id = ?`,
 		"group":        `UPDATE item_group SET default_ledger_account_id = ?`,
@@ -224,7 +239,7 @@ func TestInventAccountKindLock(t *testing.T) {
 		if name == "line" {
 			env.line(env.journal(), env.item)
 		}
-		if name == "header" {
+		if name == "from" || name == "to" {
 			env.journal()
 		}
 		if err := env.exec(setup, int64(acc)); err != nil {
@@ -251,7 +266,11 @@ func TestInventPostedProtection(t *testing.T) {
 		"unlink":         `UPDATE invent_journal SET ledger_batch_id = NULL WHERE id = ` + id,
 		"relink":         `UPDATE invent_journal SET ledger_batch_id = ledger_batch_id + 1000 WHERE id = ` + id,
 		"delete":         `DELETE FROM invent_journal WHERE id = ` + id,
-		"insert posted":  `INSERT INTO invent_journal (invent_operation_id, location_id, ledger_batch_id) VALUES ('income', 1, 1)`,
+		"insert posted":  `INSERT INTO invent_journal (invent_operation_id, to_location_id, ledger_batch_id) VALUES ('income', 1, 1)`,
+		"from account":   `UPDATE invent_journal SET from_account_id = ` + itoa(int64(env.usd)) + `, from_currency_id = 'USD' WHERE id = ` + id,
+		"to account":     `UPDATE invent_journal SET to_account_id = ` + itoa(int64(env.usd)) + `, to_currency_id = 'USD' WHERE id = ` + id,
+		"from location":  `UPDATE invent_journal SET from_location_id = ` + itoa(env.loc) + ` WHERE id = ` + id,
+		"to location":    `UPDATE invent_journal SET to_location_id = NULL WHERE id = ` + id,
 		"line insert":    `INSERT INTO invent_trans (invent_journal_id, item_id, qty) VALUES (` + id + `, ` + itoa(int64(env.item)) + `, 1)`,
 		"line update":    `UPDATE invent_trans SET qty = 2 WHERE id = ` + itoa(l),
 		"line delete":    `DELETE FROM invent_trans WHERE id = ` + itoa(l),
@@ -299,9 +318,13 @@ func TestInventSeedsOnCreate(t *testing.T) {
 			p := env.params()
 			p.Language = lang
 			env.create("a.ledgerit", p, Options{})
-			want := "income=" + i18n.T(lang, "invent_operation.income") + "=100;writeoff=" + i18n.T(lang, "invent_operation.writeoff") + "=500"
+			want := "income=" + i18n.T(lang, "invent_operation.income") + "=100;transfer=" + i18n.T(lang, "invent_operation.transfer") + "=300;correction=" + i18n.T(lang, "invent_operation.correction") + "=400;writeoff=" + i18n.T(lang, "invent_operation.writeoff") + "=500"
 			if got := env.queryStr(`SELECT group_concat(id || '=' || label || '=' || sort_order, ';') FROM invent_operation`); got != want {
 				t.Errorf("invent_operation = %q, want %q", got, want)
+			}
+			if got := env.queryStr(`SELECT group_concat(id || '=' || sign_mode, ';') FROM (SELECT * FROM invent_operation ORDER BY sort_order)`); got !=
+				"income=positive;transfer=positive;correction=signed;writeoff=negative" {
+				t.Errorf("sign modes = %q", got)
 			}
 			if strings.Contains(want, "invent_operation.") {
 				t.Error("invent operation label is not translated")
@@ -311,7 +334,7 @@ func TestInventSeedsOnCreate(t *testing.T) {
 				t.Errorf("ledger operation = %q", got)
 			}
 			if got := env.queryStr(`SELECT label || '=' || is_auto || '=' || sort_order FROM ledger_operation WHERE id = 'invent_writeoff'`); got !=
-				i18n.T(lang, "operation.invent_writeoff")+"=1=400" {
+				i18n.T(lang, "operation.invent_writeoff")+"=1=600" {
 				t.Errorf("writeoff ledger operation = %q", got)
 			}
 		})
@@ -322,7 +345,7 @@ func TestInventSeedsOnCreate(t *testing.T) {
 func TestInventSeedsOnOpen(t *testing.T) {
 	env := newTestEnv(t)
 	path := env.create("a.ledgerit", env.params(), Options{})
-	for _, q := range []string{`DELETE FROM invent_operation`, `DELETE FROM ledger_operation WHERE id IN ('invent_income', 'invent_writeoff')`} {
+	for _, q := range []string{`DELETE FROM invent_operation`, `DELETE FROM ledger_operation WHERE id IN ('invent_income', 'invent_transfer', 'invent_correction', 'invent_writeoff')`} {
 		if err := env.exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -340,14 +363,18 @@ func TestInventSeedsOnOpen(t *testing.T) {
 	if env.queryInt(`SELECT count(*) FROM invent_operation WHERE id = 'income' AND label = 'Receipt' AND sort_order = 100`) != 1 ||
 		env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'invent_income' AND is_auto = 1 AND sort_order = 300`) != 1 ||
 		env.queryInt(`SELECT count(*) FROM invent_operation WHERE id = 'writeoff' AND label = 'Writeoff' AND sort_order = 500`) != 1 ||
-		env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'invent_writeoff' AND is_auto = 1 AND sort_order = 400`) != 1 {
+		env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'invent_writeoff' AND is_auto = 1 AND sort_order = 600`) != 1 ||
+		env.queryInt(`SELECT count(*) FROM invent_operation WHERE id = 'correction' AND label = 'Correction' AND sort_order = 400`) != 1 ||
+		env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'invent_correction' AND is_auto = 1 AND sort_order = 500`) != 1 ||
+		env.queryInt(`SELECT count(*) FROM invent_operation WHERE id = 'transfer' AND label = 'Transfer' AND sort_order = 300`) != 1 ||
+		env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'invent_transfer' AND is_auto = 1 AND sort_order = 400`) != 1 {
 		t.Error("operations are not added on open")
 	}
 	if err := env.exec(`UPDATE invent_operation SET label = 'Custom ' || id`); err != nil {
 		t.Fatal(err)
 	}
 	reopen()
-	if got := env.queryStr(`SELECT group_concat(label) FROM invent_operation`); got != "Custom income,Custom writeoff" || env.queryInt(`SELECT count(*) FROM invent_operation`) != 2 {
+	if got := env.queryStr(`SELECT group_concat(label) FROM invent_operation`); got != "Custom correction,Custom income,Custom transfer,Custom writeoff" || env.queryInt(`SELECT count(*) FROM invent_operation`) != 4 {
 		t.Errorf("invent_operation after reopen = %q", got)
 	}
 }

@@ -1,5 +1,5 @@
 -- +goose Up
--- Счет списания контрагента (кому списываем номенклатуру): дебет счета шапки журнала "Списание". Значение NULL - не
+-- Счет списания контрагента (кому списываем номенклатуру): дебет парного счета журнала "Списание" (to_account_id). Значение NULL - не
 -- задано (действует значение ближайшего предка, вычисляется кодом). Счет - не виртуальный и не торговый, как у
 -- income_account_id (00020). Строки ledger_operation ('invent_writeoff') и invent_operation ('writeoff') добавляет код
 -- при создании и открытии БД: названия зависят от языка БД.
@@ -33,7 +33,7 @@ DROP TRIGGER invent_account_kind_update;
 -- +goose StatementBegin
 CREATE TRIGGER invent_account_kind_update BEFORE UPDATE OF account_kind_id, is_virtual ON ledger_accounts
 WHEN (NEW.is_virtual = 1 OR NEW.account_kind_id = 'trading')
- AND (EXISTS (SELECT 1 FROM invent_journal WHERE header_account_id = OLD.id)
+ AND (EXISTS (SELECT 1 FROM invent_journal WHERE from_account_id = OLD.id OR to_account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM invent_trans WHERE ledger_account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM counterparty WHERE income_account_id = OLD.id OR writeoff_account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM item_group WHERE default_ledger_account_id = OLD.id))
@@ -48,7 +48,7 @@ DROP TRIGGER invent_account_kind_update;
 -- +goose StatementBegin
 CREATE TRIGGER invent_account_kind_update BEFORE UPDATE OF account_kind_id, is_virtual ON ledger_accounts
 WHEN (NEW.is_virtual = 1 OR NEW.account_kind_id = 'trading')
- AND (EXISTS (SELECT 1 FROM invent_journal WHERE header_account_id = OLD.id)
+ AND (EXISTS (SELECT 1 FROM invent_journal WHERE from_account_id = OLD.id OR to_account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM invent_trans WHERE ledger_account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM counterparty WHERE income_account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM item_group WHERE default_ledger_account_id = OLD.id))

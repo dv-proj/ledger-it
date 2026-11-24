@@ -16,17 +16,22 @@ import {type MessageParams, translate, useI18n} from '@/i18n'
 import {type ItemInfo, itemChoices, itemInfoOf, itemInfoOfLine} from '@/items/itemOptions'
 import {useShell} from '@/shell/store'
 
-// Операции складских журналов: поступление (по умолчанию) и списание
+// Операции складских журналов: поступление (по умолчанию), списание, перемещение и корректировка остатков
 export const DEFAULT_OPERATION = 'income'
 export const WRITEOFF_OPERATION = 'writeoff'
+export const TRANSFER_OPERATION = 'transfer'
+export const CORRECTION_OPERATION = 'correction'
 // Дата, которую backend гарантированно отвергнет: нераспознанный ввод не должен превращаться в "сейчас"
 const INVALID_STAMP = '1'
 // Знаков дроби суммы, пока счет не выбран
 const DEFAULT_DIGITS = 2
 
-// Поля шапки в нарушениях backend
-export type InventHeaderField = 'date_time' | 'operation_id' | 'counterparty_id' | 'location_id' | 'header_account_id' | 'amount_sum'
-const HEADER_FIELDS: readonly string[] = ['date_time', 'operation_id', 'counterparty_id', 'location_id', 'header_account_id', 'amount_sum']
+// Поля шапки формы, к которым привязываются нарушения backend: location_id - место хранения операции, pair_account_id - парный счет,
+// stock_account_id - N/O счет остатка (для всех строк); to_location_id - место хранения получателя (только у перемещения; у него location_id -
+// источник, stock_account_id - счет источника, pair_account_id - счет получателя); у корректировки location_id - единственный склад,
+// stock_account_id - парный счет излишков (from_account_id), pair_account_id - парный счет недостач (to_account_id); unused_location_id - неиспользуемое операцией место хранения (поля в форме нет)
+export type InventHeaderField = 'date_time' | 'operation_id' | 'counterparty_id' | 'location_id' | 'to_location_id' | 'pair_account_id' | 'stock_account_id' | 'amount_sum'
+const HEADER_FIELDS: readonly string[] = ['date_time', 'operation_id', 'counterparty_id', 'location_id', 'to_location_id', 'pair_account_id', 'stock_account_id', 'amount_sum']
 export type InventLineField = 'item_id' | 'qty' | 'amount' | 'account_id'
 
 // Строка сетки в редакторе: значения полей как их ввел пользователь
@@ -47,15 +52,33 @@ export interface InventGridLine {
 export const emptyInventLine = (key: number): InventGridLine => ({key, item: '', qty: '', amount: '', account: ''})
 const isEmptyLine = (l: InventGridLine): boolean => l.item === '' && l.qty.trim() === '' && l.amount.trim() === '' && l.account === ''
 
+// Операция с местом хранения в from_location_id (списание, перемещение, корректировка): N/O счет (у перемещения - счет источника, у корректировки -
+// парный счет излишков) - from_account_id, парный счет (у перемещения - счет получателя, у корректировки - парный счет недостач) - to_account_id;
+// у поступления наоборот
+const isWriteoff = (operation: string): boolean => operation === WRITEOFF_OPERATION || operation === TRANSFER_OPERATION || operation === CORRECTION_OPERATION
+const isTransfer = (operation: string): boolean => operation === TRANSFER_OPERATION
+const isCorrection = (operation: string): boolean => operation === CORRECTION_OPERATION
+
+/** Имя поля журнала в API (from_/to_) -> поле формы по операции; прочие поля (lines[i].*, amount_sum и др.) остаются как есть. */
+export function formFieldOf(field: string, operation: string): string {
+  const out = isWriteoff(operation)
+  switch (field) {
+    // у корректировки склад один: error.invent_location_mismatch показывается у него
+    case 'to_location_id': return isTransfer(operation) ? 'to_location_id' : isCorrection(operation) ? 'location_id' : out ? 'unused_location_id' : 'location_id'
+    case 'from_location_id': return out ? 'location_id' : 'unused_location_id'
+    case 'from_account_id': return out ? 'stock_account_id' : 'pair_account_id'
+    case 'to_account_id': return out ? 'pair_account_id' : 'stock_account_id'
+    default: return field
+  }
+}
+
 /**
  * Нарушения проведения строк операции главной книги несут в params["invent_field"] поле журнала, которое нужно исправить
- * (counterparty_id, header_account_id, lines[i].account_id): такое нарушение привязывается к этому полю формы.
+ * (counterparty_id, from_account_id / to_account_id, lines[i].account_id): такое нарушение привязывается к этому полю формы.
+ * Имена полей API (from_/to_) переводятся в поля формы по операции.
  */
-export function mapInventViolations(violations: readonly Violation[]): Violation[] {
-  return violations.map((v) => {
-    const field = v.params.invent_field
-    return field ? {...v, field} : v
-  })
+export function mapInventViolations(violations: readonly Violation[], operation: string = DEFAULT_OPERATION): Violation[] {
+  return violations.map((v) => ({...v, field: formFieldOf(v.params.invent_field || v.field, operation)}))
 }
 
 const LINE_FIELD = /^lines\[(\d+)]\.(item_id|qty|amount|account_id)$/
@@ -94,8 +117,14 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
   const note = ref('')
   const operationId = ref(journal?.operation?.id || operation)
   const counterparty = ref('')
+  // Место хранения операции (у поступления - to_location_id, у списания - from_location_id)
   const location = ref('')
-  const headerAccount = ref('')
+  // Место хранения получателя (только у перемещения - to_location_id)
+  const toLocation = ref('')
+  // Парный счет (у поступления - from_account_id, у списания - to_account_id)
+  const pairAccount = ref('')
+  // N/O: счет остатка для всех строк (у поступления - to_account_id, у списания - from_account_id); '' - не задан
+  const stockAccount = ref('')
   const amountSumText = ref('')
   const lines = ref<InventGridLine[]>([])
   const busy = ref(false)
@@ -142,12 +171,26 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
   const accountText = (id: string): string => labelOf(accountChoices.value, id)
   const counterpartyText = (id: string): string => labelOf(counterpartyChoices.value, id)
   const locationText = (id: string): string => labelOf(locationChoices.value, id)
+  // Перемещение: источник и получатель совпадают по месту хранения и счету - такое перемещение бессмысленно (не запрещено, только предупреждение)
+  // Корректировка: валюты парных счетов излишков и недостач различны - нарушение при сохранении, до него только предупреждение
+  const pairCurrencyMismatch = computed(() => {
+    if (!isCorrection(operationId.value)) return false
+    const a = currencyOfAccount(stockAccount.value)
+    const b = currencyOfAccount(pairAccount.value)
+    return !!a && !!b && a.id !== b.id
+  })
+  const sameEndpoints = computed(() =>
+    isTransfer(operationId.value) && location.value !== '' && stockAccount.value !== '' && location.value === toLocation.value && stockAccount.value === pairAccount.value)
   const itemText = (id: string): string => itemChoiceList.value.find((o) => o.value === id)?.label ?? ''
   const operationText = computed(() => operationChoices.value.find((o) => o.id === operationId.value)?.label ?? '')
 
   // --- валюты и суммы ---
-  const headerCurrency = computed(() => currencyOfAccount(headerAccount.value))
-  const lineCurrency = (line: {account: string}): Currency | undefined => currencyOfAccount(line.account)
+  // Валюта парных проводок: у корректировки - валюта заданного парного счета (излишков, иначе недостач)
+  const pairCurrency = computed(() =>
+    isCorrection(operationId.value) ? (currencyOfAccount(stockAccount.value) ?? currencyOfAccount(pairAccount.value)) : currencyOfAccount(pairAccount.value))
+  // Действующий счет строки: N/O счет остатка шапки, если задан, иначе собственный счет строки; у корректировки N/O нет, счет всегда свой
+  const effectiveAccount = (line: {account: string}): string => (isCorrection(operationId.value) ? line.account : stockAccount.value || line.account)
+  const lineCurrency = (line: {account: string}): Currency | undefined => currencyOfAccount(effectiveAccount(line))
   const amountDigitsOf = (line: {account: string}): number => {
     const c = lineCurrency(line)
     return c ? scaledDigits(c.denom) : DEFAULT_DIGITS
@@ -155,10 +198,10 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
   const qtyDigitsOf = (line: {item: string}): number => scaledDigits(itemInfoById(line.item)?.denom ?? 1)
   const unitCodeOf = (line: {item: string}): string => itemInfoById(line.item)?.unitCode ?? ''
   const currencyMark = (c: Currency | undefined): string => (c ? c.symbol || c.id : '')
-  const headerDigits = computed(() => (headerCurrency.value ? scaledDigits(headerCurrency.value.denom) : DEFAULT_DIGITS))
-  // Валюта счета шапки и счетов строк различны: сумма шапки вводится вручную (иначе вычисляется; окончательно решает backend)
+  const pairDigits = computed(() => (pairCurrency.value ? scaledDigits(pairCurrency.value.denom) : DEFAULT_DIGITS))
+  // Валюта парного счета и действующих счетов строк различны: сумма вводится вручную (иначе вычисляется; окончательно решает backend)
   const sumEditable = computed(() => {
-    const h = headerCurrency.value
+    const h = pairCurrency.value
     return !!h && lines.value.some((l) => {
       const c = lineCurrency(l)
       return !!c && c.id !== h.id
@@ -167,7 +210,7 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
   // Сумма строк в минимальных единицах (BigInt, без чисел с плавающей точкой)
   const linesSumMinor = computed(() =>
     lines.value.reduce((sum, l) => sum + BigInt(parseScaled(l.amount, lineCurrency(l)?.denom ?? 1, separator())), 0n).toString())
-  const sumDenom = computed(() => headerCurrency.value?.denom ?? lines.value.map(lineCurrency).find((c) => !!c)?.denom ?? 100)
+  const sumDenom = computed(() => pairCurrency.value?.denom ?? lines.value.map(lineCurrency).find((c) => !!c)?.denom ?? 100)
   const computedSumText = computed(() => formatScaled(linesSumMinor.value, sumDenom.value, separator()))
 
   // --- нарушения ---
@@ -225,13 +268,19 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
     }
   }
 
-  const toGrid = (l: InventLine): InventGridLine => {
+  function seedLocation(l: {id: string; code: string; name: string} | undefined): void {
+    if (l && l.id !== '0' && !seededLocations.value.some((o) => o.value === l.id)) seededLocations.value = [...seededLocations.value, {value: l.id, label: l.code, detail: l.name}]
+  }
+
+  // override - валюта N/O счета остатка журнала: сумма строки хранится в валюте действующего счета
+  const toGrid = (l: InventLine, override?: Currency): InventGridLine => {
     seedAccount(l.account, l.currency)
     const info = l.item ? itemInfoOfLine(l.item) : undefined
+    // у перемещения счета строки нет: действует счет источника шапки
     if (info && !seededItems.value.some((i) => i.id === info.id)) seededItems.value = [...seededItems.value, info]
     return {
       key: nextKey(), item: info?.id ?? '', qty: info ? minorText(l.qty, info.denom, separator()) : '',
-      amount: minorText(l.amount, l.currency?.denom, separator()), account: refId(l.account), amountManual: true,
+      amount: minorText(l.amount, (override ?? l.currency)?.denom, separator()), account: isTransfer(operationId.value) ? '' : refId(l.account), amountManual: true,
     }
   }
 
@@ -250,14 +299,29 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
       if (c && c.id !== '0' && !seededCounterparties.value.some((o) => o.value === c.id)) {
         seededCounterparties.value = [...seededCounterparties.value, {value: c.id, label: counterpartyCode(c.full_code, shell.codeSeparator.value), detail: c.name}]
       }
-      const l = j.location
+      // Поля журнала по операции: у списания место и N/O счет - from_*, парный счет - to_*; у поступления наоборот
+      const out = isWriteoff(operationId.value)
+      const l = out ? j.from_location : j.to_location
       location.value = refId(l)
-      if (l && l.id !== '0' && !seededLocations.value.some((o) => o.value === l.id)) seededLocations.value = [...seededLocations.value, {value: l.id, label: l.code, detail: l.name}]
-      seedAccount(j.header_account, j.header_currency)
-      headerAccount.value = refId(j.header_account)
-      amountSumText.value = minorText(j.amount_sum, j.header_currency?.denom, separator())
+      seedLocation(l)
+      if (isTransfer(operationId.value)) {
+        toLocation.value = refId(j.to_location)
+        seedLocation(j.to_location)
+      }
+      const pair = out ? j.to_account : j.from_account
+      // у корректировки сумма изменений - в валюте заданного парного счета (излишков, иначе недостач)
+      const surplusSet = isCorrection(operationId.value) && refId(j.from_account) !== ''
+      const pairCur = surplusSet ? j.from_currency : out ? j.to_currency : j.from_currency
+      const stock = out ? j.from_account : j.to_account
+      seedAccount(pair, pairCur)
+      seedAccount(stock, out ? j.from_currency : j.to_currency)
+      pairAccount.value = refId(pair)
+      stockAccount.value = refId(stock)
+      amountSumText.value = minorText(j.amount_sum, pairCur?.denom, separator())
     }
-    const grid = (j?.lines ?? []).map(toGrid)
+    const out = isWriteoff(operationId.value)
+    const overrideCur = j && !isCorrection(operationId.value) && refId(out ? j.from_account : j.to_account) !== '' ? (out ? j.from_currency : j.to_currency) : undefined
+    const grid = (j?.lines ?? []).map((l) => toGrid(l, overrideCur))
     lines.value = grid.length > 0 || posted.value ? grid : [emptyInventLine(nextKey())]
     violations.value = []
     sentKeys.value = grid.map((g) => g.key)
@@ -287,28 +351,37 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
     location.value = id
     clearHeader('location_id')
   }
-  const setHeaderAccount = (id: string): void => {
-    headerAccount.value = id
-    clearHeader('header_account_id')
+  const setToLocation = (id: string): void => {
+    toLocation.value = id
+    clearHeader('to_location_id')
+  }
+  const setPairAccount = (id: string): void => {
+    pairAccount.value = id
+    clearHeader('pair_account_id')
+  }
+  const setStockAccount = (id: string): void => {
+    stockAccount.value = id
+    clearHeader('stock_account_id')
   }
   const setAmountSum = (v: string): void => {
     amountSumText.value = v
     clearHeader('amount_sum')
   }
 
-  // Смена контрагента подставляет его счет источника в пустой счет шапки (по ответу API; ввод пользователя не затирается)
+  // Смена контрагента подставляет его парный счет в пустой парный счет (по ответу API; ввод пользователя не затирается)
   async function setCounterparty(id: string): Promise<void> {
     counterparty.value = id
     clearHeader('counterparty_id')
-    if (viewOnly.value || id === '') return
+    // у корректировки парные счета по умолчанию не подставляются
+    if (viewOnly.value || id === '' || isCorrection(operationId.value)) return
     const seq = ++defaultsSeq
     try {
       const res = await inventService.resolveInventDefaults({counterparty_id: id, item_ids: [], operation_id: operationId.value, location_id: location.value || '0'})
-      if (seq !== defaultsSeq || counterparty.value !== id || headerAccount.value !== '') return
-      const a = res.header_account
+      if (seq !== defaultsSeq || counterparty.value !== id || pairAccount.value !== '') return
+      const a = res.pair_account
       if (a && a.id !== '0') {
-        seedAccount(a, res.header_currency)
-        setHeaderAccount(a.id)
+        seedAccount(a, res.pair_currency)
+        setPairAccount(a.id)
       }
     } catch (err) {
       dialogs.showError(err)
@@ -320,7 +393,8 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
     line.item = id
     clearLine(line, 'item_id')
     line.qty = limitQtyInput(line.qty, qtyDigitsOf(line), separator())
-    if (viewOnly.value || id === '' || line.account !== '') return
+    // у перемещения счета строки нет: подставлять нечего
+    if (viewOnly.value || id === '' || line.account !== '' || isTransfer(operationId.value)) return
     try {
       const res = await inventService.resolveInventDefaults({counterparty_id: counterparty.value || '0', item_ids: [id], operation_id: operationId.value, location_id: location.value || '0'})
       const a = res.items.find((i) => i.item_id === id)
@@ -354,6 +428,11 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
   function buildInput(): {input: InventJournalInput; keys: number[]} {
     const moment = parseDateTime(dateValue.value, timeValue.value, shell.dateFormat.value, shell.timeFormat.value)
     const sent = lines.value.filter((l) => !isEmptyLine(l))
+    // Место хранения и счета по операции; неиспользуемое место хранения - 0
+    const out = isWriteoff(operationId.value)
+    const where = location.value || '0'
+    const pair = pairAccount.value || '0'
+    const stock = stockAccount.value || '0'
     return {
       keys: sent.map((l) => l.key),
       input: {
@@ -361,14 +440,16 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
         note: note.value,
         operation_id: operationId.value,
         counterparty_id: counterparty.value || '0',
-        location_id: location.value || '0',
-        header_account_id: headerAccount.value || '0',
-        amount_sum: sumEditable.value ? parseScaled(amountSumText.value, headerCurrency.value?.denom ?? 1, separator()) : linesSumMinor.value,
+        from_location_id: out ? where : '0',
+        to_location_id: isTransfer(operationId.value) ? toLocation.value || '0' : out ? '0' : where,
+        from_account_id: out ? stock : pair,
+        to_account_id: out ? pair : stock,
+        amount_sum: sumEditable.value ? parseScaled(amountSumText.value, pairCurrency.value?.denom ?? 1, separator()) : linesSumMinor.value,
         lines: sent.map((l) => ({
           item_id: l.item || '0',
           qty: parseScaled(l.qty, itemInfoById(l.item)?.denom ?? 1, separator()),
           amount: parseScaled(l.amount, lineCurrency(l)?.denom ?? 1, separator()),
-          account_id: l.account || '0',
+          account_id: isTransfer(operationId.value) ? '0' : l.account || '0',
         })),
       },
     }
@@ -383,7 +464,7 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
       const result = current.value ? await inventService.updateInventJournal({id: current.value.id, journal: input}) : await inventService.createInventJournal(input)
       if (result.violations.length > 0) {
         sentKeys.value = keys
-        violations.value = mapInventViolations(result.violations)
+        violations.value = mapInventViolations(result.violations, operationId.value)
         return undefined
       }
       if (result.journal) load(result.journal)
@@ -408,7 +489,7 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
     try {
       const result = await inventService.postInventJournal({id: saved.id})
       if (result.violations.length > 0) {
-        violations.value = mapInventViolations(result.violations)
+        violations.value = mapInventViolations(result.violations, operationId.value)
         return {id: saved.id, posted: false}
       }
       if (result.journal) load(result.journal)
@@ -429,7 +510,7 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
     try {
       const result = post ? await inventService.postInventJournal({id: j.id}) : await inventService.unpostInventJournal({id: j.id})
       if (result.violations.length > 0) {
-        violations.value = mapInventViolations(result.violations)
+        violations.value = mapInventViolations(result.violations, operationId.value)
         return false
       }
       if (result.journal) load(result.journal)
@@ -443,11 +524,11 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
   }
 
   return {
-    current, posted, viewOnly, busy, tr, date: dateValue, time: timeValue, note, operationId, counterparty, location, headerAccount, amountSumText, lines,
+    current, posted, viewOnly, busy, tr, date: dateValue, time: timeValue, note, operationId, counterparty, location, toLocation, pairAccount, stockAccount, amountSumText, lines,
     accountChoices, counterpartyChoices, locationChoices, itemChoiceList, operationChoices, operationText,
-    accountText, counterpartyText, locationText, itemText, headerCurrency, headerDigits, headerMark: computed(() => currencyMark(headerCurrency.value)),
-    lineCurrency, currencyMark, amountDigitsOf, qtyDigitsOf, unitCodeOf, sumEditable, computedSumText, linesSumMinor,
-    headerError, lineError, generalErrors, setNote, setDate, setTime, setOperation, setLocation, setHeaderAccount, setAmountSum, setCounterparty,
+    accountText, counterpartyText, locationText, sameEndpoints, pairCurrencyMismatch, itemText, pairCurrency, pairDigits, pairMark: computed(() => currencyMark(pairCurrency.value)),
+    lineCurrency, effectiveAccount, currencyMark, amountDigitsOf, qtyDigitsOf, unitCodeOf, sumEditable, computedSumText, linesSumMinor,
+    headerError, lineError, generalErrors, setNote, setDate, setTime, setOperation, setLocation, setToLocation, setPairAccount, setStockAccount, setAmountSum, setCounterparty,
     setItem, setQty, setAmount, setAccount, addLine, removeLine, loadCounterparties, loadLocations, loadItems, loadAccounts,
     accounts, accountOpts, itemInfos, itemInfoById, seedAccount, separator, codeSeparator: (): string => shell.codeSeparator.value, nextKey,
     buildInput, submit, submitAndPost, post: () => setPosted(true), unpost: () => setPosted(false),
