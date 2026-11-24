@@ -418,3 +418,36 @@ func TestAccountDefaultCounterpartyConversion(t *testing.T) {
 		t.Errorf("account = %+v", got.Account)
 	}
 }
+
+// Счет списания: значения входа попадают в сервис, собственный и действующий счета - в ответ.
+func TestCounterpartyWriteoffAccountConversion(t *testing.T) {
+	env := newCounterpartyEnv(t)
+	own := ledger.AccountRef{ID: 7, FullCode: "1~20", Name: "Writeoff"}
+	eff := ledger.AccountRef{ID: 8, FullCode: "1~30", Name: "Parent writeoff"}
+	env.shell.CreateCounterpartyMock.Expect(minimock.AnyContext, ledger.CounterpartyInput{Code: "B", Name: "Buyer",
+		IncomeAccount: 5, WriteoffAccount: 7}).
+		Return(ledger.Counterparty{CounterpartyRow: ledger.CounterpartyRow{ID: 9, Code: "B", FullCode: "B", Name: "Buyer",
+			WriteoffAccount: own, WriteoffAccountEffective: own, IncomeAccountEffective: eff}}, nil, nil)
+	var got struct {
+		Counterparty struct {
+			IncomeAccountEffective   accountRefJSON `json:"income_account_effective"`
+			WriteoffAccount          accountRefJSON `json:"writeoff_account"`
+			WriteoffAccountEffective accountRefJSON `json:"writeoff_account_effective"`
+		} `json:"counterparty"`
+	}
+	decodeResult(t, env.call(ledgerpb.CounterpartyServiceCreateCounterpartyMethod,
+		`{"code":"B","name":"Buyer","income_account_id":5,"writeoff_account_id":7}`), &got)
+	c := got.Counterparty
+	if c.WriteoffAccount != (accountRefJSON{7, "1~20", "Writeoff"}) || c.WriteoffAccountEffective != c.WriteoffAccount ||
+		c.IncomeAccountEffective.ID != 8 {
+		t.Errorf("counterparty = %+v", c)
+	}
+	// Нарушения поля счета списания доходят до клиента.
+	env.shell.UpdateCounterpartyMock.Return(ledger.Counterparty{}, []ledger.Violation{ledger.CounterpartyWriteoffAccountInvalid(3)}, nil)
+	res := decodeCounterpartyResult(t, env.call(ledgerpb.CounterpartyServiceUpdateCounterpartyMethod,
+		`{"id":9,"counterparty":{"code":"B","name":"Buyer","writeoff_account_id":3}}`))
+	if res.Counterparty != nil || len(res.Violations) != 1 || res.Violations[0].Field != "writeoff_account_id" ||
+		res.Violations[0].Key != "error.counterparty_writeoff_account_invalid" || res.Violations[0].Params["id"] != "3" {
+		t.Errorf("result = %+v", res)
+	}
+}

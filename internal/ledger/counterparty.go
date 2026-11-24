@@ -13,6 +13,10 @@ const (
 	FieldCounterpartyName   = "name"
 	// FieldCounterpartyID - поле нарушений удаления контрагента.
 	FieldCounterpartyID = "id"
+	// FieldCounterpartyIncomeAccount - поле нарушений счета источника поступлений.
+	FieldCounterpartyIncomeAccount = "income_account_id"
+	// FieldCounterpartyWriteoffAccount - поле нарушений счета списания.
+	FieldCounterpartyWriteoffAccount = "writeoff_account_id"
 
 	KeyCounterpartyCodeInvalid   = "error.counterparty_code_invalid"
 	KeyCounterpartyCodeDuplicate = "error.counterparty_code_duplicate"
@@ -23,6 +27,14 @@ const (
 	KeyCounterpartyHasOperations = "error.counterparty_has_operations"
 	// KeyCounterpartyDefaultOfAccount - контрагент задан контрагентом по умолчанию у счета.
 	KeyCounterpartyDefaultOfAccount = "error.counterparty_default_of_account"
+	// KeyCounterpartyIncomeAccountUnknown - счета источника поступлений нет в справочнике.
+	KeyCounterpartyIncomeAccountUnknown = "error.counterparty_income_account_unknown"
+	// KeyCounterpartyIncomeAccountInvalid - счет источника поступлений виртуальный или торговый.
+	KeyCounterpartyIncomeAccountInvalid = "error.counterparty_income_account_invalid"
+	// KeyCounterpartyWriteoffAccountUnknown - счета списания нет в справочнике.
+	KeyCounterpartyWriteoffAccountUnknown = "error.counterparty_writeoff_account_unknown"
+	// KeyCounterpartyWriteoffAccountInvalid - счет списания виртуальный или торговый.
+	KeyCounterpartyWriteoffAccountInvalid = "error.counterparty_writeoff_account_invalid"
 )
 
 // Имена параметров нарушений.
@@ -70,6 +82,14 @@ type CounterpartyRow struct {
 	Name     string
 	// HasOperations - есть проводки с контрагентом (в том числе в непроведенных операциях) или он задан в обмене валюты.
 	HasOperations bool
+	// IncomeAccount - собственный счет источника поступлений; нулевой ID - не задан.
+	IncomeAccount AccountRef
+	// IncomeAccountEffective - действующий счет: собственный либо ближайшего предка с заданным; нулевой ID - нет.
+	IncomeAccountEffective AccountRef
+	// WriteoffAccount - собственный счет списания; нулевой ID - не задан.
+	WriteoffAccount AccountRef
+	// WriteoffAccountEffective - действующий счет списания: собственный либо ближайшего предка с заданным; нулевой ID - нет.
+	WriteoffAccountEffective AccountRef
 }
 
 // Counterparty - контрагент в дереве с вычисленным родителем.
@@ -100,6 +120,10 @@ type CounterpartyInput struct {
 	Parent CounterpartyID
 	Code   CounterpartyCode
 	Name   string
+	// IncomeAccount - счет источника поступлений (не виртуальный и не торговый); 0 - не задан.
+	IncomeAccount AccountID
+	// WriteoffAccount - счет списания (не виртуальный и не торговый); 0 - не задан.
+	WriteoffAccount AccountID
 }
 
 // CounterpartyInputViolations проверяет значения контрагента, не требующие БД: сегмент кода и название.
@@ -163,6 +187,34 @@ func CounterpartyDefaultOfAccount(id CounterpartyID, accountFullCode string) Vio
 	return Violation{Field: FieldCounterpartyID, Key: KeyCounterpartyDefaultOfAccount,
 		Params:  map[string]string{ParamFullCode: accountFullCode},
 		Message: fmt.Sprintf("counterparty %d is the default counterparty of account %q", id, accountFullCode)}
+}
+
+// CounterpartyIncomeAccountUnknown создает нарушение "счета источника поступлений нет в справочнике".
+func CounterpartyIncomeAccountUnknown(id AccountID) Violation {
+	return Violation{Field: FieldCounterpartyIncomeAccount, Key: KeyCounterpartyIncomeAccountUnknown,
+		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
+		Message: fmt.Sprintf("income account %d does not exist", id)}
+}
+
+// CounterpartyIncomeAccountInvalid создает нарушение "счет источника поступлений виртуальный или торговый".
+func CounterpartyIncomeAccountInvalid(id AccountID) Violation {
+	return Violation{Field: FieldCounterpartyIncomeAccount, Key: KeyCounterpartyIncomeAccountInvalid,
+		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
+		Message: fmt.Sprintf("income account %d is virtual or trading", id)}
+}
+
+// CounterpartyWriteoffAccountUnknown создает нарушение "счета списания нет в справочнике".
+func CounterpartyWriteoffAccountUnknown(id AccountID) Violation {
+	return Violation{Field: FieldCounterpartyWriteoffAccount, Key: KeyCounterpartyWriteoffAccountUnknown,
+		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
+		Message: fmt.Sprintf("writeoff account %d does not exist", id)}
+}
+
+// CounterpartyWriteoffAccountInvalid создает нарушение "счет списания виртуальный или торговый".
+func CounterpartyWriteoffAccountInvalid(id AccountID) Violation {
+	return Violation{Field: FieldCounterpartyWriteoffAccount, Key: KeyCounterpartyWriteoffAccountInvalid,
+		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
+		Message: fmt.Sprintf("writeoff account %d is virtual or trading", id)}
 }
 
 // CounterpartyRequirement - признак счета "проводки требуют контрагента".

@@ -1,7 +1,8 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import type {ItemGroup} from '@/api/gen/ledger'
-import {itemGroupService} from '@/api/rpc'
+import type {ItemGroup} from '@/api/gen/itemgroup'
+import type {Account} from '@/api/gen/account'
+import {accountService, itemGroupService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {choose, openPicker, pickerLabel, pickerOptions, pickerValues, pressBrowse} from '@/components/pickerTest'
 import {setLanguage} from '@/i18n'
@@ -10,8 +11,12 @@ import {group, groupTree} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
+  accountService: {listAccounts: vi.fn()},
   itemGroupService: {createItemGroup: vi.fn(), updateItemGroup: vi.fn()},
 }))
+
+const acc = (id: string, code: string, over: Partial<Account> = {}): Account => ({id, parent_id: '0', code, name: `Acc ${code}`, is_virtual: false, is_trading: false, ...over} as Account)
+const accounts = [acc('10', '41'), acc('11', '42', {is_virtual: true}), acc('12', '43', {is_trading: true}), acc('13', '44')]
 
 type Props = {group?: ItemGroup; parentId?: string; reloadGroups?: () => Promise<void>}
 const mountDialog = (props: Props = {}) => mount(ItemGroupEditDialog, {props: {items: groupTree, ...props}, attachTo: document.body})
@@ -25,6 +30,7 @@ describe('ItemGroupEditDialog', () => {
     vi.resetAllMocks()
     useDialogs().closeMessage()
     setLanguage('en_US')
+    vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: accounts})
     vi.mocked(itemGroupService.createItemGroup).mockResolvedValue({item_group: group('9', '0', 0), violations: []})
     vi.mocked(itemGroupService.updateItemGroup).mockResolvedValue({item_group: group('2', '1', 1), violations: []})
   })
@@ -40,7 +46,7 @@ describe('ItemGroupEditDialog', () => {
     expect((f.fullCode.element as HTMLInputElement).value).toBe('G1')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '0', code: 'G1', name: 'Goods'})
+    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '0', code: 'G1', name: 'Goods', default_account_id: '0'})
     expect(w.emitted('saved')![0]).toEqual(['9'])
     w.unmount()
   })
@@ -55,7 +61,7 @@ describe('ItemGroupEditDialog', () => {
     await f.name.setValue('n')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '2', code: 'xy', name: 'n'})
+    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '2', code: 'xy', name: 'n', default_account_id: '0'})
     w.unmount()
   })
 
@@ -75,7 +81,7 @@ describe('ItemGroupEditDialog', () => {
     await choose(f.parent, '4')
     await w2.find('form').trigger('submit')
     await flushPromises()
-    expect(itemGroupService.updateItemGroup).toHaveBeenCalledWith({id: '2', item_group: {parent_id: '4', code: '2', name: 'Group 2'}})
+    expect(itemGroupService.updateItemGroup).toHaveBeenCalledWith({id: '2', item_group: {parent_id: '4', code: '2', name: 'Group 2', default_account_id: '0'}})
     expect(w2.emitted('saved')![0]).toEqual(['2'])
     w2.unmount()
   })
@@ -97,6 +103,46 @@ describe('ItemGroupEditDialog', () => {
     expect(w.emitted('saved')).toBeUndefined()
     await fields(w).name.setValue('x')
     expect(w.findAll('.error')).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('offers only ordinary accounts, sends the chosen default account and prefills it on edit', async () => {
+    const w = mountDialog()
+    await flushPromises()
+    const acct = w.find('[data-test=default-account]')
+    expect(pickerLabel(acct)).toBe('— not set —')
+    await openPicker(acct)
+    expect(pickerValues()).toEqual(['', '10', '13'])
+    await choose(acct, '13')
+    await fields(w).code.setValue('G')
+    await fields(w).name.setValue('n')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(vi.mocked(itemGroupService.createItemGroup).mock.calls[0]![0].default_account_id).toBe('13')
+    w.unmount()
+
+    const w2 = mountDialog({group: group('4', '0', 0, {default_account: {id: '10', full_code: '41', name: 'Acc 41'}})})
+    await flushPromises()
+    expect(pickerLabel(w2.find('[data-test=default-account]'))).toBe('41')
+    await w2.find('form').trigger('submit')
+    await flushPromises()
+    expect(vi.mocked(itemGroupService.updateItemGroup).mock.calls[0]![0].item_group!.default_account_id).toBe('10')
+    w2.unmount()
+  })
+
+  it('shows the inherited default account as a hint only while the own value is empty, and the field violation', async () => {
+    const w = mountDialog({group: group('4', '0', 0, {default_account_effective: {id: '10', full_code: '4~1', name: 'x'}})})
+    await flushPromises()
+    expect(w.find('.hint').text()).toBe('inherited: 4:1')
+    await choose(w.find('[data-test=default-account]'), '13')
+    expect(w.find('.hint').exists()).toBe(false)
+    vi.mocked(itemGroupService.updateItemGroup).mockResolvedValue({
+      item_group: undefined,
+      violations: [{field: 'default_account_id', key: 'error.item_group_default_account_invalid', params: {id: '13'}, message: 'raw'}],
+    })
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(w.find('.error').text()).toBe('A virtual or trading account cannot be a default account.')
     w.unmount()
   })
 

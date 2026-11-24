@@ -1,0 +1,86 @@
+// Прикладной API Ledger It. Из этого файла генерируются Go-типы, серверная часть
+// JSON-RPC 2.0 и TS-типы фронтенда (task gen).
+//
+// Имя метода JSON-RPC: "<пакет>.<сервис>.<метод>", например "ledger.DatabaseService.CreateDatabase".
+
+syntax = "proto3";
+
+package ledger;
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// CounterpartyRef - краткие сведения о контрагенте в проводке.
+message CounterpartyRef {
+  int64 id = 1;
+  string full_code = 2;
+  string name = 3;
+}
+
+// ItemType - тип номенклатуры.
+message ItemType {
+  // "item" (номенклатура) или "service" (услуга).
+  string id = 1;
+  // Название на языке БД.
+  string label = 2;
+}
+
+// ItemGroupRef - краткие сведения о группе номенклатуры.
+message ItemGroupRef {
+  int64 id = 1;
+  string full_code = 2;
+  string name = 3;
+}
+
+// UnitRef - краткие сведения о единице измерения.
+message UnitRef {
+  int64 id = 1;
+  string code = 2;
+  string name = 3;
+  int32 denom = 4;
+}
+
+// LocationRef - краткие сведения о месте хранения.
+message LocationRef {
+  int64 id = 1;
+  string code = 2;
+  string name = 3;
+}
+
+// Currency - валюта.
+message Currency {
+  // Код валюты, только заглавные латинские буквы и цифры, например "USD".
+  string id = 1;
+  // Обозначение валюты, например "$"; пустая строка - обозначения нет.
+  string symbol = 2;
+  // Название валюты.
+  string name = 3;
+  // Число минимальных единиц в одной целой: 1, 10, 100, ... 1000000 (100 = копейки/центы).
+  int32 denom = 4;
+}
+
+// Violation - нарушение правила проверки в одном поле запроса.
+message Violation {
+  // Путь к полю запроса: "title", "language", "currency.id", "currency.symbol", "currency.name",
+  // "currency.denom", "code_separator", "date_format", "time_format", "decimal_separator"
+  // (для настроек - также "default_currency_id").
+  string field = 1;
+  // Ключ перевода сообщения для пользователя, например "dialog.create_db.error.title_required".
+  string key = 2;
+  // Параметры для подстановки в перевод ({имя} в тексте).
+  map<string, string> params = 3;
+  // Сообщение на английском - для лога и на случай отсутствия перевода.
+  string message = 4;
+}
+
+// ValidationResult - результат проверки; пустой список - параметры корректны.
+message ValidationResult {
+  repeated Violation violations = 1;
+}
+
+// AccountRef - краткие сведения о счете главной книги (id = 0 - счет не задан).
+message AccountRef {
+  int64 id = 1;
+  // Полный код счета (коды предков через '~') и название.
+  string full_code = 2;
+  string name = 3;
+}

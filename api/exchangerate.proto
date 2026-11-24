@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// ExchangeRateService - курсы валют открытой БД (таблица exchange_rates).
+service ExchangeRateService {
+  // ListExchangeRates возвращает курсы по фильтру, по убыванию date_time, затем from_currency_id, to_currency_id.
+  rpc ListExchangeRates(ListExchangeRatesRequest) returns (ListExchangeRatesResponse);
+  // CreateExchangeRate добавляет курс. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateExchangeRate(ExchangeRateInput) returns (ExchangeRateResult);
+  // UpdateExchangeRate изменяет курс с заданным id (те же правила, что при создании).
+  rpc UpdateExchangeRate(UpdateExchangeRateRequest) returns (ExchangeRateResult);
+  // DeleteExchangeRate удаляет курс по id; неизвестный id - ошибка.
+  rpc DeleteExchangeRate(DeleteExchangeRateRequest) returns (DeleteExchangeRateResponse);
+}
+
+message DeleteExchangeRateRequest {
+  int64 id = 1;
+}
+
+message DeleteExchangeRateResponse {}
+
+// ExchangeRate - курс: from_amount единиц валюты from_currency в обмен на to_amount единиц to_currency.
+// Суммы - в минимальных единицах валют (currency.denom), всегда > 0 и сокращены на общий делитель.
+// Код from_currency_id всегда меньше кода to_currency_id в алфавитном порядке.
+message ExchangeRate {
+  int64 id = 1;
+  // Дата и время в UTC, целое YYYYMMDDhhmmss.
+  int64 date_time = 2;
+  Currency from_currency = 3;
+  Currency to_currency = 4;
+  int64 from_amount = 5;
+  int64 to_amount = 6;
+}
+
+// ExchangeRateInput - значения курса при создании/изменении. Если from_currency_id больше to_currency_id,
+// сервер сам меняет валюты и суммы местами, затем сокращает суммы на общий делитель.
+message ExchangeRateInput {
+  int64 date_time = 1;
+  string from_currency_id = 2;
+  string to_currency_id = 3;
+  int64 from_amount = 4;
+  int64 to_amount = 5;
+}
+
+message UpdateExchangeRateRequest {
+  int64 id = 1;
+  ExchangeRateInput rate = 2;
+}
+
+// ExchangeRateResult - итог создания/изменения: сохраненный курс (в нормализованном виде) либо нарушения.
+// Поля нарушений: "date_time", "from_currency_id", "to_currency_id", "from_amount", "to_amount".
+message ExchangeRateResult {
+  ExchangeRate rate = 1;
+  repeated Violation violations = 2;
+}
+
+// ListExchangeRatesRequest - фильтр списка курсов; пустые значения - без ограничения.
+message ListExchangeRatesRequest {
+  // Нижняя граница date_time включительно (YYYYMMDDhhmmss), 0 - нет.
+  int64 date_from = 1;
+  // Верхняя граница date_time включительно (YYYYMMDDhhmmss), 0 - нет.
+  int64 date_to = 2;
+  // Курсы, в которых валюта участвует с любой стороны; пустая строка - любые.
+  string currency_id = 3;
+}
+
+message ListExchangeRatesResponse {
+  repeated ExchangeRate rates = 1;
+}

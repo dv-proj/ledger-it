@@ -14,13 +14,17 @@ import (
 var ErrItemGroupNotFound = errors.New("item group not found")
 
 // itemGroupSelect - запрос столбцов группы номенклатуры; порядок столбцов - как в scanItemGroupRow.
-const itemGroupSelect = `SELECT g.id, g.lft, g.rgt, g.level, g.code, g.full_code, g.name,
-	        EXISTS (SELECT 1 FROM item i WHERE i.item_group_id = g.id)
-	FROM item_group g`
+var itemGroupSelect = `SELECT g.id, g.lft, g.rgt, g.level, g.code, g.full_code, g.name,
+	        EXISTS (SELECT 1 FROM item i WHERE i.item_group_id = g.id),
+	        da.id, da.full_code, da.name, ea.id, ea.full_code, ea.name
+	FROM item_group g
+	LEFT JOIN ledger_accounts da ON da.id = g.default_ledger_account_id
+	LEFT JOIN ledger_accounts ea ON ea.id = ` + effectiveDefaultAccountID
 
 // scanItemGroupRow читает столбцы itemGroupSelect.
 func scanItemGroupRow(sc scanner, r *ledger.ItemGroupRow) error {
-	return sc.Scan(&r.ID, &r.Lft, &r.Rgt, &r.Level, &r.Code, &r.FullCode, &r.Name, &r.HasItems)
+	return scanWithAccountRefs(sc, []any{&r.ID, &r.Lft, &r.Rgt, &r.Level, &r.Code, &r.FullCode, &r.Name, &r.HasItems},
+		&r.DefaultAccount, &r.DefaultAccountEffective)
 }
 
 // ListItemGroups возвращает все группы номенклатуры в порядке обхода дерева (по lft) с родителем, признаками
@@ -104,7 +108,7 @@ func (s *Service) CreateItemGroup(ctx context.Context, in ledger.ItemGroupInput)
 	return s.saveItemGroup(ctx, 0, in)
 }
 
-// UpdateItemGroup изменяет код, название и родителя группы (с переносом поддерева) в одной транзакции;
+// UpdateItemGroup изменяет код, название, счет учета по умолчанию и родителя группы (с переносом поддерева) в одной транзакции;
 // правила - в writeItemGroup. Неизвестный id - ErrItemGroupNotFound. При нарушениях возвращает их, ничего не
 // меняя.
 func (s *Service) UpdateItemGroup(ctx context.Context, id ledger.ItemGroupID,
@@ -163,9 +167,18 @@ func writeItemGroup(ctx context.Context, tx *sql.Tx, id ledger.ItemGroupID,
 	}
 	vs := ledger.ItemGroupInputViolations(in)
 	in.Name = strings.TrimSpace(in.Name)
+	known, plain, err := plainAccount(ctx, tx, in.DefaultAccount)
+	if err != nil {
+		return 0, nil, err
+	}
+	switch {
+	case !known:
+		vs = append(vs, ledger.ItemGroupDefaultAccountUnknown(in.DefaultAccount))
+	case !plain:
+		vs = append(vs, ledger.ItemGroupDefaultAccountInvalid(in.DefaultAccount))
+	}
 	var parent itemGroupNode // нулевое значение - группа верхнего уровня
 	if in.Parent != 0 {
-		var err error
 		switch parent, err = readItemGroupNode(ctx, tx, in.Parent); {
 		case errors.Is(err, ErrItemGroupNotFound):
 			vs = append(vs, ledger.ItemGroupParentUnknown(in.Parent))
@@ -179,7 +192,6 @@ func writeItemGroup(ctx context.Context, tx *sql.Tx, id ledger.ItemGroupID,
 	var renames []subtreeNode
 	if parentOK && in.Code.Validate() == nil {
 		var dupVs []ledger.Violation
-		var err error
 		if renames, dupVs, err = itemGroupRenames(ctx, tx, cur, in, parent); err != nil {
 			return 0, nil, err
 		}
@@ -189,7 +201,8 @@ func writeItemGroup(ctx context.Context, tx *sql.Tx, id ledger.ItemGroupID,
 		return 0, vs, nil
 	}
 	if id == 0 {
-		newID, err := insertItemGroup(ctx, tx, in)
+		var newID ledger.ItemGroupID
+		newID, err = insertItemGroup(ctx, tx, in)
 		return newID, nil, err
 	}
 	return id, nil, updateItemGroup(ctx, tx, cur, in, parent, renames)
@@ -249,8 +262,9 @@ func insertItemGroup(ctx context.Context, tx *sql.Tx, in ledger.ItemGroupInput) 
 		fullCode = sl.ParentFullCode + ledger.FullCodeSeparator + string(in.Code)
 	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO item_group (lft, rgt, level, code, full_code, name) VALUES (?, ?, ?, ?, ?, ?)`,
-		sl.Lft, sl.Lft+1, sl.ParentLevel+1, string(in.Code), fullCode, in.Name)
+		`INSERT INTO item_group (lft, rgt, level, code, full_code, name, default_ledger_account_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		sl.Lft, sl.Lft+1, sl.ParentLevel+1, string(in.Code), fullCode, in.Name, nullableID(int64(in.DefaultAccount)))
 	if err != nil {
 		return 0, fmt.Errorf("insert item group %q: %w", fullCode, err)
 	}
@@ -265,8 +279,8 @@ func insertItemGroup(ctx context.Context, tx *sql.Tx, in ledger.ItemGroupInput) 
 // родителя parent и новые полные коды поддерева renames.
 func updateItemGroup(ctx context.Context, tx *sql.Tx, cur itemGroupNode, in ledger.ItemGroupInput,
 	parent itemGroupNode, renames []subtreeNode) error {
-	if _, err := tx.ExecContext(ctx, `UPDATE item_group SET code = ?, name = ? WHERE id = ?`,
-		string(in.Code), in.Name, int64(cur.ID)); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE item_group SET code = ?, name = ?, default_ledger_account_id = ? WHERE id = ?`,
+		string(in.Code), in.Name, nullableID(int64(in.DefaultAccount)), int64(cur.ID)); err != nil {
 		return fmt.Errorf("update item group %d: %w", cur.ID, err)
 	}
 	if in.Parent != cur.Parent {

@@ -1,0 +1,96 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// ItemService - номенклатура открытой БД (таблица item): ТМЦ и услуги.
+service ItemService {
+  // ListItems возвращает номенклатуру по фильтру: по группам (обход дерева), затем по названию.
+  rpc ListItems(ListItemsRequest) returns (ListItemsResponse);
+  // ListItemTypes возвращает типы номенклатуры ("item", "service") с названиями на языке БД, только чтение.
+  rpc ListItemTypes(ListItemTypesRequest) returns (ListItemTypesResponse);
+  // CreateItem добавляет номенклатуру. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateItem(ItemInput) returns (ItemResult);
+  // UpdateItem изменяет номенклатуру (в том числе переносит в другую группу). Номенклатуру с остатками нельзя
+  // сделать услугой и нельзя сменить ей единицу измерения.
+  rpc UpdateItem(UpdateItemRequest) returns (ItemResult);
+  // DeleteItem удаляет номенклатуру без остатков; иначе нарушение в ответе. Неизвестный id - ошибка.
+  rpc DeleteItem(DeleteItemRequest) returns (DeleteItemResponse);
+}
+
+// ListItemsRequest - фильтр списка номенклатуры; пустые значения - без ограничения.
+message ListItemsRequest {
+  // Группа номенклатуры (0 - любая); неизвестная группа - пустой список.
+  int64 item_group_id = 1;
+  // true - вместе с подгруппами группы item_group_id.
+  bool include_subgroups = 2;
+  // Подстрока названия или артикула без учета регистра.
+  string search = 3;
+}
+
+// Item - номенклатура.
+message Item {
+  int64 id = 1;
+  // Артикул; пусто - не задан.
+  string sku = 2;
+  string name = 3;
+  ItemGroupRef group = 4;
+  ItemType type = 5;
+  UnitRef unit = 6;
+  // true, если есть остатки (любые строки item_stocks): удалять, делать услугой и менять единицу нельзя.
+  bool has_stocks = 7;
+  // true, если номенклатура есть в строках операций (проведенных или черновых): удалять и менять единицу
+  // измерения нельзя; услугой нельзя сделать, если есть в проведенных строках.
+  bool has_operations = 8;
+}
+
+message ListItemsResponse {
+  repeated Item items = 1;
+}
+
+message ListItemTypesRequest {}
+
+message ListItemTypesResponse {
+  repeated ItemType item_types = 1;
+}
+
+// ItemInput - значения номенклатуры при создании/изменении.
+message ItemInput {
+  int64 item_group_id = 1;
+  // Артикул; пустая строка - не задан (уникален, если задан).
+  string sku = 2;
+  // Название: непустое, уникальное в группе.
+  string name = 3;
+  // "item" или "service".
+  string item_type_id = 4;
+  int64 unit_id = 5;
+}
+
+message UpdateItemRequest {
+  int64 id = 1;
+  ItemInput item = 2;
+}
+
+// ItemResult - итог создания/изменения: номенклатура либо нарушения. Поля нарушений: "item_group_id", "sku",
+// "name", "item_type_id", "unit_id". Ключи (параметры в скобках): error.item_group_unknown {id},
+// error.item_name_required, error.item_name_duplicate {name}, error.item_sku_duplicate {sku},
+// error.item_type_unknown {id}, error.item_unit_unknown {id}, error.item_has_stocks {id} (поле "item_type_id":
+// есть остатки, услугой делать нельзя), error.item_unit_locked {id} (поле "unit_id": есть остатки или строки операций); error.item_has_stocks в поле
+// "item_type_id" возвращается и для номенклатуры из проведенных строк операций.
+message ItemResult {
+  Item item = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteItemRequest {
+  int64 id = 1;
+}
+
+// DeleteItemResponse - нарушения при удалении (поле "id"): error.item_has_operations {id} (есть в строках операций),
+// error.item_has_stocks {id}.
+message DeleteItemResponse {
+  repeated Violation violations = 1;
+}

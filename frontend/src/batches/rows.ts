@@ -1,4 +1,4 @@
-import type {Batch} from '@/api/gen/ledger'
+import type {Batch} from '@/api/gen/batch'
 import {formatBalance} from '@/accounts/tree'
 import {formatQuantity} from '@/format/scaled'
 import {currencyTotals} from './lines'

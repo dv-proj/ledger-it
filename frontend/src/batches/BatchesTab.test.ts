@@ -1,7 +1,7 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {useEnums} from '@/enums/store'
-import {PostedFilter} from '@/api/gen/ledger'
+import {PostedFilter} from '@/api/gen/batch'
 import {accountService, batchService, counterpartyService, databaseService, itemService, locationService} from '@/api/rpc'
 import {choose, pickerLabel, pressBrowse} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'

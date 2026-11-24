@@ -12,6 +12,13 @@ describe('dialogs store: pick requests', () => {
     expect(dialogs.pickers.value).toHaveLength(0)
   })
 
+  it('accepts the accounts catalog as a pick kind', async () => {
+    const result = dialogs.pick('accounts')
+    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['accounts'])
+    dialogs.finishPick(dialogs.pickers.value[0]!.key, '3')
+    expect(await result).toBe('3')
+  })
+
   it('resolves with null when closed without a choice', async () => {
     const result = dialogs.pick('currencies')
     dialogs.finishPick(dialogs.pickers.value[0]!.key, null)

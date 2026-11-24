@@ -1,0 +1,101 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// CounterpartyRequirement - признак счета «проводки требуют контрагента».
+enum CounterpartyRequirement {
+  // Наследовать от родителя (значение по умолчанию; в БД NULL).
+  COUNTERPARTY_REQUIREMENT_UNSPECIFIED = 0;
+  // Да: строки проводок по счету требуют контрагента (в БД 1).
+  COUNTERPARTY_REQUIREMENT_YES = 1;
+  // Нет: строки по счету не должны иметь контрагента (в БД 0).
+  COUNTERPARTY_REQUIREMENT_NO = 2;
+}
+
+// CounterpartyService - справочник контрагентов открытой БД (таблица counterparty, вложенные множества).
+service CounterpartyService {
+  // ListCounterparties возвращает все узлы в порядке обхода дерева (по lft).
+  rpc ListCounterparties(ListCounterpartiesRequest) returns (ListCounterpartiesResponse);
+  // CreateCounterparty добавляет узел последним потомком parent_id (0 - верхний уровень). Нарушения
+  // возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateCounterparty(CounterpartyInput) returns (CounterpartyResult);
+  // UpdateCounterparty изменяет код, название и родителя (переподчинение вместе с поддеревом).
+  rpc UpdateCounterparty(UpdateCounterpartyRequest) returns (CounterpartyResult);
+  // DeleteCounterparty удаляет узел без потомков и без проводок; иначе нарушение в ответе.
+  rpc DeleteCounterparty(DeleteCounterpartyRequest) returns (DeleteCounterpartyResponse);
+}
+
+message ListCounterpartiesRequest {}
+
+// Counterparty - узел справочника контрагентов.
+message Counterparty {
+  int64 id = 1;
+  // Глубина вложенности: 0 у узлов верхнего уровня.
+  int32 level = 2;
+  bool has_children = 3;
+  // id родителя; 0 - верхний уровень.
+  int64 parent_id = 4;
+  // Сегмент кода.
+  string code = 5;
+  // Полный код: коды предков и самого узла через разделитель кодов БД.
+  string full_code = 6;
+  string name = 7;
+  // true, если есть проводки с контрагентом (черновики тоже).
+  bool has_operations = 8;
+  // Собственный счет источника поступлений (кредит проводки поступления); пусто (id = 0), если не задан.
+  AccountRef income_account = 9;
+  // Действующий счет источника поступлений: собственный либо ближайшего предка с заданным; пусто, если нет.
+  AccountRef income_account_effective = 10;
+  // Собственный счет списания (дебет счета шапки журнала "Списание"); пусто (id = 0), если не задан.
+  AccountRef writeoff_account = 11;
+  // Действующий счет списания: собственный либо ближайшего предка с заданным; пусто, если нет.
+  AccountRef writeoff_account_effective = 12;
+}
+
+message ListCounterpartiesResponse {
+  repeated Counterparty counterparties = 1;
+}
+
+// CounterpartyInput - значения контрагента при создании/изменении.
+message CounterpartyInput {
+  // Родитель; 0 - верхний уровень.
+  int64 parent_id = 1;
+  // Сегмент кода (без разделителя кодов).
+  string code = 2;
+  string name = 3;
+  // Счет источника поступлений; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
+  int64 income_account_id = 4;
+  // Счет списания; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
+  int64 writeoff_account_id = 5;
+}
+
+message UpdateCounterpartyRequest {
+  int64 id = 1;
+  CounterpartyInput counterparty = 2;
+}
+
+// CounterpartyResult - итог создания/изменения: узел в актуальном виде либо нарушения. Поля нарушений:
+// "parent_id", "code", "name". Ключи (параметры в скобках): error.counterparty_code_invalid,
+// error.counterparty_code_duplicate {full_code}, error.counterparty_name_required,
+// error.counterparty_parent_unknown {id}, error.counterparty_parent_cycle; поле "income_account_id":
+// error.counterparty_income_account_unknown {id}, error.counterparty_income_account_invalid {id} (виртуальный или торговый счет);
+// поле "writeoff_account_id": error.counterparty_writeoff_account_unknown {id}, error.counterparty_writeoff_account_invalid {id}.
+message CounterpartyResult {
+  Counterparty counterparty = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteCounterpartyRequest {
+  int64 id = 1;
+}
+
+// DeleteCounterpartyResponse - нарушения при удалении (поле "id"): error.counterparty_has_children,
+// error.counterparty_has_operations, error.counterparty_default_of_account {full_code} (контрагент
+// задан контрагентом по умолчанию у счета).
+message DeleteCounterpartyResponse {
+  repeated Violation violations = 1;
+}

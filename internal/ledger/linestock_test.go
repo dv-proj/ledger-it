@@ -13,9 +13,21 @@ func goodsLine(index int, amount Amount, item ItemID, loc LocationID, qty Quanti
 		Item: item, ItemType: ItemTypeItem, Location: loc, Qty: qty}
 }
 
+// onAccount переносит проводку на счет account (валюта та же).
+func onAccount(l PostingLine, account AccountID) PostingLine {
+	l.Account = account
+	return l
+}
+
 func TestStockLineViolations(t *testing.T) {
 	service := goodsLine(0, 100, 1, 0, 2)
 	service.ItemType = ItemTypeService
+	virtual := goodsLine(1, 100, 1, 1, 2)
+	virtual.Virtual = true
+	trading := goodsLine(2, 100, 1, 1, 2)
+	trading.Trading = true
+	serviceOnTrading := service
+	serviceOnTrading.Trading = true
 	tests := []struct {
 		name string
 		line PostingLine
@@ -27,6 +39,9 @@ func TestStockLineViolations(t *testing.T) {
 		{"revaluation", goodsLine(0, 100, 1, 1, 0), nil},
 		{"zero amount does not contradict the quantity", goodsLine(0, 0, 1, 1, 3), nil},
 		{"service without a location", service, nil},
+		{"goods on a virtual account", virtual, [][2]string{{"lines[1].account_id", KeyLineStockAccountInvalid}}},
+		{"goods on a trading account", trading, [][2]string{{"lines[2].account_id", KeyLineStockAccountInvalid}}},
+		{"service on a trading account", serviceOnTrading, nil},
 		{"goods without a location", goodsLine(1, 100, 1, 0, 2), [][2]string{{"lines[1].location_id", KeyLineStockIncomplete}}},
 		{"location without an item", PostingLine{Index: 2, Account: 1, Amount: 5, Location: 1},
 			[][2]string{{"lines[2].item_id", KeyLineStockIncomplete}}},
@@ -55,14 +70,16 @@ func TestStockDeltas(t *testing.T) {
 	lines := []PostingLine{
 		goodsLine(0, 1000, 2, 1, 10), goodsLine(1, -400, 2, 1, -4), // один ключ: итог 6 / 600
 		goodsLine(2, 50, 1, 2, 1),                                // другая номенклатура, меньший id идет первым
+		onAccount(goodsLine(6, 20, 2, 1, 1), 2),                  // тот же товар и место на другом счете - отдельный ключ
 		goodsLine(3, 70, 2, 2, 0),                                // переоценка в другом месте
 		goodsLine(4, 300, 3, 1, 3), goodsLine(5, -300, 3, 1, -3), // итог 0 / 0 - пропускается
 		service, noAccount, {Account: 1, Amount: 9}, // не меняют остатков
 	}
 	want := []StockDelta{
-		{StockKey{1, 2, "USD"}, 1, 50},
-		{StockKey{2, 1, "USD"}, 6, 600},
-		{StockKey{2, 2, "USD"}, 0, 70},
+		{StockKey{1, 2, 1, "USD"}, 1, 50},
+		{StockKey{2, 1, 1, "USD"}, 6, 600},
+		{StockKey{2, 1, 2, "USD"}, 1, 20},
+		{StockKey{2, 2, 1, "USD"}, 0, 70},
 	}
 	got, err := StockDeltas(lines, false)
 	if err != nil || !reflect.DeepEqual(got, want) {
@@ -70,7 +87,7 @@ func TestStockDeltas(t *testing.T) {
 	}
 	// Снятие проведения - те же итоги с обратным знаком.
 	rev, err := StockDeltas(lines, true)
-	if err != nil || len(rev) != 3 || rev[1].Qty != -6 || rev[1].Amount != -600 || rev[2].Amount != -70 {
+	if err != nil || len(rev) != 4 || rev[1].Qty != -6 || rev[1].Amount != -600 || rev[2].Amount != -20 || rev[3].Amount != -70 {
 		t.Errorf("reverted deltas = %+v, err = %v", rev, err)
 	}
 	if got, _ = StockDeltas(nil, false); len(got) != 0 {

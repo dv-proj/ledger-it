@@ -126,11 +126,20 @@ func TestSchemaTriggers(t *testing.T) {
 	env.create("a.ledgerit", env.params(), Options{})
 	if got := env.queryStr(`SELECT group_concat(name, ',') FROM (SELECT name FROM sqlite_master WHERE type = 'trigger'
 	  AND name NOT LIKE 'ledger_batch_posted_%' AND name NOT LIKE 'ledger_trans_posted_%' ORDER BY name)`); got !=
-		"currency_delete_accounts,exchange_table_account_currency_update,exchange_table_account_kind_update,"+
+		"counterparty_income_account_insert,counterparty_income_account_update,counterparty_writeoff_account_insert,counterparty_writeoff_account_update,currency_delete_accounts,"+
+			"exchange_table_account_currency_update,exchange_table_account_kind_update,"+
 			"exchange_table_accounts_insert,exchange_table_accounts_update,exchange_table_batch_update,"+
 			"exchange_table_currencies_insert,exchange_table_currencies_update,exchange_table_posted_delete,"+
-			"exchange_table_posted_insert,exchange_table_posted_update,item_stocks_service_insert,"+
-			"item_stocks_service_update,item_type_service_update,ledger_accounts_virtual_update,"+
+			"exchange_table_posted_insert,exchange_table_posted_update,invent_account_kind_update,"+
+			"invent_journal_account_insert,invent_journal_account_update,invent_journal_batch_update,"+
+			"invent_journal_posted_delete,invent_journal_posted_insert,invent_journal_posted_update,"+
+			"invent_journal_sign_insert,invent_journal_sign_update,"+
+			"invent_trans_account_insert,invent_trans_account_update,invent_trans_posted_delete,"+
+			"invent_trans_posted_insert,invent_trans_posted_update,invent_trans_service_insert,"+
+			"invent_trans_service_update,invent_trans_sign_insert,invent_trans_sign_update,item_group_default_account_insert,item_group_default_account_update,"+
+			"item_stocks_account_insert,item_stocks_account_kind_update,item_stocks_account_update,"+
+			"item_stocks_service_insert,item_stocks_service_update,item_type_service_invent_update,"+
+			"item_type_service_update,ledger_accounts_virtual_update,"+
 			"ledger_batch_auto_delete,ledger_batch_auto_insert,ledger_batch_auto_update,ledger_trans_auto_delete,"+
 			"ledger_trans_auto_insert,ledger_trans_auto_update,ledger_trans_virtual_insert,ledger_trans_virtual_update" {
 		t.Errorf("triggers = %s", got)

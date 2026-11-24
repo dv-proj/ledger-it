@@ -11,6 +11,8 @@ var (
 	cChecking    = tc("assets", "bank", "checking")
 	cSavings     = tc("assets", "bank", "savings")
 	cReceivables = tc("assets", "receivables")
+	cGoods       = tc("assets", "goods")
+	cMaterials   = tc("assets", "materials")
 	cForeign     = tc("assets", "foreign")
 	cForeignA    = tc("assets", "foreign", "foreign_first")
 	cForeignB    = tc("assets", "foreign", "foreign_second")

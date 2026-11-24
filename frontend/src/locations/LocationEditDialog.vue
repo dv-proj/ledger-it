@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, useId} from 'vue'
-import type {Location} from '@/api/gen/ledger'
+import type {Location} from '@/api/gen/location'
 import FormField from '@/components/FormField.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {limitLocationCode, useLocationForm} from './locationForm'

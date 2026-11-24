@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
-import type {Exchange} from '@/api/gen/ledger'
+import type {Exchange} from '@/api/gen/exchange'
 import BatchViolationsDialog from '@/batches/BatchViolationsDialog.vue'
 import DateInput from '@/components/DateInput.vue'
 import {useDialogs} from '@/dialogs/store'

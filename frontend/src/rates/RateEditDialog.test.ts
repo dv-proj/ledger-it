@@ -1,6 +1,7 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import type {Currency, ExchangeRate} from '@/api/gen/ledger'
+import type {Currency} from '@/api/gen/common'
+import type {ExchangeRate} from '@/api/gen/exchangerate'
 import {exchangeRateService} from '@/api/rpc'
 import {choose, openPicker, pickerLabel, pickerValues, pressBrowse} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'

@@ -92,7 +92,7 @@ func NewRateBook(rates []ExchangeRate) RateBook {
 // Convert пересчитывает сумму sum (минимальные единицы валюты src) в минимальные единицы валюты dst.
 //
 // Курс хранится как "fromAmount минимальных единиц From равны toAmount минимальным единицам To"
-// (см. ExchangeRate и описание в api/ledger.proto), поэтому точность валют (denom) в формулу не входит:
+// (см. ExchangeRate и описание в api/exchangerate.proto), поэтому точность валют (denom) в формулу не входит:
 // она уже учтена в самих суммах курса. Для src == From результат sum * toAmount / fromAmount,
 // для src == To - sum * fromAmount / toAmount. Пара ищется в любом направлении. Результат округляется
 // до целого от нуля при .5. Если курса пары нет, ok == false.

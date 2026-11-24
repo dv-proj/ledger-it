@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import type {Batch} from '@/api/gen/ledger'
+import type {Batch} from '@/api/gen/batch'
 import {batchRows} from './rows'
 
 const usd = {id: 'USD', symbol: '$', name: 'US Dollar', denom: 100}

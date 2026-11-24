@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// UnitService - единицы измерения открытой БД (таблица unit).
+service UnitService {
+  // ListUnits возвращает единицы измерения по коду с признаком использования номенклатурой.
+  rpc ListUnits(ListUnitsRequest) returns (ListUnitsResponse);
+  // CreateUnit добавляет единицу измерения. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateUnit(UnitInput) returns (UnitResult);
+  // UpdateUnit изменяет единицу. name меняется всегда; code и denom - только у единицы, на которую не
+  // ссылается номенклатура (иначе нарушение "error.unit_used").
+  rpc UpdateUnit(UpdateUnitRequest) returns (UnitResult);
+  // DeleteUnit удаляет единицу, на которую не ссылается номенклатура; иначе нарушение в ответе. Неизвестный id - ошибка.
+  rpc DeleteUnit(DeleteUnitRequest) returns (DeleteUnitResponse);
+}
+
+message ListUnitsRequest {}
+
+// Unit - единица измерения.
+message Unit {
+  int64 id = 1;
+  string code = 2;
+  string name = 3;
+  // Число минимальных единиц в одной целой (1000 у кг - граммы); количества остатков хранятся в минимальных единицах.
+  int32 denom = 4;
+  // true, если на единицу ссылается номенклатура: code и denom менять и единицу удалять нельзя.
+  bool used = 5;
+}
+
+message ListUnitsResponse {
+  repeated Unit units = 1;
+}
+
+// UnitInput - значения единицы измерения при создании/изменении.
+message UnitInput {
+  // Код: непустой, без краевых пробелов, уникальный.
+  string code = 1;
+  // Название: непустое, уникальное.
+  string name = 2;
+  // Точность: не менее 1.
+  int32 denom = 3;
+}
+
+message UpdateUnitRequest {
+  int64 id = 1;
+  UnitInput unit = 2;
+}
+
+// UnitResult - итог создания/изменения: единица либо нарушения. Поля нарушений: "code", "name", "denom".
+// Ключи (параметры в скобках): error.unit_code_invalid, error.unit_code_duplicate {code}, error.unit_name_required,
+// error.unit_name_duplicate {name}, error.unit_denom_invalid, error.unit_used {count} (поля "code" и "denom").
+message UnitResult {
+  Unit unit = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteUnitRequest {
+  int64 id = 1;
+}
+
+// DeleteUnitResponse - нарушения при удалении (поле "id"): error.unit_used {count}.
+message DeleteUnitResponse {
+  repeated Violation violations = 1;
+}

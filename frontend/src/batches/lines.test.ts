@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import type {Violation} from '@/api/gen/ledger'
+import type {Violation} from '@/api/gen/common'
 import {applyDefaultCounterparty, currencyTotals, emptyLine, ensureTrailingEmpty, fromSignedMinor, type GridLine, isEmptyLine, mapViolations, sentLines, toSignedMinor} from './lines'
 
 const line = (key: number, over: Partial<GridLine> = {}): GridLine => ({...emptyLine(key), ...over})

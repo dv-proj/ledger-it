@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
-import {type Account, CounterpartyRequirement} from '@/api/gen/ledger'
+import {type Account} from '@/api/gen/account'
+import {CounterpartyRequirement} from '@/api/gen/counterparty'
 import AccountEditDialog from './AccountEditDialog.vue'
 import {defaultParentId} from './accountForm'
 import {useDialogs} from '@/dialogs/store'

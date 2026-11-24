@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, useId} from 'vue'
-import type {Account} from '@/api/gen/ledger'
+import type {Account} from '@/api/gen/account'
 import {useBrowse} from '@/catalog/browse'
 import FormField from '@/components/FormField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'

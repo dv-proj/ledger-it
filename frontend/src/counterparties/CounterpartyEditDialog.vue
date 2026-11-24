@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, useId} from 'vue'
-import type {Counterparty} from '@/api/gen/ledger'
+import type {Counterparty} from '@/api/gen/counterparty'
 import {useBrowse} from '@/catalog/browse'
 import FormField from '@/components/FormField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
@@ -19,12 +19,16 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const form = useCounterpartyForm(props, () => props.items)
-const {parent, code, name, fullCode, parentOptions, busy, errors, generalError, tr} = form
+const {parent, code, name, incomeAccount, writeoffAccount, accountChoices, incomeHint, writeoffHint, fullCode, parentOptions, busy, errors, generalError, tr} = form
 const formId = useId()
 
 // Кнопка "...": окно справочника в режиме выбора; после него список перечитывается, выбранный контрагент подставляется в поле родителя
 const browse = useBrowse()
 const browseParent = (): Promise<void> => browse('counterparties', async () => void (await props.reloadItems?.()), form.selectParent)
+
+const browseAccount = (apply: (id: string) => void): Promise<void> => browse('accounts', form.reloadAccounts, apply)
+const browseIncome = (): Promise<void> => browseAccount((id) => void (incomeAccount.value = id))
+const browseWriteoff = (): Promise<void> => browseAccount((id) => void (writeoffAccount.value = id))
 
 const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
 
@@ -58,6 +62,12 @@ async function onSubmit() {
       </FormField>
       <FormField v-slot="f" :label="tr('counterparties.field.full_code')">
         <input :id="f.id" :value="fullCode" type="text" readonly tabindex="-1" data-test="full-code">
+      </FormField>
+      <FormField v-slot="f" :label="tr('counterparties.field.income_account')" :error="errors.incomeAccount" :hint="incomeHint">
+        <PickerSelect :id="f.id" v-model="incomeAccount" :options="accountChoices" :empty-label="tr('counterparties.income_account.none')" :invalid="f.invalid" :described-by="f.describedBy" browsable data-test="income-account" @browse="browseIncome"/>
+      </FormField>
+      <FormField v-slot="f" :label="tr('counterparties.field.writeoff_account')" :error="errors.writeoffAccount" :hint="writeoffHint">
+        <PickerSelect :id="f.id" v-model="writeoffAccount" :options="accountChoices" :empty-label="tr('counterparties.writeoff_account.none')" :invalid="f.invalid" :described-by="f.describedBy" browsable data-test="writeoff-account" @browse="browseWriteoff"/>
       </FormField>
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
     </form>

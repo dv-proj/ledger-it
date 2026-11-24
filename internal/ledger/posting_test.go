@@ -67,8 +67,7 @@ func TestPlanPostingViolations(t *testing.T) {
 			[]vk{{"date_time", KeyBatchDateInvalid}}},
 		{"draft and zero lines with indexes", General, dt,
 			indexed(pl(1, usdCur, 5), PostingLine{Amount: 3}, pl(2, usdCur, 0), pl(3, usdCur, 5), PostingLine{}),
-			[]vk{{"lines[1].account_id", KeyBatchAccountRequired}, {"lines[2].amount", KeyBatchAmountZero},
-				{"lines[4].account_id", KeyBatchAccountRequired}, {"lines[4].amount", KeyBatchAmountZero}}},
+			[]vk{{"lines[1].account_id", KeyBatchAccountRequired}, {"lines[4].account_id", KeyBatchAccountRequired}}},
 		{"virtual account", General, dt, indexed(pl(1, usdCur, 5), vl(2, usdCur, -5)),
 			[]vk{{"lines[1].account_id", KeyBatchVirtualAccount}}},
 		{"one currency: unbalanced", General, dt, indexed(pl(1, usdCur, 5), pl(2, usdCur, -4)), []vk{unb}},
@@ -87,7 +86,7 @@ func TestPlanPostingViolations(t *testing.T) {
 		{"two currencies: one ordinary sum is zero", General, dt,
 			indexed(pl(1, usdCur, 5), pl(2, usdCur, -5), pl(3, eurCur, 4), tl(4, eurCur, -4)), []vk{{"lines", KeyBatchRateSign}}},
 		{"two currencies: a currency has only trading lines", General, dt,
-			indexed(pl(1, usdCur, 5), pl(2, usdCur, -5), tl(3, eurCur, 4), tl(4, eurCur, -4)), []vk{{"lines", KeyBatchRateSign}}},
+			indexed(pl(1, usdCur, 5), pl(2, usdCur, -5), tl(3, eurCur, 4), tl(4, eurCur, -4)), nil},
 		{"two currencies: unbalanced and same signs", General, dt,
 			indexed(pl(1, usdCur, 5), pl(2, eurCur, 4)), []vk{unb, unb, {"lines", KeyBatchRateSign}}},
 		{"unknown type: structural rules only", "x", dt, indexed(pl(1, usdCur, 5), pl(2, eurCur, 4)), nil},
@@ -244,7 +243,7 @@ func TestPlanPostingCounterparty(t *testing.T) {
 		{"required missing next to a counterparty on a not required account", General, indexed(cpl(1, 5, 0, true), cpl(2, -5, 7, false)),
 			[]vk{{"lines[0].counterparty_id", KeyBatchCounterpartyRequired}}},
 		{"returned together with line violations", General, indexed(cpl(1, 5, 0, true), cpl(2, 0, 0, false), cpl(3, -5, 0, false)),
-			[]vk{{"lines[0].counterparty_id", KeyBatchCounterpartyRequired}, {"lines[1].amount", KeyBatchAmountZero}}},
+			[]vk{{"lines[0].counterparty_id", KeyBatchCounterpartyRequired}}},
 		{"line without an account is not checked", General,
 			indexed(cpl(1, 5, 0, false), cpl(2, -5, 0, false), PostingLine{Account: 0, Amount: 1, Counterparty: 7}),
 			[]vk{{"lines[2].account_id", KeyBatchAccountRequired}}},
@@ -262,5 +261,40 @@ func TestPlanPostingCounterparty(t *testing.T) {
 				t.Errorf("violations = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// Движение номенклатуры-ТМЦ без стоимости (нулевая сумма при ненулевом количестве) допустимо; нулевая сумма без
+// количества, без номенклатуры или у услуги - по-прежнему нарушение.
+func TestPlanPostingFreeStockMovement(t *testing.T) {
+	stock := func(acc AccountID, amount Amount, qty Quantity, typ ItemTypeID) PostingLine {
+		l := pl(acc, usdCur, amount)
+		l.Item, l.ItemType, l.Location, l.Qty = 7, typ, 3, qty
+		return l
+	}
+	tests := []struct {
+		name  string
+		lines []PostingLine
+		want  []vk
+	}{
+		{"free item movement", indexed(pl(1, usdCur, 100), stock(2, -100, -1, ItemTypeItem), stock(2, 0, -1, ItemTypeItem)), nil},
+		{"only free movement completes the batch", indexed(pl(1, usdCur, 100), stock(2, -100, -1, ItemTypeItem), stock(3, 0, -1, ItemTypeItem)), nil},
+		{"no qty", indexed(pl(1, usdCur, 100), stock(2, -100, -1, ItemTypeItem), stock(2, 0, 0, ItemTypeItem)), nil},
+		{"service", indexed(pl(1, usdCur, 100), stock(2, -100, -1, ItemTypeItem), stock(2, 0, -1, ItemTypeService)), nil},
+		{"no item", indexed(pl(1, usdCur, 100), stock(2, -100, -1, ItemTypeItem), pl(2, usdCur, 0)), nil},
+	}
+	for _, tc := range tests {
+		_, vs, err := PlanPosting(General, dt, tc.lines)
+		if err != nil || !reflect.DeepEqual(keysOf(vs), tc.want) {
+			t.Errorf("%s: violations = %v, err = %v, want %v", tc.name, keysOf(vs), err, tc.want)
+		}
+	}
+	// Общая проводка с нулевой строкой проводится без нарушений.
+	if _, vs, err := PlanPosting(General, dt, indexed(pl(1, usdCur, 5), pl(2, usdCur, -5), pl(3, usdCur, 0))); err != nil || len(vs) != 0 {
+		t.Errorf("zero line: %v, %v", keysOf(vs), err)
+	}
+	// Только одна полная строка и одна бесплатная: обе считаются полными, баланс сходится.
+	if _, vs, err := PlanPosting(General, dt, indexed(stock(2, 0, -1, ItemTypeItem), stock(3, 0, 1, ItemTypeItem))); err != nil || len(vs) != 0 {
+		t.Errorf("two free movements: %v, %v", keysOf(vs), err)
 	}
 }

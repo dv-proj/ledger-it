@@ -1,7 +1,7 @@
 import {flushPromises} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {effectScope} from 'vue'
-import type {CurrencyRow} from '@/api/gen/ledger'
+import type {CurrencyRow} from '@/api/gen/currency'
 import {currencyService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'

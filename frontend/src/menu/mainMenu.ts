@@ -68,7 +68,7 @@ export function useMainMenu() {
         fromCommand(cmd['locations.open']),
       ],
     },
-    {id: 'operations', label: t('menu.operations'), children: [fromCommand(cmd['batches.open']), fromCommand(cmd['exchanges.open'])]},
+    {id: 'operations', label: t('menu.operations'), children: [fromCommand(cmd['batches.open']), fromCommand(cmd['exchanges.open']), fromCommand(cmd['invent.open'])]},
     {id: 'reports', label: t('menu.reports'), children: [fromCommand(cmd['itemStocks.open'])]},
     fromCommand(cmd['app.about']),
   ])

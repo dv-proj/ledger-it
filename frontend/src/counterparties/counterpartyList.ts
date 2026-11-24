@@ -1,5 +1,6 @@
 import {computed, ref} from 'vue'
-import type {Counterparty, Violation} from '@/api/gen/ledger'
+import type {Violation} from '@/api/gen/common'
+import type {Counterparty} from '@/api/gen/counterparty'
 import {counterpartyService} from '@/api/rpc'
 import {parentOf, visibleNodes} from '@/accounts/tree'
 import {useDialogs} from '@/dialogs/store'

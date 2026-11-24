@@ -31,7 +31,8 @@ func (s *ItemStockService) ListItemStocks(ctx context.Context,
 	req *ledgerpb.ListItemStocksRequest) (*ledgerpb.ListItemStocksResponse, error) {
 	list, err := s.shell.ListItemStocks(ctx, ledger.ItemStockFilter{Location: ledger.LocationID(req.GetLocationId()),
 		Group: ledger.ItemGroupID(req.GetItemGroupId()), Item: ledger.ItemID(req.GetItemId()),
-		Currency: ledger.CurrencyID(req.GetCurrencyId()), Search: req.GetSearch(), HideZero: req.GetHideZero()})
+		Currency: ledger.CurrencyID(req.GetCurrencyId()), Account: ledger.AccountID(req.GetAccountId()),
+		Search: req.GetSearch(), HideZero: req.GetHideZero()})
 	if err != nil {
 		return nil, err
 	}
@@ -49,6 +50,7 @@ func itemStockToProto(st ledger.ItemStock) *ledgerpb.ItemStock {
 			GroupFullCode: st.Item.GroupFullCode},
 		Type:     itemTypeToProto(st.Type),
 		Location: &ledgerpb.LocationRef{Id: int64(st.Location.ID), Code: st.Location.Code, Name: st.Location.Name},
+		Account:  &ledgerpb.StockAccount{Id: int64(st.Account.ID), FullCode: st.Account.FullCode, Name: st.Account.Name},
 		Currency: &ledgerpb.StockCurrency{Id: string(st.Currency.ID), Denom: denomToProto(st.Currency.Denom),
 			Symbol: st.Currency.Symbol},
 		Unit:   unitRefToProto(st.Unit),

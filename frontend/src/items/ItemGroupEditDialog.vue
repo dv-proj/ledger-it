@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, useId} from 'vue'
-import type {ItemGroup} from '@/api/gen/ledger'
+import type {ItemGroup} from '@/api/gen/itemgroup'
 import {useBrowse} from '@/catalog/browse'
 import FormField from '@/components/FormField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
@@ -19,12 +19,14 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const form = useItemGroupForm(props, () => props.items)
-const {parent, code, name, fullCode, parentOptions, busy, errors, generalError, tr} = form
+const {parent, code, name, defaultAccount, accountChoices, accountHint, fullCode, parentOptions, busy, errors, generalError, tr} = form
 const formId = useId()
 
 // Кнопка "...": окно справочника в режиме выбора; после него список перечитывается, выбранная группа подставляется в поле
 const browse = useBrowse()
 const browseParent = (): Promise<void> => browse('itemGroups', async () => void (await props.reloadGroups?.()), (id) => (parent.value = id))
+
+const browseAccount = (): Promise<void> => browse('accounts', form.reloadAccounts, (id) => (defaultAccount.value = id))
 
 const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
 
@@ -58,6 +60,9 @@ async function onSubmit() {
       </FormField>
       <FormField v-slot="f" :label="tr('item_groups.field.full_code')">
         <input :id="f.id" :value="fullCode" type="text" readonly tabindex="-1" data-test="full-code">
+      </FormField>
+      <FormField v-slot="f" :label="tr('item_groups.field.default_account')" :error="errors.defaultAccount" :hint="accountHint">
+        <PickerSelect :id="f.id" v-model="defaultAccount" :options="accountChoices" :empty-label="tr('item_groups.default_account.none')" :invalid="f.invalid" :described-by="f.describedBy" browsable data-test="default-account" @browse="browseAccount"/>
       </FormField>
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
     </form>

@@ -1,4 +1,4 @@
-import type {ItemGroup} from '@/api/gen/ledger'
+import type {ItemGroup} from '@/api/gen/itemgroup'
 import {itemGroupService} from '@/api/rpc'
 import {useTreeCatalog} from '@/catalog/treeList'
 import {t} from '@/i18n'

@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+import "reference.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// DatabaseService - операции с файлом БД.
+service DatabaseService {
+  // CreateDatabase создает файл БД, применяет миграции, наполняет справочники
+  // и делает созданную БД открытой.
+  rpc CreateDatabase(CreateDatabaseRequest) returns (DatabaseInfo);
+  // ValidateCreateDatabase проверяет параметры создания БД, ничего не создавая; поле path не проверяется.
+  // Вызывается диалогом до выбора файла. Нарушения возвращаются в ответе, а не ошибкой.
+  rpc ValidateCreateDatabase(CreateDatabaseRequest) returns (ValidationResult);
+  // GetSettings возвращает настройки открытой БД (единственная строка таблицы settings).
+  rpc GetSettings(GetSettingsRequest) returns (Settings);
+  // ValidateSettings проверяет новые значения настроек, ничего не сохраняя.
+  rpc ValidateSettings(UpdateSettingsRequest) returns (ValidationResult);
+  // UpdateSettings сохраняет изменяемые настройки открытой БД. Нарушения возвращаются в ответе,
+  // при их наличии ничего не сохраняется.
+  rpc UpdateSettings(UpdateSettingsRequest) returns (ValidationResult);
+  // ListDatabaseCurrencies возвращает справочник валют открытой БД (таблица currency), по коду.
+  rpc ListDatabaseCurrencies(ListDatabaseCurrenciesRequest) returns (ListCurrenciesResponse);
+}
+
+message ListDatabaseCurrenciesRequest {}
+
+// CreateDatabaseRequest - параметры создания БД.
+message CreateDatabaseRequest {
+  // Путь к создаваемому файлу БД.
+  string path = 1;
+  // Название БД, отображается в заголовке окна.
+  string title = 2;
+  // Язык БД (имя локали, например "en_US"): на нем заполняются справочники.
+  string language = 3;
+  // Валюта по умолчанию; добавляется в справочник валют или заменяет в нем запись с тем же кодом.
+  Currency currency = 4;
+  // Символ-разделитель кодов счетов: один символ, не '~'.
+  string code_separator = 5;
+  // Заполнить тестовый план счетов вместо стандартного.
+  bool test_data = 6;
+  // Формат даты, например "YYYY.MM.DD" (токены YYYY, MM, DD).
+  string date_format = 7;
+  // Формат времени, например "hh:mm:ss" (токены hh, mm, ss).
+  string time_format = 8;
+  // Разделитель дробной части числа: один символ, например "." или ",".
+  string decimal_separator = 9;
+}
+
+message GetSettingsRequest {}
+
+// Settings - настройки БД (таблица settings).
+message Settings {
+  // Дата и время создания БД в UTC, целое YYYYMMDDhhmmss; только чтение.
+  int64 created_at = 1;
+  string title = 2;
+  string default_currency_id = 3;
+  string language = 4;
+  string code_separator = 5;
+  string date_format = 6;
+  string time_format = 7;
+  string decimal_separator = 8;
+}
+
+// UpdateSettingsRequest - новые значения изменяемых настроек (все, кроме id и created_at).
+message UpdateSettingsRequest {
+  string title = 1;
+  string default_currency_id = 2;
+  string language = 3;
+  string code_separator = 4;
+  string date_format = 5;
+  string time_format = 6;
+  string decimal_separator = 7;
+}
+
+// DatabaseInfo - сведения об открытой БД.
+message DatabaseInfo {
+  // Путь к файлу БД.
+  string path = 1;
+  // Название БД.
+  string title = 2;
+}

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {PostedFilter} from '@/api/gen/ledger'
+import {PostedFilter} from '@/api/gen/batch'
 import {EMPTY_BATCH_FILTER, toBatchRequest} from './filter'
 
 describe('toBatchRequest', () => {

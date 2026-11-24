@@ -1,5 +1,5 @@
 import {computed, ref, type WritableComputedRef} from 'vue'
-import type {Violation} from '@/api/gen/ledger'
+import type {Violation} from '@/api/gen/common'
 import {translate} from '@/i18n'
 
 // Нарушения от backend, привязанные к полям формы: общий механизм диалогов создания БД и настроек.

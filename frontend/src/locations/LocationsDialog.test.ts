@@ -1,6 +1,6 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import type {Location} from '@/api/gen/ledger'
+import type {Location} from '@/api/gen/location'
 import {locationService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'

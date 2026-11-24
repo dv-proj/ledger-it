@@ -240,7 +240,7 @@ func TestUpdateAccountRenameRewritesSubtree(t *testing.T) {
 	}
 	root := func(full string) string { return strings.Replace(full, cAssets, "ASSETS_2", 1) }
 	want := []string{"ASSETS_2", ind(1, root(cCash)), ind(1, root(cBank)), ind(2, root(cChecking)), ind(2, root(cSavings)),
-		ind(1, root(cReceivables)), ind(1, root(cForeign)), ind(2, root(cForeignA)), ind(2, root(cForeignB))}
+		ind(1, root(cReceivables)), ind(1, root(cGoods)), ind(1, root(cMaterials)), ind(1, root(cForeign)), ind(2, root(cForeignA)), ind(2, root(cForeignB))}
 	if got := env.subtreeOf("ASSETS_2"); !reflect.DeepEqual(got, want) {
 		t.Errorf("tree = %v, want %v", got, want)
 	}
@@ -293,8 +293,8 @@ func TestUpdateAccountReparent(t *testing.T) {
 		}
 		env.updateOK(env.accountID(code), in)
 	}
-	// Счета в иностранных валютах тестового плана (FOREIGN с потомками) стоят после RECEIVABLES.
-	foreign := []string{ind(1, cForeign), ind(2, cForeignA), ind(2, cForeignB)}
+	// Счета запасов и в иностранных валютах тестового плана (GOODS, MATERIALS, FOREIGN с потомками) стоят после RECEIVABLES.
+	foreign := []string{ind(1, cGoods), ind(1, cMaterials), ind(1, cForeign), ind(2, cForeignA), ind(2, cForeignB)}
 	bankTree := []string{ind(1, cBank), ind(2, cChecking), ind(2, cSavings)}
 	recv := cReceivables
 	// Вниз: CASH (лист) под RECEIVABLES - последним потомком.
@@ -338,7 +338,7 @@ func TestUpdateAccountReparent(t *testing.T) {
 	env.updateOK(env.accountID(cAssets), in)
 	moved := "9~" + cAssets
 	want = []string{"9", ind(1, moved), ind(2, moved+"~RECEIVABLES"), ind(3, moved+"~RECEIVABLES~CASH"),
-		ind(2, moved+"~FOREIGN"), ind(3, moved+"~FOREIGN~FIRST"), ind(3, moved+"~FOREIGN~SECOND")}
+		ind(2, moved+"~GOODS"), ind(2, moved+"~MATERIALS"), ind(2, moved+"~FOREIGN"), ind(3, moved+"~FOREIGN~FIRST"), ind(3, moved+"~FOREIGN~SECOND")}
 	if got := env.subtreeOf("9"); !reflect.DeepEqual(got, want) {
 		t.Errorf("root 9 = %v", got)
 	}

@@ -1,4 +1,5 @@
-import type {Account, Currency} from '@/api/gen/ledger'
+import type {Account} from '@/api/gen/account'
+import type {Currency} from '@/api/gen/common'
 import type {ComboOption} from '@/components/ComboBox.vue'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 

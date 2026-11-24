@@ -12,15 +12,30 @@ export interface PickerOption {
   // Глубина вложенности в дереве: подпись сдвигается отступом
   level?: number
   disabled?: boolean
+  // Уникальный ключ строки списка, если один value встречается несколько раз (например, номенклатура на разных счетах); по умолчанию - value
+  key?: string
+  // Дополнительное значение варианта (например, id счета остатка): уходит в событие select, в модель не попадает
+  meta?: string
+}
+
+// Источник вариантов в режиме «источники»: вкладка окна выбора со своим списком (например, «По остаткам» и «Справочник»)
+export interface PickerSource {
+  id: string
+  label: string
+  options: readonly PickerOption[]
 }
 
 // Единый выбор элемента справочника: поле-«селект»; по клику открывается окно с полем фильтра и кнопками в одной строке
 // ("..." открывает окно справочника в режиме выбора и показывается только при browsable; "+" создаёт запись и показывается только при addable) и списком вариантов ниже.
 // emptyLabel - вариант «не выбрано» (значение '') первой строкой списка.
+// Режим «источники» (sources): над списком вкладки, у каждой свой список вариантов (Alt+Влево/Вправо переключает вкладку); options в этом режиме нужны
+// для подписи выбранного значения, показывается список активной вкладки. При открытии окна уходит событие open (хост может подгрузить варианты),
+// при выборе - select с выбранным вариантом (до обновления модели).
 // Окно выводится в body с fixed-позицией, поэтому не обрезается границами диалога и не передаёт клавиши диалогу.
 const props = defineProps<{
   id?: string
   options: readonly PickerOption[]
+  sources?: readonly PickerSource[]
   emptyLabel?: string
   browsable?: boolean
   addable?: boolean
@@ -31,7 +46,7 @@ const props = defineProps<{
   // Имя сущности: под ним сохраняется размер окна (state.json); без него размер не запоминается
   stateKey?: string
 }>()
-const emit = defineEmits<{ browse: []; add: [] }>()
+const emit = defineEmits<{ browse: []; add: []; open: []; select: [option: PickerOption] }>()
 // Атрибуты (data-test, title, aria-label...) относятся к кнопке-полю, а не к обертке
 defineOptions({inheritAttrs: false})
 const model = defineModel<string>({required: true})
@@ -131,14 +146,20 @@ onBeforeUnmount(stopGrip)
 
 const lower = (s: string): string => s.toLocaleLowerCase()
 
+// Активная вкладка режима «источники»: id источника; пусто - первый источник
+const sourceId = ref('')
+const activeSource = computed(() => props.sources?.find((s) => s.id === sourceId.value) ?? props.sources?.[0])
+// Список текущего окна: активный источник либо options
+const shownOptions = computed<readonly PickerOption[]>(() => (props.sources ? (activeSource.value?.options ?? []) : props.options))
+
 // Варианты с учётом фильтра: без учёта регистра, по подписи и пояснению; «не выбрано» видно только без фильтра
 const entries = computed<Entry[]>(() => {
   const needle = lower(filter.value.trim())
-  const found: Entry[] = needle === '' ? [...props.options] : props.options.filter((o) => lower(`${o.label} ${o.detail ?? ''}`).includes(needle))
+  const found: Entry[] = needle === '' ? [...shownOptions.value] : shownOptions.value.filter((o) => lower(`${o.label} ${o.detail ?? ''}`).includes(needle))
   return needle === '' && props.emptyLabel !== undefined ? [{value: '', label: props.emptyLabel, empty: true}, ...found] : found
 })
 
-const current = computed(() => props.options.find((o) => o.value === model.value))
+const current = computed(() => props.options.find((o) => o.value === model.value) ?? props.sources?.flatMap((s) => s.options).find((o) => o.value === model.value))
 const shownLabel = computed(() => current.value?.label ?? '')
 const shownDetail = computed(() => current.value?.detail ?? '')
 // Пока ничего не выбрано: подсказка поля, а без нее подпись варианта «не выбрано»
@@ -161,6 +182,8 @@ function show(initial = ''): void {
   filter.value = initial
   restoreSize()
   showPopup()
+  sourceId.value = ''
+  emit('open')
   const selected = entries.value.findIndex((e) => e.value === model.value && !e.disabled)
   active.value = initial ? nextEnabled(0, 1) : selected >= 0 ? selected : nextEnabled(0, 1)
   void nextTick(() => {
@@ -197,8 +220,24 @@ watch(filter, () => {
 
 function pick(entry: Entry): void {
   if (entry.disabled) return
+  emit('select', entry)
   model.value = entry.value
   hide(true)
+}
+
+// Переключение вкладки источника: delta - на сколько вкладок сдвинуться (с зацикливанием)
+function selectSource(id: string): void {
+  if (!props.sources || id === activeSource.value?.id) return
+  sourceId.value = id
+  filterEl.value?.focus()
+  active.value = nextEnabled(0, 1)
+  void nextTick(scrollToActive)
+}
+function shiftSource(delta: number): void {
+  const list = props.sources
+  if (!list || list.length < 2) return
+  const index = list.findIndex((s) => s.id === activeSource.value?.id)
+  selectSource(list[(index + delta + list.length) % list.length]!.id)
 }
 
 function move(step: number): void {
@@ -239,7 +278,11 @@ function onTriggerKeyup(e: KeyboardEvent): void {
 }
 
 function onFilterKeydown(e: KeyboardEvent): void {
-  if (e.key === 'ArrowDown') {
+  if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && props.sources) {
+    e.preventDefault()
+    e.stopPropagation()
+    shiftSource(e.key === 'ArrowRight' ? 1 : -1)
+  } else if (e.key === 'ArrowDown') {
     e.preventDefault()
     move(1)
   } else if (e.key === 'ArrowUp') {
@@ -302,8 +345,12 @@ defineExpose({focus: (): void => trigger.value?.focus()})
           <button v-if="browsable" type="button" class="picker-browse" data-test="picker-browse" :title="t('picker.browse')" :aria-label="t('picker.browse')" @click="browse">...</button>
           <button v-if="addable" type="button" class="picker-add" data-test="picker-add" :title="t('picker.add')" :aria-label="t('picker.add')" @click="add">+</button>
         </div>
+        <div v-if="sources" class="picker-sources" role="tablist" :aria-label="t('picker.sources')">
+          <button v-for="s in sources" :key="s.id" type="button" role="tab" class="picker-source" :class="{active: s.id === activeSource?.id}" :aria-selected="s.id === activeSource?.id"
+                  tabindex="-1" :data-test="`picker-source-${s.id}`" @click="selectSource(s.id)">{{ s.label }}</button>
+        </div>
         <ul :id="listId" class="picker-list" role="listbox">
-          <li v-for="(e, i) in entries" :id="optionId(i)" :key="e.empty ? '' : e.value" role="option" :data-value="e.value" :aria-selected="e.value === model" :aria-disabled="e.disabled || undefined"
+          <li v-for="(e, i) in entries" :id="optionId(i)" :key="e.empty ? '' : (e.key ?? e.value)" role="option" :data-value="e.value" :aria-selected="e.value === model" :aria-disabled="e.disabled || undefined"
               :class="{ active: i === active, disabled: e.disabled, empty: e.empty }" :style="e.level ? {paddingLeft: `${8 + e.level * INDENT_PX}px`} : undefined" @click="pick(e)">
             <span class="label">{{ e.label }}</span><span v-if="e.detail" class="detail">{{ e.detail }}</span>
           </li>
@@ -332,6 +379,10 @@ defineExpose({focus: (): void => trigger.value?.focus()})
 .picker-filter { flex: 1; min-width: 0; }
 .picker-browse, .picker-add { flex: none; min-width: 28px; padding: 0 6px; color: inherit; font: inherit; background: var(--chrome-bg); border: 1px solid var(--border); border-radius: 3px; }
 .picker-browse:hover, .picker-add:hover { background: var(--hover); }
+.picker-sources { display: flex; gap: 2px; padding: 4px 4px 0; border-bottom: 1px solid var(--border); }
+.picker-source { padding: 2px 10px; color: inherit; font: inherit; background: transparent; border: 1px solid transparent; border-bottom: none; border-radius: 3px 3px 0 0; cursor: pointer; }
+.picker-source:hover { background: var(--hover); }
+.picker-source.active { font-weight: 600; background: var(--chrome-bg); border-color: var(--border); }
 .picker-popup.sized .picker-list { flex: 1; min-height: 0; max-height: none; }
 .picker-grip { position: absolute; right: 0; bottom: 0; z-index: 1; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 50%, var(--border) 50%, var(--border) 60%, transparent 60%, transparent 75%, var(--border) 75%, var(--border) 85%, transparent 85%); }
 .picker-list { max-height: 200px; margin: 0; padding: 2px 0; overflow-y: auto; list-style: none; }

@@ -1,5 +1,5 @@
 import {ref} from 'vue'
-import type {Location} from '@/api/gen/ledger'
+import type {Location} from '@/api/gen/location'
 import {locationService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {nextTick, onMounted, ref, watch} from 'vue'
-import type {Unit} from '@/api/gen/ledger'
+import type {Unit} from '@/api/gen/unit'
 import {isTextField} from '@/catalog/keys'
 import {usePick} from '@/catalog/usePick'
 import BaseDialog from '@/dialogs/BaseDialog.vue'

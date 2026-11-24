@@ -1,11 +1,12 @@
 import {describe, expect, it} from 'vitest'
-import type {ItemStock} from '@/api/gen/ledger'
+import type {ItemStock} from '@/api/gen/itemstock'
 import {emptyStockFilter, toStockRequest, toStockRow} from './stocksList'
 
 const stock = (over: Partial<ItemStock> = {}): ItemStock => ({
   item: {id: '5', sku: 'S5', name: 'Flour', group_full_code: '1~2'},
   type: {id: 'item', label: 'item'},
   location: {id: '3', code: 'W1', name: 'Warehouse'},
+  account: {id: '7', full_code: '10', name: 'Inventory'},
   currency: {id: 'USD', denom: 100, symbol: '$'},
   unit: {id: '2', code: 'kg', name: 'Kilograms', denom: 1000},
   qty: '12500',
@@ -16,7 +17,7 @@ const stock = (over: Partial<ItemStock> = {}): ItemStock => ({
 describe('toStockRow', () => {
   it('divides the quantity by the unit denom and the amount by the currency denom', () => {
     expect(toStockRow(stock(), ',', ':')).toEqual({
-      key: '5/3/USD', sku: 'S5', name: 'Flour', group: '1:2', type: 'item', location: 'W1 Warehouse', currency: 'USD',
+      key: '5/3/7', sku: 'S5', name: 'Flour', group: '1:2', type: 'item', location: 'W1 Warehouse', account: '10 Inventory', currency: 'USD',
       quantity: '12,500 kg', amount: '1234,56 $',
     })
   })
@@ -24,6 +25,7 @@ describe('toStockRow', () => {
   it('uses the DB separators for the numbers and for the group code', () => {
     const row = toStockRow(stock({qty: '-5', amount: '-5'}), '.', '/')
     expect(row.group).toBe('1/2')
+    expect(toStockRow(stock({account: {id: '7', full_code: '10~1', name: 'Inventory'}}), '.', '/').account).toBe('10/1 Inventory')
     expect(row.quantity).toBe('-0.005 kg')
     expect(row.amount).toBe('-0.05 $')
   })
@@ -37,12 +39,12 @@ describe('toStockRow', () => {
 
 describe('toStockRequest', () => {
   it('sends "0" for an unrestricted location and group', () => {
-    expect(toStockRequest(emptyStockFilter())).toEqual({location_id: '0', item_group_id: '0', item_id: '0', currency_id: '', search: '', hide_zero: false})
+    expect(toStockRequest(emptyStockFilter())).toEqual({location_id: '0', item_group_id: '0', item_id: '0', currency_id: '', account_id: '0', search: '', hide_zero: false})
   })
 
   it('passes the chosen filters and trims the search', () => {
-    expect(toStockRequest({locationId: '3', groupId: '7', currencyId: 'USD', search: ' flour ', hideZero: true})).toEqual({
-      location_id: '3', item_group_id: '7', item_id: '0', currency_id: 'USD', search: 'flour', hide_zero: true,
+    expect(toStockRequest({locationId: '3', groupId: '7', currencyId: 'USD', accountId: '7', search: ' flour ', hideZero: true})).toEqual({
+      location_id: '3', item_group_id: '7', item_id: '0', currency_id: 'USD', account_id: '7', search: 'flour', hide_zero: true,
     })
   })
 })

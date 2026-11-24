@@ -1,6 +1,6 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import type {Item} from '@/api/gen/ledger'
+import type {Item} from '@/api/gen/item'
 import {itemService, unitService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {choose, openPicker, pickerLabel, pickerOptions, pressBrowse} from '@/components/pickerTest'

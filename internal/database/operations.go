@@ -39,6 +39,18 @@ func seedOperations(ctx context.Context, e execer, lang i18n.Lang) error {
 	return nil
 }
 
+// seedInventOperations добавляет недостающие типы складских операций с названиями на языке lang; существующие
+// строки не меняются, поэтому вызов идемпотентен. Порядок показа - ledger.InventOperationID.SortOrder, способ хранения знака - SignMode.
+func seedInventOperations(ctx context.Context, e execer, lang i18n.Lang) error {
+	for _, o := range ledger.InventOperations() {
+		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO invent_operation (id, label, sort_order, sign_mode)
+			VALUES (?, ?, ?, ?)`, string(o), i18n.T(lang, o.NameKey()), o.SortOrder(), string(o.SignMode())); err != nil {
+			return fmt.Errorf("seed invent operation %q: %w", o, err)
+		}
+	}
+	return nil
+}
+
 // seedKinds добавляет недостающие виды счетов с названиями на языке lang; существующие строки не
 // меняются, поэтому вызов идемпотентен. Порядок показа - позиция вида в ledger.Kinds() с шагом sortOrderStep.
 func seedKinds(ctx context.Context, e execer, lang i18n.Lang) error {
@@ -51,7 +63,7 @@ func seedKinds(ctx context.Context, e execer, lang i18n.Lang) error {
 	return nil
 }
 
-// fillDictionaries добавляет недостающие типы операций, виды счетов и типы номенклатуры в уже существующую БД
+// fillDictionaries добавляет недостающие типы операций (главной книги и складских), виды счетов и типы номенклатуры в уже существующую БД
 // (после миграций) на языке settings.language: их названия зависят от языка, поэтому в миграциях их нет.
 // Если seedCatalogs, добавляет еще места хранения и единицы измерения по умолчанию (справочники
 // пользователя: см. seedItemCatalogs). Если настроек еще нет (пустая БД, создаваемая при открытии),
@@ -68,7 +80,7 @@ func fillDictionaries(ctx context.Context, db *sql.DB, seedCatalogs bool) error 
 	if err != nil {
 		return fmt.Errorf("begin dictionaries fill: %w", err)
 	}
-	seeds := []func(context.Context, execer, i18n.Lang) error{seedOperations, seedKinds, seedItemTypes}
+	seeds := []func(context.Context, execer, i18n.Lang) error{seedOperations, seedInventOperations, seedKinds, seedItemTypes}
 	if seedCatalogs {
 		seeds = append(seeds, seedItemCatalogs)
 	}

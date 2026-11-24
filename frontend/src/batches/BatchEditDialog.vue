@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {computed, nextTick, ref} from 'vue'
-import type {Account, Batch, Counterparty} from '@/api/gen/ledger'
+import type {Account} from '@/api/gen/account'
+import type {Batch} from '@/api/gen/batch'
+import type {Counterparty} from '@/api/gen/counterparty'
 import AmountInput from '@/components/AmountInput.vue'
 import {useBrowse} from '@/catalog/browse'
 import DateTimeInput from '@/components/DateTimeInput.vue'

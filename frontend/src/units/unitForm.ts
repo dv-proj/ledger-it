@@ -1,5 +1,5 @@
 import {computed, ref} from 'vue'
-import type {Unit} from '@/api/gen/ledger'
+import type {Unit} from '@/api/gen/unit'
 import {unitService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'

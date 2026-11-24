@@ -1,4 +1,4 @@
-import type {Exchange, ExchangeAccount} from '@/api/gen/ledger'
+import type {Exchange, ExchangeAccount} from '@/api/gen/exchange'
 import {lineAccountText} from '@/batches/rows'
 import {formatMoney} from '@/format/scaled'
 

@@ -1,4 +1,5 @@
-import type {BatchLineItem, Item} from '@/api/gen/ledger'
+import type {BatchLineItem} from '@/api/gen/batch'
+import type {Item} from '@/api/gen/item'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {fullCodeText} from './groupOptions'
 
@@ -12,10 +13,12 @@ export interface ItemInfo {
   unitCode: string
   // число минимальных единиц в одной единице измерения; 1, если единица неизвестна
   denom: number
+  // Услуга: в складских журналах не используется (по умолчанию - нет)
+  service?: boolean
 }
 
 export const itemInfoOf = (i: Item): ItemInfo => ({
-  id: i.id, sku: i.sku, name: i.name, groupCode: i.group?.full_code ?? '', unitCode: i.unit?.code ?? '', denom: i.unit?.denom ?? 1,
+  id: i.id, sku: i.sku, name: i.name, groupCode: i.group?.full_code ?? '', unitCode: i.unit?.code ?? '', denom: i.unit?.denom ?? 1, service: i.type?.id === 'service',
 })
 
 export const itemInfoOfLine = (i: BatchLineItem): ItemInfo => ({

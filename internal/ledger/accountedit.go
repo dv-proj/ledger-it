@@ -30,6 +30,15 @@ const (
 	KeyAccountTradingDuplicate = "error.account_trading_duplicate"
 	KeyAccountHasChildren      = "error.account_has_children"
 	KeyAccountHasOperations    = "error.account_has_operations"
+	// KeyAccountKindReferenced - счет (или счет его поддерева) задан счетом по умолчанию контрагента или группы
+	// номенклатуры: вид "торговый" задать нельзя.
+	KeyAccountKindReferenced = "error.account_kind_referenced"
+	// KeyAccountIncomeOfCounterparty - счет задан счетом источника поступлений контрагента; параметр {full_code}.
+	KeyAccountIncomeOfCounterparty = "error.account_income_of_counterparty"
+	// KeyAccountWriteoffOfCounterparty - счет задан счетом списания контрагента; параметр {full_code}.
+	KeyAccountWriteoffOfCounterparty = "error.account_writeoff_of_counterparty"
+	// KeyAccountDefaultOfItemGroup - счет задан счетом учета по умолчанию группы номенклатуры; параметр {full_code}.
+	KeyAccountDefaultOfItemGroup = "error.account_default_of_item_group"
 )
 
 // AccountInput - значения счета при создании и изменении.
@@ -138,4 +147,34 @@ func AccountHasChildren(id AccountID) Violation {
 func AccountHasOperations(id AccountID) Violation {
 	return Violation{Field: FieldAccountID, Key: KeyAccountHasOperations,
 		Message: fmt.Sprintf("account %d has operations", id)}
+}
+
+// AccountIncomeOfCounterparty создает нарушение "счет задан счетом источника поступлений контрагента, удалить
+// нельзя"; counterpartyFullCode - полный код первого такого контрагента.
+func AccountIncomeOfCounterparty(id AccountID, counterpartyFullCode string) Violation {
+	return Violation{Field: FieldAccountID, Key: KeyAccountIncomeOfCounterparty,
+		Params:  map[string]string{ParamFullCode: counterpartyFullCode},
+		Message: fmt.Sprintf("account %d is the income account of counterparty %q", id, counterpartyFullCode)}
+}
+
+// AccountWriteoffOfCounterparty создает нарушение "счет задан счетом списания контрагента, удалить нельзя";
+// counterpartyFullCode - полный код первого такого контрагента.
+func AccountWriteoffOfCounterparty(id AccountID, counterpartyFullCode string) Violation {
+	return Violation{Field: FieldAccountID, Key: KeyAccountWriteoffOfCounterparty,
+		Params:  map[string]string{ParamFullCode: counterpartyFullCode},
+		Message: fmt.Sprintf("account %d is the writeoff account of counterparty %q", id, counterpartyFullCode)}
+}
+
+// AccountDefaultOfItemGroup создает нарушение "счет задан счетом учета по умолчанию группы номенклатуры, удалить
+// нельзя"; groupFullCode - полный код первой такой группы.
+func AccountDefaultOfItemGroup(id AccountID, groupFullCode string) Violation {
+	return Violation{Field: FieldAccountID, Key: KeyAccountDefaultOfItemGroup,
+		Params:  map[string]string{ParamFullCode: groupFullCode},
+		Message: fmt.Sprintf("account %d is the default account of item group %q", id, groupFullCode)}
+}
+
+// AccountKindReferenced создает нарушение "счет задан счетом по умолчанию, торговым его сделать нельзя".
+func AccountKindReferenced(id AccountID) Violation {
+	return Violation{Field: FieldAccountKind, Key: KeyAccountKindReferenced,
+		Message: fmt.Sprintf("account %d is used as an income, writeoff or default account and cannot become a trading account", id)}
 }

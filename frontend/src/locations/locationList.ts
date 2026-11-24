@@ -1,4 +1,4 @@
-import type {Location} from '@/api/gen/ledger'
+import type {Location} from '@/api/gen/location'
 import {locationService} from '@/api/rpc'
 import {useFlatCatalog} from '@/catalog/flatList'
 import {t} from '@/i18n'

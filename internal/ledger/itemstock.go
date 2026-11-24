@@ -26,12 +26,21 @@ type StockItem struct {
 	GroupFullCode string
 }
 
-// ItemStock - остаток номенклатуры в месте хранения в одной валюте. Qty - в минимальных единицах единицы
+// StockAccount - счет остатка: счет главной книги, на котором учтен остаток.
+type StockAccount struct {
+	ID AccountID
+	// FullCode - полный код счета (коды предков через '~').
+	FullCode string
+	Name     string
+}
+
+// ItemStock - остаток номенклатуры в месте хранения на одном счете (в валюте счета). Qty - в минимальных единицах единицы
 // измерения (Unit.Denom), Amount - в минимальных единицах валюты (Currency.Denom).
 type ItemStock struct {
 	Item     StockItem
 	Type     ItemType
 	Location LocationRef
+	Account  StockAccount
 	Currency StockCurrency
 	Unit     UnitRef
 	Qty      Quantity
@@ -45,6 +54,8 @@ type ItemStockFilter struct {
 	Group    ItemGroupID
 	Item     ItemID
 	Currency CurrencyID
+	// Account - счет остатка (точно, без подчиненных счетов).
+	Account AccountID
 	// Search - подстрока названия или артикула номенклатуры без учета регистра.
 	Search string
 	// HideZero - не возвращать строки с нулевым количеством.

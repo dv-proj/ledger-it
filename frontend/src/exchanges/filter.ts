@@ -1,4 +1,4 @@
-import type {ListExchangesRequest} from '@/api/gen/ledger'
+import type {ListExchangesRequest} from '@/api/gen/exchange'
 import {bound} from '@/rates/filter'
 
 // Поля фильтра списка обменов в том виде, как их вводит пользователь

@@ -1,4 +1,4 @@
-import type {Account, CurrencyPair} from '@/api/gen/ledger'
+import type {Account, CurrencyPair} from '@/api/gen/account'
 import {formatMinor, fractionDigits} from '@/rates/amount'
 
 const isTop = (parentId: string): boolean => parentId === '' || parentId === '0'

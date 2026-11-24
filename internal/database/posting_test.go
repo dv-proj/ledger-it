@@ -310,7 +310,7 @@ func TestPostViolations(t *testing.T) {
 		{"draft and zero lines with stored indexes", func(e *testEnv) []ledger.BatchLineInput {
 			return []ledger.BatchLineInput{{}, e.line(cChecking, 5), {Amount: 7}, {}, e.line(cFood, 0), e.line(cBank, -5),
 				e.line(cSalary, -7)}
-		}, nil, [][2]string{{"lines[1].account_id", "error.batch_account_required"}, {"lines[2].amount", "error.batch_amount_zero"}}},
+		}, nil, [][2]string{{"lines[1].account_id", "error.batch_account_required"}}},
 		{"one currency: unbalanced", func(e *testEnv) []ledger.BatchLineInput {
 			return []ledger.BatchLineInput{e.line(cChecking, 5), e.line(cSalary, -4)}
 		}, nil, [][2]string{unb}},
@@ -333,10 +333,6 @@ func TestPostViolations(t *testing.T) {
 		}, nil, [][2]string{{"lines", "error.batch_rate_sign"}}},
 		{"two currencies: ordinary accounts sum to zero in a currency", func(e *testEnv) []ledger.BatchLineInput {
 			return []ledger.BatchLineInput{e.line(cChecking, -5), e.line(cChecking, 5), e.line(cCash, 4),
-				e.line(cTradingOf("CHF"), -4)}
-		}, nil, [][2]string{{"lines", "error.batch_rate_sign"}}},
-		{"two currencies: a currency has only trading lines", func(e *testEnv) []ledger.BatchLineInput {
-			return []ledger.BatchLineInput{e.line(cChecking, -5), e.line(cChecking, 5), e.line(cTradingOf("CHF"), 4),
 				e.line(cTradingOf("CHF"), -4)}
 		}, nil, [][2]string{{"lines", "error.batch_rate_sign"}}},
 		{"two currencies: unbalanced and same signs", func(e *testEnv) []ledger.BatchLineInput {
@@ -615,5 +611,17 @@ func TestPostOnGroupAccount(t *testing.T) {
 	a := env.accounts()[cBank]
 	if a.Balance-before.Balance != 700 || a.TotalBalance-before.TotalBalance != 1000 {
 		t.Errorf("group balance +%d, total +%d, want +700 and +1000", a.Balance-before.Balance, a.TotalBalance-before.TotalBalance)
+	}
+}
+
+// Общая проводка с нулевой строкой проводится: в базе остается строка с нулевой суммой.
+func TestPostZeroAmountLine(t *testing.T) {
+	env := postEnv(t)
+	b := env.post(env.newBatch(env.line(cChecking, -5), env.line(cChecking, 5), env.line(cChecking, 0)))
+	if !b.Posted || len(b.Lines) != 3 {
+		t.Errorf("batch = %+v", b)
+	}
+	if got := env.queryInt(`SELECT count(*) FROM ledger_trans WHERE ledger_batch_id = ? AND amount = 0`, int64(b.ID)); got != 1 {
+		t.Errorf("zero lines = %d, want 1", got)
 	}
 }

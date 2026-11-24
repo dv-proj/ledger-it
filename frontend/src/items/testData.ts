@@ -1,7 +1,8 @@
-import type {Item, ItemGroup} from '@/api/gen/ledger'
+import type {Item} from '@/api/gen/item'
+import type {ItemGroup} from '@/api/gen/itemgroup'
 
 export const group = (id: string, parent: string, level: number, over: Partial<ItemGroup> = {}): ItemGroup => ({
-  id, level, has_children: false, parent_id: parent, code: id, full_code: id, name: `Group ${id}`, has_items: false, ...over,
+  id, level, has_children: false, parent_id: parent, code: id, full_code: id, name: `Group ${id}`, has_items: false, default_account: undefined, default_account_effective: undefined, ...over,
 })
 
 // 1 -> (2, 3), 4

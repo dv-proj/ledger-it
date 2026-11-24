@@ -46,7 +46,7 @@
 | Путь | Назначение |
 |---|---|
 | `main.go`, `app.go` | запуск Wails и привязки для нативных функций ОС и окна (диалоги выбора файла, состояние оболочки, флаг WAL) |
-| `api/ledger.proto` | прикладной API; из него `task gen` генерирует Go-типы и сервер JSON-RPC (`internal/api/ledgerpb`) и TS-типы (`frontend/src/api/gen`) |
+| `api/*.proto` | прикладной API (по файлу на сущность, общие типы в `common.proto`); из них `task gen` генерирует Go-типы и сервер JSON-RPC (`internal/api/ledgerpb`) и TS-типы (`frontend/src/api/gen`) |
 | `cmd/protoc-gen-go-jsonrpc` | плагин protoc: серверная часть JSON-RPC 2.0 для сервисов из proto |
 | `internal/jsonrpc` | рантайм JSON-RPC 2.0: диспетчер и HTTP-middleware (`POST /rpc` через AssetServer Wails) |
 | `internal/api` | реализация сервисов API поверх оболочки и справочных данных |

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, useId} from 'vue'
-import type {Unit} from '@/api/gen/ledger'
+import type {Unit} from '@/api/gen/unit'
 import FormField from '@/components/FormField.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {limitUnitDenom, UNIT_DENOM_MAX_LENGTH, useUnitForm} from './unitForm'

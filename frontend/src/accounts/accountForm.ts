@@ -1,5 +1,7 @@
 import {computed, ref} from 'vue'
-import {type Account, type Counterparty, CounterpartyRequirement, type Currency} from '@/api/gen/ledger'
+import {type Account} from '@/api/gen/account'
+import {type Currency} from '@/api/gen/common'
+import {type Counterparty, CounterpartyRequirement} from '@/api/gen/counterparty'
 import {accountService, counterpartyService, databaseService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'

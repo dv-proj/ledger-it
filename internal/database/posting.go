@@ -22,6 +22,10 @@ type postingHandler interface {
 var postingHandlers = map[ledger.OperationID]postingHandler{
 	ledger.General:          balanceHandler{},
 	ledger.CurrencyExchange: balanceHandler{},
+	ledger.InventIncome:     balanceHandler{},
+	ledger.InventWriteoff:   balanceHandler{},
+	ledger.InventTransfer:   balanceHandler{},
+	ledger.InventCorrection: balanceHandler{},
 }
 
 // balanceHandler - общая операция: остаток счета каждой проводки (в том числе по торговому счету) меняется

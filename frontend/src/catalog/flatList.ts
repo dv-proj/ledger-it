@@ -1,5 +1,5 @@
 import {computed, ref, shallowRef} from 'vue'
-import type {Violation} from '@/api/gen/ledger'
+import type {Violation} from '@/api/gen/common'
 import {useDialogs} from '@/dialogs/store'
 import {type MessageKey, t} from '@/i18n'
 import {violationText} from './violationText'

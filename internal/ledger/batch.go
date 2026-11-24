@@ -35,6 +35,18 @@ const (
 	// CurrencyExchange - автоматическая операция, создаваемая разноской обмена валюты (exchange_table): правила
 	// проведения те же, что у общей операции; проводки создает код разноски, пользователь их не вводит и не меняет.
 	CurrencyExchange OperationID = "currency_exchange"
+	// InventIncome - автоматическая операция, создаваемая разноской поступления складского журнала
+	// (invent_journal): правила проведения те же, что у общей операции; проводки создает код разноски.
+	InventIncome OperationID = "invent_income"
+	// InventWriteoff - автоматическая операция, создаваемая разноской списания складского журнала
+	// (invent_journal): правила проведения те же, что у общей операции; проводки создает код разноски.
+	InventWriteoff OperationID = "invent_writeoff"
+	// InventTransfer - автоматическая операция, создаваемая разноской перемещения складского журнала
+	// (invent_journal): правила проведения те же, что у общей операции; проводки создает код разноски.
+	InventTransfer OperationID = "invent_transfer"
+	// InventCorrection - автоматическая операция, создаваемая разноской корректировки остатков складского журнала
+	// (invent_journal): правила проведения те же, что у общей операции; проводки создает код разноски.
+	InventCorrection OperationID = "invent_correction"
 )
 
 // operationDescriptor описывает тип операции: что в нем автоматическое и по каким правилам он проводится.
@@ -51,10 +63,15 @@ type operationDescriptor struct {
 var operationDescriptors = map[OperationID]operationDescriptor{
 	General:          {plan: planGeneral},
 	CurrencyExchange: {auto: true, plan: planGeneral},
+	InventIncome:     {auto: true, plan: planGeneral},
+	InventWriteoff:   {auto: true, plan: planGeneral},
+	InventTransfer:   {auto: true, plan: planGeneral},
+	InventCorrection: {auto: true, plan: planGeneral},
 }
 
 // operationOrder - порядок показа типов операций.
-var operationOrder = []OperationID{General, CurrencyExchange}
+var operationOrder = []OperationID{General, CurrencyExchange, InventIncome, InventTransfer, InventCorrection,
+	InventWriteoff}
 
 // Operations возвращает все типы операций, известные приложению, в порядке показа (sort_order).
 func Operations() []OperationID {

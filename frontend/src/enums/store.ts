@@ -1,5 +1,6 @@
 import {computed, ref} from 'vue'
-import type {Kind, Operation} from '@/api/gen/ledger'
+import type {Kind} from '@/api/gen/account'
+import type {Operation} from '@/api/gen/batch'
 import {accountService, batchService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 

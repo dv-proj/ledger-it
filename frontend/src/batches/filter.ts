@@ -1,4 +1,4 @@
-import {PostedFilter, type ListBatchesRequest} from '@/api/gen/ledger'
+import {PostedFilter, type ListBatchesRequest} from '@/api/gen/batch'
 import {bound} from '@/rates/filter'
 
 // Поля фильтра списка проводок в том виде, как их вводит пользователь

@@ -13,6 +13,8 @@ const (
 	FieldItemGroupName   = "name"
 	// FieldItemGroupID - поле нарушений удаления группы.
 	FieldItemGroupID = "id"
+	// FieldItemGroupDefaultAccount - поле нарушений счета учета по умолчанию.
+	FieldItemGroupDefaultAccount = "default_account_id"
 
 	KeyItemGroupCodeInvalid   = "error.item_group_code_invalid"
 	KeyItemGroupCodeDuplicate = "error.item_group_code_duplicate"
@@ -21,6 +23,10 @@ const (
 	KeyItemGroupParentCycle   = "error.item_group_parent_cycle"
 	KeyItemGroupHasChildren   = "error.item_group_has_children"
 	KeyItemGroupHasItems      = "error.item_group_has_items"
+	// KeyItemGroupDefaultAccountUnknown - счета учета по умолчанию нет в справочнике.
+	KeyItemGroupDefaultAccountUnknown = "error.item_group_default_account_unknown"
+	// KeyItemGroupDefaultAccountInvalid - счет учета по умолчанию виртуальный или торговый.
+	KeyItemGroupDefaultAccountInvalid = "error.item_group_default_account_invalid"
 )
 
 // ItemGroupID - идентификатор группы номенклатуры (item_group.id).
@@ -53,6 +59,10 @@ type ItemGroupRow struct {
 	Name     string
 	// HasItems - в группе (непосредственно) есть номенклатура.
 	HasItems bool
+	// DefaultAccount - собственный счет учета по умолчанию; нулевой ID - не задан.
+	DefaultAccount AccountRef
+	// DefaultAccountEffective - действующий счет: собственный либо ближайшей группы-предка с заданным; нулевой ID - нет.
+	DefaultAccountEffective AccountRef
 }
 
 // ItemGroup - группа номенклатуры в дереве с вычисленным родителем.
@@ -82,6 +92,8 @@ type ItemGroupInput struct {
 	Parent ItemGroupID
 	Code   ItemGroupCode
 	Name   string
+	// DefaultAccount - счет учета по умолчанию (не виртуальный и не торговый); 0 - не задан.
+	DefaultAccount AccountID
 }
 
 // ItemGroupInputViolations проверяет значения группы, не требующие БД: сегмент кода и название.
@@ -132,4 +144,18 @@ func ItemGroupHasChildren(id ItemGroupID) Violation {
 func ItemGroupHasItems(id ItemGroupID) Violation {
 	return Violation{Field: FieldItemGroupID, Key: KeyItemGroupHasItems,
 		Message: fmt.Sprintf("item group %d has items", id)}
+}
+
+// ItemGroupDefaultAccountUnknown создает нарушение "счета учета по умолчанию нет в справочнике".
+func ItemGroupDefaultAccountUnknown(id AccountID) Violation {
+	return Violation{Field: FieldItemGroupDefaultAccount, Key: KeyItemGroupDefaultAccountUnknown,
+		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
+		Message: fmt.Sprintf("default account %d does not exist", id)}
+}
+
+// ItemGroupDefaultAccountInvalid создает нарушение "счет учета по умолчанию виртуальный или торговый".
+func ItemGroupDefaultAccountInvalid(id AccountID) Violation {
+	return Violation{Field: FieldItemGroupDefaultAccount, Key: KeyItemGroupDefaultAccountInvalid,
+		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
+		Message: fmt.Sprintf("default account %d is virtual or trading", id)}
 }

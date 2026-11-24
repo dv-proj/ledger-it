@@ -25,6 +25,7 @@ const columns = [
   {key: 'group', defaultWidth: 120, minWidth: 40},
   {key: 'type', defaultWidth: 110, minWidth: 40},
   {key: 'location', defaultWidth: 180, minWidth: 40},
+  {key: 'account', defaultWidth: 220, minWidth: 40},
   {key: 'currency', defaultWidth: 90, minWidth: 40},
   {key: 'quantity', defaultWidth: 130, minWidth: 40},
   {key: 'amount', defaultWidth: 150, minWidth: 40},
@@ -61,6 +62,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         <span>{{ t('stocks.filter.currency') }}</span>
         <PickerSelect v-model="filter.currencyId" state-key="currency" :options="list.currencyOptions.value" :empty-label="t('stocks.filter.all_currencies')" browsable data-test="currency-filter" @browse="browseCurrency"/>
       </label>
+      <label class="account">
+        <span>{{ t('stocks.filter.account') }}</span>
+        <PickerSelect v-model="filter.accountId" state-key="account" :options="list.accountChoices.value" :empty-label="t('stocks.filter.all_accounts')" data-test="account-filter"/>
+      </label>
       <label class="search">
         <span>{{ t('stocks.filter.search') }}</span>
         <input v-model="filter.search" type="text" autocomplete="off" data-test="search" @keydown.enter.prevent="list.refresh()">
@@ -87,6 +92,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <th class="resizable">{{ t('stocks.column.group') }}<span class="col-resizer" v-bind="resizerProps('group')"/></th>
           <th class="resizable">{{ t('stocks.column.type') }}<span class="col-resizer" v-bind="resizerProps('type')"/></th>
           <th class="resizable">{{ t('stocks.column.location') }}<span class="col-resizer" v-bind="resizerProps('location')"/></th>
+          <th class="resizable">{{ t('stocks.column.account') }}<span class="col-resizer" v-bind="resizerProps('account')"/></th>
           <th class="resizable">{{ t('stocks.column.currency') }}<span class="col-resizer" v-bind="resizerProps('currency')"/></th>
           <th class="resizable num">{{ t('stocks.column.quantity') }}<span class="col-resizer" v-bind="resizerProps('quantity')"/></th>
           <th class="resizable num">{{ t('stocks.column.amount') }}<span class="col-resizer" v-bind="resizerProps('amount')"/></th>
@@ -99,12 +105,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <td>{{ r.group }}</td>
           <td>{{ r.type }}</td>
           <td>{{ r.location }}</td>
+          <td>{{ r.account }}</td>
           <td>{{ r.currency }}</td>
           <td class="num">{{ r.quantity }}</td>
           <td class="num">{{ r.amount }}</td>
         </tr>
         <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
-          <td colspan="8">{{ t('stocks.empty') }}</td>
+          <td colspan="9">{{ t('stocks.empty') }}</td>
         </tr>
         </tbody>
       </table>
@@ -117,6 +124,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 .filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .filter label { display: flex; flex-direction: column; gap: 2px; min-width: 160px; }
 .filter .group { min-width: 240px; }
+.filter .account { min-width: 240px; }
 .filter .search { min-width: 200px; }
 .filter .check { flex-direction: row; align-items: center; gap: 4px; min-width: 0; padding-bottom: 4px; }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; }

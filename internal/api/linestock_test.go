@@ -100,13 +100,15 @@ func TestStockViolationsInBatchResult(t *testing.T) {
 		got.Violations[1].Field != "lines[1].location_id" || got.Violations[1].Key != "error.line_location_unknown" {
 		t.Errorf("violations = %+v", got.Violations)
 	}
-	key := ledger.StockKey{Item: 5, Location: 2, Currency: "USD"}
-	env.batches.PostBatchMock.Return(ledger.Batch{}, []ledger.Violation{ledger.StockInsufficient(key, "Sugar", "MAIN")}, nil)
+	key := ledger.StockKey{Item: 5, Location: 2, Account: 7, Currency: "USD"}
+	env.batches.PostBatchMock.Return(ledger.Batch{}, []ledger.Violation{ledger.StockInsufficient(key,
+		ledger.StockNames{Item: "Sugar", Location: "MAIN", Account: "10~1"})}, nil)
 	got = stockBatchResultJSON{}
 	decodeResult(t, env.call(ledgerpb.BatchServicePostBatchMethod, `{"id":1}`), &got)
 	if len(got.Violations) != 1 || got.Violations[0].Key != "error.stock_insufficient" || got.Violations[0].Field != "lines" ||
 		got.Violations[0].Params["item"] != "Sugar" || got.Violations[0].Params["location"] != "MAIN" ||
-		got.Violations[0].Params["currency"] != "USD" {
+		got.Violations[0].Params["currency"] != "USD" || got.Violations[0].Params["account"] != "10~1" ||
+		got.Violations[0].Params["account_id"] != "7" {
 		t.Errorf("post violations = %+v", got.Violations)
 	}
 }

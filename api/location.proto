@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// LocationService - места хранения открытой БД (таблица location).
+service LocationService {
+  // ListLocations возвращает места хранения по коду.
+  rpc ListLocations(ListLocationsRequest) returns (ListLocationsResponse);
+  // CreateLocation добавляет место хранения. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateLocation(LocationInput) returns (LocationResult);
+  // UpdateLocation изменяет код и название места хранения.
+  rpc UpdateLocation(UpdateLocationRequest) returns (LocationResult);
+  // DeleteLocation удаляет место хранения без остатков; иначе нарушение в ответе. Неизвестный id - ошибка.
+  rpc DeleteLocation(DeleteLocationRequest) returns (DeleteLocationResponse);
+}
+
+message ListLocationsRequest {}
+
+// Location - место хранения.
+message Location {
+  int64 id = 1;
+  string code = 2;
+  string name = 3;
+  // true, если в месте хранения есть остатки (строки item_stocks).
+  bool has_stocks = 4;
+  // true, если место хранения есть в строках операций (проведенных или черновых): удалять нельзя.
+  bool has_operations = 5;
+}
+
+message ListLocationsResponse {
+  repeated Location locations = 1;
+}
+
+// LocationInput - значения места хранения при создании/изменении.
+message LocationInput {
+  // Код: непустой, без "~" и краевых пробелов, уникальный.
+  string code = 1;
+  // Название: непустое, уникальное.
+  string name = 2;
+}
+
+message UpdateLocationRequest {
+  int64 id = 1;
+  LocationInput location = 2;
+}
+
+// LocationResult - итог создания/изменения: место хранения либо нарушения. Поля нарушений: "code", "name".
+// Ключи (параметры в скобках): error.location_code_invalid, error.location_code_duplicate {code},
+// error.location_name_required, error.location_name_duplicate {name}.
+message LocationResult {
+  Location location = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteLocationRequest {
+  int64 id = 1;
+}
+
+// DeleteLocationResponse - нарушения при удалении (поле "id"): error.location_has_operations {id} (есть в строках
+// операций), error.location_has_stocks {id}.
+message DeleteLocationResponse {
+  repeated Violation violations = 1;
+}

@@ -27,8 +27,8 @@ const unitsOpen = ref(false)
 const itemsOpen = ref(false)
 
 // Окно справочника, открытое для выбора записи: units - единицы измерения, currencies - валюты, counterparties - контрагенты,
-// itemGroups - группы номенклатуры, items - сама номенклатура, locations - места хранения
-export type PickKind = 'units' | 'currencies' | 'counterparties' | 'itemGroups' | 'items' | 'locations'
+// itemGroups - группы номенклатуры, items - сама номенклатура, locations - места хранения, accounts - счета учета
+export type PickKind = 'units' | 'currencies' | 'counterparties' | 'itemGroups' | 'items' | 'locations' | 'accounts'
 
 // Запрос выбора: окно показывается поверх всех остальных; resolve получает id записи или null (окно закрыто без выбора)
 export interface PickRequest {

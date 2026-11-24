@@ -20,7 +20,11 @@ func TestStoredLinesDropsEmptyKeepsIndexes(t *testing.T) {
 }
 
 func TestOperationsAndBatchViolations(t *testing.T) {
-	if ops := Operations(); !reflect.DeepEqual(ops, []OperationID{"general", "currency_exchange"}) || CurrencyExchange != "currency_exchange" || General != "general" {
+	if ops := Operations(); !reflect.DeepEqual(ops, []OperationID{"general", "currency_exchange", "invent_income", "invent_transfer", "invent_correction", "invent_writeoff"}) ||
+		InventCorrection != "invent_correction" || !InventCorrection.IsAuto() ||
+		InventTransfer != "invent_transfer" || !InventTransfer.IsAuto() ||
+		InventWriteoff != "invent_writeoff" || !InventWriteoff.IsAuto() ||
+		InventIncome != "invent_income" || !InventIncome.IsAuto() || CurrencyExchange != "currency_exchange" || General != "general" {
 		t.Errorf("operations = %v", ops)
 	}
 	if got := General.NameKey(); got != "operation.general" {

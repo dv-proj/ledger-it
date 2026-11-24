@@ -1,7 +1,7 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import type {Counterparty} from '@/api/gen/ledger'
-import {counterpartyService} from '@/api/rpc'
+import type {Counterparty} from '@/api/gen/counterparty'
+import {accountService, counterpartyService} from '@/api/rpc'
 import {saveColumnWidths} from '@/api/shell'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
@@ -10,11 +10,12 @@ import {useCounterpartyCollapse} from './collapse'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
+  accountService: {listAccounts: vi.fn()},
   counterpartyService: {listCounterparties: vi.fn(), createCounterparty: vi.fn(), updateCounterparty: vi.fn(), deleteCounterparty: vi.fn()},
 }))
 
 const cp = (id: string, parent: string, level: number, over: Partial<Counterparty> = {}): Counterparty => ({
-  id, level, has_children: false, parent_id: parent, code: id, full_code: id, name: `Name ${id}`, has_operations: false, ...over,
+  id, level, has_children: false, parent_id: parent, code: id, full_code: id, name: `Name ${id}`, has_operations: false, income_account: undefined, income_account_effective: undefined, writeoff_account: undefined, writeoff_account_effective: undefined, ...over,
 })
 // 1 -> (2, 3), 4
 const tree = [cp('1', '0', 0, {has_children: true}), cp('2', '1', 1, {full_code: '1:2'}), cp('3', '1', 1, {full_code: '1:3'}), cp('4', '0', 0)]
@@ -22,6 +23,7 @@ const tree = [cp('1', '0', 0, {has_children: true}), cp('2', '1', 1, {full_code:
 describe('CounterpartiesDialog', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: []})
     useDialogs().closeMessage()
     useDialogs().answerConfirm(false)
     useCounterpartyCollapse().reset()
@@ -148,7 +150,7 @@ describe('CounterpartiesDialog', () => {
       const w = await mountDialog()
       await root(w).trigger('keydown', {key: 'Delete'})
       await answer(true)
-      expect(useDialogs().message.value).toEqual({title: 'Cannot delete the counterparty', text: 'The counterparty is used in entry lines.'})
+      expect(useDialogs().message.value).toEqual({title: 'Cannot delete the counterparty', text: 'The counterparty is used in entry lines or inventory journals.'})
       w.unmount()
     })
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
-import type {ExchangeRate} from '@/api/gen/ledger'
+import type {ExchangeRate} from '@/api/gen/exchangerate'
 import {useBrowse} from '@/catalog/browse'
 import PickerSelect from '@/components/PickerSelect.vue'
 import DateInput from '@/components/DateInput.vue'

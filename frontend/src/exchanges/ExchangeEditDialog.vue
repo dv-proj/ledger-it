@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {computed, nextTick, ref, useId} from 'vue'
-import type {Account, Counterparty, Exchange} from '@/api/gen/ledger'
+import type {Account} from '@/api/gen/account'
+import type {Counterparty} from '@/api/gen/counterparty'
+import type {Exchange} from '@/api/gen/exchange'
 import AccountEditDialog from '@/accounts/AccountEditDialog.vue'
 import {useBrowse} from '@/catalog/browse'
 import AmountInput from '@/components/AmountInput.vue'

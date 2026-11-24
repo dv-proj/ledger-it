@@ -1,6 +1,7 @@
 import {computed, ref} from 'vue'
-import type {Counterparty} from '@/api/gen/ledger'
+import type {Counterparty} from '@/api/gen/counterparty'
 import {counterpartyService} from '@/api/rpc'
+import {accountFieldValue, accountInputId, inheritedHint, useAccountChoices} from '@/accounts/accountField'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {parentCandidates, UNKNOWN_PARENT_ID, isTopId} from '@/accounts/accountForm'
 import {useDialogs} from '@/dialogs/store'
@@ -9,10 +10,10 @@ import {type MessageParams, translate, useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {counterpartyCode} from './options'
 
-export type CounterpartyFieldName = 'parent' | 'code' | 'name'
+export type CounterpartyFieldName = 'parent' | 'code' | 'name' | 'incomeAccount' | 'writeoffAccount'
 
 // Соответствие поля нарушения (backend) полю формы
-const FIELD_MAP: Record<string, CounterpartyFieldName> = {parent_id: 'parent', code: 'code', name: 'name'}
+const FIELD_MAP: Record<string, CounterpartyFieldName> = {parent_id: 'parent', code: 'code', name: 'name', income_account_id: 'incomeAccount', writeoff_account_id: 'writeoffAccount'}
 
 export interface CounterpartyFormInit {
   counterparty?: Counterparty
@@ -44,7 +45,10 @@ export function useCounterpartyForm(init: CounterpartyFormInit, items: () => rea
   const parentText = ref(isTopId(initialParentId) ? topLabel.value : (initialParent ? codeOf(initialParent) : ''))
   const codeValue = ref(edited?.code ?? '')
   const nameValue = ref(edited?.name ?? '')
+  const incomeValue = ref(accountFieldValue(edited?.income_account))
+  const writeoffValue = ref(accountFieldValue(edited?.writeoff_account))
   const busy = ref(false)
+  const {options: accountChoices, reload: reloadAccounts} = useAccountChoices(() => shell.codeSeparator.value)
 
   // Выбранный родитель: '0' - верхний уровень; неизвестный текст - UNKNOWN_PARENT_ID
   const parentId = computed(() => {
@@ -72,13 +76,18 @@ export function useCounterpartyForm(init: CounterpartyFormInit, items: () => rea
   const parent = editable(parentText, 'parent')
   const code = editable(codeValue, 'code', limitCounterpartyCode)
   const name = editable(nameValue, 'name')
+  const incomeAccount = editable(incomeValue, 'incomeAccount')
+  const writeoffAccount = editable(writeoffValue, 'writeoffAccount')
+  const incomeHint = computed(() => inheritedHint(incomeValue.value, edited?.income_account_effective, shell.codeSeparator.value, (code) => tr('counterparties.income_account.inherited', {code})))
+  const writeoffHint = computed(() => inheritedHint(writeoffValue.value, edited?.writeoff_account_effective, shell.codeSeparator.value, (code) => tr('counterparties.writeoff_account.inherited', {code})))
 
   // id сохраненного контрагента или undefined (нарушения показаны у полей либо показана ошибка)
   async function submit(): Promise<string | undefined> {
     if (busy.value) return undefined
     busy.value = true
     try {
-      const input = {parent_id: parentId.value, code: codeValue.value.trim(), name: nameValue.value.trim()}
+      const input = {parent_id: parentId.value, code: codeValue.value.trim(), name: nameValue.value.trim(), income_account_id: accountInputId(incomeValue.value),
+        writeoff_account_id: accountInputId(writeoffValue.value)}
       const result = edited
         ? await counterpartyService.updateCounterparty({id: edited.id, counterparty: input})
         : await counterpartyService.createCounterparty(input)
@@ -92,5 +101,5 @@ export function useCounterpartyForm(init: CounterpartyFormInit, items: () => rea
     }
   }
 
-  return {parent, code, name, fullCode, parentOptions, busy, errors, generalError, tr, clear, selectParent, submit}
+  return {parent, code, name, incomeAccount, writeoffAccount, accountChoices, reloadAccounts, incomeHint, writeoffHint, fullCode, parentOptions, busy, errors, generalError, tr, clear, selectParent, submit}
 }
