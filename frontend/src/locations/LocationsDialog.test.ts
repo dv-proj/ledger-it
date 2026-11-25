@@ -49,21 +49,21 @@ describe('LocationsDialog', () => {
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: []})
     const w = await mountDialog()
     expect(w.find('tr.empty').text()).toBe('No storage locations (warehouses).')
-    expect(w.findAll('footer button').map((b) => b.text())).toEqual(['New (Insert)', 'Edit (F2)', 'Delete (Del)', 'Refresh (F5)', 'Close'])
+    expect(w.findAll('footer button').map((b) => b.text())).toEqual(['New (F2)', 'Edit (F7)', 'Delete (F8)', 'Refresh (F5)', 'Close'])
     expect(w.findAll('footer button')[1]!.attributes('disabled')).toBeDefined()
     w.unmount()
   })
 
-  it('moves the selection with arrows, opens the editor with Insert, F2 and Enter', async () => {
+  it('moves the selection with arrows, opens the editor with F2, F7 and Enter', async () => {
     const w = await mountDialog()
     await w.find('.table-wrap').trigger('keydown', {key: 'ArrowDown'})
     expect(w.findAll('tbody tr')[1]!.classes()).toContain('selected')
-    await root(w).trigger('keydown', {key: 'Insert'})
+    await root(w).trigger('keydown', {key: 'F2'})
     expect(document.body.textContent).toContain('New storage location (Warehouse)')
     w.unmount()
 
     const w2 = await mountDialog()
-    await root(w2).trigger('keydown', {key: 'F2'})
+    await root(w2).trigger('keydown', {key: 'F7'})
     expect(document.body.textContent).toContain('Edit storage location (Warehouse)')
     expect((document.body.querySelectorAll('input:not([type=checkbox])')[0] as HTMLInputElement).value).toBe('C1')
     w2.unmount()
@@ -85,7 +85,7 @@ describe('LocationsDialog', () => {
   it('creates a location, reloads and selects it', async () => {
     vi.mocked(locationService.createLocation).mockResolvedValue({location: loc('4'), violations: []})
     const w = await mountDialog()
-    await root(w).trigger('keydown', {key: 'Insert'})
+    await root(w).trigger('keydown', {key: 'F2'})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: [...data, loc('4')]})
     const editor = w.findComponent({name: 'LocationEditDialog'})
     await editor.findAll('input')[0]!.setValue('C4')
@@ -108,7 +108,7 @@ describe('LocationsDialog', () => {
       ],
     })
     const w = await mountDialog()
-    await root(w).trigger('keydown', {key: 'Insert'})
+    await root(w).trigger('keydown', {key: 'F2'})
     const editor = w.findComponent({name: 'LocationEditDialog'})
     await editor.find('form').trigger('submit')
     await flushPromises()
@@ -119,7 +119,7 @@ describe('LocationsDialog', () => {
 
   it('removes the forbidden separator from the code input', async () => {
     const w = await mountDialog()
-    await root(w).trigger('keydown', {key: 'Insert'})
+    await root(w).trigger('keydown', {key: 'F2'})
     const input = w.findComponent({name: 'LocationEditDialog'}).findAll('input')[0]!
     await input.setValue('a~b')
     expect((input.element as HTMLInputElement).value).toBe('ab')
@@ -131,7 +131,7 @@ describe('LocationsDialog', () => {
       vi.mocked(locationService.deleteLocation).mockResolvedValue({violations: []})
       const w = await mountDialog()
       await w.findAll('tbody tr')[2]!.trigger('click')
-      await root(w).trigger('keydown', {key: 'Delete'})
+      await root(w).trigger('keydown', {key: 'F8'})
       await flushPromises()
       expect(useDialogs().confirm.value?.text).toContain('C3 Name 3')
       vi.mocked(locationService.listLocations).mockResolvedValue({locations: data.slice(0, 2)})
@@ -155,19 +155,19 @@ describe('LocationsDialog', () => {
         violations: [{field: 'id', key: 'error.location_has_stocks', params: {id: '1'}, message: 'raw'}],
       })
       const w = await mountDialog()
-      await root(w).trigger('keydown', {key: 'Delete'})
+      await root(w).trigger('keydown', {key: 'F8'})
       await answer(true)
       expect(useDialogs().message.value).toEqual({title: 'Cannot delete the storage location (Warehouse)', text: 'The location holds stock balances.'})
       w.unmount()
     })
 
-    it('ignores Delete while typing in an input', async () => {
+    it('handles F8 while typing in an input', async () => {
       const w = await mountDialog()
       const input = document.createElement('input')
       root(w).element.appendChild(input)
-      await root(w).find('input').trigger('keydown', {key: 'Delete'})
+      await root(w).find('input').trigger('keydown', {key: 'F8'})
       await flushPromises()
-      expect(useDialogs().confirm.value).toBeNull()
+      expect(useDialogs().confirm.value).not.toBeNull()
       w.unmount()
     })
   })

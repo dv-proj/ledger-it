@@ -181,13 +181,13 @@ describe('SalesTab', () => {
     expect(w.findAll('tbody tr.line')).toHaveLength(1)
   })
 
-  it('creates a sale through the sales.new command with the button, Insert and a request posted while the tab is open', async () => {
+  it('creates a sale through the sales.new command with the button, F2 and a request posted while the tab is open', async () => {
     const w = await mountTab()
     await btn(w, 'new').trigger('click')
     await flushPromises()
     expect(w.find('.dialog-title-text').text()).toBe('New sale')
     await closeDialog(w)
-    await press('Insert')
+    await press('F2')
     expect(w.find('.dialog-title-text').text()).toBe('New sale')
     await closeDialog(w)
     postSalesNewRequest()
@@ -196,10 +196,10 @@ describe('SalesTab', () => {
     await closeDialog(w)
   })
 
-  it('opens the editor with F2, Enter and double click; a posted sale opens read-only', async () => {
+  it('opens the editor with F7, Enter and double click; a posted sale opens read-only', async () => {
     const w = await mountTab()
     await rowsOf(w)[0]!.trigger('click')
-    await press('F2')
+    await press('F7')
     expect(w.find('.dialog-title-text').text()).toBe('Sale')
     await closeDialog(w)
     await w.find('.table-wrap').trigger('keydown', {key: 'Enter'})
@@ -215,7 +215,7 @@ describe('SalesTab', () => {
   it('reloads the list and selects the saved sale after the editor closes', async () => {
     const w = await mountTab()
     await rowsOf(w)[0]!.trigger('click')
-    await press('F2')
+    await press('F7')
     vi.mocked(salesService.updateSalesTable).mockResolvedValue({sales_table: plain, violations: []})
     await w.find('footer button[type=submit]').trigger('click')
     await flushPromises()
@@ -284,11 +284,11 @@ describe('SalesTab', () => {
     vi.mocked(salesService.deleteSalesTable).mockResolvedValue({violations: []})
     const w = await mountTab()
     await rowsOf(w)[1]!.trigger('click')
-    await press('Delete')
+    await press('F8')
     expect(useDialogs().confirm.value).toBeNull()
     await rowsOf(w)[0]!.trigger('click')
     vi.mocked(salesService.listSalesTables).mockResolvedValue({sales_tables: [posted]})
-    const done = press('Delete')
+    const done = press('F8')
     await flushPromises()
     expect(useDialogs().confirm.value?.title).toBe('Delete sale')
     expect(salesService.deleteSalesTable).not.toHaveBeenCalled()
@@ -304,12 +304,12 @@ describe('SalesTab', () => {
     vi.mocked(salesService.deleteSalesTable).mockResolvedValue({violations: [violation('id', 'error.sales_posted')]})
     const w = await mountTab()
     await rowsOf(w)[0]!.trigger('click')
-    let done = press('Delete')
+    let done = press('F8')
     await flushPromises()
     useDialogs().answerConfirm(false)
     await done
     expect(salesService.deleteSalesTable).not.toHaveBeenCalled()
-    done = press('Delete')
+    done = press('F8')
     await flushPromises()
     useDialogs().answerConfirm(true)
     await done
@@ -339,5 +339,17 @@ describe('SalesTab', () => {
     expect(input).toMatchObject({date_time: '0', note: `Duplicate of operation 2 dated ${useShell().formatDateTime(posted.date_time)} — note2`, location_id: '1', account_id: '4'})
     expect(input.lines).toHaveLength(posted.lines.length)
     expect(rowsOf(w)[0]!.classes()).toContain('selected')
+  })
+
+  it('F6 duplicates the selected document and does nothing without a selection', async () => {
+    vi.mocked(salesService.createSalesTable).mockResolvedValue({sales_table: sales('3'), violations: []})
+    const w = await mountTab()
+    await press('F6')
+    await flushPromises()
+    expect(salesService.createSalesTable).not.toHaveBeenCalled()
+    await rowsOf(w)[1]!.trigger('click')
+    await press('F6')
+    await flushPromises()
+    expect(salesService.createSalesTable).toHaveBeenCalledTimes(1)
   })
 })

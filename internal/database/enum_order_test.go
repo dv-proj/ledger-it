@@ -49,13 +49,13 @@ func TestListOperationsOrderBySortOrder(t *testing.T) {
 		}
 		return strings.Join(s, ",")
 	}
-	if got := ids(); got != "aaa,general,currency_exchange,invent_income,invent_transfer,invent_correction,invent_writeoff,purch,sales,contract" {
+	if got := ids(); got != "aaa,general,currency_exchange,invent_income,invent_transfer,invent_correction,invent_writeoff,purch,sales,contract_work_payout" {
 		t.Errorf("order = %s", got)
 	}
 	if err := env.exec(`UPDATE ledger_operation SET sort_order = 950 WHERE id = 'aaa'`); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(); got != "general,currency_exchange,invent_income,invent_transfer,invent_correction,invent_writeoff,purch,sales,contract,aaa" {
+	if got := ids(); got != "general,currency_exchange,invent_income,invent_transfer,invent_correction,invent_writeoff,purch,sales,contract_work_payout,aaa" {
 		t.Errorf("order after change = %s", got)
 	}
 }

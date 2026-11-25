@@ -89,8 +89,8 @@ func TestLedgerSchema(t *testing.T) {
 	if got := env.queryInt("SELECT count(*) FROM pragma_table_info('ledger_trans') WHERE name = 'currency_id' AND \"notnull\" = 0"); got != 1 {
 		t.Error("ledger_trans.currency_id must be a nullable column")
 	}
-	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 110 {
-		t.Errorf("triggers = %d, want 110", got)
+	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 109 {
+		t.Errorf("triggers = %d, want 109", got)
 	}
 }
 
@@ -238,14 +238,14 @@ func TestOperationsSeededOnCreate(t *testing.T) {
 				{ID: ledger.InventWriteoff, Label: i18n.T(lang, "operation.invent_writeoff"), IsAuto: true},
 				{ID: ledger.Purch, Label: i18n.T(lang, "operation.purch"), IsAuto: true},
 				{ID: ledger.Sales, Label: i18n.T(lang, "operation.sales"), IsAuto: true},
-				{ID: ledger.ContractPayoutOperation, Label: i18n.T(lang, "operation.contract"), IsAuto: true}}
+				{ID: ledger.ContractWorkPayout, Label: i18n.T(lang, "operation.contract_work_payout"), IsAuto: true}}
 			if !reflect.DeepEqual(ops, want) {
 				t.Errorf("operations = %+v, want %+v", ops, want)
 			}
 			if want[0].Label == "operation.general" || want[1].Label == "operation.currency_exchange" ||
 				want[2].Label == "operation.invent_income" || want[3].Label == "operation.invent_transfer" ||
 				want[4].Label == "operation.invent_correction" || want[5].Label == "operation.invent_writeoff" ||
-				want[6].Label == "operation.purch" || want[7].Label == "operation.sales" || want[8].Label == "operation.contract" {
+				want[6].Label == "operation.purch" || want[7].Label == "operation.sales" || want[8].Label == "operation.contract_work_payout" {
 				t.Error("operation label is not translated")
 			}
 			if got := env.queryStr(`SELECT group_concat(sort_order) FROM (SELECT sort_order FROM ledger_operation ORDER BY sort_order)`); got != "100,200,300,400,500,600,700,800,900" {
@@ -258,6 +258,9 @@ func TestOperationsSeededOnCreate(t *testing.T) {
 func TestFillOperationsOnOpenIsIdempotent(t *testing.T) {
 	env := newTestEnv(t)
 	path := env.create("a.ledgerit", env.params(), Options{})
+	if err := env.exec(`UPDATE contract_kind_operation SET ledger_operation_id = NULL`); err != nil {
+		t.Fatal(err)
+	}
 	if err := env.exec(`DELETE FROM ledger_operation`); err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +292,7 @@ func TestFillOperationsOnOpenIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := env.queryStr(`SELECT group_concat(label, ';') FROM (SELECT label FROM ledger_operation ORDER BY sort_order)`); got !=
-		"Custom general;Custom currency_exchange;Custom invent_income;Custom invent_transfer;Custom invent_correction;Custom invent_writeoff;Custom purch;Custom sales;Custom contract" {
+		"Custom general;Custom currency_exchange;Custom invent_income;Custom invent_transfer;Custom invent_correction;Custom invent_writeoff;Custom purch;Custom sales;Custom contract_work_payout" {
 		t.Errorf("labels = %q, want them untouched", got)
 	}
 }

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {nextTick, onMounted, ref, watch} from 'vue'
 import type {Location} from '@/api/gen/location'
-import {isTextField} from '@/catalog/keys'
 import {usePick} from '@/catalog/usePick'
 import CatalogFrame from '@/catalog/CatalogFrame.vue'
 import {useDialogs} from '@/dialogs/store'
@@ -57,17 +56,16 @@ async function onSaved(id: string): Promise<void> {
   await list.reload(id)
 }
 
-// Горячие клавиши окна: Insert - создать, F2 - изменить, Delete - удалить, F5 - обновить; Esc обрабатывает BaseDialog
+// Горячие клавиши окна: F2 - создать, F7 - изменить, F8 - удалить, F5 - обновить; Esc обрабатывает BaseDialog
 function onKeydown(e: KeyboardEvent): void {
   if (editor.value || dialogs.confirm.value || dialogs.message.value) return
-  if (e.key === 'Delete') {
-    if (isTextField(e.target)) return
+  if (e.key === 'F8') {
     e.preventDefault()
     void removeSelected()
-  } else if (e.key === 'Insert') {
+  } else if (e.key === 'F2') {
     e.preventDefault()
     openNew()
-  } else if (e.key === 'F2') {
+  } else if (e.key === 'F7') {
     e.preventDefault()
     openEdit()
   } else if (e.key === 'F5') {
@@ -117,9 +115,9 @@ function onTableKeydown(e: KeyboardEvent): void {
       </div>
     </div>
     <template #footer>
-      <button type="button" class="btn" :title="`${t('locations.button.new')} (Insert)`" @click="openNew">{{ t('locations.button.new') }} (Insert)</button>
-      <button type="button" class="btn" :title="`${t('locations.button.edit')} (F2)`" :disabled="!selected" @click="openEdit">{{ t('locations.button.edit') }} (F2)</button>
-      <button type="button" class="btn" :title="`${t('locations.button.delete')} (Del)`" :disabled="!selected" @click="removeSelected">{{ t('locations.button.delete') }} (Del)</button>
+      <button type="button" class="btn" :title="`${t('locations.button.new')} (F2)`" @click="openNew">{{ t('locations.button.new') }} (F2)</button>
+      <button type="button" class="btn" :title="`${t('locations.button.edit')} (F7)`" :disabled="!selected" @click="openEdit">{{ t('locations.button.edit') }} (F7)</button>
+      <button type="button" class="btn" :title="`${t('locations.button.delete')} (F8)`" :disabled="!selected" @click="removeSelected">{{ t('locations.button.delete') }} (F8)</button>
       <button type="button" class="btn" :title="`${t('locations.button.refresh')} (F5)`" :disabled="list.loading.value" @click="list.reload()">{{ t('locations.button.refresh') }} (F5)</button>
       <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
       <button type="button" class="btn" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>

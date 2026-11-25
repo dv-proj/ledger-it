@@ -28,5 +28,5 @@ const available = (): boolean => props.posted && props.batchId !== '' && props.b
 
 <style scoped>
 .menu-item { padding: 3px 12px; color: inherit; font: inherit; text-align: left; background: transparent; border: none; white-space: nowrap; cursor: pointer; }
-.menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--hover); }
+.menu-item:hover:not(:disabled), .menu-item:focus { background: var(--hover); outline: none; }
 </style>

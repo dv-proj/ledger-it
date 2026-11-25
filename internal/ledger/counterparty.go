@@ -27,6 +27,8 @@ const (
 	KeyCounterpartyHasOperations = "error.counterparty_has_operations"
 	// KeyCounterpartyDefaultOfAccount - контрагент задан контрагентом по умолчанию у счета.
 	KeyCounterpartyDefaultOfAccount = "error.counterparty_default_of_account"
+	// KeyCounterpartyDefaultOfSalaryAccount - контрагент задан по умолчанию у вида начисления или удержания по зарплате.
+	KeyCounterpartyDefaultOfSalaryAccount = "error.counterparty_default_of_salary_account"
 	// KeyCounterpartyIncomeAccountUnknown - счета источника поступлений нет в справочнике.
 	KeyCounterpartyIncomeAccountUnknown = "error.counterparty_income_account_unknown"
 	// KeyCounterpartyIncomeAccountInvalid - счет источника поступлений виртуальный или торговый.
@@ -187,6 +189,14 @@ func CounterpartyDefaultOfAccount(id CounterpartyID, accountFullCode string) Vio
 	return Violation{Field: FieldCounterpartyID, Key: KeyCounterpartyDefaultOfAccount,
 		Params:  map[string]string{ParamFullCode: accountFullCode},
 		Message: fmt.Sprintf("counterparty %d is the default counterparty of account %q", id, accountFullCode)}
+}
+
+// CounterpartyDefaultOfSalaryAccount создает нарушение "контрагент задан по умолчанию у вида начисления или удержания,
+// удалить нельзя"; name - название первого такого вида.
+func CounterpartyDefaultOfSalaryAccount(id CounterpartyID, name string) Violation {
+	return Violation{Field: FieldCounterpartyID, Key: KeyCounterpartyDefaultOfSalaryAccount,
+		Params:  map[string]string{"name": name},
+		Message: fmt.Sprintf("counterparty %d is the default counterparty of salary account %q", id, name)}
 }
 
 // CounterpartyIncomeAccountUnknown создает нарушение "счета источника поступлений нет в справочнике".

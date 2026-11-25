@@ -4,7 +4,7 @@ import type {ExchangeRate} from '@/api/gen/exchangerate'
 import {exchangeRateService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
-import {parseDateTime, parseStamp, toStamp} from '@/format/datetime'
+import {useDateTimeText} from '@/docform/dateTimeText'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {fractionDigits, formatMinor, limitAmountInput, parseMinor} from './amount'
@@ -30,9 +30,8 @@ export function useRateForm(rate: ExchangeRate | undefined, currencies: () => re
   const shell = useShell()
   const dialogs = useDialogs()
 
-  const initial = parseStamp(rate?.date_time ?? '') ?? new Date()
-  const dateValue = ref(shell.formatDate(initial))
-  const timeValue = ref(shell.formatTime(initial))
+  const dateTimeText = useDateTimeText()
+  dateTimeText.set(rate?.date_time)
   const fromValue = ref(rate?.from_currency?.id ?? '')
   const toValue = ref(rate?.to_currency?.id ?? '')
   const separator = (): string => shell.decimalSeparator.value
@@ -49,8 +48,7 @@ export function useRateForm(rate: ExchangeRate | undefined, currencies: () => re
   const fromDigits = computed(() => (fromCurrency.value ? fractionDigits(fromCurrency.value.denom) : DEFAULT_DIGITS))
   const toDigits = computed(() => (toCurrency.value ? fractionDigits(toCurrency.value.denom) : DEFAULT_DIGITS))
 
-  const date = editable(dateValue, 'dateTime')
-  const time = editable(timeValue, 'dateTime')
+  const dateTime = editable(dateTimeText.text, 'dateTime')
   const fromCurrencyCode = editable(fromValue, 'fromCurrency', (v) => v.toUpperCase())
   const toCurrencyCode = editable(toValue, 'toCurrency', (v) => v.toUpperCase())
   const fromAmount = editable(fromAmountValue, 'fromAmount')
@@ -74,12 +72,12 @@ export function useRateForm(rate: ExchangeRate | undefined, currencies: () => re
 
   // Сохранённый курс или undefined (нарушения показаны у полей либо показана ошибка)
   async function submit(): Promise<ExchangeRate | undefined> {
-    if (busy.value) return undefined
+    // нечитаемая дата не отправляется: поле помечено неверным
+    if (busy.value || !dateTimeText.valid.value) return undefined
     busy.value = true
     try {
-      const moment = parseDateTime(dateValue.value, timeValue.value, shell.dateFormat.value, shell.timeFormat.value)
       const input = {
-        date_time: moment ? toStamp(moment) : '0',
+        date_time: dateTimeText.stamp.value ?? '0',
         from_currency_id: fromValue.value.trim(),
         to_currency_id: toValue.value.trim(),
         from_amount: parseMinor(fromAmountValue.value, fromDigits.value, separator()),
@@ -99,7 +97,7 @@ export function useRateForm(rate: ExchangeRate | undefined, currencies: () => re
   }
 
   return {
-    date, time, fromCurrency: fromCurrencyCode, toCurrency: toCurrencyCode, fromAmount, toAmount,
+    dateTime, dateTimeValid: dateTimeText.valid, dateTimeHint: dateTimeText.hint, fromCurrency: fromCurrencyCode, toCurrency: toCurrencyCode, fromAmount, toAmount,
     fromDigits, toDigits, preview, busy, errors, generalError, tr, clear, submit,
   }
 }

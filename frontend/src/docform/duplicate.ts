@@ -63,11 +63,11 @@ export function salesDuplicateInput(s: SalesTable, note: string): SalesTableInpu
   }
 }
 
-// Копия выплаты: суммы строк знаковые (начисление отрицательно), на вход идут положительные; счет строки сохраняется
+// Копия выплаты: суммы строк знаковые (начисление отрицательно), на вход идут положительные; счет и контрагент строки сохраняются
 export function payoutDuplicateInput(b: ContractBatch, note: string): ContractPayoutInput {
   return {
     date_time: NOW, note, account_id: b.account?.id ?? '0',
-    lines: b.lines.map((l) => ({salary_account_id: l.salary_account?.id ?? '0', account_id: l.account?.id ?? '0', amount: l.amount.replace(/^-/, '')})),
+    lines: b.lines.map((l) => ({salary_account_id: l.salary_account?.id ?? '0', account_id: l.account?.id ?? '0', counterparty_id: l.counterparty?.id ?? '0', amount: l.amount.replace(/^-/, '')})),
   }
 }
 

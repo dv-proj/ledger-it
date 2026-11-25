@@ -42,15 +42,14 @@ describe('RateEditDialog', () => {
   const fields = (w: ReturnType<typeof mountDialog>) => {
     const inputs = w.findAll('input')
     const pickers = w.findAll('button.picker-field')
-    // дата, время, сумма из, сумма в - поля ввода; из валюты и в валюту - выбор
-    return {date: inputs[0]!, time: inputs[1]!, from: pickers[0]!, fromAmount: inputs[2]!, to: pickers[1]!, toAmount: inputs[3]!}
+    // дата и время одним полем, сумма из, сумма в - поля ввода; из валюты и в валюту - выбор
+    return {dateTime: inputs[0]!, from: pickers[0]!, fromAmount: inputs[1]!, to: pickers[1]!, toAmount: inputs[2]!}
   }
 
   it('creates a rate sending whole-unit input as minimal units and the local moment as a UTC stamp', async () => {
     const w = mountDialog()
     const f = fields(w)
-    await f.date.setValue('05.11.2026')
-    await f.time.setValue('07:08')
+    await f.dateTime.setValue('05.11.2026 07:08')
     await choose(f.from, 'JPY')
     await f.fromAmount.setValue('100')
     await choose(f.to, 'USD')
@@ -141,12 +140,54 @@ describe('RateEditDialog', () => {
     w.unmount()
   })
 
-  it('sends date_time "0" for an unparsable moment and lets the backend report it', async () => {
-    const w = mountDialog()
-    await fields(w).date.setValue('nonsense')
+  // Заполняет обязательные поля, чтобы сохранение зависело только от даты
+  const fill = async (w: ReturnType<typeof mountDialog>) => {
+    const f = fields(w)
+    await choose(f.from, 'JPY')
+    await f.fromAmount.setValue('100')
+    await choose(f.to, 'USD')
+    await f.toAmount.setValue('0,65')
+    return f
+  }
+  const submitAndGetStamp = async (w: ReturnType<typeof mountDialog>): Promise<string | undefined> => {
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(exchangeRateService.createExchangeRate).toHaveBeenCalledWith(expect.objectContaining({date_time: '0'}))
+    return vi.mocked(exchangeRateService.createExchangeRate).mock.calls[0]?.[0].date_time
+  }
+
+  it('sends the typed date and time as a UTC stamp', async () => {
+    const w = mountDialog()
+    const f = await fill(w)
+    await f.dateTime.setValue('05.11.2026 07:08')
+    expect(await submitAndGetStamp(w)).toBe(toStamp(new Date(2026, 10, 5, 7, 8, 0)))
+    w.unmount()
+  })
+
+  it('accepts digits-only input', async () => {
+    const w = mountDialog()
+    const f = await fill(w)
+    await f.dateTime.setValue('051120260708')
+    expect(await submitAndGetStamp(w)).toBe(toStamp(new Date(2026, 10, 5, 7, 8, 0)))
+    w.unmount()
+  })
+
+  it('sends date_time "0" (now) for an empty text', async () => {
+    const w = mountDialog()
+    const f = await fill(w)
+    await f.dateTime.setValue('')
+    expect(await submitAndGetStamp(w)).toBe('0')
+    w.unmount()
+  })
+
+  it('marks an unparsable moment invalid and does not send it', async () => {
+    const w = mountDialog()
+    const f = await fill(w)
+    await f.dateTime.setValue('nonsense')
+    expect(f.dateTime.attributes('aria-invalid')).toBe('true')
+    expect(f.dateTime.attributes('title')).toContain('DD.MM.YYYY hh:mm')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(exchangeRateService.createExchangeRate).not.toHaveBeenCalled()
     w.unmount()
   })
 

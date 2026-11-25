@@ -127,8 +127,8 @@ func TestSchemaTriggers(t *testing.T) {
 	env.create("a.ledgerit", env.params(), Options{})
 	if got := env.queryStr(`SELECT group_concat(name, ',') FROM (SELECT name FROM sqlite_master WHERE type = 'trigger'
 	  AND name NOT LIKE 'ledger_batch_posted_%' AND name NOT LIKE 'ledger_trans_posted_%' ORDER BY name)`); got !=
-		"contract_batch_account_insert,contract_batch_account_update,contract_batch_batch_update,contract_batch_history_delete,"+
-			"contract_batch_history_update,contract_batch_posted_delete,contract_batch_posted_insert,contract_batch_posted_update,"+
+		"contract_batch_account_insert,contract_batch_account_update,contract_batch_batch_update,contract_batch_posted_delete,"+
+			"contract_batch_posted_flag_update,contract_batch_posted_insert,contract_batch_posted_update,"+
 			"contract_salary_account_account_insert,contract_salary_account_account_update,contract_salary_trans_posted_delete,"+
 			"contract_salary_trans_posted_insert,contract_salary_trans_posted_update,contract_salary_trans_sign_insert,"+
 			"contract_salary_trans_sign_update,contract_trans_account_insert,contract_trans_account_update,contract_trans_payout_insert,"+

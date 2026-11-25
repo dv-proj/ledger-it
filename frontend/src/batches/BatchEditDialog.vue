@@ -5,7 +5,7 @@ import type {Batch} from '@/api/gen/batch'
 import type {Counterparty} from '@/api/gen/counterparty'
 import AmountInput from '@/components/AmountInput.vue'
 import {useBrowse} from '@/catalog/browse'
-import DateTimeInput from '@/components/DateTimeInput.vue'
+import DateTimeField from '@/components/DateTimeField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
 import AccountEditDialog from '@/accounts/AccountEditDialog.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
@@ -92,12 +92,12 @@ async function onUnpost(): Promise<void> {
   if (await form.unpost()) emit('saved', form.batchId.value)
 }
 
-// F9 - провести, Shift+F9 - снять проведение, Ctrl+Delete - удалить текущую строку; Ctrl+Enter обрабатывает BaseDialog
+// F9 - провести, Shift+F9 - снять проведение, Ctrl+F8 - удалить текущую строку; Ctrl+Enter обрабатывает BaseDialog
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'F9') {
     e.preventDefault()
     void (e.shiftKey ? onUnpost() : onPost())
-  } else if (e.key === 'Delete' && e.ctrlKey && !viewOnly.value && currentKey.value !== null) {
+  } else if (e.key === 'F8' && e.ctrlKey && !viewOnly.value && currentKey.value !== null) {
     e.preventDefault()
     form.removeLine(currentKey.value)
     currentKey.value = null
@@ -114,7 +114,8 @@ function onKeydown(e: KeyboardEvent): void {
       <div class="head">
         <label>
           <span>{{ t('batches.field.date_time') }}</span>
-          <DateTimeInput v-model:date="form.date.value" v-model:time="form.time.value" :readonly="viewOnly" :aria-label="t('batches.field.date_time')"/>
+          <DateTimeField v-model="form.dateTime.value" :readonly="viewOnly" :invalid="!form.dateTimeValid.value" :title="form.dateTimeValid.value ? undefined : form.dateTimeHint.value"
+                         :aria-label="t('batches.field.date_time')"/>
         </label>
       </div>
       <label class="notes">

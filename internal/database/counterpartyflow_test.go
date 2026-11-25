@@ -255,9 +255,10 @@ func TestListBatchesCounterpartyFilter(t *testing.T) {
 			t.Errorf("batch %d of a child is missing in the group", id)
 		}
 	}
-	// Пустое множество: работодатель не используется, неизвестный контрагент - тоже пусто.
-	if got := ids(ledger.BatchFilter{Counterparty: env.counterpartyID(cpEmployer)}); len(got) != 0 {
-		t.Errorf("employer batches = %d, want 0", len(got))
+	// Работодатель используется в проводках зарплаты (3 операции) и выплат по договору (2 операции); неизвестный
+	// контрагент дает пустое множество.
+	if got := ids(ledger.BatchFilter{Counterparty: env.counterpartyID(cpEmployer)}); len(got) != 5 {
+		t.Errorf("employer batches = %d, want 5", len(got))
 	}
 	if got := ids(ledger.BatchFilter{Counterparty: 9999}); len(got) != 0 {
 		t.Errorf("unknown counterparty batches = %d, want 0", len(got))
@@ -424,7 +425,7 @@ func TestTestDataCounterparties(t *testing.T) {
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
 		t.Run(string(lang), func(t *testing.T) {
 			env := testDataEnv(t, at, lang, 100)
-			want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), cpEmployer}
+			want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), cpEmployer, cpTax, cpUnion}
 			if got := env.counterpartyTree(); !reflect.DeepEqual(got, want) {
 				t.Fatalf("tree = %v, want %v", got, want)
 			}
@@ -435,10 +436,12 @@ func TestTestDataCounterparties(t *testing.T) {
 				}
 			}
 			// 3 платежа аренды, 3 операции по займам, обмен валюты, поступление и списание склада с другом (проведены), а также
-			// по одной строке шапки у 3 закупок и 2 продаж.
+			// по одной строке шапки у 3 закупок и 2 продаж, 3 строки доходов продаж на счете зарплаты (он ведется по контрагентам),
+			// 3 зарплаты с работодателем и 2 выплаты по договору (по 4 строки: 2 начисления с работодателем, налог с налоговой
+			// службой и взнос с профсоюзом; строка банковского счета без контрагента).
 			if got := env.queryInt(`SELECT count(*) FROM ledger_trans t JOIN ledger_batch b ON b.id = t.ledger_batch_id
-			  WHERE t.counterparty_id IS NOT NULL AND b.posted = 1`); got != 14 {
-				t.Errorf("posted lines with a counterparty = %d, want 14", got)
+			  WHERE t.counterparty_id IS NOT NULL AND b.posted = 1`); got != 28 {
+				t.Errorf("posted lines with a counterparty = %d, want 28", got)
 			}
 		})
 	}

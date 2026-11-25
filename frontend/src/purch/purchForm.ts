@@ -3,18 +3,16 @@ import type {Currency} from '@/api/gen/common'
 import type {PurchLine, PurchTable, PurchTableInput} from '@/api/gen/purch'
 import {purchService} from '@/api/rpc'
 import {minorText, refId} from '@/docform/fields'
+import {useDateTimeText} from '@/docform/dateTimeText'
 import {useDocReferences} from '@/docform/refs'
 import {useTrailingEmptyLine} from '@/docform/trailing'
 import {useDocViolations} from '@/docform/violations'
 import {useDialogs} from '@/dialogs/store'
-import {parseDateTime, parseStamp, toStamp} from '@/format/datetime'
 import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {itemInfoOfLine} from '@/items/itemOptions'
 import {useShell} from '@/shell/store'
 
-// Дата, которую backend гарантированно отвергнет: нераспознанный ввод не должен превращаться в "сейчас"
-const INVALID_STAMP = '1'
 // Знаков дроби суммы, пока счет не выбран
 const DEFAULT_DIGITS = 2
 
@@ -61,8 +59,7 @@ export function usePurchForm(purch?: PurchTable) {
   const current = ref<PurchTable | undefined>(purch)
   const posted = ref(purch?.posted ?? false)
   const viewOnly = computed(() => posted.value)
-  const dateValue = ref('')
-  const timeValue = ref('')
+  const dateTime = useDateTimeText()
   const note = ref('')
   const counterparty = ref('')
   const location = ref('')
@@ -119,9 +116,7 @@ export function usePurchForm(purch?: PurchTable) {
 
   // Заполняет форму значениями закупки (или текущим моментом и одной пустой строкой для новой)
   function load(t: PurchTable | undefined): void {
-    const moment = parseStamp(t?.date_time ?? '') ?? new Date()
-    dateValue.value = shell.formatDate(moment)
-    timeValue.value = shell.formatTime(moment)
+    dateTime.set(t?.date_time)
     if (t) {
       current.value = t
       posted.value = t.posted
@@ -145,12 +140,8 @@ export function usePurchForm(purch?: PurchTable) {
 
   // --- правка полей ---
   const setNote = (value: string): void => void (note.value = value)
-  const setDate = (value: string): void => {
-    dateValue.value = value
-    v.clearHeader('date_time')
-  }
-  const setTime = (value: string): void => {
-    timeValue.value = value
+  const setDateTime = (value: string): void => {
+    dateTime.text.value = value
     v.clearHeader('date_time')
   }
   const setLocation = (id: string): void => {
@@ -229,12 +220,12 @@ export function usePurchForm(purch?: PurchTable) {
 
   // Отправляемые значения: количество - в минимальных единицах единицы номенклатуры, суммы - валюты своего счета (BigInt)
   function buildInput(): {input: PurchTableInput; keys: number[]} {
-    const moment = parseDateTime(dateValue.value, timeValue.value, shell.dateFormat.value, shell.timeFormat.value)
     const sent = lines.value.filter((l) => !isEmptyLine(l))
     return {
       keys: sent.map((l) => l.key),
       input: {
-        date_time: moment ? toStamp(moment) : INVALID_STAMP,
+        // нечитаемый текст до отправки не доходит: submit его блокирует
+        date_time: dateTime.stamp.value ?? '0',
         note: note.value,
         counterparty_id: counterparty.value || '0',
         location_id: location.value || '0',
@@ -253,7 +244,7 @@ export function usePurchForm(purch?: PurchTable) {
 
   // Сохраненная закупка или undefined (нарушения показаны у полей либо показана ошибка); при нарушениях диалог остается открытым
   async function submit(): Promise<PurchTable | undefined> {
-    if (busy.value || viewOnly.value) return undefined
+    if (busy.value || viewOnly.value || !dateTime.valid.value) return undefined
     busy.value = true
     try {
       const {input, keys} = buildInput()
@@ -307,12 +298,12 @@ export function usePurchForm(purch?: PurchTable) {
   }
 
   return {
-    current, posted, viewOnly, busy, tr, date: dateValue, time: timeValue, note, counterparty, location, account, amountSumText, lines,
+    current, posted, viewOnly, busy, tr, dateTime: dateTime.text, dateTimeValid: dateTime.valid, dateTimeHint: dateTime.hint, note, counterparty, location, account, amountSumText, lines,
     accountChoices: refs.accountChoices, counterpartyChoices: refs.counterpartyChoices, locationChoices: refs.locationChoices, itemChoiceList: refs.itemChoiceList,
     accountText: refs.accountText, counterpartyText: refs.counterpartyText, locationText: refs.locationText, itemText: refs.itemText,
     headerCurrency, sumDigits, sumEditable, computedSumText, linesSumMinor, lineCurrency, currencyMark, amountDigitsOf, qtyDigitsOf, unitCodeOf, isService,
     headerError, lineError, generalErrors: v.generalErrors, violations: v.violations,
-    setNote, setDate, setTime, setLocation, setAccount, setAmountSum, setCounterparty, setItem, setQty, setAmount, setLineAccount, setExpensed, addLine, removeLine,
+    setNote, setDateTime, setLocation, setAccount, setAmountSum, setCounterparty, setItem, setQty, setAmount, setLineAccount, setExpensed, addLine, removeLine,
     loadCounterparties: refs.loadCounterparties, loadLocations: refs.loadLocations, loadItems: refs.loadItems, loadAccounts: refs.loadAccounts,
     buildInput, submit, submitAndPost, post: () => runPosted(true), unpost: () => runPosted(false),
   }

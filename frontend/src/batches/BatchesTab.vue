@@ -68,9 +68,6 @@ const openEdit = (): void => {
   if (selected.value) editor.value = {batch: selected.value}
 }
 
-// Ввод текста: клавиша Delete там стирает символы, а не удаляет операцию
-const isTextField = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
-
 // Горячие клавиши работают, пока вкладка показана и поверх нет диалогов
 const dialogOpen = (): boolean =>
   !!editor.value || !!violationsView.value || dialogs.anyOpen()
@@ -87,14 +84,17 @@ async function duplicateSelected(): Promise<void> {
 
 function onWindowKeydown(e: KeyboardEvent): void {
   if (dialogOpen() || e.altKey || e.ctrlKey || e.metaKey) return
-  if (e.key === 'Delete') {
-    if (isTextField(e.target)) return
+  if (e.key === 'F8') {
     e.preventDefault()
     void removeSelected()
-  } else if (e.key === 'Insert') {
+  } else if (e.key === 'F6') {
+    e.preventDefault()
+    if (!canOpen.value) return
+    void duplicateSelected()
+  } else if (e.key === 'F2') {
     e.preventDefault()
     openNew()
-  } else if (e.key === 'F2') {
+  } else if (e.key === 'F7') {
     e.preventDefault()
     openEdit()
   } else if (e.key === 'F9') {
@@ -205,10 +205,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     <p v-if="counterpartyInvalid" class="filter-error" role="alert">{{ t('batches.filter.counterparty_invalid') }}</p>
 
     <div class="bar">
-      <button type="button" class="btn" :title="`${t('batches.button.new')} (Insert)`" @click="openNew">{{ t('batches.button.new') }} (Insert)</button>
-      <button type="button" class="btn" :title="`${t('batches.button.open')} (F2)`" :disabled="!canOpen" @click="openEdit">{{ t('batches.button.open') }} (F2)</button>
-      <button type="button" class="btn" :title="`${t('batches.button.delete')} (Del)`" :disabled="!canDelete" @click="removeSelected">{{ t('batches.button.delete') }} (Del)</button>
-      <button type="button" class="btn" data-test="duplicate" :title="t('doc.duplicate_hint')" :disabled="!canOpen" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
+      <button type="button" class="btn" :title="`${t('batches.button.new')} (F2)`" @click="openNew">{{ t('batches.button.new') }} (F2)</button>
+      <button type="button" class="btn" :title="`${t('batches.button.open')} (F7)`" :disabled="!canOpen" @click="openEdit">{{ t('batches.button.open') }} (F7)</button>
+      <button type="button" class="btn" :title="`${t('batches.button.delete')} (F8)`" :disabled="!canDelete" @click="removeSelected">{{ t('batches.button.delete') }} (F8)</button>
+      <button type="button" class="btn" data-test="duplicate" :title="`${t('doc.duplicate_hint')} (F6)`" :disabled="!canOpen" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
       <button type="button" class="btn" :title="`${t('batches.button.post')} (F9)`" :disabled="!canPost" @click="list.post()">{{ t('batches.button.post') }} (F9)</button>
       <button type="button" class="btn" :title="`${t('batches.button.unpost')} (Shift+F9)`" :disabled="!canUnpost" @click="list.unpost()">{{ t('batches.button.unpost') }} (Shift+F9)</button>
       <button type="button" class="btn" :disabled="list.loading.value" :title="`${t('batches.button.refresh')} (F5)`" @click="list.refresh()">{{ t('batches.button.refresh') }} (F5)</button>

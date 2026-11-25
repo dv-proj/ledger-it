@@ -9,7 +9,7 @@ import {lineAccountText} from '@/batches/rows'
 import {counterpartyChoices, counterpartyOptions, findCounterparty} from '@/counterparties/options'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
-import {parseDateTime, parseStamp, toStamp} from '@/format/datetime'
+import {useDateTimeText} from '@/docform/dateTimeText'
 import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -28,8 +28,6 @@ const FIELD_MAP: Record<string, ExchangeFieldName> = {
 
 // id контрагента, которого нет: нераспознанный ввод backend отвергнет нарушением, а не молча сбросит выбор
 const UNKNOWN_COUNTERPARTY_ID = '-1'
-// Дата, которую backend гарантированно отвергнет: нераспознанный ввод не должен превращаться в "сейчас"
-const INVALID_STAMP = '1'
 // Знаков дроби, пока счет не выбран
 const DEFAULT_DIGITS = 2
 
@@ -61,9 +59,8 @@ export function useExchangeForm(exchange: Exchange | undefined, accounts: () => 
     a ? (options.value.find((o) => o.id === a.id)?.code ?? lineAccountText(a.full_code, '', shell.codeSeparator.value)) : ''
   const amountText = (raw: string | undefined, a: Exchange['from_account']): string => (raw !== undefined && a?.currency ? formatScaled(raw, a.currency.denom, separator()) : '')
 
-  const initial = parseStamp(exchange?.date_time ?? '') ?? new Date()
-  const dateValue = ref(shell.formatDate(initial))
-  const timeValue = ref(shell.formatTime(initial))
+  const dateTimeText = useDateTimeText()
+  dateTimeText.set(exchange?.date_time)
   const counterpartyValue = ref(
     exchange?.counterparty && exchange.counterparty.id !== '0'
       ? (counterpartyOpts.value.find((o) => o.id === exchange.counterparty?.id)?.code ?? lineAccountText(exchange.counterparty.full_code, '', shell.codeSeparator.value))
@@ -81,8 +78,7 @@ export function useExchangeForm(exchange: Exchange | undefined, accounts: () => 
   const {violations, editable, errors, generalError} = useViolations(FIELD_MAP, () => language.value)
   const tr = (key: string, params?: MessageParams): string => translate(language.value, key, params)
 
-  const date = editable(dateValue, 'dateTime')
-  const time = editable(timeValue, 'dateTime')
+  const dateTime = editable(dateTimeText.text, 'dateTime')
   const counterparty = editable(counterpartyValue, 'counterparty')
   const fromAccount = editable(fromAccountValue, 'fromAccount')
   const toAccount = editable(toAccountValue, 'toAccount')
@@ -110,9 +106,8 @@ export function useExchangeForm(exchange: Exchange | undefined, accounts: () => 
 
   // Отправляемые значения: суммы переводятся в минимальные единицы валюты своего счета (BigInt, без чисел с плавающей точкой)
   function buildInput() {
-    const moment = parseDateTime(dateValue.value, timeValue.value, shell.dateFormat.value, shell.timeFormat.value)
     return {
-      date_time: moment ? toStamp(moment) : INVALID_STAMP,
+      date_time: dateTimeText.stamp.value ?? '0',
       counterparty_id: counterpartyValue.value.trim() === '' ? '0' : (findCounterparty(counterpartyOpts.value, counterpartyValue.value)?.id ?? UNKNOWN_COUNTERPARTY_ID),
       note: noteValue.value,
       from_account_id: fromOption.value?.id ?? '0',
@@ -124,7 +119,8 @@ export function useExchangeForm(exchange: Exchange | undefined, accounts: () => 
 
   // Сохраненный обмен или undefined (нарушения показаны у полей либо показана ошибка); при нарушениях диалог остается открытым
   async function submit(): Promise<Exchange | undefined> {
-    if (busy.value) return undefined
+    // нечитаемая дата не отправляется: поле помечено неверным
+    if (busy.value || !dateTimeText.valid.value) return undefined
     busy.value = true
     try {
       const input = buildInput()
@@ -171,7 +167,7 @@ export function useExchangeForm(exchange: Exchange | undefined, accounts: () => 
   }
 
   return {
-    current, generalErrors, submitAndPost, date, time, counterparty, note: noteValue, fromAccount, toAccount, fromAmount, toAmount,
+    current, generalErrors, submitAndPost, dateTime, dateTimeValid: dateTimeText.valid, dateTimeHint: dateTimeText.hint, counterparty, note: noteValue, fromAccount, toAccount, fromAmount, toAmount,
     fromDigits, toDigits, fromMark, toMark, fromCurrency, toCurrency, accountChoices: accountChoiceList, counterpartyChoices: counterpartyChoiceList,
     accountCodeOf, counterpartyCodeOf, busy, errors, generalError, tr, buildInput, submit,
   }

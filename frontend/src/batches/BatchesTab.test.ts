@@ -63,6 +63,18 @@ describe('BatchesTab', () => {
     await useShell().refreshSettings()
   })
 
+  it('F6 duplicates the selected document and does nothing without a selection', async () => {
+    vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('3'), violations: []})
+    const w = await mountTab()
+    await press('F6')
+    await flushPromises()
+    expect(batchService.saveBatch).not.toHaveBeenCalled()
+    await w.findAll('tbody tr')[4]!.trigger('click')
+    await press('F6')
+    await flushPromises()
+    expect(batchService.saveBatch).toHaveBeenCalledTimes(1)
+  })
+
   it('renders operations with nested lines in server order and requests the default year range', async () => {
     const w = await mountTab()
     expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time / account', 'Operation / currency', 'Debit', 'Credit', 'Posted', 'Warehouse', 'Item', 'Qty', 'Notes / counterparty'])
@@ -236,16 +248,16 @@ describe('BatchesTab', () => {
     expect(w.findAll('tbody tr')).toHaveLength(4)
   })
 
-  it('opens the editor with Insert, F2 and Enter; a posted operation opens in view mode', async () => {
+  it('opens the editor with F2, F7 and Enter; a posted operation opens in view mode', async () => {
     const w = await mountTab()
-    await press('Insert')
+    await press('F2')
     expect(w.find('[role=dialog]').exists()).toBe(true)
     expect(w.find('.dialog-title-text').text()).toBe('New GL entry')
     await w.find('.batch-form').trigger('keydown', {key: 'Escape'})
     await flushPromises()
     expect(w.find('[role=dialog]').exists()).toBe(false)
     await w.findAll('tbody tr')[0]!.trigger('click')
-    await press('F2')
+    await press('F7')
     expect(w.find('.dialog-title-text').text()).toBe('GL entry')
     await w.find('.batch-form').trigger('keydown', {key: 'Escape'})
     await flushPromises()
@@ -263,7 +275,7 @@ describe('BatchesTab', () => {
       vi.mocked(batchService.listBatches).mockResolvedValue({batches: [auto]})
       const w = await mountTab()
       await w.findAll('tbody tr')[0]!.trigger('click')
-      await press('F2')
+      await press('F7')
       expect(w.find('.dialog-title-text').text()).toBe('GL entry (posted)')
       expect(w.find('[data-test=auto-notice]').text()).toBe('The operation was created automatically (Currency exchange) and is managed from its source operation.')
       expect(w.findAll('footer .btn').map((b) => b.text())).toEqual(['Close'])
@@ -276,7 +288,7 @@ describe('BatchesTab', () => {
       const w = await mountTab()
       await w.findAll('tbody tr')[0]!.trigger('click')
       expect(disabledOf(w)).toEqual([false, true, true, true])
-      await press('Delete')
+      await press('F8')
       await press('F9')
       await press('F9', {shiftKey: true})
       expect(useDialogs().confirm.value).toBeNull()
@@ -333,10 +345,10 @@ describe('BatchesTab', () => {
     const w = await mountTab()
     vi.mocked(batchService.deleteBatch).mockResolvedValue({violations: []})
     await w.findAll('tbody tr')[3]!.trigger('click')
-    await press('Delete')
+    await press('F8')
     expect(useDialogs().confirm.value).toBeNull()
     await w.findAll('tbody tr')[0]!.trigger('click')
-    const pending = press('Delete')
+    const pending = press('F8')
     await flushPromises()
     expect(useDialogs().confirm.value?.text).toContain('General operation')
     useDialogs().answerConfirm(true)
@@ -346,20 +358,20 @@ describe('BatchesTab', () => {
     expect(w.findAll('tbody tr').map((r) => r.classes().includes('selected')).some(Boolean)).toBe(true)
   })
 
-  it('ignores hotkeys while a dialog is open and Delete inside text fields', async () => {
+  it('ignores hotkeys while a dialog is open and handles F8 inside text fields', async () => {
     const w = await mountTab()
     await w.findAll('tbody tr')[0]!.trigger('click')
     useDialogs().openRates()
     await press('F9')
-    await press('Insert')
+    await press('F2')
     expect(batchService.postBatch).not.toHaveBeenCalled()
     expect(w.find('.batch-form').exists()).toBe(false)
     useDialogs().closeRates()
     await flushPromises()
     const input = w.find('.filter input')
-    input.element.dispatchEvent(new KeyboardEvent('keydown', {key: 'Delete', bubbles: true}))
+    input.element.dispatchEvent(new KeyboardEvent('keydown', {key: 'F8', bubbles: true}))
     await flushPromises()
-    expect(useDialogs().confirm.value).toBeNull()
+    expect(useDialogs().confirm.value).not.toBeNull()
   })
 
   it('reloads after the rates window closes', async () => {
@@ -380,7 +392,7 @@ describe('BatchesTab', () => {
     expect(state()).toEqual([false, false, false, false, false, true, false])
     await w.findAll('tbody tr')[3]!.trigger('click')
     expect(state()).toEqual([false, false, true, false, true, false, false])
-    expect(w.findAll('.bar .btn').map((b) => b.text())).toEqual(['New (Insert)', 'Open (F2)', 'Delete (Del)', 'Duplicate', 'Post (F9)', 'Unpost (Shift+F9)', 'Refresh (F5)'])
+    expect(w.findAll('.bar .btn').map((b) => b.text())).toEqual(['New (F2)', 'Open (F7)', 'Delete (F8)', 'Duplicate', 'Post (F9)', 'Unpost (Shift+F9)', 'Refresh (F5)'])
   })
 
   it('duplicates the selected operation (also from a line row) with its type in the note and selects the copy', async () => {

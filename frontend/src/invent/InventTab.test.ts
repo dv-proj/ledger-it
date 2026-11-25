@@ -71,6 +71,18 @@ describe('InventTab', () => {
     await useShell().refreshSettings()
   })
 
+  it('F6 duplicates the selected document and does nothing without a selection', async () => {
+    vi.mocked(inventService.createInventJournal).mockResolvedValue({journal: undefined, violations: [violation('lines', 'error.invent_lines_required')]})
+    const w = await mountTab()
+    await press('F6')
+    await flushPromises()
+    expect(inventService.createInventJournal).not.toHaveBeenCalled()
+    await rowsOf(w)[0]!.trigger('click')
+    await press('F6')
+    await flushPromises()
+    expect(inventService.createInventJournal).toHaveBeenCalledTimes(1)
+  })
+
   it('renders the columns in server order and requests the default year range', async () => {
     const w = await mountTab()
     expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Operation', 'Counterparty', 'Location', 'Paired entries account', 'Amount', 'GL entry', 'Note'])
@@ -120,14 +132,14 @@ describe('InventTab', () => {
     expect(w.findAll('tbody tr.line')).toHaveLength(1)
   })
 
-  it('offers the three create commands from the registry in a dropdown opened by the button and Insert', async () => {
+  it('offers the three create commands from the registry in a dropdown opened by the button and F2', async () => {
     const w = await mountTab()
     expect(w.find('[data-test="invent.new.income"]').exists()).toBe(false)
     await btn(w, 'new').trigger('click')
     expect(w.findAll('[role=menuitem]').map((b) => b.text())).toEqual(['Item receipt', 'Item transfer', 'Item writeoff', 'Stock correction'])
     await btn(w, 'new').trigger('click')
     expect(w.find('[role=menu]').exists()).toBe(false)
-    await press('Insert')
+    await press('F2')
     expect(w.find('[role=menu]').exists()).toBe(true)
     await w.find('[role=menu]').trigger('keydown', {key: 'Escape'})
     expect(w.find('[role=menu]').exists()).toBe(false)
@@ -267,10 +279,10 @@ describe('InventTab', () => {
     expect(vi.mocked(inventService.listInventJournals).mock.calls[3]![0].operation_ids).toEqual(['writeoff', 'transfer', 'income', 'correction'])
   })
 
-  it('opens the editor with F2, Enter and double click; a posted journal opens read-only', async () => {
+  it('opens the editor with F7, Enter and double click; a posted journal opens read-only', async () => {
     const w = await mountTab()
     await rowsOf(w)[0]!.trigger('click')
-    await press('F2')
+    await press('F7')
     expect(w.find('.dialog-title-text').text()).toBe('Item receipt journal')
     await closeDialog(w)
     await w.find('.table-wrap').trigger('keydown', {key: 'Enter'})
@@ -286,7 +298,7 @@ describe('InventTab', () => {
   it('reloads the list and selects the saved journal after the editor closes', async () => {
     const w = await mountTab()
     await rowsOf(w)[0]!.trigger('click')
-    await press('F2')
+    await press('F7')
     vi.mocked(inventService.updateInventJournal).mockResolvedValue({journal: plain, violations: []})
     await w.find('footer button[type=submit]').trigger('click')
     await flushPromises()
@@ -355,11 +367,11 @@ describe('InventTab', () => {
     vi.mocked(inventService.deleteInventJournal).mockResolvedValue({violations: []})
     const w = await mountTab()
     await rowsOf(w)[1]!.trigger('click')
-    await press('Delete')
+    await press('F8')
     expect(useDialogs().confirm.value).toBeNull()
     await rowsOf(w)[0]!.trigger('click')
     vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [posted]})
-    const done = press('Delete')
+    const done = press('F8')
     await flushPromises()
     expect(useDialogs().confirm.value?.title).toBe('Delete inventory journal')
     expect(inventService.deleteInventJournal).not.toHaveBeenCalled()
@@ -375,12 +387,12 @@ describe('InventTab', () => {
     vi.mocked(inventService.deleteInventJournal).mockResolvedValue({violations: [violation('id', 'error.invent_posted')]})
     const w = await mountTab()
     await rowsOf(w)[0]!.trigger('click')
-    let done = press('Delete')
+    let done = press('F8')
     await flushPromises()
     useDialogs().answerConfirm(false)
     await done
     expect(inventService.deleteInventJournal).not.toHaveBeenCalled()
-    done = press('Delete')
+    done = press('F8')
     await flushPromises()
     useDialogs().answerConfirm(true)
     await done

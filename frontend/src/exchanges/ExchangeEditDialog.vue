@@ -6,7 +6,7 @@ import type {Exchange} from '@/api/gen/exchange'
 import AccountEditDialog from '@/accounts/AccountEditDialog.vue'
 import {useBrowse} from '@/catalog/browse'
 import AmountInput from '@/components/AmountInput.vue'
-import DateTimeInput from '@/components/DateTimeInput.vue'
+import DateTimeField from '@/components/DateTimeField.vue'
 import FormField from '@/components/FormField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
@@ -23,7 +23,7 @@ const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const shell = useShell()
 const form = useExchangeForm(props.exchange, () => props.accounts, () => props.counterparties)
-const {date, time, counterparty, note, fromAccount, toAccount, fromAmount, toAmount, fromDigits, toDigits, fromMark, toMark, fromCurrency, toCurrency, busy, errors, generalErrors, tr} = form
+const {dateTime, counterparty, note, fromAccount, toAccount, fromAmount, toAmount, fromDigits, toDigits, fromMark, toMark, fromCurrency, toCurrency, busy, errors, generalErrors, tr} = form
 const formId = useId()
 const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
 const postLabel = computed(() => `${tr('dialog.exchange_edit.save_and_post')} (Ctrl+Shift+Enter)`)
@@ -68,7 +68,8 @@ async function onSubmitAndPost(): Promise<void> {
               submit-on-ctrl-enter alt-submit-on-ctrl-shift-enter @close="emit('close')" @submit="onSubmit" @alt-submit="onSubmitAndPost">
     <form :id="formId" class="exchange-form" novalidate @submit.prevent="onSubmit">
       <FormField v-slot="f" :label="tr('exchanges.field.date_time')" :error="errors.dateTime">
-        <DateTimeInput v-model:date="date" v-model:time="time" :id="f.id" :invalid="f.invalid" :described-by="f.describedBy" :aria-label="tr('exchanges.field.date_time')"/>
+        <DateTimeField v-model="dateTime" :id="f.id" :invalid="f.invalid || !form.dateTimeValid.value" :described-by="f.describedBy"
+                       :title="form.dateTimeValid.value ? undefined : form.dateTimeHint.value" :aria-label="tr('exchanges.field.date_time')"/>
       </FormField>
       <FormField v-slot="f" :label="tr('exchanges.field.counterparty')" :error="errors.counterparty">
         <PickerSelect :id="f.id" v-model="counterparty" state-key="counterparty" :options="form.counterpartyChoices.value" :empty-label="tr('picker.not_set')" browsable

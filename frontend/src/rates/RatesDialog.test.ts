@@ -68,15 +68,15 @@ describe('RatesDialog', () => {
     w.unmount()
   })
 
-  it('Insert opens the editor for a new rate, F2 and double click edit the selected one', async () => {
+  it('F2 opens the editor for a new rate, F7 and double click edit the selected one', async () => {
     const w = await mountDialog()
-    await w.find('.rates').trigger('keydown', {key: 'Insert'})
+    await w.find('.rates').trigger('keydown', {key: 'F2'})
     expect(document.body.querySelectorAll('header').length).toBe(2)
     expect(document.body.textContent).toContain('New exchange rate')
     w.unmount()
 
     const w2 = await mountDialog()
-    await w2.find('.rates').trigger('keydown', {key: 'F2'})
+    await w2.find('.rates').trigger('keydown', {key: 'F7'})
     expect(document.body.textContent).toContain('Edit exchange rate')
     w2.unmount()
 
@@ -98,14 +98,14 @@ describe('RatesDialog', () => {
 
   it('shows the hotkeys in the button labels', async () => {
     const w = await mountDialog()
-    expect(w.findAll('footer button').map((b) => b.text())).toEqual(['New (Insert)', 'Edit (F2)', 'Delete (Del)', 'Close'])
+    expect(w.findAll('footer button').map((b) => b.text())).toEqual(['New (F2)', 'Edit (F7)', 'Delete (F8)', 'Close'])
     w.unmount()
   })
 
   it('reloads the list and selects the saved rate after saving', async () => {
     vi.mocked(exchangeRateService.createExchangeRate).mockResolvedValue({rate: rate('9', '20261107000000'), violations: []})
     const w = await mountDialog()
-    await w.find('.rates').trigger('keydown', {key: 'Insert'})
+    await w.find('.rates').trigger('keydown', {key: 'F2'})
     vi.mocked(exchangeRateService.listExchangeRates).mockResolvedValue({
       rates: [rate('9', '20261107000000'), rate('2', '20261106000000'), rate('1', '20261105000000')],
     })
@@ -141,7 +141,7 @@ describe('RatesDialog', () => {
     it('Delete key asks for confirmation, then deletes the selected rate and reloads', async () => {
       vi.mocked(exchangeRateService.deleteExchangeRate).mockResolvedValue({})
       const w = await mountDialog()
-      await w.find('.rates').trigger('keydown', {key: 'Delete'})
+      await w.find('.rates').trigger('keydown', {key: 'F8'})
       await flushPromises()
       expect(useDialogs().confirm.value?.text).toContain('1 USD = 11950,75 UZS')
       expect(exchangeRateService.deleteExchangeRate).not.toHaveBeenCalled()
@@ -162,18 +162,18 @@ describe('RatesDialog', () => {
       w.unmount()
     })
 
-    it('ignores Delete while typing in a filter field', async () => {
+    it('handles F8 while typing in a filter field', async () => {
       const w = await mountDialog()
-      await w.find('.filter input').trigger('keydown', {key: 'Delete'})
+      await w.find('.filter input').trigger('keydown', {key: 'F8'})
       await flushPromises()
-      expect(useDialogs().confirm.value).toBeNull()
+      expect(useDialogs().confirm.value).not.toBeNull()
       w.unmount()
     })
 
     it('ignores Delete while the editor is open', async () => {
       const w = await mountDialog()
-      await w.find('.rates').trigger('keydown', {key: 'Insert'})
-      await w.find('.rates').trigger('keydown', {key: 'Delete'})
+      await w.find('.rates').trigger('keydown', {key: 'F2'})
+      await w.find('.rates').trigger('keydown', {key: 'F8'})
       await flushPromises()
       expect(useDialogs().confirm.value).toBeNull()
       w.unmount()

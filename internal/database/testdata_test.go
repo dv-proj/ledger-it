@@ -141,7 +141,7 @@ func assertTestDataInvariants(t *testing.T, env *testEnv, list []ledger.Batch, l
 		}
 		switch b.Operation.ID {
 		case ledger.General, ledger.CurrencyExchange, ledger.InventIncome, ledger.InventWriteoff, ledger.InventTransfer,
-			ledger.InventCorrection, ledger.Purch, ledger.Sales, ledger.ContractPayoutOperation:
+			ledger.InventCorrection, ledger.Purch, ledger.Sales, ledger.ContractWorkPayout:
 		default:
 			t.Errorf("batch %d has operation %q", b.ID, b.Operation.ID)
 		}

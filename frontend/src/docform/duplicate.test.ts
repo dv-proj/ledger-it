@@ -53,7 +53,7 @@ describe('payoutDuplicateInput', () => {
   it('copies a payout with positive amounts, keeps the line accounts and takes the current moment', () => {
     expect(payoutDuplicateInput(payout('3', {posted: true, ledger_batch_id: '9'}), 'n')).toEqual({
       date_time: '0', note: 'n', account_id: '4',
-      lines: [{salary_account_id: '1', account_id: '2', amount: '100000'}, {salary_account_id: '2', account_id: '4', amount: '13000'}],
+      lines: [{salary_account_id: '1', account_id: '2', counterparty_id: '0', amount: '100000'}, {salary_account_id: '2', account_id: '4', counterparty_id: '3', amount: '13000'}],
     })
   })
 

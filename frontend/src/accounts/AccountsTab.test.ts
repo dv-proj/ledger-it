@@ -144,40 +144,47 @@ describe('AccountsTab', () => {
 
   it('labels the buttons with their hotkeys', async () => {
     const w = await mountTab()
-    expect(w.findAll('.accounts .btn').map((b) => b.text())).toEqual(['New (Insert)', 'Edit (F2)', 'Delete (Del)', 'Refresh (F5)'])
+    expect(w.findAll('.accounts .btn').map((b) => b.text())).toEqual(['New (F2)', 'Edit (F7)', 'Delete (F8)', 'Refresh (F5)'])
   })
 
-  it('Insert opens a new account next to the selected one', async () => {
+  it('F2 opens a new account next to the selected one', async () => {
     const w = await mountTab()
     await selectRow(w, 1)
-    await press('Insert')
+    await press('F2')
     expect(w.findComponent({name: 'AccountEditDialog'}).exists()).toBe(true)
     expect(pickerLabel(w.find('form .picker-field'))).toBe('A')
   })
 
-  it('Insert without selection opens a top-level account', async () => {
+  it('F2 without selection opens a top-level account', async () => {
     const w = await mountTab()
-    await press('Insert')
+    await press('F2')
     expect(pickerLabel(w.find('form .picker-field'))).toBe('— top level —')
   })
 
-  it('F2 edits the selected account; hotkeys are ignored while a dialog is open or typing', async () => {
+  it('F7 edits the selected account; hotkeys are ignored while a dialog is open', async () => {
     const w = await mountTab()
     await selectRow(w, 0)
-    await press('F2')
+    await press('F7')
     const dlg = w.findComponent({name: 'AccountEditDialog'})
     expect(dlg.exists()).toBe(true)
-    await press('Delete')
+    await press('F8')
     expect(useDialogs().confirm.value).toBeNull()
     await press('F5')
     expect(accountService.listAccounts).toHaveBeenCalledTimes(1)
     await dlg.vm.$emit('close')
     await flushPromises()
     expect(w.findComponent({name: 'AccountEditDialog'}).exists()).toBe(false)
+  })
+
+  it('F8 deletes also while the focus is in an input', async () => {
+    const w = await mountTab()
+    await selectRow(w, 1)
     const input = document.createElement('input')
     document.body.appendChild(input)
-    await press('Delete', {}, input)
-    expect(useDialogs().confirm.value).toBeNull()
+    void press('F8', {}, input)
+    await flushPromises()
+    expect(useDialogs().confirm.value).not.toBeNull()
+    useDialogs().answerConfirm(false)
     input.remove()
   })
 
@@ -189,7 +196,7 @@ describe('AccountsTab', () => {
     await flushPromises()
     expect(w.findAll('tbody tr')).toHaveLength(1)
     await selectRow(w, 0)
-    await press('Insert', {ctrlKey: true})
+    await press('F2', {ctrlKey: true})
     vi.mocked(accountService.createAccount).mockResolvedValue({account: data[2], violations: []})
     const inputs = w.findAll('form input')
     await inputs[0]!.setValue('x')
@@ -206,7 +213,7 @@ describe('AccountsTab', () => {
     await selectRow(w, 1)
     vi.mocked(accountService.deleteAccount).mockResolvedValue({violations: []})
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: [data[0]!, data[2]!]})
-    void press('Delete')
+    void press('F8')
     await flushPromises()
     expect(useDialogs().confirm.value?.text).toBe('Delete the account?\n2 n2')
     useDialogs().answerConfirm(true)

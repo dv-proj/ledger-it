@@ -39,6 +39,18 @@ func seedOperations(ctx context.Context, e execer, lang i18n.Lang) error {
 	return nil
 }
 
+// seedContractLedgerOperations задает типы операций главной книги для операций договора по умолчанию: выплата вида
+// «Работа» разносится операцией contract_work_payout; открытие и закрытие проводок не создают (NULL). Вызывается при
+// создании БД после seedOperations: при открытии существующей БД связь не перезаписывается.
+func seedContractLedgerOperations(ctx context.Context, e execer) error {
+	if _, err := e.ExecContext(ctx, `UPDATE contract_kind_operation SET ledger_operation_id = ?
+		WHERE kind_id = ? AND operation_id = ?`, string(ledger.ContractWorkPayout), string(ledger.ContractKindWork),
+		string(ledger.ContractOpPayout)); err != nil {
+		return fmt.Errorf("seed contract ledger operations: %w", err)
+	}
+	return nil
+}
+
 // seedInventOperations добавляет недостающие типы складских операций с названиями на языке lang; существующие
 // строки не меняются, поэтому вызов идемпотентен. Порядок показа - ledger.InventOperationID.SortOrder, способ хранения знака - SignMode.
 func seedInventOperations(ctx context.Context, e execer, lang i18n.Lang) error {

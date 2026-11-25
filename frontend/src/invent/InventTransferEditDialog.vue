@@ -3,7 +3,7 @@ import {computed, ref, useId} from 'vue'
 import type {InventJournal} from '@/api/gen/invent'
 import {useBrowse} from '@/catalog/browse'
 import AmountInput from '@/components/AmountInput.vue'
-import DateTimeInput from '@/components/DateTimeInput.vue'
+import DateTimeField from '@/components/DateTimeField.vue'
 import FormField from '@/components/FormField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
@@ -71,12 +71,12 @@ async function onUnpost(): Promise<void> {
   }
 }
 
-// F9 - разнести (после сохранения), Shift+F9 - отменить разноску, Ctrl+Delete - удалить текущую строку; Ctrl+Enter обрабатывает BaseDialog
+// F9 - разнести (после сохранения), Shift+F9 - отменить разноску, Ctrl+F8 - удалить текущую строку; Ctrl+Enter обрабатывает BaseDialog
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'F9') {
     e.preventDefault()
     void (e.shiftKey ? onUnpost() : onSubmitAndPost())
-  } else if (e.key === 'Delete' && e.ctrlKey && !viewOnly.value && currentKey.value !== null) {
+  } else if (e.key === 'F8' && e.ctrlKey && !viewOnly.value && currentKey.value !== null) {
     e.preventDefault()
     form.removeLine(currentKey.value)
     currentKey.value = null
@@ -90,8 +90,8 @@ function onKeydown(e: KeyboardEvent): void {
     <form :id="formId" class="invent-form" novalidate @submit.prevent="onSubmit">
       <p v-if="viewOnly" class="notice" data-test="view-notice">{{ tr('invent.view_notice') }}</p>
       <FormField v-slot="f" :label="tr('invent.field.date_time')" :error="form.headerError('date_time')">
-        <DateTimeInput :date="form.date.value" :time="form.time.value" :id="f.id" :readonly="viewOnly" :invalid="f.invalid" :described-by="f.describedBy"
-                       :aria-label="tr('invent.field.date_time')" @update:date="form.setDate" @update:time="form.setTime"/>
+        <DateTimeField :model-value="form.dateTime.value" :id="f.id" :readonly="viewOnly" :invalid="f.invalid || !form.dateTimeValid.value" :described-by="f.describedBy"
+                       :title="form.dateTimeValid.value ? undefined : form.dateTimeHint.value" :aria-label="tr('invent.field.date_time')" @update:model-value="form.setDateTime"/>
       </FormField>
       <div class="pair">
       <FormField v-slot="f" :label="tr('invent.field.transfer_from_location')" :error="form.headerError('location_id')">

@@ -60,7 +60,7 @@ describe('CounterpartiesDialog', () => {
     vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties: []})
     const w = await mountDialog()
     expect(w.find('tr.empty').text()).toBe('No counterparties.')
-    expect(w.findAll('footer button').map((b) => b.text())).toEqual(['New (Insert)', 'Edit (F2)', 'Delete (Del)', 'Refresh (F5)', 'Close'])
+    expect(w.findAll('footer button').map((b) => b.text())).toEqual(['New (F2)', 'Edit (F7)', 'Delete (F8)', 'Refresh (F5)', 'Close'])
     expect(w.findAll('footer button')[1]!.attributes('disabled')).toBeDefined()
     w.unmount()
   })
@@ -81,16 +81,16 @@ describe('CounterpartiesDialog', () => {
     w.unmount()
   })
 
-  it('Insert opens a new counterparty under the parent of the selected one, F2 and Enter edit the selected one', async () => {
+  it('F2 opens a new counterparty under the parent of the selected one, F7 and Enter edit the selected one', async () => {
     const w = await mountDialog()
     await w.findAll('tbody tr')[1]!.trigger('click')
-    await root(w).trigger('keydown', {key: 'Insert'})
+    await root(w).trigger('keydown', {key: 'F2'})
     expect(document.body.textContent).toContain('New counterparty')
     expect((document.body.querySelector('.counterparty-form .picker-label') as HTMLElement).textContent).toBe('1')
     w.unmount()
 
     const w2 = await mountDialog()
-    await root(w2).trigger('keydown', {key: 'F2'})
+    await root(w2).trigger('keydown', {key: 'F7'})
     expect(document.body.textContent).toContain('Edit counterparty')
     w2.unmount()
 
@@ -104,7 +104,7 @@ describe('CounterpartiesDialog', () => {
     vi.mocked(counterpartyService.createCounterparty).mockResolvedValue({counterparty: cp('5', '1', 1, {full_code: '1:5'}), violations: []})
     const w = await mountDialog()
     await w.find('.table-wrap').trigger('keydown', {key: 'ArrowLeft'})
-    await root(w).trigger('keydown', {key: 'Insert'})
+    await root(w).trigger('keydown', {key: 'F2'})
     vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties: [...tree.slice(0, 3), cp('5', '1', 1, {full_code: '1:5'}), tree[3]!]})
     const editor = w.findComponent({name: 'CounterpartyEditDialog'})
     await editor.findAll('input')[1]!.setValue('5')
@@ -123,7 +123,7 @@ describe('CounterpartiesDialog', () => {
       vi.mocked(counterpartyService.deleteCounterparty).mockResolvedValue({violations: []})
       const w = await mountDialog()
       await w.findAll('tbody tr')[3]!.trigger('click')
-      await root(w).trigger('keydown', {key: 'Delete'})
+      await root(w).trigger('keydown', {key: 'F8'})
       await flushPromises()
       expect(useDialogs().confirm.value?.text).toContain('4 Name 4')
       expect(counterpartyService.deleteCounterparty).not.toHaveBeenCalled()
@@ -148,19 +148,19 @@ describe('CounterpartiesDialog', () => {
         violations: [{field: 'id', key: 'error.counterparty_has_operations', params: {}, message: 'raw'}],
       })
       const w = await mountDialog()
-      await root(w).trigger('keydown', {key: 'Delete'})
+      await root(w).trigger('keydown', {key: 'F8'})
       await answer(true)
       expect(useDialogs().message.value).toEqual({title: 'Cannot delete the counterparty', text: 'The counterparty is used in entry lines or inventory journals.'})
       w.unmount()
     })
 
-    it('ignores Delete while typing in an input', async () => {
+    it('deletes on F8 while typing in an input', async () => {
       const w = await mountDialog()
       const input = document.createElement('input')
       root(w).element.appendChild(input)
-      await root(w).find('input').trigger('keydown', {key: 'Delete'})
+      await root(w).find('input').trigger('keydown', {key: 'F8'})
       await flushPromises()
-      expect(useDialogs().confirm.value).toBeNull()
+      expect(useDialogs().confirm.value).not.toBeNull()
       w.unmount()
     })
   })

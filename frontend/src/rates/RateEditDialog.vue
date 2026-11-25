@@ -4,7 +4,7 @@ import type {Currency} from '@/api/gen/common'
 import type {ExchangeRate} from '@/api/gen/exchangerate'
 import AmountInput from '@/components/AmountInput.vue'
 import {useBrowse} from '@/catalog/browse'
-import DateTimeInput from '@/components/DateTimeInput.vue'
+import DateTimeField from '@/components/DateTimeField.vue'
 import FormField from '@/components/FormField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
@@ -18,7 +18,7 @@ const emit = defineEmits<{ close: []; saved: [rate: ExchangeRate] }>()
 
 const shell = useShell()
 const form = useRateForm(props.rate, () => props.currencies)
-const {date, time, fromCurrency, toCurrency, fromAmount, toAmount, fromDigits, toDigits, preview, busy, errors, generalError, tr} = form
+const {dateTime, fromCurrency, toCurrency, fromAmount, toAmount, fromDigits, toDigits, preview, busy, errors, generalError, tr} = form
 const formId = useId()
 const currencyOptions = computed(() => props.currencies.map((c) => ({value: c.id, label: c.id, detail: c.name})))
 
@@ -42,7 +42,8 @@ async function onSubmit() {
               submit-on-ctrl-enter @close="emit('close')" @submit="onSubmit">
     <form :id="formId" class="rate-form" novalidate @submit.prevent="onSubmit">
       <FormField v-slot="f" :label="tr('rates.field.date_time')" :error="errors.dateTime">
-        <DateTimeInput v-model:date="date" v-model:time="time" :id="f.id" :invalid="f.invalid" :described-by="f.describedBy" :aria-label="tr('rates.field.date_time')"/>
+        <DateTimeField v-model="dateTime" :id="f.id" :invalid="f.invalid || !form.dateTimeValid.value" :described-by="f.describedBy"
+                       :title="form.dateTimeValid.value ? undefined : form.dateTimeHint.value" :aria-label="tr('rates.field.date_time')"/>
       </FormField>
       <FormField v-slot="f" :label="tr('rates.field.from_currency')" :error="errors.fromCurrency">
         <PickerSelect :id="f.id" v-model="fromCurrency" state-key="currency" :options="currencyOptions" browsable :invalid="f.invalid" :described-by="f.describedBy" data-test="from-currency" @browse="browseFrom"/>

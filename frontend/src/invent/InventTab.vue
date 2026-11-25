@@ -82,9 +82,6 @@ watch(inventNewRequest, (req) => {
   if (!editor.value) openNew(req.operation)
 }, {immediate: true})
 
-// Ввод текста: клавиша Delete там стирает символы, а не удаляет журнал
-const isTextField = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
-
 // Горячие клавиши работают, пока вкладка показана и поверх нет диалогов
 const dialogOpen = (): boolean => !!editor.value || !!violationsView.value || dialogs.anyOpen()
 
@@ -100,14 +97,17 @@ async function duplicateSelected(): Promise<void> {
 
 function onWindowKeydown(e: KeyboardEvent): void {
   if (dialogOpen() || e.altKey || e.ctrlKey || e.metaKey) return
-  if (e.key === 'Delete') {
-    if (isTextField(e.target)) return
+  if (e.key === 'F8') {
     e.preventDefault()
     void removeSelected()
-  } else if (e.key === 'Insert') {
+  } else if (e.key === 'F6') {
+    e.preventDefault()
+    if (!canEdit.value) return
+    void duplicateSelected()
+  } else if (e.key === 'F2') {
     e.preventDefault()
     void newMenu.value?.show()
-  } else if (e.key === 'F2') {
+  } else if (e.key === 'F7') {
     e.preventDefault()
     openEdit()
   } else if (e.key === 'F9') {
@@ -191,15 +191,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>
 
     <div class="bar">
-      <DropdownPanel ref="newMenu" :label="`${t('invent.button.new')} (Insert)`" data-test="new" :title="t('invent.button.new_menu')">
+      <DropdownPanel ref="newMenu" :label="`${t('invent.button.new')} (F2)`" data-test="new" :title="t('invent.button.new_menu')">
         <template #default="{close}">
           <button v-for="c in newCommands" :key="c.id" type="button" role="menuitem" class="menu-item" :data-test="c.id" :disabled="!c.enabled.value"
                   @click="close(); void c.run()">{{ t(c.labelKey) }}</button>
         </template>
       </DropdownPanel>
-      <button type="button" class="btn" data-test="edit" :title="`${t('invent.button.edit')} (F2)`" :disabled="!canEdit" @click="openEdit">{{ t('invent.button.edit') }} (F2)</button>
-      <button type="button" class="btn" data-test="delete" :title="`${t('invent.button.delete')} (Del)`" :disabled="!canDelete" @click="removeSelected">{{ t('invent.button.delete') }} (Del)</button>
-      <button type="button" class="btn" data-test="duplicate" :title="t('doc.duplicate_hint')" :disabled="!canEdit" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
+      <button type="button" class="btn" data-test="edit" :title="`${t('invent.button.edit')} (F7)`" :disabled="!canEdit" @click="openEdit">{{ t('invent.button.edit') }} (F7)</button>
+      <button type="button" class="btn" data-test="delete" :title="`${t('invent.button.delete')} (F8)`" :disabled="!canDelete" @click="removeSelected">{{ t('invent.button.delete') }} (F8)</button>
+      <button type="button" class="btn" data-test="duplicate" :title="`${t('doc.duplicate_hint')} (F6)`" :disabled="!canEdit" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
       <button type="button" class="btn" data-test="post" :title="`${t('invent.button.post')} (F9)`" :disabled="!canPost" @click="list.post()">{{ t('invent.button.post') }} (F9)</button>
       <button type="button" class="btn" data-test="unpost" :title="`${t('invent.button.unpost')} (Shift+F9)`" :disabled="!canUnpost" @click="list.unpost()">{{ t('invent.button.unpost') }} (Shift+F9)</button>
       <GlEntriesButton data-test="entries" :batch-id="selected?.ledger_batch_id ?? ''" :posted="canUnpost"/>
@@ -281,7 +281,7 @@ th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidd
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .menu-item { padding: 3px 12px; color: inherit; font: inherit; text-align: left; background: transparent; border: none; white-space: nowrap; cursor: pointer; }
-.menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--hover); }
+.menu-item:hover:not(:disabled), .menu-item:focus { background: var(--hover); outline: none; }
 .code { display: inline-flex; align-items: center; }
 .toggle { display: inline-block; width: 16px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; }
 tbody tr { cursor: default; }

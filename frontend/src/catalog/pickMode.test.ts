@@ -120,10 +120,10 @@ describe.each(windows)('pick mode of the $name window', (spec) => {
     w.unmount()
   })
 
-  it('still creates and edits records as usual: Insert and F2 open the editor', async () => {
+  it('still creates and edits records as usual: F2 and F7 open the editor', async () => {
     const w = await mountWindow()
     await rows(w)[0]!.trigger('click')
-    await w.find('.overlay').trigger('keydown', {key: 'Insert'})
+    await w.find('.overlay').trigger('keydown', {key: 'F2'})
     expect(w.findComponent({name: spec.editor}).exists()).toBe(true)
     expect(w.emitted('pick')).toBeUndefined()
     w.unmount()

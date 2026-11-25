@@ -150,7 +150,7 @@ func TestMigration18OnExistingDatabase(t *testing.T) {
 	// Существующая операция "general" остается обычной, новый тип добавлен как автоматический, на языке БД.
 	if got := env.queryStr(`SELECT group_concat(id || '=' || label || '=' || is_auto || '=' || sort_order, ';')
 	  FROM (SELECT * FROM ledger_operation ORDER BY sort_order)`); got !=
-		"general=Общая=0=100;currency_exchange=Обмен валюты=1=200;invent_income=Поступление товаров=1=300;invent_transfer=Перемещение товаров=1=400;invent_correction=Корректировка остатков товаров=1=500;invent_writeoff=Списание товаров=1=600;purch=Закупка=1=700;sales=Продажа=1=800;contract=Выплата по договору=1=900" {
+		"general=Общая=0=100;currency_exchange=Обмен валюты=1=200;invent_income=Поступление товаров=1=300;invent_transfer=Перемещение товаров=1=400;invent_correction=Корректировка остатков товаров=1=500;invent_writeoff=Списание товаров=1=600;purch=Закупка=1=700;sales=Продажа=1=800;contract_work_payout=Выплата по трудовому договору=1=900" {
 		t.Errorf("operations = %q", got)
 	}
 	ops, err := env.svc.ListOperations(env.ctx)
@@ -191,7 +191,7 @@ func TestOpenSetsIsAutoOfExistingOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := env.queryStr(`SELECT group_concat(id || '=' || is_auto) FROM (SELECT * FROM ledger_operation ORDER BY sort_order)`); got !=
-		"general=0,currency_exchange=1,invent_income=1,invent_transfer=1,invent_correction=1,invent_writeoff=1,purch=1,sales=1,contract=1" {
+		"general=0,currency_exchange=1,invent_income=1,invent_transfer=1,invent_correction=1,invent_writeoff=1,purch=1,sales=1,contract_work_payout=1" {
 		t.Errorf("is_auto = %q", got)
 	}
 }
@@ -382,7 +382,7 @@ func TestExchangeSaveViolations(t *testing.T) {
 			[][2]string{{"from_amount", "error.exchange_amount_invalid"}, {"to_amount", "error.exchange_amount_invalid"}}},
 		{"unknown counterparty", mod(func(in *ledger.ExchangeInput) { in.CounterpartyID = 777 }),
 			[][2]string{{"counterparty_id", "error.exchange_counterparty_unknown"}}},
-		{"all at once", ledger.ExchangeInput{DateTime: 1, FromAccountID: chk, ToAccountID: chk, CounterpartyID: 5},
+		{"all at once", ledger.ExchangeInput{DateTime: 1, FromAccountID: chk, ToAccountID: chk, CounterpartyID: 777},
 			[][2]string{{"date_time", "error.exchange_date_invalid"}, {"to_account_id", "error.exchange_accounts_same"},
 				{"from_amount", "error.exchange_amount_invalid"}, {"to_amount", "error.exchange_amount_invalid"},
 				{"counterparty_id", "error.exchange_counterparty_unknown"}}},
@@ -1034,7 +1034,7 @@ func TestListOperationsIsAuto(t *testing.T) {
 		{ID: ledger.InventWriteoff, Label: "Inventory writeoff", IsAuto: true},
 		{ID: ledger.Purch, Label: "Purchase", IsAuto: true},
 		{ID: ledger.Sales, Label: "Sale", IsAuto: true},
-		{ID: ledger.ContractPayoutOperation, Label: "Contract payout", IsAuto: true}}
+		{ID: ledger.ContractWorkPayout, Label: "Employment contract payout", IsAuto: true}}
 	if !reflect.DeepEqual(ops, want) {
 		t.Errorf("operations = %+v, want %+v", ops, want)
 	}

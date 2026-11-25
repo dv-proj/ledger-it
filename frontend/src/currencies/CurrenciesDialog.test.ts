@@ -60,19 +60,19 @@ describe('CurrenciesDialog', () => {
 
   it('shows the hotkeys in the button labels', async () => {
     const w = await mountDialog()
-    expect(w.findAll('footer button').map((b) => b.text())).toEqual(['New (Insert)', 'Edit (F2)', 'Delete (Del)', 'Close'])
+    expect(w.findAll('footer button').map((b) => b.text())).toEqual(['New (F2)', 'Edit (F7)', 'Delete (F8)', 'Close'])
     w.unmount()
   })
 
-  it('Insert opens the editor for a new currency, F2 and double click edit the selected one', async () => {
+  it('F2 opens the editor for a new currency, F7 and double click edit the selected one', async () => {
     const w = await mountDialog()
-    await w.find('.currencies').trigger('keydown', {key: 'Insert'})
+    await w.find('.currencies').trigger('keydown', {key: 'F2'})
     expect(document.body.querySelectorAll('header').length).toBe(2)
     expect(document.body.textContent).toContain('New currency')
     w.unmount()
 
     const w2 = await mountDialog()
-    await w2.find('.currencies').trigger('keydown', {key: 'F2'})
+    await w2.find('.currencies').trigger('keydown', {key: 'F7'})
     expect(document.body.textContent).toContain('Edit currency')
     w2.unmount()
 
@@ -96,7 +96,7 @@ describe('CurrenciesDialog', () => {
   it('reloads the list and selects the saved currency by its new id', async () => {
     vi.mocked(currencyService.createCurrency).mockResolvedValue({currency: {id: 'AAA', symbol: '', name: 'A', denom: 100}, violations: []})
     const w = await mountDialog()
-    await w.find('.currencies').trigger('keydown', {key: 'Insert'})
+    await w.find('.currencies').trigger('keydown', {key: 'F2'})
     vi.mocked(currencyService.listCurrencyRows).mockResolvedValue({currencies: [row('AAA'), row('EUR'), row('JPY', false, 1), row('USD', true)]})
     await w.findComponent({name: 'CurrencyEditDialog'}).find('form').trigger('submit')
     await flushPromises()
@@ -117,7 +117,7 @@ describe('CurrenciesDialog', () => {
     it('Delete key asks for confirmation, deletes the selected currency, reloads and returns focus to the table', async () => {
       vi.mocked(currencyService.deleteCurrency).mockResolvedValue({violations: []})
       const w = await mountDialog()
-      await w.find('.currencies').trigger('keydown', {key: 'Delete'})
+      await w.find('.currencies').trigger('keydown', {key: 'F8'})
       await flushPromises()
       expect(useDialogs().confirm.value?.text).toContain('EUR Name EUR')
       expect(useDialogs().confirm.value?.text).toContain('trading account will be deleted')
@@ -152,20 +152,20 @@ describe('CurrenciesDialog', () => {
       w.unmount()
     })
 
-    it('ignores Delete while typing in an input', async () => {
+    it('handles F8 while typing in an input', async () => {
       const w = await mountDialog()
       const input = document.createElement('input')
       w.find('.currencies').element.appendChild(input)
-      await w.find('.currencies input').trigger('keydown', {key: 'Delete'})
+      await w.find('.currencies input').trigger('keydown', {key: 'F8'})
       await flushPromises()
-      expect(useDialogs().confirm.value).toBeNull()
+      expect(useDialogs().confirm.value).not.toBeNull()
       w.unmount()
     })
 
     it('ignores hotkeys while the editor is open or a message is shown', async () => {
       const w = await mountDialog()
-      await w.find('.currencies').trigger('keydown', {key: 'Insert'})
-      await w.find('.currencies').trigger('keydown', {key: 'Delete'})
+      await w.find('.currencies').trigger('keydown', {key: 'F2'})
+      await w.find('.currencies').trigger('keydown', {key: 'F8'})
       await flushPromises()
       expect(useDialogs().confirm.value).toBeNull()
       expect(document.body.querySelectorAll('header').length).toBe(2)
@@ -173,7 +173,7 @@ describe('CurrenciesDialog', () => {
 
       const w2 = await mountDialog()
       useDialogs().showMessage('t', 'x')
-      await w2.find('.currencies').trigger('keydown', {key: 'Delete'})
+      await w2.find('.currencies').trigger('keydown', {key: 'F8'})
       await flushPromises()
       expect(useDialogs().confirm.value).toBeNull()
       useDialogs().closeMessage()

@@ -1,0 +1,428 @@
+<script setup lang="ts">
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import type {Contract, ContractBatch} from '@/api/gen/contract'
+import BatchViolationsDialog from '@/batches/BatchViolationsDialog.vue'
+import GlEntriesButton from '@/batches/GlEntriesButton.vue'
+import {useBrowse} from '@/catalog/browse'
+import {useCommands} from '@/commands'
+import DropdownPanel from '@/components/DropdownPanel.vue'
+import NumberFilter from '@/components/NumberFilter.vue'
+import PickerSelect from '@/components/PickerSelect.vue'
+import {useDialogs} from '@/dialogs/store'
+import {useI18n} from '@/i18n'
+import {useSplit, VSPLIT_KEY, VSPLIT_MIN_PANE, VSPLIT_TABLE} from '@/items/useSplit'
+import {NUMBER_COLUMN} from '@/table/docColumns'
+import {useColumnWidths} from '@/table/useColumnWidths'
+import {useContractList} from './contractList'
+import ContractEditDialog from './ContractEditDialog.vue'
+import {useOperationsList} from './operationsList'
+import {PAYOUT_OPERATION} from './operationRows'
+import PayoutEditDialog from './PayoutEditDialog.vue'
+import StateOperationEditDialog from './StateOperationEditDialog.vue'
+import type {StateOperationId} from './stateOperationForm'
+import {contractNewRequest} from './newRequest'
+
+// Вкладка договоров: одна вкладка из двух частей с перетаскиваемым разделителем - сверху список договоров, снизу операции выбранного договора
+const {t} = useI18n()
+const dialogs = useDialogs()
+const list = useContractList()
+const {filter, rows, selectedId, selected, violationsView} = list
+// Операции следуют за выбранным договором; после проведения/отмены/удаления состояние договора в верхнем списке перечитывается
+const ops = useOperationsList(() => selected.value, () => void list.refresh())
+const {selectedId: opSelectedId, selectedPayout, violationsView: opViolationsView} = ops
+const cmd = useCommands()
+const browse = useBrowse()
+
+// Редактор договора открыт: null - закрыт, {contract: undefined} - новый договор; savedId - договор, сохраненный в редакторе
+const editor = ref<{ contract?: Contract; savedId?: string } | null>(null)
+// Редактор операции открыт: kind - выплата или открытие/закрытие; batch не задана - новая операция; savedId - операция, сохраненная в редакторе
+type OperationKind = typeof PAYOUT_OPERATION | StateOperationId
+const opEditor = ref<{ kind: OperationKind; batch?: ContractBatch; savedId?: string } | null>(null)
+
+const anyLabel = computed(() => t('contract.filter.any'))
+
+// Разделитель: высота верхней части запоминается между запусками
+const SPLITTER_PX = 8
+const splitEl = ref<HTMLElement | null>(null)
+const topPane = ref<HTMLElement | null>(null)
+const split = useSplit(splitEl, topPane, SPLITTER_PX, {axis: 'y', table: VSPLIT_TABLE, key: VSPLIT_KEY, min: VSPLIT_MIN_PANE})
+
+// Столбцы таблицы договоров: стабильные ключи для сохранения ширин
+const columns = [
+  NUMBER_COLUMN,
+  {key: 'kind', defaultWidth: 120, minWidth: 40},
+  {key: 'state', defaultWidth: 120, minWidth: 40},
+  {key: 'counterparty', defaultWidth: 220, minWidth: 40},
+  {key: 'currency', defaultWidth: 90, minWidth: 40},
+  {key: 'date_start', defaultWidth: 120, minWidth: 40},
+  {key: 'date_end', defaultWidth: 120, minWidth: 40},
+  {key: 'note', defaultWidth: 260, minWidth: 40},
+]
+const {colStyle, tableStyle, resizerProps} = useColumnWidths('contracts', columns)
+
+// Столбцы таблицы операций
+const opColumns = [
+  NUMBER_COLUMN,
+  {key: 'date_time', defaultWidth: 170, minWidth: 40},
+  {key: 'operation', defaultWidth: 130, minWidth: 40},
+  {key: 'status', defaultWidth: 120, minWidth: 40},
+  {key: 'net', defaultWidth: 150, minWidth: 40},
+  {key: 'note', defaultWidth: 260, minWidth: 40},
+]
+const opCols = useColumnWidths('contract_operations', opColumns)
+
+const tableEl = ref<HTMLElement | null>(null)
+const newOperationMenu = ref<InstanceType<typeof DropdownPanel> | null>(null)
+const opTableEl = ref<HTMLElement | null>(null)
+const focusTable = (): void => void nextTick(() => tableEl.value?.focus())
+const focusOpTable = (): void => void nextTick(() => opTableEl.value?.focus())
+
+// Допустимость переходов решает backend; кнопки лишь не предлагают заведомо неподходящее по состоянию
+const canEdit = computed(() => !!selected.value)
+const canOpen = computed(() => selected.value?.state?.id === 'draft')
+const canClose = computed(() => selected.value?.state?.id === 'open')
+
+// Операции: изменять, удалять, проводить и отменять проведение можно у любой; дублировать и смотреть проводки ГК - только у выплаты
+const opSelected = ops.selected
+const canOpEdit = computed(() => !!opSelected.value)
+const canOpDelete = computed(() => !!opSelected.value && !opSelected.value.posted)
+const canOpPost = canOpDelete
+const canOpUnpost = computed(() => !!opSelected.value?.posted)
+
+const openNew = (): void => {
+  editor.value = {}
+}
+const openEdit = (): void => {
+  const c = selected.value
+  if (c) editor.value = {contract: c}
+}
+const openNewOperation = (kind: OperationKind): void => {
+  if (selected.value) opEditor.value = {kind}
+}
+const openEditOperation = (): void => {
+  const b = opSelected.value
+  if (b) opEditor.value = {kind: (b.operation?.id ?? PAYOUT_OPERATION) as OperationKind, batch: b}
+}
+
+// Команда создания (из меню, панели или кнопки вкладки) прислала запрос: редактор открывается
+watch(contractNewRequest, (req) => {
+  if (!req) return
+  contractNewRequest.value = null
+  if (!editor.value) openNew()
+}, {immediate: true})
+
+
+// Горячие клавиши работают, пока вкладка показана и поверх нет диалогов
+const dialogOpen = (): boolean => !!editor.value || !!opEditor.value || !!violationsView.value || !!opViolationsView.value || dialogs.anyOpen()
+
+async function removeSelected(): Promise<void> {
+  await list.removeSelected()
+  focusTable()
+}
+async function removeOperation(): Promise<void> {
+  await ops.removeSelected()
+  focusOpTable()
+}
+async function duplicateOperation(): Promise<void> {
+  await ops.duplicateSelected()
+  focusOpTable()
+}
+
+// Быстрый путь: операция открытия/закрытия создается и проводится; список операций перечитывается, если она создана
+async function quickTransition(open: boolean): Promise<void> {
+  const created = await (open ? list.open() : list.close())
+  if (created) await ops.reload()
+}
+
+// Клавиши не зависят от того, где фокус. Договоры: F2 - создать, F7 - изменить, F8 - удалить, F5 - обновить.
+// Операции договора (с Ctrl): Ctrl+F2 - список «Новая операция», Ctrl+F7 - изменить, Ctrl+F8 - удалить, Ctrl+F6 - дублировать, Ctrl+F5 - обновить;
+// F9 - провести, Shift+F9 - отменить проведение (эти клавиши есть только у операций)
+function onWindowKeydown(e: KeyboardEvent): void {
+  if (dialogOpen() || e.altKey || e.metaKey) return
+  if (e.ctrlKey) {
+    if (e.key === 'F8') {
+      e.preventDefault()
+      void removeOperation()
+    } else if (e.key === 'F6') {
+      e.preventDefault()
+      if (!selectedPayout.value) return
+      void duplicateOperation()
+    } else if (e.key === 'F2') {
+      e.preventDefault()
+      // Выпадающий список видов новой операции (выплата, открыть, закрыть)
+      void newOperationMenu.value?.show()
+    } else if (e.key === 'F7') {
+      e.preventDefault()
+      openEditOperation()
+    } else if (e.key === 'F5') {
+      e.preventDefault()
+      void ops.refresh()
+    }
+    return
+  }
+  if (e.key === 'F8') {
+    e.preventDefault()
+    void removeSelected()
+  } else if (e.key === 'F2') {
+    e.preventDefault()
+    void cmd['contracts.new'].run()
+  } else if (e.key === 'F7') {
+    e.preventDefault()
+    openEdit()
+  } else if (e.key === 'F5') {
+    e.preventDefault()
+    void list.refresh()
+  } else if (e.key === 'F9') {
+    e.preventDefault()
+    void (e.shiftKey ? ops.unpost() : ops.post())
+  }
+}
+
+// Навигация и Enter работают, когда фокус на таблице (в полях фильтра Enter ничего не открывает)
+function onTableKeydown(e: KeyboardEvent): void {
+  if (e.altKey || e.ctrlKey || e.metaKey) return
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    openEdit()
+  } else if (list.onKey(e.key)) {
+    e.preventDefault()
+  }
+}
+function onOpTableKeydown(e: KeyboardEvent): void {
+  if (e.altKey || e.ctrlKey || e.metaKey) return
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    openEditOperation()
+  } else if (ops.onKey(e.key)) {
+    e.preventDefault()
+  }
+}
+
+function onEditorSaved(id: string): void {
+  if (editor.value) editor.value.savedId = id
+}
+function onOpEditorSaved(id: string): void {
+  if (opEditor.value) opEditor.value.savedId = id
+}
+
+// После закрытия редактора список перечитывается, выбирается последний сохраненный договор, фокус возвращается к таблице
+function closeEditor(): void {
+  const id = editor.value?.savedId ?? editor.value?.contract?.id
+  editor.value = null
+  void list.refresh(id)
+  focusTable()
+}
+
+// После закрытия редактора операции перечитываются она и договор (проведение могло изменить состояние), выбирается сохраненная операция
+function closeOpEditor(): void {
+  const saved = opEditor.value?.savedId
+  const id = saved ?? opEditor.value?.batch?.id
+  opEditor.value = null
+  void ops.refresh(id)
+  if (saved) void list.refresh()
+  focusOpTable()
+}
+
+const browseCounterparty = (): Promise<void> => browse('counterparties', list.loadReferences, (id) => (filter.counterparty = id))
+
+// Выбранная строка прокручивается в видимую область
+watch(selectedId, () =>
+  nextTick(() => {
+    const el = tableEl.value?.querySelector('tr.selected')
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({block: 'nearest'})
+  }),
+)
+watch(opSelectedId, () =>
+  nextTick(() => {
+    const el = opTableEl.value?.querySelector('tr.selected')
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({block: 'nearest'})
+  }),
+)
+
+// Справочники влияют на подписи: после закрытия их окон данные перечитываются
+for (const open of [dialogs.currenciesOpen, dialogs.counterpartiesOpen]) {
+  watch(open, (isOpen) => {
+    if (!isOpen) {
+      void list.refresh()
+      void list.loadReferences()
+    }
+  })
+}
+
+// Вкладка создается при каждой активации: данные загружаются заново
+onMounted(() => {
+  window.addEventListener('keydown', onWindowKeydown)
+  tableEl.value?.focus()
+  void list.init()
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
+</script>
+
+<template>
+  <div class="contracts">
+    <div ref="splitEl" class="split" :class="{dragging: split.dragging.value}">
+      <section ref="topPane" class="part top" :style="split.leftStyle.value">
+        <div class="filter">
+          <NumberFilter v-model="filter.number"/>
+          <label>
+            <span>{{ t('contract.filter.kind') }}</span>
+            <select v-model="filter.kind" data-test="kind-filter">
+              <option value="">{{ anyLabel }}</option>
+              <option v-for="k in list.kindChoices.value" :key="k.id" :value="k.id">{{ k.label }}</option>
+            </select>
+          </label>
+          <label>
+            <span>{{ t('contract.filter.state') }}</span>
+            <select v-model="filter.state" data-test="state-filter">
+              <option value="">{{ anyLabel }}</option>
+              <option v-for="s in list.stateChoices.value" :key="s.id" :value="s.id">{{ s.label }}</option>
+            </select>
+          </label>
+          <div class="field">
+            <span>{{ t('contract.filter.counterparty') }}</span>
+            <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="list.counterpartyChoices.value" :empty-label="anyLabel" browsable
+                          :aria-label="t('contract.filter.counterparty')" data-test="counterparty-filter" @browse="browseCounterparty"/>
+          </div>
+        </div>
+
+        <div class="bar">
+          <button type="button" class="btn" data-test="new" :disabled="!cmd['contracts.new'].enabled.value" :title="`${t('contract.button.new')} (F2)`" @click="cmd['contracts.new'].run()">{{ t('contract.button.new') }} (F2)</button>
+          <button type="button" class="btn" data-test="edit" :title="`${t('contract.button.edit')} (F7)`" :disabled="!canEdit" @click="openEdit">{{ t('contract.button.edit') }} (F7)</button>
+          <button type="button" class="btn" data-test="delete" :title="`${t('contract.button.delete')} (F8)`" :disabled="!canEdit" @click="removeSelected">{{ t('contract.button.delete') }} (F8)</button>
+          <button type="button" class="btn" data-test="open" :title="t('contract.button.open_hint')" :disabled="!canOpen" @click="quickTransition(true)">{{ t('contract.button.open') }}</button>
+          <button type="button" class="btn" data-test="close" :title="t('contract.button.close_hint')" :disabled="!canClose" @click="quickTransition(false)">{{ t('contract.button.close') }}</button>
+          <button type="button" class="btn" data-test="refresh" :disabled="list.loading.value" :title="`${t('contract.button.refresh')} (F5)`" @click="list.refresh()">{{ t('contract.button.refresh') }} (F5)</button>
+        </div>
+
+        <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">
+          <table :style="tableStyle">
+            <colgroup>
+              <col v-for="c in columns" :key="c.key" :style="colStyle(c.key)">
+            </colgroup>
+            <thead>
+            <tr>
+              <th class="resizable">{{ t('doc.number') }}<span class="col-resizer" v-bind="resizerProps('number')"/></th>
+              <th class="resizable">{{ t('contract.column.kind') }}<span class="col-resizer" v-bind="resizerProps('kind')"/></th>
+              <th class="resizable">{{ t('contract.column.state') }}<span class="col-resizer" v-bind="resizerProps('state')"/></th>
+              <th class="resizable">{{ t('contract.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
+              <th class="resizable">{{ t('contract.column.currency') }}<span class="col-resizer" v-bind="resizerProps('currency')"/></th>
+              <th class="resizable">{{ t('contract.column.date_start') }}<span class="col-resizer" v-bind="resizerProps('date_start')"/></th>
+              <th class="resizable">{{ t('contract.column.date_end') }}<span class="col-resizer" v-bind="resizerProps('date_end')"/></th>
+              <th class="resizable">{{ t('doc.note') }}<span class="col-resizer" v-bind="resizerProps('note')"/></th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr v-for="row in rows" :key="row.id" class="contract-row" :class="{selected: row.id === selectedId}" :aria-selected="row.id === selectedId"
+                @click="list.select(row.id)" @dblclick="list.select(row.id); openEdit()">
+              <td>{{ row.id }}</td>
+              <td>{{ row.kind }}</td>
+              <td>{{ row.state }}</td>
+              <td>{{ row.counterparty }}</td>
+              <td>{{ row.currency }}</td>
+              <td>{{ row.dateStart }}</td>
+              <td>{{ row.dateEnd }}</td>
+              <td>{{ row.note }}</td>
+            </tr>
+            <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
+              <td :colspan="columns.length">{{ t('contract.empty') }}</td>
+            </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="splitter" data-test="splitter" role="separator" aria-orientation="horizontal" tabindex="0" :aria-label="t('contract.splitter')"
+           :aria-valuenow="split.left.value ?? undefined" @pointerdown="split.onPointerdown" @keydown="split.onKeydown"/>
+
+      <section class="part bottom" data-test="operations">
+        <p v-if="!selected" class="hint" data-test="operations-hint">{{ t('contract.operations.hint') }}</p>
+        <template v-else>
+          <div class="filter">
+            <span class="caption" data-test="operations-title">{{ t('contract.operations.title', {id: selected.id}) }}</span>
+          </div>
+          <div class="bar">
+            <DropdownPanel ref="newOperationMenu" data-test="op-new" :label="t('contract.operation.button.new')" :title="`${t('contract.operation.button.new')} (Ctrl+F2)`">
+              <template #default="{close}">
+                <button type="button" role="menuitem" class="menu-item" data-test="op-new-payout" @click="close(false); openNewOperation('payout')">{{ t('contract_operation.payout') }}</button>
+                <button type="button" role="menuitem" class="menu-item" data-test="op-new-open" @click="close(false); openNewOperation('open')">{{ t('contract_operation.open') }}</button>
+                <button type="button" role="menuitem" class="menu-item" data-test="op-new-close" @click="close(false); openNewOperation('close')">{{ t('contract_operation.close') }}</button>
+              </template>
+            </DropdownPanel>
+            <button type="button" class="btn" data-test="op-edit" :title="`${t('contract.button.edit')} (Ctrl+F7)`" :disabled="!canOpEdit" @click="openEditOperation">{{ t('contract.button.edit') }} (Ctrl+F7)</button>
+            <button type="button" class="btn" data-test="op-delete" :title="`${t('contract.button.delete')} (Ctrl+F8)`" :disabled="!canOpDelete" @click="removeOperation">{{ t('contract.button.delete') }} (Ctrl+F8)</button>
+            <button type="button" class="btn" data-test="op-post" :title="`${t('contract.button.post')} (F9)`" :disabled="!canOpPost" @click="ops.post()">{{ t('contract.button.post') }} (F9)</button>
+            <button type="button" class="btn" data-test="op-unpost" :title="`${t('contract.button.unpost')} (Shift+F9)`" :disabled="!canOpUnpost" @click="ops.unpost()">{{ t('contract.button.unpost') }} (Shift+F9)</button>
+            <button type="button" class="btn" data-test="op-duplicate" :title="`${t('doc.duplicate_hint')} (Ctrl+F6)`" :disabled="!selectedPayout" @click="duplicateOperation">{{ t('doc.duplicate') }}</button>
+            <GlEntriesButton data-test="op-entries" :batch-id="selectedPayout?.ledger_batch_id ?? ''" :posted="!!selectedPayout?.posted"/>
+            <button type="button" class="btn" data-test="op-refresh" :disabled="ops.loading.value" :title="`${t('contract.button.refresh')} (Ctrl+F5)`" @click="ops.refresh()">{{ t('contract.button.refresh') }} (Ctrl+F5)</button>
+          </div>
+
+          <div ref="opTableEl" class="table-wrap" tabindex="0" @keydown="onOpTableKeydown">
+            <table :style="opCols.tableStyle.value">
+              <colgroup>
+                <col v-for="c in opColumns" :key="c.key" :style="opCols.colStyle(c.key)">
+              </colgroup>
+              <thead>
+              <tr>
+                <th class="resizable">{{ t('doc.number') }}<span class="col-resizer" v-bind="opCols.resizerProps('number')"/></th>
+                <th class="resizable">{{ t('contract.operations.column.date_time') }}<span class="col-resizer" v-bind="opCols.resizerProps('date_time')"/></th>
+                <th class="resizable">{{ t('contract.operations.column.operation') }}<span class="col-resizer" v-bind="opCols.resizerProps('operation')"/></th>
+                <th class="resizable">{{ t('contract.operations.column.status') }}<span class="col-resizer" v-bind="opCols.resizerProps('status')"/></th>
+                <th class="resizable num">{{ t('contract.operations.column.net') }}<span class="col-resizer" v-bind="opCols.resizerProps('net')"/></th>
+                <th class="resizable">{{ t('doc.note') }}<span class="col-resizer" v-bind="opCols.resizerProps('note')"/></th>
+              </tr>
+              </thead>
+              <tbody>
+              <tr v-for="row in ops.rows.value" :key="row.id" class="operation-row" :class="{selected: row.id === opSelectedId}" :aria-selected="row.id === opSelectedId"
+                  @click="ops.select(row.id)" @dblclick="ops.select(row.id); openEditOperation()">
+                <td>{{ row.id }}</td>
+                <td>{{ row.dateTime }}</td>
+                <td>{{ row.operation }}</td>
+                <td>{{ t(row.posted ? 'contract.status.posted' : 'contract.status.not_posted') }}</td>
+                <td class="num">{{ row.net }}</td>
+                <td>{{ row.note }}</td>
+              </tr>
+              <tr v-if="ops.rows.value.length === 0 && ops.loaded.value" class="empty">
+                <td :colspan="opColumns.length">{{ t('contract.operations.empty') }}</td>
+              </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+      </section>
+    </div>
+
+    <ContractEditDialog v-if="editor" :contract="editor.contract" @close="closeEditor" @saved="onEditorSaved"/>
+    <PayoutEditDialog v-if="opEditor && selected && opEditor.kind === 'payout'" :contract="selected" :batch="opEditor.batch" @close="closeOpEditor" @saved="onOpEditorSaved"/>
+    <StateOperationEditDialog v-else-if="opEditor && selected" :contract="selected" :operation="opEditor.kind as StateOperationId" :batch="opEditor.batch" @close="closeOpEditor" @saved="onOpEditorSaved"/>
+    <BatchViolationsDialog v-if="violationsView" :title="violationsView.title" :lines="violationsView.lines" @close="list.closeViolations()"/>
+    <BatchViolationsDialog v-if="opViolationsView" :title="opViolationsView.title" :lines="opViolationsView.lines" @close="ops.closeViolations()"/>
+  </div>
+</template>
+
+<style scoped>
+.contracts { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px; }
+.split { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.split.dragging { user-select: none; cursor: row-resize; }
+.part { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; }
+.top { flex: 0 0 50%; }
+.bottom { flex: 1 1 0; min-height: 160px; }
+.splitter { flex: none; height: 8px; cursor: row-resize; touch-action: none; background: linear-gradient(var(--border), var(--border)) center / 100% 1px no-repeat; }
+.splitter:hover, .splitter:focus-visible, .dragging .splitter { background-color: var(--hover); }
+.caption { align-self: center; font-weight: 600; }
+.hint { margin: 0; padding: 8px 0; color: var(--text-disabled); }
+.filter { display: flex; flex-wrap: wrap; gap: 12px; }
+.filter > label, .filter > .field { display: flex; flex-direction: column; gap: 2px; }
+.filter > .field { min-width: 200px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.table-wrap { flex: 1; min-height: 0; }
+.menu-item { padding: 3px 12px; color: inherit; font: inherit; text-align: left; background: transparent; border: none; white-space: nowrap; cursor: pointer; }
+.menu-item:hover:not(:disabled), .menu-item:focus { background: var(--hover); outline: none; }
+table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
+th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
+th { position: sticky; top: 0; background: var(--chrome-bg); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr { cursor: default; }
+tbody tr.selected { background: var(--hover); }
+tbody tr.empty td { color: var(--text-disabled); text-align: center; }
+</style>

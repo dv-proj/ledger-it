@@ -3,7 +3,6 @@ import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import type {Item} from '@/api/gen/item'
 import type {ItemGroup} from '@/api/gen/itemgroup'
 import {defaultParentId} from '@/accounts/accountForm'
-import {isTextField} from '@/catalog/keys'
 import {usePick} from '@/catalog/usePick'
 import CatalogFrame from '@/catalog/CatalogFrame.vue'
 import {useDialogs} from '@/dialogs/store'
@@ -59,7 +58,7 @@ const split = useSplit(windowEl, groupsPane, SPLITTER_PX)
 
 const groupsEl = ref<HTMLElement | null>(null)
 const itemsEl = ref<HTMLElement | null>(null)
-// Панель, в которой последний раз был фокус: хоткеи Insert/F2/Delete действуют на ее записи
+// Панель, в которой последний раз был фокус: хоткеи F2/F7/F8 действуют на ее записи
 const activePane = ref<'groups' | 'items'>('groups')
 const focusGroups = (): void => void nextTick(() => groupsEl.value?.focus())
 const focusItems = (): void => void nextTick(() => itemsEl.value?.focus())
@@ -138,19 +137,18 @@ async function onItemSaved(id: string): Promise<void> {
   await items.reload(id)
 }
 
-// Горячие клавиши окна: Insert - создать, F2 - изменить, Delete - удалить запись активной панели, F5 - обновить; Esc обрабатывает BaseDialog
+// Горячие клавиши окна: F2 - создать, F7 - изменить, F8 - удалить запись активной панели, F5 - обновить; Esc обрабатывает BaseDialog
 function onKeydown(e: KeyboardEvent): void {
   if (groupEditor.value || itemEditor.value || dialogs.confirm.value || dialogs.message.value) return
   const onGroups = activePane.value === 'groups'
-  if (e.key === 'Delete') {
-    if (isTextField(e.target)) return
+  if (e.key === 'F8') {
     e.preventDefault()
     void (onGroups ? removeGroup() : removeItem())
-  } else if (e.key === 'Insert') {
+  } else if (e.key === 'F2') {
     e.preventDefault()
     if (onGroups) openNewGroup()
     else openNewItem()
-  } else if (e.key === 'F2') {
+  } else if (e.key === 'F7') {
     e.preventDefault()
     if (onGroups) openEditGroup()
     else openEditItem()
@@ -189,9 +187,9 @@ function onItemsKeydown(e: KeyboardEvent): void {
     <div ref="windowEl" class="items-window" :class="{dragging: split.dragging.value}">
       <section ref="groupsPane" class="pane groups" :style="split.leftStyle.value" @focusin="activePane = 'groups'">
         <div class="bar">
-          <button type="button" class="btn" data-test="group-new" :title="`${t('item_groups.button.new')} (Insert)`" @click="openNewGroup">{{ t('item_groups.button.new') }}</button>
-          <button type="button" class="btn" data-test="group-edit" :title="`${t('item_groups.button.edit')} (F2)`" :disabled="!hasGroup" @click="openEditGroup">{{ t('item_groups.button.edit') }}</button>
-          <button type="button" class="btn" data-test="group-delete" :title="`${t('item_groups.button.delete')} (Del)`" :disabled="!hasGroup" @click="removeGroup">{{ t('item_groups.button.delete') }}</button>
+          <button type="button" class="btn" data-test="group-new" :title="`${t('item_groups.button.new')} (F2)`" @click="openNewGroup">{{ t('item_groups.button.new') }}</button>
+          <button type="button" class="btn" data-test="group-edit" :title="`${t('item_groups.button.edit')} (F7)`" :disabled="!hasGroup" @click="openEditGroup">{{ t('item_groups.button.edit') }}</button>
+          <button type="button" class="btn" data-test="group-delete" :title="`${t('item_groups.button.delete')} (F8)`" :disabled="!hasGroup" @click="removeGroup">{{ t('item_groups.button.delete') }}</button>
         </div>
         <div ref="groupsEl" class="table-wrap groups-table" tabindex="0" @keydown="onGroupsKeydown">
           <table :style="groupTableStyle">
@@ -231,9 +229,9 @@ function onItemsKeydown(e: KeyboardEvent): void {
 
       <section class="pane list" @focusin="activePane = 'items'">
         <div class="bar">
-          <button type="button" class="btn" data-test="item-new" :title="`${t('items.button.new')} (Insert)`" :disabled="!hasGroup" @click="openNewItem">{{ t('items.button.new') }}</button>
-          <button type="button" class="btn" data-test="item-edit" :title="`${t('items.button.edit')} (F2)`" :disabled="!item" @click="openEditItem">{{ t('items.button.edit') }}</button>
-          <button type="button" class="btn" data-test="item-delete" :title="`${t('items.button.delete')} (Del)`" :disabled="!item" @click="removeItem">{{ t('items.button.delete') }}</button>
+          <button type="button" class="btn" data-test="item-new" :title="`${t('items.button.new')} (F2)`" :disabled="!hasGroup" @click="openNewItem">{{ t('items.button.new') }}</button>
+          <button type="button" class="btn" data-test="item-edit" :title="`${t('items.button.edit')} (F7)`" :disabled="!item" @click="openEditItem">{{ t('items.button.edit') }}</button>
+          <button type="button" class="btn" data-test="item-delete" :title="`${t('items.button.delete')} (F8)`" :disabled="!item" @click="removeItem">{{ t('items.button.delete') }}</button>
           <label class="check">
             <input v-model="items.includeSubgroups.value" type="checkbox" data-test="include-subgroups">
             <span>{{ t('items.filter.include_subgroups') }}</span>

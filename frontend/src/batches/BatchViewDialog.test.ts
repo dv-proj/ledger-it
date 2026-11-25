@@ -74,7 +74,7 @@ describe('BatchViewDialog', () => {
     const onKey = () => reached++
     window.addEventListener('keydown', onKey)
     await w.find('footer .btn').trigger('click')
-    await w.find('[role=dialog]').trigger('keydown', {key: 'F2'})
+    await w.find('[role=dialog]').trigger('keydown', {key: 'F7'})
     await w.find('[role=dialog]').trigger('keydown', {key: 'Escape'})
     window.removeEventListener('keydown', onKey)
     expect(reached).toBe(0)
