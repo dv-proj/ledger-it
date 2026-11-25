@@ -1,0 +1,32 @@
+import {describe, expect, it} from 'vitest'
+import {purchRows, purchTreeRows} from './rows'
+import {purch, purchLine, uzs} from './testData'
+
+const fmt = {decimalSeparator: ',', codeSeparator: ':', dateTime: (s: string) => `dt:${s}`}
+
+describe('purchRows', () => {
+  it('formats the header: supplier, warehouse code, settlement account, amount with the currency', () => {
+    expect(purchRows([purch('1'), purch('2', {counterparty: undefined, location: undefined, account: undefined, currency: undefined, amount_sum: '0'})], fmt)).toEqual([
+      {id: '1', dateTime: 'dt:20261105103000', counterparty: 'A Alpha', location: 'W1', account: '20 Bank', amount: '10,50 $', posted: false},
+      {id: '2', dateTime: 'dt:20261105103000', counterparty: '', location: '', account: '', amount: '0', posted: false},
+    ])
+  })
+})
+
+describe('purchTreeRows', () => {
+  const tables = [purch('1', {lines: [purchLine('1'), purchLine('2', {account: {id: '3', full_code: '10~02', name: 'Som'}, currency: uzs, amount: '130000'})]}), purch('2', {lines: []})]
+
+  it('puts the lines under their purchase and marks only purchases with lines expandable', () => {
+    const rows = purchTreeRows(tables, new Set(), fmt)
+    expect(rows.map((r) => r.key)).toEqual(['p1', 'l1-1', 'l1-2', 'p2'])
+    expect(rows.filter((r) => r.kind === 'purch').map((r) => r.kind === 'purch' && r.expandable)).toEqual([true, false])
+    expect(rows[1]).toMatchObject({kind: 'line', id: '1', item: 'Milk', qty: '2,500 l', account: '10:01 Cash', amount: '10,50 $'})
+    expect(rows[2]).toMatchObject({account: '10:02 Som', amount: '130000 UZS'})
+  })
+
+  it('hides the lines of a collapsed purchase', () => {
+    const rows = purchTreeRows(tables, new Set(['1']), fmt)
+    expect(rows.map((r) => r.key)).toEqual(['p1', 'p2'])
+    expect(rows[0]).toMatchObject({collapsed: true})
+  })
+})

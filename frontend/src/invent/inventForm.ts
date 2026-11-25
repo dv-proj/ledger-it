@@ -10,6 +10,7 @@ import {accountOptions} from '@/batches/accounts'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {counterpartyCode, counterpartyOptions} from '@/counterparties/options'
 import {useDialogs} from '@/dialogs/store'
+import {minorText, refId} from '@/docform/fields'
 import {parseDateTime, parseStamp, toStamp} from '@/format/datetime'
 import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
 import {type MessageParams, translate, useI18n} from '@/i18n'
@@ -83,10 +84,6 @@ export function mapInventViolations(violations: readonly Violation[], operation:
 
 const LINE_FIELD = /^lines\[(\d+)]\.(item_id|qty|amount|account_id)$/
 
-// Показываемое значение из поля API: пустое/нулевое -> ''
-const refId = (r: {id: string} | undefined): string => (r && r.id !== '0' ? r.id : '')
-const minorText = (raw: string, denom: number | undefined, separator: string): string =>
-  denom !== undefined && /[1-9]/.test(raw) ? formatScaled(raw, denom, separator) : ''
 
 // Состояние и отправка формы складского журнала (создание, если journal не задан, иначе изменение); без привязки к компоненту.
 // operation - тип создаваемого журнала (у существующего берется из него): общая часть для поступления и списания

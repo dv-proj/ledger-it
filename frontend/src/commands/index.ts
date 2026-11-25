@@ -4,6 +4,7 @@ import type {IconName} from '@/components/icons'
 import {useDialogs} from '@/dialogs/store'
 import {openExchangesTab} from '@/exchanges/openTab'
 import {openInventTab, openNewInvent} from '@/invent/openTab'
+import {openNewPurch, openPurchTab} from '@/purch/openTab'
 import {openItemStocksTab} from '@/reports/openTab'
 import type {MessageKey} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -31,6 +32,8 @@ export type CommandId =
   | 'invent.new.transfer'
   | 'invent.new.correction'
   | 'invent.new.writeoff'
+  | 'purch.open'
+  | 'purch.new'
   | 'app.exit'
   | 'app.about'
 
@@ -70,6 +73,8 @@ const commands: Record<CommandId, Command> = {
   'invent.new.transfer': {id: 'invent.new.transfer', labelKey: 'invent.command.new_transfer', enabled: shell.hasDatabase, run: () => openNewInvent('transfer')},
   'invent.new.correction': {id: 'invent.new.correction', labelKey: 'invent.command.new_correction', enabled: shell.hasDatabase, run: () => openNewInvent('correction')},
   'invent.new.writeoff': {id: 'invent.new.writeoff', labelKey: 'invent.command.new_writeoff', enabled: shell.hasDatabase, run: () => openNewInvent('writeoff')},
+  'purch.open': {id: 'purch.open', labelKey: 'menu.operations.purch', enabled: shell.hasDatabase, run: openPurchTab},
+  'purch.new': {id: 'purch.new', labelKey: 'purch.command.new', enabled: shell.hasDatabase, run: openNewPurch},
   'app.exit': {id: 'app.exit', labelKey: 'menu.file.exit', enabled: always, run: shell.exit},
   'app.about': {id: 'app.about', labelKey: 'menu.about', enabled: always, run: dialogs.openAbout},
 }

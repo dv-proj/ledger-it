@@ -19,7 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const form = useItemGroupForm(props, () => props.items)
-const {parent, code, name, defaultAccount, accountChoices, accountHint, fullCode, parentOptions, busy, errors, generalError, tr} = form
+const {parent, code, name, defaultAccount, expenseFlag, expenseAccount, expenseFlagHint, expenseAccountHint, accountChoices, accountHint, fullCode, parentOptions, busy, errors, generalError, tr} = form
 const formId = useId()
 
 // Кнопка "...": окно справочника в режиме выбора; после него список перечитывается, выбранная группа подставляется в поле
@@ -27,6 +27,7 @@ const browse = useBrowse()
 const browseParent = (): Promise<void> => browse('itemGroups', async () => void (await props.reloadGroups?.()), (id) => (parent.value = id))
 
 const browseAccount = (): Promise<void> => browse('accounts', form.reloadAccounts, (id) => (defaultAccount.value = id))
+const browseExpenseAccount = (): Promise<void> => browse('accounts', form.reloadAccounts, (id) => (expenseAccount.value = id))
 
 const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
 
@@ -63,6 +64,16 @@ async function onSubmit() {
       </FormField>
       <FormField v-slot="f" :label="tr('item_groups.field.default_account')" :error="errors.defaultAccount" :hint="accountHint">
         <PickerSelect :id="f.id" v-model="defaultAccount" :options="accountChoices" :empty-label="tr('item_groups.default_account.none')" :invalid="f.invalid" :described-by="f.describedBy" browsable data-test="default-account" @browse="browseAccount"/>
+      </FormField>
+      <FormField v-slot="f" :label="tr('item_groups.field.expense_on_purchase')" :error="errors.expenseOnPurchase" :hint="expenseFlagHint">
+        <select :id="f.id" v-model="expenseFlag" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy" data-test="expense-on-purchase">
+          <option value="inherit">{{ tr('item_groups.expense_on_purchase.inherit') }}</option>
+          <option value="yes">{{ tr('item_groups.expense_on_purchase.yes') }}</option>
+          <option value="no">{{ tr('item_groups.expense_on_purchase.no') }}</option>
+        </select>
+      </FormField>
+      <FormField v-slot="f" :label="tr('item_groups.field.expense_account')" :error="errors.expenseAccount" :hint="expenseAccountHint">
+        <PickerSelect :id="f.id" v-model="expenseAccount" :options="accountChoices" :empty-label="tr('item_groups.expense_account.none')" :invalid="f.invalid" :described-by="f.describedBy" browsable data-test="expense-account" @browse="browseExpenseAccount"/>
       </FormField>
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
     </form>
