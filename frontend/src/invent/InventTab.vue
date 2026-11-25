@@ -2,13 +2,17 @@
 import {type Component, computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {PostedFilter} from '@/api/gen/batch'
 import type {InventJournal} from '@/api/gen/invent'
+import GlEntriesButton from '@/batches/GlEntriesButton.vue'
 import BatchViolationsDialog from '@/batches/BatchViolationsDialog.vue'
 import {useCommands} from '@/commands'
-import DateInput from '@/components/DateInput.vue'
+import DateTimeField from '@/components/DateTimeField.vue'
 import DropdownPanel from '@/components/DropdownPanel.vue'
+import NumberFilter from '@/components/NumberFilter.vue'
+import OperationFilter from '@/components/OperationFilter.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
+import {NUMBER_COLUMN} from '@/table/docColumns'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import InventCorrectionEditDialog from './InventCorrectionEditDialog.vue'
 import InventEditDialog from './InventEditDialog.vue'
@@ -37,16 +41,11 @@ const editor = ref<{ operation: string; journal?: InventJournal; savedId?: strin
 const EDITORS: Record<string, Component> = {[WRITEOFF]: InventWriteoffEditDialog, [TRANSFER]: InventTransferEditDialog, [CORRECTION]: InventCorrectionEditDialog}
 const editorComponent = computed(() => EDITORS[editor.value?.operation ?? ''] ?? InventEditDialog)
 
-// Подпись фильтра по типу документа: выбранные типы через запятую; пусто - любой
-const operationText = computed(() => {
-  const ids = filter.operationIds
-  if (ids.length === 0) return t('invent.filter.operation_any')
-  return list.operations.value.filter((o) => ids.includes(o.id)).map((o) => o.label).join(', ') || ids.join(', ')
-})
-const dateHint = computed(() => t('rates.filter.date_invalid', {format: shell.dateFormat.value}))
+const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
+  NUMBER_COLUMN,
   {key: 'date_time', defaultWidth: 180, minWidth: 40},
   {key: 'operation', defaultWidth: 160, minWidth: 40},
   {key: 'counterparty', defaultWidth: 200, minWidth: 40},
@@ -54,6 +53,7 @@ const columns = [
   {key: 'account', defaultWidth: 240, minWidth: 40},
   {key: 'amount', defaultWidth: 160, minWidth: 40},
   {key: 'status', defaultWidth: 130, minWidth: 40},
+  {key: 'note', defaultWidth: 240, minWidth: 40},
 ]
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('invent', columns)
 
@@ -90,6 +90,11 @@ const dialogOpen = (): boolean => !!editor.value || !!violationsView.value || di
 
 async function removeSelected(): Promise<void> {
   await list.removeSelected()
+  focusTable()
+}
+
+async function duplicateSelected(): Promise<void> {
+  await list.duplicateSelected()
   focusTable()
 }
 
@@ -164,22 +169,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 <template>
   <div class="invent">
     <div class="filter">
+      <NumberFilter v-model="filter.number"/>
       <label>
         <span>{{ t('batches.filter.date_from') }}</span>
-        <DateInput v-model="filter.dateFrom" clearable :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
+        <DateTimeField v-model="filter.dateFrom" :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
       </label>
       <label>
         <span>{{ t('batches.filter.date_to') }}</span>
-        <DateInput v-model="filter.dateTo" clearable :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
+        <DateTimeField v-model="filter.dateTo" :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
       </label>
-      <div class="field">
-        <span>{{ t('invent.filter.operation') }}</span>
-        <DropdownPanel :label="operationText" data-test="operation-filter" class="operation-filter">
-          <label v-for="o in list.operations.value" :key="o.id" class="check" role="menuitemcheckbox">
-            <input v-model="filter.operationIds" type="checkbox" :value="o.id" :data-test="`operation-${o.id}`">{{ o.label }}
-          </label>
-        </DropdownPanel>
-      </div>
+      <OperationFilter v-model="filter.operationIds" :operations="list.operations.value" data-test="operation-filter"/>
       <label>
         <span>{{ t('batches.filter.posted') }}</span>
         <select v-model.number="filter.posted" data-test="posted-filter">
@@ -200,8 +199,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       </DropdownPanel>
       <button type="button" class="btn" data-test="edit" :title="`${t('invent.button.edit')} (F2)`" :disabled="!canEdit" @click="openEdit">{{ t('invent.button.edit') }} (F2)</button>
       <button type="button" class="btn" data-test="delete" :title="`${t('invent.button.delete')} (Del)`" :disabled="!canDelete" @click="removeSelected">{{ t('invent.button.delete') }} (Del)</button>
+      <button type="button" class="btn" data-test="duplicate" :title="t('doc.duplicate_hint')" :disabled="!canEdit" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
       <button type="button" class="btn" data-test="post" :title="`${t('invent.button.post')} (F9)`" :disabled="!canPost" @click="list.post()">{{ t('invent.button.post') }} (F9)</button>
       <button type="button" class="btn" data-test="unpost" :title="`${t('invent.button.unpost')} (Shift+F9)`" :disabled="!canUnpost" @click="list.unpost()">{{ t('invent.button.unpost') }} (Shift+F9)</button>
+      <GlEntriesButton data-test="entries" :batch-id="selected?.ledger_batch_id ?? ''" :posted="canUnpost"/>
       <button type="button" class="btn" data-test="refresh" :disabled="list.loading.value" :title="`${t('invent.button.refresh')} (F5)`" @click="list.refresh()">{{ t('invent.button.refresh') }} (F5)</button>
     </div>
 
@@ -212,6 +213,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         </colgroup>
         <thead>
         <tr>
+          <th class="resizable">{{ t('doc.number') }}<span class="col-resizer" v-bind="resizerProps('number')"/></th>
           <th class="resizable">{{ t('invent.column.date_time') }}<span class="col-resizer" v-bind="resizerProps('date_time')"/></th>
           <th class="resizable">{{ t('invent.column.operation') }}<span class="col-resizer" v-bind="resizerProps('operation')"/></th>
           <th class="resizable">{{ t('invent.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
@@ -219,12 +221,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <th class="resizable">{{ t('invent.column.account') }}<span class="col-resizer" v-bind="resizerProps('account')"/></th>
           <th class="resizable num">{{ t('invent.column.amount') }}<span class="col-resizer" v-bind="resizerProps('amount')"/></th>
           <th class="resizable">{{ t('invent.column.status') }}<span class="col-resizer" v-bind="resizerProps('status')"/></th>
+          <th class="resizable">{{ t('doc.note') }}<span class="col-resizer" v-bind="resizerProps('note')"/></th>
         </tr>
         </thead>
         <tbody>
         <template v-for="row in treeRows" :key="row.key">
           <tr v-if="row.kind === 'journal'" class="journal" :class="{selected: row.id === selectedId}" :aria-selected="row.id === selectedId"
               @click="list.select(row.id)" @dblclick="list.select(row.id); openEdit()">
+            <td>{{ row.id }}</td>
             <td>
               <span class="code">
                 <button v-if="row.expandable" type="button" class="toggle" tabindex="-1" data-test="toggle" :aria-expanded="!row.collapsed"
@@ -239,14 +243,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             <td>{{ row.account }}</td>
             <td class="num">{{ row.amount }}</td>
             <td>{{ row.posted ? t('invent.status.posted') : t('invent.status.not_posted') }}</td>
+            <td>{{ row.note }}</td>
           </tr>
           <tr v-else class="line" @click="list.select(row.id)" @dblclick="list.select(row.id); openEdit()">
+            <td/>
             <td><span :style="{paddingLeft: `${INDENT_PX}px`}">{{ row.item }}</span></td>
             <td class="num">{{ row.qty }}</td>
             <td/>
             <td/>
             <td>{{ row.account }}</td>
             <td class="num">{{ row.amount }}</td>
+            <td/>
             <td/>
           </tr>
         </template>
@@ -273,8 +280,6 @@ table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
 th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
-.operation-filter { min-width: 160px; }
-.check { display: flex; align-items: center; gap: 6px; padding: 2px 10px; white-space: nowrap; }
 .menu-item { padding: 3px 12px; color: inherit; font: inherit; text-align: left; background: transparent; border: none; white-space: nowrap; cursor: pointer; }
 .menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--hover); }
 .code { display: inline-flex; align-items: center; }

@@ -151,6 +151,16 @@ func (a *App) SaveOpenTabs(t appstate.OpenTabs) error {
 	return a.shell.SaveOpenTabs(t)
 }
 
+// GetOpenAsTab возвращает справочники, которые открываются вкладкой (ключ справочника -> true).
+func (a *App) GetOpenAsTab() map[string]bool {
+	return a.shell.OpenAsTab()
+}
+
+// SetOpenAsTab запоминает, открывать ли справочник вкладкой (true) или диалогом (false).
+func (a *App) SetOpenAsTab(kind string, asTab bool) error {
+	return a.shell.SetOpenAsTab(kind, asTab)
+}
+
 // SaveColumnWidths запоминает ширины столбцов таблицы между запусками.
 func (a *App) SaveColumnWidths(table string, widths map[string]int) error {
 	return a.shell.SaveColumnWidths(table, widths)

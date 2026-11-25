@@ -1,0 +1,196 @@
+syntax = "proto3";
+
+package ledger;
+
+import "batch.proto";
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// SalesService - продажи открытой БД (таблицы sales_table и sales_trans): документ отгрузки номенклатуры покупателю.
+// Разноска создает и проводит операцию главной книги: дебет счета шапки на сумму документа с покупателем; на каждую
+// строку кредит счета дохода на выручку; у товара еще дебет счета себестоимости группы на себестоимость и кредит счета
+// остатка с номенклатурой, складом и отрицательным количеством; при разных валютах - пара торговых проводок.
+service SalesService {
+  // ListSalesTables возвращает продажи со строками по фильтру, по убыванию date_time, затем id.
+  rpc ListSalesTables(ListSalesTablesRequest) returns (ListSalesTablesResponse);
+  // ResolveSalesDefaults подбирает значения по умолчанию для ввода (без сохранения): счет шапки - действующий счет
+  // списания покупателя; для товара - счет остатка (единственный счет, на котором товар лежит на складе, иначе
+  // действующий счет учета по умолчанию группы) и подсказка себестоимости (средняя себестоимость остатка на этом счете,
+  // умноженная на количество); у услуги счета остатка и себестоимости нет.
+  rpc ResolveSalesDefaults(ResolveSalesDefaultsRequest) returns (ResolveSalesDefaultsResponse);
+  // CreateSalesTable добавляет неразнесенную продажу. Пустой счет шапки заполняется по умолчанию, пустой счет остатка
+  // товара - по умолчанию (как ResolveSalesDefaults); amount_sum при одной валюте счета шапки и счетов строк
+  // вычисляется (сумма выручки). Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateSalesTable(SalesTableInput) returns (SalesTableResult);
+  // UpdateSalesTable изменяет неразнесенную продажу; строки заменяют прежние целиком. Разнесенная - нарушение
+  // error.sales_posted. Неизвестный id - ошибка.
+  rpc UpdateSalesTable(UpdateSalesTableRequest) returns (SalesTableResult);
+  // DeleteSalesTable удаляет неразнесенную продажу вместе со строками; разнесенная - нарушение error.sales_posted.
+  // Неизвестный id - ошибка.
+  rpc DeleteSalesTable(SalesTableIdRequest) returns (DeleteSalesTableResponse);
+  // PostSalesTable разносит продажу в одной транзакции: создает и проводит операцию главной книги. Достаточность
+  // остатка проверяется при проведении (error.stock_insufficient). При нарушениях ничего не создается.
+  rpc PostSalesTable(SalesTableIdRequest) returns (SalesTableResult);
+  // UnpostSalesTable отменяет разноску в одной транзакции: снимает проведение, удаляет операцию главной книги вместе
+  // со строками, продажа снова не разнесена.
+  rpc UnpostSalesTable(SalesTableIdRequest) returns (SalesTableResult);
+}
+
+// ListSalesTablesRequest - фильтр списка продаж; пустые значения - без ограничения.
+message ListSalesTablesRequest {
+  // Границы date_time включительно (YYYYMMDDhhmmss), 0 - нет.
+  int64 date_from = 1;
+  int64 date_to = 2;
+  // Покупатель (или любой его подчиненный); 0 - любой.
+  int64 counterparty_id = 3;
+  // Склад; 0 - любой.
+  int64 location_id = 4;
+  // Фильтр по признаку разноски.
+  PostedFilter posted = 5;
+  // Номер документа: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
+  // отбрасываются; пусто - без ограничения.
+  string number = 6;
+}
+
+// SalesLine - строка продажи. Суммы - в минимальных единицах: qty - единицы измерения номенклатуры (unit.denom),
+// amount (выручка) - валюты счета дохода, cost - валюты счета остатка.
+message SalesLine {
+  int64 id = 1;
+  BatchLineItem item = 2;
+  int64 qty = 3;
+  int64 amount = 4;
+  // Счет дохода строки (кредит); пусто (id = 0), если не задан.
+  AccountRef account = 5;
+  // Валюта счета дохода; пусто, если счет не задан.
+  Currency currency = 6;
+  // Себестоимость товара в валюте счета остатка; у услуги 0.
+  int64 cost = 7;
+  // Счет остатка (товар); пусто, если не задан и у услуги.
+  AccountRef stock_account = 8;
+  // Валюта счета остатка; пусто, если счет не задан.
+  Currency stock_currency = 9;
+  // Действующий счет себестоимости продаж группы номенклатуры (только чтение); пусто, если не задан.
+  AccountRef cost_account = 10;
+  // Валюта счета себестоимости; пусто, если счет не задан.
+  Currency cost_currency = 11;
+}
+
+// SalesTable - продажа со строками, по порядку ввода (id). account/currency - счет расчетов шапки (дебет);
+// location - склад, с которого списываются товары.
+message SalesTable {
+  int64 id = 1;
+  // Дата и время UTC YYYYMMDDhhmmss.
+  int64 date_time = 2;
+  string note = 3;
+  // Покупатель; пусто (id = 0), если не задан.
+  CounterpartyRef counterparty = 4;
+  // Склад; пусто (id = 0), если не выбран.
+  LocationRef location = 5;
+  AccountRef account = 6;
+  // Валюта счета шапки; пусто, если счет не задан.
+  Currency currency = 7;
+  // Сумма документа в минимальных единицах валюты счета шапки.
+  int64 amount_sum = 8;
+  // Операция главной книги, созданная разноской; 0 - не разнесена.
+  int64 ledger_batch_id = 9;
+  // Продажа разнесена (ledger_batch_id != 0): менять и удалять нельзя до отмены разноски.
+  bool posted = 10;
+  repeated SalesLine lines = 11;
+}
+
+message ListSalesTablesResponse {
+  repeated SalesTable sales_tables = 1;
+}
+
+// SalesLineInput - значения строки при сохранении. qty, amount и cost не отрицательные. account_id - счет дохода (0 -
+// не задан, на черновике допустимо). stock_account_id = 0 у товара - подставить по умолчанию; у услуги stock_account_id
+// и cost должны быть 0.
+message SalesLineInput {
+  int64 item_id = 1;
+  int64 qty = 2;
+  int64 amount = 3;
+  int64 cost = 4;
+  int64 account_id = 5;
+  int64 stock_account_id = 6;
+}
+
+// SalesTableInput - значения продажи при создании/изменении; строки заменяют прежние целиком. date_time = 0 - текущий
+// момент. Пустой (0) счет шапки при заданном покупателе подставляется по умолчанию. amount_sum учитывается только при
+// разных валютах счета шапки и счетов строк, иначе вычисляется.
+message SalesTableInput {
+  int64 date_time = 1;
+  string note = 2;
+  int64 counterparty_id = 3;
+  int64 location_id = 4;
+  int64 account_id = 5;
+  int64 amount_sum = 6;
+  repeated SalesLineInput lines = 7;
+}
+
+message UpdateSalesTableRequest {
+  int64 id = 1;
+  SalesTableInput sales_table = 2;
+}
+
+message SalesTableIdRequest {
+  int64 id = 1;
+}
+
+// SalesDefaultsItem - номенклатура и количество строки (количество нужно для подсказки себестоимости).
+message SalesDefaultsItem {
+  int64 item_id = 1;
+  int64 qty = 2;
+}
+
+// ResolveSalesDefaultsRequest - покупатель, склад и строки, для которых нужны значения по умолчанию.
+message ResolveSalesDefaultsRequest {
+  // 0 - покупателя нет.
+  int64 counterparty_id = 1;
+  // Склад, с которого списывается товар; 0 - не задан.
+  int64 location_id = 2;
+  repeated SalesDefaultsItem items = 3;
+}
+
+// SalesItemDefault - значения строки по умолчанию для номенклатуры.
+message SalesItemDefault {
+  int64 item_id = 1;
+  // Счет остатка по умолчанию; пусто, если не найден и у услуги.
+  AccountRef stock_account = 2;
+  Currency stock_currency = 3;
+  // Подсказка себестоимости в валюте счета остатка; 0, если остатка нет.
+  int64 cost = 4;
+  // Действующий счет дохода группы номенклатуры (начальное значение счета дохода строки); пусто, если не задан.
+  AccountRef income_account = 5;
+  Currency income_currency = 6;
+}
+
+message ResolveSalesDefaultsResponse {
+  // Счет шапки по умолчанию; пусто, если не задан.
+  AccountRef account = 1;
+  Currency currency = 2;
+  repeated SalesItemDefault items = 3;
+}
+
+// SalesTableResult - итог создания/изменения/разноски/отмены: продажа в актуальном виде либо нарушения. Поля
+// нарушений: "date_time", "counterparty_id", "location_id", "account_id" (счет шапки), "amount_sum", "lines"
+// (продажа в целом), "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" / "lines[i].cost" /
+// "lines[i].account_id" (счет дохода) / "lines[i].stock_account_id" (i - номер строки в отправленном списке, с 0), "id"
+// (продажа в целом). У нарушений проводок разноски в params["sales_field"] указано поле продажи, которое нужно
+// исправить. Ключи (параметры в скобках): error.sales_date_invalid, error.sales_counterparty_unknown {id},
+// error.sales_counterparty_required, error.sales_location_unknown {id}, error.sales_location_required,
+// error.sales_account_unknown {id}, error.sales_account_invalid {id} (виртуальный или торговый счет),
+// error.sales_account_required, error.sales_line_account_required, error.sales_item_unknown {id}, error.sales_posted,
+// error.sales_already_posted, error.sales_not_posted, error.sales_lines_required, error.sales_qty_invalid,
+// error.sales_qty_required, error.sales_amount_invalid, error.sales_cost_invalid, error.sales_lines_currency_mixed
+// {currencies}, error.sales_amount_sum_required, error.sales_accounts_same {id}, error.sales_cost_account_required
+// {id} (поле "lines[i].item_id"), error.sales_service_stock (у услуги заданы себестоимость или счет остатка),
+// error.sales_stock_account_required, error.stock_insufficient, error.stock_unpost_insufficient.
+message SalesTableResult {
+  SalesTable sales_table = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteSalesTableResponse {
+  repeated Violation violations = 1;
+}

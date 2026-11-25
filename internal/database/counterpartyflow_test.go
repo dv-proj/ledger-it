@@ -242,13 +242,13 @@ func TestListBatchesCounterpartyFilter(t *testing.T) {
 	landlord, friend, partners := env.counterpartyID(cpLandlord), env.counterpartyID(cpFriend), env.counterpartyID(cpPartners)
 	rent := ids(ledger.BatchFilter{Counterparty: landlord})
 	loans := ids(ledger.BatchFilter{Counterparty: friend})
-	if len(rent) != 3 || len(loans) != 6 { // 3 по займам, обмен валюты с другом, поступление и списание (черновик) склада
-		t.Fatalf("landlord batches = %d, friend batches = %d, want 3 and 6", len(rent), len(loans))
+	if len(rent) != 3 || len(loans) != 11 { // 3 по займам, обмен валюты с другом, поступление и списание (черновик) склада, 3 закупки и 2 продажи
+		t.Fatalf("landlord batches = %d, friend batches = %d, want 3 and 11", len(rent), len(loans))
 	}
 	// Группа включает потомков; операция не дублируется.
 	group := ids(ledger.BatchFilter{Counterparty: partners})
-	if len(group) != 9 {
-		t.Errorf("partners batches = %d, want 9", len(group))
+	if len(group) != 14 {
+		t.Errorf("partners batches = %d, want 14", len(group))
 	}
 	for id := range rent {
 		if !group[id] {
@@ -434,10 +434,11 @@ func TestTestDataCounterparties(t *testing.T) {
 					t.Errorf("%s: empty name", code)
 				}
 			}
-			// 3 платежа аренды, 3 операции по займам, обмен валюты, поступление и списание склада с другом (проведены).
+			// 3 платежа аренды, 3 операции по займам, обмен валюты, поступление и списание склада с другом (проведены), а также
+			// по одной строке шапки у 3 закупок и 2 продаж.
 			if got := env.queryInt(`SELECT count(*) FROM ledger_trans t JOIN ledger_batch b ON b.id = t.ledger_batch_id
-			  WHERE t.counterparty_id IS NOT NULL AND b.posted = 1`); got != 9 {
-				t.Errorf("posted lines with a counterparty = %d, want 9", got)
+			  WHERE t.counterparty_id IS NOT NULL AND b.posted = 1`); got != 14 {
+				t.Errorf("posted lines with a counterparty = %d, want 14", got)
 			}
 		})
 	}

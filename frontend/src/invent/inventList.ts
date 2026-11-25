@@ -5,10 +5,11 @@ import {inventService} from '@/api/rpc'
 import {useViolationContext, type ViolationsView} from '@/batches/batchesList'
 import {violationText} from '@/batches/violationText'
 import {useDialogs} from '@/dialogs/store'
-import {parseDate} from '@/format/datetime'
+import {isBoundValid} from '@/rates/filter'
 import {t, type MessageKey} from '@/i18n'
 import {defaultDateRange} from '@/rates/defaultRange'
 import {useShell} from '@/shell/store'
+import {duplicateNote, inventDuplicateInput, runDuplicate} from '@/docform/duplicate'
 import {EMPTY_INVENT_FILTER, type InventFilter, toInventRequest} from './filter'
 import {useInventCollapse} from './collapse'
 import {inventRows, inventTreeRows} from './rows'
@@ -45,7 +46,7 @@ export function useInventList() {
   let loadedKey = ''
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  const invalidDate = (text: string): boolean => text.trim() !== '' && !parseDate(text, shell.dateFormat.value)
+  const invalidDate = (text: string): boolean => text.trim() !== '' && !isBoundValid(text, shell.dateFormat.value, shell.timeFormat.value)
   const dateFromInvalid = computed(() => invalidDate(filter.dateFrom))
   const dateToInvalid = computed(() => invalidDate(filter.dateTo))
 
@@ -59,7 +60,7 @@ export function useInventList() {
   // Загружает журналы по текущему фильтру; при некорректной дате список не меняется.
   // Выбор сохраняется, если строка осталась в списке; preferId - выбрать этот журнал
   async function reload(preferId?: string): Promise<void> {
-    const request = toInventRequest(filter, shell.dateFormat.value)
+    const request = toInventRequest(filter, shell.dateFormat.value, shell.timeFormat.value)
     if (!request) return
     const seq = ++loadSeq
     loadedKey = JSON.stringify(filter)
@@ -176,6 +177,17 @@ export function useInventList() {
     await reload(j.id)
   }
 
+  // Дублирование выбранного документа: новый неразнесенный документ с текущим моментом; после создания он выбирается в списке
+  async function duplicateSelected(): Promise<void> {
+    const j = selected.value
+    if (!j) return
+    const note = duplicateNote({id: j.id, dateTime: shell.formatDateTime(j.date_time), note: j.note})
+    await runDuplicate(async () => {
+      const res = await inventService.createInventJournal(inventDuplicateInput(j, note))
+      return {id: res.journal?.id, violations: res.violations}
+    }, {showViolations, showError: (err) => dialogs.showError(err), reload: (id) => reload(id)})
+  }
+
   // Правка фильтра перезапрашивает список с небольшой задержкой
   watch(filter, () => {
     clearTimeout(timer)
@@ -186,7 +198,7 @@ export function useInventList() {
 
   return {
     filter, journals, rows, treeRows, operations, isCollapsed: collapse.isCollapsed, toggle: collapse.toggle, selectedId, selected, loading, loaded, violationsView, dateFromInvalid, dateToInvalid,
-    init, reload, refresh: reload, select, onKey, removeSelected,
+    init, reload, refresh: reload, select, onKey, removeSelected, duplicateSelected,
     post: () => run(true),
     unpost: () => run(false),
     closeViolations: (): void => {

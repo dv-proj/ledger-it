@@ -10,6 +10,13 @@ describe('toBatchRequest', () => {
     expect(req?.account_id).toBe('5')
   })
 
+  it('passes the operation types and the number', () => {
+    const none = toBatchRequest(EMPTY_BATCH_FILTER, 'DD.MM.YYYY', '0')
+    expect(none).toMatchObject({operation_ids: [], number: ''})
+    const req = toBatchRequest({...EMPTY_BATCH_FILTER, operationIds: ['purch', 'sales'], number: '12'}, 'DD.MM.YYYY', '0')
+    expect(req).toMatchObject({operation_ids: ['purch', 'sales'], number: '12'})
+  })
+
   it('passes the counterparty id and defaults to any', () => {
     expect(toBatchRequest(EMPTY_BATCH_FILTER, 'DD.MM.YYYY', '0')?.counterparty_id).toBe('0')
     expect(toBatchRequest(EMPTY_BATCH_FILTER, 'DD.MM.YYYY', '0', '7')?.counterparty_id).toBe('7')

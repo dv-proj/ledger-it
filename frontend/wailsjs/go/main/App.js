@@ -14,6 +14,10 @@ export function GetDialogBounds(arg1) {
   return window['go']['main']['App']['GetDialogBounds'](arg1);
 }
 
+export function GetOpenAsTab() {
+  return window['go']['main']['App']['GetOpenAsTab']();
+}
+
 export function GetOpenTabs() {
   return window['go']['main']['App']['GetOpenTabs']();
 }
@@ -40,6 +44,10 @@ export function SaveOpenTabs(arg1) {
 
 export function SetLanguage(arg1) {
   return window['go']['main']['App']['SetLanguage'](arg1);
+}
+
+export function SetOpenAsTab(arg1, arg2) {
+  return window['go']['main']['App']['SetOpenAsTab'](arg1, arg2);
 }
 
 export function SetTheme(arg1) {

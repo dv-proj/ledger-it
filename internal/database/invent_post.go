@@ -77,8 +77,9 @@ func (s *Service) PostInventJournal(ctx context.Context,
 		}
 	}
 	err = withAutoBypass(ctx, tx, func() error {
-		in := ledger.BatchInput{DateTime: cur.DateTime, Notes: cur.Note, OperationID: cur.Operation.ID.LedgerOperation(),
-			Lines: ledger.InventLines(cur, plan, pairTrading, linesTrading)}
+		in := ledger.BatchInput{DateTime: cur.DateTime, Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note),
+			OperationID: cur.Operation.ID.LedgerOperation(),
+			Lines:       ledger.InventLines(cur, plan, pairTrading, linesTrading)}
 		batch, werr := writeBatch(ctx, tx, in, in.StoredLines())
 		if werr != nil {
 			return werr

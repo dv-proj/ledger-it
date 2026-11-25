@@ -323,6 +323,39 @@ func TestColumnWidths(t *testing.T) {
 	}
 }
 
+func TestOpenAsTab(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if got := env.shell.OpenAsTab(); got == nil || len(got) != 0 {
+		t.Errorf("want empty map, got %#v", got)
+	}
+	if err := env.shell.SetOpenAsTab("currencies", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.shell.SetOpenAsTab("units", true); err != nil {
+		t.Fatal(err)
+	}
+	got := env.shell.OpenAsTab()
+	if !got["currencies"] || !got["units"] {
+		t.Errorf("got %+v", got)
+	}
+	got["currencies"] = false // копия не влияет на состояние
+	if !env.shell.OpenAsTab()["currencies"] {
+		t.Error("returned map must be a copy")
+	}
+	if p := env.reload().OpenAsTab; len(p) != 2 || !p["units"] {
+		t.Errorf("persisted %+v", p)
+	}
+	if err := env.shell.SetOpenAsTab("units", false); err != nil {
+		t.Fatal(err)
+	}
+	if p := env.reload().OpenAsTab; len(p) != 1 || p["units"] {
+		t.Errorf("false must remove the entry, persisted %+v", p)
+	}
+	if err := env.shell.SetOpenAsTab("", true); err == nil {
+		t.Error("empty key must fail")
+	}
+}
+
 func TestOpenTabs(t *testing.T) {
 	env := newTestEnv(t, nil)
 	if got := env.shell.OpenTabs(); len(got.IDs) != 0 || got.Active != "" {
@@ -572,7 +605,7 @@ func TestBatchesThroughShell(t *testing.T) {
 	}
 	env.createDB("Batches")
 	ops, err := env.shell.ListOperations(env.ctx)
-	if err != nil || len(ops) != 6 || ops[0].ID != ledger.General || ops[0].IsAuto || ops[1].ID != ledger.CurrencyExchange || !ops[1].IsAuto {
+	if err != nil || len(ops) != 8 || ops[0].ID != ledger.General || ops[0].IsAuto || ops[1].ID != ledger.CurrencyExchange || !ops[1].IsAuto {
 		t.Fatalf("operations = %+v, err = %v", ops, err)
 	}
 	seeded, err := env.shell.ListBatches(env.ctx, ledger.BatchFilter{})

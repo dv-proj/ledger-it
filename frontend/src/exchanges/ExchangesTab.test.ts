@@ -1,9 +1,12 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {accountService, counterpartyService, databaseService, exchangeService} from '@/api/rpc'
+import {accountService, batchService, counterpartyService, databaseService, exchangeService} from '@/api/rpc'
+import {batchFocusRequest} from '@/batches/focusRequest'
+import {batch as glBatch} from '@/batches/testData'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
+import {useTabs} from '@/tabs/store'
 import ExchangesTab from './ExchangesTab.vue'
 import {EXCHANGE_FILTER_DEBOUNCE_MS, resetExchangeFilter} from './exchangesList'
 import {counterparties, exchange, exchangeAccounts, settings, violation} from './testData'
@@ -13,7 +16,7 @@ vi.mock('@/api/rpc', () => ({
   accountService: {listKinds: vi.fn(), listAccounts: vi.fn()},
   counterpartyService: {listCounterparties: vi.fn()},
   databaseService: {getSettings: vi.fn()},
-  batchService: {},
+  batchService: {listBatches: vi.fn()},
   exchangeService: {listExchanges: vi.fn(), createExchange: vi.fn(), updateExchange: vi.fn(), deleteExchange: vi.fn(), postExchange: vi.fn(), unpostExchange: vi.fn()},
 }))
 
@@ -56,16 +59,16 @@ describe('ExchangesTab', () => {
 
   it('renders the table with the required columns in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Date and time', 'Counterparty', 'From account', 'Given', 'To account', 'Received', 'Note', 'GL entry'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Counterparty', 'From account', 'Given', 'To account', 'Received', 'Note', 'GL entry'])
     const rows = rowsOf(w)
     expect(rows).toHaveLength(2)
-    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(1)).toEqual(['', '10:01 Cash', '10,50 $', '10:02 Som', '130000 UZS', 'note1', 'Not posted'])
-    expect(rows[1]!.findAll('td')[7]!.text()).toBe('Posted')
+    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['', '10:01 Cash', '10,50 $', '10:02 Som', '130000 UZS', 'note1', 'Not posted'])
+    expect(rows[1]!.findAll('td')[8]!.text()).toBe('Posted')
     const req = vi.mocked(exchangeService.listExchanges).mock.calls[0]![0]
     expect(req.date_from).toMatch(/^\d{14}$/)
     expect(Number(req.date_to)).toBeGreaterThan(Number(req.date_from))
     // горизонтальная прокрутка: фиксированная ширина столбцов в прокручиваемом контейнере
-    expect(w.findAll('colgroup col')).toHaveLength(8)
+    expect(w.findAll('colgroup col')).toHaveLength(9)
     expect(w.find('table').attributes('style')).toMatch(/width: \d+px/)
     expect(w.find('.table-wrap').exists()).toBe(true)
   })
@@ -73,7 +76,7 @@ describe('ExchangesTab', () => {
   it('shows the Russian status texts', async () => {
     setLanguage('ru_RU')
     const w = await mountTab()
-    expect(rowsOf(w).map((r) => r.findAll('td')[7]!.text())).toEqual(['Не разнесена', 'Разнесена'])
+    expect(rowsOf(w).map((r) => r.findAll('td')[8]!.text())).toEqual(['Не разнесена', 'Разнесена'])
     expect(btn(w, 'post').text()).toContain('Разнести')
     expect(btn(w, 'unpost').text()).toContain('Отменить разноску')
   })
@@ -81,13 +84,44 @@ describe('ExchangesTab', () => {
   it('requests the date filter from the backend with a debounce', async () => {
     const w = await mountTab()
     vi.mocked(exchangeService.listExchanges).mockClear()
-    const input = w.findAll('.filter input')[0]!
+    const input = w.findAll('.filter input')[1]!
     await input.setValue('')
     expect(exchangeService.listExchanges).not.toHaveBeenCalled()
     await wait(EXCHANGE_FILTER_DEBOUNCE_MS + 60)
     await flushPromises()
     expect(exchangeService.listExchanges).toHaveBeenCalledTimes(1)
     expect(vi.mocked(exchangeService.listExchanges).mock.calls[0]![0].date_from).toBe('0')
+  })
+
+  it('shows the header id in the first column and filters by number', async () => {
+    const w = await mountTab()
+    expect(rowsOf(w).map((r) => r.findAll('td')[0]!.text())).toEqual(['1', '2'])
+    vi.mocked(exchangeService.listExchanges).mockClear()
+    await w.find('[data-test=number-filter]').setValue('12')
+    expect(exchangeService.listExchanges).not.toHaveBeenCalled()
+    await wait(EXCHANGE_FILTER_DEBOUNCE_MS + 60)
+    await flushPromises()
+    expect(vi.mocked(exchangeService.listExchanges).mock.calls[0]![0]).toMatchObject({number: '12'})
+  })
+
+  it('enables the GL entries dropdown only for a posted exchange and goes to or shows the linked entry', async () => {
+    vi.mocked(batchService.listBatches).mockResolvedValue({batches: [glBatch('9', {posted: true})]})
+    const w = await mountTab()
+    await rowsOf(w)[0]!.trigger('click')
+    expect(btn(w, 'entries').attributes('disabled')).toBeDefined()
+    await rowsOf(w)[1]!.trigger('click')
+    expect(btn(w, 'entries').attributes('disabled')).toBeUndefined()
+    await btn(w, 'entries').trigger('click')
+    await w.find('[data-test=entries-show]').trigger('click')
+    await flushPromises()
+    expect(w.find('.dialog-title-text').text()).toBe('GL entry #9')
+    await w.find('footer .btn:last-child').trigger('click')
+    await btn(w, 'entries').trigger('click')
+    await w.find('[data-test=entries-go]').trigger('click')
+    expect(useTabs().activeId.value).toBe('batches')
+    expect(batchFocusRequest.value?.id).toBe('9')
+    useTabs().clear()
+    batchFocusRequest.value = null
   })
 
   it('enables the commands by the state of the selected row', async () => {
@@ -130,7 +164,7 @@ describe('ExchangesTab', () => {
     expect(exchangeService.postExchange).toHaveBeenCalledWith({id: '1'})
     expect(exchangeService.listExchanges).toHaveBeenCalledTimes(2)
     expect(rowsOf(w)[0]!.classes()).toContain('selected')
-    expect(rowsOf(w)[0]!.findAll('td')[7]!.text()).toBe('Posted')
+    expect(rowsOf(w)[0]!.findAll('td')[8]!.text()).toBe('Posted')
     expect(disabled(w)).toEqual([false, true, true, true, false])
   })
 
@@ -206,5 +240,21 @@ describe('ExchangesTab', () => {
     await mountTab()
     await press('F5')
     expect(exchangeService.listExchanges).toHaveBeenCalledTimes(2)
+  })
+
+  it('duplicates the selected exchange as a new unposted one and selects the copy', async () => {
+    const copy = exchange('3')
+    vi.mocked(exchangeService.createExchange).mockResolvedValue({exchange: copy, violations: []})
+    const w = await mountTab()
+    expect(btn(w, 'duplicate').attributes('disabled')).toBeDefined()
+    await rowsOf(w)[1]!.trigger('click')
+    vi.mocked(exchangeService.listExchanges).mockResolvedValue({exchanges: [copy, plain, posted]})
+    await btn(w, 'duplicate').trigger('click')
+    await flushPromises()
+    expect(exchangeService.createExchange).toHaveBeenCalledWith({
+      date_time: '0', note: `Duplicate of operation 2 dated ${useShell().formatDateTime(posted.date_time)} — note2`, counterparty_id: '0',
+      from_account_id: '2', from_amount: '1050', to_account_id: '3', to_amount: '130000',
+    })
+    expect(rowsOf(w)[0]!.classes()).toContain('selected')
   })
 })

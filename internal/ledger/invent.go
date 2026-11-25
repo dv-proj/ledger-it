@@ -241,6 +241,7 @@ const (
 
 	// Суффиксы путей полей проводок ("lines[k].xxx") и имена параметров нарушений.
 	suffixItem         = "item_id"
+	suffixQty          = "qty"
 	suffixLocation     = "location_id"
 	suffixCounterparty = "counterparty_id"
 	paramCurrencies    = "currencies"
@@ -341,6 +342,8 @@ type InventFilter struct {
 	Operation  InventOperationID
 	Operations []InventOperationID
 	Posted     PostedFilter
+	// Number - подстрока номера (id) документа; пусто - без ограничения (см. DocNumberFilter).
+	Number string
 }
 
 // InventLineInput - значения строки при сохранении; AccountID = 0 - подставить счет по умолчанию от группы.
@@ -805,7 +808,7 @@ func inventTransferFieldOf(k, n int, suffix string) string {
 	switch suffix {
 	case suffixItem:
 		return LineItemField(i)
-	case "qty":
+	case suffixQty:
 		return LineQtyField(i)
 	case suffixLocation:
 		return location

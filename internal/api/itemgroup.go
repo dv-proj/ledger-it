@@ -79,7 +79,34 @@ func (s *ItemGroupService) DeleteItemGroup(ctx context.Context,
 // itemGroupInput переводит запрос в доменные типы.
 func itemGroupInput(req *ledgerpb.ItemGroupInput) ledger.ItemGroupInput {
 	return ledger.ItemGroupInput{Parent: ledger.ItemGroupID(req.GetParentId()), Code: ledger.ItemGroupCode(req.GetCode()),
-		Name: req.GetName(), DefaultAccount: ledger.AccountID(req.GetDefaultAccountId())}
+		Name: req.GetName(), DefaultAccount: ledger.AccountID(req.GetDefaultAccountId()),
+		ExpenseOnPurchase: expenseOnPurchaseFromProto(req.GetExpenseOnPurchase()), ExpenseAccount: ledger.AccountID(req.GetExpenseAccountId()),
+		IncomeAccount: ledger.AccountID(req.GetIncomeAccountId()), CostAccount: ledger.AccountID(req.GetCostAccountId())}
+}
+
+// expenseOnPurchaseFromProto переводит признак "сразу в расход" из API в доменный; неизвестное значение - как есть
+// (его отклонит проверка значений группы).
+func expenseOnPurchaseFromProto(e ledgerpb.ExpenseOnPurchase) ledger.ExpenseOnPurchase {
+	switch e {
+	case ledgerpb.ExpenseOnPurchase_EXPENSE_ON_PURCHASE_UNSPECIFIED:
+		return ledger.ExpenseInherit
+	case ledgerpb.ExpenseOnPurchase_EXPENSE_ON_PURCHASE_YES:
+		return ledger.ExpenseYes
+	case ledgerpb.ExpenseOnPurchase_EXPENSE_ON_PURCHASE_NO:
+		return ledger.ExpenseNo
+	}
+	return ledger.ExpenseOnPurchase(e)
+}
+
+// expenseOnPurchaseToProto переводит признак "сразу в расход" в значение API.
+func expenseOnPurchaseToProto(e ledger.ExpenseOnPurchase) ledgerpb.ExpenseOnPurchase {
+	switch e {
+	case ledger.ExpenseYes:
+		return ledgerpb.ExpenseOnPurchase_EXPENSE_ON_PURCHASE_YES
+	case ledger.ExpenseNo:
+		return ledgerpb.ExpenseOnPurchase_EXPENSE_ON_PURCHASE_NO
+	}
+	return ledgerpb.ExpenseOnPurchase_EXPENSE_ON_PURCHASE_UNSPECIFIED
 }
 
 // itemGroupResult строит ответ: группа при успехе, иначе нарушения.
@@ -94,5 +121,9 @@ func itemGroupResult(g ledger.ItemGroup, vs []ledger.Violation) *ledgerpb.ItemGr
 func itemGroupToProto(g ledger.ItemGroup) *ledgerpb.ItemGroup {
 	return &ledgerpb.ItemGroup{Id: int64(g.ID), Level: g.Level, HasChildren: g.HasChildren, ParentId: int64(g.ParentID),
 		Code: string(g.Code), FullCode: g.FullCode, Name: g.Name, HasItems: g.HasItems,
-		DefaultAccount: accountRefToProto(g.DefaultAccount), DefaultAccountEffective: accountRefToProto(g.DefaultAccountEffective)}
+		DefaultAccount: accountRefToProto(g.DefaultAccount), DefaultAccountEffective: accountRefToProto(g.DefaultAccountEffective),
+		ExpenseOnPurchase: expenseOnPurchaseToProto(g.ExpenseOnPurchase), ExpenseOnPurchaseEffective: g.ExpenseOnPurchaseEffective,
+		ExpenseAccount: accountRefToProto(g.ExpenseAccount), ExpenseAccountEffective: accountRefToProto(g.ExpenseAccountEffective),
+		IncomeAccount: accountRefToProto(g.IncomeAccount), IncomeAccountEffective: accountRefToProto(g.IncomeAccountEffective),
+		CostAccount: accountRefToProto(g.CostAccount), CostAccountEffective: accountRefToProto(g.CostAccountEffective)}
 }

@@ -410,7 +410,10 @@ type ListExchangesRequest struct {
 	// Нижняя граница date_time включительно (YYYYMMDDhhmmss).
 	DateFrom int64 `protobuf:"varint,1,opt,name=date_from,json=dateFrom,proto3" json:"date_from,omitempty"`
 	// Верхняя граница date_time включительно (YYYYMMDDhhmmss).
-	DateTo        int64 `protobuf:"varint,2,opt,name=date_to,json=dateTo,proto3" json:"date_to,omitempty"`
+	DateTo int64 `protobuf:"varint,2,opt,name=date_to,json=dateTo,proto3" json:"date_to,omitempty"`
+	// Номер документа: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
+	// отбрасываются; пусто - без ограничения.
+	Number        string `protobuf:"bytes,3,opt,name=number,proto3" json:"number,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -457,6 +460,13 @@ func (x *ListExchangesRequest) GetDateTo() int64 {
 		return x.DateTo
 	}
 	return 0
+}
+
+func (x *ListExchangesRequest) GetNumber() string {
+	if x != nil {
+		return x.Number
+	}
+	return ""
 }
 
 type ListExchangesResponse struct {
@@ -650,10 +660,11 @@ const file_exchange_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x121\n" +
 	"\bexchange\x18\x02 \x01(\v2\x15.ledger.ExchangeInputR\bexchange\"#\n" +
 	"\x11ExchangeIdRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\"L\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"d\n" +
 	"\x14ListExchangesRequest\x12\x1b\n" +
 	"\tdate_from\x18\x01 \x01(\x03R\bdateFrom\x12\x17\n" +
-	"\adate_to\x18\x02 \x01(\x03R\x06dateTo\"G\n" +
+	"\adate_to\x18\x02 \x01(\x03R\x06dateTo\x12\x16\n" +
+	"\x06number\x18\x03 \x01(\tR\x06number\"G\n" +
 	"\x15ListExchangesResponse\x12.\n" +
 	"\texchanges\x18\x01 \x03(\v2\x10.ledger.ExchangeR\texchanges\"q\n" +
 	"\x0eExchangeResult\x12,\n" +

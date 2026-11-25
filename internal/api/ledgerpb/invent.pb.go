@@ -168,7 +168,10 @@ type ListInventJournalsRequest struct {
 	// Фильтр по признаку разноски.
 	Posted PostedFilter `protobuf:"varint,4,opt,name=posted,proto3,enum=ledger.PostedFilter" json:"posted,omitempty"`
 	// Типы операций (множественный выбор); пусто - любой. См. operation_id.
-	OperationIds  []string `protobuf:"bytes,5,rep,name=operation_ids,json=operationIds,proto3" json:"operation_ids,omitempty"`
+	OperationIds []string `protobuf:"bytes,5,rep,name=operation_ids,json=operationIds,proto3" json:"operation_ids,omitempty"`
+	// Номер документа: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
+	// отбрасываются; пусто - без ограничения.
+	Number        string `protobuf:"bytes,6,opt,name=number,proto3" json:"number,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -236,6 +239,13 @@ func (x *ListInventJournalsRequest) GetOperationIds() []string {
 		return x.OperationIds
 	}
 	return nil
+}
+
+func (x *ListInventJournalsRequest) GetNumber() string {
+	if x != nil {
+		return x.Number
+	}
+	return ""
 }
 
 // InventLine - строка журнала. Суммы - в минимальных единицах: qty - единицы измерения номенклатуры (unit.denom),
@@ -1219,13 +1229,14 @@ const file_invent_proto_rawDesc = "" +
 	"\x1cListInventOperationsResponse\x127\n" +
 	"\n" +
 	"operations\x18\x01 \x03(\v2\x17.ledger.InventOperationR\n" +
-	"operations\"\xc7\x01\n" +
+	"operations\"\xdf\x01\n" +
 	"\x19ListInventJournalsRequest\x12\x1b\n" +
 	"\tdate_from\x18\x01 \x01(\x03R\bdateFrom\x12\x17\n" +
 	"\adate_to\x18\x02 \x01(\x03R\x06dateTo\x12!\n" +
 	"\foperation_id\x18\x03 \x01(\tR\voperationId\x12,\n" +
 	"\x06posted\x18\x04 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\x12#\n" +
-	"\roperation_ids\x18\x05 \x03(\tR\foperationIds\"\xcd\x01\n" +
+	"\roperation_ids\x18\x05 \x03(\tR\foperationIds\x12\x16\n" +
+	"\x06number\x18\x06 \x01(\tR\x06number\"\xcd\x01\n" +
 	"\n" +
 	"InventLine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12)\n" +

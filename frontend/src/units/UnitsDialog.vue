@@ -3,7 +3,7 @@ import {nextTick, onMounted, ref, watch} from 'vue'
 import type {Unit} from '@/api/gen/unit'
 import {isTextField} from '@/catalog/keys'
 import {usePick} from '@/catalog/usePick'
-import BaseDialog from '@/dialogs/BaseDialog.vue'
+import CatalogFrame from '@/catalog/CatalogFrame.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useColumnWidths} from '@/table/useColumnWidths'
@@ -11,7 +11,7 @@ import UnitEditDialog from './UnitEditDialog.vue'
 import {useUnitList} from './unitList'
 
 // pickMode - окно открыто для выбора записи (см. catalog/usePick.ts); выбранный id уходит в pick
-const props = defineProps<{ pickMode?: boolean }>()
+const props = defineProps<{ pickMode?: boolean; asTab?: boolean }>()
 const emit = defineEmits<{ close: []; pick: [id: string] }>()
 
 const {t} = useI18n()
@@ -91,7 +91,7 @@ function onTableKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <BaseDialog :title="t('dialog.units.title')" resizable bounds-key="units" initial-focus=".table-wrap" default-width="min(620px, 70vw)" default-height="min(480px, 80vh)"
+  <CatalogFrame :title="t('dialog.units.title')" bounds-key="units" reference="units" :pick-mode="pickMode" :as-tab="asTab" initial-focus=".table-wrap" default-width="min(620px, 70vw)" default-height="min(480px, 80vh)"
               @close="emit('close')" @keydown="onKeydown">
     <div class="units">
       <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">
@@ -130,7 +130,7 @@ function onTableKeydown(e: KeyboardEvent): void {
       <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
       <button type="button" class="btn" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
     </template>
-  </BaseDialog>
+  </CatalogFrame>
   <UnitEditDialog v-if="editor" :unit="editor.unit" @close="editor = null" @saved="onSaved"/>
 </template>
 

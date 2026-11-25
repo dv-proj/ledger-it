@@ -16,15 +16,32 @@ var ErrItemGroupNotFound = errors.New("item group not found")
 // itemGroupSelect - запрос столбцов группы номенклатуры; порядок столбцов - как в scanItemGroupRow.
 var itemGroupSelect = `SELECT g.id, g.lft, g.rgt, g.level, g.code, g.full_code, g.name,
 	        EXISTS (SELECT 1 FROM item i WHERE i.item_group_id = g.id),
-	        da.id, da.full_code, da.name, ea.id, ea.full_code, ea.name
+	        g.expense_on_purchase, ifnull(` + effectiveExpenseOnPurchase + `, 0),
+	        da.id, da.full_code, da.name, ea.id, ea.full_code, ea.name,
+	        xa.id, xa.full_code, xa.name, xe.id, xe.full_code, xe.name,
+	        ia.id, ia.full_code, ia.name, ie.id, ie.full_code, ie.name,
+	        ca.id, ca.full_code, ca.name, ce.id, ce.full_code, ce.name
 	FROM item_group g
 	LEFT JOIN ledger_accounts da ON da.id = g.default_ledger_account_id
-	LEFT JOIN ledger_accounts ea ON ea.id = ` + effectiveDefaultAccountID
+	LEFT JOIN ledger_accounts ea ON ea.id = ` + effectiveDefaultAccountID + `
+	LEFT JOIN ledger_accounts xa ON xa.id = g.expense_account_id
+	LEFT JOIN ledger_accounts xe ON xe.id = ` + effectiveExpenseAccountID + `
+	LEFT JOIN ledger_accounts ia ON ia.id = g.income_account_id
+	LEFT JOIN ledger_accounts ie ON ie.id = ` + effectiveGroupIncomeAccountID + `
+	LEFT JOIN ledger_accounts ca ON ca.id = g.cost_account_id
+	LEFT JOIN ledger_accounts ce ON ce.id = ` + effectiveGroupCostAccountID
 
 // scanItemGroupRow читает столбцы itemGroupSelect.
 func scanItemGroupRow(sc scanner, r *ledger.ItemGroupRow) error {
-	return scanWithAccountRefs(sc, []any{&r.ID, &r.Lft, &r.Rgt, &r.Level, &r.Code, &r.FullCode, &r.Name, &r.HasItems},
-		&r.DefaultAccount, &r.DefaultAccountEffective)
+	var own sql.NullInt64
+	var effective bool
+	if err := scanWithAccountRefs(sc, []any{&r.ID, &r.Lft, &r.Rgt, &r.Level, &r.Code, &r.FullCode, &r.Name, &r.HasItems,
+		&own, &effective}, &r.DefaultAccount, &r.DefaultAccountEffective, &r.ExpenseAccount, &r.ExpenseAccountEffective,
+		&r.IncomeAccount, &r.IncomeAccountEffective, &r.CostAccount, &r.CostAccountEffective); err != nil {
+		return err
+	}
+	r.ExpenseOnPurchase, r.ExpenseOnPurchaseEffective = ledger.ExpenseOnPurchaseFromDB(own.Int64, !own.Valid), effective
+	return nil
 }
 
 // ListItemGroups возвращает все группы номенклатуры в порядке обхода дерева (по lft) с родителем, признаками
@@ -108,9 +125,9 @@ func (s *Service) CreateItemGroup(ctx context.Context, in ledger.ItemGroupInput)
 	return s.saveItemGroup(ctx, 0, in)
 }
 
-// UpdateItemGroup изменяет код, название, счет учета по умолчанию и родителя группы (с переносом поддерева) в одной транзакции;
-// правила - в writeItemGroup. Неизвестный id - ErrItemGroupNotFound. При нарушениях возвращает их, ничего не
-// меняя.
+// UpdateItemGroup изменяет код, название, счет учета по умолчанию, признак "сразу в расход", счет расходов и родителя
+// группы (с переносом поддерева) в одной транзакции; правила - в writeItemGroup. Неизвестный id -
+// ErrItemGroupNotFound. При нарушениях возвращает их, ничего не меняя.
 func (s *Service) UpdateItemGroup(ctx context.Context, id ledger.ItemGroupID,
 	in ledger.ItemGroupInput) (ledger.ItemGroup, []ledger.Violation, error) {
 	if id <= 0 {
@@ -153,6 +170,33 @@ func itemGroupFullCode(parent itemGroupNode, code ledger.ItemGroupCode) string {
 	return parent.FullCode + ledger.FullCodeSeparator + string(code)
 }
 
+// itemGroupAccountViolations проверяет счета группы (учета по умолчанию, расходов, дохода и себестоимости): каждый, если задан, должен
+// существовать и быть не виртуальным и не торговым.
+func itemGroupAccountViolations(ctx context.Context, q queryer, in ledger.ItemGroupInput) ([]ledger.Violation, error) {
+	var vs []ledger.Violation
+	for _, c := range []struct {
+		id               ledger.AccountID
+		unknown, invalid func(ledger.AccountID) ledger.Violation
+	}{
+		{in.DefaultAccount, ledger.ItemGroupDefaultAccountUnknown, ledger.ItemGroupDefaultAccountInvalid},
+		{in.ExpenseAccount, ledger.ItemGroupExpenseAccountUnknown, ledger.ItemGroupExpenseAccountInvalid},
+		{in.IncomeAccount, ledger.ItemGroupIncomeAccountUnknown, ledger.ItemGroupIncomeAccountInvalid},
+		{in.CostAccount, ledger.ItemGroupCostAccountUnknown, ledger.ItemGroupCostAccountInvalid},
+	} {
+		known, plain, err := plainAccount(ctx, q, c.id)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case !known:
+			vs = append(vs, c.unknown(c.id))
+		case !plain:
+			vs = append(vs, c.invalid(c.id))
+		}
+	}
+	return vs, nil
+}
+
 // writeItemGroup проверяет и записывает группу в транзакции tx. Проверки: сегмент кода, название, существующий
 // родитель, перенос не в себя и не в потомка, уникальность полных кодов (у изменяемой - всего поддерева, оно
 // пересчитывается при смене кода или родителя). При нарушениях ничего не записывает.
@@ -167,16 +211,11 @@ func writeItemGroup(ctx context.Context, tx *sql.Tx, id ledger.ItemGroupID,
 	}
 	vs := ledger.ItemGroupInputViolations(in)
 	in.Name = strings.TrimSpace(in.Name)
-	known, plain, err := plainAccount(ctx, tx, in.DefaultAccount)
+	accVs, err := itemGroupAccountViolations(ctx, tx, in)
 	if err != nil {
 		return 0, nil, err
 	}
-	switch {
-	case !known:
-		vs = append(vs, ledger.ItemGroupDefaultAccountUnknown(in.DefaultAccount))
-	case !plain:
-		vs = append(vs, ledger.ItemGroupDefaultAccountInvalid(in.DefaultAccount))
-	}
+	vs = append(vs, accVs...)
 	var parent itemGroupNode // нулевое значение - группа верхнего уровня
 	if in.Parent != 0 {
 		switch parent, err = readItemGroupNode(ctx, tx, in.Parent); {
@@ -262,9 +301,11 @@ func insertItemGroup(ctx context.Context, tx *sql.Tx, in ledger.ItemGroupInput) 
 		fullCode = sl.ParentFullCode + ledger.FullCodeSeparator + string(in.Code)
 	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO item_group (lft, rgt, level, code, full_code, name, default_ledger_account_id)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		sl.Lft, sl.Lft+1, sl.ParentLevel+1, string(in.Code), fullCode, in.Name, nullableID(int64(in.DefaultAccount)))
+		`INSERT INTO item_group (lft, rgt, level, code, full_code, name, default_ledger_account_id,
+		 expense_on_purchase, expense_account_id, income_account_id, cost_account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		sl.Lft, sl.Lft+1, sl.ParentLevel+1, string(in.Code), fullCode, in.Name, nullableID(int64(in.DefaultAccount)),
+		in.ExpenseOnPurchase.DBValue(), nullableID(int64(in.ExpenseAccount)), nullableID(int64(in.IncomeAccount)),
+		nullableID(int64(in.CostAccount)))
 	if err != nil {
 		return 0, fmt.Errorf("insert item group %q: %w", fullCode, err)
 	}
@@ -279,8 +320,11 @@ func insertItemGroup(ctx context.Context, tx *sql.Tx, in ledger.ItemGroupInput) 
 // родителя parent и новые полные коды поддерева renames.
 func updateItemGroup(ctx context.Context, tx *sql.Tx, cur itemGroupNode, in ledger.ItemGroupInput,
 	parent itemGroupNode, renames []subtreeNode) error {
-	if _, err := tx.ExecContext(ctx, `UPDATE item_group SET code = ?, name = ?, default_ledger_account_id = ? WHERE id = ?`,
-		string(in.Code), in.Name, nullableID(int64(in.DefaultAccount)), int64(cur.ID)); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE item_group SET code = ?, name = ?, default_ledger_account_id = ?,
+	  expense_on_purchase = ?, expense_account_id = ?, income_account_id = ?, cost_account_id = ? WHERE id = ?`,
+		string(in.Code), in.Name, nullableID(int64(in.DefaultAccount)), in.ExpenseOnPurchase.DBValue(),
+		nullableID(int64(in.ExpenseAccount)), nullableID(int64(in.IncomeAccount)), nullableID(int64(in.CostAccount)),
+		int64(cur.ID)); err != nil {
 		return fmt.Errorf("update item group %d: %w", cur.ID, err)
 	}
 	if in.Parent != cur.Parent {

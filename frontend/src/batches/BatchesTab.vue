@@ -3,17 +3,21 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import type {Batch} from '@/api/gen/batch'
 import {useBrowse} from '@/catalog/browse'
 import ComboBox from '@/components/ComboBox.vue'
+import NumberFilter from '@/components/NumberFilter.vue'
+import OperationFilter from '@/components/OperationFilter.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
-import DateInput from '@/components/DateInput.vue'
+import DateTimeField from '@/components/DateTimeField.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
+import {NUMBER_COLUMN} from '@/table/docColumns'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {PostedFilter} from '@/api/gen/batch'
 import {counterpartyChoices} from '@/counterparties/options'
 import {suggestions} from './accounts'
 import BatchEditDialog from './BatchEditDialog.vue'
 import BatchViolationsDialog from './BatchViolationsDialog.vue'
+import {takeBatchFocusRequest, batchFocusRequest} from './focusRequest'
 import {useBatchesList} from './batchesList'
 
 const {t} = useI18n()
@@ -24,7 +28,7 @@ const {filter, rows, selectedKey, selected, violationsView, dateFromInvalid, dat
 
 // Редактор открыт: null - закрыт, {batch: undefined} - новая операция; savedId - операция, сохраненная в редакторе
 const editor = ref<{ batch?: Batch; savedId?: string } | null>(null)
-const dateHint = computed(() => t('rates.filter.date_invalid', {format: shell.dateFormat.value}))
+const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
 const accountOptions = computed(() => suggestions(list.options.value, filter.account))
 const counterpartyFilterOptions = computed(() => counterpartyChoices(list.counterpartyOpts.value))
 // Кнопка "..." фильтра: окно справочника контрагентов в режиме выбора
@@ -34,6 +38,7 @@ const browseCounterparty = (): Promise<void> =>
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
+  NUMBER_COLUMN,
   {key: 'date_account', defaultWidth: 320, minWidth: 40},
   {key: 'operation_currency', defaultWidth: 200, minWidth: 40},
   {key: 'debit', defaultWidth: 160, minWidth: 40},
@@ -72,6 +77,11 @@ const dialogOpen = (): boolean =>
 
 async function removeSelected(): Promise<void> {
   await list.removeSelected()
+  focusTable()
+}
+
+async function duplicateSelected(): Promise<void> {
+  await list.duplicateSelected()
   focusTable()
 }
 
@@ -134,11 +144,26 @@ for (const open of [dialogs.ratesOpen, dialogs.currenciesOpen, dialogs.counterpa
   })
 }
 
+// Запрос из другой вкладки (кнопка "Перейти" документа): операция выбирается, а если ее скрывает фильтр - фильтр сбрасывается.
+// Пока вкладка загружается, запрос ждет конца init
+let ready = false
+async function applyFocusRequest(): Promise<void> {
+  const id = takeBatchFocusRequest()
+  if (id === undefined) return
+  await list.focusBatch(id)
+  focusTable()
+}
+watch(batchFocusRequest, (req) => {
+  if (req && ready) void applyFocusRequest()
+})
+
 // Вкладка создается при каждой активации: данные загружаются заново
-onMounted(() => {
+onMounted(async () => {
   window.addEventListener('keydown', onWindowKeydown)
   tableEl.value?.focus()
-  void list.init()
+  await list.init()
+  ready = true
+  await applyFocusRequest()
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 </script>
@@ -146,13 +171,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 <template>
   <div class="batches">
     <div class="filter">
+      <NumberFilter v-model="filter.number"/>
       <label>
         <span>{{ t('batches.filter.date_from') }}</span>
-        <DateInput v-model="filter.dateFrom" clearable :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
+        <DateTimeField v-model="filter.dateFrom" :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
       </label>
       <label>
         <span>{{ t('batches.filter.date_to') }}</span>
-        <DateInput v-model="filter.dateTo" clearable :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
+        <DateTimeField v-model="filter.dateTo" :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
       </label>
       <label class="account">
         <span>{{ t('batches.filter.account') }}</span>
@@ -163,6 +189,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="counterpartyFilterOptions" :empty-label="t('batches.filter.counterparty_any')" browsable :invalid="counterpartyInvalid"
                       data-test="counterparty-filter" @browse="browseCounterparty"/>
       </label>
+      <OperationFilter v-model="filter.operationIds" :operations="list.operations.value" data-test="operation-filter"/>
       <label class="posted">
         <span>{{ t('batches.filter.posted') }}</span>
         <select v-model.number="filter.posted" data-test="posted-filter">
@@ -181,6 +208,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       <button type="button" class="btn" :title="`${t('batches.button.new')} (Insert)`" @click="openNew">{{ t('batches.button.new') }} (Insert)</button>
       <button type="button" class="btn" :title="`${t('batches.button.open')} (F2)`" :disabled="!canOpen" @click="openEdit">{{ t('batches.button.open') }} (F2)</button>
       <button type="button" class="btn" :title="`${t('batches.button.delete')} (Del)`" :disabled="!canDelete" @click="removeSelected">{{ t('batches.button.delete') }} (Del)</button>
+      <button type="button" class="btn" data-test="duplicate" :title="t('doc.duplicate_hint')" :disabled="!canOpen" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
       <button type="button" class="btn" :title="`${t('batches.button.post')} (F9)`" :disabled="!canPost" @click="list.post()">{{ t('batches.button.post') }} (F9)</button>
       <button type="button" class="btn" :title="`${t('batches.button.unpost')} (Shift+F9)`" :disabled="!canUnpost" @click="list.unpost()">{{ t('batches.button.unpost') }} (Shift+F9)</button>
       <button type="button" class="btn" :disabled="list.loading.value" :title="`${t('batches.button.refresh')} (F5)`" @click="list.refresh()">{{ t('batches.button.refresh') }} (F5)</button>
@@ -193,6 +221,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         </colgroup>
         <thead>
         <tr>
+          <th class="resizable">{{ t('doc.number') }}<span class="col-resizer" v-bind="resizerProps('number')"/></th>
           <th class="resizable">{{ t('batches.column.date_account') }}<span class="col-resizer" v-bind="resizerProps('date_account')"/></th>
           <th class="resizable">{{ t('batches.column.operation_currency') }}<span class="col-resizer" v-bind="resizerProps('operation_currency')"/></th>
           <th class="resizable num">{{ t('batches.column.debit') }}<span class="col-resizer" v-bind="resizerProps('debit')"/></th>
@@ -208,6 +237,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         <template v-for="row in rows" :key="row.key">
           <tr v-if="row.kind === 'batch'" class="batch" :class="{selected: row.key === selectedKey}" :aria-selected="row.key === selectedKey"
               @click="list.select(row.key)" @dblclick="list.select(row.key); openEdit()">
+            <td>{{ row.batchId }}</td>
             <td>
               <span class="code">
                 <button v-if="row.expandable" type="button" class="toggle" tabindex="-1" :aria-expanded="!row.collapsed"
@@ -227,6 +257,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           </tr>
           <tr v-else class="line" :class="{selected: row.key === selectedKey}" :aria-selected="row.key === selectedKey"
               @click="list.select(row.key)" @dblclick="list.select(row.key); openEdit()">
+            <td/>
             <td><span :style="{paddingLeft: `${INDENT_PX}px`}">{{ row.account }}</span></td>
             <td>{{ row.currency }}</td>
             <td class="num">{{ row.debit }}</td>

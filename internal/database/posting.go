@@ -26,6 +26,8 @@ var postingHandlers = map[ledger.OperationID]postingHandler{
 	ledger.InventWriteoff:   balanceHandler{},
 	ledger.InventTransfer:   balanceHandler{},
 	ledger.InventCorrection: balanceHandler{},
+	ledger.Purch:            balanceHandler{},
+	ledger.Sales:            balanceHandler{},
 }
 
 // balanceHandler - общая операция: остаток счета каждой проводки (в том числе по торговому счету) меняется

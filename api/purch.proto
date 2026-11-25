@@ -1,0 +1,182 @@
+syntax = "proto3";
+
+package ledger;
+
+import "batch.proto";
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// PurchService - закупки открытой БД (таблицы purch_table и purch_trans): документ поступления номенклатуры от
+// поставщика. Разноска создает и проводит операцию главной книги "purch": кредит счета шапки на сумму документа с
+// поставщиком; на каждую строку дебет ее счета (у товара - остаток со складом и количеством, у услуги - расходы, без
+// склада); у товара группы "сразу в расход" еще дебет счета расходов группы и кредит счета остатка; при разных
+// валютах счета шапки и счетов строк - пара торговых проводок.
+service PurchService {
+  // ListPurchTables возвращает закупки со строками по фильтру, по убыванию date_time, затем id.
+  rpc ListPurchTables(ListPurchTablesRequest) returns (ListPurchTablesResponse);
+  // ResolvePurchDefaults подбирает значения по умолчанию для ввода (без сохранения): счет шапки - действующий счет
+  // источника поступлений поставщика, счет строки товара - действующий счет учета по умолчанию группы номенклатуры, у
+  // услуги - действующий счет расходов группы.
+  rpc ResolvePurchDefaults(ResolvePurchDefaultsRequest) returns (ResolvePurchDefaultsResponse);
+  // CreatePurchTable добавляет неразнесенную закупку. Пустые счет шапки и счета строк заполняются значениями по
+  // умолчанию (как ResolvePurchDefaults); amount_sum при одной валюте счета шапки и счетов строк вычисляется (сумма
+  // amount строк). Нарушения возвращаются в ответе; при их наличии ничего не сохраняется. Здесь проверяется структура
+  // (даты, неизвестные id, виртуальные и торговые счета); полнота и баланс - при разноске.
+  rpc CreatePurchTable(PurchTableInput) returns (PurchTableResult);
+  // UpdatePurchTable изменяет неразнесенную закупку; строки заменяют прежние целиком. Разнесенная - нарушение
+  // error.purch_posted. Неизвестный id - ошибка.
+  rpc UpdatePurchTable(UpdatePurchTableRequest) returns (PurchTableResult);
+  // DeletePurchTable удаляет неразнесенную закупку вместе со строками; разнесенная - нарушение error.purch_posted.
+  // Неизвестный id - ошибка.
+  rpc DeletePurchTable(PurchTableIdRequest) returns (DeletePurchTableResponse);
+  // PostPurchTable разносит закупку в одной транзакции: создает и проводит операцию главной книги. При нарушениях
+  // ничего не создается.
+  rpc PostPurchTable(PurchTableIdRequest) returns (PurchTableResult);
+  // UnpostPurchTable отменяет разноску в одной транзакции: снимает проведение, удаляет операцию главной книги вместе
+  // со строками, закупка снова не разнесена. Если товар уже списан - нарушение error.stock_unpost_insufficient.
+  rpc UnpostPurchTable(PurchTableIdRequest) returns (PurchTableResult);
+}
+
+// ListPurchTablesRequest - фильтр списка закупок; пустые значения - без ограничения.
+message ListPurchTablesRequest {
+  // Границы date_time включительно (YYYYMMDDhhmmss), 0 - нет.
+  int64 date_from = 1;
+  int64 date_to = 2;
+  // Поставщик (или любой его подчиненный); 0 - любой.
+  int64 counterparty_id = 3;
+  // Склад; 0 - любой.
+  int64 location_id = 4;
+  // Фильтр по признаку разноски.
+  PostedFilter posted = 5;
+  // Номер документа: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
+  // отбрасываются; пусто - без ограничения.
+  string number = 6;
+}
+
+// PurchLine - строка закупки. Суммы - в минимальных единицах: qty - единицы измерения номенклатуры (unit.denom),
+// amount - валюты счета строки (currency.denom).
+message PurchLine {
+  int64 id = 1;
+  BatchLineItem item = 2;
+  int64 qty = 3;
+  int64 amount = 4;
+  // Счет строки: у товара - счет остатка, у услуги - счет расходов; пусто (id = 0), если не задан.
+  AccountRef account = 5;
+  // Валюта счета строки; пусто, если счет не задан.
+  Currency currency = 6;
+  // Признак строки "сразу в расход": при разноске товар строки списывается на счет расходов группы
+  // (expense_account); у услуги всегда false. Хранится в строке и задается при сохранении.
+  bool expensed = 7;
+  // Действующий счет расходов группы номенклатуры (только чтение); пусто, если не задан.
+  AccountRef expense_account = 8;
+  // Валюта счета расходов; пусто, если счет не задан.
+  Currency expense_currency = 9;
+}
+
+// PurchTable - закупка со строками, по порядку ввода (id). account/currency - счет расчетов шапки (кредит);
+// location - склад поступления.
+message PurchTable {
+  int64 id = 1;
+  // Дата и время UTC YYYYMMDDhhmmss.
+  int64 date_time = 2;
+  string note = 3;
+  // Поставщик; пусто (id = 0), если не задан.
+  CounterpartyRef counterparty = 4;
+  // Склад; пусто (id = 0), если не выбран.
+  LocationRef location = 5;
+  AccountRef account = 6;
+  // Валюта счета шапки; пусто, если счет не задан.
+  Currency currency = 7;
+  // Сумма документа в минимальных единицах валюты счета шапки.
+  int64 amount_sum = 8;
+  // Операция главной книги, созданная разноской; 0 - не разнесена.
+  int64 ledger_batch_id = 9;
+  // Закупка разнесена (ledger_batch_id != 0): менять и удалять нельзя до отмены разноски.
+  bool posted = 10;
+  repeated PurchLine lines = 11;
+}
+
+message ListPurchTablesResponse {
+  repeated PurchTable purch_tables = 1;
+}
+
+// PurchLineInput - значения строки при сохранении. qty и amount не отрицательные. account_id = 0 - подставить по
+// умолчанию (как ResolvePurchDefaults).
+message PurchLineInput {
+  int64 item_id = 1;
+  int64 qty = 2;
+  int64 amount = 3;
+  int64 account_id = 4;
+  // Признак "сразу в расход" (хранится как передан, по умолчанию false); начальное значение для новой строки
+  // интерфейс берет из PurchItemDefault.expense_on_purchase. У услуги игнорируется (сохраняется false).
+  bool expensed = 5;
+}
+
+// PurchTableInput - значения закупки при создании/изменении; строки заменяют прежние целиком. date_time = 0 - текущий
+// момент. Пустой (0) счет шапки при заданном поставщике подставляется по умолчанию. amount_sum учитывается только при
+// разных валютах счета шапки и счетов строк, иначе вычисляется.
+message PurchTableInput {
+  int64 date_time = 1;
+  string note = 2;
+  int64 counterparty_id = 3;
+  int64 location_id = 4;
+  int64 account_id = 5;
+  int64 amount_sum = 6;
+  repeated PurchLineInput lines = 7;
+}
+
+message UpdatePurchTableRequest {
+  int64 id = 1;
+  PurchTableInput purch_table = 2;
+}
+
+message PurchTableIdRequest {
+  int64 id = 1;
+}
+
+// ResolvePurchDefaultsRequest - поставщик и номенклатуры, для которых нужны значения по умолчанию.
+message ResolvePurchDefaultsRequest {
+  // 0 - поставщика нет.
+  int64 counterparty_id = 1;
+  repeated int64 item_ids = 2;
+}
+
+// PurchItemDefault - счет строки по умолчанию для номенклатуры.
+message PurchItemDefault {
+  int64 item_id = 1;
+  // Пусто, если не найден.
+  AccountRef account = 2;
+  Currency currency = 3;
+  // Действующий признак группы номенклатуры "сразу в расход" у товара (начальное значение
+  // PurchLineInput.expensed); у услуги и ненайденной номенклатуры false.
+  bool expense_on_purchase = 4;
+}
+
+message ResolvePurchDefaultsResponse {
+  // Счет шапки по умолчанию; пусто, если не задан.
+  AccountRef account = 1;
+  Currency currency = 2;
+  repeated PurchItemDefault items = 3;
+}
+
+// PurchTableResult - итог создания/изменения/разноски/отмены: закупка в актуальном виде либо нарушения. Поля
+// нарушений: "date_time", "counterparty_id", "location_id", "account_id" (счет шапки), "amount_sum", "lines"
+// (закупка в целом), "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" / "lines[i].account_id" (i - номер
+// строки в отправленном списке, с 0), "id" (закупка в целом). У нарушений проводок разноски в params["purch_field"]
+// указано поле закупки, которое нужно исправить. Ключи (параметры в скобках): error.purch_date_invalid,
+// error.purch_counterparty_unknown {id}, error.purch_counterparty_required, error.purch_location_unknown {id},
+// error.purch_location_required, error.purch_account_unknown {id}, error.purch_account_invalid {id} (виртуальный или
+// торговый счет), error.purch_account_required, error.purch_line_account_required, error.purch_item_unknown {id},
+// error.purch_posted, error.purch_already_posted, error.purch_not_posted, error.purch_lines_required,
+// error.purch_qty_invalid, error.purch_qty_required, error.purch_amount_invalid, error.purch_lines_currency_mixed
+// {currencies}, error.purch_amount_sum_required, error.purch_accounts_same {id}, error.purch_expense_account_required
+// {id} (поле "lines[i].item_id"), error.stock_unpost_insufficient.
+message PurchTableResult {
+  PurchTable purch_table = 1;
+  repeated Violation violations = 2;
+}
+
+message DeletePurchTableResponse {
+  repeated Violation violations = 1;
+}

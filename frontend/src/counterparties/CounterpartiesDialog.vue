@@ -3,7 +3,7 @@ import {nextTick, onMounted, ref, watch} from 'vue'
 import type {Counterparty} from '@/api/gen/counterparty'
 import {defaultParentId} from '@/accounts/accountForm'
 import {usePick} from '@/catalog/usePick'
-import BaseDialog from '@/dialogs/BaseDialog.vue'
+import CatalogFrame from '@/catalog/CatalogFrame.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useColumnWidths} from '@/table/useColumnWidths'
@@ -11,7 +11,7 @@ import CounterpartyEditDialog from './CounterpartyEditDialog.vue'
 import {useCounterpartyList} from './counterpartyList'
 
 // pickMode - окно открыто для выбора записи (см. catalog/usePick.ts); выбранный id уходит в pick
-const props = defineProps<{ pickMode?: boolean }>()
+const props = defineProps<{ pickMode?: boolean; asTab?: boolean }>()
 const emit = defineEmits<{ close: []; pick: [id: string] }>()
 
 const {t} = useI18n()
@@ -101,7 +101,7 @@ function onTableKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <BaseDialog :title="t('dialog.counterparties.title')" resizable bounds-key="counterparties" initial-focus=".table-wrap" default-width="min(720px, 70vw)" default-height="min(520px, 80vh)"
+  <CatalogFrame :title="t('dialog.counterparties.title')" bounds-key="counterparties" reference="counterparties" :pick-mode="pickMode" :as-tab="asTab" initial-focus=".table-wrap" default-width="min(720px, 70vw)" default-height="min(520px, 80vh)"
               @close="emit('close')" @keydown="onKeydown">
     <div class="counterparties">
       <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">
@@ -143,7 +143,7 @@ function onTableKeydown(e: KeyboardEvent): void {
       <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
       <button type="button" class="btn" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
     </template>
-  </BaseDialog>
+  </CatalogFrame>
   <CounterpartyEditDialog v-if="editor" :counterparty="editor.counterparty" :items="list.items.value" :parent-id="editor.parentId" :reload-items="() => list.reload()" @close="editor = null" @saved="onSaved"/>
 </template>
 

@@ -75,6 +75,8 @@ type Exchange struct {
 type ExchangeFilter struct {
 	// DateFrom и DateTo - границы date_time включительно (YYYYMMDDhhmmss); 0 - без ограничения.
 	DateFrom, DateTo int64
+	// Number - подстрока номера (id) документа; пусто - без ограничения (см. DocNumberFilter).
+	Number string
 }
 
 // ExchangeInput - значения обмена при создании и изменении. Нулевой DateTime заменяется текущим моментом.

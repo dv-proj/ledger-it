@@ -9,6 +9,8 @@ export function GetColumnWidths(arg1:string):Promise<Record<string, number>>;
 
 export function GetDialogBounds(arg1:string):Promise<appstate.DialogBounds>;
 
+export function GetOpenAsTab():Promise<Record<string, boolean>>;
+
 export function GetOpenTabs():Promise<appstate.OpenTabs>;
 
 export function OpenDatabase():Promise<string>;
@@ -22,6 +24,8 @@ export function SaveDialogBounds(arg1:string,arg2:appstate.DialogBounds):Promise
 export function SaveOpenTabs(arg1:appstate.OpenTabs):Promise<void>;
 
 export function SetLanguage(arg1:string):Promise<void>;
+
+export function SetOpenAsTab(arg1:string,arg2:boolean):Promise<void>;
 
 export function SetTheme(arg1:string):Promise<void>;
 

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
@@ -55,6 +56,8 @@ func (s *Service) ListBatches(ctx context.Context, f ledger.BatchFilter) ([]ledg
 	if db == nil {
 		return nil, ErrNoDatabase
 	}
+	opsCond, opsArgs := batchOperationsCond(f.Operations)
+	numCond, numArgs := docNumberCond("b.id", ledger.DocNumberFilter(f.Number))
 	return loadBatches(ctx, db, `(? = 0 OR b.date_time >= ?) AND (? = 0 OR b.date_time <= ?)
 	  AND (? = 0 OR EXISTS (SELECT 1 FROM ledger_trans x
 	                        JOIN ledger_accounts xa ON xa.id = x.ledger_account_id
@@ -64,9 +67,22 @@ func (s *Service) ListBatches(ctx context.Context, f ledger.BatchFilter) ([]ledg
 	                        JOIN counterparty yc ON yc.id = y.counterparty_id
 	                        JOIN counterparty fc ON fc.id = ?
 	                        WHERE y.ledger_batch_id = b.id AND yc.lft >= fc.lft AND yc.rgt <= fc.rgt))
-	  AND (? = 0 OR b.posted = (? = 1))`,
-		f.DateFrom, f.DateFrom, f.DateTo, f.DateTo, int64(f.Account), int64(f.Account),
-		int64(f.Counterparty), int64(f.Counterparty), int(f.Posted), int(f.Posted))
+	  AND (? = 0 OR b.posted = (? = 1))`+opsCond+` AND `+numCond,
+		append(append([]any{f.DateFrom, f.DateFrom, f.DateTo, f.DateTo, int64(f.Account), int64(f.Account),
+			int64(f.Counterparty), int64(f.Counterparty), int(f.Posted), int(f.Posted)}, opsArgs...), numArgs...)...)
+}
+
+// batchOperationsCond возвращает условие (с ведущим " AND ") и аргументы фильтра по типам операций; пусто - без
+// ограничения.
+func batchOperationsCond(ops []ledger.OperationID) (cond string, args []any) {
+	if len(ops) == 0 {
+		return "", nil
+	}
+	args = make([]any, len(ops))
+	for i, o := range ops {
+		args[i] = string(o)
+	}
+	return ` AND b.ledger_operation_id IN (?` + strings.Repeat(`, ?`, len(ops)-1) + `)`, args
 }
 
 // loadBatches читает операции, подходящие под условие where (над таблицей ledger_batch с псевдонимом b),

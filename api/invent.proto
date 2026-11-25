@@ -102,6 +102,9 @@ message ListInventJournalsRequest {
   PostedFilter posted = 4;
   // Типы операций (множественный выбор); пусто - любой. См. operation_id.
   repeated string operation_ids = 5;
+  // Номер документа: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
+  // отбрасываются; пусто - без ограничения.
+  string number = 6;
 }
 
 // InventLine - строка журнала. Суммы - в минимальных единицах: qty - единицы измерения номенклатуры (unit.denom),

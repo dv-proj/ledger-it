@@ -65,7 +65,7 @@ describe('LocationsDialog', () => {
     const w2 = await mountDialog()
     await root(w2).trigger('keydown', {key: 'F2'})
     expect(document.body.textContent).toContain('Edit storage location (Warehouse)')
-    expect((document.body.querySelectorAll('input')[0] as HTMLInputElement).value).toBe('C1')
+    expect((document.body.querySelectorAll('input:not([type=checkbox])')[0] as HTMLInputElement).value).toBe('C1')
     w2.unmount()
 
     const w3 = await mountDialog()

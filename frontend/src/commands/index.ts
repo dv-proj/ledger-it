@@ -1,9 +1,12 @@
 import {computed, type Ref} from 'vue'
 import {openBatchesTab} from '@/batches/openTab'
+import {openReference} from '@/catalog/references'
 import type {IconName} from '@/components/icons'
 import {useDialogs} from '@/dialogs/store'
 import {openExchangesTab} from '@/exchanges/openTab'
 import {openInventTab, openNewInvent} from '@/invent/openTab'
+import {openNewPurch, openPurchTab} from '@/purch/openTab'
+import {openNewSales, openSalesTab} from '@/sales/openTab'
 import {openItemStocksTab} from '@/reports/openTab'
 import type {MessageKey} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -31,6 +34,10 @@ export type CommandId =
   | 'invent.new.transfer'
   | 'invent.new.correction'
   | 'invent.new.writeoff'
+  | 'purch.open'
+  | 'purch.new'
+  | 'sales.open'
+  | 'sales.new'
   | 'app.exit'
   | 'app.about'
 
@@ -56,12 +63,12 @@ const commands: Record<CommandId, Command> = {
   'theme.dark': {id: 'theme.dark', labelKey: 'menu.file.settings.theme.dark', enabled: always, run: () => shell.setTheme('dark')},
   'db.wal': {id: 'db.wal', labelKey: 'menu.file.settings.wal', enabled: always, run: shell.toggleWal},
   'db.params': {id: 'db.params', labelKey: 'menu.file.settings.db_params', enabled: shell.hasDatabase, run: dialogs.openSettings},
-  'rates.open': {id: 'rates.open', labelKey: 'menu.references.rates', enabled: shell.hasDatabase, run: dialogs.openRates},
-  'currencies.open': {id: 'currencies.open', labelKey: 'menu.references.currencies', enabled: shell.hasDatabase, run: dialogs.openCurrencies},
-  'counterparties.open': {id: 'counterparties.open', labelKey: 'menu.references.counterparties', enabled: shell.hasDatabase, run: dialogs.openCounterparties},
-  'items.open': {id: 'items.open', labelKey: 'menu.references.items', enabled: shell.hasDatabase, run: dialogs.openItems},
-  'units.open': {id: 'units.open', labelKey: 'menu.references.units', enabled: shell.hasDatabase, run: dialogs.openUnits},
-  'locations.open': {id: 'locations.open', labelKey: 'menu.references.locations', enabled: shell.hasDatabase, run: dialogs.openLocations},
+  'rates.open': {id: 'rates.open', labelKey: 'menu.references.rates', enabled: shell.hasDatabase, run: () => openReference('rates')},
+  'currencies.open': {id: 'currencies.open', labelKey: 'menu.references.currencies', enabled: shell.hasDatabase, run: () => openReference('currencies')},
+  'counterparties.open': {id: 'counterparties.open', labelKey: 'menu.references.counterparties', enabled: shell.hasDatabase, run: () => openReference('counterparties')},
+  'items.open': {id: 'items.open', labelKey: 'menu.references.items', enabled: shell.hasDatabase, run: () => openReference('items')},
+  'units.open': {id: 'units.open', labelKey: 'menu.references.units', enabled: shell.hasDatabase, run: () => openReference('units')},
+  'locations.open': {id: 'locations.open', labelKey: 'menu.references.locations', enabled: shell.hasDatabase, run: () => openReference('locations')},
   'itemStocks.open': {id: 'itemStocks.open', labelKey: 'menu.reports.item_stocks', enabled: shell.hasDatabase, run: openItemStocksTab},
   'batches.open': {id: 'batches.open', labelKey: 'menu.operations.batches', enabled: shell.hasDatabase, run: openBatchesTab},
   'exchanges.open': {id: 'exchanges.open', labelKey: 'menu.operations.exchanges', enabled: shell.hasDatabase, run: openExchangesTab},
@@ -70,6 +77,10 @@ const commands: Record<CommandId, Command> = {
   'invent.new.transfer': {id: 'invent.new.transfer', labelKey: 'invent.command.new_transfer', enabled: shell.hasDatabase, run: () => openNewInvent('transfer')},
   'invent.new.correction': {id: 'invent.new.correction', labelKey: 'invent.command.new_correction', enabled: shell.hasDatabase, run: () => openNewInvent('correction')},
   'invent.new.writeoff': {id: 'invent.new.writeoff', labelKey: 'invent.command.new_writeoff', enabled: shell.hasDatabase, run: () => openNewInvent('writeoff')},
+  'purch.open': {id: 'purch.open', labelKey: 'menu.operations.purch', enabled: shell.hasDatabase, run: openPurchTab},
+  'purch.new': {id: 'purch.new', labelKey: 'purch.command.new', enabled: shell.hasDatabase, run: openNewPurch},
+  'sales.open': {id: 'sales.open', labelKey: 'menu.operations.sales', enabled: shell.hasDatabase, run: openSalesTab},
+  'sales.new': {id: 'sales.new', labelKey: 'sales.command.new', enabled: shell.hasDatabase, run: openNewSales},
   'app.exit': {id: 'app.exit', labelKey: 'menu.file.exit', enabled: always, run: shell.exit},
   'app.about': {id: 'app.about', labelKey: 'menu.about', enabled: always, run: dialogs.openAbout},
 }

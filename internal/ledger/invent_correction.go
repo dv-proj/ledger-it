@@ -270,7 +270,7 @@ func inventCorrectionFieldOf(k int, suffix string, j InventJournal) string {
 		switch suffix {
 		case suffixItem:
 			return LineItemField(i)
-		case "qty":
+		case suffixQty:
 			return LineQtyField(i)
 		case suffixLocation:
 			return FieldInventFromLocation

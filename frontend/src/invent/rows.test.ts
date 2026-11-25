@@ -8,7 +8,7 @@ describe('inventRows', () => {
   it('formats the columns in server order, amount in the paired account currency', () => {
     const rows = inventRows([journal('1'), journal('2', {posted: true, from_currency: kwd, amount_sum: '12345', counterparty: undefined, to_location: undefined, from_account: {id: '0', full_code: '', name: ''}})], fmt)
     expect(rows.map((r) => r.id)).toEqual(['1', '2'])
-    expect(rows[0]).toEqual({id: '1', dateTime: '@20261105103000', operation: 'Receipt', counterparty: 'A Alpha', location: 'W1', account: '20 Bank', amount: '10,50 $', posted: false})
+    expect(rows[0]).toEqual({id: '1', dateTime: '@20261105103000', operation: 'Receipt', counterparty: 'A Alpha', location: 'W1', account: '20 Bank', amount: '10,50 $', posted: false, note: 'note1'})
     expect(rows[1]).toMatchObject({counterparty: '', location: '', account: '', amount: '12,345 KWD', posted: true})
   })
 

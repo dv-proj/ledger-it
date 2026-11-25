@@ -12,6 +12,7 @@ export interface InventRow {
   account: string
   amount: string
   posted: boolean
+  note: string
 }
 
 // Строка дерева: журнал (разворачивается в свои строки) или строка журнала
@@ -86,6 +87,7 @@ export function inventRows(journals: readonly InventJournal[], fmt: InventRowFor
       account: transfer ? route(accountText(j.from_account), accountText(j.to_account)) : isCorrection(j) ? correctionAccounts(j, accountText) : accountText(pair.account),
       amount: formatMoney(j.amount_sum, pair.currency, fmt.decimalSeparator),
       posted: j.posted,
+      note: j.note,
     }
   })
 }

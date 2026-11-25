@@ -21,6 +21,59 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// ExpenseOnPurchase - признак группы "при закупке сразу списывать в расход" (трехзначный).
+type ExpenseOnPurchase int32
+
+const (
+	// Не задан: значение берется у ближайшего предка с заданным (иначе "нет").
+	ExpenseOnPurchase_EXPENSE_ON_PURCHASE_UNSPECIFIED ExpenseOnPurchase = 0
+	// Закупленный товар сразу списывается в расход.
+	ExpenseOnPurchase_EXPENSE_ON_PURCHASE_YES ExpenseOnPurchase = 1
+	// Закупленный товар остается на остатке.
+	ExpenseOnPurchase_EXPENSE_ON_PURCHASE_NO ExpenseOnPurchase = 2
+)
+
+// Enum value maps for ExpenseOnPurchase.
+var (
+	ExpenseOnPurchase_name = map[int32]string{
+		0: "EXPENSE_ON_PURCHASE_UNSPECIFIED",
+		1: "EXPENSE_ON_PURCHASE_YES",
+		2: "EXPENSE_ON_PURCHASE_NO",
+	}
+	ExpenseOnPurchase_value = map[string]int32{
+		"EXPENSE_ON_PURCHASE_UNSPECIFIED": 0,
+		"EXPENSE_ON_PURCHASE_YES":         1,
+		"EXPENSE_ON_PURCHASE_NO":          2,
+	}
+)
+
+func (x ExpenseOnPurchase) Enum() *ExpenseOnPurchase {
+	p := new(ExpenseOnPurchase)
+	*p = x
+	return p
+}
+
+func (x ExpenseOnPurchase) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ExpenseOnPurchase) Descriptor() protoreflect.EnumDescriptor {
+	return file_itemgroup_proto_enumTypes[0].Descriptor()
+}
+
+func (ExpenseOnPurchase) Type() protoreflect.EnumType {
+	return &file_itemgroup_proto_enumTypes[0]
+}
+
+func (x ExpenseOnPurchase) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ExpenseOnPurchase.Descriptor instead.
+func (ExpenseOnPurchase) EnumDescriptor() ([]byte, []int) {
+	return file_itemgroup_proto_rawDescGZIP(), []int{0}
+}
+
 type ListItemGroupsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -77,8 +130,24 @@ type ItemGroup struct {
 	DefaultAccount *AccountRef `protobuf:"bytes,9,opt,name=default_account,json=defaultAccount,proto3" json:"default_account,omitempty"`
 	// Действующий счет учета по умолчанию: собственный либо ближайшей родительской группы с заданным; пусто, если нет.
 	DefaultAccountEffective *AccountRef `protobuf:"bytes,10,opt,name=default_account_effective,json=defaultAccountEffective,proto3" json:"default_account_effective,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	// Собственный признак "при закупке сразу списывать в расход".
+	ExpenseOnPurchase ExpenseOnPurchase `protobuf:"varint,11,opt,name=expense_on_purchase,json=expenseOnPurchase,proto3,enum=ledger.ExpenseOnPurchase" json:"expense_on_purchase,omitempty"`
+	// Действующий признак: собственный либо ближайшей группы-предка с заданным; без заданного значения - false.
+	ExpenseOnPurchaseEffective bool `protobuf:"varint,12,opt,name=expense_on_purchase_effective,json=expenseOnPurchaseEffective,proto3" json:"expense_on_purchase_effective,omitempty"`
+	// Собственный счет расходов группы; пусто (id = 0), если не задан.
+	ExpenseAccount *AccountRef `protobuf:"bytes,13,opt,name=expense_account,json=expenseAccount,proto3" json:"expense_account,omitempty"`
+	// Действующий счет расходов: собственный либо ближайшей группы-предка с заданным; пусто, если нет.
+	ExpenseAccountEffective *AccountRef `protobuf:"bytes,14,opt,name=expense_account_effective,json=expenseAccountEffective,proto3" json:"expense_account_effective,omitempty"`
+	// Собственный счет дохода группы; пусто (id = 0), если не задан.
+	IncomeAccount *AccountRef `protobuf:"bytes,15,opt,name=income_account,json=incomeAccount,proto3" json:"income_account,omitempty"`
+	// Действующий счет дохода: собственный либо ближайшей группы-предка с заданным; пусто, если нет.
+	IncomeAccountEffective *AccountRef `protobuf:"bytes,16,opt,name=income_account_effective,json=incomeAccountEffective,proto3" json:"income_account_effective,omitempty"`
+	// Собственный счет себестоимости продаж группы; пусто (id = 0), если не задан.
+	CostAccount *AccountRef `protobuf:"bytes,17,opt,name=cost_account,json=costAccount,proto3" json:"cost_account,omitempty"`
+	// Действующий счет себестоимости продаж: собственный либо ближайшей группы-предка с заданным; пусто, если нет.
+	CostAccountEffective *AccountRef `protobuf:"bytes,18,opt,name=cost_account_effective,json=costAccountEffective,proto3" json:"cost_account_effective,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *ItemGroup) Reset() {
@@ -181,6 +250,62 @@ func (x *ItemGroup) GetDefaultAccountEffective() *AccountRef {
 	return nil
 }
 
+func (x *ItemGroup) GetExpenseOnPurchase() ExpenseOnPurchase {
+	if x != nil {
+		return x.ExpenseOnPurchase
+	}
+	return ExpenseOnPurchase_EXPENSE_ON_PURCHASE_UNSPECIFIED
+}
+
+func (x *ItemGroup) GetExpenseOnPurchaseEffective() bool {
+	if x != nil {
+		return x.ExpenseOnPurchaseEffective
+	}
+	return false
+}
+
+func (x *ItemGroup) GetExpenseAccount() *AccountRef {
+	if x != nil {
+		return x.ExpenseAccount
+	}
+	return nil
+}
+
+func (x *ItemGroup) GetExpenseAccountEffective() *AccountRef {
+	if x != nil {
+		return x.ExpenseAccountEffective
+	}
+	return nil
+}
+
+func (x *ItemGroup) GetIncomeAccount() *AccountRef {
+	if x != nil {
+		return x.IncomeAccount
+	}
+	return nil
+}
+
+func (x *ItemGroup) GetIncomeAccountEffective() *AccountRef {
+	if x != nil {
+		return x.IncomeAccountEffective
+	}
+	return nil
+}
+
+func (x *ItemGroup) GetCostAccount() *AccountRef {
+	if x != nil {
+		return x.CostAccount
+	}
+	return nil
+}
+
+func (x *ItemGroup) GetCostAccountEffective() *AccountRef {
+	if x != nil {
+		return x.CostAccountEffective
+	}
+	return nil
+}
+
 type ListItemGroupsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ItemGroups    []*ItemGroup           `protobuf:"bytes,1,rep,name=item_groups,json=itemGroups,proto3" json:"item_groups,omitempty"`
@@ -235,8 +360,17 @@ type ItemGroupInput struct {
 	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	// Счет учета по умолчанию; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
 	DefaultAccountId int64 `protobuf:"varint,4,opt,name=default_account_id,json=defaultAccountId,proto3" json:"default_account_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Признак "сразу в расход"; INHERIT - не задан (наследуется).
+	ExpenseOnPurchase ExpenseOnPurchase `protobuf:"varint,5,opt,name=expense_on_purchase,json=expenseOnPurchase,proto3,enum=ledger.ExpenseOnPurchase" json:"expense_on_purchase,omitempty"`
+	// Счет расходов группы; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
+	ExpenseAccountId int64 `protobuf:"varint,6,opt,name=expense_account_id,json=expenseAccountId,proto3" json:"expense_account_id,omitempty"`
+	// Счет дохода группы; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
+	IncomeAccountId int64 `protobuf:"varint,7,opt,name=income_account_id,json=incomeAccountId,proto3" json:"income_account_id,omitempty"`
+	// Счет себестоимости продаж группы (дебет проводки себестоимости); 0 - не задан (действует значение ближайшего
+	// предка). Не виртуальный и не торговый.
+	CostAccountId int64 `protobuf:"varint,8,opt,name=cost_account_id,json=costAccountId,proto3" json:"cost_account_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ItemGroupInput) Reset() {
@@ -297,6 +431,34 @@ func (x *ItemGroupInput) GetDefaultAccountId() int64 {
 	return 0
 }
 
+func (x *ItemGroupInput) GetExpenseOnPurchase() ExpenseOnPurchase {
+	if x != nil {
+		return x.ExpenseOnPurchase
+	}
+	return ExpenseOnPurchase_EXPENSE_ON_PURCHASE_UNSPECIFIED
+}
+
+func (x *ItemGroupInput) GetExpenseAccountId() int64 {
+	if x != nil {
+		return x.ExpenseAccountId
+	}
+	return 0
+}
+
+func (x *ItemGroupInput) GetIncomeAccountId() int64 {
+	if x != nil {
+		return x.IncomeAccountId
+	}
+	return 0
+}
+
+func (x *ItemGroupInput) GetCostAccountId() int64 {
+	if x != nil {
+		return x.CostAccountId
+	}
+	return 0
+}
+
 type UpdateItemGroupRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -353,7 +515,9 @@ func (x *UpdateItemGroupRequest) GetItemGroup() *ItemGroupInput {
 // "parent_id", "code", "name". Ключи (параметры в скобках): error.item_group_code_invalid,
 // error.item_group_code_duplicate {full_code}, error.item_group_name_required,
 // error.item_group_parent_unknown {id}, error.item_group_parent_cycle; поле "default_account_id":
-// error.item_group_default_account_unknown {id}, error.item_group_default_account_invalid {id} (виртуальный или торговый счет).
+// error.item_group_default_account_unknown {id}, error.item_group_default_account_invalid {id} (виртуальный или торговый счет);
+// поля "expense_account_id", "income_account_id" и "cost_account_id": error.item_group_{expense,income,cost}_account_unknown
+// {id}, error.item_group_{expense,income,cost}_account_invalid {id}.
 type ItemGroupResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ItemGroup     *ItemGroup             `protobuf:"bytes,1,opt,name=item_group,json=itemGroup,proto3" json:"item_group,omitempty"`
@@ -501,7 +665,7 @@ var File_itemgroup_proto protoreflect.FileDescriptor
 const file_itemgroup_proto_rawDesc = "" +
 	"\n" +
 	"\x0fitemgroup.proto\x12\x06ledger\x1a\fcommon.proto\"\x17\n" +
-	"\x15ListItemGroupsRequest\"\xe0\x02\n" +
+	"\x15ListItemGroupsRequest\"\x85\a\n" +
 	"\tItemGroup\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05level\x18\x02 \x01(\x05R\x05level\x12!\n" +
@@ -513,15 +677,27 @@ const file_itemgroup_proto_rawDesc = "" +
 	"\thas_items\x18\b \x01(\bR\bhasItems\x12;\n" +
 	"\x0fdefault_account\x18\t \x01(\v2\x12.ledger.AccountRefR\x0edefaultAccount\x12N\n" +
 	"\x19default_account_effective\x18\n" +
-	" \x01(\v2\x12.ledger.AccountRefR\x17defaultAccountEffective\"L\n" +
+	" \x01(\v2\x12.ledger.AccountRefR\x17defaultAccountEffective\x12I\n" +
+	"\x13expense_on_purchase\x18\v \x01(\x0e2\x19.ledger.ExpenseOnPurchaseR\x11expenseOnPurchase\x12A\n" +
+	"\x1dexpense_on_purchase_effective\x18\f \x01(\bR\x1aexpenseOnPurchaseEffective\x12;\n" +
+	"\x0fexpense_account\x18\r \x01(\v2\x12.ledger.AccountRefR\x0eexpenseAccount\x12N\n" +
+	"\x19expense_account_effective\x18\x0e \x01(\v2\x12.ledger.AccountRefR\x17expenseAccountEffective\x129\n" +
+	"\x0eincome_account\x18\x0f \x01(\v2\x12.ledger.AccountRefR\rincomeAccount\x12L\n" +
+	"\x18income_account_effective\x18\x10 \x01(\v2\x12.ledger.AccountRefR\x16incomeAccountEffective\x125\n" +
+	"\fcost_account\x18\x11 \x01(\v2\x12.ledger.AccountRefR\vcostAccount\x12H\n" +
+	"\x16cost_account_effective\x18\x12 \x01(\v2\x12.ledger.AccountRefR\x14costAccountEffective\"L\n" +
 	"\x16ListItemGroupsResponse\x122\n" +
 	"\vitem_groups\x18\x01 \x03(\v2\x11.ledger.ItemGroupR\n" +
-	"itemGroups\"\x83\x01\n" +
+	"itemGroups\"\xd0\x02\n" +
 	"\x0eItemGroupInput\x12\x1b\n" +
 	"\tparent_id\x18\x01 \x01(\x03R\bparentId\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12,\n" +
-	"\x12default_account_id\x18\x04 \x01(\x03R\x10defaultAccountId\"_\n" +
+	"\x12default_account_id\x18\x04 \x01(\x03R\x10defaultAccountId\x12I\n" +
+	"\x13expense_on_purchase\x18\x05 \x01(\x0e2\x19.ledger.ExpenseOnPurchaseR\x11expenseOnPurchase\x12,\n" +
+	"\x12expense_account_id\x18\x06 \x01(\x03R\x10expenseAccountId\x12*\n" +
+	"\x11income_account_id\x18\a \x01(\x03R\x0fincomeAccountId\x12&\n" +
+	"\x0fcost_account_id\x18\b \x01(\x03R\rcostAccountId\"_\n" +
 	"\x16UpdateItemGroupRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x125\n" +
 	"\n" +
@@ -537,7 +713,11 @@ const file_itemgroup_proto_rawDesc = "" +
 	"\x17DeleteItemGroupResponse\x121\n" +
 	"\n" +
 	"violations\x18\x01 \x03(\v2\x11.ledger.ViolationR\n" +
-	"violations2\xc7\x02\n" +
+	"violations*q\n" +
+	"\x11ExpenseOnPurchase\x12#\n" +
+	"\x1fEXPENSE_ON_PURCHASE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17EXPENSE_ON_PURCHASE_YES\x10\x01\x12\x1a\n" +
+	"\x16EXPENSE_ON_PURCHASE_NO\x10\x022\xc7\x02\n" +
 	"\x10ItemGroupService\x12O\n" +
 	"\x0eListItemGroups\x12\x1d.ledger.ListItemGroupsRequest\x1a\x1e.ledger.ListItemGroupsResponse\x12B\n" +
 	"\x0fCreateItemGroup\x12\x16.ledger.ItemGroupInput\x1a\x17.ledger.ItemGroupResult\x12J\n" +
@@ -556,40 +736,50 @@ func file_itemgroup_proto_rawDescGZIP() []byte {
 	return file_itemgroup_proto_rawDescData
 }
 
+var file_itemgroup_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_itemgroup_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_itemgroup_proto_goTypes = []any{
-	(*ListItemGroupsRequest)(nil),   // 0: ledger.ListItemGroupsRequest
-	(*ItemGroup)(nil),               // 1: ledger.ItemGroup
-	(*ListItemGroupsResponse)(nil),  // 2: ledger.ListItemGroupsResponse
-	(*ItemGroupInput)(nil),          // 3: ledger.ItemGroupInput
-	(*UpdateItemGroupRequest)(nil),  // 4: ledger.UpdateItemGroupRequest
-	(*ItemGroupResult)(nil),         // 5: ledger.ItemGroupResult
-	(*DeleteItemGroupRequest)(nil),  // 6: ledger.DeleteItemGroupRequest
-	(*DeleteItemGroupResponse)(nil), // 7: ledger.DeleteItemGroupResponse
-	(*AccountRef)(nil),              // 8: ledger.AccountRef
-	(*Violation)(nil),               // 9: ledger.Violation
+	(ExpenseOnPurchase)(0),          // 0: ledger.ExpenseOnPurchase
+	(*ListItemGroupsRequest)(nil),   // 1: ledger.ListItemGroupsRequest
+	(*ItemGroup)(nil),               // 2: ledger.ItemGroup
+	(*ListItemGroupsResponse)(nil),  // 3: ledger.ListItemGroupsResponse
+	(*ItemGroupInput)(nil),          // 4: ledger.ItemGroupInput
+	(*UpdateItemGroupRequest)(nil),  // 5: ledger.UpdateItemGroupRequest
+	(*ItemGroupResult)(nil),         // 6: ledger.ItemGroupResult
+	(*DeleteItemGroupRequest)(nil),  // 7: ledger.DeleteItemGroupRequest
+	(*DeleteItemGroupResponse)(nil), // 8: ledger.DeleteItemGroupResponse
+	(*AccountRef)(nil),              // 9: ledger.AccountRef
+	(*Violation)(nil),               // 10: ledger.Violation
 }
 var file_itemgroup_proto_depIdxs = []int32{
-	8,  // 0: ledger.ItemGroup.default_account:type_name -> ledger.AccountRef
-	8,  // 1: ledger.ItemGroup.default_account_effective:type_name -> ledger.AccountRef
-	1,  // 2: ledger.ListItemGroupsResponse.item_groups:type_name -> ledger.ItemGroup
-	3,  // 3: ledger.UpdateItemGroupRequest.item_group:type_name -> ledger.ItemGroupInput
-	1,  // 4: ledger.ItemGroupResult.item_group:type_name -> ledger.ItemGroup
-	9,  // 5: ledger.ItemGroupResult.violations:type_name -> ledger.Violation
-	9,  // 6: ledger.DeleteItemGroupResponse.violations:type_name -> ledger.Violation
-	0,  // 7: ledger.ItemGroupService.ListItemGroups:input_type -> ledger.ListItemGroupsRequest
-	3,  // 8: ledger.ItemGroupService.CreateItemGroup:input_type -> ledger.ItemGroupInput
-	4,  // 9: ledger.ItemGroupService.UpdateItemGroup:input_type -> ledger.UpdateItemGroupRequest
-	6,  // 10: ledger.ItemGroupService.DeleteItemGroup:input_type -> ledger.DeleteItemGroupRequest
-	2,  // 11: ledger.ItemGroupService.ListItemGroups:output_type -> ledger.ListItemGroupsResponse
-	5,  // 12: ledger.ItemGroupService.CreateItemGroup:output_type -> ledger.ItemGroupResult
-	5,  // 13: ledger.ItemGroupService.UpdateItemGroup:output_type -> ledger.ItemGroupResult
-	7,  // 14: ledger.ItemGroupService.DeleteItemGroup:output_type -> ledger.DeleteItemGroupResponse
-	11, // [11:15] is the sub-list for method output_type
-	7,  // [7:11] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	9,  // 0: ledger.ItemGroup.default_account:type_name -> ledger.AccountRef
+	9,  // 1: ledger.ItemGroup.default_account_effective:type_name -> ledger.AccountRef
+	0,  // 2: ledger.ItemGroup.expense_on_purchase:type_name -> ledger.ExpenseOnPurchase
+	9,  // 3: ledger.ItemGroup.expense_account:type_name -> ledger.AccountRef
+	9,  // 4: ledger.ItemGroup.expense_account_effective:type_name -> ledger.AccountRef
+	9,  // 5: ledger.ItemGroup.income_account:type_name -> ledger.AccountRef
+	9,  // 6: ledger.ItemGroup.income_account_effective:type_name -> ledger.AccountRef
+	9,  // 7: ledger.ItemGroup.cost_account:type_name -> ledger.AccountRef
+	9,  // 8: ledger.ItemGroup.cost_account_effective:type_name -> ledger.AccountRef
+	2,  // 9: ledger.ListItemGroupsResponse.item_groups:type_name -> ledger.ItemGroup
+	0,  // 10: ledger.ItemGroupInput.expense_on_purchase:type_name -> ledger.ExpenseOnPurchase
+	4,  // 11: ledger.UpdateItemGroupRequest.item_group:type_name -> ledger.ItemGroupInput
+	2,  // 12: ledger.ItemGroupResult.item_group:type_name -> ledger.ItemGroup
+	10, // 13: ledger.ItemGroupResult.violations:type_name -> ledger.Violation
+	10, // 14: ledger.DeleteItemGroupResponse.violations:type_name -> ledger.Violation
+	1,  // 15: ledger.ItemGroupService.ListItemGroups:input_type -> ledger.ListItemGroupsRequest
+	4,  // 16: ledger.ItemGroupService.CreateItemGroup:input_type -> ledger.ItemGroupInput
+	5,  // 17: ledger.ItemGroupService.UpdateItemGroup:input_type -> ledger.UpdateItemGroupRequest
+	7,  // 18: ledger.ItemGroupService.DeleteItemGroup:input_type -> ledger.DeleteItemGroupRequest
+	3,  // 19: ledger.ItemGroupService.ListItemGroups:output_type -> ledger.ListItemGroupsResponse
+	6,  // 20: ledger.ItemGroupService.CreateItemGroup:output_type -> ledger.ItemGroupResult
+	6,  // 21: ledger.ItemGroupService.UpdateItemGroup:output_type -> ledger.ItemGroupResult
+	8,  // 22: ledger.ItemGroupService.DeleteItemGroup:output_type -> ledger.DeleteItemGroupResponse
+	19, // [19:23] is the sub-list for method output_type
+	15, // [15:19] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_itemgroup_proto_init() }
@@ -603,13 +793,14 @@ func file_itemgroup_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_itemgroup_proto_rawDesc), len(file_itemgroup_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_itemgroup_proto_goTypes,
 		DependencyIndexes: file_itemgroup_proto_depIdxs,
+		EnumInfos:         file_itemgroup_proto_enumTypes,
 		MessageInfos:      file_itemgroup_proto_msgTypes,
 	}.Build()
 	File_itemgroup_proto = out.File

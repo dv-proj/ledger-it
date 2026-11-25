@@ -2,10 +2,13 @@ import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {PostedFilter} from '@/api/gen/batch'
 import * as shellApi from '@/api/shell'
-import {accountService, counterpartyService, databaseService, inventService, itemService, locationService} from '@/api/rpc'
+import {accountService, batchService, counterpartyService, databaseService, inventService, itemService, locationService} from '@/api/rpc'
+import {batchFocusRequest} from '@/batches/focusRequest'
+import {batch as glBatch} from '@/batches/testData'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
+import {useTabs} from '@/tabs/store'
 import {INVENT_FILTER_DEBOUNCE_MS, resetInventFilter} from './inventList'
 import {postInventNewRequest} from './newRequest'
 import InventTab from './InventTab.vue'
@@ -15,6 +18,7 @@ vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listAccounts: vi.fn()},
+  batchService: {listBatches: vi.fn()},
   counterpartyService: {listCounterparties: vi.fn()},
   locationService: {listLocations: vi.fn()},
   itemService: {listItems: vi.fn()},
@@ -69,15 +73,15 @@ describe('InventTab', () => {
 
   it('renders the columns in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Date and time', 'Operation', 'Counterparty', 'Location', 'Paired entries account', 'Amount', 'GL entry'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Operation', 'Counterparty', 'Location', 'Paired entries account', 'Amount', 'GL entry', 'Note'])
     const rows = rowsOf(w)
     expect(rows).toHaveLength(2)
-    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(1)).toEqual(['Receipt', 'A Alpha', 'W1', '20 Bank', '10,50 $', 'Not posted'])
-    expect(rows[1]!.findAll('td')[6]!.text()).toBe('Posted')
+    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['Receipt', 'A Alpha', 'W1', '20 Bank', '10,50 $', 'Not posted', 'note1'])
+    expect(rows[1]!.findAll('td')[7]!.text()).toBe('Posted')
     // строки журнала разворачиваются под шапкой: номенклатура, количество, счет, сумма
     const lineRows = w.findAll('tbody tr.line')
     expect(lineRows).toHaveLength(2)
-    expect(lineRows[0]!.findAll('td').map((c) => c.text())).toEqual(['Milk', '2,500 l', '', '', '10:01 Cash', '10,50 $', ''])
+    expect(lineRows[0]!.findAll('td').map((c) => c.text())).toEqual(['', 'Milk', '2,500 l', '', '', '10:01 Cash', '10,50 $', '', ''])
     const req = vi.mocked(inventService.listInventJournals).mock.calls[0]![0]
     expect(req.date_from).toMatch(/^\d{14}$/)
     expect(req.posted).toBe(PostedFilter.POSTED_FILTER_UNSPECIFIED)
@@ -86,7 +90,7 @@ describe('InventTab', () => {
   it('requests the date and posted filters from the backend with a debounce', async () => {
     const w = await mountTab()
     vi.mocked(inventService.listInventJournals).mockClear()
-    await w.findAll('.filter input')[0]!.setValue('')
+    await w.findAll('.filter input')[1]!.setValue('')
     await w.find('[data-test=posted-filter]').setValue(PostedFilter.POSTED_FILTER_YES)
     expect(inventService.listInventJournals).not.toHaveBeenCalled()
     await wait(INVENT_FILTER_DEBOUNCE_MS + 60)
@@ -171,10 +175,41 @@ describe('InventTab', () => {
     await closeDialog(w)
   })
 
+  it('shows the header id in the first column and filters by number', async () => {
+    const w = await mountTab()
+    expect(rowsOf(w).map((r) => r.findAll('td')[0]!.text())).toEqual(['1', '2'])
+    vi.mocked(inventService.listInventJournals).mockClear()
+    await w.find('[data-test=number-filter]').setValue('12')
+    expect(inventService.listInventJournals).not.toHaveBeenCalled()
+    await wait(INVENT_FILTER_DEBOUNCE_MS + 60)
+    await flushPromises()
+    expect(vi.mocked(inventService.listInventJournals).mock.calls[0]![0]).toMatchObject({number: '12'})
+  })
+
+  it('enables the GL entries dropdown only for a posted journal and goes to or shows the linked entry', async () => {
+    vi.mocked(batchService.listBatches).mockResolvedValue({batches: [glBatch('9', {posted: true})]})
+    const w = await mountTab()
+    await rowsOf(w)[0]!.trigger('click')
+    expect(btn(w, 'entries').attributes('disabled')).toBeDefined()
+    await rowsOf(w)[1]!.trigger('click')
+    expect(btn(w, 'entries').attributes('disabled')).toBeUndefined()
+    await btn(w, 'entries').trigger('click')
+    await w.find('[data-test=entries-show]').trigger('click')
+    await flushPromises()
+    expect(w.find('.dialog-title-text').text()).toBe('GL entry #9')
+    await closeDialog(w)
+    await btn(w, 'entries').trigger('click')
+    await w.find('[data-test=entries-go]').trigger('click')
+    expect(useTabs().activeId.value).toBe('batches')
+    expect(batchFocusRequest.value?.id).toBe('9')
+    useTabs().clear()
+    batchFocusRequest.value = null
+  })
+
   it('opens the dialog of the journal operation: receipt, writeoff or transfer', async () => {
     vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [transferJournal('7'), plain]})
     const t = await mountTab()
-    expect(rowsOf(t)[0]!.findAll('td').map((c) => c.text()).slice(1, 6)).toEqual(['Transfer', '', 'W1 → W2', '10:01 Cash → 20 Bank', '10,50 $'])
+    expect(rowsOf(t)[0]!.findAll('td').map((c) => c.text()).slice(2, 7)).toEqual(['Transfer', '', 'W1 → W2', '10:01 Cash → 20 Bank', '10,50 $'])
     await rowsOf(t)[0]!.trigger('dblclick')
     await flushPromises()
     expect(t.find('.dialog-title-text').text()).toBe('Item transfer journal')
@@ -197,8 +232,8 @@ describe('InventTab', () => {
     const c = correctionJournal('6', {to_account: {id: '2', full_code: '10~01', name: 'Cash'}, to_currency: undefined})
     vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [c, plain]})
     const w = await mountTab()
-    expect(rowsOf(w)[0]!.findAll('td').map((x) => x.text()).slice(1, 6)).toEqual(['Correction', '', 'W1', '20 Bank / 10:01 Cash', '-10,50 $'])
-    expect(w.findAll('tbody tr.line')[0]!.findAll('td').map((x) => x.text())).toEqual(['Milk', '-2,500 l', '', '', '10:01 Cash', '-10,50 $', ''])
+    expect(rowsOf(w)[0]!.findAll('td').map((x) => x.text()).slice(2, 7)).toEqual(['Correction', '', 'W1', '20 Bank / 10:01 Cash', '-10,50 $'])
+    expect(w.findAll('tbody tr.line')[0]!.findAll('td').map((x) => x.text())).toEqual(['', 'Milk', '-2,500 l', '', '', '10:01 Cash', '-10,50 $', '', ''])
     await rowsOf(w)[0]!.trigger('dblclick')
     await flushPromises()
     expect(w.find('.dialog-title-text').text()).toBe('Stock correction journal')
@@ -269,7 +304,7 @@ describe('InventTab', () => {
     expect(inventService.postInventJournal).toHaveBeenCalledWith({id: '1'})
     expect(inventService.listInventJournals).toHaveBeenCalledTimes(2)
     expect(rowsOf(w)[0]!.classes()).toContain('selected')
-    expect(rowsOf(w)[0]!.findAll('td')[6]!.text()).toBe('Posted')
+    expect(rowsOf(w)[0]!.findAll('td')[7]!.text()).toBe('Posted')
   })
 
   it('unposts only a posted journal with Shift+F9', async () => {
@@ -358,5 +393,34 @@ describe('InventTab', () => {
     await mountTab()
     await press('F5')
     expect(inventService.listInventJournals).toHaveBeenCalledTimes(2)
+  })
+
+  it('duplicates a transfer keeping its operation type and selects the copy', async () => {
+    const original = transferJournal('4', {posted: true, ledger_batch_id: '9'})
+    const copy = transferJournal('5')
+    vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [original]})
+    vi.mocked(inventService.createInventJournal).mockResolvedValue({journal: copy, violations: []})
+    const w = await mountTab()
+    expect(btn(w, 'duplicate').attributes('disabled')).toBeDefined()
+    await rowsOf(w)[0]!.trigger('click')
+    vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [copy, original]})
+    await btn(w, 'duplicate').trigger('click')
+    await flushPromises()
+    const input = vi.mocked(inventService.createInventJournal).mock.calls[0]![0]
+    expect(input).toMatchObject({
+      date_time: '0', note: `Duplicate of operation 4 dated ${useShell().formatDateTime(original.date_time)} — ${original.note}`, operation_id: 'transfer',
+      from_location_id: original.from_location!.id, to_location_id: original.to_location!.id, from_account_id: original.from_account!.id, to_account_id: original.to_account!.id,
+    })
+    expect(rowsOf(w)[0]!.classes()).toContain('selected')
+    expect(rowsOf(w)[0]!.findAll('td')[0]!.text()).toBe('5')
+  })
+
+  it('shows the duplicate violations in the common dialog', async () => {
+    vi.mocked(inventService.createInventJournal).mockResolvedValue({journal: undefined, violations: [violation('lines', 'error.invent_lines_required')]})
+    const w = await mountTab()
+    await rowsOf(w)[0]!.trigger('click')
+    await btn(w, 'duplicate').trigger('click')
+    await flushPromises()
+    expect(w.find('.dialog-title-text').text()).toBe('Cannot create the duplicate')
   })
 })

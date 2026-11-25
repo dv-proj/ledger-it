@@ -7,7 +7,8 @@ import {accountService, counterpartyService, exchangeService} from '@/api/rpc'
 import {useViolationContext, type ViolationsView} from '@/batches/batchesList'
 import {violationText} from '@/batches/violationText'
 import {useDialogs} from '@/dialogs/store'
-import {parseDate} from '@/format/datetime'
+import {duplicateNote, exchangeDuplicateInput, runDuplicate} from '@/docform/duplicate'
+import {isBoundValid} from '@/rates/filter'
 import {t, type MessageKey} from '@/i18n'
 import {defaultDateRange} from '@/rates/defaultRange'
 import {useShell} from '@/shell/store'
@@ -45,7 +46,7 @@ export function useExchangesList() {
   let loadedKey = ''
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  const invalidDate = (text: string): boolean => text.trim() !== '' && !parseDate(text, shell.dateFormat.value)
+  const invalidDate = (text: string): boolean => text.trim() !== '' && !isBoundValid(text, shell.dateFormat.value, shell.timeFormat.value)
   const dateFromInvalid = computed(() => invalidDate(filter.dateFrom))
   const dateToInvalid = computed(() => invalidDate(filter.dateTo))
 
@@ -57,7 +58,7 @@ export function useExchangesList() {
   // Загружает обмены по текущему фильтру; при некорректной дате список не меняется.
   // Выбор сохраняется, если строка осталась в списке; preferId - выбрать этот обмен
   async function reload(preferId?: string): Promise<void> {
-    const request = toExchangeRequest(filter, shell.dateFormat.value)
+    const request = toExchangeRequest(filter, shell.dateFormat.value, shell.timeFormat.value)
     if (!request) return
     const seq = ++loadSeq
     loadedKey = JSON.stringify(filter)
@@ -178,6 +179,17 @@ export function useExchangesList() {
     await reload(ex.id)
   }
 
+  // Дублирование выбранного документа: новый неразнесенный документ с текущим моментом; после создания он выбирается в списке
+  async function duplicateSelected(): Promise<void> {
+    const ex = selected.value
+    if (!ex) return
+    const note = duplicateNote({id: ex.id, dateTime: shell.formatDateTime(ex.date_time), note: ex.note})
+    await runDuplicate(async () => {
+      const res = await exchangeService.createExchange(exchangeDuplicateInput(ex, note))
+      return {id: res.exchange?.id, violations: res.violations}
+    }, {showViolations: showViolations, showError: (err) => dialogs.showError(err), reload: (id) => reload(id)})
+  }
+
   // Правка фильтра перезапрашивает список с небольшой задержкой
   watch(filter, () => {
     clearTimeout(timer)
@@ -188,7 +200,7 @@ export function useExchangesList() {
 
   return {
     filter, exchanges, accounts, counterparties, rows, selectedId, selected, loading, loaded, violationsView,
-    dateFromInvalid, dateToInvalid, init, reload, refresh, loadAccounts, loadCounterparties, select, onKey, removeSelected,
+    dateFromInvalid, dateToInvalid, init, reload, refresh, loadAccounts, loadCounterparties, select, onKey, removeSelected, duplicateSelected,
     post: () => run(true),
     unpost: () => run(false),
     closeViolations: (): void => {

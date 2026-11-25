@@ -1,11 +1,13 @@
 import {computed, onScopeDispose, reactive, ref, watch} from 'vue'
 import type {Account} from '@/api/gen/account'
-import type {Batch} from '@/api/gen/batch'
+import type {Batch, Operation} from '@/api/gen/batch'
+import type {Violation} from '@/api/gen/common'
 import type {Counterparty} from '@/api/gen/counterparty'
 import {accountService, batchService, counterpartyService} from '@/api/rpc'
 import {counterpartyOptions, findCounterparty} from '@/counterparties/options'
 import {useDialogs} from '@/dialogs/store'
-import {parseDate} from '@/format/datetime'
+import {batchDuplicateInput, duplicateNote, runDuplicate} from '@/docform/duplicate'
+import {isBoundValid} from '@/rates/filter'
 import {t, type MessageKey, useI18n} from '@/i18n'
 import {defaultDateRange} from '@/rates/defaultRange'
 import {useShell} from '@/shell/store'
@@ -19,11 +21,12 @@ import {violationText, type ViolationContext} from './violationText'
 export const BATCH_FILTER_DEBOUNCE_MS = 250
 
 // Фильтр живет вместе с приложением (как состояние свертывания) и сбрасывается при смене БД
-const filter = reactive<BatchFilter>({...EMPTY_BATCH_FILTER})
+const emptyFilter = (): BatchFilter => ({...EMPTY_BATCH_FILTER, operationIds: []})
+const filter = reactive<BatchFilter>(emptyFilter())
 let rangeSet = false
 
 export function resetBatchFilter(): void {
-  Object.assign(filter, EMPTY_BATCH_FILTER)
+  Object.assign(filter, emptyFilter())
   rangeSet = false
 }
 
@@ -56,6 +59,7 @@ export function useBatchesList() {
   const batches = ref<Batch[]>([])
   const accounts = ref<Account[]>([])
   const counterparties = ref<Counterparty[]>([])
+  const operations = ref<Operation[]>([])
   const selectedKey = ref('')
   const loading = ref(false)
   const loaded = ref(false)
@@ -71,7 +75,7 @@ export function useBatchesList() {
   const counterpartyOpts = computed(() => counterpartyOptions(counterparties.value, shell.codeSeparator.value))
   const filterCounterparty = computed(() => findCounterparty(counterpartyOpts.value, filter.counterparty))
   const counterpartyInvalid = computed(() => filter.counterparty.trim() !== '' && !filterCounterparty.value)
-  const invalidDate = (text: string): boolean => text.trim() !== '' && !parseDate(text, shell.dateFormat.value)
+  const invalidDate = (text: string): boolean => text.trim() !== '' && !isBoundValid(text, shell.dateFormat.value, shell.timeFormat.value)
   const dateFromInvalid = computed(() => invalidDate(filter.dateFrom))
   const dateToInvalid = computed(() => invalidDate(filter.dateTo))
 
@@ -86,7 +90,7 @@ export function useBatchesList() {
   // Загружает операции по текущему фильтру; при некорректной дате или счете список не меняется.
   // Выбор сохраняется, если строка осталась видимой; preferId - выбрать заголовок этой операции
   async function reload(preferId?: string): Promise<void> {
-    const request = toBatchRequest(filter, shell.dateFormat.value, filterAccount.value?.id ?? '0', filterCounterparty.value?.id ?? '0')
+    const request = toBatchRequest(filter, shell.dateFormat.value, filterAccount.value?.id ?? '0', filterCounterparty.value?.id ?? '0', shell.timeFormat.value)
     if (!request || accountInvalid.value || counterpartyInvalid.value) return
     const seq = ++loadSeq
     loadedKey = JSON.stringify(filter)
@@ -140,8 +144,27 @@ export function useBatchesList() {
       rangeSet = true
     }
     // загрузка счетов и контрагентов нужна до запроса: по ним определяются id фильтра
-    await Promise.all([loadAccounts(), loadCounterparties()])
+    await Promise.all([loadAccounts(), loadCounterparties(), loadOperations()])
     await reload()
+  }
+
+  // Типы операций для фильтра
+  async function loadOperations(): Promise<void> {
+    try {
+      operations.value = (await batchService.listOperations({})).operations
+    } catch (err) {
+      dialogs.showError(err)
+    }
+  }
+
+  // Выбирает операцию id по запросу из другой вкладки. Если текущий фильтр скрывает ее, фильтр сбрасывается целиком
+  // (даты тоже: операция может быть вне диапазона) и список перечитывается
+  async function focusBatch(id: string): Promise<void> {
+    await reload(id)
+    if (selectedKey.value === batchKey(id)) return
+    Object.assign(filter, emptyFilter())
+    rangeSet = true
+    await reload(id)
   }
 
   const select = (key: string): void => {
@@ -234,6 +257,21 @@ export function useBatchesList() {
     await reload(batch.id)
   }
 
+  function showViolations(title: MessageKey, vs: readonly Violation[]): void {
+    violationsView.value = {title, lines: vs.map((v) => violationText(v, violationContext()))}
+  }
+
+  // Дублирование выбранного документа: новый неразнесенный документ с текущим моментом; после создания он выбирается в списке
+  async function duplicateSelected(): Promise<void> {
+    const b = selected.value
+    if (!b) return
+    const note = duplicateNote({id: b.id, dateTime: shell.formatDateTime(b.date_time), note: b.notes, type: b.operation?.label ?? ''})
+    await runDuplicate(async () => {
+      const res = await batchService.saveBatch(batchDuplicateInput(b, note))
+      return {id: res.batch?.id, violations: res.violations}
+    }, {showViolations, showError: (err) => dialogs.showError(err), reload: (id) => reload(id)})
+  }
+
   // Правка фильтра перезапрашивает список с небольшой задержкой
   watch(filter, () => {
     clearTimeout(timer)
@@ -243,9 +281,9 @@ export function useBatchesList() {
   onScopeDispose(() => clearTimeout(timer))
 
   return {
-    filter, batches, accounts, counterparties, options, counterpartyOpts, rows, selectedKey, selectedRow, selected, loading, loaded, violationsView,
+    filter, batches, accounts, counterparties, operations, options, counterpartyOpts, rows, selectedKey, selectedRow, selected, loading, loaded, violationsView,
     dateFromInvalid, dateToInvalid, accountInvalid, counterpartyInvalid, isCollapsed, toggle,
-    init, reload, refresh, loadAccounts, loadCounterparties, select, onKey, removeSelected,
+    init, reload, refresh, focusBatch, loadAccounts, loadCounterparties, select, onKey, removeSelected, duplicateSelected,
     post: () => run(true),
     unpost: () => run(false),
     closeViolations: (): void => {

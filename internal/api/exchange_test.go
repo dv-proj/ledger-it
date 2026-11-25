@@ -96,9 +96,9 @@ func TestListExchangesConvertsFilterAndResult(t *testing.T) {
 	env := newExchangeEnv(t)
 	plain := storedExchange()
 	plain.ID, plain.Counterparty, plain.BatchID, plain.Posted = 10, ledger.CounterpartyRef{}, 0, false
-	env.exchanges.ListExchangesMock.Expect(minimock.AnyContext, ledger.ExchangeFilter{DateFrom: 20260101000000, DateTo: 20261231235959}).
+	env.exchanges.ListExchangesMock.Expect(minimock.AnyContext, ledger.ExchangeFilter{DateFrom: 20260101000000, DateTo: 20261231235959, Number: "12"}).
 		Return([]ledger.Exchange{storedExchange(), plain}, nil)
-	resp := env.call(ledgerpb.ExchangeServiceListExchangesMethod, `{"date_from":20260101000000,"date_to":20261231235959}`)
+	resp := env.call(ledgerpb.ExchangeServiceListExchangesMethod, `{"date_from":20260101000000,"date_to":20261231235959,"number":"12"}`)
 	if resp.Error != nil {
 		t.Fatalf("error = %+v", resp.Error)
 	}
@@ -244,7 +244,7 @@ func TestExchangeWithRealShell(t *testing.T) {
 			IsAuto bool   `json:"is_auto"`
 		} `json:"operations"`
 	}
-	if err := json.Unmarshal(ops.Result, &opList); err != nil || len(opList.Operations) != 6 || opList.Operations[0].IsAuto ||
+	if err := json.Unmarshal(ops.Result, &opList); err != nil || len(opList.Operations) != 8 || opList.Operations[0].IsAuto ||
 		opList.Operations[1].ID != "currency_exchange" || !opList.Operations[1].IsAuto {
 		t.Fatalf("operations = %s, err = %v", ops.Result, err)
 	}
@@ -307,7 +307,7 @@ func TestExchangeWithRealShell(t *testing.T) {
 	for _, b := range list.Batches {
 		if itoa64(b.ID) == batchID {
 			found = true
-			if !b.IsAuto || !b.Posted || b.Operation.ID != "currency_exchange" || len(b.Lines) != 4 || b.Notes != "trip" {
+			if !b.IsAuto || !b.Posted || b.Operation.ID != "currency_exchange" || len(b.Lines) != 4 || b.Notes != "№5 trip" {
 				t.Errorf("batch = %+v", b)
 			}
 		}

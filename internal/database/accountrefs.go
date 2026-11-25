@@ -26,6 +26,20 @@ var effectiveWriteoffAccountID = nearestAncestorValue("counterparty", "writeoff_
 // effectiveDefaultAccountID - выражение id действующего счета учета по умолчанию группы номенклатуры с псевдонимом g.
 var effectiveDefaultAccountID = nearestAncestorValue("item_group", "default_ledger_account_id", "g")
 
+// effectiveExpenseAccountID - выражение id действующего счета расходов группы номенклатуры с псевдонимом g.
+var effectiveExpenseAccountID = nearestAncestorValue("item_group", "expense_account_id", "g")
+
+// effectiveGroupIncomeAccountID - выражение id действующего счета дохода группы номенклатуры с псевдонимом g.
+var effectiveGroupIncomeAccountID = nearestAncestorValue("item_group", "income_account_id", "g")
+
+// effectiveGroupCostAccountID - выражение id действующего счета себестоимости продаж группы номенклатуры с
+// псевдонимом g.
+var effectiveGroupCostAccountID = nearestAncestorValue("item_group", "cost_account_id", "g")
+
+// effectiveExpenseOnPurchase - выражение действующего признака группы номенклатуры "сразу в расход" с псевдонимом g
+// (NULL, если ни у группы, ни у предков он не задан).
+var effectiveExpenseOnPurchase = nearestAncestorValue("item_group", "expense_on_purchase", "g")
+
 // nullAccountRef - столбцы краткого описания счета (id, полный код, название), полученные LEFT JOIN: у
 // незаданного счета все три NULL.
 type nullAccountRef struct {
@@ -74,7 +88,11 @@ func plainAccount(ctx context.Context, q queryer, id ledger.AccountID) (known, p
 	return true, !virtual && !trading, nil
 }
 
-// accountInInvent - условие "на счет с псевдонимом a ссылается складской журнал": один из счетов шапки
-// (from_account_id, to_account_id) или счет строки.
+// accountInInvent - условие "на счет с псевдонимом a ссылается складской журнал, закупка или продажа": один из
+// счетов шапки (from_account_id, to_account_id, account_id) или счет строки (в продаже еще счет остатка).
 const accountInInvent = `(EXISTS (SELECT 1 FROM invent_journal ij WHERE ij.from_account_id = a.id OR ij.to_account_id = a.id)
-	         OR EXISTS (SELECT 1 FROM invent_trans it WHERE it.ledger_account_id = a.id))`
+	         OR EXISTS (SELECT 1 FROM invent_trans it WHERE it.ledger_account_id = a.id)
+	         OR EXISTS (SELECT 1 FROM purch_table pd WHERE pd.account_id = a.id)
+	         OR EXISTS (SELECT 1 FROM purch_line pl WHERE pl.ledger_account_id = a.id)
+	         OR EXISTS (SELECT 1 FROM sales_table sd WHERE sd.account_id = a.id)
+	         OR EXISTS (SELECT 1 FROM sales_line sl WHERE sl.ledger_account_id = a.id OR sl.stock_account_id = a.id))`

@@ -20,7 +20,8 @@ func TestStoredLinesDropsEmptyKeepsIndexes(t *testing.T) {
 }
 
 func TestOperationsAndBatchViolations(t *testing.T) {
-	if ops := Operations(); !reflect.DeepEqual(ops, []OperationID{"general", "currency_exchange", "invent_income", "invent_transfer", "invent_correction", "invent_writeoff"}) ||
+	if ops := Operations(); !reflect.DeepEqual(ops, []OperationID{"general", "currency_exchange", "invent_income", "invent_transfer", "invent_correction", "invent_writeoff", "purch", "sales"}) ||
+		Purch != "purch" || !Purch.IsAuto() || Sales != "sales" || !Sales.IsAuto() ||
 		InventCorrection != "invent_correction" || !InventCorrection.IsAuto() ||
 		InventTransfer != "invent_transfer" || !InventTransfer.IsAuto() ||
 		InventWriteoff != "invent_writeoff" || !InventWriteoff.IsAuto() ||
@@ -42,5 +43,29 @@ func TestOperationsAndBatchViolations(t *testing.T) {
 	}
 	if v = InvalidBatchDate(1); v.Field != "date_time" || v.Key != "error.batch_date_invalid" {
 		t.Errorf("violation = %+v", v)
+	}
+}
+
+func TestAutoBatchNotes(t *testing.T) {
+	for _, tc := range []struct {
+		id   int64
+		note string
+		want string
+	}{
+		{7, "", "№7"},
+		{7, "delivery", "№7 delivery"},
+		{120, "оплата", "№120 оплата"},
+	} {
+		if got := AutoBatchNotes(tc.id, tc.note); got != tc.want {
+			t.Errorf("AutoBatchNotes(%d, %q) = %q, want %q", tc.id, tc.note, got, tc.want)
+		}
+	}
+}
+
+func TestDocNumberFilter(t *testing.T) {
+	for in, want := range map[string]string{"": "", "  ": "", " 12 ": "12", "1 2": "1 2", "\t7\n": "7"} {
+		if got := DocNumberFilter(in); got != want {
+			t.Errorf("DocNumberFilter(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

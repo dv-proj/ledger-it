@@ -26,16 +26,20 @@ describe('exchangeRows', () => {
 
 describe('toExchangeRequest', () => {
   it('turns empty dates into an unbounded range', () => {
-    expect(toExchangeRequest(EMPTY_EXCHANGE_FILTER, 'DD.MM.YYYY')).toEqual({date_from: '0', date_to: '0'})
+    expect(toExchangeRequest(EMPTY_EXCHANGE_FILTER, 'DD.MM.YYYY')).toEqual({date_from: '0', date_to: '0', number: ''})
   })
 
   it('converts dates to stamps with the end of the day for the upper bound', () => {
-    const req = toExchangeRequest({dateFrom: '05.11.2026', dateTo: '06.11.2026'}, 'DD.MM.YYYY')!
+    const req = toExchangeRequest({dateFrom: '05.11.2026', dateTo: '06.11.2026', number: ''}, 'DD.MM.YYYY')!
     expect(req.date_from).toMatch(/^\d{14}$/)
     expect(Number(req.date_to)).toBeGreaterThan(Number(req.date_from))
   })
 
   it('rejects a date that does not match the DB format', () => {
-    expect(toExchangeRequest({dateFrom: '2026-11-05', dateTo: ''}, 'DD.MM.YYYY')).toBeUndefined()
+    expect(toExchangeRequest({dateFrom: '2026-11-05', dateTo: '', number: ''}, 'DD.MM.YYYY')).toBeUndefined()
+  })
+
+  it('passes the number filter to the request', () => {
+    expect(toExchangeRequest({...EMPTY_EXCHANGE_FILTER, number: '12'}, 'DD.MM.YYYY')?.number).toBe('12')
   })
 })

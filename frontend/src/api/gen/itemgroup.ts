@@ -11,6 +11,49 @@ export const protobufPackage = "ledger";
 
 export const protobufFileName = "itemgroup.proto";
 
+/** ExpenseOnPurchase - признак группы "при закупке сразу списывать в расход" (трехзначный). */
+export enum ExpenseOnPurchase {
+  /** EXPENSE_ON_PURCHASE_UNSPECIFIED - Не задан: значение берется у ближайшего предка с заданным (иначе "нет"). */
+  EXPENSE_ON_PURCHASE_UNSPECIFIED = 0,
+  /** EXPENSE_ON_PURCHASE_YES - Закупленный товар сразу списывается в расход. */
+  EXPENSE_ON_PURCHASE_YES = 1,
+  /** EXPENSE_ON_PURCHASE_NO - Закупленный товар остается на остатке. */
+  EXPENSE_ON_PURCHASE_NO = 2,
+  UNRECOGNIZED = -1,
+}
+
+export function expenseOnPurchaseFromJSON(object: any): ExpenseOnPurchase {
+  switch (object) {
+    case 0:
+    case "EXPENSE_ON_PURCHASE_UNSPECIFIED":
+      return ExpenseOnPurchase.EXPENSE_ON_PURCHASE_UNSPECIFIED;
+    case 1:
+    case "EXPENSE_ON_PURCHASE_YES":
+      return ExpenseOnPurchase.EXPENSE_ON_PURCHASE_YES;
+    case 2:
+    case "EXPENSE_ON_PURCHASE_NO":
+      return ExpenseOnPurchase.EXPENSE_ON_PURCHASE_NO;
+    case -1:
+    case "UNRECOGNIZED":
+    default:
+      return ExpenseOnPurchase.UNRECOGNIZED;
+  }
+}
+
+export function expenseOnPurchaseToJSON(object: ExpenseOnPurchase): string {
+  switch (object) {
+    case ExpenseOnPurchase.EXPENSE_ON_PURCHASE_UNSPECIFIED:
+      return "EXPENSE_ON_PURCHASE_UNSPECIFIED";
+    case ExpenseOnPurchase.EXPENSE_ON_PURCHASE_YES:
+      return "EXPENSE_ON_PURCHASE_YES";
+    case ExpenseOnPurchase.EXPENSE_ON_PURCHASE_NO:
+      return "EXPENSE_ON_PURCHASE_NO";
+    case ExpenseOnPurchase.UNRECOGNIZED:
+    default:
+      return "UNRECOGNIZED";
+  }
+}
+
 export interface ListItemGroupsRequest {
 }
 
@@ -34,7 +77,35 @@ export interface ItemGroup {
     | AccountRef
     | undefined;
   /** Действующий счет учета по умолчанию: собственный либо ближайшей родительской группы с заданным; пусто, если нет. */
-  default_account_effective: AccountRef | undefined;
+  default_account_effective:
+    | AccountRef
+    | undefined;
+  /** Собственный признак "при закупке сразу списывать в расход". */
+  expense_on_purchase: ExpenseOnPurchase;
+  /** Действующий признак: собственный либо ближайшей группы-предка с заданным; без заданного значения - false. */
+  expense_on_purchase_effective: boolean;
+  /** Собственный счет расходов группы; пусто (id = 0), если не задан. */
+  expense_account:
+    | AccountRef
+    | undefined;
+  /** Действующий счет расходов: собственный либо ближайшей группы-предка с заданным; пусто, если нет. */
+  expense_account_effective:
+    | AccountRef
+    | undefined;
+  /** Собственный счет дохода группы; пусто (id = 0), если не задан. */
+  income_account:
+    | AccountRef
+    | undefined;
+  /** Действующий счет дохода: собственный либо ближайшей группы-предка с заданным; пусто, если нет. */
+  income_account_effective:
+    | AccountRef
+    | undefined;
+  /** Собственный счет себестоимости продаж группы; пусто (id = 0), если не задан. */
+  cost_account:
+    | AccountRef
+    | undefined;
+  /** Действующий счет себестоимости продаж: собственный либо ближайшей группы-предка с заданным; пусто, если нет. */
+  cost_account_effective: AccountRef | undefined;
 }
 
 export interface ListItemGroupsResponse {
@@ -50,6 +121,17 @@ export interface ItemGroupInput {
   name: string;
   /** Счет учета по умолчанию; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый. */
   default_account_id: string;
+  /** Признак "сразу в расход"; INHERIT - не задан (наследуется). */
+  expense_on_purchase: ExpenseOnPurchase;
+  /** Счет расходов группы; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый. */
+  expense_account_id: string;
+  /** Счет дохода группы; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый. */
+  income_account_id: string;
+  /**
+   * Счет себестоимости продаж группы (дебет проводки себестоимости); 0 - не задан (действует значение ближайшего
+   * предка). Не виртуальный и не торговый.
+   */
+  cost_account_id: string;
 }
 
 export interface UpdateItemGroupRequest {
@@ -62,7 +144,9 @@ export interface UpdateItemGroupRequest {
  * "parent_id", "code", "name". Ключи (параметры в скобках): error.item_group_code_invalid,
  * error.item_group_code_duplicate {full_code}, error.item_group_name_required,
  * error.item_group_parent_unknown {id}, error.item_group_parent_cycle; поле "default_account_id":
- * error.item_group_default_account_unknown {id}, error.item_group_default_account_invalid {id} (виртуальный или торговый счет).
+ * error.item_group_default_account_unknown {id}, error.item_group_default_account_invalid {id} (виртуальный или торговый счет);
+ * поля "expense_account_id", "income_account_id" и "cost_account_id": error.item_group_{expense,income,cost}_account_unknown
+ * {id}, error.item_group_{expense,income,cost}_account_invalid {id}.
  */
 export interface ItemGroupResult {
   item_group: ItemGroup | undefined;
@@ -129,6 +213,46 @@ export const ItemGroup: MessageFns<ItemGroup> = {
         : isSet(object.default_account_effective)
         ? AccountRef.fromJSON(object.default_account_effective)
         : undefined,
+      expense_on_purchase: isSet(object.expenseOnPurchase)
+        ? expenseOnPurchaseFromJSON(object.expenseOnPurchase)
+        : isSet(object.expense_on_purchase)
+        ? expenseOnPurchaseFromJSON(object.expense_on_purchase)
+        : 0,
+      expense_on_purchase_effective: isSet(object.expenseOnPurchaseEffective)
+        ? globalThis.Boolean(object.expenseOnPurchaseEffective)
+        : isSet(object.expense_on_purchase_effective)
+        ? globalThis.Boolean(object.expense_on_purchase_effective)
+        : false,
+      expense_account: isSet(object.expenseAccount)
+        ? AccountRef.fromJSON(object.expenseAccount)
+        : isSet(object.expense_account)
+        ? AccountRef.fromJSON(object.expense_account)
+        : undefined,
+      expense_account_effective: isSet(object.expenseAccountEffective)
+        ? AccountRef.fromJSON(object.expenseAccountEffective)
+        : isSet(object.expense_account_effective)
+        ? AccountRef.fromJSON(object.expense_account_effective)
+        : undefined,
+      income_account: isSet(object.incomeAccount)
+        ? AccountRef.fromJSON(object.incomeAccount)
+        : isSet(object.income_account)
+        ? AccountRef.fromJSON(object.income_account)
+        : undefined,
+      income_account_effective: isSet(object.incomeAccountEffective)
+        ? AccountRef.fromJSON(object.incomeAccountEffective)
+        : isSet(object.income_account_effective)
+        ? AccountRef.fromJSON(object.income_account_effective)
+        : undefined,
+      cost_account: isSet(object.costAccount)
+        ? AccountRef.fromJSON(object.costAccount)
+        : isSet(object.cost_account)
+        ? AccountRef.fromJSON(object.cost_account)
+        : undefined,
+      cost_account_effective: isSet(object.costAccountEffective)
+        ? AccountRef.fromJSON(object.costAccountEffective)
+        : isSet(object.cost_account_effective)
+        ? AccountRef.fromJSON(object.cost_account_effective)
+        : undefined,
     };
   },
 
@@ -163,6 +287,30 @@ export const ItemGroup: MessageFns<ItemGroup> = {
     }
     if (message.default_account_effective !== undefined) {
       obj.defaultAccountEffective = AccountRef.toJSON(message.default_account_effective);
+    }
+    if (message.expense_on_purchase !== 0) {
+      obj.expenseOnPurchase = expenseOnPurchaseToJSON(message.expense_on_purchase);
+    }
+    if (message.expense_on_purchase_effective !== false) {
+      obj.expenseOnPurchaseEffective = message.expense_on_purchase_effective;
+    }
+    if (message.expense_account !== undefined) {
+      obj.expenseAccount = AccountRef.toJSON(message.expense_account);
+    }
+    if (message.expense_account_effective !== undefined) {
+      obj.expenseAccountEffective = AccountRef.toJSON(message.expense_account_effective);
+    }
+    if (message.income_account !== undefined) {
+      obj.incomeAccount = AccountRef.toJSON(message.income_account);
+    }
+    if (message.income_account_effective !== undefined) {
+      obj.incomeAccountEffective = AccountRef.toJSON(message.income_account_effective);
+    }
+    if (message.cost_account !== undefined) {
+      obj.costAccount = AccountRef.toJSON(message.cost_account);
+    }
+    if (message.cost_account_effective !== undefined) {
+      obj.costAccountEffective = AccountRef.toJSON(message.cost_account_effective);
     }
     return obj;
   },
@@ -205,6 +353,26 @@ export const ItemGroupInput: MessageFns<ItemGroupInput> = {
         : isSet(object.default_account_id)
         ? globalThis.String(object.default_account_id)
         : "0",
+      expense_on_purchase: isSet(object.expenseOnPurchase)
+        ? expenseOnPurchaseFromJSON(object.expenseOnPurchase)
+        : isSet(object.expense_on_purchase)
+        ? expenseOnPurchaseFromJSON(object.expense_on_purchase)
+        : 0,
+      expense_account_id: isSet(object.expenseAccountId)
+        ? globalThis.String(object.expenseAccountId)
+        : isSet(object.expense_account_id)
+        ? globalThis.String(object.expense_account_id)
+        : "0",
+      income_account_id: isSet(object.incomeAccountId)
+        ? globalThis.String(object.incomeAccountId)
+        : isSet(object.income_account_id)
+        ? globalThis.String(object.income_account_id)
+        : "0",
+      cost_account_id: isSet(object.costAccountId)
+        ? globalThis.String(object.costAccountId)
+        : isSet(object.cost_account_id)
+        ? globalThis.String(object.cost_account_id)
+        : "0",
     };
   },
 
@@ -221,6 +389,18 @@ export const ItemGroupInput: MessageFns<ItemGroupInput> = {
     }
     if (message.default_account_id !== "0") {
       obj.defaultAccountId = message.default_account_id;
+    }
+    if (message.expense_on_purchase !== 0) {
+      obj.expenseOnPurchase = expenseOnPurchaseToJSON(message.expense_on_purchase);
+    }
+    if (message.expense_account_id !== "0") {
+      obj.expenseAccountId = message.expense_account_id;
+    }
+    if (message.income_account_id !== "0") {
+      obj.incomeAccountId = message.income_account_id;
+    }
+    if (message.cost_account_id !== "0") {
+      obj.costAccountId = message.cost_account_id;
     }
     return obj;
   },

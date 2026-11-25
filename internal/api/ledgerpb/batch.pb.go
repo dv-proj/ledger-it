@@ -234,8 +234,13 @@ type ListBatchesRequest struct {
 	// Операции, в проводках которых участвует контрагент или любой его подчиненный; 0 - любые.
 	// Операция показывается целиком.
 	CounterpartyId int64 `protobuf:"varint,5,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Типы операций (множественный выбор, значения из ListOperations); пусто - любые.
+	OperationIds []string `protobuf:"bytes,6,rep,name=operation_ids,json=operationIds,proto3" json:"operation_ids,omitempty"`
+	// Номер документа: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
+	// отбрасываются; пусто - без ограничения.
+	Number        string `protobuf:"bytes,7,opt,name=number,proto3" json:"number,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListBatchesRequest) Reset() {
@@ -301,6 +306,20 @@ func (x *ListBatchesRequest) GetCounterpartyId() int64 {
 		return x.CounterpartyId
 	}
 	return 0
+}
+
+func (x *ListBatchesRequest) GetOperationIds() []string {
+	if x != nil {
+		return x.OperationIds
+	}
+	return nil
+}
+
+func (x *ListBatchesRequest) GetNumber() string {
+	if x != nil {
+		return x.Number
+	}
+	return ""
 }
 
 // BatchLine - проводка операции. Положительный amount - дебет (приход), отрицательный - кредит (расход);
@@ -1027,14 +1046,16 @@ const file_batch_proto_rawDesc = "" +
 	"\x16ListOperationsResponse\x121\n" +
 	"\n" +
 	"operations\x18\x01 \x03(\v2\x11.ledger.OperationR\n" +
-	"operations\"\xc0\x01\n" +
+	"operations\"\xfd\x01\n" +
 	"\x12ListBatchesRequest\x12\x1b\n" +
 	"\tdate_from\x18\x01 \x01(\x03R\bdateFrom\x12\x17\n" +
 	"\adate_to\x18\x02 \x01(\x03R\x06dateTo\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x03 \x01(\x03R\taccountId\x12,\n" +
 	"\x06posted\x18\x04 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\x12'\n" +
-	"\x0fcounterparty_id\x18\x05 \x01(\x03R\x0ecounterpartyId\"\xa8\x03\n" +
+	"\x0fcounterparty_id\x18\x05 \x01(\x03R\x0ecounterpartyId\x12#\n" +
+	"\roperation_ids\x18\x06 \x03(\tR\foperationIds\x12\x16\n" +
+	"\x06number\x18\a \x01(\tR\x06number\"\xa8\x03\n" +
 	"\tBatchLine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1d\n" +
 	"\n" +

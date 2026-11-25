@@ -216,7 +216,7 @@ func TestPostCorrectionSurplus(t *testing.T) {
 		t.Errorf("batches = %d, amount_sum = %d", env.batchCount(), j.AmountSum)
 	}
 	b := env.batchOf(j.BatchID)
-	if b.DateTime != inventDT || b.Notes != "correction" || b.Operation.ID != ledger.InventCorrection || !b.Operation.IsAuto || !b.Posted {
+	if b.DateTime != inventDT || b.Notes != "№"+itoa(int64(j.ID))+" correction" || b.Operation.ID != ledger.InventCorrection || !b.Operation.IsAuto || !b.Posted {
 		t.Errorf("batch = %+v", b)
 	}
 	if want := []string{"ASSET2: 900", "ASSET: -900"}; !reflect.DeepEqual(lineCodes(b), want) {

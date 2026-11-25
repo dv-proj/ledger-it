@@ -5,12 +5,13 @@ import type {ItemGroup} from '@/api/gen/itemgroup'
 import {defaultParentId} from '@/accounts/accountForm'
 import {isTextField} from '@/catalog/keys'
 import {usePick} from '@/catalog/usePick'
-import BaseDialog from '@/dialogs/BaseDialog.vue'
+import CatalogFrame from '@/catalog/CatalogFrame.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import ItemEditDialog from './ItemEditDialog.vue'
+import GroupDetails from './GroupDetails.vue'
 import ItemGroupEditDialog from './ItemGroupEditDialog.vue'
 import {fullCodeText} from './groupOptions'
 import {useItemGroupList} from './groupList'
@@ -19,7 +20,7 @@ import {useSplit} from './useSplit'
 
 // pickMode - окно открыто для выбора (см. catalog/usePick.ts): по умолчанию группы номенклатуры, при pickTarget="item" - самой номенклатуры;
 // id выбранной записи уходит в pick
-const props = defineProps<{ pickMode?: boolean; pickTarget?: 'group' | 'item' }>()
+const props = defineProps<{ pickMode?: boolean; pickTarget?: 'group' | 'item'; asTab?: boolean }>()
 const emit = defineEmits<{ close: []; pick: [id: string] }>()
 
 const {t} = useI18n()
@@ -183,7 +184,7 @@ function onItemsKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <BaseDialog :title="t('dialog.items.title')" resizable bounds-key="items" initial-focus=".groups-table" default-width="min(1000px, 85vw)" default-height="min(600px, 85vh)"
+  <CatalogFrame :title="t('dialog.items.title')" bounds-key="items" reference="items" :pick-mode="pickMode" :as-tab="asTab" initial-focus=".groups-table" default-width="min(1000px, 85vw)" default-height="min(600px, 85vh)"
               @close="emit('close')" @keydown="onKeydown">
     <div ref="windowEl" class="items-window" :class="{dragging: split.dragging.value}">
       <section ref="groupsPane" class="pane groups" :style="split.leftStyle.value" @focusin="activePane = 'groups'">
@@ -222,6 +223,7 @@ function onItemsKeydown(e: KeyboardEvent): void {
             </tbody>
           </table>
         </div>
+        <GroupDetails :group="group"/>
       </section>
 
       <div class="splitter" data-test="splitter" role="separator" aria-orientation="vertical" tabindex="0" :aria-label="t('items.splitter')"
@@ -275,7 +277,7 @@ function onItemsKeydown(e: KeyboardEvent): void {
       <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!canChoose" @click="chooseSelected">{{ t('dialog.select') }}</button>
       <button type="button" class="btn" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
     </template>
-  </BaseDialog>
+  </CatalogFrame>
   <ItemGroupEditDialog v-if="groupEditor" :group="groupEditor.group" :items="groups.items.value" :parent-id="groupEditor.parentId" :reload-groups="reloadGroups" @close="groupEditor = null" @saved="onGroupSaved"/>
   <ItemEditDialog v-if="itemEditor" :item="itemEditor.item" :groups="groups.items.value" :group-id="groupId" :reload-groups="reloadGroups" @close="itemEditor = null" @saved="onItemSaved"/>
 </template>

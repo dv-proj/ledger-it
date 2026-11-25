@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {computed, useId} from 'vue'
 
-// Общая строка формы: подпись, поле (слот), подсказка и сообщение об ошибке
-const props = defineProps<{ label: string; error?: string; hint?: string }>()
+// Общая строка формы: подпись, поле (слот), подсказка и сообщение об ошибке; tooltip - всплывающее пояснение к строке
+const props = defineProps<{ label: string; error?: string; hint?: string; tooltip?: string }>()
 
 const id = useId()
 const errorId = `${id}-error`
@@ -11,7 +11,7 @@ const describedBy = computed(() => [props.error ? errorId : '', props.hint ? hin
 </script>
 
 <template>
-  <div class="field" :class="{ invalid: !!error }">
+  <div class="field" :class="{ invalid: !!error }" :title="tooltip">
     <label :for="id">{{ label }}</label>
     <div class="control">
       <slot :id="id" :invalid="!!error" :described-by="describedBy"/>

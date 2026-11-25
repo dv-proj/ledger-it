@@ -1,5 +1,5 @@
 import type {ListExchangeRatesRequest} from '@/api/gen/exchangerate'
-import {parseDate, toStamp} from '@/format/datetime'
+import {parseMoment, toStamp} from '@/format/datetime'
 
 // Поля фильтра списка курсов в том виде, как их вводит пользователь
 export interface RateFilter {
@@ -10,14 +10,18 @@ export interface RateFilter {
 
 export const EMPTY_FILTER: RateFilter = {dateFrom: '', dateTo: '', currency: ''}
 
-// Начало и конец локального дня переводятся в UTC; пустая дата - без ограничения ("0")
-export function bound(text: string, dateFormat: string, endOfDay: boolean): string | undefined {
+// Граница периода: пустой текст - без ограничения ("0"); только дата - начало или конец локального дня;
+// дата со временем (нужен timeFormat) - ровно этот момент. Локальное время переводится в UTC; нечитаемый текст даёт undefined.
+export function bound(text: string, dateFormat: string, endOfDay: boolean, timeFormat = ''): string | undefined {
   if (!text.trim()) return '0'
-  const date = parseDate(text, dateFormat)
-  if (!date) return undefined
-  if (endOfDay) date.setHours(23, 59, 59, 0)
-  return toStamp(date)
+  const moment = parseMoment(text, dateFormat, timeFormat)
+  if (!moment) return undefined
+  if (endOfDay && !moment.hasTime) moment.date.setHours(23, 59, 59, 0)
+  return toStamp(moment.date)
 }
+
+/** Текст границы читается (или пуст) - для пометки поля как неверного. */
+export const isBoundValid = (text: string, dateFormat: string, timeFormat = ''): boolean => bound(text, dateFormat, false, timeFormat) !== undefined
 
 /** Ввод фильтра -> запрос списка; undefined, если непустая дата не соответствует формату БД. */
 export function toListRequest(filter: RateFilter, dateFormat: string): ListExchangeRatesRequest | undefined {

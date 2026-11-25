@@ -48,9 +48,13 @@ func (s *BatchService) ListOperations(ctx context.Context,
 // ListBatches возвращает операции с проводками по фильтру.
 func (s *BatchService) ListBatches(ctx context.Context,
 	req *ledgerpb.ListBatchesRequest) (*ledgerpb.ListBatchesResponse, error) {
+	var ops []ledger.OperationID
+	for _, o := range req.GetOperationIds() {
+		ops = append(ops, ledger.OperationID(o))
+	}
 	list, err := s.shell.ListBatches(ctx, ledger.BatchFilter{DateFrom: req.GetDateFrom(), DateTo: req.GetDateTo(),
 		Account: ledger.AccountID(req.GetAccountId()), Counterparty: ledger.CounterpartyID(req.GetCounterpartyId()),
-		Posted: postedFilterFromProto(req.GetPosted())})
+		Posted: postedFilterFromProto(req.GetPosted()), Operations: ops, Number: req.GetNumber()})
 	if err != nil {
 		return nil, err
 	}

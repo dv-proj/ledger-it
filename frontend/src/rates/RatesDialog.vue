@@ -4,7 +4,7 @@ import type {ExchangeRate} from '@/api/gen/exchangerate'
 import {useBrowse} from '@/catalog/browse'
 import PickerSelect from '@/components/PickerSelect.vue'
 import DateInput from '@/components/DateInput.vue'
-import BaseDialog from '@/dialogs/BaseDialog.vue'
+import CatalogFrame from '@/catalog/CatalogFrame.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -12,6 +12,8 @@ import {useColumnWidths} from '@/table/useColumnWidths'
 import RateEditDialog from './RateEditDialog.vue'
 import {useRatesList} from './ratesList'
 
+// asTab - список показан во вкладке, а не в диалоге (см. catalog/references.ts)
+defineProps<{ asTab?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const {t} = useI18n()
@@ -98,7 +100,7 @@ function onTableKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <BaseDialog :title="t('dialog.rates.title')" resizable bounds-key="rates" initial-focus=".table-wrap" default-width="min(1100px, 76vw)" default-height="min(560px, 80vh)"
+  <CatalogFrame :title="t('dialog.rates.title')" bounds-key="rates" reference="rates" :as-tab="asTab" initial-focus=".table-wrap" default-width="min(1100px, 76vw)" default-height="min(560px, 80vh)"
               @close="emit('close')" @keydown="onKeydown">
     <div class="rates">
       <div class="filter">
@@ -155,7 +157,7 @@ function onTableKeydown(e: KeyboardEvent): void {
       <button type="button" class="btn" :title="`${t('rates.button.delete')} (Del)`" :disabled="!selected" @click="removeSelected">{{ t('rates.button.delete') }} (Del)</button>
       <button type="button" class="btn" @click="emit('close')">{{ t('dialog.close') }}</button>
     </template>
-  </BaseDialog>
+  </CatalogFrame>
   <RateEditDialog v-if="editor" :rate="editor.rate" :currencies="currencies" :reload-currencies="list.loadCurrencies" @close="editor = null" @saved="onSaved"/>
 </template>
 
