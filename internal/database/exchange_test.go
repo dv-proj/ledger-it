@@ -150,11 +150,12 @@ func TestMigration18OnExistingDatabase(t *testing.T) {
 	// Существующая операция "general" остается обычной, новый тип добавлен как автоматический, на языке БД.
 	if got := env.queryStr(`SELECT group_concat(id || '=' || label || '=' || is_auto || '=' || sort_order, ';')
 	  FROM (SELECT * FROM ledger_operation ORDER BY sort_order)`); got !=
-		"general=Общая=0=100;currency_exchange=Обмен валюты=1=200;invent_income=Поступление товаров=1=300;invent_transfer=Перемещение товаров=1=400;invent_correction=Корректировка остатков товаров=1=500;invent_writeoff=Списание товаров=1=600" {
+		"general=Общая=0=100;currency_exchange=Обмен валюты=1=200;invent_income=Поступление товаров=1=300;invent_transfer=Перемещение товаров=1=400;invent_correction=Корректировка остатков товаров=1=500;invent_writeoff=Списание товаров=1=600;purch=Закупка=1=700;sales=Продажа=1=800" {
 		t.Errorf("operations = %q", got)
 	}
 	ops, err := env.svc.ListOperations(env.ctx)
-	if err != nil || len(ops) != 6 || ops[0].IsAuto || !ops[1].IsAuto || !ops[2].IsAuto || !ops[3].IsAuto || !ops[4].IsAuto || !ops[5].IsAuto {
+	if err != nil || len(ops) != 8 || ops[0].IsAuto || !ops[1].IsAuto || !ops[2].IsAuto || !ops[3].IsAuto || !ops[4].IsAuto || !ops[5].IsAuto ||
+		!ops[6].IsAuto || !ops[7].IsAuto {
 		t.Errorf("operations = %+v, err = %v", ops, err)
 	}
 	// Старые данные не затронуты.
@@ -171,7 +172,7 @@ func TestMigration18OnExistingDatabase(t *testing.T) {
 	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	if env.queryInt(`SELECT count(*) FROM ledger_operation`) != 6 || env.queryInt(`SELECT is_auto FROM ledger_operation WHERE id = 'general'`) != 0 {
+	if env.queryInt(`SELECT count(*) FROM ledger_operation`) != 8 || env.queryInt(`SELECT is_auto FROM ledger_operation WHERE id = 'general'`) != 0 {
 		t.Error("operations changed on reopen")
 	}
 }
@@ -190,7 +191,7 @@ func TestOpenSetsIsAutoOfExistingOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := env.queryStr(`SELECT group_concat(id || '=' || is_auto) FROM (SELECT * FROM ledger_operation ORDER BY sort_order)`); got !=
-		"general=0,currency_exchange=1,invent_income=1,invent_transfer=1,invent_correction=1,invent_writeoff=1" {
+		"general=0,currency_exchange=1,invent_income=1,invent_transfer=1,invent_correction=1,invent_writeoff=1,purch=1,sales=1" {
 		t.Errorf("is_auto = %q", got)
 	}
 }
@@ -1030,7 +1031,9 @@ func TestListOperationsIsAuto(t *testing.T) {
 		{ID: ledger.InventIncome, Label: "Inventory receipt", IsAuto: true},
 		{ID: ledger.InventTransfer, Label: "Inventory transfer", IsAuto: true},
 		{ID: ledger.InventCorrection, Label: "Inventory correction", IsAuto: true},
-		{ID: ledger.InventWriteoff, Label: "Inventory writeoff", IsAuto: true}}
+		{ID: ledger.InventWriteoff, Label: "Inventory writeoff", IsAuto: true},
+		{ID: ledger.Purch, Label: "Purchase", IsAuto: true},
+		{ID: ledger.Sales, Label: "Sale", IsAuto: true}}
 	if !reflect.DeepEqual(ops, want) {
 		t.Errorf("operations = %+v, want %+v", ops, want)
 	}

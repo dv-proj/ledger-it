@@ -381,8 +381,13 @@ func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.
 	locked, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_trans WHERE ledger_account_id = ?)
 	  OR EXISTS (SELECT 1 FROM exchange_table WHERE from_account_id = ? OR to_account_id = ?)
 	  OR EXISTS (SELECT 1 FROM invent_journal WHERE from_account_id = ? OR to_account_id = ?)
-	  OR EXISTS (SELECT 1 FROM invent_trans WHERE ledger_account_id = ?)`,
-		int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID))
+	  OR EXISTS (SELECT 1 FROM invent_trans WHERE ledger_account_id = ?)
+	  OR EXISTS (SELECT 1 FROM purch_table WHERE account_id = ?)
+	  OR EXISTS (SELECT 1 FROM purch_line WHERE ledger_account_id = ?)
+	  OR EXISTS (SELECT 1 FROM sales_table WHERE account_id = ?)
+	  OR EXISTS (SELECT 1 FROM sales_line WHERE ledger_account_id = ? OR stock_account_id = ?)`,
+		int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID),
+		int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID))
 	if err != nil {
 		return nil, err
 	}

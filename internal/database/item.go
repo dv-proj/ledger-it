@@ -18,7 +18,9 @@ var ErrItemNotFound = errors.New("item not found")
 const itemSelect = `SELECT i.id, ifnull(i.sku, ''), i.name, g.id, g.full_code, g.name, t.id, t.label,
 	        u.id, u.code, u.name, u.denom, EXISTS (SELECT 1 FROM item_stocks s WHERE s.item_id = i.id),
 	        (EXISTS (SELECT 1 FROM ledger_trans x WHERE x.item_id = i.id)
-	         OR EXISTS (SELECT 1 FROM invent_trans y WHERE y.item_id = i.id))
+	         OR EXISTS (SELECT 1 FROM invent_trans y WHERE y.item_id = i.id)
+	         OR EXISTS (SELECT 1 FROM purch_line pl WHERE pl.item_id = i.id)
+	         OR EXISTS (SELECT 1 FROM sales_line sl WHERE sl.item_id = i.id))
 	FROM item i
 	JOIN item_group g ON g.id = i.item_group_id
 	JOIN item_type t ON t.id = i.item_type_id

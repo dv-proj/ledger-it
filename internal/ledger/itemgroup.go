@@ -15,6 +15,10 @@ const (
 	FieldItemGroupID = "id"
 	// FieldItemGroupDefaultAccount - поле нарушений счета учета по умолчанию.
 	FieldItemGroupDefaultAccount = "default_account_id"
+	// FieldItemGroupExpenseOnPurchase и FieldItemGroupExpenseAccount - поля нарушений признака "сразу в расход" и
+	// счета расходов группы.
+	FieldItemGroupExpenseOnPurchase = "expense_on_purchase"
+	FieldItemGroupExpenseAccount    = "expense_account_id"
 
 	KeyItemGroupCodeInvalid   = "error.item_group_code_invalid"
 	KeyItemGroupCodeDuplicate = "error.item_group_code_duplicate"
@@ -27,7 +31,51 @@ const (
 	KeyItemGroupDefaultAccountUnknown = "error.item_group_default_account_unknown"
 	// KeyItemGroupDefaultAccountInvalid - счет учета по умолчанию виртуальный или торговый.
 	KeyItemGroupDefaultAccountInvalid = "error.item_group_default_account_invalid"
+	// KeyItemGroupExpenseAccountUnknown - счета расходов группы нет в справочнике.
+	KeyItemGroupExpenseAccountUnknown = "error.item_group_expense_account_unknown"
+	// KeyItemGroupExpenseAccountInvalid - счет расходов группы виртуальный или торговый.
+	KeyItemGroupExpenseAccountInvalid = "error.item_group_expense_account_invalid"
+	// KeyItemGroupExpenseOnPurchaseInvalid - недопустимое значение признака "сразу в расход".
+	KeyItemGroupExpenseOnPurchaseInvalid = "error.item_group_expense_on_purchase_invalid"
 )
+
+// ExpenseOnPurchase - признак группы номенклатуры "при закупке сразу списывать в расход": остаток товара,
+// поступивший закупкой, тут же списывается на счет расходов группы.
+type ExpenseOnPurchase int
+
+const (
+	// ExpenseInherit - значение берется у ближайшего предка с заданным значением (иначе "нет"); в БД NULL.
+	ExpenseInherit ExpenseOnPurchase = iota
+	// ExpenseYes - закупленный товар сразу списывается в расход; в БД 1.
+	ExpenseYes
+	// ExpenseNo - закупленный товар остается на остатке; в БД 0.
+	ExpenseNo
+)
+
+// Valid сообщает, что значение одно из трех известных.
+func (e ExpenseOnPurchase) Valid() bool { return e >= ExpenseInherit && e <= ExpenseNo }
+
+// DBValue возвращает значение для столбца item_group.expense_on_purchase: nil, 1 или 0.
+func (e ExpenseOnPurchase) DBValue() any {
+	switch e {
+	case ExpenseYes:
+		return 1
+	case ExpenseNo:
+		return 0
+	}
+	return nil
+}
+
+// ExpenseOnPurchaseFromDB переводит значение столбца expense_on_purchase (null - NULL) в признак.
+func ExpenseOnPurchaseFromDB(value int64, null bool) ExpenseOnPurchase {
+	switch {
+	case null:
+		return ExpenseInherit
+	case value == 1:
+		return ExpenseYes
+	}
+	return ExpenseNo
+}
 
 // ItemGroupID - идентификатор группы номенклатуры (item_group.id).
 type ItemGroupID int64
@@ -63,6 +111,15 @@ type ItemGroupRow struct {
 	DefaultAccount AccountRef
 	// DefaultAccountEffective - действующий счет: собственный либо ближайшей группы-предка с заданным; нулевой ID - нет.
 	DefaultAccountEffective AccountRef
+	// ExpenseOnPurchase - собственный признак "сразу в расход" (ExpenseInherit - не задан).
+	ExpenseOnPurchase ExpenseOnPurchase
+	// ExpenseOnPurchaseEffective - действующий признак: собственный либо ближайшей группы-предка с заданным; без
+	// заданного значения - false.
+	ExpenseOnPurchaseEffective bool
+	// ExpenseAccount - собственный счет расходов группы; нулевой ID - не задан.
+	ExpenseAccount AccountRef
+	// ExpenseAccountEffective - действующий счет расходов: собственный либо ближайшей группы-предка с заданным; нулевой ID - нет.
+	ExpenseAccountEffective AccountRef
 }
 
 // ItemGroup - группа номенклатуры в дереве с вычисленным родителем.
@@ -94,11 +151,20 @@ type ItemGroupInput struct {
 	Name   string
 	// DefaultAccount - счет учета по умолчанию (не виртуальный и не торговый); 0 - не задан.
 	DefaultAccount AccountID
+	// ExpenseOnPurchase - признак "сразу в расход" (по умолчанию ExpenseInherit - наследовать).
+	ExpenseOnPurchase ExpenseOnPurchase
+	// ExpenseAccount - счет расходов группы (не виртуальный и не торговый); 0 - не задан.
+	ExpenseAccount AccountID
 }
 
-// ItemGroupInputViolations проверяет значения группы, не требующие БД: сегмент кода и название.
+// ItemGroupInputViolations проверяет значения группы, не требующие БД: сегмент кода, название и признак
+// "сразу в расход".
 func ItemGroupInputViolations(in ItemGroupInput) []Violation {
 	var vs []Violation
+	if !in.ExpenseOnPurchase.Valid() {
+		vs = append(vs, Violation{Field: FieldItemGroupExpenseOnPurchase, Key: KeyItemGroupExpenseOnPurchaseInvalid,
+			Message: fmt.Sprintf("invalid expense-on-purchase value %d", in.ExpenseOnPurchase)})
+	}
 	if in.Code.Validate() != nil {
 		vs = append(vs, ItemGroupCodeInvalid(in.Code))
 	}
@@ -158,4 +224,18 @@ func ItemGroupDefaultAccountInvalid(id AccountID) Violation {
 	return Violation{Field: FieldItemGroupDefaultAccount, Key: KeyItemGroupDefaultAccountInvalid,
 		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
 		Message: fmt.Sprintf("default account %d is virtual or trading", id)}
+}
+
+// ItemGroupExpenseAccountUnknown создает нарушение "счета расходов группы нет в справочнике".
+func ItemGroupExpenseAccountUnknown(id AccountID) Violation {
+	return Violation{Field: FieldItemGroupExpenseAccount, Key: KeyItemGroupExpenseAccountUnknown,
+		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
+		Message: fmt.Sprintf("expense account %d does not exist", id)}
+}
+
+// ItemGroupExpenseAccountInvalid создает нарушение "счет расходов группы виртуальный или торговый".
+func ItemGroupExpenseAccountInvalid(id AccountID) Violation {
+	return Violation{Field: FieldItemGroupExpenseAccount, Key: KeyItemGroupExpenseAccountInvalid,
+		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
+		Message: fmt.Sprintf("expense account %d is virtual or trading", id)}
 }

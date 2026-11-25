@@ -241,6 +241,7 @@ const (
 
 	// Суффиксы путей полей проводок ("lines[k].xxx") и имена параметров нарушений.
 	suffixItem         = "item_id"
+	suffixQty          = "qty"
 	suffixLocation     = "location_id"
 	suffixCounterparty = "counterparty_id"
 	paramCurrencies    = "currencies"
@@ -805,7 +806,7 @@ func inventTransferFieldOf(k, n int, suffix string) string {
 	switch suffix {
 	case suffixItem:
 		return LineItemField(i)
-	case "qty":
+	case suffixQty:
 		return LineQtyField(i)
 	case suffixLocation:
 		return location
