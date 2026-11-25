@@ -92,13 +92,23 @@ function clear(): void {
   inputEl.value?.focus()
 }
 
+// После ввода текст приводится к формату БД («20261231 1233» -> «2026-12-31 12:33:00»); нечитаемый остается как есть
+function normalize(): void {
+  const m = moment.value
+  if (!m || !model.value.trim()) return
+  model.value = m.hasTime ? text(m.date) : formatDate(m.date, shell.dateFormat.value)
+}
+
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'ArrowDown' && e.altKey) {
     e.preventDefault()
     openPopup()
     return
   }
-  if (!open.value) return
+  if (!open.value) {
+    if (e.key === 'Enter') normalize()
+    return
+  }
   const c = cursor.value
   const step: Record<string, Date> = {
     ArrowLeft: addDays(c, -1),
@@ -138,13 +148,13 @@ watch([() => shell.dateFormat.value, () => shell.timeFormat.value], hide)
   <div ref="root" class="date-input datetime-field" :class="{ invalid }">
     <input :id="id" ref="inputEl" v-model="model" type="text" autocomplete="off" :placeholder="placeholder" :readonly="readonly" :disabled="disabled"
            :aria-label="ariaLabel" :aria-invalid="invalid || undefined" :aria-describedby="describedBy" :aria-expanded="open" aria-haspopup="dialog"
-           :title="title" @keydown="onKeydown">
+           :title="title" @keydown="onKeydown" @blur="normalize">
     <button type="button" class="arrow" tabindex="-1" :aria-label="t('datepicker.open')" :title="t('datepicker.open')" :disabled="locked"
             @mousedown.prevent @click="onArrow">
       <svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
     </button>
     <Teleport to="body">
-      <div v-if="open" ref="popupEl" class="date-popup" role="dialog" :aria-label="t('datepicker.title')" :style="style" @mousedown.prevent.self @keydown="onPopupKeydown">
+      <div v-if="open" ref="popupEl" class="date-popup" role="dialog" :aria-label="t('datepicker.title')" :style="style" @mousedown.self.prevent @keydown="onPopupKeydown">
         <CalendarGrid v-model:cursor="cursor" :selected="selected" @pick="pick"/>
         <div class="time-row">
           <label v-for="c in columns" :key="c.part" class="time-part">

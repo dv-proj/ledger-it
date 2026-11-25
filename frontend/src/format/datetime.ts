@@ -91,12 +91,28 @@ function matchTokens(text: string, format: string, tokens: RegExp, width: Record
 
 /** Дата (локальная полночь) из текста в формате даты БД; текст не по формату или несуществующая дата дают undefined. */
 export function parseDate(text: string, format: string): Date | undefined {
-  const v = matchTokens(text, format, DATE_TOKENS, {YYYY: '\\d{4}', MM: '\\d{1,2}', DD: '\\d{1,2}'})
+  const v = matchTokens(text, format, DATE_TOKENS, {YYYY: '\\d{4}', MM: '\\d{1,2}', DD: '\\d{1,2}'}) ?? digitsByFormat(text, format, DATE_TOKENS, {YYYY: 4, MM: 2, DD: 2})
   if (!v || v.YYYY === undefined || v.MM === undefined || v.DD === undefined) return undefined
   const date = new Date(2000, 0, 1)
   date.setFullYear(v.YYYY, v.MM - 1, v.DD)
   const same = date.getFullYear() === v.YYYY && date.getMonth() === v.MM - 1 && date.getDate() === v.DD
   return same ? date : undefined
+}
+
+// Текст из одних цифр («20261231», «1233»), раскладываемый по порядку токенов формата без разделителей;
+// длина должна точно совпадать с суммой ширин токенов формата, иначе undefined.
+function digitsByFormat(text: string, format: string, tokens: RegExp, widths: Record<string, number>): Record<string, number> | undefined {
+  const digits = text.trim()
+  if (!/^\d+$/.test(digits)) return undefined
+  const names = [...format.matchAll(tokens)].map((m) => m[0])
+  if (names.length === 0 || names.reduce((n, name) => n + (widths[name] ?? 0), 0) !== digits.length) return undefined
+  const result: Record<string, number> = {}
+  let at = 0
+  for (const name of names) {
+    result[name] = Number(digits.slice(at, at + widths[name]!))
+    at += widths[name]!
+  }
+  return result
 }
 
 /** Время суток из текста в формате времени БД (без токена ss секунды равны 0); некорректное значение даёт undefined. */
@@ -141,6 +157,12 @@ export function parseTimeLoose(text: string, format: string): { hours: number; m
   if (short) return short
   const hours = /^(\d{1,2})$/.exec(text.trim())
   if (hours && Number(hours[1]) <= 23) return {hours: Number(hours[1]), minutes: 0, seconds: 0}
+  // цифры без разделителей: «1233» (hhmm) или «123345» (hhmmss)
+  const compact = digitsByFormat(text, format, TIME_TOKENS, {hh: 2, mm: 2, ss: 2})
+    ?? digitsByFormat(text, cut, TIME_TOKENS, {hh: 2, mm: 2, ss: 2})
+  if (compact && compact.hh !== undefined && compact.mm !== undefined && compact.hh <= 23 && compact.mm <= 59 && (compact.ss ?? 0) <= 59) {
+    return {hours: compact.hh, minutes: compact.mm, seconds: compact.ss ?? 0}
+  }
   return undefined
 }
 
@@ -149,7 +171,9 @@ export function parseTimeLoose(text: string, format: string): { hours: number; m
  * hasTime = false - введена только дата (локальная полночь); нечитаемый текст даёт undefined.
  */
 export function parseMoment(text: string, dateFormat: string, timeFormat: string): { date: Date; hasTime: boolean } | undefined {
-  const trimmed = text.trim()
+  let trimmed = text.trim()
+  // цифры без разделителей: «20261231», «202612311233», «20261231123345» - дата (8 цифр) и время
+  if (/^\d{9,}$/.test(trimmed)) trimmed = `${trimmed.slice(0, 8)} ${trimmed.slice(8)}`
   const space = trimmed.search(/\s/)
   if (space < 0 || !timeFormat) {
     const date = parseDate(trimmed, dateFormat)

@@ -35,6 +35,33 @@ describe('DateTimeField', () => {
     w.unmount()
   })
 
+  it('normalizes compact digits to the DB format on blur and on Enter', async () => {
+    const w = make('')
+    await input(w).setValue('202512261233')
+    await input(w).trigger('blur')
+    expect(w.props('modelValue')).toBe('2025-12-26 12:33:00')
+    await input(w).setValue('20261231')
+    await key(w, 'Enter')
+    expect(w.props('modelValue')).toBe('2026-12-31')
+    await input(w).setValue('garbage')
+    await input(w).trigger('blur')
+    expect(w.props('modelValue')).toBe('garbage')
+    w.unmount()
+  })
+
+  it('lets the time inputs of the popup be focused by mouse (mousedown is not prevented)', async () => {
+    const w = make('2026-11-25 10:49:23')
+    await key(w, 'ArrowDown', {altKey: true})
+    const e = new MouseEvent('mousedown', {bubbles: true, cancelable: true})
+    part('hours').dispatchEvent(e)
+    expect(e.defaultPrevented).toBe(false)
+    part('minutes').value = '5'
+    part('minutes').dispatchEvent(new Event('change', {bubbles: true}))
+    await w.vm.$nextTick()
+    expect(w.props('modelValue')).toBe('2026-11-25 10:05:23')
+    w.unmount()
+  })
+
   it('opens with Alt+Down and closes with Escape only for the popup', async () => {
     const w = make('2026-11-25')
     await key(w, 'ArrowDown', {altKey: true})

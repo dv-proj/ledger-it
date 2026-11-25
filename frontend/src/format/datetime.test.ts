@@ -197,3 +197,21 @@ describe('parseMoment', () => {
     expect(parseMoment('x 10:00', 'YYYY-MM-DD', 'hh:mm:ss')).toBeUndefined()
   })
 })
+
+describe('digits without separators', () => {
+  it('parses a compact date', () => {
+    expect(parseDate('20261231', 'YYYY-MM-DD')?.getDate()).toBe(31)
+    expect(parseDate('31122026', 'DD.MM.YYYY')?.getMonth()).toBe(11)
+    expect(parseDate('20261331', 'YYYY-MM-DD')).toBeUndefined()
+  })
+  it('parses compact moments', () => {
+    const a = parseMoment('202512261233', 'YYYY-MM-DD', 'hh:mm:ss')
+    expect(a?.hasTime).toBe(true)
+    expect([a?.date.getFullYear(), a?.date.getMonth(), a?.date.getDate(), a?.date.getHours(), a?.date.getMinutes()]).toEqual([2025, 11, 26, 12, 33])
+    const b = parseMoment('20251226123345', 'YYYY-MM-DD', 'hh:mm:ss')
+    expect(b?.date.getSeconds()).toBe(45)
+    expect(parseMoment('20261231 1233', 'YYYY-MM-DD', 'hh:mm:ss')?.date.getMinutes()).toBe(33)
+    expect(parseMoment('20261231', 'YYYY-MM-DD', 'hh:mm:ss')?.hasTime).toBe(false)
+    expect(parseMoment('202612312577', 'YYYY-MM-DD', 'hh:mm:ss')).toBeUndefined()
+  })
+})

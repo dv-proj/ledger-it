@@ -59,13 +59,21 @@ function clear(): void {
 
 const inputEl = ref<HTMLInputElement | null>(null)
 
+// После ввода текст приводится к формату БД («20261231» -> «2026-12-31»); нечитаемый остается как есть
+function normalize(): void {
+  if (selected.value && model.value.trim()) model.value = formatDate(selected.value, shell.dateFormat.value)
+}
+
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'ArrowDown' && e.altKey) {
     e.preventDefault()
     openPopup()
     return
   }
-  if (!open.value) return
+  if (!open.value) {
+    if (e.key === 'Enter') normalize()
+    return
+  }
   const c = cursor.value
   const step: Record<string, Date> = {
     ArrowLeft: addDays(c, -1),
@@ -106,13 +114,13 @@ watch(() => shell.dateFormat.value, hide)
   <div ref="root" class="date-input" :class="{ invalid }">
     <input :id="id" ref="inputEl" v-model="model" type="text" autocomplete="off" :placeholder="shell.dateFormat.value" :readonly="readonly" :disabled="disabled"
            :aria-label="ariaLabel" :aria-invalid="invalid || undefined" :aria-describedby="describedBy" :aria-expanded="open" aria-haspopup="dialog"
-           :title="title" @keydown="onKeydown">
+           :title="title" @keydown="onKeydown" @blur="normalize">
     <button type="button" class="arrow" tabindex="-1" :aria-label="t('datepicker.open')" :title="t('datepicker.open')" :disabled="locked"
             @mousedown.prevent @click="onArrow">
       <svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
     </button>
     <Teleport to="body">
-      <div v-if="open" ref="popupEl" class="date-popup" role="dialog" :aria-label="t('datepicker.title')" :style="style" @mousedown.prevent.self @keydown="onPopupKeydown">
+      <div v-if="open" ref="popupEl" class="date-popup" role="dialog" :aria-label="t('datepicker.title')" :style="style" @mousedown.self.prevent @keydown="onPopupKeydown">
         <CalendarGrid v-model:cursor="cursor" :selected="selected" @pick="pick"/>
         <div class="foot">
           <button type="button" class="btn today-btn" @mousedown.prevent @click="pick(today())">{{ t('datepicker.today') }}</button>

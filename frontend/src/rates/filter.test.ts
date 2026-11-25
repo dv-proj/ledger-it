@@ -48,7 +48,7 @@ describe('bound with time', () => {
     expect(bound('  ', fmt, false, tfmt)).toBe('0')
     expect(bound('2026-11-25 99:00', fmt, false, tfmt)).toBeUndefined()
     expect(isBoundValid('2026-11-25 10:00', fmt, tfmt)).toBe(true)
-    expect(isBoundValid('2026-11-25 1000', fmt, tfmt)).toBe(false)
+    expect(isBoundValid('2026-11-25 10:99', fmt, tfmt)).toBe(false)
   })
 
   it('ignores a time part when no time format is given', () => {
