@@ -387,17 +387,24 @@ func fillPurchItem(ctx context.Context, q queryer, item purchItem, id ledger.Ite
 // виртуальный либо торговый (тогда счет пуст).
 func checkedPurchAccount(ctx context.Context, q queryer, field string, id ledger.AccountID) (ledger.InventAccount,
 	[]ledger.Violation, error) {
+	return checkedDocAccount(ctx, q, field, id, ledger.PurchAccountUnknown, ledger.PurchAccountInvalid)
+}
+
+// checkedDocAccount читает счет документа (id = 0 - счет не задан) и возвращает нарушение, созданное unknown или
+// invalid, если счета нет или он виртуальный либо торговый (тогда счет пуст).
+func checkedDocAccount(ctx context.Context, q queryer, field string, id ledger.AccountID,
+	unknown, invalid func(field string, id ledger.AccountID) ledger.Violation) (ledger.InventAccount, []ledger.Violation, error) {
 	if id == 0 {
 		return ledger.InventAccount{}, nil, nil
 	}
-	acc, found, invalid, err := inventAccount(ctx, q, id)
+	acc, found, bad, err := inventAccount(ctx, q, id)
 	switch {
 	case err != nil:
 		return ledger.InventAccount{}, nil, err
 	case !found:
-		return ledger.InventAccount{}, []ledger.Violation{ledger.PurchAccountUnknown(field, id)}, nil
-	case invalid:
-		return ledger.InventAccount{}, []ledger.Violation{ledger.PurchAccountInvalid(field, id)}, nil
+		return ledger.InventAccount{}, []ledger.Violation{unknown(field, id)}, nil
+	case bad:
+		return ledger.InventAccount{}, []ledger.Violation{invalid(field, id)}, nil
 	}
 	return acc, nil, nil
 }
