@@ -40,6 +40,24 @@ message ItemGroup {
   AccountRef default_account = 9;
   // Действующий счет учета по умолчанию: собственный либо ближайшей родительской группы с заданным; пусто, если нет.
   AccountRef default_account_effective = 10;
+  // Собственный признак "при закупке сразу списывать в расход".
+  ExpenseOnPurchase expense_on_purchase = 11;
+  // Действующий признак: собственный либо ближайшей группы-предка с заданным; без заданного значения - false.
+  bool expense_on_purchase_effective = 12;
+  // Собственный счет расходов группы; пусто (id = 0), если не задан.
+  AccountRef expense_account = 13;
+  // Действующий счет расходов: собственный либо ближайшей группы-предка с заданным; пусто, если нет.
+  AccountRef expense_account_effective = 14;
+}
+
+// ExpenseOnPurchase - признак группы "при закупке сразу списывать в расход" (трехзначный).
+enum ExpenseOnPurchase {
+  // Не задан: значение берется у ближайшего предка с заданным (иначе "нет").
+  EXPENSE_ON_PURCHASE_UNSPECIFIED = 0;
+  // Закупленный товар сразу списывается в расход.
+  EXPENSE_ON_PURCHASE_YES = 1;
+  // Закупленный товар остается на остатке.
+  EXPENSE_ON_PURCHASE_NO = 2;
 }
 
 message ListItemGroupsResponse {
@@ -55,6 +73,10 @@ message ItemGroupInput {
   string name = 3;
   // Счет учета по умолчанию; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
   int64 default_account_id = 4;
+  // Признак "сразу в расход"; INHERIT - не задан (наследуется).
+  ExpenseOnPurchase expense_on_purchase = 5;
+  // Счет расходов группы; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
+  int64 expense_account_id = 6;
 }
 
 message UpdateItemGroupRequest {

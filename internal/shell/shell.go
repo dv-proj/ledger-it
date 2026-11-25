@@ -100,6 +100,21 @@ type db interface {
 	DeleteInventJournal(ctx context.Context, id ledger.InventJournalID) ([]ledger.Violation, error)
 	PostInventJournal(ctx context.Context, id ledger.InventJournalID) (ledger.InventJournal, []ledger.Violation, error)
 	UnpostInventJournal(ctx context.Context, id ledger.InventJournalID) (ledger.InventJournal, []ledger.Violation, error)
+	ListPurchTables(ctx context.Context, f ledger.PurchFilter) ([]ledger.PurchTable, error)
+	ResolvePurchDefaults(ctx context.Context, counterparty ledger.CounterpartyID, items []ledger.ItemID) (ledger.PurchDefaults, error)
+	CreatePurchTable(ctx context.Context, in ledger.PurchInput) (ledger.PurchTable, []ledger.Violation, error)
+	UpdatePurchTable(ctx context.Context, id ledger.PurchID, in ledger.PurchInput) (ledger.PurchTable, []ledger.Violation, error)
+	DeletePurchTable(ctx context.Context, id ledger.PurchID) ([]ledger.Violation, error)
+	PostPurchTable(ctx context.Context, id ledger.PurchID) (ledger.PurchTable, []ledger.Violation, error)
+	UnpostPurchTable(ctx context.Context, id ledger.PurchID) (ledger.PurchTable, []ledger.Violation, error)
+	ListSalesTables(ctx context.Context, f ledger.SalesFilter) ([]ledger.SalesTable, error)
+	ResolveSalesDefaults(ctx context.Context, counterparty ledger.CounterpartyID, location ledger.LocationID,
+		items []ledger.SalesDefaultsItem) (ledger.SalesDefaults, error)
+	CreateSalesTable(ctx context.Context, in ledger.SalesInput) (ledger.SalesTable, []ledger.Violation, error)
+	UpdateSalesTable(ctx context.Context, id ledger.SalesID, in ledger.SalesInput) (ledger.SalesTable, []ledger.Violation, error)
+	DeleteSalesTable(ctx context.Context, id ledger.SalesID) ([]ledger.Violation, error)
+	PostSalesTable(ctx context.Context, id ledger.SalesID) (ledger.SalesTable, []ledger.Violation, error)
+	UnpostSalesTable(ctx context.Context, id ledger.SalesID) (ledger.SalesTable, []ledger.Violation, error)
 }
 
 // Shell хранит состояние оболочки и сохраняет каждое изменение через Store.
@@ -837,4 +852,106 @@ func (s *Shell) persistLocked() {
 	if err := s.store.Save(s.state); err != nil {
 		s.log.Error("failed to save state", "err", err)
 	}
+}
+
+// ListPurchTables возвращает закупки открытой БД по фильтру.
+func (s *Shell) ListPurchTables(ctx context.Context, f ledger.PurchFilter) ([]ledger.PurchTable, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListPurchTables(ctx, f)
+}
+
+// ResolvePurchDefaults подбирает счета по умолчанию для ввода закупки.
+func (s *Shell) ResolvePurchDefaults(ctx context.Context, counterparty ledger.CounterpartyID,
+	items []ledger.ItemID) (ledger.PurchDefaults, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ResolvePurchDefaults(ctx, counterparty, items)
+}
+
+// CreatePurchTable добавляет закупку; при нарушениях возвращает их, ничего не сохраняя.
+func (s *Shell) CreatePurchTable(ctx context.Context, in ledger.PurchInput) (ledger.PurchTable, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreatePurchTable(ctx, in)
+}
+
+// UpdatePurchTable изменяет неразнесенную закупку; при нарушениях возвращает их, ничего не меняя.
+func (s *Shell) UpdatePurchTable(ctx context.Context, id ledger.PurchID,
+	in ledger.PurchInput) (ledger.PurchTable, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdatePurchTable(ctx, id, in)
+}
+
+// DeletePurchTable удаляет неразнесенную закупку; разнесенная - нарушение.
+func (s *Shell) DeletePurchTable(ctx context.Context, id ledger.PurchID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeletePurchTable(ctx, id)
+}
+
+// PostPurchTable разносит закупку: создает и проводит операцию главной книги; при нарушениях ничего не создает.
+func (s *Shell) PostPurchTable(ctx context.Context, id ledger.PurchID) (ledger.PurchTable, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.PostPurchTable(ctx, id)
+}
+
+// UnpostPurchTable отменяет разноску закупки: снимает проведение и удаляет операцию главной книги.
+func (s *Shell) UnpostPurchTable(ctx context.Context, id ledger.PurchID) (ledger.PurchTable, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UnpostPurchTable(ctx, id)
+}
+
+// ListSalesTables возвращает продажи открытой БД по фильтру.
+func (s *Shell) ListSalesTables(ctx context.Context, f ledger.SalesFilter) ([]ledger.SalesTable, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListSalesTables(ctx, f)
+}
+
+// ResolveSalesDefaults подбирает счета по умолчанию и подсказку себестоимости для ввода продажи.
+func (s *Shell) ResolveSalesDefaults(ctx context.Context, counterparty ledger.CounterpartyID, location ledger.LocationID,
+	items []ledger.SalesDefaultsItem) (ledger.SalesDefaults, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ResolveSalesDefaults(ctx, counterparty, location, items)
+}
+
+// CreateSalesTable добавляет продажу; при нарушениях возвращает их, ничего не сохраняя.
+func (s *Shell) CreateSalesTable(ctx context.Context, in ledger.SalesInput) (ledger.SalesTable, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateSalesTable(ctx, in)
+}
+
+// UpdateSalesTable изменяет неразнесенную продажу; при нарушениях возвращает их, ничего не меняя.
+func (s *Shell) UpdateSalesTable(ctx context.Context, id ledger.SalesID,
+	in ledger.SalesInput) (ledger.SalesTable, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateSalesTable(ctx, id, in)
+}
+
+// DeleteSalesTable удаляет неразнесенную продажу; разнесенная - нарушение.
+func (s *Shell) DeleteSalesTable(ctx context.Context, id ledger.SalesID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteSalesTable(ctx, id)
+}
+
+// PostSalesTable разносит продажу: создает и проводит операцию главной книги; при нарушениях ничего не создает.
+func (s *Shell) PostSalesTable(ctx context.Context, id ledger.SalesID) (ledger.SalesTable, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.PostSalesTable(ctx, id)
+}
+
+// UnpostSalesTable отменяет разноску продажи: снимает проведение и удаляет операцию главной книги.
+func (s *Shell) UnpostSalesTable(ctx context.Context, id ledger.SalesID) (ledger.SalesTable, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UnpostSalesTable(ctx, id)
 }
