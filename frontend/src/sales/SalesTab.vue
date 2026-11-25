@@ -1,0 +1,271 @@
+<script setup lang="ts">
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {PostedFilter} from '@/api/gen/batch'
+import type {SalesTable} from '@/api/gen/sales'
+import BatchViolationsDialog from '@/batches/BatchViolationsDialog.vue'
+import {openBatchesTab} from '@/batches/openTab'
+import {useBrowse} from '@/catalog/browse'
+import {useCommands} from '@/commands'
+import DateInput from '@/components/DateInput.vue'
+import PickerSelect from '@/components/PickerSelect.vue'
+import {useDialogs} from '@/dialogs/store'
+import {useI18n} from '@/i18n'
+import {useShell} from '@/shell/store'
+import {useColumnWidths} from '@/table/useColumnWidths'
+import {salesNewRequest} from './newRequest'
+import {useSalesList} from './salesList'
+import SalesEditDialog from './SalesEditDialog.vue'
+
+const {t} = useI18n()
+const shell = useShell()
+const dialogs = useDialogs()
+const list = useSalesList()
+const {filter, treeRows, selectedId, selected, violationsView, dateFromInvalid, dateToInvalid} = list
+const cmd = useCommands()
+const browse = useBrowse()
+
+// Редактор открыт: null - закрыт, {sales: undefined} - новая продажа; savedId - продажа, сохраненная в редакторе
+const editor = ref<{ sales?: SalesTable; savedId?: string } | null>(null)
+
+const dateHint = computed(() => t('rates.filter.date_invalid', {format: shell.dateFormat.value}))
+const anyLabel = computed(() => t('sales.filter.any'))
+
+// Столбцы таблицы: стабильные ключи для сохранения ширин
+const columns = [
+  {key: 'date_time', defaultWidth: 180, minWidth: 40},
+  {key: 'counterparty', defaultWidth: 200, minWidth: 40},
+  {key: 'location', defaultWidth: 160, minWidth: 40},
+  {key: 'account', defaultWidth: 240, minWidth: 40},
+  {key: 'amount', defaultWidth: 160, minWidth: 40},
+  {key: 'status', defaultWidth: 130, minWidth: 40},
+]
+const {colStyle, tableStyle, resizerProps} = useColumnWidths('sales', columns)
+
+const INDENT_PX = 16
+const tableEl = ref<HTMLElement | null>(null)
+const focusTable = (): void => void nextTick(() => tableEl.value?.focus())
+
+// Открыть можно любую продажу (разнесенную - только для просмотра); удалить и разнести - только неразнесенную, отменить разноску - только разнесенную
+const canEdit = computed(() => !!selected.value)
+const canDelete = computed(() => !!selected.value && !selected.value.posted)
+const canPost = canDelete
+const canUnpost = computed(() => !!selected.value?.posted)
+
+const openNew = (): void => {
+  editor.value = {}
+}
+const openEdit = (): void => {
+  const p = selected.value
+  if (p) editor.value = {sales: p}
+}
+
+// Команда создания (из меню, панели или кнопки вкладки) прислала запрос: редактор открывается
+watch(salesNewRequest, (req) => {
+  if (!req) return
+  salesNewRequest.value = null
+  if (!editor.value) openNew()
+}, {immediate: true})
+
+// Ввод текста: клавиша Delete там стирает символы, а не удаляет продажу
+const isTextField = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+
+// Горячие клавиши работают, пока вкладка показана и поверх нет диалогов
+const dialogOpen = (): boolean => !!editor.value || !!violationsView.value || dialogs.anyOpen()
+
+async function removeSelected(): Promise<void> {
+  await list.removeSelected()
+  focusTable()
+}
+
+function onWindowKeydown(e: KeyboardEvent): void {
+  if (dialogOpen() || e.altKey || e.ctrlKey || e.metaKey) return
+  if (e.key === 'Delete') {
+    if (isTextField(e.target)) return
+    e.preventDefault()
+    void removeSelected()
+  } else if (e.key === 'Insert') {
+    e.preventDefault()
+    void cmd['sales.new'].run()
+  } else if (e.key === 'F2') {
+    e.preventDefault()
+    openEdit()
+  } else if (e.key === 'F9') {
+    e.preventDefault()
+    void (e.shiftKey ? list.unpost() : list.post())
+  } else if (e.key === 'F5') {
+    e.preventDefault()
+    void list.refresh()
+  }
+}
+
+// Навигация и Enter работают, когда фокус на таблице (в полях фильтра Enter ничего не открывает)
+function onTableKeydown(e: KeyboardEvent): void {
+  if (e.altKey || e.ctrlKey || e.metaKey) return
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    openEdit()
+  } else if (list.onKey(e.key)) {
+    e.preventDefault()
+  }
+}
+
+function onEditorSaved(id: string): void {
+  if (editor.value) editor.value.savedId = id
+}
+
+// После закрытия редактора список перечитывается, выбирается последняя сохраненная продажа, фокус возвращается к таблице
+function closeEditor(): void {
+  const id = editor.value?.savedId ?? editor.value?.sales?.id
+  editor.value = null
+  void list.refresh(id)
+  focusTable()
+}
+
+// Кнопки "..." у фильтров: окно справочника в режиме выбора
+const browseCounterparty = (): Promise<void> => browse('counterparties', list.loadReferences, (id) => (filter.counterparty = id))
+const browseLocation = (): Promise<void> => browse('locations', list.loadReferences, (id) => (filter.location = id))
+
+// Проводки ГК, созданные разноской, смотрятся во вкладке проводок
+const openEntries = (): void => openBatchesTab()
+
+// Выбранная строка прокручивается в видимую область
+watch(selectedId, () =>
+  nextTick(() => {
+    const el = tableEl.value?.querySelector('tr.selected')
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({block: 'nearest'})
+  }),
+)
+
+// Справочники влияют на подписи: после закрытия их окон данные перечитываются
+for (const open of [dialogs.currenciesOpen, dialogs.counterpartiesOpen, dialogs.locationsOpen, dialogs.itemsOpen]) {
+  watch(open, (isOpen) => {
+    if (!isOpen) {
+      void list.refresh()
+      void list.loadReferences()
+    }
+  })
+}
+
+// Вкладка создается при каждой активации: данные загружаются заново
+onMounted(() => {
+  window.addEventListener('keydown', onWindowKeydown)
+  tableEl.value?.focus()
+  void list.init()
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
+</script>
+
+<template>
+  <div class="sales">
+    <div class="filter">
+      <label>
+        <span>{{ t('batches.filter.date_from') }}</span>
+        <DateInput v-model="filter.dateFrom" clearable :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
+      </label>
+      <label>
+        <span>{{ t('batches.filter.date_to') }}</span>
+        <DateInput v-model="filter.dateTo" clearable :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
+      </label>
+      <div class="field">
+        <span>{{ t('sales.filter.counterparty') }}</span>
+        <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="list.counterpartyChoices.value" :empty-label="anyLabel" browsable
+                      :aria-label="t('sales.filter.counterparty')" data-test="counterparty-filter" @browse="browseCounterparty"/>
+      </div>
+      <div class="field">
+        <span>{{ t('sales.filter.location') }}</span>
+        <PickerSelect v-model="filter.location" state-key="location" :options="list.locationChoices.value" :empty-label="anyLabel" browsable
+                      :aria-label="t('sales.filter.location')" data-test="location-filter" @browse="browseLocation"/>
+      </div>
+      <label>
+        <span>{{ t('batches.filter.posted') }}</span>
+        <select v-model.number="filter.posted" data-test="posted-filter">
+          <option :value="PostedFilter.POSTED_FILTER_UNSPECIFIED">{{ t('batches.filter.posted_any') }}</option>
+          <option :value="PostedFilter.POSTED_FILTER_YES">{{ t('batches.filter.posted_yes') }}</option>
+          <option :value="PostedFilter.POSTED_FILTER_NO">{{ t('batches.filter.posted_no') }}</option>
+        </select>
+      </label>
+    </div>
+    <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>
+
+    <div class="bar">
+      <button type="button" class="btn" data-test="new" :disabled="!cmd['sales.new'].enabled.value" :title="`${t('sales.button.new')} (Insert)`" @click="cmd['sales.new'].run()">{{ t('sales.button.new') }} (Insert)</button>
+      <button type="button" class="btn" data-test="edit" :title="`${t('sales.button.edit')} (F2)`" :disabled="!canEdit" @click="openEdit">{{ t('sales.button.edit') }} (F2)</button>
+      <button type="button" class="btn" data-test="delete" :title="`${t('sales.button.delete')} (Del)`" :disabled="!canDelete" @click="removeSelected">{{ t('sales.button.delete') }} (Del)</button>
+      <button type="button" class="btn" data-test="post" :title="`${t('sales.button.post')} (F9)`" :disabled="!canPost" @click="list.post()">{{ t('sales.button.post') }} (F9)</button>
+      <button type="button" class="btn" data-test="unpost" :title="`${t('sales.button.unpost')} (Shift+F9)`" :disabled="!canUnpost" @click="list.unpost()">{{ t('sales.button.unpost') }} (Shift+F9)</button>
+      <button type="button" class="btn" data-test="entries" :title="t('sales.button.entries_hint')" :disabled="!canUnpost" @click="openEntries">{{ t('sales.button.entries') }}</button>
+      <button type="button" class="btn" data-test="refresh" :disabled="list.loading.value" :title="`${t('sales.button.refresh')} (F5)`" @click="list.refresh()">{{ t('sales.button.refresh') }} (F5)</button>
+    </div>
+
+    <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">
+      <table :style="tableStyle">
+        <colgroup>
+          <col v-for="c in columns" :key="c.key" :style="colStyle(c.key)">
+        </colgroup>
+        <thead>
+        <tr>
+          <th class="resizable">{{ t('sales.column.date_time') }}<span class="col-resizer" v-bind="resizerProps('date_time')"/></th>
+          <th class="resizable">{{ t('sales.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
+          <th class="resizable">{{ t('sales.column.location') }}<span class="col-resizer" v-bind="resizerProps('location')"/></th>
+          <th class="resizable">{{ t('sales.column.account') }}<span class="col-resizer" v-bind="resizerProps('account')"/></th>
+          <th class="resizable num">{{ t('sales.column.amount') }}<span class="col-resizer" v-bind="resizerProps('amount')"/></th>
+          <th class="resizable">{{ t('sales.column.status') }}<span class="col-resizer" v-bind="resizerProps('status')"/></th>
+        </tr>
+        </thead>
+        <tbody>
+        <template v-for="row in treeRows" :key="row.key">
+          <tr v-if="row.kind === 'sales'" class="sales-row" :class="{selected: row.id === selectedId}" :aria-selected="row.id === selectedId"
+              @click="list.select(row.id)" @dblclick="list.select(row.id); openEdit()">
+            <td>
+              <span class="code">
+                <button v-if="row.expandable" type="button" class="toggle" tabindex="-1" data-test="toggle" :aria-expanded="!row.collapsed"
+                        :aria-label="t(row.collapsed ? 'accounts.expand' : 'accounts.collapse')"
+                        @click.stop="list.select(row.id); list.toggle(row.id)" @dblclick.stop>{{ row.collapsed ? '▸' : '▾' }}</button>
+                <span v-else class="toggle"/>{{ row.dateTime }}
+              </span>
+            </td>
+            <td>{{ row.counterparty }}</td>
+            <td>{{ row.location }}</td>
+            <td>{{ row.account }}</td>
+            <td class="num">{{ row.amount }}</td>
+            <td>{{ row.posted ? t('sales.status.posted') : t('sales.status.not_posted') }}</td>
+          </tr>
+          <tr v-else class="line" @click="list.select(row.id)" @dblclick="list.select(row.id); openEdit()">
+            <td><span :style="{paddingLeft: `${INDENT_PX}px`}">{{ row.item }}</span></td>
+            <td class="num">{{ row.qty }}</td>
+            <td/>
+            <td>{{ row.account }}</td>
+            <td class="num">{{ row.amount }}</td>
+            <td/>
+          </tr>
+        </template>
+        <tr v-if="treeRows.length === 0 && list.loaded.value" class="empty">
+          <td :colspan="columns.length">{{ t('sales.empty') }}</td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <SalesEditDialog v-if="editor" :sales="editor.sales" @close="closeEditor" @saved="onEditorSaved"/>
+    <BatchViolationsDialog v-if="violationsView" :title="violationsView.title" :lines="violationsView.lines" @close="list.closeViolations()"/>
+  </div>
+</template>
+
+<style scoped>
+.sales { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px; gap: 8px; }
+.filter { display: flex; flex-wrap: wrap; gap: 12px; }
+.filter > label, .filter > .field { display: flex; flex-direction: column; gap: 2px; }
+.filter > .field { min-width: 200px; }
+.filter input.invalid { border-color: var(--danger); }
+.filter-error { margin: 0; font-size: 12px; color: var(--danger); }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; }
+table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
+th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
+th { position: sticky; top: 0; background: var(--chrome-bg); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.code { display: inline-flex; align-items: center; }
+.toggle { display: inline-block; width: 16px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; }
+tbody tr { cursor: default; }
+tbody tr.selected { background: var(--hover); }
+tbody tr.empty td { color: var(--text-disabled); text-align: center; }
+</style>

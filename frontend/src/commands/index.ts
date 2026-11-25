@@ -5,6 +5,7 @@ import {useDialogs} from '@/dialogs/store'
 import {openExchangesTab} from '@/exchanges/openTab'
 import {openInventTab, openNewInvent} from '@/invent/openTab'
 import {openNewPurch, openPurchTab} from '@/purch/openTab'
+import {openNewSales, openSalesTab} from '@/sales/openTab'
 import {openItemStocksTab} from '@/reports/openTab'
 import type {MessageKey} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -34,6 +35,8 @@ export type CommandId =
   | 'invent.new.writeoff'
   | 'purch.open'
   | 'purch.new'
+  | 'sales.open'
+  | 'sales.new'
   | 'app.exit'
   | 'app.about'
 
@@ -75,6 +78,8 @@ const commands: Record<CommandId, Command> = {
   'invent.new.writeoff': {id: 'invent.new.writeoff', labelKey: 'invent.command.new_writeoff', enabled: shell.hasDatabase, run: () => openNewInvent('writeoff')},
   'purch.open': {id: 'purch.open', labelKey: 'menu.operations.purch', enabled: shell.hasDatabase, run: openPurchTab},
   'purch.new': {id: 'purch.new', labelKey: 'purch.command.new', enabled: shell.hasDatabase, run: openNewPurch},
+  'sales.open': {id: 'sales.open', labelKey: 'menu.operations.sales', enabled: shell.hasDatabase, run: openSalesTab},
+  'sales.new': {id: 'sales.new', labelKey: 'sales.command.new', enabled: shell.hasDatabase, run: openNewSales},
   'app.exit': {id: 'app.exit', labelKey: 'menu.file.exit', enabled: always, run: shell.exit},
   'app.about': {id: 'app.about', labelKey: 'menu.about', enabled: always, run: dialogs.openAbout},
 }
