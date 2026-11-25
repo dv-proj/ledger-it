@@ -41,7 +41,7 @@ func scanSalesHeader(sc scanner, t *ledger.SalesTable) error {
 	return nil
 }
 
-// salesLineSelect - запрос строк продаж вместе с действующим счетом расходов группы номенклатуры; после него
+// salesLineSelect - запрос строк продаж вместе с действующим счетом себестоимости группы номенклатуры; после него
 // добавляется условие WHERE. Порядок столбцов - как в loadSalesTables.
 var salesLineSelect = `SELECT t.sales_table_id, t.id, t.qty, t.amount, t.cost,
 	        itm.id, itm.sku, itm.name, g.full_code, ity.id, ity.label, un.id, un.code, un.name, un.denom,
@@ -57,7 +57,7 @@ var salesLineSelect = `SELECT t.sales_table_id, t.id, t.qty, t.amount, t.cost,
 	LEFT JOIN currency c ON c.id = t.currency_id
 	LEFT JOIN ledger_accounts sa ON sa.id = t.stock_account_id
 	LEFT JOIN currency sc ON sc.id = t.stock_currency_id
-	LEFT JOIN ledger_accounts xa ON xa.id = ` + effectiveExpenseAccountID + `
+	LEFT JOIN ledger_accounts xa ON xa.id = ` + effectiveGroupCostAccountID + `
 	LEFT JOIN currency xc ON xc.id = xa.currency_id`
 
 // loadSalesTables читает продажи по условию where (над salesHeaderSelect, таблица d) по убыванию date_time, затем id,
@@ -98,15 +98,15 @@ func loadSalesTables(ctx context.Context, q rowsQueryer, where string, args ...a
 			ref     stockRefColumns
 			acc     inventAccountColumns
 			stock   inventAccountColumns
-			exp     inventAccountColumns
+			cost    inventAccountColumns
 		)
 		dst := []any{&tableID, &l.ID, &l.Qty, &l.Amount, &l.Cost, &ref.item, &ref.sku, &ref.itemName, &ref.group, &ref.typeID,
 			&ref.typeLabel, &ref.unit, &ref.unitCode, &ref.unitName, &ref.unitDenom}
 		dst = append(append(dst, acc.dest()...), stock.dest()...)
-		if err = lines.Scan(append(dst, exp.dest()...)...); err != nil {
+		if err = lines.Scan(append(dst, cost.dest()...)...); err != nil {
 			return nil, fmt.Errorf("scan sale line: %w", err)
 		}
-		l.Item, l.Account, l.StockAccount, l.ExpenseAccount = ref.lineItem(), acc.value(), stock.value(), exp.value()
+		l.Item, l.Account, l.StockAccount, l.CostAccount = ref.lineItem(), acc.value(), stock.value(), cost.value()
 		i, ok := index[tableID]
 		if !ok {
 			return nil, fmt.Errorf("sale line %d refers to unexpected sale %d", l.ID, tableID)
@@ -423,14 +423,14 @@ func resolveSalesLine(ctx context.Context, q queryer, loc ledger.LocationID, i i
 	return vs, nil
 }
 
-// fillSalesItem записывает в строку dst номенклатуру и действующий счет расходов группы и возвращает id счета остатка:
+// fillSalesItem записывает в строку dst номенклатуру и действующий счет себестоимости группы и возвращает id счета остатка:
 // введенный, а у товара без него - по умолчанию (см. salesStockAccount).
 func fillSalesItem(ctx context.Context, q queryer, loc ledger.LocationID, item purchItem, l ledger.SalesLineInput,
 	dst *ledger.SalesLine) (ledger.AccountID, error) {
 	dst.Item = ledger.LineItem{ID: l.ItemID, Type: ledger.ItemType{ID: item.typeID}}
-	if item.expenseAccount != 0 {
+	if item.costAccount != 0 {
 		var err error
-		if dst.ExpenseAccount, _, _, err = inventAccount(ctx, q, item.expenseAccount); err != nil {
+		if dst.CostAccount, _, _, err = inventAccount(ctx, q, item.costAccount); err != nil {
 			return 0, err
 		}
 	}

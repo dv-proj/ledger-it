@@ -7,6 +7,7 @@ import {accountService, counterpartyService, exchangeService} from '@/api/rpc'
 import {useViolationContext, type ViolationsView} from '@/batches/batchesList'
 import {violationText} from '@/batches/violationText'
 import {useDialogs} from '@/dialogs/store'
+import {duplicateNote, exchangeDuplicateInput, runDuplicate} from '@/docform/duplicate'
 import {isBoundValid} from '@/rates/filter'
 import {t, type MessageKey} from '@/i18n'
 import {defaultDateRange} from '@/rates/defaultRange'
@@ -178,6 +179,17 @@ export function useExchangesList() {
     await reload(ex.id)
   }
 
+  // Дублирование выбранного документа: новый неразнесенный документ с текущим моментом; после создания он выбирается в списке
+  async function duplicateSelected(): Promise<void> {
+    const ex = selected.value
+    if (!ex) return
+    const note = duplicateNote({id: ex.id, dateTime: shell.formatDateTime(ex.date_time), note: ex.note})
+    await runDuplicate(async () => {
+      const res = await exchangeService.createExchange(exchangeDuplicateInput(ex, note))
+      return {id: res.exchange?.id, violations: res.violations}
+    }, {showViolations: showViolations, showError: (err) => dialogs.showError(err), reload: (id) => reload(id)})
+  }
+
   // Правка фильтра перезапрашивает список с небольшой задержкой
   watch(filter, () => {
     clearTimeout(timer)
@@ -188,7 +200,7 @@ export function useExchangesList() {
 
   return {
     filter, exchanges, accounts, counterparties, rows, selectedId, selected, loading, loaded, violationsView,
-    dateFromInvalid, dateToInvalid, init, reload, refresh, loadAccounts, loadCounterparties, select, onKey, removeSelected,
+    dateFromInvalid, dateToInvalid, init, reload, refresh, loadAccounts, loadCounterparties, select, onKey, removeSelected, duplicateSelected,
     post: () => run(true),
     unpost: () => run(false),
     closeViolations: (): void => {

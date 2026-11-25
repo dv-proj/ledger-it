@@ -140,7 +140,7 @@ func TestPurchSalesSchema(t *testing.T) {
 		"sales_table": {"counterparty_id", "location_id", "account_id", "currency_id", "ledger_batch_id", "date_time"},
 		"purch_line":  {"purch_table_id", "item_id", "ledger_account_id", "currency_id"},
 		"sales_line":  {"sales_table_id", "item_id", "ledger_account_id", "currency_id", "stock_account_id", "stock_currency_id"},
-		"item_group":  {"expense_account_id"},
+		"item_group":  {"expense_account_id", "income_account_id", "cost_account_id"},
 	} {
 		for _, c := range cols {
 			if env.queryInt(`SELECT count(*) FROM pragma_index_list(?) l JOIN pragma_index_info(l.name) i
@@ -246,6 +246,9 @@ func TestPurchSalesAccountTriggers(t *testing.T) {
 		env.wantErr(name+" group insert", "virtual or trading", `INSERT INTO item_group (lft, rgt, level, code, full_code, name, expense_account_id)
 		  VALUES (100, 101, 0, 'X', 'X', 'X', ?)`, acc)
 		env.wantErr(name+" group update", "virtual or trading", `UPDATE item_group SET expense_account_id = ? WHERE id = ?`, acc, int64(g.ID))
+		env.wantErr(name+" group cost insert", "virtual or trading", `INSERT INTO item_group (lft, rgt, level, code, full_code, name, cost_account_id)
+		  VALUES (100, 101, 0, 'X', 'X', 'X', ?)`, acc)
+		env.wantErr(name+" group cost update", "virtual or trading", `UPDATE item_group SET cost_account_id = ? WHERE id = ?`, acc, int64(g.ID))
 	}
 	// Счет, указанный в документе, строке или группе, не становится виртуальным и торговым.
 	for name, setup := range map[string]string{
@@ -255,6 +258,7 @@ func TestPurchSalesAccountTriggers(t *testing.T) {
 		"sales line":   `UPDATE sales_line SET ledger_account_id = ?, currency_id = 'USD'`,
 		"sales stock":  `UPDATE sales_line SET stock_account_id = ?, stock_currency_id = 'USD'`,
 		"group":        `UPDATE item_group SET expense_account_id = ?`,
+		"group cost":   `UPDATE item_group SET cost_account_id = ?`,
 	} {
 		acc := env.createOK(ledger.AccountInput{Code: ledger.AccountCode("K" + strings.ReplaceAll(name, " ", "")), Name: name,
 			Currency: "USD", Kind: ledger.KindAssets}).ID
@@ -364,8 +368,8 @@ func TestMigration22DownAndUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	left := queryInt(t, db, `SELECT count(*) FROM sqlite_master WHERE name LIKE 'purch\_%' ESCAPE '\' OR name LIKE 'sales\_%' ESCAPE '\'
-	  OR name LIKE '%expense_account%'`)
-	cols := queryInt(t, db, `SELECT count(*) FROM pragma_table_info('item_group') WHERE name IN ('expense_on_purchase', 'expense_account_id')`)
+	  OR name LIKE '%expense_account%' OR name LIKE '%cost_account%'`)
+	cols := queryInt(t, db, `SELECT count(*) FROM pragma_table_info('item_group') WHERE name IN ('expense_on_purchase', 'expense_account_id', 'income_account_id', 'cost_account_id')`)
 	kind := queryInt(t, db, `SELECT count(*) FROM sqlite_master WHERE name = 'invent_account_kind_update' AND sql NOT LIKE '%purch_table%'
 	  AND sql LIKE '%writeoff_account_id%'`)
 	if left != 0 || cols != 0 || kind != 1 {
@@ -993,7 +997,8 @@ func TestPurchTexts(t *testing.T) {
 		ledger.KeyPurchQtyRequired, ledger.KeyPurchAmountInvalid, ledger.KeyPurchLinesCurrencyMixed, ledger.KeyPurchAmountSumRequired,
 		ledger.KeyPurchAccountsSame, ledger.KeyPurchExpenseAccountRequired, ledger.KeyItemGroupExpenseAccountUnknown,
 		ledger.KeyItemGroupExpenseAccountInvalid, ledger.KeyItemGroupExpenseOnPurchaseInvalid,
-		ledger.KeyItemGroupIncomeAccountUnknown, ledger.KeyItemGroupIncomeAccountInvalid, ledger.Purch.NameKey(), ledger.Sales.NameKey()}
+		ledger.KeyItemGroupIncomeAccountUnknown, ledger.KeyItemGroupIncomeAccountInvalid, ledger.KeyItemGroupCostAccountUnknown,
+		ledger.KeyItemGroupCostAccountInvalid, ledger.Purch.NameKey(), ledger.Sales.NameKey()}
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
 		for _, key := range keys {
 			if got := i18n.T(lang, key); got == key || got == "" {

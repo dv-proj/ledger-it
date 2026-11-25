@@ -8,7 +8,7 @@ export const salesLine = (id: string, over: Partial<SalesLine> = {}): SalesLine 
   id, item: {id: '5', sku: 'M-1', name: 'Milk', group_full_code: 'FOOD~DAIRY', type: undefined, unit: {id: 'u5', code: 'l', name: 'l', denom: 1000}},
   qty: '2500', amount: '1050', account: {id: '2', full_code: '10~01', name: 'Cash'}, currency: usd,
   cost: '600', stock_account: {id: '4', full_code: '20', name: 'Bank'}, stock_currency: usd,
-  expense_account: undefined, expense_currency: undefined, ...over,
+  cost_account: undefined, cost_currency: undefined, ...over,
 })
 
 // Продажа: покупатель Alpha, склад W1, счет расчетов 20 (Bank, USD), сумма 10,50 USD

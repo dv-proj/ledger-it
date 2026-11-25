@@ -376,10 +376,37 @@ describe('BatchesTab', () => {
     const w = await mountTab()
     const state = () => w.findAll('.bar .btn').map((b) => b.attributes('disabled') !== undefined)
     await w.findAll('tbody tr')[0]!.trigger('click')
-    // New, Open, Delete, Post, Unpost, Refresh
-    expect(state()).toEqual([false, false, false, false, true, false])
+    // New, Open, Delete, Duplicate, Post, Unpost, Refresh
+    expect(state()).toEqual([false, false, false, false, false, true, false])
     await w.findAll('tbody tr')[3]!.trigger('click')
-    expect(state()).toEqual([false, false, true, true, false, false])
-    expect(w.findAll('.bar .btn').map((b) => b.text())).toEqual(['New (Insert)', 'Open (F2)', 'Delete (Del)', 'Post (F9)', 'Unpost (Shift+F9)', 'Refresh (F5)'])
+    expect(state()).toEqual([false, false, true, false, true, false, false])
+    expect(w.findAll('.bar .btn').map((b) => b.text())).toEqual(['New (Insert)', 'Open (F2)', 'Delete (Del)', 'Duplicate', 'Post (F9)', 'Unpost (Shift+F9)', 'Refresh (F5)'])
+  })
+
+  it('duplicates the selected operation (also from a line row) with its type in the note and selects the copy', async () => {
+    const copy = batch('3')
+    vi.mocked(batchService.saveBatch).mockResolvedValue({batch: copy, violations: []})
+    const w = await mountTab()
+    const button = () => w.find('[data-test=duplicate]')
+    expect(button().attributes('disabled')).toBeDefined()
+    await w.findAll('tbody tr')[4]!.trigger('click')
+    expect(button().attributes('disabled')).toBeUndefined()
+    vi.mocked(batchService.listBatches).mockResolvedValue({batches: [copy, batch('1'), posted]})
+    await button().trigger('click')
+    await flushPromises()
+    const input = vi.mocked(batchService.saveBatch).mock.calls[0]![0]
+    expect(input).toMatchObject({id: '0', date_time: '0', operation_id: 'general', notes: `Duplicate of operation 2 (General operation) dated ${useShell().formatDateTime(posted.date_time)} — note2`})
+    expect(input.lines.map((l) => [l.account_id, l.amount])).toEqual(posted.lines.map((l) => [l.account_id, l.amount]))
+    expect(w.find('tr.selected').findAll('td')[0]!.text()).toBe('3')
+  })
+
+  it('shows the duplicate violations in the common dialog', async () => {
+    vi.mocked(batchService.saveBatch).mockResolvedValue({batch: undefined, violations: [{field: 'lines', key: 'error.batch_lines_required', params: {}, message: 'x'}]})
+    const w = await mountTab()
+    await w.findAll('tbody tr')[0]!.trigger('click')
+    await w.find('[data-test=duplicate]').trigger('click')
+    await flushPromises()
+    expect(w.find('.dialog-title-text').text()).toBe('Cannot create the duplicate')
+    expect(batchService.listBatches).toHaveBeenCalledTimes(1)
   })
 })

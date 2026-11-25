@@ -210,7 +210,7 @@ describe('SalesEditDialog', () => {
     vi.mocked(salesService.createSalesTable).mockResolvedValue({sales_table: undefined, violations: [
       violation('location_id', 'error.sales_location_required'),
       violation('lines[0].qty', 'error.sales_qty_required'),
-      violation('lines[0].item_id', 'error.sales_expense_account_required', {id: '8'}),
+      violation('lines[0].item_id', 'error.sales_cost_account_required', {id: '8'}),
       violation('lines', 'error.sales_lines_currency_mixed', {currencies: 'USD, UZS'}),
     ]})
     const w = await mountDialog()
@@ -218,7 +218,7 @@ describe('SalesEditDialog', () => {
     await save(w)
     expect(w.text()).toContain('Select a location: the sale contains goods.')
     expect(lineRow(w).text()).toContain('Enter the quantity: the line has a cost.')
-    expect(lineRow(w).text()).toContain('has no expense account')
+    expect(lineRow(w).text()).toContain('has no cost of sales account')
     expect(w.find('[data-test=general-errors]').text()).toContain('USD, UZS')
     expect(w.emitted('close')).toBeUndefined()
     await choose(w.find('[data-test=location]'), '1')

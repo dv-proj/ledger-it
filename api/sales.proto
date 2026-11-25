@@ -9,7 +9,7 @@ option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb
 
 // SalesService - продажи открытой БД (таблицы sales_table и sales_trans): документ отгрузки номенклатуры покупателю.
 // Разноска создает и проводит операцию главной книги: дебет счета шапки на сумму документа с покупателем; на каждую
-// строку кредит счета дохода на выручку; у товара еще дебет счета расходов группы на себестоимость и кредит счета
+// строку кредит счета дохода на выручку; у товара еще дебет счета себестоимости группы на себестоимость и кредит счета
 // остатка с номенклатурой, складом и отрицательным количеством; при разных валютах - пара торговых проводок.
 service SalesService {
   // ListSalesTables возвращает продажи со строками по фильтру, по убыванию date_time, затем id.
@@ -70,10 +70,10 @@ message SalesLine {
   AccountRef stock_account = 8;
   // Валюта счета остатка; пусто, если счет не задан.
   Currency stock_currency = 9;
-  // Действующий счет расходов группы номенклатуры (только чтение); пусто, если не задан.
-  AccountRef expense_account = 10;
-  // Валюта счета расходов; пусто, если счет не задан.
-  Currency expense_currency = 11;
+  // Действующий счет себестоимости продаж группы номенклатуры (только чтение); пусто, если не задан.
+  AccountRef cost_account = 10;
+  // Валюта счета себестоимости; пусто, если счет не задан.
+  Currency cost_currency = 11;
 }
 
 // SalesTable - продажа со строками, по порядку ввода (id). account/currency - счет расчетов шапки (дебет);
@@ -183,7 +183,7 @@ message ResolveSalesDefaultsResponse {
 // error.sales_account_required, error.sales_line_account_required, error.sales_item_unknown {id}, error.sales_posted,
 // error.sales_already_posted, error.sales_not_posted, error.sales_lines_required, error.sales_qty_invalid,
 // error.sales_qty_required, error.sales_amount_invalid, error.sales_cost_invalid, error.sales_lines_currency_mixed
-// {currencies}, error.sales_amount_sum_required, error.sales_accounts_same {id}, error.sales_expense_account_required
+// {currencies}, error.sales_amount_sum_required, error.sales_accounts_same {id}, error.sales_cost_account_required
 // {id} (поле "lines[i].item_id"), error.sales_service_stock (у услуги заданы себестоимость или счет остатка),
 // error.sales_stock_account_required, error.stock_insufficient, error.stock_unpost_insufficient.
 message SalesTableResult {

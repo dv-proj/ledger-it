@@ -394,4 +394,33 @@ describe('InventTab', () => {
     await press('F5')
     expect(inventService.listInventJournals).toHaveBeenCalledTimes(2)
   })
+
+  it('duplicates a transfer keeping its operation type and selects the copy', async () => {
+    const original = transferJournal('4', {posted: true, ledger_batch_id: '9'})
+    const copy = transferJournal('5')
+    vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [original]})
+    vi.mocked(inventService.createInventJournal).mockResolvedValue({journal: copy, violations: []})
+    const w = await mountTab()
+    expect(btn(w, 'duplicate').attributes('disabled')).toBeDefined()
+    await rowsOf(w)[0]!.trigger('click')
+    vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [copy, original]})
+    await btn(w, 'duplicate').trigger('click')
+    await flushPromises()
+    const input = vi.mocked(inventService.createInventJournal).mock.calls[0]![0]
+    expect(input).toMatchObject({
+      date_time: '0', note: `Duplicate of operation 4 dated ${useShell().formatDateTime(original.date_time)} — ${original.note}`, operation_id: 'transfer',
+      from_location_id: original.from_location!.id, to_location_id: original.to_location!.id, from_account_id: original.from_account!.id, to_account_id: original.to_account!.id,
+    })
+    expect(rowsOf(w)[0]!.classes()).toContain('selected')
+    expect(rowsOf(w)[0]!.findAll('td')[0]!.text()).toBe('5')
+  })
+
+  it('shows the duplicate violations in the common dialog', async () => {
+    vi.mocked(inventService.createInventJournal).mockResolvedValue({journal: undefined, violations: [violation('lines', 'error.invent_lines_required')]})
+    const w = await mountTab()
+    await rowsOf(w)[0]!.trigger('click')
+    await btn(w, 'duplicate').trigger('click')
+    await flushPromises()
+    expect(w.find('.dialog-title-text').text()).toBe('Cannot create the duplicate')
+  })
 })

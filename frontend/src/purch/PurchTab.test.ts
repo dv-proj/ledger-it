@@ -326,4 +326,33 @@ describe('PurchTab', () => {
     await press('F5')
     expect(w.find('tr.empty').text()).toBe('No purchases.')
   })
+
+  it('duplicates the selected purchase as a new unposted one and selects the copy', async () => {
+    const copy = purch('3')
+    vi.mocked(purchService.createPurchTable).mockResolvedValue({purch_table: copy, violations: []})
+    const w = await mountTab()
+    expect(btn(w, 'duplicate').attributes('disabled')).toBeDefined()
+    await rowsOf(w)[1]!.trigger('click')
+    expect(btn(w, 'duplicate').attributes('disabled')).toBeUndefined()
+    vi.mocked(purchService.listPurchTables).mockResolvedValue({purch_tables: [copy, plain, posted]})
+    await btn(w, 'duplicate').trigger('click')
+    await flushPromises()
+    expect(purchService.createPurchTable).toHaveBeenCalledWith({
+      date_time: '0', note: `Duplicate of operation 2 dated ${useShell().formatDateTime(posted.date_time)} — note2`, counterparty_id: '1', location_id: '1', account_id: '4', amount_sum: '1050',
+      lines: [{item_id: '5', qty: '2500', amount: '1050', account_id: '2', expensed: false}],
+    })
+    expect(rowsOf(w)[0]!.classes()).toContain('selected')
+    expect(rowsOf(w)[0]!.findAll('td')[0]!.text()).toBe('3')
+  })
+
+  it('shows the duplicate violations in the common dialog and does not reload', async () => {
+    vi.mocked(purchService.createPurchTable).mockResolvedValue({purch_table: undefined, violations: [violation('lines', 'error.purch_lines_required')]})
+    const w = await mountTab()
+    await rowsOf(w)[0]!.trigger('click')
+    await btn(w, 'duplicate').trigger('click')
+    await flushPromises()
+    expect(w.find('.dialog-title-text').text()).toBe('Cannot create the duplicate')
+    expect(w.findAll('.dialog .line').map((l) => l.text())).toEqual(['Add at least one line.'])
+    expect(purchService.listPurchTables).toHaveBeenCalledTimes(1)
+  })
 })

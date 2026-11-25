@@ -469,7 +469,8 @@ func updatedKind(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.Acc
 		if referenced, err = exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_accounts a WHERE a.lft >= ? AND a.rgt <= ?
 		  AND (EXISTS (SELECT 1 FROM counterparty c WHERE c.income_account_id = a.id OR c.writeoff_account_id = a.id)
 		       OR EXISTS (SELECT 1 FROM item_group g WHERE g.default_ledger_account_id = a.id
-		                  OR g.expense_account_id = a.id OR g.income_account_id = a.id)))`, cur.Lft, cur.Rgt); err != nil {
+		                  OR g.expense_account_id = a.id OR g.income_account_id = a.id
+		                  OR g.cost_account_id = a.id)))`, cur.Lft, cur.Rgt); err != nil {
 			return cur.Kind, nil, err
 		}
 		if referenced {

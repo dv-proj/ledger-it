@@ -19,30 +19,30 @@ const (
 	FieldSalesAmountSum    = "amount_sum"
 	FieldSalesLines        = "lines"
 
-	KeySalesDateInvalid            = "error.sales_date_invalid"
-	KeySalesCounterpartyUnknown    = "error.sales_counterparty_unknown"
-	KeySalesCounterpartyRequired   = "error.sales_counterparty_required"
-	KeySalesLocationUnknown        = "error.sales_location_unknown"
-	KeySalesLocationRequired       = "error.sales_location_required"
-	KeySalesAccountUnknown         = "error.sales_account_unknown"
-	KeySalesAccountInvalid         = "error.sales_account_invalid"
-	KeySalesAccountRequired        = "error.sales_account_required"
-	KeySalesLineAccountRequired    = "error.sales_line_account_required"
-	KeySalesItemUnknown            = "error.sales_item_unknown"
-	KeySalesPosted                 = "error.sales_posted"
-	KeySalesAlreadyPosted          = "error.sales_already_posted"
-	KeySalesNotPosted              = "error.sales_not_posted"
-	KeySalesLinesRequired          = "error.sales_lines_required"
-	KeySalesQtyInvalid             = "error.sales_qty_invalid"
-	KeySalesQtyRequired            = "error.sales_qty_required"
-	KeySalesAmountInvalid          = "error.sales_amount_invalid"
-	KeySalesCostInvalid            = "error.sales_cost_invalid"
-	KeySalesLinesCurrencyMixed     = "error.sales_lines_currency_mixed"
-	KeySalesAmountSumRequired      = "error.sales_amount_sum_required"
-	KeySalesAccountsSame           = "error.sales_accounts_same"
-	KeySalesExpenseAccountRequired = "error.sales_expense_account_required"
-	KeySalesServiceStock           = "error.sales_service_stock"
-	KeySalesStockAccountRequired   = "error.sales_stock_account_required"
+	KeySalesDateInvalid          = "error.sales_date_invalid"
+	KeySalesCounterpartyUnknown  = "error.sales_counterparty_unknown"
+	KeySalesCounterpartyRequired = "error.sales_counterparty_required"
+	KeySalesLocationUnknown      = "error.sales_location_unknown"
+	KeySalesLocationRequired     = "error.sales_location_required"
+	KeySalesAccountUnknown       = "error.sales_account_unknown"
+	KeySalesAccountInvalid       = "error.sales_account_invalid"
+	KeySalesAccountRequired      = "error.sales_account_required"
+	KeySalesLineAccountRequired  = "error.sales_line_account_required"
+	KeySalesItemUnknown          = "error.sales_item_unknown"
+	KeySalesPosted               = "error.sales_posted"
+	KeySalesAlreadyPosted        = "error.sales_already_posted"
+	KeySalesNotPosted            = "error.sales_not_posted"
+	KeySalesLinesRequired        = "error.sales_lines_required"
+	KeySalesQtyInvalid           = "error.sales_qty_invalid"
+	KeySalesQtyRequired          = "error.sales_qty_required"
+	KeySalesAmountInvalid        = "error.sales_amount_invalid"
+	KeySalesCostInvalid          = "error.sales_cost_invalid"
+	KeySalesLinesCurrencyMixed   = "error.sales_lines_currency_mixed"
+	KeySalesAmountSumRequired    = "error.sales_amount_sum_required"
+	KeySalesAccountsSame         = "error.sales_accounts_same"
+	KeySalesCostAccountRequired  = "error.sales_cost_account_required"
+	KeySalesServiceStock         = "error.sales_service_stock"
+	KeySalesStockAccountRequired = "error.sales_stock_account_required"
 
 	// ParamSalesField - параметр нарушения разноски: поле продажи, которое нужно исправить (если оно известно),
 	// при пути поля самой проводки (lines[i]...) в Violation.Field.
@@ -71,9 +71,9 @@ type SalesLine struct {
 	Cost    Amount
 	// StockAccount - счет остатка (товар); нулевой ID - не задан.
 	StockAccount InventAccount
-	// ExpenseAccount - действующий счет расходов группы номенклатуры (читается из БД, не вводится); нулевой ID - не
-	// задан.
-	ExpenseAccount InventAccount
+	// CostAccount - действующий счет себестоимости продаж группы номенклатуры (читается из БД, не вводится); нулевой
+	// ID - не задан.
+	CostAccount InventAccount
 }
 
 // IsService сообщает, что строка - услуга: остатка у нее нет.
@@ -213,14 +213,14 @@ func SalesServiceStockViolation(i int, l SalesLine) (Violation, bool) {
 }
 
 // salesLineAccounts возвращает счета строки, валюта которых должна быть общей для всех строк: счет дохода, у товара
-// счет остатка и (если есть проводки себестоимости) счет расходов группы.
+// счет остатка и (если есть проводки себестоимости) счет себестоимости группы.
 func salesLineAccounts(l SalesLine) []InventAccount {
 	accounts := []InventAccount{l.Account}
 	if !l.IsService() {
 		accounts = append(accounts, l.StockAccount)
 	}
 	if l.hasCostEntry() {
-		accounts = append(accounts, l.ExpenseAccount)
+		accounts = append(accounts, l.CostAccount)
 	}
 	return accounts
 }
@@ -280,8 +280,8 @@ type SalesPostPlan struct {
 
 // SalesPostViolations проверяет продажу перед разноской: есть строки, выбраны покупатель, склад (если есть товар),
 // счет шапки и счета дохода строк; у товара - счет остатка и (при себестоимости или количестве) действующий счет
-// расходов группы, количество при ненулевой себестоимости; у услуги нет себестоимости и счета остатка; все счета
-// строк (дохода, остатка, расходов) в одной валюте; при разных валютах с счетом шапки задан amount_sum (положительный,
+// себестоимости группы, количество при ненулевой себестоимости; у услуги нет себестоимости и счета остатка; все счета
+// строк (дохода, остатка, себестоимости) в одной валюте; при разных валютах с счетом шапки задан amount_sum (положительный,
 // если выручка положительна), при одной валюте счет шапки не равен счету дохода строки. Нулевые количества и суммы
 // допустимы. Возвращает план проводок и все найденные нарушения. Достаточность остатка проверяет проведение.
 func SalesPostViolations(t SalesTable) (SalesPostPlan, []Violation) {
@@ -362,8 +362,8 @@ func salesLineViolations(i int, l SalesLine) []Violation {
 		// Себестоимость без количества недопустима.
 		vs = append(vs, SalesQtyRequired(i))
 	}
-	if l.hasCostEntry() && l.ExpenseAccount.ID == 0 {
-		vs = append(vs, SalesExpenseAccountRequired(i, l.Item.ID))
+	if l.hasCostEntry() && l.CostAccount.ID == 0 {
+		vs = append(vs, SalesCostAccountRequired(i, l.Item.ID))
 	}
 	return vs
 }
@@ -376,8 +376,8 @@ const (
 	salesEntryHeader salesEntryKind = iota
 	// salesEntryIncome - кредит счета дохода строки (выручка).
 	salesEntryIncome
-	// salesEntryExpense - дебет счета расходов группы (себестоимость товара).
-	salesEntryExpense
+	// salesEntryCost - дебет счета себестоимости группы (себестоимость товара).
+	salesEntryCost
 	// salesEntryStockOut - кредит счета остатка (списание товара: номенклатура, склад, -qty).
 	salesEntryStockOut
 	// salesEntryTradingHeader и salesEntryTradingLines - торговые проводки валют счета шапки и счетов строк.
@@ -402,7 +402,7 @@ type SalesPostAccounts struct {
 }
 
 // salesEntries строит проводки продажи в порядке: 0 - шапка; 1..n - доход строки i (1+i); затем для каждой строки
-// с себестоимостью (в порядке строк) две проводки - дебет счета расходов группы и кредит счета остатка; затем при
+// с себестоимостью (в порядке строк) две проводки - дебет счета себестоимости группы и кредит счета остатка; затем при
 // разных валютах пара торговых проводок.
 func salesEntries(t SalesTable, p SalesPostPlan, acc SalesPostAccounts) []salesEntry {
 	loc := t.Location.ID
@@ -426,7 +426,7 @@ func salesEntries(t SalesTable, p SalesPostPlan, acc SalesPostAccounts) []salesE
 			continue
 		}
 		entries = append(entries,
-			salesEntry{BatchLineInput: BatchLineInput{AccountID: l.ExpenseAccount.ID, Amount: l.Cost}, kind: salesEntryExpense, line: i},
+			salesEntry{BatchLineInput: BatchLineInput{AccountID: l.CostAccount.ID, Amount: l.Cost}, kind: salesEntryCost, line: i},
 			salesEntry{BatchLineInput: BatchLineInput{AccountID: l.StockAccount.ID, Amount: -l.Cost, ItemID: l.Item.ID, LocationID: loc,
 				Qty: -l.Qty}, kind: salesEntryStockOut, line: i})
 	}
@@ -441,7 +441,7 @@ func salesEntries(t SalesTable, p SalesPostPlan, acc SalesPostAccounts) []salesE
 // SalesLines строит проводки операции главной книги для разноски продажи. Дебет счета шапки на AmountSum с
 // покупателем; на каждую строку кредит ее счета дохода на amount (у услуги с номенклатурой и количеством -qty, но без
 // склада: остатки не меняются; покупатель - в проводке счета, который ведется по контрагентам); у товара с
-// себестоимостью или количеством еще дебет счета расходов группы на cost и кредит счета остатка на -cost с
+// себестоимостью или количеством еще дебет счета себестоимости группы на cost и кредит счета остатка на -cost с
 // номенклатурой, складом и количеством -qty; при разных валютах - кредит торгового счета валюты шапки на AmountSum и
 // дебет торгового счета валюты строк на сумму выручки.
 func SalesLines(t SalesTable, p SalesPostPlan, acc SalesPostAccounts) []BatchLineInput {
@@ -455,8 +455,8 @@ func SalesLines(t SalesTable, p SalesPostPlan, acc SalesPostAccounts) []BatchLin
 
 // SalesFieldOf возвращает поле продажи, которое нужно исправить при нарушении проведения v ее операции (по пути
 // поля проводки "lines[k].xxx", k - номер из SalesLines). Контрагент проводки шапки - покупатель, остальное в ней -
-// счет шапки; счет, номенклатура и количество проводки дохода - поля самой строки; у проводки счета расходов группы -
-// номенклатура строки (счет расходов задается в группе); у проводки списания остатка номенклатура, количество и место
+// счет шапки; счет, номенклатура и количество проводки дохода - поля самой строки; у проводки счета себестоимости группы -
+// номенклатура строки (счет себестоимости задается в группе); у проводки списания остатка номенклатура, количество и место
 // хранения - поля строки и склад, счет - счет остатка строки; торговые проводки - счет шапки и строки. Пусто, если
 // поле неизвестно.
 func SalesFieldOf(v Violation, t SalesTable) string {
@@ -481,7 +481,7 @@ func SalesFieldOf(v Violation, t SalesTable) string {
 			return FieldSalesCounterparty
 		}
 		return FieldSalesAccount
-	case salesEntryExpense:
+	case salesEntryCost:
 		return LineItemField(e.line)
 	case salesEntryTradingHeader:
 		return FieldSalesAccount
@@ -620,11 +620,11 @@ func SalesAccountsSame(i int, id AccountID) Violation {
 		Message: fmt.Sprintf("header account %d equals the income account of line %d", id, i)}
 }
 
-// SalesExpenseAccountRequired создает нарушение "у группы товара не задан счет расходов для себестоимости" (i - номер
+// SalesCostAccountRequired создает нарушение "у группы товара не задан счет себестоимости" (i - номер
 // строки).
-func SalesExpenseAccountRequired(i int, item ItemID) Violation {
-	return Violation{Field: LineItemField(i), Key: KeySalesExpenseAccountRequired, Params: inventIDParams(int64(item)),
-		Message: fmt.Sprintf("the item group of item %d has no expense account for the cost of sales", item)}
+func SalesCostAccountRequired(i int, item ItemID) Violation {
+	return Violation{Field: LineItemField(i), Key: KeySalesCostAccountRequired, Params: inventIDParams(int64(item)),
+		Message: fmt.Sprintf("the item group of item %d has no cost of sales account", item)}
 }
 
 // SalesServiceStock создает нарушение "у услуги заданы себестоимость или счет остатка" (field - путь поля, i - номер

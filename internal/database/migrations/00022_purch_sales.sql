@@ -144,7 +144,8 @@ CREATE INDEX sales_line_stock_account_id_idx ON sales_line (stock_account_id);
 CREATE INDEX sales_line_stock_currency_id_idx ON sales_line (stock_currency_id);
 
 -- Признак группы номенклатуры "сразу в расход" при закупке (0/1; NULL - наследуется от ближайшего предка, у корня без
--- значения действует 0), счет расходов группы и счет дохода группы (NULL - наследуется; не виртуальные и не торговые).
+-- значения действует 0), счет расходов группы, счет дохода группы и счет себестоимости продаж группы (NULL -
+-- наследуется; не виртуальные и не торговые).
 -- Действующие значения вычисляет код.
 ALTER TABLE item_group ADD COLUMN expense_on_purchase INTEGER NULL
     CHECK (expense_on_purchase IN (0, 1));
@@ -152,11 +153,14 @@ ALTER TABLE item_group ADD COLUMN expense_account_id INTEGER NULL
     REFERENCES ledger_accounts (id) ON UPDATE RESTRICT ON DELETE RESTRICT;
 ALTER TABLE item_group ADD COLUMN income_account_id INTEGER NULL
     REFERENCES ledger_accounts (id) ON UPDATE RESTRICT ON DELETE RESTRICT;
+ALTER TABLE item_group ADD COLUMN cost_account_id INTEGER NULL
+    REFERENCES ledger_accounts (id) ON UPDATE RESTRICT ON DELETE RESTRICT;
 
 CREATE INDEX item_group_expense_account_id_idx ON item_group (expense_account_id);
 CREATE INDEX item_group_income_account_id_idx ON item_group (income_account_id);
+CREATE INDEX item_group_cost_account_id_idx ON item_group (cost_account_id);
 
--- Счета документов, счет расходов и счет дохода группы не виртуальные и не торговые.
+-- Счета документов, счет расходов, счет дохода и счет себестоимости группы не виртуальные и не торговые.
 -- +goose StatementBegin
 CREATE TRIGGER purch_table_account_insert BEFORE INSERT ON purch_table
 WHEN EXISTS (SELECT 1 FROM ledger_accounts WHERE id = NEW.account_id
@@ -308,6 +312,24 @@ BEGIN
 END;
 -- +goose StatementEnd
 
+-- +goose StatementBegin
+CREATE TRIGGER item_group_cost_account_insert BEFORE INSERT ON item_group
+WHEN EXISTS (SELECT 1 FROM ledger_accounts WHERE id = NEW.cost_account_id
+             AND (is_virtual = 1 OR account_kind_id = 'trading'))
+BEGIN
+    SELECT RAISE(ABORT, 'cannot use a virtual or trading account as a cost of sales account');
+END;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE TRIGGER item_group_cost_account_update BEFORE UPDATE OF cost_account_id ON item_group
+WHEN EXISTS (SELECT 1 FROM ledger_accounts WHERE id = NEW.cost_account_id
+             AND (is_virtual = 1 OR account_kind_id = 'trading'))
+BEGIN
+    SELECT RAISE(ABORT, 'cannot use a virtual or trading account as a cost of sales account');
+END;
+-- +goose StatementEnd
+
 -- Вид и признак виртуального счета, указанного в журнале, документах закупок и продаж, у контрагента или у группы,
 -- не меняются: такой счет не бывает виртуальным и торговым (триггер 00021 дополняется счетами документов и группы).
 DROP TRIGGER invent_account_kind_update;
@@ -319,7 +341,7 @@ WHEN (NEW.is_virtual = 1 OR NEW.account_kind_id = 'trading')
       OR EXISTS (SELECT 1 FROM invent_trans WHERE ledger_account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM counterparty WHERE income_account_id = OLD.id OR writeoff_account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM item_group WHERE default_ledger_account_id = OLD.id OR expense_account_id = OLD.id
-                                          OR income_account_id = OLD.id)
+                                          OR income_account_id = OLD.id OR cost_account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM purch_table WHERE account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM purch_line WHERE ledger_account_id = OLD.id)
       OR EXISTS (SELECT 1 FROM sales_table WHERE account_id = OLD.id)
@@ -494,6 +516,8 @@ END;
 DROP TRIGGER item_type_expensed_update;
 DROP TRIGGER purch_line_expensed_update;
 DROP TRIGGER purch_line_expensed_insert;
+DROP TRIGGER item_group_cost_account_update;
+DROP TRIGGER item_group_cost_account_insert;
 DROP TRIGGER item_group_income_account_update;
 DROP TRIGGER item_group_income_account_insert;
 DROP TRIGGER item_group_expense_account_update;
@@ -508,8 +532,10 @@ DROP TRIGGER purch_line_account_update;
 DROP TRIGGER purch_line_account_insert;
 DROP TRIGGER purch_table_account_update;
 DROP TRIGGER purch_table_account_insert;
+DROP INDEX item_group_cost_account_id_idx;
 DROP INDEX item_group_income_account_id_idx;
 DROP INDEX item_group_expense_account_id_idx;
+ALTER TABLE item_group DROP COLUMN cost_account_id;
 ALTER TABLE item_group DROP COLUMN income_account_id;
 ALTER TABLE item_group DROP COLUMN expense_account_id;
 ALTER TABLE item_group DROP COLUMN expense_on_purchase;

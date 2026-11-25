@@ -43,6 +43,8 @@ const focusTable = (): void => void nextTick(() => tableEl.value?.focus())
 // Изменить и удалить можно только неразнесенный обмен; разносится только неразнесенный, разноска отменяется только у разнесенного
 const canEdit = computed(() => !!selected.value && !selected.value.posted)
 const canDelete = canEdit
+// Копию можно сделать с любого обмена, в том числе разнесенного
+const canDuplicate = computed(() => !!selected.value)
 const canPost = canEdit
 const canUnpost = computed(() => !!selected.value?.posted)
 
@@ -61,6 +63,11 @@ const dialogOpen = (): boolean => !!editor.value || !!violationsView.value || di
 
 async function removeSelected(): Promise<void> {
   await list.removeSelected()
+  focusTable()
+}
+
+async function duplicateSelected(): Promise<void> {
+  await list.duplicateSelected()
   focusTable()
 }
 
@@ -151,6 +158,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       <button type="button" class="btn" data-test="new" :title="`${t('exchanges.button.new')} (Insert)`" @click="openNew">{{ t('exchanges.button.new') }} (Insert)</button>
       <button type="button" class="btn" data-test="edit" :title="`${t('exchanges.button.edit')} (F2)`" :disabled="!canEdit" @click="openEdit">{{ t('exchanges.button.edit') }} (F2)</button>
       <button type="button" class="btn" data-test="delete" :title="`${t('exchanges.button.delete')} (Del)`" :disabled="!canDelete" @click="removeSelected">{{ t('exchanges.button.delete') }} (Del)</button>
+      <button type="button" class="btn" data-test="duplicate" :title="t('doc.duplicate_hint')" :disabled="!canDuplicate" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
       <button type="button" class="btn" data-test="post" :title="`${t('exchanges.button.post')} (F9)`" :disabled="!canPost" @click="list.post()">{{ t('exchanges.button.post') }} (F9)</button>
       <button type="button" class="btn" data-test="unpost" :title="`${t('exchanges.button.unpost')} (Shift+F9)`" :disabled="!canUnpost" @click="list.unpost()">{{ t('exchanges.button.unpost') }} (Shift+F9)</button>
       <GlEntriesButton data-test="entries" :batch-id="selected?.ledger_batch_id ?? ''" :posted="canUnpost"/>

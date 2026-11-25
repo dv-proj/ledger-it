@@ -52,6 +52,10 @@ message ItemGroup {
   AccountRef income_account = 15;
   // Действующий счет дохода: собственный либо ближайшей группы-предка с заданным; пусто, если нет.
   AccountRef income_account_effective = 16;
+  // Собственный счет себестоимости продаж группы; пусто (id = 0), если не задан.
+  AccountRef cost_account = 17;
+  // Действующий счет себестоимости продаж: собственный либо ближайшей группы-предка с заданным; пусто, если нет.
+  AccountRef cost_account_effective = 18;
 }
 
 // ExpenseOnPurchase - признак группы "при закупке сразу списывать в расход" (трехзначный).
@@ -83,6 +87,9 @@ message ItemGroupInput {
   int64 expense_account_id = 6;
   // Счет дохода группы; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
   int64 income_account_id = 7;
+  // Счет себестоимости продаж группы (дебет проводки себестоимости); 0 - не задан (действует значение ближайшего
+  // предка). Не виртуальный и не торговый.
+  int64 cost_account_id = 8;
 }
 
 message UpdateItemGroupRequest {
@@ -95,8 +102,8 @@ message UpdateItemGroupRequest {
 // error.item_group_code_duplicate {full_code}, error.item_group_name_required,
 // error.item_group_parent_unknown {id}, error.item_group_parent_cycle; поле "default_account_id":
 // error.item_group_default_account_unknown {id}, error.item_group_default_account_invalid {id} (виртуальный или торговый счет);
-// поля "expense_account_id" и "income_account_id": error.item_group_{expense,income}_account_unknown {id},
-// error.item_group_{expense,income}_account_invalid {id}.
+// поля "expense_account_id", "income_account_id" и "cost_account_id": error.item_group_{expense,income,cost}_account_unknown
+// {id}, error.item_group_{expense,income,cost}_account_invalid {id}.
 message ItemGroupResult {
   ItemGroup item_group = 1;
   repeated Violation violations = 2;

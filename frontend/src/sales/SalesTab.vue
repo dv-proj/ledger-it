@@ -80,6 +80,11 @@ async function removeSelected(): Promise<void> {
   focusTable()
 }
 
+async function duplicateSelected(): Promise<void> {
+  await list.duplicateSelected()
+  focusTable()
+}
+
 function onWindowKeydown(e: KeyboardEvent): void {
   if (dialogOpen() || e.altKey || e.ctrlKey || e.metaKey) return
   if (e.key === 'Delete') {
@@ -192,6 +197,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       <button type="button" class="btn" data-test="new" :disabled="!cmd['sales.new'].enabled.value" :title="`${t('sales.button.new')} (Insert)`" @click="cmd['sales.new'].run()">{{ t('sales.button.new') }} (Insert)</button>
       <button type="button" class="btn" data-test="edit" :title="`${t('sales.button.edit')} (F2)`" :disabled="!canEdit" @click="openEdit">{{ t('sales.button.edit') }} (F2)</button>
       <button type="button" class="btn" data-test="delete" :title="`${t('sales.button.delete')} (Del)`" :disabled="!canDelete" @click="removeSelected">{{ t('sales.button.delete') }} (Del)</button>
+      <button type="button" class="btn" data-test="duplicate" :title="t('doc.duplicate_hint')" :disabled="!canEdit" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
       <button type="button" class="btn" data-test="post" :title="`${t('sales.button.post')} (F9)`" :disabled="!canPost" @click="list.post()">{{ t('sales.button.post') }} (F9)</button>
       <button type="button" class="btn" data-test="unpost" :title="`${t('sales.button.unpost')} (Shift+F9)`" :disabled="!canUnpost" @click="list.unpost()">{{ t('sales.button.unpost') }} (Shift+F9)</button>
       <GlEntriesButton data-test="entries" :batch-id="selected?.ledger_batch_id ?? ''" :posted="canUnpost"/>

@@ -326,4 +326,18 @@ describe('SalesTab', () => {
     await press('F5')
     expect(w.find('tr.empty').text()).toBe('No sales.')
   })
+
+  it('duplicates the selected sale as a new unposted one and selects the copy', async () => {
+    const copy = sales('3')
+    vi.mocked(salesService.createSalesTable).mockResolvedValue({sales_table: copy, violations: []})
+    const w = await mountTab()
+    await rowsOf(w)[1]!.trigger('click')
+    vi.mocked(salesService.listSalesTables).mockResolvedValue({sales_tables: [copy, plain, posted]})
+    await btn(w, 'duplicate').trigger('click')
+    await flushPromises()
+    const input = vi.mocked(salesService.createSalesTable).mock.calls[0]![0]
+    expect(input).toMatchObject({date_time: '0', note: `Duplicate of operation 2 dated ${useShell().formatDateTime(posted.date_time)} — note2`, location_id: '1', account_id: '4'})
+    expect(input.lines).toHaveLength(posted.lines.length)
+    expect(rowsOf(w)[0]!.classes()).toContain('selected')
+  })
 })

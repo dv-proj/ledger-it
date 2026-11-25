@@ -9,6 +9,7 @@ import {violationText} from '@/batches/violationText'
 import {counterpartyOptions} from '@/counterparties/options'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
+import {duplicateNote, runDuplicate, salesDuplicateInput} from '@/docform/duplicate'
 import {isBoundValid} from '@/rates/filter'
 import {t, type MessageKey} from '@/i18n'
 import {defaultDateRange} from '@/rates/defaultRange'
@@ -185,6 +186,17 @@ export function useSalesList() {
     await reload(p.id)
   }
 
+  // Дублирование выбранного документа: новый неразнесенный документ с текущим моментом; после создания он выбирается в списке
+  async function duplicateSelected(): Promise<void> {
+    const s = selected.value
+    if (!s) return
+    const note = duplicateNote({id: s.id, dateTime: shell.formatDateTime(s.date_time), note: s.note})
+    await runDuplicate(async () => {
+      const res = await salesService.createSalesTable(salesDuplicateInput(s, note))
+      return {id: res.sales_table?.id, violations: res.violations}
+    }, {showViolations: showViolations, showError: (err) => dialogs.showError(err), reload: (id) => reload(id)})
+  }
+
   // Правка фильтра перезапрашивает список с небольшой задержкой
   watch(filter, () => {
     clearTimeout(timer)
@@ -195,7 +207,7 @@ export function useSalesList() {
 
   return {
     filter, tables, rows, treeRows, counterpartyChoices, locationChoices, isCollapsed: collapse.isCollapsed, toggle: collapse.toggle, selectedId, selected, loading, loaded,
-    violationsView, dateFromInvalid, dateToInvalid, init, reload, refresh: reload, loadReferences, select, onKey, removeSelected,
+    violationsView, dateFromInvalid, dateToInvalid, init, reload, refresh: reload, loadReferences, select, onKey, removeSelected, duplicateSelected,
     post: () => run(true),
     unpost: () => run(false),
     closeViolations: (): void => {

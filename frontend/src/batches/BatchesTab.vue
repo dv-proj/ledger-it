@@ -80,6 +80,11 @@ async function removeSelected(): Promise<void> {
   focusTable()
 }
 
+async function duplicateSelected(): Promise<void> {
+  await list.duplicateSelected()
+  focusTable()
+}
+
 function onWindowKeydown(e: KeyboardEvent): void {
   if (dialogOpen() || e.altKey || e.ctrlKey || e.metaKey) return
   if (e.key === 'Delete') {
@@ -203,6 +208,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       <button type="button" class="btn" :title="`${t('batches.button.new')} (Insert)`" @click="openNew">{{ t('batches.button.new') }} (Insert)</button>
       <button type="button" class="btn" :title="`${t('batches.button.open')} (F2)`" :disabled="!canOpen" @click="openEdit">{{ t('batches.button.open') }} (F2)</button>
       <button type="button" class="btn" :title="`${t('batches.button.delete')} (Del)`" :disabled="!canDelete" @click="removeSelected">{{ t('batches.button.delete') }} (Del)</button>
+      <button type="button" class="btn" data-test="duplicate" :title="t('doc.duplicate_hint')" :disabled="!canOpen" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
       <button type="button" class="btn" :title="`${t('batches.button.post')} (F9)`" :disabled="!canPost" @click="list.post()">{{ t('batches.button.post') }} (F9)</button>
       <button type="button" class="btn" :title="`${t('batches.button.unpost')} (Shift+F9)`" :disabled="!canUnpost" @click="list.unpost()">{{ t('batches.button.unpost') }} (Shift+F9)</button>
       <button type="button" class="btn" :disabled="list.loading.value" :title="`${t('batches.button.refresh')} (F5)`" @click="list.refresh()">{{ t('batches.button.refresh') }} (F5)</button>

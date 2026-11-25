@@ -57,12 +57,12 @@ export interface SalesLine {
   stock_currency:
     | Currency
     | undefined;
-  /** Действующий счет расходов группы номенклатуры (только чтение); пусто, если не задан. */
-  expense_account:
+  /** Действующий счет себестоимости продаж группы номенклатуры (только чтение); пусто, если не задан. */
+  cost_account:
     | AccountRef
     | undefined;
-  /** Валюта счета расходов; пусто, если счет не задан. */
-  expense_currency: Currency | undefined;
+  /** Валюта счета себестоимости; пусто, если счет не задан. */
+  cost_currency: Currency | undefined;
 }
 
 /**
@@ -187,7 +187,7 @@ export interface ResolveSalesDefaultsResponse {
  * error.sales_account_required, error.sales_line_account_required, error.sales_item_unknown {id}, error.sales_posted,
  * error.sales_already_posted, error.sales_not_posted, error.sales_lines_required, error.sales_qty_invalid,
  * error.sales_qty_required, error.sales_amount_invalid, error.sales_cost_invalid, error.sales_lines_currency_mixed
- * {currencies}, error.sales_amount_sum_required, error.sales_accounts_same {id}, error.sales_expense_account_required
+ * {currencies}, error.sales_amount_sum_required, error.sales_accounts_same {id}, error.sales_cost_account_required
  * {id} (поле "lines[i].item_id"), error.sales_service_stock (у услуги заданы себестоимость или счет остатка),
  * error.sales_stock_account_required, error.stock_insufficient, error.stock_unpost_insufficient.
  */
@@ -272,15 +272,15 @@ export const SalesLine: MessageFns<SalesLine> = {
         : isSet(object.stock_currency)
         ? Currency.fromJSON(object.stock_currency)
         : undefined,
-      expense_account: isSet(object.expenseAccount)
-        ? AccountRef.fromJSON(object.expenseAccount)
-        : isSet(object.expense_account)
-        ? AccountRef.fromJSON(object.expense_account)
+      cost_account: isSet(object.costAccount)
+        ? AccountRef.fromJSON(object.costAccount)
+        : isSet(object.cost_account)
+        ? AccountRef.fromJSON(object.cost_account)
         : undefined,
-      expense_currency: isSet(object.expenseCurrency)
-        ? Currency.fromJSON(object.expenseCurrency)
-        : isSet(object.expense_currency)
-        ? Currency.fromJSON(object.expense_currency)
+      cost_currency: isSet(object.costCurrency)
+        ? Currency.fromJSON(object.costCurrency)
+        : isSet(object.cost_currency)
+        ? Currency.fromJSON(object.cost_currency)
         : undefined,
     };
   },
@@ -314,11 +314,11 @@ export const SalesLine: MessageFns<SalesLine> = {
     if (message.stock_currency !== undefined) {
       obj.stockCurrency = Currency.toJSON(message.stock_currency);
     }
-    if (message.expense_account !== undefined) {
-      obj.expenseAccount = AccountRef.toJSON(message.expense_account);
+    if (message.cost_account !== undefined) {
+      obj.costAccount = AccountRef.toJSON(message.cost_account);
     }
-    if (message.expense_currency !== undefined) {
-      obj.expenseCurrency = Currency.toJSON(message.expense_currency);
+    if (message.cost_currency !== undefined) {
+      obj.costCurrency = Currency.toJSON(message.cost_currency);
     }
     return obj;
   },
@@ -751,7 +751,7 @@ export const DeleteSalesTableResponse: MessageFns<DeleteSalesTableResponse> = {
 /**
  * SalesService - продажи открытой БД (таблицы sales_table и sales_trans): документ отгрузки номенклатуры покупателю.
  * Разноска создает и проводит операцию главной книги: дебет счета шапки на сумму документа с покупателем; на каждую
- * строку кредит счета дохода на выручку; у товара еще дебет счета расходов группы на себестоимость и кредит счета
+ * строку кредит счета дохода на выручку; у товара еще дебет счета себестоимости группы на себестоимость и кредит счета
  * остатка с номенклатурой, складом и отрицательным количеством; при разных валютах - пара торговых проводок.
  */
 export type SalesServiceDefinition = typeof SalesServiceDefinition;

@@ -1,10 +1,12 @@
 import {computed, onScopeDispose, reactive, ref, watch} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {Batch, Operation} from '@/api/gen/batch'
+import type {Violation} from '@/api/gen/common'
 import type {Counterparty} from '@/api/gen/counterparty'
 import {accountService, batchService, counterpartyService} from '@/api/rpc'
 import {counterpartyOptions, findCounterparty} from '@/counterparties/options'
 import {useDialogs} from '@/dialogs/store'
+import {batchDuplicateInput, duplicateNote, runDuplicate} from '@/docform/duplicate'
 import {isBoundValid} from '@/rates/filter'
 import {t, type MessageKey, useI18n} from '@/i18n'
 import {defaultDateRange} from '@/rates/defaultRange'
@@ -255,6 +257,21 @@ export function useBatchesList() {
     await reload(batch.id)
   }
 
+  function showViolations(title: MessageKey, vs: readonly Violation[]): void {
+    violationsView.value = {title, lines: vs.map((v) => violationText(v, violationContext()))}
+  }
+
+  // Дублирование выбранного документа: новый неразнесенный документ с текущим моментом; после создания он выбирается в списке
+  async function duplicateSelected(): Promise<void> {
+    const b = selected.value
+    if (!b) return
+    const note = duplicateNote({id: b.id, dateTime: shell.formatDateTime(b.date_time), note: b.notes, type: b.operation?.label ?? ''})
+    await runDuplicate(async () => {
+      const res = await batchService.saveBatch(batchDuplicateInput(b, note))
+      return {id: res.batch?.id, violations: res.violations}
+    }, {showViolations, showError: (err) => dialogs.showError(err), reload: (id) => reload(id)})
+  }
+
   // Правка фильтра перезапрашивает список с небольшой задержкой
   watch(filter, () => {
     clearTimeout(timer)
@@ -266,7 +283,7 @@ export function useBatchesList() {
   return {
     filter, batches, accounts, counterparties, operations, options, counterpartyOpts, rows, selectedKey, selectedRow, selected, loading, loaded, violationsView,
     dateFromInvalid, dateToInvalid, accountInvalid, counterpartyInvalid, isCollapsed, toggle,
-    init, reload, refresh, focusBatch, loadAccounts, loadCounterparties, select, onKey, removeSelected,
+    init, reload, refresh, focusBatch, loadAccounts, loadCounterparties, select, onKey, removeSelected, duplicateSelected,
     post: () => run(true),
     unpost: () => run(false),
     closeViolations: (): void => {

@@ -32,6 +32,10 @@ var effectiveExpenseAccountID = nearestAncestorValue("item_group", "expense_acco
 // effectiveGroupIncomeAccountID - выражение id действующего счета дохода группы номенклатуры с псевдонимом g.
 var effectiveGroupIncomeAccountID = nearestAncestorValue("item_group", "income_account_id", "g")
 
+// effectiveGroupCostAccountID - выражение id действующего счета себестоимости продаж группы номенклатуры с
+// псевдонимом g.
+var effectiveGroupCostAccountID = nearestAncestorValue("item_group", "cost_account_id", "g")
+
 // effectiveExpenseOnPurchase - выражение действующего признака группы номенклатуры "сразу в расход" с псевдонимом g
 // (NULL, если ни у группы, ни у предков он не задан).
 var effectiveExpenseOnPurchase = nearestAncestorValue("item_group", "expense_on_purchase", "g")

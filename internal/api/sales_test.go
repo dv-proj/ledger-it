@@ -43,16 +43,16 @@ type salesTableJSON struct {
 	LedgerBatchID int64          `json:"ledger_batch_id,string"`
 	Posted        bool           `json:"posted"`
 	Lines         []struct {
-		ID              int64          `json:"id,string"`
-		Qty             int64          `json:"qty,string"`
-		Amount          int64          `json:"amount,string"`
-		Account         accountRefJSON `json:"account"`
-		Currency        *currencyJSON  `json:"currency"`
-		Cost            int64          `json:"cost,string"`
-		StockAccount    accountRefJSON `json:"stock_account"`
-		StockCurrency   *currencyJSON  `json:"stock_currency"`
-		ExpenseAccount  accountRefJSON `json:"expense_account"`
-		ExpenseCurrency *currencyJSON  `json:"expense_currency"`
+		ID            int64          `json:"id,string"`
+		Qty           int64          `json:"qty,string"`
+		Amount        int64          `json:"amount,string"`
+		Account       accountRefJSON `json:"account"`
+		Currency      *currencyJSON  `json:"currency"`
+		Cost          int64          `json:"cost,string"`
+		StockAccount  accountRefJSON `json:"stock_account"`
+		StockCurrency *currencyJSON  `json:"stock_currency"`
+		CostAccount   accountRefJSON `json:"cost_account"`
+		CostCurrency  *currencyJSON  `json:"cost_currency"`
 	} `json:"lines"`
 }
 
@@ -80,9 +80,9 @@ func storedSales() ledger.SalesTable {
 		AmountSum: 1000, BatchID: 5, Posted: true,
 		Lines: []ledger.SalesLine{{ID: 11, Item: ledger.LineItem{ID: 6, Name: "Goods", Unit: ledger.UnitRef{ID: 1, Code: "pcs", Denom: 1}},
 			Qty: 2, Amount: 1000, Account: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 8, FullCode: "4~1", Name: "Income"}, Currency: usd},
-			Cost:           600,
-			StockAccount:   ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 9, FullCode: "1~30", Name: "Stock"}, Currency: eur},
-			ExpenseAccount: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 10, FullCode: "5~1", Name: "Costs"}, Currency: eur}}}}
+			Cost:         600,
+			StockAccount: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 9, FullCode: "1~30", Name: "Stock"}, Currency: eur},
+			CostAccount:  ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 10, FullCode: "5~1", Name: "Costs"}, Currency: eur}}}}
 }
 
 const salesInputJSON = `{"date_time":20260315123045,"note":"shipment","counterparty_id":2,"location_id":3,"account_id":4,"amount_sum":1000,` +
@@ -114,7 +114,7 @@ func TestListSalesTables(t *testing.T) {
 	l := s.Lines[0]
 	if l.ID != 11 || l.Qty != 2 || l.Amount != 1000 || l.Account.ID != 8 || l.Currency == nil || l.Currency.ID != "USD" || l.Cost != 600 ||
 		l.StockAccount != (accountRefJSON{9, "1~30", "Stock"}) || l.StockCurrency == nil || l.StockCurrency.ID != "EUR" ||
-		l.ExpenseAccount.ID != 10 || l.ExpenseCurrency == nil || l.ExpenseCurrency.ID != "EUR" {
+		l.CostAccount.ID != 10 || l.CostCurrency == nil || l.CostCurrency.ID != "EUR" {
 		t.Errorf("line = %+v", l)
 	}
 	d := list.SalesTables[1]

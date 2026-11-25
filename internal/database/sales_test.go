@@ -23,7 +23,7 @@ func newSalesEnv(t *testing.T) *salesEnv {
 	env := &salesEnv{purchEnv: newPurchEnv(t)}
 	env.cust = env.newCounterparty("CUST")
 	env.inc = env.createOK(ledger.AccountInput{Code: "INC", Name: "INC", Currency: "USD", Kind: ledger.KindIncome}).ID
-	if err := env.exec(`UPDATE item_group SET expense_account_id = ? WHERE full_code = 'GOODS'`, int64(env.exp)); err != nil {
+	if err := env.exec(`UPDATE item_group SET cost_account_id = ? WHERE full_code = 'GOODS'`, int64(env.exp)); err != nil {
 		t.Fatal(err)
 	}
 	env.postP(env.newP(env.in(env.goodsLine(10, 1000))).ID)
@@ -92,7 +92,7 @@ func TestSalesCreateUpdateDeleteList(t *testing.T) {
 	}
 	g, svc := s.Lines[0], s.Lines[1]
 	if len(s.Lines) != 2 || g.ID >= svc.ID || g.Item.ID != env.item || g.Item.Type.ID != ledger.ItemTypeItem || g.Qty != 2 || g.Amount != 1000 ||
-		g.Cost != 200 || g.Account.ID != env.inc || g.StockAccount.ID != env.usd2 || g.ExpenseAccount.ID != env.exp ||
+		g.Cost != 200 || g.Account.ID != env.inc || g.StockAccount.ID != env.usd2 || g.CostAccount.ID != env.exp ||
 		svc.Item.Type.ID != ledger.ItemTypeService || svc.Account.ID != env.inc || svc.Qty != 3 || svc.Cost != 0 || svc.StockAccount.ID != 0 {
 		t.Errorf("lines = %+v", s.Lines)
 	}
@@ -466,7 +466,7 @@ func TestPostSalesForeignHeader(t *testing.T) {
 func TestSalesPostRules(t *testing.T) {
 	env := newSalesEnv(t)
 	noExp := env.createGroup("NOEXP")
-	noExpItem := env.goods(noExp.ID, "NoExpense").ID // у группы нет ни счета расходов, ни счета учета
+	noExpItem := env.goods(noExp.ID, "NoExpense").ID // у группы нет ни счета себестоимости, ни счета учета
 	eurInc := env.createOK(ledger.AccountInput{Code: "INCEUR", Name: "INCEUR", Currency: "EUR", Kind: ledger.KindIncome}).ID
 	good := func() ledger.SalesInput { return env.sin(env.goodsSale(2, 1000, 200)) }
 	cases := []struct {
@@ -484,9 +484,9 @@ func TestSalesPostRules(t *testing.T) {
 		{"no income account", func() ledger.SalesInput { in := good(); in.Lines[0].AccountID = 0; return in }(),
 			[][2]string{{"lines[0].account_id", "error.sales_line_account_required"}}},
 		{"no stock account", env.sin(ledger.SalesLineInput{ItemID: noExpItem, Qty: 1, Amount: 100, AccountID: env.inc}),
-			[][2]string{{"lines[0].stock_account_id", "error.sales_stock_account_required"}, {"lines[0].item_id", "error.sales_expense_account_required"}}},
-		{"no expense account", env.sin(ledger.SalesLineInput{ItemID: noExpItem, Qty: 1, Amount: 100, AccountID: env.inc, StockAccountID: env.usd2}),
-			[][2]string{{"lines[0].item_id", "error.sales_expense_account_required"}}},
+			[][2]string{{"lines[0].stock_account_id", "error.sales_stock_account_required"}, {"lines[0].item_id", "error.sales_cost_account_required"}}},
+		{"no cost account", env.sin(ledger.SalesLineInput{ItemID: noExpItem, Qty: 1, Amount: 100, AccountID: env.inc, StockAccountID: env.usd2}),
+			[][2]string{{"lines[0].item_id", "error.sales_cost_account_required"}}},
 		{"cost without qty", env.sin(env.goodsSale(0, 100, 5)), [][2]string{{"lines[0].qty", "error.sales_qty_required"}}},
 		{"mixed currencies", env.sin(env.goodsSale(1, 100, 10), ledger.SalesLineInput{ItemID: env.service, Qty: 1, Amount: 100, AccountID: eurInc}),
 			[][2]string{{"lines", "error.sales_lines_currency_mixed"}}},
@@ -675,6 +675,65 @@ func TestItemGroupIncomeAccount(t *testing.T) {
 	}
 }
 
+// Действующий счет себестоимости группы наследуется от ближайшего предка; нарушения и триггеры БД, как у счета дохода.
+func TestItemGroupCostAccount(t *testing.T) {
+	env := newSalesEnv(t)
+	create := func(parent ledger.ItemGroupID, code string, acc ledger.AccountID) ledger.ItemGroup {
+		g, vs, err := env.svc.CreateItemGroup(env.ctx, ledger.ItemGroupInput{Parent: parent, Code: ledger.ItemGroupCode(code), Name: code, CostAccount: acc})
+		if err != nil || len(vs) > 0 {
+			t.Fatalf("create %s: %v, %v", code, vs, err)
+		}
+		return g
+	}
+	root := create(0, "CR", env.exp)
+	child := create(root.ID, "CC", 0)
+	groups, err := env.svc.ListItemGroups(env.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, g := range groups {
+		switch g.FullCode {
+		case "CR":
+			seen++
+			if g.CostAccount.ID != env.exp || g.CostAccountEffective.ID != env.exp {
+				t.Errorf("CR: own %d, effective %d", g.CostAccount.ID, g.CostAccountEffective.ID)
+			}
+		case "CR~CC":
+			seen++
+			if g.CostAccount.ID != 0 || g.CostAccountEffective.ID != env.exp {
+				t.Errorf("CR~CC: own %d, effective %d", g.CostAccount.ID, g.CostAccountEffective.ID)
+			}
+		}
+	}
+	if seen != 2 {
+		t.Errorf("groups found: %d", seen)
+	}
+	// Проводка себестоимости строки использует счет, унаследованный номенклатурой потомка.
+	inherited := env.goods(child.ID, "Cost inherited").ID
+	s := env.newS(env.sin(ledger.SalesLineInput{ItemID: inherited, Qty: 1, Amount: 100, AccountID: env.inc, StockAccountID: env.usd2}))
+	if s.Lines[0].CostAccount.ID != env.exp {
+		t.Errorf("inherited cost account = %+v", s.Lines[0].CostAccount)
+	}
+	// Нарушения: неизвестный, виртуальный и торговый счет.
+	for name, tc := range map[string]struct {
+		acc  ledger.AccountID
+		want string
+	}{
+		"unknown": {9999, "error.item_group_cost_account_unknown"},
+		"virtual": {ledger.AccountID(env.virtualAccount()), "error.item_group_cost_account_invalid"},
+		"trading": {ledger.AccountID(env.tradingAccount()), "error.item_group_cost_account_invalid"},
+	} {
+		_, vs, err := env.svc.CreateItemGroup(env.ctx, ledger.ItemGroupInput{Code: "BAD", Name: "BAD", CostAccount: tc.acc})
+		if err != nil || !reflect.DeepEqual(pairsOf(vs), [][2]string{{"cost_account_id", tc.want}}) {
+			t.Errorf("%s: %v, %v", name, pairsOf(vs), err)
+		}
+	}
+	if err = env.exec(`UPDATE ledger_accounts SET is_virtual = 1 WHERE id = ?`, int64(env.exp)); err == nil {
+		t.Error("a cost account of a group was made virtual")
+	}
+}
+
 func TestProportionalAmount(t *testing.T) {
 	for _, tc := range []struct{ total, part, whole, want int64 }{
 		{1000, 4, 10, 400}, {100, 1, 3, 33}, {100, 2, 3, 67}, {1, 1, 2, 1}, {0, 5, 10, 0}, {1 << 62, 1, 2, 1 << 61}, {1000, 10, 10, 1000},
@@ -709,7 +768,7 @@ func TestSalesTexts(t *testing.T) {
 		ledger.KeySalesAccountRequired, ledger.KeySalesLineAccountRequired, ledger.KeySalesItemUnknown, ledger.KeySalesPosted,
 		ledger.KeySalesAlreadyPosted, ledger.KeySalesNotPosted, ledger.KeySalesLinesRequired, ledger.KeySalesQtyInvalid,
 		ledger.KeySalesQtyRequired, ledger.KeySalesAmountInvalid, ledger.KeySalesCostInvalid, ledger.KeySalesLinesCurrencyMixed,
-		ledger.KeySalesAmountSumRequired, ledger.KeySalesAccountsSame, ledger.KeySalesExpenseAccountRequired,
+		ledger.KeySalesAmountSumRequired, ledger.KeySalesAccountsSame, ledger.KeySalesCostAccountRequired,
 		ledger.KeySalesServiceStock, ledger.KeySalesStockAccountRequired}
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
 		for _, key := range keys {

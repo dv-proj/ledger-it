@@ -5,10 +5,10 @@ import (
 	"testing"
 )
 
-// salesGoods возвращает строку-товар: счет дохода income, счет остатка stock, счет расходов группы exp.
-func salesGoods(item ItemID, qty Quantity, amount, cost Amount, income, stock, exp InventAccount) SalesLine {
+// salesGoods возвращает строку-товар: счет дохода income, счет остатка stock, счет себестоимости группы costAcc.
+func salesGoods(item ItemID, qty Quantity, amount, cost Amount, income, stock, costAcc InventAccount) SalesLine {
 	return SalesLine{Item: LineItem{ID: item, Type: ItemType{ID: ItemTypeItem}}, Qty: qty, Amount: amount, Cost: cost,
-		Account: income, StockAccount: stock, ExpenseAccount: exp}
+		Account: income, StockAccount: stock, CostAccount: costAcc}
 }
 
 // salesSvc возвращает строку-услугу (номенклатура 2) со счетом дохода income.
@@ -75,11 +75,11 @@ func TestSalesPostViolations(t *testing.T) {
 		"no income":        {func(t *SalesTable) { t.Lines[0].Account = InventAccount{} }, [][2]string{{"lines[0].account_id", KeySalesLineAccountRequired}}},
 		"no stock":         {func(t *SalesTable) { t.Lines[0].StockAccount = InventAccount{} }, [][2]string{{"lines[0].stock_account_id", KeySalesStockAccountRequired}}},
 		"cost without qty": {func(t *SalesTable) { t.Lines[0].Qty = 0 }, [][2]string{{"lines[0].qty", KeySalesQtyRequired}}},
-		"no expense":       {func(t *SalesTable) { t.Lines[0].ExpenseAccount = InventAccount{} }, [][2]string{{"lines[0].item_id", KeySalesExpenseAccountRequired}}},
+		"no cost account":  {func(t *SalesTable) { t.Lines[0].CostAccount = InventAccount{} }, [][2]string{{"lines[0].item_id", KeySalesCostAccountRequired}}},
 		"foreign no sum":   {func(t *SalesTable) { t.Account, t.AmountSum = eur, 0 }, [][2]string{{"amount_sum", KeySalesAmountSumRequired}}},
 		"same account":     {func(t *SalesTable) { t.Lines[0].Account = usd }, [][2]string{{"lines[0].account_id", KeySalesAccountsSame}}},
 		"mixed stock":      {func(t *SalesTable) { t.Lines[0].StockAccount = purchAcc(6, "EUR") }, [][2]string{{"lines", KeySalesLinesCurrencyMixed}}},
-		"mixed expense":    {func(t *SalesTable) { t.Lines[0].ExpenseAccount = purchAcc(6, "EUR") }, [][2]string{{"lines", KeySalesLinesCurrencyMixed}}},
+		"mixed cost":       {func(t *SalesTable) { t.Lines[0].CostAccount = purchAcc(6, "EUR") }, [][2]string{{"lines", KeySalesLinesCurrencyMixed}}},
 		"service cost": {func(t *SalesTable) { t.Lines = []SalesLine{salesSvc(1, 10, income)}; t.Lines[0].Cost = 5 },
 			[][2]string{{"lines[0].cost", KeySalesServiceStock}}},
 		"service stock": {func(t *SalesTable) {
@@ -95,11 +95,11 @@ func TestSalesPostViolations(t *testing.T) {
 			t.Errorf("%s: violations = %v, want %v", name, purchKeys(vs), tc.want)
 		}
 	}
-	// Без количества и себестоимости проводок себестоимости нет, счет расходов не нужен.
+	// Без количества и себестоимости проводок себестоимости нет, счет себестоимости не нужен.
 	noCost := full()
-	noCost.Lines[0].Qty, noCost.Lines[0].Cost, noCost.Lines[0].ExpenseAccount = 0, 0, InventAccount{}
+	noCost.Lines[0].Qty, noCost.Lines[0].Cost, noCost.Lines[0].CostAccount = 0, 0, InventAccount{}
 	if _, vs := SalesPostViolations(noCost); len(vs) != 0 {
-		t.Errorf("zero qty and cost need no expense account: %v", vs)
+		t.Errorf("zero qty and cost need no cost account: %v", vs)
 	}
 	// Нулевые суммы при разных валютах допустимы и без суммы шапки.
 	zero := full()

@@ -195,7 +195,7 @@ func seedTestPurchRefs(ctx context.Context, svc *Service, accounts map[string]td
 		return refs, err
 	}
 	services, vs, err := svc.CreateItemGroup(ctx, ledger.ItemGroupInput{Code: tdGroupServices,
-		Name: i18n.T(params.Language, "testdata.purch_group_services"), ExpenseAccount: expense, IncomeAccount: income})
+		Name: i18n.T(params.Language, "testdata.purch_group_services"), ExpenseAccount: expense, IncomeAccount: income, CostAccount: expense})
 	if err != nil || len(vs) > 0 {
 		return refs, seedFailure("seed test services group", vs, err)
 	}
@@ -244,12 +244,12 @@ func loadTestPurchRefs(ctx context.Context, svc *Service, refs tdPurchRefs, para
 }
 
 // seedTestGroupExpenses задает группам товаров и материалов счет расходов, группе материалов - еще и признак «сразу в
-// расход» (материалы списываются при закупке; у товаров счет нужен для себестоимости продаж), группе товаров - счет
-// дохода (подставляется в строки продаж).
+// расход» (материалы списываются при закупке), группе товаров - счет дохода (подставляется в строки продаж); счет
+// себестоимости продаж задается всем этим группам тем же счетом расходов.
 func seedTestGroupExpenses(ctx context.Context, svc *Service, groups []ledger.ItemGroup, expense, income ledger.AccountID) error {
 	for _, g := range groups {
 		in := ledger.ItemGroupInput{Parent: g.ParentID, Code: g.Code, Name: g.Name,
-			DefaultAccount: g.DefaultAccount.ID, ExpenseAccount: expense}
+			DefaultAccount: g.DefaultAccount.ID, ExpenseAccount: expense, CostAccount: expense}
 		switch string(g.Code) {
 		case tdGroupMaterials:
 			in.ExpenseOnPurchase = ledger.ExpenseYes

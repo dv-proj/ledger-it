@@ -241,4 +241,20 @@ describe('ExchangesTab', () => {
     await press('F5')
     expect(exchangeService.listExchanges).toHaveBeenCalledTimes(2)
   })
+
+  it('duplicates the selected exchange as a new unposted one and selects the copy', async () => {
+    const copy = exchange('3')
+    vi.mocked(exchangeService.createExchange).mockResolvedValue({exchange: copy, violations: []})
+    const w = await mountTab()
+    expect(btn(w, 'duplicate').attributes('disabled')).toBeDefined()
+    await rowsOf(w)[1]!.trigger('click')
+    vi.mocked(exchangeService.listExchanges).mockResolvedValue({exchanges: [copy, plain, posted]})
+    await btn(w, 'duplicate').trigger('click')
+    await flushPromises()
+    expect(exchangeService.createExchange).toHaveBeenCalledWith({
+      date_time: '0', note: `Duplicate of operation 2 dated ${useShell().formatDateTime(posted.date_time)} — note2`, counterparty_id: '0',
+      from_account_id: '2', from_amount: '1050', to_account_id: '3', to_amount: '130000',
+    })
+    expect(rowsOf(w)[0]!.classes()).toContain('selected')
+  })
 })

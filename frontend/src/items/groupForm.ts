@@ -9,10 +9,10 @@ import {type MessageParams, translate, useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {fullCodeText, groupOptions} from './groupOptions'
 
-export type ItemGroupFieldName = 'parent' | 'code' | 'name' | 'defaultAccount' | 'expenseOnPurchase' | 'expenseAccount' | 'incomeAccount'
+export type ItemGroupFieldName = 'parent' | 'code' | 'name' | 'defaultAccount' | 'expenseOnPurchase' | 'expenseAccount' | 'incomeAccount' | 'costAccount'
 
 // Соответствие поля нарушения (backend) полю формы
-const FIELD_MAP: Record<string, ItemGroupFieldName> = {parent_id: 'parent', code: 'code', name: 'name', default_account_id: 'defaultAccount', expense_on_purchase: 'expenseOnPurchase', expense_account_id: 'expenseAccount', income_account_id: 'incomeAccount'}
+const FIELD_MAP: Record<string, ItemGroupFieldName> = {parent_id: 'parent', code: 'code', name: 'name', default_account_id: 'defaultAccount', expense_on_purchase: 'expenseOnPurchase', expense_account_id: 'expenseAccount', income_account_id: 'incomeAccount', cost_account_id: 'costAccount'}
 
 /** Ограничение ввода кода: разделитель '~' в сегменте недопустим (остальное проверяет backend). */
 export const limitGroupCode = (text: string): string => text.replaceAll('~', '')
@@ -54,6 +54,7 @@ export function useItemGroupForm(init: ItemGroupFormInit, groups: () => readonly
   const expenseFlagValue = ref<ExpenseFlag>(flagOf(edited?.expense_on_purchase))
   const expenseAccountValue = ref(accountFieldValue(edited?.expense_account))
   const incomeAccountValue = ref(accountFieldValue(edited?.income_account))
+  const costAccountValue = ref(accountFieldValue(edited?.cost_account))
   const busy = ref(false)
   const {options: accountChoices, reload: reloadAccounts} = useAccountChoices(() => shell.codeSeparator.value)
 
@@ -72,12 +73,14 @@ export function useItemGroupForm(init: ItemGroupFormInit, groups: () => readonly
   const expenseFlag = editable(expenseFlagValue, 'expenseOnPurchase')
   const expenseAccount = editable(expenseAccountValue, 'expenseAccount')
   const incomeAccount = editable(incomeAccountValue, 'incomeAccount')
+  const costAccount = editable(costAccountValue, 'costAccount')
   const accountHint = computed(() => inheritedHint(accountValue.value, edited?.default_account_effective, shell.codeSeparator.value, (code) => tr('item_groups.default_account.inherited', {code})))
   // Действующее значение признака показывается, пока выбрано "наследовать"
   const expenseFlagHint = computed(() =>
     expenseFlagValue.value === 'inherit' && edited ? tr('item_groups.expense_on_purchase.effective', {value: tr(edited.expense_on_purchase_effective ? 'item_groups.expense_on_purchase.yes' : 'item_groups.expense_on_purchase.no')}) : undefined)
   const expenseAccountHint = computed(() => inheritedHint(expenseAccountValue.value, edited?.expense_account_effective, shell.codeSeparator.value, (code) => tr('item_groups.expense_account.inherited', {code})))
   const incomeAccountHint = computed(() => inheritedHint(incomeAccountValue.value, edited?.income_account_effective, shell.codeSeparator.value, (code) => tr('item_groups.income_account.inherited', {code})))
+  const costAccountHint = computed(() => inheritedHint(costAccountValue.value, edited?.cost_account_effective, shell.codeSeparator.value, (code) => tr('item_groups.cost_account.inherited', {code})))
 
   // id сохраненной группы или undefined (нарушения показаны у полей либо показана ошибка)
   async function submit(): Promise<string | undefined> {
@@ -85,7 +88,7 @@ export function useItemGroupForm(init: ItemGroupFormInit, groups: () => readonly
     busy.value = true
     try {
       const input = {parent_id: parentValue.value, code: codeValue.value.trim(), name: nameValue.value.trim(), default_account_id: accountInputId(accountValue.value),
-        expense_on_purchase: enumOf(expenseFlagValue.value), expense_account_id: accountInputId(expenseAccountValue.value), income_account_id: accountInputId(incomeAccountValue.value)}
+        expense_on_purchase: enumOf(expenseFlagValue.value), expense_account_id: accountInputId(expenseAccountValue.value), income_account_id: accountInputId(incomeAccountValue.value), cost_account_id: accountInputId(costAccountValue.value)}
       const result = edited
         ? await itemGroupService.updateItemGroup({id: edited.id, item_group: input})
         : await itemGroupService.createItemGroup(input)
@@ -99,5 +102,5 @@ export function useItemGroupForm(init: ItemGroupFormInit, groups: () => readonly
     }
   }
 
-  return {parent, code, name, defaultAccount, expenseFlag, expenseAccount, incomeAccount, expenseFlagHint, expenseAccountHint, incomeAccountHint, accountChoices, reloadAccounts, accountHint, fullCode, parentOptions, busy, errors, generalError, tr, clear, submit}
+  return {parent, code, name, defaultAccount, expenseFlag, expenseAccount, incomeAccount, costAccount, expenseFlagHint, expenseAccountHint, incomeAccountHint, costAccountHint, accountChoices, reloadAccounts, accountHint, fullCode, parentOptions, busy, errors, generalError, tr, clear, submit}
 }

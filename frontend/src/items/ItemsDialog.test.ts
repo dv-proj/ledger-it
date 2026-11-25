@@ -66,6 +66,16 @@ describe('ItemsDialog', () => {
     w.unmount()
   })
 
+  it('shows the settings of the selected group below the item list', async () => {
+    const w = await mountDialog()
+    expect(w.find('.list [data-test=group-details]').exists()).toBe(true)
+    expect(w.find('[data-test=details-name]').text()).toBe('Group 1')
+    await groupsTable(w).findAll('tbody tr')[3]!.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-test=details-name]').text()).toBe('Group 4')
+    w.unmount()
+  })
+
   it('selecting a group reloads the items; the checkbox switches subgroups off and on', async () => {
     const w = await mountDialog()
     await groupsTable(w).findAll('tbody tr')[3]!.trigger('click')

@@ -11,6 +11,7 @@ import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import ItemEditDialog from './ItemEditDialog.vue'
+import GroupDetails from './GroupDetails.vue'
 import ItemGroupEditDialog from './ItemGroupEditDialog.vue'
 import {fullCodeText} from './groupOptions'
 import {useItemGroupList} from './groupList'
@@ -268,6 +269,7 @@ function onItemsKeydown(e: KeyboardEvent): void {
             </tbody>
           </table>
         </div>
+        <GroupDetails :group="group" :groups="groups.items.value"/>
       </section>
     </div>
     <template #footer>

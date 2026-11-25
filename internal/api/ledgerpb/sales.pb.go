@@ -130,12 +130,12 @@ type SalesLine struct {
 	StockAccount *AccountRef `protobuf:"bytes,8,opt,name=stock_account,json=stockAccount,proto3" json:"stock_account,omitempty"`
 	// Валюта счета остатка; пусто, если счет не задан.
 	StockCurrency *Currency `protobuf:"bytes,9,opt,name=stock_currency,json=stockCurrency,proto3" json:"stock_currency,omitempty"`
-	// Действующий счет расходов группы номенклатуры (только чтение); пусто, если не задан.
-	ExpenseAccount *AccountRef `protobuf:"bytes,10,opt,name=expense_account,json=expenseAccount,proto3" json:"expense_account,omitempty"`
-	// Валюта счета расходов; пусто, если счет не задан.
-	ExpenseCurrency *Currency `protobuf:"bytes,11,opt,name=expense_currency,json=expenseCurrency,proto3" json:"expense_currency,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Действующий счет себестоимости продаж группы номенклатуры (только чтение); пусто, если не задан.
+	CostAccount *AccountRef `protobuf:"bytes,10,opt,name=cost_account,json=costAccount,proto3" json:"cost_account,omitempty"`
+	// Валюта счета себестоимости; пусто, если счет не задан.
+	CostCurrency  *Currency `protobuf:"bytes,11,opt,name=cost_currency,json=costCurrency,proto3" json:"cost_currency,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SalesLine) Reset() {
@@ -231,16 +231,16 @@ func (x *SalesLine) GetStockCurrency() *Currency {
 	return nil
 }
 
-func (x *SalesLine) GetExpenseAccount() *AccountRef {
+func (x *SalesLine) GetCostAccount() *AccountRef {
 	if x != nil {
-		return x.ExpenseAccount
+		return x.CostAccount
 	}
 	return nil
 }
 
-func (x *SalesLine) GetExpenseCurrency() *Currency {
+func (x *SalesLine) GetCostCurrency() *Currency {
 	if x != nil {
-		return x.ExpenseCurrency
+		return x.CostCurrency
 	}
 	return nil
 }
@@ -976,7 +976,7 @@ func (x *ResolveSalesDefaultsResponse) GetItems() []*SalesItemDefault {
 // error.sales_account_required, error.sales_line_account_required, error.sales_item_unknown {id}, error.sales_posted,
 // error.sales_already_posted, error.sales_not_posted, error.sales_lines_required, error.sales_qty_invalid,
 // error.sales_qty_required, error.sales_amount_invalid, error.sales_cost_invalid, error.sales_lines_currency_mixed
-// {currencies}, error.sales_amount_sum_required, error.sales_accounts_same {id}, error.sales_expense_account_required
+// {currencies}, error.sales_amount_sum_required, error.sales_accounts_same {id}, error.sales_cost_account_required
 // {id} (поле "lines[i].item_id"), error.sales_service_stock (у услуги заданы себестоимость или счет остатка),
 // error.sales_stock_account_required, error.stock_insufficient, error.stock_unpost_insufficient.
 type SalesTableResult struct {
@@ -1087,7 +1087,7 @@ const file_sales_proto_rawDesc = "" +
 	"\vlocation_id\x18\x04 \x01(\x03R\n" +
 	"locationId\x12,\n" +
 	"\x06posted\x18\x05 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\x12\x16\n" +
-	"\x06number\x18\x06 \x01(\tR\x06number\"\xcc\x03\n" +
+	"\x06number\x18\x06 \x01(\tR\x06number\"\xc0\x03\n" +
 	"\tSalesLine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12)\n" +
 	"\x04item\x18\x02 \x01(\v2\x15.ledger.BatchLineItemR\x04item\x12\x10\n" +
@@ -1097,10 +1097,10 @@ const file_sales_proto_rawDesc = "" +
 	"\bcurrency\x18\x06 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12\x12\n" +
 	"\x04cost\x18\a \x01(\x03R\x04cost\x127\n" +
 	"\rstock_account\x18\b \x01(\v2\x12.ledger.AccountRefR\fstockAccount\x127\n" +
-	"\x0estock_currency\x18\t \x01(\v2\x10.ledger.CurrencyR\rstockCurrency\x12;\n" +
-	"\x0fexpense_account\x18\n" +
-	" \x01(\v2\x12.ledger.AccountRefR\x0eexpenseAccount\x12;\n" +
-	"\x10expense_currency\x18\v \x01(\v2\x10.ledger.CurrencyR\x0fexpenseCurrency\"\x9f\x03\n" +
+	"\x0estock_currency\x18\t \x01(\v2\x10.ledger.CurrencyR\rstockCurrency\x125\n" +
+	"\fcost_account\x18\n" +
+	" \x01(\v2\x12.ledger.AccountRefR\vcostAccount\x125\n" +
+	"\rcost_currency\x18\v \x01(\v2\x10.ledger.CurrencyR\fcostCurrency\"\x9f\x03\n" +
 	"\n" +
 	"SalesTable\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
@@ -1224,8 +1224,8 @@ var file_sales_proto_depIdxs = []int32{
 	17, // 3: ledger.SalesLine.currency:type_name -> ledger.Currency
 	16, // 4: ledger.SalesLine.stock_account:type_name -> ledger.AccountRef
 	17, // 5: ledger.SalesLine.stock_currency:type_name -> ledger.Currency
-	16, // 6: ledger.SalesLine.expense_account:type_name -> ledger.AccountRef
-	17, // 7: ledger.SalesLine.expense_currency:type_name -> ledger.Currency
+	16, // 6: ledger.SalesLine.cost_account:type_name -> ledger.AccountRef
+	17, // 7: ledger.SalesLine.cost_currency:type_name -> ledger.Currency
 	18, // 8: ledger.SalesTable.counterparty:type_name -> ledger.CounterpartyRef
 	19, // 9: ledger.SalesTable.location:type_name -> ledger.LocationRef
 	16, // 10: ledger.SalesTable.account:type_name -> ledger.AccountRef

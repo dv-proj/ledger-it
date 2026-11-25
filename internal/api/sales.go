@@ -148,7 +148,7 @@ func salesTableToProto(t ledger.SalesTable) *ledgerpb.SalesTable {
 		lines[i] = &ledgerpb.SalesLine{Id: l.ID, Item: lineItemToProto(l.Item), Qty: int64(l.Qty), Amount: int64(l.Amount),
 			Account: accountRefToProto(l.Account.AccountRef), Currency: inventCurrencyToProto(l.Account), Cost: int64(l.Cost),
 			StockAccount: accountRefToProto(l.StockAccount.AccountRef), StockCurrency: inventCurrencyToProto(l.StockAccount),
-			ExpenseAccount: accountRefToProto(l.ExpenseAccount.AccountRef), ExpenseCurrency: inventCurrencyToProto(l.ExpenseAccount)}
+			CostAccount: accountRefToProto(l.CostAccount.AccountRef), CostCurrency: inventCurrencyToProto(l.CostAccount)}
 	}
 	res := &ledgerpb.SalesTable{Id: int64(t.ID), DateTime: t.DateTime, Note: t.Note, Location: locationRefToProto(t.Location),
 		Account: accountRefToProto(t.Account.AccountRef), Currency: inventCurrencyToProto(t.Account), AmountSum: int64(t.AmountSum),
