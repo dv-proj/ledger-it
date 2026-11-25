@@ -106,6 +106,8 @@
   "datepicker.year": "Year",
   "datepicker.today": "Today",
   "datepicker.clear": "Clear",
+  "datepicker.now": "Now",
+  "rates.filter.datetime_invalid": "Enter the date and time as {format}.",
   "timepicker.open": "Show the time list",
   "timepicker.title": "Time",
   "timepicker.hours": "Hours",

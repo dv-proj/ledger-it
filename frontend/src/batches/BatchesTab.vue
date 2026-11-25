@@ -6,7 +6,7 @@ import ComboBox from '@/components/ComboBox.vue'
 import NumberFilter from '@/components/NumberFilter.vue'
 import OperationFilter from '@/components/OperationFilter.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
-import DateInput from '@/components/DateInput.vue'
+import DateTimeField from '@/components/DateTimeField.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -28,7 +28,7 @@ const {filter, rows, selectedKey, selected, violationsView, dateFromInvalid, dat
 
 // Редактор открыт: null - закрыт, {batch: undefined} - новая операция; savedId - операция, сохраненная в редакторе
 const editor = ref<{ batch?: Batch; savedId?: string } | null>(null)
-const dateHint = computed(() => t('rates.filter.date_invalid', {format: shell.dateFormat.value}))
+const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
 const accountOptions = computed(() => suggestions(list.options.value, filter.account))
 const counterpartyFilterOptions = computed(() => counterpartyChoices(list.counterpartyOpts.value))
 // Кнопка "..." фильтра: окно справочника контрагентов в режиме выбора
@@ -169,11 +169,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       <NumberFilter v-model="filter.number"/>
       <label>
         <span>{{ t('batches.filter.date_from') }}</span>
-        <DateInput v-model="filter.dateFrom" clearable :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
+        <DateTimeField v-model="filter.dateFrom" :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
       </label>
       <label>
         <span>{{ t('batches.filter.date_to') }}</span>
-        <DateInput v-model="filter.dateTo" clearable :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
+        <DateTimeField v-model="filter.dateTo" :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
       </label>
       <label class="account">
         <span>{{ t('batches.filter.account') }}</span>

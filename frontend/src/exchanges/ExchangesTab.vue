@@ -3,7 +3,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import type {Exchange} from '@/api/gen/exchange'
 import BatchViolationsDialog from '@/batches/BatchViolationsDialog.vue'
 import GlEntriesButton from '@/batches/GlEntriesButton.vue'
-import DateInput from '@/components/DateInput.vue'
+import DateTimeField from '@/components/DateTimeField.vue'
 import NumberFilter from '@/components/NumberFilter.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
@@ -21,7 +21,7 @@ const {filter, rows, selectedId, selected, violationsView, dateFromInvalid, date
 
 // Редактор открыт: null - закрыт, {exchange: undefined} - новый обмен; savedId - обмен, сохраненный в редакторе
 const editor = ref<{ exchange?: Exchange; savedId?: string } | null>(null)
-const dateHint = computed(() => t('rates.filter.date_invalid', {format: shell.dateFormat.value}))
+const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
@@ -138,11 +138,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       <NumberFilter v-model="filter.number"/>
       <label>
         <span>{{ t('batches.filter.date_from') }}</span>
-        <DateInput v-model="filter.dateFrom" clearable :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
+        <DateTimeField v-model="filter.dateFrom" :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
       </label>
       <label>
         <span>{{ t('batches.filter.date_to') }}</span>
-        <DateInput v-model="filter.dateTo" clearable :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
+        <DateTimeField v-model="filter.dateTo" :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
       </label>
     </div>
     <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>

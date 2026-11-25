@@ -20,9 +20,9 @@ export interface BatchFilter {
 export const EMPTY_BATCH_FILTER: BatchFilter = {dateFrom: '', dateTo: '', account: '', counterparty: '', posted: PostedFilter.POSTED_FILTER_UNSPECIFIED, operationIds: [], number: ''}
 
 /** Ввод фильтра -> запрос списка; undefined, если непустая дата не соответствует формату БД. accountId, counterpartyId - id выбранных счета и контрагента ("0" - любые). */
-export function toBatchRequest(filter: BatchFilter, dateFormat: string, accountId: string, counterpartyId = '0'): ListBatchesRequest | undefined {
-  const dateFrom = bound(filter.dateFrom, dateFormat, false)
-  const dateTo = bound(filter.dateTo, dateFormat, true)
+export function toBatchRequest(filter: BatchFilter, dateFormat: string, accountId: string, counterpartyId = '0', timeFormat = ''): ListBatchesRequest | undefined {
+  const dateFrom = bound(filter.dateFrom, dateFormat, false, timeFormat)
+  const dateTo = bound(filter.dateTo, dateFormat, true, timeFormat)
   if (dateFrom === undefined || dateTo === undefined) return undefined
   return {date_from: dateFrom, date_to: dateTo, account_id: accountId, posted: filter.posted, counterparty_id: counterpartyId, operation_ids: [...filter.operationIds], number: filter.number}
 }

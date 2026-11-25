@@ -19,9 +19,9 @@ export interface PurchFilter {
 export const EMPTY_PURCH_FILTER: PurchFilter = {dateFrom: '', dateTo: '', counterparty: '', location: '', posted: PostedFilter.POSTED_FILTER_UNSPECIFIED, number: ''}
 
 /** Ввод фильтра -> запрос списка; undefined, если непустая дата не соответствует формату БД. Пустая дата и пустой выбор - без ограничения ("0"). */
-export function toPurchRequest(filter: PurchFilter, dateFormat: string): ListPurchTablesRequest | undefined {
-  const dateFrom = bound(filter.dateFrom, dateFormat, false)
-  const dateTo = bound(filter.dateTo, dateFormat, true)
+export function toPurchRequest(filter: PurchFilter, dateFormat: string, timeFormat = ''): ListPurchTablesRequest | undefined {
+  const dateFrom = bound(filter.dateFrom, dateFormat, false, timeFormat)
+  const dateTo = bound(filter.dateTo, dateFormat, true, timeFormat)
   if (dateFrom === undefined || dateTo === undefined) return undefined
   return {date_from: dateFrom, date_to: dateTo, counterparty_id: filter.counterparty || '0', location_id: filter.location || '0', posted: filter.posted, number: filter.number}
 }

@@ -5,7 +5,7 @@ import type {InventJournal} from '@/api/gen/invent'
 import GlEntriesButton from '@/batches/GlEntriesButton.vue'
 import BatchViolationsDialog from '@/batches/BatchViolationsDialog.vue'
 import {useCommands} from '@/commands'
-import DateInput from '@/components/DateInput.vue'
+import DateTimeField from '@/components/DateTimeField.vue'
 import DropdownPanel from '@/components/DropdownPanel.vue'
 import NumberFilter from '@/components/NumberFilter.vue'
 import OperationFilter from '@/components/OperationFilter.vue'
@@ -41,7 +41,7 @@ const editor = ref<{ operation: string; journal?: InventJournal; savedId?: strin
 const EDITORS: Record<string, Component> = {[WRITEOFF]: InventWriteoffEditDialog, [TRANSFER]: InventTransferEditDialog, [CORRECTION]: InventCorrectionEditDialog}
 const editorComponent = computed(() => EDITORS[editor.value?.operation ?? ''] ?? InventEditDialog)
 
-const dateHint = computed(() => t('rates.filter.date_invalid', {format: shell.dateFormat.value}))
+const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
@@ -166,11 +166,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       <NumberFilter v-model="filter.number"/>
       <label>
         <span>{{ t('batches.filter.date_from') }}</span>
-        <DateInput v-model="filter.dateFrom" clearable :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
+        <DateTimeField v-model="filter.dateFrom" :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
       </label>
       <label>
         <span>{{ t('batches.filter.date_to') }}</span>
-        <DateInput v-model="filter.dateTo" clearable :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
+        <DateTimeField v-model="filter.dateTo" :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
       </label>
       <OperationFilter v-model="filter.operationIds" :operations="list.operations.value" data-test="operation-filter"/>
       <label>

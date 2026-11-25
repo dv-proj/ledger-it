@@ -6,7 +6,7 @@ import BatchViolationsDialog from '@/batches/BatchViolationsDialog.vue'
 import GlEntriesButton from '@/batches/GlEntriesButton.vue'
 import {useBrowse} from '@/catalog/browse'
 import {useCommands} from '@/commands'
-import DateInput from '@/components/DateInput.vue'
+import DateTimeField from '@/components/DateTimeField.vue'
 import NumberFilter from '@/components/NumberFilter.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
@@ -29,7 +29,7 @@ const browse = useBrowse()
 // Редактор открыт: null - закрыт, {sales: undefined} - новая продажа; savedId - продажа, сохраненная в редакторе
 const editor = ref<{ sales?: SalesTable; savedId?: string } | null>(null)
 
-const dateHint = computed(() => t('rates.filter.date_invalid', {format: shell.dateFormat.value}))
+const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
 const anyLabel = computed(() => t('sales.filter.any'))
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
@@ -161,11 +161,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       <NumberFilter v-model="filter.number"/>
       <label>
         <span>{{ t('batches.filter.date_from') }}</span>
-        <DateInput v-model="filter.dateFrom" clearable :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
+        <DateTimeField v-model="filter.dateFrom" :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
       </label>
       <label>
         <span>{{ t('batches.filter.date_to') }}</span>
-        <DateInput v-model="filter.dateTo" clearable :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
+        <DateTimeField v-model="filter.dateTo" :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
       </label>
       <div class="field">
         <span>{{ t('sales.filter.counterparty') }}</span>

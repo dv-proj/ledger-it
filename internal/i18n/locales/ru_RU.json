@@ -106,6 +106,8 @@
   "datepicker.year": "Год",
   "datepicker.today": "Сегодня",
   "datepicker.clear": "Очистить",
+  "datepicker.now": "Сейчас",
+  "rates.filter.datetime_invalid": "Введите дату и время в формате {format}.",
   "timepicker.open": "Показать список времени",
   "timepicker.title": "Время",
   "timepicker.hours": "Часы",

@@ -80,3 +80,9 @@ export function withTimePart(text: string, format: string, part: TimePart, value
 
 /** Ряд чисел 0..count-1 для списков часов/минут/секунд. */
 export const range = (count: number): number[] => Array.from({length: count}, (_, i) => i)
+
+/** Сегодняшний день (локальная полночь). */
+export function today(): Date {
+  const n = new Date()
+  return dayOf(n.getFullYear(), n.getMonth(), n.getDate())
+}

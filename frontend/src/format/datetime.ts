@@ -124,3 +124,40 @@ export function toStamp(date: Date): string {
     pad(date.getUTCHours(), 2), pad(date.getUTCMinutes(), 2), pad(date.getUTCSeconds(), 2),
   ].join('')
 }
+
+/**
+ * Время суток из текста, в котором часть токенов может быть опущена: «10:49» или «10» при формате hh:mm:ss.
+ * Опущенные минуты и секунды равны 0; формат должен начинаться с hh.
+ */
+export function parseTimeLoose(text: string, format: string): { hours: number; minutes: number; seconds: number } | undefined {
+  const strict = parseTime(text, format)
+  if (strict) return strict
+  const tokens = [...format.matchAll(TIME_TOKENS)]
+  if (tokens.length < 2 || tokens[0]![0] !== 'hh') return undefined
+  // формат, обрезанный после второго токена (hh:mm), и одиночные часы
+  const second = tokens[1]!
+  const cut = format.slice(0, second.index + second[0].length)
+  const short = tokens.length > 2 ? parseTime(text, cut) : undefined
+  if (short) return short
+  const hours = /^(\d{1,2})$/.exec(text.trim())
+  if (hours && Number(hours[1]) <= 23) return {hours: Number(hours[1]), minutes: 0, seconds: 0}
+  return undefined
+}
+
+/**
+ * Момент из текста «дата[ время]» по форматам БД (локальное время).
+ * hasTime = false - введена только дата (локальная полночь); нечитаемый текст даёт undefined.
+ */
+export function parseMoment(text: string, dateFormat: string, timeFormat: string): { date: Date; hasTime: boolean } | undefined {
+  const trimmed = text.trim()
+  const space = trimmed.search(/\s/)
+  if (space < 0 || !timeFormat) {
+    const date = parseDate(trimmed, dateFormat)
+    return date ? {date, hasTime: false} : undefined
+  }
+  const date = parseDate(trimmed.slice(0, space), dateFormat)
+  const time = parseTimeLoose(trimmed.slice(space + 1).trim(), timeFormat)
+  if (!date || !time) return undefined
+  date.setHours(time.hours, time.minutes, time.seconds, 0)
+  return {date, hasTime: true}
+}

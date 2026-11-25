@@ -9,7 +9,7 @@ import {violationText} from '@/batches/violationText'
 import {counterpartyOptions} from '@/counterparties/options'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
-import {parseDate} from '@/format/datetime'
+import {isBoundValid} from '@/rates/filter'
 import {t, type MessageKey} from '@/i18n'
 import {defaultDateRange} from '@/rates/defaultRange'
 import {useShell} from '@/shell/store'
@@ -49,7 +49,7 @@ export function usePurchList() {
   let loadedKey = ''
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  const invalidDate = (text: string): boolean => text.trim() !== '' && !parseDate(text, shell.dateFormat.value)
+  const invalidDate = (text: string): boolean => text.trim() !== '' && !isBoundValid(text, shell.dateFormat.value, shell.timeFormat.value)
   const dateFromInvalid = computed(() => invalidDate(filter.dateFrom))
   const dateToInvalid = computed(() => invalidDate(filter.dateTo))
 
@@ -66,7 +66,7 @@ export function usePurchList() {
   // Загружает закупки по текущему фильтру; при некорректной дате список не меняется.
   // Выбор сохраняется, если строка осталась в списке; preferId - выбрать эту закупку
   async function reload(preferId?: string): Promise<void> {
-    const request = toPurchRequest(filter, shell.dateFormat.value)
+    const request = toPurchRequest(filter, shell.dateFormat.value, shell.timeFormat.value)
     if (!request) return
     const seq = ++loadSeq
     loadedKey = JSON.stringify(filter)

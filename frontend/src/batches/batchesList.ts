@@ -5,7 +5,7 @@ import type {Counterparty} from '@/api/gen/counterparty'
 import {accountService, batchService, counterpartyService} from '@/api/rpc'
 import {counterpartyOptions, findCounterparty} from '@/counterparties/options'
 import {useDialogs} from '@/dialogs/store'
-import {parseDate} from '@/format/datetime'
+import {isBoundValid} from '@/rates/filter'
 import {t, type MessageKey, useI18n} from '@/i18n'
 import {defaultDateRange} from '@/rates/defaultRange'
 import {useShell} from '@/shell/store'
@@ -73,7 +73,7 @@ export function useBatchesList() {
   const counterpartyOpts = computed(() => counterpartyOptions(counterparties.value, shell.codeSeparator.value))
   const filterCounterparty = computed(() => findCounterparty(counterpartyOpts.value, filter.counterparty))
   const counterpartyInvalid = computed(() => filter.counterparty.trim() !== '' && !filterCounterparty.value)
-  const invalidDate = (text: string): boolean => text.trim() !== '' && !parseDate(text, shell.dateFormat.value)
+  const invalidDate = (text: string): boolean => text.trim() !== '' && !isBoundValid(text, shell.dateFormat.value, shell.timeFormat.value)
   const dateFromInvalid = computed(() => invalidDate(filter.dateFrom))
   const dateToInvalid = computed(() => invalidDate(filter.dateTo))
 
@@ -88,7 +88,7 @@ export function useBatchesList() {
   // Загружает операции по текущему фильтру; при некорректной дате или счете список не меняется.
   // Выбор сохраняется, если строка осталась видимой; preferId - выбрать заголовок этой операции
   async function reload(preferId?: string): Promise<void> {
-    const request = toBatchRequest(filter, shell.dateFormat.value, filterAccount.value?.id ?? '0', filterCounterparty.value?.id ?? '0')
+    const request = toBatchRequest(filter, shell.dateFormat.value, filterAccount.value?.id ?? '0', filterCounterparty.value?.id ?? '0', shell.timeFormat.value)
     if (!request || accountInvalid.value || counterpartyInvalid.value) return
     const seq = ++loadSeq
     loadedKey = JSON.stringify(filter)

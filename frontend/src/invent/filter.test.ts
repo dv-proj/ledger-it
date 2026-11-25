@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest'
 import {PostedFilter} from '@/api/gen/batch'
+import {toStamp} from '@/format/datetime'
 import {EMPTY_INVENT_FILTER, toInventRequest} from './filter'
 
 describe('toInventRequest', () => {
@@ -14,5 +15,13 @@ describe('toInventRequest', () => {
   it('treats empty dates as no limit and rejects an invalid date', () => {
     expect(toInventRequest(EMPTY_INVENT_FILTER, 'DD.MM.YYYY')).toMatchObject({date_from: '0', date_to: '0', operation_ids: []})
     expect(toInventRequest({...EMPTY_INVENT_FILTER, dateFrom: 'abc'}, 'DD.MM.YYYY')).toBeUndefined()
+  })
+})
+
+describe('toInventRequest with time', () => {
+  it('uses the exact moments when the time is given', () => {
+    const req = toInventRequest({...EMPTY_INVENT_FILTER, dateFrom: '2026-11-25 10:49:23', dateTo: '2026-11-25 11:00'}, 'YYYY-MM-DD', 'hh:mm:ss')
+    expect(req?.date_from).toBe(toStamp(new Date(2026, 10, 25, 10, 49, 23)))
+    expect(req?.date_to).toBe(toStamp(new Date(2026, 10, 25, 11, 0, 0)))
   })
 })
