@@ -1,8 +1,8 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Item} from '@/api/gen/item'
-import {accountService, counterpartyService, databaseService, itemService, locationService, salesService} from '@/api/rpc'
-import {choose, openPicker, pickerLabel, pickerValues, pressBrowse} from '@/components/pickerTest'
+import {accountService, counterpartyService, databaseService, itemService, itemStockService, locationService, salesService} from '@/api/rpc'
+import {choose, chooseFrom, openPicker, pickerLabel, pickerValues, pressBrowse} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -16,6 +16,7 @@ vi.mock('@/api/rpc', () => ({
   counterpartyService: {listCounterparties: vi.fn()},
   locationService: {listLocations: vi.fn()},
   itemService: {listItems: vi.fn()},
+  itemStockService: {listItemStocks: vi.fn()},
   salesService: {resolveSalesDefaults: vi.fn(), createSalesTable: vi.fn(), updateSalesTable: vi.fn(), postSalesTable: vi.fn(), unpostSalesTable: vi.fn()},
 }))
 
@@ -75,7 +76,7 @@ describe('SalesEditDialog', () => {
     await choose(w.find('[data-test=counterparty]'), '1')
     await choose(w.find('[data-test=location]'), '1')
     await choose(w.find('[data-test=account]'), '4')
-    await choose(cell(w, 'item'), '5')
+    await chooseFrom(cell(w, 'item'), 'catalog', '5')
     await cell(w, 'qty').setValue('2,5')
     await choose(cell(w, 'line-account'), '2')
     await cell(w, 'amount').setValue('10,5')
@@ -116,7 +117,7 @@ describe('SalesEditDialog', () => {
     await flushPromises()
     expect(vi.mocked(salesService.resolveSalesDefaults).mock.calls[0]![0]).toEqual({counterparty_id: '1', location_id: '0', items: []})
     expect(pickerLabel(w.find('[data-test=account]'))).toBe('20')
-    await choose(cell(w, 'item'), '5')
+    await chooseFrom(cell(w, 'item'), 'catalog', '5')
     await flushPromises()
     expect(pickerLabel(cell(w, 'stock-account'))).toBe('10:01')
     // выбранное пользователем не затирается
@@ -130,7 +131,7 @@ describe('SalesEditDialog', () => {
     vi.mocked(salesService.createSalesTable).mockResolvedValue(ok())
     const w = await mountDialog()
     await choose(w.find('[data-test=account]'), '4')
-    await choose(cell(w, 'item'), '9')
+    await chooseFrom(cell(w, 'item'), 'catalog', '9')
     await flushPromises()
     expect(vi.mocked(salesService.resolveSalesDefaults)).not.toHaveBeenCalled()
     expect(cell(w, 'cost').attributes('disabled')).toBeDefined()
@@ -149,7 +150,7 @@ describe('SalesEditDialog', () => {
     vi.mocked(salesService.createSalesTable).mockResolvedValue(ok())
     const w = await mountDialog()
     await choose(w.find('[data-test=location]'), '1')
-    await choose(cell(w, 'item'), '5')
+    await chooseFrom(cell(w, 'item'), 'catalog', '5')
     await cell(w, 'qty').setValue('2')
     await flushPromises()
     const last = vi.mocked(salesService.resolveSalesDefaults).mock.calls.at(-1)![0]
@@ -171,7 +172,7 @@ describe('SalesEditDialog', () => {
   it('sends empty references as 0 so that the backend fills the defaults', async () => {
     vi.mocked(salesService.createSalesTable).mockResolvedValue(ok())
     const w = await mountDialog()
-    await choose(cell(w, 'item'), '6')
+    await chooseFrom(cell(w, 'item'), 'catalog', '6')
     await cell(w, 'qty').setValue('3')
     await save(w)
     expect(vi.mocked(salesService.createSalesTable).mock.calls[0]![0]).toMatchObject({
@@ -181,7 +182,7 @@ describe('SalesEditDialog', () => {
 
   it('limits the quantity input to the unit digits', async () => {
     const w = await mountDialog()
-    await choose(cell(w, 'item'), '6') // штучный товар: без дроби
+    await chooseFrom(cell(w, 'item'), 'catalog', '6') // штучный товар: без дроби
     await cell(w, 'qty').setValue('2,5')
     expect((cell(w, 'qty').element as HTMLInputElement).value).not.toContain(',')
   })
@@ -194,7 +195,7 @@ describe('SalesEditDialog', () => {
       violation('lines', 'error.sales_lines_currency_mixed', {currencies: 'USD, UZS'}),
     ]})
     const w = await mountDialog()
-    await choose(cell(w, 'item'), '5')
+    await chooseFrom(cell(w, 'item'), 'catalog', '5')
     await save(w)
     expect(w.text()).toContain('Select a location: the sale contains goods.')
     expect(lineRow(w).text()).toContain('Enter the quantity: the line has a cost.')
@@ -231,6 +232,33 @@ describe('SalesEditDialog', () => {
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '2')
     await flushPromises()
     expect(pickerLabel(cell(w, 'line-account'))).toBe('10:01')
+  })
+
+  it('appends an empty line when the last one gets data and does not send the empty trailing line', async () => {
+    vi.mocked(salesService.createSalesTable).mockResolvedValue(ok())
+    const w = await mountDialog()
+    expect(w.findAll('[data-test=line]')).toHaveLength(1)
+    await chooseFrom(cell(w, 'item'), 'catalog', '5')
+    await flushPromises()
+    expect(w.findAll('[data-test=line]')).toHaveLength(2)
+    await save(w)
+    expect(vi.mocked(salesService.createSalesTable).mock.calls[0]![0].lines).toHaveLength(1)
+  })
+
+  it('offers the stocks of the chosen warehouse first and the whole catalog (with services) on the second tab', async () => {
+    vi.mocked(itemStockService.listItemStocks).mockResolvedValue({
+      item_stocks: [{item: {id: '5', sku: 'M-1', name: 'Milk', group_full_code: 'FOOD', type: undefined, unit: undefined}, account: {id: '2', full_code: '10~01', name: 'Cash'}, qty: '2500', amount: '1000',
+        unit: {id: 'u5', code: 'l', name: 'l', denom: 1000}, currency: {id: 'USD', symbol: '$', denom: 100}}] as never,
+    })
+    const w = await mountDialog()
+    await choose(w.find('[data-test=location]'), '1')
+    await openPicker(cell(w, 'item'))
+    await flushPromises()
+    expect(vi.mocked(itemStockService.listItemStocks).mock.calls[0]![0]).toMatchObject({location_id: '1', hide_zero: true})
+    expect(pickerValues()).toEqual(['', '5'])
+    ;(document.body.querySelector('[data-test=picker-source-catalog]') as HTMLElement).click()
+    await flushPromises()
+    expect(pickerValues()).toContain('9')
   })
 
   it('adds and removes lines', async () => {

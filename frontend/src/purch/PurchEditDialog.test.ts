@@ -109,7 +109,7 @@ describe('PurchEditDialog', () => {
 
   it('prefills the settlement account from the counterparty and the line account from the item without overwriting input', async () => {
     vi.mocked(purchService.resolvePurchDefaults).mockImplementation(async (req) => req.item_ids.length > 0
-      ? {account: undefined, currency: undefined, items: [{item_id: '5', account: {id: '2', full_code: '10~01', name: 'Cash'}, currency: usd}]}
+      ? {account: undefined, currency: undefined, items: [{item_id: '5', account: {id: '2', full_code: '10~01', name: 'Cash'}, currency: usd, expense_on_purchase: false}]}
       : {account: {id: '4', full_code: '20', name: 'Bank'}, currency: usd, items: []})
     const w = await mountDialog()
     await choose(w.find('[data-test=counterparty]'), '1')
@@ -128,7 +128,7 @@ describe('PurchEditDialog', () => {
 
   it('accepts a service: its default account is the expense account and the line is sent like any other', async () => {
     vi.mocked(purchService.resolvePurchDefaults).mockResolvedValue({
-      account: undefined, currency: undefined, items: [{item_id: '9', account: {id: '5', full_code: '30', name: 'Dinar'}, currency: usd}],
+      account: undefined, currency: undefined, items: [{item_id: '9', account: {id: '5', full_code: '30', name: 'Dinar'}, currency: usd, expense_on_purchase: false}],
     })
     vi.mocked(purchService.createPurchTable).mockResolvedValue(ok())
     const w = await mountDialog()
@@ -218,13 +218,51 @@ describe('PurchEditDialog', () => {
 
   it('edits an existing purchase by id and shows the expense mark of the line', async () => {
     vi.mocked(purchService.updatePurchTable).mockResolvedValue(ok(purch('4')))
-    const w = await mountDialog(purch('4', {lines: [purchLine('1', {expense_on_purchase: true})]}))
+    const w = await mountDialog(purch('4', {lines: [purchLine('1', {expensed: true})]}))
     expect(w.find('.dialog-title-text').text()).toBe('Purchase')
     expect((cell(w, 'qty').element as HTMLInputElement).value).toBe('2,500')
     expect((cell(w, 'amount').element as HTMLInputElement).value).toBe('10,50')
-    expect(cell(w, 'line-expense').text()).toBe('Yes')
+    expect((cell(w, 'line-expense').element as HTMLInputElement).checked).toBe(true)
     await save(w)
     expect(vi.mocked(purchService.updatePurchTable).mock.calls[0]![0]).toMatchObject({id: '4', purch_table: {account_id: '4', amount_sum: '1050', lines: [{qty: '2500', amount: '1050', account_id: '2'}]}})
+  })
+
+  it('takes the expensed flag from the item default, lets the user change it, sends it and disables it for a service', async () => {
+    vi.mocked(purchService.resolvePurchDefaults).mockImplementation(async (req) => ({
+      account: undefined, currency: undefined,
+      items: [{item_id: req.item_ids[0]!, account: {id: '2', full_code: '10~01', name: 'Cash'}, currency: usd, expense_on_purchase: req.item_ids[0] === '5'}],
+    }))
+    vi.mocked(purchService.createPurchTable).mockResolvedValue(ok())
+    const w = await mountDialog()
+    await choose(w.find('[data-test=account]'), '4')
+    const flag = (i = 0) => cell(w, 'line-expense', i).element as HTMLInputElement
+    expect(flag().disabled).toBe(true)
+    await choose(cell(w, 'item'), '5')
+    await flushPromises()
+    expect(flag().checked).toBe(true)
+    await cell(w, 'line-expense').setValue(false)
+    await choose(cell(w, 'item'), '5')
+    await flushPromises()
+    expect(flag().checked).toBe(false)
+    await cell(w, 'qty').setValue('1')
+    await cell(w, 'line-expense').setValue(true)
+    await choose(cell(w, 'item', 1), '9')
+    await flushPromises()
+    expect(flag(1).checked).toBe(false)
+    expect(flag(1).disabled).toBe(true)
+    await save(w)
+    expect(vi.mocked(purchService.createPurchTable).mock.calls[0]![0].lines.map((l) => l.expensed)).toEqual([true, false])
+  })
+
+  it('appends an empty line when the last one gets data and does not send the empty trailing line', async () => {
+    vi.mocked(purchService.createPurchTable).mockResolvedValue(ok())
+    const w = await mountDialog()
+    expect(w.findAll('[data-test=line]')).toHaveLength(1)
+    await choose(cell(w, 'item'), '5')
+    await flushPromises()
+    expect(w.findAll('[data-test=line]')).toHaveLength(2)
+    await save(w)
+    expect(vi.mocked(purchService.createPurchTable).mock.calls[0]![0].lines).toHaveLength(1)
   })
 
   it('opens a posted purchase read-only with only the unpost and close buttons', async () => {

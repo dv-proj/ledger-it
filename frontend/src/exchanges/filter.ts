@@ -5,14 +5,16 @@ import {bound} from '@/rates/filter'
 export interface ExchangeFilter {
   dateFrom: string
   dateTo: string
+  // номер документа (подстрока id); пусто - любой
+  number: string
 }
 
-export const EMPTY_EXCHANGE_FILTER: ExchangeFilter = {dateFrom: '', dateTo: ''}
+export const EMPTY_EXCHANGE_FILTER: ExchangeFilter = {dateFrom: '', dateTo: '', number: ''}
 
 /** Ввод фильтра -> запрос списка; undefined, если непустая дата не соответствует формату БД. Пустая дата - без ограничения ("0"). */
 export function toExchangeRequest(filter: ExchangeFilter, dateFormat: string): ListExchangesRequest | undefined {
   const dateFrom = bound(filter.dateFrom, dateFormat, false)
   const dateTo = bound(filter.dateTo, dateFormat, true)
   if (dateFrom === undefined || dateTo === undefined) return undefined
-  return {date_from: dateFrom, date_to: dateTo}
+  return {date_from: dateFrom, date_to: dateTo, number: filter.number}
 }

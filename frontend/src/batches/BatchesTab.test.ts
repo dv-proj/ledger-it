@@ -7,6 +7,7 @@ import {choose, pickerLabel, pressBrowse} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
+import {batchFocusRequest, postBatchFocusRequest} from './focusRequest'
 import BatchesTab from './BatchesTab.vue'
 import {BATCH_FILTER_DEBOUNCE_MS, resetBatchFilter} from './batchesList'
 import {useBatchCollapse} from './collapse'
@@ -64,16 +65,17 @@ describe('BatchesTab', () => {
 
   it('renders operations with nested lines in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Date and time / account', 'Operation / currency', 'Debit', 'Credit', 'Posted', 'Warehouse', 'Item', 'Qty', 'Notes / counterparty'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time / account', 'Operation / currency', 'Debit', 'Credit', 'Posted', 'Warehouse', 'Item', 'Qty', 'Notes / counterparty'])
     const rows = w.findAll('tbody tr')
     expect(rows).toHaveLength(6)
     expect(rows[0]!.classes()).toContain('batch')
-    expect(rows[0]!.findAll('td')[0]!.text()).toMatch(/^▾\s*05\.11\.2026 \d{2}:\d{2}$/)
-    expect(rows[0]!.findAll('td').slice(1, 4).map((c) => c.text())).toEqual(['General operation', '10,50 $', '10,50 $'])
-    expect(rows[0]!.findAll('td')[8]!.text()).toBe('note1')
-    expect(rows[1]!.findAll('td').map((c) => c.text())).toEqual(['10:01 n2', 'USD', '10,50 $', '', '', '', '', '', ''])
-    expect(rows[2]!.findAll('td').map((c) => c.text())).toEqual(['20 n4', 'USD', '', '10,50 $', '', '', '', '', ''])
-    expect(rows[3]!.findAll('td')[4]!.text()).toBe('✓')
+    expect(rows[0]!.findAll('td')[0]!.text()).toBe('1')
+    expect(rows[0]!.findAll('td')[1]!.text()).toMatch(/^▾\s*05\.11\.2026 \d{2}:\d{2}$/)
+    expect(rows[0]!.findAll('td').slice(2, 5).map((c) => c.text())).toEqual(['General operation', '10,50 $', '10,50 $'])
+    expect(rows[0]!.findAll('td')[9]!.text()).toBe('note1')
+    expect(rows[1]!.findAll('td').map((c) => c.text())).toEqual(['', '10:01 n2', 'USD', '10,50 $', '', '', '', '', '', ''])
+    expect(rows[2]!.findAll('td').map((c) => c.text())).toEqual(['', '20 n4', 'USD', '', '10,50 $', '', '', '', '', ''])
+    expect(rows[3]!.findAll('td')[5]!.text()).toBe('✓')
     const req = vi.mocked(batchService.listBatches).mock.calls[0]![0]
     expect(req.account_id).toBe('0')
     expect(req.counterparty_id).toBe('0')
@@ -93,6 +95,46 @@ describe('BatchesTab', () => {
     expect(vi.mocked(batchService.listBatches).mock.calls[0]![0].account_id).toBe('2')
   })
 
+  it('sends the number filter and the document type filter with a debounce', async () => {
+    const w = await mountTab()
+    expect(w.findAll('tbody tr.batch').map((r) => r.findAll('td')[0]!.text())).toEqual(['1', '2'])
+    vi.mocked(batchService.listBatches).mockClear()
+    await w.find('[data-test=number-filter]').setValue('12')
+    await w.find('[data-test=operation-filter]').trigger('click')
+    await w.find('[data-test=operation-general]').setValue(true)
+    expect(batchService.listBatches).not.toHaveBeenCalled()
+    await wait(BATCH_FILTER_DEBOUNCE_MS + 60)
+    await flushPromises()
+    expect(batchService.listBatches).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(batchService.listBatches).mock.calls[0]![0]).toMatchObject({number: '12', operation_ids: ['general']})
+    expect(w.find('[data-test=operation-filter]').text()).toContain('General operation')
+  })
+
+  it('selects the requested operation when the tab is opened and does not reset the filter if the row is visible', async () => {
+    postBatchFocusRequest('2')
+    const w = await mountTab()
+    expect(batchFocusRequest.value).toBeNull()
+    expect(w.find('tr.selected').findAll('td')[0]!.text()).toBe('2')
+    // загрузка вкладки и одна загрузка по запросу: фильтр не сбрасывался, поэтому повторного чтения нет
+    expect(batchService.listBatches).toHaveBeenCalledTimes(2)
+    expect((vi.mocked(batchService.listBatches).mock.calls[1]![0]).date_from).toMatch(/^\d{14}$/)
+  })
+
+  it('clears the filter and reloads when the requested operation is hidden by it', async () => {
+    const w = await mountTab()
+    await w.find('[data-test=number-filter]').setValue('77')
+    await wait(BATCH_FILTER_DEBOUNCE_MS + 60)
+    await flushPromises()
+    vi.mocked(batchService.listBatches).mockReset()
+    vi.mocked(batchService.listBatches).mockImplementation(async (req) => ({batches: req.number === '' ? [batch('1'), posted] : []}))
+    postBatchFocusRequest('2')
+    await flushPromises()
+    expect(batchFocusRequest.value).toBeNull()
+    expect(vi.mocked(batchService.listBatches).mock.calls.map((c) => c[0].number)).toEqual(['77', ''])
+    expect((w.find('[data-test=number-filter]').element as HTMLInputElement).value).toBe('')
+    expect(w.find('tr.selected').findAll('td')[0]!.text()).toBe('2')
+  })
+
   it('shows the counterparty of a line in the notes column', async () => {
     vi.mocked(batchService.listBatches).mockResolvedValue({batches: [batch('1', {lines: [
       {...line('1', '2', '10~01', '1050'), counterparty: {id: '2', full_code: 'A:1', name: 'Alpha one'}},
@@ -100,8 +142,8 @@ describe('BatchesTab', () => {
     ]})]})
     const w = await mountTab()
     const rows = w.findAll('tbody tr')
-    expect(rows[1]!.findAll('td')[8]!.text()).toBe('A:1 Alpha one')
-    expect(rows[2]!.findAll('td')[8]!.text()).toBe('')
+    expect(rows[1]!.findAll('td')[9]!.text()).toBe('A:1 Alpha one')
+    expect(rows[2]!.findAll('td')[9]!.text()).toBe('')
   })
 
   it('shows the warehouse, item and quantity with the unit code at the end of a line row', async () => {
@@ -112,13 +154,13 @@ describe('BatchesTab', () => {
     ]})]})
     const w = await mountTab()
     const rows = w.findAll('tbody tr')
-    expect(rows[1]!.findAll('td').slice(5, 8).map((c) => c.text())).toEqual(['W1 Main', 'Milk', '1,500 l'])
-    expect(rows[2]!.findAll('td').slice(5, 8).map((c) => c.text())).toEqual(['', '', ''])
+    expect(rows[1]!.findAll('td').slice(6, 9).map((c) => c.text())).toEqual(['W1 Main', 'Milk', '1,500 l'])
+    expect(rows[2]!.findAll('td').slice(6, 9).map((c) => c.text())).toEqual(['', '', ''])
   })
 
   it('scrolls horizontally: the table has a fixed width of its columns inside a scrollable container', async () => {
     const w = await mountTab()
-    expect(w.findAll('colgroup col')).toHaveLength(9)
+    expect(w.findAll('colgroup col')).toHaveLength(10)
     expect(w.find('table').attributes('style')).toMatch(/width: \d+px/)
     expect(w.find('.table-wrap').exists()).toBe(true)
   })

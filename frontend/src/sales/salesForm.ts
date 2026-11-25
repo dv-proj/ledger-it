@@ -4,12 +4,17 @@ import type {SalesLine, SalesTable, SalesTableInput} from '@/api/gen/sales'
 import {salesService} from '@/api/rpc'
 import {minorText, refId} from '@/docform/fields'
 import {useDocReferences} from '@/docform/refs'
+import {useTrailingEmptyLine} from '@/docform/trailing'
 import {useDocViolations} from '@/docform/violations'
+import type {ItemStock} from '@/api/gen/itemstock'
+import {itemStockService} from '@/api/rpc'
+import type {PickerOption, PickerSource} from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
 import {parseDateTime, parseStamp, toStamp} from '@/format/datetime'
 import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
 import {type MessageParams, translate, useI18n} from '@/i18n'
-import {itemInfoOfLine} from '@/items/itemOptions'
+import {itemStockOptions, stockKey} from '@/invent/writeoffStocks'
+import {itemChoices, itemInfoOfLine} from '@/items/itemOptions'
 import {useShell} from '@/shell/store'
 
 // Дата, которую backend гарантированно отвергнет: нераспознанный ввод не должен превращаться в "сейчас"
@@ -67,7 +72,7 @@ export function useSalesForm(sales?: SalesTable) {
   const note = ref('')
   const counterparty = ref('')
   const location = ref('')
-  // Счет расчетов шапки (дебет); '' - не задан (backend подставит счет списания контрагента)
+  // Счет оплаты шапки (дебет); '' - не задан (backend подставит счет списания контрагента)
   const account = ref('')
   const amountSumText = ref('')
   const lines = ref<SalesGridLine[]>([])
@@ -151,6 +156,7 @@ export function useSalesForm(sales?: SalesTable) {
   }
   load(sales)
   refs.loadAll()
+  useTrailingEmptyLine(lines, {isEmpty: isEmptyLine, create: newLine, enabled: () => !viewOnly.value})
 
   // --- правка полей ---
   const setNote = (value: string): void => void (note.value = value)
@@ -173,6 +179,8 @@ export function useSalesForm(sales?: SalesTable) {
   const setLineAccount = (line: SalesGridLine, id: string): void => {
     line.account = id
     v.clearLine(line, 'account_id')
+    // пустые строки ниже наследуют счет дохода (так автодобавленная пустая строка получает счет введенной строки)
+    for (const l of lines.value.slice(lines.value.indexOf(line) + 1)) if (l.account === '' && isEmptyLine(l)) l.account = id
   }
   const setStockAccount = (line: SalesGridLine, id: string): void => {
     line.stockAccount = id
@@ -207,6 +215,38 @@ export function useSalesForm(sales?: SalesTable) {
     } catch (err) {
       dialogs.showError(err)
     }
+  }
+
+  // --- источники окна выбора номенклатуры: остатки выбранного склада и справочник (в нем и услуги) ---
+  const itemStocks = ref<ItemStock[]>([])
+  let stocksSeq = 0
+  // Открыт список номенклатуры: остатки выбранного склада (без склада список пуст)
+  async function loadItemStocks(): Promise<void> {
+    const mine = ++stocksSeq
+    if (location.value === '') {
+      itemStocks.value = []
+      return
+    }
+    try {
+      const res = await itemStockService.listItemStocks({
+        location_id: location.value, item_group_id: '0', item_id: '0', currency_id: '', search: '', hide_zero: true, account_id: '0',
+      })
+      if (mine === stocksSeq) itemStocks.value = res.item_stocks
+    } catch (err) {
+      dialogs.showError(err)
+    }
+  }
+  const catalogItems = computed<PickerOption[]>(() => itemChoices(refs.itemInfos.value, shell.codeSeparator.value))
+  const itemSources = (): PickerSource[] => [
+    {id: 'stocks', label: tr('picker.source.stocks'), options: itemStockOptions(itemStocks.value, shell.codeSeparator.value, separator())},
+    {id: 'catalog', label: tr('picker.source.catalog'), options: catalogItems.value},
+  ]
+  // Выбор остатка (у варианта есть meta - id счета остатка) подставляет счет остатка в пустое поле строки до обновления номенклатуры
+  function onItemSelect(line: SalesGridLine, option: PickerOption): void {
+    if (!option.meta || line.stockAccount !== '' || isService(line)) return
+    const stock = itemStocks.value.find((s) => stockKey(s) === option.key)
+    if (stock?.account) refs.seedAccount(stock.account, stock.currency ? {id: stock.currency.id, symbol: stock.currency.symbol, name: '', denom: stock.currency.denom} : undefined)
+    setStockAccount(line, option.meta)
   }
 
   // Смена контрагента подставляет счет расчетов по умолчанию в пустой счет шапки (по ответу API; ввод пользователя не затирается)
@@ -262,11 +302,12 @@ export function useSalesForm(sales?: SalesTable) {
     v.clearLine(line, 'amount')
   }
   // Новая строка наследует счет дохода предыдущей
-  function addLine(): void {
+  function newLine(): SalesGridLine {
     const line = emptySalesLine(nextKey())
     line.account = lines.value[lines.value.length - 1]?.account ?? ''
-    lines.value.push(line)
+    return line
   }
+  const addLine = (): void => void lines.value.push(newLine())
   function removeLine(key: number): void {
     lines.value = lines.value.filter((l) => l.key !== key)
   }
@@ -357,7 +398,7 @@ export function useSalesForm(sales?: SalesTable) {
     accountText: refs.accountText, counterpartyText: refs.counterpartyText, locationText: refs.locationText, itemText: refs.itemText,
     headerCurrency, sumDigits, sumEditable, computedSumText, linesSumMinor, lineCurrency, stockCurrency, costDigitsOf, currencyMark, amountDigitsOf, qtyDigitsOf, unitCodeOf, isService,
     headerError, lineError, generalErrors: v.generalErrors, violations: v.violations,
-    setNote, setDate, setTime, setLocation, setAccount, setAmountSum, setCounterparty, setItem, setQty, setAmount, setLineAccount, setStockAccount, setCost, addLine, removeLine,
+    setNote, setDate, setTime, setLocation, setAccount, setAmountSum, setCounterparty, setItem, itemSources, loadItemStocks, onItemSelect, setQty, setAmount, setLineAccount, setStockAccount, setCost, addLine, removeLine,
     loadCounterparties: refs.loadCounterparties, loadLocations: refs.loadLocations, loadItems: refs.loadItems, loadAccounts: refs.loadAccounts,
     buildInput, submit, submitAndPost, post: () => runPosted(true), unpost: () => runPosted(false),
   }

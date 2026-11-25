@@ -7,7 +7,7 @@ export {counterparties, exchangeAccounts, itemList, locationList, settings, usd,
 export const purchLine = (id: string, over: Partial<PurchLine> = {}): PurchLine => ({
   id, item: {id: '5', sku: 'M-1', name: 'Milk', group_full_code: 'FOOD~DAIRY', type: undefined, unit: {id: 'u5', code: 'l', name: 'l', denom: 1000}},
   qty: '2500', amount: '1050', account: {id: '2', full_code: '10~01', name: 'Cash'}, currency: usd,
-  expense_on_purchase: false, expense_account: undefined, expense_currency: undefined, ...over,
+  expensed: false, expense_account: undefined, expense_currency: undefined, ...over,
 })
 
 // Закупка: поставщик Alpha, склад W1, счет расчетов 20 (Bank, USD), сумма 10,50 USD

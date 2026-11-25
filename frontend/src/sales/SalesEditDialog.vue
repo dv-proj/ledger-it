@@ -154,9 +154,9 @@ function onKeydown(e: KeyboardEvent): void {
             </template>
             <template v-else>
               <td>
-                <PickerSelect :model-value="line.item" state-key="item" :options="form.itemChoiceList.value" :empty-label="noneLabel" browsable
+                <PickerSelect :model-value="line.item" state-key="item" :options="form.itemChoiceList.value" :sources="form.itemSources()" :empty-label="noneLabel" browsable
                               :invalid="!!form.lineError(line, 'item_id')" :aria-label="tr('sales.grid.item')" :title="form.lineError(line, 'item_id') || undefined" data-test="item"
-                              @update:model-value="form.setItem(line, $event)" @browse="browseItem(line)"/>
+                              @open="form.loadItemStocks()" @select="form.onItemSelect(line, $event)" @update:model-value="form.setItem(line, $event)" @browse="browseItem(line)"/>
                 <p v-if="form.lineError(line, 'item_id')" class="cell-error" role="alert">{{ form.lineError(line, 'item_id') }}</p>
               </td>
               <td>

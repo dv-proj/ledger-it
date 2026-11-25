@@ -3,17 +3,21 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import type {Batch} from '@/api/gen/batch'
 import {useBrowse} from '@/catalog/browse'
 import ComboBox from '@/components/ComboBox.vue'
+import NumberFilter from '@/components/NumberFilter.vue'
+import OperationFilter from '@/components/OperationFilter.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
 import DateInput from '@/components/DateInput.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
+import {NUMBER_COLUMN} from '@/table/docColumns'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {PostedFilter} from '@/api/gen/batch'
 import {counterpartyChoices} from '@/counterparties/options'
 import {suggestions} from './accounts'
 import BatchEditDialog from './BatchEditDialog.vue'
 import BatchViolationsDialog from './BatchViolationsDialog.vue'
+import {takeBatchFocusRequest, batchFocusRequest} from './focusRequest'
 import {useBatchesList} from './batchesList'
 
 const {t} = useI18n()
@@ -34,6 +38,7 @@ const browseCounterparty = (): Promise<void> =>
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
+  NUMBER_COLUMN,
   {key: 'date_account', defaultWidth: 320, minWidth: 40},
   {key: 'operation_currency', defaultWidth: 200, minWidth: 40},
   {key: 'debit', defaultWidth: 160, minWidth: 40},
@@ -134,11 +139,26 @@ for (const open of [dialogs.ratesOpen, dialogs.currenciesOpen, dialogs.counterpa
   })
 }
 
+// Запрос из другой вкладки (кнопка "Перейти" документа): операция выбирается, а если ее скрывает фильтр - фильтр сбрасывается.
+// Пока вкладка загружается, запрос ждет конца init
+let ready = false
+async function applyFocusRequest(): Promise<void> {
+  const id = takeBatchFocusRequest()
+  if (id === undefined) return
+  await list.focusBatch(id)
+  focusTable()
+}
+watch(batchFocusRequest, (req) => {
+  if (req && ready) void applyFocusRequest()
+})
+
 // Вкладка создается при каждой активации: данные загружаются заново
-onMounted(() => {
+onMounted(async () => {
   window.addEventListener('keydown', onWindowKeydown)
   tableEl.value?.focus()
-  void list.init()
+  await list.init()
+  ready = true
+  await applyFocusRequest()
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 </script>
@@ -146,6 +166,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 <template>
   <div class="batches">
     <div class="filter">
+      <NumberFilter v-model="filter.number"/>
       <label>
         <span>{{ t('batches.filter.date_from') }}</span>
         <DateInput v-model="filter.dateFrom" clearable :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
@@ -163,6 +184,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="counterpartyFilterOptions" :empty-label="t('batches.filter.counterparty_any')" browsable :invalid="counterpartyInvalid"
                       data-test="counterparty-filter" @browse="browseCounterparty"/>
       </label>
+      <OperationFilter v-model="filter.operationIds" :operations="list.operations.value" data-test="operation-filter"/>
       <label class="posted">
         <span>{{ t('batches.filter.posted') }}</span>
         <select v-model.number="filter.posted" data-test="posted-filter">
@@ -193,6 +215,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         </colgroup>
         <thead>
         <tr>
+          <th class="resizable">{{ t('doc.number') }}<span class="col-resizer" v-bind="resizerProps('number')"/></th>
           <th class="resizable">{{ t('batches.column.date_account') }}<span class="col-resizer" v-bind="resizerProps('date_account')"/></th>
           <th class="resizable">{{ t('batches.column.operation_currency') }}<span class="col-resizer" v-bind="resizerProps('operation_currency')"/></th>
           <th class="resizable num">{{ t('batches.column.debit') }}<span class="col-resizer" v-bind="resizerProps('debit')"/></th>
@@ -208,6 +231,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         <template v-for="row in rows" :key="row.key">
           <tr v-if="row.kind === 'batch'" class="batch" :class="{selected: row.key === selectedKey}" :aria-selected="row.key === selectedKey"
               @click="list.select(row.key)" @dblclick="list.select(row.key); openEdit()">
+            <td>{{ row.batchId }}</td>
             <td>
               <span class="code">
                 <button v-if="row.expandable" type="button" class="toggle" tabindex="-1" :aria-expanded="!row.collapsed"
@@ -227,6 +251,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           </tr>
           <tr v-else class="line" :class="{selected: row.key === selectedKey}" :aria-selected="row.key === selectedKey"
               @click="list.select(row.key)" @dblclick="list.select(row.key); openEdit()">
+            <td/>
             <td><span :style="{paddingLeft: `${INDENT_PX}px`}">{{ row.account }}</span></td>
             <td>{{ row.currency }}</td>
             <td class="num">{{ row.debit }}</td>

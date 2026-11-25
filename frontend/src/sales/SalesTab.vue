@@ -3,14 +3,16 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {PostedFilter} from '@/api/gen/batch'
 import type {SalesTable} from '@/api/gen/sales'
 import BatchViolationsDialog from '@/batches/BatchViolationsDialog.vue'
-import {openBatchesTab} from '@/batches/openTab'
+import GlEntriesButton from '@/batches/GlEntriesButton.vue'
 import {useBrowse} from '@/catalog/browse'
 import {useCommands} from '@/commands'
 import DateInput from '@/components/DateInput.vue'
+import NumberFilter from '@/components/NumberFilter.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
+import {NUMBER_COLUMN} from '@/table/docColumns'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {salesNewRequest} from './newRequest'
 import {useSalesList} from './salesList'
@@ -32,6 +34,7 @@ const anyLabel = computed(() => t('sales.filter.any'))
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
+  NUMBER_COLUMN,
   {key: 'date_time', defaultWidth: 180, minWidth: 40},
   {key: 'counterparty', defaultWidth: 200, minWidth: 40},
   {key: 'location', defaultWidth: 160, minWidth: 40},
@@ -125,9 +128,6 @@ function closeEditor(): void {
 const browseCounterparty = (): Promise<void> => browse('counterparties', list.loadReferences, (id) => (filter.counterparty = id))
 const browseLocation = (): Promise<void> => browse('locations', list.loadReferences, (id) => (filter.location = id))
 
-// Проводки ГК, созданные разноской, смотрятся во вкладке проводок
-const openEntries = (): void => openBatchesTab()
-
 // Выбранная строка прокручивается в видимую область
 watch(selectedId, () =>
   nextTick(() => {
@@ -158,6 +158,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 <template>
   <div class="sales">
     <div class="filter">
+      <NumberFilter v-model="filter.number"/>
       <label>
         <span>{{ t('batches.filter.date_from') }}</span>
         <DateInput v-model="filter.dateFrom" clearable :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
@@ -193,7 +194,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       <button type="button" class="btn" data-test="delete" :title="`${t('sales.button.delete')} (Del)`" :disabled="!canDelete" @click="removeSelected">{{ t('sales.button.delete') }} (Del)</button>
       <button type="button" class="btn" data-test="post" :title="`${t('sales.button.post')} (F9)`" :disabled="!canPost" @click="list.post()">{{ t('sales.button.post') }} (F9)</button>
       <button type="button" class="btn" data-test="unpost" :title="`${t('sales.button.unpost')} (Shift+F9)`" :disabled="!canUnpost" @click="list.unpost()">{{ t('sales.button.unpost') }} (Shift+F9)</button>
-      <button type="button" class="btn" data-test="entries" :title="t('sales.button.entries_hint')" :disabled="!canUnpost" @click="openEntries">{{ t('sales.button.entries') }}</button>
+      <GlEntriesButton data-test="entries" :batch-id="selected?.ledger_batch_id ?? ''" :posted="canUnpost"/>
       <button type="button" class="btn" data-test="refresh" :disabled="list.loading.value" :title="`${t('sales.button.refresh')} (F5)`" @click="list.refresh()">{{ t('sales.button.refresh') }} (F5)</button>
     </div>
 
@@ -204,6 +205,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         </colgroup>
         <thead>
         <tr>
+          <th class="resizable">{{ t('doc.number') }}<span class="col-resizer" v-bind="resizerProps('number')"/></th>
           <th class="resizable">{{ t('sales.column.date_time') }}<span class="col-resizer" v-bind="resizerProps('date_time')"/></th>
           <th class="resizable">{{ t('sales.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
           <th class="resizable">{{ t('sales.column.location') }}<span class="col-resizer" v-bind="resizerProps('location')"/></th>
@@ -216,6 +218,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         <template v-for="row in treeRows" :key="row.key">
           <tr v-if="row.kind === 'sales'" class="sales-row" :class="{selected: row.id === selectedId}" :aria-selected="row.id === selectedId"
               @click="list.select(row.id)" @dblclick="list.select(row.id); openEdit()">
+            <td>{{ row.id }}</td>
             <td>
               <span class="code">
                 <button v-if="row.expandable" type="button" class="toggle" tabindex="-1" data-test="toggle" :aria-expanded="!row.collapsed"
@@ -231,6 +234,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             <td>{{ row.posted ? t('sales.status.posted') : t('sales.status.not_posted') }}</td>
           </tr>
           <tr v-else class="line" @click="list.select(row.id)" @dblclick="list.select(row.id); openEdit()">
+            <td/>
             <td><span :style="{paddingLeft: `${INDENT_PX}px`}">{{ row.item }}</span></td>
             <td class="num">{{ row.qty }}</td>
             <td/>

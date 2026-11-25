@@ -4,6 +4,7 @@ import type {PurchLine, PurchTable, PurchTableInput} from '@/api/gen/purch'
 import {purchService} from '@/api/rpc'
 import {minorText, refId} from '@/docform/fields'
 import {useDocReferences} from '@/docform/refs'
+import {useTrailingEmptyLine} from '@/docform/trailing'
 import {useDocViolations} from '@/docform/violations'
 import {useDialogs} from '@/dialogs/store'
 import {parseDateTime, parseStamp, toStamp} from '@/format/datetime'
@@ -34,13 +35,15 @@ export interface PurchGridLine {
   amount: string
   // id счета строки (у товара - счет остатка, у услуги - счет расходов); '' - не выбран (backend подставит по умолчанию)
   account: string
-  // Группа номенклатуры списывается в расход при закупке (признак действующий, приходит от backend; только чтение)
-  expense?: boolean
+  // Строка сразу списывается в расход при разноске (у услуги всегда false)
+  expensed: boolean
+  // признак изменен пользователем: подсказка по группе номенклатуры его не затирает
+  expensedManual?: boolean
   amountManual?: boolean
 }
 
-export const emptyPurchLine = (key: number): PurchGridLine => ({key, item: '', qty: '', amount: '', account: ''})
-const isEmptyLine = (l: PurchGridLine): boolean => l.item === '' && l.qty.trim() === '' && l.amount.trim() === '' && l.account === ''
+export const emptyPurchLine = (key: number): PurchGridLine => ({key, item: '', qty: '', amount: '', account: '', expensed: false})
+const isEmptyLine = (l: PurchGridLine): boolean => l.item === '' && l.qty.trim() === '' && l.amount.trim() === '' && l.account === '' && !l.expensed
 
 /**
  * Состояние и отправка формы закупки (создание, если purch не задана, иначе изменение); без привязки к компоненту.
@@ -63,7 +66,7 @@ export function usePurchForm(purch?: PurchTable) {
   const note = ref('')
   const counterparty = ref('')
   const location = ref('')
-  // Счет расчетов шапки (кредит); '' - не задан (backend подставит счет контрагента)
+  // Счет оплаты шапки (кредит); '' - не задан (backend подставит счет контрагента)
   const account = ref('')
   const amountSumText = ref('')
   const lines = ref<PurchGridLine[]>([])
@@ -110,7 +113,7 @@ export function usePurchForm(purch?: PurchTable) {
     refs.seedItem(info)
     return {
       key: nextKey(), item: info?.id ?? '', qty: info ? minorText(l.qty, info.denom, separator()) : '',
-      amount: minorText(l.amount, l.currency?.denom, separator()), account: refId(l.account), expense: l.expense_on_purchase && !info?.service, amountManual: true,
+      amount: minorText(l.amount, l.currency?.denom, separator()), account: refId(l.account), expensed: l.expensed && !info?.service, expensedManual: true, amountManual: true,
     }
   }
 
@@ -138,6 +141,7 @@ export function usePurchForm(purch?: PurchTable) {
   }
   load(purch)
   refs.loadAll()
+  useTrailingEmptyLine(lines, {isEmpty: isEmptyLine, create: () => emptyPurchLine(nextKey()), enabled: () => !viewOnly.value})
 
   // --- правка полей ---
   const setNote = (value: string): void => void (note.value = value)
@@ -186,20 +190,28 @@ export function usePurchForm(purch?: PurchTable) {
   }
 
   // Выбор номенклатуры подставляет счет по умолчанию в пустой счет строки (у товара - счет остатка группы, у услуги - счет расходов)
+  // и начальное значение признака "в расход" (если пользователь его не менял); у услуги признак всегда сброшен
   async function setItem(line: PurchGridLine, id: string): Promise<void> {
     line.item = id
     v.clearLine(line, 'item_id')
     line.qty = limitQtyInput(line.qty, qtyDigitsOf(line), separator())
-    if (viewOnly.value || id === '' || line.account !== '') return
+    if (isService(line)) line.expensed = false
+    if (viewOnly.value || id === '') return
     try {
       const res = await purchService.resolvePurchDefaults({counterparty_id: counterparty.value || '0', item_ids: [id]})
       const a = res.items.find((i) => i.item_id === id)
-      if (line.item !== id || line.account !== '' || !a?.account || a.account.id === '0') return
+      if (line.item !== id || !a) return
+      if (!line.expensedManual) line.expensed = a.expense_on_purchase && !isService(line)
+      if (line.account !== '' || !a.account || a.account.id === '0') return
       refs.seedAccount(a.account, a.currency)
       setLineAccount(line, a.account.id)
     } catch (err) {
       dialogs.showError(err)
     }
+  }
+  function setExpensed(line: PurchGridLine, value: boolean): void {
+    line.expensed = value && !isService(line)
+    line.expensedManual = true
   }
   function setQty(line: PurchGridLine, value: string): void {
     line.qty = limitQtyInput(value, qtyDigitsOf(line), separator())
@@ -233,6 +245,7 @@ export function usePurchForm(purch?: PurchTable) {
           qty: parseScaled(l.qty, itemInfoById(l.item)?.denom ?? 1, separator()),
           amount: parseScaled(l.amount, lineCurrency(l)?.denom ?? 1, separator()),
           account_id: l.account || '0',
+          expensed: l.expensed && !isService(l),
         })),
       },
     }
@@ -299,7 +312,7 @@ export function usePurchForm(purch?: PurchTable) {
     accountText: refs.accountText, counterpartyText: refs.counterpartyText, locationText: refs.locationText, itemText: refs.itemText,
     headerCurrency, sumDigits, sumEditable, computedSumText, linesSumMinor, lineCurrency, currencyMark, amountDigitsOf, qtyDigitsOf, unitCodeOf, isService,
     headerError, lineError, generalErrors: v.generalErrors, violations: v.violations,
-    setNote, setDate, setTime, setLocation, setAccount, setAmountSum, setCounterparty, setItem, setQty, setAmount, setLineAccount, addLine, removeLine,
+    setNote, setDate, setTime, setLocation, setAccount, setAmountSum, setCounterparty, setItem, setQty, setAmount, setLineAccount, setExpensed, addLine, removeLine,
     loadCounterparties: refs.loadCounterparties, loadLocations: refs.loadLocations, loadItems: refs.loadItems, loadAccounts: refs.loadAccounts,
     buildInput, submit, submitAndPost, post: () => runPosted(true), unpost: () => runPosted(false),
   }

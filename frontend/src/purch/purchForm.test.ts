@@ -56,7 +56,7 @@ describe('usePurchForm', () => {
     await form.submit()
     const input = vi.mocked(purchService.createPurchTable).mock.calls[0]![0]
     expect(input).toMatchObject({account_id: '4', counterparty_id: '0', location_id: '0', amount_sum: '1050'})
-    expect(input.lines).toEqual([{item_id: '5', qty: '2500', amount: '1050', account_id: '2'}])
+    expect(input.lines).toEqual([{item_id: '5', qty: '2500', amount: '1050', account_id: '2', expensed: false}])
   })
 
   it('sums line amounts in different currencies by their own denom and takes the total from the user only when the header currency differs', async () => {
@@ -104,11 +104,11 @@ describe('usePurchForm', () => {
   })
 
   it('reloads the form from the posted result and becomes view-only', async () => {
-    vi.mocked(purchService.postPurchTable).mockResolvedValue(ok(purch('1', {posted: true, ledger_batch_id: '4', lines: [purchLine('1', {expense_on_purchase: true})]})))
+    vi.mocked(purchService.postPurchTable).mockResolvedValue(ok(purch('1', {posted: true, ledger_batch_id: '4', lines: [purchLine('1', {expensed: true})]})))
     const form = await make(purch('1'))
     expect(form.viewOnly.value).toBe(false)
     expect(await form.post()).toBe(true)
     expect(form.viewOnly.value).toBe(true)
-    expect(form.lines.value[0]!.expense).toBe(true)
+    expect(form.lines.value[0]!.expensed).toBe(true)
   })
 })

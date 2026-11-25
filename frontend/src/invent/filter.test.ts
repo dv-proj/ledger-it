@@ -4,8 +4,8 @@ import {EMPTY_INVENT_FILTER, toInventRequest} from './filter'
 
 describe('toInventRequest', () => {
   it('builds the request from the date range and the posted filter', () => {
-    const req = toInventRequest({dateFrom: '01.11.2026', dateTo: '30.11.2026', posted: PostedFilter.POSTED_FILTER_NO, operationIds: ['income', 'writeoff']}, 'DD.MM.YYYY')
-    expect(req).toMatchObject({operation_id: '', operation_ids: ['income', 'writeoff'], posted: PostedFilter.POSTED_FILTER_NO})
+    const req = toInventRequest({dateFrom: '01.11.2026', dateTo: '30.11.2026', posted: PostedFilter.POSTED_FILTER_NO, operationIds: ['income', 'writeoff'], number: '7'}, 'DD.MM.YYYY')
+    expect(req).toMatchObject({operation_id: '', operation_ids: ['income', 'writeoff'], number: '7', posted: PostedFilter.POSTED_FILTER_NO})
     // границы - UTC-момент местных начала и конца дня
     expect(req?.date_from).toMatch(/^\d{14}$/)
     expect(Number(req?.date_to)).toBeGreaterThan(Number(req?.date_from))

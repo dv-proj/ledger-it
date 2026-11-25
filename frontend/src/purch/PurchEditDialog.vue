@@ -144,7 +144,7 @@ function onKeydown(e: KeyboardEvent): void {
               <td class="num">{{ line.amount }}</td>
               <td>{{ form.currencyMark(form.lineCurrency(line)) }}</td>
               <td>{{ form.accountText(line.account) }}</td>
-              <td data-test="line-expense">{{ line.expense ? tr('purch.grid.expense_yes') : '' }}</td>
+              <td data-test="line-expense">{{ line.expensed ? tr('purch.grid.expense_yes') : '' }}</td>
               <td/>
             </template>
             <template v-else>
@@ -173,7 +173,10 @@ function onKeydown(e: KeyboardEvent): void {
                               data-test="line-account" @update:model-value="form.setLineAccount(line, $event)" @browse="browseLineAccount(line)"/>
                 <p v-if="form.lineError(line, 'account_id')" class="cell-error" role="alert">{{ form.lineError(line, 'account_id') }}</p>
               </td>
-              <td data-test="line-expense">{{ line.expense ? tr('purch.grid.expense_yes') : '' }}</td>
+              <td class="chk">
+                <input type="checkbox" :checked="line.expensed" :disabled="line.item === '' || form.isService(line)" data-test="line-expense" :aria-label="tr('purch.grid.expense')"
+                       @change="form.setExpensed(line, ($event.target as HTMLInputElement).checked)">
+              </td>
               <td class="del">
                 <button type="button" class="row-del" tabindex="-1" data-test="remove-line" :title="tr('purch.grid.delete_row')" :aria-label="tr('purch.grid.delete_row')"
                         @click="form.removeLine(line.key)">×</button>
@@ -216,6 +219,7 @@ function onKeydown(e: KeyboardEvent): void {
 th, td { padding: 3px 6px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
+td.chk { text-align: center; }
 td.del, th.del { width: 32px; }
 .qty { width: 100%; text-align: right; }
 .cell-error { margin: 2px 0 0; font-size: 12px; color: var(--danger); }

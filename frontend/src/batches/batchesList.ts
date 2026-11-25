@@ -1,6 +1,6 @@
 import {computed, onScopeDispose, reactive, ref, watch} from 'vue'
 import type {Account} from '@/api/gen/account'
-import type {Batch} from '@/api/gen/batch'
+import type {Batch, Operation} from '@/api/gen/batch'
 import type {Counterparty} from '@/api/gen/counterparty'
 import {accountService, batchService, counterpartyService} from '@/api/rpc'
 import {counterpartyOptions, findCounterparty} from '@/counterparties/options'
@@ -19,11 +19,12 @@ import {violationText, type ViolationContext} from './violationText'
 export const BATCH_FILTER_DEBOUNCE_MS = 250
 
 // Фильтр живет вместе с приложением (как состояние свертывания) и сбрасывается при смене БД
-const filter = reactive<BatchFilter>({...EMPTY_BATCH_FILTER})
+const emptyFilter = (): BatchFilter => ({...EMPTY_BATCH_FILTER, operationIds: []})
+const filter = reactive<BatchFilter>(emptyFilter())
 let rangeSet = false
 
 export function resetBatchFilter(): void {
-  Object.assign(filter, EMPTY_BATCH_FILTER)
+  Object.assign(filter, emptyFilter())
   rangeSet = false
 }
 
@@ -56,6 +57,7 @@ export function useBatchesList() {
   const batches = ref<Batch[]>([])
   const accounts = ref<Account[]>([])
   const counterparties = ref<Counterparty[]>([])
+  const operations = ref<Operation[]>([])
   const selectedKey = ref('')
   const loading = ref(false)
   const loaded = ref(false)
@@ -140,8 +142,27 @@ export function useBatchesList() {
       rangeSet = true
     }
     // загрузка счетов и контрагентов нужна до запроса: по ним определяются id фильтра
-    await Promise.all([loadAccounts(), loadCounterparties()])
+    await Promise.all([loadAccounts(), loadCounterparties(), loadOperations()])
     await reload()
+  }
+
+  // Типы операций для фильтра
+  async function loadOperations(): Promise<void> {
+    try {
+      operations.value = (await batchService.listOperations({})).operations
+    } catch (err) {
+      dialogs.showError(err)
+    }
+  }
+
+  // Выбирает операцию id по запросу из другой вкладки. Если текущий фильтр скрывает ее, фильтр сбрасывается целиком
+  // (даты тоже: операция может быть вне диапазона) и список перечитывается
+  async function focusBatch(id: string): Promise<void> {
+    await reload(id)
+    if (selectedKey.value === batchKey(id)) return
+    Object.assign(filter, emptyFilter())
+    rangeSet = true
+    await reload(id)
   }
 
   const select = (key: string): void => {
@@ -243,9 +264,9 @@ export function useBatchesList() {
   onScopeDispose(() => clearTimeout(timer))
 
   return {
-    filter, batches, accounts, counterparties, options, counterpartyOpts, rows, selectedKey, selectedRow, selected, loading, loaded, violationsView,
+    filter, batches, accounts, counterparties, operations, options, counterpartyOpts, rows, selectedKey, selectedRow, selected, loading, loaded, violationsView,
     dateFromInvalid, dateToInvalid, accountInvalid, counterpartyInvalid, isCollapsed, toggle,
-    init, reload, refresh, loadAccounts, loadCounterparties, select, onKey, removeSelected,
+    init, reload, refresh, focusBatch, loadAccounts, loadCounterparties, select, onKey, removeSelected,
     post: () => run(true),
     unpost: () => run(false),
     closeViolations: (): void => {

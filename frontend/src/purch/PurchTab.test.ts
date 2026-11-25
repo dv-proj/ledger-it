@@ -2,7 +2,9 @@ import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {PostedFilter} from '@/api/gen/batch'
 import * as shellApi from '@/api/shell'
-import {accountService, counterpartyService, databaseService, itemService, locationService, purchService} from '@/api/rpc'
+import {accountService, batchService, counterpartyService, databaseService, itemService, locationService, purchService} from '@/api/rpc'
+import {batchFocusRequest} from '@/batches/focusRequest'
+import {batch as glBatch} from '@/batches/testData'
 import {choose} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
@@ -17,6 +19,7 @@ vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listAccounts: vi.fn()},
+  batchService: {listBatches: vi.fn()},
   counterpartyService: {listCounterparties: vi.fn()},
   locationService: {listLocations: vi.fn()},
   itemService: {listItems: vi.fn()},
@@ -80,15 +83,15 @@ describe('PurchTab', () => {
 
   it('renders the columns in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Date and time', 'Supplier', 'Warehouse', 'Settlement account', 'Amount', 'GL entry'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Supplier', 'Warehouse', 'Settlement account', 'Amount', 'GL entry'])
     const rows = rowsOf(w)
     expect(rows).toHaveLength(2)
-    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(1)).toEqual(['A Alpha', 'W1', '20 Bank', '10,50 $', 'Not posted'])
-    expect(rows[1]!.findAll('td')[5]!.text()).toBe('Posted')
+    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['A Alpha', 'W1', '20 Bank', '10,50 $', 'Not posted'])
+    expect(rows[1]!.findAll('td')[6]!.text()).toBe('Posted')
     // строки закупки разворачиваются под шапкой: номенклатура, количество, счет, сумма
     const lineRows = w.findAll('tbody tr.line')
     expect(lineRows).toHaveLength(2)
-    expect(lineRows[0]!.findAll('td').map((c) => c.text())).toEqual(['Milk', '2,500 l', '', '10:01 Cash', '10,50 $', ''])
+    expect(lineRows[0]!.findAll('td').map((c) => c.text())).toEqual(['', 'Milk', '2,500 l', '', '10:01 Cash', '10,50 $', ''])
     const req = vi.mocked(purchService.listPurchTables).mock.calls[0]![0]
     expect(req.date_from).toMatch(/^\d{14}$/)
     expect(req).toMatchObject({counterparty_id: '0', location_id: '0', posted: PostedFilter.POSTED_FILTER_UNSPECIFIED})
@@ -97,7 +100,7 @@ describe('PurchTab', () => {
   it('requests the date, counterparty, warehouse and posted filters from the backend with a debounce', async () => {
     const w = await mountTab()
     vi.mocked(purchService.listPurchTables).mockClear()
-    await w.findAll('.filter input')[0]!.setValue('')
+    await w.findAll('.filter input')[1]!.setValue('')
     await w.find('[data-test=posted-filter]').setValue(PostedFilter.POSTED_FILTER_YES)
     await choose(w.find('[data-test=counterparty-filter]'), '3')
     await choose(w.find('[data-test=location-filter]'), '2')
@@ -133,12 +136,37 @@ describe('PurchTab', () => {
     expect(disabled(w)).toEqual([false, false, true, true, false, false])
   })
 
-  it('opens the GL entries tab from a posted purchase', async () => {
+  it('shows the header id in the first column and filters by number', async () => {
+    const w = await mountTab()
+    expect(rowsOf(w).map((r) => r.findAll('td')[0]!.text())).toEqual(['1', '2'])
+    vi.mocked(purchService.listPurchTables).mockClear()
+    await w.find('[data-test=number-filter]').setValue('12')
+    expect(purchService.listPurchTables).not.toHaveBeenCalled()
+    await afterFilter()
+    expect(vi.mocked(purchService.listPurchTables).mock.calls[0]![0]).toMatchObject({number: '12'})
+  })
+
+  it('goes to the linked GL entry from the entries dropdown of a posted purchase', async () => {
     const w = await mountTab()
     await rowsOf(w)[1]!.trigger('click')
     await btn(w, 'entries').trigger('click')
+    await w.find('[data-test=entries-go]').trigger('click')
     expect(useTabs().activeId.value).toBe('batches')
+    expect(batchFocusRequest.value?.id).toBe('9')
     useTabs().clear()
+    batchFocusRequest.value = null
+  })
+
+  it('shows the linked GL entry in a dialog from the entries dropdown', async () => {
+    vi.mocked(batchService.listBatches).mockResolvedValue({batches: [glBatch('9', {posted: true})]})
+    const w = await mountTab()
+    await rowsOf(w)[1]!.trigger('click')
+    await btn(w, 'entries').trigger('click')
+    await w.find('[data-test=entries-show]').trigger('click')
+    await flushPromises()
+    expect(w.find('.dialog-title-text').text()).toBe('GL entry #9')
+    expect(vi.mocked(batchService.listBatches).mock.calls[0]![0]).toMatchObject({number: '9'})
+    expect(useTabs().activeId.value).toBe('')
   })
 
   it('collapses and expands the lines of a purchase with the toggle and the arrow keys', async () => {
@@ -205,7 +233,7 @@ describe('PurchTab', () => {
     expect(purchService.postPurchTable).toHaveBeenCalledWith({id: '1'})
     expect(purchService.listPurchTables).toHaveBeenCalledTimes(2)
     expect(rowsOf(w)[0]!.classes()).toContain('selected')
-    expect(rowsOf(w)[0]!.findAll('td')[5]!.text()).toBe('Posted')
+    expect(rowsOf(w)[0]!.findAll('td')[6]!.text()).toBe('Posted')
   })
 
   it('unposts only a posted purchase with Shift+F9', async () => {
