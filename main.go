@@ -63,6 +63,8 @@ func main() {
 	ledgerpb.RegisterInventServiceServer(rpc, api.NewInventService(sh))
 	ledgerpb.RegisterPurchServiceServer(rpc, api.NewPurchService(sh))
 	ledgerpb.RegisterSalesServiceServer(rpc, api.NewSalesService(sh))
+	ledgerpb.RegisterContractServiceServer(rpc, api.NewContractService(sh))
+	ledgerpb.RegisterContractSalaryAccountServiceServer(rpc, api.NewContractSalaryAccountService(sh))
 	ledgerpb.RegisterReferenceServiceServer(rpc, api.NewReferenceService())
 
 	win := state.Window(appstate.WindowMain)

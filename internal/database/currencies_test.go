@@ -49,6 +49,7 @@ func TestCurrencyRefsAreFoundDynamically(t *testing.T) {
 		got[r.table] = r.columns
 	}
 	want := map[string][]string{
+		"contract_table":  {"currency_id"},
 		"exchange_rates":  {"from_currency_id", "to_currency_id"},
 		"item_stocks":     {"currency_id"},
 		"ledger_accounts": {"currency_id"},

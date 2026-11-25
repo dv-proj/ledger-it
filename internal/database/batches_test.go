@@ -89,8 +89,8 @@ func TestLedgerSchema(t *testing.T) {
 	if got := env.queryInt("SELECT count(*) FROM pragma_table_info('ledger_trans') WHERE name = 'currency_id' AND \"notnull\" = 0"); got != 1 {
 		t.Error("ledger_trans.currency_id must be a nullable column")
 	}
-	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 89 {
-		t.Errorf("triggers = %d, want 89", got)
+	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 110 {
+		t.Errorf("triggers = %d, want 110", got)
 	}
 }
 
@@ -237,18 +237,19 @@ func TestOperationsSeededOnCreate(t *testing.T) {
 				{ID: ledger.InventCorrection, Label: i18n.T(lang, "operation.invent_correction"), IsAuto: true},
 				{ID: ledger.InventWriteoff, Label: i18n.T(lang, "operation.invent_writeoff"), IsAuto: true},
 				{ID: ledger.Purch, Label: i18n.T(lang, "operation.purch"), IsAuto: true},
-				{ID: ledger.Sales, Label: i18n.T(lang, "operation.sales"), IsAuto: true}}
+				{ID: ledger.Sales, Label: i18n.T(lang, "operation.sales"), IsAuto: true},
+				{ID: ledger.ContractPayoutOperation, Label: i18n.T(lang, "operation.contract"), IsAuto: true}}
 			if !reflect.DeepEqual(ops, want) {
 				t.Errorf("operations = %+v, want %+v", ops, want)
 			}
 			if want[0].Label == "operation.general" || want[1].Label == "operation.currency_exchange" ||
 				want[2].Label == "operation.invent_income" || want[3].Label == "operation.invent_transfer" ||
 				want[4].Label == "operation.invent_correction" || want[5].Label == "operation.invent_writeoff" ||
-				want[6].Label == "operation.purch" || want[7].Label == "operation.sales" {
+				want[6].Label == "operation.purch" || want[7].Label == "operation.sales" || want[8].Label == "operation.contract" {
 				t.Error("operation label is not translated")
 			}
-			if got := env.queryStr(`SELECT group_concat(sort_order) FROM (SELECT sort_order FROM ledger_operation ORDER BY sort_order)`); got != "100,200,300,400,500,600,700,800" {
-				t.Errorf("sort orders = %s, want 100,200,300,400,500,600,700,800", got)
+			if got := env.queryStr(`SELECT group_concat(sort_order) FROM (SELECT sort_order FROM ledger_operation ORDER BY sort_order)`); got != "100,200,300,400,500,600,700,800,900" {
+				t.Errorf("sort orders = %s, want 100,200,300,400,500,600,700,800,900", got)
 			}
 		})
 	}
@@ -267,8 +268,8 @@ func TestFillOperationsOnOpenIsIdempotent(t *testing.T) {
 		if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 			t.Fatal(err)
 		}
-		if got := env.queryInt(`SELECT count(*) FROM ledger_operation`); got != 8 {
-			t.Errorf("open %d: operations = %d, want 8", i, got)
+		if got := env.queryInt(`SELECT count(*) FROM ledger_operation`); got != 9 {
+			t.Errorf("open %d: operations = %d, want 9", i, got)
 		}
 		if err := env.svc.Close(); err != nil {
 			t.Fatal(err)
@@ -288,7 +289,7 @@ func TestFillOperationsOnOpenIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := env.queryStr(`SELECT group_concat(label, ';') FROM (SELECT label FROM ledger_operation ORDER BY sort_order)`); got !=
-		"Custom general;Custom currency_exchange;Custom invent_income;Custom invent_transfer;Custom invent_correction;Custom invent_writeoff;Custom purch;Custom sales" {
+		"Custom general;Custom currency_exchange;Custom invent_income;Custom invent_transfer;Custom invent_correction;Custom invent_writeoff;Custom purch;Custom sales;Custom contract" {
 		t.Errorf("labels = %q, want them untouched", got)
 	}
 }

@@ -5,6 +5,7 @@ import type {IconName} from '@/components/icons'
 import {useDialogs} from '@/dialogs/store'
 import {openExchangesTab} from '@/exchanges/openTab'
 import {openInventTab, openNewInvent} from '@/invent/openTab'
+import {openContractsTab, openNewContract} from '@/contract/openTab'
 import {openNewPurch, openPurchTab} from '@/purch/openTab'
 import {openNewSales, openSalesTab} from '@/sales/openTab'
 import {openItemStocksTab} from '@/reports/openTab'
@@ -26,6 +27,7 @@ export type CommandId =
   | 'items.open'
   | 'units.open'
   | 'locations.open'
+  | 'salaryAccounts.open'
   | 'itemStocks.open'
   | 'batches.open'
   | 'exchanges.open'
@@ -38,6 +40,8 @@ export type CommandId =
   | 'purch.new'
   | 'sales.open'
   | 'sales.new'
+  | 'contracts.open'
+  | 'contracts.new'
   | 'app.exit'
   | 'app.about'
 
@@ -69,6 +73,7 @@ const commands: Record<CommandId, Command> = {
   'items.open': {id: 'items.open', labelKey: 'menu.references.items', enabled: shell.hasDatabase, run: () => openReference('items')},
   'units.open': {id: 'units.open', labelKey: 'menu.references.units', enabled: shell.hasDatabase, run: () => openReference('units')},
   'locations.open': {id: 'locations.open', labelKey: 'menu.references.locations', enabled: shell.hasDatabase, run: () => openReference('locations')},
+  'salaryAccounts.open': {id: 'salaryAccounts.open', labelKey: 'menu.references.salary_accounts', enabled: shell.hasDatabase, run: () => openReference('salaryAccounts')},
   'itemStocks.open': {id: 'itemStocks.open', labelKey: 'menu.reports.item_stocks', enabled: shell.hasDatabase, run: openItemStocksTab},
   'batches.open': {id: 'batches.open', labelKey: 'menu.operations.batches', enabled: shell.hasDatabase, run: openBatchesTab},
   'exchanges.open': {id: 'exchanges.open', labelKey: 'menu.operations.exchanges', enabled: shell.hasDatabase, run: openExchangesTab},
@@ -81,6 +86,8 @@ const commands: Record<CommandId, Command> = {
   'purch.new': {id: 'purch.new', labelKey: 'purch.command.new', enabled: shell.hasDatabase, run: openNewPurch},
   'sales.open': {id: 'sales.open', labelKey: 'menu.operations.sales', enabled: shell.hasDatabase, run: openSalesTab},
   'sales.new': {id: 'sales.new', labelKey: 'sales.command.new', enabled: shell.hasDatabase, run: openNewSales},
+  'contracts.open': {id: 'contracts.open', labelKey: 'menu.operations.contracts', enabled: shell.hasDatabase, run: openContractsTab},
+  'contracts.new': {id: 'contracts.new', labelKey: 'contract.command.new', enabled: shell.hasDatabase, run: openNewContract},
   'app.exit': {id: 'app.exit', labelKey: 'menu.file.exit', enabled: always, run: shell.exit},
   'app.about': {id: 'app.about', labelKey: 'menu.about', enabled: always, run: dialogs.openAbout},
 }

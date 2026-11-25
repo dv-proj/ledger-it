@@ -3,11 +3,12 @@ import {batch} from '@/batches/testData'
 import {exchange} from '@/exchanges/testData'
 import {translate} from '@/i18n'
 import {journal} from '@/invent/testData'
+import {payout} from '@/contract/testData'
 import {purch} from '@/purch/testData'
 import {sales} from '@/sales/testData'
 import {
   batchDuplicateInput, DUPLICATE_VIOLATIONS_TITLE, duplicateNote, exchangeDuplicateInput, inventDuplicateInput, NOTE_SEPARATOR, purchDuplicateInput, runDuplicate,
-  salesDuplicateInput,
+  payoutDuplicateInput, salesDuplicateInput,
 } from './duplicate'
 
 const src = {id: '12', dateTime: '05.11.2026 10:30', note: ''}
@@ -45,6 +46,19 @@ describe('duplicate inputs', () => {
     expect(salesDuplicateInput(sales('1'), 'n')).toMatchObject({date_time: '0', note: 'n', location_id: '1', account_id: '4'})
     expect(exchangeDuplicateInput(exchange('1'), 'n')).toEqual({date_time: '0', note: 'n', counterparty_id: '0', from_account_id: '2', from_amount: '1050', to_account_id: '3', to_amount: '130000'})
     expect(batchDuplicateInput(batch('1'), 'n')).toMatchObject({id: '0', date_time: '0', notes: 'n', operation_id: 'general', lines: [{account_id: '2', amount: '1050', counterparty_id: '0'}, {account_id: '4', amount: '-1050'}]})
+  })
+})
+
+describe('payoutDuplicateInput', () => {
+  it('copies a payout with positive amounts, keeps the line accounts and takes the current moment', () => {
+    expect(payoutDuplicateInput(payout('3', {posted: true, ledger_batch_id: '9'}), 'n')).toEqual({
+      date_time: '0', note: 'n', account_id: '4',
+      lines: [{salary_account_id: '1', account_id: '2', amount: '100000'}, {salary_account_id: '2', account_id: '4', amount: '13000'}],
+    })
+  })
+
+  it('sends 0 for a payout without the payout account', () => {
+    expect(payoutDuplicateInput(payout('3', {account: undefined, lines: []}), 'n')).toEqual({date_time: '0', note: 'n', account_id: '0', lines: []})
   })
 })
 

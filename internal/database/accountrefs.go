@@ -88,11 +88,15 @@ func plainAccount(ctx context.Context, q queryer, id ledger.AccountID) (known, p
 	return true, !virtual && !trading, nil
 }
 
-// accountInInvent - условие "на счет с псевдонимом a ссылается складской журнал, закупка или продажа": один из
-// счетов шапки (from_account_id, to_account_id, account_id) или счет строки (в продаже еще счет остатка).
+// accountInInvent - условие "на счет с псевдонимом a ссылается складской журнал, закупка, продажа или договор": один из
+// счетов шапки (from_account_id, to_account_id, account_id) или счет строки (в продаже еще счет остатка), счет
+// выплаты и строк выплат договоров и счет справочника начислений и удержаний.
 const accountInInvent = `(EXISTS (SELECT 1 FROM invent_journal ij WHERE ij.from_account_id = a.id OR ij.to_account_id = a.id)
 	         OR EXISTS (SELECT 1 FROM invent_trans it WHERE it.ledger_account_id = a.id)
 	         OR EXISTS (SELECT 1 FROM purch_table pd WHERE pd.account_id = a.id)
 	         OR EXISTS (SELECT 1 FROM purch_line pl WHERE pl.ledger_account_id = a.id)
 	         OR EXISTS (SELECT 1 FROM sales_table sd WHERE sd.account_id = a.id)
-	         OR EXISTS (SELECT 1 FROM sales_line sl WHERE sl.ledger_account_id = a.id OR sl.stock_account_id = a.id))`
+	         OR EXISTS (SELECT 1 FROM sales_line sl WHERE sl.ledger_account_id = a.id OR sl.stock_account_id = a.id)
+	         OR EXISTS (SELECT 1 FROM contract_batch cb WHERE cb.account_id = a.id)
+	         OR EXISTS (SELECT 1 FROM contract_trans ct WHERE ct.account_id = a.id)
+	         OR EXISTS (SELECT 1 FROM contract_salary_account csa WHERE csa.account_id = a.id))`

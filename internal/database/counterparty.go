@@ -19,7 +19,8 @@ var counterpartySelect = `SELECT c.id, c.lft, c.rgt, c.level, c.code, c.full_cod
 	         OR EXISTS (SELECT 1 FROM exchange_table x WHERE x.counterparty_id = c.id)
 	         OR EXISTS (SELECT 1 FROM invent_journal j WHERE j.counterparty_id = c.id)
 	         OR EXISTS (SELECT 1 FROM purch_table pd WHERE pd.counterparty_id = c.id)
-	         OR EXISTS (SELECT 1 FROM sales_table sd WHERE sd.counterparty_id = c.id)),
+	         OR EXISTS (SELECT 1 FROM sales_table sd WHERE sd.counterparty_id = c.id)
+	         OR EXISTS (SELECT 1 FROM contract_table ct WHERE ct.counterparty_id = c.id)),
 	        ia.id, ia.full_code, ia.name, ea.id, ea.full_code, ea.name,
 	        wa.id, wa.full_code, wa.name, we.id, we.full_code, we.name
 	FROM counterparty c
@@ -341,7 +342,8 @@ func (s *Service) DeleteCounterparty(ctx context.Context, id ledger.Counterparty
 	used, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_trans WHERE counterparty_id = ?)
 	  OR EXISTS (SELECT 1 FROM invent_journal WHERE counterparty_id = ?)
 	  OR EXISTS (SELECT 1 FROM purch_table WHERE counterparty_id = ?)
-	  OR EXISTS (SELECT 1 FROM sales_table WHERE counterparty_id = ?)`, int64(id), int64(id), int64(id), int64(id))
+	  OR EXISTS (SELECT 1 FROM sales_table WHERE counterparty_id = ?)
+	  OR EXISTS (SELECT 1 FROM contract_table WHERE counterparty_id = ?)`, int64(id), int64(id), int64(id), int64(id), int64(id))
 	if err != nil {
 		return nil, err
 	}

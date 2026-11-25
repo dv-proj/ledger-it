@@ -63,7 +63,8 @@ func TestConstraints(t *testing.T) {
 		{"account counterparty_required 2", "UPDATE ledger_accounts SET counterparty_required = 2", nil, "CHECK"},
 		{"account counterparty_required -1", "UPDATE ledger_accounts SET counterparty_required = -1", nil, "CHECK"},
 		{"referenced counterparty cannot be deleted", "DELETE FROM counterparty WHERE full_code = 'PARTNERS~LANDLORD'", nil, "FOREIGN KEY"},
-		{"unreferenced counterparty can be deleted", "DELETE FROM counterparty WHERE full_code = 'EMPLOYER'", nil, ""},
+		{"counterparty of a contract cannot be deleted", "DELETE FROM counterparty WHERE full_code = 'EMPLOYER'", nil, "FOREIGN KEY"},
+		{"unreferenced counterparty can be deleted", "DELETE FROM counterparty WHERE full_code = 'PARTNERS'", nil, ""},
 		{"line with an unknown counterparty", `INSERT INTO ledger_trans (ledger_batch_id, amount, counterparty_id)
 			SELECT id, 1, 9999 FROM ledger_batch WHERE posted = 0 LIMIT 1`, nil, "FOREIGN KEY"},
 		{"line with a counterparty in a draft", `INSERT INTO ledger_trans (ledger_batch_id, amount, counterparty_id)
@@ -126,7 +127,13 @@ func TestSchemaTriggers(t *testing.T) {
 	env.create("a.ledgerit", env.params(), Options{})
 	if got := env.queryStr(`SELECT group_concat(name, ',') FROM (SELECT name FROM sqlite_master WHERE type = 'trigger'
 	  AND name NOT LIKE 'ledger_batch_posted_%' AND name NOT LIKE 'ledger_trans_posted_%' ORDER BY name)`); got !=
-		"counterparty_income_account_insert,counterparty_income_account_update,counterparty_writeoff_account_insert,counterparty_writeoff_account_update,currency_delete_accounts,"+
+		"contract_batch_account_insert,contract_batch_account_update,contract_batch_batch_update,contract_batch_history_delete,"+
+			"contract_batch_history_update,contract_batch_posted_delete,contract_batch_posted_insert,contract_batch_posted_update,"+
+			"contract_salary_account_account_insert,contract_salary_account_account_update,contract_salary_trans_posted_delete,"+
+			"contract_salary_trans_posted_insert,contract_salary_trans_posted_update,contract_salary_trans_sign_insert,"+
+			"contract_salary_trans_sign_update,contract_trans_account_insert,contract_trans_account_update,contract_trans_payout_insert,"+
+			"contract_trans_posted_delete,contract_trans_posted_insert,contract_trans_posted_update,"+
+			"counterparty_income_account_insert,counterparty_income_account_update,counterparty_writeoff_account_insert,counterparty_writeoff_account_update,currency_delete_accounts,"+
 			"exchange_table_account_currency_update,exchange_table_account_kind_update,"+
 			"exchange_table_accounts_insert,exchange_table_accounts_update,exchange_table_batch_update,"+
 			"exchange_table_currencies_insert,exchange_table_currencies_update,exchange_table_posted_delete,"+

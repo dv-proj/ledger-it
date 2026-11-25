@@ -54,6 +54,9 @@ const (
 	// Sales - автоматическая операция, создаваемая разноской продажи (sales_table): правила проведения те же, что у
 	// общей операции; проводки создает код разноски.
 	Sales OperationID = "sales"
+	// ContractPayoutOperation - автоматическая операция, создаваемая разноской выплаты по договору (contract_batch): правила
+	// проведения те же, что у общей операции; проводки создает код разноски.
+	ContractPayoutOperation OperationID = "contract"
 )
 
 // operationDescriptor описывает тип операции: что в нем автоматическое и по каким правилам он проводится.
@@ -68,19 +71,20 @@ type operationDescriptor struct {
 
 // operationDescriptors - дескрипторы типов операций в порядке показа (sort_order) - см. Operations.
 var operationDescriptors = map[OperationID]operationDescriptor{
-	General:          {plan: planGeneral},
-	CurrencyExchange: {auto: true, plan: planGeneral},
-	InventIncome:     {auto: true, plan: planGeneral},
-	InventWriteoff:   {auto: true, plan: planGeneral},
-	InventTransfer:   {auto: true, plan: planGeneral},
-	InventCorrection: {auto: true, plan: planGeneral},
-	Purch:            {auto: true, plan: planGeneral},
-	Sales:            {auto: true, plan: planGeneral},
+	General:                 {plan: planGeneral},
+	CurrencyExchange:        {auto: true, plan: planGeneral},
+	InventIncome:            {auto: true, plan: planGeneral},
+	InventWriteoff:          {auto: true, plan: planGeneral},
+	InventTransfer:          {auto: true, plan: planGeneral},
+	InventCorrection:        {auto: true, plan: planGeneral},
+	Purch:                   {auto: true, plan: planGeneral},
+	Sales:                   {auto: true, plan: planGeneral},
+	ContractPayoutOperation: {auto: true, plan: planGeneral},
 }
 
 // operationOrder - порядок показа типов операций.
 var operationOrder = []OperationID{General, CurrencyExchange, InventIncome, InventTransfer, InventCorrection,
-	InventWriteoff, Purch, Sales}
+	InventWriteoff, Purch, Sales, ContractPayoutOperation}
 
 // Operations возвращает все типы операций, известные приложению, в порядке показа (sort_order).
 func Operations() []OperationID {

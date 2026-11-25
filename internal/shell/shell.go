@@ -115,6 +115,30 @@ type db interface {
 	DeleteSalesTable(ctx context.Context, id ledger.SalesID) ([]ledger.Violation, error)
 	PostSalesTable(ctx context.Context, id ledger.SalesID) (ledger.SalesTable, []ledger.Violation, error)
 	UnpostSalesTable(ctx context.Context, id ledger.SalesID) (ledger.SalesTable, []ledger.Violation, error)
+	ListContractKinds(ctx context.Context) ([]ledger.ContractKind, error)
+	ListContractStates(ctx context.Context) ([]ledger.ContractState, error)
+	ListContractOperations(ctx context.Context, kind ledger.ContractKindID) ([]ledger.ContractOperation, error)
+	ListContracts(ctx context.Context, f ledger.ContractFilter) ([]ledger.Contract, error)
+	GetContract(ctx context.Context, id ledger.ContractID) (ledger.Contract, error)
+	CreateContract(ctx context.Context, in ledger.ContractInput) (ledger.Contract, []ledger.Violation, error)
+	UpdateContract(ctx context.Context, id ledger.ContractID, in ledger.ContractInput) (ledger.Contract, []ledger.Violation, error)
+	DeleteContract(ctx context.Context, id ledger.ContractID) ([]ledger.Violation, error)
+	OpenContract(ctx context.Context, id ledger.ContractID, in ledger.ContractTransitionInput) (ledger.Contract, []ledger.Violation, error)
+	CloseContract(ctx context.Context, id ledger.ContractID, in ledger.ContractTransitionInput) (ledger.Contract, []ledger.Violation, error)
+	ListContractBatches(ctx context.Context, f ledger.ContractBatchFilter) ([]ledger.ContractBatch, error)
+	GetContractBatch(ctx context.Context, id ledger.ContractBatchID) (ledger.ContractBatch, error)
+	CreatePayout(ctx context.Context, in ledger.ContractPayoutInput) (ledger.ContractBatch, []ledger.Violation, error)
+	UpdatePayout(ctx context.Context, id ledger.ContractBatchID,
+		in ledger.ContractPayoutInput) (ledger.ContractBatch, []ledger.Violation, error)
+	DeletePayout(ctx context.Context, id ledger.ContractBatchID) ([]ledger.Violation, error)
+	PostPayout(ctx context.Context, id ledger.ContractBatchID) (ledger.ContractBatch, []ledger.Violation, error)
+	UnpostPayout(ctx context.Context, id ledger.ContractBatchID) (ledger.ContractBatch, []ledger.Violation, error)
+	ListSalaryAccounts(ctx context.Context) ([]ledger.SalaryAccount, error)
+	GetSalaryAccount(ctx context.Context, id ledger.SalaryAccountID) (ledger.SalaryAccount, error)
+	CreateSalaryAccount(ctx context.Context, in ledger.SalaryAccountInput) (ledger.SalaryAccount, []ledger.Violation, error)
+	UpdateSalaryAccount(ctx context.Context, id ledger.SalaryAccountID,
+		in ledger.SalaryAccountInput) (ledger.SalaryAccount, []ledger.Violation, error)
+	DeleteSalaryAccount(ctx context.Context, id ledger.SalaryAccountID) ([]ledger.Violation, error)
 }
 
 // Shell хранит состояние оболочки и сохраняет каждое изменение через Store.
@@ -993,4 +1017,163 @@ func (s *Shell) UnpostSalesTable(ctx context.Context, id ledger.SalesID) (ledger
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.UnpostSalesTable(ctx, id)
+}
+
+// ListContractKinds возвращает виды договоров открытой БД.
+func (s *Shell) ListContractKinds(ctx context.Context) ([]ledger.ContractKind, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListContractKinds(ctx)
+}
+
+// ListContractStates возвращает состояния договора открытой БД.
+func (s *Shell) ListContractStates(ctx context.Context) ([]ledger.ContractState, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListContractStates(ctx)
+}
+
+// ListContractOperations возвращает операции договоров заданного вида (пустой вид - всех видов).
+func (s *Shell) ListContractOperations(ctx context.Context, kind ledger.ContractKindID) ([]ledger.ContractOperation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListContractOperations(ctx, kind)
+}
+
+// ListContracts возвращает договоры открытой БД по фильтру.
+func (s *Shell) ListContracts(ctx context.Context, f ledger.ContractFilter) ([]ledger.Contract, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListContracts(ctx, f)
+}
+
+// GetContract возвращает договор; неизвестный id - ошибка.
+func (s *Shell) GetContract(ctx context.Context, id ledger.ContractID) (ledger.Contract, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.GetContract(ctx, id)
+}
+
+// CreateContract добавляет договор; при нарушениях возвращает их, ничего не сохраняя.
+func (s *Shell) CreateContract(ctx context.Context, in ledger.ContractInput) (ledger.Contract, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateContract(ctx, in)
+}
+
+// UpdateContract изменяет договор; при нарушениях возвращает их, ничего не меняя.
+func (s *Shell) UpdateContract(ctx context.Context, id ledger.ContractID,
+	in ledger.ContractInput) (ledger.Contract, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateContract(ctx, id, in)
+}
+
+// DeleteContract удаляет договор без операций; иначе возвращает нарушения.
+func (s *Shell) DeleteContract(ctx context.Context, id ledger.ContractID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteContract(ctx, id)
+}
+
+// OpenContract открывает договор: переводит из черновика в открытый и записывает операцию в историю.
+func (s *Shell) OpenContract(ctx context.Context, id ledger.ContractID,
+	in ledger.ContractTransitionInput) (ledger.Contract, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.OpenContract(ctx, id, in)
+}
+
+// CloseContract закрывает договор: переводит из открытого в закрытый и записывает операцию в историю.
+func (s *Shell) CloseContract(ctx context.Context, id ledger.ContractID,
+	in ledger.ContractTransitionInput) (ledger.Contract, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CloseContract(ctx, id, in)
+}
+
+// ListContractBatches возвращает операции договоров по фильтру.
+func (s *Shell) ListContractBatches(ctx context.Context, f ledger.ContractBatchFilter) ([]ledger.ContractBatch, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListContractBatches(ctx, f)
+}
+
+// GetContractBatch возвращает операцию договора со строками; неизвестный id - ошибка.
+func (s *Shell) GetContractBatch(ctx context.Context, id ledger.ContractBatchID) (ledger.ContractBatch, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.GetContractBatch(ctx, id)
+}
+
+// CreatePayout добавляет выплату по договору; при нарушениях возвращает их, ничего не сохраняя.
+func (s *Shell) CreatePayout(ctx context.Context, in ledger.ContractPayoutInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreatePayout(ctx, in)
+}
+
+// UpdatePayout изменяет неразнесенную выплату; при нарушениях возвращает их, ничего не меняя.
+func (s *Shell) UpdatePayout(ctx context.Context, id ledger.ContractBatchID,
+	in ledger.ContractPayoutInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdatePayout(ctx, id, in)
+}
+
+// DeletePayout удаляет неразнесенную выплату; разнесенная - нарушение.
+func (s *Shell) DeletePayout(ctx context.Context, id ledger.ContractBatchID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeletePayout(ctx, id)
+}
+
+// PostPayout разносит выплату: создает и проводит операцию главной книги; при нарушениях ничего не создает.
+func (s *Shell) PostPayout(ctx context.Context, id ledger.ContractBatchID) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.PostPayout(ctx, id)
+}
+
+// UnpostPayout отменяет разноску выплаты: снимает проведение и удаляет операцию главной книги.
+func (s *Shell) UnpostPayout(ctx context.Context, id ledger.ContractBatchID) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UnpostPayout(ctx, id)
+}
+
+// ListSalaryAccounts возвращает справочник начислений и удержаний открытой БД.
+func (s *Shell) ListSalaryAccounts(ctx context.Context) ([]ledger.SalaryAccount, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListSalaryAccounts(ctx)
+}
+
+// GetSalaryAccount возвращает вид начисления или удержания; неизвестный id - ошибка.
+func (s *Shell) GetSalaryAccount(ctx context.Context, id ledger.SalaryAccountID) (ledger.SalaryAccount, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.GetSalaryAccount(ctx, id)
+}
+
+// CreateSalaryAccount добавляет вид начисления или удержания; при нарушениях возвращает их, ничего не сохраняя.
+func (s *Shell) CreateSalaryAccount(ctx context.Context, in ledger.SalaryAccountInput) (ledger.SalaryAccount, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateSalaryAccount(ctx, in)
+}
+
+// UpdateSalaryAccount изменяет вид начисления или удержания; при нарушениях возвращает их, ничего не меняя.
+func (s *Shell) UpdateSalaryAccount(ctx context.Context, id ledger.SalaryAccountID,
+	in ledger.SalaryAccountInput) (ledger.SalaryAccount, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateSalaryAccount(ctx, id, in)
+}
+
+// DeleteSalaryAccount удаляет вид, не используемый в выплатах; иначе возвращает нарушения.
+func (s *Shell) DeleteSalaryAccount(ctx context.Context, id ledger.SalaryAccountID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteSalaryAccount(ctx, id)
 }

@@ -120,6 +120,8 @@ func buildChart(withChildren bool, foreign [2]CurrencyID) []ChartAccount {
 					requiring(sub("utilities", "utilities"), RequirementNo)), RequirementYes),
 					CounterpartyFullCode(TestCounterpartyPartners, TestCounterpartyLandlord)),
 				sub("transport", "transport"),
+				// Налоги и взносы с зарплаты (удержания по договорам вида «Работа»).
+				sub("taxes", "taxes"),
 				sub("travel", "travel", subIn("abroad", "travel_abroad", foreign[0])),
 			},
 		}
