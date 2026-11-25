@@ -36,7 +36,8 @@ const components = Object.fromEntries(refKinds.map((kind) => [kind, defineAsyncC
 const asTabMap = ref<Partial<Record<RefKind, boolean>>>({})
 let loading: Promise<void> | undefined
 
-function ensureLoaded(): Promise<void> {
+// Загружает предпочтения один раз; нужна и флажку: вкладка справочника может быть восстановлена при старте раньше любого открытия через меню
+export function ensureLoaded(): Promise<void> {
   loading ??= Promise.resolve(getOpenAsTab()).then((saved) => {
     // Пока шла загрузка, пользователь мог уже переключить справочник - его выбор важнее
     asTabMap.value = {...Object.fromEntries(refKinds.filter((k) => saved?.[k]).map((k) => [k, true])), ...asTabMap.value}

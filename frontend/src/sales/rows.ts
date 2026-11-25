@@ -13,6 +13,7 @@ export interface SalesRow {
   // сумма документа в валюте счета шапки
   amount: string
   posted: boolean
+  note: string
 }
 
 // Строка дерева: продажа (разворачивается в свои строки) или строка продажи
@@ -57,6 +58,7 @@ export function salesRows(tables: readonly SalesTable[], fmt: SalesRowFormat): S
     account: t.account && hasRef(t.account) ? lineAccountText(t.account.full_code, t.account.name, fmt.codeSeparator) : '',
     amount: formatMoney(t.amount_sum, t.currency, fmt.decimalSeparator),
     posted: t.posted,
+    note: t.note,
   }))
 }
 

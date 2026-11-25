@@ -53,6 +53,7 @@ const columns = [
   {key: 'account', defaultWidth: 240, minWidth: 40},
   {key: 'amount', defaultWidth: 160, minWidth: 40},
   {key: 'status', defaultWidth: 130, minWidth: 40},
+  {key: 'note', defaultWidth: 240, minWidth: 40},
 ]
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('invent', columns)
 
@@ -220,6 +221,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <th class="resizable">{{ t('invent.column.account') }}<span class="col-resizer" v-bind="resizerProps('account')"/></th>
           <th class="resizable num">{{ t('invent.column.amount') }}<span class="col-resizer" v-bind="resizerProps('amount')"/></th>
           <th class="resizable">{{ t('invent.column.status') }}<span class="col-resizer" v-bind="resizerProps('status')"/></th>
+          <th class="resizable">{{ t('doc.note') }}<span class="col-resizer" v-bind="resizerProps('note')"/></th>
         </tr>
         </thead>
         <tbody>
@@ -241,6 +243,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             <td>{{ row.account }}</td>
             <td class="num">{{ row.amount }}</td>
             <td>{{ row.posted ? t('invent.status.posted') : t('invent.status.not_posted') }}</td>
+            <td>{{ row.note }}</td>
           </tr>
           <tr v-else class="line" @click="list.select(row.id)" @dblclick="list.select(row.id); openEdit()">
             <td/>
@@ -250,6 +253,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             <td/>
             <td>{{ row.account }}</td>
             <td class="num">{{ row.amount }}</td>
+            <td/>
             <td/>
           </tr>
         </template>

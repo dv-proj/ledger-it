@@ -937,6 +937,7 @@
   "invent.command.new_writeoff": "Списание номенклатуры",
   "invent.button.new_menu": "Выбрать тип создаваемого документа",
   "doc.number": "Номер",
+  "doc.note": "Примечание",
   "doc.filter.operation": "Тип документа",
   "doc.filter.operation_any": "Любой",
   "doc.entries": "Проводки ГК",
@@ -1103,10 +1104,6 @@
   "item_groups.details.title": "Настройки группы",
   "item_groups.details.empty": "Выберите группу, чтобы увидеть ее настройки.",
   "item_groups.details.col.setting": "Параметр",
-  "item_groups.details.col.own": "Собственное",
   "item_groups.details.col.effective": "Действующее",
-  "item_groups.details.inherited": "унаследовано",
-  "item_groups.details.not_set": "не задан",
-  "item_groups.details.yes": "да",
-  "item_groups.details.no": "нет"
+  "item_groups.details.not_set": "не задан"
 }

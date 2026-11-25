@@ -223,6 +223,7 @@ function onItemsKeydown(e: KeyboardEvent): void {
             </tbody>
           </table>
         </div>
+        <GroupDetails :group="group"/>
       </section>
 
       <div class="splitter" data-test="splitter" role="separator" aria-orientation="vertical" tabindex="0" :aria-label="t('items.splitter')"
@@ -269,7 +270,6 @@ function onItemsKeydown(e: KeyboardEvent): void {
             </tbody>
           </table>
         </div>
-        <GroupDetails :group="group" :groups="groups.items.value"/>
       </section>
     </div>
     <template #footer>

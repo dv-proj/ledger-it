@@ -937,6 +937,7 @@
   "invent.command.new_writeoff": "Item writeoff",
   "invent.button.new_menu": "Choose the document type to create",
   "doc.number": "Number",
+  "doc.note": "Note",
   "doc.filter.operation": "Document type",
   "doc.filter.operation_any": "Any",
   "doc.entries": "GL entries",
@@ -1103,10 +1104,6 @@
   "item_groups.details.title": "Group settings",
   "item_groups.details.empty": "Select a group to see its settings.",
   "item_groups.details.col.setting": "Setting",
-  "item_groups.details.col.own": "Own",
   "item_groups.details.col.effective": "Effective",
-  "item_groups.details.inherited": "inherited",
-  "item_groups.details.not_set": "not set",
-  "item_groups.details.yes": "yes",
-  "item_groups.details.no": "no"
+  "item_groups.details.not_set": "not set"
 }

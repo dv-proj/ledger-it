@@ -73,15 +73,15 @@ describe('InventTab', () => {
 
   it('renders the columns in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Operation', 'Counterparty', 'Location', 'Paired entries account', 'Amount', 'GL entry'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Operation', 'Counterparty', 'Location', 'Paired entries account', 'Amount', 'GL entry', 'Note'])
     const rows = rowsOf(w)
     expect(rows).toHaveLength(2)
-    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['Receipt', 'A Alpha', 'W1', '20 Bank', '10,50 $', 'Not posted'])
+    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['Receipt', 'A Alpha', 'W1', '20 Bank', '10,50 $', 'Not posted', 'note1'])
     expect(rows[1]!.findAll('td')[7]!.text()).toBe('Posted')
     // строки журнала разворачиваются под шапкой: номенклатура, количество, счет, сумма
     const lineRows = w.findAll('tbody tr.line')
     expect(lineRows).toHaveLength(2)
-    expect(lineRows[0]!.findAll('td').map((c) => c.text())).toEqual(['', 'Milk', '2,500 l', '', '', '10:01 Cash', '10,50 $', ''])
+    expect(lineRows[0]!.findAll('td').map((c) => c.text())).toEqual(['', 'Milk', '2,500 l', '', '', '10:01 Cash', '10,50 $', '', ''])
     const req = vi.mocked(inventService.listInventJournals).mock.calls[0]![0]
     expect(req.date_from).toMatch(/^\d{14}$/)
     expect(req.posted).toBe(PostedFilter.POSTED_FILTER_UNSPECIFIED)
@@ -233,7 +233,7 @@ describe('InventTab', () => {
     vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [c, plain]})
     const w = await mountTab()
     expect(rowsOf(w)[0]!.findAll('td').map((x) => x.text()).slice(2, 7)).toEqual(['Correction', '', 'W1', '20 Bank / 10:01 Cash', '-10,50 $'])
-    expect(w.findAll('tbody tr.line')[0]!.findAll('td').map((x) => x.text())).toEqual(['', 'Milk', '-2,500 l', '', '', '10:01 Cash', '-10,50 $', ''])
+    expect(w.findAll('tbody tr.line')[0]!.findAll('td').map((x) => x.text())).toEqual(['', 'Milk', '-2,500 l', '', '', '10:01 Cash', '-10,50 $', '', ''])
     await rowsOf(w)[0]!.trigger('dblclick')
     await flushPromises()
     expect(w.find('.dialog-title-text').text()).toBe('Stock correction journal')

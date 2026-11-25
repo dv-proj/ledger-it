@@ -13,6 +13,7 @@ export interface PurchRow {
   // сумма документа в валюте счета шапки
   amount: string
   posted: boolean
+  note: string
 }
 
 // Строка дерева: закупка (разворачивается в свои строки) или строка закупки
@@ -57,6 +58,7 @@ export function purchRows(tables: readonly PurchTable[], fmt: PurchRowFormat): P
     account: t.account && hasRef(t.account) ? lineAccountText(t.account.full_code, t.account.name, fmt.codeSeparator) : '',
     amount: formatMoney(t.amount_sum, t.currency, fmt.decimalSeparator),
     posted: t.posted,
+    note: t.note,
   }))
 }
 

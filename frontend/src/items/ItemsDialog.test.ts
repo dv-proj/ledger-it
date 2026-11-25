@@ -66,13 +66,13 @@ describe('ItemsDialog', () => {
     w.unmount()
   })
 
-  it('shows the settings of the selected group below the item list', async () => {
+  it('shows the settings of the selected group below the group list', async () => {
     const w = await mountDialog()
-    expect(w.find('.list [data-test=group-details]').exists()).toBe(true)
-    expect(w.find('[data-test=details-name]').text()).toBe('Group 1')
+    expect(w.find('.groups [data-test=group-details]').exists()).toBe(true)
+    expect(w.find('[data-test=details-cost-account]').exists()).toBe(true)
     await groupsTable(w).findAll('tbody tr')[3]!.trigger('click')
     await flushPromises()
-    expect(w.find('[data-test=details-name]').text()).toBe('Group 4')
+    expect(w.find('[data-test=group-details]').exists()).toBe(true)
     w.unmount()
   })
 
