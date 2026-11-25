@@ -824,9 +824,12 @@ type SalesItemDefault struct {
 	StockAccount  *AccountRef `protobuf:"bytes,2,opt,name=stock_account,json=stockAccount,proto3" json:"stock_account,omitempty"`
 	StockCurrency *Currency   `protobuf:"bytes,3,opt,name=stock_currency,json=stockCurrency,proto3" json:"stock_currency,omitempty"`
 	// Подсказка себестоимости в валюте счета остатка; 0, если остатка нет.
-	Cost          int64 `protobuf:"varint,4,opt,name=cost,proto3" json:"cost,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Cost int64 `protobuf:"varint,4,opt,name=cost,proto3" json:"cost,omitempty"`
+	// Действующий счет дохода группы номенклатуры (начальное значение счета дохода строки); пусто, если не задан.
+	IncomeAccount  *AccountRef `protobuf:"bytes,5,opt,name=income_account,json=incomeAccount,proto3" json:"income_account,omitempty"`
+	IncomeCurrency *Currency   `protobuf:"bytes,6,opt,name=income_currency,json=incomeCurrency,proto3" json:"income_currency,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SalesItemDefault) Reset() {
@@ -885,6 +888,20 @@ func (x *SalesItemDefault) GetCost() int64 {
 		return x.Cost
 	}
 	return 0
+}
+
+func (x *SalesItemDefault) GetIncomeAccount() *AccountRef {
+	if x != nil {
+		return x.IncomeAccount
+	}
+	return nil
+}
+
+func (x *SalesItemDefault) GetIncomeCurrency() *Currency {
+	if x != nil {
+		return x.IncomeCurrency
+	}
+	return nil
 }
 
 type ResolveSalesDefaultsResponse struct {
@@ -1133,12 +1150,14 @@ const file_sales_proto_rawDesc = "" +
 	"\x0fcounterparty_id\x18\x01 \x01(\x03R\x0ecounterpartyId\x12\x1f\n" +
 	"\vlocation_id\x18\x02 \x01(\x03R\n" +
 	"locationId\x12/\n" +
-	"\x05items\x18\x03 \x03(\v2\x19.ledger.SalesDefaultsItemR\x05items\"\xb1\x01\n" +
+	"\x05items\x18\x03 \x03(\v2\x19.ledger.SalesDefaultsItemR\x05items\"\xa7\x02\n" +
 	"\x10SalesItemDefault\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\x03R\x06itemId\x127\n" +
 	"\rstock_account\x18\x02 \x01(\v2\x12.ledger.AccountRefR\fstockAccount\x127\n" +
 	"\x0estock_currency\x18\x03 \x01(\v2\x10.ledger.CurrencyR\rstockCurrency\x12\x12\n" +
-	"\x04cost\x18\x04 \x01(\x03R\x04cost\"\xaa\x01\n" +
+	"\x04cost\x18\x04 \x01(\x03R\x04cost\x129\n" +
+	"\x0eincome_account\x18\x05 \x01(\v2\x12.ledger.AccountRefR\rincomeAccount\x129\n" +
+	"\x0fincome_currency\x18\x06 \x01(\v2\x10.ledger.CurrencyR\x0eincomeCurrency\"\xaa\x01\n" +
 	"\x1cResolveSalesDefaultsResponse\x12,\n" +
 	"\aaccount\x18\x01 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12,\n" +
 	"\bcurrency\x18\x02 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12.\n" +
@@ -1218,31 +1237,33 @@ var file_sales_proto_depIdxs = []int32{
 	8,  // 16: ledger.ResolveSalesDefaultsRequest.items:type_name -> ledger.SalesDefaultsItem
 	16, // 17: ledger.SalesItemDefault.stock_account:type_name -> ledger.AccountRef
 	17, // 18: ledger.SalesItemDefault.stock_currency:type_name -> ledger.Currency
-	16, // 19: ledger.ResolveSalesDefaultsResponse.account:type_name -> ledger.AccountRef
-	17, // 20: ledger.ResolveSalesDefaultsResponse.currency:type_name -> ledger.Currency
-	10, // 21: ledger.ResolveSalesDefaultsResponse.items:type_name -> ledger.SalesItemDefault
-	2,  // 22: ledger.SalesTableResult.sales_table:type_name -> ledger.SalesTable
-	20, // 23: ledger.SalesTableResult.violations:type_name -> ledger.Violation
-	20, // 24: ledger.DeleteSalesTableResponse.violations:type_name -> ledger.Violation
-	0,  // 25: ledger.SalesService.ListSalesTables:input_type -> ledger.ListSalesTablesRequest
-	9,  // 26: ledger.SalesService.ResolveSalesDefaults:input_type -> ledger.ResolveSalesDefaultsRequest
-	5,  // 27: ledger.SalesService.CreateSalesTable:input_type -> ledger.SalesTableInput
-	6,  // 28: ledger.SalesService.UpdateSalesTable:input_type -> ledger.UpdateSalesTableRequest
-	7,  // 29: ledger.SalesService.DeleteSalesTable:input_type -> ledger.SalesTableIdRequest
-	7,  // 30: ledger.SalesService.PostSalesTable:input_type -> ledger.SalesTableIdRequest
-	7,  // 31: ledger.SalesService.UnpostSalesTable:input_type -> ledger.SalesTableIdRequest
-	3,  // 32: ledger.SalesService.ListSalesTables:output_type -> ledger.ListSalesTablesResponse
-	11, // 33: ledger.SalesService.ResolveSalesDefaults:output_type -> ledger.ResolveSalesDefaultsResponse
-	12, // 34: ledger.SalesService.CreateSalesTable:output_type -> ledger.SalesTableResult
-	12, // 35: ledger.SalesService.UpdateSalesTable:output_type -> ledger.SalesTableResult
-	13, // 36: ledger.SalesService.DeleteSalesTable:output_type -> ledger.DeleteSalesTableResponse
-	12, // 37: ledger.SalesService.PostSalesTable:output_type -> ledger.SalesTableResult
-	12, // 38: ledger.SalesService.UnpostSalesTable:output_type -> ledger.SalesTableResult
-	32, // [32:39] is the sub-list for method output_type
-	25, // [25:32] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	16, // 19: ledger.SalesItemDefault.income_account:type_name -> ledger.AccountRef
+	17, // 20: ledger.SalesItemDefault.income_currency:type_name -> ledger.Currency
+	16, // 21: ledger.ResolveSalesDefaultsResponse.account:type_name -> ledger.AccountRef
+	17, // 22: ledger.ResolveSalesDefaultsResponse.currency:type_name -> ledger.Currency
+	10, // 23: ledger.ResolveSalesDefaultsResponse.items:type_name -> ledger.SalesItemDefault
+	2,  // 24: ledger.SalesTableResult.sales_table:type_name -> ledger.SalesTable
+	20, // 25: ledger.SalesTableResult.violations:type_name -> ledger.Violation
+	20, // 26: ledger.DeleteSalesTableResponse.violations:type_name -> ledger.Violation
+	0,  // 27: ledger.SalesService.ListSalesTables:input_type -> ledger.ListSalesTablesRequest
+	9,  // 28: ledger.SalesService.ResolveSalesDefaults:input_type -> ledger.ResolveSalesDefaultsRequest
+	5,  // 29: ledger.SalesService.CreateSalesTable:input_type -> ledger.SalesTableInput
+	6,  // 30: ledger.SalesService.UpdateSalesTable:input_type -> ledger.UpdateSalesTableRequest
+	7,  // 31: ledger.SalesService.DeleteSalesTable:input_type -> ledger.SalesTableIdRequest
+	7,  // 32: ledger.SalesService.PostSalesTable:input_type -> ledger.SalesTableIdRequest
+	7,  // 33: ledger.SalesService.UnpostSalesTable:input_type -> ledger.SalesTableIdRequest
+	3,  // 34: ledger.SalesService.ListSalesTables:output_type -> ledger.ListSalesTablesResponse
+	11, // 35: ledger.SalesService.ResolveSalesDefaults:output_type -> ledger.ResolveSalesDefaultsResponse
+	12, // 36: ledger.SalesService.CreateSalesTable:output_type -> ledger.SalesTableResult
+	12, // 37: ledger.SalesService.UpdateSalesTable:output_type -> ledger.SalesTableResult
+	13, // 38: ledger.SalesService.DeleteSalesTable:output_type -> ledger.DeleteSalesTableResponse
+	12, // 39: ledger.SalesService.PostSalesTable:output_type -> ledger.SalesTableResult
+	12, // 40: ledger.SalesService.UnpostSalesTable:output_type -> ledger.SalesTableResult
+	34, // [34:41] is the sub-list for method output_type
+	27, // [27:34] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_sales_proto_init() }

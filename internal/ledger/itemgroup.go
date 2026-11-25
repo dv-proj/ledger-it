@@ -19,6 +19,8 @@ const (
 	// счета расходов группы.
 	FieldItemGroupExpenseOnPurchase = "expense_on_purchase"
 	FieldItemGroupExpenseAccount    = "expense_account_id"
+	// FieldItemGroupIncomeAccount - поле нарушений счета дохода группы.
+	FieldItemGroupIncomeAccount = "income_account_id"
 
 	KeyItemGroupCodeInvalid   = "error.item_group_code_invalid"
 	KeyItemGroupCodeDuplicate = "error.item_group_code_duplicate"
@@ -35,6 +37,10 @@ const (
 	KeyItemGroupExpenseAccountUnknown = "error.item_group_expense_account_unknown"
 	// KeyItemGroupExpenseAccountInvalid - счет расходов группы виртуальный или торговый.
 	KeyItemGroupExpenseAccountInvalid = "error.item_group_expense_account_invalid"
+	// KeyItemGroupIncomeAccountUnknown - счета дохода группы нет в справочнике.
+	KeyItemGroupIncomeAccountUnknown = "error.item_group_income_account_unknown"
+	// KeyItemGroupIncomeAccountInvalid - счет дохода группы виртуальный или торговый.
+	KeyItemGroupIncomeAccountInvalid = "error.item_group_income_account_invalid"
 	// KeyItemGroupExpenseOnPurchaseInvalid - недопустимое значение признака "сразу в расход".
 	KeyItemGroupExpenseOnPurchaseInvalid = "error.item_group_expense_on_purchase_invalid"
 )
@@ -120,6 +126,10 @@ type ItemGroupRow struct {
 	ExpenseAccount AccountRef
 	// ExpenseAccountEffective - действующий счет расходов: собственный либо ближайшей группы-предка с заданным; нулевой ID - нет.
 	ExpenseAccountEffective AccountRef
+	// IncomeAccount - собственный счет дохода группы; нулевой ID - не задан.
+	IncomeAccount AccountRef
+	// IncomeAccountEffective - действующий счет дохода: собственный либо ближайшей группы-предка с заданным; нулевой ID - нет.
+	IncomeAccountEffective AccountRef
 }
 
 // ItemGroup - группа номенклатуры в дереве с вычисленным родителем.
@@ -155,6 +165,8 @@ type ItemGroupInput struct {
 	ExpenseOnPurchase ExpenseOnPurchase
 	// ExpenseAccount - счет расходов группы (не виртуальный и не торговый); 0 - не задан.
 	ExpenseAccount AccountID
+	// IncomeAccount - счет дохода группы (не виртуальный и не торговый); 0 - не задан.
+	IncomeAccount AccountID
 }
 
 // ItemGroupInputViolations проверяет значения группы, не требующие БД: сегмент кода, название и признак
@@ -238,4 +250,18 @@ func ItemGroupExpenseAccountInvalid(id AccountID) Violation {
 	return Violation{Field: FieldItemGroupExpenseAccount, Key: KeyItemGroupExpenseAccountInvalid,
 		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
 		Message: fmt.Sprintf("expense account %d is virtual or trading", id)}
+}
+
+// ItemGroupIncomeAccountUnknown создает нарушение "счета дохода группы нет в справочнике".
+func ItemGroupIncomeAccountUnknown(id AccountID) Violation {
+	return Violation{Field: FieldItemGroupIncomeAccount, Key: KeyItemGroupIncomeAccountUnknown,
+		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
+		Message: fmt.Sprintf("income account %d does not exist", id)}
+}
+
+// ItemGroupIncomeAccountInvalid создает нарушение "счет дохода группы виртуальный или торговый".
+func ItemGroupIncomeAccountInvalid(id AccountID) Violation {
+	return Violation{Field: FieldItemGroupIncomeAccount, Key: KeyItemGroupIncomeAccountInvalid,
+		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
+		Message: fmt.Sprintf("income account %d is virtual or trading", id)}
 }

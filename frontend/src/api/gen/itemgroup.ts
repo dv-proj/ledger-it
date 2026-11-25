@@ -89,7 +89,15 @@ export interface ItemGroup {
     | AccountRef
     | undefined;
   /** Действующий счет расходов: собственный либо ближайшей группы-предка с заданным; пусто, если нет. */
-  expense_account_effective: AccountRef | undefined;
+  expense_account_effective:
+    | AccountRef
+    | undefined;
+  /** Собственный счет дохода группы; пусто (id = 0), если не задан. */
+  income_account:
+    | AccountRef
+    | undefined;
+  /** Действующий счет дохода: собственный либо ближайшей группы-предка с заданным; пусто, если нет. */
+  income_account_effective: AccountRef | undefined;
 }
 
 export interface ListItemGroupsResponse {
@@ -109,6 +117,8 @@ export interface ItemGroupInput {
   expense_on_purchase: ExpenseOnPurchase;
   /** Счет расходов группы; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый. */
   expense_account_id: string;
+  /** Счет дохода группы; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый. */
+  income_account_id: string;
 }
 
 export interface UpdateItemGroupRequest {
@@ -121,7 +131,9 @@ export interface UpdateItemGroupRequest {
  * "parent_id", "code", "name". Ключи (параметры в скобках): error.item_group_code_invalid,
  * error.item_group_code_duplicate {full_code}, error.item_group_name_required,
  * error.item_group_parent_unknown {id}, error.item_group_parent_cycle; поле "default_account_id":
- * error.item_group_default_account_unknown {id}, error.item_group_default_account_invalid {id} (виртуальный или торговый счет).
+ * error.item_group_default_account_unknown {id}, error.item_group_default_account_invalid {id} (виртуальный или торговый счет);
+ * поля "expense_account_id" и "income_account_id": error.item_group_{expense,income}_account_unknown {id},
+ * error.item_group_{expense,income}_account_invalid {id}.
  */
 export interface ItemGroupResult {
   item_group: ItemGroup | undefined;
@@ -208,6 +220,16 @@ export const ItemGroup: MessageFns<ItemGroup> = {
         : isSet(object.expense_account_effective)
         ? AccountRef.fromJSON(object.expense_account_effective)
         : undefined,
+      income_account: isSet(object.incomeAccount)
+        ? AccountRef.fromJSON(object.incomeAccount)
+        : isSet(object.income_account)
+        ? AccountRef.fromJSON(object.income_account)
+        : undefined,
+      income_account_effective: isSet(object.incomeAccountEffective)
+        ? AccountRef.fromJSON(object.incomeAccountEffective)
+        : isSet(object.income_account_effective)
+        ? AccountRef.fromJSON(object.income_account_effective)
+        : undefined,
     };
   },
 
@@ -254,6 +276,12 @@ export const ItemGroup: MessageFns<ItemGroup> = {
     }
     if (message.expense_account_effective !== undefined) {
       obj.expenseAccountEffective = AccountRef.toJSON(message.expense_account_effective);
+    }
+    if (message.income_account !== undefined) {
+      obj.incomeAccount = AccountRef.toJSON(message.income_account);
+    }
+    if (message.income_account_effective !== undefined) {
+      obj.incomeAccountEffective = AccountRef.toJSON(message.income_account_effective);
     }
     return obj;
   },
@@ -306,6 +334,11 @@ export const ItemGroupInput: MessageFns<ItemGroupInput> = {
         : isSet(object.expense_account_id)
         ? globalThis.String(object.expense_account_id)
         : "0",
+      income_account_id: isSet(object.incomeAccountId)
+        ? globalThis.String(object.incomeAccountId)
+        : isSet(object.income_account_id)
+        ? globalThis.String(object.income_account_id)
+        : "0",
     };
   },
 
@@ -328,6 +361,9 @@ export const ItemGroupInput: MessageFns<ItemGroupInput> = {
     }
     if (message.expense_account_id !== "0") {
       obj.expenseAccountId = message.expense_account_id;
+    }
+    if (message.income_account_id !== "0") {
+      obj.incomeAccountId = message.income_account_id;
     }
     return obj;
   },

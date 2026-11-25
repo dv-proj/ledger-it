@@ -992,7 +992,8 @@ func TestPurchTexts(t *testing.T) {
 		ledger.KeyPurchAlreadyPosted, ledger.KeyPurchNotPosted, ledger.KeyPurchLinesRequired, ledger.KeyPurchQtyInvalid,
 		ledger.KeyPurchQtyRequired, ledger.KeyPurchAmountInvalid, ledger.KeyPurchLinesCurrencyMixed, ledger.KeyPurchAmountSumRequired,
 		ledger.KeyPurchAccountsSame, ledger.KeyPurchExpenseAccountRequired, ledger.KeyItemGroupExpenseAccountUnknown,
-		ledger.KeyItemGroupExpenseAccountInvalid, ledger.KeyItemGroupExpenseOnPurchaseInvalid, ledger.Purch.NameKey(), ledger.Sales.NameKey()}
+		ledger.KeyItemGroupExpenseAccountInvalid, ledger.KeyItemGroupExpenseOnPurchaseInvalid,
+		ledger.KeyItemGroupIncomeAccountUnknown, ledger.KeyItemGroupIncomeAccountInvalid, ledger.Purch.NameKey(), ledger.Sales.NameKey()}
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
 		for _, key := range keys {
 			if got := i18n.T(lang, key); got == key || got == "" {

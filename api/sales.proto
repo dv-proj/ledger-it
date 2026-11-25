@@ -160,6 +160,9 @@ message SalesItemDefault {
   Currency stock_currency = 3;
   // Подсказка себестоимости в валюте счета остатка; 0, если остатка нет.
   int64 cost = 4;
+  // Действующий счет дохода группы номенклатуры (начальное значение счета дохода строки); пусто, если не задан.
+  AccountRef income_account = 5;
+  Currency income_currency = 6;
 }
 
 message ResolveSalesDefaultsResponse {

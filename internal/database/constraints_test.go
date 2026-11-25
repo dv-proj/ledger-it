@@ -137,7 +137,7 @@ func TestSchemaTriggers(t *testing.T) {
 			"invent_trans_account_insert,invent_trans_account_update,invent_trans_posted_delete,"+
 			"invent_trans_posted_insert,invent_trans_posted_update,invent_trans_service_insert,"+
 			"invent_trans_service_update,invent_trans_sign_insert,invent_trans_sign_update,item_group_default_account_insert,item_group_default_account_update,"+
-			"item_group_expense_account_insert,item_group_expense_account_update,"+
+			"item_group_expense_account_insert,item_group_expense_account_update,item_group_income_account_insert,item_group_income_account_update,"+
 			"item_stocks_account_insert,item_stocks_account_kind_update,item_stocks_account_update,"+
 			"item_stocks_service_insert,item_stocks_service_update,item_type_expensed_update,item_type_service_invent_update,"+
 			"item_type_service_update,ledger_accounts_virtual_update,"+

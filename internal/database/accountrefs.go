@@ -29,6 +29,9 @@ var effectiveDefaultAccountID = nearestAncestorValue("item_group", "default_ledg
 // effectiveExpenseAccountID - выражение id действующего счета расходов группы номенклатуры с псевдонимом g.
 var effectiveExpenseAccountID = nearestAncestorValue("item_group", "expense_account_id", "g")
 
+// effectiveGroupIncomeAccountID - выражение id действующего счета дохода группы номенклатуры с псевдонимом g.
+var effectiveGroupIncomeAccountID = nearestAncestorValue("item_group", "income_account_id", "g")
+
 // effectiveExpenseOnPurchase - выражение действующего признака группы номенклатуры "сразу в расход" с псевдонимом g
 // (NULL, если ни у группы, ни у предков он не задан).
 var effectiveExpenseOnPurchase = nearestAncestorValue("item_group", "expense_on_purchase", "g")

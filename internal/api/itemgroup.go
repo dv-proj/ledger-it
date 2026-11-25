@@ -80,7 +80,8 @@ func (s *ItemGroupService) DeleteItemGroup(ctx context.Context,
 func itemGroupInput(req *ledgerpb.ItemGroupInput) ledger.ItemGroupInput {
 	return ledger.ItemGroupInput{Parent: ledger.ItemGroupID(req.GetParentId()), Code: ledger.ItemGroupCode(req.GetCode()),
 		Name: req.GetName(), DefaultAccount: ledger.AccountID(req.GetDefaultAccountId()),
-		ExpenseOnPurchase: expenseOnPurchaseFromProto(req.GetExpenseOnPurchase()), ExpenseAccount: ledger.AccountID(req.GetExpenseAccountId())}
+		ExpenseOnPurchase: expenseOnPurchaseFromProto(req.GetExpenseOnPurchase()), ExpenseAccount: ledger.AccountID(req.GetExpenseAccountId()),
+		IncomeAccount: ledger.AccountID(req.GetIncomeAccountId())}
 }
 
 // expenseOnPurchaseFromProto переводит признак "сразу в расход" из API в доменный; неизвестное значение - как есть
@@ -122,5 +123,6 @@ func itemGroupToProto(g ledger.ItemGroup) *ledgerpb.ItemGroup {
 		Code: string(g.Code), FullCode: g.FullCode, Name: g.Name, HasItems: g.HasItems,
 		DefaultAccount: accountRefToProto(g.DefaultAccount), DefaultAccountEffective: accountRefToProto(g.DefaultAccountEffective),
 		ExpenseOnPurchase: expenseOnPurchaseToProto(g.ExpenseOnPurchase), ExpenseOnPurchaseEffective: g.ExpenseOnPurchaseEffective,
-		ExpenseAccount: accountRefToProto(g.ExpenseAccount), ExpenseAccountEffective: accountRefToProto(g.ExpenseAccountEffective)}
+		ExpenseAccount: accountRefToProto(g.ExpenseAccount), ExpenseAccountEffective: accountRefToProto(g.ExpenseAccountEffective),
+		IncomeAccount: accountRefToProto(g.IncomeAccount), IncomeAccountEffective: accountRefToProto(g.IncomeAccountEffective)}
 }

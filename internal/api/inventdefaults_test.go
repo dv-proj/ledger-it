@@ -127,9 +127,11 @@ func TestItemGroupExpenseConversion(t *testing.T) {
 	own := ledger.AccountRef{ID: 7, FullCode: "E~1", Name: "Costs"}
 	sh.ListItemGroupsMock.Expect(minimock.AnyContext).Return([]ledger.ItemGroup{
 		{ItemGroupRow: ledger.ItemGroupRow{ID: 1, Code: "A", FullCode: "A", Name: "Alpha", ExpenseOnPurchase: ledger.ExpenseYes,
-			ExpenseOnPurchaseEffective: true, ExpenseAccount: own, ExpenseAccountEffective: own}},
+			ExpenseOnPurchaseEffective: true, ExpenseAccount: own, ExpenseAccountEffective: own,
+			IncomeAccount: own, IncomeAccountEffective: own}},
 		{ItemGroupRow: ledger.ItemGroupRow{ID: 2, Code: "B", FullCode: "B", Name: "Beta", ExpenseOnPurchase: ledger.ExpenseNo}},
-		{ItemGroupRow: ledger.ItemGroupRow{ID: 3, Code: "C", FullCode: "C", Name: "Gamma", ExpenseOnPurchaseEffective: true, ExpenseAccountEffective: own}},
+		{ItemGroupRow: ledger.ItemGroupRow{ID: 3, Code: "C", FullCode: "C", Name: "Gamma", ExpenseOnPurchaseEffective: true, ExpenseAccountEffective: own,
+			IncomeAccountEffective: own}},
 	}, nil)
 	var list struct {
 		ItemGroups []struct {
@@ -137,6 +139,8 @@ func TestItemGroupExpenseConversion(t *testing.T) {
 			ExpenseOnPurchaseEffective bool           `json:"expense_on_purchase_effective"`
 			ExpenseAccount             accountRefJSON `json:"expense_account"`
 			ExpenseAccountEffective    accountRefJSON `json:"expense_account_effective"`
+			IncomeAccount              accountRefJSON `json:"income_account"`
+			IncomeAccountEffective     accountRefJSON `json:"income_account_effective"`
 		} `json:"item_groups"`
 	}
 	decodeResult(t, env.call(ledgerpb.ItemGroupServiceListItemGroupsMethod, `{}`), &list)
@@ -145,16 +149,18 @@ func TestItemGroupExpenseConversion(t *testing.T) {
 		got[0].ExpenseAccount != (accountRefJSON{7, "E~1", "Costs"}) || got[0].ExpenseAccountEffective != got[0].ExpenseAccount ||
 		got[1].ExpenseOnPurchase != "EXPENSE_ON_PURCHASE_NO" || got[1].ExpenseOnPurchaseEffective || got[1].ExpenseAccount.ID != 0 ||
 		got[2].ExpenseOnPurchase != "EXPENSE_ON_PURCHASE_UNSPECIFIED" || !got[2].ExpenseOnPurchaseEffective ||
-		got[2].ExpenseAccount.ID != 0 || got[2].ExpenseAccountEffective.ID != 7 {
+		got[2].ExpenseAccount.ID != 0 || got[2].ExpenseAccountEffective.ID != 7 ||
+		got[0].IncomeAccount != (accountRefJSON{7, "E~1", "Costs"}) || got[0].IncomeAccountEffective != got[0].IncomeAccount ||
+		got[1].IncomeAccount.ID != 0 || got[2].IncomeAccount.ID != 0 || got[2].IncomeAccountEffective.ID != 7 {
 		t.Errorf("list = %+v", got)
 	}
 
-	sh.CreateItemGroupMock.Expect(minimock.AnyContext, ledger.ItemGroupInput{Code: "X", Name: "Ex", ExpenseOnPurchase: ledger.ExpenseYes, ExpenseAccount: 7}).
+	sh.CreateItemGroupMock.Expect(minimock.AnyContext, ledger.ItemGroupInput{Code: "X", Name: "Ex", ExpenseOnPurchase: ledger.ExpenseYes, ExpenseAccount: 7, IncomeAccount: 8}).
 		Return(ledger.ItemGroup{}, nil, nil)
 	sh.UpdateItemGroupMock.Expect(minimock.AnyContext, 3, ledger.ItemGroupInput{Code: "X", Name: "Ex", ExpenseOnPurchase: ledger.ExpenseNo}).
 		Return(ledger.ItemGroup{}, nil, nil)
 	for method, body := range map[string]string{
-		ledgerpb.ItemGroupServiceCreateItemGroupMethod: `{"code":"X","name":"Ex","expense_on_purchase":"EXPENSE_ON_PURCHASE_YES","expense_account_id":7}`,
+		ledgerpb.ItemGroupServiceCreateItemGroupMethod: `{"code":"X","name":"Ex","expense_on_purchase":"EXPENSE_ON_PURCHASE_YES","expense_account_id":7,"income_account_id":8}`,
 		ledgerpb.ItemGroupServiceUpdateItemGroupMethod: `{"id":3,"item_group":{"code":"X","name":"Ex","expense_on_purchase":"EXPENSE_ON_PURCHASE_NO"}}`,
 	} {
 		if resp := env.call(method, body); resp.Error != nil {

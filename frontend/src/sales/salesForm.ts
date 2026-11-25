@@ -192,20 +192,26 @@ export function useSalesForm(sales?: SalesTable) {
     v.clearLine(line, 'cost')
   }
 
-  // Подсказки backend для строк-товаров: счет остатка (в пустое поле) и себестоимость (если не введена вручную); услуге ничего не подставляется
-  async function applyDefaults(targets: readonly SalesGridLine[]): Promise<void> {
-    const goods = targets.filter((l) => l.item !== '' && !isService(l))
-    if (viewOnly.value || goods.length === 0) return
+  // Подсказки backend: счет дохода группы номенклатуры (в пустое поле, только при выборе номенклатуры - fillIncome); у
+  // строк-товаров еще счет остатка (в пустое поле) и себестоимость (если не введена вручную); услуге остаток и себестоимость не подставляются
+  async function applyDefaults(targets: readonly SalesGridLine[], fillIncome = false): Promise<void> {
+    const withItem = targets.filter((l) => l.item !== '' && (fillIncome || !isService(l)))
+    if (viewOnly.value || withItem.length === 0) return
     const seq = ++lineDefaultsSeq
     try {
       const res = await salesService.resolveSalesDefaults({
         counterparty_id: counterparty.value || '0', location_id: location.value || '0',
-        items: goods.map((l) => ({item_id: l.item, qty: parseScaled(l.qty, qtyDenomOf(l), separator())})),
+        items: withItem.map((l) => ({item_id: l.item, qty: parseScaled(l.qty, qtyDenomOf(l), separator())})),
       })
       if (seq !== lineDefaultsSeq) return
-      for (const l of goods) {
+      for (const l of withItem) {
         const d = res.items.find((x) => x.item_id === l.item)
         if (!d || !lines.value.includes(l)) continue
+        if (fillIncome && l.account === '' && d.income_account && d.income_account.id !== '0') {
+          refs.seedAccount(d.income_account, d.income_currency)
+          setLineAccount(l, d.income_account.id)
+        }
+        if (isService(l)) continue
         if (l.stockAccount === '' && d.stock_account && d.stock_account.id !== '0') {
           refs.seedAccount(d.stock_account, d.stock_currency)
           setStockAccount(l, d.stock_account.id)
@@ -275,7 +281,8 @@ export function useSalesForm(sales?: SalesTable) {
     void applyDefaults(lines.value)
   }
 
-  // Выбор номенклатуры: пустой счет дохода берется у предыдущей строки; у товара подсказываются счет остатка и себестоимость, у услуги они очищаются
+  // Выбор номенклатуры: пустой счет дохода берется из группы номенклатуры, а без него - у предыдущей строки; у товара
+  // подсказываются счет остатка и себестоимость, у услуги они очищаются
   async function setItem(line: SalesGridLine, id: string): Promise<void> {
     line.item = id
     v.clearLine(line, 'item_id')
@@ -286,11 +293,11 @@ export function useSalesForm(sales?: SalesTable) {
       line.stockAccount = ''
     }
     if (viewOnly.value || id === '') return
+    await applyDefaults([line], true)
     if (line.account === '') {
       const prev = lines.value[lines.value.indexOf(line) - 1]
       if (prev && prev.account !== '') setLineAccount(line, prev.account)
     }
-    await applyDefaults([line])
   }
   function setQty(line: SalesGridLine, value: string): void {
     line.qty = limitQtyInput(value, qtyDigitsOf(line), separator())

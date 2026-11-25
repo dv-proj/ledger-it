@@ -1,5 +1,6 @@
 import {computed, type Ref} from 'vue'
 import {openBatchesTab} from '@/batches/openTab'
+import {openReference} from '@/catalog/references'
 import type {IconName} from '@/components/icons'
 import {useDialogs} from '@/dialogs/store'
 import {openExchangesTab} from '@/exchanges/openTab'
@@ -62,12 +63,12 @@ const commands: Record<CommandId, Command> = {
   'theme.dark': {id: 'theme.dark', labelKey: 'menu.file.settings.theme.dark', enabled: always, run: () => shell.setTheme('dark')},
   'db.wal': {id: 'db.wal', labelKey: 'menu.file.settings.wal', enabled: always, run: shell.toggleWal},
   'db.params': {id: 'db.params', labelKey: 'menu.file.settings.db_params', enabled: shell.hasDatabase, run: dialogs.openSettings},
-  'rates.open': {id: 'rates.open', labelKey: 'menu.references.rates', enabled: shell.hasDatabase, run: dialogs.openRates},
-  'currencies.open': {id: 'currencies.open', labelKey: 'menu.references.currencies', enabled: shell.hasDatabase, run: dialogs.openCurrencies},
-  'counterparties.open': {id: 'counterparties.open', labelKey: 'menu.references.counterparties', enabled: shell.hasDatabase, run: dialogs.openCounterparties},
-  'items.open': {id: 'items.open', labelKey: 'menu.references.items', enabled: shell.hasDatabase, run: dialogs.openItems},
-  'units.open': {id: 'units.open', labelKey: 'menu.references.units', enabled: shell.hasDatabase, run: dialogs.openUnits},
-  'locations.open': {id: 'locations.open', labelKey: 'menu.references.locations', enabled: shell.hasDatabase, run: dialogs.openLocations},
+  'rates.open': {id: 'rates.open', labelKey: 'menu.references.rates', enabled: shell.hasDatabase, run: () => openReference('rates')},
+  'currencies.open': {id: 'currencies.open', labelKey: 'menu.references.currencies', enabled: shell.hasDatabase, run: () => openReference('currencies')},
+  'counterparties.open': {id: 'counterparties.open', labelKey: 'menu.references.counterparties', enabled: shell.hasDatabase, run: () => openReference('counterparties')},
+  'items.open': {id: 'items.open', labelKey: 'menu.references.items', enabled: shell.hasDatabase, run: () => openReference('items')},
+  'units.open': {id: 'units.open', labelKey: 'menu.references.units', enabled: shell.hasDatabase, run: () => openReference('units')},
+  'locations.open': {id: 'locations.open', labelKey: 'menu.references.locations', enabled: shell.hasDatabase, run: () => openReference('locations')},
   'itemStocks.open': {id: 'itemStocks.open', labelKey: 'menu.reports.item_stocks', enabled: shell.hasDatabase, run: openItemStocksTab},
   'batches.open': {id: 'batches.open', labelKey: 'menu.operations.batches', enabled: shell.hasDatabase, run: openBatchesTab},
   'exchanges.open': {id: 'exchanges.open', labelKey: 'menu.operations.exchanges', enabled: shell.hasDatabase, run: openExchangesTab},

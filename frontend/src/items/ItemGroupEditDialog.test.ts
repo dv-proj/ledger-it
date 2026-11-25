@@ -46,7 +46,7 @@ describe('ItemGroupEditDialog', () => {
     expect((f.fullCode.element as HTMLInputElement).value).toBe('G1')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '0', code: 'G1', name: 'Goods', default_account_id: '0', expense_on_purchase: 0, expense_account_id: '0'})
+    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '0', code: 'G1', name: 'Goods', default_account_id: '0', expense_on_purchase: 0, expense_account_id: '0', income_account_id: '0'})
     expect(w.emitted('saved')![0]).toEqual(['9'])
     w.unmount()
   })
@@ -61,7 +61,7 @@ describe('ItemGroupEditDialog', () => {
     await f.name.setValue('n')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '2', code: 'xy', name: 'n', default_account_id: '0', expense_on_purchase: 0, expense_account_id: '0'})
+    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '2', code: 'xy', name: 'n', default_account_id: '0', expense_on_purchase: 0, expense_account_id: '0', income_account_id: '0'})
     w.unmount()
   })
 
@@ -81,7 +81,7 @@ describe('ItemGroupEditDialog', () => {
     await choose(f.parent, '4')
     await w2.find('form').trigger('submit')
     await flushPromises()
-    expect(itemGroupService.updateItemGroup).toHaveBeenCalledWith({id: '2', item_group: {parent_id: '4', code: '2', name: 'Group 2', default_account_id: '0', expense_on_purchase: 0, expense_account_id: '0'}})
+    expect(itemGroupService.updateItemGroup).toHaveBeenCalledWith({id: '2', item_group: {parent_id: '4', code: '2', name: 'Group 2', default_account_id: '0', expense_on_purchase: 0, expense_account_id: '0', income_account_id: '0'}})
     expect(w2.emitted('saved')![0]).toEqual(['2'])
     w2.unmount()
   })
@@ -183,6 +183,44 @@ describe('ItemGroupEditDialog', () => {
     await w3.find('[data-test=expense-on-purchase]').setValue('no')
     expect(w3.findAll('.hint').map((h) => h.text())).toEqual(['inherited: 4:1'])
     w3.unmount()
+  })
+
+  it('sends the income account, prefills it on edit and shows the inherited value', async () => {
+    const w = mountDialog()
+    await flushPromises()
+    expect(pickerLabel(w.find('[data-test=income-account]'))).toBe('— not set —')
+    await choose(w.find('[data-test=income-account]'), '13')
+    await fields(w).code.setValue('G')
+    await fields(w).name.setValue('n')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(vi.mocked(itemGroupService.createItemGroup).mock.calls[0]![0].income_account_id).toBe('13')
+    w.unmount()
+
+    const w2 = mountDialog({group: group('4', '0', 0, {income_account: {id: '10', full_code: '41', name: 'Acc 41'}})})
+    await flushPromises()
+    expect(pickerLabel(w2.find('[data-test=income-account]'))).toBe('41')
+    await w2.find('form').trigger('submit')
+    await flushPromises()
+    expect(vi.mocked(itemGroupService.updateItemGroup).mock.calls[0]![0].item_group).toMatchObject({income_account_id: '10'})
+    w2.unmount()
+
+    const w3 = mountDialog({group: group('5', '0', 0, {income_account_effective: {id: '10', full_code: '4~1', name: 'x'}})})
+    await flushPromises()
+    expect(w3.findAll('.hint').map((h) => h.text())).toContain('inherited: 4:1')
+    w3.unmount()
+  })
+
+  it('shows the violation of the income account at its field', async () => {
+    vi.mocked(itemGroupService.createItemGroup).mockResolvedValue({
+      item_group: undefined,
+      violations: [{field: 'income_account_id', key: 'error.item_group_income_account_invalid', params: {id: '12'}, message: 'raw'}],
+    })
+    const w = mountDialog()
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(w.findAll('.error').map((e) => e.text())).toEqual(['A virtual or trading account cannot be used as an income account.'])
+    w.unmount()
   })
 
   it('shows the violations of the expense fields at their fields', async () => {

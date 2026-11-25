@@ -19,7 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const form = useItemGroupForm(props, () => props.items)
-const {parent, code, name, defaultAccount, expenseFlag, expenseAccount, expenseFlagHint, expenseAccountHint, accountChoices, accountHint, fullCode, parentOptions, busy, errors, generalError, tr} = form
+const {parent, code, name, defaultAccount, expenseFlag, expenseAccount, incomeAccount, expenseFlagHint, expenseAccountHint, incomeAccountHint, accountChoices, accountHint, fullCode, parentOptions, busy, errors, generalError, tr} = form
 const formId = useId()
 
 // Кнопка "...": окно справочника в режиме выбора; после него список перечитывается, выбранная группа подставляется в поле
@@ -28,6 +28,7 @@ const browseParent = (): Promise<void> => browse('itemGroups', async () => void 
 
 const browseAccount = (): Promise<void> => browse('accounts', form.reloadAccounts, (id) => (defaultAccount.value = id))
 const browseExpenseAccount = (): Promise<void> => browse('accounts', form.reloadAccounts, (id) => (expenseAccount.value = id))
+const browseIncomeAccount = (): Promise<void> => browse('accounts', form.reloadAccounts, (id) => (incomeAccount.value = id))
 
 const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
 
@@ -74,6 +75,9 @@ async function onSubmit() {
       </FormField>
       <FormField v-slot="f" :label="tr('item_groups.field.expense_account')" :error="errors.expenseAccount" :hint="expenseAccountHint">
         <PickerSelect :id="f.id" v-model="expenseAccount" :options="accountChoices" :empty-label="tr('item_groups.expense_account.none')" :invalid="f.invalid" :described-by="f.describedBy" browsable data-test="expense-account" @browse="browseExpenseAccount"/>
+      </FormField>
+      <FormField v-slot="f" :label="tr('item_groups.field.income_account')" :error="errors.incomeAccount" :hint="incomeAccountHint">
+        <PickerSelect :id="f.id" v-model="incomeAccount" :options="accountChoices" :empty-label="tr('item_groups.income_account.none')" :invalid="f.invalid" :described-by="f.describedBy" browsable data-test="income-account" @browse="browseIncomeAccount"/>
       </FormField>
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
     </form>

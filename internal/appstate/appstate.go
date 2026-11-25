@@ -103,12 +103,15 @@ type State struct {
 	Columns map[string]map[string]int `json:"columns"`
 	// Tabs - вкладки, открытые в прошлый раз.
 	Tabs OpenTabs `json:"tabs"`
+	// OpenAsTab - справочники, которые открываются вкладкой, а не диалогом: ключ справочника -> true.
+	// Отсутствие ключа (и старый файл без поля) - диалог.
+	OpenAsTab map[string]bool `json:"open_as_tab"`
 }
 
 // Default возвращает состояние по умолчанию; язык определяется по окружению.
 func Default() State {
 	return State{Language: i18n.Detect(os.Getenv), Theme: ThemeSystem, Windows: map[WindowKey]Window{},
-		Dialogs: map[string]DialogBounds{}, Columns: map[string]map[string]int{}}
+		Dialogs: map[string]DialogBounds{}, Columns: map[string]map[string]int{}, OpenAsTab: map[string]bool{}}
 }
 
 // Window возвращает состояние окна или значение по умолчанию.
@@ -139,6 +142,7 @@ func (s *State) normalise() {
 		}
 	}
 	s.normaliseColumns()
+	s.normaliseOpenAsTab()
 	s.Tabs = s.Tabs.Normalise()
 	for k, w := range s.Windows {
 		if w.Width < MinWidth || w.Height < MinHeight {
@@ -161,6 +165,18 @@ func (s *State) normaliseColumns() {
 		}
 		if len(cols) == 0 {
 			delete(s.Columns, t)
+		}
+	}
+}
+
+// normaliseOpenAsTab убирает пустые ключи и значения false (это умолчание); карта не бывает nil.
+func (s *State) normaliseOpenAsTab() {
+	if s.OpenAsTab == nil {
+		s.OpenAsTab = map[string]bool{}
+	}
+	for k, v := range s.OpenAsTab {
+		if k == "" || !v {
+			delete(s.OpenAsTab, k)
 		}
 	}
 }

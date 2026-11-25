@@ -846,6 +846,45 @@ func (s *Shell) SaveOpenTabs(t appstate.OpenTabs) error {
 	return nil
 }
 
+// OpenAsTab возвращает копию карты справочников, открываемых вкладкой (ключ -> true); пустая карта, если ничего нет.
+func (s *Shell) OpenAsTab() map[string]bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]bool, len(s.state.OpenAsTab))
+	for k, v := range s.state.OpenAsTab {
+		out[k] = v
+	}
+	return out
+}
+
+// SetOpenAsTab запоминает, открывать ли справочник kind вкладкой (true) или диалогом (false, умолчание).
+// Пустой ключ - ошибка; при ошибке записи состояние в памяти откатывается.
+func (s *Shell) SetOpenAsTab(kind string, asTab bool) error {
+	if kind == "" {
+		return errors.New("reference key is empty")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state.OpenAsTab == nil {
+		s.state.OpenAsTab = map[string]bool{}
+	}
+	prev, had := s.state.OpenAsTab[kind]
+	if asTab {
+		s.state.OpenAsTab[kind] = true
+	} else {
+		delete(s.state.OpenAsTab, kind)
+	}
+	if err := s.store.Save(s.state); err != nil {
+		if had {
+			s.state.OpenAsTab[kind] = prev
+		} else {
+			delete(s.state.OpenAsTab, kind)
+		}
+		return fmt.Errorf("save open as tab: %w", err)
+	}
+	return nil
+}
+
 // persistLocked сохраняет состояние; ошибка только пишется в лог, действие пользователя
 // в текущем сеансе остается в силе.
 func (s *Shell) persistLocked() {

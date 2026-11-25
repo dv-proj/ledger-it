@@ -110,7 +110,7 @@ describe('SalesEditDialog', () => {
 
   it('prefills the settlement account from the counterparty and the line account from the item without overwriting input', async () => {
     vi.mocked(salesService.resolveSalesDefaults).mockImplementation(async (req) => req.items.length > 0
-      ? {account: undefined, currency: undefined, items: [{item_id: '5', stock_account: {id: '2', full_code: '10~01', name: 'Cash'}, stock_currency: usd, cost: '0'}]}
+      ? {account: undefined, currency: undefined, items: [{item_id: '5', stock_account: {id: '2', full_code: '10~01', name: 'Cash'}, stock_currency: usd, cost: '0', income_account: undefined, income_currency: undefined}]}
       : {account: {id: '4', full_code: '20', name: 'Bank'}, currency: usd, items: []})
     const w = await mountDialog()
     await choose(w.find('[data-test=counterparty]'), '1')
@@ -127,13 +127,32 @@ describe('SalesEditDialog', () => {
     expect(pickerLabel(w.find('[data-test=account]'))).toBe('10:02')
   })
 
+  it('fills an empty line income account from the item group, keeps an entered one', async () => {
+    vi.mocked(salesService.resolveSalesDefaults).mockImplementation(async (req) => ({
+      account: undefined, currency: undefined,
+      items: req.items.map((it) => it.item_id === '5'
+        ? {item_id: '5', stock_account: undefined, stock_currency: undefined, cost: '0', income_account: {id: '3', full_code: '10~02', name: 'Som'}, income_currency: usd}
+        : {item_id: it.item_id, stock_account: undefined, stock_currency: undefined, cost: '0', income_account: undefined, income_currency: undefined}),
+    }))
+    const w = await mountDialog()
+    await chooseFrom(cell(w, 'item'), 'catalog', '5')
+    await flushPromises()
+    expect(pickerLabel(cell(w, 'line-account'))).toBe('10:02')
+    // введенный счет не затирается
+    await choose(cell(w, 'line-account'), '2')
+    await chooseFrom(cell(w, 'item'), 'catalog', '5')
+    await flushPromises()
+    expect(pickerLabel(cell(w, 'line-account'))).toBe('10:01')
+  })
+
   it('accepts a service: cost and stock account are disabled and sent as 0', async () => {
     vi.mocked(salesService.createSalesTable).mockResolvedValue(ok())
     const w = await mountDialog()
     await choose(w.find('[data-test=account]'), '4')
     await chooseFrom(cell(w, 'item'), 'catalog', '9')
     await flushPromises()
-    expect(vi.mocked(salesService.resolveSalesDefaults)).not.toHaveBeenCalled()
+    // у услуги подсказывается только счет дохода группы: в ответе нет счета остатка и себестоимости
+    expect(vi.mocked(salesService.resolveSalesDefaults).mock.calls.at(-1)![0].items).toEqual([{item_id: '9', qty: '0'}])
     expect(cell(w, 'cost').attributes('disabled')).toBeDefined()
     expect(cell(w, 'stock-account').attributes('disabled')).toBeDefined()
     await choose(cell(w, 'line-account'), '5')
@@ -145,7 +164,7 @@ describe('SalesEditDialog', () => {
 
   it('suggests the stock account and cost of a goods line by item and quantity, keeps manual cost and copies the income account to a new line', async () => {
     vi.mocked(salesService.resolveSalesDefaults).mockResolvedValue({
-      account: undefined, currency: undefined, items: [{item_id: '5', stock_account: {id: '4', full_code: '20', name: 'Bank'}, stock_currency: usd, cost: '600'}],
+      account: undefined, currency: undefined, items: [{item_id: '5', stock_account: {id: '4', full_code: '20', name: 'Bank'}, stock_currency: usd, cost: '600', income_account: undefined, income_currency: undefined}],
     })
     vi.mocked(salesService.createSalesTable).mockResolvedValue(ok())
     const w = await mountDialog()

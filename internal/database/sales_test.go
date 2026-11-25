@@ -597,6 +597,84 @@ func TestSalesDefaults(t *testing.T) {
 	env.postS(s.ID)
 }
 
+// Счет дохода группы наследуется от ближайшего предка; он подсказывается в значениях по умолчанию продажи и
+// подставляется при сохранении в пустой счет дохода строки; введенный счет не заменяется.
+func TestItemGroupIncomeAccount(t *testing.T) {
+	env := newSalesEnv(t)
+	create := func(parent ledger.ItemGroupID, code string, acc ledger.AccountID) ledger.ItemGroup {
+		g, vs, err := env.svc.CreateItemGroup(env.ctx, ledger.ItemGroupInput{Parent: parent, Code: ledger.ItemGroupCode(code), Name: code,
+			IncomeAccount: acc})
+		if err != nil || len(vs) > 0 {
+			t.Fatalf("create %s: %v, %v", code, vs, err)
+		}
+		return g
+	}
+	root := create(0, "IR", env.inc)
+	child := create(root.ID, "IC", 0)
+	groups, err := env.svc.ListItemGroups(env.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range groups {
+		switch g.FullCode {
+		case "IR":
+			if g.IncomeAccount.ID != env.inc || g.IncomeAccountEffective.ID != env.inc {
+				t.Errorf("IR: own %d, effective %d", g.IncomeAccount.ID, g.IncomeAccountEffective.ID)
+			}
+		case "IR~IC":
+			if g.IncomeAccount.ID != 0 || g.IncomeAccountEffective.ID != env.inc {
+				t.Errorf("IR~IC: own %d, effective %d", g.IncomeAccount.ID, g.IncomeAccountEffective.ID)
+			}
+		}
+	}
+	// Значения по умолчанию: счет дохода есть у номенклатуры потомка, у номенклатуры группы без счета и у неизвестной его нет.
+	inherited := env.goods(child.ID, "Inherited").ID
+	svc := env.createItem(ledger.ItemInput{Group: child.ID, Name: "Inherited service", Type: ledger.ItemTypeService, Unit: env.unitByCode("pcs")}).ID
+	d, err := env.svc.ResolveSalesDefaults(env.ctx, 0, 0, []ledger.SalesDefaultsItem{
+		{Item: inherited, Qty: 1}, {Item: svc, Qty: 1}, {Item: env.item, Qty: 1}, {Item: 9999, Qty: 1}})
+	if err != nil || len(d.Items) != 4 {
+		t.Fatalf("defaults = %+v, err = %v", d, err)
+	}
+	for i, want := range []struct {
+		acc ledger.AccountID
+		cur string
+	}{{env.inc, "USD"}, {env.inc, "USD"}, {0, ""}, {0, ""}} {
+		if got := d.Items[i].IncomeAccount; got.ID != want.acc || got.Currency.ID != ledger.CurrencyID(want.cur) {
+			t.Errorf("item %d: income account %+v, want %d %s", i, got, want.acc, want.cur)
+		}
+	}
+	// При сохранении пустой счет дохода заменяется счетом группы, введенный - сохраняется, без обоих - остается пустым.
+	other := env.createOK(ledger.AccountInput{Code: "INC2", Name: "INC2", Currency: "USD", Kind: ledger.KindIncome}).ID
+	s := env.newS(env.sin(
+		ledger.SalesLineInput{ItemID: svc, Qty: 1, Amount: 10},
+		ledger.SalesLineInput{ItemID: svc, Qty: 1, Amount: 20, AccountID: other},
+		ledger.SalesLineInput{ItemID: env.service, Qty: 1, Amount: 30}))
+	if s.Lines[0].Account.ID != env.inc || s.Lines[1].Account.ID != other || s.Lines[2].Account.ID != 0 {
+		t.Errorf("saved income accounts: %d, %d, %d", s.Lines[0].Account.ID, s.Lines[1].Account.ID, s.Lines[2].Account.ID)
+	}
+	// Нарушения: неизвестный, виртуальный и торговый счет.
+	for name, tc := range map[string]struct {
+		acc  ledger.AccountID
+		want string
+	}{
+		"unknown": {9999, "error.item_group_income_account_unknown"},
+		"virtual": {ledger.AccountID(env.virtualAccount()), "error.item_group_income_account_invalid"},
+		"trading": {ledger.AccountID(env.tradingAccount()), "error.item_group_income_account_invalid"},
+	} {
+		_, vs, err := env.svc.CreateItemGroup(env.ctx, ledger.ItemGroupInput{Code: "BAD", Name: "BAD", IncomeAccount: tc.acc})
+		if err != nil || !reflect.DeepEqual(pairsOf(vs), [][2]string{{"income_account_id", tc.want}}) {
+			t.Errorf("%s: %v, %v", name, pairsOf(vs), err)
+		}
+	}
+	// Триггеры БД: счет дохода группы не виртуальный и не торговый, и такой счет нельзя сделать виртуальным или торговым.
+	if err = env.exec(`UPDATE item_group SET income_account_id = ? WHERE id = ?`, env.virtualAccount(), int64(root.ID)); err == nil {
+		t.Error("a virtual account was accepted as an income account of a group")
+	}
+	if err = env.exec(`UPDATE ledger_accounts SET is_virtual = 1 WHERE id = ?`, int64(env.inc)); err == nil {
+		t.Error("an income account of a group was made virtual")
+	}
+}
+
 func TestProportionalAmount(t *testing.T) {
 	for _, tc := range []struct{ total, part, whole, want int64 }{
 		{1000, 4, 10, 400}, {100, 1, 3, 33}, {100, 2, 3, 67}, {1, 1, 2, 1}, {0, 5, 10, 0}, {1 << 62, 1, 2, 1 << 61}, {1000, 10, 10, 1000},

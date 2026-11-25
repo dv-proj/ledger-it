@@ -129,16 +129,19 @@ func TestResolveSalesDefaults(t *testing.T) {
 		Return(ledger.SalesDefaults{
 			Account: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 4, FullCode: "1~20", Name: "Bank"}, Currency: usd},
 			Items: []ledger.SalesItemDefault{{Item: 6, Cost: 600,
-				StockAccount: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 9, FullCode: "1~30", Name: "Stock"}, Currency: eur}},
+				IncomeAccount: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 11, FullCode: "4~1", Name: "Sales"}, Currency: usd},
+				StockAccount:  ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 9, FullCode: "1~30", Name: "Stock"}, Currency: eur}},
 				{Item: 9}}}, nil)
 	var got struct {
 		Account  accountRefJSON `json:"account"`
 		Currency *currencyJSON  `json:"currency"`
 		Items    []struct {
-			ItemID        int64          `json:"item_id,string"`
-			StockAccount  accountRefJSON `json:"stock_account"`
-			StockCurrency *currencyJSON  `json:"stock_currency"`
-			Cost          int64          `json:"cost,string"`
+			ItemID         int64          `json:"item_id,string"`
+			StockAccount   accountRefJSON `json:"stock_account"`
+			StockCurrency  *currencyJSON  `json:"stock_currency"`
+			Cost           int64          `json:"cost,string"`
+			IncomeAccount  accountRefJSON `json:"income_account"`
+			IncomeCurrency *currencyJSON  `json:"income_currency"`
 		} `json:"items"`
 	}
 	decodeResult(t, env.call(ledgerpb.SalesServiceResolveSalesDefaultsMethod,
@@ -146,6 +149,8 @@ func TestResolveSalesDefaults(t *testing.T) {
 	if got.Account.ID != 4 || got.Currency == nil || got.Currency.ID != "USD" || len(got.Items) != 2 ||
 		got.Items[0].ItemID != 6 || got.Items[0].StockAccount.ID != 9 || got.Items[0].StockCurrency == nil ||
 		got.Items[0].StockCurrency.ID != "EUR" || got.Items[0].Cost != 600 ||
+		got.Items[0].IncomeAccount != (accountRefJSON{11, "4~1", "Sales"}) || got.Items[0].IncomeCurrency == nil || got.Items[0].IncomeCurrency.ID != "USD" ||
+		got.Items[1].IncomeAccount.ID != 0 || got.Items[1].IncomeCurrency != nil ||
 		got.Items[1].ItemID != 9 || got.Items[1].StockAccount.ID != 0 || got.Items[1].StockCurrency != nil || got.Items[1].Cost != 0 {
 		t.Errorf("defaults = %+v", got)
 	}

@@ -159,8 +159,9 @@ type purchItem struct {
 	typeID ledger.ItemTypeID
 	// expenseOn - действующий признак группы «сразу в расход».
 	expenseOn bool
-	// expenseAccount и defaultAccount - действующие счет расходов и счет учета по умолчанию группы (0 - не заданы).
-	expenseAccount, defaultAccount ledger.AccountID
+	// expenseAccount, defaultAccount и incomeAccount - действующие счет расходов, счет учета по умолчанию и счет
+	// дохода группы (0 - не заданы).
+	expenseAccount, defaultAccount, incomeAccount ledger.AccountID
 }
 
 // service сообщает, что номенклатура - услуга.
@@ -176,11 +177,11 @@ func (i purchItem) lineAccount() ledger.AccountID {
 
 // readPurchItem читает номенклатуру; found = false, если ее нет.
 func readPurchItem(ctx context.Context, q queryer, id ledger.ItemID) (it purchItem, found bool, err error) {
-	var expense, def sql.NullInt64
+	var expense, def, income sql.NullInt64
 	err = q.QueryRowContext(ctx, `SELECT i.item_type_id, ifnull(`+effectiveExpenseOnPurchase+`, 0),
-	  `+effectiveExpenseAccountID+`, `+effectiveDefaultAccountID+`
+	  `+effectiveExpenseAccountID+`, `+effectiveDefaultAccountID+`, `+effectiveGroupIncomeAccountID+`
 	  FROM item i JOIN item_group g ON g.id = i.item_group_id WHERE i.id = ?`, int64(id)).
-		Scan(&it.typeID, &it.expenseOn, &expense, &def)
+		Scan(&it.typeID, &it.expenseOn, &expense, &def, &income)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return purchItem{}, false, nil
@@ -188,6 +189,7 @@ func readPurchItem(ctx context.Context, q queryer, id ledger.ItemID) (it purchIt
 		return purchItem{}, false, fmt.Errorf("read item %d: %w", id, err)
 	}
 	it.expenseAccount, it.defaultAccount = ledger.AccountID(expense.Int64), ledger.AccountID(def.Int64)
+	it.incomeAccount = ledger.AccountID(income.Int64)
 	return it, true, nil
 }
 

@@ -60,6 +60,7 @@
   "dialog.delete": "Удалить",
   "dialog.cancel": "Отмена",
   "dialog.select": "Выбрать",
+  "catalog.open_as_tab": "Открывать как вкладку",
   "dialog.create_db.field.title": "Название",
   "dialog.create_db.field.language": "Язык базы данных",
   "dialog.create_db.currency": "Валюта",
@@ -816,6 +817,8 @@
   "error.item_group_expense_account_unknown": "Неизвестный счет расходов: {id}.",
   "error.item_group_expense_account_invalid": "Виртуальный или торговый счет нельзя использовать как счет расходов.",
   "error.item_group_expense_on_purchase_invalid": "Недопустимое значение признака «сразу в расход».",
+  "error.item_group_income_account_unknown": "Неизвестный счет дохода: {id}.",
+  "error.item_group_income_account_invalid": "Виртуальный или торговый счет нельзя использовать как счет дохода.",
   "error.sales_date_invalid": "Некорректные дата и время.",
   "error.sales_counterparty_unknown": "Неизвестный контрагент: {id}.",
   "error.sales_counterparty_required": "Выберите контрагента.",
@@ -1068,10 +1071,13 @@
   "sales.grid.delete_row": "Удалить строку",
   "item_groups.field.expense_on_purchase": "Сразу в расход",
   "item_groups.field.expense_account": "Счет расходов",
+  "item_groups.field.income_account": "Счет дохода",
   "item_groups.expense_on_purchase.inherit": "Наследовать",
   "item_groups.expense_on_purchase.yes": "Да",
   "item_groups.expense_on_purchase.no": "Нет",
   "item_groups.expense_on_purchase.effective": "действует: {value}",
   "item_groups.expense_account.none": "— не задан —",
-  "item_groups.expense_account.inherited": "унаследован: {code}"
+  "item_groups.expense_account.inherited": "унаследован: {code}",
+  "item_groups.income_account.none": "— не задан —",
+  "item_groups.income_account.inherited": "унаследован: {code}"
 }

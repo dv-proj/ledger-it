@@ -65,7 +65,8 @@ func (s *SalesService) ResolveSalesDefaults(ctx context.Context,
 		Currency: inventCurrencyToProto(d.Account), Items: make([]*ledgerpb.SalesItemDefault, len(d.Items))}
 	for i, it := range d.Items {
 		res.Items[i] = &ledgerpb.SalesItemDefault{ItemId: int64(it.Item), StockAccount: accountRefToProto(it.StockAccount.AccountRef),
-			StockCurrency: inventCurrencyToProto(it.StockAccount), Cost: int64(it.Cost)}
+			StockCurrency: inventCurrencyToProto(it.StockAccount), Cost: int64(it.Cost),
+			IncomeAccount: accountRefToProto(it.IncomeAccount.AccountRef), IncomeCurrency: inventCurrencyToProto(it.IncomeAccount)}
 	}
 	return res, nil
 }

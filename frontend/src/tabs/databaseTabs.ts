@@ -2,6 +2,7 @@ import {watch} from 'vue'
 import {openAccountsTab} from '@/accounts/openTab'
 // Импорты ради регистрации видов вкладок в реестре восстановления
 import '@/batches/openTab'
+import '@/catalog/references'
 import '@/exchanges/openTab'
 import '@/invent/openTab'
 import '@/purch/openTab'

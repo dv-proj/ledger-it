@@ -201,7 +201,8 @@ func suggestedSalesCost(ctx context.Context, q queryer, loc ledger.LocationID, i
 // ResolveSalesDefaults подбирает значения по умолчанию для ввода продажи без сохранения: счет шапки - действующий счет
 // списания покупателя cp (0 - без покупателя); для товара - счет остатка (единственный счет, на котором товар лежит
 // на складе loc, иначе действующий счет учета по умолчанию группы) и подсказка себестоимости (средняя себестоимость
-// остатка на этом счете, умноженная на количество); у услуги счета остатка и себестоимости нет. Неизвестные покупатель
+// остатка на этом счете, умноженная на количество); у услуги счета остатка и себестоимости нет. Для любой известной
+// номенклатуры подсказывается действующий счет дохода ее группы (если задан). Неизвестные покупатель
 // и номенклатура дают пустой счет. По одному элементу на каждый запрошенный элемент, в порядке запроса.
 func (s *Service) ResolveSalesDefaults(ctx context.Context, cp ledger.CounterpartyID, loc ledger.LocationID,
 	items []ledger.SalesDefaultsItem) (ledger.SalesDefaults, error) {
@@ -220,29 +221,38 @@ func (s *Service) ResolveSalesDefaults(ctx context.Context, cp ledger.Counterpar
 	}
 	res.Items = make([]ledger.SalesItemDefault, len(items))
 	for i, it := range items {
-		res.Items[i].Item = it.Item
-		info, found, ierr := readPurchItem(ctx, db, it.Item)
-		if ierr != nil {
-			return ledger.SalesDefaults{}, ierr
-		}
-		if !found || info.service() {
-			continue
-		}
-		accID, serr := salesStockAccount(ctx, db, loc, it.Item, info)
-		if serr != nil {
-			return ledger.SalesDefaults{}, serr
-		}
-		if accID == 0 {
-			continue
-		}
-		if res.Items[i].StockAccount, _, _, err = inventAccount(ctx, db, accID); err != nil {
-			return ledger.SalesDefaults{}, err
-		}
-		if res.Items[i].Cost, err = suggestedSalesCost(ctx, db, loc, it.Item, accID, it.Qty); err != nil {
+		if res.Items[i], err = resolveSalesItemDefault(ctx, db, loc, it); err != nil {
 			return ledger.SalesDefaults{}, err
 		}
 	}
 	return res, nil
+}
+
+// resolveSalesItemDefault подбирает значения строки по умолчанию для номенклатуры it (см. ResolveSalesDefaults).
+func resolveSalesItemDefault(ctx context.Context, q queryer, loc ledger.LocationID,
+	it ledger.SalesDefaultsItem) (ledger.SalesItemDefault, error) {
+	res := ledger.SalesItemDefault{Item: it.Item}
+	info, found, err := readPurchItem(ctx, q, it.Item)
+	if err != nil || !found {
+		return res, err
+	}
+	if info.incomeAccount != 0 {
+		if res.IncomeAccount, _, _, err = inventAccount(ctx, q, info.incomeAccount); err != nil {
+			return res, err
+		}
+	}
+	if info.service() {
+		return res, nil
+	}
+	accID, err := salesStockAccount(ctx, q, loc, it.Item, info)
+	if err != nil || accID == 0 {
+		return res, err
+	}
+	if res.StockAccount, _, _, err = inventAccount(ctx, q, accID); err != nil {
+		return res, err
+	}
+	res.Cost, err = suggestedSalesCost(ctx, q, loc, it.Item, accID, it.Qty)
+	return res, err
 }
 
 // CreateSalesTable добавляет неразнесенную продажу в одной транзакции. Пустые счет шапки и счета остатка товаров
@@ -388,7 +398,12 @@ func resolveSalesLine(ctx context.Context, q queryer, loc ledger.LocationID, i i
 	} else if stockID, err = fillSalesItem(ctx, q, loc, item, l, dst); err != nil {
 		return nil, err
 	}
-	income, incomeVs, err := checkedSalesAccount(ctx, q, ledger.LineAccountField(i), l.AccountID)
+	// Пустой счет дохода заменяется действующим счетом дохода группы номенклатуры (если он задан).
+	incomeID := l.AccountID
+	if incomeID == 0 && found {
+		incomeID = item.incomeAccount
+	}
+	income, incomeVs, err := checkedSalesAccount(ctx, q, ledger.LineAccountField(i), incomeID)
 	if err != nil {
 		return nil, err
 	}

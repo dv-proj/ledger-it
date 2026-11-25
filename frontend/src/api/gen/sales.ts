@@ -163,6 +163,9 @@ export interface SalesItemDefault {
     | undefined;
   /** Подсказка себестоимости в валюте счета остатка; 0, если остатка нет. */
   cost: string;
+  /** Действующий счет дохода группы номенклатуры (начальное значение счета дохода строки); пусто, если не задан. */
+  income_account: AccountRef | undefined;
+  income_currency: Currency | undefined;
 }
 
 export interface ResolveSalesDefaultsResponse {
@@ -638,6 +641,16 @@ export const SalesItemDefault: MessageFns<SalesItemDefault> = {
         ? Currency.fromJSON(object.stock_currency)
         : undefined,
       cost: isSet(object.cost) ? globalThis.String(object.cost) : "0",
+      income_account: isSet(object.incomeAccount)
+        ? AccountRef.fromJSON(object.incomeAccount)
+        : isSet(object.income_account)
+        ? AccountRef.fromJSON(object.income_account)
+        : undefined,
+      income_currency: isSet(object.incomeCurrency)
+        ? Currency.fromJSON(object.incomeCurrency)
+        : isSet(object.income_currency)
+        ? Currency.fromJSON(object.income_currency)
+        : undefined,
     };
   },
 
@@ -654,6 +667,12 @@ export const SalesItemDefault: MessageFns<SalesItemDefault> = {
     }
     if (message.cost !== "0") {
       obj.cost = message.cost;
+    }
+    if (message.income_account !== undefined) {
+      obj.incomeAccount = AccountRef.toJSON(message.income_account);
+    }
+    if (message.income_currency !== undefined) {
+      obj.incomeCurrency = Currency.toJSON(message.income_currency);
     }
     return obj;
   },

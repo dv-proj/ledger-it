@@ -60,6 +60,7 @@
   "dialog.delete": "Delete",
   "dialog.cancel": "Cancel",
   "dialog.select": "Select",
+  "catalog.open_as_tab": "Open as a tab",
   "dialog.create_db.field.title": "Title",
   "dialog.create_db.field.language": "Database language",
   "dialog.create_db.currency": "Currency",
@@ -816,6 +817,8 @@
   "error.item_group_expense_account_unknown": "Unknown expense account: {id}.",
   "error.item_group_expense_account_invalid": "A virtual or trading account cannot be used as an expense account.",
   "error.item_group_expense_on_purchase_invalid": "Invalid value of the \"expense on purchase\" flag.",
+  "error.item_group_income_account_unknown": "Unknown income account: {id}.",
+  "error.item_group_income_account_invalid": "A virtual or trading account cannot be used as an income account.",
   "error.sales_date_invalid": "Invalid date and time.",
   "error.sales_counterparty_unknown": "Unknown counterparty: {id}.",
   "error.sales_counterparty_required": "Select a counterparty.",
@@ -1068,10 +1071,13 @@
   "sales.grid.delete_row": "Delete line",
   "item_groups.field.expense_on_purchase": "Expense on purchase",
   "item_groups.field.expense_account": "Expense account",
+  "item_groups.field.income_account": "Income account",
   "item_groups.expense_on_purchase.inherit": "Inherit",
   "item_groups.expense_on_purchase.yes": "Yes",
   "item_groups.expense_on_purchase.no": "No",
   "item_groups.expense_on_purchase.effective": "effective: {value}",
   "item_groups.expense_account.none": "— not set —",
-  "item_groups.expense_account.inherited": "inherited: {code}"
+  "item_groups.expense_account.inherited": "inherited: {code}",
+  "item_groups.income_account.none": "— not set —",
+  "item_groups.income_account.inherited": "inherited: {code}"
 }

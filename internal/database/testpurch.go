@@ -107,25 +107,22 @@ func seedTestPurchSales(ctx context.Context, svc *Service, accounts map[string]t
 			return seedFailure("post test purchase "+d.noteKey, vs, cerr)
 		}
 	}
-	return seedTestSales(ctx, svc, accounts, refs, supplier, income, first, params)
+	return seedTestSales(ctx, svc, refs, supplier, income, first, params)
 }
 
 // seedTestSales создает тестовые продажи покупателю-контрагенту и разносит проведенные.
-func seedTestSales(ctx context.Context, svc *Service, accounts map[string]tdAccount, refs tdPurchRefs,
+func seedTestSales(ctx context.Context, svc *Service, refs tdPurchRefs,
 	buyer ledger.CounterpartyID, income func([]string) (tdAccount, error), first time.Time, params CreateParams) error {
 	location := refs.locations[ledger.DefaultLocationCode]
-	incomeAcc, err := testAccountID(accounts, params, tdSalary)
-	if err != nil {
-		return err
-	}
 	for _, d := range testSales() {
+		var err error
 		in := ledger.SalesInput{DateTime: FormatDateTime(tdMoment(first, d.month, d.day, d.hour, d.minute)),
 			Note: i18n.T(params.Language, d.noteKey), CounterpartyID: buyer, LocationID: location}
 		if err = d.header0(income, &in.AccountID, &in.AmountSum); err != nil {
 			return err
 		}
 		for _, l := range d.lines {
-			line := ledger.SalesLineInput{ItemID: refs.items[l.itemKey], AccountID: incomeAcc,
+			line := ledger.SalesLineInput{ItemID: refs.items[l.itemKey],
 				Qty:    ledger.Quantity(l.qty * int64(refs.itemDenom[l.itemKey])),
 				Amount: ledger.Amount(l.units * int64(params.Currency.Denom)),
 				Cost:   ledger.Amount(l.cost * int64(params.Currency.Denom))}
@@ -176,8 +173,9 @@ func (d tdDoc) header0(find func([]string) (tdAccount, error), account *ledger.A
 // tdPurchRefs - справочники тестовых закупок и продаж: номенклатура с делителем единицы и места хранения.
 type tdPurchRefs = tdInventRefs
 
-// seedTestPurchRefs задает группе материалов признак «сразу в расход» и счет расходов, создает группу услуг со счетом
-// расходов и услугу в ней; возвращает справочники (номенклатура и места хранения читаются из БД).
+// seedTestPurchRefs задает группе материалов признак «сразу в расход» и счет расходов, группе товаров - счета расходов и
+// дохода, создает группу услуг со счетами расходов и дохода и услугу в ней; возвращает справочники (номенклатура и
+// места хранения читаются из БД).
 func seedTestPurchRefs(ctx context.Context, svc *Service, accounts map[string]tdAccount, params CreateParams) (tdPurchRefs, error) {
 	refs := tdPurchRefs{items: map[string]ledger.ItemID{}, itemDenom: map[string]ledger.Denom{},
 		locations: map[string]ledger.LocationID{}}
@@ -185,15 +183,19 @@ func seedTestPurchRefs(ctx context.Context, svc *Service, accounts map[string]td
 	if err != nil {
 		return refs, err
 	}
+	income, err := testAccountID(accounts, params, tdSalary)
+	if err != nil {
+		return refs, err
+	}
 	groups, err := svc.ListItemGroups(ctx)
 	if err != nil {
 		return refs, err
 	}
-	if err = seedTestGroupExpenses(ctx, svc, groups, expense); err != nil {
+	if err = seedTestGroupExpenses(ctx, svc, groups, expense, income); err != nil {
 		return refs, err
 	}
 	services, vs, err := svc.CreateItemGroup(ctx, ledger.ItemGroupInput{Code: tdGroupServices,
-		Name: i18n.T(params.Language, "testdata.purch_group_services"), ExpenseAccount: expense})
+		Name: i18n.T(params.Language, "testdata.purch_group_services"), ExpenseAccount: expense, IncomeAccount: income})
 	if err != nil || len(vs) > 0 {
 		return refs, seedFailure("seed test services group", vs, err)
 	}
@@ -211,9 +213,14 @@ func seedTestPurchRefs(ctx context.Context, svc *Service, accounts map[string]td
 		return refs, seedFailure("seed test service item", vs, err)
 	}
 	refs.items[tdServiceKey], refs.itemDenom[tdServiceKey] = service.ID, unitByCode["pcs"].Denom
+	return refs, loadTestPurchRefs(ctx, svc, refs, params)
+}
+
+// loadTestPurchRefs читает из БД номенклатуру и места хранения тестовых закупок и продаж в refs.
+func loadTestPurchRefs(ctx context.Context, svc *Service, refs tdPurchRefs, params CreateParams) error {
 	items, err := svc.ListItems(ctx, ledger.ItemFilter{})
 	if err != nil {
-		return refs, err
+		return err
 	}
 	for _, key := range []string{tdNotebookKey, tdFlourKey, tdCementKey} {
 		name := i18n.T(params.Language, key)
@@ -223,22 +230,23 @@ func seedTestPurchRefs(ctx context.Context, svc *Service, accounts map[string]td
 			}
 		}
 		if _, ok := refs.items[key]; !ok {
-			return refs, fmt.Errorf("seed test purchases: item %q not found", key)
+			return fmt.Errorf("seed test purchases: item %q not found", key)
 		}
 	}
 	locs, err := svc.ListLocations(ctx)
 	if err != nil {
-		return refs, err
+		return err
 	}
 	for _, l := range locs {
 		refs.locations[l.Code] = l.ID
 	}
-	return refs, nil
+	return nil
 }
 
 // seedTestGroupExpenses задает группам товаров и материалов счет расходов, группе материалов - еще и признак «сразу в
-// расход» (материалы списываются при закупке; у товаров счет нужен для себестоимости продаж).
-func seedTestGroupExpenses(ctx context.Context, svc *Service, groups []ledger.ItemGroup, expense ledger.AccountID) error {
+// расход» (материалы списываются при закупке; у товаров счет нужен для себестоимости продаж), группе товаров - счет
+// дохода (подставляется в строки продаж).
+func seedTestGroupExpenses(ctx context.Context, svc *Service, groups []ledger.ItemGroup, expense, income ledger.AccountID) error {
 	for _, g := range groups {
 		in := ledger.ItemGroupInput{Parent: g.ParentID, Code: g.Code, Name: g.Name,
 			DefaultAccount: g.DefaultAccount.ID, ExpenseAccount: expense}
@@ -246,6 +254,7 @@ func seedTestGroupExpenses(ctx context.Context, svc *Service, groups []ledger.It
 		case tdGroupMaterials:
 			in.ExpenseOnPurchase = ledger.ExpenseYes
 		case tdGroupGoods:
+			in.IncomeAccount = income
 		default:
 			continue
 		}

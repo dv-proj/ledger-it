@@ -156,6 +156,9 @@ type SalesDefaultsItem struct {
 // и себестоимости нет.
 type SalesItemDefault struct {
 	Item ItemID
+	// IncomeAccount - действующий счет дохода группы номенклатуры (начальное значение счета дохода строки); нулевой
+	// ID - у группы и ее предков он не задан.
+	IncomeAccount InventAccount
 	// StockAccount - единственный счет остатка номенклатуры на складе, иначе счет учета по умолчанию группы.
 	StockAccount InventAccount
 	// Cost - подсказка себестоимости: средняя себестоимость остатка на счете StockAccount в складе, умноженная на

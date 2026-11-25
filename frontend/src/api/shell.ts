@@ -3,6 +3,7 @@ import {
   CloseDatabase,
   GetColumnWidths,
   GetDialogBounds,
+  GetOpenAsTab,
   GetOpenTabs,
   OpenDatabase,
   PickNewDatabasePath,
@@ -10,6 +11,7 @@ import {
   SaveDialogBounds,
   SaveOpenTabs,
   SetLanguage,
+  SetOpenAsTab,
   SetTheme,
   SetWAL,
   ShellState,
@@ -87,5 +89,23 @@ export async function saveOpenTabs(tabs: OpenTabsDto): Promise<void> {
     await SaveOpenTabs(appstate.OpenTabs.createFrom(tabs))
   } catch {
     // не критично: в следующий раз вкладки не восстановятся
+  }
+}
+
+// Справочники, которые открываются вкладкой (ключ -> true) - необязательная настройка: без привязки или при сбое все справочники открываются диалогом
+export async function getOpenAsTab(): Promise<Record<string, boolean>> {
+  try {
+    return (await GetOpenAsTab()) ?? {}
+  } catch {
+    return {}
+  }
+}
+
+// Ошибка сохранения не мешает работе
+export async function setOpenAsTab(kind: string, asTab: boolean): Promise<void> {
+  try {
+    await SetOpenAsTab(kind, asTab)
+  } catch {
+    // не критично: в следующий раз справочник откроется как раньше
   }
 }
