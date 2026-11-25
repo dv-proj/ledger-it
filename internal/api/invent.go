@@ -57,7 +57,8 @@ func (s *InventService) ListInventJournals(ctx context.Context,
 		ops = append(ops, ledger.InventOperationID(o))
 	}
 	list, err := s.shell.ListInventJournals(ctx, ledger.InventFilter{DateFrom: req.GetDateFrom(), DateTo: req.GetDateTo(),
-		Operation: ledger.InventOperationID(req.GetOperationId()), Operations: ops, Posted: postedFilterFromProto(req.GetPosted())})
+		Operation: ledger.InventOperationID(req.GetOperationId()), Operations: ops, Posted: postedFilterFromProto(req.GetPosted()),
+		Number: req.GetNumber()})
 	if err != nil {
 		return nil, err
 	}

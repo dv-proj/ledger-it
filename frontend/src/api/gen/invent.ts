@@ -41,6 +41,11 @@ export interface ListInventJournalsRequest {
   posted: PostedFilter;
   /** Типы операций (множественный выбор); пусто - любой. См. operation_id. */
   operation_ids: string[];
+  /**
+   * Номер документа: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
+   * отбрасываются; пусто - без ограничения.
+   */
+  number: string;
 }
 
 /**
@@ -363,6 +368,7 @@ export const ListInventJournalsRequest: MessageFns<ListInventJournalsRequest> = 
         : globalThis.Array.isArray(object?.operation_ids)
         ? object.operation_ids.map((e: any) => globalThis.String(e))
         : [],
+      number: isSet(object.number) ? globalThis.String(object.number) : "",
     };
   },
 
@@ -382,6 +388,9 @@ export const ListInventJournalsRequest: MessageFns<ListInventJournalsRequest> = 
     }
     if (message.operation_ids?.length) {
       obj.operationIds = message.operation_ids;
+    }
+    if (message.number !== "") {
+      obj.number = message.number;
     }
     return obj;
   },

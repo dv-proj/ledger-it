@@ -38,7 +38,7 @@ func (s *SalesService) ListSalesTables(ctx context.Context,
 	req *ledgerpb.ListSalesTablesRequest) (*ledgerpb.ListSalesTablesResponse, error) {
 	list, err := s.shell.ListSalesTables(ctx, ledger.SalesFilter{DateFrom: req.GetDateFrom(), DateTo: req.GetDateTo(),
 		Counterparty: ledger.CounterpartyID(req.GetCounterpartyId()), Location: ledger.LocationID(req.GetLocationId()),
-		Posted: postedFilterFromProto(req.GetPosted())})
+		Posted: postedFilterFromProto(req.GetPosted()), Number: req.GetNumber()})
 	if err != nil {
 		return nil, err
 	}

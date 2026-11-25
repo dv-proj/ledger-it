@@ -49,6 +49,9 @@ message ListPurchTablesRequest {
   int64 location_id = 4;
   // Фильтр по признаку разноски.
   PostedFilter posted = 5;
+  // Номер документа: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
+  // отбрасываются; пусто - без ограничения.
+  string number = 6;
 }
 
 // PurchLine - строка закупки. Суммы - в минимальных единицах: qty - единицы измерения номенклатуры (unit.denom),
@@ -62,8 +65,9 @@ message PurchLine {
   AccountRef account = 5;
   // Валюта счета строки; пусто, если счет не задан.
   Currency currency = 6;
-  // Действующий признак группы номенклатуры "сразу в расход" (только чтение).
-  bool expense_on_purchase = 7;
+  // Признак строки "сразу в расход": при разноске товар строки списывается на счет расходов группы
+  // (expense_account); у услуги всегда false. Хранится в строке и задается при сохранении.
+  bool expensed = 7;
   // Действующий счет расходов группы номенклатуры (только чтение); пусто, если не задан.
   AccountRef expense_account = 8;
   // Валюта счета расходов; пусто, если счет не задан.
@@ -104,6 +108,9 @@ message PurchLineInput {
   int64 qty = 2;
   int64 amount = 3;
   int64 account_id = 4;
+  // Признак "сразу в расход" (хранится как передан, по умолчанию false); начальное значение для новой строки
+  // интерфейс берет из PurchItemDefault.expense_on_purchase. У услуги игнорируется (сохраняется false).
+  bool expensed = 5;
 }
 
 // PurchTableInput - значения закупки при создании/изменении; строки заменяют прежние целиком. date_time = 0 - текущий
@@ -141,6 +148,9 @@ message PurchItemDefault {
   // Пусто, если не найден.
   AccountRef account = 2;
   Currency currency = 3;
+  // Действующий признак группы номенклатуры "сразу в расход" у товара (начальное значение
+  // PurchLineInput.expensed); у услуги и ненайденной номенклатуры false.
+  bool expense_on_purchase = 4;
 }
 
 message ResolvePurchDefaultsResponse {

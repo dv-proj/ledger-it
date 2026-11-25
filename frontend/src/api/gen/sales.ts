@@ -23,6 +23,11 @@ export interface ListSalesTablesRequest {
   location_id: string;
   /** Фильтр по признаку разноски. */
   posted: PostedFilter;
+  /**
+   * Номер документа: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
+   * отбрасываются; пусто - без ограничения.
+   */
+  number: string;
 }
 
 /**
@@ -216,6 +221,7 @@ export const ListSalesTablesRequest: MessageFns<ListSalesTablesRequest> = {
         ? globalThis.String(object.location_id)
         : "0",
       posted: isSet(object.posted) ? postedFilterFromJSON(object.posted) : 0,
+      number: isSet(object.number) ? globalThis.String(object.number) : "",
     };
   },
 
@@ -235,6 +241,9 @@ export const ListSalesTablesRequest: MessageFns<ListSalesTablesRequest> = {
     }
     if (message.posted !== 0) {
       obj.posted = postedFilterToJSON(message.posted);
+    }
+    if (message.number !== "") {
+      obj.number = message.number;
     }
     return obj;
   },

@@ -466,7 +466,7 @@ func TestPostExchange(t *testing.T) {
 		t.Errorf("batches = %d, want %d", env.batchCount(), batches+1)
 	}
 	b := env.batchOf(x.BatchID)
-	if b.DateTime != postDT || b.Notes != "to Zurich" || b.Operation.ID != ledger.CurrencyExchange || !b.Operation.IsAuto || !b.Posted {
+	if b.DateTime != postDT || b.Notes != "№"+itoa(int64(x.ID))+" to Zurich" || b.Operation.ID != ledger.CurrencyExchange || !b.Operation.IsAuto || !b.Posted {
 		t.Errorf("batch = %+v", b)
 	}
 	want := []string{cChecking + ": -11000", cTradingOf("USD") + ": 11000", cCash + ": 10000", cTradingOf("CHF") + ": -10000"}
@@ -677,7 +677,7 @@ func TestUnpostExchange(t *testing.T) {
 		t.Errorf("update after unpost: %v, %v", vs, err)
 	}
 	again := env.postEx(x.ID)
-	if again.BatchID == 0 || env.moved(b0, cCash) != 10000 || env.batchOf(again.BatchID).Notes != "again" {
+	if again.BatchID == 0 || env.moved(b0, cCash) != 10000 || env.batchOf(again.BatchID).Notes != "№"+itoa(int64(again.ID))+" again" {
 		t.Error("repeated posting failed")
 	}
 	env.unpostEx(x.ID)

@@ -89,8 +89,8 @@ func TestLedgerSchema(t *testing.T) {
 	if got := env.queryInt("SELECT count(*) FROM pragma_table_info('ledger_trans') WHERE name = 'currency_id' AND \"notnull\" = 0"); got != 1 {
 		t.Error("ledger_trans.currency_id must be a nullable column")
 	}
-	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 82 {
-		t.Errorf("triggers = %d, want 82", got)
+	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 85 {
+		t.Errorf("triggers = %d, want 85", got)
 	}
 }
 
@@ -575,6 +575,12 @@ func TestListBatchesOrderAndFilters(t *testing.T) {
 		{"expenses group", ledger.BatchFilter{Account: env.accountID(cExpenses), DateFrom: 20260620000000}, []ledger.BatchID{d, b}},
 		{"leaf account without test batches", ledger.BatchFilter{Account: env.accountID(cTransport), DateFrom: 20260601000000}, nil},
 		{"unknown account", ledger.BatchFilter{Account: 999999}, nil},
+		{"number is a substring of the id", ledger.BatchFilter{Number: " " + itoa(int64(b)) + " "}, []ledger.BatchID{b}},
+		{"number without digits matches nothing", ledger.BatchFilter{Number: "x"}, nil},
+		{"operation", ledger.BatchFilter{Operations: []ledger.OperationID{ledger.General}}, []ledger.BatchID{d, c, b, a}},
+		{"several operations", ledger.BatchFilter{Operations: []ledger.OperationID{ledger.Purch, ledger.General}, DateTo: 20260620000000},
+			[]ledger.BatchID{c, b, a}},
+		{"other operation", ledger.BatchFilter{Operations: []ledger.OperationID{ledger.Purch, ledger.Sales}}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

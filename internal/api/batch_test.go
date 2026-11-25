@@ -120,10 +120,11 @@ func TestListOperations(t *testing.T) {
 func TestListBatchesConvertsFilterAndResult(t *testing.T) {
 	env := newBatchEnv(t)
 	env.batches.ListBatchesMock.Expect(minimock.AnyContext,
-		ledger.BatchFilter{DateFrom: 20260101000000, DateTo: 20261231235959, Account: 4}).
+		ledger.BatchFilter{DateFrom: 20260101000000, DateTo: 20261231235959, Account: 4,
+			Operations: []ledger.OperationID{"general", "purch"}, Number: "12"}).
 		Return([]ledger.Batch{storedBatch()}, nil)
 	resp := env.call(ledgerpb.BatchServiceListBatchesMethod,
-		`{"date_from":20260101000000,"date_to":20261231235959,"account_id":4}`)
+		`{"date_from":20260101000000,"date_to":20261231235959,"account_id":4,"operation_ids":["general","purch"],"number":"12"}`)
 	if resp.Error != nil {
 		t.Fatalf("error = %+v", resp.Error)
 	}

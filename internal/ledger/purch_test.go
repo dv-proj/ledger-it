@@ -51,7 +51,7 @@ func TestPurchAmountSum(t *testing.T) {
 	}
 	// Счет расходов группы «в расход» участвует в определении валюты строк.
 	exp := purchGoods(1, 1, 100, purchAcc(3, "USD"))
-	exp.ExpenseOnPurchase, exp.ExpenseAccount = true, purchAcc(5, "EUR")
+	exp.Expensed, exp.ExpenseAccount = true, purchAcc(5, "EUR")
 	if got, _ := PurchAmountSum(usd, []PurchLine{exp}, 7); got != 7 {
 		t.Errorf("mixed with the expense account: %d, want the input", got)
 	}
@@ -89,7 +89,7 @@ func TestPurchPostViolations(t *testing.T) {
 		"same account":        {func(t *PurchTable) { t.Lines[0].Account = usd }, [][2]string{{"lines[0].account_id", KeyPurchAccountsSame}}},
 		"mixed": {func(t *PurchTable) { t.Lines = append(t.Lines, purchGoods(1, 1, 1, purchAcc(5, "EUR"))) },
 			[][2]string{{"lines", KeyPurchLinesCurrencyMixed}}},
-		"expense account missing": {func(t *PurchTable) { t.Lines[0].ExpenseOnPurchase = true },
+		"expense account missing": {func(t *PurchTable) { t.Lines[0].Expensed = true },
 			[][2]string{{"lines[0].item_id", KeyPurchExpenseAccountRequired}}},
 	}
 	for name, tc := range cases {
@@ -111,7 +111,7 @@ func TestPurchPostViolations(t *testing.T) {
 func TestPurchLinesAndFieldOf(t *testing.T) {
 	stock, exp, svcAcc, hdr := purchAcc(10, "USD"), purchAcc(11, "USD"), purchAcc(12, "USD"), purchAcc(13, "EUR")
 	goods := purchGoods(1, 2, 100, stock)
-	goods.ExpenseOnPurchase, goods.ExpenseAccount = true, exp
+	goods.Expensed, goods.ExpenseAccount = true, exp
 	tbl := PurchTable{Counterparty: CounterpartyRef{ID: 7}, Location: LocationRef{ID: 9}, Account: hdr, AmountSum: 90,
 		Lines: []PurchLine{goods, purchSvc(2, 3, 50, svcAcc), purchGoods(3, 1, 20, stock)}}
 	plan, vs := PurchPostViolations(tbl)

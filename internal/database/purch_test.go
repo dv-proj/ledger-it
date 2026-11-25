@@ -90,6 +90,43 @@ func (e *purchEnv) purchDump() string {
 	  FROM purch_table d ORDER BY d.id)`)
 }
 
+// Признак строки «сразу в расход»: хранится как передан, у услуги всегда сброшен; БД не допускает 1 у услуги.
+func TestPurchLineExpensedFlag(t *testing.T) {
+	env := newPurchEnv(t)
+	svc := env.svcLine(1, 10)
+	svc.Expensed = true
+	goods := env.goodsLine(1, 10)
+	goods.Expensed = true
+	p := env.newP(env.in(goods, svc, env.goodsLine(1, 10)))
+	if !p.Lines[0].Expensed || p.Lines[1].Expensed || p.Lines[2].Expensed {
+		t.Errorf("saved flags = %v, %v, %v, want true, false, false", p.Lines[0].Expensed, p.Lines[1].Expensed, p.Lines[2].Expensed)
+	}
+	if got := env.queryStr(`SELECT group_concat(expensed) FROM (SELECT expensed FROM purch_line ORDER BY id)`); got != "1,0,0" {
+		t.Errorf("stored flags = %q", got)
+	}
+	ins := `INSERT INTO purch_line (purch_table_id, item_id, qty, amount, expensed) VALUES (?, ?, 1, 1, ?)`
+	for name, tc := range map[string]struct {
+		item     ledger.ItemID
+		expensed int
+		part     string
+	}{
+		"not boolean":     {env.item, 2, "CHECK"},
+		"service expense": {env.service, 1, "service"},
+	} {
+		if err := env.exec(ins, int64(p.ID), int64(tc.item), tc.expensed); err == nil || !strings.Contains(err.Error(), tc.part) {
+			t.Errorf("%s: err = %v, want %q", name, err, tc.part)
+		}
+	}
+	if err := env.exec(`UPDATE purch_line SET item_id = ? WHERE id = ?`, int64(env.service), p.Lines[0].ID); err == nil ||
+		!strings.Contains(err.Error(), "service") {
+		t.Errorf("expensed line to a service: %v", err)
+	}
+	if err := env.exec(`UPDATE item SET item_type_id = 'service' WHERE id = ?`, int64(env.item)); err == nil ||
+		!strings.Contains(err.Error(), "service") {
+		t.Errorf("item with expensed lines to a service: %v", err)
+	}
+}
+
 // Схема закупок и продаж: STRICT, индексы внешних ключей, ограничения столбцов.
 func TestPurchSalesSchema(t *testing.T) {
 	env := newInventEnv(t)
@@ -353,7 +390,7 @@ func TestPurchCreateUpdateDeleteList(t *testing.T) {
 	}
 	if len(p.Lines) != 2 || p.Lines[0].ID >= p.Lines[1].ID || p.Lines[0].Item.ID != env.item || p.Lines[0].Item.Type.ID != ledger.ItemTypeItem ||
 		p.Lines[0].Item.Unit.Code != "pcs" || p.Lines[0].Qty != 2 || p.Lines[0].Amount != 1000 || p.Lines[0].Account.ID != env.usd2 ||
-		p.Lines[0].ExpenseOnPurchase || p.Lines[0].ExpenseAccount.ID != 0 ||
+		p.Lines[0].Expensed || p.Lines[0].ExpenseAccount.ID != 0 ||
 		p.Lines[1].Item.Type.ID != ledger.ItemTypeService || p.Lines[1].Account.ID != env.svcAcc || p.Lines[1].Qty != 3 {
 		t.Errorf("lines = %+v", p.Lines)
 	}
@@ -496,7 +533,7 @@ func TestPostPurchGoods(t *testing.T) {
 		t.Errorf("batches = %d, amount_sum = %d", env.batchCount(), p.AmountSum)
 	}
 	b := env.batchOf(p.BatchID)
-	if b.DateTime != inventDT || b.Notes != "purchase" || b.Operation.ID != ledger.Purch || !b.Operation.IsAuto || !b.Posted {
+	if b.DateTime != inventDT || b.Notes != "№"+itoa(int64(p.ID))+" purchase" || b.Operation.ID != ledger.Purch || !b.Operation.IsAuto || !b.Posted {
 		t.Errorf("batch = %+v", b)
 	}
 	if want := []string{"ASSET: -1500", "ASSET2: 1000", "ASSET2: 500"}; !reflect.DeepEqual(lineCodes(b), want) {
@@ -649,10 +686,15 @@ func TestPostPurchExpenseOnPurchase(t *testing.T) {
 	env := newPurchEnv(t)
 	item := env.expenseItem()
 	b0 := env.snapshot()
-	in := env.in(ledger.PurchLineInput{ItemID: item, Qty: 4, Amount: 800, AccountID: env.usd2}, env.goodsLine(1, 100))
+	// Начальное значение признака строки интерфейс берет из значений по умолчанию группы.
+	if d, err := env.svc.ResolvePurchDefaults(env.ctx, 0, []ledger.ItemID{item, env.item}); err != nil || !d.Items[0].ExpenseOnPurchase ||
+		d.Items[1].ExpenseOnPurchase {
+		t.Errorf("defaults = %+v, err = %v", d, err)
+	}
+	in := env.in(ledger.PurchLineInput{ItemID: item, Qty: 4, Amount: 800, AccountID: env.usd2, Expensed: true}, env.goodsLine(1, 100))
 	p := env.newP(in)
-	if !p.Lines[0].ExpenseOnPurchase || p.Lines[0].ExpenseAccount.ID != env.exp || p.Lines[1].ExpenseOnPurchase {
-		t.Errorf("effective group values: %+v", p.Lines)
+	if !p.Lines[0].Expensed || p.Lines[0].ExpenseAccount.ID != env.exp || p.Lines[1].Expensed {
+		t.Errorf("line flags: %+v", p.Lines)
 	}
 	p = env.postP(p.ID)
 	b := env.batchOf(p.BatchID)
@@ -690,7 +732,7 @@ func TestPostPurchExpenseOnPurchase(t *testing.T) {
 		t.Fatal(err)
 	}
 	bad := env.newP(ledger.PurchInput{DateTime: inventDT, CounterpartyID: env.cp, LocationID: ledger.LocationID(env.loc), AccountID: env.usd,
-		Lines: []ledger.PurchLineInput{{ItemID: item, Qty: 1, Amount: 10, AccountID: env.usd2}}})
+		Lines: []ledger.PurchLineInput{{ItemID: item, Qty: 1, Amount: 10, AccountID: env.usd2, Expensed: true}}})
 	_, vs, err := env.svc.PostPurchTable(env.ctx, bad.ID)
 	if err != nil || !reflect.DeepEqual(pairsOf(vs), [][2]string{{"lines[0].item_id", "error.purch_expense_account_required"}}) {
 		t.Errorf("no expense account: %v, %v", pairsOf(vs), err)
@@ -887,10 +929,18 @@ func TestItemGroupExpenseInheritance(t *testing.T) {
 		upd.ExpenseAccountEffective.ID != env.exp {
 		t.Errorf("update: %+v, %v, %v", upd, vs, err)
 	}
-	// Закупка товара из потомка наследует «сразу в расход» и счет расходов у предка.
+	// Значения по умолчанию товара из потомка наследуют «сразу в расход» у предка; признак строки хранится как
+	// передан, а счет расходов берется у предка.
 	item := env.goods(child.ID, "Inherited").ID
+	if d, err := env.svc.ResolvePurchDefaults(env.ctx, 0, []ledger.ItemID{item}); err != nil || !d.Items[0].ExpenseOnPurchase {
+		t.Errorf("inherited defaults = %+v, err = %v", d, err)
+	}
 	p := env.newP(env.in(ledger.PurchLineInput{ItemID: item, Qty: 1, Amount: 10, AccountID: env.usd2}))
-	if !p.Lines[0].ExpenseOnPurchase || p.Lines[0].ExpenseAccount.ID != env.exp {
+	if p.Lines[0].Expensed || p.Lines[0].ExpenseAccount.ID != env.exp {
+		t.Errorf("line without the flag: %+v", p.Lines[0])
+	}
+	p = env.newP(env.in(ledger.PurchLineInput{ItemID: item, Qty: 1, Amount: 10, AccountID: env.usd2, Expensed: true}))
+	if !p.Lines[0].Expensed || p.Lines[0].ExpenseAccount.ID != env.exp {
 		t.Errorf("inherited line values: %+v", p.Lines[0])
 	}
 	// Нарушения: неизвестный, виртуальный и торговый счет, недопустимый признак.

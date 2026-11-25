@@ -342,6 +342,8 @@ type InventFilter struct {
 	Operation  InventOperationID
 	Operations []InventOperationID
 	Posted     PostedFilter
+	// Number - подстрока номера (id) документа; пусто - без ограничения (см. DocNumberFilter).
+	Number string
 }
 
 // InventLineInput - значения строки при сохранении; AccountID = 0 - подставить счет по умолчанию от группы.

@@ -425,7 +425,7 @@ func TestPostInventJournalSameCurrency(t *testing.T) {
 		t.Errorf("batches = %d, amount_sum = %d", env.batchCount(), j.AmountSum)
 	}
 	b := env.batchOf(j.BatchID)
-	if b.DateTime != inventDT || b.Notes != "receipt" || b.Operation.ID != ledger.InventIncome || !b.Operation.IsAuto || !b.Posted {
+	if b.DateTime != inventDT || b.Notes != "№"+itoa(int64(j.ID))+" receipt" || b.Operation.ID != ledger.InventIncome || !b.Operation.IsAuto || !b.Posted {
 		t.Errorf("batch = %+v", b)
 	}
 	if want := []string{"ASSET: -1500", "ASSET2: 1000", "ASSET2: 500"}; !reflect.DeepEqual(lineCodes(b), want) {
@@ -645,7 +645,7 @@ func TestUnpostInventJournal(t *testing.T) {
 		t.Fatalf("update after unpost: %v, %v", vs, err)
 	}
 	again := env.postJ(j.ID)
-	if env.batchOf(again.BatchID).Notes != "again" || env.moved(b0, "ASSET2") != 1000 {
+	if env.batchOf(again.BatchID).Notes != "№"+itoa(int64(again.ID))+" again" || env.moved(b0, "ASSET2") != 1000 {
 		t.Error("repeated posting failed")
 	}
 	env.unpostJ(j.ID)

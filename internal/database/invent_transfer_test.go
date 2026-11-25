@@ -175,7 +175,7 @@ func TestPostTransferBetweenLocations(t *testing.T) {
 		t.Errorf("batches = %d, amount_sum = %d", env.batchCount(), j.AmountSum)
 	}
 	b := env.batchOf(j.BatchID)
-	if b.DateTime != inventDT || b.Notes != "transfer" || b.Operation.ID != ledger.InventTransfer || !b.Operation.IsAuto || !b.Posted {
+	if b.DateTime != inventDT || b.Notes != "№"+itoa(int64(j.ID))+" transfer" || b.Operation.ID != ledger.InventTransfer || !b.Operation.IsAuto || !b.Posted {
 		t.Errorf("batch = %+v", b)
 	}
 	if want := []string{"ASSET2: -600", "ASSET2: -250", "ASSET: 600", "ASSET: 250"}; !reflect.DeepEqual(lineCodes(b), want) {

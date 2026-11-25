@@ -87,8 +87,14 @@ func seedTestPurchSales(ctx context.Context, svc *Service, accounts map[string]t
 			return err
 		}
 		for _, l := range d.lines {
+			// Как интерфейс: признак «сразу в расход» новой строки берется из значений по умолчанию группы номенклатуры.
+			defaults, derr := svc.ResolvePurchDefaults(ctx, 0, []ledger.ItemID{refs.items[l.itemKey]})
+			if derr != nil {
+				return fmt.Errorf("resolve defaults of test purchase %s: %w", d.noteKey, derr)
+			}
 			in.Lines = append(in.Lines, ledger.PurchLineInput{ItemID: refs.items[l.itemKey],
-				Qty: ledger.Quantity(l.qty * int64(refs.itemDenom[l.itemKey])), Amount: ledger.Amount(l.units * int64(params.Currency.Denom))})
+				Qty: ledger.Quantity(l.qty * int64(refs.itemDenom[l.itemKey])), Amount: ledger.Amount(l.units * int64(params.Currency.Denom)),
+				Expensed: defaults.Items[0].ExpenseOnPurchase})
 		}
 		saved, vs, cerr := svc.CreatePurchTable(ctx, in)
 		if cerr != nil || len(vs) > 0 {

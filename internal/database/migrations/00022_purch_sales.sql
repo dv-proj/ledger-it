@@ -46,7 +46,9 @@ CREATE UNIQUE INDEX purch_table_ledger_batch_id_uidx ON purch_table (ledger_batc
     WHERE ledger_batch_id IS NOT NULL;
 
 -- Строка закупки: счет строки (остаток у товара, расходы у услуги) и его валюта связаны составным внешним
--- ключом; NULL - счет не выбран (черновик или наследуется от группы при сохранении).
+-- ключом; NULL - счет не выбран (черновик или наследуется от группы при сохранении). expensed - товар строки при
+-- разноске сразу списывается в расход (счет расходов - действующий счет расходов группы); у услуги не бывает 1
+-- (триггеры ниже).
 CREATE TABLE purch_line (
     id                INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     purch_table_id INTEGER NOT NULL
@@ -59,6 +61,8 @@ CREATE TABLE purch_line (
         CHECK (amount >= 0),
     ledger_account_id INTEGER NULL,
     currency_id       TEXT    NULL,
+    expensed          INTEGER NOT NULL DEFAULT 0
+        CHECK (expensed IN (0, 1)),
     CHECK ((ledger_account_id IS NULL) = (currency_id IS NULL)),
     FOREIGN KEY (ledger_account_id, currency_id) REFERENCES ledger_accounts (id, currency_id)
         ON UPDATE RESTRICT ON DELETE RESTRICT
@@ -183,6 +187,31 @@ WHEN EXISTS (SELECT 1 FROM ledger_accounts WHERE id = NEW.ledger_account_id
              AND (is_virtual = 1 OR account_kind_id = 'trading'))
 BEGIN
     SELECT RAISE(ABORT, 'cannot use a virtual or trading account in a purchase');
+END;
+-- +goose StatementEnd
+
+-- Услугу в расход при закупке не списывают: у ее строки expensed = 0 (как нет остатка у услуги).
+-- +goose StatementBegin
+CREATE TRIGGER purch_line_expensed_insert BEFORE INSERT ON purch_line
+WHEN NEW.expensed = 1 AND (SELECT item_type_id FROM item WHERE id = NEW.item_id) = 'service'
+BEGIN
+    SELECT RAISE(ABORT, 'cannot expense a service on purchase');
+END;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE TRIGGER purch_line_expensed_update BEFORE UPDATE OF expensed, item_id ON purch_line
+WHEN NEW.expensed = 1 AND (SELECT item_type_id FROM item WHERE id = NEW.item_id) = 'service'
+BEGIN
+    SELECT RAISE(ABORT, 'cannot expense a service on purchase');
+END;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE TRIGGER item_type_expensed_update BEFORE UPDATE OF item_type_id ON item
+WHEN NEW.item_type_id = 'service' AND EXISTS (SELECT 1 FROM purch_line WHERE item_id = NEW.id AND expensed = 1)
+BEGIN
+    SELECT RAISE(ABORT, 'cannot make an item expensed on purchase a service');
 END;
 -- +goose StatementEnd
 
@@ -440,6 +469,9 @@ BEGIN
 END;
 -- +goose StatementEnd
 
+DROP TRIGGER item_type_expensed_update;
+DROP TRIGGER purch_line_expensed_update;
+DROP TRIGGER purch_line_expensed_insert;
 DROP TRIGGER item_group_expense_account_update;
 DROP TRIGGER item_group_expense_account_insert;
 DROP TRIGGER sales_line_stock_account_update;

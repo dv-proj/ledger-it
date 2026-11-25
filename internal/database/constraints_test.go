@@ -139,11 +139,11 @@ func TestSchemaTriggers(t *testing.T) {
 			"invent_trans_service_update,invent_trans_sign_insert,invent_trans_sign_update,item_group_default_account_insert,item_group_default_account_update,"+
 			"item_group_expense_account_insert,item_group_expense_account_update,"+
 			"item_stocks_account_insert,item_stocks_account_kind_update,item_stocks_account_update,"+
-			"item_stocks_service_insert,item_stocks_service_update,item_type_service_invent_update,"+
+			"item_stocks_service_insert,item_stocks_service_update,item_type_expensed_update,item_type_service_invent_update,"+
 			"item_type_service_update,ledger_accounts_virtual_update,"+
 			"ledger_batch_auto_delete,ledger_batch_auto_insert,ledger_batch_auto_update,ledger_trans_auto_delete,"+
 			"ledger_trans_auto_insert,ledger_trans_auto_update,ledger_trans_virtual_insert,ledger_trans_virtual_update,"+
-			"purch_line_account_insert,purch_line_account_update,purch_line_posted_delete,purch_line_posted_insert,purch_line_posted_update,"+
+			"purch_line_account_insert,purch_line_account_update,purch_line_expensed_insert,purch_line_expensed_update,purch_line_posted_delete,purch_line_posted_insert,purch_line_posted_update,"+
 			"purch_table_account_insert,purch_table_account_update,purch_table_batch_update,purch_table_posted_delete,purch_table_posted_insert,"+
 			"purch_table_posted_update,sales_line_account_insert,sales_line_account_update,sales_line_posted_delete,sales_line_posted_insert,"+
 			"sales_line_posted_update,sales_line_stock_account_insert,sales_line_stock_account_update,sales_table_account_insert,"+

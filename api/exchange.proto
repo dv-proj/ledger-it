@@ -84,6 +84,9 @@ message ListExchangesRequest {
   int64 date_from = 1;
   // Верхняя граница date_time включительно (YYYYMMDDhhmmss).
   int64 date_to = 2;
+  // Номер документа: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
+  // отбрасываются; пусто - без ограничения.
+  string number = 3;
 }
 
 message ListExchangesResponse {

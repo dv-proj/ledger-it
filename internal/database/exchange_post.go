@@ -102,8 +102,9 @@ func (s *Service) PostExchange(ctx context.Context, id ledger.ExchangeID) (_ led
 		return ledger.Exchange{}, plan.vs, err
 	}
 	err = withAutoBypass(ctx, tx, func() error {
-		in := ledger.BatchInput{DateTime: cur.DateTime, Notes: cur.Note, OperationID: ledger.CurrencyExchange,
-			Lines: ledger.ExchangeLines(plan.input)}
+		in := ledger.BatchInput{DateTime: cur.DateTime, Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note),
+			OperationID: ledger.CurrencyExchange,
+			Lines:       ledger.ExchangeLines(plan.input)}
 		batch, werr := writeBatch(ctx, tx, in, in.StoredLines())
 		if werr != nil {
 			return werr

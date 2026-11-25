@@ -37,7 +37,7 @@ func (s *PurchService) ListPurchTables(ctx context.Context,
 	req *ledgerpb.ListPurchTablesRequest) (*ledgerpb.ListPurchTablesResponse, error) {
 	list, err := s.shell.ListPurchTables(ctx, ledger.PurchFilter{DateFrom: req.GetDateFrom(), DateTo: req.GetDateTo(),
 		Counterparty: ledger.CounterpartyID(req.GetCounterpartyId()), Location: ledger.LocationID(req.GetLocationId()),
-		Posted: postedFilterFromProto(req.GetPosted())})
+		Posted: postedFilterFromProto(req.GetPosted()), Number: req.GetNumber()})
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +63,7 @@ func (s *PurchService) ResolvePurchDefaults(ctx context.Context,
 		Currency: inventCurrencyToProto(d.Account), Items: make([]*ledgerpb.PurchItemDefault, len(d.Items))}
 	for i, it := range d.Items {
 		res.Items[i] = &ledgerpb.PurchItemDefault{ItemId: int64(it.Item), Account: accountRefToProto(it.Account.AccountRef),
-			Currency: inventCurrencyToProto(it.Account)}
+			Currency: inventCurrencyToProto(it.Account), ExpenseOnPurchase: it.ExpenseOnPurchase}
 	}
 	return res, nil
 }
@@ -122,7 +122,7 @@ func purchInput(req *ledgerpb.PurchTableInput) ledger.PurchInput {
 	lines := make([]ledger.PurchLineInput, len(req.GetLines()))
 	for i, l := range req.GetLines() {
 		lines[i] = ledger.PurchLineInput{ItemID: ledger.ItemID(l.GetItemId()), Qty: ledger.Quantity(l.GetQty()),
-			Amount: ledger.Amount(l.GetAmount()), AccountID: ledger.AccountID(l.GetAccountId())}
+			Amount: ledger.Amount(l.GetAmount()), AccountID: ledger.AccountID(l.GetAccountId()), Expensed: l.GetExpensed()}
 	}
 	return ledger.PurchInput{DateTime: req.GetDateTime(), Note: req.GetNote(), CounterpartyID: ledger.CounterpartyID(req.GetCounterpartyId()),
 		LocationID: ledger.LocationID(req.GetLocationId()), AccountID: ledger.AccountID(req.GetAccountId()),
@@ -143,7 +143,7 @@ func purchTableToProto(t ledger.PurchTable) *ledgerpb.PurchTable {
 	for i, l := range t.Lines {
 		lines[i] = &ledgerpb.PurchLine{Id: l.ID, Item: lineItemToProto(l.Item), Qty: int64(l.Qty), Amount: int64(l.Amount),
 			Account: accountRefToProto(l.Account.AccountRef), Currency: inventCurrencyToProto(l.Account),
-			ExpenseOnPurchase: l.ExpenseOnPurchase, ExpenseAccount: accountRefToProto(l.ExpenseAccount.AccountRef),
+			Expensed: l.Expensed, ExpenseAccount: accountRefToProto(l.ExpenseAccount.AccountRef),
 			ExpenseCurrency: inventCurrencyToProto(l.ExpenseAccount)}
 	}
 	res := &ledgerpb.PurchTable{Id: int64(t.ID), DateTime: t.DateTime, Note: t.Note, Location: locationRefToProto(t.Location),

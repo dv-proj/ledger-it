@@ -56,8 +56,9 @@ type PurchLine struct {
 	Qty     Quantity
 	Amount  Amount
 	Account InventAccount
-	// ExpenseOnPurchase - действующий признак группы номенклатуры "сразу в расход" (читается из БД, не вводится).
-	ExpenseOnPurchase bool
+	// Expensed - признак строки "сразу в расход": при разноске товар строки сразу списывается на счет расходов
+	// группы (хранится в строке; у услуги всегда false).
+	Expensed bool
 	// ExpenseAccount - действующий счет расходов группы номенклатуры (читается из БД, не вводится); нулевой ID - не
 	// задан.
 	ExpenseAccount InventAccount
@@ -67,7 +68,7 @@ type PurchLine struct {
 func (l PurchLine) IsService() bool { return l.Item.Type.ID == ItemTypeService }
 
 // writesOff сообщает, что поступивший товар строки сразу списывается в расход.
-func (l PurchLine) writesOff() bool { return !l.IsService() && l.ExpenseOnPurchase }
+func (l PurchLine) writesOff() bool { return !l.IsService() && l.Expensed }
 
 // PurchTable - закупка (документ) со строками по порядку ввода (id). Счет шапки Account - кредит (чем платим,
 // кому должны); Location - склад поступления.
@@ -104,6 +105,8 @@ type PurchFilter struct {
 	// Location - склад.
 	Location LocationID
 	Posted   PostedFilter
+	// Number - подстрока номера (id) документа; пусто - без ограничения (см. DocNumberFilter).
+	Number string
 }
 
 // PurchLineInput - значения строки при сохранении; AccountID = 0 - подставить счет по умолчанию от группы.
@@ -112,6 +115,9 @@ type PurchLineInput struct {
 	Qty       Quantity
 	Amount    Amount
 	AccountID AccountID
+	// Expensed - товар строки сразу списывается в расход при разноске; у услуги значение игнорируется (false).
+	// Интерфейс подставляет начальное значение из PurchItemDefault.ExpenseOnPurchase.
+	Expensed bool
 }
 
 // PurchInput - значения закупки при создании и изменении; строки заменяют прежние целиком. Нулевой DateTime
@@ -132,6 +138,9 @@ type PurchInput struct {
 type PurchItemDefault struct {
 	Item    ItemID
 	Account InventAccount
+	// ExpenseOnPurchase - действующий признак группы номенклатуры "сразу в расход": начальное значение
+	// PurchLineInput.Expensed; у услуги и неизвестной номенклатуры - false.
+	ExpenseOnPurchase bool
 }
 
 // PurchDefaults - значения по умолчанию для ввода закупки.

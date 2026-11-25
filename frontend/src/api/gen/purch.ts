@@ -23,6 +23,11 @@ export interface ListPurchTablesRequest {
   location_id: string;
   /** Фильтр по признаку разноски. */
   posted: PostedFilter;
+  /**
+   * Номер документа: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
+   * отбрасываются; пусто - без ограничения.
+   */
+  number: string;
 }
 
 /**
@@ -42,8 +47,11 @@ export interface PurchLine {
   currency:
     | Currency
     | undefined;
-  /** Действующий признак группы номенклатуры "сразу в расход" (только чтение). */
-  expense_on_purchase: boolean;
+  /**
+   * Признак строки "сразу в расход": при разноске товар строки списывается на счет расходов группы
+   * (expense_account); у услуги всегда false. Хранится в строке и задается при сохранении.
+   */
+  expensed: boolean;
   /** Действующий счет расходов группы номенклатуры (только чтение); пусто, если не задан. */
   expense_account:
     | AccountRef
@@ -96,6 +104,11 @@ export interface PurchLineInput {
   qty: string;
   amount: string;
   account_id: string;
+  /**
+   * Признак "сразу в расход" (хранится как передан, по умолчанию false); начальное значение для новой строки
+   * интерфейс берет из PurchItemDefault.expense_on_purchase. У услуги игнорируется (сохраняется false).
+   */
+  expensed: boolean;
 }
 
 /**
@@ -134,7 +147,14 @@ export interface PurchItemDefault {
   item_id: string;
   /** Пусто, если не найден. */
   account: AccountRef | undefined;
-  currency: Currency | undefined;
+  currency:
+    | Currency
+    | undefined;
+  /**
+   * Действующий признак группы номенклатуры "сразу в расход" у товара (начальное значение
+   * PurchLineInput.expensed); у услуги и ненайденной номенклатуры false.
+   */
+  expense_on_purchase: boolean;
 }
 
 export interface ResolvePurchDefaultsResponse {
@@ -191,6 +211,7 @@ export const ListPurchTablesRequest: MessageFns<ListPurchTablesRequest> = {
         ? globalThis.String(object.location_id)
         : "0",
       posted: isSet(object.posted) ? postedFilterFromJSON(object.posted) : 0,
+      number: isSet(object.number) ? globalThis.String(object.number) : "",
     };
   },
 
@@ -211,6 +232,9 @@ export const ListPurchTablesRequest: MessageFns<ListPurchTablesRequest> = {
     if (message.posted !== 0) {
       obj.posted = postedFilterToJSON(message.posted);
     }
+    if (message.number !== "") {
+      obj.number = message.number;
+    }
     return obj;
   },
 };
@@ -224,11 +248,7 @@ export const PurchLine: MessageFns<PurchLine> = {
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
       account: isSet(object.account) ? AccountRef.fromJSON(object.account) : undefined,
       currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
-      expense_on_purchase: isSet(object.expenseOnPurchase)
-        ? globalThis.Boolean(object.expenseOnPurchase)
-        : isSet(object.expense_on_purchase)
-        ? globalThis.Boolean(object.expense_on_purchase)
-        : false,
+      expensed: isSet(object.expensed) ? globalThis.Boolean(object.expensed) : false,
       expense_account: isSet(object.expenseAccount)
         ? AccountRef.fromJSON(object.expenseAccount)
         : isSet(object.expense_account)
@@ -262,8 +282,8 @@ export const PurchLine: MessageFns<PurchLine> = {
     if (message.currency !== undefined) {
       obj.currency = Currency.toJSON(message.currency);
     }
-    if (message.expense_on_purchase !== false) {
-      obj.expenseOnPurchase = message.expense_on_purchase;
+    if (message.expensed !== false) {
+      obj.expensed = message.expensed;
     }
     if (message.expense_account !== undefined) {
       obj.expenseAccount = AccountRef.toJSON(message.expense_account);
@@ -382,6 +402,7 @@ export const PurchLineInput: MessageFns<PurchLineInput> = {
         : isSet(object.account_id)
         ? globalThis.String(object.account_id)
         : "0",
+      expensed: isSet(object.expensed) ? globalThis.Boolean(object.expensed) : false,
     };
   },
 
@@ -398,6 +419,9 @@ export const PurchLineInput: MessageFns<PurchLineInput> = {
     }
     if (message.account_id !== "0") {
       obj.accountId = message.account_id;
+    }
+    if (message.expensed !== false) {
+      obj.expensed = message.expensed;
     }
     return obj;
   },
@@ -541,6 +565,11 @@ export const PurchItemDefault: MessageFns<PurchItemDefault> = {
         : "0",
       account: isSet(object.account) ? AccountRef.fromJSON(object.account) : undefined,
       currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
+      expense_on_purchase: isSet(object.expenseOnPurchase)
+        ? globalThis.Boolean(object.expenseOnPurchase)
+        : isSet(object.expense_on_purchase)
+        ? globalThis.Boolean(object.expense_on_purchase)
+        : false,
     };
   },
 
@@ -554,6 +583,9 @@ export const PurchItemDefault: MessageFns<PurchItemDefault> = {
     }
     if (message.currency !== undefined) {
       obj.currency = Currency.toJSON(message.currency);
+    }
+    if (message.expense_on_purchase !== false) {
+      obj.expenseOnPurchase = message.expense_on_purchase;
     }
     return obj;
   },

@@ -44,14 +44,14 @@ type purchResultJSON struct {
 		LedgerBatchID int64          `json:"ledger_batch_id,string"`
 		Posted        bool           `json:"posted"`
 		Lines         []struct {
-			ID                int64          `json:"id,string"`
-			Qty               int64          `json:"qty,string"`
-			Amount            int64          `json:"amount,string"`
-			Account           accountRefJSON `json:"account"`
-			Currency          *currencyJSON  `json:"currency"`
-			ExpenseOnPurchase bool           `json:"expense_on_purchase"`
-			ExpenseAccount    accountRefJSON `json:"expense_account"`
-			ExpenseCurrency   *currencyJSON  `json:"expense_currency"`
+			ID              int64          `json:"id,string"`
+			Qty             int64          `json:"qty,string"`
+			Amount          int64          `json:"amount,string"`
+			Account         accountRefJSON `json:"account"`
+			Currency        *currencyJSON  `json:"currency"`
+			Expensed        bool           `json:"expensed"`
+			ExpenseAccount  accountRefJSON `json:"expense_account"`
+			ExpenseCurrency *currencyJSON  `json:"expense_currency"`
 		} `json:"lines"`
 	} `json:"purch_table"`
 	Violations []struct {
@@ -69,22 +69,22 @@ func storedPurch() ledger.PurchTable {
 		AmountSum: 900, BatchID: 5, Posted: true,
 		Lines: []ledger.PurchLine{{ID: 11, Item: ledger.LineItem{ID: 6, Name: "Goods", Unit: ledger.UnitRef{ID: 1, Code: "pcs", Denom: 1}},
 			Qty: 2, Amount: 1000, Account: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 8, FullCode: "1~30", Name: "Stock"}, Currency: usd},
-			ExpenseOnPurchase: true,
-			ExpenseAccount:    ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 9, FullCode: "5~1", Name: "Costs"}, Currency: usd}}}}
+			Expensed:       true,
+			ExpenseAccount: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 9, FullCode: "5~1", Name: "Costs"}, Currency: usd}}}}
 }
 
 const purchInputJSON = `{"date_time":20260315123045,"note":"delivery","counterparty_id":2,"location_id":3,"account_id":4,"amount_sum":900,` +
-	`"lines":[{"item_id":6,"qty":2,"amount":1000,"account_id":8},{"item_id":9,"qty":1}]}`
+	`"lines":[{"item_id":6,"qty":2,"amount":1000,"account_id":8,"expensed":true},{"item_id":9,"qty":1}]}`
 
 var wantPurchInput = ledger.PurchInput{DateTime: 20260315123045, Note: "delivery", CounterpartyID: 2, LocationID: 3, AccountID: 4, AmountSum: 900,
-	Lines: []ledger.PurchLineInput{{ItemID: 6, Qty: 2, Amount: 1000, AccountID: 8}, {ItemID: 9, Qty: 1}}}
+	Lines: []ledger.PurchLineInput{{ItemID: 6, Qty: 2, Amount: 1000, AccountID: 8, Expensed: true}, {ItemID: 9, Qty: 1}}}
 
 func TestListPurchTables(t *testing.T) {
 	env := newPurchEnv(t)
 	draft := storedPurch()
 	draft.ID, draft.Counterparty, draft.BatchID, draft.Posted, draft.Lines, draft.Account = 8, ledger.CounterpartyRef{}, 0, false, nil, ledger.InventAccount{}
 	env.purch.ListPurchTablesMock.Expect(minimock.AnyContext, ledger.PurchFilter{DateFrom: 20260101000000, DateTo: 20261231235959,
-		Counterparty: 2, Location: 3, Posted: ledger.PostedYes}).Return([]ledger.PurchTable{storedPurch(), draft}, nil)
+		Counterparty: 2, Location: 3, Posted: ledger.PostedYes, Number: "12"}).Return([]ledger.PurchTable{storedPurch(), draft}, nil)
 	var raw struct {
 		PurchTables []struct {
 			ID           int64 `json:"id,string"`
@@ -106,18 +106,18 @@ func TestListPurchTables(t *testing.T) {
 				Item struct {
 					ID int64 `json:"id,string"`
 				} `json:"item"`
-				Qty               int64          `json:"qty,string"`
-				Amount            int64          `json:"amount,string"`
-				Account           accountRefJSON `json:"account"`
-				Currency          *currencyJSON  `json:"currency"`
-				ExpenseOnPurchase bool           `json:"expense_on_purchase"`
-				ExpenseAccount    accountRefJSON `json:"expense_account"`
-				ExpenseCurrency   *currencyJSON  `json:"expense_currency"`
+				Qty             int64          `json:"qty,string"`
+				Amount          int64          `json:"amount,string"`
+				Account         accountRefJSON `json:"account"`
+				Currency        *currencyJSON  `json:"currency"`
+				Expensed        bool           `json:"expensed"`
+				ExpenseAccount  accountRefJSON `json:"expense_account"`
+				ExpenseCurrency *currencyJSON  `json:"expense_currency"`
 			} `json:"lines"`
 		} `json:"purch_tables"`
 	}
 	decodeResult(t, env.call(ledgerpb.PurchServiceListPurchTablesMethod,
-		`{"date_from":20260101000000,"date_to":20261231235959,"counterparty_id":2,"location_id":3,"posted":"POSTED_FILTER_YES"}`), &raw)
+		`{"date_from":20260101000000,"date_to":20261231235959,"counterparty_id":2,"location_id":3,"posted":"POSTED_FILTER_YES","number":"12"}`), &raw)
 	if len(raw.PurchTables) != 2 {
 		t.Fatalf("list = %+v", raw)
 	}
@@ -129,7 +129,7 @@ func TestListPurchTables(t *testing.T) {
 	}
 	l := p.Lines[0]
 	if l.ID != 11 || l.Qty != 2 || l.Amount != 1000 || l.Account.ID != 8 || l.Currency == nil || l.Currency.ID != "USD" ||
-		!l.ExpenseOnPurchase || l.ExpenseAccount != (accountRefJSON{9, "5~1", "Costs"}) || l.ExpenseCurrency == nil || l.ExpenseCurrency.ID != "USD" {
+		!l.Expensed || l.ExpenseAccount != (accountRefJSON{9, "5~1", "Costs"}) || l.ExpenseCurrency == nil || l.ExpenseCurrency.ID != "USD" {
 		t.Errorf("line = %+v", l)
 	}
 	d := raw.PurchTables[1]
@@ -142,7 +142,8 @@ func TestResolvePurchDefaults(t *testing.T) {
 	env := newPurchEnv(t)
 	env.purch.ResolvePurchDefaultsMock.Expect(minimock.AnyContext, 2, []ledger.ItemID{6, 9}).Return(ledger.PurchDefaults{
 		Account: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 4, FullCode: "1~20", Name: "Bank"}, Currency: eur},
-		Items: []ledger.PurchItemDefault{{Item: 6, Account: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 8, FullCode: "1~30", Name: "Stock"}, Currency: usd}},
+		Items: []ledger.PurchItemDefault{{Item: 6, Account: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 8, FullCode: "1~30", Name: "Stock"}, Currency: usd},
+			ExpenseOnPurchase: true},
 			{Item: 9}}}, nil)
 	var got struct {
 		Account  accountRefJSON `json:"account"`
@@ -151,11 +152,13 @@ func TestResolvePurchDefaults(t *testing.T) {
 			ItemID   int64          `json:"item_id,string"`
 			Account  accountRefJSON `json:"account"`
 			Currency *currencyJSON  `json:"currency"`
+			// ExpenseOnPurchase - признак группы по умолчанию для новой строки.
+			ExpenseOnPurchase bool `json:"expense_on_purchase"`
 		} `json:"items"`
 	}
 	decodeResult(t, env.call(ledgerpb.PurchServiceResolvePurchDefaultsMethod, `{"counterparty_id":2,"item_ids":[6,9]}`), &got)
 	if got.Account.ID != 4 || got.Currency == nil || got.Currency.ID != "EUR" || len(got.Items) != 2 ||
-		got.Items[0].ItemID != 6 || got.Items[0].Account.ID != 8 || got.Items[0].Currency == nil || got.Items[0].Currency.ID != "USD" ||
+		got.Items[0].ItemID != 6 || !got.Items[0].ExpenseOnPurchase || got.Items[1].ExpenseOnPurchase || got.Items[0].Account.ID != 8 || got.Items[0].Currency == nil || got.Items[0].Currency.ID != "USD" ||
 		got.Items[1].ItemID != 9 || got.Items[1].Account.ID != 0 || got.Items[1].Currency != nil {
 		t.Errorf("defaults = %+v", got)
 	}

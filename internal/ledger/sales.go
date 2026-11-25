@@ -117,6 +117,8 @@ type SalesFilter struct {
 	// Location - склад.
 	Location LocationID
 	Posted   PostedFilter
+	// Number - подстрока номера (id) документа; пусто - без ограничения (см. DocNumberFilter).
+	Number string
 }
 
 // SalesLineInput - значения строки при сохранении. AccountID - счет дохода (0 - не задан, на черновике допустимо).

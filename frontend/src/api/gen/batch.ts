@@ -92,6 +92,13 @@ export interface ListBatchesRequest {
    * Операция показывается целиком.
    */
   counterparty_id: string;
+  /** Типы операций (множественный выбор, значения из ListOperations); пусто - любые. */
+  operation_ids: string[];
+  /**
+   * Номер документа: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
+   * отбрасываются; пусто - без ограничения.
+   */
+  number: string;
 }
 
 /**
@@ -327,6 +334,12 @@ export const ListBatchesRequest: MessageFns<ListBatchesRequest> = {
         : isSet(object.counterparty_id)
         ? globalThis.String(object.counterparty_id)
         : "0",
+      operation_ids: globalThis.Array.isArray(object?.operationIds)
+        ? object.operationIds.map((e: any) => globalThis.String(e))
+        : globalThis.Array.isArray(object?.operation_ids)
+        ? object.operation_ids.map((e: any) => globalThis.String(e))
+        : [],
+      number: isSet(object.number) ? globalThis.String(object.number) : "",
     };
   },
 
@@ -346,6 +359,12 @@ export const ListBatchesRequest: MessageFns<ListBatchesRequest> = {
     }
     if (message.counterparty_id !== "0") {
       obj.counterpartyId = message.counterparty_id;
+    }
+    if (message.operation_ids?.length) {
+      obj.operationIds = message.operation_ids;
+    }
+    if (message.number !== "") {
+      obj.number = message.number;
     }
     return obj;
   },

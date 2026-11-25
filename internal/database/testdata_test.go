@@ -513,7 +513,7 @@ func TestTestDataPurchSales(t *testing.T) {
 		expensed := 0
 		for _, p := range purch {
 			for _, l := range p.Lines {
-				if l.ExpenseOnPurchase && l.ExpenseAccount.ID != 0 {
+				if l.Expensed && l.ExpenseAccount.ID != 0 {
 					expensed++
 				}
 			}

@@ -40,12 +40,12 @@ func scanPurchHeader(sc scanner, t *ledger.PurchTable) error {
 	return nil
 }
 
-// purchLineSelect - запрос строк закупок вместе с действующими признаком «сразу в расход» и счетом расходов группы
-// номенклатуры; после него добавляется условие WHERE. Порядок столбцов - как в loadPurchTables.
+// purchLineSelect - запрос строк закупок вместе с действующим счетом расходов группы номенклатуры; после него
+// добавляется условие WHERE. Порядок столбцов - как в loadPurchTables.
 var purchLineSelect = `SELECT t.purch_table_id, t.id, t.qty, t.amount,
 	        itm.id, itm.sku, itm.name, g.full_code, ity.id, ity.label, un.id, un.code, un.name, un.denom,
 	        a.id, a.full_code, a.name, c.id, c.symbol, c.name, c.denom,
-	        ifnull(` + effectiveExpenseOnPurchase + `, 0),
+	        t.expensed,
 	        xa.id, xa.full_code, xa.name, xc.id, xc.symbol, xc.name, xc.denom
 	FROM purch_line t
 	JOIN item itm ON itm.id = t.item_id
@@ -99,7 +99,7 @@ func loadPurchTables(ctx context.Context, q rowsQueryer, where string, args ...a
 		dst := []any{&tableID, &l.ID, &l.Qty, &l.Amount, &ref.item, &ref.sku, &ref.itemName, &ref.group, &ref.typeID,
 			&ref.typeLabel, &ref.unit, &ref.unitCode, &ref.unitName, &ref.unitDenom}
 		dst = append(dst, acc.dest()...)
-		dst = append(dst, &l.ExpenseOnPurchase)
+		dst = append(dst, &l.Expensed)
 		if err = lines.Scan(append(dst, exp.dest()...)...); err != nil {
 			return nil, fmt.Errorf("scan purchase line: %w", err)
 		}
@@ -150,7 +150,8 @@ func (s *Service) ListPurchTables(ctx context.Context, f ledger.PurchFilter) ([]
 	  AND (? = 0 OR (? = 1 AND d.ledger_batch_id IS NOT NULL) OR (? = 2 AND d.ledger_batch_id IS NULL))`
 	args := []any{f.DateFrom, f.DateFrom, f.DateTo, f.DateTo, int64(f.Counterparty), int64(f.Counterparty),
 		int64(f.Location), int64(f.Location), int(f.Posted), int(f.Posted), int(f.Posted)}
-	return loadPurchTables(ctx, db, where, args...)
+	numCond, numArgs := docNumberCond("d.id", ledger.DocNumberFilter(f.Number))
+	return loadPurchTables(ctx, db, where+` AND `+numCond, append(args, numArgs...)...)
 }
 
 // purchItem - сведения о номенклатуре строки закупки, нужные для подстановки значений по умолчанию.
@@ -192,8 +193,9 @@ func readPurchItem(ctx context.Context, q queryer, id ledger.ItemID) (it purchIt
 
 // ResolvePurchDefaults подбирает значения по умолчанию для ввода закупки без сохранения: счет шапки - действующий
 // счет источника поступлений поставщика cp (0 - без поставщика), счет строки - у товара действующий счет учета по
-// умолчанию его группы, у услуги - действующий счет расходов группы. Неизвестные поставщик и номенклатура дают
-// пустой счет. По одному элементу на каждую номенклатуру, в порядке запроса.
+// умолчанию его группы, у услуги - действующий счет расходов группы; ExpenseOnPurchase - действующий признак группы
+// «сразу в расход» у товара (начальное значение признака строки; у услуги и неизвестной номенклатуры - false).
+// Неизвестные поставщик и номенклатура дают пустой счет. По одному элементу на каждую номенклатуру, в порядке запроса.
 func (s *Service) ResolvePurchDefaults(ctx context.Context, cp ledger.CounterpartyID,
 	items []ledger.ItemID) (ledger.PurchDefaults, error) {
 	db := s.DB()
@@ -217,6 +219,7 @@ func (s *Service) ResolvePurchDefaults(ctx context.Context, cp ledger.Counterpar
 			if ierr != nil || !found {
 				return 0, ierr
 			}
+			res.Items[i].ExpenseOnPurchase = info.expenseOn && !info.service()
 			return info.lineAccount(), nil
 		}); err != nil {
 			return ledger.PurchDefaults{}, err
@@ -368,13 +371,14 @@ func resolvePurchLine(ctx context.Context, q queryer, i int, l ledger.PurchLineI
 		return nil, err
 	}
 	dst.Account, dst.Qty, dst.Amount = acc, l.Qty, l.Amount
+	// Признак строки хранится как введен; у услуги он всегда сброшен (триггер БД запрещает 1).
+	dst.Expensed = l.Expensed && found && !item.service()
 	return append(vs, accVs...), nil
 }
 
-// fillPurchItem записывает в строку dst номенклатуру id, действующий признак «сразу в расход» и счет расходов группы.
+// fillPurchItem записывает в строку dst номенклатуру id и действующий счет расходов группы.
 func fillPurchItem(ctx context.Context, q queryer, item purchItem, id ledger.ItemID, dst *ledger.PurchLine) error {
 	dst.Item = ledger.LineItem{ID: id, Type: ledger.ItemType{ID: item.typeID}}
-	dst.ExpenseOnPurchase = item.expenseOn
 	if item.expenseAccount == 0 {
 		return nil
 	}
@@ -447,8 +451,8 @@ func insertPurchLines(ctx context.Context, tx *sql.Tx, id ledger.PurchID, in led
 	for i, l := range in.Lines {
 		account, currency := accountColumns(lines[i].Account)
 		if _, err := tx.ExecContext(ctx, `INSERT INTO purch_line (purch_table_id, item_id, qty, amount, ledger_account_id,
-		  currency_id) VALUES (?, ?, ?, ?, ?, ?)`, int64(id), int64(l.ItemID), int64(l.Qty), int64(l.Amount),
-			account, currency); err != nil {
+		  currency_id, expensed) VALUES (?, ?, ?, ?, ?, ?, ?)`, int64(id), int64(l.ItemID), int64(l.Qty), int64(l.Amount),
+			account, currency, lines[i].Expensed); err != nil {
 			return fmt.Errorf("insert line %d of purchase %d: %w", i, id, err)
 		}
 	}

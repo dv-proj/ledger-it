@@ -206,6 +206,9 @@ func (s *Service) ListInventJournals(ctx context.Context, f ledger.InventFilter)
 	where := `(? = 0 OR j.date_time >= ?) AND (? = 0 OR j.date_time <= ?)
 	  AND (? = 0 OR (? = 1 AND j.ledger_batch_id IS NOT NULL) OR (? = 2 AND j.ledger_batch_id IS NULL))`
 	args := []any{f.DateFrom, f.DateFrom, f.DateTo, f.DateTo, int(f.Posted), int(f.Posted), int(f.Posted)}
+	numCond, numArgs := docNumberCond("j.id", ledger.DocNumberFilter(f.Number))
+	where += ` AND ` + numCond
+	args = append(args, numArgs...)
 	if len(ops) > 0 {
 		where += ` AND j.invent_operation_id IN (?` + strings.Repeat(`, ?`, len(ops)-1) + `)`
 		for _, o := range ops {

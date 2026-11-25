@@ -55,7 +55,7 @@ func TestPostWriteoffSameCurrency(t *testing.T) {
 		t.Errorf("batches = %d, amount_sum = %d, operation = %+v", env.batchCount(), j.AmountSum, j.Operation)
 	}
 	b := env.batchOf(j.BatchID)
-	if b.DateTime != inventDT || b.Notes != "writeoff" || b.Operation.ID != ledger.InventWriteoff || !b.Operation.IsAuto || !b.Posted {
+	if b.DateTime != inventDT || b.Notes != "№"+itoa(int64(j.ID))+" writeoff" || b.Operation.ID != ledger.InventWriteoff || !b.Operation.IsAuto || !b.Posted {
 		t.Errorf("batch = %+v", b)
 	}
 	if want := []string{"ASSET: 600", "ASSET2: -600"}; !reflect.DeepEqual(lineCodes(b), want) {

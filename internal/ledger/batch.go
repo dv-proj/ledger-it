@@ -3,6 +3,7 @@ package ledger
 import (
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // Пути полей и ключи переводов структурных нарушений операции.
@@ -147,6 +148,25 @@ type BatchFilter struct {
 	Counterparty CounterpartyID
 	// Posted - фильтр по признаку проведения; по умолчанию - любые.
 	Posted PostedFilter
+	// Operations - типы операций (ledger_operation.id); пусто - любые.
+	Operations []OperationID
+	// Number - подстрока номера (id) операции; пусто - без ограничения (см. DocNumberFilter).
+	Number string
+}
+
+// DocNumberFilter приводит введенный номер документа к виду для фильтра списка: пробелы по краям отбрасываются.
+// Номер - id документа; фильтр ищет его как подстроку десятичной записи id, поэтому значение с нецифровыми
+// символами ничего не находит.
+func DocNumberFilter(number string) string { return strings.TrimSpace(number) }
+
+// AutoBatchNotes возвращает примечание операции главной книги, создаваемой разноской документа с номером docID
+// (его id): "№<id>" и через пробел примечание документа, если оно не пусто. Префикс не зависит от языка.
+func AutoBatchNotes(docID int64, note string) string {
+	prefix := "№" + strconv.FormatInt(docID, 10)
+	if note == "" {
+		return prefix
+	}
+	return prefix + " " + note
 }
 
 // PostedFilter - фильтр списка операций по признаку проведения.

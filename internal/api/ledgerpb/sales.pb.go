@@ -32,7 +32,10 @@ type ListSalesTablesRequest struct {
 	// Склад; 0 - любой.
 	LocationId int64 `protobuf:"varint,4,opt,name=location_id,json=locationId,proto3" json:"location_id,omitempty"`
 	// Фильтр по признаку разноски.
-	Posted        PostedFilter `protobuf:"varint,5,opt,name=posted,proto3,enum=ledger.PostedFilter" json:"posted,omitempty"`
+	Posted PostedFilter `protobuf:"varint,5,opt,name=posted,proto3,enum=ledger.PostedFilter" json:"posted,omitempty"`
+	// Номер документа: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
+	// отбрасываются; пусто - без ограничения.
+	Number        string `protobuf:"bytes,6,opt,name=number,proto3" json:"number,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -100,6 +103,13 @@ func (x *ListSalesTablesRequest) GetPosted() PostedFilter {
 		return x.Posted
 	}
 	return PostedFilter_POSTED_FILTER_UNSPECIFIED
+}
+
+func (x *ListSalesTablesRequest) GetNumber() string {
+	if x != nil {
+		return x.Number
+	}
+	return ""
 }
 
 // SalesLine - строка продажи. Суммы - в минимальных единицах: qty - единицы измерения номенклатуры (unit.denom),
@@ -1052,14 +1062,15 @@ var File_sales_proto protoreflect.FileDescriptor
 
 const file_sales_proto_rawDesc = "" +
 	"\n" +
-	"\vsales.proto\x12\x06ledger\x1a\vbatch.proto\x1a\fcommon.proto\"\xc6\x01\n" +
+	"\vsales.proto\x12\x06ledger\x1a\vbatch.proto\x1a\fcommon.proto\"\xde\x01\n" +
 	"\x16ListSalesTablesRequest\x12\x1b\n" +
 	"\tdate_from\x18\x01 \x01(\x03R\bdateFrom\x12\x17\n" +
 	"\adate_to\x18\x02 \x01(\x03R\x06dateTo\x12'\n" +
 	"\x0fcounterparty_id\x18\x03 \x01(\x03R\x0ecounterpartyId\x12\x1f\n" +
 	"\vlocation_id\x18\x04 \x01(\x03R\n" +
 	"locationId\x12,\n" +
-	"\x06posted\x18\x05 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\"\xcc\x03\n" +
+	"\x06posted\x18\x05 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\x12\x16\n" +
+	"\x06number\x18\x06 \x01(\tR\x06number\"\xcc\x03\n" +
 	"\tSalesLine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12)\n" +
 	"\x04item\x18\x02 \x01(\v2\x15.ledger.BatchLineItemR\x04item\x12\x10\n" +

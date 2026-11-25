@@ -34,7 +34,8 @@ func NewExchangeService(sh exchangeShell) *ExchangeService {
 // ListExchanges возвращает обмены по фильтру дат.
 func (s *ExchangeService) ListExchanges(ctx context.Context,
 	req *ledgerpb.ListExchangesRequest) (*ledgerpb.ListExchangesResponse, error) {
-	list, err := s.shell.ListExchanges(ctx, ledger.ExchangeFilter{DateFrom: req.GetDateFrom(), DateTo: req.GetDateTo()})
+	list, err := s.shell.ListExchanges(ctx, ledger.ExchangeFilter{DateFrom: req.GetDateFrom(), DateTo: req.GetDateTo(),
+		Number: req.GetNumber()})
 	if err != nil {
 		return nil, err
 	}

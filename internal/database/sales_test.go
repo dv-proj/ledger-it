@@ -235,7 +235,7 @@ func TestPostSalesGoods(t *testing.T) {
 		t.Errorf("batches = %d, amount_sum = %d", env.batchCount(), s.AmountSum)
 	}
 	b := env.batchOf(s.BatchID)
-	if b.DateTime != inventDT || b.Notes != "sale" || b.Operation.ID != ledger.Sales || !b.Operation.IsAuto || !b.Posted {
+	if b.DateTime != inventDT || b.Notes != "№"+itoa(int64(s.ID))+" sale" || b.Operation.ID != ledger.Sales || !b.Operation.IsAuto || !b.Posted {
 		t.Errorf("batch = %+v", b)
 	}
 	if want := []string{"ASSET: 800", "INC: -800", "EXP: 400", "ASSET2: -400"}; !reflect.DeepEqual(lineCodes(b), want) {

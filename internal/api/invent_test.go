@@ -129,12 +129,12 @@ func TestListInventOperationsAndJournals(t *testing.T) {
 	draft.ID, draft.Counterparty, draft.BatchID, draft.Posted, draft.Lines = 8, ledger.CounterpartyRef{}, 0, false, nil
 	draft.FromAccount = ledger.InventAccount{}
 	env.invent.ListInventJournalsMock.Expect(minimock.AnyContext, ledger.InventFilter{DateFrom: 20260101000000, DateTo: 20261231235959,
-		Operation: "income", Posted: ledger.PostedYes}).Return([]ledger.InventJournal{storedInvent(), draft}, nil)
+		Operation: "income", Posted: ledger.PostedYes, Number: "12"}).Return([]ledger.InventJournal{storedInvent(), draft}, nil)
 	var list struct {
 		Journals []inventJournalJSON `json:"journals"`
 	}
 	decodeResult(t, env.call(ledgerpb.InventServiceListInventJournalsMethod,
-		`{"date_from":20260101000000,"date_to":20261231235959,"operation_id":"income","posted":"POSTED_FILTER_YES"}`), &list)
+		`{"date_from":20260101000000,"date_to":20261231235959,"operation_id":"income","posted":"POSTED_FILTER_YES","number":"12"}`), &list)
 	if len(list.Journals) != 2 {
 		t.Fatalf("list = %+v", list)
 	}
@@ -426,7 +426,7 @@ func TestInventWithRealShell(t *testing.T) {
 	for _, b := range list.Batches {
 		if itoa64(b.ID) == batchID {
 			found = true
-			if !b.IsAuto || !b.Posted || b.Operation.ID != "invent_income" || len(b.Lines) != 2 || b.Notes != "delivery" {
+			if !b.IsAuto || !b.Posted || b.Operation.ID != "invent_income" || len(b.Lines) != 2 || b.Notes != "№9 delivery" {
 				t.Errorf("batch = %+v", b)
 			}
 		}
@@ -567,7 +567,7 @@ func TestInventWithRealShell(t *testing.T) {
 	for _, b := range list.Batches {
 		if b.ID == trPosted.Journal.LedgerBatchID {
 			foundTr = true
-			if !b.IsAuto || !b.Posted || b.Operation.ID != "invent_transfer" || len(b.Lines) != 2 || b.Notes != "move" {
+			if !b.IsAuto || !b.Posted || b.Operation.ID != "invent_transfer" || len(b.Lines) != 2 || b.Notes != "№13 move" {
 				t.Errorf("transfer batch = %+v", b)
 			}
 		}

@@ -32,7 +32,10 @@ type ListPurchTablesRequest struct {
 	// Склад; 0 - любой.
 	LocationId int64 `protobuf:"varint,4,opt,name=location_id,json=locationId,proto3" json:"location_id,omitempty"`
 	// Фильтр по признаку разноски.
-	Posted        PostedFilter `protobuf:"varint,5,opt,name=posted,proto3,enum=ledger.PostedFilter" json:"posted,omitempty"`
+	Posted PostedFilter `protobuf:"varint,5,opt,name=posted,proto3,enum=ledger.PostedFilter" json:"posted,omitempty"`
+	// Номер документа: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
+	// отбрасываются; пусто - без ограничения.
+	Number        string `protobuf:"bytes,6,opt,name=number,proto3" json:"number,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -102,6 +105,13 @@ func (x *ListPurchTablesRequest) GetPosted() PostedFilter {
 	return PostedFilter_POSTED_FILTER_UNSPECIFIED
 }
 
+func (x *ListPurchTablesRequest) GetNumber() string {
+	if x != nil {
+		return x.Number
+	}
+	return ""
+}
+
 // PurchLine - строка закупки. Суммы - в минимальных единицах: qty - единицы измерения номенклатуры (unit.denom),
 // amount - валюты счета строки (currency.denom).
 type PurchLine struct {
@@ -114,8 +124,9 @@ type PurchLine struct {
 	Account *AccountRef `protobuf:"bytes,5,opt,name=account,proto3" json:"account,omitempty"`
 	// Валюта счета строки; пусто, если счет не задан.
 	Currency *Currency `protobuf:"bytes,6,opt,name=currency,proto3" json:"currency,omitempty"`
-	// Действующий признак группы номенклатуры "сразу в расход" (только чтение).
-	ExpenseOnPurchase bool `protobuf:"varint,7,opt,name=expense_on_purchase,json=expenseOnPurchase,proto3" json:"expense_on_purchase,omitempty"`
+	// Признак строки "сразу в расход": при разноске товар строки списывается на счет расходов группы
+	// (expense_account); у услуги всегда false. Хранится в строке и задается при сохранении.
+	Expensed bool `protobuf:"varint,7,opt,name=expensed,proto3" json:"expensed,omitempty"`
 	// Действующий счет расходов группы номенклатуры (только чтение); пусто, если не задан.
 	ExpenseAccount *AccountRef `protobuf:"bytes,8,opt,name=expense_account,json=expenseAccount,proto3" json:"expense_account,omitempty"`
 	// Валюта счета расходов; пусто, если счет не задан.
@@ -196,9 +207,9 @@ func (x *PurchLine) GetCurrency() *Currency {
 	return nil
 }
 
-func (x *PurchLine) GetExpenseOnPurchase() bool {
+func (x *PurchLine) GetExpensed() bool {
 	if x != nil {
-		return x.ExpenseOnPurchase
+		return x.Expensed
 	}
 	return false
 }
@@ -397,11 +408,14 @@ func (x *ListPurchTablesResponse) GetPurchTables() []*PurchTable {
 // PurchLineInput - значения строки при сохранении. qty и amount не отрицательные. account_id = 0 - подставить по
 // умолчанию (как ResolvePurchDefaults).
 type PurchLineInput struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ItemId        int64                  `protobuf:"varint,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
-	Qty           int64                  `protobuf:"varint,2,opt,name=qty,proto3" json:"qty,omitempty"`
-	Amount        int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`
-	AccountId     int64                  `protobuf:"varint,4,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ItemId    int64                  `protobuf:"varint,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	Qty       int64                  `protobuf:"varint,2,opt,name=qty,proto3" json:"qty,omitempty"`
+	Amount    int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`
+	AccountId int64                  `protobuf:"varint,4,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	// Признак "сразу в расход" (хранится как передан, по умолчанию false); начальное значение для новой строки
+	// интерфейс берет из PurchItemDefault.expense_on_purchase. У услуги игнорируется (сохраняется false).
+	Expensed      bool `protobuf:"varint,5,opt,name=expensed,proto3" json:"expensed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -462,6 +476,13 @@ func (x *PurchLineInput) GetAccountId() int64 {
 		return x.AccountId
 	}
 	return 0
+}
+
+func (x *PurchLineInput) GetExpensed() bool {
+	if x != nil {
+		return x.Expensed
+	}
+	return false
 }
 
 // PurchTableInput - значения закупки при создании/изменении; строки заменяют прежние целиком. date_time = 0 - текущий
@@ -714,10 +735,13 @@ type PurchItemDefault struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	ItemId int64                  `protobuf:"varint,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
 	// Пусто, если не найден.
-	Account       *AccountRef `protobuf:"bytes,2,opt,name=account,proto3" json:"account,omitempty"`
-	Currency      *Currency   `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Account  *AccountRef `protobuf:"bytes,2,opt,name=account,proto3" json:"account,omitempty"`
+	Currency *Currency   `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	// Действующий признак группы номенклатуры "сразу в расход" у товара (начальное значение
+	// PurchLineInput.expensed); у услуги и ненайденной номенклатуры false.
+	ExpenseOnPurchase bool `protobuf:"varint,4,opt,name=expense_on_purchase,json=expenseOnPurchase,proto3" json:"expense_on_purchase,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *PurchItemDefault) Reset() {
@@ -769,6 +793,13 @@ func (x *PurchItemDefault) GetCurrency() *Currency {
 		return x.Currency
 	}
 	return nil
+}
+
+func (x *PurchItemDefault) GetExpenseOnPurchase() bool {
+	if x != nil {
+		return x.ExpenseOnPurchase
+	}
+	return false
 }
 
 type ResolvePurchDefaultsResponse struct {
@@ -944,22 +975,23 @@ var File_purch_proto protoreflect.FileDescriptor
 
 const file_purch_proto_rawDesc = "" +
 	"\n" +
-	"\vpurch.proto\x12\x06ledger\x1a\vbatch.proto\x1a\fcommon.proto\"\xc6\x01\n" +
+	"\vpurch.proto\x12\x06ledger\x1a\vbatch.proto\x1a\fcommon.proto\"\xde\x01\n" +
 	"\x16ListPurchTablesRequest\x12\x1b\n" +
 	"\tdate_from\x18\x01 \x01(\x03R\bdateFrom\x12\x17\n" +
 	"\adate_to\x18\x02 \x01(\x03R\x06dateTo\x12'\n" +
 	"\x0fcounterparty_id\x18\x03 \x01(\x03R\x0ecounterpartyId\x12\x1f\n" +
 	"\vlocation_id\x18\x04 \x01(\x03R\n" +
 	"locationId\x12,\n" +
-	"\x06posted\x18\x05 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\"\xf6\x02\n" +
+	"\x06posted\x18\x05 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\x12\x16\n" +
+	"\x06number\x18\x06 \x01(\tR\x06number\"\xe2\x02\n" +
 	"\tPurchLine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12)\n" +
 	"\x04item\x18\x02 \x01(\v2\x15.ledger.BatchLineItemR\x04item\x12\x10\n" +
 	"\x03qty\x18\x03 \x01(\x03R\x03qty\x12\x16\n" +
 	"\x06amount\x18\x04 \x01(\x03R\x06amount\x12,\n" +
 	"\aaccount\x18\x05 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12,\n" +
-	"\bcurrency\x18\x06 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12.\n" +
-	"\x13expense_on_purchase\x18\a \x01(\bR\x11expenseOnPurchase\x12;\n" +
+	"\bcurrency\x18\x06 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12\x1a\n" +
+	"\bexpensed\x18\a \x01(\bR\bexpensed\x12;\n" +
 	"\x0fexpense_account\x18\b \x01(\v2\x12.ledger.AccountRefR\x0eexpenseAccount\x12;\n" +
 	"\x10expense_currency\x18\t \x01(\v2\x10.ledger.CurrencyR\x0fexpenseCurrency\"\x9f\x03\n" +
 	"\n" +
@@ -978,13 +1010,14 @@ const file_purch_proto_rawDesc = "" +
 	" \x01(\bR\x06posted\x12'\n" +
 	"\x05lines\x18\v \x03(\v2\x11.ledger.PurchLineR\x05lines\"P\n" +
 	"\x17ListPurchTablesResponse\x125\n" +
-	"\fpurch_tables\x18\x01 \x03(\v2\x12.ledger.PurchTableR\vpurchTables\"r\n" +
+	"\fpurch_tables\x18\x01 \x03(\v2\x12.ledger.PurchTableR\vpurchTables\"\x8e\x01\n" +
 	"\x0ePurchLineInput\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\x03R\x06itemId\x12\x10\n" +
 	"\x03qty\x18\x02 \x01(\x03R\x03qty\x12\x16\n" +
 	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12\x1d\n" +
 	"\n" +
-	"account_id\x18\x04 \x01(\x03R\taccountId\"\xf8\x01\n" +
+	"account_id\x18\x04 \x01(\x03R\taccountId\x12\x1a\n" +
+	"\bexpensed\x18\x05 \x01(\bR\bexpensed\"\xf8\x01\n" +
 	"\x0fPurchTableInput\x12\x1b\n" +
 	"\tdate_time\x18\x01 \x01(\x03R\bdateTime\x12\x12\n" +
 	"\x04note\x18\x02 \x01(\tR\x04note\x12'\n" +
@@ -1004,11 +1037,12 @@ const file_purch_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\"a\n" +
 	"\x1bResolvePurchDefaultsRequest\x12'\n" +
 	"\x0fcounterparty_id\x18\x01 \x01(\x03R\x0ecounterpartyId\x12\x19\n" +
-	"\bitem_ids\x18\x02 \x03(\x03R\aitemIds\"\x87\x01\n" +
+	"\bitem_ids\x18\x02 \x03(\x03R\aitemIds\"\xb7\x01\n" +
 	"\x10PurchItemDefault\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\x03R\x06itemId\x12,\n" +
 	"\aaccount\x18\x02 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12,\n" +
-	"\bcurrency\x18\x03 \x01(\v2\x10.ledger.CurrencyR\bcurrency\"\xaa\x01\n" +
+	"\bcurrency\x18\x03 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12.\n" +
+	"\x13expense_on_purchase\x18\x04 \x01(\bR\x11expenseOnPurchase\"\xaa\x01\n" +
 	"\x1cResolvePurchDefaultsResponse\x12,\n" +
 	"\aaccount\x18\x01 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12,\n" +
 	"\bcurrency\x18\x02 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12.\n" +

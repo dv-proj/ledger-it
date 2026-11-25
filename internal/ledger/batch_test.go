@@ -45,3 +45,27 @@ func TestOperationsAndBatchViolations(t *testing.T) {
 		t.Errorf("violation = %+v", v)
 	}
 }
+
+func TestAutoBatchNotes(t *testing.T) {
+	for _, tc := range []struct {
+		id   int64
+		note string
+		want string
+	}{
+		{7, "", "№7"},
+		{7, "delivery", "№7 delivery"},
+		{120, "оплата", "№120 оплата"},
+	} {
+		if got := AutoBatchNotes(tc.id, tc.note); got != tc.want {
+			t.Errorf("AutoBatchNotes(%d, %q) = %q, want %q", tc.id, tc.note, got, tc.want)
+		}
+	}
+}
+
+func TestDocNumberFilter(t *testing.T) {
+	for in, want := range map[string]string{"": "", "  ": "", " 12 ": "12", "1 2": "1 2", "\t7\n": "7"} {
+		if got := DocNumberFilter(in); got != want {
+			t.Errorf("DocNumberFilter(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

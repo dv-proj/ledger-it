@@ -153,7 +153,8 @@ func (s *Service) ListSalesTables(ctx context.Context, f ledger.SalesFilter) ([]
 	  AND (? = 0 OR (? = 1 AND d.ledger_batch_id IS NOT NULL) OR (? = 2 AND d.ledger_batch_id IS NULL))`
 	args := []any{f.DateFrom, f.DateFrom, f.DateTo, f.DateTo, int64(f.Counterparty), int64(f.Counterparty),
 		int64(f.Location), int64(f.Location), int(f.Posted), int(f.Posted), int(f.Posted)}
-	return loadSalesTables(ctx, db, where, args...)
+	numCond, numArgs := docNumberCond("d.id", ledger.DocNumberFilter(f.Number))
+	return loadSalesTables(ctx, db, where+` AND `+numCond, append(args, numArgs...)...)
 }
 
 // salesStockAccount возвращает счет остатка строки продажи по умолчанию: единственный счет, на котором товар лежит

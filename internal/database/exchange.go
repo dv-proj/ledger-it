@@ -81,8 +81,9 @@ func (s *Service) ListExchanges(ctx context.Context, f ledger.ExchangeFilter) ([
 	if db == nil {
 		return nil, ErrNoDatabase
 	}
-	return queryExchanges(ctx, db, `(? = 0 OR e.date_time >= ?) AND (? = 0 OR e.date_time <= ?)`,
-		f.DateFrom, f.DateFrom, f.DateTo, f.DateTo)
+	numCond, numArgs := docNumberCond("e.id", ledger.DocNumberFilter(f.Number))
+	return queryExchanges(ctx, db, `(? = 0 OR e.date_time >= ?) AND (? = 0 OR e.date_time <= ?) AND `+numCond,
+		append([]any{f.DateFrom, f.DateFrom, f.DateTo, f.DateTo}, numArgs...)...)
 }
 
 // CreateExchange добавляет неразнесенный обмен валюты в одной транзакции. При любом нарушении (дата, счета

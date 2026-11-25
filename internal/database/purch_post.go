@@ -86,7 +86,7 @@ func (s *Service) PostPurchTable(ctx context.Context, id ledger.PurchID) (_ ledg
 		}
 	}
 	err = withAutoBypass(ctx, tx, func() error {
-		in := ledger.BatchInput{DateTime: cur.DateTime, Notes: cur.Note, OperationID: ledger.Purch,
+		in := ledger.BatchInput{DateTime: cur.DateTime, Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.Purch,
 			Lines: ledger.PurchLines(cur, plan, accounts)}
 		batch, werr := writeBatch(ctx, tx, in, in.StoredLines())
 		if werr != nil {

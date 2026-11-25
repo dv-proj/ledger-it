@@ -96,12 +96,12 @@ func TestListSalesTables(t *testing.T) {
 	draft := storedSales()
 	draft.ID, draft.Counterparty, draft.BatchID, draft.Posted, draft.Lines, draft.Account = 8, ledger.CounterpartyRef{}, 0, false, nil, ledger.InventAccount{}
 	env.sales.ListSalesTablesMock.Expect(minimock.AnyContext, ledger.SalesFilter{DateFrom: 20260101000000, DateTo: 20261231235959,
-		Counterparty: 2, Location: 3, Posted: ledger.PostedNo}).Return([]ledger.SalesTable{storedSales(), draft}, nil)
+		Counterparty: 2, Location: 3, Posted: ledger.PostedNo, Number: "12"}).Return([]ledger.SalesTable{storedSales(), draft}, nil)
 	var list struct {
 		SalesTables []salesTableJSON `json:"sales_tables"`
 	}
 	decodeResult(t, env.call(ledgerpb.SalesServiceListSalesTablesMethod,
-		`{"date_from":20260101000000,"date_to":20261231235959,"counterparty_id":2,"location_id":3,"posted":"POSTED_FILTER_NO"}`), &list)
+		`{"date_from":20260101000000,"date_to":20261231235959,"counterparty_id":2,"location_id":3,"posted":"POSTED_FILTER_NO","number":"12"}`), &list)
 	if len(list.SalesTables) != 2 {
 		t.Fatalf("list = %+v", list)
 	}
