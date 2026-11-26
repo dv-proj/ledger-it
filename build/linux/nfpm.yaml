@@ -1,0 +1,36 @@
+# Пакеты Linux (deb, rpm, archlinux) для релиза; VERSION и ARCH задает workflow .github/workflows/release.yml.
+# Запуск из корня репозитория после wails build: nfpm package --config build/linux/nfpm.yaml --packager deb --target dist/
+name: ledger-it
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: misc
+priority: optional
+maintainer: Ledger It
+description: Ledger It - домашний учет (главная книга, склад, договоры).
+license: Proprietary
+
+contents:
+  - src: build/bin/ledger-it
+    dst: /usr/bin/ledger-it
+    file_info:
+      mode: 0755
+  - src: build/linux/ledger-it.desktop
+    dst: /usr/share/applications/ledger-it.desktop
+  - src: build/appicon.png
+    dst: /usr/share/icons/hicolor/512x512/apps/ledger-it.png
+
+# Имена зависимостей GTK/WebKit различаются по дистрибутивам
+overrides:
+  deb:
+    depends:
+      - libgtk-3-0
+      - libwebkit2gtk-4.1-0
+  rpm:
+    depends:
+      - gtk3
+      - webkit2gtk4.1
+  archlinux:
+    depends:
+      - gtk3
+      - webkit2gtk-4.1
