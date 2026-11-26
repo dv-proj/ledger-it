@@ -1,5 +1,7 @@
 import type {Contract} from '@/api/gen/contract'
 import {lineAccountText} from '@/batches/rows'
+import {formatMoney} from '@/format/scaled'
+import {rateText} from './rate'
 import {apiDateText} from './dates'
 import {enumLabel} from './labels'
 
@@ -14,17 +16,27 @@ export interface ContractRow {
   currency: string
   dateStart: string
   dateEnd: string
+  // остаток вклада или долг по кредиту с символом валюты; у договоров других видов пусто
+  balance: string
+  // ставка вклада или кредита в процентах ("10,25 %"); у договоров других видов пусто
+  rate: string
   note: string
 }
 
 export interface ContractRowFormat {
   codeSeparator: string
   dateFormat: string
+  decimalSeparator: string
 }
 
 /** Строки таблицы в порядке сервера. */
 export function contractRows(contracts: readonly Contract[], fmt: ContractRowFormat): ContractRow[] {
-  return contracts.map((c) => ({
+  return contracts.map((c) => contractRow(c, c.deposit?.rate ?? c.loan?.rate, fmt))
+}
+
+// rate - ставка вклада или кредита (у других видов не задана)
+function contractRow(c: Contract, rate: string | undefined, fmt: ContractRowFormat): ContractRow {
+  return {
     id: c.id,
     kind: enumLabel('contract_kind', c.kind),
     state: enumLabel('contract_state', c.state),
@@ -33,6 +45,8 @@ export function contractRows(contracts: readonly Contract[], fmt: ContractRowFor
     currency: c.currency?.id ?? '',
     dateStart: apiDateText(c.date_start, fmt.dateFormat),
     dateEnd: apiDateText(c.date_end, fmt.dateFormat),
+    balance: rate !== undefined ? formatMoney(c.balance, c.currency, fmt.decimalSeparator) : '',
+    rate: rate !== undefined ? `${rateText(rate, fmt.decimalSeparator)} %` : '',
     note: c.note,
-  }))
+  }
 }

@@ -58,6 +58,22 @@ const (
 	// правила проведения те же, что у общей операции; проводки создает код разноски. Связь вида договора и операции
 	// выплаты с этим типом хранит contract_kind_operation.ledger_operation_id.
 	ContractWorkPayout OperationID = "contract_work_payout"
+	// ContractDepositTopup - автоматическая операция, создаваемая разноской пополнения вклада (contract_batch вида
+	// «Банковский вклад»): правила проведения те же, что у общей операции; проводки берутся из строк операции договора.
+	ContractDepositTopup OperationID = "contract_deposit_topup"
+	// ContractDepositWithdraw - автоматическая операция, создаваемая разноской частичного снятия с вклада.
+	ContractDepositWithdraw OperationID = "contract_deposit_withdraw"
+	// ContractDepositInterest - автоматическая операция, создаваемая разноской начисления процентов по вкладу.
+	ContractDepositInterest OperationID = "contract_deposit_interest"
+	// ContractOtherPayment - автоматическая операция, создаваемая разноской прочего платежа по договору (комиссии, пени,
+	// штрафы): Дт счет расхода / Кт счет оплаты.
+	ContractOtherPayment OperationID = "contract_other_payment"
+	// ContractLoanDrawdown - автоматическая операция, создаваемая разноской получения кредита: Дт счет оплаты / Кт счет
+	// кредита.
+	ContractLoanDrawdown OperationID = "contract_loan_drawdown"
+	// ContractLoanPayment - автоматическая операция, создаваемая разноской платежа по кредиту: Дт счет кредита (тело) и
+	// счет расходов на проценты / Кт счет оплаты.
+	ContractLoanPayment OperationID = "contract_loan_payment"
 )
 
 // operationDescriptor описывает тип операции: что в нем автоматическое и по каким правилам он проводится.
@@ -81,11 +97,19 @@ var operationDescriptors = map[OperationID]operationDescriptor{
 	Purch:              {auto: true, plan: planGeneral},
 	Sales:              {auto: true, plan: planGeneral},
 	ContractWorkPayout: {auto: true, plan: planGeneral},
+
+	ContractDepositTopup:    {auto: true, plan: planGeneral},
+	ContractDepositWithdraw: {auto: true, plan: planGeneral},
+	ContractDepositInterest: {auto: true, plan: planGeneral},
+	ContractOtherPayment:    {auto: true, plan: planGeneral},
+	ContractLoanDrawdown:    {auto: true, plan: planGeneral},
+	ContractLoanPayment:     {auto: true, plan: planGeneral},
 }
 
 // operationOrder - порядок показа типов операций.
 var operationOrder = []OperationID{General, CurrencyExchange, InventIncome, InventTransfer, InventCorrection,
-	InventWriteoff, Purch, Sales, ContractWorkPayout}
+	InventWriteoff, Purch, Sales, ContractWorkPayout, ContractDepositTopup, ContractDepositWithdraw, ContractDepositInterest,
+	ContractOtherPayment, ContractLoanDrawdown, ContractLoanPayment}
 
 // Operations возвращает все типы операций, известные приложению, в порядке показа (sort_order).
 func Operations() []OperationID {

@@ -6,6 +6,7 @@ import {batchFocusRequest} from '@/batches/focusRequest'
 import {batch as glBatch} from '@/batches/testData'
 import {choose} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
+import {useEnums} from '@/enums/store'
 import {setLanguage} from '@/i18n'
 import {VSPLIT_KEY, VSPLIT_MIN_PANE, VSPLIT_TABLE} from '@/items/useSplit'
 import {useShell} from '@/shell/store'
@@ -13,19 +14,25 @@ import {useTabs} from '@/tabs/store'
 import {CONTRACT_FILTER_DEBOUNCE_MS, resetContractFilter} from './contractList'
 import ContractTab from './ContractTab.vue'
 import {postContractNewRequest} from './newRequest'
-import {contract, counterparties, exchangeAccounts, history, kinds, payout, salaryAccounts, settings, states, violation} from './testData'
+import {
+  amendOp, contract, counterparties, depositContract, depositOp, exchangeAccounts, history, kinds, loanContract, loanPayment, operations, otherPayment, payout, repaymentKinds,
+  salaryAccounts, settings, states, violation,
+} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn(), listDatabaseCurrencies: vi.fn()},
-  accountService: {listAccounts: vi.fn()},
-  batchService: {listBatches: vi.fn()},
+  accountService: {listAccounts: vi.fn(), listKinds: vi.fn()},
+  batchService: {listBatches: vi.fn(), listOperations: vi.fn()},
   counterpartyService: {listCounterparties: vi.fn()},
   contractSalaryAccountService: {listSalaryAccounts: vi.fn()},
   contractService: {
     listContracts: vi.fn(), listContractKinds: vi.fn(), listContractStates: vi.fn(), listContractBatches: vi.fn(), createContract: vi.fn(), updateContract: vi.fn(),
     deleteContract: vi.fn(), createStateOperation: vi.fn(), updateStateOperation: vi.fn(), createPayout: vi.fn(), updatePayout: vi.fn(),
-    postContractBatch: vi.fn(), unpostContractBatch: vi.fn(), deleteContractBatch: vi.fn(),
+    postContractBatch: vi.fn(), unpostContractBatch: vi.fn(), deleteContractBatch: vi.fn(), listContractOperations: vi.fn(), createDepositOperation: vi.fn(),
+    updateDepositOperation: vi.fn(), replaceContractRemindRules: vi.fn(), createRemindDrafts: vi.fn(), listContractRepaymentKinds: vi.fn(),
+    createLoanDrawdown: vi.fn(), updateLoanDrawdown: vi.fn(), createLoanPayment: vi.fn(), updateLoanPayment: vi.fn(), createOtherPayment: vi.fn(), updateOtherPayment: vi.fn(),
+    createContractAmend: vi.fn(), updateContractAmend: vi.fn(), previewLoanPayments: vi.fn(), createLoanPayments: vi.fn(),
   },
 }))
 
@@ -99,10 +106,17 @@ describe('ContractTab', () => {
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: []} as never)
     vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    // Перечисления договоров берутся из кэша useEnums: вкладка догружает его, если он пуст
+    useEnums().clear()
+    vi.mocked(accountService.listKinds).mockResolvedValue({kinds: []})
+    vi.mocked(batchService.listOperations).mockResolvedValue({operations: []})
     vi.mocked(contractService.listContractKinds).mockResolvedValue({kinds})
     vi.mocked(contractService.listContractStates).mockResolvedValue({states})
+    vi.mocked(contractService.listContractRepaymentKinds).mockResolvedValue({kinds: repaymentKinds})
     vi.mocked(contractService.listContracts).mockResolvedValue({contracts: [draft, open, closed]})
     vi.mocked(contractService.listContractBatches).mockResolvedValue({batches: [openOp, plain, postedPayout, draftOp]})
+    vi.mocked(contractService.listContractOperations).mockImplementation(async (req) => ({operations: operations(req.kind_id)}))
+    vi.mocked(contractService.replaceContractRemindRules).mockResolvedValue({rules: [], violations: []})
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
     vi.mocked(contractSalaryAccountService.listSalaryAccounts).mockResolvedValue({salary_accounts: salaryAccounts})
     batchFocusRequest.value = null
@@ -115,11 +129,11 @@ describe('ContractTab', () => {
 
   it('renders the columns with the number first and the note last, and the rows in server order', async () => {
     const w = await mountTab()
-    expect(w.findAll('.top th').map((h) => h.text())).toEqual(['Number', 'Kind', 'State', 'Counterparty', 'Currency', 'Start date', 'End date', 'Note'])
+    expect(w.findAll('.top th').map((h) => h.text())).toEqual(['Number', 'Kind', 'State', 'Counterparty', 'Currency', 'Start date', 'End date', 'Balance', 'Rate', 'Note'])
     expect(rowsOf(w).map((r) => r.findAll('td').map((c) => c.text()))).toEqual([
-      ['1', 'Work', 'Draft', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', 'note1'],
-      ['2', 'Work', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', 'note2'],
-      ['3', 'Work', 'Closed', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', 'note3'],
+      ['1', 'Work', 'Draft', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', 'note1'],
+      ['2', 'Work', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', 'note2'],
+      ['3', 'Work', 'Closed', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', 'note3'],
     ])
     expect(contractService.listContracts).toHaveBeenCalledWith({number: '', kind_id: '', state_id: '', counterparty_id: '0'})
     expect(w.find('.table-wrap').exists()).toBe(true)
@@ -143,7 +157,7 @@ describe('ContractTab', () => {
 
   it('offers the kinds and states of the backend in the filters', async () => {
     const w = await mountTab()
-    expect(w.findAll('[data-test=kind-filter] option').map((o) => o.text())).toEqual(['Any', 'Work'])
+    expect(w.findAll('[data-test=kind-filter] option').map((o) => o.text())).toEqual(['Any', 'Work', 'Bank deposit', 'Bank loan'])
     expect(w.findAll('[data-test=state-filter] option').map((o) => o.text())).toEqual(['Any', 'Draft', 'Open', 'Closed'])
   })
 
@@ -249,19 +263,28 @@ describe('ContractTab', () => {
     expect(rowsOf(w)).toHaveLength(3)
   })
 
-  it('creates a contract with the button, F2 and a request posted while the tab is open', async () => {
+  it('offers the contract kinds under New: the button, F2 and a request posted while the tab is open open the list', async () => {
     const w = await mountTab()
+    const menu = () => w.findAll('.top .dropdown-panel button').map((b) => b.text())
     await btn(w, 'new').trigger('click')
+    expect(menu()).toEqual(['Work', 'Bank deposit', 'Bank loan'])
+    await btn(w, 'new-deposit').trigger('click')
     await flushPromises()
     expect(w.find('.dialog-title-text').text()).toBe('New contract')
+    expect((w.find('[data-test=kind]').element as HTMLSelectElement).value).toBe('deposit')
+    expect(w.find('[data-test=deposit-block]').exists()).toBe(true)
     await closeDialog(w)
     await press('F2')
-    expect(w.find('.dialog-title-text').text()).toBe('New contract')
+    expect(menu()).toEqual(['Work', 'Bank deposit', 'Bank loan'])
+    expect(document.activeElement?.textContent).toBe('Work')
+    await btn(w, 'new-work').trigger('click')
+    await flushPromises()
+    expect((w.find('[data-test=kind]').element as HTMLSelectElement).value).toBe('work')
+    expect(w.find('[data-test=deposit-block]').exists()).toBe(false)
     await closeDialog(w)
     postContractNewRequest()
     await flushPromises()
-    expect(w.find('.dialog-title-text').text()).toBe('New contract')
-    await closeDialog(w)
+    expect(menu()).toEqual(['Work', 'Bank deposit', 'Bank loan'])
   })
 
   it('opens the editor with F7, Enter and double click, then reloads the list selecting the saved contract', async () => {
@@ -307,7 +330,7 @@ describe('ContractTab', () => {
   it('renders the operations with the number first, the note last and the net amount of payouts only', async () => {
     const w = await mountTab()
     await selectContract(w, 0)
-    expect(w.findAll('[data-test=operations] th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Operation', 'Status', 'Net amount', 'Note'])
+    expect(w.findAll('[data-test=operations] th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Operation', 'Status', 'Amount', 'Note'])
     expect(opRowsOf(w).map((r) => r.findAll('td').map((c) => c.text()))).toEqual([
       ['1', stamp(), 'Open', 'Posted', '', ''],
       ['2', stamp(), 'Payout', 'Not posted', '870,00 $', 'note2'],
@@ -434,7 +457,7 @@ describe('ContractTab', () => {
   })
 
   it('unposts with the button and Shift+F9 and shows violations in the common dialog without reloading', async () => {
-    vi.mocked(contractService.unpostContractBatch).mockResolvedValue({batch: undefined, violations: [violation('id', 'error.contract_has_posted_payouts')]})
+    vi.mocked(contractService.unpostContractBatch).mockResolvedValue({batch: undefined, violations: [violation('id', 'error.contract_has_posted_operations')]})
     const w = await mountTab()
     await selectContract(w, 0)
     await opRowsOf(w)[0]!.trigger('click')
@@ -443,7 +466,7 @@ describe('ContractTab', () => {
     await flushPromises()
     expect(contractService.unpostContractBatch).toHaveBeenCalledWith({id: '1'})
     expect(document.body.textContent).toContain('The posting cannot be cancelled')
-    expect(document.body.textContent).toContain('The contract has posted payouts')
+    expect(document.body.textContent).toContain('The contract has posted operations')
     expect(contractService.listContractBatches).not.toHaveBeenCalled()
     document.body.querySelector<HTMLButtonElement>('footer .btn')!.click()
     await flushPromises()
@@ -607,5 +630,202 @@ describe('ContractTab', () => {
     await flushPromises()
     await afterFilter()
     expect(vi.mocked(contractService.listContracts).mock.calls.at(-1)![0].counterparty_id).toBe('3')
+  })
+
+  describe('deposit', () => {
+    const dep = depositContract('5', {remind_rules: [{id: '1', operation_id: 'topup', period_kind: 'month', day_no: '5'}]})
+    const topup = depositOp('11')
+    const interest = depositOp('12', {operation: {id: 'interest', label: 'Interest'}, amount: '1234', posted: true, ledger_batch_id: '8'})
+    const opening = history('10', {kind_id: 'deposit', posted: true})
+    beforeEach(() => {
+      vi.mocked(contractService.listContracts).mockResolvedValue({contracts: [dep, open]})
+      vi.mocked(contractService.listContractBatches).mockResolvedValue({batches: [opening, topup, interest]})
+    })
+
+    it('shows the balance and the rate of a deposit in the list and the amounts of its operations', async () => {
+      const w = await mountTab()
+      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['5', 'Bank deposit', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '1500,00 $', '10,25 %', 'note5'])
+      expect(opRowsOf(w).map((r) => r.findAll('td').map((c) => c.text())[4])).toEqual(['', '500,00 $', '12,34 $'])
+    })
+
+    it('offers the operations of the deposit kind under New operation and opens the deposit operation editor', async () => {
+      const w = await mountTab()
+      expect(contractService.listContractOperations).toHaveBeenCalledWith({kind_id: 'deposit'})
+      await btn(w, 'op-new').trigger('click')
+      expect(w.findAll('[data-test=operations] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Top-up', 'Partial withdrawal', 'Interest accrual', 'Close'])
+      await btn(w, 'op-new-withdraw').trigger('click')
+      await flushPromises()
+      expect(titles()).toEqual(['New operation: Partial withdrawal'])
+      await closeTopDialog()
+      await opRowsOf(w)[1]!.trigger('dblclick')
+      await flushPromises()
+      expect(titles()).toEqual(['Operation: Top-up'])
+      await closeTopDialog()
+      await opRowsOf(w)[2]!.trigger('dblclick')
+      await flushPromises()
+      expect(titles()).toEqual(['Operation: Interest accrual (posted)'])
+      await closeTopDialog()
+      await opRowsOf(w)[0]!.trigger('dblclick')
+      await flushPromises()
+      expect(titles()).toEqual(['Operation: Open (posted)'])
+      await closeTopDialog()
+    })
+
+    it('duplicates a deposit operation and offers its GL entries', async () => {
+      vi.mocked(contractService.createDepositOperation).mockResolvedValue({batch: depositOp('13'), violations: []})
+      const w = await mountTab()
+      await opRowsOf(w)[2]!.trigger('click')
+      expect(isDisabled(w, ['op-duplicate', 'op-entries'])).toEqual([false, false])
+      await opRowsOf(w)[0]!.trigger('click')
+      expect(isDisabled(w, ['op-duplicate', 'op-entries'])).toEqual([true, true])
+      await opRowsOf(w)[1]!.trigger('click')
+      await pressOps(w, 'F6', {ctrlKey: true})
+      expect(contractService.createDepositOperation).toHaveBeenCalledWith({
+        contract_id: '5', operation_id: 'topup', deposit_operation: {date_time: '0', note: `Duplicate of operation 11 dated ${stamp()} — note11`, account_id: '4', amount: '50000'},
+      })
+    })
+
+    it('enables Create drafts for an operation with reminder rules and reloads the operations after the drafts are created', async () => {
+      vi.mocked(contractService.createRemindDrafts).mockResolvedValue({created_ids: ['20'], skipped: [], violations: []})
+      const w = await mountTab()
+      // открытие и операция без правил - нельзя; пополнение с правилом - можно
+      expect(isDisabled(w, ['op-drafts'])).toEqual([true])
+      await opRowsOf(w)[2]!.trigger('click')
+      expect(isDisabled(w, ['op-drafts'])).toEqual([true])
+      await opRowsOf(w)[1]!.trigger('click')
+      expect(isDisabled(w, ['op-drafts'])).toEqual([false])
+      await btn(w, 'op-drafts').trigger('click')
+      await flushPromises()
+      expect(titles()).toEqual(['Create drafts: Top-up'])
+      document.body.querySelector<HTMLButtonElement>('[data-test=create]')!.click()
+      await flushPromises()
+      expect(contractService.createRemindDrafts).toHaveBeenCalledWith(expect.objectContaining({contract_id: '5', operation_id: 'topup', sample_id: '11'}))
+      vi.mocked(contractService.listContractBatches).mockClear()
+      document.body.querySelector<HTMLButtonElement>('footer [data-test=close]')!.click()
+      await flushPromises()
+      expect(titles()).toEqual([])
+      expect(contractService.listContractBatches).toHaveBeenCalledWith({contract_id: '5', number: ''})
+    })
+
+    it('opens the deposit contract in its editor with the deposit block', async () => {
+      const w = await mountTab()
+      await press('F7')
+      expect(w.find('[data-test=deposit-block]').exists()).toBe(true)
+      expect((w.find('[data-test=rate]').element as HTMLInputElement).value).toBe('10,25')
+      await closeDialog(w)
+    })
+  })
+  describe('loan', () => {
+    const loan = loanContract('6')
+    const opening = history('10', {kind_id: 'loan', posted: true})
+    const drawdown = depositOp('11', {kind_id: 'loan', operation: {id: 'drawdown', label: 'Drawdown'}, amount: '1000000', posted: true, ledger_batch_id: '7'})
+    const pay = loanPayment('12')
+    const fine = otherPayment('13')
+    const amend = amendOp('14', loan)
+    const postedAmend = amendOp('15', loan, {posted: true, note: 'cut'})
+    beforeEach(() => {
+      vi.mocked(contractService.listContracts).mockResolvedValue({contracts: [loan, open]})
+      vi.mocked(contractService.listContractBatches).mockResolvedValue({batches: [opening, drawdown, pay, fine, amend, postedAmend]})
+    })
+
+    it('shows the loan debt and rate in the list, the operation amounts and the changed terms of amendments', async () => {
+      const w = await mountTab()
+      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['6', 'Bank loan', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '8000,00 $', '12,00 %', 'note6'])
+      const cells = opRowsOf(w).map((r) => r.findAll('td').map((c) => c.text()))
+      expect(cells.map((c) => c[4])).toEqual(['', '10000,00 $', '800,00 $', '50,00 $', '', ''])
+      expect(cells[4]![5]).toBe('Changed: Annual rate, Number of payments')
+      expect(cells[5]![5]).toBe('Changed: Annual rate, Number of payments — cut')
+      expect(opRowsOf(w)[4]!.findAll('td')[5]!.attributes('title')).toBe('Changed: Annual rate, Number of payments')
+    })
+
+    it('routes each loan operation to its editor', async () => {
+      const w = await mountTab()
+      await btn(w, 'op-new').trigger('click')
+      expect(w.findAll('[data-test=operations] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Loan drawdown', 'Payment', 'Other payment', 'Terms amendment', 'Close'])
+      await btn(w, 'op-new').trigger('click')
+      const cases: [string, string][] = [
+        ['drawdown', 'New operation: Loan drawdown'], ['payment', 'New operation: Payment'], ['other_payment', 'New operation: Other payment'], ['amend', 'New operation: Terms amendment'],
+      ]
+      for (const [id, title] of cases) {
+        await btn(w, 'op-new').trigger('click')
+        await btn(w, `op-new-${id}`).trigger('click')
+        await flushPromises()
+        expect(titles()).toEqual([title])
+        await closeTopDialog()
+      }
+      const edits = ['Operation: Open (posted)', 'Operation: Loan drawdown (posted)', 'Operation: Payment', 'Operation: Other payment', 'Operation: Terms amendment',
+        'Operation: Terms amendment (posted)']
+      for (const [i, title] of edits.entries()) {
+        await opRowsOf(w)[i]!.trigger('dblclick')
+        await flushPromises()
+        expect(titles()).toEqual([title])
+        expect(document.body.querySelector('[data-test=terms]') !== null).toBe(title.includes('amendment'))
+        await closeTopDialog()
+      }
+    })
+
+    it('duplicates payments and other payments, but not amendments, and offers their GL entries', async () => {
+      vi.mocked(contractService.createLoanPayment).mockResolvedValue({batch: loanPayment('20'), violations: []})
+      vi.mocked(contractService.createOtherPayment).mockResolvedValue({batch: otherPayment('21'), violations: []})
+      vi.mocked(contractService.createLoanDrawdown).mockResolvedValue({batch: drawdown, violations: []})
+      const w = await mountTab()
+      await opRowsOf(w)[4]!.trigger('click')
+      expect(isDisabled(w, ['op-duplicate', 'op-entries'])).toEqual([true, true])
+      await opRowsOf(w)[2]!.trigger('click')
+      expect(isDisabled(w, ['op-duplicate'])).toEqual([false])
+      await pressOps(w, 'F6', {ctrlKey: true})
+      expect(contractService.createLoanPayment).toHaveBeenCalledWith({
+        contract_id: '6', payment: {date_time: '0', note: `Duplicate of operation 12 dated ${stamp()} — note12`, account_id: '4', body: '70000', interest: '10000'},
+      })
+      await opRowsOf(w)[3]!.trigger('click')
+      await pressOps(w, 'F6', {ctrlKey: true})
+      expect(contractService.createOtherPayment).toHaveBeenCalledWith({
+        contract_id: '6', other_payment: {date_time: '0', note: `Duplicate of operation 13 dated ${stamp()} — note13`, expense_account_id: '2', account_id: '4', amount: '5000'},
+      })
+      await opRowsOf(w)[1]!.trigger('click')
+      expect(isDisabled(w, ['op-entries'])).toEqual([false])
+      await pressOps(w, 'F6', {ctrlKey: true})
+      expect(contractService.createLoanDrawdown).toHaveBeenCalledWith({
+        contract_id: '6', drawdown: {date_time: '0', note: `Duplicate of operation 11 dated ${stamp()} — note11`, account_id: '4', amount: '1000000'},
+      })
+    })
+
+    it('calculates payments instead of drafts for the loan payment and reloads the operations after creating them', async () => {
+      vi.mocked(contractService.createLoanPayments).mockResolvedValue({
+        start_date: '20261115', debt: '800000', remaining: '10', computed_value: '84000', value: '84000', rows: [], skipped: [], created_ids: ['30'], violations: [],
+      })
+      vi.mocked(contractService.previewLoanPayments).mockResolvedValue({
+        start_date: '20261115', debt: '800000', remaining: '10', computed_value: '84000', value: '84000', rows: [], skipped: [], created_ids: [], violations: [],
+      })
+      const w = await mountTab()
+      await opRowsOf(w)[2]!.trigger('click')
+      expect(isDisabled(w, ['op-drafts', 'op-calc-payments'])).toEqual([true, false])
+      await btn(w, 'op-calc-payments').trigger('click')
+      await flushPromises()
+      expect(titles()).toEqual(['Calculate payments'])
+      document.body.querySelector<HTMLButtonElement>('footer [data-test=calculate]')!.click()
+      await flushPromises()
+      document.body.querySelector<HTMLButtonElement>('footer [data-test=create]')!.click()
+      await flushPromises()
+      expect(contractService.createLoanPayments).toHaveBeenCalledWith(expect.objectContaining({contract_id: '6', periods: '12', include_drafts: true}))
+      vi.mocked(contractService.listContractBatches).mockClear()
+      document.body.querySelector<HTMLButtonElement>('footer [data-test=close]')!.click()
+      await flushPromises()
+      expect(contractService.listContractBatches).toHaveBeenCalledWith({contract_id: '6', number: ''})
+      // у договора другого вида кнопки расчета нет
+      await rowsOf(w)[1]!.trigger('click')
+      await flushPromises()
+      expect(btn(w, 'op-calc-payments').exists()).toBe(false)
+    })
+
+    it('opens a new amendment from the contract editor of an open contract', async () => {
+      const w = await mountTab()
+      await press('F7')
+      expect(w.find('[data-test=loan-block]').exists()).toBe(true)
+      await w.find('[data-test=amend]').trigger('click')
+      await flushPromises()
+      expect(titles()).toEqual(['New operation: Terms amendment'])
+      await closeTopDialog()
+    })
   })
 })

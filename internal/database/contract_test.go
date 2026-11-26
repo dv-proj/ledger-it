@@ -170,16 +170,18 @@ func wantKeys(t *testing.T, what string, vs []ledger.Violation, want ...string) 
 	}
 }
 
-// Схема: таблицы STRICT, перечисления заполнены миграцией и совпадают с кодом, виды допускают все операции.
+// Схема: таблицы STRICT, перечисления заполнены кодом с названиями на языке БД и совпадают с кодом, виды допускают все
+// операции.
 func TestContractSchema(t *testing.T) {
 	env := newContractEnv(t)
 	for _, table := range []string{"contract_kind", "contract_state", "contract_operation", "contract_kind_operation", "contract_table",
-		"contract_batch", "contract_trans", "contract_salary_account", "contract_salary_trans"} {
+		"contract_batch", "contract_trans", "contract_salary_account", "contract_salary_trans", "contract_work", "contract_amend",
+		"contract_deposit_amend", "contract_work_amend", "contract_repayment_kind", "contract_loan", "contract_loan_amend"} {
 		if got := env.queryInt(`SELECT count(*) FROM pragma_table_list WHERE name = ? AND strict = 1`, table); got != 1 {
 			t.Errorf("%s must be a STRICT table", table)
 		}
 	}
-	var kinds, states, ops []string
+	var kinds, states, ops, repayments []string
 	for _, k := range ledger.ContractKinds() {
 		kinds = append(kinds, string(k))
 	}
@@ -189,14 +191,47 @@ func TestContractSchema(t *testing.T) {
 	for _, o := range ledger.ContractOperations() {
 		ops = append(ops, string(o))
 	}
-	for table, want := range map[string][]string{"contract_kind": kinds, "contract_state": states, "contract_operation": ops} {
+	for _, r := range ledger.ContractRepaymentKinds() {
+		repayments = append(repayments, string(r))
+	}
+	for table, want := range map[string][]string{"contract_kind": kinds, "contract_state": states, "contract_operation": ops,
+		"contract_repayment_kind": repayments} {
 		if got := env.queryStr(`SELECT group_concat(id) FROM (SELECT id FROM ` + table + ` ORDER BY rowid)`); got != strings.Join(want, ",") {
 			t.Errorf("%s rows = %s, want %v", table, got, want)
 		}
 	}
-	if got := env.queryStr(`SELECT group_concat(operation_id) FROM (SELECT operation_id FROM contract_kind_operation
-	  WHERE kind_id = 'work' ORDER BY rowid)`); got != strings.Join(ops, ",") {
-		t.Errorf("work operations = %s, want %v", got, ops)
+	lang, err := dbLanguage(env.ctx, env.svc.DB())
+	if err != nil {
+		t.Fatal(err)
+	}
+	labels := map[string]string{}
+	for _, k := range ledger.ContractKinds() {
+		labels["contract_kind/"+string(k)] = i18n.T(lang, k.NameKey())
+	}
+	for _, s := range ledger.ContractStates() {
+		labels["contract_state/"+string(s)] = i18n.T(lang, s.NameKey())
+	}
+	for _, o := range ledger.ContractOperations() {
+		labels["contract_operation/"+string(o)] = i18n.T(lang, o.NameKey())
+	}
+	for _, r := range ledger.ContractRepaymentKinds() {
+		labels["contract_repayment_kind/"+string(r)] = i18n.T(lang, r.NameKey())
+	}
+	for key, want := range labels {
+		table, id, _ := strings.Cut(key, "/")
+		if got := env.queryStr(`SELECT label FROM `+table+` WHERE id = ?`, id); got != want {
+			t.Errorf("%s label = %q, want %q", key, got, want)
+		}
+	}
+	for _, k := range ledger.ContractKinds() {
+		var want []string
+		for _, o := range k.Operations() {
+			want = append(want, string(o))
+		}
+		if got := env.queryStr(`SELECT group_concat(operation_id) FROM (SELECT operation_id FROM contract_kind_operation
+		  WHERE kind_id = ? ORDER BY rowid)`, string(k)); got != strings.Join(want, ",") {
+			t.Errorf("%s operations = %s, want %v", k, got, want)
+		}
 	}
 	if got := env.queryStr(`SELECT is_auto || '|' || sort_order FROM ledger_operation WHERE id = 'contract_work_payout'`); got != "1|900" {
 		t.Errorf("contract operation = %q, want 1|900", got)
@@ -243,14 +278,19 @@ func TestContractTranslations(t *testing.T) {
 		ledger.KeyContractCounterpartyUnknown, ledger.KeyContractKindRequired, ledger.KeyContractKindUnknown,
 		ledger.KeyContractCurrencyRequired, ledger.KeyContractCurrencyUnknown, ledger.KeyContractHasOperations,
 		ledger.KeyContractNotDraft, ledger.KeyContractNotOpen, ledger.KeyContractNotClosed, ledger.KeyContractClosed,
-		ledger.KeyContractHasPostedPayouts, ledger.KeyContractNotStateOperation, ledger.KeyContractOperationUnsupported, ledger.KeyContractNotPayout, ledger.KeyContractNoLedgerOperation,
+		ledger.KeyContractHasPostedOperations, ledger.KeyContractNotStateOperation, ledger.KeyContractOperationUnsupported, ledger.KeyContractNotPayout, ledger.KeyContractNoLedgerOperation,
 		ledger.KeyContractAccountRequired, ledger.KeyContractAccountUnknown, ledger.KeyContractAccountInvalid,
 		ledger.KeyContractAccountCurrency, ledger.KeyContractLineAccountRequired, ledger.KeyContractLineSalaryRequired,
 		ledger.KeyContractLineSalaryUnknown, ledger.KeyContractLineAmountInvalid, ledger.KeyContractLinesRequired,
 		ledger.KeyContractAccrualRequired, ledger.KeyContractNetNotPositive, ledger.KeyContractPosted,
 		ledger.KeyContractAlreadyPosted, ledger.KeyContractNotPosted, ledger.KeySalaryAccountNameRequired,
 		ledger.KeySalaryAccountNameDuplicate, ledger.KeySalaryAccountAccountRequired, ledger.KeySalaryAccountAccountUnknown,
-		ledger.KeySalaryAccountAccountInvalid, ledger.KeySalaryAccountDirectionInvalid, ledger.KeySalaryAccountInUse}
+		ledger.KeySalaryAccountAccountInvalid, ledger.KeySalaryAccountDirectionInvalid, ledger.KeySalaryAccountInUse,
+		"contract_operation.amend", "contract_operation.other_payment", "operation.contract_other_payment",
+		ledger.KeyContractTermsLocked, ledger.KeyContractWorkSalaryInvalid, ledger.KeyContractNotAmend, ledger.KeyContractAmendNoChanges,
+		ledger.KeyContractAmendBeforeLast, ledger.KeyContractAmendNotLast, ledger.KeyContractDateEndBeforeOperations,
+		ledger.KeyContractNotOtherPayment, ledger.KeyContractExpenseAccountRequired, ledger.KeyContractExpenseSameAsPayment,
+		"testdata.contract_amend_salary", "testdata.deposit_amend_rate", "testdata.deposit_other_payment"}
 	for _, lang := range i18n.Languages() {
 		for _, k := range keys {
 			if got := i18n.T(lang, k); got == k {
@@ -299,7 +339,8 @@ func TestContractNoDatabase(t *testing.T) {
 func TestContractEnumLists(t *testing.T) {
 	env := newContractEnv(t)
 	kinds, err := env.svc.ListContractKinds(env.ctx)
-	if err != nil || !reflect.DeepEqual(kinds, []ledger.ContractKind{{ID: "work", Label: "Work"}}) {
+	if err != nil || !reflect.DeepEqual(kinds, []ledger.ContractKind{{ID: "work", Label: "Work"}, {ID: "deposit", Label: "Bank deposit"},
+		{ID: "loan", Label: "Bank loan"}}) {
 		t.Errorf("kinds = %+v, err = %v", kinds, err)
 	}
 	states, err := env.svc.ListContractStates(env.ctx)
@@ -309,8 +350,28 @@ func TestContractEnumLists(t *testing.T) {
 	}
 	ops, err := env.svc.ListContractOperations(env.ctx, ledger.ContractKindWork)
 	if err != nil || !reflect.DeepEqual(ops, []ledger.ContractOperation{{ID: "open", Label: "Open"}, {ID: "close", Label: "Close"},
-		{ID: "payout", Label: "Payout"}}) {
+		{ID: "amend", Label: "Terms amendment"}, {ID: "payout", Label: "Payout"}}) {
 		t.Errorf("operations = %+v, err = %v", ops, err)
+	}
+	ops, err = env.svc.ListContractOperations(env.ctx, ledger.ContractKindDeposit)
+	if err != nil || !reflect.DeepEqual(ops, []ledger.ContractOperation{{ID: "open", Label: "Open"}, {ID: "close", Label: "Close"},
+		{ID: "amend", Label: "Terms amendment"}, {ID: "topup", Label: "Top-up"}, {ID: "withdraw", Label: "Partial withdrawal"},
+		{ID: "interest", Label: "Interest accrual"}, {ID: "other_payment", Label: "Other payment"}}) {
+		t.Errorf("deposit operations = %+v, err = %v", ops, err)
+	}
+	ops, err = env.svc.ListContractOperations(env.ctx, ledger.ContractKindLoan)
+	if err != nil || !reflect.DeepEqual(ops, []ledger.ContractOperation{{ID: "open", Label: "Open"}, {ID: "close", Label: "Close"},
+		{ID: "amend", Label: "Terms amendment"}, {ID: "other_payment", Label: "Other payment"}, {ID: "drawdown", Label: "Loan drawdown"},
+		{ID: "payment", Label: "Payment"}}) {
+		t.Errorf("loan operations = %+v, err = %v", ops, err)
+	}
+	repayments, err := env.svc.ListContractRepaymentKinds(env.ctx)
+	if err != nil || !reflect.DeepEqual(repayments, []ledger.ContractRepaymentKind{{ID: "equal", Label: "Equal installments"},
+		{ID: "annuity", Label: "Annuity"}}) {
+		t.Errorf("repayment kinds = %+v, err = %v", repayments, err)
+	}
+	if ops, err = env.svc.ListContractOperations(env.ctx, ""); err != nil || len(ops) != len(ledger.ContractOperations()) {
+		t.Errorf("all operations = %+v, err = %v", ops, err)
 	}
 	if ops, err = env.svc.ListContractOperations(env.ctx, "unknown"); err != nil || len(ops) != 0 {
 		t.Errorf("operations of an unknown kind = %+v, err = %v", ops, err)
@@ -444,7 +505,8 @@ func TestContractKindAndCurrencyLockedByOperations(t *testing.T) {
 	if _, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in); err != nil || len(vs) > 0 {
 		t.Fatal(vs, err)
 	}
-	env.postOp(c, ledger.ContractOpOpen)
+	// Непроведенное открытие: договор в черновике, но операция у него уже есть.
+	env.newOp(c, ledger.ContractOpOpen)
 	in.Currency = "EUR"
 	in.Note = "other"
 	_, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in)
@@ -458,7 +520,7 @@ func TestContractKindAndCurrencyLockedByOperations(t *testing.T) {
 	// Тот же вид и валюта, другое примечание и контрагент - допустимо.
 	in = env.in()
 	in.Note, in.CounterpartyID = "other", env.newCounterparty("EMP2")
-	if upd, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in); err != nil || len(vs) > 0 || upd.Note != "other" || upd.State.ID != ledger.ContractOpen {
+	if upd, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in); err != nil || len(vs) > 0 || upd.Note != "other" || upd.State.ID != ledger.ContractDraft {
 		t.Errorf("update with operations: %+v, violations = %+v, err = %v", upd, vs, err)
 	}
 	// БД держит то же правило составными внешними ключами.
@@ -672,7 +734,7 @@ func TestUnpostOpeningWithPostedPayouts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantKeys(t, "unpost opening with a posted payout", vs, "id=error.contract_has_posted_payouts")
+	wantKeys(t, "unpost opening with a posted payout", vs, "id=error.contract_has_posted_operations")
 	if env.contractDump() != before {
 		t.Error("rejected unpost changed the database")
 	}
@@ -719,7 +781,7 @@ func TestPostedStateOperationImmutable(t *testing.T) {
 		"insert posted":   {`INSERT INTO contract_batch (contract_id, kind_id, currency_id, operation_id, posted) VALUES (` + itoa(int64(c.ID)) + `, 'work', 'USD', 'close', 1)`, "posted contract operation"},
 		"ledger batch":    {`UPDATE contract_batch SET ledger_batch_id = 1 WHERE id = ` + itoa(int64(un.ID)), "only by posting"},
 		"invalid flag":    {`UPDATE contract_batch SET posted = 2 WHERE id = ` + itoa(int64(un.ID)), "only by posting"},
-		"line of the op":  {`INSERT INTO contract_trans (batch_id, currency_id, account_id, amount, line_no) VALUES (` + itoa(int64(un.ID)) + `, 'USD', ` + itoa(int64(env.sal)) + `, -1, 0)`, "only a payout has lines"},
+		"line of the op":  {`INSERT INTO contract_trans (batch_id, currency_id, account_id, amount, line_no) VALUES (` + itoa(int64(un.ID)) + `, 'USD', ` + itoa(int64(env.sal)) + `, -1, 0)`, "an opening, a closing or an amendment has no lines"},
 		"account on open": {`UPDATE contract_batch SET account_id = ` + itoa(int64(env.pay)) + ` WHERE id = ` + itoa(int64(un.ID)), "CHECK"},
 	} {
 		if err := env.exec(tc.query); err == nil || !strings.Contains(err.Error(), tc.part) {
@@ -943,7 +1005,7 @@ func TestPayoutDatabaseConstraints(t *testing.T) {
 		{"line account is virtual", insTrans, []any{int64(d.ID), "USD", virtual, 5}, "virtual or trading"},
 		{"line account is trading", insTrans, []any{int64(d.ID), "USD", trading, 5}, "virtual or trading"},
 		{"zero line amount", insTrans, []any{int64(d.ID), "USD", int64(env.sal), 0}, "CHECK"},
-		{"line of a state operation", insTrans, []any{history, "USD", int64(env.sal), 5}, "only a payout has lines"},
+		{"line of a state operation", insTrans, []any{history, "USD", int64(env.sal), 5}, "an opening, a closing or an amendment has no lines"},
 		{"payout account currency differs", `UPDATE contract_batch SET account_id = ? WHERE id = ?`, []any{int64(env.eur), int64(d.ID)}, "FOREIGN KEY"},
 		{"payout account is virtual", `UPDATE contract_batch SET account_id = ? WHERE id = ?`, []any{virtual, int64(d.ID)}, "virtual or trading"},
 		{"payout account on a state operation", `UPDATE contract_batch SET account_id = ? WHERE id = ?`, []any{int64(env.pay), history}, "CHECK"},
@@ -1480,8 +1542,9 @@ func TestContractUsageFlags(t *testing.T) {
 	}
 }
 
-// Тестовые данные: справочник начислений и удержаний, два договора (черновик и открытый), две разнесенные выплаты и
-// черновик выплаты; проводки сбалансированы, а нетто - на расчетном счете.
+// Тестовые данные: справочник начислений и удержаний, два договора (черновик и открытый с окладом и счетом доходов),
+// проведенное повышение оклада, две разнесенные выплаты и черновик выплаты; проводки сбалансированы, а нетто - на
+// расчетном счете.
 func TestTestDataContracts(t *testing.T) {
 	at := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
@@ -1510,22 +1573,36 @@ func TestTestDataContracts(t *testing.T) {
 				t.Errorf("%s: counterparty of %q = %+v, want %q", lang, s.Name, s.Counterparty, wantCP[s.Name])
 			}
 		}
-		contracts, err := env.svc.ListContracts(env.ctx, ledger.ContractFilter{})
+		contracts, err := env.svc.ListContracts(env.ctx, ledger.ContractFilter{Kind: ledger.ContractKindWork})
 		if err != nil || len(contracts) != 2 {
 			t.Fatalf("%s: contracts = %+v, err = %v", lang, contracts, err)
 		}
 		open, draft := contracts[0], contracts[1]
+		// Правила напоминаний открытого договора: выплата 5-го и 20-го числа.
+		if rules := open.RemindRules; len(rules) != 2 || rules[0].Period != ledger.RemindMonth || rules[0].DayNo != 5 ||
+			rules[1].DayNo != 20 || rules[1].Operation != ledger.ContractOpPayout || len(draft.RemindRules) != 0 {
+			t.Errorf("%s: remind rules = %+v / %+v", lang, open.RemindRules, draft.RemindRules)
+		}
 		if draft.State.ID != ledger.ContractDraft || draft.HasOperations || open.State.ID != ledger.ContractOpen || !open.HasOperations ||
 			draft.Counterparty.FullCode != "EMPLOYER" || open.Counterparty.FullCode != "EMPLOYER" || draft.Currency.ID != "USD" {
 			t.Errorf("%s: contracts = %+v", lang, contracts)
 		}
+		salaryCode := ledger.ChartFullCode(lang, slugIncome, "salary")
+		if open.Work == nil || open.Work.Salary != 3300*100 || open.Work.IncomeAccount.FullCode != salaryCode ||
+			draft.Work == nil || draft.Work.Salary != 0 {
+			t.Errorf("%s: work terms = %+v / %+v", lang, open.Work, draft.Work)
+		}
 		batches, err := env.svc.ListContractBatches(env.ctx, ledger.ContractBatchFilter{Contract: open.ID})
-		if err != nil || len(batches) != 4 {
+		if err != nil || len(batches) != 5 {
 			t.Fatalf("%s: operations = %d, err = %v", lang, len(batches), err)
 		}
 		var posted, unposted, history int
 		for _, b := range batches {
 			switch {
+			case b.Operation.ID == ledger.ContractOpAmend:
+				if !b.Posted || b.Amend.Old == nil || b.Amend.Old.Work.Salary != 3000*100 || b.Amend.New.Work.Salary != 3300*100 {
+					t.Errorf("%s: salary amendment = %+v", lang, b.Amend)
+				}
 			case b.Operation.ID != ledger.ContractOpPayout:
 				if b.Operation.ID != ledger.ContractOpOpen || !b.Posted || b.BatchID != 0 {
 					t.Errorf("%s: state operation = %+v, want a posted opening", lang, b)

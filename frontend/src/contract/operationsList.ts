@@ -1,6 +1,6 @@
 import {computed, ref, watch} from 'vue'
 import type {Violation} from '@/api/gen/common'
-import type {Contract, ContractBatch} from '@/api/gen/contract'
+import type {Contract, ContractBatch, ContractBatchResult} from '@/api/gen/contract'
 import {contractService} from '@/api/rpc'
 import {useViolationContext, type ViolationsView} from '@/batches/batchesList'
 import {violationText} from '@/batches/violationText'
@@ -8,7 +8,9 @@ import {useDialogs} from '@/dialogs/store'
 import {duplicateNote, payoutDuplicateInput, runDuplicate} from '@/docform/duplicate'
 import {type MessageKey, t} from '@/i18n'
 import {useShell} from '@/shell/store'
-import {operationRows, PAYOUT_OPERATION} from './operationRows'
+import {refId} from '@/docform/fields'
+import {contractTerms} from './amend'
+import {DRAWDOWN_OPERATION, isLedgerOperation, LOAN_PAYMENT_OPERATION, operationRows, OTHER_PAYMENT_OPERATION, PAYOUT_OPERATION} from './operationRows'
 
 // Состояние нижней части вкладки договоров: операции выбранного договора - список с сервера, выбор, действия над выбранной операцией.
 // contract - выбранный договор (undefined - не выбран); список перечитывается при смене договора.
@@ -24,10 +26,13 @@ export function useOperationsList(contract: () => Contract | undefined, onChange
   const violationsView = ref<ViolationsView | null>(null)
   let loadSeq = 0
 
-  const rows = computed(() => operationRows(batches.value, {decimalSeparator: shell.decimalSeparator.value, dateTime: shell.formatDateTime}))
+  const rows = computed(() => {
+    const c = contract()
+    return operationRows(batches.value, {decimalSeparator: shell.decimalSeparator.value, dateTime: shell.formatDateTime, terms: c ? contractTerms(c) : undefined})
+  })
   const selected = computed(() => batches.value.find((b) => b.id === selectedId.value))
-  // Выплата: только у нее есть строки (изменение в редакторе выплаты), дублирование и проводки ГК
-  const selectedPayout = computed(() => (selected.value?.operation?.id === PAYOUT_OPERATION ? selected.value : undefined))
+  // Операция с проводками ГК (выплата, операции вклада и кредита, прочий платеж): ее можно дублировать и смотреть проводки
+  const selectedLedger = computed(() => (isLedgerOperation(selected.value?.operation?.id) ? selected.value : undefined))
   const violationContext = useViolationContext(() => [])
 
   // Загружает операции договора; выбор сохраняется, если строка осталась в списке; preferId - выбрать эту операцию
@@ -126,14 +131,31 @@ export function useOperationsList(contract: () => Contract | undefined, onChange
     onChanged()
   }
 
-  // Дублирование выбранной выплаты: новая неразнесенная выплата с текущим моментом; после создания она выбирается в списке
+  // Создает копию операции с проводками ГК: тот же вид операции, текущий момент, примечание копии
+  function createCopy(c: Contract, b: ContractBatch, note: string): Promise<ContractBatchResult> {
+    const operationId = b.operation?.id ?? ''
+    const account_id = refId(b.account) || '0'
+    if (operationId === PAYOUT_OPERATION) return contractService.createPayout({contract_id: c.id, payout: payoutDuplicateInput(b, note)})
+    if (operationId === DRAWDOWN_OPERATION) return contractService.createLoanDrawdown({contract_id: c.id, drawdown: {date_time: '0', note, account_id, amount: b.amount}})
+    if (operationId === LOAN_PAYMENT_OPERATION) {
+      return contractService.createLoanPayment({contract_id: c.id, payment: {date_time: '0', note, account_id, body: b.body, interest: b.interest}})
+    }
+    if (operationId === OTHER_PAYMENT_OPERATION) {
+      return contractService.createOtherPayment({
+        contract_id: c.id, other_payment: {date_time: '0', note, expense_account_id: refId(b.expense_account) || '0', account_id, amount: b.amount},
+      })
+    }
+    return contractService.createDepositOperation({contract_id: c.id, operation_id: operationId, deposit_operation: {date_time: '0', note, account_id, amount: b.amount}})
+  }
+
+  // Дублирование выбранной операции с проводками ГК: новая непроведенная операция с текущим моментом; после создания она выбирается в списке
   async function duplicateSelected(): Promise<void> {
-    const b = selectedPayout.value
+    const b = selectedLedger.value
     const c = contract()
     if (!b || !c) return
     const note = duplicateNote({id: b.id, dateTime: shell.formatDateTime(b.date_time), note: b.note})
     await runDuplicate(async () => {
-      const res = await contractService.createPayout({contract_id: c.id, payout: payoutDuplicateInput(b, note)})
+      const res = await createCopy(c, b, note)
       return {id: res.batch?.id, violations: res.violations}
     }, {showViolations, showError: (err) => dialogs.showError(err), reload: (id) => reload(id)})
   }
@@ -147,7 +169,7 @@ export function useOperationsList(contract: () => Contract | undefined, onChange
   })
 
   return {
-    batches, rows, selectedId, selected, selectedPayout, loading, loaded, violationsView,
+    batches, rows, selectedId, selected, selectedLedger, loading, loaded, violationsView,
     init: reload, reload, refresh: reload, select, onKey, removeSelected, duplicateSelected,
     post: () => run(true),
     unpost: () => run(false),

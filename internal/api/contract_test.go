@@ -395,9 +395,9 @@ func TestPostUnpostStateOperationViolations(t *testing.T) {
 		t.Errorf("post = %+v", got)
 	}
 	env.contract.UnpostContractBatchMock.Expect(minimock.AnyContext, 7).Return(ledger.ContractBatch{},
-		[]ledger.Violation{ledger.ContractHasPostedPayouts(5)}, nil)
+		[]ledger.Violation{ledger.ContractHasPostedOperations(5)}, nil)
 	got = decodeContractBatchResult(t, env.call(ledgerpb.ContractServiceUnpostContractBatchMethod, `{"id":7}`))
-	if got.Batch != nil || len(got.Violations) != 1 || got.Violations[0].Key != "error.contract_has_posted_payouts" {
+	if got.Batch != nil || len(got.Violations) != 1 || got.Violations[0].Key != "error.contract_has_posted_operations" {
 		t.Errorf("unpost violations = %+v", got)
 	}
 	env.contract.PostContractBatchMock.Expect(minimock.AnyContext, 6).Return(ledger.ContractBatch{},

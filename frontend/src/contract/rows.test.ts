@@ -3,10 +3,11 @@ import {setLanguage} from '@/i18n'
 import {apiDateText, dateTextToApi} from './dates'
 import {operationRows} from './operationRows'
 import {contractRows} from './rows'
-import {contract, history, payout} from './testData'
+import {rateText, rateValue} from './rate'
+import {contract, depositContract, depositOp, history, payout} from './testData'
 import {EMPTY_CONTRACT_FILTER, toContractRequest} from './filter'
 
-const fmt = {codeSeparator: ':', dateFormat: 'DD.MM.YYYY'}
+const fmt = {codeSeparator: ':', dateFormat: 'DD.MM.YYYY', decimalSeparator: ','}
 
 describe('contract rows', () => {
   beforeEach(() => setLanguage('en_US'))
@@ -14,7 +15,7 @@ describe('contract rows', () => {
   it('formats the row texts: labels from translations, counterparty code and name, dates in the DB format', () => {
     const [row] = contractRows([contract('7')], fmt)
     expect(row).toEqual({
-      id: '7', kind: 'Work', state: 'Open', stateId: 'open', counterparty: 'A Alpha', currency: 'USD', dateStart: '01.11.2026', dateEnd: '31.12.2026', note: 'note7',
+      id: '7', kind: 'Work', state: 'Open', stateId: 'open', counterparty: 'A Alpha', currency: 'USD', dateStart: '01.11.2026', dateEnd: '31.12.2026', balance: '', rate: '', note: 'note7',
     })
   })
 
@@ -23,6 +24,12 @@ describe('contract rows', () => {
     expect(contractRows([contract('1')], fmt)[0]).toMatchObject({kind: 'Работа', state: 'Открыт'})
     const unknown = contract('2', {kind: {id: 'x', label: 'Custom'}})
     expect(contractRows([unknown], fmt)[0]!.kind).toBe('Custom')
+  })
+
+  it('shows the balance with the currency symbol and the rate of a deposit only', () => {
+    const [work, deposit] = contractRows([contract('1'), depositContract('2')], fmt)
+    expect([work!.balance, work!.rate]).toEqual(['', ''])
+    expect([deposit!.kind, deposit!.balance, deposit!.rate]).toEqual(['Bank deposit', '1500,00 $', '10,25 %'])
   })
 
   it('shows empty dates and a missing counterparty as empty text', () => {
@@ -45,6 +52,24 @@ describe('operation rows', () => {
     ])
     expect(rows[0]!.dateTime).toBe('dt20261105103000')
     expect(rows[0]!.note).toBe('note5')
+  })
+
+  it('shows the amount of a deposit operation', () => {
+    const rows = operationRows([depositOp('7'), depositOp('8', {operation: {id: 'interest', label: 'I'}, amount: '1234'})], f)
+    expect(rows.map((r) => [r.operation, r.net])).toEqual([['Top-up', '500,00 $'], ['Interest accrual', '12,34 $']])
+  })
+})
+
+describe('deposit rate', () => {
+  it('converts the percent text to hundredths of a percent and back without float drift', () => {
+    expect(rateValue('10,25', ',')).toBe('1025')
+    expect(rateValue('0,07', ',')).toBe('7')
+    expect(rateValue('1,1', ',')).toBe('110')
+    expect(rateValue('16.3', '.')).toBe('1630')
+    expect(rateValue('', ',')).toBe('0')
+    expect(rateText('1025', ',')).toBe('10,25')
+    expect(rateText('7', ',')).toBe('0,07')
+    expect(rateText('1630', '.')).toBe('16.30')
   })
 })
 

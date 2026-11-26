@@ -14,10 +14,21 @@ import {useSplit, VSPLIT_KEY, VSPLIT_MIN_PANE, VSPLIT_TABLE} from '@/items/useSp
 import {NUMBER_COLUMN} from '@/table/docColumns'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {useContractList} from './contractList'
+import {LOAN_KIND} from './amend'
+import AmendEditDialog from './AmendEditDialog.vue'
 import ContractEditDialog from './ContractEditDialog.vue'
+import DepositOperationEditDialog from './DepositOperationEditDialog.vue'
+import {useKindOperations} from './kindOperations'
+import {enumLabel} from './labels'
 import {useOperationsList} from './operationsList'
-import {PAYOUT_OPERATION} from './operationRows'
+import {
+  AMEND_OPERATION, isAmountOperation, isUnplannedOperation, LOAN_PAYMENT_OPERATION, OTHER_PAYMENT_OPERATION, PAYOUT_OPERATION,
+} from './operationRows'
+import LoanPaymentEditDialog from './LoanPaymentEditDialog.vue'
+import LoanPaymentsDialog from './LoanPaymentsDialog.vue'
+import OtherPaymentEditDialog from './OtherPaymentEditDialog.vue'
 import PayoutEditDialog from './PayoutEditDialog.vue'
+import RemindDraftsDialog from './RemindDraftsDialog.vue'
 import StateOperationEditDialog from './StateOperationEditDialog.vue'
 import type {StateOperationId} from './stateOperationForm'
 import {contractNewRequest} from './newRequest'
@@ -29,15 +40,20 @@ const list = useContractList()
 const {filter, rows, selectedId, selected, violationsView} = list
 // Операции следуют за выбранным договором; после проведения/отмены/удаления состояние договора в верхнем списке перечитывается
 const ops = useOperationsList(() => selected.value, () => void list.refresh())
-const {selectedId: opSelectedId, selectedPayout, violationsView: opViolationsView} = ops
+const {selectedId: opSelectedId, selectedLedger, violationsView: opViolationsView} = ops
 const cmd = useCommands()
 const browse = useBrowse()
+// Операции видов договоров (contract_kind_operation): пункты «Новая операция»
+const kindOps = useKindOperations()
 
-// Редактор договора открыт: null - закрыт, {contract: undefined} - новый договор; savedId - договор, сохраненный в редакторе
-const editor = ref<{ contract?: Contract; savedId?: string } | null>(null)
-// Редактор операции открыт: kind - выплата или открытие/закрытие; batch не задана - новая операция; savedId - операция, сохраненная в редакторе
-type OperationKind = typeof PAYOUT_OPERATION | StateOperationId
-const opEditor = ref<{ kind: OperationKind; batch?: ContractBatch; savedId?: string } | null>(null)
+// Редактор договора открыт: null - закрыт, {contract: undefined, kind} - новый договор вида kind; savedId - договор, сохраненный в редакторе
+const editor = ref<{ contract?: Contract; kind?: string; savedId?: string } | null>(null)
+// Редактор операции открыт: kind - id операции договора (по нему выбирается диалог); batch не задана - новая операция; savedId - операция, сохраненная в редакторе
+const opEditor = ref<{ kind: string; batch?: ContractBatch; savedId?: string } | null>(null)
+// Диалог «Создать черновики» по правилам напоминаний: образец - выбранная операция
+const draftsDialog = ref<{ sample: ContractBatch; created: boolean } | null>(null)
+// Диалог «Рассчитать платежи» по кредиту: created - черновики созданы
+const paymentsDialog = ref<{ created: boolean } | null>(null)
 
 const anyLabel = computed(() => t('contract.filter.any'))
 
@@ -56,6 +72,8 @@ const columns = [
   {key: 'currency', defaultWidth: 90, minWidth: 40},
   {key: 'date_start', defaultWidth: 120, minWidth: 40},
   {key: 'date_end', defaultWidth: 120, minWidth: 40},
+  {key: 'balance', defaultWidth: 150, minWidth: 40},
+  {key: 'rate', defaultWidth: 90, minWidth: 40},
   {key: 'note', defaultWidth: 260, minWidth: 40},
 ]
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('contracts', columns)
@@ -72,6 +90,7 @@ const opColumns = [
 const opCols = useColumnWidths('contract_operations', opColumns)
 
 const tableEl = ref<HTMLElement | null>(null)
+const newContractMenu = ref<InstanceType<typeof DropdownPanel> | null>(null)
 const newOperationMenu = ref<InstanceType<typeof DropdownPanel> | null>(null)
 const opTableEl = ref<HTMLElement | null>(null)
 const focusTable = (): void => void nextTick(() => tableEl.value?.focus())
@@ -82,38 +101,66 @@ const canEdit = computed(() => !!selected.value)
 const canOpen = computed(() => selected.value?.state?.id === 'draft')
 const canClose = computed(() => selected.value?.state?.id === 'open')
 
-// Операции: изменять, удалять, проводить и отменять проведение можно у любой; дублировать и смотреть проводки ГК - только у выплаты
+// Операции: изменять, удалять, проводить и отменять проведение можно у любой; дублировать и смотреть проводки ГК - у выплаты и операций вклада
 const opSelected = ops.selected
 const canOpEdit = computed(() => !!opSelected.value)
 const canOpDelete = computed(() => !!opSelected.value && !opSelected.value.posted)
 const canOpPost = canOpDelete
 const canOpUnpost = computed(() => !!opSelected.value?.posted)
+// Кредит: платежи создаются расчетом («Рассчитать платежи»), а не копиями по правилам напоминаний
+const isLoan = computed(() => selected.value?.kind?.id === LOAN_KIND)
+// «Создать черновики»: выбрана операция (не открытие/закрытие/изменение условий, не платеж кредита), для которой у договора есть правила напоминаний
+const canDrafts = computed(() => {
+  const id = opSelected.value?.operation?.id
+  if (!id || isUnplannedOperation(id) || (isLoan.value && id === LOAN_PAYMENT_OPERATION)) return false
+  return !!selected.value?.remind_rules.some((r) => r.operation_id === id)
+})
+// «Рассчитать платежи»: у открытого кредита
+const canCalcPayments = computed(() => isLoan.value && selected.value?.state?.id === 'open')
 
-const openNew = (): void => {
-  editor.value = {}
+// Пункты «Новая операция» - операции вида выбранного договора
+const newOperationItems = computed(() => kindOps.of(selected.value?.kind?.id).map((o) => ({id: o.id, label: enumLabel('contract_operation', o)})))
+watch(() => selected.value?.kind?.id, (k) => void (k && kindOps.load(k)), {immediate: true})
+
+const openNew = (kind: string): void => {
+  editor.value = {kind}
+}
+const showNewMenu = (): void => {
+  if (cmd['contracts.new'].enabled.value) void newContractMenu.value?.show()
 }
 const openEdit = (): void => {
   const c = selected.value
   if (c) editor.value = {contract: c}
 }
-const openNewOperation = (kind: OperationKind): void => {
+const openDrafts = (): void => {
+  const b = opSelected.value
+  if (b && canDrafts.value) draftsDialog.value = {sample: b, created: false}
+}
+const openCalcPayments = (): void => {
+  if (canCalcPayments.value) paymentsDialog.value = {created: false}
+}
+const openNewOperation = (kind: string): void => {
   if (selected.value) opEditor.value = {kind}
 }
 const openEditOperation = (): void => {
   const b = opSelected.value
-  if (b) opEditor.value = {kind: (b.operation?.id ?? PAYOUT_OPERATION) as OperationKind, batch: b}
+  if (b) opEditor.value = {kind: b.operation?.id ?? PAYOUT_OPERATION, batch: b}
 }
 
-// Команда создания (из меню, панели или кнопки вкладки) прислала запрос: редактор открывается
+// Вкладка готова (виды договоров загружены): список «Создать» можно показать
+let markReady: () => void = () => undefined
+const ready = new Promise<void>((resolve) => (markReady = resolve))
+
+// Команда создания (из меню или панели) прислала запрос: открывается список видов нового договора
 watch(contractNewRequest, (req) => {
   if (!req) return
   contractNewRequest.value = null
-  if (!editor.value) openNew()
+  if (!editor.value) void ready.then(() => nextTick(showNewMenu))
 }, {immediate: true})
 
 
 // Горячие клавиши работают, пока вкладка показана и поверх нет диалогов
-const dialogOpen = (): boolean => !!editor.value || !!opEditor.value || !!violationsView.value || !!opViolationsView.value || dialogs.anyOpen()
+const dialogOpen = (): boolean => !!editor.value || !!opEditor.value || !!draftsDialog.value || !!paymentsDialog.value || !!violationsView.value || !!opViolationsView.value || dialogs.anyOpen()
 
 async function removeSelected(): Promise<void> {
   await list.removeSelected()
@@ -134,7 +181,7 @@ async function quickTransition(open: boolean): Promise<void> {
   if (created) await ops.reload()
 }
 
-// Клавиши не зависят от того, где фокус. Договоры: F2 - создать, F7 - изменить, F8 - удалить, F5 - обновить.
+// Клавиши не зависят от того, где фокус. Договоры: F2 - список «Создать» (вид договора), F7 - изменить, F8 - удалить, F5 - обновить.
 // Операции договора (с Ctrl): Ctrl+F2 - список «Новая операция», Ctrl+F7 - изменить, Ctrl+F8 - удалить, Ctrl+F6 - дублировать, Ctrl+F5 - обновить;
 // F9 - провести, Shift+F9 - отменить проведение (эти клавиши есть только у операций)
 function onWindowKeydown(e: KeyboardEvent): void {
@@ -145,11 +192,11 @@ function onWindowKeydown(e: KeyboardEvent): void {
       void removeOperation()
     } else if (e.key === 'F6') {
       e.preventDefault()
-      if (!selectedPayout.value) return
+      if (!selectedLedger.value) return
       void duplicateOperation()
     } else if (e.key === 'F2') {
       e.preventDefault()
-      // Выпадающий список видов новой операции (выплата, открыть, закрыть)
+      // Выпадающий список операций вида договора
       void newOperationMenu.value?.show()
     } else if (e.key === 'F7') {
       e.preventDefault()
@@ -165,7 +212,8 @@ function onWindowKeydown(e: KeyboardEvent): void {
     void removeSelected()
   } else if (e.key === 'F2') {
     e.preventDefault()
-    void cmd['contracts.new'].run()
+    // Выпадающий список видов нового договора
+    showNewMenu()
   } else if (e.key === 'F7') {
     e.preventDefault()
     openEdit()
@@ -203,6 +251,32 @@ function onEditorSaved(id: string): void {
 }
 function onOpEditorSaved(id: string): void {
   if (opEditor.value) opEditor.value.savedId = id
+}
+function onDraftsCreated(): void {
+  if (draftsDialog.value) draftsDialog.value.created = true
+}
+// После закрытия диалога черновиков список операций перечитывается (если что-то создано)
+function closeDrafts(): void {
+  const created = draftsDialog.value?.created
+  draftsDialog.value = null
+  if (created) void ops.refresh()
+  focusOpTable()
+}
+
+function onPaymentsCreated(): void {
+  if (paymentsDialog.value) paymentsDialog.value.created = true
+}
+function closePayments(): void {
+  const created = paymentsDialog.value?.created
+  paymentsDialog.value = null
+  if (created) void ops.refresh()
+  focusOpTable()
+}
+
+// «Изменить условия» из диалога договора: диалог договора закрывается, открывается новая операция изменения условий выбранного договора
+function onEditorAmend(): void {
+  closeEditor()
+  openNewOperation(AMEND_OPERATION)
 }
 
 // После закрытия редактора список перечитывается, выбирается последний сохраненный договор, фокус возвращается к таблице
@@ -253,7 +327,7 @@ for (const open of [dialogs.currenciesOpen, dialogs.counterpartiesOpen]) {
 onMounted(() => {
   window.addEventListener('keydown', onWindowKeydown)
   tableEl.value?.focus()
-  void list.init()
+  void list.init().finally(markReady)
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 </script>
@@ -286,7 +360,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         </div>
 
         <div class="bar">
-          <button type="button" class="btn" data-test="new" :disabled="!cmd['contracts.new'].enabled.value" :title="`${t('contract.button.new')} (F2)`" @click="cmd['contracts.new'].run()">{{ t('contract.button.new') }} (F2)</button>
+          <DropdownPanel ref="newContractMenu" data-test="new" :label="`${t('contract.button.new')} (F2)`" :disabled="!cmd['contracts.new'].enabled.value" :title="`${t('contract.button.new')} (F2)`">
+            <template #default="{close}">
+              <button v-for="k in list.kindChoices.value" :key="k.id" type="button" role="menuitem" class="menu-item" :data-test="`new-${k.id}`" @click="close(false); openNew(k.id)">{{ k.label }}</button>
+            </template>
+          </DropdownPanel>
           <button type="button" class="btn" data-test="edit" :title="`${t('contract.button.edit')} (F7)`" :disabled="!canEdit" @click="openEdit">{{ t('contract.button.edit') }} (F7)</button>
           <button type="button" class="btn" data-test="delete" :title="`${t('contract.button.delete')} (F8)`" :disabled="!canEdit" @click="removeSelected">{{ t('contract.button.delete') }} (F8)</button>
           <button type="button" class="btn" data-test="open" :title="t('contract.button.open_hint')" :disabled="!canOpen" @click="quickTransition(true)">{{ t('contract.button.open') }}</button>
@@ -308,6 +386,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
               <th class="resizable">{{ t('contract.column.currency') }}<span class="col-resizer" v-bind="resizerProps('currency')"/></th>
               <th class="resizable">{{ t('contract.column.date_start') }}<span class="col-resizer" v-bind="resizerProps('date_start')"/></th>
               <th class="resizable">{{ t('contract.column.date_end') }}<span class="col-resizer" v-bind="resizerProps('date_end')"/></th>
+              <th class="resizable num">{{ t('contract.column.balance') }}<span class="col-resizer" v-bind="resizerProps('balance')"/></th>
+              <th class="resizable num">{{ t('contract.column.rate') }}<span class="col-resizer" v-bind="resizerProps('rate')"/></th>
               <th class="resizable">{{ t('doc.note') }}<span class="col-resizer" v-bind="resizerProps('note')"/></th>
             </tr>
             </thead>
@@ -321,6 +401,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
               <td>{{ row.currency }}</td>
               <td>{{ row.dateStart }}</td>
               <td>{{ row.dateEnd }}</td>
+              <td class="num">{{ row.balance }}</td>
+              <td class="num">{{ row.rate }}</td>
               <td>{{ row.note }}</td>
             </tr>
             <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
@@ -343,17 +425,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <div class="bar">
             <DropdownPanel ref="newOperationMenu" data-test="op-new" :label="t('contract.operation.button.new')" :title="`${t('contract.operation.button.new')} (Ctrl+F2)`">
               <template #default="{close}">
-                <button type="button" role="menuitem" class="menu-item" data-test="op-new-payout" @click="close(false); openNewOperation('payout')">{{ t('contract_operation.payout') }}</button>
-                <button type="button" role="menuitem" class="menu-item" data-test="op-new-open" @click="close(false); openNewOperation('open')">{{ t('contract_operation.open') }}</button>
-                <button type="button" role="menuitem" class="menu-item" data-test="op-new-close" @click="close(false); openNewOperation('close')">{{ t('contract_operation.close') }}</button>
+                <button v-for="o in newOperationItems" :key="o.id" type="button" role="menuitem" class="menu-item" :data-test="`op-new-${o.id}`" @click="close(false); openNewOperation(o.id)">{{ o.label }}</button>
               </template>
             </DropdownPanel>
             <button type="button" class="btn" data-test="op-edit" :title="`${t('contract.button.edit')} (Ctrl+F7)`" :disabled="!canOpEdit" @click="openEditOperation">{{ t('contract.button.edit') }} (Ctrl+F7)</button>
             <button type="button" class="btn" data-test="op-delete" :title="`${t('contract.button.delete')} (Ctrl+F8)`" :disabled="!canOpDelete" @click="removeOperation">{{ t('contract.button.delete') }} (Ctrl+F8)</button>
             <button type="button" class="btn" data-test="op-post" :title="`${t('contract.button.post')} (F9)`" :disabled="!canOpPost" @click="ops.post()">{{ t('contract.button.post') }} (F9)</button>
             <button type="button" class="btn" data-test="op-unpost" :title="`${t('contract.button.unpost')} (Shift+F9)`" :disabled="!canOpUnpost" @click="ops.unpost()">{{ t('contract.button.unpost') }} (Shift+F9)</button>
-            <button type="button" class="btn" data-test="op-duplicate" :title="`${t('doc.duplicate_hint')} (Ctrl+F6)`" :disabled="!selectedPayout" @click="duplicateOperation">{{ t('doc.duplicate') }}</button>
-            <GlEntriesButton data-test="op-entries" :batch-id="selectedPayout?.ledger_batch_id ?? ''" :posted="!!selectedPayout?.posted"/>
+            <button type="button" class="btn" data-test="op-duplicate" :title="`${t('doc.duplicate_hint')} (Ctrl+F6)`" :disabled="!selectedLedger" @click="duplicateOperation">{{ t('doc.duplicate') }}</button>
+            <button type="button" class="btn" data-test="op-drafts" :title="t('contract.button.drafts_hint')" :disabled="!canDrafts" @click="openDrafts">{{ t('contract.button.drafts') }}</button>
+            <button v-if="isLoan" type="button" class="btn" data-test="op-calc-payments" :title="t('contract.button.calc_payments_hint')" :disabled="!canCalcPayments"
+                    @click="openCalcPayments">{{ t('contract.button.calc_payments') }}</button>
+            <GlEntriesButton data-test="op-entries" :batch-id="selectedLedger?.ledger_batch_id ?? ''" :posted="!!selectedLedger?.posted"/>
             <button type="button" class="btn" data-test="op-refresh" :disabled="ops.loading.value" :title="`${t('contract.button.refresh')} (Ctrl+F5)`" @click="ops.refresh()">{{ t('contract.button.refresh') }} (Ctrl+F5)</button>
           </div>
 
@@ -380,7 +463,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
                 <td>{{ row.operation }}</td>
                 <td>{{ t(row.posted ? 'contract.status.posted' : 'contract.status.not_posted') }}</td>
                 <td class="num">{{ row.net }}</td>
-                <td>{{ row.note }}</td>
+                <td :title="row.changes || undefined">{{ row.note }}</td>
               </tr>
               <tr v-if="ops.rows.value.length === 0 && ops.loaded.value" class="empty">
                 <td :colspan="opColumns.length">{{ t('contract.operations.empty') }}</td>
@@ -392,9 +475,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       </section>
     </div>
 
-    <ContractEditDialog v-if="editor" :contract="editor.contract" @close="closeEditor" @saved="onEditorSaved"/>
-    <PayoutEditDialog v-if="opEditor && selected && opEditor.kind === 'payout'" :contract="selected" :batch="opEditor.batch" @close="closeOpEditor" @saved="onOpEditorSaved"/>
-    <StateOperationEditDialog v-else-if="opEditor && selected" :contract="selected" :operation="opEditor.kind as StateOperationId" :batch="opEditor.batch" @close="closeOpEditor" @saved="onOpEditorSaved"/>
+    <ContractEditDialog v-if="editor" :contract="editor.contract" :kind="editor.kind" @close="closeEditor" @saved="onEditorSaved" @amend="onEditorAmend"/>
+    <template v-if="opEditor && selected">
+      <PayoutEditDialog v-if="opEditor.kind === PAYOUT_OPERATION" :contract="selected" :batch="opEditor.batch" @close="closeOpEditor" @saved="onOpEditorSaved"/>
+      <DepositOperationEditDialog v-else-if="isAmountOperation(opEditor.kind)" :contract="selected" :operation="opEditor.kind" :batch="opEditor.batch"
+                                  @close="closeOpEditor" @saved="onOpEditorSaved"/>
+      <LoanPaymentEditDialog v-else-if="opEditor.kind === LOAN_PAYMENT_OPERATION" :contract="selected" :batch="opEditor.batch" @close="closeOpEditor" @saved="onOpEditorSaved"/>
+      <OtherPaymentEditDialog v-else-if="opEditor.kind === OTHER_PAYMENT_OPERATION" :contract="selected" :batch="opEditor.batch" @close="closeOpEditor" @saved="onOpEditorSaved"/>
+      <AmendEditDialog v-else-if="opEditor.kind === AMEND_OPERATION" :contract="selected" :batch="opEditor.batch" @close="closeOpEditor" @saved="onOpEditorSaved"/>
+      <StateOperationEditDialog v-else :contract="selected" :operation="opEditor.kind as StateOperationId" :batch="opEditor.batch"
+                                @close="closeOpEditor" @saved="onOpEditorSaved"/>
+    </template>
+    <RemindDraftsDialog v-if="draftsDialog && selected" :contract="selected" :sample="draftsDialog.sample" @close="closeDrafts" @created="onDraftsCreated"/>
+    <LoanPaymentsDialog v-if="paymentsDialog && selected" :contract="selected" @close="closePayments" @created="onPaymentsCreated"/>
     <BatchViolationsDialog v-if="violationsView" :title="violationsView.title" :lines="violationsView.lines" @close="list.closeViolations()"/>
     <BatchViolationsDialog v-if="opViolationsView" :title="opViolationsView.title" :lines="opViolationsView.lines" @close="ops.closeViolations()"/>
   </div>

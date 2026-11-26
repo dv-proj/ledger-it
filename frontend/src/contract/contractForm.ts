@@ -1,29 +1,50 @@
-import {computed, ref} from 'vue'
-import type {Contract, ContractInput, ContractKind} from '@/api/gen/contract'
+import {computed, ref, watch} from 'vue'
+import type {Contract, ContractDepositInput, ContractInput, ContractLoanInput, ContractWorkInput} from '@/api/gen/contract'
 import type {Counterparty} from '@/api/gen/counterparty'
 import type {Currency} from '@/api/gen/common'
 import {contractService, counterpartyService, databaseService} from '@/api/rpc'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {counterpartyCode, counterpartyOptions} from '@/counterparties/options'
+import {minorText, refId} from '@/docform/fields'
+import {parseScaled, scaledDigits} from '@/format/scaled'
+import {useEnums} from '@/enums/store'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
+import {DEPOSIT_KIND, LOAN_KIND, LOAN_PAYMENT_RULE, WORK_KIND} from './amend'
+import {useContractAccounts} from './accounts'
 import {apiDateText, dateTextToApi} from './dates'
+import {useKindOperations} from './kindOperations'
+import {rateText, rateValue} from './rate'
 import {enumLabel} from './labels'
+import {isUnplannedOperation} from './operationRows'
+import {type RemindRuleRow, useRemindRules} from './remindRules'
 
-export type ContractFieldName = 'counterparty' | 'kind' | 'currency' | 'date_start' | 'date_end'
+export type ContractFieldName =
+  | 'counterparty' | 'kind' | 'currency' | 'date_start' | 'date_end' | 'rate' | 'deposit_account' | 'interest_account' | 'payout_account'
+  | 'salary' | 'income_account' | 'amount' | 'payments_count' | 'repayment_kind' | 'loan_account' | 'payment_account'
 
-// Соответствие поля нарушения (backend) полю формы
+// Соответствие поля нарушения (backend) полю формы; "deposit", "loan" (параметры вида в целом) и contract_terms_locked - общее сообщение
 const FIELD_MAP: Record<string, ContractFieldName> = {
   counterparty_id: 'counterparty', kind_id: 'kind', currency_id: 'currency', date_start: 'date_start', date_end: 'date_end',
+  'deposit.rate': 'rate', 'deposit.deposit_account_id': 'deposit_account', 'deposit.interest_account_id': 'interest_account', 'deposit.payout_account_id': 'payout_account',
+  'work.salary': 'salary', 'work.income_account_id': 'income_account',
+  'loan.rate': 'rate', 'loan.amount': 'amount', 'loan.payments_count': 'payments_count', 'loan.repayment_kind_id': 'repayment_kind',
+  'loan.loan_account_id': 'loan_account', 'loan.interest_account_id': 'interest_account', 'loan.payment_account_id': 'payment_account',
 }
 
-const refId = (r: {id: string} | undefined): string => (r && r.id !== '0' ? r.id : '')
+export {DEPOSIT_KIND}
+
+// Итог сохранения: договор сохранен (contract) и правила напоминаний сохранены (done)
+export interface ContractSubmitResult {
+  contract?: Contract
+  done: boolean
+}
 
 // Состояние и отправка формы договора (создание, если edited не задан); без привязки к компоненту.
 // Правила проверки живут на backend: форма отправляет значения и показывает нарушения.
-export function useContractForm(edited: Contract | undefined) {
+export function useContractForm(edited: Contract | undefined, newKind = '') {
   const {language} = useI18n()
   const shell = useShell()
   const dialogs = useDialogs()
@@ -31,16 +52,37 @@ export function useContractForm(edited: Contract | undefined) {
 
   const current = ref<Contract | undefined>(edited)
   const counterpartyValue = ref(refId(edited?.counterparty))
-  const kindValue = ref(edited?.kind?.id ?? '')
+  const kindValue = ref(edited?.kind?.id ?? newKind)
   const currencyValue = ref(edited?.currency?.id ?? '')
   const dateStartValue = ref(apiDateText(edited?.date_start ?? '0', shell.dateFormat.value))
   const dateEndValue = ref(apiDateText(edited?.date_end ?? '0', shell.dateFormat.value))
   const noteValue = ref(edited?.note ?? '')
   const busy = ref(false)
+  // Параметры вклада: ставка текстом в процентах, признак капитализации, три счета ('' - не выбран)
+  const dep = edited?.deposit
+  // Реквизиты трудового договора: оклад (на руки в месяц) и счет доходов; кредита - ставка, сумма, число платежей, вид погашения, три счета
+  const work = edited?.work
+  const loan = edited?.loan
+  const denom = (): number => currencies.value.find((c) => c.id === currencyValue.value)?.denom ?? edited?.currency?.denom ?? 1
+  const editedDenom = edited?.currency?.denom ?? 1
+  const editedRate = dep?.rate ?? loan?.rate
+  const rateValueText = ref(editedRate ? rateText(editedRate, shell.decimalSeparator.value) : '')
+  const capitalization = ref(dep?.capitalization ?? false)
+  const depositAccountValue = ref(refId(dep?.deposit_account))
+  const interestAccountValue = ref(refId(dep?.interest_account ?? loan?.interest_account))
+  const payoutAccountValue = ref(refId(dep?.payout_account))
+  const salaryValue = ref(minorText(work?.salary ?? '0', editedDenom, shell.decimalSeparator.value))
+  const incomeAccountValue = ref(refId(work?.income_account))
+  const amountValue = ref(minorText(loan?.amount ?? '0', editedDenom, shell.decimalSeparator.value))
+  const paymentsCountValue = ref(loan && loan.payments_count !== '0' ? loan.payments_count : '')
+  const repaymentKindValue = ref(loan?.repayment_kind_id ?? '')
+  const loanAccountValue = ref(refId(loan?.loan_account))
+  const paymentAccountValue = ref(refId(loan?.payment_account))
 
   const counterparties = ref<Counterparty[]>([])
   const currencies = ref<Currency[]>([])
-  const kinds = ref<ContractKind[]>([])
+  const enums = useEnums()
+  const kinds = enums.contractKinds
 
   const {clear, editable, errors, generalError, violations} = useViolations(FIELD_MAP, () => language.value)
   const counterparty = editable(counterpartyValue, 'counterparty')
@@ -49,9 +91,52 @@ export function useContractForm(edited: Contract | undefined) {
   const dateStart = editable(dateStartValue, 'date_start')
   const dateEnd = editable(dateEndValue, 'date_end')
   const note = noteValue
+  const rate = editable(rateValueText, 'rate')
+  const depositAccount = editable(depositAccountValue, 'deposit_account')
+  const interestAccount = editable(interestAccountValue, 'interest_account')
+  const payoutAccount = editable(payoutAccountValue, 'payout_account')
+  const salary = editable(salaryValue, 'salary')
+  const incomeAccount = editable(incomeAccountValue, 'income_account')
+  const amount = editable(amountValue, 'amount')
+  const paymentsCount = editable(paymentsCountValue, 'payments_count')
+  const repaymentKind = editable(repaymentKindValue, 'repayment_kind')
+  const loanAccount = editable(loanAccountValue, 'loan_account')
+  const paymentAccount = editable(paymentAccountValue, 'payment_account')
+  const isDeposit = computed(() => kindValue.value === DEPOSIT_KIND)
+  const isWork = computed(() => kindValue.value === WORK_KIND)
+  const isLoan = computed(() => kindValue.value === LOAN_KIND)
+  // Знак валюты договора у сумм (оклад, сумма кредита)
+  const currencyMark = computed(() => {
+    const c = currencies.value.find((x) => x.id === currencyValue.value) ?? (edited?.currency?.id === currencyValue.value ? edited.currency : undefined)
+    return c ? c.symbol || c.id : ''
+  })
+  // Знаков дроби у сумм в валюте договора
+  const digits = computed(() => scaledDigits(denom()))
+  // Виды погашения кредита - из кэша перечислений
+  const repaymentKindChoices = computed(() => enums.contractRepaymentKinds.value.map((k) => ({id: k.id, label: enumLabel('contract_repayment_kind', k)})))
+
+  // Счета параметров вида - в валюте договора
+  const accounts = useContractAccounts(() => currencyValue.value)
+  for (const a of [dep?.deposit_account, dep?.interest_account, dep?.payout_account, work?.income_account, loan?.loan_account, loan?.interest_account, loan?.payment_account]) accounts.seed(a)
 
   // Вид и валюта договора с операциями менять нельзя (правило backend; здесь только удобство)
   const locked = computed(() => !!current.value?.has_operations)
+  // После открытия условия меняются только операцией «Изменение условий»: в диалоге меняются примечание и напоминания
+  const termsLocked = computed(() => !!current.value && current.value.state?.id !== 'draft')
+  // «Изменить условия» - у открытого договора
+  const canAmend = computed(() => current.value?.state?.id === 'open')
+
+  // Правила напоминаний: операции - разрешенные виду договора, кроме открытия, закрытия и изменения условий
+  const kindOps = useKindOperations()
+  watch(kindValue, (k) => void kindOps.load(k), {immediate: true})
+  const remindOperationChoices = computed(() => kindOps.of(kindValue.value).filter((o) => !isUnplannedOperation(o.id)).map((o) => ({id: o.id, label: enumLabel('contract_operation', o)})))
+  const rules = useRemindRules(edited?.remind_rules ?? [], tr)
+  // Правило «Платежа» кредита - условие (периодичность платежей): после открытия меняется только операцией
+  const ruleLocked = (row: RemindRuleRow): boolean => termsLocked.value && isLoan.value && row.operation === LOAN_PAYMENT_RULE
+  // Операции для строки правил: у закрытого правила - все (только для показа), иначе без «Платежа», пока условия закрыты
+  const ruleOperationChoices = (row: RemindRuleRow) => (ruleLocked(row) || !(termsLocked.value && isLoan.value)
+    ? remindOperationChoices.value
+    : remindOperationChoices.value.filter((o) => o.id !== LOAN_PAYMENT_RULE))
   // Состояние показывается только для чтения: новый договор - черновик
   const stateLabel = computed(() => (current.value?.state ? enumLabel('contract_state', current.value.state) : tr('contract_state.draft')))
 
@@ -76,39 +161,75 @@ export function useContractForm(edited: Contract | undefined) {
   const loadCounterparties = (): Promise<void> => guarded(async () => void (counterparties.value = (await counterpartyService.listCounterparties({})).counterparties))
   const loadCurrencies = (): Promise<void> => guarded(async () => void (currencies.value = (await databaseService.listDatabaseCurrencies({})).currencies))
   // У нового договора вид по умолчанию - первый из списка
-  const loadKinds = (): Promise<void> => guarded(async () => {
-    kinds.value = (await contractService.listContractKinds({})).kinds
+  const loadKinds = async (): Promise<void> => {
+    if (!enums.loaded.value) await enums.load()
     if (kindValue.value === '' && kinds.value[0]) kindValue.value = kinds.value[0].id
-  })
-  const loadAll = (): void => void Promise.all([loadCounterparties(), loadCurrencies(), loadKinds()])
+  }
+  const loadAll = (): void => void Promise.all([loadCounterparties(), loadCurrencies(), loadKinds(), accounts.load()])
+
+  const sep = (): string => shell.decimalSeparator.value
+  // Параметры вида уходят только у своего вида: вклад, работа, кредит
+  function buildDeposit(): ContractDepositInput | undefined {
+    if (!isDeposit.value) return undefined
+    return {
+      rate: rateValue(rateValueText.value, sep()), capitalization: capitalization.value,
+      deposit_account_id: depositAccountValue.value || '0', interest_account_id: interestAccountValue.value || '0', payout_account_id: payoutAccountValue.value || '0',
+    }
+  }
+  function buildWork(): ContractWorkInput | undefined {
+    if (!isWork.value) return undefined
+    return {salary: parseScaled(salaryValue.value, denom(), sep()), income_account_id: incomeAccountValue.value || '0'}
+  }
+  function buildLoan(): ContractLoanInput | undefined {
+    if (!isLoan.value) return undefined
+    return {
+      rate: rateValue(rateValueText.value, sep()), amount: parseScaled(amountValue.value, denom(), sep()), payments_count: paymentsCountValue.value.trim() || '0',
+      repayment_kind_id: repaymentKindValue.value, loan_account_id: loanAccountValue.value || '0', interest_account_id: interestAccountValue.value || '0',
+      payment_account_id: paymentAccountValue.value || '0',
+    }
+  }
 
   function buildInput(): ContractInput {
     return {
       counterparty_id: counterpartyValue.value || '0', kind_id: kindValue.value, currency_id: currencyValue.value,
       date_start: dateTextToApi(dateStartValue.value, shell.dateFormat.value), date_end: dateTextToApi(dateEndValue.value, shell.dateFormat.value), note: noteValue.value,
+      deposit: buildDeposit(), work: buildWork(), loan: buildLoan(),
     }
   }
 
-  // Сохраненный договор или undefined (нарушения показаны у полей либо показана ошибка); при нарушениях диалог остается открытым
-  async function submit(): Promise<Contract | undefined> {
-    if (busy.value) return undefined
+  // Сохраняет договор, затем заменяет его правила напоминаний. Нарушения договора или правил показываются, диалог остается открытым;
+  // если договор сохранен, а правила отвергнуты, следующая попытка изменяет уже сохраненный договор (current)
+  async function submit(): Promise<ContractSubmitResult> {
+    if (busy.value) return {done: false}
     busy.value = true
     try {
       const input = buildInput()
       const result = current.value ? await contractService.updateContract({id: current.value.id, contract: input}) : await contractService.createContract(input)
       violations.value = result.violations
-      if (result.violations.length > 0) return undefined
-      return result.contract ?? current.value
+      if (result.violations.length > 0) return {done: false}
+      const saved = result.contract ?? current.value
+      if (!saved) return {done: false}
+      current.value = saved
+      const {rules: list, keys} = rules.buildInput()
+      const replaced = await contractService.replaceContractRemindRules({contract_id: saved.id, rules: list})
+      if (replaced.violations.length > 0) {
+        rules.setViolations(replaced.violations, keys)
+        return {contract: saved, done: false}
+      }
+      rules.load(replaced.rules)
+      return {contract: saved, done: true}
     } catch (err) {
       dialogs.showError(err)
-      return undefined
+      return {contract: current.value !== edited ? current.value : undefined, done: false}
     } finally {
       busy.value = false
     }
   }
 
   return {
-    current, counterparty, kind, currency, dateStart, dateEnd, note, locked, stateLabel, busy, errors, generalError, tr, clear,
+    current, counterparty, kind, currency, dateStart, dateEnd, note, locked, termsLocked, canAmend, stateLabel, busy, errors, generalError, tr, clear,
+    rate, capitalization, depositAccount, interestAccount, payoutAccount, isDeposit, accounts, remindOperationChoices, ruleOperationChoices, ruleLocked, rules,
+    salary, incomeAccount, isWork, amount, paymentsCount, repaymentKind, repaymentKindChoices, loanAccount, paymentAccount, isLoan, currencyMark, digits,
     counterpartyChoices, currencyChoices, kindChoices, loadCounterparties, loadCurrencies, loadAll, buildInput, submit,
   }
 }

@@ -8,7 +8,13 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// PostContractBatch проводит операцию договора в одной транзакции; поведение зависит от операции.
+// PostContractBatch проводит операцию договора в одной транзакции; поведение зависит от операции. Для всех операций
+// дата-время должна лежать в границах действия договора (error.contract_date_out_of_range; у закрытия - только нижняя).
+//
+// Операция вклада (пополнение, снятие, проценты) разносится: договор открыт, остаток вклада (сумма проведенных строк по
+// счету вклада) после проведения не отрицателен (error.contract_deposit_balance_negative); операция главной книги типа из
+// contract_kind_operation получает проводки по строкам операции (контрагент - в проводках по счетам, которые ведутся по
+// контрагентам).
 //
 // Выплата разносится: проверяется ее полнота (ledger.ContractPayoutPostViolations: договор открыт, есть строки,
 // начисление и счет выплаты, нетто больше нуля), создается операция главной книги типа contract (дата и примечание
@@ -19,8 +25,21 @@ import (
 // возвращаются все найденные нарушения и ничего не создается; у нарушений проводок в Params["contract_field"]
 // указано поле выплаты, которое нужно исправить.
 //
+// Прочий платеж разносится как операция вклада (Дт счет расхода / Кт счет оплаты), остаток вклада и долг не меняет.
+//
+// Получение кредита и платеж разносятся как операция вклада: у получения сумма проведенных получений вместе с ним не
+// больше суммы кредита (error.contract_loan_amount_exceeded), у платежа тело не больше остатка долга
+// (error.contract_loan_body_exceeds_debt).
+//
+// Изменение условий (без проводок): договор открыт, операция позже последнего проведенного изменения условий
+// (error.contract_amend_before_last), хотя бы одно новое значение отличается от текущего (error.contract_amend_no_changes),
+// новые значения проходят проверки диалога договора; условия договора заменяются новыми, прежние запоминаются в операции.
+//
 // Открытие переводит договор из состояния «Черновик» в «Открыт» (иначе нарушение error.contract_not_draft), закрытие -
-// из «Открыт» в «Закрыт» (иначе error.contract_not_open); проводок главной книги нет, проставляется только posted.
+// из «Открыт» в «Закрыт» (иначе error.contract_not_open); у вклада закрытие требует нулевого остатка
+// (error.contract_deposit_balance_not_zero), у кредита - нулевого долга (error.contract_loan_debt_not_zero), а открытие
+// кредита - ровно одного правила периодичности платежа (error.contract_remind_terms_rule_count); проводок главной книги
+// нет, проставляется только posted.
 //
 // Операция уже проведена - нарушение error.contract_already_posted; неизвестный id - ErrContractBatchNotFound.
 func (s *Service) PostContractBatch(ctx context.Context, id ledger.ContractBatchID) (ledger.ContractBatch, []ledger.Violation, error) {
@@ -29,12 +48,19 @@ func (s *Service) PostContractBatch(ctx context.Context, id ledger.ContractBatch
 
 // UnpostContractBatch отменяет проведение операции договора в одной транзакции; поведение зависит от операции.
 //
+// У операции вклада и кредита и у прочего платежа отмена запрещена, пока договор «Закрыт» (error.contract_closed), и не
+// должна делать остаток вклада или долг отрицательным (error.contract_deposit_balance_negative,
+// error.contract_loan_debt_negative - отмена получения после платежей).
+//
 // У выплаты снимается проведение операции главной книги штатным путем (unpostBatchTx), сбрасываются
 // contract_batch.ledger_batch_id и posted (до удаления: проведенную выплату удалять и менять нельзя) и удаляется
 // операция главной книги вместе с проводками. Состояние договора не меняется, отмена разрешена всегда.
 //
+// У изменения условий отменить можно только последнее проведенное (error.contract_amend_not_last) и не у закрытого
+// договора (error.contract_closed); условия договора возвращаются из прежних значений операции.
+//
 // Отмена закрытия возвращает договор из «Закрыт» в «Открыт» (иначе нарушение error.contract_not_closed). Отмена открытия
-// возвращает его из «Открыт» в «Черновик», если нет проведенных выплат (иначе error.contract_has_posted_payouts); у
+// возвращает его из «Открыт» в «Черновик», если нет других проведенных операций (иначе error.contract_has_posted_operations); у
 // закрытого договора она запрещена - error.contract_closed (сначала отменить закрытие).
 //
 // Операция не проведена - нарушение error.contract_not_posted; неизвестный id - ErrContractBatchNotFound.
@@ -64,14 +90,31 @@ func (s *Service) changeContractBatchPosting(ctx context.Context, id ledger.Cont
 	case !post && !cur.Posted:
 		return ledger.ContractBatch{}, []ledger.Violation{ledger.ContractNotPosted(id)}, nil
 	}
+	contract, err := getContract(ctx, tx, cur.ContractID)
+	if err != nil {
+		return ledger.ContractBatch{}, nil, err
+	}
+	if post {
+		if vs := ledger.ContractDateRangeViolations(contract, cur.Operation.ID, cur.DateTime, userLocation); len(vs) > 0 {
+			return ledger.ContractBatch{}, vs, nil
+		}
+	}
 	var vs []ledger.Violation
 	switch {
 	case cur.Operation.ID.IsStateOperation():
-		vs, err = changeStateOperationPosting(ctx, tx, cur, post)
+		vs, err = changeStateOperationPosting(ctx, tx, cur, contract, post)
+	case cur.Operation.ID == ledger.ContractOpAmend:
+		vs, err = changeAmendPosting(ctx, tx, cur, contract, post)
+	case post && cur.Operation.ID.HasAmount():
+		vs, err = postAmountOperation(ctx, tx, cur, contract)
 	case post:
-		vs, err = postPayout(ctx, tx, cur)
+		vs, err = postPayout(ctx, tx, cur, contract)
+	case cur.Operation.ID.HasAmount():
+		if vs = amountUnpostViolations(cur, contract); len(vs) == 0 {
+			vs, err = unpostContractLedger(ctx, tx, cur)
+		}
 	default:
-		vs, err = unpostPayout(ctx, tx, cur)
+		vs, err = unpostContractLedger(ctx, tx, cur)
 	}
 	if err != nil || len(vs) > 0 {
 		return ledger.ContractBatch{}, vs, err
@@ -79,16 +122,24 @@ func (s *Service) changeContractBatchPosting(ctx context.Context, id ledger.Cont
 	return commitContractBatch(ctx, tx, id)
 }
 
-// postPayout разносит выплату cur в транзакции tx (см. PostContractBatch); возвращает нарушения.
-func postPayout(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch) (vs []ledger.Violation, err error) {
-	contract, err := getContract(ctx, tx, cur.ContractID)
-	if err != nil {
-		return nil, err
-	}
+// postPayout разносит выплату cur договора contract в транзакции tx (см. PostContractBatch); возвращает нарушения.
+func postPayout(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch, contract ledger.Contract) ([]ledger.Violation, error) {
 	net, vs := ledger.ContractPayoutPostViolations(contract, cur)
 	if len(vs) > 0 {
 		return vs, nil
 	}
+	vs, err := postContractLedger(ctx, tx, cur, contract, func(required map[ledger.AccountID]bool) []ledger.BatchLineInput {
+		return ledger.ContractPayoutLines(contract, cur, net, required)
+	})
+	return markContractFields(vs, cur), err
+}
+
+// postContractLedger разносит операцию cur договора contract со строками в главную книгу: создает и проводит операцию
+// главной книги с проводками lines(required) и проставляет ledger_batch_id вместе с posted. Тип операции главной книги
+// берется из связи вида договора и операции (contract_kind_operation); required - действующий признак "вести по
+// контрагентам" счетов операции. Возвращает нарушения проведения.
+func postContractLedger(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch, contract ledger.Contract,
+	lines func(required map[ledger.AccountID]bool) []ledger.BatchLineInput) (vs []ledger.Violation, err error) {
 	// Операция главной книги берется из связи вида договора и операции (contract_kind_operation).
 	var ledgerOp sql.NullString
 	if err = tx.QueryRowContext(ctx, `SELECT ledger_operation_id FROM contract_kind_operation
@@ -104,7 +155,7 @@ func postPayout(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch) (vs [
 	}
 	err = withAutoBypass(ctx, tx, func() error {
 		in := ledger.BatchInput{DateTime: cur.DateTime, Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note),
-			OperationID: ledger.OperationID(ledgerOp.String), Lines: ledger.ContractPayoutLines(contract, cur, net, required)}
+			OperationID: ledger.OperationID(ledgerOp.String), Lines: lines(required)}
 		batch, werr := writeBatch(ctx, tx, in, in.StoredLines())
 		if werr != nil {
 			return werr
@@ -118,10 +169,7 @@ func postPayout(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch) (vs [
 		}
 		return nil
 	})
-	if err != nil || len(vs) > 0 {
-		return markContractFields(vs, cur), err
-	}
-	return nil, nil
+	return vs, err
 }
 
 // contractCounterpartyRequired возвращает действующий признак "вести по контрагентам" счетов выплаты b: счетов ее строк
@@ -147,9 +195,9 @@ func contractCounterpartyRequired(ctx context.Context, q queryer, b ledger.Contr
 	return required, nil
 }
 
-// unpostPayout отменяет разноску выплаты cur в транзакции tx (см. UnpostContractBatch); возвращает нарушения
-// отмены проведения операции главной книги.
-func unpostPayout(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch) (vs []ledger.Violation, err error) {
+// unpostContractLedger отменяет разноску операции cur со строками (выплаты или вклада) в транзакции tx (см.
+// UnpostContractBatch); возвращает нарушения отмены проведения операции главной книги.
+func unpostContractLedger(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch) (vs []ledger.Violation, err error) {
 	err = withAutoBypass(ctx, tx, func() error {
 		var uerr error
 		if vs, uerr = unpostBatchTx(ctx, tx, cur.BatchID); uerr != nil || len(vs) > 0 {
@@ -187,27 +235,36 @@ func stateOperationPostingViolations(c ledger.Contract, op ledger.ContractOperat
 	case op == ledger.ContractOpOpen && c.State.ID != to:
 		return []ledger.Violation{ledger.ContractNotOpen(c.ID)}
 	case op == ledger.ContractOpOpen && hasPostedPayouts:
-		return []ledger.Violation{ledger.ContractHasPostedPayouts(c.ID)}
+		return []ledger.Violation{ledger.ContractHasPostedOperations(c.ID)}
 	}
 	return nil
 }
 
-// changeStateOperationPosting проводит или отменяет проведение операции открытия или закрытия cur в транзакции tx:
-// проверяет состояние договора, ставит или снимает posted и переводит договор в новое состояние. Проводок главной
-// книги нет.
-func changeStateOperationPosting(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch, post bool) ([]ledger.Violation, error) {
-	contract, err := getContract(ctx, tx, cur.ContractID)
-	if err != nil {
-		return nil, err
-	}
+// changeStateOperationPosting проводит или отменяет проведение операции открытия или закрытия cur договора contract в
+// транзакции tx: проверяет состояние договора (у вклада и кредита закрытие - еще нулевой остаток или долг, у кредита
+// открытие - ровно одно правило периодичности платежа), ставит или снимает posted и переводит договор в новое
+// состояние. Проводок главной книги нет.
+func changeStateOperationPosting(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch, contract ledger.Contract,
+	post bool) ([]ledger.Violation, error) {
 	hasPosted := false
 	if !post && cur.Operation.ID == ledger.ContractOpOpen {
+		var err error
 		if hasPosted, err = exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM contract_batch
-		  WHERE contract_id = ? AND operation_id = 'payout' AND posted = 1)`, int64(contract.ID)); err != nil {
+		  WHERE contract_id = ? AND operation_id NOT IN ('open', 'close') AND posted = 1)`, int64(contract.ID)); err != nil {
 			return nil, err
 		}
 	}
-	if vs := stateOperationPostingViolations(contract, cur.Operation.ID, post, hasPosted); len(vs) > 0 {
+	vs := stateOperationPostingViolations(contract, cur.Operation.ID, post, hasPosted)
+	if len(vs) > 0 {
+		return vs, nil
+	}
+	switch {
+	case post && cur.Operation.ID == ledger.ContractOpClose:
+		vs = ledger.ContractCloseViolations(contract)
+	case post && cur.Operation.ID == ledger.ContractOpOpen:
+		vs = ledger.ContractOpenViolations(contract)
+	}
+	if len(vs) > 0 {
 		return vs, nil
 	}
 	from, to, _ := cur.Operation.ID.Transition()
@@ -215,7 +272,7 @@ func changeStateOperationPosting(ctx context.Context, tx *sql.Tx, cur ledger.Con
 	if !post {
 		state, flag = from, 0
 	}
-	err = withAutoBypass(ctx, tx, func() error {
+	err := withAutoBypass(ctx, tx, func() error {
 		if _, werr := tx.ExecContext(ctx, `UPDATE contract_batch SET posted = ? WHERE id = ?`, flag, int64(cur.ID)); werr != nil {
 			return fmt.Errorf("set posted of contract operation %d: %w", cur.ID, werr)
 		}

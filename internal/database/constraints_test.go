@@ -127,12 +127,23 @@ func TestSchemaTriggers(t *testing.T) {
 	env.create("a.ledgerit", env.params(), Options{})
 	if got := env.queryStr(`SELECT group_concat(name, ',') FROM (SELECT name FROM sqlite_master WHERE type = 'trigger'
 	  AND name NOT LIKE 'ledger_batch_posted_%' AND name NOT LIKE 'ledger_trans_posted_%' ORDER BY name)`); got !=
-		"contract_batch_account_insert,contract_batch_account_update,contract_batch_batch_update,contract_batch_posted_delete,"+
+		"contract_amend_posted_delete,contract_amend_posted_insert,contract_amend_posted_update,"+
+			"contract_batch_account_insert,contract_batch_account_update,contract_batch_batch_update,contract_batch_posted_delete,"+
 			"contract_batch_posted_flag_update,contract_batch_posted_insert,contract_batch_posted_update,"+
-			"contract_salary_account_account_insert,contract_salary_account_account_update,contract_salary_trans_posted_delete,"+
+			"contract_deposit_account_insert,contract_deposit_account_update,"+
+			"contract_deposit_amend_account_insert,contract_deposit_amend_account_update,contract_deposit_amend_posted_delete,"+
+			"contract_deposit_amend_posted_insert,contract_deposit_amend_posted_update,"+
+			"contract_loan_account_insert,contract_loan_account_update,contract_loan_amend_account_insert,"+
+			"contract_loan_amend_account_update,contract_loan_amend_posted_delete,contract_loan_amend_posted_insert,"+
+			"contract_loan_amend_posted_update,"+
+			"contract_salary_account_account_insert,contract_salary_account_account_update,contract_salary_trans_payout_insert,"+
+			"contract_salary_trans_posted_delete,"+
 			"contract_salary_trans_posted_insert,contract_salary_trans_posted_update,contract_salary_trans_sign_insert,"+
-			"contract_salary_trans_sign_update,contract_trans_account_insert,contract_trans_account_update,contract_trans_payout_insert,"+
+			"contract_salary_trans_sign_update,contract_trans_account_insert,contract_trans_account_update,contract_trans_lines_insert,"+
 			"contract_trans_posted_delete,contract_trans_posted_insert,contract_trans_posted_update,"+
+			"contract_work_account_insert,contract_work_account_update,contract_work_amend_account_insert,"+
+			"contract_work_amend_account_update,contract_work_amend_posted_delete,contract_work_amend_posted_insert,"+
+			"contract_work_amend_posted_update,"+
 			"counterparty_income_account_insert,counterparty_income_account_update,counterparty_writeoff_account_insert,counterparty_writeoff_account_update,currency_delete_accounts,"+
 			"exchange_table_account_currency_update,exchange_table_account_kind_update,"+
 			"exchange_table_accounts_insert,exchange_table_accounts_update,exchange_table_batch_update,"+

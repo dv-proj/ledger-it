@@ -74,6 +74,27 @@ describe('PayoutEditDialog', () => {
     expect(cell(w, 'line-direction').text()).toBe('Deduction')
   })
 
+  it('fills an accrual line with the contract income account, a deduction with its own account, and keeps a manual account', async () => {
+    const c = contract('1', {work: {salary: '0', income_account: {id: '4', full_code: '20', name: 'Bank'}}})
+    const w = mount(PayoutEditDialog, {props: {contract: c}, attachTo: document.body})
+    mounted.push(w)
+    await flushPromises()
+    // начисление: счет доходов договора вместо счета вида (10:01)
+    await choose(cell(w, 'salary'), '1')
+    expect(pickerLabel(cell(w, 'line-account'))).toBe('20')
+    // удержание: счет вида
+    await choose(cell(w, 'salary', 1), '2')
+    expect(pickerLabel(cell(w, 'line-account', 1))).toBe('20')
+    // явно выбранный счет строки не заменяется
+    await choose(cell(w, 'line-account', 1), '2')
+    await choose(cell(w, 'salary', 1), '1')
+    expect(pickerLabel(cell(w, 'line-account', 1))).toBe('10:01')
+    // без счета доходов договора - счет вида
+    const plain = await mountDialog()
+    await choose(cell(plain, 'salary'), '1')
+    expect(pickerLabel(cell(plain, 'line-account'))).toBe('10:01')
+  })
+
   it('prefills the line counterparty from the salary kind, leaves it empty without one and keeps a manual choice', async () => {
     const w = await mountDialog()
     expect(w.findAll('th').map((h) => h.text())).toContain('Counterparty')

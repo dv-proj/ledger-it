@@ -425,7 +425,7 @@ func TestTestDataCounterparties(t *testing.T) {
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
 		t.Run(string(lang), func(t *testing.T) {
 			env := testDataEnv(t, at, lang, 100)
-			want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), cpEmployer, cpTax, cpUnion}
+			want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), cpEmployer, cpTax, cpUnion, cpBank}
 			if got := env.counterpartyTree(); !reflect.DeepEqual(got, want) {
 				t.Fatalf("tree = %v, want %v", got, want)
 			}
@@ -438,10 +438,12 @@ func TestTestDataCounterparties(t *testing.T) {
 			// 3 платежа аренды, 3 операции по займам, обмен валюты, поступление и списание склада с другом (проведены), а также
 			// по одной строке шапки у 3 закупок и 2 продаж, 3 строки доходов продаж на счете зарплаты (он ведется по контрагентам),
 			// 3 зарплаты с работодателем и 2 выплаты по договору (по 4 строки: 2 начисления с работодателем, налог с налоговой
-			// службой и взнос с профсоюзом; строка банковского счета без контрагента).
+			// службой и взнос с профсоюзом; строка банковского счета без контрагента), 2 начисления процентов по вкладу
+			// (строка счета дохода по процентам вкладов с банком), прочий платеж по вкладу (строка счета налогов с банком), 2
+			// платежа по кредиту (строка процентов с банком) и пени по кредиту (строка счета процентов с банком).
 			if got := env.queryInt(`SELECT count(*) FROM ledger_trans t JOIN ledger_batch b ON b.id = t.ledger_batch_id
-			  WHERE t.counterparty_id IS NOT NULL AND b.posted = 1`); got != 28 {
-				t.Errorf("posted lines with a counterparty = %d, want 28", got)
+			  WHERE t.counterparty_id IS NOT NULL AND b.posted = 1`); got != 34 {
+				t.Errorf("posted lines with a counterparty = %d, want 34", got)
 			}
 		})
 	}

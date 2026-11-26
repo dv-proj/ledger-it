@@ -134,6 +134,28 @@ type db interface {
 	DeleteContractBatch(ctx context.Context, id ledger.ContractBatchID) ([]ledger.Violation, error)
 	PostContractBatch(ctx context.Context, id ledger.ContractBatchID) (ledger.ContractBatch, []ledger.Violation, error)
 	UnpostContractBatch(ctx context.Context, id ledger.ContractBatchID) (ledger.ContractBatch, []ledger.Violation, error)
+	CreateDepositOperation(ctx context.Context, in ledger.ContractDepositOperationInput) (ledger.ContractBatch, []ledger.Violation, error)
+	UpdateDepositOperation(ctx context.Context, id ledger.ContractBatchID,
+		in ledger.ContractDepositOperationInput) (ledger.ContractBatch, []ledger.Violation, error)
+	CreateContractAmend(ctx context.Context, in ledger.ContractAmendInput) (ledger.ContractBatch, []ledger.Violation, error)
+	UpdateContractAmend(ctx context.Context, id ledger.ContractBatchID,
+		in ledger.ContractAmendInput) (ledger.ContractBatch, []ledger.Violation, error)
+	CreateOtherPayment(ctx context.Context, in ledger.ContractOtherPaymentInput) (ledger.ContractBatch, []ledger.Violation, error)
+	UpdateOtherPayment(ctx context.Context, id ledger.ContractBatchID,
+		in ledger.ContractOtherPaymentInput) (ledger.ContractBatch, []ledger.Violation, error)
+	ListContractRemindRules(ctx context.Context, id ledger.ContractID) ([]ledger.ContractRemindRule, error)
+	ReplaceContractRemindRules(ctx context.Context, id ledger.ContractID,
+		rules []ledger.ContractRemindRuleInput) ([]ledger.ContractRemindRule, []ledger.Violation, error)
+	CreateRemindDrafts(ctx context.Context, in ledger.RemindDraftsInput) (ledger.RemindDraftsResult, []ledger.Violation, error)
+	ListContractRepaymentKinds(ctx context.Context) ([]ledger.ContractRepaymentKind, error)
+	CreateLoanDrawdown(ctx context.Context, in ledger.ContractLoanDrawdownInput) (ledger.ContractBatch, []ledger.Violation, error)
+	UpdateLoanDrawdown(ctx context.Context, id ledger.ContractBatchID,
+		in ledger.ContractLoanDrawdownInput) (ledger.ContractBatch, []ledger.Violation, error)
+	CreateLoanPayment(ctx context.Context, in ledger.ContractLoanPaymentInput) (ledger.ContractBatch, []ledger.Violation, error)
+	UpdateLoanPayment(ctx context.Context, id ledger.ContractBatchID,
+		in ledger.ContractLoanPaymentInput) (ledger.ContractBatch, []ledger.Violation, error)
+	PreviewLoanPayments(ctx context.Context, in ledger.LoanPaymentsInput) (ledger.LoanSchedule, []ledger.Violation, error)
+	CreateLoanPayments(ctx context.Context, in ledger.LoanPaymentsInput) (ledger.LoanSchedule, []ledger.Violation, error)
 	ListSalaryAccounts(ctx context.Context) ([]ledger.SalaryAccount, error)
 	GetSalaryAccount(ctx context.Context, id ledger.SalaryAccountID) (ledger.SalaryAccount, error)
 	CreateSalaryAccount(ctx context.Context, in ledger.SalaryAccountInput) (ledger.SalaryAccount, []ledger.Violation, error)
@@ -1143,6 +1165,130 @@ func (s *Shell) UnpostContractBatch(ctx context.Context, id ledger.ContractBatch
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.UnpostContractBatch(ctx, id)
+}
+
+// CreateDepositOperation добавляет непроведенную операцию вклада; при нарушениях возвращает их, ничего не сохраняя.
+func (s *Shell) CreateDepositOperation(ctx context.Context,
+	in ledger.ContractDepositOperationInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateDepositOperation(ctx, in)
+}
+
+// UpdateDepositOperation изменяет непроведенную операцию вклада.
+func (s *Shell) UpdateDepositOperation(ctx context.Context, id ledger.ContractBatchID,
+	in ledger.ContractDepositOperationInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateDepositOperation(ctx, id, in)
+}
+
+// CreateContractAmend добавляет непроведенное изменение условий договора; при нарушениях ничего не сохраняет.
+func (s *Shell) CreateContractAmend(ctx context.Context,
+	in ledger.ContractAmendInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateContractAmend(ctx, in)
+}
+
+// UpdateContractAmend изменяет непроведенное изменение условий договора.
+func (s *Shell) UpdateContractAmend(ctx context.Context, id ledger.ContractBatchID,
+	in ledger.ContractAmendInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateContractAmend(ctx, id, in)
+}
+
+// CreateOtherPayment добавляет непроведенный прочий платеж по договору; при нарушениях ничего не сохраняет.
+func (s *Shell) CreateOtherPayment(ctx context.Context,
+	in ledger.ContractOtherPaymentInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateOtherPayment(ctx, in)
+}
+
+// UpdateOtherPayment изменяет непроведенный прочий платеж по договору.
+func (s *Shell) UpdateOtherPayment(ctx context.Context, id ledger.ContractBatchID,
+	in ledger.ContractOtherPaymentInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateOtherPayment(ctx, id, in)
+}
+
+// ListContractRemindRules возвращает правила напоминаний договора.
+func (s *Shell) ListContractRemindRules(ctx context.Context, id ledger.ContractID) ([]ledger.ContractRemindRule, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListContractRemindRules(ctx, id)
+}
+
+// ReplaceContractRemindRules заменяет правила напоминаний договора; при нарушениях ничего не меняет.
+func (s *Shell) ReplaceContractRemindRules(ctx context.Context, id ledger.ContractID,
+	rules []ledger.ContractRemindRuleInput) ([]ledger.ContractRemindRule, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ReplaceContractRemindRules(ctx, id, rules)
+}
+
+// CreateRemindDrafts создает черновики операции договора по правилам напоминаний (все или ничего).
+func (s *Shell) CreateRemindDrafts(ctx context.Context,
+	in ledger.RemindDraftsInput) (ledger.RemindDraftsResult, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateRemindDrafts(ctx, in)
+}
+
+// ListContractRepaymentKinds возвращает виды погашения кредита открытой БД.
+func (s *Shell) ListContractRepaymentKinds(ctx context.Context) ([]ledger.ContractRepaymentKind, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListContractRepaymentKinds(ctx)
+}
+
+// CreateLoanDrawdown добавляет непроведенное получение кредита; при нарушениях ничего не сохраняет.
+func (s *Shell) CreateLoanDrawdown(ctx context.Context,
+	in ledger.ContractLoanDrawdownInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateLoanDrawdown(ctx, in)
+}
+
+// UpdateLoanDrawdown изменяет непроведенное получение кредита.
+func (s *Shell) UpdateLoanDrawdown(ctx context.Context, id ledger.ContractBatchID,
+	in ledger.ContractLoanDrawdownInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateLoanDrawdown(ctx, id, in)
+}
+
+// CreateLoanPayment добавляет непроведенный платеж по кредиту; при нарушениях ничего не сохраняет.
+func (s *Shell) CreateLoanPayment(ctx context.Context,
+	in ledger.ContractLoanPaymentInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateLoanPayment(ctx, in)
+}
+
+// UpdateLoanPayment изменяет непроведенный платеж по кредиту.
+func (s *Shell) UpdateLoanPayment(ctx context.Context, id ledger.ContractBatchID,
+	in ledger.ContractLoanPaymentInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateLoanPayment(ctx, id, in)
+}
+
+// PreviewLoanPayments рассчитывает платежи по кредиту, ничего не сохраняя.
+func (s *Shell) PreviewLoanPayments(ctx context.Context, in ledger.LoanPaymentsInput) (ledger.LoanSchedule, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.PreviewLoanPayments(ctx, in)
+}
+
+// CreateLoanPayments рассчитывает платежи по кредиту и создает их черновики (все или ничего).
+func (s *Shell) CreateLoanPayments(ctx context.Context, in ledger.LoanPaymentsInput) (ledger.LoanSchedule, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateLoanPayments(ctx, in)
 }
 
 // ListSalaryAccounts возвращает справочник начислений и удержаний открытой БД.

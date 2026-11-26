@@ -9,6 +9,10 @@ import (
 // dateTimeLayout - формат даты и времени в БД: целое YYYYMMDDhhmmss (UTC).
 const dateTimeLayout = "20060102150405"
 
+// userLocation - часовой пояс пользователя (настольное приложение: пояс процесса). Даты договоров (YYYYMMDD) и
+// время суток черновиков - местные, моменты операций хранятся в UTC; тесты подменяют пояс.
+var userLocation = time.Local
+
 // FormatDateTime преобразует момент времени в целое YYYYMMDDhhmmss (UTC) для хранения в БД.
 func FormatDateTime(t time.Time) int64 {
 	v, err := strconv.ParseInt(t.UTC().Format(dateTimeLayout), 10, 64)

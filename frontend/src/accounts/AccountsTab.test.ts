@@ -12,6 +12,8 @@ import {acc} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
+  // Перечисления договоров грузятся вместе с остальными (useEnums().load)
+  contractService: {listContractKinds: vi.fn(async () => ({kinds: []})), listContractStates: vi.fn(async () => ({states: []})), listContractOperations: vi.fn(async () => ({operations: []})), listContractRepaymentKinds: vi.fn(async () => ({kinds: []}))},
   batchService: {listOperations: vi.fn()},
   accountService: {listKinds: vi.fn(), listAccounts: vi.fn(), createAccount: vi.fn(), updateAccount: vi.fn(), deleteAccount: vi.fn()},
   databaseService: {getSettings: vi.fn(), listDatabaseCurrencies: vi.fn()},

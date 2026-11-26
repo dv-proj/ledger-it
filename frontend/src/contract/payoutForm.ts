@@ -207,14 +207,20 @@ export function usePayoutForm(contract: Contract, batch?: ContractBatch) {
     account.value = id
     v.clearHeader('account_id')
   }
-  // Выбор вида подставляет его счет в строку (пока пользователь не менял счет сам)
+  // Счет строки по умолчанию: у начисления - счет доходов договора (если задан), иначе счет вида; у удержания - счет вида
+  const incomeAccount = contract.work?.income_account
+  const defaultLineAccount = (info: SalaryInfo | undefined): AccountRef | undefined =>
+    (info?.direction === SalaryDirection.SALARY_DIRECTION_ACCRUAL && refId(incomeAccount) ? incomeAccount : info?.account)
+
+  // Выбор вида подставляет счет по умолчанию в строку (пока пользователь не менял счет сам)
   function setSalary(line: PayoutGridLine, id: string): void {
     line.salary = id
     v.clearLine(line, 'salary_account_id')
     const info = salaryInfoById(id)
     if (!line.accountManual) {
-      seedAccount(info?.account)
-      line.account = refId(info?.account)
+      const acc = defaultLineAccount(info)
+      seedAccount(acc)
+      line.account = refId(acc)
       v.clearLine(line, 'account_id')
     }
     // Контрагент подставляется так же: у вида его нет - поле пустое (backend возьмет контрагента договора)

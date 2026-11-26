@@ -152,7 +152,7 @@ func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []led
 	if err = seedOperations(ctx, tx, params.Language); err != nil {
 		return err
 	}
-	if err = seedContractLedgerOperations(ctx, tx); err != nil {
+	if err = seedContractDictionaries(ctx, tx, params.Language); err != nil {
 		return err
 	}
 	if err = seedInventOperations(ctx, tx, params.Language); err != nil {

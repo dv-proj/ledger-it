@@ -3,6 +3,7 @@ package shell
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/dv-proj/ledger-it/internal/database"
 	"github.com/dv-proj/ledger-it/internal/ledger"
@@ -30,6 +31,11 @@ func TestContractsWithoutDatabase(t *testing.T) {
 	_, errs["delete batch"] = sh.DeleteContractBatch(ctx, 1)
 	_, _, errs["post batch"] = sh.PostContractBatch(ctx, 1)
 	_, _, errs["unpost batch"] = sh.UnpostContractBatch(ctx, 1)
+	_, _, errs["create deposit operation"] = sh.CreateDepositOperation(ctx, ledger.ContractDepositOperationInput{})
+	_, _, errs["update deposit operation"] = sh.UpdateDepositOperation(ctx, 1, ledger.ContractDepositOperationInput{})
+	_, errs["remind rules"] = sh.ListContractRemindRules(ctx, 1)
+	_, _, errs["replace remind rules"] = sh.ReplaceContractRemindRules(ctx, 1, nil)
+	_, _, errs["remind drafts"] = sh.CreateRemindDrafts(ctx, ledger.RemindDraftsInput{})
 	_, errs["salary list"] = sh.ListSalaryAccounts(ctx)
 	_, errs["salary get"] = sh.GetSalaryAccount(ctx, 1)
 	_, _, errs["salary create"] = sh.CreateSalaryAccount(ctx, ledger.SalaryAccountInput{})
@@ -49,13 +55,13 @@ func TestContractsThroughShell(t *testing.T) {
 	sh := env.shell
 
 	kinds, err := sh.ListContractKinds(ctx)
-	if err != nil || len(kinds) != 1 || kinds[0].ID != ledger.ContractKindWork {
+	if err != nil || len(kinds) != 3 || kinds[0].ID != ledger.ContractKindWork {
 		t.Fatalf("kinds = %+v, err = %v", kinds, err)
 	}
 	if states, err := sh.ListContractStates(ctx); err != nil || len(states) != 3 {
 		t.Fatalf("states = %+v, err = %v", states, err)
 	}
-	if ops, err := sh.ListContractOperations(ctx, ledger.ContractKindWork); err != nil || len(ops) != 3 {
+	if ops, err := sh.ListContractOperations(ctx, ledger.ContractKindWork); err != nil || len(ops) != 4 {
 		t.Fatalf("operations = %+v, err = %v", ops, err)
 	}
 	// Тестовые данные содержат черновой и открытый договоры.
@@ -178,5 +184,40 @@ func TestContractsThroughShell(t *testing.T) {
 	}
 	if vs, err = sh.DeleteContractBatch(ctx, closing.ID); err != nil || len(vs) > 0 {
 		t.Errorf("delete closing: violations = %+v, err = %v", vs, err)
+	}
+}
+
+// Вклад через оболочку: операция вклада, правила напоминаний и черновики по ним.
+func TestDepositsThroughShell(t *testing.T) {
+	env := newTestEnv(t, nil)
+	env.createDB("Deposits")
+	ctx, sh := env.ctx, env.shell
+	list, err := sh.ListContracts(ctx, ledger.ContractFilter{Kind: ledger.ContractKindDeposit, State: ledger.ContractOpen})
+	if err != nil || len(list) != 1 || list[0].Deposit == nil || list[0].Balance <= 0 {
+		t.Fatalf("open deposits = %+v, err = %v", list, err)
+	}
+	c := list[0]
+	in := ledger.ContractDepositOperationInput{ContractID: c.ID, Operation: ledger.ContractOpTopup,
+		DateTime: ledger.LocalDateTimeUTC(c.DateStart, 120000, time.Local), AccountID: c.Deposit.PayoutAccount.ID, Amount: 100}
+	b, vs, err := sh.CreateDepositOperation(ctx, in)
+	if err != nil || len(vs) > 0 || b.Amount != 100 {
+		t.Fatalf("create top-up: %+v, violations = %+v, err = %v", b, vs, err)
+	}
+	in.Amount = 200
+	if b, vs, err = sh.UpdateDepositOperation(ctx, b.ID, in); err != nil || len(vs) > 0 || b.Amount != 200 {
+		t.Fatalf("update top-up: %+v, violations = %+v, err = %v", b, vs, err)
+	}
+	rules, vs, err := sh.ReplaceContractRemindRules(ctx, c.ID, []ledger.ContractRemindRuleInput{
+		{Operation: ledger.ContractOpTopup, Period: ledger.RemindMonth, DayNo: 15}})
+	if err != nil || len(vs) > 0 || len(rules) != 1 {
+		t.Fatalf("replace rules: %+v, violations = %+v, err = %v", rules, vs, err)
+	}
+	if got, err := sh.ListContractRemindRules(ctx, c.ID); err != nil || len(got) != 1 {
+		t.Errorf("rules = %+v, err = %v", got, err)
+	}
+	res, vs, err := sh.CreateRemindDrafts(ctx, ledger.RemindDraftsInput{ContractID: c.ID, Operation: ledger.ContractOpTopup,
+		Mode: ledger.RemindModeCount, From: c.DateStart, Count: 2, SampleID: b.ID})
+	if err != nil || len(vs) > 0 || len(res.Created) != 2 {
+		t.Errorf("drafts: %+v, violations = %+v, err = %v", res, vs, err)
 	}
 }

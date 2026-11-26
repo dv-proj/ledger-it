@@ -1,12 +1,13 @@
 import {computed, onScopeDispose, reactive, ref, watch} from 'vue'
 import type {Violation} from '@/api/gen/common'
-import type {Contract, ContractKind, ContractState} from '@/api/gen/contract'
+import type {Contract} from '@/api/gen/contract'
 import type {Counterparty} from '@/api/gen/counterparty'
 import {contractService, counterpartyService} from '@/api/rpc'
 import {useViolationContext, type ViolationsView} from '@/batches/batchesList'
 import {violationText} from '@/batches/violationText'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {counterpartyOptions} from '@/counterparties/options'
+import {useEnums} from '@/enums/store'
 import {useDialogs} from '@/dialogs/store'
 import {type MessageKey, t} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -33,8 +34,9 @@ export function useContractList() {
 
   const contracts = ref<Contract[]>([])
   const counterparties = ref<Counterparty[]>([])
-  const kinds = ref<ContractKind[]>([])
-  const states = ref<ContractState[]>([])
+  const enums = useEnums()
+  const kinds = enums.contractKinds
+  const states = enums.contractStates
   const selectedId = ref('')
   const loading = ref(false)
   const loaded = ref(false)
@@ -44,7 +46,7 @@ export function useContractList() {
   let loadedKey = ''
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  const rows = computed(() => contractRows(contracts.value, {codeSeparator: shell.codeSeparator.value, dateFormat: shell.dateFormat.value}))
+  const rows = computed(() => contractRows(contracts.value, {codeSeparator: shell.codeSeparator.value, dateFormat: shell.dateFormat.value, decimalSeparator: shell.decimalSeparator.value}))
   const selected = computed(() => contracts.value.find((c) => c.id === selectedId.value))
   const violationContext = useViolationContext(() => [])
 
@@ -76,10 +78,8 @@ export function useContractList() {
   // Справочники фильтра перечитываются отдельно (после окон справочников)
   async function loadReferences(): Promise<void> {
     try {
-      const [c, k, s] = await Promise.all([counterpartyService.listCounterparties({}), contractService.listContractKinds({}), contractService.listContractStates({})])
+      const [c] = await Promise.all([counterpartyService.listCounterparties({}), enums.loaded.value ? Promise.resolve() : enums.load()])
       counterparties.value = c.counterparties
-      kinds.value = k.kinds
-      states.value = s.states
     } catch (err) {
       dialogs.showError(err)
     }

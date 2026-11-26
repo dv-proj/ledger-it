@@ -8,6 +8,8 @@ import {useShell} from './store'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
+  // Перечисления договоров грузятся вместе с остальными (useEnums().load)
+  contractService: {listContractKinds: vi.fn(async () => ({kinds: []})), listContractStates: vi.fn(async () => ({states: []})), listContractOperations: vi.fn(async () => ({operations: []})), listContractRepaymentKinds: vi.fn(async () => ({kinds: []}))},
   databaseService: {getSettings: vi.fn()},
   accountService: {listKinds: vi.fn()},
   batchService: {listOperations: vi.fn()},

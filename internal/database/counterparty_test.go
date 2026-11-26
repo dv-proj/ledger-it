@@ -17,6 +17,7 @@ var (
 	cpEmployer = string(ledger.TestCounterpartyEmployer)
 	cpTax      = string(ledger.TestCounterpartyTax)
 	cpUnion    = string(ledger.TestCounterpartyUnion)
+	cpBank     = string(ledger.TestCounterpartyBank)
 )
 
 // counterpartyTree возвращает полные коды контрагентов в порядке lft с отступом по уровню (как accounts tree).
@@ -129,7 +130,7 @@ func TestCounterpartiesEmptyByDefault(t *testing.T) {
 
 func TestListCounterparties(t *testing.T) {
 	env := accountEnv(t)
-	want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), cpEmployer, cpTax, cpUnion}
+	want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), cpEmployer, cpTax, cpUnion, cpBank}
 	if got := env.counterpartyTree(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("tree = %v, want %v", got, want)
 	}
@@ -152,8 +153,8 @@ func TestListCounterparties(t *testing.T) {
 
 func TestCreateCounterparty(t *testing.T) {
 	env := accountEnv(t)
-	top := env.createCounterparty(ledger.CounterpartyInput{Code: "BANK", Name: "  Bank  "})
-	if top.FullCode != "BANK" || top.Level != 0 || top.ParentID != 0 || top.Name != "Bank" || top.HasChildren || top.HasOperations {
+	top := env.createCounterparty(ledger.CounterpartyInput{Code: "SHOP", Name: "  Shop  "})
+	if top.FullCode != "SHOP" || top.Level != 0 || top.ParentID != 0 || top.Name != "Shop" || top.HasChildren || top.HasOperations {
 		t.Errorf("top = %+v", top)
 	}
 	child := env.createCounterparty(ledger.CounterpartyInput{Parent: env.counterpartyID(cpPartners), Code: "NEIGHBOR", Name: "Neighbor"})
@@ -161,7 +162,7 @@ func TestCreateCounterparty(t *testing.T) {
 		t.Errorf("child = %+v", child)
 	}
 	// Новый потомок встает последним среди потомков родителя; корень - после последнего корня.
-	want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), ind(1, child.FullCode), cpEmployer, cpTax, cpUnion, "BANK"}
+	want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), ind(1, child.FullCode), cpEmployer, cpTax, cpUnion, cpBank, "SHOP"}
 	if got := env.counterpartyTree(); !reflect.DeepEqual(got, want) {
 		t.Errorf("tree = %v, want %v", got, want)
 	}
@@ -238,7 +239,7 @@ func TestUpdateCounterpartyRenamesSubtree(t *testing.T) {
 	if got.FullCode != "PEOPLE" || got.Name != "People" || got.ID != partners {
 		t.Errorf("updated = %+v", got)
 	}
-	want := []string{"PEOPLE", ind(1, "PEOPLE~LANDLORD"), ind(1, "PEOPLE~FRIEND"), cpEmployer, cpTax, cpUnion}
+	want := []string{"PEOPLE", ind(1, "PEOPLE~LANDLORD"), ind(1, "PEOPLE~FRIEND"), cpEmployer, cpTax, cpUnion, cpBank}
 	if tree := env.counterpartyTree(); !reflect.DeepEqual(tree, want) {
 		t.Errorf("tree = %v, want %v", tree, want)
 	}
@@ -261,7 +262,7 @@ func TestUpdateCounterpartyMove(t *testing.T) {
 		t.Errorf("moved = %+v", moved)
 	}
 	want := []string{cpEmployer, ind(1, cpEmployer+"~"+cpPartners), ind(2, cpEmployer+"~"+cpPartners+"~LANDLORD"),
-		ind(2, cpEmployer+"~"+cpPartners+"~FRIEND"), cpTax, cpUnion}
+		ind(2, cpEmployer+"~"+cpPartners+"~FRIEND"), cpTax, cpUnion, cpBank}
 	if tree := env.counterpartyTree(); !reflect.DeepEqual(tree, want) {
 		t.Fatalf("tree = %v, want %v", tree, want)
 	}
@@ -276,7 +277,7 @@ func TestUpdateCounterpartyMove(t *testing.T) {
 	if top.Level != 0 || top.FullCode != "FRIEND" || top.ParentID != 0 {
 		t.Errorf("top = %+v", top)
 	}
-	want = []string{cpEmployer, ind(1, cpEmployer+"~"+cpPartners), ind(2, cpEmployer+"~"+cpPartners+"~LANDLORD"), cpTax, cpUnion, "FRIEND"}
+	want = []string{cpEmployer, ind(1, cpEmployer+"~"+cpPartners), ind(2, cpEmployer+"~"+cpPartners+"~LANDLORD"), cpTax, cpUnion, cpBank, "FRIEND"}
 	if tree := env.counterpartyTree(); !reflect.DeepEqual(tree, want) {
 		t.Errorf("tree = %v, want %v", tree, want)
 	}
@@ -368,7 +369,7 @@ func TestDeleteCounterparty(t *testing.T) {
 		t.Fatalf("delete leaf: violations = %+v, err = %v", vs, err)
 	}
 	assertNestedSetOf(t, env, tableCounterparties)
-	want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), cpEmployer, cpTax, cpUnion}
+	want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), cpEmployer, cpTax, cpUnion, cpBank}
 	if got := env.counterpartyTree(); !reflect.DeepEqual(got, want) {
 		t.Errorf("tree = %v, want %v", got, want)
 	}

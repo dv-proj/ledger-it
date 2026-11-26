@@ -31,7 +31,7 @@ func testDataEnvCurrency(t *testing.T, at time.Time, lang i18n.Lang, cur ledger.
 
 // Число тестовых операций: проведенные и непроведенные.
 const (
-	testDataPosted   = 46 // 31 общая операция, 3 от обменов, 5 от складских журналов, 3 от закупок, 2 от продаж и 2 от выплат по договорам
+	testDataPosted   = 55 // 31 общая операция, 3 от обменов, 5 от складских журналов, 3 от закупок, 2 от продаж, 2 от выплат, 4 от операций вклада, 2 от прочих платежей (вклад и кредит), 1 от получения кредита и 2 от платежей по кредиту
 	testDataUnposted = 7
 )
 
@@ -141,7 +141,9 @@ func assertTestDataInvariants(t *testing.T, env *testEnv, list []ledger.Batch, l
 		}
 		switch b.Operation.ID {
 		case ledger.General, ledger.CurrencyExchange, ledger.InventIncome, ledger.InventWriteoff, ledger.InventTransfer,
-			ledger.InventCorrection, ledger.Purch, ledger.Sales, ledger.ContractWorkPayout:
+			ledger.InventCorrection, ledger.Purch, ledger.Sales, ledger.ContractWorkPayout,
+			ledger.ContractDepositTopup, ledger.ContractDepositInterest, ledger.ContractOtherPayment, ledger.ContractLoanDrawdown,
+			ledger.ContractLoanPayment:
 		default:
 			t.Errorf("batch %d has operation %q", b.ID, b.Operation.ID)
 		}

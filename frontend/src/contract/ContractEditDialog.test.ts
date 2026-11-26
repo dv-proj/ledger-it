@@ -1,23 +1,27 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {contractService, counterpartyService, databaseService} from '@/api/rpc'
+import {accountService, batchService, contractService, counterpartyService, databaseService} from '@/api/rpc'
 import {choose, openPicker, pickerLabel, pickerValues} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
+import {useEnums} from '@/enums/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import ContractEditDialog from './ContractEditDialog.vue'
-import {contract, counterparties, kinds, settings, usd, uzs, violation} from './testData'
+import {contract, counterparties, depositContract, exchangeAccounts, kinds, loanContract, operations, repaymentKinds, settings, states, usd, uzs, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn(), listDatabaseCurrencies: vi.fn()},
   counterpartyService: {listCounterparties: vi.fn()},
-  contractService: {listContractKinds: vi.fn(), createContract: vi.fn(), updateContract: vi.fn()},
+  accountService: {listAccounts: vi.fn(), listKinds: vi.fn()},
+  batchService: {listOperations: vi.fn()},
+  contractService: {listContractKinds: vi.fn(), listContractStates: vi.fn(), createContract: vi.fn(), updateContract: vi.fn(), listContractOperations: vi.fn(), replaceContractRemindRules: vi.fn(),
+    listContractRepaymentKinds: vi.fn()},
 }))
 
 const mounted: VueWrapper[] = []
-const mountDialog = async (c?: ReturnType<typeof contract>) => {
-  const w = mount(ContractEditDialog, {props: {contract: c}, attachTo: document.body})
+const mountDialog = async (c?: ReturnType<typeof contract>, kind?: string) => {
+  const w = mount(ContractEditDialog, {props: {contract: c, kind}, attachTo: document.body})
   mounted.push(w)
   await flushPromises()
   return w
@@ -38,7 +42,18 @@ describe('ContractEditDialog', () => {
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: [usd, uzs]})
     vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    // Перечисления договоров берутся из кэша useEnums: диалог догружает его, если он пуст
+    useEnums().clear()
+    vi.mocked(accountService.listKinds).mockResolvedValue({kinds: []})
+    vi.mocked(batchService.listOperations).mockResolvedValue({operations: []})
     vi.mocked(contractService.listContractKinds).mockResolvedValue({kinds})
+    vi.mocked(contractService.listContractStates).mockResolvedValue({states})
+    vi.mocked(contractService.listContractRepaymentKinds).mockResolvedValue({kinds: repaymentKinds})
+    vi.mocked(contractService.listContractOperations).mockImplementation(async (req) => ({operations: operations(req.kind_id)}))
+    vi.mocked(contractService.replaceContractRemindRules).mockImplementation(async (req) => ({
+      rules: req.rules.map((r, i) => ({id: String(i + 1), ...r})), violations: [],
+    }))
+    vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
     await useShell().refreshSettings()
   })
 
@@ -61,7 +76,9 @@ describe('ContractEditDialog', () => {
     await w.find('[data-test=date-start] input').setValue('01.11.2026')
     await w.find('[data-test=note]').setValue('hello')
     await save(w)
-    expect(contractService.createContract).toHaveBeenCalledWith({counterparty_id: '3', kind_id: 'work', currency_id: 'USD', date_start: '20261101', date_end: '0', note: 'hello'})
+    expect(contractService.createContract).toHaveBeenCalledWith({
+      counterparty_id: '3', kind_id: 'work', currency_id: 'USD', date_start: '20261101', date_end: '0', note: 'hello', work: {salary: '0', income_account_id: '0'},
+    })
     expect(w.emitted('saved')![0]).toEqual(['9'])
     expect(w.emitted('close')).toHaveLength(1)
   })
@@ -77,16 +94,18 @@ describe('ContractEditDialog', () => {
     expect((field(w, 'note').element as HTMLInputElement).value).toBe('note4')
     await save(w)
     expect(contractService.updateContract).toHaveBeenCalledWith({
-      id: '4', contract: {counterparty_id: '1', kind_id: 'work', currency_id: 'USD', date_start: '20261101', date_end: '20261231', note: 'note4'},
+      id: '4', contract: {
+        counterparty_id: '1', kind_id: 'work', currency_id: 'USD', date_start: '20261101', date_end: '20261231', note: 'note4', work: {salary: '0', income_account_id: '0'},
+      },
     })
   })
 
   it('locks the kind and the currency of a contract with operations', async () => {
-    const w = await mountDialog(contract('4', {has_operations: true}))
+    const w = await mountDialog(contract('4', {has_operations: true, state: states[0]}))
     expect(field(w, 'kind').attributes('disabled')).toBeDefined()
     expect(field(w, 'currency').attributes('disabled')).toBeDefined()
     expect(w.text()).toContain('The contract has operations')
-    const free = await mountDialog(contract('5'))
+    const free = await mountDialog(contract('5', {state: states[0]}))
     expect(free.find('[data-test=kind]').attributes('disabled')).toBeUndefined()
   })
 
@@ -113,5 +132,253 @@ describe('ContractEditDialog', () => {
     await save(w)
     expect(vi.mocked(contractService.createContract).mock.calls[0]![0].date_start).toBe('1')
     expect(w.find('.error').text()).toBe('Invalid date or time.')
+  })
+})
+
+describe('ContractEditDialog: deposit and reminders', () => {
+  afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
+
+  beforeEach(async () => {
+    vi.resetAllMocks()
+    setLanguage('en_US')
+    useDialogs().closeMessage()
+    vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
+    vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: [usd, uzs]})
+    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    // Перечисления договоров берутся из кэша useEnums: диалог догружает его, если он пуст
+    useEnums().clear()
+    vi.mocked(accountService.listKinds).mockResolvedValue({kinds: []})
+    vi.mocked(batchService.listOperations).mockResolvedValue({operations: []})
+    vi.mocked(contractService.listContractKinds).mockResolvedValue({kinds})
+    vi.mocked(contractService.listContractStates).mockResolvedValue({states})
+    vi.mocked(contractService.listContractRepaymentKinds).mockResolvedValue({kinds: repaymentKinds})
+    vi.mocked(contractService.listContractOperations).mockImplementation(async (req) => ({operations: operations(req.kind_id)}))
+    vi.mocked(contractService.replaceContractRemindRules).mockImplementation(async (req) => ({
+      rules: req.rules.map((r, i) => ({id: String(i + 1), ...r})), violations: [],
+    }))
+    vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
+    await useShell().refreshSettings()
+  })
+
+  const rules = (w: VueWrapper) => w.findAll('[data-test=rule]')
+  const setRule = async (w: VueWrapper, index: number, operation: string, period: string, day: string) => {
+    const row = rules(w)[index]!
+    await row.find('[data-test=rule-operation]').setValue(operation)
+    await row.find('[data-test=rule-period]').setValue(period)
+    await row.find('[data-test=rule-day]').setValue(day)
+  }
+
+  it('shows the deposit block only for the deposit kind and sends the rate in hundredths of a percent with the accounts', async () => {
+    vi.mocked(contractService.createContract).mockResolvedValue({contract: depositContract('9'), violations: []})
+    const w = await mountDialog(undefined, 'deposit')
+    expect((field(w, 'kind').element as HTMLSelectElement).value).toBe('deposit')
+    expect(field(w, 'deposit-block').exists()).toBe(true)
+    await choose(field(w, 'counterparty'), '3')
+    await choose(field(w, 'currency'), 'USD')
+    // счета - только не виртуальные и не торговые счета валюты договора
+    await openPicker(field(w, 'deposit-account'))
+    expect(pickerValues()).not.toContain('3')
+    expect(pickerValues()).not.toContain('5')
+    expect(pickerValues()).not.toContain('6')
+    expect(pickerValues()).toContain('2')
+    await choose(field(w, 'deposit-account'), '2')
+    await choose(field(w, 'interest-account'), '4')
+    await choose(field(w, 'payout-account'), '4')
+    await field(w, 'rate').setValue('10,25')
+    await field(w, 'capitalization').setValue(true)
+    await save(w)
+    expect(vi.mocked(contractService.createContract).mock.calls[0]![0].deposit).toEqual({
+      rate: '1025', capitalization: true, deposit_account_id: '2', interest_account_id: '4', payout_account_id: '4',
+    })
+    expect(contractService.replaceContractRemindRules).toHaveBeenCalledWith({contract_id: '9', rules: []})
+    expect(w.emitted('close')).toHaveLength(1)
+    // у вида «Работа» блока вклада нет, параметры не отправляются
+    const work = await mountDialog()
+    expect(work.find('[data-test=deposit-block]').exists()).toBe(false)
+  })
+
+  it('fills the deposit block from the contract and locks the deposit account of a contract with operations', async () => {
+    vi.mocked(contractService.updateContract).mockResolvedValue({contract: depositContract('4'), violations: []})
+    const w = await mountDialog(depositContract('4', {has_operations: true, state: states[0]}))
+    expect((field(w, 'rate').element as HTMLInputElement).value).toBe('10,25')
+    expect((field(w, 'capitalization').element as HTMLInputElement).checked).toBe(true)
+    expect(pickerLabel(field(w, 'deposit-account'))).toBe('10:01')
+    expect(field(w, 'deposit-account').attributes('disabled')).toBeDefined()
+    expect(field(w, 'interest-account').attributes('disabled')).toBeUndefined()
+    expect(w.text()).toContain('the deposit account cannot be changed')
+    await field(w, 'rate').setValue('9,5')
+    await save(w)
+    expect(vi.mocked(contractService.updateContract).mock.calls[0]![0].contract!.deposit).toMatchObject({rate: '950', deposit_account_id: '2'})
+  })
+
+  it('shows the deposit violations at the deposit fields', async () => {
+    vi.mocked(contractService.createContract).mockResolvedValue({contract: undefined, violations: [
+      violation('deposit.rate', 'error.contract_deposit_rate_invalid'), violation('deposit.payout_account_id', 'error.contract_deposit_account_required'),
+    ]})
+    const w = await mountDialog(undefined, 'deposit')
+    await save(w)
+    expect(w.findAll('[data-test=deposit-block] .error').map((e) => e.text())).toEqual(['The rate cannot be negative.', 'Select an account.'])
+    expect(contractService.replaceContractRemindRules).not.toHaveBeenCalled()
+    expect(w.emitted('close')).toBeUndefined()
+  })
+
+  it('edits the reminder rules with a trailing empty row and offers the kind operations except opening and closing', async () => {
+    vi.mocked(contractService.updateContract).mockResolvedValue({contract: contract('4'), violations: []})
+    const w = await mountDialog(contract('4', {remind_rules: [{id: '1', operation_id: 'payout', period_kind: 'month', day_no: '5'}]}))
+    expect(rules(w)).toHaveLength(2)
+    expect(rules(w)[0]!.findAll('[data-test=rule-operation] option').map((o) => o.text())).toEqual(['— not set —', 'Payout'])
+    expect((rules(w)[0]!.find('[data-test=rule-day]').element as HTMLInputElement).value).toBe('5')
+    await setRule(w, 1, 'payout', 'month', '20')
+    expect(rules(w)).toHaveLength(3)
+    await save(w)
+    expect(contractService.replaceContractRemindRules).toHaveBeenCalledWith({contract_id: '4', rules: [
+      {operation_id: 'payout', period_kind: 'month', day_no: '5'}, {operation_id: 'payout', period_kind: 'month', day_no: '20'},
+    ]})
+    expect(w.emitted('close')).toHaveLength(1)
+  })
+
+  it('offers the deposit operations for the reminders of a deposit', async () => {
+    const w = await mountDialog(undefined, 'deposit')
+    expect(rules(w)[0]!.findAll('[data-test=rule-operation] option').map((o) => o.text())).toEqual(['— not set —', 'Top-up', 'Partial withdrawal', 'Interest accrual'])
+  })
+
+  it('deletes a rule row with the button and Ctrl+F8', async () => {
+    const w = await mountDialog(contract('4', {remind_rules: [
+      {id: '1', operation_id: 'payout', period_kind: 'month', day_no: '5'}, {id: '2', operation_id: 'payout', period_kind: 'month', day_no: '20'},
+    ]}))
+    expect(rules(w)).toHaveLength(3)
+    await rules(w)[0]!.find('[data-test=remove-rule]').trigger('click')
+    expect(rules(w)).toHaveLength(2)
+    const day = rules(w)[0]!.find('[data-test=rule-day]')
+    await day.trigger('focusin')
+    await day.trigger('keydown', {key: 'F8', ctrlKey: true})
+    expect(rules(w)).toHaveLength(1)
+    expect((rules(w)[0]!.find('[data-test=rule-day]').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('shows the rule violations on the rows and keeps the dialog open after the contract is saved', async () => {
+    vi.mocked(contractService.createContract).mockResolvedValue({contract: contract('9'), violations: []})
+    vi.mocked(contractService.updateContract).mockResolvedValue({contract: contract('9'), violations: []})
+    vi.mocked(contractService.replaceContractRemindRules).mockResolvedValueOnce({rules: [], violations: [
+      violation('rules[1].day_no', 'error.contract_remind_day_invalid'), violation('rules[0].operation_id', 'error.contract_remind_duplicate'),
+    ]})
+    const w = await mountDialog()
+    await setRule(w, 0, 'payout', 'month', '5')
+    await setRule(w, 1, 'payout', 'week', '9')
+    await save(w)
+    expect(rules(w)[0]!.find('.cell-error').text()).toBe('This rule already exists.')
+    expect(rules(w)[1]!.find('.cell-error').text()).toBe('The number is out of range for this period kind.')
+    // договор уже сохранен: список выберет его, диалог остается открытым
+    expect(w.emitted('saved')![0]).toEqual(['9'])
+    expect(w.emitted('close')).toBeUndefined()
+    // правка поля снимает его нарушение; повторное сохранение изменяет сохраненный договор
+    await rules(w)[1]!.find('[data-test=rule-day]').setValue('3')
+    expect(rules(w)[1]!.find('.cell-error').exists()).toBe(false)
+    await save(w)
+    expect(contractService.createContract).toHaveBeenCalledTimes(1)
+    expect(contractService.updateContract).toHaveBeenCalledWith(expect.objectContaining({id: '9'}))
+    expect(w.emitted('close')).toHaveLength(1)
+  })
+})
+
+describe('ContractEditDialog: work, loan and locked terms', () => {
+  afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
+
+  beforeEach(async () => {
+    vi.resetAllMocks()
+    setLanguage('en_US')
+    useDialogs().closeMessage()
+    vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
+    vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: [usd, uzs]})
+    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    useEnums().clear()
+    vi.mocked(accountService.listKinds).mockResolvedValue({kinds: []})
+    vi.mocked(batchService.listOperations).mockResolvedValue({operations: []})
+    vi.mocked(contractService.listContractKinds).mockResolvedValue({kinds})
+    vi.mocked(contractService.listContractStates).mockResolvedValue({states})
+    vi.mocked(contractService.listContractRepaymentKinds).mockResolvedValue({kinds: repaymentKinds})
+    vi.mocked(contractService.listContractOperations).mockImplementation(async (req) => ({operations: operations(req.kind_id)}))
+    vi.mocked(contractService.replaceContractRemindRules).mockImplementation(async (req) => ({
+      rules: req.rules.map((r, i) => ({id: String(i + 1), ...r})), violations: [],
+    }))
+    vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
+    await useShell().refreshSettings()
+  })
+
+  const rules = (w: VueWrapper) => w.findAll('[data-test=rule]')
+
+  it('sends the salary and the income account of a work contract', async () => {
+    vi.mocked(contractService.createContract).mockResolvedValue({contract: contract('9'), violations: []})
+    const w = await mountDialog(undefined, 'work')
+    expect(field(w, 'work-block').exists()).toBe(true)
+    expect(field(w, 'loan-block').exists()).toBe(false)
+    await choose(field(w, 'counterparty'), '3')
+    await choose(field(w, 'currency'), 'USD')
+    expect(field(w, 'salary-mark').text()).toBe('$')
+    await field(w, 'salary').setValue('1500,50')
+    await choose(field(w, 'income-account'), '2')
+    await save(w)
+    const input = vi.mocked(contractService.createContract).mock.calls[0]![0]
+    expect(input.work).toEqual({salary: '150050', income_account_id: '2'})
+    expect(input.deposit).toBeUndefined()
+    expect(input.loan).toBeUndefined()
+  })
+
+  it('sends the loan requisites with the repayment kind from the enum cache and shows the loan violations', async () => {
+    vi.mocked(contractService.createContract).mockResolvedValueOnce({contract: undefined, violations: [
+      violation('loan.payments_count', 'error.contract_loan_payments_count_invalid'), violation('loan.loan_account_id', 'error.contract_loan_account_kind'),
+    ]})
+    const w = await mountDialog(undefined, 'loan')
+    expect(field(w, 'loan-block').exists()).toBe(true)
+    expect(field(w, 'deposit-block').exists()).toBe(false)
+    expect(field(w, 'repayment-kind').findAll('option').map((o) => o.text())).toEqual(['— not set —', 'Equal installments', 'Annuity'])
+    expect(rules(w)[0]!.findAll('[data-test=rule-operation] option').map((o) => o.text())).toEqual(['— not set —', 'Loan drawdown', 'Payment', 'Other payment'])
+    await choose(field(w, 'currency'), 'USD')
+    await field(w, 'loan-rate').setValue('12,5')
+    await field(w, 'loan-amount').setValue('10000')
+    await field(w, 'payments-count').setValue('12')
+    await field(w, 'repayment-kind').setValue('annuity')
+    await choose(field(w, 'loan-account'), '2')
+    await choose(field(w, 'loan-interest-account'), '4')
+    await choose(field(w, 'payment-account'), '4')
+    await save(w)
+    expect(vi.mocked(contractService.createContract).mock.calls[0]![0].loan).toEqual({
+      rate: '1250', amount: '1000000', payments_count: '12', repayment_kind_id: 'annuity', loan_account_id: '2', interest_account_id: '4', payment_account_id: '4',
+    })
+    expect(w.findAll('[data-test=loan-block] .error').map((e) => e.text())).toEqual([
+      'The number of payments must be greater than zero.', 'The loan account must be a liabilities account.',
+    ])
+  })
+
+  it('shows the terms of an open contract read-only, keeps the note and offers to change the terms', async () => {
+    vi.mocked(contractService.updateContract).mockResolvedValue({contract: loanContract('4'), violations: []})
+    const w = await mountDialog(loanContract('4', {has_operations: true}))
+    expect(field(w, 'terms-locked').exists()).toBe(true)
+    for (const name of ['counterparty', 'kind', 'currency', 'loan-rate', 'loan-amount', 'payments-count', 'repayment-kind', 'loan-account', 'loan-interest-account', 'payment-account']) {
+      expect(field(w, name).attributes('disabled'), name).toBeDefined()
+    }
+    expect(w.find('[data-test=date-end] input').attributes('disabled')).toBeDefined()
+    expect(field(w, 'note').attributes('disabled')).toBeUndefined()
+    // правило «Платежа» - условие кредита: только для чтения и без удаления; новые правила - без «Платежа»
+    expect(rules(w)[0]!.find('[data-test=rule-operation]').attributes('disabled')).toBeDefined()
+    expect(rules(w)[0]!.find('[data-test=remove-rule]').exists()).toBe(false)
+    expect(rules(w)[1]!.findAll('[data-test=rule-operation] option').map((o) => o.text())).not.toContain('Payment')
+    await field(w, 'note').setValue('new note')
+    await save(w)
+    expect(vi.mocked(contractService.updateContract).mock.calls[0]![0].contract).toMatchObject({
+      note: 'new note', loan: {rate: '1200', amount: '1000000', payments_count: '12', repayment_kind_id: 'annuity', loan_account_id: '2'},
+    })
+    await field(w, 'amend').trigger('click')
+    expect(w.emitted('amend')).toHaveLength(1)
+  })
+
+  it('keeps everything editable in a draft and offers no amendment for a closed contract', async () => {
+    const draft = await mountDialog(loanContract('4', {state: states[0]}))
+    expect(field(draft, 'terms-locked').exists()).toBe(false)
+    expect(field(draft, 'loan-rate').attributes('disabled')).toBeUndefined()
+    expect(rules(draft)[0]!.find('[data-test=rule-operation]').attributes('disabled')).toBeUndefined()
+    const closed = await mountDialog(loanContract('5', {state: states[2]}))
+    expect(field(closed, 'terms-locked').exists()).toBe(true)
+    expect(field(closed, 'amend').exists()).toBe(false)
   })
 })

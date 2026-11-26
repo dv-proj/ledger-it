@@ -39,14 +39,53 @@ func seedOperations(ctx context.Context, e execer, lang i18n.Lang) error {
 	return nil
 }
 
-// seedContractLedgerOperations задает типы операций главной книги для операций договора по умолчанию: выплата вида
-// «Работа» разносится операцией contract_work_payout; открытие и закрытие проводок не создают (NULL). Вызывается при
-// создании БД после seedOperations: при открытии существующей БД связь не перезаписывается.
-func seedContractLedgerOperations(ctx context.Context, e execer) error {
-	if _, err := e.ExecContext(ctx, `UPDATE contract_kind_operation SET ledger_operation_id = ?
-		WHERE kind_id = ? AND operation_id = ?`, string(ledger.ContractWorkPayout), string(ledger.ContractKindWork),
-		string(ledger.ContractOpPayout)); err != nil {
-		return fmt.Errorf("seed contract ledger operations: %w", err)
+// seedContractDictionaries добавляет недостающие виды, состояния и операции договоров и виды погашения кредита с
+// названиями на языке lang (порядок показа - позиция в ledger.ContractKinds/ContractStates/ContractOperations/
+// ContractRepaymentKinds с шагом sortOrderStep) и допустимые
+// операции видов (ContractKindID.Operations) с типом операции главной книги по умолчанию (ledger.ContractLedgerLinks;
+// у открытия и закрытия - NULL). Существующие строки не меняются, поэтому вызов идемпотентен; вызывается после
+// seedOperations: связь ссылается на ledger_operation.
+func seedContractDictionaries(ctx context.Context, e execer, lang i18n.Lang) error {
+	type row struct{ id, key string }
+	tables := []struct {
+		table string
+		rows  []row
+	}{{table: "contract_kind"}, {table: "contract_state"}, {table: "contract_operation"}, {table: "contract_repayment_kind"}}
+	for _, k := range ledger.ContractKinds() {
+		tables[0].rows = append(tables[0].rows, row{string(k), k.NameKey()})
+	}
+	for _, st := range ledger.ContractStates() {
+		tables[1].rows = append(tables[1].rows, row{string(st), st.NameKey()})
+	}
+	for _, o := range ledger.ContractOperations() {
+		tables[2].rows = append(tables[2].rows, row{string(o), o.NameKey()})
+	}
+	for _, k := range ledger.ContractRepaymentKinds() {
+		tables[3].rows = append(tables[3].rows, row{string(k), k.NameKey()})
+	}
+	for _, t := range tables {
+		for i, r := range t.rows {
+			if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO `+t.table+` (id, label, sort_order) VALUES (?, ?, ?)`,
+				r.id, i18n.T(lang, r.key), (i+1)*sortOrderStep); err != nil {
+				return fmt.Errorf("seed %s %q: %w", t.table, r.id, err)
+			}
+		}
+	}
+	links := map[[2]string]string{}
+	for _, l := range ledger.ContractLedgerLinks() {
+		links[[2]string{string(l.Kind), string(l.Operation)}] = string(l.Ledger)
+	}
+	for _, k := range ledger.ContractKinds() {
+		for _, o := range k.Operations() {
+			var ledgerOp any
+			if id, ok := links[[2]string{string(k), string(o)}]; ok {
+				ledgerOp = id
+			}
+			if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO contract_kind_operation (kind_id, operation_id, ledger_operation_id)
+				VALUES (?, ?, ?)`, string(k), string(o), ledgerOp); err != nil {
+				return fmt.Errorf("seed contract kind operation %s/%s: %w", k, o, err)
+			}
+		}
 	}
 	return nil
 }
@@ -92,7 +131,8 @@ func fillDictionaries(ctx context.Context, db *sql.DB, seedCatalogs bool) error 
 	if err != nil {
 		return fmt.Errorf("begin dictionaries fill: %w", err)
 	}
-	seeds := []func(context.Context, execer, i18n.Lang) error{seedOperations, seedInventOperations, seedKinds, seedItemTypes}
+	seeds := []func(context.Context, execer, i18n.Lang) error{seedOperations, seedContractDictionaries, seedInventOperations, seedKinds,
+		seedItemTypes}
 	if seedCatalogs {
 		seeds = append(seeds, seedItemCatalogs)
 	}

@@ -35,7 +35,7 @@ const (
 	KeyContractNotOpen                  = "error.contract_not_open"
 	KeyContractNotClosed                = "error.contract_not_closed"
 	KeyContractClosed                   = "error.contract_closed"
-	KeyContractHasPostedPayouts         = "error.contract_has_posted_payouts"
+	KeyContractHasPostedOperations      = "error.contract_has_posted_operations"
 	KeyContractNotStateOperation        = "error.contract_not_state_operation"
 	KeyContractOperationUnsupported     = "error.contract_operation_unsupported"
 	KeyContractNotPayout                = "error.contract_not_payout"
@@ -81,21 +81,61 @@ const (
 // ContractKindID - вид договора (contract_kind.id).
 type ContractKindID string
 
-// ContractKindWork - вид «Работа» (зарплата).
-const ContractKindWork ContractKindID = "work"
+// Виды договоров.
+const (
+	// ContractKindWork - вид «Работа» (зарплата).
+	ContractKindWork ContractKindID = "work"
+	// ContractKindDeposit - вид «Банковский вклад».
+	ContractKindDeposit ContractKindID = "deposit"
+	// ContractKindLoan - вид «Банковский кредит».
+	ContractKindLoan ContractKindID = "loan"
+)
 
 // ContractKinds возвращает виды договоров в порядке показа.
-func ContractKinds() []ContractKindID { return []ContractKindID{ContractKindWork} }
+func ContractKinds() []ContractKindID {
+	return []ContractKindID{ContractKindWork, ContractKindDeposit, ContractKindLoan}
+}
 
 // NameKey возвращает ключ перевода названия вида договора.
 func (k ContractKindID) NameKey() string { return "contract_kind." + string(k) }
 
-// Operations возвращает операции, допустимые для вида договора, в порядке показа (contract_kind_operation).
+// Operations возвращает операции, допустимые для вида договора, в порядке показа. Список отражает строки
+// contract_kind_operation (их совпадение проверяет тест); тип операции главной книги берется только из таблицы.
 func (k ContractKindID) Operations() []ContractOperationID {
-	if k == ContractKindWork {
-		return ContractOperations()
+	switch k {
+	case ContractKindWork:
+		return []ContractOperationID{ContractOpOpen, ContractOpClose, ContractOpAmend, ContractOpPayout}
+	case ContractKindDeposit:
+		return []ContractOperationID{ContractOpOpen, ContractOpClose, ContractOpAmend, ContractOpTopup, ContractOpWithdraw,
+			ContractOpInterest, ContractOpOtherPayment}
+	case ContractKindLoan:
+		return []ContractOperationID{ContractOpOpen, ContractOpClose, ContractOpAmend, ContractOpDrawdown, ContractOpPayment,
+			ContractOpOtherPayment}
 	}
 	return nil
+}
+
+// ContractLedgerLink - связь вида договора и его операции с типом операции главной книги, которым операция разносится.
+// Строки contract_kind_operation.ledger_operation_id заполняются при создании БД (seedContractDictionaries); в коде
+// разноски тип берется только из таблицы.
+type ContractLedgerLink struct {
+	Kind      ContractKindID
+	Operation ContractOperationID
+	Ledger    OperationID
+}
+
+// ContractLedgerLinks возвращает связи по умолчанию; у открытия, закрытия и изменения условий типа главной книги нет.
+func ContractLedgerLinks() []ContractLedgerLink {
+	return []ContractLedgerLink{
+		{ContractKindWork, ContractOpPayout, ContractWorkPayout},
+		{ContractKindDeposit, ContractOpTopup, ContractDepositTopup},
+		{ContractKindDeposit, ContractOpWithdraw, ContractDepositWithdraw},
+		{ContractKindDeposit, ContractOpInterest, ContractDepositInterest},
+		{ContractKindDeposit, ContractOpOtherPayment, ContractOtherPayment},
+		{ContractKindLoan, ContractOpDrawdown, ContractLoanDrawdown},
+		{ContractKindLoan, ContractOpPayment, ContractLoanPayment},
+		{ContractKindLoan, ContractOpOtherPayment, ContractOtherPayment},
+	}
 }
 
 // ContractStateID - состояние договора (contract_state.id).
@@ -128,13 +168,58 @@ const (
 	ContractOpOpen ContractOperationID = "open"
 	// ContractOpClose - закрыть договор (открыт -> закрыт при проведении); шапка без строк и проводок.
 	ContractOpClose ContractOperationID = "close"
+	// ContractOpAmend - изменение условий договора (все виды): шапка без строк и проводок; проведение заменяет текущие
+	// условия договора новыми значениями операции.
+	ContractOpAmend ContractOperationID = "amend"
 	// ContractOpPayout - выплата: шапка со строками, разносится в главную книгу.
 	ContractOpPayout ContractOperationID = "payout"
+	// ContractOpTopup - пополнение вклада: Дт счет вклада, Кт счет списания.
+	ContractOpTopup ContractOperationID = "topup"
+	// ContractOpWithdraw - частичное снятие с вклада: Дт счет зачисления, Кт счет вклада.
+	ContractOpWithdraw ContractOperationID = "withdraw"
+	// ContractOpInterest - начисление процентов по вкладу: Кт счет дохода по процентам.
+	ContractOpInterest ContractOperationID = "interest"
+	// ContractOpOtherPayment - прочий платеж по договору (комиссии, пени, штрафы): Дт счет расхода / Кт счет оплаты.
+	ContractOpOtherPayment ContractOperationID = "other_payment"
+	// ContractOpDrawdown - получение кредита: Дт счет оплаты / Кт счет кредита.
+	ContractOpDrawdown ContractOperationID = "drawdown"
+	// ContractOpPayment - платеж по кредиту: Дт счет кредита (тело) и Дт счет расходов на проценты (проценты) / Кт счет
+	// оплаты (итог).
+	ContractOpPayment ContractOperationID = "payment"
 )
 
-// ContractOperations возвращает операции договоров в порядке показа.
+// ContractOperations возвращает все операции договоров в порядке показа.
 func ContractOperations() []ContractOperationID {
-	return []ContractOperationID{ContractOpOpen, ContractOpClose, ContractOpPayout}
+	return []ContractOperationID{ContractOpOpen, ContractOpClose, ContractOpAmend, ContractOpPayout, ContractOpTopup,
+		ContractOpWithdraw, ContractOpInterest, ContractOpOtherPayment, ContractOpDrawdown, ContractOpPayment}
+}
+
+// IsHeaderOnly сообщает, что операция - шапка без строк, счета и проводок главной книги (открытие, закрытие, изменение
+// условий).
+func (o ContractOperationID) IsHeaderOnly() bool {
+	return o.IsStateOperation() || o == ContractOpAmend
+}
+
+// Plannable сообщает, что операцию можно планировать правилами напоминаний и создавать ее черновики (операции со
+// строками).
+func (o ContractOperationID) Plannable() bool { return o != "" && !o.IsHeaderOnly() }
+
+// HasAmount сообщает, что строки операции строит код по ее сумме (операции вклада и кредита, прочий платеж):
+// ContractBatch.Amount - сумма дебетовых строк (у платежа по кредиту - итог: тело и проценты).
+func (o ContractOperationID) HasAmount() bool {
+	return o.IsDepositOperation() || o.IsLoanOperation() || o == ContractOpOtherPayment
+}
+
+// IsLoanOperation сообщает, что операция - получение кредита или платеж по кредиту (операция вида «Банковский кредит»
+// со строками).
+func (o ContractOperationID) IsLoanOperation() bool {
+	return o == ContractOpDrawdown || o == ContractOpPayment
+}
+
+// IsDepositOperation сообщает, что операция - пополнение, снятие или начисление процентов вклада (операция вида
+// «Банковский вклад» со строками).
+func (o ContractOperationID) IsDepositOperation() bool {
+	return o == ContractOpTopup || o == ContractOpWithdraw || o == ContractOpInterest
 }
 
 // NameKey возвращает ключ перевода названия операции договора.
@@ -212,6 +297,17 @@ type Contract struct {
 	Note         string
 	// HasOperations - у договора есть операции (история и выплаты): вид и валюту менять, а договор удалять нельзя.
 	HasOperations bool
+	// Deposit - параметры вклада; nil у договоров других видов.
+	Deposit *ContractDeposit
+	// Work - реквизиты трудового договора; nil у договоров других видов.
+	Work *ContractWork
+	// Loan - реквизиты кредита; nil у договоров других видов.
+	Loan *ContractLoan
+	// Balance - остаток договора: у вклада - сумма проведенных строк по счету вклада, у кредита - остаток долга (сумма
+	// проведенных строк по счету кредита с обратным знаком); 0 у договоров других видов.
+	Balance Amount
+	// RemindRules - правила периодичности напоминаний по операциям договора.
+	RemindRules []ContractRemindRule
 }
 
 // ContractFilter - фильтр списка договоров; нулевые значения - без ограничения.
@@ -225,7 +321,11 @@ type ContractFilter struct {
 }
 
 // ContractInput - значения договора при создании и изменении. Состояние при создании - черновик, меняется только
-// операциями открытия и закрытия. Даты - YYYYMMDD, 0 - не заданы.
+// операциями открытия и закрытия. Даты - YYYYMMDD, 0 - не заданы. Deposit - параметры вклада: обязательны у вида
+// «Банковский вклад», у других видов игнорируются. Work - реквизиты трудового договора (необязательны: nil - пустые), у
+// других видов игнорируются. Loan - реквизиты кредита: обязательны у вида «Банковский кредит». Правила напоминаний
+// сохраняются отдельно (ReplaceContractRemindRules). После проведения открытия меняется только примечание
+// (LockedTermsViolations).
 type ContractInput struct {
 	CounterpartyID CounterpartyID
 	Kind           ContractKindID
@@ -233,6 +333,9 @@ type ContractInput struct {
 	DateStart      int64
 	DateEnd        int64
 	Note           string
+	Deposit        *ContractDepositInput
+	Work           *ContractWorkInput
+	Loan           *ContractLoanInput
 }
 
 // ContractStateOperationInput - значения операции открытия или закрытия договора (операции, меняющей состояние
@@ -288,9 +391,19 @@ type ContractBatch struct {
 	Net Amount
 	// BatchID - операция главной книги, созданная разноской выплаты; 0 - выплата не разнесена и у открытия и закрытия.
 	BatchID BatchID
-	// Posted - операция проведена (contract_batch.posted): у выплаты BatchID != 0, у открытия и закрытия BatchID == 0.
+	// Posted - операция проведена (contract_batch.posted): у операций со строками BatchID != 0, у открытия и
+	// закрытия BatchID == 0.
 	Posted bool
-	Lines  []ContractLine
+	// Amount - сумма операции вклада (пополнения, снятия, процентов), получения кредита и прочего платежа в минимальных
+	// единицах валюты договора, у платежа по кредиту - итог (тело и проценты); 0 у остальных операций.
+	Amount Amount
+	// Body и Interest - гашение тела и процентов платежа по кредиту (Body + Interest = Amount); 0 у остальных операций.
+	Body, Interest Amount
+	// ExpenseAccount - счет расхода прочего платежа (счет дебетовой строки); нулевой ID у остальных операций.
+	ExpenseAccount InventAccount
+	// Amend - значения изменения условий; nil у остальных операций.
+	Amend *ContractAmend
+	Lines []ContractLine
 }
 
 // ContractBatchFilter - фильтр списка операций договоров; нулевые значения - без ограничения.
@@ -616,10 +729,11 @@ func ContractIsClosed(id ContractID) Violation {
 		fmt.Sprintf("contract %d is closed: cancel the closing first", id), inventIDParams(int64(id)))
 }
 
-// ContractHasPostedPayouts создает нарушение "у договора есть проведенные выплаты: отменить открытие нельзя".
-func ContractHasPostedPayouts(id ContractID) Violation {
-	return contractViolation(FieldContractID, KeyContractHasPostedPayouts,
-		fmt.Sprintf("contract %d has posted payouts", id), inventIDParams(int64(id)))
+// ContractHasPostedOperations создает нарушение "у договора есть проведенные операции (кроме открытия): отменить открытие
+// нельзя".
+func ContractHasPostedOperations(id ContractID) Violation {
+	return contractViolation(FieldContractID, KeyContractHasPostedOperations,
+		fmt.Sprintf("contract %d has posted operations", id), inventIDParams(int64(id)))
 }
 
 // ContractNotStateOperation создает нарушение "операция не открытие и не закрытие" (field - поле операции или

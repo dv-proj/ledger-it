@@ -17,6 +17,8 @@ const (
 	slugAssets   = "assets"
 	slugIncome   = "income"
 	slugExpenses = "expenses"
+	// slugLiabilities - раздел «Обязательства».
+	slugLiabilities = "liabilities"
 )
 
 var (
@@ -24,15 +26,17 @@ var (
 	tdChecking   = []string{slugAssets, "bank", "checking"}
 	tdSavings    = []string{slugAssets, "bank", "savings"}
 	tdReceivable = []string{slugAssets, "receivables"}
-	tdCreditCard = []string{"liabilities", "credit_card"}
-	tdLoans      = []string{"liabilities", "loans"}
+	tdCreditCard = []string{slugLiabilities, "credit_card"}
+	tdLoans      = []string{slugLiabilities, "loans"}
 	tdOpening    = []string{"equity", "opening"}
 	tdSalary     = []string{slugIncome, "salary"}
 	tdInterest   = []string{slugIncome, "interest"}
-	tdFood       = []string{slugExpenses, "food"}
-	tdRent       = []string{slugExpenses, "housing", "rent"}
-	tdUtilities  = []string{slugExpenses, "housing", "utilities"}
-	tdTransport  = []string{slugExpenses, "transport"}
+	// Счет дохода по процентам вкладов (ведется по контрагентам: проценты идут с банком).
+	tdDepositInterest = []string{slugIncome, "deposit_interest"}
+	tdFood            = []string{slugExpenses, "food"}
+	tdRent            = []string{slugExpenses, "housing", "rent"}
+	tdUtilities       = []string{slugExpenses, "housing", "utilities"}
+	tdTransport       = []string{slugExpenses, "transport"}
 	// Счета в иностранных валютах: первая и вторая валюты из ledger.TestForeignCurrencies.
 	tdForeignA  = []string{slugAssets, "foreign", "foreign_first"}
 	tdForeignB  = []string{slugAssets, "foreign", "foreign_second"}
@@ -54,6 +58,7 @@ var (
 var (
 	tdLandlord = ledger.CounterpartyFullCode(ledger.TestCounterpartyPartners, ledger.TestCounterpartyLandlord)
 	tdFriend   = ledger.CounterpartyFullCode(ledger.TestCounterpartyPartners, ledger.TestCounterpartyFriend)
+	tdBank     = ledger.CounterpartyFullCode(ledger.TestCounterpartyBank)
 )
 
 // Ключи примечаний, используемые в нескольких операциях.
