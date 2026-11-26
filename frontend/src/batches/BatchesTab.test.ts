@@ -99,7 +99,7 @@ describe('BatchesTab', () => {
   it('requests the filter from the backend with a debounce', async () => {
     const w = await mountTab()
     vi.mocked(batchService.listBatches).mockClear()
-    await w.find('input[role=combobox]').setValue('10:01')
+    await choose(w.find('[data-test=account-filter]'), '10:01')
     expect(batchService.listBatches).not.toHaveBeenCalled()
     await wait(BATCH_FILTER_DEBOUNCE_MS + 60)
     await flushPromises()
@@ -222,13 +222,18 @@ describe('BatchesTab', () => {
     expect((w.find('[data-test=posted-filter]').element as HTMLSelectElement).value).toBe(String(PostedFilter.POSTED_FILTER_UNSPECIFIED))
   })
 
-  it('does not request an unknown account', async () => {
+  it('picks the account filter in the accounts window ("...")', async () => {
+    const dialogs = useDialogs()
     const w = await mountTab()
     vi.mocked(batchService.listBatches).mockClear()
-    await w.find('input[role=combobox]').setValue('nope')
+    await pressBrowse(w.find('[data-test=account-filter]'))
+    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['accounts'])
+    dialogs.finishPick(dialogs.pickers.value[0]!.key, '2')
+    await flushPromises()
+    expect(pickerLabel(w.find('[data-test=account-filter]'))).toBe('10:01')
     await wait(BATCH_FILTER_DEBOUNCE_MS + 60)
-    expect(batchService.listBatches).not.toHaveBeenCalled()
-    expect(w.find('.filter-error').text()).toBe('Choose an account from the list.')
+    await flushPromises()
+    expect(vi.mocked(batchService.listBatches).mock.calls.at(-1)![0].account_id).toBe('2')
   })
 
   it('collapses and expands by keyboard and keeps the state across reload', async () => {

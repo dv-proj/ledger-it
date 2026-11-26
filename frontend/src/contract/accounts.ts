@@ -2,16 +2,16 @@ import {computed, ref} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {AccountRef} from '@/api/gen/common'
 import {accountService} from '@/api/rpc'
-import {accountFieldOptions} from '@/accounts/accountField'
-import {accountOptions} from '@/batches/accounts'
+import {accountOptions, optionLabel} from '@/batches/accounts'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {counterpartyCode} from '@/counterparties/options'
 import {useDialogs} from '@/dialogs/store'
 import {useShell} from '@/shell/store'
 
-// Счета для полей договора и его операций: только счета валюты договора (предварительный фильтр; правило проверяет backend).
-// Счета, уже стоящие в договоре или операции (seed), остаются видны, даже если не прошли фильтр или справочник еще не загружен
-export function useContractAccounts(currencyId: () => string | undefined) {
+// Счета для полей договора и его операций: все счета без фильтра по валюте (в пояснении - название и валюта счета); согласованность
+// с договором проверяет backend. Виртуальные и торговые счета скрыты (в договоре и его операциях их хранить нельзя).
+// Счета, уже стоящие в договоре или операции (seed), видны, даже если справочник еще не загружен
+export function useContractAccounts() {
   const shell = useShell()
   const dialogs = useDialogs()
   const accounts = ref<Account[]>([])
@@ -22,16 +22,18 @@ export function useContractAccounts(currencyId: () => string | undefined) {
     seeded.value = [...seeded.value, {value: a.id, label: counterpartyCode(a.full_code, shell.codeSeparator.value), detail: a.name}]
   }
 
+  const options = computed(() => accountOptions(accounts.value, shell.codeSeparator.value))
   const choices = computed<PickerOption[]>(() => {
-    const currency = currencyId()
-    const sameCurrency = new Set(accountOptions(accounts.value, shell.codeSeparator.value).filter((o) => o.currency?.id === currency).map((o) => o.id))
-    const list = accountFieldOptions(accounts.value, shell.codeSeparator.value).filter((o) => sameCurrency.has(o.value))
+    const list = options.value
+      .filter((o) => !o.isVirtual && !o.isTrading)
+      .map((o) => ({value: o.id, label: o.code, detail: optionLabel(o)}))
     return [...list, ...seeded.value.filter((s) => !list.some((o) => o.value === s.value))]
   })
 
   // Текст счета «код название» для просмотра и подсказок
   const text = (id: string): string => {
-    const o = choices.value.find((c) => c.value === id) ?? seeded.value.find((c) => c.value === id)
+    const a = options.value.find((o) => o.id === id)
+    const o = a ? {label: a.code, detail: a.name} : seeded.value.find((c) => c.value === id)
     return o ? [o.label, o.detail].filter(Boolean).join(' ') : ''
   }
 

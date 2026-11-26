@@ -27,7 +27,7 @@ export function useDepositOperationForm(contract: Contract, operationId: AmountO
   // Счет-корреспондент; '' - счет по умолчанию из условий договора (у пополнения его нет)
   const account = ref('')
 
-  const accounts = useContractAccounts(() => contract.currency?.id)
+  const accounts = useContractAccounts()
   const dep = contract.deposit
   accounts.seed(dep?.interest_account)
   accounts.seed(dep?.payout_account)

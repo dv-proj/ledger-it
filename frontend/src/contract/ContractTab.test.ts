@@ -15,7 +15,7 @@ import {CONTRACT_FILTER_DEBOUNCE_MS, resetContractFilter} from './contractList'
 import ContractTab from './ContractTab.vue'
 import {postContractNewRequest} from './newRequest'
 import {
-  amendOp, contract, counterparties, depositContract, depositOp, exchangeAccounts, history, kinds, loanContract, loanPayment, operations, otherPayment, payout, repaymentKinds,
+  amendOp, contract, counterparties, depositContract, depositOp, exchangeAccounts, history, kinds, loanContract, loanPayment, operations, otherPayment, payout, repaymentKinds, revolvingContract,
   salaryAccounts, settings, states, violation,
 } from './testData'
 
@@ -129,11 +129,11 @@ describe('ContractTab', () => {
 
   it('renders the columns with the number first and the note last, and the rows in server order', async () => {
     const w = await mountTab()
-    expect(w.findAll('.top th').map((h) => h.text())).toEqual(['Number', 'Kind', 'State', 'Counterparty', 'Currency', 'Start date', 'End date', 'Balance', 'Rate', 'Note'])
+    expect(w.findAll('.top th').map((h) => h.text())).toEqual(['Number', 'Kind', 'State', 'Counterparty', 'Currency', 'Start date', 'End date', 'Balance', 'Available', 'Rate', 'Note'])
     expect(rowsOf(w).map((r) => r.findAll('td').map((c) => c.text()))).toEqual([
-      ['1', 'Work', 'Draft', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', 'note1'],
-      ['2', 'Work', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', 'note2'],
-      ['3', 'Work', 'Closed', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', 'note3'],
+      ['1', 'Work', 'Draft', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', '', 'note1'],
+      ['2', 'Work', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', '', 'note2'],
+      ['3', 'Work', 'Closed', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', '', 'note3'],
     ])
     expect(contractService.listContracts).toHaveBeenCalledWith({number: '', kind_id: '', state_id: '', counterparty_id: '0'})
     expect(w.find('.table-wrap').exists()).toBe(true)
@@ -215,9 +215,10 @@ describe('ContractTab', () => {
     expect(contractService.postContractBatch).not.toHaveBeenCalled()
   })
 
-  it('leaves the created unposted operation when posting is refused and shows the violations', async () => {
+  it('deletes the created operation when posting is refused and shows the violations', async () => {
     vi.mocked(contractService.createStateOperation).mockResolvedValue({batch: draftOp, violations: []})
     vi.mocked(contractService.postContractBatch).mockResolvedValue({batch: undefined, violations: [violation('id', 'error.contract_not_open', {id: '2'})]})
+    vi.mocked(contractService.deleteContractBatch).mockResolvedValue({violations: []})
     const w = await mountTab()
     await selectContract(w, 1)
     vi.mocked(contractService.listContractBatches).mockClear()
@@ -226,8 +227,9 @@ describe('ContractTab', () => {
     await confirmDialog(true)
     expect(w.find('.dialog-title-text').text()).toBe('The contract cannot be closed')
     expect(w.find('.line').text()).toContain('The contract is not open')
-    // созданная операция видна в списке операций
-    expect(contractService.listContractBatches).toHaveBeenCalledWith({contract_id: '2', number: ''})
+    // непроведенная операция быстрого пути удалена, список операций не перечитывается
+    expect(contractService.deleteContractBatch).toHaveBeenCalledWith({id: draftOp.id})
+    expect(contractService.listContractBatches).not.toHaveBeenCalled()
   })
 
   it('does not open the contract when the confirmation is declined', async () => {
@@ -288,7 +290,7 @@ describe('ContractTab', () => {
   })
 
   it('opens the editor with F7, Enter and double click, then reloads the list selecting the saved contract', async () => {
-    vi.mocked(contractService.updateContract).mockResolvedValue({contract: draft, violations: []})
+    vi.mocked(contractService.updateContract).mockResolvedValue({contract: draft, violations: [], warnings: []})
     const w = await mountTab()
     await rowsOf(w)[0]!.trigger('click')
     await press('F7')
@@ -644,7 +646,7 @@ describe('ContractTab', () => {
 
     it('shows the balance and the rate of a deposit in the list and the amounts of its operations', async () => {
       const w = await mountTab()
-      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['5', 'Bank deposit', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '1500,00 $', '10,25 %', 'note5'])
+      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['5', 'Bank deposit', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '1500,00 $', '', '10,25 %', 'note5'])
       expect(opRowsOf(w).map((r) => r.findAll('td').map((c) => c.text())[4])).toEqual(['', '500,00 $', '12,34 $'])
     })
 
@@ -730,12 +732,23 @@ describe('ContractTab', () => {
 
     it('shows the loan debt and rate in the list, the operation amounts and the changed terms of amendments', async () => {
       const w = await mountTab()
-      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['6', 'Bank loan', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '8000,00 $', '12,00 %', 'note6'])
+      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['6', 'Bank loan', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '8000,00 $', '', '12,00 %', 'note6'])
       const cells = opRowsOf(w).map((r) => r.findAll('td').map((c) => c.text()))
       expect(cells.map((c) => c[4])).toEqual(['', '10000,00 $', '800,00 $', '50,00 $', '', ''])
       expect(cells[4]![5]).toBe('Changed: Annual rate, Number of payments')
       expect(cells[5]![5]).toBe('Changed: Annual rate, Number of payments — cut')
       expect(opRowsOf(w)[4]!.findAll('td')[5]!.attributes('title')).toBe('Changed: Annual rate, Number of payments')
+    })
+
+    it('shows the available amount of a revolving line and highlights it when the debt is over the limit', async () => {
+      vi.mocked(contractService.listContracts).mockResolvedValue({contracts: [
+        revolvingContract('7'), revolvingContract('8', {balance: '1050000', available: '-50000'}), loan,
+      ]})
+      const w = await mountTab()
+      const cells = rowsOf(w).map((r) => r.find('[data-test=available]'))
+      expect(cells.map((c) => c.text())).toEqual(['2000,00 $', '-500,00 $', ''])
+      expect(cells.map((c) => c.classes('negative'))).toEqual([false, true, false])
+      expect(w.findAll('.top th')[8]!.attributes('title')).toBe('Revolving loan: limit minus debt')
     })
 
     it('routes each loan operation to its editor', async () => {

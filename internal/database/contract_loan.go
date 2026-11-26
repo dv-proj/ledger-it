@@ -9,10 +9,11 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// loanInputAccountViolations проверяет по БД заданные счета реквизитов кредита l в валюте currency: счета существуют, не
-// виртуальные и не торговые, в валюте договора; счет кредита - из раздела «Обязательства», счета расходов на проценты и
-// оплаты не совпадают со счетом кредита.
-func loanInputAccountViolations(ctx context.Context, q queryer, currency ledger.CurrencyID,
+// loanInputAccountViolations проверяет по БД заданные счета реквизитов кредита l договора self (0 - новый) в валюте
+// currency: счета существуют, не виртуальные и не торговые, в валюте договора; счет кредита - из раздела
+// «Обязательства», выделенный у возобновляемой линии (dedicatedAccountViolations), счета расходов на проценты и оплаты
+// не совпадают со счетом кредита.
+func loanInputAccountViolations(ctx context.Context, q queryer, self ledger.ContractID, currency ledger.CurrencyID,
 	l ledger.ContractLoanInput) ([]ledger.Violation, error) {
 	accs, vs, err := checkedTermsAccounts(ctx, q, currency, []termsAccount{
 		{l.LoanAccountID, ledger.FieldContractLoanAccount, ledger.ContractAccountUnknown},
@@ -29,10 +30,40 @@ func loanInputAccountViolations(ctx context.Context, q queryer, currency ledger.
 		if ledger.KindID(kind) != ledger.KindLiabilities {
 			vs = append(vs, ledger.ContractLoanAccountKindInvalid(loan))
 		}
+		dedVs, derr := dedicatedAccountViolations(ctx, q, self, ledger.FieldContractLoanAccount, loan, l.Revolving)
+		if derr != nil {
+			return nil, derr
+		}
+		vs = append(vs, dedVs...)
 	}
 	return append(vs, sameAsLoanViolations(l.LoanAccountID, []termsAccount{
 		{id: l.InterestAccountID, field: ledger.FieldContractLoanInterestAccount},
 		{id: l.PaymentAccountID, field: ledger.FieldContractLoanPaymentAccount}})...), nil
+}
+
+// dedicatedAccountViolations проверяет выделенность счета кредита возобновляемой линии для счета account поля field
+// договора self (0 - новый): у возобновляемой линии (revolving) счет не должен быть счетом кредита или вклада другого
+// договора, иначе - счетом кредита другой возобновляемой линии. Иначе долг линии (остаток счета) смешался бы с
+// операциями другого договора.
+func dedicatedAccountViolations(ctx context.Context, q queryer, self ledger.ContractID, field string, account ledger.AccountID,
+	revolving bool) ([]ledger.Violation, error) {
+	if account == 0 {
+		return nil, nil
+	}
+	query := `SELECT contract_id FROM contract_loan WHERE loan_account_id = ?1 AND contract_id <> ?2 AND revolving = 1`
+	if revolving {
+		query = `SELECT contract_id FROM contract_loan WHERE loan_account_id = ?1 AND contract_id <> ?2
+			UNION ALL SELECT contract_id FROM contract_deposit WHERE deposit_account_id = ?1 AND contract_id <> ?2`
+	}
+	var other int64
+	err := q.QueryRowContext(ctx, `SELECT ifnull(min(contract_id), 0) FROM (`+query+`)`, int64(account), int64(self)).Scan(&other)
+	if err != nil {
+		return nil, fmt.Errorf("check dedicated loan account %d: %w", account, err)
+	}
+	if other == 0 {
+		return nil, nil
+	}
+	return []ledger.Violation{ledger.ContractLoanAccountNotDedicated(field, account, ledger.ContractID(other))}, nil
 }
 
 // sameAsLoanViolations возвращает нарушения "счет совпадает со счетом кредита loan" для заданных счетов accounts.
@@ -242,7 +273,8 @@ func (s *Service) PreviewLoanPayments(ctx context.Context, in ledger.LoanPayment
 // транзакцией: все или ничего.
 //
 // Исходная точка - дата последнего платежа (а без платежей - последнего получения кредита), долг D - получения минус
-// тело платежей, осталось платежей R - число платежей договора минус платежи с гашением тела; при in.IncludeDrafts
+// тело платежей (у возобновляемой линии - текущий долг по счету кредита, с черновиками - плюс их получения и минус их
+// тело), осталось платежей R - число платежей договора минус платежи с гашением тела; при in.IncludeDrafts
 // учитываются и непроведенные операции, иначе только проведенные. Даты - следующие in.Periods (не больше R) дат по
 // единственному правилу периодичности платежа после исходной точки; даты вне срока договора и даты, на которые платеж
 // уже есть, пропускаются и возвращаются с причиной. Суммы - ledger.LoanScheduleValue и ledger.LoanScheduleRows по текущим
@@ -317,12 +349,16 @@ func loanSchedule(ctx context.Context, q dbReader, contract ledger.Contract, in 
 		return ledger.LoanSchedule{}, nil, err
 	}
 	l := contract.Loan
-	st := ledger.LoanStateOf(batches, in.IncludeDrafts)
+	st := ledger.LoanStateOfContract(contract, batches, in.IncludeDrafts)
 	if vs = ledger.LoanStateViolations(st, l.PaymentsCount); len(vs) > 0 {
 		return ledger.LoanSchedule{}, vs, nil
 	}
 	rule, _ := contract.PaymentRule()
-	res := ledger.LoanSchedule{StartDate: ledger.LocalDate(st.Start, userLocation), Debt: st.Debt, Remaining: l.PaymentsCount - st.Made}
+	start := st.StartDate
+	if start == 0 {
+		start = ledger.LocalDate(st.Start, userLocation)
+	}
+	res := ledger.LoanSchedule{StartDate: start, Debt: st.Debt, Remaining: l.PaymentsCount - st.Made}
 	res.Computed = ledger.LoanScheduleValue(l.RepaymentKind, l.Rate, rule, res.Debt, res.Remaining)
 	res.Value = res.Computed
 	if in.Value > 0 {

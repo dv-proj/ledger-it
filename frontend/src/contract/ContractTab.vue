@@ -73,6 +73,7 @@ const columns = [
   {key: 'date_start', defaultWidth: 120, minWidth: 40},
   {key: 'date_end', defaultWidth: 120, minWidth: 40},
   {key: 'balance', defaultWidth: 150, minWidth: 40},
+  {key: 'available', defaultWidth: 150, minWidth: 40},
   {key: 'rate', defaultWidth: 90, minWidth: 40},
   {key: 'note', defaultWidth: 260, minWidth: 40},
 ]
@@ -387,6 +388,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
               <th class="resizable">{{ t('contract.column.date_start') }}<span class="col-resizer" v-bind="resizerProps('date_start')"/></th>
               <th class="resizable">{{ t('contract.column.date_end') }}<span class="col-resizer" v-bind="resizerProps('date_end')"/></th>
               <th class="resizable num">{{ t('contract.column.balance') }}<span class="col-resizer" v-bind="resizerProps('balance')"/></th>
+              <th class="resizable num" :title="t('contract.column.available_hint')">{{ t('contract.column.available') }}<span class="col-resizer" v-bind="resizerProps('available')"/></th>
               <th class="resizable num">{{ t('contract.column.rate') }}<span class="col-resizer" v-bind="resizerProps('rate')"/></th>
               <th class="resizable">{{ t('doc.note') }}<span class="col-resizer" v-bind="resizerProps('note')"/></th>
             </tr>
@@ -402,6 +404,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
               <td>{{ row.dateStart }}</td>
               <td>{{ row.dateEnd }}</td>
               <td class="num">{{ row.balance }}</td>
+              <td class="num" :class="{negative: row.overLimit}" data-test="available">{{ row.available }}</td>
               <td class="num">{{ row.rate }}</td>
               <td>{{ row.note }}</td>
             </tr>
@@ -515,6 +518,7 @@ table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
 th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
+.negative { color: var(--danger); }
 tbody tr { cursor: default; }
 tbody tr.selected { background: var(--hover); }
 tbody tr.empty td { color: var(--text-disabled); text-align: center; }

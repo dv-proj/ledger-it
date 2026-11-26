@@ -16,8 +16,10 @@ const data = [
 ]
 
 const mounted: VueWrapper[] = []
+// Редактор счета подменяется заглушкой: проверяется только, что окно выбора его открывает с нужными параметрами
+const EditorStub = {name: 'AccountEditDialog', props: ['account', 'accounts', 'parentId', 'currencyId', 'kindId'], emits: ['close', 'saved'], template: '<div class="editor-stub"/>'}
 const mountDialog = async () => {
-  const w = mount(AccountsDialog, {attachTo: document.body})
+  const w = mount(AccountsDialog, {attachTo: document.body, global: {stubs: {AccountEditDialog: EditorStub}}})
   mounted.push(w)
   await flushPromises()
   return w
@@ -57,5 +59,27 @@ describe('AccountsDialog (pick mode)', () => {
     await w.find('footer .btn:last-child').trigger('click')
     expect(w.emitted('close')).toHaveLength(1)
     expect(w.emitted('pick')).toBeUndefined()
+  })
+
+  it('creates (F2, button) and edits (F7) accounts and selects the saved account for picking', async () => {
+    const w = await mountDialog()
+    await rows(w)[1]!.trigger('click')
+    await w.find('.table-wrap').trigger('keydown', {key: 'F7'})
+    expect(w.findComponent(EditorStub).props('account')).toMatchObject({id: '2'})
+    w.findComponent(EditorStub).vm.$emit('close')
+    await flushPromises()
+    expect(w.findComponent(EditorStub).exists()).toBe(false)
+    await w.find('.table-wrap').trigger('keydown', {key: 'F2'})
+    const editor = w.findComponent(EditorStub)
+    expect(editor.props('account')).toBeUndefined()
+    expect(editor.props('parentId')).toBe('1')
+    vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: [...data, acc('4', '0', 0, {code: 'D', name: 'Card'})]})
+    editor.vm.$emit('saved', '4')
+    await flushPromises()
+    expect(w.findComponent(EditorStub).exists()).toBe(false)
+    await w.find('[data-test=pick]').trigger('click')
+    expect(w.emitted('pick')![0]).toEqual(['4'])
+    await w.find('[data-test=new]').trigger('click')
+    expect(w.findComponent(EditorStub).exists()).toBe(true)
   })
 })

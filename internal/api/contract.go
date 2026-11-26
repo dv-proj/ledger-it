@@ -16,8 +16,9 @@ type contractShell interface {
 	ListContractOperations(ctx context.Context, kind ledger.ContractKindID) ([]ledger.ContractOperation, error)
 	ListContracts(ctx context.Context, f ledger.ContractFilter) ([]ledger.Contract, error)
 	GetContract(ctx context.Context, id ledger.ContractID) (ledger.Contract, error)
-	CreateContract(ctx context.Context, in ledger.ContractInput) (ledger.Contract, []ledger.Violation, error)
-	UpdateContract(ctx context.Context, id ledger.ContractID, in ledger.ContractInput) (ledger.Contract, []ledger.Violation, error)
+	CreateContract(ctx context.Context, in ledger.ContractInput, confirmWarnings bool) (ledger.Contract, []ledger.Violation, error)
+	UpdateContract(ctx context.Context, id ledger.ContractID, in ledger.ContractInput,
+		confirmWarnings bool) (ledger.Contract, []ledger.Violation, error)
 	DeleteContract(ctx context.Context, id ledger.ContractID) ([]ledger.Violation, error)
 	ListContractBatches(ctx context.Context, f ledger.ContractBatchFilter) ([]ledger.ContractBatch, error)
 	GetContractBatch(ctx context.Context, id ledger.ContractBatchID) (ledger.ContractBatch, error)
@@ -146,9 +147,13 @@ func (s *ContractService) GetContract(ctx context.Context, req *ledgerpb.Contrac
 	return contractToProto(c), nil
 }
 
-// CreateContract добавляет договор; при нарушениях возвращает их, ничего не сохраняя.
-func (s *ContractService) CreateContract(ctx context.Context, req *ledgerpb.ContractInput) (*ledgerpb.ContractResult, error) {
-	c, vs, err := s.shell.CreateContract(ctx, contractInput(req))
+// CreateContract добавляет договор: при запрещающих нарушениях и неподтвержденных предупреждениях возвращает их, ничего
+// не сохраняя (см. ContractResult).
+func (s *ContractService) CreateContract(ctx context.Context, req *ledgerpb.CreateContractRequest) (*ledgerpb.ContractResult, error) {
+	if req.GetContract() == nil {
+		return nil, invalidParams("contract is required")
+	}
+	c, vs, err := s.shell.CreateContract(ctx, contractInput(req.GetContract()), req.GetConfirmWarnings())
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +165,7 @@ func (s *ContractService) UpdateContract(ctx context.Context, req *ledgerpb.Upda
 	if req.GetContract() == nil {
 		return nil, invalidParams("contract is required")
 	}
-	c, vs, err := s.shell.UpdateContract(ctx, ledger.ContractID(req.GetId()), contractInput(req.GetContract()))
+	c, vs, err := s.shell.UpdateContract(ctx, ledger.ContractID(req.GetId()), contractInput(req.GetContract()), req.GetConfirmWarnings())
 	if err != nil {
 		return nil, err
 	}
@@ -510,7 +515,8 @@ func contractInput(req *ledgerpb.ContractInput) ledger.ContractInput {
 	if l := req.GetLoan(); l != nil {
 		in.Loan = &ledger.ContractLoanInput{Rate: l.GetRate(), Amount: ledger.Amount(l.GetAmount()), PaymentsCount: int(l.GetPaymentsCount()),
 			RepaymentKind: ledger.ContractRepaymentKindID(l.GetRepaymentKindId()), LoanAccountID: ledger.AccountID(l.GetLoanAccountId()),
-			InterestAccountID: ledger.AccountID(l.GetInterestAccountId()), PaymentAccountID: ledger.AccountID(l.GetPaymentAccountId())}
+			InterestAccountID: ledger.AccountID(l.GetInterestAccountId()), PaymentAccountID: ledger.AccountID(l.GetPaymentAccountId()),
+			Revolving: l.GetRevolving()}
 	}
 	return in
 }
@@ -616,12 +622,15 @@ func payoutInput(req *ledgerpb.ContractPayoutInput) ledger.ContractPayoutInput {
 		AccountID: ledger.AccountID(req.GetAccountId()), Lines: lines}
 }
 
-// contractResult строит ответ: договор при успехе, иначе нарушения.
+// contractResult строит ответ сохранения договора: нарушения делятся на запрещающие и предупреждения
+// (ledger.SplitContractViolations); договор (ненулевой ID - сохранен) - вместе с подтвержденными предупреждениями.
 func contractResult(c ledger.Contract, vs []ledger.Violation) *ledgerpb.ContractResult {
-	if len(vs) > 0 {
-		return &ledgerpb.ContractResult{Violations: validationResult(vs).Violations}
+	blocking, warnings := ledger.SplitContractViolations(vs)
+	res := &ledgerpb.ContractResult{Violations: validationResult(blocking).Violations, Warnings: validationResult(warnings).Violations}
+	if c.ID != 0 {
+		res.Contract = contractToProto(c)
 	}
-	return &ledgerpb.ContractResult{Contract: contractToProto(c), Violations: []*ledgerpb.Violation{}}
+	return res
 }
 
 // contractBatchResult строит ответ: операция договора при успехе, иначе нарушения.
@@ -648,7 +657,8 @@ func contractOperationToProto(o ledger.ContractOperation) *ledgerpb.ContractOper
 func contractToProto(c ledger.Contract) *ledgerpb.Contract {
 	res := &ledgerpb.Contract{Id: int64(c.ID), Counterparty: counterpartyRefToProto(c.Counterparty), Kind: contractKindToProto(c.Kind),
 		State: contractStateToProto(c.State), Currency: currencyToProto(c.Currency), DateStart: c.DateStart, DateEnd: c.DateEnd,
-		Note: c.Note, HasOperations: c.HasOperations, Balance: int64(c.Balance), RemindRules: remindRulesToProto(c.RemindRules)}
+		Note: c.Note, HasOperations: c.HasOperations, Balance: int64(c.Balance), RemindRules: remindRulesToProto(c.RemindRules),
+		Available: int64(c.Available())}
 	if d := c.Deposit; d != nil {
 		res.Deposit = &ledgerpb.ContractDeposit{Rate: d.Rate, Capitalization: d.Capitalization,
 			DepositAccount: accountRefToProto(d.DepositAccount.AccountRef), InterestAccount: accountRefToProto(d.InterestAccount.AccountRef),
@@ -660,7 +670,8 @@ func contractToProto(c ledger.Contract) *ledgerpb.Contract {
 	if l := c.Loan; l != nil {
 		res.Loan = &ledgerpb.ContractLoan{Rate: l.Rate, Amount: int64(l.Amount), PaymentsCount: int64(l.PaymentsCount),
 			RepaymentKindId: string(l.RepaymentKind), LoanAccount: accountRefToProto(l.LoanAccount.AccountRef),
-			InterestAccount: accountRefToProto(l.InterestAccount.AccountRef), PaymentAccount: accountRefToProto(l.PaymentAccount.AccountRef)}
+			InterestAccount: accountRefToProto(l.InterestAccount.AccountRef), PaymentAccount: accountRefToProto(l.PaymentAccount.AccountRef),
+			Revolving: l.Revolving}
 	}
 	return res
 }

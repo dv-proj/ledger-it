@@ -48,7 +48,7 @@ func (e *loanEnv) paymentRule(c ledger.Contract, day int) {
 // openLoan создает кредит in с правилом «15-е число месяца» и открывает его.
 func (e *loanEnv) openLoan(in ledger.ContractInput) ledger.Contract {
 	e.t.Helper()
-	c, vs, err := e.svc.CreateContract(e.ctx, in)
+	c, vs, err := e.svc.CreateContract(e.ctx, in, false)
 	if err != nil || len(vs) > 0 {
 		e.t.Fatalf("create loan: violations = %+v, err = %v", vs, err)
 	}
@@ -86,7 +86,7 @@ func (e *loanEnv) payment(c ledger.Contract, dt int64, body, interest ledger.Amo
 // Кредит: реквизиты сохраняются и читаются, нарушения реквизитов, при смене вида строка реквизитов удаляется.
 func TestLoanContractSaveAndRead(t *testing.T) {
 	env := newLoanEnv(t)
-	c, vs, err := env.svc.CreateContract(env.ctx, env.loanIn(ledger.RepaymentAnnuity))
+	c, vs, err := env.svc.CreateContract(env.ctx, env.loanIn(ledger.RepaymentAnnuity), false)
 	if err != nil || len(vs) > 0 {
 		t.Fatalf("create: violations = %+v, err = %v", vs, err)
 	}
@@ -96,7 +96,7 @@ func TestLoanContractSaveAndRead(t *testing.T) {
 		l.LoanAccount.Currency.ID != "USD" || c.Balance != 0 {
 		t.Fatalf("loan = %+v / %+v", c, l)
 	}
-	if c, vs, err = env.svc.UpdateContract(env.ctx, c.ID, env.in()); err != nil || len(vs) > 0 || c.Loan != nil {
+	if c, vs, err = env.svc.UpdateContract(env.ctx, c.ID, env.in(), false); err != nil || len(vs) > 0 || c.Loan != nil {
 		t.Fatalf("to work: %+v, violations = %+v, err = %v", c, vs, err)
 	}
 	if env.queryInt(`SELECT count(*) FROM contract_loan`) != 0 {
@@ -119,7 +119,7 @@ func TestLoanContractSaveAndRead(t *testing.T) {
 	for name, tt := range cases {
 		in := env.loanIn(ledger.RepaymentEqual)
 		tt.change(&in)
-		_, vs, err := env.svc.CreateContract(env.ctx, in)
+		_, vs, err := env.svc.CreateContract(env.ctx, in, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -131,7 +131,7 @@ func TestLoanContractSaveAndRead(t *testing.T) {
 // меняется только изменением условий, а реквизиты - не меняются в диалоге договора.
 func TestLoanPaymentRuleAndOpen(t *testing.T) {
 	env := newLoanEnv(t)
-	c, _, _ := env.svc.CreateContract(env.ctx, env.loanIn(ledger.RepaymentEqual))
+	c, _, _ := env.svc.CreateContract(env.ctx, env.loanIn(ledger.RepaymentEqual), false)
 	opening := env.newOp(c, ledger.ContractOpOpen)
 	_, vs, err := env.svc.PostContractBatch(env.ctx, opening.ID)
 	if err != nil {
@@ -156,7 +156,7 @@ func TestLoanPaymentRuleAndOpen(t *testing.T) {
 	}
 	in := env.loanIn(ledger.RepaymentEqual)
 	in.Loan.Rate, in.Loan.LoanAccountID = 1300, env.lint
-	_, vs, _ = env.svc.UpdateContract(env.ctx, c.ID, in)
+	_, vs, _ = env.svc.UpdateContract(env.ctx, c.ID, in, false)
 	wantKeys(t, "update after open", vs, "loan.rate="+ledger.KeyContractTermsLocked, "loan.loan_account_id="+ledger.KeyContractTermsLocked)
 }
 
@@ -235,12 +235,12 @@ func TestLoanOperations(t *testing.T) {
 		t.Fatalf("unpost payment: violations = %+v, err = %v", vs, err)
 	}
 	// Счет кредита не меняется, пока у договора есть операции (в том числе у черновика).
-	draft, _, _ := env.svc.CreateContract(env.ctx, env.loanIn(ledger.RepaymentEqual))
+	draft, _, _ := env.svc.CreateContract(env.ctx, env.loanIn(ledger.RepaymentEqual), false)
 	env.newOp(draft, ledger.ContractOpOpen)
 	in := env.loanIn(ledger.RepaymentEqual)
 	other := env.createOK(ledger.AccountInput{Code: "LOAN2", Name: "LOAN2", Currency: "USD", Kind: ledger.KindLiabilities}).ID
 	in.Loan.LoanAccountID = other
-	_, vs, _ = env.svc.UpdateContract(env.ctx, draft.ID, in)
+	_, vs, _ = env.svc.UpdateContract(env.ctx, draft.ID, in, false)
 	wantKeys(t, "loan account with operations", vs, "loan.loan_account_id="+ledger.KeyContractHasOperations)
 }
 
@@ -355,7 +355,7 @@ func TestLoanPaymentsCalc(t *testing.T) {
 	wantKeys(t, "bad request", vs, "periods="+ledger.KeyLoanPeriodsInvalid, "time_of_day="+ledger.KeyRemindTimeInvalid)
 	_, vs, _ = env.svc.PreviewLoanPayments(env.ctx, ledger.LoanPaymentsInput{ContractID: env.openC().ID, Periods: 1})
 	wantKeys(t, "not a loan", vs, "kind_id="+ledger.KeyContractOperationUnsupported)
-	draftLoan, _, _ := env.svc.CreateContract(env.ctx, env.loanIn(ledger.RepaymentEqual))
+	draftLoan, _, _ := env.svc.CreateContract(env.ctx, env.loanIn(ledger.RepaymentEqual), false)
 	_, vs, _ = env.svc.PreviewLoanPayments(env.ctx, ledger.LoanPaymentsInput{ContractID: draftLoan.ID, Periods: 1})
 	wantKeys(t, "not open", vs, "id="+ledger.KeyContractNotOpen)
 }
@@ -389,15 +389,152 @@ func TestLoanPaymentsAnnuityLocalTime(t *testing.T) {
 	}
 }
 
+// purchase проводит операцию главной книги вне договоров - покупку по счету account на сумму amount в момент dt: Дт
+// счет расходов TAX (с банком) / Кт account.
+func (e *loanEnv) purchase(account ledger.AccountID, dt int64, amount ledger.Amount) ledger.Batch {
+	e.t.Helper()
+	b := e.saveBatch(ledger.BatchInput{DateTime: dt, Notes: "purchase", Lines: []ledger.BatchLineInput{
+		{AccountID: e.tax, Amount: amount, CounterpartyID: e.bank}, {AccountID: account, Amount: -amount}}})
+	posted, vs, err := e.svc.PostBatch(e.ctx, b.ID)
+	if err != nil || len(vs) > 0 {
+		e.t.Fatalf("post purchase: violations = %+v, err = %v", vs, err)
+	}
+	return posted
+}
+
+// Возобновляемая линия: выделенный счет, долг по всем проводкам счета (и покупкам вне договора), лимит при получении,
+// отмене платежа и изменении условий, тело платежа не больше долга, закрытие с долгом, вид не меняется после открытия.
+func TestRevolvingLoan(t *testing.T) {
+	env := newLoanEnv(t)
+	card := env.createOK(ledger.AccountInput{Code: "CARD", Name: "CARD", Currency: "USD", Kind: ledger.KindLiabilities}).ID
+	if _, vs, err := env.svc.CreateContract(env.ctx, env.loanIn(ledger.RepaymentEqual), false); err != nil || len(vs) > 0 {
+		t.Fatalf("plain loan: violations = %+v, err = %v", vs, err)
+	}
+	in := env.loanIn(ledger.RepaymentEqual)
+	in.Loan.Revolving = true
+	// Счет кредита другого договора - не выделенный.
+	_, vs, _ := env.svc.CreateContract(env.ctx, in, false)
+	wantKeys(t, "shared loan account", vs, "loan.loan_account_id="+ledger.KeyContractLoanAccountNotDedicated)
+	in.Loan.LoanAccountID = card
+	c, vs, err := env.svc.CreateContract(env.ctx, in, false)
+	if err != nil || len(vs) > 0 || !c.Loan.Revolving || !c.IsRevolving() {
+		t.Fatalf("create revolving: %+v, violations = %+v, err = %v", c.Loan, vs, err)
+	}
+	// Повторное сохранение того же договора - не нарушение; счет карты в другом кредите, второй линии и вкладе - нарушение.
+	if _, vs, err = env.svc.UpdateContract(env.ctx, c.ID, in, false); err != nil || len(vs) > 0 {
+		t.Fatalf("update revolving: violations = %+v, err = %v", vs, err)
+	}
+	for name, revolving := range map[string]bool{"plain loan on the card": false, "second revolving": true} {
+		other := env.loanIn(ledger.RepaymentEqual)
+		other.Loan.LoanAccountID, other.Loan.Revolving = card, revolving
+		_, vs, _ = env.svc.CreateContract(env.ctx, other, false)
+		wantKeys(t, name, vs, "loan.loan_account_id="+ledger.KeyContractLoanAccountNotDedicated)
+	}
+	dep := ledger.ContractInput{CounterpartyID: env.bank, Kind: ledger.ContractKindDeposit, Currency: "USD", DateStart: 20260101,
+		Deposit: &ledger.ContractDepositInput{Rate: 100, DepositAccountID: card, InterestAccountID: env.plain, PayoutAccountID: env.pay}}
+	_, vs, _ = env.svc.CreateContract(env.ctx, dep, false)
+	wantKeys(t, "deposit on the card", vs, "deposit.deposit_account_id="+ledger.KeyContractLoanAccountNotDedicated)
+	// Вторая линия на счете карты сохраняется после подтверждения предупреждения, но открыть первую с ней нельзя.
+	second := env.loanIn(ledger.RepaymentEqual)
+	second.Loan.LoanAccountID, second.Loan.Revolving = card, true
+	draft, vs, err := env.svc.CreateContract(env.ctx, second, true)
+	if err != nil || draft.ID == 0 {
+		t.Fatalf("confirmed second revolving: violations = %+v, err = %v", vs, err)
+	}
+	wantKeys(t, "confirmed second revolving", vs, "loan.loan_account_id="+ledger.KeyContractLoanAccountNotDedicated)
+	env.paymentRule(c, 15)
+	open := env.newOp(c, ledger.ContractOpOpen)
+	_, vs, err = env.svc.PostContractBatch(env.ctx, open.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantKeys(t, "open with a shared card", vs, "loan.loan_account_id="+ledger.KeyContractLoanAccountNotDedicated)
+	if _, err = env.svc.DeleteContract(env.ctx, draft.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = env.svc.DeleteContractBatch(env.ctx, open.ID); err != nil {
+		t.Fatal(err)
+	}
+	c = env.postOp(c, ledger.ContractOpOpen)
+	// Вид кредита после открытия не меняется.
+	plain := in
+	plainLoan := *in.Loan
+	plainLoan.Revolving = false
+	plain.Loan = &plainLoan
+	_, vs, _ = env.svc.UpdateContract(env.ctx, c.ID, plain, false)
+	wantKeys(t, "revolving after open", vs, "loan.revolving="+ledger.KeyContractTermsLocked)
+	// Покупка по карте вне договора - долг линии; лимит 3 000,00.
+	env.purchase(card, 20260105100000, 100000)
+	if got := env.contract(c.ID); got.Balance != 100000 || got.Available() != 200000 {
+		t.Fatalf("debt = %d, available = %d", got.Balance, got.Available())
+	}
+	over := env.drawdown(c, 20260106100000, 200001, false)
+	_, vs, _ = env.svc.PostContractBatch(env.ctx, over.ID)
+	wantKeys(t, "drawdown over the limit", vs, "amount="+ledger.KeyContractLoanLimitExceeded)
+	env.drawdown(c, 20260107100000, 200000, true)
+	big := env.payment(c, 20260110100000, 300001, 0, false)
+	_, vs, _ = env.svc.PostContractBatch(env.ctx, big.ID)
+	wantKeys(t, "body over the debt", vs, "body="+ledger.KeyContractLoanBodyExceedsDebt)
+	paid := env.payment(c, 20260111100000, 250000, 1000, true)
+	if got := env.contract(c.ID).Balance; got != 50000 {
+		t.Fatalf("debt after payment = %d", got)
+	}
+	// Изменение условий: лимит не ниже текущего долга (проведенные получения 2 000,00 не ограничивают).
+	terms := env.contract(c.ID).Terms().Input()
+	terms.Loan.Amount = 49999
+	_, vs, _ = env.svc.CreateContractAmend(env.ctx, ledger.ContractAmendInput{ContractID: c.ID, DateTime: 20260112100000, Terms: terms})
+	wantKeys(t, "limit below the debt", vs, "loan.amount="+ledger.KeyContractLoanLimitBelowDebt)
+	terms.Loan.Amount = 50000
+	env.postAmend(c, 20260112100000, terms)
+	// Покупки сверх лимита не проверяются; отмена платежа увеличила бы долг сверх лимита.
+	env.purchase(card, 20260113100000, 10000)
+	if got := env.contract(c.ID); got.Balance != 60000 || got.Available() != -10000 {
+		t.Fatalf("over the limit: debt = %d, available = %d", got.Balance, got.Available())
+	}
+	_, vs, _ = env.svc.UnpostContractBatch(env.ctx, paid.ID)
+	wantKeys(t, "unpost payment over the limit", vs, "id="+ledger.KeyContractLoanLimitExceeded)
+	// Расчет платежей: долг - по счету карты, с черновиками - плюс получение и минус тело черновиков.
+	for _, id := range []ledger.ContractBatchID{over.ID, big.ID} {
+		if vs, err = env.svc.DeleteContractBatch(env.ctx, id); err != nil || len(vs) > 0 {
+			t.Fatalf("delete draft %d: violations = %+v, err = %v", id, vs, err)
+		}
+	}
+	env.drawdown(c, 20260114100000, 5000, false)
+	env.payment(c, 20260114100000, 15000, 0, false)
+	res, vs, err := env.svc.PreviewLoanPayments(env.ctx, ledger.LoanPaymentsInput{ContractID: c.ID, Periods: 1})
+	if err != nil || len(vs) > 0 || res.Debt != 60000 {
+		t.Fatalf("preview: %+v, violations = %+v, err = %v", res, vs, err)
+	}
+	if res, vs, err = env.svc.PreviewLoanPayments(env.ctx, ledger.LoanPaymentsInput{ContractID: c.ID, Periods: 1,
+		IncludeDrafts: true}); err != nil || len(vs) > 0 || res.Debt != 50000 {
+		t.Fatalf("preview with drafts: %+v, violations = %+v, err = %v", res, vs, err)
+	}
+	// Закрытие - только без долга по счету карты.
+	closing := env.newOp(c, ledger.ContractOpClose)
+	_, vs, _ = env.svc.PostContractBatch(env.ctx, closing.ID)
+	wantKeys(t, "close with debt", vs, "id="+ledger.KeyContractLoanDebtNotZero)
+	env.payment(c, 20260115100000, 60000, 0, true)
+	if _, vs, err = env.svc.PostContractBatch(env.ctx, closing.ID); err != nil || len(vs) > 0 {
+		t.Fatalf("close: violations = %+v, err = %v", vs, err)
+	}
+}
+
 // Тестовые данные: аннуитетный кредит открыт, по нему получение, два проведенных платежа и пени; кредит равными долями -
-// черновик.
+// черновик; кредитная карта - открытая возобновляемая линия: долг - остаток счета карты (покупки минус платеж).
 func TestTestDataLoans(t *testing.T) {
 	env := testDataEnv(t, time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC), i18n.Default, 100)
 	list, err := env.svc.ListContracts(env.ctx, ledger.ContractFilter{Kind: ledger.ContractKindLoan})
-	if err != nil || len(list) != 2 {
+	if err != nil || len(list) != 3 {
 		t.Fatalf("loans = %d, err = %v", len(list), err)
 	}
-	equal, annuity := list[0], list[1]
+	card, equal, annuity := list[0], list[1], list[2]
+	if card.State.ID != ledger.ContractOpen || !card.IsRevolving() || card.Balance != 420*100 || card.Available() != 1080*100 ||
+		card.Balance != ledger.Amount(-env.queryInt(`SELECT balance FROM ledger_accounts WHERE id = ?`, int64(card.Loan.LoanAccount.ID))) {
+		t.Errorf("credit card = %+v / %+v", card, card.Loan)
+	}
+	if equal.IsRevolving() || annuity.IsRevolving() {
+		t.Error("only the credit card is revolving")
+	}
 	if equal.State.ID != ledger.ContractDraft || equal.Loan.RepaymentKind != ledger.RepaymentEqual || len(equal.RemindRules) != 1 {
 		t.Errorf("equal loan = %+v", equal)
 	}
@@ -444,8 +581,8 @@ func TestLoanConstraints(t *testing.T) {
 			t.Errorf("%s: loan row accepted", name)
 		}
 	}
-	if err := env.exec(`UPDATE contract_loan SET payment_account_id = ?`, env.virtualAccount()); err == nil ||
-		!strings.Contains(err.Error(), "virtual or trading") {
+	if err := env.exec(`UPDATE contract_loan SET payment_account_id = ? WHERE contract_id = ?`, env.virtualAccount(),
+		int64(c.ID)); err == nil || !strings.Contains(err.Error(), "virtual or trading") {
 		t.Errorf("virtual payment account: err = %v", err)
 	}
 	if err := env.exec(`UPDATE ledger_accounts SET is_virtual = 1 WHERE id = ?`, int64(env.lint)); err == nil {

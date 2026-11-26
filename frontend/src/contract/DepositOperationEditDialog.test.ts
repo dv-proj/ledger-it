@@ -64,9 +64,10 @@ describe('DepositOperationEditDialog', () => {
     await field(w, 'date-time').find('input').setValue(useShell().formatDateTime('20261105103000'))
     await field(w, 'amount').setValue('500,5')
     await openPicker(field(w, 'account'))
-    // счета - только валюты договора
-    expect(pickerValues()).not.toContain('3')
-    expect(pickerValues()).not.toContain('5')
+    // счета - всех валют (согласованность проверяет backend), без виртуальных и торговых
+    expect(pickerValues()).toContain('3')
+    expect(pickerValues()).toContain('5')
+    expect(pickerValues()).not.toContain('6')
     await choose(field(w, 'account'), '4')
     await field(w, 'note').setValue('salary')
     await save(w)

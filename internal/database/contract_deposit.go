@@ -190,10 +190,13 @@ func postAmountOperation(ctx context.Context, tx *sql.Tx, cur ledger.ContractBat
 }
 
 // amountUnpostViolations проверяет отмену проведения операции вклада или кредита либо прочего платежа cur: у закрытого
-// договора она запрещена (сначала отменить закрытие), остаток вклада и долг после отмены не должны быть отрицательными.
+// договора она запрещена (сначала отменить закрытие), остаток вклада и долг после отмены не должны быть отрицательными,
+// а долг возобновляемой линии, если растет (отмена платежа), - больше лимита.
 func amountUnpostViolations(cur ledger.ContractBatch, contract ledger.Contract) []ledger.Violation {
 	if contract.State.ID == ledger.ContractClosed {
 		return []ledger.Violation{ledger.ContractIsClosed(contract.ID)}
 	}
-	return ledger.ContractBalanceViolations(contract, contract.Balance-contract.BalanceEffect(cur))
+	after := contract.Balance - contract.BalanceEffect(cur)
+	return append(ledger.ContractBalanceViolations(contract, after),
+		ledger.ContractLoanLimitViolations(contract, ledger.FieldContractID, after)...)
 }

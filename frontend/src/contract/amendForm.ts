@@ -41,7 +41,7 @@ export function useAmendForm(contract: Contract, batch?: ContractBatch) {
   const newTerms = ref<ContractTerms | undefined>(batch?.amend?.new_terms)
   const oldTerms = ref<ContractTerms | undefined>(batch?.amend?.old_terms)
 
-  const accounts = useContractAccounts(() => contract.currency?.id)
+  const accounts = useContractAccounts()
   const seedTerms = (t: ContractTerms | undefined): void => {
     for (const a of [t?.deposit?.interest_account, t?.deposit?.payout_account, t?.work?.income_account, t?.loan?.interest_account, t?.loan?.payment_account]) accounts.seed(a)
   }
@@ -77,16 +77,17 @@ export function useAmendForm(contract: Contract, batch?: ContractBatch) {
   }
 
   // Строки таблицы: у непроведенной - текущее значение договора и измененные относительно него; у проведенной - прежнее и новое из операции
+  const revolving = !!contract.loan?.revolving
   const rows = computed<AmendRow[]>(() => {
     const d = display()
     if (viewOnly.value) {
       const changed = new Set(changedTerms(kind, newTerms.value, oldTerms.value))
       return keys.map((key) => ({
-        key, label: tr(termLabelKey(kind, key)), shown: termDisplay(oldTerms.value, key, d), newText: termDisplay(newTerms.value, key, d), changed: changed.has(key),
+        key, label: tr(termLabelKey(kind, key, revolving)), shown: termDisplay(oldTerms.value, key, d), newText: termDisplay(newTerms.value, key, d), changed: changed.has(key),
       }))
     }
     const changed = new Set(changedInput(kind, termsInput(kind, values, fmt()), current))
-    return keys.map((key) => ({key, label: tr(termLabelKey(kind, key)), shown: termDisplay(current, key, d), newText: '', changed: changed.has(key)}))
+    return keys.map((key) => ({key, label: tr(termLabelKey(kind, key, revolving)), shown: termDisplay(current, key, d), newText: '', changed: changed.has(key)}))
   })
 
   const repaymentChoices = computed(() => enums.contractRepaymentKinds.value.map((k) => ({id: k.id, label: enumLabel('contract_repayment_kind', k)})))

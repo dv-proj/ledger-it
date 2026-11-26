@@ -163,7 +163,7 @@ func TestLoanTerms(t *testing.T) {
 		[]string{"date_start=" + KeyRemindStartRequired}) {
 		t.Errorf("days rule without start = %v", got)
 	}
-	if got := contractKeys(ContractLoanTermsLimitViolations(ContractLoanTermsInput{Amount: 99, PaymentsCount: 1}, 100, 2)); !reflect.DeepEqual(got,
+	if got := contractKeys(ContractLoanTermsLimitViolations(c, ContractLoanTermsInput{Amount: 99, PaymentsCount: 1}, 100, 2)); !reflect.DeepEqual(got,
 		[]string{"loan.amount=" + KeyContractLoanAmountBelowDrawn, "loan.payments_count=" + KeyContractLoanPaymentsBelowMade}) {
 		t.Errorf("limit violations = %v", got)
 	}
@@ -175,6 +175,83 @@ func TestLoanTerms(t *testing.T) {
 	}
 	if got := contractKeys(LockedRemindRulesViolations(c, nil)); !reflect.DeepEqual(got, []string{"rules=" + KeyContractTermsLocked}) {
 		t.Errorf("locked rules = %v", got)
+	}
+	// Возобновляемость - вид кредита: после открытия не меняется.
+	lockIn.Loan.Rate, lockIn.Loan.Revolving = c.Loan.Rate, true
+	if got := contractKeys(LockedTermsViolations(c, lockIn)); !reflect.DeepEqual(got, []string{"loan.revolving=" + KeyContractTermsLocked}) {
+		t.Errorf("locked revolving = %v", got)
+	}
+}
+
+// Возобновляемая линия: лимит вместо суммы получений, доступный остаток, лимит при изменении условий, долг расчета.
+func TestRevolvingLoan(t *testing.T) {
+	c := Contract{Kind: ContractKind{ID: ContractKindLoan}, Balance: 70, Loan: &ContractLoan{Amount: 100, Revolving: true}}
+	if !c.IsRevolving() || c.Available() != 30 {
+		t.Fatalf("available = %d", c.Available())
+	}
+	drawdown := ContractBatch{Operation: ContractOperation{ID: ContractOpDrawdown}, Amount: 30}
+	// Сумма прошлых получений не важна: проверяется долг после получения против лимита.
+	if vs := ContractLoanPostViolations(c, drawdown, 1000); len(vs) != 0 {
+		t.Errorf("drawdown up to the limit: %v", vs)
+	}
+	drawdown.Amount = 31
+	if got := contractKeys(ContractLoanPostViolations(c, drawdown, 0)); !reflect.DeepEqual(got, []string{"amount=" + KeyContractLoanLimitExceeded}) {
+		t.Errorf("drawdown over the limit = %v", got)
+	}
+	// Отмена платежа: долг растет - не выше лимита; уменьшение долга при долге сверх лимита допустимо.
+	if got := contractKeys(ContractLoanLimitViolations(c, FieldContractID, 101)); !reflect.DeepEqual(got, []string{"id=" + KeyContractLoanLimitExceeded}) {
+		t.Errorf("unpost over the limit = %v", got)
+	}
+	over := c
+	over.Balance = 150
+	if over.Available() != -50 {
+		t.Errorf("available over the limit = %d", over.Available())
+	}
+	if vs := ContractLoanLimitViolations(over, FieldContractID, 120); len(vs) != 0 {
+		t.Errorf("debt decrease over the limit: %v", vs)
+	}
+	payment := ContractBatch{Operation: ContractOperation{ID: ContractOpPayment}, Body: 71}
+	if got := contractKeys(ContractLoanPostViolations(c, payment, 0)); !reflect.DeepEqual(got, []string{"body=" + KeyContractLoanBodyExceedsDebt}) {
+		t.Errorf("payment over the debt = %v", got)
+	}
+	if got := contractKeys(ContractLoanTermsLimitViolations(c, ContractLoanTermsInput{Amount: 69, PaymentsCount: 1}, 1000, 0)); !reflect.DeepEqual(got,
+		[]string{"loan.amount=" + KeyContractLoanLimitBelowDebt}) {
+		t.Errorf("limit below debt = %v", got)
+	}
+	if vs := ContractLoanTermsLimitViolations(c, ContractLoanTermsInput{Amount: 70, PaymentsCount: 1}, 1000, 0); len(vs) != 0 {
+		t.Errorf("limit equal to debt: %v", vs)
+	}
+	if c.Balance = 0; len(ContractCloseViolations(c)) != 0 {
+		t.Error("close without debt must pass")
+	}
+	// Долг расчета - текущий долг по счету (Balance), с черновиками - плюс их получения и минус их тело.
+	c.Balance = 500
+	batches := []ContractBatch{
+		{Operation: ContractOperation{ID: ContractOpDrawdown}, DateTime: 20260110100000, Posted: true, Amount: 1000},
+		{Operation: ContractOperation{ID: ContractOpDrawdown}, DateTime: 20260112100000, Amount: 200},
+		{Operation: ContractOperation{ID: ContractOpPayment}, DateTime: 20260215100000, Amount: 60, Body: 50},
+	}
+	if got := LoanStateOfContract(c, batches, false); got.Debt != 500 || !got.HasDrawdown {
+		t.Errorf("posted only = %+v", got)
+	}
+	if got := LoanStateOfContract(c, batches, true); got.Debt != 650 || got.Start != 20260215100000 {
+		t.Errorf("with drafts = %+v", got)
+	}
+	// Карта без получений и платежей: долг от покупок, исходная точка - дата начала договора; без нее - нет точки отсчета.
+	c.DateStart = 20260105
+	if got := LoanStateOfContract(c, nil, true); got.Debt != 500 || !got.HasDrawdown || got.StartDate != 20260105 || got.Start != 0 {
+		t.Errorf("card without drawdowns = %+v", got)
+	}
+	if got := LoanStateOfContract(c, batches[2:], true); got.StartDate != 0 || got.Start != 20260215100000 {
+		t.Errorf("card with a payment = %+v", got)
+	}
+	c.DateStart = 0
+	if got := LoanStateOfContract(c, nil, true); got.HasDrawdown || len(LoanStateViolations(got, 10)) == 0 {
+		t.Errorf("card without start date = %+v", got)
+	}
+	c.Loan.Revolving = false
+	if got := LoanStateOfContract(c, batches, false); got.Debt != 1000 {
+		t.Errorf("not revolving = %+v", got)
 	}
 }
 
@@ -190,10 +267,10 @@ func TestLoanStateOf(t *testing.T) {
 		op(ContractOpPayment, 20260320100000, true, 7, 0),
 		op(ContractOpOtherPayment, 20260401100000, true, 9, 0),
 	}
-	if got := LoanStateOf(batches, true); got != (LoanState{Debt: 1300, Made: 2, Start: 20260320100000, HasDrawdown: true}) {
+	if got := LoanStateOf(batches, true); got != (LoanState{Debt: 1300, Made: 2, Start: 20260320100000, HasDrawdown: true, LastPayment: 20260320100000}) {
 		t.Errorf("with drafts = %+v", got)
 	}
-	if got := LoanStateOf(batches, false); got != (LoanState{Debt: 900, Made: 1, Start: 20260320100000, HasDrawdown: true}) {
+	if got := LoanStateOf(batches, false); got != (LoanState{Debt: 900, Made: 1, Start: 20260320100000, HasDrawdown: true, LastPayment: 20260320100000}) {
 		t.Errorf("posted only = %+v", got)
 	}
 	if got := LoanStateOf(batches[:2], false); got != (LoanState{Debt: 1000, Start: 20260110100000, HasDrawdown: true}) {

@@ -631,41 +631,34 @@ describe('BatchEditDialog', () => {
       expect(rows(w)).toHaveLength(2)
     })
 
-    it('has only the "+" button in the popup (no catalog window)', async () => {
+    it('has only the "..." button in the popup (no "+")', async () => {
       const w = await mountWith()
       await openPicker(acctCell(w, 0))
-      expect(popupEl()!.querySelector('.picker-add')).not.toBeNull()
-      expect(popupEl()!.querySelector('[data-test=picker-browse]')).toBeNull()
+      expect(popupEl()!.querySelector('[data-test=picker-browse]')).not.toBeNull()
+      expect(popupEl()!.querySelector('.picker-add')).toBeNull()
     })
 
-    it('"+" opens the account editor, reloads the list and selects the created account in that line', async () => {
+    it('"..." opens the accounts window in pick mode, reloads the list and selects the picked account in that line', async () => {
+      const dialogs = useDialogs()
       const w = await mountWith()
       const reload = vi.fn(async () => w.setProps({accounts: [...accounts, created]}))
       await w.setProps({reloadAccounts: reload})
-      await openPicker(acctCell(w, 0))
-      document.body.querySelector<HTMLButtonElement>('.picker-add')!.click()
-      await flushPromises()
-      expect(w.find('.account-editor-stub').exists()).toBe(true)
-      expect(document.activeElement).toBe(acctCell(w, 0).element)
-      await w.find('.stub-save').trigger('click')
+      await pressBrowse(acctCell(w, 0))
+      expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['accounts'])
+      dialogs.finishPick(dialogs.pickers.value[0]!.key, '9')
       await flushPromises()
       expect(reload).toHaveBeenCalledTimes(1)
-      expect(w.find('.account-editor-stub').exists()).toBe(false)
       expect(pickerLabel(acctCell(w, 0))).toBe('90')
       expect(rows(w)[0]!.findAll('td')[2]!.text()).toBe('UZS')
     })
 
-    it('cancelling the account editor leaves the line unchanged', async () => {
-      const reload = vi.fn()
-      const w = await mountWith(reload)
+    it('closing the accounts window without a choice leaves the line unchanged', async () => {
+      const dialogs = useDialogs()
+      const w = await mountWith(vi.fn())
       await choose(acctCell(w, 0), '10:01')
-      await openPicker(acctCell(w, 0))
-      document.body.querySelector<HTMLButtonElement>('.picker-add')!.click()
+      await pressBrowse(acctCell(w, 0))
+      dialogs.finishPick(dialogs.pickers.value[0]!.key, null)
       await flushPromises()
-      await w.find('.stub-cancel').trigger('click')
-      await flushPromises()
-      expect(w.find('.account-editor-stub').exists()).toBe(false)
-      expect(reload).not.toHaveBeenCalled()
       expect(pickerLabel(acctCell(w, 0))).toBe('10:01')
     })
 

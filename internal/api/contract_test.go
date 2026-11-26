@@ -56,6 +56,7 @@ type contractJSON struct {
 type contractResultJSON struct {
 	Contract   *contractJSON     `json:"contract"`
 	Violations violationListJSON `json:"violations"`
+	Warnings   violationListJSON `json:"warnings"`
 }
 
 type contractBatchJSON struct {
@@ -190,29 +191,51 @@ func decodeContractResult(t *testing.T, resp rpcResponse) contractResultJSON {
 
 func TestCreateAndUpdateContractConvertRequest(t *testing.T) {
 	env := newContractEnv(t)
-	env.contract.CreateContractMock.Expect(minimock.AnyContext, wantContractInput).Return(storedContract(), nil, nil)
-	got := decodeContractResult(t, env.call(ledgerpb.ContractServiceCreateContractMethod, contractInputJSON))
+	env.contract.CreateContractMock.Expect(minimock.AnyContext, wantContractInput, false).Return(storedContract(), nil, nil)
+	got := decodeContractResult(t, env.call(ledgerpb.ContractServiceCreateContractMethod, `{"contract":`+contractInputJSON+`}`))
 	if got.Contract == nil || got.Contract.ID != 5 || len(got.Violations) != 0 {
 		t.Errorf("create = %+v", got)
 	}
-	env.contract.UpdateContractMock.Expect(minimock.AnyContext, 5, wantContractInput).Return(storedContract(), nil, nil)
-	got = decodeContractResult(t, env.call(ledgerpb.ContractServiceUpdateContractMethod, `{"id":5,"contract":`+contractInputJSON+`}`))
+	env.contract.UpdateContractMock.Expect(minimock.AnyContext, 5, wantContractInput, true).Return(storedContract(), nil, nil)
+	got = decodeContractResult(t, env.call(ledgerpb.ContractServiceUpdateContractMethod,
+		`{"id":5,"contract":`+contractInputJSON+`,"confirm_warnings":true}`))
 	if got.Contract == nil || got.Contract.ID != 5 {
 		t.Errorf("update = %+v", got)
 	}
-	resp := env.call(ledgerpb.ContractServiceUpdateContractMethod, `{"id":5}`)
-	if resp.Error == nil || resp.Error.Code != jsonrpc.CodeInvalidParams {
-		t.Errorf("update without contract: %+v", resp.Error)
+	for _, method := range []string{ledgerpb.ContractServiceCreateContractMethod, ledgerpb.ContractServiceUpdateContractMethod} {
+		resp := env.call(method, `{"id":5}`)
+		if resp.Error == nil || resp.Error.Code != jsonrpc.CodeInvalidParams {
+			t.Errorf("%s without contract: %+v", method, resp.Error)
+		}
 	}
 }
 
 func TestContractViolationsAreReturnedInResult(t *testing.T) {
 	env := newContractEnv(t)
 	env.contract.CreateContractMock.Return(ledger.Contract{}, []ledger.Violation{ledger.ContractCounterpartyRequired(), ledger.ContractDatesOrder()}, nil)
-	got := decodeContractResult(t, env.call(ledgerpb.ContractServiceCreateContractMethod, contractInputJSON))
-	if got.Contract != nil || len(got.Violations) != 2 || got.Violations[0].Field != "counterparty_id" ||
-		got.Violations[0].Key != "error.contract_counterparty_required" || got.Violations[1].Key != "error.contract_dates_order" {
+	got := decodeContractResult(t, env.call(ledgerpb.ContractServiceCreateContractMethod, `{"contract":`+contractInputJSON+`}`))
+	if got.Contract != nil || len(got.Violations) != 1 || got.Violations[0].Field != "counterparty_id" ||
+		got.Violations[0].Key != "error.contract_counterparty_required" || len(got.Warnings) != 1 ||
+		got.Warnings[0].Key != "error.contract_dates_order" {
 		t.Errorf("create violations = %+v", got)
+	}
+}
+
+// Предупреждения: не подтверждены - договора в ответе нет, подтверждены - договор сохранен, предупреждения для сведения.
+func TestContractWarningsAreReturnedSeparately(t *testing.T) {
+	env := newContractEnv(t)
+	warning := ledger.ContractLoanAccountKindInvalid(7)
+	env.contract.CreateContractMock.When(minimock.AnyContext, wantContractInput, false).Then(ledger.Contract{}, []ledger.Violation{warning}, nil)
+	env.contract.CreateContractMock.When(minimock.AnyContext, wantContractInput, true).Then(storedContract(), []ledger.Violation{warning}, nil)
+	got := decodeContractResult(t, env.call(ledgerpb.ContractServiceCreateContractMethod, `{"contract":`+contractInputJSON+`}`))
+	if got.Contract != nil || len(got.Violations) != 0 || len(got.Warnings) != 1 || got.Warnings[0].Field != "loan.loan_account_id" ||
+		got.Warnings[0].Key != ledger.KeyContractLoanAccountKind {
+		t.Errorf("unconfirmed = %+v", got)
+	}
+	got = decodeContractResult(t, env.call(ledgerpb.ContractServiceCreateContractMethod,
+		`{"contract":`+contractInputJSON+`,"confirm_warnings":true}`))
+	if got.Contract == nil || got.Contract.ID != 5 || len(got.Violations) != 0 || len(got.Warnings) != 1 {
+		t.Errorf("confirmed = %+v", got)
 	}
 }
 

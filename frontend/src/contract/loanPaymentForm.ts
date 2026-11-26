@@ -25,7 +25,7 @@ export function useLoanPaymentForm(contract: Contract, batch?: ContractBatch) {
   // Счет оплаты; '' - счет оплаты из реквизитов кредита
   const account = ref('')
 
-  const accounts = useContractAccounts(() => contract.currency?.id)
+  const accounts = useContractAccounts()
   const defaultRef = contract.loan?.payment_account
   accounts.seed(defaultRef)
 

@@ -33,9 +33,11 @@ import (
 //
 // Изменение условий (без проводок): договор открыт, операция позже последнего проведенного изменения условий
 // (error.contract_amend_before_last), хотя бы одно новое значение отличается от текущего (error.contract_amend_no_changes),
-// новые значения проходят проверки диалога договора; условия договора заменяются новыми, прежние запоминаются в операции.
+// новые значения проходят проверки диалога договора, а договор с новыми условиями - все правила сохранения договора
+// (и предупреждения); условия договора заменяются новыми, прежние запоминаются в операции.
 //
-// Открытие переводит договор из состояния «Черновик» в «Открыт» (иначе нарушение error.contract_not_draft), закрытие -
+// Открытие переводит договор из состояния «Черновик» в «Открыт» (иначе нарушение error.contract_not_draft); договор
+// проверяется всеми правилами сохранения, и предупреждения (несогласованный черновик) тоже запрещают открытие. Закрытие -
 // из «Открыт» в «Закрыт» (иначе error.contract_not_open); у вклада закрытие требует нулевого остатка
 // (error.contract_deposit_balance_not_zero), у кредита - нулевого долга (error.contract_loan_debt_not_zero), а открытие
 // кредита - ровно одного правила периодичности платежа (error.contract_remind_terms_rule_count); проводок главной книги
@@ -241,9 +243,9 @@ func stateOperationPostingViolations(c ledger.Contract, op ledger.ContractOperat
 }
 
 // changeStateOperationPosting проводит или отменяет проведение операции открытия или закрытия cur договора contract в
-// транзакции tx: проверяет состояние договора (у вклада и кредита закрытие - еще нулевой остаток или долг, у кредита
-// открытие - ровно одно правило периодичности платежа), ставит или снимает posted и переводит договор в новое
-// состояние. Проводок главной книги нет.
+// транзакции tx: проверяет состояние договора (у вклада и кредита закрытие - еще нулевой остаток или долг; открытие -
+// все правила сохранения договора, включая предупреждения, а у кредита еще ровно одно правило периодичности платежа),
+// ставит или снимает posted и переводит договор в новое состояние. Проводок главной книги нет.
 func changeStateOperationPosting(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch, contract ledger.Contract,
 	post bool) ([]ledger.Violation, error) {
 	hasPosted := false
@@ -262,7 +264,12 @@ func changeStateOperationPosting(ctx context.Context, tx *sql.Tx, cur ledger.Con
 	case post && cur.Operation.ID == ledger.ContractOpClose:
 		vs = ledger.ContractCloseViolations(contract)
 	case post && cur.Operation.ID == ledger.ContractOpOpen:
-		vs = ledger.ContractOpenViolations(contract)
+		// Черновик мог быть сохранен с предупреждениями: открытие проверяет договор всеми правилами сохранения.
+		var err error
+		if vs, err = contractCheckViolations(ctx, tx, contract.ID, contract.Input()); err != nil {
+			return nil, err
+		}
+		vs = append(vs, ledger.ContractOpenViolations(contract)...)
 	}
 	if len(vs) > 0 {
 		return vs, nil

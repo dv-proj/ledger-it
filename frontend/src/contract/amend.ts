@@ -39,7 +39,9 @@ const LABELS: Record<string, Partial<Record<TermKey, string>>> = {
   },
   [LOAN_KIND]: {rate: 'contract.loan.field.rate', interest_account: 'contract.loan.field.interest_account'},
 }
-export const termLabelKey = (kind: string, key: TermKey): string => LABELS[kind]?.[key] ?? LABELS['']![key] ?? key
+// revolving - договор - возобновляемая кредитная линия: сумма кредита у нее - лимит задолженности
+export const termLabelKey = (kind: string, key: TermKey, revolving = false): string =>
+  revolving && key === 'amount' ? 'contract.loan.field.limit' : LABELS[kind]?.[key] ?? LABELS['']![key] ?? key
 
 // Поле нарушения изменения условий (backend) -> условие формы
 export const AMEND_FIELD_MAP: Record<string, TermKey> = {

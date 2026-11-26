@@ -11,7 +11,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// Договор-кредит: реквизиты кредита в ответе и из запроса; виды погашения.
+// Договор-кредит: реквизиты кредита (возобновляемая линия: доступный остаток) в ответе и из запроса; виды погашения.
 func TestLoanContractConversion(t *testing.T) {
 	env := newContractEnv(t)
 	acc := func(id ledger.AccountID) ledger.InventAccount {
@@ -20,21 +20,21 @@ func TestLoanContractConversion(t *testing.T) {
 	stored := storedContract()
 	stored.Kind = ledger.ContractKind{ID: ledger.ContractKindLoan, Label: "Bank loan"}
 	stored.Loan = &ledger.ContractLoan{Rate: 1290, Amount: 1200000, PaymentsCount: 12, RepaymentKind: ledger.RepaymentAnnuity,
-		LoanAccount: acc(11), InterestAccount: acc(12), PaymentAccount: acc(13)}
+		LoanAccount: acc(11), InterestAccount: acc(12), PaymentAccount: acc(13), Revolving: true}
 	stored.Balance = 900000
 	want := wantContractInput
 	want.Kind = ledger.ContractKindLoan
 	want.Loan = &ledger.ContractLoanInput{Rate: 1290, Amount: 1200000, PaymentsCount: 12, RepaymentKind: ledger.RepaymentAnnuity,
-		LoanAccountID: 11, InterestAccountID: 12, PaymentAccountID: 13}
-	env.contract.CreateContractMock.Expect(minimock.AnyContext, want).Return(stored, nil, nil)
-	resp := env.call(ledgerpb.ContractServiceCreateContractMethod, `{"counterparty_id":2,"kind_id":"loan","currency_id":"USD",`+
+		LoanAccountID: 11, InterestAccountID: 12, PaymentAccountID: 13, Revolving: true}
+	env.contract.CreateContractMock.Expect(minimock.AnyContext, want, false).Return(stored, nil, nil)
+	resp := env.call(ledgerpb.ContractServiceCreateContractMethod, `{"contract":{"counterparty_id":2,"kind_id":"loan","currency_id":"USD",`+
 		`"date_start":20260101,"date_end":20261231,"note":"staff","loan":{"rate":1290,"amount":1200000,"payments_count":12,`+
-		`"repayment_kind_id":"annuity","loan_account_id":11,"interest_account_id":12,"payment_account_id":13}}`)
+		`"repayment_kind_id":"annuity","loan_account_id":11,"interest_account_id":12,"payment_account_id":13,"revolving":true}}}`)
 	if resp.Error != nil {
 		t.Fatalf("error = %+v", resp.Error)
 	}
 	for _, part := range []string{`"loan":{"rate":"1290","amount":"1200000","payments_count":"12","repayment_kind_id":"annuity"`,
-		`"loan_account":{"id":"11"`, `"payment_account":{"id":"13"`, `"balance":"900000"`} {
+		`"loan_account":{"id":"11"`, `"payment_account":{"id":"13"`, `"revolving":true`, `"balance":"900000"`, `"available":"300000"`} {
 		if !strings.Contains(string(resp.Result), part) {
 			t.Errorf("result %s has no %s", resp.Result, part)
 		}

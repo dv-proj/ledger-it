@@ -33,10 +33,12 @@ service ContractService {
   rpc ListContracts(ListContractsRequest) returns (ListContractsResponse);
   // GetContract возвращает договор; неизвестный id - ошибка.
   rpc GetContract(ContractIdRequest) returns (Contract);
-  // CreateContract добавляет договор в состоянии "draft". Нарушения возвращаются в ответе; при их наличии ничего не
+  // CreateContract добавляет договор в состоянии "draft". Запрещающие нарушения (violations) и предупреждения
+  // (warnings) - см. ContractResult: при запрещающих, а также при предупреждениях без confirm_warnings ничего не
   // сохраняется.
-  rpc CreateContract(ContractInput) returns (ContractResult);
-  // UpdateContract изменяет договор; вид и валюту нельзя менять, когда у договора есть операции. Состояние
+  rpc CreateContract(CreateContractRequest) returns (ContractResult);
+  // UpdateContract изменяет договор (нарушения и предупреждения - как в CreateContract); вид и валюту нельзя менять,
+  // когда у договора есть операции. Состояние
   // меняется только проведением операций открытия и закрытия. После проведения открытия (state не "draft") меняется
   // только note: другое измененное поле - нарушение error.contract_terms_locked по этому полю. Неизвестный id - ошибка.
   rpc UpdateContract(UpdateContractRequest) returns (ContractResult);
@@ -114,11 +116,12 @@ service ContractService {
   // нарушение error.contract_posted. Неизвестный id - ошибка.
   rpc DeleteContractBatch(ContractBatchIdRequest) returns (DeleteContractBatchResponse);
   // PostContractBatch проводит операцию договора в одной транзакции. Выплата: создает и проводит операцию главной
-  // книги. Открытие: договор draft -> open (иначе error.contract_not_draft); закрытие: open -> closed (иначе
+  // книги. Открытие: договор draft -> open (иначе error.contract_not_draft); договор проверяется всеми правилами
+  // сохранения (см. ContractResult; предупреждения тоже запрещают открытие, поля - как в диалоге договора); закрытие: open -> closed (иначе
   // error.contract_not_open); проводок нет. Изменение условий (без проводок): договор открыт, операция позже последнего
   // проведенного изменения условий (по date_time, затем id; error.contract_amend_before_last), хотя бы одно значение
-  // отличается от текущего (error.contract_amend_no_changes), новые значения проходят проверки диалога договора; условия
-  // договора заменяются новыми, прежние запоминаются в amend.old_terms. При нарушениях ничего не меняется.
+  // отличается от текущего (error.contract_amend_no_changes), новые значения и договор с ними проходят все проверки
+  // диалога договора (и предупреждения); условия договора заменяются новыми, прежние запоминаются в amend.old_terms. При нарушениях ничего не меняется.
   rpc PostContractBatch(ContractBatchIdRequest) returns (ContractBatchResult);
   // UnpostContractBatch отменяет проведение операции договора в одной транзакции. Выплата: снимает проведение и
   // удаляет операцию главной книги, состояние договора не меняется. Закрытие: closed -> open. Открытие: open -> draft,
@@ -211,7 +214,8 @@ message Contract {
   // Параметры вклада; пусто у договоров других видов.
   ContractDeposit deposit = 10;
   // Остаток в минимальных единицах валюты договора: у вклада - сумма проведенных строк по счету вклада, у кредита -
-  // остаток долга (сумма проведенных строк по счету кредита с обратным знаком, не меньше 0); 0 у договоров других видов.
+  // остаток долга (сумма проведенных строк по счету кредита с обратным знаком, не меньше 0; у возобновляемой линии -
+  // остаток счета кредита по всем проведенным проводкам главной книги с обратным знаком); 0 у договоров других видов.
   int64 balance = 11;
   // Правила периодичности напоминаний по порядку id.
   repeated ContractRemindRule remind_rules = 12;
@@ -219,6 +223,9 @@ message Contract {
   ContractWork work = 13;
   // Реквизиты кредита; пусто у договоров других видов. Периодичность платежей - правило remind_rules операции "payment".
   ContractLoan loan = 14;
+  // Доступный остаток возобновляемой линии: лимит минус долг (может быть отрицательным - долг сверх лимита); 0 у
+  // других договоров.
+  int64 available = 15;
 }
 
 // ContractLoan - реквизиты договора вида "loan".
@@ -237,12 +244,17 @@ message ContractLoan {
   AccountRef interest_account = 6;
   // Счет оплаты: получение кредита и платежи (по умолчанию в операциях и в прочем платеже).
   AccountRef payment_account = 7;
+  // Возобновляемая линия (кредитная карта, овердрафт): amount - лимит долга, долг - остаток счета кредита по всем
+  // проведенным проводкам главной книги (счет кредита выделенный: другие договоры его не используют). Меняется только
+  // в черновике.
+  bool revolving = 8;
 }
 
 // ContractLoanInput - реквизиты кредита при сохранении договора. Обязательны у вида "loan", у других видов
 // игнорируются. rate - не меньше 0; amount и payments_count - больше 0; repayment_kind_id - "equal" или "annuity". Все три
 // счета обязательны, не виртуальные и не торговые, в валюте договора; счет кредита - из раздела "Обязательства", два
-// других с ним не совпадают.
+// других с ним не совпадают. revolving - возобновляемая линия (amount - лимит); ее счет кредита не может быть счетом
+// кредита или вклада другого договора, а счет кредита возобновляемой линии - счетом другого договора.
 message ContractLoanInput {
   int64 rate = 1;
   int64 amount = 2;
@@ -251,6 +263,7 @@ message ContractLoanInput {
   int64 loan_account_id = 5;
   int64 interest_account_id = 6;
   int64 payment_account_id = 7;
+  bool revolving = 8;
 }
 
 // ContractWork - реквизиты договора вида "work".
@@ -358,12 +371,26 @@ message ContractInput {
   ContractLoanInput loan = 9;
 }
 
+// CreateContractRequest - новый договор. confirm_warnings - пользователь подтвердил предупреждения: договор с ними
+// сохраняется.
+message CreateContractRequest {
+  ContractInput contract = 1;
+  bool confirm_warnings = 2;
+}
+
 message UpdateContractRequest {
   int64 id = 1;
   ContractInput contract = 2;
+  // Пользователь подтвердил предупреждения: договор с ними сохраняется.
+  bool confirm_warnings = 3;
 }
 
-// ContractResult - итог создания/изменения договора: договор в актуальном виде либо нарушения. Поля
+// ContractResult - итог создания/изменения договора. Нарушения делятся на запрещающие (violations: договор не
+// сохраняется) и предупреждения (warnings: несогласованные значения - error.contract_loan_account_kind,
+// error.contract_account_same_as_loan, error.contract_loan_account_not_dedicated, error.contract_dates_order). Есть запрещающие - contract пуст, в ответе
+// все нарушения; есть только предупреждения без confirm_warnings - contract пуст, предупреждения в warnings; иначе
+// contract - сохраненный договор, а warnings - подтвержденные предупреждения (для сведения). Проведение открытия и
+// изменения условий не выполняется ни при запрещающих нарушениях, ни при предупреждениях. Поля
 // нарушений: "counterparty_id", "kind_id", "currency_id", "date_start", "date_end", "id" (договор в целом). Ключи:
 // error.contract_date_invalid, error.contract_dates_order, error.contract_counterparty_required,
 // error.contract_counterparty_unknown {id}, error.contract_kind_required, error.contract_kind_unknown {id},
@@ -386,6 +413,7 @@ message UpdateContractRequest {
 message ContractResult {
   Contract contract = 1;
   repeated Violation violations = 2;
+  repeated Violation warnings = 3;
 }
 
 message DeleteContractResponse {

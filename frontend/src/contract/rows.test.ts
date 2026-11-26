@@ -4,7 +4,7 @@ import {apiDateText, dateTextToApi} from './dates'
 import {operationRows} from './operationRows'
 import {contractRows} from './rows'
 import {rateText, rateValue} from './rate'
-import {contract, depositContract, depositOp, history, payout} from './testData'
+import {contract, depositContract, depositOp, history, loanContract, payout, revolvingContract} from './testData'
 import {EMPTY_CONTRACT_FILTER, toContractRequest} from './filter'
 
 const fmt = {codeSeparator: ':', dateFormat: 'DD.MM.YYYY', decimalSeparator: ','}
@@ -15,7 +15,7 @@ describe('contract rows', () => {
   it('formats the row texts: labels from translations, counterparty code and name, dates in the DB format', () => {
     const [row] = contractRows([contract('7')], fmt)
     expect(row).toEqual({
-      id: '7', kind: 'Work', state: 'Open', stateId: 'open', counterparty: 'A Alpha', currency: 'USD', dateStart: '01.11.2026', dateEnd: '31.12.2026', balance: '', rate: '', note: 'note7',
+      id: '7', kind: 'Work', state: 'Open', stateId: 'open', counterparty: 'A Alpha', currency: 'USD', dateStart: '01.11.2026', dateEnd: '31.12.2026', balance: '', available: '', overLimit: false, rate: '', note: 'note7',
     })
   })
 
@@ -30,6 +30,13 @@ describe('contract rows', () => {
     const [work, deposit] = contractRows([contract('1'), depositContract('2')], fmt)
     expect([work!.balance, work!.rate]).toEqual(['', ''])
     expect([deposit!.kind, deposit!.balance, deposit!.rate]).toEqual(['Bank deposit', '1500,00 $', '10,25 %'])
+  })
+
+  it('shows the available amount of a revolving line only and marks a negative one', () => {
+    const [loan, card, over] = contractRows([loanContract('1'), revolvingContract('2'), revolvingContract('3', {balance: '1050000', available: '-50000'})], fmt)
+    expect([loan!.available, loan!.overLimit]).toEqual(['', false])
+    expect([card!.balance, card!.available, card!.overLimit]).toEqual(['8000,00 $', '2000,00 $', false])
+    expect([over!.available, over!.overLimit]).toEqual(['-500,00 $', true])
   })
 
   it('shows empty dates and a missing counterparty as empty text', () => {

@@ -11,7 +11,7 @@ export const states = [{id: 'draft', label: 'Draft'}, {id: 'open', label: 'Open'
 // Договор: контрагент Alpha, вид «Работа», валюта USD, даты 01.11.2026 - 31.12.2026
 export const contract = (id: string, over: Partial<Contract> = {}): Contract => ({
   id, counterparty: {id: '1', full_code: 'A', name: 'Alpha'}, kind: kinds[0], state: states[1], currency: usd,
-  date_start: '20261101', date_end: '20261231', note: 'note' + id, has_operations: false, deposit: undefined, balance: '0', remind_rules: [], work: undefined, loan: undefined, ...over,
+  date_start: '20261101', date_end: '20261231', note: 'note' + id, has_operations: false, deposit: undefined, balance: '0', remind_rules: [], work: undefined, loan: undefined, available: '0', ...over,
 })
 
 // Виды начислений и удержаний: Оклад (начисление, счет 10:01), НДФЛ (удержание, счет 20)
@@ -70,11 +70,17 @@ export const loanContract = (id: string, over: Partial<Contract> = {}): Contract
   kind: kinds[2], balance: '800000',
   loan: {
     rate: '1200', amount: '1000000', payments_count: '12', repayment_kind_id: 'annuity', loan_account: {id: '2', full_code: '10~01', name: 'Cash'},
-    interest_account: {id: '4', full_code: '20', name: 'Bank'}, payment_account: {id: '4', full_code: '20', name: 'Bank'},
+    interest_account: {id: '4', full_code: '20', name: 'Bank'}, payment_account: {id: '4', full_code: '20', name: 'Bank'}, revolving: false,
   },
   remind_rules: [{id: '1', operation_id: 'payment', period_kind: 'month', day_no: '15'}],
   ...over,
 })
+
+// Кредитная карта: возобновляемая линия с лимитом 10 000,00 (реквизиты loanContract), долг 8000,00, доступно 2000,00
+export const revolvingContract = (id: string, over: Partial<Contract> = {}): Contract => {
+  const c = loanContract(id, {available: '200000', ...over})
+  return {...c, loan: {...c.loan!, revolving: true}}
+}
 
 // Платеж по кредиту: тело 700,00 и проценты 100,00 со счета 20 (Bank)
 export const loanPayment = (id: string, over: Partial<ContractBatch> = {}): ContractBatch => payout(id, {

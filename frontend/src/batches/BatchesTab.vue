@@ -2,7 +2,6 @@
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import type {Batch} from '@/api/gen/batch'
 import {useBrowse} from '@/catalog/browse'
-import ComboBox from '@/components/ComboBox.vue'
 import NumberFilter from '@/components/NumberFilter.vue'
 import OperationFilter from '@/components/OperationFilter.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
@@ -14,7 +13,6 @@ import {NUMBER_COLUMN} from '@/table/docColumns'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {PostedFilter} from '@/api/gen/batch'
 import {counterpartyChoices} from '@/counterparties/options'
-import {suggestions} from './accounts'
 import BatchEditDialog from './BatchEditDialog.vue'
 import BatchViolationsDialog from './BatchViolationsDialog.vue'
 import {takeBatchFocusRequest, batchFocusRequest} from './focusRequest'
@@ -29,12 +27,15 @@ const {filter, rows, selectedKey, selected, violationsView, dateFromInvalid, dat
 // Редактор открыт: null - закрыт, {batch: undefined} - новая операция; savedId - операция, сохраненная в редакторе
 const editor = ref<{ batch?: Batch; savedId?: string } | null>(null)
 const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
-const accountOptions = computed(() => suggestions(list.options.value, filter.account))
+// Счета фильтра: значение - полный код счета (как в фильтре списка); виртуальные тоже - по ним есть проводки
+const accountFilterOptions = computed(() => list.options.value.map((o) => ({value: o.code, label: o.code, detail: o.name})))
 const counterpartyFilterOptions = computed(() => counterpartyChoices(list.counterpartyOpts.value))
 // Кнопка "..." фильтра: окно справочника контрагентов в режиме выбора
 const browse = useBrowse()
 const browseCounterparty = (): Promise<void> =>
   browse('counterparties', list.loadCounterparties, (id) => (filter.counterparty = list.counterpartyOpts.value.find((o) => o.id === id)?.code ?? ''))
+const browseAccount = (): Promise<void> =>
+  browse('accounts', list.loadAccounts, (id) => (filter.account = list.options.value.find((o) => o.id === id)?.code ?? ''))
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
@@ -182,7 +183,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       </label>
       <label class="account">
         <span>{{ t('batches.filter.account') }}</span>
-        <ComboBox v-model="filter.account" :options="accountOptions" :invalid="accountInvalid"/>
+        <PickerSelect v-model="filter.account" state-key="account" :options="accountFilterOptions" :empty-label="t('batches.filter.account_any')" browsable :invalid="accountInvalid"
+                      data-test="account-filter" @browse="browseAccount"/>
       </label>
       <label class="counterparty">
         <span>{{ t('batches.filter.counterparty') }}</span>

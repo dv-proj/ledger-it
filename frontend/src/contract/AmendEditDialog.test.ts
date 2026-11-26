@@ -7,7 +7,7 @@ import {useEnums} from '@/enums/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import AmendEditDialog from './AmendEditDialog.vue'
-import {amendOp, contract, depositContract, exchangeAccounts, kinds, loanContract, repaymentKinds, settings, states, violation} from './testData'
+import {amendOp, contract, depositContract, exchangeAccounts, kinds, loanContract, repaymentKinds, revolvingContract, settings, states, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
@@ -136,5 +136,10 @@ describe('AmendEditDialog', () => {
     expect(labels(dep)).toEqual(['End date', 'Annual rate', 'Capitalization', 'Interest income account', 'Payout account'])
     await input(dep, 'capitalization').setValue(false)
     expect(changed(dep)).toEqual(['Capitalization'])
+  })
+
+  it('labels the loan amount as the limit for a revolving credit line', async () => {
+    const w = await mountDialog(revolvingContract('1'))
+    expect(labels(w)[2]).toBe('Limit')
   })
 })

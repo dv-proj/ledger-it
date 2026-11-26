@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, ref} from 'vue'
+import {computed, ref} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {Batch} from '@/api/gen/batch'
 import type {Counterparty} from '@/api/gen/counterparty'
@@ -7,7 +7,6 @@ import AmountInput from '@/components/AmountInput.vue'
 import {useBrowse} from '@/catalog/browse'
 import DateTimeField from '@/components/DateTimeField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
-import AccountEditDialog from '@/accounts/AccountEditDialog.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {limitQtyInput} from '@/format/scaled'
 import {useI18n} from '@/i18n'
@@ -35,17 +34,13 @@ const browseCounterparty = (line: (typeof lines.value)[number]): Promise<void> =
 // Кнопки "..." в ячейках места хранения и номенклатуры: окно справочника в режиме выбора; после него списки перечитываются
 const browseLocation = (line: (typeof lines.value)[number]): Promise<void> => browse('locations', form.loadLocations, (id) => form.setLocation(line, id))
 const browseItem = (line: (typeof lines.value)[number]): Promise<void> => browse('items', form.loadItems, (id) => form.setItem(line, id))
-// Кнопка "+" в ячейке счета: редактор счета поверх операции; после создания список счетов перечитывается и новый счет подставляется в строку
-const accountEditor = ref<{ line: (typeof lines.value)[number] } | null>(null)
-async function onAccountCreated(id: string): Promise<void> {
-  const target = accountEditor.value?.line
-  accountEditor.value = null
-  await props.reloadAccounts?.()
-  // перечитанные данные доходят до computed формы после перерисовки
-  await nextTick()
-  const code = form.accountCodeOf(id)
-  if (target && code !== '') form.setAccount(target, code)
-}
+// Кнопка "..." в ячейке счета: окно счетов в режиме выбора (там же можно создать или изменить счет); после него список счетов
+// перечитывается и выбранный счет подставляется в строку
+const browseAccount = (line: (typeof lines.value)[number]): Promise<void> =>
+  browse('accounts', async () => void (await props.reloadAccounts?.()), (id) => {
+    const code = form.accountCodeOf(id)
+    if (code !== '') form.setAccount(line, code)
+  })
 const currentKey = ref<number | null>(null)
 // Столбцы сетки: стабильные ключи для сохранения ширин; столбец кнопки удаления фиксированный и не входит в список.
 // Минимальные ширины подобраны так, чтобы содержимое не схлопывалось: при нехватке места сетка прокручивается по горизонтали
@@ -161,9 +156,9 @@ function onKeydown(e: KeyboardEvent): void {
             </template>
             <template v-else>
               <td>
-                <PickerSelect :model-value="line.account" state-key="account" :options="form.accountChoices.value" :empty-label="t('picker.not_set')" addable
+                <PickerSelect :model-value="line.account" state-key="account" :options="form.accountChoices.value" :empty-label="t('picker.not_set')" browsable
                               :invalid="!!form.rowError(line, 'account')" :aria-label="t('batches.grid.account')" :title="form.rowError(line, 'account') || undefined" data-test="account"
-                              @update:model-value="form.setAccount(line, $event)" @add="accountEditor = {line}"/>
+                              @update:model-value="form.setAccount(line, $event)" @browse="browseAccount(line)"/>
                 <p v-if="form.rowError(line, 'account')" class="cell-error" role="alert">{{ form.rowError(line, 'account') }}</p>
               </td>
               <td class="name">{{ nameOf(line) }}</td>
@@ -249,7 +244,6 @@ function onKeydown(e: KeyboardEvent): void {
       <button type="button" class="btn" @click="emit('close')">{{ t('dialog.close') }}</button>
     </template>
   </BaseDialog>
-  <AccountEditDialog v-if="accountEditor" :accounts="accounts" @close="accountEditor = null" @saved="onAccountCreated"/>
 </template>
 
 <style scoped>

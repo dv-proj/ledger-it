@@ -19,8 +19,8 @@ func TestContractsWithoutDatabase(t *testing.T) {
 	_, errs["operations"] = sh.ListContractOperations(ctx, "")
 	_, errs["list"] = sh.ListContracts(ctx, ledger.ContractFilter{})
 	_, errs["get"] = sh.GetContract(ctx, 1)
-	_, _, errs["create"] = sh.CreateContract(ctx, ledger.ContractInput{})
-	_, _, errs["update"] = sh.UpdateContract(ctx, 1, ledger.ContractInput{})
+	_, _, errs["create"] = sh.CreateContract(ctx, ledger.ContractInput{}, false)
+	_, _, errs["update"] = sh.UpdateContract(ctx, 1, ledger.ContractInput{}, false)
 	_, errs["delete"] = sh.DeleteContract(ctx, 1)
 	_, errs["batches"] = sh.ListContractBatches(ctx, ledger.ContractBatchFilter{})
 	_, errs["batch"] = sh.GetContractBatch(ctx, 1)
@@ -97,12 +97,12 @@ func TestContractsThroughShell(t *testing.T) {
 	// Договор: создание, изменение, открытие, выплата, разноска, отмена, закрытие.
 	c0 := open[0]
 	cin := ledger.ContractInput{CounterpartyID: c0.Counterparty.ID, Kind: ledger.ContractKindWork, Currency: c0.Currency.ID, Note: "new"}
-	c, vs, err := sh.CreateContract(ctx, cin)
+	c, vs, err := sh.CreateContract(ctx, cin, false)
 	if err != nil || len(vs) > 0 || c.State.ID != ledger.ContractDraft {
 		t.Fatalf("create contract: %+v, violations = %+v, err = %v", c, vs, err)
 	}
 	cin.Note = "changed"
-	if c, vs, err = sh.UpdateContract(ctx, c.ID, cin); err != nil || len(vs) > 0 || c.Note != "changed" {
+	if c, vs, err = sh.UpdateContract(ctx, c.ID, cin, false); err != nil || len(vs) > 0 || c.Note != "changed" {
 		t.Fatalf("update contract: %+v, violations = %+v, err = %v", c, vs, err)
 	}
 	if got, err := sh.GetContract(ctx, c.ID); err != nil || got.ID != c.ID {

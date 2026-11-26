@@ -50,6 +50,11 @@ type LoanState struct {
 	Made        int
 	Start       int64
 	HasDrawdown bool
+	// LastPayment - момент (UTC) последнего учтенного платежа; 0 - платежей нет.
+	LastPayment int64
+	// StartDate - исходная дата расчета (местная, YYYYMMDD), когда она задана датой договора, а не моментом операции
+	// (Start); 0 - исходная точка - Start.
+	StartDate int64
 }
 
 // LoanScheduleRow - строка расчета: дата YYYYMMDD, тело, проценты, итог и остаток долга после платежа.
@@ -121,9 +126,25 @@ func LoanStateOf(batches []ContractBatch, includeDrafts bool) LoanState {
 			lastPayment = max(lastPayment, b.DateTime)
 		}
 	}
-	st.Start = lastDrawdown
+	st.Start, st.LastPayment = lastDrawdown, lastPayment
 	if lastPayment != 0 {
 		st.Start = lastPayment
+	}
+	return st
+}
+
+// LoanStateOfContract возвращает состояние кредита c по его операциям batches (см. LoanStateOf). У возобновляемой линии
+// долг - текущий долг договора (остаток счета кредита по всем проведенным проводкам, Contract.Balance), а при
+// includeDrafts к нему добавляются непроведенные получения и вычитается тело непроведенных платежей. Долг линии
+// возникает и без получений (покупки по счету карты), поэтому исходная точка - последний платеж, а без платежей - дата
+// начала договора; получения нужны, только если дата начала не задана.
+func LoanStateOfContract(c Contract, batches []ContractBatch, includeDrafts bool) LoanState {
+	st := LoanStateOf(batches, includeDrafts)
+	if c.IsRevolving() {
+		st.Debt = c.Balance + st.Debt - LoanStateOf(batches, false).Debt
+		if st.LastPayment == 0 && c.DateStart != 0 {
+			st.Start, st.StartDate, st.HasDrawdown = 0, c.DateStart, true
+		}
 	}
 	return st
 }

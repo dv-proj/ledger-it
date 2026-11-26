@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import {nextTick, onMounted, ref, watch} from 'vue'
+import {type Account} from '@/api/gen/account'
 import {usePick} from '@/catalog/usePick'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {useI18n} from '@/i18n'
 import {useColumnWidths} from '@/table/useColumnWidths'
+import AccountEditDialog from './AccountEditDialog.vue'
+import {defaultParentId} from './accountForm'
 import {useAccountsList} from './accountsList'
 import {accountCurrencyLabel} from './tree'
 
 // Окно счетов учета в режиме выбора (кнопка "..." у полей выбора счета): Enter и двойной щелчок выбирают счет и закрывают окно.
-// Редактирование счетов - во вкладке "Счета учета".
+// Здесь же можно создать (F2) и изменить (F7) счет, как во вкладке "Счета учета"; созданный счет выделяется для выбора.
 const emit = defineEmits<{ close: []; pick: [id: string] }>()
 
 const {t} = useI18n()
@@ -23,6 +26,24 @@ const columns = [
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('accounts_pick', columns)
 const INDENT_PX = 16
 
+// Редактор счета: null - закрыт; без account - новый счет (родитель, валюта и вид - как во вкладке "Счета учета")
+const editor = ref<{ account?: Account; parentId?: string; currencyId?: string; kindId?: string } | null>(null)
+
+function openNew(): void {
+  const sel = list.selected.value
+  const parentId = defaultParentId(sel)
+  const basis = list.accounts.value.find((a) => a.id === parentId) ?? sel
+  editor.value = {parentId, currencyId: basis?.currency?.id, kindId: basis?.kind_id}
+}
+function openEdit(): void {
+  const a = list.selected.value
+  if (a) editor.value = {account: a}
+}
+async function onSaved(id: string): Promise<void> {
+  editor.value = null
+  await list.reload(id)
+}
+
 const tableEl = ref<HTMLElement | null>(null)
 const {chooseSelected, activate} = usePick(() => true, () => selectedId.value, (id) => emit('pick', id), () => undefined)
 
@@ -33,9 +54,21 @@ watch(selectedId, () =>
   }),
 )
 
+// После закрытия редактора фокус возвращается к таблице
+watch(editor, (v) => {
+  if (!v) void nextTick(() => tableEl.value?.focus())
+})
+
+// Горячие клавиши таблицы: Enter - выбрать, F2 - новый счет, F7 - изменить, F5 - обновить, стрелки - перемещение
 function onKeydown(e: KeyboardEvent): void {
   if (e.altKey || e.ctrlKey || e.metaKey) return
-  if (e.key === 'Enter') {
+  if (e.key === 'F2') {
+    e.preventDefault()
+    openNew()
+  } else if (e.key === 'F7') {
+    e.preventDefault()
+    openEdit()
+  } else if (e.key === 'Enter') {
     e.preventDefault()
     activate()
   } else if (list.onKey(e.key)) {
@@ -86,7 +119,11 @@ onMounted(() => void list.reload())
         </table>
       </div>
     </div>
+    <AccountEditDialog v-if="editor" :account="editor.account" :accounts="list.accounts.value" :parent-id="editor.parentId"
+                       :currency-id="editor.currencyId" :kind-id="editor.kindId" @close="editor = null" @saved="onSaved"/>
     <template #footer>
+      <button type="button" class="btn" data-test="new" :title="`${t('accounts.button.new')} (F2)`" @click="openNew">{{ t('accounts.button.new') }} (F2)</button>
+      <button type="button" class="btn" data-test="edit" :disabled="!list.selected.value" :title="`${t('accounts.button.edit')} (F7)`" @click="openEdit">{{ t('accounts.button.edit') }} (F7)</button>
       <button type="button" class="btn" :title="`${t('accounts.refresh')} (F5)`" :disabled="list.loading.value" @click="list.reload()">{{ t('accounts.refresh') }} (F5)</button>
       <button type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
       <button type="button" class="btn" @click="emit('close')">{{ t('dialog.cancel') }}</button>

@@ -116,7 +116,8 @@ func saveContractAmendTx(ctx context.Context, tx *sql.Tx, id ledger.ContractBatc
 // amendTermsViolations проверяет новые условия terms (дополненные текущими) изменения условий с моментом dateTime
 // договора c по правилам диалога договора: значения без БД (ledger.ContractAmendInputViolations), счета (существуют,
 // пригодны, в валюте договора, у кредита не совпадают со счетом кредита), дату окончания не раньше последней проведенной
-// операции договора, у кредита сумму и число платежей не меньше проведенных получений и платежей.
+// операции договора, у кредита сумму и число платежей не меньше проведенных получений и платежей (у возобновляемой
+// линии лимит не меньше текущего долга).
 func amendTermsViolations(ctx context.Context, q dbReader, c ledger.Contract, dateTime int64,
 	terms ledger.ContractTermsInput) ([]ledger.Violation, error) {
 	vs := ledger.ContractAmendInputViolations(c, dateTime, terms)
@@ -132,7 +133,7 @@ func amendTermsViolations(ctx context.Context, q dbReader, c ledger.Contract, da
 		accVs = append(append(accVs, sameAsLoanViolations(c.Loan.LoanAccount.ID, []termsAccount{
 			{id: l.InterestAccountID, field: ledger.FieldContractLoanInterestAccount},
 			{id: l.PaymentAccountID, field: ledger.FieldContractLoanPaymentAccount}})...),
-			ledger.ContractLoanTermsLimitViolations(*l, drawn, made)...)
+			ledger.ContractLoanTermsLimitViolations(c, *l, drawn, made)...)
 	}
 	last, err := lastPostedOperationDate(ctx, q, c.ID)
 	if err != nil {
@@ -142,7 +143,8 @@ func amendTermsViolations(ctx context.Context, q dbReader, c ledger.Contract, da
 }
 
 // resolveContractTerms читает счета новых условий t договора c и возвращает условия вместе с нарушениями счетов (счета
-// нет, он виртуальный или торговый либо в другой валюте); у ошибочного счета значение пустое.
+// нет, он виртуальный или торговый либо в другой валюте); у неизвестного, виртуального или торгового счета значение
+// пустое.
 func resolveContractTerms(ctx context.Context, q queryer, c ledger.Contract,
 	t ledger.ContractTermsInput) (ledger.ContractTerms, []ledger.Violation, error) {
 	var accounts []termsAccount
@@ -250,7 +252,8 @@ func lastPostedAmend(ctx context.Context, q dbReader, id ledger.ContractID) (*le
 //
 // Проведение: договор открыт, операция позже последнего проведенного изменения условий
 // (error.contract_amend_before_last), новые значения отличаются от текущих (error.contract_amend_no_changes) и проходят
-// проверки диалога договора; текущие условия записываются в прежние значения операции, а договор получает новые.
+// проверки диалога договора, а договор с новыми условиями - все правила сохранения договора (contractCheckViolations,
+// включая предупреждения); текущие условия записываются в прежние значения операции, а договор получает новые.
 //
 // Отмена: только у последнего проведенного изменения условий (error.contract_amend_not_last) и не у закрытого договора
 // (error.contract_closed); условия договора возвращаются из прежних значений, прежние значения очищаются.
@@ -271,7 +274,12 @@ func changeAmendPosting(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatc
 	if err != nil {
 		return nil, err
 	}
-	if vs = append(vs, termVs...); len(vs) > 0 {
+	// Договор с новыми условиями проверяется всеми правилами сохранения, как при открытии.
+	fullVs, err := contractCheckViolations(ctx, tx, contract.ID, contract.Input().WithTerms(cur.Amend.New.Input()))
+	if err != nil {
+		return nil, err
+	}
+	if vs = ledger.UniqueViolations(append(append(vs, termVs...), fullVs...)); len(vs) > 0 {
 		return vs, nil
 	}
 	old := contract.Terms()

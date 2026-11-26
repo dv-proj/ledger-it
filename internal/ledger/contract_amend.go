@@ -284,6 +284,7 @@ func LockedTermsViolations(cur Contract, in ContractInput) []Violation {
 		lock(w.IncomeAccountID != c.IncomeAccount.ID, FieldContractWorkIncomeAccount)
 	}
 	if l, c := in.Loan, cur.Loan; l != nil && c != nil {
+		lock(l.Revolving != c.Revolving, FieldContractLoanRevolving)
 		lock(l.Rate != c.Rate, FieldContractLoanRate)
 		lock(l.Amount != c.Amount, FieldContractLoanAmount)
 		lock(l.PaymentsCount != c.PaymentsCount, FieldContractLoanPaymentsCount)

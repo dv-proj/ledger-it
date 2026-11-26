@@ -60,8 +60,9 @@ describe('ExchangeEditDialog', () => {
     expect((w.find('input[type=text]').element as HTMLInputElement).value).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/)
     await openPicker(w.find('[data-test=from-account]'))
     expect(pickerValues()).toEqual(['', '10', '10:01', '10:02', '20', '30'])
-    // "+" есть у полей счета, "..." - только у контрагента
-    expect(document.body.querySelector('.picker-popup .picker-add')).not.toBeNull()
+    // У полей счета, как у всех полей выбора, - кнопка "..." (окно счетов), кнопки "+" нет
+    expect(document.body.querySelector('.picker-popup [data-test=picker-browse]')).not.toBeNull()
+    expect(document.body.querySelector('.picker-popup .picker-add')).toBeNull()
   })
 
   it('enables an amount after choosing its account and shows the currency mark', async () => {

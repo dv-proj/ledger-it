@@ -105,7 +105,8 @@ export interface Contract {
     | undefined;
   /**
    * Остаток в минимальных единицах валюты договора: у вклада - сумма проведенных строк по счету вклада, у кредита -
-   * остаток долга (сумма проведенных строк по счету кредита с обратным знаком, не меньше 0); 0 у договоров других видов.
+   * остаток долга (сумма проведенных строк по счету кредита с обратным знаком, не меньше 0; у возобновляемой линии -
+   * остаток счета кредита по всем проведенным проводкам главной книги с обратным знаком); 0 у договоров других видов.
    */
   balance: string;
   /** Правила периодичности напоминаний по порядку id. */
@@ -115,7 +116,14 @@ export interface Contract {
     | ContractWork
     | undefined;
   /** Реквизиты кредита; пусто у договоров других видов. Периодичность платежей - правило remind_rules операции "payment". */
-  loan: ContractLoan | undefined;
+  loan:
+    | ContractLoan
+    | undefined;
+  /**
+   * Доступный остаток возобновляемой линии: лимит минус долг (может быть отрицательным - долг сверх лимита); 0 у
+   * других договоров.
+   */
+  available: string;
 }
 
 /** ContractLoan - реквизиты договора вида "loan". */
@@ -137,14 +145,23 @@ export interface ContractLoan {
     | AccountRef
     | undefined;
   /** Счет оплаты: получение кредита и платежи (по умолчанию в операциях и в прочем платеже). */
-  payment_account: AccountRef | undefined;
+  payment_account:
+    | AccountRef
+    | undefined;
+  /**
+   * Возобновляемая линия (кредитная карта, овердрафт): amount - лимит долга, долг - остаток счета кредита по всем
+   * проведенным проводкам главной книги (счет кредита выделенный: другие договоры его не используют). Меняется только
+   * в черновике.
+   */
+  revolving: boolean;
 }
 
 /**
  * ContractLoanInput - реквизиты кредита при сохранении договора. Обязательны у вида "loan", у других видов
  * игнорируются. rate - не меньше 0; amount и payments_count - больше 0; repayment_kind_id - "equal" или "annuity". Все три
  * счета обязательны, не виртуальные и не торговые, в валюте договора; счет кредита - из раздела "Обязательства", два
- * других с ним не совпадают.
+ * других с ним не совпадают. revolving - возобновляемая линия (amount - лимит); ее счет кредита не может быть счетом
+ * кредита или вклада другого договора, а счет кредита возобновляемой линии - счетом другого договора.
  */
 export interface ContractLoanInput {
   rate: string;
@@ -154,6 +171,7 @@ export interface ContractLoanInput {
   loan_account_id: string;
   interest_account_id: string;
   payment_account_id: string;
+  revolving: boolean;
 }
 
 /** ContractWork - реквизиты договора вида "work". */
@@ -281,13 +299,31 @@ export interface ContractInput {
   loan: ContractLoanInput | undefined;
 }
 
+/**
+ * CreateContractRequest - новый договор. confirm_warnings - пользователь подтвердил предупреждения: договор с ними
+ * сохраняется.
+ */
+export interface CreateContractRequest {
+  contract: ContractInput | undefined;
+  confirm_warnings: boolean;
+}
+
 export interface UpdateContractRequest {
   id: string;
-  contract: ContractInput | undefined;
+  contract:
+    | ContractInput
+    | undefined;
+  /** Пользователь подтвердил предупреждения: договор с ними сохраняется. */
+  confirm_warnings: boolean;
 }
 
 /**
- * ContractResult - итог создания/изменения договора: договор в актуальном виде либо нарушения. Поля
+ * ContractResult - итог создания/изменения договора. Нарушения делятся на запрещающие (violations: договор не
+ * сохраняется) и предупреждения (warnings: несогласованные значения - error.contract_loan_account_kind,
+ * error.contract_account_same_as_loan, error.contract_loan_account_not_dedicated, error.contract_dates_order). Есть запрещающие - contract пуст, в ответе
+ * все нарушения; есть только предупреждения без confirm_warnings - contract пуст, предупреждения в warnings; иначе
+ * contract - сохраненный договор, а warnings - подтвержденные предупреждения (для сведения). Проведение открытия и
+ * изменения условий не выполняется ни при запрещающих нарушениях, ни при предупреждениях. Поля
  * нарушений: "counterparty_id", "kind_id", "currency_id", "date_start", "date_end", "id" (договор в целом). Ключи:
  * error.contract_date_invalid, error.contract_dates_order, error.contract_counterparty_required,
  * error.contract_counterparty_unknown {id}, error.contract_kind_required, error.contract_kind_unknown {id},
@@ -311,6 +347,7 @@ export interface UpdateContractRequest {
 export interface ContractResult {
   contract: Contract | undefined;
   violations: Violation[];
+  warnings: Violation[];
 }
 
 export interface DeleteContractResponse {
@@ -1082,6 +1119,7 @@ export const Contract: MessageFns<Contract> = {
         : [],
       work: isSet(object.work) ? ContractWork.fromJSON(object.work) : undefined,
       loan: isSet(object.loan) ? ContractLoan.fromJSON(object.loan) : undefined,
+      available: isSet(object.available) ? globalThis.String(object.available) : "0",
     };
   },
 
@@ -1129,6 +1167,9 @@ export const Contract: MessageFns<Contract> = {
     if (message.loan !== undefined) {
       obj.loan = ContractLoan.toJSON(message.loan);
     }
+    if (message.available !== "0") {
+      obj.available = message.available;
+    }
     return obj;
   },
 };
@@ -1163,6 +1204,7 @@ export const ContractLoan: MessageFns<ContractLoan> = {
         : isSet(object.payment_account)
         ? AccountRef.fromJSON(object.payment_account)
         : undefined,
+      revolving: isSet(object.revolving) ? globalThis.Boolean(object.revolving) : false,
     };
   },
 
@@ -1188,6 +1230,9 @@ export const ContractLoan: MessageFns<ContractLoan> = {
     }
     if (message.payment_account !== undefined) {
       obj.paymentAccount = AccountRef.toJSON(message.payment_account);
+    }
+    if (message.revolving !== false) {
+      obj.revolving = message.revolving;
     }
     return obj;
   },
@@ -1223,6 +1268,7 @@ export const ContractLoanInput: MessageFns<ContractLoanInput> = {
         : isSet(object.payment_account_id)
         ? globalThis.String(object.payment_account_id)
         : "0",
+      revolving: isSet(object.revolving) ? globalThis.Boolean(object.revolving) : false,
     };
   },
 
@@ -1248,6 +1294,9 @@ export const ContractLoanInput: MessageFns<ContractLoanInput> = {
     }
     if (message.payment_account_id !== "0") {
       obj.paymentAccountId = message.payment_account_id;
+    }
+    if (message.revolving !== false) {
+      obj.revolving = message.revolving;
     }
     return obj;
   },
@@ -1633,11 +1682,40 @@ export const ContractInput: MessageFns<ContractInput> = {
   },
 };
 
+export const CreateContractRequest: MessageFns<CreateContractRequest> = {
+  fromJSON(object: any): CreateContractRequest {
+    return {
+      contract: isSet(object.contract) ? ContractInput.fromJSON(object.contract) : undefined,
+      confirm_warnings: isSet(object.confirmWarnings)
+        ? globalThis.Boolean(object.confirmWarnings)
+        : isSet(object.confirm_warnings)
+        ? globalThis.Boolean(object.confirm_warnings)
+        : false,
+    };
+  },
+
+  toJSON(message: CreateContractRequest): unknown {
+    const obj: any = {};
+    if (message.contract !== undefined) {
+      obj.contract = ContractInput.toJSON(message.contract);
+    }
+    if (message.confirm_warnings !== false) {
+      obj.confirmWarnings = message.confirm_warnings;
+    }
+    return obj;
+  },
+};
+
 export const UpdateContractRequest: MessageFns<UpdateContractRequest> = {
   fromJSON(object: any): UpdateContractRequest {
     return {
       id: isSet(object.id) ? globalThis.String(object.id) : "0",
       contract: isSet(object.contract) ? ContractInput.fromJSON(object.contract) : undefined,
+      confirm_warnings: isSet(object.confirmWarnings)
+        ? globalThis.Boolean(object.confirmWarnings)
+        : isSet(object.confirm_warnings)
+        ? globalThis.Boolean(object.confirm_warnings)
+        : false,
     };
   },
 
@@ -1648,6 +1726,9 @@ export const UpdateContractRequest: MessageFns<UpdateContractRequest> = {
     }
     if (message.contract !== undefined) {
       obj.contract = ContractInput.toJSON(message.contract);
+    }
+    if (message.confirm_warnings !== false) {
+      obj.confirmWarnings = message.confirm_warnings;
     }
     return obj;
   },
@@ -1660,6 +1741,9 @@ export const ContractResult: MessageFns<ContractResult> = {
       violations: globalThis.Array.isArray(object?.violations)
         ? object.violations.map((e: any) => Violation.fromJSON(e))
         : [],
+      warnings: globalThis.Array.isArray(object?.warnings)
+        ? object.warnings.map((e: any) => Violation.fromJSON(e))
+        : [],
     };
   },
 
@@ -1670,6 +1754,9 @@ export const ContractResult: MessageFns<ContractResult> = {
     }
     if (message.violations?.length) {
       obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    if (message.warnings?.length) {
+      obj.warnings = message.warnings.map((e) => Violation.toJSON(e));
     }
     return obj;
   },
@@ -3190,19 +3277,21 @@ export const ContractServiceDefinition = {
       options: {},
     },
     /**
-     * CreateContract добавляет договор в состоянии "draft". Нарушения возвращаются в ответе; при их наличии ничего не
+     * CreateContract добавляет договор в состоянии "draft". Запрещающие нарушения (violations) и предупреждения
+     * (warnings) - см. ContractResult: при запрещающих, а также при предупреждениях без confirm_warnings ничего не
      * сохраняется.
      */
     createContract: {
       name: "CreateContract",
-      requestType: ContractInput as typeof ContractInput,
+      requestType: CreateContractRequest as typeof CreateContractRequest,
       requestStream: false,
       responseType: ContractResult as typeof ContractResult,
       responseStream: false,
       options: {},
     },
     /**
-     * UpdateContract изменяет договор; вид и валюту нельзя менять, когда у договора есть операции. Состояние
+     * UpdateContract изменяет договор (нарушения и предупреждения - как в CreateContract); вид и валюту нельзя менять,
+     * когда у договора есть операции. Состояние
      * меняется только проведением операций открытия и закрытия. После проведения открытия (state не "draft") меняется
      * только note: другое измененное поле - нарушение error.contract_terms_locked по этому полю. Неизвестный id - ошибка.
      */
@@ -3492,11 +3581,12 @@ export const ContractServiceDefinition = {
     },
     /**
      * PostContractBatch проводит операцию договора в одной транзакции. Выплата: создает и проводит операцию главной
-     * книги. Открытие: договор draft -> open (иначе error.contract_not_draft); закрытие: open -> closed (иначе
+     * книги. Открытие: договор draft -> open (иначе error.contract_not_draft); договор проверяется всеми правилами
+     * сохранения (см. ContractResult; предупреждения тоже запрещают открытие, поля - как в диалоге договора); закрытие: open -> closed (иначе
      * error.contract_not_open); проводок нет. Изменение условий (без проводок): договор открыт, операция позже последнего
      * проведенного изменения условий (по date_time, затем id; error.contract_amend_before_last), хотя бы одно значение
-     * отличается от текущего (error.contract_amend_no_changes), новые значения проходят проверки диалога договора; условия
-     * договора заменяются новыми, прежние запоминаются в amend.old_terms. При нарушениях ничего не меняется.
+     * отличается от текущего (error.contract_amend_no_changes), новые значения и договор с ними проходят все проверки
+     * диалога договора (и предупреждения); условия договора заменяются новыми, прежние запоминаются в amend.old_terms. При нарушениях ничего не меняется.
      */
     postContractBatch: {
       name: "PostContractBatch",

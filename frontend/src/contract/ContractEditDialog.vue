@@ -151,7 +151,10 @@ function onKeydown(e: KeyboardEvent): void {
             <span class="mark">%</span>
           </div>
         </FormField>
-        <FormField v-slot="f" :label="tr('contract.loan.field.amount')" :error="errors.amount">
+        <FormField v-slot="f" :label="tr('contract.loan.field.revolving')" :hint="tr('contract.loan.hint.revolving')">
+          <input :id="f.id" v-model="form.revolving.value" type="checkbox" class="check" :disabled="termsLocked" :aria-describedby="f.describedBy" data-test="loan-revolving">
+        </FormField>
+        <FormField v-slot="f" :label="tr(form.revolving.value ? 'contract.loan.field.limit' : 'contract.loan.field.amount')" :error="errors.amount">
           <div class="with-mark">
             <AmountInput :id="f.id" v-model="form.amount.value" :digits="form.digits.value" :separator="shell.decimalSeparator.value" :disabled="termsLocked" :invalid="f.invalid"
                          :aria-describedby="f.describedBy" data-test="loan-amount"/>

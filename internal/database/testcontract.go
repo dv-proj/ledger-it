@@ -164,13 +164,13 @@ func seedTestWorkContracts(ctx context.Context, svc *Service, employer ledger.Co
 	in := ledger.ContractInput{CounterpartyID: employer, Kind: ledger.ContractKindWork, Currency: params.Currency.ID}
 	// Договор-черновик: не открыт, операций нет.
 	in.DateStart, in.Note = date(3, 20), i18n.T(params.Language, "testdata.contract_draft")
-	if _, vs, err := svc.CreateContract(ctx, in); err != nil || len(vs) > 0 {
+	if _, vs, err := svc.CreateContract(ctx, in, false); err != nil || len(vs) > 0 {
 		return 0, seedFailure("seed test draft contract", vs, err)
 	}
 	in.DateStart, in.DateEnd, in.Note = date(3, 1), date(3, 28), i18n.T(params.Language, "testdata.contract_open")
 	denom := int64(params.Currency.Denom)
 	in.Work = &ledger.ContractWorkInput{Salary: ledger.Amount(3000 * denom), IncomeAccountID: income}
-	open, vs, err := svc.CreateContract(ctx, in)
+	open, vs, err := svc.CreateContract(ctx, in, false)
 	if err != nil || len(vs) > 0 {
 		return 0, seedFailure("seed test open contract", vs, err)
 	}
@@ -263,7 +263,7 @@ func seedTestDeposits(ctx context.Context, svc *Service, accounts map[string]tdA
 		Deposit: &ledger.ContractDepositInput{Rate: 1050, Capitalization: true, DepositAccountID: deposit,
 			InterestAccountID: interest, PayoutAccountID: payout}}
 	in.Note = i18n.T(params.Language, "testdata.contract_deposit_cap")
-	capital, vs, err := svc.CreateContract(ctx, in)
+	capital, vs, err := svc.CreateContract(ctx, in, false)
 	if err != nil || len(vs) > 0 {
 		return seedFailure("seed test deposit with capitalization", vs, err)
 	}
@@ -281,7 +281,7 @@ func seedTestDeposits(ctx context.Context, svc *Service, accounts map[string]tdA
 	in.DateStart = tdDate(first, 3, 1)
 	in.Note = i18n.T(params.Language, "testdata.contract_deposit_plain")
 	in.Deposit = &ledger.ContractDepositInput{Rate: 800, DepositAccountID: deposit, InterestAccountID: interest, PayoutAccountID: payout}
-	plain, vs, err := svc.CreateContract(ctx, in)
+	plain, vs, err := svc.CreateContract(ctx, in, false)
 	if err != nil || len(vs) > 0 {
 		return seedFailure("seed test deposit without capitalization", vs, err)
 	}
@@ -356,9 +356,10 @@ func seedTestDepositExtras(ctx context.Context, svc *Service, accounts map[strin
 
 // seedTestLoans создает тестовые договоры вида «Банковский кредит» с банком bank: аннуитетный кредит (открыт 16-го числа
 // первого месяца, получение кредита на расчетный счет, правило «15-е число месяца», два платежа - черновики из расчета
-// платежей, затем проведены, проведенный прочий платеж - пени) и кредит равными долями (черновик). Счет кредита - «Кредит
-// банка», процентов - «Проценты и пени по кредитам» (ведется по контрагентам: в проводку попадает банк), оплаты -
-// расчетный. Все создается через сервис; любое нарушение или ошибка прерывает создание.
+// платежей, затем проведены, проведенный прочий платеж - пени), кредит равными долями (черновик) и кредитную карту
+// (seedTestCreditCard). Счет кредита - «Кредит банка», процентов - «Проценты и пени по кредитам» (ведется по
+// контрагентам: в проводку попадает банк), оплаты - расчетный. Все создается через сервис; любое нарушение или ошибка
+// прерывает создание.
 func seedTestLoans(ctx context.Context, svc *Service, accounts map[string]tdAccount, bank ledger.CounterpartyID,
 	first time.Time, params CreateParams) error {
 	ids := make([]ledger.AccountID, 3)
@@ -373,7 +374,7 @@ func seedTestLoans(ctx context.Context, svc *Service, accounts map[string]tdAcco
 		DateStart: tdDate(first, 1, 15), DateEnd: tdYMD(first.AddDate(1, 0, 0)), Note: i18n.T(params.Language, "testdata.contract_loan_annuity"),
 		Loan: &ledger.ContractLoanInput{Rate: 1290, Amount: 12000 * denom, PaymentsCount: 12, RepaymentKind: ledger.RepaymentAnnuity,
 			LoanAccountID: ids[0], InterestAccountID: ids[1], PaymentAccountID: ids[2]}}
-	annuity, vs, err := svc.CreateContract(ctx, in)
+	annuity, vs, err := svc.CreateContract(ctx, in, false)
 	if err != nil || len(vs) > 0 {
 		return seedFailure("seed test annuity loan", vs, err)
 	}
@@ -387,7 +388,7 @@ func seedTestLoans(ctx context.Context, svc *Service, accounts map[string]tdAcco
 	// Кредит равными долями: черновик с правилом «каждые 30 дней».
 	in.DateStart, in.Note = tdDate(first, 3, 1), i18n.T(params.Language, "testdata.contract_loan_equal")
 	in.Loan.Rate, in.Loan.Amount, in.Loan.PaymentsCount, in.Loan.RepaymentKind = 990, 6000*denom, 6, ledger.RepaymentEqual
-	equal, vs, err := svc.CreateContract(ctx, in)
+	equal, vs, err := svc.CreateContract(ctx, in, false)
 	if err != nil || len(vs) > 0 {
 		return seedFailure("seed test equal-installment loan", vs, err)
 	}
@@ -395,7 +396,50 @@ func seedTestLoans(ctx context.Context, svc *Service, accounts map[string]tdAcco
 		{Operation: ledger.ContractOpPayment, Period: ledger.RemindDays, DayNo: 30}}); err != nil || len(vs) > 0 {
 		return seedFailure("seed test payment rule of the equal loan", vs, err)
 	}
-	return nil
+	return seedTestCreditCard(ctx, svc, accounts, bank, ids[1], ids[2], first, params)
+}
+
+// seedTestCreditCard создает тестовую кредитную карту - возобновляемую линию с банком bank: лимит 1 500, ставка
+// 24,90 %, правило «25-е число месяца», выделенный счет кредита «Кредитная карта» (долг - его остаток: начальный долг и
+// покупки по карте из тестовых операций главной книги), счета процентов interest и оплаты payment. Карта открыта,
+// проведен один платеж с расчетного счета.
+func seedTestCreditCard(ctx context.Context, svc *Service, accounts map[string]tdAccount, bank ledger.CounterpartyID,
+	interest, payment ledger.AccountID, first time.Time, params CreateParams) error {
+	card, err := testAccountID(accounts, params, tdCreditCard)
+	if err != nil {
+		return err
+	}
+	denom := ledger.Amount(params.Currency.Denom)
+	in := ledger.ContractInput{CounterpartyID: bank, Kind: ledger.ContractKindLoan, Currency: params.Currency.ID,
+		DateStart: tdDate(first, 1, 1), DateEnd: tdYMD(first.AddDate(2, 0, 0)), Note: i18n.T(params.Language, "testdata.contract_loan_card"),
+		Loan: &ledger.ContractLoanInput{Revolving: true, Rate: 2490, Amount: 1500 * denom, PaymentsCount: 12,
+			RepaymentKind: ledger.RepaymentEqual, LoanAccountID: card, InterestAccountID: interest, PaymentAccountID: payment}}
+	c, vs, err := svc.CreateContract(ctx, in, false)
+	if err != nil || len(vs) > 0 {
+		return seedFailure("seed test credit card", vs, err)
+	}
+	if _, vs, err = svc.ReplaceContractRemindRules(ctx, c.ID, []ledger.ContractRemindRuleInput{
+		{Operation: ledger.ContractOpPayment, Period: ledger.RemindMonth, DayNo: 25}}); err != nil || len(vs) > 0 {
+		return seedFailure("seed test payment rule of the credit card", vs, err)
+	}
+	post := func(what string, b ledger.ContractBatch, vs []ledger.Violation, err error) error {
+		if err != nil || len(vs) > 0 {
+			return seedFailure("create "+what, vs, err)
+		}
+		if _, vs, err = svc.PostContractBatch(ctx, b.ID); err != nil || len(vs) > 0 {
+			return seedFailure("post "+what, vs, err)
+		}
+		return nil
+	}
+	opening, vs, err := svc.CreateStateOperation(ctx, ledger.ContractStateOperationInput{ContractID: c.ID, Operation: ledger.ContractOpOpen,
+		DateTime: FormatDateTime(tdMoment(first, 1, 2, 9, 0)), Note: i18n.T(params.Language, "testdata.loan_open_note")})
+	if err = post("opening of the test credit card", opening, vs, err); err != nil {
+		return err
+	}
+	pay, vs, err := svc.CreateLoanPayment(ctx, ledger.ContractLoanPaymentInput{ContractID: c.ID,
+		DateTime: FormatDateTime(tdMoment(first, 3, 18, 12, 0)), Note: i18n.T(params.Language, "testdata.loan_card_payment"),
+		Body: 200 * denom, Interest: 15 * denom})
+	return post("payment of the test credit card", pay, vs, err)
 }
 
 // seedTestLoanOps открывает тестовый кредит id и проводит получение кредита, два расчетных платежа (15-го числа второго

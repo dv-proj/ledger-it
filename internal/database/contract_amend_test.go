@@ -44,12 +44,12 @@ func TestContractEditLockedAfterOpen(t *testing.T) {
 	w := env.openC()
 	in := env.in()
 	in.Note = "changed"
-	if got, vs, err := env.svc.UpdateContract(env.ctx, w.ID, in); err != nil || len(vs) > 0 || got.Note != "changed" {
+	if got, vs, err := env.svc.UpdateContract(env.ctx, w.ID, in, false); err != nil || len(vs) > 0 || got.Note != "changed" {
 		t.Fatalf("note change: %+v, violations = %+v, err = %v", got, vs, err)
 	}
 	in.CounterpartyID, in.DateStart, in.DateEnd = env.bank, 20260102, 0
 	in.Work = &ledger.ContractWorkInput{Salary: 100, IncomeAccountID: env.plain}
-	_, vs, err := env.svc.UpdateContract(env.ctx, w.ID, in)
+	_, vs, err := env.svc.UpdateContract(env.ctx, w.ID, in, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestContractEditLockedAfterOpen(t *testing.T) {
 	d := env.openDep(false)
 	din := env.depIn(true)
 	din.Deposit.Rate, din.Deposit.InterestAccountID, din.Deposit.PayoutAccountID, din.Deposit.DepositAccountID = 1, env.pay, env.intAcc, env.pay2
-	_, vs, _ = env.svc.UpdateContract(env.ctx, d.ID, din)
+	_, vs, _ = env.svc.UpdateContract(env.ctx, d.ID, din, false)
 	wantKeys(t, "deposit terms", vs, "deposit.rate"+locked, "deposit.capitalization"+locked, "deposit.deposit_account_id"+locked,
 		"deposit.interest_account_id"+locked, "deposit.payout_account_id"+locked)
 	if got := env.contract(d.ID); got.Deposit.Rate != 1050 || got.Note != "deposit" {
@@ -69,7 +69,7 @@ func TestContractEditLockedAfterOpen(t *testing.T) {
 	closed := env.postOp(d, ledger.ContractOpClose)
 	din = env.depIn(false)
 	din.Note = "closed note"
-	if got, vs, err := env.svc.UpdateContract(env.ctx, closed.ID, din); err != nil || len(vs) > 0 || got.Note != "closed note" {
+	if got, vs, err := env.svc.UpdateContract(env.ctx, closed.ID, din, false); err != nil || len(vs) > 0 || got.Note != "closed note" {
 		t.Errorf("closed note: %+v, violations = %+v, err = %v", got, vs, err)
 	}
 }
@@ -231,7 +231,7 @@ func TestWorkContractTermsAndAmend(t *testing.T) {
 	env := newContractEnv(t)
 	in := env.in()
 	in.Work = &ledger.ContractWorkInput{Salary: 5000, IncomeAccountID: env.plain}
-	c, vs, err := env.svc.CreateContract(env.ctx, in)
+	c, vs, err := env.svc.CreateContract(env.ctx, in, false)
 	if err != nil || len(vs) > 0 || c.Work == nil || c.Work.Salary != 5000 || c.Work.IncomeAccount.ID != env.plain ||
 		c.Work.IncomeAccount.Currency.ID != "USD" {
 		t.Fatalf("create: %+v, violations = %+v, err = %v", c, vs, err)
@@ -243,11 +243,11 @@ func TestWorkContractTermsAndAmend(t *testing.T) {
 	}
 	eur := env.createOK(ledger.AccountInput{Code: "EURX", Name: "EURX", Currency: "EUR", Kind: ledger.KindIncome}).ID
 	in.Work = &ledger.ContractWorkInput{Salary: -1, IncomeAccountID: eur}
-	_, vs, _ = env.svc.CreateContract(env.ctx, in)
+	_, vs, _ = env.svc.CreateContract(env.ctx, in, false)
 	wantKeys(t, "bad work terms", vs, "work.salary="+ledger.KeyContractWorkSalaryInvalid,
 		"work.income_account_id="+ledger.KeyContractAccountCurrency)
 	in.Work.Salary, in.Work.IncomeAccountID = 0, 99999
-	_, vs, _ = env.svc.CreateContract(env.ctx, in)
+	_, vs, _ = env.svc.CreateContract(env.ctx, in, false)
 	wantKeys(t, "unknown income account", vs, "work.income_account_id="+ledger.KeyContractAccountUnknown)
 	if err = env.exec(`UPDATE contract_work SET salary = -1 WHERE contract_id = ?`, int64(c.ID)); err == nil {
 		t.Error("negative salary must be rejected by the database")
@@ -276,7 +276,7 @@ func TestPayoutLineDefaultAccount(t *testing.T) {
 	env := newContractEnv(t)
 	in := env.in()
 	in.Work = &ledger.ContractWorkInput{IncomeAccountID: env.plain}
-	c, vs, err := env.svc.CreateContract(env.ctx, in)
+	c, vs, err := env.svc.CreateContract(env.ctx, in, false)
 	if err != nil || len(vs) > 0 {
 		t.Fatal(vs, err)
 	}

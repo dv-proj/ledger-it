@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 )
@@ -17,6 +18,7 @@ const (
 	FieldContractLoanAccount         = "loan.loan_account_id"
 	FieldContractLoanInterestAccount = "loan.interest_account_id"
 	FieldContractLoanPaymentAccount  = "loan.payment_account_id"
+	FieldContractLoanRevolving       = "loan.revolving"
 	FieldContractLoanPaymentPeriod   = "loan.payment_period_kind"
 	FieldContractLoanPaymentDay      = "loan.payment_day_no"
 	FieldContractBody                = "body"
@@ -52,6 +54,13 @@ const (
 	KeyContractLoanDebtNotZero = "error.contract_loan_debt_not_zero"
 	// KeyContractLoanAmountBelowDrawn - новая сумма кредита меньше суммы проведенных получений.
 	KeyContractLoanAmountBelowDrawn = "error.contract_loan_amount_below_drawn"
+	// KeyContractLoanAccountNotDedicated - счет кредита возобновляемой линии используется другим договором (или счет
+	// другого договора - счет кредита возобновляемой линии).
+	KeyContractLoanAccountNotDedicated = "error.contract_loan_account_not_dedicated"
+	// KeyContractLoanLimitExceeded - долг возобновляемой линии превысил бы лимит.
+	KeyContractLoanLimitExceeded = "error.contract_loan_limit_exceeded"
+	// KeyContractLoanLimitBelowDebt - новый лимит возобновляемой линии меньше текущего долга.
+	KeyContractLoanLimitBelowDebt = "error.contract_loan_limit_below_debt"
 	// KeyContractLoanPaymentsBelowMade - новое число платежей меньше числа проведенных платежей с гашением тела.
 	KeyContractLoanPaymentsBelowMade = "error.contract_loan_payments_below_made"
 	// KeyRemindTermsRuleCount - у операции-условия должно быть ровно одно правило напоминаний (проведение открытия).
@@ -94,10 +103,15 @@ type ContractRepaymentKind struct {
 }
 
 // ContractLoan - реквизиты договора вида «Банковский кредит» (contract_loan). Rate - ставка годовых в сотых долях
-// процента; Amount - сумма кредита в минимальных единицах валюты договора; PaymentsCount - число платежей. Счета вместе
-// с валютой; все три обязательны и в валюте договора. Периодичность платежей - единственное правило напоминаний
-// договора для операции «Платеж» (Contract.RemindRules).
+// процента; Amount - сумма кредита в минимальных единицах валюты договора (у возобновляемой линии - лимит долга);
+// PaymentsCount - число платежей. Счета вместе с валютой; все три обязательны и в валюте договора. Периодичность
+// платежей - единственное правило напоминаний договора для операции «Платеж» (Contract.RemindRules).
+//
+// Revolving - возобновляемая линия (кредитная карта, овердрафт): долг - остаток счета кредита по всем проведенным
+// проводкам главной книги, а не только по операциям договора; поэтому счет кредита выделенный. Меняется только в
+// черновике (это вид кредита, а не условие изменения условий).
 type ContractLoan struct {
+	Revolving     bool
 	Rate          int64
 	Amount        Amount
 	PaymentsCount int
@@ -112,6 +126,7 @@ type ContractLoan struct {
 
 // ContractLoanInput - значения реквизитов кредита при сохранении договора.
 type ContractLoanInput struct {
+	Revolving         bool
 	Rate              int64
 	Amount            Amount
 	PaymentsCount     int
@@ -236,6 +251,38 @@ func ContractAccountSameAsBalance(c Contract, field string, id AccountID) Violat
 	return ContractAccountSameAsDepositIn(field, id)
 }
 
+// ContractLoanAccountNotDedicated создает нарушение "счет id уже используется договором other" для поля field: счет
+// кредита возобновляемой линии не может быть счетом кредита или вклада другого договора.
+func ContractLoanAccountNotDedicated(field string, id AccountID, other ContractID) Violation {
+	return contractViolation(field, KeyContractLoanAccountNotDedicated,
+		fmt.Sprintf("account %d is used by contract %d: a revolving loan account must be dedicated", id, other),
+		map[string]string{"id": strconv.FormatInt(int64(id), 10), "contract": strconv.FormatInt(int64(other), 10)})
+}
+
+// IsRevolving сообщает, что договор c - возобновляемая кредитная линия.
+func (c Contract) IsRevolving() bool { return c.Loan != nil && c.Loan.Revolving }
+
+// Available возвращает доступный остаток возобновляемой линии c: лимит минус долг (отрицателен, если долг сверх
+// лимита); 0 у других договоров.
+func (c Contract) Available() Amount {
+	if !c.IsRevolving() {
+		return 0
+	}
+	return c.Loan.Amount - c.Balance
+}
+
+// ContractLoanLimitViolations проверяет долг возобновляемой линии c после проведения или отмены проведения операции
+// (after) для поля field: если долг растет, он не должен превысить лимит. Уменьшение долга (и долг сверх лимита от
+// покупок по карте) не проверяется; у других договоров нарушений нет.
+func ContractLoanLimitViolations(c Contract, field string, after Amount) []Violation {
+	if !c.IsRevolving() || after <= c.Loan.Amount || after <= c.Balance {
+		return nil
+	}
+	return []Violation{contractViolation(field, KeyContractLoanLimitExceeded,
+		fmt.Sprintf("revolving loan debt %d would exceed the limit %d", after, c.Loan.Amount),
+		map[string]string{paramLimit: strconv.FormatInt(int64(c.Loan.Amount), 10), paramDebt: strconv.FormatInt(int64(after), 10)})}
+}
+
 // ContractNotLoanOperation создает нарушение "операция не получение кредита и не платеж" (field - поле операции или
 // FieldContractID у существующей операции).
 func ContractNotLoanOperation(field string, op ContractOperationID) Violation {
@@ -341,14 +388,21 @@ func ContractCloseViolations(c Contract) []Violation {
 }
 
 // ContractLoanPostViolations проверяет проведение операции кредита b договора c (кроме общего: договор открыт, строки
-// есть): у получения сумма проведенных получений drawn вместе с ним не больше суммы кредита, у платежа гашение тела не
-// больше остатка долга.
+// есть): у получения сумма проведенных получений drawn вместе с ним не больше суммы кредита (у возобновляемой линии -
+// долг после получения не больше лимита), у платежа гашение тела не больше остатка долга.
 func ContractLoanPostViolations(c Contract, b ContractBatch, drawn Amount) []Violation {
 	if c.Loan == nil {
 		return nil
 	}
 	switch b.Operation.ID {
 	case ContractOpDrawdown:
+		if c.Loan.Revolving {
+			after, err := AddAmounts(c.Balance, b.Amount)
+			if err != nil {
+				after = math.MaxInt64
+			}
+			return ContractLoanLimitViolations(c, FieldContractAmount, after)
+		}
 		if total, err := AddAmounts(drawn, b.Amount); err != nil || total > c.Loan.Amount {
 			return []Violation{contractViolation(FieldContractAmount, KeyContractLoanAmountExceeded,
 				fmt.Sprintf("drawdowns %d plus %d exceed the loan amount %d", drawn, b.Amount, c.Loan.Amount),
@@ -364,11 +418,19 @@ func ContractLoanPostViolations(c Contract, b ContractBatch, drawn Amount) []Vio
 	return nil
 }
 
-// ContractLoanTermsLimitViolations проверяет новые условия кредита t по проведенным операциям: сумма кредита не меньше
-// суммы проведенных получений drawn, число платежей не меньше числа проведенных платежей с гашением тела made.
-func ContractLoanTermsLimitViolations(t ContractLoanTermsInput, drawn Amount, made int) []Violation {
+// ContractLoanTermsLimitViolations проверяет новые условия t кредита c по проведенным операциям: сумма кредита не меньше
+// суммы проведенных получений drawn (у возобновляемой линии лимит не меньше текущего долга), число платежей не меньше
+// числа проведенных платежей с гашением тела made.
+func ContractLoanTermsLimitViolations(c Contract, t ContractLoanTermsInput, drawn Amount, made int) []Violation {
 	var vs []Violation
-	if t.Amount < drawn {
+	switch {
+	case c.IsRevolving():
+		if t.Amount < c.Balance {
+			vs = append(vs, contractViolation(FieldContractLoanAmount, KeyContractLoanLimitBelowDebt,
+				fmt.Sprintf("revolving loan limit %d is less than the debt %d", t.Amount, c.Balance),
+				map[string]string{paramDebt: strconv.FormatInt(int64(c.Balance), 10)}))
+		}
+	case t.Amount < drawn:
 		vs = append(vs, contractViolation(FieldContractLoanAmount, KeyContractLoanAmountBelowDrawn,
 			fmt.Sprintf("loan amount %d is less than the posted drawdowns %d", t.Amount, drawn),
 			map[string]string{"drawn": strconv.FormatInt(int64(drawn), 10)}))

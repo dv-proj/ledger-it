@@ -40,7 +40,7 @@ func (e *depositEnv) depIn(capitalization bool) ledger.ContractInput {
 // openDep создает и открывает вклад.
 func (e *depositEnv) openDep(capitalization bool) ledger.Contract {
 	e.t.Helper()
-	c, vs, err := e.svc.CreateContract(e.ctx, e.depIn(capitalization))
+	c, vs, err := e.svc.CreateContract(e.ctx, e.depIn(capitalization), false)
 	if err != nil || len(vs) > 0 {
 		e.t.Fatalf("create deposit: violations = %+v, err = %v", vs, err)
 	}
@@ -78,7 +78,7 @@ func (e *depositEnv) balanceOf(c ledger.Contract) ledger.Amount {
 // Вклад: параметры сохраняются и читаются, при смене вида строка параметров удаляется, нарушения параметров.
 func TestDepositContractSaveAndRead(t *testing.T) {
 	env := newDepositEnv(t)
-	c, vs, err := env.svc.CreateContract(env.ctx, env.depIn(true))
+	c, vs, err := env.svc.CreateContract(env.ctx, env.depIn(true), false)
 	if err != nil || len(vs) > 0 {
 		t.Fatalf("create: violations = %+v, err = %v", vs, err)
 	}
@@ -89,7 +89,7 @@ func TestDepositContractSaveAndRead(t *testing.T) {
 	}
 	in := env.depIn(false)
 	in.Deposit.Rate = 0
-	if c, vs, err = env.svc.UpdateContract(env.ctx, c.ID, in); err != nil || len(vs) > 0 || c.Deposit.Capitalization || c.Deposit.Rate != 0 {
+	if c, vs, err = env.svc.UpdateContract(env.ctx, c.ID, in, false); err != nil || len(vs) > 0 || c.Deposit.Capitalization || c.Deposit.Rate != 0 {
 		t.Fatalf("update: %+v, violations = %+v, err = %v", c, vs, err)
 	}
 	// Смена вида на «Работа» удаляет параметры вклада и правила напоминаний.
@@ -98,13 +98,13 @@ func TestDepositContractSaveAndRead(t *testing.T) {
 		t.Fatalf("rules: violations = %+v, err = %v", vs, err)
 	}
 	work := env.in()
-	if c, vs, err = env.svc.UpdateContract(env.ctx, c.ID, work); err != nil || len(vs) > 0 || c.Deposit != nil || len(c.RemindRules) != 0 {
+	if c, vs, err = env.svc.UpdateContract(env.ctx, c.ID, work, false); err != nil || len(vs) > 0 || c.Deposit != nil || len(c.RemindRules) != 0 {
 		t.Fatalf("to work: %+v, violations = %+v, err = %v", c, vs, err)
 	}
 	if env.queryInt(`SELECT count(*) FROM contract_deposit`) != 0 {
 		t.Error("deposit row must be deleted")
 	}
-	if c, vs, err = env.svc.UpdateContract(env.ctx, c.ID, env.depIn(true)); err != nil || len(vs) > 0 || c.Deposit == nil {
+	if c, vs, err = env.svc.UpdateContract(env.ctx, c.ID, env.depIn(true), false); err != nil || len(vs) > 0 || c.Deposit == nil {
 		t.Fatalf("back to deposit: %+v, violations = %+v, err = %v", c, vs, err)
 	}
 	// Удаление договора удаляет параметры и правила.
@@ -141,26 +141,26 @@ func TestDepositContractViolations(t *testing.T) {
 	for name, c := range cases {
 		in := env.depIn(true)
 		c.change(&in)
-		_, vs, err := env.svc.CreateContract(env.ctx, in)
+		_, vs, err := env.svc.CreateContract(env.ctx, in, false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		wantKeys(t, name, vs, c.want...)
 	}
 	// Счет вклада нельзя менять, когда есть операции (непроведенное открытие: договор еще в черновике).
-	c, vs, err := env.svc.CreateContract(env.ctx, env.depIn(true))
+	c, vs, err := env.svc.CreateContract(env.ctx, env.depIn(true), false)
 	if err != nil || len(vs) > 0 {
 		t.Fatal(vs, err)
 	}
 	env.newOp(c, ledger.ContractOpOpen)
 	in := env.depIn(true)
 	in.Deposit.DepositAccountID = env.pay2
-	if _, vs, err = env.svc.UpdateContract(env.ctx, c.ID, in); err != nil {
+	if _, vs, err = env.svc.UpdateContract(env.ctx, c.ID, in, false); err != nil {
 		t.Fatal(err)
 	}
 	wantKeys(t, "locked deposit account", vs, "deposit.deposit_account_id="+ledger.KeyContractHasOperations)
 	in.Deposit.DepositAccountID, in.Deposit.Rate = env.dep, 2000
-	if got, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in); err != nil || len(vs) > 0 || got.Deposit.Rate != 2000 {
+	if got, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in, false); err != nil || len(vs) > 0 || got.Deposit.Rate != 2000 {
 		t.Errorf("change rate with operations: %+v, violations = %+v, err = %v", got, vs, err)
 	}
 }
@@ -178,8 +178,8 @@ func TestDepositDatabaseConstraints(t *testing.T) {
 	if err := env.exec(ins, int64(work.ID), "deposit", int64(env.dep), int64(env.intAcc), int64(env.pay)); err == nil {
 		t.Error("deposit parameters with a wrong kind were accepted")
 	}
-	if err := env.exec(`UPDATE contract_deposit SET payout_account_id = ?`, env.virtualAccount()); err == nil ||
-		!strings.Contains(err.Error(), "virtual or trading") {
+	if err := env.exec(`UPDATE contract_deposit SET payout_account_id = ? WHERE contract_id = ?`, env.virtualAccount(),
+		int64(dep.ID)); err == nil || !strings.Contains(err.Error(), "virtual or trading") {
 		t.Errorf("virtual payout account: err = %v", err)
 	}
 	if err := env.exec(`UPDATE ledger_accounts SET is_virtual = 1 WHERE id = ?`, int64(env.intAcc)); err == nil {
@@ -368,7 +368,7 @@ func TestDepositOperationViolations(t *testing.T) {
 		x.change(&in)
 		wantKeys(t, name, create(in), x.want...)
 	}
-	draft, _, _ := env.svc.CreateContract(env.ctx, env.depIn(true))
+	draft, _, _ := env.svc.CreateContract(env.ctx, env.depIn(true), false)
 	in := ok
 	in.ContractID = draft.ID
 	wantKeys(t, "draft contract", create(in), "id="+ledger.KeyContractNotOpen)
@@ -478,7 +478,7 @@ func remindEnv(t *testing.T) (*depositEnv, ledger.Contract, ledger.ContractBatch
 	env := newDepositEnv(t)
 	in := env.in()
 	in.DateStart = 20260110
-	c, vs, err := env.svc.CreateContract(env.ctx, in)
+	c, vs, err := env.svc.CreateContract(env.ctx, in, false)
 	if err != nil || len(vs) > 0 {
 		t.Fatalf("create: violations = %+v, err = %v", vs, err)
 	}
@@ -608,7 +608,7 @@ func TestRemindDraftsViolations(t *testing.T) {
 	w := env.newC()
 	cin := env.in()
 	cin.DateStart = 0
-	if _, vs, err := env.svc.UpdateContract(env.ctx, w.ID, cin); err != nil || len(vs) > 0 {
+	if _, vs, err := env.svc.UpdateContract(env.ctx, w.ID, cin, false); err != nil || len(vs) > 0 {
 		t.Fatal(vs, err)
 	}
 	w = env.postOp(w, ledger.ContractOpOpen)
@@ -798,7 +798,7 @@ func TestRemindDraftsDST(t *testing.T) {
 	pinLocation(t, berlin)
 	in := env.in()
 	in.DateStart = 20260326
-	c, vs, err := env.svc.CreateContract(env.ctx, in)
+	c, vs, err := env.svc.CreateContract(env.ctx, in, false)
 	if err != nil || len(vs) > 0 {
 		t.Fatalf("create: violations = %+v, err = %v", vs, err)
 	}
@@ -836,7 +836,7 @@ func TestTestDataContractsInExtremeZones(t *testing.T) {
 		p := env.params()
 		p.TestData = true
 		env.create("a.ledgerit", p, Options{})
-		if list, err := env.svc.ListContracts(env.ctx, ledger.ContractFilter{}); err != nil || len(list) != 6 {
+		if list, err := env.svc.ListContracts(env.ctx, ledger.ContractFilter{}); err != nil || len(list) != 7 {
 			t.Errorf("UTC%+d: contracts = %d, err = %v", offset, len(list), err)
 		}
 	}

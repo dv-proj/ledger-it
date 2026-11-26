@@ -120,8 +120,9 @@ type db interface {
 	ListContractOperations(ctx context.Context, kind ledger.ContractKindID) ([]ledger.ContractOperation, error)
 	ListContracts(ctx context.Context, f ledger.ContractFilter) ([]ledger.Contract, error)
 	GetContract(ctx context.Context, id ledger.ContractID) (ledger.Contract, error)
-	CreateContract(ctx context.Context, in ledger.ContractInput) (ledger.Contract, []ledger.Violation, error)
-	UpdateContract(ctx context.Context, id ledger.ContractID, in ledger.ContractInput) (ledger.Contract, []ledger.Violation, error)
+	CreateContract(ctx context.Context, in ledger.ContractInput, confirmWarnings bool) (ledger.Contract, []ledger.Violation, error)
+	UpdateContract(ctx context.Context, id ledger.ContractID, in ledger.ContractInput,
+		confirmWarnings bool) (ledger.Contract, []ledger.Violation, error)
 	DeleteContract(ctx context.Context, id ledger.ContractID) ([]ledger.Violation, error)
 	ListContractBatches(ctx context.Context, f ledger.ContractBatchFilter) ([]ledger.ContractBatch, error)
 	GetContractBatch(ctx context.Context, id ledger.ContractBatchID) (ledger.ContractBatch, error)
@@ -1077,19 +1078,21 @@ func (s *Shell) GetContract(ctx context.Context, id ledger.ContractID) (ledger.C
 	return s.db.GetContract(ctx, id)
 }
 
-// CreateContract добавляет договор; при нарушениях возвращает их, ничего не сохраняя.
-func (s *Shell) CreateContract(ctx context.Context, in ledger.ContractInput) (ledger.Contract, []ledger.Violation, error) {
+// CreateContract добавляет договор: при запрещающих нарушениях и при неподтвержденных предупреждениях возвращает все
+// нарушения, ничего не сохраняя; иначе - договор и подтвержденные предупреждения.
+func (s *Shell) CreateContract(ctx context.Context, in ledger.ContractInput,
+	confirmWarnings bool) (ledger.Contract, []ledger.Violation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.db.CreateContract(ctx, in)
+	return s.db.CreateContract(ctx, in, confirmWarnings)
 }
 
-// UpdateContract изменяет договор; при нарушениях возвращает их, ничего не меняя.
-func (s *Shell) UpdateContract(ctx context.Context, id ledger.ContractID,
-	in ledger.ContractInput) (ledger.Contract, []ledger.Violation, error) {
+// UpdateContract изменяет договор (нарушения и предупреждения - как в CreateContract).
+func (s *Shell) UpdateContract(ctx context.Context, id ledger.ContractID, in ledger.ContractInput,
+	confirmWarnings bool) (ledger.Contract, []ledger.Violation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.db.UpdateContract(ctx, id, in)
+	return s.db.UpdateContract(ctx, id, in, confirmWarnings)
 }
 
 // DeleteContract удаляет договор без операций; иначе возвращает нарушения.

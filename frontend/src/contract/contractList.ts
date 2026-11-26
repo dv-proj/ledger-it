@@ -163,6 +163,9 @@ export function useContractList() {
       created = true
       const posted = await contractService.postContractBatch({id: made.batch.id})
       if (posted.violations.length > 0) {
+        // Не проведенная операция быстрого пути не остается: иначе она блокирует правку реквизитов договора
+        await contractService.deleteContractBatch({id: made.batch.id})
+        created = false
         showViolations(violationsTitle, posted.violations)
       }
     } catch (err) {

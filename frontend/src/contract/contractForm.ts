@@ -1,7 +1,7 @@
 import {computed, ref, watch} from 'vue'
-import type {Contract, ContractDepositInput, ContractInput, ContractLoanInput, ContractWorkInput} from '@/api/gen/contract'
+import type {Contract, ContractDepositInput, ContractInput, ContractLoanInput, ContractResult, ContractWorkInput} from '@/api/gen/contract'
 import type {Counterparty} from '@/api/gen/counterparty'
-import type {Currency} from '@/api/gen/common'
+import type {Currency, Violation} from '@/api/gen/common'
 import {contractService, counterpartyService, databaseService} from '@/api/rpc'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {counterpartyCode, counterpartyOptions} from '@/counterparties/options'
@@ -78,6 +78,8 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   const repaymentKindValue = ref(loan?.repayment_kind_id ?? '')
   const loanAccountValue = ref(refId(loan?.loan_account))
   const paymentAccountValue = ref(refId(loan?.payment_account))
+  // Возобновляемая линия (кредитная карта, овердрафт): сумма - лимит, долг - остаток счета кредита
+  const revolving = ref(loan?.revolving ?? false)
 
   const counterparties = ref<Counterparty[]>([])
   const currencies = ref<Currency[]>([])
@@ -115,8 +117,8 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   // Виды погашения кредита - из кэша перечислений
   const repaymentKindChoices = computed(() => enums.contractRepaymentKinds.value.map((k) => ({id: k.id, label: enumLabel('contract_repayment_kind', k)})))
 
-  // Счета параметров вида - в валюте договора
-  const accounts = useContractAccounts(() => currencyValue.value)
+  // Счета параметров вида - любой валюты: счет в другой валюте backend не сохраняет (запрещающее нарушение)
+  const accounts = useContractAccounts()
   for (const a of [dep?.deposit_account, dep?.interest_account, dep?.payout_account, work?.income_account, loan?.loan_account, loan?.interest_account, loan?.payment_account]) accounts.seed(a)
 
   // Вид и валюта договора с операциями менять нельзя (правило backend; здесь только удобство)
@@ -185,7 +187,7 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
     return {
       rate: rateValue(rateValueText.value, sep()), amount: parseScaled(amountValue.value, denom(), sep()), payments_count: paymentsCountValue.value.trim() || '0',
       repayment_kind_id: repaymentKindValue.value, loan_account_id: loanAccountValue.value || '0', interest_account_id: interestAccountValue.value || '0',
-      payment_account_id: paymentAccountValue.value || '0',
+      payment_account_id: paymentAccountValue.value || '0', revolving: revolving.value,
     }
   }
 
@@ -197,15 +199,35 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
     }
   }
 
+  // Текст нарушения на языке интерфейса (без перевода - английское сообщение backend)
+  const violationText = (v: Violation): string => {
+    const res = tr(v.key, v.params)
+    return res === v.key ? v.message : res
+  }
+
+  // Отправляет договор; confirm - пользователь подтвердил предупреждения (несогласованные значения сохраняются)
+  const send = (input: ContractInput, confirm: boolean): Promise<ContractResult> => (current.value
+    ? contractService.updateContract({id: current.value.id, contract: input, confirm_warnings: confirm})
+    : contractService.createContract({contract: input, confirm_warnings: confirm}))
+
   // Сохраняет договор, затем заменяет его правила напоминаний. Нарушения договора или правил показываются, диалог остается открытым;
-  // если договор сохранен, а правила отвергнуты, следующая попытка изменяет уже сохраненный договор (current)
+  // если договор сохранен, а правила отвергнуты, следующая попытка изменяет уже сохраненный договор (current).
+  // Предупреждения backend (несогласованные счета, даты) показываются у полей и в окне подтверждения: договор сохраняется только
+  // после согласия пользователя, при отказе диалог остается открытым
   async function submit(): Promise<ContractSubmitResult> {
     if (busy.value) return {done: false}
     busy.value = true
     try {
       const input = buildInput()
-      const result = current.value ? await contractService.updateContract({id: current.value.id, contract: input}) : await contractService.createContract(input)
-      violations.value = result.violations
+      let result = await send(input, false)
+      if (!result.contract && result.violations.length === 0 && result.warnings.length > 0) {
+        violations.value = result.warnings
+        const list = result.warnings.map((v) => '• ' + violationText(v)).join('\n')
+        const ok = await dialogs.askConfirm(tr('contract.save_warnings.title'), tr('contract.save_warnings.text', {warnings: list}), tr('contract.save_warnings.confirm'))
+        if (!ok) return {done: false}
+        result = await send(input, true)
+      }
+      violations.value = [...result.violations, ...result.warnings]
       if (result.violations.length > 0) return {done: false}
       const saved = result.contract ?? current.value
       if (!saved) return {done: false}
@@ -229,7 +251,7 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   return {
     current, counterparty, kind, currency, dateStart, dateEnd, note, locked, termsLocked, canAmend, stateLabel, busy, errors, generalError, tr, clear,
     rate, capitalization, depositAccount, interestAccount, payoutAccount, isDeposit, accounts, remindOperationChoices, ruleOperationChoices, ruleLocked, rules,
-    salary, incomeAccount, isWork, amount, paymentsCount, repaymentKind, repaymentKindChoices, loanAccount, paymentAccount, isLoan, currencyMark, digits,
+    salary, incomeAccount, isWork, amount, paymentsCount, repaymentKind, repaymentKindChoices, loanAccount, paymentAccount, revolving, isLoan, currencyMark, digits,
     counterpartyChoices, currencyChoices, kindChoices, loadCounterparties, loadCurrencies, loadAll, buildInput, submit,
   }
 }

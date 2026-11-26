@@ -31,7 +31,7 @@ func testDataEnvCurrency(t *testing.T, at time.Time, lang i18n.Lang, cur ledger.
 
 // Число тестовых операций: проведенные и непроведенные.
 const (
-	testDataPosted   = 55 // 31 общая операция, 3 от обменов, 5 от складских журналов, 3 от закупок, 2 от продаж, 2 от выплат, 4 от операций вклада, 2 от прочих платежей (вклад и кредит), 1 от получения кредита и 2 от платежей по кредиту
+	testDataPosted   = 56 // 31 общая операция, 3 от обменов, 5 от складских журналов, 3 от закупок, 2 от продаж, 2 от выплат, 4 от операций вклада, 2 от прочих платежей (вклад и кредит), 1 от получения кредита, 2 от платежей по кредиту и 1 от платежа по кредитной карте
 	testDataUnposted = 7
 )
 
@@ -188,9 +188,9 @@ func assertTestDataInvariants(t *testing.T, env *testEnv, list []ledger.Batch, l
 		}
 	}
 	d := int64(denom)
-	// Остаточный долг по займу, дебиторка и долг по карте.
+	// Остаточный долг по займу, дебиторка и долг по карте (620 покупок минус платеж 200 по договору кредитной карты).
 	for acc, want := range map[string]int64{code("liabilities", "loans"): -1000 * d, code("assets", "receivables"): 200 * d,
-		code("liabilities", "credit_card"): -620 * d} {
+		code("liabilities", "credit_card"): -420 * d} {
 		if got[acc] != want {
 			t.Errorf("balance of %s = %d, want %d", acc, got[acc], want)
 		}

@@ -62,7 +62,7 @@ func (e *contractEnv) in() ledger.ContractInput {
 // newC создает договор в черновике.
 func (e *contractEnv) newC() ledger.Contract {
 	e.t.Helper()
-	c, vs, err := e.svc.CreateContract(e.ctx, e.in())
+	c, vs, err := e.svc.CreateContract(e.ctx, e.in(), false)
 	if err != nil || len(vs) > 0 {
 		e.t.Fatalf("create contract: violations = %+v, err = %v", vs, err)
 	}
@@ -306,7 +306,7 @@ func TestContractNoDatabase(t *testing.T) {
 	if _, err := svc.ListContracts(ctx, ledger.ContractFilter{}); !errors.Is(err, ErrNoDatabase) {
 		t.Errorf("ListContracts: err = %v", err)
 	}
-	if _, _, err := svc.CreateContract(ctx, ledger.ContractInput{}); !errors.Is(err, ErrNoDatabase) {
+	if _, _, err := svc.CreateContract(ctx, ledger.ContractInput{}, false); !errors.Is(err, ErrNoDatabase) {
 		t.Errorf("CreateContract: err = %v", err)
 	}
 	if _, _, err := svc.CreateStateOperation(ctx, ledger.ContractStateOperationInput{}); !errors.Is(err, ErrNoDatabase) {
@@ -397,18 +397,18 @@ func TestContractCreateUpdateDeleteList(t *testing.T) {
 	// Изменение: даты необязательны.
 	in := env.in()
 	in.DateStart, in.DateEnd, in.Note = 0, 0, "changed"
-	upd, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in)
+	upd, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in, false)
 	if err != nil || len(vs) > 0 || upd.DateStart != 0 || upd.DateEnd != 0 || upd.Note != "changed" || upd.State.ID != ledger.ContractDraft {
 		t.Fatalf("update: %+v, violations = %+v, err = %v", upd, vs, err)
 	}
-	if _, _, err = env.svc.UpdateContract(env.ctx, 999, in); !errors.Is(err, ErrContractNotFound) {
+	if _, _, err = env.svc.UpdateContract(env.ctx, 999, in, false); !errors.Is(err, ErrContractNotFound) {
 		t.Errorf("update of an unknown contract: err = %v", err)
 	}
 	// Список с фильтрами: номер, вид, состояние, контрагент.
 	other := env.newCounterparty("OTHER")
 	in2 := env.in()
 	in2.CounterpartyID = other
-	c2, vs, err := env.svc.CreateContract(env.ctx, in2)
+	c2, vs, err := env.svc.CreateContract(env.ctx, in2, false)
 	if err != nil || len(vs) > 0 {
 		t.Fatal(vs, err)
 	}
@@ -481,7 +481,7 @@ func TestContractViolations(t *testing.T) {
 	for _, tt := range tests {
 		in := env.in()
 		tt.edit(&in)
-		_, vs, err := env.svc.CreateContract(env.ctx, in)
+		_, vs, err := env.svc.CreateContract(env.ctx, in, false)
 		if err != nil {
 			t.Fatalf("%s: %v", tt.name, err)
 		}
@@ -498,29 +498,29 @@ func TestContractKindAndCurrencyLockedByOperations(t *testing.T) {
 	c := env.newC()
 	in := env.in()
 	in.Currency = "EUR"
-	if upd, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in); err != nil || len(vs) > 0 || upd.Currency.ID != "EUR" {
+	if upd, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in, false); err != nil || len(vs) > 0 || upd.Currency.ID != "EUR" {
 		t.Fatalf("currency change without operations: %+v, violations = %+v, err = %v", upd, vs, err)
 	}
 	in.Currency = "USD"
-	if _, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in); err != nil || len(vs) > 0 {
+	if _, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in, false); err != nil || len(vs) > 0 {
 		t.Fatal(vs, err)
 	}
 	// Непроведенное открытие: договор в черновике, но операция у него уже есть.
 	env.newOp(c, ledger.ContractOpOpen)
 	in.Currency = "EUR"
 	in.Note = "other"
-	_, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in)
+	_, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	wantKeys(t, "currency with operations", vs, "currency_id=error.contract_has_operations")
 	in.Currency, in.Kind = "USD", "nope"
-	_, vs, _ = env.svc.UpdateContract(env.ctx, c.ID, in)
+	_, vs, _ = env.svc.UpdateContract(env.ctx, c.ID, in, false)
 	wantKeys(t, "kind with operations", vs, "kind_id=error.contract_has_operations", "kind_id=error.contract_kind_unknown")
 	// Тот же вид и валюта, другое примечание и контрагент - допустимо.
 	in = env.in()
 	in.Note, in.CounterpartyID = "other", env.newCounterparty("EMP2")
-	if upd, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in); err != nil || len(vs) > 0 || upd.Note != "other" || upd.State.ID != ledger.ContractDraft {
+	if upd, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in, false); err != nil || len(vs) > 0 || upd.Note != "other" || upd.State.ID != ledger.ContractDraft {
 		t.Errorf("update with operations: %+v, violations = %+v, err = %v", upd, vs, err)
 	}
 	// БД держит то же правило составными внешними ключами.
@@ -1029,7 +1029,6 @@ func TestPayoutDatabaseConstraints(t *testing.T) {
 			[]any{int64(env.sal)}, "CHECK"},
 		{"salary name duplicate", `INSERT INTO contract_salary_account (name, account_id, currency_id, direction) VALUES ('Wage', ?, 'USD', 'accrual')`,
 			[]any{int64(env.sal)}, "UNIQUE"},
-		{"end before start", `UPDATE contract_table SET date_start = 20260201, date_end = 20260101 WHERE id = ?`, []any{int64(c.ID)}, "CHECK"},
 		{"bad date", `UPDATE contract_table SET date_start = 5 WHERE id = ?`, []any{int64(c.ID)}, "CHECK"},
 		{"unknown state", `UPDATE contract_table SET state_id = 'x' WHERE id = ?`, []any{int64(c.ID)}, "FOREIGN KEY"},
 	}

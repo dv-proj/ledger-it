@@ -54,7 +54,7 @@ type ContractServiceServer interface {
 	ListContractOperations(ctx context.Context, req *ListContractOperationsRequest) (*ListContractOperationsResponse, error)
 	ListContracts(ctx context.Context, req *ListContractsRequest) (*ListContractsResponse, error)
 	GetContract(ctx context.Context, req *ContractIdRequest) (*Contract, error)
-	CreateContract(ctx context.Context, req *ContractInput) (*ContractResult, error)
+	CreateContract(ctx context.Context, req *CreateContractRequest) (*ContractResult, error)
 	UpdateContract(ctx context.Context, req *UpdateContractRequest) (*ContractResult, error)
 	DeleteContract(ctx context.Context, req *ContractIdRequest) (*DeleteContractResponse, error)
 	CreateDepositOperation(ctx context.Context, req *CreateDepositOperationRequest) (*ContractBatchResult, error)
@@ -128,7 +128,7 @@ func RegisterContractServiceServer(r jsonrpc.Registrar, srv ContractServiceServe
 		return srv.GetContract(ctx, req)
 	})
 	r.Register(ContractServiceCreateContractMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
-		req := new(ContractInput)
+		req := new(CreateContractRequest)
 		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
 			return nil, err
 		}

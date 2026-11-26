@@ -25,7 +25,7 @@ export function useOtherPaymentForm(contract: Contract, batch?: ContractBatch) {
   // Счет оплаты; '' - счет по умолчанию из реквизитов договора
   const account = ref('')
 
-  const accounts = useContractAccounts(() => contract.currency?.id)
+  const accounts = useContractAccounts()
   // Счет оплаты по умолчанию: у вклада - счет зачисления, у кредита - счет оплаты
   const defaultRef = contract.loan?.payment_account ?? contract.deposit?.payout_account
   accounts.seed(defaultRef)
