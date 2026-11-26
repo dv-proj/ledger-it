@@ -2,6 +2,7 @@ import {type Component, defineAsyncComponent, ref} from 'vue'
 import {getOpenAsTab, setOpenAsTab} from '@/api/shell'
 import {useDialogs} from '@/dialogs/store'
 import type {MessageKey} from '@/i18n'
+import {WINDOW_ICONS} from '@/icons/windows'
 import {registerTab} from '@/tabs/restore'
 import {useTabs} from '@/tabs/store'
 
@@ -56,7 +57,7 @@ export function resetReferenceModes(): void {
 export function openReferenceTab(kind: RefKind): void {
   const id = refTabId(kind)
   const tabs = useTabs()
-  tabs.open({id, titleKey: defs[kind].titleKey, component: components[kind], props: {asTab: true, onClose: () => tabs.close(id)}, closable: true})
+  tabs.open({id, titleKey: defs[kind].titleKey, icon: WINDOW_ICONS[kind], component: components[kind], props: {asTab: true, onClose: () => tabs.close(id)}, closable: true})
 }
 
 // Открывает справочник так, как выбрано пользователем: вкладкой или диалогом

@@ -1,7 +1,8 @@
 import {computed, type Ref} from 'vue'
 import {openBatchesTab} from '@/batches/openTab'
 import {openReference} from '@/catalog/references'
-import type {IconName} from '@/components/icons'
+import type {IconName} from '@/icons/registry'
+import {WINDOW_ICONS} from '@/icons/windows'
 import {useDialogs} from '@/dialogs/store'
 import {openExchangesTab} from '@/exchanges/openTab'
 import {openInventTab, openNewInvent} from '@/invent/openTab'
@@ -67,26 +68,26 @@ const commands: Record<CommandId, Command> = {
   'theme.dark': {id: 'theme.dark', labelKey: 'menu.file.settings.theme.dark', enabled: always, run: () => shell.setTheme('dark')},
   'db.wal': {id: 'db.wal', labelKey: 'menu.file.settings.wal', enabled: always, run: shell.toggleWal},
   'db.params': {id: 'db.params', labelKey: 'menu.file.settings.db_params', enabled: shell.hasDatabase, run: dialogs.openSettings},
-  'rates.open': {id: 'rates.open', labelKey: 'menu.references.rates', enabled: shell.hasDatabase, run: () => openReference('rates')},
-  'currencies.open': {id: 'currencies.open', labelKey: 'menu.references.currencies', enabled: shell.hasDatabase, run: () => openReference('currencies')},
-  'counterparties.open': {id: 'counterparties.open', labelKey: 'menu.references.counterparties', enabled: shell.hasDatabase, run: () => openReference('counterparties')},
-  'items.open': {id: 'items.open', labelKey: 'menu.references.items', enabled: shell.hasDatabase, run: () => openReference('items')},
-  'units.open': {id: 'units.open', labelKey: 'menu.references.units', enabled: shell.hasDatabase, run: () => openReference('units')},
-  'locations.open': {id: 'locations.open', labelKey: 'menu.references.locations', enabled: shell.hasDatabase, run: () => openReference('locations')},
-  'salaryAccounts.open': {id: 'salaryAccounts.open', labelKey: 'menu.references.salary_accounts', enabled: shell.hasDatabase, run: () => openReference('salaryAccounts')},
-  'itemStocks.open': {id: 'itemStocks.open', labelKey: 'menu.reports.item_stocks', enabled: shell.hasDatabase, run: openItemStocksTab},
-  'batches.open': {id: 'batches.open', labelKey: 'menu.operations.batches', enabled: shell.hasDatabase, run: openBatchesTab},
-  'exchanges.open': {id: 'exchanges.open', labelKey: 'menu.operations.exchanges', enabled: shell.hasDatabase, run: openExchangesTab},
-  'invent.open': {id: 'invent.open', labelKey: 'menu.operations.invent', enabled: shell.hasDatabase, run: openInventTab},
+  'rates.open': {id: 'rates.open', labelKey: 'menu.references.rates', icon: WINDOW_ICONS.rates, enabled: shell.hasDatabase, run: () => openReference('rates')},
+  'currencies.open': {id: 'currencies.open', labelKey: 'menu.references.currencies', icon: WINDOW_ICONS.currencies, enabled: shell.hasDatabase, run: () => openReference('currencies')},
+  'counterparties.open': {id: 'counterparties.open', labelKey: 'menu.references.counterparties', icon: WINDOW_ICONS.counterparties, enabled: shell.hasDatabase, run: () => openReference('counterparties')},
+  'items.open': {id: 'items.open', labelKey: 'menu.references.items', icon: WINDOW_ICONS.items, enabled: shell.hasDatabase, run: () => openReference('items')},
+  'units.open': {id: 'units.open', labelKey: 'menu.references.units', icon: WINDOW_ICONS.units, enabled: shell.hasDatabase, run: () => openReference('units')},
+  'locations.open': {id: 'locations.open', labelKey: 'menu.references.locations', icon: WINDOW_ICONS.locations, enabled: shell.hasDatabase, run: () => openReference('locations')},
+  'salaryAccounts.open': {id: 'salaryAccounts.open', labelKey: 'menu.references.salary_accounts', icon: WINDOW_ICONS.salaryAccounts, enabled: shell.hasDatabase, run: () => openReference('salaryAccounts')},
+  'itemStocks.open': {id: 'itemStocks.open', labelKey: 'menu.reports.item_stocks', icon: WINDOW_ICONS.itemStocks, enabled: shell.hasDatabase, run: openItemStocksTab},
+  'batches.open': {id: 'batches.open', labelKey: 'menu.operations.batches', icon: WINDOW_ICONS.batches, enabled: shell.hasDatabase, run: openBatchesTab},
+  'exchanges.open': {id: 'exchanges.open', labelKey: 'menu.operations.exchanges', icon: WINDOW_ICONS.exchanges, enabled: shell.hasDatabase, run: openExchangesTab},
+  'invent.open': {id: 'invent.open', labelKey: 'menu.operations.invent', icon: WINDOW_ICONS.invent, enabled: shell.hasDatabase, run: openInventTab},
   'invent.new.income': {id: 'invent.new.income', labelKey: 'invent.command.new_income', enabled: shell.hasDatabase, run: () => openNewInvent('income')},
   'invent.new.transfer': {id: 'invent.new.transfer', labelKey: 'invent.command.new_transfer', enabled: shell.hasDatabase, run: () => openNewInvent('transfer')},
   'invent.new.correction': {id: 'invent.new.correction', labelKey: 'invent.command.new_correction', enabled: shell.hasDatabase, run: () => openNewInvent('correction')},
   'invent.new.writeoff': {id: 'invent.new.writeoff', labelKey: 'invent.command.new_writeoff', enabled: shell.hasDatabase, run: () => openNewInvent('writeoff')},
-  'purch.open': {id: 'purch.open', labelKey: 'menu.operations.purch', enabled: shell.hasDatabase, run: openPurchTab},
+  'purch.open': {id: 'purch.open', labelKey: 'menu.operations.purch', icon: WINDOW_ICONS.purch, enabled: shell.hasDatabase, run: openPurchTab},
   'purch.new': {id: 'purch.new', labelKey: 'purch.command.new', enabled: shell.hasDatabase, run: openNewPurch},
-  'sales.open': {id: 'sales.open', labelKey: 'menu.operations.sales', enabled: shell.hasDatabase, run: openSalesTab},
+  'sales.open': {id: 'sales.open', labelKey: 'menu.operations.sales', icon: WINDOW_ICONS.sales, enabled: shell.hasDatabase, run: openSalesTab},
   'sales.new': {id: 'sales.new', labelKey: 'sales.command.new', enabled: shell.hasDatabase, run: openNewSales},
-  'contracts.open': {id: 'contracts.open', labelKey: 'menu.operations.contracts', enabled: shell.hasDatabase, run: openContractsTab},
+  'contracts.open': {id: 'contracts.open', labelKey: 'menu.operations.contracts', icon: WINDOW_ICONS.contracts, enabled: shell.hasDatabase, run: openContractsTab},
   'contracts.new': {id: 'contracts.new', labelKey: 'contract.command.new', enabled: shell.hasDatabase, run: openNewContract},
   'app.exit': {id: 'app.exit', labelKey: 'menu.file.exit', enabled: always, run: shell.exit},
   'app.about': {id: 'app.about', labelKey: 'menu.about', enabled: always, run: dialogs.openAbout},

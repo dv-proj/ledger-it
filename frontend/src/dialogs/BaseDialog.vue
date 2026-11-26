@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, onMounted, ref, useId} from 'vue'
 import {getDialogBounds, saveDialogBounds} from '@/api/shell'
+import AppIcon from '@/components/AppIcon.vue'
 import {useI18n} from '@/i18n'
+import type {IconName} from '@/icons/registry'
 import {clampRect, type Edge, isValidRect, moveRect, type Rect, resizeRect, restoreRect, type Size} from './bounds'
 
 // resizable - заголовок перетаскивается, рамка тянется; boundsKey - запоминать и восстанавливать положение и размер между запусками.
 // altSubmitOnCtrlShiftEnter - Ctrl+Shift+Enter вызывает altSubmit.
 // submitOnCtrlEnter - Ctrl+Enter / Cmd+Enter из любого места диалога (в том числе из полей) вызывает submit; обычный Enter не затрагивается.
+// icon - декоративная иконка перед заголовком (та же, что у команды меню, открывшей окно).
 // initialFocus - CSS-селектор элемента внутри диалога, получающего фокус при открытии (по умолчанию - первый фокусируемый).
 // defaultWidth/defaultHeight - CSS-размер, пока диалог не перемещали и не растягивали (иначе размер по содержимому)
-const props = defineProps<{ title: string; resizable?: boolean; boundsKey?: string; defaultWidth?: string; defaultHeight?: string; initialFocus?: string; submitOnCtrlEnter?: boolean; altSubmitOnCtrlShiftEnter?: boolean }>()
+const props = defineProps<{ title: string; icon?: IconName; resizable?: boolean; boundsKey?: string; defaultWidth?: string; defaultHeight?: string; initialFocus?: string; submitOnCtrlEnter?: boolean; altSubmitOnCtrlShiftEnter?: boolean }>()
 const emit = defineEmits<{ close: []; submit: []; altSubmit: [] }>()
 
 const {t} = useI18n()
@@ -131,7 +134,7 @@ function onKeydown(e: KeyboardEvent) {
     <div ref="dialog" class="dialog" :class="{ explicit: rect }" :style="dialogStyle" role="dialog" aria-modal="true"
          :aria-labelledby="titleId" tabindex="-1">
       <header :id="titleId" class="dialog-title" :class="{ draggable: resizable }" @pointerdown="startDrag($event, null)">
-        <span class="dialog-title-text">{{ title }}</span>
+        <span class="dialog-title-main"><AppIcon v-if="icon" :name="icon"/><span class="dialog-title-text">{{ title }}</span></span>
         <!-- Только для мыши: с клавиатуры окно закрывается по Escape, поэтому кнопка вне порядка Tab -->
         <button type="button" class="dialog-x" tabindex="-1" :aria-label="t('dialog.close')" :title="t('dialog.close')"
                 @pointerdown.stop @click="emit('close')">×</button>
@@ -155,6 +158,7 @@ function onKeydown(e: KeyboardEvent) {
 .dialog { position: relative; box-sizing: border-box; min-width: 320px; max-width: 80vw; max-height: 90vh; display: flex; flex-direction: column; background: var(--menu-bg); border: 1px solid var(--border); box-shadow: 0 8px 24px var(--shadow); }
 .dialog.explicit { position: absolute; min-width: 0; max-width: none; max-height: none; }
 .dialog-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; font-weight: 600; background: var(--chrome-bg); border-bottom: 1px solid var(--border); }
+.dialog-title-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .dialog-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dialog-x { flex: none; width: 22px; height: 22px; padding: 0; line-height: 1; font-size: 18px; color: inherit; background: transparent; border: 0; border-radius: 3px; cursor: pointer; }
 .dialog-x:hover { background: var(--border); }

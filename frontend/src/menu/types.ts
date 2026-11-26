@@ -1,7 +1,11 @@
+import type {IconName} from '@/icons/registry'
+
 // Модель меню: дерево пунктов с уже готовыми подписями
 export interface MenuItem {
   id: string
   label: string
+  // иконка перед подписью (декоративная)
+  icon?: IconName
   enabled?: boolean
   // задан -> отмечаемый пункт (по умолчанию radio, см. kind)
   checked?: boolean

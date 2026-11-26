@@ -1,0 +1,26 @@
+import type {IconName} from './registry'
+
+// Единственный источник иконок окон: команда меню и открытое ею окно (вкладка, диалог справочника) берут иконку отсюда
+export const WINDOW_ICONS = {
+  // справочники (ключи - RefKind)
+  currencies: 'coins',
+  counterparties: 'users',
+  rates: 'trending',
+  items: 'package',
+  units: 'ruler',
+  locations: 'warehouse',
+  salaryAccounts: 'wallet',
+  // операции
+  batches: 'book',
+  exchanges: 'exchange',
+  invent: 'clipboard',
+  purch: 'cart',
+  sales: 'tag',
+  contracts: 'signature',
+  // отчеты
+  itemStocks: 'chart',
+  // вкладка плана счетов
+  accounts: 'tree',
+} as const satisfies Record<string, IconName>
+
+export type WindowKind = keyof typeof WINDOW_ICONS

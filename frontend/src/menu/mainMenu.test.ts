@@ -31,6 +31,19 @@ describe('useMainMenu', () => {
     ])
   })
 
+  it('references, operations and reports items carry the command icons, the file menu has none', () => {
+    const menu = useMainMenu().value as MenuItem[]
+    const cmd = useCommands()
+    const leaves = (id: string) => menu.find((n) => n.id === id)!.children!.filter((n): n is MenuItem => !isSeparator(n))
+    for (const id of ['references', 'operations', 'reports']) {
+      for (const item of leaves(id)) {
+        expect(item.icon, item.id).toBeTruthy()
+        expect(item.icon).toBe(cmd[item.id as keyof typeof cmd].icon)
+      }
+    }
+    expect(leaves('file').some((item) => item.icon)).toBe(false)
+  })
+
   it('отмечен только текущий язык', () => {
     const file = useMainMenu().value[0] as MenuItem
     const settings = file.children?.find((n) => n.id === 'settings') as MenuItem

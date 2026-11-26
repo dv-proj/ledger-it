@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import {onMounted, ref} from 'vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
+import {WINDOW_ICONS} from '@/icons/windows'
 import OpenAsTabToggle from './OpenAsTabToggle.vue'
 import type {RefKind} from './references'
 
 // Рамка окна списка справочника: диалог (BaseDialog) или тело вкладки (asTab) с теми же слотами - содержимое и кнопки.
 // reference - справочник для флажка «Открывать как вкладку»; в режиме выбора (pickMode) флажка нет: окно выбора всегда диалог.
+// Иконка заголовка диалога берется по reference (во вкладке ее показывает заголовок вкладки).
 // boundsKey, defaultWidth и defaultHeight относятся только к диалогу
 const props = defineProps<{
   title: string
@@ -27,7 +29,7 @@ onMounted(() => tabEl.value?.querySelector<HTMLElement>(props.initialFocus)?.foc
 </script>
 
 <template>
-  <BaseDialog v-if="!asTab" :title="title" resizable :bounds-key="boundsKey" :initial-focus="initialFocus" :default-width="defaultWidth" :default-height="defaultHeight" @close="emit('close')">
+  <BaseDialog v-if="!asTab" :title="title" :icon="reference && WINDOW_ICONS[reference]" resizable :bounds-key="boundsKey" :initial-focus="initialFocus" :default-width="defaultWidth" :default-height="defaultHeight" @close="emit('close')">
     <slot/>
     <template #footer>
       <OpenAsTabToggle v-if="showToggle()" :reference="reference!"/>

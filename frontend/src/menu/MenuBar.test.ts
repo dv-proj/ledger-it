@@ -25,7 +25,7 @@ const items: MenuNode[] = [
 ]
 
 let wrapper: VueWrapper
-const mountBar = () => (wrapper = mount(MenuBar, {props: {items}, attachTo: document.body}))
+const mountBar = (nodes: MenuNode[] = items) => (wrapper = mount(MenuBar, {props: {items: nodes}, attachTo: document.body}))
 const byText = (text: string) => wrapper.findAll('[role^="menuitem"]').find((w) => w.text().includes(text))!
 
 afterEach(() => {
@@ -129,5 +129,19 @@ describe('MenuBar', () => {
     await nextTick()
     expect(wrapper.findAll('[role="menu"]')).toHaveLength(1)
     expect(document.activeElement).toBe(byText('Settings').element)
+  })
+
+  it('menu items show their icon; items without one keep an empty slot, menus without icons have no slot', async () => {
+    mountBar([...items, {id: 'refs', label: 'Refs', children: [
+      {id: 'cur', label: 'Currencies', icon: 'coins', run: action},
+      {id: 'plain', label: 'Plain', run: action},
+    ]}])
+    await byText('Refs').trigger('click')
+    expect(byText('Currencies').find('.icon-slot svg[aria-hidden="true"]').exists()).toBe(true)
+    expect(byText('Currencies').text()).toBe('Currencies')
+    expect(byText('Plain').find('.icon-slot').exists()).toBe(true)
+    expect(byText('Plain').find('svg').exists()).toBe(false)
+    await byText('File').trigger('click')
+    expect(byText('Open').find('.icon-slot').exists()).toBe(false)
   })
 })

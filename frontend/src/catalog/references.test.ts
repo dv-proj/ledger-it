@@ -2,6 +2,7 @@ import {flushPromises, mount} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {getOpenAsTab, setOpenAsTab} from '@/api/shell'
 import {contractSalaryAccountService, currencyService, unitService} from '@/api/rpc'
+import {ICONS} from '@/icons/registry'
 import DialogHost from '@/dialogs/DialogHost.vue'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
@@ -70,6 +71,23 @@ describe('reference windows: dialog or tab', () => {
     for (const kind of refKinds) expect(isRestorable(`ref.${kind}`)).toBe(true)
     expect(restoreTabs({db_path: '/d', ids: ['ref.currencies', 'ref.units'], active: 'ref.units'} as never, '/d')).toBe(2)
     expect(snapshotTabs('/d')).toEqual({db_path: '/d', ids: ['ref.currencies', 'ref.units'], active: 'ref.units'})
+  })
+
+  it('the dialog title and the tab title show the icon of the reference command', async () => {
+    const host = mount(DialogHost, {attachTo: document.body})
+    const panel = mount(TabPanel, {attachTo: document.body})
+    await openReference('units')
+    await flushPromises()
+    const ruler = (w: ReturnType<typeof mount>, sel: string) => w.findAll(`${sel} svg path`).map((p) => p.attributes('d'))
+    expect(ruler(host, '.dialog-title')).toEqual(ICONS.ruler)
+    expect(host.find('.dialog-title').text()).toContain('Units')
+
+    await setOpenAsTabMode('units', true)
+    await flushPromises()
+    expect(ruler(panel, '[role=tab]')).toEqual(ICONS.ruler)
+    expect(panel.find('[role=tab]').text()).toBe('Units')
+    host.unmount()
+    panel.unmount()
   })
 
   it('units: the checkbox switches a dialog into a tab and back, closing the tab closes only that tab', async () => {

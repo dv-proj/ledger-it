@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {nextTick} from 'vue'
+import {computed, nextTick} from 'vue'
+import AppIcon from '@/components/AppIcon.vue'
 import {useMenuController} from './controller'
 import {isSeparator, type MenuItem, type MenuNode} from './types'
 
@@ -8,6 +9,8 @@ const props = defineProps<{ items: MenuNode[]; level: number }>()
 
 const ctl = useMenuController()
 const isBar = props.level === 0
+// Если в выпадающем меню есть пункт с иконкой, у всех пунктов есть колонка иконок - подписи выровнены
+const hasIcons = computed(() => !isBar && props.items.some((node) => !isSeparator(node) && !!node.icon))
 
 const isOpen = (item: MenuItem) => ctl.openPath.value[props.level] === item.id
 const disabled = (item: MenuItem) => item.enabled === false
@@ -120,6 +123,7 @@ function onKeydown(e: KeyboardEvent, item: MenuItem) {
           @keydown="onKeydown($event, node)"
         >
           <span class="check" aria-hidden="true">{{ mark(node) }}</span>
+          <span v-if="hasIcons" class="icon-slot"><AppIcon v-if="node.icon" :name="node.icon"/></span>
           <span class="label">{{ node.label }}</span>
           <span v-if="node.children && !isBar" class="arrow" aria-hidden="true">▸</span>
         </button>
@@ -149,6 +153,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .item.disabled { color: var(--text-disabled); }
 .check { width: 10px; font-size: 8px; }
 .menubar > .entry > .item > .check { display: none; }
+.icon-slot { display: flex; width: 16px; height: 16px; flex: none; }
 .label { flex: 1; }
 .arrow { font-size: 10px; margin-left: 12px; }
 .separator { height: 1px; margin: 3px 0; background: var(--border); }

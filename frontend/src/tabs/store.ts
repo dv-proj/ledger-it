@@ -1,11 +1,14 @@
 import {type Component, computed, markRaw, shallowRef} from 'vue'
 import type {MessageKey} from '@/i18n'
+import type {IconName} from '@/icons/registry'
 
 export interface Tab {
   id: string
   // заголовок: ключ i18n (приоритет) или обычный текст
   titleKey?: MessageKey
   title?: string
+  // иконка перед заголовком (та же, что у команды, открывшей вкладку)
+  icon?: IconName
   component: Component
   props?: Record<string, unknown>
   closable?: boolean
