@@ -110,9 +110,14 @@ func buildChart(withChildren bool, foreign [2]CurrencyID) []ChartAccount {
 				sub("foreign", "bank_foreign", subIn("foreign_first", "bank_foreign_account", foreign[0]),
 					subIn("foreign_second", "bank_foreign_account", foreign[1])),
 			},
-			KindLiabilities: {sub("credit_card", "credit_card"), requiring(sub("loans", "loans"), RequirementYes)},
-			KindEquity:      {sub("opening", "opening_balances")},
-			KindIncome:      {sub("salary", "salary"), sub("interest", "interest"), subIn("freelance", "freelance", foreign[1])},
+			// Кредит банка - счет договора вида «Банковский кредит».
+			KindLiabilities: {sub("credit_card", "credit_card"), requiring(sub("loans", "loans"), RequirementYes),
+				sub("bank_loan", "bank_loan")},
+			KindEquity: {sub("opening", "opening_balances")},
+			// Зарплата и проценты по вкладам ведутся по контрагентам: начисления по договорам идут с работодателем,
+			// проценты по вкладам - с банком.
+			KindIncome: {requiring(sub("salary", "salary"), RequirementYes), sub("interest", "interest"),
+				requiring(sub("deposit_interest", "deposit_interest"), RequirementYes), subIn("freelance", "freelance", foreign[1])},
 			KindExpenses: {
 				sub("food", "food"),
 				// Признак задан на группе "да"; у субсчета utilities он переопределен на "нет", у rent наследуется.
@@ -120,7 +125,11 @@ func buildChart(withChildren bool, foreign [2]CurrencyID) []ChartAccount {
 					requiring(sub("utilities", "utilities"), RequirementNo)), RequirementYes),
 					CounterpartyFullCode(TestCounterpartyPartners, TestCounterpartyLandlord)),
 				sub("transport", "transport"),
+				// Налоги и взносы с зарплаты (удержания по договорам вида «Работа»): ведутся по контрагентам.
+				requiring(sub("taxes", "taxes"), RequirementYes),
 				sub("travel", "travel", subIn("abroad", "travel_abroad", foreign[0])),
+				// Проценты и пени по кредитам банка: ведутся по контрагентам (в проводку попадает банк).
+				requiring(sub("loan_interest", "loan_interest"), RequirementYes),
 			},
 		}
 	}
@@ -178,6 +187,9 @@ const (
 	TestCounterpartyLandlord   CounterpartyCode = "LANDLORD"
 	TestCounterpartyFriend     CounterpartyCode = "FRIEND"
 	TestCounterpartyEmployer   CounterpartyCode = "EMPLOYER"
+	TestCounterpartyTax        CounterpartyCode = "TAX"
+	TestCounterpartyUnion      CounterpartyCode = "UNION"
+	TestCounterpartyBank       CounterpartyCode = "BANK"
 	testCounterpartyNamePrefix                  = "counterparty."
 )
 
@@ -190,10 +202,13 @@ func cp(code CounterpartyCode, children ...ChartCounterparty) ChartCounterparty 
 func DefaultCounterparties() []ChartCounterparty { return nil }
 
 // TestCounterparties возвращает небольшое дерево контрагентов тестовых данных: группа "Партнеры" (арендодатель,
-// друг) и работодатель верхнего уровня.
+// друг), работодатель, налоговая служба, профсоюз и банк (контрагент договоров вклада) верхнего уровня.
 func TestCounterparties() []ChartCounterparty {
 	return []ChartCounterparty{
 		cp(TestCounterpartyPartners, cp(TestCounterpartyLandlord), cp(TestCounterpartyFriend)),
 		cp(TestCounterpartyEmployer),
+		cp(TestCounterpartyTax),
+		cp(TestCounterpartyUnion),
+		cp(TestCounterpartyBank),
 	}
 }

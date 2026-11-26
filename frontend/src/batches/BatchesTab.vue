@@ -2,7 +2,6 @@
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import type {Batch} from '@/api/gen/batch'
 import {useBrowse} from '@/catalog/browse'
-import ComboBox from '@/components/ComboBox.vue'
 import NumberFilter from '@/components/NumberFilter.vue'
 import OperationFilter from '@/components/OperationFilter.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
@@ -14,7 +13,6 @@ import {NUMBER_COLUMN} from '@/table/docColumns'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {PostedFilter} from '@/api/gen/batch'
 import {counterpartyChoices} from '@/counterparties/options'
-import {suggestions} from './accounts'
 import BatchEditDialog from './BatchEditDialog.vue'
 import BatchViolationsDialog from './BatchViolationsDialog.vue'
 import {takeBatchFocusRequest, batchFocusRequest} from './focusRequest'
@@ -29,12 +27,15 @@ const {filter, rows, selectedKey, selected, violationsView, dateFromInvalid, dat
 // Редактор открыт: null - закрыт, {batch: undefined} - новая операция; savedId - операция, сохраненная в редакторе
 const editor = ref<{ batch?: Batch; savedId?: string } | null>(null)
 const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
-const accountOptions = computed(() => suggestions(list.options.value, filter.account))
+// Счета фильтра: значение - полный код счета (как в фильтре списка); виртуальные тоже - по ним есть проводки
+const accountFilterOptions = computed(() => list.options.value.map((o) => ({value: o.code, label: o.code, detail: o.name})))
 const counterpartyFilterOptions = computed(() => counterpartyChoices(list.counterpartyOpts.value))
 // Кнопка "..." фильтра: окно справочника контрагентов в режиме выбора
 const browse = useBrowse()
 const browseCounterparty = (): Promise<void> =>
   browse('counterparties', list.loadCounterparties, (id) => (filter.counterparty = list.counterpartyOpts.value.find((o) => o.id === id)?.code ?? ''))
+const browseAccount = (): Promise<void> =>
+  browse('accounts', list.loadAccounts, (id) => (filter.account = list.options.value.find((o) => o.id === id)?.code ?? ''))
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
@@ -68,9 +69,6 @@ const openEdit = (): void => {
   if (selected.value) editor.value = {batch: selected.value}
 }
 
-// Ввод текста: клавиша Delete там стирает символы, а не удаляет операцию
-const isTextField = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
-
 // Горячие клавиши работают, пока вкладка показана и поверх нет диалогов
 const dialogOpen = (): boolean =>
   !!editor.value || !!violationsView.value || dialogs.anyOpen()
@@ -87,14 +85,17 @@ async function duplicateSelected(): Promise<void> {
 
 function onWindowKeydown(e: KeyboardEvent): void {
   if (dialogOpen() || e.altKey || e.ctrlKey || e.metaKey) return
-  if (e.key === 'Delete') {
-    if (isTextField(e.target)) return
+  if (e.key === 'F8') {
     e.preventDefault()
     void removeSelected()
-  } else if (e.key === 'Insert') {
+  } else if (e.key === 'F6') {
+    e.preventDefault()
+    if (!canOpen.value) return
+    void duplicateSelected()
+  } else if (e.key === 'F2') {
     e.preventDefault()
     openNew()
-  } else if (e.key === 'F2') {
+  } else if (e.key === 'F7') {
     e.preventDefault()
     openEdit()
   } else if (e.key === 'F9') {
@@ -182,7 +183,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       </label>
       <label class="account">
         <span>{{ t('batches.filter.account') }}</span>
-        <ComboBox v-model="filter.account" :options="accountOptions" :invalid="accountInvalid"/>
+        <PickerSelect v-model="filter.account" state-key="account" :options="accountFilterOptions" :empty-label="t('batches.filter.account_any')" browsable :invalid="accountInvalid"
+                      data-test="account-filter" @browse="browseAccount"/>
       </label>
       <label class="counterparty">
         <span>{{ t('batches.filter.counterparty') }}</span>
@@ -205,10 +207,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     <p v-if="counterpartyInvalid" class="filter-error" role="alert">{{ t('batches.filter.counterparty_invalid') }}</p>
 
     <div class="bar">
-      <button type="button" class="btn" :title="`${t('batches.button.new')} (Insert)`" @click="openNew">{{ t('batches.button.new') }} (Insert)</button>
-      <button type="button" class="btn" :title="`${t('batches.button.open')} (F2)`" :disabled="!canOpen" @click="openEdit">{{ t('batches.button.open') }} (F2)</button>
-      <button type="button" class="btn" :title="`${t('batches.button.delete')} (Del)`" :disabled="!canDelete" @click="removeSelected">{{ t('batches.button.delete') }} (Del)</button>
-      <button type="button" class="btn" data-test="duplicate" :title="t('doc.duplicate_hint')" :disabled="!canOpen" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
+      <button type="button" class="btn" :title="`${t('batches.button.new')} (F2)`" @click="openNew">{{ t('batches.button.new') }} (F2)</button>
+      <button type="button" class="btn" :title="`${t('batches.button.open')} (F7)`" :disabled="!canOpen" @click="openEdit">{{ t('batches.button.open') }} (F7)</button>
+      <button type="button" class="btn" :title="`${t('batches.button.delete')} (F8)`" :disabled="!canDelete" @click="removeSelected">{{ t('batches.button.delete') }} (F8)</button>
+      <button type="button" class="btn" data-test="duplicate" :title="`${t('doc.duplicate_hint')} (F6)`" :disabled="!canOpen" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
       <button type="button" class="btn" :title="`${t('batches.button.post')} (F9)`" :disabled="!canPost" @click="list.post()">{{ t('batches.button.post') }} (F9)</button>
       <button type="button" class="btn" :title="`${t('batches.button.unpost')} (Shift+F9)`" :disabled="!canUnpost" @click="list.unpost()">{{ t('batches.button.unpost') }} (Shift+F9)</button>
       <button type="button" class="btn" :disabled="list.loading.value" :title="`${t('batches.button.refresh')} (F5)`" @click="list.refresh()">{{ t('batches.button.refresh') }} (F5)</button>

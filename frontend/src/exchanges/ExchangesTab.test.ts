@@ -57,6 +57,18 @@ describe('ExchangesTab', () => {
     await useShell().refreshSettings()
   })
 
+  it('F6 duplicates the selected document and does nothing without a selection', async () => {
+    vi.mocked(exchangeService.createExchange).mockResolvedValue({exchange: exchange('3'), violations: []})
+    const w = await mountTab()
+    await press('F6')
+    await flushPromises()
+    expect(exchangeService.createExchange).not.toHaveBeenCalled()
+    await rowsOf(w)[1]!.trigger('click')
+    await press('F6')
+    await flushPromises()
+    expect(exchangeService.createExchange).toHaveBeenCalledTimes(1)
+  })
+
   it('renders the table with the required columns in server order and requests the default year range', async () => {
     const w = await mountTab()
     expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Counterparty', 'From account', 'Given', 'To account', 'Received', 'Note', 'GL entry'])
@@ -133,15 +145,15 @@ describe('ExchangesTab', () => {
     expect(disabled(w)).toEqual([false, true, true, true, false])
   })
 
-  it('opens the editor with Insert, F2 and Enter; a posted exchange is not edited', async () => {
+  it('opens the editor with F2, F7 and Enter; a posted exchange is not edited', async () => {
     const w = await mountTab()
-    await press('Insert')
+    await press('F2')
     expect(w.find('.dialog-title-text').text()).toBe('New currency exchange')
     await w.find('footer .btn:last-child').trigger('click')
     await flushPromises()
     expect(w.find('.dialog-title-text').exists()).toBe(false)
     await rowsOf(w)[0]!.trigger('click')
-    await press('F2')
+    await press('F7')
     expect(w.find('.dialog-title-text').text()).toBe('Currency exchange')
     await w.find('footer .btn:last-child').trigger('click')
     await flushPromises()
@@ -151,7 +163,7 @@ describe('ExchangesTab', () => {
     await w.find('footer .btn:last-child').trigger('click')
     await flushPromises()
     await rowsOf(w)[1]!.trigger('click')
-    await press('F2')
+    await press('F7')
     expect(w.find('.dialog-title-text').exists()).toBe(false)
   })
 
@@ -210,11 +222,11 @@ describe('ExchangesTab', () => {
     vi.mocked(exchangeService.deleteExchange).mockResolvedValue({violations: []})
     const w = await mountTab()
     await rowsOf(w)[1]!.trigger('click')
-    await press('Delete')
+    await press('F8')
     expect(useDialogs().confirm.value).toBeNull()
     await rowsOf(w)[0]!.trigger('click')
     vi.mocked(exchangeService.listExchanges).mockResolvedValue({exchanges: [posted]})
-    const done = press('Delete')
+    const done = press('F8')
     await flushPromises()
     expect(useDialogs().confirm.value?.title).toBe('Delete exchange')
     expect(exchangeService.deleteExchange).not.toHaveBeenCalled()
@@ -229,7 +241,7 @@ describe('ExchangesTab', () => {
   it('does not delete when the confirmation is declined', async () => {
     const w = await mountTab()
     await rowsOf(w)[0]!.trigger('click')
-    const done = press('Delete')
+    const done = press('F8')
     await flushPromises()
     useDialogs().answerConfirm(false)
     await done

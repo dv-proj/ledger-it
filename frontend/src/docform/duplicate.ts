@@ -1,5 +1,6 @@
 import type {Batch, BatchInput} from '@/api/gen/batch'
 import type {Violation} from '@/api/gen/common'
+import type {ContractBatch, ContractPayoutInput} from '@/api/gen/contract'
 import type {Exchange, ExchangeInput} from '@/api/gen/exchange'
 import type {InventJournal, InventJournalInput} from '@/api/gen/invent'
 import type {PurchTable, PurchTableInput} from '@/api/gen/purch'
@@ -59,6 +60,14 @@ export function salesDuplicateInput(s: SalesTable, note: string): SalesTableInpu
     lines: s.lines.map((l) => ({
       item_id: l.item?.id ?? '0', qty: l.qty, amount: l.amount, cost: l.cost, account_id: l.account?.id ?? '0', stock_account_id: l.stock_account?.id ?? '0',
     })),
+  }
+}
+
+// Копия выплаты: суммы строк знаковые (начисление отрицательно), на вход идут положительные; счет и контрагент строки сохраняются
+export function payoutDuplicateInput(b: ContractBatch, note: string): ContractPayoutInput {
+  return {
+    date_time: NOW, note, account_id: b.account?.id ?? '0',
+    lines: b.lines.map((l) => ({salary_account_id: l.salary_account?.id ?? '0', account_id: l.account?.id ?? '0', counterparty_id: l.counterparty?.id ?? '0', amount: l.amount.replace(/^-/, '')})),
   }
 }
 

@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import {computed, nextTick, ref, useId} from 'vue'
+import {computed, useId} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {Counterparty} from '@/api/gen/counterparty'
 import type {Exchange} from '@/api/gen/exchange'
-import AccountEditDialog from '@/accounts/AccountEditDialog.vue'
 import {useBrowse} from '@/catalog/browse'
 import AmountInput from '@/components/AmountInput.vue'
-import DateTimeInput from '@/components/DateTimeInput.vue'
+import DateTimeField from '@/components/DateTimeField.vue'
 import FormField from '@/components/FormField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
@@ -23,7 +22,7 @@ const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const shell = useShell()
 const form = useExchangeForm(props.exchange, () => props.accounts, () => props.counterparties)
-const {date, time, counterparty, note, fromAccount, toAccount, fromAmount, toAmount, fromDigits, toDigits, fromMark, toMark, fromCurrency, toCurrency, busy, errors, generalErrors, tr} = form
+const {dateTime, counterparty, note, fromAccount, toAccount, fromAmount, toAmount, fromDigits, toDigits, fromMark, toMark, fromCurrency, toCurrency, busy, errors, generalErrors, tr} = form
 const formId = useId()
 const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
 const postLabel = computed(() => `${tr('dialog.exchange_edit.save_and_post')} (Ctrl+Shift+Enter)`)
@@ -33,17 +32,13 @@ const browse = useBrowse()
 const browseCounterparty = (): Promise<void> =>
   browse('counterparties', async () => void (await props.reloadCounterparties?.()), (id) => (counterparty.value = form.counterpartyCodeOf(id)))
 
-// Кнопка "+" у поля счета: редактор счета поверх обмена; после создания список счетов перечитывается и новый счет подставляется в поле
-const accountEditor = ref<'from' | 'to' | null>(null)
-async function onAccountCreated(id: string): Promise<void> {
-  const side = accountEditor.value
-  accountEditor.value = null
-  await props.reloadAccounts?.()
-  // перечитанные данные доходят до computed формы после перерисовки
-  await nextTick()
-  const code = form.accountCodeOf(id)
-  if (side && code !== '') (side === 'from' ? fromAccount : toAccount).value = code
-}
+// Кнопка "..." у поля счета: окно счетов в режиме выбора (там же можно создать или изменить счет); после него список счетов
+// перечитывается и выбранный счет подставляется в поле
+const browseAccount = (side: 'from' | 'to'): Promise<void> =>
+  browse('accounts', async () => void (await props.reloadAccounts?.()), (id) => {
+    const code = form.accountCodeOf(id)
+    if (code !== '') (side === 'from' ? fromAccount : toAccount).value = code
+  })
 
 async function onSubmit(): Promise<void> {
   if (busy.value) return
@@ -68,15 +63,16 @@ async function onSubmitAndPost(): Promise<void> {
               submit-on-ctrl-enter alt-submit-on-ctrl-shift-enter @close="emit('close')" @submit="onSubmit" @alt-submit="onSubmitAndPost">
     <form :id="formId" class="exchange-form" novalidate @submit.prevent="onSubmit">
       <FormField v-slot="f" :label="tr('exchanges.field.date_time')" :error="errors.dateTime">
-        <DateTimeInput v-model:date="date" v-model:time="time" :id="f.id" :invalid="f.invalid" :described-by="f.describedBy" :aria-label="tr('exchanges.field.date_time')"/>
+        <DateTimeField v-model="dateTime" :id="f.id" :invalid="f.invalid || !form.dateTimeValid.value" :described-by="f.describedBy"
+                       :title="form.dateTimeValid.value ? undefined : form.dateTimeHint.value" :aria-label="tr('exchanges.field.date_time')"/>
       </FormField>
       <FormField v-slot="f" :label="tr('exchanges.field.counterparty')" :error="errors.counterparty">
         <PickerSelect :id="f.id" v-model="counterparty" state-key="counterparty" :options="form.counterpartyChoices.value" :empty-label="tr('picker.not_set')" browsable
                       :invalid="f.invalid" :described-by="f.describedBy" data-test="counterparty" @browse="browseCounterparty"/>
       </FormField>
       <FormField v-slot="f" :label="tr('exchanges.field.from_account')" :error="errors.fromAccount">
-        <PickerSelect :id="f.id" v-model="fromAccount" state-key="account" :options="form.accountChoices.value" :empty-label="tr('picker.not_set')" addable
-                      :invalid="f.invalid" :described-by="f.describedBy" data-test="from-account" @add="accountEditor = 'from'"/>
+        <PickerSelect :id="f.id" v-model="fromAccount" state-key="account" :options="form.accountChoices.value" :empty-label="tr('picker.not_set')" browsable
+                      :invalid="f.invalid" :described-by="f.describedBy" data-test="from-account" @browse="browseAccount('from')"/>
       </FormField>
       <FormField v-slot="f" :label="tr('exchanges.field.from_amount')" :error="errors.fromAmount">
         <span class="amount-row">
@@ -86,8 +82,8 @@ async function onSubmitAndPost(): Promise<void> {
         </span>
       </FormField>
       <FormField v-slot="f" :label="tr('exchanges.field.to_account')" :error="errors.toAccount">
-        <PickerSelect :id="f.id" v-model="toAccount" state-key="account" :options="form.accountChoices.value" :empty-label="tr('picker.not_set')" addable
-                      :invalid="f.invalid" :described-by="f.describedBy" data-test="to-account" @add="accountEditor = 'to'"/>
+        <PickerSelect :id="f.id" v-model="toAccount" state-key="account" :options="form.accountChoices.value" :empty-label="tr('picker.not_set')" browsable
+                      :invalid="f.invalid" :described-by="f.describedBy" data-test="to-account" @browse="browseAccount('to')"/>
       </FormField>
       <FormField v-slot="f" :label="tr('exchanges.field.to_amount')" :error="errors.toAmount">
         <span class="amount-row">
@@ -109,7 +105,6 @@ async function onSubmitAndPost(): Promise<void> {
       <button type="button" class="btn" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
     </template>
   </BaseDialog>
-  <AccountEditDialog v-if="accountEditor" :accounts="accounts" @close="accountEditor = null" @saved="onAccountCreated"/>
 </template>
 
 <style scoped>

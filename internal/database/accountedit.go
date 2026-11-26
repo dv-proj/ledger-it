@@ -385,9 +385,12 @@ func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.
 	  OR EXISTS (SELECT 1 FROM purch_table WHERE account_id = ?)
 	  OR EXISTS (SELECT 1 FROM purch_line WHERE ledger_account_id = ?)
 	  OR EXISTS (SELECT 1 FROM sales_table WHERE account_id = ?)
-	  OR EXISTS (SELECT 1 FROM sales_line WHERE ledger_account_id = ? OR stock_account_id = ?)`,
+	  OR EXISTS (SELECT 1 FROM sales_line WHERE ledger_account_id = ? OR stock_account_id = ?)
+	  OR EXISTS (SELECT 1 FROM contract_batch WHERE account_id = ?)
+	  OR EXISTS (SELECT 1 FROM contract_trans WHERE account_id = ?)
+	  OR EXISTS (SELECT 1 FROM contract_salary_account WHERE account_id = ?)`,
 		int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID),
-		int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID))
+		int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID))
 	if err != nil {
 		return nil, err
 	}

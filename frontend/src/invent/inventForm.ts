@@ -10,8 +10,8 @@ import {accountOptions} from '@/batches/accounts'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {counterpartyCode, counterpartyOptions} from '@/counterparties/options'
 import {useDialogs} from '@/dialogs/store'
+import {useDateTimeText} from '@/docform/dateTimeText'
 import {minorText, refId} from '@/docform/fields'
-import {parseDateTime, parseStamp, toStamp} from '@/format/datetime'
 import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {type ItemInfo, itemChoices, itemInfoOf, itemInfoOfLine} from '@/items/itemOptions'
@@ -22,8 +22,6 @@ export const DEFAULT_OPERATION = 'income'
 export const WRITEOFF_OPERATION = 'writeoff'
 export const TRANSFER_OPERATION = 'transfer'
 export const CORRECTION_OPERATION = 'correction'
-// Дата, которую backend гарантированно отвергнет: нераспознанный ввод не должен превращаться в "сейчас"
-const INVALID_STAMP = '1'
 // Знаков дроби суммы, пока счет не выбран
 const DEFAULT_DIGITS = 2
 
@@ -109,8 +107,7 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
   const current = ref<InventJournal | undefined>(journal)
   const posted = ref(journal?.posted ?? false)
   const viewOnly = computed(() => posted.value)
-  const dateValue = ref('')
-  const timeValue = ref('')
+  const dateTime = useDateTimeText()
   const note = ref('')
   const operationId = ref(journal?.operation?.id || operation)
   const counterparty = ref('')
@@ -283,9 +280,7 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
 
   // Заполняет форму значениями журнала (или текущим моментом и одной пустой строкой для нового)
   function load(j: InventJournal | undefined): void {
-    const moment = parseStamp(j?.date_time ?? '') ?? new Date()
-    dateValue.value = shell.formatDate(moment)
-    timeValue.value = shell.formatTime(moment)
+    dateTime.set(j?.date_time)
     if (j) {
       current.value = j
       posted.value = j.posted
@@ -332,12 +327,8 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
 
   // --- правка полей ---
   const setNote = (v: string): void => void (note.value = v)
-  const setDate = (v: string): void => {
-    dateValue.value = v
-    clearHeader('date_time')
-  }
-  const setTime = (v: string): void => {
-    timeValue.value = v
+  const setDateTime = (value: string): void => {
+    dateTime.text.value = value
     clearHeader('date_time')
   }
   const setOperation = (v: string): void => {
@@ -423,7 +414,6 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
 
   // Отправляемые значения: количество - в минимальных единицах единицы номенклатуры, суммы - валюты своего счета (BigInt)
   function buildInput(): {input: InventJournalInput; keys: number[]} {
-    const moment = parseDateTime(dateValue.value, timeValue.value, shell.dateFormat.value, shell.timeFormat.value)
     const sent = lines.value.filter((l) => !isEmptyLine(l))
     // Место хранения и счета по операции; неиспользуемое место хранения - 0
     const out = isWriteoff(operationId.value)
@@ -433,7 +423,8 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
     return {
       keys: sent.map((l) => l.key),
       input: {
-        date_time: moment ? toStamp(moment) : INVALID_STAMP,
+        // нечитаемый текст до отправки не доходит: submit его блокирует
+        date_time: dateTime.stamp.value ?? '0',
         note: note.value,
         operation_id: operationId.value,
         counterparty_id: counterparty.value || '0',
@@ -454,7 +445,7 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
 
   // Сохраненный журнал или undefined (нарушения показаны у полей либо показана ошибка); при нарушениях диалог остается открытым
   async function submit(): Promise<InventJournal | undefined> {
-    if (busy.value || viewOnly.value) return undefined
+    if (busy.value || viewOnly.value || !dateTime.valid.value) return undefined
     busy.value = true
     try {
       const {input, keys} = buildInput()
@@ -521,11 +512,11 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
   }
 
   return {
-    current, posted, viewOnly, busy, tr, date: dateValue, time: timeValue, note, operationId, counterparty, location, toLocation, pairAccount, stockAccount, amountSumText, lines,
+    current, posted, viewOnly, busy, tr, dateTime: dateTime.text, dateTimeValid: dateTime.valid, dateTimeHint: dateTime.hint, note, operationId, counterparty, location, toLocation, pairAccount, stockAccount, amountSumText, lines,
     accountChoices, counterpartyChoices, locationChoices, itemChoiceList, operationChoices, operationText,
     accountText, counterpartyText, locationText, sameEndpoints, pairCurrencyMismatch, itemText, pairCurrency, pairDigits, pairMark: computed(() => currencyMark(pairCurrency.value)),
     lineCurrency, effectiveAccount, currencyMark, amountDigitsOf, qtyDigitsOf, unitCodeOf, sumEditable, computedSumText, linesSumMinor,
-    headerError, lineError, generalErrors, setNote, setDate, setTime, setOperation, setLocation, setToLocation, setPairAccount, setStockAccount, setAmountSum, setCounterparty,
+    headerError, lineError, generalErrors, setNote, setDateTime, setOperation, setLocation, setToLocation, setPairAccount, setStockAccount, setAmountSum, setCounterparty,
     setItem, setQty, setAmount, setAccount, addLine, removeLine, loadCounterparties, loadLocations, loadItems, loadAccounts,
     accounts, accountOpts, itemInfos, itemInfoById, seedAccount, separator, codeSeparator: (): string => shell.codeSeparator.value, nextKey,
     buildInput, submit, submitAndPost, post: () => setPosted(true), unpost: () => setPosted(false),

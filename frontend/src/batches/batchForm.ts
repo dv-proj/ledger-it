@@ -7,7 +7,7 @@ import type {Location} from '@/api/gen/location'
 import {batchService, itemService, locationService} from '@/api/rpc'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
-import {parseDateTime, parseStamp, toStamp} from '@/format/datetime'
+import {useDateTimeText} from '@/docform/dateTimeText'
 import {counterpartyChoices as toCounterpartyChoices, counterpartyCode, counterpartyOptions, findCounterparty} from '@/counterparties/options'
 import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
 import {itemChoices, itemInfoOf, itemInfoOfLine, type ItemInfo} from '@/items/itemOptions'
@@ -28,8 +28,6 @@ export const DEFAULT_OPERATION = 'general'
 const DEFAULT_DIGITS = 2
 // id контрагента, которого нет: нераспознанный ввод backend отвергнет нарушением, а не молча сбросит выбор
 const UNKNOWN_COUNTERPARTY_ID = '-1'
-// Дата, которую backend гарантированно отвергнет: нераспознанный ввод не должен превращаться в "сейчас"
-const INVALID_STAMP = '1'
 
 // Состояние и отправка редактора операции (создание, если batch не задан); без привязки к компоненту
 export function useBatchForm(batch: Batch | undefined, accounts: () => readonly Account[], counterparties: () => readonly Counterparty[] = () => []) {
@@ -53,8 +51,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
   // Автоматическая операция (is_auto): только просмотр, как у проведенной, но снять проведение нельзя
   const auto = batch?.is_auto ?? false
   const viewOnly = computed(() => posted.value || auto)
-  const dateValue = ref('')
-  const timeValue = ref('')
+  const dateTime = useDateTimeText()
   const operationId = ref(batch?.operation?.id ?? DEFAULT_OPERATION)
   const notes = ref(batch?.notes ?? '')
   const lines = ref<GridLine[]>([])
@@ -134,9 +131,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
   }
   // Заполняет форму значениями операции (или текущим моментом и пустой таблицей для новой)
   function load(b: Batch | undefined): void {
-    const moment = parseStamp(b?.date_time ?? '') ?? new Date()
-    dateValue.value = shell.formatDate(moment)
-    timeValue.value = shell.formatTime(moment)
+    dateTime.set(b?.date_time)
     if (b) {
       batchId.value = b.id
       posted.value = b.posted
@@ -285,7 +280,6 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     line.counterparty.trim() === '' ? '0' : (findCounterparty(counterpartyOpts.value, line.counterparty)?.id ?? UNKNOWN_COUNTERPARTY_ID)
 
   function buildInput() {
-    const moment = parseDateTime(dateValue.value, timeValue.value, shell.dateFormat.value, shell.timeFormat.value)
     const sent = sentLines(lines.value, (line) => ({
       accountId: accountOf(line)?.id ?? '0', digits: digitsOf(line), counterpartyId: counterpartyIdOf(line),
       locationId: line.location || '0', itemId: line.item || '0',
@@ -294,7 +288,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     }), separator())
     return {
       keys: sent.keys,
-      input: {id: batchId.value, date_time: moment ? toStamp(moment) : INVALID_STAMP, notes: notes.value, operation_id: operationId.value, lines: sent.inputs},
+      input: {id: batchId.value, date_time: dateTime.stamp.value ?? '0', notes: notes.value, operation_id: operationId.value, lines: sent.inputs},
     }
   }
 
@@ -307,6 +301,8 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
 
   // Сохранение без проверки полноты; при успехе id операции запоминается, повторное сохранение изменяет ту же операцию
   async function persist(): Promise<boolean> {
+    // нечитаемая дата не отправляется: поле помечено неверным
+    if (!dateTime.valid.value) return false
     const {input, keys} = buildInput()
     const res = await batchService.saveBatch(input)
     const ok = setViolations(res.violations, keys)
@@ -349,7 +345,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     })
 
   return {
-    batchId, posted, auto, viewOnly, date: dateValue, time: timeValue, notes, lines, busy, totals,
+    batchId, posted, auto, viewOnly, dateTime: dateTime.text, dateTimeValid: dateTime.valid, dateTimeHint: dateTime.hint, notes, lines, busy, totals,
     generalErrors, accountChoices, accountCodeOf, accountOf, digitsOf, rowError,
     setAccount, setCounterparty, counterpartyChoices, counterpartyCodeOf, counterpartyHint, setDebit, setCredit, removeLine, save, post, unpost,
     locationChoices, itemChoiceList, locationText, itemText, setLocation, setItem, setQty, qtyDigitsOf, unitCodeOf, loadLocations, loadItems,

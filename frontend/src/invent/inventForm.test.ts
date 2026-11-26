@@ -3,6 +3,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {accountService, counterpartyService, databaseService, inventService, itemService, locationService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
+import {toStamp} from '@/format/datetime'
 import {useShell} from '@/shell/store'
 import {mapInventViolations, useInventForm} from './inventForm'
 import {correctionJournal, counterparties, exchangeAccounts, itemList, journal, locationList, settings, transferJournal, usd, violation} from './testData'
@@ -393,5 +394,37 @@ describe('mapInventViolations', () => {
     expect(mapInventViolations([v], 'correction')[0]!.field).toBe('pair_account_id')
     const loc = violation('lines[0].qty', 'error.x', {invent_field: 'from_location_id'})
     expect(mapInventViolations([loc], 'correction')[0]!.field).toBe('location_id')
+  })
+
+  describe('date and time field', () => {
+    const sendWith = async (text: string) => {
+      const form = await make()
+      vi.mocked(inventService.createInventJournal).mockResolvedValue(ok())
+      form.setDateTime(text)
+      await form.submit()
+      return {form, input: vi.mocked(inventService.createInventJournal).mock.calls[0]?.[0]}
+    }
+
+    it('sends the typed date and time as a UTC stamp', async () => {
+      const {input} = await sendWith('25.11.2026 10:49')
+      expect(input?.date_time).toBe(toStamp(new Date(2026, 10, 25, 10, 49, 0)))
+    })
+
+    it('accepts digits-only input', async () => {
+      const {input} = await sendWith('251120261049')
+      expect(input?.date_time).toBe(toStamp(new Date(2026, 10, 25, 10, 49, 0)))
+    })
+
+    it('sends "0" (now) for an empty text', async () => {
+      const {input} = await sendWith('')
+      expect(input?.date_time).toBe('0')
+    })
+
+    it('does not send an unparsable text and reports the field invalid', async () => {
+      const {form, input} = await sendWith('nonsense')
+      expect(input).toBeUndefined()
+      expect(form.dateTimeValid.value).toBe(false)
+      expect(form.dateTimeHint.value).toContain('DD.MM.YYYY hh:mm')
+    })
   })
 })

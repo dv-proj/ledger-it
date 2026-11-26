@@ -55,9 +55,6 @@ const openEdit = (): void => {
   if (selected.value && !selected.value.posted) editor.value = {exchange: selected.value}
 }
 
-// Ввод текста: клавиша Delete там стирает символы, а не удаляет обмен
-const isTextField = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
-
 // Горячие клавиши работают, пока вкладка показана и поверх нет диалогов
 const dialogOpen = (): boolean => !!editor.value || !!violationsView.value || dialogs.anyOpen()
 
@@ -73,14 +70,17 @@ async function duplicateSelected(): Promise<void> {
 
 function onWindowKeydown(e: KeyboardEvent): void {
   if (dialogOpen() || e.altKey || e.ctrlKey || e.metaKey) return
-  if (e.key === 'Delete') {
-    if (isTextField(e.target)) return
+  if (e.key === 'F8') {
     e.preventDefault()
     void removeSelected()
-  } else if (e.key === 'Insert') {
+  } else if (e.key === 'F6') {
+    e.preventDefault()
+    if (!canDuplicate.value) return
+    void duplicateSelected()
+  } else if (e.key === 'F2') {
     e.preventDefault()
     openNew()
-  } else if (e.key === 'F2') {
+  } else if (e.key === 'F7') {
     e.preventDefault()
     openEdit()
   } else if (e.key === 'F9') {
@@ -155,10 +155,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>
 
     <div class="bar">
-      <button type="button" class="btn" data-test="new" :title="`${t('exchanges.button.new')} (Insert)`" @click="openNew">{{ t('exchanges.button.new') }} (Insert)</button>
-      <button type="button" class="btn" data-test="edit" :title="`${t('exchanges.button.edit')} (F2)`" :disabled="!canEdit" @click="openEdit">{{ t('exchanges.button.edit') }} (F2)</button>
-      <button type="button" class="btn" data-test="delete" :title="`${t('exchanges.button.delete')} (Del)`" :disabled="!canDelete" @click="removeSelected">{{ t('exchanges.button.delete') }} (Del)</button>
-      <button type="button" class="btn" data-test="duplicate" :title="t('doc.duplicate_hint')" :disabled="!canDuplicate" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
+      <button type="button" class="btn" data-test="new" :title="`${t('exchanges.button.new')} (F2)`" @click="openNew">{{ t('exchanges.button.new') }} (F2)</button>
+      <button type="button" class="btn" data-test="edit" :title="`${t('exchanges.button.edit')} (F7)`" :disabled="!canEdit" @click="openEdit">{{ t('exchanges.button.edit') }} (F7)</button>
+      <button type="button" class="btn" data-test="delete" :title="`${t('exchanges.button.delete')} (F8)`" :disabled="!canDelete" @click="removeSelected">{{ t('exchanges.button.delete') }} (F8)</button>
+      <button type="button" class="btn" data-test="duplicate" :title="`${t('doc.duplicate_hint')} (F6)`" :disabled="!canDuplicate" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
       <button type="button" class="btn" data-test="post" :title="`${t('exchanges.button.post')} (F9)`" :disabled="!canPost" @click="list.post()">{{ t('exchanges.button.post') }} (F9)</button>
       <button type="button" class="btn" data-test="unpost" :title="`${t('exchanges.button.unpost')} (Shift+F9)`" :disabled="!canUnpost" @click="list.unpost()">{{ t('exchanges.button.unpost') }} (Shift+F9)</button>
       <GlEntriesButton data-test="entries" :batch-id="selected?.ledger_batch_id ?? ''" :posted="canUnpost"/>

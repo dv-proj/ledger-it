@@ -3,6 +3,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {exchangeService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
+import {toStamp} from '@/format/datetime'
 import {useShell} from '@/shell/store'
 import {mapExchangeViolations, useExchangeForm} from './exchangeForm'
 import {counterparties, exchange, exchangeAccounts, settings, violation} from './testData'
@@ -114,5 +115,37 @@ describe('mapExchangeViolations', () => {
       violation('lines[1].amount', 'error.batch_x', {exchange_field: 'unknown'}),
     ])
     expect(mapped.map((v) => v.field)).toEqual(['from_account_id', 'counterparty_id', 'to_account_id', 'lines[1].amount'])
+  })
+
+  describe('date and time field', () => {
+    const sendWith = async (text: string) => {
+      const form = make()
+      vi.mocked(exchangeService.createExchange).mockResolvedValue({exchange: exchange('1'), violations: []})
+      form.dateTime.value = text
+      await form.submit()
+      return {form, input: vi.mocked(exchangeService.createExchange).mock.calls[0]?.[0]}
+    }
+
+    it('sends the typed date and time as a UTC stamp', async () => {
+      const {input} = await sendWith('25.11.2026 10:49')
+      expect(input?.date_time).toBe(toStamp(new Date(2026, 10, 25, 10, 49, 0)))
+    })
+
+    it('accepts digits-only input', async () => {
+      const {input} = await sendWith('251120261049')
+      expect(input?.date_time).toBe(toStamp(new Date(2026, 10, 25, 10, 49, 0)))
+    })
+
+    it('sends "0" (now) for an empty text', async () => {
+      const {input} = await sendWith('')
+      expect(input?.date_time).toBe('0')
+    })
+
+    it('does not send an unparsable text and reports the field invalid', async () => {
+      const {form, input} = await sendWith('nonsense')
+      expect(input).toBeUndefined()
+      expect(form.dateTimeValid.value).toBe(false)
+      expect(form.dateTimeHint.value).toContain('DD.MM.YYYY hh:mm')
+    })
   })
 })

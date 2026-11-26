@@ -65,22 +65,19 @@ function onKeydown(e: KeyboardEvent): void {
 
 // F5 обновляет данные, пока вкладка показана и поверх нет диалогов
 const dialogOpen = (): boolean => !!editor.value || dialogs.ratesOpen.value || dialogs.currenciesOpen.value || dialogs.counterpartiesOpen.value || dialogs.settingsOpen.value || dialogs.createDbOpen.value || dialogs.aboutOpen.value || !!dialogs.message.value || !!dialogs.confirm.value
-// Ввод текста: клавиша Delete там стирает символы, а не удаляет счет
-const isTextField = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
-
-// Горячие клавиши: Insert - новый счет (родитель по умолчанию - как у выбранного, меняется в диалоге), F2 - изменить, Delete - удалить
+// Горячие клавиши: F2 - новый счет (родитель по умолчанию - как у выбранного, меняется в диалоге), F7 - изменить, F8 - удалить
 function onWindowKeydown(e: KeyboardEvent): void {
   if (dialogOpen() || e.altKey || e.metaKey) return
   if (e.key === 'F5' && !e.ctrlKey) {
     e.preventDefault()
     void list.reload()
-  } else if (e.key === 'Insert') {
+  } else if (e.key === 'F2') {
     e.preventDefault()
     openNew()
-  } else if (e.key === 'F2' && !e.ctrlKey) {
+  } else if (e.key === 'F7' && !e.ctrlKey) {
     e.preventDefault()
     openEdit()
-  } else if (e.key === 'Delete' && !e.ctrlKey && !isTextField(e.target)) {
+  } else if (e.key === 'F8' && !e.ctrlKey) {
     e.preventDefault()
     void list.removeSelected()
   }
@@ -122,9 +119,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 <template>
   <div class="accounts">
     <div class="bar">
-      <button type="button" class="btn" :title="`${t('accounts.button.new')} (Insert)`" @click="openNew()">{{ t('accounts.button.new') }} (Insert)</button>
-      <button type="button" class="btn" :disabled="!list.selected.value" :title="`${t('accounts.button.edit')} (F2)`" @click="openEdit">{{ t('accounts.button.edit') }} (F2)</button>
-      <button type="button" class="btn" :disabled="!list.selected.value" :title="`${t('accounts.button.delete')} (Del)`" @click="list.removeSelected()">{{ t('accounts.button.delete') }} (Del)</button>
+      <button type="button" class="btn" :title="`${t('accounts.button.new')} (F2)`" @click="openNew()">{{ t('accounts.button.new') }} (F2)</button>
+      <button type="button" class="btn" :disabled="!list.selected.value" :title="`${t('accounts.button.edit')} (F7)`" @click="openEdit">{{ t('accounts.button.edit') }} (F7)</button>
+      <button type="button" class="btn" :disabled="!list.selected.value" :title="`${t('accounts.button.delete')} (F8)`" @click="list.removeSelected()">{{ t('accounts.button.delete') }} (F8)</button>
       <button type="button" class="btn" :disabled="list.loading.value" :title="`${t('accounts.refresh')} (F5)`" @click="list.reload()">{{ t('accounts.refresh') }} (F5)</button>
     </div>
     <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onKeydown">

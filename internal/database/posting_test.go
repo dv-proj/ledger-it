@@ -43,10 +43,15 @@ func (e *testEnv) inTx(fn func(tx *sql.Tx)) {
 	}
 }
 
-// line создает проводку по счету с полным кодом fullCode.
+// line создает проводку по счету с полным кодом fullCode. Счет зарплаты в тестовом плане ведется по контрагентам, поэтому
+// в его проводку ставится работодатель.
 func (e *testEnv) line(fullCode string, amount ledger.Amount) ledger.BatchLineInput {
 	e.t.Helper()
-	return ledger.BatchLineInput{AccountID: e.accountID(fullCode), Amount: amount}
+	l := ledger.BatchLineInput{AccountID: e.accountID(fullCode), Amount: amount}
+	if fullCode == cSalary {
+		l.CounterpartyID = e.counterpartyID(cpEmployer)
+	}
+	return l
 }
 
 // newBatch сохраняет непроведенную операцию на время postDT.

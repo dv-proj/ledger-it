@@ -18,6 +18,8 @@ export function useMainMenu() {
     enabled: c.enabled.value,
     run: c.run,
   })
+  // В меню справочников, операций и отчетов пункт показывает иконку команды (ту же, что в заголовке её окна)
+  const withIcon = (c: Command): MenuItem => ({...fromCommand(c), icon: c.icon})
 
   return computed<MenuNode[]>(() => [
     {
@@ -59,17 +61,19 @@ export function useMainMenu() {
       id: 'references',
       label: t('menu.references'),
       children: [
-        fromCommand(cmd['currencies.open']),
-        fromCommand(cmd['counterparties.open']),
-        fromCommand(cmd['rates.open']),
+        withIcon(cmd['currencies.open']),
+        withIcon(cmd['counterparties.open']),
+        withIcon(cmd['rates.open']),
         {id: 'sep.references', separator: true},
-        fromCommand(cmd['items.open']),
-        fromCommand(cmd['units.open']),
-        fromCommand(cmd['locations.open']),
+        withIcon(cmd['items.open']),
+        withIcon(cmd['units.open']),
+        withIcon(cmd['locations.open']),
+        {id: 'sep.references.salary', separator: true},
+        withIcon(cmd['salaryAccounts.open']),
       ],
     },
-    {id: 'operations', label: t('menu.operations'), children: [fromCommand(cmd['batches.open']), fromCommand(cmd['exchanges.open']), fromCommand(cmd['invent.open']), fromCommand(cmd['purch.open']), fromCommand(cmd['sales.open'])]},
-    {id: 'reports', label: t('menu.reports'), children: [fromCommand(cmd['itemStocks.open'])]},
+    {id: 'operations', label: t('menu.operations'), children: [withIcon(cmd['batches.open']), withIcon(cmd['exchanges.open']), withIcon(cmd['invent.open']), withIcon(cmd['purch.open']), withIcon(cmd['sales.open']), withIcon(cmd['contracts.open'])]},
+    {id: 'reports', label: t('menu.reports'), children: [withIcon(cmd['itemStocks.open'])]},
     fromCommand(cmd['app.about']),
   ])
 }

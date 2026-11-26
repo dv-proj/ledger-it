@@ -41,7 +41,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <!-- Клавиши диалога не доходят до вкладки под ним (F2, Delete и т. п.) -->
+  <!-- Клавиши диалога не доходят до вкладки под ним (F7, F8 и т. п.) -->
   <BaseDialog :title="t('batches.view.title', {id: batchId})" resizable default-width="min(1000px, 90vw)" default-height="min(480px, 80vh)" @close="emit('close')" @keydown.stop>
     <p v-if="loaded && !batch" class="notice" data-test="not-found">{{ t('batches.view.not_found') }}</p>
     <div v-else-if="batch" class="view">

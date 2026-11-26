@@ -150,12 +150,12 @@ func TestMigration18OnExistingDatabase(t *testing.T) {
 	// Существующая операция "general" остается обычной, новый тип добавлен как автоматический, на языке БД.
 	if got := env.queryStr(`SELECT group_concat(id || '=' || label || '=' || is_auto || '=' || sort_order, ';')
 	  FROM (SELECT * FROM ledger_operation ORDER BY sort_order)`); got !=
-		"general=Общая=0=100;currency_exchange=Обмен валюты=1=200;invent_income=Поступление товаров=1=300;invent_transfer=Перемещение товаров=1=400;invent_correction=Корректировка остатков товаров=1=500;invent_writeoff=Списание товаров=1=600;purch=Закупка=1=700;sales=Продажа=1=800" {
+		"general=Общая=0=100;currency_exchange=Обмен валюты=1=200;invent_income=Поступление товаров=1=300;invent_transfer=Перемещение товаров=1=400;invent_correction=Корректировка остатков товаров=1=500;invent_writeoff=Списание товаров=1=600;purch=Закупка=1=700;sales=Продажа=1=800;contract_work_payout=Выплата по трудовому договору=1=900;contract_deposit_topup=Пополнение вклада=1=1000;contract_deposit_withdraw=Снятие с вклада=1=1100;contract_deposit_interest=Начисление процентов по вкладу=1=1200;contract_other_payment=Прочий платеж по договору=1=1300;contract_loan_drawdown=Получение кредита=1=1400;contract_loan_payment=Платеж по кредиту=1=1500" {
 		t.Errorf("operations = %q", got)
 	}
 	ops, err := env.svc.ListOperations(env.ctx)
-	if err != nil || len(ops) != 8 || ops[0].IsAuto || !ops[1].IsAuto || !ops[2].IsAuto || !ops[3].IsAuto || !ops[4].IsAuto || !ops[5].IsAuto ||
-		!ops[6].IsAuto || !ops[7].IsAuto {
+	if err != nil || len(ops) != 15 || ops[0].IsAuto || !ops[1].IsAuto || !ops[2].IsAuto || !ops[3].IsAuto || !ops[4].IsAuto || !ops[5].IsAuto ||
+		!ops[6].IsAuto || !ops[7].IsAuto || !ops[8].IsAuto {
 		t.Errorf("operations = %+v, err = %v", ops, err)
 	}
 	// Старые данные не затронуты.
@@ -172,7 +172,7 @@ func TestMigration18OnExistingDatabase(t *testing.T) {
 	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	if env.queryInt(`SELECT count(*) FROM ledger_operation`) != 8 || env.queryInt(`SELECT is_auto FROM ledger_operation WHERE id = 'general'`) != 0 {
+	if env.queryInt(`SELECT count(*) FROM ledger_operation`) != 15 || env.queryInt(`SELECT is_auto FROM ledger_operation WHERE id = 'general'`) != 0 {
 		t.Error("operations changed on reopen")
 	}
 }
@@ -191,7 +191,7 @@ func TestOpenSetsIsAutoOfExistingOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := env.queryStr(`SELECT group_concat(id || '=' || is_auto) FROM (SELECT * FROM ledger_operation ORDER BY sort_order)`); got !=
-		"general=0,currency_exchange=1,invent_income=1,invent_transfer=1,invent_correction=1,invent_writeoff=1,purch=1,sales=1" {
+		"general=0,currency_exchange=1,invent_income=1,invent_transfer=1,invent_correction=1,invent_writeoff=1,purch=1,sales=1,contract_work_payout=1,contract_deposit_topup=1,contract_deposit_withdraw=1,contract_deposit_interest=1,contract_other_payment=1,contract_loan_drawdown=1,contract_loan_payment=1" {
 		t.Errorf("is_auto = %q", got)
 	}
 }
@@ -382,7 +382,7 @@ func TestExchangeSaveViolations(t *testing.T) {
 			[][2]string{{"from_amount", "error.exchange_amount_invalid"}, {"to_amount", "error.exchange_amount_invalid"}}},
 		{"unknown counterparty", mod(func(in *ledger.ExchangeInput) { in.CounterpartyID = 777 }),
 			[][2]string{{"counterparty_id", "error.exchange_counterparty_unknown"}}},
-		{"all at once", ledger.ExchangeInput{DateTime: 1, FromAccountID: chk, ToAccountID: chk, CounterpartyID: 5},
+		{"all at once", ledger.ExchangeInput{DateTime: 1, FromAccountID: chk, ToAccountID: chk, CounterpartyID: 777},
 			[][2]string{{"date_time", "error.exchange_date_invalid"}, {"to_account_id", "error.exchange_accounts_same"},
 				{"from_amount", "error.exchange_amount_invalid"}, {"to_amount", "error.exchange_amount_invalid"},
 				{"counterparty_id", "error.exchange_counterparty_unknown"}}},
@@ -1033,7 +1033,14 @@ func TestListOperationsIsAuto(t *testing.T) {
 		{ID: ledger.InventCorrection, Label: "Inventory correction", IsAuto: true},
 		{ID: ledger.InventWriteoff, Label: "Inventory writeoff", IsAuto: true},
 		{ID: ledger.Purch, Label: "Purchase", IsAuto: true},
-		{ID: ledger.Sales, Label: "Sale", IsAuto: true}}
+		{ID: ledger.Sales, Label: "Sale", IsAuto: true},
+		{ID: ledger.ContractWorkPayout, Label: "Employment contract payout", IsAuto: true},
+		{ID: ledger.ContractDepositTopup, Label: "Deposit top-up", IsAuto: true},
+		{ID: ledger.ContractDepositWithdraw, Label: "Deposit withdrawal", IsAuto: true},
+		{ID: ledger.ContractDepositInterest, Label: "Deposit interest accrual", IsAuto: true},
+		{ID: ledger.ContractOtherPayment, Label: "Other contract payment", IsAuto: true},
+		{ID: ledger.ContractLoanDrawdown, Label: "Loan drawdown", IsAuto: true},
+		{ID: ledger.ContractLoanPayment, Label: "Loan payment", IsAuto: true}}
 	if !reflect.DeepEqual(ops, want) {
 		t.Errorf("operations = %+v, want %+v", ops, want)
 	}

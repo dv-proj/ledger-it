@@ -20,14 +20,22 @@ type postingHandler interface {
 
 // postingHandlers - обработчики проведения по типам операций; тип без обработчика провести нельзя.
 var postingHandlers = map[ledger.OperationID]postingHandler{
-	ledger.General:          balanceHandler{},
-	ledger.CurrencyExchange: balanceHandler{},
-	ledger.InventIncome:     balanceHandler{},
-	ledger.InventWriteoff:   balanceHandler{},
-	ledger.InventTransfer:   balanceHandler{},
-	ledger.InventCorrection: balanceHandler{},
-	ledger.Purch:            balanceHandler{},
-	ledger.Sales:            balanceHandler{},
+	ledger.General:            balanceHandler{},
+	ledger.CurrencyExchange:   balanceHandler{},
+	ledger.InventIncome:       balanceHandler{},
+	ledger.InventWriteoff:     balanceHandler{},
+	ledger.InventTransfer:     balanceHandler{},
+	ledger.InventCorrection:   balanceHandler{},
+	ledger.Purch:              balanceHandler{},
+	ledger.Sales:              balanceHandler{},
+	ledger.ContractWorkPayout: balanceHandler{},
+
+	ledger.ContractDepositTopup:    balanceHandler{},
+	ledger.ContractDepositWithdraw: balanceHandler{},
+	ledger.ContractDepositInterest: balanceHandler{},
+	ledger.ContractOtherPayment:    balanceHandler{},
+	ledger.ContractLoanDrawdown:    balanceHandler{},
+	ledger.ContractLoanPayment:     balanceHandler{},
 }
 
 // balanceHandler - общая операция: остаток счета каждой проводки (в том числе по торговому счету) меняется

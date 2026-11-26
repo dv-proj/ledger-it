@@ -70,9 +70,6 @@ watch(purchNewRequest, (req) => {
   if (!editor.value) openNew()
 }, {immediate: true})
 
-// Ввод текста: клавиша Delete там стирает символы, а не удаляет закупку
-const isTextField = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
-
 // Горячие клавиши работают, пока вкладка показана и поверх нет диалогов
 const dialogOpen = (): boolean => !!editor.value || !!violationsView.value || dialogs.anyOpen()
 
@@ -88,14 +85,17 @@ async function duplicateSelected(): Promise<void> {
 
 function onWindowKeydown(e: KeyboardEvent): void {
   if (dialogOpen() || e.altKey || e.ctrlKey || e.metaKey) return
-  if (e.key === 'Delete') {
-    if (isTextField(e.target)) return
+  if (e.key === 'F8') {
     e.preventDefault()
     void removeSelected()
-  } else if (e.key === 'Insert') {
+  } else if (e.key === 'F6') {
+    e.preventDefault()
+    if (!canEdit.value) return
+    void duplicateSelected()
+  } else if (e.key === 'F2') {
     e.preventDefault()
     void cmd['purch.new'].run()
-  } else if (e.key === 'F2') {
+  } else if (e.key === 'F7') {
     e.preventDefault()
     openEdit()
   } else if (e.key === 'F9') {
@@ -195,10 +195,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>
 
     <div class="bar">
-      <button type="button" class="btn" data-test="new" :disabled="!cmd['purch.new'].enabled.value" :title="`${t('purch.button.new')} (Insert)`" @click="cmd['purch.new'].run()">{{ t('purch.button.new') }} (Insert)</button>
-      <button type="button" class="btn" data-test="edit" :title="`${t('purch.button.edit')} (F2)`" :disabled="!canEdit" @click="openEdit">{{ t('purch.button.edit') }} (F2)</button>
-      <button type="button" class="btn" data-test="delete" :title="`${t('purch.button.delete')} (Del)`" :disabled="!canDelete" @click="removeSelected">{{ t('purch.button.delete') }} (Del)</button>
-      <button type="button" class="btn" data-test="duplicate" :title="t('doc.duplicate_hint')" :disabled="!canEdit" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
+      <button type="button" class="btn" data-test="new" :disabled="!cmd['purch.new'].enabled.value" :title="`${t('purch.button.new')} (F2)`" @click="cmd['purch.new'].run()">{{ t('purch.button.new') }} (F2)</button>
+      <button type="button" class="btn" data-test="edit" :title="`${t('purch.button.edit')} (F7)`" :disabled="!canEdit" @click="openEdit">{{ t('purch.button.edit') }} (F7)</button>
+      <button type="button" class="btn" data-test="delete" :title="`${t('purch.button.delete')} (F8)`" :disabled="!canDelete" @click="removeSelected">{{ t('purch.button.delete') }} (F8)</button>
+      <button type="button" class="btn" data-test="duplicate" :title="`${t('doc.duplicate_hint')} (F6)`" :disabled="!canEdit" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
       <button type="button" class="btn" data-test="post" :title="`${t('purch.button.post')} (F9)`" :disabled="!canPost" @click="list.post()">{{ t('purch.button.post') }} (F9)</button>
       <button type="button" class="btn" data-test="unpost" :title="`${t('purch.button.unpost')} (Shift+F9)`" :disabled="!canUnpost" @click="list.unpost()">{{ t('purch.button.unpost') }} (Shift+F9)</button>
       <GlEntriesButton data-test="entries" :batch-id="selected?.ledger_batch_id ?? ''" :posted="canUnpost"/>

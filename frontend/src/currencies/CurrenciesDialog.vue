@@ -59,20 +59,16 @@ async function onSaved(id: string): Promise<void> {
   await list.reload(id)
 }
 
-// Ввод текста: клавиша Delete там стирает символы, а не удаляет валюту
-const isTextField = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
-
-// Горячие клавиши окна: Insert - создать, F2 - изменить, Delete - удалить; Esc обрабатывает BaseDialog
+// Горячие клавиши окна: F2 - создать, F7 - изменить, F8 - удалить; Esc обрабатывает BaseDialog
 function onKeydown(e: KeyboardEvent): void {
   if (editor.value || dialogs.confirm.value || dialogs.message.value) return
-  if (e.key === 'Delete') {
-    if (isTextField(e.target)) return
+  if (e.key === 'F8') {
     e.preventDefault()
     void removeSelected()
-  } else if (e.key === 'Insert') {
+  } else if (e.key === 'F2') {
     e.preventDefault()
     openNew()
-  } else if (e.key === 'F2') {
+  } else if (e.key === 'F7') {
     e.preventDefault()
     openEdit()
   }
@@ -125,9 +121,9 @@ function onTableKeydown(e: KeyboardEvent): void {
       </div>
     </div>
     <template #footer>
-      <button type="button" class="btn" :title="`${t('currencies.button.new')} (Insert)`" @click="openNew">{{ t('currencies.button.new') }} (Insert)</button>
-      <button type="button" class="btn" :title="`${t('currencies.button.edit')} (F2)`" :disabled="!selected" @click="openEdit">{{ t('currencies.button.edit') }} (F2)</button>
-      <button type="button" class="btn" :title="`${t('currencies.button.delete')} (Del)`" :disabled="!selected" @click="removeSelected">{{ t('currencies.button.delete') }} (Del)</button>
+      <button type="button" class="btn" :title="`${t('currencies.button.new')} (F2)`" @click="openNew">{{ t('currencies.button.new') }} (F2)</button>
+      <button type="button" class="btn" :title="`${t('currencies.button.edit')} (F7)`" :disabled="!selected" @click="openEdit">{{ t('currencies.button.edit') }} (F7)</button>
+      <button type="button" class="btn" :title="`${t('currencies.button.delete')} (F8)`" :disabled="!selected" @click="removeSelected">{{ t('currencies.button.delete') }} (F8)</button>
       <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
       <button type="button" class="btn" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
     </template>

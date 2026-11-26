@@ -1,0 +1,844 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+import "contract_salary_account.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// ContractService - договоры открытой БД (таблицы contract_table, contract_batch и contract_trans): договор с
+// контрагентом и операции над ним. Виды договоров: "work" (работа: операции open, close, amend, payout), "deposit"
+// (банковский вклад: open, close, amend, topup, withdraw, interest, other_payment) и "loan" (банковский кредит: open,
+// close, amend, drawdown, payment, other_payment). После проведения открытия договор меняется только в примечании
+// (UpdateContract), условия (дата окончания и реквизиты вида, у кредита еще периодичность платежа) - проводимой
+// операцией "amend" (CreateContractAmend); контрагент, вид, валюта, дата начала, счет вклада и счет кредита не меняются
+// никогда. Все операции - проводимые документы: создаются непроведенными (их
+// можно менять и удалять), затем проводятся и отменяются (PostContractBatch/UnpostContractBatch). Открытие и закрытие -
+// шапки без строк; их проведение переводит состояние договора (draft -> open, open -> closed) без проводок главной
+// книги. Выплата и операции вклада - шапки со строками, их проведение разносит их в главную книгу операцией, заданной
+// связью вида договора и операции (только по открытому договору). Дата-время любой операции должна лежать в границах
+// действия договора (у закрытия - только нижняя граница): error.contract_date_out_of_range.
+service ContractService {
+  // ListContractKinds возвращает виды договоров с названиями на языке БД.
+  rpc ListContractKinds(ListContractKindsRequest) returns (ListContractKindsResponse);
+  // ListContractStates возвращает состояния договора в порядке жизненного цикла с названиями на языке БД.
+  rpc ListContractStates(ListContractStatesRequest) returns (ListContractStatesResponse);
+  // ListContractRepaymentKinds возвращает виды погашения кредита ("equal", "annuity") с названиями на языке БД.
+  rpc ListContractRepaymentKinds(ListContractRepaymentKindsRequest) returns (ListContractRepaymentKindsResponse);
+  // ListContractOperations возвращает операции договоров вида kind_id в порядке показа с названиями на языке БД;
+  // пустой вид - операции всех видов.
+  rpc ListContractOperations(ListContractOperationsRequest) returns (ListContractOperationsResponse);
+  // ListContracts возвращает договоры по фильтру, по убыванию id.
+  rpc ListContracts(ListContractsRequest) returns (ListContractsResponse);
+  // GetContract возвращает договор; неизвестный id - ошибка.
+  rpc GetContract(ContractIdRequest) returns (Contract);
+  // CreateContract добавляет договор в состоянии "draft". Запрещающие нарушения (violations) и предупреждения
+  // (warnings) - см. ContractResult: при запрещающих, а также при предупреждениях без confirm_warnings ничего не
+  // сохраняется.
+  rpc CreateContract(CreateContractRequest) returns (ContractResult);
+  // UpdateContract изменяет договор (нарушения и предупреждения - как в CreateContract); вид и валюту нельзя менять,
+  // когда у договора есть операции. Состояние
+  // меняется только проведением операций открытия и закрытия. После проведения открытия (state не "draft") меняется
+  // только note: другое измененное поле - нарушение error.contract_terms_locked по этому полю. Неизвестный id - ошибка.
+  rpc UpdateContract(UpdateContractRequest) returns (ContractResult);
+  // DeleteContract удаляет договор без операций (в том числе непроведенных); иначе нарушение
+  // error.contract_has_operations. Неизвестный id - ошибка.
+  rpc DeleteContract(ContractIdRequest) returns (DeleteContractResponse);
+  // CreateDepositOperation добавляет непроведенную операцию вклада (operation_id - "topup", "withdraw" или "interest") по
+  // открытому договору вида "deposit". Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateDepositOperation(CreateDepositOperationRequest) returns (ContractBatchResult);
+  // UpdateDepositOperation изменяет непроведенную операцию вклада. Проведенная - нарушение error.contract_posted.
+  // Неизвестный id - ошибка.
+  rpc UpdateDepositOperation(UpdateDepositOperationRequest) returns (ContractBatchResult);
+  // CreateContractAmend добавляет непроведенное изменение условий ("amend") открытого договора: новые дата окончания и
+  // условия своего вида (не заданный блок вида - текущие значения договора). Нарушения возвращаются в ответе; при их
+  // наличии ничего не сохраняется.
+  rpc CreateContractAmend(CreateContractAmendRequest) returns (ContractBatchResult);
+  // UpdateContractAmend изменяет непроведенное изменение условий. Проведенное - нарушение error.contract_posted.
+  // Неизвестный id - ошибка.
+  rpc UpdateContractAmend(UpdateContractAmendRequest) returns (ContractBatchResult);
+  // CreateOtherPayment добавляет непроведенный прочий платеж ("other_payment": комиссии, пени, штрафы) по открытому
+  // договору, вид которого его допускает (сейчас "deposit"). Нарушения возвращаются в ответе; при их наличии ничего не
+  // сохраняется.
+  rpc CreateOtherPayment(CreateOtherPaymentRequest) returns (ContractBatchResult);
+  // UpdateOtherPayment изменяет непроведенный прочий платеж. Проведенный - нарушение error.contract_posted. Неизвестный
+  // id - ошибка.
+  rpc UpdateOtherPayment(UpdateOtherPaymentRequest) returns (ContractBatchResult);
+  // CreateLoanDrawdown добавляет непроведенное получение кредита ("drawdown": Дт счет оплаты / Кт счет кредита) по
+  // открытому договору вида "loan". Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateLoanDrawdown(CreateLoanDrawdownRequest) returns (ContractBatchResult);
+  // UpdateLoanDrawdown изменяет непроведенное получение кредита. Проведенное - нарушение error.contract_posted.
+  // Неизвестный id - ошибка.
+  rpc UpdateLoanDrawdown(UpdateLoanDrawdownRequest) returns (ContractBatchResult);
+  // CreateLoanPayment добавляет непроведенный платеж по кредиту ("payment": Дт счет кредита - тело, Дт счет расходов на
+  // проценты - проценты / Кт счет оплаты - итог) по открытому договору вида "loan". Нарушения возвращаются в ответе.
+  rpc CreateLoanPayment(CreateLoanPaymentRequest) returns (ContractBatchResult);
+  // UpdateLoanPayment изменяет непроведенный платеж по кредиту. Проведенный - нарушение error.contract_posted.
+  // Неизвестный id - ошибка.
+  rpc UpdateLoanPayment(UpdateLoanPaymentRequest) returns (ContractBatchResult);
+  // PreviewLoanPayments рассчитывает платежи по кредиту (ничего не сохраняет): исходная точка, рассчитанный платеж или
+  // тело и строки по датам. Нарушения возвращаются в ответе.
+  rpc PreviewLoanPayments(LoanPaymentsRequest) returns (LoanPaymentsResponse);
+  // CreateLoanPayments рассчитывает платежи по кредиту так же, как PreviewLoanPayments, и создает их черновики
+  // (непроведенные платежи) одной транзакцией: все или ничего.
+  rpc CreateLoanPayments(LoanPaymentsRequest) returns (LoanPaymentsResponse);
+  // ListContractRemindRules возвращает правила напоминаний договора по порядку id. Неизвестный id - ошибка.
+  rpc ListContractRemindRules(ContractIdRequest) returns (ListContractRemindRulesResponse);
+  // ReplaceContractRemindRules заменяет правила напоминаний договора переданными целиком. Нарушения возвращаются в
+  // ответе; при их наличии ничего не меняется. У кредита правило операции "payment" (периодичность платежа) - одно, а
+  // после проведения открытия меняется только операцией "amend" (error.contract_terms_locked по полю "rules").
+  // Неизвестный договор - ошибка.
+  rpc ReplaceContractRemindRules(ReplaceContractRemindRulesRequest) returns (ContractRemindRulesResult);
+  // CreateRemindDrafts создает одной транзакцией (все или ничего) черновики операции договора по правилам напоминаний
+  // (не более 120): копии образца с датами по правилам. Недоступно для open, close и amend.
+  rpc CreateRemindDrafts(CreateRemindDraftsRequest) returns (CreateRemindDraftsResponse);
+  // ListContractBatches возвращает операции договоров (с выплатами со строками) по фильтру, по убыванию date_time,
+  // затем id.
+  rpc ListContractBatches(ListContractBatchesRequest) returns (ListContractBatchesResponse);
+  // GetContractBatch возвращает операцию договора со строками; неизвестный id - ошибка.
+  rpc GetContractBatch(ContractBatchIdRequest) returns (ContractBatch);
+  // CreatePayout добавляет неразнесенную выплату по открытому договору. Нарушения возвращаются в ответе; при их
+  // наличии ничего не сохраняется. Здесь проверяется структура (дата, виды, суммы, пригодность счетов); полнота и
+  // баланс - при разноске.
+  rpc CreatePayout(CreatePayoutRequest) returns (ContractBatchResult);
+  // UpdatePayout изменяет неразнесенную выплату; строки заменяют прежние целиком. Разнесенная - нарушение
+  // error.contract_posted. Неизвестный id - ошибка.
+  rpc UpdatePayout(UpdatePayoutRequest) returns (ContractBatchResult);
+  // CreateStateOperation добавляет непроведенную операцию открытия или закрытия договора (operation_id - "open" или
+  // "close"). Договор не меняется до проведения. Нарушения возвращаются в ответе; при их наличии ничего не
+  // сохраняется.
+  rpc CreateStateOperation(CreateStateOperationRequest) returns (ContractBatchResult);
+  // UpdateStateOperation изменяет дату-время и примечание непроведенной операции открытия или закрытия. Проведенная -
+  // нарушение error.contract_posted. Неизвестный id - ошибка.
+  rpc UpdateStateOperation(UpdateStateOperationRequest) returns (ContractBatchResult);
+  // DeleteContractBatch удаляет непроведенную операцию договора любого вида (вместе со строками выплаты); проведенная -
+  // нарушение error.contract_posted. Неизвестный id - ошибка.
+  rpc DeleteContractBatch(ContractBatchIdRequest) returns (DeleteContractBatchResponse);
+  // PostContractBatch проводит операцию договора в одной транзакции. Выплата: создает и проводит операцию главной
+  // книги. Открытие: договор draft -> open (иначе error.contract_not_draft); договор проверяется всеми правилами
+  // сохранения (см. ContractResult; предупреждения тоже запрещают открытие, поля - как в диалоге договора); закрытие: open -> closed (иначе
+  // error.contract_not_open); проводок нет. Изменение условий (без проводок): договор открыт, операция позже последнего
+  // проведенного изменения условий (по date_time, затем id; error.contract_amend_before_last), хотя бы одно значение
+  // отличается от текущего (error.contract_amend_no_changes), новые значения и договор с ними проходят все проверки
+  // диалога договора (и предупреждения); условия договора заменяются новыми, прежние запоминаются в amend.old_terms. При нарушениях ничего не меняется.
+  rpc PostContractBatch(ContractBatchIdRequest) returns (ContractBatchResult);
+  // UnpostContractBatch отменяет проведение операции договора в одной транзакции. Выплата: снимает проведение и
+  // удаляет операцию главной книги, состояние договора не меняется. Закрытие: closed -> open. Открытие: open -> draft,
+  // только если нет других проведенных операций (error.contract_has_posted_operations); у закрытого договора запрещено
+  // (error.contract_closed). Изменение условий: только последнее проведенное (error.contract_amend_not_last {id} -
+  // номер последнего), не у закрытого договора; условия договора возвращаются из amend.old_terms.
+  rpc UnpostContractBatch(ContractBatchIdRequest) returns (ContractBatchResult);
+}
+
+// ContractKind - вид договора ("work" - работа, "deposit" - банковский вклад, "loan" - банковский кредит).
+message ContractKind {
+  string id = 1;
+  // Название на языке БД.
+  string label = 2;
+}
+
+// ContractState - состояние договора: "draft", "open", "closed".
+message ContractState {
+  string id = 1;
+  string label = 2;
+}
+
+// ContractOperation - операция договора: "open", "close", "amend" (все виды), "payout" (работа), "topup", "withdraw",
+// "interest" (вклад), "drawdown", "payment" (кредит), "other_payment" (вклад и кредит).
+message ContractOperation {
+  string id = 1;
+  string label = 2;
+}
+
+// ContractRepaymentKind - вид погашения тела кредита: "equal" - равными долями, "annuity" - аннуитет.
+message ContractRepaymentKind {
+  string id = 1;
+  // Название на языке БД.
+  string label = 2;
+}
+
+message ListContractRepaymentKindsRequest {}
+
+message ListContractRepaymentKindsResponse {
+  repeated ContractRepaymentKind kinds = 1;
+}
+
+message ListContractKindsRequest {}
+
+message ListContractKindsResponse {
+  repeated ContractKind kinds = 1;
+}
+
+message ListContractStatesRequest {}
+
+message ListContractStatesResponse {
+  repeated ContractState states = 1;
+}
+
+message ListContractOperationsRequest {
+  // Вид договора; пусто - операции всех видов.
+  string kind_id = 1;
+}
+
+message ListContractOperationsResponse {
+  repeated ContractOperation operations = 1;
+}
+
+// ListContractsRequest - фильтр списка договоров; пустые значения - без ограничения.
+message ListContractsRequest {
+  // Номер договора: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
+  // отбрасываются; пусто - без ограничения.
+  string number = 1;
+  // Вид договора ("work"); пусто - любой.
+  string kind_id = 2;
+  // Состояние договора ("draft", "open", "closed"); пусто - любое.
+  string state_id = 3;
+  // Контрагент (или любой его подчиненный); 0 - любой.
+  int64 counterparty_id = 4;
+}
+
+// Contract - договор. Даты начала и окончания - YYYYMMDD, 0 - не заданы.
+message Contract {
+  // Номер договора.
+  int64 id = 1;
+  CounterpartyRef counterparty = 2;
+  ContractKind kind = 3;
+  ContractState state = 4;
+  Currency currency = 5;
+  int64 date_start = 6;
+  int64 date_end = 7;
+  string note = 8;
+  // У договора есть операции (история и выплаты): вид и валюту менять, а договор удалять нельзя.
+  bool has_operations = 9;
+  // Параметры вклада; пусто у договоров других видов.
+  ContractDeposit deposit = 10;
+  // Остаток в минимальных единицах валюты договора: у вклада - сумма проведенных строк по счету вклада, у кредита -
+  // остаток долга (сумма проведенных строк по счету кредита с обратным знаком, не меньше 0; у возобновляемой линии -
+  // остаток счета кредита по всем проведенным проводкам главной книги с обратным знаком); 0 у договоров других видов.
+  int64 balance = 11;
+  // Правила периодичности напоминаний по порядку id.
+  repeated ContractRemindRule remind_rules = 12;
+  // Реквизиты трудового договора; пусто у договоров других видов.
+  ContractWork work = 13;
+  // Реквизиты кредита; пусто у договоров других видов. Периодичность платежей - правило remind_rules операции "payment".
+  ContractLoan loan = 14;
+  // Доступный остаток возобновляемой линии: лимит минус долг (может быть отрицательным - долг сверх лимита); 0 у
+  // других договоров.
+  int64 available = 15;
+}
+
+// ContractLoan - реквизиты договора вида "loan".
+message ContractLoan {
+  // Ставка годовых в сотых долях процента (12,90 % = 1290).
+  int64 rate = 1;
+  // Сумма кредита в минимальных единицах валюты договора.
+  int64 amount = 2;
+  // Число платежей.
+  int64 payments_count = 3;
+  // Вид погашения тела: "equal" или "annuity" (ListContractRepaymentKinds).
+  string repayment_kind_id = 4;
+  // Счет кредита (обязательства): не меняется, когда у договора есть операции, и после открытия.
+  AccountRef loan_account = 5;
+  // Счет расходов на проценты.
+  AccountRef interest_account = 6;
+  // Счет оплаты: получение кредита и платежи (по умолчанию в операциях и в прочем платеже).
+  AccountRef payment_account = 7;
+  // Возобновляемая линия (кредитная карта, овердрафт): amount - лимит долга, долг - остаток счета кредита по всем
+  // проведенным проводкам главной книги (счет кредита выделенный: другие договоры его не используют). Меняется только
+  // в черновике.
+  bool revolving = 8;
+}
+
+// ContractLoanInput - реквизиты кредита при сохранении договора. Обязательны у вида "loan", у других видов
+// игнорируются. rate - не меньше 0; amount и payments_count - больше 0; repayment_kind_id - "equal" или "annuity". Все три
+// счета обязательны, не виртуальные и не торговые, в валюте договора; счет кредита - из раздела "Обязательства", два
+// других с ним не совпадают. revolving - возобновляемая линия (amount - лимит); ее счет кредита не может быть счетом
+// кредита или вклада другого договора, а счет кредита возобновляемой линии - счетом другого договора.
+message ContractLoanInput {
+  int64 rate = 1;
+  int64 amount = 2;
+  int64 payments_count = 3;
+  string repayment_kind_id = 4;
+  int64 loan_account_id = 5;
+  int64 interest_account_id = 6;
+  int64 payment_account_id = 7;
+  bool revolving = 8;
+}
+
+// ContractWork - реквизиты договора вида "work".
+message ContractWork {
+  // Оклад: чистая сумма в месяц ("на руки") в минимальных единицах валюты договора; 0 - не задан. Только для сведения.
+  int64 salary = 1;
+  // Счет доходов по договору; пусто (id = 0) - не задан. Подставляется в строку выплаты с видом-начислением, если счет
+  // строки не задан (account_id = 0); у удержаний счет всегда из справочника.
+  AccountRef income_account = 2;
+}
+
+// ContractWorkInput - реквизиты трудового договора при сохранении. salary - не меньше 0 (0 - не задан);
+// income_account_id - 0 (не задан) или счет в валюте договора, не виртуальный и не торговый.
+message ContractWorkInput {
+  int64 salary = 1;
+  int64 income_account_id = 2;
+}
+
+// ContractDeposit - параметры договора вида "deposit".
+message ContractDeposit {
+  // Ставка годовых в сотых долях процента (10,25 % = 1025).
+  int64 rate = 1;
+  // Проценты капитализируются (начисление идет на счет вклада), иначе зачисляются на счет зачисления.
+  bool capitalization = 2;
+  // Счет вклада (активы).
+  AccountRef deposit_account = 3;
+  // Счет дохода по процентам.
+  AccountRef interest_account = 4;
+  // Счет зачисления: проценты без капитализации и частичные снятия.
+  AccountRef payout_account = 5;
+}
+
+// ContractDepositInput - параметры вклада при сохранении договора. Обязательны у вида "deposit", у других видов
+// игнорируются. Все три счета обязательны, не виртуальные и не торговые, в валюте договора. Счет вклада нельзя менять,
+// когда у договора есть операции.
+message ContractDepositInput {
+  int64 rate = 1;
+  bool capitalization = 2;
+  int64 deposit_account_id = 3;
+  int64 interest_account_id = 4;
+  int64 payout_account_id = 5;
+}
+
+// ContractRemindRule - правило периодичности напоминаний: что планировать (operation_id - операция вида договора, но не
+// open и не close) и когда. period_kind и смысл day_no: "days" - раз в day_no дней, отсчет от даты начала договора;
+// "week" - день недели 1-7 (1 - понедельник); "month" - день месяца 1-31 (31 в коротком месяце - последний день);
+// "quarter" - день квартала 1-92; "half_year" - день полугодия 1-184; "year" - день года 1-366 (если дня нет в периоде,
+// берется последний день периода).
+message ContractRemindRule {
+  int64 id = 1;
+  string operation_id = 2;
+  string period_kind = 3;
+  int64 day_no = 4;
+}
+
+// ContractRemindRuleInput - правило при сохранении.
+message ContractRemindRuleInput {
+  string operation_id = 1;
+  string period_kind = 2;
+  int64 day_no = 3;
+}
+
+message ListContractRemindRulesResponse {
+  repeated ContractRemindRule rules = 1;
+}
+
+message ReplaceContractRemindRulesRequest {
+  int64 contract_id = 1;
+  repeated ContractRemindRuleInput rules = 2;
+}
+
+// ContractRemindRulesResult - итог замены правил: сохраненные правила либо нарушения. Поля нарушений:
+// "rules[i].operation_id" / "rules[i].period_kind" / "rules[i].day_no" (i - номер правила в отправленном списке). Ключи:
+// error.contract_remind_operation_invalid, error.contract_remind_period_invalid, error.contract_remind_day_invalid,
+// error.contract_remind_duplicate, error.contract_remind_days_duplicate, error.contract_remind_terms_rule_single (второе
+// правило операции-условия: у кредита - "payment"), error.contract_terms_locked (поле "rules": после открытия изменено
+// правило операции-условия).
+message ContractRemindRulesResult {
+  repeated ContractRemindRule rules = 1;
+  repeated Violation violations = 2;
+}
+
+message ListContractsResponse {
+  repeated Contract contracts = 1;
+}
+
+message ContractIdRequest {
+  int64 id = 1;
+}
+
+// ContractInput - значения договора при создании/изменении. Даты - YYYYMMDD, 0 - не заданы; окончание не раньше
+// начала. deposit - параметры вклада (обязательны у вида "deposit"). Правила напоминаний сохраняются отдельно
+// (ReplaceContractRemindRules).
+message ContractInput {
+  int64 counterparty_id = 1;
+  string kind_id = 2;
+  string currency_id = 3;
+  int64 date_start = 4;
+  int64 date_end = 5;
+  string note = 6;
+  ContractDepositInput deposit = 7;
+  // Реквизиты трудового договора (у вида "work"; пусто - не заданы), у других видов игнорируются.
+  ContractWorkInput work = 8;
+  // Реквизиты кредита (обязательны у вида "loan"), у других видов игнорируются.
+  ContractLoanInput loan = 9;
+}
+
+// CreateContractRequest - новый договор. confirm_warnings - пользователь подтвердил предупреждения: договор с ними
+// сохраняется.
+message CreateContractRequest {
+  ContractInput contract = 1;
+  bool confirm_warnings = 2;
+}
+
+message UpdateContractRequest {
+  int64 id = 1;
+  ContractInput contract = 2;
+  // Пользователь подтвердил предупреждения: договор с ними сохраняется.
+  bool confirm_warnings = 3;
+}
+
+// ContractResult - итог создания/изменения договора. Нарушения делятся на запрещающие (violations: договор не
+// сохраняется) и предупреждения (warnings: несогласованные значения - error.contract_loan_account_kind,
+// error.contract_account_same_as_loan, error.contract_loan_account_not_dedicated, error.contract_dates_order). Есть запрещающие - contract пуст, в ответе
+// все нарушения; есть только предупреждения без confirm_warnings - contract пуст, предупреждения в warnings; иначе
+// contract - сохраненный договор, а warnings - подтвержденные предупреждения (для сведения). Проведение открытия и
+// изменения условий не выполняется ни при запрещающих нарушениях, ни при предупреждениях. Поля
+// нарушений: "counterparty_id", "kind_id", "currency_id", "date_start", "date_end", "id" (договор в целом). Ключи:
+// error.contract_date_invalid, error.contract_dates_order, error.contract_counterparty_required,
+// error.contract_counterparty_unknown {id}, error.contract_kind_required, error.contract_kind_unknown {id},
+// error.contract_currency_required, error.contract_currency_unknown {id}, error.contract_has_operations. У вклада поля
+// "deposit" (параметры в целом), "deposit.rate", "deposit.deposit_account_id", "deposit.interest_account_id",
+// "deposit.payout_account_id"; ключи: error.contract_deposit_required, error.contract_deposit_rate_invalid,
+// error.contract_deposit_account_required, error.contract_deposit_account_unknown {id}, error.contract_account_invalid {id},
+// error.contract_account_currency_mismatch, error.contract_has_operations (счет вклада нельзя менять, когда есть операции).
+// У трудового договора поля "work.salary" (error.contract_work_salary_invalid) и "work.income_account_id"
+// (error.contract_account_unknown {id}, error.contract_account_invalid {id}, error.contract_account_currency_mismatch).
+// У кредита поля "loan" (error.contract_loan_required), "loan.rate" (error.contract_loan_rate_invalid), "loan.amount"
+// (error.contract_loan_amount_invalid), "loan.payments_count" (error.contract_loan_payments_count_invalid),
+// "loan.repayment_kind_id" (error.contract_loan_repayment_kind_invalid {id}), "loan.loan_account_id",
+// "loan.interest_account_id", "loan.payment_account_id" (error.contract_loan_account_required,
+// error.contract_account_unknown {id}, error.contract_account_invalid {id}, error.contract_account_currency_mismatch,
+// error.contract_account_same_as_loan {id}; у счета кредита еще error.contract_loan_account_kind {id} и
+// error.contract_has_operations).
+// После проведения открытия: error.contract_terms_locked {id} по каждому измененному полю, кроме "note" (также
+// "deposit.capitalization").
+message ContractResult {
+  Contract contract = 1;
+  repeated Violation violations = 2;
+  repeated Violation warnings = 3;
+}
+
+message DeleteContractResponse {
+  repeated Violation violations = 1;
+}
+
+// ListContractBatchesRequest - фильтр списка операций договоров; пустые значения - без ограничения.
+message ListContractBatchesRequest {
+  // Договор; 0 - все договоры.
+  int64 contract_id = 1;
+  // Номер операции: подстрока ее id (как текста); пусто - без ограничения.
+  string number = 2;
+}
+
+// ContractLine - строка выплаты. amount - знаковая, как сторона проводки (в минимальных единицах валюты договора):
+// начисление отрицательно, удержание положительно.
+message ContractLine {
+  int64 id = 1;
+  SalaryAccountRef salary_account = 2;
+  // Счет строки (копия счета справочника или введенный вместо него).
+  AccountRef account = 3;
+  int64 amount = 4;
+  // Контрагент строки, выбранный при сохранении (заданный в строке, иначе контрагент вида, иначе контрагент договора);
+  // копия, а не ссылка на справочник. В проводку попадает только по счету, который ведется по контрагентам. Не задан
+  // (поле пусто) у строк, сохраненных без контрагента.
+  CounterpartyRef counterparty = 5;
+}
+
+// ContractBatch - операция договора (шапка); у выплаты - со строками по порядку ввода. У открытия и закрытия строк
+// нет.
+message ContractBatch {
+  // Номер операции.
+  int64 id = 1;
+  int64 contract_id = 2;
+  string kind_id = 3;
+  // Валюта договора.
+  Currency currency = 4;
+  ContractOperation operation = 5;
+  // Дата и время UTC YYYYMMDDhhmmss.
+  int64 date_time = 6;
+  string note = 7;
+  // Счет выплаты; пусто (id = 0), если не выбран.
+  AccountRef account = 8;
+  // Сумма к выплате "нетто" в минимальных единицах валюты договора: сумма строк с обратным знаком (у операций без
+  // строк 0).
+  int64 net = 9;
+  // Операция главной книги, созданная проведением выплаты; 0 - не проведена, а также у открытия и закрытия.
+  int64 ledger_batch_id = 10;
+  // Операция проведена (contract_batch.posted): менять и удалять нельзя до отмены проведения.
+  bool posted = 11;
+  repeated ContractLine lines = 12;
+  // Сумма операции вклада (topup, withdraw, interest) и прочего платежа (other_payment) в минимальных единицах валюты
+  // договора; у остальных 0. У этих операций lines - две строки (сторона договора и счет операции) без salary_account;
+  // net = 0. У прочего платежа account - счет оплаты (строка Кт).
+  int64 amount = 13;
+  // Значения изменения условий (operation "amend"); пусто у остальных операций.
+  ContractAmend amend = 14;
+  // Счет расхода прочего платежа (строка Дт); пусто (id = 0) у остальных операций.
+  AccountRef expense_account = 15;
+  // Гашение тела и процентов платежа по кредиту ("payment"; body + interest = amount); 0 у остальных операций. У
+  // получения кредита ("drawdown") сумма - amount, account - счет оплаты.
+  int64 body = 16;
+  int64 interest = 17;
+}
+
+// ContractDepositTerms - условия вклада, меняемые изменением условий (все параметры, кроме счета вклада).
+message ContractDepositTerms {
+  int64 rate = 1;
+  bool capitalization = 2;
+  AccountRef interest_account = 3;
+  AccountRef payout_account = 4;
+}
+
+// ContractLoanTerms - условия кредита, меняемые изменением условий: все реквизиты, кроме счета кредита, и периодичность
+// платежа (вид периода и число - как в ContractRemindRule).
+message ContractLoanTerms {
+  int64 rate = 1;
+  int64 amount = 2;
+  int64 payments_count = 3;
+  string repayment_kind_id = 4;
+  AccountRef interest_account = 5;
+  AccountRef payment_account = 6;
+  string payment_period_kind = 7;
+  int64 payment_day_no = 8;
+}
+
+// ContractTerms - условия договора, меняемые изменением условий: дата окончания (YYYYMMDD, 0 - без окончания) и условия
+// своего вида (deposit, work или loan; блоки других видов пусты).
+message ContractTerms {
+  int64 date_end = 1;
+  ContractDepositTerms deposit = 2;
+  ContractWork work = 3;
+  ContractLoanTerms loan = 4;
+}
+
+// ContractAmend - значения изменения условий: new_terms - новые (введенные), old_terms - условия договора до проведения
+// (заполнены только у проведенной операции, иначе пусто).
+message ContractAmend {
+  ContractTerms new_terms = 1;
+  ContractTerms old_terms = 2;
+}
+
+message ListContractBatchesResponse {
+  repeated ContractBatch batches = 1;
+}
+
+message ContractBatchIdRequest {
+  int64 id = 1;
+}
+
+// ContractPayoutLineInput - значения строки выплаты при сохранении. amount - больше нуля, без знака (знак задает
+// направление вида). account_id = 0 - счет справочника. counterparty_id = 0 - контрагент не задан: берется контрагент
+// вида, а если и он не задан - контрагент договора.
+message ContractPayoutLineInput {
+  int64 salary_account_id = 1;
+  int64 account_id = 2;
+  int64 amount = 3;
+  int64 counterparty_id = 4;
+}
+
+// ContractPayoutInput - значения выплаты при создании/изменении; строки заменяют прежние целиком. date_time = 0 -
+// текущий момент. account_id - счет выплаты (0 - не выбран, допустимо у черновика).
+message ContractPayoutInput {
+  int64 date_time = 1;
+  string note = 2;
+  int64 account_id = 3;
+  repeated ContractPayoutLineInput lines = 4;
+}
+
+// CreateStateOperationRequest - новая операция открытия или закрытия договора contract_id. operation_id - "open" или
+// "close". date_time = 0 - текущий момент (YYYYMMDDhhmmss UTC).
+message CreateStateOperationRequest {
+  int64 contract_id = 1;
+  string operation_id = 2;
+  int64 date_time = 3;
+  string note = 4;
+}
+
+// UpdateStateOperationRequest - новые значения непроведенной операции открытия или закрытия. date_time = 0 - текущий
+// момент.
+message UpdateStateOperationRequest {
+  int64 id = 1;
+  int64 date_time = 2;
+  string note = 3;
+}
+
+// ContractDepositOperationInput - значения операции вклада. amount - больше нуля. account_id - счет-корреспондент
+// операции (contract_batch.account): у "topup" - счет списания (обязателен), у "withdraw" - счет зачисления, у "interest" -
+// счет дохода по процентам; 0 - счет из параметров вклада (у topup счета по умолчанию нет). date_time = 0 - текущий
+// момент.
+message ContractDepositOperationInput {
+  int64 date_time = 1;
+  string note = 2;
+  int64 account_id = 3;
+  int64 amount = 4;
+}
+
+// CreateDepositOperationRequest - новая операция вклада по договору contract_id; operation_id - "topup", "withdraw" или
+// "interest". Проводки: topup - Дт счет вклада / Кт счет операции; withdraw - Дт счет операции / Кт счет вклада; interest -
+// Кт счет операции (дохода) / Дт счет вклада при капитализации, иначе Дт счет зачисления.
+message CreateDepositOperationRequest {
+  int64 contract_id = 1;
+  string operation_id = 2;
+  ContractDepositOperationInput deposit_operation = 3;
+}
+
+message UpdateDepositOperationRequest {
+  int64 id = 1;
+  ContractDepositOperationInput deposit_operation = 2;
+}
+
+// ContractDepositTermsInput - новые условия вклада при сохранении изменения условий. Счета обязательны, не виртуальные
+// и не торговые, в валюте договора; ставка - не меньше 0.
+message ContractDepositTermsInput {
+  int64 rate = 1;
+  bool capitalization = 2;
+  int64 interest_account_id = 3;
+  int64 payout_account_id = 4;
+}
+
+// ContractLoanTermsInput - новые условия кредита при сохранении изменения условий: как в ContractLoanInput (без счета
+// кредита; счета не совпадают со счетом кредита), сумма не меньше суммы проведенных получений, число платежей не меньше
+// числа проведенных платежей с гашением тела, правило периодичности платежа (payment_period_kind и payment_day_no - как в
+// ContractRemindRuleInput) корректно.
+message ContractLoanTermsInput {
+  int64 rate = 1;
+  int64 amount = 2;
+  int64 payments_count = 3;
+  string repayment_kind_id = 4;
+  int64 interest_account_id = 5;
+  int64 payment_account_id = 6;
+  string payment_period_kind = 7;
+  int64 payment_day_no = 8;
+}
+
+// ContractTermsInput - новые условия договора: дата окончания (YYYYMMDD, 0 - без окончания; не раньше начала и не
+// раньше даты последней проведенной операции) и блок своего вида (deposit у "deposit", work у "work", loan у "loan";
+// пусто - текущие значения договора, блок другого вида игнорируется). Неизменяемые поля передаются копией текущих
+// значений.
+message ContractTermsInput {
+  int64 date_end = 1;
+  ContractDepositTermsInput deposit = 2;
+  ContractWorkInput work = 3;
+  ContractLoanTermsInput loan = 4;
+}
+
+// ContractAmendInput - значения изменения условий. date_time = 0 - текущий момент (YYYYMMDDhhmmss UTC).
+message ContractAmendInput {
+  int64 date_time = 1;
+  string note = 2;
+  ContractTermsInput terms = 3;
+}
+
+// CreateContractAmendRequest - новое изменение условий договора contract_id.
+message CreateContractAmendRequest {
+  int64 contract_id = 1;
+  ContractAmendInput amend = 2;
+}
+
+message UpdateContractAmendRequest {
+  int64 id = 1;
+  ContractAmendInput amend = 2;
+}
+
+// ContractOtherPaymentInput - значения прочего платежа. amount - больше нуля. expense_account_id - счет расхода
+// (обязателен, строка Дт; контрагент договора ставится в проводку, если счет ведется по контрагентам). account_id - счет
+// оплаты (строка Кт); 0 - счет по умолчанию (у вклада - счет зачисления). Счета в валюте договора, не совпадают между
+// собой и со счетом вклада. date_time = 0 - текущий момент.
+message ContractOtherPaymentInput {
+  int64 date_time = 1;
+  string note = 2;
+  int64 expense_account_id = 3;
+  int64 account_id = 4;
+  int64 amount = 5;
+}
+
+// CreateOtherPaymentRequest - новый прочий платеж по договору contract_id.
+message CreateOtherPaymentRequest {
+  int64 contract_id = 1;
+  ContractOtherPaymentInput other_payment = 2;
+}
+
+message UpdateOtherPaymentRequest {
+  int64 id = 1;
+  ContractOtherPaymentInput other_payment = 2;
+}
+
+// ContractLoanDrawdownInput - значения получения кредита. amount - больше нуля. account_id - счет оплаты (строка Дт); 0 -
+// счет оплаты из реквизитов кредита. date_time = 0 - текущий момент.
+message ContractLoanDrawdownInput {
+  int64 date_time = 1;
+  string note = 2;
+  int64 account_id = 3;
+  int64 amount = 4;
+}
+
+// CreateLoanDrawdownRequest - новое получение кредита по договору contract_id.
+message CreateLoanDrawdownRequest {
+  int64 contract_id = 1;
+  ContractLoanDrawdownInput drawdown = 2;
+}
+
+message UpdateLoanDrawdownRequest {
+  int64 id = 1;
+  ContractLoanDrawdownInput drawdown = 2;
+}
+
+// ContractLoanPaymentInput - значения платежа по кредиту. body (тело) и interest (проценты) - не меньше 0, сумма больше
+// 0; нулевая часть строки не дает. account_id - счет оплаты (строка Кт на итог); 0 - счет оплаты из реквизитов кредита.
+// date_time = 0 - текущий момент.
+message ContractLoanPaymentInput {
+  int64 date_time = 1;
+  string note = 2;
+  int64 account_id = 3;
+  int64 body = 4;
+  int64 interest = 5;
+}
+
+// CreateLoanPaymentRequest - новый платеж по кредиту contract_id.
+message CreateLoanPaymentRequest {
+  int64 contract_id = 1;
+  ContractLoanPaymentInput payment = 2;
+}
+
+message UpdateLoanPaymentRequest {
+  int64 id = 1;
+  ContractLoanPaymentInput payment = 2;
+}
+
+// LoanPaymentsRequest - расчет платежей по кредиту contract_id на periods (1-120) периодов. include_drafts (по умолчанию
+// true) - исходная точка, долг и число оставшихся платежей считаются с черновиками платежей и получений; false - только
+// по проведенным. value - поправленный платеж (аннуитет) или тело (равными долями) в минимальных единицах; 0 -
+// рассчитанное значение. time_of_day - время суток hhmmss создаваемых черновиков (дата - местная).
+message LoanPaymentsRequest {
+  int64 contract_id = 1;
+  int64 periods = 2;
+  optional bool include_drafts = 3;
+  int64 value = 4;
+  int64 time_of_day = 5;
+}
+
+// LoanPaymentRow - строка расчета: дата YYYYMMDD (местная), тело, проценты, итог и остаток долга после платежа.
+message LoanPaymentRow {
+  int64 date = 1;
+  int64 body = 2;
+  int64 interest = 3;
+  int64 total = 4;
+  int64 debt_after = 5;
+}
+
+// LoanPaymentsResponse - итог расчета (и создания) платежей либо нарушения (при них ничего не создано). start_date -
+// исходная точка (YYYYMMDD: последний платеж, а без платежей - последнее получение), debt - долг D, remaining - осталось
+// платежей R; computed_value - рассчитанный по текущим условиям платеж (аннуитет: A = D·i / (1 − (1 + i)^−R)) или тело
+// (равными долями: D / R), value - примененное значение (поправленное или рассчитанное); rows - платежи по датам (не
+// больше periods и R; последний платеж кредита гасит весь долг), skipped - пропущенные даты ("out_of_range" - вне срока
+// договора, "exists" - платеж на эту дату уже есть), created_ids - id созданных черновиков (только CreateLoanPayments).
+// Поля нарушений: "periods" (error.contract_loan_periods_invalid {limit}), "value" (error.contract_loan_value_invalid),
+// "time_of_day" (error.contract_remind_time_invalid), "kind_id" (error.contract_operation_unsupported), "id"
+// (error.contract_not_open, error.contract_loan_no_drawdown, error.contract_loan_no_debt,
+// error.contract_loan_no_payments_left {count}), "rules" (error.contract_remind_terms_rule_count), "date_start"
+// (error.contract_remind_start_required), а также нарушения сохранения платежа.
+message LoanPaymentsResponse {
+  int64 start_date = 1;
+  int64 debt = 2;
+  int64 remaining = 3;
+  int64 computed_value = 4;
+  int64 value = 5;
+  repeated LoanPaymentRow rows = 6;
+  repeated RemindDraftSkip skipped = 7;
+  repeated int64 created_ids = 8;
+  repeated Violation violations = 9;
+}
+
+// CreateRemindDraftsRequest - создание черновиков операции договора по правилам напоминаний. mode: "period" - даты по
+// правилам от date_from до date_to включительно; "count" - первые count (1-120) дат по правилам, начиная с date_from.
+// Даты - YYYYMMDD. sample_id - образец (операция того же договора и той же операции, обязателен): копируются сумма,
+// счет и строки; примечание - "Создано по правилу напоминаний". time_of_day - время суток hhmmss для всех черновиков (0 -
+// 00:00:00).
+message CreateRemindDraftsRequest {
+  int64 contract_id = 1;
+  string operation_id = 2;
+  string mode = 3;
+  int64 date_from = 4;
+  int64 date_to = 5;
+  int64 count = 6;
+  int64 sample_id = 7;
+  int64 time_of_day = 8;
+}
+
+// RemindDraftSkip - пропущенная дата (YYYYMMDD) и причина: "out_of_range" (вне границ действия договора) или "exists"
+// (операция того же вида на эту дату уже есть).
+message RemindDraftSkip {
+  int64 date = 1;
+  string reason = 2;
+}
+
+// CreateRemindDraftsResponse - итог создания черновиков: id созданных операций (по возрастанию даты) и пропущенные даты
+// либо нарушения (при них ничего не создано). Поля нарушений: "operation_id", "mode", "date_from", "date_to", "count",
+// "time_of_day", "sample_id", "date_start" (правило days без даты начала договора), а также нарушения сохранения
+// операции-копии. Ключи: error.contract_remind_operation_invalid, error.contract_remind_mode_invalid,
+// error.contract_remind_range_invalid, error.contract_remind_count_invalid {limit}, error.contract_remind_time_invalid,
+// error.contract_remind_sample_required, error.contract_remind_sample_invalid, error.contract_remind_rules_missing,
+// error.contract_remind_start_required, error.contract_draft_limit {limit}, error.contract_not_open.
+message CreateRemindDraftsResponse {
+  repeated int64 created_ids = 1;
+  repeated RemindDraftSkip skipped = 2;
+  repeated Violation violations = 3;
+}
+
+// CreatePayoutRequest - новая выплата по договору contract_id.
+message CreatePayoutRequest {
+  int64 contract_id = 1;
+  ContractPayoutInput payout = 2;
+}
+
+message UpdatePayoutRequest {
+  int64 id = 1;
+  ContractPayoutInput payout = 2;
+}
+
+// ContractBatchResult - итог создания/изменения/проведения/отмены проведения операции договора: операция в
+// актуальном виде либо нарушения. Поля нарушений: "date_time", "operation_id", "account_id" (счет выплаты), "lines"
+// (выплата в целом),
+// "lines[i].salary_account_id" / "lines[i].account_id" / "lines[i].amount" / "lines[i].counterparty_id" (i - номер строки в отправленном
+// списке, с 0), "id" (операция или договор в целом). У нарушений проводок разноски в params["contract_field"]
+// указано поле выплаты, которое нужно исправить. Ключи (параметры в скобках): error.contract_date_invalid,
+// error.contract_not_open, error.contract_not_draft, error.contract_not_closed, error.contract_closed,
+// error.contract_has_posted_operations, error.contract_not_state_operation, error.contract_not_payout,
+// error.contract_operation_unsupported, error.contract_account_required,
+// error.contract_account_unknown {id}, error.contract_account_invalid {id}, error.contract_account_currency_mismatch,
+// error.contract_line_account_required, error.contract_line_salary_account_required,
+// error.contract_line_salary_account_unknown {id}, error.contract_line_counterparty_unknown {id},
+// error.contract_line_amount_invalid, error.contract_lines_required,
+// error.contract_accrual_required, error.contract_net_not_positive, error.contract_posted,
+// error.contract_already_posted, error.contract_not_posted. Операции вклада: поля "amount", "account_id"; ключи
+// error.contract_amount_invalid, error.contract_not_deposit_operation, error.contract_account_same_as_deposit,
+// error.contract_deposit_balance_negative (проведение снятия, отмена проведения пополнения или процентов с
+// капитализацией), error.contract_deposit_balance_not_zero (закрытие вклада с ненулевым остатком),
+// error.contract_closed (отмена проведения операции вклада у закрытого договора). Дата-время вне границ действия
+// договора: поле "date_time", ключ error.contract_date_out_of_range. Изменение условий: поля новых значений - как в
+// диалоге договора ("date_end", "deposit.rate", "deposit.interest_account_id", "deposit.payout_account_id",
+// "work.salary", "work.income_account_id"); ключи error.contract_not_amend, error.contract_dates_order,
+// error.contract_date_end_before_operations {date}, error.contract_deposit_rate_invalid,
+// error.contract_deposit_account_required, error.contract_deposit_account_unknown {id}, error.contract_work_salary_invalid,
+// error.contract_amend_no_changes ("id"), error.contract_amend_before_last ("date_time"; {date_time, id} последнего
+// проведенного), error.contract_amend_not_last ("id"; {id} последнего проведенного). Прочий платеж: поля "amount",
+// "account_id" (счет оплаты), "expense_account_id"; ключи error.contract_not_other_payment,
+// error.contract_expense_account_required, error.contract_expense_account_same_as_payment,
+// error.contract_account_same_as_deposit, error.contract_account_same_as_loan, error.contract_amount_invalid. Операции
+// кредита: поля "amount" (получение), "body", "interest", "amount" (платеж: error.contract_loan_payment_invalid),
+// "account_id" (счет оплаты: error.contract_account_same_as_loan); ключи error.contract_not_loan_operation,
+// error.contract_loan_amount_exceeded {amount, drawn} (проведение получения сверх суммы кредита),
+// error.contract_loan_body_exceeds_debt {debt} (проведение платежа с телом больше долга), error.contract_loan_debt_negative
+// {debt} (отмена получения после платежей), error.contract_loan_debt_not_zero {debt} (закрытие с долгом),
+// error.contract_remind_terms_rule_count {operation_id, count} (поле "rules": открытие кредита без единственного правила
+// периодичности платежа). Изменение условий кредита: поля "loan.rate", "loan.amount", "loan.payments_count",
+// "loan.repayment_kind_id", "loan.interest_account_id", "loan.payment_account_id", "loan.payment_period_kind",
+// "loan.payment_day_no"; ключи - как в ContractResult, а также error.contract_loan_amount_below_drawn {drawn},
+// error.contract_loan_payments_below_made {count}, error.contract_remind_period_invalid, error.contract_remind_day_invalid.
+// Отмена проведения открытия при других проведенных операциях - error.contract_has_posted_operations.
+message ContractBatchResult {
+  ContractBatch batch = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteContractBatchResponse {
+  repeated Violation violations = 1;
+}

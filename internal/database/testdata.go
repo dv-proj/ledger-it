@@ -17,6 +17,8 @@ const (
 	slugAssets   = "assets"
 	slugIncome   = "income"
 	slugExpenses = "expenses"
+	// slugLiabilities - раздел «Обязательства».
+	slugLiabilities = "liabilities"
 )
 
 var (
@@ -24,15 +26,17 @@ var (
 	tdChecking   = []string{slugAssets, "bank", "checking"}
 	tdSavings    = []string{slugAssets, "bank", "savings"}
 	tdReceivable = []string{slugAssets, "receivables"}
-	tdCreditCard = []string{"liabilities", "credit_card"}
-	tdLoans      = []string{"liabilities", "loans"}
+	tdCreditCard = []string{slugLiabilities, "credit_card"}
+	tdLoans      = []string{slugLiabilities, "loans"}
 	tdOpening    = []string{"equity", "opening"}
 	tdSalary     = []string{slugIncome, "salary"}
 	tdInterest   = []string{slugIncome, "interest"}
-	tdFood       = []string{slugExpenses, "food"}
-	tdRent       = []string{slugExpenses, "housing", "rent"}
-	tdUtilities  = []string{slugExpenses, "housing", "utilities"}
-	tdTransport  = []string{slugExpenses, "transport"}
+	// Счет дохода по процентам вкладов (ведется по контрагентам: проценты идут с банком).
+	tdDepositInterest = []string{slugIncome, "deposit_interest"}
+	tdFood            = []string{slugExpenses, "food"}
+	tdRent            = []string{slugExpenses, "housing", "rent"}
+	tdUtilities       = []string{slugExpenses, "housing", "utilities"}
+	tdTransport       = []string{slugExpenses, "transport"}
 	// Счета в иностранных валютах: первая и вторая валюты из ledger.TestForeignCurrencies.
 	tdForeignA  = []string{slugAssets, "foreign", "foreign_first"}
 	tdForeignB  = []string{slugAssets, "foreign", "foreign_second"}
@@ -54,6 +58,7 @@ var (
 var (
 	tdLandlord = ledger.CounterpartyFullCode(ledger.TestCounterpartyPartners, ledger.TestCounterpartyLandlord)
 	tdFriend   = ledger.CounterpartyFullCode(ledger.TestCounterpartyPartners, ledger.TestCounterpartyFriend)
+	tdBank     = ledger.CounterpartyFullCode(ledger.TestCounterpartyBank)
 )
 
 // Ключи примечаний, используемые в нескольких операциях.
@@ -91,7 +96,7 @@ func testBatches() []tdBatch {
 	return []tdBatch{
 		{1, 1, 9, 0, "testdata.initial_balances", []tdLine{{tdCash, 800, ""}, {tdChecking, 3000, ""}, {tdSavings, 10000, ""},
 			{tdCreditCard, -400, ""}, {tdOpening, -13400, ""}}, true},
-		{1, 5, 10, 30, noteSalary, []tdLine{{tdChecking, 2500, ""}, {tdSalary, -2500, ""}}, true},
+		{1, 5, 10, 30, noteSalary, []tdLine{{tdChecking, 2500, ""}, {tdSalary, -2500, tdEmployer}}, true},
 		{1, 6, 18, 5, noteRent, []tdLine{{tdRent, 900, tdLandlord}, {tdChecking, -900, ""}}, true},
 		{1, 8, 13, 15, "testdata.groceries_cash", []tdLine{{tdFood, 120, ""}, {tdCash, -120, ""}}, true},
 		{1, 10, 11, 0, "testdata.loan_received", []tdLine{{tdChecking, 2000, ""}, {tdLoans, -2000, tdFriend}}, true},
@@ -102,7 +107,7 @@ func testBatches() []tdBatch {
 		{1, 20, 8, 45, "testdata.transport_cash", []tdLine{{tdTransport, 45, ""}, {tdCash, -45, ""}}, true},
 		{1, 22, 15, 20, "testdata.fx_buy_second", []tdLine{{tdForeignB, 1500, ""}, {tdTradingB, -1500, ""}, {tdTradingDefault, 1650, ""},
 			{tdChecking, -1650, ""}}, true},
-		{2, 1, 10, 0, noteSalary, []tdLine{{tdChecking, 2500, ""}, {tdSalary, -2500, ""}}, true},
+		{2, 1, 10, 0, noteSalary, []tdLine{{tdChecking, 2500, ""}, {tdSalary, -2500, tdEmployer}}, true},
 		{2, 3, 18, 10, noteRent, []tdLine{{tdRent, 900, tdLandlord}, {tdChecking, -900, ""}}, true},
 		{2, 4, 12, 30, "testdata.fx_buy_first_again", []tdLine{{tdForeignA, 500, ""}, {tdTradingA, -500, ""}, {tdTradingDefault, 575, ""},
 			{tdChecking, -575, ""}}, true},
@@ -117,7 +122,7 @@ func testBatches() []tdBatch {
 		{2, 21, 8, 30, "testdata.transport_cash", []tdLine{{tdTransport, 60, ""}, {tdCash, -60, ""}}, true},
 		{2, 22, 20, 0, "testdata.utilities", []tdLine{{tdUtilities, 95, ""}, {tdChecking, -95, ""}}, true},
 		{2, 25, 13, 0, "testdata.fx_payment_received", []tdLine{{tdForeignB, 800, ""}, {tdFreelance, -800, ""}}, true},
-		{3, 1, 10, 0, noteSalary, []tdLine{{tdChecking, 2600, ""}, {tdSalary, -2600, ""}}, true},
+		{3, 1, 10, 0, noteSalary, []tdLine{{tdChecking, 2600, ""}, {tdSalary, -2600, tdEmployer}}, true},
 		{3, 3, 18, 0, noteRent, []tdLine{{tdRent, 900, tdLandlord}, {tdChecking, -900, ""}}, true},
 		{3, 5, 16, 45, "testdata.fx_exchange_for_groceries", []tdLine{{tdCash, 60, ""}, {tdTradingDefault, -60, ""}, {tdTradingA, 55, ""},
 			{tdForeignA, -55, ""}}, true},
@@ -169,7 +174,10 @@ func seedTestOperations(ctx context.Context, db *sql.DB, params CreateParams) er
 	if err = seedTestInvent(ctx, svc, ids, counterparties, first, params); err != nil {
 		return err
 	}
-	return seedTestPurchSales(ctx, svc, ids, counterparties, first, params)
+	if err = seedTestPurchSales(ctx, svc, ids, counterparties, first, params); err != nil {
+		return err
+	}
+	return seedTestContracts(ctx, svc, ids, counterparties, first, params)
 }
 
 // tdMoment возвращает момент тестовой записи: месяц (1 - три месяца назад, 3 - прошлый), день и время;

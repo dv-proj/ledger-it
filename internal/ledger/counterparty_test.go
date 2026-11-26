@@ -139,7 +139,8 @@ func TestTestChartCounterpartyRequirements(t *testing.T) {
 	}
 	walk(TestChart("USD"))
 	want := map[string]CounterpartyRequirement{"account.housing": RequirementYes, "account.utilities": RequirementNo,
-		"account.loans": RequirementYes}
+		"account.loans": RequirementYes, "account.salary": RequirementYes, "account.taxes": RequirementYes,
+		"account.deposit_interest": RequirementYes, "account.loan_interest": RequirementYes}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("requirements = %v, want %v", got, want)
 	}

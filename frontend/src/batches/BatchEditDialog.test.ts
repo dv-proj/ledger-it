@@ -8,6 +8,7 @@ import type {Violation} from '@/api/gen/common'
 import type {Counterparty} from '@/api/gen/counterparty'
 import {accountService, batchService, databaseService, itemService, locationService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
+import {toStamp} from '@/format/datetime'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import BatchEditDialog from './BatchEditDialog.vue'
@@ -75,7 +76,7 @@ describe('BatchEditDialog', () => {
   it('starts today with one empty row and no operation selector', async () => {
     const w = await mountDialog()
     expect(w.find('select').exists()).toBe(false)
-    expect((w.findAll('.head input')[0]!.element as HTMLInputElement).value).toMatch(/^\d{2}\.\d{2}\.\d{4}$/)
+    expect((w.findAll('.head input')[0]!.element as HTMLInputElement).value).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/)
     expect(rows(w)).toHaveLength(1)
     expect(buttons(w)).toEqual(['Save (Ctrl+Enter)', 'Post (F9)', 'Close'])
   })
@@ -117,6 +118,38 @@ describe('BatchEditDialog', () => {
     expect(cells).toEqual(['USD', '10,00', '4,00', '6,00'])
   })
 
+  describe('date and time field', () => {
+    const saveWith = async (text: string) => {
+      const w = await mountDialog()
+      await fill(w, 0, '10:01', 'debit', '10,5')
+      await fill(w, 1, '20', 'credit', '10,5')
+      vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('42'), violations: []})
+      const field = w.find('.head input')
+      await field.setValue(text)
+      await w.find('footer .btn').trigger('click')
+      await flushPromises()
+      return {field, input: vi.mocked(batchService.saveBatch).mock.calls[0]?.[0]}
+    }
+
+    it('sends the typed date and time as a UTC stamp', async () => {
+      expect((await saveWith('25.11.2026 10:49')).input?.date_time).toBe(toStamp(new Date(2026, 10, 25, 10, 49, 0)))
+    })
+
+    it('accepts digits-only input', async () => {
+      expect((await saveWith('251120261049')).input?.date_time).toBe(toStamp(new Date(2026, 10, 25, 10, 49, 0)))
+    })
+
+    it('sends "0" (now) for an empty text', async () => {
+      expect((await saveWith('')).input?.date_time).toBe('0')
+    })
+
+    it('does not save an unparsable text and marks the field invalid', async () => {
+      const {field, input} = await saveWith('nonsense')
+      expect(input).toBeUndefined()
+      expect(field.attributes('aria-invalid')).toBe('true')
+    })
+  })
+
   it('saves signed amounts without empty rows and keeps the dialog open; a repeated save updates the same batch', async () => {
     const w = await mountDialog()
     await fill(w, 0, '10:01', 'debit', '10,5')
@@ -142,12 +175,12 @@ describe('BatchEditDialog', () => {
     expect(batchService.saveBatch).toHaveBeenCalledTimes(1)
   })
 
-  it('removes the current row with Ctrl+Delete and the row button', async () => {
+  it('removes the current row with Ctrl+F8 and the row button', async () => {
     const w = await mountDialog()
     await fill(w, 0, '10:01', 'debit', '1')
     await fill(w, 1, '20', 'credit', '1')
     await acctCell(w, 0).trigger('focusin')
-    await w.find('.batch-form').trigger('keydown', {key: 'Delete', ctrlKey: true})
+    await w.find('.batch-form').trigger('keydown', {key: 'F8', ctrlKey: true})
     expect(rows(w)).toHaveLength(2)
     expect(pickerLabel(acctCell(w, 0))).toBe('20')
     await rows(w)[0]!.find('.row-del').trigger('click')
@@ -598,41 +631,34 @@ describe('BatchEditDialog', () => {
       expect(rows(w)).toHaveLength(2)
     })
 
-    it('has only the "+" button in the popup (no catalog window)', async () => {
+    it('has only the "..." button in the popup (no "+")', async () => {
       const w = await mountWith()
       await openPicker(acctCell(w, 0))
-      expect(popupEl()!.querySelector('.picker-add')).not.toBeNull()
-      expect(popupEl()!.querySelector('[data-test=picker-browse]')).toBeNull()
+      expect(popupEl()!.querySelector('[data-test=picker-browse]')).not.toBeNull()
+      expect(popupEl()!.querySelector('.picker-add')).toBeNull()
     })
 
-    it('"+" opens the account editor, reloads the list and selects the created account in that line', async () => {
+    it('"..." opens the accounts window in pick mode, reloads the list and selects the picked account in that line', async () => {
+      const dialogs = useDialogs()
       const w = await mountWith()
       const reload = vi.fn(async () => w.setProps({accounts: [...accounts, created]}))
       await w.setProps({reloadAccounts: reload})
-      await openPicker(acctCell(w, 0))
-      document.body.querySelector<HTMLButtonElement>('.picker-add')!.click()
-      await flushPromises()
-      expect(w.find('.account-editor-stub').exists()).toBe(true)
-      expect(document.activeElement).toBe(acctCell(w, 0).element)
-      await w.find('.stub-save').trigger('click')
+      await pressBrowse(acctCell(w, 0))
+      expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['accounts'])
+      dialogs.finishPick(dialogs.pickers.value[0]!.key, '9')
       await flushPromises()
       expect(reload).toHaveBeenCalledTimes(1)
-      expect(w.find('.account-editor-stub').exists()).toBe(false)
       expect(pickerLabel(acctCell(w, 0))).toBe('90')
       expect(rows(w)[0]!.findAll('td')[2]!.text()).toBe('UZS')
     })
 
-    it('cancelling the account editor leaves the line unchanged', async () => {
-      const reload = vi.fn()
-      const w = await mountWith(reload)
+    it('closing the accounts window without a choice leaves the line unchanged', async () => {
+      const dialogs = useDialogs()
+      const w = await mountWith(vi.fn())
       await choose(acctCell(w, 0), '10:01')
-      await openPicker(acctCell(w, 0))
-      document.body.querySelector<HTMLButtonElement>('.picker-add')!.click()
+      await pressBrowse(acctCell(w, 0))
+      dialogs.finishPick(dialogs.pickers.value[0]!.key, null)
       await flushPromises()
-      await w.find('.stub-cancel').trigger('click')
-      await flushPromises()
-      expect(w.find('.account-editor-stub').exists()).toBe(false)
-      expect(reload).not.toHaveBeenCalled()
       expect(pickerLabel(acctCell(w, 0))).toBe('10:01')
     })
 

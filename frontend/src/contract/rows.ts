@@ -1,0 +1,58 @@
+import type {Contract} from '@/api/gen/contract'
+import {lineAccountText} from '@/batches/rows'
+import {formatMoney} from '@/format/scaled'
+import {rateText} from './rate'
+import {apiDateText} from './dates'
+import {enumLabel} from './labels'
+
+// Строка таблицы договоров: готовые к выводу тексты
+export interface ContractRow {
+  id: string
+  kind: string
+  state: string
+  // id состояния: по нему доступны действия "Открыть" и "Закрыть"
+  stateId: string
+  counterparty: string
+  currency: string
+  dateStart: string
+  dateEnd: string
+  // остаток вклада или долг по кредиту с символом валюты; у договоров других видов пусто
+  balance: string
+  // доступный остаток возобновляемой кредитной линии (лимит минус долг) с символом валюты; у других договоров пусто
+  available: string
+  // доступный остаток отрицателен: долг сверх лимита
+  overLimit: boolean
+  // ставка вклада или кредита в процентах ("10,25 %"); у договоров других видов пусто
+  rate: string
+  note: string
+}
+
+export interface ContractRowFormat {
+  codeSeparator: string
+  dateFormat: string
+  decimalSeparator: string
+}
+
+/** Строки таблицы в порядке сервера. */
+export function contractRows(contracts: readonly Contract[], fmt: ContractRowFormat): ContractRow[] {
+  return contracts.map((c) => contractRow(c, c.deposit?.rate ?? c.loan?.rate, fmt))
+}
+
+// rate - ставка вклада или кредита (у других видов не задана)
+function contractRow(c: Contract, rate: string | undefined, fmt: ContractRowFormat): ContractRow {
+  return {
+    id: c.id,
+    kind: enumLabel('contract_kind', c.kind),
+    state: enumLabel('contract_state', c.state),
+    stateId: c.state?.id ?? '',
+    counterparty: c.counterparty && c.counterparty.id !== '0' ? lineAccountText(c.counterparty.full_code, c.counterparty.name, fmt.codeSeparator) : '',
+    currency: c.currency?.id ?? '',
+    dateStart: apiDateText(c.date_start, fmt.dateFormat),
+    dateEnd: apiDateText(c.date_end, fmt.dateFormat),
+    balance: rate !== undefined ? formatMoney(c.balance, c.currency, fmt.decimalSeparator) : '',
+    available: c.loan?.revolving ? formatMoney(c.available, c.currency, fmt.decimalSeparator) : '',
+    overLimit: !!c.loan?.revolving && c.available.startsWith('-'),
+    rate: rate !== undefined ? `${rateText(rate, fmt.decimalSeparator)} %` : '',
+    note: c.note,
+  }
+}

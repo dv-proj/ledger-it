@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {nextTick, ref} from 'vue'
+import {nextTick, onBeforeUnmount, ref, watch} from 'vue'
 
 // Кнопка с выпадающей панелью: панель закрывается по Escape, щелчку вне ее и уходу фокуса; стрелки Вверх/Вниз переходят между элементами панели.
 // Атрибуты (data-test, title...) относятся к кнопке; содержимое панели - слот, close закрывает панель и возвращает фокус на кнопку.
@@ -19,6 +19,12 @@ async function show(): Promise<void> {
   open.value = true
   await nextTick()
   items()[0]?.focus()
+  // Открытие с клавиатуры: фокус мог не закрепиться (элемент еще не отрисован или фокус вернули) - повторная попытка после отрисовки
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      if (open.value && !root.value?.contains(document.activeElement)) items()[0]?.focus()
+    })
+  }
 }
 
 function close(toTrigger = true): void {
@@ -44,6 +50,28 @@ function onKeydown(e: KeyboardEvent): void {
     list[(next + list.length) % list.length]?.focus()
   }
 }
+
+// Пока панель открыта, стрелки и Escape обрабатываются и тогда, когда фокус остался вне панели (например, на таблице после открытия
+// с горячей клавиши): без этого стрелки двигали бы выбор в таблице под панелью
+function onDocumentKeydown(e: KeyboardEvent): void {
+  if (!open.value || root.value?.contains(e.target as Node | null)) return
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    close()
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    e.stopPropagation()
+    const list = items()
+    if (list.length === 0) return
+    list[e.key === 'ArrowDown' ? 0 : list.length - 1]!.focus()
+  }
+}
+watch(open, (isOpen) => {
+  if (isOpen) document.addEventListener('keydown', onDocumentKeydown, true)
+  else document.removeEventListener('keydown', onDocumentKeydown, true)
+})
+onBeforeUnmount(() => document.removeEventListener('keydown', onDocumentKeydown, true))
 
 function onFocusout(e: FocusEvent): void {
   if (!root.value?.contains(e.relatedTarget as Node | null)) close(false)

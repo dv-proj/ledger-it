@@ -23,7 +23,16 @@ func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
 	svc := New()
 	t.Cleanup(func() { _ = svc.Close() })
+	pinLocation(t, time.UTC)
 	return &testEnv{t: t, ctx: context.Background(), dir: t.TempDir(), svc: svc}
+}
+
+// pinLocation задает часовой пояс пользователя на время теста (по умолчанию тесты БД идут в UTC).
+func pinLocation(t *testing.T, loc *time.Location) {
+	t.Helper()
+	prev := userLocation
+	userLocation = loc
+	t.Cleanup(func() { userLocation = prev })
 }
 
 // path возвращает путь к файлу в каталоге теста.

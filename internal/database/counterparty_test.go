@@ -15,6 +15,9 @@ var (
 	cpLandlord = cpPartners + ledger.FullCodeSeparator + string(ledger.TestCounterpartyLandlord)
 	cpFriend   = cpPartners + ledger.FullCodeSeparator + string(ledger.TestCounterpartyFriend)
 	cpEmployer = string(ledger.TestCounterpartyEmployer)
+	cpTax      = string(ledger.TestCounterpartyTax)
+	cpUnion    = string(ledger.TestCounterpartyUnion)
+	cpBank     = string(ledger.TestCounterpartyBank)
 )
 
 // counterpartyTree возвращает полные коды контрагентов в порядке lft с отступом по уровню (как accounts tree).
@@ -127,7 +130,7 @@ func TestCounterpartiesEmptyByDefault(t *testing.T) {
 
 func TestListCounterparties(t *testing.T) {
 	env := accountEnv(t)
-	want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), cpEmployer}
+	want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), cpEmployer, cpTax, cpUnion, cpBank}
 	if got := env.counterpartyTree(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("tree = %v, want %v", got, want)
 	}
@@ -140,8 +143,8 @@ func TestListCounterparties(t *testing.T) {
 	if byCode[cpEmployer].ParentID != 0 || byCode[cpEmployer].HasChildren || byCode[cpEmployer].Name == "" {
 		t.Errorf("employer = %+v", byCode[cpEmployer])
 	}
-	// Тестовые операции используют арендодателя и друга (займы); группа и работодатель свободны.
-	for code, want := range map[string]bool{cpPartners: false, cpLandlord: true, cpFriend: true, cpEmployer: false} {
+	// Тестовые операции используют арендодателя и друга (займы), а договоры - работодателя; группа свободна.
+	for code, want := range map[string]bool{cpPartners: false, cpLandlord: true, cpFriend: true, cpEmployer: true} {
 		if byCode[code].HasOperations != want {
 			t.Errorf("%s has_operations = %v, want %v", code, byCode[code].HasOperations, want)
 		}
@@ -150,8 +153,8 @@ func TestListCounterparties(t *testing.T) {
 
 func TestCreateCounterparty(t *testing.T) {
 	env := accountEnv(t)
-	top := env.createCounterparty(ledger.CounterpartyInput{Code: "BANK", Name: "  Bank  "})
-	if top.FullCode != "BANK" || top.Level != 0 || top.ParentID != 0 || top.Name != "Bank" || top.HasChildren || top.HasOperations {
+	top := env.createCounterparty(ledger.CounterpartyInput{Code: "SHOP", Name: "  Shop  "})
+	if top.FullCode != "SHOP" || top.Level != 0 || top.ParentID != 0 || top.Name != "Shop" || top.HasChildren || top.HasOperations {
 		t.Errorf("top = %+v", top)
 	}
 	child := env.createCounterparty(ledger.CounterpartyInput{Parent: env.counterpartyID(cpPartners), Code: "NEIGHBOR", Name: "Neighbor"})
@@ -159,7 +162,7 @@ func TestCreateCounterparty(t *testing.T) {
 		t.Errorf("child = %+v", child)
 	}
 	// Новый потомок встает последним среди потомков родителя; корень - после последнего корня.
-	want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), ind(1, child.FullCode), cpEmployer, "BANK"}
+	want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), ind(1, child.FullCode), cpEmployer, cpTax, cpUnion, cpBank, "SHOP"}
 	if got := env.counterpartyTree(); !reflect.DeepEqual(got, want) {
 		t.Errorf("tree = %v, want %v", got, want)
 	}
@@ -236,7 +239,7 @@ func TestUpdateCounterpartyRenamesSubtree(t *testing.T) {
 	if got.FullCode != "PEOPLE" || got.Name != "People" || got.ID != partners {
 		t.Errorf("updated = %+v", got)
 	}
-	want := []string{"PEOPLE", ind(1, "PEOPLE~LANDLORD"), ind(1, "PEOPLE~FRIEND"), cpEmployer}
+	want := []string{"PEOPLE", ind(1, "PEOPLE~LANDLORD"), ind(1, "PEOPLE~FRIEND"), cpEmployer, cpTax, cpUnion, cpBank}
 	if tree := env.counterpartyTree(); !reflect.DeepEqual(tree, want) {
 		t.Errorf("tree = %v, want %v", tree, want)
 	}
@@ -259,7 +262,7 @@ func TestUpdateCounterpartyMove(t *testing.T) {
 		t.Errorf("moved = %+v", moved)
 	}
 	want := []string{cpEmployer, ind(1, cpEmployer+"~"+cpPartners), ind(2, cpEmployer+"~"+cpPartners+"~LANDLORD"),
-		ind(2, cpEmployer+"~"+cpPartners+"~FRIEND")}
+		ind(2, cpEmployer+"~"+cpPartners+"~FRIEND"), cpTax, cpUnion, cpBank}
 	if tree := env.counterpartyTree(); !reflect.DeepEqual(tree, want) {
 		t.Fatalf("tree = %v, want %v", tree, want)
 	}
@@ -274,7 +277,7 @@ func TestUpdateCounterpartyMove(t *testing.T) {
 	if top.Level != 0 || top.FullCode != "FRIEND" || top.ParentID != 0 {
 		t.Errorf("top = %+v", top)
 	}
-	want = []string{cpEmployer, ind(1, cpEmployer+"~"+cpPartners), ind(2, cpEmployer+"~"+cpPartners+"~LANDLORD"), "FRIEND"}
+	want = []string{cpEmployer, ind(1, cpEmployer+"~"+cpPartners), ind(2, cpEmployer+"~"+cpPartners+"~LANDLORD"), cpTax, cpUnion, cpBank, "FRIEND"}
 	if tree := env.counterpartyTree(); !reflect.DeepEqual(tree, want) {
 		t.Errorf("tree = %v, want %v", tree, want)
 	}
@@ -366,13 +369,15 @@ func TestDeleteCounterparty(t *testing.T) {
 		t.Fatalf("delete leaf: violations = %+v, err = %v", vs, err)
 	}
 	assertNestedSetOf(t, env, tableCounterparties)
-	want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), cpEmployer}
+	want := []string{cpPartners, ind(1, cpLandlord), ind(1, cpFriend), cpEmployer, cpTax, cpUnion, cpBank}
 	if got := env.counterpartyTree(); !reflect.DeepEqual(got, want) {
 		t.Errorf("tree = %v, want %v", got, want)
 	}
-	// Первый корень: правее лежащие узлы сдвигаются.
-	if vs, err := env.svc.DeleteCounterparty(env.ctx, env.counterpartyID(cpEmployer)); err != nil || len(vs) > 0 {
-		t.Fatalf("delete employer: violations = %+v, err = %v", vs, err)
+	// Корень без ссылок удаляется, правее лежащие узлы сдвигаются.
+	first := env.createCounterparty(ledger.CounterpartyInput{Code: "FIRST", Name: "First"})
+	env.createCounterparty(ledger.CounterpartyInput{Code: "SECOND", Name: "Second"})
+	if vs, err := env.svc.DeleteCounterparty(env.ctx, first.ID); err != nil || len(vs) > 0 {
+		t.Fatalf("delete root: violations = %+v, err = %v", vs, err)
 	}
 	assertNestedSetOf(t, env, tableCounterparties)
 }
@@ -414,10 +419,11 @@ func TestDeleteCounterpartyViolations(t *testing.T) {
 // Контрагент, использованный только в черновике, тоже не удаляется; после удаления черновика - удаляется.
 func TestDeleteCounterpartyUsedInDraft(t *testing.T) {
 	env := accountEnv(t)
-	emp := env.counterpartyID(cpEmployer)
+	const code = "TEMP"
+	emp := env.createCounterparty(ledger.CounterpartyInput{Code: code, Name: "Temp"}).ID
 	b := env.saveBatch(ledger.BatchInput{DateTime: postDT, Lines: []ledger.BatchLineInput{
 		{AccountID: env.accountID(cCash), Amount: 1, CounterpartyID: emp}}})
-	if !env.counterparties()[cpEmployer].HasOperations {
+	if !env.counterparties()[code].HasOperations {
 		t.Error("has_operations must be true for a draft line")
 	}
 	vs, err := env.svc.DeleteCounterparty(env.ctx, emp)

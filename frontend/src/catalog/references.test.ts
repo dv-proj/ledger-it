@@ -1,7 +1,8 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {getOpenAsTab, setOpenAsTab} from '@/api/shell'
-import {currencyService, unitService} from '@/api/rpc'
+import {contractSalaryAccountService, currencyService, unitService} from '@/api/rpc'
+import {ICONS} from '@/icons/registry'
 import DialogHost from '@/dialogs/DialogHost.vue'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
@@ -13,6 +14,7 @@ import {isOpenAsTab, openReference, refKinds, resetReferenceModes, setOpenAsTabM
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   unitService: {listUnits: vi.fn(), createUnit: vi.fn(), updateUnit: vi.fn(), deleteUnit: vi.fn()},
+  contractSalaryAccountService: {listSalaryAccounts: vi.fn()},
   currencyService: {listCurrencyRows: vi.fn(), listStandardCurrencies: vi.fn(), createCurrency: vi.fn(), updateCurrency: vi.fn(), deleteCurrency: vi.fn()},
 }))
 
@@ -26,8 +28,10 @@ beforeEach(() => {
   tabs.clear()
   dialogs.closeUnits()
   dialogs.closeCurrencies()
+  dialogs.closeSalaryAccounts()
   vi.mocked(getOpenAsTab).mockResolvedValue({})
   vi.mocked(unitService.listUnits).mockResolvedValue({units: [{id: '1', code: 'pcs', name: 'Pieces', denom: 1, used: false}]})
+  vi.mocked(contractSalaryAccountService.listSalaryAccounts).mockResolvedValue({salary_accounts: []})
   vi.mocked(currencyService.listCurrencyRows).mockResolvedValue({currencies: []} as never)
   vi.mocked(currencyService.listStandardCurrencies).mockResolvedValue({currencies: []})
 })
@@ -67,6 +71,23 @@ describe('reference windows: dialog or tab', () => {
     for (const kind of refKinds) expect(isRestorable(`ref.${kind}`)).toBe(true)
     expect(restoreTabs({db_path: '/d', ids: ['ref.currencies', 'ref.units'], active: 'ref.units'} as never, '/d')).toBe(2)
     expect(snapshotTabs('/d')).toEqual({db_path: '/d', ids: ['ref.currencies', 'ref.units'], active: 'ref.units'})
+  })
+
+  it('the dialog title and the tab title show the icon of the reference command', async () => {
+    const host = mount(DialogHost, {attachTo: document.body})
+    const panel = mount(TabPanel, {attachTo: document.body})
+    await openReference('units')
+    await flushPromises()
+    const ruler = (w: ReturnType<typeof mount>, sel: string) => w.findAll(`${sel} svg path`).map((p) => p.attributes('d'))
+    expect(ruler(host, '.dialog-title')).toEqual(ICONS.ruler)
+    expect(host.find('.dialog-title').text()).toContain('Units')
+
+    await setOpenAsTabMode('units', true)
+    await flushPromises()
+    expect(ruler(panel, '[role=tab]')).toEqual(ICONS.ruler)
+    expect(panel.find('[role=tab]').text()).toBe('Units')
+    host.unmount()
+    panel.unmount()
   })
 
   it('units: the checkbox switches a dialog into a tab and back, closing the tab closes only that tab', async () => {
@@ -116,6 +137,40 @@ describe('reference windows: dialog or tab', () => {
     expect(picker.find('[data-test=pick]').exists()).toBe(true)
     await picker.find('footer button:last-child').trigger('click')
     expect(await result).toBeNull()
+    host.unmount()
+    panel.unmount()
+  })
+
+  it('salary accruals and deductions: the checkbox switches the dialog into a persistent closable tab and back', async () => {
+    const host = mount(DialogHost, {attachTo: document.body})
+    const panel = mount(TabPanel, {attachTo: document.body})
+    await openReference('salaryAccounts')
+    await flushPromises()
+    expect(dialogs.salaryAccountsOpen.value).toBe(true)
+    expect(host.find('[data-test=open-as-tab]').exists()).toBe(true)
+
+    await host.find<HTMLInputElement>('[data-test=open-as-tab]').setValue(true)
+    await flushPromises()
+    expect(setOpenAsTab).toHaveBeenCalledWith('salaryAccounts', true)
+    expect(dialogs.salaryAccountsOpen.value).toBe(false)
+    expect(tabs.activeId.value).toBe('ref.salaryAccounts')
+    expect(tabs.active.value?.closable).toBe(true)
+    expect(panel.find('.catalog-tab').exists()).toBe(true)
+    expect(isRestorable('ref.salaryAccounts')).toBe(true)
+
+    // сохраненное предпочтение действует и после перезапуска
+    tabs.clear()
+    resetReferenceModes()
+    vi.mocked(getOpenAsTab).mockResolvedValue({salaryAccounts: true})
+    await openReference('salaryAccounts')
+    expect(dialogs.salaryAccountsOpen.value).toBe(false)
+    expect(tabs.activeId.value).toBe('ref.salaryAccounts')
+
+    await setOpenAsTabMode('salaryAccounts', false)
+    expect(setOpenAsTab).toHaveBeenLastCalledWith('salaryAccounts', false)
+    expect(dialogs.salaryAccountsOpen.value).toBe(true)
+    expect(tabs.tabs.value).toEqual([])
+    dialogs.closeSalaryAccounts()
     host.unmount()
     panel.unmount()
   })

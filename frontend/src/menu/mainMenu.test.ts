@@ -24,11 +24,24 @@ describe('useMainMenu', () => {
     const menu = useMainMenu()
     expect(shape(menu.value)).toEqual([
       {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, {theme: ['theme.system', 'theme.light', 'theme.dark']}, 'db.wal', 'db.params']}, '-', 'app.exit']},
-      {references: ['currencies.open', 'counterparties.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open']},
-      {operations: ['batches.open', 'exchanges.open', 'invent.open', 'purch.open', 'sales.open']},
+      {references: ['currencies.open', 'counterparties.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open', '-', 'salaryAccounts.open']},
+      {operations: ['batches.open', 'exchanges.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open']},
       {reports: ['itemStocks.open']},
       'app.about',
     ])
+  })
+
+  it('references, operations and reports items carry the command icons, the file menu has none', () => {
+    const menu = useMainMenu().value as MenuItem[]
+    const cmd = useCommands()
+    const leaves = (id: string) => menu.find((n) => n.id === id)!.children!.filter((n): n is MenuItem => !isSeparator(n))
+    for (const id of ['references', 'operations', 'reports']) {
+      for (const item of leaves(id)) {
+        expect(item.icon, item.id).toBeTruthy()
+        expect(item.icon).toBe(cmd[item.id as keyof typeof cmd].icon)
+      }
+    }
+    expect(leaves('file').some((item) => item.icon)).toBe(false)
   })
 
   it('отмечен только текущий язык', () => {
@@ -152,7 +165,7 @@ describe('useMainMenu', () => {
   it('Currency exchange item sits next to GL entries, is enabled only with an open database and opens the closable tab', async () => {
     const operations = () => (useMainMenu().value[2] as MenuItem).children as MenuItem[]
     const item = () => operations()[1] as MenuItem
-    expect(operations().map((n) => n.id)).toEqual(['batches.open', 'exchanges.open', 'invent.open', 'purch.open', 'sales.open'])
+    expect(operations().map((n) => n.id)).toEqual(['batches.open', 'exchanges.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open'])
     expect(item().label).toBe('Currency exchange')
     expect(item().enabled).toBe(false)
     setLanguage('ru_RU')
@@ -228,6 +241,45 @@ describe('useMainMenu', () => {
     expect(tabs.activeId.value).toBe('sales')
     expect(tabs.active.value?.closable).toBe(true)
     tabs.clear()
+  })
+
+  it('Contracts item follows Sales, needs an open database and opens the closable tab', async () => {
+    const item = () => ((useMainMenu().value[2] as MenuItem).children as MenuItem[])[5] as MenuItem
+    expect(item().id).toBe('contracts.open')
+    expect(item().label).toBe('Contracts')
+    expect(item().enabled).toBe(false)
+    setLanguage('ru_RU')
+    expect(item().label).toBe('Договоры')
+    setLanguage('en_US')
+    vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
+    await useShell().openDatabase()
+    expect(item().enabled).toBe(true)
+    const tabs = useTabs()
+    tabs.clear()
+    await item().run?.()
+    expect(tabs.activeId.value).toBe('contracts')
+    expect(tabs.active.value?.closable).toBe(true)
+    tabs.clear()
+  })
+
+  it('Salary accruals and deductions catalog sits last in References and opens its window only with an open database', async () => {
+    const refs = () => (useMainMenu().value[1] as MenuItem).children as MenuItem[]
+    const item = () => refs()[refs().length - 1] as MenuItem
+    expect(item().id).toBe('salaryAccounts.open')
+    expect(item().label).toBe('Salary accruals and deductions')
+    expect(item().enabled).toBe(false)
+    setLanguage('ru_RU')
+    expect(item().label).toBe('Начисления и удержания по зарплате')
+    setLanguage('en_US')
+    vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
+    await useShell().openDatabase()
+    expect(item().enabled).toBe(true)
+    const dialogs = useDialogs()
+    await item().run?.()
+    expect(dialogs.salaryAccountsOpen.value).toBe(true)
+    dialogs.closeSalaryAccounts()
   })
 
   it('Items, Units and Locations open their windows only with an open database', async () => {

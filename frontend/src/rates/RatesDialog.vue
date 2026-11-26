@@ -68,20 +68,17 @@ async function onSaved(rate: ExchangeRate): Promise<void> {
   await list.reload(rate.id)
 }
 
-// Ввод текста: клавиша Delete там стирает символы, а не удаляет курс
-const isTextField = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
-
-// Горячие клавиши окна: Insert - создать, F2 - изменить, Delete - удалить; Esc обрабатывает BaseDialog
+// Горячие клавиши окна: F2 - создать, F7 - изменить, F8 - удалить; Esc обрабатывает BaseDialog
 function onKeydown(e: KeyboardEvent): void {
-  if (e.key === 'Delete') {
+  if (e.key === 'F8') {
     // не в полях ввода и не поверх другого диалога
-    if (isTextField(e.target) || editor.value || dialogs.confirm.value || dialogs.message.value) return
+    if (editor.value || dialogs.confirm.value || dialogs.message.value) return
     e.preventDefault()
     void removeSelected()
-  } else if (e.key === 'Insert') {
+  } else if (e.key === 'F2') {
     e.preventDefault()
     openNew()
-  } else if (e.key === 'F2') {
+  } else if (e.key === 'F7') {
     e.preventDefault()
     openEdit()
   }
@@ -152,9 +149,9 @@ function onTableKeydown(e: KeyboardEvent): void {
       </div>
     </div>
     <template #footer>
-      <button type="button" class="btn" :title="`${t('rates.button.new')} (Insert)`" @click="openNew">{{ t('rates.button.new') }} (Insert)</button>
-      <button type="button" class="btn" :title="`${t('rates.button.edit')} (F2)`" :disabled="!selected" @click="openEdit">{{ t('rates.button.edit') }} (F2)</button>
-      <button type="button" class="btn" :title="`${t('rates.button.delete')} (Del)`" :disabled="!selected" @click="removeSelected">{{ t('rates.button.delete') }} (Del)</button>
+      <button type="button" class="btn" :title="`${t('rates.button.new')} (F2)`" @click="openNew">{{ t('rates.button.new') }} (F2)</button>
+      <button type="button" class="btn" :title="`${t('rates.button.edit')} (F7)`" :disabled="!selected" @click="openEdit">{{ t('rates.button.edit') }} (F7)</button>
+      <button type="button" class="btn" :title="`${t('rates.button.delete')} (F8)`" :disabled="!selected" @click="removeSelected">{{ t('rates.button.delete') }} (F8)</button>
       <button type="button" class="btn" @click="emit('close')">{{ t('dialog.close') }}</button>
     </template>
   </CatalogFrame>

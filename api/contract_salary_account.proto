@@ -1,0 +1,94 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// ContractSalaryAccountService - справочник "Начисления и удержания по зарплате" открытой БД (таблица
+// contract_salary_account): виды строк выплат со счетом по умолчанию и направлением. Изменение справочника
+// существующие строки выплат не меняет.
+service ContractSalaryAccountService {
+  // ListSalaryAccounts возвращает все виды по названию.
+  rpc ListSalaryAccounts(ListSalaryAccountsRequest) returns (ListSalaryAccountsResponse);
+  // GetSalaryAccount возвращает вид; неизвестный id - ошибка.
+  rpc GetSalaryAccount(SalaryAccountIdRequest) returns (SalaryAccount);
+  // CreateSalaryAccount добавляет вид. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+  rpc CreateSalaryAccount(SalaryAccountInput) returns (SalaryAccountResult);
+  // UpdateSalaryAccount изменяет вид (те же правила, что при создании). Неизвестный id - ошибка.
+  rpc UpdateSalaryAccount(UpdateSalaryAccountRequest) returns (SalaryAccountResult);
+  // DeleteSalaryAccount удаляет вид, на который не ссылаются строки выплат; иначе нарушение
+  // error.contract_salary_account_in_use. Неизвестный id - ошибка.
+  rpc DeleteSalaryAccount(SalaryAccountIdRequest) returns (DeleteSalaryAccountResponse);
+}
+
+// SalaryDirection - направление вида: начисление (кредит счета дохода, в строке выплаты сумма отрицательна) или
+// удержание (дебет счета расхода или налога, сумма положительна).
+enum SalaryDirection {
+  // Не задано (при сохранении - нарушение error.contract_salary_account_direction_invalid).
+  SALARY_DIRECTION_UNSPECIFIED = 0;
+  SALARY_DIRECTION_ACCRUAL = 1;
+  SALARY_DIRECTION_DEDUCTION = 2;
+}
+
+// SalaryAccountRef - краткие сведения о виде в строке выплаты.
+message SalaryAccountRef {
+  int64 id = 1;
+  string name = 2;
+  SalaryDirection direction = 3;
+}
+
+// SalaryAccount - вид начисления или удержания.
+message SalaryAccount {
+  int64 id = 1;
+  string name = 2;
+  // Счет по умолчанию; в строку выплаты копируется при ее сохранении.
+  AccountRef account = 3;
+  // Валюта счета.
+  Currency currency = 4;
+  SalaryDirection direction = 5;
+  // На вид ссылаются строки выплат: удалить его нельзя.
+  bool in_use = 6;
+  // Контрагент по умолчанию: в строку выплаты копируется при ее сохранении, если в строке контрагент не задан. Не задан
+  // (поле пусто) - в строку идет контрагент договора.
+  CounterpartyRef counterparty = 7;
+}
+
+message ListSalaryAccountsRequest {}
+
+message ListSalaryAccountsResponse {
+  repeated SalaryAccount salary_accounts = 1;
+}
+
+message SalaryAccountIdRequest {
+  int64 id = 1;
+}
+
+// SalaryAccountInput - значения вида при создании/изменении. Название уникально; счет не виртуальный и не торговый.
+// counterparty_id - контрагент по умолчанию (0 - не задан), должен существовать.
+message SalaryAccountInput {
+  string name = 1;
+  int64 account_id = 2;
+  SalaryDirection direction = 3;
+  int64 counterparty_id = 4;
+}
+
+message UpdateSalaryAccountRequest {
+  int64 id = 1;
+  SalaryAccountInput salary_account = 2;
+}
+
+// SalaryAccountResult - итог создания/изменения: вид в актуальном виде либо нарушения. Поля нарушений: "name",
+// "account_id", "direction", "counterparty_id", "id". Ключи: error.contract_salary_account_name_required,
+// error.contract_salary_account_name_duplicate, error.contract_salary_account_account_required,
+// error.contract_salary_account_account_unknown {id}, error.contract_salary_account_account_invalid {id},
+// error.contract_salary_account_direction_invalid, error.contract_salary_account_counterparty_unknown {id}.
+message SalaryAccountResult {
+  SalaryAccount salary_account = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteSalaryAccountResponse {
+  repeated Violation violations = 1;
+}

@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {accountService, batchService} from '@/api/rpc'
+import {accountService, batchService, contractService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {useEnums} from './store'
 
@@ -7,6 +7,7 @@ vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   accountService: {listKinds: vi.fn()},
   batchService: {listOperations: vi.fn()},
+  contractService: {listContractKinds: vi.fn(), listContractStates: vi.fn(), listContractOperations: vi.fn(), listContractRepaymentKinds: vi.fn()},
 }))
 
 describe('enums store', () => {
@@ -17,6 +18,38 @@ describe('enums store', () => {
     await e.sync('')
     vi.mocked(accountService.listKinds).mockResolvedValue({kinds: [{id: 'assets', name: 'Assets', invert_sign: false}, {id: 'equity', name: 'Equity', invert_sign: true}]})
     vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'general', label: 'General', is_auto: false}]})
+    vi.mocked(contractService.listContractKinds).mockResolvedValue({kinds: [{id: 'work', label: 'Work'}, {id: 'deposit', label: 'Deposit'}]})
+    vi.mocked(contractService.listContractStates).mockResolvedValue({states: [{id: 'draft', label: 'Draft'}]})
+    vi.mocked(contractService.listContractRepaymentKinds).mockResolvedValue({kinds: [{id: 'equal', label: 'Equal'}, {id: 'annuity', label: 'Annuity'}]})
+    vi.mocked(contractService.listContractOperations).mockImplementation(async (req) => ({operations: req.kind_id === 'deposit'
+      ? [{id: 'topup', label: 'Top-up'}]
+      : req.kind_id === 'work' ? [{id: 'payout', label: 'Payout'}] : [{id: 'payout', label: 'Payout'}, {id: 'topup', label: 'Top-up'}]}))
+  })
+
+  it('loads the contract kinds, states, operations and the operations allowed per kind', async () => {
+    await e.load()
+    expect(e.contractKinds.value.map((k) => k.id)).toEqual(['work', 'deposit'])
+    expect(e.contractKindLabel('deposit')).toBe('Deposit')
+    expect(e.contractKindLabel('x')).toBe('x')
+    expect(e.contractStateLabel('draft')).toBe('Draft')
+    expect(e.contractStateLabel('x')).toBe('x')
+    expect(e.contractOperationLabel('topup')).toBe('Top-up')
+    expect(e.contractOperationLabel('x')).toBe('x')
+    expect(e.contractKindOperations('deposit').map((o) => o.id)).toEqual(['topup'])
+    expect(e.contractKindOperations('work').map((o) => o.id)).toEqual(['payout'])
+    expect(e.contractKindOperations('x')).toEqual([])
+    expect(e.contractKindOperations(undefined)).toEqual([])
+  })
+
+  it('loads the repayment kinds once and clears them on database close', async () => {
+    await e.sync('/a.db')
+    await e.sync('/a.db')
+    expect(contractService.listContractRepaymentKinds).toHaveBeenCalledTimes(1)
+    expect(e.contractRepaymentKinds.value.map((k) => k.id)).toEqual(['equal', 'annuity'])
+    expect(e.contractRepaymentKindLabel('annuity')).toBe('Annuity')
+    expect(e.contractRepaymentKindLabel('x')).toBe('x')
+    await e.sync('')
+    expect(e.contractRepaymentKinds.value).toEqual([])
   })
 
   it('loads both lists and resolves names with id fallback', async () => {
@@ -50,6 +83,10 @@ describe('enums store', () => {
     e.clear()
     expect(e.loaded.value).toBe(false)
     expect(e.kinds.value).toEqual([])
+    expect(e.contractKinds.value).toEqual([])
+    expect(e.contractStates.value).toEqual([])
+    expect(e.contractOperations.value).toEqual([])
+    expect(e.contractKindOperations('deposit')).toEqual([])
   })
 
   it('loads once per database path and reloads on a different path', async () => {
@@ -64,9 +101,11 @@ describe('enums store', () => {
 
   it('an error keeps the previous cache and shows the error dialog', async () => {
     await e.load()
-    vi.mocked(batchService.listOperations).mockRejectedValue(new Error('boom'))
+    vi.mocked(contractService.listContractStates).mockRejectedValue(new Error('boom'))
     await e.load()
     expect(e.kindName('assets')).toBe('Assets')
+    expect(e.contractStateLabel('draft')).toBe('Draft')
+    expect(e.contractKindOperations('deposit').map((o) => o.id)).toEqual(['topup'])
     expect(e.loaded.value).toBe(true)
     expect(useDialogs().message.value).not.toBeNull()
   })

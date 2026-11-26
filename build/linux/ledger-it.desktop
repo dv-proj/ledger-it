@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ledger It
+Comment=Home accounting
+Exec=/usr/bin/ledger-it
+Icon=ledger-it
+Terminal=false
+Categories=Office;Finance;

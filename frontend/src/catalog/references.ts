@@ -2,11 +2,12 @@ import {type Component, defineAsyncComponent, ref} from 'vue'
 import {getOpenAsTab, setOpenAsTab} from '@/api/shell'
 import {useDialogs} from '@/dialogs/store'
 import type {MessageKey} from '@/i18n'
+import {WINDOW_ICONS} from '@/icons/windows'
 import {registerTab} from '@/tabs/restore'
 import {useTabs} from '@/tabs/store'
 
 // Справочники, окно списка которых можно открыть как вкладку или как диалог
-export type RefKind = 'rates' | 'currencies' | 'counterparties' | 'items' | 'units' | 'locations'
+export type RefKind = 'rates' | 'currencies' | 'counterparties' | 'items' | 'units' | 'locations' | 'salaryAccounts'
 
 interface RefDef {
   titleKey: MessageKey
@@ -25,6 +26,7 @@ const defs: Record<RefKind, RefDef> = {
   items: {titleKey: 'menu.references.items', load: () => import('@/items/ItemsDialog.vue'), openDialog: dialogs.openItems, closeDialog: dialogs.closeItems},
   units: {titleKey: 'menu.references.units', load: () => import('@/units/UnitsDialog.vue'), openDialog: dialogs.openUnits, closeDialog: dialogs.closeUnits},
   locations: {titleKey: 'menu.references.locations', load: () => import('@/locations/LocationsDialog.vue'), openDialog: dialogs.openLocations, closeDialog: dialogs.closeLocations},
+  salaryAccounts: {titleKey: 'menu.references.salary_accounts', load: () => import('@/salaryaccounts/SalaryAccountsDialog.vue'), openDialog: dialogs.openSalaryAccounts, closeDialog: dialogs.closeSalaryAccounts},
 }
 
 export const refKinds = Object.keys(defs) as RefKind[]
@@ -55,7 +57,7 @@ export function resetReferenceModes(): void {
 export function openReferenceTab(kind: RefKind): void {
   const id = refTabId(kind)
   const tabs = useTabs()
-  tabs.open({id, titleKey: defs[kind].titleKey, component: components[kind], props: {asTab: true, onClose: () => tabs.close(id)}, closable: true})
+  tabs.open({id, titleKey: defs[kind].titleKey, icon: WINDOW_ICONS[kind], component: components[kind], props: {asTab: true, onClose: () => tabs.close(id)}, closable: true})
 }
 
 // Открывает справочник так, как выбрано пользователем: вкладкой или диалогом

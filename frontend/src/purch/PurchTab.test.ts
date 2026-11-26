@@ -181,13 +181,13 @@ describe('PurchTab', () => {
     expect(w.findAll('tbody tr.line')).toHaveLength(1)
   })
 
-  it('creates a purchase through the purch.new command with the button, Insert and a request posted while the tab is open', async () => {
+  it('creates a purchase through the purch.new command with the button, F2 and a request posted while the tab is open', async () => {
     const w = await mountTab()
     await btn(w, 'new').trigger('click')
     await flushPromises()
     expect(w.find('.dialog-title-text').text()).toBe('New purchase')
     await closeDialog(w)
-    await press('Insert')
+    await press('F2')
     expect(w.find('.dialog-title-text').text()).toBe('New purchase')
     await closeDialog(w)
     postPurchNewRequest()
@@ -196,10 +196,10 @@ describe('PurchTab', () => {
     await closeDialog(w)
   })
 
-  it('opens the editor with F2, Enter and double click; a posted purchase opens read-only', async () => {
+  it('opens the editor with F7, Enter and double click; a posted purchase opens read-only', async () => {
     const w = await mountTab()
     await rowsOf(w)[0]!.trigger('click')
-    await press('F2')
+    await press('F7')
     expect(w.find('.dialog-title-text').text()).toBe('Purchase')
     await closeDialog(w)
     await w.find('.table-wrap').trigger('keydown', {key: 'Enter'})
@@ -215,7 +215,7 @@ describe('PurchTab', () => {
   it('reloads the list and selects the saved purchase after the editor closes', async () => {
     const w = await mountTab()
     await rowsOf(w)[0]!.trigger('click')
-    await press('F2')
+    await press('F7')
     vi.mocked(purchService.updatePurchTable).mockResolvedValue({purch_table: plain, violations: []})
     await w.find('footer button[type=submit]').trigger('click')
     await flushPromises()
@@ -284,11 +284,11 @@ describe('PurchTab', () => {
     vi.mocked(purchService.deletePurchTable).mockResolvedValue({violations: []})
     const w = await mountTab()
     await rowsOf(w)[1]!.trigger('click')
-    await press('Delete')
+    await press('F8')
     expect(useDialogs().confirm.value).toBeNull()
     await rowsOf(w)[0]!.trigger('click')
     vi.mocked(purchService.listPurchTables).mockResolvedValue({purch_tables: [posted]})
-    const done = press('Delete')
+    const done = press('F8')
     await flushPromises()
     expect(useDialogs().confirm.value?.title).toBe('Delete purchase')
     expect(purchService.deletePurchTable).not.toHaveBeenCalled()
@@ -304,12 +304,12 @@ describe('PurchTab', () => {
     vi.mocked(purchService.deletePurchTable).mockResolvedValue({violations: [violation('id', 'error.purch_posted')]})
     const w = await mountTab()
     await rowsOf(w)[0]!.trigger('click')
-    let done = press('Delete')
+    let done = press('F8')
     await flushPromises()
     useDialogs().answerConfirm(false)
     await done
     expect(purchService.deletePurchTable).not.toHaveBeenCalled()
-    done = press('Delete')
+    done = press('F8')
     await flushPromises()
     useDialogs().answerConfirm(true)
     await done
@@ -354,5 +354,17 @@ describe('PurchTab', () => {
     expect(w.find('.dialog-title-text').text()).toBe('Cannot create the duplicate')
     expect(w.findAll('.dialog .line').map((l) => l.text())).toEqual(['Add at least one line.'])
     expect(purchService.listPurchTables).toHaveBeenCalledTimes(1)
+  })
+
+  it('F6 duplicates the selected document and does nothing without a selection', async () => {
+    vi.mocked(purchService.createPurchTable).mockResolvedValue({purch_table: purch('3'), violations: []})
+    const w = await mountTab()
+    await press('F6')
+    await flushPromises()
+    expect(purchService.createPurchTable).not.toHaveBeenCalled()
+    await rowsOf(w)[1]!.trigger('click')
+    await press('F6')
+    await flushPromises()
+    expect(purchService.createPurchTable).toHaveBeenCalledTimes(1)
   })
 })

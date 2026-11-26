@@ -25,10 +25,12 @@ const counterpartiesOpen = ref(false)
 const locationsOpen = ref(false)
 const unitsOpen = ref(false)
 const itemsOpen = ref(false)
+const salaryAccountsOpen = ref(false)
 
 // Окно справочника, открытое для выбора записи: units - единицы измерения, currencies - валюты, counterparties - контрагенты,
-// itemGroups - группы номенклатуры, items - сама номенклатура, locations - места хранения, accounts - счета учета
-export type PickKind = 'units' | 'currencies' | 'counterparties' | 'itemGroups' | 'items' | 'locations' | 'accounts'
+// itemGroups - группы номенклатуры, items - сама номенклатура, locations - места хранения, accounts - счета учета,
+// salaryAccounts - начисления и удержания по зарплате
+export type PickKind = 'units' | 'currencies' | 'counterparties' | 'itemGroups' | 'items' | 'locations' | 'accounts' | 'salaryAccounts'
 
 // Запрос выбора: окно показывается поверх всех остальных; resolve получает id записи или null (окно закрыто без выбора)
 export interface PickRequest {
@@ -59,12 +61,13 @@ export function useDialogs() {
     locationsOpen,
     unitsOpen,
     itemsOpen,
+    salaryAccountsOpen,
     pickers,
     // Открыт ли какой-либо диалог (горячие клавиши вкладок при этом не работают)
     anyOpen(): boolean {
       return (
         aboutOpen.value || createDbOpen.value || settingsOpen.value || ratesOpen.value || currenciesOpen.value || counterpartiesOpen.value ||
-        locationsOpen.value || unitsOpen.value || itemsOpen.value || pickers.value.length > 0 || !!message.value || !!confirm.value
+        locationsOpen.value || unitsOpen.value || itemsOpen.value || salaryAccountsOpen.value || pickers.value.length > 0 || !!message.value || !!confirm.value
       )
     },
     // Открывает окно справочника в режиме выбора; результат - id выбранной записи или null, если окно закрыли без выбора.
@@ -154,6 +157,12 @@ export function useDialogs() {
     },
     closeItems(): void {
       itemsOpen.value = false
+    },
+    openSalaryAccounts(): void {
+      salaryAccountsOpen.value = true
+    },
+    closeSalaryAccounts(): void {
+      salaryAccountsOpen.value = false
     },
   }
 }
