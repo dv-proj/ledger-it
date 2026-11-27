@@ -142,10 +142,10 @@ describe('ExchangesTab', () => {
     await rowsOf(w)[0]!.trigger('click')
     expect(disabled(w)).toEqual([false, false, false, false, true])
     await rowsOf(w)[1]!.trigger('click')
-    expect(disabled(w)).toEqual([false, true, true, true, false])
+    expect(disabled(w)).toEqual([false, false, true, true, false])
   })
 
-  it('opens the editor with F2, F7 and Enter; a posted exchange is not edited', async () => {
+  it('opens the editor with F2, F7 and Enter; a posted exchange opens read-only', async () => {
     const w = await mountTab()
     await press('F2')
     expect(w.find('.dialog-title-text').text()).toBe('New currency exchange')
@@ -164,7 +164,36 @@ describe('ExchangesTab', () => {
     await flushPromises()
     await rowsOf(w)[1]!.trigger('click')
     await press('F7')
-    expect(w.find('.dialog-title-text').exists()).toBe(false)
+    expect(w.find('.dialog-title-text').text()).toBe('Currency exchange (posted)')
+    await w.find('footer .btn:last-child').trigger('click')
+    await flushPromises()
+    await w.find('.table-wrap').trigger('keydown', {key: 'Enter'})
+    await flushPromises()
+    expect(w.find('[data-test=view-notice]').exists()).toBe(true)
+    await w.find('footer .btn:last-child').trigger('click')
+    await flushPromises()
+    await rowsOf(w)[1]!.trigger('dblclick')
+    await flushPromises()
+    expect(w.find('.dialog-title-text').text()).toBe('Currency exchange (posted)')
+  })
+
+  it('unposts from the dialog of a posted exchange and refreshes the list after closing', async () => {
+    vi.mocked(exchangeService.unpostExchange).mockResolvedValue({exchange: {...posted, posted: false}, violations: []})
+    const w = await mountTab()
+    await rowsOf(w)[1]!.trigger('dblclick')
+    await flushPromises()
+    vi.mocked(exchangeService.listExchanges).mockResolvedValue({exchanges: [plain, {...posted, posted: false}]})
+    await w.find('footer [data-test=unpost]').trigger('click')
+    await flushPromises()
+    expect(exchangeService.unpostExchange).toHaveBeenCalledWith({id: '2'})
+    expect(w.find('.dialog-title-text').text()).toBe('Currency exchange')
+    // Shift+F9 при открытом диалоге список не трогает
+    await press('F9', {shiftKey: true})
+    expect(exchangeService.unpostExchange).toHaveBeenCalledTimes(1)
+    await w.find('footer .btn:last-child').trigger('click')
+    await flushPromises()
+    expect(rowsOf(w)[1]!.text()).toContain('Not posted')
+    expect(rowsOf(w)[1]!.classes()).toContain('selected')
   })
 
   it('posts the selected exchange with F9, reloads the list and keeps the selection', async () => {
@@ -177,7 +206,7 @@ describe('ExchangesTab', () => {
     expect(exchangeService.listExchanges).toHaveBeenCalledTimes(2)
     expect(rowsOf(w)[0]!.classes()).toContain('selected')
     expect(rowsOf(w)[0]!.findAll('td')[8]!.text()).toBe('Posted')
-    expect(disabled(w)).toEqual([false, true, true, true, false])
+    expect(disabled(w)).toEqual([false, false, true, true, false])
   })
 
   it('unposts only a posted exchange with Shift+F9', async () => {

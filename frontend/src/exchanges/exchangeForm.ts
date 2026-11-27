@@ -10,6 +10,7 @@ import {counterpartyChoices, counterpartyOptions, findCounterparty} from '@/coun
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
 import {useDateTimeText} from '@/docform/dateTimeText'
+import type {ViolationItem} from '@/docform/violationReport'
 import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -42,7 +43,7 @@ export function mapExchangeViolations(violations: readonly Violation[]): Violati
   })
 }
 
-// Состояние и отправка формы обмена (создание, если exchange не задан, иначе изменение); без привязки к компоненту
+// Состояние и отправка формы обмена (создание, если exchange не задан, иначе изменение или просмотр разнесенного); без привязки к компоненту
 export function useExchangeForm(exchange: Exchange | undefined, accounts: () => readonly Account[], counterparties: () => readonly Counterparty[] = () => []) {
   const {language} = useI18n()
   const shell = useShell()
@@ -59,21 +60,38 @@ export function useExchangeForm(exchange: Exchange | undefined, accounts: () => 
     a ? (options.value.find((o) => o.id === a.id)?.code ?? lineAccountText(a.full_code, '', shell.codeSeparator.value)) : ''
   const amountText = (raw: string | undefined, a: Exchange['from_account']): string => (raw !== undefined && a?.currency ? formatScaled(raw, a.currency.denom, separator()) : '')
 
+  const counterpartyCode = (c: Exchange['counterparty']): string =>
+    c && c.id !== '0' ? (counterpartyOpts.value.find((o) => o.id === c.id)?.code ?? lineAccountText(c.full_code, '', shell.codeSeparator.value)) : ''
+
   const dateTimeText = useDateTimeText()
-  dateTimeText.set(exchange?.date_time)
-  const counterpartyValue = ref(
-    exchange?.counterparty && exchange.counterparty.id !== '0'
-      ? (counterpartyOpts.value.find((o) => o.id === exchange.counterparty?.id)?.code ?? lineAccountText(exchange.counterparty.full_code, '', shell.codeSeparator.value))
-      : '',
-  )
-  const noteValue = ref(exchange?.note ?? '')
-  const fromAccountValue = ref(codeOfAccount(exchange?.from_account))
-  const toAccountValue = ref(codeOfAccount(exchange?.to_account))
-  const fromAmountValue = ref(amountText(exchange?.from_amount, exchange?.from_account))
-  const toAmountValue = ref(amountText(exchange?.to_amount, exchange?.to_account))
+  const counterpartyValue = ref('')
+  const noteValue = ref('')
+  const fromAccountValue = ref('')
+  const toAccountValue = ref('')
+  const fromAmountValue = ref('')
+  const toAmountValue = ref('')
   const busy = ref(false)
   // Обмен, уже сохраненный в этом диалоге: следующая отправка изменяет его, а не создает дубликат
   const current = ref<Exchange | undefined>(exchange)
+  // Разнесенный обмен открывается только для просмотра; после отмены разноски форма переходит в режим изменения
+  const posted = ref(exchange?.posted ?? false)
+  const viewOnly = computed(() => posted.value)
+
+  // Заполняет форму значениями обмена (новый обмен - текущим моментом и пустыми полями)
+  function load(e: Exchange | undefined): void {
+    dateTimeText.set(e?.date_time)
+    counterpartyValue.value = counterpartyCode(e?.counterparty)
+    noteValue.value = e?.note ?? ''
+    fromAccountValue.value = codeOfAccount(e?.from_account)
+    toAccountValue.value = codeOfAccount(e?.to_account)
+    fromAmountValue.value = amountText(e?.from_amount, e?.from_account)
+    toAmountValue.value = amountText(e?.to_amount, e?.to_account)
+    if (e) {
+      current.value = e
+      posted.value = e.posted
+    }
+  }
+  load(exchange)
 
   const {violations, editable, errors, generalError} = useViolations(FIELD_MAP, () => language.value)
   const tr = (key: string, params?: MessageParams): string => translate(language.value, key, params)
@@ -119,8 +137,8 @@ export function useExchangeForm(exchange: Exchange | undefined, accounts: () => 
 
   // Сохраненный обмен или undefined (нарушения показаны у полей либо показана ошибка); при нарушениях диалог остается открытым
   async function submit(): Promise<Exchange | undefined> {
-    // нечитаемая дата не отправляется: поле помечено неверным
-    if (busy.value || !dateTimeText.valid.value) return undefined
+    // нечитаемая дата не отправляется: поле помечено неверным; разнесенный обмен не изменяется
+    if (busy.value || viewOnly.value || !dateTimeText.valid.value) return undefined
     busy.value = true
     try {
       const input = buildInput()
@@ -137,12 +155,17 @@ export function useExchangeForm(exchange: Exchange | undefined, accounts: () => 
     }
   }
 
+  const violationText = (v: Violation): string => {
+    const res = tr(v.key, v.params)
+    return res === v.key ? v.message : res
+  }
+
   // Нарушения без поля формы: список для области сообщений
-  const generalErrors = computed(() =>
-    violations.value.filter((v) => !(v.field in FIELD_MAP)).map((v) => {
-      const res = tr(v.key, v.params)
-      return res === v.key ? v.message : res
-    }))
+  const generalErrors = computed(() => violations.value.filter((v) => !(v.field in FIELD_MAP)).map(violationText))
+
+  // Места нарушений для окна сводки: поле формы (имя поля API) или общее нарушение
+  const violationItems = computed<ViolationItem[]>(() =>
+    violations.value.map((v) => (v.field in FIELD_MAP ? {text: violationText(v), field: v.field} : {text: violationText(v)})))
 
   /**
    * "Сохранить и разнести": сохранение как в submit, затем PostExchange. id - сохраненный обмен (если сохранение удалось),
@@ -166,8 +189,28 @@ export function useExchangeForm(exchange: Exchange | undefined, accounts: () => 
     }
   }
 
+  // Отмена разноски открытого обмена; при успехе форма заполняется результатом и переходит в режим изменения
+  async function unpost(): Promise<boolean> {
+    const e = current.value
+    if (busy.value || !e || !viewOnly.value) return false
+    busy.value = true
+    try {
+      const result = await exchangeService.unpostExchange({id: e.id})
+      violations.value = mapExchangeViolations(result.violations)
+      if (result.violations.length > 0) return false
+      if (result.exchange) load(result.exchange)
+      else posted.value = false
+      return true
+    } catch (err) {
+      dialogs.showError(err)
+      return false
+    } finally {
+      busy.value = false
+    }
+  }
+
   return {
-    current, generalErrors, submitAndPost, dateTime, dateTimeValid: dateTimeText.valid, dateTimeHint: dateTimeText.hint, counterparty, note: noteValue, fromAccount, toAccount, fromAmount, toAmount,
+    current, posted, viewOnly, unpost, violations, violationItems, generalErrors, submitAndPost, dateTime, dateTimeValid: dateTimeText.valid, dateTimeHint: dateTimeText.hint, counterparty, note: noteValue, fromAccount, toAccount, fromAmount, toAmount,
     fromDigits, toDigits, fromMark, toMark, fromCurrency, toCurrency, accountChoices: accountChoiceList, counterpartyChoices: counterpartyChoiceList,
     accountCodeOf, counterpartyCodeOf, busy, errors, generalError, tr, buildInput, submit,
   }

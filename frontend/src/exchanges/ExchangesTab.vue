@@ -40,19 +40,19 @@ const {colStyle, tableStyle, resizerProps} = useColumnWidths('exchanges', column
 const tableEl = ref<HTMLElement | null>(null)
 const focusTable = (): void => void nextTick(() => tableEl.value?.focus())
 
-// Изменить и удалить можно только неразнесенный обмен; разносится только неразнесенный, разноска отменяется только у разнесенного
-const canEdit = computed(() => !!selected.value && !selected.value.posted)
-const canDelete = canEdit
+// Открыть можно любой обмен (разнесенный - только для просмотра); удалить и разнести - только неразнесенный, отменить разноску - только разнесенный
+const canEdit = computed(() => !!selected.value)
+const canDelete = computed(() => !!selected.value && !selected.value.posted)
 // Копию можно сделать с любого обмена, в том числе разнесенного
 const canDuplicate = computed(() => !!selected.value)
-const canPost = canEdit
+const canPost = canDelete
 const canUnpost = computed(() => !!selected.value?.posted)
 
 const openNew = (): void => {
   editor.value = {}
 }
 const openEdit = (): void => {
-  if (selected.value && !selected.value.posted) editor.value = {exchange: selected.value}
+  if (selected.value) editor.value = {exchange: selected.value}
 }
 
 // Горячие клавиши работают, пока вкладка показана и поверх нет диалогов
