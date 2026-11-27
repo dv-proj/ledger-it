@@ -30,7 +30,7 @@ describe('contract rows', () => {
   it('shows the balance with the currency symbol and the rate of a deposit only', () => {
     const [work, deposit] = contractRows([contract('1'), depositContract('2')], fmt)
     expect([work!.balance, work!.rate]).toEqual(['', ''])
-    expect([deposit!.kind, deposit!.balance, deposit!.rate]).toEqual(['Bank deposit', '1\u00A0500,00 $', '10,25 %'])
+    expect([deposit!.kind, deposit!.balance, deposit!.rate]).toEqual(['Deposit', '1\u00A0500,00 $', '10,25 %'])
   })
 
   it('shows the available amount of a revolving line only and marks a negative one', () => {

@@ -359,7 +359,7 @@ describe('ContractEditDialog: deposit and reminders', () => {
     const w = await mountDialog(undefined, 'deposit')
     await field(w, 'start-open').setValue(true)
     await save(w)
-    expect(field(w, 'general-errors').text()).toBe('An initial deposit can be made only for a bank deposit contract.')
+    expect(field(w, 'general-errors').text()).toBe('An initial deposit can be made only for a deposit contract.')
   })
 
   it('edits the reminder rules with a trailing empty row and offers the kind operations except opening and closing', async () => {

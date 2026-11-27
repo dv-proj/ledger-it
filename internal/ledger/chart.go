@@ -144,7 +144,7 @@ func buildChart(withChildren bool, foreign [2]CurrencyID) []ChartAccount {
 				money(sub("foreign", "bank_foreign", subIn("foreign_first", "bank_foreign_account", foreign[0]),
 					subIn("foreign_second", "bank_foreign_account", foreign[1]))),
 			},
-			// Кредит банка - счет договора вида «Банковский кредит».
+			// Кредит банка - счет договора вида «Кредит».
 			KindLiabilities: {money(sub("credit_card", "credit_card")), requiring(sub("loans", "loans"), FlagYes),
 				sub("bank_loan", "bank_loan")},
 			// Счета результата закрытия периода: в валюте БД и в иностранных валютах, по которым есть счета доходов

@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Пути полей и ключи переводов нарушений договоров вида «Банковский вклад».
+// Пути полей и ключи переводов нарушений договоров вида «Вклад».
 const (
 	FieldContractDeposit          = "deposit"
 	FieldContractDepositRate      = "deposit.rate"
@@ -34,7 +34,7 @@ const (
 	KeyContractDateOutOfRange = "error.contract_date_out_of_range"
 )
 
-// ContractDeposit - параметры договора вида «Банковский вклад» (contract_deposit). Rate - ставка годовых в сотых долях
+// ContractDeposit - параметры договора вида «Вклад» (contract_deposit). Rate - ставка годовых в сотых долях
 // процента (10,25 % = 1025). Счета вместе с валютой; все три обязательны и в валюте договора.
 type ContractDeposit struct {
 	Rate           int64
@@ -108,7 +108,7 @@ func ContractDepositLines(d ContractDeposit, op ContractOperationID, account Acc
 	return nil
 }
 
-// ContractDepositInputViolations проверяет параметры вклада, не требующие БД: они обязательны у вида «Банковский вклад»,
+// ContractDepositInputViolations проверяет параметры вклада, не требующие БД: они обязательны у вида «Вклад»,
 // ставка не отрицательна, три счета выбраны. Существование счетов, их пригодность и валюту проверяет слой БД.
 func ContractDepositInputViolations(in ContractInput) []Violation {
 	if in.Kind != ContractKindDeposit {

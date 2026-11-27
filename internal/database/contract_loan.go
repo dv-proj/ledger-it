@@ -131,7 +131,7 @@ func (in loanOperationInput) lines(l ledger.ContractLoan, account ledger.Account
 	return ledger.ContractLoanPaymentLines(l, account, in.amount, in.interest)
 }
 
-// CreateLoanDrawdown добавляет непроведенное получение кредита по открытому договору вида «Банковский кредит» в одной
+// CreateLoanDrawdown добавляет непроведенное получение кредита по открытому договору вида «Кредит» в одной
 // транзакции: шапка (счет оплаты - contract_batch.account_id, по умолчанию счет оплаты из реквизитов) и строки Дт счет
 // оплаты / Кт счет кредита с контрагентом договора (банком). Нарушения: момент (error.contract_date_invalid) и его
 // границы (error.contract_date_out_of_range), сумма (error.contract_amount_invalid), вид договора не допускает операцию

@@ -85,9 +85,9 @@ type ContractKindID string
 const (
 	// ContractKindWork - вид «Работа» (зарплата).
 	ContractKindWork ContractKindID = "work"
-	// ContractKindDeposit - вид «Банковский вклад».
+	// ContractKindDeposit - вид «Вклад».
 	ContractKindDeposit ContractKindID = "deposit"
-	// ContractKindLoan - вид «Банковский кредит».
+	// ContractKindLoan - вид «Кредит».
 	ContractKindLoan ContractKindID = "loan"
 )
 
@@ -210,14 +210,14 @@ func (o ContractOperationID) HasAmount() bool {
 	return o.IsDepositOperation() || o.IsLoanOperation() || o == ContractOpOtherPayment
 }
 
-// IsLoanOperation сообщает, что операция - получение кредита или платеж по кредиту (операция вида «Банковский кредит»
+// IsLoanOperation сообщает, что операция - получение кредита или платеж по кредиту (операция вида «Кредит»
 // со строками).
 func (o ContractOperationID) IsLoanOperation() bool {
 	return o == ContractOpDrawdown || o == ContractOpPayment
 }
 
 // IsDepositOperation сообщает, что операция - пополнение, снятие или начисление процентов вклада (операция вида
-// «Банковский вклад» со строками).
+// «Вклад» со строками).
 func (o ContractOperationID) IsDepositOperation() bool {
 	return o == ContractOpTopup || o == ContractOpWithdraw || o == ContractOpInterest
 }
@@ -322,8 +322,8 @@ type ContractFilter struct {
 
 // ContractInput - значения договора при создании и изменении. Состояние при создании - черновик, меняется только
 // операциями открытия и закрытия. Даты - YYYYMMDD, 0 - не заданы. Deposit - параметры вклада: обязательны у вида
-// «Банковский вклад», у других видов игнорируются. Work - реквизиты трудового договора (необязательны: nil - пустые), у
-// других видов игнорируются. Loan - реквизиты кредита: обязательны у вида «Банковский кредит». Правила напоминаний
+// «Вклад», у других видов игнорируются. Work - реквизиты трудового договора (необязательны: nil - пустые), у
+// других видов игнорируются. Loan - реквизиты кредита: обязательны у вида «Кредит». Правила напоминаний
 // сохраняются отдельно (ReplaceContractRemindRules). После проведения открытия меняется только примечание
 // (LockedTermsViolations).
 type ContractInput struct {

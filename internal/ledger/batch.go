@@ -61,7 +61,7 @@ const (
 	// выплаты с этим типом хранит contract_kind_operation.ledger_operation_id.
 	ContractWorkPayout OperationID = "contract_work_payout"
 	// ContractDepositTopup - автоматическая операция, создаваемая разноской пополнения вклада (contract_batch вида
-	// «Банковский вклад»): правила проведения те же, что у общей операции; проводки берутся из строк операции договора.
+	// «Вклад»): правила проведения те же, что у общей операции; проводки берутся из строк операции договора.
 	ContractDepositTopup OperationID = "contract_deposit_topup"
 	// ContractDepositWithdraw - автоматическая операция, создаваемая разноской частичного снятия с вклада.
 	ContractDepositWithdraw OperationID = "contract_deposit_withdraw"
