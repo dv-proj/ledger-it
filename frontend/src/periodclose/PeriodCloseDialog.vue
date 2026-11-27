@@ -11,32 +11,34 @@ import {useViolationReport} from '@/docform/violationReport'
 import {useI18n} from '@/i18n'
 import {type AccountField, usePeriodCloseForm} from './closeForm'
 
-// Диалог «Закрытие периода»: дата, примечание, счета капитала по валютам и предпросмотр операции закрытия
+// Диалог «Закрытие периода»: дата, примечание, счета итогов доходов и расходов и предпросмотр операции закрытия
 const emit = defineEmits<{ close: []; closed: [] }>()
 
 const {t} = useI18n()
 const form = usePeriodCloseForm()
 const formId = useId()
 const formEl = ref<HTMLElement | null>(null)
-// Окно сводки нарушений после неудачного закрытия; счета строки валюты подписываются как столбцы таблицы
+// Окно сводки нарушений после неудачного закрытия
 const report = useViolationReport({
   tr: t,
   captions: {
-    header: {close_date: 'period_close.field.date', income_account_id: 'period_close.grid.income_account', expense_account_id: 'period_close.grid.expense_account'},
+    header: {close_date: 'period_close.field.date', income_account_id: 'period_close.field.income_account', expense_account_id: 'period_close.field.expense_account'},
   },
-  // валюта названа в тексте нарушения счета, поэтому номер строки в сводке не нужен
-  items: () => form.violationItems.value.map((x) => (x.line !== undefined ? {text: x.text, field: x.field} : x)),
+  items: () => form.violationItems.value,
   source: () => form.violations.value,
   root: () => formEl.value,
   titles: {post: 'period_close.violations_title'},
 })
 
-// Поля счетов строки валюты (имена полей API)
-const ACCOUNT_FIELDS: readonly AccountField[] = ['income_account_id', 'expense_account_id']
+// Поля счетов итогов: имя поля API, подпись, модель формы
+const ACCOUNT_FIELDS = [
+  {field: 'income_account_id', label: 'period_close.field.income_account', model: form.incomeAccount, test: 'income-account'},
+  {field: 'expense_account_id', label: 'period_close.field.expense_account', model: form.expenseAccount, test: 'expense-account'},
+] as const satisfies readonly {field: AccountField; label: string; model: unknown; test: string}[]
 
 const browse = useBrowse()
-const browseAccount = (currencyId: string, field: AccountField): Promise<void> =>
-  browse('accounts', form.loadAccounts, (id) => form.setAccount(currencyId, field, id))
+const browseAccount = (model: {value: string}): Promise<void> =>
+  browse('accounts', form.loadAccounts, (id) => { model.value = id })
 
 // «Закрыть период»: подтверждение, затем закрытие; при успехе диалог закрывается, при нарушениях - сводка
 async function onClose(): Promise<void> {
@@ -63,32 +65,15 @@ onMounted(() => void form.init())
         <input :id="f.id" v-model="form.note.value" type="text" autocomplete="off" data-test="note">
       </FormField>
 
-      <table class="grid accounts">
-        <thead>
-        <tr>
-          <th class="currency">{{ t('period_close.grid.currency') }}</th>
-          <th>{{ t('period_close.grid.income_account') }}</th>
-          <th>{{ t('period_close.grid.expense_account') }}</th>
-        </tr>
-        </thead>
-        <tbody>
-        <tr v-for="row in form.accountRows.value" :key="row.currencyId" data-test="account-row">
-          <td data-test="currency">{{ row.currency }}</td>
-          <td v-for="field in ACCOUNT_FIELDS" :key="field">
-            <PickerSelect :model-value="field === 'income_account_id' ? row.income : row.expense" state-key="account" :options="form.accountChoices(row.currencyId)" browsable
-                          :invalid="!!form.accountError(row.index, field)" :title="form.accountError(row.index, field) || undefined"
-                          :aria-label="t(field === 'income_account_id' ? 'period_close.grid.income_account' : 'period_close.grid.expense_account')"
-                          :data-test="field === 'income_account_id' ? 'income-account' : 'expense-account'"
-                          @update:model-value="form.setAccount(row.currencyId, field, $event)" @browse="browseAccount(row.currencyId, field)"/>
-            <p v-if="form.accountError(row.index, field)" class="cell-error" role="alert" data-test="account-error">{{ form.accountError(row.index, field) }}</p>
-          </td>
-        </tr>
-        <tr v-if="form.accountRows.value.length === 0 && form.preview.value" class="empty">
-          <td colspan="3">{{ t('period_close.accounts_empty') }}</td>
-        </tr>
-        </tbody>
-      </table>
+      <FormField v-for="a in ACCOUNT_FIELDS" :key="a.field" v-slot="f" :label="t(a.label)" :error="form.accountError(a.field)">
+        <PickerSelect :id="f.id" v-model="a.model.value" state-key="account" :options="form.accountChoices.value" browsable :invalid="f.invalid" :described-by="f.describedBy"
+                      :data-test="a.test" @browse="browseAccount(a.model)"/>
+      </FormField>
+      <p class="hint" data-test="accounts-hint">{{ t('period_close.accounts_hint') }}</p>
 
+      <ul v-if="form.warnings.value.length > 0" class="warning" role="status" data-test="warnings">
+        <li v-for="(m, i) in form.warnings.value" :key="i">{{ m }}</li>
+      </ul>
       <h3 class="caption">{{ t('period_close.preview.title') }}</h3>
       <div class="table-wrap grid-wrap">
         <table class="grid">
@@ -151,11 +136,11 @@ onMounted(() => void form.init())
 .grid-wrap { flex: 1 1 160px; min-height: 120px; }
 th, td { padding: 3px 6px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
-th.currency { width: 20%; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .caption { margin: 8px 0 0; font-size: inherit; font-weight: 600; }
 .totals { margin-top: 4px; }
 tbody tr.empty td { color: var(--text-disabled); text-align: center; }
-.cell-error { margin: 2px 0 0; font-size: 12px; color: var(--danger); }
+.hint { margin: 0; font-size: 12px; color: var(--text-disabled); }
+.warning { margin: 6px 0 0; padding-left: 18px; font-weight: 600; }
 .general-error { margin: 6px 0; padding-left: 18px; color: var(--danger); }
 </style>

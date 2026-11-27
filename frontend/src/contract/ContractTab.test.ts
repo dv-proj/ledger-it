@@ -681,10 +681,10 @@ describe('ContractTab', () => {
       const w = await mountTab()
       expect(contractService.listContractOperations).toHaveBeenCalledWith({kind_id: 'deposit'})
       await btn(w, 'op-new').trigger('click')
-      expect(w.findAll('[data-test=operations] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Top-up', 'Partial withdrawal', 'Interest accrual', 'Close'])
+      expect(w.findAll('[data-test=operations] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Top-up', 'Withdraw', 'Interest', 'Close'])
       await btn(w, 'op-new-withdraw').trigger('click')
       await flushPromises()
-      expect(titles()).toEqual(['New operation: Partial withdrawal'])
+      expect(titles()).toEqual(['New operation: Withdraw'])
       await closeTopDialog()
       await opRowsOf(w)[1]!.trigger('dblclick')
       await flushPromises()
@@ -692,7 +692,7 @@ describe('ContractTab', () => {
       await closeTopDialog()
       await opRowsOf(w)[2]!.trigger('dblclick')
       await flushPromises()
-      expect(titles()).toEqual(['Operation: Interest accrual (posted)'])
+      expect(titles()).toEqual(['Operation: Interest (posted)'])
       await closeTopDialog()
       await opRowsOf(w)[0]!.trigger('dblclick')
       await flushPromises()
@@ -805,10 +805,10 @@ describe('ContractTab', () => {
     it('routes each loan operation to its editor', async () => {
       const w = await mountTab()
       await btn(w, 'op-new').trigger('click')
-      expect(w.findAll('[data-test=operations] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Loan drawdown', 'Payment', 'Other payment', 'Terms amendment', 'Close'])
+      expect(w.findAll('[data-test=operations] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Drawdown', 'Payment', 'Other payment', 'Amend', 'Close'])
       await btn(w, 'op-new').trigger('click')
       const cases: [string, string][] = [
-        ['drawdown', 'New operation: Loan drawdown'], ['payment', 'New operation: Payment'], ['other_payment', 'New operation: Other payment'], ['amend', 'New operation: Terms amendment'],
+        ['drawdown', 'New operation: Drawdown'], ['payment', 'New operation: Payment'], ['other_payment', 'New operation: Other payment'], ['amend', 'New operation: Amend'],
       ]
       for (const [id, title] of cases) {
         await btn(w, 'op-new').trigger('click')
@@ -817,13 +817,13 @@ describe('ContractTab', () => {
         expect(titles()).toEqual([title])
         await closeTopDialog()
       }
-      const edits = ['Operation: Open (posted)', 'Operation: Loan drawdown (posted)', 'Operation: Payment', 'Operation: Other payment', 'Operation: Terms amendment',
-        'Operation: Terms amendment (posted)']
+      const edits = ['Operation: Open (posted)', 'Operation: Drawdown (posted)', 'Operation: Payment', 'Operation: Other payment', 'Operation: Amend',
+        'Operation: Amend (posted)']
       for (const [i, title] of edits.entries()) {
         await opRowsOf(w)[i]!.trigger('dblclick')
         await flushPromises()
         expect(titles()).toEqual([title])
-        expect(document.body.querySelector('[data-test=terms]') !== null).toBe(title.includes('amendment'))
+        expect(document.body.querySelector('[data-test=terms]') !== null).toBe(title.includes('Amend'))
         await closeTopDialog()
       }
     })
@@ -854,7 +854,7 @@ describe('ContractTab', () => {
       await opRowsOf(w)[1]!.trigger('click')
       expect(isDisabled(w, ['op-entries'])).toEqual([false])
       await pressOps(w, 'F6', {ctrlKey: true})
-      expect(titles()).toEqual(['New operation: Loan drawdown'])
+      expect(titles()).toEqual(['New operation: Drawdown'])
       await submitDialog()
       expect(contractService.createLoanDrawdown).toHaveBeenCalledWith({
         contract_id: '6', drawdown: {date_time: nowStamp, note: `Duplicate of operation 11 dated ${stamp()} — note11`, account_id: '4', amount: '1000000'},
@@ -895,7 +895,7 @@ describe('ContractTab', () => {
       expect(w.find('[data-test=loan-block]').exists()).toBe(true)
       await w.find('[data-test=amend]').trigger('click')
       await flushPromises()
-      expect(titles()).toEqual(['New operation: Terms amendment'])
+      expect(titles()).toEqual(['New operation: Amend'])
       await closeTopDialog()
     })
   })

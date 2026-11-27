@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/dv-proj/ledger-it/internal/i18n"
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
@@ -132,8 +133,9 @@ func periodCloseTotals(ctx context.Context, q rowsQueryer, batch ledger.BatchID)
 	return ledger.PeriodCloseTotalsOf(lines, kinds)
 }
 
-// PreviewPeriodClose считает закрытие без записи: действующую дату (0 - конец прошлого местного месяца), счета капитала
-// по валютам, проводки, итоги и нарушения (те же, что у ClosePeriod).
+// PreviewPeriodClose считает закрытие без записи: действующую дату (0 - конец прошлого местного месяца), действующие
+// счета итога (из входа или сохраненные), проводки (в том числе по субсчетам валют, которые будут созданы), итоги,
+// нарушения (те же, что у ClosePeriod) и предупреждения.
 func (s *Service) PreviewPeriodClose(ctx context.Context, in ledger.PeriodCloseInput) (ledger.PeriodClosePreview, error) {
 	db := s.DB()
 	if db == nil {
@@ -170,28 +172,28 @@ func planPeriodClose(ctx context.Context, tx *sql.Tx, in ledger.PeriodCloseInput
 		return ledger.PeriodClosePreview{CloseDate: date, Violations: dateVs}, 0, nil
 	}
 	boundary = ledger.LocalDayEnd(date, userLocation)
-	draftVs, err := periodCloseDraftViolations(ctx, tx, boundary)
+	warnings, err := periodCloseDraftWarnings(ctx, tx, boundary)
 	if err != nil {
 		return p, 0, err
 	}
-	data := ledger.PeriodCloseData{Input: in.Accounts}
+	var data ledger.PeriodCloseData
 	if data.Balances, err = readCloseBalances(ctx, tx, boundary); err != nil {
 		return p, 0, err
 	}
-	if data.Saved, err = readCloseAccounts(ctx, tx); err != nil {
+	saved, err := readCloseSetting(ctx, tx)
+	if err != nil {
 		return p, 0, err
 	}
-	if data.Currencies, err = readCurrencyMap(ctx, tx); err != nil {
-		return p, 0, err
-	}
-	if data.Accounts, err = readCloseAccountInfo(ctx, tx, data.Saved, data.Input); err != nil {
+	data.Setting = in.Accounts(saved)
+	if data.Accounts, err = readCloseTotalAccounts(ctx, tx, data.Setting.Income, data.Setting.Expense); err != nil {
 		return p, 0, err
 	}
 	if p, err = ledger.BuildPeriodClose(data); err != nil {
 		return ledger.PeriodClosePreview{}, 0, fmt.Errorf("build period close: %w", err)
 	}
 	p.CloseDate = date
-	p.Violations = append(append(dateVs, draftVs...), p.Violations...)
+	p.Violations = append(dateVs, p.Violations...)
+	p.Warnings = warnings
 	return p, boundary, nil
 }
 
@@ -207,9 +209,9 @@ var periodCloseDraftQueries = map[ledger.PeriodCloseDocKind]string{
 	ledger.PeriodCloseDocContract:        `SELECT count(*) FROM contract_batch WHERE posted = 0 AND date_time <= ?`,
 }
 
-// periodCloseDraftViolations возвращает по нарушению на каждый вид документов, у которого есть неразнесенные
+// periodCloseDraftWarnings возвращает по предупреждению на каждый вид документов, у которого есть неразнесенные
 // документы с моментом не позже boundary.
-func periodCloseDraftViolations(ctx context.Context, q queryer, boundary int64) ([]ledger.Violation, error) {
+func periodCloseDraftWarnings(ctx context.Context, q queryer, boundary int64) ([]ledger.Violation, error) {
 	var vs []ledger.Violation
 	for _, kind := range ledger.PeriodCloseDocKinds() {
 		var n int64
@@ -261,84 +263,89 @@ func readCloseBalances(ctx context.Context, q rowsQueryer, boundary int64) ([]le
 	return res, nil
 }
 
-// readCloseAccounts читает сохраненные счета капитала закрытия по валютам.
-func readCloseAccounts(ctx context.Context, q rowsQueryer) ([]ledger.PeriodCloseAccountInput, error) {
-	rows, err := q.QueryContext(ctx, `SELECT currency_id, income_account_id, expense_account_id FROM period_close_account
-		ORDER BY currency_id`)
+// readCloseSetting читает сохраненные счета итога закрытия (period_close_setting); строки нет - не заданы.
+func readCloseSetting(ctx context.Context, q queryer) (ledger.PeriodCloseSetting, error) {
+	var income, expense sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT income_account_id, expense_account_id FROM period_close_setting WHERE id = 1`).
+		Scan(&income, &expense)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ledger.PeriodCloseSetting{}, nil
+	}
 	if err != nil {
-		return nil, fmt.Errorf("read period close accounts: %w", err)
+		return ledger.PeriodCloseSetting{}, fmt.Errorf("read period close setting: %w", err)
+	}
+	return ledger.PeriodCloseSetting{Income: ledger.AccountID(income.Int64), Expense: ledger.AccountID(expense.Int64)}, nil
+}
+
+// periodCloseAccountColumns - столбцы сведений о счете для закрытия (scanCloseAccountInfo; перед ними - code).
+const periodCloseAccountColumns = `id, code, full_code, name, account_kind_id, is_virtual, currency_id`
+
+// scanCloseAccountInfo читает код сегмента и сведения о счете (столбцы periodCloseAccountColumns).
+func scanCloseAccountInfo(row interface{ Scan(...any) error }) (ledger.AccountCode, ledger.PeriodCloseAccountInfo, error) {
+	var (
+		code ledger.AccountCode
+		info ledger.PeriodCloseAccountInfo
+	)
+	err := row.Scan(&info.Ref.ID, &code, &info.Ref.FullCode, &info.Ref.Name, &info.Kind, &info.Virtual, &info.Currency)
+	return code, info, err
+}
+
+// readCloseTotalAccounts читает счета итога ids (нулевые пропускаются) с их прямыми потомками; неизвестных счетов в
+// результате нет.
+func readCloseTotalAccounts(ctx context.Context, q dbReader,
+	ids ...ledger.AccountID) (map[ledger.AccountID]ledger.PeriodCloseTotalAccount, error) {
+	res := map[ledger.AccountID]ledger.PeriodCloseTotalAccount{}
+	for _, id := range ids {
+		if _, known := res[id]; known || id == 0 {
+			continue
+		}
+		_, info, err := scanCloseAccountInfo(q.QueryRowContext(ctx, `SELECT `+periodCloseAccountColumns+`
+			FROM ledger_accounts WHERE id = ?`, int64(id)))
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read period close total account %d: %w", id, err)
+		}
+		total := ledger.PeriodCloseTotalAccount{PeriodCloseAccountInfo: info}
+		if total.Children, err = readCloseChildren(ctx, q, id); err != nil {
+			return nil, err
+		}
+		res[id] = total
+	}
+	return res, nil
+}
+
+// readCloseChildren читает прямых потомков счета id по коду сегмента.
+func readCloseChildren(ctx context.Context, q rowsQueryer,
+	id ledger.AccountID) (map[ledger.AccountCode]ledger.PeriodCloseAccountInfo, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+periodCloseAccountColumns+` FROM ledger_accounts c
+		WHERE c.level = (SELECT p.level + 1 FROM ledger_accounts p WHERE p.id = ?)
+		  AND c.lft > (SELECT p.lft FROM ledger_accounts p WHERE p.id = ?)
+		  AND c.rgt < (SELECT p.rgt FROM ledger_accounts p WHERE p.id = ?)`, int64(id), int64(id), int64(id))
+	if err != nil {
+		return nil, fmt.Errorf("read subaccounts of period close total account %d: %w", id, err)
 	}
 	defer func() { _ = rows.Close() }()
-	var res []ledger.PeriodCloseAccountInput
+	res := map[ledger.AccountCode]ledger.PeriodCloseAccountInfo{}
 	for rows.Next() {
-		var (
-			in              ledger.PeriodCloseAccountInput
-			income, expense sql.NullInt64
-		)
-		if err = rows.Scan(&in.Currency, &income, &expense); err != nil {
-			return nil, fmt.Errorf("scan period close account: %w", err)
+		code, info, serr := scanCloseAccountInfo(rows)
+		if serr != nil {
+			return nil, fmt.Errorf("scan subaccount of period close total account %d: %w", id, serr)
 		}
-		in.Income, in.Expense = ledger.AccountID(income.Int64), ledger.AccountID(expense.Int64)
-		res = append(res, in)
+		res[code] = info
 	}
 	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("read period close accounts: %w", err)
+		return nil, fmt.Errorf("read subaccounts of period close total account %d: %w", id, err)
 	}
 	return res, nil
 }
 
-// readCurrencyMap читает справочник валют.
-func readCurrencyMap(ctx context.Context, q rowsQueryer) (map[ledger.CurrencyID]ledger.Currency, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, symbol, name, denom FROM currency`)
-	if err != nil {
-		return nil, fmt.Errorf("read currencies: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	res := map[ledger.CurrencyID]ledger.Currency{}
-	for rows.Next() {
-		var c ledger.Currency
-		if err = scanCurrency(rows, &c); err != nil {
-			return nil, fmt.Errorf("scan currency: %w", err)
-		}
-		res[c.ID] = c
-	}
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("read currencies: %w", err)
-	}
-	return res, nil
-}
-
-// readCloseAccountInfo читает сведения о счетах капитала из сохраненных и входных; неизвестных счетов в результате нет.
-func readCloseAccountInfo(ctx context.Context, q queryer,
-	sets ...[]ledger.PeriodCloseAccountInput) (map[ledger.AccountID]ledger.PeriodCloseAccountInfo, error) {
-	res := map[ledger.AccountID]ledger.PeriodCloseAccountInfo{}
-	for _, set := range sets {
-		for _, in := range set {
-			for _, id := range []ledger.AccountID{in.Income, in.Expense} {
-				if _, known := res[id]; known || id == 0 {
-					continue
-				}
-				var info ledger.PeriodCloseAccountInfo
-				err := q.QueryRowContext(ctx, `SELECT id, full_code, name, account_kind_id, is_virtual, currency_id
-					FROM ledger_accounts WHERE id = ?`, int64(id)).Scan(&info.Ref.ID, &info.Ref.FullCode, &info.Ref.Name,
-					&info.Kind, &info.Virtual, &info.Currency)
-				if errors.Is(err, sql.ErrNoRows) {
-					continue
-				}
-				if err != nil {
-					return nil, fmt.Errorf("read period close account %d: %w", id, err)
-				}
-				res[id] = info
-			}
-		}
-	}
-	return res, nil
-}
-
-// ClosePeriod закрывает период в одной транзакции: сохраняет действующие счета капитала по валютам
-// (period_close_account), создает операцию типа period_close на конец местного дня закрытия с проводками расчета
-// (примечание - примечание закрытия), проводит ее штатным путем (postBatchTx) и добавляет строку period_close. При
-// нарушениях (те же, что у PreviewPeriodClose, и нарушения проведения) ничего не меняет.
+// ClosePeriod закрывает период в одной транзакции: сохраняет действующие счета итога (period_close_setting), создает
+// недостающие субсчета валют штатным путем создания счета (writeAccount), создает операцию типа period_close на конец
+// местного дня закрытия с проводками расчета (примечание - «Закрытие периода по <дата>» на языке БД и примечание
+// закрытия), проводит ее штатным путем (postBatchTx) и добавляет строку period_close с примечанием закрытия. При
+// нарушениях (те же, что у PreviewPeriodClose, и нарушения создания счета и проведения) ничего не меняет.
 func (s *Service) ClosePeriod(ctx context.Context, in ledger.PeriodCloseInput) (_ ledger.PeriodClose, vs []ledger.Violation, err error) {
 	db := s.DB()
 	if db == nil {
@@ -353,16 +360,12 @@ func (s *Service) ClosePeriod(ctx context.Context, in ledger.PeriodCloseInput) (
 	if err != nil || len(plan.Violations) > 0 {
 		return ledger.PeriodClose{}, plan.Violations, err
 	}
-	if err = saveCloseAccounts(ctx, tx, plan.Accounts); err != nil {
-		return ledger.PeriodClose{}, nil, err
+	batch, vs, err := prepareCloseBatch(ctx, tx, plan, boundary, in.Note)
+	if err != nil || len(vs) > 0 {
+		return ledger.PeriodClose{}, vs, err
 	}
 	var id ledger.PeriodCloseID
 	err = withAutoBypass(ctx, tx, func() error {
-		batch := ledger.BatchInput{DateTime: boundary, Notes: in.Note, OperationID: ledger.PeriodClosing}
-		for _, l := range plan.Lines {
-			batch.Lines = append(batch.Lines, ledger.BatchLineInput{AccountID: l.Account.ID, Amount: l.Amount,
-				CounterpartyID: l.Counterparty.ID})
-		}
 		bid, werr := writeBatch(ctx, tx, batch, batch.StoredLines())
 		if werr != nil {
 			return werr
@@ -395,26 +398,75 @@ func (s *Service) ClosePeriod(ctx context.Context, in ledger.PeriodCloseInput) (
 	return c, nil, nil
 }
 
-// saveCloseAccounts сохраняет действующие счета капитала валют, у которых задан хотя бы один счет.
-func saveCloseAccounts(ctx context.Context, tx *sql.Tx, rows []ledger.PeriodCloseAccounts) error {
-	nullID := func(id ledger.AccountID) any {
-		if id == 0 {
-			return nil
-		}
-		return int64(id)
+// prepareCloseBatch готовит операцию закрытия по расчету plan: сохраняет действующие счета итога, создает недостающие
+// субсчета валют и строит операцию на момент boundary с примечанием «Закрытие периода по <дата>» и примечанием note.
+func prepareCloseBatch(ctx context.Context, tx *sql.Tx, plan ledger.PeriodClosePreview, boundary int64,
+	note string) (ledger.BatchInput, []ledger.Violation, error) {
+	if err := saveCloseSetting(ctx, tx, ledger.PeriodCloseSetting{Income: plan.IncomeAccount.ID,
+		Expense: plan.ExpenseAccount.ID}); err != nil {
+		return ledger.BatchInput{}, nil, err
 	}
-	for _, r := range rows {
-		if r.Income.ID == 0 && r.Expense.ID == 0 {
-			continue
+	created, vs, err := createCloseSubaccounts(ctx, tx, plan.NewAccounts)
+	if err != nil || len(vs) > 0 {
+		return ledger.BatchInput{}, vs, err
+	}
+	notes, err := periodCloseBatchNotes(ctx, tx, plan.CloseDate, note)
+	if err != nil {
+		return ledger.BatchInput{}, nil, err
+	}
+	batch := ledger.BatchInput{DateTime: boundary, Notes: notes, OperationID: ledger.PeriodClosing}
+	for _, l := range plan.Lines {
+		acc := l.Account.ID
+		if l.NewAccount {
+			acc = created[l.Account.FullCode]
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO period_close_account (currency_id, income_account_id, expense_account_id)
-			VALUES (?, ?, ?) ON CONFLICT (currency_id)
-			DO UPDATE SET income_account_id = excluded.income_account_id, expense_account_id = excluded.expense_account_id`,
-			string(r.Currency.ID), nullID(r.Income.ID), nullID(r.Expense.ID)); err != nil {
-			return fmt.Errorf("save period close accounts of %s: %w", r.Currency.ID, err)
-		}
+		batch.Lines = append(batch.Lines, ledger.BatchLineInput{AccountID: acc, Amount: l.Amount,
+			CounterpartyID: l.Counterparty.ID})
+	}
+	return batch, nil, nil
+}
+
+// saveCloseSetting сохраняет счета итога закрытия (0 - NULL).
+func saveCloseSetting(ctx context.Context, tx *sql.Tx, set ledger.PeriodCloseSetting) error {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO period_close_setting (id, income_account_id, expense_account_id)
+		VALUES (1, ?, ?) ON CONFLICT (id)
+		DO UPDATE SET income_account_id = excluded.income_account_id, expense_account_id = excluded.expense_account_id`,
+		nullableID(int64(set.Income)), nullableID(int64(set.Expense))); err != nil {
+		return fmt.Errorf("save period close setting: %w", err)
 	}
 	return nil
+}
+
+// createCloseSubaccounts создает субсчета валют счетов итога штатным путем создания счета: код и название - код
+// валюты, вид equity, валюта эта. Возвращает id созданных счетов по полному коду.
+func createCloseSubaccounts(ctx context.Context, tx *sql.Tx,
+	accounts []ledger.PeriodCloseNewAccount) (map[string]ledger.AccountID, []ledger.Violation, error) {
+	res := make(map[string]ledger.AccountID, len(accounts))
+	for _, a := range accounts {
+		id, vs, err := writeAccount(ctx, tx, 0, ledger.AccountInput{Parent: a.Parent, Code: a.Code, Name: string(a.Currency),
+			Currency: a.Currency, Kind: ledger.KindEquity})
+		if err != nil || len(vs) > 0 {
+			return nil, vs, err
+		}
+		res[a.FullCode] = id
+	}
+	return res, nil, nil
+}
+
+// periodCloseBatchNoteKey - ключ перевода заголовка примечания операции закрытия (параметр {date}).
+const periodCloseBatchNoteKey = "period_close.batch_note"
+
+// periodCloseBatchNotes возвращает примечание операции закрытия на дату closeDate на языке и в формате даты БД.
+func periodCloseBatchNotes(ctx context.Context, q queryer, closeDate int64, note string) (string, error) {
+	lang, err := dbLanguage(ctx, q)
+	if err != nil {
+		return "", err
+	}
+	format, err := readDateFormat(ctx, q)
+	if err != nil {
+		return "", err
+	}
+	return ledger.PeriodCloseBatchNotes(i18n.T(lang, periodCloseBatchNoteKey), closeDate, format, note), nil
 }
 
 // readPeriodClose читает закрытие с итогами.

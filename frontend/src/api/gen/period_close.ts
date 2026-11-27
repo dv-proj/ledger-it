@@ -34,6 +34,7 @@ export interface PeriodClose {
   ledger_batch_id: string;
   /** Момент выполнения закрытия, UTC YYYYMMDDhhmmss. */
   created_at: string;
+  /** Примечание закрытия, введенное пользователем (без текста «Закрытие периода по ...»). */
   note: string;
   /** Итоги по валютам в порядке кода валюты. */
   totals: PeriodCloseTotal[];
@@ -45,29 +46,16 @@ export interface ListPeriodClosesResponse {
   closed_through: string;
 }
 
-/** PeriodCloseAccountInput - счета капитала одной валюты; 0 - не задан (взять сохраненный). */
-export interface PeriodCloseAccountInput {
-  currency_id: string;
-  income_account_id: string;
-  expense_account_id: string;
-}
-
 /**
- * PeriodCloseInput - параметры закрытия. accounts заменяют сохраненные счета только для перечисленных валют и только
- * ненулевыми значениями. Поля нарушений: "close_date", "accounts[i].income_account_id",
- * "accounts[i].expense_account_id" (i - индекс в PeriodClosePreview.accounts), "" - закрытие в целом.
+ * PeriodCloseInput - параметры закрытия. Счета итога: 0 - взять сохраненный. Поля нарушений: "close_date",
+ * "income_account_id", "expense_account_id" (счет итога не задан, не вида equity, неизвестен, или его субсчет валюты
+ * с кодом валюты непригоден: не вида equity, виртуальный или в другой валюте), "" - закрытие в целом.
  */
 export interface PeriodCloseInput {
   close_date: string;
-  accounts: PeriodCloseAccountInput[];
+  income_account_id: string;
+  expense_account_id: string;
   note: string;
-}
-
-/** PeriodCloseAccount - действующие счета капитала валюты; пустая ссылка (id = 0) - не задан. */
-export interface PeriodCloseAccount {
-  currency: Currency | undefined;
-  income_account: AccountRef | undefined;
-  expense_account: AccountRef | undefined;
 }
 
 /**
@@ -75,6 +63,7 @@ export interface PeriodCloseAccount {
  * единицах валюты счета.
  */
 export interface PeriodCloseLine {
+  /** Счет проводки. У субсчета валюты, который будет создан: id = 0, full_code и name - будущие. */
   account:
     | AccountRef
     | undefined;
@@ -82,20 +71,29 @@ export interface PeriodCloseLine {
   counterparty: CounterpartyRef | undefined;
   currency: Currency | undefined;
   amount: string;
+  /** Субсчет валюты будет создан закрытием. */
+  new_account: boolean;
 }
 
 /**
- * PeriodClosePreview - расчет закрытия. accounts - по одной строке на каждую валюту, у которой есть сохраненные счета
- * или ненулевой остаток доходов/расходов, в порядке кода валюты. lines - сначала проводки счетов доходов и расходов
- * (по full_code счета, затем по контрагенту), затем проводки счетов капитала.
+ * PeriodClosePreview - расчет закрытия. lines - сначала проводки счетов доходов и расходов (по full_code счета, затем
+ * по контрагенту), затем проводки субсчетов валют счетов итога (по коду валюты: доходы, затем расходы).
  */
 export interface PeriodClosePreview {
   /** Действующая дата закрытия (подставленная, если во входе 0). */
   close_date: string;
-  accounts: PeriodCloseAccount[];
+  /** Действующие счета итога (из входа или сохраненные); пусто (id = 0) - не задан. */
+  income_account: AccountRef | undefined;
+  expense_account: AccountRef | undefined;
   lines: PeriodCloseLine[];
   totals: PeriodCloseTotal[];
   violations: Violation[];
+  /**
+   * Предупреждения, не мешающие закрытию: неразнесенные операции и документы с датой не позже конца close_date (по
+   * одному на вид документа, ключи error.period_close_drafts_* {count}, поле "close_date"). После закрытия они не
+   * разнесутся, пока не сменится дата или не будет отменено закрытие.
+   */
+  warnings: Violation[];
 }
 
 export interface ClosePeriodResult {
@@ -229,14 +227,14 @@ export const ListPeriodClosesResponse: MessageFns<ListPeriodClosesResponse> = {
   },
 };
 
-export const PeriodCloseAccountInput: MessageFns<PeriodCloseAccountInput> = {
-  fromJSON(object: any): PeriodCloseAccountInput {
+export const PeriodCloseInput: MessageFns<PeriodCloseInput> = {
+  fromJSON(object: any): PeriodCloseInput {
     return {
-      currency_id: isSet(object.currencyId)
-        ? globalThis.String(object.currencyId)
-        : isSet(object.currency_id)
-        ? globalThis.String(object.currency_id)
-        : "",
+      close_date: isSet(object.closeDate)
+        ? globalThis.String(object.closeDate)
+        : isSet(object.close_date)
+        ? globalThis.String(object.close_date)
+        : "0",
       income_account_id: isSet(object.incomeAccountId)
         ? globalThis.String(object.incomeAccountId)
         : isSet(object.income_account_id)
@@ -247,35 +245,6 @@ export const PeriodCloseAccountInput: MessageFns<PeriodCloseAccountInput> = {
         : isSet(object.expense_account_id)
         ? globalThis.String(object.expense_account_id)
         : "0",
-    };
-  },
-
-  toJSON(message: PeriodCloseAccountInput): unknown {
-    const obj: any = {};
-    if (message.currency_id !== "") {
-      obj.currencyId = message.currency_id;
-    }
-    if (message.income_account_id !== "0") {
-      obj.incomeAccountId = message.income_account_id;
-    }
-    if (message.expense_account_id !== "0") {
-      obj.expenseAccountId = message.expense_account_id;
-    }
-    return obj;
-  },
-};
-
-export const PeriodCloseInput: MessageFns<PeriodCloseInput> = {
-  fromJSON(object: any): PeriodCloseInput {
-    return {
-      close_date: isSet(object.closeDate)
-        ? globalThis.String(object.closeDate)
-        : isSet(object.close_date)
-        ? globalThis.String(object.close_date)
-        : "0",
-      accounts: globalThis.Array.isArray(object?.accounts)
-        ? object.accounts.map((e: any) => PeriodCloseAccountInput.fromJSON(e))
-        : [],
       note: isSet(object.note) ? globalThis.String(object.note) : "",
     };
   },
@@ -285,43 +254,14 @@ export const PeriodCloseInput: MessageFns<PeriodCloseInput> = {
     if (message.close_date !== "0") {
       obj.closeDate = message.close_date;
     }
-    if (message.accounts?.length) {
-      obj.accounts = message.accounts.map((e) => PeriodCloseAccountInput.toJSON(e));
+    if (message.income_account_id !== "0") {
+      obj.incomeAccountId = message.income_account_id;
+    }
+    if (message.expense_account_id !== "0") {
+      obj.expenseAccountId = message.expense_account_id;
     }
     if (message.note !== "") {
       obj.note = message.note;
-    }
-    return obj;
-  },
-};
-
-export const PeriodCloseAccount: MessageFns<PeriodCloseAccount> = {
-  fromJSON(object: any): PeriodCloseAccount {
-    return {
-      currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
-      income_account: isSet(object.incomeAccount)
-        ? AccountRef.fromJSON(object.incomeAccount)
-        : isSet(object.income_account)
-        ? AccountRef.fromJSON(object.income_account)
-        : undefined,
-      expense_account: isSet(object.expenseAccount)
-        ? AccountRef.fromJSON(object.expenseAccount)
-        : isSet(object.expense_account)
-        ? AccountRef.fromJSON(object.expense_account)
-        : undefined,
-    };
-  },
-
-  toJSON(message: PeriodCloseAccount): unknown {
-    const obj: any = {};
-    if (message.currency !== undefined) {
-      obj.currency = Currency.toJSON(message.currency);
-    }
-    if (message.income_account !== undefined) {
-      obj.incomeAccount = AccountRef.toJSON(message.income_account);
-    }
-    if (message.expense_account !== undefined) {
-      obj.expenseAccount = AccountRef.toJSON(message.expense_account);
     }
     return obj;
   },
@@ -334,6 +274,11 @@ export const PeriodCloseLine: MessageFns<PeriodCloseLine> = {
       counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
       currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
+      new_account: isSet(object.newAccount)
+        ? globalThis.Boolean(object.newAccount)
+        : isSet(object.new_account)
+        ? globalThis.Boolean(object.new_account)
+        : false,
     };
   },
 
@@ -351,6 +296,9 @@ export const PeriodCloseLine: MessageFns<PeriodCloseLine> = {
     if (message.amount !== "0") {
       obj.amount = message.amount;
     }
+    if (message.new_account !== false) {
+      obj.newAccount = message.new_account;
+    }
     return obj;
   },
 };
@@ -363,15 +311,27 @@ export const PeriodClosePreview: MessageFns<PeriodClosePreview> = {
         : isSet(object.close_date)
         ? globalThis.String(object.close_date)
         : "0",
-      accounts: globalThis.Array.isArray(object?.accounts)
-        ? object.accounts.map((e: any) => PeriodCloseAccount.fromJSON(e))
+      income_account: isSet(object.incomeAccount)
+        ? AccountRef.fromJSON(object.incomeAccount)
+        : isSet(object.income_account)
+        ? AccountRef.fromJSON(object.income_account)
+        : undefined,
+      expense_account: isSet(object.expenseAccount)
+        ? AccountRef.fromJSON(object.expenseAccount)
+        : isSet(object.expense_account)
+        ? AccountRef.fromJSON(object.expense_account)
+        : undefined,
+      lines: globalThis.Array.isArray(object?.lines)
+        ? object.lines.map((e: any) => PeriodCloseLine.fromJSON(e))
         : [],
-      lines: globalThis.Array.isArray(object?.lines) ? object.lines.map((e: any) => PeriodCloseLine.fromJSON(e)) : [],
       totals: globalThis.Array.isArray(object?.totals)
         ? object.totals.map((e: any) => PeriodCloseTotal.fromJSON(e))
         : [],
       violations: globalThis.Array.isArray(object?.violations)
         ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+      warnings: globalThis.Array.isArray(object?.warnings)
+        ? object.warnings.map((e: any) => Violation.fromJSON(e))
         : [],
     };
   },
@@ -381,8 +341,11 @@ export const PeriodClosePreview: MessageFns<PeriodClosePreview> = {
     if (message.close_date !== "0") {
       obj.closeDate = message.close_date;
     }
-    if (message.accounts?.length) {
-      obj.accounts = message.accounts.map((e) => PeriodCloseAccount.toJSON(e));
+    if (message.income_account !== undefined) {
+      obj.incomeAccount = AccountRef.toJSON(message.income_account);
+    }
+    if (message.expense_account !== undefined) {
+      obj.expenseAccount = AccountRef.toJSON(message.expense_account);
     }
     if (message.lines?.length) {
       obj.lines = message.lines.map((e) => PeriodCloseLine.toJSON(e));
@@ -392,6 +355,9 @@ export const PeriodClosePreview: MessageFns<PeriodClosePreview> = {
     }
     if (message.violations?.length) {
       obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    if (message.warnings?.length) {
+      obj.warnings = message.warnings.map((e) => Violation.toJSON(e));
     }
     return obj;
   },
@@ -453,12 +419,17 @@ export const ReopenLastPeriodResponse: MessageFns<ReopenLastPeriodResponse> = {
 };
 
 /**
- * PeriodCloseService - закрытие периода открытой БД (таблицы period_close и period_close_account), как «Закрыть книгу»
+ * PeriodCloseService - закрытие периода открытой БД (таблицы period_close и period_close_setting), как «Закрыть книгу»
  * в GnuCash. Закрытие на местную дату D создает сразу проведенную автоматическую операцию главной книги типа
  * "period_close" на конец дня D (местное время, хранится в UTC): остатки счетов видов income и expenses (не
- * виртуальных) по проведенным проводкам на конец D обнуляются обратными проводками в разрезе (счет, контрагент), а
- * сумма обнуления по каждой валюте уходит на счета капитала этой валюты: доходов - на счет результата по доходам,
- * расходов - на счет результата по расходам (period_close_account). Сумма проводок операции по каждой валюте = 0.
+ * виртуальных) по проведенным проводкам на конец D обнуляются обратными проводками в разрезе (счет, контрагент).
+ * Сумма обнуления доходов каждой валюты уходит на субсчет этой валюты счета итога доходов, расходов - на субсчет
+ * валюты счета итога расходов (оба счета - вида equity, задаются пользователем и запоминаются; это может быть один
+ * счет). Субсчет валюты - прямой потомок счета итога с кодом, равным коду валюты; если его нет, закрытие создает его:
+ * код и название - код валюты, вид equity, валюта эта, не виртуальный. Субсчет создается всегда, даже если валюта
+ * одна и совпадает с валютой счета итога. Сумма проводок операции по каждой валюте = 0. Примечание операции:
+ * «Закрытие периода по <дата>» на языке БД (дата - в формате даты БД), затем через ". " примечание закрытия, если оно
+ * не пусто.
  * Последнее закрытие задает запрет изменений: проводить, снимать проведение, разносить и отменять разноску операций и
  * документов с датой не позже конца D нельзя (нарушение error.period_closed {date} поля "date_time").
  */
@@ -477,8 +448,9 @@ export const PeriodCloseServiceDefinition = {
       options: {},
     },
     /**
-     * PreviewPeriodClose считает будущую операцию закрытия без записи: строки, итоги по валютам, действующие счета
-     * капитала по валютам и нарушения (те же, что у ClosePeriod). close_date = 0 - конец прошлого месяца.
+     * PreviewPeriodClose считает будущую операцию закрытия без записи: строки (в том числе по субсчетам валют, которые
+     * будут созданы), итоги по валютам, действующие счета итога и нарушения (те же, что у ClosePeriod) и предупреждения.
+     * close_date = 0 - конец прошлого месяца.
      */
     previewPeriodClose: {
       name: "PreviewPeriodClose",
@@ -489,8 +461,9 @@ export const PeriodCloseServiceDefinition = {
       options: {},
     },
     /**
-     * ClosePeriod закрывает период в одной транзакции: сохраняет счета капитала по валютам (period_close_account),
-     * создает и проводит операцию закрытия, добавляет строку period_close. При нарушениях ничего не меняется.
+     * ClosePeriod закрывает период в одной транзакции: сохраняет счета итога (period_close_setting), создает недостающие
+     * субсчета валют, создает и проводит операцию закрытия, добавляет строку period_close. При нарушениях ничего не
+     * меняется.
      */
     closePeriod: {
       name: "ClosePeriod",
@@ -502,8 +475,8 @@ export const PeriodCloseServiceDefinition = {
     },
     /**
      * ReopenLastPeriod отменяет последнее закрытие в одной транзакции: снимает проведение и удаляет его операцию и
-     * строку period_close; запрет изменений возвращается к предыдущему закрытию. Закрытий нет - нарушение
-     * error.period_close_none.
+     * строку period_close; запрет изменений возвращается к предыдущему закрытию. Созданные субсчета валют остаются.
+     * Закрытий нет - нарушение error.period_close_none.
      */
     reopenLastPeriod: {
       name: "ReopenLastPeriod",

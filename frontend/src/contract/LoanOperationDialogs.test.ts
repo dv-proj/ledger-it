@@ -3,12 +3,13 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {accountService, contractService, databaseService} from '@/api/rpc'
 import {choose, pickerLabel} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
+import {useEnums} from '@/enums/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import DepositOperationEditDialog from './DepositOperationEditDialog.vue'
 import LoanPaymentEditDialog from './LoanPaymentEditDialog.vue'
 import OtherPaymentEditDialog from './OtherPaymentEditDialog.vue'
-import {depositContract, depositOp, exchangeAccounts, loanContract, loanPayment, otherPayment, settings, violation} from './testData'
+import {depositContract, depositOp, exchangeAccounts, loanContract, loanPayment, operations, otherPayment, settings, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
@@ -37,6 +38,8 @@ describe('loan operation dialogs', () => {
   afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
 
   beforeEach(async () => {
+    // Названия операций - из кэша перечислений открытой БД
+    useEnums().contractOperations.value = operations('')
     vi.resetAllMocks()
     setLanguage('en_US')
     useDialogs().closeMessage()
@@ -49,7 +52,7 @@ describe('loan operation dialogs', () => {
     const drawdown = depositOp('9', {kind_id: 'loan', operation: {id: 'drawdown', label: 'Drawdown'}})
     vi.mocked(contractService.createLoanDrawdown).mockResolvedValue({batch: drawdown, violations: []})
     const w = await track(mount(DepositOperationEditDialog, {props: {contract: loanContract('1'), operation: 'drawdown'}, attachTo: document.body}))
-    expect(w.find('.dialog-title-text').text()).toBe('New operation: Loan drawdown')
+    expect(w.find('.dialog-title-text').text()).toBe('New operation: Drawdown')
     expect(labels(w)).toEqual(['Date and time', 'Amount', 'Credit to account', 'Note'])
     expect(pickerLabel(field(w, 'account'))).toBe('— by the loan terms: 20 Bank —')
     await field(w, 'amount').setValue('10000')

@@ -39,9 +39,11 @@ const (
 	KeyAccountWriteoffOfCounterparty = "error.account_writeoff_of_counterparty"
 	// KeyAccountDefaultOfItemGroup - счет задан счетом учета по умолчанию группы номенклатуры; параметр {full_code}.
 	KeyAccountDefaultOfItemGroup = "error.account_default_of_item_group"
-	// KeyAccountPeriodClose - счет задан счетом капитала закрытия периода (period_close_account); параметр
-	// {currency_id}.
+	// KeyAccountPeriodClose - счет задан счетом итога закрытия периода (period_close_setting).
 	KeyAccountPeriodClose = "error.account_period_close"
+	// KeyAccountKindPeriodClose - счет (или счет его поддерева) задан счетом итога закрытия периода: вид, отличный от
+	// equity, задать нельзя.
+	KeyAccountKindPeriodClose = "error.account_kind_period_close"
 )
 
 // AccountInput - значения счета при создании и изменении.
@@ -179,11 +181,17 @@ func AccountDefaultOfItemGroup(id AccountID, groupFullCode string) Violation {
 		Message: fmt.Sprintf("account %d is the default account of item group %q", id, groupFullCode)}
 }
 
-// AccountPeriodClose создает нарушение "счет задан счетом капитала закрытия периода валюты currency, удалить нельзя".
-func AccountPeriodClose(id AccountID, currency CurrencyID) Violation {
+// AccountPeriodClose создает нарушение "счет задан счетом итога закрытия периода, удалить нельзя".
+func AccountPeriodClose(id AccountID) Violation {
 	return Violation{Field: FieldAccountID, Key: KeyAccountPeriodClose,
-		Params:  map[string]string{ParamCurrencyID: string(currency)},
-		Message: fmt.Sprintf("account %d is a period close equity account of %s", id, currency)}
+		Message: fmt.Sprintf("account %d is a period close total account", id)}
+}
+
+// AccountKindPeriodClose создает нарушение "счет поддерева задан счетом итога закрытия периода, вид должен остаться
+// equity".
+func AccountKindPeriodClose(id AccountID) Violation {
+	return Violation{Field: FieldAccountKind, Key: KeyAccountKindPeriodClose,
+		Message: fmt.Sprintf("account %d or its subaccount is a period close total account and must stay equity", id)}
 }
 
 // AccountKindReferenced создает нарушение "счет задан счетом по умолчанию, торговым его сделать нельзя".

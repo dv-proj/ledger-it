@@ -22,18 +22,17 @@ export const periodClose = (id: string, over: Partial<PeriodClose> = {}): Period
   id, close_date: '20261031', ledger_batch_id: '7' + id, created_at: '20261101100000', note: 'note' + id, totals: [total()], ...over,
 })
 
-// Предпросмотр на 31.10.2026: счета USD (доходы - 80, расходы не заданы) и UZS; доход 1 000,00 USD уходит на 80
+// Предпросмотр на 31.10.2026: итог доходов - 80, расходов - 81; доход 1 000,00 USD уходит на субсчет 80~USD, который будет создан
 export const preview = (over: Partial<PeriodClosePreview> = {}): PeriodClosePreview => ({
   close_date: '20261031',
-  accounts: [
-    {currency: usd, income_account: {id: '80', full_code: '80', name: 'Retained'}, expense_account: undefined},
-    {currency: uzs, income_account: undefined, expense_account: undefined},
-  ],
+  income_account: {id: '80', full_code: '80', name: 'Retained'},
+  expense_account: {id: '81', full_code: '81', name: 'Losses'},
   lines: [
-    {account: {id: '2', full_code: '10~01', name: 'Cash'}, counterparty: {id: '1', full_code: 'A', name: 'Alpha'}, currency: usd, amount: '100000'},
-    {account: {id: '80', full_code: '80', name: 'Retained'}, counterparty: undefined, currency: usd, amount: '-100000'},
+    {account: {id: '2', full_code: '10~01', name: 'Cash'}, counterparty: {id: '1', full_code: 'A', name: 'Alpha'}, currency: usd, amount: '100000', new_account: false},
+    {account: {id: '0', full_code: '80~USD', name: 'USD'}, counterparty: undefined, currency: usd, amount: '-100000', new_account: true},
   ],
   totals: [total(usd, '100000', '0', '100000')],
   violations: [],
+  warnings: [],
   ...over,
 })

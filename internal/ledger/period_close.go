@@ -5,12 +5,16 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
 // Пути полей и ключи переводов нарушений закрытия периода.
 const (
 	FieldPeriodCloseDate = "close_date"
+	// FieldPeriodCloseIncomeAccount, FieldPeriodCloseExpenseAccount - счета итога доходов и расходов.
+	FieldPeriodCloseIncomeAccount  = "income_account_id"
+	FieldPeriodCloseExpenseAccount = "expense_account_id"
 	// FieldPeriodClose - закрытие в целом.
 	FieldPeriodClose = ""
 
@@ -26,12 +30,15 @@ const (
 	KeyPeriodCloseDateNotAfterLast = "error.period_close_date_not_after_last"
 	// KeyPeriodCloseDateInFuture - дата закрытия позже сегодняшней местной даты.
 	KeyPeriodCloseDateInFuture = "error.period_close_date_in_future"
-	// KeyPeriodCloseAccountRequired - счет капитала валюты не задан, а ее итог (доходов или расходов) не 0; параметр
-	// {currency_id}.
+	// KeyPeriodCloseAccountRequired - счет итога (доходов или расходов) не задан, а сумма обнуления его стороны не 0
+	// хотя бы в одной валюте.
 	KeyPeriodCloseAccountRequired = "error.period_close_account_required"
-	// KeyPeriodCloseAccountInvalid - счет капитала неизвестен, не вида equity, виртуальный или в другой валюте;
-	// параметры {currency_id}, {id}.
+	// KeyPeriodCloseAccountInvalid - счет итога неизвестен или не вида equity; параметр {id}.
 	KeyPeriodCloseAccountInvalid = "error.period_close_account_invalid"
+	// KeyPeriodCloseSubaccountInvalid - субсчет валюты счета итога (прямой потомок с кодом валюты) непригоден: не вида
+	// equity, виртуальный или в другой валюте (либо код валюты не годится кодом счета); параметры {full_code},
+	// {currency_id}.
+	KeyPeriodCloseSubaccountInvalid = "error.period_close_subaccount_invalid"
 	// keyPeriodCloseDraftsPrefix - префикс ключей "есть неразнесенные документы вида" (суффикс - PeriodCloseDocKind);
 	// параметр {count}.
 	keyPeriodCloseDraftsPrefix = "error.period_close_drafts_"
@@ -46,7 +53,7 @@ const (
 // PeriodCloseID - идентификатор закрытия периода (period_close.id).
 type PeriodCloseID int64
 
-// PeriodCloseDocKind - вид документа, неразнесенные документы которого блокируют закрытие.
+// PeriodCloseDocKind - вид документа, о неразнесенных документах которого предупреждает закрытие.
 type PeriodCloseDocKind string
 
 // Виды документов, проверяемые при закрытии.
@@ -66,7 +73,7 @@ func PeriodCloseDocKinds() []PeriodCloseDocKind {
 		PeriodCloseDocInvent, PeriodCloseDocPurch, PeriodCloseDocSales, PeriodCloseDocContract}
 }
 
-// DraftsKey возвращает ключ перевода нарушения "есть неразнесенные документы этого вида".
+// DraftsKey возвращает ключ перевода предупреждения "есть неразнесенные документы этого вида".
 func (k PeriodCloseDocKind) DraftsKey() string { return keyPeriodCloseDraftsPrefix + string(k) }
 
 // PeriodCloseTotal - итог закрытия по валюте (положительные - как в отчете): Income - обнуленный кредитовый остаток
@@ -97,42 +104,64 @@ type PeriodCloseList struct {
 	ClosedThrough int64
 }
 
-// PeriodCloseAccountInput - счета капитала валюты во входе закрытия; 0 - не задан (взять сохраненный).
-type PeriodCloseAccountInput struct {
-	Currency CurrencyID
-	Income   AccountID
-	Expense  AccountID
+// PeriodCloseSetting - счета итога закрытия: доходов и расходов (может быть один счет); 0 - не задан.
+type PeriodCloseSetting struct {
+	Income  AccountID
+	Expense AccountID
 }
 
-// PeriodCloseInput - параметры закрытия: местная дата (0 - конец прошлого месяца), счета капитала и примечание.
+// PeriodCloseInput - параметры закрытия: местная дата (0 - конец прошлого месяца), счета итога (0 - взять
+// сохраненный) и примечание.
 type PeriodCloseInput struct {
-	CloseDate int64
-	Accounts  []PeriodCloseAccountInput
-	Note      string
+	CloseDate      int64
+	IncomeAccount  AccountID
+	ExpenseAccount AccountID
+	Note           string
 }
 
-// PeriodCloseAccounts - действующие счета капитала валюты; нулевой ID - не задан.
-type PeriodCloseAccounts struct {
-	Currency Currency
-	Income   AccountRef
-	Expense  AccountRef
+// Accounts возвращает действующие счета итога: из входа, а незаданные (0) - сохраненные saved.
+func (in PeriodCloseInput) Accounts(saved PeriodCloseSetting) PeriodCloseSetting {
+	res := PeriodCloseSetting{Income: in.IncomeAccount, Expense: in.ExpenseAccount}
+	if res.Income == 0 {
+		res.Income = saved.Income
+	}
+	if res.Expense == 0 {
+		res.Expense = saved.Expense
+	}
+	return res
 }
 
 // PeriodCloseLine - проводка операции закрытия: сумма со знаком (дебет +), контрагент - нулевой ID, если не задан.
+// NewAccount - субсчет валюты будет создан закрытием: у Account нулевой ID, полный код и название - будущие.
 type PeriodCloseLine struct {
 	Account      AccountRef
 	Counterparty CounterpartyRef
 	Currency     Currency
 	Amount       Amount
+	NewAccount   bool
 }
 
-// PeriodClosePreview - расчет закрытия: действующая дата, счета капитала по валютам, проводки, итоги и нарушения.
+// PeriodCloseNewAccount - субсчет валюты, который закрытие создаст под счетом итога Parent: код и название - код
+// валюты, вид equity, валюта Currency, не виртуальный.
+type PeriodCloseNewAccount struct {
+	Parent   AccountID
+	Code     AccountCode
+	FullCode string
+	Currency CurrencyID
+}
+
+// PeriodClosePreview - расчет закрытия: действующая дата, действующие счета итога (нулевой ID - не задан), проводки,
+// итоги, нарушения и предупреждения (не мешают закрытию). NewAccounts - субсчета валют, которые закрытие создаст (по
+// одному на полный код, в порядке проводок).
 type PeriodClosePreview struct {
-	CloseDate  int64
-	Accounts   []PeriodCloseAccounts
-	Lines      []PeriodCloseLine
-	Totals     []PeriodCloseTotal
-	Violations []Violation
+	CloseDate      int64
+	IncomeAccount  AccountRef
+	ExpenseAccount AccountRef
+	Lines          []PeriodCloseLine
+	Totals         []PeriodCloseTotal
+	Violations     []Violation
+	Warnings       []Violation
+	NewAccounts    []PeriodCloseNewAccount
 }
 
 // PeriodCloseBalance - сумма проведенных проводок (часть остатка) счета доходов или расходов по контрагенту.
@@ -144,7 +173,7 @@ type PeriodCloseBalance struct {
 	Amount       Amount
 }
 
-// PeriodCloseAccountInfo - сведения о счете капитала, нужные для проверки.
+// PeriodCloseAccountInfo - сведения о счете итога или его субсчете, нужные для проверки.
 type PeriodCloseAccountInfo struct {
 	Ref      AccountRef
 	Kind     KindID
@@ -152,18 +181,21 @@ type PeriodCloseAccountInfo struct {
 	Currency CurrencyID
 }
 
+// PeriodCloseTotalAccount - счет итога и его прямые потомки по коду сегмента (кандидаты в субсчета валют).
+type PeriodCloseTotalAccount struct {
+	PeriodCloseAccountInfo
+	Children map[AccountCode]PeriodCloseAccountInfo
+}
+
 // PeriodCloseData - исходные данные расчета закрытия.
 type PeriodCloseData struct {
 	// Balances - суммы проведенных проводок счетов доходов и расходов по конец дня закрытия (строки с одинаковыми
 	// счетом и контрагентом складываются).
 	Balances []PeriodCloseBalance
-	// Saved - сохраненные счета капитала (period_close_account), Input - счета из входа закрытия.
-	Saved []PeriodCloseAccountInput
-	Input []PeriodCloseAccountInput
-	// Accounts - сведения о счетах из Saved и Input; счета нет - он неизвестен.
-	Accounts map[AccountID]PeriodCloseAccountInfo
-	// Currencies - валюты БД; валюты входа вне справочника пропускаются.
-	Currencies map[CurrencyID]Currency
+	// Setting - действующие счета итога (PeriodCloseInput.Accounts).
+	Setting PeriodCloseSetting
+	// Accounts - сведения о счетах итога из Setting; счета нет - он неизвестен.
+	Accounts map[AccountID]PeriodCloseTotalAccount
 }
 
 // balanceKey - разрез обнуления: счет и контрагент.
@@ -177,51 +209,128 @@ type currencyClose struct {
 	income, expense Amount
 }
 
+// closeSide - сторона закрытия: счет итога доходов или расходов.
+type closeSide struct {
+	id    AccountID
+	field string
+	// sum - сумма обнуления стороны в валюте.
+	sum func(currencyClose) Amount
+}
+
 // BuildPeriodClose строит операцию закрытия по данным d: на каждую ненулевую сумму s остатка (счет, контрагент) -
 // проводка -s по тому же счету и контрагенту; по каждой валюте сумма проводок закрытия счетов доходов уходит с обратным
-// знаком на счет результата по доходам, расходов - на счет результата по расходам (нулевые не проводятся, контрагента
-// нет). Строки счетов капитала - по одной на валюту, у которой есть сохраненные или заданные во входе счета или проводки
-// закрытия, в порядке кода валюты; ввод заменяет сохраненный счет только ненулевым значением. Нарушения - на поля
-// "accounts[i].income_account_id" / "accounts[i].expense_account_id": счет не задан при ненулевом итоге и заданный счет
-// недопустим (неизвестен, не вида equity, виртуальный, в другой валюте). Переполнение - ErrAmountOverflow.
-// CloseDate результата не заполняется.
+// знаком на субсчет этой валюты счета итога доходов, расходов - на субсчет валюты счета итога расходов (нулевые не
+// проводятся, контрагента нет). Субсчет валюты - прямой потомок счета итога с кодом, равным коду валюты; если его нет,
+// проводка - по будущему субсчету (NewAccount) и он попадает в NewAccounts. Нарушения - на поля "income_account_id" /
+// "expense_account_id": счет итога не задан при ненулевой сумме своей стороны в какой-либо валюте; заданный счет
+// неизвестен или не вида equity (виртуальный и в любой валюте - допустим); существующий субсчет нужной валюты не вида
+// equity, виртуальный или в другой валюте. Переполнение - ErrAmountOverflow. CloseDate результата не заполняется.
 func BuildPeriodClose(d PeriodCloseData) (PeriodClosePreview, error) {
 	lines, sums, err := closeBalances(d.Balances)
 	if err != nil {
 		return PeriodClosePreview{}, err
 	}
-	rows := effectiveCloseAccounts(d, lines)
-	var res PeriodClosePreview
-	res.Lines = lines
-	for i, row := range rows {
-		s := sums[row.Currency.ID]
-		total, terr := closeTotal(row.Currency, s)
+	res := PeriodClosePreview{Lines: lines, IncomeAccount: closeAccountRef(d.Setting.Income, d.Accounts),
+		ExpenseAccount: closeAccountRef(d.Setting.Expense, d.Accounts)}
+	currencies := make([]Currency, 0, len(sums))
+	for _, l := range lines {
+		if !slices.ContainsFunc(currencies, func(c Currency) bool { return c.ID == l.Currency.ID }) {
+			currencies = append(currencies, l.Currency)
+		}
+	}
+	slices.SortFunc(currencies, func(x, y Currency) int { return cmp.Compare(x.ID, y.ID) })
+	sides := []closeSide{
+		{d.Setting.Income, FieldPeriodCloseIncomeAccount, func(s currencyClose) Amount { return s.income }},
+		{d.Setting.Expense, FieldPeriodCloseExpenseAccount, func(s currencyClose) Amount { return s.expense }},
+	}
+	for _, side := range sides {
+		res.Violations = append(res.Violations, closeTotalViolations(side, currencies, sums, d.Accounts)...)
+	}
+	for _, c := range currencies {
+		total, terr := closeTotal(c, sums[c.ID])
 		if terr != nil {
 			return PeriodClosePreview{}, terr
 		}
-		if _, ok := sums[row.Currency.ID]; ok {
-			res.Totals = append(res.Totals, total)
-		}
-		res.Violations = append(res.Violations,
-			closeAccountViolations(row.Currency.ID, row.Income.ID, s.income, PeriodCloseIncomeField(i), d.Accounts)...)
-		res.Violations = append(res.Violations,
-			closeAccountViolations(row.Currency.ID, row.Expense.ID, s.expense, PeriodCloseExpenseField(i), d.Accounts)...)
-		for _, eq := range []struct {
-			acc AccountRef
-			sum Amount
-		}{{row.Income, s.income}, {row.Expense, s.expense}} {
-			if eq.sum == 0 || eq.acc.ID == 0 {
-				continue
+		res.Totals = append(res.Totals, total)
+		for _, side := range sides {
+			if err = res.addEquityLine(side, c, side.sum(sums[c.ID]), d.Accounts); err != nil {
+				return PeriodClosePreview{}, err
 			}
-			amount, nerr := NegateAmount(eq.sum)
-			if nerr != nil {
-				return PeriodClosePreview{}, nerr
-			}
-			res.Lines = append(res.Lines, PeriodCloseLine{Account: eq.acc, Currency: row.Currency, Amount: amount})
 		}
 	}
-	res.Accounts = rows
 	return res, nil
+}
+
+// closeAccountRef возвращает ссылку на счет итога id (неизвестный - только с ID; 0 - пустая).
+func closeAccountRef(id AccountID, accounts map[AccountID]PeriodCloseTotalAccount) AccountRef {
+	if a, ok := accounts[id]; ok {
+		return a.Ref
+	}
+	return AccountRef{ID: id}
+}
+
+// closeTotalViolations проверяет счет итога стороны side: он обязателен, если сумма стороны не 0 хотя бы в одной
+// валюте; заданный счет известен и вида equity; существующие субсчета валют с ненулевой суммой стороны - вида equity,
+// не виртуальные и в своей валюте.
+func closeTotalViolations(side closeSide, currencies []Currency, sums map[CurrencyID]currencyClose,
+	accounts map[AccountID]PeriodCloseTotalAccount) []Violation {
+	needed := slices.ContainsFunc(currencies, func(c Currency) bool { return side.sum(sums[c.ID]) != 0 })
+	if side.id == 0 {
+		if needed {
+			return []Violation{PeriodCloseAccountRequired(side.field)}
+		}
+		return nil
+	}
+	total, ok := accounts[side.id]
+	if !ok || total.Kind != KindEquity {
+		return []Violation{PeriodCloseAccountInvalid(side.field, side.id)}
+	}
+	var vs []Violation
+	for _, c := range currencies {
+		if side.sum(sums[c.ID]) == 0 {
+			continue
+		}
+		code := AccountCode(c.ID)
+		if code.Validate() != nil {
+			vs = append(vs, PeriodCloseSubaccountInvalid(side.field, FullCode(AccountCode(total.Ref.FullCode), code), c.ID))
+			continue
+		}
+		if child, exists := total.Children[code]; exists &&
+			(child.Kind != KindEquity || child.Virtual || child.Currency != c.ID) {
+			vs = append(vs, PeriodCloseSubaccountInvalid(side.field, child.Ref.FullCode, c.ID))
+		}
+	}
+	return vs
+}
+
+// addEquityLine добавляет проводку суммы обнуления sum валюты c стороны side на субсчет валюты счета итога (с
+// обратным знаком); нулевая сумма, незаданный или недопустимый счет итога и недопустимый код субсчета - без проводки.
+// Недостающий субсчет добавляется в NewAccounts (один раз на полный код).
+func (p *PeriodClosePreview) addEquityLine(side closeSide, c Currency, sum Amount,
+	accounts map[AccountID]PeriodCloseTotalAccount) error {
+	total, ok := accounts[side.id]
+	code := AccountCode(c.ID)
+	validCode := code.Validate() == nil
+	if sum == 0 || !ok || total.Kind != KindEquity || !validCode {
+		return nil
+	}
+	amount, err := NegateAmount(sum)
+	if err != nil {
+		return err
+	}
+	line := PeriodCloseLine{Currency: c, Amount: amount}
+	if child, exists := total.Children[code]; exists {
+		line.Account = child.Ref
+	} else {
+		full := FullCode(AccountCode(total.Ref.FullCode), code)
+		line.Account, line.NewAccount = AccountRef{FullCode: full, Name: string(c.ID)}, true
+		if !slices.ContainsFunc(p.NewAccounts, func(a PeriodCloseNewAccount) bool { return a.FullCode == full }) {
+			p.NewAccounts = append(p.NewAccounts, PeriodCloseNewAccount{Parent: side.id, Code: code, FullCode: full,
+				Currency: c.ID})
+		}
+	}
+	p.Lines = append(p.Lines, line)
+	return nil
 }
 
 // closeBalances складывает остатки по (счет, контрагент) и строит проводки обнуления (по полному коду счета, затем по
@@ -275,49 +384,6 @@ func closeBalances(balances []PeriodCloseBalance) ([]PeriodCloseLine, map[Curren
 	return lines, sums, nil
 }
 
-// effectiveCloseAccounts строит строки счетов капитала по валютам (см. BuildPeriodClose).
-func effectiveCloseAccounts(d PeriodCloseData, lines []PeriodCloseLine) []PeriodCloseAccounts {
-	byCurrency := map[CurrencyID]*PeriodCloseAccounts{}
-	row := func(c Currency) *PeriodCloseAccounts {
-		r, ok := byCurrency[c.ID]
-		if !ok {
-			r = &PeriodCloseAccounts{Currency: c}
-			byCurrency[c.ID] = r
-		}
-		return r
-	}
-	ref := func(id AccountID) AccountRef {
-		if info, ok := d.Accounts[id]; ok {
-			return info.Ref
-		}
-		return AccountRef{ID: id}
-	}
-	for _, l := range lines {
-		row(l.Currency)
-	}
-	for _, set := range [][]PeriodCloseAccountInput{d.Saved, d.Input} {
-		for _, in := range set {
-			c, ok := d.Currencies[in.Currency]
-			if !ok || in.Income == 0 && in.Expense == 0 {
-				continue
-			}
-			r := row(c)
-			if in.Income != 0 {
-				r.Income = ref(in.Income)
-			}
-			if in.Expense != 0 {
-				r.Expense = ref(in.Expense)
-			}
-		}
-	}
-	res := make([]PeriodCloseAccounts, 0, len(byCurrency))
-	for _, r := range byCurrency {
-		res = append(res, *r)
-	}
-	slices.SortFunc(res, func(x, y PeriodCloseAccounts) int { return cmp.Compare(x.Currency.ID, y.Currency.ID) })
-	return res
-}
-
 // closeTotal переводит суммы обнуления валюты в итоги для показа.
 func closeTotal(c Currency, s currencyClose) (PeriodCloseTotal, error) {
 	expense, err := NegateAmount(s.expense)
@@ -331,31 +397,15 @@ func closeTotal(c Currency, s currencyClose) (PeriodCloseTotal, error) {
 	return PeriodCloseTotal{Currency: c, Income: s.income, Expense: expense, Result: result}, nil
 }
 
-// closeAccountViolations проверяет счет капитала id валюты currency при сумме обнуления sum: при ненулевой сумме счет
-// обязателен; заданный счет известен, вида equity, не виртуальный и в валюте строки.
-func closeAccountViolations(currency CurrencyID, id AccountID, sum Amount, field string,
-	accounts map[AccountID]PeriodCloseAccountInfo) []Violation {
-	if id == 0 {
-		if sum != 0 {
-			return []Violation{PeriodCloseAccountRequired(field, currency)}
-		}
-		return nil
+// PeriodCloseBatchNotes возвращает примечание операции закрытия: заголовок title (шаблон «Закрытие периода по
+// {date}» на языке БД) с датой closeDate в формате даты БД dateFormat, затем через ". " примечание закрытия note, если
+// оно не пусто.
+func PeriodCloseBatchNotes(title string, closeDate int64, dateFormat, note string) string {
+	res := strings.ReplaceAll(title, "{"+ParamDate+"}", FormatDate(closeDate, dateFormat))
+	if note = strings.TrimSpace(note); note != "" {
+		res += ". " + note
 	}
-	info, ok := accounts[id]
-	if !ok || info.Kind != KindEquity || info.Virtual || info.Currency != currency {
-		return []Violation{PeriodCloseAccountInvalid(field, currency, id)}
-	}
-	return nil
-}
-
-// PeriodCloseIncomeField возвращает путь поля счета результата по доходам строки i счетов капитала.
-func PeriodCloseIncomeField(i int) string {
-	return "accounts[" + strconv.Itoa(i) + "].income_account_id"
-}
-
-// PeriodCloseExpenseField возвращает путь поля счета результата по расходам строки i счетов капитала.
-func PeriodCloseExpenseField(i int) string {
-	return "accounts[" + strconv.Itoa(i) + "].expense_account_id"
+	return res
 }
 
 // PeriodCloseTotalsOf считает итоги выполненного закрытия по его проводкам: проводки по счетам доходов и расходов
@@ -427,25 +477,31 @@ func PeriodCloseDateViolations(date, today, last int64, dateFormat string) []Vio
 	return vs
 }
 
-// PeriodCloseDrafts создает нарушение "есть count неразнесенных документов вида kind с датой в закрываемом периоде".
+// PeriodCloseDrafts создает предупреждение "есть count неразнесенных документов вида kind с датой в закрываемом периоде".
 func PeriodCloseDrafts(kind PeriodCloseDocKind, count int64) Violation {
 	return Violation{Field: FieldPeriodCloseDate, Key: kind.DraftsKey(),
 		Params:  map[string]string{"count": strconv.FormatInt(count, 10)},
 		Message: fmt.Sprintf("%d unposted documents of kind %s in the closed period", count, kind)}
 }
 
-// PeriodCloseAccountRequired создает нарушение "счет капитала валюты не задан, а итог не 0" для поля field.
-func PeriodCloseAccountRequired(field string, currency CurrencyID) Violation {
+// PeriodCloseAccountRequired создает нарушение "счет итога не задан, а сумма обнуления его стороны не 0" для поля field.
+func PeriodCloseAccountRequired(field string) Violation {
 	return Violation{Field: field, Key: KeyPeriodCloseAccountRequired,
-		Params:  map[string]string{ParamCurrencyID: string(currency)},
-		Message: fmt.Sprintf("an equity account is required for currency %s", currency)}
+		Message: fmt.Sprintf("an equity total account is required for %s", field)}
 }
 
-// PeriodCloseAccountInvalid создает нарушение "счет капитала id недопустим для валюты" для поля field.
-func PeriodCloseAccountInvalid(field string, currency CurrencyID, id AccountID) Violation {
+// PeriodCloseAccountInvalid создает нарушение "счет итога id неизвестен или не вида equity" для поля field.
+func PeriodCloseAccountInvalid(field string, id AccountID) Violation {
 	return Violation{Field: field, Key: KeyPeriodCloseAccountInvalid,
-		Params:  map[string]string{ParamCurrencyID: string(currency), "id": strconv.FormatInt(int64(id), 10)},
-		Message: fmt.Sprintf("account %d is not a non-virtual equity account in %s", id, currency)}
+		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
+		Message: fmt.Sprintf("account %d is not an equity account", id)}
+}
+
+// PeriodCloseSubaccountInvalid создает нарушение "субсчет валюты fullCode счета итога поля field непригоден".
+func PeriodCloseSubaccountInvalid(field, fullCode string, currency CurrencyID) Violation {
+	return Violation{Field: field, Key: KeyPeriodCloseSubaccountInvalid,
+		Params:  map[string]string{ParamFullCode: fullCode, ParamCurrencyID: string(currency)},
+		Message: fmt.Sprintf("subaccount %q is not a non-virtual equity account in %s", fullCode, currency)}
 }
 
 // PeriodCloseNone создает нарушение "закрытий нет".

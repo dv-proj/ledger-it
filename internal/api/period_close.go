@@ -52,17 +52,16 @@ func (s *PeriodCloseService) PreviewPeriodClose(ctx context.Context,
 		return nil, err
 	}
 	res := &ledgerpb.PeriodClosePreview{CloseDate: p.CloseDate,
-		Accounts:   make([]*ledgerpb.PeriodCloseAccount, len(p.Accounts)),
-		Lines:      make([]*ledgerpb.PeriodCloseLine, len(p.Lines)),
-		Totals:     periodCloseTotalsToProto(p.Totals),
-		Violations: validationResult(p.Violations).Violations}
-	for i, a := range p.Accounts {
-		res.Accounts[i] = &ledgerpb.PeriodCloseAccount{Currency: currencyToProto(a.Currency),
-			IncomeAccount: accountRefToProto(a.Income), ExpenseAccount: accountRefToProto(a.Expense)}
-	}
+		IncomeAccount:  accountRefToProto(p.IncomeAccount),
+		ExpenseAccount: accountRefToProto(p.ExpenseAccount),
+		Lines:          make([]*ledgerpb.PeriodCloseLine, len(p.Lines)),
+		Totals:         periodCloseTotalsToProto(p.Totals),
+		Violations:     validationResult(p.Violations).Violations,
+		Warnings:       validationResult(p.Warnings).Violations}
 	for i, l := range p.Lines {
 		res.Lines[i] = &ledgerpb.PeriodCloseLine{Account: accountRefToProto(l.Account),
-			Counterparty: counterpartyRefToProto(l.Counterparty), Currency: currencyToProto(l.Currency), Amount: int64(l.Amount)}
+			Counterparty: counterpartyRefToProto(l.Counterparty), Currency: currencyToProto(l.Currency), Amount: int64(l.Amount),
+			NewAccount: l.NewAccount}
 	}
 	return res, nil
 }
@@ -91,13 +90,8 @@ func (s *PeriodCloseService) ReopenLastPeriod(ctx context.Context,
 
 // periodCloseInput переводит запрос в доменные типы.
 func periodCloseInput(req *ledgerpb.PeriodCloseInput) ledger.PeriodCloseInput {
-	in := ledger.PeriodCloseInput{CloseDate: req.GetCloseDate(), Note: req.GetNote(),
-		Accounts: make([]ledger.PeriodCloseAccountInput, len(req.GetAccounts()))}
-	for i, a := range req.GetAccounts() {
-		in.Accounts[i] = ledger.PeriodCloseAccountInput{Currency: ledger.CurrencyID(a.GetCurrencyId()),
-			Income: ledger.AccountID(a.GetIncomeAccountId()), Expense: ledger.AccountID(a.GetExpenseAccountId())}
-	}
-	return in
+	return ledger.PeriodCloseInput{CloseDate: req.GetCloseDate(), IncomeAccount: ledger.AccountID(req.GetIncomeAccountId()),
+		ExpenseAccount: ledger.AccountID(req.GetExpenseAccountId()), Note: req.GetNote()}
 }
 
 // periodCloseToProto переводит закрытие в сообщение API.

@@ -27,8 +27,8 @@ type ChartAccount struct {
 	MoneyAccount InheritedFlag
 	// DefaultCounterparty - полный код контрагента по умолчанию (CounterpartyFullCode); пусто - не задан.
 	DefaultCounterparty string
-	// PeriodClose - роль счета в закрытии периода (счет результата по доходам или по расходам своей валюты,
-	// period_close_account); пусто - нет.
+	// PeriodClose - роль счета в закрытии периода (счет итога доходов или расходов, period_close_setting; субсчета
+	// валют создает закрытие); пусто - нет.
 	PeriodClose PeriodCloseRole
 	Children    []ChartAccount
 }
@@ -36,20 +36,18 @@ type ChartAccount struct {
 // PeriodCloseRole - роль счета капитала в закрытии периода.
 type PeriodCloseRole string
 
-// Роли счетов капитала закрытия периода.
+// Роли счетов итога закрытия периода.
 const (
-	// PeriodCloseIncome - счет результата по доходам.
+	// PeriodCloseIncome - счет итога доходов.
 	PeriodCloseIncome PeriodCloseRole = "income"
-	// PeriodCloseExpense - счет результата по расходам.
+	// PeriodCloseExpense - счет итога расходов.
 	PeriodCloseExpense PeriodCloseRole = "expense"
 )
 
-// retained создает пару счетов результата (по доходам и по расходам) для закрытия периода: коды - codes[0] и codes[1],
-// валюта currency (пусто - валюта БД по умолчанию).
-func retained(codes [2]AccountCode, currency CurrencyID) []ChartAccount {
+// retained создает пару счетов итога закрытия периода (доходов и расходов) в валюте БД: коды - codes[0] и codes[1].
+func retained(codes [2]AccountCode) []ChartAccount {
 	income, expense := sub(codes[0], "retained_income"), sub(codes[1], "retained_expenses")
-	income.Currency, income.PeriodClose = currency, PeriodCloseIncome
-	expense.Currency, expense.PeriodClose = currency, PeriodCloseExpense
+	income.PeriodClose, expense.PeriodClose = PeriodCloseIncome, PeriodCloseExpense
 	return []ChartAccount{income, expense}
 }
 
@@ -126,8 +124,8 @@ func setKind(accs []ChartAccount, kind KindID) {
 // buildChart собирает план счетов; дочерним счетам передаётся вид корня. Тестовый план (withChildren) имеет
 // текстовые коды счетов: слова на языке БД (ключи "accountcode.<slug>"); стандартный - числовые коды корней.
 func buildChart(withChildren bool, foreign [2]CurrencyID) []ChartAccount {
-	// Счета результата закрытия периода в валюте БД - в обоих планах.
-	children := map[KindID][]ChartAccount{KindEquity: retained([2]AccountCode{"1", "2"}, "")}
+	// Счета итога закрытия периода в валюте БД - в обоих планах.
+	children := map[KindID][]ChartAccount{KindEquity: retained([2]AccountCode{"1", "2"})}
 	rootCode := func(num, slug string) AccountCode { return AccountCode(num) }
 	if withChildren {
 		rootCode = func(_, slug string) AccountCode { return AccountCode(slug) }
@@ -147,12 +145,9 @@ func buildChart(withChildren bool, foreign [2]CurrencyID) []ChartAccount {
 			// Кредит банка - счет договора вида «Кредит».
 			KindLiabilities: {money(sub("credit_card", "credit_card")), requiring(sub("loans", "loans"), FlagYes),
 				sub("bank_loan", "bank_loan")},
-			// Счета результата закрытия периода: в валюте БД и в иностранных валютах, по которым есть счета доходов
-			// (вторая) или расходов (первая).
+			// Счета итога закрытия периода; субсчета валют под ними создает закрытие тестовых данных.
 			KindEquity: slices.Concat([]ChartAccount{sub("opening", "opening_balances")},
-				retained([2]AccountCode{"retained_income", "retained_expenses"}, ""),
-				retained([2]AccountCode{"retained_income_first", "retained_expenses_first"}, foreign[0]),
-				retained([2]AccountCode{"retained_income_second", "retained_expenses_second"}, foreign[1])),
+				retained([2]AccountCode{"retained_income", "retained_expenses"})),
 			// Зарплата и проценты по вкладам ведутся по контрагентам: начисления по договорам идут с работодателем,
 			// проценты по вкладам - с банком.
 			KindIncome: {requiring(sub("salary", "salary"), FlagYes), sub("interest", "interest"),

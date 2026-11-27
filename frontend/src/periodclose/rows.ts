@@ -54,13 +54,15 @@ export interface PreviewLineRow {
   credit: string
 }
 
-export function previewLineRows(lines: readonly PeriodCloseLine[], fmt: PeriodCloseFormat): PreviewLineRow[] {
+// newMark - пометка счета, который будет создан закрытием (у него id 0, код и имя - будущие)
+export function previewLineRows(lines: readonly PeriodCloseLine[], newMark: string, fmt: PeriodCloseFormat): PreviewLineRow[] {
   return lines.map((l, key) => {
     const negative = l.amount.startsWith('-')
     const amount = amountWithCode(negative ? l.amount.slice(1) : l.amount, l.currency, fmt.decimalSeparator)
     return {
       key,
-      account: l.account && l.account.id !== '0' ? lineAccountText(l.account.full_code, l.account.name, fmt.codeSeparator) : '',
+      account: l.account && l.new_account ? `${lineAccountText(l.account.full_code, l.account.name, fmt.codeSeparator)} ${newMark}`
+        : l.account && l.account.id !== '0' ? lineAccountText(l.account.full_code, l.account.name, fmt.codeSeparator) : '',
       counterparty: l.counterparty && l.counterparty.id !== '0' ? lineAccountText(l.counterparty.full_code, l.counterparty.name, fmt.codeSeparator) : '',
       debit: negative ? '' : amount,
       credit: negative ? amount : '',

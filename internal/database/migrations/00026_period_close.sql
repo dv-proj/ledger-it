@@ -1,7 +1,7 @@
 -- +goose Up
 -- Закрытие периода: операция закрытия (ledger_batch типа 'period_close', автоматическая; тип добавляет код) обнуляет
--- остатки счетов доходов и расходов на конец местного дня закрытия на счета капитала. Последнее закрытие задает запрет
--- изменений: операции с date_time не позже момента операции последнего закрытия не проводятся и не теряют проведения
+-- остатки счетов доходов и расходов на конец местного дня закрытия на субсчета валют счетов итога (капитала).
+-- Последнее закрытие задает запрет изменений: операции с date_time не позже момента операции последнего закрытия не проводятся и не теряют проведения
 -- (проверяет код; триггеры ниже - страховка). Существующие данные не меняются, таблицы создаются пустыми.
 
 -- Выполненные закрытия.
@@ -18,38 +18,46 @@ CREATE TABLE period_close (
     note            TEXT    NOT NULL DEFAULT ''
 ) STRICT;
 
--- Счета капитала закрытия по валютам: результат по доходам и результат по расходам; NULL - не задан. Счет - в валюте
--- строки (составные внешние ключи), вида equity и не виртуальный (триггеры ниже).
-CREATE TABLE period_close_account (
-    currency_id        TEXT    NOT NULL PRIMARY KEY
-        REFERENCES currency (id) ON UPDATE RESTRICT ON DELETE RESTRICT,
-    income_account_id  INTEGER NULL,
-    expense_account_id INTEGER NULL,
-    FOREIGN KEY (income_account_id, currency_id) REFERENCES ledger_accounts (id, currency_id)
-        ON UPDATE RESTRICT ON DELETE RESTRICT,
-    FOREIGN KEY (expense_account_id, currency_id) REFERENCES ledger_accounts (id, currency_id)
-        ON UPDATE RESTRICT ON DELETE RESTRICT
+-- Счета итога закрытия (как «Закрыть книгу» GnuCash): доходов и расходов (может быть один счет); суммы каждой валюты
+-- закрытие проводит на субсчета валют этих счетов (создает их само). Единственная строка (id = 1); NULL - не задан.
+-- Счет - вида equity (триггеры ниже), может быть виртуальным и в любой валюте.
+CREATE TABLE period_close_setting (
+    id                 INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    income_account_id  INTEGER NULL
+        REFERENCES ledger_accounts (id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+    expense_account_id INTEGER NULL
+        REFERENCES ledger_accounts (id) ON UPDATE RESTRICT ON DELETE RESTRICT
 ) STRICT;
 
-CREATE INDEX period_close_account_income_idx ON period_close_account (income_account_id, currency_id);
-CREATE INDEX period_close_account_expense_idx ON period_close_account (expense_account_id, currency_id);
+CREATE INDEX period_close_setting_income_idx ON period_close_setting (income_account_id);
+CREATE INDEX period_close_setting_expense_idx ON period_close_setting (expense_account_id);
 
--- Счета капитала закрытия - вида equity и не виртуальные.
+-- Счета итога закрытия - вида equity.
 -- +goose StatementBegin
-CREATE TRIGGER period_close_account_kind_insert BEFORE INSERT ON period_close_account
+CREATE TRIGGER period_close_setting_kind_insert BEFORE INSERT ON period_close_setting
 WHEN EXISTS (SELECT 1 FROM ledger_accounts WHERE id IN (NEW.income_account_id, NEW.expense_account_id)
-             AND (account_kind_id <> 'equity' OR is_virtual = 1))
+             AND account_kind_id <> 'equity')
 BEGIN
-    SELECT RAISE(ABORT, 'a period close account must be a non-virtual equity account');
+    SELECT RAISE(ABORT, 'a period close total account must be an equity account');
 END;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
-CREATE TRIGGER period_close_account_kind_update BEFORE UPDATE ON period_close_account
+CREATE TRIGGER period_close_setting_kind_update BEFORE UPDATE ON period_close_setting
 WHEN EXISTS (SELECT 1 FROM ledger_accounts WHERE id IN (NEW.income_account_id, NEW.expense_account_id)
-             AND (account_kind_id <> 'equity' OR is_virtual = 1))
+             AND account_kind_id <> 'equity')
 BEGIN
-    SELECT RAISE(ABORT, 'a period close account must be a non-virtual equity account');
+    SELECT RAISE(ABORT, 'a period close total account must be an equity account');
+END;
+-- +goose StatementEnd
+
+-- Вид счета итога закрытия не меняется на отличный от equity.
+-- +goose StatementBegin
+CREATE TRIGGER period_close_setting_account_kind_update BEFORE UPDATE OF account_kind_id ON ledger_accounts
+WHEN NEW.account_kind_id <> 'equity'
+ AND EXISTS (SELECT 1 FROM period_close_setting WHERE NEW.id IN (income_account_id, expense_account_id))
+BEGIN
+    SELECT RAISE(ABORT, 'a period close total account must stay an equity account');
 END;
 -- +goose StatementEnd
 
@@ -78,9 +86,10 @@ END;
 -- +goose Down
 DROP TRIGGER ledger_batch_period_closed_update;
 DROP TRIGGER ledger_batch_period_closed_insert;
-DROP TRIGGER period_close_account_kind_update;
-DROP TRIGGER period_close_account_kind_insert;
-DROP INDEX period_close_account_expense_idx;
-DROP INDEX period_close_account_income_idx;
-DROP TABLE period_close_account;
+DROP TRIGGER period_close_setting_account_kind_update;
+DROP TRIGGER period_close_setting_kind_update;
+DROP TRIGGER period_close_setting_kind_insert;
+DROP INDEX period_close_setting_expense_idx;
+DROP INDEX period_close_setting_income_idx;
+DROP TABLE period_close_setting;
 DROP TABLE period_close;

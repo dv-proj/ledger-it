@@ -136,8 +136,9 @@ type PeriodClose struct {
 	// Проведенная операция главной книги типа "period_close".
 	LedgerBatchId int64 `protobuf:"varint,3,opt,name=ledger_batch_id,json=ledgerBatchId,proto3" json:"ledger_batch_id,omitempty"`
 	// Момент выполнения закрытия, UTC YYYYMMDDhhmmss.
-	CreatedAt int64  `protobuf:"varint,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	Note      string `protobuf:"bytes,5,opt,name=note,proto3" json:"note,omitempty"`
+	CreatedAt int64 `protobuf:"varint,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// Примечание закрытия, введенное пользователем (без текста «Закрытие периода по ...»).
+	Note string `protobuf:"bytes,5,opt,name=note,proto3" json:"note,omitempty"`
 	// Итоги по валютам в порядке кода валюты.
 	Totals        []*PeriodCloseTotal `protobuf:"bytes,6,rep,name=totals,proto3" json:"totals,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -269,82 +270,22 @@ func (x *ListPeriodClosesResponse) GetClosedThrough() int64 {
 	return 0
 }
 
-// PeriodCloseAccountInput - счета капитала одной валюты; 0 - не задан (взять сохраненный).
-type PeriodCloseAccountInput struct {
+// PeriodCloseInput - параметры закрытия. Счета итога: 0 - взять сохраненный. Поля нарушений: "close_date",
+// "income_account_id", "expense_account_id" (счет итога не задан, не вида equity, неизвестен, или его субсчет валюты
+// с кодом валюты непригоден: не вида equity, виртуальный или в другой валюте), "" - закрытие в целом.
+type PeriodCloseInput struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
-	CurrencyId       string                 `protobuf:"bytes,1,opt,name=currency_id,json=currencyId,proto3" json:"currency_id,omitempty"`
+	CloseDate        int64                  `protobuf:"varint,1,opt,name=close_date,json=closeDate,proto3" json:"close_date,omitempty"`
 	IncomeAccountId  int64                  `protobuf:"varint,2,opt,name=income_account_id,json=incomeAccountId,proto3" json:"income_account_id,omitempty"`
 	ExpenseAccountId int64                  `protobuf:"varint,3,opt,name=expense_account_id,json=expenseAccountId,proto3" json:"expense_account_id,omitempty"`
+	Note             string                 `protobuf:"bytes,4,opt,name=note,proto3" json:"note,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
 
-func (x *PeriodCloseAccountInput) Reset() {
-	*x = PeriodCloseAccountInput{}
-	mi := &file_period_close_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PeriodCloseAccountInput) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PeriodCloseAccountInput) ProtoMessage() {}
-
-func (x *PeriodCloseAccountInput) ProtoReflect() protoreflect.Message {
-	mi := &file_period_close_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PeriodCloseAccountInput.ProtoReflect.Descriptor instead.
-func (*PeriodCloseAccountInput) Descriptor() ([]byte, []int) {
-	return file_period_close_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *PeriodCloseAccountInput) GetCurrencyId() string {
-	if x != nil {
-		return x.CurrencyId
-	}
-	return ""
-}
-
-func (x *PeriodCloseAccountInput) GetIncomeAccountId() int64 {
-	if x != nil {
-		return x.IncomeAccountId
-	}
-	return 0
-}
-
-func (x *PeriodCloseAccountInput) GetExpenseAccountId() int64 {
-	if x != nil {
-		return x.ExpenseAccountId
-	}
-	return 0
-}
-
-// PeriodCloseInput - параметры закрытия. accounts заменяют сохраненные счета только для перечисленных валют и только
-// ненулевыми значениями. Поля нарушений: "close_date", "accounts[i].income_account_id",
-// "accounts[i].expense_account_id" (i - индекс в PeriodClosePreview.accounts), "" - закрытие в целом.
-type PeriodCloseInput struct {
-	state         protoimpl.MessageState     `protogen:"open.v1"`
-	CloseDate     int64                      `protobuf:"varint,1,opt,name=close_date,json=closeDate,proto3" json:"close_date,omitempty"`
-	Accounts      []*PeriodCloseAccountInput `protobuf:"bytes,2,rep,name=accounts,proto3" json:"accounts,omitempty"`
-	Note          string                     `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
 func (x *PeriodCloseInput) Reset() {
 	*x = PeriodCloseInput{}
-	mi := &file_period_close_proto_msgTypes[5]
+	mi := &file_period_close_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -356,7 +297,7 @@ func (x *PeriodCloseInput) String() string {
 func (*PeriodCloseInput) ProtoMessage() {}
 
 func (x *PeriodCloseInput) ProtoReflect() protoreflect.Message {
-	mi := &file_period_close_proto_msgTypes[5]
+	mi := &file_period_close_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -369,7 +310,7 @@ func (x *PeriodCloseInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PeriodCloseInput.ProtoReflect.Descriptor instead.
 func (*PeriodCloseInput) Descriptor() ([]byte, []int) {
-	return file_period_close_proto_rawDescGZIP(), []int{5}
+	return file_period_close_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *PeriodCloseInput) GetCloseDate() int64 {
@@ -379,11 +320,18 @@ func (x *PeriodCloseInput) GetCloseDate() int64 {
 	return 0
 }
 
-func (x *PeriodCloseInput) GetAccounts() []*PeriodCloseAccountInput {
+func (x *PeriodCloseInput) GetIncomeAccountId() int64 {
 	if x != nil {
-		return x.Accounts
+		return x.IncomeAccountId
 	}
-	return nil
+	return 0
+}
+
+func (x *PeriodCloseInput) GetExpenseAccountId() int64 {
+	if x != nil {
+		return x.ExpenseAccountId
+	}
+	return 0
 }
 
 func (x *PeriodCloseInput) GetNote() string {
@@ -393,83 +341,25 @@ func (x *PeriodCloseInput) GetNote() string {
 	return ""
 }
 
-// PeriodCloseAccount - действующие счета капитала валюты; пустая ссылка (id = 0) - не задан.
-type PeriodCloseAccount struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Currency       *Currency              `protobuf:"bytes,1,opt,name=currency,proto3" json:"currency,omitempty"`
-	IncomeAccount  *AccountRef            `protobuf:"bytes,2,opt,name=income_account,json=incomeAccount,proto3" json:"income_account,omitempty"`
-	ExpenseAccount *AccountRef            `protobuf:"bytes,3,opt,name=expense_account,json=expenseAccount,proto3" json:"expense_account,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *PeriodCloseAccount) Reset() {
-	*x = PeriodCloseAccount{}
-	mi := &file_period_close_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PeriodCloseAccount) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PeriodCloseAccount) ProtoMessage() {}
-
-func (x *PeriodCloseAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_period_close_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PeriodCloseAccount.ProtoReflect.Descriptor instead.
-func (*PeriodCloseAccount) Descriptor() ([]byte, []int) {
-	return file_period_close_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *PeriodCloseAccount) GetCurrency() *Currency {
-	if x != nil {
-		return x.Currency
-	}
-	return nil
-}
-
-func (x *PeriodCloseAccount) GetIncomeAccount() *AccountRef {
-	if x != nil {
-		return x.IncomeAccount
-	}
-	return nil
-}
-
-func (x *PeriodCloseAccount) GetExpenseAccount() *AccountRef {
-	if x != nil {
-		return x.ExpenseAccount
-	}
-	return nil
-}
-
 // PeriodCloseLine - проводка будущей операции закрытия. amount - со знаком (дебет +, кредит -), в минимальных
 // единицах валюты счета.
 type PeriodCloseLine struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Account *AccountRef            `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Счет проводки. У субсчета валюты, который будет создан: id = 0, full_code и name - будущие.
+	Account *AccountRef `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
 	// Контрагент проводки; пусто (id = 0) - без контрагента.
-	Counterparty  *CounterpartyRef `protobuf:"bytes,2,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
-	Currency      *Currency        `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
-	Amount        int64            `protobuf:"varint,4,opt,name=amount,proto3" json:"amount,omitempty"`
+	Counterparty *CounterpartyRef `protobuf:"bytes,2,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
+	Currency     *Currency        `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	Amount       int64            `protobuf:"varint,4,opt,name=amount,proto3" json:"amount,omitempty"`
+	// Субсчет валюты будет создан закрытием.
+	NewAccount    bool `protobuf:"varint,5,opt,name=new_account,json=newAccount,proto3" json:"new_account,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PeriodCloseLine) Reset() {
 	*x = PeriodCloseLine{}
-	mi := &file_period_close_proto_msgTypes[7]
+	mi := &file_period_close_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -481,7 +371,7 @@ func (x *PeriodCloseLine) String() string {
 func (*PeriodCloseLine) ProtoMessage() {}
 
 func (x *PeriodCloseLine) ProtoReflect() protoreflect.Message {
-	mi := &file_period_close_proto_msgTypes[7]
+	mi := &file_period_close_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -494,7 +384,7 @@ func (x *PeriodCloseLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PeriodCloseLine.ProtoReflect.Descriptor instead.
 func (*PeriodCloseLine) Descriptor() ([]byte, []int) {
-	return file_period_close_proto_rawDescGZIP(), []int{7}
+	return file_period_close_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *PeriodCloseLine) GetAccount() *AccountRef {
@@ -525,24 +415,36 @@ func (x *PeriodCloseLine) GetAmount() int64 {
 	return 0
 }
 
-// PeriodClosePreview - расчет закрытия. accounts - по одной строке на каждую валюту, у которой есть сохраненные счета
-// или ненулевой остаток доходов/расходов, в порядке кода валюты. lines - сначала проводки счетов доходов и расходов
-// (по full_code счета, затем по контрагенту), затем проводки счетов капитала.
+func (x *PeriodCloseLine) GetNewAccount() bool {
+	if x != nil {
+		return x.NewAccount
+	}
+	return false
+}
+
+// PeriodClosePreview - расчет закрытия. lines - сначала проводки счетов доходов и расходов (по full_code счета, затем
+// по контрагенту), затем проводки субсчетов валют счетов итога (по коду валюты: доходы, затем расходы).
 type PeriodClosePreview struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Действующая дата закрытия (подставленная, если во входе 0).
-	CloseDate     int64                 `protobuf:"varint,1,opt,name=close_date,json=closeDate,proto3" json:"close_date,omitempty"`
-	Accounts      []*PeriodCloseAccount `protobuf:"bytes,2,rep,name=accounts,proto3" json:"accounts,omitempty"`
-	Lines         []*PeriodCloseLine    `protobuf:"bytes,3,rep,name=lines,proto3" json:"lines,omitempty"`
-	Totals        []*PeriodCloseTotal   `protobuf:"bytes,4,rep,name=totals,proto3" json:"totals,omitempty"`
-	Violations    []*Violation          `protobuf:"bytes,5,rep,name=violations,proto3" json:"violations,omitempty"`
+	CloseDate int64 `protobuf:"varint,1,opt,name=close_date,json=closeDate,proto3" json:"close_date,omitempty"`
+	// Действующие счета итога (из входа или сохраненные); пусто (id = 0) - не задан.
+	IncomeAccount  *AccountRef         `protobuf:"bytes,2,opt,name=income_account,json=incomeAccount,proto3" json:"income_account,omitempty"`
+	ExpenseAccount *AccountRef         `protobuf:"bytes,3,opt,name=expense_account,json=expenseAccount,proto3" json:"expense_account,omitempty"`
+	Lines          []*PeriodCloseLine  `protobuf:"bytes,4,rep,name=lines,proto3" json:"lines,omitempty"`
+	Totals         []*PeriodCloseTotal `protobuf:"bytes,5,rep,name=totals,proto3" json:"totals,omitempty"`
+	Violations     []*Violation        `protobuf:"bytes,6,rep,name=violations,proto3" json:"violations,omitempty"`
+	// Предупреждения, не мешающие закрытию: неразнесенные операции и документы с датой не позже конца close_date (по
+	// одному на вид документа, ключи error.period_close_drafts_* {count}, поле "close_date"). После закрытия они не
+	// разнесутся, пока не сменится дата или не будет отменено закрытие.
+	Warnings      []*Violation `protobuf:"bytes,7,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PeriodClosePreview) Reset() {
 	*x = PeriodClosePreview{}
-	mi := &file_period_close_proto_msgTypes[8]
+	mi := &file_period_close_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -554,7 +456,7 @@ func (x *PeriodClosePreview) String() string {
 func (*PeriodClosePreview) ProtoMessage() {}
 
 func (x *PeriodClosePreview) ProtoReflect() protoreflect.Message {
-	mi := &file_period_close_proto_msgTypes[8]
+	mi := &file_period_close_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -567,7 +469,7 @@ func (x *PeriodClosePreview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PeriodClosePreview.ProtoReflect.Descriptor instead.
 func (*PeriodClosePreview) Descriptor() ([]byte, []int) {
-	return file_period_close_proto_rawDescGZIP(), []int{8}
+	return file_period_close_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PeriodClosePreview) GetCloseDate() int64 {
@@ -577,9 +479,16 @@ func (x *PeriodClosePreview) GetCloseDate() int64 {
 	return 0
 }
 
-func (x *PeriodClosePreview) GetAccounts() []*PeriodCloseAccount {
+func (x *PeriodClosePreview) GetIncomeAccount() *AccountRef {
 	if x != nil {
-		return x.Accounts
+		return x.IncomeAccount
+	}
+	return nil
+}
+
+func (x *PeriodClosePreview) GetExpenseAccount() *AccountRef {
+	if x != nil {
+		return x.ExpenseAccount
 	}
 	return nil
 }
@@ -605,6 +514,13 @@ func (x *PeriodClosePreview) GetViolations() []*Violation {
 	return nil
 }
 
+func (x *PeriodClosePreview) GetWarnings() []*Violation {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
+}
+
 type ClosePeriodResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PeriodClose   *PeriodClose           `protobuf:"bytes,1,opt,name=period_close,json=periodClose,proto3" json:"period_close,omitempty"`
@@ -615,7 +531,7 @@ type ClosePeriodResult struct {
 
 func (x *ClosePeriodResult) Reset() {
 	*x = ClosePeriodResult{}
-	mi := &file_period_close_proto_msgTypes[9]
+	mi := &file_period_close_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -627,7 +543,7 @@ func (x *ClosePeriodResult) String() string {
 func (*ClosePeriodResult) ProtoMessage() {}
 
 func (x *ClosePeriodResult) ProtoReflect() protoreflect.Message {
-	mi := &file_period_close_proto_msgTypes[9]
+	mi := &file_period_close_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -640,7 +556,7 @@ func (x *ClosePeriodResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClosePeriodResult.ProtoReflect.Descriptor instead.
 func (*ClosePeriodResult) Descriptor() ([]byte, []int) {
-	return file_period_close_proto_rawDescGZIP(), []int{9}
+	return file_period_close_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ClosePeriodResult) GetPeriodClose() *PeriodClose {
@@ -665,7 +581,7 @@ type ReopenLastPeriodRequest struct {
 
 func (x *ReopenLastPeriodRequest) Reset() {
 	*x = ReopenLastPeriodRequest{}
-	mi := &file_period_close_proto_msgTypes[10]
+	mi := &file_period_close_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -677,7 +593,7 @@ func (x *ReopenLastPeriodRequest) String() string {
 func (*ReopenLastPeriodRequest) ProtoMessage() {}
 
 func (x *ReopenLastPeriodRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_period_close_proto_msgTypes[10]
+	mi := &file_period_close_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -690,7 +606,7 @@ func (x *ReopenLastPeriodRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReopenLastPeriodRequest.ProtoReflect.Descriptor instead.
 func (*ReopenLastPeriodRequest) Descriptor() ([]byte, []int) {
-	return file_period_close_proto_rawDescGZIP(), []int{10}
+	return file_period_close_proto_rawDescGZIP(), []int{8}
 }
 
 type ReopenLastPeriodResponse struct {
@@ -702,7 +618,7 @@ type ReopenLastPeriodResponse struct {
 
 func (x *ReopenLastPeriodResponse) Reset() {
 	*x = ReopenLastPeriodResponse{}
-	mi := &file_period_close_proto_msgTypes[11]
+	mi := &file_period_close_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -714,7 +630,7 @@ func (x *ReopenLastPeriodResponse) String() string {
 func (*ReopenLastPeriodResponse) ProtoMessage() {}
 
 func (x *ReopenLastPeriodResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_period_close_proto_msgTypes[11]
+	mi := &file_period_close_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -727,7 +643,7 @@ func (x *ReopenLastPeriodResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReopenLastPeriodResponse.ProtoReflect.Descriptor instead.
 func (*ReopenLastPeriodResponse) Descriptor() ([]byte, []int) {
-	return file_period_close_proto_rawDescGZIP(), []int{11}
+	return file_period_close_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ReopenLastPeriodResponse) GetViolations() []*Violation {
@@ -759,35 +675,31 @@ const file_period_close_proto_rawDesc = "" +
 	"\x06totals\x18\x06 \x03(\v2\x18.ledger.PeriodCloseTotalR\x06totals\"{\n" +
 	"\x18ListPeriodClosesResponse\x128\n" +
 	"\rperiod_closes\x18\x01 \x03(\v2\x13.ledger.PeriodCloseR\fperiodCloses\x12%\n" +
-	"\x0eclosed_through\x18\x02 \x01(\x03R\rclosedThrough\"\x94\x01\n" +
-	"\x17PeriodCloseAccountInput\x12\x1f\n" +
-	"\vcurrency_id\x18\x01 \x01(\tR\n" +
-	"currencyId\x12*\n" +
-	"\x11income_account_id\x18\x02 \x01(\x03R\x0fincomeAccountId\x12,\n" +
-	"\x12expense_account_id\x18\x03 \x01(\x03R\x10expenseAccountId\"\x82\x01\n" +
+	"\x0eclosed_through\x18\x02 \x01(\x03R\rclosedThrough\"\x9f\x01\n" +
 	"\x10PeriodCloseInput\x12\x1d\n" +
 	"\n" +
-	"close_date\x18\x01 \x01(\x03R\tcloseDate\x12;\n" +
-	"\baccounts\x18\x02 \x03(\v2\x1f.ledger.PeriodCloseAccountInputR\baccounts\x12\x12\n" +
-	"\x04note\x18\x03 \x01(\tR\x04note\"\xba\x01\n" +
-	"\x12PeriodCloseAccount\x12,\n" +
-	"\bcurrency\x18\x01 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x129\n" +
-	"\x0eincome_account\x18\x02 \x01(\v2\x12.ledger.AccountRefR\rincomeAccount\x12;\n" +
-	"\x0fexpense_account\x18\x03 \x01(\v2\x12.ledger.AccountRefR\x0eexpenseAccount\"\xc2\x01\n" +
+	"close_date\x18\x01 \x01(\x03R\tcloseDate\x12*\n" +
+	"\x11income_account_id\x18\x02 \x01(\x03R\x0fincomeAccountId\x12,\n" +
+	"\x12expense_account_id\x18\x03 \x01(\x03R\x10expenseAccountId\x12\x12\n" +
+	"\x04note\x18\x04 \x01(\tR\x04note\"\xe3\x01\n" +
 	"\x0fPeriodCloseLine\x12,\n" +
 	"\aaccount\x18\x01 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12;\n" +
 	"\fcounterparty\x18\x02 \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x12,\n" +
 	"\bcurrency\x18\x03 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12\x16\n" +
-	"\x06amount\x18\x04 \x01(\x03R\x06amount\"\xff\x01\n" +
+	"\x06amount\x18\x04 \x01(\x03R\x06amount\x12\x1f\n" +
+	"\vnew_account\x18\x05 \x01(\bR\n" +
+	"newAccount\"\xee\x02\n" +
 	"\x12PeriodClosePreview\x12\x1d\n" +
 	"\n" +
-	"close_date\x18\x01 \x01(\x03R\tcloseDate\x126\n" +
-	"\baccounts\x18\x02 \x03(\v2\x1a.ledger.PeriodCloseAccountR\baccounts\x12-\n" +
-	"\x05lines\x18\x03 \x03(\v2\x17.ledger.PeriodCloseLineR\x05lines\x120\n" +
-	"\x06totals\x18\x04 \x03(\v2\x18.ledger.PeriodCloseTotalR\x06totals\x121\n" +
+	"close_date\x18\x01 \x01(\x03R\tcloseDate\x129\n" +
+	"\x0eincome_account\x18\x02 \x01(\v2\x12.ledger.AccountRefR\rincomeAccount\x12;\n" +
+	"\x0fexpense_account\x18\x03 \x01(\v2\x12.ledger.AccountRefR\x0eexpenseAccount\x12-\n" +
+	"\x05lines\x18\x04 \x03(\v2\x17.ledger.PeriodCloseLineR\x05lines\x120\n" +
+	"\x06totals\x18\x05 \x03(\v2\x18.ledger.PeriodCloseTotalR\x06totals\x121\n" +
 	"\n" +
-	"violations\x18\x05 \x03(\v2\x11.ledger.ViolationR\n" +
-	"violations\"~\n" +
+	"violations\x18\x06 \x03(\v2\x11.ledger.ViolationR\n" +
+	"violations\x12-\n" +
+	"\bwarnings\x18\a \x03(\v2\x11.ledger.ViolationR\bwarnings\"~\n" +
 	"\x11ClosePeriodResult\x126\n" +
 	"\fperiod_close\x18\x01 \x01(\v2\x13.ledger.PeriodCloseR\vperiodClose\x121\n" +
 	"\n" +
@@ -816,56 +728,52 @@ func file_period_close_proto_rawDescGZIP() []byte {
 	return file_period_close_proto_rawDescData
 }
 
-var file_period_close_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_period_close_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_period_close_proto_goTypes = []any{
 	(*ListPeriodClosesRequest)(nil),  // 0: ledger.ListPeriodClosesRequest
 	(*PeriodCloseTotal)(nil),         // 1: ledger.PeriodCloseTotal
 	(*PeriodClose)(nil),              // 2: ledger.PeriodClose
 	(*ListPeriodClosesResponse)(nil), // 3: ledger.ListPeriodClosesResponse
-	(*PeriodCloseAccountInput)(nil),  // 4: ledger.PeriodCloseAccountInput
-	(*PeriodCloseInput)(nil),         // 5: ledger.PeriodCloseInput
-	(*PeriodCloseAccount)(nil),       // 6: ledger.PeriodCloseAccount
-	(*PeriodCloseLine)(nil),          // 7: ledger.PeriodCloseLine
-	(*PeriodClosePreview)(nil),       // 8: ledger.PeriodClosePreview
-	(*ClosePeriodResult)(nil),        // 9: ledger.ClosePeriodResult
-	(*ReopenLastPeriodRequest)(nil),  // 10: ledger.ReopenLastPeriodRequest
-	(*ReopenLastPeriodResponse)(nil), // 11: ledger.ReopenLastPeriodResponse
-	(*Currency)(nil),                 // 12: ledger.Currency
-	(*AccountRef)(nil),               // 13: ledger.AccountRef
-	(*CounterpartyRef)(nil),          // 14: ledger.CounterpartyRef
-	(*Violation)(nil),                // 15: ledger.Violation
+	(*PeriodCloseInput)(nil),         // 4: ledger.PeriodCloseInput
+	(*PeriodCloseLine)(nil),          // 5: ledger.PeriodCloseLine
+	(*PeriodClosePreview)(nil),       // 6: ledger.PeriodClosePreview
+	(*ClosePeriodResult)(nil),        // 7: ledger.ClosePeriodResult
+	(*ReopenLastPeriodRequest)(nil),  // 8: ledger.ReopenLastPeriodRequest
+	(*ReopenLastPeriodResponse)(nil), // 9: ledger.ReopenLastPeriodResponse
+	(*Currency)(nil),                 // 10: ledger.Currency
+	(*AccountRef)(nil),               // 11: ledger.AccountRef
+	(*CounterpartyRef)(nil),          // 12: ledger.CounterpartyRef
+	(*Violation)(nil),                // 13: ledger.Violation
 }
 var file_period_close_proto_depIdxs = []int32{
-	12, // 0: ledger.PeriodCloseTotal.currency:type_name -> ledger.Currency
+	10, // 0: ledger.PeriodCloseTotal.currency:type_name -> ledger.Currency
 	1,  // 1: ledger.PeriodClose.totals:type_name -> ledger.PeriodCloseTotal
 	2,  // 2: ledger.ListPeriodClosesResponse.period_closes:type_name -> ledger.PeriodClose
-	4,  // 3: ledger.PeriodCloseInput.accounts:type_name -> ledger.PeriodCloseAccountInput
-	12, // 4: ledger.PeriodCloseAccount.currency:type_name -> ledger.Currency
-	13, // 5: ledger.PeriodCloseAccount.income_account:type_name -> ledger.AccountRef
-	13, // 6: ledger.PeriodCloseAccount.expense_account:type_name -> ledger.AccountRef
-	13, // 7: ledger.PeriodCloseLine.account:type_name -> ledger.AccountRef
-	14, // 8: ledger.PeriodCloseLine.counterparty:type_name -> ledger.CounterpartyRef
-	12, // 9: ledger.PeriodCloseLine.currency:type_name -> ledger.Currency
-	6,  // 10: ledger.PeriodClosePreview.accounts:type_name -> ledger.PeriodCloseAccount
-	7,  // 11: ledger.PeriodClosePreview.lines:type_name -> ledger.PeriodCloseLine
-	1,  // 12: ledger.PeriodClosePreview.totals:type_name -> ledger.PeriodCloseTotal
-	15, // 13: ledger.PeriodClosePreview.violations:type_name -> ledger.Violation
-	2,  // 14: ledger.ClosePeriodResult.period_close:type_name -> ledger.PeriodClose
-	15, // 15: ledger.ClosePeriodResult.violations:type_name -> ledger.Violation
-	15, // 16: ledger.ReopenLastPeriodResponse.violations:type_name -> ledger.Violation
-	0,  // 17: ledger.PeriodCloseService.ListPeriodCloses:input_type -> ledger.ListPeriodClosesRequest
-	5,  // 18: ledger.PeriodCloseService.PreviewPeriodClose:input_type -> ledger.PeriodCloseInput
-	5,  // 19: ledger.PeriodCloseService.ClosePeriod:input_type -> ledger.PeriodCloseInput
-	10, // 20: ledger.PeriodCloseService.ReopenLastPeriod:input_type -> ledger.ReopenLastPeriodRequest
-	3,  // 21: ledger.PeriodCloseService.ListPeriodCloses:output_type -> ledger.ListPeriodClosesResponse
-	8,  // 22: ledger.PeriodCloseService.PreviewPeriodClose:output_type -> ledger.PeriodClosePreview
-	9,  // 23: ledger.PeriodCloseService.ClosePeriod:output_type -> ledger.ClosePeriodResult
-	11, // 24: ledger.PeriodCloseService.ReopenLastPeriod:output_type -> ledger.ReopenLastPeriodResponse
-	21, // [21:25] is the sub-list for method output_type
-	17, // [17:21] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	11, // 3: ledger.PeriodCloseLine.account:type_name -> ledger.AccountRef
+	12, // 4: ledger.PeriodCloseLine.counterparty:type_name -> ledger.CounterpartyRef
+	10, // 5: ledger.PeriodCloseLine.currency:type_name -> ledger.Currency
+	11, // 6: ledger.PeriodClosePreview.income_account:type_name -> ledger.AccountRef
+	11, // 7: ledger.PeriodClosePreview.expense_account:type_name -> ledger.AccountRef
+	5,  // 8: ledger.PeriodClosePreview.lines:type_name -> ledger.PeriodCloseLine
+	1,  // 9: ledger.PeriodClosePreview.totals:type_name -> ledger.PeriodCloseTotal
+	13, // 10: ledger.PeriodClosePreview.violations:type_name -> ledger.Violation
+	13, // 11: ledger.PeriodClosePreview.warnings:type_name -> ledger.Violation
+	2,  // 12: ledger.ClosePeriodResult.period_close:type_name -> ledger.PeriodClose
+	13, // 13: ledger.ClosePeriodResult.violations:type_name -> ledger.Violation
+	13, // 14: ledger.ReopenLastPeriodResponse.violations:type_name -> ledger.Violation
+	0,  // 15: ledger.PeriodCloseService.ListPeriodCloses:input_type -> ledger.ListPeriodClosesRequest
+	4,  // 16: ledger.PeriodCloseService.PreviewPeriodClose:input_type -> ledger.PeriodCloseInput
+	4,  // 17: ledger.PeriodCloseService.ClosePeriod:input_type -> ledger.PeriodCloseInput
+	8,  // 18: ledger.PeriodCloseService.ReopenLastPeriod:input_type -> ledger.ReopenLastPeriodRequest
+	3,  // 19: ledger.PeriodCloseService.ListPeriodCloses:output_type -> ledger.ListPeriodClosesResponse
+	6,  // 20: ledger.PeriodCloseService.PreviewPeriodClose:output_type -> ledger.PeriodClosePreview
+	7,  // 21: ledger.PeriodCloseService.ClosePeriod:output_type -> ledger.ClosePeriodResult
+	9,  // 22: ledger.PeriodCloseService.ReopenLastPeriod:output_type -> ledger.ReopenLastPeriodResponse
+	19, // [19:23] is the sub-list for method output_type
+	15, // [15:19] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_period_close_proto_init() }
@@ -880,7 +788,7 @@ func file_period_close_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_period_close_proto_rawDesc), len(file_period_close_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

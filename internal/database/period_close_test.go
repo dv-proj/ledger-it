@@ -3,6 +3,7 @@ package database
 import (
 	"database/sql"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -12,12 +13,12 @@ import (
 // pcNow - текущий момент тестов закрытия периода: закрытие по умолчанию - 31.10.2026.
 var pcNow = time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
 
-// pcEnv - БД с планом счетов по умолчанию (счета результата USD - 3~1 и 3~2), счетами доходов и расходов в USD и EUR,
-// счетами капитала EUR и двумя контрагентами.
+// pcEnv - БД с планом счетов по умолчанию (счета итога 3~1 и 3~2 в USD сохранены в period_close_setting), счетами
+// доходов и расходов в USD и EUR и двумя контрагентами.
 type pcEnv struct {
 	*testEnv
-	salary, interest, food, cash, trip, eurCash, eurIncome, eurExpense, usdIncome, usdExpense ledger.AccountID
-	cpA, cpB                                                                                  ledger.CounterpartyID
+	salary, interest, food, cash, trip, eurCash, usdIncome, usdExpense ledger.AccountID
+	cpA, cpB                                                           ledger.CounterpartyID
 }
 
 func newPCEnv(t *testing.T) *pcEnv {
@@ -25,14 +26,9 @@ func newPCEnv(t *testing.T) *pcEnv {
 	fixNow(t, pcNow)
 	e := &pcEnv{testEnv: newTestEnv(t)}
 	e.create("pc.ledgerit", e.params(), Options{})
-	mk := func(parent, code string, cur ledger.CurrencyID, kind ledger.KindID) ledger.AccountID {
-		return e.createOK(ledger.AccountInput{Parent: e.accountID(parent), Code: ledger.AccountCode(code), Name: code,
-			Currency: cur, Kind: kind}).ID
-	}
-	e.salary, e.interest = mk("4", "SAL", "USD", ledger.KindIncome), mk("4", "INT", "USD", ledger.KindIncome)
-	e.food, e.trip = mk("5", "FOOD", "USD", ledger.KindExpenses), mk("5", "TRIP", "EUR", ledger.KindExpenses)
-	e.cash, e.eurCash = mk("1", "CASH", "USD", ledger.KindAssets), mk("1", "EURCASH", "EUR", ledger.KindAssets)
-	e.eurIncome, e.eurExpense = mk("3", "EI", "EUR", ledger.KindEquity), mk("3", "EE", "EUR", ledger.KindEquity)
+	e.salary, e.interest = e.mkAccount("4", "SAL", "USD"), e.mkAccount("4", "INT", "USD")
+	e.food, e.trip = e.mkAccount("5", "FOOD", "USD"), e.mkAccount("5", "TRIP", "EUR")
+	e.cash, e.eurCash = e.mkAccount("1", "CASH", "USD"), e.mkAccount("1", "EURCASH", "EUR")
 	e.usdIncome, e.usdExpense = e.accountID("3~1"), e.accountID("3~2")
 	for i, code := range []ledger.CounterpartyCode{"A", "B"} {
 		c, vs, err := e.svc.CreateCounterparty(e.ctx, ledger.CounterpartyInput{Code: code, Name: string(code)})
@@ -46,6 +42,13 @@ func newPCEnv(t *testing.T) *pcEnv {
 		}
 	}
 	return e
+}
+
+// mkAccount создает счет code (и название) в валюте cur под счетом с полным кодом parent.
+func (e *pcEnv) mkAccount(parent, code string, cur ledger.CurrencyID) ledger.AccountID {
+	e.t.Helper()
+	return e.createOK(ledger.AccountInput{Parent: e.accountID(parent), Code: ledger.AccountCode(code), Name: code,
+		Currency: cur}).ID
 }
 
 func pcLn(acc ledger.AccountID, amount ledger.Amount, cp ledger.CounterpartyID) ledger.BatchLineInput {
@@ -76,10 +79,9 @@ func (e *pcEnv) october() {
 	e.batchAt(20261105100000, false, pcLn(e.salary, -100, e.cpA), pcLn(e.cash, 100, 0))
 }
 
-// pcIn - вход закрытия на 31.10.2026 со счетом результата по расходам EUR.
+// pcIn - вход закрытия на 31.10.2026 с сохраненными счетами итога.
 func (e *pcEnv) pcIn() ledger.PeriodCloseInput {
-	return ledger.PeriodCloseInput{CloseDate: 20261031, Note: "October",
-		Accounts: []ledger.PeriodCloseAccountInput{{Currency: "EUR", Expense: e.eurExpense}}}
+	return ledger.PeriodCloseInput{CloseDate: 20261031, Note: "October"}
 }
 
 // closeOK закрывает период и проверяет отсутствие нарушений и ошибки.
@@ -92,14 +94,28 @@ func (e *pcEnv) closeOK(in ledger.PeriodCloseInput) ledger.PeriodClose {
 	return c
 }
 
-// pcState - снимок данных закрытия: остатки счетов, операции и строки закрытия.
+// pcState - снимок данных закрытия: счета с остатками, операции, строки закрытия и счета итога.
 func (e *pcEnv) pcState() string {
 	e.t.Helper()
-	return e.queryStr(`SELECT (SELECT group_concat(id || ':' || balance) FROM ledger_accounts) || '|' ||
+	return e.queryStr(`SELECT (SELECT group_concat(id || ':' || full_code || ':' || balance) FROM ledger_accounts) || '|' ||
 		(SELECT count(*) || '/' || sum(posted) FROM ledger_batch) || '|' ||
 		(SELECT count(*) FROM period_close) || '|' ||
-		(SELECT ifnull(group_concat(currency_id || ':' || ifnull(income_account_id, '') || ':' || ifnull(expense_account_id, '')), '')
-		 FROM period_close_account)`)
+		(SELECT ifnull(group_concat(ifnull(income_account_id, '') || ':' || ifnull(expense_account_id, '')), '')
+		 FROM period_close_setting)`)
+}
+
+// setting возвращает сохраненные счета итога в виде "доходов:расходов" (пустая строка - не заданы).
+func (e *pcEnv) setting() string {
+	e.t.Helper()
+	return e.queryStr(`SELECT ifnull((SELECT ifnull(income_account_id, '') || ':' || ifnull(expense_account_id, '')
+		FROM period_close_setting), '')`)
+}
+
+// subaccount возвращает описание счета с полным кодом fullCode: "название/вид/валюта/виртуальный/остаток".
+func (e *pcEnv) subaccount(fullCode string) string {
+	e.t.Helper()
+	return e.queryStr(`SELECT ifnull((SELECT name || '/' || account_kind_id || '/' || currency_id || '/' || is_virtual || '/' ||
+		balance FROM ledger_accounts WHERE full_code = ?), '')`, fullCode)
 }
 
 type pcLineKey struct {
@@ -124,56 +140,63 @@ func pcViolationKeys(vs []ledger.Violation) [][2]string {
 	return res
 }
 
-// Новая БД: счета результата в валюте БД под капиталом и строка period_close_account для нее; удалить такой счет
-// нельзя (нарушение), сменить валюту - тоже.
+// Новая БД: счета итога в валюте БД под капиталом сохранены в period_close_setting; удалить такой счет и сменить вид
+// его поддерева на отличный от equity нельзя (нарушения), сменить валюту счета итога - можно.
 func TestPeriodCloseDefaultAccounts(t *testing.T) {
 	e := newPCEnv(t)
-	if got := e.queryStr(`SELECT currency_id || ':' || income_account_id || ':' || expense_account_id FROM period_close_account`); got !=
-		"USD:"+itoa(int64(e.usdIncome))+":"+itoa(int64(e.usdExpense)) {
-		t.Errorf("period close accounts = %q", got)
+	if got, want := e.setting(), itoa(int64(e.usdIncome))+":"+itoa(int64(e.usdExpense)); got != want {
+		t.Errorf("period close setting = %q, want %q", got, want)
 	}
 	if got := e.queryStr(`SELECT group_concat(name || '/' || account_kind_id, ';') FROM (SELECT * FROM ledger_accounts
-		WHERE full_code IN ('3~1', '3~2') ORDER BY full_code)`); got != "Result: income/equity;Result: expenses/equity" {
-		t.Errorf("result accounts = %q", got)
+		WHERE full_code IN ('3~1', '3~2') ORDER BY full_code)`); got != "Income total/equity;Expense total/equity" {
+		t.Errorf("total accounts = %q", got)
 	}
 	vs, err := e.svc.DeleteAccount(e.ctx, e.usdIncome)
-	if err != nil || !reflect.DeepEqual(pcViolationKeys(vs), [][2]string{{"id", ledger.KeyAccountPeriodClose}}) ||
-		vs[0].Params["currency_id"] != "USD" {
+	if err != nil || !reflect.DeepEqual(pcViolationKeys(vs), [][2]string{{"id", ledger.KeyAccountPeriodClose}}) {
 		t.Errorf("delete: violations = %+v, err = %v", vs, err)
 	}
-	in := ledger.AccountInput{Parent: e.accountID("3"), Code: "2", Name: "R", Currency: "EUR", Kind: ledger.KindEquity}
-	if _, vs, err = e.svc.UpdateAccount(e.ctx, e.usdExpense, in); err != nil ||
-		!reflect.DeepEqual(pcViolationKeys(vs), [][2]string{{"currency_id", ledger.KeyAccountCurrencyLocked}}) {
-		t.Errorf("change currency: violations = %+v, err = %v", vs, err)
+	equity := e.accountID("3")
+	in := ledger.AccountInput{Code: "3", Name: "Equity", Currency: "USD", Kind: ledger.KindAssets}
+	if _, vs, err = e.svc.UpdateAccount(e.ctx, equity, in); err != nil ||
+		!reflect.DeepEqual(pcViolationKeys(vs), [][2]string{{"kind_id", ledger.KeyAccountKindPeriodClose}}) {
+		t.Errorf("change kind: violations = %+v, err = %v", vs, err)
+	}
+	in = ledger.AccountInput{Parent: equity, Code: "2", Name: "R", Currency: "EUR", Kind: ledger.KindEquity}
+	if acc, vs, err := e.svc.UpdateAccount(e.ctx, e.usdExpense, in); err != nil || len(vs) > 0 || acc.Currency.ID != "EUR" {
+		t.Errorf("change currency: account = %+v, violations = %+v, err = %v", acc, vs, err)
+	}
+	// Счет вне счетов итога удаляется как обычно.
+	other := e.mkAccount("3", "OTHER", "USD")
+	if vs, err = e.svc.DeleteAccount(e.ctx, other); err != nil || len(vs) > 0 {
+		t.Errorf("delete other equity: violations = %+v, err = %v", vs, err)
 	}
 }
 
-// Предпросмотр: обнуление в разрезе (счет, контрагент) по проведенным операциям до конца дня включительно, счета
-// капитала раздельные по валютам, итог каждой валюты 0; счет капитала обязателен при ненулевом итоге.
+// Предпросмотр: обнуление в разрезе (счет, контрагент) по проведенным операциям до конца дня включительно, суммы валют -
+// на субсчета валют сохраненных счетов итога (будущие: нулевой ID, полный код и название - по коду валюты), итог каждой
+// валюты 0; ввод заменяет сохраненный счет; счет итога обязателен при ненулевой сумме.
 func TestPreviewPeriodClose(t *testing.T) {
 	e := newPCEnv(t)
 	e.october()
 	before := e.pcState()
 	p, err := e.svc.PreviewPeriodClose(e.ctx, ledger.PeriodCloseInput{})
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || len(p.Violations) > 0 {
+		t.Fatalf("preview: %+v, %v", p.Violations, err)
 	}
 	if p.CloseDate != 20261031 {
 		t.Errorf("default close date = %d", p.CloseDate)
 	}
-	// Строка EUR - первая: у нее нет счета результата по расходам.
-	if !reflect.DeepEqual(pcViolationKeys(p.Violations), [][2]string{{"accounts[0].expense_account_id",
-		ledger.KeyPeriodCloseAccountRequired}}) {
-		t.Errorf("violations = %+v", p.Violations)
-	}
-	p, err = e.svc.PreviewPeriodClose(e.ctx, e.pcIn())
-	if err != nil || len(p.Violations) > 0 {
-		t.Fatalf("preview: %+v, %v", p.Violations, err)
-	}
 	want := []pcLineKey{{e.interest, 0, 30}, {e.salary, e.cpA, 1000}, {e.salary, e.cpB, 500}, {e.food, 0, -201},
-		{e.trip, 0, -50}, {e.eurExpense, 0, 50}, {e.usdIncome, 0, -1530}, {e.usdExpense, 0, 201}}
+		{e.trip, 0, -50}, {0, 0, 50}, {0, 0, -1530}, {0, 0, 201}}
 	if got := pcLineKeys(p.Lines); !reflect.DeepEqual(got, want) {
 		t.Errorf("lines = %v, want %v", got, want)
+	}
+	var equity []string
+	for _, l := range p.Lines[5:] {
+		equity = append(equity, l.Account.FullCode+"/"+l.Account.Name+"/"+string(l.Currency.ID)+"/"+strconv.FormatBool(l.NewAccount))
+	}
+	if want := []string{"3~2~EUR/EUR/EUR/true", "3~1~USD/USD/USD/true", "3~2~USD/USD/USD/true"}; !reflect.DeepEqual(equity, want) {
+		t.Errorf("equity lines = %v, want %v", equity, want)
 	}
 	sums := map[ledger.CurrencyID]ledger.Amount{}
 	for _, l := range p.Lines {
@@ -186,20 +209,38 @@ func TestPreviewPeriodClose(t *testing.T) {
 		p.Totals[1].Income != 1530 || p.Totals[1].Expense != 201 || p.Totals[1].Result != 1329 {
 		t.Errorf("totals = %+v", p.Totals)
 	}
-	if len(p.Accounts) != 2 || p.Accounts[0].Expense.ID != e.eurExpense || p.Accounts[0].Income.ID != 0 ||
-		p.Accounts[1].Income.ID != e.usdIncome || p.Accounts[1].Expense.FullCode != "3~2" {
-		t.Errorf("accounts = %+v", p.Accounts)
+	if p.IncomeAccount.ID != e.usdIncome || p.IncomeAccount.FullCode != "3~1" || p.ExpenseAccount.Name != "Expense total" {
+		t.Errorf("accounts = %+v, %+v", p.IncomeAccount, p.ExpenseAccount)
+	}
+	// Недопустимый счет итога из входа: вида assets.
+	if p, err = e.svc.PreviewPeriodClose(e.ctx, ledger.PeriodCloseInput{IncomeAccount: e.cash}); err != nil ||
+		!reflect.DeepEqual(pcViolationKeys(p.Violations), [][2]string{{"income_account_id", ledger.KeyPeriodCloseAccountInvalid}}) ||
+		p.IncomeAccount.ID != e.cash || len(p.Lines) != 7 {
+		t.Errorf("invalid account: %+v, %+v, %v", p.Violations, p.IncomeAccount, err)
 	}
 	if got := e.pcState(); got != before {
 		t.Errorf("preview must not change the database: %q -> %q", before, got)
 	}
-	// Недопустимые счета: вида assets и в другой валюте.
-	in := e.pcIn()
-	in.Accounts = []ledger.PeriodCloseAccountInput{{Currency: "EUR", Income: e.eurCash, Expense: e.usdExpense}}
-	if p, err = e.svc.PreviewPeriodClose(e.ctx, in); err != nil || !reflect.DeepEqual(pcViolationKeys(p.Violations),
-		[][2]string{{"accounts[0].income_account_id", ledger.KeyPeriodCloseAccountInvalid},
-			{"accounts[0].expense_account_id", ledger.KeyPeriodCloseAccountInvalid}}) {
-		t.Errorf("invalid accounts: %+v, %v", p.Violations, err)
+}
+
+// Счет итога обязателен, только если сумма его стороны не 0 хотя бы в одной валюте.
+func TestPeriodCloseRequiredAccounts(t *testing.T) {
+	e := newPCEnv(t)
+	if err := e.exec(`UPDATE period_close_setting SET income_account_id = NULL, expense_account_id = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	e.batchAt(20261015100000, true, pcLn(e.food, 200, 0), pcLn(e.cash, -200, 0))
+	p, err := e.svc.PreviewPeriodClose(e.ctx, ledger.PeriodCloseInput{})
+	if err != nil || !reflect.DeepEqual(pcViolationKeys(p.Violations), [][2]string{{"expense_account_id",
+		ledger.KeyPeriodCloseAccountRequired}}) || p.IncomeAccount.ID != 0 || p.ExpenseAccount.ID != 0 {
+		t.Errorf("preview = %+v, err = %v", p, err)
+	}
+	c := e.closeOK(ledger.PeriodCloseInput{ExpenseAccount: e.usdExpense})
+	if len(c.Totals) != 1 || c.Totals[0].Expense != 200 {
+		t.Errorf("close = %+v", c)
+	}
+	if got := e.setting(); got != ":"+itoa(int64(e.usdExpense)) {
+		t.Errorf("setting = %q", got)
 	}
 }
 
@@ -213,7 +254,7 @@ func TestPeriodCloseLocalDayBoundary(t *testing.T) {
 	if err != nil || len(p.Violations) > 0 {
 		t.Fatalf("preview: %+v, %v", p.Violations, err)
 	}
-	if got := pcLineKeys(p.Lines); !reflect.DeepEqual(got, []pcLineKey{{e.food, 0, -10}, {e.usdExpense, 0, 10}}) {
+	if got := pcLineKeys(p.Lines); !reflect.DeepEqual(got, []pcLineKey{{e.food, 0, -10}, {0, 0, 10}}) {
 		t.Errorf("lines = %v", got)
 	}
 	c := e.closeOK(ledger.PeriodCloseInput{CloseDate: 20261031})
@@ -222,8 +263,10 @@ func TestPeriodCloseLocalDayBoundary(t *testing.T) {
 	}
 }
 
-// Закрытие: счета капитала сохраняются, операция period_close создана, проведена и обнулила доходы и расходы;
-// список закрытий - с итогами и датой запрета.
+// Закрытие: счета итога сохраняются, недостающие субсчета валют создаются (код и название - код валюты, вид equity,
+// валюта, не виртуальные; дерево корректно), операция period_close с примечанием «Закрытие периода по <дата>. <примечание>»
+// создана, проведена и обнулила доходы и расходы; список закрытий - с итогами и датой запрета; следующее закрытие
+// использует созданные субсчета.
 func TestClosePeriod(t *testing.T) {
 	e := newPCEnv(t)
 	e.october()
@@ -233,18 +276,23 @@ func TestClosePeriod(t *testing.T) {
 	}
 	b := e.batchOf(c.BatchID)
 	if !b.Posted || b.Operation.ID != ledger.PeriodClosing || !b.Operation.IsAuto || b.DateTime != 20261031235959 ||
-		b.Notes != "October" || len(b.Lines) != 8 {
+		b.Notes != "Period close through 2026.10.31. October" || len(b.Lines) != 8 {
 		t.Errorf("batch = %+v", b)
 	}
-	for acc, want := range map[ledger.AccountID]int64{e.salary: 0, e.interest: 0, e.food: 7, e.trip: 0, e.usdIncome: -1530,
-		e.usdExpense: 201, e.eurExpense: 50, e.eurIncome: 0} {
+	for code, want := range map[string]string{"3~1~USD": "USD/equity/USD/0/-1530", "3~2~USD": "USD/equity/USD/0/201",
+		"3~2~EUR": "EUR/equity/EUR/0/50", "3~1~EUR": "", "3~1": "Income total/equity/USD/0/0"} {
+		if got := e.subaccount(code); got != want {
+			t.Errorf("account %s = %q, want %q", code, got, want)
+		}
+	}
+	assertNestedSet(t, e.testEnv)
+	for acc, want := range map[ledger.AccountID]int64{e.salary: 0, e.interest: 0, e.food: 7, e.trip: 0} {
 		if got := e.queryInt(`SELECT balance FROM ledger_accounts WHERE id = ?`, int64(acc)); got != want {
 			t.Errorf("balance of %d = %d, want %d", acc, got, want)
 		}
 	}
-	if got := e.queryStr(`SELECT ifnull(income_account_id, '') || ':' || expense_account_id FROM period_close_account
-		WHERE currency_id = 'EUR'`); got != ":"+itoa(int64(e.eurExpense)) {
-		t.Errorf("saved EUR accounts = %q", got)
+	if got, want := e.setting(), itoa(int64(e.usdIncome))+":"+itoa(int64(e.usdExpense)); got != want {
+		t.Errorf("setting = %q, want %q", got, want)
 	}
 	list, err := e.svc.ListPeriodCloses(e.ctx)
 	if err != nil || list.ClosedThrough != 20261031 || len(list.Closes) != 1 || !reflect.DeepEqual(list.Closes[0], c) {
@@ -254,18 +302,79 @@ func TestClosePeriod(t *testing.T) {
 	if _, vs, uerr := e.svc.UnpostBatch(e.ctx, c.BatchID); uerr != nil || len(vs) != 1 || vs[0].Key != ledger.KeyBatchAutoReadonly {
 		t.Errorf("unpost the close batch: %+v, %v", vs, uerr)
 	}
-	// Сохраненные счета используются следующим закрытием без ввода.
+	// Следующее закрытие - на существующий субсчет.
 	p, err := e.svc.PreviewPeriodClose(e.ctx, ledger.PeriodCloseInput{CloseDate: 20261102})
-	if err != nil || len(p.Violations) > 0 || len(p.Accounts) != 2 || p.Accounts[0].Expense.ID != e.eurExpense {
+	if err != nil || len(p.Violations) > 0 || len(p.Lines) != 2 || p.Lines[1].NewAccount ||
+		p.Lines[1].Account.ID != e.accountID("3~2~USD") || len(p.NewAccounts) != 0 {
 		t.Errorf("next preview = %+v, err = %v", p, err)
+	}
+	accounts := e.queryInt(`SELECT count(*) FROM ledger_accounts`)
+	e.closeOK(ledger.PeriodCloseInput{CloseDate: 20261102})
+	if got := e.queryInt(`SELECT count(*) FROM ledger_accounts`); got != accounts {
+		t.Errorf("accounts after the next close = %d, want %d", got, accounts)
 	}
 }
 
-// Закрытие без проводок допустимо: операция без строк, только запрет изменений.
+// Один счет итога для доходов и расходов, виртуальный и в другой валюте: субсчет каждой валюты создается один раз, на
+// него идут обе проводки валюты; счета итога сохраняются.
+func TestClosePeriodSharedVirtualTotal(t *testing.T) {
+	e := newPCEnv(t)
+	e.october()
+	total := e.mkAccount("3", "R", "EUR")
+	if err := e.exec(`UPDATE ledger_accounts SET is_virtual = 1 WHERE id = ?`, int64(total)); err != nil {
+		t.Fatal(err)
+	}
+	c := e.closeOK(ledger.PeriodCloseInput{CloseDate: 20261031, IncomeAccount: total, ExpenseAccount: total})
+	for code, want := range map[string]string{"3~R~USD": "USD/equity/USD/0/-1329", "3~R~EUR": "EUR/equity/EUR/0/50",
+		"3~1~USD": "", "3~2~USD": ""} {
+		if got := e.subaccount(code); got != want {
+			t.Errorf("account %s = %q, want %q", code, got, want)
+		}
+	}
+	if n := e.queryInt(`SELECT count(*) FROM ledger_trans t JOIN ledger_accounts a ON a.id = t.ledger_account_id
+		WHERE t.ledger_batch_id = ? AND a.full_code = '3~R~USD'`, int64(c.BatchID)); n != 2 {
+		t.Errorf("lines of 3~R~USD = %d, want 2", n)
+	}
+	if got, want := e.setting(), itoa(int64(total))+":"+itoa(int64(total)); got != want {
+		t.Errorf("setting = %q, want %q", got, want)
+	}
+	assertNestedSet(t, e.testEnv)
+}
+
+// Существующий прямой потомок счета итога с кодом валюты, непригодный как субсчет (в другой валюте, виртуальный, не
+// вида equity), - нарушение поля счета итога; ничего не меняется.
+func TestClosePeriodInvalidSubaccount(t *testing.T) {
+	e := newPCEnv(t)
+	e.october()
+	bad := e.mkAccount("3~2", "EUR", "USD")
+	before := e.pcState()
+	want := [][2]string{{"expense_account_id", ledger.KeyPeriodCloseSubaccountInvalid}}
+	p, err := e.svc.PreviewPeriodClose(e.ctx, e.pcIn())
+	if err != nil || !reflect.DeepEqual(pcViolationKeys(p.Violations), want) || p.Violations[0].Params["full_code"] != "3~2~EUR" ||
+		p.Violations[0].Params["currency_id"] != "EUR" {
+		t.Errorf("preview violations = %+v, err = %v", p.Violations, err)
+	}
+	if _, vs, cerr := e.svc.ClosePeriod(e.ctx, e.pcIn()); cerr != nil || !reflect.DeepEqual(pcViolationKeys(vs), want) {
+		t.Errorf("close: violations = %+v, err = %v", vs, cerr)
+	}
+	if got := e.pcState(); got != before {
+		t.Errorf("violations must not change the database: %q -> %q", before, got)
+	}
+	// Тот же счет в своей валюте, но виртуальный - тоже непригоден.
+	if err = e.exec(`UPDATE ledger_accounts SET currency_id = 'EUR', is_virtual = 1 WHERE id = ?`, int64(bad)); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = e.svc.PreviewPeriodClose(e.ctx, e.pcIn()); err != nil || !reflect.DeepEqual(pcViolationKeys(p.Violations), want) {
+		t.Errorf("virtual: violations = %+v, err = %v", p.Violations, err)
+	}
+}
+
+// Закрытие без проводок допустимо: операция без строк, только запрет изменений; субсчета не создаются, примечание
+// операции - без примечания закрытия.
 func TestClosePeriodEmpty(t *testing.T) {
 	e := newPCEnv(t)
 	c := e.closeOK(ledger.PeriodCloseInput{})
-	if c.CloseDate != 20261031 || len(c.Totals) != 0 {
+	if c.CloseDate != 20261031 || len(c.Totals) != 0 || c.Note != "" {
 		t.Errorf("close = %+v", c)
 	}
 	if n := e.queryInt(`SELECT count(*) FROM ledger_trans WHERE ledger_batch_id = ?`, int64(c.BatchID)); n != 0 {
@@ -273,6 +382,12 @@ func TestClosePeriodEmpty(t *testing.T) {
 	}
 	if e.queryInt(`SELECT posted FROM ledger_batch WHERE id = ?`, int64(c.BatchID)) != 1 {
 		t.Error("the close batch must be posted")
+	}
+	if got := e.queryStr(`SELECT notes FROM ledger_batch WHERE id = ?`, int64(c.BatchID)); got != "Period close through 2026.10.31" {
+		t.Errorf("notes = %q", got)
+	}
+	if n := e.queryInt(`SELECT count(*) FROM ledger_accounts WHERE full_code LIKE '3~%~%'`); n != 0 {
+		t.Errorf("subaccounts = %d", n)
 	}
 }
 
@@ -303,33 +418,37 @@ func TestClosePeriodDateRules(t *testing.T) {
 	}
 }
 
-// Неразнесенные операции и документы с датой не позже конца дня закрытия блокируют закрытие (по нарушению на вид) и не
-// попадают в остатки.
-func TestClosePeriodBlockedByDrafts(t *testing.T) {
+// Неразнесенные операции и документы с датой не позже конца дня закрытия не мешают закрытию: расчет возвращает
+// предупреждения (по одному на вид), они не попадают в остатки, а после закрытия их нельзя провести.
+func TestClosePeriodWarnsAboutDrafts(t *testing.T) {
 	e := newPCEnv(t)
 	e.october()
-	e.batchAt(20261020100000, false, pcLn(e.salary, -70, e.cpA), pcLn(e.cash, 70, 0))
+	draft := e.batchAt(20261020100000, false, pcLn(e.salary, -70, e.cpA), pcLn(e.cash, 70, 0))
 	e.batchAt(20261021100000, false, pcLn(e.salary, -80, e.cpA), pcLn(e.cash, 80, 0))
-	if _, vs, err := e.svc.CreateAccountMovement(e.ctx, ledger.AccountMovementInput{DateTime: 20261031120000, AccountID: e.cash,
-		Lines: []ledger.AccountMovementLineInput{{AccountID: e.food, Amount: -5}}}); err != nil || len(vs) > 0 {
+	am, vs, err := e.svc.CreateAccountMovement(e.ctx, ledger.AccountMovementInput{DateTime: 20261031120000, AccountID: e.cash,
+		Lines: []ledger.AccountMovementLineInput{{AccountID: e.food, Amount: -5}}})
+	if err != nil || len(vs) > 0 {
 		t.Fatalf("create account movement: %+v, %v", vs, err)
 	}
 	p, err := e.svc.PreviewPeriodClose(e.ctx, e.pcIn())
 	want := [][2]string{{"close_date", ledger.PeriodCloseDocBatch.DraftsKey()},
 		{"close_date", ledger.PeriodCloseDocAccountMovement.DraftsKey()}}
-	if err != nil || !reflect.DeepEqual(pcViolationKeys(p.Violations), want) || p.Violations[0].Params["count"] != "2" ||
-		p.Violations[1].Params["count"] != "1" {
-		t.Fatalf("violations = %+v, err = %v", p.Violations, err)
+	if err != nil || len(p.Violations) > 0 || !reflect.DeepEqual(pcViolationKeys(p.Warnings), want) ||
+		p.Warnings[0].Params["count"] != "2" || p.Warnings[1].Params["count"] != "1" {
+		t.Fatalf("violations = %+v, warnings = %+v, err = %v", p.Violations, p.Warnings, err)
 	}
 	if len(p.Lines) != 8 || p.Lines[1].Amount != 1000 {
 		t.Errorf("drafts must not change the balances: lines = %v", pcLineKeys(p.Lines))
 	}
-	before := e.pcState()
-	if _, vs, cerr := e.svc.ClosePeriod(e.ctx, e.pcIn()); cerr != nil || !reflect.DeepEqual(pcViolationKeys(vs), want) {
-		t.Errorf("close: violations = %+v, err = %v", vs, cerr)
+	e.closeOK(e.pcIn())
+	locked := [][2]string{{"date_time", ledger.KeyPeriodClosed}}
+	_, vs, err = e.svc.PostBatch(e.ctx, draft)
+	if err != nil || !reflect.DeepEqual(pcViolationKeys(vs), locked) {
+		t.Errorf("post batch after close: violations = %+v, err = %v", vs, err)
 	}
-	if got := e.pcState(); got != before {
-		t.Errorf("violations must not change the database: %q -> %q", before, got)
+	_, vs, err = e.svc.PostAccountMovement(e.ctx, am.ID)
+	if err != nil || !reflect.DeepEqual(pcViolationKeys(vs), locked) {
+		t.Errorf("post account movement after close: violations = %+v, err = %v", vs, err)
 	}
 }
 
@@ -400,12 +519,13 @@ func TestReopenLastPeriod(t *testing.T) {
 	if len(second.Totals) != 2 || second.Totals[1].Income != 0 || second.Totals[1].Expense != 1 {
 		t.Errorf("second totals = %+v", second.Totals)
 	}
-	closedState := e.pcState()
+	closedBalances := e.balances()
 	if vs, err := e.svc.ReopenLastPeriod(e.ctx); err != nil || len(vs) > 0 {
 		t.Fatalf("reopen: %+v, %v", vs, err)
 	}
-	if got := e.balances(); got != afterFirst {
-		t.Errorf("balances after reopen = %q, want %q", got, afterFirst)
+	// Субсчет EUR, созданный вторым закрытием, остается с нулевым остатком.
+	if got, want := e.balances(), afterFirst+","+itoa(int64(e.accountID("3~2~EUR")))+":0"; got != want {
+		t.Errorf("balances after reopen = %q, want %q", got, want)
 	}
 	if n := e.queryInt(`SELECT count(*) FROM ledger_batch WHERE id = ?`, int64(second.BatchID)); n != 0 {
 		t.Error("the close batch must be deleted")
@@ -427,7 +547,7 @@ func TestReopenLastPeriod(t *testing.T) {
 	if again.CloseDate != 20261031 || !reflect.DeepEqual(again.Totals, second.Totals) {
 		t.Errorf("close again = %+v, want totals %+v", again, second.Totals)
 	}
-	if got, want := e.balances(), closedState[:len(e.balances())]; got != want {
+	if got, want := e.balances(), closedBalances; got != want {
 		t.Errorf("balances after closing again = %q, want %q", got, want)
 	}
 	// Отмена обоих закрытий возвращает исходные остатки.
@@ -445,14 +565,14 @@ func TestReopenLastPeriod(t *testing.T) {
 }
 
 // Страховка в БД: без признака обхода нельзя сменить признак проведения и вставить проведенную операцию с датой не
-// позже границы; счета капитала закрытия - только вида equity и не виртуальные, в валюте строки.
+// позже границы; счета итога закрытия - только вида equity (виртуальный допустим), строка настройки одна, вид счета
+// итога не меняется на другой.
 func TestPeriodCloseTriggers(t *testing.T) {
 	e := newPCEnv(t)
 	e.october()
 	e.closeOK(e.pcIn())
 	first := e.queryInt(`SELECT id FROM ledger_batch WHERE date_time = 20261005100000`)
-	virtual := e.createOK(ledger.AccountInput{Parent: e.accountID("3"), Code: "V", Name: "V", Currency: "USD",
-		Kind: ledger.KindEquity}).ID
+	virtual := e.mkAccount("3", "V", "EUR")
 	if err := e.exec(`UPDATE ledger_accounts SET is_virtual = 1 WHERE id = ?`, int64(virtual)); err != nil {
 		t.Fatal(err)
 	}
@@ -464,27 +584,21 @@ func TestPeriodCloseTriggers(t *testing.T) {
 		{`UPDATE ledger_batch SET posted = 0 WHERE id = ?`, []any{first}},
 		{`UPDATE ledger_batch SET posted = 1 WHERE id = ?`, []any{int64(draft)}},
 		{`INSERT INTO ledger_batch (date_time, notes, ledger_operation_id, posted) VALUES (20261031235959, '', 'general', 1)`, nil},
-		{`INSERT INTO period_close_account (currency_id, income_account_id) VALUES ('CHF', NULL)`, nil},
-		{`UPDATE period_close_account SET income_account_id = ? WHERE currency_id = 'USD'`, []any{int64(e.cash)}},
-		{`UPDATE period_close_account SET income_account_id = ? WHERE currency_id = 'USD'`, []any{int64(e.eurIncome)}},
-		{`UPDATE period_close_account SET income_account_id = ? WHERE currency_id = 'USD'`, []any{int64(virtual)}},
+		{`INSERT INTO period_close_setting (id) VALUES (2)`, nil},
+		{`UPDATE period_close_setting SET income_account_id = ?`, []any{int64(e.cash)}},
+		{`UPDATE period_close_setting SET expense_account_id = ?`, []any{int64(e.trip)}},
+		{`UPDATE ledger_accounts SET account_kind_id = 'assets' WHERE id = ?`, []any{int64(e.usdIncome)}},
+		{`DELETE FROM ledger_accounts WHERE id = ?`, []any{int64(e.usdExpense)}},
 	} {
-		err := e.exec(q.sql, q.args...)
-		if q.sql == `INSERT INTO period_close_account (currency_id, income_account_id) VALUES ('CHF', NULL)` {
-			// Строка без счетов допустима; удаляется, чтобы не мешать.
-			if err != nil {
-				t.Errorf("%s: %v", q.sql, err)
-			}
-			_ = e.exec(`DELETE FROM period_close_account WHERE currency_id = 'CHF'`)
-			continue
-		}
-		if err == nil {
+		if err := e.exec(q.sql, q.args...); err == nil {
 			t.Errorf("%s %v: want an error", q.sql, q.args)
 		}
 	}
-	if err := e.exec(`INSERT INTO period_close_account (currency_id, income_account_id) VALUES ('EUR', ?)
-		ON CONFLICT (currency_id) DO UPDATE SET income_account_id = excluded.income_account_id`, int64(e.trip)); err == nil {
-		t.Error("an expense account must not be a period close account")
+	// Виртуальный счет капитала в другой валюте - допустимый счет итога; без счетов - тоже.
+	for _, args := range [][]any{{int64(virtual), int64(virtual)}, {nil, nil}} {
+		if err := e.exec(`UPDATE period_close_setting SET income_account_id = ?, expense_account_id = ?`, args...); err != nil {
+			t.Errorf("set %v: %v", args, err)
+		}
 	}
 	// После границы и черновики - можно.
 	if err := e.exec(`INSERT INTO ledger_batch (date_time, notes, ledger_operation_id, posted) VALUES (20261101000000, '', 'general', 1)`); err != nil {
@@ -659,16 +773,16 @@ func TestMigration26OnExistingData(t *testing.T) {
 	if got := env.queryStr(dump); got != before {
 		t.Errorf("data after migration = %q, want %q", got, before)
 	}
-	if n := env.queryInt(`SELECT (SELECT count(*) FROM period_close) + (SELECT count(*) FROM period_close_account)`); n != 0 {
+	if n := env.queryInt(`SELECT (SELECT count(*) FROM period_close) + (SELECT count(*) FROM period_close_setting)`); n != 0 {
 		t.Errorf("new tables must be empty: %d rows", n)
 	}
 	if got := env.queryInt(`SELECT is_auto FROM ledger_operation WHERE id = 'period_close'`); got != 1 {
 		t.Errorf("period_close is_auto = %d", got)
 	}
-	// Существующая БД: счета капитала не заданы - закрытие с доходами требует их.
+	// Существующая БД: счета итога не заданы - закрытие с доходами требует счета итога доходов.
 	fixNow(t, pcNow)
 	pv, err := env.svc.PreviewPeriodClose(env.ctx, ledger.PeriodCloseInput{CloseDate: 20260131})
-	if err != nil || !reflect.DeepEqual(pcViolationKeys(pv.Violations), [][2]string{{"accounts[0].income_account_id",
+	if err != nil || !reflect.DeepEqual(pcViolationKeys(pv.Violations), [][2]string{{"income_account_id",
 		ledger.KeyPeriodCloseAccountRequired}}) {
 		t.Errorf("preview = %+v, %v", pv.Violations, err)
 	}

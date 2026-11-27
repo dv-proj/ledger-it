@@ -3,11 +3,12 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {accountService, contractService, databaseService} from '@/api/rpc'
 import {choose, openPicker, pickerLabel, pickerValues} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
+import {useEnums} from '@/enums/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import DepositOperationEditDialog from './DepositOperationEditDialog.vue'
 import type {DepositOperationId} from './operationRows'
-import {depositContract, depositOp, exchangeAccounts, settings, violation} from './testData'
+import {depositContract, depositOp, exchangeAccounts, operations, settings, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
@@ -35,6 +36,8 @@ describe('DepositOperationEditDialog', () => {
   afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
 
   beforeEach(async () => {
+    // Названия операций - из кэша перечислений открытой БД
+    useEnums().contractOperations.value = operations('')
     vi.resetAllMocks()
     setLanguage('en_US')
     useDialogs().closeMessage()

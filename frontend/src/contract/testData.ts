@@ -44,13 +44,15 @@ export const history = (id: string, over: Partial<ContractBatch> = {}): Contract
   operation: {id: 'open', label: 'Open'}, account: undefined, net: '0', lines: [], note: '', ...over,
 })
 
-// Операции видов договоров (contract_kind_operation)
-export const operations = (kind: string) => (kind === 'deposit'
+// Операции видов договоров (contract_kind_operation); пустой вид - все операции (contract_operation)
+export const operations = (kind: string): {id: string; label: string}[] => (kind === '' ? allOperations() : kind === 'deposit'
   ? [{id: 'open', label: 'Open'}, {id: 'topup', label: 'Top-up'}, {id: 'withdraw', label: 'Withdraw'}, {id: 'interest', label: 'Interest'}, {id: 'close', label: 'Close'}]
   : kind === 'loan'
     ? [{id: 'open', label: 'Open'}, {id: 'drawdown', label: 'Drawdown'}, {id: 'payment', label: 'Payment'}, {id: 'other_payment', label: 'Other payment'},
       {id: 'amend', label: 'Amend'}, {id: 'close', label: 'Close'}]
     : [{id: 'payout', label: 'Payout'}, {id: 'open', label: 'Open'}, {id: 'close', label: 'Close'}])
+
+const allOperations = () => [...new Map(['work', 'deposit', 'loan'].flatMap(operations).map((o) => [o.id, o])).values()]
 
 // Вклад: ставка 10,25 %, с капитализацией, счет вклада 10:01 (Cash), дохода 20 (Bank), зачисления 20 (Bank); остаток 1500,00
 export const depositContract = (id: string, over: Partial<Contract> = {}): Contract => contract(id, {

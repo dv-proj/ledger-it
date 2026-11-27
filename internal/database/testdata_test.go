@@ -222,13 +222,15 @@ func assertTestDataInvariants(t *testing.T, env *testEnv, list []ledger.Batch, l
 	if got[foreignA] != 1349*100 || got[foreignB] != 1650*100 {
 		t.Errorf("foreign balances = %d, %d, want %d, %d", got[foreignA], got[foreignB], 1349*100, 1650*100)
 	}
-	// Поездки за границу и внештатный доход - в позапрошлом месяце: закрытие периода перенесло их на счета результата
-	// своих валют.
+	// Поездки за границу и внештатный доход - в позапрошлом месяце: закрытие периода перенесло их на созданные им субсчета
+	// своих валют счетов итога.
 	abroad, freelance := code("expenses", "travel", "abroad"), code("income", "freelance")
 	if got[abroad] != 0 || got[freelance] != 0 {
 		t.Errorf("travel = %d, freelance = %d, want 0 after the period close", got[abroad], got[freelance])
 	}
-	resultExpenseA, resultIncomeB := code("equity", "retained_expenses_first"), code("equity", "retained_income_second")
+	foreign := ledger.TestForeignCurrencies(ledger.CurrencyID(env.queryStr(`SELECT default_currency_id FROM settings`)))
+	resultExpenseA := code("equity", "retained_expenses") + ledger.FullCodeSeparator + string(foreign[0])
+	resultIncomeB := code("equity", "retained_income") + ledger.FullCodeSeparator + string(foreign[1])
 	if got[resultExpenseA] != 385*100 || got[resultIncomeB] != -800*100 {
 		t.Errorf("results = %d, %d, want %d, %d", got[resultExpenseA], got[resultIncomeB], 385*100, -800*100)
 	}

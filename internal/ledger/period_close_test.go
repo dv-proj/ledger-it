@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -22,14 +23,13 @@ func pcBal(id AccountID, code string, kind KindID, cur Currency, cp Counterparty
 	return b
 }
 
-// pcEquity возвращает сведения о счете капитала.
-func pcEquity(id AccountID, cur CurrencyID) PeriodCloseAccountInfo {
-	return PeriodCloseAccountInfo{Ref: AccountRef{ID: id, FullCode: "3~" + string(rune('0'+id)), Name: "eq"}, Kind: KindEquity,
-		Currency: cur}
+// pcInfo возвращает сведения о счете капитала id в USD с полным кодом code.
+func pcInfo(id AccountID, code string) PeriodCloseAccountInfo {
+	return PeriodCloseAccountInfo{Ref: AccountRef{ID: id, FullCode: code, Name: "eq"}, Kind: KindEquity, Currency: "USD"}
 }
 
 // pcData - данные расчета: доходы USD по двум контрагентам и без него (в том числе две строки одного разреза), расходы
-// USD и EUR; счета капитала USD сохранены, EUR - нет.
+// USD и EUR; счет итога доходов 1 (3~1) - с субсчетом USD (5), счет итога расходов 2 (3~2) - без субсчетов.
 func pcData() PeriodCloseData {
 	return PeriodCloseData{
 		Balances: []PeriodCloseBalance{
@@ -41,9 +41,12 @@ func pcData() PeriodCloseData {
 			pcBal(21, "5~ZERO", KindExpenses, pcUSD, 0, 0),
 			pcBal(22, "5~TRAVEL", KindExpenses, pcEUR, 0, 300),
 		},
-		Saved:      []PeriodCloseAccountInput{{Currency: "USD", Income: 1, Expense: 2}},
-		Accounts:   map[AccountID]PeriodCloseAccountInfo{1: pcEquity(1, "USD"), 2: pcEquity(2, "USD"), 3: pcEquity(3, "EUR")},
-		Currencies: map[CurrencyID]Currency{"USD": pcUSD, "EUR": pcEUR},
+		Setting: PeriodCloseSetting{Income: 1, Expense: 2},
+		Accounts: map[AccountID]PeriodCloseTotalAccount{
+			1: {PeriodCloseAccountInfo: pcInfo(1, "3~1"),
+				Children: map[AccountCode]PeriodCloseAccountInfo{"USD": pcInfo(5, "3~1~USD")}},
+			2: {PeriodCloseAccountInfo: pcInfo(2, "3~2")},
+		},
 	}
 }
 
@@ -70,18 +73,33 @@ func pcKeys(vs []Violation) [][2]string {
 	return res
 }
 
-// Обнуление в разрезе (счет, контрагент), по полному коду счета, затем контрагенту; счета капитала - в конце, по
-// валютам; итог каждой валюты 0; раздельные счета результата по доходам и расходам.
+// Обнуление в разрезе (счет, контрагент), по полному коду счета, затем контрагенту; проводки субсчетов валют - в
+// конце, по коду валюты (доходы, затем расходы); итог каждой валюты 0. Существующий субсчет используется,
+// недостающие - будущие (NewAccount, нулевой ID), по одному на полный код, даже если валюта совпадает с валютой
+// счета итога.
 func TestBuildPeriodCloseLines(t *testing.T) {
-	d := pcData()
-	d.Input = []PeriodCloseAccountInput{{Currency: "EUR", Expense: 3}}
-	p, err := BuildPeriodClose(d)
+	p, err := BuildPeriodClose(pcData())
 	if err != nil || len(p.Violations) > 0 {
 		t.Fatalf("violations = %v, err = %v", pcKeys(p.Violations), err)
 	}
-	want := []pcLine{{11, 0, 25}, {10, 1, 1500}, {10, 2, 3000}, {20, 0, -700}, {22, 0, -300}, {3, 0, 300}, {1, 0, -4525}, {2, 0, 700}}
+	want := []pcLine{{11, 0, 25}, {10, 1, 1500}, {10, 2, 3000}, {20, 0, -700}, {22, 0, -300}, {0, 0, 300}, {5, 0, -4525},
+		{0, 0, 700}}
 	if got := pcLines(p); !reflect.DeepEqual(got, want) {
 		t.Errorf("lines = %v, want %v", got, want)
+	}
+	if l := p.Lines[5]; !l.NewAccount || l.Account.FullCode != "3~2~EUR" || l.Account.Name != "EUR" || l.Currency.ID != "EUR" {
+		t.Errorf("new EUR line = %+v", l)
+	}
+	if l := p.Lines[6]; l.NewAccount || l.Account.FullCode != "3~1~USD" {
+		t.Errorf("existing USD line = %+v", l)
+	}
+	if l := p.Lines[7]; !l.NewAccount || l.Account.FullCode != "3~2~USD" {
+		t.Errorf("new USD line = %+v", l)
+	}
+	wantNew := []PeriodCloseNewAccount{{Parent: 2, Code: "EUR", FullCode: "3~2~EUR", Currency: "EUR"},
+		{Parent: 2, Code: "USD", FullCode: "3~2~USD", Currency: "USD"}}
+	if !reflect.DeepEqual(p.NewAccounts, wantNew) {
+		t.Errorf("new accounts = %+v, want %+v", p.NewAccounts, wantNew)
 	}
 	sums := map[CurrencyID]Amount{}
 	for _, l := range p.Lines {
@@ -95,55 +113,94 @@ func TestBuildPeriodCloseLines(t *testing.T) {
 	if !reflect.DeepEqual(p.Totals, wantTotals) {
 		t.Errorf("totals = %+v, want %+v", p.Totals, wantTotals)
 	}
-	if len(p.Accounts) != 2 || p.Accounts[0].Currency.ID != "EUR" || p.Accounts[0].Income.ID != 0 || p.Accounts[0].Expense.ID != 3 ||
-		p.Accounts[1].Currency.ID != "USD" || p.Accounts[1].Income.ID != 1 || p.Accounts[1].Expense.ID != 2 ||
-		p.Accounts[1].Income.FullCode == "" {
-		t.Errorf("accounts = %+v", p.Accounts)
+	if p.IncomeAccount.ID != 1 || p.IncomeAccount.FullCode != "3~1" || p.ExpenseAccount.ID != 2 {
+		t.Errorf("accounts = %+v, %+v", p.IncomeAccount, p.ExpenseAccount)
 	}
 }
 
-// Счет обязателен только при ненулевом итоге; заданный счет проверяется всегда; ввод заменяет сохраненный только
-// ненулевым значением; валюта вне справочника пропускается.
+// Один счет итога для доходов и расходов: обе проводки валюты - на один субсчет, создаваемый один раз; виртуальный
+// счет итога в другой валюте допустим.
+func TestBuildPeriodCloseSharedTotal(t *testing.T) {
+	d := pcData()
+	total := d.Accounts[2]
+	total.Virtual, total.Currency = true, "EUR"
+	d.Accounts = map[AccountID]PeriodCloseTotalAccount{2: total}
+	d.Setting = PeriodCloseSetting{Income: 2, Expense: 2}
+	p, err := BuildPeriodClose(d)
+	if err != nil || len(p.Violations) > 0 {
+		t.Fatalf("violations = %v, err = %v", pcKeys(p.Violations), err)
+	}
+	var equity []string
+	for _, l := range p.Lines[5:] {
+		equity = append(equity, l.Account.FullCode+"="+strconv.FormatInt(int64(l.Amount), 10))
+	}
+	if want := []string{"3~2~EUR=300", "3~2~USD=-4525", "3~2~USD=700"}; !reflect.DeepEqual(equity, want) {
+		t.Errorf("equity lines = %v, want %v", equity, want)
+	}
+	if len(p.NewAccounts) != 2 || p.NewAccounts[0].FullCode != "3~2~EUR" || p.NewAccounts[1].FullCode != "3~2~USD" {
+		t.Errorf("new accounts = %+v", p.NewAccounts)
+	}
+}
+
+// Счет итога обязателен только при ненулевой сумме своей стороны; заданный проверяется всегда (известен, вида equity);
+// существующий субсчет нужной валюты - вида equity, не виртуальный, в своей валюте.
 func TestBuildPeriodCloseAccountViolations(t *testing.T) {
 	d := pcData()
-	d.Accounts[4] = PeriodCloseAccountInfo{Ref: AccountRef{ID: 4}, Kind: KindAssets, Currency: "EUR"}
-	d.Accounts[5] = PeriodCloseAccountInfo{Ref: AccountRef{ID: 5}, Kind: KindEquity, Virtual: true, Currency: "USD"}
-	d.Input = []PeriodCloseAccountInput{{Currency: "EUR", Income: 4}, {Currency: "USD", Income: 5}, {Currency: "XXX", Income: 1}}
+	d.Setting = PeriodCloseSetting{}
 	p, err := BuildPeriodClose(d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := [][2]string{{"accounts[0].income_account_id", KeyPeriodCloseAccountInvalid},
-		{"accounts[0].expense_account_id", KeyPeriodCloseAccountRequired},
-		{"accounts[1].income_account_id", KeyPeriodCloseAccountInvalid}}
+	want := [][2]string{{"income_account_id", KeyPeriodCloseAccountRequired}, {"expense_account_id", KeyPeriodCloseAccountRequired}}
 	if got := pcKeys(p.Violations); !reflect.DeepEqual(got, want) {
 		t.Errorf("violations = %v, want %v", got, want)
 	}
-	if p.Violations[1].Params["currency_id"] != "EUR" || p.Violations[2].Params["id"] != "5" {
-		t.Errorf("params = %v, %v", p.Violations[1].Params, p.Violations[2].Params)
+	if got := pcLines(p); len(got) != 5 {
+		t.Errorf("lines without total accounts = %v", got)
 	}
-	// Неизвестный счет и счет в другой валюте.
+	// Только расходы: счет итога доходов не нужен, но заданный неизвестный или не вида equity - нарушение.
 	d = pcData()
-	d.Input = []PeriodCloseAccountInput{{Currency: "USD", Income: 99, Expense: 3}}
-	p, _ = BuildPeriodClose(d)
-	want = [][2]string{{"accounts[0].expense_account_id", KeyPeriodCloseAccountRequired},
-		{"accounts[1].income_account_id", KeyPeriodCloseAccountInvalid},
-		{"accounts[1].expense_account_id", KeyPeriodCloseAccountInvalid}}
-	if got := pcKeys(p.Violations); !reflect.DeepEqual(got, want) {
-		t.Errorf("violations = %v, want %v", got, want)
+	d.Balances = d.Balances[4:]
+	d.Setting = PeriodCloseSetting{Expense: 2}
+	if p, err = BuildPeriodClose(d); err != nil || len(p.Violations) > 0 {
+		t.Errorf("expenses only: violations = %v, err = %v", pcKeys(p.Violations), err)
 	}
-	// Нулевой итог: счет не нужен. Сохраненные счета без остатков дают строку.
-	d = PeriodCloseData{Balances: []PeriodCloseBalance{pcBal(10, "4~A", KindIncome, pcEUR, 1, -5), pcBal(10, "4~A", KindIncome, pcEUR, 2, 5)},
-		Saved: pcData().Saved, Accounts: pcData().Accounts, Currencies: pcData().Currencies}
+	d.Accounts[3] = PeriodCloseTotalAccount{PeriodCloseAccountInfo: PeriodCloseAccountInfo{Ref: AccountRef{ID: 3}, Kind: KindAssets}}
+	for _, id := range []AccountID{3, 99} {
+		d.Setting.Income = id
+		p, _ = BuildPeriodClose(d)
+		if got := pcKeys(p.Violations); !reflect.DeepEqual(got, [][2]string{{"income_account_id", KeyPeriodCloseAccountInvalid}}) ||
+			p.Violations[0].Params["id"] != strconv.FormatInt(int64(id), 10) || p.IncomeAccount.ID != id {
+			t.Errorf("income %d: violations = %+v, income = %+v", id, p.Violations, p.IncomeAccount)
+		}
+	}
+	// Непригодные субсчета: не вида equity, виртуальный, в другой валюте; субсчет валюты без сумм не проверяется.
+	for name, child := range map[string]PeriodCloseAccountInfo{
+		"kind":     {Ref: AccountRef{ID: 7, FullCode: "3~2~EUR"}, Kind: KindAssets, Currency: "EUR"},
+		"virtual":  {Ref: AccountRef{ID: 7, FullCode: "3~2~EUR"}, Kind: KindEquity, Virtual: true, Currency: "EUR"},
+		"currency": {Ref: AccountRef{ID: 7, FullCode: "3~2~EUR"}, Kind: KindEquity, Currency: "USD"},
+	} {
+		d = pcData()
+		d.Accounts[2] = PeriodCloseTotalAccount{PeriodCloseAccountInfo: pcInfo(2, "3~2"),
+			Children: map[AccountCode]PeriodCloseAccountInfo{"EUR": child, "GBP": {Kind: KindAssets}}}
+		p, _ = BuildPeriodClose(d)
+		if got := pcKeys(p.Violations); !reflect.DeepEqual(got, [][2]string{{"expense_account_id", KeyPeriodCloseSubaccountInvalid}}) ||
+			p.Violations[0].Params["full_code"] != "3~2~EUR" || p.Violations[0].Params["currency_id"] != "EUR" {
+			t.Errorf("%s: violations = %+v", name, p.Violations)
+		}
+	}
+	// Нулевой итог: счет не нужен.
+	d = PeriodCloseData{Balances: []PeriodCloseBalance{pcBal(10, "4~A", KindIncome, pcEUR, 1, -5), pcBal(10, "4~A", KindIncome, pcEUR, 2, 5)}}
 	p, err = BuildPeriodClose(d)
-	if err != nil || len(p.Violations) > 0 || len(p.Lines) != 2 || len(p.Accounts) != 2 || len(p.Totals) != 1 || p.Totals[0].Result != 0 {
+	if err != nil || len(p.Violations) > 0 || len(p.Lines) != 2 || len(p.NewAccounts) != 0 || len(p.Totals) != 1 ||
+		p.Totals[0].Result != 0 {
 		t.Errorf("zero total: preview = %+v, err = %v", p, err)
 	}
 }
 
 func TestBuildPeriodCloseEmptyAndOverflow(t *testing.T) {
 	p, err := BuildPeriodClose(PeriodCloseData{})
-	if err != nil || len(p.Lines) != 0 || len(p.Accounts) != 0 || len(p.Totals) != 0 || len(p.Violations) != 0 {
+	if err != nil || len(p.Lines) != 0 || len(p.NewAccounts) != 0 || len(p.Totals) != 0 || len(p.Violations) != 0 {
 		t.Errorf("empty = %+v, err = %v", p, err)
 	}
 	d := PeriodCloseData{Balances: []PeriodCloseBalance{pcBal(10, "4~A", KindIncome, pcUSD, 0, math.MaxInt64),
@@ -154,6 +211,38 @@ func TestBuildPeriodCloseEmptyAndOverflow(t *testing.T) {
 	d.Balances = []PeriodCloseBalance{pcBal(10, "4~A", KindIncome, pcUSD, 0, math.MinInt64)}
 	if _, err = BuildPeriodClose(d); !errors.Is(err, ErrAmountOverflow) {
 		t.Errorf("negate: err = %v, want overflow", err)
+	}
+	// Сумма обнуления стороны в валюте переполняется.
+	d = pcData()
+	d.Balances = []PeriodCloseBalance{pcBal(10, "4~A", KindIncome, pcUSD, 0, -math.MaxInt64),
+		pcBal(11, "4~B", KindIncome, pcUSD, 0, -2)}
+	if _, err = BuildPeriodClose(d); !errors.Is(err, ErrAmountOverflow) {
+		t.Errorf("sum: err = %v, want overflow", err)
+	}
+}
+
+// Действующие счета итога: из входа, незаданные - сохраненные.
+func TestPeriodCloseInputAccounts(t *testing.T) {
+	saved := PeriodCloseSetting{Income: 1, Expense: 2}
+	for in, want := range map[PeriodCloseInput]PeriodCloseSetting{
+		{}:                                    saved,
+		{IncomeAccount: 5}:                    {Income: 5, Expense: 2},
+		{IncomeAccount: 5, ExpenseAccount: 5}: {Income: 5, Expense: 5},
+	} {
+		if got := in.Accounts(saved); got != want {
+			t.Errorf("%+v: %+v, want %+v", in, got, want)
+		}
+	}
+}
+
+// Примечание операции закрытия: заголовок с датой в формате БД и примечание закрытия через ". ", если оно не пусто.
+func TestPeriodCloseBatchNotes(t *testing.T) {
+	const title = "Закрытие периода по {date}"
+	if got := PeriodCloseBatchNotes(title, 20261031, "DD.MM.YYYY", ""); got != "Закрытие периода по 31.10.2026" {
+		t.Errorf("without note = %q", got)
+	}
+	if got := PeriodCloseBatchNotes(title, 20261031, "YYYY-MM-DD", "Октябрь"); got != "Закрытие периода по 2026-10-31. Октябрь" {
+		t.Errorf("with note = %q", got)
 	}
 }
 

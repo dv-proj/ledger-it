@@ -379,7 +379,7 @@ describe('ContractEditDialog: deposit and reminders', () => {
 
   it('offers the deposit operations for the reminders of a deposit', async () => {
     const w = await mountDialog(undefined, 'deposit')
-    expect(rules(w)[0]!.findAll('[data-test=rule-operation] option').map((o) => o.text())).toEqual(['— not set —', 'Top-up', 'Partial withdrawal', 'Interest accrual'])
+    expect(rules(w)[0]!.findAll('[data-test=rule-operation] option').map((o) => o.text())).toEqual(['— not set —', 'Top-up', 'Withdraw', 'Interest'])
   })
 
   it('deletes a rule row with the button and Ctrl+F8', async () => {
@@ -471,8 +471,8 @@ describe('ContractEditDialog: work, loan and locked terms', () => {
     const w = await mountDialog(undefined, 'loan')
     expect(field(w, 'loan-block').exists()).toBe(true)
     expect(field(w, 'deposit-block').exists()).toBe(false)
-    expect(field(w, 'repayment-kind').findAll('option').map((o) => o.text())).toEqual(['— not set —', 'Equal installments', 'Annuity'])
-    expect(rules(w)[0]!.findAll('[data-test=rule-operation] option').map((o) => o.text())).toEqual(['— not set —', 'Loan drawdown', 'Payment', 'Other payment'])
+    expect(field(w, 'repayment-kind').findAll('option').map((o) => o.text())).toEqual(['— not set —', 'Equal', 'Annuity'])
+    expect(rules(w)[0]!.findAll('[data-test=rule-operation] option').map((o) => o.text())).toEqual(['— not set —', 'Drawdown', 'Payment', 'Other payment'])
     await choose(field(w, 'currency'), 'USD')
     await field(w, 'loan-rate').setValue('12,5')
     await field(w, 'loan-amount').setValue('10000')

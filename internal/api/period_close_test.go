@@ -85,48 +85,49 @@ func TestListPeriodCloses(t *testing.T) {
 
 func TestPreviewPeriodCloseConvertsInput(t *testing.T) {
 	env := newPeriodCloseEnv(t)
-	in := ledger.PeriodCloseInput{CloseDate: 20261031, Note: "n",
-		Accounts: []ledger.PeriodCloseAccountInput{{Currency: "EUR", Expense: 17}}}
+	in := ledger.PeriodCloseInput{CloseDate: 20261031, IncomeAccount: 4, ExpenseAccount: 17, Note: "n"}
 	env.pc.PreviewPeriodCloseMock.Expect(minimock.AnyContext, in).Return(ledger.PeriodClosePreview{CloseDate: 20261031,
-		Accounts: []ledger.PeriodCloseAccounts{{Currency: pcUSD, Income: ledger.AccountRef{ID: 4, FullCode: "3~1", Name: "R"}}},
+		IncomeAccount: ledger.AccountRef{ID: 4, FullCode: "3~1", Name: "R"},
 		Lines: []ledger.PeriodCloseLine{{Account: ledger.AccountRef{ID: 9, FullCode: "4~S"}, Currency: pcUSD, Amount: 1000,
-			Counterparty: ledger.CounterpartyRef{ID: 2, FullCode: "A"}}},
+			Counterparty: ledger.CounterpartyRef{ID: 2, FullCode: "A"}},
+			{Account: ledger.AccountRef{FullCode: "3~1~USD", Name: "USD"}, Currency: pcUSD, Amount: -1000, NewAccount: true}},
 		Totals:     pcClose.Totals,
-		Violations: []ledger.Violation{ledger.PeriodCloseDrafts(ledger.PeriodCloseDocBatch, 2)}}, nil)
+		Violations: []ledger.Violation{ledger.PeriodCloseNone()},
+		Warnings:   []ledger.Violation{ledger.PeriodCloseDrafts(ledger.PeriodCloseDocBatch, 2)}}, nil)
 	var got struct {
-		CloseDate int64 `json:"close_date,string"`
-		Accounts  []struct {
-			Currency       currencyJSON   `json:"currency"`
-			IncomeAccount  accountRefJSON `json:"income_account"`
-			ExpenseAccount accountRefJSON `json:"expense_account"`
-		} `json:"accounts"`
-		Lines []struct {
+		CloseDate      int64          `json:"close_date,string"`
+		IncomeAccount  accountRefJSON `json:"income_account"`
+		ExpenseAccount accountRefJSON `json:"expense_account"`
+		Lines          []struct {
 			Account      accountRefJSON `json:"account"`
 			Counterparty struct {
 				ID int64 `json:"id,string"`
 			} `json:"counterparty"`
-			Currency currencyJSON `json:"currency"`
-			Amount   int64        `json:"amount,string"`
+			Currency   currencyJSON `json:"currency"`
+			Amount     int64        `json:"amount,string"`
+			NewAccount bool         `json:"new_account"`
 		} `json:"lines"`
 		Totals     []periodCloseTotalJSON `json:"totals"`
 		Violations []violationJSON        `json:"violations"`
+		Warnings   []violationJSON        `json:"warnings"`
 	}
 	env.result(ledgerpb.PeriodCloseServicePreviewPeriodCloseMethod,
-		`{"close_date":"20261031","note":"n","accounts":[{"currency_id":"EUR","expense_account_id":"17"}]}`, &got)
-	if got.CloseDate != 20261031 || len(got.Accounts) != 1 || got.Accounts[0].IncomeAccount.FullCode != "3~1" ||
-		got.Accounts[0].ExpenseAccount.ID != 0 || len(got.Lines) != 1 || got.Lines[0].Amount != 1000 ||
-		got.Lines[0].Counterparty.ID != 2 || got.Lines[0].Currency.ID != "USD" || len(got.Totals) != 1 ||
-		len(got.Violations) != 1 || got.Violations[0].Key != "error.period_close_drafts_batch" ||
-		got.Violations[0].Params["count"] != "2" {
+		`{"close_date":"20261031","note":"n","income_account_id":"4","expense_account_id":"17"}`, &got)
+	if got.CloseDate != 20261031 || got.IncomeAccount.FullCode != "3~1" || got.ExpenseAccount.ID != 0 || len(got.Lines) != 2 ||
+		got.Lines[0].Amount != 1000 || got.Lines[0].NewAccount || got.Lines[0].Counterparty.ID != 2 ||
+		got.Lines[0].Currency.ID != "USD" || !got.Lines[1].NewAccount || got.Lines[1].Account.ID != 0 ||
+		got.Lines[1].Account.FullCode != "3~1~USD" || len(got.Totals) != 1 ||
+		len(got.Violations) != 1 || got.Violations[0].Key != ledger.KeyPeriodCloseNone || len(got.Warnings) != 1 ||
+		got.Warnings[0].Key != "error.period_close_drafts_batch" || got.Warnings[0].Params["count"] != "2" {
 		t.Errorf("preview = %+v", got)
 	}
 }
 
 func TestClosePeriodResult(t *testing.T) {
 	env := newPeriodCloseEnv(t)
-	env.pc.ClosePeriodMock.When(minimock.AnyContext, ledger.PeriodCloseInput{CloseDate: 20261031, Accounts: []ledger.PeriodCloseAccountInput{}}).
+	env.pc.ClosePeriodMock.When(minimock.AnyContext, ledger.PeriodCloseInput{CloseDate: 20261031}).
 		Then(pcClose, nil, nil)
-	env.pc.ClosePeriodMock.When(minimock.AnyContext, ledger.PeriodCloseInput{CloseDate: 20261201, Accounts: []ledger.PeriodCloseAccountInput{}}).
+	env.pc.ClosePeriodMock.When(minimock.AnyContext, ledger.PeriodCloseInput{CloseDate: 20261201}).
 		Then(ledger.PeriodClose{}, []ledger.Violation{{Field: "close_date", Key: ledger.KeyPeriodCloseDateInFuture}}, nil)
 	var got struct {
 		PeriodClose *periodCloseJSON `json:"period_close"`
