@@ -52,6 +52,12 @@ const effectiveCounterpartyRequired = `COALESCE((SELECT p.counterparty_required 
 	WHERE p.lft <= a.lft AND p.rgt >= a.rgt AND p.counterparty_required IS NOT NULL
 	ORDER BY p.lft DESC LIMIT 1), 0)`
 
+// effectiveMoneyAccount - выражение действующего признака "денежный счет" счета с псевдонимом a: собственное
+// значение либо значение ближайшего предка (по вложенным множествам) с заданным значением; иначе 0.
+const effectiveMoneyAccount = `COALESCE((SELECT p.money_account FROM ledger_accounts p
+	WHERE p.lft <= a.lft AND p.rgt >= a.rgt AND p.money_account IS NOT NULL
+	ORDER BY p.lft DESC LIMIT 1), 0)`
+
 // effectiveDefaultCounterpartyID - выражение id действующего контрагента по умолчанию счета с псевдонимом a:
 // собственное значение либо значение ближайшего предка (по вложенным множествам) с заданным значением; иначе NULL.
 const effectiveDefaultCounterpartyID = `(SELECT p.default_counterparty_id FROM ledger_accounts p
@@ -65,6 +71,7 @@ const accountSelect = `SELECT a.id, a.lft, a.rgt, a.level, a.code, a.full_code, 
 	         OR ` + accountInInvent + `), ` + isTradingAccount + `,
 	        a.is_virtual, a.counterparty_required,
 	        ` + effectiveCounterpartyRequired + `,
+	        a.money_account, ` + effectiveMoneyAccount + `,
 	        k.id, k.name, c.id, c.symbol, c.name, c.denom,
 	        dc.id, dc.full_code, dc.name,
 	        ec.id, ec.full_code, ec.name
@@ -77,15 +84,17 @@ const accountSelect = `SELECT a.id, a.lft, a.rgt, a.level, a.code, a.full_code, 
 // scanAccountRow читает столбцы accountSelect; вид возвращается в kind.
 func scanAccountRow(sc scanner, r *ledger.AccountRow, kind *string) error {
 	var symbol, dcCode, dcName, ecCode, ecName sql.NullString
-	var required, dcID, ecID sql.NullInt64
+	var required, money, dcID, ecID sql.NullInt64
 	if err := sc.Scan(&r.ID, &r.Lft, &r.Rgt, &r.Level, &r.Code, &r.FullCode, &r.Name, &r.Balance,
 		&r.HasOperations, &r.IsTrading, &r.IsVirtual, &required, &r.CounterpartyRequiredEffective,
+		&money, &r.MoneyAccountEffective,
 		kind, &r.KindName, &r.Currency.ID, &symbol, &r.Currency.Name, &r.Currency.Denom,
 		&dcID, &dcCode, &dcName, &ecID, &ecCode, &ecName); err != nil {
 		return err
 	}
 	r.Currency.Symbol = symbol.String
-	r.CounterpartyRequired = ledger.RequirementFromDB(required.Int64, !required.Valid)
+	r.CounterpartyRequired = ledger.InheritedFlagFromDB(required.Int64, !required.Valid)
+	r.MoneyAccount = ledger.InheritedFlagFromDB(money.Int64, !money.Valid)
 	r.DefaultCounterparty = ledger.CounterpartyRef{ID: ledger.CounterpartyID(dcID.Int64), FullCode: dcCode.String, Name: dcName.String}
 	r.DefaultCounterpartyEffective = ledger.CounterpartyRef{ID: ledger.CounterpartyID(ecID.Int64), FullCode: ecCode.String,
 		Name: ecName.String}
@@ -130,7 +139,9 @@ type newAccount struct {
 	// Virtual - виртуальный счет (группа торговых счетов): в проводках не используется.
 	Virtual bool
 	// CounterpartyRequired - признак "вести по контрагентам".
-	CounterpartyRequired ledger.CounterpartyRequirement
+	CounterpartyRequired ledger.InheritedFlag
+	// MoneyAccount - признак "денежный счет".
+	MoneyAccount ledger.InheritedFlag
 	// DefaultCounterparty - контрагент по умолчанию; 0 - не задан (NULL).
 	DefaultCounterparty ledger.CounterpartyID
 }
@@ -158,9 +169,10 @@ func insertChildAccount(ctx context.Context, tx *sql.Tx, parent ledger.AccountID
 	}
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, balance, account_kind_id,
-		 is_virtual, counterparty_required, default_counterparty_id) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+		 is_virtual, counterparty_required, money_account, default_counterparty_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
 		sl.Lft, sl.Lft+1, sl.ParentLevel+1, string(a.Code), fullCode, a.Name, string(a.Currency), string(a.Kind), a.Virtual,
-		a.CounterpartyRequired.DBValue(), nullableID(int64(a.DefaultCounterparty)))
+		a.CounterpartyRequired.DBValue(), a.MoneyAccount.DBValue(), nullableID(int64(a.DefaultCounterparty)))
 	if err != nil {
 		return 0, fmt.Errorf("insert account %q: %w", fullCode, err)
 	}

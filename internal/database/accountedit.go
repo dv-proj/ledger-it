@@ -250,7 +250,7 @@ func createAccount(ctx context.Context, tx *sql.Tx, in ledger.AccountInput, pare
 		return 0, vs, nil
 	}
 	id, err := insertChildAccount(ctx, tx, in.Parent, newAccount{Code: in.Code, Name: in.Name, Currency: in.Currency, Kind: kind,
-		CounterpartyRequired: in.CounterpartyRequired, DefaultCounterparty: in.DefaultCounterparty})
+		CounterpartyRequired: in.CounterpartyRequired, MoneyAccount: in.MoneyAccount, DefaultCounterparty: in.DefaultCounterparty})
 	return id, nil, err
 }
 
@@ -327,7 +327,8 @@ func updateAccount(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.A
 		return 0, vs, nil
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE ledger_accounts SET code = ?, name = ?, currency_id = ?, counterparty_required = ?,
-	  default_counterparty_id = ? WHERE id = ?`, string(in.Code), in.Name, string(in.Currency), in.CounterpartyRequired.DBValue(),
+	  money_account = ?, default_counterparty_id = ? WHERE id = ?`, string(in.Code), in.Name, string(in.Currency),
+		in.CounterpartyRequired.DBValue(), in.MoneyAccount.DBValue(),
 		nullableID(int64(in.DefaultCounterparty)), int64(cur.ID)); err != nil {
 		return 0, nil, fmt.Errorf("update account %d: %w", cur.ID, err)
 	}
@@ -370,7 +371,7 @@ func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.
 			}
 		}
 		// Признак "да" запрещен только торговому счету валюты; виртуальной группе он допустим.
-		if in.CounterpartyRequired == ledger.RequirementYes && !cur.Virtual {
+		if in.CounterpartyRequired == ledger.FlagYes && !cur.Virtual {
 			vs = append(vs, ledger.AccountCounterpartyTrading(cur.ID))
 		}
 		return vs, nil

@@ -262,11 +262,12 @@ func TestPostStateErrors(t *testing.T) {
 		}
 	}
 	// Проведенную операцию нельзя изменить и удалить.
-	if _, _, err := env.svc.SaveBatch(env.ctx, ledger.BatchInput{ID: id, Notes: "x"}); !errors.Is(err, ErrBatchPosted) {
-		t.Errorf("save posted: err = %v", err)
+	want := []ledger.Violation{ledger.BatchPosted(id)}
+	if _, vs, err := env.svc.SaveBatch(env.ctx, ledger.BatchInput{ID: id, Notes: "x"}); err != nil || !reflect.DeepEqual(vs, want) {
+		t.Errorf("save posted: err = %v, violations = %v", err, vs)
 	}
-	if _, err := env.svc.DeleteBatch(env.ctx, id); !errors.Is(err, ErrBatchPosted) {
-		t.Errorf("delete posted: err = %v", err)
+	if vs, err := env.svc.DeleteBatch(env.ctx, id); err != nil || !reflect.DeepEqual(vs, want) {
+		t.Errorf("delete posted: err = %v, violations = %v", err, vs)
 	}
 	env.unpost(id)
 	if _, err := env.svc.DeleteBatch(env.ctx, id); err != nil {

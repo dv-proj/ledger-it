@@ -53,7 +53,7 @@ describe('useMovementForm', () => {
     expect(form.accountChoices.value.map((o) => o.value)).toEqual(['1', '2', '3', '4', '5', '8'])
     form.setAccount('4') // USD
     expect(form.currency.value?.id).toBe('USD')
-    expect(form.currencyText.value).toBe('USD $')
+    expect(form.currencyText.value).toBe('USD US Dollar')
     expect(form.lineAccountChoices(form.lines.value[0]!).map((o) => o.value)).toEqual(['1', '2', '8'])
   })
 
@@ -65,6 +65,21 @@ describe('useMovementForm', () => {
     expect(form.lineAccountWarning(line)).toBe('The account currency UZS differs from the document currency USD')
     expect(form.lineAccountChoices(line).map((o) => o.value)).toContain('3')
     form.setLineAccount(line, '2')
+    expect(form.lineAccountWarning(line)).toBe('')
+  })
+
+  it('warns at once about an income from a money account, but not about an expense to it', async () => {
+    const form = await make()
+    form.setAccount('4')
+    const line = form.lines.value[0]!
+    form.setLineAccount(line, '8') // денежный счет
+    expect(form.lineAccountWarning(line)).toBe('')
+    form.setIncome(line, '5')
+    expect(form.lineAccountWarning(line)).toBe('Income from a money account: enter the transfer in the document of the sending account')
+    form.setExpense(line, '5')
+    expect(form.lineAccountWarning(line)).toBe('')
+    form.setIncome(line, '5')
+    form.setLineAccount(line, '2') // не денежный счет
     expect(form.lineAccountWarning(line)).toBe('')
   })
 

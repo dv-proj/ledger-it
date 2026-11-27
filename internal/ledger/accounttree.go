@@ -32,10 +32,15 @@ type AccountRow struct {
 	// IsVirtual - виртуальный счет (группа торговых счетов): в проводках не используется.
 	IsVirtual bool
 	// CounterpartyRequired - собственное значение признака "вести по контрагентам".
-	CounterpartyRequired CounterpartyRequirement
+	CounterpartyRequired InheritedFlag
 	// CounterpartyRequiredEffective - действующее значение: собственное либо ближайшего предка с заданным
 	// значением; иначе false. Вычисляется запросом по вложенным множествам, в БД не хранится.
 	CounterpartyRequiredEffective bool
+	// MoneyAccount - собственное значение признака "денежный счет" (касса, банковский счет, карта).
+	MoneyAccount InheritedFlag
+	// MoneyAccountEffective - действующее значение: собственное либо ближайшего предка с заданным значением;
+	// иначе false. Вычисляется запросом по вложенным множествам, в БД не хранится.
+	MoneyAccountEffective bool
 	// DefaultCounterparty - контрагент по умолчанию; нулевой ID - не задан.
 	DefaultCounterparty CounterpartyRef
 	// DefaultCounterpartyEffective - действующий контрагент по умолчанию: собственный либо ближайшего

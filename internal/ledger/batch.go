@@ -20,6 +20,8 @@ const (
 	KeyBatchAutoReadonly = "error.batch_auto_readonly"
 	// KeyBatchOperationAuto - тип операции автоматический: обычным сохранением операцию такого типа не создать.
 	KeyBatchOperationAuto = "error.batch_operation_auto"
+	// KeyBatchPosted - операция проведена: изменять и удалять ее нельзя, сначала снимается проведение.
+	KeyBatchPosted = "error.batch_posted"
 
 	// FieldBatchID - поле нарушений операции в целом (изменение, снятие проведения, удаление).
 	FieldBatchID = "id"
@@ -294,6 +296,12 @@ func BatchAutoReadonly(id BatchID, op OperationID) Violation {
 	return Violation{Field: FieldBatchID, Key: KeyBatchAutoReadonly,
 		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10), "operation_id": string(op)},
 		Message: fmt.Sprintf("batch %d of automatic operation %q cannot be changed, unposted or deleted directly", id, op)}
+}
+
+// BatchPosted создает нарушение "операция проведена, менять и удалять нельзя".
+func BatchPosted(id BatchID) Violation {
+	return Violation{Field: FieldBatchID, Key: KeyBatchPosted, Params: map[string]string{"id": strconv.FormatInt(int64(id), 10)},
+		Message: fmt.Sprintf("batch %d is posted: cancel the posting first", id)}
 }
 
 // BatchOperationAuto создает нарушение "операцию автоматического типа обычным сохранением не создать".

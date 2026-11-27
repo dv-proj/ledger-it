@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {currencyOption} from '@/format/refs'
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, useId} from 'vue'
 import type {Currency} from '@/api/gen/common'
@@ -21,7 +22,7 @@ const shell = useShell()
 const form = useRateForm(props.rate, () => props.currencies)
 const {dateTime, fromCurrency, toCurrency, fromAmount, toAmount, fromDigits, toDigits, preview, busy, errors, generalError, tr} = form
 const formId = useId()
-const currencyOptions = computed(() => props.currencies.map((c) => ({value: c.id, label: c.id, detail: c.name})))
+const currencyOptions = computed(() => props.currencies.map(currencyOption))
 
 // Кнопка "...": окно справочника валют в режиме выбора; после него список перечитывается, выбранная валюта подставляется в поле
 const browse = useBrowse()

@@ -1,7 +1,8 @@
 import {computed, ref} from 'vue'
-import {type Account} from '@/api/gen/account'
+import {currencyOption} from '@/format/refs'
+import {type Account, InheritedFlag} from '@/api/gen/account'
 import {type Currency} from '@/api/gen/common'
-import {type Counterparty, CounterpartyRequirement} from '@/api/gen/counterparty'
+import {type Counterparty} from '@/api/gen/counterparty'
 import {accountService, counterpartyService, databaseService} from '@/api/rpc'
 import {bumpRevision, reloadOnRevision} from '@/catalog/revisions'
 import {useDialogs} from '@/dialogs/store'
@@ -13,10 +14,10 @@ import type {PickerOption} from '@/components/PickerSelect.vue'
 import {counterpartyChoices, counterpartyCode, counterpartyOptions as toCounterpartyOptions, findCounterparty} from '@/counterparties/options'
 import type {TreeNode} from './tree'
 
-export type AccountFieldName = 'parent' | 'code' | 'name' | 'currency' | 'kind' | 'counterparty' | 'defaultCounterparty'
+export type AccountFieldName = 'parent' | 'code' | 'name' | 'currency' | 'kind' | 'counterparty' | 'moneyAccount' | 'defaultCounterparty'
 
 // Соответствие поля нарушения (backend) полю формы
-const FIELD_MAP: Record<string, AccountFieldName> = {parent_id: 'parent', code: 'code', name: 'name', currency_id: 'currency', kind_id: 'kind', counterparty_required: 'counterparty', default_counterparty_id: 'defaultCounterparty'}
+const FIELD_MAP: Record<string, AccountFieldName> = {parent_id: 'parent', code: 'code', name: 'name', currency_id: 'currency', kind_id: 'kind', counterparty_required: 'counterparty', money_account: 'moneyAccount', default_counterparty_id: 'defaultCounterparty'}
 
 // id родителя, которого нет ни у одного счета: backend ответит нарушением error.account_parent_unknown
 export const UNKNOWN_PARENT_ID = '-1'
@@ -63,6 +64,22 @@ export function kindRule(parent: Account | undefined, chosenKindId: string): { e
   return parent ? {editable: false, kindId: parent.kind_id} : {editable: true, kindId: chosenKindId}
 }
 
+/** Вариант выбора наследуемого признака счета. */
+export interface FlagOption {
+  value: InheritedFlag
+  label: string
+  disabled: boolean
+}
+
+/** Варианты наследуемого признака: «Наследовать (сейчас: …)» с действующим значением родителя, «Да», «Нет». */
+export function inheritedFlagOptions(tr: (key: string, params?: MessageParams) => string, inherited: boolean, yesDisabled = false): FlagOption[] {
+  return [
+    {value: InheritedFlag.INHERITED_FLAG_UNSPECIFIED, label: tr('accounts.counterparty.inherit_now', {value: tr(inherited ? 'accounts.counterparty.yes' : 'accounts.counterparty.no')}), disabled: false},
+    {value: InheritedFlag.INHERITED_FLAG_YES, label: tr('accounts.counterparty.yes'), disabled: yesDisabled},
+    {value: InheritedFlag.INHERITED_FLAG_NO, label: tr('accounts.counterparty.no'), disabled: false},
+  ]
+}
+
 export interface AccountFormInit {
   account?: Account
   // Родитель и начальные значения нового счета
@@ -105,7 +122,8 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   const nameValue = ref(edited?.name ?? '')
   const currencyValue = ref(edited?.currency?.id ?? init.currencyId ?? '')
   const kindValue = ref(edited?.kind_id ?? init.kindId ?? '')
-  const counterpartyValue = ref<CounterpartyRequirement>(edited?.counterparty_required ?? CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_UNSPECIFIED)
+  const counterpartyValue = ref<InheritedFlag>(edited?.counterparty_required ?? InheritedFlag.INHERITED_FLAG_UNSPECIFIED)
+  const moneyValue = ref<InheritedFlag>(edited?.money_account ?? InheritedFlag.INHERITED_FLAG_UNSPECIFIED)
   const counterparties = ref<Counterparty[]>([])
   const defaultCounterpartyValue = ref(edited?.default_counterparty && edited.default_counterparty.id !== '0' ? counterpartyCode(edited.default_counterparty.full_code, shell.codeSeparator.value) : '')
   const currencies = ref<Currency[]>([])
@@ -118,6 +136,11 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
     const found = candidates.value.find((a) => (codeById.value.get(a.id) ?? '').toLowerCase() === text.toLowerCase())
     return found ? found.id : UNKNOWN_PARENT_ID
   })
+  // Выбор в окне счетов: родителем становится только допустимый кандидат, иначе выбор игнорируется
+  function selectParent(id: string): void {
+    const found = candidates.value.find((a) => a.id === id)
+    if (found) parentText.value = codeById.value.get(found.id) ?? found.code
+  }
   const parent = computed(() => accounts().find((a) => a.id === parentId.value))
 
   const enums = useEnums()
@@ -134,11 +157,9 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   const counterpartyYesLocked = tradingLocked
   // Что даст «Наследовать»: действующее значение родителя (по данным API); у счета верхнего уровня - «Нет»
   const inheritedCounterparty = computed(() => parent.value?.counterparty_required_effective ?? false)
-  const counterpartyOptions = computed(() => [
-    {value: CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_UNSPECIFIED, label: tr('accounts.counterparty.inherit_now', {value: tr(inheritedCounterparty.value ? 'accounts.counterparty.yes' : 'accounts.counterparty.no')}), disabled: false},
-    {value: CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_YES, label: tr('accounts.counterparty.yes'), disabled: counterpartyYesLocked.value},
-    {value: CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_NO, label: tr('accounts.counterparty.no'), disabled: false},
-  ])
+  const counterpartyOptions = computed(() => inheritedFlagOptions(tr, inheritedCounterparty.value, counterpartyYesLocked.value))
+  // Признак «денежный счет»: «Наследовать» показывает действующее значение родителя
+  const moneyOptions = computed(() => inheritedFlagOptions(tr, parent.value?.money_account_effective ?? false))
 
   const {clear, editable, errors, generalError, violations} = useViolations(FIELD_MAP, () => language.value)
   const parentField = editable(parentText, 'parent')
@@ -147,6 +168,7 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   const currency = editable(currencyValue, 'currency')
   const kindField = editable(kindValue, 'kind')
   const counterpartyField = editable(counterpartyValue, 'counterparty')
+  const moneyField = editable(moneyValue, 'moneyAccount')
 
   const defaultCounterpartyField = editable(defaultCounterpartyValue, 'defaultCounterparty')
   const counterpartyOpts = computed(() => toCounterpartyOptions(counterparties.value, shell.codeSeparator.value))
@@ -166,7 +188,7 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
     return text === '' ? '0' : (findCounterparty(counterpartyOpts.value, text)?.id ?? UNKNOWN_COUNTERPARTY_ID)
   })
 
-  const currencyOptions = computed<PickerOption[]>(() => currencies.value.map((c) => ({value: c.id, label: c.id, detail: c.name})))
+  const currencyOptions = computed<PickerOption[]>(() => currencies.value.map(currencyOption))
 
   const loadCurrencies = reloadOnRevision('currencies', async (): Promise<void> => {
     try {
@@ -202,6 +224,7 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
         currency_id: currencyValue.value.trim(),
         kind_id: kind.value.kindId,
         counterparty_required: counterpartyValue.value,
+        money_account: moneyValue.value,
         default_counterparty_id: defaultCounterpartyId.value,
       }
       const result = edited
@@ -219,7 +242,7 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   }
 
   return {
-    parent: parentField, code, name, currency, kindField, counterpartyField, counterpartyOptions, defaultCounterpartyField, defaultCounterpartyChoices, defaultCounterpartyHint, counterpartyYesLocked, kind, kindName, kinds, parentOptions, currencyOptions,
-    currencyLocked, tradingLocked, busy, errors, generalError, tr, clear, loadCurrencies, loadCounterparties, selectCounterparty, counterparties, submit,
+    parent: parentField, code, name, currency, kindField, counterpartyField, counterpartyOptions, moneyField, moneyOptions, defaultCounterpartyField, defaultCounterpartyChoices, defaultCounterpartyHint, counterpartyYesLocked, kind, kindName, kinds, parentOptions, currencyOptions,
+    currencyLocked, tradingLocked, busy, errors, generalError, tr, clear, loadCurrencies, loadCounterparties, selectCounterparty, selectParent, counterparties, submit,
   }
 }

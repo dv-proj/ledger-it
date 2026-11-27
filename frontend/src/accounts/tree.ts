@@ -40,7 +40,6 @@ export function missingRatesText(pairs: CurrencyPair[]): string {
 }
 
 /** Подпись валюты счета: код и название. */
-export const accountCurrencyLabel = (currency: Account['currency']): string => (currency ? [currency.id, currency.name].filter(Boolean).join(' ') : '')
 
 /**
  * Узлы, подходящие под match, и их предки (чтобы найденное было видно в дереве); свертывание не учитывается.

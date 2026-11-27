@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {useI18n} from '@/i18n'
 import BaseDialog from './BaseDialog.vue'
 
@@ -13,7 +14,7 @@ const {t} = useI18n()
     <p class="text">{{ text }}</p>
     <template #footer>
       <button type="button" class="btn" @click="emit('answer', true)">{{ confirmLabel ?? t('dialog.ok') }}</button>
-      <button type="button" class="btn" @click="emit('answer', false)">{{ t('dialog.cancel') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.cancel', 'Esc')" @click="emit('answer', false)">{{ t('dialog.cancel') }}</button>
     </template>
   </BaseDialog>
 </template>

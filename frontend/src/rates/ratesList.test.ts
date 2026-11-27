@@ -7,7 +7,7 @@ import {useDialogs} from '@/dialogs/store'
 import {toStamp} from '@/format/datetime'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
-import {currencyLabel, FILTER_DEBOUNCE_MS, toRow, useRatesList} from './ratesList'
+import {FILTER_DEBOUNCE_MS, toRow, useRatesList} from './ratesList'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
@@ -22,19 +22,11 @@ const rate = (id: string, over: Partial<ExchangeRate> = {}): ExchangeRate => ({
   id, date_time: '20261105070809', from_currency: usd, to_currency: uzs, from_amount: '10000', to_amount: '119507500', ...over,
 })
 
-describe('currencyLabel', () => {
-  it('joins the code, symbol and name, skipping an empty symbol', () => {
-    expect(currencyLabel(usd)).toBe('USD $ US Dollar')
-    expect(currencyLabel(uzs)).toBe('UZS Uzbekistani Som')
-    expect(currencyLabel(undefined)).toBe('')
-  })
-})
-
 describe('toRow', () => {
   it('formats amounts by currency denom and the separator, and builds the rate text', () => {
     const row = toRow(rate('7', {to_currency: {...uzs, denom: 1}, to_amount: '1195075'}), ',', (s) => `dt:${s}`)
     expect(row).toEqual({
-      id: '7', dateTime: 'dt:20261105070809', fromCurrency: 'USD $ US Dollar', toCurrency: 'UZS Uzbekistani Som',
+      id: '7', dateTime: 'dt:20261105070809', fromCurrency: 'USD', toCurrency: 'UZS',
       fromAmount: '100,00', toAmount: '1\u00A0195\u00A0075', rate: '1 USD = 11\u00A0950,75 UZS',
     })
   })
@@ -148,7 +140,7 @@ describe('useRatesList', () => {
     const three = [rate('1'), rate('2'), rate('3')]
     const setup = async (selectId: string) => {
       vi.mocked(exchangeRateService.listExchangeRates).mockResolvedValue({rates: three})
-      vi.mocked(exchangeRateService.deleteExchangeRate).mockResolvedValue({})
+      vi.mocked(exchangeRateService.deleteExchangeRate).mockResolvedValue({violations: []})
       const list = make()
       await list.init(NOW)
       list.select(selectId)
@@ -186,7 +178,7 @@ describe('useRatesList', () => {
 
     it('empties the selection when the only row is deleted', async () => {
       vi.mocked(exchangeRateService.listExchangeRates).mockResolvedValue({rates: [rate('1')]})
-      vi.mocked(exchangeRateService.deleteExchangeRate).mockResolvedValue({})
+      vi.mocked(exchangeRateService.deleteExchangeRate).mockResolvedValue({violations: []})
       const list = make()
       await list.init(NOW)
       vi.mocked(exchangeRateService.listExchangeRates).mockResolvedValue({rates: []})
@@ -223,6 +215,19 @@ describe('useRatesList', () => {
       await answer(true)
       await done
       expect(useDialogs().message.value?.text).toBe('no way')
+      expect(list.rows.value).toHaveLength(3)
+      expect(list.selectedId.value).toBe('2')
+    })
+
+    it('shows delete violations in the message dialog and keeps the row', async () => {
+      const list = await setup('2')
+      vi.mocked(exchangeRateService.deleteExchangeRate).mockResolvedValue({
+        violations: [{field: 'id', key: 'error.unknown_key', message: 'rate is locked', params: {}}],
+      })
+      const done = list.removeSelected()
+      await answer(true)
+      await done
+      expect(useDialogs().message.value?.text).toBe('rate is locked')
       expect(list.rows.value).toHaveLength(3)
       expect(list.selectedId.value).toBe('2')
     })

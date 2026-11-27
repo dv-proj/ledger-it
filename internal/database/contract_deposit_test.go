@@ -26,7 +26,7 @@ func newDepositEnv(t *testing.T) *depositEnv {
 	e.bank = e.newCounterparty("BNK")
 	e.dep = e.createOK(ledger.AccountInput{Code: "DEP", Name: "DEP", Currency: "USD", Kind: ledger.KindAssets}).ID
 	e.intAcc = e.createOK(ledger.AccountInput{Code: "INT", Name: "INT", Currency: "USD", Kind: ledger.KindIncome,
-		CounterpartyRequired: ledger.RequirementYes}).ID
+		CounterpartyRequired: ledger.FlagYes}).ID
 	return e
 }
 

@@ -25,15 +25,18 @@ type tdMovement struct {
 	posted                   bool
 }
 
-// testAccountMovements возвращает тестовые движения по кредитной карте: два разнесенных (входящий перевод с расчетного
-// счета, покупки, исходящий перевод на сберегательный счет и оплата аренды - контрагент по умолчанию счета) и черновик.
-// Дни 27-28 прошлого месяца, моменты различны.
+// testAccountMovements возвращает тестовые движения по счету: погашение кредитной карты с расчетного счета
+// (перевод между денежными счетами вводится в документе счета-отправителя), два разнесенных движения по кредитной
+// карте (покупки, исходящий перевод на сберегательный счет и оплата аренды - контрагент по умолчанию счета) и
+// черновик по карте. Дни 27-28 прошлого месяца, моменты различны.
 func testAccountMovements() []tdMovement {
 	return []tdMovement{
-		{3, 27, 10, 15, "testdata.account_movement_day1", tdCreditCard, []tdMovementLine{{tdChecking, 300, "testdata.loan_card_payment"},
-			{tdFood, -45, noteGroceriesCard}, {tdSavings, -100, "testdata.account_movement_to_savings"}}, true},
-		{3, 27, 19, 40, "testdata.account_movement_day2", tdCreditCard, []tdMovementLine{{tdChecking, 150, "testdata.loan_card_payment"},
-			{tdTransport, -30, "testdata.transport_card"}, {tdRent, -200, "testdata.account_movement_rent"}}, true},
+		{3, 27, 9, 30, "testdata.account_movement_checking", tdChecking, []tdMovementLine{
+			{tdCreditCard, -300, "testdata.loan_card_payment"}, {tdCreditCard, -150, "testdata.loan_card_payment"}}, true},
+		{3, 27, 10, 15, "testdata.account_movement_day1", tdCreditCard, []tdMovementLine{{tdFood, -45, noteGroceriesCard},
+			{tdSavings, -100, "testdata.account_movement_to_savings"}}, true},
+		{3, 27, 19, 40, "testdata.account_movement_day2", tdCreditCard, []tdMovementLine{{tdTransport, -30, "testdata.transport_card"},
+			{tdRent, -200, "testdata.account_movement_rent"}}, true},
 		{3, 28, 9, 5, "testdata.account_movement_draft", tdCreditCard, []tdMovementLine{{tdFood, -60, noteGroceriesCard},
 			{tdSavings, -40, "testdata.account_movement_to_savings"}}, false},
 	}

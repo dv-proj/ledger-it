@@ -17,9 +17,9 @@ afterEach(() => {
 
 describe('rpc client', () => {
   it('sends a JSON-RPC request and decodes the result', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({jsonrpc: '2.0', id: 1, result: {path: '/a.ledgerit', title: 'T'}}))
+    fetchMock.mockResolvedValue(jsonResponse({jsonrpc: '2.0', id: 1, result: {info: {path: '/a.ledgerit', title: 'T'}, violations: []}}))
 
-    const info = await databaseService.createDatabase({
+    const res = await databaseService.createDatabase({
       path: '/a.ledgerit',
       title: 'T',
       language: 'en_US',
@@ -31,7 +31,7 @@ describe('rpc client', () => {
       decimal_separator: '.',
     })
 
-    expect(info).toEqual({path: '/a.ledgerit', title: 'T'})
+    expect(res).toEqual({info: {path: '/a.ledgerit', title: 'T'}, violations: []})
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/rpc')
     expect(init?.method).toBe('POST')

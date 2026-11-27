@@ -119,18 +119,24 @@ func TestCreateAndUpdateExchangeRate(t *testing.T) {
 
 func TestDeleteExchangeRate(t *testing.T) {
 	env := newRateEnv(t)
-	env.rates.DeleteExchangeRateMock.Expect(minimock.AnyContext, 7).Return(nil)
+	env.rates.DeleteExchangeRateMock.Expect(minimock.AnyContext, 7).Return(nil, nil)
 	if resp := env.call(ledgerpb.ExchangeRateServiceDeleteExchangeRateMethod, `{"id":7}`); resp.Error != nil {
 		t.Fatalf("error = %+v", resp.Error)
 	}
 	env = newRateEnv(t)
-	env.rates.DeleteExchangeRateMock.Return(errors.New("exchange rate not found: id 7"))
+	env.rates.DeleteExchangeRateMock.Return([]ledger.Violation{{Field: "id", Key: "error.x", Message: "locked"}}, nil)
+	if resp := env.call(ledgerpb.ExchangeRateServiceDeleteExchangeRateMethod, `{"id":7}`); resp.Error != nil ||
+		!strings.Contains(string(resp.Result), `"error.x"`) {
+		t.Errorf("violations: result = %s, error = %+v", resp.Result, resp.Error)
+	}
+	env = newRateEnv(t)
+	env.rates.DeleteExchangeRateMock.Return(nil, errors.New("exchange rate not found: id 7"))
 	resp := env.call(ledgerpb.ExchangeRateServiceDeleteExchangeRateMethod, `{"id":7}`)
 	if resp.Error == nil || resp.Error.Code != jsonrpc.CodeApplication || !strings.Contains(resp.Error.Message, "not found") {
 		t.Errorf("error = %+v", resp.Error)
 	}
 	env = newRateEnv(t)
-	env.rates.DeleteExchangeRateMock.Return(database.ErrNoDatabase)
+	env.rates.DeleteExchangeRateMock.Return(nil, database.ErrNoDatabase)
 	if resp = env.call(ledgerpb.ExchangeRateServiceDeleteExchangeRateMethod, `{"id":7}`); resp.Error == nil ||
 		!strings.Contains(resp.Error.Message, "no database is open") {
 		t.Errorf("no database: error = %+v", resp.Error)

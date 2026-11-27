@@ -26,7 +26,7 @@ type ExchangeRateShellMock struct {
 	beforeCreateExchangeRateCounter uint64
 	CreateExchangeRateMock          mExchangeRateShellMockCreateExchangeRate
 
-	funcDeleteExchangeRate          func(ctx context.Context, id ledger.RateID) (err error)
+	funcDeleteExchangeRate          func(ctx context.Context, id ledger.RateID) (va1 []ledger.Violation, err error)
 	funcDeleteExchangeRateOrigin    string
 	inspectFuncDeleteExchangeRate   func(ctx context.Context, id ledger.RateID)
 	afterDeleteExchangeRateCounter  uint64
@@ -455,6 +455,7 @@ type ExchangeRateShellMockDeleteExchangeRateParamPtrs struct {
 
 // ExchangeRateShellMockDeleteExchangeRateResults contains results of the exchangeRateShell.DeleteExchangeRate
 type ExchangeRateShellMockDeleteExchangeRateResults struct {
+	va1 []ledger.Violation
 	err error
 }
 
@@ -558,7 +559,7 @@ func (mmDeleteExchangeRate *mExchangeRateShellMockDeleteExchangeRate) Inspect(f 
 }
 
 // Return sets up results that will be returned by exchangeRateShell.DeleteExchangeRate
-func (mmDeleteExchangeRate *mExchangeRateShellMockDeleteExchangeRate) Return(err error) *ExchangeRateShellMock {
+func (mmDeleteExchangeRate *mExchangeRateShellMockDeleteExchangeRate) Return(va1 []ledger.Violation, err error) *ExchangeRateShellMock {
 	if mmDeleteExchangeRate.mock.funcDeleteExchangeRate != nil {
 		mmDeleteExchangeRate.mock.t.Fatalf("ExchangeRateShellMock.DeleteExchangeRate mock is already set by Set")
 	}
@@ -566,13 +567,13 @@ func (mmDeleteExchangeRate *mExchangeRateShellMockDeleteExchangeRate) Return(err
 	if mmDeleteExchangeRate.defaultExpectation == nil {
 		mmDeleteExchangeRate.defaultExpectation = &ExchangeRateShellMockDeleteExchangeRateExpectation{mock: mmDeleteExchangeRate.mock}
 	}
-	mmDeleteExchangeRate.defaultExpectation.results = &ExchangeRateShellMockDeleteExchangeRateResults{err}
+	mmDeleteExchangeRate.defaultExpectation.results = &ExchangeRateShellMockDeleteExchangeRateResults{va1, err}
 	mmDeleteExchangeRate.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
 	return mmDeleteExchangeRate.mock
 }
 
 // Set uses given function f to mock the exchangeRateShell.DeleteExchangeRate method
-func (mmDeleteExchangeRate *mExchangeRateShellMockDeleteExchangeRate) Set(f func(ctx context.Context, id ledger.RateID) (err error)) *ExchangeRateShellMock {
+func (mmDeleteExchangeRate *mExchangeRateShellMockDeleteExchangeRate) Set(f func(ctx context.Context, id ledger.RateID) (va1 []ledger.Violation, err error)) *ExchangeRateShellMock {
 	if mmDeleteExchangeRate.defaultExpectation != nil {
 		mmDeleteExchangeRate.mock.t.Fatalf("Default expectation is already set for the exchangeRateShell.DeleteExchangeRate method")
 	}
@@ -603,8 +604,8 @@ func (mmDeleteExchangeRate *mExchangeRateShellMockDeleteExchangeRate) When(ctx c
 }
 
 // Then sets up exchangeRateShell.DeleteExchangeRate return parameters for the expectation previously defined by the When method
-func (e *ExchangeRateShellMockDeleteExchangeRateExpectation) Then(err error) *ExchangeRateShellMock {
-	e.results = &ExchangeRateShellMockDeleteExchangeRateResults{err}
+func (e *ExchangeRateShellMockDeleteExchangeRateExpectation) Then(va1 []ledger.Violation, err error) *ExchangeRateShellMock {
+	e.results = &ExchangeRateShellMockDeleteExchangeRateResults{va1, err}
 	return e.mock
 }
 
@@ -630,7 +631,7 @@ func (mmDeleteExchangeRate *mExchangeRateShellMockDeleteExchangeRate) invocation
 }
 
 // DeleteExchangeRate implements exchangeRateShell
-func (mmDeleteExchangeRate *ExchangeRateShellMock) DeleteExchangeRate(ctx context.Context, id ledger.RateID) (err error) {
+func (mmDeleteExchangeRate *ExchangeRateShellMock) DeleteExchangeRate(ctx context.Context, id ledger.RateID) (va1 []ledger.Violation, err error) {
 	mm_atomic.AddUint64(&mmDeleteExchangeRate.beforeDeleteExchangeRateCounter, 1)
 	defer mm_atomic.AddUint64(&mmDeleteExchangeRate.afterDeleteExchangeRateCounter, 1)
 
@@ -650,7 +651,7 @@ func (mmDeleteExchangeRate *ExchangeRateShellMock) DeleteExchangeRate(ctx contex
 	for _, e := range mmDeleteExchangeRate.DeleteExchangeRateMock.expectations {
 		if minimock.Equal(*e.params, mm_params) {
 			mm_atomic.AddUint64(&e.Counter, 1)
-			return e.results.err
+			return e.results.va1, e.results.err
 		}
 	}
 
@@ -682,7 +683,7 @@ func (mmDeleteExchangeRate *ExchangeRateShellMock) DeleteExchangeRate(ctx contex
 		if mm_results == nil {
 			mmDeleteExchangeRate.t.Fatal("No results are set for the ExchangeRateShellMock.DeleteExchangeRate")
 		}
-		return (*mm_results).err
+		return (*mm_results).va1, (*mm_results).err
 	}
 	if mmDeleteExchangeRate.funcDeleteExchangeRate != nil {
 		return mmDeleteExchangeRate.funcDeleteExchangeRate(ctx, id)

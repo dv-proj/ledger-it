@@ -137,11 +137,11 @@ function onTableKeydown(e: KeyboardEvent): void {
       </div>
     </div>
     <template #footer>
-      <button type="button" class="btn" data-test="new" :title="`${t('salary.button.new')} (F2)`" @click="openNew">{{ t('salary.button.new') }}</button>
-      <button type="button" class="btn" data-test="edit" :title="`${t('salary.button.edit')} (F7)`" :disabled="!selected" @click="openEdit">{{ t('salary.button.edit') }}</button>
-      <button type="button" class="btn" data-test="delete" :title="`${t('salary.button.delete')} (F8)`" :disabled="!selected" @click="removeSelected">{{ t('salary.button.delete') }}</button>
-      <button type="button" class="btn" data-test="refresh" :title="`${t('salary.button.refresh')} (F5)`" :disabled="list.loading.value" @click="list.reload()">{{ t('salary.button.refresh') }}</button>
-      <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
+      <button type="button" class="btn" data-test="new" :title="hotkeyHint(t, 'toolbar.hint.ref_new', 'F2')" @click="openNew">{{ t('salary.button.new') }}</button>
+      <button type="button" class="btn" data-test="edit" :title="hotkeyHint(t, 'toolbar.hint.ref_edit', 'F7')" :disabled="!selected" @click="openEdit">{{ t('salary.button.edit') }}</button>
+      <button type="button" class="btn" data-test="delete" :title="hotkeyHint(t, 'toolbar.hint.ref_delete', 'F8')" :disabled="!selected" @click="removeSelected">{{ t('salary.button.delete') }}</button>
+      <button type="button" class="btn" data-test="refresh" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" :disabled="list.loading.value" @click="list.reload()">{{ t('salary.button.refresh') }}</button>
+      <button v-if="picking" type="button" class="btn" data-test="pick" :title="hotkeyHint(t, 'dialog.hint.select', 'Enter')" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
       <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
     </template>
   </CatalogFrame>

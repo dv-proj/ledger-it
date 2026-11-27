@@ -1,4 +1,5 @@
 import type {Batch} from '@/api/gen/batch'
+import {locationLabel} from '@/format/refs'
 import {formatBalance} from '@/accounts/tree'
 import {formatQuantity} from '@/format/scaled'
 import {currencyTotals} from './lines'
@@ -77,7 +78,7 @@ export function batchRows(batches: readonly Batch[], collapsed: ReadonlySet<stri
         account: l.account_id === '0' ? '' : lineAccountText(l.account_full_code, l.account_name, fmt.codeSeparator),
         currency: l.currency?.id ?? '',
         counterparty: l.counterparty && l.counterparty.id !== '0' ? lineAccountText(l.counterparty.full_code, l.counterparty.name, fmt.codeSeparator) : '',
-        location: l.location && l.location.id !== '0' ? [l.location.code, l.location.name].filter(Boolean).join(' ') : '',
+        location: locationLabel(l.location),
         item: l.item && l.item.id !== '0' ? l.item.name : '',
         // количество показывается только при номенклатуре: без нее оно всегда 0
         qty: l.item && l.item.id !== '0' ? formatQuantity(l.qty, l.item.unit, fmt.decimalSeparator) : '',

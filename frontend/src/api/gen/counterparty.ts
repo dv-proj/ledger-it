@@ -11,49 +11,6 @@ export const protobufPackage = "ledger";
 
 export const protobufFileName = "counterparty.proto";
 
-/** CounterpartyRequirement - признак счета «проводки требуют контрагента». */
-export enum CounterpartyRequirement {
-  /** COUNTERPARTY_REQUIREMENT_UNSPECIFIED - Наследовать от родителя (значение по умолчанию; в БД NULL). */
-  COUNTERPARTY_REQUIREMENT_UNSPECIFIED = 0,
-  /** COUNTERPARTY_REQUIREMENT_YES - Да: строки проводок по счету требуют контрагента (в БД 1). */
-  COUNTERPARTY_REQUIREMENT_YES = 1,
-  /** COUNTERPARTY_REQUIREMENT_NO - Нет: строки по счету не должны иметь контрагента (в БД 0). */
-  COUNTERPARTY_REQUIREMENT_NO = 2,
-  UNRECOGNIZED = -1,
-}
-
-export function counterpartyRequirementFromJSON(object: any): CounterpartyRequirement {
-  switch (object) {
-    case 0:
-    case "COUNTERPARTY_REQUIREMENT_UNSPECIFIED":
-      return CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_UNSPECIFIED;
-    case 1:
-    case "COUNTERPARTY_REQUIREMENT_YES":
-      return CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_YES;
-    case 2:
-    case "COUNTERPARTY_REQUIREMENT_NO":
-      return CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_NO;
-    case -1:
-    case "UNRECOGNIZED":
-    default:
-      return CounterpartyRequirement.UNRECOGNIZED;
-  }
-}
-
-export function counterpartyRequirementToJSON(object: CounterpartyRequirement): string {
-  switch (object) {
-    case CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_UNSPECIFIED:
-      return "COUNTERPARTY_REQUIREMENT_UNSPECIFIED";
-    case CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_YES:
-      return "COUNTERPARTY_REQUIREMENT_YES";
-    case CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_NO:
-      return "COUNTERPARTY_REQUIREMENT_NO";
-    case CounterpartyRequirement.UNRECOGNIZED:
-    default:
-      return "UNRECOGNIZED";
-  }
-}
-
 export interface ListCounterpartiesRequest {
 }
 

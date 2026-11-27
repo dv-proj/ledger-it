@@ -227,7 +227,11 @@ export function useBatchesList() {
     )
     if (!ok) return
     try {
-      await batchService.deleteBatch({id: batch.id})
+      const res = await batchService.deleteBatch({id: batch.id})
+      if (res.violations.length > 0) {
+        showViolations('batches.delete.violations_title', res.violations)
+        return
+      }
     } catch (err) {
       dialogs.showError(err)
       return

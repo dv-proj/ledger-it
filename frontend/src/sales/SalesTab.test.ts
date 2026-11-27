@@ -86,7 +86,7 @@ describe('SalesTab', () => {
     expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Customer', 'Warehouse', 'Settlement account', 'Amount', 'GL entry', 'Note'])
     const rows = rowsOf(w)
     expect(rows).toHaveLength(2)
-    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['A Alpha', 'W1', '20 Bank', '10,50 $', 'Not posted', 'note1'])
+    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['A Alpha', 'W1 Main warehouse', '20 Bank', '10,50 $', 'Not posted', 'note1'])
     expect(rows[1]!.findAll('td')[6]!.text()).toBe('Posted')
     // строки продажи разворачиваются под шапкой: номенклатура, количество, счет, сумма
     const lineRows = w.findAll('tbody tr.line')

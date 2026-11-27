@@ -21,7 +21,9 @@ type ChartAccount struct {
 	// должна быть в справочнике валют БД; код валюты добавляется к названию счёта.
 	Currency CurrencyID
 	// CounterpartyRequired - признак "вести по контрагентам"; по умолчанию - наследовать.
-	CounterpartyRequired CounterpartyRequirement
+	CounterpartyRequired InheritedFlag
+	// MoneyAccount - признак "денежный счет"; по умолчанию - наследовать.
+	MoneyAccount InheritedFlag
 	// DefaultCounterparty - полный код контрагента по умолчанию (CounterpartyFullCode); пусто - не задан.
 	DefaultCounterparty string
 	Children            []ChartAccount
@@ -72,8 +74,14 @@ func subIn(code AccountCode, slug string, currency CurrencyID) ChartAccount {
 }
 
 // requiring задает счету плана признак "вести по контрагентам".
-func requiring(a ChartAccount, r CounterpartyRequirement) ChartAccount {
+func requiring(a ChartAccount, r InheritedFlag) ChartAccount {
 	a.CounterpartyRequired = r
+	return a
+}
+
+// money задает счету плана признак "денежный счет".
+func money(a ChartAccount) ChartAccount {
+	a.MoneyAccount = FlagYes
 	return a
 }
 
@@ -100,36 +108,37 @@ func buildChart(withChildren bool, foreign [2]CurrencyID) []ChartAccount {
 		rootCode = func(_, slug string) AccountCode { return AccountCode(slug) }
 		children = map[KindID][]ChartAccount{
 			KindAssets: {
-				sub("cash", "cash"),
-				sub("bank", "bank", sub("checking", "bank_checking"), sub("savings", "bank_savings")),
+				// Денежные счета: касса, банковские счета (признак задан на группе и наследуется субсчетами) и карты.
+				money(sub("cash", "cash")),
+				money(sub("bank", "bank", sub("checking", "bank_checking"), sub("savings", "bank_savings"))),
 				sub("receivables", "receivables"),
 				// Счета учета запасов номенклатуры (только тестовый план): товары и материалы.
 				sub("goods", "inventory_goods"),
 				sub("materials", "inventory_materials"),
 				// Счета в иностранных валютах (только тестовый план).
-				sub("foreign", "bank_foreign", subIn("foreign_first", "bank_foreign_account", foreign[0]),
-					subIn("foreign_second", "bank_foreign_account", foreign[1])),
+				money(sub("foreign", "bank_foreign", subIn("foreign_first", "bank_foreign_account", foreign[0]),
+					subIn("foreign_second", "bank_foreign_account", foreign[1]))),
 			},
 			// Кредит банка - счет договора вида «Банковский кредит».
-			KindLiabilities: {sub("credit_card", "credit_card"), requiring(sub("loans", "loans"), RequirementYes),
+			KindLiabilities: {money(sub("credit_card", "credit_card")), requiring(sub("loans", "loans"), FlagYes),
 				sub("bank_loan", "bank_loan")},
 			KindEquity: {sub("opening", "opening_balances")},
 			// Зарплата и проценты по вкладам ведутся по контрагентам: начисления по договорам идут с работодателем,
 			// проценты по вкладам - с банком.
-			KindIncome: {requiring(sub("salary", "salary"), RequirementYes), sub("interest", "interest"),
-				requiring(sub("deposit_interest", "deposit_interest"), RequirementYes), subIn("freelance", "freelance", foreign[1])},
+			KindIncome: {requiring(sub("salary", "salary"), FlagYes), sub("interest", "interest"),
+				requiring(sub("deposit_interest", "deposit_interest"), FlagYes), subIn("freelance", "freelance", foreign[1])},
 			KindExpenses: {
 				sub("food", "food"),
 				// Признак задан на группе "да"; у субсчета utilities он переопределен на "нет", у rent наследуется.
 				withDefaultCounterparty(requiring(sub("housing", "housing", sub("rent", "rent"),
-					requiring(sub("utilities", "utilities"), RequirementNo)), RequirementYes),
+					requiring(sub("utilities", "utilities"), FlagNo)), FlagYes),
 					CounterpartyFullCode(TestCounterpartyPartners, TestCounterpartyLandlord)),
 				sub("transport", "transport"),
 				// Налоги и взносы с зарплаты (удержания по договорам вида «Работа»): ведутся по контрагентам.
-				requiring(sub("taxes", "taxes"), RequirementYes),
+				requiring(sub("taxes", "taxes"), FlagYes),
 				sub("travel", "travel", subIn("abroad", "travel_abroad", foreign[0])),
 				// Проценты и пени по кредитам банка: ведутся по контрагентам (в проводку попадает банк).
-				requiring(sub("loan_interest", "loan_interest"), RequirementYes),
+				requiring(sub("loan_interest", "loan_interest"), FlagYes),
 			},
 		}
 	}

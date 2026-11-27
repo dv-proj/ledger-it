@@ -6,16 +6,6 @@ import "common.proto";
 
 option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
 
-// CounterpartyRequirement - признак счета «проводки требуют контрагента».
-enum CounterpartyRequirement {
-  // Наследовать от родителя (значение по умолчанию; в БД NULL).
-  COUNTERPARTY_REQUIREMENT_UNSPECIFIED = 0;
-  // Да: строки проводок по счету требуют контрагента (в БД 1).
-  COUNTERPARTY_REQUIREMENT_YES = 1;
-  // Нет: строки по счету не должны иметь контрагента (в БД 0).
-  COUNTERPARTY_REQUIREMENT_NO = 2;
-}
-
 // CounterpartyService - справочник контрагентов открытой БД (таблица counterparty, вложенные множества).
 service CounterpartyService {
   // ListCounterparties возвращает все узлы в порядке обхода дерева (по lft).

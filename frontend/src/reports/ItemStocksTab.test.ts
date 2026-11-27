@@ -125,6 +125,7 @@ describe('ItemStocksTab', () => {
       ['location', 'locations', '3', {location_id: '3'}],
       ['group', 'itemGroups', '1', {item_group_id: '1'}],
       ['currency', 'currencies', 'USD', {currency_id: 'USD'}],
+      ['account', 'accounts', '7', {account_id: '7'}],
     ])('%s filter: picks in the %s window, reloads the lists and applies the filter', async (name, kind, id, request) => {
       const w = await mountTab()
       await pressBrowse(filterOf(w, name))

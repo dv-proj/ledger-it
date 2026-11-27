@@ -67,6 +67,7 @@ func (x *DeleteExchangeRateRequest) GetId() int64 {
 
 type DeleteExchangeRateResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Violations    []*Violation           `protobuf:"bytes,1,rep,name=violations,proto3" json:"violations,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -99,6 +100,13 @@ func (x *DeleteExchangeRateResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use DeleteExchangeRateResponse.ProtoReflect.Descriptor instead.
 func (*DeleteExchangeRateResponse) Descriptor() ([]byte, []int) {
 	return file_exchangerate_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *DeleteExchangeRateResponse) GetViolations() []*Violation {
+	if x != nil {
+		return x.Violations
+	}
+	return nil
 }
 
 // ExchangeRate - курс: from_amount единиц валюты from_currency в обмен на to_amount единиц to_currency.
@@ -487,8 +495,11 @@ const file_exchangerate_proto_rawDesc = "" +
 	"\n" +
 	"\x12exchangerate.proto\x12\x06ledger\x1a\fcommon.proto\"+\n" +
 	"\x19DeleteExchangeRateRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\"\x1c\n" +
-	"\x1aDeleteExchangeRateResponse\"\xe3\x01\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"O\n" +
+	"\x1aDeleteExchangeRateResponse\x121\n" +
+	"\n" +
+	"violations\x18\x01 \x03(\v2\x11.ledger.ViolationR\n" +
+	"violations\"\xe3\x01\n" +
 	"\fExchangeRate\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
 	"\tdate_time\x18\x02 \x01(\x03R\bdateTime\x125\n" +
@@ -548,29 +559,30 @@ var file_exchangerate_proto_goTypes = []any{
 	(*ExchangeRateResult)(nil),         // 5: ledger.ExchangeRateResult
 	(*ListExchangeRatesRequest)(nil),   // 6: ledger.ListExchangeRatesRequest
 	(*ListExchangeRatesResponse)(nil),  // 7: ledger.ListExchangeRatesResponse
-	(*Currency)(nil),                   // 8: ledger.Currency
-	(*Violation)(nil),                  // 9: ledger.Violation
+	(*Violation)(nil),                  // 8: ledger.Violation
+	(*Currency)(nil),                   // 9: ledger.Currency
 }
 var file_exchangerate_proto_depIdxs = []int32{
-	8,  // 0: ledger.ExchangeRate.from_currency:type_name -> ledger.Currency
-	8,  // 1: ledger.ExchangeRate.to_currency:type_name -> ledger.Currency
-	3,  // 2: ledger.UpdateExchangeRateRequest.rate:type_name -> ledger.ExchangeRateInput
-	2,  // 3: ledger.ExchangeRateResult.rate:type_name -> ledger.ExchangeRate
-	9,  // 4: ledger.ExchangeRateResult.violations:type_name -> ledger.Violation
-	2,  // 5: ledger.ListExchangeRatesResponse.rates:type_name -> ledger.ExchangeRate
-	6,  // 6: ledger.ExchangeRateService.ListExchangeRates:input_type -> ledger.ListExchangeRatesRequest
-	3,  // 7: ledger.ExchangeRateService.CreateExchangeRate:input_type -> ledger.ExchangeRateInput
-	4,  // 8: ledger.ExchangeRateService.UpdateExchangeRate:input_type -> ledger.UpdateExchangeRateRequest
-	0,  // 9: ledger.ExchangeRateService.DeleteExchangeRate:input_type -> ledger.DeleteExchangeRateRequest
-	7,  // 10: ledger.ExchangeRateService.ListExchangeRates:output_type -> ledger.ListExchangeRatesResponse
-	5,  // 11: ledger.ExchangeRateService.CreateExchangeRate:output_type -> ledger.ExchangeRateResult
-	5,  // 12: ledger.ExchangeRateService.UpdateExchangeRate:output_type -> ledger.ExchangeRateResult
-	1,  // 13: ledger.ExchangeRateService.DeleteExchangeRate:output_type -> ledger.DeleteExchangeRateResponse
-	10, // [10:14] is the sub-list for method output_type
-	6,  // [6:10] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	8,  // 0: ledger.DeleteExchangeRateResponse.violations:type_name -> ledger.Violation
+	9,  // 1: ledger.ExchangeRate.from_currency:type_name -> ledger.Currency
+	9,  // 2: ledger.ExchangeRate.to_currency:type_name -> ledger.Currency
+	3,  // 3: ledger.UpdateExchangeRateRequest.rate:type_name -> ledger.ExchangeRateInput
+	2,  // 4: ledger.ExchangeRateResult.rate:type_name -> ledger.ExchangeRate
+	8,  // 5: ledger.ExchangeRateResult.violations:type_name -> ledger.Violation
+	2,  // 6: ledger.ListExchangeRatesResponse.rates:type_name -> ledger.ExchangeRate
+	6,  // 7: ledger.ExchangeRateService.ListExchangeRates:input_type -> ledger.ListExchangeRatesRequest
+	3,  // 8: ledger.ExchangeRateService.CreateExchangeRate:input_type -> ledger.ExchangeRateInput
+	4,  // 9: ledger.ExchangeRateService.UpdateExchangeRate:input_type -> ledger.UpdateExchangeRateRequest
+	0,  // 10: ledger.ExchangeRateService.DeleteExchangeRate:input_type -> ledger.DeleteExchangeRateRequest
+	7,  // 11: ledger.ExchangeRateService.ListExchangeRates:output_type -> ledger.ListExchangeRatesResponse
+	5,  // 12: ledger.ExchangeRateService.CreateExchangeRate:output_type -> ledger.ExchangeRateResult
+	5,  // 13: ledger.ExchangeRateService.UpdateExchangeRate:output_type -> ledger.ExchangeRateResult
+	1,  // 14: ledger.ExchangeRateService.DeleteExchangeRate:output_type -> ledger.DeleteExchangeRateResponse
+	11, // [11:15] is the sub-list for method output_type
+	7,  // [7:11] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_exchangerate_proto_init() }

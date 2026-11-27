@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {PostedFilter} from '@/api/gen/batch'
 import type {PurchTable} from '@/api/gen/purch'
@@ -30,7 +31,6 @@ const browse = useBrowse()
 const editor = ref<{ purch?: PurchTable; savedId?: string } | null>(null)
 
 const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
-const anyLabel = computed(() => t('purch.filter.any'))
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
@@ -175,12 +175,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       </label>
       <div class="field">
         <span>{{ t('purch.filter.counterparty') }}</span>
-        <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="list.counterpartyChoices.value" :empty-label="anyLabel" browsable
+        <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="list.counterpartyChoices.value" :empty-label="t('filter.all.counterparties')" browsable
                       :aria-label="t('purch.filter.counterparty')" data-test="counterparty-filter" @browse="browseCounterparty"/>
       </div>
       <div class="field">
         <span>{{ t('purch.filter.location') }}</span>
-        <PickerSelect v-model="filter.location" state-key="location" :options="list.locationChoices.value" :empty-label="anyLabel" browsable
+        <PickerSelect v-model="filter.location" state-key="location" :options="list.locationChoices.value" :empty-label="t('filter.all.locations')" browsable
                       :aria-label="t('purch.filter.location')" data-test="location-filter" @browse="browseLocation"/>
       </div>
       <label>
@@ -195,14 +195,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>
 
     <div class="bar">
-      <button type="button" class="btn" data-test="new" :disabled="!cmd['purch.new'].enabled.value" :title="`${t('purch.button.new')} (F2)`" @click="cmd['purch.new'].run()">{{ t('purch.button.new') }} (F2)</button>
-      <button type="button" class="btn" data-test="edit" :title="`${t('purch.button.edit')} (F7)`" :disabled="!canEdit" @click="openEdit">{{ t('purch.button.edit') }} (F7)</button>
-      <button type="button" class="btn" data-test="delete" :title="`${t('purch.button.delete')} (F8)`" :disabled="!canDelete" @click="removeSelected">{{ t('purch.button.delete') }} (F8)</button>
-      <button type="button" class="btn" data-test="duplicate" :title="`${t('doc.duplicate_hint')} (F6)`" :disabled="!canEdit" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
-      <button type="button" class="btn" data-test="post" :title="`${t('purch.button.post')} (F9)`" :disabled="!canPost" @click="list.post()">{{ t('purch.button.post') }} (F9)</button>
-      <button type="button" class="btn" data-test="unpost" :title="`${t('purch.button.unpost')} (Shift+F9)`" :disabled="!canUnpost" @click="list.unpost()">{{ t('purch.button.unpost') }} (Shift+F9)</button>
+      <button type="button" class="btn" data-test="new" :disabled="!cmd['purch.new'].enabled.value" :title="hotkeyHint(t, 'toolbar.hint.new', 'F2')" @click="cmd['purch.new'].run()">{{ t('purch.button.new') }}</button>
+      <button type="button" class="btn" data-test="edit" :title="hotkeyHint(t, 'toolbar.hint.edit', 'F7')" :disabled="!canEdit" @click="openEdit">{{ t('purch.button.edit') }}</button>
+      <button type="button" class="btn" data-test="delete" :title="hotkeyHint(t, 'toolbar.hint.delete', 'F8')" :disabled="!canDelete" @click="removeSelected">{{ t('purch.button.delete') }}</button>
+      <button type="button" class="btn" data-test="duplicate" :title="hotkeyHint(t, 'toolbar.hint.duplicate', 'F6')" :disabled="!canEdit" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
+      <button type="button" class="btn" data-test="post" :title="hotkeyHint(t, 'toolbar.hint.post', 'F9')" :disabled="!canPost" @click="list.post()">{{ t('purch.button.post') }}</button>
+      <button type="button" class="btn" data-test="unpost" :title="hotkeyHint(t, 'toolbar.hint.unpost', 'Shift+F9')" :disabled="!canUnpost" @click="list.unpost()">{{ t('purch.button.unpost') }}</button>
       <GlEntriesButton data-test="entries" :batch-id="selected?.ledger_batch_id ?? ''" :posted="canUnpost"/>
-      <button type="button" class="btn" data-test="refresh" :disabled="list.loading.value" :title="`${t('purch.button.refresh')} (F5)`" @click="list.refresh()">{{ t('purch.button.refresh') }} (F5)</button>
+      <button type="button" class="btn" data-test="refresh" :disabled="list.loading.value" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" @click="list.refresh()">{{ t('purch.button.refresh') }}</button>
     </div>
 
     <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">

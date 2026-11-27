@@ -28,6 +28,7 @@ const (
 	KeyAccountMovementCounterpartyRequired        = "error.account_movement_counterparty_required"
 	KeyAccountMovementAccountCounterpartyRequired = "error.account_movement_account_counterparty_required"
 	KeyAccountMovementLinesRequired               = "error.account_movement_lines_required"
+	KeyAccountMovementMoneyIncome                 = "error.account_movement_money_income"
 	KeyAccountMovementPosted                      = "error.account_movement_posted"
 	KeyAccountMovementAlreadyPosted               = "error.account_movement_already_posted"
 	KeyAccountMovementNotPosted                   = "error.account_movement_not_posted"
@@ -170,6 +171,17 @@ func AccountMovementLineAccountViolations(i int, header, line InventAccount) []V
 	return nil
 }
 
+// AccountMovementMoneyIncomeViolations проверяет строку i с корр. счетом id и суммой amount: приход (amount > 0) с
+// денежного счета (money - действующий признак «денежный счет» корр. счета) недопустим - перевод между денежными
+// счетами вводится только в документе счета-отправителя (расходом). Расход на денежный счет допустим; счет шапки
+// может быть любым. Пустой счет строки не проверяется.
+func AccountMovementMoneyIncomeViolations(i int, id AccountID, amount Amount, money bool) []Violation {
+	if id == 0 || amount <= 0 || !money {
+		return nil
+	}
+	return []Violation{AccountMovementMoneyIncome(i, id)}
+}
+
 // AccountMovementPostAccounts - сведения о счетах документа, нужные для разноски (см. AccountMovementLines).
 type AccountMovementPostAccounts struct {
 	// CounterpartyRequired - действующий признак «вести по контрагентам» счета шапки и счетов строк.
@@ -177,6 +189,8 @@ type AccountMovementPostAccounts struct {
 	// DefaultCounterparty - действующий контрагент по умолчанию счета шапки и счетов строк; нет записи или 0 - не
 	// задан.
 	DefaultCounterparty map[AccountID]CounterpartyID
+	// Money - действующий признак «денежный счет» счета шапки и счетов строк.
+	Money map[AccountID]bool
 }
 
 // counterparty возвращает контрагента проводки по счету acc: выбранного chosen (0 - не выбран), иначе контрагента по
@@ -193,7 +207,8 @@ func (a AccountMovementPostAccounts) counterparty(acc AccountID, chosen Counterp
 
 // AccountMovementPostViolations проверяет документ перед разноской: есть строки, у каждой задан счет (не равный
 // счету шапки, в валюте документа) и сумма не 0, по счетам «вести по контрагентам» есть контрагент проводки (у
-// строки - выбранный или по умолчанию корр. счета, у счета шапки - по умолчанию счета шапки).
+// строки - выбранный или по умолчанию корр. счета, у счета шапки - по умолчанию счета шапки), приходов с денежных
+// корр. счетов нет (AccountMovementMoneyIncomeViolations).
 func AccountMovementPostViolations(t AccountMovementTable, acc AccountMovementPostAccounts) []Violation {
 	var vs []Violation
 	if t.Account.ID == 0 {
@@ -211,6 +226,7 @@ func AccountMovementPostViolations(t AccountMovementTable, acc AccountMovementPo
 			vs = append(vs, AccountMovementCounterpartyRequired(i, l.Account.ID))
 		}
 		vs = append(vs, AccountMovementLineAccountViolations(i, t.Account, l.Account)...)
+		vs = append(vs, AccountMovementMoneyIncomeViolations(i, l.Account.ID, l.Amount, acc.Money[l.Account.ID])...)
 		if l.Amount == 0 {
 			vs = append(vs, AccountMovementAmountRequired(i))
 		}
@@ -345,6 +361,13 @@ func AccountMovementCounterpartyRequired(i int, id AccountID) Violation {
 func AccountMovementAccountCounterpartyRequired(id AccountID) Violation {
 	return Violation{Field: FieldAccountMovementAccount, Key: KeyAccountMovementAccountCounterpartyRequired, Params: inventIDParams(int64(id)),
 		Message: fmt.Sprintf("header account %d requires a counterparty but has no default counterparty", id)}
+}
+
+// AccountMovementMoneyIncome создает нарушение "приход с денежного корр. счета: перевод между денежными счетами
+// вводится в документе счета-отправителя" (i - номер строки).
+func AccountMovementMoneyIncome(i int, id AccountID) Violation {
+	return Violation{Field: LineAccountField(i), Key: KeyAccountMovementMoneyIncome, Params: inventIDParams(int64(id)),
+		Message: fmt.Sprintf("line %d: income from money account %d must be entered in the document of the sending account", i, id)}
 }
 
 // AccountMovementLinesRequired создает нарушение "в документе нет строк".

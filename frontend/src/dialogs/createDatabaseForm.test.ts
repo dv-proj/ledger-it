@@ -226,7 +226,7 @@ describe('create database form', () => {
       form.title.value = ' Home '
       form.testData.value = true
       pick.mockResolvedValue('/tmp/h.ledgerit')
-      create.mockResolvedValue({path: '/tmp/h.ledgerit', title: 'Home'})
+      create.mockResolvedValue({info: {path: '/tmp/h.ledgerit', title: 'Home'}, violations: []})
       vi.mocked(api.shellState).mockResolvedValue({wal: true} as api.ShellStateDto)
       vi.mocked(databaseService.getSettings).mockResolvedValue(
         {created_at: '0', title: 'Home', default_currency_id: 'USD', language: 'en_US', code_separator: ':',
@@ -244,6 +244,19 @@ describe('create database form', () => {
       expect(shell.dbPath.value).toBe('/tmp/h.ledgerit')
       expect(shell.dbTitle.value).toBe('Home')
       expect(api.setWindowTitle).toHaveBeenCalledWith('Home — Ledger It')
+    })
+
+    it('violations returned by create are bound to the fields', async () => {
+      const form = await makeForm()
+      form.title.value = 'Home'
+      pick.mockResolvedValue('/tmp/h.ledgerit')
+      create.mockResolvedValue({info: undefined, violations: [
+        {field: 'code_separator', key: 'dialog.create_db.error.separator_invalid', params: {}, message: 'x'}]})
+      expect(await form.submit()).toBe(false)
+      expect(Object.keys(form.errors.value)).toEqual(['codeSeparator'])
+      expect(useDialogs().message.value).toBeFalsy()
+      expect(databaseService.getSettings).not.toHaveBeenCalled()
+      expect(form.busy.value).toBe(false)
     })
 
     it('RPC failure shows the error and keeps the values', async () => {

@@ -144,9 +144,9 @@ describe('AccountsTab', () => {
     await w.findAll('tbody tr')[i]!.trigger('click')
   }
 
-  it('labels the buttons with their hotkeys', async () => {
+  it('labels the buttons without hotkeys', async () => {
     const w = await mountTab()
-    expect(w.findAll('.accounts .btn').map((b) => b.text())).toEqual(['New (F2)', 'Edit (F7)', 'Delete (F8)', 'Refresh (F5)'])
+    expect(w.findAll('.accounts .btn').map((b) => b.text())).toEqual(['New', 'Edit', 'Delete', 'Refresh'])
   })
 
   it('F2 opens a new account next to the selected one', async () => {
@@ -178,6 +178,38 @@ describe('AccountsTab', () => {
     expect(w.findComponent({name: 'AccountEditDialog'}).exists()).toBe(false)
   })
 
+  it('ignores F8 while another window (a pick window) is open over the tab', async () => {
+    const w = await mountTab()
+    await selectRow(w, 1)
+    const dialogs = useDialogs()
+    void dialogs.pick('units')
+    await press('F8')
+    expect(dialogs.confirm.value).toBeNull()
+    dialogs.finishPick(dialogs.pickers.value[0]!.key, null)
+    dialogs.openUnits()
+    await press('F8')
+    expect(dialogs.confirm.value).toBeNull()
+    dialogs.closeUnits()
+  })
+
+  it('Enter and double click open the editor; Space toggles the branch', async () => {
+    const w = await mountTab()
+    await selectRow(w, 0)
+    await w.find('.table-wrap').trigger('keydown', {key: 'Enter'})
+    expect(w.findComponent({name: 'AccountEditDialog'}).props('account')).toMatchObject({id: '1'})
+    expect(w.findAll('tbody tr')).toHaveLength(3)
+    w.findComponent({name: 'AccountEditDialog'}).vm.$emit('close')
+    await flushPromises()
+    await w.findAll('tbody tr')[1]!.trigger('dblclick')
+    expect(w.findComponent({name: 'AccountEditDialog'}).props('account')).toMatchObject({id: '2'})
+    expect(w.findAll('tbody tr')).toHaveLength(3)
+    w.findComponent({name: 'AccountEditDialog'}).vm.$emit('close')
+    await flushPromises()
+    await selectRow(w, 0)
+    await w.find('.table-wrap').trigger('keydown', {key: ' '})
+    expect(w.findAll('tbody tr')).toHaveLength(1)
+  })
+
   it('F8 deletes also while the focus is in an input', async () => {
     const w = await mountTab()
     await selectRow(w, 1)
@@ -198,7 +230,7 @@ describe('AccountsTab', () => {
     await flushPromises()
     expect(w.findAll('tbody tr')).toHaveLength(1)
     await selectRow(w, 0)
-    await press('F2', {ctrlKey: true})
+    await press('F2')
     vi.mocked(accountService.createAccount).mockResolvedValue({account: data[2], violations: []})
     const inputs = w.findAll('form input')
     await inputs[0]!.setValue('x')

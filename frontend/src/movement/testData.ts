@@ -5,10 +5,11 @@ import {violation} from '@/invent/testData'
 
 export {counterparties, kwd, settings, usd, uzs, violation}
 
-// Счета: как у обмена (10:01 и 20 - USD, 10:02 - UZS, 30 - KWD, торговый 99 и виртуальный 98) и 40 (USD) с контрагентом по умолчанию Beta
+// Счета: как у обмена (10:01 и 20 - USD, 10:02 - UZS, 30 - KWD, торговый 99 и виртуальный 98) и 40 (USD, денежный счет) с
+// контрагентом по умолчанию Beta
 export const movementAccounts = [
   ...exchangeAccounts,
-  acc('8', '0', 0, {code: '40', name: 'Card', default_counterparty_effective: {id: '3', full_code: 'B', name: 'Beta'}}),
+  acc('8', '0', 0, {code: '40', name: 'Card', default_counterparty_effective: {id: '3', full_code: 'B', name: 'Beta'}, money_account_effective: true}),
 ]
 
 // Строка: приход 10,50 USD со счета 10:01 (Cash)

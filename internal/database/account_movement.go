@@ -200,8 +200,9 @@ func (s *Service) saveAccountMovement(ctx context.Context, id ledger.AccountMove
 }
 
 // resolveAccountMovementInput проверяет по БД счета и контрагентов значений документа: счет шапки и счета строк
-// известны, не виртуальные и не торговые, счет строки не равен счету шапки и в его валюте; контрагенты строк
-// известны. Возвращает счет шапки, счета строк (пустой - не задан или с нарушением) и все найденные нарушения.
+// известны, не виртуальные и не торговые, счет строки не равен счету шапки и в его валюте, приход строки - не с
+// денежного счета (ledger.AccountMovementMoneyIncomeViolations); контрагенты строк известны. Возвращает счет шапки,
+// счета строк (пустой - не задан или с нарушением) и все найденные нарушения.
 func resolveAccountMovementInput(ctx context.Context, q queryer, in ledger.AccountMovementInput) (header ledger.InventAccount,
 	lines []ledger.InventAccount, vs []ledger.Violation, err error) {
 	header, vs, err = checkedDocAccount(ctx, q, ledger.FieldAccountMovementAccount, in.AccountID,
@@ -219,6 +220,14 @@ func resolveAccountMovementInput(ctx context.Context, q queryer, in ledger.Accou
 		}
 		vs = append(vs, accVs...)
 		vs = append(vs, ledger.AccountMovementLineAccountViolations(i, header, acc)...)
+		if acc.ID != 0 && l.Amount > 0 {
+			var money bool
+			if err = q.QueryRowContext(ctx, `SELECT `+effectiveMoneyAccount+` FROM ledger_accounts a WHERE a.id = ?`,
+				int64(acc.ID)).Scan(&money); err != nil {
+				return header, nil, nil, fmt.Errorf("read money flag of account %d: %w", acc.ID, err)
+			}
+			vs = append(vs, ledger.AccountMovementMoneyIncomeViolations(i, acc.ID, l.Amount, money)...)
+		}
 		lines[i] = acc
 		if l.CounterpartyID == 0 {
 			continue

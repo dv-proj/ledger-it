@@ -10,8 +10,9 @@ option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb
 // DatabaseService - операции с файлом БД.
 service DatabaseService {
   // CreateDatabase создает файл БД, применяет миграции, наполняет справочники
-  // и делает созданную БД открытой.
-  rpc CreateDatabase(CreateDatabaseRequest) returns (DatabaseInfo);
+  // и делает созданную БД открытой. Нарушения проверки возвращаются в ответе, а не ошибкой;
+  // при их наличии ничего не создается. Пустой путь и сбои (ввод-вывод) - ошибки JSON-RPC.
+  rpc CreateDatabase(CreateDatabaseRequest) returns (CreateDatabaseResult);
   // ValidateCreateDatabase проверяет параметры создания БД, ничего не создавая; поле path не проверяется.
   // Вызывается диалогом до выбора файла. Нарушения возвращаются в ответе, а не ошибкой.
   rpc ValidateCreateDatabase(CreateDatabaseRequest) returns (ValidationResult);
@@ -74,6 +75,13 @@ message UpdateSettingsRequest {
   string date_format = 5;
   string time_format = 6;
   string decimal_separator = 7;
+}
+
+// CreateDatabaseResult - результат создания БД: сведения о созданной БД либо нарушения проверки
+// параметров (те же, что у ValidateCreateDatabase). При нарушениях info не заполнено.
+message CreateDatabaseResult {
+  DatabaseInfo info = 1;
+  repeated Violation violations = 2;
 }
 
 // DatabaseInfo - сведения об открытой БД.

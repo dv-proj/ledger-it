@@ -250,11 +250,9 @@ func TestCreateValidation(t *testing.T) {
 		name      string
 		path      Path
 		mutate    func(p *CreateParams)
-		wantErr   string // для ошибок без нарушений по полям
 		wantField string
 		wantKey   string
 	}{
-		{name: "empty path", wantErr: "empty database path"},
 		{name: "blank title", path: "x", mutate: func(p *CreateParams) { p.Title = "  \t" },
 			wantField: "title", wantKey: "dialog.create_db.error.title_required"},
 		{name: "unknown language", path: "x", mutate: func(p *CreateParams) { p.Language = "xx_XX" },
@@ -296,18 +294,12 @@ func TestCreateValidation(t *testing.T) {
 			if path != "" {
 				path = env.path("a.ledgerit")
 			}
-			err := env.svc.Create(env.ctx, path, p, Options{})
-			var verr *ValidationError
-			if !errors.As(err, &verr) {
-				t.Fatalf("err = %v, want validation error", err)
+			vs, err := env.svc.Create(env.ctx, path, p, Options{})
+			if err != nil {
+				t.Fatalf("err = %v, want violations", err)
 			}
-			if tt.wantErr != "" && !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("err = %v, want %q", err, tt.wantErr)
-			}
-			if tt.wantField != "" {
-				if len(verr.Violations) != 1 || verr.Violations[0].Field != tt.wantField || verr.Violations[0].Key != tt.wantKey {
-					t.Fatalf("violations = %+v, want %s %s", verr.Violations, tt.wantField, tt.wantKey)
-				}
+			if len(vs) != 1 || vs[0].Field != tt.wantField || vs[0].Key != tt.wantKey {
+				t.Fatalf("violations = %+v, want %s %s", vs, tt.wantField, tt.wantKey)
 			}
 			if got := env.files(); len(got) != 0 {
 				t.Errorf("files left: %v", got)
@@ -325,10 +317,19 @@ func TestCreateReportsAllViolations(t *testing.T) {
 	p.Title = ""
 	p.CodeSeparator = "a"
 	p.Currency = ledger.Currency{ID: "x", Name: "N", Denom: 100}
-	err := env.svc.Create(env.ctx, env.path("a.ledgerit"), p, Options{})
-	var verr *ValidationError
-	if !errors.As(err, &verr) || len(verr.Violations) != 3 {
-		t.Fatalf("err = %v, violations = %+v", err, verr)
+	vs, err := env.svc.Create(env.ctx, env.path("a.ledgerit"), p, Options{})
+	if err != nil || len(vs) != 3 {
+		t.Fatalf("err = %v, violations = %+v", err, vs)
+	}
+}
+
+func TestCreateEmptyPath(t *testing.T) {
+	env := newTestEnv(t)
+	if vs, err := env.svc.Create(env.ctx, "", env.params(), Options{}); !errors.Is(err, ErrEmptyPath) || vs != nil {
+		t.Fatalf("err = %v, violations = %+v, want ErrEmptyPath", err, vs)
+	}
+	if got := env.files(); len(got) != 0 {
+		t.Errorf("files left: %v", got)
 	}
 }
 
@@ -352,7 +353,7 @@ func TestCreateFailureIsAtomic(t *testing.T) {
 		}
 		ctx, cancel := canceledContext()
 		defer cancel()
-		if err := env.svc.Create(ctx, target, env.params(), Options{}); err == nil {
+		if _, err := env.svc.Create(ctx, target, env.params(), Options{}); err == nil {
 			t.Fatal("expected an error")
 		}
 		if !bytes.Equal(readFile(t, string(target)), []byte("precious")) {
@@ -368,7 +369,7 @@ func TestCreateFailureIsAtomic(t *testing.T) {
 		if err := os.Mkdir(string(target), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := env.svc.Create(env.ctx, target, env.params(), Options{}); err == nil {
+		if _, err := env.svc.Create(env.ctx, target, env.params(), Options{}); err == nil {
 			t.Fatal("expected an error")
 		}
 		if got := env.files(); !slices.Equal(got, []string{"a.ledgerit"}) {
@@ -377,7 +378,7 @@ func TestCreateFailureIsAtomic(t *testing.T) {
 	})
 	t.Run("directory does not exist", func(t *testing.T) {
 		env := newTestEnv(t)
-		if err := env.svc.Create(env.ctx, env.path("no/such/dir/a.ledgerit"), env.params(), Options{}); err == nil {
+		if _, err := env.svc.Create(env.ctx, env.path("no/such/dir/a.ledgerit"), env.params(), Options{}); err == nil {
 			t.Fatal("expected an error")
 		}
 	})

@@ -135,8 +135,12 @@ export function useCreateDatabaseForm() {
       if (result.violations.length > 0) return false
       const path = await pickNewDatabasePath()
       if (!path) return false
-      const info = await databaseService.createDatabase({...request, path})
-      await shell.applyCreated(info)
+      // Нарушения могут появиться и при создании (например, параметры изменились на бэкенде)
+      const created = await databaseService.createDatabase({...request, path})
+      violations.value = created.violations
+      if (created.violations.length > 0) return false
+      if (!created.info) throw new Error('create database: empty result')
+      await shell.applyCreated(created.info)
       return true
     } catch (err) {
       dialogs.showError(err)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import type {Contract, ContractBatch} from '@/api/gen/contract'
 import BatchViolationsDialog from '@/batches/BatchViolationsDialog.vue'
@@ -58,7 +59,6 @@ const draftsDialog = ref<{ sample: ContractBatch; created: boolean } | null>(nul
 // Диалог «Рассчитать платежи» по кредиту: created - черновики созданы
 const paymentsDialog = ref<{ created: boolean } | null>(null)
 
-const anyLabel = computed(() => t('contract.filter.any'))
 
 // Разделитель: высота верхней части запоминается между запусками
 const SPLITTER_PX = 8
@@ -342,35 +342,35 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <label>
             <span>{{ t('contract.filter.kind') }}</span>
             <select v-model="filter.kind" data-test="kind-filter">
-              <option value="">{{ anyLabel }}</option>
+              <option value="">{{ t('filter.all.kinds') }}</option>
               <option v-for="k in list.kindChoices.value" :key="k.id" :value="k.id">{{ k.label }}</option>
             </select>
           </label>
           <label>
             <span>{{ t('contract.filter.state') }}</span>
             <select v-model="filter.state" data-test="state-filter">
-              <option value="">{{ anyLabel }}</option>
+              <option value="">{{ t('filter.all.states') }}</option>
               <option v-for="s in list.stateChoices.value" :key="s.id" :value="s.id">{{ s.label }}</option>
             </select>
           </label>
           <div class="field">
             <span>{{ t('contract.filter.counterparty') }}</span>
-            <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="list.counterpartyChoices.value" :empty-label="anyLabel" browsable
+            <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="list.counterpartyChoices.value" :empty-label="t('filter.all.counterparties')" browsable
                           :aria-label="t('contract.filter.counterparty')" data-test="counterparty-filter" @browse="browseCounterparty"/>
           </div>
         </div>
 
         <div class="bar">
-          <DropdownPanel ref="newContractMenu" data-test="new" :label="`${t('contract.button.new')} (F2)`" :disabled="!cmd['contracts.new'].enabled.value" :title="`${t('contract.button.new')} (F2)`">
+          <DropdownPanel ref="newContractMenu" data-test="new" :label="t('contract.button.new')" :disabled="!cmd['contracts.new'].enabled.value" :title="hotkeyHint(t, 'toolbar.hint.contract_new', 'F2')">
             <template #default="{close}">
               <button v-for="k in list.kindChoices.value" :key="k.id" type="button" role="menuitem" class="menu-item" :data-test="`new-${k.id}`" @click="close(false); openNew(k.id)">{{ k.label }}</button>
             </template>
           </DropdownPanel>
-          <button type="button" class="btn" data-test="edit" :title="`${t('contract.button.edit')} (F7)`" :disabled="!canEdit" @click="openEdit">{{ t('contract.button.edit') }} (F7)</button>
-          <button type="button" class="btn" data-test="delete" :title="`${t('contract.button.delete')} (F8)`" :disabled="!canEdit" @click="removeSelected">{{ t('contract.button.delete') }} (F8)</button>
+          <button type="button" class="btn" data-test="edit" :title="hotkeyHint(t, 'toolbar.hint.contract_edit', 'F7')" :disabled="!canEdit" @click="openEdit">{{ t('contract.button.edit') }}</button>
+          <button type="button" class="btn" data-test="delete" :title="hotkeyHint(t, 'toolbar.hint.contract_delete', 'F8')" :disabled="!canEdit" @click="removeSelected">{{ t('contract.button.delete') }}</button>
           <button type="button" class="btn" data-test="open" :title="t('contract.button.open_hint')" :disabled="!canOpen" @click="quickTransition(true)">{{ t('contract.button.open') }}</button>
           <button type="button" class="btn" data-test="close" :title="t('contract.button.close_hint')" :disabled="!canClose" @click="quickTransition(false)">{{ t('contract.button.close') }}</button>
-          <button type="button" class="btn" data-test="refresh" :disabled="list.loading.value" :title="`${t('contract.button.refresh')} (F5)`" @click="list.refresh()">{{ t('contract.button.refresh') }} (F5)</button>
+          <button type="button" class="btn" data-test="refresh" :disabled="list.loading.value" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" @click="list.refresh()">{{ t('contract.button.refresh') }}</button>
         </div>
 
         <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">
@@ -426,21 +426,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             <span class="caption" data-test="operations-title">{{ t('contract.operations.title', {id: selected.id}) }}</span>
           </div>
           <div class="bar">
-            <DropdownPanel ref="newOperationMenu" data-test="op-new" :label="t('contract.operation.button.new')" :title="`${t('contract.operation.button.new')} (Ctrl+F2)`">
+            <DropdownPanel ref="newOperationMenu" data-test="op-new" :label="t('contract.operation.button.new')" :title="hotkeyHint(t, 'toolbar.hint.contract_op_new', 'Ctrl+F2')">
               <template #default="{close}">
                 <button v-for="o in newOperationItems" :key="o.id" type="button" role="menuitem" class="menu-item" :data-test="`op-new-${o.id}`" @click="close(false); openNewOperation(o.id)">{{ o.label }}</button>
               </template>
             </DropdownPanel>
-            <button type="button" class="btn" data-test="op-edit" :title="`${t('contract.button.edit')} (Ctrl+F7)`" :disabled="!canOpEdit" @click="openEditOperation">{{ t('contract.button.edit') }} (Ctrl+F7)</button>
-            <button type="button" class="btn" data-test="op-delete" :title="`${t('contract.button.delete')} (Ctrl+F8)`" :disabled="!canOpDelete" @click="removeOperation">{{ t('contract.button.delete') }} (Ctrl+F8)</button>
-            <button type="button" class="btn" data-test="op-post" :title="`${t('contract.button.post')} (F9)`" :disabled="!canOpPost" @click="ops.post()">{{ t('contract.button.post') }} (F9)</button>
-            <button type="button" class="btn" data-test="op-unpost" :title="`${t('contract.button.unpost')} (Shift+F9)`" :disabled="!canOpUnpost" @click="ops.unpost()">{{ t('contract.button.unpost') }} (Shift+F9)</button>
-            <button type="button" class="btn" data-test="op-duplicate" :title="`${t('contract.button.duplicate_hint')} (Ctrl+F6)`" :disabled="!selectedLedger" @click="duplicateOperation">{{ t('doc.duplicate') }}</button>
+            <button type="button" class="btn" data-test="op-edit" :title="hotkeyHint(t, 'toolbar.hint.contract_op_edit', 'Ctrl+F7')" :disabled="!canOpEdit" @click="openEditOperation">{{ t('contract.button.edit') }}</button>
+            <button type="button" class="btn" data-test="op-delete" :title="hotkeyHint(t, 'toolbar.hint.contract_op_delete', 'Ctrl+F8')" :disabled="!canOpDelete" @click="removeOperation">{{ t('contract.button.delete') }}</button>
+            <button type="button" class="btn" data-test="op-post" :title="hotkeyHint(t, 'toolbar.hint.post', 'F9')" :disabled="!canOpPost" @click="ops.post()">{{ t('contract.button.post') }}</button>
+            <button type="button" class="btn" data-test="op-unpost" :title="hotkeyHint(t, 'toolbar.hint.unpost', 'Shift+F9')" :disabled="!canOpUnpost" @click="ops.unpost()">{{ t('contract.button.unpost') }}</button>
+            <button type="button" class="btn" data-test="op-duplicate" :title="hotkeyHint(t, 'toolbar.hint.contract_op_duplicate', 'Ctrl+F6')" :disabled="!selectedLedger" @click="duplicateOperation">{{ t('doc.duplicate') }}</button>
             <button type="button" class="btn" data-test="op-drafts" :title="t('contract.button.drafts_hint')" :disabled="!canDrafts" @click="openDrafts">{{ t('contract.button.drafts') }}</button>
             <button v-if="isLoan" type="button" class="btn" data-test="op-calc-payments" :title="t('contract.button.calc_payments_hint')" :disabled="!canCalcPayments"
                     @click="openCalcPayments">{{ t('contract.button.calc_payments') }}</button>
             <GlEntriesButton data-test="op-entries" :batch-id="selectedLedger?.ledger_batch_id ?? ''" :posted="!!selectedLedger?.posted"/>
-            <button type="button" class="btn" data-test="op-refresh" :disabled="ops.loading.value" :title="`${t('contract.button.refresh')} (Ctrl+F5)`" @click="ops.refresh()">{{ t('contract.button.refresh') }} (Ctrl+F5)</button>
+            <button type="button" class="btn" data-test="op-refresh" :disabled="ops.loading.value" :title="hotkeyHint(t, 'toolbar.hint.contract_op_refresh', 'Ctrl+F5')" @click="ops.refresh()">{{ t('contract.button.refresh') }}</button>
           </div>
 
           <div ref="opTableEl" class="table-wrap" tabindex="0" @keydown="onOpTableKeydown">

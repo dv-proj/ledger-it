@@ -9,7 +9,7 @@ import {useColumnWidths} from '@/table/useColumnWidths'
 import AccountEditDialog from './AccountEditDialog.vue'
 import {defaultParentId} from './accountForm'
 import {useAccountsList} from './accountsList'
-import {accountCurrencyLabel} from './tree'
+import {currencyCode} from '@/format/refs'
 
 // Окно счетов учета в режиме выбора (кнопка "..." у полей выбора счета): Enter и двойной щелчок выбирают счет и закрывают окно.
 // Здесь же можно создать (F2) и изменить (F7) счет, как во вкладке "Счета учета"; созданный счет выделяется для выбора.
@@ -74,23 +74,29 @@ function onFilterKeydown(e: KeyboardEvent): void {
   }
 }
 
-// Горячие клавиши таблицы: Enter - выбрать, F2 - новый счет, F7 - изменить, F5 - обновить, стрелки - перемещение
-function onKeydown(e: KeyboardEvent): void {
-  if (e.altKey || e.ctrlKey || e.metaKey) return
+// Горячие клавиши окна (фокус в фильтре или в таблице): F2 - новый счет, F7 - изменить, F5 - обновить; при открытом редакторе не действуют
+function onDialogKeydown(e: KeyboardEvent): void {
+  if (editor.value || e.altKey || e.ctrlKey || e.metaKey) return
   if (e.key === 'F2') {
     e.preventDefault()
     openNew()
   } else if (e.key === 'F7') {
     e.preventDefault()
     openEdit()
-  } else if (e.key === 'Enter') {
+  } else if (e.key === 'F5') {
+    e.preventDefault()
+    void list.reload()
+  }
+}
+
+// Клавиши таблицы: Enter - выбрать, пробел - свернуть/развернуть, стрелки - перемещение и свертывание
+function onKeydown(e: KeyboardEvent): void {
+  if (e.altKey || e.ctrlKey || e.metaKey) return
+  if (e.key === 'Enter') {
     e.preventDefault()
     activate()
   } else if (list.onKey(e.key)) {
     e.preventDefault()
-  } else if (e.key === 'F5') {
-    e.preventDefault()
-    void list.reload()
   }
 }
 
@@ -99,7 +105,7 @@ onMounted(() => void list.reload())
 
 <template>
   <BaseDialog :title="t('dialog.accounts.title')" resizable bounds-key="accounts_pick" initial-focus=".filter-input" default-width="min(720px, 70vw)" default-height="min(520px, 80vh)"
-              @close="emit('close')">
+              @close="emit('close')" @keydown="onDialogKeydown">
     <div class="accounts-pick">
       <input v-model="list.filterText.value" type="text" class="filter-input" data-test="filter" autocomplete="off"
              :placeholder="t('dialog.accounts.filter')" :aria-label="t('dialog.accounts.filter')" @keydown="onFilterKeydown">
@@ -127,7 +133,7 @@ onMounted(() => void list.reload())
               </span>
             </td>
             <td>{{ a.name }}</td>
-            <td>{{ accountCurrencyLabel(a.currency) }}</td>
+            <td>{{ currencyCode(a.currency) }}</td>
           </tr>
           <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
             <td :colspan="columns.length">{{ t('accounts.empty') }}</td>
@@ -139,10 +145,10 @@ onMounted(() => void list.reload())
     <AccountEditDialog v-if="editor" :account="editor.account" :accounts="list.accounts.value" :parent-id="editor.parentId"
                        :currency-id="editor.currencyId" :kind-id="editor.kindId" @close="editor = null" @saved="onSaved"/>
     <template #footer>
-      <button type="button" class="btn" data-test="new" :title="`${t('accounts.button.new')} (F2)`" @click="openNew">{{ t('accounts.button.new') }}</button>
-      <button type="button" class="btn" data-test="edit" :disabled="!list.selected.value" :title="`${t('accounts.button.edit')} (F7)`" @click="openEdit">{{ t('accounts.button.edit') }}</button>
-      <button type="button" class="btn" :title="`${t('accounts.refresh')} (F5)`" :disabled="list.loading.value" @click="list.reload()">{{ t('accounts.refresh') }}</button>
-      <button type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
+      <button type="button" class="btn" data-test="new" :title="hotkeyHint(t, 'toolbar.hint.ref_new', 'F2')" @click="openNew">{{ t('accounts.button.new') }}</button>
+      <button type="button" class="btn" data-test="edit" :disabled="!list.selected.value" :title="hotkeyHint(t, 'toolbar.hint.ref_edit', 'F7')" @click="openEdit">{{ t('accounts.button.edit') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" :disabled="list.loading.value" @click="list.reload()">{{ t('accounts.refresh') }}</button>
+      <button type="button" class="btn" data-test="pick" :title="hotkeyHint(t, 'dialog.hint.select', 'Enter')" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
       <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t('dialog.cancel') }}</button>
     </template>
   </BaseDialog>

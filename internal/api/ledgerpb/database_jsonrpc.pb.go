@@ -21,7 +21,7 @@ const (
 
 // DatabaseServiceServer - серверная часть сервиса DatabaseService.
 type DatabaseServiceServer interface {
-	CreateDatabase(ctx context.Context, req *CreateDatabaseRequest) (*DatabaseInfo, error)
+	CreateDatabase(ctx context.Context, req *CreateDatabaseRequest) (*CreateDatabaseResult, error)
 	ValidateCreateDatabase(ctx context.Context, req *CreateDatabaseRequest) (*ValidationResult, error)
 	GetSettings(ctx context.Context, req *GetSettingsRequest) (*Settings, error)
 	ValidateSettings(ctx context.Context, req *UpdateSettingsRequest) (*ValidationResult, error)

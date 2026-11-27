@@ -87,7 +87,7 @@ describe('BatchesTab', () => {
     expect(rows[0]!.findAll('td')[9]!.text()).toBe('note1')
     expect(rows[1]!.findAll('td').map((c) => c.text())).toEqual(['', '10:01 n2', 'USD', '10,50 $', '', '', '', '', '', ''])
     expect(rows[2]!.findAll('td').map((c) => c.text())).toEqual(['', '20 n4', 'USD', '', '10,50 $', '', '', '', '', ''])
-    expect(rows[3]!.findAll('td')[5]!.text()).toBe('✓')
+    expect(rows[3]!.findAll('td')[5]!.text()).toBe('Posted')
     const req = vi.mocked(batchService.listBatches).mock.calls[0]![0]
     expect(req.account_id).toBe('0')
     expect(req.counterparty_id).toBe('0')
@@ -366,6 +366,23 @@ describe('BatchesTab', () => {
     expect(w.findAll('tbody tr').map((r) => r.classes().includes('selected')).some(Boolean)).toBe(true)
   })
 
+  it('shows delete violations and keeps the row', async () => {
+    const w = await mountTab()
+    vi.mocked(batchService.deleteBatch).mockResolvedValue({violations: [
+      {field: 'id', key: 'error.batch_posted', params: {id: '1'}, message: 'x'}]})
+    await w.findAll('tbody tr')[0]!.trigger('click')
+    const rowsBefore = w.findAll('tbody tr').length
+    const pending = press('F8')
+    await flushPromises()
+    useDialogs().answerConfirm(true)
+    await pending
+    await flushPromises()
+    expect(w.find('.dialog-title-text').text()).toBe('The operation cannot be deleted')
+    expect(w.find('[role=dialog]').text()).toContain('Operation 1 is posted: cancel the posting first.')
+    expect(w.findAll('tbody tr').length).toBe(rowsBefore)
+    expect(batchService.listBatches).toHaveBeenCalledTimes(1)
+  })
+
   it('ignores hotkeys while a dialog is open and handles F8 inside text fields', async () => {
     const w = await mountTab()
     await w.findAll('tbody tr')[0]!.trigger('click')
@@ -400,7 +417,7 @@ describe('BatchesTab', () => {
     expect(state()).toEqual([false, false, false, false, false, true, false])
     await w.findAll('tbody tr')[3]!.trigger('click')
     expect(state()).toEqual([false, false, true, false, true, false, false])
-    expect(w.findAll('.bar .btn').map((b) => b.text())).toEqual(['New (F2)', 'Open (F7)', 'Delete (F8)', 'Duplicate', 'Post (F9)', 'Unpost (Shift+F9)', 'Refresh (F5)'])
+    expect(w.findAll('.bar .btn').map((b) => b.text())).toEqual(['New', 'Open', 'Delete', 'Duplicate', 'Post', 'Unpost', 'Refresh'])
   })
 
   it('duplicates the selected operation (also from a line row) with its type in the note and selects the copy', async () => {

@@ -1,4 +1,5 @@
 import {computed, ref} from 'vue'
+import {currencyLabel} from '@/format/refs'
 import type {AccountMovement, AccountMovementInput, AccountMovementLine} from '@/api/gen/account_movement'
 import type {Currency} from '@/api/gen/common'
 import {accountMovementService} from '@/api/rpc'
@@ -92,10 +93,7 @@ export function useMovementForm(doc?: AccountMovement, copy?: MovementCopy) {
   const currency = computed<Currency | undefined>(() => refs.currencyOfAccount(account.value))
   const denom = (): number => currency.value?.denom ?? 1
   const digits = computed(() => (currency.value ? scaledDigits(currency.value.denom) : DEFAULT_DIGITS))
-  const currencyText = computed(() => {
-    const c = currency.value
-    return c ? [c.id, c.symbol && c.symbol !== c.id ? c.symbol : ''].filter(Boolean).join(' ') : ''
-  })
+  const currencyText = computed(() => currencyLabel(currency.value))
   const amountOf = (l: MovementGridLine): string => signedAmount(l.income, l.expense, denom(), separator())
 
   // Итоги документа (без остатков счета): приход, расход и сальдо в минимальных единицах (BigInt)
@@ -130,12 +128,18 @@ export function useMovementForm(doc?: AccountMovement, copy?: MovementCopy) {
     const own = refs.accountChoices.value.find((o) => o.value === line.account)
     return own ? [...list, own] : list
   }
-  // Предупреждение у поля счета строки: счет не в валюте документа (сохранение и разноску backend отвергнет нарушением)
-  function lineAccountWarning(line: {account: string}): string {
+  // Действующий признак «денежный счет» счета (по данным API)
+  const isMoneyAccount = (id: string): boolean => refs.accounts.value.find((a) => a.id === id)?.money_account_effective ?? false
+  // Предупреждение у поля счета строки (сохранение и разноску backend отвергнет нарушением): счет не в валюте документа
+  // либо приход с денежного счета (перевод между денежными счетами вводится в документе счета-отправителя)
+  function lineAccountWarning(line: {account: string; income: string; expense: string}): string {
     const cur = currency.value
     const lineCur = refs.currencyOfAccount(line.account)
-    if (!cur || !lineCur || lineCur.id === cur.id) return ''
-    return tr('account_movement.warning.currency', {currency: lineCur.id, doc_currency: cur.id})
+    if (cur && lineCur && lineCur.id !== cur.id) return tr('account_movement.warning.currency', {currency: lineCur.id, doc_currency: cur.id})
+    if (line.account !== '' && isMoneyAccount(line.account) && BigInt(signedAmount(line.income, line.expense, denom(), separator())) > 0n) {
+      return tr('account_movement.warning.money_income')
+    }
+    return ''
   }
 
   // --- заполнение формы ---

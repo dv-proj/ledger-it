@@ -24,7 +24,7 @@ func newLoanEnv(t *testing.T) *loanEnv {
 	e.bank = e.newCounterparty("BNK")
 	e.loan = e.createOK(ledger.AccountInput{Code: "LOAN", Name: "LOAN", Currency: "USD", Kind: ledger.KindLiabilities}).ID
 	e.lint = e.createOK(ledger.AccountInput{Code: "LINT", Name: "LINT", Currency: "USD", Kind: ledger.KindExpenses,
-		CounterpartyRequired: ledger.RequirementYes}).ID
+		CounterpartyRequired: ledger.FlagYes}).ID
 	return e
 }
 

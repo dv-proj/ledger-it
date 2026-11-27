@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import type {Exchange} from '@/api/gen/exchange'
 import BatchViolationsDialog from '@/batches/BatchViolationsDialog.vue'
@@ -32,27 +33,27 @@ const columns = [
   {key: 'from_amount', defaultWidth: 140, minWidth: 40},
   {key: 'to_account', defaultWidth: 240, minWidth: 40},
   {key: 'to_amount', defaultWidth: 140, minWidth: 40},
-  {key: 'note', defaultWidth: 240, minWidth: 40},
   {key: 'status', defaultWidth: 130, minWidth: 40},
+  {key: 'note', defaultWidth: 240, minWidth: 40},
 ]
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('exchanges', columns)
 
 const tableEl = ref<HTMLElement | null>(null)
 const focusTable = (): void => void nextTick(() => tableEl.value?.focus())
 
-// Изменить и удалить можно только неразнесенный обмен; разносится только неразнесенный, разноска отменяется только у разнесенного
-const canEdit = computed(() => !!selected.value && !selected.value.posted)
-const canDelete = canEdit
+// Открыть можно любой обмен (разнесенный - только для просмотра); удалить и разнести - только неразнесенный, отменить разноску - только разнесенный
+const canEdit = computed(() => !!selected.value)
+const canDelete = computed(() => !!selected.value && !selected.value.posted)
 // Копию можно сделать с любого обмена, в том числе разнесенного
 const canDuplicate = computed(() => !!selected.value)
-const canPost = canEdit
+const canPost = canDelete
 const canUnpost = computed(() => !!selected.value?.posted)
 
 const openNew = (): void => {
   editor.value = {}
 }
 const openEdit = (): void => {
-  if (selected.value && !selected.value.posted) editor.value = {exchange: selected.value}
+  if (selected.value) editor.value = {exchange: selected.value}
 }
 
 // Горячие клавиши работают, пока вкладка показана и поверх нет диалогов
@@ -155,14 +156,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>
 
     <div class="bar">
-      <button type="button" class="btn" data-test="new" :title="`${t('exchanges.button.new')} (F2)`" @click="openNew">{{ t('exchanges.button.new') }} (F2)</button>
-      <button type="button" class="btn" data-test="edit" :title="`${t('exchanges.button.edit')} (F7)`" :disabled="!canEdit" @click="openEdit">{{ t('exchanges.button.edit') }} (F7)</button>
-      <button type="button" class="btn" data-test="delete" :title="`${t('exchanges.button.delete')} (F8)`" :disabled="!canDelete" @click="removeSelected">{{ t('exchanges.button.delete') }} (F8)</button>
-      <button type="button" class="btn" data-test="duplicate" :title="`${t('doc.duplicate_hint')} (F6)`" :disabled="!canDuplicate" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
-      <button type="button" class="btn" data-test="post" :title="`${t('exchanges.button.post')} (F9)`" :disabled="!canPost" @click="list.post()">{{ t('exchanges.button.post') }} (F9)</button>
-      <button type="button" class="btn" data-test="unpost" :title="`${t('exchanges.button.unpost')} (Shift+F9)`" :disabled="!canUnpost" @click="list.unpost()">{{ t('exchanges.button.unpost') }} (Shift+F9)</button>
+      <button type="button" class="btn" data-test="new" :title="hotkeyHint(t, 'toolbar.hint.new', 'F2')" @click="openNew">{{ t('exchanges.button.new') }}</button>
+      <button type="button" class="btn" data-test="edit" :title="hotkeyHint(t, 'toolbar.hint.edit', 'F7')" :disabled="!canEdit" @click="openEdit">{{ t('exchanges.button.edit') }}</button>
+      <button type="button" class="btn" data-test="delete" :title="hotkeyHint(t, 'toolbar.hint.delete', 'F8')" :disabled="!canDelete" @click="removeSelected">{{ t('exchanges.button.delete') }}</button>
+      <button type="button" class="btn" data-test="duplicate" :title="hotkeyHint(t, 'toolbar.hint.duplicate', 'F6')" :disabled="!canDuplicate" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
+      <button type="button" class="btn" data-test="post" :title="hotkeyHint(t, 'toolbar.hint.post', 'F9')" :disabled="!canPost" @click="list.post()">{{ t('exchanges.button.post') }}</button>
+      <button type="button" class="btn" data-test="unpost" :title="hotkeyHint(t, 'toolbar.hint.unpost', 'Shift+F9')" :disabled="!canUnpost" @click="list.unpost()">{{ t('exchanges.button.unpost') }}</button>
       <GlEntriesButton data-test="entries" :batch-id="selected?.ledger_batch_id ?? ''" :posted="canUnpost"/>
-      <button type="button" class="btn" data-test="refresh" :disabled="list.loading.value" :title="`${t('exchanges.button.refresh')} (F5)`" @click="list.refresh()">{{ t('exchanges.button.refresh') }} (F5)</button>
+      <button type="button" class="btn" data-test="refresh" :disabled="list.loading.value" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" @click="list.refresh()">{{ t('exchanges.button.refresh') }}</button>
     </div>
 
     <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">
@@ -179,8 +180,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <th class="resizable num">{{ t('exchanges.column.from_amount') }}<span class="col-resizer" v-bind="resizerProps('from_amount')"/></th>
           <th class="resizable">{{ t('exchanges.column.to_account') }}<span class="col-resizer" v-bind="resizerProps('to_account')"/></th>
           <th class="resizable num">{{ t('exchanges.column.to_amount') }}<span class="col-resizer" v-bind="resizerProps('to_amount')"/></th>
-          <th class="resizable">{{ t('exchanges.column.note') }}<span class="col-resizer" v-bind="resizerProps('note')"/></th>
           <th class="resizable">{{ t('exchanges.column.status') }}<span class="col-resizer" v-bind="resizerProps('status')"/></th>
+          <th class="resizable">{{ t('doc.note') }}<span class="col-resizer" v-bind="resizerProps('note')"/></th>
         </tr>
         </thead>
         <tbody>
@@ -193,8 +194,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <td class="num">{{ row.fromAmount }}</td>
           <td>{{ row.toAccount }}</td>
           <td class="num">{{ row.toAmount }}</td>
-          <td>{{ row.note }}</td>
           <td>{{ row.posted ? t('exchanges.status.posted') : t('exchanges.status.not_posted') }}</td>
+          <td>{{ row.note }}</td>
         </tr>
         <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
           <td :colspan="columns.length">{{ t('exchanges.empty') }}</td>

@@ -33,7 +33,8 @@ type Snapshot struct {
 // db - сервис БД, который использует оболочка.
 type db interface {
 	Open(ctx context.Context, path database.Path, opts database.Options) error
-	Create(ctx context.Context, path database.Path, params database.CreateParams, opts database.Options) error
+	Create(ctx context.Context, path database.Path, params database.CreateParams,
+		opts database.Options) ([]ledger.Violation, error)
 	Close() error
 	SetWAL(ctx context.Context, enabled bool) error
 	Settings(ctx context.Context) (database.Settings, error)
@@ -48,7 +49,7 @@ type db interface {
 	ListExchangeRates(ctx context.Context, f ledger.RateFilter) ([]ledger.ExchangeRate, error)
 	CreateExchangeRate(ctx context.Context, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error)
 	UpdateExchangeRate(ctx context.Context, id ledger.RateID, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error)
-	DeleteExchangeRate(ctx context.Context, id ledger.RateID) error
+	DeleteExchangeRate(ctx context.Context, id ledger.RateID) ([]ledger.Violation, error)
 	ListAccounts(ctx context.Context) ([]ledger.Account, error)
 	ListKinds(ctx context.Context) ([]ledger.Kind, error)
 	CreateAccount(ctx context.Context, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error)
@@ -276,15 +277,21 @@ func (s *Shell) OpenDatabase(ctx context.Context, path database.Path) error {
 	return nil
 }
 
-// CreateDatabase создает БД по выбранному пути, открывает ее и запоминает путь.
-func (s *Shell) CreateDatabase(ctx context.Context, path database.Path, params database.CreateParams) (database.Info, error) {
+// CreateDatabase создает БД по выбранному пути, открывает ее и запоминает путь. При нарушениях проверки
+// параметров возвращает их и ничего не меняет.
+func (s *Shell) CreateDatabase(ctx context.Context, path database.Path,
+	params database.CreateParams) (database.Info, []ledger.Violation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.db.Create(ctx, path, params, s.optionsLocked()); err != nil {
-		return database.Info{}, fmt.Errorf("create database %q: %w", path, err)
+	vs, err := s.db.Create(ctx, path, params, s.optionsLocked())
+	if err != nil {
+		return database.Info{}, nil, fmt.Errorf("create database %q: %w", path, err)
+	}
+	if len(vs) > 0 {
+		return database.Info{}, vs, nil
 	}
 	s.opened(ctx, path)
-	return database.Info{Path: path, Title: s.dbTitle}, nil
+	return database.Info{Path: path, Title: s.dbTitle}, nil, nil
 }
 
 func (s *Shell) optionsLocked() database.Options {
@@ -397,7 +404,7 @@ func (s *Shell) UpdateExchangeRate(ctx context.Context, id ledger.RateID,
 }
 
 // DeleteExchangeRate удаляет курс с заданным id; неизвестный id - ошибка.
-func (s *Shell) DeleteExchangeRate(ctx context.Context, id ledger.RateID) error {
+func (s *Shell) DeleteExchangeRate(ctx context.Context, id ledger.RateID) ([]ledger.Violation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.DeleteExchangeRate(ctx, id)

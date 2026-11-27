@@ -1,11 +1,12 @@
 import {computed, onScopeDispose, reactive, ref, watch} from 'vue'
-import type {Currency} from '@/api/gen/common'
+import {currencyCode} from '@/format/refs'
+import type {Currency, Violation} from '@/api/gen/common'
 import type {ExchangeRate} from '@/api/gen/exchangerate'
 import {databaseService, exchangeRateService} from '@/api/rpc'
 import {bumpRevision, reloadOnRevision} from '@/catalog/revisions'
 import {useDialogs} from '@/dialogs/store'
 import {parseDate} from '@/format/datetime'
-import {t} from '@/i18n'
+import {t, translate, useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {fractionDigits, formatMinor} from './amount'
 import {defaultDateRange} from './defaultRange'
@@ -27,11 +28,6 @@ export interface RateRow {
   rate: string
 }
 
-/** Подпись валюты: код, обозначение и название. */
-export function currencyLabel(c: Pick<Currency, 'id' | 'symbol' | 'name'> | undefined): string {
-  return c ? [c.id, c.symbol, c.name].filter(Boolean).join(' ') : ''
-}
-
 /** Курс -> строка таблицы; сервер отдаёт обе валюты, но при их отсутствии строка остаётся пустой по валюте. */
 export function toRow(rate: ExchangeRate, separator: string, dateTime: (stamp: string) => string): RateRow {
   const from = rate.from_currency
@@ -41,8 +37,8 @@ export function toRow(rate: ExchangeRate, separator: string, dateTime: (stamp: s
   return {
     id: rate.id,
     dateTime: dateTime(rate.date_time),
-    fromCurrency: currencyLabel(from),
-    toCurrency: currencyLabel(to),
+    fromCurrency: currencyCode(from),
+    toCurrency: currencyCode(to),
     fromAmount: formatMinor(rate.from_amount, fromDigits, separator, true),
     toAmount: formatMinor(rate.to_amount, toDigits, separator, true),
     rate: from && to
@@ -116,7 +112,7 @@ export function useRatesList() {
     selectedId.value = id
   }
 
-  // Удаляет выбранный курс после подтверждения; затем выбирается следующая строка, а если её нет - предыдущая
+  // Удаляет выбранный курс после подтверждения; нарушения показываются сообщением. Затем выбирается следующая строка, а если её нет - предыдущая
   async function removeSelected(): Promise<void> {
     const rate = selected.value
     if (!rate) return
@@ -128,10 +124,21 @@ export function useRatesList() {
       t('dialog.delete'),
     )
     if (!ok) return
+    let violations: Violation[]
     try {
-      await exchangeRateService.deleteExchangeRate({id: rate.id})
+      violations = (await exchangeRateService.deleteExchangeRate({id: rate.id})).violations
     } catch (err) {
       dialogs.showError(err)
+      return
+    }
+    // Нарушения показываются сообщением, строка остается в списке
+    if (violations.length > 0) {
+      const {language} = useI18n()
+      const text = (v: Violation): string => {
+        const s = translate(language.value, v.key, v.params)
+        return s === v.key ? v.message : s
+      }
+      dialogs.showMessage(t('dialog.rate_delete.error_title'), violations.map(text).join('\n'))
       return
     }
     bumpRevision('rates')

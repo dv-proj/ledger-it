@@ -55,8 +55,8 @@ func (e *testEnv) createDB(title string) database.Path {
 	p := dbtest.Params()
 	p.Title = title
 	path := dbtest.NewPath(e.t)
-	if _, err := e.shell.CreateDatabase(e.ctx, path, p); err != nil {
-		e.t.Fatal(err)
+	if _, vs, err := e.shell.CreateDatabase(e.ctx, path, p); err != nil || len(vs) > 0 {
+		e.t.Fatalf("err = %v, violations = %+v", err, vs)
 	}
 	return path
 }
@@ -160,15 +160,18 @@ func TestDatabaseLifecycle(t *testing.T) {
 func TestCreateDatabaseResult(t *testing.T) {
 	env := newTestEnv(t, nil)
 	path := dbtest.NewPath(t)
-	info, err := env.shell.CreateDatabase(env.ctx, path, dbtest.Params())
-	if err != nil || info.Path != path || info.Title != "Test DB" {
-		t.Errorf("info = %+v, err = %v", info, err)
+	info, vs, err := env.shell.CreateDatabase(env.ctx, path, dbtest.Params())
+	if err != nil || len(vs) > 0 || info.Path != path || info.Title != "Test DB" {
+		t.Errorf("info = %+v, violations = %+v, err = %v", info, vs, err)
 	}
 	bad := dbtest.Params()
 	bad.Title = ""
-	var verr *database.ValidationError
-	if _, err = env.shell.CreateDatabase(env.ctx, dbtest.NewPath(t), bad); !errors.As(err, &verr) {
-		t.Errorf("err = %v, want a validation error", err)
+	if _, vs, err = env.shell.CreateDatabase(env.ctx, dbtest.NewPath(t), bad); err != nil || len(vs) != 1 ||
+		vs[0].Field != "title" {
+		t.Errorf("violations = %+v, err = %v, want a title violation", vs, err)
+	}
+	if _, _, err = env.shell.CreateDatabase(env.ctx, "", dbtest.Params()); !errors.Is(err, database.ErrEmptyPath) {
+		t.Errorf("err = %v, want ErrEmptyPath", err)
 	}
 	if env.shell.Snapshot().DBPath != path {
 		t.Error("failed create changed the state")
@@ -508,10 +511,10 @@ func TestExchangeRatesThroughShell(t *testing.T) {
 	if list, err := env.shell.ListExchangeRates(env.ctx, ledger.RateFilter{Currency: "EUR"}); err != nil || len(list) != len(seeded)+1 {
 		t.Errorf("list = %+v, err = %v", list, err)
 	}
-	if err := env.shell.DeleteExchangeRate(env.ctx, rate.ID); err != nil {
-		t.Errorf("delete: %v", err)
+	if vs, err := env.shell.DeleteExchangeRate(env.ctx, rate.ID); err != nil || len(vs) > 0 {
+		t.Errorf("delete: vs = %v, err = %v", vs, err)
 	}
-	if err := env.shell.DeleteExchangeRate(env.ctx, rate.ID); !errors.Is(err, database.ErrRateNotFound) {
+	if _, err := env.shell.DeleteExchangeRate(env.ctx, rate.ID); !errors.Is(err, database.ErrRateNotFound) {
 		t.Errorf("delete again: err = %v", err)
 	}
 	if list, err := env.shell.ListCurrencies(env.ctx); err != nil || len(list) == 0 {
@@ -759,7 +762,7 @@ func TestAccountMovementsThroughShell(t *testing.T) {
 	}
 	env.createDB("Movements")
 	list, err := env.shell.ListAccountMovements(env.ctx, ledger.AccountMovementFilter{})
-	if err != nil || len(list) != 3 { // движения по карте из тестовых данных
+	if err != nil || len(list) != 4 { // движения по счету из тестовых данных: погашение карты и 3 по карте
 		t.Fatalf("account movements = %d, err = %v", len(list), err)
 	}
 	if got, gerr := env.shell.GetAccountMovement(env.ctx, list[0].ID); gerr != nil || got.ID != list[0].ID {

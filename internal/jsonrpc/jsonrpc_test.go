@@ -40,12 +40,12 @@ func (f *fakeDatabase) ListDatabaseCurrencies(context.Context, *ledgerpb.ListDat
 	return &ledgerpb.ListCurrenciesResponse{}, nil
 }
 
-func (f *fakeDatabase) CreateDatabase(_ context.Context, req *ledgerpb.CreateDatabaseRequest) (*ledgerpb.DatabaseInfo, error) {
+func (f *fakeDatabase) CreateDatabase(_ context.Context, req *ledgerpb.CreateDatabaseRequest) (*ledgerpb.CreateDatabaseResult, error) {
 	f.got = req
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &ledgerpb.DatabaseInfo{Path: req.GetPath(), Title: req.GetTitle()}, nil
+	return &ledgerpb.CreateDatabaseResult{Info: &ledgerpb.DatabaseInfo{Path: req.GetPath(), Title: req.GetTitle()}}, nil
 }
 
 type testEnv struct {
@@ -152,17 +152,17 @@ func TestServerSuccess(t *testing.T) {
 		{
 			"proto result with proto names",
 			`{"jsonrpc":"2.0","id":7,"method":"ledger.DatabaseService.CreateDatabase","params":{"path":"/p","title":"T","test_data":true,"unknown":1}}`,
-			`{"path":"/p","title":"T"}`,
+			`{"info":{"path":"/p","title":"T"},"violations":[]}`,
 		},
 		{
 			"absent params",
 			`{"jsonrpc":"2.0","id":7,"method":"ledger.DatabaseService.CreateDatabase"}`,
-			`{"path":"","title":""}`,
+			`{"info":{"path":"","title":""},"violations":[]}`,
 		},
 		{
 			"null params",
 			`{"jsonrpc":"2.0","id":7,"method":"ledger.DatabaseService.CreateDatabase","params":null}`,
-			`{"path":"","title":""}`,
+			`{"info":{"path":"","title":""},"violations":[]}`,
 		},
 		{"plain result", `{"jsonrpc":"2.0","id":7,"method":"test.Plain"}`, `{"n":1}`},
 	}

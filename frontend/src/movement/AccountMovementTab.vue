@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import type {AccountMovement} from '@/api/gen/account_movement'
 import {PostedFilter} from '@/api/gen/batch'
@@ -30,7 +31,6 @@ const browse = useBrowse()
 const editor = ref<{ doc?: AccountMovement; copy?: MovementCopy; savedId?: string } | null>(null)
 
 const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
-const anyLabel = computed(() => t('account_movement.filter.any'))
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
@@ -173,7 +173,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       </label>
       <div class="field">
         <span>{{ t('account_movement.filter.account') }}</span>
-        <PickerSelect v-model="filter.account" state-key="account" :options="list.accountChoices.value" :empty-label="anyLabel" browsable
+        <PickerSelect v-model="filter.account" state-key="account" :options="list.accountChoices.value" :empty-label="t('filter.all.accounts')" browsable
                       :aria-label="t('account_movement.filter.account')" data-test="account-filter" @browse="browseAccount"/>
       </div>
       <label>
@@ -188,15 +188,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>
 
     <div class="bar">
-      <button type="button" class="btn" data-test="new" :disabled="!cmd['accountMovement.new'].enabled.value" :title="`${t('account_movement.button.new')} (F2)`"
-              @click="cmd['accountMovement.new'].run()">{{ t('account_movement.button.new') }} (F2)</button>
-      <button type="button" class="btn" data-test="edit" :title="`${t('account_movement.button.edit')} (F7)`" :disabled="!canEdit" @click="openEdit">{{ t('account_movement.button.edit') }} (F7)</button>
-      <button type="button" class="btn" data-test="delete" :title="`${t('account_movement.button.delete')} (F8)`" :disabled="!canDelete" @click="removeSelected">{{ t('account_movement.button.delete') }} (F8)</button>
-      <button type="button" class="btn" data-test="duplicate" :title="`${t('account_movement.button.duplicate_hint')} (F6)`" :disabled="!canEdit" @click="openDuplicate">{{ t('doc.duplicate') }}</button>
-      <button type="button" class="btn" data-test="post" :title="`${t('account_movement.button.post')} (F9)`" :disabled="!canPost" @click="list.post()">{{ t('account_movement.button.post') }} (F9)</button>
-      <button type="button" class="btn" data-test="unpost" :title="`${t('account_movement.button.unpost')} (Shift+F9)`" :disabled="!canUnpost" @click="list.unpost()">{{ t('account_movement.button.unpost') }} (Shift+F9)</button>
+      <button type="button" class="btn" data-test="new" :disabled="!cmd['accountMovement.new'].enabled.value" :title="hotkeyHint(t, 'toolbar.hint.new', 'F2')"
+              @click="cmd['accountMovement.new'].run()">{{ t('account_movement.button.new') }}</button>
+      <button type="button" class="btn" data-test="edit" :title="hotkeyHint(t, 'toolbar.hint.edit', 'F7')" :disabled="!canEdit" @click="openEdit">{{ t('account_movement.button.edit') }}</button>
+      <button type="button" class="btn" data-test="delete" :title="hotkeyHint(t, 'toolbar.hint.delete', 'F8')" :disabled="!canDelete" @click="removeSelected">{{ t('account_movement.button.delete') }}</button>
+      <button type="button" class="btn" data-test="duplicate" :title="hotkeyHint(t, 'toolbar.hint.duplicate', 'F6')" :disabled="!canEdit" @click="openDuplicate">{{ t('doc.duplicate') }}</button>
+      <button type="button" class="btn" data-test="post" :title="hotkeyHint(t, 'toolbar.hint.post', 'F9')" :disabled="!canPost" @click="list.post()">{{ t('account_movement.button.post') }}</button>
+      <button type="button" class="btn" data-test="unpost" :title="hotkeyHint(t, 'toolbar.hint.unpost', 'Shift+F9')" :disabled="!canUnpost" @click="list.unpost()">{{ t('account_movement.button.unpost') }}</button>
       <GlEntriesButton data-test="entries" :batch-id="selected?.ledger_batch_id ?? ''" :posted="canUnpost"/>
-      <button type="button" class="btn" data-test="refresh" :disabled="list.loading.value" :title="`${t('account_movement.button.refresh')} (F5)`" @click="list.refresh()">{{ t('account_movement.button.refresh') }} (F5)</button>
+      <button type="button" class="btn" data-test="refresh" :disabled="list.loading.value" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" @click="list.refresh()">{{ t('account_movement.button.refresh') }}</button>
     </div>
 
     <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">

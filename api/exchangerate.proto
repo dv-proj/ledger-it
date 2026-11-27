@@ -14,7 +14,7 @@ service ExchangeRateService {
   rpc CreateExchangeRate(ExchangeRateInput) returns (ExchangeRateResult);
   // UpdateExchangeRate изменяет курс с заданным id (те же правила, что при создании).
   rpc UpdateExchangeRate(UpdateExchangeRateRequest) returns (ExchangeRateResult);
-  // DeleteExchangeRate удаляет курс по id; неизвестный id - ошибка.
+  // DeleteExchangeRate удаляет курс по id; нарушения возвращаются в ответе, неизвестный id - ошибка.
   rpc DeleteExchangeRate(DeleteExchangeRateRequest) returns (DeleteExchangeRateResponse);
 }
 
@@ -22,7 +22,9 @@ message DeleteExchangeRateRequest {
   int64 id = 1;
 }
 
-message DeleteExchangeRateResponse {}
+message DeleteExchangeRateResponse {
+  repeated Violation violations = 1;
+}
 
 // ExchangeRate - курс: from_amount единиц валюты from_currency в обмен на to_amount единиц to_currency.
 // Суммы - в минимальных единицах валют (currency.denom), всегда > 0 и сокращены на общий делитель.

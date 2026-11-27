@@ -271,3 +271,45 @@ func TestListKindsNoDatabase(t *testing.T) {
 		t.Errorf("response = %+v", resp)
 	}
 }
+
+// Признак «денежный счет»: собственное значение из запроса доходит до домена, в ответе - собственное и действующее.
+func TestAccountMoneyAccountConversion(t *testing.T) {
+	for _, tt := range []struct {
+		json string
+		want ledger.InheritedFlag
+	}{
+		{`"INHERITED_FLAG_UNSPECIFIED"`, ledger.FlagInherit}, {`"INHERITED_FLAG_YES"`, ledger.FlagYes}, {`2`, ledger.FlagNo},
+	} {
+		env := newAccountEnv(t)
+		env.accounts.UpdateAccountMock.Expect(minimock.AnyContext, 3, ledger.AccountInput{Code: "1", MoneyAccount: tt.want}).
+			Return(ledger.Account{AccountRow: ledger.AccountRow{ID: 3, MoneyAccount: tt.want, MoneyAccountEffective: true}}, nil, nil)
+		resp := env.call(ledgerpb.AccountServiceUpdateAccountMethod, `{"id":3,"account":{"code":"1","money_account":`+tt.json+`}}`)
+		if resp.Error != nil {
+			t.Fatalf("%s: error = %+v", tt.json, resp.Error)
+		}
+		var got struct {
+			Account struct {
+				Money     string `json:"money_account"`
+				Effective bool   `json:"money_account_effective"`
+			} `json:"account"`
+		}
+		if err := json.Unmarshal(resp.Result, &got); err != nil {
+			t.Fatal(err)
+		}
+		wantName := map[ledger.InheritedFlag]string{ledger.FlagInherit: "", ledger.FlagYes: "INHERITED_FLAG_YES",
+			ledger.FlagNo: "INHERITED_FLAG_NO"}[tt.want]
+		// Значение по умолчанию (INHERIT) в JSON может быть опущено.
+		nameOK := got.Account.Money == wantName || (tt.want == ledger.FlagInherit && got.Account.Money == "INHERITED_FLAG_UNSPECIFIED")
+		if !nameOK || !got.Account.Effective {
+			t.Errorf("%s: account = %+v, want %q", tt.json, got.Account, wantName)
+		}
+	}
+}
+
+func TestAccountUnknownMoneyAccount(t *testing.T) {
+	env := newAccountEnv(t)
+	resp := env.call(ledgerpb.AccountServiceCreateAccountMethod, `{"code":"1","money_account":7}`)
+	if resp.Error == nil || resp.Error.Code != jsonrpc.CodeInvalidParams || !strings.Contains(resp.Error.Message, "money_account") {
+		t.Errorf("error = %+v", resp.Error)
+	}
+}

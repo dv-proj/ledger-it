@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import {currencyOption} from '@/format/refs'
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, onMounted, useId} from 'vue'
-import ComboBox from '@/components/ComboBox.vue'
 import FormatFields from '@/components/FormatFields.vue'
 import FormField from '@/components/FormField.vue'
+import PickerSelect, {type PickerOption} from '@/components/PickerSelect.vue'
+import {useBrowse} from '@/catalog/browse'
 import {languages} from '@/i18n'
 import BaseDialog from './BaseDialog.vue'
 import {useSettingsForm} from './settingsForm'
@@ -18,7 +20,11 @@ const {
 const formId = useId()
 const saveLabel = computed(() => tr('dialog.save'))
 const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter'))
-const currencyOptions = computed(() => currencies.value.map((c) => ({value: c.id, label: c.name})))
+const currencyOptions = computed<PickerOption[]>(() => currencies.value.map(currencyOption))
+
+// Кнопка "...": окно валют в режиме выбора; после него список перечитывается, выбранная валюта подставляется в поле
+const browse = useBrowse()
+const browseCurrency = (): Promise<void> => browse('currencies', form.loadCurrencies, (id) => (defaultCurrency.value = id))
 
 onMounted(async () => {
   if (!(await form.load())) emit('close')
@@ -46,8 +52,8 @@ async function onSubmit() {
           </select>
         </FormField>
         <FormField v-slot="f" :label="tr('settings.field.default_currency')" :error="errors.defaultCurrency">
-          <ComboBox :id="f.id" v-model="defaultCurrency" :options="currencyOptions" :maxlength="10" :invalid="f.invalid"
-                    :described-by="f.describedBy"/>
+          <PickerSelect :id="f.id" v-model="defaultCurrency" state-key="currency" :options="currencyOptions" browsable :invalid="f.invalid"
+                        :described-by="f.describedBy" data-test="default-currency" @browse="browseCurrency"/>
         </FormField>
         <FormatFields v-model:code-separator="codeSeparator" v-model:date-format="dateFormat"
                       v-model:time-format="timeFormat" v-model:decimal-separator="decimalSeparator"

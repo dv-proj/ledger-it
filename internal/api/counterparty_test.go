@@ -192,16 +192,16 @@ func TestCounterpartyErrors(t *testing.T) {
 func TestAccountCounterpartyRequirementConversion(t *testing.T) {
 	for _, tt := range []struct {
 		json string
-		want ledger.CounterpartyRequirement
+		want ledger.InheritedFlag
 	}{
-		{`"COUNTERPARTY_REQUIREMENT_UNSPECIFIED"`, ledger.RequirementInherit}, {`0`, ledger.RequirementInherit},
-		{`"COUNTERPARTY_REQUIREMENT_YES"`, ledger.RequirementYes}, {`1`, ledger.RequirementYes},
-		{`"COUNTERPARTY_REQUIREMENT_NO"`, ledger.RequirementNo}, {`2`, ledger.RequirementNo},
+		{`"INHERITED_FLAG_UNSPECIFIED"`, ledger.FlagInherit}, {`0`, ledger.FlagInherit},
+		{`"INHERITED_FLAG_YES"`, ledger.FlagYes}, {`1`, ledger.FlagYes},
+		{`"INHERITED_FLAG_NO"`, ledger.FlagNo}, {`2`, ledger.FlagNo},
 	} {
 		env := newAccountEnv(t)
 		env.accounts.CreateAccountMock.Expect(minimock.AnyContext, ledger.AccountInput{Code: "1", CounterpartyRequired: tt.want}).
 			Return(ledger.Account{AccountRow: ledger.AccountRow{ID: 1, CounterpartyRequired: tt.want,
-				CounterpartyRequiredEffective: tt.want == ledger.RequirementYes}}, nil, nil)
+				CounterpartyRequiredEffective: tt.want == ledger.FlagYes}}, nil, nil)
 		resp := env.call(ledgerpb.AccountServiceCreateAccountMethod, `{"code":"1","counterparty_required":`+tt.json+`}`)
 		if resp.Error != nil {
 			t.Fatalf("%s: error = %+v", tt.json, resp.Error)
@@ -215,11 +215,11 @@ func TestAccountCounterpartyRequirementConversion(t *testing.T) {
 		if err := json.Unmarshal(resp.Result, &got); err != nil {
 			t.Fatal(err)
 		}
-		wantName := map[ledger.CounterpartyRequirement]string{ledger.RequirementInherit: "COUNTERPARTY_REQUIREMENT_UNSPECIFIED",
-			ledger.RequirementYes: "COUNTERPARTY_REQUIREMENT_YES", ledger.RequirementNo: "COUNTERPARTY_REQUIREMENT_NO"}[tt.want]
+		wantName := map[ledger.InheritedFlag]string{ledger.FlagInherit: "INHERITED_FLAG_UNSPECIFIED",
+			ledger.FlagYes: "INHERITED_FLAG_YES", ledger.FlagNo: "INHERITED_FLAG_NO"}[tt.want]
 		// Значение по умолчанию (INHERIT) в JSON может быть опущено.
-		nameOK := got.Account.Required == wantName || (tt.want == ledger.RequirementInherit && got.Account.Required == "")
-		if !nameOK || got.Account.Effective != (tt.want == ledger.RequirementYes) {
+		nameOK := got.Account.Required == wantName || (tt.want == ledger.FlagInherit && got.Account.Required == "")
+		if !nameOK || got.Account.Effective != (tt.want == ledger.FlagYes) {
 			t.Errorf("%s: account = %+v, want %s", tt.json, got.Account, wantName)
 		}
 	}
@@ -320,7 +320,7 @@ func TestCounterpartiesWithRealShell(t *testing.T) {
 	}
 	// Счета: признак на корне, его действующее значение у субсчета и торгового счета.
 	root := decodeAccountResult(t, env.call(ledgerpb.AccountServiceCreateAccountMethod,
-		`{"code":"9","name":"Debtors","currency_id":"USD","kind_id":"assets","counterparty_required":"COUNTERPARTY_REQUIREMENT_YES"}`))
+		`{"code":"9","name":"Debtors","currency_id":"USD","kind_id":"assets","counterparty_required":"INHERITED_FLAG_YES"}`))
 	sub := decodeAccountResult(t, env.call(ledgerpb.AccountServiceCreateAccountMethod,
 		`{"parent_id":`+itoa64(root.Account.ID)+`,"code":"1","name":"Jar","currency_id":"USD"}`))
 	other := decodeAccountResult(t, env.call(ledgerpb.AccountServiceCreateAccountMethod,

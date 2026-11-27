@@ -27,14 +27,14 @@ type contractEnv struct {
 func newContractEnv(t *testing.T) *contractEnv {
 	t.Helper()
 	env := newInventEnv(t)
-	acc := func(code string, kind ledger.KindID, required ledger.CounterpartyRequirement) ledger.AccountID {
+	acc := func(code string, kind ledger.KindID, required ledger.InheritedFlag) ledger.AccountID {
 		return env.createOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: code, Currency: "USD", Kind: kind,
 			CounterpartyRequired: required}).ID
 	}
 	e := &contractEnv{inventEnv: env, cp: env.newCounterparty("EMP"), cpTax: env.newCounterparty("TAXSVC"),
-		pay: acc("PAY", ledger.KindAssets, ledger.RequirementInherit), pay2: acc("PAY2", ledger.KindAssets, ledger.RequirementYes),
-		sal: acc("SAL", ledger.KindIncome, ledger.RequirementYes), tax: acc("TAX", ledger.KindExpenses, ledger.RequirementYes),
-		plain: acc("PLAIN", ledger.KindIncome, ledger.RequirementInherit)}
+		pay: acc("PAY", ledger.KindAssets, ledger.FlagInherit), pay2: acc("PAY2", ledger.KindAssets, ledger.FlagYes),
+		sal: acc("SAL", ledger.KindIncome, ledger.FlagYes), tax: acc("TAX", ledger.KindExpenses, ledger.FlagYes),
+		plain: acc("PLAIN", ledger.KindIncome, ledger.FlagInherit)}
 	e.wage = e.newSalary("Wage", e.sal, ledger.SalaryAccrual, 0)
 	e.bonus = e.newSalary("Bonus", e.sal, ledger.SalaryAccrual, 0)
 	e.taxKind = e.newSalary("Tax", e.tax, ledger.SalaryDeduction, e.cpTax)

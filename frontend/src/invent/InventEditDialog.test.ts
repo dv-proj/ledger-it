@@ -173,6 +173,22 @@ describe('InventEditDialog', () => {
     expect(w.text()).not.toContain('Header account')
   })
 
+  it('appends an empty line when the last one gets data and does not send the empty trailing line', async () => {
+    vi.mocked(inventService.createInventJournal).mockResolvedValue(ok())
+    const w = await mountDialog()
+    expect(w.findAll('[data-test=line]')).toHaveLength(1)
+    await choose(cell(w, 'item'), '5')
+    await flushPromises()
+    expect(w.findAll('[data-test=line]')).toHaveLength(2)
+    await save(w)
+    expect(vi.mocked(inventService.createInventJournal).mock.calls[0]![0].lines).toHaveLength(1)
+  })
+
+  it('does not append an empty line to a posted journal', async () => {
+    const w = await mountDialog(journal('5', {posted: true, ledger_batch_id: '3'}))
+    expect(w.findAll('[data-test=line]')).toHaveLength(1)
+  })
+
   it('adds and removes lines', async () => {
     const w = await mountDialog()
     await w.find('[data-test=add-line]').trigger('click')

@@ -27,7 +27,7 @@ func (e *testEnv) lineWith(fullCode string, amount ledger.Amount, cp ledger.Coun
 }
 
 // effective возвращает собственное и действующее значения признака счета с полным кодом fullCode.
-func (e *testEnv) effective(fullCode string) (own ledger.CounterpartyRequirement, eff bool) {
+func (e *testEnv) effective(fullCode string) (own ledger.InheritedFlag, eff bool) {
 	e.t.Helper()
 	a, ok := e.accounts()[fullCode]
 	if !ok {
@@ -40,16 +40,16 @@ func TestTestDataCounterpartyFlags(t *testing.T) {
 	env := accountEnv(t)
 	for _, tt := range []struct {
 		code string
-		own  ledger.CounterpartyRequirement
+		own  ledger.InheritedFlag
 		eff  bool
 	}{
-		{cAssets, ledger.RequirementInherit, false},
-		{cChecking, ledger.RequirementInherit, false},
-		{cHousing, ledger.RequirementYes, true},
-		{cRent, ledger.RequirementInherit, true},
-		{cUtilities, ledger.RequirementNo, false},
-		{cLoans, ledger.RequirementYes, true},
-		{cCreditCard, ledger.RequirementInherit, false},
+		{cAssets, ledger.FlagInherit, false},
+		{cChecking, ledger.FlagInherit, false},
+		{cHousing, ledger.FlagYes, true},
+		{cRent, ledger.FlagInherit, true},
+		{cUtilities, ledger.FlagNo, false},
+		{cLoans, ledger.FlagYes, true},
+		{cCreditCard, ledger.FlagInherit, false},
 	} {
 		if own, eff := env.effective(tt.code); own != tt.own || eff != tt.eff {
 			t.Errorf("%s: own = %v, effective = %v, want %v, %v", tt.code, own, eff, tt.own, tt.eff)
@@ -60,27 +60,27 @@ func TestTestDataCounterpartyFlags(t *testing.T) {
 // Действующее значение: корень NULL, группа "да", субсчета "нет"/наследовать на нескольких уровнях.
 func TestEffectiveCounterpartyRequirement(t *testing.T) {
 	env := accountEnv(t)
-	mk := func(parent ledger.AccountID, code string, r ledger.CounterpartyRequirement) ledger.Account {
+	mk := func(parent ledger.AccountID, code string, r ledger.InheritedFlag) ledger.Account {
 		in := ledger.AccountInput{Parent: parent, Code: ledger.AccountCode(code), Name: code, Currency: "USD",
 			Kind: ledger.KindAssets, CounterpartyRequired: r}
 		return env.createOK(in)
 	}
-	root := mk(0, "R", ledger.RequirementInherit)
-	group := mk(root.ID, "G", ledger.RequirementYes)
-	no := mk(group.ID, "N", ledger.RequirementNo)
-	inherit := mk(group.ID, "I", ledger.RequirementInherit)
-	underNo := mk(no.ID, "NI", ledger.RequirementInherit)
-	mk(inherit.ID, "II", ledger.RequirementInherit)
-	mk(underNo.ID, "NIY", ledger.RequirementYes)
+	root := mk(0, "R", ledger.FlagInherit)
+	group := mk(root.ID, "G", ledger.FlagYes)
+	no := mk(group.ID, "N", ledger.FlagNo)
+	inherit := mk(group.ID, "I", ledger.FlagInherit)
+	underNo := mk(no.ID, "NI", ledger.FlagInherit)
+	mk(inherit.ID, "II", ledger.FlagInherit)
+	mk(underNo.ID, "NIY", ledger.FlagYes)
 	for _, tt := range []struct {
 		code string
-		own  ledger.CounterpartyRequirement
+		own  ledger.InheritedFlag
 		eff  bool
 	}{
-		{"R", ledger.RequirementInherit, false}, {"R~G", ledger.RequirementYes, true},
-		{"R~G~N", ledger.RequirementNo, false}, {"R~G~I", ledger.RequirementInherit, true},
-		{"R~G~N~NI", ledger.RequirementInherit, false}, {"R~G~I~II", ledger.RequirementInherit, true},
-		{"R~G~N~NI~NIY", ledger.RequirementYes, true},
+		{"R", ledger.FlagInherit, false}, {"R~G", ledger.FlagYes, true},
+		{"R~G~N", ledger.FlagNo, false}, {"R~G~I", ledger.FlagInherit, true},
+		{"R~G~N~NI", ledger.FlagInherit, false}, {"R~G~I~II", ledger.FlagInherit, true},
+		{"R~G~N~NI~NIY", ledger.FlagYes, true},
 	} {
 		if own, eff := env.effective(tt.code); own != tt.own || eff != tt.eff {
 			t.Errorf("%s: own = %v, effective = %v, want %v, %v", tt.code, own, eff, tt.own, tt.eff)
@@ -88,9 +88,9 @@ func TestEffectiveCounterpartyRequirement(t *testing.T) {
 	}
 	// Изменение признака группы пересчитывает действующее значение потомков, которые наследуют.
 	in := env.input("R~G")
-	in.CounterpartyRequired = ledger.RequirementNo
+	in.CounterpartyRequired = ledger.FlagNo
 	got := env.updateOK(group.ID, in)
-	if got.CounterpartyRequired != ledger.RequirementNo || got.CounterpartyRequiredEffective {
+	if got.CounterpartyRequired != ledger.FlagNo || got.CounterpartyRequiredEffective {
 		t.Errorf("updated group = %+v", got)
 	}
 	if _, eff := env.effective("R~G~I~II"); eff {
@@ -100,8 +100,8 @@ func TestEffectiveCounterpartyRequirement(t *testing.T) {
 		t.Error("explicit value must not follow the group")
 	}
 	// Сброс в "наследовать" - снова "нет" по умолчанию.
-	in.CounterpartyRequired = ledger.RequirementInherit
-	if got = env.updateOK(group.ID, in); got.CounterpartyRequired != ledger.RequirementInherit || got.CounterpartyRequiredEffective {
+	in.CounterpartyRequired = ledger.FlagInherit
+	if got = env.updateOK(group.ID, in); got.CounterpartyRequired != ledger.FlagInherit || got.CounterpartyRequiredEffective {
 		t.Errorf("reset group = %+v", got)
 	}
 	if v := env.queryStr(`SELECT ifnull(counterparty_required, 'NULL') FROM ledger_accounts WHERE full_code = 'R~G'`); v != "NULL" {
@@ -118,8 +118,8 @@ func TestEffectiveCounterpartyRequirement(t *testing.T) {
 
 func TestAccountCounterpartyStoredValues(t *testing.T) {
 	env := accountEnv(t)
-	for r, want := range map[ledger.CounterpartyRequirement]string{ledger.RequirementYes: "1", ledger.RequirementNo: "0",
-		ledger.RequirementInherit: "NULL"} {
+	for r, want := range map[ledger.InheritedFlag]string{ledger.FlagYes: "1", ledger.FlagNo: "0",
+		ledger.FlagInherit: "NULL"} {
 		a := env.createOK(ledger.AccountInput{Code: ledger.AccountCode("S" + want), Name: "n", Currency: "USD",
 			Kind: ledger.KindAssets, CounterpartyRequired: r})
 		got := env.queryStr(`SELECT ifnull(counterparty_required, 'NULL') FROM ledger_accounts WHERE id = ?`, int64(a.ID))
@@ -140,7 +140,7 @@ func TestTradingAccountCounterpartyRequired(t *testing.T) {
 	}
 	before := env.accountDump()
 	in := env.input(trading)
-	in.CounterpartyRequired = ledger.RequirementYes
+	in.CounterpartyRequired = ledger.FlagYes
 	vs := env.updateRejected(acc.ID, in)
 	if got, want := violationPairs(vs), [][2]string{{"counterparty_required", "error.account_counterparty_trading"}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("violations = %v, want %v", got, want)
@@ -155,14 +155,14 @@ func TestTradingAccountCounterpartyRequired(t *testing.T) {
 		t.Errorf("violations = %v, want 2", got)
 	}
 	// "Нет" и "наследовать" допустимы; группа торговых счетов (не торговый счет) может быть "да".
-	for _, r := range []ledger.CounterpartyRequirement{ledger.RequirementNo, ledger.RequirementInherit} {
+	for _, r := range []ledger.InheritedFlag{ledger.FlagNo, ledger.FlagInherit} {
 		in = env.input(trading)
 		in.CounterpartyRequired = r
 		env.updateOK(acc.ID, in)
 	}
 	group := env.accounts()[cTrading]
 	gin := env.input(cTrading)
-	gin.CounterpartyRequired = ledger.RequirementYes
+	gin.CounterpartyRequired = ledger.FlagYes
 	if got := env.updateOK(group.ID, gin); !got.CounterpartyRequiredEffective {
 		t.Errorf("trading group = %+v", got)
 	}
@@ -323,7 +323,7 @@ func TestPostCounterpartyRulesAtPostingOnly(t *testing.T) {
 	// Признак "нет" на группе после проведения: операция остается проведенной с контрагентом.
 	rentAcc := env.accounts()[cRent]
 	in := env.input(cRent)
-	in.CounterpartyRequired = ledger.RequirementNo
+	in.CounterpartyRequired = ledger.FlagNo
 	env.updateOK(rentAcc.ID, in)
 	list, err := env.svc.ListBatches(env.ctx, ledger.BatchFilter{Counterparty: landlord})
 	if err != nil {
@@ -350,7 +350,7 @@ func TestPostTradingLinesFollowCounterpartyRule(t *testing.T) {
 	env.post(id)
 	group := env.accounts()[cTrading]
 	in := env.input(cTrading)
-	in.CounterpartyRequired = ledger.RequirementYes // торговые счета валют наследуют "да"
+	in.CounterpartyRequired = ledger.FlagYes // торговые счета валют наследуют "да"
 	env.updateOK(group.ID, in)
 	if !env.accounts()[cTradingOf("JPY")].CounterpartyRequiredEffective {
 		t.Fatal("trading account must inherit the group value")

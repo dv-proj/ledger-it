@@ -3,7 +3,6 @@ package api
 
 import (
 	"context"
-	"errors"
 
 	"github.com/dv-proj/ledger-it/internal/api/ledgerpb"
 	"github.com/dv-proj/ledger-it/internal/database"
@@ -16,7 +15,8 @@ import (
 //
 //go:generate minimock -i databaseShell -o databaseshell_mock_test.go -n DatabaseShellMock -p api
 type databaseShell interface {
-	CreateDatabase(ctx context.Context, path database.Path, params database.CreateParams) (database.Info, error)
+	CreateDatabase(ctx context.Context, path database.Path,
+		params database.CreateParams) (database.Info, []ledger.Violation, error)
 	Settings(ctx context.Context) (database.Settings, error)
 	ValidateSettings(ctx context.Context, u database.SettingsUpdate) ([]ledger.Violation, error)
 	UpdateSettings(ctx context.Context, u database.SettingsUpdate) ([]ledger.Violation, error)
@@ -36,40 +36,8 @@ func NewDatabaseService(sh databaseShell) *DatabaseService {
 }
 
 // invalidParams создает ошибку JSON-RPC "неверные параметры".
-func invalidParams(msg string) error { return invalidParamsError(msg) }
-
-// invalidParamsError создает *jsonrpc.Error "неверные параметры".
-func invalidParamsError(msg string) *jsonrpc.Error {
+func invalidParams(msg string) error {
 	return &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "Invalid params: " + msg}
-}
-
-// invalidParamsViolations создает ошибку "неверные параметры" с нарушениями в Data.
-func invalidParamsViolations(verr *database.ValidationError) error {
-	err := invalidParamsError(verr.Error())
-	if len(verr.Violations) > 0 {
-		err.Data = map[string]any{"violations": violationsJSON(verr.Violations)}
-	}
-	return err
-}
-
-// violationJSON - нарушение в Data ошибки JSON-RPC (имена полей как в protobuf JSON).
-type violationJSON struct {
-	Field   string            `json:"field"`
-	Key     string            `json:"key"`
-	Params  map[string]string `json:"params"`
-	Message string            `json:"message"`
-}
-
-func violationsJSON(vs []ledger.Violation) []violationJSON {
-	res := make([]violationJSON, len(vs))
-	for i, v := range vs {
-		params := v.Params
-		if params == nil {
-			params = map[string]string{}
-		}
-		res[i] = violationJSON{Field: v.Field, Key: v.Key, Params: params, Message: v.Message}
-	}
-	return res
 }
 
 // ValidateCreateDatabase проверяет параметры создания БД; нарушения возвращаются в ответе.
@@ -163,24 +131,24 @@ func settingsUpdate(req *ledgerpb.UpdateSettingsRequest) database.SettingsUpdate
 	}
 }
 
-// CreateDatabase создает БД, открывает ее и возвращает путь (с расширением) и название.
-func (s *DatabaseService) CreateDatabase(ctx context.Context, req *ledgerpb.CreateDatabaseRequest) (*ledgerpb.DatabaseInfo, error) {
+// CreateDatabase создает БД, открывает ее и возвращает путь (с расширением) и название; при нарушениях
+// проверки параметров возвращает их, ничего не создавая. Отсутствующая валюта - нарушения ее полей.
+func (s *DatabaseService) CreateDatabase(ctx context.Context,
+	req *ledgerpb.CreateDatabaseRequest) (*ledgerpb.CreateDatabaseResult, error) {
 	if req.GetPath() == "" {
 		return nil, invalidParams(database.ErrEmptyPath.Error())
 	}
-	if req.GetCurrency() == nil {
-		return nil, invalidParams("currency is required")
-	}
 	path := database.WithExtension(database.Path(req.GetPath()))
-	info, err := s.shell.CreateDatabase(ctx, path, createParams(req))
+	info, vs, err := s.shell.CreateDatabase(ctx, path, createParams(req))
 	if err != nil {
-		var verr *database.ValidationError
-		if errors.As(err, &verr) {
-			return nil, invalidParamsViolations(verr)
-		}
 		return nil, err
 	}
-	return &ledgerpb.DatabaseInfo{Path: string(info.Path), Title: info.Title}, nil
+	if len(vs) > 0 {
+		return &ledgerpb.CreateDatabaseResult{Violations: validationResult(vs).GetViolations()}, nil
+	}
+	return &ledgerpb.CreateDatabaseResult{
+		Info: &ledgerpb.DatabaseInfo{Path: string(info.Path), Title: info.Title},
+	}, nil
 }
 
 // createParams переводит запрос в доменные типы.

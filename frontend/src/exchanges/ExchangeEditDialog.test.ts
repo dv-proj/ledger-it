@@ -12,7 +12,7 @@ vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listKinds: vi.fn(), listAccounts: vi.fn()},
-  exchangeService: {createExchange: vi.fn(), updateExchange: vi.fn(), postExchange: vi.fn()},
+  exchangeService: {createExchange: vi.fn(), updateExchange: vi.fn(), postExchange: vi.fn(), unpostExchange: vi.fn()},
 }))
 
 const mounted: VueWrapper[] = []
@@ -135,6 +135,53 @@ describe('ExchangeEditDialog', () => {
     expect(pickerLabel(w.find('[data-test=counterparty]'))).toBe('B')
   })
 
+  describe('posted exchange', () => {
+    const fields = (w: VueWrapper) => ['from-account', 'to-account', 'counterparty', 'from-amount', 'to-amount', 'note'].map((n) => w.find(`[data-test=${n}]`).attributes('disabled') !== undefined)
+
+    it('opens read-only with the notice, unpost and close buttons; Ctrl+Enter sends nothing', async () => {
+      const w = await mountDialog(exchange('4', {posted: true}))
+      expect(w.find('.dialog-title-text').text()).toBe('Currency exchange (posted)')
+      expect(w.find('[data-test=view-notice]').text()).toBe('The exchange is posted. Cancel the posting to edit it.')
+      expect(fields(w)).toEqual([true, true, true, true, true, true])
+      expect((w.find('.exchange-form input[type=text]').element as HTMLInputElement).disabled).toBe(true)
+      expect(w.find('footer button[type=submit]').exists()).toBe(false)
+      expect(w.find('[data-test=save-and-post]').exists()).toBe(false)
+      expect(w.find('[data-test=unpost]').attributes('title')).toContain('Shift+F9')
+      expect(w.find('footer .btn:last-child').text()).toBe('Close')
+      await w.find('[data-test=unpost]').trigger('keydown', {key: 'Enter', ctrlKey: true})
+      await w.find('[data-test=unpost]').trigger('keydown', {key: 'Enter', ctrlKey: true, shiftKey: true})
+      await flushPromises()
+      expect(exchangeService.updateExchange).not.toHaveBeenCalled()
+      expect(exchangeService.postExchange).not.toHaveBeenCalled()
+    })
+
+    it('unposts with the button and switches to edit mode', async () => {
+      vi.mocked(exchangeService.unpostExchange).mockResolvedValue({exchange: exchange('4'), violations: []})
+      const w = await mountDialog(exchange('4', {posted: true}))
+      await w.find('[data-test=unpost]').trigger('click')
+      await flushPromises()
+      expect(exchangeService.unpostExchange).toHaveBeenCalledWith({id: '4'})
+      expect(w.emitted('saved')![0]).toEqual(['4'])
+      expect(w.emitted('close')).toBeUndefined()
+      expect(w.find('.dialog-title-text').text()).toBe('Currency exchange')
+      expect(w.find('[data-test=view-notice]').exists()).toBe(false)
+      expect(fields(w)).toEqual([false, false, false, false, false, false])
+      expect(w.find('[data-test=save-and-post]').exists()).toBe(true)
+    })
+
+    it('unposts with Shift+F9; violations open the window and the dialog stays read-only', async () => {
+      vi.mocked(exchangeService.unpostExchange).mockResolvedValue({exchange: undefined, violations: [violation('id', 'error.exchange_not_posted')]})
+      const w = await mountDialog(exchange('4', {posted: true}))
+      await w.find('[data-test=unpost]').trigger('keydown', {key: 'F9', shiftKey: true})
+      await flushPromises()
+      expect(exchangeService.unpostExchange).toHaveBeenCalledWith({id: '4'})
+      expect(document.body.textContent).toContain('The document posting was not cancelled')
+      expect(document.body.querySelector('[data-test=violations-list]')).not.toBeNull()
+      expect(w.find('[data-test=view-notice]').exists()).toBe(true)
+      expect(w.emitted('saved')).toBeUndefined()
+    })
+  })
+
   describe('save and post', () => {
     it('saves, posts and closes with the saved id', async () => {
       vi.mocked(exchangeService.createExchange).mockResolvedValue({exchange: exchange('9'), violations: []})
@@ -169,6 +216,18 @@ describe('ExchangeEditDialog', () => {
       await saveAndPost(w)
       expect(w.emitted('close')).toBeUndefined()
       expect(w.emitted('saved')![0]).toEqual(['9'])
+      // окно сводки: поля шапки в порядке формы с подписями, затем общие нарушения; OK закрывает его и ставит фокус на первое ошибочное поле
+      const list = document.body.querySelector('[data-test=violations-list]')
+      expect(document.body.textContent).toContain('The document was not posted')
+      expect(Array.from(list!.querySelectorAll('li')).map((li) => li.textContent)).toEqual([
+        expect.stringMatching(/^Counterparty: Unknown counterparty/),
+        'From account: Currency USD has no trading account.',
+        'The amount must be greater than zero.',
+      ])
+      ;(document.body.querySelector('[data-test=violations-ok]') as HTMLElement).click()
+      await flushPromises()
+      expect(document.body.querySelector('[data-test=violations-list]')).toBeNull()
+      expect(document.activeElement).toBe(w.find('[data-test=counterparty]').element)
       expect(w.find('.dialog-title-text').text()).toBe('Currency exchange')
       const errors = w.findAll('.field').map((f) => f.find('.error').exists() ? f.find('.error').text() : '')
       expect(errors[1]).toContain('Unknown counterparty')

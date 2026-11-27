@@ -54,7 +54,7 @@ describe('RatesDialog', () => {
     expect(rows).toHaveLength(2)
     const cells = rows[0]!.findAll('td').map((c) => c.text())
     expect(cells[0]).toMatch(/^\d{2}\.\d{2}\.2026 \d{2}:\d{2}$/)
-    expect(cells.slice(1)).toEqual(['USD $ US Dollar', 'UZS Uzbekistani Som', '100,00', '1\u00A0195\u00A0075,00', '1 USD = 11\u00A0950,75 UZS'])
+    expect(cells.slice(1)).toEqual(['USD', 'UZS', '100,00', '1\u00A0195\u00A0075,00', '1 USD = 11\u00A0950,75 UZS'])
     expect(w.findAll('tbody tr')[0]!.classes()).toContain('selected')
     w.unmount()
   })
@@ -139,7 +139,7 @@ describe('RatesDialog', () => {
     }
 
     it('Delete key asks for confirmation, then deletes the selected rate and reloads', async () => {
-      vi.mocked(exchangeRateService.deleteExchangeRate).mockResolvedValue({})
+      vi.mocked(exchangeRateService.deleteExchangeRate).mockResolvedValue({violations: []})
       const w = await mountDialog()
       await w.find('.rates').trigger('keydown', {key: 'F8'})
       await flushPromises()

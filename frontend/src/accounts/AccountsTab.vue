@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
-import {type Account} from '@/api/gen/account'
-import {CounterpartyRequirement} from '@/api/gen/counterparty'
+import {type Account, InheritedFlag} from '@/api/gen/account'
 import AccountEditDialog from './AccountEditDialog.vue'
 import {defaultParentId} from './accountForm'
 import {useDialogs} from '@/dialogs/store'
@@ -10,7 +10,8 @@ import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {useAccountsList} from './accountsList'
-import {accountCurrencyLabel, displayMinor, formatBalance, isNegative, missingRatesText} from './tree'
+import {displayMinor, formatBalance, isNegative, missingRatesText} from './tree'
+import {currencyCode} from '@/format/refs'
 
 const {t} = useI18n()
 const shell = useShell()
@@ -60,24 +61,28 @@ const missingTitle = (a: Account): string => t('accounts.missing_rate.tooltip', 
 
 function onKeydown(e: KeyboardEvent): void {
   if (e.altKey || e.ctrlKey || e.metaKey) return
-  if (list.onKey(e.key)) e.preventDefault()
+  // Enter открывает редактор выбранного счета (как F7); свертывание - пробел и стрелки
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    openEdit()
+  } else if (list.onKey(e.key)) e.preventDefault()
 }
 
-// F5 обновляет данные, пока вкладка показана и поверх нет диалогов
-const dialogOpen = (): boolean => !!editor.value || dialogs.ratesOpen.value || dialogs.currenciesOpen.value || dialogs.counterpartiesOpen.value || dialogs.settingsOpen.value || dialogs.createDbOpen.value || dialogs.aboutOpen.value || !!dialogs.message.value || !!dialogs.confirm.value
-// Горячие клавиши: F2 - новый счет (родитель по умолчанию - как у выбранного, меняется в диалоге), F7 - изменить, F8 - удалить
+// Горячие клавиши работают, пока вкладка показана и поверх нет никаких диалогов (включая окна выбора)
+const dialogOpen = (): boolean => !!editor.value || dialogs.anyOpen()
+// Горячие клавиши: F2 - новый счет (родитель по умолчанию - как у выбранного, меняется в диалоге), F7 - изменить, F8 - удалить, F5 - обновить
 function onWindowKeydown(e: KeyboardEvent): void {
-  if (dialogOpen() || e.altKey || e.metaKey) return
-  if (e.key === 'F5' && !e.ctrlKey) {
+  if (dialogOpen() || e.altKey || e.ctrlKey || e.metaKey) return
+  if (e.key === 'F5') {
     e.preventDefault()
     void list.reload()
   } else if (e.key === 'F2') {
     e.preventDefault()
     openNew()
-  } else if (e.key === 'F7' && !e.ctrlKey) {
+  } else if (e.key === 'F7') {
     e.preventDefault()
     openEdit()
-  } else if (e.key === 'F8' && !e.ctrlKey) {
+  } else if (e.key === 'F8') {
     e.preventDefault()
     void list.removeSelected()
   }
@@ -119,10 +124,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 <template>
   <div class="accounts">
     <div class="bar">
-      <button type="button" class="btn" :title="`${t('accounts.button.new')} (F2)`" @click="openNew()">{{ t('accounts.button.new') }} (F2)</button>
-      <button type="button" class="btn" :disabled="!list.selected.value" :title="`${t('accounts.button.edit')} (F7)`" @click="openEdit">{{ t('accounts.button.edit') }} (F7)</button>
-      <button type="button" class="btn" :disabled="!list.selected.value" :title="`${t('accounts.button.delete')} (F8)`" @click="list.removeSelected()">{{ t('accounts.button.delete') }} (F8)</button>
-      <button type="button" class="btn" :disabled="list.loading.value" :title="`${t('accounts.refresh')} (F5)`" @click="list.reload()">{{ t('accounts.refresh') }} (F5)</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'toolbar.hint.account_new', 'F2')" @click="openNew()">{{ t('accounts.button.new') }}</button>
+      <button type="button" class="btn" :disabled="!list.selected.value" :title="hotkeyHint(t, 'toolbar.hint.account_edit', 'F7')" @click="openEdit">{{ t('accounts.button.edit') }}</button>
+      <button type="button" class="btn" :disabled="!list.selected.value" :title="hotkeyHint(t, 'toolbar.hint.account_delete', 'F8')" @click="list.removeSelected()">{{ t('accounts.button.delete') }}</button>
+      <button type="button" class="btn" :disabled="list.loading.value" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" @click="list.reload()">{{ t('accounts.refresh') }}</button>
     </div>
     <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onKeydown">
       <table :style="tableStyle">
@@ -142,7 +147,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         </thead>
         <tbody>
         <tr v-for="a in rows" :key="a.id" :class="{selected: a.id === selectedId}" :aria-selected="a.id === selectedId"
-            @click="list.select(a.id)" @dblclick="a.has_children && list.toggle(a.id)">
+            @click="list.select(a.id)" @dblclick="list.select(a.id); openEdit()">
           <td>
             <span class="code" :style="{paddingLeft: `${a.level * INDENT_PX}px`}">
               <button v-if="a.has_children" type="button" class="toggle" tabindex="-1" :aria-expanded="!isCollapsed(a.id)"
@@ -153,8 +158,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           </td>
           <td>{{ a.name }}<span v-if="a.is_virtual" class="virtual" :title="t('accounts.virtual.tooltip')" :aria-label="t('accounts.virtual.tooltip')"> ◌</span></td>
           <td>{{ kindName(a.kind_id) }}</td>
-          <td>{{ accountCurrencyLabel(a.currency) }}</td>
-          <td :title="a.counterparty_required === CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_UNSPECIFIED ? t('accounts.counterparty.inherit') : undefined">{{ t(a.counterparty_required_effective ? 'accounts.counterparty.yes' : 'accounts.counterparty.no') }}</td>
+          <td>{{ currencyCode(a.currency) }}</td>
+          <td :title="a.counterparty_required === InheritedFlag.INHERITED_FLAG_UNSPECIFIED ? t('accounts.counterparty.inherit') : undefined">{{ t(a.counterparty_required_effective ? 'accounts.counterparty.yes' : 'accounts.counterparty.no') }}</td>
           <td class="num" :class="{negative: isNegative(shown(a, a.balance))}">{{ balance(a) }}</td>
           <td v-if="a.missing_rates.length > 0" class="num missing" :title="missingTitle(a)">{{ t('accounts.missing_rate') }}</td>
           <td v-else class="num" :class="{negative: isNegative(shown(a, a.total_balance))}">{{ total(a) }}</td>

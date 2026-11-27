@@ -83,16 +83,20 @@ func TestCreateDatabaseConvertsRequest(t *testing.T) {
 		TestData:         true,
 	}
 	env.shell.CreateDatabaseMock.Expect(minimock.AnyContext, "/data/home.ledgerit", wantParams).
-		Return(database.Info{Path: "/data/home.ledgerit", Title: "Home"}, nil)
+		Return(database.Info{Path: "/data/home.ledgerit", Title: "Home"}, nil, nil)
 	resp := env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, createReq)
 	if resp.Error != nil {
 		t.Fatalf("error = %+v", resp.Error)
 	}
 	var got struct {
-		Path  string `json:"path"`
-		Title string `json:"title"`
+		Info struct {
+			Path  string `json:"path"`
+			Title string `json:"title"`
+		} `json:"info"`
+		Violations violationsJSONList `json:"violations"`
 	}
-	if err := json.Unmarshal(resp.Result, &got); err != nil || got.Path != "/data/home.ledgerit" || got.Title != "Home" {
+	if err := json.Unmarshal(resp.Result, &got); err != nil || got.Info.Path != "/data/home.ledgerit" ||
+		got.Info.Title != "Home" || len(got.Violations) != 0 {
 		t.Errorf("result = %s, err = %v", resp.Result, err)
 	}
 }
@@ -106,18 +110,15 @@ func TestCreateDatabaseErrors(t *testing.T) {
 		wantMsg  string
 	}{
 		{"empty path", `{"title":"t","currency":{"id":"USD"}}`, nil, jsonrpc.CodeInvalidParams, "empty database path"},
-		{"no currency", `{"path":"/x/a","title":"t"}`, nil, jsonrpc.CodeInvalidParams, "currency is required"},
-		{"validation error", createReq, &database.ValidationError{Err: errors.New("database title is empty")},
-			jsonrpc.CodeInvalidParams, "database title is empty"},
-		{"wrapped validation error", createReq, wrapped(&database.ValidationError{Err: errors.New("bad separator")}),
-			jsonrpc.CodeInvalidParams, "bad separator"},
 		{"other error", createReq, errors.New("disk is full"), jsonrpc.CodeApplication, "disk is full"},
+		{"wrapped error", createReq, errors.Join(errors.New("create database"), errors.New("disk is full")),
+			jsonrpc.CodeApplication, "disk is full"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			env := newMockedEnv(t)
 			if tt.mockErr != nil {
-				env.shell.CreateDatabaseMock.Return(database.Info{}, tt.mockErr)
+				env.shell.CreateDatabaseMock.Return(database.Info{}, nil, tt.mockErr)
 			}
 			resp := env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, tt.params)
 			if resp.Error == nil || resp.Error.Code != tt.wantCode || !strings.Contains(resp.Error.Message, tt.wantMsg) {
@@ -127,7 +128,23 @@ func TestCreateDatabaseErrors(t *testing.T) {
 	}
 }
 
-func wrapped(err error) error { return errors.Join(errors.New("create database"), err) }
+func TestCreateDatabaseViolations(t *testing.T) {
+	env := newMockedEnv(t)
+	env.shell.CreateDatabaseMock.Return(database.Info{}, []ledger.Violation{
+		{Field: "title", Key: "dialog.create_db.error.title_required", Message: "database title is empty"}}, nil)
+	resp := env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, createReq)
+	if resp.Error != nil {
+		t.Fatalf("error = %+v", resp.Error)
+	}
+	var got struct {
+		Info       *json.RawMessage   `json:"info"`
+		Violations violationsJSONList `json:"violations"`
+	}
+	if err := json.Unmarshal(resp.Result, &got); err != nil || got.Info != nil || len(got.Violations) != 1 ||
+		got.Violations[0].Field != "title" || got.Violations[0].Key != "dialog.create_db.error.title_required" {
+		t.Errorf("result = %s, err = %v", resp.Result, err)
+	}
+}
 
 func TestCreateDatabaseWithRealShell(t *testing.T) {
 	dir := t.TempDir()
@@ -152,15 +169,37 @@ func TestCreateDatabaseWithRealShell(t *testing.T) {
 	}
 
 	bad := strings.Replace(params, `"code_separator":":"`, `"code_separator":"~"`, 1)
-	if resp = env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, bad); resp.Error == nil ||
-		resp.Error.Code != jsonrpc.CodeInvalidParams {
-		t.Errorf("invalid separator: error = %+v", resp.Error)
+	bad = strings.Replace(bad, `home"`, `bad"`, 1)
+	if resp = env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, bad); resp.Error != nil {
+		t.Fatalf("invalid separator: error = %+v", resp.Error)
 	}
-	wantData := map[string]any{"violations": []any{map[string]any{
+	wantRes := map[string]any{"info": nil, "violations": []any{map[string]any{
 		"field": "code_separator", "key": "dialog.create_db.error.separator_invalid",
 		"params": map[string]any{}, "message": "code separator must not be the full code separator \"~\""}}}
-	if gotData := normalizeJSON(t, resp.Error.Data); !reflect.DeepEqual(gotData, wantData) {
-		t.Errorf("error data = %v, want %v", gotData, wantData)
+	if got := normalizeJSON(t, resp.Result); !reflect.DeepEqual(got, wantRes) {
+		t.Errorf("result = %v, want %v", got, wantRes)
+	}
+
+	// Отсутствующая валюта - нарушения ее полей, а не ошибка.
+	noCur := `{"path":"` + filepath.ToSlash(filepath.Join(dir, "nocur")) + `","title":"T","language":"en_US",` +
+		`"code_separator":":","date_format":"YYYY.MM.DD","time_format":"hh:mm:ss","decimal_separator":"."}`
+	if resp = env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, noCur); resp.Error != nil {
+		t.Fatalf("no currency: error = %+v", resp.Error)
+	}
+	var res struct {
+		Violations violationsJSONList `json:"violations"`
+	}
+	if err := json.Unmarshal(resp.Result, &res); err != nil || len(res.Violations) == 0 ||
+		res.Violations[0].Field != "currency.id" {
+		t.Errorf("no currency: result = %s", resp.Result)
+	}
+	for _, name := range []string{"bad.ledgerit", "nocur.ledgerit"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Errorf("%s must not be created: %v", name, err)
+		}
+	}
+	if snap := sh.Snapshot(); string(snap.DBPath) != want {
+		t.Errorf("failed create changed the state: %+v", snap)
 	}
 }
 

@@ -70,8 +70,8 @@ func TestShellState(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := dbtest.NewPath(t)
-	if _, err := sh.CreateDatabase(app.ctx, path, dbtest.Params()); err != nil {
-		t.Fatal(err)
+	if _, vs, err := sh.CreateDatabase(app.ctx, path, dbtest.Params()); err != nil || len(vs) > 0 {
+		t.Fatalf("err = %v, violations = %+v", err, vs)
 	}
 	got = app.ShellState()
 	if got.DBPath != string(path) || got.DBTitle != "Test DB" || !got.WAL {
@@ -103,7 +103,7 @@ func TestSetThemeBinding(t *testing.T) {
 
 func TestSetWAL(t *testing.T) {
 	app, sh := newTestApp(t)
-	if _, err := sh.CreateDatabase(app.ctx, dbtest.NewPath(t), dbtest.Params()); err != nil {
+	if _, _, err := sh.CreateDatabase(app.ctx, dbtest.NewPath(t), dbtest.Params()); err != nil {
 		t.Fatal(err)
 	}
 	for _, enabled := range []bool{true, false} {

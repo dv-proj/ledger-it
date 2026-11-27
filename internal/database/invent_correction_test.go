@@ -631,7 +631,7 @@ func TestPostCorrectionViolationFields(t *testing.T) {
 	env := newInventEnv(t)
 	env.receive(5, 1500, env.usd2)
 	req := env.createOK(ledger.AccountInput{Code: "REQ", Name: "REQ", Currency: "USD", Kind: ledger.KindAssets,
-		CounterpartyRequired: ledger.RequirementYes}).ID
+		CounterpartyRequired: ledger.FlagYes}).ID
 	in := env.cor(env.ln(1, 100, env.usd2), env.ln(-1, -50, env.usd2))
 	in.FromAccountID = req
 	_, vs, err := env.svc.PostInventJournal(env.ctx, env.newJ(in).ID)

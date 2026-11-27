@@ -14,7 +14,7 @@ type exchangeRateShell interface {
 	ListExchangeRates(ctx context.Context, f ledger.RateFilter) ([]ledger.ExchangeRate, error)
 	CreateExchangeRate(ctx context.Context, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error)
 	UpdateExchangeRate(ctx context.Context, id ledger.RateID, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error)
-	DeleteExchangeRate(ctx context.Context, id ledger.RateID) error
+	DeleteExchangeRate(ctx context.Context, id ledger.RateID) ([]ledger.Violation, error)
 }
 
 // ExchangeRateService реализует ledgerpb.ExchangeRateServiceServer.
@@ -70,10 +70,11 @@ func (s *ExchangeRateService) UpdateExchangeRate(ctx context.Context,
 // DeleteExchangeRate удаляет курс с заданным id; неизвестный id - ошибка.
 func (s *ExchangeRateService) DeleteExchangeRate(ctx context.Context,
 	req *ledgerpb.DeleteExchangeRateRequest) (*ledgerpb.DeleteExchangeRateResponse, error) {
-	if err := s.shell.DeleteExchangeRate(ctx, ledger.RateID(req.GetId())); err != nil {
+	vs, err := s.shell.DeleteExchangeRate(ctx, ledger.RateID(req.GetId()))
+	if err != nil {
 		return nil, err
 	}
-	return &ledgerpb.DeleteExchangeRateResponse{}, nil
+	return &ledgerpb.DeleteExchangeRateResponse{Violations: validationResult(vs).Violations}, nil
 }
 
 // rateInput переводит запрос в доменные типы.

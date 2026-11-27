@@ -20,7 +20,7 @@ type DatabaseShellMock struct {
 	t          minimock.Tester
 	finishOnce sync.Once
 
-	funcCreateDatabase          func(ctx context.Context, path database.Path, params database.CreateParams) (i1 database.Info, err error)
+	funcCreateDatabase          func(ctx context.Context, path database.Path, params database.CreateParams) (i1 database.Info, va1 []ledger.Violation, err error)
 	funcCreateDatabaseOrigin    string
 	inspectFuncCreateDatabase   func(ctx context.Context, path database.Path, params database.CreateParams)
 	afterCreateDatabaseCounter  uint64
@@ -125,6 +125,7 @@ type DatabaseShellMockCreateDatabaseParamPtrs struct {
 // DatabaseShellMockCreateDatabaseResults contains results of the databaseShell.CreateDatabase
 type DatabaseShellMockCreateDatabaseResults struct {
 	i1  database.Info
+	va1 []ledger.Violation
 	err error
 }
 
@@ -252,7 +253,7 @@ func (mmCreateDatabase *mDatabaseShellMockCreateDatabase) Inspect(f func(ctx con
 }
 
 // Return sets up results that will be returned by databaseShell.CreateDatabase
-func (mmCreateDatabase *mDatabaseShellMockCreateDatabase) Return(i1 database.Info, err error) *DatabaseShellMock {
+func (mmCreateDatabase *mDatabaseShellMockCreateDatabase) Return(i1 database.Info, va1 []ledger.Violation, err error) *DatabaseShellMock {
 	if mmCreateDatabase.mock.funcCreateDatabase != nil {
 		mmCreateDatabase.mock.t.Fatalf("DatabaseShellMock.CreateDatabase mock is already set by Set")
 	}
@@ -260,13 +261,13 @@ func (mmCreateDatabase *mDatabaseShellMockCreateDatabase) Return(i1 database.Inf
 	if mmCreateDatabase.defaultExpectation == nil {
 		mmCreateDatabase.defaultExpectation = &DatabaseShellMockCreateDatabaseExpectation{mock: mmCreateDatabase.mock}
 	}
-	mmCreateDatabase.defaultExpectation.results = &DatabaseShellMockCreateDatabaseResults{i1, err}
+	mmCreateDatabase.defaultExpectation.results = &DatabaseShellMockCreateDatabaseResults{i1, va1, err}
 	mmCreateDatabase.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
 	return mmCreateDatabase.mock
 }
 
 // Set uses given function f to mock the databaseShell.CreateDatabase method
-func (mmCreateDatabase *mDatabaseShellMockCreateDatabase) Set(f func(ctx context.Context, path database.Path, params database.CreateParams) (i1 database.Info, err error)) *DatabaseShellMock {
+func (mmCreateDatabase *mDatabaseShellMockCreateDatabase) Set(f func(ctx context.Context, path database.Path, params database.CreateParams) (i1 database.Info, va1 []ledger.Violation, err error)) *DatabaseShellMock {
 	if mmCreateDatabase.defaultExpectation != nil {
 		mmCreateDatabase.mock.t.Fatalf("Default expectation is already set for the databaseShell.CreateDatabase method")
 	}
@@ -297,8 +298,8 @@ func (mmCreateDatabase *mDatabaseShellMockCreateDatabase) When(ctx context.Conte
 }
 
 // Then sets up databaseShell.CreateDatabase return parameters for the expectation previously defined by the When method
-func (e *DatabaseShellMockCreateDatabaseExpectation) Then(i1 database.Info, err error) *DatabaseShellMock {
-	e.results = &DatabaseShellMockCreateDatabaseResults{i1, err}
+func (e *DatabaseShellMockCreateDatabaseExpectation) Then(i1 database.Info, va1 []ledger.Violation, err error) *DatabaseShellMock {
+	e.results = &DatabaseShellMockCreateDatabaseResults{i1, va1, err}
 	return e.mock
 }
 
@@ -324,7 +325,7 @@ func (mmCreateDatabase *mDatabaseShellMockCreateDatabase) invocationsDone() bool
 }
 
 // CreateDatabase implements databaseShell
-func (mmCreateDatabase *DatabaseShellMock) CreateDatabase(ctx context.Context, path database.Path, params database.CreateParams) (i1 database.Info, err error) {
+func (mmCreateDatabase *DatabaseShellMock) CreateDatabase(ctx context.Context, path database.Path, params database.CreateParams) (i1 database.Info, va1 []ledger.Violation, err error) {
 	mm_atomic.AddUint64(&mmCreateDatabase.beforeCreateDatabaseCounter, 1)
 	defer mm_atomic.AddUint64(&mmCreateDatabase.afterCreateDatabaseCounter, 1)
 
@@ -344,7 +345,7 @@ func (mmCreateDatabase *DatabaseShellMock) CreateDatabase(ctx context.Context, p
 	for _, e := range mmCreateDatabase.CreateDatabaseMock.expectations {
 		if minimock.Equal(*e.params, mm_params) {
 			mm_atomic.AddUint64(&e.Counter, 1)
-			return e.results.i1, e.results.err
+			return e.results.i1, e.results.va1, e.results.err
 		}
 	}
 
@@ -381,7 +382,7 @@ func (mmCreateDatabase *DatabaseShellMock) CreateDatabase(ctx context.Context, p
 		if mm_results == nil {
 			mmCreateDatabase.t.Fatal("No results are set for the DatabaseShellMock.CreateDatabase")
 		}
-		return (*mm_results).i1, (*mm_results).err
+		return (*mm_results).i1, (*mm_results).va1, (*mm_results).err
 	}
 	if mmCreateDatabase.funcCreateDatabase != nil {
 		return mmCreateDatabase.funcCreateDatabase(ctx, path, params)
