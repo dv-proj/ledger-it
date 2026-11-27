@@ -5,7 +5,7 @@
 // source: database.proto
 
 /* eslint-disable */
-import { Currency, ValidationResult } from "./common";
+import { Currency, ValidationResult, Violation } from "./common";
 import { ListCurrenciesResponse } from "./reference";
 
 export const protobufPackage = "ledger";
@@ -64,6 +64,15 @@ export interface UpdateSettingsRequest {
   date_format: string;
   time_format: string;
   decimal_separator: string;
+}
+
+/**
+ * CreateDatabaseResult - результат создания БД: сведения о созданной БД либо нарушения проверки
+ * параметров (те же, что у ValidateCreateDatabase). При нарушениях info не заполнено.
+ */
+export interface CreateDatabaseResult {
+  info: DatabaseInfo | undefined;
+  violations: Violation[];
 }
 
 /** DatabaseInfo - сведения об открытой БД. */
@@ -292,6 +301,28 @@ export const UpdateSettingsRequest: MessageFns<UpdateSettingsRequest> = {
   },
 };
 
+export const CreateDatabaseResult: MessageFns<CreateDatabaseResult> = {
+  fromJSON(object: any): CreateDatabaseResult {
+    return {
+      info: isSet(object.info) ? DatabaseInfo.fromJSON(object.info) : undefined,
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: CreateDatabaseResult): unknown {
+    const obj: any = {};
+    if (message.info !== undefined) {
+      obj.info = DatabaseInfo.toJSON(message.info);
+    }
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
 export const DatabaseInfo: MessageFns<DatabaseInfo> = {
   fromJSON(object: any): DatabaseInfo {
     return {
@@ -320,13 +351,14 @@ export const DatabaseServiceDefinition = {
   methods: {
     /**
      * CreateDatabase создает файл БД, применяет миграции, наполняет справочники
-     * и делает созданную БД открытой.
+     * и делает созданную БД открытой. Нарушения проверки возвращаются в ответе, а не ошибкой;
+     * при их наличии ничего не создается. Пустой путь и сбои (ввод-вывод) - ошибки JSON-RPC.
      */
     createDatabase: {
       name: "CreateDatabase",
       requestType: CreateDatabaseRequest as typeof CreateDatabaseRequest,
       requestStream: false,
-      responseType: DatabaseInfo as typeof DatabaseInfo,
+      responseType: CreateDatabaseResult as typeof CreateDatabaseResult,
       responseStream: false,
       options: {},
     },

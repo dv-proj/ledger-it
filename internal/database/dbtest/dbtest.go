@@ -43,8 +43,8 @@ func CreateWith(t testing.TB, params database.CreateParams, opts database.Option
 	t.Helper()
 	svc := database.New()
 	path := NewPath(t)
-	if err := svc.Create(context.Background(), path, params, opts); err != nil {
-		t.Fatalf("create test database: %v", err)
+	if vs, err := svc.Create(context.Background(), path, params, opts); err != nil || len(vs) > 0 {
+		t.Fatalf("create test database: err = %v, violations = %+v", err, vs)
 	}
 	t.Cleanup(func() { _ = svc.Close() })
 	return svc, path

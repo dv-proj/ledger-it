@@ -24,10 +24,9 @@ func (p CreateParams) Formats() ledger.Formats {
 		DecimalSeparator: p.DecimalSeparator}
 }
 
-// Validate проверяет параметры, не обращаясь к файловой системе; возвращает *ValidationError
-// со всеми нарушениями сразу.
-func (p CreateParams) Validate() error {
-	return violationsError(ledger.ValidateCreateParams(p.Title, p.Language, p.Currency, p.Formats()))
+// Validate проверяет параметры, не обращаясь к файловой системе; возвращает все нарушения сразу.
+func (p CreateParams) Validate() []ledger.Violation {
+	return ledger.ValidateCreateParams(p.Title, p.Language, p.Currency, p.Formats())
 }
 
 // buildCurrencies возвращает справочник валют новой БД: только валюта пользователя, а с тестовыми данными -

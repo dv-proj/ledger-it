@@ -55,8 +55,8 @@ func (e *testEnv) createDB(title string) database.Path {
 	p := dbtest.Params()
 	p.Title = title
 	path := dbtest.NewPath(e.t)
-	if _, err := e.shell.CreateDatabase(e.ctx, path, p); err != nil {
-		e.t.Fatal(err)
+	if _, vs, err := e.shell.CreateDatabase(e.ctx, path, p); err != nil || len(vs) > 0 {
+		e.t.Fatalf("err = %v, violations = %+v", err, vs)
 	}
 	return path
 }
@@ -160,15 +160,18 @@ func TestDatabaseLifecycle(t *testing.T) {
 func TestCreateDatabaseResult(t *testing.T) {
 	env := newTestEnv(t, nil)
 	path := dbtest.NewPath(t)
-	info, err := env.shell.CreateDatabase(env.ctx, path, dbtest.Params())
-	if err != nil || info.Path != path || info.Title != "Test DB" {
-		t.Errorf("info = %+v, err = %v", info, err)
+	info, vs, err := env.shell.CreateDatabase(env.ctx, path, dbtest.Params())
+	if err != nil || len(vs) > 0 || info.Path != path || info.Title != "Test DB" {
+		t.Errorf("info = %+v, violations = %+v, err = %v", info, vs, err)
 	}
 	bad := dbtest.Params()
 	bad.Title = ""
-	var verr *database.ValidationError
-	if _, err = env.shell.CreateDatabase(env.ctx, dbtest.NewPath(t), bad); !errors.As(err, &verr) {
-		t.Errorf("err = %v, want a validation error", err)
+	if _, vs, err = env.shell.CreateDatabase(env.ctx, dbtest.NewPath(t), bad); err != nil || len(vs) != 1 ||
+		vs[0].Field != "title" {
+		t.Errorf("violations = %+v, err = %v, want a title violation", vs, err)
+	}
+	if _, _, err = env.shell.CreateDatabase(env.ctx, "", dbtest.Params()); !errors.Is(err, database.ErrEmptyPath) {
+		t.Errorf("err = %v, want ErrEmptyPath", err)
 	}
 	if env.shell.Snapshot().DBPath != path {
 		t.Error("failed create changed the state")

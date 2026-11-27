@@ -33,7 +33,8 @@ type Snapshot struct {
 // db - сервис БД, который использует оболочка.
 type db interface {
 	Open(ctx context.Context, path database.Path, opts database.Options) error
-	Create(ctx context.Context, path database.Path, params database.CreateParams, opts database.Options) error
+	Create(ctx context.Context, path database.Path, params database.CreateParams,
+		opts database.Options) ([]ledger.Violation, error)
 	Close() error
 	SetWAL(ctx context.Context, enabled bool) error
 	Settings(ctx context.Context) (database.Settings, error)
@@ -276,15 +277,21 @@ func (s *Shell) OpenDatabase(ctx context.Context, path database.Path) error {
 	return nil
 }
 
-// CreateDatabase создает БД по выбранному пути, открывает ее и запоминает путь.
-func (s *Shell) CreateDatabase(ctx context.Context, path database.Path, params database.CreateParams) (database.Info, error) {
+// CreateDatabase создает БД по выбранному пути, открывает ее и запоминает путь. При нарушениях проверки
+// параметров возвращает их и ничего не меняет.
+func (s *Shell) CreateDatabase(ctx context.Context, path database.Path,
+	params database.CreateParams) (database.Info, []ledger.Violation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.db.Create(ctx, path, params, s.optionsLocked()); err != nil {
-		return database.Info{}, fmt.Errorf("create database %q: %w", path, err)
+	vs, err := s.db.Create(ctx, path, params, s.optionsLocked())
+	if err != nil {
+		return database.Info{}, nil, fmt.Errorf("create database %q: %w", path, err)
+	}
+	if len(vs) > 0 {
+		return database.Info{}, vs, nil
 	}
 	s.opened(ctx, path)
-	return database.Info{Path: path, Title: s.dbTitle}, nil
+	return database.Info{Path: path, Title: s.dbTitle}, nil, nil
 }
 
 func (s *Shell) optionsLocked() database.Options {

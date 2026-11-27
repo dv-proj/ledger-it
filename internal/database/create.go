@@ -24,12 +24,14 @@ var now = time.Now
 // строится во временном файле рядом с целевым (миграции и начальные данные), и только потом
 // переименовывается в целевой: при любой ошибке целевой файл остается нетронутым, а временный
 // удаляется. Существующий целевой файл заменяется (подтверждение запрашивает диалог сохранения).
-func (s *Service) Create(ctx context.Context, path Path, params CreateParams, opts Options) error {
+// Нарушения проверки параметров возвращаются значением, и тогда ничего не создается; ошибка - пустой
+// путь или сбой.
+func (s *Service) Create(ctx context.Context, path Path, params CreateParams, opts Options) ([]ledger.Violation, error) {
 	if path == "" {
-		return invalidf("%w", ErrEmptyPath)
+		return nil, ErrEmptyPath
 	}
-	if err := params.Validate(); err != nil {
-		return err
+	if vs := params.Validate(); len(vs) > 0 {
+		return vs, nil
 	}
 	currencies := buildCurrencies(params.Language, params.Currency, params.TestData)
 	chart, counterpartyTree := ledger.DefaultChart(), ledger.DefaultCounterparties()
@@ -43,7 +45,7 @@ func (s *Service) Create(ctx context.Context, path Path, params CreateParams, op
 	defer s.mu.Unlock()
 	tmp, err := buildTemp(ctx, string(path), params, currencies, rows)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if s.path == path {
 		// Заменяемый файл открыт этим сервисом: соединение закрывается до замены.
@@ -51,9 +53,9 @@ func (s *Service) Create(ctx context.Context, path Path, params CreateParams, op
 	}
 	if err = replaceFile(tmp, string(path)); err != nil {
 		_ = os.Remove(tmp)
-		return err
+		return nil, err
 	}
-	return s.openLocked(ctx, path, opts)
+	return nil, s.openLocked(ctx, path, opts)
 }
 
 // buildTemp строит БД во временном файле в каталоге целевого файла и возвращает его имя.

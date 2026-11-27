@@ -406,6 +406,60 @@ func (x *UpdateSettingsRequest) GetDecimalSeparator() string {
 	return ""
 }
 
+// CreateDatabaseResult - результат создания БД: сведения о созданной БД либо нарушения проверки
+// параметров (те же, что у ValidateCreateDatabase). При нарушениях info не заполнено.
+type CreateDatabaseResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Info          *DatabaseInfo          `protobuf:"bytes,1,opt,name=info,proto3" json:"info,omitempty"`
+	Violations    []*Violation           `protobuf:"bytes,2,rep,name=violations,proto3" json:"violations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateDatabaseResult) Reset() {
+	*x = CreateDatabaseResult{}
+	mi := &file_database_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateDatabaseResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateDatabaseResult) ProtoMessage() {}
+
+func (x *CreateDatabaseResult) ProtoReflect() protoreflect.Message {
+	mi := &file_database_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateDatabaseResult.ProtoReflect.Descriptor instead.
+func (*CreateDatabaseResult) Descriptor() ([]byte, []int) {
+	return file_database_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *CreateDatabaseResult) GetInfo() *DatabaseInfo {
+	if x != nil {
+		return x.Info
+	}
+	return nil
+}
+
+func (x *CreateDatabaseResult) GetViolations() []*Violation {
+	if x != nil {
+		return x.Violations
+	}
+	return nil
+}
+
 // DatabaseInfo - сведения об открытой БД.
 type DatabaseInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -419,7 +473,7 @@ type DatabaseInfo struct {
 
 func (x *DatabaseInfo) Reset() {
 	*x = DatabaseInfo{}
-	mi := &file_database_proto_msgTypes[5]
+	mi := &file_database_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -431,7 +485,7 @@ func (x *DatabaseInfo) String() string {
 func (*DatabaseInfo) ProtoMessage() {}
 
 func (x *DatabaseInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_database_proto_msgTypes[5]
+	mi := &file_database_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -444,7 +498,7 @@ func (x *DatabaseInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DatabaseInfo.ProtoReflect.Descriptor instead.
 func (*DatabaseInfo) Descriptor() ([]byte, []int) {
-	return file_database_proto_rawDescGZIP(), []int{5}
+	return file_database_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *DatabaseInfo) GetPath() string {
@@ -501,12 +555,17 @@ const file_database_proto_rawDesc = "" +
 	"dateFormat\x12\x1f\n" +
 	"\vtime_format\x18\x06 \x01(\tR\n" +
 	"timeFormat\x12+\n" +
-	"\x11decimal_separator\x18\a \x01(\tR\x10decimalSeparator\"8\n" +
+	"\x11decimal_separator\x18\a \x01(\tR\x10decimalSeparator\"s\n" +
+	"\x14CreateDatabaseResult\x12(\n" +
+	"\x04info\x18\x01 \x01(\v2\x14.ledger.DatabaseInfoR\x04info\x121\n" +
+	"\n" +
+	"violations\x18\x02 \x03(\v2\x11.ledger.ViolationR\n" +
+	"violations\"8\n" +
 	"\fDatabaseInfo\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x14\n" +
-	"\x05title\x18\x02 \x01(\tR\x05title2\xe1\x03\n" +
-	"\x0fDatabaseService\x12E\n" +
-	"\x0eCreateDatabase\x12\x1d.ledger.CreateDatabaseRequest\x1a\x14.ledger.DatabaseInfo\x12Q\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title2\xe9\x03\n" +
+	"\x0fDatabaseService\x12M\n" +
+	"\x0eCreateDatabase\x12\x1d.ledger.CreateDatabaseRequest\x1a\x1c.ledger.CreateDatabaseResult\x12Q\n" +
 	"\x16ValidateCreateDatabase\x12\x1d.ledger.CreateDatabaseRequest\x1a\x18.ledger.ValidationResult\x12;\n" +
 	"\vGetSettings\x12\x1a.ledger.GetSettingsRequest\x1a\x10.ledger.Settings\x12K\n" +
 	"\x10ValidateSettings\x12\x1d.ledger.UpdateSettingsRequest\x1a\x18.ledger.ValidationResult\x12I\n" +
@@ -525,37 +584,41 @@ func file_database_proto_rawDescGZIP() []byte {
 	return file_database_proto_rawDescData
 }
 
-var file_database_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_database_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_database_proto_goTypes = []any{
 	(*ListDatabaseCurrenciesRequest)(nil), // 0: ledger.ListDatabaseCurrenciesRequest
 	(*CreateDatabaseRequest)(nil),         // 1: ledger.CreateDatabaseRequest
 	(*GetSettingsRequest)(nil),            // 2: ledger.GetSettingsRequest
 	(*Settings)(nil),                      // 3: ledger.Settings
 	(*UpdateSettingsRequest)(nil),         // 4: ledger.UpdateSettingsRequest
-	(*DatabaseInfo)(nil),                  // 5: ledger.DatabaseInfo
-	(*Currency)(nil),                      // 6: ledger.Currency
-	(*ValidationResult)(nil),              // 7: ledger.ValidationResult
-	(*ListCurrenciesResponse)(nil),        // 8: ledger.ListCurrenciesResponse
+	(*CreateDatabaseResult)(nil),          // 5: ledger.CreateDatabaseResult
+	(*DatabaseInfo)(nil),                  // 6: ledger.DatabaseInfo
+	(*Currency)(nil),                      // 7: ledger.Currency
+	(*Violation)(nil),                     // 8: ledger.Violation
+	(*ValidationResult)(nil),              // 9: ledger.ValidationResult
+	(*ListCurrenciesResponse)(nil),        // 10: ledger.ListCurrenciesResponse
 }
 var file_database_proto_depIdxs = []int32{
-	6, // 0: ledger.CreateDatabaseRequest.currency:type_name -> ledger.Currency
-	1, // 1: ledger.DatabaseService.CreateDatabase:input_type -> ledger.CreateDatabaseRequest
-	1, // 2: ledger.DatabaseService.ValidateCreateDatabase:input_type -> ledger.CreateDatabaseRequest
-	2, // 3: ledger.DatabaseService.GetSettings:input_type -> ledger.GetSettingsRequest
-	4, // 4: ledger.DatabaseService.ValidateSettings:input_type -> ledger.UpdateSettingsRequest
-	4, // 5: ledger.DatabaseService.UpdateSettings:input_type -> ledger.UpdateSettingsRequest
-	0, // 6: ledger.DatabaseService.ListDatabaseCurrencies:input_type -> ledger.ListDatabaseCurrenciesRequest
-	5, // 7: ledger.DatabaseService.CreateDatabase:output_type -> ledger.DatabaseInfo
-	7, // 8: ledger.DatabaseService.ValidateCreateDatabase:output_type -> ledger.ValidationResult
-	3, // 9: ledger.DatabaseService.GetSettings:output_type -> ledger.Settings
-	7, // 10: ledger.DatabaseService.ValidateSettings:output_type -> ledger.ValidationResult
-	7, // 11: ledger.DatabaseService.UpdateSettings:output_type -> ledger.ValidationResult
-	8, // 12: ledger.DatabaseService.ListDatabaseCurrencies:output_type -> ledger.ListCurrenciesResponse
-	7, // [7:13] is the sub-list for method output_type
-	1, // [1:7] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	7,  // 0: ledger.CreateDatabaseRequest.currency:type_name -> ledger.Currency
+	6,  // 1: ledger.CreateDatabaseResult.info:type_name -> ledger.DatabaseInfo
+	8,  // 2: ledger.CreateDatabaseResult.violations:type_name -> ledger.Violation
+	1,  // 3: ledger.DatabaseService.CreateDatabase:input_type -> ledger.CreateDatabaseRequest
+	1,  // 4: ledger.DatabaseService.ValidateCreateDatabase:input_type -> ledger.CreateDatabaseRequest
+	2,  // 5: ledger.DatabaseService.GetSettings:input_type -> ledger.GetSettingsRequest
+	4,  // 6: ledger.DatabaseService.ValidateSettings:input_type -> ledger.UpdateSettingsRequest
+	4,  // 7: ledger.DatabaseService.UpdateSettings:input_type -> ledger.UpdateSettingsRequest
+	0,  // 8: ledger.DatabaseService.ListDatabaseCurrencies:input_type -> ledger.ListDatabaseCurrenciesRequest
+	5,  // 9: ledger.DatabaseService.CreateDatabase:output_type -> ledger.CreateDatabaseResult
+	9,  // 10: ledger.DatabaseService.ValidateCreateDatabase:output_type -> ledger.ValidationResult
+	3,  // 11: ledger.DatabaseService.GetSettings:output_type -> ledger.Settings
+	9,  // 12: ledger.DatabaseService.ValidateSettings:output_type -> ledger.ValidationResult
+	9,  // 13: ledger.DatabaseService.UpdateSettings:output_type -> ledger.ValidationResult
+	10, // 14: ledger.DatabaseService.ListDatabaseCurrencies:output_type -> ledger.ListCurrenciesResponse
+	9,  // [9:15] is the sub-list for method output_type
+	3,  // [3:9] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_database_proto_init() }
@@ -571,7 +634,7 @@ func file_database_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_database_proto_rawDesc), len(file_database_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

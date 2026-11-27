@@ -70,8 +70,8 @@ func (e *testEnv) create(name string, p CreateParams, opts Options) Path {
 func (e *testEnv) createPlain(name string, p CreateParams, opts Options) Path {
 	e.t.Helper()
 	path := e.path(name)
-	if err := e.svc.Create(e.ctx, path, p, opts); err != nil {
-		e.t.Fatalf("create database: %v", err)
+	if vs, err := e.svc.Create(e.ctx, path, p, opts); err != nil || len(vs) > 0 {
+		e.t.Fatalf("create database: err = %v, violations = %+v", err, vs)
 	}
 	return path
 }
