@@ -355,3 +355,31 @@ func TestLoanSchedule(t *testing.T) {
 		t.Errorf("small annuity rows = %v, want %v", rows, want)
 	}
 }
+
+// Аннуитет считается точно (целые числа, округление только в конце): эталоны посчитаны дробями без потери точности
+// и совпадают с прежним расчетом в float64; большой долг и 360 платежей не переполняют.
+func TestLoanScheduleValueAnnuityExact(t *testing.T) {
+	month := RemindRule{RemindMonth, 15}
+	tests := []struct {
+		name      string
+		rate      int64
+		rule      RemindRule
+		debt      Amount
+		remaining int
+		want      Amount
+	}{
+		{"1 000 000.00 at 12% for 12 months", 1200, month, 100_000_000, 12, 8_884_879},
+		{"10^13 at 12% for 360 months", 1200, month, 10_000_000_000_000, 360, 102_861_259_693},
+		{"10 000.00 at 0.01% for 12 months", 1, month, 1_000_000, 12, 83_338},
+		{"500 000.00 at 7.5% for 360 months", 750, month, 50_000_000, 360, 349_607},
+		{"5 000.00 at 10% every 30 days", 1000, RemindRule{RemindDays, 30}, 500_000, 4, 127_579},
+		{"10^13 at 999.99% quarterly for 360", 99_999, RemindRule{RemindQuarter, 1}, 10_000_000_000_000, 360, 24_999_750_000_000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := LoanScheduleValue(RepaymentAnnuity, tt.rate, tt.rule, tt.debt, tt.remaining); got != tt.want {
+				t.Errorf("annuity = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}

@@ -2,7 +2,6 @@ package ledger
 
 import (
 	"fmt"
-	"math"
 	"math/big"
 	"strconv"
 )
@@ -167,23 +166,25 @@ func LoanStateViolations(st LoanState, count int) []Violation {
 // NextDay возвращает дату YYYYMMDD, следующую за date.
 func NextDay(date int64) int64 { return timeYMD(ymdTime(date).AddDate(0, 0, 1)) }
 
-// periodRate возвращает ставку за период правила r при годовой ставке rate (сотые доли процента): «раз в X дней» -
-// ставка × X / 365, неделя - / 52, месяц - / 12, квартал - / 4, полугодие - / 2, год - / 1.
-func periodRate(rate int64, r RemindRule) float64 {
-	annual := float64(rate) / rateScale
+// periodRate возвращает точную ставку за период правила r при годовой ставке rate (сотые доли процента): «раз в X
+// дней» - ставка × X / 365, неделя - / 52, месяц - / 12, квартал - / 4, полугодие - / 2, год - / 1.
+func periodRate(rate int64, r RemindRule) *big.Rat {
+	per := int64(1)
+	days := int64(1)
 	switch r.Period {
 	case RemindDays:
-		return annual * float64(r.DayNo) / 365
+		per, days = 365, int64(r.DayNo)
 	case RemindWeek:
-		return annual / 52
+		per = 52
 	case RemindMonth:
-		return annual / 12
+		per = 12
 	case RemindQuarter:
-		return annual / 4
+		per = 4
 	case RemindHalfYear:
-		return annual / 2
+		per = 2
 	}
-	return annual
+	num := new(big.Int).Mul(big.NewInt(rate), big.NewInt(days))
+	return new(big.Rat).SetFrac(num, new(big.Int).Mul(big.NewInt(rateScale), big.NewInt(per)))
 }
 
 // roundDiv возвращает a / b, округленное до целого (половина - от нуля); b > 0.
@@ -207,10 +208,27 @@ func LoanScheduleValue(kind ContractRepaymentKindID, rate int64, r RemindRule, d
 		return debt
 	}
 	i := periodRate(rate, r)
-	if kind != RepaymentAnnuity || i == 0 {
+	if kind != RepaymentAnnuity || i.Sign() == 0 {
 		return roundDiv(big.NewInt(int64(debt)), big.NewInt(int64(remaining)))
 	}
-	return Amount(math.Round(float64(debt) * i / (1 - math.Pow(1+i, -float64(remaining)))))
+	return annuityPayment(debt, i, remaining)
+}
+
+// annuityPayment возвращает аннуитетный платеж A = D·i / (1 − (1 + i)^−n) в целых числах: при i = p / q
+// A = D·p·(q + p)^n / (q·((q + p)^n − q^n)), округленный до минимальных единиц только в конце; i ≠ 0, n > 0.
+func annuityPayment(debt Amount, i *big.Rat, n int) Amount {
+	p, q := i.Num(), i.Denom()
+	exp := big.NewInt(int64(n))
+	qp := new(big.Int).Exp(new(big.Int).Add(q, p), exp, nil)
+	num := new(big.Int).Mul(big.NewInt(int64(debt)), p)
+	num.Mul(num, qp)
+	den := new(big.Int).Sub(qp, new(big.Int).Exp(q, exp, nil))
+	den.Mul(den, q)
+	if den.Sign() < 0 {
+		num.Neg(num)
+		den.Neg(den)
+	}
+	return roundDiv(num, den)
 }
 
 // LoanInterest возвращает проценты на долг debt по годовой ставке rate (сотые доли процента) за дни от даты from до даты
