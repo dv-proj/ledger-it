@@ -12,6 +12,7 @@ import type {PickerOption} from '@/components/PickerSelect.vue'
 import {counterpartyCode, counterpartyOptions} from '@/counterparties/options'
 import {useDialogs} from '@/dialogs/store'
 import {useDateTimeText} from '@/docform/dateTimeText'
+import {useTrailingEmptyLine} from '@/docform/trailing'
 import {minorText, refId} from '@/docform/fields'
 import {locateViolations} from '@/docform/violationReport'
 import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
@@ -326,6 +327,7 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
     sentKeys.value = grid.map((g) => g.key)
   }
   load(journal)
+  useTrailingEmptyLine(lines, {isEmpty: isEmptyLine, create: () => emptyInventLine(nextKey()), enabled: () => !viewOnly.value})
   void loadAccounts()
   void loadCounterparties()
   void loadLocations()
