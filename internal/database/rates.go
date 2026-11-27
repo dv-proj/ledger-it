@@ -114,23 +114,24 @@ func (s *Service) UpdateExchangeRate(ctx context.Context, id ledger.RateID,
 }
 
 // DeleteExchangeRate удаляет курс с заданным id. Неизвестный id - ErrRateNotFound.
-func (s *Service) DeleteExchangeRate(ctx context.Context, id ledger.RateID) error {
+// Нарушений сейчас не бывает: на курсы нет ссылок; список оставлен для единообразия с другими справочниками.
+func (s *Service) DeleteExchangeRate(ctx context.Context, id ledger.RateID) ([]ledger.Violation, error) {
 	db := s.DB()
 	if db == nil {
-		return ErrNoDatabase
+		return nil, ErrNoDatabase
 	}
 	res, err := db.ExecContext(ctx, `DELETE FROM exchange_rates WHERE id = ?`, int64(id))
 	if err != nil {
-		return fmt.Errorf("delete exchange rate: %w", err)
+		return nil, fmt.Errorf("delete exchange rate: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("delete exchange rate: %w", err)
+		return nil, fmt.Errorf("delete exchange rate: %w", err)
 	}
 	if n == 0 {
-		return fmt.Errorf("%w: id %d", ErrRateNotFound, id)
+		return nil, fmt.Errorf("%w: id %d", ErrRateNotFound, id)
 	}
-	return nil
+	return nil, nil
 }
 
 // saveExchangeRate создает курс (id == 0) или изменяет существующий в одной транзакции вместе с проверкой.

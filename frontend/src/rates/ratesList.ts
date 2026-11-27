@@ -1,12 +1,12 @@
 import {computed, onScopeDispose, reactive, ref, watch} from 'vue'
 import {currencyCode} from '@/format/refs'
-import type {Currency} from '@/api/gen/common'
+import type {Currency, Violation} from '@/api/gen/common'
 import type {ExchangeRate} from '@/api/gen/exchangerate'
 import {databaseService, exchangeRateService} from '@/api/rpc'
 import {bumpRevision, reloadOnRevision} from '@/catalog/revisions'
 import {useDialogs} from '@/dialogs/store'
 import {parseDate} from '@/format/datetime'
-import {t} from '@/i18n'
+import {t, translate, useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {fractionDigits, formatMinor} from './amount'
 import {defaultDateRange} from './defaultRange'
@@ -112,7 +112,7 @@ export function useRatesList() {
     selectedId.value = id
   }
 
-  // Удаляет выбранный курс после подтверждения; затем выбирается следующая строка, а если её нет - предыдущая
+  // Удаляет выбранный курс после подтверждения; нарушения показываются сообщением. Затем выбирается следующая строка, а если её нет - предыдущая
   async function removeSelected(): Promise<void> {
     const rate = selected.value
     if (!rate) return
@@ -124,10 +124,21 @@ export function useRatesList() {
       t('dialog.delete'),
     )
     if (!ok) return
+    let violations: Violation[]
     try {
-      await exchangeRateService.deleteExchangeRate({id: rate.id})
+      violations = (await exchangeRateService.deleteExchangeRate({id: rate.id})).violations
     } catch (err) {
       dialogs.showError(err)
+      return
+    }
+    // Нарушения показываются сообщением, строка остается в списке
+    if (violations.length > 0) {
+      const {language} = useI18n()
+      const text = (v: Violation): string => {
+        const s = translate(language.value, v.key, v.params)
+        return s === v.key ? v.message : s
+      }
+      dialogs.showMessage(t('dialog.rate_delete.error_title'), violations.map(text).join('\n'))
       return
     }
     bumpRevision('rates')

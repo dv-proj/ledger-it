@@ -163,6 +163,7 @@
   "dialog.rate_edit.title_edit": "Изменение курса валют",
   "dialog.rate_delete.title": "Удаление курса валют",
   "dialog.rate_delete.text": "Удалить курс валют?\n{rate}",
+  "dialog.rate_delete.error_title": "Не удалось удалить курс валют",
   "rates.filter.date_from": "С даты",
   "rates.filter.date_to": "По дату",
   "rates.filter.currency": "Валюта",

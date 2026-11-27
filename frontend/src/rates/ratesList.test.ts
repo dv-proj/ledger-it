@@ -140,7 +140,7 @@ describe('useRatesList', () => {
     const three = [rate('1'), rate('2'), rate('3')]
     const setup = async (selectId: string) => {
       vi.mocked(exchangeRateService.listExchangeRates).mockResolvedValue({rates: three})
-      vi.mocked(exchangeRateService.deleteExchangeRate).mockResolvedValue({})
+      vi.mocked(exchangeRateService.deleteExchangeRate).mockResolvedValue({violations: []})
       const list = make()
       await list.init(NOW)
       list.select(selectId)
@@ -178,7 +178,7 @@ describe('useRatesList', () => {
 
     it('empties the selection when the only row is deleted', async () => {
       vi.mocked(exchangeRateService.listExchangeRates).mockResolvedValue({rates: [rate('1')]})
-      vi.mocked(exchangeRateService.deleteExchangeRate).mockResolvedValue({})
+      vi.mocked(exchangeRateService.deleteExchangeRate).mockResolvedValue({violations: []})
       const list = make()
       await list.init(NOW)
       vi.mocked(exchangeRateService.listExchangeRates).mockResolvedValue({rates: []})
@@ -215,6 +215,19 @@ describe('useRatesList', () => {
       await answer(true)
       await done
       expect(useDialogs().message.value?.text).toBe('no way')
+      expect(list.rows.value).toHaveLength(3)
+      expect(list.selectedId.value).toBe('2')
+    })
+
+    it('shows delete violations in the message dialog and keeps the row', async () => {
+      const list = await setup('2')
+      vi.mocked(exchangeRateService.deleteExchangeRate).mockResolvedValue({
+        violations: [{field: 'id', key: 'error.unknown_key', message: 'rate is locked', params: {}}],
+      })
+      const done = list.removeSelected()
+      await answer(true)
+      await done
+      expect(useDialogs().message.value?.text).toBe('rate is locked')
       expect(list.rows.value).toHaveLength(3)
       expect(list.selectedId.value).toBe('2')
     })

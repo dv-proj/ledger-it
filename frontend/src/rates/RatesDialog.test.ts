@@ -139,7 +139,7 @@ describe('RatesDialog', () => {
     }
 
     it('Delete key asks for confirmation, then deletes the selected rate and reloads', async () => {
-      vi.mocked(exchangeRateService.deleteExchangeRate).mockResolvedValue({})
+      vi.mocked(exchangeRateService.deleteExchangeRate).mockResolvedValue({violations: []})
       const w = await mountDialog()
       await w.find('.rates').trigger('keydown', {key: 'F8'})
       await flushPromises()

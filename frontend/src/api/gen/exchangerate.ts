@@ -16,6 +16,7 @@ export interface DeleteExchangeRateRequest {
 }
 
 export interface DeleteExchangeRateResponse {
+  violations: Violation[];
 }
 
 /**
@@ -88,12 +89,19 @@ export const DeleteExchangeRateRequest: MessageFns<DeleteExchangeRateRequest> = 
 };
 
 export const DeleteExchangeRateResponse: MessageFns<DeleteExchangeRateResponse> = {
-  fromJSON(_: any): DeleteExchangeRateResponse {
-    return {};
+  fromJSON(object: any): DeleteExchangeRateResponse {
+    return {
+      violations: globalThis.Array.isArray(object?.violations)
+        ? object.violations.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
   },
 
-  toJSON(_: DeleteExchangeRateResponse): unknown {
+  toJSON(message: DeleteExchangeRateResponse): unknown {
     const obj: any = {};
+    if (message.violations?.length) {
+      obj.violations = message.violations.map((e) => Violation.toJSON(e));
+    }
     return obj;
   },
 };
@@ -335,7 +343,7 @@ export const ExchangeRateServiceDefinition = {
       responseStream: false,
       options: {},
     },
-    /** DeleteExchangeRate удаляет курс по id; неизвестный id - ошибка. */
+    /** DeleteExchangeRate удаляет курс по id; нарушения возвращаются в ответе, неизвестный id - ошибка. */
     deleteExchangeRate: {
       name: "DeleteExchangeRate",
       requestType: DeleteExchangeRateRequest as typeof DeleteExchangeRateRequest,

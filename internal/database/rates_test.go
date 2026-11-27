@@ -121,7 +121,7 @@ func TestExchangeRatesNoDatabase(t *testing.T) {
 	if _, _, err := env.svc.UpdateExchangeRate(env.ctx, 1, in); !errors.Is(err, ErrNoDatabase) {
 		t.Errorf("UpdateExchangeRate err = %v", err)
 	}
-	if err := env.svc.DeleteExchangeRate(env.ctx, 1); !errors.Is(err, ErrNoDatabase) {
+	if _, err := env.svc.DeleteExchangeRate(env.ctx, 1); !errors.Is(err, ErrNoDatabase) {
 		t.Errorf("DeleteExchangeRate err = %v", err)
 	}
 }
@@ -281,8 +281,8 @@ func TestDeleteExchangeRate(t *testing.T) {
 	env := rateEnv(t)
 	keep := env.mustCreate(rateInput(20260101000000))
 	r := env.mustCreate(rateInput(20260202000000))
-	if err := env.svc.DeleteExchangeRate(env.ctx, r.ID); err != nil {
-		t.Fatal(err)
+	if vs, err := env.svc.DeleteExchangeRate(env.ctx, r.ID); err != nil || len(vs) > 0 {
+		t.Fatalf("vs = %v, err = %v", vs, err)
 	}
 	if n := env.queryInt("SELECT count(*) FROM exchange_rates WHERE id = " + strconv.FormatInt(int64(r.ID), 10)); n != 0 {
 		t.Errorf("deleted row still present: %d", n)
@@ -291,7 +291,7 @@ func TestDeleteExchangeRate(t *testing.T) {
 		t.Errorf("rows = %d, want 1 (id %d kept)", n, keep.ID)
 	}
 	for _, id := range []ledger.RateID{r.ID, 999, 0, -1} {
-		if err := env.svc.DeleteExchangeRate(env.ctx, id); !errors.Is(err, ErrRateNotFound) {
+		if _, err := env.svc.DeleteExchangeRate(env.ctx, id); !errors.Is(err, ErrRateNotFound) {
 			t.Errorf("id %d: err = %v, want ErrRateNotFound", id, err)
 		}
 	}

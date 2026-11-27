@@ -511,10 +511,10 @@ func TestExchangeRatesThroughShell(t *testing.T) {
 	if list, err := env.shell.ListExchangeRates(env.ctx, ledger.RateFilter{Currency: "EUR"}); err != nil || len(list) != len(seeded)+1 {
 		t.Errorf("list = %+v, err = %v", list, err)
 	}
-	if err := env.shell.DeleteExchangeRate(env.ctx, rate.ID); err != nil {
-		t.Errorf("delete: %v", err)
+	if vs, err := env.shell.DeleteExchangeRate(env.ctx, rate.ID); err != nil || len(vs) > 0 {
+		t.Errorf("delete: vs = %v, err = %v", vs, err)
 	}
-	if err := env.shell.DeleteExchangeRate(env.ctx, rate.ID); !errors.Is(err, database.ErrRateNotFound) {
+	if _, err := env.shell.DeleteExchangeRate(env.ctx, rate.ID); !errors.Is(err, database.ErrRateNotFound) {
 		t.Errorf("delete again: err = %v", err)
 	}
 	if list, err := env.shell.ListCurrencies(env.ctx); err != nil || len(list) == 0 {

@@ -163,6 +163,7 @@
   "dialog.rate_edit.title_edit": "Edit exchange rate",
   "dialog.rate_delete.title": "Delete exchange rate",
   "dialog.rate_delete.text": "Delete the exchange rate?\n{rate}",
+  "dialog.rate_delete.error_title": "Cannot delete the exchange rate",
   "rates.filter.date_from": "From date",
   "rates.filter.date_to": "To date",
   "rates.filter.currency": "Currency",

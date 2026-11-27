@@ -49,7 +49,7 @@ type db interface {
 	ListExchangeRates(ctx context.Context, f ledger.RateFilter) ([]ledger.ExchangeRate, error)
 	CreateExchangeRate(ctx context.Context, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error)
 	UpdateExchangeRate(ctx context.Context, id ledger.RateID, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error)
-	DeleteExchangeRate(ctx context.Context, id ledger.RateID) error
+	DeleteExchangeRate(ctx context.Context, id ledger.RateID) ([]ledger.Violation, error)
 	ListAccounts(ctx context.Context) ([]ledger.Account, error)
 	ListKinds(ctx context.Context) ([]ledger.Kind, error)
 	CreateAccount(ctx context.Context, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error)
@@ -404,7 +404,7 @@ func (s *Shell) UpdateExchangeRate(ctx context.Context, id ledger.RateID,
 }
 
 // DeleteExchangeRate удаляет курс с заданным id; неизвестный id - ошибка.
-func (s *Shell) DeleteExchangeRate(ctx context.Context, id ledger.RateID) error {
+func (s *Shell) DeleteExchangeRate(ctx context.Context, id ledger.RateID) ([]ledger.Violation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.DeleteExchangeRate(ctx, id)
