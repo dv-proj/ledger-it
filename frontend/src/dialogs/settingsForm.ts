@@ -124,6 +124,6 @@ export function useSettingsForm() {
 
   return {
     title, language, defaultCurrency, codeSeparator, dateFormat, timeFormat, decimalSeparator,
-    createdAt, currencies, loaded, busy, errors, generalError, tr, load, submit,
+    createdAt, currencies, loaded, busy, errors, generalError, tr, load, loadCurrencies, submit,
   }
 }

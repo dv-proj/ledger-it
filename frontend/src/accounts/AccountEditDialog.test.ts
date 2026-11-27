@@ -298,6 +298,28 @@ describe('AccountEditDialog', () => {
       w.unmount()
     })
 
+    it('picks a parent account in the accounts window', async () => {
+      const w = mountDialog()
+      await flushPromises()
+      await pressBrowse(inputs(w).parent)
+      expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['accounts'])
+      dialogs.finishPick(dialogs.pickers.value[0]!.key, '1')
+      await flushPromises()
+      expect(pickerLabel(inputs(w).parent)).toBe('10')
+      w.unmount()
+    })
+
+    it('ignores a picked account that cannot be the parent', async () => {
+      const w = mountDialog({account: accounts[0]})
+      await flushPromises()
+      const before = pickerLabel(inputs(w).parent)
+      await pressBrowse(inputs(w).parent)
+      dialogs.finishPick(dialogs.pickers.value[0]!.key, '2')
+      await flushPromises()
+      expect(pickerLabel(inputs(w).parent)).toBe(before)
+      w.unmount()
+    })
+
     it('picks a counterparty and sets it as the default one', async () => {
       const first = {id: '1', level: 0, has_children: false, parent_id: '0', code: 'A', full_code: 'A', name: 'Alpha', has_operations: false, income_account: undefined, income_account_effective: undefined, writeoff_account: undefined, writeoff_account_effective: undefined}
       vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties: [first]})

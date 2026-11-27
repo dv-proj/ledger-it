@@ -118,6 +118,11 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
     const found = candidates.value.find((a) => (codeById.value.get(a.id) ?? '').toLowerCase() === text.toLowerCase())
     return found ? found.id : UNKNOWN_PARENT_ID
   })
+  // Выбор в окне счетов: родителем становится только допустимый кандидат, иначе выбор игнорируется
+  function selectParent(id: string): void {
+    const found = candidates.value.find((a) => a.id === id)
+    if (found) parentText.value = codeById.value.get(found.id) ?? found.code
+  }
   const parent = computed(() => accounts().find((a) => a.id === parentId.value))
 
   const enums = useEnums()
@@ -220,6 +225,6 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
 
   return {
     parent: parentField, code, name, currency, kindField, counterpartyField, counterpartyOptions, defaultCounterpartyField, defaultCounterpartyChoices, defaultCounterpartyHint, counterpartyYesLocked, kind, kindName, kinds, parentOptions, currencyOptions,
-    currencyLocked, tradingLocked, busy, errors, generalError, tr, clear, loadCurrencies, loadCounterparties, selectCounterparty, counterparties, submit,
+    currencyLocked, tradingLocked, busy, errors, generalError, tr, clear, loadCurrencies, loadCounterparties, selectCounterparty, selectParent, counterparties, submit,
   }
 }

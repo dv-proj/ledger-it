@@ -16,6 +16,7 @@ const {filter, rows} = list
 const browse = useBrowse()
 const browseLocation = (): Promise<void> => browse('locations', list.loadFilters, (id) => (filter.locationId = id))
 const browseGroup = (): Promise<void> => browse('itemGroups', list.loadFilters, (id) => (filter.groupId = id))
+const browseAccount = (): Promise<void> => browse('accounts', list.loadFilters, (id) => (filter.accountId = id))
 const browseCurrency = (): Promise<void> => browse('currencies', list.loadFilters, (id) => (filter.currencyId = id))
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
@@ -64,7 +65,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       </label>
       <label class="account">
         <span>{{ t('stocks.filter.account') }}</span>
-        <PickerSelect v-model="filter.accountId" state-key="account" :options="list.accountChoices.value" :empty-label="t('stocks.filter.all_accounts')" data-test="account-filter"/>
+        <PickerSelect v-model="filter.accountId" state-key="account" :options="list.accountChoices.value" :empty-label="t('stocks.filter.all_accounts')" browsable data-test="account-filter" @browse="browseAccount"/>
       </label>
       <label class="search">
         <span>{{ t('stocks.filter.search') }}</span>

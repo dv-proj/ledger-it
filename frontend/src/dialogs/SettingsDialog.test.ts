@@ -1,4 +1,5 @@
 import {flushPromises, mount} from '@vue/test-utils'
+import {pickerLabel, pressBrowse} from '@/components/pickerTest'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {databaseService, referenceService} from '@/api/rpc'
 import {setLanguage} from '@/i18n'
@@ -37,7 +38,8 @@ describe('SettingsDialog', () => {
     const text = wrapper.find('input[readonly]')
     expect((text.element as HTMLInputElement).value).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/)
     const combos = wrapper.findAll('input[role="combobox"]').map((i) => (i.element as HTMLInputElement).value)
-    expect(combos).toEqual(['USD', 'DD.MM.YYYY', 'hh:mm', ','])
+    expect(combos).toEqual(['DD.MM.YYYY', 'hh:mm', ','])
+    expect(pickerLabel(wrapper.find('[data-test="default-currency"]'))).toBe('USD')
     expect((wrapper.find('select').element as HTMLSelectElement).value).toBe('en_US')
     expect(wrapper.text()).toContain('Example: 1234,50')
     expect(wrapper.findAll('footer button').map((b) => b.text())).toEqual(['Save', 'Cancel'])
@@ -96,6 +98,25 @@ describe('SettingsDialog', () => {
     await input.trigger('keydown', {key: 'Enter', metaKey: true})
     await flushPromises()
     expect(databaseService.updateSettings).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('"..." picks the default currency in the currencies window and reloads the list', async () => {
+    const dialogs = useDialogs()
+    const wrapper = mount(SettingsDialog, {attachTo: document.body})
+    await flushPromises()
+    const field = wrapper.find('[data-test="default-currency"]')
+    await pressBrowse(field)
+    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['currencies'])
+    vi.mocked(referenceService.listCurrencies).mockResolvedValue({
+      currencies: [{id: 'USD', symbol: '$', name: 'US Dollar', denom: 100}, {id: 'EUR', symbol: '', name: 'Euro', denom: 100}],
+    })
+    dialogs.finishPick(dialogs.pickers.value[0]!.key, 'EUR')
+    await flushPromises()
+    expect(pickerLabel(wrapper.find('[data-test="default-currency"]'))).toBe('EUR')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(databaseService.updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({default_currency_id: 'EUR'}))
     wrapper.unmount()
   })
 })

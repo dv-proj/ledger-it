@@ -26,6 +26,8 @@ const formId = useId()
 // Кнопка "...": окно справочника в режиме выбора; после него списки перечитываются, выбранная запись подставляется в поле
 const browse = useBrowse()
 const browseCurrency = (): Promise<void> => browse('currencies', form.loadCurrencies, (id) => (currency.value = id))
+// Счета приходят через props: перечитывать нечего
+const browseParent = (): Promise<void> => browse('accounts', () => undefined, form.selectParent)
 const browseCounterparty = (): Promise<void> => browse('counterparties', form.loadCounterparties, form.selectCounterparty)
 
 const saveLabel = computed(() => tr('dialog.save'))
@@ -57,7 +59,8 @@ onMounted(() => void Promise.all([form.loadCurrencies(), form.loadCounterparties
               submit-on-ctrl-enter @close="emit('close')" @submit="onSubmit">
     <form :id="formId" class="account-form" novalidate @submit.prevent="onSubmit">
       <FormField v-slot="f" :label="tr('accounts.field.parent')" :error="errors.parent" :hint="tradingHint">
-        <PickerSelect v-if="!tradingLocked" :id="f.id" v-model="parent" state-key="account" :options="parentOptions" :invalid="f.invalid" :described-by="f.describedBy"/>
+        <PickerSelect v-if="!tradingLocked" :id="f.id" v-model="parent" state-key="account" :options="parentOptions" browsable :invalid="f.invalid" :described-by="f.describedBy"
+                      data-test="parent" @browse="browseParent"/>
         <input v-else :id="f.id" :value="parent" type="text" disabled :aria-describedby="f.describedBy">
       </FormField>
       <FormField v-slot="f" :label="tr('accounts.field.code')" :error="errors.code" :hint="tradingHint">
