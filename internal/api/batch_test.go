@@ -261,7 +261,7 @@ func TestDeleteBatch(t *testing.T) {
 }
 
 func TestBatchErrors(t *testing.T) {
-	boom := database.ErrBatchPosted
+	boom := errors.New("batch is posted")
 	env := newBatchEnv(t)
 	env.batches.ListOperationsMock.Return(nil, database.ErrNoDatabase)
 	env.batches.ListBatchesMock.Return(nil, database.ErrNoDatabase)
@@ -471,9 +471,15 @@ func TestPostingWithRealShell(t *testing.T) {
 	if len(again.Violations) != 1 || again.Violations[0].Key != "error.batch_already_posted" {
 		t.Errorf("repost = %+v", again)
 	}
-	if r := env.call(ledgerpb.BatchServiceDeleteBatchMethod, `{"id":`+id+`}`); r.Error == nil ||
-		!strings.Contains(r.Error.Message, "batch is posted") {
-		t.Errorf("delete posted: error = %+v", r.Error)
+	// Изменение и удаление проведенной операции - нарушение error.batch_posted, а не ошибка.
+	if r := decodeBatchResult(t, env.call(ledgerpb.BatchServiceSaveBatchMethod, `{"id":`+id+`,"notes":"x"}`)); r.Batch != nil ||
+		len(r.Violations) != 1 || r.Violations[0].Key != ledger.KeyBatchPosted || r.Violations[0].Field != "id" ||
+		r.Violations[0].Params["id"] != id {
+		t.Errorf("save posted = %+v", r)
+	}
+	if r := decodeBatchResult(t, env.call(ledgerpb.BatchServiceDeleteBatchMethod, `{"id":`+id+`}`)); len(r.Violations) != 1 ||
+		r.Violations[0].Key != ledger.KeyBatchPosted || r.Violations[0].Params["id"] != id {
+		t.Errorf("delete posted = %+v", r)
 	}
 	rates := func() string {
 		var s string

@@ -523,8 +523,9 @@ func TestBatchLineNote(t *testing.T) {
 		t.Fatalf("listed = %+v, %v", list, err)
 	}
 	env.testEnv.post(b.ID)
-	if _, _, err = env.svc.SaveBatch(env.ctx, ledger.BatchInput{ID: b.ID, DateTime: inventDT}); !errors.Is(err, ErrBatchPosted) {
-		t.Errorf("save posted: err = %v", err)
+	if _, vs, err := env.svc.SaveBatch(env.ctx, ledger.BatchInput{ID: b.ID, DateTime: inventDT}); err != nil ||
+		len(vs) != 1 || vs[0].Key != ledger.KeyBatchPosted {
+		t.Errorf("save posted: err = %v, violations = %v", err, vs)
 	}
 	env.wantErr("posted line note", "posted batch", `UPDATE ledger_trans SET note = 'x' WHERE ledger_batch_id = ?`, int64(b.ID))
 	// Автоматические операции других документов примечание проводки не заполняют.

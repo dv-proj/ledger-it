@@ -366,6 +366,23 @@ describe('BatchesTab', () => {
     expect(w.findAll('tbody tr').map((r) => r.classes().includes('selected')).some(Boolean)).toBe(true)
   })
 
+  it('shows delete violations and keeps the row', async () => {
+    const w = await mountTab()
+    vi.mocked(batchService.deleteBatch).mockResolvedValue({violations: [
+      {field: 'id', key: 'error.batch_posted', params: {id: '1'}, message: 'x'}]})
+    await w.findAll('tbody tr')[0]!.trigger('click')
+    const rowsBefore = w.findAll('tbody tr').length
+    const pending = press('F8')
+    await flushPromises()
+    useDialogs().answerConfirm(true)
+    await pending
+    await flushPromises()
+    expect(w.find('.dialog-title-text').text()).toBe('The operation cannot be deleted')
+    expect(w.find('[role=dialog]').text()).toContain('Operation 1 is posted: cancel the posting first.')
+    expect(w.findAll('tbody tr').length).toBe(rowsBefore)
+    expect(batchService.listBatches).toHaveBeenCalledTimes(1)
+  })
+
   it('ignores hotkeys while a dialog is open and handles F8 inside text fields', async () => {
     const w = await mountTab()
     await w.findAll('tbody tr')[0]!.trigger('click')

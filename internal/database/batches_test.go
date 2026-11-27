@@ -523,24 +523,24 @@ func TestSaveBatchErrors(t *testing.T) {
 	cash := env.accountID(cCash)
 	b := env.saveBatch(ledger.BatchInput{Notes: "p", Lines: []ledger.BatchLineInput{{AccountID: cash, Amount: 3}}})
 	env.setPosted(b.ID, 1)
+	// Проведенная операция - нарушение BatchPosted, без ошибки и без изменений.
+	if _, vs, err := env.svc.SaveBatch(env.ctx, ledger.BatchInput{ID: b.ID, Notes: "x"}); err != nil ||
+		!reflect.DeepEqual(vs, []ledger.Violation{ledger.BatchPosted(b.ID)}) {
+		t.Errorf("posted: err = %v, violations = %v", err, vs)
+	}
 	for _, tt := range []struct {
 		name string
 		id   ledger.BatchID
-		want error
 	}{
-		{"posted", b.ID, ErrBatchPosted},
-		{"unknown id", 999, ErrBatchNotFound},
-		{"negative id", -1, ErrBatchNotFound},
+		{"unknown id", 999},
+		{"negative id", -1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			_, vs, err := env.svc.SaveBatch(env.ctx, ledger.BatchInput{ID: tt.id, Notes: "x"})
-			if !errors.Is(err, tt.want) || len(vs) != 0 {
-				t.Errorf("err = %v, violations = %v, want %v", err, vs, tt.want)
+			if !errors.Is(err, ErrBatchNotFound) || len(vs) != 0 {
+				t.Errorf("err = %v, violations = %v, want %v", err, vs, ErrBatchNotFound)
 			}
 		})
-	}
-	if ErrBatchPosted.Error() != "batch is posted" {
-		t.Errorf("ErrBatchPosted = %q", ErrBatchPosted)
 	}
 	list, _ := env.svc.ListBatches(env.ctx, ledger.BatchFilter{})
 	if got := findBatch(t, list, b.ID); got.Notes != "p" || len(got.Lines) != 1 {
@@ -700,8 +700,8 @@ func TestDeleteBatch(t *testing.T) {
 	if _, err := env.svc.DeleteBatch(env.ctx, 12345); !errors.Is(err, ErrBatchNotFound) {
 		t.Errorf("unknown id: err = %v", err)
 	}
-	if _, err := env.svc.DeleteBatch(env.ctx, posted.ID); !errors.Is(err, ErrBatchPosted) {
-		t.Errorf("posted: err = %v", err)
+	if vs, err := env.svc.DeleteBatch(env.ctx, posted.ID); err != nil || !reflect.DeepEqual(vs, []ledger.Violation{ledger.BatchPosted(posted.ID)}) {
+		t.Errorf("posted: err = %v, violations = %v", err, vs)
 	}
 	list, _ := env.svc.ListBatches(env.ctx, ledger.BatchFilter{})
 	if int64(len(list)) != total+2 {
