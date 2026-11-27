@@ -165,8 +165,10 @@ func TestSchemaTriggers(t *testing.T) {
 			"item_stocks_account_insert,item_stocks_account_kind_update,item_stocks_account_update,"+
 			"item_stocks_service_insert,item_stocks_service_update,item_type_expensed_update,item_type_service_invent_update,"+
 			"item_type_service_update,ledger_accounts_virtual_update,"+
-			"ledger_batch_auto_delete,ledger_batch_auto_insert,ledger_batch_auto_update,ledger_trans_auto_delete,"+
+			"ledger_batch_auto_delete,ledger_batch_auto_insert,ledger_batch_auto_update,"+
+			"ledger_batch_period_closed_insert,ledger_batch_period_closed_update,ledger_trans_auto_delete,"+
 			"ledger_trans_auto_insert,ledger_trans_auto_update,ledger_trans_virtual_insert,ledger_trans_virtual_update,"+
+			"period_close_account_kind_insert,period_close_account_kind_update,"+
 			"purch_line_account_insert,purch_line_account_update,purch_line_expensed_insert,purch_line_expensed_update,purch_line_posted_delete,purch_line_posted_insert,purch_line_posted_update,"+
 			"purch_table_account_insert,purch_table_account_update,purch_table_batch_update,purch_table_posted_delete,purch_table_posted_insert,"+
 			"purch_table_posted_update,sales_line_account_insert,sales_line_account_update,sales_line_posted_delete,sales_line_posted_insert,"+

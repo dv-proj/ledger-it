@@ -39,6 +39,9 @@ const (
 	KeyAccountWriteoffOfCounterparty = "error.account_writeoff_of_counterparty"
 	// KeyAccountDefaultOfItemGroup - счет задан счетом учета по умолчанию группы номенклатуры; параметр {full_code}.
 	KeyAccountDefaultOfItemGroup = "error.account_default_of_item_group"
+	// KeyAccountPeriodClose - счет задан счетом капитала закрытия периода (period_close_account); параметр
+	// {currency_id}.
+	KeyAccountPeriodClose = "error.account_period_close"
 )
 
 // AccountInput - значения счета при создании и изменении.
@@ -136,7 +139,7 @@ func AccountTradingLocked(field string, id AccountID) Violation {
 // AccountTradingDuplicate создает нарушение "у валюты уже есть торговый счет": счет вида trading (не
 // виртуальный) - торговый счет своей валюты, а их не более одного на валюту.
 func AccountTradingDuplicate(field string, currency CurrencyID) Violation {
-	return Violation{Field: field, Key: KeyAccountTradingDuplicate, Params: map[string]string{"currency_id": string(currency)},
+	return Violation{Field: field, Key: KeyAccountTradingDuplicate, Params: map[string]string{ParamCurrencyID: string(currency)},
 		Message: fmt.Sprintf("currency %s already has a trading account", currency)}
 }
 
@@ -174,6 +177,13 @@ func AccountDefaultOfItemGroup(id AccountID, groupFullCode string) Violation {
 	return Violation{Field: FieldAccountID, Key: KeyAccountDefaultOfItemGroup,
 		Params:  map[string]string{ParamFullCode: groupFullCode},
 		Message: fmt.Sprintf("account %d is the default account of item group %q", id, groupFullCode)}
+}
+
+// AccountPeriodClose создает нарушение "счет задан счетом капитала закрытия периода валюты currency, удалить нельзя".
+func AccountPeriodClose(id AccountID, currency CurrencyID) Violation {
+	return Violation{Field: FieldAccountID, Key: KeyAccountPeriodClose,
+		Params:  map[string]string{ParamCurrencyID: string(currency)},
+		Message: fmt.Sprintf("account %d is a period close equity account of %s", id, currency)}
 }
 
 // AccountKindReferenced создает нарушение "счет задан счетом по умолчанию, торговым его сделать нельзя".

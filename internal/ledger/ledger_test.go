@@ -189,6 +189,14 @@ func TestDefaultChart(t *testing.T) {
 	kinds := map[KindID]bool{}
 	for _, a := range chart {
 		kinds[a.Kind] = true
+		// Под капиталом - только счета результата закрытия периода.
+		if a.Kind == KindEquity {
+			if len(a.Children) != 2 || a.Children[0].PeriodClose != PeriodCloseIncome ||
+				a.Children[1].PeriodClose != PeriodCloseExpense {
+				t.Errorf("equity root children = %+v", a.Children)
+			}
+			continue
+		}
 		if len(a.Children) != 0 {
 			t.Errorf("root %q has children", a.Code)
 		}
@@ -227,7 +235,7 @@ func TestChartForeignCurrencies(t *testing.T) {
 				t.Errorf("%s: account %q is in the default currency", def, a.Code)
 			}
 		})
-		if TestForeignCurrencies(def) != want || got[want[0]] != 2 || got[want[1]] != 2 || len(got) != 2 {
+		if TestForeignCurrencies(def) != want || got[want[0]] != 4 || got[want[1]] != 4 || len(got) != 2 {
 			t.Errorf("%s: foreign currencies = %v, accounts = %v, want %v", def, TestForeignCurrencies(def), got, want)
 		}
 	}

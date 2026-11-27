@@ -63,6 +63,7 @@ func main() {
 	ledgerpb.RegisterInventServiceServer(rpc, api.NewInventService(sh))
 	ledgerpb.RegisterPurchServiceServer(rpc, api.NewPurchService(sh))
 	ledgerpb.RegisterAccountMovementServiceServer(rpc, api.NewAccountMovementService(sh))
+	ledgerpb.RegisterPeriodCloseServiceServer(rpc, api.NewPeriodCloseService(sh))
 	ledgerpb.RegisterSalesServiceServer(rpc, api.NewSalesService(sh))
 	ledgerpb.RegisterContractServiceServer(rpc, api.NewContractService(sh))
 	ledgerpb.RegisterContractSalaryAccountServiceServer(rpc, api.NewContractSalaryAccountService(sh))

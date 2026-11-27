@@ -37,6 +37,7 @@ var postingHandlers = map[ledger.OperationID]postingHandler{
 	ledger.ContractLoanDrawdown:    balanceHandler{},
 	ledger.ContractLoanPayment:     balanceHandler{},
 	ledger.AccountMovement:         balanceHandler{},
+	ledger.PeriodClosing:           balanceHandler{},
 }
 
 // balanceHandler - общая операция: остаток счета каждой проводки (в том числе по торговому счету) меняется
@@ -181,7 +182,9 @@ func (s *Service) PostBatch(ctx context.Context, id ledger.BatchID) (batch ledge
 }
 
 // postBatchTx проводит операцию в транзакции tx без фиксации: проверки, курс, действие операции, признак
-// проведения. Тот же путь использует разноска обмена валюты. При нарушениях возвращает их; изменения,
+// проведения. Тот же путь использует разноска всех документов (обмен валюты, складской журнал, закупка, продажа,
+// движение по счету, операции договоров) и закрытие периода; операция в закрытом периоде - нарушение
+// error.period_closed (batchLockViolations). При нарушениях возвращает их; изменения,
 // сделанные до нарушения, откатывает вызывающий.
 func postBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger.Violation, error) {
 	h, err := readBatchHeader(ctx, tx, id)
@@ -191,7 +194,10 @@ func postBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger.V
 	if h.Posted {
 		return []ledger.Violation{ledger.BatchAlreadyPosted()}, nil
 	}
-	var vs []ledger.Violation
+	vs, err := batchLockViolations(ctx, tx, h)
+	if err != nil {
+		return nil, err
+	}
 	handler, ok := postingHandlers[h.Operation]
 	if !ok {
 		vs = append(vs, ledger.UnknownBatchOperation(h.Operation))
@@ -217,6 +223,16 @@ func postBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger.V
 		return vs, err
 	}
 	return nil, setPosted(ctx, tx, id, true)
+}
+
+// batchLockViolations проверяет запрет изменений для операции с заголовком h: операция с моментом не позже границы
+// последнего закрытия периода не проводится и не теряет проведения (error.period_closed). Операции закрытия периода
+// не проверяются: ими управляют закрытие и его отмена.
+func batchLockViolations(ctx context.Context, q queryer, h batchHeader) ([]ledger.Violation, error) {
+	if h.Operation == ledger.PeriodClosing {
+		return nil, nil
+	}
+	return periodLockViolations(ctx, q, h.DateTime)
 }
 
 // setPosted ставит или снимает признак проведения операции.
@@ -274,7 +290,8 @@ func (s *Service) UnpostBatch(ctx context.Context, id ledger.BatchID) (batch led
 }
 
 // unpostBatchTx снимает проведение операции в транзакции tx без фиксации (обработчик типа и признак). Тот же
-// путь использует отмена разноски обмена валюты; проверку автоматического типа делает вызывающий.
+// путь использует отмена разноски всех документов и отмена закрытия периода; проверку автоматического типа делает
+// вызывающий. Операция в закрытом периоде - нарушение error.period_closed (batchLockViolations).
 func unpostBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger.Violation, error) {
 	h, err := readBatchHeader(ctx, tx, id)
 	if err != nil {
@@ -282,6 +299,9 @@ func unpostBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger
 	}
 	if !h.Posted {
 		return []ledger.Violation{ledger.BatchNotPosted()}, nil
+	}
+	if vs, lerr := batchLockViolations(ctx, tx, h); lerr != nil || len(vs) > 0 {
+		return vs, lerr
 	}
 	handler, ok := postingHandlers[h.Operation]
 	if !ok {

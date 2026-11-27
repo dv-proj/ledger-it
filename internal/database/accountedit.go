@@ -391,10 +391,11 @@ func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.
 	  OR EXISTS (SELECT 1 FROM contract_trans WHERE account_id = ?)
 	  OR EXISTS (SELECT 1 FROM contract_salary_account WHERE account_id = ?)
 	  OR EXISTS (SELECT 1 FROM account_movement_table WHERE account_id = ?)
-	  OR EXISTS (SELECT 1 FROM account_movement_trans WHERE account_id = ?)`,
+	  OR EXISTS (SELECT 1 FROM account_movement_trans WHERE account_id = ?)
+	  OR EXISTS (SELECT 1 FROM period_close_account WHERE income_account_id = ? OR expense_account_id = ?)`,
 		int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID),
 		int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID),
-		int64(cur.ID), int64(cur.ID))
+		int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID))
 	if err != nil {
 		return nil, err
 	}
@@ -552,7 +553,7 @@ func (s *Service) DeleteAccount(ctx context.Context, id ledger.AccountID) ([]led
 
 // accountDefaultViolations возвращает нарушения удаления счета id, заданного счетом источника поступлений или
 // счетом списания контрагента либо счетом учета по умолчанию группы номенклатуры (по одному нарушению с полным кодом первого
-// контрагента или группы в порядке обхода дерева).
+// контрагента или группы в порядке обхода дерева), а также счетом капитала закрытия периода (с кодом валюты).
 func accountDefaultViolations(ctx context.Context, q queryer, id ledger.AccountID) ([]ledger.Violation, error) {
 	var vs []ledger.Violation
 	var full string
@@ -576,6 +577,14 @@ func accountDefaultViolations(ctx context.Context, q queryer, id ledger.AccountI
 		vs = append(vs, ledger.AccountDefaultOfItemGroup(id, full))
 	case !errors.Is(err, sql.ErrNoRows):
 		return nil, fmt.Errorf("check default account %d: %w", id, err)
+	}
+	var currency ledger.CurrencyID
+	switch err := q.QueryRowContext(ctx, `SELECT currency_id FROM period_close_account
+	  WHERE income_account_id = ? OR expense_account_id = ? ORDER BY currency_id LIMIT 1`, int64(id), int64(id)).Scan(&currency); {
+	case err == nil:
+		vs = append(vs, ledger.AccountPeriodClose(id, currency))
+	case !errors.Is(err, sql.ErrNoRows):
+		return nil, fmt.Errorf("check period close account %d: %w", id, err)
 	}
 	return vs, nil
 }

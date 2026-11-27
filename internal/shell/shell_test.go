@@ -608,7 +608,7 @@ func TestBatchesThroughShell(t *testing.T) {
 	}
 	env.createDB("Batches")
 	ops, err := env.shell.ListOperations(env.ctx)
-	if err != nil || len(ops) != 16 || ops[0].ID != ledger.General || ops[0].IsAuto || ops[1].ID != ledger.CurrencyExchange || !ops[1].IsAuto {
+	if err != nil || len(ops) != 17 || ops[0].ID != ledger.General || ops[0].IsAuto || ops[1].ID != ledger.CurrencyExchange || !ops[1].IsAuto {
 		t.Fatalf("operations = %+v, err = %v", ops, err)
 	}
 	seeded, err := env.shell.ListBatches(env.ctx, ledger.BatchFilter{})
@@ -783,5 +783,30 @@ func TestAccountMovementsThroughShell(t *testing.T) {
 	}
 	if _, _, err = env.shell.UnpostAccountMovement(env.ctx, 100); !errors.Is(err, database.ErrAccountMovementNotFound) {
 		t.Errorf("unpost unknown: err = %v", err)
+	}
+}
+
+// Закрытие периода через оболочку: без БД - ErrNoDatabase; в тестовых данных одно закрытие, его можно отменить и
+// выполнить снова.
+func TestPeriodClosesThroughShell(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if _, err := env.shell.ListPeriodCloses(env.ctx); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("period closes without database: err = %v", err)
+	}
+	env.createDB("Closes")
+	list, err := env.shell.ListPeriodCloses(env.ctx)
+	if err != nil || len(list.Closes) != 1 || list.ClosedThrough != list.Closes[0].CloseDate {
+		t.Fatalf("period closes = %+v, err = %v", list, err)
+	}
+	in := ledger.PeriodCloseInput{CloseDate: list.ClosedThrough}
+	if p, perr := env.shell.PreviewPeriodClose(env.ctx, in); perr != nil || len(p.Violations) != 1 ||
+		p.Violations[0].Key != ledger.KeyPeriodCloseDateNotAfterLast {
+		t.Errorf("preview = %+v, err = %v", p.Violations, perr)
+	}
+	if vs, rerr := env.shell.ReopenLastPeriod(env.ctx); rerr != nil || len(vs) > 0 {
+		t.Fatalf("reopen: %+v, %v", vs, rerr)
+	}
+	if c, vs, cerr := env.shell.ClosePeriod(env.ctx, in); cerr != nil || len(vs) > 0 || c.CloseDate != in.CloseDate {
+		t.Errorf("close again = %+v, %+v, %v", c, vs, cerr)
 	}
 }

@@ -102,6 +102,11 @@ func changeContractBatchPostingTx(ctx context.Context, tx *sql.Tx, id ledger.Con
 	case !post && !cur.Posted:
 		return []ledger.Violation{ledger.ContractNotPosted(id)}, nil
 	}
+	// Запрет изменений закрытого периода - для всех операций, в том числе без проводок (открытие, закрытие, изменение
+	// условий); у операций с проводками его повторяет postBatchTx / unpostBatchTx.
+	if vs, lerr := periodLockViolations(ctx, tx, cur.DateTime); lerr != nil || len(vs) > 0 {
+		return vs, lerr
+	}
 	contract, err := getContract(ctx, tx, cur.ContractID)
 	if err != nil {
 		return nil, err

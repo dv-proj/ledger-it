@@ -49,11 +49,12 @@ func TestCurrencyRefsAreFoundDynamically(t *testing.T) {
 		got[r.table] = r.columns
 	}
 	want := map[string][]string{
-		"contract_table":  {"currency_id"},
-		"exchange_rates":  {"from_currency_id", "to_currency_id"},
-		"item_stocks":     {"currency_id"},
-		"ledger_accounts": {"currency_id"},
-		"settings":        {"default_currency_id"},
+		"contract_table":       {"currency_id"},
+		"exchange_rates":       {"from_currency_id", "to_currency_id"},
+		"item_stocks":          {"currency_id"},
+		"ledger_accounts":      {"currency_id"},
+		"period_close_account": {"currency_id"},
+		"settings":             {"default_currency_id"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("refs = %v, want %v", got, want)
@@ -216,7 +217,7 @@ func TestUpdateCurrencyLockedWhenUsed(t *testing.T) {
 		wantTables string
 	}{
 		{"id of default currency", "USD", ledger.Currency{ID: "USX", Symbol: "$", Name: "US Dollar", Denom: 100},
-			[][2]string{{"id", "error.currency_used"}}, "exchange_rates, ledger_accounts, settings"},
+			[][2]string{{"id", "error.currency_used"}}, "exchange_rates, ledger_accounts, period_close_account, settings"},
 		{"denom of rate currency", "EUR", ledger.Currency{ID: "EUR", Symbol: "€", Name: "Euro", Denom: 1000},
 			[][2]string{{"denom", "error.currency_used"}}, "exchange_rates"},
 		{"id and denom", "EUR", ledger.Currency{ID: "EUX", Symbol: "€", Name: "Euro", Denom: 1000},
@@ -315,7 +316,7 @@ func TestDeleteCurrency(t *testing.T) {
 	}
 
 	env.mustCreate(rateInput(20260101000000))
-	for id, tables := range map[ledger.CurrencyID]string{"USD": "exchange_rates, ledger_accounts, settings", "EUR": "exchange_rates"} {
+	for id, tables := range map[ledger.CurrencyID]string{"USD": "exchange_rates, ledger_accounts, period_close_account, settings", "EUR": "exchange_rates"} {
 		vs, err = env.svc.DeleteCurrency(env.ctx, id)
 		if err != nil || len(vs) != 1 || vs[0].Field != "id" || vs[0].Key != "error.currency_used" || vs[0].Params["tables"] != tables {
 			t.Errorf("%s: violations = %+v, err = %v, want tables %q", id, vs, err, tables)

@@ -173,6 +173,9 @@ func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []led
 	if err = seedAccounts(ctx, tx, rows.accounts, params.Currency.ID); err != nil {
 		return err
 	}
+	if err = seedPeriodCloseAccounts(ctx, tx, rows.accounts, params.Currency.ID); err != nil {
+		return err
+	}
 	// Торговые счета всех валют БД - группой после последнего корня плана счетов.
 	ids := make([]ledger.CurrencyID, len(currencies))
 	for i, c := range currencies {
@@ -210,6 +213,36 @@ func seedAccounts(ctx context.Context, tx *sql.Tx, accounts []accountRow, defaul
 			a.Lft, a.Rgt, a.Level, string(a.Code), a.FullCode, a.Name, string(currency), string(a.Kind),
 			a.CounterpartyRequired.DBValue(), a.MoneyAccount.DBValue(), nullIfEmpty(a.DefaultCounterparty)); err != nil {
 			return fmt.Errorf("seed account %q: %w", a.FullCode, err)
+		}
+	}
+	return nil
+}
+
+// seedPeriodCloseAccounts сохраняет счета результата закрытия периода плана счетов (accountRow.PeriodClose) по их
+// валютам в period_close_account.
+func seedPeriodCloseAccounts(ctx context.Context, tx *sql.Tx, accounts []accountRow, defaultCurrency ledger.CurrencyID) error {
+	byCurrency := map[ledger.CurrencyID]map[ledger.PeriodCloseRole]string{}
+	var order []ledger.CurrencyID
+	for _, a := range accounts {
+		if a.PeriodClose == "" {
+			continue
+		}
+		currency := defaultCurrency
+		if a.Currency != "" {
+			currency = a.Currency
+		}
+		if byCurrency[currency] == nil {
+			byCurrency[currency] = map[ledger.PeriodCloseRole]string{}
+			order = append(order, currency)
+		}
+		byCurrency[currency][a.PeriodClose] = a.FullCode
+	}
+	for _, c := range order {
+		roles := byCurrency[c]
+		if _, err := tx.ExecContext(ctx, `INSERT INTO period_close_account (currency_id, income_account_id, expense_account_id)
+			VALUES (?, (SELECT id FROM ledger_accounts WHERE full_code = ?), (SELECT id FROM ledger_accounts WHERE full_code = ?))`,
+			string(c), nullIfEmpty(roles[ledger.PeriodCloseIncome]), nullIfEmpty(roles[ledger.PeriodCloseExpense])); err != nil {
+			return fmt.Errorf("seed period close accounts of %s: %w", c, err)
 		}
 	}
 	return nil

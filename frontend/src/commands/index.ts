@@ -10,6 +10,7 @@ import {openContractsTab, openNewContract} from '@/contract/openTab'
 import {openNewPurch, openPurchTab} from '@/purch/openTab'
 import {openAccountMovementTab, openNewAccountMovement} from '@/movement/openTab'
 import {openNewSales, openSalesTab} from '@/sales/openTab'
+import {openPeriodCloseTab} from '@/periodclose/openTab'
 import {openItemStocksTab} from '@/reports/openTab'
 import type {MessageKey} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -46,6 +47,7 @@ export type CommandId =
   | 'sales.new'
   | 'contracts.open'
   | 'contracts.new'
+  | 'periodClose.open'
   | 'app.exit'
   | 'app.about'
 
@@ -94,6 +96,7 @@ const commands: Record<CommandId, Command> = {
   'sales.new': {id: 'sales.new', labelKey: 'sales.command.new', enabled: shell.hasDatabase, run: openNewSales},
   'contracts.open': {id: 'contracts.open', labelKey: 'menu.operations.contracts', icon: WINDOW_ICONS.contracts, enabled: shell.hasDatabase, run: openContractsTab},
   'contracts.new': {id: 'contracts.new', labelKey: 'contract.command.new', enabled: shell.hasDatabase, run: openNewContract},
+  'periodClose.open': {id: 'periodClose.open', labelKey: 'menu.operations.period_close', icon: WINDOW_ICONS.periodClose, enabled: shell.hasDatabase, run: openPeriodCloseTab},
   'app.exit': {id: 'app.exit', labelKey: 'menu.file.exit', enabled: always, run: shell.exit},
   'app.about': {id: 'app.about', labelKey: 'menu.about', enabled: always, run: dialogs.openAbout},
 }

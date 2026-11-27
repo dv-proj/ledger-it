@@ -98,11 +98,12 @@ func PlanPosting(op OperationID, dateTime int64, lines []PostingLine) (PostingPl
 	if !ValidDateTime(dateTime) {
 		vs = append(vs, InvalidBatchDate(dateTime))
 	}
-	vs = append(vs, postingLineViolations(lines)...)
+	d := operationDescriptors[op]
+	vs = append(vs, postingLineViolations(lines, d.closing)...)
 	if len(vs) > 0 {
 		return PostingPlan{}, vs, nil
 	}
-	if d := operationDescriptors[op]; d.plan != nil {
+	if d.plan != nil {
 		return d.plan(dateTime, lines)
 	}
 	return PostingPlan{}, nil, nil
@@ -175,6 +176,22 @@ func planGeneral(dateTime int64, lines []PostingLine) (PostingPlan, []Violation,
 	return PostingPlan{Rate: &rate}, nil, nil
 }
 
+// planPeriodClosing проверяет операцию закрытия периода: сумма проводок в каждой валюте нулевая (число валют не
+// ограничено, курс не выводится).
+func planPeriodClosing(_ int64, lines []PostingLine) (PostingPlan, []Violation, error) {
+	all, err := sumPostingLines(lines, true)
+	if err != nil {
+		return PostingPlan{}, nil, err
+	}
+	var vs []Violation
+	for _, c := range sortedCurrencies(all.sums) {
+		if all.sums[c] != 0 {
+			vs = append(vs, BatchUnbalanced(c, all.sums[c], all.denoms[c]))
+		}
+	}
+	return PostingPlan{}, vs, nil
+}
+
 // impliedRate строит нормализованный курс по суммам разного знака: |s1| единиц c1 = |s2| единиц c2.
 func impliedRate(dateTime int64, c1, c2 CurrencyID, s1, s2 Amount) (ExchangeRateInput, error) {
 	a1, err := absAmount(s1)
@@ -196,8 +213,9 @@ func absAmount(a Amount) (Amount, error) {
 	return a, nil
 }
 
-// postingLineViolations проверяет каждую строку (счет выбран; нулевая сумма допустима) и число полных строк.
-func postingLineViolations(lines []PostingLine) []Violation {
+// postingLineViolations проверяет каждую строку (счет выбран; нулевая сумма допустима) и число полных строк. У
+// операции закрытия периода (closing) число строк и контрагент строки не проверяются.
+func postingLineViolations(lines []PostingLine, closing bool) []Violation {
 	var vs []Violation
 	complete := 0
 	for _, l := range lines {
@@ -209,11 +227,13 @@ func postingLineViolations(lines []PostingLine) []Violation {
 			if l.Virtual {
 				vs = append(vs, BatchVirtualAccount(l.Index))
 			}
-			vs = append(vs, counterpartyViolations(l)...)
+			if !closing {
+				vs = append(vs, counterpartyViolations(l)...)
+			}
 		}
 		vs = append(vs, StockLineViolations(l)...)
 	}
-	if complete < 2 {
+	if complete < 2 && !closing {
 		vs = append(vs, Violation{Field: FieldBatchLines, Key: KeyBatchLinesRequired,
 			Message: fmt.Sprintf("batch has %d complete lines, want at least 2", complete)})
 	}
@@ -306,7 +326,7 @@ func BatchMaxCurrencies(currencies []CurrencyID) Violation {
 // BatchUnbalanced создает нарушение "сумма проводок в валюте не равна нулю"; sum - в минимальных единицах.
 func BatchUnbalanced(currency CurrencyID, sum Amount, denom Denom) Violation {
 	return Violation{Field: FieldBatchLines, Key: KeyBatchUnbalanced,
-		Params: map[string]string{"currency_id": string(currency), "sum": strconv.FormatInt(int64(sum), 10),
+		Params: map[string]string{ParamCurrencyID: string(currency), "sum": strconv.FormatInt(int64(sum), 10),
 			"denom": strconv.FormatInt(int64(denom), 10)},
 		Message: fmt.Sprintf("batch is unbalanced in %s by %d minimal units", currency, sum)}
 }

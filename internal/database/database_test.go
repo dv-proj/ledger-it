@@ -59,7 +59,22 @@ var testExtraCurrencies = []ledger.CurrencyID{"CHF", "JPY", "EUR", "GBP"}
 // create создает БД в каталоге теста, добавляет в справочник testExtraCurrencies (без торговых счетов:
 // деревья счетов тестов остаются прежними, недостающий торговый счет создает проведение) и оставляет БД
 // открытой в сервисе.
+//
+// Закрытие периода из тестовых данных отменяется: тесты проводят свои операции на фиксированные даты, которые оно
+// закрыло бы. БД с закрытием создает createClosed.
 func (e *testEnv) create(name string, p CreateParams, opts Options) Path {
+	e.t.Helper()
+	path := e.createClosed(name, p, opts)
+	if p.TestData {
+		if vs, err := e.svc.ReopenLastPeriod(e.ctx); err != nil || len(vs) > 0 {
+			e.t.Fatalf("reopen the test data period: err = %v, violations = %+v", err, vs)
+		}
+	}
+	return path
+}
+
+// createClosed - как create, но закрытие периода из тестовых данных остается.
+func (e *testEnv) createClosed(name string, p CreateParams, opts Options) Path {
 	e.t.Helper()
 	path := e.createPlain(name, p, opts)
 	e.addCurrencies(testExtraCurrencies...)

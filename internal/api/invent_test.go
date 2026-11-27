@@ -308,6 +308,7 @@ func TestInventWithRealShell(t *testing.T) {
 	if resp := env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, params); resp.Error != nil {
 		t.Fatalf("create: %+v", resp.Error)
 	}
+	reopenTestDataPeriod(t, db)
 	var ops struct {
 		Operations []struct {
 			ID    string `json:"id"`

@@ -302,6 +302,7 @@ func TestBatchesWithRealShell(t *testing.T) {
 	if resp := env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, params); resp.Error != nil {
 		t.Fatalf("create: %+v", resp.Error)
 	}
+	reopenTestDataPeriod(t, db)
 
 	ops := env.call(ledgerpb.BatchServiceListOperationsMethod, `{}`)
 	if ops.Error != nil || !strings.Contains(string(ops.Result), `"id":"general"`) {
@@ -409,6 +410,7 @@ func newPostingEnv(t *testing.T) *postingEnv {
 	if resp := env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, params); resp.Error != nil {
 		t.Fatalf("create: %+v", resp.Error)
 	}
+	reopenTestDataPeriod(t, db)
 	rows, err := db.DB().Query(`SELECT full_code, id FROM ledger_accounts`)
 	if err != nil {
 		t.Fatal(err)

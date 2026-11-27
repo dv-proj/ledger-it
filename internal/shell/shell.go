@@ -116,6 +116,10 @@ type db interface {
 	DeleteAccountMovement(ctx context.Context, id ledger.AccountMovementID) ([]ledger.Violation, error)
 	PostAccountMovement(ctx context.Context, id ledger.AccountMovementID) (ledger.AccountMovementTable, []ledger.Violation, error)
 	UnpostAccountMovement(ctx context.Context, id ledger.AccountMovementID) (ledger.AccountMovementTable, []ledger.Violation, error)
+	ListPeriodCloses(ctx context.Context) (ledger.PeriodCloseList, error)
+	PreviewPeriodClose(ctx context.Context, in ledger.PeriodCloseInput) (ledger.PeriodClosePreview, error)
+	ClosePeriod(ctx context.Context, in ledger.PeriodCloseInput) (ledger.PeriodClose, []ledger.Violation, error)
+	ReopenLastPeriod(ctx context.Context) ([]ledger.Violation, error)
 	ListSalesTables(ctx context.Context, f ledger.SalesFilter) ([]ledger.SalesTable, error)
 	ResolveSalesDefaults(ctx context.Context, counterparty ledger.CounterpartyID, location ledger.LocationID,
 		items []ledger.SalesDefaultsItem) (ledger.SalesDefaults, error)
@@ -1059,6 +1063,34 @@ func (s *Shell) UnpostAccountMovement(ctx context.Context,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.UnpostAccountMovement(ctx, id)
+}
+
+// ListPeriodCloses возвращает закрытия периода открытой БД и дату действующего запрета изменений.
+func (s *Shell) ListPeriodCloses(ctx context.Context) (ledger.PeriodCloseList, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListPeriodCloses(ctx)
+}
+
+// PreviewPeriodClose считает закрытие периода без записи: проводки, итоги, счета капитала и нарушения.
+func (s *Shell) PreviewPeriodClose(ctx context.Context, in ledger.PeriodCloseInput) (ledger.PeriodClosePreview, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.PreviewPeriodClose(ctx, in)
+}
+
+// ClosePeriod закрывает период; при нарушениях ничего не меняет.
+func (s *Shell) ClosePeriod(ctx context.Context, in ledger.PeriodCloseInput) (ledger.PeriodClose, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ClosePeriod(ctx, in)
+}
+
+// ReopenLastPeriod отменяет последнее закрытие периода.
+func (s *Shell) ReopenLastPeriod(ctx context.Context) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ReopenLastPeriod(ctx)
 }
 
 // ListSalesTables возвращает продажи открытой БД по фильтру.

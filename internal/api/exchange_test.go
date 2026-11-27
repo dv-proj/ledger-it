@@ -236,6 +236,7 @@ func TestExchangeWithRealShell(t *testing.T) {
 	if resp := env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, params); resp.Error != nil {
 		t.Fatalf("create: %+v", resp.Error)
 	}
+	reopenTestDataPeriod(t, db)
 	// Типы операций: признак автоматической операции.
 	ops := env.call(ledgerpb.BatchServiceListOperationsMethod, `{}`)
 	var opList struct {
@@ -244,7 +245,7 @@ func TestExchangeWithRealShell(t *testing.T) {
 			IsAuto bool   `json:"is_auto"`
 		} `json:"operations"`
 	}
-	if err := json.Unmarshal(ops.Result, &opList); err != nil || len(opList.Operations) != 16 || opList.Operations[0].IsAuto ||
+	if err := json.Unmarshal(ops.Result, &opList); err != nil || len(opList.Operations) != 17 || opList.Operations[0].IsAuto ||
 		opList.Operations[1].ID != "currency_exchange" || !opList.Operations[1].IsAuto {
 		t.Fatalf("operations = %s, err = %v", ops.Result, err)
 	}

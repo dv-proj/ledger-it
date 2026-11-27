@@ -1,0 +1,117 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// PeriodCloseService - закрытие периода открытой БД (таблицы period_close и period_close_account), как «Закрыть книгу»
+// в GnuCash. Закрытие на местную дату D создает сразу проведенную автоматическую операцию главной книги типа
+// "period_close" на конец дня D (местное время, хранится в UTC): остатки счетов видов income и expenses (не
+// виртуальных) по проведенным проводкам на конец D обнуляются обратными проводками в разрезе (счет, контрагент), а
+// сумма обнуления по каждой валюте уходит на счета капитала этой валюты: доходов - на счет результата по доходам,
+// расходов - на счет результата по расходам (period_close_account). Сумма проводок операции по каждой валюте = 0.
+// Последнее закрытие задает запрет изменений: проводить, снимать проведение, разносить и отменять разноску операций и
+// документов с датой не позже конца D нельзя (нарушение error.period_closed {date} поля "date_time").
+service PeriodCloseService {
+  // ListPeriodCloses возвращает закрытия по убыванию close_date и дату действующего запрета.
+  rpc ListPeriodCloses(ListPeriodClosesRequest) returns (ListPeriodClosesResponse);
+  // PreviewPeriodClose считает будущую операцию закрытия без записи: строки, итоги по валютам, действующие счета
+  // капитала по валютам и нарушения (те же, что у ClosePeriod). close_date = 0 - конец прошлого месяца.
+  rpc PreviewPeriodClose(PeriodCloseInput) returns (PeriodClosePreview);
+  // ClosePeriod закрывает период в одной транзакции: сохраняет счета капитала по валютам (period_close_account),
+  // создает и проводит операцию закрытия, добавляет строку period_close. При нарушениях ничего не меняется.
+  rpc ClosePeriod(PeriodCloseInput) returns (ClosePeriodResult);
+  // ReopenLastPeriod отменяет последнее закрытие в одной транзакции: снимает проведение и удаляет его операцию и
+  // строку period_close; запрет изменений возвращается к предыдущему закрытию. Закрытий нет - нарушение
+  // error.period_close_none.
+  rpc ReopenLastPeriod(ReopenLastPeriodRequest) returns (ReopenLastPeriodResponse);
+}
+
+message ListPeriodClosesRequest {}
+
+// PeriodCloseTotal - итог закрытия по одной валюте (суммы в минимальных единицах, положительные - как в отчете):
+// income - доходы (обнуленный кредитовый остаток счетов доходов), expense - расходы, result = income - expense.
+message PeriodCloseTotal {
+  Currency currency = 1;
+  int64 income = 2;
+  int64 expense = 3;
+  int64 result = 4;
+}
+
+// PeriodClose - выполненное закрытие.
+message PeriodClose {
+  int64 id = 1;
+  // Местная дата закрытия YYYYMMDD.
+  int64 close_date = 2;
+  // Проведенная операция главной книги типа "period_close".
+  int64 ledger_batch_id = 3;
+  // Момент выполнения закрытия, UTC YYYYMMDDhhmmss.
+  int64 created_at = 4;
+  string note = 5;
+  // Итоги по валютам в порядке кода валюты.
+  repeated PeriodCloseTotal totals = 6;
+}
+
+message ListPeriodClosesResponse {
+  repeated PeriodClose period_closes = 1;
+  // Местная дата последнего закрытия YYYYMMDD (запрет изменений по конец этого дня); 0 - закрытий нет.
+  int64 closed_through = 2;
+}
+
+// PeriodCloseAccountInput - счета капитала одной валюты; 0 - не задан (взять сохраненный).
+message PeriodCloseAccountInput {
+  string currency_id = 1;
+  int64 income_account_id = 2;
+  int64 expense_account_id = 3;
+}
+
+// PeriodCloseInput - параметры закрытия. accounts заменяют сохраненные счета только для перечисленных валют и только
+// ненулевыми значениями. Поля нарушений: "close_date", "accounts[i].income_account_id",
+// "accounts[i].expense_account_id" (i - индекс в PeriodClosePreview.accounts), "" - закрытие в целом.
+message PeriodCloseInput {
+  int64 close_date = 1;
+  repeated PeriodCloseAccountInput accounts = 2;
+  string note = 3;
+}
+
+// PeriodCloseAccount - действующие счета капитала валюты; пустая ссылка (id = 0) - не задан.
+message PeriodCloseAccount {
+  Currency currency = 1;
+  AccountRef income_account = 2;
+  AccountRef expense_account = 3;
+}
+
+// PeriodCloseLine - проводка будущей операции закрытия. amount - со знаком (дебет +, кредит -), в минимальных
+// единицах валюты счета.
+message PeriodCloseLine {
+  AccountRef account = 1;
+  // Контрагент проводки; пусто (id = 0) - без контрагента.
+  CounterpartyRef counterparty = 2;
+  Currency currency = 3;
+  int64 amount = 4;
+}
+
+// PeriodClosePreview - расчет закрытия. accounts - по одной строке на каждую валюту, у которой есть сохраненные счета
+// или ненулевой остаток доходов/расходов, в порядке кода валюты. lines - сначала проводки счетов доходов и расходов
+// (по full_code счета, затем по контрагенту), затем проводки счетов капитала.
+message PeriodClosePreview {
+  // Действующая дата закрытия (подставленная, если во входе 0).
+  int64 close_date = 1;
+  repeated PeriodCloseAccount accounts = 2;
+  repeated PeriodCloseLine lines = 3;
+  repeated PeriodCloseTotal totals = 4;
+  repeated Violation violations = 5;
+}
+
+message ClosePeriodResult {
+  PeriodClose period_close = 1;
+  repeated Violation violations = 2;
+}
+
+message ReopenLastPeriodRequest {}
+
+message ReopenLastPeriodResponse {
+  repeated Violation violations = 1;
+}
