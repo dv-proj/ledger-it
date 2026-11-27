@@ -88,7 +88,7 @@ describe('InventTab', () => {
     expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Operation', 'Counterparty', 'Location', 'Paired entries account', 'Amount', 'GL entry', 'Note'])
     const rows = rowsOf(w)
     expect(rows).toHaveLength(2)
-    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['Receipt', 'A Alpha', 'W1', '20 Bank', '10,50 $', 'Not posted', 'note1'])
+    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['Receipt', 'A Alpha', 'W1 Main warehouse', '20 Bank', '10,50 $', 'Not posted', 'note1'])
     expect(rows[1]!.findAll('td')[7]!.text()).toBe('Posted')
     // строки журнала разворачиваются под шапкой: номенклатура, количество, счет, сумма
     const lineRows = w.findAll('tbody tr.line')
@@ -221,7 +221,7 @@ describe('InventTab', () => {
   it('opens the dialog of the journal operation: receipt, writeoff or transfer', async () => {
     vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [transferJournal('7'), plain]})
     const t = await mountTab()
-    expect(rowsOf(t)[0]!.findAll('td').map((c) => c.text()).slice(2, 7)).toEqual(['Transfer', '', 'W1 → W2', '10:01 Cash → 20 Bank', '10,50 $'])
+    expect(rowsOf(t)[0]!.findAll('td').map((c) => c.text()).slice(2, 7)).toEqual(['Transfer', '', 'W1 Main warehouse → W2 Shop', '10:01 Cash → 20 Bank', '10,50 $'])
     await rowsOf(t)[0]!.trigger('dblclick')
     await flushPromises()
     expect(t.find('.dialog-title-text').text()).toBe('Item transfer journal')
@@ -244,7 +244,7 @@ describe('InventTab', () => {
     const c = correctionJournal('6', {to_account: {id: '2', full_code: '10~01', name: 'Cash'}, to_currency: undefined})
     vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [c, plain]})
     const w = await mountTab()
-    expect(rowsOf(w)[0]!.findAll('td').map((x) => x.text()).slice(2, 7)).toEqual(['Correction', '', 'W1', '20 Bank / 10:01 Cash', '-10,50 $'])
+    expect(rowsOf(w)[0]!.findAll('td').map((x) => x.text()).slice(2, 7)).toEqual(['Correction', '', 'W1 Main warehouse', '20 Bank / 10:01 Cash', '-10,50 $'])
     expect(w.findAll('tbody tr.line')[0]!.findAll('td').map((x) => x.text())).toEqual(['', 'Milk', '-2,500 l', '', '', '10:01 Cash', '-10,50 $', '', ''])
     await rowsOf(w)[0]!.trigger('dblclick')
     await flushPromises()

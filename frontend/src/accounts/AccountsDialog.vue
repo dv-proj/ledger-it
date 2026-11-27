@@ -9,7 +9,7 @@ import {useColumnWidths} from '@/table/useColumnWidths'
 import AccountEditDialog from './AccountEditDialog.vue'
 import {defaultParentId} from './accountForm'
 import {useAccountsList} from './accountsList'
-import {accountCurrencyLabel} from './tree'
+import {currencyCode} from '@/format/refs'
 
 // Окно счетов учета в режиме выбора (кнопка "..." у полей выбора счета): Enter и двойной щелчок выбирают счет и закрывают окно.
 // Здесь же можно создать (F2) и изменить (F7) счет, как во вкладке "Счета учета"; созданный счет выделяется для выбора.
@@ -133,7 +133,7 @@ onMounted(() => void list.reload())
               </span>
             </td>
             <td>{{ a.name }}</td>
-            <td>{{ accountCurrencyLabel(a.currency) }}</td>
+            <td>{{ currencyCode(a.currency) }}</td>
           </tr>
           <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
             <td :colspan="columns.length">{{ t('accounts.empty') }}</td>

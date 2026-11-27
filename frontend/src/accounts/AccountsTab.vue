@@ -11,7 +11,8 @@ import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {useAccountsList} from './accountsList'
-import {accountCurrencyLabel, displayMinor, formatBalance, isNegative, missingRatesText} from './tree'
+import {displayMinor, formatBalance, isNegative, missingRatesText} from './tree'
+import {currencyCode} from '@/format/refs'
 
 const {t} = useI18n()
 const shell = useShell()
@@ -158,7 +159,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           </td>
           <td>{{ a.name }}<span v-if="a.is_virtual" class="virtual" :title="t('accounts.virtual.tooltip')" :aria-label="t('accounts.virtual.tooltip')"> ◌</span></td>
           <td>{{ kindName(a.kind_id) }}</td>
-          <td>{{ accountCurrencyLabel(a.currency) }}</td>
+          <td>{{ currencyCode(a.currency) }}</td>
           <td :title="a.counterparty_required === CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_UNSPECIFIED ? t('accounts.counterparty.inherit') : undefined">{{ t(a.counterparty_required_effective ? 'accounts.counterparty.yes' : 'accounts.counterparty.no') }}</td>
           <td class="num" :class="{negative: isNegative(shown(a, a.balance))}">{{ balance(a) }}</td>
           <td v-if="a.missing_rates.length > 0" class="num missing" :title="missingTitle(a)">{{ t('accounts.missing_rate') }}</td>

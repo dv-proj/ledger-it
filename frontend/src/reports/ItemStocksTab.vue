@@ -54,19 +54,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     <div class="filter">
       <label>
         <span>{{ t('stocks.filter.location') }}</span>
-        <PickerSelect v-model="filter.locationId" state-key="location" :options="list.locationOptions.value" :empty-label="t('stocks.filter.all_locations')" browsable data-test="location-filter" @browse="browseLocation"/>
+        <PickerSelect v-model="filter.locationId" state-key="location" :options="list.locationOptions.value" :empty-label="t('filter.all.locations')" browsable data-test="location-filter" @browse="browseLocation"/>
       </label>
       <label class="group">
         <span>{{ t('stocks.filter.group') }}</span>
-        <PickerSelect v-model="filter.groupId" state-key="item_group" :options="list.groupChoices.value" :empty-label="t('stocks.filter.all_groups')" browsable data-test="group-filter" @browse="browseGroup"/>
+        <PickerSelect v-model="filter.groupId" state-key="item_group" :options="list.groupChoices.value" :empty-label="t('filter.all.groups')" browsable data-test="group-filter" @browse="browseGroup"/>
       </label>
       <label>
         <span>{{ t('stocks.filter.currency') }}</span>
-        <PickerSelect v-model="filter.currencyId" state-key="currency" :options="list.currencyOptions.value" :empty-label="t('stocks.filter.all_currencies')" browsable data-test="currency-filter" @browse="browseCurrency"/>
+        <PickerSelect v-model="filter.currencyId" state-key="currency" :options="list.currencyOptions.value" :empty-label="t('filter.all.currencies')" browsable data-test="currency-filter" @browse="browseCurrency"/>
       </label>
       <label class="account">
         <span>{{ t('stocks.filter.account') }}</span>
-        <PickerSelect v-model="filter.accountId" state-key="account" :options="list.accountChoices.value" :empty-label="t('stocks.filter.all_accounts')" browsable data-test="account-filter" @browse="browseAccount"/>
+        <PickerSelect v-model="filter.accountId" state-key="account" :options="list.accountChoices.value" :empty-label="t('filter.all.accounts')" browsable data-test="account-filter" @browse="browseAccount"/>
       </label>
       <label class="search">
         <span>{{ t('stocks.filter.search') }}</span>

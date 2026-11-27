@@ -1,4 +1,5 @@
 import {computed, ref, watch} from 'vue'
+import {currencyOption} from '@/format/refs'
 import type {Contract, ContractDepositInput, ContractDepositStartInput, ContractInput, ContractLoanInput, ContractResult, ContractWorkInput} from '@/api/gen/contract'
 import type {Counterparty} from '@/api/gen/counterparty'
 import type {Currency, Violation} from '@/api/gen/common'
@@ -161,7 +162,7 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   const merge = (list: PickerOption[], seeded: PickerOption[]): PickerOption[] => [...list, ...seeded.filter((s) => !list.some((o) => o.value === s.value))]
 
   const counterpartyChoices = computed(() => merge(counterpartyOptions(counterparties.value, shell.codeSeparator.value).map((o) => ({value: o.id, label: o.code, detail: o.name})), seededCounterparty))
-  const currencyChoices = computed(() => merge(currencies.value.map((c) => ({value: c.id, label: c.id, detail: c.name})), seededCurrency))
+  const currencyChoices = computed(() => merge(currencies.value.map(currencyOption), seededCurrency))
   const kindChoices = computed(() => kinds.value.map((k) => ({id: k.id, label: enumLabel('contract_kind', k)})))
 
   async function guarded(task: () => Promise<void>): Promise<void> {

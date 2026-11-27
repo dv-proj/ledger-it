@@ -39,7 +39,7 @@ describe('AccountMovementEditDialog', () => {
 
   it('shows the header currency, the totals and a currency warning at the line account field', async () => {
     const w = await mountDialog({doc: movement('1')})
-    expect((w.find('[data-test=currency]').element as HTMLInputElement).value).toBe('USD $')
+    expect((w.find('[data-test=currency]').element as HTMLInputElement).value).toBe('USD US Dollar')
     expect(w.find('[data-test=total-income]').text()).toBe('10,50')
     expect(w.find('[data-test=total-expense]').text()).toBe('3,00')
     expect(w.find('[data-test=total-saldo]').text()).toBe('7,50')

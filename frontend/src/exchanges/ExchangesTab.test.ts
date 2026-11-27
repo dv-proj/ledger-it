@@ -71,11 +71,11 @@ describe('ExchangesTab', () => {
 
   it('renders the table with the required columns in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Counterparty', 'From account', 'Given', 'To account', 'Received', 'Note', 'GL entry'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Counterparty', 'From account', 'Given', 'To account', 'Received', 'GL entry', 'Note'])
     const rows = rowsOf(w)
     expect(rows).toHaveLength(2)
-    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['', '10:01 Cash', '10,50 $', '10:02 Som', '130\u00A0000 UZS', 'note1', 'Not posted'])
-    expect(rows[1]!.findAll('td')[8]!.text()).toBe('Posted')
+    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['', '10:01 Cash', '10,50 $', '10:02 Som', '130\u00A0000 UZS', 'Not posted', 'note1'])
+    expect(rows[1]!.findAll('td')[7]!.text()).toBe('Posted')
     const req = vi.mocked(exchangeService.listExchanges).mock.calls[0]![0]
     expect(req.date_from).toMatch(/^\d{14}$/)
     expect(Number(req.date_to)).toBeGreaterThan(Number(req.date_from))
@@ -88,7 +88,7 @@ describe('ExchangesTab', () => {
   it('shows the Russian status texts', async () => {
     setLanguage('ru_RU')
     const w = await mountTab()
-    expect(rowsOf(w).map((r) => r.findAll('td')[8]!.text())).toEqual(['Не разнесена', 'Разнесена'])
+    expect(rowsOf(w).map((r) => r.findAll('td')[7]!.text())).toEqual(['Не разнесена', 'Разнесена'])
     expect(btn(w, 'post').text()).toContain('Разнести')
     expect(btn(w, 'unpost').text()).toContain('Отменить разноску')
   })
@@ -205,7 +205,7 @@ describe('ExchangesTab', () => {
     expect(exchangeService.postExchange).toHaveBeenCalledWith({id: '1'})
     expect(exchangeService.listExchanges).toHaveBeenCalledTimes(2)
     expect(rowsOf(w)[0]!.classes()).toContain('selected')
-    expect(rowsOf(w)[0]!.findAll('td')[8]!.text()).toBe('Posted')
+    expect(rowsOf(w)[0]!.findAll('td')[7]!.text()).toBe('Posted')
     expect(disabled(w)).toEqual([false, false, true, true, false])
   })
 

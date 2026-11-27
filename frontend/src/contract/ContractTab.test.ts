@@ -164,8 +164,8 @@ describe('ContractTab', () => {
 
   it('offers the kinds and states of the backend in the filters', async () => {
     const w = await mountTab()
-    expect(w.findAll('[data-test=kind-filter] option').map((o) => o.text())).toEqual(['Any', 'Work', 'Bank deposit', 'Bank loan'])
-    expect(w.findAll('[data-test=state-filter] option').map((o) => o.text())).toEqual(['Any', 'Draft', 'Open', 'Closed'])
+    expect(w.findAll('[data-test=kind-filter] option').map((o) => o.text())).toEqual(['All kinds', 'Work', 'Bank deposit', 'Bank loan'])
+    expect(w.findAll('[data-test=state-filter] option').map((o) => o.text())).toEqual(['All states', 'Draft', 'Open', 'Closed'])
   })
 
   it('enables Open only for a draft and Close only for an open contract', async () => {

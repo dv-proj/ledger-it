@@ -31,7 +31,6 @@ const browse = useBrowse()
 const editor = ref<{ purch?: PurchTable; savedId?: string } | null>(null)
 
 const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
-const anyLabel = computed(() => t('purch.filter.any'))
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
@@ -176,12 +175,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       </label>
       <div class="field">
         <span>{{ t('purch.filter.counterparty') }}</span>
-        <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="list.counterpartyChoices.value" :empty-label="anyLabel" browsable
+        <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="list.counterpartyChoices.value" :empty-label="t('filter.all.counterparties')" browsable
                       :aria-label="t('purch.filter.counterparty')" data-test="counterparty-filter" @browse="browseCounterparty"/>
       </div>
       <div class="field">
         <span>{{ t('purch.filter.location') }}</span>
-        <PickerSelect v-model="filter.location" state-key="location" :options="list.locationChoices.value" :empty-label="anyLabel" browsable
+        <PickerSelect v-model="filter.location" state-key="location" :options="list.locationChoices.value" :empty-label="t('filter.all.locations')" browsable
                       :aria-label="t('purch.filter.location')" data-test="location-filter" @browse="browseLocation"/>
       </div>
       <label>

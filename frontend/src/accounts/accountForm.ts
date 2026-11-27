@@ -1,4 +1,5 @@
 import {computed, ref} from 'vue'
+import {currencyOption} from '@/format/refs'
 import {type Account} from '@/api/gen/account'
 import {type Currency} from '@/api/gen/common'
 import {type Counterparty, CounterpartyRequirement} from '@/api/gen/counterparty'
@@ -171,7 +172,7 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
     return text === '' ? '0' : (findCounterparty(counterpartyOpts.value, text)?.id ?? UNKNOWN_COUNTERPARTY_ID)
   })
 
-  const currencyOptions = computed<PickerOption[]>(() => currencies.value.map((c) => ({value: c.id, label: c.id, detail: c.name})))
+  const currencyOptions = computed<PickerOption[]>(() => currencies.value.map(currencyOption))
 
   const loadCurrencies = reloadOnRevision('currencies', async (): Promise<void> => {
     try {

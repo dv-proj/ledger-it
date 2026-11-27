@@ -184,12 +184,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       </label>
       <label class="account">
         <span>{{ t('batches.filter.account') }}</span>
-        <PickerSelect v-model="filter.account" state-key="account" :options="accountFilterOptions" :empty-label="t('batches.filter.account_any')" browsable :invalid="accountInvalid"
+        <PickerSelect v-model="filter.account" state-key="account" :options="accountFilterOptions" :empty-label="t('filter.all.accounts')" browsable :invalid="accountInvalid"
                       data-test="account-filter" @browse="browseAccount"/>
       </label>
       <label class="counterparty">
         <span>{{ t('batches.filter.counterparty') }}</span>
-        <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="counterpartyFilterOptions" :empty-label="t('batches.filter.counterparty_any')" browsable :invalid="counterpartyInvalid"
+        <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="counterpartyFilterOptions" :empty-label="t('filter.all.counterparties')" browsable :invalid="counterpartyInvalid"
                       data-test="counterparty-filter" @browse="browseCounterparty"/>
       </label>
       <OperationFilter v-model="filter.operationIds" :operations="list.operations.value" data-test="operation-filter"/>
@@ -252,7 +252,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             <td>{{ row.operation }}</td>
             <td class="num">{{ row.debit }}</td>
             <td class="num">{{ row.credit }}</td>
-            <td class="posted"><span v-if="row.posted" :title="t('batches.posted')">✓</span></td>
+            <td class="posted">{{ t(row.posted ? 'batches.posted' : 'batches.not_posted') }}</td>
             <td/>
             <td/>
             <td/>
@@ -297,7 +297,7 @@ table { table-layout: fixed; border-collapse: collapse; }
 th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
-.posted { text-align: center; }
+.posted { white-space: nowrap; }
 tbody tr { cursor: default; }
 tbody tr.batch { font-weight: 600; background: var(--row-head-bg); }
 tbody tr.line { font-weight: normal; }

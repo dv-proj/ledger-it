@@ -1,4 +1,5 @@
 import {computed, onScopeDispose, reactive, ref, watch} from 'vue'
+import {currencyCode} from '@/format/refs'
 import type {Currency} from '@/api/gen/common'
 import type {ExchangeRate} from '@/api/gen/exchangerate'
 import {databaseService, exchangeRateService} from '@/api/rpc'
@@ -27,11 +28,6 @@ export interface RateRow {
   rate: string
 }
 
-/** Подпись валюты: код, обозначение и название. */
-export function currencyLabel(c: Pick<Currency, 'id' | 'symbol' | 'name'> | undefined): string {
-  return c ? [c.id, c.symbol, c.name].filter(Boolean).join(' ') : ''
-}
-
 /** Курс -> строка таблицы; сервер отдаёт обе валюты, но при их отсутствии строка остаётся пустой по валюте. */
 export function toRow(rate: ExchangeRate, separator: string, dateTime: (stamp: string) => string): RateRow {
   const from = rate.from_currency
@@ -41,8 +37,8 @@ export function toRow(rate: ExchangeRate, separator: string, dateTime: (stamp: s
   return {
     id: rate.id,
     dateTime: dateTime(rate.date_time),
-    fromCurrency: currencyLabel(from),
-    toCurrency: currencyLabel(to),
+    fromCurrency: currencyCode(from),
+    toCurrency: currencyCode(to),
     fromAmount: formatMinor(rate.from_amount, fromDigits, separator, true),
     toAmount: formatMinor(rate.to_amount, toDigits, separator, true),
     rate: from && to

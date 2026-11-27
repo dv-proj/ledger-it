@@ -31,7 +31,6 @@ const browse = useBrowse()
 const editor = ref<{ doc?: AccountMovement; copy?: MovementCopy; savedId?: string } | null>(null)
 
 const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
-const anyLabel = computed(() => t('account_movement.filter.any'))
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
@@ -174,7 +173,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       </label>
       <div class="field">
         <span>{{ t('account_movement.filter.account') }}</span>
-        <PickerSelect v-model="filter.account" state-key="account" :options="list.accountChoices.value" :empty-label="anyLabel" browsable
+        <PickerSelect v-model="filter.account" state-key="account" :options="list.accountChoices.value" :empty-label="t('filter.all.accounts')" browsable
                       :aria-label="t('account_movement.filter.account')" data-test="account-filter" @browse="browseAccount"/>
       </div>
       <label>

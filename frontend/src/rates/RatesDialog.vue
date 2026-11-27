@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {currencyOption} from '@/format/refs'
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import type {ExchangeRate} from '@/api/gen/exchangerate'
@@ -25,7 +26,7 @@ const {filter, rows, currencies, selectedId, selected, dateFromInvalid, dateToIn
 
 // Редактор открыт: null - закрыт, {rate: undefined} - новый курс
 const editor = ref<{ rate?: ExchangeRate } | null>(null)
-const currencyOptions = computed(() => currencies.value.map((c) => ({value: c.id, label: c.id, detail: c.name})))
+const currencyOptions = computed(() => currencies.value.map(currencyOption))
 // Кнопка "..." фильтра: окно справочника валют в режиме выбора
 const browse = useBrowse()
 const browseCurrency = (): Promise<void> => browse('currencies', list.loadCurrencies, (id) => (filter.currency = id))
@@ -112,7 +113,7 @@ function onTableKeydown(e: KeyboardEvent): void {
         </label>
         <label>
           <span>{{ t('rates.filter.currency') }}</span>
-          <PickerSelect v-model="filter.currency" state-key="currency" :options="currencyOptions" :empty-label="t('rates.filter.currency_any')" browsable data-test="currency-filter" @browse="browseCurrency"/>
+          <PickerSelect v-model="filter.currency" state-key="currency" :options="currencyOptions" :empty-label="t('filter.all.currencies')" browsable data-test="currency-filter" @browse="browseCurrency"/>
         </label>
       </div>
       <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>

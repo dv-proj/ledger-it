@@ -59,7 +59,6 @@ const draftsDialog = ref<{ sample: ContractBatch; created: boolean } | null>(nul
 // Диалог «Рассчитать платежи» по кредиту: created - черновики созданы
 const paymentsDialog = ref<{ created: boolean } | null>(null)
 
-const anyLabel = computed(() => t('contract.filter.any'))
 
 // Разделитель: высота верхней части запоминается между запусками
 const SPLITTER_PX = 8
@@ -343,20 +342,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <label>
             <span>{{ t('contract.filter.kind') }}</span>
             <select v-model="filter.kind" data-test="kind-filter">
-              <option value="">{{ anyLabel }}</option>
+              <option value="">{{ t('filter.all.kinds') }}</option>
               <option v-for="k in list.kindChoices.value" :key="k.id" :value="k.id">{{ k.label }}</option>
             </select>
           </label>
           <label>
             <span>{{ t('contract.filter.state') }}</span>
             <select v-model="filter.state" data-test="state-filter">
-              <option value="">{{ anyLabel }}</option>
+              <option value="">{{ t('filter.all.states') }}</option>
               <option v-for="s in list.stateChoices.value" :key="s.id" :value="s.id">{{ s.label }}</option>
             </select>
           </label>
           <div class="field">
             <span>{{ t('contract.filter.counterparty') }}</span>
-            <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="list.counterpartyChoices.value" :empty-label="anyLabel" browsable
+            <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="list.counterpartyChoices.value" :empty-label="t('filter.all.counterparties')" browsable
                           :aria-label="t('contract.filter.counterparty')" data-test="counterparty-filter" @browse="browseCounterparty"/>
           </div>
         </div>

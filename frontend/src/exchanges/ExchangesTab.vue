@@ -33,8 +33,8 @@ const columns = [
   {key: 'from_amount', defaultWidth: 140, minWidth: 40},
   {key: 'to_account', defaultWidth: 240, minWidth: 40},
   {key: 'to_amount', defaultWidth: 140, minWidth: 40},
-  {key: 'note', defaultWidth: 240, minWidth: 40},
   {key: 'status', defaultWidth: 130, minWidth: 40},
+  {key: 'note', defaultWidth: 240, minWidth: 40},
 ]
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('exchanges', columns)
 
@@ -180,8 +180,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <th class="resizable num">{{ t('exchanges.column.from_amount') }}<span class="col-resizer" v-bind="resizerProps('from_amount')"/></th>
           <th class="resizable">{{ t('exchanges.column.to_account') }}<span class="col-resizer" v-bind="resizerProps('to_account')"/></th>
           <th class="resizable num">{{ t('exchanges.column.to_amount') }}<span class="col-resizer" v-bind="resizerProps('to_amount')"/></th>
-          <th class="resizable">{{ t('exchanges.column.note') }}<span class="col-resizer" v-bind="resizerProps('note')"/></th>
           <th class="resizable">{{ t('exchanges.column.status') }}<span class="col-resizer" v-bind="resizerProps('status')"/></th>
+          <th class="resizable">{{ t('doc.note') }}<span class="col-resizer" v-bind="resizerProps('note')"/></th>
         </tr>
         </thead>
         <tbody>
@@ -194,8 +194,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <td class="num">{{ row.fromAmount }}</td>
           <td>{{ row.toAccount }}</td>
           <td class="num">{{ row.toAmount }}</td>
-          <td>{{ row.note }}</td>
           <td>{{ row.posted ? t('exchanges.status.posted') : t('exchanges.status.not_posted') }}</td>
+          <td>{{ row.note }}</td>
         </tr>
         <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
           <td :colspan="columns.length">{{ t('exchanges.empty') }}</td>

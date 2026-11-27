@@ -1,4 +1,5 @@
 import {computed, onScopeDispose, reactive, ref, shallowRef, watch} from 'vue'
+import {currencyOption, locationLabel} from '@/format/refs'
 import type {Account} from '@/api/gen/account'
 import type {Currency} from '@/api/gen/common'
 import type {ItemGroup} from '@/api/gen/itemgroup'
@@ -50,7 +51,7 @@ export function toStockRow(s: ItemStock, decimalSeparator: string, codeSeparator
     name: s.item?.name ?? '',
     group: fullCodeText(s.item?.group_full_code ?? '', codeSeparator),
     type: s.type?.label ?? '',
-    location: s.location ? [s.location.code, s.location.name].filter(Boolean).join(' ') : '',
+    location: locationLabel(s.location),
     account: s.account ? [fullCodeText(s.account.full_code, codeSeparator), s.account.name].filter(Boolean).join(' ') : '',
     currency: s.currency?.id ?? '',
     quantity: formatQuantity(s.qty, s.unit, decimalSeparator),
@@ -88,7 +89,7 @@ export function useStocksList() {
   // Варианты фильтров без пункта «все»: его показывает сам выбор (emptyLabel)
   const locationOptions = computed<PickerOption[]>(() => locations.value.map((l) => ({value: l.id, label: l.code, detail: l.name})))
   const groupChoices = computed(() => groupOptions(groups.value, shell.codeSeparator.value))
-  const currencyOptions = computed<PickerOption[]>(() => currencies.value.map((c) => ({value: c.id, label: c.id, detail: c.name})))
+  const currencyOptions = computed<PickerOption[]>(() => currencies.value.map(currencyOption))
 
   const accountChoices = computed<PickerOption[]>(() => accountOptions(accounts.value, shell.codeSeparator.value).map((o) => ({value: o.id, label: o.code, detail: o.name})))
 

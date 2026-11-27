@@ -1,4 +1,5 @@
 import {computed, ref} from 'vue'
+import {currencyLabel} from '@/format/refs'
 import type {AccountMovement, AccountMovementInput, AccountMovementLine} from '@/api/gen/account_movement'
 import type {Currency} from '@/api/gen/common'
 import {accountMovementService} from '@/api/rpc'
@@ -92,10 +93,7 @@ export function useMovementForm(doc?: AccountMovement, copy?: MovementCopy) {
   const currency = computed<Currency | undefined>(() => refs.currencyOfAccount(account.value))
   const denom = (): number => currency.value?.denom ?? 1
   const digits = computed(() => (currency.value ? scaledDigits(currency.value.denom) : DEFAULT_DIGITS))
-  const currencyText = computed(() => {
-    const c = currency.value
-    return c ? [c.id, c.symbol && c.symbol !== c.id ? c.symbol : ''].filter(Boolean).join(' ') : ''
-  })
+  const currencyText = computed(() => currencyLabel(currency.value))
   const amountOf = (l: MovementGridLine): string => signedAmount(l.income, l.expense, denom(), separator())
 
   // Итоги документа (без остатков счета): приход, расход и сальдо в минимальных единицах (BigInt)

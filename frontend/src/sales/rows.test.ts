@@ -7,7 +7,7 @@ const fmt = {decimalSeparator: ',', codeSeparator: ':', dateTime: (s: string) =>
 describe('salesRows', () => {
   it('formats the header: supplier, warehouse code, settlement account, amount with the currency', () => {
     expect(salesRows([sales('1'), sales('2', {counterparty: undefined, location: undefined, account: undefined, currency: undefined, amount_sum: '0'})], fmt)).toEqual([
-      {id: '1', dateTime: 'dt:20261105103000', counterparty: 'A Alpha', location: 'W1', account: '20 Bank', amount: '10,50 $', posted: false, note: 'note1'},
+      {id: '1', dateTime: 'dt:20261105103000', counterparty: 'A Alpha', location: 'W1 Main warehouse', account: '20 Bank', amount: '10,50 $', posted: false, note: 'note1'},
       {id: '2', dateTime: 'dt:20261105103000', counterparty: '', location: '', account: '', amount: '0', posted: false, note: 'note2'},
     ])
   })

@@ -1,4 +1,5 @@
 import type {InventJournal, InventLine} from '@/api/gen/invent'
+import {locationLabel} from '@/format/refs'
 import {lineAccountText} from '@/batches/rows'
 import {formatMoney, formatQuantity} from '@/format/scaled'
 
@@ -61,7 +62,6 @@ const pairOf = (j: InventJournal) => {
 }
 // Место хранения журнала: у списания, перемещения (источник) и корректировки from_location, иначе to_location
 const locationOf = (j: InventJournal) => (isOut(j) ? j.from_location : j.to_location)
-const locationCode = (l: {id: string; code: string} | undefined): string => (l && l.id !== '0' ? l.code : '')
 
 // Источник и получатель перемещения через стрелку; обе части пусты - пустая строка
 const route = (from: string, to: string): string => (from === '' && to === '' ? '' : `${from} → ${to}`)
@@ -83,7 +83,7 @@ export function inventRows(journals: readonly InventJournal[], fmt: InventRowFor
       dateTime: fmt.dateTime(j.date_time),
       operation: j.operation?.label ?? '',
       counterparty: j.counterparty && j.counterparty.id !== '0' ? lineAccountText(j.counterparty.full_code, j.counterparty.name, fmt.codeSeparator) : '',
-      location: transfer ? route(locationCode(j.from_location), locationCode(j.to_location)) : locationCode(loc),
+      location: transfer ? route(locationLabel(j.from_location), locationLabel(j.to_location)) : locationLabel(loc),
       account: transfer ? route(accountText(j.from_account), accountText(j.to_account)) : isCorrection(j) ? correctionAccounts(j, accountText) : accountText(pair.account),
       amount: formatMoney(j.amount_sum, pair.currency, fmt.decimalSeparator),
       posted: j.posted,

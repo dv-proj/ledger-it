@@ -1,4 +1,5 @@
 import type {SalesLine, SalesTable} from '@/api/gen/sales'
+import {locationLabel} from '@/format/refs'
 import {lineAccountText} from '@/batches/rows'
 import {formatMoney, formatQuantity} from '@/format/scaled'
 
@@ -54,7 +55,7 @@ export function salesRows(tables: readonly SalesTable[], fmt: SalesRowFormat): S
     id: t.id,
     dateTime: fmt.dateTime(t.date_time),
     counterparty: t.counterparty && hasRef(t.counterparty) ? lineAccountText(t.counterparty.full_code, t.counterparty.name, fmt.codeSeparator) : '',
-    location: t.location && hasRef(t.location) ? t.location.code : '',
+    location: locationLabel(t.location),
     account: t.account && hasRef(t.account) ? lineAccountText(t.account.full_code, t.account.name, fmt.codeSeparator) : '',
     amount: formatMoney(t.amount_sum, t.currency, fmt.decimalSeparator),
     posted: t.posted,

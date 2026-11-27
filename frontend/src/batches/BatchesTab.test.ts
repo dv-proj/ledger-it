@@ -87,7 +87,7 @@ describe('BatchesTab', () => {
     expect(rows[0]!.findAll('td')[9]!.text()).toBe('note1')
     expect(rows[1]!.findAll('td').map((c) => c.text())).toEqual(['', '10:01 n2', 'USD', '10,50 $', '', '', '', '', '', ''])
     expect(rows[2]!.findAll('td').map((c) => c.text())).toEqual(['', '20 n4', 'USD', '', '10,50 $', '', '', '', '', ''])
-    expect(rows[3]!.findAll('td')[5]!.text()).toBe('✓')
+    expect(rows[3]!.findAll('td')[5]!.text()).toBe('Posted')
     const req = vi.mocked(batchService.listBatches).mock.calls[0]![0]
     expect(req.account_id).toBe('0')
     expect(req.counterparty_id).toBe('0')

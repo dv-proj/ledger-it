@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {currencyOption} from '@/format/refs'
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, onMounted, useId} from 'vue'
 import FormatFields from '@/components/FormatFields.vue'
@@ -19,7 +20,7 @@ const {
 const formId = useId()
 const saveLabel = computed(() => tr('dialog.save'))
 const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter'))
-const currencyOptions = computed<PickerOption[]>(() => currencies.value.map((c) => ({value: c.id, label: c.id, detail: c.name})))
+const currencyOptions = computed<PickerOption[]>(() => currencies.value.map(currencyOption))
 
 // Кнопка "...": окно валют в режиме выбора; после него список перечитывается, выбранная валюта подставляется в поле
 const browse = useBrowse()

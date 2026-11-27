@@ -53,7 +53,7 @@ describe('useMovementForm', () => {
     expect(form.accountChoices.value.map((o) => o.value)).toEqual(['1', '2', '3', '4', '5', '8'])
     form.setAccount('4') // USD
     expect(form.currency.value?.id).toBe('USD')
-    expect(form.currencyText.value).toBe('USD $')
+    expect(form.currencyText.value).toBe('USD US Dollar')
     expect(form.lineAccountChoices(form.lines.value[0]!).map((o) => o.value)).toEqual(['1', '2', '8'])
   })
 
