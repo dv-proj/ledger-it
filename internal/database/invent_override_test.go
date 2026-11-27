@@ -211,9 +211,7 @@ func TestOverrideTradingMissing(t *testing.T) {
 			t.Fatal("no EUR trading account")
 		}
 		// Торговый счет EUR удаляется на время проверки и создается заново.
-		if dvs, err := env.svc.DeleteAccount(env.ctx, ledger.AccountID(id)); err != nil || len(dvs) > 0 {
-			t.Fatalf("delete trading account: %v, %v", dvs, err)
-		}
+		env.dropAccount(ledger.AccountID(id))
 		_, vs, err := env.svc.PostInventJournal(env.ctx, j.ID)
 		if err != nil || len(vs) != 1 || vs[0].Field != op.OverrideAccountField() || vs[0].Key != ledger.KeyInventTradingAccountMissing ||
 			vs[0].Params["currency_id"] != "EUR" {

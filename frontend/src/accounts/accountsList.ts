@@ -1,16 +1,19 @@
 import {computed, ref} from 'vue'
-import type {Account} from '@/api/gen/account'
+import type {Account, AccountUsage} from '@/api/gen/account'
 import type {Violation} from '@/api/gen/common'
 import {accountService} from '@/api/rpc'
 import {bumpRevision, reloadOnRevision} from '@/catalog/revisions'
 import {useDialogs} from '@/dialogs/store'
 import {t, translate, useI18n} from '@/i18n'
+import {useShell} from '@/shell/store'
+import {accountLabel} from './accountDelete'
 import {useCollapse} from './collapse'
 import {accountMatches, filterNodes, parentOf, visibleAccounts} from './tree'
 
 // Состояние вкладки счетов: список с сервера, выбор, развертывание/свертывание
 export function useAccountsList() {
   const dialogs = useDialogs()
+  const shell = useShell()
   const {language} = useI18n()
   const {collapsed, isCollapsed, setCollapsed, toggle} = useCollapse()
 
@@ -71,18 +74,32 @@ export function useAccountsList() {
     return text === v.key ? v.message : text
   }
 
-  // Удаляет выбранный счет после подтверждения; затем выбирается следующая строка, а если ее нет - предыдущая.
-  // Нарушения (есть субсчета или проводки) показываются сообщением; список перечитывается в любом случае
+  // Удаление используемого счета: открыт диалог с переносом на целевой счет; null - закрыт
+  const deleting = ref<{account: Account; usage: AccountUsage} | null>(null)
+
+  // Удаляет выбранный счет. Счет без ссылок и субсчетов удаляется после подтверждения, затем выбирается следующая строка,
+  // а если ее нет - предыдущая; иначе открывается диалог удаления с переносом (deleting). Нарушения показываются сообщением; список перечитывается в любом случае
   async function removeSelected(): Promise<void> {
     const account = selected.value
     if (!account) return
     const index = rows.value.findIndex((a) => a.id === account.id)
-    const label = [account.full_code || account.code, account.name].filter(Boolean).join(' ')
+    let usage: AccountUsage
+    try {
+      usage = await accountService.getAccountUsage({id: account.id})
+    } catch (err) {
+      dialogs.showError(err)
+      return
+    }
+    if (usage.needs_target) {
+      deleting.value = {account, usage}
+      return
+    }
+    const label = accountLabel(account, shell.codeSeparator.value)
     const ok = await dialogs.askConfirm(t('dialog.account_delete.title'), t('dialog.account_delete.text', {account: label}), t('dialog.delete'))
     if (!ok) return
     let violations: Violation[]
     try {
-      violations = (await accountService.deleteAccount({id: account.id})).violations
+      violations = (await accountService.deleteAccount({id: account.id, target_account_id: '0'})).violations
     } catch (err) {
       dialogs.showError(err)
       return
@@ -95,6 +112,12 @@ export function useAccountsList() {
     bumpRevision('accounts')
     const neighbour = rows.value[index + 1] ?? rows.value[index - 1]
     await reload(neighbour?.id ?? '')
+  }
+
+  // Диалог удаления с переносом завершился удалением: выбирается целевой счет
+  async function onDeleted(targetId: string): Promise<void> {
+    deleting.value = null
+    await reload(targetId)
   }
 
   function move(delta: number): void {
@@ -140,5 +163,5 @@ export function useAccountsList() {
     }
   }
 
-  return {accounts, rows, filterText, selectedId, selected, loading, loaded, isCollapsed, toggle, select, selectFirstMatch, reload, removeSelected, onKey}
+  return {accounts, rows, filterText, selectedId, selected, loading, loaded, isCollapsed, toggle, select, selectFirstMatch, reload, removeSelected, deleting, onDeleted, onKey}
 }

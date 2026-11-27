@@ -54,7 +54,8 @@ type db interface {
 	ListKinds(ctx context.Context) ([]ledger.Kind, error)
 	CreateAccount(ctx context.Context, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error)
 	UpdateAccount(ctx context.Context, id ledger.AccountID, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error)
-	DeleteAccount(ctx context.Context, id ledger.AccountID) ([]ledger.Violation, error)
+	GetAccountUsage(ctx context.Context, id ledger.AccountID) (ledger.AccountUsage, error)
+	DeleteAccount(ctx context.Context, id, target ledger.AccountID) ([]ledger.Violation, error)
 	ListCounterparties(ctx context.Context) ([]ledger.Counterparty, error)
 	CreateCounterparty(ctx context.Context, in ledger.CounterpartyInput) (ledger.Counterparty, []ledger.Violation, error)
 	UpdateCounterparty(ctx context.Context, id ledger.CounterpartyID,
@@ -443,11 +444,19 @@ func (s *Shell) UpdateAccount(ctx context.Context, id ledger.AccountID,
 	return s.db.UpdateAccount(ctx, id, in)
 }
 
-// DeleteAccount удаляет счет открытой БД; если нельзя, возвращает нарушения.
-func (s *Shell) DeleteAccount(ctx context.Context, id ledger.AccountID) ([]ledger.Violation, error) {
+// GetAccountUsage возвращает использование счета открытой БД (сводку ссылок и предупреждения удаления).
+func (s *Shell) GetAccountUsage(ctx context.Context, id ledger.AccountID) (ledger.AccountUsage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.db.DeleteAccount(ctx, id)
+	return s.db.GetAccountUsage(ctx, id)
+}
+
+// DeleteAccount удаляет счет открытой БД с переносом ссылок и субсчетов на целевой счет target (0 - без переноса);
+// если нельзя, возвращает нарушения.
+func (s *Shell) DeleteAccount(ctx context.Context, id, target ledger.AccountID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteAccount(ctx, id, target)
 }
 
 // ListCounterparties возвращает контрагентов открытой БД в порядке обхода дерева.

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -524,6 +525,67 @@ func TestUnpostStockInsufficient(t *testing.T) {
 	_, vs, err = env.svc.UnpostBatch(env.ctx, in)
 	if err != nil || len(vs) != 1 || vs[0].Key != "error.stock_unpost_insufficient" {
 		t.Errorf("violations = %v, err = %v", vs, err)
+	}
+}
+
+// Переполнение количества или стоимости остатка - нарушение error.stock_overflow, а не техническая ошибка; БД не
+// меняется. Остаток у предела задается прямо в таблице: проводками его не набрать без переполнения остатков счетов.
+func TestPostStockOverflow(t *testing.T) {
+	env := newStockEnv(t)
+	pen, main := env.pen.ID, env.main
+	env.post(env.newBatch(env.stockLine(cFood, 1000, pen, main, 10), env.line(cChecking, -1000)))
+	setStock := func(qty, amount int64) {
+		t.Helper()
+		if err := env.exec(`UPDATE item_stocks SET qty = ?, amount = ? WHERE item_id = ? AND location_id = ?`,
+			qty, amount, int64(pen), int64(main)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkOverflow := func(vs []ledger.Violation) {
+		t.Helper()
+		if len(vs) != 1 || vs[0].Key != ledger.KeyStockOverflow || vs[0].Field != "lines" ||
+			vs[0].Params["item"] != "Pen" || vs[0].Params["location"] != "MAIN" || vs[0].Params["account"] != cFood ||
+			vs[0].Params["currency"] != "USD" || strings.Contains(vs[0].Message, "constraint") {
+			t.Fatalf("violations = %+v", vs)
+		}
+	}
+	tests := []struct {
+		name        string
+		qty, amount int64
+		line        ledger.BatchLineInput
+	}{
+		{"qty", math.MaxInt64 - 5, 1000, env.stockLine(cFood, 100, pen, main, 10)},
+		{"amount", 10, math.MaxInt64 - 5, env.stockLine(cFood, 100, pen, main, 1)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setStock(tt.qty, tt.amount)
+			id := env.newBatch(tt.line, env.line(cChecking, -tt.line.Amount))
+			checkOverflow(env.postRejected(id))
+			if got, want := env.stockRow(pen, main, "USD"), fmt.Sprintf("%d/%d", tt.qty, tt.amount); got != want {
+				t.Errorf("stock = %s, want %s", got, want)
+			}
+			if env.queryInt(`SELECT posted FROM ledger_batch WHERE id = ?`, int64(id)) != 0 {
+				t.Error("batch must stay unposted")
+			}
+		})
+	}
+	// Снятие проведения списания возвращает остаток - и переполняет его.
+	setStock(10, 1000)
+	out := env.newBatch(env.stockLine(cFood, -100, pen, main, -1), env.line(cChecking, 100))
+	env.post(out)
+	setStock(math.MaxInt64, 900)
+	stocks, dump := env.stocksDump(), env.dump()
+	_, vs, err := env.svc.UnpostBatch(env.ctx, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkOverflow(vs)
+	if env.stocksDump() != stocks || env.dump() != dump {
+		t.Error("rejected unpost must change nothing")
+	}
+	if env.queryInt(`SELECT posted FROM ledger_batch WHERE id = ?`, int64(out)) != 1 {
+		t.Error("batch must stay posted")
 	}
 }
 

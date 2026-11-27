@@ -13,12 +13,13 @@ import (
 )
 
 // applyLineStocks меняет остатки номенклатуры (item_stocks) на итоги проводок-ТМЦ операции: суммы количества и
-// стоимости сначала складываются по (номенклатура, место хранения, счет), затем каждый итог одной правкой
-// прибавляется к строке остатка (addStock; строка создается при первом движении). При revert (снятие проведения) итоги
-// вычитаются. Ключи с нулевыми итогами пропускаются. Допустимость остатка (не отрицательные количество и сумма,
-// нет суммы без количества) гарантируют ограничения CHECK таблицы: их нарушение превращается в нарушение
-// операции (post - error.stock_insufficient, unpost - error.stock_unpost_insufficient), транзакцию откатывает
-// вызывающий. Стоимость списания вводит пользователь, средняя стоимость не вычисляется.
+// стоимости сначала складываются по (номенклатура, место хранения, счет), затем каждый итог прибавляется к строке
+// остатка (addStock; строка создается при первом движении). При revert (снятие проведения) итоги вычитаются. Ключи с
+// нулевыми итогами пропускаются. Сложение с остатком идет в Go с проверкой переполнения: переполнение - нарушение
+// error.stock_overflow. Допустимость остатка (не отрицательные количество и сумма, нет суммы без количества)
+// гарантируют ограничения CHECK таблицы: их нарушение превращается в нарушение операции (post -
+// error.stock_insufficient, unpost - error.stock_unpost_insufficient), транзакцию откатывает вызывающий. Стоимость
+// списания вводит пользователь, средняя стоимость не вычисляется.
 func applyLineStocks(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine, revert bool) ([]ledger.Violation, error) {
 	deltas, err := ledger.StockDeltas(lines, revert)
 	if err != nil {
@@ -29,37 +30,54 @@ func applyLineStocks(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine
 		if err == nil {
 			continue
 		}
-		if !isCheckError(err) {
+		overflow := errors.Is(err, ledger.ErrQuantityOverflow) || errors.Is(err, ledger.ErrAmountOverflow)
+		if !overflow && !isCheckError(err) {
 			return nil, fmt.Errorf("update stock of item %d in location %d on account %d: %w", d.Item, d.Location, d.Account, err)
 		}
 		names, nerr := stockNames(ctx, tx, d.StockKey)
 		if nerr != nil {
 			return nil, nerr
 		}
-		if revert {
+		switch {
+		case overflow:
+			return []ledger.Violation{ledger.StockOverflow(d.StockKey, names)}, nil
+		case revert:
 			return []ledger.Violation{ledger.StockUnpostInsufficient(d.StockKey, names)}, nil
+		default:
+			return []ledger.Violation{ledger.StockInsufficient(d.StockKey, names)}, nil
 		}
-		return []ledger.Violation{ledger.StockInsufficient(d.StockKey, names)}, nil
 	}
 	return nil, nil
 }
 
-// addStock прибавляет изменение к строке остатка, а если строки нет - создает ее. Одним INSERT ... ON CONFLICT
-// DO UPDATE это не сделать: SQLite проверяет CHECK таблицы на вставляемой строке до разрешения конфликта, и
-// отрицательное изменение (списание) отклонялось бы даже при достаточном остатке. Для отсутствующей строки
-// отрицательное изменение отклоняет CHECK - остатка нет.
+// addStock прибавляет изменение к строке остатка, а если строки нет - создает ее. Текущий остаток читается и
+// складывается с изменением в Go (ledger.AddQuantities, ledger.AddAmounts): при переполнении возвращается ошибка
+// ledger.ErrQuantityOverflow или ledger.ErrAmountOverflow, строка не меняется. Отрицательный итог (и отрицательное
+// изменение для отсутствующей строки) отклоняет CHECK таблицы - остатка не хватает.
 func addStock(ctx context.Context, tx *sql.Tx, d ledger.StockDelta) error {
-	res, err := tx.ExecContext(ctx, `UPDATE item_stocks SET qty = qty + ?, amount = amount + ?
+	var qty, amount int64
+	err := tx.QueryRowContext(ctx, `SELECT qty, amount FROM item_stocks
 	  WHERE item_id = ? AND location_id = ? AND ledger_account_id = ?`,
-		int64(d.Qty), int64(d.Amount), int64(d.Item), int64(d.Location), int64(d.Account))
+		int64(d.Item), int64(d.Location), int64(d.Account)).Scan(&qty, &amount)
+	if errors.Is(err, sql.ErrNoRows) {
+		_, err = tx.ExecContext(ctx, `INSERT INTO item_stocks (item_id, location_id, ledger_account_id, currency_id, qty, amount)
+		  VALUES (?, ?, ?, ?, ?, ?)`, int64(d.Item), int64(d.Location), int64(d.Account), string(d.Currency), int64(d.Qty), int64(d.Amount))
+		return err
+	}
 	if err != nil {
 		return err
 	}
-	if n, nerr := res.RowsAffected(); nerr != nil || n > 0 {
-		return nerr
+	newQty, err := ledger.AddQuantities(ledger.Quantity(qty), d.Qty)
+	if err != nil {
+		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO item_stocks (item_id, location_id, ledger_account_id, currency_id, qty, amount)
-	  VALUES (?, ?, ?, ?, ?, ?)`, int64(d.Item), int64(d.Location), int64(d.Account), string(d.Currency), int64(d.Qty), int64(d.Amount))
+	newAmount, err := ledger.AddAmounts(ledger.Amount(amount), d.Amount)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE item_stocks SET qty = ?, amount = ?
+	  WHERE item_id = ? AND location_id = ? AND ledger_account_id = ?`,
+		int64(newQty), int64(newAmount), int64(d.Item), int64(d.Location), int64(d.Account))
 	return err
 }
 

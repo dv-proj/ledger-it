@@ -100,11 +100,11 @@ func TestItemGroupDefaultAccountConversion(t *testing.T) {
 	}
 }
 
-// Удаление счета, заданного по умолчанию, возвращает нарушения с полным кодом контрагента или группы.
-func TestDeleteAccountDefaultViolations(t *testing.T) {
+// Нарушения удаления счета с переносом передают параметры (полный код субсчета, документ).
+func TestDeleteAccountTransferViolations(t *testing.T) {
 	env := newAccountEnv(t)
-	env.accounts.DeleteAccountMock.Expect(minimock.AnyContext, 3).Return([]ledger.Violation{
-		ledger.AccountIncomeOfCounterparty(3, "P~C"), ledger.AccountDefaultOfItemGroup(3, "G~H")}, nil)
+	env.accounts.DeleteAccountMock.Expect(minimock.AnyContext, 3, 9).Return([]ledger.Violation{
+		ledger.AccountDeleteCodeDuplicate("P~C"), ledger.AccountDeleteDocumentInvalid("Exchange 4")}, nil)
 	var got struct {
 		Violations []struct {
 			Field  string            `json:"field"`
@@ -112,10 +112,10 @@ func TestDeleteAccountDefaultViolations(t *testing.T) {
 			Params map[string]string `json:"params"`
 		} `json:"violations"`
 	}
-	decodeResult(t, env.call(ledgerpb.AccountServiceDeleteAccountMethod, `{"id":3}`), &got)
-	if len(got.Violations) != 2 || got.Violations[0].Field != "id" || got.Violations[0].Key != "error.account_income_of_counterparty" ||
-		got.Violations[0].Params["full_code"] != "P~C" || got.Violations[1].Key != "error.account_default_of_item_group" ||
-		got.Violations[1].Params["full_code"] != "G~H" {
+	decodeResult(t, env.call(ledgerpb.AccountServiceDeleteAccountMethod, `{"id":3,"target_account_id":9}`), &got)
+	if len(got.Violations) != 2 || got.Violations[0].Field != "target_account_id" ||
+		got.Violations[0].Key != ledger.KeyAccountDeleteCodeDuplicate || got.Violations[0].Params["full_code"] != "P~C" ||
+		got.Violations[1].Key != ledger.KeyAccountDeleteDocumentInvalid || got.Violations[1].Params["document"] != "Exchange 4" {
 		t.Errorf("violations = %+v", got.Violations)
 	}
 }

@@ -523,15 +523,15 @@ func TestCounterpartyWriteoffAccountGuards(t *testing.T) {
 	if vs := env.updateRejected(acc, in); !reflect.DeepEqual(pairsOf(vs), [][2]string{{ledger.FieldAccountKind, ledger.KeyAccountKindReferenced}}) {
 		t.Errorf("make trading: %v", vs)
 	}
-	vs, err := env.svc.DeleteAccount(env.ctx, acc)
-	if err != nil || len(vs) != 1 || vs[0].Key != ledger.KeyAccountWriteoffOfCounterparty || vs[0].Field != "id" || vs[0].Params["full_code"] != "C1" {
+	vs, err := env.svc.DeleteAccount(env.ctx, acc, 0)
+	if err != nil || len(vs) != 1 || vs[0].Key != ledger.KeyAccountDeleteTargetRequired || vs[0].Field != ledger.FieldAccountTarget {
 		t.Errorf("delete: %+v, %v", vs, err)
 	}
 	if env.queryInt(`SELECT count(*) FROM ledger_accounts WHERE id = ?`, int64(acc)) != 1 {
 		t.Error("the account was deleted")
 	}
 	env.updateCounterparty(cp, ledger.CounterpartyInput{Code: "C1", Name: "C1"})
-	if vs, err = env.svc.DeleteAccount(env.ctx, acc); err != nil || len(vs) > 0 {
+	if vs, err = env.svc.DeleteAccount(env.ctx, acc, 0); err != nil || len(vs) > 0 {
 		t.Errorf("delete after clearing: %+v, %v", vs, err)
 	}
 }
@@ -540,8 +540,7 @@ func TestCounterpartyWriteoffAccountGuards(t *testing.T) {
 func TestWriteoffTexts(t *testing.T) {
 	keys := map[string]string{
 		ledger.KeyCounterpartyWriteoffAccountUnknown: "{id}", ledger.KeyCounterpartyWriteoffAccountInvalid: "",
-		ledger.KeyAccountWriteoffOfCounterparty: "{full_code}",
-		ledger.InventWriteoff.NameKey():         "", ledger.InventWriteoffOperation.NameKey(): "",
+		ledger.InventWriteoff.NameKey(): "", ledger.InventWriteoffOperation.NameKey(): "",
 	}
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
 		for key, param := range keys {

@@ -28,6 +28,8 @@ const (
 	KeyStockInsufficient = "error.stock_insufficient"
 	// KeyStockUnpostInsufficient - снятие проведения сделало бы остаток недопустимым (товар уже списан).
 	KeyStockUnpostInsufficient = "error.stock_unpost_insufficient"
+	// KeyStockOverflow - проведение или снятие проведения переполнило бы количество или стоимость остатка.
+	KeyStockOverflow = "error.stock_overflow"
 )
 
 // LineItem - номенклатура проводки: краткие сведения вместе с типом и единицей измерения (для показа
@@ -124,6 +126,14 @@ func StockUnpostInsufficient(k StockKey, n StockNames) Violation {
 	return Violation{Field: FieldBatchLines, Key: KeyStockUnpostInsufficient, Params: k.params(n),
 		Message: fmt.Sprintf("cannot unpost: stock of item %d in location %d on account %d (%s) has already been used",
 			k.Item, k.Location, k.Account, k.Currency)}
+}
+
+// StockOverflow создает нарушение проведения или снятия проведения "количество или стоимость остатка превысит
+// допустимое значение".
+func StockOverflow(k StockKey, n StockNames) Violation {
+	return Violation{Field: FieldBatchLines, Key: KeyStockOverflow, Params: k.params(n),
+		Message: fmt.Sprintf("stock of item %d in location %d on account %d (%s) would overflow", k.Item, k.Location,
+			k.Account, k.Currency)}
 }
 
 // StockDelta - изменение остатка номенклатуры: количество в минимальных единицах единицы измерения

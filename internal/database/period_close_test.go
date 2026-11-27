@@ -151,8 +151,8 @@ func TestPeriodCloseDefaultAccounts(t *testing.T) {
 		WHERE full_code IN ('3~1', '3~2') ORDER BY full_code)`); got != "Income total/equity;Expense total/equity" {
 		t.Errorf("total accounts = %q", got)
 	}
-	vs, err := e.svc.DeleteAccount(e.ctx, e.usdIncome)
-	if err != nil || !reflect.DeepEqual(pcViolationKeys(vs), [][2]string{{"id", ledger.KeyAccountPeriodClose}}) {
+	vs, err := e.svc.DeleteAccount(e.ctx, e.usdIncome, 0)
+	if err != nil || !reflect.DeepEqual(pcViolationKeys(vs), [][2]string{{"target_account_id", ledger.KeyAccountDeleteTargetRequired}}) {
 		t.Errorf("delete: violations = %+v, err = %v", vs, err)
 	}
 	equity := e.accountID("3")
@@ -167,7 +167,7 @@ func TestPeriodCloseDefaultAccounts(t *testing.T) {
 	}
 	// Счет вне счетов итога удаляется как обычно.
 	other := e.mkAccount("3", "OTHER", "USD")
-	if vs, err = e.svc.DeleteAccount(e.ctx, other); err != nil || len(vs) > 0 {
+	if vs, err = e.svc.DeleteAccount(e.ctx, other, 0); err != nil || len(vs) > 0 {
 		t.Errorf("delete other equity: violations = %+v, err = %v", vs, err)
 	}
 }

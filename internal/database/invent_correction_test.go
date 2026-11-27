@@ -595,9 +595,7 @@ func TestPostCorrectionTradingMissing(t *testing.T) {
 	del := func(cur string) {
 		t.Helper()
 		id := env.queryInt(`SELECT id FROM ledger_accounts WHERE account_kind_id = 'trading' AND is_virtual = 0 AND currency_id = ?`, cur)
-		if vs, err := env.svc.DeleteAccount(env.ctx, ledger.AccountID(id)); err != nil || len(vs) > 0 {
-			t.Fatalf("delete trading account %s: %v, %v", cur, vs, err)
-		}
+		env.dropAccount(ledger.AccountID(id))
 	}
 	mk := func(shortage bool) ledger.InventJournalID {
 		in := env.cor(env.ln(1, 100, env.usd2))

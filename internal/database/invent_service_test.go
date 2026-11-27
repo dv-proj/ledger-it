@@ -581,9 +581,7 @@ func TestPostInventJournalViolationFields(t *testing.T) {
 	d := env.newJ(diff)
 	for _, cur := range []string{"USD", "EUR"} {
 		id := env.queryInt(`SELECT id FROM ledger_accounts WHERE account_kind_id = 'trading' AND is_virtual = 0 AND currency_id = ?`, cur)
-		if dvs, derr := env.svc.DeleteAccount(env.ctx, ledger.AccountID(id)); derr != nil || len(dvs) > 0 {
-			t.Fatalf("delete trading account of %s: %v, %v", cur, dvs, derr)
-		}
+		env.dropAccount(ledger.AccountID(id))
 	}
 	_, vs, err = env.svc.PostInventJournal(env.ctx, d.ID)
 	if err != nil || !reflect.DeepEqual(pairsOf(vs), [][2]string{{"from_account_id", ledger.KeyInventTradingAccountMissing},
@@ -786,7 +784,7 @@ func TestInventReferencesBlockDeletes(t *testing.T) {
 		t.Errorf("account flags = %v", flags)
 	}
 	for _, id := range []ledger.AccountID{env.usd, env.usd2} {
-		if vs, derr := env.svc.DeleteAccount(env.ctx, id); derr != nil || !slicesContainsKey(vs, ledger.KeyAccountHasOperations) {
+		if vs, derr := env.svc.DeleteAccount(env.ctx, id, 0); derr != nil || !slicesContainsKey(vs, ledger.KeyAccountDeleteTargetRequired) {
 			t.Errorf("delete account %d: %v, %v", id, vs, derr)
 		}
 		in := env.input(env.queryStr(`SELECT full_code FROM ledger_accounts WHERE id = ?`, int64(id)))
@@ -807,8 +805,8 @@ func TestInventReferencesBlockDeletes(t *testing.T) {
 		"counterparty": func() ([]ledger.Violation, error) { return env.svc.DeleteCounterparty(env.ctx, cp) },
 		"location":     func() ([]ledger.Violation, error) { return env.svc.DeleteLocation(env.ctx, ledger.LocationID(env.loc)) },
 		"item":         func() ([]ledger.Violation, error) { return env.svc.DeleteItem(env.ctx, env.item) },
-		"header":       func() ([]ledger.Violation, error) { return env.svc.DeleteAccount(env.ctx, env.usd) },
-		"line account": func() ([]ledger.Violation, error) { return env.svc.DeleteAccount(env.ctx, env.usd2) },
+		"header":       func() ([]ledger.Violation, error) { return env.svc.DeleteAccount(env.ctx, env.usd, 0) },
+		"line account": func() ([]ledger.Violation, error) { return env.svc.DeleteAccount(env.ctx, env.usd2, 0) },
 	} {
 		if vs, derr := f(); derr != nil || len(vs) > 0 {
 			t.Errorf("delete %s after the journal is gone: %v, %v", name, vs, derr)

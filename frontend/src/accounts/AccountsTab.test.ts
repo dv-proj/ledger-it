@@ -15,7 +15,7 @@ vi.mock('@/api/rpc', () => ({
   // Перечисления договоров грузятся вместе с остальными (useEnums().load)
   contractService: {listContractKinds: vi.fn(async () => ({kinds: []})), listContractStates: vi.fn(async () => ({states: []})), listContractOperations: vi.fn(async () => ({operations: []})), listContractRepaymentKinds: vi.fn(async () => ({kinds: []}))},
   batchService: {listOperations: vi.fn()},
-  accountService: {listKinds: vi.fn(), listAccounts: vi.fn(), createAccount: vi.fn(), updateAccount: vi.fn(), deleteAccount: vi.fn()},
+  accountService: {listKinds: vi.fn(), listAccounts: vi.fn(), createAccount: vi.fn(), updateAccount: vi.fn(), deleteAccount: vi.fn(), getAccountUsage: vi.fn()},
   databaseService: {getSettings: vi.fn(), listDatabaseCurrencies: vi.fn()},
   counterpartyService: {listCounterparties: vi.fn().mockResolvedValue({counterparties: []})},
 }))
@@ -47,6 +47,7 @@ describe('AccountsTab', () => {
     useDialogs().closeRates()
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: data})
     vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: []})
+    vi.mocked(accountService.getAccountUsage).mockResolvedValue({needs_target: false, needs_postable_target: false, items: [], warnings: []})
     useDialogs().closeMessage()
     useDialogs().answerConfirm(false)
   })
@@ -252,18 +253,20 @@ describe('AccountsTab', () => {
     expect(useDialogs().confirm.value?.text).toBe('Delete the account?\n2 n2')
     useDialogs().answerConfirm(true)
     await flushPromises()
-    expect(accountService.deleteAccount).toHaveBeenCalledWith({id: '2'})
+    expect(accountService.getAccountUsage).toHaveBeenCalledWith({id: '2'})
+    expect(accountService.deleteAccount).toHaveBeenCalledWith({id: '2', target_account_id: '0'})
     expect(w.find('tr.selected').text()).toContain('C')
   })
 
   it('shows translated violations when deleting is refused', async () => {
     const w = await mountTab()
     await selectRow(w, 0)
-    vi.mocked(accountService.deleteAccount).mockResolvedValue({violations: [{field: 'id', key: 'error.account_has_children', params: {}, message: ''}]})
+    vi.mocked(accountService.deleteAccount).mockResolvedValue({violations: [{field: 'id', key: 'error.account_delete_trading', params: {}, message: ''}]})
     await w.findAll('.accounts .btn')[2]!.trigger('click')
+    await flushPromises()
     useDialogs().answerConfirm(true)
     await flushPromises()
-    expect(useDialogs().message.value).toEqual({title: 'Cannot delete the account', text: 'The account has subaccounts.'})
+    expect(useDialogs().message.value).toEqual({title: 'Cannot delete the account', text: 'A currency trading account and the trading accounts group cannot be deleted.'})
     expect(accountService.listAccounts).toHaveBeenCalledTimes(2)
   })
 
@@ -271,8 +274,28 @@ describe('AccountsTab', () => {
     const w = await mountTab()
     await selectRow(w, 0)
     await w.findAll('.accounts .btn')[2]!.trigger('click')
+    await flushPromises()
     useDialogs().answerConfirm(false)
     await flushPromises()
     expect(accountService.deleteAccount).not.toHaveBeenCalled()
+  })
+
+  it('opens the transfer dialog for a used account, deletes it and selects the target', async () => {
+    const w = await mountTab()
+    await selectRow(w, 2)
+    vi.mocked(accountService.getAccountUsage).mockResolvedValue({needs_target: true, needs_postable_target: true, items: [{label_key: 'account_usage.ledger_posted', count: '5'}], warnings: []})
+    await press('F8')
+    await flushPromises()
+    expect(useDialogs().confirm.value).toBeNull()
+    const dialog = w.findComponent({name: 'AccountDeleteDialog'})
+    expect(dialog.exists()).toBe(true)
+    expect(dialog.find('[data-test=usage-item]').text()).toContain('Posted lines')
+    vi.mocked(accountService.deleteAccount).mockResolvedValue({violations: []})
+    vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: [data[0]!, data[1]!]})
+    dialog.vm.$emit('deleted', '1')
+    await flushPromises()
+    expect(w.findComponent({name: 'AccountDeleteDialog'}).exists()).toBe(false)
+    expect(accountService.listAccounts).toHaveBeenCalledTimes(2)
+    expect(w.find('tr.selected').text()).toContain('A')
   })
 })

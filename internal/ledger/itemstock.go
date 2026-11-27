@@ -1,7 +1,24 @@
 package ledger
 
+import (
+	"errors"
+	"fmt"
+)
+
 // Quantity - количество номенклатуры в минимальных единицах ее единицы измерения (unit.denom).
 type Quantity int64
+
+// ErrQuantityOverflow - количество вышло за пределы int64.
+var ErrQuantityOverflow = errors.New("quantity overflow")
+
+// AddQuantities складывает количества с проверкой переполнения.
+func AddQuantities(a, b Quantity) (Quantity, error) {
+	s := a + b
+	if (b > 0 && s < a) || (b < 0 && s > a) {
+		return 0, fmt.Errorf("%w: %d + %d", ErrQuantityOverflow, a, b)
+	}
+	return s, nil
+}
 
 // LocationRef - краткие сведения о месте хранения.
 type LocationRef struct {

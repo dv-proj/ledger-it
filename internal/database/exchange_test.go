@@ -984,7 +984,7 @@ func TestExchangeLocksAccountsAndCounterparties(t *testing.T) {
 	if _, vs, err := env.svc.UpdateAccount(env.ctx, a.ID, in); err != nil || !reflect.DeepEqual(violationPairs(vs), [][2]string{{"kind_id", ledger.KeyAccountKindMismatch}}) {
 		t.Errorf("change kind: %v, %v", vs, err)
 	}
-	if vs, err := env.svc.DeleteAccount(env.ctx, a.ID); err != nil || !reflect.DeepEqual(violationPairs(vs), [][2]string{{"id", "error.account_has_exchange"}}) {
+	if vs, err := env.svc.DeleteAccount(env.ctx, a.ID, 0); err != nil || !reflect.DeepEqual(violationPairs(vs), [][2]string{{"target_account_id", ledger.KeyAccountDeleteTargetRequired}}) {
 		t.Errorf("delete account: %v, %v", vs, err)
 	}
 	if vs, err := env.svc.DeleteCounterparty(env.ctx, cp); err != nil || !reflect.DeepEqual(violationPairs(vs), [][2]string{{"id", "error.counterparty_has_exchange"}}) {

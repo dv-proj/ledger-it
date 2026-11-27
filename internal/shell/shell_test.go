@@ -581,8 +581,11 @@ func TestAccountEditThroughShell(t *testing.T) {
 	if _, _, err := env.shell.UpdateAccount(env.ctx, 1, in); !errors.Is(err, database.ErrNoDatabase) {
 		t.Fatalf("update without database: err = %v", err)
 	}
-	if _, err := env.shell.DeleteAccount(env.ctx, 1); !errors.Is(err, database.ErrNoDatabase) {
+	if _, err := env.shell.DeleteAccount(env.ctx, 1, 0); !errors.Is(err, database.ErrNoDatabase) {
 		t.Fatalf("delete without database: err = %v", err)
+	}
+	if _, err := env.shell.GetAccountUsage(env.ctx, 1); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("usage without database: err = %v", err)
 	}
 	env.createDB("Accounts")
 	acc, vs, err := env.shell.CreateAccount(env.ctx, in)
@@ -593,7 +596,10 @@ func TestAccountEditThroughShell(t *testing.T) {
 	if acc, vs, err = env.shell.UpdateAccount(env.ctx, acc.ID, in); err != nil || len(vs) > 0 || acc.Name != "Renamed" {
 		t.Fatalf("update: %+v, violations = %+v, err = %v", acc, vs, err)
 	}
-	if vs, err = env.shell.DeleteAccount(env.ctx, acc.ID); err != nil || len(vs) > 0 {
+	if u, uerr := env.shell.GetAccountUsage(env.ctx, acc.ID); uerr != nil || u.NeedsTarget || len(u.Items) != 0 {
+		t.Fatalf("usage: %+v, err = %v", u, uerr)
+	}
+	if vs, err = env.shell.DeleteAccount(env.ctx, acc.ID, 0); err != nil || len(vs) > 0 {
 		t.Fatalf("delete: violations = %+v, err = %v", vs, err)
 	}
 }

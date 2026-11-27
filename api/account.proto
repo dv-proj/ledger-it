@@ -31,8 +31,39 @@ service AccountService {
   // Валюта меняется, только пока у счета нет проводок; у торгового счета код, валюта и родитель не
   // меняются; вид счета потомка всегда равен виду родителя.
   rpc UpdateAccount(UpdateAccountRequest) returns (AccountResult);
-  // DeleteAccount удаляет счет без субсчетов и без проводок; иначе нарушение в ответе.
+  // GetAccountUsage возвращает, что ссылается на счет (с поддеревом для субсчетов): нужна ли для удаления перенос на
+  // целевой счет, сводку и предупреждения. Неизвестный id - ошибка.
+  rpc GetAccountUsage(AccountUsageRequest) returns (AccountUsage);
+  // DeleteAccount удаляет счет в одной транзакции. Если на счет ссылаются проводки, документы или настройки либо у него
+  // есть субсчета, обязателен target_account_id: все проводки ГК (проведенные, черновики, автоматические, закрытия
+  // периода, в том числе в закрытом периоде), все ссылки документов и настроек переносятся на целевой счет, остаток
+  // счета прибавляется к остатку целевого, складские остатки (item_stocks) складываются по паре (ТМЦ, место), субсчета
+  // переподчиняются целевому счету (с поддеревьями), затем счет удаляется. Проводки не удаляются никогда. При нарушениях
+  // ничего не меняется.
   rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
+}
+
+message AccountUsageRequest {
+  int64 id = 1;
+}
+
+// AccountUsageItem - число ссылок одного вида; label_key - ключ перевода подписи (например,
+// "account_usage.ledger_posted"), count - число.
+message AccountUsageItem {
+  string label_key = 1;
+  int64 count = 2;
+}
+
+// AccountUsage - использование счета. needs_target - удаление требует целевого счета (есть ссылки или субсчета);
+// needs_postable_target - переносятся проводки или ссылки (целевой счет не может быть виртуальным или торговым; иначе
+// переносятся только субсчета). items - ненулевые счетчики в порядке показа: проводки проведенные и черновики,
+// документы по видам, ссылки настроек, субсчета, складские остатки. warnings - не мешающие удалению (проводки в
+// закрытом периоде: error.account_delete_closed_period {date, count}, поле "id").
+message AccountUsage {
+  bool needs_target = 1;
+  bool needs_postable_target = 2;
+  repeated AccountUsageItem items = 3;
+  repeated Violation warnings = 4;
 }
 
 message ListKindsRequest {}
@@ -79,8 +110,11 @@ message UpdateAccountRequest {
   AccountInput account = 2;
 }
 
+// DeleteAccountRequest - удаление счета id; target_account_id - целевой счет переноса (0 - без переноса, допустимо
+// только если AccountUsage.needs_target = false).
 message DeleteAccountRequest {
   int64 id = 1;
+  int64 target_account_id = 2;
 }
 
 // AccountResult - итог создания/изменения счета: счет в актуальном виде (как в ListAccounts, но без
@@ -99,11 +133,11 @@ message AccountResult {
   repeated Violation violations = 2;
 }
 
-// DeleteAccountResponse - нарушения при удалении (поле "id"): error.account_has_children,
-// error.account_has_operations, error.account_income_of_counterparty {full_code} (счет задан счетом источника
-// поступлений контрагента), error.account_writeoff_of_counterparty {full_code} (счет задан счетом списания
-// контрагента), error.account_default_of_item_group {full_code} (счет задан счетом учета по умолчанию
-// группы номенклатуры).
+// DeleteAccountResponse - нарушения при удалении. Поле "target_account_id": целевой счет не задан, когда нужен;
+// неизвестен; другого вида или другой валюты; удаляемый счет или его потомок; виртуальный или торговый, когда
+// переносятся проводки или ссылки; код субсчета совпадет с кодом потомка целевого счета {full_code}; перенос сделает
+// документ некорректным (одинаковые счета там, где они должны различаться: строка и шапка движения по счету, «откуда»
+// и «куда» обмена и т. п.; {document}). Поле "id": торговый счет валюты или виртуальная группа торговых счетов.
 message DeleteAccountResponse {
   repeated Violation violations = 1;
 }

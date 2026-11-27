@@ -499,7 +499,7 @@ func TestAccountMovementPostedImmutable(t *testing.T) {
 	env.wantErr("line insert", "posted", `INSERT INTO account_movement_trans (batch_id, line_no, currency_id, amount) VALUES (?, 9, 'USD', 1)`, id)
 	env.wantErr("posted insert", "posted", `INSERT INTO account_movement_table (date_time, account_id, currency_id, ledger_batch_id)
 	  VALUES (?, ?, 'USD', ?)`, inventDT, int64(env.usd), int64(d.BatchID))
-	env.wantErr("GL line note", "automatic operation", `UPDATE ledger_trans SET note = 'n' WHERE ledger_batch_id = ?`, int64(d.BatchID))
+	env.wantErr("GL line note", "posted batch", `UPDATE ledger_trans SET note = 'n' WHERE ledger_batch_id = ?`, int64(d.BatchID))
 	if got := env.amDump(); got != before {
 		t.Errorf("posted document changed: %q -> %q", before, got)
 	}

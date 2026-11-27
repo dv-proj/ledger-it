@@ -57,6 +57,33 @@ export function inheritedFlagToJSON(object: InheritedFlag): string {
   }
 }
 
+export interface AccountUsageRequest {
+  id: string;
+}
+
+/**
+ * AccountUsageItem - число ссылок одного вида; label_key - ключ перевода подписи (например,
+ * "account_usage.ledger_posted"), count - число.
+ */
+export interface AccountUsageItem {
+  label_key: string;
+  count: string;
+}
+
+/**
+ * AccountUsage - использование счета. needs_target - удаление требует целевого счета (есть ссылки или субсчета);
+ * needs_postable_target - переносятся проводки или ссылки (целевой счет не может быть виртуальным или торговым; иначе
+ * переносятся только субсчета). items - ненулевые счетчики в порядке показа: проводки проведенные и черновики,
+ * документы по видам, ссылки настроек, субсчета, складские остатки. warnings - не мешающие удалению (проводки в
+ * закрытом периоде: error.account_delete_closed_period {date, count}, поле "id").
+ */
+export interface AccountUsage {
+  needs_target: boolean;
+  needs_postable_target: boolean;
+  items: AccountUsageItem[];
+  warnings: Violation[];
+}
+
 export interface ListKindsRequest {
 }
 
@@ -110,8 +137,13 @@ export interface UpdateAccountRequest {
   account: AccountInput | undefined;
 }
 
+/**
+ * DeleteAccountRequest - удаление счета id; target_account_id - целевой счет переноса (0 - без переноса, допустимо
+ * только если AccountUsage.needs_target = false).
+ */
 export interface DeleteAccountRequest {
   id: string;
+  target_account_id: string;
 }
 
 /**
@@ -133,11 +165,11 @@ export interface AccountResult {
 }
 
 /**
- * DeleteAccountResponse - нарушения при удалении (поле "id"): error.account_has_children,
- * error.account_has_operations, error.account_income_of_counterparty {full_code} (счет задан счетом источника
- * поступлений контрагента), error.account_writeoff_of_counterparty {full_code} (счет задан счетом списания
- * контрагента), error.account_default_of_item_group {full_code} (счет задан счетом учета по умолчанию
- * группы номенклатуры).
+ * DeleteAccountResponse - нарушения при удалении. Поле "target_account_id": целевой счет не задан, когда нужен;
+ * неизвестен; другого вида или другой валюты; удаляемый счет или его потомок; виртуальный или торговый, когда
+ * переносятся проводки или ссылки; код субсчета совпадет с кодом потомка целевого счета {full_code}; перенос сделает
+ * документ некорректным (одинаковые счета там, где они должны различаться: строка и шапка движения по счету, «откуда»
+ * и «куда» обмена и т. п.; {document}). Поле "id": торговый счет валюты или виртуальная группа торговых счетов.
  */
 export interface DeleteAccountResponse {
   violations: Violation[];
@@ -219,6 +251,84 @@ export interface Account {
 export interface ListAccountsResponse {
   accounts: Account[];
 }
+
+export const AccountUsageRequest: MessageFns<AccountUsageRequest> = {
+  fromJSON(object: any): AccountUsageRequest {
+    return { id: isSet(object.id) ? globalThis.String(object.id) : "0" };
+  },
+
+  toJSON(message: AccountUsageRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    return obj;
+  },
+};
+
+export const AccountUsageItem: MessageFns<AccountUsageItem> = {
+  fromJSON(object: any): AccountUsageItem {
+    return {
+      label_key: isSet(object.labelKey)
+        ? globalThis.String(object.labelKey)
+        : isSet(object.label_key)
+        ? globalThis.String(object.label_key)
+        : "",
+      count: isSet(object.count) ? globalThis.String(object.count) : "0",
+    };
+  },
+
+  toJSON(message: AccountUsageItem): unknown {
+    const obj: any = {};
+    if (message.label_key !== "") {
+      obj.labelKey = message.label_key;
+    }
+    if (message.count !== "0") {
+      obj.count = message.count;
+    }
+    return obj;
+  },
+};
+
+export const AccountUsage: MessageFns<AccountUsage> = {
+  fromJSON(object: any): AccountUsage {
+    return {
+      needs_target: isSet(object.needsTarget)
+        ? globalThis.Boolean(object.needsTarget)
+        : isSet(object.needs_target)
+        ? globalThis.Boolean(object.needs_target)
+        : false,
+      needs_postable_target: isSet(object.needsPostableTarget)
+        ? globalThis.Boolean(object.needsPostableTarget)
+        : isSet(object.needs_postable_target)
+        ? globalThis.Boolean(object.needs_postable_target)
+        : false,
+      items: globalThis.Array.isArray(object?.items)
+        ? object.items.map((e: any) => AccountUsageItem.fromJSON(e))
+        : [],
+      warnings: globalThis.Array.isArray(object?.warnings)
+        ? object.warnings.map((e: any) => Violation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: AccountUsage): unknown {
+    const obj: any = {};
+    if (message.needs_target !== false) {
+      obj.needsTarget = message.needs_target;
+    }
+    if (message.needs_postable_target !== false) {
+      obj.needsPostableTarget = message.needs_postable_target;
+    }
+    if (message.items?.length) {
+      obj.items = message.items.map((e) => AccountUsageItem.toJSON(e));
+    }
+    if (message.warnings?.length) {
+      obj.warnings = message.warnings.map((e) => Violation.toJSON(e));
+    }
+    return obj;
+  },
+};
 
 export const ListKindsRequest: MessageFns<ListKindsRequest> = {
   fromJSON(_: any): ListKindsRequest {
@@ -363,13 +473,23 @@ export const UpdateAccountRequest: MessageFns<UpdateAccountRequest> = {
 
 export const DeleteAccountRequest: MessageFns<DeleteAccountRequest> = {
   fromJSON(object: any): DeleteAccountRequest {
-    return { id: isSet(object.id) ? globalThis.String(object.id) : "0" };
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      target_account_id: isSet(object.targetAccountId)
+        ? globalThis.String(object.targetAccountId)
+        : isSet(object.target_account_id)
+        ? globalThis.String(object.target_account_id)
+        : "0",
+    };
   },
 
   toJSON(message: DeleteAccountRequest): unknown {
     const obj: any = {};
     if (message.id !== "0") {
       obj.id = message.id;
+    }
+    if (message.target_account_id !== "0") {
+      obj.targetAccountId = message.target_account_id;
     }
     return obj;
   },
@@ -686,7 +806,26 @@ export const AccountServiceDefinition = {
       responseStream: false,
       options: {},
     },
-    /** DeleteAccount удаляет счет без субсчетов и без проводок; иначе нарушение в ответе. */
+    /**
+     * GetAccountUsage возвращает, что ссылается на счет (с поддеревом для субсчетов): нужна ли для удаления перенос на
+     * целевой счет, сводку и предупреждения. Неизвестный id - ошибка.
+     */
+    getAccountUsage: {
+      name: "GetAccountUsage",
+      requestType: AccountUsageRequest as typeof AccountUsageRequest,
+      requestStream: false,
+      responseType: AccountUsage as typeof AccountUsage,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * DeleteAccount удаляет счет в одной транзакции. Если на счет ссылаются проводки, документы или настройки либо у него
+     * есть субсчета, обязателен target_account_id: все проводки ГК (проведенные, черновики, автоматические, закрытия
+     * периода, в том числе в закрытом периоде), все ссылки документов и настроек переносятся на целевой счет, остаток
+     * счета прибавляется к остатку целевого, складские остатки (item_stocks) складываются по паре (ТМЦ, место), субсчета
+     * переподчиняются целевому счету (с поддеревьями), затем счет удаляется. Проводки не удаляются никогда. При нарушениях
+     * ничего не меняется.
+     */
     deleteAccount: {
       name: "DeleteAccount",
       requestType: DeleteAccountRequest as typeof DeleteAccountRequest,

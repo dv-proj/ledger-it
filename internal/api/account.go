@@ -16,7 +16,8 @@ type accountShell interface {
 	ListKinds(ctx context.Context) ([]ledger.Kind, error)
 	CreateAccount(ctx context.Context, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error)
 	UpdateAccount(ctx context.Context, id ledger.AccountID, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error)
-	DeleteAccount(ctx context.Context, id ledger.AccountID) ([]ledger.Violation, error)
+	GetAccountUsage(ctx context.Context, id ledger.AccountID) (ledger.AccountUsage, error)
+	DeleteAccount(ctx context.Context, id, target ledger.AccountID) ([]ledger.Violation, error)
 }
 
 // AccountService реализует ledgerpb.AccountServiceServer.
@@ -88,10 +89,26 @@ func (s *AccountService) UpdateAccount(ctx context.Context, req *ledgerpb.Update
 	return accountResult(acc, vs), nil
 }
 
-// DeleteAccount удаляет счет без субсчетов и проводок; иначе возвращает нарушения. Неизвестный id - ошибка.
+// GetAccountUsage возвращает использование счета: сводку ссылок, нужен ли целевой счет и предупреждения удаления.
+// Неизвестный id - ошибка.
+func (s *AccountService) GetAccountUsage(ctx context.Context, req *ledgerpb.AccountUsageRequest) (*ledgerpb.AccountUsage, error) {
+	u, err := s.shell.GetAccountUsage(ctx, ledger.AccountID(req.GetId()))
+	if err != nil {
+		return nil, err
+	}
+	items := make([]*ledgerpb.AccountUsageItem, len(u.Items))
+	for i, it := range u.Items {
+		items[i] = &ledgerpb.AccountUsageItem{LabelKey: it.LabelKey, Count: it.Count}
+	}
+	return &ledgerpb.AccountUsage{NeedsTarget: u.NeedsTarget, NeedsPostableTarget: u.NeedsPostableTarget, Items: items,
+		Warnings: validationResult(u.Warnings).Violations}, nil
+}
+
+// DeleteAccount удаляет счет с переносом ссылок и субсчетов на целевой счет; при нарушениях возвращает их, ничего не
+// меняя. Неизвестный id - ошибка.
 func (s *AccountService) DeleteAccount(ctx context.Context,
 	req *ledgerpb.DeleteAccountRequest) (*ledgerpb.DeleteAccountResponse, error) {
-	vs, err := s.shell.DeleteAccount(ctx, ledger.AccountID(req.GetId()))
+	vs, err := s.shell.DeleteAccount(ctx, ledger.AccountID(req.GetId()), ledger.AccountID(req.GetTargetAccountId()))
 	if err != nil {
 		return nil, err
 	}

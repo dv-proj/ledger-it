@@ -626,32 +626,31 @@ func TestDeleteAccountUsedAsDefault(t *testing.T) {
 	if _, vs, err := env.svc.CreateItemGroup(env.ctx, ledger.ItemGroupInput{Parent: g1.ID, Code: "G2", Name: "G2", DefaultAccount: acc}); err != nil || len(vs) > 0 {
 		t.Fatalf("create group: %+v, %v", vs, err)
 	}
-	vs, err := env.svc.DeleteAccount(env.ctx, acc)
+	vs, err := env.svc.DeleteAccount(env.ctx, acc, 0)
 	if err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	if len(vs) != 2 || vs[0].Field != "id" || vs[0].Key != "error.account_income_of_counterparty" || vs[0].Params["full_code"] != "C1~C2" ||
-		vs[1].Field != "id" || vs[1].Key != "error.account_default_of_item_group" || vs[1].Params["full_code"] != "G1~G2" {
+	if len(vs) != 1 || vs[0].Field != ledger.FieldAccountTarget || vs[0].Key != ledger.KeyAccountDeleteTargetRequired {
 		t.Errorf("violations = %+v", vs)
 	}
 	if env.queryInt(`SELECT count(*) FROM ledger_accounts WHERE id = ?`, int64(acc)) != 1 {
 		t.Error("the account was deleted")
 	}
 	// Счет, не заданный нигде, удаляется; после снятия значений удаляется и использованный.
-	if vs, err = env.svc.DeleteAccount(env.ctx, free); err != nil || len(vs) > 0 {
+	if vs, err = env.svc.DeleteAccount(env.ctx, free, 0); err != nil || len(vs) > 0 {
 		t.Errorf("delete free account: %+v, %v", vs, err)
 	}
 	if err = env.exec(`UPDATE counterparty SET income_account_id = NULL`); err != nil {
 		t.Fatal(err)
 	}
-	vs, _ = env.svc.DeleteAccount(env.ctx, acc)
-	if len(vs) != 1 || vs[0].Key != "error.account_default_of_item_group" {
+	vs, _ = env.svc.DeleteAccount(env.ctx, acc, 0)
+	if len(vs) != 1 || vs[0].Key != ledger.KeyAccountDeleteTargetRequired {
 		t.Errorf("violations after clearing counterparties = %+v", vs)
 	}
 	if err = env.exec(`UPDATE item_group SET default_ledger_account_id = NULL`); err != nil {
 		t.Fatal(err)
 	}
-	if vs, err = env.svc.DeleteAccount(env.ctx, acc); err != nil || len(vs) > 0 {
+	if vs, err = env.svc.DeleteAccount(env.ctx, acc, 0); err != nil || len(vs) > 0 {
 		t.Errorf("delete after clearing: %+v, %v", vs, err)
 	}
 }
@@ -660,7 +659,6 @@ func TestDeleteAccountUsedAsDefault(t *testing.T) {
 func TestInventViolationTexts(t *testing.T) {
 	keys := map[string]string{
 		ledger.KeyCounterpartyIncomeAccountUnknown: "{id}", ledger.KeyItemGroupDefaultAccountUnknown: "{id}",
-		ledger.KeyAccountIncomeOfCounterparty: "{full_code}", ledger.KeyAccountDefaultOfItemGroup: "{full_code}",
 		ledger.KeyCounterpartyIncomeAccountInvalid: "", ledger.KeyItemGroupDefaultAccountInvalid: "",
 	}
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
