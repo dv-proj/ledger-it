@@ -64,16 +64,16 @@ func TestBuildCounterpartyTree(t *testing.T) {
 }
 
 func TestCounterpartyRequirementDB(t *testing.T) {
-	for r, want := range map[CounterpartyRequirement]any{RequirementInherit: nil, RequirementYes: 1, RequirementNo: 0} {
+	for r, want := range map[InheritedFlag]any{FlagInherit: nil, FlagYes: 1, FlagNo: 0} {
 		if got := r.DBValue(); got != want {
 			t.Errorf("DBValue(%v) = %v, want %v", r, got, want)
 		}
 	}
-	if RequirementFromDB(0, true) != RequirementInherit || RequirementFromDB(1, false) != RequirementYes ||
-		RequirementFromDB(0, false) != RequirementNo {
-		t.Error("RequirementFromDB does not invert DBValue")
+	if InheritedFlagFromDB(0, true) != FlagInherit || InheritedFlagFromDB(1, false) != FlagYes ||
+		InheritedFlagFromDB(0, false) != FlagNo {
+		t.Error("InheritedFlagFromDB does not invert DBValue")
 	}
-	if !RequirementNo.Valid() || CounterpartyRequirement(3).Valid() || CounterpartyRequirement(-1).Valid() {
+	if !FlagNo.Valid() || InheritedFlag(3).Valid() || InheritedFlag(-1).Valid() {
 		t.Error("Valid is wrong")
 	}
 }
@@ -127,26 +127,26 @@ func TestTestCounterparties(t *testing.T) {
 }
 
 func TestTestChartCounterpartyRequirements(t *testing.T) {
-	got := map[string]CounterpartyRequirement{}
+	got := map[string]InheritedFlag{}
 	var walk func(accs []ChartAccount)
 	walk = func(accs []ChartAccount) {
 		for _, a := range accs {
-			if a.CounterpartyRequired != RequirementInherit {
+			if a.CounterpartyRequired != FlagInherit {
 				got[a.NameKey] = a.CounterpartyRequired
 			}
 			walk(a.Children)
 		}
 	}
 	walk(TestChart("USD"))
-	want := map[string]CounterpartyRequirement{"account.housing": RequirementYes, "account.utilities": RequirementNo,
-		"account.loans": RequirementYes, "account.salary": RequirementYes, "account.taxes": RequirementYes,
-		"account.deposit_interest": RequirementYes, "account.loan_interest": RequirementYes}
+	want := map[string]InheritedFlag{"account.housing": FlagYes, "account.utilities": FlagNo,
+		"account.loans": FlagYes, "account.salary": FlagYes, "account.taxes": FlagYes,
+		"account.deposit_interest": FlagYes, "account.loan_interest": FlagYes}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("requirements = %v, want %v", got, want)
 	}
 	walk2 := DefaultChart()
 	for _, a := range walk2 {
-		if a.CounterpartyRequired != RequirementInherit {
+		if a.CounterpartyRequired != FlagInherit {
 			t.Errorf("default chart account %s has a requirement", a.NameKey)
 		}
 	}

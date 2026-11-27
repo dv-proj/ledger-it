@@ -71,6 +71,31 @@ func TestAccountMovementLineAccountViolations(t *testing.T) {
 	}
 }
 
+func TestAccountMovementMoneyIncomeViolations(t *testing.T) {
+	cases := []struct {
+		name   string
+		id     AccountID
+		amount Amount
+		money  bool
+		want   [][2]string
+	}{
+		{"income from a money account", 2, 100, true, [][2]string{{"lines[3].account_id", KeyAccountMovementMoneyIncome}}},
+		{"expense to a money account", 2, -100, true, [][2]string{}},
+		{"income from another account", 2, 100, false, [][2]string{}},
+		{"zero amount", 2, 0, true, [][2]string{}},
+		{"empty account", 0, 100, true, [][2]string{}},
+	}
+	for _, c := range cases {
+		vs := AccountMovementMoneyIncomeViolations(3, c.id, c.amount, c.money)
+		if got := purchKeys(vs); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+		if len(vs) > 0 && vs[0].Params["id"] != "2" {
+			t.Errorf("%s: params = %v", c.name, vs[0].Params)
+		}
+	}
+}
+
 // amAccounts - счета 1 (шапка, по контрагентам, по умолчанию 7), 2 (по контрагентам, по умолчанию 8), 3 (по
 // контрагентам, без умолчания), 4 (не по контрагентам, по умолчанию 9).
 func amAccounts() AccountMovementPostAccounts {
@@ -97,6 +122,17 @@ func TestAccountMovementPostViolations(t *testing.T) {
 	want = [][2]string{{"account_id", KeyAccountMovementAccountRequired}, {"lines", KeyAccountMovementLinesRequired}}
 	if got := purchKeys(AccountMovementPostViolations(empty, amAccounts())); !reflect.DeepEqual(got, want) {
 		t.Errorf("empty = %v, want %v", got, want)
+	}
+	// Корр. счет 2 денежный: приход с него - нарушение, расход на него допустим; признак счета шапки не важен.
+	money := amAccounts()
+	money.Money = map[AccountID]bool{1: true, 2: true}
+	want = [][2]string{{"lines[0].account_id", KeyAccountMovementMoneyIncome}}
+	if got := purchKeys(AccountMovementPostViolations(doc, money)); !reflect.DeepEqual(got, want) {
+		t.Errorf("money income = %v, want %v", got, want)
+	}
+	expense := AccountMovementTable{Account: purchAcc(1, "USD"), Lines: []AccountMovementLine{amLine(2, "USD", -100, 0, "")}}
+	if vs := AccountMovementPostViolations(expense, money); len(vs) != 0 {
+		t.Errorf("expense to a money account: %v", vs)
 	}
 	// Счет шапки по контрагентам без контрагента по умолчанию.
 	acc := amAccounts()

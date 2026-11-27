@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
-import {type Account} from '@/api/gen/account'
-import {CounterpartyRequirement} from '@/api/gen/counterparty'
+import {type Account, InheritedFlag} from '@/api/gen/account'
 import AccountEditDialog from './AccountEditDialog.vue'
 import {defaultParentId} from './accountForm'
 import {useDialogs} from '@/dialogs/store'
@@ -160,7 +159,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <td>{{ a.name }}<span v-if="a.is_virtual" class="virtual" :title="t('accounts.virtual.tooltip')" :aria-label="t('accounts.virtual.tooltip')"> ◌</span></td>
           <td>{{ kindName(a.kind_id) }}</td>
           <td>{{ currencyCode(a.currency) }}</td>
-          <td :title="a.counterparty_required === CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_UNSPECIFIED ? t('accounts.counterparty.inherit') : undefined">{{ t(a.counterparty_required_effective ? 'accounts.counterparty.yes' : 'accounts.counterparty.no') }}</td>
+          <td :title="a.counterparty_required === InheritedFlag.INHERITED_FLAG_UNSPECIFIED ? t('accounts.counterparty.inherit') : undefined">{{ t(a.counterparty_required_effective ? 'accounts.counterparty.yes' : 'accounts.counterparty.no') }}</td>
           <td class="num" :class="{negative: isNegative(shown(a, a.balance))}">{{ balance(a) }}</td>
           <td v-if="a.missing_rates.length > 0" class="num missing" :title="missingTitle(a)">{{ t('accounts.missing_rate') }}</td>
           <td v-else class="num" :class="{negative: isNegative(shown(a, a.total_balance))}">{{ total(a) }}</td>

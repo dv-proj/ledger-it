@@ -762,7 +762,7 @@ func TestAccountMovementsThroughShell(t *testing.T) {
 	}
 	env.createDB("Movements")
 	list, err := env.shell.ListAccountMovements(env.ctx, ledger.AccountMovementFilter{})
-	if err != nil || len(list) != 3 { // движения по карте из тестовых данных
+	if err != nil || len(list) != 4 { // движения по счету из тестовых данных: погашение карты и 3 по карте
 		t.Fatalf("account movements = %d, err = %v", len(list), err)
 	}
 	if got, gerr := env.shell.GetAccountMovement(env.ctx, list[0].ID); gerr != nil || got.ID != list[0].ID {

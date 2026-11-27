@@ -676,7 +676,7 @@ func TestPostPurchService(t *testing.T) {
 
 	// Счет услуги ведется по контрагентам: поставщик ставится и в проводку услуги.
 	reqAcc := env.createOK(ledger.AccountInput{Code: "SVCCP", Name: "SVCCP", Currency: "USD", Kind: ledger.KindExpenses,
-		CounterpartyRequired: ledger.RequirementYes})
+		CounterpartyRequired: ledger.FlagYes})
 	in2 := env.in(ledger.PurchLineInput{ItemID: env.service, Qty: 1, Amount: 70, AccountID: reqAcc.ID}, env.goodsLine(1, 30))
 	p2 := env.postP(env.newP(in2).ID)
 	b2 := env.batchOf(p2.BatchID)
@@ -842,7 +842,7 @@ func TestPurchPostViolationFields(t *testing.T) {
 	env := newPurchEnv(t)
 	// Счет остатка ведется по контрагентам, а контрагент у проводок остатка не ставится: нарушение указывает на счет строки.
 	acc := env.createOK(ledger.AccountInput{Code: "STCP", Name: "STCP", Currency: "USD", Kind: ledger.KindAssets,
-		CounterpartyRequired: ledger.RequirementYes})
+		CounterpartyRequired: ledger.FlagYes})
 	p := env.newP(env.in(ledger.PurchLineInput{ItemID: env.item, Qty: 1, Amount: 10, AccountID: acc.ID}))
 	_, vs, err := env.svc.PostPurchTable(env.ctx, p.ID)
 	if err != nil || len(vs) != 1 || vs[0].Key != "error.batch_counterparty_required" || vs[0].Params[ledger.ParamPurchField] != "lines[0].account_id" {

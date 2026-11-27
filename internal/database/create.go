@@ -205,10 +205,10 @@ func seedAccounts(ctx context.Context, tx *sql.Tx, accounts []accountRow, defaul
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, balance, account_kind_id,
-			 counterparty_required, default_counterparty_id)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, (SELECT id FROM counterparty WHERE full_code = ?))`,
+			 counterparty_required, money_account, default_counterparty_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, (SELECT id FROM counterparty WHERE full_code = ?))`,
 			a.Lft, a.Rgt, a.Level, string(a.Code), a.FullCode, a.Name, string(currency), string(a.Kind),
-			a.CounterpartyRequired.DBValue(), nullIfEmpty(a.DefaultCounterparty)); err != nil {
+			a.CounterpartyRequired.DBValue(), a.MoneyAccount.DBValue(), nullIfEmpty(a.DefaultCounterparty)); err != nil {
 			return fmt.Errorf("seed account %q: %w", a.FullCode, err)
 		}
 	}

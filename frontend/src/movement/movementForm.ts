@@ -128,12 +128,18 @@ export function useMovementForm(doc?: AccountMovement, copy?: MovementCopy) {
     const own = refs.accountChoices.value.find((o) => o.value === line.account)
     return own ? [...list, own] : list
   }
-  // Предупреждение у поля счета строки: счет не в валюте документа (сохранение и разноску backend отвергнет нарушением)
-  function lineAccountWarning(line: {account: string}): string {
+  // Действующий признак «денежный счет» счета (по данным API)
+  const isMoneyAccount = (id: string): boolean => refs.accounts.value.find((a) => a.id === id)?.money_account_effective ?? false
+  // Предупреждение у поля счета строки (сохранение и разноску backend отвергнет нарушением): счет не в валюте документа
+  // либо приход с денежного счета (перевод между денежными счетами вводится в документе счета-отправителя)
+  function lineAccountWarning(line: {account: string; income: string; expense: string}): string {
     const cur = currency.value
     const lineCur = refs.currencyOfAccount(line.account)
-    if (!cur || !lineCur || lineCur.id === cur.id) return ''
-    return tr('account_movement.warning.currency', {currency: lineCur.id, doc_currency: cur.id})
+    if (cur && lineCur && lineCur.id !== cur.id) return tr('account_movement.warning.currency', {currency: lineCur.id, doc_currency: cur.id})
+    if (line.account !== '' && isMoneyAccount(line.account) && BigInt(signedAmount(line.income, line.expense, denom(), separator())) > 0n) {
+      return tr('account_movement.warning.money_income')
+    }
+    return ''
   }
 
   // --- заполнение формы ---

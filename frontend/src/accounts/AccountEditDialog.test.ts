@@ -1,8 +1,7 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {useEnums} from '@/enums/store'
-import {type Account} from '@/api/gen/account'
-import {CounterpartyRequirement} from '@/api/gen/counterparty'
+import {type Account, InheritedFlag} from '@/api/gen/account'
 import {accountService, batchService, counterpartyService, databaseService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
@@ -32,7 +31,7 @@ const mountDialog = (props: Props = {}) => mount(AccountEditDialog, {props: {acc
 const byLabel = (w: ReturnType<typeof mountDialog>, text: string) => w.find(`#${CSS.escape(w.findAll('label').find((l) => l.text() === text)!.attributes('for')!)}`)
 const inputs = (w: ReturnType<typeof mountDialog>) => ({
   parent: byLabel(w, 'Parent'), code: byLabel(w, 'Code'), name: byLabel(w, 'Name'), currency: byLabel(w, 'Currency'),
-  kind: w.find('select:not([data-test=counterparty-required])'), kindText: byLabel(w, 'Kind'),
+  kind: w.find('select:not([data-test=counterparty-required]):not([data-test=money-account])'), kindText: byLabel(w, 'Kind'),
 })
 const attrs = (el: {attributes(k: string): string | undefined}) => el.attributes('disabled') !== undefined
 
@@ -62,7 +61,7 @@ describe('AccountEditDialog', () => {
     await f.kind.setValue('equity')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(accountService.createAccount).toHaveBeenCalledWith({parent_id: '0', code: '30', name: 'Capital', currency_id: 'USD', kind_id: 'equity', counterparty_required: 0, default_counterparty_id: '0'})
+    expect(accountService.createAccount).toHaveBeenCalledWith({parent_id: '0', code: '30', name: 'Capital', currency_id: 'USD', kind_id: 'equity', counterparty_required: 0, money_account: 0, default_counterparty_id: '0'})
     expect(w.emitted('saved')?.[0]).toEqual(['9'])
     w.unmount()
   })
@@ -79,7 +78,7 @@ describe('AccountEditDialog', () => {
     await f.name.setValue('x')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(accountService.createAccount).toHaveBeenCalledWith({parent_id: '3', code: '01', name: 'x', currency_id: 'USD', kind_id: 'income', counterparty_required: 0, default_counterparty_id: '0'})
+    expect(accountService.createAccount).toHaveBeenCalledWith({parent_id: '3', code: '01', name: 'x', currency_id: 'USD', kind_id: 'income', counterparty_required: 0, money_account: 0, default_counterparty_id: '0'})
     w.unmount()
   })
 
@@ -88,7 +87,7 @@ describe('AccountEditDialog', () => {
     const optionTexts = (w: ReturnType<typeof mountDialog>) => select(w).findAll('option').map((o) => o.text())
     // 10 (Да, действующее Да) -> 01 (Наследовать, действующее Да); 20 без признака
     const flagged = [
-      acc('1', '0', 0, {code: '10', has_children: true, counterparty_required: CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_YES, counterparty_required_effective: true}),
+      acc('1', '0', 0, {code: '10', has_children: true, counterparty_required: InheritedFlag.INHERITED_FLAG_YES, counterparty_required_effective: true}),
       acc('2', '1', 1, {code: '01', counterparty_required_effective: true}),
       acc('3', '0', 0, {code: '20'}),
     ]
@@ -105,19 +104,19 @@ describe('AccountEditDialog', () => {
     it('sends the chosen value', async () => {
       const w = mountDialog({accounts: flagged, parentId: '3', currencyId: 'USD'})
       await flushPromises()
-      await select(w).setValue(String(CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_NO))
+      await select(w).setValue(String(InheritedFlag.INHERITED_FLAG_NO))
       await inputs(w).code.setValue('01')
       await inputs(w).name.setValue('x')
       await w.find('form').trigger('submit')
       await flushPromises()
-      expect(vi.mocked(accountService.createAccount).mock.calls[0]![0].counterparty_required).toBe(CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_NO)
+      expect(vi.mocked(accountService.createAccount).mock.calls[0]![0].counterparty_required).toBe(InheritedFlag.INHERITED_FLAG_NO)
       w.unmount()
     })
 
     it('shows the stored value when editing and disables Yes for a trading account', async () => {
       const w = mountDialog({accounts: flagged, account: flagged[0]})
       await flushPromises()
-      expect((select(w).element as HTMLSelectElement).value).toBe(String(CounterpartyRequirement.COUNTERPARTY_REQUIREMENT_YES))
+      expect((select(w).element as HTMLSelectElement).value).toBe(String(InheritedFlag.INHERITED_FLAG_YES))
       w.unmount()
       const trading = acc('5', '0', 0, {code: 'TR', is_trading: true})
       const t = mountDialog({accounts: [trading], account: trading})
@@ -136,6 +135,46 @@ describe('AccountEditDialog', () => {
       await w.find('form').trigger('submit')
       await flushPromises()
       expect(w.find('.error').text()).toBe('A trading account cannot require a counterparty.')
+      w.unmount()
+    })
+  })
+
+  describe('money account', () => {
+    const select = (w: ReturnType<typeof mountDialog>) => w.find('select[data-test=money-account]')
+    const optionTexts = (w: ReturnType<typeof mountDialog>) => select(w).findAll('option').map((o) => o.text())
+    // 10 (денежный: Да) -> 01 (Наследовать, действующее Да); 20 без признака
+    const flagged = [
+      acc('1', '0', 0, {code: '10', has_children: true, money_account: InheritedFlag.INHERITED_FLAG_YES, money_account_effective: true}),
+      acc('2', '1', 1, {code: '01', money_account_effective: true}),
+      acc('3', '0', 0, {code: '20'}),
+    ]
+
+    it('offers Inherit with the effective value of the parent, Yes and No, and sends the chosen value', async () => {
+      const w = mountDialog({accounts: flagged, parentId: '1', currencyId: 'USD'})
+      await flushPromises()
+      expect(w.text()).toContain('Money account')
+      expect(optionTexts(w)).toEqual(['Inherit (now: Yes)', 'Yes', 'No'])
+      await choose(inputs(w).parent, '20')
+      expect(optionTexts(w)[0]).toBe('Inherit (now: No)')
+      await select(w).setValue(String(InheritedFlag.INHERITED_FLAG_YES))
+      await inputs(w).code.setValue('01')
+      await inputs(w).name.setValue('x')
+      await w.find('form').trigger('submit')
+      await flushPromises()
+      expect(vi.mocked(accountService.createAccount).mock.calls[0]![0].money_account).toBe(InheritedFlag.INHERITED_FLAG_YES)
+      w.unmount()
+    })
+
+    it('shows the stored value when editing and the violation of the field', async () => {
+      vi.mocked(accountService.updateAccount).mockResolvedValue({
+        account: undefined, violations: [{field: 'money_account', key: 'error.account_movement_money_income', params: {}, message: 'x'}],
+      })
+      const w = mountDialog({accounts: flagged, account: flagged[0]})
+      await flushPromises()
+      expect((select(w).element as HTMLSelectElement).value).toBe(String(InheritedFlag.INHERITED_FLAG_YES))
+      await w.find('form').trigger('submit')
+      await flushPromises()
+      expect(w.find('.error').text()).toBe('A transfer between money accounts is entered in the document of the sending account.')
       w.unmount()
     })
   })
@@ -218,7 +257,7 @@ describe('AccountEditDialog', () => {
     await f.name.setValue('Renamed')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(accountService.updateAccount).toHaveBeenCalledWith({id: '1', account: {parent_id: '0', code: '10', name: 'Renamed', currency_id: 'USD', kind_id: '1', counterparty_required: 0, default_counterparty_id: '0'}})
+    expect(accountService.updateAccount).toHaveBeenCalledWith({id: '1', account: {parent_id: '0', code: '10', name: 'Renamed', currency_id: 'USD', kind_id: '1', counterparty_required: 0, money_account: 0, default_counterparty_id: '0'}})
     w.unmount()
   })
 

@@ -8,12 +8,12 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// accountMovementPostAccounts читает для счета шапки и счетов строк документа действующие признак «вести по
-// контрагентам» и контрагента по умолчанию.
+// accountMovementPostAccounts читает для счета шапки и счетов строк документа действующие признаки «вести по
+// контрагентам», «денежный счет» и контрагента по умолчанию.
 func accountMovementPostAccounts(ctx context.Context, q queryer,
 	t ledger.AccountMovementTable) (ledger.AccountMovementPostAccounts, error) {
 	acc := ledger.AccountMovementPostAccounts{CounterpartyRequired: map[ledger.AccountID]bool{},
-		DefaultCounterparty: map[ledger.AccountID]ledger.CounterpartyID{}}
+		DefaultCounterparty: map[ledger.AccountID]ledger.CounterpartyID{}, Money: map[ledger.AccountID]bool{}}
 	ids := []ledger.AccountID{t.Account.ID}
 	for _, l := range t.Lines {
 		ids = append(ids, l.Account.ID)
@@ -23,14 +23,15 @@ func accountMovementPostAccounts(ctx context.Context, q queryer,
 			continue
 		}
 		var (
-			required bool
-			cp       sql.NullInt64
+			required, money bool
+			cp              sql.NullInt64
 		)
-		if err := q.QueryRowContext(ctx, `SELECT `+effectiveCounterpartyRequired+`, `+effectiveDefaultCounterpartyID+`
-		  FROM ledger_accounts a WHERE a.id = ?`, int64(id)).Scan(&required, &cp); err != nil {
-			return acc, fmt.Errorf("read counterparty settings of account %d: %w", id, err)
+		if err := q.QueryRowContext(ctx, `SELECT `+effectiveCounterpartyRequired+`, `+effectiveDefaultCounterpartyID+`,
+		  `+effectiveMoneyAccount+` FROM ledger_accounts a WHERE a.id = ?`, int64(id)).Scan(&required, &cp, &money); err != nil {
+			return acc, fmt.Errorf("read posting settings of account %d: %w", id, err)
 		}
 		acc.CounterpartyRequired[id], acc.DefaultCounterparty[id] = required, ledger.CounterpartyID(cp.Int64)
+		acc.Money[id] = money
 	}
 	return acc, nil
 }

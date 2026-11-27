@@ -58,7 +58,9 @@ type accountRow struct {
 	// Currency - валюта счета; пусто - валюта БД по умолчанию.
 	Currency ledger.CurrencyID
 	// CounterpartyRequired - признак "вести по контрагентам".
-	CounterpartyRequired ledger.CounterpartyRequirement
+	CounterpartyRequired ledger.InheritedFlag
+	// MoneyAccount - признак "денежный счет".
+	MoneyAccount ledger.InheritedFlag
 	// DefaultCounterparty - полный код контрагента по умолчанию; пусто - не задан.
 	DefaultCounterparty string
 }
@@ -87,6 +89,7 @@ func buildAccounts(chart []ledger.ChartAccount, lang i18n.Lang) []accountRow {
 				Kind:                 a.Kind,
 				Currency:             a.Currency,
 				CounterpartyRequired: a.CounterpartyRequired,
+				MoneyAccount:         a.MoneyAccount,
 				DefaultCounterparty:  a.DefaultCounterparty,
 			})
 			counter++

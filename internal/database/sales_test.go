@@ -406,7 +406,7 @@ func TestPostSalesService(t *testing.T) {
 
 	// Счет дохода ведется по контрагентам: покупатель ставится и в проводку дохода (у товара - тоже, но не в остаток).
 	reqAcc := env.createOK(ledger.AccountInput{Code: "INCCP", Name: "INCCP", Currency: "USD", Kind: ledger.KindIncome,
-		CounterpartyRequired: ledger.RequirementYes})
+		CounterpartyRequired: ledger.FlagYes})
 	svc, goods := env.svcSale(1, 70), env.goodsSale(1, 30, 10)
 	svc.AccountID, goods.AccountID = reqAcc.ID, reqAcc.ID
 	s2 := env.postS(env.newS(env.sin(svc, goods)).ID)
@@ -538,7 +538,7 @@ func TestSalesPostViolationFields(t *testing.T) {
 	env := newSalesEnv(t)
 	// Счет остатка ведется по контрагентам, а контрагент у проводок остатка не ставится: нарушение указывает на счет остатка.
 	acc := env.createOK(ledger.AccountInput{Code: "STCP", Name: "STCP", Currency: "USD", Kind: ledger.KindAssets,
-		CounterpartyRequired: ledger.RequirementYes})
+		CounterpartyRequired: ledger.FlagYes})
 	line := env.goodsSale(1, 10, 5)
 	line.StockAccountID = acc.ID
 	s := env.newS(env.sin(line))

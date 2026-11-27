@@ -6,15 +6,56 @@
 
 /* eslint-disable */
 import { CounterpartyRef, Currency, Violation } from "./common";
-import {
-  CounterpartyRequirement,
-  counterpartyRequirementFromJSON,
-  counterpartyRequirementToJSON,
-} from "./counterparty";
 
 export const protobufPackage = "ledger";
 
 export const protobufFileName = "account.proto";
+
+/** InheritedFlag - наследуемый признак счета («вести по контрагентам», «денежный счет»). */
+export enum InheritedFlag {
+  /**
+   * INHERITED_FLAG_UNSPECIFIED - Наследовать от родителя: действует значение ближайшего предка с заданным значением, если такого нет -
+   * «нет» (значение по умолчанию; в БД NULL).
+   */
+  INHERITED_FLAG_UNSPECIFIED = 0,
+  /** INHERITED_FLAG_YES - Да (в БД 1). */
+  INHERITED_FLAG_YES = 1,
+  /** INHERITED_FLAG_NO - Нет (в БД 0). */
+  INHERITED_FLAG_NO = 2,
+  UNRECOGNIZED = -1,
+}
+
+export function inheritedFlagFromJSON(object: any): InheritedFlag {
+  switch (object) {
+    case 0:
+    case "INHERITED_FLAG_UNSPECIFIED":
+      return InheritedFlag.INHERITED_FLAG_UNSPECIFIED;
+    case 1:
+    case "INHERITED_FLAG_YES":
+      return InheritedFlag.INHERITED_FLAG_YES;
+    case 2:
+    case "INHERITED_FLAG_NO":
+      return InheritedFlag.INHERITED_FLAG_NO;
+    case -1:
+    case "UNRECOGNIZED":
+    default:
+      return InheritedFlag.UNRECOGNIZED;
+  }
+}
+
+export function inheritedFlagToJSON(object: InheritedFlag): string {
+  switch (object) {
+    case InheritedFlag.INHERITED_FLAG_UNSPECIFIED:
+      return "INHERITED_FLAG_UNSPECIFIED";
+    case InheritedFlag.INHERITED_FLAG_YES:
+      return "INHERITED_FLAG_YES";
+    case InheritedFlag.INHERITED_FLAG_NO:
+      return "INHERITED_FLAG_NO";
+    case InheritedFlag.UNRECOGNIZED:
+    default:
+      return "UNRECOGNIZED";
+  }
+}
 
 export interface ListKindsRequest {
 }
@@ -48,13 +89,20 @@ export interface AccountInput {
    * Признак «вести по контрагентам»: INHERIT - взять у ближайшего предка с заданным значением
    * (если такого нет - «нет»). У торгового счета значение YES недопустимо.
    */
-  counterparty_required: CounterpartyRequirement;
+  counterparty_required: InheritedFlag;
   /**
    * Контрагент по умолчанию: подставляется во фронтенде в новую проводку при выборе счета (его можно
    * изменить); 0 - не задан, тогда действует значение ближайшего предка с заданным (как у
    * counterparty_required).
    */
   default_counterparty_id: string;
+  /**
+   * Признак «денежный счет» (касса, банковские счета, карты, в том числе кредитные): INHERIT - взять у
+   * ближайшего предка с заданным значением (если такого нет - «нет»). В документе «Движение по счету» приход
+   * с денежного корр. счета - нарушение error.account_movement_money_income: перевод между денежными счетами
+   * вводится в документе счета-отправителя.
+   */
+  money_account: InheritedFlag;
 }
 
 export interface UpdateAccountRequest {
@@ -143,7 +191,7 @@ export interface Account {
   /** Полный код счета: коды предков и самого счета через '~'. */
   full_code: string;
   /** Собственное значение признака «вести по контрагентам» (INHERIT - не задано). */
-  counterparty_required: CounterpartyRequirement;
+  counterparty_required: InheritedFlag;
   /** Действующее значение: собственное либо ближайшего предка с заданным значением; иначе false. */
   counterparty_required_effective: boolean;
   /** Собственный контрагент по умолчанию; пусто (id = 0), если не задан. */
@@ -162,6 +210,10 @@ export interface Account {
    * через AccountInput не задается и не меняется.
    */
   is_virtual: boolean;
+  /** Собственное значение признака «денежный счет» (INHERIT - не задано). */
+  money_account: InheritedFlag;
+  /** Действующее значение: собственное либо ближайшего предка с заданным значением; иначе false. */
+  money_account_effective: boolean;
 }
 
 export interface ListAccountsResponse {
@@ -242,15 +294,20 @@ export const AccountInput: MessageFns<AccountInput> = {
         ? globalThis.String(object.kind_id)
         : "",
       counterparty_required: isSet(object.counterpartyRequired)
-        ? counterpartyRequirementFromJSON(object.counterpartyRequired)
+        ? inheritedFlagFromJSON(object.counterpartyRequired)
         : isSet(object.counterparty_required)
-        ? counterpartyRequirementFromJSON(object.counterparty_required)
+        ? inheritedFlagFromJSON(object.counterparty_required)
         : 0,
       default_counterparty_id: isSet(object.defaultCounterpartyId)
         ? globalThis.String(object.defaultCounterpartyId)
         : isSet(object.default_counterparty_id)
         ? globalThis.String(object.default_counterparty_id)
         : "0",
+      money_account: isSet(object.moneyAccount)
+        ? inheritedFlagFromJSON(object.moneyAccount)
+        : isSet(object.money_account)
+        ? inheritedFlagFromJSON(object.money_account)
+        : 0,
     };
   },
 
@@ -272,10 +329,13 @@ export const AccountInput: MessageFns<AccountInput> = {
       obj.kindId = message.kind_id;
     }
     if (message.counterparty_required !== 0) {
-      obj.counterpartyRequired = counterpartyRequirementToJSON(message.counterparty_required);
+      obj.counterpartyRequired = inheritedFlagToJSON(message.counterparty_required);
     }
     if (message.default_counterparty_id !== "0") {
       obj.defaultCounterpartyId = message.default_counterparty_id;
+    }
+    if (message.money_account !== 0) {
+      obj.moneyAccount = inheritedFlagToJSON(message.money_account);
     }
     return obj;
   },
@@ -449,9 +509,9 @@ export const Account: MessageFns<Account> = {
         ? globalThis.String(object.full_code)
         : "",
       counterparty_required: isSet(object.counterpartyRequired)
-        ? counterpartyRequirementFromJSON(object.counterpartyRequired)
+        ? inheritedFlagFromJSON(object.counterpartyRequired)
         : isSet(object.counterparty_required)
-        ? counterpartyRequirementFromJSON(object.counterparty_required)
+        ? inheritedFlagFromJSON(object.counterparty_required)
         : 0,
       counterparty_required_effective: isSet(object.counterpartyRequiredEffective)
         ? globalThis.Boolean(object.counterpartyRequiredEffective)
@@ -472,6 +532,16 @@ export const Account: MessageFns<Account> = {
         ? globalThis.Boolean(object.isVirtual)
         : isSet(object.is_virtual)
         ? globalThis.Boolean(object.is_virtual)
+        : false,
+      money_account: isSet(object.moneyAccount)
+        ? inheritedFlagFromJSON(object.moneyAccount)
+        : isSet(object.money_account)
+        ? inheritedFlagFromJSON(object.money_account)
+        : 0,
+      money_account_effective: isSet(object.moneyAccountEffective)
+        ? globalThis.Boolean(object.moneyAccountEffective)
+        : isSet(object.money_account_effective)
+        ? globalThis.Boolean(object.money_account_effective)
         : false,
     };
   },
@@ -524,7 +594,7 @@ export const Account: MessageFns<Account> = {
       obj.fullCode = message.full_code;
     }
     if (message.counterparty_required !== 0) {
-      obj.counterpartyRequired = counterpartyRequirementToJSON(message.counterparty_required);
+      obj.counterpartyRequired = inheritedFlagToJSON(message.counterparty_required);
     }
     if (message.counterparty_required_effective !== false) {
       obj.counterpartyRequiredEffective = message.counterparty_required_effective;
@@ -537,6 +607,12 @@ export const Account: MessageFns<Account> = {
     }
     if (message.is_virtual !== false) {
       obj.isVirtual = message.is_virtual;
+    }
+    if (message.money_account !== 0) {
+      obj.moneyAccount = inheritedFlagToJSON(message.money_account);
+    }
+    if (message.money_account_effective !== false) {
+      obj.moneyAccountEffective = message.money_account_effective;
     }
     return obj;
   },

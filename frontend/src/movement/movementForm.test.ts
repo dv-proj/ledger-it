@@ -68,6 +68,21 @@ describe('useMovementForm', () => {
     expect(form.lineAccountWarning(line)).toBe('')
   })
 
+  it('warns at once about an income from a money account, but not about an expense to it', async () => {
+    const form = await make()
+    form.setAccount('4')
+    const line = form.lines.value[0]!
+    form.setLineAccount(line, '8') // денежный счет
+    expect(form.lineAccountWarning(line)).toBe('')
+    form.setIncome(line, '5')
+    expect(form.lineAccountWarning(line)).toBe('Income from a money account: enter the transfer in the document of the sending account')
+    form.setExpense(line, '5')
+    expect(form.lineAccountWarning(line)).toBe('')
+    form.setIncome(line, '5')
+    form.setLineAccount(line, '2') // не денежный счет
+    expect(form.lineAccountWarning(line)).toBe('')
+  })
+
   it('sends signed amounts, the line counterparty and note; the trailing empty line is not sent', async () => {
     vi.mocked(accountMovementService.createAccountMovement).mockResolvedValue(ok())
     const form = await make()

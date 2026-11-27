@@ -98,39 +98,44 @@ func (s *AccountService) DeleteAccount(ctx context.Context,
 	return &ledgerpb.DeleteAccountResponse{Violations: validationResult(vs).Violations}, nil
 }
 
-// accountInput переводит запрос в доменные типы; неизвестное значение признака контрагента - неверные параметры.
+// accountInput переводит запрос в доменные типы; неизвестное значение признака счета - неверные параметры.
 func accountInput(req *ledgerpb.AccountInput) (ledger.AccountInput, error) {
-	required, ok := requirementFromProto(req.GetCounterpartyRequired())
+	required, ok := flagFromProto(req.GetCounterpartyRequired())
 	if !ok {
 		return ledger.AccountInput{}, invalidParams(fmt.Sprintf("unknown counterparty_required %d", req.GetCounterpartyRequired()))
 	}
+	money, ok := flagFromProto(req.GetMoneyAccount())
+	if !ok {
+		return ledger.AccountInput{}, invalidParams(fmt.Sprintf("unknown money_account %d", req.GetMoneyAccount()))
+	}
 	return ledger.AccountInput{Parent: ledger.AccountID(req.GetParentId()), Code: ledger.AccountCode(req.GetCode()),
 		Name: req.GetName(), Currency: ledger.CurrencyID(req.GetCurrencyId()), Kind: ledger.KindID(req.GetKindId()),
-		CounterpartyRequired: required, DefaultCounterparty: ledger.CounterpartyID(req.GetDefaultCounterpartyId())}, nil
+		CounterpartyRequired: required, MoneyAccount: money,
+		DefaultCounterparty: ledger.CounterpartyID(req.GetDefaultCounterpartyId())}, nil
 }
 
-// requirementFromProto переводит признак контрагента из API в доменный; ok == false для неизвестного значения.
-func requirementFromProto(r ledgerpb.CounterpartyRequirement) (req ledger.CounterpartyRequirement, ok bool) {
+// flagFromProto переводит наследуемый признак счета из API в доменный; ok == false для неизвестного значения.
+func flagFromProto(r ledgerpb.InheritedFlag) (req ledger.InheritedFlag, ok bool) {
 	switch r {
-	case ledgerpb.CounterpartyRequirement_COUNTERPARTY_REQUIREMENT_UNSPECIFIED:
-		return ledger.RequirementInherit, true
-	case ledgerpb.CounterpartyRequirement_COUNTERPARTY_REQUIREMENT_YES:
-		return ledger.RequirementYes, true
-	case ledgerpb.CounterpartyRequirement_COUNTERPARTY_REQUIREMENT_NO:
-		return ledger.RequirementNo, true
+	case ledgerpb.InheritedFlag_INHERITED_FLAG_UNSPECIFIED:
+		return ledger.FlagInherit, true
+	case ledgerpb.InheritedFlag_INHERITED_FLAG_YES:
+		return ledger.FlagYes, true
+	case ledgerpb.InheritedFlag_INHERITED_FLAG_NO:
+		return ledger.FlagNo, true
 	}
-	return ledger.RequirementInherit, false
+	return ledger.FlagInherit, false
 }
 
-// requirementToProto переводит признак контрагента в сообщение API.
-func requirementToProto(r ledger.CounterpartyRequirement) ledgerpb.CounterpartyRequirement {
+// flagToProto переводит наследуемый признак счета в сообщение API.
+func flagToProto(r ledger.InheritedFlag) ledgerpb.InheritedFlag {
 	switch r {
-	case ledger.RequirementYes:
-		return ledgerpb.CounterpartyRequirement_COUNTERPARTY_REQUIREMENT_YES
-	case ledger.RequirementNo:
-		return ledgerpb.CounterpartyRequirement_COUNTERPARTY_REQUIREMENT_NO
+	case ledger.FlagYes:
+		return ledgerpb.InheritedFlag_INHERITED_FLAG_YES
+	case ledger.FlagNo:
+		return ledgerpb.InheritedFlag_INHERITED_FLAG_NO
 	}
-	return ledgerpb.CounterpartyRequirement_COUNTERPARTY_REQUIREMENT_UNSPECIFIED
+	return ledgerpb.InheritedFlag_INHERITED_FLAG_UNSPECIFIED
 }
 
 // accountResult строит ответ: счет при успехе, иначе нарушения.
@@ -165,10 +170,12 @@ func accountToProto(a ledger.Account) *ledgerpb.Account {
 		IsVirtual:     a.IsVirtual,
 		FullCode:      a.FullCode,
 
-		CounterpartyRequired:          requirementToProto(a.CounterpartyRequired),
+		CounterpartyRequired:          flagToProto(a.CounterpartyRequired),
 		CounterpartyRequiredEffective: a.CounterpartyRequiredEffective,
 		DefaultCounterparty:           counterpartyRefToProto(a.DefaultCounterparty),
 		DefaultCounterpartyEffective:  counterpartyRefToProto(a.DefaultCounterpartyEffective),
+		MoneyAccount:                  flagToProto(a.MoneyAccount),
+		MoneyAccountEffective:         a.MoneyAccountEffective,
 	}
 }
 

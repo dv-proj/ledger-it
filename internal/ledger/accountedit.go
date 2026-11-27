@@ -52,7 +52,10 @@ type AccountInput struct {
 	// Kind - вид счета: нужен у счета верхнего уровня; у потомка пусто или равен виду родителя.
 	Kind KindID
 	// CounterpartyRequired - признак "вести по контрагентам"; у торгового счета значение "да" недопустимо.
-	CounterpartyRequired CounterpartyRequirement
+	CounterpartyRequired InheritedFlag
+	// MoneyAccount - признак "денежный счет" (касса, банковский счет, карта): приход в документе «Движение по
+	// счету» с такого корр. счета недопустим.
+	MoneyAccount InheritedFlag
 	// DefaultCounterparty - контрагент по умолчанию; 0 - не задан. Наследуется от ближайшего предка с заданным значением.
 	DefaultCounterparty CounterpartyID
 }

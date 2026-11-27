@@ -21,59 +21,6 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// CounterpartyRequirement - признак счета «проводки требуют контрагента».
-type CounterpartyRequirement int32
-
-const (
-	// Наследовать от родителя (значение по умолчанию; в БД NULL).
-	CounterpartyRequirement_COUNTERPARTY_REQUIREMENT_UNSPECIFIED CounterpartyRequirement = 0
-	// Да: строки проводок по счету требуют контрагента (в БД 1).
-	CounterpartyRequirement_COUNTERPARTY_REQUIREMENT_YES CounterpartyRequirement = 1
-	// Нет: строки по счету не должны иметь контрагента (в БД 0).
-	CounterpartyRequirement_COUNTERPARTY_REQUIREMENT_NO CounterpartyRequirement = 2
-)
-
-// Enum value maps for CounterpartyRequirement.
-var (
-	CounterpartyRequirement_name = map[int32]string{
-		0: "COUNTERPARTY_REQUIREMENT_UNSPECIFIED",
-		1: "COUNTERPARTY_REQUIREMENT_YES",
-		2: "COUNTERPARTY_REQUIREMENT_NO",
-	}
-	CounterpartyRequirement_value = map[string]int32{
-		"COUNTERPARTY_REQUIREMENT_UNSPECIFIED": 0,
-		"COUNTERPARTY_REQUIREMENT_YES":         1,
-		"COUNTERPARTY_REQUIREMENT_NO":          2,
-	}
-)
-
-func (x CounterpartyRequirement) Enum() *CounterpartyRequirement {
-	p := new(CounterpartyRequirement)
-	*p = x
-	return p
-}
-
-func (x CounterpartyRequirement) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (CounterpartyRequirement) Descriptor() protoreflect.EnumDescriptor {
-	return file_counterparty_proto_enumTypes[0].Descriptor()
-}
-
-func (CounterpartyRequirement) Type() protoreflect.EnumType {
-	return &file_counterparty_proto_enumTypes[0]
-}
-
-func (x CounterpartyRequirement) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use CounterpartyRequirement.Descriptor instead.
-func (CounterpartyRequirement) EnumDescriptor() ([]byte, []int) {
-	return file_counterparty_proto_rawDescGZIP(), []int{0}
-}
-
 type ListCounterpartiesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -619,11 +566,7 @@ const file_counterparty_proto_rawDesc = "" +
 	"\x1aDeleteCounterpartyResponse\x121\n" +
 	"\n" +
 	"violations\x18\x01 \x03(\v2\x11.ledger.ViolationR\n" +
-	"violations*\x86\x01\n" +
-	"\x17CounterpartyRequirement\x12(\n" +
-	"$COUNTERPARTY_REQUIREMENT_UNSPECIFIED\x10\x00\x12 \n" +
-	"\x1cCOUNTERPARTY_REQUIREMENT_YES\x10\x01\x12\x1f\n" +
-	"\x1bCOUNTERPARTY_REQUIREMENT_NO\x10\x022\xf1\x02\n" +
+	"violations2\xf1\x02\n" +
 	"\x13CounterpartyService\x12[\n" +
 	"\x12ListCounterparties\x12!.ledger.ListCounterpartiesRequest\x1a\".ledger.ListCounterpartiesResponse\x12K\n" +
 	"\x12CreateCounterparty\x12\x19.ledger.CounterpartyInput\x1a\x1a.ledger.CounterpartyResult\x12S\n" +
@@ -642,39 +585,37 @@ func file_counterparty_proto_rawDescGZIP() []byte {
 	return file_counterparty_proto_rawDescData
 }
 
-var file_counterparty_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_counterparty_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_counterparty_proto_goTypes = []any{
-	(CounterpartyRequirement)(0),       // 0: ledger.CounterpartyRequirement
-	(*ListCounterpartiesRequest)(nil),  // 1: ledger.ListCounterpartiesRequest
-	(*Counterparty)(nil),               // 2: ledger.Counterparty
-	(*ListCounterpartiesResponse)(nil), // 3: ledger.ListCounterpartiesResponse
-	(*CounterpartyInput)(nil),          // 4: ledger.CounterpartyInput
-	(*UpdateCounterpartyRequest)(nil),  // 5: ledger.UpdateCounterpartyRequest
-	(*CounterpartyResult)(nil),         // 6: ledger.CounterpartyResult
-	(*DeleteCounterpartyRequest)(nil),  // 7: ledger.DeleteCounterpartyRequest
-	(*DeleteCounterpartyResponse)(nil), // 8: ledger.DeleteCounterpartyResponse
-	(*AccountRef)(nil),                 // 9: ledger.AccountRef
-	(*Violation)(nil),                  // 10: ledger.Violation
+	(*ListCounterpartiesRequest)(nil),  // 0: ledger.ListCounterpartiesRequest
+	(*Counterparty)(nil),               // 1: ledger.Counterparty
+	(*ListCounterpartiesResponse)(nil), // 2: ledger.ListCounterpartiesResponse
+	(*CounterpartyInput)(nil),          // 3: ledger.CounterpartyInput
+	(*UpdateCounterpartyRequest)(nil),  // 4: ledger.UpdateCounterpartyRequest
+	(*CounterpartyResult)(nil),         // 5: ledger.CounterpartyResult
+	(*DeleteCounterpartyRequest)(nil),  // 6: ledger.DeleteCounterpartyRequest
+	(*DeleteCounterpartyResponse)(nil), // 7: ledger.DeleteCounterpartyResponse
+	(*AccountRef)(nil),                 // 8: ledger.AccountRef
+	(*Violation)(nil),                  // 9: ledger.Violation
 }
 var file_counterparty_proto_depIdxs = []int32{
-	9,  // 0: ledger.Counterparty.income_account:type_name -> ledger.AccountRef
-	9,  // 1: ledger.Counterparty.income_account_effective:type_name -> ledger.AccountRef
-	9,  // 2: ledger.Counterparty.writeoff_account:type_name -> ledger.AccountRef
-	9,  // 3: ledger.Counterparty.writeoff_account_effective:type_name -> ledger.AccountRef
-	2,  // 4: ledger.ListCounterpartiesResponse.counterparties:type_name -> ledger.Counterparty
-	4,  // 5: ledger.UpdateCounterpartyRequest.counterparty:type_name -> ledger.CounterpartyInput
-	2,  // 6: ledger.CounterpartyResult.counterparty:type_name -> ledger.Counterparty
-	10, // 7: ledger.CounterpartyResult.violations:type_name -> ledger.Violation
-	10, // 8: ledger.DeleteCounterpartyResponse.violations:type_name -> ledger.Violation
-	1,  // 9: ledger.CounterpartyService.ListCounterparties:input_type -> ledger.ListCounterpartiesRequest
-	4,  // 10: ledger.CounterpartyService.CreateCounterparty:input_type -> ledger.CounterpartyInput
-	5,  // 11: ledger.CounterpartyService.UpdateCounterparty:input_type -> ledger.UpdateCounterpartyRequest
-	7,  // 12: ledger.CounterpartyService.DeleteCounterparty:input_type -> ledger.DeleteCounterpartyRequest
-	3,  // 13: ledger.CounterpartyService.ListCounterparties:output_type -> ledger.ListCounterpartiesResponse
-	6,  // 14: ledger.CounterpartyService.CreateCounterparty:output_type -> ledger.CounterpartyResult
-	6,  // 15: ledger.CounterpartyService.UpdateCounterparty:output_type -> ledger.CounterpartyResult
-	8,  // 16: ledger.CounterpartyService.DeleteCounterparty:output_type -> ledger.DeleteCounterpartyResponse
+	8,  // 0: ledger.Counterparty.income_account:type_name -> ledger.AccountRef
+	8,  // 1: ledger.Counterparty.income_account_effective:type_name -> ledger.AccountRef
+	8,  // 2: ledger.Counterparty.writeoff_account:type_name -> ledger.AccountRef
+	8,  // 3: ledger.Counterparty.writeoff_account_effective:type_name -> ledger.AccountRef
+	1,  // 4: ledger.ListCounterpartiesResponse.counterparties:type_name -> ledger.Counterparty
+	3,  // 5: ledger.UpdateCounterpartyRequest.counterparty:type_name -> ledger.CounterpartyInput
+	1,  // 6: ledger.CounterpartyResult.counterparty:type_name -> ledger.Counterparty
+	9,  // 7: ledger.CounterpartyResult.violations:type_name -> ledger.Violation
+	9,  // 8: ledger.DeleteCounterpartyResponse.violations:type_name -> ledger.Violation
+	0,  // 9: ledger.CounterpartyService.ListCounterparties:input_type -> ledger.ListCounterpartiesRequest
+	3,  // 10: ledger.CounterpartyService.CreateCounterparty:input_type -> ledger.CounterpartyInput
+	4,  // 11: ledger.CounterpartyService.UpdateCounterparty:input_type -> ledger.UpdateCounterpartyRequest
+	6,  // 12: ledger.CounterpartyService.DeleteCounterparty:input_type -> ledger.DeleteCounterpartyRequest
+	2,  // 13: ledger.CounterpartyService.ListCounterparties:output_type -> ledger.ListCounterpartiesResponse
+	5,  // 14: ledger.CounterpartyService.CreateCounterparty:output_type -> ledger.CounterpartyResult
+	5,  // 15: ledger.CounterpartyService.UpdateCounterparty:output_type -> ledger.CounterpartyResult
+	7,  // 16: ledger.CounterpartyService.DeleteCounterparty:output_type -> ledger.DeleteCounterpartyResponse
 	13, // [13:17] is the sub-list for method output_type
 	9,  // [9:13] is the sub-list for method input_type
 	9,  // [9:9] is the sub-list for extension type_name
@@ -693,14 +634,13 @@ func file_counterparty_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_counterparty_proto_rawDesc), len(file_counterparty_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      0,
 			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_counterparty_proto_goTypes,
 		DependencyIndexes: file_counterparty_proto_depIdxs,
-		EnumInfos:         file_counterparty_proto_enumTypes,
 		MessageInfos:      file_counterparty_proto_msgTypes,
 	}.Build()
 	File_counterparty_proto = out.File

@@ -22,12 +22,12 @@ func newAMEnv(t *testing.T) *amEnv {
 	t.Helper()
 	env := newInventEnv(t)
 	def, oth := env.newCounterparty("DEF"), env.newCounterparty("OTH")
-	acc := func(code string, req ledger.CounterpartyRequirement, cp ledger.CounterpartyID) ledger.AccountID {
+	acc := func(code string, req ledger.InheritedFlag, cp ledger.CounterpartyID) ledger.AccountID {
 		return env.createOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: code, Currency: "USD", Kind: ledger.KindExpenses,
 			CounterpartyRequired: req, DefaultCounterparty: cp}).ID
 	}
-	return &amEnv{inventEnv: env, def: def, oth: oth, expD: acc("EXPD", ledger.RequirementYes, def),
-		expN: acc("EXPN", ledger.RequirementYes, 0), expF: acc("EXPF", ledger.RequirementNo, oth)}
+	return &amEnv{inventEnv: env, def: def, oth: oth, expD: acc("EXPD", ledger.FlagYes, def),
+		expN: acc("EXPN", ledger.FlagYes, 0), expF: acc("EXPF", ledger.FlagNo, oth)}
 }
 
 // in возвращает документ по счету ASSET (USD) с переданными строками.

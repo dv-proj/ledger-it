@@ -227,43 +227,6 @@ func CounterpartyWriteoffAccountInvalid(id AccountID) Violation {
 		Message: fmt.Sprintf("writeoff account %d is virtual or trading", id)}
 }
 
-// CounterpartyRequirement - признак счета "проводки требуют контрагента".
-type CounterpartyRequirement int
-
-const (
-	// RequirementInherit - значение берется у ближайшего предка с заданным значением (иначе "нет"); в БД NULL.
-	RequirementInherit CounterpartyRequirement = iota
-	// RequirementYes - строки проводок по счету требуют контрагента; в БД 1.
-	RequirementYes
-	// RequirementNo - строки по счету не должны иметь контрагента; в БД 0.
-	RequirementNo
-)
-
-// Valid сообщает, что значение одно из трех известных.
-func (r CounterpartyRequirement) Valid() bool { return r >= RequirementInherit && r <= RequirementNo }
-
-// DBValue возвращает значение для столбца counterparty_required: nil, 1 или 0.
-func (r CounterpartyRequirement) DBValue() any {
-	switch r {
-	case RequirementYes:
-		return 1
-	case RequirementNo:
-		return 0
-	}
-	return nil
-}
-
-// RequirementFromDB переводит значение столбца counterparty_required (null - NULL) в признак.
-func RequirementFromDB(value int64, null bool) CounterpartyRequirement {
-	switch {
-	case null:
-		return RequirementInherit
-	case value == 1:
-		return RequirementYes
-	}
-	return RequirementNo
-}
-
 // Пути поля и ключ перевода нарушения признака счета.
 const (
 	FieldAccountCounterpartyRequired = "counterparty_required"

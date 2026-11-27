@@ -31,7 +31,7 @@ func testDataEnvCurrency(t *testing.T, at time.Time, lang i18n.Lang, cur ledger.
 
 // Число тестовых операций: проведенные и непроведенные.
 const (
-	testDataPosted   = 58 // 31 общая операция, 3 от обменов, 5 от складских журналов, 3 от закупок, 2 от продаж, 2 от выплат, 4 от операций вклада, 2 от прочих платежей (вклад и кредит), 1 от получения кредита, 2 от платежей по кредиту 1 от платежа по кредитной карте и 2 от движений по карте
+	testDataPosted   = 59 // 31 общая операция, 3 от обменов, 5 от складских журналов, 3 от закупок, 2 от продаж, 2 от выплат, 4 от операций вклада, 2 от прочих платежей (вклад и кредит), 1 от получения кредита, 2 от платежей по кредиту 1 от платежа по кредитной карте и 3 от движений по счету (погашение карты с расчетного счета и 2 по карте)
 	testDataUnposted = 7
 )
 
@@ -527,8 +527,9 @@ func TestTestDataPurchSales(t *testing.T) {
 	}
 }
 
-// Тестовые движения по кредитной карте: два разнесенных и черновик, даты раньше текущего месяца, примечания строк
-// копируются в проводки, контрагент по умолчанию счета аренды попадает в проводку.
+// Тестовые движения по счету: погашение карты с расчетного счета, два разнесенных по кредитной карте и черновик,
+// даты раньше текущего месяца, примечания строк копируются в проводки, контрагент по умолчанию счета аренды
+// попадает в проводку; приходов с денежных счетов нет (переводы введены у отправителя).
 func TestTestDataAccountMovements(t *testing.T) {
 	at := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
@@ -541,18 +542,27 @@ func TestTestDataAccountMovements(t *testing.T) {
 		if len(list) != len(testAccountMovements()) {
 			t.Fatalf("%s: account movements = %d, want %d", lang, len(list), len(testAccountMovements()))
 		}
-		card := ledger.ChartFullCode(lang, tdCreditCard...)
-		posted := 0
+		card, checking := ledger.ChartFullCode(lang, tdCreditCard...), ledger.ChartFullCode(lang, tdChecking...)
+		posted, fromChecking := 0, 0
 		for _, d := range list {
-			if d.DateTime >= first || d.Note == "" || len(d.Lines) == 0 || d.Posted != (d.BatchID != 0) || d.Account.FullCode != card {
+			if d.DateTime >= first || d.Note == "" || len(d.Lines) == 0 || d.Posted != (d.BatchID != 0) ||
+				(d.Account.FullCode != card && d.Account.FullCode != checking) {
 				t.Errorf("%s: account movement %d = %+v", lang, d.ID, d)
 			}
 			if d.Posted {
 				posted++
 			}
+			if d.Account.FullCode == checking {
+				fromChecking++
+			}
+			for i, l := range d.Lines {
+				if l.Amount > 0 && (l.Account.FullCode == checking || l.Account.FullCode == card) {
+					t.Errorf("%s: account movement %d line %d is an income from a money account", lang, d.ID, i)
+				}
+			}
 		}
-		if posted != 2 {
-			t.Errorf("%s: posted account movements = %d, want 2", lang, posted)
+		if posted != 3 || fromChecking != 1 {
+			t.Errorf("%s: posted account movements = %d, from checking = %d, want 3 and 1", lang, posted, fromChecking)
 		}
 		if n := env.queryInt(`SELECT count(*) FROM ledger_trans t JOIN account_movement_table d ON d.ledger_batch_id = t.ledger_batch_id
 		  WHERE t.note = ?`, i18n.T(lang, "testdata.loan_card_payment")); n != 4 {
