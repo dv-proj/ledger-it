@@ -8,7 +8,9 @@ import {useViolations} from '@/dialogs/violations'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {apiDateText, dateTextToApi} from './dates'
+import {LOAN_KIND} from './amend'
 import {enumLabel} from './labels'
+import {isUnplannedOperation, LOAN_PAYMENT_OPERATION} from './operationRows'
 
 // Режим создания черновиков: на период «с … по …» или N повторений, начиная с даты
 export type RemindDraftsMode = 'period' | 'count'
@@ -27,6 +29,24 @@ const FIELD_MAP: Record<string, RemindDraftsField> = {date_from: 'date_from', da
 export interface RemindDraftsSummary {
   createdIds: string[]
   skipped: {date: string; reason: string}[]
+}
+
+/**
+ * Образец для «Создать черновики»: операция договора, по правилам напоминаний которой создаются черновики. Подходят операции,
+ * у которых есть правила договора (кроме открытия, закрытия, изменения условий и платежа кредита - его создает расчет платежей).
+ * Выбранная операция подходит - образец она; иначе - последняя подходящая операция списка (batches - в порядке сервера, по убыванию даты),
+ * так что действие доступно и без выбора строки. undefined - подходящих операций нет. Остальные условия проверяет backend.
+ */
+export function draftsSample(contract: Contract | undefined, batches: readonly ContractBatch[], selected: ContractBatch | undefined): ContractBatch | undefined {
+  if (!contract) return undefined
+  const isLoan = contract.kind?.id === LOAN_KIND
+  const planned = (b: ContractBatch | undefined): boolean => {
+    const id = b?.operation?.id
+    if (!id || isUnplannedOperation(id) || (isLoan && id === LOAN_PAYMENT_OPERATION)) return false
+    return contract.remind_rules.some((r) => r.operation_id === id)
+  }
+  if (planned(selected)) return selected
+  return batches.find(planned)
 }
 
 /**

@@ -4,6 +4,7 @@ import type {Batch, Operation} from '@/api/gen/batch'
 import type {Violation} from '@/api/gen/common'
 import type {Counterparty} from '@/api/gen/counterparty'
 import {accountService, batchService, counterpartyService} from '@/api/rpc'
+import {reloadOnRevision} from '@/catalog/revisions'
 import {counterpartyOptions, findCounterparty} from '@/counterparties/options'
 import {useDialogs} from '@/dialogs/store'
 import {batchDuplicateInput, duplicateNote, runDuplicate} from '@/docform/duplicate'
@@ -16,6 +17,7 @@ import {useBatchCollapse} from './collapse'
 import {type BatchFilter, EMPTY_BATCH_FILTER, toBatchRequest} from './filter'
 import {batchKey, batchRows, type TreeRow} from './rows'
 import {violationText, type ViolationContext} from './violationText'
+import {reformatFilterDatesOnFormatChange} from '@/docform/filterDates'
 
 // Пауза после правки фильтра перед повторным запросом
 export const BATCH_FILTER_DEBOUNCE_MS = 250
@@ -31,6 +33,8 @@ export function resetBatchFilter(): void {
 }
 
 watch(useShell().dbPath, resetBatchFilter)
+// Даты фильтра следуют за форматом даты и времени БД
+reformatFilterDatesOnFormatChange(filter)
 
 // Нарушения, показываемые в диалоге после проведения или снятия проведения из списка
 export interface ViolationsView {
@@ -116,21 +120,21 @@ export function useBatchesList() {
   // Ключ строки проводки "l<batch>-<line>" -> id операции
   const selectedRowBatchId = (key: string): string => /^l(\d+)-/.exec(key)?.[1] ?? key.replace(/^b/, '')
 
-  async function loadAccounts(): Promise<void> {
+  const loadAccounts = reloadOnRevision(['accounts', 'currencies'], async (): Promise<void> => {
     try {
       accounts.value = (await accountService.listAccounts({})).accounts
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
 
-  async function loadCounterparties(): Promise<void> {
+  const loadCounterparties = reloadOnRevision('counterparties', async (): Promise<void> => {
     try {
       counterparties.value = (await counterpartyService.listCounterparties({})).counterparties
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
 
   // Счета и операции перечитываются целиком (вкладка активирована, закрыты окна курсов, валют, редактор)
   async function refresh(preferId?: string): Promise<void> {

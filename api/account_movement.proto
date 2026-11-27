@@ -1,0 +1,125 @@
+syntax = "proto3";
+
+package ledger;
+
+import "batch.proto";
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// AccountMovementService - документ "Движение по счету" открытой БД (таблицы account_movement_table и
+// account_movement_trans): движения по одному счету (шапка) с корреспондирующими счетами строк. Все счета - в валюте
+// счета шапки (составные FK). Разноска создает и проводит одну операцию главной книги "account_movement": на каждую
+// строку в порядке строк пара проводок - корр. счет строки -amount, счет шапки +amount; примечание строки - в
+// ledger_trans.note обеих проводок пары. Контрагент: в проводке корр. счета - контрагент строки, в проводке счета
+// шапки - действующий контрагент по умолчанию счета шапки; в проводку попадает только по счетам с действующим
+// признаком "вести по контрагентам".
+service AccountMovementService {
+  // ListAccountMovements возвращает документы со строками по фильтру, по убыванию date_time, затем id.
+  rpc ListAccountMovements(ListAccountMovementsRequest) returns (ListAccountMovementsResponse);
+  // GetAccountMovement возвращает документ со строками; неизвестный id - ошибка.
+  rpc GetAccountMovement(AccountMovementIdRequest) returns (AccountMovement);
+  // CreateAccountMovement добавляет неразнесенный документ. Нарушения возвращаются в ответе; при их наличии ничего
+  // не сохраняется. При сохранении проверяются: дата, счет шапки (обязателен, известен, не виртуальный и не
+  // торговый), строки - сумма не 0, известные счет и контрагент, счет строки в валюте шапки, не виртуальный, не
+  // торговый и не равен счету шапки. Пустой (0) счет строки допустим в черновике; полнота (счета строк, контрагенты
+  // по счетам "вести по контрагентам", хотя бы одна строка) - при разноске.
+  rpc CreateAccountMovement(AccountMovementInput) returns (AccountMovementResult);
+  // UpdateAccountMovement изменяет неразнесенный документ; строки заменяют прежние целиком. Разнесенный - нарушение
+  // error.account_movement_posted. Неизвестный id - ошибка.
+  rpc UpdateAccountMovement(UpdateAccountMovementRequest) returns (AccountMovementResult);
+  // DeleteAccountMovement удаляет неразнесенный документ вместе со строками; разнесенный - нарушение
+  // error.account_movement_posted. Неизвестный id - ошибка.
+  rpc DeleteAccountMovement(AccountMovementIdRequest) returns (DeleteAccountMovementResponse);
+  // PostAccountMovement разносит документ в одной транзакции: создает и проводит операцию главной книги. При
+  // нарушениях ничего не создается.
+  rpc PostAccountMovement(AccountMovementIdRequest) returns (AccountMovementResult);
+  // UnpostAccountMovement отменяет разноску в одной транзакции: снимает проведение и удаляет операцию главной книги,
+  // документ снова не разнесен.
+  rpc UnpostAccountMovement(AccountMovementIdRequest) returns (AccountMovementResult);
+}
+
+// ListAccountMovementsRequest - фильтр списка; пустые значения - без ограничения.
+message ListAccountMovementsRequest {
+  // Границы date_time включительно (YYYYMMDDhhmmss), 0 - нет.
+  int64 date_from = 1;
+  int64 date_to = 2;
+  // Счет шапки; 0 - любой.
+  int64 account_id = 3;
+  // Фильтр по признаку разноски.
+  PostedFilter posted = 4;
+  // Номер документа: подстрока его id (как текста); пробелы по краям отбрасываются; пусто - без ограничения.
+  string number = 5;
+}
+
+// AccountMovementLine - строка документа. amount - в минимальных единицах валюты документа, со знаком относительно
+// счета шапки: приход (Дт счета шапки) положителен, расход (Кт счета шапки) отрицателен; не 0.
+message AccountMovementLine {
+  int64 id = 1;
+  // Корреспондирующий счет; пусто (id = 0), если не задан (черновик).
+  AccountRef account = 2;
+  int64 amount = 3;
+  // Контрагент строки; пусто (id = 0), если не выбран.
+  CounterpartyRef counterparty = 4;
+  string note = 5;
+}
+
+// AccountMovement - документ со строками в порядке строк (line_no). currency - валюта счета шапки (= валюта всех
+// строк). income_sum, expense_sum (положительная) и saldo = income_sum - expense_sum - итоги строк документа.
+message AccountMovement {
+  int64 id = 1;
+  // Дата и время UTC YYYYMMDDhhmmss.
+  int64 date_time = 2;
+  string note = 3;
+  AccountRef account = 4;
+  Currency currency = 5;
+  int64 income_sum = 6;
+  int64 expense_sum = 7;
+  int64 saldo = 8;
+  // Операция главной книги, созданная разноской; 0 - не разнесен.
+  int64 ledger_batch_id = 9;
+  // Документ разнесен (ledger_batch_id != 0): менять и удалять нельзя до отмены разноски.
+  bool posted = 10;
+  repeated AccountMovementLine lines = 11;
+}
+
+message ListAccountMovementsResponse {
+  repeated AccountMovement account_movements = 1;
+}
+
+// AccountMovementLineInput - значения строки при сохранении (порядок строк - порядок в списке). account_id = 0 - счет
+// не задан (черновик); counterparty_id = 0 - не выбран.
+message AccountMovementLineInput {
+  int64 account_id = 1;
+  int64 amount = 2;
+  int64 counterparty_id = 3;
+  string note = 4;
+}
+
+// AccountMovementInput - значения документа при создании/изменении; строки заменяют прежние целиком. date_time = 0 -
+// текущий момент. Поля нарушений: "date_time", "account_id", "lines[i].account_id", "lines[i].amount",
+// "lines[i].counterparty_id", "lines" (строк нет при разноске), "id" (документ в целом).
+message AccountMovementInput {
+  int64 date_time = 1;
+  string note = 2;
+  int64 account_id = 3;
+  repeated AccountMovementLineInput lines = 4;
+}
+
+message UpdateAccountMovementRequest {
+  int64 id = 1;
+  AccountMovementInput account_movement = 2;
+}
+
+message AccountMovementIdRequest {
+  int64 id = 1;
+}
+
+message AccountMovementResult {
+  AccountMovement account_movement = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteAccountMovementResponse {
+  repeated Violation violations = 1;
+}

@@ -260,6 +260,108 @@ describe('ContractEditDialog: deposit and reminders', () => {
     expect(w.emitted('close')).toBeUndefined()
   })
 
+  // Новый вклад: контрагент, валюта USD и три счета выбраны
+  const fillDeposit = async (w: VueWrapper) => {
+    await choose(field(w, 'counterparty'), '3')
+    await choose(field(w, 'currency'), 'USD')
+    await choose(field(w, 'deposit-account'), '2')
+    await choose(field(w, 'interest-account'), '4')
+    await choose(field(w, 'payout-account'), '4')
+  }
+
+  it('offers the initial amount only when creating a deposit', async () => {
+    const w = await mountDialog(undefined, 'deposit')
+    expect(field(w, 'start-amount').exists()).toBe(true)
+    expect(field(w, 'start-account').exists()).toBe(true)
+    expect(field(w, 'start-open').exists()).toBe(true)
+    await openPicker(field(w, 'start-account'))
+    expect(pickerValues()).toContain('3')
+    expect(pickerValues()).not.toContain('6')
+    const edited = await mountDialog(depositContract('4', {state: states[0]}))
+    expect(edited.find('[data-test=start-amount]').exists()).toBe(false)
+    const work = await mountDialog(undefined, 'work')
+    expect(work.find('[data-test=start-open]').exists()).toBe(false)
+  })
+
+  it('opens and tops up the new deposit with the contract when the checkbox is ticked', async () => {
+    vi.mocked(contractService.createContract).mockResolvedValue({contract: depositContract('9'), violations: [], warnings: []})
+    const w = await mountDialog(undefined, 'deposit')
+    await fillDeposit(w)
+    await w.find('[data-test=note]').setValue('hello')
+    expect(field(w, 'start-amount-mark').text()).toBe('$')
+    await field(w, 'start-amount').setValue('1\u00A0500,5')
+    await choose(field(w, 'start-account'), '3')
+    await field(w, 'start-open').setValue(true)
+    await save(w)
+    const req = vi.mocked(contractService.createContract).mock.calls[0]![0]
+    expect(req.deposit_start).toEqual({amount: '150050', account_id: '3', note: ''})
+    expect(req.contract!.note).toBe('hello')
+    expect(w.emitted('close')).toHaveLength(1)
+  })
+
+  it('sends a ticked initial deposit without an amount for the backend to reject', async () => {
+    vi.mocked(contractService.createContract).mockResolvedValue({contract: undefined, violations: [
+      violation('deposit_start.amount', 'error.contract_amount_invalid'), violation('deposit_start.account_id', 'error.contract_account_required'),
+    ], warnings: []})
+    const w = await mountDialog(undefined, 'deposit')
+    await field(w, 'start-open').setValue(true)
+    await save(w)
+    expect(vi.mocked(contractService.createContract).mock.calls[0]![0].deposit_start).toEqual({amount: '0', account_id: '0', note: ''})
+    expect(w.findAll('[data-test=deposit-block] .error').map((e) => e.text())).toEqual(['The amount must be greater than zero.', 'Select the payout account.'])
+    expect(w.emitted('close')).toBeUndefined()
+    // правка поля снимает его нарушение
+    await field(w, 'start-amount').setValue('10')
+    expect(w.findAll('[data-test=deposit-block] .error')).toHaveLength(1)
+  })
+
+  it('appends the initial amount to the note instead of sending it when the checkbox is not ticked', async () => {
+    vi.mocked(contractService.createContract).mockResolvedValue({contract: depositContract('9'), violations: [], warnings: []})
+    const w = await mountDialog(undefined, 'deposit')
+    await fillDeposit(w)
+    await w.find('[data-test=note]').setValue('hello')
+    await field(w, 'start-amount').setValue('1500')
+    await choose(field(w, 'start-account'), '3')
+    await save(w)
+    const req = vi.mocked(contractService.createContract).mock.calls[0]![0]
+    expect(req.deposit_start).toBeUndefined()
+    expect(req.contract!.note).toBe('hello; Initial amount: 1\u00A0500,00 $')
+    // без примечания - только текст суммы; без суммы примечание не меняется
+    mounted.splice(0).forEach((x) => x.unmount())
+    const bare = await mountDialog(undefined, 'deposit')
+    await bare.find('[data-test=start-amount]').setValue('7')
+    await save(bare)
+    expect(vi.mocked(contractService.createContract).mock.calls[1]![0].contract!.note).toBe('Initial amount: 7')
+    mounted.splice(0).forEach((x) => x.unmount())
+    const empty = await mountDialog(undefined, 'deposit')
+    await empty.find('[data-test=note]').setValue('plain')
+    await save(empty)
+    expect(vi.mocked(contractService.createContract).mock.calls[2]![0].contract!.note).toBe('plain')
+  })
+
+  it('shows the warnings at the fields without a confirmation when the deposit is opened with the contract', async () => {
+    vi.mocked(contractService.createContract).mockResolvedValue({contract: undefined, violations: [],
+      warnings: [violation('date_end', 'error.contract_dates_order')]})
+    const dialogs = useDialogs()
+    const w = await mountDialog(undefined, 'deposit')
+    await field(w, 'start-amount').setValue('10')
+    await field(w, 'start-open').setValue(true)
+    await save(w)
+    expect(dialogs.confirm.value).toBeNull()
+    expect(contractService.createContract).toHaveBeenCalledTimes(1)
+    expect(w.findAll('.error').map((e) => e.text())).toEqual(['The contract end date must not be earlier than the start date.'])
+    expect(w.emitted('close')).toBeUndefined()
+  })
+
+  it('shows the initial deposit kind violation as a general error', async () => {
+    vi.mocked(contractService.createContract).mockResolvedValue({contract: undefined, violations: [
+      violation('deposit_start', 'error.contract_deposit_start_kind'),
+    ], warnings: []})
+    const w = await mountDialog(undefined, 'deposit')
+    await field(w, 'start-open').setValue(true)
+    await save(w)
+    expect(field(w, 'general-errors').text()).toBe('An initial deposit can be made only for a bank deposit contract.')
+  })
+
   it('edits the reminder rules with a trailing empty row and offers the kind operations except opening and closing', async () => {
     vi.mocked(contractService.updateContract).mockResolvedValue({contract: contract('4'), violations: [], warnings: []})
     const w = await mountDialog(contract('4', {remind_rules: [{id: '1', operation_id: 'payout', period_kind: 'month', day_no: '5'}]}))
@@ -353,7 +455,7 @@ describe('ContractEditDialog: work, loan and locked terms', () => {
     await choose(field(w, 'counterparty'), '3')
     await choose(field(w, 'currency'), 'USD')
     expect(field(w, 'salary-mark').text()).toBe('$')
-    await field(w, 'salary').setValue('1500,50')
+    await field(w, 'salary').setValue('1\u00A0500,50')
     await choose(field(w, 'income-account'), '2')
     await save(w)
     const input = vi.mocked(contractService.createContract).mock.calls[0]![0].contract!

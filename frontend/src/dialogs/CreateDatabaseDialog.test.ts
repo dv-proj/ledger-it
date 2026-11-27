@@ -32,7 +32,7 @@ describe('CreateDatabaseDialog', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Язык базы данных')
     expect(wrapper.find('legend').text()).toBe('Валюта')
-    expect(wrapper.find('button[type="submit"]').text()).toBe('OK (Ctrl+Enter)')
+    expect(wrapper.find('button[type="submit"]').text()).toBe('OK')
     wrapper.unmount()
   })
 

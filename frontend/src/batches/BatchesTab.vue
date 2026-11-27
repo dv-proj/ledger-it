@@ -44,11 +44,11 @@ const columns = [
   {key: 'operation_currency', defaultWidth: 200, minWidth: 40},
   {key: 'debit', defaultWidth: 160, minWidth: 40},
   {key: 'credit', defaultWidth: 160, minWidth: 40},
-  {key: 'posted', defaultWidth: 90, minWidth: 40},
+  {key: 'posted_counterparty', defaultWidth: 180, minWidth: 40},
   {key: 'location', defaultWidth: 180, minWidth: 40},
   {key: 'item', defaultWidth: 200, minWidth: 40},
   {key: 'qty', defaultWidth: 130, minWidth: 40},
-  {key: 'notes_counterparty', defaultWidth: 240, minWidth: 40},
+  {key: 'notes', defaultWidth: 240, minWidth: 40},
 ]
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('batches', columns)
 
@@ -228,11 +228,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <th class="resizable">{{ t('batches.column.operation_currency') }}<span class="col-resizer" v-bind="resizerProps('operation_currency')"/></th>
           <th class="resizable num">{{ t('batches.column.debit') }}<span class="col-resizer" v-bind="resizerProps('debit')"/></th>
           <th class="resizable num">{{ t('batches.column.credit') }}<span class="col-resizer" v-bind="resizerProps('credit')"/></th>
-          <th class="resizable">{{ t('batches.column.posted') }}<span class="col-resizer" v-bind="resizerProps('posted')"/></th>
+          <th class="resizable">{{ t('batches.column.posted_counterparty') }}<span class="col-resizer" v-bind="resizerProps('posted_counterparty')"/></th>
           <th class="resizable">{{ t('batches.column.location') }}<span class="col-resizer" v-bind="resizerProps('location')"/></th>
           <th class="resizable">{{ t('batches.column.item') }}<span class="col-resizer" v-bind="resizerProps('item')"/></th>
           <th class="resizable num">{{ t('batches.column.qty') }}<span class="col-resizer" v-bind="resizerProps('qty')"/></th>
-          <th class="resizable">{{ t('batches.column.notes_counterparty') }}<span class="col-resizer" v-bind="resizerProps('notes_counterparty')"/></th>
+          <th class="resizable">{{ t('batches.column.notes') }}<span class="col-resizer" v-bind="resizerProps('notes')"/></th>
         </tr>
         </thead>
         <tbody>
@@ -264,11 +264,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             <td>{{ row.currency }}</td>
             <td class="num">{{ row.debit }}</td>
             <td class="num">{{ row.credit }}</td>
-            <td/>
+            <td>{{ row.counterparty }}</td>
             <td>{{ row.location }}</td>
             <td>{{ row.item }}</td>
             <td class="num">{{ row.qty }}</td>
-            <td>{{ row.counterparty }}</td>
+            <td>{{ row.note }}</td>
           </tr>
         </template>
         <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
@@ -292,7 +292,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 .filter input.invalid { border-color: var(--danger); }
 .filter-error { margin: 0; font-size: 12px; color: var(--danger); }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; }
-table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
+table { table-layout: fixed; border-collapse: collapse; }
 th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }

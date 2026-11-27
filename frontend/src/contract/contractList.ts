@@ -7,6 +7,8 @@ import {useViolationContext, type ViolationsView} from '@/batches/batchesList'
 import {violationText} from '@/batches/violationText'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {counterpartyOptions} from '@/counterparties/options'
+import {today} from '@/format/calendar'
+import {reloadOnRevision} from '@/catalog/revisions'
 import {useEnums} from '@/enums/store'
 import {useDialogs} from '@/dialogs/store'
 import {type MessageKey, t} from '@/i18n'
@@ -14,6 +16,7 @@ import {useShell} from '@/shell/store'
 import {EMPTY_CONTRACT_FILTER, type ContractFilter, toContractRequest} from './filter'
 import {enumLabel} from './labels'
 import {contractRows} from './rows'
+import {dateToApi} from './dates'
 
 // Пауза после правки фильтра перед повторным запросом
 export const CONTRACT_FILTER_DEBOUNCE_MS = 250
@@ -46,7 +49,10 @@ export function useContractList() {
   let loadedKey = ''
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  const rows = computed(() => contractRows(contracts.value, {codeSeparator: shell.codeSeparator.value, dateFormat: shell.dateFormat.value, decimalSeparator: shell.decimalSeparator.value}))
+  // Сегодняшний день берется при каждом пересчете строк (подменяется в тестах через системное время)
+  const rows = computed(() => contractRows(contracts.value, {
+    codeSeparator: shell.codeSeparator.value, dateFormat: shell.dateFormat.value, decimalSeparator: shell.decimalSeparator.value, today: dateToApi(today()),
+  }))
   const selected = computed(() => contracts.value.find((c) => c.id === selectedId.value))
   const violationContext = useViolationContext(() => [])
 
@@ -76,14 +82,15 @@ export function useContractList() {
   }
 
   // Справочники фильтра перечитываются отдельно (после окон справочников)
-  async function loadReferences(): Promise<void> {
+  // Варианты фильтра перечитываются и при смене ревизии контрагентов
+  const loadReferences = reloadOnRevision('counterparties', async (): Promise<void> => {
     try {
       const [c] = await Promise.all([counterpartyService.listCounterparties({}), enums.loaded.value ? Promise.resolve() : enums.load()])
       counterparties.value = c.counterparties
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
 
   async function init(): Promise<void> {
     await Promise.all([reload(), loadReferences()])

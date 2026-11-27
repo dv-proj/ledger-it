@@ -71,7 +71,7 @@ func (s *BatchService) SaveBatch(ctx context.Context, req *ledgerpb.BatchInput) 
 	for i, l := range req.GetLines() {
 		lines[i] = ledger.BatchLineInput{AccountID: ledger.AccountID(l.GetAccountId()), Amount: ledger.Amount(l.GetAmount()),
 			CounterpartyID: ledger.CounterpartyID(l.GetCounterpartyId()), LocationID: ledger.LocationID(l.GetLocationId()),
-			ItemID: ledger.ItemID(l.GetItemId()), Qty: ledger.Quantity(l.GetQty())}
+			ItemID: ledger.ItemID(l.GetItemId()), Qty: ledger.Quantity(l.GetQty()), Note: l.GetNote()}
 	}
 	b, vs, err := s.shell.SaveBatch(ctx, ledger.BatchInput{ID: ledger.BatchID(req.GetId()), DateTime: req.GetDateTime(),
 		Notes: req.GetNotes(), OperationID: ledger.OperationID(req.GetOperationId()), Lines: lines})
@@ -129,7 +129,7 @@ func batchToProto(b ledger.Batch) *ledgerpb.Batch {
 	for i, l := range b.Lines {
 		line := &ledgerpb.BatchLine{Id: l.ID, AccountId: int64(l.AccountID), AccountFullCode: l.AccountFullCode,
 			AccountName: l.AccountName, Amount: int64(l.Amount), Qty: int64(l.Qty),
-			AccountIsTrading: l.AccountIsTrading}
+			AccountIsTrading: l.AccountIsTrading, Note: l.Note}
 		if l.Currency.ID != "" {
 			line.Currency = currencyToProto(l.Currency)
 		}

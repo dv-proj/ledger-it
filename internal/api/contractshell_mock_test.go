@@ -19,9 +19,9 @@ type ContractShellMock struct {
 	t          minimock.Tester
 	finishOnce sync.Once
 
-	funcCreateContract          func(ctx context.Context, in ledger.ContractInput, confirmWarnings bool) (c2 ledger.Contract, va1 []ledger.Violation, err error)
+	funcCreateContract          func(ctx context.Context, in ledger.ContractInput, start *ledger.ContractDepositStartInput, confirmWarnings bool) (c2 ledger.Contract, va1 []ledger.Violation, err error)
 	funcCreateContractOrigin    string
-	inspectFuncCreateContract   func(ctx context.Context, in ledger.ContractInput, confirmWarnings bool)
+	inspectFuncCreateContract   func(ctx context.Context, in ledger.ContractInput, start *ledger.ContractDepositStartInput, confirmWarnings bool)
 	afterCreateContractCounter  uint64
 	beforeCreateContractCounter uint64
 	CreateContractMock          mContractShellMockCreateContract
@@ -391,6 +391,7 @@ type ContractShellMockCreateContractExpectation struct {
 type ContractShellMockCreateContractParams struct {
 	ctx             context.Context
 	in              ledger.ContractInput
+	start           *ledger.ContractDepositStartInput
 	confirmWarnings bool
 }
 
@@ -398,6 +399,7 @@ type ContractShellMockCreateContractParams struct {
 type ContractShellMockCreateContractParamPtrs struct {
 	ctx             *context.Context
 	in              *ledger.ContractInput
+	start           **ledger.ContractDepositStartInput
 	confirmWarnings *bool
 }
 
@@ -413,6 +415,7 @@ type ContractShellMockCreateContractExpectationOrigins struct {
 	origin                string
 	originCtx             string
 	originIn              string
+	originStart           string
 	originConfirmWarnings string
 }
 
@@ -427,7 +430,7 @@ func (mmCreateContract *mContractShellMockCreateContract) Optional() *mContractS
 }
 
 // Expect sets up expected params for contractShell.CreateContract
-func (mmCreateContract *mContractShellMockCreateContract) Expect(ctx context.Context, in ledger.ContractInput, confirmWarnings bool) *mContractShellMockCreateContract {
+func (mmCreateContract *mContractShellMockCreateContract) Expect(ctx context.Context, in ledger.ContractInput, start *ledger.ContractDepositStartInput, confirmWarnings bool) *mContractShellMockCreateContract {
 	if mmCreateContract.mock.funcCreateContract != nil {
 		mmCreateContract.mock.t.Fatalf("ContractShellMock.CreateContract mock is already set by Set")
 	}
@@ -440,7 +443,7 @@ func (mmCreateContract *mContractShellMockCreateContract) Expect(ctx context.Con
 		mmCreateContract.mock.t.Fatalf("ContractShellMock.CreateContract mock is already set by ExpectParams functions")
 	}
 
-	mmCreateContract.defaultExpectation.params = &ContractShellMockCreateContractParams{ctx, in, confirmWarnings}
+	mmCreateContract.defaultExpectation.params = &ContractShellMockCreateContractParams{ctx, in, start, confirmWarnings}
 	mmCreateContract.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
 	for _, e := range mmCreateContract.expectations {
 		if minimock.Equal(e.params, mmCreateContract.defaultExpectation.params) {
@@ -497,8 +500,31 @@ func (mmCreateContract *mContractShellMockCreateContract) ExpectInParam2(in ledg
 	return mmCreateContract
 }
 
-// ExpectConfirmWarningsParam3 sets up expected param confirmWarnings for contractShell.CreateContract
-func (mmCreateContract *mContractShellMockCreateContract) ExpectConfirmWarningsParam3(confirmWarnings bool) *mContractShellMockCreateContract {
+// ExpectStartParam3 sets up expected param start for contractShell.CreateContract
+func (mmCreateContract *mContractShellMockCreateContract) ExpectStartParam3(start *ledger.ContractDepositStartInput) *mContractShellMockCreateContract {
+	if mmCreateContract.mock.funcCreateContract != nil {
+		mmCreateContract.mock.t.Fatalf("ContractShellMock.CreateContract mock is already set by Set")
+	}
+
+	if mmCreateContract.defaultExpectation == nil {
+		mmCreateContract.defaultExpectation = &ContractShellMockCreateContractExpectation{}
+	}
+
+	if mmCreateContract.defaultExpectation.params != nil {
+		mmCreateContract.mock.t.Fatalf("ContractShellMock.CreateContract mock is already set by Expect")
+	}
+
+	if mmCreateContract.defaultExpectation.paramPtrs == nil {
+		mmCreateContract.defaultExpectation.paramPtrs = &ContractShellMockCreateContractParamPtrs{}
+	}
+	mmCreateContract.defaultExpectation.paramPtrs.start = &start
+	mmCreateContract.defaultExpectation.expectationOrigins.originStart = minimock.CallerInfo(1)
+
+	return mmCreateContract
+}
+
+// ExpectConfirmWarningsParam4 sets up expected param confirmWarnings for contractShell.CreateContract
+func (mmCreateContract *mContractShellMockCreateContract) ExpectConfirmWarningsParam4(confirmWarnings bool) *mContractShellMockCreateContract {
 	if mmCreateContract.mock.funcCreateContract != nil {
 		mmCreateContract.mock.t.Fatalf("ContractShellMock.CreateContract mock is already set by Set")
 	}
@@ -521,7 +547,7 @@ func (mmCreateContract *mContractShellMockCreateContract) ExpectConfirmWarningsP
 }
 
 // Inspect accepts an inspector function that has same arguments as the contractShell.CreateContract
-func (mmCreateContract *mContractShellMockCreateContract) Inspect(f func(ctx context.Context, in ledger.ContractInput, confirmWarnings bool)) *mContractShellMockCreateContract {
+func (mmCreateContract *mContractShellMockCreateContract) Inspect(f func(ctx context.Context, in ledger.ContractInput, start *ledger.ContractDepositStartInput, confirmWarnings bool)) *mContractShellMockCreateContract {
 	if mmCreateContract.mock.inspectFuncCreateContract != nil {
 		mmCreateContract.mock.t.Fatalf("Inspect function is already set for ContractShellMock.CreateContract")
 	}
@@ -546,7 +572,7 @@ func (mmCreateContract *mContractShellMockCreateContract) Return(c2 ledger.Contr
 }
 
 // Set uses given function f to mock the contractShell.CreateContract method
-func (mmCreateContract *mContractShellMockCreateContract) Set(f func(ctx context.Context, in ledger.ContractInput, confirmWarnings bool) (c2 ledger.Contract, va1 []ledger.Violation, err error)) *ContractShellMock {
+func (mmCreateContract *mContractShellMockCreateContract) Set(f func(ctx context.Context, in ledger.ContractInput, start *ledger.ContractDepositStartInput, confirmWarnings bool) (c2 ledger.Contract, va1 []ledger.Violation, err error)) *ContractShellMock {
 	if mmCreateContract.defaultExpectation != nil {
 		mmCreateContract.mock.t.Fatalf("Default expectation is already set for the contractShell.CreateContract method")
 	}
@@ -562,14 +588,14 @@ func (mmCreateContract *mContractShellMockCreateContract) Set(f func(ctx context
 
 // When sets expectation for the contractShell.CreateContract which will trigger the result defined by the following
 // Then helper
-func (mmCreateContract *mContractShellMockCreateContract) When(ctx context.Context, in ledger.ContractInput, confirmWarnings bool) *ContractShellMockCreateContractExpectation {
+func (mmCreateContract *mContractShellMockCreateContract) When(ctx context.Context, in ledger.ContractInput, start *ledger.ContractDepositStartInput, confirmWarnings bool) *ContractShellMockCreateContractExpectation {
 	if mmCreateContract.mock.funcCreateContract != nil {
 		mmCreateContract.mock.t.Fatalf("ContractShellMock.CreateContract mock is already set by Set")
 	}
 
 	expectation := &ContractShellMockCreateContractExpectation{
 		mock:               mmCreateContract.mock,
-		params:             &ContractShellMockCreateContractParams{ctx, in, confirmWarnings},
+		params:             &ContractShellMockCreateContractParams{ctx, in, start, confirmWarnings},
 		expectationOrigins: ContractShellMockCreateContractExpectationOrigins{origin: minimock.CallerInfo(1)},
 	}
 	mmCreateContract.expectations = append(mmCreateContract.expectations, expectation)
@@ -604,17 +630,17 @@ func (mmCreateContract *mContractShellMockCreateContract) invocationsDone() bool
 }
 
 // CreateContract implements contractShell
-func (mmCreateContract *ContractShellMock) CreateContract(ctx context.Context, in ledger.ContractInput, confirmWarnings bool) (c2 ledger.Contract, va1 []ledger.Violation, err error) {
+func (mmCreateContract *ContractShellMock) CreateContract(ctx context.Context, in ledger.ContractInput, start *ledger.ContractDepositStartInput, confirmWarnings bool) (c2 ledger.Contract, va1 []ledger.Violation, err error) {
 	mm_atomic.AddUint64(&mmCreateContract.beforeCreateContractCounter, 1)
 	defer mm_atomic.AddUint64(&mmCreateContract.afterCreateContractCounter, 1)
 
 	mmCreateContract.t.Helper()
 
 	if mmCreateContract.inspectFuncCreateContract != nil {
-		mmCreateContract.inspectFuncCreateContract(ctx, in, confirmWarnings)
+		mmCreateContract.inspectFuncCreateContract(ctx, in, start, confirmWarnings)
 	}
 
-	mm_params := ContractShellMockCreateContractParams{ctx, in, confirmWarnings}
+	mm_params := ContractShellMockCreateContractParams{ctx, in, start, confirmWarnings}
 
 	// Record call args
 	mmCreateContract.CreateContractMock.mutex.Lock()
@@ -633,7 +659,7 @@ func (mmCreateContract *ContractShellMock) CreateContract(ctx context.Context, i
 		mm_want := mmCreateContract.CreateContractMock.defaultExpectation.params
 		mm_want_ptrs := mmCreateContract.CreateContractMock.defaultExpectation.paramPtrs
 
-		mm_got := ContractShellMockCreateContractParams{ctx, in, confirmWarnings}
+		mm_got := ContractShellMockCreateContractParams{ctx, in, start, confirmWarnings}
 
 		if mm_want_ptrs != nil {
 
@@ -645,6 +671,11 @@ func (mmCreateContract *ContractShellMock) CreateContract(ctx context.Context, i
 			if mm_want_ptrs.in != nil && !minimock.Equal(*mm_want_ptrs.in, mm_got.in) {
 				mmCreateContract.t.Errorf("ContractShellMock.CreateContract got unexpected parameter in, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
 					mmCreateContract.CreateContractMock.defaultExpectation.expectationOrigins.originIn, *mm_want_ptrs.in, mm_got.in, minimock.Diff(*mm_want_ptrs.in, mm_got.in))
+			}
+
+			if mm_want_ptrs.start != nil && !minimock.Equal(*mm_want_ptrs.start, mm_got.start) {
+				mmCreateContract.t.Errorf("ContractShellMock.CreateContract got unexpected parameter start, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmCreateContract.CreateContractMock.defaultExpectation.expectationOrigins.originStart, *mm_want_ptrs.start, mm_got.start, minimock.Diff(*mm_want_ptrs.start, mm_got.start))
 			}
 
 			if mm_want_ptrs.confirmWarnings != nil && !minimock.Equal(*mm_want_ptrs.confirmWarnings, mm_got.confirmWarnings) {
@@ -664,9 +695,9 @@ func (mmCreateContract *ContractShellMock) CreateContract(ctx context.Context, i
 		return (*mm_results).c2, (*mm_results).va1, (*mm_results).err
 	}
 	if mmCreateContract.funcCreateContract != nil {
-		return mmCreateContract.funcCreateContract(ctx, in, confirmWarnings)
+		return mmCreateContract.funcCreateContract(ctx, in, start, confirmWarnings)
 	}
-	mmCreateContract.t.Fatalf("Unexpected call to ContractShellMock.CreateContract. %v %v %v", ctx, in, confirmWarnings)
+	mmCreateContract.t.Fatalf("Unexpected call to ContractShellMock.CreateContract. %v %v %v %v", ctx, in, start, confirmWarnings)
 	return
 }
 

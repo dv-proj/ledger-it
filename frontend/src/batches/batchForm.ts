@@ -5,9 +5,11 @@ import type {Violation} from '@/api/gen/common'
 import type {Counterparty} from '@/api/gen/counterparty'
 import type {Location} from '@/api/gen/location'
 import {batchService, itemService, locationService} from '@/api/rpc'
+import {reloadOnRevision} from '@/catalog/revisions'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useDateTimeText} from '@/docform/dateTimeText'
+import type {ViolationAction, ViolationItem} from '@/docform/violationReport'
 import {counterpartyChoices as toCounterpartyChoices, counterpartyCode, counterpartyOptions, findCounterparty} from '@/counterparties/options'
 import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
 import {itemChoices, itemInfoOf, itemInfoOfLine, type ItemInfo} from '@/items/itemOptions'
@@ -97,20 +99,20 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
   }
   const itemText = (line: {item: string}): string => itemChoiceList.value.find((o) => o.value === line.item)?.label ?? ''
 
-  async function loadLocations(): Promise<void> {
+  const loadLocations = reloadOnRevision('locations', async (): Promise<void> => {
     try {
       locations.value = (await locationService.listLocations({})).locations
     } catch (err) {
       dialogs.showError(err)
     }
-  }
-  async function loadItems(): Promise<void> {
+  })
+  const loadItems = reloadOnRevision(['items', 'itemGroups', 'units'], async (): Promise<void> => {
     try {
       items.value = (await itemService.listItems({item_group_id: '0', include_subgroups: true, search: ''})).items.map(itemInfoOf)
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
 
   const toGrid = (l: BatchLine): GridLine => {
     const digits = l.currency ? fractionDigits(l.currency.denom) : DEFAULT_DIGITS
@@ -127,6 +129,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
       key: nextKey(), account: l.account_id === '0' ? '' : code, counterparty, ...fromSignedMinor(l.amount, digits, separator()),
       location: loc?.id ?? '', item: info?.id ?? '', // нулевое количество (переоценка) показывается пустым полем: пустое поле отправляется как 0
       qty: info && /[1-9]/.test(l.qty) ? formatScaled(l.qty, info.denom, separator()) : '',
+      note: l.note,
     }
   }
   // Заполняет форму значениями операции (или текущим моментом и пустой таблицей для новой)
@@ -211,6 +214,12 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     touch()
   }
 
+  // Примечание проводки (нарушений по нему нет)
+  function setNote(line: GridLine, text: string): void {
+    line.note = text
+    touch()
+  }
+
   // Ввод в одно из полей Дт/Кт очищает другое
   function setDebit(line: GridLine, text: string): void {
     line.debit = text
@@ -257,7 +266,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     })
     return currencyTotals(entries).map((t) => {
       const digits = fractionDigits(t.currency.denom)
-      const fmt = (v: string): string => formatMinor(v, digits, separator())
+      const fmt = (v: string): string => formatMinor(v, digits, separator(), true)
       return {currency: t.currency.id, debit: fmt(t.debit), credit: fmt(t.credit), difference: fmt(t.difference), balanced: t.difference === '0'}
     })
   })
@@ -274,6 +283,20 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     void language.value
     return mapped.value.general.map((v) => violationText(v, violationContext()))
   })
+
+  // Нарушения с местом в форме (номер видимой строки, поле - часть строки) для окна сводки
+  const violationItems = computed<ViolationItem[]>(() => {
+    const ctx = violationContext()
+    const rows = lines.value.flatMap((line, i) => {
+      const entry = mapped.value.rows.get(line.key)
+      if (!entry) return []
+      return (Object.keys(entry) as LinePart[]).flatMap((part) =>
+        dismissed.value.has(`${line.key}:${part}`) ? [] : entry[part].map((v) => ({text: violationText(v, ctx), field: part, line: i + 1})))
+    })
+    return [...rows, ...mapped.value.general.map((v) => ({text: violationText(v, ctx)}))]
+  })
+  // Действие, нарушения которого показаны: сохранение, проведение или снятие проведения
+  const violationAction = ref<ViolationAction>('save')
 
   // id контрагента строки: '0' - не выбран; неизвестный текст - UNKNOWN_COUNTERPARTY_ID
   const counterpartyIdOf = (line: {counterparty: string}): string =>
@@ -303,6 +326,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
   async function persist(): Promise<boolean> {
     // нечитаемая дата не отправляется: поле помечено неверным
     if (!dateTime.valid.value) return false
+    violationAction.value = 'save'
     const {input, keys} = buildInput()
     const res = await batchService.saveBatch(input)
     const ok = setViolations(res.violations, keys)
@@ -331,6 +355,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
   const post = (): Promise<boolean> =>
     guard(async () => {
       if (!(await persist())) return false
+      violationAction.value = 'post'
       const res = await batchService.postBatch({id: batchId.value})
       return setViolations(res.violations, sentKeys.value)
     })
@@ -338,6 +363,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
   // Снятие проведения: та же форма переходит в режим редактирования с возвращенной операцией
   const unpost = (): Promise<boolean> =>
     guard(async () => {
+      violationAction.value = 'unpost'
       const res = await batchService.unpostBatch({id: batchId.value})
       if (res.violations.length > 0 || !res.batch) return setViolations(res.violations, [])
       load(res.batch)
@@ -346,8 +372,8 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
 
   return {
     batchId, posted, auto, viewOnly, dateTime: dateTime.text, dateTimeValid: dateTime.valid, dateTimeHint: dateTime.hint, notes, lines, busy, totals,
-    generalErrors, accountChoices, accountCodeOf, accountOf, digitsOf, rowError,
+    generalErrors, violations, violationItems, violationAction, accountChoices, accountCodeOf, accountOf, digitsOf, rowError,
     setAccount, setCounterparty, counterpartyChoices, counterpartyCodeOf, counterpartyHint, setDebit, setCredit, removeLine, save, post, unpost,
-    locationChoices, itemChoiceList, locationText, itemText, setLocation, setItem, setQty, qtyDigitsOf, unitCodeOf, loadLocations, loadItems,
+    locationChoices, itemChoiceList, locationText, itemText, setLocation, setItem, setQty, setNote, qtyDigitsOf, unitCodeOf, loadLocations, loadItems,
   }
 }

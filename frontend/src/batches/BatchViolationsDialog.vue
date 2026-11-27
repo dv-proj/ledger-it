@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {type MessageKey, useI18n} from '@/i18n'
 
@@ -13,7 +14,7 @@ const {t} = useI18n()
   <BaseDialog :title="t(title)" @close="emit('close')">
     <p v-for="(line, i) in lines" :key="i" class="line" role="alert">{{ line }}</p>
     <template #footer>
-      <button type="button" class="btn" @click="emit('close')">{{ t('dialog.close') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t('dialog.close') }}</button>
     </template>
   </BaseDialog>
 </template>

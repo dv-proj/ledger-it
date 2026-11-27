@@ -143,7 +143,7 @@ describe('CurrencyEditDialog', () => {
 
   it('saves on Ctrl+Enter with the hotkey in the button label', async () => {
     const w = mountDialog(row(false))
-    expect(w.find('button[type=submit]').text()).toBe('Save (Ctrl+Enter)')
+    expect(w.find('button[type=submit]').text()).toBe('Save')
     await inputs(w).name.trigger('keydown', {key: 'Enter', ctrlKey: true})
     await flushPromises()
     expect(currencyService.updateCurrency).toHaveBeenCalledTimes(1)

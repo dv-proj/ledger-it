@@ -3,6 +3,7 @@ import {type Account} from '@/api/gen/account'
 import {type Currency} from '@/api/gen/common'
 import {type Counterparty, CounterpartyRequirement} from '@/api/gen/counterparty'
 import {accountService, counterpartyService, databaseService} from '@/api/rpc'
+import {bumpRevision, reloadOnRevision} from '@/catalog/revisions'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
 import {type MessageParams, translate, useI18n} from '@/i18n'
@@ -167,21 +168,21 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
 
   const currencyOptions = computed<PickerOption[]>(() => currencies.value.map((c) => ({value: c.id, label: c.id, detail: c.name})))
 
-  async function loadCurrencies(): Promise<void> {
+  const loadCurrencies = reloadOnRevision('currencies', async (): Promise<void> => {
     try {
       currencies.value = (await databaseService.listDatabaseCurrencies({})).currencies
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
 
-  async function loadCounterparties(): Promise<void> {
+  const loadCounterparties = reloadOnRevision('counterparties', async (): Promise<void> => {
     try {
       counterparties.value = (await counterpartyService.listCounterparties({})).counterparties
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
 
   // Контрагент, выбранный в окне справочника (список уже перечитан), становится контрагентом по умолчанию
   function selectCounterparty(id: string): void {
@@ -207,6 +208,7 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
         ? await accountService.updateAccount({id: edited.id, account: input})
         : await accountService.createAccount(input)
       violations.value = result.violations
+      if (result.violations.length === 0) bumpRevision('accounts')
       return result.violations.length > 0 ? undefined : (result.account?.id ?? edited?.id)
     } catch (err) {
       dialogs.showError(err)

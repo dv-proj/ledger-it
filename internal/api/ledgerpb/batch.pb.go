@@ -346,8 +346,10 @@ type BatchLine struct {
 	Qty int64 `protobuf:"varint,10,opt,name=qty,proto3" json:"qty,omitempty"`
 	// Счет проводки - торговый счет валюты (вид trading, не виртуальный); false, если счет не выбран.
 	AccountIsTrading bool `protobuf:"varint,11,opt,name=account_is_trading,json=accountIsTrading,proto3" json:"account_is_trading,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Примечание проводки (ledger_trans.note); пусто - нет.
+	Note          string `protobuf:"bytes,12,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *BatchLine) Reset() {
@@ -455,6 +457,13 @@ func (x *BatchLine) GetAccountIsTrading() bool {
 		return x.AccountIsTrading
 	}
 	return false
+}
+
+func (x *BatchLine) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
 }
 
 // BatchLineItem - номенклатура проводки с типом и единицей измерения: интерфейс показывает количество в единицах
@@ -698,7 +707,9 @@ type BatchLineInput struct {
 	// Количество в минимальных единицах единицы измерения номенклатуры (unit.denom); со знаком суммы: приход
 	// (положительная сумма) - положительное, расход (отрицательная сумма) - отрицательное; 0 - нет количества
 	// (переоценка).
-	Qty           int64 `protobuf:"varint,6,opt,name=qty,proto3" json:"qty,omitempty"`
+	Qty int64 `protobuf:"varint,6,opt,name=qty,proto3" json:"qty,omitempty"`
+	// Примечание проводки (ledger_trans.note); пусто - нет.
+	Note          string `protobuf:"bytes,7,opt,name=note,proto3" json:"note,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -773,6 +784,13 @@ func (x *BatchLineInput) GetQty() int64 {
 		return x.Qty
 	}
 	return 0
+}
+
+func (x *BatchLineInput) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
 }
 
 // BatchInput - значения операции при сохранении; строки заменяют прежние целиком.
@@ -1055,7 +1073,7 @@ const file_batch_proto_rawDesc = "" +
 	"\x06posted\x18\x04 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\x12'\n" +
 	"\x0fcounterparty_id\x18\x05 \x01(\x03R\x0ecounterpartyId\x12#\n" +
 	"\roperation_ids\x18\x06 \x03(\tR\foperationIds\x12\x16\n" +
-	"\x06number\x18\a \x01(\tR\x06number\"\xa8\x03\n" +
+	"\x06number\x18\a \x01(\tR\x06number\"\xbc\x03\n" +
 	"\tBatchLine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1d\n" +
 	"\n" +
@@ -1069,7 +1087,8 @@ const file_batch_proto_rawDesc = "" +
 	"\x04item\x18\t \x01(\v2\x15.ledger.BatchLineItemR\x04item\x12\x10\n" +
 	"\x03qty\x18\n" +
 	" \x01(\x03R\x03qty\x12,\n" +
-	"\x12account_is_trading\x18\v \x01(\bR\x10accountIsTrading\"\xb8\x01\n" +
+	"\x12account_is_trading\x18\v \x01(\bR\x10accountIsTrading\x12\x12\n" +
+	"\x04note\x18\f \x01(\tR\x04note\"\xb8\x01\n" +
 	"\rBatchLineItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x10\n" +
 	"\x03sku\x18\x02 \x01(\tR\x03sku\x12\x12\n" +
@@ -1086,7 +1105,7 @@ const file_batch_proto_rawDesc = "" +
 	"\x05lines\x18\x06 \x03(\v2\x11.ledger.BatchLineR\x05lines\x12\x17\n" +
 	"\ais_auto\x18\a \x01(\bR\x06isAuto\">\n" +
 	"\x13ListBatchesResponse\x12'\n" +
-	"\abatches\x18\x01 \x03(\v2\r.ledger.BatchR\abatches\"\xbc\x01\n" +
+	"\abatches\x18\x01 \x03(\v2\r.ledger.BatchR\abatches\"\xd0\x01\n" +
 	"\x0eBatchLineInput\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12\x16\n" +
@@ -1095,7 +1114,8 @@ const file_batch_proto_rawDesc = "" +
 	"\vlocation_id\x18\x04 \x01(\x03R\n" +
 	"locationId\x12\x17\n" +
 	"\aitem_id\x18\x05 \x01(\x03R\x06itemId\x12\x10\n" +
-	"\x03qty\x18\x06 \x01(\x03R\x03qty\"\xa0\x01\n" +
+	"\x03qty\x18\x06 \x01(\x03R\x03qty\x12\x12\n" +
+	"\x04note\x18\a \x01(\tR\x04note\"\xa0\x01\n" +
 	"\n" +
 	"BatchInput\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +

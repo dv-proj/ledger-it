@@ -1,6 +1,7 @@
 import {ref} from 'vue'
 import type {Location} from '@/api/gen/location'
 import {locationService} from '@/api/rpc'
+import {bumpRevision} from '@/catalog/revisions'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
 import {type MessageParams, translate, useI18n} from '@/i18n'
@@ -37,6 +38,7 @@ export function useLocationForm(edited: Location | undefined) {
         ? await locationService.updateLocation({id: edited.id, location: input})
         : await locationService.createLocation(input)
       violations.value = result.violations
+      if (result.violations.length === 0) bumpRevision('locations')
       return result.violations.length > 0 ? undefined : (result.location?.id ?? edited?.id)
     } catch (err) {
       dialogs.showError(err)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, useId} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {Counterparty} from '@/api/gen/counterparty'
@@ -24,8 +25,10 @@ const shell = useShell()
 const form = useExchangeForm(props.exchange, () => props.accounts, () => props.counterparties)
 const {dateTime, counterparty, note, fromAccount, toAccount, fromAmount, toAmount, fromDigits, toDigits, fromMark, toMark, fromCurrency, toCurrency, busy, errors, generalErrors, tr} = form
 const formId = useId()
-const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
-const postLabel = computed(() => `${tr('dialog.exchange_edit.save_and_post')} (Ctrl+Shift+Enter)`)
+const saveLabel = computed(() => tr('dialog.save'))
+const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter'))
+const postLabel = computed(() => tr('dialog.exchange_edit.save_and_post'))
+const postHint = computed(() => hotkeyHint(tr, 'dialog.hint.save_and_post', 'Ctrl+Shift+Enter'))
 
 // Кнопка "...": окно справочника контрагентов в режиме выбора
 const browse = useBrowse()
@@ -100,9 +103,9 @@ async function onSubmitAndPost(): Promise<void> {
       </ul>
     </form>
     <template #footer>
-      <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveLabel">{{ saveLabel }}</button>
-      <button type="button" class="btn" data-test="save-and-post" :disabled="busy" :title="postLabel" @click="onSubmitAndPost">{{ postLabel }}</button>
-      <button type="button" class="btn" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
+      <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveHint">{{ saveLabel }}</button>
+      <button type="button" class="btn" data-test="save-and-post" :disabled="busy" :title="postHint" @click="onSubmitAndPost">{{ postLabel }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(tr, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
     </template>
   </BaseDialog>
 </template>

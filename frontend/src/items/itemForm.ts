@@ -4,6 +4,7 @@ import type {Item} from '@/api/gen/item'
 import type {ItemGroup} from '@/api/gen/itemgroup'
 import type {Unit} from '@/api/gen/unit'
 import {itemService, unitService} from '@/api/rpc'
+import {bumpRevision, reloadOnRevision} from '@/catalog/revisions'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
@@ -66,13 +67,13 @@ export function useItemForm(init: ItemFormInit, groups: () => readonly ItemGroup
   }
 
   // Перечитывает список единиц (в окне справочника могли создать или изменить записи)
-  async function reloadUnits(): Promise<void> {
+  const reloadUnits = reloadOnRevision('units', async (): Promise<void> => {
     try {
       units.value = (await unitService.listUnits({})).units
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
 
   // id сохраненной номенклатуры или undefined (нарушения показаны у полей либо показана ошибка)
   async function submit(): Promise<string | undefined> {
@@ -84,6 +85,7 @@ export function useItemForm(init: ItemFormInit, groups: () => readonly ItemGroup
         ? await itemService.updateItem({id: edited.id, item: input})
         : await itemService.createItem(input)
       violations.value = result.violations
+      if (result.violations.length === 0) bumpRevision('items')
       return result.violations.length > 0 ? undefined : (result.item?.id ?? edited?.id)
     } catch (err) {
       dialogs.showError(err)

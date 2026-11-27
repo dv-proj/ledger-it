@@ -6,12 +6,14 @@ import type {InventJournal, InventJournalInput, InventLine, InventOperation} fro
 import type {Location} from '@/api/gen/location'
 import {accountFieldOptions} from '@/accounts/accountField'
 import {accountService, counterpartyService, inventService, itemService, locationService} from '@/api/rpc'
+import {reloadOnRevision} from '@/catalog/revisions'
 import {accountOptions} from '@/batches/accounts'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {counterpartyCode, counterpartyOptions} from '@/counterparties/options'
 import {useDialogs} from '@/dialogs/store'
 import {useDateTimeText} from '@/docform/dateTimeText'
 import {minorText, refId} from '@/docform/fields'
+import {locateViolations} from '@/docform/violationReport'
 import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {type ItemInfo, itemChoices, itemInfoOf, itemInfoOfLine} from '@/items/itemOptions'
@@ -205,7 +207,7 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
   const linesSumMinor = computed(() =>
     lines.value.reduce((sum, l) => sum + BigInt(parseScaled(l.amount, lineCurrency(l)?.denom ?? 1, separator())), 0n).toString())
   const sumDenom = computed(() => pairCurrency.value?.denom ?? lines.value.map(lineCurrency).find((c) => !!c)?.denom ?? 100)
-  const computedSumText = computed(() => formatScaled(linesSumMinor.value, sumDenom.value, separator()))
+  const computedSumText = computed(() => formatScaled(linesSumMinor.value, sumDenom.value, separator(), true))
 
   // --- нарушения ---
   const text = (v: Violation): string => {
@@ -238,6 +240,11 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
       return !m || sentKeys.value[Number(m[1])] === undefined || !lines.value.some((l) => l.key === sentKeys.value[Number(m[1])])
     }).map(text))
 
+  // Нарушения с местом в форме (номер видимой строки) для окна сводки
+  const violationItems = computed(() => locateViolations(violations.value, {
+    headerFields: HEADER_FIELDS, lineFields: ['item_id', 'qty', 'amount', 'account_id'], sentKeys: sentKeys.value, lineKeys: lines.value.map((l) => l.key), text,
+  }))
+
   // --- загрузка справочников ---
   async function guarded(task: () => Promise<void>): Promise<void> {
     try {
@@ -246,11 +253,11 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
       dialogs.showError(err)
     }
   }
-  const loadAccounts = (): Promise<void> => guarded(async () => void (accounts.value = (await accountService.listAccounts({})).accounts))
-  const loadCounterparties = (): Promise<void> => guarded(async () => void (counterparties.value = (await counterpartyService.listCounterparties({})).counterparties))
-  const loadLocations = (): Promise<void> => guarded(async () => void (locations.value = (await locationService.listLocations({})).locations))
-  const loadItems = (): Promise<void> =>
-    guarded(async () => void (items.value = (await itemService.listItems({item_group_id: '0', include_subgroups: true, search: ''})).items.map(itemInfoOf)))
+  const loadAccounts = reloadOnRevision(['accounts', 'currencies'], (): Promise<void> => guarded(async () => void (accounts.value = (await accountService.listAccounts({})).accounts)))
+  const loadCounterparties = reloadOnRevision('counterparties', (): Promise<void> => guarded(async () => void (counterparties.value = (await counterpartyService.listCounterparties({})).counterparties)))
+  const loadLocations = reloadOnRevision('locations', (): Promise<void> => guarded(async () => void (locations.value = (await locationService.listLocations({})).locations)))
+  const loadItems = reloadOnRevision(['items', 'itemGroups', 'units'], (): Promise<void> =>
+    guarded(async () => void (items.value = (await itemService.listItems({item_group_id: '0', include_subgroups: true, search: ''})).items.map(itemInfoOf))))
   const loadOperations = (): Promise<void> => guarded(async () => void (operations.value = (await inventService.listInventOperations({})).operations))
 
   // --- заполнение формы из журнала ---
@@ -516,7 +523,7 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
     accountChoices, counterpartyChoices, locationChoices, itemChoiceList, operationChoices, operationText,
     accountText, counterpartyText, locationText, sameEndpoints, pairCurrencyMismatch, itemText, pairCurrency, pairDigits, pairMark: computed(() => currencyMark(pairCurrency.value)),
     lineCurrency, effectiveAccount, currencyMark, amountDigitsOf, qtyDigitsOf, unitCodeOf, sumEditable, computedSumText, linesSumMinor,
-    headerError, lineError, generalErrors, setNote, setDateTime, setOperation, setLocation, setToLocation, setPairAccount, setStockAccount, setAmountSum, setCounterparty,
+    headerError, lineError, generalErrors, violations, violationItems, setNote, setDateTime, setOperation, setLocation, setToLocation, setPairAccount, setStockAccount, setAmountSum, setCounterparty,
     setItem, setQty, setAmount, setAccount, addLine, removeLine, loadCounterparties, loadLocations, loadItems, loadAccounts,
     accounts, accountOpts, itemInfos, itemInfoById, seedAccount, separator, codeSeparator: (): string => shell.codeSeparator.value, nextKey,
     buildInput, submit, submitAndPost, post: () => setPosted(true), unpost: () => setPosted(false),

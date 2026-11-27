@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {nextTick, onMounted, ref, watch} from 'vue'
 import type {CurrencyRow} from '@/api/gen/currency'
 import {usePick} from '@/catalog/usePick'
 import CatalogFrame from '@/catalog/CatalogFrame.vue'
+import FilterInput from '@/catalog/FilterInput.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useColumnWidths} from '@/table/useColumnWidths'
@@ -35,6 +37,7 @@ const tableEl = ref<HTMLElement | null>(null)
 const focusTable = (): void => void nextTick(() => tableEl.value?.focus())
 
 onMounted(() => void list.init())
+watch(list.filterText, () => list.selectFirstMatch())
 // После закрытия редактора фокус возвращается к таблице
 watch(editor, (v) => {
   if (!v) focusTable()
@@ -87,9 +90,10 @@ function onTableKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <CatalogFrame :title="t('dialog.currencies.title')" bounds-key="currencies" reference="currencies" :pick-mode="pickMode" :as-tab="asTab" initial-focus=".table-wrap" default-width="min(760px, 70vw)" default-height="min(520px, 80vh)"
+  <CatalogFrame :title="t('dialog.currencies.title')" bounds-key="currencies" reference="currencies" :pick-mode="pickMode" :as-tab="asTab" :initial-focus="pickMode ? '.filter-input' : '.table-wrap'" default-width="min(760px, 70vw)" default-height="min(520px, 80vh)"
               @close="emit('close')" @keydown="onKeydown">
     <div class="currencies">
+      <FilterInput v-model="list.filterText.value" :placeholder="t('dialog.filter.code_name')" @move="list.move" @enter="activate"/>
       <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">
         <table :style="tableStyle">
           <colgroup>
@@ -121,19 +125,19 @@ function onTableKeydown(e: KeyboardEvent): void {
       </div>
     </div>
     <template #footer>
-      <button type="button" class="btn" :title="`${t('currencies.button.new')} (F2)`" @click="openNew">{{ t('currencies.button.new') }} (F2)</button>
-      <button type="button" class="btn" :title="`${t('currencies.button.edit')} (F7)`" :disabled="!selected" @click="openEdit">{{ t('currencies.button.edit') }} (F7)</button>
-      <button type="button" class="btn" :title="`${t('currencies.button.delete')} (F8)`" :disabled="!selected" @click="removeSelected">{{ t('currencies.button.delete') }} (F8)</button>
+      <button type="button" class="btn" :title="`${t('currencies.button.new')} (F2)`" @click="openNew">{{ t('currencies.button.new') }}</button>
+      <button type="button" class="btn" :title="`${t('currencies.button.edit')} (F7)`" :disabled="!selected" @click="openEdit">{{ t('currencies.button.edit') }}</button>
+      <button type="button" class="btn" :title="`${t('currencies.button.delete')} (F8)`" :disabled="!selected" @click="removeSelected">{{ t('currencies.button.delete') }}</button>
       <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
-      <button type="button" class="btn" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
     </template>
   </CatalogFrame>
   <CurrencyEditDialog v-if="editor" :row="editor.row" @close="editor = null" @saved="onSaved"/>
 </template>
 
 <style scoped>
-.currencies { flex: 1; min-height: 200px; display: flex; flex-direction: column; }
-table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
+.currencies { flex: 1; min-height: 200px; display: flex; flex-direction: column; gap: 6px; }
+table { table-layout: fixed; border-collapse: collapse; }
 th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .mark { text-align: center; }

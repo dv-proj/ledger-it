@@ -81,6 +81,22 @@ describe('useColumnWidths', () => {
     expect(saveColumnWidths).toHaveBeenCalledWith('t', {a: 100})
   })
 
+  it('fits a column to its widest cell on double click', async () => {
+    const {api} = setup()
+    await flushPromises()
+    const table = document.createElement('table')
+    table.innerHTML = '<thead><tr><th>A<span class="h"></span></th><th>B</th></tr></thead>'
+      + '<tbody><tr><td>x</td><td>y</td></tr><tr><td>long</td><td>z</td></tr><tr><td colspan="2">empty</td></tr></tbody>'
+    const widthsByText: Record<string, number> = {A: 50, x: 30, long: 87, empty: 500}
+    for (const cell of Array.from(table.querySelectorAll('th, td'))) {
+      Object.defineProperty(cell, 'scrollWidth', {value: widthsByText[cell.textContent ?? ''] ?? 0})
+    }
+    const handle = table.querySelector('.h')!
+    api.fitColumn('a', handle)
+    expect(api.widths.value.a).toBe(88)
+    expect(saveColumnWidths).toHaveBeenLastCalledWith('t', {a: 88})
+  })
+
   it('stops listening after unmount', async () => {
     const {api, w} = setup()
     await flushPromises()

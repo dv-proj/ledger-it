@@ -19,7 +19,7 @@ func TestContractsWithoutDatabase(t *testing.T) {
 	_, errs["operations"] = sh.ListContractOperations(ctx, "")
 	_, errs["list"] = sh.ListContracts(ctx, ledger.ContractFilter{})
 	_, errs["get"] = sh.GetContract(ctx, 1)
-	_, _, errs["create"] = sh.CreateContract(ctx, ledger.ContractInput{}, false)
+	_, _, errs["create"] = sh.CreateContract(ctx, ledger.ContractInput{}, nil, false)
 	_, _, errs["update"] = sh.UpdateContract(ctx, 1, ledger.ContractInput{}, false)
 	_, errs["delete"] = sh.DeleteContract(ctx, 1)
 	_, errs["batches"] = sh.ListContractBatches(ctx, ledger.ContractBatchFilter{})
@@ -97,7 +97,7 @@ func TestContractsThroughShell(t *testing.T) {
 	// Договор: создание, изменение, открытие, выплата, разноска, отмена, закрытие.
 	c0 := open[0]
 	cin := ledger.ContractInput{CounterpartyID: c0.Counterparty.ID, Kind: ledger.ContractKindWork, Currency: c0.Currency.ID, Note: "new"}
-	c, vs, err := sh.CreateContract(ctx, cin, false)
+	c, vs, err := sh.CreateContract(ctx, cin, nil, false)
 	if err != nil || len(vs) > 0 || c.State.ID != ledger.ContractDraft {
 		t.Fatalf("create contract: %+v, violations = %+v, err = %v", c, vs, err)
 	}

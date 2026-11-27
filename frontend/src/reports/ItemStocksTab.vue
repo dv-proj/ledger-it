@@ -128,7 +128,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 .filter .search { min-width: 200px; }
 .filter .check { flex-direction: row; align-items: center; gap: 4px; min-width: 0; padding-bottom: 4px; }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; }
-table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
+table { table-layout: fixed; border-collapse: collapse; }
 th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }

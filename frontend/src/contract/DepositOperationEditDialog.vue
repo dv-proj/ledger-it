@@ -8,17 +8,18 @@ import FormField from '@/components/FormField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
 import {useShell} from '@/shell/store'
 import {useDepositOperationForm} from './depositOperationForm'
+import type {OperationCopy} from './operationForm'
 import OperationDialog from './OperationDialog.vue'
 import type {AmountOperationId} from './operationRows'
 
 // Редактор операции «сумма + счет» (пополнение, частичное снятие, начисление процентов вклада; получение кредита): создание (batch не задана),
-// изменение непроведенной или просмотр проведенной; поля - дата-время, сумма в валюте договора, счет-корреспондент и примечание
-const props = withDefaults(defineProps<{ contract: Contract; operation: AmountOperationId; batch?: ContractBatch }>(), {batch: undefined})
+// изменение непроведенной или просмотр проведенной (copy - новая операция-копия образца); поля - дата-время, сумма в валюте договора, счет-корреспондент и примечание
+const props = withDefaults(defineProps<{ contract: Contract; operation: AmountOperationId; batch?: ContractBatch; copy?: OperationCopy }>(), {batch: undefined, copy: undefined})
 // saved - id операции после сохранения/проведения/отмены (по нему список выбирает строку)
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const shell = useShell()
-const form = useDepositOperationForm(props.contract, props.operation, props.batch)
+const form = useDepositOperationForm(props.contract, props.operation, props.batch, props.copy)
 const {viewOnly, tr, errors} = form
 const browse = useBrowse()
 

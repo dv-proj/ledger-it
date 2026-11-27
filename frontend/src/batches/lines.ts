@@ -18,12 +18,14 @@ export interface GridLine {
   item: string
   // количество в целых единицах единицы номенклатуры, со знаком (как ввел пользователь); без номенклатуры пусто
   qty: string
+  // примечание проводки; пусто - нет
+  note: string
 }
 
-export const emptyLine = (key: number): GridLine => ({key, account: '', counterparty: '', debit: '', credit: '', location: '', item: '', qty: ''})
+export const emptyLine = (key: number): GridLine => ({key, account: '', counterparty: '', debit: '', credit: '', location: '', item: '', qty: '', note: ''})
 
 export const isEmptyLine = (l: GridLine): boolean =>
-  l.account.trim() === '' && l.counterparty.trim() === '' && l.debit.trim() === '' && l.credit.trim() === '' && l.location === '' && l.item === '' && l.qty.trim() === ''
+  l.account.trim() === '' && l.counterparty.trim() === '' && l.debit.trim() === '' && l.credit.trim() === '' && l.location === '' && l.item === '' && l.qty.trim() === '' && l.note.trim() === ''
 
 /**
  * Сумма проводки в минимальных единицах со знаком: дебет положительный, кредит отрицательный.
@@ -77,7 +79,7 @@ export function sentLines(lines: readonly GridLine[], resolve: (line: GridLine) 
     const {accountId, digits, counterpartyId, locationId, itemId, qty} = resolve(line)
     sent.inputs.push({
       account_id: accountId, amount: toSignedMinor(line.debit, line.credit, digits, separator), counterparty_id: counterpartyId,
-      location_id: locationId, item_id: itemId, qty,
+      location_id: locationId, item_id: itemId, qty, note: line.note,
     })
     sent.keys.push(line.key)
   }

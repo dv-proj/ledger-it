@@ -2,6 +2,7 @@ import {computed, onMounted, ref} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {AccountRef} from '@/api/gen/common'
 import {accountService} from '@/api/rpc'
+import {reloadOnRevision} from '@/catalog/revisions'
 import {accountOptions} from '@/batches/accounts'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
@@ -32,13 +33,13 @@ export function useAccountChoices(separator: () => string) {
   const accounts = ref<Account[]>([])
   const options = computed(() => accountFieldOptions(accounts.value, separator()))
   // Перечитывает счета (после окна справочника: в нем могли что-то изменить)
-  async function reload(): Promise<void> {
+  const reload = reloadOnRevision(['accounts', 'currencies'], async (): Promise<void> => {
     try {
       accounts.value = (await accountService.listAccounts({})).accounts
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
   onMounted(reload)
   return {options, reload}
 }

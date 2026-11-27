@@ -4,6 +4,7 @@ import type {Counterparty} from '@/api/gen/counterparty'
 import type {Location} from '@/api/gen/location'
 import type {PurchTable} from '@/api/gen/purch'
 import {counterpartyService, locationService, purchService} from '@/api/rpc'
+import {reloadOnRevision} from '@/catalog/revisions'
 import {useViolationContext, type ViolationsView} from '@/batches/batchesList'
 import {violationText} from '@/batches/violationText'
 import {counterpartyOptions} from '@/counterparties/options'
@@ -17,6 +18,7 @@ import {useShell} from '@/shell/store'
 import {usePurchCollapse} from './collapse'
 import {EMPTY_PURCH_FILTER, type PurchFilter, toPurchRequest} from './filter'
 import {purchRows, purchTreeRows} from './rows'
+import {reformatFilterDatesOnFormatChange} from '@/docform/filterDates'
 
 // Пауза после правки фильтра перед повторным запросом
 export const PURCH_FILTER_DEBOUNCE_MS = 250
@@ -31,6 +33,8 @@ export function resetPurchFilter(): void {
 }
 
 watch(useShell().dbPath, resetPurchFilter)
+// Даты фильтра следуют за форматом даты и времени БД
+reformatFilterDatesOnFormatChange(filter)
 
 // Состояние вкладки закупок: фильтр, список с сервера, выбор, действия над выбранной закупкой
 export function usePurchList() {
@@ -87,7 +91,7 @@ export function usePurchList() {
   }
 
   // Справочники фильтра перечитываются отдельно (после окон справочников)
-  async function loadReferences(): Promise<void> {
+  const loadReferences = reloadOnRevision(['counterparties', 'locations'], async (): Promise<void> => {
     try {
       const [c, l] = await Promise.all([counterpartyService.listCounterparties({}), locationService.listLocations({})])
       counterparties.value = c.counterparties
@@ -95,7 +99,7 @@ export function usePurchList() {
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
 
   // При первом открытии даты фильтра - в пределах года от текущей (пользователь может их очистить или изменить)
   async function init(now: Date = new Date()): Promise<void> {

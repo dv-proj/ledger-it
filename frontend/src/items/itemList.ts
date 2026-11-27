@@ -20,6 +20,8 @@ export function useItemList(groupId: Ref<string>) {
     load: async () =>
       (await itemService.listItems({item_group_id: groupId.value || '0', include_subgroups: includeSubgroups.value, search: search.value.trim()})).items,
     remove: async (id) => (await itemService.deleteItem({id})).violations,
+    revision: 'items',
+    dependsOn: ['itemGroups', 'units'],
     deleteTitle: 'dialog.item_delete.title',
     deleteErrorTitle: 'dialog.item_delete.error_title',
     deleteText: (i) => t('dialog.item_delete.text', {item: itemLabel(i)}),
@@ -34,7 +36,10 @@ export function useItemList(groupId: Ref<string>) {
   }
   watch(search, () => {
     stopTimer()
-    timer = setTimeout(() => void catalog.reload(), ITEM_SEARCH_DEBOUNCE_MS)
+    timer = setTimeout(() => {
+      timer = undefined
+      void catalog.reload()
+    }, ITEM_SEARCH_DEBOUNCE_MS)
   })
   onScopeDispose(stopTimer)
 
@@ -44,5 +49,12 @@ export function useItemList(groupId: Ref<string>) {
     void catalog.reload()
   }
 
-  return {...catalog, includeSubgroups, search, searchNow}
+  // Выполняет отложенный поиск, если он ждет паузы (Enter для выбора строки)
+  async function flushSearch(): Promise<void> {
+    if (timer === undefined) return
+    stopTimer()
+    await catalog.reload()
+  }
+
+  return {...catalog, includeSubgroups, search, searchNow, flushSearch}
 }

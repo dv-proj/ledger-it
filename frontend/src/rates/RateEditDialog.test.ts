@@ -78,7 +78,7 @@ describe('RateEditDialog', () => {
 
   it('saves on Ctrl+Enter and Cmd+Enter from an input, with the hotkey in the button label', async () => {
     const w = mountDialog(saved)
-    expect(w.find('button[type=submit]').text()).toBe('Save (Ctrl+Enter)')
+    expect(w.find('button[type=submit]').text()).toBe('Save')
     await fields(w).fromAmount.trigger('keydown', {key: 'Enter', ctrlKey: true})
     await flushPromises()
     expect(exchangeRateService.updateExchangeRate).toHaveBeenCalledTimes(1)

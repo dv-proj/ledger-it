@@ -1,6 +1,7 @@
 import {computed, ref} from 'vue'
 import type {Violation} from '@/api/gen/common'
 import type {MessageParams} from '@/i18n'
+import {locateViolations} from './violationReport'
 
 /**
  * Нарушения backend для формы документа «шапка + строки»: привязка к полям шапки и строк (lines[i].поле), очистка при правке,
@@ -48,10 +49,15 @@ export function useDocViolations(opts: {
       return !m || sentKeys.value[Number(m[1])] === undefined || !opts.lineKeys().includes(sentKeys.value[Number(m[1])]!)
     }).map(text))
 
+  // Нарушения с местом в форме (номер видимой строки) для окна сводки
+  const items = computed(() => locateViolations(violations.value, {
+    headerFields: opts.headerFields, lineFields: opts.lineFields, sentKeys: sentKeys.value, lineKeys: opts.lineKeys(), text,
+  }))
+
   /** Нарушения проведения несут в params[paramName] поле документа, которое нужно исправить: такое нарушение привязывается к нему. */
   function setViolations(list: readonly Violation[], paramName: string): void {
     violations.value = list.map((v) => ({...v, field: v.params[paramName] || v.field}))
   }
 
-  return {violations, sentKeys, headerError, lineError, clearHeader, clearLine, generalErrors, setViolations}
+  return {violations, sentKeys, headerError, lineError, clearHeader, clearLine, generalErrors, items, setViolations}
 }

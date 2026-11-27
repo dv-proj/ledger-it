@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, useId} from 'vue'
 import type {Contract, ContractBatch} from '@/api/gen/contract'
 import DateInput from '@/components/DateInput.vue'
@@ -20,7 +21,8 @@ const {tr, mode, busy, errors, generalError, summary} = form
 const formId = useId()
 
 const title = computed(() => tr('dialog.remind_drafts.title', {operation: form.operationLabel.value}))
-const createLabel = computed(() => `${tr('dialog.remind_drafts.create')} (Ctrl+Enter)`)
+const createLabel = computed(() => tr('dialog.remind_drafts.create'))
+const createHint = computed(() => hotkeyHint(tr, 'dialog.hint.remind_create', 'Ctrl+Enter'))
 const sampleText = computed(() => tr('contract.remind_drafts.sample_text', {id: props.sample.id, date: shell.formatDateTime(props.sample.date_time)}))
 
 async function onSubmit(): Promise<void> {
@@ -70,8 +72,8 @@ async function onSubmit(): Promise<void> {
       <p v-if="generalError" class="general-error" role="alert" data-test="general-errors">{{ generalError }}</p>
     </form>
     <template #footer>
-      <button v-if="!summary" type="submit" class="btn" :form="formId" :disabled="busy" :title="createLabel" data-test="create">{{ createLabel }}</button>
-      <button type="button" class="btn" data-test="close" @click="emit('close')">{{ summary ? tr('dialog.close') : tr('dialog.cancel') }}</button>
+      <button v-if="!summary" type="submit" class="btn" :form="formId" :disabled="busy" :title="createHint" data-test="create">{{ createLabel }}</button>
+      <button type="button" class="btn" data-test="close" :title="hotkeyHint(tr, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ summary ? tr('dialog.close') : tr('dialog.cancel') }}</button>
     </template>
   </BaseDialog>
 </template>

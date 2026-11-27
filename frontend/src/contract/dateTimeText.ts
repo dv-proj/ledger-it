@@ -15,15 +15,18 @@ export function useDateTimeText(initialStamp?: string) {
   const invalid = computed(() => !isBoundValid(text.value, shell.dateFormat.value, shell.timeFormat.value))
   const hint = computed(() => translate(language.value, 'rates.filter.datetime_invalid', {format: format.value}))
 
+  // Заполняет текст заданным моментом (локальное время)
+  function loadMoment(moment: Date): void {
+    text.value = `${formatDate(moment, shell.dateFormat.value)} ${formatTime(moment, shell.timeFormat.value)}`.trim()
+  }
   // Заполняет текст моментом операции (stamp UTC YYYYMMDDhhmmss) или текущим моментом
   function load(stamp?: string): void {
-    const moment = parseStamp(stamp ?? '') ?? new Date()
-    text.value = `${formatDate(moment, shell.dateFormat.value)} ${formatTime(moment, shell.timeFormat.value)}`.trim()
+    loadMoment(parseStamp(stamp ?? '') ?? new Date())
   }
 
   /** Значение для API: YYYYMMDDhhmmss UTC, "0" для пустого текста; undefined - текст нечитаем. */
   const stamp = (): string | undefined => bound(text.value, shell.dateFormat.value, false, shell.timeFormat.value)
 
   load(initialStamp)
-  return {text, invalid, hint, load, stamp}
+  return {text, invalid, hint, load, loadMoment, stamp}
 }

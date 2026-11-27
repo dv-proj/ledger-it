@@ -53,6 +53,22 @@ describe('StateOperationEditDialog', () => {
     expect(w2.find('.dialog-title-text').text()).toBe('New operation: Close')
   })
 
+  it('proposes the contract start date for a new opening and the current moment for a new closing', async () => {
+    vi.mocked(contractService.createStateOperation).mockResolvedValue(ok())
+    const shell = useShell()
+    const start = new Date(2026, 10, 1)
+    const w = await mountDialog('open')
+    expect((dateInput(w).element as HTMLInputElement).value).toBe(`${shell.formatDate(start)} ${shell.formatTime(start)}`)
+    await save(w)
+    // местная полночь даты начала уходит в API как момент UTC
+    const iso = start.toISOString()
+    const utc = iso.slice(0, 4) + iso.slice(5, 7) + iso.slice(8, 10) + iso.slice(11, 13) + iso.slice(14, 16) + iso.slice(17, 19)
+    expect(contractService.createStateOperation).toHaveBeenCalledWith(expect.objectContaining({operation_id: 'open', date_time: utc}))
+    const now = new Date()
+    const w2 = await mountDialog('close')
+    expect((dateInput(w2).element as HTMLInputElement).value).toContain(shell.formatDate(now))
+  })
+
   it('creates an unposted operation of the contract with the typed date-time and the note', async () => {
     vi.mocked(contractService.createStateOperation).mockResolvedValue(ok())
     const w = await mountDialog('close')

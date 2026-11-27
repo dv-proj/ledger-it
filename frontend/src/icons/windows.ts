@@ -15,6 +15,7 @@ export const WINDOW_ICONS = {
   exchanges: 'exchange',
   invent: 'clipboard',
   purch: 'cart',
+  accountMovement: 'movement',
   sales: 'tag',
   contracts: 'signature',
   // отчеты

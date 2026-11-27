@@ -13,6 +13,7 @@ import {duplicateNote, inventDuplicateInput, runDuplicate} from '@/docform/dupli
 import {EMPTY_INVENT_FILTER, type InventFilter, toInventRequest} from './filter'
 import {useInventCollapse} from './collapse'
 import {inventRows, inventTreeRows} from './rows'
+import {reformatFilterDatesOnFormatChange} from '@/docform/filterDates'
 
 // Пауза после правки фильтра перед повторным запросом
 export const INVENT_FILTER_DEBOUNCE_MS = 250
@@ -28,6 +29,8 @@ export function resetInventFilter(): void {
 }
 
 watch(useShell().dbPath, resetInventFilter)
+// Даты фильтра следуют за форматом даты и времени БД
+reformatFilterDatesOnFormatChange(filter)
 
 // Состояние вкладки журналов: фильтр, список с сервера, выбор, действия над выбранным журналом
 export function useInventList() {

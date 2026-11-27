@@ -134,6 +134,8 @@ export interface BatchLine {
   qty: string;
   /** Счет проводки - торговый счет валюты (вид trading, не виртуальный); false, если счет не выбран. */
   account_is_trading: boolean;
+  /** Примечание проводки (ledger_trans.note); пусто - нет. */
+  note: string;
 }
 
 /**
@@ -184,6 +186,8 @@ export interface BatchLineInput {
    * (переоценка).
    */
   qty: string;
+  /** Примечание проводки (ledger_trans.note); пусто - нет. */
+  note: string;
 }
 
 /** BatchInput - значения операции при сохранении; строки заменяют прежние целиком. */
@@ -400,6 +404,7 @@ export const BatchLine: MessageFns<BatchLine> = {
         : isSet(object.account_is_trading)
         ? globalThis.Boolean(object.account_is_trading)
         : false,
+      note: isSet(object.note) ? globalThis.String(object.note) : "",
     };
   },
 
@@ -437,6 +442,9 @@ export const BatchLine: MessageFns<BatchLine> = {
     }
     if (message.account_is_trading !== false) {
       obj.accountIsTrading = message.account_is_trading;
+    }
+    if (message.note !== "") {
+      obj.note = message.note;
     }
     return obj;
   },
@@ -573,6 +581,7 @@ export const BatchLineInput: MessageFns<BatchLineInput> = {
         ? globalThis.String(object.item_id)
         : "0",
       qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
+      note: isSet(object.note) ? globalThis.String(object.note) : "",
     };
   },
 
@@ -595,6 +604,9 @@ export const BatchLineInput: MessageFns<BatchLineInput> = {
     }
     if (message.qty !== "0") {
       obj.qty = message.qty;
+    }
+    if (message.note !== "") {
+      obj.note = message.note;
     }
     return obj;
   },

@@ -53,8 +53,8 @@ describe('sentLines and violation mapping', () => {
     const grid = [line(1, {account: 'A', debit: '1'}), line(2), line(3, {account: 'A', credit: '2'}), line(4)]
     const sent = sentLines(grid, resolve, '.')
     expect(sent.inputs).toEqual([
-      {account_id: '7', amount: '100', counterparty_id: '0', location_id: '0', item_id: '0', qty: '0'},
-      {account_id: '7', amount: '-200', counterparty_id: '0', location_id: '0', item_id: '0', qty: '0'},
+      {account_id: '7', amount: '100', counterparty_id: '0', location_id: '0', item_id: '0', qty: '0', note: ''},
+      {account_id: '7', amount: '-200', counterparty_id: '0', location_id: '0', item_id: '0', qty: '0', note: ''},
     ])
     expect(sent.keys).toEqual([1, 3])
     const mapped = mapViolations([v('lines[1].amount'), v('lines[0].account_id'), v('lines'), v('date_time'), v('lines[5].amount')], sent.keys)
@@ -66,7 +66,7 @@ describe('sentLines and violation mapping', () => {
   it('sends the counterparty id and maps its violations to the row', () => {
     const grid = [line(1, {account: 'A', counterparty: 'C', debit: '1'})]
     const sent = sentLines(grid, resolve, '.')
-    expect(sent.inputs).toEqual([{account_id: '7', amount: '100', counterparty_id: '9', location_id: '0', item_id: '0', qty: '0'}])
+    expect(sent.inputs).toEqual([{account_id: '7', amount: '100', counterparty_id: '9', location_id: '0', item_id: '0', qty: '0', note: ''}])
     const mapped = mapViolations([v('lines[0].counterparty_id')], sent.keys)
     expect(mapped.rows.get(1)?.counterparty).toHaveLength(1)
     expect(mapped.general).toEqual([])
@@ -79,12 +79,18 @@ describe('sentLines and violation mapping', () => {
   it('sends the location, item and quantity and maps their violations to the row', () => {
     const grid = [line(1, {account: 'A', debit: '1', location: '3', item: '5', qty: '1,5'})]
     const sent = sentLines(grid, resolve, '.')
-    expect(sent.inputs).toEqual([{account_id: '7', amount: '100', counterparty_id: '0', location_id: '3', item_id: '5', qty: '1500'}])
+    expect(sent.inputs).toEqual([{account_id: '7', amount: '100', counterparty_id: '0', location_id: '3', item_id: '5', qty: '1500', note: ''}])
     const mapped = mapViolations([v('lines[0].location_id'), v('lines[0].item_id'), v('lines[0].qty'), v('lines[0].qty', 'k2')], sent.keys)
     expect(mapped.rows.get(1)?.location).toHaveLength(1)
     expect(mapped.rows.get(1)?.item).toHaveLength(1)
     expect(mapped.rows.get(1)?.qty).toHaveLength(2)
     expect(mapped.general).toEqual([])
+  })
+
+  it('sends the line note; a row with only a note is not empty', () => {
+    expect(sentLines([line(1, {account: 'A', debit: '1', note: 'card fee'})], resolve, '.').inputs[0]!.note).toBe('card fee')
+    expect(isEmptyLine(line(1, {note: 'x'}))).toBe(false)
+    expect(isEmptyLine(line(1, {note: '  '}))).toBe(true)
   })
 
   it('a row with only a location, item or quantity is not empty', () => {

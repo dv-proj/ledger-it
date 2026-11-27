@@ -2,6 +2,7 @@ import {computed, onScopeDispose, reactive, ref, watch} from 'vue'
 import type {Currency} from '@/api/gen/common'
 import type {ExchangeRate} from '@/api/gen/exchangerate'
 import {databaseService, exchangeRateService} from '@/api/rpc'
+import {bumpRevision, reloadOnRevision} from '@/catalog/revisions'
 import {useDialogs} from '@/dialogs/store'
 import {parseDate} from '@/format/datetime'
 import {t} from '@/i18n'
@@ -10,6 +11,7 @@ import {fractionDigits, formatMinor} from './amount'
 import {defaultDateRange} from './defaultRange'
 import {EMPTY_FILTER, type RateFilter, toListRequest} from './filter'
 import {rateText} from './rateText'
+import {reformatFilterDatesOnFormatChange} from '@/docform/filterDates'
 
 // Пауза после правки фильтра перед повторным запросом
 export const FILTER_DEBOUNCE_MS = 250
@@ -41,8 +43,8 @@ export function toRow(rate: ExchangeRate, separator: string, dateTime: (stamp: s
     dateTime: dateTime(rate.date_time),
     fromCurrency: currencyLabel(from),
     toCurrency: currencyLabel(to),
-    fromAmount: formatMinor(rate.from_amount, fromDigits, separator),
-    toAmount: formatMinor(rate.to_amount, toDigits, separator),
+    fromAmount: formatMinor(rate.from_amount, fromDigits, separator, true),
+    toAmount: formatMinor(rate.to_amount, toDigits, separator, true),
     rate: from && to
       ? rateText({id: from.id, amount: rate.from_amount, denom: from.denom}, {id: to.id, amount: rate.to_amount, denom: to.denom}, separator)
       : '',
@@ -55,6 +57,7 @@ export function useRatesList() {
   const dialogs = useDialogs()
 
   const filter = reactive<RateFilter>({...EMPTY_FILTER})
+  reformatFilterDatesOnFormatChange(filter)
   const rates = ref<ExchangeRate[]>([])
   const currencies = ref<Currency[]>([])
   const selectedId = ref('')
@@ -74,7 +77,9 @@ export function useRatesList() {
 
   // Загружает список по текущему фильтру; при некорректной дате список не меняется.
   // Выбор сохраняется, если строка осталась в списке; preferId - выбрать эту строку (например, только что сохранённую)
-  async function reload(preferId?: string): Promise<void> {
+  const reload = reloadOnRevision(['rates', 'currencies'], load)
+
+  async function load(preferId?: string): Promise<void> {
     const request = toListRequest(filter, shell.dateFormat.value)
     if (!request) return
     const seq = ++loadSeq
@@ -93,13 +98,13 @@ export function useRatesList() {
     }
   }
 
-  async function loadCurrencies(): Promise<void> {
+  const loadCurrencies = reloadOnRevision('currencies', async (): Promise<void> => {
     try {
       currencies.value = (await databaseService.listDatabaseCurrencies({})).currencies
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
 
   // При открытии окна даты фильтра - в пределах года от текущей (пользователь может их очистить или изменить)
   async function init(now: Date = new Date()): Promise<void> {
@@ -129,6 +134,7 @@ export function useRatesList() {
       dialogs.showError(err)
       return
     }
+    bumpRevision('rates')
     const neighbour = rates.value[index + 1] ?? rates.value[index - 1]
     // Строка убирается сразу: перезагрузка может не состояться при некорректной дате в фильтре
     rates.value = rates.value.filter((r) => r.id !== rate.id)

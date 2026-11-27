@@ -82,23 +82,33 @@ func (s *Service) changeContractBatchPosting(ctx context.Context, id ledger.Cont
 		return ledger.ContractBatch{}, nil, fmt.Errorf("begin contract operation posting: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	vs, err := changeContractBatchPostingTx(ctx, tx, id, post)
+	if err != nil || len(vs) > 0 {
+		return ledger.ContractBatch{}, vs, err
+	}
+	return commitContractBatch(ctx, tx, id)
+}
+
+// changeContractBatchPostingTx проводит (post) или отменяет проведение операции id в транзакции tx (см.
+// PostContractBatch и UnpostContractBatch); транзакцию фиксирует вызывающий. Возвращает нарушения.
+func changeContractBatchPostingTx(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, post bool) ([]ledger.Violation, error) {
 	cur, err := getContractBatch(ctx, tx, id)
 	if err != nil {
-		return ledger.ContractBatch{}, nil, err
+		return nil, err
 	}
 	switch {
 	case post && cur.Posted:
-		return ledger.ContractBatch{}, []ledger.Violation{ledger.ContractAlreadyPosted(id)}, nil
+		return []ledger.Violation{ledger.ContractAlreadyPosted(id)}, nil
 	case !post && !cur.Posted:
-		return ledger.ContractBatch{}, []ledger.Violation{ledger.ContractNotPosted(id)}, nil
+		return []ledger.Violation{ledger.ContractNotPosted(id)}, nil
 	}
 	contract, err := getContract(ctx, tx, cur.ContractID)
 	if err != nil {
-		return ledger.ContractBatch{}, nil, err
+		return nil, err
 	}
 	if post {
 		if vs := ledger.ContractDateRangeViolations(contract, cur.Operation.ID, cur.DateTime, userLocation); len(vs) > 0 {
-			return ledger.ContractBatch{}, vs, nil
+			return vs, nil
 		}
 	}
 	var vs []ledger.Violation
@@ -118,10 +128,7 @@ func (s *Service) changeContractBatchPosting(ctx context.Context, id ledger.Cont
 	default:
 		vs, err = unpostContractLedger(ctx, tx, cur)
 	}
-	if err != nil || len(vs) > 0 {
-		return ledger.ContractBatch{}, vs, err
-	}
-	return commitContractBatch(ctx, tx, id)
+	return vs, err
 }
 
 // postPayout разносит выплату cur договора contract в транзакции tx (см. PostContractBatch); возвращает нарушения.

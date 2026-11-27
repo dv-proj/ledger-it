@@ -1,16 +1,16 @@
 import {computed, ref, watch} from 'vue'
 import type {Violation} from '@/api/gen/common'
-import type {Contract, ContractBatch, ContractBatchResult} from '@/api/gen/contract'
+import type {Contract, ContractBatch} from '@/api/gen/contract'
 import {contractService} from '@/api/rpc'
 import {useViolationContext, type ViolationsView} from '@/batches/batchesList'
 import {violationText} from '@/batches/violationText'
 import {useDialogs} from '@/dialogs/store'
-import {duplicateNote, payoutDuplicateInput, runDuplicate} from '@/docform/duplicate'
+import {duplicateNote} from '@/docform/duplicate'
 import {type MessageKey, t} from '@/i18n'
 import {useShell} from '@/shell/store'
-import {refId} from '@/docform/fields'
 import {contractTerms} from './amend'
-import {DRAWDOWN_OPERATION, isLedgerOperation, LOAN_PAYMENT_OPERATION, operationRows, OTHER_PAYMENT_OPERATION, PAYOUT_OPERATION} from './operationRows'
+import type {OperationCopy} from './operationForm'
+import {isLedgerOperation, operationRows} from './operationRows'
 
 // Состояние нижней части вкладки договоров: операции выбранного договора - список с сервера, выбор, действия над выбранной операцией.
 // contract - выбранный договор (undefined - не выбран); список перечитывается при смене договора.
@@ -131,33 +131,12 @@ export function useOperationsList(contract: () => Contract | undefined, onChange
     onChanged()
   }
 
-  // Создает копию операции с проводками ГК: тот же вид операции, текущий момент, примечание копии
-  function createCopy(c: Contract, b: ContractBatch, note: string): Promise<ContractBatchResult> {
-    const operationId = b.operation?.id ?? ''
-    const account_id = refId(b.account) || '0'
-    if (operationId === PAYOUT_OPERATION) return contractService.createPayout({contract_id: c.id, payout: payoutDuplicateInput(b, note)})
-    if (operationId === DRAWDOWN_OPERATION) return contractService.createLoanDrawdown({contract_id: c.id, drawdown: {date_time: '0', note, account_id, amount: b.amount}})
-    if (operationId === LOAN_PAYMENT_OPERATION) {
-      return contractService.createLoanPayment({contract_id: c.id, payment: {date_time: '0', note, account_id, body: b.body, interest: b.interest}})
-    }
-    if (operationId === OTHER_PAYMENT_OPERATION) {
-      return contractService.createOtherPayment({
-        contract_id: c.id, other_payment: {date_time: '0', note, expense_account_id: refId(b.expense_account) || '0', account_id, amount: b.amount},
-      })
-    }
-    return contractService.createDepositOperation({contract_id: c.id, operation_id: operationId, deposit_operation: {date_time: '0', note, account_id, amount: b.amount}})
-  }
-
-  // Дублирование выбранной операции с проводками ГК: новая непроведенная операция с текущим моментом; после создания она выбирается в списке
-  async function duplicateSelected(): Promise<void> {
+  // «Дублировать»: образец и примечание копии для диалога создания (новая несохраненная операция с текущим моментом);
+  // undefined - выбрана операция без проводок ГК
+  function duplicateSource(): OperationCopy | undefined {
     const b = selectedLedger.value
-    const c = contract()
-    if (!b || !c) return
-    const note = duplicateNote({id: b.id, dateTime: shell.formatDateTime(b.date_time), note: b.note})
-    await runDuplicate(async () => {
-      const res = await createCopy(c, b, note)
-      return {id: res.batch?.id, violations: res.violations}
-    }, {showViolations, showError: (err) => dialogs.showError(err), reload: (id) => reload(id)})
+    if (!b) return undefined
+    return {batch: b, note: duplicateNote({id: b.id, dateTime: shell.formatDateTime(b.date_time), note: b.note})}
   }
 
   // Смена выбранного договора: список перечитывается (или очищается, если договор не выбран)
@@ -170,7 +149,7 @@ export function useOperationsList(contract: () => Contract | undefined, onChange
 
   return {
     batches, rows, selectedId, selected, selectedLedger, loading, loaded, violationsView,
-    init: reload, reload, refresh: reload, select, onKey, removeSelected, duplicateSelected,
+    init: reload, reload, refresh: reload, select, onKey, removeSelected, duplicateSource,
     post: () => run(true),
     unpost: () => run(false),
     closeViolations: (): void => {

@@ -35,6 +35,8 @@ export interface LineRow {
   qty: string
   debit: string
   credit: string
+  // примечание проводки
+  note: string
 }
 
 export type TreeRow = BatchRow | LineRow
@@ -81,6 +83,7 @@ export function batchRows(batches: readonly Batch[], collapsed: ReadonlySet<stri
         qty: l.item && l.item.id !== '0' ? formatQuantity(l.qty, l.item.unit, fmt.decimalSeparator) : '',
         debit: !negative && !zero ? formatBalance(abs, l.currency, fmt.decimalSeparator) : '',
         credit: negative && !zero ? formatBalance(abs, l.currency, fmt.decimalSeparator) : '',
+        note: l.note,
       })
     }
   }

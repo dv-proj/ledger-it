@@ -74,7 +74,7 @@ describe('ExchangesTab', () => {
     expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Counterparty', 'From account', 'Given', 'To account', 'Received', 'Note', 'GL entry'])
     const rows = rowsOf(w)
     expect(rows).toHaveLength(2)
-    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['', '10:01 Cash', '10,50 $', '10:02 Som', '130000 UZS', 'note1', 'Not posted'])
+    expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['', '10:01 Cash', '10,50 $', '10:02 Som', '130\u00A0000 UZS', 'note1', 'Not posted'])
     expect(rows[1]!.findAll('td')[8]!.text()).toBe('Posted')
     const req = vi.mocked(exchangeService.listExchanges).mock.calls[0]![0]
     expect(req.date_from).toMatch(/^\d{14}$/)

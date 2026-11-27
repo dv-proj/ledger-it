@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, onMounted, useId} from 'vue'
 import type {CurrencyRow} from '@/api/gen/currency'
 import ComboBox from '@/components/ComboBox.vue'
@@ -17,7 +18,8 @@ const idOptions = computed(() => standard.value.map((c) => ({value: c.id, label:
 
 onMounted(() => void loadStandard())
 
-const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
+const saveLabel = computed(() => tr('dialog.save'))
+const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter'))
 const lockedHint = computed(() => (locked.value ? tr('currencies.hint.locked') : undefined))
 
 // Ограничение ввода кода: значение в поле правится явно, модель может остаться прежней и Vue не перерисует поле
@@ -59,8 +61,8 @@ async function onSubmit() {
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
     </form>
     <template #footer>
-      <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveLabel">{{ saveLabel }}</button>
-      <button type="button" class="btn" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
+      <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveHint">{{ saveLabel }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(tr, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
     </template>
   </BaseDialog>
 </template>

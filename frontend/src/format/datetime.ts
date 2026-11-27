@@ -1,7 +1,8 @@
 // Форматирование даты, времени и чисел по настройкам БД (date_format, time_format, decimal_separator).
 // Модуль чистый: форматы передаются аргументами, проверка их корректности - на backend.
 
-const DATE_TOKENS = /YYYY|MM|DD/g
+// YYYY стоит раньше YY: в альтернативе побеждает первый подходящий вариант
+const DATE_TOKENS = /YYYY|YY|MM|DD/g
 const TIME_TOKENS = /hh|mm|ss/g
 
 const pad = (value: number, width: number): string => String(value).padStart(width, '0')
@@ -16,11 +17,12 @@ function substitute(format: string, tokens: RegExp, values: Record<string, strin
   return found ? result : ''
 }
 
-/** Формат даты: токены YYYY, MM, DD; остальные символы - разделители. Без токенов возвращает ''. */
+/** Формат даты: токены YYYY (или YY - две последние цифры года), MM, DD; остальные символы - разделители. Без токенов возвращает ''. */
 export function formatDate(date: Date, format: string): string {
   if (Number.isNaN(date.getTime())) return ''
   return substitute(format, DATE_TOKENS, {
     YYYY: pad(date.getFullYear(), 4),
+    YY: pad(((date.getFullYear() % 100) + 100) % 100, 2),
     MM: pad(date.getMonth() + 1, 2),
     DD: pad(date.getDate(), 2),
   })
@@ -89,14 +91,74 @@ function matchTokens(text: string, format: string, tokens: RegExp, width: Record
   return values
 }
 
-/** Дата (локальная полночь) из текста в формате даты БД; текст не по формату или несуществующая дата дают undefined. */
-export function parseDate(text: string, format: string): Date | undefined {
-  const v = matchTokens(text, format, DATE_TOKENS, {YYYY: '\\d{4}', MM: '\\d{1,2}', DD: '\\d{1,2}'}) ?? digitsByFormat(text, format, DATE_TOKENS, {YYYY: 4, MM: 2, DD: 2})
-  if (!v || v.YYYY === undefined || v.MM === undefined || v.DD === undefined) return undefined
+/**
+ * Год из двух (или одной) цифр: ближайший к текущему году в окне (now - 50; now + 50].
+ * При 2026 годе: 0..76 -> 2000..2076, 77..99 -> 1977..1999.
+ */
+export function expandYear(short: number, now: Date = new Date()): number {
+  const current = now.getFullYear()
+  let year = current - (current % 100) + short
+  if (year > current + 50) year -= 100
+  else if (year <= current - 50) year += 100
+  return year
+}
+
+/**
+ * Дата (локальная полночь) из текста в формате даты БД; нечитаемый текст или несуществующая дата дают undefined.
+ * Ввод нестрогий:
+ * - разделители - любые символы, кроме букв и цифр; компоненты идут в порядке токенов формата;
+ * - опускаются сначала год, затем месяц: одно число - день текущего месяца, два - день и месяц текущего года
+ *   (порядок дня и месяца - как в формате: при YYYY-MM-DD «03-05» - 5 марта);
+ * - год из 1-2 цифр достраивается по expandYear (при формате YY допустим и год из 4 цифр);
+ * - одни цифры раскладываются по ширинам токенов (по 2 цифры, год - 4 или 2):
+ *   полная дата, день и месяц (4 цифры) или только день (1-2 цифры).
+ * now - текущий момент (для тестов).
+ */
+export function parseDate(text: string, format: string, now: Date = new Date()): Date | undefined {
+  const trimmed = text.trim()
+  const names = [...format.matchAll(DATE_TOKENS)].map((m) => m[0])
+  const yearToken = names.find((n) => n === 'YYYY' || n === 'YY')
+  if (!trimmed || /\p{L}/u.test(trimmed) || !yearToken || !names.includes('MM') || !names.includes('DD')) return undefined
+  const groups = /^\d+$/.test(trimmed) ? splitDigits(trimmed, names) : trimmed.split(/\D+/).filter(Boolean)
+  if (!groups || groups.length < 1 || groups.length > names.length) return undefined
+  // опускаемые компоненты: сначала год, затем месяц
+  const present = groups.length === names.length ? names
+    : names.filter((n) => n !== yearToken && (groups.length === 2 || n !== 'MM'))
+  const v = {year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate()}
+  for (const [i, name] of present.entries()) {
+    const g = groups[i]!
+    if (name === yearToken) {
+      if (g.length === 4) v.year = Number(g)
+      else if (g.length <= 2) v.year = expandYear(Number(g), now)
+      else return undefined
+    } else {
+      if (g.length > 2) return undefined
+      if (name === 'MM') v.month = Number(g)
+      else v.day = Number(g)
+    }
+  }
   const date = new Date(2000, 0, 1)
-  date.setFullYear(v.YYYY, v.MM - 1, v.DD)
-  const same = date.getFullYear() === v.YYYY && date.getMonth() === v.MM - 1 && date.getDate() === v.DD
+  date.setFullYear(v.year, v.month - 1, v.day)
+  const same = date.getFullYear() === v.year && date.getMonth() === v.month - 1 && date.getDate() === v.day
   return same ? date : undefined
+}
+
+// Число цифр полной даты без разделителей для формата (год YYYY - 8, YY - 6)
+const compactDateLength = (format: string): number => (/YYYY/.test(format) ? 8 : 6)
+
+// Цифры без разделителей -> компоненты в порядке токенов: полная дата (год из 4 или 2 цифр),
+// день и месяц (4 цифры) или только день (1-2 цифры); иначе undefined.
+function splitDigits(digits: string, names: string[]): string[] | undefined {
+  const cut = (widths: number[]): string[] | undefined => {
+    if (widths.reduce((a, b) => a + b, 0) !== digits.length) return undefined
+    let at = 0
+    return widths.map((w) => digits.slice(at, (at += w)))
+  }
+  if (digits.length <= 2) return [digits]
+  const isYear = (n: string): boolean => n === 'YYYY' || n === 'YY'
+  return cut(names.map((n) => (isYear(n) ? 4 : 2)))
+    ?? cut(names.map(() => 2))
+    ?? cut(names.filter((n) => !isYear(n)).map(() => 2))
 }
 
 // Текст из одних цифр («20261231», «1233»), раскладываемый по порядку токенов формата без разделителей;
@@ -125,8 +187,8 @@ export function parseTime(text: string, format: string): { hours: number; minute
 }
 
 /** Локальный момент из текстов даты и времени по форматам БД; некорректный ввод даёт undefined. */
-export function parseDateTime(dateText: string, timeText: string, dateFormat: string, timeFormat: string): Date | undefined {
-  const date = parseDate(dateText, dateFormat)
+export function parseDateTime(dateText: string, timeText: string, dateFormat: string, timeFormat: string, now: Date = new Date()): Date | undefined {
+  const date = parseDate(dateText, dateFormat, now)
   const time = parseTime(timeText, timeFormat)
   if (!date || !time) return undefined
   date.setHours(time.hours, time.minutes, time.seconds, 0)
@@ -168,18 +230,25 @@ export function parseTimeLoose(text: string, format: string): { hours: number; m
 
 /**
  * Момент из текста «дата[ время]» по форматам БД (локальное время).
- * hasTime = false - введена только дата (локальная полночь); нечитаемый текст даёт undefined.
+ * Дата разбирается нестрого (см. parseDate), время - parseTimeLoose.
+ * hasTime = false - введена только дата (локальная полночь); нечитаемый текст даёт undefined. now - текущий момент (для тестов).
  */
-export function parseMoment(text: string, dateFormat: string, timeFormat: string): { date: Date; hasTime: boolean } | undefined {
+export function parseMoment(text: string, dateFormat: string, timeFormat: string, now: Date = new Date()): { date: Date; hasTime: boolean } | undefined {
   let trimmed = text.trim()
-  // цифры без разделителей: «20261231», «202612311233», «20261231123345» - дата (8 цифр) и время
-  if (/^\d{9,}$/.test(trimmed)) trimmed = `${trimmed.slice(0, 8)} ${trimmed.slice(8)}`
+  // цифры без разделителей: «20261231», «202612311233», «20261231123345» - дата (8 цифр, при формате YY - 6) и время
+  const n = compactDateLength(dateFormat)
+  if (trimmed.length > n && /^\d+$/.test(trimmed)) {
+    // при формате YY 8 цифр могут быть датой с полным годом
+    const whole = parseDate(trimmed, dateFormat, now)
+    if (whole) return {date: whole, hasTime: false}
+    trimmed = `${trimmed.slice(0, n)} ${trimmed.slice(n)}`
+  }
   const space = trimmed.search(/\s/)
   if (space < 0 || !timeFormat) {
-    const date = parseDate(trimmed, dateFormat)
+    const date = parseDate(trimmed, dateFormat, now)
     return date ? {date, hasTime: false} : undefined
   }
-  const date = parseDate(trimmed.slice(0, space), dateFormat)
+  const date = parseDate(trimmed.slice(0, space), dateFormat, now)
   const time = parseTimeLoose(trimmed.slice(space + 1).trim(), timeFormat)
   if (!date || !time) return undefined
   date.setHours(time.hours, time.minutes, time.seconds, 0)

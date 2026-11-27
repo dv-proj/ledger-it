@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import type {Item} from '@/api/gen/item'
 import type {ItemGroup} from '@/api/gen/itemgroup'
 import {defaultParentId} from '@/accounts/accountForm'
 import {usePick} from '@/catalog/usePick'
 import CatalogFrame from '@/catalog/CatalogFrame.vue'
+import FilterInput from '@/catalog/FilterInput.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -107,6 +109,27 @@ const openEditItem = (): void => {
 const {picking: pickingItem, chooseSelected: chooseItem, activate: activateItem} = usePick(() => props.pickMode && pickItems.value, () => itemId.value, (id) => emit('pick', id), openEditItem)
 const picking = computed(() => pickingGroup.value || pickingItem.value)
 const chooseSelected = (): void => (pickingItem.value ? chooseItem() : chooseGroup())
+// Начальный фокус: при выборе номенклатуры - строка поиска, при выборе группы - фильтр групп, иначе - дерево групп
+const initialFocus = computed(() => (pickingItem.value ? '.search' : pickingGroup.value ? '.filter-input' : '.groups-table'))
+watch(groups.filterText, () => groups.selectFirstMatch())
+
+// Клавиши строки поиска: стрелки двигают выбор в списке номенклатуры; Enter при выборе номенклатуры - выбрать строку
+// (сначала выполняется отложенный поиск), иначе - искать сразу
+async function onSearchKeydown(e: KeyboardEvent): Promise<void> {
+  if (e.altKey || e.ctrlKey || e.metaKey) return
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    items.move(e.key === 'ArrowDown' ? 1 : -1)
+  } else if (e.key === 'Enter') {
+    e.preventDefault()
+    if (!pickingItem.value) {
+      items.searchNow()
+      return
+    }
+    await items.flushSearch()
+    activateItem()
+  }
+}
 const canChoose = computed(() => (pickingItem.value ? !!itemId.value : !!groupId.value))
 
 async function removeGroup(): Promise<void> {
@@ -182,7 +205,7 @@ function onItemsKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <CatalogFrame :title="t('dialog.items.title')" bounds-key="items" reference="items" :pick-mode="pickMode" :as-tab="asTab" initial-focus=".groups-table" default-width="min(1000px, 85vw)" default-height="min(600px, 85vh)"
+  <CatalogFrame :title="t('dialog.items.title')" bounds-key="items" reference="items" :pick-mode="pickMode" :as-tab="asTab" :initial-focus="initialFocus" default-width="min(1000px, 85vw)" default-height="min(600px, 85vh)"
               @close="emit('close')" @keydown="onKeydown">
     <div ref="windowEl" class="items-window" :class="{dragging: split.dragging.value}">
       <section ref="groupsPane" class="pane groups" :style="split.leftStyle.value" @focusin="activePane = 'groups'">
@@ -191,6 +214,8 @@ function onItemsKeydown(e: KeyboardEvent): void {
           <button type="button" class="btn" data-test="group-edit" :title="`${t('item_groups.button.edit')} (F7)`" :disabled="!hasGroup" @click="openEditGroup">{{ t('item_groups.button.edit') }}</button>
           <button type="button" class="btn" data-test="group-delete" :title="`${t('item_groups.button.delete')} (F8)`" :disabled="!hasGroup" @click="removeGroup">{{ t('item_groups.button.delete') }}</button>
         </div>
+        <FilterInput v-if="pickingGroup" v-model="groups.filterText.value" :placeholder="t('dialog.filter.code_name')"
+                     @move="(step) => groups.onKey(step > 0 ? 'ArrowDown' : 'ArrowUp')" @enter="activateGroup"/>
         <div ref="groupsEl" class="table-wrap groups-table" tabindex="0" @keydown="onGroupsKeydown">
           <table :style="groupTableStyle">
             <colgroup>
@@ -237,7 +262,7 @@ function onItemsKeydown(e: KeyboardEvent): void {
             <span>{{ t('items.filter.include_subgroups') }}</span>
           </label>
           <input v-model="items.search.value" type="text" class="search" data-test="search" autocomplete="off" :placeholder="t('items.filter.search')"
-                 :aria-label="t('items.filter.search')" @keydown.enter.prevent="items.searchNow()">
+                 :aria-label="t('items.filter.search')" @keydown="onSearchKeydown">
         </div>
         <div ref="itemsEl" class="table-wrap items-table" tabindex="0" @keydown="onItemsKeydown">
           <table :style="itemTableStyle">
@@ -271,9 +296,9 @@ function onItemsKeydown(e: KeyboardEvent): void {
       </section>
     </div>
     <template #footer>
-      <button type="button" class="btn" :title="`${t('items.button.refresh')} (F5)`" :disabled="groups.loading.value || items.loading.value" @click="groups.reload().then(() => items.reload())">{{ t('items.button.refresh') }} (F5)</button>
+      <button type="button" class="btn" :title="`${t('items.button.refresh')} (F5)`" :disabled="groups.loading.value || items.loading.value" @click="groups.reload().then(() => items.reload())">{{ t('items.button.refresh') }}</button>
       <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!canChoose" @click="chooseSelected">{{ t('dialog.select') }}</button>
-      <button type="button" class="btn" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
     </template>
   </CatalogFrame>
   <ItemGroupEditDialog v-if="groupEditor" :group="groupEditor.group" :items="groups.items.value" :parent-id="groupEditor.parentId" :reload-groups="reloadGroups" @close="groupEditor = null" @saved="onGroupSaved"/>
@@ -292,7 +317,7 @@ function onItemsKeydown(e: KeyboardEvent): void {
 .check { display: flex; align-items: center; gap: 4px; margin-left: 6px; white-space: nowrap; }
 .search { flex: 1; min-width: 120px; width: auto; }
 .table-wrap { flex: 1; min-height: 0; }
-table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
+table { table-layout: fixed; border-collapse: collapse; }
 th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 tbody tr { cursor: default; }

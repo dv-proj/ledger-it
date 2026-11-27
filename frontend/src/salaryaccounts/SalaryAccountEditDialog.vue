@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, onMounted, useId} from 'vue'
 import {SalaryDirection, type SalaryAccount} from '@/api/gen/contract_salary_account'
 import {useBrowse} from '@/catalog/browse'
@@ -16,7 +17,8 @@ const {name, account, direction, counterparty, accountChoices, counterpartyChoic
 const formId = useId()
 const browse = useBrowse()
 
-const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
+const saveLabel = computed(() => tr('dialog.save'))
+const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter'))
 const noneLabel = computed(() => tr('picker.not_set'))
 const browseAccount = (): Promise<void> => browse('accounts', form.loadAccounts, (id) => (account.value = id))
 
@@ -55,8 +57,8 @@ async function onSubmit(): Promise<void> {
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
     </form>
     <template #footer>
-      <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveLabel">{{ saveLabel }}</button>
-      <button type="button" class="btn" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
+      <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveHint">{{ saveLabel }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(tr, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
     </template>
   </BaseDialog>
 </template>

@@ -36,7 +36,7 @@ const rows = (w: VueWrapper) => w.findAll('tbody tr.line')
 const buttons = (w: VueWrapper) => w.findAll('footer .btn').map((b) => b.text())
 const v = (field: string, key: string, params: Record<string, string> = {}): Violation => ({field, key, params, message: key})
 // Отправляемая строка без места хранения, номенклатуры и количества
-const stockless = (accountId: string, amount: string, counterpartyId: string) => ({account_id: accountId, amount, counterparty_id: counterpartyId, location_id: '0', item_id: '0', qty: '0'})
+const stockless = (accountId: string, amount: string, counterpartyId: string) => ({account_id: accountId, amount, counterparty_id: counterpartyId, location_id: '0', item_id: '0', qty: '0', note: ''})
 
 // Ячейка счета строки и выбор счета по полному коду ('' - очистить)
 const acctCell = (w: VueWrapper, i: number) => rows(w)[i]!.find('[data-test=account]')
@@ -51,9 +51,9 @@ async function fill(w: VueWrapper, index: number, code: string, side: 'debit' | 
 describe('BatchEditDialog', () => {
   it('has resizable columns with a fixed delete column', async () => {
     const w = await mountDialog()
-    expect(w.findAll('thead th.resizable')).toHaveLength(10)
-    expect(w.findAll('thead .col-resizer')).toHaveLength(10)
-    expect(w.findAll('colgroup col')).toHaveLength(11)
+    expect(w.findAll('thead th.resizable')).toHaveLength(11)
+    expect(w.findAll('thead .col-resizer')).toHaveLength(11)
+    expect(w.findAll('colgroup col')).toHaveLength(12)
     expect(w.find('thead th.del').find('.col-resizer').exists()).toBe(false)
   })
 
@@ -78,7 +78,7 @@ describe('BatchEditDialog', () => {
     expect(w.find('select').exists()).toBe(false)
     expect((w.findAll('.head input')[0]!.element as HTMLInputElement).value).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/)
     expect(rows(w)).toHaveLength(1)
-    expect(buttons(w)).toEqual(['Save (Ctrl+Enter)', 'Post (F9)', 'Close'])
+    expect(buttons(w)).toEqual(['Save', 'Post', 'Close'])
   })
 
   it('keeps exactly one empty row at the bottom and shows the currency of the account', async () => {
@@ -187,12 +187,48 @@ describe('BatchEditDialog', () => {
     expect(rows(w)).toHaveLength(1)
   })
 
-  it('posts: saves first, then posts, then closes', async () => {
+  it('Ctrl+Up/Down move focus to the same column of the adjacent row', async () => {
+    const w = await mountDialog()
+    await fill(w, 0, '10:01', 'debit', '15')
+    expect(rows(w)).toHaveLength(2)
+    // ячейка суммы: переход в пустую строку и обратно с выделением текста
+    const debit = (i: number) => rows(w)[i]!.findAll('input.amount')[0]!
+    ;(debit(0).element as HTMLInputElement).focus()
+    await debit(0).trigger('keydown', {key: 'ArrowDown', ctrlKey: true})
+    expect(document.activeElement).toBe(debit(1).element)
+    await debit(1).trigger('keydown', {key: 'ArrowDown', ctrlKey: true})
+    expect(document.activeElement).toBe(debit(1).element)
+    await debit(1).trigger('keydown', {key: 'ArrowUp', ctrlKey: true})
+    const input = debit(0).element as HTMLInputElement
+    expect(document.activeElement).toBe(input)
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length])
+    // ячейка PickerSelect: окно выбора не открывается, фокус уходит в поле следующей строки
+    ;(acctCell(w, 0).element as HTMLElement).focus()
+    await acctCell(w, 0).trigger('keydown', {key: 'ArrowDown', ctrlKey: true})
+    expect(popupEl()).toBeNull()
+    expect(document.activeElement).toBe(acctCell(w, 1).element)
+    await acctCell(w, 1).trigger('keydown', {key: 'ArrowUp', ctrlKey: true})
+    expect(popupEl()).toBeNull()
+    expect(document.activeElement).toBe(acctCell(w, 0).element)
+  })
+
+  it('F9 does not post; the post button has no hotkey in the caption, only in the tooltip', async () => {
+    const w = await mountDialog()
+    await fill(w, 0, '10:01', 'debit', '1')
+    await w.find('.batch-form').trigger('keydown', {key: 'F9'})
+    await flushPromises()
+    expect(batchService.saveBatch).not.toHaveBeenCalled()
+    expect(batchService.postBatch).not.toHaveBeenCalled()
+    expect(w.find('[data-test=post]').text()).toBe('Post')
+    expect(w.find('[data-test=post]').attributes('title')).toBe('Save and post the document (Ctrl+Shift+Enter)')
+  })
+
+  it('posts on Ctrl+Shift+Enter: saves first, then posts, then closes', async () => {
     const w = await mountDialog()
     await fill(w, 0, '10:01', 'debit', '1')
     vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
     vi.mocked(batchService.postBatch).mockResolvedValue({batch: batch('9', {posted: true}), violations: []})
-    await w.find('.batch-form').trigger('keydown', {key: 'F9'})
+    await w.find('.batch-form').trigger('keydown', {key: 'Enter', ctrlKey: true, shiftKey: true})
     await flushPromises()
     expect(batchService.saveBatch).toHaveBeenCalledTimes(1)
     expect(batchService.postBatch).toHaveBeenCalledWith({id: '9'})
@@ -215,7 +251,7 @@ describe('BatchEditDialog', () => {
       batch: undefined,
       violations: [v('lines[1].amount', 'error.invent_amount_invalid'), v('lines[0].account_id', 'error.batch_account_required'), v('lines', 'error.batch_lines_required')],
     })
-    await w.find('.batch-form').trigger('keydown', {key: 'F9'})
+    await w.find('.batch-form').trigger('keydown', {key: 'Enter', ctrlKey: true, shiftKey: true})
     await flushPromises()
     const sent = vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines
     expect(sent).toHaveLength(2)
@@ -233,11 +269,11 @@ describe('BatchEditDialog', () => {
   it('opens a posted operation read-only; unpost switches the same dialog to edit mode', async () => {
     const w = await mountDialog(batch('7', {posted: true}))
     expect(w.find('.dialog-title-text').text()).toBe('GL entry (posted)')
-    expect(buttons(w)).toEqual(['Unpost (Shift+F9)', 'Close'])
+    expect(buttons(w)).toEqual(['Unpost', 'Close'])
     expect(rows(w)).toHaveLength(2)
     expect(w.findAll('tbody input')).toHaveLength(0)
     expect(w.findAll('.head input').every((i) => i.attributes('readonly') !== undefined)).toBe(true)
-    expect(rows(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['10:01', 'Cash', 'USD', '10,50', '', '', '', '', '', '', ''])
+    expect(rows(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['10:01', 'Cash', 'USD', '10,50', '', '', '', '', '', '', '', ''])
     // F9 и Ctrl+Enter в режиме просмотра ничего не делают
     await w.find('.batch-form').trigger('keydown', {key: 'F9'})
     await w.find('.batch-form').trigger('keydown', {key: 'Enter', ctrlKey: true})
@@ -246,14 +282,14 @@ describe('BatchEditDialog', () => {
     expect(batchService.postBatch).not.toHaveBeenCalled()
 
     vi.mocked(batchService.unpostBatch).mockResolvedValue({
-      batch: batch('7', {lines: [...batch('7').lines, {id: '3', account_id: '3', account_full_code: '10~02', account_name: 'Som', currency: {id: 'UZS', symbol: '', name: 'Som', denom: 1}, amount: '5', counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false}]}),
+      batch: batch('7', {lines: [...batch('7').lines, {id: '3', account_id: '3', account_full_code: '10~02', account_name: 'Som', currency: {id: 'UZS', symbol: '', name: 'Som', denom: 1}, amount: '5', counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''}]}),
       violations: [],
     })
     await w.find('.batch-form').trigger('keydown', {key: 'F9', shiftKey: true})
     await flushPromises()
     expect(batchService.unpostBatch).toHaveBeenCalledWith({id: '7'})
     expect(w.find('.dialog-title-text').text()).toBe('GL entry')
-    expect(buttons(w)).toEqual(['Save (Ctrl+Enter)', 'Post (F9)', 'Close'])
+    expect(buttons(w)).toEqual(['Save', 'Post', 'Close'])
     // три проводки (в том числе добавленная при проведении) и пустая строка
     expect(rows(w)).toHaveLength(4)
     expect(rows(w)[2]!.findAll('input.amount')[0]!.element).toHaveProperty('value', '5')
@@ -338,7 +374,7 @@ describe('BatchEditDialog', () => {
       await fill(w, 0, '10:01', 'debit', '5')
       vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
       vi.mocked(batchService.postBatch).mockResolvedValue({batch: undefined, violations: [v('lines[0].counterparty_id', 'error.batch_counterparty_required')]})
-      await w.find('.batch-form').trigger('keydown', {key: 'F9'})
+      await w.find('.batch-form').trigger('keydown', {key: 'Enter', ctrlKey: true, shiftKey: true})
       await flushPromises()
       expect(rows(w)[0]!.find('.cell-error').text()).toBe('Choose a counterparty: the account requires one.')
       await choose(cpInput(w, 0), 'B')
@@ -427,9 +463,18 @@ describe('BatchEditDialog', () => {
     it('orders the columns: the account columns, then counterparty, warehouse, item, qty and unit', async () => {
       const w = await mountDialog()
       expect(w.findAll('thead th').map((h) => h.text())).toEqual(
-        ['Account', 'Account name', 'Currency', 'Debit (income)', 'Credit (expense)', 'Counterparty', 'Warehouse', 'Item/service', 'Qty', 'Unit', ''],
+        ['Account', 'Account name', 'Currency', 'Debit (income)', 'Credit (expense)', 'Counterparty', 'Warehouse', 'Item/service', 'Qty', 'Unit', 'Note', ''],
       )
-      expect(rows(w)[0]!.findAll('td')).toHaveLength(11)
+      expect(rows(w)[0]!.findAll('td')).toHaveLength(12)
+    })
+
+    it('edits and sends the line note; a posted operation shows it read-only', async () => {
+      const w = await mountDialog()
+      await fill(w, 0, '10:01', 'debit', '5')
+      await rows(w)[0]!.find('[data-test=line-note]').setValue('card fee')
+      expect(await saveAndGetLines(w)).toEqual([{...stockless('2', '500', '0'), note: 'card fee'}])
+      const view = await mountDialog(batch('7', {posted: true, lines: [{...line('1', '2', '10~01', '1050'), note: 'fee'}, line('2', '4', '20', '-1050')]}))
+      expect(rows(view)[0]!.find('[data-test=line-note]').text()).toBe('fee')
     })
 
     it('loads the items and locations once and offers them: items as "group / name" sorted by group, then name', async () => {
@@ -505,9 +550,9 @@ describe('BatchEditDialog', () => {
     it('shows the saved location, item, quantity and unit in the editor (quantity by the unit denom)', async () => {
       const milk = {id: '5', sku: 'M-1', name: 'Milk', group_full_code: 'FOOD~DAIRY', type: {id: 'item', label: 'item'}, unit: {id: 'u5', code: 'l', name: 'l', denom: 1000}}
       const lines = [
-        {...line('1', '2', '10~01', '1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '1500', account_is_trading: false},
-        {...line('2', '4', '20', '-1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '-1500', account_is_trading: false},
-        {...line('3', '4', '20', '0'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '0', account_is_trading: false},
+        {...line('1', '2', '10~01', '1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '1500', account_is_trading: false, note: ''},
+        {...line('2', '4', '20', '-1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '-1500', account_is_trading: false, note: ''},
+        {...line('3', '4', '20', '0'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '0', account_is_trading: false, note: ''},
       ]
       const w = await mountDialog(batch('7', {lines}))
       expect([0, 1, 2].map((i) => (cell(w, i, 'qty').element as HTMLInputElement).value)).toEqual(['1,500', '-1,500', ''])
@@ -518,7 +563,7 @@ describe('BatchEditDialog', () => {
 
     it('shows the stock fields as text in a posted operation', async () => {
       const milk = {id: '5', sku: 'M-1', name: 'Milk', group_full_code: 'FOOD~DAIRY', type: {id: 'item', label: 'item'}, unit: {id: 'u5', code: 'l', name: 'l', denom: 1000}}
-      const lines = [{...line('1', '2', '10~01', '1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '1500', account_is_trading: false}]
+      const lines = [{...line('1', '2', '10~01', '1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '1500', account_is_trading: false, note: ''}]
       const w = await mountDialog(batch('7', {posted: true, lines}))
       expect(w.findAll('tbody input')).toHaveLength(0)
       expect(rows(w)[0]!.findAll('td').slice(6, 10).map((c) => c.text())).toEqual(['W1 Main warehouse', 'FOOD:DAIRY / Milk', '1,500', 'l'])
@@ -570,7 +615,7 @@ describe('BatchEditDialog', () => {
       vi.mocked(batchService.postBatch).mockResolvedValue({
         batch: undefined, violations: [v('lines', 'error.stock_insufficient', {item: 'Milk', location: 'W1', account: '10', currency: 'USD'})],
       })
-      await w.find('.batch-form').trigger('keydown', {key: 'F9'})
+      await w.find('.batch-form').trigger('keydown', {key: 'Enter', ctrlKey: true, shiftKey: true})
       await flushPromises()
       expect(w.find('.errors').text()).toBe('Not enough stock of Milk in W1 on account 10 (USD): the balance cannot become negative.')
     })
@@ -666,5 +711,31 @@ describe('BatchEditDialog', () => {
       const w = await mountDialog(batch('7', {posted: true, lines: [line('1', '2', '10~01', '5')]}))
       expect(w.find('[data-test=account]').exists()).toBe(false)
     })
+  })
+
+  it('shows post violations in a window with the line and column; OK focuses the cell of that line', async () => {
+    const b = batch('9', {lines: [line('1', '2', '10~01', '1050'), line('2', '4', '20', '-500'), line('3', '4', '20', '-550')]})
+    const w = await mountDialog(b)
+    vi.mocked(batchService.saveBatch).mockResolvedValue({batch: b, violations: []})
+    vi.mocked(batchService.postBatch).mockResolvedValue({batch: undefined, violations: [v('lines[2].account_id', 'error.batch_account_required')]})
+    await w.find('[data-test=post]').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('The operation was not posted')
+    const items = Array.from(document.body.querySelectorAll('[data-test=violations-list] li')).map((li) => li.textContent)
+    expect(items).toEqual(['Line 3, Account: Choose an account.'])
+    document.body.querySelector<HTMLButtonElement>('[data-test=violations-ok]')!.click()
+    await flushPromises()
+    expect(document.body.querySelector('[data-test=violations-list]')).toBeNull()
+    expect(acctCell(w, 2).element.contains(document.activeElement)).toBe(true)
+  })
+
+  it('titles save violations of an operation as "not saved"', async () => {
+    const w = await mountDialog()
+    await fill(w, 0, '10:01', 'debit', '1')
+    vi.mocked(batchService.saveBatch).mockResolvedValue({batch: undefined, violations: [v('lines', 'error.batch_lines_required')]})
+    await w.find('[data-test=post]').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('The operation was not saved')
+    expect(batchService.postBatch).not.toHaveBeenCalled()
   })
 })

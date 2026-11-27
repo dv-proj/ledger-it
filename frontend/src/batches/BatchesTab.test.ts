@@ -77,7 +77,7 @@ describe('BatchesTab', () => {
 
   it('renders operations with nested lines in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time / account', 'Operation / currency', 'Debit', 'Credit', 'Posted', 'Warehouse', 'Item', 'Qty', 'Notes / counterparty'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time / account', 'Operation / currency', 'Debit', 'Credit', 'Posted / counterparty', 'Warehouse', 'Item', 'Qty', 'Notes'])
     const rows = w.findAll('tbody tr')
     expect(rows).toHaveLength(6)
     expect(rows[0]!.classes()).toContain('batch')
@@ -147,14 +147,17 @@ describe('BatchesTab', () => {
     expect(w.find('tr.selected').findAll('td')[0]!.text()).toBe('2')
   })
 
-  it('shows the counterparty of a line in the notes column', async () => {
-    vi.mocked(batchService.listBatches).mockResolvedValue({batches: [batch('1', {lines: [
-      {...line('1', '2', '10~01', '1050'), counterparty: {id: '2', full_code: 'A:1', name: 'Alpha one'}},
+  it('shows the counterparty of a line in the posted column and line notes in the notes column', async () => {
+    vi.mocked(batchService.listBatches).mockResolvedValue({batches: [batch('1', {notes: 'Header note', lines: [
+      {...line('1', '2', '10~01', '1050'), counterparty: {id: '2', full_code: 'A:1', name: 'Alpha one'}, note: 'Line note'},
       line('2', '4', '20', '-1050'),
     ]})]})
     const w = await mountTab()
     const rows = w.findAll('tbody tr')
-    expect(rows[1]!.findAll('td')[9]!.text()).toBe('A:1 Alpha one')
+    expect(rows[0]!.findAll('td')[9]!.text()).toBe('Header note')
+    expect(rows[1]!.findAll('td')[5]!.text()).toBe('A:1 Alpha one')
+    expect(rows[1]!.findAll('td')[9]!.text()).toBe('Line note')
+    expect(rows[2]!.findAll('td')[5]!.text()).toBe('')
     expect(rows[2]!.findAll('td')[9]!.text()).toBe('')
   })
 

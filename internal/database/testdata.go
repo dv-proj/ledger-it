@@ -63,8 +63,9 @@ var (
 
 // Ключи примечаний, используемые в нескольких операциях.
 const (
-	noteSalary = "testdata.salary"
-	noteRent   = "testdata.rent"
+	noteGroceriesCard = "testdata.groceries_card"
+	noteSalary        = "testdata.salary"
+	noteRent          = "testdata.rent"
 )
 
 // tdLine - проводка тестовой операции: счет (путь слагов, nil - строка без счета), сумма в целых единицах
@@ -112,7 +113,7 @@ func testBatches() []tdBatch {
 		{2, 4, 12, 30, "testdata.fx_buy_first_again", []tdLine{{tdForeignA, 500, ""}, {tdTradingA, -500, ""}, {tdTradingDefault, 575, ""},
 			{tdChecking, -575, ""}}, true},
 		{2, 7, 12, 0, "testdata.loan_repayment", []tdLine{{tdLoans, 500, tdFriend}, {tdChecking, -500, ""}}, true},
-		{2, 9, 17, 50, "testdata.groceries_card", []tdLine{{tdFood, 150, ""}, {tdCreditCard, -150, ""}}, true},
+		{2, 9, 17, 50, noteGroceriesCard, []tdLine{{tdFood, 150, ""}, {tdCreditCard, -150, ""}}, true},
 		{2, 10, 9, 40, "testdata.fx_hotel", []tdLine{{tdTravel, 300, ""}, {tdForeignA, -300, ""}}, true},
 		{2, 12, 20, 10, "testdata.fx_restaurant", []tdLine{{tdTravel, 85, ""}, {tdForeignA, -85, ""}}, true},
 		{2, 14, 14, 25, "testdata.money_returned", []tdLine{{tdCash, 100, ""}, {tdReceivable, -100, ""}}, true},
@@ -177,7 +178,10 @@ func seedTestOperations(ctx context.Context, db *sql.DB, params CreateParams) er
 	if err = seedTestPurchSales(ctx, svc, ids, counterparties, first, params); err != nil {
 		return err
 	}
-	return seedTestContracts(ctx, svc, ids, counterparties, first, params)
+	if err = seedTestContracts(ctx, svc, ids, counterparties, first, params); err != nil {
+		return err
+	}
+	return seedTestAccountMovements(ctx, svc, ids, first, params)
 }
 
 // tdMoment возвращает момент тестовой записи: месяц (1 - три месяца назад, 3 - прошлый), день и время;

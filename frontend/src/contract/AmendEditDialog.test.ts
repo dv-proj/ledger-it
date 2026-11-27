@@ -64,7 +64,7 @@ describe('AmendEditDialog', () => {
       'End date', 'Annual rate', 'Loan amount', 'Number of payments', 'Repayment type', 'Interest expense account', 'Payment account', 'Payment schedule', 'Payment day',
     ])
     expect(w.findAll('tr.term td.shown').map((c) => c.text())).toEqual([
-      '31.12.2026', '12,00 %', '10000,00 $', '12', 'Annuity', '20 Bank', '20 Bank', 'Day of the month', '15',
+      '31.12.2026', '12,00 %', '10\u00A0000,00 $', '12', 'Annuity', '20 Bank', '20 Bank', 'Day of the month', '15',
     ])
     expect(changed(w)).toEqual([])
     expect((input(w, 'rate').element as HTMLInputElement).value).toBe('12,00')
@@ -125,7 +125,7 @@ describe('AmendEditDialog', () => {
     vi.mocked(contractService.createContractAmend).mockResolvedValue({batch: undefined, violations: []})
     const work = await mountDialog(contract('1', {work: {salary: '150000', income_account: undefined}}))
     expect(labels(work)).toEqual(['End date', 'Salary', 'Contract income account'])
-    expect(work.findAll('tr.term td.shown').map((c) => c.text())).toEqual(['31.12.2026', '1500,00 $', ''])
+    expect(work.findAll('tr.term td.shown').map((c) => c.text())).toEqual(['31.12.2026', '1\u00A0500,00 $', ''])
     await choose(input(work, 'income_account'), '4')
     expect(changed(work)).toEqual(['Contract income account'])
     await save(work)

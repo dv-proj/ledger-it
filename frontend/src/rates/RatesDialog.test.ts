@@ -54,7 +54,7 @@ describe('RatesDialog', () => {
     expect(rows).toHaveLength(2)
     const cells = rows[0]!.findAll('td').map((c) => c.text())
     expect(cells[0]).toMatch(/^\d{2}\.\d{2}\.2026 \d{2}:\d{2}$/)
-    expect(cells.slice(1)).toEqual(['USD $ US Dollar', 'UZS Uzbekistani Som', '100,00', '1195075,00', '1 USD = 11950,75 UZS'])
+    expect(cells.slice(1)).toEqual(['USD $ US Dollar', 'UZS Uzbekistani Som', '100,00', '1\u00A0195\u00A0075,00', '1 USD = 11\u00A0950,75 UZS'])
     expect(w.findAll('tbody tr')[0]!.classes()).toContain('selected')
     w.unmount()
   })
@@ -98,7 +98,7 @@ describe('RatesDialog', () => {
 
   it('shows the hotkeys in the button labels', async () => {
     const w = await mountDialog()
-    expect(w.findAll('footer button').map((b) => b.text())).toEqual(['New (F2)', 'Edit (F7)', 'Delete (F8)', 'Close'])
+    expect(w.findAll('footer button').map((b) => b.text())).toEqual(['New', 'Edit', 'Delete', 'Close'])
     w.unmount()
   })
 
@@ -143,7 +143,7 @@ describe('RatesDialog', () => {
       const w = await mountDialog()
       await w.find('.rates').trigger('keydown', {key: 'F8'})
       await flushPromises()
-      expect(useDialogs().confirm.value?.text).toContain('1 USD = 11950,75 UZS')
+      expect(useDialogs().confirm.value?.text).toContain('1 USD = 11\u00A0950,75 UZS')
       expect(exchangeRateService.deleteExchangeRate).not.toHaveBeenCalled()
       vi.mocked(exchangeRateService.listExchangeRates).mockResolvedValue({rates: [rate('1', '20261105000000')]})
       await answer(true)

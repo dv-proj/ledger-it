@@ -1,6 +1,7 @@
 import {computed, ref} from 'vue'
 import type {Unit} from '@/api/gen/unit'
 import {unitService} from '@/api/rpc'
+import {bumpRevision} from '@/catalog/revisions'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
 import {type MessageParams, translate, useI18n} from '@/i18n'
@@ -47,6 +48,7 @@ export function useUnitForm(edited: Unit | undefined) {
         ? await unitService.updateUnit({id: edited.id, unit: input})
         : await unitService.createUnit(input)
       violations.value = result.violations
+      if (result.violations.length === 0) bumpRevision('units')
       return result.violations.length > 0 ? undefined : (result.unit?.id ?? edited?.id)
     } catch (err) {
       dialogs.showError(err)

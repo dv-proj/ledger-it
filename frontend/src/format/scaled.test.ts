@@ -43,7 +43,7 @@ describe('formatQuantity and formatMoney', () => {
     expect(formatQuantity('3', undefined, ',')).toBe('3')
   })
   it('appends the currency symbol or the code when there is no symbol', () => {
-    expect(formatMoney('123456', {id: 'USD', denom: 100, symbol: '$'}, '.')).toBe('1234.56 $')
+    expect(formatMoney('123456', {id: 'USD', denom: 100, symbol: '$'}, '.')).toBe('1\u00A0234.56 $')
     expect(formatMoney('-100', {id: 'UZS', denom: 1, symbol: ''}, '.')).toBe('-100 UZS')
   })
 })
@@ -87,5 +87,21 @@ describe('limitQtyInput', () => {
     expect(limitQtyInput('1,5', 60 > 1 ? scaledDigits(60) : 0, ',')).toBe('1,5')
     expect(limitQtyInput('-', 3, ',')).toBe('-')
     expect(limitQtyInput('12.5', 3, ',')).toBe('12,5')
+  })
+})
+
+describe('grouping', () => {
+  const nb = '\u00A0'
+  it('groups money and quantities, keeps formatScaled ungrouped by default', () => {
+    expect(formatMoney('123456789', {id: 'USD', denom: 100, symbol: '$'}, ',')).toBe(`1${nb}234${nb}567,89 $`)
+    expect(formatQuantity('-1500000', {denom: 1000, code: 'kg'}, '.')).toBe(`-1${nb}500.000 kg`)
+    expect(formatScaled('123456789', 100, '.')).toBe('1234567.89')
+    expect(formatScaled('123456789', 100, '.', true)).toBe(`1${nb}234${nb}567.89`)
+  })
+
+  it('parses grouped quantities', () => {
+    expect(parseScaled(`-1${nb}500.5`, 1000, '.')).toBe('-1500500')
+    expect(parseScaled('1 500,5', 1000, ',')).toBe('1500500')
+    expect(limitQtyInput(`-1${nb}500`, 0, '.')).toBe('-1500')
   })
 })

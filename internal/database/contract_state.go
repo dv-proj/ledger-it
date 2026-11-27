@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 
 	"github.com/dv-proj/ledger-it/internal/ledger"
@@ -40,6 +41,20 @@ func (s *Service) saveStateOperation(ctx context.Context, id ledger.ContractBatc
 		return ledger.ContractBatch{}, nil, fmt.Errorf("begin contract state operation save: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	saved, vs, err := saveStateOperationTx(ctx, tx, id, in)
+	if err != nil || len(vs) > 0 {
+		return ledger.ContractBatch{}, vs, err
+	}
+	if err = tx.Commit(); err != nil {
+		return ledger.ContractBatch{}, nil, fmt.Errorf("commit contract state operation save: %w", err)
+	}
+	return saved, nil, nil
+}
+
+// saveStateOperationTx создает (id == 0) или изменяет операцию открытия или закрытия в транзакции tx и читает
+// результат; транзакцию фиксирует вызывающий. При нарушениях ничего не записано.
+func saveStateOperationTx(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID,
+	in ledger.ContractStateOperationInput) (ledger.ContractBatch, []ledger.Violation, error) {
 	var vs []ledger.Violation
 	contractID, op := in.ContractID, in.Operation
 	if id != 0 {
@@ -89,9 +104,6 @@ func (s *Service) saveStateOperation(ctx context.Context, id ledger.ContractBatc
 	saved, err := getContractBatch(ctx, tx, id)
 	if err != nil {
 		return ledger.ContractBatch{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("commit contract state operation save: %w", err)
 	}
 	return saved, nil, nil
 }

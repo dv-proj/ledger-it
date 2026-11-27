@@ -26,7 +26,7 @@ func TestDepositContractConversion(t *testing.T) {
 	want := wantContractInput
 	want.Kind = ledger.ContractKindDeposit
 	want.Deposit = &ledger.ContractDepositInput{Rate: 1025, Capitalization: true, DepositAccountID: 11, InterestAccountID: 12, PayoutAccountID: 13}
-	env.contract.CreateContractMock.Expect(minimock.AnyContext, want, false).Return(stored, nil, nil)
+	env.contract.CreateContractMock.Expect(minimock.AnyContext, want, nil, false).Return(stored, nil, nil)
 	resp := env.call(ledgerpb.ContractServiceCreateContractMethod, `{"contract":{"counterparty_id":2,"kind_id":"deposit","currency_id":"USD",`+
 		`"date_start":20260101,"date_end":20261231,"note":"staff","deposit":{"rate":1025,"capitalization":true,"deposit_account_id":11,`+
 		`"interest_account_id":12,"payout_account_id":13}}}`)

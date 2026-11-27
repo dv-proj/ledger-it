@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {nextTick, onMounted, ref, watch} from 'vue'
 import {type Account} from '@/api/gen/account'
 import {usePick} from '@/catalog/usePick'
@@ -59,6 +60,20 @@ watch(editor, (v) => {
   if (!v) void nextTick(() => tableEl.value?.focus())
 })
 
+watch(list.filterText, () => list.selectFirstMatch())
+
+// Клавиши поля фильтра: стрелки вверх/вниз двигают выбор в списке, Enter выбирает счет; Tab уходит в список
+function onFilterKeydown(e: KeyboardEvent): void {
+  if (e.altKey || e.ctrlKey || e.metaKey) return
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    list.onKey(e.key)
+  } else if (e.key === 'Enter') {
+    e.preventDefault()
+    activate()
+  }
+}
+
 // Горячие клавиши таблицы: Enter - выбрать, F2 - новый счет, F7 - изменить, F5 - обновить, стрелки - перемещение
 function onKeydown(e: KeyboardEvent): void {
   if (e.altKey || e.ctrlKey || e.metaKey) return
@@ -83,9 +98,11 @@ onMounted(() => void list.reload())
 </script>
 
 <template>
-  <BaseDialog :title="t('dialog.accounts.title')" resizable bounds-key="accounts_pick" initial-focus=".table-wrap" default-width="min(720px, 70vw)" default-height="min(520px, 80vh)"
+  <BaseDialog :title="t('dialog.accounts.title')" resizable bounds-key="accounts_pick" initial-focus=".filter-input" default-width="min(720px, 70vw)" default-height="min(520px, 80vh)"
               @close="emit('close')">
     <div class="accounts-pick">
+      <input v-model="list.filterText.value" type="text" class="filter-input" data-test="filter" autocomplete="off"
+             :placeholder="t('dialog.accounts.filter')" :aria-label="t('dialog.accounts.filter')" @keydown="onFilterKeydown">
       <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onKeydown">
         <table :style="tableStyle">
           <colgroup>
@@ -122,18 +139,18 @@ onMounted(() => void list.reload())
     <AccountEditDialog v-if="editor" :account="editor.account" :accounts="list.accounts.value" :parent-id="editor.parentId"
                        :currency-id="editor.currencyId" :kind-id="editor.kindId" @close="editor = null" @saved="onSaved"/>
     <template #footer>
-      <button type="button" class="btn" data-test="new" :title="`${t('accounts.button.new')} (F2)`" @click="openNew">{{ t('accounts.button.new') }} (F2)</button>
-      <button type="button" class="btn" data-test="edit" :disabled="!list.selected.value" :title="`${t('accounts.button.edit')} (F7)`" @click="openEdit">{{ t('accounts.button.edit') }} (F7)</button>
-      <button type="button" class="btn" :title="`${t('accounts.refresh')} (F5)`" :disabled="list.loading.value" @click="list.reload()">{{ t('accounts.refresh') }} (F5)</button>
+      <button type="button" class="btn" data-test="new" :title="`${t('accounts.button.new')} (F2)`" @click="openNew">{{ t('accounts.button.new') }}</button>
+      <button type="button" class="btn" data-test="edit" :disabled="!list.selected.value" :title="`${t('accounts.button.edit')} (F7)`" @click="openEdit">{{ t('accounts.button.edit') }}</button>
+      <button type="button" class="btn" :title="`${t('accounts.refresh')} (F5)`" :disabled="list.loading.value" @click="list.reload()">{{ t('accounts.refresh') }}</button>
       <button type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
-      <button type="button" class="btn" @click="emit('close')">{{ t('dialog.cancel') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t('dialog.cancel') }}</button>
     </template>
   </BaseDialog>
 </template>
 
 <style scoped>
-.accounts-pick { flex: 1; min-height: 200px; display: flex; flex-direction: column; }
-table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
+.accounts-pick { flex: 1; min-height: 200px; display: flex; flex-direction: column; gap: 6px; }
+table { table-layout: fixed; border-collapse: collapse; }
 th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 tbody tr { cursor: default; }

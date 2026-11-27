@@ -104,7 +104,7 @@ func loadBatches(ctx context.Context, q rowsQueryer, where string, args ...any) 
 	        c.id, c.symbol, c.name, c.denom, t.amount, t.counterparty_id, cp.full_code, cp.name,
 	        t.location_id, loc.code, loc.name, t.item_id, itm.sku, itm.name, ig.full_code, ity.id, ity.label,
 	        un.id, un.code, un.name, un.denom, t.qty,
-	        COALESCE(`+isTradingAccount+`, 0)
+	        COALESCE(`+isTradingAccount+`, 0), t.note
 	FROM ledger_trans t
 	LEFT JOIN ledger_accounts a ON a.id = t.ledger_account_id
 	LEFT JOIN currency c ON c.id = a.currency_id
@@ -135,7 +135,7 @@ func loadBatches(ctx context.Context, q rowsQueryer, where string, args ...any) 
 		if err = lines.Scan(&batchID, &l.ID, &account, &fullCode, &accName, &curID, &curSy, &curName, &denom,
 			&l.Amount, &counterparty, &cpFullCode, &cpName, &ref.location, &ref.locCode, &ref.locName, &ref.item, &ref.sku,
 			&ref.itemName, &ref.group, &ref.typeID, &ref.typeLabel, &ref.unit, &ref.unitCode, &ref.unitName, &ref.unitDenom,
-			&l.Qty, &l.AccountIsTrading); err != nil {
+			&l.Qty, &l.AccountIsTrading, &l.Note); err != nil {
 			return nil, fmt.Errorf("scan batch line: %w", err)
 		}
 		l.AccountID = ledger.AccountID(account.Int64)
@@ -299,9 +299,9 @@ func writeBatch(ctx context.Context, tx *sql.Tx, in ledger.BatchInput, lines []l
 		if _, err = tx.ExecContext(ctx,
 			// Валюта строки - валюта счета (NULL у строки без счета): ее сверяет составной внешний ключ.
 			`INSERT INTO ledger_trans (ledger_batch_id, ledger_account_id, amount, counterparty_id, currency_id,
-			   location_id, item_id, qty)
-			 VALUES (?, ?, ?, ?, (SELECT currency_id FROM ledger_accounts WHERE id = ?), ?, ?, ?)`,
-			int64(id), account, int64(l.Amount), counterparty, account, location, item, int64(l.Qty)); err != nil {
+			   location_id, item_id, qty, note)
+			 VALUES (?, ?, ?, ?, (SELECT currency_id FROM ledger_accounts WHERE id = ?), ?, ?, ?, ?)`,
+			int64(id), account, int64(l.Amount), counterparty, account, location, item, int64(l.Qty), l.Note); err != nil {
 			return 0, fmt.Errorf("insert batch line: %w", err)
 		}
 	}

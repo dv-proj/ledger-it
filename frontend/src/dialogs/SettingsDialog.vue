@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, onMounted, useId} from 'vue'
 import ComboBox from '@/components/ComboBox.vue'
 import FormatFields from '@/components/FormatFields.vue'
@@ -15,7 +16,8 @@ const {
   createdAt, currencies, loaded, busy, errors, generalError, tr,
 } = form
 const formId = useId()
-const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
+const saveLabel = computed(() => tr('dialog.save'))
+const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter'))
 const currencyOptions = computed(() => currencies.value.map((c) => ({value: c.id, label: c.name})))
 
 onMounted(async () => {
@@ -54,8 +56,8 @@ async function onSubmit() {
       </template>
     </form>
     <template #footer>
-      <button type="submit" class="btn" :form="formId" :disabled="busy || !loaded" :title="saveLabel">{{ saveLabel }}</button>
-      <button type="button" class="btn" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
+      <button type="submit" class="btn" :form="formId" :disabled="busy || !loaded" :title="saveHint">{{ saveLabel }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(tr, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
     </template>
   </BaseDialog>
 </template>

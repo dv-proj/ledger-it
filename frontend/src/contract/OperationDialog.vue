@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, useId} from 'vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import type {OperationCore} from './operationForm'
 
 // Общий каркас диалога операции договора: заголовок, форма с полями (слот), сообщение о проведенной операции, общие ошибки и кнопки
-// «Сохранить» (Ctrl+Enter), «Сохранить и провести» (Ctrl+Shift+Enter, F9), «Отменить проведение» (Shift+F9) у проведенной
+// «Сохранить» (Ctrl+Enter), «Сохранить и провести» (Ctrl+Shift+Enter), «Отменить проведение» (Shift+F9) у проведенной
 const props = withDefaults(defineProps<{ form: OperationCore; title: string; boundsKey: string; defaultWidth?: string }>(), {defaultWidth: 'min(560px, 90vw)'})
 // saved - id операции после сохранения/проведения/отмены (по нему список выбирает строку)
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
@@ -13,9 +14,12 @@ const formId = useId()
 const tr = props.form.tr
 const viewOnly = props.form.viewOnly
 const busy = props.form.busy
-const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
-const postLabel = computed(() => `${tr('dialog.payout_edit.save_and_post')} (Ctrl+Shift+Enter)`)
-const unpostLabel = computed(() => `${tr('contract.button.unpost')} (Shift+F9)`)
+const saveLabel = computed(() => tr('dialog.save'))
+const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter'))
+const postLabel = computed(() => tr('dialog.payout_edit.save_and_post'))
+const postHint = computed(() => hotkeyHint(tr, 'dialog.hint.save_and_post', 'Ctrl+Shift+Enter'))
+const unpostLabel = computed(() => tr('contract.button.unpost'))
+const unpostHint = computed(() => hotkeyHint(tr, 'dialog.hint.unpost', 'Shift+F9'))
 
 async function onSubmit(): Promise<void> {
   if (busy.value || viewOnly.value) return
@@ -42,11 +46,11 @@ async function onUnpost(): Promise<void> {
   }
 }
 
-// F9 - провести (после сохранения), Shift+F9 - отменить проведение; Ctrl+Enter обрабатывает BaseDialog
+// Shift+F9 - отменить проведение; Ctrl+Enter и Ctrl+Shift+Enter обрабатывает BaseDialog
 function onKeydown(e: KeyboardEvent): void {
-  if (e.key === 'F9') {
+  if (e.key === 'F9' && e.shiftKey) {
     e.preventDefault()
-    void (e.shiftKey ? onUnpost() : onSubmitAndPost())
+    void onUnpost()
   }
 }
 </script>
@@ -61,13 +65,13 @@ function onKeydown(e: KeyboardEvent): void {
     </form>
     <template #footer>
       <template v-if="viewOnly">
-        <button type="button" class="btn" data-test="unpost" :disabled="busy" :title="unpostLabel" @click="onUnpost">{{ unpostLabel }}</button>
+        <button type="button" class="btn" data-test="unpost" :disabled="busy" :title="unpostHint" @click="onUnpost">{{ unpostLabel }}</button>
       </template>
       <template v-else>
-        <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveLabel">{{ saveLabel }}</button>
-        <button type="button" class="btn" data-test="save-and-post" :disabled="busy" :title="postLabel" @click="onSubmitAndPost">{{ postLabel }}</button>
+        <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveHint">{{ saveLabel }}</button>
+        <button type="button" class="btn" data-test="save-and-post" :disabled="busy" :title="postHint" @click="onSubmitAndPost">{{ postLabel }}</button>
       </template>
-      <button type="button" class="btn" @click="emit('close')">{{ viewOnly ? tr('dialog.close') : tr('dialog.cancel') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(tr, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ viewOnly ? tr('dialog.close') : tr('dialog.cancel') }}</button>
     </template>
   </BaseDialog>
 </template>

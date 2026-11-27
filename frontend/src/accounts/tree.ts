@@ -25,7 +25,7 @@ export function visibleNodes<T extends TreeNode>(nodes: readonly T[], collapsed:
 
 /** Подпись суммы: число по знакам дроби валюты и разделителю БД, затем символ (при пустом символе - код валюты). */
 export function formatBalance(minor: string, currency: Account['currency'], separator: string): string {
-  const text = formatMinor(minor, fractionDigits(currency?.denom ?? 1), separator)
+  const text = formatMinor(minor, fractionDigits(currency?.denom ?? 1), separator, true)
   if (text === '') return ''
   const unit = currency ? currency.symbol || currency.id : ''
   return unit ? `${text} ${unit}` : text
@@ -41,6 +41,27 @@ export function missingRatesText(pairs: CurrencyPair[]): string {
 
 /** Подпись валюты счета: код и название. */
 export const accountCurrencyLabel = (currency: Account['currency']): string => (currency ? [currency.id, currency.name].filter(Boolean).join(' ') : '')
+
+/**
+ * Узлы, подходящие под match, и их предки (чтобы найденное было видно в дереве); свертывание не учитывается.
+ * Порядок сервера сохраняется.
+ */
+export function filterNodes<T extends TreeNode>(nodes: readonly T[], match: (node: T) => boolean): T[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  const keep = new Set<string>()
+  for (const n of nodes) {
+    if (!match(n)) continue
+    for (let cur: T | undefined = n; cur && !keep.has(cur.id); cur = isTop(cur.parent_id) ? undefined : byId.get(cur.parent_id)) keep.add(cur.id)
+  }
+  return nodes.filter((n) => keep.has(n.id))
+}
+
+/** Счет подходит под текст фильтра: подстрока кода, полного кода или названия без учета регистра; пустой текст - любой. */
+export function accountMatches(a: Account, text: string): boolean {
+  const q = text.trim().toLowerCase()
+  if (!q) return true
+  return [a.code, a.full_code, a.name].some((v) => (v ?? '').toLowerCase().includes(q))
+}
 
 /** Счета, видимые при заданном наборе свернутых. */
 export const visibleAccounts = (accounts: Account[], collapsed: ReadonlySet<string>): Account[] => visibleNodes(accounts, collapsed)

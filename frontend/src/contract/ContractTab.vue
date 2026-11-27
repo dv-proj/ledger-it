@@ -22,13 +22,15 @@ import {useKindOperations} from './kindOperations'
 import {enumLabel} from './labels'
 import {useOperationsList} from './operationsList'
 import {
-  AMEND_OPERATION, isAmountOperation, isUnplannedOperation, LOAN_PAYMENT_OPERATION, OTHER_PAYMENT_OPERATION, PAYOUT_OPERATION,
+  AMEND_OPERATION, isAmountOperation, LOAN_PAYMENT_OPERATION, OTHER_PAYMENT_OPERATION, PAYOUT_OPERATION,
 } from './operationRows'
 import LoanPaymentEditDialog from './LoanPaymentEditDialog.vue'
 import LoanPaymentsDialog from './LoanPaymentsDialog.vue'
 import OtherPaymentEditDialog from './OtherPaymentEditDialog.vue'
 import PayoutEditDialog from './PayoutEditDialog.vue'
+import type {OperationCopy} from './operationForm'
 import RemindDraftsDialog from './RemindDraftsDialog.vue'
+import {draftsSample} from './remindDraftsForm'
 import StateOperationEditDialog from './StateOperationEditDialog.vue'
 import type {StateOperationId} from './stateOperationForm'
 import {contractNewRequest} from './newRequest'
@@ -49,8 +51,9 @@ const kindOps = useKindOperations()
 // Редактор договора открыт: null - закрыт, {contract: undefined, kind} - новый договор вида kind; savedId - договор, сохраненный в редакторе
 const editor = ref<{ contract?: Contract; kind?: string; savedId?: string } | null>(null)
 // Редактор операции открыт: kind - id операции договора (по нему выбирается диалог); batch не задана - новая операция; savedId - операция, сохраненная в редакторе
-const opEditor = ref<{ kind: string; batch?: ContractBatch; savedId?: string } | null>(null)
-// Диалог «Создать черновики» по правилам напоминаний: образец - выбранная операция
+// copy - новая операция-копия образца («Дублировать»)
+const opEditor = ref<{ kind: string; batch?: ContractBatch; copy?: OperationCopy; savedId?: string } | null>(null)
+// Диалог «Создать черновики» по правилам напоминаний: образец - выбранная операция или последняя операция с правилами
 const draftsDialog = ref<{ sample: ContractBatch; created: boolean } | null>(null)
 // Диалог «Рассчитать платежи» по кредиту: created - черновики созданы
 const paymentsDialog = ref<{ created: boolean } | null>(null)
@@ -110,12 +113,9 @@ const canOpPost = canOpDelete
 const canOpUnpost = computed(() => !!opSelected.value?.posted)
 // Кредит: платежи создаются расчетом («Рассчитать платежи»), а не копиями по правилам напоминаний
 const isLoan = computed(() => selected.value?.kind?.id === LOAN_KIND)
-// «Создать черновики»: выбрана операция (не открытие/закрытие/изменение условий, не платеж кредита), для которой у договора есть правила напоминаний
-const canDrafts = computed(() => {
-  const id = opSelected.value?.operation?.id
-  if (!id || isUnplannedOperation(id) || (isLoan.value && id === LOAN_PAYMENT_OPERATION)) return false
-  return !!selected.value?.remind_rules.some((r) => r.operation_id === id)
-})
+// «Создать черновики»: образец - выбранная операция с правилами напоминаний, иначе последняя такая операция договора (draftsSample)
+const draftsSampleBatch = computed(() => draftsSample(selected.value, ops.batches.value, opSelected.value))
+const canDrafts = computed(() => !!draftsSampleBatch.value)
 // «Рассчитать платежи»: у открытого кредита
 const canCalcPayments = computed(() => isLoan.value && selected.value?.state?.id === 'open')
 
@@ -134,8 +134,8 @@ const openEdit = (): void => {
   if (c) editor.value = {contract: c}
 }
 const openDrafts = (): void => {
-  const b = opSelected.value
-  if (b && canDrafts.value) draftsDialog.value = {sample: b, created: false}
+  const b = draftsSampleBatch.value
+  if (b) draftsDialog.value = {sample: b, created: false}
 }
 const openCalcPayments = (): void => {
   if (canCalcPayments.value) paymentsDialog.value = {created: false}
@@ -171,9 +171,10 @@ async function removeOperation(): Promise<void> {
   await ops.removeSelected()
   focusOpTable()
 }
-async function duplicateOperation(): Promise<void> {
-  await ops.duplicateSelected()
-  focusOpTable()
+// «Дублировать»: диалог создания операции того же вида, заполненный полями выбранной, с текущим моментом; сохраняет пользователь
+function duplicateOperation(): void {
+  const copy = ops.duplicateSource()
+  if (copy) opEditor.value = {kind: copy.batch.operation?.id ?? PAYOUT_OPERATION, copy}
 }
 
 // Быстрый путь: операция открытия/закрытия создается и проводится; список операций перечитывается, если она создана
@@ -193,8 +194,7 @@ function onWindowKeydown(e: KeyboardEvent): void {
       void removeOperation()
     } else if (e.key === 'F6') {
       e.preventDefault()
-      if (!selectedLedger.value) return
-      void duplicateOperation()
+      duplicateOperation()
     } else if (e.key === 'F2') {
       e.preventDefault()
       // Выпадающий список операций вида договора
@@ -402,7 +402,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
               <td>{{ row.counterparty }}</td>
               <td>{{ row.currency }}</td>
               <td>{{ row.dateStart }}</td>
-              <td>{{ row.dateEnd }}</td>
+              <td :class="{negative: row.overdue}" data-test="date-end">{{ row.dateEnd }}</td>
               <td class="num">{{ row.balance }}</td>
               <td class="num" :class="{negative: row.overLimit}" data-test="available">{{ row.available }}</td>
               <td class="num">{{ row.rate }}</td>
@@ -435,7 +435,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             <button type="button" class="btn" data-test="op-delete" :title="`${t('contract.button.delete')} (Ctrl+F8)`" :disabled="!canOpDelete" @click="removeOperation">{{ t('contract.button.delete') }} (Ctrl+F8)</button>
             <button type="button" class="btn" data-test="op-post" :title="`${t('contract.button.post')} (F9)`" :disabled="!canOpPost" @click="ops.post()">{{ t('contract.button.post') }} (F9)</button>
             <button type="button" class="btn" data-test="op-unpost" :title="`${t('contract.button.unpost')} (Shift+F9)`" :disabled="!canOpUnpost" @click="ops.unpost()">{{ t('contract.button.unpost') }} (Shift+F9)</button>
-            <button type="button" class="btn" data-test="op-duplicate" :title="`${t('doc.duplicate_hint')} (Ctrl+F6)`" :disabled="!selectedLedger" @click="duplicateOperation">{{ t('doc.duplicate') }}</button>
+            <button type="button" class="btn" data-test="op-duplicate" :title="`${t('contract.button.duplicate_hint')} (Ctrl+F6)`" :disabled="!selectedLedger" @click="duplicateOperation">{{ t('doc.duplicate') }}</button>
             <button type="button" class="btn" data-test="op-drafts" :title="t('contract.button.drafts_hint')" :disabled="!canDrafts" @click="openDrafts">{{ t('contract.button.drafts') }}</button>
             <button v-if="isLoan" type="button" class="btn" data-test="op-calc-payments" :title="t('contract.button.calc_payments_hint')" :disabled="!canCalcPayments"
                     @click="openCalcPayments">{{ t('contract.button.calc_payments') }}</button>
@@ -465,7 +465,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
                 <td>{{ row.dateTime }}</td>
                 <td>{{ row.operation }}</td>
                 <td>{{ t(row.posted ? 'contract.status.posted' : 'contract.status.not_posted') }}</td>
-                <td class="num">{{ row.net }}</td>
+                <td class="num" :class="{'amount-minus': row.sign < 0}" data-test="op-amount">{{ row.net }}</td>
                 <td :title="row.changes || undefined">{{ row.note }}</td>
               </tr>
               <tr v-if="ops.rows.value.length === 0 && ops.loaded.value" class="empty">
@@ -480,11 +480,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 
     <ContractEditDialog v-if="editor" :contract="editor.contract" :kind="editor.kind" @close="closeEditor" @saved="onEditorSaved" @amend="onEditorAmend"/>
     <template v-if="opEditor && selected">
-      <PayoutEditDialog v-if="opEditor.kind === PAYOUT_OPERATION" :contract="selected" :batch="opEditor.batch" @close="closeOpEditor" @saved="onOpEditorSaved"/>
-      <DepositOperationEditDialog v-else-if="isAmountOperation(opEditor.kind)" :contract="selected" :operation="opEditor.kind" :batch="opEditor.batch"
+      <PayoutEditDialog v-if="opEditor.kind === PAYOUT_OPERATION" :contract="selected" :batch="opEditor.batch" :copy="opEditor.copy" @close="closeOpEditor" @saved="onOpEditorSaved"/>
+      <DepositOperationEditDialog v-else-if="isAmountOperation(opEditor.kind)" :contract="selected" :operation="opEditor.kind" :batch="opEditor.batch" :copy="opEditor.copy"
                                   @close="closeOpEditor" @saved="onOpEditorSaved"/>
-      <LoanPaymentEditDialog v-else-if="opEditor.kind === LOAN_PAYMENT_OPERATION" :contract="selected" :batch="opEditor.batch" @close="closeOpEditor" @saved="onOpEditorSaved"/>
-      <OtherPaymentEditDialog v-else-if="opEditor.kind === OTHER_PAYMENT_OPERATION" :contract="selected" :batch="opEditor.batch" @close="closeOpEditor" @saved="onOpEditorSaved"/>
+      <LoanPaymentEditDialog v-else-if="opEditor.kind === LOAN_PAYMENT_OPERATION" :contract="selected" :batch="opEditor.batch" :copy="opEditor.copy"
+                           @close="closeOpEditor" @saved="onOpEditorSaved"/>
+      <OtherPaymentEditDialog v-else-if="opEditor.kind === OTHER_PAYMENT_OPERATION" :contract="selected" :batch="opEditor.batch" :copy="opEditor.copy"
+                            @close="closeOpEditor" @saved="onOpEditorSaved"/>
       <AmendEditDialog v-else-if="opEditor.kind === AMEND_OPERATION" :contract="selected" :batch="opEditor.batch" @close="closeOpEditor" @saved="onOpEditorSaved"/>
       <StateOperationEditDialog v-else :contract="selected" :operation="opEditor.kind as StateOperationId" :batch="opEditor.batch"
                                 @close="closeOpEditor" @saved="onOpEditorSaved"/>
@@ -514,11 +516,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 .table-wrap { flex: 1; min-height: 0; }
 .menu-item { padding: 3px 12px; color: inherit; font: inherit; text-align: left; background: transparent; border: none; white-space: nowrap; cursor: pointer; }
 .menu-item:hover:not(:disabled), .menu-item:focus { background: var(--hover); outline: none; }
-table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
+table { table-layout: fixed; border-collapse: collapse; }
 th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .negative { color: var(--danger); }
+/* Суммы операций: уменьшающие остаток договора сдвинуты влево от остальных - положительные и отрицательные стоят в разных визуальных столбцах */
+.amount-minus { padding-right: 4.5em; }
 tbody tr { cursor: default; }
 tbody tr.selected { background: var(--hover); }
 tbody tr.empty td { color: var(--text-disabled); text-align: center; }

@@ -1,6 +1,7 @@
 import {computed, ref} from 'vue'
 import {ExpenseOnPurchase, type ItemGroup} from '@/api/gen/itemgroup'
 import {itemGroupService} from '@/api/rpc'
+import {bumpRevision} from '@/catalog/revisions'
 import {accountFieldValue, accountInputId, inheritedHint, useAccountChoices} from '@/accounts/accountField'
 import {parentCandidates} from '@/accounts/accountForm'
 import {useDialogs} from '@/dialogs/store'
@@ -93,6 +94,7 @@ export function useItemGroupForm(init: ItemGroupFormInit, groups: () => readonly
         ? await itemGroupService.updateItemGroup({id: edited.id, item_group: input})
         : await itemGroupService.createItemGroup(input)
       violations.value = result.violations
+      if (result.violations.length === 0) bumpRevision('itemGroups')
       return result.violations.length > 0 ? undefined : (result.item_group?.id ?? edited?.id)
     } catch (err) {
       dialogs.showError(err)

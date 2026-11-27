@@ -520,7 +520,8 @@ func TestRevolvingLoan(t *testing.T) {
 }
 
 // Тестовые данные: аннуитетный кредит открыт, по нему получение, два проведенных платежа и пени; кредит равными долями -
-// черновик; кредитная карта - открытая возобновляемая линия: долг - остаток счета карты (покупки минус платеж).
+// черновик; кредитная карта - открытая возобновляемая линия: долг - остаток счета карты (покупки минус платеж и движения по
+// карте).
 func TestTestDataLoans(t *testing.T) {
 	env := testDataEnv(t, time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC), i18n.Default, 100)
 	list, err := env.svc.ListContracts(env.ctx, ledger.ContractFilter{Kind: ledger.ContractKindLoan})
@@ -528,7 +529,7 @@ func TestTestDataLoans(t *testing.T) {
 		t.Fatalf("loans = %d, err = %v", len(list), err)
 	}
 	card, equal, annuity := list[0], list[1], list[2]
-	if card.State.ID != ledger.ContractOpen || !card.IsRevolving() || card.Balance != 420*100 || card.Available() != 1080*100 ||
+	if card.State.ID != ledger.ContractOpen || !card.IsRevolving() || card.Balance != 345*100 || card.Available() != 1155*100 ||
 		card.Balance != ledger.Amount(-env.queryInt(`SELECT balance FROM ledger_accounts WHERE id = ?`, int64(card.Loan.LoanAccount.ID))) {
 		t.Errorf("credit card = %+v / %+v", card, card.Loan)
 	}

@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {nextTick, onMounted, ref, watch} from 'vue'
 import type {Unit} from '@/api/gen/unit'
 import {usePick} from '@/catalog/usePick'
 import CatalogFrame from '@/catalog/CatalogFrame.vue'
+import FilterInput from '@/catalog/FilterInput.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useColumnWidths} from '@/table/useColumnWidths'
@@ -16,7 +18,7 @@ const emit = defineEmits<{ close: []; pick: [id: string] }>()
 const {t} = useI18n()
 const dialogs = useDialogs()
 const list = useUnitList()
-const {items, selectedId, selected} = list
+const {rows, selectedId, selected} = list
 
 // Редактор открыт: null - закрыт, {unit: undefined} - новая единица измерения
 const editor = ref<{ unit?: Unit } | null>(null)
@@ -34,6 +36,7 @@ const tableEl = ref<HTMLElement | null>(null)
 const focusTable = (): void => void nextTick(() => tableEl.value?.focus())
 
 onMounted(() => void list.init())
+watch(list.filterText, () => list.selectFirstMatch())
 // После закрытия редактора фокус возвращается к таблице
 watch(editor, (v) => {
   if (!v) focusTable()
@@ -89,9 +92,10 @@ function onTableKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <CatalogFrame :title="t('dialog.units.title')" bounds-key="units" reference="units" :pick-mode="pickMode" :as-tab="asTab" initial-focus=".table-wrap" default-width="min(620px, 70vw)" default-height="min(480px, 80vh)"
+  <CatalogFrame :title="t('dialog.units.title')" bounds-key="units" reference="units" :pick-mode="pickMode" :as-tab="asTab" :initial-focus="pickMode ? '.filter-input' : '.table-wrap'" default-width="min(620px, 70vw)" default-height="min(480px, 80vh)"
               @close="emit('close')" @keydown="onKeydown">
     <div class="units">
+      <FilterInput v-model="list.filterText.value" :placeholder="t('dialog.filter.code_name')" @move="list.move" @enter="activate"/>
       <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">
         <table :style="tableStyle">
           <colgroup>
@@ -106,14 +110,14 @@ function onTableKeydown(e: KeyboardEvent): void {
           </tr>
           </thead>
           <tbody>
-          <tr v-for="u in items" :key="u.id" :class="{selected: u.id === selectedId}" :aria-selected="u.id === selectedId"
+          <tr v-for="u in rows" :key="u.id" :class="{selected: u.id === selectedId}" :aria-selected="u.id === selectedId"
               @click="list.select(u.id)" @dblclick="list.select(u.id); activate()">
             <td>{{ u.code }}</td>
             <td>{{ u.name }}</td>
             <td class="num">{{ u.denom }}</td>
             <td class="mark" :title="u.used ? t('units.used') : undefined" :aria-label="u.used ? t('units.used') : undefined">{{ u.used ? '✓' : '' }}</td>
           </tr>
-          <tr v-if="items.length === 0 && list.loaded.value" class="empty">
+          <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
             <td colspan="4">{{ t('units.empty') }}</td>
           </tr>
           </tbody>
@@ -121,20 +125,20 @@ function onTableKeydown(e: KeyboardEvent): void {
       </div>
     </div>
     <template #footer>
-      <button type="button" class="btn" :title="`${t('units.button.new')} (F2)`" @click="openNew">{{ t('units.button.new') }} (F2)</button>
-      <button type="button" class="btn" :title="`${t('units.button.edit')} (F7)`" :disabled="!selected" @click="openEdit">{{ t('units.button.edit') }} (F7)</button>
-      <button type="button" class="btn" :title="`${t('units.button.delete')} (F8)`" :disabled="!selected" @click="removeSelected">{{ t('units.button.delete') }} (F8)</button>
-      <button type="button" class="btn" :title="`${t('units.button.refresh')} (F5)`" :disabled="list.loading.value" @click="list.reload()">{{ t('units.button.refresh') }} (F5)</button>
+      <button type="button" class="btn" :title="`${t('units.button.new')} (F2)`" @click="openNew">{{ t('units.button.new') }}</button>
+      <button type="button" class="btn" :title="`${t('units.button.edit')} (F7)`" :disabled="!selected" @click="openEdit">{{ t('units.button.edit') }}</button>
+      <button type="button" class="btn" :title="`${t('units.button.delete')} (F8)`" :disabled="!selected" @click="removeSelected">{{ t('units.button.delete') }}</button>
+      <button type="button" class="btn" :title="`${t('units.button.refresh')} (F5)`" :disabled="list.loading.value" @click="list.reload()">{{ t('units.button.refresh') }}</button>
       <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
-      <button type="button" class="btn" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
     </template>
   </CatalogFrame>
   <UnitEditDialog v-if="editor" :unit="editor.unit" @close="editor = null" @saved="onSaved"/>
 </template>
 
 <style scoped>
-.units { flex: 1; min-height: 200px; display: flex; flex-direction: column; }
-table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
+.units { flex: 1; min-height: 200px; display: flex; flex-direction: column; gap: 6px; }
+table { table-layout: fixed; border-collapse: collapse; }
 th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }

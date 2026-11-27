@@ -191,7 +191,7 @@ func decodeContractResult(t *testing.T, resp rpcResponse) contractResultJSON {
 
 func TestCreateAndUpdateContractConvertRequest(t *testing.T) {
 	env := newContractEnv(t)
-	env.contract.CreateContractMock.Expect(minimock.AnyContext, wantContractInput, false).Return(storedContract(), nil, nil)
+	env.contract.CreateContractMock.Expect(minimock.AnyContext, wantContractInput, nil, false).Return(storedContract(), nil, nil)
 	got := decodeContractResult(t, env.call(ledgerpb.ContractServiceCreateContractMethod, `{"contract":`+contractInputJSON+`}`))
 	if got.Contract == nil || got.Contract.ID != 5 || len(got.Violations) != 0 {
 		t.Errorf("create = %+v", got)
@@ -210,6 +210,18 @@ func TestCreateAndUpdateContractConvertRequest(t *testing.T) {
 	}
 }
 
+// Начальный взнос вклада передается оболочке вместе с договором.
+func TestCreateContractPassesDepositStart(t *testing.T) {
+	env := newContractEnv(t)
+	start := &ledger.ContractDepositStartInput{Amount: 150000, AccountID: 12, Note: "initial"}
+	env.contract.CreateContractMock.Expect(minimock.AnyContext, wantContractInput, start, true).Return(storedContract(), nil, nil)
+	got := decodeContractResult(t, env.call(ledgerpb.ContractServiceCreateContractMethod, `{"contract":`+contractInputJSON+
+		`,"deposit_start":{"amount":"150000","account_id":"12","note":"initial"},"confirm_warnings":true}`))
+	if got.Contract == nil || got.Contract.ID != 5 || len(got.Violations) != 0 {
+		t.Errorf("create with deposit start = %+v", got)
+	}
+}
+
 func TestContractViolationsAreReturnedInResult(t *testing.T) {
 	env := newContractEnv(t)
 	env.contract.CreateContractMock.Return(ledger.Contract{}, []ledger.Violation{ledger.ContractCounterpartyRequired(), ledger.ContractDatesOrder()}, nil)
@@ -225,8 +237,8 @@ func TestContractViolationsAreReturnedInResult(t *testing.T) {
 func TestContractWarningsAreReturnedSeparately(t *testing.T) {
 	env := newContractEnv(t)
 	warning := ledger.ContractLoanAccountKindInvalid(7)
-	env.contract.CreateContractMock.When(minimock.AnyContext, wantContractInput, false).Then(ledger.Contract{}, []ledger.Violation{warning}, nil)
-	env.contract.CreateContractMock.When(minimock.AnyContext, wantContractInput, true).Then(storedContract(), []ledger.Violation{warning}, nil)
+	env.contract.CreateContractMock.When(minimock.AnyContext, wantContractInput, nil, false).Then(ledger.Contract{}, []ledger.Violation{warning}, nil)
+	env.contract.CreateContractMock.When(minimock.AnyContext, wantContractInput, nil, true).Then(storedContract(), []ledger.Violation{warning}, nil)
 	got := decodeContractResult(t, env.call(ledgerpb.ContractServiceCreateContractMethod, `{"contract":`+contractInputJSON+`}`))
 	if got.Contract != nil || len(got.Violations) != 0 || len(got.Warnings) != 1 || got.Warnings[0].Field != "loan.loan_account_id" ||
 		got.Warnings[0].Key != ledger.KeyContractLoanAccountKind {

@@ -8,6 +8,7 @@ import {openExchangesTab} from '@/exchanges/openTab'
 import {openInventTab, openNewInvent} from '@/invent/openTab'
 import {openContractsTab, openNewContract} from '@/contract/openTab'
 import {openNewPurch, openPurchTab} from '@/purch/openTab'
+import {openAccountMovementTab, openNewAccountMovement} from '@/movement/openTab'
 import {openNewSales, openSalesTab} from '@/sales/openTab'
 import {openItemStocksTab} from '@/reports/openTab'
 import type {MessageKey} from '@/i18n'
@@ -39,6 +40,8 @@ export type CommandId =
   | 'invent.new.writeoff'
   | 'purch.open'
   | 'purch.new'
+  | 'accountMovement.open'
+  | 'accountMovement.new'
   | 'sales.open'
   | 'sales.new'
   | 'contracts.open'
@@ -85,6 +88,8 @@ const commands: Record<CommandId, Command> = {
   'invent.new.writeoff': {id: 'invent.new.writeoff', labelKey: 'invent.command.new_writeoff', enabled: shell.hasDatabase, run: () => openNewInvent('writeoff')},
   'purch.open': {id: 'purch.open', labelKey: 'menu.operations.purch', icon: WINDOW_ICONS.purch, enabled: shell.hasDatabase, run: openPurchTab},
   'purch.new': {id: 'purch.new', labelKey: 'purch.command.new', enabled: shell.hasDatabase, run: openNewPurch},
+  'accountMovement.open': {id: 'accountMovement.open', labelKey: 'menu.operations.account_movement', icon: WINDOW_ICONS.accountMovement, enabled: shell.hasDatabase, run: openAccountMovementTab},
+  'accountMovement.new': {id: 'accountMovement.new', labelKey: 'account_movement.command.new', enabled: shell.hasDatabase, run: openNewAccountMovement},
   'sales.open': {id: 'sales.open', labelKey: 'menu.operations.sales', icon: WINDOW_ICONS.sales, enabled: shell.hasDatabase, run: openSalesTab},
   'sales.new': {id: 'sales.new', labelKey: 'sales.command.new', enabled: shell.hasDatabase, run: openNewSales},
   'contracts.open': {id: 'contracts.open', labelKey: 'menu.operations.contracts', icon: WINDOW_ICONS.contracts, enabled: shell.hasDatabase, run: openContractsTab},
