@@ -125,11 +125,11 @@ function onTableKeydown(e: KeyboardEvent): void {
       </div>
     </div>
     <template #footer>
-      <button type="button" class="btn" :title="`${t('units.button.new')} (F2)`" @click="openNew">{{ t('units.button.new') }}</button>
-      <button type="button" class="btn" :title="`${t('units.button.edit')} (F7)`" :disabled="!selected" @click="openEdit">{{ t('units.button.edit') }}</button>
-      <button type="button" class="btn" :title="`${t('units.button.delete')} (F8)`" :disabled="!selected" @click="removeSelected">{{ t('units.button.delete') }}</button>
-      <button type="button" class="btn" :title="`${t('units.button.refresh')} (F5)`" :disabled="list.loading.value" @click="list.reload()">{{ t('units.button.refresh') }}</button>
-      <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'toolbar.hint.ref_new', 'F2')" @click="openNew">{{ t('units.button.new') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'toolbar.hint.ref_edit', 'F7')" :disabled="!selected" @click="openEdit">{{ t('units.button.edit') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'toolbar.hint.ref_delete', 'F8')" :disabled="!selected" @click="removeSelected">{{ t('units.button.delete') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" :disabled="list.loading.value" @click="list.reload()">{{ t('units.button.refresh') }}</button>
+      <button v-if="picking" type="button" class="btn" data-test="pick" :title="hotkeyHint(t, 'dialog.hint.select', 'Enter')" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
       <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
     </template>
   </CatalogFrame>

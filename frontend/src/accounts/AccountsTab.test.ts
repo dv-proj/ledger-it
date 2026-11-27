@@ -144,9 +144,9 @@ describe('AccountsTab', () => {
     await w.findAll('tbody tr')[i]!.trigger('click')
   }
 
-  it('labels the buttons with their hotkeys', async () => {
+  it('labels the buttons without hotkeys', async () => {
     const w = await mountTab()
-    expect(w.findAll('.accounts .btn').map((b) => b.text())).toEqual(['New (F2)', 'Edit (F7)', 'Delete (F8)', 'Refresh (F5)'])
+    expect(w.findAll('.accounts .btn').map((b) => b.text())).toEqual(['New', 'Edit', 'Delete', 'Refresh'])
   })
 
   it('F2 opens a new account next to the selected one', async () => {

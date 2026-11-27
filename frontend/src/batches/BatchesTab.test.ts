@@ -400,7 +400,7 @@ describe('BatchesTab', () => {
     expect(state()).toEqual([false, false, false, false, false, true, false])
     await w.findAll('tbody tr')[3]!.trigger('click')
     expect(state()).toEqual([false, false, true, false, true, false, false])
-    expect(w.findAll('.bar .btn').map((b) => b.text())).toEqual(['New (F2)', 'Open (F7)', 'Delete (F8)', 'Duplicate', 'Post (F9)', 'Unpost (Shift+F9)', 'Refresh (F5)'])
+    expect(w.findAll('.bar .btn').map((b) => b.text())).toEqual(['New', 'Open', 'Delete', 'Duplicate', 'Post', 'Unpost', 'Refresh'])
   })
 
   it('duplicates the selected operation (also from a line row) with its type in the note and selects the copy', async () => {

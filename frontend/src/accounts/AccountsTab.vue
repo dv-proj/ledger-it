@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {type Account} from '@/api/gen/account'
 import {CounterpartyRequirement} from '@/api/gen/counterparty'
@@ -123,10 +124,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 <template>
   <div class="accounts">
     <div class="bar">
-      <button type="button" class="btn" :title="`${t('accounts.button.new')} (F2)`" @click="openNew()">{{ t('accounts.button.new') }} (F2)</button>
-      <button type="button" class="btn" :disabled="!list.selected.value" :title="`${t('accounts.button.edit')} (F7)`" @click="openEdit">{{ t('accounts.button.edit') }} (F7)</button>
-      <button type="button" class="btn" :disabled="!list.selected.value" :title="`${t('accounts.button.delete')} (F8)`" @click="list.removeSelected()">{{ t('accounts.button.delete') }} (F8)</button>
-      <button type="button" class="btn" :disabled="list.loading.value" :title="`${t('accounts.refresh')} (F5)`" @click="list.reload()">{{ t('accounts.refresh') }} (F5)</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'toolbar.hint.account_new', 'F2')" @click="openNew()">{{ t('accounts.button.new') }}</button>
+      <button type="button" class="btn" :disabled="!list.selected.value" :title="hotkeyHint(t, 'toolbar.hint.account_edit', 'F7')" @click="openEdit">{{ t('accounts.button.edit') }}</button>
+      <button type="button" class="btn" :disabled="!list.selected.value" :title="hotkeyHint(t, 'toolbar.hint.account_delete', 'F8')" @click="list.removeSelected()">{{ t('accounts.button.delete') }}</button>
+      <button type="button" class="btn" :disabled="list.loading.value" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" @click="list.reload()">{{ t('accounts.refresh') }}</button>
     </div>
     <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onKeydown">
       <table :style="tableStyle">

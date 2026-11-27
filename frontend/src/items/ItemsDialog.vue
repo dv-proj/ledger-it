@@ -210,9 +210,9 @@ function onItemsKeydown(e: KeyboardEvent): void {
     <div ref="windowEl" class="items-window" :class="{dragging: split.dragging.value}">
       <section ref="groupsPane" class="pane groups" :style="split.leftStyle.value" @focusin="activePane = 'groups'">
         <div class="bar">
-          <button type="button" class="btn" data-test="group-new" :title="`${t('item_groups.button.new')} (F2)`" @click="openNewGroup">{{ t('item_groups.button.new') }}</button>
-          <button type="button" class="btn" data-test="group-edit" :title="`${t('item_groups.button.edit')} (F7)`" :disabled="!hasGroup" @click="openEditGroup">{{ t('item_groups.button.edit') }}</button>
-          <button type="button" class="btn" data-test="group-delete" :title="`${t('item_groups.button.delete')} (F8)`" :disabled="!hasGroup" @click="removeGroup">{{ t('item_groups.button.delete') }}</button>
+          <button type="button" class="btn" data-test="group-new" :title="hotkeyHint(t, 'toolbar.hint.group_new', 'F2')" @click="openNewGroup">{{ t('item_groups.button.new') }}</button>
+          <button type="button" class="btn" data-test="group-edit" :title="hotkeyHint(t, 'toolbar.hint.group_edit', 'F7')" :disabled="!hasGroup" @click="openEditGroup">{{ t('item_groups.button.edit') }}</button>
+          <button type="button" class="btn" data-test="group-delete" :title="hotkeyHint(t, 'toolbar.hint.group_delete', 'F8')" :disabled="!hasGroup" @click="removeGroup">{{ t('item_groups.button.delete') }}</button>
         </div>
         <FilterInput v-if="pickingGroup" v-model="groups.filterText.value" :placeholder="t('dialog.filter.code_name')"
                      @move="(step) => groups.onKey(step > 0 ? 'ArrowDown' : 'ArrowUp')" @enter="activateGroup"/>
@@ -254,9 +254,9 @@ function onItemsKeydown(e: KeyboardEvent): void {
 
       <section class="pane list" @focusin="activePane = 'items'">
         <div class="bar">
-          <button type="button" class="btn" data-test="item-new" :title="`${t('items.button.new')} (F2)`" :disabled="!hasGroup" @click="openNewItem">{{ t('items.button.new') }}</button>
-          <button type="button" class="btn" data-test="item-edit" :title="`${t('items.button.edit')} (F7)`" :disabled="!item" @click="openEditItem">{{ t('items.button.edit') }}</button>
-          <button type="button" class="btn" data-test="item-delete" :title="`${t('items.button.delete')} (F8)`" :disabled="!item" @click="removeItem">{{ t('items.button.delete') }}</button>
+          <button type="button" class="btn" data-test="item-new" :title="hotkeyHint(t, 'toolbar.hint.ref_new', 'F2')" :disabled="!hasGroup" @click="openNewItem">{{ t('items.button.new') }}</button>
+          <button type="button" class="btn" data-test="item-edit" :title="hotkeyHint(t, 'toolbar.hint.ref_edit', 'F7')" :disabled="!item" @click="openEditItem">{{ t('items.button.edit') }}</button>
+          <button type="button" class="btn" data-test="item-delete" :title="hotkeyHint(t, 'toolbar.hint.ref_delete', 'F8')" :disabled="!item" @click="removeItem">{{ t('items.button.delete') }}</button>
           <label class="check">
             <input v-model="items.includeSubgroups.value" type="checkbox" data-test="include-subgroups">
             <span>{{ t('items.filter.include_subgroups') }}</span>
@@ -296,8 +296,8 @@ function onItemsKeydown(e: KeyboardEvent): void {
       </section>
     </div>
     <template #footer>
-      <button type="button" class="btn" :title="`${t('items.button.refresh')} (F5)`" :disabled="groups.loading.value || items.loading.value" @click="groups.reload().then(() => items.reload())">{{ t('items.button.refresh') }}</button>
-      <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!canChoose" @click="chooseSelected">{{ t('dialog.select') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" :disabled="groups.loading.value || items.loading.value" @click="groups.reload().then(() => items.reload())">{{ t('items.button.refresh') }}</button>
+      <button v-if="picking" type="button" class="btn" data-test="pick" :title="hotkeyHint(t, 'dialog.hint.select', 'Enter')" :disabled="!canChoose" @click="chooseSelected">{{ t('dialog.select') }}</button>
       <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
     </template>
   </CatalogFrame>

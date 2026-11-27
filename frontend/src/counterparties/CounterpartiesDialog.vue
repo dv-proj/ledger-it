@@ -136,11 +136,11 @@ function onTableKeydown(e: KeyboardEvent): void {
       </div>
     </div>
     <template #footer>
-      <button type="button" class="btn" :title="`${t('counterparties.button.new')} (F2)`" @click="openNew">{{ t('counterparties.button.new') }}</button>
-      <button type="button" class="btn" :title="`${t('counterparties.button.edit')} (F7)`" :disabled="!selected" @click="openEdit">{{ t('counterparties.button.edit') }}</button>
-      <button type="button" class="btn" :title="`${t('counterparties.button.delete')} (F8)`" :disabled="!selected" @click="removeSelected">{{ t('counterparties.button.delete') }}</button>
-      <button type="button" class="btn" :title="`${t('counterparties.button.refresh')} (F5)`" :disabled="list.loading.value" @click="list.reload()">{{ t('counterparties.button.refresh') }}</button>
-      <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'toolbar.hint.ref_new', 'F2')" @click="openNew">{{ t('counterparties.button.new') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'toolbar.hint.ref_edit', 'F7')" :disabled="!selected" @click="openEdit">{{ t('counterparties.button.edit') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'toolbar.hint.ref_delete', 'F8')" :disabled="!selected" @click="removeSelected">{{ t('counterparties.button.delete') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" :disabled="list.loading.value" @click="list.reload()">{{ t('counterparties.button.refresh') }}</button>
+      <button v-if="picking" type="button" class="btn" data-test="pick" :title="hotkeyHint(t, 'dialog.hint.select', 'Enter')" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
       <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
     </template>
   </CatalogFrame>

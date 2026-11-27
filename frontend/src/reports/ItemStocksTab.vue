@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {onBeforeUnmount, onMounted} from 'vue'
 import {useBrowse} from '@/catalog/browse'
 import PickerSelect from '@/components/PickerSelect.vue'
@@ -78,7 +79,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     </div>
 
     <div class="bar">
-      <button type="button" class="btn" :disabled="list.loading.value" :title="`${t('stocks.button.refresh')} (F5)`" @click="list.refresh()">{{ t('stocks.button.refresh') }} (F5)</button>
+      <button type="button" class="btn" :disabled="list.loading.value" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" @click="list.refresh()">{{ t('stocks.button.refresh') }}</button>
     </div>
 
     <div class="table-wrap" tabindex="0">
