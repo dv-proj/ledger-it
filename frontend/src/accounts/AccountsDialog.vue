@@ -74,23 +74,29 @@ function onFilterKeydown(e: KeyboardEvent): void {
   }
 }
 
-// Горячие клавиши таблицы: Enter - выбрать, F2 - новый счет, F7 - изменить, F5 - обновить, стрелки - перемещение
-function onKeydown(e: KeyboardEvent): void {
-  if (e.altKey || e.ctrlKey || e.metaKey) return
+// Горячие клавиши окна (фокус в фильтре или в таблице): F2 - новый счет, F7 - изменить, F5 - обновить; при открытом редакторе не действуют
+function onDialogKeydown(e: KeyboardEvent): void {
+  if (editor.value || e.altKey || e.ctrlKey || e.metaKey) return
   if (e.key === 'F2') {
     e.preventDefault()
     openNew()
   } else if (e.key === 'F7') {
     e.preventDefault()
     openEdit()
-  } else if (e.key === 'Enter') {
+  } else if (e.key === 'F5') {
+    e.preventDefault()
+    void list.reload()
+  }
+}
+
+// Клавиши таблицы: Enter - выбрать, пробел - свернуть/развернуть, стрелки - перемещение и свертывание
+function onKeydown(e: KeyboardEvent): void {
+  if (e.altKey || e.ctrlKey || e.metaKey) return
+  if (e.key === 'Enter') {
     e.preventDefault()
     activate()
   } else if (list.onKey(e.key)) {
     e.preventDefault()
-  } else if (e.key === 'F5') {
-    e.preventDefault()
-    void list.reload()
   }
 }
 
@@ -99,7 +105,7 @@ onMounted(() => void list.reload())
 
 <template>
   <BaseDialog :title="t('dialog.accounts.title')" resizable bounds-key="accounts_pick" initial-focus=".filter-input" default-width="min(720px, 70vw)" default-height="min(520px, 80vh)"
-              @close="emit('close')">
+              @close="emit('close')" @keydown="onDialogKeydown">
     <div class="accounts-pick">
       <input v-model="list.filterText.value" type="text" class="filter-input" data-test="filter" autocomplete="off"
              :placeholder="t('dialog.accounts.filter')" :aria-label="t('dialog.accounts.filter')" @keydown="onFilterKeydown">

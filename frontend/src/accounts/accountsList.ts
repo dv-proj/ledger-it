@@ -134,7 +134,7 @@ export function useAccountsList() {
       case 'ArrowUp': move(-1); return true
       case 'ArrowLeft': collapseOrParent(); return true
       case 'ArrowRight': expand(); return true
-      case 'Enter':
+      // Enter не обрабатывается: во вкладке он открывает редактор, в окне выбора - выбирает счет
       case ' ': toggleSelected(); return true
       default: return false
     }

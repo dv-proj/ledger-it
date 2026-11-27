@@ -60,24 +60,28 @@ const missingTitle = (a: Account): string => t('accounts.missing_rate.tooltip', 
 
 function onKeydown(e: KeyboardEvent): void {
   if (e.altKey || e.ctrlKey || e.metaKey) return
-  if (list.onKey(e.key)) e.preventDefault()
+  // Enter открывает редактор выбранного счета (как F7); свертывание - пробел и стрелки
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    openEdit()
+  } else if (list.onKey(e.key)) e.preventDefault()
 }
 
-// F5 обновляет данные, пока вкладка показана и поверх нет диалогов
-const dialogOpen = (): boolean => !!editor.value || dialogs.ratesOpen.value || dialogs.currenciesOpen.value || dialogs.counterpartiesOpen.value || dialogs.settingsOpen.value || dialogs.createDbOpen.value || dialogs.aboutOpen.value || !!dialogs.message.value || !!dialogs.confirm.value
-// Горячие клавиши: F2 - новый счет (родитель по умолчанию - как у выбранного, меняется в диалоге), F7 - изменить, F8 - удалить
+// Горячие клавиши работают, пока вкладка показана и поверх нет никаких диалогов (включая окна выбора)
+const dialogOpen = (): boolean => !!editor.value || dialogs.anyOpen()
+// Горячие клавиши: F2 - новый счет (родитель по умолчанию - как у выбранного, меняется в диалоге), F7 - изменить, F8 - удалить, F5 - обновить
 function onWindowKeydown(e: KeyboardEvent): void {
-  if (dialogOpen() || e.altKey || e.metaKey) return
-  if (e.key === 'F5' && !e.ctrlKey) {
+  if (dialogOpen() || e.altKey || e.ctrlKey || e.metaKey) return
+  if (e.key === 'F5') {
     e.preventDefault()
     void list.reload()
   } else if (e.key === 'F2') {
     e.preventDefault()
     openNew()
-  } else if (e.key === 'F7' && !e.ctrlKey) {
+  } else if (e.key === 'F7') {
     e.preventDefault()
     openEdit()
-  } else if (e.key === 'F8' && !e.ctrlKey) {
+  } else if (e.key === 'F8') {
     e.preventDefault()
     void list.removeSelected()
   }
@@ -142,7 +146,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         </thead>
         <tbody>
         <tr v-for="a in rows" :key="a.id" :class="{selected: a.id === selectedId}" :aria-selected="a.id === selectedId"
-            @click="list.select(a.id)" @dblclick="a.has_children && list.toggle(a.id)">
+            @click="list.select(a.id)" @dblclick="list.select(a.id); openEdit()">
           <td>
             <span class="code" :style="{paddingLeft: `${a.level * INDENT_PX}px`}">
               <button v-if="a.has_children" type="button" class="toggle" tabindex="-1" :aria-expanded="!isCollapsed(a.id)"
