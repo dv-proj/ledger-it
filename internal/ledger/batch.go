@@ -74,6 +74,9 @@ const (
 	// ContractLoanPayment - автоматическая операция, создаваемая разноской платежа по кредиту: Дт счет кредита (тело) и
 	// счет расходов на проценты / Кт счет оплаты.
 	ContractLoanPayment OperationID = "contract_loan_payment"
+	// AccountMovement - автоматическая операция, создаваемая разноской документа «Движение по счету»
+	// (account_movement_table): по паре проводок на строку документа - корр. счет строки и счет шапки.
+	AccountMovement OperationID = "account_movement"
 )
 
 // operationDescriptor описывает тип операции: что в нем автоматическое и по каким правилам он проводится.
@@ -104,12 +107,13 @@ var operationDescriptors = map[OperationID]operationDescriptor{
 	ContractOtherPayment:    {auto: true, plan: planGeneral},
 	ContractLoanDrawdown:    {auto: true, plan: planGeneral},
 	ContractLoanPayment:     {auto: true, plan: planGeneral},
+	AccountMovement:         {auto: true, plan: planGeneral},
 }
 
 // operationOrder - порядок показа типов операций.
 var operationOrder = []OperationID{General, CurrencyExchange, InventIncome, InventTransfer, InventCorrection,
 	InventWriteoff, Purch, Sales, ContractWorkPayout, ContractDepositTopup, ContractDepositWithdraw, ContractDepositInterest,
-	ContractOtherPayment, ContractLoanDrawdown, ContractLoanPayment}
+	ContractOtherPayment, ContractLoanDrawdown, ContractLoanPayment, AccountMovement}
 
 // Operations возвращает все типы операций, известные приложению, в порядке показа (sort_order).
 func Operations() []OperationID {
@@ -155,6 +159,8 @@ type BatchLine struct {
 	Qty Quantity
 	// AccountIsTrading - счет проводки торговый (вид trading, не виртуальный); false, если счет не выбран.
 	AccountIsTrading bool
+	// Note - примечание проводки (ledger_trans.note); пусто - нет.
+	Note string
 }
 
 // Batch - операция главной книги с проводками в порядке ввода (id).
@@ -222,6 +228,8 @@ type BatchLineInput struct {
 	ItemID     ItemID
 	// Qty - количество в минимальных единицах единицы измерения номенклатуры; 0 - нет количества.
 	Qty Quantity
+	// Note - примечание проводки; пусто - нет.
+	Note string
 }
 
 // BatchInput - значения операции при сохранении. ID = 0 - новая операция. Нулевые DateTime и
@@ -242,11 +250,11 @@ type IndexedLine struct {
 }
 
 // StoredLines возвращает проводки, которые сохраняются: пустые строки (без счета, суммы, номенклатуры,
-// места хранения и количества) отбрасываются.
+// места хранения, количества и примечания) отбрасываются.
 func (in BatchInput) StoredLines() []IndexedLine {
 	res := make([]IndexedLine, 0, len(in.Lines))
 	for i, l := range in.Lines {
-		if l.AccountID == 0 && l.Amount == 0 && l.ItemID == 0 && l.LocationID == 0 && l.Qty == 0 {
+		if l.AccountID == 0 && l.Amount == 0 && l.ItemID == 0 && l.LocationID == 0 && l.Qty == 0 && l.Note == "" {
 			continue
 		}
 		res = append(res, IndexedLine{Index: i, BatchLineInput: l})

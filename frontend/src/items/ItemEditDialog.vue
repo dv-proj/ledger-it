@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, onMounted, useId} from 'vue'
 import type {Item} from '@/api/gen/item'
 import type {ItemGroup} from '@/api/gen/itemgroup'
@@ -30,7 +31,8 @@ const browseUnit = (): Promise<void> => browse('units', form.reloadUnits, (id) =
 
 onMounted(() => void form.loadRefs())
 
-const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
+const saveLabel = computed(() => tr('dialog.save'))
+const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter'))
 
 async function onSubmit() {
   if (busy.value) return
@@ -63,8 +65,8 @@ async function onSubmit() {
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
     </form>
     <template #footer>
-      <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveLabel">{{ saveLabel }}</button>
-      <button type="button" class="btn" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
+      <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveHint">{{ saveLabel }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(tr, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
     </template>
   </BaseDialog>
 </template>

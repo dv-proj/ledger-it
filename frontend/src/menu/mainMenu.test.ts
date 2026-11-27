@@ -25,7 +25,7 @@ describe('useMainMenu', () => {
     expect(shape(menu.value)).toEqual([
       {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, {theme: ['theme.system', 'theme.light', 'theme.dark']}, 'db.wal', 'db.params']}, '-', 'app.exit']},
       {references: ['currencies.open', 'counterparties.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open', '-', 'salaryAccounts.open']},
-      {operations: ['batches.open', 'exchanges.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open']},
+      {operations: ['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open']},
       {reports: ['itemStocks.open']},
       'app.about',
     ])
@@ -165,7 +165,7 @@ describe('useMainMenu', () => {
   it('Currency exchange item sits next to GL entries, is enabled only with an open database and opens the closable tab', async () => {
     const operations = () => (useMainMenu().value[2] as MenuItem).children as MenuItem[]
     const item = () => operations()[1] as MenuItem
-    expect(operations().map((n) => n.id)).toEqual(['batches.open', 'exchanges.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open'])
+    expect(operations().map((n) => n.id)).toEqual(['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open'])
     expect(item().label).toBe('Currency exchange')
     expect(item().enabled).toBe(false)
     setLanguage('ru_RU')
@@ -185,8 +185,28 @@ describe('useMainMenu', () => {
     tabs.clear()
   })
 
-  it('Item movements item follows currency exchange, needs an open database and opens the closable tab', async () => {
+  it('Account movement item follows currency exchange, needs an open database and opens the closable tab', async () => {
     const item = () => ((useMainMenu().value[2] as MenuItem).children as MenuItem[])[2] as MenuItem
+    expect(item().id).toBe('accountMovement.open')
+    expect(item().label).toBe('Account movement')
+    expect(item().enabled).toBe(false)
+    setLanguage('ru_RU')
+    expect(item().label).toBe('Движение по счету')
+    setLanguage('en_US')
+    vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
+    await useShell().openDatabase()
+    expect(item().enabled).toBe(true)
+    const tabs = useTabs()
+    tabs.clear()
+    await item().run?.()
+    expect(tabs.activeId.value).toBe('account_movement')
+    expect(tabs.active.value?.closable).toBe(true)
+    tabs.clear()
+  })
+
+  it('Item movements item follows account movement, needs an open database and opens the closable tab', async () => {
+    const item = () => ((useMainMenu().value[2] as MenuItem).children as MenuItem[])[3] as MenuItem
     expect(item().label).toBe('Item movements')
     setLanguage('ru_RU')
     expect(item().label).toBe('Движение номенклатур')
@@ -204,7 +224,7 @@ describe('useMainMenu', () => {
   })
 
   it('Purchases item follows item movements, needs an open database and opens the closable tab', async () => {
-    const item = () => ((useMainMenu().value[2] as MenuItem).children as MenuItem[])[3] as MenuItem
+    const item = () => ((useMainMenu().value[2] as MenuItem).children as MenuItem[])[4] as MenuItem
     expect(item().id).toBe('purch.open')
     expect(item().label).toBe('Purchases')
     expect(item().enabled).toBe(false)
@@ -224,7 +244,7 @@ describe('useMainMenu', () => {
   })
 
   it('Sales item follows Purchases, needs an open database and opens the closable tab', async () => {
-    const item = () => ((useMainMenu().value[2] as MenuItem).children as MenuItem[])[4] as MenuItem
+    const item = () => ((useMainMenu().value[2] as MenuItem).children as MenuItem[])[5] as MenuItem
     expect(item().id).toBe('sales.open')
     expect(item().label).toBe('Sales')
     expect(item().enabled).toBe(false)
@@ -244,7 +264,7 @@ describe('useMainMenu', () => {
   })
 
   it('Contracts item follows Sales, needs an open database and opens the closable tab', async () => {
-    const item = () => ((useMainMenu().value[2] as MenuItem).children as MenuItem[])[5] as MenuItem
+    const item = () => ((useMainMenu().value[2] as MenuItem).children as MenuItem[])[6] as MenuItem
     expect(item().id).toBe('contracts.open')
     expect(item().label).toBe('Contracts')
     expect(item().enabled).toBe(false)

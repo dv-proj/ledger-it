@@ -40,7 +40,7 @@ describe('SettingsDialog', () => {
     expect(combos).toEqual(['USD', 'DD.MM.YYYY', 'hh:mm', ','])
     expect((wrapper.find('select').element as HTMLSelectElement).value).toBe('en_US')
     expect(wrapper.text()).toContain('Example: 1234,50')
-    expect(wrapper.findAll('footer button').map((b) => b.text())).toEqual(['Save (Ctrl+Enter)', 'Cancel'])
+    expect(wrapper.findAll('footer button').map((b) => b.text())).toEqual(['Save', 'Cancel'])
     wrapper.unmount()
   })
 

@@ -4,6 +4,7 @@ import {contractService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
 import {type MessageParams, translate, useI18n} from '@/i18n'
+import {apiDate} from './dates'
 import {useDateTimeText} from './dateTimeText'
 import {enumLabel} from './labels'
 
@@ -27,6 +28,9 @@ export function useStateOperationForm(contract: Contract, operationId: StateOper
   const posted = ref(batch?.posted ?? false)
   const viewOnly = computed(() => posted.value)
   const dateTime = useDateTimeText(batch?.date_time)
+  // Новое открытие: по умолчанию - дата начала договора (местная полночь); без даты начала - текущий момент
+  const start = !batch && operationId === 'open' ? apiDate(contract.date_start) : undefined
+  if (start) dateTime.loadMoment(start)
   const note = ref(batch?.note ?? '')
   const busy = ref(false)
   const {clear, errors, generalError, violations} = useViolations(FIELD_MAP, () => language.value)

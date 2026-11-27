@@ -7,6 +7,7 @@ import {SalaryDirection, type SalaryAccount} from '@/api/gen/contract_salary_acc
 import {accountService, contractSalaryAccountService, contractService, counterpartyService} from '@/api/rpc'
 import {accountFieldOptions} from '@/accounts/accountField'
 import {accountOptions} from '@/batches/accounts'
+import {reloadOnRevision} from '@/catalog/revisions'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {counterpartyCode, counterpartyOptions} from '@/counterparties/options'
 import {useDialogs} from '@/dialogs/store'
@@ -18,6 +19,7 @@ import {type MessageParams, translate, useI18n} from '@/i18n'
 import {directionLabel} from '@/salaryaccounts/options'
 import {useShell} from '@/shell/store'
 import {useDateTimeText} from './dateTimeText'
+import type {OperationCopy} from './operationForm'
 
 // Дата, которую backend гарантированно отвергнет: нераспознанный ввод не должен превращаться в "сейчас"
 const INVALID_STAMP = '1'
@@ -66,7 +68,7 @@ export const magnitude = (amount: string): string => amount.replace(/^-/, '')
  * Состояние и отправка формы выплаты (создание, если batch не задана, иначе изменение); без привязки к компоненту.
  * Правила проверки живут на backend: форма отправляет значения и показывает нарушения.
  */
-export function usePayoutForm(contract: Contract, batch?: ContractBatch) {
+export function usePayoutForm(contract: Contract, batch?: ContractBatch, copy?: OperationCopy) {
   const {language} = useI18n()
   const shell = useShell()
   const dialogs = useDialogs()
@@ -149,9 +151,9 @@ export function usePayoutForm(contract: Contract, batch?: ContractBatch) {
       dialogs.showError(err)
     }
   }
-  const loadAccounts = (): Promise<void> => guarded(async () => void (accounts.value = (await accountService.listAccounts({})).accounts))
-  const loadSalaryAccounts = (): Promise<void> => guarded(async () => void (salaryList.value = (await contractSalaryAccountService.listSalaryAccounts({})).salary_accounts))
-  const loadCounterparties = (): Promise<void> => guarded(async () => void (counterparties.value = (await counterpartyService.listCounterparties({})).counterparties))
+  const loadAccounts = reloadOnRevision(['accounts', 'currencies'], (): Promise<void> => guarded(async () => void (accounts.value = (await accountService.listAccounts({})).accounts)))
+  const loadSalaryAccounts = reloadOnRevision('salaryAccounts', (): Promise<void> => guarded(async () => void (salaryList.value = (await contractSalaryAccountService.listSalaryAccounts({})).salary_accounts)))
+  const loadCounterparties = reloadOnRevision('counterparties', (): Promise<void> => guarded(async () => void (counterparties.value = (await counterpartyService.listCounterparties({})).counterparties)))
   const loadAll = (): void => void Promise.all([loadAccounts(), loadSalaryAccounts(), loadCounterparties()])
 
   const v = useDocViolations({tr, headerFields: HEADER_FIELDS, lineFields: LINE_FIELDS, lineKeys: () => lines.value.map((l) => l.key)})
@@ -168,7 +170,7 @@ export function usePayoutForm(contract: Contract, batch?: ContractBatch) {
       if (dir === SalaryDirection.SALARY_DIRECTION_DEDUCTION) return sum - amount
       return sum
     }, 0n).toString())
-  const netText = computed(() => formatScaled(netMinor.value, denom, separator()))
+  const netText = computed(() => formatScaled(netMinor.value, denom, separator(), true))
   // Нетто выплачивается со счета выплаты: его валюта; счет не выбран - валюта договора
   const netMark = computed(() => accountMark(account.value) || markOf(currency))
 
@@ -195,7 +197,16 @@ export function usePayoutForm(contract: Contract, batch?: ContractBatch) {
     v.violations.value = []
     v.sentKeys.value = grid.map((g) => g.key)
   }
+  // Копия выплаты («Дублировать»): новая выплата с полями и строками образца, текущим моментом и примечанием копии
+  function loadCopy(c: OperationCopy): void {
+    note.value = c.note
+    seedAccount(c.batch.account)
+    account.value = refId(c.batch.account)
+    const grid = c.batch.lines.map(toGrid)
+    if (grid.length > 0) lines.value = grid
+  }
   load(batch)
+  if (!batch && copy) loadCopy(copy)
   loadAll()
   useTrailingEmptyLine(lines, {isEmpty: isEmptyLine, create: () => emptyPayoutLine(nextKey()), enabled: () => !viewOnly.value})
 
@@ -320,7 +331,7 @@ export function usePayoutForm(contract: Contract, batch?: ContractBatch) {
   return {
     current, posted, viewOnly, busy, tr, dateTime, note, account, lines, digits, netMark, accountMark,
     accountChoices, salaryChoices, counterpartyChoices, accountText, counterpartyText, salaryText, directionOf, netText, netMinor,
-    headerError, lineError, generalErrors: v.generalErrors, violations: v.violations,
+    headerError, lineError, generalErrors: v.generalErrors, violations: v.violations, violationItems: v.items,
     setNote, setAccount, setSalary, setLineAccount, setLineCounterparty, setAmount, addLine, removeLine,
     loadAccounts, loadSalaryAccounts, loadCounterparties, buildInput, submit, submitAndPost, post: () => runPosted(true), unpost: () => runPosted(false),
   }

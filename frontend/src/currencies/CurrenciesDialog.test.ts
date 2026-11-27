@@ -60,7 +60,7 @@ describe('CurrenciesDialog', () => {
 
   it('shows the hotkeys in the button labels', async () => {
     const w = await mountDialog()
-    expect(w.findAll('footer button').map((b) => b.text())).toEqual(['New (F2)', 'Edit (F7)', 'Delete (F8)', 'Close'])
+    expect(w.findAll('footer button').map((b) => b.text())).toEqual(['New', 'Edit', 'Delete', 'Close'])
     w.unmount()
   })
 
@@ -79,7 +79,7 @@ describe('CurrenciesDialog', () => {
     const w3 = await mountDialog()
     await w3.findAll('tbody tr')[2]!.trigger('dblclick')
     expect(document.body.textContent).toContain('Edit currency')
-    expect((document.body.querySelector('input[type=text]') as HTMLInputElement).value).toBe('USD')
+    expect((document.body.querySelector('input[type=text]:not(.filter-input)') as HTMLInputElement).value).toBe('USD')
     w3.unmount()
   })
 
@@ -194,6 +194,22 @@ describe('CurrenciesDialog', () => {
     await flushPromises()
     expect(parseInt((w.findAll('colgroup col')[0]!.element as HTMLElement).style.width)).toBe(before + 60)
     expect(saveColumnWidths).toHaveBeenCalledTimes(1)
+    w.unmount()
+  })
+
+  it('pick mode: focuses the filter, hides non-matching rows and picks with Enter from the filter', async () => {
+    const w = mount(CurrenciesDialog, {props: {pickMode: true}, attachTo: document.body})
+    await flushPromises()
+    const filter = w.find('[data-test=filter]')
+    expect(document.activeElement).toBe(filter.element)
+    await filter.setValue('jp')
+    expect(w.findAll('tbody tr').map((r) => r.findAll('td')[0]!.text())).toEqual(['JPY'])
+    expect(w.findAll('tbody tr')[0]!.classes()).toContain('selected')
+    await filter.trigger('keydown', {key: 'Enter'})
+    expect(w.emitted('pick')).toEqual([['JPY']])
+    await filter.setValue('')
+    await filter.trigger('keydown', {key: 'ArrowDown'})
+    expect(w.findAll('tbody tr')).toHaveLength(3)
     w.unmount()
   })
 })

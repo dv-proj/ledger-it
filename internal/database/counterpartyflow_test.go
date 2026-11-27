@@ -242,13 +242,15 @@ func TestListBatchesCounterpartyFilter(t *testing.T) {
 	landlord, friend, partners := env.counterpartyID(cpLandlord), env.counterpartyID(cpFriend), env.counterpartyID(cpPartners)
 	rent := ids(ledger.BatchFilter{Counterparty: landlord})
 	loans := ids(ledger.BatchFilter{Counterparty: friend})
-	if len(rent) != 3 || len(loans) != 11 { // 3 по займам, обмен валюты с другом, поступление и списание (черновик) склада, 3 закупки и 2 продажи
-		t.Fatalf("landlord batches = %d, friend batches = %d, want 3 and 11", len(rent), len(loans))
+	// Арендодатель: 3 платежа аренды и аренда в движении по карте; друг: 3 по займам, обмен валюты с другом, поступление и
+	// списание (черновик) склада, 3 закупки и 2 продажи.
+	if len(rent) != 4 || len(loans) != 11 {
+		t.Fatalf("landlord batches = %d, friend batches = %d, want 4 and 11", len(rent), len(loans))
 	}
 	// Группа включает потомков; операция не дублируется.
 	group := ids(ledger.BatchFilter{Counterparty: partners})
-	if len(group) != 14 {
-		t.Errorf("partners batches = %d, want 14", len(group))
+	if len(group) != 15 {
+		t.Errorf("partners batches = %d, want 15", len(group))
 	}
 	for id := range rent {
 		if !group[id] {
@@ -441,10 +443,11 @@ func TestTestDataCounterparties(t *testing.T) {
 			// службой и взнос с профсоюзом; строка банковского счета без контрагента), 2 начисления процентов по вкладу
 			// (строка счета дохода по процентам вкладов с банком), прочий платеж по вкладу (строка счета налогов с банком), 2
 			// платежа по кредиту (строка процентов с банком), пени по кредиту (строка счета процентов с банком) и платеж по
-			// кредитной карте (строка процентов с банком).
+			// кредитной карте (строка процентов с банком), оплата аренды движением по карте (строка счета аренды с
+			// контрагентом по умолчанию счета).
 			if got := env.queryInt(`SELECT count(*) FROM ledger_trans t JOIN ledger_batch b ON b.id = t.ledger_batch_id
-			  WHERE t.counterparty_id IS NOT NULL AND b.posted = 1`); got != 35 {
-				t.Errorf("posted lines with a counterparty = %d, want 35", got)
+			  WHERE t.counterparty_id IS NOT NULL AND b.posted = 1`); got != 36 {
+				t.Errorf("posted lines with a counterparty = %d, want 36", got)
 			}
 		})
 	}

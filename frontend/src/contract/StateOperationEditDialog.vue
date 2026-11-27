@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, useId} from 'vue'
 import type {Contract, ContractBatch} from '@/api/gen/contract'
 import DateTimeField from '@/components/DateTimeField.vue'
@@ -17,9 +18,12 @@ const formId = useId()
 
 const titleKey = computed(() => (viewOnly.value ? 'dialog.state_operation.title_view' : form.current.value ? 'dialog.state_operation.title_edit' : 'dialog.state_operation.title_new'))
 const title = computed(() => tr(titleKey.value, {operation: form.operationLabel.value}))
-const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
-const postLabel = computed(() => `${tr('dialog.payout_edit.save_and_post')} (Ctrl+Shift+Enter)`)
-const unpostLabel = computed(() => `${tr('contract.button.unpost')} (Shift+F9)`)
+const saveLabel = computed(() => tr('dialog.save'))
+const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter'))
+const postLabel = computed(() => tr('dialog.payout_edit.save_and_post'))
+const postHint = computed(() => hotkeyHint(tr, 'dialog.hint.save_and_post', 'Ctrl+Shift+Enter'))
+const unpostLabel = computed(() => tr('contract.button.unpost'))
+const unpostHint = computed(() => hotkeyHint(tr, 'dialog.hint.unpost', 'Shift+F9'))
 // Нечитаемый текст даты: подсказка о формате (блокирует сохранение); иначе нарушение backend
 const dateError = computed(() => (form.dateTime.invalid.value ? form.dateTime.hint.value : errors.value.date_time))
 
@@ -48,11 +52,11 @@ async function onUnpost(): Promise<void> {
   }
 }
 
-// F9 - провести (после сохранения), Shift+F9 - отменить проведение; Ctrl+Enter обрабатывает BaseDialog
+// Shift+F9 - отменить проведение; Ctrl+Enter и Ctrl+Shift+Enter обрабатывает BaseDialog
 function onKeydown(e: KeyboardEvent): void {
-  if (e.key === 'F9') {
+  if (e.key === 'F9' && e.shiftKey) {
     e.preventDefault()
-    void (e.shiftKey ? onUnpost() : onSubmitAndPost())
+    void onUnpost()
   }
 }
 </script>
@@ -73,13 +77,13 @@ function onKeydown(e: KeyboardEvent): void {
     </form>
     <template #footer>
       <template v-if="viewOnly">
-        <button type="button" class="btn" data-test="unpost" :disabled="busy" :title="unpostLabel" @click="onUnpost">{{ unpostLabel }}</button>
+        <button type="button" class="btn" data-test="unpost" :disabled="busy" :title="unpostHint" @click="onUnpost">{{ unpostLabel }}</button>
       </template>
       <template v-else>
-        <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveLabel">{{ saveLabel }}</button>
-        <button type="button" class="btn" data-test="save-and-post" :disabled="busy" :title="postLabel" @click="onSubmitAndPost">{{ postLabel }}</button>
+        <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveHint">{{ saveLabel }}</button>
+        <button type="button" class="btn" data-test="save-and-post" :disabled="busy" :title="postHint" @click="onSubmitAndPost">{{ postLabel }}</button>
       </template>
-      <button type="button" class="btn" @click="emit('close')">{{ viewOnly ? tr('dialog.close') : tr('dialog.cancel') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(tr, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ viewOnly ? tr('dialog.close') : tr('dialog.cancel') }}</button>
     </template>
   </BaseDialog>
 </template>

@@ -59,12 +59,12 @@ describe('LoanPaymentsDialog', () => {
     await flushPromises()
     expect(contractService.previewLoanPayments).toHaveBeenCalledWith({contract_id: '1', periods: '3', include_drafts: false, value: '0', time_of_day: '0'})
     expect(field(w, 'start-date').text()).toBe('15.11.2026')
-    expect(field(w, 'debt').text()).toBe('8000,00 $')
+    expect(field(w, 'debt').text()).toBe('8\u00A0000,00 $')
     expect(field(w, 'remaining').text()).toBe('10')
     expect(field(w, 'computed-value').text()).toBe('843,21 $')
     expect(w.findAll('[data-test=preview-row]').map((r) => r.findAll('td').map((c) => c.text()))).toEqual([
-      ['15.12.2026', '763,21 $', '80,00 $', '843,21 $', '7236,79 $'],
-      ['15.01.2027', '770,84 $', '72,37 $', '843,21 $', '6465,95 $'],
+      ['15.12.2026', '763,21 $', '80,00 $', '843,21 $', '7\u00A0236,79 $'],
+      ['15.01.2027', '770,84 $', '72,37 $', '843,21 $', '6\u00A0465,95 $'],
     ])
     expect(w.findAll('[data-test=skipped]').map((s) => s.text())).toEqual(['15.02.2027 — Outside the contract period'])
     expect(field(w, 'create').attributes('disabled')).toBeUndefined()

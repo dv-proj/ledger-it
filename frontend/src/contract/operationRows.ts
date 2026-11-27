@@ -43,8 +43,11 @@ export interface OperationRow {
   isPayout: boolean
   // операция проведена (у любой операции)
   posted: boolean
-  // сумма с валютой: у выплаты - к выплате (нетто), у операций вклада и кредита - сумма операции (у платежа - итог); у открытия, закрытия и изменения условий пусто
+  // сумма с валютой: у выплаты - к выплате (нетто), у операций вклада и кредита - сумма операции (у платежа - итог); у открытия, закрытия и изменения условий пусто.
+  // У операций, меняющих остаток договора, впереди знак: "+" - остаток (вклад или долг) растет, "-" - уменьшается
   net: string
+  // направление суммы относительно остатка договора (amountSign): по нему положительные и отрицательные суммы разводятся в таблице
+  sign: AmountSign
   // примечание; у изменения условий впереди перечень измененных условий
   note: string
   // подсказка к примечанию: перечень измененных условий (у других операций пусто)
@@ -58,6 +61,29 @@ export interface OperationRowFormat {
   terms?: ContractTerms
 }
 
+// Направление суммы операции относительно остатка договора: 1 - увеличивает, -1 - уменьшает, 0 - не меняет (или у договора нет остатка)
+export type AmountSign = 1 | -1 | 0
+
+/**
+ * Знак суммы операции относительно остатка договора: у вклада остаток - сумма на вкладе, у кредита - долг.
+ * Пополнение и получение кредита увеличивают остаток; снятие и платеж (гасит тело долга) уменьшают; проценты вклада увеличивают остаток
+ * только при капитализации (иначе выплачиваются на счет зачисления). Выплата, прочий платеж и операции без суммы остаток не меняют.
+ */
+export function amountSign(operationId: string | undefined, capitalization: boolean): AmountSign {
+  switch (operationId) {
+    case 'topup':
+    case DRAWDOWN_OPERATION:
+      return 1
+    case 'interest':
+      return capitalization ? 1 : 0
+    case 'withdraw':
+    case LOAN_PAYMENT_OPERATION:
+      return -1
+    default:
+      return 0
+  }
+}
+
 /** Перечень измененных условий операции «Изменение условий» ('' - у других операций или если ничего не меняется). */
 export function amendChanges(b: ContractBatch, current: ContractTerms | undefined): string {
   if (b.operation?.id !== AMEND_OPERATION || !b.amend) return ''
@@ -69,18 +95,28 @@ export function amendChanges(b: ContractBatch, current: ContractTerms | undefine
 
 /** Строки таблицы в порядке сервера. */
 export function operationRows(batches: readonly ContractBatch[], fmt: OperationRowFormat): OperationRow[] {
+  // Сумма со знаком направления: модуль форматируется общим форматтером, "+" добавляется впереди, "-" дает сам форматтер
+  const signedMoney = (amount: string, sign: AmountSign, b: ContractBatch): string => {
+    // нулевая сумма - без знака
+    if (sign === 0 || /^-?0*$/.test(amount)) return formatMoney(amount, b.currency, fmt.decimalSeparator)
+    const abs = amount.replace(/^-/, '')
+    const text = formatMoney(sign < 0 ? `-${abs}` : abs, b.currency, fmt.decimalSeparator)
+    return sign > 0 ? `+${text}` : text
+  }
   return batches.map((b) => {
     const id = b.operation?.id
     const isPayout = id === PAYOUT_OPERATION
     const amount = isPayout ? b.net : isLedgerOperation(id) ? b.amount : ''
     const changes = amendChanges(b, fmt.terms)
+    const sign = amount === '' ? 0 : amountSign(id, !!fmt.terms?.deposit?.capitalization)
     return {
       id: b.id,
       dateTime: fmt.dateTime(b.date_time),
       operation: enumLabel('contract_operation', b.operation),
       isPayout,
       posted: b.posted,
-      net: amount === '' ? '' : formatMoney(amount, b.currency, fmt.decimalSeparator),
+      net: amount === '' ? '' : signedMoney(amount, sign, b),
+      sign,
       note: [changes, b.note].filter(Boolean).join(' — '),
       changes,
     }

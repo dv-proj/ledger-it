@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, onBeforeUnmount, onMounted, ref, useId} from 'vue'
 import {getDialogBounds, saveDialogBounds} from '@/api/shell'
 import AppIcon from '@/components/AppIcon.vue'
@@ -142,7 +143,7 @@ function onKeydown(e: KeyboardEvent) {
       <div class="dialog-body"><slot/></div>
       <footer class="dialog-footer">
         <slot name="footer">
-          <button type="button" class="btn" @click="emit('close')">{{ t('dialog.close') }}</button>
+          <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t('dialog.close') }}</button>
         </slot>
       </footer>
       <template v-if="resizable">

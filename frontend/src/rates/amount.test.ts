@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {formatMinor, fractionDigits, limitAmountInput, parseMinor} from './amount'
+import {formatMinor, groupDigits, fractionDigits, limitAmountInput, parseMinor} from './amount'
 
 describe('fractionDigits', () => {
   it.each([[1, 0], [10, 1], [100, 2], [1000000, 6]])('denom %i -> %i digits', (denom, digits) => {
@@ -93,5 +93,24 @@ describe('formatMinor', () => {
 
   it('round-trips with parseMinor', () => {
     expect(parseMinor(formatMinor('123456789', 2, ','), 2, ',')).toBe('123456789')
+  })
+})
+
+describe('grouping', () => {
+  const nb = '\u00A0'
+  it('groups the integer part only for display', () => {
+    expect(formatMinor('0', 2, '.', true)).toBe('0.00')
+    expect(formatMinor('99900', 2, '.', true)).toBe('999.00')
+    expect(formatMinor('100000', 2, '.', true)).toBe(`1${nb}000.00`)
+    expect(formatMinor('1234567', 2, ',', true)).toBe(`12${nb}345,67`)
+    expect(formatMinor('-1234567', 0, '.', true)).toBe(`-1${nb}234${nb}567`)
+    expect(formatMinor('-1234567', 0, '.')).toBe('-1234567')
+    expect(groupDigits('999')).toBe('999')
+  })
+
+  it('parses grouped text with regular and non-breaking spaces', () => {
+    expect(parseMinor(`12${nb}345,67`, 2, ',')).toBe('1234567')
+    expect(parseMinor('1 234 567', 0, '.')).toBe('1234567')
+    expect(limitAmountInput(`1${nb}234.5`, 2, '.')).toBe('1234.5')
   })
 })

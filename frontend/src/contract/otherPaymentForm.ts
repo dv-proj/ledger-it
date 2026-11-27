@@ -5,7 +5,7 @@ import {minorText, refId} from '@/docform/fields'
 import {parseScaled} from '@/format/scaled'
 import {useShell} from '@/shell/store'
 import {useContractAccounts} from './accounts'
-import {contractMoney, useOperationCore} from './operationForm'
+import {contractMoney, type OperationCopy, useOperationCore} from './operationForm'
 
 export type OtherPaymentField = 'amount' | 'expense_account_id' | 'account_id'
 // Соответствие поля нарушения (backend) полю формы; остальные (id) - общие сообщения
@@ -15,7 +15,7 @@ const FIELD_MAP: Record<string, OtherPaymentField | 'date_time'> = {date_time: '
  * Форма «Прочего платежа» по вкладу или кредиту (пени, штрафы, комиссии и т. п.): дата-время, сумма, счет расхода (обязателен),
  * счет оплаты (пусто - по реквизитам договора: счет зачисления вклада или счет оплаты кредита), примечание. Правила проверки живут на backend.
  */
-export function useOtherPaymentForm(contract: Contract, batch?: ContractBatch) {
+export function useOtherPaymentForm(contract: Contract, batch?: ContractBatch, copy?: OperationCopy) {
   const shell = useShell()
   const separator = (): string => shell.decimalSeparator.value
   const {denom, digits, mark: currencyMark} = contractMoney(contract)
@@ -59,6 +59,7 @@ export function useOtherPaymentForm(contract: Contract, batch?: ContractBatch) {
   const accountText = (id: string, empty: string): string => (id ? accounts.text(id) : empty)
 
   if (batch) core.load(batch)
+  else if (copy) core.copy(copy)
   void accounts.load()
 
   const setAmount = (value: string): void => {

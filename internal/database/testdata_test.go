@@ -31,7 +31,7 @@ func testDataEnvCurrency(t *testing.T, at time.Time, lang i18n.Lang, cur ledger.
 
 // Число тестовых операций: проведенные и непроведенные.
 const (
-	testDataPosted   = 56 // 31 общая операция, 3 от обменов, 5 от складских журналов, 3 от закупок, 2 от продаж, 2 от выплат, 4 от операций вклада, 2 от прочих платежей (вклад и кредит), 1 от получения кредита, 2 от платежей по кредиту и 1 от платежа по кредитной карте
+	testDataPosted   = 58 // 31 общая операция, 3 от обменов, 5 от складских журналов, 3 от закупок, 2 от продаж, 2 от выплат, 4 от операций вклада, 2 от прочих платежей (вклад и кредит), 1 от получения кредита, 2 от платежей по кредиту 1 от платежа по кредитной карте и 2 от движений по карте
 	testDataUnposted = 7
 )
 
@@ -143,7 +143,7 @@ func assertTestDataInvariants(t *testing.T, env *testEnv, list []ledger.Batch, l
 		case ledger.General, ledger.CurrencyExchange, ledger.InventIncome, ledger.InventWriteoff, ledger.InventTransfer,
 			ledger.InventCorrection, ledger.Purch, ledger.Sales, ledger.ContractWorkPayout,
 			ledger.ContractDepositTopup, ledger.ContractDepositInterest, ledger.ContractOtherPayment, ledger.ContractLoanDrawdown,
-			ledger.ContractLoanPayment:
+			ledger.ContractLoanPayment, ledger.AccountMovement:
 		default:
 			t.Errorf("batch %d has operation %q", b.ID, b.Operation.ID)
 		}
@@ -188,9 +188,10 @@ func assertTestDataInvariants(t *testing.T, env *testEnv, list []ledger.Batch, l
 		}
 	}
 	d := int64(denom)
-	// Остаточный долг по займу, дебиторка и долг по карте (620 покупок минус платеж 200 по договору кредитной карты).
+	// Остаточный долг по займу, дебиторка и долг по карте (620 покупок минус платеж 200 по договору кредитной карты, затем
+	// движения по карте: переводы на карту 450, покупки и аренда 275, перевод с карты 100).
 	for acc, want := range map[string]int64{code("liabilities", "loans"): -1000 * d, code("assets", "receivables"): 200 * d,
-		code("liabilities", "credit_card"): -420 * d} {
+		code("liabilities", "credit_card"): -345 * d} {
 		if got[acc] != want {
 			t.Errorf("balance of %s = %d, want %d", acc, got[acc], want)
 		}
@@ -522,6 +523,45 @@ func TestTestDataPurchSales(t *testing.T) {
 		}
 		if expensed != 1 {
 			t.Errorf("%s: expensed purchase lines = %d, want 1", lang, expensed)
+		}
+	}
+}
+
+// Тестовые движения по кредитной карте: два разнесенных и черновик, даты раньше текущего месяца, примечания строк
+// копируются в проводки, контрагент по умолчанию счета аренды попадает в проводку.
+func TestTestDataAccountMovements(t *testing.T) {
+	at := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
+		env := testDataEnv(t, at, lang, 100)
+		first := FormatDateTime(time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
+		list, err := env.svc.ListAccountMovements(env.ctx, ledger.AccountMovementFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(list) != len(testAccountMovements()) {
+			t.Fatalf("%s: account movements = %d, want %d", lang, len(list), len(testAccountMovements()))
+		}
+		card := ledger.ChartFullCode(lang, tdCreditCard...)
+		posted := 0
+		for _, d := range list {
+			if d.DateTime >= first || d.Note == "" || len(d.Lines) == 0 || d.Posted != (d.BatchID != 0) || d.Account.FullCode != card {
+				t.Errorf("%s: account movement %d = %+v", lang, d.ID, d)
+			}
+			if d.Posted {
+				posted++
+			}
+		}
+		if posted != 2 {
+			t.Errorf("%s: posted account movements = %d, want 2", lang, posted)
+		}
+		if n := env.queryInt(`SELECT count(*) FROM ledger_trans t JOIN account_movement_table d ON d.ledger_batch_id = t.ledger_batch_id
+		  WHERE t.note = ?`, i18n.T(lang, "testdata.loan_card_payment")); n != 4 {
+			t.Errorf("%s: GL lines with the line note = %d, want 4", lang, n)
+		}
+		landlord := env.queryInt(`SELECT id FROM counterparty WHERE full_code = ?`, tdLandlord)
+		if n := env.queryInt(`SELECT count(*) FROM ledger_trans t JOIN account_movement_table d ON d.ledger_batch_id = t.ledger_batch_id
+		  WHERE t.counterparty_id = ?`, landlord); n != 1 {
+			t.Errorf("%s: GL lines with the default counterparty = %d, want 1", lang, n)
 		}
 	}
 }

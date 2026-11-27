@@ -390,7 +390,17 @@ func (s *Service) ListContracts(ctx context.Context, f ledger.ContractFilter) ([
 // Сохранен ли договор, вызывающий узнает по ненулевому ID.
 func (s *Service) CreateContract(ctx context.Context, in ledger.ContractInput,
 	confirmWarnings bool) (ledger.Contract, []ledger.Violation, error) {
-	return s.saveContract(ctx, 0, in, confirmWarnings)
+	return s.saveContract(ctx, 0, in, nil, confirmWarnings)
+}
+
+// CreateContractWithDepositStart добавляет договор, как CreateContract; если задан начальный взнос start, в той же
+// транзакции создаются и проводятся открытие и пополнение вклада (createDepositStart). Взнос проверяется вместе с
+// договором (ledger.ContractDepositStartViolations, счет списания - по БД); открытие запрещают и предупреждения, поэтому
+// при них договор со взносом не сохраняется даже с подтверждением. Любое нарушение, в том числе при проведении, откатывает
+// все: возвращаются нарушения и пустой договор. Без взноса - то же, что CreateContract.
+func (s *Service) CreateContractWithDepositStart(ctx context.Context, in ledger.ContractInput,
+	start *ledger.ContractDepositStartInput, confirmWarnings bool) (ledger.Contract, []ledger.Violation, error) {
+	return s.saveContract(ctx, 0, in, start, confirmWarnings)
 }
 
 // UpdateContract изменяет договор (правила и предупреждения - как при создании). Состояние меняется только проведением
@@ -403,12 +413,13 @@ func (s *Service) UpdateContract(ctx context.Context, id ledger.ContractID, in l
 	if id <= 0 {
 		return ledger.Contract{}, nil, fmt.Errorf("%w: id %d", ErrContractNotFound, id)
 	}
-	return s.saveContract(ctx, id, in, confirmWarnings)
+	return s.saveContract(ctx, id, in, nil, confirmWarnings)
 }
 
-// saveContract создает (id == 0) или изменяет договор в одной транзакции и читает результат (см. CreateContract).
+// saveContract создает (id == 0) или изменяет договор в одной транзакции и читает результат (см. CreateContract);
+// start - начальный взнос нового вклада (nil - нет, см. CreateContractWithDepositStart).
 func (s *Service) saveContract(ctx context.Context, id ledger.ContractID, in ledger.ContractInput,
-	confirmWarnings bool) (ledger.Contract, []ledger.Violation, error) {
+	start *ledger.ContractDepositStartInput, confirmWarnings bool) (ledger.Contract, []ledger.Violation, error) {
 	db := s.DB()
 	if db == nil {
 		return ledger.Contract{}, nil, ErrNoDatabase
@@ -432,12 +443,23 @@ func (s *Service) saveContract(ctx context.Context, id ledger.ContractID, in led
 		return ledger.Contract{}, nil, err
 	}
 	vs := append(lockedContractViolations(cur, in), checkVs...)
+	startVs, err := depositStartViolations(ctx, tx, in, start)
+	if err != nil {
+		return ledger.Contract{}, nil, err
+	}
+	vs = append(vs, startVs...)
 	blocking, warnings := ledger.SplitContractViolations(vs)
-	if len(blocking) > 0 || (len(warnings) > 0 && !confirmWarnings) {
+	// Открытие вклада проверяет договор и предупреждениями: со взносом они не подтверждаются.
+	if len(blocking) > 0 || (len(warnings) > 0 && (!confirmWarnings || start != nil)) {
 		return ledger.Contract{}, vs, nil
 	}
 	if id, err = writeContract(ctx, tx, id, cur, in); err != nil {
 		return ledger.Contract{}, nil, err
+	}
+	if start != nil {
+		if startVs, err = createDepositStart(ctx, tx, id, *start); err != nil || len(startVs) > 0 {
+			return ledger.Contract{}, startVs, err
+		}
 	}
 	saved, err := getContract(ctx, tx, id)
 	if err != nil {

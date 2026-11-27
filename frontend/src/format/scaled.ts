@@ -6,8 +6,9 @@ import {formatMinor, limitAmountInput, parseMinor} from '@/rates/amount'
 /** Число знаков дроби по denom: 1 -> 0, 100 -> 2, 1000 -> 3 (для не-степеней десяти - число цифр denom - 1, например 60 -> 2). */
 export const scaledDigits = (denom: number): number => (denom > 1 ? String(Math.trunc(denom) - 1).length : 0)
 
-/** Значение в минимальных единицах -> десятичный текст с разделителем БД; пустой или нечисловой ввод даёт ''. Остаток округляется от нуля. */
-export function formatScaled(raw: string, denom: number, separator: string): string {
+/** Значение в минимальных единицах -> десятичный текст с разделителем БД; пустой или нечисловой ввод даёт ''. Остаток округляется от нуля.
+ * group = true - для показа (разделитель групп разрядов), для полей ввода - false. */
+export function formatScaled(raw: string, denom: number, separator: string, group = false): string {
   if (!/^-?\d+$/.test(raw)) return ''
   const d = BigInt(Math.max(Math.trunc(denom), 1))
   const digits = scaledDigits(Number(d))
@@ -16,18 +17,18 @@ export function formatScaled(raw: string, denom: number, separator: string): str
   const scaled = (negative ? -value : value) * 10n ** BigInt(digits)
   let q = scaled / d
   if ((scaled % d) * 2n >= d) q += 1n
-  return formatMinor(`${negative && q !== 0n ? '-' : ''}${q}`, digits, separator)
+  return formatMinor(`${negative && q !== 0n ? '-' : ''}${q}`, digits, separator, group)
 }
 
 /** Количество с кодом единицы: "1,500 kg". */
 export function formatQuantity(qty: string, unit: { denom: number; code: string } | undefined, separator: string): string {
-  const text = formatScaled(qty, unit?.denom ?? 1, separator)
+  const text = formatScaled(qty, unit?.denom ?? 1, separator, true)
   return text !== '' && unit?.code ? `${text} ${unit.code}` : text
 }
 
 /** Сумма с обозначением валюты (при пустом обозначении - код валюты): "12,50 $". */
 export function formatMoney(amount: string, currency: { id: string; denom: number; symbol: string } | undefined, separator: string): string {
-  const text = formatScaled(amount, currency?.denom ?? 1, separator)
+  const text = formatScaled(amount, currency?.denom ?? 1, separator, true)
   const mark = currency ? currency.symbol || currency.id : ''
   return text !== '' && mark ? `${text} ${mark}` : text
 }

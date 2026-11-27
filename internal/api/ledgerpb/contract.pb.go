@@ -1789,8 +1789,13 @@ type CreateContractRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Contract        *ContractInput         `protobuf:"bytes,1,opt,name=contract,proto3" json:"contract,omitempty"`
 	ConfirmWarnings bool                   `protobuf:"varint,2,opt,name=confirm_warnings,json=confirmWarnings,proto3" json:"confirm_warnings,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Начальный взнос вклада: задан (не пуст) - вместе с договором в одной транзакции создаются и проводятся открытие
+	// ("open") и пополнение ("topup") на дату начала договора (местная полночь); у других видов - нарушение
+	// error.contract_deposit_start_kind в поле "deposit_start". Любое нарушение (в том числе при проведении)
+	// откатывает все: договор не сохраняется, в ответе все нарушения.
+	DepositStart  *ContractDepositStartInput `protobuf:"bytes,3,opt,name=deposit_start,json=depositStart,proto3" json:"deposit_start,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateContractRequest) Reset() {
@@ -1837,6 +1842,76 @@ func (x *CreateContractRequest) GetConfirmWarnings() bool {
 	return false
 }
 
+func (x *CreateContractRequest) GetDepositStart() *ContractDepositStartInput {
+	if x != nil {
+		return x.DepositStart
+	}
+	return nil
+}
+
+// ContractDepositStartInput - начальный взнос нового вклада. amount - больше нуля (минимальные единицы валюты,
+// поле "deposit_start.amount"); account_id - счет списания пополнения (обязателен, поле "deposit_start.account_id"),
+// проверяется как у операции "topup"; note - примечание операции пополнения.
+type ContractDepositStartInput struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Amount        int64                  `protobuf:"varint,1,opt,name=amount,proto3" json:"amount,omitempty"`
+	AccountId     int64                  `protobuf:"varint,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	Note          string                 `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContractDepositStartInput) Reset() {
+	*x = ContractDepositStartInput{}
+	mi := &file_contract_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContractDepositStartInput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContractDepositStartInput) ProtoMessage() {}
+
+func (x *ContractDepositStartInput) ProtoReflect() protoreflect.Message {
+	mi := &file_contract_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContractDepositStartInput.ProtoReflect.Descriptor instead.
+func (*ContractDepositStartInput) Descriptor() ([]byte, []int) {
+	return file_contract_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *ContractDepositStartInput) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *ContractDepositStartInput) GetAccountId() int64 {
+	if x != nil {
+		return x.AccountId
+	}
+	return 0
+}
+
+func (x *ContractDepositStartInput) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
 type UpdateContractRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Id       int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1849,7 +1924,7 @@ type UpdateContractRequest struct {
 
 func (x *UpdateContractRequest) Reset() {
 	*x = UpdateContractRequest{}
-	mi := &file_contract_proto_msgTypes[29]
+	mi := &file_contract_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1861,7 +1936,7 @@ func (x *UpdateContractRequest) String() string {
 func (*UpdateContractRequest) ProtoMessage() {}
 
 func (x *UpdateContractRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[29]
+	mi := &file_contract_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1874,7 +1949,7 @@ func (x *UpdateContractRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateContractRequest.ProtoReflect.Descriptor instead.
 func (*UpdateContractRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{29}
+	return file_contract_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *UpdateContractRequest) GetId() int64 {
@@ -1934,7 +2009,7 @@ type ContractResult struct {
 
 func (x *ContractResult) Reset() {
 	*x = ContractResult{}
-	mi := &file_contract_proto_msgTypes[30]
+	mi := &file_contract_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1946,7 +2021,7 @@ func (x *ContractResult) String() string {
 func (*ContractResult) ProtoMessage() {}
 
 func (x *ContractResult) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[30]
+	mi := &file_contract_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1959,7 +2034,7 @@ func (x *ContractResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractResult.ProtoReflect.Descriptor instead.
 func (*ContractResult) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{30}
+	return file_contract_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ContractResult) GetContract() *Contract {
@@ -1992,7 +2067,7 @@ type DeleteContractResponse struct {
 
 func (x *DeleteContractResponse) Reset() {
 	*x = DeleteContractResponse{}
-	mi := &file_contract_proto_msgTypes[31]
+	mi := &file_contract_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2004,7 +2079,7 @@ func (x *DeleteContractResponse) String() string {
 func (*DeleteContractResponse) ProtoMessage() {}
 
 func (x *DeleteContractResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[31]
+	mi := &file_contract_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2017,7 +2092,7 @@ func (x *DeleteContractResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteContractResponse.ProtoReflect.Descriptor instead.
 func (*DeleteContractResponse) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{31}
+	return file_contract_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *DeleteContractResponse) GetViolations() []*Violation {
@@ -2040,7 +2115,7 @@ type ListContractBatchesRequest struct {
 
 func (x *ListContractBatchesRequest) Reset() {
 	*x = ListContractBatchesRequest{}
-	mi := &file_contract_proto_msgTypes[32]
+	mi := &file_contract_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2052,7 +2127,7 @@ func (x *ListContractBatchesRequest) String() string {
 func (*ListContractBatchesRequest) ProtoMessage() {}
 
 func (x *ListContractBatchesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[32]
+	mi := &file_contract_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2065,7 +2140,7 @@ func (x *ListContractBatchesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListContractBatchesRequest.ProtoReflect.Descriptor instead.
 func (*ListContractBatchesRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{32}
+	return file_contract_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListContractBatchesRequest) GetContractId() int64 {
@@ -2101,7 +2176,7 @@ type ContractLine struct {
 
 func (x *ContractLine) Reset() {
 	*x = ContractLine{}
-	mi := &file_contract_proto_msgTypes[33]
+	mi := &file_contract_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2113,7 +2188,7 @@ func (x *ContractLine) String() string {
 func (*ContractLine) ProtoMessage() {}
 
 func (x *ContractLine) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[33]
+	mi := &file_contract_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2126,7 +2201,7 @@ func (x *ContractLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractLine.ProtoReflect.Descriptor instead.
 func (*ContractLine) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{33}
+	return file_contract_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ContractLine) GetId() int64 {
@@ -2206,7 +2281,7 @@ type ContractBatch struct {
 
 func (x *ContractBatch) Reset() {
 	*x = ContractBatch{}
-	mi := &file_contract_proto_msgTypes[34]
+	mi := &file_contract_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2218,7 +2293,7 @@ func (x *ContractBatch) String() string {
 func (*ContractBatch) ProtoMessage() {}
 
 func (x *ContractBatch) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[34]
+	mi := &file_contract_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2231,7 +2306,7 @@ func (x *ContractBatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractBatch.ProtoReflect.Descriptor instead.
 func (*ContractBatch) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{34}
+	return file_contract_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ContractBatch) GetId() int64 {
@@ -2366,7 +2441,7 @@ type ContractDepositTerms struct {
 
 func (x *ContractDepositTerms) Reset() {
 	*x = ContractDepositTerms{}
-	mi := &file_contract_proto_msgTypes[35]
+	mi := &file_contract_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2378,7 +2453,7 @@ func (x *ContractDepositTerms) String() string {
 func (*ContractDepositTerms) ProtoMessage() {}
 
 func (x *ContractDepositTerms) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[35]
+	mi := &file_contract_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2391,7 +2466,7 @@ func (x *ContractDepositTerms) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractDepositTerms.ProtoReflect.Descriptor instead.
 func (*ContractDepositTerms) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{35}
+	return file_contract_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ContractDepositTerms) GetRate() int64 {
@@ -2440,7 +2515,7 @@ type ContractLoanTerms struct {
 
 func (x *ContractLoanTerms) Reset() {
 	*x = ContractLoanTerms{}
-	mi := &file_contract_proto_msgTypes[36]
+	mi := &file_contract_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2452,7 +2527,7 @@ func (x *ContractLoanTerms) String() string {
 func (*ContractLoanTerms) ProtoMessage() {}
 
 func (x *ContractLoanTerms) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[36]
+	mi := &file_contract_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2465,7 +2540,7 @@ func (x *ContractLoanTerms) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractLoanTerms.ProtoReflect.Descriptor instead.
 func (*ContractLoanTerms) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{36}
+	return file_contract_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ContractLoanTerms) GetRate() int64 {
@@ -2538,7 +2613,7 @@ type ContractTerms struct {
 
 func (x *ContractTerms) Reset() {
 	*x = ContractTerms{}
-	mi := &file_contract_proto_msgTypes[37]
+	mi := &file_contract_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2550,7 +2625,7 @@ func (x *ContractTerms) String() string {
 func (*ContractTerms) ProtoMessage() {}
 
 func (x *ContractTerms) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[37]
+	mi := &file_contract_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2563,7 +2638,7 @@ func (x *ContractTerms) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractTerms.ProtoReflect.Descriptor instead.
 func (*ContractTerms) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{37}
+	return file_contract_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ContractTerms) GetDateEnd() int64 {
@@ -2606,7 +2681,7 @@ type ContractAmend struct {
 
 func (x *ContractAmend) Reset() {
 	*x = ContractAmend{}
-	mi := &file_contract_proto_msgTypes[38]
+	mi := &file_contract_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2618,7 +2693,7 @@ func (x *ContractAmend) String() string {
 func (*ContractAmend) ProtoMessage() {}
 
 func (x *ContractAmend) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[38]
+	mi := &file_contract_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2631,7 +2706,7 @@ func (x *ContractAmend) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractAmend.ProtoReflect.Descriptor instead.
 func (*ContractAmend) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{38}
+	return file_contract_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ContractAmend) GetNewTerms() *ContractTerms {
@@ -2657,7 +2732,7 @@ type ListContractBatchesResponse struct {
 
 func (x *ListContractBatchesResponse) Reset() {
 	*x = ListContractBatchesResponse{}
-	mi := &file_contract_proto_msgTypes[39]
+	mi := &file_contract_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2669,7 +2744,7 @@ func (x *ListContractBatchesResponse) String() string {
 func (*ListContractBatchesResponse) ProtoMessage() {}
 
 func (x *ListContractBatchesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[39]
+	mi := &file_contract_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2682,7 +2757,7 @@ func (x *ListContractBatchesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListContractBatchesResponse.ProtoReflect.Descriptor instead.
 func (*ListContractBatchesResponse) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{39}
+	return file_contract_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ListContractBatchesResponse) GetBatches() []*ContractBatch {
@@ -2701,7 +2776,7 @@ type ContractBatchIdRequest struct {
 
 func (x *ContractBatchIdRequest) Reset() {
 	*x = ContractBatchIdRequest{}
-	mi := &file_contract_proto_msgTypes[40]
+	mi := &file_contract_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2713,7 +2788,7 @@ func (x *ContractBatchIdRequest) String() string {
 func (*ContractBatchIdRequest) ProtoMessage() {}
 
 func (x *ContractBatchIdRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[40]
+	mi := &file_contract_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2726,7 +2801,7 @@ func (x *ContractBatchIdRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractBatchIdRequest.ProtoReflect.Descriptor instead.
 func (*ContractBatchIdRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{40}
+	return file_contract_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ContractBatchIdRequest) GetId() int64 {
@@ -2751,7 +2826,7 @@ type ContractPayoutLineInput struct {
 
 func (x *ContractPayoutLineInput) Reset() {
 	*x = ContractPayoutLineInput{}
-	mi := &file_contract_proto_msgTypes[41]
+	mi := &file_contract_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2763,7 +2838,7 @@ func (x *ContractPayoutLineInput) String() string {
 func (*ContractPayoutLineInput) ProtoMessage() {}
 
 func (x *ContractPayoutLineInput) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[41]
+	mi := &file_contract_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2776,7 +2851,7 @@ func (x *ContractPayoutLineInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractPayoutLineInput.ProtoReflect.Descriptor instead.
 func (*ContractPayoutLineInput) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{41}
+	return file_contract_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ContractPayoutLineInput) GetSalaryAccountId() int64 {
@@ -2821,7 +2896,7 @@ type ContractPayoutInput struct {
 
 func (x *ContractPayoutInput) Reset() {
 	*x = ContractPayoutInput{}
-	mi := &file_contract_proto_msgTypes[42]
+	mi := &file_contract_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2833,7 +2908,7 @@ func (x *ContractPayoutInput) String() string {
 func (*ContractPayoutInput) ProtoMessage() {}
 
 func (x *ContractPayoutInput) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[42]
+	mi := &file_contract_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2846,7 +2921,7 @@ func (x *ContractPayoutInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractPayoutInput.ProtoReflect.Descriptor instead.
 func (*ContractPayoutInput) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{42}
+	return file_contract_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ContractPayoutInput) GetDateTime() int64 {
@@ -2891,7 +2966,7 @@ type CreateStateOperationRequest struct {
 
 func (x *CreateStateOperationRequest) Reset() {
 	*x = CreateStateOperationRequest{}
-	mi := &file_contract_proto_msgTypes[43]
+	mi := &file_contract_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2903,7 +2978,7 @@ func (x *CreateStateOperationRequest) String() string {
 func (*CreateStateOperationRequest) ProtoMessage() {}
 
 func (x *CreateStateOperationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[43]
+	mi := &file_contract_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2916,7 +2991,7 @@ func (x *CreateStateOperationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateStateOperationRequest.ProtoReflect.Descriptor instead.
 func (*CreateStateOperationRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{43}
+	return file_contract_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *CreateStateOperationRequest) GetContractId() int64 {
@@ -2960,7 +3035,7 @@ type UpdateStateOperationRequest struct {
 
 func (x *UpdateStateOperationRequest) Reset() {
 	*x = UpdateStateOperationRequest{}
-	mi := &file_contract_proto_msgTypes[44]
+	mi := &file_contract_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2972,7 +3047,7 @@ func (x *UpdateStateOperationRequest) String() string {
 func (*UpdateStateOperationRequest) ProtoMessage() {}
 
 func (x *UpdateStateOperationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[44]
+	mi := &file_contract_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2985,7 +3060,7 @@ func (x *UpdateStateOperationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateStateOperationRequest.ProtoReflect.Descriptor instead.
 func (*UpdateStateOperationRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{44}
+	return file_contract_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *UpdateStateOperationRequest) GetId() int64 {
@@ -3025,7 +3100,7 @@ type ContractDepositOperationInput struct {
 
 func (x *ContractDepositOperationInput) Reset() {
 	*x = ContractDepositOperationInput{}
-	mi := &file_contract_proto_msgTypes[45]
+	mi := &file_contract_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3037,7 +3112,7 @@ func (x *ContractDepositOperationInput) String() string {
 func (*ContractDepositOperationInput) ProtoMessage() {}
 
 func (x *ContractDepositOperationInput) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[45]
+	mi := &file_contract_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3050,7 +3125,7 @@ func (x *ContractDepositOperationInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractDepositOperationInput.ProtoReflect.Descriptor instead.
 func (*ContractDepositOperationInput) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{45}
+	return file_contract_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ContractDepositOperationInput) GetDateTime() int64 {
@@ -3095,7 +3170,7 @@ type CreateDepositOperationRequest struct {
 
 func (x *CreateDepositOperationRequest) Reset() {
 	*x = CreateDepositOperationRequest{}
-	mi := &file_contract_proto_msgTypes[46]
+	mi := &file_contract_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3107,7 +3182,7 @@ func (x *CreateDepositOperationRequest) String() string {
 func (*CreateDepositOperationRequest) ProtoMessage() {}
 
 func (x *CreateDepositOperationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[46]
+	mi := &file_contract_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3120,7 +3195,7 @@ func (x *CreateDepositOperationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDepositOperationRequest.ProtoReflect.Descriptor instead.
 func (*CreateDepositOperationRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{46}
+	return file_contract_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *CreateDepositOperationRequest) GetContractId() int64 {
@@ -3154,7 +3229,7 @@ type UpdateDepositOperationRequest struct {
 
 func (x *UpdateDepositOperationRequest) Reset() {
 	*x = UpdateDepositOperationRequest{}
-	mi := &file_contract_proto_msgTypes[47]
+	mi := &file_contract_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3166,7 +3241,7 @@ func (x *UpdateDepositOperationRequest) String() string {
 func (*UpdateDepositOperationRequest) ProtoMessage() {}
 
 func (x *UpdateDepositOperationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[47]
+	mi := &file_contract_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3179,7 +3254,7 @@ func (x *UpdateDepositOperationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDepositOperationRequest.ProtoReflect.Descriptor instead.
 func (*UpdateDepositOperationRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{47}
+	return file_contract_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *UpdateDepositOperationRequest) GetId() int64 {
@@ -3210,7 +3285,7 @@ type ContractDepositTermsInput struct {
 
 func (x *ContractDepositTermsInput) Reset() {
 	*x = ContractDepositTermsInput{}
-	mi := &file_contract_proto_msgTypes[48]
+	mi := &file_contract_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3222,7 +3297,7 @@ func (x *ContractDepositTermsInput) String() string {
 func (*ContractDepositTermsInput) ProtoMessage() {}
 
 func (x *ContractDepositTermsInput) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[48]
+	mi := &file_contract_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3235,7 +3310,7 @@ func (x *ContractDepositTermsInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractDepositTermsInput.ProtoReflect.Descriptor instead.
 func (*ContractDepositTermsInput) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{48}
+	return file_contract_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ContractDepositTermsInput) GetRate() int64 {
@@ -3286,7 +3361,7 @@ type ContractLoanTermsInput struct {
 
 func (x *ContractLoanTermsInput) Reset() {
 	*x = ContractLoanTermsInput{}
-	mi := &file_contract_proto_msgTypes[49]
+	mi := &file_contract_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3298,7 +3373,7 @@ func (x *ContractLoanTermsInput) String() string {
 func (*ContractLoanTermsInput) ProtoMessage() {}
 
 func (x *ContractLoanTermsInput) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[49]
+	mi := &file_contract_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3311,7 +3386,7 @@ func (x *ContractLoanTermsInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractLoanTermsInput.ProtoReflect.Descriptor instead.
 func (*ContractLoanTermsInput) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{49}
+	return file_contract_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ContractLoanTermsInput) GetRate() int64 {
@@ -3386,7 +3461,7 @@ type ContractTermsInput struct {
 
 func (x *ContractTermsInput) Reset() {
 	*x = ContractTermsInput{}
-	mi := &file_contract_proto_msgTypes[50]
+	mi := &file_contract_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3398,7 +3473,7 @@ func (x *ContractTermsInput) String() string {
 func (*ContractTermsInput) ProtoMessage() {}
 
 func (x *ContractTermsInput) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[50]
+	mi := &file_contract_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3411,7 +3486,7 @@ func (x *ContractTermsInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractTermsInput.ProtoReflect.Descriptor instead.
 func (*ContractTermsInput) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{50}
+	return file_contract_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ContractTermsInput) GetDateEnd() int64 {
@@ -3454,7 +3529,7 @@ type ContractAmendInput struct {
 
 func (x *ContractAmendInput) Reset() {
 	*x = ContractAmendInput{}
-	mi := &file_contract_proto_msgTypes[51]
+	mi := &file_contract_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3466,7 +3541,7 @@ func (x *ContractAmendInput) String() string {
 func (*ContractAmendInput) ProtoMessage() {}
 
 func (x *ContractAmendInput) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[51]
+	mi := &file_contract_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3479,7 +3554,7 @@ func (x *ContractAmendInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractAmendInput.ProtoReflect.Descriptor instead.
 func (*ContractAmendInput) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{51}
+	return file_contract_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ContractAmendInput) GetDateTime() int64 {
@@ -3514,7 +3589,7 @@ type CreateContractAmendRequest struct {
 
 func (x *CreateContractAmendRequest) Reset() {
 	*x = CreateContractAmendRequest{}
-	mi := &file_contract_proto_msgTypes[52]
+	mi := &file_contract_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3526,7 +3601,7 @@ func (x *CreateContractAmendRequest) String() string {
 func (*CreateContractAmendRequest) ProtoMessage() {}
 
 func (x *CreateContractAmendRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[52]
+	mi := &file_contract_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3539,7 +3614,7 @@ func (x *CreateContractAmendRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateContractAmendRequest.ProtoReflect.Descriptor instead.
 func (*CreateContractAmendRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{52}
+	return file_contract_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *CreateContractAmendRequest) GetContractId() int64 {
@@ -3566,7 +3641,7 @@ type UpdateContractAmendRequest struct {
 
 func (x *UpdateContractAmendRequest) Reset() {
 	*x = UpdateContractAmendRequest{}
-	mi := &file_contract_proto_msgTypes[53]
+	mi := &file_contract_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3578,7 +3653,7 @@ func (x *UpdateContractAmendRequest) String() string {
 func (*UpdateContractAmendRequest) ProtoMessage() {}
 
 func (x *UpdateContractAmendRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[53]
+	mi := &file_contract_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3591,7 +3666,7 @@ func (x *UpdateContractAmendRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateContractAmendRequest.ProtoReflect.Descriptor instead.
 func (*UpdateContractAmendRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{53}
+	return file_contract_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *UpdateContractAmendRequest) GetId() int64 {
@@ -3625,7 +3700,7 @@ type ContractOtherPaymentInput struct {
 
 func (x *ContractOtherPaymentInput) Reset() {
 	*x = ContractOtherPaymentInput{}
-	mi := &file_contract_proto_msgTypes[54]
+	mi := &file_contract_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3637,7 +3712,7 @@ func (x *ContractOtherPaymentInput) String() string {
 func (*ContractOtherPaymentInput) ProtoMessage() {}
 
 func (x *ContractOtherPaymentInput) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[54]
+	mi := &file_contract_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3650,7 +3725,7 @@ func (x *ContractOtherPaymentInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractOtherPaymentInput.ProtoReflect.Descriptor instead.
 func (*ContractOtherPaymentInput) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{54}
+	return file_contract_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ContractOtherPaymentInput) GetDateTime() int64 {
@@ -3699,7 +3774,7 @@ type CreateOtherPaymentRequest struct {
 
 func (x *CreateOtherPaymentRequest) Reset() {
 	*x = CreateOtherPaymentRequest{}
-	mi := &file_contract_proto_msgTypes[55]
+	mi := &file_contract_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3711,7 +3786,7 @@ func (x *CreateOtherPaymentRequest) String() string {
 func (*CreateOtherPaymentRequest) ProtoMessage() {}
 
 func (x *CreateOtherPaymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[55]
+	mi := &file_contract_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3724,7 +3799,7 @@ func (x *CreateOtherPaymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateOtherPaymentRequest.ProtoReflect.Descriptor instead.
 func (*CreateOtherPaymentRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{55}
+	return file_contract_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *CreateOtherPaymentRequest) GetContractId() int64 {
@@ -3751,7 +3826,7 @@ type UpdateOtherPaymentRequest struct {
 
 func (x *UpdateOtherPaymentRequest) Reset() {
 	*x = UpdateOtherPaymentRequest{}
-	mi := &file_contract_proto_msgTypes[56]
+	mi := &file_contract_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3763,7 +3838,7 @@ func (x *UpdateOtherPaymentRequest) String() string {
 func (*UpdateOtherPaymentRequest) ProtoMessage() {}
 
 func (x *UpdateOtherPaymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[56]
+	mi := &file_contract_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3776,7 +3851,7 @@ func (x *UpdateOtherPaymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateOtherPaymentRequest.ProtoReflect.Descriptor instead.
 func (*UpdateOtherPaymentRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{56}
+	return file_contract_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *UpdateOtherPaymentRequest) GetId() int64 {
@@ -3807,7 +3882,7 @@ type ContractLoanDrawdownInput struct {
 
 func (x *ContractLoanDrawdownInput) Reset() {
 	*x = ContractLoanDrawdownInput{}
-	mi := &file_contract_proto_msgTypes[57]
+	mi := &file_contract_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3819,7 +3894,7 @@ func (x *ContractLoanDrawdownInput) String() string {
 func (*ContractLoanDrawdownInput) ProtoMessage() {}
 
 func (x *ContractLoanDrawdownInput) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[57]
+	mi := &file_contract_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3832,7 +3907,7 @@ func (x *ContractLoanDrawdownInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractLoanDrawdownInput.ProtoReflect.Descriptor instead.
 func (*ContractLoanDrawdownInput) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{57}
+	return file_contract_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ContractLoanDrawdownInput) GetDateTime() int64 {
@@ -3874,7 +3949,7 @@ type CreateLoanDrawdownRequest struct {
 
 func (x *CreateLoanDrawdownRequest) Reset() {
 	*x = CreateLoanDrawdownRequest{}
-	mi := &file_contract_proto_msgTypes[58]
+	mi := &file_contract_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3886,7 +3961,7 @@ func (x *CreateLoanDrawdownRequest) String() string {
 func (*CreateLoanDrawdownRequest) ProtoMessage() {}
 
 func (x *CreateLoanDrawdownRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[58]
+	mi := &file_contract_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3899,7 +3974,7 @@ func (x *CreateLoanDrawdownRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateLoanDrawdownRequest.ProtoReflect.Descriptor instead.
 func (*CreateLoanDrawdownRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{58}
+	return file_contract_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *CreateLoanDrawdownRequest) GetContractId() int64 {
@@ -3926,7 +4001,7 @@ type UpdateLoanDrawdownRequest struct {
 
 func (x *UpdateLoanDrawdownRequest) Reset() {
 	*x = UpdateLoanDrawdownRequest{}
-	mi := &file_contract_proto_msgTypes[59]
+	mi := &file_contract_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3938,7 +4013,7 @@ func (x *UpdateLoanDrawdownRequest) String() string {
 func (*UpdateLoanDrawdownRequest) ProtoMessage() {}
 
 func (x *UpdateLoanDrawdownRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[59]
+	mi := &file_contract_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3951,7 +4026,7 @@ func (x *UpdateLoanDrawdownRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateLoanDrawdownRequest.ProtoReflect.Descriptor instead.
 func (*UpdateLoanDrawdownRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{59}
+	return file_contract_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *UpdateLoanDrawdownRequest) GetId() int64 {
@@ -3984,7 +4059,7 @@ type ContractLoanPaymentInput struct {
 
 func (x *ContractLoanPaymentInput) Reset() {
 	*x = ContractLoanPaymentInput{}
-	mi := &file_contract_proto_msgTypes[60]
+	mi := &file_contract_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3996,7 +4071,7 @@ func (x *ContractLoanPaymentInput) String() string {
 func (*ContractLoanPaymentInput) ProtoMessage() {}
 
 func (x *ContractLoanPaymentInput) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[60]
+	mi := &file_contract_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4009,7 +4084,7 @@ func (x *ContractLoanPaymentInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractLoanPaymentInput.ProtoReflect.Descriptor instead.
 func (*ContractLoanPaymentInput) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{60}
+	return file_contract_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *ContractLoanPaymentInput) GetDateTime() int64 {
@@ -4058,7 +4133,7 @@ type CreateLoanPaymentRequest struct {
 
 func (x *CreateLoanPaymentRequest) Reset() {
 	*x = CreateLoanPaymentRequest{}
-	mi := &file_contract_proto_msgTypes[61]
+	mi := &file_contract_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4070,7 +4145,7 @@ func (x *CreateLoanPaymentRequest) String() string {
 func (*CreateLoanPaymentRequest) ProtoMessage() {}
 
 func (x *CreateLoanPaymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[61]
+	mi := &file_contract_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4083,7 +4158,7 @@ func (x *CreateLoanPaymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateLoanPaymentRequest.ProtoReflect.Descriptor instead.
 func (*CreateLoanPaymentRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{61}
+	return file_contract_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *CreateLoanPaymentRequest) GetContractId() int64 {
@@ -4110,7 +4185,7 @@ type UpdateLoanPaymentRequest struct {
 
 func (x *UpdateLoanPaymentRequest) Reset() {
 	*x = UpdateLoanPaymentRequest{}
-	mi := &file_contract_proto_msgTypes[62]
+	mi := &file_contract_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4122,7 +4197,7 @@ func (x *UpdateLoanPaymentRequest) String() string {
 func (*UpdateLoanPaymentRequest) ProtoMessage() {}
 
 func (x *UpdateLoanPaymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[62]
+	mi := &file_contract_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4135,7 +4210,7 @@ func (x *UpdateLoanPaymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateLoanPaymentRequest.ProtoReflect.Descriptor instead.
 func (*UpdateLoanPaymentRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{62}
+	return file_contract_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *UpdateLoanPaymentRequest) GetId() int64 {
@@ -4169,7 +4244,7 @@ type LoanPaymentsRequest struct {
 
 func (x *LoanPaymentsRequest) Reset() {
 	*x = LoanPaymentsRequest{}
-	mi := &file_contract_proto_msgTypes[63]
+	mi := &file_contract_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4181,7 +4256,7 @@ func (x *LoanPaymentsRequest) String() string {
 func (*LoanPaymentsRequest) ProtoMessage() {}
 
 func (x *LoanPaymentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[63]
+	mi := &file_contract_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4194,7 +4269,7 @@ func (x *LoanPaymentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoanPaymentsRequest.ProtoReflect.Descriptor instead.
 func (*LoanPaymentsRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{63}
+	return file_contract_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *LoanPaymentsRequest) GetContractId() int64 {
@@ -4246,7 +4321,7 @@ type LoanPaymentRow struct {
 
 func (x *LoanPaymentRow) Reset() {
 	*x = LoanPaymentRow{}
-	mi := &file_contract_proto_msgTypes[64]
+	mi := &file_contract_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4258,7 +4333,7 @@ func (x *LoanPaymentRow) String() string {
 func (*LoanPaymentRow) ProtoMessage() {}
 
 func (x *LoanPaymentRow) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[64]
+	mi := &file_contract_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4271,7 +4346,7 @@ func (x *LoanPaymentRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoanPaymentRow.ProtoReflect.Descriptor instead.
 func (*LoanPaymentRow) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{64}
+	return file_contract_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *LoanPaymentRow) GetDate() int64 {
@@ -4337,7 +4412,7 @@ type LoanPaymentsResponse struct {
 
 func (x *LoanPaymentsResponse) Reset() {
 	*x = LoanPaymentsResponse{}
-	mi := &file_contract_proto_msgTypes[65]
+	mi := &file_contract_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4349,7 +4424,7 @@ func (x *LoanPaymentsResponse) String() string {
 func (*LoanPaymentsResponse) ProtoMessage() {}
 
 func (x *LoanPaymentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[65]
+	mi := &file_contract_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4362,7 +4437,7 @@ func (x *LoanPaymentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoanPaymentsResponse.ProtoReflect.Descriptor instead.
 func (*LoanPaymentsResponse) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{65}
+	return file_contract_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *LoanPaymentsResponse) GetStartDate() int64 {
@@ -4449,7 +4524,7 @@ type CreateRemindDraftsRequest struct {
 
 func (x *CreateRemindDraftsRequest) Reset() {
 	*x = CreateRemindDraftsRequest{}
-	mi := &file_contract_proto_msgTypes[66]
+	mi := &file_contract_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4461,7 +4536,7 @@ func (x *CreateRemindDraftsRequest) String() string {
 func (*CreateRemindDraftsRequest) ProtoMessage() {}
 
 func (x *CreateRemindDraftsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[66]
+	mi := &file_contract_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4474,7 +4549,7 @@ func (x *CreateRemindDraftsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRemindDraftsRequest.ProtoReflect.Descriptor instead.
 func (*CreateRemindDraftsRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{66}
+	return file_contract_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *CreateRemindDraftsRequest) GetContractId() int64 {
@@ -4545,7 +4620,7 @@ type RemindDraftSkip struct {
 
 func (x *RemindDraftSkip) Reset() {
 	*x = RemindDraftSkip{}
-	mi := &file_contract_proto_msgTypes[67]
+	mi := &file_contract_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4557,7 +4632,7 @@ func (x *RemindDraftSkip) String() string {
 func (*RemindDraftSkip) ProtoMessage() {}
 
 func (x *RemindDraftSkip) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[67]
+	mi := &file_contract_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4570,7 +4645,7 @@ func (x *RemindDraftSkip) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemindDraftSkip.ProtoReflect.Descriptor instead.
 func (*RemindDraftSkip) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{67}
+	return file_contract_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *RemindDraftSkip) GetDate() int64 {
@@ -4605,7 +4680,7 @@ type CreateRemindDraftsResponse struct {
 
 func (x *CreateRemindDraftsResponse) Reset() {
 	*x = CreateRemindDraftsResponse{}
-	mi := &file_contract_proto_msgTypes[68]
+	mi := &file_contract_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4617,7 +4692,7 @@ func (x *CreateRemindDraftsResponse) String() string {
 func (*CreateRemindDraftsResponse) ProtoMessage() {}
 
 func (x *CreateRemindDraftsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[68]
+	mi := &file_contract_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4630,7 +4705,7 @@ func (x *CreateRemindDraftsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRemindDraftsResponse.ProtoReflect.Descriptor instead.
 func (*CreateRemindDraftsResponse) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{68}
+	return file_contract_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *CreateRemindDraftsResponse) GetCreatedIds() []int64 {
@@ -4665,7 +4740,7 @@ type CreatePayoutRequest struct {
 
 func (x *CreatePayoutRequest) Reset() {
 	*x = CreatePayoutRequest{}
-	mi := &file_contract_proto_msgTypes[69]
+	mi := &file_contract_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4677,7 +4752,7 @@ func (x *CreatePayoutRequest) String() string {
 func (*CreatePayoutRequest) ProtoMessage() {}
 
 func (x *CreatePayoutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[69]
+	mi := &file_contract_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4690,7 +4765,7 @@ func (x *CreatePayoutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePayoutRequest.ProtoReflect.Descriptor instead.
 func (*CreatePayoutRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{69}
+	return file_contract_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *CreatePayoutRequest) GetContractId() int64 {
@@ -4717,7 +4792,7 @@ type UpdatePayoutRequest struct {
 
 func (x *UpdatePayoutRequest) Reset() {
 	*x = UpdatePayoutRequest{}
-	mi := &file_contract_proto_msgTypes[70]
+	mi := &file_contract_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4729,7 +4804,7 @@ func (x *UpdatePayoutRequest) String() string {
 func (*UpdatePayoutRequest) ProtoMessage() {}
 
 func (x *UpdatePayoutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[70]
+	mi := &file_contract_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4742,7 +4817,7 @@ func (x *UpdatePayoutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePayoutRequest.ProtoReflect.Descriptor instead.
 func (*UpdatePayoutRequest) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{70}
+	return file_contract_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *UpdatePayoutRequest) GetId() int64 {
@@ -4809,7 +4884,7 @@ type ContractBatchResult struct {
 
 func (x *ContractBatchResult) Reset() {
 	*x = ContractBatchResult{}
-	mi := &file_contract_proto_msgTypes[71]
+	mi := &file_contract_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4821,7 +4896,7 @@ func (x *ContractBatchResult) String() string {
 func (*ContractBatchResult) ProtoMessage() {}
 
 func (x *ContractBatchResult) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[71]
+	mi := &file_contract_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4834,7 +4909,7 @@ func (x *ContractBatchResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContractBatchResult.ProtoReflect.Descriptor instead.
 func (*ContractBatchResult) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{71}
+	return file_contract_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *ContractBatchResult) GetBatch() *ContractBatch {
@@ -4860,7 +4935,7 @@ type DeleteContractBatchResponse struct {
 
 func (x *DeleteContractBatchResponse) Reset() {
 	*x = DeleteContractBatchResponse{}
-	mi := &file_contract_proto_msgTypes[72]
+	mi := &file_contract_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4872,7 +4947,7 @@ func (x *DeleteContractBatchResponse) String() string {
 func (*DeleteContractBatchResponse) ProtoMessage() {}
 
 func (x *DeleteContractBatchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contract_proto_msgTypes[72]
+	mi := &file_contract_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4885,7 +4960,7 @@ func (x *DeleteContractBatchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteContractBatchResponse.ProtoReflect.Descriptor instead.
 func (*DeleteContractBatchResponse) Descriptor() ([]byte, []int) {
-	return file_contract_proto_rawDescGZIP(), []int{72}
+	return file_contract_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *DeleteContractBatchResponse) GetViolations() []*Violation {
@@ -5023,10 +5098,16 @@ const file_contract_proto_rawDesc = "" +
 	"\x04note\x18\x06 \x01(\tR\x04note\x126\n" +
 	"\adeposit\x18\a \x01(\v2\x1c.ledger.ContractDepositInputR\adeposit\x12-\n" +
 	"\x04work\x18\b \x01(\v2\x19.ledger.ContractWorkInputR\x04work\x12-\n" +
-	"\x04loan\x18\t \x01(\v2\x19.ledger.ContractLoanInputR\x04loan\"u\n" +
+	"\x04loan\x18\t \x01(\v2\x19.ledger.ContractLoanInputR\x04loan\"\xbd\x01\n" +
 	"\x15CreateContractRequest\x121\n" +
 	"\bcontract\x18\x01 \x01(\v2\x15.ledger.ContractInputR\bcontract\x12)\n" +
-	"\x10confirm_warnings\x18\x02 \x01(\bR\x0fconfirmWarnings\"\x85\x01\n" +
+	"\x10confirm_warnings\x18\x02 \x01(\bR\x0fconfirmWarnings\x12F\n" +
+	"\rdeposit_start\x18\x03 \x01(\v2!.ledger.ContractDepositStartInputR\fdepositStart\"f\n" +
+	"\x19ContractDepositStartInput\x12\x16\n" +
+	"\x06amount\x18\x01 \x01(\x03R\x06amount\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x02 \x01(\x03R\taccountId\x12\x12\n" +
+	"\x04note\x18\x03 \x01(\tR\x04note\"\x85\x01\n" +
 	"\x15UpdateContractRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x121\n" +
 	"\bcontract\x18\x02 \x01(\v2\x15.ledger.ContractInputR\bcontract\x12)\n" +
@@ -5316,7 +5397,7 @@ func file_contract_proto_rawDescGZIP() []byte {
 	return file_contract_proto_rawDescData
 }
 
-var file_contract_proto_msgTypes = make([]protoimpl.MessageInfo, 73)
+var file_contract_proto_msgTypes = make([]protoimpl.MessageInfo, 74)
 var file_contract_proto_goTypes = []any{
 	(*ContractKind)(nil),                       // 0: ledger.ContractKind
 	(*ContractState)(nil),                      // 1: ledger.ContractState
@@ -5347,205 +5428,207 @@ var file_contract_proto_goTypes = []any{
 	(*ContractIdRequest)(nil),                  // 26: ledger.ContractIdRequest
 	(*ContractInput)(nil),                      // 27: ledger.ContractInput
 	(*CreateContractRequest)(nil),              // 28: ledger.CreateContractRequest
-	(*UpdateContractRequest)(nil),              // 29: ledger.UpdateContractRequest
-	(*ContractResult)(nil),                     // 30: ledger.ContractResult
-	(*DeleteContractResponse)(nil),             // 31: ledger.DeleteContractResponse
-	(*ListContractBatchesRequest)(nil),         // 32: ledger.ListContractBatchesRequest
-	(*ContractLine)(nil),                       // 33: ledger.ContractLine
-	(*ContractBatch)(nil),                      // 34: ledger.ContractBatch
-	(*ContractDepositTerms)(nil),               // 35: ledger.ContractDepositTerms
-	(*ContractLoanTerms)(nil),                  // 36: ledger.ContractLoanTerms
-	(*ContractTerms)(nil),                      // 37: ledger.ContractTerms
-	(*ContractAmend)(nil),                      // 38: ledger.ContractAmend
-	(*ListContractBatchesResponse)(nil),        // 39: ledger.ListContractBatchesResponse
-	(*ContractBatchIdRequest)(nil),             // 40: ledger.ContractBatchIdRequest
-	(*ContractPayoutLineInput)(nil),            // 41: ledger.ContractPayoutLineInput
-	(*ContractPayoutInput)(nil),                // 42: ledger.ContractPayoutInput
-	(*CreateStateOperationRequest)(nil),        // 43: ledger.CreateStateOperationRequest
-	(*UpdateStateOperationRequest)(nil),        // 44: ledger.UpdateStateOperationRequest
-	(*ContractDepositOperationInput)(nil),      // 45: ledger.ContractDepositOperationInput
-	(*CreateDepositOperationRequest)(nil),      // 46: ledger.CreateDepositOperationRequest
-	(*UpdateDepositOperationRequest)(nil),      // 47: ledger.UpdateDepositOperationRequest
-	(*ContractDepositTermsInput)(nil),          // 48: ledger.ContractDepositTermsInput
-	(*ContractLoanTermsInput)(nil),             // 49: ledger.ContractLoanTermsInput
-	(*ContractTermsInput)(nil),                 // 50: ledger.ContractTermsInput
-	(*ContractAmendInput)(nil),                 // 51: ledger.ContractAmendInput
-	(*CreateContractAmendRequest)(nil),         // 52: ledger.CreateContractAmendRequest
-	(*UpdateContractAmendRequest)(nil),         // 53: ledger.UpdateContractAmendRequest
-	(*ContractOtherPaymentInput)(nil),          // 54: ledger.ContractOtherPaymentInput
-	(*CreateOtherPaymentRequest)(nil),          // 55: ledger.CreateOtherPaymentRequest
-	(*UpdateOtherPaymentRequest)(nil),          // 56: ledger.UpdateOtherPaymentRequest
-	(*ContractLoanDrawdownInput)(nil),          // 57: ledger.ContractLoanDrawdownInput
-	(*CreateLoanDrawdownRequest)(nil),          // 58: ledger.CreateLoanDrawdownRequest
-	(*UpdateLoanDrawdownRequest)(nil),          // 59: ledger.UpdateLoanDrawdownRequest
-	(*ContractLoanPaymentInput)(nil),           // 60: ledger.ContractLoanPaymentInput
-	(*CreateLoanPaymentRequest)(nil),           // 61: ledger.CreateLoanPaymentRequest
-	(*UpdateLoanPaymentRequest)(nil),           // 62: ledger.UpdateLoanPaymentRequest
-	(*LoanPaymentsRequest)(nil),                // 63: ledger.LoanPaymentsRequest
-	(*LoanPaymentRow)(nil),                     // 64: ledger.LoanPaymentRow
-	(*LoanPaymentsResponse)(nil),               // 65: ledger.LoanPaymentsResponse
-	(*CreateRemindDraftsRequest)(nil),          // 66: ledger.CreateRemindDraftsRequest
-	(*RemindDraftSkip)(nil),                    // 67: ledger.RemindDraftSkip
-	(*CreateRemindDraftsResponse)(nil),         // 68: ledger.CreateRemindDraftsResponse
-	(*CreatePayoutRequest)(nil),                // 69: ledger.CreatePayoutRequest
-	(*UpdatePayoutRequest)(nil),                // 70: ledger.UpdatePayoutRequest
-	(*ContractBatchResult)(nil),                // 71: ledger.ContractBatchResult
-	(*DeleteContractBatchResponse)(nil),        // 72: ledger.DeleteContractBatchResponse
-	(*CounterpartyRef)(nil),                    // 73: ledger.CounterpartyRef
-	(*Currency)(nil),                           // 74: ledger.Currency
-	(*AccountRef)(nil),                         // 75: ledger.AccountRef
-	(*Violation)(nil),                          // 76: ledger.Violation
-	(*SalaryAccountRef)(nil),                   // 77: ledger.SalaryAccountRef
+	(*ContractDepositStartInput)(nil),          // 29: ledger.ContractDepositStartInput
+	(*UpdateContractRequest)(nil),              // 30: ledger.UpdateContractRequest
+	(*ContractResult)(nil),                     // 31: ledger.ContractResult
+	(*DeleteContractResponse)(nil),             // 32: ledger.DeleteContractResponse
+	(*ListContractBatchesRequest)(nil),         // 33: ledger.ListContractBatchesRequest
+	(*ContractLine)(nil),                       // 34: ledger.ContractLine
+	(*ContractBatch)(nil),                      // 35: ledger.ContractBatch
+	(*ContractDepositTerms)(nil),               // 36: ledger.ContractDepositTerms
+	(*ContractLoanTerms)(nil),                  // 37: ledger.ContractLoanTerms
+	(*ContractTerms)(nil),                      // 38: ledger.ContractTerms
+	(*ContractAmend)(nil),                      // 39: ledger.ContractAmend
+	(*ListContractBatchesResponse)(nil),        // 40: ledger.ListContractBatchesResponse
+	(*ContractBatchIdRequest)(nil),             // 41: ledger.ContractBatchIdRequest
+	(*ContractPayoutLineInput)(nil),            // 42: ledger.ContractPayoutLineInput
+	(*ContractPayoutInput)(nil),                // 43: ledger.ContractPayoutInput
+	(*CreateStateOperationRequest)(nil),        // 44: ledger.CreateStateOperationRequest
+	(*UpdateStateOperationRequest)(nil),        // 45: ledger.UpdateStateOperationRequest
+	(*ContractDepositOperationInput)(nil),      // 46: ledger.ContractDepositOperationInput
+	(*CreateDepositOperationRequest)(nil),      // 47: ledger.CreateDepositOperationRequest
+	(*UpdateDepositOperationRequest)(nil),      // 48: ledger.UpdateDepositOperationRequest
+	(*ContractDepositTermsInput)(nil),          // 49: ledger.ContractDepositTermsInput
+	(*ContractLoanTermsInput)(nil),             // 50: ledger.ContractLoanTermsInput
+	(*ContractTermsInput)(nil),                 // 51: ledger.ContractTermsInput
+	(*ContractAmendInput)(nil),                 // 52: ledger.ContractAmendInput
+	(*CreateContractAmendRequest)(nil),         // 53: ledger.CreateContractAmendRequest
+	(*UpdateContractAmendRequest)(nil),         // 54: ledger.UpdateContractAmendRequest
+	(*ContractOtherPaymentInput)(nil),          // 55: ledger.ContractOtherPaymentInput
+	(*CreateOtherPaymentRequest)(nil),          // 56: ledger.CreateOtherPaymentRequest
+	(*UpdateOtherPaymentRequest)(nil),          // 57: ledger.UpdateOtherPaymentRequest
+	(*ContractLoanDrawdownInput)(nil),          // 58: ledger.ContractLoanDrawdownInput
+	(*CreateLoanDrawdownRequest)(nil),          // 59: ledger.CreateLoanDrawdownRequest
+	(*UpdateLoanDrawdownRequest)(nil),          // 60: ledger.UpdateLoanDrawdownRequest
+	(*ContractLoanPaymentInput)(nil),           // 61: ledger.ContractLoanPaymentInput
+	(*CreateLoanPaymentRequest)(nil),           // 62: ledger.CreateLoanPaymentRequest
+	(*UpdateLoanPaymentRequest)(nil),           // 63: ledger.UpdateLoanPaymentRequest
+	(*LoanPaymentsRequest)(nil),                // 64: ledger.LoanPaymentsRequest
+	(*LoanPaymentRow)(nil),                     // 65: ledger.LoanPaymentRow
+	(*LoanPaymentsResponse)(nil),               // 66: ledger.LoanPaymentsResponse
+	(*CreateRemindDraftsRequest)(nil),          // 67: ledger.CreateRemindDraftsRequest
+	(*RemindDraftSkip)(nil),                    // 68: ledger.RemindDraftSkip
+	(*CreateRemindDraftsResponse)(nil),         // 69: ledger.CreateRemindDraftsResponse
+	(*CreatePayoutRequest)(nil),                // 70: ledger.CreatePayoutRequest
+	(*UpdatePayoutRequest)(nil),                // 71: ledger.UpdatePayoutRequest
+	(*ContractBatchResult)(nil),                // 72: ledger.ContractBatchResult
+	(*DeleteContractBatchResponse)(nil),        // 73: ledger.DeleteContractBatchResponse
+	(*CounterpartyRef)(nil),                    // 74: ledger.CounterpartyRef
+	(*Currency)(nil),                           // 75: ledger.Currency
+	(*AccountRef)(nil),                         // 76: ledger.AccountRef
+	(*Violation)(nil),                          // 77: ledger.Violation
+	(*SalaryAccountRef)(nil),                   // 78: ledger.SalaryAccountRef
 }
 var file_contract_proto_depIdxs = []int32{
 	3,   // 0: ledger.ListContractRepaymentKindsResponse.kinds:type_name -> ledger.ContractRepaymentKind
 	0,   // 1: ledger.ListContractKindsResponse.kinds:type_name -> ledger.ContractKind
 	1,   // 2: ledger.ListContractStatesResponse.states:type_name -> ledger.ContractState
 	2,   // 3: ledger.ListContractOperationsResponse.operations:type_name -> ledger.ContractOperation
-	73,  // 4: ledger.Contract.counterparty:type_name -> ledger.CounterpartyRef
+	74,  // 4: ledger.Contract.counterparty:type_name -> ledger.CounterpartyRef
 	0,   // 5: ledger.Contract.kind:type_name -> ledger.ContractKind
 	1,   // 6: ledger.Contract.state:type_name -> ledger.ContractState
-	74,  // 7: ledger.Contract.currency:type_name -> ledger.Currency
+	75,  // 7: ledger.Contract.currency:type_name -> ledger.Currency
 	18,  // 8: ledger.Contract.deposit:type_name -> ledger.ContractDeposit
 	20,  // 9: ledger.Contract.remind_rules:type_name -> ledger.ContractRemindRule
 	16,  // 10: ledger.Contract.work:type_name -> ledger.ContractWork
 	14,  // 11: ledger.Contract.loan:type_name -> ledger.ContractLoan
-	75,  // 12: ledger.ContractLoan.loan_account:type_name -> ledger.AccountRef
-	75,  // 13: ledger.ContractLoan.interest_account:type_name -> ledger.AccountRef
-	75,  // 14: ledger.ContractLoan.payment_account:type_name -> ledger.AccountRef
-	75,  // 15: ledger.ContractWork.income_account:type_name -> ledger.AccountRef
-	75,  // 16: ledger.ContractDeposit.deposit_account:type_name -> ledger.AccountRef
-	75,  // 17: ledger.ContractDeposit.interest_account:type_name -> ledger.AccountRef
-	75,  // 18: ledger.ContractDeposit.payout_account:type_name -> ledger.AccountRef
+	76,  // 12: ledger.ContractLoan.loan_account:type_name -> ledger.AccountRef
+	76,  // 13: ledger.ContractLoan.interest_account:type_name -> ledger.AccountRef
+	76,  // 14: ledger.ContractLoan.payment_account:type_name -> ledger.AccountRef
+	76,  // 15: ledger.ContractWork.income_account:type_name -> ledger.AccountRef
+	76,  // 16: ledger.ContractDeposit.deposit_account:type_name -> ledger.AccountRef
+	76,  // 17: ledger.ContractDeposit.interest_account:type_name -> ledger.AccountRef
+	76,  // 18: ledger.ContractDeposit.payout_account:type_name -> ledger.AccountRef
 	20,  // 19: ledger.ListContractRemindRulesResponse.rules:type_name -> ledger.ContractRemindRule
 	21,  // 20: ledger.ReplaceContractRemindRulesRequest.rules:type_name -> ledger.ContractRemindRuleInput
 	20,  // 21: ledger.ContractRemindRulesResult.rules:type_name -> ledger.ContractRemindRule
-	76,  // 22: ledger.ContractRemindRulesResult.violations:type_name -> ledger.Violation
+	77,  // 22: ledger.ContractRemindRulesResult.violations:type_name -> ledger.Violation
 	13,  // 23: ledger.ListContractsResponse.contracts:type_name -> ledger.Contract
 	19,  // 24: ledger.ContractInput.deposit:type_name -> ledger.ContractDepositInput
 	17,  // 25: ledger.ContractInput.work:type_name -> ledger.ContractWorkInput
 	15,  // 26: ledger.ContractInput.loan:type_name -> ledger.ContractLoanInput
 	27,  // 27: ledger.CreateContractRequest.contract:type_name -> ledger.ContractInput
-	27,  // 28: ledger.UpdateContractRequest.contract:type_name -> ledger.ContractInput
-	13,  // 29: ledger.ContractResult.contract:type_name -> ledger.Contract
-	76,  // 30: ledger.ContractResult.violations:type_name -> ledger.Violation
-	76,  // 31: ledger.ContractResult.warnings:type_name -> ledger.Violation
-	76,  // 32: ledger.DeleteContractResponse.violations:type_name -> ledger.Violation
-	77,  // 33: ledger.ContractLine.salary_account:type_name -> ledger.SalaryAccountRef
-	75,  // 34: ledger.ContractLine.account:type_name -> ledger.AccountRef
-	73,  // 35: ledger.ContractLine.counterparty:type_name -> ledger.CounterpartyRef
-	74,  // 36: ledger.ContractBatch.currency:type_name -> ledger.Currency
-	2,   // 37: ledger.ContractBatch.operation:type_name -> ledger.ContractOperation
-	75,  // 38: ledger.ContractBatch.account:type_name -> ledger.AccountRef
-	33,  // 39: ledger.ContractBatch.lines:type_name -> ledger.ContractLine
-	38,  // 40: ledger.ContractBatch.amend:type_name -> ledger.ContractAmend
-	75,  // 41: ledger.ContractBatch.expense_account:type_name -> ledger.AccountRef
-	75,  // 42: ledger.ContractDepositTerms.interest_account:type_name -> ledger.AccountRef
-	75,  // 43: ledger.ContractDepositTerms.payout_account:type_name -> ledger.AccountRef
-	75,  // 44: ledger.ContractLoanTerms.interest_account:type_name -> ledger.AccountRef
-	75,  // 45: ledger.ContractLoanTerms.payment_account:type_name -> ledger.AccountRef
-	35,  // 46: ledger.ContractTerms.deposit:type_name -> ledger.ContractDepositTerms
-	16,  // 47: ledger.ContractTerms.work:type_name -> ledger.ContractWork
-	36,  // 48: ledger.ContractTerms.loan:type_name -> ledger.ContractLoanTerms
-	37,  // 49: ledger.ContractAmend.new_terms:type_name -> ledger.ContractTerms
-	37,  // 50: ledger.ContractAmend.old_terms:type_name -> ledger.ContractTerms
-	34,  // 51: ledger.ListContractBatchesResponse.batches:type_name -> ledger.ContractBatch
-	41,  // 52: ledger.ContractPayoutInput.lines:type_name -> ledger.ContractPayoutLineInput
-	45,  // 53: ledger.CreateDepositOperationRequest.deposit_operation:type_name -> ledger.ContractDepositOperationInput
-	45,  // 54: ledger.UpdateDepositOperationRequest.deposit_operation:type_name -> ledger.ContractDepositOperationInput
-	48,  // 55: ledger.ContractTermsInput.deposit:type_name -> ledger.ContractDepositTermsInput
-	17,  // 56: ledger.ContractTermsInput.work:type_name -> ledger.ContractWorkInput
-	49,  // 57: ledger.ContractTermsInput.loan:type_name -> ledger.ContractLoanTermsInput
-	50,  // 58: ledger.ContractAmendInput.terms:type_name -> ledger.ContractTermsInput
-	51,  // 59: ledger.CreateContractAmendRequest.amend:type_name -> ledger.ContractAmendInput
-	51,  // 60: ledger.UpdateContractAmendRequest.amend:type_name -> ledger.ContractAmendInput
-	54,  // 61: ledger.CreateOtherPaymentRequest.other_payment:type_name -> ledger.ContractOtherPaymentInput
-	54,  // 62: ledger.UpdateOtherPaymentRequest.other_payment:type_name -> ledger.ContractOtherPaymentInput
-	57,  // 63: ledger.CreateLoanDrawdownRequest.drawdown:type_name -> ledger.ContractLoanDrawdownInput
-	57,  // 64: ledger.UpdateLoanDrawdownRequest.drawdown:type_name -> ledger.ContractLoanDrawdownInput
-	60,  // 65: ledger.CreateLoanPaymentRequest.payment:type_name -> ledger.ContractLoanPaymentInput
-	60,  // 66: ledger.UpdateLoanPaymentRequest.payment:type_name -> ledger.ContractLoanPaymentInput
-	64,  // 67: ledger.LoanPaymentsResponse.rows:type_name -> ledger.LoanPaymentRow
-	67,  // 68: ledger.LoanPaymentsResponse.skipped:type_name -> ledger.RemindDraftSkip
-	76,  // 69: ledger.LoanPaymentsResponse.violations:type_name -> ledger.Violation
-	67,  // 70: ledger.CreateRemindDraftsResponse.skipped:type_name -> ledger.RemindDraftSkip
-	76,  // 71: ledger.CreateRemindDraftsResponse.violations:type_name -> ledger.Violation
-	42,  // 72: ledger.CreatePayoutRequest.payout:type_name -> ledger.ContractPayoutInput
-	42,  // 73: ledger.UpdatePayoutRequest.payout:type_name -> ledger.ContractPayoutInput
-	34,  // 74: ledger.ContractBatchResult.batch:type_name -> ledger.ContractBatch
-	76,  // 75: ledger.ContractBatchResult.violations:type_name -> ledger.Violation
-	76,  // 76: ledger.DeleteContractBatchResponse.violations:type_name -> ledger.Violation
-	6,   // 77: ledger.ContractService.ListContractKinds:input_type -> ledger.ListContractKindsRequest
-	8,   // 78: ledger.ContractService.ListContractStates:input_type -> ledger.ListContractStatesRequest
-	4,   // 79: ledger.ContractService.ListContractRepaymentKinds:input_type -> ledger.ListContractRepaymentKindsRequest
-	10,  // 80: ledger.ContractService.ListContractOperations:input_type -> ledger.ListContractOperationsRequest
-	12,  // 81: ledger.ContractService.ListContracts:input_type -> ledger.ListContractsRequest
-	26,  // 82: ledger.ContractService.GetContract:input_type -> ledger.ContractIdRequest
-	28,  // 83: ledger.ContractService.CreateContract:input_type -> ledger.CreateContractRequest
-	29,  // 84: ledger.ContractService.UpdateContract:input_type -> ledger.UpdateContractRequest
-	26,  // 85: ledger.ContractService.DeleteContract:input_type -> ledger.ContractIdRequest
-	46,  // 86: ledger.ContractService.CreateDepositOperation:input_type -> ledger.CreateDepositOperationRequest
-	47,  // 87: ledger.ContractService.UpdateDepositOperation:input_type -> ledger.UpdateDepositOperationRequest
-	52,  // 88: ledger.ContractService.CreateContractAmend:input_type -> ledger.CreateContractAmendRequest
-	53,  // 89: ledger.ContractService.UpdateContractAmend:input_type -> ledger.UpdateContractAmendRequest
-	55,  // 90: ledger.ContractService.CreateOtherPayment:input_type -> ledger.CreateOtherPaymentRequest
-	56,  // 91: ledger.ContractService.UpdateOtherPayment:input_type -> ledger.UpdateOtherPaymentRequest
-	58,  // 92: ledger.ContractService.CreateLoanDrawdown:input_type -> ledger.CreateLoanDrawdownRequest
-	59,  // 93: ledger.ContractService.UpdateLoanDrawdown:input_type -> ledger.UpdateLoanDrawdownRequest
-	61,  // 94: ledger.ContractService.CreateLoanPayment:input_type -> ledger.CreateLoanPaymentRequest
-	62,  // 95: ledger.ContractService.UpdateLoanPayment:input_type -> ledger.UpdateLoanPaymentRequest
-	63,  // 96: ledger.ContractService.PreviewLoanPayments:input_type -> ledger.LoanPaymentsRequest
-	63,  // 97: ledger.ContractService.CreateLoanPayments:input_type -> ledger.LoanPaymentsRequest
-	26,  // 98: ledger.ContractService.ListContractRemindRules:input_type -> ledger.ContractIdRequest
-	23,  // 99: ledger.ContractService.ReplaceContractRemindRules:input_type -> ledger.ReplaceContractRemindRulesRequest
-	66,  // 100: ledger.ContractService.CreateRemindDrafts:input_type -> ledger.CreateRemindDraftsRequest
-	32,  // 101: ledger.ContractService.ListContractBatches:input_type -> ledger.ListContractBatchesRequest
-	40,  // 102: ledger.ContractService.GetContractBatch:input_type -> ledger.ContractBatchIdRequest
-	69,  // 103: ledger.ContractService.CreatePayout:input_type -> ledger.CreatePayoutRequest
-	70,  // 104: ledger.ContractService.UpdatePayout:input_type -> ledger.UpdatePayoutRequest
-	43,  // 105: ledger.ContractService.CreateStateOperation:input_type -> ledger.CreateStateOperationRequest
-	44,  // 106: ledger.ContractService.UpdateStateOperation:input_type -> ledger.UpdateStateOperationRequest
-	40,  // 107: ledger.ContractService.DeleteContractBatch:input_type -> ledger.ContractBatchIdRequest
-	40,  // 108: ledger.ContractService.PostContractBatch:input_type -> ledger.ContractBatchIdRequest
-	40,  // 109: ledger.ContractService.UnpostContractBatch:input_type -> ledger.ContractBatchIdRequest
-	7,   // 110: ledger.ContractService.ListContractKinds:output_type -> ledger.ListContractKindsResponse
-	9,   // 111: ledger.ContractService.ListContractStates:output_type -> ledger.ListContractStatesResponse
-	5,   // 112: ledger.ContractService.ListContractRepaymentKinds:output_type -> ledger.ListContractRepaymentKindsResponse
-	11,  // 113: ledger.ContractService.ListContractOperations:output_type -> ledger.ListContractOperationsResponse
-	25,  // 114: ledger.ContractService.ListContracts:output_type -> ledger.ListContractsResponse
-	13,  // 115: ledger.ContractService.GetContract:output_type -> ledger.Contract
-	30,  // 116: ledger.ContractService.CreateContract:output_type -> ledger.ContractResult
-	30,  // 117: ledger.ContractService.UpdateContract:output_type -> ledger.ContractResult
-	31,  // 118: ledger.ContractService.DeleteContract:output_type -> ledger.DeleteContractResponse
-	71,  // 119: ledger.ContractService.CreateDepositOperation:output_type -> ledger.ContractBatchResult
-	71,  // 120: ledger.ContractService.UpdateDepositOperation:output_type -> ledger.ContractBatchResult
-	71,  // 121: ledger.ContractService.CreateContractAmend:output_type -> ledger.ContractBatchResult
-	71,  // 122: ledger.ContractService.UpdateContractAmend:output_type -> ledger.ContractBatchResult
-	71,  // 123: ledger.ContractService.CreateOtherPayment:output_type -> ledger.ContractBatchResult
-	71,  // 124: ledger.ContractService.UpdateOtherPayment:output_type -> ledger.ContractBatchResult
-	71,  // 125: ledger.ContractService.CreateLoanDrawdown:output_type -> ledger.ContractBatchResult
-	71,  // 126: ledger.ContractService.UpdateLoanDrawdown:output_type -> ledger.ContractBatchResult
-	71,  // 127: ledger.ContractService.CreateLoanPayment:output_type -> ledger.ContractBatchResult
-	71,  // 128: ledger.ContractService.UpdateLoanPayment:output_type -> ledger.ContractBatchResult
-	65,  // 129: ledger.ContractService.PreviewLoanPayments:output_type -> ledger.LoanPaymentsResponse
-	65,  // 130: ledger.ContractService.CreateLoanPayments:output_type -> ledger.LoanPaymentsResponse
-	22,  // 131: ledger.ContractService.ListContractRemindRules:output_type -> ledger.ListContractRemindRulesResponse
-	24,  // 132: ledger.ContractService.ReplaceContractRemindRules:output_type -> ledger.ContractRemindRulesResult
-	68,  // 133: ledger.ContractService.CreateRemindDrafts:output_type -> ledger.CreateRemindDraftsResponse
-	39,  // 134: ledger.ContractService.ListContractBatches:output_type -> ledger.ListContractBatchesResponse
-	34,  // 135: ledger.ContractService.GetContractBatch:output_type -> ledger.ContractBatch
-	71,  // 136: ledger.ContractService.CreatePayout:output_type -> ledger.ContractBatchResult
-	71,  // 137: ledger.ContractService.UpdatePayout:output_type -> ledger.ContractBatchResult
-	71,  // 138: ledger.ContractService.CreateStateOperation:output_type -> ledger.ContractBatchResult
-	71,  // 139: ledger.ContractService.UpdateStateOperation:output_type -> ledger.ContractBatchResult
-	72,  // 140: ledger.ContractService.DeleteContractBatch:output_type -> ledger.DeleteContractBatchResponse
-	71,  // 141: ledger.ContractService.PostContractBatch:output_type -> ledger.ContractBatchResult
-	71,  // 142: ledger.ContractService.UnpostContractBatch:output_type -> ledger.ContractBatchResult
-	110, // [110:143] is the sub-list for method output_type
-	77,  // [77:110] is the sub-list for method input_type
-	77,  // [77:77] is the sub-list for extension type_name
-	77,  // [77:77] is the sub-list for extension extendee
-	0,   // [0:77] is the sub-list for field type_name
+	29,  // 28: ledger.CreateContractRequest.deposit_start:type_name -> ledger.ContractDepositStartInput
+	27,  // 29: ledger.UpdateContractRequest.contract:type_name -> ledger.ContractInput
+	13,  // 30: ledger.ContractResult.contract:type_name -> ledger.Contract
+	77,  // 31: ledger.ContractResult.violations:type_name -> ledger.Violation
+	77,  // 32: ledger.ContractResult.warnings:type_name -> ledger.Violation
+	77,  // 33: ledger.DeleteContractResponse.violations:type_name -> ledger.Violation
+	78,  // 34: ledger.ContractLine.salary_account:type_name -> ledger.SalaryAccountRef
+	76,  // 35: ledger.ContractLine.account:type_name -> ledger.AccountRef
+	74,  // 36: ledger.ContractLine.counterparty:type_name -> ledger.CounterpartyRef
+	75,  // 37: ledger.ContractBatch.currency:type_name -> ledger.Currency
+	2,   // 38: ledger.ContractBatch.operation:type_name -> ledger.ContractOperation
+	76,  // 39: ledger.ContractBatch.account:type_name -> ledger.AccountRef
+	34,  // 40: ledger.ContractBatch.lines:type_name -> ledger.ContractLine
+	39,  // 41: ledger.ContractBatch.amend:type_name -> ledger.ContractAmend
+	76,  // 42: ledger.ContractBatch.expense_account:type_name -> ledger.AccountRef
+	76,  // 43: ledger.ContractDepositTerms.interest_account:type_name -> ledger.AccountRef
+	76,  // 44: ledger.ContractDepositTerms.payout_account:type_name -> ledger.AccountRef
+	76,  // 45: ledger.ContractLoanTerms.interest_account:type_name -> ledger.AccountRef
+	76,  // 46: ledger.ContractLoanTerms.payment_account:type_name -> ledger.AccountRef
+	36,  // 47: ledger.ContractTerms.deposit:type_name -> ledger.ContractDepositTerms
+	16,  // 48: ledger.ContractTerms.work:type_name -> ledger.ContractWork
+	37,  // 49: ledger.ContractTerms.loan:type_name -> ledger.ContractLoanTerms
+	38,  // 50: ledger.ContractAmend.new_terms:type_name -> ledger.ContractTerms
+	38,  // 51: ledger.ContractAmend.old_terms:type_name -> ledger.ContractTerms
+	35,  // 52: ledger.ListContractBatchesResponse.batches:type_name -> ledger.ContractBatch
+	42,  // 53: ledger.ContractPayoutInput.lines:type_name -> ledger.ContractPayoutLineInput
+	46,  // 54: ledger.CreateDepositOperationRequest.deposit_operation:type_name -> ledger.ContractDepositOperationInput
+	46,  // 55: ledger.UpdateDepositOperationRequest.deposit_operation:type_name -> ledger.ContractDepositOperationInput
+	49,  // 56: ledger.ContractTermsInput.deposit:type_name -> ledger.ContractDepositTermsInput
+	17,  // 57: ledger.ContractTermsInput.work:type_name -> ledger.ContractWorkInput
+	50,  // 58: ledger.ContractTermsInput.loan:type_name -> ledger.ContractLoanTermsInput
+	51,  // 59: ledger.ContractAmendInput.terms:type_name -> ledger.ContractTermsInput
+	52,  // 60: ledger.CreateContractAmendRequest.amend:type_name -> ledger.ContractAmendInput
+	52,  // 61: ledger.UpdateContractAmendRequest.amend:type_name -> ledger.ContractAmendInput
+	55,  // 62: ledger.CreateOtherPaymentRequest.other_payment:type_name -> ledger.ContractOtherPaymentInput
+	55,  // 63: ledger.UpdateOtherPaymentRequest.other_payment:type_name -> ledger.ContractOtherPaymentInput
+	58,  // 64: ledger.CreateLoanDrawdownRequest.drawdown:type_name -> ledger.ContractLoanDrawdownInput
+	58,  // 65: ledger.UpdateLoanDrawdownRequest.drawdown:type_name -> ledger.ContractLoanDrawdownInput
+	61,  // 66: ledger.CreateLoanPaymentRequest.payment:type_name -> ledger.ContractLoanPaymentInput
+	61,  // 67: ledger.UpdateLoanPaymentRequest.payment:type_name -> ledger.ContractLoanPaymentInput
+	65,  // 68: ledger.LoanPaymentsResponse.rows:type_name -> ledger.LoanPaymentRow
+	68,  // 69: ledger.LoanPaymentsResponse.skipped:type_name -> ledger.RemindDraftSkip
+	77,  // 70: ledger.LoanPaymentsResponse.violations:type_name -> ledger.Violation
+	68,  // 71: ledger.CreateRemindDraftsResponse.skipped:type_name -> ledger.RemindDraftSkip
+	77,  // 72: ledger.CreateRemindDraftsResponse.violations:type_name -> ledger.Violation
+	43,  // 73: ledger.CreatePayoutRequest.payout:type_name -> ledger.ContractPayoutInput
+	43,  // 74: ledger.UpdatePayoutRequest.payout:type_name -> ledger.ContractPayoutInput
+	35,  // 75: ledger.ContractBatchResult.batch:type_name -> ledger.ContractBatch
+	77,  // 76: ledger.ContractBatchResult.violations:type_name -> ledger.Violation
+	77,  // 77: ledger.DeleteContractBatchResponse.violations:type_name -> ledger.Violation
+	6,   // 78: ledger.ContractService.ListContractKinds:input_type -> ledger.ListContractKindsRequest
+	8,   // 79: ledger.ContractService.ListContractStates:input_type -> ledger.ListContractStatesRequest
+	4,   // 80: ledger.ContractService.ListContractRepaymentKinds:input_type -> ledger.ListContractRepaymentKindsRequest
+	10,  // 81: ledger.ContractService.ListContractOperations:input_type -> ledger.ListContractOperationsRequest
+	12,  // 82: ledger.ContractService.ListContracts:input_type -> ledger.ListContractsRequest
+	26,  // 83: ledger.ContractService.GetContract:input_type -> ledger.ContractIdRequest
+	28,  // 84: ledger.ContractService.CreateContract:input_type -> ledger.CreateContractRequest
+	30,  // 85: ledger.ContractService.UpdateContract:input_type -> ledger.UpdateContractRequest
+	26,  // 86: ledger.ContractService.DeleteContract:input_type -> ledger.ContractIdRequest
+	47,  // 87: ledger.ContractService.CreateDepositOperation:input_type -> ledger.CreateDepositOperationRequest
+	48,  // 88: ledger.ContractService.UpdateDepositOperation:input_type -> ledger.UpdateDepositOperationRequest
+	53,  // 89: ledger.ContractService.CreateContractAmend:input_type -> ledger.CreateContractAmendRequest
+	54,  // 90: ledger.ContractService.UpdateContractAmend:input_type -> ledger.UpdateContractAmendRequest
+	56,  // 91: ledger.ContractService.CreateOtherPayment:input_type -> ledger.CreateOtherPaymentRequest
+	57,  // 92: ledger.ContractService.UpdateOtherPayment:input_type -> ledger.UpdateOtherPaymentRequest
+	59,  // 93: ledger.ContractService.CreateLoanDrawdown:input_type -> ledger.CreateLoanDrawdownRequest
+	60,  // 94: ledger.ContractService.UpdateLoanDrawdown:input_type -> ledger.UpdateLoanDrawdownRequest
+	62,  // 95: ledger.ContractService.CreateLoanPayment:input_type -> ledger.CreateLoanPaymentRequest
+	63,  // 96: ledger.ContractService.UpdateLoanPayment:input_type -> ledger.UpdateLoanPaymentRequest
+	64,  // 97: ledger.ContractService.PreviewLoanPayments:input_type -> ledger.LoanPaymentsRequest
+	64,  // 98: ledger.ContractService.CreateLoanPayments:input_type -> ledger.LoanPaymentsRequest
+	26,  // 99: ledger.ContractService.ListContractRemindRules:input_type -> ledger.ContractIdRequest
+	23,  // 100: ledger.ContractService.ReplaceContractRemindRules:input_type -> ledger.ReplaceContractRemindRulesRequest
+	67,  // 101: ledger.ContractService.CreateRemindDrafts:input_type -> ledger.CreateRemindDraftsRequest
+	33,  // 102: ledger.ContractService.ListContractBatches:input_type -> ledger.ListContractBatchesRequest
+	41,  // 103: ledger.ContractService.GetContractBatch:input_type -> ledger.ContractBatchIdRequest
+	70,  // 104: ledger.ContractService.CreatePayout:input_type -> ledger.CreatePayoutRequest
+	71,  // 105: ledger.ContractService.UpdatePayout:input_type -> ledger.UpdatePayoutRequest
+	44,  // 106: ledger.ContractService.CreateStateOperation:input_type -> ledger.CreateStateOperationRequest
+	45,  // 107: ledger.ContractService.UpdateStateOperation:input_type -> ledger.UpdateStateOperationRequest
+	41,  // 108: ledger.ContractService.DeleteContractBatch:input_type -> ledger.ContractBatchIdRequest
+	41,  // 109: ledger.ContractService.PostContractBatch:input_type -> ledger.ContractBatchIdRequest
+	41,  // 110: ledger.ContractService.UnpostContractBatch:input_type -> ledger.ContractBatchIdRequest
+	7,   // 111: ledger.ContractService.ListContractKinds:output_type -> ledger.ListContractKindsResponse
+	9,   // 112: ledger.ContractService.ListContractStates:output_type -> ledger.ListContractStatesResponse
+	5,   // 113: ledger.ContractService.ListContractRepaymentKinds:output_type -> ledger.ListContractRepaymentKindsResponse
+	11,  // 114: ledger.ContractService.ListContractOperations:output_type -> ledger.ListContractOperationsResponse
+	25,  // 115: ledger.ContractService.ListContracts:output_type -> ledger.ListContractsResponse
+	13,  // 116: ledger.ContractService.GetContract:output_type -> ledger.Contract
+	31,  // 117: ledger.ContractService.CreateContract:output_type -> ledger.ContractResult
+	31,  // 118: ledger.ContractService.UpdateContract:output_type -> ledger.ContractResult
+	32,  // 119: ledger.ContractService.DeleteContract:output_type -> ledger.DeleteContractResponse
+	72,  // 120: ledger.ContractService.CreateDepositOperation:output_type -> ledger.ContractBatchResult
+	72,  // 121: ledger.ContractService.UpdateDepositOperation:output_type -> ledger.ContractBatchResult
+	72,  // 122: ledger.ContractService.CreateContractAmend:output_type -> ledger.ContractBatchResult
+	72,  // 123: ledger.ContractService.UpdateContractAmend:output_type -> ledger.ContractBatchResult
+	72,  // 124: ledger.ContractService.CreateOtherPayment:output_type -> ledger.ContractBatchResult
+	72,  // 125: ledger.ContractService.UpdateOtherPayment:output_type -> ledger.ContractBatchResult
+	72,  // 126: ledger.ContractService.CreateLoanDrawdown:output_type -> ledger.ContractBatchResult
+	72,  // 127: ledger.ContractService.UpdateLoanDrawdown:output_type -> ledger.ContractBatchResult
+	72,  // 128: ledger.ContractService.CreateLoanPayment:output_type -> ledger.ContractBatchResult
+	72,  // 129: ledger.ContractService.UpdateLoanPayment:output_type -> ledger.ContractBatchResult
+	66,  // 130: ledger.ContractService.PreviewLoanPayments:output_type -> ledger.LoanPaymentsResponse
+	66,  // 131: ledger.ContractService.CreateLoanPayments:output_type -> ledger.LoanPaymentsResponse
+	22,  // 132: ledger.ContractService.ListContractRemindRules:output_type -> ledger.ListContractRemindRulesResponse
+	24,  // 133: ledger.ContractService.ReplaceContractRemindRules:output_type -> ledger.ContractRemindRulesResult
+	69,  // 134: ledger.ContractService.CreateRemindDrafts:output_type -> ledger.CreateRemindDraftsResponse
+	40,  // 135: ledger.ContractService.ListContractBatches:output_type -> ledger.ListContractBatchesResponse
+	35,  // 136: ledger.ContractService.GetContractBatch:output_type -> ledger.ContractBatch
+	72,  // 137: ledger.ContractService.CreatePayout:output_type -> ledger.ContractBatchResult
+	72,  // 138: ledger.ContractService.UpdatePayout:output_type -> ledger.ContractBatchResult
+	72,  // 139: ledger.ContractService.CreateStateOperation:output_type -> ledger.ContractBatchResult
+	72,  // 140: ledger.ContractService.UpdateStateOperation:output_type -> ledger.ContractBatchResult
+	73,  // 141: ledger.ContractService.DeleteContractBatch:output_type -> ledger.DeleteContractBatchResponse
+	72,  // 142: ledger.ContractService.PostContractBatch:output_type -> ledger.ContractBatchResult
+	72,  // 143: ledger.ContractService.UnpostContractBatch:output_type -> ledger.ContractBatchResult
+	111, // [111:144] is the sub-list for method output_type
+	78,  // [78:111] is the sub-list for method input_type
+	78,  // [78:78] is the sub-list for extension type_name
+	78,  // [78:78] is the sub-list for extension extendee
+	0,   // [0:78] is the sub-list for field type_name
 }
 
 func init() { file_contract_proto_init() }
@@ -5555,14 +5638,14 @@ func file_contract_proto_init() {
 	}
 	file_common_proto_init()
 	file_contract_salary_account_proto_init()
-	file_contract_proto_msgTypes[63].OneofWrappers = []any{}
+	file_contract_proto_msgTypes[64].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contract_proto_rawDesc), len(file_contract_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   73,
+			NumMessages:   74,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

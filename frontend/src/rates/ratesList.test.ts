@@ -35,7 +35,7 @@ describe('toRow', () => {
     const row = toRow(rate('7', {to_currency: {...uzs, denom: 1}, to_amount: '1195075'}), ',', (s) => `dt:${s}`)
     expect(row).toEqual({
       id: '7', dateTime: 'dt:20261105070809', fromCurrency: 'USD $ US Dollar', toCurrency: 'UZS Uzbekistani Som',
-      fromAmount: '100,00', toAmount: '1195075', rate: '1 USD = 11950,75 UZS',
+      fromAmount: '100,00', toAmount: '1\u00A0195\u00A0075', rate: '1 USD = 11\u00A0950,75 UZS',
     })
   })
 })
@@ -166,7 +166,7 @@ describe('useRatesList', () => {
       vi.mocked(exchangeRateService.listExchangeRates).mockResolvedValue({rates: [rate('1'), rate('3')]})
       const done = list.removeSelected()
       await flushPromises()
-      expect(useDialogs().confirm.value?.text).toContain('1 USD = 11950,75 UZS')
+      expect(useDialogs().confirm.value?.text).toContain('1 USD = 11\u00A0950,75 UZS')
       expect(exchangeRateService.deleteExchangeRate).not.toHaveBeenCalled()
       await answer(true)
       await done

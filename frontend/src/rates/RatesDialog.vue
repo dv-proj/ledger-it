@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import type {ExchangeRate} from '@/api/gen/exchangerate'
 import {useBrowse} from '@/catalog/browse'
@@ -149,10 +150,10 @@ function onTableKeydown(e: KeyboardEvent): void {
       </div>
     </div>
     <template #footer>
-      <button type="button" class="btn" :title="`${t('rates.button.new')} (F2)`" @click="openNew">{{ t('rates.button.new') }} (F2)</button>
-      <button type="button" class="btn" :title="`${t('rates.button.edit')} (F7)`" :disabled="!selected" @click="openEdit">{{ t('rates.button.edit') }} (F7)</button>
-      <button type="button" class="btn" :title="`${t('rates.button.delete')} (F8)`" :disabled="!selected" @click="removeSelected">{{ t('rates.button.delete') }} (F8)</button>
-      <button type="button" class="btn" @click="emit('close')">{{ t('dialog.close') }}</button>
+      <button type="button" class="btn" :title="`${t('rates.button.new')} (F2)`" @click="openNew">{{ t('rates.button.new') }}</button>
+      <button type="button" class="btn" :title="`${t('rates.button.edit')} (F7)`" :disabled="!selected" @click="openEdit">{{ t('rates.button.edit') }}</button>
+      <button type="button" class="btn" :title="`${t('rates.button.delete')} (F8)`" :disabled="!selected" @click="removeSelected">{{ t('rates.button.delete') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t('dialog.close') }}</button>
     </template>
   </CatalogFrame>
   <RateEditDialog v-if="editor" :rate="editor.rate" :currencies="currencies" :reload-currencies="list.loadCurrencies" @close="editor = null" @saved="onSaved"/>
@@ -164,7 +165,7 @@ function onTableKeydown(e: KeyboardEvent): void {
 .filter label { display: flex; flex-direction: column; gap: 2px; }
 .filter input.invalid { border-color: var(--danger); }
 .filter-error { margin: 0 0 6px; font-size: 12px; color: var(--danger); }
-table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
+table { table-layout: fixed; border-collapse: collapse; }
 th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }

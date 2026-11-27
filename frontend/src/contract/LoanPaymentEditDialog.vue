@@ -9,15 +9,16 @@ import PickerSelect from '@/components/PickerSelect.vue'
 import {useShell} from '@/shell/store'
 import {enumLabel} from './labels'
 import {useLoanPaymentForm} from './loanPaymentForm'
+import type {OperationCopy} from './operationForm'
 import OperationDialog from './OperationDialog.vue'
 import {LOAN_PAYMENT_OPERATION} from './operationRows'
 
-// Редактор «Платежа» по кредиту: создание (batch не задана), изменение непроведенного или просмотр проведенного
-const props = withDefaults(defineProps<{ contract: Contract; batch?: ContractBatch }>(), {batch: undefined})
+// Редактор «Платежа» по кредиту: создание (batch не задана; copy - копия образца), изменение непроведенного или просмотр проведенного
+const props = withDefaults(defineProps<{ contract: Contract; batch?: ContractBatch; copy?: OperationCopy }>(), {batch: undefined, copy: undefined})
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const shell = useShell()
-const form = useLoanPaymentForm(props.contract, props.batch)
+const form = useLoanPaymentForm(props.contract, props.batch, props.copy)
 const {viewOnly, tr, errors} = form
 const browse = useBrowse()
 

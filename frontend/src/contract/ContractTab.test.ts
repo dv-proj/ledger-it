@@ -77,6 +77,13 @@ const postedPayout = payout('3', {posted: true, ledger_batch_id: '9'})
 const draftOp = history('4')
 const opRowsOf = (w: VueWrapper) => w.findAll('tbody tr.operation-row')
 const titles = () => [...document.body.querySelectorAll('.dialog-title-text')].map((e) => e.textContent)
+const dialogValue = (name: string) => document.body.querySelector<HTMLInputElement>(`.dialog [data-test=${name}] input, .dialog input[data-test=${name}]`)?.value
+const submitDialog = async () => {
+  document.body.querySelector<HTMLButtonElement>('.dialog footer button[type=submit]')!.click()
+  await flushPromises()
+}
+// Текст даты-времени, который диалог операции предлагает для текущего момента (с точностью до минуты)
+const nowText = () => useShell().formatDate(new Date())
 const closeTopDialog = async () => {
   const buttons = document.body.querySelectorAll<HTMLButtonElement>('footer .btn')
   buttons[buttons.length - 1]!.click()
@@ -515,33 +522,53 @@ describe('ContractTab', () => {
     await confirmDialog(false)
   })
 
-  it('duplicates a payout as an unposted copy with the current moment and the duplicate note', async () => {
+  it('duplicates a payout through the prefilled creation dialog with the current moment and the duplicate note', async () => {
     vi.mocked(contractService.createPayout).mockResolvedValue({batch: payout('7'), violations: []})
+    vi.mocked(contractSalaryAccountService.listSalaryAccounts).mockResolvedValue({salary_accounts: salaryAccounts})
     const w = await mountTab()
     await selectContract(w, 0)
     await opRowsOf(w)[2]!.trigger('click')
     vi.mocked(contractService.listContractBatches).mockResolvedValue({batches: [openOp, plain, postedPayout, draftOp, payout('7')]})
     await btn(w, 'op-duplicate').trigger('click')
     await flushPromises()
-    expect(contractService.createPayout).toHaveBeenCalledWith({
+    // ничего не создано до сохранения: открыт диалог новой выплаты с полями образца
+    expect(contractService.createPayout).not.toHaveBeenCalled()
+    expect(titles()).toEqual(['New payout'])
+    expect(dialogValue('date-time')).toContain(nowText())
+    expect(dialogValue('date-time')).not.toBe(stamp())
+    expect(dialogValue('note')).toBe(`Duplicate of operation 3 dated ${stamp()} — note3`)
+    await submitDialog()
+    const req = vi.mocked(contractService.createPayout).mock.calls[0]![0]
+    expect(req).toMatchObject({
       contract_id: '1',
       payout: {
-        date_time: '0', note: `Duplicate of operation 3 dated ${stamp()} — note3`, account_id: '4',
+        note: `Duplicate of operation 3 dated ${stamp()} — note3`, account_id: '4',
         lines: [{salary_account_id: '1', account_id: '2', counterparty_id: '0', amount: '100000'}, {salary_account_id: '2', account_id: '4', counterparty_id: '3', amount: '13000'}],
       },
     })
+    expect(req.payout!.date_time).toMatch(/^\d{14}$/)
+    expect(req.payout!.date_time).not.toBe('20261105103000')
     expect(opRowsOf(w)[4]!.classes()).toContain('selected')
   })
 
-  it('F6 on the operations part duplicates the selected payout', async () => {
-    vi.mocked(contractService.createPayout).mockResolvedValue({batch: payout('7'), violations: []})
+  it('F6 on the operations part opens the duplicate of the selected payout', async () => {
     const w = await mountTab()
     await selectContract(w, 0)
     await pressOps(w, 'F6', {ctrlKey: true})
-    expect(contractService.createPayout).not.toHaveBeenCalled()
+    expect(titles()).toEqual([])
     await opRowsOf(w)[2]!.trigger('click')
     await pressOps(w, 'F6', {ctrlKey: true})
-    expect(contractService.createPayout).toHaveBeenCalledTimes(1)
+    expect(titles()).toEqual(['New payout'])
+    expect(contractService.createPayout).not.toHaveBeenCalled()
+    await closeTopDialog()
+  })
+
+  it('highlights the end date of an unclosed contract that has ended', async () => {
+    vi.mocked(contractService.listContracts).mockResolvedValue({contracts: [
+      contract('1', {date_end: '20200101'}), contract('2', {date_end: '20200101', state: states[2]}), contract('3'), contract('4', {date_end: '0'}),
+    ]})
+    const w = await mountTab()
+    expect(rowsOf(w).map((r) => r.find('[data-test=date-end]').classes('negative'))).toEqual([true, false, false, false])
   })
 
   it('goes to the linked GL entry from the entries dropdown of a posted payout', async () => {
@@ -646,8 +673,8 @@ describe('ContractTab', () => {
 
     it('shows the balance and the rate of a deposit in the list and the amounts of its operations', async () => {
       const w = await mountTab()
-      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['5', 'Bank deposit', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '1500,00 $', '', '10,25 %', 'note5'])
-      expect(opRowsOf(w).map((r) => r.findAll('td').map((c) => c.text())[4])).toEqual(['', '500,00 $', '12,34 $'])
+      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['5', 'Bank deposit', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '1\u00A0500,00 $', '', '10,25 %', 'note5'])
+      expect(opRowsOf(w).map((r) => r.findAll('td').map((c) => c.text())[4])).toEqual(['', '+500,00 $', '+12,34 $'])
     })
 
     it('offers the operations of the deposit kind under New operation and opens the deposit operation editor', async () => {
@@ -682,18 +709,40 @@ describe('ContractTab', () => {
       expect(isDisabled(w, ['op-duplicate', 'op-entries'])).toEqual([true, true])
       await opRowsOf(w)[1]!.trigger('click')
       await pressOps(w, 'F6', {ctrlKey: true})
+      expect(titles()).toEqual(['New operation: Top-up'])
+      expect(dialogValue('date-time')).toContain(nowText())
+      expect(dialogValue('amount')).toBe('500,00')
+      await submitDialog()
       expect(contractService.createDepositOperation).toHaveBeenCalledWith({
-        contract_id: '5', operation_id: 'topup', deposit_operation: {date_time: '0', note: `Duplicate of operation 11 dated ${stamp()} — note11`, account_id: '4', amount: '50000'},
+        contract_id: '5', operation_id: 'topup',
+        deposit_operation: {date_time: expect.stringMatching(/^\d{14}$/), note: `Duplicate of operation 11 dated ${stamp()} — note11`, account_id: '4', amount: '50000'},
       })
+    })
+
+    it('enables Create drafts for a deposit with reminder rules whatever row is selected', async () => {
+      vi.mocked(contractService.createRemindDrafts).mockResolvedValue({created_ids: ['20'], skipped: [], violations: []})
+      const w = await mountTab()
+      // ничего не выбрано или выбрана операция без правил: образец - последняя операция с правилом (пополнение 11)
+      expect(isDisabled(w, ['op-drafts'])).toEqual([false])
+      await opRowsOf(w)[2]!.trigger('click')
+      expect(isDisabled(w, ['op-drafts'])).toEqual([false])
+      await btn(w, 'op-drafts').trigger('click')
+      await flushPromises()
+      expect(titles()).toEqual(['Create drafts: Top-up'])
+      document.body.querySelector<HTMLButtonElement>('[data-test=create]')!.click()
+      await flushPromises()
+      expect(contractService.createRemindDrafts).toHaveBeenCalledWith(expect.objectContaining({contract_id: '5', operation_id: 'topup', sample_id: '11'}))
+      await closeTopDialog()
+      // правила есть, но операций этого вида нет - образца нет
+      vi.mocked(contractService.listContractBatches).mockResolvedValue({batches: [opening, interest]})
+      await btn(w, 'op-refresh').trigger('click')
+      await flushPromises()
+      expect(isDisabled(w, ['op-drafts'])).toEqual([true])
     })
 
     it('enables Create drafts for an operation with reminder rules and reloads the operations after the drafts are created', async () => {
       vi.mocked(contractService.createRemindDrafts).mockResolvedValue({created_ids: ['20'], skipped: [], violations: []})
       const w = await mountTab()
-      // открытие и операция без правил - нельзя; пополнение с правилом - можно
-      expect(isDisabled(w, ['op-drafts'])).toEqual([true])
-      await opRowsOf(w)[2]!.trigger('click')
-      expect(isDisabled(w, ['op-drafts'])).toEqual([true])
       await opRowsOf(w)[1]!.trigger('click')
       expect(isDisabled(w, ['op-drafts'])).toEqual([false])
       await btn(w, 'op-drafts').trigger('click')
@@ -732,9 +781,11 @@ describe('ContractTab', () => {
 
     it('shows the loan debt and rate in the list, the operation amounts and the changed terms of amendments', async () => {
       const w = await mountTab()
-      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['6', 'Bank loan', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '8000,00 $', '', '12,00 %', 'note6'])
+      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['6', 'Bank loan', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '8\u00A0000,00 $', '', '12,00 %', 'note6'])
       const cells = opRowsOf(w).map((r) => r.findAll('td').map((c) => c.text()))
-      expect(cells.map((c) => c[4])).toEqual(['', '10000,00 $', '800,00 $', '50,00 $', '', ''])
+      expect(cells.map((c) => c[4])).toEqual(['', '+10\u00A0000,00 $', '-800,00 $', '50,00 $', '', ''])
+      // уменьшающие долг суммы сдвинуты в отдельный визуальный столбец
+      expect(opRowsOf(w).map((r) => r.find('[data-test=op-amount]').classes('amount-minus'))).toEqual([false, false, true, false, false, false])
       expect(cells[4]![5]).toBe('Changed: Annual rate, Number of payments')
       expect(cells[5]![5]).toBe('Changed: Annual rate, Number of payments — cut')
       expect(opRowsOf(w)[4]!.findAll('td')[5]!.attributes('title')).toBe('Changed: Annual rate, Number of payments')
@@ -746,7 +797,7 @@ describe('ContractTab', () => {
       ]})
       const w = await mountTab()
       const cells = rowsOf(w).map((r) => r.find('[data-test=available]'))
-      expect(cells.map((c) => c.text())).toEqual(['2000,00 $', '-500,00 $', ''])
+      expect(cells.map((c) => c.text())).toEqual(['2\u00A0000,00 $', '-500,00 $', ''])
       expect(cells.map((c) => c.classes('negative'))).toEqual([false, true, false])
       expect(w.findAll('.top th')[8]!.attributes('title')).toBe('Revolving loan: limit minus debt')
     })
@@ -784,22 +835,29 @@ describe('ContractTab', () => {
       const w = await mountTab()
       await opRowsOf(w)[4]!.trigger('click')
       expect(isDisabled(w, ['op-duplicate', 'op-entries'])).toEqual([true, true])
+      const nowStamp = expect.stringMatching(/^\d{14}$/)
       await opRowsOf(w)[2]!.trigger('click')
       expect(isDisabled(w, ['op-duplicate'])).toEqual([false])
       await pressOps(w, 'F6', {ctrlKey: true})
+      expect(titles()).toEqual(['New operation: Payment'])
+      await submitDialog()
       expect(contractService.createLoanPayment).toHaveBeenCalledWith({
-        contract_id: '6', payment: {date_time: '0', note: `Duplicate of operation 12 dated ${stamp()} — note12`, account_id: '4', body: '70000', interest: '10000'},
+        contract_id: '6', payment: {date_time: nowStamp, note: `Duplicate of operation 12 dated ${stamp()} — note12`, account_id: '4', body: '70000', interest: '10000'},
       })
       await opRowsOf(w)[3]!.trigger('click')
       await pressOps(w, 'F6', {ctrlKey: true})
+      expect(titles()).toEqual(['New operation: Other payment'])
+      await submitDialog()
       expect(contractService.createOtherPayment).toHaveBeenCalledWith({
-        contract_id: '6', other_payment: {date_time: '0', note: `Duplicate of operation 13 dated ${stamp()} — note13`, expense_account_id: '2', account_id: '4', amount: '5000'},
+        contract_id: '6', other_payment: {date_time: nowStamp, note: `Duplicate of operation 13 dated ${stamp()} — note13`, expense_account_id: '2', account_id: '4', amount: '5000'},
       })
       await opRowsOf(w)[1]!.trigger('click')
       expect(isDisabled(w, ['op-entries'])).toEqual([false])
       await pressOps(w, 'F6', {ctrlKey: true})
+      expect(titles()).toEqual(['New operation: Loan drawdown'])
+      await submitDialog()
       expect(contractService.createLoanDrawdown).toHaveBeenCalledWith({
-        contract_id: '6', drawdown: {date_time: '0', note: `Duplicate of operation 11 dated ${stamp()} — note11`, account_id: '4', amount: '1000000'},
+        contract_id: '6', drawdown: {date_time: nowStamp, note: `Duplicate of operation 11 dated ${stamp()} — note11`, account_id: '4', amount: '1000000'},
       })
     })
 

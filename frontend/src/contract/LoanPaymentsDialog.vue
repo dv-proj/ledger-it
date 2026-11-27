@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, useId} from 'vue'
 import type {Contract} from '@/api/gen/contract'
 import AmountInput from '@/components/AmountInput.vue'
@@ -19,7 +20,8 @@ const form = useLoanPaymentsForm(props.contract)
 const {tr, busy, errors, generalError, preview, createdIds} = form
 const formId = useId()
 
-const calcLabel = computed(() => `${tr('contract.loan_payments.calculate')} (Ctrl+Enter)`)
+const calcLabel = computed(() => tr('contract.loan_payments.calculate'))
+const calcHint = computed(() => hotkeyHint(tr, 'dialog.hint.loan_calculate', 'Ctrl+Enter'))
 const done = computed(() => createdIds.value !== null)
 
 async function onCalculate(): Promise<void> {
@@ -104,12 +106,12 @@ async function onCreate(): Promise<void> {
 
     <template #footer>
       <template v-if="!done">
-        <button type="submit" class="btn" :form="formId" :disabled="busy" :title="calcLabel" data-test="calculate">{{ calcLabel }}</button>
+        <button type="submit" class="btn" :form="formId" :disabled="busy" :title="calcHint" data-test="calculate">{{ calcLabel }}</button>
         <button type="button" class="btn" :disabled="busy || !preview" :title="tr('contract.loan_payments.create_hint')" data-test="create" @click="onCreate">
           {{ tr('dialog.remind_drafts.create') }}
         </button>
       </template>
-      <button type="button" class="btn" data-test="close" @click="emit('close')">{{ done ? tr('dialog.close') : tr('dialog.cancel') }}</button>
+      <button type="button" class="btn" data-test="close" :title="hotkeyHint(tr, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ done ? tr('dialog.close') : tr('dialog.cancel') }}</button>
     </template>
   </BaseDialog>
 </template>

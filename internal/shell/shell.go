@@ -107,6 +107,14 @@ type db interface {
 	DeletePurchTable(ctx context.Context, id ledger.PurchID) ([]ledger.Violation, error)
 	PostPurchTable(ctx context.Context, id ledger.PurchID) (ledger.PurchTable, []ledger.Violation, error)
 	UnpostPurchTable(ctx context.Context, id ledger.PurchID) (ledger.PurchTable, []ledger.Violation, error)
+	ListAccountMovements(ctx context.Context, f ledger.AccountMovementFilter) ([]ledger.AccountMovementTable, error)
+	GetAccountMovement(ctx context.Context, id ledger.AccountMovementID) (ledger.AccountMovementTable, error)
+	CreateAccountMovement(ctx context.Context, in ledger.AccountMovementInput) (ledger.AccountMovementTable, []ledger.Violation, error)
+	UpdateAccountMovement(ctx context.Context, id ledger.AccountMovementID,
+		in ledger.AccountMovementInput) (ledger.AccountMovementTable, []ledger.Violation, error)
+	DeleteAccountMovement(ctx context.Context, id ledger.AccountMovementID) ([]ledger.Violation, error)
+	PostAccountMovement(ctx context.Context, id ledger.AccountMovementID) (ledger.AccountMovementTable, []ledger.Violation, error)
+	UnpostAccountMovement(ctx context.Context, id ledger.AccountMovementID) (ledger.AccountMovementTable, []ledger.Violation, error)
 	ListSalesTables(ctx context.Context, f ledger.SalesFilter) ([]ledger.SalesTable, error)
 	ResolveSalesDefaults(ctx context.Context, counterparty ledger.CounterpartyID, location ledger.LocationID,
 		items []ledger.SalesDefaultsItem) (ledger.SalesDefaults, error)
@@ -120,7 +128,8 @@ type db interface {
 	ListContractOperations(ctx context.Context, kind ledger.ContractKindID) ([]ledger.ContractOperation, error)
 	ListContracts(ctx context.Context, f ledger.ContractFilter) ([]ledger.Contract, error)
 	GetContract(ctx context.Context, id ledger.ContractID) (ledger.Contract, error)
-	CreateContract(ctx context.Context, in ledger.ContractInput, confirmWarnings bool) (ledger.Contract, []ledger.Violation, error)
+	CreateContractWithDepositStart(ctx context.Context, in ledger.ContractInput, start *ledger.ContractDepositStartInput,
+		confirmWarnings bool) (ledger.Contract, []ledger.Violation, error)
 	UpdateContract(ctx context.Context, id ledger.ContractID, in ledger.ContractInput,
 		confirmWarnings bool) (ledger.Contract, []ledger.Violation, error)
 	DeleteContract(ctx context.Context, id ledger.ContractID) ([]ledger.Violation, error)
@@ -992,6 +1001,59 @@ func (s *Shell) UnpostPurchTable(ctx context.Context, id ledger.PurchID) (ledger
 	return s.db.UnpostPurchTable(ctx, id)
 }
 
+// ListAccountMovements возвращает документы «Движение по счету» открытой БД по фильтру.
+func (s *Shell) ListAccountMovements(ctx context.Context, f ledger.AccountMovementFilter) ([]ledger.AccountMovementTable, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListAccountMovements(ctx, f)
+}
+
+// GetAccountMovement возвращает документ «Движение по счету» со строками.
+func (s *Shell) GetAccountMovement(ctx context.Context, id ledger.AccountMovementID) (ledger.AccountMovementTable, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.GetAccountMovement(ctx, id)
+}
+
+// CreateAccountMovement добавляет документ «Движение по счету»; при нарушениях возвращает их, ничего не сохраняя.
+func (s *Shell) CreateAccountMovement(ctx context.Context,
+	in ledger.AccountMovementInput) (ledger.AccountMovementTable, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateAccountMovement(ctx, in)
+}
+
+// UpdateAccountMovement изменяет неразнесенный документ; при нарушениях возвращает их, ничего не меняя.
+func (s *Shell) UpdateAccountMovement(ctx context.Context, id ledger.AccountMovementID,
+	in ledger.AccountMovementInput) (ledger.AccountMovementTable, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateAccountMovement(ctx, id, in)
+}
+
+// DeleteAccountMovement удаляет неразнесенный документ; разнесенный - нарушение.
+func (s *Shell) DeleteAccountMovement(ctx context.Context, id ledger.AccountMovementID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteAccountMovement(ctx, id)
+}
+
+// PostAccountMovement разносит документ: создает и проводит операцию главной книги; при нарушениях ничего не создает.
+func (s *Shell) PostAccountMovement(ctx context.Context,
+	id ledger.AccountMovementID) (ledger.AccountMovementTable, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.PostAccountMovement(ctx, id)
+}
+
+// UnpostAccountMovement отменяет разноску документа: снимает проведение и удаляет операцию главной книги.
+func (s *Shell) UnpostAccountMovement(ctx context.Context,
+	id ledger.AccountMovementID) (ledger.AccountMovementTable, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UnpostAccountMovement(ctx, id)
+}
+
 // ListSalesTables возвращает продажи открытой БД по фильтру.
 func (s *Shell) ListSalesTables(ctx context.Context, f ledger.SalesFilter) ([]ledger.SalesTable, error) {
 	s.mu.Lock()
@@ -1079,12 +1141,13 @@ func (s *Shell) GetContract(ctx context.Context, id ledger.ContractID) (ledger.C
 }
 
 // CreateContract добавляет договор: при запрещающих нарушениях и при неподтвержденных предупреждениях возвращает все
-// нарушения, ничего не сохраняя; иначе - договор и подтвержденные предупреждения.
-func (s *Shell) CreateContract(ctx context.Context, in ledger.ContractInput,
+// нарушения, ничего не сохраняя; иначе - договор и подтвержденные предупреждения. Если задан начальный взнос вклада
+// start, в той же транзакции открывает и пополняет вклад (любое нарушение откатывает все).
+func (s *Shell) CreateContract(ctx context.Context, in ledger.ContractInput, start *ledger.ContractDepositStartInput,
 	confirmWarnings bool) (ledger.Contract, []ledger.Violation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.db.CreateContract(ctx, in, confirmWarnings)
+	return s.db.CreateContractWithDepositStart(ctx, in, start, confirmWarnings)
 }
 
 // UpdateContract изменяет договор (нарушения и предупреждения - как в CreateContract).

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {vGridNav} from '@/components/gridNav'
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, ref, useId} from 'vue'
 import type {InventJournal} from '@/api/gen/invent'
 import {useBrowse} from '@/catalog/browse'
@@ -7,6 +9,8 @@ import DateTimeField from '@/components/DateTimeField.vue'
 import FormField from '@/components/FormField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
+import ViolationsDialog from '@/dialogs/ViolationsDialog.vue'
+import {useFormViolationReport} from '@/docform/violationReport'
 import {useShell} from '@/shell/store'
 import {useCorrectionForm} from './correctionForm'
 
@@ -21,12 +25,24 @@ const shell = useShell()
 const form = useCorrectionForm(props.journal)
 const {lines, viewOnly, busy, tr} = form
 const formId = useId()
+const formEl = ref<HTMLElement | null>(null)
+// Окно со всеми нарушениями после неудачного сохранения/разноски; подписи - как у полей и столбцов формы
+const report = useFormViolationReport(form, {
+  tr, root: formEl,
+  captions: {
+    header: {date_time: 'invent.field.date_time', counterparty_id: 'invent.field.counterparty', location_id: 'invent.field.correction_location', stock_account_id: 'invent.field.correction_surplus_account', pair_account_id: 'invent.field.correction_deficit_account', amount_sum: 'invent.field.correction_amount_sum'},
+    line: {item_id: 'invent.grid.item', qty: 'invent.grid.qty', amount: 'invent.grid.amount', account_id: 'invent.grid.account'},
+  },
+})
 const currentKey = ref<number | null>(null)
 
 const title = computed(() => tr(viewOnly.value ? 'dialog.invent_correction_edit.title_view' : form.current.value ? 'dialog.invent_correction_edit.title_edit' : 'dialog.invent_correction_edit.title_new'))
-const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
-const postLabel = computed(() => `${tr('dialog.invent_edit.save_and_post')} (Ctrl+Shift+Enter)`)
-const unpostLabel = computed(() => `${tr('invent.button.unpost')} (Shift+F9)`)
+const saveLabel = computed(() => tr('dialog.save'))
+const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter'))
+const postLabel = computed(() => tr('dialog.invent_edit.save_and_post'))
+const postHint = computed(() => hotkeyHint(tr, 'dialog.hint.save_and_post', 'Ctrl+Shift+Enter'))
+const unpostLabel = computed(() => tr('invent.button.unpost'))
+const unpostHint = computed(() => hotkeyHint(tr, 'dialog.hint.unpost', 'Shift+F9'))
 const noneLabel = computed(() => tr('picker.not_set'))
 
 // Кнопки "..." у полей выбора: окно справочника в режиме выбора; после него списки перечитываются
@@ -48,7 +64,7 @@ const onQtyInput = (line: Line, e: Event): void => {
 
 async function onSubmit(): Promise<void> {
   if (busy.value || viewOnly.value) return
-  const saved = await form.submit()
+  const saved = await report.run(form.submit, 'save')
   if (saved) {
     emit('saved', saved.id)
     emit('close')
@@ -58,24 +74,24 @@ async function onSubmit(): Promise<void> {
 // "Сохранить и разнести": при успехе диалог закрывается; при нарушениях разноски остается открытым в режиме изменения сохраненного журнала
 async function onSubmitAndPost(): Promise<void> {
   if (busy.value || viewOnly.value) return
-  const r = await form.submitAndPost()
+  const r = await report.run(form.submitAndPost, (r) => (r.id ? 'post' : 'save'))
   if (r.id) emit('saved', r.id)
   if (r.posted) emit('close')
 }
 
 async function onUnpost(): Promise<void> {
   if (!viewOnly.value || busy.value) return
-  if (await form.unpost()) {
+  if (await report.run(form.unpost, 'unpost')) {
     const id = form.current.value?.id
     if (id) emit('saved', id)
   }
 }
 
-// F9 - разнести (после сохранения), Shift+F9 - отменить разноску, Ctrl+F8 - удалить текущую строку; Ctrl+Enter обрабатывает BaseDialog
+// Shift+F9 - отменить разноску, Ctrl+F8 - удалить текущую строку; Ctrl+Enter и Ctrl+Shift+Enter обрабатывает BaseDialog
 function onKeydown(e: KeyboardEvent): void {
-  if (e.key === 'F9') {
+  if (e.key === 'F9' && e.shiftKey) {
     e.preventDefault()
-    void (e.shiftKey ? onUnpost() : onSubmitAndPost())
+    void onUnpost()
   } else if (e.key === 'F8' && e.ctrlKey && !viewOnly.value && currentKey.value !== null) {
     e.preventDefault()
     form.removeLine(currentKey.value)
@@ -87,7 +103,7 @@ function onKeydown(e: KeyboardEvent): void {
 <template>
   <BaseDialog :title="title" resizable bounds-key="invent_correction_edit" submit-on-ctrl-enter alt-submit-on-ctrl-shift-enter default-width="min(1000px, 90vw)"
               default-height="min(640px, 85vh)" @close="emit('close')" @submit="onSubmit" @alt-submit="onSubmitAndPost" @keydown="onKeydown">
-    <form :id="formId" class="invent-form" novalidate @submit.prevent="onSubmit">
+    <form ref="formEl" :id="formId" class="invent-form" novalidate @submit.prevent="onSubmit">
       <p v-if="viewOnly" class="notice" data-test="view-notice">{{ tr('invent.view_notice') }}</p>
       <FormField v-slot="f" :label="tr('invent.field.date_time')" :error="form.headerError('date_time')">
         <DateTimeField :model-value="form.dateTime.value" :id="f.id" :readonly="viewOnly" :invalid="f.invalid || !form.dateTimeValid.value" :described-by="f.describedBy"
@@ -133,7 +149,7 @@ function onKeydown(e: KeyboardEvent): void {
       </div>
 
       <div class="table-wrap grid-wrap">
-        <table class="grid">
+        <table v-grid-nav class="grid">
           <thead>
           <tr>
             <th>{{ tr('invent.grid.item') }}</th>
@@ -183,7 +199,7 @@ function onKeydown(e: KeyboardEvent): void {
                 <p v-if="form.lineError(line, 'account_id')" class="cell-error" role="alert">{{ form.lineError(line, 'account_id') }}</p>
               </td>
               <td class="del">
-                <button type="button" class="row-del" tabindex="-1" data-test="remove-line" :title="tr('invent.grid.delete_row')" :aria-label="tr('invent.grid.delete_row')"
+                <button type="button" class="row-del" tabindex="-1" data-test="remove-line" :title="hotkeyHint(tr, 'dialog.hint.delete_line', 'Ctrl+F8')" :aria-label="tr('invent.grid.delete_row')"
                         @click="form.removeLine(line.key)">×</button>
               </td>
             </template>
@@ -198,16 +214,17 @@ function onKeydown(e: KeyboardEvent): void {
       <ul v-if="form.generalErrors.value.length > 0" class="general-error" role="alert" data-test="general-errors">
         <li v-for="(m, i) in form.generalErrors.value" :key="i">{{ m }}</li>
       </ul>
+      <ViolationsDialog v-if="report.view.value" :title="report.view.value.title" :lines="report.view.value.lines" @close="report.close"/>
     </form>
     <template #footer>
       <template v-if="viewOnly">
-        <button type="button" class="btn" data-test="unpost" :disabled="busy" :title="unpostLabel" @click="onUnpost">{{ unpostLabel }}</button>
+        <button type="button" class="btn" data-test="unpost" :disabled="busy" :title="unpostHint" @click="onUnpost">{{ unpostLabel }}</button>
       </template>
       <template v-else>
-        <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveLabel">{{ saveLabel }}</button>
-        <button type="button" class="btn" data-test="save-and-post" :disabled="busy" :title="postLabel" @click="onSubmitAndPost">{{ postLabel }}</button>
+        <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveHint">{{ saveLabel }}</button>
+        <button type="button" class="btn" data-test="save-and-post" :disabled="busy" :title="postHint" @click="onSubmitAndPost">{{ postLabel }}</button>
       </template>
-      <button type="button" class="btn" @click="emit('close')">{{ viewOnly ? tr('dialog.close') : tr('dialog.cancel') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(tr, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ viewOnly ? tr('dialog.close') : tr('dialog.cancel') }}</button>
     </template>
   </BaseDialog>
 </template>

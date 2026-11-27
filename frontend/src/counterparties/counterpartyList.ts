@@ -2,7 +2,9 @@ import {computed, ref} from 'vue'
 import type {Violation} from '@/api/gen/common'
 import type {Counterparty} from '@/api/gen/counterparty'
 import {counterpartyService} from '@/api/rpc'
-import {parentOf, visibleNodes} from '@/accounts/tree'
+import {bumpRevision, reloadOnRevision} from '@/catalog/revisions'
+import {filterNodes, parentOf, visibleNodes} from '@/accounts/tree'
+import {textMatches} from '@/catalog/filter'
 import {useDialogs} from '@/dialogs/store'
 import {t, translate, useI18n} from '@/i18n'
 import {useCounterpartyCollapse} from './collapse'
@@ -19,12 +21,24 @@ export function useCounterpartyList() {
   const loaded = ref(false)
   let loadSeq = 0
 
-  const rows = computed(() => visibleNodes(items.value, collapsed.value))
+  // Текст фильтра: непустой - показываются подходящие контрагенты и их предки, свертывание не действует
+  const filterText = ref('')
+  const matches = (c: Counterparty): boolean => textMatches(filterText.value, c.code, c.full_code, c.name)
+  const rows = computed(() => (filterText.value.trim() ? filterNodes(items.value, matches) : visibleNodes(items.value, collapsed.value)))
+
+  // При смене фильтра выбирается первый подходящий контрагент, если выбранный скрыт или сам не подходит
+  function selectFirstMatch(): void {
+    const sel = rows.value.find((c) => c.id === selectedId.value)
+    if (sel && matches(sel)) return
+    selectedId.value = rows.value.find(matches)?.id ?? ''
+  }
   const selected = computed(() => rows.value.find((c) => c.id === selectedId.value))
 
   // Перезагрузка сохраняет выбор (если узел остался видимым) и свертывание;
   // preferId - выбрать этот узел и развернуть цепочку его родителей
-  async function reload(preferId?: string): Promise<void> {
+  const reload = reloadOnRevision('counterparties', load)
+
+  async function load(preferId?: string): Promise<void> {
     const seq = ++loadSeq
     loading.value = true
     try {
@@ -77,6 +91,7 @@ export function useCounterpartyList() {
       await reload()
       return
     }
+    bumpRevision('counterparties')
     const neighbour = rows.value[index + 1] ?? rows.value[index - 1]
     await reload(neighbour?.id ?? '')
   }
@@ -123,5 +138,5 @@ export function useCounterpartyList() {
     }
   }
 
-  return {items, rows, selectedId, selected, loading, loaded, isCollapsed, toggle, select, init: reload, reload, removeSelected, onKey}
+  return {items, rows, filterText, selectFirstMatch, selectedId, selected, loading, loaded, isCollapsed, toggle, select, init: reload, reload, removeSelected, onKey}
 }

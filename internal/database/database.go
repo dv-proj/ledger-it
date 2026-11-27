@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -58,7 +59,13 @@ type Service struct {
 	mu   sync.Mutex
 	path Path
 	db   *sql.DB
+	// stopKeepAlive останавливает фоновое чтение открытой БД; nil - БД не открыта.
+	stopKeepAlive context.CancelFunc
 }
+
+// keepAliveInterval - период фонового чтения открытой БД. Держит активным сеанс сетевого диска (SMB):
+// без обращений сервер или роутер закрывает простаивающий сеанс, и следующее чтение дает disk I/O error.
+const keepAliveInterval = time.Minute
 
 // New создает сервис без открытой БД.
 func New() *Service {
@@ -84,12 +91,37 @@ func (s *Service) openLocked(ctx context.Context, path Path, opts Options) error
 	}
 	_ = s.closeLocked() // ошибка закрытия прежней БД не мешает работе с новой
 	s.path, s.db = path, db
+	kaCtx, cancel := context.WithCancel(context.Background())
+	s.stopKeepAlive = cancel
+	go keepAlive(kaCtx, db, keepAliveInterval)
 	return nil
+}
+
+// keepAlive периодически читает db (заголовок файла и одну таблицу), пока не отменен ctx. Ошибки только
+// пишутся в лог: пользователь увидит их при следующем обычном запросе.
+func keepAlive(ctx context.Context, db *sql.DB, interval time.Duration) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			var n int64
+			if err := db.QueryRowContext(ctx, "SELECT count(*) FROM settings").Scan(&n); err != nil && ctx.Err() == nil {
+				slog.Warn("database keep-alive read failed", "err", err)
+			}
+		}
+	}
 }
 
 // closeLocked закрывает соединение; ошибка закрытия не влияет на состояние сервиса.
 func (s *Service) closeLocked() error {
 	var err error
+	if s.stopKeepAlive != nil {
+		s.stopKeepAlive()
+		s.stopKeepAlive = nil
+	}
 	if s.db != nil {
 		err = s.db.Close()
 	}

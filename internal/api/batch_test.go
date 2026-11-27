@@ -44,6 +44,7 @@ type batchLineJSON struct {
 	Currency         *currencyJSON `json:"currency"`
 	Amount           int64         `json:"amount,string"`
 	AccountIsTrading bool          `json:"account_is_trading"`
+	Note             string        `json:"note"`
 	Counterparty     *struct {
 		ID       int64  `json:"id,string"`
 		FullCode string `json:"full_code"`
@@ -77,7 +78,7 @@ func storedBatch() ledger.Batch {
 	return ledger.Batch{ID: 3, DateTime: 20260315123045, Notes: "salary", Posted: true,
 		Operation: ledger.Operation{ID: ledger.General, Label: "General operation"},
 		Lines: []ledger.BatchLine{
-			{ID: 10, AccountID: 4, AccountFullCode: "1~20", AccountName: "Bank", Currency: usd, Amount: -1500},
+			{ID: 10, AccountID: 4, AccountFullCode: "1~20", AccountName: "Bank", Currency: usd, Amount: -1500, Note: "memo"},
 			{ID: 12, AccountID: 5, AccountFullCode: "3~TRADING~USD", Currency: usd, Amount: 1500, AccountIsTrading: true},
 			{ID: 11, Amount: 700},
 		}}
@@ -190,12 +191,13 @@ func TestListBatchesEmpty(t *testing.T) {
 func TestSaveBatchConvertsInput(t *testing.T) {
 	env := newBatchEnv(t)
 	want := ledger.BatchInput{ID: 3, DateTime: 20260315123045, Notes: "salary", OperationID: ledger.General,
-		Lines: []ledger.BatchLineInput{{AccountID: 4, Amount: -1500}, {AccountID: 0, Amount: 700}, {}}}
+		Lines: []ledger.BatchLineInput{{AccountID: 4, Amount: -1500, Note: "memo"}, {AccountID: 0, Amount: 700}, {}}}
 	env.batches.SaveBatchMock.Expect(minimock.AnyContext, want).Return(storedBatch(), nil, nil)
 	resp := env.call(ledgerpb.BatchServiceSaveBatchMethod, `{"id":3,"date_time":20260315123045,"notes":"salary",`+
-		`"operation_id":"general","lines":[{"account_id":4,"amount":-1500},{"amount":700},{}]}`)
+		`"operation_id":"general","lines":[{"account_id":4,"amount":-1500,"note":"memo"},{"amount":700},{}]}`)
 	got := decodeBatchResult(t, resp)
-	if got.Batch == nil || got.Batch.ID != 3 || len(got.Batch.Lines) != 3 || len(got.Violations) != 0 {
+	if got.Batch == nil || got.Batch.ID != 3 || len(got.Batch.Lines) != 3 || len(got.Violations) != 0 ||
+		got.Batch.Lines[0].Note != "memo" || got.Batch.Lines[1].Note != "" {
 		t.Errorf("result = %s", resp.Result)
 	}
 	if !strings.Contains(string(resp.Result), `"violations":[]`) {

@@ -306,6 +306,24 @@ export interface ContractInput {
 export interface CreateContractRequest {
   contract: ContractInput | undefined;
   confirm_warnings: boolean;
+  /**
+   * Начальный взнос вклада: задан (не пуст) - вместе с договором в одной транзакции создаются и проводятся открытие
+   * ("open") и пополнение ("topup") на дату начала договора (местная полночь); у других видов - нарушение
+   * error.contract_deposit_start_kind в поле "deposit_start". Любое нарушение (в том числе при проведении)
+   * откатывает все: договор не сохраняется, в ответе все нарушения.
+   */
+  deposit_start: ContractDepositStartInput | undefined;
+}
+
+/**
+ * ContractDepositStartInput - начальный взнос нового вклада. amount - больше нуля (минимальные единицы валюты,
+ * поле "deposit_start.amount"); account_id - счет списания пополнения (обязателен, поле "deposit_start.account_id"),
+ * проверяется как у операции "topup"; note - примечание операции пополнения.
+ */
+export interface ContractDepositStartInput {
+  amount: string;
+  account_id: string;
+  note: string;
 }
 
 export interface UpdateContractRequest {
@@ -1691,6 +1709,11 @@ export const CreateContractRequest: MessageFns<CreateContractRequest> = {
         : isSet(object.confirm_warnings)
         ? globalThis.Boolean(object.confirm_warnings)
         : false,
+      deposit_start: isSet(object.depositStart)
+        ? ContractDepositStartInput.fromJSON(object.depositStart)
+        : isSet(object.deposit_start)
+        ? ContractDepositStartInput.fromJSON(object.deposit_start)
+        : undefined,
     };
   },
 
@@ -1701,6 +1724,37 @@ export const CreateContractRequest: MessageFns<CreateContractRequest> = {
     }
     if (message.confirm_warnings !== false) {
       obj.confirmWarnings = message.confirm_warnings;
+    }
+    if (message.deposit_start !== undefined) {
+      obj.depositStart = ContractDepositStartInput.toJSON(message.deposit_start);
+    }
+    return obj;
+  },
+};
+
+export const ContractDepositStartInput: MessageFns<ContractDepositStartInput> = {
+  fromJSON(object: any): ContractDepositStartInput {
+    return {
+      amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
+      account_id: isSet(object.accountId)
+        ? globalThis.String(object.accountId)
+        : isSet(object.account_id)
+        ? globalThis.String(object.account_id)
+        : "0",
+      note: isSet(object.note) ? globalThis.String(object.note) : "",
+    };
+  },
+
+  toJSON(message: ContractDepositStartInput): unknown {
+    const obj: any = {};
+    if (message.amount !== "0") {
+      obj.amount = message.amount;
+    }
+    if (message.account_id !== "0") {
+      obj.accountId = message.account_id;
+    }
+    if (message.note !== "") {
+      obj.note = message.note;
     }
     return obj;
   },

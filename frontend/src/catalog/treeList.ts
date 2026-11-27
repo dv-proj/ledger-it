@@ -1,8 +1,9 @@
 import {computed, ref, shallowRef} from 'vue'
 import type {Violation} from '@/api/gen/common'
-import {parentOf, type TreeNode, visibleNodes} from '@/accounts/tree'
+import {filterNodes, parentOf, type TreeNode, visibleNodes} from '@/accounts/tree'
 import {useDialogs} from '@/dialogs/store'
 import {type MessageKey, t} from '@/i18n'
+import {bumpRevision, reloadOnRevision, type RevKind} from './revisions'
 import {violationText} from './violationText'
 
 // Узел дерева справочника в порядке сервера (родитель раньше потомков)
@@ -21,9 +22,15 @@ export interface TreeCatalogOptions<T extends CatalogNode> {
     setCollapsed: (id: string, value: boolean) => void
     toggle: (id: string) => void
   }
+  // Справочник списка: удаление увеличивает его ревизию; смена ревизий (его и dependsOn) перечитывает список
+  revision: RevKind
+  // Справочники, данные которых видны в строках (например, единица и группа у номенклатуры)
+  dependsOn?: readonly RevKind[]
   deleteTitle: MessageKey
   deleteErrorTitle: MessageKey
   deleteText: (node: T) => string
+  // Узел подходит под текст фильтра (окно выбора); без функции фильтр не действует
+  matches?: (node: T, text: string) => boolean
 }
 
 // Состояние окна дерева-справочника: дерево с сервера, выбор, развертывание/свертывание, удаление
@@ -37,12 +44,29 @@ export function useTreeCatalog<T extends CatalogNode>(options: TreeCatalogOption
   const loaded = ref(false)
   let loadSeq = 0
 
-  const rows = computed(() => visibleNodes(items.value, collapsed.value))
+  // Текст фильтра: непустой - показываются подходящие узлы и их предки, свертывание не действует
+  const filterText = ref('')
+  const rows = computed(() => {
+    const {matches} = options
+    return matches && filterText.value.trim()
+      ? filterNodes(items.value, (n) => matches(n, filterText.value))
+      : visibleNodes(items.value, collapsed.value)
+  })
+
+  // При смене фильтра выбирается первый подходящий узел, если выбранный скрыт или сам не подходит
+  function selectFirstMatch(): void {
+    const match = (n: T): boolean => !options.matches || !filterText.value.trim() || options.matches(n, filterText.value)
+    const sel = rows.value.find((n) => n.id === selectedId.value)
+    if (sel && match(sel)) return
+    selectedId.value = rows.value.find(match)?.id ?? ''
+  }
   const selected = computed(() => rows.value.find((n) => n.id === selectedId.value))
 
   // Перезагрузка сохраняет выбор (если узел остался видимым) и свертывание;
   // preferId - выбрать этот узел и развернуть цепочку его родителей
-  async function reload(preferId?: string): Promise<void> {
+  const reload = reloadOnRevision([options.revision, ...(options.dependsOn ?? [])], load)
+
+  async function load(preferId?: string): Promise<void> {
     const seq = ++loadSeq
     loading.value = true
     try {
@@ -89,6 +113,7 @@ export function useTreeCatalog<T extends CatalogNode>(options: TreeCatalogOption
       await reload()
       return
     }
+    bumpRevision(options.revision)
     const neighbour = rows.value[index + 1] ?? rows.value[index - 1]
     await reload(neighbour?.id ?? '')
   }
@@ -124,5 +149,5 @@ export function useTreeCatalog<T extends CatalogNode>(options: TreeCatalogOption
     }
   }
 
-  return {items, rows, selectedId, selected, loading, loaded, isCollapsed, toggle, select, init: reload, reload, removeSelected, onKey}
+  return {items, rows, filterText, selectFirstMatch, selectedId, selected, loading, loaded, isCollapsed, toggle, select, init: reload, reload, removeSelected, onKey}
 }

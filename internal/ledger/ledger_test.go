@@ -280,7 +280,9 @@ func TestDateFormatProblem(t *testing.T) {
 		ok     bool
 	}{
 		{"YYYY-MM-DD", true}, {"DD.MM.YYYY", true}, {"MM/DD/YYYY", true}, {"YYYYMMDD", true}, {"YYYY MM DD", true},
-		{"", false}, {"YYYY-MM", false}, {"YYYY-MM-DD-DD", false}, {"YYYY-MM-DDD", false}, {"YY-MM-DD", false},
+		{"", false}, {"YYYY-MM", false}, {"YYYY-MM-DD-DD", false}, {"YYYY-MM-DDD", false},
+		{"YY-MM-DD", true}, {"DD.MM.YY", true}, {"DDMMYY", true}, {"MM/DD/YY", true},
+		{"YY-YYYY-MM-DD", false}, {"YY-MM-DD-YY", false}, {"YYY-MM-DD", false}, {"YYYYY-MM-DD", false}, {"Y-MM-DD", false}, {"MM-DD", false},
 		{"YYYY-MM-D", false}, {"yyyy-mm-dd", false}, {"YYYY-MM-DD1", false}, {"YYYY-MM-DDx", false},
 	} {
 		if got := dateFormatProblem(tc.format); (got == "") != tc.ok {

@@ -1,6 +1,7 @@
 import {computed, ref} from 'vue'
 import {SalaryDirection, type SalaryAccount} from '@/api/gen/contract_salary_account'
 import {accountService, contractSalaryAccountService, counterpartyService} from '@/api/rpc'
+import {bumpRevision, reloadOnRevision} from '@/catalog/revisions'
 import {accountFieldOptions} from '@/accounts/accountField'
 import type {Account} from '@/api/gen/account'
 import type {Counterparty} from '@/api/gen/counterparty'
@@ -56,21 +57,21 @@ export function useSalaryAccountForm(edited: SalaryAccount | undefined) {
     return [...list, ...seededCounterparties.filter((s) => !list.some((o) => o.value === s.value))]
   })
 
-  async function loadCounterparties(): Promise<void> {
+  const loadCounterparties = reloadOnRevision('counterparties', async (): Promise<void> => {
     try {
       counterparties.value = (await counterpartyService.listCounterparties({})).counterparties
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
 
-  async function loadAccounts(): Promise<void> {
+  const loadAccounts = reloadOnRevision(['accounts', 'currencies'], async (): Promise<void> => {
     try {
       accounts.value = (await accountService.listAccounts({})).accounts
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
 
   // Сохраненный вид или undefined (нарушения показаны у полей либо показана ошибка)
   async function submit(): Promise<SalaryAccount | undefined> {
@@ -82,6 +83,7 @@ export function useSalaryAccountForm(edited: SalaryAccount | undefined) {
         ? await contractSalaryAccountService.updateSalaryAccount({id: edited.id, salary_account: input})
         : await contractSalaryAccountService.createSalaryAccount(input)
       violations.value = result.violations
+      if (result.violations.length === 0) bumpRevision('salaryAccounts')
       return result.violations.length > 0 ? undefined : (result.salary_account ?? edited)
     } catch (err) {
       dialogs.showError(err)

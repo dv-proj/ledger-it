@@ -5,6 +5,7 @@ import type {ItemGroup} from '@/api/gen/itemgroup'
 import type {ItemStock} from '@/api/gen/itemstock'
 import type {Location} from '@/api/gen/location'
 import {accountService, databaseService, itemGroupService, itemStockService, locationService} from '@/api/rpc'
+import {reloadOnRevision} from '@/catalog/revisions'
 import {useDialogs} from '@/dialogs/store'
 import {formatMoney, formatQuantity} from '@/format/scaled'
 import type {PickerOption} from '@/components/PickerSelect.vue'
@@ -107,7 +108,7 @@ export function useStocksList() {
   }
 
   // Справочники фильтров; при ошибке показывается сообщение, фильтр остается «все»
-  async function loadFilters(): Promise<void> {
+  const loadFilters = reloadOnRevision(['locations', 'itemGroups', 'currencies', 'accounts'], async (): Promise<void> => {
     try {
       const [l, g, c, a] = await Promise.all([locationService.listLocations({}), itemGroupService.listItemGroups({}), databaseService.listDatabaseCurrencies({}), accountService.listAccounts({})])
       locations.value = l.locations
@@ -117,7 +118,7 @@ export function useStocksList() {
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
 
   async function init(): Promise<void> {
     await Promise.all([loadFilters(), reload()])

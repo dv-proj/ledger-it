@@ -5,7 +5,7 @@ import {minorText, refId} from '@/docform/fields'
 import {formatMoney, parseScaled} from '@/format/scaled'
 import {useShell} from '@/shell/store'
 import {useContractAccounts} from './accounts'
-import {contractMoney, useOperationCore} from './operationForm'
+import {contractMoney, type OperationCopy, useOperationCore} from './operationForm'
 
 export type LoanPaymentField = 'body' | 'interest' | 'account_id'
 // Соответствие поля нарушения (backend) полю формы; остальные (id, amount) - общие сообщения
@@ -15,7 +15,7 @@ const FIELD_MAP: Record<string, LoanPaymentField | 'date_time'> = {date_time: 'd
  * Форма «Платежа» по кредиту: дата-время, гашение тела, проценты (итог показывается), счет оплаты (пусто - по реквизитам кредита), примечание.
  * Правила проверки живут на backend.
  */
-export function useLoanPaymentForm(contract: Contract, batch?: ContractBatch) {
+export function useLoanPaymentForm(contract: Contract, batch?: ContractBatch, copy?: OperationCopy) {
   const shell = useShell()
   const separator = (): string => shell.decimalSeparator.value
   const {denom, digits, mark: currencyMark} = contractMoney(contract)
@@ -62,6 +62,7 @@ export function useLoanPaymentForm(contract: Contract, batch?: ContractBatch) {
   const accountText = computed(() => (account.value ? accounts.text(account.value) : emptyLabel.value))
 
   if (batch) core.load(batch)
+  else if (copy) core.copy(copy)
   void accounts.load()
 
   const setBody = (value: string): void => {

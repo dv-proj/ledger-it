@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {nextTick, onMounted, ref, watch} from 'vue'
 import type {SalaryAccount} from '@/api/gen/contract_salary_account'
 import {usePick} from '@/catalog/usePick'
 import CatalogFrame from '@/catalog/CatalogFrame.vue'
+import FilterInput from '@/catalog/FilterInput.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -19,7 +21,7 @@ const {t} = useI18n()
 const dialogs = useDialogs()
 const shell = useShell()
 const list = useSalaryAccountList()
-const {items, selectedId, selected} = list
+const {rows, selectedId, selected} = list
 
 // Редактор открыт: null - закрыт, {salaryAccount: undefined} - новый вид
 const editor = ref<{ salaryAccount?: SalaryAccount } | null>(null)
@@ -43,6 +45,7 @@ const accountText = (s: SalaryAccount): string =>
   s.account && s.account.id !== '0' ? [s.account.full_code.split('~').join(shell.codeSeparator.value), s.account.name].filter(Boolean).join(' ') : ''
 
 onMounted(() => void list.init())
+watch(list.filterText, () => list.selectFirstMatch())
 // После закрытия редактора фокус возвращается к таблице
 watch(editor, (v) => {
   if (!v) focusTable()
@@ -97,9 +100,10 @@ function onTableKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <CatalogFrame :title="t('dialog.salary_accounts.title')" bounds-key="salary_accounts" reference="salaryAccounts" :pick-mode="pickMode" :as-tab="asTab" initial-focus=".table-wrap"
+  <CatalogFrame :title="t('dialog.salary_accounts.title')" bounds-key="salary_accounts" reference="salaryAccounts" :pick-mode="pickMode" :as-tab="asTab" :initial-focus="pickMode ? '.filter-input' : '.table-wrap'"
                 default-width="min(860px, 85vw)" default-height="min(480px, 80vh)" @close="emit('close')" @keydown="onKeydown">
     <div class="salary-accounts">
+      <FilterInput v-model="list.filterText.value" :placeholder="t('dialog.filter.name')" @move="list.move" @enter="activate"/>
       <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">
         <table :style="tableStyle">
           <colgroup>
@@ -116,7 +120,7 @@ function onTableKeydown(e: KeyboardEvent): void {
           </tr>
           </thead>
           <tbody>
-          <tr v-for="s in items" :key="s.id" data-test="row" :class="{selected: s.id === selectedId}" :aria-selected="s.id === selectedId"
+          <tr v-for="s in rows" :key="s.id" data-test="row" :class="{selected: s.id === selectedId}" :aria-selected="s.id === selectedId"
               @click="list.select(s.id)" @dblclick="list.select(s.id); activate()">
             <td>{{ s.name }}</td>
             <td>{{ directionLabel(s.direction) }}</td>
@@ -125,7 +129,7 @@ function onTableKeydown(e: KeyboardEvent): void {
             <td>{{ s.currency?.id ?? '' }}</td>
             <td class="mark" :title="s.in_use ? t('salary.used') : undefined" :aria-label="s.in_use ? t('salary.used') : undefined">{{ s.in_use ? '✓' : '' }}</td>
           </tr>
-          <tr v-if="items.length === 0 && list.loaded.value" class="empty">
+          <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
             <td :colspan="columns.length">{{ t('salary.empty') }}</td>
           </tr>
           </tbody>
@@ -133,20 +137,20 @@ function onTableKeydown(e: KeyboardEvent): void {
       </div>
     </div>
     <template #footer>
-      <button type="button" class="btn" data-test="new" :title="`${t('salary.button.new')} (F2)`" @click="openNew">{{ t('salary.button.new') }} (F2)</button>
-      <button type="button" class="btn" data-test="edit" :title="`${t('salary.button.edit')} (F7)`" :disabled="!selected" @click="openEdit">{{ t('salary.button.edit') }} (F7)</button>
-      <button type="button" class="btn" data-test="delete" :title="`${t('salary.button.delete')} (F8)`" :disabled="!selected" @click="removeSelected">{{ t('salary.button.delete') }} (F8)</button>
-      <button type="button" class="btn" data-test="refresh" :title="`${t('salary.button.refresh')} (F5)`" :disabled="list.loading.value" @click="list.reload()">{{ t('salary.button.refresh') }} (F5)</button>
+      <button type="button" class="btn" data-test="new" :title="`${t('salary.button.new')} (F2)`" @click="openNew">{{ t('salary.button.new') }}</button>
+      <button type="button" class="btn" data-test="edit" :title="`${t('salary.button.edit')} (F7)`" :disabled="!selected" @click="openEdit">{{ t('salary.button.edit') }}</button>
+      <button type="button" class="btn" data-test="delete" :title="`${t('salary.button.delete')} (F8)`" :disabled="!selected" @click="removeSelected">{{ t('salary.button.delete') }}</button>
+      <button type="button" class="btn" data-test="refresh" :title="`${t('salary.button.refresh')} (F5)`" :disabled="list.loading.value" @click="list.reload()">{{ t('salary.button.refresh') }}</button>
       <button v-if="picking" type="button" class="btn" data-test="pick" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
-      <button type="button" class="btn" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
     </template>
   </CatalogFrame>
   <SalaryAccountEditDialog v-if="editor" :salary-account="editor.salaryAccount" @close="editor = null" @saved="onSaved"/>
 </template>
 
 <style scoped>
-.salary-accounts { flex: 1; min-height: 200px; display: flex; flex-direction: column; }
-table { table-layout: fixed; min-width: 100%; border-collapse: collapse; }
+.salary-accounts { flex: 1; min-height: 200px; display: flex; flex-direction: column; gap: 6px; }
+table { table-layout: fixed; border-collapse: collapse; }
 th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .mark { text-align: center; }

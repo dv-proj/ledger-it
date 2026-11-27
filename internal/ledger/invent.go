@@ -244,6 +244,7 @@ const (
 	suffixQty          = "qty"
 	suffixLocation     = "location_id"
 	suffixCounterparty = "counterparty_id"
+	suffixAmount       = "amount"
 	paramCurrencies    = "currencies"
 )
 

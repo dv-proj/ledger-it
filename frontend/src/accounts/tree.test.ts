@@ -19,11 +19,11 @@ describe('visibleAccounts', () => {
 
 describe('formatBalance', () => {
   it('uses the denom digits, separator and symbol', () => {
-    expect(formatBalance('123456', usd, ',')).toBe('1234,56 $')
+    expect(formatBalance('123456', usd, ',')).toBe('1\u00A0234,56 $')
     expect(formatBalance('-5', usd, '.')).toBe('-0.05 $')
   })
   it('falls back to the currency id and keeps big values exact', () => {
-    expect(formatBalance('9223372036854775807', uzs, ',')).toBe('9223372036854775807 UZS')
+    expect(formatBalance('9223372036854775807', uzs, ',')).toBe('9\u00A0223\u00A0372\u00A0036\u00A0854\u00A0775\u00A0807 UZS')
   })
   it('returns empty text for a non-numeric value', () => {
     expect(formatBalance('x', usd, ',')).toBe('')

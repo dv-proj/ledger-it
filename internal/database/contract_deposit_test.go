@@ -684,7 +684,7 @@ func TestDepositTranslations(t *testing.T) {
 		ledger.KeyContractDateOutOfRange, ledger.KeyRemindOperationInvalid, ledger.KeyRemindPeriodInvalid, ledger.KeyRemindDayInvalid,
 		ledger.KeyRemindDuplicate, ledger.KeyRemindDaysDuplicate, ledger.KeyRemindStartRequired, ledger.KeyRemindModeInvalid,
 		ledger.KeyRemindRangeInvalid, ledger.KeyRemindCountInvalid, ledger.KeyRemindTimeInvalid, ledger.KeyRemindSampleRequired,
-		ledger.KeyRemindSampleInvalid, ledger.KeyRemindRulesMissing, ledger.KeyDraftLimit}
+		ledger.KeyRemindSampleInvalid, ledger.KeyRemindRulesMissing, ledger.KeyDraftLimit, ledger.KeyContractDepositStartKind}
 	for _, p := range ledger.RemindPeriods() {
 		keys = append(keys, p.NameKey())
 	}

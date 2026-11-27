@@ -23,6 +23,14 @@ export function contractMoney(contract: Contract) {
   }
 }
 
+// Копия операции для «Дублировать»: новая несохраненная операция с полями образца, текущим моментом и примечанием копии
+export interface OperationCopy {
+  // операция-образец
+  batch: ContractBatch
+  // примечание копии
+  note: string
+}
+
 // Параметры общей части формы операции договора
 export interface OperationCoreOptions<F extends string> {
   // операция, переданная в диалог (не задана - новая)
@@ -73,6 +81,13 @@ export function useOperationCore<F extends string>(opts: OperationCoreOptions<F>
     violations.value = []
   }
 
+  // Заполняет новую операцию полями образца: дата-время - текущий момент, примечание - примечание копии
+  function copy(c: OperationCopy): void {
+    dateTime.load()
+    note.value = c.note
+    opts.fill(c.batch)
+  }
+
   // Сохраненная операция или undefined (нарушения показаны либо показана ошибка); при нарушениях диалог остается открытым
   async function submit(): Promise<ContractBatch | undefined> {
     if (busy.value || viewOnly.value || dateTime.invalid.value) return undefined
@@ -120,7 +135,7 @@ export function useOperationCore<F extends string>(opts: OperationCoreOptions<F>
   }
 
   return {
-    current, posted, viewOnly, busy, tr, dateTime, dateError, note, errors, generalError, clear, violations, load,
+    current, posted, viewOnly, busy, tr, dateTime, dateError, note, errors, generalError, clear, violations, load, copy,
     submit, submitAndPost, post: () => runPosted(true), unpost: () => runPosted(false),
   }
 }

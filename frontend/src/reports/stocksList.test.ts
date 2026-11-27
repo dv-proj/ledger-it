@@ -18,7 +18,7 @@ describe('toStockRow', () => {
   it('divides the quantity by the unit denom and the amount by the currency denom', () => {
     expect(toStockRow(stock(), ',', ':')).toEqual({
       key: '5/3/7', sku: 'S5', name: 'Flour', group: '1:2', type: 'item', location: 'W1 Warehouse', account: '10 Inventory', currency: 'USD',
-      quantity: '12,500 kg', amount: '1234,56 $',
+      quantity: '12,500 kg', amount: '1\u00A0234,56 $',
     })
   })
 
@@ -32,7 +32,7 @@ describe('toStockRow', () => {
 
   it('shows the currency code when there is no symbol and handles huge values exactly', () => {
     const row = toStockRow(stock({currency: {id: 'UZS', denom: 1, symbol: ''}, amount: '9223372036854775807', unit: {id: '1', code: 'pcs', name: 'Pieces', denom: 1}, qty: '3'}), '.', ':')
-    expect(row.amount).toBe('9223372036854775807 UZS')
+    expect(row.amount).toBe('9\u00A0223\u00A0372\u00A0036\u00A0854\u00A0775\u00A0807 UZS')
     expect(row.quantity).toBe('3 pcs')
   })
 })

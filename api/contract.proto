@@ -376,6 +376,20 @@ message ContractInput {
 message CreateContractRequest {
   ContractInput contract = 1;
   bool confirm_warnings = 2;
+  // Начальный взнос вклада: задан (не пуст) - вместе с договором в одной транзакции создаются и проводятся открытие
+  // ("open") и пополнение ("topup") на дату начала договора (местная полночь); у других видов - нарушение
+  // error.contract_deposit_start_kind в поле "deposit_start". Любое нарушение (в том числе при проведении)
+  // откатывает все: договор не сохраняется, в ответе все нарушения.
+  ContractDepositStartInput deposit_start = 3;
+}
+
+// ContractDepositStartInput - начальный взнос нового вклада. amount - больше нуля (минимальные единицы валюты,
+// поле "deposit_start.amount"); account_id - счет списания пополнения (обязателен, поле "deposit_start.account_id"),
+// проверяется как у операции "topup"; note - примечание операции пополнения.
+message ContractDepositStartInput {
+  int64 amount = 1;
+  int64 account_id = 2;
+  string note = 3;
 }
 
 message UpdateContractRequest {

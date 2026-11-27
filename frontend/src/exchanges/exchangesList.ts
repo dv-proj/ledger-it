@@ -4,6 +4,7 @@ import type {Violation} from '@/api/gen/common'
 import type {Counterparty} from '@/api/gen/counterparty'
 import type {Exchange} from '@/api/gen/exchange'
 import {accountService, counterpartyService, exchangeService} from '@/api/rpc'
+import {reloadOnRevision} from '@/catalog/revisions'
 import {useViolationContext, type ViolationsView} from '@/batches/batchesList'
 import {violationText} from '@/batches/violationText'
 import {useDialogs} from '@/dialogs/store'
@@ -14,6 +15,7 @@ import {defaultDateRange} from '@/rates/defaultRange'
 import {useShell} from '@/shell/store'
 import {EMPTY_EXCHANGE_FILTER, type ExchangeFilter, toExchangeRequest} from './filter'
 import {exchangeRows} from './rows'
+import {reformatFilterDatesOnFormatChange} from '@/docform/filterDates'
 
 // Пауза после правки фильтра перед повторным запросом
 export const EXCHANGE_FILTER_DEBOUNCE_MS = 250
@@ -28,6 +30,8 @@ export function resetExchangeFilter(): void {
 }
 
 watch(useShell().dbPath, resetExchangeFilter)
+// Даты фильтра следуют за форматом даты и времени БД
+reformatFilterDatesOnFormatChange(filter)
 
 // Состояние вкладки обменов: фильтр дат, список с сервера, выбор, действия над выбранным обменом
 export function useExchangesList() {
@@ -77,21 +81,21 @@ export function useExchangesList() {
     }
   }
 
-  async function loadAccounts(): Promise<void> {
+  const loadAccounts = reloadOnRevision(['accounts', 'currencies'], async (): Promise<void> => {
     try {
       accounts.value = (await accountService.listAccounts({})).accounts
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
 
-  async function loadCounterparties(): Promise<void> {
+  const loadCounterparties = reloadOnRevision('counterparties', async (): Promise<void> => {
     try {
       counterparties.value = (await counterpartyService.listCounterparties({})).counterparties
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
 
   // Список и справочники для редактора перечитываются целиком (вкладка активирована, закрыт редактор или окно справочника)
   async function refresh(preferId?: string): Promise<void> {

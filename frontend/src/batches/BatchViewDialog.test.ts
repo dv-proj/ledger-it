@@ -35,7 +35,7 @@ describe('BatchViewDialog', () => {
 
   it('finds the batch by id among the number matches and shows the header and the lines read-only', async () => {
     // фильтр по номеру ищет подстроку: 9 находит и 19; выбирается точное совпадение
-    vi.mocked(batchService.listBatches).mockResolvedValue({batches: [batch('19'), batch('9', {notes: 'Posted by purchase', posted: true, lines: [line('1', '2', '10~01', '1050'), line('2', '4', '20', '-1050')]})]})
+    vi.mocked(batchService.listBatches).mockResolvedValue({batches: [batch('19'), batch('9', {notes: 'Posted by purchase', posted: true, lines: [{...line('1', '2', '10~01', '1050'), note: 'fee'}, line('2', '4', '20', '-1050')]})]})
     const w = await mountDialog()
     expect(vi.mocked(batchService.listBatches).mock.calls[0]![0]).toEqual({
       date_from: '0', date_to: '0', account_id: '0', counterparty_id: '0', posted: PostedFilter.POSTED_FILTER_UNSPECIFIED, operation_ids: [], number: '9',
@@ -48,8 +48,8 @@ describe('BatchViewDialog', () => {
     expect(notes.readOnly).toBe(true)
     const rows = w.findAll('tbody tr.line').map((r) => r.findAll('td').map((c) => c.text()))
     expect(rows).toEqual([
-      ['10:01 n2', 'USD', '10,50 $', '', '', '', '', ''],
-      ['20 n4', 'USD', '', '10,50 $', '', '', '', ''],
+      ['10:01 n2', 'USD', '10,50 $', '', '', '', '', '', 'fee'],
+      ['20 n4', 'USD', '', '10,50 $', '', '', '', '', ''],
     ])
     expect(w.find('input:not([readonly]), textarea:not([readonly])').exists()).toBe(false)
   })

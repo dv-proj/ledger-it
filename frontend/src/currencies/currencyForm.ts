@@ -2,6 +2,7 @@ import {computed, ref} from 'vue'
 import type {Currency} from '@/api/gen/common'
 import type {CurrencyRow} from '@/api/gen/currency'
 import {currencyService} from '@/api/rpc'
+import {bumpRevision} from '@/catalog/revisions'
 import {DENOMS} from '@/dialogs/createDatabaseForm'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
@@ -79,6 +80,7 @@ export function useCurrencyForm(row: CurrencyRow | undefined) {
         ? await currencyService.updateCurrency({id: current.id, currency: input})
         : await currencyService.createCurrency(input)
       violations.value = result.violations
+      if (result.violations.length === 0) bumpRevision('currencies')
       return result.violations.length > 0 ? undefined : (result.currency?.id ?? input.id)
     } catch (err) {
       dialogs.showError(err)

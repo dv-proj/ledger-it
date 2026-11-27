@@ -2,6 +2,7 @@ import {computed, ref} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {AccountRef} from '@/api/gen/common'
 import {accountService} from '@/api/rpc'
+import {reloadOnRevision} from '@/catalog/revisions'
 import {accountOptions, optionLabel} from '@/batches/accounts'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {counterpartyCode} from '@/counterparties/options'
@@ -37,13 +38,14 @@ export function useContractAccounts() {
     return o ? [o.label, o.detail].filter(Boolean).join(' ') : ''
   }
 
-  async function load(): Promise<void> {
+  // Справочник перечитывается и при смене ревизии счетов или валют
+  const load = reloadOnRevision(['accounts', 'currencies'], async (): Promise<void> => {
     try {
       accounts.value = (await accountService.listAccounts({})).accounts
     } catch (err) {
       dialogs.showError(err)
     }
-  }
+  })
 
   return {accounts, choices, seed, text, load}
 }

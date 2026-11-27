@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {formatDate, formatDecimal, formatStamp, formatTime, parseDate, parseDateTime, parseStamp, parseMoment, parseTime, parseTimeLoose, toStamp} from './datetime'
+import {expandYear, formatDate, formatDecimal, formatStamp, formatTime, parseDate, parseDateTime, parseStamp, parseMoment, parseTime, parseTimeLoose, toStamp} from './datetime'
 
 const moment = new Date(2026, 10, 5, 7, 8, 9)
 
@@ -10,6 +10,8 @@ describe('formatDate', () => {
     ['MM/DD/YYYY', '11/05/2026'],
     ['YYYY.MM.DD', '2026.11.05'],
     ['DD MM YYYY', '05 11 2026'],
+    ['DD.MM.YY', '05.11.26'],
+    ['YYMMDD', '261105'],
   ])('%s -> %s', (format, expected) => {
     expect(formatDate(moment, format)).toBe(expected)
   })
@@ -113,6 +115,10 @@ describe('parseDate', () => {
     ['05.11.2026', 'DD.MM.YYYY'],
     ['11/05/2026', 'MM/DD/YYYY'],
     ['5.11.2026', 'DD.MM.YYYY'],
+    ['26-11-05', 'YYYY-MM-DD'],
+    ['05.11.26', 'DD.MM.YY'],
+    ['05.11.2026', 'DD.MM.YY'],
+    ['5/11/2026', 'DD.MM.YYYY'],
   ])('%s by %s is 5 November 2026', (text, format) => {
     const date = parseDate(text, format)
     expect([date?.getFullYear(), date?.getMonth(), date?.getDate()]).toEqual([2026, 10, 5])
@@ -127,9 +133,12 @@ describe('parseDate', () => {
     ['2026-02-30', 'YYYY-MM-DD'],
     ['2026-13-01', 'YYYY-MM-DD'],
     ['05.11.2026', 'YYYY-MM-DD'],
-    ['26-11-05', 'YYYY-MM-DD'],
     ['2026-11-05x', 'YYYY-MM-DD'],
     ['', 'YYYY-MM-DD'],
+    ['2026-11-05-01', 'YYYY-MM-DD'],
+    ['205-11-05', 'YYYY-MM-DD'],
+    ['2026-011-05', 'YYYY-MM-DD'],
+    ['12345', 'DD.MM.YYYY'],
     ['2026-11-05', ''],
     ['2026-11-05', 'hh:mm'],
   ])('rejects %j by %j', (text, format) => {
@@ -213,5 +222,66 @@ describe('digits without separators', () => {
     expect(parseMoment('20261231 1233', 'YYYY-MM-DD', 'hh:mm:ss')?.date.getMinutes()).toBe(33)
     expect(parseMoment('20261231', 'YYYY-MM-DD', 'hh:mm:ss')?.hasTime).toBe(false)
     expect(parseMoment('202612312577', 'YYYY-MM-DD', 'hh:mm:ss')).toBeUndefined()
+  })
+})
+
+describe('lenient date input', () => {
+  // «сегодня» в тестах - 27.11.2026
+  const now = new Date(2026, 10, 27, 15, 0, 0)
+  const ymd = (d: Date | undefined): number[] | undefined => (d ? [d.getFullYear(), d.getMonth() + 1, d.getDate()] : undefined)
+
+  it.each([
+    ['5', 'DD.MM.YYYY', [2026, 11, 5]],
+    ['5.3', 'DD.MM.YYYY', [2026, 3, 5]],
+    ['5.3.25', 'DD.MM.YYYY', [2025, 3, 5]],
+    ['050325', 'DD.MM.YYYY', [2025, 3, 5]],
+    ['0503', 'DD.MM.YYYY', [2026, 3, 5]],
+    ['05.03.2025', 'DD.MM.YYYY', [2025, 3, 5]],
+    ['03-05', 'YYYY-MM-DD', [2026, 3, 5]],
+    ['5', 'YYYY-MM-DD', [2026, 11, 5]],
+    ['25-3-5', 'YYYY-MM-DD', [2025, 3, 5]],
+    ['250305', 'YYYY-MM-DD', [2025, 3, 5]],
+    ['3/5', 'MM/DD/YYYY', [2026, 3, 5]],
+    ['5.3', 'DD.MM.YY', [2026, 3, 5]],
+    ['050325', 'DD.MM.YY', [2025, 3, 5]],
+    ['05032025', 'DD.MM.YY', [2025, 3, 5]],
+    ['5.3.99', 'DD.MM.YYYY', [1999, 3, 5]],
+    ['5.3.76', 'DD.MM.YYYY', [2076, 3, 5]],
+    ['5.3.77', 'DD.MM.YYYY', [1977, 3, 5]],
+  ])('%s by %s -> %j', (text, format, expected) => {
+    expect(ymd(parseDate(text, format, now))).toEqual(expected)
+  })
+
+  it.each([
+    ['31.02', 'DD.MM.YYYY'],
+    ['32', 'DD.MM.YYYY'],
+    ['5.13', 'DD.MM.YYYY'],
+    ['123', 'DD.MM.YYYY'],
+    ['5.3.202', 'DD.MM.YYYY'],
+    ['5a', 'DD.MM.YYYY'],
+  ])('rejects %j by %j', (text, format) => {
+    expect(parseDate(text, format, now)).toBeUndefined()
+  })
+
+  it('expands a short year within +/-50 years of now', () => {
+    expect(expandYear(26, now)).toBe(2026)
+    expect(expandYear(0, now)).toBe(2000)
+    expect(expandYear(76, now)).toBe(2076)
+    expect(expandYear(77, now)).toBe(1977)
+    expect(expandYear(30, new Date(2090, 0, 1))).toBe(2130)
+    expect(expandYear(50, new Date(2090, 0, 1))).toBe(2050)
+  })
+
+  it('round-trips the YY format', () => {
+    expect(formatDate(parseDate('05.03.25', 'DD.MM.YY', now)!, 'DD.MM.YY')).toBe('05.03.25')
+  })
+
+  it('completes the date part of a moment and keeps the loose time', () => {
+    expect(parseMoment('5 10:49', 'DD.MM.YYYY', 'hh:mm:ss', now)).toEqual({date: new Date(2026, 10, 5, 10, 49, 0), hasTime: true})
+    expect(parseMoment('5.3.25 10', 'DD.MM.YYYY', 'hh:mm:ss', now)).toEqual({date: new Date(2025, 2, 5, 10, 0, 0), hasTime: true})
+    expect(parseMoment('5.3', 'DD.MM.YYYY', 'hh:mm:ss', now)).toEqual({date: new Date(2026, 2, 5), hasTime: false})
+    expect(parseMoment('0503251233', 'DD.MM.YY', 'hh:mm:ss', now)?.date).toEqual(new Date(2025, 2, 5, 12, 33, 0))
+    expect(parseMoment('05032025', 'DD.MM.YY', 'hh:mm:ss', now)).toEqual({date: new Date(2025, 2, 5), hasTime: false})
+    expect(parseMoment('31.02 10:00', 'DD.MM.YYYY', 'hh:mm:ss', now)).toBeUndefined()
   })
 })

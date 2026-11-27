@@ -16,6 +16,8 @@ export interface ContractRow {
   currency: string
   dateStart: string
   dateEnd: string
+  // незакрытый договор с датой окончания раньше сегодняшней: дата окончания выделяется
+  overdue: boolean
   // остаток вклада или долг по кредиту с символом валюты; у договоров других видов пусто
   balance: string
   // доступный остаток возобновляемой кредитной линии (лимит минус долг) с символом валюты; у других договоров пусто
@@ -31,6 +33,8 @@ export interface ContractRowFormat {
   codeSeparator: string
   dateFormat: string
   decimalSeparator: string
+  // сегодняшний день (YYYYMMDD): с ним сравнивается дата окончания
+  today: string
 }
 
 /** Строки таблицы в порядке сервера. */
@@ -49,10 +53,17 @@ function contractRow(c: Contract, rate: string | undefined, fmt: ContractRowForm
     currency: c.currency?.id ?? '',
     dateStart: apiDateText(c.date_start, fmt.dateFormat),
     dateEnd: apiDateText(c.date_end, fmt.dateFormat),
+    overdue: isOverdue(c, fmt.today),
     balance: rate !== undefined ? formatMoney(c.balance, c.currency, fmt.decimalSeparator) : '',
     available: c.loan?.revolving ? formatMoney(c.available, c.currency, fmt.decimalSeparator) : '',
     overLimit: !!c.loan?.revolving && c.available.startsWith('-'),
     rate: rate !== undefined ? `${rateText(rate, fmt.decimalSeparator)} %` : '',
     note: c.note,
   }
+}
+
+// Договор просрочен: не закрыт, дата окончания задана и раньше сегодняшней (даты YYYYMMDD сравниваются как числа)
+function isOverdue(c: Contract, today: string): boolean {
+  const end = Number(c.date_end)
+  return c.state?.id !== 'closed' && end > 0 && end < Number(today)
 }

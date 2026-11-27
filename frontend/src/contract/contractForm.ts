@@ -1,12 +1,13 @@
 import {computed, ref, watch} from 'vue'
-import type {Contract, ContractDepositInput, ContractInput, ContractLoanInput, ContractResult, ContractWorkInput} from '@/api/gen/contract'
+import type {Contract, ContractDepositInput, ContractDepositStartInput, ContractInput, ContractLoanInput, ContractResult, ContractWorkInput} from '@/api/gen/contract'
 import type {Counterparty} from '@/api/gen/counterparty'
 import type {Currency, Violation} from '@/api/gen/common'
 import {contractService, counterpartyService, databaseService} from '@/api/rpc'
+import {reloadOnRevision} from '@/catalog/revisions'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {counterpartyCode, counterpartyOptions} from '@/counterparties/options'
 import {minorText, refId} from '@/docform/fields'
-import {parseScaled, scaledDigits} from '@/format/scaled'
+import {formatScaled, parseScaled, scaledDigits} from '@/format/scaled'
 import {useEnums} from '@/enums/store'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
@@ -23,15 +24,17 @@ import {type RemindRuleRow, useRemindRules} from './remindRules'
 
 export type ContractFieldName =
   | 'counterparty' | 'kind' | 'currency' | 'date_start' | 'date_end' | 'rate' | 'deposit_account' | 'interest_account' | 'payout_account'
-  | 'salary' | 'income_account' | 'amount' | 'payments_count' | 'repayment_kind' | 'loan_account' | 'payment_account'
+  | 'salary' | 'income_account' | 'amount' | 'payments_count' | 'repayment_kind' | 'loan_account' | 'payment_account' | 'start_amount' | 'start_account'
 
-// Соответствие поля нарушения (backend) полю формы; "deposit", "loan" (параметры вида в целом) и contract_terms_locked - общее сообщение
+// Соответствие поля нарушения (backend) полю формы; "deposit", "loan" (параметры вида в целом), "deposit_start" (начальный взнос в целом)
+// и contract_terms_locked - общее сообщение
 const FIELD_MAP: Record<string, ContractFieldName> = {
   counterparty_id: 'counterparty', kind_id: 'kind', currency_id: 'currency', date_start: 'date_start', date_end: 'date_end',
   'deposit.rate': 'rate', 'deposit.deposit_account_id': 'deposit_account', 'deposit.interest_account_id': 'interest_account', 'deposit.payout_account_id': 'payout_account',
   'work.salary': 'salary', 'work.income_account_id': 'income_account',
   'loan.rate': 'rate', 'loan.amount': 'amount', 'loan.payments_count': 'payments_count', 'loan.repayment_kind_id': 'repayment_kind',
   'loan.loan_account_id': 'loan_account', 'loan.interest_account_id': 'interest_account', 'loan.payment_account_id': 'payment_account',
+  'deposit_start.amount': 'start_amount', 'deposit_start.account_id': 'start_account',
 }
 
 export {DEPOSIT_KIND}
@@ -80,6 +83,10 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   const paymentAccountValue = ref(refId(loan?.payment_account))
   // Возобновляемая линия (кредитная карта, овердрафт): сумма - лимит, долг - остаток счета кредита
   const revolving = ref(loan?.revolving ?? false)
+  // Начальный взнос нового вклада: сумма, счет списания и признак «открыть и пополнить» (открытие и пополнение вместе с договором)
+  const startAmountValue = ref('')
+  const startAccountValue = ref('')
+  const startOpen = ref(false)
 
   const counterparties = ref<Counterparty[]>([])
   const currencies = ref<Currency[]>([])
@@ -104,9 +111,13 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   const repaymentKind = editable(repaymentKindValue, 'repayment_kind')
   const loanAccount = editable(loanAccountValue, 'loan_account')
   const paymentAccount = editable(paymentAccountValue, 'payment_account')
+  const startAmount = editable(startAmountValue, 'start_amount')
+  const startAccount = editable(startAccountValue, 'start_account')
   const isDeposit = computed(() => kindValue.value === DEPOSIT_KIND)
   const isWork = computed(() => kindValue.value === WORK_KIND)
   const isLoan = computed(() => kindValue.value === LOAN_KIND)
+  // Начальный взнос - только при создании вклада (пока договор не сохранен)
+  const canStart = computed(() => !current.value && isDeposit.value)
   // Знак валюты договора у сумм (оклад, сумма кредита)
   const currencyMark = computed(() => {
     const c = currencies.value.find((x) => x.id === currencyValue.value) ?? (edited?.currency?.id === currencyValue.value ? edited.currency : undefined)
@@ -160,8 +171,11 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
       dialogs.showError(err)
     }
   }
-  const loadCounterparties = (): Promise<void> => guarded(async () => void (counterparties.value = (await counterpartyService.listCounterparties({})).counterparties))
-  const loadCurrencies = (): Promise<void> => guarded(async () => void (currencies.value = (await databaseService.listDatabaseCurrencies({})).currencies))
+  // Справочники перечитываются и при смене их ревизии
+  const loadCounterparties = reloadOnRevision('counterparties',
+    (): Promise<void> => guarded(async () => void (counterparties.value = (await counterpartyService.listCounterparties({})).counterparties)))
+  const loadCurrencies = reloadOnRevision('currencies',
+    (): Promise<void> => guarded(async () => void (currencies.value = (await databaseService.listDatabaseCurrencies({})).currencies)))
   // У нового договора вид по умолчанию - первый из списка
   const loadKinds = async (): Promise<void> => {
     if (!enums.loaded.value) await enums.load()
@@ -191,10 +205,29 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
     }
   }
 
+  // Начальная сумма вклада в минимальных единицах валюты договора; '0' - не задана
+  const startMinor = (): string => (canStart.value ? parseScaled(startAmountValue.value, denom(), sep()) : '0')
+
+  // Начальный взнос уходит при отмеченном «открыть и пополнить» (сумму и счет проверяет backend); без отметки не отправляется
+  function buildDepositStart(): ContractDepositStartInput | undefined {
+    if (!canStart.value || !startOpen.value) return undefined
+    return {amount: startMinor(), account_id: startAccountValue.value || '0', note: ''}
+  }
+
+  // Примечание договора; начальная сумма без «открыть и пополнить» дописывается к нему текстом, чтобы не потеряться
+  function buildNote(): string {
+    const minor = startMinor()
+    if (startOpen.value || !/^[1-9]/.test(minor)) return noteValue.value
+    const mark = currencyMark.value
+    const amountText = formatScaled(minor, denom(), sep(), true) + (mark ? ` ${mark}` : '')
+    const text = tr('contract.deposit.start_note', {amount: amountText})
+    return noteValue.value.trim() ? `${noteValue.value.trimEnd()}; ${text}` : text
+  }
+
   function buildInput(): ContractInput {
     return {
       counterparty_id: counterpartyValue.value || '0', kind_id: kindValue.value, currency_id: currencyValue.value,
-      date_start: dateTextToApi(dateStartValue.value, shell.dateFormat.value), date_end: dateTextToApi(dateEndValue.value, shell.dateFormat.value), note: noteValue.value,
+      date_start: dateTextToApi(dateStartValue.value, shell.dateFormat.value), date_end: dateTextToApi(dateEndValue.value, shell.dateFormat.value), note: buildNote(),
       deposit: buildDeposit(), work: buildWork(), loan: buildLoan(),
     }
   }
@@ -206,31 +239,36 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   }
 
   // Отправляет договор; confirm - пользователь подтвердил предупреждения (несогласованные значения сохраняются)
-  const send = (input: ContractInput, confirm: boolean): Promise<ContractResult> => (current.value
+  const send = (input: ContractInput, start: ContractDepositStartInput | undefined, confirm: boolean): Promise<ContractResult> => (current.value
     ? contractService.updateContract({id: current.value.id, contract: input, confirm_warnings: confirm})
-    : contractService.createContract({contract: input, confirm_warnings: confirm}))
+    : contractService.createContract({contract: input, confirm_warnings: confirm, deposit_start: start}))
 
   // Сохраняет договор, затем заменяет его правила напоминаний. Нарушения договора или правил показываются, диалог остается открытым;
   // если договор сохранен, а правила отвергнуты, следующая попытка изменяет уже сохраненный договор (current).
   // Предупреждения backend (несогласованные счета, даты) показываются у полей и в окне подтверждения: договор сохраняется только
-  // после согласия пользователя, при отказе диалог остается открытым
+  // после согласия пользователя, при отказе диалог остается открытым. С начальным взносом предупреждения не подтверждаются (открытие
+  // вклада запрещают и они): они показываются у полей
   async function submit(): Promise<ContractSubmitResult> {
     if (busy.value) return {done: false}
     busy.value = true
     try {
       const input = buildInput()
-      let result = await send(input, false)
+      const start = buildDepositStart()
+      let result = await send(input, start, false)
       if (!result.contract && result.violations.length === 0 && result.warnings.length > 0) {
         violations.value = result.warnings
+        if (start) return {done: false}
         const list = result.warnings.map((v) => '• ' + violationText(v)).join('\n')
         const ok = await dialogs.askConfirm(tr('contract.save_warnings.title'), tr('contract.save_warnings.text', {warnings: list}), tr('contract.save_warnings.confirm'))
         if (!ok) return {done: false}
-        result = await send(input, true)
+        result = await send(input, start, true)
       }
       violations.value = [...result.violations, ...result.warnings]
       if (result.violations.length > 0) return {done: false}
       const saved = result.contract ?? current.value
       if (!saved) return {done: false}
+      // Примечание - сохраненное (с дописанной начальной суммой): следующая попытка изменяет уже сохраненный договор
+      if (result.contract) noteValue.value = result.contract.note
       current.value = saved
       const {rules: list, keys} = rules.buildInput()
       const replaced = await contractService.replaceContractRemindRules({contract_id: saved.id, rules: list})
@@ -251,6 +289,7 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   return {
     current, counterparty, kind, currency, dateStart, dateEnd, note, locked, termsLocked, canAmend, stateLabel, busy, errors, generalError, tr, clear,
     rate, capitalization, depositAccount, interestAccount, payoutAccount, isDeposit, accounts, remindOperationChoices, ruleOperationChoices, ruleLocked, rules,
+    startAmount, startAccount, startOpen, canStart,
     salary, incomeAccount, isWork, amount, paymentsCount, repaymentKind, repaymentKindChoices, loanAccount, paymentAccount, revolving, isLoan, currencyMark, digits,
     counterpartyChoices, currencyChoices, kindChoices, loadCounterparties, loadCurrencies, loadAll, buildInput, submit,
   }

@@ -1,5 +1,7 @@
 // Текст курса вида "1 USD = 11950.75 UZS": за единицу берётся более дорогая валюта.
 
+import {groupDigits} from './amount'
+
 export interface RateSide {
   id: string
   // Сумма в минимальных единицах (строка, int64)
@@ -10,10 +12,10 @@ export interface RateSide {
 const PRECISION = 6
 const SCALE = 10n ** BigInt(PRECISION)
 
-// Отношение num/den, округлённое до PRECISION знаков, без хвостовых нулей
+// Отношение num/den, округлённое до PRECISION знаков, без хвостовых нулей; целая часть с разделителем групп разрядов
 function formatRatio(num: bigint, den: bigint, separator: string): string {
   const scaled = (2n * num * SCALE + den) / (2n * den)
-  const whole = (scaled / SCALE).toString()
+  const whole = groupDigits((scaled / SCALE).toString())
   const fraction = (scaled % SCALE).toString().padStart(PRECISION, '0').replace(/0+$/, '')
   return fraction ? `${whole}${separator || '.'}${fraction}` : whole
 }

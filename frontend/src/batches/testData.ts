@@ -25,7 +25,7 @@ export const counterparties = [
 ]
 
 export const line = (id: string, accountId: string, code: string, amount: string, currency = usd, accountIsTrading = false): BatchLine => ({
-  id, account_id: accountId, account_full_code: code, account_name: 'n' + accountId, currency, amount, counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: accountIsTrading,
+  id, account_id: accountId, account_full_code: code, account_name: 'n' + accountId, currency, amount, counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: accountIsTrading, note: '',
 })
 
 export const batch = (id: string, over: Partial<Batch> = {}): Batch => ({

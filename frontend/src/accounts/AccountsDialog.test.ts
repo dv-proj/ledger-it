@@ -50,6 +50,29 @@ describe('AccountsDialog (pick mode)', () => {
     expect(w.emitted('pick')![2]).toEqual(['3'])
   })
 
+  it('focuses the filter on open, shows matches with their parents and picks with Enter from the filter', async () => {
+    const w = await mountDialog()
+    await flushPromises()
+    const filter = w.find('[data-test=filter]')
+    expect(document.activeElement).toBe(filter.element)
+    await filter.setValue('cash')
+    expect(rows(w).map((r) => r.findAll('td')[1]!.text())).toEqual(['Assets', 'Cash'])
+    expect(rows(w)[1]!.classes()).toContain('selected')
+    await filter.trigger('keydown', {key: 'Enter'})
+    expect(w.emitted('pick')![0]).toEqual(['2'])
+    await filter.setValue('')
+    expect(rows(w)).toHaveLength(3)
+  })
+
+  it('moves the selection from the filter with the arrow keys', async () => {
+    const w = await mountDialog()
+    const filter = w.find('[data-test=filter]')
+    await filter.setValue('a')
+    expect(rows(w).map((r) => r.findAll('td')[1]!.text())).toEqual(['Assets', 'Cash', 'Bank'])
+    await filter.trigger('keydown', {key: 'ArrowDown'})
+    expect(rows(w)[1]!.classes()).toContain('selected')
+  })
+
   it('moves the selection with the arrow keys, collapses a branch and closes without a choice', async () => {
     const w = await mountDialog()
     await w.find('.table-wrap').trigger('keydown', {key: 'ArrowDown'})

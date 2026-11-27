@@ -605,7 +605,7 @@ func TestBatchesThroughShell(t *testing.T) {
 	}
 	env.createDB("Batches")
 	ops, err := env.shell.ListOperations(env.ctx)
-	if err != nil || len(ops) != 15 || ops[0].ID != ledger.General || ops[0].IsAuto || ops[1].ID != ledger.CurrencyExchange || !ops[1].IsAuto {
+	if err != nil || len(ops) != 16 || ops[0].ID != ledger.General || ops[0].IsAuto || ops[1].ID != ledger.CurrencyExchange || !ops[1].IsAuto {
 		t.Fatalf("operations = %+v, err = %v", ops, err)
 	}
 	seeded, err := env.shell.ListBatches(env.ctx, ledger.BatchFilter{})
@@ -748,6 +748,37 @@ func TestExchangesThroughShell(t *testing.T) {
 		t.Errorf("post unknown: err = %v", err)
 	}
 	if _, _, err = env.shell.UnpostExchange(env.ctx, 100); !errors.Is(err, database.ErrExchangeNotFound) {
+		t.Errorf("unpost unknown: err = %v", err)
+	}
+}
+
+func TestAccountMovementsThroughShell(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if _, err := env.shell.ListAccountMovements(env.ctx, ledger.AccountMovementFilter{}); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("account movements without database: err = %v", err)
+	}
+	env.createDB("Movements")
+	list, err := env.shell.ListAccountMovements(env.ctx, ledger.AccountMovementFilter{})
+	if err != nil || len(list) != 3 { // движения по карте из тестовых данных
+		t.Fatalf("account movements = %d, err = %v", len(list), err)
+	}
+	if got, gerr := env.shell.GetAccountMovement(env.ctx, list[0].ID); gerr != nil || got.ID != list[0].ID {
+		t.Errorf("get = %+v, err = %v", got, gerr)
+	}
+	// Нарушения возвращаются, а не ошибкой; неизвестный id - ошибка.
+	if _, vs, cerr := env.shell.CreateAccountMovement(env.ctx, ledger.AccountMovementInput{}); cerr != nil || len(vs) == 0 {
+		t.Errorf("create: violations = %+v, err = %v", vs, cerr)
+	}
+	if _, _, err = env.shell.UpdateAccountMovement(env.ctx, 100, ledger.AccountMovementInput{}); !errors.Is(err, database.ErrAccountMovementNotFound) {
+		t.Errorf("update unknown: err = %v", err)
+	}
+	if _, err = env.shell.DeleteAccountMovement(env.ctx, 100); !errors.Is(err, database.ErrAccountMovementNotFound) {
+		t.Errorf("delete unknown: err = %v", err)
+	}
+	if _, _, err = env.shell.PostAccountMovement(env.ctx, 100); !errors.Is(err, database.ErrAccountMovementNotFound) {
+		t.Errorf("post unknown: err = %v", err)
+	}
+	if _, _, err = env.shell.UnpostAccountMovement(env.ctx, 100); !errors.Is(err, database.ErrAccountMovementNotFound) {
 		t.Errorf("unpost unknown: err = %v", err)
 	}
 }

@@ -279,4 +279,32 @@ describe('ItemsDialog', () => {
       g.unmount()
     })
   })
+
+  describe('pick mode filters', () => {
+    it('group pick: focuses the group filter, keeps parents of matches and picks with Enter', async () => {
+      const w = mount(ItemsDialog, {props: {pickMode: true}, attachTo: document.body})
+      await flushPromises()
+      const filter = w.find('[data-test=filter]')
+      expect(document.activeElement).toBe(filter.element)
+      await filter.setValue('group 3')
+      expect(groupsTable(w as never).findAll('tbody tr').map((r) => r.findAll('td')[1]!.text())).toEqual(['Group 1', 'Group 3'])
+      await filter.trigger('keydown', {key: 'Enter'})
+      expect(w.emitted('pick')).toEqual([['3']])
+      w.unmount()
+    })
+
+    it('item pick: focuses the search, moves with arrows and picks with Enter', async () => {
+      const w = mount(ItemsDialog, {props: {pickMode: true, pickTarget: 'item'}, attachTo: document.body})
+      await flushPromises()
+      const search = w.find('[data-test=search]')
+      expect(document.activeElement).toBe(search.element)
+      expect(w.find('[data-test=filter]').exists()).toBe(false)
+      await search.trigger('keydown', {key: 'ArrowDown'})
+      await search.trigger('keydown', {key: 'ArrowDown'})
+      await search.trigger('keydown', {key: 'Enter'})
+      await flushPromises()
+      expect(w.emitted('pick')).toEqual([['2']])
+      w.unmount()
+    })
+  })
 })

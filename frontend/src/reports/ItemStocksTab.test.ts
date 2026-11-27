@@ -62,7 +62,7 @@ describe('ItemStocksTab', () => {
     const w = await mountTab()
     expect(w.findAll('th').map((h) => h.text())).toEqual(['SKU', 'Item', 'Group', 'Type', 'Warehouse', 'Account', 'Currency', 'Quantity', 'Amount'])
     expect(w.findAll('tbody tr').map((r) => r.findAll('td').map((c) => c.text()))).toEqual([
-      ['S5', 'Flour', '1:2', 'item', 'W1 Warehouse', '10 Inventory', 'USD', '12.500 kg', '1234.56 $'],
+      ['S5', 'Flour', '1:2', 'item', 'W1 Warehouse', '10 Inventory', 'USD', '12.500 kg', '1\u00A0234.56 $'],
       ['', 'Haircut', '4', 'service', 'W1 Warehouse', '10 Inventory', 'USD', '2 pcs', '-5.00 $'],
     ])
     expect(w.find('tbody input, tbody button').exists()).toBe(false)

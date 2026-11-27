@@ -42,6 +42,7 @@ const (
 // Токены форматов даты и времени.
 const (
 	tokenYear   = "YYYY"
+	tokenYear2  = "YY"
 	tokenMonth  = "MM"
 	tokenDay    = "DD"
 	tokenHour   = "hh"
@@ -53,7 +54,7 @@ const (
 type Formats struct {
 	// CodeSeparator - разделитель кодов счетов при отображении.
 	CodeSeparator string
-	// DateFormat - формат даты: токены YYYY, MM, DD.
+	// DateFormat - формат даты: токены YYYY (или YY - две цифры года), MM, DD.
 	DateFormat string
 	// TimeFormat - формат времени: токены hh, mm и необязательный ss.
 	TimeFormat string
@@ -131,8 +132,15 @@ func FormatViolations(f Formats) []Violation {
 }
 
 // dateFormatProblem возвращает описание нарушения формата даты или пустую строку.
+// Год - ровно один из токенов YYYY или YY; YYYY проверяется первым, поэтому «YYYY» не читается как два «YY».
 func dateFormatProblem(format string) string {
-	return layoutProblem("date format", format, []string{tokenYear, tokenMonth, tokenDay}, nil)
+	if msg := layoutProblem("date format", format, []string{tokenMonth, tokenDay}, []string{tokenYear, tokenYear2}); msg != "" {
+		return msg
+	}
+	if n := countTokens(format, tokenYear, tokenYear2, tokenMonth, tokenDay); n[tokenYear]+n[tokenYear2] != 1 {
+		return fmt.Sprintf("date format must contain exactly one year token (%s or %s)", tokenYear, tokenYear2)
+	}
+	return ""
 }
 
 // timeFormatProblem возвращает описание нарушения формата времени или пустую строку.
@@ -145,18 +153,9 @@ func timeFormatProblem(format string) string {
 // Токены ищутся слева направо, поэтому лишняя буква (например, третья "M") - недопустимый символ.
 func layoutProblem(name, format string, required, optional []string) string {
 	all := append(append([]string(nil), required...), optional...)
-	counts := make(map[string]int, len(all))
-	for i := 0; i < len(format); {
-		if tok := tokenAt(format[i:], all); tok != "" {
-			counts[tok]++
-			i += len(tok)
-			continue
-		}
-		r, size := utf8.DecodeRuneInString(format[i:])
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return fmt.Sprintf("%s has unexpected character %q", name, r)
-		}
-		i += size
+	counts, bad := scanTokens(format, all)
+	if bad != 0 {
+		return fmt.Sprintf("%s has unexpected character %q", name, bad)
 	}
 	for _, tok := range required {
 		if counts[tok] != 1 {
@@ -169,6 +168,31 @@ func layoutProblem(name, format string, required, optional []string) string {
 		}
 	}
 	return ""
+}
+
+// scanTokens считает токены формата слева направо (раньше в списке - приоритетнее) и возвращает
+// первый символ вне токенов, являющийся буквой или цифрой (0 - таких нет).
+func scanTokens(format string, tokens []string) (map[string]int, rune) {
+	counts := make(map[string]int, len(tokens))
+	for i := 0; i < len(format); {
+		if tok := tokenAt(format[i:], tokens); tok != "" {
+			counts[tok]++
+			i += len(tok)
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(format[i:])
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return counts, r
+		}
+		i += size
+	}
+	return counts, 0
+}
+
+// countTokens считает токены формата (без проверки остальных символов).
+func countTokens(format string, tokens ...string) map[string]int {
+	counts, _ := scanTokens(format, tokens)
+	return counts
 }
 
 // tokenAt возвращает токен, с которого начинается s, или пустую строку.

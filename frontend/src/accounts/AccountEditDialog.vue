@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, onMounted, useId} from 'vue'
 import type {Account} from '@/api/gen/account'
 import {useBrowse} from '@/catalog/browse'
@@ -27,7 +28,8 @@ const browse = useBrowse()
 const browseCurrency = (): Promise<void> => browse('currencies', form.loadCurrencies, (id) => (currency.value = id))
 const browseCounterparty = (): Promise<void> => browse('counterparties', form.loadCounterparties, form.selectCounterparty)
 
-const saveLabel = computed(() => `${tr('dialog.save')} (Ctrl+Enter)`)
+const saveLabel = computed(() => tr('dialog.save'))
+const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter'))
 const currencyHint = computed(() => (currencyLocked.value ? tr('accounts.hint.currency_locked') : undefined))
 const tradingHint = computed(() => (tradingLocked.value ? tr('accounts.hint.trading_locked') : undefined))
 const counterpartyHint = computed(() => (counterpartyYesLocked.value ? tr('accounts.hint.counterparty_trading') : undefined))
@@ -88,8 +90,8 @@ onMounted(() => void Promise.all([form.loadCurrencies(), form.loadCounterparties
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
     </form>
     <template #footer>
-      <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveLabel">{{ saveLabel }}</button>
-      <button type="button" class="btn" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
+      <button type="submit" class="btn" :form="formId" :disabled="busy" :title="saveHint">{{ saveLabel }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(tr, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ tr('dialog.cancel') }}</button>
     </template>
   </BaseDialog>
 </template>

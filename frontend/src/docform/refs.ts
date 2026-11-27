@@ -5,6 +5,7 @@ import type {Counterparty} from '@/api/gen/counterparty'
 import type {Location} from '@/api/gen/location'
 import {accountFieldOptions} from '@/accounts/accountField'
 import {accountService, counterpartyService, itemService, locationService} from '@/api/rpc'
+import {reloadOnRevision} from '@/catalog/revisions'
 import {accountOptions} from '@/batches/accounts'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {counterpartyCode, counterpartyOptions} from '@/counterparties/options'
@@ -71,11 +72,11 @@ export function useDocReferences() {
       dialogs.showError(err)
     }
   }
-  const loadAccounts = (): Promise<void> => guarded(async () => void (accounts.value = (await accountService.listAccounts({})).accounts))
-  const loadCounterparties = (): Promise<void> => guarded(async () => void (counterparties.value = (await counterpartyService.listCounterparties({})).counterparties))
-  const loadLocations = (): Promise<void> => guarded(async () => void (locations.value = (await locationService.listLocations({})).locations))
-  const loadItems = (): Promise<void> =>
-    guarded(async () => void (items.value = (await itemService.listItems({item_group_id: '0', include_subgroups: true, search: ''})).items.map(itemInfoOf)))
+  const loadAccounts = reloadOnRevision(['accounts', 'currencies'], (): Promise<void> => guarded(async () => void (accounts.value = (await accountService.listAccounts({})).accounts)))
+  const loadCounterparties = reloadOnRevision('counterparties', (): Promise<void> => guarded(async () => void (counterparties.value = (await counterpartyService.listCounterparties({})).counterparties)))
+  const loadLocations = reloadOnRevision('locations', (): Promise<void> => guarded(async () => void (locations.value = (await locationService.listLocations({})).locations)))
+  const loadItems = reloadOnRevision(['items', 'itemGroups', 'units'], (): Promise<void> =>
+    guarded(async () => void (items.value = (await itemService.listItems({item_group_id: '0', include_subgroups: true, search: ''})).items.map(itemInfoOf))))
   const loadAll = (): void => void Promise.all([loadAccounts(), loadCounterparties(), loadLocations(), loadItems()])
 
   // --- затравка записями документа ---

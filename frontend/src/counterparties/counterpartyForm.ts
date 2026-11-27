@@ -1,6 +1,7 @@
 import {computed, ref} from 'vue'
 import type {Counterparty} from '@/api/gen/counterparty'
 import {counterpartyService} from '@/api/rpc'
+import {bumpRevision} from '@/catalog/revisions'
 import {accountFieldValue, accountInputId, inheritedHint, useAccountChoices} from '@/accounts/accountField'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {parentCandidates, UNKNOWN_PARENT_ID, isTopId} from '@/accounts/accountForm'
@@ -92,6 +93,7 @@ export function useCounterpartyForm(init: CounterpartyFormInit, items: () => rea
         ? await counterpartyService.updateCounterparty({id: edited.id, counterparty: input})
         : await counterpartyService.createCounterparty(input)
       violations.value = result.violations
+      if (result.violations.length === 0) bumpRevision('counterparties')
       return result.violations.length > 0 ? undefined : (result.counterparty?.id ?? edited?.id)
     } catch (err) {
       dialogs.showError(err)

@@ -1,5 +1,6 @@
 import {contractSalaryAccountService} from '@/api/rpc'
 import type {SalaryAccount} from '@/api/gen/contract_salary_account'
+import {textMatches} from '@/catalog/filter'
 import {useFlatCatalog} from '@/catalog/flatList'
 import {t} from '@/i18n'
 
@@ -10,8 +11,11 @@ export function useSalaryAccountList() {
     idOf: (s) => s.id,
     load: async () => (await contractSalaryAccountService.listSalaryAccounts({})).salary_accounts,
     remove: async (id) => (await contractSalaryAccountService.deleteSalaryAccount({id})).violations,
+    revision: 'salaryAccounts',
+    dependsOn: ['accounts', 'counterparties'],
     deleteTitle: 'dialog.salary_account_delete.title',
     deleteErrorTitle: 'dialog.salary_account_delete.error_title',
     deleteText: (s) => t('dialog.salary_account_delete.text', {name: s.name}),
+    matches: (s, text) => textMatches(text, s.name),
   })
 }

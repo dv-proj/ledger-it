@@ -12,7 +12,7 @@ export interface ViolationContext {
 }
 
 const formatAmount = (value: string | undefined, denom: number | undefined, separator: string): string | undefined =>
-  value !== undefined && denom !== undefined ? formatMinor(value, fractionDigits(denom), separator) || value : value
+  value !== undefined && denom !== undefined ? formatMinor(value, fractionDigits(denom), separator, true) || value : value
 
 // Параметры с суммами в минимальных единицах и моментом переводятся в читаемый вид
 function prepare(v: Violation, ctx: ViolationContext): Record<string, string> {

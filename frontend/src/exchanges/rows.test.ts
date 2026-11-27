@@ -13,7 +13,7 @@ describe('exchangeRows', () => {
     ], fmt)
     expect(rows[0]).toEqual({
       id: '1', dateTime: 'dt:20261105103000', counterparty: 'A:1 Alpha', fromAccount: '10:01 Cash', fromAmount: '10,50 $',
-      toAccount: '10:02 Som', toAmount: '130000 UZS', note: 'note1', posted: false,
+      toAccount: '10:02 Som', toAmount: '130\u00A0000 UZS', note: 'note1', posted: false,
     })
     // валюта без символа показывается кодом, три знака дроби по denom 1000
     expect(rows[1]).toMatchObject({counterparty: '', toAmount: '1,500 KWD', posted: true})

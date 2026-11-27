@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {vGridNav} from '@/components/gridNav'
+import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, ref} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {Batch} from '@/api/gen/batch'
@@ -8,6 +10,8 @@ import {useBrowse} from '@/catalog/browse'
 import DateTimeField from '@/components/DateTimeField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
+import ViolationsDialog from '@/dialogs/ViolationsDialog.vue'
+import {useFormViolationReport} from '@/docform/violationReport'
 import {limitQtyInput} from '@/format/scaled'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -25,6 +29,19 @@ const {t} = useI18n()
 const shell = useShell()
 const form = useBatchForm(props.batch, () => props.accounts, () => props.counterparties)
 const {lines, posted, auto, viewOnly, busy, totals, generalErrors} = form
+const formEl = ref<HTMLElement | null>(null)
+// Окно со всеми нарушениями после неудачного сохранения/проведения; подписи - как у столбцов сетки
+const report = useFormViolationReport(form, {
+  tr: t, root: formEl,
+  titles: {save: 'batches.violations.title_save', post: 'batches.violations.title_post', unpost: 'batches.violations.title_unpost'},
+  captions: {
+    line: {
+      account: 'batches.grid.account', amount: 'doc.violations.amount', counterparty: 'batches.grid.counterparty', location: 'batches.grid.location',
+      item: 'batches.grid.item', qty: 'batches.grid.qty',
+    },
+  },
+})
+const violationAction = () => form.violationAction.value
 
 const title = computed(() => (viewOnly.value ? t('dialog.batch_edit.title_view') : props.batch ? t('dialog.batch_edit.title_edit') : t('dialog.batch_edit.title_new')))
 // Кнопка "..." в ячейке контрагента: окно справочника в режиме выбора; выбранный контрагент подставляется в строку
@@ -55,6 +72,7 @@ const columns = [
   {key: 'item', defaultWidth: 260, minWidth: 140},
   {key: 'qty', defaultWidth: 120, minWidth: 80},
   {key: 'unit', defaultWidth: 70, minWidth: 50},
+  {key: 'note', defaultWidth: 200, minWidth: 80},
 ]
 const DEL_WIDTH = 32
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('batch_lines', columns)
@@ -71,12 +89,12 @@ const currencyOf = (line: {account: string}): string => form.accountOf(line)?.cu
 
 async function onSave(): Promise<void> {
   if (viewOnly.value) return
-  if (await form.save()) emit('saved', form.batchId.value)
+  if (await report.run(form.save, violationAction)) emit('saved', form.batchId.value)
 }
 
 async function onPost(): Promise<void> {
   if (viewOnly.value) return
-  if (await form.post()) {
+  if (await report.run(form.post, violationAction)) {
     emit('saved', form.batchId.value)
     emit('close')
   }
@@ -84,14 +102,14 @@ async function onPost(): Promise<void> {
 
 async function onUnpost(): Promise<void> {
   if (!posted.value || auto) return
-  if (await form.unpost()) emit('saved', form.batchId.value)
+  if (await report.run(form.unpost, violationAction)) emit('saved', form.batchId.value)
 }
 
-// F9 - провести, Shift+F9 - снять проведение, Ctrl+F8 - удалить текущую строку; Ctrl+Enter обрабатывает BaseDialog
+// Shift+F9 - снять проведение, Ctrl+F8 - удалить текущую строку; Ctrl+Enter и Ctrl+Shift+Enter обрабатывает BaseDialog
 function onKeydown(e: KeyboardEvent): void {
-  if (e.key === 'F9') {
+  if (e.key === 'F9' && e.shiftKey) {
     e.preventDefault()
-    void (e.shiftKey ? onUnpost() : onPost())
+    void onUnpost()
   } else if (e.key === 'F8' && e.ctrlKey && !viewOnly.value && currentKey.value !== null) {
     e.preventDefault()
     form.removeLine(currentKey.value)
@@ -101,9 +119,9 @@ function onKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <BaseDialog :title="title" resizable bounds-key="batch_edit" submit-on-ctrl-enter default-width="min(1200px, 90vw)" default-height="min(640px, 85vh)"
-              @close="emit('close')" @submit="onSave" @keydown="onKeydown">
-    <div class="batch-form">
+  <BaseDialog :title="title" resizable bounds-key="batch_edit" submit-on-ctrl-enter alt-submit-on-ctrl-shift-enter default-width="min(1200px, 90vw)" default-height="min(640px, 85vh)"
+              @close="emit('close')" @submit="onSave" @alt-submit="onPost" @keydown="onKeydown">
+    <div ref="formEl" class="batch-form">
       <p v-if="auto" class="notice" data-test="auto-notice">{{ t('batches.auto_notice', {operation: batch?.operation?.label ?? ''}) }}</p>
       <p v-else-if="posted" class="notice">{{ t('batches.view_notice') }}</p>
       <div class="head">
@@ -119,7 +137,7 @@ function onKeydown(e: KeyboardEvent): void {
       </label>
 
       <div class="table-wrap grid-wrap">
-        <table class="grid" :style="gridStyle">
+        <table v-grid-nav class="grid" :style="gridStyle">
           <colgroup>
             <col v-for="c in columns" :key="c.key" :style="colStyle(c.key)">
             <col :style="{ width: `${DEL_WIDTH}px` }">
@@ -136,6 +154,7 @@ function onKeydown(e: KeyboardEvent): void {
             <th class="resizable">{{ t('batches.grid.item') }}<span class="col-resizer" v-bind="resizerProps('item')"/></th>
             <th class="resizable num">{{ t('batches.grid.qty') }}<span class="col-resizer" v-bind="resizerProps('qty')"/></th>
             <th class="resizable">{{ t('batches.grid.unit') }}<span class="col-resizer" v-bind="resizerProps('unit')"/></th>
+            <th class="resizable">{{ t('batches.grid.line_note') }}<span class="col-resizer" v-bind="resizerProps('note')"/></th>
             <th class="del"/>
           </tr>
           </thead>
@@ -152,6 +171,7 @@ function onKeydown(e: KeyboardEvent): void {
               <td class="name">{{ form.itemText(line) }}</td>
               <td class="num">{{ line.qty }}</td>
               <td class="name">{{ form.unitCodeOf(line) }}</td>
+              <td class="name" data-test="line-note">{{ line.note }}</td>
               <td/>
             </template>
             <template v-else>
@@ -199,8 +219,12 @@ function onKeydown(e: KeyboardEvent): void {
                 <p v-if="form.rowError(line, 'qty')" class="cell-error" role="alert">{{ form.rowError(line, 'qty') }}</p>
               </td>
               <td class="name">{{ form.unitCodeOf(line) }}</td>
+              <td>
+                <input :value="line.note" type="text" autocomplete="off" class="line-note" data-test="line-note" :aria-label="t('batches.grid.line_note')"
+                       @input="form.setNote(line, ($event.target as HTMLInputElement).value)">
+              </td>
               <td class="del">
-                <button type="button" class="row-del" tabindex="-1" :title="t('batches.grid.delete_row')" :aria-label="t('batches.grid.delete_row')"
+                <button type="button" class="row-del" tabindex="-1" :title="hotkeyHint(t, 'dialog.hint.delete_line', 'Ctrl+F8')" :aria-label="t('batches.grid.delete_row')"
                         @click="form.removeLine(line.key)">×</button>
               </td>
             </template>
@@ -232,16 +256,17 @@ function onKeydown(e: KeyboardEvent): void {
       <div v-if="generalErrors.length > 0" class="errors" role="alert">
         <p v-for="(text, i) in generalErrors" :key="i">{{ text }}</p>
       </div>
+      <ViolationsDialog v-if="report.view.value" :title="report.view.value.title" :lines="report.view.value.lines" @close="report.close"/>
     </div>
     <template #footer>
       <template v-if="viewOnly">
-        <button v-if="!auto" type="button" class="btn" :disabled="busy" :title="`${t('batches.button.unpost')} (Shift+F9)`" @click="onUnpost">{{ t('batches.button.unpost') }} (Shift+F9)</button>
+        <button v-if="!auto" type="button" class="btn" :disabled="busy" :title="hotkeyHint(t, 'dialog.hint.unpost', 'Shift+F9')" @click="onUnpost">{{ t('batches.button.unpost') }}</button>
       </template>
       <template v-else>
-        <button type="button" class="btn" :disabled="busy" :title="`${t('dialog.save')} (Ctrl+Enter)`" @click="onSave">{{ t('dialog.save') }} (Ctrl+Enter)</button>
-        <button type="button" class="btn" :disabled="busy" :title="`${t('batches.button.post')} (F9)`" @click="onPost">{{ t('batches.button.post') }} (F9)</button>
+        <button type="button" class="btn" :disabled="busy" :title="hotkeyHint(t, 'dialog.hint.save', 'Ctrl+Enter')" @click="onSave">{{ t('dialog.save') }}</button>
+        <button type="button" class="btn" data-test="post" :disabled="busy" :title="hotkeyHint(t, 'dialog.hint.save_and_post', 'Ctrl+Shift+Enter')" @click="onPost">{{ t('batches.button.post') }}</button>
       </template>
-      <button type="button" class="btn" @click="emit('close')">{{ t('dialog.close') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t('dialog.close') }}</button>
     </template>
   </BaseDialog>
 </template>
@@ -254,7 +279,7 @@ label { display: flex; flex-direction: column; gap: 2px; }
 .notes textarea { resize: vertical; }
 .grid-wrap { flex: 1 1 160px; min-height: 120px; }
 table { border-collapse: collapse; }
-.grid { table-layout: fixed; min-width: 100%; }
+.grid { table-layout: fixed; }
 th, td { padding: 3px 6px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
 .grid td.name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-top: 6px; }
 th { position: sticky; top: 0; z-index: 1; background: var(--chrome-bg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -1,13 +1,14 @@
 import {beforeEach, describe, expect, it} from 'vitest'
 import {setLanguage} from '@/i18n'
-import {apiDateText, dateTextToApi} from './dates'
-import {operationRows} from './operationRows'
+import {apiDate, apiDateText, dateTextToApi, dateToApi} from './dates'
+import {contractTerms} from './amend'
+import {amountSign, operationRows} from './operationRows'
 import {contractRows} from './rows'
 import {rateText, rateValue} from './rate'
-import {contract, depositContract, depositOp, history, loanContract, payout, revolvingContract} from './testData'
+import {contract, depositContract, depositOp, history, loanContract, loanPayment, otherPayment, payout, revolvingContract} from './testData'
 import {EMPTY_CONTRACT_FILTER, toContractRequest} from './filter'
 
-const fmt = {codeSeparator: ':', dateFormat: 'DD.MM.YYYY', decimalSeparator: ','}
+const fmt = {codeSeparator: ':', dateFormat: 'DD.MM.YYYY', decimalSeparator: ',', today: '20261127'}
 
 describe('contract rows', () => {
   beforeEach(() => setLanguage('en_US'))
@@ -15,7 +16,7 @@ describe('contract rows', () => {
   it('formats the row texts: labels from translations, counterparty code and name, dates in the DB format', () => {
     const [row] = contractRows([contract('7')], fmt)
     expect(row).toEqual({
-      id: '7', kind: 'Work', state: 'Open', stateId: 'open', counterparty: 'A Alpha', currency: 'USD', dateStart: '01.11.2026', dateEnd: '31.12.2026', balance: '', available: '', overLimit: false, rate: '', note: 'note7',
+      id: '7', kind: 'Work', state: 'Open', stateId: 'open', counterparty: 'A Alpha', currency: 'USD', dateStart: '01.11.2026', dateEnd: '31.12.2026', overdue: false, balance: '', available: '', overLimit: false, rate: '', note: 'note7',
     })
   })
 
@@ -29,14 +30,23 @@ describe('contract rows', () => {
   it('shows the balance with the currency symbol and the rate of a deposit only', () => {
     const [work, deposit] = contractRows([contract('1'), depositContract('2')], fmt)
     expect([work!.balance, work!.rate]).toEqual(['', ''])
-    expect([deposit!.kind, deposit!.balance, deposit!.rate]).toEqual(['Bank deposit', '1500,00 $', '10,25 %'])
+    expect([deposit!.kind, deposit!.balance, deposit!.rate]).toEqual(['Bank deposit', '1\u00A0500,00 $', '10,25 %'])
   })
 
   it('shows the available amount of a revolving line only and marks a negative one', () => {
     const [loan, card, over] = contractRows([loanContract('1'), revolvingContract('2'), revolvingContract('3', {balance: '1050000', available: '-50000'})], fmt)
     expect([loan!.available, loan!.overLimit]).toEqual(['', false])
-    expect([card!.balance, card!.available, card!.overLimit]).toEqual(['8000,00 $', '2000,00 $', false])
+    expect([card!.balance, card!.available, card!.overLimit]).toEqual(['8\u00A0000,00 $', '2\u00A0000,00 $', false])
     expect([over!.available, over!.overLimit]).toEqual(['-500,00 $', true])
+  })
+
+  it('marks an unclosed contract whose end date is before today as overdue', () => {
+    const list = [
+      contract('1', {date_end: '20261126'}), contract('2', {date_end: '20261127'}), contract('3', {date_end: '0'}),
+      contract('4', {date_end: '20261126', state: {id: 'closed', label: 'Closed'}}), contract('5', {date_end: '20261126', state: {id: 'draft', label: 'Draft'}}),
+    ]
+    expect(contractRows(list, fmt).map((r) => r.overdue)).toEqual([true, false, false, false, true])
+    expect(contractRows(list, {...fmt, today: '20261126'}).map((r) => r.overdue)).toEqual([false, false, false, false, false])
   })
 
   it('shows empty dates and a missing counterparty as empty text', () => {
@@ -63,7 +73,25 @@ describe('operation rows', () => {
 
   it('shows the amount of a deposit operation', () => {
     const rows = operationRows([depositOp('7'), depositOp('8', {operation: {id: 'interest', label: 'I'}, amount: '1234'})], f)
-    expect(rows.map((r) => [r.operation, r.net])).toEqual([['Top-up', '500,00 $'], ['Interest accrual', '12,34 $']])
+    expect(rows.map((r) => [r.operation, r.net])).toEqual([['Top-up', '+500,00 $'], ['Interest accrual', '12,34 $']])
+  })
+
+  it('signs the amount by its effect on the contract balance', () => {
+    const op = (id: string, amount = '1234') => depositOp(id, {operation: {id, label: id}, amount})
+    const capitalized = contractTerms(depositContract('1'))
+    const batches = [op('topup'), op('withdraw'), op('interest'), op('drawdown'), loanPayment('5'), otherPayment('6'), payout('7'), history('8'), op('topup', '0')]
+    const rows = operationRows(batches, {...f, terms: capitalized})
+    expect(rows.map((r) => [r.net, r.sign])).toEqual([
+      ['+12,34 $', 1], ['-12,34 $', -1], ['+12,34 $', 1], ['+12,34 $', 1], ['-800,00 $', -1], ['50,00 $', 0], ['870,00 $', 0], ['', 0], ['0,00 $', 1],
+    ])
+    // проценты без капитализации выплачиваются на счет зачисления: остаток вклада не меняют
+    const plain = contractTerms(depositContract('1', {deposit: {...depositContract('1').deposit!, capitalization: false}}))
+    expect(operationRows([op('interest')], {...f, terms: plain}).map((r) => [r.net, r.sign])).toEqual([['12,34 $', 0]])
+  })
+
+  it('gives the sign of an operation by its semantics', () => {
+    expect(['topup', 'drawdown', 'withdraw', 'payment', 'other_payment', 'payout', 'open', undefined].map((id) => amountSign(id, false))).toEqual([1, 1, -1, -1, 0, 0, 0, 0])
+    expect([amountSign('interest', true), amountSign('interest', false)]).toEqual([1, 0])
   })
 })
 
@@ -86,6 +114,9 @@ describe('contract dates', () => {
     expect(apiDateText('0', 'DD.MM.YYYY')).toBe('')
     expect(dateTextToApi('05.11.2026', 'DD.MM.YYYY')).toBe('20261105')
     expect(dateTextToApi('  ', 'DD.MM.YYYY')).toBe('0')
+    expect(apiDate('20261105')).toEqual(new Date(2026, 10, 5))
+    expect(apiDate('0')).toBeUndefined()
+    expect(dateToApi(new Date(2026, 0, 7, 23, 59))).toBe('20260107')
   })
 
   it('sends a value the backend rejects for unrecognised text instead of "no date"', () => {

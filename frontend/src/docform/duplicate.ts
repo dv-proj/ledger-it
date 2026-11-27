@@ -1,6 +1,5 @@
 import type {Batch, BatchInput} from '@/api/gen/batch'
 import type {Violation} from '@/api/gen/common'
-import type {ContractBatch, ContractPayoutInput} from '@/api/gen/contract'
 import type {Exchange, ExchangeInput} from '@/api/gen/exchange'
 import type {InventJournal, InventJournalInput} from '@/api/gen/invent'
 import type {PurchTable, PurchTableInput} from '@/api/gen/purch'
@@ -63,14 +62,6 @@ export function salesDuplicateInput(s: SalesTable, note: string): SalesTableInpu
   }
 }
 
-// Копия выплаты: суммы строк знаковые (начисление отрицательно), на вход идут положительные; счет и контрагент строки сохраняются
-export function payoutDuplicateInput(b: ContractBatch, note: string): ContractPayoutInput {
-  return {
-    date_time: NOW, note, account_id: b.account?.id ?? '0',
-    lines: b.lines.map((l) => ({salary_account_id: l.salary_account?.id ?? '0', account_id: l.account?.id ?? '0', counterparty_id: l.counterparty?.id ?? '0', amount: l.amount.replace(/^-/, '')})),
-  }
-}
-
 export function exchangeDuplicateInput(e: Exchange, note: string): ExchangeInput {
   return {
     date_time: NOW, note, counterparty_id: e.counterparty?.id ?? '0',
@@ -82,7 +73,7 @@ export function batchDuplicateInput(b: Batch, note: string): BatchInput {
   return {
     id: '0', date_time: NOW, notes: note, operation_id: b.operation?.id ?? '',
     lines: b.lines.map((l) => ({
-      account_id: l.account_id, amount: l.amount, counterparty_id: l.counterparty?.id ?? '0', location_id: l.location?.id ?? '0', item_id: l.item?.id ?? '0', qty: l.qty,
+      account_id: l.account_id, amount: l.amount, counterparty_id: l.counterparty?.id ?? '0', location_id: l.location?.id ?? '0', item_id: l.item?.id ?? '0', qty: l.qty, note: l.note,
     })),
   }
 }

@@ -2,10 +2,11 @@ import {computed, ref} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {Violation} from '@/api/gen/common'
 import {accountService} from '@/api/rpc'
+import {bumpRevision, reloadOnRevision} from '@/catalog/revisions'
 import {useDialogs} from '@/dialogs/store'
 import {t, translate, useI18n} from '@/i18n'
 import {useCollapse} from './collapse'
-import {parentOf, visibleAccounts} from './tree'
+import {accountMatches, filterNodes, parentOf, visibleAccounts} from './tree'
 
 // Состояние вкладки счетов: список с сервера, выбор, развертывание/свертывание
 export function useAccountsList() {
@@ -19,11 +20,24 @@ export function useAccountsList() {
   const loaded = ref(false)
   let loadSeq = 0
 
-  const rows = computed(() => visibleAccounts(accounts.value, collapsed.value))
+  // Текст фильтра (окно выбора счета): непустой - показываются подходящие счета и их предки, свертывание не действует
+  const filterText = ref('')
+  const rows = computed(() => (filterText.value.trim()
+    ? filterNodes(accounts.value, (a) => accountMatches(a, filterText.value))
+    : visibleAccounts(accounts.value, collapsed.value)))
+
+  // При смене фильтра выбирается первый подходящий счет, если выбранный скрыт или сам не подходит
+  function selectFirstMatch(): void {
+    const sel = rows.value.find((a) => a.id === selectedId.value)
+    if (sel && accountMatches(sel, filterText.value)) return
+    selectedId.value = rows.value.find((a) => accountMatches(a, filterText.value))?.id ?? ''
+  }
 
   // Перезагрузка сохраняет выбор (если счет остался видимым) и состояние свертывания;
   // preferId - выбрать этот счет и развернуть цепочку его родителей (свернутый предок его не скроет)
-  async function reload(preferId?: string): Promise<void> {
+  const reload = reloadOnRevision(['accounts', 'currencies'], load)
+
+  async function load(preferId?: string): Promise<void> {
     const seq = ++loadSeq
     loading.value = true
     try {
@@ -78,6 +92,7 @@ export function useAccountsList() {
       await reload()
       return
     }
+    bumpRevision('accounts')
     const neighbour = rows.value[index + 1] ?? rows.value[index - 1]
     await reload(neighbour?.id ?? '')
   }
@@ -125,5 +140,5 @@ export function useAccountsList() {
     }
   }
 
-  return {accounts, rows, selectedId, selected, loading, loaded, isCollapsed, toggle, select, reload, removeSelected, onKey}
+  return {accounts, rows, filterText, selectedId, selected, loading, loaded, isCollapsed, toggle, select, selectFirstMatch, reload, removeSelected, onKey}
 }

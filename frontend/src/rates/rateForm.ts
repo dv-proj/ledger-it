@@ -2,6 +2,7 @@ import {computed, ref, watch} from 'vue'
 import type {Currency} from '@/api/gen/common'
 import type {ExchangeRate} from '@/api/gen/exchangerate'
 import {exchangeRateService} from '@/api/rpc'
+import {bumpRevision} from '@/catalog/revisions'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
 import {useDateTimeText} from '@/docform/dateTimeText'
@@ -87,6 +88,7 @@ export function useRateForm(rate: ExchangeRate | undefined, currencies: () => re
         ? await exchangeRateService.updateExchangeRate({id: rate.id, rate: input})
         : await exchangeRateService.createExchangeRate(input)
       violations.value = result.violations
+      if (result.violations.length === 0) bumpRevision('rates')
       return result.violations.length > 0 ? undefined : result.rate
     } catch (err) {
       dialogs.showError(err)

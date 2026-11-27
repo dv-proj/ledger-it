@@ -1,6 +1,6 @@
 import {computed, onBeforeUnmount, ref} from 'vue'
 import {getColumnWidths, saveColumnWidths} from '@/api/shell'
-import {applyWidths, defaultWidth, defaultWidths, resizedWidth, toSaveWidths, totalWidth} from './columnWidths'
+import {applyWidths, clampWidth, defaultWidth, defaultWidths, resizedWidth, toSaveWidths, totalWidth} from './columnWidths'
 import type {ColumnDef, Widths} from './columnWidths'
 
 // Изменяемые ширины столбцов таблицы с сохранением между запусками.
@@ -72,7 +72,7 @@ export function useColumnWidths(tableKey: string, columns: ColumnDef[]) {
     window.addEventListener('pointercancel', onEnd)
   }
 
-  // Двойной щелчок по ручке: ширина по умолчанию
+  // Ширина по умолчанию (двойной щелчок по ручке, когда содержимое измерить нельзя)
   function resetColumn(key: string): void {
     const c = byKey.get(key)
     if (!c) return
@@ -85,12 +85,29 @@ export function useColumnWidths(tableKey: string, columns: ColumnDef[]) {
     void persist()
   }
 
+  // Двойной щелчок по ручке: ширина по содержимому столбца (заголовок и все строки); если измерить
+  // не удалось (нет таблицы или нулевые размеры) - ширина по умолчанию
+  function fitColumn(key: string, handle: EventTarget | null): void {
+    const c = byKey.get(key)
+    if (!c) return
+    const measured = handle instanceof Element ? contentWidth(handle) : undefined
+    if (measured === undefined) {
+      resetColumn(key)
+      return
+    }
+    const w = clampWidth(measured, c.minWidth)
+    if (widths.value[key] === w && key in overrides.value) return
+    widths.value = {...widths.value, [key]: w}
+    overrides.value = {...overrides.value, [key]: w}
+    void persist()
+  }
+
   // Обработчики для ручки столбца
   const resizerProps = (key: string) => ({
     onPointerdown: (e: PointerEvent) => startResize(key, e),
     onDblclick: (e: MouseEvent) => {
       e.stopPropagation()
-      resetColumn(key)
+      fitColumn(key, e.currentTarget)
     },
     onClick: (e: MouseEvent) => e.stopPropagation(),
   })
@@ -103,5 +120,23 @@ export function useColumnWidths(tableKey: string, columns: ColumnDef[]) {
     stopListening()
   })
 
-  return {widths, resizing, loaded, colStyle, tableStyle, resizerProps, startResize, resetColumn}
+  return {widths, resizing, loaded, colStyle, tableStyle, resizerProps, startResize, resetColumn, fitColumn}
+}
+
+// Ширина содержимого столбца, в заголовке которого лежит ручка handle: наибольший scrollWidth ячеек этого столбца
+// (у ячеек nowrap + overflow: hidden он равен полной ширине текста с отступами). Ячейки с colspan пропускаются.
+// undefined - таблицы нет или все ячейки нулевой ширины (например, без раскладки в тестах).
+export function contentWidth(handle: Element): number | undefined {
+  const th = handle.closest('th')
+  const table = th?.closest('table')
+  if (!th || !table) return undefined
+  const idx = th.cellIndex
+  let max = 0
+  for (const row of Array.from(table.rows)) {
+    const cell = row.cells[idx]
+    if (!cell || cell.colSpan > 1) continue
+    max = Math.max(max, cell.scrollWidth)
+  }
+  // +1 - на границу ячейки, чтобы текст не обрезался многоточием
+  return max > 0 ? max + 1 : undefined
 }

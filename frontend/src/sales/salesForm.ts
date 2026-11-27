@@ -114,7 +114,7 @@ export function useSalesForm(sales?: SalesTable) {
   const linesSumMinor = computed(() =>
     lines.value.reduce((sum, l) => sum + BigInt(parseScaled(l.amount, lineCurrency(l)?.denom ?? 1, separator())), 0n).toString())
   const sumDenom = computed(() => headerCurrency.value?.denom ?? lines.value.map(lineCurrency).find((c) => !!c)?.denom ?? 100)
-  const computedSumText = computed(() => formatScaled(linesSumMinor.value, sumDenom.value, separator()))
+  const computedSumText = computed(() => formatScaled(linesSumMinor.value, sumDenom.value, separator(), true))
 
   // --- заполнение формы из продажи ---
   const toGrid = (l: SalesLine): SalesGridLine => {
@@ -395,7 +395,7 @@ export function useSalesForm(sales?: SalesTable) {
     accountChoices: refs.accountChoices, counterpartyChoices: refs.counterpartyChoices, locationChoices: refs.locationChoices, itemChoiceList: refs.itemChoiceList,
     accountText: refs.accountText, counterpartyText: refs.counterpartyText, locationText: refs.locationText, itemText: refs.itemText,
     headerCurrency, sumDigits, sumEditable, computedSumText, linesSumMinor, lineCurrency, stockCurrency, costDigitsOf, currencyMark, amountDigitsOf, qtyDigitsOf, unitCodeOf, isService,
-    headerError, lineError, generalErrors: v.generalErrors, violations: v.violations,
+    headerError, lineError, generalErrors: v.generalErrors, violations: v.violations, violationItems: v.items,
     setNote, setDateTime, setLocation, setAccount, setAmountSum, setCounterparty, setItem, itemSources, loadItemStocks, onItemSelect, setQty, setAmount, setLineAccount, setStockAccount, setCost, addLine, removeLine,
     loadCounterparties: refs.loadCounterparties, loadLocations: refs.loadLocations, loadItems: refs.loadItems, loadAccounts: refs.loadAccounts,
     buildInput, submit, submitAndPost, post: () => runPosted(true), unpost: () => runPosted(false),

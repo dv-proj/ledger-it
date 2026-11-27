@@ -26,7 +26,7 @@ func TestLoanContractConversion(t *testing.T) {
 	want.Kind = ledger.ContractKindLoan
 	want.Loan = &ledger.ContractLoanInput{Rate: 1290, Amount: 1200000, PaymentsCount: 12, RepaymentKind: ledger.RepaymentAnnuity,
 		LoanAccountID: 11, InterestAccountID: 12, PaymentAccountID: 13, Revolving: true}
-	env.contract.CreateContractMock.Expect(minimock.AnyContext, want, false).Return(stored, nil, nil)
+	env.contract.CreateContractMock.Expect(minimock.AnyContext, want, nil, false).Return(stored, nil, nil)
 	resp := env.call(ledgerpb.ContractServiceCreateContractMethod, `{"contract":{"counterparty_id":2,"kind_id":"loan","currency_id":"USD",`+
 		`"date_start":20260101,"date_end":20261231,"note":"staff","loan":{"rate":1290,"amount":1200000,"payments_count":12,`+
 		`"repayment_kind_id":"annuity","loan_account_id":11,"interest_account_id":12,"payment_account_id":13,"revolving":true}}}`)

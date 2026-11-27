@@ -6,7 +6,7 @@ import {parseScaled} from '@/format/scaled'
 import {useShell} from '@/shell/store'
 import {useContractAccounts} from './accounts'
 import {enumLabel} from './labels'
-import {contractMoney, useOperationCore} from './operationForm'
+import {contractMoney, type OperationCopy, useOperationCore} from './operationForm'
 import {type AmountOperationId, DRAWDOWN_OPERATION} from './operationRows'
 
 export type DepositOperationField = 'amount' | 'account_id'
@@ -17,7 +17,7 @@ const FIELD_MAP: Record<string, DepositOperationField | 'date_time'> = {date_tim
  * Состояние и отправка формы операции «сумма + счет»: операции вклада (пополнение, частичное снятие, начисление процентов) и получение кредита.
  * Создание, если batch не задана, иначе изменение непроведенной операции; проведенная - только просмотр. Правила проверки живут на backend.
  */
-export function useDepositOperationForm(contract: Contract, operationId: AmountOperationId, batch?: ContractBatch) {
+export function useDepositOperationForm(contract: Contract, operationId: AmountOperationId, batch?: ContractBatch, copy?: OperationCopy) {
   const shell = useShell()
   const separator = (): string => shell.decimalSeparator.value
   const {denom, digits, mark: currencyMark} = contractMoney(contract)
@@ -69,6 +69,7 @@ export function useDepositOperationForm(contract: Contract, operationId: AmountO
     : tr('picker.not_set')))
 
   if (batch) core.load(batch)
+  else if (copy) core.copy(copy)
   void accounts.load()
 
   const setAmount = (value: string): void => {

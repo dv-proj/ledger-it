@@ -6,12 +6,12 @@ const side = (id: string, amount: string, denom = 100) => ({id, amount, denom})
 describe('rateText', () => {
   it('takes the more expensive currency as 1 (from is more expensive)', () => {
     // 100.00 USD = 1195075.00 UZS
-    expect(rateText(side('USD', '10000'), side('UZS', '119507500'), '.')).toBe('1 USD = 11950.75 UZS')
+    expect(rateText(side('USD', '10000'), side('UZS', '119507500'), '.')).toBe('1 USD = 11\u00A0950.75 UZS')
   })
 
   it('takes the more expensive currency as 1 (to is more expensive)', () => {
     // 1195075.00 UZS = 100.00 USD
-    expect(rateText(side('UZS', '119507500'), side('USD', '10000'), '.')).toBe('1 USD = 11950.75 UZS')
+    expect(rateText(side('UZS', '119507500'), side('USD', '10000'), '.')).toBe('1 USD = 11\u00A0950.75 UZS')
   })
 
   it('uses the DB decimal separator and trims trailing zeros', () => {
@@ -32,7 +32,7 @@ describe('rateText', () => {
   })
 
   it('rounds to six decimals', () => {
-    expect(rateText(side('AAA', '3'), side('BBB', '20000'), '.')).toBe('1 AAA = 6666.666667 BBB')
+    expect(rateText(side('AAA', '3'), side('BBB', '20000'), '.')).toBe('1 AAA = 6\u00A0666.666667 BBB')
   })
 
   it('does not lose precision on large amounts', () => {

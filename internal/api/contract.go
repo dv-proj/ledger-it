@@ -16,7 +16,8 @@ type contractShell interface {
 	ListContractOperations(ctx context.Context, kind ledger.ContractKindID) ([]ledger.ContractOperation, error)
 	ListContracts(ctx context.Context, f ledger.ContractFilter) ([]ledger.Contract, error)
 	GetContract(ctx context.Context, id ledger.ContractID) (ledger.Contract, error)
-	CreateContract(ctx context.Context, in ledger.ContractInput, confirmWarnings bool) (ledger.Contract, []ledger.Violation, error)
+	CreateContract(ctx context.Context, in ledger.ContractInput, start *ledger.ContractDepositStartInput,
+		confirmWarnings bool) (ledger.Contract, []ledger.Violation, error)
 	UpdateContract(ctx context.Context, id ledger.ContractID, in ledger.ContractInput,
 		confirmWarnings bool) (ledger.Contract, []ledger.Violation, error)
 	DeleteContract(ctx context.Context, id ledger.ContractID) ([]ledger.Violation, error)
@@ -148,12 +149,14 @@ func (s *ContractService) GetContract(ctx context.Context, req *ledgerpb.Contrac
 }
 
 // CreateContract добавляет договор: при запрещающих нарушениях и неподтвержденных предупреждениях возвращает их, ничего
-// не сохраняя (см. ContractResult).
+// не сохраняя (см. ContractResult). Заданный начальный взнос вклада (deposit_start) открывает и пополняет вклад вместе с
+// договором.
 func (s *ContractService) CreateContract(ctx context.Context, req *ledgerpb.CreateContractRequest) (*ledgerpb.ContractResult, error) {
 	if req.GetContract() == nil {
 		return nil, invalidParams("contract is required")
 	}
-	c, vs, err := s.shell.CreateContract(ctx, contractInput(req.GetContract()), req.GetConfirmWarnings())
+	c, vs, err := s.shell.CreateContract(ctx, contractInput(req.GetContract()), depositStartInput(req.GetDepositStart()),
+		req.GetConfirmWarnings())
 	if err != nil {
 		return nil, err
 	}
@@ -608,6 +611,15 @@ func remindRulesToProto(rules []ledger.ContractRemindRule) []*ledgerpb.ContractR
 		res[i] = &ledgerpb.ContractRemindRule{Id: r.ID, OperationId: string(r.Operation), PeriodKind: string(r.Period), DayNo: int64(r.DayNo)}
 	}
 	return res
+}
+
+// depositStartInput переводит начальный взнос вклада в доменный тип; не заданный - nil.
+func depositStartInput(req *ledgerpb.ContractDepositStartInput) *ledger.ContractDepositStartInput {
+	if req == nil {
+		return nil
+	}
+	return &ledger.ContractDepositStartInput{Amount: ledger.Amount(req.GetAmount()), AccountID: ledger.AccountID(req.GetAccountId()),
+		Note: req.GetNote()}
 }
 
 // payoutInput переводит значения выплаты в доменные типы (договор ContractID задает вызывающий).
