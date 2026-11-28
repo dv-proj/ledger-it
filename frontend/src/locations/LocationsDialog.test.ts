@@ -1,7 +1,11 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Location} from '@/api/gen/location'
-import {locationService} from '@/api/rpc'
+import {accountService, databaseService, locationService} from '@/api/rpc'
+import {acc} from '@/accounts/testData'
+import {choose, openPicker, pickerValues} from '@/components/pickerTest'
+import {useShell} from '@/shell/store'
+import {settings} from '@/batches/testData'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import LocationsDialog from './LocationsDialog.vue'
@@ -9,9 +13,18 @@ import LocationsDialog from './LocationsDialog.vue'
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   locationService: {listLocations: vi.fn(), createLocation: vi.fn(), updateLocation: vi.fn(), deleteLocation: vi.fn()},
+  accountService: {listAccounts: vi.fn()},
+  databaseService: {getSettings: vi.fn()},
 }))
 
-const loc = (id: string, over: Partial<Location> = {}): Location => ({id, code: `C${id}`, name: `Name ${id}`, has_stocks: false, has_operations: false, ...over})
+// Счета: 41 (виртуальный) -> 41:01, торговый 99
+const accounts = [
+  acc('10', '0', 0, {code: '41', name: 'Goods', is_virtual: true, has_children: true}),
+  acc('11', '10', 1, {code: '01', name: 'Main goods'}),
+  acc('12', '0', 0, {code: '99', name: 'Trading', is_trading: true}),
+]
+
+const loc = (id: string, over: Partial<Location> = {}): Location => ({id, code: `C${id}`, name: `Name ${id}`, has_stocks: false, has_operations: false, account: undefined, currency: undefined, ...over})
 const data = [loc('1'), loc('2'), loc('3')]
 
 describe('LocationsDialog', () => {
@@ -21,6 +34,7 @@ describe('LocationsDialog', () => {
     useDialogs().answerConfirm(false)
     setLanguage('en_US')
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: data})
+    vi.mocked(accountService.listAccounts).mockResolvedValue({accounts})
   })
 
   const mountDialog = async () => {
@@ -38,8 +52,8 @@ describe('LocationsDialog', () => {
   it('renders a flat list with code and name, selects the first row and focuses the table', async () => {
     const w = await mountDialog()
     expect(w.find('.dialog-title-text').text()).toBe('Storage locations (Warehouses)')
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Code', 'Name'])
-    expect(w.findAll('tbody tr').map((r) => r.findAll('td').map((c) => c.text()))).toEqual([['C1', 'Name 1'], ['C2', 'Name 2'], ['C3', 'Name 3']])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Code', 'Name', 'Account'])
+    expect(w.findAll('tbody tr').map((r) => r.findAll('td').map((c) => c.text()))).toEqual([['C1', 'Name 1', ''], ['C2', 'Name 2', ''], ['C3', 'Name 3', '']])
     expect(w.findAll('tbody tr')[0]!.classes()).toContain('selected')
     expect(document.activeElement).toBe(w.find('.table-wrap').element)
     w.unmount()
@@ -92,10 +106,40 @@ describe('LocationsDialog', () => {
     await editor.findAll('input')[1]!.setValue(' Name 4 ')
     await editor.find('form').trigger('submit')
     await flushPromises()
-    expect(locationService.createLocation).toHaveBeenCalledWith({code: 'C4', name: 'Name 4'})
+    expect(locationService.createLocation).toHaveBeenCalledWith({code: 'C4', name: 'Name 4', account_id: '0'})
     expect(w.findAll('tbody tr')).toHaveLength(4)
     expect(w.findAll('tbody tr')[3]!.classes()).toContain('selected')
     expect(document.activeElement).toBe(w.find('.table-wrap').element)
+    w.unmount()
+  })
+
+  it('shows the location account with the DB code separator', async () => {
+    vi.mocked(databaseService.getSettings).mockResolvedValue({...settings, code_separator: '.'})
+    await useShell().refreshSettings()
+    vi.mocked(locationService.listLocations).mockResolvedValue({locations: [loc('1', {account: {id: '11', full_code: '41~01', name: 'Main goods'}}), loc('2')]})
+    const w = await mountDialog()
+    expect(w.findAll('tbody td[data-test=account]').map((c) => c.text())).toEqual(['41.01 Main goods', ''])
+    w.unmount()
+    vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
+    await useShell().refreshSettings()
+  })
+
+  it('offers ordinary accounts, sends the chosen account and shows the account violation', async () => {
+    vi.mocked(locationService.updateLocation).mockResolvedValue({
+      location: undefined, violations: [{field: 'account_id', key: 'error.location_account_locked', params: {}, message: 'raw'}],
+    })
+    const w = await mountDialog()
+    await root(w).trigger('keydown', {key: 'F7'})
+    await flushPromises()
+    const editor = w.findComponent({name: 'LocationEditDialog'})
+    const field = editor.find('[data-test=account]')
+    await openPicker(field)
+    expect(pickerValues()).toEqual(['', '11'])
+    await choose(field, '11')
+    await editor.find('form').trigger('submit')
+    await flushPromises()
+    expect(locationService.updateLocation).toHaveBeenCalledWith({id: '1', location: {code: 'C1', name: 'Name 1', account_id: '11'}})
+    expect(editor.find('.error').text()).toBe('The location account cannot be changed while the location holds stock.')
     w.unmount()
   })
 

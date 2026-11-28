@@ -51,6 +51,7 @@ export function useViolationContext(accounts: () => readonly Account[]): () => V
     decimalSeparator: shell.decimalSeparator.value,
     denomOf: (id) => accounts().find((a) => a.currency?.id === id)?.currency?.denom,
     dateTime: shell.formatDateTime,
+    codeSeparator: shell.codeSeparator.value,
   })
 }
 

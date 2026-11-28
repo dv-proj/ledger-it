@@ -54,9 +54,9 @@ type InventShellMock struct {
 	beforePostInventJournalCounter uint64
 	PostInventJournalMock          mInventShellMockPostInventJournal
 
-	funcResolveInventDefaults          func(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID, location ledger.LocationID, items []ledger.ItemID) (i1 ledger.InventDefaults, err error)
+	funcResolveInventDefaults          func(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID, location ledger.LocationID, currency ledger.CurrencyID) (i1 ledger.InventDefaults, err error)
 	funcResolveInventDefaultsOrigin    string
-	inspectFuncResolveInventDefaults   func(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID, location ledger.LocationID, items []ledger.ItemID)
+	inspectFuncResolveInventDefaults   func(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID, location ledger.LocationID, currency ledger.CurrencyID)
 	afterResolveInventDefaultsCounter  uint64
 	beforeResolveInventDefaultsCounter uint64
 	ResolveInventDefaultsMock          mInventShellMockResolveInventDefaults
@@ -1829,7 +1829,7 @@ type InventShellMockResolveInventDefaultsParams struct {
 	op           ledger.InventOperationID
 	counterparty ledger.CounterpartyID
 	location     ledger.LocationID
-	items        []ledger.ItemID
+	currency     ledger.CurrencyID
 }
 
 // InventShellMockResolveInventDefaultsParamPtrs contains pointers to parameters of the inventShell.ResolveInventDefaults
@@ -1838,7 +1838,7 @@ type InventShellMockResolveInventDefaultsParamPtrs struct {
 	op           *ledger.InventOperationID
 	counterparty *ledger.CounterpartyID
 	location     *ledger.LocationID
-	items        *[]ledger.ItemID
+	currency     *ledger.CurrencyID
 }
 
 // InventShellMockResolveInventDefaultsResults contains results of the inventShell.ResolveInventDefaults
@@ -1854,7 +1854,7 @@ type InventShellMockResolveInventDefaultsExpectationOrigins struct {
 	originOp           string
 	originCounterparty string
 	originLocation     string
-	originItems        string
+	originCurrency     string
 }
 
 // Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
@@ -1868,7 +1868,7 @@ func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) Optional()
 }
 
 // Expect sets up expected params for inventShell.ResolveInventDefaults
-func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) Expect(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID, location ledger.LocationID, items []ledger.ItemID) *mInventShellMockResolveInventDefaults {
+func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) Expect(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID, location ledger.LocationID, currency ledger.CurrencyID) *mInventShellMockResolveInventDefaults {
 	if mmResolveInventDefaults.mock.funcResolveInventDefaults != nil {
 		mmResolveInventDefaults.mock.t.Fatalf("InventShellMock.ResolveInventDefaults mock is already set by Set")
 	}
@@ -1881,7 +1881,7 @@ func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) Expect(ctx
 		mmResolveInventDefaults.mock.t.Fatalf("InventShellMock.ResolveInventDefaults mock is already set by ExpectParams functions")
 	}
 
-	mmResolveInventDefaults.defaultExpectation.params = &InventShellMockResolveInventDefaultsParams{ctx, op, counterparty, location, items}
+	mmResolveInventDefaults.defaultExpectation.params = &InventShellMockResolveInventDefaultsParams{ctx, op, counterparty, location, currency}
 	mmResolveInventDefaults.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
 	for _, e := range mmResolveInventDefaults.expectations {
 		if minimock.Equal(e.params, mmResolveInventDefaults.defaultExpectation.params) {
@@ -1984,8 +1984,8 @@ func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) ExpectLoca
 	return mmResolveInventDefaults
 }
 
-// ExpectItemsParam5 sets up expected param items for inventShell.ResolveInventDefaults
-func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) ExpectItemsParam5(items []ledger.ItemID) *mInventShellMockResolveInventDefaults {
+// ExpectCurrencyParam5 sets up expected param currency for inventShell.ResolveInventDefaults
+func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) ExpectCurrencyParam5(currency ledger.CurrencyID) *mInventShellMockResolveInventDefaults {
 	if mmResolveInventDefaults.mock.funcResolveInventDefaults != nil {
 		mmResolveInventDefaults.mock.t.Fatalf("InventShellMock.ResolveInventDefaults mock is already set by Set")
 	}
@@ -2001,14 +2001,14 @@ func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) ExpectItem
 	if mmResolveInventDefaults.defaultExpectation.paramPtrs == nil {
 		mmResolveInventDefaults.defaultExpectation.paramPtrs = &InventShellMockResolveInventDefaultsParamPtrs{}
 	}
-	mmResolveInventDefaults.defaultExpectation.paramPtrs.items = &items
-	mmResolveInventDefaults.defaultExpectation.expectationOrigins.originItems = minimock.CallerInfo(1)
+	mmResolveInventDefaults.defaultExpectation.paramPtrs.currency = &currency
+	mmResolveInventDefaults.defaultExpectation.expectationOrigins.originCurrency = minimock.CallerInfo(1)
 
 	return mmResolveInventDefaults
 }
 
 // Inspect accepts an inspector function that has same arguments as the inventShell.ResolveInventDefaults
-func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) Inspect(f func(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID, location ledger.LocationID, items []ledger.ItemID)) *mInventShellMockResolveInventDefaults {
+func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) Inspect(f func(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID, location ledger.LocationID, currency ledger.CurrencyID)) *mInventShellMockResolveInventDefaults {
 	if mmResolveInventDefaults.mock.inspectFuncResolveInventDefaults != nil {
 		mmResolveInventDefaults.mock.t.Fatalf("Inspect function is already set for InventShellMock.ResolveInventDefaults")
 	}
@@ -2033,7 +2033,7 @@ func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) Return(i1 
 }
 
 // Set uses given function f to mock the inventShell.ResolveInventDefaults method
-func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) Set(f func(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID, location ledger.LocationID, items []ledger.ItemID) (i1 ledger.InventDefaults, err error)) *InventShellMock {
+func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) Set(f func(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID, location ledger.LocationID, currency ledger.CurrencyID) (i1 ledger.InventDefaults, err error)) *InventShellMock {
 	if mmResolveInventDefaults.defaultExpectation != nil {
 		mmResolveInventDefaults.mock.t.Fatalf("Default expectation is already set for the inventShell.ResolveInventDefaults method")
 	}
@@ -2049,14 +2049,14 @@ func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) Set(f func
 
 // When sets expectation for the inventShell.ResolveInventDefaults which will trigger the result defined by the following
 // Then helper
-func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) When(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID, location ledger.LocationID, items []ledger.ItemID) *InventShellMockResolveInventDefaultsExpectation {
+func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) When(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID, location ledger.LocationID, currency ledger.CurrencyID) *InventShellMockResolveInventDefaultsExpectation {
 	if mmResolveInventDefaults.mock.funcResolveInventDefaults != nil {
 		mmResolveInventDefaults.mock.t.Fatalf("InventShellMock.ResolveInventDefaults mock is already set by Set")
 	}
 
 	expectation := &InventShellMockResolveInventDefaultsExpectation{
 		mock:               mmResolveInventDefaults.mock,
-		params:             &InventShellMockResolveInventDefaultsParams{ctx, op, counterparty, location, items},
+		params:             &InventShellMockResolveInventDefaultsParams{ctx, op, counterparty, location, currency},
 		expectationOrigins: InventShellMockResolveInventDefaultsExpectationOrigins{origin: minimock.CallerInfo(1)},
 	}
 	mmResolveInventDefaults.expectations = append(mmResolveInventDefaults.expectations, expectation)
@@ -2091,17 +2091,17 @@ func (mmResolveInventDefaults *mInventShellMockResolveInventDefaults) invocation
 }
 
 // ResolveInventDefaults implements inventShell
-func (mmResolveInventDefaults *InventShellMock) ResolveInventDefaults(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID, location ledger.LocationID, items []ledger.ItemID) (i1 ledger.InventDefaults, err error) {
+func (mmResolveInventDefaults *InventShellMock) ResolveInventDefaults(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID, location ledger.LocationID, currency ledger.CurrencyID) (i1 ledger.InventDefaults, err error) {
 	mm_atomic.AddUint64(&mmResolveInventDefaults.beforeResolveInventDefaultsCounter, 1)
 	defer mm_atomic.AddUint64(&mmResolveInventDefaults.afterResolveInventDefaultsCounter, 1)
 
 	mmResolveInventDefaults.t.Helper()
 
 	if mmResolveInventDefaults.inspectFuncResolveInventDefaults != nil {
-		mmResolveInventDefaults.inspectFuncResolveInventDefaults(ctx, op, counterparty, location, items)
+		mmResolveInventDefaults.inspectFuncResolveInventDefaults(ctx, op, counterparty, location, currency)
 	}
 
-	mm_params := InventShellMockResolveInventDefaultsParams{ctx, op, counterparty, location, items}
+	mm_params := InventShellMockResolveInventDefaultsParams{ctx, op, counterparty, location, currency}
 
 	// Record call args
 	mmResolveInventDefaults.ResolveInventDefaultsMock.mutex.Lock()
@@ -2120,7 +2120,7 @@ func (mmResolveInventDefaults *InventShellMock) ResolveInventDefaults(ctx contex
 		mm_want := mmResolveInventDefaults.ResolveInventDefaultsMock.defaultExpectation.params
 		mm_want_ptrs := mmResolveInventDefaults.ResolveInventDefaultsMock.defaultExpectation.paramPtrs
 
-		mm_got := InventShellMockResolveInventDefaultsParams{ctx, op, counterparty, location, items}
+		mm_got := InventShellMockResolveInventDefaultsParams{ctx, op, counterparty, location, currency}
 
 		if mm_want_ptrs != nil {
 
@@ -2144,9 +2144,9 @@ func (mmResolveInventDefaults *InventShellMock) ResolveInventDefaults(ctx contex
 					mmResolveInventDefaults.ResolveInventDefaultsMock.defaultExpectation.expectationOrigins.originLocation, *mm_want_ptrs.location, mm_got.location, minimock.Diff(*mm_want_ptrs.location, mm_got.location))
 			}
 
-			if mm_want_ptrs.items != nil && !minimock.Equal(*mm_want_ptrs.items, mm_got.items) {
-				mmResolveInventDefaults.t.Errorf("InventShellMock.ResolveInventDefaults got unexpected parameter items, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
-					mmResolveInventDefaults.ResolveInventDefaultsMock.defaultExpectation.expectationOrigins.originItems, *mm_want_ptrs.items, mm_got.items, minimock.Diff(*mm_want_ptrs.items, mm_got.items))
+			if mm_want_ptrs.currency != nil && !minimock.Equal(*mm_want_ptrs.currency, mm_got.currency) {
+				mmResolveInventDefaults.t.Errorf("InventShellMock.ResolveInventDefaults got unexpected parameter currency, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmResolveInventDefaults.ResolveInventDefaultsMock.defaultExpectation.expectationOrigins.originCurrency, *mm_want_ptrs.currency, mm_got.currency, minimock.Diff(*mm_want_ptrs.currency, mm_got.currency))
 			}
 
 		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
@@ -2161,9 +2161,9 @@ func (mmResolveInventDefaults *InventShellMock) ResolveInventDefaults(ctx contex
 		return (*mm_results).i1, (*mm_results).err
 	}
 	if mmResolveInventDefaults.funcResolveInventDefaults != nil {
-		return mmResolveInventDefaults.funcResolveInventDefaults(ctx, op, counterparty, location, items)
+		return mmResolveInventDefaults.funcResolveInventDefaults(ctx, op, counterparty, location, currency)
 	}
-	mmResolveInventDefaults.t.Fatalf("Unexpected call to InventShellMock.ResolveInventDefaults. %v %v %v %v %v", ctx, op, counterparty, location, items)
+	mmResolveInventDefaults.t.Fatalf("Unexpected call to InventShellMock.ResolveInventDefaults. %v %v %v %v %v", ctx, op, counterparty, location, currency)
 	return
 }
 

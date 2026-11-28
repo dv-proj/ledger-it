@@ -269,7 +269,7 @@ func TestPlanPostingCounterparty(t *testing.T) {
 func TestPlanPostingFreeStockMovement(t *testing.T) {
 	stock := func(acc AccountID, amount Amount, qty Quantity, typ ItemTypeID) PostingLine {
 		l := pl(acc, usdCur, amount)
-		l.Item, l.ItemType, l.Location, l.Qty = 7, typ, 3, qty
+		l.Item, l.ItemType, l.Location, l.Qty, l.LocationAccount = 7, typ, 3, qty, acc
 		return l
 	}
 	tests := []struct {

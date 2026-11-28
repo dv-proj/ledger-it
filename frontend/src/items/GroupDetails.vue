@@ -25,7 +25,6 @@ const rows = computed<DetailRow[]>(() => {
   const g = props.group
   if (!g) return []
   return [
-    {key: 'default-account', label: t('item_groups.field.default_account'), value: accountText(g.default_account_effective)},
     {key: 'expense-on-purchase', label: t('item_groups.field.expense_on_purchase'),
       value: t(g.expense_on_purchase_effective ? 'item_groups.expense_on_purchase.yes' : 'item_groups.expense_on_purchase.no')},
     {key: 'expense-account', label: t('item_groups.field.expense_account'), value: accountText(g.expense_account_effective)},

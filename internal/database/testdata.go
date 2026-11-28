@@ -172,6 +172,9 @@ func seedTestOperations(ctx context.Context, db *sql.DB, params CreateParams) er
 	if err = seedTestExchanges(ctx, svc, ids, counterparties, first, params); err != nil {
 		return err
 	}
+	if err = seedTestLocationAccounts(ctx, svc, ids, params); err != nil {
+		return err
+	}
 	if err = seedTestInvent(ctx, svc, ids, counterparties, first, params); err != nil {
 		return err
 	}

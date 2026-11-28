@@ -65,9 +65,11 @@ type Account struct {
 	MissingRates []CurrencyPair
 }
 
-// RateBook - курсы для пересчета: на каждую пару валют один курс (последний на нужный момент).
+// RateBook - курсы для пересчета: на каждую пару валют один курс (последний на нужный момент). Base - валюта БД по
+// умолчанию: если прямого курса пары нет, используется кросс-курс через Base (других кросс-курсов нет).
 type RateBook struct {
 	rates map[CurrencyPair]rateAmounts
+	base  CurrencyID
 }
 
 // rateAmounts - суммы курса в порядке From < To: fromAmount единиц From равны toAmount единицам To.
@@ -75,11 +77,12 @@ type rateAmounts struct {
 	fromAmount, toAmount int64
 }
 
-// NewRateBook собирает книгу курсов. Для одной пары при повторах побеждает курс с большим DateTime,
-// поэтому список можно передавать целиком; курсы с неположительными суммами пропускаются.
-func NewRateBook(rates []ExchangeRate) RateBook {
+// NewRateBook собирает книгу курсов с валютой кросс-курса base (пусто - без кросс-курсов). Для одной пары при
+// повторах побеждает курс с большим DateTime, поэтому список можно передавать целиком; курсы с неположительными
+// суммами пропускаются.
+func NewRateBook(rates []ExchangeRate, base CurrencyID) RateBook {
 	latest := make(map[CurrencyPair]int64, len(rates))
-	b := RateBook{rates: make(map[CurrencyPair]rateAmounts, len(rates))}
+	b := RateBook{rates: make(map[CurrencyPair]rateAmounts, len(rates)), base: base}
 	for _, r := range rates {
 		if r.FromAmount <= 0 || r.ToAmount <= 0 {
 			continue
@@ -94,23 +97,68 @@ func NewRateBook(rates []ExchangeRate) RateBook {
 	return b
 }
 
+// direct возвращает множитель и делитель пересчета src -> dst по прямому курсу пары (в любом направлении).
+func (b RateBook) direct(src, dst CurrencyID) (mul, div int64, ok bool) {
+	if r, found := b.rates[CurrencyPair{From: src, To: dst}]; found {
+		return r.toAmount, r.fromAmount, true
+	}
+	if r, found := b.rates[CurrencyPair{From: dst, To: src}]; found {
+		return r.fromAmount, r.toAmount, true
+	}
+	return 0, 0, false
+}
+
+// factor возвращает множитель и делитель пересчета src -> dst: одинаковые валюты - 1/1, иначе прямой курс, иначе
+// кросс-курс через base (src -> base -> dst). ok == false - курса нет.
+func (b RateBook) factor(src, dst CurrencyID) (mul, div *big.Int, ok bool) {
+	if src == dst {
+		return big.NewInt(1), big.NewInt(1), true
+	}
+	if m, d, found := b.direct(src, dst); found {
+		return big.NewInt(m), big.NewInt(d), true
+	}
+	if b.base == "" || src == b.base || dst == b.base {
+		return nil, nil, false
+	}
+	m1, d1, ok1 := b.direct(src, b.base)
+	m2, d2, ok2 := b.direct(b.base, dst)
+	if !ok1 || !ok2 {
+		return nil, nil, false
+	}
+	mul = new(big.Int).Mul(big.NewInt(m1), big.NewInt(m2))
+	div = new(big.Int).Mul(big.NewInt(d1), big.NewInt(d2))
+	return mul, div, true
+}
+
 // Convert пересчитывает сумму sum (минимальные единицы валюты src) в минимальные единицы валюты dst.
 //
 // Курс хранится как "fromAmount минимальных единиц From равны toAmount минимальным единицам To"
 // (см. ExchangeRate и описание в api/exchangerate.proto), поэтому точность валют (denom) в формулу не входит:
 // она уже учтена в самих суммах курса. Для src == From результат sum * toAmount / fromAmount,
-// для src == To - sum * fromAmount / toAmount. Пара ищется в любом направлении. Результат округляется
-// до целого от нуля при .5. Если курса пары нет, ok == false.
+// для src == To - sum * fromAmount / toAmount. Пара ищется в любом направлении, без прямого курса - кросс-курс через
+// валюту по умолчанию. Результат округляется до целого от нуля при .5. Если курса нет, ok == false.
 func (b RateBook) Convert(sum *big.Int, src, dst CurrencyID) (res *big.Int, ok bool) {
-	var mul, div int64
-	if r, found := b.rates[CurrencyPair{From: src, To: dst}]; found {
-		mul, div = r.toAmount, r.fromAmount
-	} else if r, found = b.rates[CurrencyPair{From: dst, To: src}]; found {
-		mul, div = r.fromAmount, r.toAmount
-	} else {
+	mul, div, ok := b.factor(src, dst)
+	if !ok {
 		return nil, false
 	}
-	return divRound(new(big.Int).Mul(sum, big.NewInt(mul)), big.NewInt(div)), true
+	return divRound(new(big.Int).Mul(sum, mul), div), true
+}
+
+// Rate возвращает курс src -> dst: fromAmount минимальных единиц src равны toAmount минимальных единиц dst (суммы
+// сокращены на общий делитель). ok == false - курса нет или сокращенные суммы не помещаются в int64.
+func (b RateBook) Rate(src, dst CurrencyID) (fromAmount, toAmount Amount, ok bool) {
+	mul, div, ok := b.factor(src, dst)
+	if !ok {
+		return 0, 0, false
+	}
+	// mul единиц dst соответствуют div единицам src.
+	g := new(big.Int).GCD(nil, nil, mul, div)
+	from, to := new(big.Int).Quo(div, g), new(big.Int).Quo(mul, g)
+	if !from.IsInt64() || !to.IsInt64() {
+		return 0, 0, false
+	}
+	return Amount(from.Int64()), Amount(to.Int64()), true
 }
 
 // divRound делит num на положительное den, округляя до целого от нуля при остатке не меньше половины.

@@ -52,7 +52,7 @@ describe('ItemStocksTab', () => {
     useDialogs().closeMessage()
     setLanguage('en_US')
     vi.mocked(itemStockService.listItemStocks).mockResolvedValue({item_stocks: [stock(), stock({item: {id: '6', sku: '', name: 'Haircut', group_full_code: '4'}, type: {id: 'service', label: 'service'}, qty: '2', amount: '-500', unit: {id: '1', code: 'pcs', name: 'Pieces', denom: 1}})]})
-    vi.mocked(locationService.listLocations).mockResolvedValue({locations: [{id: '3', code: 'W1', name: 'Warehouse', has_stocks: true, has_operations: false}]})
+    vi.mocked(locationService.listLocations).mockResolvedValue({locations: [{id: '3', code: 'W1', name: 'Warehouse', has_stocks: true, has_operations: false, account: undefined, currency: undefined}]})
     vi.mocked(itemGroupService.listItemGroups).mockResolvedValue({item_groups: groupTree})
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: [{id: '7', parent_id: '0', code: '10', name: 'Inventory'} as Account]})
     vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: [{id: 'USD', symbol: '$', name: 'US dollar', denom: 100}]})
@@ -60,7 +60,7 @@ describe('ItemStocksTab', () => {
 
   it('renders a read-only table with formatted quantity and amount', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['SKU', 'Item', 'Group', 'Type', 'Warehouse', 'Account', 'Currency', 'Quantity', 'Amount'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['SKU', 'Item', 'Group', 'Type', 'Warehouse', 'Location account', 'Currency', 'Quantity', 'Amount'])
     expect(w.findAll('tbody tr').map((r) => r.findAll('td').map((c) => c.text()))).toEqual([
       ['S5', 'Flour', '1:2', 'item', 'W1 Warehouse', '10 Inventory', 'USD', '12.500 kg', '1\u00A0234.56 $'],
       ['', 'Haircut', '4', 'service', 'W1 Warehouse', '10 Inventory', 'USD', '2 pcs', '-5.00 $'],

@@ -56,14 +56,14 @@ const (
 	UsageItemGroups       = "account_usage.item_groups"
 	UsagePeriodClose      = "account_usage.period_close"
 	UsageSubaccounts      = "account_usage.subaccounts"
-	UsageItemStocks       = "account_usage.item_stocks"
+	UsageLocations        = "account_usage.locations"
 )
 
-// UsageOrder - порядок показа счетчиков сводки: проводки, документы по видам, ссылки настроек, субсчета, складские
-// остатки.
+// UsageOrder - порядок показа счетчиков сводки: проводки, документы по видам, ссылки настроек (в том числе склады),
+// субсчета.
 var UsageOrder = []string{UsageLedgerPosted, UsageLedgerDraft, UsageAccountMovements, UsagePurchases, UsageSales,
 	UsageInventJournals, UsageExchanges, UsageContracts, UsageSalaryAccounts, UsageCounterparties, UsageItemGroups,
-	UsagePeriodClose, UsageSubaccounts, UsageItemStocks}
+	UsageLocations, UsagePeriodClose, UsageSubaccounts}
 
 // AccountUsageItem - число ссылок одного вида на счет; LabelKey - ключ перевода подписи.
 type AccountUsageItem struct {

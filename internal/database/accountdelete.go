@@ -36,18 +36,14 @@ const (
 	docSelf = "r.id"
 )
 
-// accountRefs - все ссылки на счет. Складские остатки (item_stocks) не переписываются, а складываются по паре
-// (ТМЦ, место), см. mergeItemStocks.
+// accountRefs - все ссылки на счет. Складские остатки ведутся по складу и переносятся вместе со счетом склада.
 var accountRefs = expandAccountRefs([]struct{ table, columns, usage, doc string }{
 	{"ledger_trans", colLedgerAccount, "", ""},
 	{"account_movement_table", colAccount, ledger.UsageAccountMovements, docSelf},
 	{"account_movement_trans", colAccount, ledger.UsageAccountMovements, "r.batch_id"},
 	{"purch_table", colAccount, ledger.UsagePurchases, docSelf},
-	{"purch_line", colLedgerAccount, ledger.UsagePurchases, "r.purch_table_id"},
 	{"sales_table", colAccount, ledger.UsageSales, docSelf},
-	{"sales_line", colLedgerAccount + " stock_account_id", ledger.UsageSales, "r.sales_table_id"},
 	{"invent_journal", "from_account_id to_account_id", ledger.UsageInventJournals, docSelf},
-	{"invent_trans", colLedgerAccount, ledger.UsageInventJournals, "r.invent_journal_id"},
 	{"exchange_table", "from_account_id to_account_id", ledger.UsageExchanges, docSelf},
 	{"contract_deposit", "deposit_account_id interest_account_id payout_account_id", ledger.UsageContracts, docContract},
 	{"contract_loan", "loan_account_id interest_account_id payment_account_id", ledger.UsageContracts, docContract},
@@ -61,9 +57,9 @@ var accountRefs = expandAccountRefs([]struct{ table, columns, usage, doc string 
 	{"contract_work_amend", "new_income_account_id old_income_account_id", ledger.UsageContracts, contractOfBatch},
 	{"contract_salary_account", colAccount, ledger.UsageSalaryAccounts, docSelf},
 	{tableCounterparties, "income_account_id writeoff_account_id", ledger.UsageCounterparties, docSelf},
-	{tableItemGroups, "default_ledger_account_id expense_account_id income_account_id cost_account_id", ledger.UsageItemGroups, docSelf},
+	{tableItemGroups, "expense_account_id income_account_id cost_account_id", ledger.UsageItemGroups, docSelf},
 	{"period_close_setting", "income_account_id expense_account_id", ledger.UsagePeriodClose, docSelf},
-	{tableItemStocks, colLedgerAccount, ledger.UsageItemStocks, "r.item_id || '/' || r.location_id"},
+	{"location", colAccount, ledger.UsageLocations, docSelf},
 })
 
 // expandAccountRefs разворачивает ссылки по таблицам (столбцы через пробел) в список по столбцам.
@@ -76,9 +72,6 @@ func expandAccountRefs(tables []struct{ table, columns, usage, doc string }) []a
 	}
 	return res
 }
-
-// tableItemStocks - таблица складских остатков: ее строки при переносе складываются, а не переписываются.
-const tableItemStocks = "item_stocks"
 
 // GetAccountUsage возвращает использование счета id: проводки (проведенные и черновики), документы по видам, ссылки
 // настроек, субсчета (все потомки), складские остатки и предупреждение о проводках самого счета в закрытом
@@ -258,26 +251,25 @@ const contractBalanceAccounts = `(SELECT contract_id, deposit_account_id AS acco
 	UNION ALL SELECT contract_id, loan_account_id, revolving FROM contract_loan)`
 
 // accountPairConflicts - правила документов о различных счетах (триггеры, CHECK и проверки разноски): движение по
-// счету (строка и шапка), обмен («откуда» и «куда»), закупка и продажа (шапка и строка), складской журнал (парный счет
-// и счет "N/O" либо счета строк), операция договора (счет операции и счет остатка договора, счета прочего платежа) и
+// счету (строка и шапка), обмен («откуда» и «куда»), закупка и продажа (шапка и счет склада), складской журнал (парный
+// счет и счет склада), операция договора (счет операции и счет остатка договора, счета прочего платежа) и
 // договор (счет кредита и счета процентов и оплаты, в том числе в изменениях условий; выделенный счет возобновляемой
 // линии).
 var accountPairConflicts = []accountPairConflict{
 	{"account_usage.document.account_movement", `SELECT min(h.id) FROM account_movement_table h
 	  JOIN account_movement_trans l ON l.batch_id = h.id WHERE ` + swapped("h.account_id", "l.account_id")},
 	{"account_usage.document.exchange", `SELECT min(id) FROM exchange_table WHERE ` + swapped("from_account_id", "to_account_id")},
-	{"account_usage.document.purchase", `SELECT min(h.id) FROM purch_table h JOIN purch_line l ON l.purch_table_id = h.id
-	  WHERE ` + swapped("h.account_id", "l.ledger_account_id")},
-	{"account_usage.document.sale", `SELECT min(h.id) FROM sales_table h JOIN sales_line l ON l.sales_table_id = h.id
-	  WHERE ` + swapped("h.account_id", "l.ledger_account_id")},
-	{"account_usage.document.invent_journal", `SELECT min(id) FROM (
-	  SELECT j.id FROM invent_journal j WHERE j.invent_operation_id IN ('` + string(ledger.InventIncomeOperation) + `', '` +
-		string(ledger.InventWriteoffOperation) + `') AND ` + swapped("j.from_account_id", "j.to_account_id") + `
-	  UNION ALL SELECT j.id FROM invent_journal j JOIN invent_trans l ON l.invent_journal_id = j.id
+	{"account_usage.document.purchase", `SELECT min(h.id) FROM purch_table h JOIN location l ON l.id = h.location_id
+	  WHERE ` + swapped("h.account_id", "l.account_id")},
+	{"account_usage.document.sale", `SELECT min(h.id) FROM sales_table h JOIN location l ON l.id = h.location_id
+	  WHERE ` + swapped("h.account_id", "l.account_id")},
+	{"account_usage.document.invent_journal", `SELECT min(j.id) FROM invent_journal j
+	  JOIN location l ON l.id = CASE WHEN j.invent_operation_id = '` + string(ledger.InventIncomeOperation) +
+		`' THEN j.to_location_id ELSE j.from_location_id END
 	  WHERE (j.invent_operation_id IN ('` + string(ledger.InventIncomeOperation) + `', '` + string(ledger.InventCorrectionOperation) +
-		`') AND ` + swapped("j.from_account_id", "l.ledger_account_id") + `)
+		`') AND ` + swapped("j.from_account_id", "l.account_id") + `)
 	     OR (j.invent_operation_id IN ('` + string(ledger.InventWriteoffOperation) + `', '` + string(ledger.InventCorrectionOperation) +
-		`') AND ` + swapped("j.to_account_id", "l.ledger_account_id") + `))`},
+		`') AND ` + swapped("j.to_account_id", "l.account_id") + `)`},
 	{"account_usage.document.contract_operation", `SELECT min(id) FROM (
 	  SELECT b.id FROM contract_batch b JOIN ` + contractBalanceAccounts + ` c ON c.contract_id = b.contract_id
 	  WHERE ` + swapped("b.account_id", "c.account_id") + `
@@ -349,14 +341,11 @@ func reparentRenames(ctx context.Context, q rowQueryer, cur, to accountNode) ([]
 }
 
 // transferAccount переносит на счет to все, что ссылается на счет cur: проводки и ссылки документов и настроек (при
-// действующем обходе защит проведенных и автоматических операций), остаток, складские остатки; затем переподчиняет
+// действующем обходе защит проведенных и автоматических операций и смены счета склада с остатками), остаток; затем переподчиняет
 // to прямых потомков cur с пересчетом полных кодов. Проверки - в transferViolations.
 func transferAccount(ctx context.Context, tx *sql.Tx, cur, to accountNode) error {
 	err := withAutoBypass(ctx, tx, func() error {
 		for _, r := range accountRefs {
-			if r.table == tableItemStocks {
-				continue
-			}
 			//nolint:gosec // таблицы и столбцы - константы accountRefs
 			if _, err := tx.ExecContext(ctx, `UPDATE `+r.table+` SET `+r.column+` = ? WHERE `+r.column+` = ?`,
 				int64(to.ID), int64(cur.ID)); err != nil {
@@ -369,9 +358,6 @@ func transferAccount(ctx context.Context, tx *sql.Tx, cur, to accountNode) error
 		return err
 	}
 	if err = addAccountBalance(ctx, tx, cur.ID, to.ID); err != nil {
-		return err
-	}
-	if err = mergeItemStocks(ctx, tx, cur.ID, to.ID); err != nil {
 		return err
 	}
 	return reparentChildren(ctx, tx, cur, to)
@@ -391,62 +377,6 @@ func addAccountBalance(ctx context.Context, tx *sql.Tx, from, to ledger.AccountI
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE ledger_accounts SET balance = ? WHERE id = ?`, int64(sum), int64(to)); err != nil {
 		return fmt.Errorf("add balance of account %d to %d: %w", from, to, err)
-	}
-	return nil
-}
-
-// stockMerge - строка складского остатка счета from и (если есть) строка счета to той же пары (ТМЦ, место).
-type stockMerge struct {
-	item, location int64
-	currency       string
-	qty            ledger.Quantity
-	amount         ledger.Amount
-	toQty          ledger.Quantity
-	toAmount       ledger.Amount
-	toExists       bool
-}
-
-// mergeItemStocks складывает складские остатки счета from с остатками счета to по паре (ТМЦ, место): количество и
-// сумма прибавляются к строке to (она создается, если ее нет), строки from удаляются. Переполнение - ошибка
-// ledger.ErrQuantityOverflow или ledger.ErrAmountOverflow (транзакция откатывается).
-func mergeItemStocks(ctx context.Context, tx *sql.Tx, from, to ledger.AccountID) error {
-	var rows []stockMerge
-	err := scanRows(ctx, tx, `SELECT f.item_id, f.location_id, f.currency_id, f.qty, f.amount, ifnull(t.qty, 0),
-	  ifnull(t.amount, 0), t.item_id IS NOT NULL FROM item_stocks f LEFT JOIN item_stocks t ON t.item_id = f.item_id
-	  AND t.location_id = f.location_id AND t.ledger_account_id = ?2 WHERE f.ledger_account_id = ?1
-	  ORDER BY f.item_id, f.location_id`, []any{int64(from), int64(to)}, func(scan func(...any) error) error {
-		var m stockMerge
-		if serr := scan(&m.item, &m.location, &m.currency, &m.qty, &m.amount, &m.toQty, &m.toAmount, &m.toExists); serr != nil {
-			return serr
-		}
-		rows = append(rows, m)
-		return nil
-	})
-	if err != nil {
-		return fmt.Errorf("read item stocks of account %d: %w", from, err)
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM item_stocks WHERE ledger_account_id = ?`, int64(from)); err != nil {
-		return fmt.Errorf("delete item stocks of account %d: %w", from, err)
-	}
-	for _, m := range rows {
-		qty, qerr := ledger.AddQuantities(m.toQty, m.qty)
-		if qerr != nil {
-			return fmt.Errorf("stock of item %d at location %d on account %d: %w", m.item, m.location, to, qerr)
-		}
-		amount, aerr := ledger.AddAmounts(m.toAmount, m.amount)
-		if aerr != nil {
-			return fmt.Errorf("stock of item %d at location %d on account %d: %w", m.item, m.location, to, aerr)
-		}
-		query := `INSERT INTO item_stocks (qty, amount, item_id, location_id, ledger_account_id, currency_id)
-		  VALUES (?, ?, ?, ?, ?, ?)`
-		args := []any{int64(qty), int64(amount), m.item, m.location, int64(to), m.currency}
-		if m.toExists {
-			query = `UPDATE item_stocks SET qty = ?, amount = ? WHERE item_id = ? AND location_id = ? AND ledger_account_id = ?`
-			args = args[:5]
-		}
-		if _, err = tx.ExecContext(ctx, query, args...); err != nil {
-			return fmt.Errorf("merge stock of item %d at location %d into account %d: %w", m.item, m.location, to, err)
-		}
 	}
 	return nil
 }

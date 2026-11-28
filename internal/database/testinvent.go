@@ -38,7 +38,7 @@ func testInventItems() []tdInventItem {
 }
 
 // tdInventLine - строка тестового журнала: ключ названия номенклатуры, количество (со знаком) в целых единицах
-// ее единицы измерения и сумма в целых единицах валюты счета строки (счет - по умолчанию от группы).
+// ее единицы измерения и сумма в целых единицах валюты журнала (валюта БД: склады тестовых данных - в ней).
 type tdInventLine struct {
 	itemKey string
 	qty     int64
@@ -46,9 +46,9 @@ type tdInventLine struct {
 }
 
 // tdInvent - тестовый складской журнал: момент (как у tdBatch), тип операции, ключ примечания, контрагент (полный
-// код; пусто - без контрагента), коды мест хранения, счета from и to (пусто - не задан, у поступления и списания
-// парный счет подставляется от контрагента), сумма шапки в целых единицах валюты парного счета (0 - вычисляется),
-// строки и признак разноски.
+// код; пусто - без контрагента), коды мест хранения, парные счета from и to (пусто - не задан, у поступления и
+// списания парный счет подставляется от контрагента), сумма во второй валюте в целых единицах валюты парного счета
+// (0 - вычисляется), строки и признак разноски.
 type tdInvent struct {
 	month, day, hour, minute int
 	op                       ledger.InventOperationID
@@ -61,8 +61,8 @@ type tdInvent struct {
 	posted                   bool
 }
 
-// testInvents возвращает тестовые складские журналы в хронологическом порядке: два поступления (в валюте базы и
-// со счета в иностранной валюте - с торговыми проводками и курсом), перемещение на второй склад, списание и
+// testInvents возвращает тестовые складские журналы в хронологическом порядке: два поступления на склад MAIN (в валюте
+// базы и со счета в иностранной валюте - вторая валюта, торговые проводки и курс), перемещение на второй склад, списание и
 // корректировка (излишек и недостача), все разнесены; затем черновики перемещения, списания и корректировки.
 // Все дни не позже 28-го, моменты различны и не совпадают с моментами тестовых операций, обменов и курсов.
 // Остатки номенклатуры остаются неотрицательными при каждой разноске: сначала поступления, затем расход.
@@ -78,13 +78,13 @@ func testInvents() []tdInvent {
 			[]tdInventLine{{notebook, 100, 200}, {flour, 50, 150}, {cement, 200, 400}}, true},
 		{3, 7, 11, 13, ledger.InventIncomeOperation, "testdata.invent_income_foreign", "", "", main, tdForeignA, nil, 120,
 			[]tdInventLine{{notebook, 50, 100}, {flour, 25, 50}}, true},
-		{3, 11, 14, 21, ledger.InventTransferOperation, "testdata.invent_transfer", "", main, tdLocationSecond, tdGoods, tdGoods, 0,
+		{3, 11, 14, 21, ledger.InventTransferOperation, "testdata.invent_transfer", "", main, tdLocationSecond, nil, nil, 0,
 			[]tdInventLine{{notebook, 40, 80}}, true},
 		{3, 13, 9, 17, ledger.InventWriteoffOperation, "testdata.invent_writeoff", tdFriend, main, "", nil, nil, 0,
 			[]tdInventLine{{notebook, 3, 6}, {flour, 5, 15}}, true},
 		{3, 17, 17, 33, ledger.InventCorrectionOperation, "testdata.invent_correction", "", main, "", tdInterest, tdFood, 0,
 			[]tdInventLine{{notebook, 5, 10}, {flour, -2, -6}}, true},
-		{3, 20, 10, 41, ledger.InventTransferOperation, "testdata.invent_transfer_planned", "", main, tdLocationSecond, tdGoods, tdGoods, 0,
+		{3, 20, 10, 41, ledger.InventTransferOperation, "testdata.invent_transfer_planned", "", main, tdLocationSecond, nil, nil, 0,
 			[]tdInventLine{{flour, 10, 30}}, false},
 		{3, 21, 11, 29, ledger.InventWriteoffOperation, "testdata.invent_writeoff_planned", tdFriend, main, "", nil, nil, 0,
 			[]tdInventLine{{cement, 20, 40}}, false},
@@ -149,7 +149,7 @@ func testAccountID(accounts map[string]tdAccount, params CreateParams, path []st
 }
 
 // seedTestInventRefs задает счета контрагента-поставщика (источник поступлений - расчетный счет, счет списания -
-// питание), создает группы со счетами учета по умолчанию, номенклатуру и второе место хранения.
+// питание), создает группы и номенклатуру и читает места хранения (их счета задает seedTestLocationAccounts).
 func seedTestInventRefs(ctx context.Context, svc *Service, accounts map[string]tdAccount,
 	counterparties map[string]ledger.CounterpartyID, params CreateParams) (tdInventRefs, error) {
 	lang := params.Language
@@ -167,17 +167,10 @@ func seedTestInventRefs(ctx context.Context, svc *Service, accounts map[string]t
 		return refs, err
 	}
 	groups := map[string]ledger.ItemGroupID{}
-	for _, g := range []struct {
-		code, nameKey string
-		account       []string
-	}{{tdGroupGoods, "testdata.invent_group_goods", tdGoods},
-		{tdGroupMaterials, "testdata.invent_group_materials", tdMaterials}} {
-		acc, aerr := testAccountID(accounts, params, g.account)
-		if aerr != nil {
-			return refs, aerr
-		}
+	for _, g := range []struct{ code, nameKey string }{{tdGroupGoods, "testdata.invent_group_goods"},
+		{tdGroupMaterials, "testdata.invent_group_materials"}} {
 		created, vs, cerr := svc.CreateItemGroup(ctx, ledger.ItemGroupInput{Code: ledger.ItemGroupCode(g.code),
-			Name: i18n.T(lang, g.nameKey), DefaultAccount: acc})
+			Name: i18n.T(lang, g.nameKey)})
 		if cerr != nil || len(vs) > 0 {
 			return refs, seedFailure("seed test item group "+g.code, vs, cerr)
 		}
@@ -202,8 +195,8 @@ func seedTestInventRefs(ctx context.Context, svc *Service, accounts map[string]t
 	return refs, seedTestLocations(ctx, svc, params, &refs)
 }
 
-// seedTestLocations читает место хранения по умолчанию и создает второе.
-func seedTestLocations(ctx context.Context, svc *Service, params CreateParams, refs *tdInventRefs) error {
+// seedTestLocations читает места хранения (их создает и привязывает к счетам seedTestLocationAccounts).
+func seedTestLocations(ctx context.Context, svc *Service, _ CreateParams, refs *tdInventRefs) error {
 	locs, err := svc.ListLocations(ctx)
 	if err != nil {
 		return err
@@ -211,12 +204,38 @@ func seedTestLocations(ctx context.Context, svc *Service, params CreateParams, r
 	for _, l := range locs {
 		refs.locations[l.Code] = l.ID
 	}
-	created, vs, err := svc.CreateLocation(ctx, ledger.LocationInput{Code: tdLocationSecond,
-		Name: i18n.T(params.Language, "testdata.invent_location_second")})
+	return nil
+}
+
+// seedTestLocationAccounts привязывает склад по умолчанию к счету товаров и создает второй склад со счетом материалов
+// (оба счета - в валюте БД).
+func seedTestLocationAccounts(ctx context.Context, svc *Service, accounts map[string]tdAccount, params CreateParams) error {
+	goods, err := testAccountID(accounts, params, tdGoods)
+	if err != nil {
+		return err
+	}
+	materials, err := testAccountID(accounts, params, tdMaterials)
+	if err != nil {
+		return err
+	}
+	locs, err := svc.ListLocations(ctx)
+	if err != nil {
+		return err
+	}
+	for _, l := range locs {
+		if l.Code != ledger.DefaultLocationCode {
+			continue
+		}
+		if _, vs, uerr := svc.UpdateLocation(ctx, l.ID, ledger.LocationInput{Code: l.Code, Name: l.Name,
+			Account: goods}); uerr != nil || len(vs) > 0 {
+			return seedFailure("seed test location "+l.Code, vs, uerr)
+		}
+	}
+	_, vs, err := svc.CreateLocation(ctx, ledger.LocationInput{Code: tdLocationSecond,
+		Name: i18n.T(params.Language, "testdata.invent_location_second"), Account: materials})
 	if err != nil || len(vs) > 0 {
 		return seedFailure("seed test location "+tdLocationSecond, vs, err)
 	}
-	refs.locations[tdLocationSecond] = created.ID
 	return nil
 }
 
@@ -249,7 +268,7 @@ func (j tdInvent) input(refs tdInventRefs, accounts map[string]tdAccount, counte
 		in.CounterpartyID = counterparties[j.counterparty]
 	}
 	in.FromLocationID, in.ToLocationID = refs.locations[j.fromLoc], refs.locations[j.toLoc]
-	// Парный счет определяет валюту суммы шапки (у корректировки и перемещения сумма вычисляется).
+	// Парный счет определяет валюту суммы во второй валюте (у корректировки и перемещения сумма вычисляется).
 	var pair tdAccount
 	for _, side := range []struct {
 		path []string

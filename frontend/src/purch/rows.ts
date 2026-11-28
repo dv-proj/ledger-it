@@ -69,7 +69,8 @@ function lineRow(t: PurchTable, l: PurchLine, fmt: PurchRowFormat): PurchLineRow
     item: l.item?.name ?? '',
     qty: l.item ? formatQuantity(l.qty, l.item.unit, fmt.decimalSeparator) : '',
     account: l.account && hasRef(l.account) ? lineAccountText(l.account.full_code, l.account.name, fmt.codeSeparator) : '',
-    amount: formatMoney(l.amount, l.currency, fmt.decimalSeparator),
+    // сумма строки - в валюте счета шапки
+    amount: formatMoney(l.amount, t.currency, fmt.decimalSeparator),
   }
 }
 

@@ -35,7 +35,7 @@ func (s *Service) ListAccounts(ctx context.Context) ([]ledger.Account, error) {
 	if err = rows.Err(); err != nil {
 		return nil, fmt.Errorf("list accounts: %w", err)
 	}
-	rates, err := s.currentRates(ctx, FormatDateTime(now()))
+	rates, err := currentRates(ctx, db, FormatDateTime(now()))
 	if err != nil {
 		return nil, err
 	}
@@ -101,13 +101,20 @@ func scanAccountRow(sc scanner, r *ledger.AccountRow, kind *string) error {
 	return nil
 }
 
-// currentRates читает для каждой пары валют последний курс с date_time не позже at (YYYYMMDDhhmmss UTC).
-func (s *Service) currentRates(ctx context.Context, at int64) (ledger.RateBook, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.RateBook{}, ErrNoDatabase
+// readQueryer - чтение одной и нескольких строк: *sql.DB или *sql.Tx.
+type readQueryer interface {
+	queryer
+	rowsQueryer
+}
+
+// currentRates читает для каждой пары валют последний курс с date_time не позже at (YYYYMMDDhhmmss UTC); валюта
+// кросс-курса - валюта БД по умолчанию.
+func currentRates(ctx context.Context, q readQueryer, at int64) (ledger.RateBook, error) {
+	var base string
+	if err := q.QueryRowContext(ctx, `SELECT default_currency_id FROM settings`).Scan(&base); err != nil {
+		return ledger.RateBook{}, fmt.Errorf("read default currency: %w", err)
 	}
-	rows, err := db.QueryContext(ctx, `SELECT r.date_time, r.from_currency_id, r.to_currency_id, r.from_amount, r.to_amount
+	rows, err := q.QueryContext(ctx, `SELECT r.date_time, r.from_currency_id, r.to_currency_id, r.from_amount, r.to_amount
 	FROM exchange_rates r
 	WHERE r.date_time = (SELECT max(m.date_time) FROM exchange_rates m
 	                     WHERE m.from_currency_id = r.from_currency_id AND m.to_currency_id = r.to_currency_id
@@ -127,7 +134,7 @@ func (s *Service) currentRates(ctx context.Context, at int64) (ledger.RateBook, 
 	if err = rows.Err(); err != nil {
 		return ledger.RateBook{}, fmt.Errorf("list current rates: %w", err)
 	}
-	return ledger.NewRateBook(rates), nil
+	return ledger.NewRateBook(rates, ledger.CurrencyID(base)), nil
 }
 
 // newAccount - значения нового счета без положения в дереве.

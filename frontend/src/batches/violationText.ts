@@ -1,4 +1,5 @@
 import type {Violation} from '@/api/gen/common'
+import {displayParams} from '@/docform/violations'
 import {translate} from '@/i18n'
 import {fractionDigits, formatMinor} from '@/rates/amount'
 
@@ -9,6 +10,8 @@ export interface ViolationContext {
   // denom валюты по коду; undefined - валюта неизвестна
   denomOf: (currencyId: string) => number | undefined
   dateTime: (stamp: string) => string
+  // Разделитель кодов БД (для полных кодов счетов в параметрах); не задан - коды показываются как пришли
+  codeSeparator?: string
 }
 
 const formatAmount = (value: string | undefined, denom: number | undefined, separator: string): string | undefined =>
@@ -16,7 +19,7 @@ const formatAmount = (value: string | undefined, denom: number | undefined, sepa
 
 // Параметры с суммами в минимальных единицах и моментом переводятся в читаемый вид
 function prepare(v: Violation, ctx: ViolationContext): Record<string, string> {
-  const p = {...v.params}
+  const p = ctx.codeSeparator === undefined ? {...v.params} : displayParams(v.params, ctx.codeSeparator)
   const sep = ctx.decimalSeparator
   if (v.key === 'error.batch_unbalanced') {
     p.sum = formatAmount(p.sum, p.denom !== undefined ? Number(p.denom) : ctx.denomOf(p.currency_id ?? ''), sep) ?? ''

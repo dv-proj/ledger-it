@@ -48,7 +48,7 @@ export const journalKey = (id: string): string => `j${id}`
 
 const TRANSFER = 'transfer'
 const CORRECTION = 'correction'
-// Списание, перемещение и корректировка держат место хранения в from_location: N/O счет - from_*, парный счет (у перемещения - счет получателя) - to_*
+// Списание, перемещение и корректировка держат место хранения в from_location, парный счет - to_* (у корректировки еще from_* - излишки)
 const isOut = (j: InventJournal): boolean => j.operation?.id === 'writeoff' || j.operation?.id === TRANSFER || j.operation?.id === CORRECTION
 const isTransfer = (j: InventJournal): boolean => j.operation?.id === TRANSFER
 const isCorrection = (j: InventJournal): boolean => j.operation?.id === CORRECTION
@@ -70,12 +70,12 @@ const route = (from: string, to: string): string => (from === '' && to === '' ? 
 const correctionAccounts = (j: InventJournal, text: (a: InventJournal['from_account']) => string): string =>
   [text(j.from_account), text(j.to_account)].filter((t) => t !== '').join(' / ')
 
-/** Строки таблицы в порядке сервера (дата по убыванию). Счет - парный, сумма - в его валюте. */
+/** Строки таблицы в порядке сервера (дата по убыванию). Счет - парный (у перемещения его нет), сумма - сумма строк в валюте журнала. */
 export function inventRows(journals: readonly InventJournal[], fmt: InventRowFormat): InventRow[] {
   return journals.map((j) => {
     const pair = pairOf(j)
     const loc = locationOf(j)
-    // Перемещение: в колонках места и счета - источник и получатель через стрелку
+    // Перемещение: в колонке места - источник и получатель через стрелку
     const transfer = isTransfer(j)
     const accountText = (a: typeof pair.account): string => (a && a.id !== '0' ? lineAccountText(a.full_code, a.name, fmt.codeSeparator) : '')
     return {
@@ -84,29 +84,24 @@ export function inventRows(journals: readonly InventJournal[], fmt: InventRowFor
       operation: j.operation?.label ?? '',
       counterparty: j.counterparty && j.counterparty.id !== '0' ? lineAccountText(j.counterparty.full_code, j.counterparty.name, fmt.codeSeparator) : '',
       location: transfer ? route(locationLabel(j.from_location), locationLabel(j.to_location)) : locationLabel(loc),
-      account: transfer ? route(accountText(j.from_account), accountText(j.to_account)) : isCorrection(j) ? correctionAccounts(j, accountText) : accountText(pair.account),
-      amount: formatMoney(j.amount_sum, pair.currency, fmt.decimalSeparator),
+      // Перемещение: счета складов источника и получателя через стрелку
+      account: transfer ? route(accountText(j.from_location_account), accountText(j.to_location_account))
+        : isCorrection(j) ? correctionAccounts(j, accountText) : accountText(pair.account),
+      amount: formatMoney(j.lines_sum, j.currency, fmt.decimalSeparator),
       posted: j.posted,
       note: j.note,
     }
   })
 }
 
-// N/O счет остатка журнала и его валюта: у списания и перемещения (счет источника) from_account, иначе to_account (у поступления)
-const overrideOf = (j: InventJournal) => (isCorrection(j) ? {account: undefined, currency: undefined} : isOut(j) ? {account: j.from_account, currency: j.from_currency} : {account: j.to_account, currency: j.to_currency})
-
-// Строка журнала показывает действующий счет: N/O счет шапки, если он задан, иначе счет самой строки
+// Строка журнала: счет остатка - счет склада (только чтение), сумма - в валюте журнала
 function lineRow(j: InventJournal, l: InventLine, fmt: InventRowFormat): InventLineRow {
-  const o = overrideOf(j)
-  const hasOverride = !!o.account && o.account.id !== '0'
-  // У перемещения счета строки нет: колонка счета пуста, сумма - в валюте счета источника
-  const account = isTransfer(j) ? undefined : hasOverride ? o.account : l.account
   return {
     kind: 'line', key: `l${j.id}-${l.id}`, id: j.id,
     item: l.item?.name ?? '',
     qty: l.item ? formatQuantity(l.qty, l.item.unit, fmt.decimalSeparator) : '',
-    account: account && account.id !== '0' ? lineAccountText(account.full_code, account.name, fmt.codeSeparator) : '',
-    amount: formatMoney(l.amount, hasOverride ? o.currency : l.currency, fmt.decimalSeparator),
+    account: hasAccount(l.account) ? lineAccountText(l.account!.full_code, l.account!.name, fmt.codeSeparator) : '',
+    amount: formatMoney(l.amount, j.currency, fmt.decimalSeparator),
   }
 }
 

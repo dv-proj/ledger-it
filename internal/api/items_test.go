@@ -110,6 +110,46 @@ func TestLocationService(t *testing.T) {
 	}
 }
 
+// Счет склада: запрос передает account_id в оболочку, ответ содержит счет и его валюту; нарушения счета - в поле
+// account_id.
+func TestLocationServiceAccount(t *testing.T) {
+	env, sh := newLocationEnv(t)
+	loc := ledger.Location{ID: 2, Code: "WH", Name: "Warehouse",
+		Account:  ledger.AccountRef{ID: 7, FullCode: "ASSETS~GOODS", Name: "Goods"},
+		Currency: ledger.Currency{ID: "EUR", Symbol: "€", Name: "Euro", Denom: 100}}
+	sh.CreateLocationMock.Expect(minimock.AnyContext, ledger.LocationInput{Code: "WH", Name: "Warehouse", Account: 7}).
+		Return(loc, nil, nil)
+	var created struct {
+		Location struct {
+			Account struct {
+				ID       int64  `json:"id,string"`
+				FullCode string `json:"full_code"`
+				Name     string `json:"name"`
+			} `json:"account"`
+			Currency struct {
+				ID    string `json:"id"`
+				Denom int    `json:"denom"`
+			} `json:"currency"`
+		} `json:"location"`
+	}
+	decodeResult(t, env.call(ledgerpb.LocationServiceCreateLocationMethod, `{"code":"WH","name":"Warehouse","account_id":7}`), &created)
+	if a, c := created.Location.Account, created.Location.Currency; a.ID != 7 || a.FullCode != "ASSETS~GOODS" || a.Name != "Goods" ||
+		c.ID != "EUR" || c.Denom != 100 {
+		t.Errorf("created = %+v", created)
+	}
+	sh.UpdateLocationMock.Expect(minimock.AnyContext, 2, ledger.LocationInput{Code: "WH", Name: "Warehouse", Account: 9}).
+		Return(ledger.Location{}, []ledger.Violation{ledger.LocationAccountLocked()}, nil)
+	var updated struct {
+		Violations violationsJSONList `json:"violations"`
+	}
+	decodeResult(t, env.call(ledgerpb.LocationServiceUpdateLocationMethod,
+		`{"id":2,"location":{"code":"WH","name":"Warehouse","account_id":9}}`), &updated)
+	if len(updated.Violations) != 1 || updated.Violations[0].Field != "account_id" ||
+		updated.Violations[0].Key != ledger.KeyLocationAccountLocked {
+		t.Errorf("updated = %+v", updated)
+	}
+}
+
 func TestLocationServiceErrors(t *testing.T) {
 	env, sh := newLocationEnv(t)
 	sh.ListLocationsMock.Return(nil, database.ErrNoDatabase)
@@ -602,8 +642,9 @@ func TestItemCatalogsWithRealShell(t *testing.T) {
 		!strings.Contains(string(resp.Result), `"name":"Pen"`) {
 		t.Errorf("list items: %s, %+v", resp.Result, resp.Error)
 	}
+	// У новой номенклатуры остатков нет (остатки тестовых данных зависят от их состава).
 	if resp := env.call(ledgerpb.ItemStockServiceListItemStocksMethod, `{}`); resp.Error != nil ||
-		!strings.Contains(string(resp.Result), `"item_stocks":[{`) || strings.Contains(string(resp.Result), `"name":"Pen"`) {
+		strings.Contains(string(resp.Result), `"name":"Pen"`) {
 		t.Errorf("list stocks: %s, %+v", resp.Result, resp.Error)
 	}
 	// Группа с номенклатурой и единица в использовании не удаляются.

@@ -100,15 +100,14 @@ func TestStockViolationsInBatchResult(t *testing.T) {
 		got.Violations[1].Field != "lines[1].location_id" || got.Violations[1].Key != "error.line_location_unknown" {
 		t.Errorf("violations = %+v", got.Violations)
 	}
-	key := ledger.StockKey{Item: 5, Location: 2, Account: 7, Currency: "USD"}
+	key := ledger.StockKey{Item: 5, Location: 2}
 	env.batches.PostBatchMock.Return(ledger.Batch{}, []ledger.Violation{ledger.StockInsufficient(key,
-		ledger.StockNames{Item: "Sugar", Location: "MAIN", Account: "10~1"})}, nil)
+		ledger.StockNames{Item: "Sugar", Location: "MAIN"})}, nil)
 	got = stockBatchResultJSON{}
 	decodeResult(t, env.call(ledgerpb.BatchServicePostBatchMethod, `{"id":1}`), &got)
 	if len(got.Violations) != 1 || got.Violations[0].Key != "error.stock_insufficient" || got.Violations[0].Field != "lines" ||
 		got.Violations[0].Params["item"] != "Sugar" || got.Violations[0].Params["location"] != "MAIN" ||
-		got.Violations[0].Params["currency"] != "USD" || got.Violations[0].Params["account"] != "10~1" ||
-		got.Violations[0].Params["account_id"] != "7" {
+		got.Violations[0].Params["item_id"] != "5" || got.Violations[0].Params["location_id"] != "2" {
 		t.Errorf("post violations = %+v", got.Violations)
 	}
 }
@@ -147,9 +146,12 @@ func TestStockPostingWithRealShell(t *testing.T) {
 	if err != nil || len(vs) > 0 {
 		t.Fatalf("group: %v, %v", vs, err)
 	}
+	// Остаток склада MAIN ведется на его счете (счет товаров тестовых данных).
 	var unitID, locID int64
-	if err = env.db.DB().QueryRow(`SELECT (SELECT id FROM unit WHERE code = 'kg'), (SELECT id FROM location WHERE code = 'MAIN')`).
-		Scan(&unitID, &locID); err != nil {
+	var stockAcc string
+	if err = env.db.DB().QueryRow(`SELECT (SELECT id FROM unit WHERE code = 'kg'), l.id, a.full_code
+	  FROM location l JOIN ledger_accounts a ON a.id = l.account_id WHERE l.code = 'MAIN'`).
+		Scan(&unitID, &locID, &stockAcc); err != nil {
 		t.Fatal(err)
 	}
 	item, vs, err := env.db.CreateItem(t.Context(), ledger.ItemInput{Group: group.ID, Name: "Sugar", Type: ledger.ItemTypeItem,
@@ -172,7 +174,7 @@ func TestStockPostingWithRealShell(t *testing.T) {
 		bad.Violations[0].Key != "error.line_item_unknown" || bad.Violations[1].Key != "error.line_location_unknown" {
 		t.Errorf("unknown refs = %+v", bad)
 	}
-	saved := save(line(postFood, 2500, int64(item.ID), locID, 2500), line(postChecking, -2500, 0, 0, 0))
+	saved := save(line(stockAcc, 2500, int64(item.ID), locID, 2500), line(postChecking, -2500, 0, 0, 0))
 	if saved.Batch == nil || len(saved.Violations) != 0 {
 		t.Fatalf("save = %+v", saved)
 	}
@@ -202,7 +204,7 @@ func TestStockPostingWithRealShell(t *testing.T) {
 		t.Fatalf("post = %+v, stock = %s", got, stock())
 	}
 	// Списание больше остатка - нарушение с названиями, а не техническая ошибка.
-	out := save(line(postFood, -3000, int64(item.ID), locID, -3000), line(postChecking, 3000, 0, 0, 0))
+	out := save(line(stockAcc, -3000, int64(item.ID), locID, -3000), line(postChecking, 3000, 0, 0, 0))
 	if out.Batch == nil {
 		t.Fatalf("save out = %+v", out)
 	}
@@ -210,8 +212,7 @@ func TestStockPostingWithRealShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := post(); got.Batch != nil || len(got.Violations) != 1 || got.Violations[0].Key != "error.stock_insufficient" ||
-		got.Violations[0].Params["item"] != "Sugar" || got.Violations[0].Params["location"] != "MAIN" ||
-		got.Violations[0].Params["currency"] != "USD" || stock() != "2500/2500" {
+		got.Violations[0].Params["item"] != "Sugar" || got.Violations[0].Params["location"] != "MAIN" || stock() != "2500/2500" {
 		t.Errorf("write-off = %+v, stock = %s", got, stock())
 	}
 }

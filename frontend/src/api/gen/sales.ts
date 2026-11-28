@@ -32,36 +32,36 @@ export interface ListSalesTablesRequest {
 
 /**
  * SalesLine - строка продажи. Суммы - в минимальных единицах: qty - единицы измерения номенклатуры (unit.denom),
- * amount (выручка) - валюты счета дохода, cost - валюты счета остатка.
+ * amount (выручка) - валюты счета шапки, cost - валюты счета склада. Счета строки вычисляются (только чтение).
  */
 export interface SalesLine {
   id: string;
   item: BatchLineItem | undefined;
   qty: string;
   amount: string;
-  /** Счет дохода строки (кредит); пусто (id = 0), если не задан. */
+  /** Подобранный счет дохода (кредит); пусто (id = 0), если не найден. */
   account:
     | AccountRef
     | undefined;
-  /** Валюта счета дохода; пусто, если счет не задан. */
+  /** Валюта счета дохода; пусто, если счет не найден. */
   currency:
     | Currency
     | undefined;
-  /** Себестоимость товара в валюте счета остатка; у услуги 0. */
+  /** Себестоимость товара в валюте счета склада, вычисленная при разноске; до разноски и у услуги 0. */
   cost: string;
-  /** Счет остатка (товар); пусто, если не задан и у услуги. */
+  /** Счет склада (у товара); пусто у услуги и если не задан. */
   stock_account:
     | AccountRef
     | undefined;
-  /** Валюта счета остатка; пусто, если счет не задан. */
+  /** Валюта счета склада; пусто, если счет не задан. */
   stock_currency:
     | Currency
     | undefined;
-  /** Действующий счет себестоимости продаж группы номенклатуры (только чтение); пусто, если не задан. */
+  /** Подобранный счет себестоимости продаж группы номенклатуры (у товара); пусто, если не найден. */
   cost_account:
     | AccountRef
     | undefined;
-  /** Валюта счета себестоимости; пусто, если счет не задан. */
+  /** Валюта счета себестоимости; пусто, если счет не найден. */
   cost_currency: Currency | undefined;
 }
 
@@ -83,17 +83,24 @@ export interface SalesTable {
   account:
     | AccountRef
     | undefined;
-  /** Валюта счета шапки; пусто, если счет не задан. */
+  /** Валюта счета шапки (валюта выручки строк); пусто, если счет не задан. */
   currency:
     | Currency
     | undefined;
-  /** Сумма документа в минимальных единицах валюты счета шапки. */
+  /** Сумма документа - сумма выручки строк, в минимальных единицах валюты счета шапки (только чтение). */
   amount_sum: string;
   /** Операция главной книги, созданная разноской; 0 - не разнесена. */
   ledger_batch_id: string;
   /** Продажа разнесена (ledger_batch_id != 0): менять и удалять нельзя до отмены разноски. */
   posted: boolean;
   lines: SalesLine[];
+  /** Счет склада и его валюта W; пусто, если склад не выбран или у него нет счета. */
+  location_account: AccountRef | undefined;
+  location_currency:
+    | Currency
+    | undefined;
+  /** Сумма документа в валюте счета склада (минимальные единицы W); при одной валюте шапки и склада равна amount_sum. */
+  location_amount: string;
 }
 
 export interface ListSalesTablesResponse {
@@ -101,23 +108,19 @@ export interface ListSalesTablesResponse {
 }
 
 /**
- * SalesLineInput - значения строки при сохранении. qty, amount и cost не отрицательные. account_id - счет дохода (0 -
- * не задан, на черновике допустимо). stock_account_id = 0 у товара - подставить по умолчанию; у услуги stock_account_id
- * и cost должны быть 0.
+ * SalesLineInput - значения строки при сохранении: номенклатура, количество и выручка (не отрицательные, выручка - в
+ * валюте счета шапки).
  */
 export interface SalesLineInput {
   item_id: string;
   qty: string;
   amount: string;
-  cost: string;
-  account_id: string;
-  stock_account_id: string;
 }
 
 /**
  * SalesTableInput - значения продажи при создании/изменении; строки заменяют прежние целиком. date_time = 0 - текущий
- * момент. Пустой (0) счет шапки при заданном покупателе подставляется по умолчанию. amount_sum учитывается только при
- * разных валютах счета шапки и счетов строк, иначе вычисляется.
+ * момент. Пустой (0) счет шапки при заданном покупателе подставляется по умолчанию. location_amount учитывается
+ * только при разных валютах счета шапки и счета склада, иначе вычисляется (равна сумме строк).
  */
 export interface SalesTableInput {
   date_time: string;
@@ -125,8 +128,8 @@ export interface SalesTableInput {
   counterparty_id: string;
   location_id: string;
   account_id: string;
-  amount_sum: string;
   lines: SalesLineInput[];
+  location_amount: string;
 }
 
 export interface UpdateSalesTableRequest {
@@ -138,58 +141,34 @@ export interface SalesTableIdRequest {
   id: string;
 }
 
-/** SalesDefaultsItem - номенклатура и количество строки (количество нужно для подсказки себестоимости). */
-export interface SalesDefaultsItem {
-  item_id: string;
-  qty: string;
-}
-
-/** ResolveSalesDefaultsRequest - покупатель, склад и строки, для которых нужны значения по умолчанию. */
+/** ResolveSalesDefaultsRequest - покупатель, для которого нужны значения по умолчанию. */
 export interface ResolveSalesDefaultsRequest {
   /** 0 - покупателя нет. */
   counterparty_id: string;
-  /** Склад, с которого списывается товар; 0 - не задан. */
-  location_id: string;
-  items: SalesDefaultsItem[];
-}
-
-/** SalesItemDefault - значения строки по умолчанию для номенклатуры. */
-export interface SalesItemDefault {
-  item_id: string;
-  /** Счет остатка по умолчанию; пусто, если не найден и у услуги. */
-  stock_account: AccountRef | undefined;
-  stock_currency:
-    | Currency
-    | undefined;
-  /** Подсказка себестоимости в валюте счета остатка; 0, если остатка нет. */
-  cost: string;
-  /** Действующий счет дохода группы номенклатуры (начальное значение счета дохода строки); пусто, если не задан. */
-  income_account: AccountRef | undefined;
-  income_currency: Currency | undefined;
 }
 
 export interface ResolveSalesDefaultsResponse {
   /** Счет шапки по умолчанию; пусто, если не задан. */
   account: AccountRef | undefined;
   currency: Currency | undefined;
-  items: SalesItemDefault[];
 }
 
 /**
  * SalesTableResult - итог создания/изменения/разноски/отмены: продажа в актуальном виде либо нарушения. Поля
- * нарушений: "date_time", "counterparty_id", "location_id", "account_id" (счет шапки), "amount_sum", "lines"
- * (продажа в целом), "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" / "lines[i].cost" /
- * "lines[i].account_id" (счет дохода) / "lines[i].stock_account_id" (i - номер строки в отправленном списке, с 0), "id"
- * (продажа в целом). У нарушений проводок разноски в params["sales_field"] указано поле продажи, которое нужно
- * исправить. Ключи (параметры в скобках): error.sales_date_invalid, error.sales_counterparty_unknown {id},
+ * нарушений: "date_time", "counterparty_id", "location_id", "account_id" (счет шапки), "location_amount", "lines"
+ * (продажа в целом), "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" (i - номер строки в отправленном списке,
+ * с 0), "id" (продажа в целом). У нарушений проводок разноски в params["sales_field"] указано поле продажи, которое
+ * нужно исправить. Ключи (параметры в скобках): error.sales_date_invalid, error.sales_counterparty_unknown {id},
  * error.sales_counterparty_required, error.sales_location_unknown {id}, error.sales_location_required,
- * error.sales_account_unknown {id}, error.sales_account_invalid {id} (виртуальный или торговый счет),
- * error.sales_account_required, error.sales_line_account_required, error.sales_item_unknown {id}, error.sales_posted,
- * error.sales_already_posted, error.sales_not_posted, error.sales_lines_required, error.sales_qty_invalid,
- * error.sales_qty_required, error.sales_amount_invalid, error.sales_cost_invalid, error.sales_lines_currency_mixed
- * {currencies}, error.sales_amount_sum_required, error.sales_accounts_same {id}, error.sales_cost_account_required
- * {id} (поле "lines[i].item_id"), error.sales_service_stock (у услуги заданы себестоимость или счет остатка),
- * error.sales_stock_account_required, error.stock_insufficient, error.stock_unpost_insufficient.
+ * error.location_account_required (поле "location_id"), error.sales_account_unknown {id},
+ * error.sales_account_invalid {id} (виртуальный или торговый счет), error.sales_account_required,
+ * error.sales_line_account_required (нет счета дохода, поле "lines[i].item_id"), error.sales_item_unknown {id},
+ * error.sales_posted, error.sales_already_posted, error.sales_not_posted, error.sales_lines_required,
+ * error.sales_qty_invalid, error.sales_qty_required, error.sales_amount_invalid, error.sales_location_amount_invalid
+ * (суммы не обе нулевые и не обе положительные, либо нужен пересчет себестоимости при нулевых суммах),
+ * error.sales_currencies_too_many {currencies}, error.sales_accounts_same {id}, error.sales_cost_account_required
+ * {id} (поле "lines[i].item_id"), error.account_currency_subaccount_missing {account, currencies} (поле
+ * "lines[i].item_id"), error.stock_insufficient, error.stock_unpost_insufficient.
  */
 export interface SalesTableResult {
   sales_table: SalesTable | undefined;
@@ -352,6 +331,21 @@ export const SalesTable: MessageFns<SalesTable> = {
       lines: globalThis.Array.isArray(object?.lines)
         ? object.lines.map((e: any) => SalesLine.fromJSON(e))
         : [],
+      location_account: isSet(object.locationAccount)
+        ? AccountRef.fromJSON(object.locationAccount)
+        : isSet(object.location_account)
+        ? AccountRef.fromJSON(object.location_account)
+        : undefined,
+      location_currency: isSet(object.locationCurrency)
+        ? Currency.fromJSON(object.locationCurrency)
+        : isSet(object.location_currency)
+        ? Currency.fromJSON(object.location_currency)
+        : undefined,
+      location_amount: isSet(object.locationAmount)
+        ? globalThis.String(object.locationAmount)
+        : isSet(object.location_amount)
+        ? globalThis.String(object.location_amount)
+        : "0",
     };
   },
 
@@ -390,6 +384,15 @@ export const SalesTable: MessageFns<SalesTable> = {
     if (message.lines?.length) {
       obj.lines = message.lines.map((e) => SalesLine.toJSON(e));
     }
+    if (message.location_account !== undefined) {
+      obj.locationAccount = AccountRef.toJSON(message.location_account);
+    }
+    if (message.location_currency !== undefined) {
+      obj.locationCurrency = Currency.toJSON(message.location_currency);
+    }
+    if (message.location_amount !== "0") {
+      obj.locationAmount = message.location_amount;
+    }
     return obj;
   },
 };
@@ -426,17 +429,6 @@ export const SalesLineInput: MessageFns<SalesLineInput> = {
         : "0",
       qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
-      cost: isSet(object.cost) ? globalThis.String(object.cost) : "0",
-      account_id: isSet(object.accountId)
-        ? globalThis.String(object.accountId)
-        : isSet(object.account_id)
-        ? globalThis.String(object.account_id)
-        : "0",
-      stock_account_id: isSet(object.stockAccountId)
-        ? globalThis.String(object.stockAccountId)
-        : isSet(object.stock_account_id)
-        ? globalThis.String(object.stock_account_id)
-        : "0",
     };
   },
 
@@ -450,15 +442,6 @@ export const SalesLineInput: MessageFns<SalesLineInput> = {
     }
     if (message.amount !== "0") {
       obj.amount = message.amount;
-    }
-    if (message.cost !== "0") {
-      obj.cost = message.cost;
-    }
-    if (message.account_id !== "0") {
-      obj.accountId = message.account_id;
-    }
-    if (message.stock_account_id !== "0") {
-      obj.stockAccountId = message.stock_account_id;
     }
     return obj;
   },
@@ -488,14 +471,14 @@ export const SalesTableInput: MessageFns<SalesTableInput> = {
         : isSet(object.account_id)
         ? globalThis.String(object.account_id)
         : "0",
-      amount_sum: isSet(object.amountSum)
-        ? globalThis.String(object.amountSum)
-        : isSet(object.amount_sum)
-        ? globalThis.String(object.amount_sum)
-        : "0",
       lines: globalThis.Array.isArray(object?.lines)
         ? object.lines.map((e: any) => SalesLineInput.fromJSON(e))
         : [],
+      location_amount: isSet(object.locationAmount)
+        ? globalThis.String(object.locationAmount)
+        : isSet(object.location_amount)
+        ? globalThis.String(object.location_amount)
+        : "0",
     };
   },
 
@@ -516,11 +499,11 @@ export const SalesTableInput: MessageFns<SalesTableInput> = {
     if (message.account_id !== "0") {
       obj.accountId = message.account_id;
     }
-    if (message.amount_sum !== "0") {
-      obj.amountSum = message.amount_sum;
-    }
     if (message.lines?.length) {
       obj.lines = message.lines.map((e) => SalesLineInput.toJSON(e));
+    }
+    if (message.location_amount !== "0") {
+      obj.locationAmount = message.location_amount;
     }
     return obj;
   },
@@ -564,30 +547,6 @@ export const SalesTableIdRequest: MessageFns<SalesTableIdRequest> = {
   },
 };
 
-export const SalesDefaultsItem: MessageFns<SalesDefaultsItem> = {
-  fromJSON(object: any): SalesDefaultsItem {
-    return {
-      item_id: isSet(object.itemId)
-        ? globalThis.String(object.itemId)
-        : isSet(object.item_id)
-        ? globalThis.String(object.item_id)
-        : "0",
-      qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
-    };
-  },
-
-  toJSON(message: SalesDefaultsItem): unknown {
-    const obj: any = {};
-    if (message.item_id !== "0") {
-      obj.itemId = message.item_id;
-    }
-    if (message.qty !== "0") {
-      obj.qty = message.qty;
-    }
-    return obj;
-  },
-};
-
 export const ResolveSalesDefaultsRequest: MessageFns<ResolveSalesDefaultsRequest> = {
   fromJSON(object: any): ResolveSalesDefaultsRequest {
     return {
@@ -596,14 +555,6 @@ export const ResolveSalesDefaultsRequest: MessageFns<ResolveSalesDefaultsRequest
         : isSet(object.counterparty_id)
         ? globalThis.String(object.counterparty_id)
         : "0",
-      location_id: isSet(object.locationId)
-        ? globalThis.String(object.locationId)
-        : isSet(object.location_id)
-        ? globalThis.String(object.location_id)
-        : "0",
-      items: globalThis.Array.isArray(object?.items)
-        ? object.items.map((e: any) => SalesDefaultsItem.fromJSON(e))
-        : [],
     };
   },
 
@@ -611,68 +562,6 @@ export const ResolveSalesDefaultsRequest: MessageFns<ResolveSalesDefaultsRequest
     const obj: any = {};
     if (message.counterparty_id !== "0") {
       obj.counterpartyId = message.counterparty_id;
-    }
-    if (message.location_id !== "0") {
-      obj.locationId = message.location_id;
-    }
-    if (message.items?.length) {
-      obj.items = message.items.map((e) => SalesDefaultsItem.toJSON(e));
-    }
-    return obj;
-  },
-};
-
-export const SalesItemDefault: MessageFns<SalesItemDefault> = {
-  fromJSON(object: any): SalesItemDefault {
-    return {
-      item_id: isSet(object.itemId)
-        ? globalThis.String(object.itemId)
-        : isSet(object.item_id)
-        ? globalThis.String(object.item_id)
-        : "0",
-      stock_account: isSet(object.stockAccount)
-        ? AccountRef.fromJSON(object.stockAccount)
-        : isSet(object.stock_account)
-        ? AccountRef.fromJSON(object.stock_account)
-        : undefined,
-      stock_currency: isSet(object.stockCurrency)
-        ? Currency.fromJSON(object.stockCurrency)
-        : isSet(object.stock_currency)
-        ? Currency.fromJSON(object.stock_currency)
-        : undefined,
-      cost: isSet(object.cost) ? globalThis.String(object.cost) : "0",
-      income_account: isSet(object.incomeAccount)
-        ? AccountRef.fromJSON(object.incomeAccount)
-        : isSet(object.income_account)
-        ? AccountRef.fromJSON(object.income_account)
-        : undefined,
-      income_currency: isSet(object.incomeCurrency)
-        ? Currency.fromJSON(object.incomeCurrency)
-        : isSet(object.income_currency)
-        ? Currency.fromJSON(object.income_currency)
-        : undefined,
-    };
-  },
-
-  toJSON(message: SalesItemDefault): unknown {
-    const obj: any = {};
-    if (message.item_id !== "0") {
-      obj.itemId = message.item_id;
-    }
-    if (message.stock_account !== undefined) {
-      obj.stockAccount = AccountRef.toJSON(message.stock_account);
-    }
-    if (message.stock_currency !== undefined) {
-      obj.stockCurrency = Currency.toJSON(message.stock_currency);
-    }
-    if (message.cost !== "0") {
-      obj.cost = message.cost;
-    }
-    if (message.income_account !== undefined) {
-      obj.incomeAccount = AccountRef.toJSON(message.income_account);
-    }
-    if (message.income_currency !== undefined) {
-      obj.incomeCurrency = Currency.toJSON(message.income_currency);
     }
     return obj;
   },
@@ -683,9 +572,6 @@ export const ResolveSalesDefaultsResponse: MessageFns<ResolveSalesDefaultsRespon
     return {
       account: isSet(object.account) ? AccountRef.fromJSON(object.account) : undefined,
       currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
-      items: globalThis.Array.isArray(object?.items)
-        ? object.items.map((e: any) => SalesItemDefault.fromJSON(e))
-        : [],
     };
   },
 
@@ -696,9 +582,6 @@ export const ResolveSalesDefaultsResponse: MessageFns<ResolveSalesDefaultsRespon
     }
     if (message.currency !== undefined) {
       obj.currency = Currency.toJSON(message.currency);
-    }
-    if (message.items?.length) {
-      obj.items = message.items.map((e) => SalesItemDefault.toJSON(e));
     }
     return obj;
   },
@@ -749,10 +632,15 @@ export const DeleteSalesTableResponse: MessageFns<DeleteSalesTableResponse> = {
 };
 
 /**
- * SalesService - продажи открытой БД (таблицы sales_table и sales_trans): документ отгрузки номенклатуры покупателю.
- * Разноска создает и проводит операцию главной книги: дебет счета шапки на сумму документа с покупателем; на каждую
- * строку кредит счета дохода на выручку; у товара еще дебет счета себестоимости группы на себестоимость и кредит счета
- * остатка с номенклатурой, складом и отрицательным количеством; при разных валютах - пара торговых проводок.
+ * SalesService - продажи открытой БД (таблицы sales_table и sales_line): документ отгрузки номенклатуры покупателю.
+ * Строка - номенклатура, количество и выручка в валюте счета шапки H; остальное вычисляется. Разноска создает и
+ * проводит операцию главной книги "sales": дебет счета шапки на сумму документа с покупателем; на каждую строку кредит
+ * счета дохода группы на выручку; у товара еще кредит счета склада (валюта W) на себестоимость с номенклатурой,
+ * складом и отрицательным количеством и дебет счета себестоимости группы. Себестоимость - средняя по остатку склада на
+ * момент разноски. Счет дохода подбирается по валюте [H, W], себестоимости - [W, H] (сам счет группы или его прямой
+ * субсчет нужной валюты). Суммы в другой валюте берутся по курсу документа location_amount / amount_sum (выручка -
+ * долей location_amount, остаток округления - в наибольшую строку); небаланс валют закрывается парой торговых
+ * проводок. Больше двух валют - нарушение.
  */
 export type SalesServiceDefinition = typeof SalesServiceDefinition;
 export const SalesServiceDefinition = {
@@ -770,9 +658,7 @@ export const SalesServiceDefinition = {
     },
     /**
      * ResolveSalesDefaults подбирает значения по умолчанию для ввода (без сохранения): счет шапки - действующий счет
-     * списания покупателя; для товара - счет остатка (единственный счет, на котором товар лежит на складе, иначе
-     * действующий счет учета по умолчанию группы) и подсказка себестоимости (средняя себестоимость остатка на этом счете,
-     * умноженная на количество); у услуги счета остатка и себестоимости нет.
+     * списания покупателя.
      */
     resolveSalesDefaults: {
       name: "ResolveSalesDefaults",
@@ -783,9 +669,9 @@ export const SalesServiceDefinition = {
       options: {},
     },
     /**
-     * CreateSalesTable добавляет неразнесенную продажу. Пустой счет шапки заполняется по умолчанию, пустой счет остатка
-     * товара - по умолчанию (как ResolveSalesDefaults); amount_sum при одной валюте счета шапки и счетов строк
-     * вычисляется (сумма выручки). Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
+     * CreateSalesTable добавляет неразнесенную продажу. Пустой счет шапки заполняется по умолчанию; amount_sum
+     * вычисляется (сумма выручки); location_amount при одной валюте шапки и склада (или без склада) равна amount_sum.
+     * Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
      */
     createSalesTable: {
       name: "CreateSalesTable",
@@ -820,8 +706,9 @@ export const SalesServiceDefinition = {
       options: {},
     },
     /**
-     * PostSalesTable разносит продажу в одной транзакции: создает и проводит операцию главной книги. Достаточность
-     * остатка проверяется при проведении (error.stock_insufficient). При нарушениях ничего не создается.
+     * PostSalesTable разносит продажу в одной транзакции: вычисляет и сохраняет себестоимость строк, создает и проводит
+     * операцию главной книги. Достаточность остатка проверяется при проведении (error.stock_insufficient). При
+     * нарушениях ничего не создается.
      */
     postSalesTable: {
       name: "PostSalesTable",
@@ -833,7 +720,7 @@ export const SalesServiceDefinition = {
     },
     /**
      * UnpostSalesTable отменяет разноску в одной транзакции: снимает проведение, удаляет операцию главной книги вместе
-     * со строками, продажа снова не разнесена.
+     * со строками, продажа снова не разнесена (себестоимость строк обнуляется).
      */
     unpostSalesTable: {
       name: "UnpostSalesTable",

@@ -2,10 +2,8 @@ package ledger
 
 import (
 	"fmt"
-	"math/big"
 	"slices"
 	"strconv"
-	"strings"
 )
 
 // InventOperationID - идентификатор типа складской операции (invent_operation.id).
@@ -89,37 +87,39 @@ func (o InventOperationID) LedgerOperation() OperationID {
 	return ""
 }
 
-// isWriteoff сообщает, что тип - списание: проводки зеркальны поступлению (дебет парного счета, кредит строк).
+// isIncome сообщает, что тип - поступление: склад в to_location_id, парный счет (кредит) в from_account_id, валюта
+// журнала выбирается пользователем.
+func (o InventOperationID) isIncome() bool { return o == InventIncomeOperation }
+
+// isWriteoff сообщает, что тип - списание: проводки зеркальны поступлению (дебет парного счета, кредит склада).
 func (o InventOperationID) isWriteoff() bool { return o == InventWriteoffOperation }
 
-// isTransfer сообщает, что тип - перемещение: два места хранения и два счета (источник и получатель), контрагента нет.
+// isTransfer сообщает, что тип - перемещение: два склада (источник и получатель) со своими счетами, контрагента и
+// парных счетов нет.
 func (o InventOperationID) isTransfer() bool { return o == InventTransferOperation }
 
-// isCorrection сообщает, что тип - корректировка: один склад, две пары счетов (парный счет излишков и парный счет
-// недостач), собственный счет остатка у каждой строки, количества и суммы строк со знаком.
+// isCorrection сообщает, что тип - корректировка: один склад, два парных счета (излишков и недостач), количества и
+// суммы строк со знаком.
 func (o InventOperationID) isCorrection() bool { return o == InventCorrectionOperation }
 
 // IsCorrection сообщает, что тип - корректировка остатков.
 func (o InventOperationID) IsCorrection() bool { return o.isCorrection() }
 
-// stockInFrom сообщает, что место хранения операции лежит в from_location_id: у списания, перемещения (источник) и
-// корректировки; у поступления - в to_location_id.
-func (o InventOperationID) stockInFrom() bool { return o.pairInTo() || o.isCorrection() }
+// stockInFrom сообщает, что склад операции (счет остатка строк) лежит в from_location_id: у списания, перемещения
+// (источник) и корректировки; у поступления - в to_location_id.
+func (o InventOperationID) stockInFrom() bool {
+	return o.isWriteoff() || o.isTransfer() || o.isCorrection()
+}
 
 // HasPairDefault сообщает, что парный счет операции подставляется по умолчанию от контрагента (поступление и
-// списание); у корректировки парные счета выбирает пользователь.
-func (o InventOperationID) HasPairDefault() bool { return !o.isTransfer() && !o.isCorrection() }
-
-// pairInTo сообщает, что парный счет операции лежит в to_account_id, а счет остатка "N/O" - в from_account_id
-// (списание и перемещение: у перемещения "парный" счет - счет получателя, а "N/O" - счет источника, который
-// действует для всех строк). У поступления наоборот.
-func (o InventOperationID) pairInTo() bool { return o.isWriteoff() || o.isTransfer() }
+// списание); у корректировки парные счета выбирает пользователь, у перемещения их нет.
+func (o InventOperationID) HasPairDefault() bool { return o.isIncome() || o.isWriteoff() }
 
 // HasCounterparty сообщает, что операция допускает контрагента (у перемещения его нет).
 func (o InventOperationID) HasCounterparty() bool { return !o.isTransfer() }
 
-// StockLocationField возвращает поле шапки с местом хранения: у списания, перемещения (место источника) и
-// корректировки - from_location_id, иначе (поступление) - to_location_id.
+// StockLocationField возвращает поле шапки со складом, счет которого - счет остатка строк: у списания, перемещения
+// (склад-источник) и корректировки - from_location_id, у поступления - to_location_id.
 func (o InventOperationID) StockLocationField() string {
 	if o.stockInFrom() {
 		return FieldInventFromLocation
@@ -127,50 +127,26 @@ func (o InventOperationID) StockLocationField() string {
 	return FieldInventToLocation
 }
 
-// UnusedLocationField возвращает поле шапки с местом хранения, которое операцией не используется (должно быть
-// пусто); пусто у перемещения - оба места используются, у корректировки to_location_id пуст либо равен
-// from_location_id (проверяется отдельно, см. InventLocationMismatch).
-func (o InventOperationID) UnusedLocationField() string {
+// PairAccountField возвращает поле шапки с парным (балансирующим) счетом: у списания - to_account_id (дебет), у
+// поступления - from_account_id (кредит), у корректировки - from_account_id (счет излишков; счет недостач -
+// to_account_id); у перемещения парного счета нет (пусто).
+func (o InventOperationID) PairAccountField() string {
 	switch {
-	case o.isTransfer(), o.isCorrection():
+	case o.isTransfer():
 		return ""
 	case o.isWriteoff():
-		return FieldInventToLocation
-	}
-	return FieldInventFromLocation
-}
-
-// PairAccountField возвращает поле шапки с парным (балансирующим) счетом: у списания - to_account_id (дебет), у
-// перемещения - to_account_id (счет получателя, дебет), иначе (поступление) - from_account_id (кредит).
-func (o InventOperationID) PairAccountField() string {
-	if o.pairInTo() {
 		return FieldInventToAccount
 	}
 	return FieldInventFromAccount
 }
 
-// OverrideAccountField возвращает поле шапки со счетом остатка "N/O" (переопределяет счет строк): у списания -
-// from_account_id, у перемещения - from_account_id (счет источника, обязателен), иначе (поступление) - to_account_id.
-func (o InventOperationID) OverrideAccountField() string {
-	if o.pairInTo() {
-		return FieldInventFromAccount
+// CurrencyField возвращает поле шапки, которым задана валюта журнала: у поступления - currency_id, иначе - склад
+// from_location_id (валюта его счета).
+func (o InventOperationID) CurrencyField() string {
+	if o.isIncome() {
+		return FieldInventCurrency
 	}
-	return FieldInventToAccount
-}
-
-// PairOverride разделяет счета шапки from и to на парный счет и счет остатка "N/O" (см. PairAccountField). У
-// корректировки "N/O" нет, а парный счет - любой из двух заданных (их валюты совпадают; первым берется from).
-func (o InventOperationID) PairOverride(from, to InventAccount) (pair, override InventAccount) {
-	if o.isCorrection() {
-		if from.ID != 0 {
-			return from, InventAccount{}
-		}
-		return to, InventAccount{}
-	}
-	if o.pairInTo() {
-		return to, from
-	}
-	return from, to
+	return FieldInventFromLocation
 }
 
 // InventOperations возвращает все типы складских операций, известные приложению, в порядке показа.
@@ -189,12 +165,13 @@ type AccountRef struct {
 }
 
 // Пути полей и ключи переводов нарушений складского журнала. Пути строк - "lines[i].xxx" (LineItemField,
-// LineQtyField, LineAmountField, LineAccountField), i - номер строки в отправленном списке.
+// LineQtyField, LineAmountField), i - номер строки в отправленном списке.
 const (
 	FieldInventID           = "id"
 	FieldInventDateTime     = "date_time"
 	FieldInventOperation    = "operation_id"
 	FieldInventCounterparty = "counterparty_id"
+	FieldInventCurrency     = "currency_id"
 	FieldInventFromLocation = "from_location_id"
 	FieldInventToLocation   = "to_location_id"
 	FieldInventFromAccount  = "from_account_id"
@@ -205,25 +182,28 @@ const (
 	KeyInventDateInvalid         = "error.invent_date_invalid"
 	KeyInventOperationUnknown    = "error.invent_operation_unknown"
 	KeyInventCounterpartyUnknown = "error.invent_counterparty_unknown"
-	KeyInventLocationRequired    = "error.invent_location_required"
-	KeyInventLocationUnknown     = "error.invent_location_unknown"
-	KeyInventFieldUnused         = "error.invent_field_unused"
-	KeyInventAccountUnknown      = "error.invent_account_unknown"
-	KeyInventAccountInvalid      = "error.invent_account_invalid"
-	KeyInventItemUnknown         = "error.invent_item_unknown"
-	KeyInventItemService         = "error.invent_item_service"
-	KeyInventPosted              = "error.invent_posted"
-	KeyInventAlreadyPosted       = "error.invent_already_posted"
-	KeyInventNotPosted           = "error.invent_not_posted"
-	KeyInventLinesRequired       = "error.invent_lines_required"
+	// KeyInventCurrencyUnknown - валюты журнала нет в справочнике.
+	KeyInventCurrencyUnknown  = "error.invent_currency_unknown"
+	KeyInventLocationRequired = "error.invent_location_required"
+	KeyInventLocationUnknown  = "error.invent_location_unknown"
+	KeyInventFieldUnused      = "error.invent_field_unused"
+	KeyInventAccountUnknown   = "error.invent_account_unknown"
+	KeyInventAccountInvalid   = "error.invent_account_invalid"
+	KeyInventItemUnknown      = "error.invent_item_unknown"
+	KeyInventItemService      = "error.invent_item_service"
+	KeyInventPosted           = "error.invent_posted"
+	KeyInventAlreadyPosted    = "error.invent_already_posted"
+	KeyInventNotPosted        = "error.invent_not_posted"
+	KeyInventLinesRequired    = "error.invent_lines_required"
 	// KeyInventPairAccountRequired - парный счет не выбран (ключ сохранен от прежнего "счета шапки").
 	KeyInventPairAccountRequired = "error.invent_header_account_required"
-	KeyInventLineAccountRequired = "error.invent_line_account_required"
 	KeyInventQtyInvalid          = "error.invent_qty_invalid"
 	KeyInventAmountInvalid       = "error.invent_amount_invalid"
-	KeyInventLinesCurrencyMixed  = "error.invent_lines_currency_mixed"
 	KeyInventAmountSumRequired   = "error.invent_amount_sum_required"
-	KeyInventAccountsSame        = "error.invent_accounts_same"
+	// KeyInventAccountsSame - парный счет равен счету склада.
+	KeyInventAccountsSame = "error.invent_accounts_same"
+	// KeyInventCurrenciesTooMany - в журнале больше двух валют (валюта журнала, склада и парного счета различны).
+	KeyInventCurrenciesTooMany = "error.invent_currencies_too_many"
 	// KeyInventLocationMismatch - у корректировки второе место хранения задано и не равно первому.
 	KeyInventLocationMismatch = "error.invent_location_mismatch"
 	// KeyInventLineSignMismatch - количество и сумма строки корректировки имеют противоположные знаки.
@@ -264,7 +244,8 @@ type InventAccount struct {
 }
 
 // InventLine - строка журнала. Qty - в минимальных единицах единицы измерения номенклатуры, Amount - в валюте
-// счета строки.
+// журнала. Account - счет остатка строки (счет склада, у перемещения - склада-источника): не хранится, заполняется
+// при чтении (см. CompleteInventJournal).
 type InventLine struct {
 	ID      int64
 	Item    LineItem
@@ -273,13 +254,10 @@ type InventLine struct {
 	Account InventAccount
 }
 
-// InventJournal - складской журнал со строками по порядку ввода (id). Поля From*/To* зависят от операции (см.
-// InventOperationID.PairOverride и др.): поступление - ToLocation (склад), FromAccount (парный счет), ToAccount (N/O);
-// списание - FromLocation (склад), FromAccount (N/O), ToAccount (парный счет); перемещение - FromLocation и
-// FromAccount (источник), ToLocation и ToAccount (получатель), контрагента и счетов строк нет; неиспользуемые поля
-// пусты.
-// "N/O" - необязательный счет остатка: пусто - игнорируется, значение - действующий счет всех строк при разноске
-// (счет самой строки не меняется).
+// InventJournal - складской журнал со строками по порядку ввода (id). Поля From*/To* зависят от операции:
+// поступление - ToLocation (склад), FromAccount (парный счет); списание - FromLocation (склад), ToAccount (парный
+// счет); перемещение - FromLocation (источник) и ToLocation (получатель), контрагента и парных счетов нет;
+// корректировка - FromLocation, FromAccount (парный счет излишков) и ToAccount (недостач). Неиспользуемые поля пусты.
 type InventJournal struct {
 	ID        InventJournalID
 	DateTime  int64
@@ -289,10 +267,19 @@ type InventJournal struct {
 	Counterparty CounterpartyRef
 	// FromLocation и ToLocation - места хранения источника и получателя (у поступления и списания используется одно).
 	FromLocation, ToLocation LocationRef
-	// FromAccount и ToAccount - счета источника и получателя вместе с валютой.
+	// FromStock и ToStock - счета складов FromLocation и ToLocation с валютой; нулевой ID - склада нет или у него нет
+	// счета.
+	FromStock, ToStock InventAccount
+	// FromAccount и ToAccount - парные счета вместе с валютой.
 	FromAccount, ToAccount InventAccount
-	// AmountSum - сумма в минимальных единицах валюты парного счета (у перемещения - счета получателя).
+	// Currency - валюта журнала H (валюта сумм строк); пустая - не определена (склад без счета).
+	Currency Currency
+	// AmountSum - сумма во второй валюте документа (AmountCurrency); без второй валюты - сумма строк.
 	AmountSum Amount
+	// LinesSum - сумма строк в валюте журнала (вычисляется при чтении, см. CompleteInventJournal).
+	LinesSum Amount
+	// AmountCurrency - вторая валюта документа X (вычисляется при чтении); пустая - второй валюты нет.
+	AmountCurrency Currency
 	// BatchID - операция главной книги, созданная разноской; 0 - журнал не разнесен.
 	BatchID BatchID
 	// Posted - журнал разнесен (BatchID != 0).
@@ -300,8 +287,8 @@ type InventJournal struct {
 	Lines  []InventLine
 }
 
-// StockLocation возвращает место хранения журнала: у списания, перемещения (источник) и корректировки - FromLocation,
-// у поступления - ToLocation.
+// StockLocation возвращает склад журнала (счет остатка строк): у списания, перемещения (источник) и корректировки -
+// FromLocation, у поступления - ToLocation.
 func (j InventJournal) StockLocation() LocationRef {
 	if j.Operation.ID.stockInFrom() {
 		return j.FromLocation
@@ -309,29 +296,83 @@ func (j InventJournal) StockLocation() LocationRef {
 	return j.ToLocation
 }
 
-// PairAccount возвращает парный (балансирующий) счет журнала: у поступления - FromAccount, у списания - ToAccount.
+// StockAccount возвращает счет склада журнала (см. StockLocation); нулевой ID - склад без счета.
+func (j InventJournal) StockAccount() InventAccount {
+	if j.Operation.ID.stockInFrom() {
+		return j.FromStock
+	}
+	return j.ToStock
+}
+
+// PairAccount возвращает парный (балансирующий) счет журнала: у поступления - FromAccount, у списания - ToAccount, у
+// корректировки - любой заданный (их валюты совпадают; первым берется FromAccount), у перемещения - пустой.
 func (j InventJournal) PairAccount() InventAccount {
-	pair, _ := j.Operation.ID.PairOverride(j.FromAccount, j.ToAccount)
-	return pair
+	switch op := j.Operation.ID; {
+	case op.isTransfer():
+		return InventAccount{}
+	case op.isWriteoff():
+		return j.ToAccount
+	case op.isCorrection() && j.FromAccount.ID == 0:
+		return j.ToAccount
+	}
+	return j.FromAccount
 }
 
-// OverrideAccount возвращает счет остатка "N/O": у поступления - ToAccount, у списания - FromAccount; нулевой ID -
-// не задан (действуют счета строк).
-func (j InventJournal) OverrideAccount() InventAccount {
-	_, override := j.Operation.ID.PairOverride(j.FromAccount, j.ToAccount)
-	return override
+// secondCandidates возвращает счета, валюта которых может быть второй валютой журнала, вместе с полями журнала, по
+// которым она определена (по убыванию предпочтения): поступление - склад и парный счет; списание и корректировка -
+// парный счет; перемещение - склад-получатель.
+func (j InventJournal) secondCandidates() ([]InventAccount, []string) {
+	op := j.Operation.ID
+	switch {
+	case op.isIncome():
+		return []InventAccount{j.ToStock, j.FromAccount}, []string{FieldInventToLocation, FieldInventFromAccount}
+	case op.isTransfer():
+		return []InventAccount{j.ToStock}, []string{FieldInventToLocation}
+	case op.isCorrection():
+		if j.FromAccount.ID == 0 {
+			return []InventAccount{j.ToAccount}, []string{FieldInventToAccount}
+		}
+		return []InventAccount{j.FromAccount}, []string{FieldInventFromAccount}
+	}
+	return []InventAccount{j.ToAccount}, []string{FieldInventToAccount}
 }
 
-// EffectiveLines возвращает копию строк с действующими счетами: счет "N/O" шапки, если он задан, иначе счет самой
-// строки (у перемещения - всегда счет источника). Валюта действующего счета строки - валюта этого счета.
-func (j InventJournal) EffectiveLines() []InventLine {
-	lines := slices.Clone(j.Lines)
-	if override := j.OverrideAccount(); override.ID != 0 {
-		for i := range lines {
-			lines[i].Account = override
+// SecondCurrency возвращает вторую валюту журнала X и поле журнала, которым она определена: первую валюту счетов
+// secondCandidates, отличную от валюты журнала; пустая валюта - второй валюты нет. У поступления с тремя различными
+// валютами (журнала, склада и парного счета) возвращается валюта склада (см. InventPostViolations).
+func (j InventJournal) SecondCurrency() (Currency, string) {
+	accounts, fields := j.secondCandidates()
+	for i, a := range accounts {
+		if a.ID != 0 && a.Currency.ID != "" && a.Currency.ID != j.Currency.ID {
+			return a.Currency, fields[i]
 		}
 	}
-	return lines
+	return Currency{}, ""
+}
+
+// PostCurrency возвращает валюту журнала, с которой он разносится: у списания, перемещения и корректировки - валюта
+// счета склада (если он задан; сохраненная валюта могла устареть при смене счета склада), у поступления - сохраненная
+// валюта, а если она пуста - валюта счета склада.
+func (j InventJournal) PostCurrency() Currency {
+	stock := j.StockAccount()
+	if stock.ID != 0 && (j.Operation.ID.stockInFrom() || j.Currency.ID == "") {
+		return stock.Currency
+	}
+	return j.Currency
+}
+
+// CompleteInventJournal заполняет вычисляемые поля прочитанного журнала: счет остатка строк (счет склада), сумму
+// строк (при переполнении - 0) и вторую валюту.
+func CompleteInventJournal(j InventJournal) InventJournal {
+	stock := j.StockAccount()
+	lines := slices.Clone(j.Lines)
+	for i := range lines {
+		lines[i].Account = stock
+	}
+	j.Lines = lines
+	j.LinesSum, _ = InventLinesSum(lines)
+	j.AmountCurrency, _ = j.SecondCurrency()
+	return j
 }
 
 // InventFilter - фильтр списка журналов; нулевые значения - без ограничения.
@@ -347,20 +388,17 @@ type InventFilter struct {
 	Number string
 }
 
-// InventLineInput - значения строки при сохранении; AccountID = 0 - подставить счет по умолчанию от группы.
+// InventLineInput - значения строки при сохранении (счет строки не вводится: это счет склада).
 type InventLineInput struct {
-	ItemID    ItemID
-	Qty       Quantity
-	Amount    Amount
-	AccountID AccountID
+	ItemID ItemID
+	Qty    Quantity
+	Amount Amount
 }
 
 // InventInput - значения журнала при создании и изменении; строки заменяют прежние целиком. Нулевой DateTime
 // заменяется текущим моментом, пустой OperationID - "income"; CounterpartyID = 0 - без контрагента. Значения From*/To*
-// зависят от операции (см. InventJournal); неиспользуемое место хранения должно быть 0. Пустой парный счет (0)
-// подставляется по умолчанию от контрагента (для поступления - счет источника поступлений, для списания - счет
-// списания). У перемещения контрагента нет, оба места хранения и оба счета обязательны, счета строк
-// (InventLineInput.AccountID) игнорируются (в БД - NULL), действующий счет всех строк - счет источника.
+// зависят от операции (см. InventJournal); неиспользуемые должны быть 0. Пустой парный счет (0) подставляется по
+// умолчанию от контрагента (у поступления - счет поступлений, у списания - счет списания, с подбором по валюте).
 type InventInput struct {
 	DateTime       int64
 	Note           string
@@ -368,16 +406,19 @@ type InventInput struct {
 	CounterpartyID CounterpartyID
 	// FromLocationID и ToLocationID - места хранения источника и получателя.
 	FromLocationID, ToLocationID LocationID
-	// FromAccountID и ToAccountID - счета источника и получателя; валюты определяются счетами.
+	// FromAccountID и ToAccountID - парные счета; валюты определяются счетами.
 	FromAccountID, ToAccountID AccountID
-	// AmountSum учитывается только при разных валютах парного счета и действующих счетов строк (иначе вычисляется);
-	// у перемещения - в валюте счета получателя, учитывается при разных валютах источника и получателя.
+	// CurrencyID - валюта журнала; учитывается только у поступления (пусто - валюта склада, без счета склада -
+	// валюта БД по умолчанию).
+	CurrencyID CurrencyID
+	// AmountSum - сумма во второй валюте; учитывается только при второй валюте, отличной от валюты журнала (иначе
+	// вычисляется).
 	AmountSum Amount
 	Lines     []InventLineInput
 }
 
-// StockLocationID возвращает место хранения журнала: у списания, перемещения (источник) и корректировки -
-// FromLocationID, у поступления - ToLocationID.
+// StockLocationID возвращает склад журнала: у списания, перемещения (источник) и корректировки - FromLocationID, у
+// поступления - ToLocationID.
 func (in InventInput) StockLocationID() LocationID {
 	if in.OperationID.stockInFrom() {
 		return in.FromLocationID
@@ -385,78 +426,73 @@ func (in InventInput) StockLocationID() LocationID {
 	return in.ToLocationID
 }
 
-// unusedLocationID возвращает место хранения, которое операция не использует (у перемещения и корректировки - 0:
-// у перемещения используются оба, у корректировки второе проверяется отдельно).
-func (in InventInput) unusedLocationID() LocationID {
-	switch {
-	case in.OperationID.isTransfer(), in.OperationID.isCorrection():
-		return 0
-	case in.OperationID.isWriteoff():
-		return in.ToLocationID
-	}
-	return in.FromLocationID
-}
-
-// PairAccountID возвращает парный счет: у поступления - FromAccountID, у списания и перемещения (счет получателя) -
-// ToAccountID.
+// PairAccountID возвращает парный счет: у поступления - FromAccountID, у списания - ToAccountID, у перемещения и
+// корректировки - 0 (у корректировки два парных счета, см. InventJournal).
 func (in InventInput) PairAccountID() AccountID {
-	if in.OperationID.pairInTo() {
+	switch {
+	case in.OperationID.isIncome():
+		return in.FromAccountID
+	case in.OperationID.isWriteoff():
 		return in.ToAccountID
 	}
-	return in.FromAccountID
+	return 0
 }
 
-// OverrideAccountID возвращает счет остатка "N/O": у поступления - ToAccountID, у списания и перемещения (счет
-// источника) - FromAccountID, у корректировки "N/O" нет (0).
-func (in InventInput) OverrideAccountID() AccountID {
-	if in.OperationID.isCorrection() {
-		return 0
-	}
-	if in.OperationID.pairInTo() {
-		return in.FromAccountID
-	}
-	return in.ToAccountID
-}
-
-// InventItemDefault - счет по умолчанию для номенклатуры; нулевой ID счета - не задан.
-type InventItemDefault struct {
-	Item    ItemID
-	Account InventAccount
-}
-
-// InventDefaults - счета по умолчанию для ввода журнала.
+// InventDefaults - значения по умолчанию для ввода журнала.
 type InventDefaults struct {
-	// PairAccount - действующий счет источника поступлений (для списания - счета списания) контрагента; нулевой
-	// ID - не задан.
+	// PairAccount - парный счет от контрагента (счет поступлений, у списания - счет списания) с подбором по валюте;
+	// нулевой ID - не задан.
 	PairAccount InventAccount
-	// Items - по одному элементу на каждую запрошенную номенклатуру, в порядке запроса.
-	Items []InventItemDefault
 }
 
-// InventInputViolations проверяет значения журнала, не требующие БД: дату, место хранения (обязательно используемое
-// операцией, неиспользуемое пусто), количества и суммы (то, что иначе отклонили бы ограничения БД). Существование
-// справочников и пригодность счетов проверяет слой БД.
+// InventInputViolations проверяет значения журнала, не требующие БД: дату, места хранения (используемые операцией
+// обязательны), неиспользуемые поля (пусты), количества и суммы (то, что иначе отклонили бы ограничения БД).
+// Существование справочников и пригодность счетов проверяет слой БД.
 func InventInputViolations(in InventInput) []Violation {
 	var vs []Violation
 	if !ValidDateTime(in.DateTime) {
 		vs = append(vs, InventDateInvalid(in.DateTime))
 	}
-	switch {
-	case in.OperationID.isTransfer():
+	switch op := in.OperationID; {
+	case op.isTransfer():
 		vs = append(vs, inventTransferInputViolations(in)...)
-	case in.OperationID.isCorrection():
+	case op.isCorrection():
 		vs = append(vs, inventCorrectionInputViolations(in)...)
 	default:
-		if in.StockLocationID() == 0 {
-			vs = append(vs, InventLocationRequired(in.OperationID.StockLocationField()))
-		}
-		if in.unusedLocationID() != 0 {
-			vs = append(vs, InventFieldUnused(in.OperationID.UnusedLocationField()))
-		}
+		vs = append(vs, inventStockInputViolations(in)...)
 	}
 	if in.AmountSum < 0 && in.OperationID.SignMode() != InventSignSigned {
 		vs = append(vs, InventAmountInvalid(FieldInventAmountSum, in.AmountSum))
 	}
+	return append(vs, inventLineInputViolations(in)...)
+}
+
+// inventStockInputViolations проверяет шапку поступления и списания: склад обязателен, неиспользуемые склад и счет пусты.
+func inventStockInputViolations(in InventInput) []Violation {
+	var vs []Violation
+	op := in.OperationID
+	if in.StockLocationID() == 0 {
+		vs = append(vs, InventLocationRequired(op.StockLocationField()))
+	}
+	// Поступление: склад-получатель и парный счет-источник; списание - наоборот.
+	unusedLocation, unusedAccount := in.FromLocationID, in.ToAccountID
+	locField, accField := FieldInventFromLocation, FieldInventToAccount
+	if op.isWriteoff() {
+		unusedLocation, unusedAccount = in.ToLocationID, in.FromAccountID
+		locField, accField = FieldInventToLocation, FieldInventFromAccount
+	}
+	if unusedLocation != 0 {
+		vs = append(vs, InventFieldUnused(locField))
+	}
+	if unusedAccount != 0 {
+		vs = append(vs, InventFieldUnused(accField))
+	}
+	return vs
+}
+
+// inventLineInputViolations проверяет количества и суммы строк по способу хранения знака операции.
+func inventLineInputViolations(in InventInput) []Violation {
+	var vs []Violation
 	for i, l := range in.Lines {
 		// У типов с положительным и отрицательным способом хранения знака вводятся только положительные количества и
 		// неотрицательные суммы (знак в БД ставит код); со знаком (signed) - любые значения, в том числе нули, но не
@@ -477,8 +513,8 @@ func InventInputViolations(in InventInput) []Violation {
 	return vs
 }
 
-// inventTransferInputViolations проверяет шапку перемещения: оба места хранения и оба счета обязательны, контрагента
-// нет.
+// inventTransferInputViolations проверяет шапку перемещения: оба места хранения обязательны, контрагента и парных
+// счетов нет.
 func inventTransferInputViolations(in InventInput) []Violation {
 	var vs []Violation
 	if in.FromLocationID == 0 {
@@ -487,47 +523,28 @@ func inventTransferInputViolations(in InventInput) []Violation {
 	if in.ToLocationID == 0 {
 		vs = append(vs, InventLocationRequired(FieldInventToLocation))
 	}
-	if in.FromAccountID == 0 {
-		vs = append(vs, InventPairAccountRequired(FieldInventFromAccount))
-	}
-	if in.ToAccountID == 0 {
-		vs = append(vs, InventPairAccountRequired(FieldInventToAccount))
-	}
 	if in.CounterpartyID != 0 {
 		vs = append(vs, InventFieldUnused(FieldInventCounterparty))
+	}
+	if in.FromAccountID != 0 {
+		vs = append(vs, InventFieldUnused(FieldInventFromAccount))
+	}
+	if in.ToAccountID != 0 {
+		vs = append(vs, InventFieldUnused(FieldInventToAccount))
 	}
 	return vs
 }
 
-// InventTransferAmountSumViolations проверяет сумму шапки перемещения при сохранении и разноске: при разных валютах
-// источника from и получателя to сумма amount_sum (в валюте получателя) обязательна и положительна, если сумма строк
-// linesSum (в валюте источника) положительна (при нулевой сумме строк допустим и нуль). Счета не заданы - без
-// нарушений (их обязательность проверяется отдельно).
-func InventTransferAmountSumViolations(from, to InventAccount, linesSum, amountSum Amount) []Violation {
-	if from.ID == 0 || to.ID == 0 || from.Currency.ID == to.Currency.ID {
+// InventTransferAmountSumViolations проверяет сумму перемещения при сохранении: при второй валюте (склад-получатель в
+// другой валюте) amount_sum обязательна и положительна, если сумма строк linesSum положительна.
+func InventTransferAmountSumViolations(j InventJournal, linesSum, amountSum Amount) []Violation {
+	if second, _ := j.SecondCurrency(); second.ID == "" || j.FromStock.ID == 0 {
 		return nil
 	}
 	if amountSum <= 0 && linesSum > 0 {
 		return []Violation{InventAmountSumRequired()}
 	}
 	return nil
-}
-
-// InventLinesCurrency возвращает единую валюту счетов строк; ok = false, если счет задан не у всех строк, строк нет
-// или валюты счетов разные.
-func InventLinesCurrency(lines []InventLine) (c CurrencyID, ok bool) {
-	for _, l := range lines {
-		if l.Account.ID == 0 {
-			return "", false
-		}
-		switch {
-		case c == "":
-			c = l.Account.Currency.ID
-		case c != l.Account.Currency.ID:
-			return "", false
-		}
-	}
-	return c, c != ""
 }
 
 // InventLinesSum возвращает сумму amount строк; переполнение - ошибка.
@@ -542,326 +559,14 @@ func InventLinesSum(lines []InventLine) (Amount, error) {
 	return sum, nil
 }
 
-// InventAmountSum возвращает значение amount_sum, которое сохраняется вместе с журналом: при одной валюте парного
-// счета и действующих счетов строк lines (см. InventJournal.EffectiveLines) - сумма amount строк (введенное значение
-// не учитывается), иначе - введенное.
-func InventAmountSum(pair InventAccount, lines []InventLine, input Amount) (Amount, error) {
-	cur, ok := InventLinesCurrency(lines)
-	if !ok || pair.ID == 0 || pair.Currency.ID != cur {
+// InventAmountSum возвращает значение amount_sum, которое сохраняется вместе с журналом j (валюта, склады, парные
+// счета и строки уже определены): без второй валюты - сумма строк (введенное значение не учитывается), иначе -
+// введенное.
+func InventAmountSum(j InventJournal, input Amount) (Amount, error) {
+	if second, _ := j.SecondCurrency(); second.ID != "" {
 		return input, nil
 	}
-	return InventLinesSum(lines)
-}
-
-// InventPostPlan - итог проверки разноски: из чего строятся проводки операции главной книги.
-type InventPostPlan struct {
-	// SameCurrency - валюты парного счета и действующих счетов строк совпадают (торговых проводок нет).
-	SameCurrency bool
-	// PairCurrency и LinesCurrency - валюты парного счета и действующих счетов строк.
-	PairCurrency, LinesCurrency CurrencyID
-	// LinesSum - сумма amount строк (в валюте строк).
-	LinesSum Amount
-	// AmountSum - сумма шапки (в валюте парного счета): сумма строк при одной валюте, иначе сохраненное значение
-	// журнала.
-	AmountSum Amount
-	// PairField и LinesField - поля журнала, по которым определены валюты парного счета и счетов строк (для
-	// нарушений): парный счет; "lines" либо поле счета "N/O", если он задан.
-	PairField, LinesField string
-	// HasSurplus и HasShortage - у корректировки есть действующие строки излишка и недостачи (для каждого направления
-	// создается своя парная проводка).
-	HasSurplus, HasShortage bool
-	// PairSurplus и PairShortage - суммы парных проводок корректировки (излишки: кредит from_account, недостачи:
-	// дебет to_account) в валюте парных счетов, неотрицательные; PairSurplus - PairShortage = AmountSum.
-	PairSurplus, PairShortage Amount
-}
-
-// InventPostViolations проверяет журнал перед разноской: строки есть, парный счет и действующие счета строк
-// выбраны (счет строки нужен, только если счет "N/O" шапки не задан), количества положительны, суммы строк
-// положительны (у списания - неотрицательны, но их сумма положительна: иначе проводку парного счета не создать),
-// действующие счета строк в одной валюте, при разных валютах задан amount_sum, при одной валюте парный счет не равен
-// действующему счету строки. Возвращает план проводок и все найденные нарушения.
-func InventPostViolations(j InventJournal) (InventPostPlan, []Violation) {
-	switch {
-	case j.Operation.ID.isTransfer():
-		return inventTransferPostViolations(j)
-	case j.Operation.ID.isCorrection():
-		return inventCorrectionPostViolations(j)
-	}
-	return inventPairPostViolations(j)
-}
-
-// inventPairPostViolations проверяет перед разноской журнал с парным счетом (поступление и списание).
-func inventPairPostViolations(j InventJournal) (InventPostPlan, []Violation) {
-	var vs []Violation
-	op := j.Operation.ID
-	pair, override := j.PairAccount(), j.OverrideAccount()
-	lines := j.EffectiveLines()
-	if len(lines) == 0 {
-		vs = append(vs, InventLinesRequired())
-	}
-	if pair.ID == 0 {
-		vs = append(vs, InventPairAccountRequired(op.PairAccountField()))
-	}
-	sum, lineVs := inventLineViolations(lines, true)
-	vs = append(vs, lineVs...)
-	plan := InventPostPlan{PairCurrency: pair.Currency.ID, LinesSum: sum, AmountSum: j.AmountSum,
-		PairField: op.PairAccountField(), LinesField: FieldInventLines}
-	if override.ID != 0 {
-		plan.LinesField = op.OverrideAccountField()
-	}
-	var currencies []CurrencyID
-	for _, l := range lines {
-		if l.Account.ID != 0 && !slices.Contains(currencies, l.Account.Currency.ID) {
-			currencies = append(currencies, l.Account.Currency.ID)
-		}
-	}
-	slices.Sort(currencies)
-	switch {
-	case len(currencies) > 1:
-		return plan, append(vs, InventLinesCurrencyMixed(currencies))
-	case len(currencies) == 0 || pair.ID == 0:
-		return plan, vs
-	}
-	plan.LinesCurrency = currencies[0]
-	if plan.PairCurrency != plan.LinesCurrency {
-		if j.AmountSum <= 0 {
-			vs = append(vs, InventAmountSumRequired())
-		}
-		return plan, vs
-	}
-	plan.SameCurrency, plan.AmountSum = true, sum
-	switch {
-	case override.ID != 0:
-		if override.ID == pair.ID {
-			vs = append(vs, InventAccountsSameField(op.OverrideAccountField(), pair.ID))
-		}
-	default:
-		for i, l := range lines {
-			if l.Account.ID == pair.ID {
-				vs = append(vs, InventAccountsSame(i, l.Account.ID))
-			}
-		}
-	}
-	return plan, vs
-}
-
-// inventTransferPostViolations проверяет перемещение перед разноской: строки есть, оба места хранения и оба счета
-// выбраны, количества положительны, суммы строк неотрицательны (нули допустимы), при разных валютах источника и
-// получателя задан amount_sum. План: PairCurrency - валюта получателя, LinesCurrency - валюта источника (в ней
-// суммы строк), PairField - to_account_id, LinesField - from_account_id; при одной валюте AmountSum - сумма строк.
-func inventTransferPostViolations(j InventJournal) (InventPostPlan, []Violation) {
-	var vs []Violation
-	from, to := j.FromAccount, j.ToAccount
-	if len(j.Lines) == 0 {
-		vs = append(vs, InventLinesRequired())
-	}
-	if j.FromLocation.ID == 0 {
-		vs = append(vs, InventLocationRequired(FieldInventFromLocation))
-	}
-	if j.ToLocation.ID == 0 {
-		vs = append(vs, InventLocationRequired(FieldInventToLocation))
-	}
-	if from.ID == 0 {
-		vs = append(vs, InventPairAccountRequired(FieldInventFromAccount))
-	}
-	if to.ID == 0 {
-		vs = append(vs, InventPairAccountRequired(FieldInventToAccount))
-	}
-	sum, lineVs := inventLineViolations(j.Lines, false)
-	vs = append(vs, lineVs...)
-	plan := InventPostPlan{PairCurrency: to.Currency.ID, LinesCurrency: from.Currency.ID, LinesSum: sum, AmountSum: j.AmountSum,
-		PairField: FieldInventToAccount, LinesField: FieldInventFromAccount}
-	if from.ID == 0 || to.ID == 0 {
-		return plan, vs
-	}
-	if plan.PairCurrency != plan.LinesCurrency {
-		return plan, append(vs, InventTransferAmountSumViolations(from, to, sum, j.AmountSum)...)
-	}
-	plan.SameCurrency, plan.AmountSum = true, sum
-	return plan, vs
-}
-
-// inventLineViolations проверяет каждую строку журнала (счет выбран - если needAccount, количество положительно, сумма
-// неотрицательна; ноль допустим) и возвращает сумму amount строк, которые можно сложить.
-func inventLineViolations(lines []InventLine, needAccount bool) (sum Amount, vs []Violation) {
-	for i, l := range lines {
-		if needAccount && l.Account.ID == 0 {
-			vs = append(vs, InventLineAccountRequired(i))
-		}
-		if l.Qty <= 0 {
-			vs = append(vs, InventQtyInvalid(i, l.Qty))
-		}
-		if l.Amount < 0 {
-			vs = append(vs, InventAmountInvalid(LineAmountField(i), l.Amount))
-			continue
-		}
-		var err error
-		if sum, err = AddAmounts(sum, l.Amount); err != nil {
-			vs = append(vs, InventAmountInvalid(LineAmountField(i), l.Amount))
-		}
-	}
-	return sum, vs
-}
-
-// Номера проводок разнесенного журнала (см. InventLines): 0 - проводка парного счета, 1..n - проводки строк журнала
-// (проводка 1+i - строка i), затем при разных валютах пара торговых проводок.
-const inventLineHeader = 0
-
-// InventLines строит проводки операции главной книги для разноски журнала. Поступление: кредит парного счета на
-// AmountSum с контрагентом журнала, на каждую строку дебет ее действующего счета (счет "N/O" шапки, если задан, иначе
-// счет строки) на amount с номенклатурой, местом хранения и количеством, а при разных валютах - еще дебет торгового
-// счета валюты парного счета на AmountSum и кредит торгового счета валюты строк на сумму строк. Списание зеркально:
-// дебет парного счета на AmountSum с контрагентом, на каждую строку кредит ее действующего счета на amount с
-// номенклатурой, местом хранения и отрицательным количеством, а при разных валютах - кредит торгового счета валюты
-// парного счета и дебет торгового счета валюты строк. pairTrading и linesTrading - торговые счета этих валют (нужны
-// только при разных валютах). Проводки перемещения - см. inventTransferLines.
-func InventLines(j InventJournal, p InventPostPlan, pairTrading, linesTrading AccountID) []BatchLineInput {
-	switch {
-	case j.Operation.ID.isTransfer():
-		return inventTransferLines(j, p, pairTrading, linesTrading)
-	case j.Operation.ID.isCorrection():
-		return inventCorrectionLines(j, p, pairTrading, linesTrading)
-	}
-	sign := Amount(1) // знак проводок строк: поступление - дебет (+), списание - кредит (-)
-	if j.Operation.ID.isWriteoff() {
-		sign = -1
-	}
-	lines := make([]BatchLineInput, 0, len(j.Lines)+3)
-	lines = append(lines, BatchLineInput{AccountID: j.PairAccount().ID, Amount: -sign * p.AmountSum, CounterpartyID: j.Counterparty.ID})
-	loc := j.StockLocation().ID
-	for _, l := range j.EffectiveLines() {
-		lines = append(lines, BatchLineInput{AccountID: l.Account.ID, Amount: sign * l.Amount, ItemID: l.Item.ID,
-			LocationID: loc, Qty: Quantity(sign) * l.Qty})
-	}
-	if !p.SameCurrency {
-		lines = append(lines, BatchLineInput{AccountID: pairTrading, Amount: sign * p.AmountSum},
-			BatchLineInput{AccountID: linesTrading, Amount: -sign * p.LinesSum})
-	}
-	return lines
-}
-
-// InventTransferDestAmounts распределяет сумму получателя destSum (в валюте получателя) по строкам перемещения
-// пропорционально их суммам в валюте источника: строка i, кроме последней, получает floor(destSum * amount_i / srcSum),
-// остаток округления (в том числе при нулевой srcSum - вся сумма) достается последней строке. Сумма результата равна
-// destSum; srcSum - сумма amount строк.
-func InventTransferDestAmounts(lines []InventLine, srcSum, destSum Amount) []Amount {
-	res := make([]Amount, len(lines))
-	if len(lines) == 0 {
-		return res
-	}
-	last := len(lines) - 1
-	rest := destSum
-	if srcSum > 0 {
-		for i := range last {
-			part := new(big.Int).Mul(big.NewInt(int64(destSum)), big.NewInt(int64(lines[i].Amount)))
-			part.Quo(part, big.NewInt(int64(srcSum)))
-			res[i] = Amount(part.Int64()) // не больше destSum: помещается в int64
-			rest -= res[i]
-		}
-	}
-	res[last] = rest
-	return res
-}
-
-// inventTransferLines строит проводки перемещения: по каждой строке кредит счета источника на -amount с номенклатурой,
-// местом хранения источника и количеством -qty, затем по каждой строке дебет счета получателя на долю суммы получателя
-// (см. InventTransferDestAmounts) с номенклатурой, местом хранения получателя и количеством +qty; при разных валютах -
-// дебет торгового счета валюты источника на сумму строк и кредит торгового счета валюты получателя на amount_sum.
-// Номера проводок: 0..n-1 - источник (строка i), n..2n-1 - получатель (строка i), 2n и 2n+1 - торговые проводки.
-// pairTrading - торговый счет валюты получателя, linesTrading - валюты источника (см. InventPostPlan).
-func inventTransferLines(j InventJournal, p InventPostPlan, pairTrading, linesTrading AccountID) []BatchLineInput {
-	lines := make([]BatchLineInput, 0, 2*len(j.Lines)+2)
-	for _, l := range j.Lines {
-		lines = append(lines, BatchLineInput{AccountID: j.FromAccount.ID, Amount: -l.Amount, ItemID: l.Item.ID,
-			LocationID: j.FromLocation.ID, Qty: -l.Qty})
-	}
-	dest := InventTransferDestAmounts(j.Lines, p.LinesSum, p.AmountSum)
-	for i, l := range j.Lines {
-		lines = append(lines, BatchLineInput{AccountID: j.ToAccount.ID, Amount: dest[i], ItemID: l.Item.ID,
-			LocationID: j.ToLocation.ID, Qty: l.Qty})
-	}
-	if !p.SameCurrency {
-		lines = append(lines, BatchLineInput{AccountID: linesTrading, Amount: p.LinesSum},
-			BatchLineInput{AccountID: pairTrading, Amount: -p.AmountSum})
-	}
-	return lines
-}
-
-// inventTransferFieldOf возвращает поле перемещения для нарушения проводки с номером k и путем-суффиксом suffix (см.
-// inventTransferLines): проводки источника и получателя - поле счета или места хранения источника либо получателя,
-// номенклатура и количество - поля самой строки журнала; торговые проводки - счет источника и получателя.
-func inventTransferFieldOf(k, n int, suffix string) string {
-	switch {
-	case n == 0:
-		return ""
-	case k == 2*n:
-		return FieldInventFromAccount
-	case k == 2*n+1:
-		return FieldInventToAccount
-	case k < 0 || k > 2*n+1:
-		return ""
-	}
-	i := k % n
-	account, location := FieldInventFromAccount, FieldInventFromLocation
-	if k >= n {
-		account, location = FieldInventToAccount, FieldInventToLocation
-	}
-	switch suffix {
-	case suffixItem:
-		return LineItemField(i)
-	case suffixQty:
-		return LineQtyField(i)
-	case suffixLocation:
-		return location
-	}
-	return account
-}
-
-// InventFieldOf возвращает поле журнала, которое нужно исправить при нарушении проведения v его операции (по
-// пути поля проводки "lines[k].xxx", k - номер из InventLines). Нарушение контрагента проводки парного счета
-// относится к контрагенту журнала, остальные - к парному счету; проводка строки i - к счету строки i (при заданном
-// счете "N/O" шапки - к нему); торговые проводки - к парному счету и к строкам (или счету "N/O"). Пусто, если поле
-// неизвестно.
-func InventFieldOf(v Violation, j InventJournal) string {
-	rest, ok := strings.CutPrefix(v.Field, "lines[")
-	if !ok {
-		return ""
-	}
-	num, suffix, ok := strings.Cut(rest, "].")
-	if !ok {
-		return ""
-	}
-	k, err := strconv.Atoi(num)
-	if err != nil {
-		return ""
-	}
-	n, op := len(j.Lines), j.Operation.ID
-	switch {
-	case op.isTransfer():
-		return inventTransferFieldOf(k, n, suffix)
-	case op.isCorrection():
-		return inventCorrectionFieldOf(k, suffix, j)
-	}
-	linesField := func(i int) string {
-		if j.OverrideAccount().ID != 0 {
-			return op.OverrideAccountField()
-		}
-		if i < 0 {
-			return FieldInventLines
-		}
-		return LineAccountField(i)
-	}
-	switch {
-	case k == inventLineHeader && suffix == suffixCounterparty:
-		return FieldInventCounterparty
-	case k == inventLineHeader, k == n+1:
-		return op.PairAccountField()
-	case k >= 1 && k <= n:
-		return linesField(k - 1)
-	case k == n+2:
-		return linesField(-1)
-	}
-	return ""
+	return InventLinesSum(j.Lines)
 }
 
 func inventIDParams(id int64) map[string]string {
@@ -884,6 +589,12 @@ func InventOperationUnknown(id InventOperationID) Violation {
 func InventCounterpartyUnknown(id CounterpartyID) Violation {
 	return Violation{Field: FieldInventCounterparty, Key: KeyInventCounterpartyUnknown, Params: inventIDParams(int64(id)),
 		Message: fmt.Sprintf("unknown counterparty %d", id)}
+}
+
+// InventCurrencyUnknown создает нарушение "валюты журнала нет в справочнике".
+func InventCurrencyUnknown(id CurrencyID) Violation {
+	return Violation{Field: FieldInventCurrency, Key: KeyInventCurrencyUnknown, Params: map[string]string{"id": string(id)},
+		Message: fmt.Sprintf("unknown inventory journal currency %q", id)}
 }
 
 // InventLocationRequired создает нарушение "место хранения журнала не выбрано" (field - поле места хранения).
@@ -953,11 +664,6 @@ func InventPairAccountRequired(field string) Violation {
 	return Violation{Field: field, Key: KeyInventPairAccountRequired, Message: "inventory journal paired account is required"}
 }
 
-// InventLineAccountRequired создает нарушение "счет строки не выбран" (i - номер строки).
-func InventLineAccountRequired(i int) Violation {
-	return Violation{Field: LineAccountField(i), Key: KeyInventLineAccountRequired, Message: fmt.Sprintf("line %d account is required", i)}
-}
-
 // InventQtyInvalid создает нарушение "количество строки недопустимо" (при сохранении - ноль, при разноске - не
 // больше нуля).
 func InventQtyInvalid(i int, v Quantity) Violation {
@@ -969,30 +675,23 @@ func InventAmountInvalid(field string, v Amount) Violation {
 	return Violation{Field: field, Key: KeyInventAmountInvalid, Message: fmt.Sprintf("amount %d of %s is invalid", v, field)}
 }
 
-// InventLinesCurrencyMixed создает нарушение "счета строк в разных валютах".
-func InventLinesCurrencyMixed(currencies []CurrencyID) Violation {
-	return Violation{Field: FieldInventLines, Key: KeyInventLinesCurrencyMixed,
-		Params:  map[string]string{paramCurrencies: currencyList(currencies)},
-		Message: fmt.Sprintf("line accounts have different currencies %s", currencyList(currencies))}
-}
-
-// InventAmountSumRequired создает нарушение "при разных валютах нужна сумма шапки".
+// InventAmountSumRequired создает нарушение "при второй валюте нужна сумма шапки".
 func InventAmountSumRequired() Violation {
 	return Violation{Field: FieldInventAmountSum, Key: KeyInventAmountSumRequired,
-		Message: "amount_sum must be positive when paired account and line currencies differ"}
+		Message: "amount_sum must be positive when the journal has a second currency"}
 }
 
-// InventAccountsSame создает нарушение "парный счет равен счету строки при одной валюте" (i - номер строки).
-func InventAccountsSame(i int, id AccountID) Violation {
-	return Violation{Field: LineAccountField(i), Key: KeyInventAccountsSame, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("paired account %d equals the account of line %d", id, i)}
-}
-
-// InventAccountsSameField создает нарушение "парный счет равен счету "N/O" шапки при одной валюте" (field - поле
-// счета "N/O").
-func InventAccountsSameField(field string, id AccountID) Violation {
+// InventAccountsSame создает нарушение "парный счет равен счету склада" (field - поле парного счета).
+func InventAccountsSame(field string, id AccountID) Violation {
 	return Violation{Field: field, Key: KeyInventAccountsSame, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("paired account %d equals the line account override in %s", id, field)}
+		Message: fmt.Sprintf("paired account %d in %s equals the location account", id, field)}
+}
+
+// InventCurrenciesTooMany создает нарушение "в журнале больше двух валют" (field - поле парного счета).
+func InventCurrenciesTooMany(field string, currencies []CurrencyID) Violation {
+	list := JoinCurrencies(currencies)
+	return Violation{Field: field, Key: KeyInventCurrenciesTooMany, Params: map[string]string{paramCurrencies: list},
+		Message: fmt.Sprintf("inventory journal has more than two currencies %s", list)}
 }
 
 // InventLocationMismatch создает нарушение "второе место хранения корректировки не равно первому" (field - поле

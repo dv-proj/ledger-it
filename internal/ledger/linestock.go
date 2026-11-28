@@ -20,9 +20,9 @@ const (
 	KeyLineQtyWithoutItem = "error.line_qty_without_item"
 	// KeyLineQtySign - знак количества противоположен знаку суммы проводки (при проведении).
 	KeyLineQtySign = "error.line_qty_sign"
-	// KeyLineStockAccountInvalid - счет проводки по номенклатуре-ТМЦ виртуальный или торговый: остаток на нем
-	// не ведется (при проведении).
-	KeyLineStockAccountInvalid = "error.line_stock_account_invalid"
+	// KeyLineStockAccountMismatch - счет проводки по номенклатуре-ТМЦ не равен счету ее склада (или у склада нет
+	// счета): остаток склада ведется только на его счете (при проведении).
+	KeyLineStockAccountMismatch = "error.line_stock_account_mismatch"
 	// KeyStockInsufficient - проведение сделало бы остаток номенклатуры в месте хранения недопустимым
 	// (отрицательное количество или сумма, сумма без количества).
 	KeyStockInsufficient = "error.stock_insufficient"
@@ -84,56 +84,49 @@ func LineQtySign(index int) Violation {
 		Message: fmt.Sprintf("line %d: quantity and amount have opposite signs", index)}
 }
 
-// LineStockAccountInvalid создает нарушение "на счете проводки с номером index остаток не ведется" (счет
-// виртуальный или торговый).
-func LineStockAccountInvalid(index int, id AccountID) Violation {
-	return Violation{Field: LineAccountField(index), Key: KeyLineStockAccountInvalid,
-		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
-		Message: fmt.Sprintf("line %d: stock cannot be held on a virtual or trading account", index)}
+// LineStockAccountMismatch создает нарушение "счет проводки с номером index не равен счету ее склада"; account -
+// полный код счета склада (пусто - у склада нет счета).
+func LineStockAccountMismatch(index int, account string) Violation {
+	return Violation{Field: LineAccountField(index), Key: KeyLineStockAccountMismatch,
+		Params:  map[string]string{"account": account},
+		Message: fmt.Sprintf("line %d: stock must be posted to the location account %q", index, account)}
 }
 
-// StockKey - ключ остатка: номенклатура, место хранения и счет. Валюта остатка - валюта счета, в ключ не
-// входит и хранится для удобства (она определяется счетом).
+// StockKey - ключ остатка: номенклатура и место хранения. Счет и валюта остатка - счет склада и его валюта.
 type StockKey struct {
 	Item     ItemID
 	Location LocationID
-	Account  AccountID
-	Currency CurrencyID
 }
 
-// StockNames - названия для текста нарушений остатка: номенклатура, код места хранения и полный код счета.
+// StockNames - названия для текста нарушений остатка: номенклатура и код места хранения.
 type StockNames struct {
-	Item, Location, Account string
+	Item, Location string
 }
 
-// params строит параметры нарушений остатка: числовые идентификаторы и код валюты; названия
-// номенклатуры, места хранения и счета добавляет вызывающий, который их знает.
+// params строит параметры нарушений остатка: числовые идентификаторы и названия (их добавляет вызывающий, который
+// их знает).
 func (k StockKey) params(n StockNames) map[string]string {
-	return map[string]string{"item": n.Item, "location": n.Location, "account": n.Account, "currency": string(k.Currency),
-		"item_id": strconv.FormatInt(int64(k.Item), 10), "location_id": strconv.FormatInt(int64(k.Location), 10),
-		"account_id": strconv.FormatInt(int64(k.Account), 10)}
+	return map[string]string{"item": n.Item, "location": n.Location,
+		"item_id": strconv.FormatInt(int64(k.Item), 10), "location_id": strconv.FormatInt(int64(k.Location), 10)}
 }
 
 // StockInsufficient создает нарушение проведения "остаток недопустим"; n - названия для показа.
 func StockInsufficient(k StockKey, n StockNames) Violation {
 	return Violation{Field: FieldBatchLines, Key: KeyStockInsufficient, Params: k.params(n),
-		Message: fmt.Sprintf("not enough stock of item %d in location %d on account %d (%s)", k.Item, k.Location,
-			k.Account, k.Currency)}
+		Message: fmt.Sprintf("not enough stock of item %d in location %d", k.Item, k.Location)}
 }
 
 // StockUnpostInsufficient создает нарушение снятия проведения "остаток стал бы недопустимым".
 func StockUnpostInsufficient(k StockKey, n StockNames) Violation {
 	return Violation{Field: FieldBatchLines, Key: KeyStockUnpostInsufficient, Params: k.params(n),
-		Message: fmt.Sprintf("cannot unpost: stock of item %d in location %d on account %d (%s) has already been used",
-			k.Item, k.Location, k.Account, k.Currency)}
+		Message: fmt.Sprintf("cannot unpost: stock of item %d in location %d has already been used", k.Item, k.Location)}
 }
 
 // StockOverflow создает нарушение проведения или снятия проведения "количество или стоимость остатка превысит
 // допустимое значение".
 func StockOverflow(k StockKey, n StockNames) Violation {
 	return Violation{Field: FieldBatchLines, Key: KeyStockOverflow, Params: k.params(n),
-		Message: fmt.Sprintf("stock of item %d in location %d on account %d (%s) would overflow", k.Item, k.Location,
-			k.Account, k.Currency)}
+		Message: fmt.Sprintf("stock of item %d in location %d would overflow", k.Item, k.Location)}
 }
 
 // StockDelta - изменение остатка номенклатуры: количество в минимальных единицах единицы измерения
@@ -147,7 +140,8 @@ type StockDelta struct {
 // StockLineViolations проверяет номенклатуру, место хранения и количество проводки при проведении. Правила:
 //   - без номенклатуры количество должно быть нулевым, а место хранения не выбирается (место без номенклатуры -
 //     неполная проводка);
-//   - у номенклатуры-ТМЦ обязательно место хранения (услуге место необязательно, остатки услуги не ведутся);
+//   - у номенклатуры-ТМЦ обязательно место хранения (услуге место необязательно, остатки услуги не ведутся), а
+//     выбранный счет проводки должен быть счетом этого склада (остаток склада ведется только на его счете);
 //   - количество нулевое (переоценка) либо одного знака с суммой: приход - положительное при положительной
 //     сумме, расход - отрицательное при отрицательной (нулевая сумма знаку не противоречит).
 func StockLineViolations(l PostingLine) []Violation {
@@ -163,8 +157,8 @@ func StockLineViolations(l PostingLine) []Violation {
 	case l.ItemType == ItemTypeItem && l.Location == 0:
 		vs = append(vs, LineStockIncomplete(l.Index, LineLocationField(l.Index)))
 	}
-	if l.stockOnInvalidAccount() {
-		vs = append(vs, LineStockAccountInvalid(l.Index, l.Account))
+	if l.stockOnForeignAccount() {
+		vs = append(vs, LineStockAccountMismatch(l.Index, l.LocationAccountCode))
 	}
 	if l.Item != 0 && l.Qty != 0 && l.Amount != 0 && (l.Qty > 0) != (l.Amount > 0) {
 		vs = append(vs, LineQtySign(l.Index))
@@ -172,9 +166,9 @@ func StockLineViolations(l PostingLine) []Violation {
 	return vs
 }
 
-// stockOnInvalidAccount сообщает, что проводка по номенклатуре-ТМЦ сделана на виртуальном или торговом счете.
-func (l PostingLine) stockOnInvalidAccount() bool {
-	return l.Item != 0 && l.ItemType == ItemTypeItem && l.Account != 0 && (l.Virtual || l.Trading)
+// stockOnForeignAccount сообщает, что проводка по номенклатуре-ТМЦ со складом сделана не на счете склада.
+func (l PostingLine) stockOnForeignAccount() bool {
+	return l.Item != 0 && l.ItemType == ItemTypeItem && l.Location != 0 && l.Account != 0 && l.Account != l.LocationAccount
 }
 
 // affectsStock сообщает, что проводка меняет остатки: выбраны номенклатура-ТМЦ, место хранения и счет.
@@ -182,7 +176,7 @@ func (l PostingLine) affectsStock() bool {
 	return l.Item != 0 && l.ItemType == ItemTypeItem && l.Location != 0 && l.Account != 0
 }
 
-// StockDeltas суммирует количества и суммы проводок-ТМЦ по ключам (номенклатура, место, счет); при revert знаки
+// StockDeltas суммирует количества и суммы проводок-ТМЦ по ключам (номенклатура, место); при revert знаки
 // меняются (снятие проведения). Ключи с нулевыми итогами количества и суммы пропускаются; порядок - по
 // возрастанию ключа. Переполнение - ErrAmountOverflow.
 func StockDeltas(lines []PostingLine, revert bool) ([]StockDelta, error) {
@@ -201,7 +195,7 @@ func StockDeltas(lines []PostingLine, revert bool) ([]StockDelta, error) {
 				return nil, err
 			}
 		}
-		k := StockKey{Item: l.Item, Location: l.Location, Account: l.Account, Currency: l.Currency.ID}
+		k := StockKey{Item: l.Item, Location: l.Location}
 		d := sums[k]
 		var err error
 		if d.Amount, err = AddAmounts(d.Amount, amount); err != nil {
@@ -221,7 +215,7 @@ func StockDeltas(lines []PostingLine, revert bool) ([]StockDelta, error) {
 		}
 	}
 	slices.SortFunc(res, func(x, y StockDelta) int {
-		return cmp.Or(cmp.Compare(x.Item, y.Item), cmp.Compare(x.Location, y.Location), cmp.Compare(x.Account, y.Account))
+		return cmp.Or(cmp.Compare(x.Item, y.Item), cmp.Compare(x.Location, y.Location))
 	})
 	return res, nil
 }

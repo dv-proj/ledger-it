@@ -114,11 +114,13 @@ func readBatchHeader(ctx context.Context, q queryer, id ledger.BatchID) (batchHe
 func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]ledger.PostingLine, error) {
 	rows, err := q.QueryContext(ctx, `SELECT t.ledger_account_id, t.amount, a.full_code,
 	        `+isTradingAccount+`, a.is_virtual, c.id, c.symbol, c.name, c.denom, t.counterparty_id,
-	        `+effectiveCounterpartyRequired+`, t.item_id, i.item_type_id, t.location_id, t.qty
+	        `+effectiveCounterpartyRequired+`, t.item_id, i.item_type_id, t.location_id, t.qty, loc.account_id, la.full_code
 	FROM ledger_trans t
 	LEFT JOIN ledger_accounts a ON a.id = t.ledger_account_id
 	LEFT JOIN currency c ON c.id = a.currency_id
 	LEFT JOIN item i ON i.id = t.item_id
+	LEFT JOIN location loc ON loc.id = t.location_id
+	LEFT JOIN ledger_accounts la ON la.id = loc.account_id
 	WHERE t.ledger_batch_id = ?
 	ORDER BY t.id`, int64(id))
 	if err != nil {
@@ -130,13 +132,15 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 		var (
 			l                                ledger.PostingLine
 			account, denom, counterparty     sql.NullInt64
-			item, location                   sql.NullInt64
+			item, location, locAccount       sql.NullInt64
 			fullCode, curID, symbol, curName sql.NullString
+			locAccountCode                   sql.NullString
 			itemType                         sql.NullString
 			trading, virtual                 sql.NullBool
 		)
 		if err = rows.Scan(&account, &l.Amount, &fullCode, &trading, &virtual, &curID, &symbol, &curName,
-			&denom, &counterparty, &l.CounterpartyRequired, &item, &itemType, &location, &l.Qty); err != nil {
+			&denom, &counterparty, &l.CounterpartyRequired, &item, &itemType, &location, &l.Qty, &locAccount,
+			&locAccountCode); err != nil {
 			return nil, fmt.Errorf("scan batch line: %w", err)
 		}
 		l.Index = len(res)
@@ -145,6 +149,7 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 		l.Counterparty = ledger.CounterpartyID(counterparty.Int64)
 		l.Item, l.ItemType = ledger.ItemID(item.Int64), ledger.ItemTypeID(itemType.String)
 		l.Location = ledger.LocationID(location.Int64)
+		l.LocationAccount, l.LocationAccountCode = ledger.AccountID(locAccount.Int64), locAccountCode.String
 		l.Currency = ledger.Currency{ID: ledger.CurrencyID(curID.String), Symbol: symbol.String, Name: curName.String,
 			Denom: ledger.Denom(denom.Int64)}
 		res = append(res, l)
@@ -157,8 +162,8 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 
 // PostBatch проводит сохраненную операцию в одной транзакции: проверяет проводки по правилам ее типа
 // (ledger.PlanPosting; в том числе контрагента по действующему признаку счета и виртуальные счета),
-// сохраняет следующий из операции курс (для двух валют: запись в exchange_rates на момент операции, существующий
-// курс на тот же момент и пару перезаписывается), применяет действие операции (остатки счетов и номенклатуры) и помечает
+// сохраняет следующий из операции курс (для двух валют: запись в exchange_rates на момент операции, только если у
+// пары еще нет курса с датой не позже момента операции), применяет действие операции (остатки счетов и номенклатуры) и помечает
 // операцию проведенной. Проводки система не добавляет и не меняет. При любом нарушении возвращает все
 // найденные нарушения и ничего не меняет. Неизвестный id - ErrBatchNotFound.
 func (s *Service) PostBatch(ctx context.Context, id ledger.BatchID) (batch ledger.Batch, vs []ledger.Violation, err error) {
@@ -317,14 +322,16 @@ func unpostBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger
 	return nil, setPosted(ctx, tx, id, false)
 }
 
-// upsertRate сохраняет курс, следующий из операции: курс на тот же момент для пары перезаписывается. Курс уже
-// нормализован (ledger.PlanPosting), суммы положительны, валюты различны и упорядочены.
+// upsertRate сохраняет курс, следующий из операции, только если у пары еще нет ни одного курса с date_time не позже
+// момента операции: курс операции может отличаться от рыночного, поэтому существующие курсы не перезаписываются и
+// не перекрываются. Курс уже нормализован (ledger.PlanPosting), суммы положительны, валюты различны и упорядочены.
 func upsertRate(ctx context.Context, tx *sql.Tx, in ledger.ExchangeRateInput) error {
 	if _, err := tx.ExecContext(ctx, `INSERT INTO exchange_rates (date_time, from_currency_id, to_currency_id, from_amount, to_amount)
-		VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (date_time, from_currency_id, to_currency_id)
-		DO UPDATE SET from_amount = excluded.from_amount, to_amount = excluded.to_amount`,
-		in.DateTime, string(in.From), string(in.To), int64(in.FromAmount), int64(in.ToAmount)); err != nil {
+		SELECT ?, ?, ?, ?, ?
+		WHERE NOT EXISTS (SELECT 1 FROM exchange_rates
+		                  WHERE from_currency_id = ? AND to_currency_id = ? AND date_time <= ?)`,
+		in.DateTime, string(in.From), string(in.To), int64(in.FromAmount), int64(in.ToAmount),
+		string(in.From), string(in.To), in.DateTime); err != nil {
 		return fmt.Errorf("save batch exchange rate: %w", err)
 	}
 	return nil

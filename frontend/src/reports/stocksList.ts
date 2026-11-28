@@ -46,7 +46,8 @@ export interface StockRow {
 /** Строка остатка -> строка таблицы: количество делится на denom единицы, сумма - на denom валюты; десятичный разделитель и разделитель кодов - из настроек БД. */
 export function toStockRow(s: ItemStock, decimalSeparator: string, codeSeparator: string): StockRow {
   return {
-    key: `${s.item?.id ?? ''}/${s.location?.id ?? ''}/${s.account?.id ?? ''}`,
+    // ключ остатка - номенклатура и склад; счет - счет склада
+    key: `${s.item?.id ?? ''}/${s.location?.id ?? ''}`,
     sku: s.item?.sku ?? '',
     name: s.item?.name ?? '',
     group: fullCodeText(s.item?.group_full_code ?? '', codeSeparator),

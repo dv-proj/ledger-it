@@ -1,314 +1,294 @@
 package ledger
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 )
 
+// invAcc возвращает счет журнала с валютой.
 func invAcc(id AccountID, cur CurrencyID) InventAccount {
 	return InventAccount{AccountRef: AccountRef{ID: id}, Currency: Currency{ID: cur}}
 }
 
-// invJournal строит журнал типа op с парным счетом pair и счетом остатка "N/O" override (нулевой - не задан).
-func invJournal(op InventOperationID, pair, override InventAccount, lines ...InventLine) InventJournal {
-	from, to := op.PairOverride(pair, override)
-	return InventJournal{Operation: InventOperation{ID: op}, FromAccount: from, ToAccount: to, Lines: lines}
+// iline - строка журнала.
+func iline(item ItemID, qty Quantity, amount Amount) InventLine {
+	return InventLine{Item: LineItem{ID: item}, Qty: qty, Amount: amount}
 }
 
-func TestInventFieldOf(t *testing.T) {
-	// Две строки журнала: проводки 0 (парный счет), 1-2 (строки), 3-4 (торговые).
-	lines := []InventLine{{}, {}}
-	type tcase struct{ income, incomeOverride, writeoff, writeoffOverride string }
-	for field, want := range map[string]tcase{
-		"lines[0].counterparty_id": {"counterparty_id", "counterparty_id", "counterparty_id", "counterparty_id"},
-		"lines[0].account_id":      {"from_account_id", "from_account_id", "to_account_id", "to_account_id"},
-		"lines[1].counterparty_id": {"lines[0].account_id", "to_account_id", "lines[0].account_id", "from_account_id"},
-		"lines[2].account_id":      {"lines[1].account_id", "to_account_id", "lines[1].account_id", "from_account_id"},
-		"lines[3].account_id":      {"from_account_id", "from_account_id", "to_account_id", "to_account_id"},
-		"lines[4].account_id":      {"lines", "to_account_id", "lines", "from_account_id"},
-		"lines[7].account_id":      {},
-		"lines":                    {},
-		"id":                       {},
-		"lines[x].account_id":      {},
-		"lines[1]":                 {},
-	} {
-		for name, j := range map[string]InventJournal{
-			"income":            invJournal("income", invAcc(1, "EUR"), InventAccount{}, lines...),
-			"income override":   invJournal("income", invAcc(1, "EUR"), invAcc(2, "USD"), lines...),
-			"writeoff":          invJournal("writeoff", invAcc(1, "EUR"), InventAccount{}, lines...),
-			"writeoff override": invJournal("writeoff", invAcc(1, "EUR"), invAcc(2, "USD"), lines...),
-		} {
-			exp := map[string]string{"income": want.income, "income override": want.incomeOverride,
-				"writeoff": want.writeoff, "writeoff override": want.writeoffOverride}[name]
-			if got := InventFieldOf(Violation{Field: field}, j); got != exp {
-				t.Errorf("%s: InventFieldOf(%q) = %q, want %q", name, field, got, exp)
-			}
-		}
+// violationPairs возвращает пары "поле, ключ" нарушений.
+func violationPairs(vs []Violation) [][2]string {
+	var res [][2]string
+	for _, v := range vs {
+		res = append(res, [2]string{v.Field, v.Key})
 	}
+	return res
 }
 
-func TestInventAmountSum(t *testing.T) {
-	line := func(acc InventAccount, amount Amount) InventLine { return InventLine{Account: acc, Amount: amount} }
-	usd, eur := invAcc(1, "USD"), invAcc(2, "EUR")
-	for name, tc := range map[string]struct {
-		pair  InventAccount
-		lines []InventLine
-		want  Amount
-	}{
-		"same":       {usd, []InventLine{line(usd, 3), line(usd, 4)}, 7},
-		"different":  {eur, []InventLine{line(usd, 3), line(usd, 4)}, 99},
-		"mixed":      {usd, []InventLine{line(usd, 3), line(eur, 4)}, 99},
-		"no pair":    {InventAccount{}, []InventLine{line(usd, 3)}, 99},
-		"no account": {usd, []InventLine{line(usd, 3), line(InventAccount{}, 4)}, 99},
-		"no lines":   {usd, nil, 99},
-	} {
-		if got, err := InventAmountSum(tc.pair, tc.lines, 99); err != nil || got != tc.want {
-			t.Errorf("%s: got %d, %v, want %d", name, got, err, tc.want)
-		}
+// pairJournal строит поступление (склад 3 со счетом stock в to_location, парный счет pair в from_account) или списание
+// (склад в from_location, парный счет в to_account) в валюте cur с контрагентом 7.
+func pairJournal(op InventOperationID, cur CurrencyID, stock, pair InventAccount, amountSum Amount, lines ...InventLine) InventJournal {
+	j := InventJournal{Operation: InventOperation{ID: op}, Counterparty: CounterpartyRef{ID: 7}, Currency: Currency{ID: cur},
+		AmountSum: amountSum, Lines: lines}
+	loc := LocationRef{ID: 3, Code: "MAIN"}
+	if op == InventWriteoffOperation {
+		j.FromLocation, j.FromStock, j.ToAccount = loc, stock, pair
+	} else {
+		j.ToLocation, j.ToStock, j.FromAccount = loc, stock, pair
 	}
-	if _, err := InventAmountSum(usd, []InventLine{line(usd, 1<<62), line(usd, 1<<62), line(usd, 1<<62)}, 0); err == nil {
-		t.Error("overflow must be an error")
-	}
+	return j
 }
 
-func TestInventLinesBuild(t *testing.T) {
-	j := InventJournal{Counterparty: CounterpartyRef{ID: 5}, ToLocation: LocationRef{ID: 3}, FromAccount: invAcc(1, "EUR"),
-		Lines: []InventLine{{Item: LineItem{ID: 8}, Qty: 2, Amount: 100, Account: invAcc(2, "USD")},
-			{Item: LineItem{ID: 9}, Qty: 1, Amount: 50, Account: invAcc(2, "USD")}}}
-	same := InventPostPlan{SameCurrency: true, AmountSum: 150, LinesSum: 150}
-	if got := InventLines(j, same, 0, 0); !reflect.DeepEqual(got, []BatchLineInput{
-		{AccountID: 1, Amount: -150, CounterpartyID: 5},
-		{AccountID: 2, Amount: 100, ItemID: 8, LocationID: 3, Qty: 2},
-		{AccountID: 2, Amount: 50, ItemID: 9, LocationID: 3, Qty: 1}}) {
-		t.Errorf("same currency lines = %+v", got)
+// entryCodes возвращает проводки в виде "счет:сумма:кол-во:поле:строка".
+func entryCodes(entries []InventEntry) []string {
+	res := make([]string, len(entries))
+	for i, e := range entries {
+		res[i] = fmt.Sprintf("%d:%d:%d:%s:%d", e.AccountID, e.Amount, e.Qty, e.Field, e.Line)
 	}
-	diff := InventPostPlan{AmountSum: 130, LinesSum: 150}
-	got := InventLines(j, diff, 10, 20)
-	if len(got) != 5 || got[3] != (BatchLineInput{AccountID: 10, Amount: 130}) || got[4] != (BatchLineInput{AccountID: 20, Amount: -150}) ||
-		got[0].Amount != -130 {
-		t.Errorf("two currencies lines = %+v", got)
-	}
+	return res
 }
 
-// Типы складских операций: порядок, sort_order и тип операции главной книги.
+// Свойства типов операций: поля склада, парного счета и валюты, контрагент и подстановка парного счета.
 func TestInventOperationTypes(t *testing.T) {
+	for _, tc := range []struct {
+		op                       InventOperationID
+		stock, pair, currency    string
+		counterparty, pairDefaut bool
+	}{
+		{InventIncomeOperation, "to_location_id", "from_account_id", "currency_id", true, true},
+		{InventWriteoffOperation, "from_location_id", "to_account_id", "from_location_id", true, true},
+		{InventTransferOperation, "from_location_id", "", "from_location_id", false, false},
+		{InventCorrectionOperation, "from_location_id", "from_account_id", "from_location_id", true, false},
+	} {
+		op := tc.op
+		if op.StockLocationField() != tc.stock || op.PairAccountField() != tc.pair || op.CurrencyField() != tc.currency ||
+			op.HasCounterparty() != tc.counterparty || op.HasPairDefault() != tc.pairDefaut {
+			t.Errorf("%s: fields %s %s %s, counterparty %v, pair default %v", op, op.StockLocationField(), op.PairAccountField(),
+				op.CurrencyField(), op.HasCounterparty(), op.HasPairDefault())
+		}
+	}
 	if got := InventOperations(); !reflect.DeepEqual(got, []InventOperationID{"income", "transfer", "correction", "writeoff"}) {
 		t.Errorf("operations = %v", got)
 	}
-	for op, want := range map[InventOperationID]struct {
-		sort   int
-		ledger OperationID
-		key    string
+	for op, want := range map[InventOperationID]InventSignMode{InventIncomeOperation: InventSignPositive,
+		InventWriteoffOperation: InventSignNegative, InventTransferOperation: InventSignPositive,
+		InventCorrectionOperation: InventSignSigned, "unknown": InventSignPositive} {
+		if op.SignMode() != want {
+			t.Errorf("%s: sign mode %s, want %s", op, op.SignMode(), want)
+		}
+	}
+	in := InventInput{OperationID: InventWriteoffOperation, FromLocationID: 1, ToLocationID: 2, FromAccountID: 3, ToAccountID: 4}
+	if in.StockLocationID() != 1 || in.PairAccountID() != 4 {
+		t.Error("writeoff input accessors")
+	}
+	in.OperationID = InventIncomeOperation
+	if in.StockLocationID() != 2 || in.PairAccountID() != 3 {
+		t.Error("income input accessors")
+	}
+	in.OperationID = InventCorrectionOperation
+	if in.StockLocationID() != 1 || in.PairAccountID() != 0 {
+		t.Error("correction input accessors")
+	}
+}
+
+// Неиспользуемые операцией поля, обязательные склады, количества и суммы при сохранении.
+func TestInventInputViolations(t *testing.T) {
+	for name, tc := range map[string]struct {
+		in   InventInput
+		want [][2]string
 	}{
-		InventIncomeOperation:     {100, InventIncome, "invent_operation.income"},
-		InventTransferOperation:   {300, InventTransfer, "invent_operation.transfer"},
-		InventCorrectionOperation: {400, InventCorrection, "invent_operation.correction"},
-		InventWriteoffOperation:   {500, InventWriteoff, "invent_operation.writeoff"},
-		"unknown":                 {0, "", "invent_operation.unknown"},
+		"income ok": {InventInput{OperationID: InventIncomeOperation, ToLocationID: 1, FromAccountID: 2, CurrencyID: "USD"}, nil},
+		"income unused": {InventInput{OperationID: InventIncomeOperation, FromLocationID: 1, ToAccountID: 2},
+			[][2]string{{"to_location_id", KeyInventLocationRequired}, {"from_location_id", KeyInventFieldUnused},
+				{"to_account_id", KeyInventFieldUnused}}},
+		"writeoff ok": {InventInput{OperationID: InventWriteoffOperation, FromLocationID: 1, ToAccountID: 2}, nil},
+		"writeoff unused": {InventInput{OperationID: InventWriteoffOperation, ToLocationID: 1, FromAccountID: 2},
+			[][2]string{{"from_location_id", KeyInventLocationRequired}, {"to_location_id", KeyInventFieldUnused},
+				{"from_account_id", KeyInventFieldUnused}}},
+		"transfer ok": {InventInput{OperationID: InventTransferOperation, FromLocationID: 1, ToLocationID: 1}, nil},
+		"transfer unused": {InventInput{OperationID: InventTransferOperation, CounterpartyID: 1, FromAccountID: 2, ToAccountID: 3},
+			[][2]string{{"from_location_id", KeyInventLocationRequired}, {"to_location_id", KeyInventLocationRequired},
+				{"counterparty_id", KeyInventFieldUnused}, {"from_account_id", KeyInventFieldUnused}, {"to_account_id", KeyInventFieldUnused}}},
+		"amounts": {InventInput{OperationID: InventWriteoffOperation, FromLocationID: 1, AmountSum: -1,
+			Lines: []InventLineInput{{ItemID: 1, Qty: 0, Amount: -5}, {ItemID: 1, Qty: 1}}},
+			[][2]string{{"amount_sum", KeyInventAmountInvalid}, {"lines[0].qty", KeyInventQtyInvalid},
+				{"lines[0].amount", KeyInventAmountInvalid}}},
+		"date": {InventInput{OperationID: InventIncomeOperation, ToLocationID: 1, DateTime: 1},
+			[][2]string{{"date_time", KeyInventDateInvalid}}},
 	} {
-		if op.SortOrder() != want.sort || op.LedgerOperation() != want.ledger || op.NameKey() != want.key {
-			t.Errorf("%s: sort %d, ledger %q, key %q", op, op.SortOrder(), op.LedgerOperation(), op.NameKey())
+		if tc.in.DateTime == 0 {
+			tc.in.DateTime = 20260101000000
 		}
-	}
-	if InventWriteoff != "invent_writeoff" || !InventWriteoff.IsAuto() || InventWriteoff.NameKey() != "operation.invent_writeoff" {
-		t.Errorf("invent_writeoff = %q, auto %v", InventWriteoff, InventWriteoff.IsAuto())
+		if got := violationPairs(InventInputViolations(tc.in)); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: violations = %v, want %v", name, got, tc.want)
+		}
 	}
 }
 
-// Проводки списания зеркальны поступлению: дебет шапки, кредит строк с отрицательным количеством, торговые
-// проводки наоборот.
-func TestInventLinesWriteoff(t *testing.T) {
-	j := InventJournal{Operation: InventOperation{ID: InventWriteoffOperation}, Counterparty: CounterpartyRef{ID: 5},
-		FromLocation: LocationRef{ID: 3}, ToAccount: invAcc(1, "EUR"),
-		Lines: []InventLine{{Item: LineItem{ID: 8}, Qty: 2, Amount: 100, Account: invAcc(2, "USD")},
-			{Item: LineItem{ID: 9}, Qty: 1, Amount: 0, Account: invAcc(2, "USD")}}}
-	same := InventPostPlan{SameCurrency: true, AmountSum: 100, LinesSum: 100}
-	if got := InventLines(j, same, 0, 0); !reflect.DeepEqual(got, []BatchLineInput{
-		{AccountID: 1, Amount: 100, CounterpartyID: 5},
-		{AccountID: 2, Amount: -100, ItemID: 8, LocationID: 3, Qty: -2},
-		{AccountID: 2, Amount: 0, ItemID: 9, LocationID: 3, Qty: -1}}) {
-		t.Errorf("same currency lines = %+v", got)
-	}
-	diff := InventPostPlan{AmountSum: 90, LinesSum: 100}
-	got := InventLines(j, diff, 10, 20)
-	if len(got) != 5 || got[0].Amount != 90 || got[3] != (BatchLineInput{AccountID: 10, Amount: -90}) ||
-		got[4] != (BatchLineInput{AccountID: 20, Amount: 100}) {
-		t.Errorf("two currencies lines = %+v", got)
-	}
-	// Проводки балансируются в каждой валюте.
-	var eur, usd Amount
-	for i, l := range got {
-		if i == 0 || i == 3 {
-			eur += l.Amount
-		} else {
-			usd += l.Amount
+// Вторая валюта журнала, валюта разноски и вычисляемые поля прочитанного журнала.
+func TestInventSecondCurrency(t *testing.T) {
+	usd, usd2, eur, rub := invAcc(1, "USD"), invAcc(2, "USD"), invAcc(3, "EUR"), invAcc(4, "RUB")
+	for name, tc := range map[string]struct {
+		j           InventJournal
+		want, field string
+	}{
+		"income one currency":    {pairJournal(InventIncomeOperation, "USD", usd, usd2, 0), "", ""},
+		"income pair in EUR":     {pairJournal(InventIncomeOperation, "USD", usd, eur, 0), "EUR", "from_account_id"},
+		"income stock in EUR":    {pairJournal(InventIncomeOperation, "USD", eur, usd, 0), "EUR", "to_location_id"},
+		"income both other":      {pairJournal(InventIncomeOperation, "USD", eur, InventAccount{}, 0), "EUR", "to_location_id"},
+		"income three":           {pairJournal(InventIncomeOperation, "USD", eur, rub, 0), "EUR", "to_location_id"},
+		"income journal in EUR":  {pairJournal(InventIncomeOperation, "EUR", usd, usd2, 0), "USD", "to_location_id"},
+		"writeoff pair in EUR":   {pairJournal(InventWriteoffOperation, "USD", usd, eur, 0), "EUR", "to_account_id"},
+		"writeoff same currency": {pairJournal(InventWriteoffOperation, "USD", usd, usd2, 0), "", ""},
+		"transfer": {InventJournal{Operation: InventOperation{ID: InventTransferOperation}, Currency: Currency{ID: "USD"},
+			FromStock: usd, ToStock: eur}, "EUR", "to_location_id"},
+		"correction to only": {InventJournal{Operation: InventOperation{ID: InventCorrectionOperation}, Currency: Currency{ID: "USD"},
+			FromStock: usd, ToAccount: eur}, "EUR", "to_account_id"},
+	} {
+		got, field := tc.j.SecondCurrency()
+		if string(got.ID) != tc.want || field != tc.field {
+			t.Errorf("%s: second = %q (%s), want %q (%s)", name, got.ID, field, tc.want, tc.field)
 		}
 	}
-	if eur != 0 || usd != 0 {
-		t.Errorf("unbalanced: EUR %d, USD %d", eur, usd)
+	// Валюта разноски: у списания - валюта склада (сохраненная могла устареть), у поступления - сохраненная.
+	if got := pairJournal(InventWriteoffOperation, "RUB", usd, eur, 0).PostCurrency(); got.ID != "USD" {
+		t.Errorf("writeoff post currency = %s", got.ID)
 	}
-	// Поступление: те же данные с зеркальными полями шапки.
-	j.Operation.ID = InventIncomeOperation
-	j.ToLocation, j.FromLocation, j.FromAccount, j.ToAccount = j.FromLocation, LocationRef{}, j.ToAccount, InventAccount{}
-	if got = InventLines(j, same, 0, 0); got[0].Amount != -100 || got[1].Amount != 100 || got[1].Qty != 2 || got[1].LocationID != 3 {
-		t.Errorf("income lines = %+v", got)
+	if got := pairJournal(InventIncomeOperation, "RUB", usd, eur, 0).PostCurrency(); got.ID != "RUB" {
+		t.Errorf("income post currency = %s", got.ID)
+	}
+	if got := pairJournal(InventIncomeOperation, "", usd, eur, 0).PostCurrency(); got.ID != "USD" {
+		t.Errorf("income without currency: post currency = %s", got.ID)
+	}
+	j := CompleteInventJournal(pairJournal(InventIncomeOperation, "USD", usd, eur, 90, iline(1, 1, 10), iline(2, 1, 20)))
+	if j.LinesSum != 30 || j.AmountCurrency.ID != "EUR" || j.Lines[0].Account != usd || j.Lines[1].Account != usd {
+		t.Errorf("completed journal = %+v", j)
+	}
+	if got, _ := InventAmountSum(pairJournal(InventIncomeOperation, "USD", usd, usd2, 0, iline(1, 1, 10)), 99); got != 10 {
+		t.Errorf("amount_sum without second currency = %d", got)
+	}
+	if got, _ := InventAmountSum(pairJournal(InventIncomeOperation, "USD", usd, eur, 0, iline(1, 1, 10)), 99); got != 99 {
+		t.Errorf("amount_sum with second currency = %d", got)
 	}
 }
 
-// Правила разноски списания: нулевая сумма строки допустима, но сумма строк должна быть положительной; поступление
-// по-прежнему требует положительную сумму каждой строки.
-func TestInventPostViolationsWriteoff(t *testing.T) {
-	line := func(qty Quantity, amount Amount) InventLine {
-		return InventLine{Item: LineItem{ID: 8}, Qty: qty, Amount: amount, Account: invAcc(2, "USD")}
-	}
-	journal := func(op InventOperationID, pair InventAccount, sum Amount, lines ...InventLine) InventJournal {
-		j := invJournal(op, pair, InventAccount{}, lines...)
-		j.AmountSum = sum
-		return j
-	}
-	pairs := func(vs []Violation) [][2]string {
-		var res [][2]string
-		for _, v := range vs {
-			res = append(res, [2]string{v.Field, v.Key})
+// Разноска поступления и списания: нарушения и проводки.
+func TestInventPairPost(t *testing.T) {
+	usd, usd2, eur, rub := invAcc(1, "USD"), invAcc(2, "USD"), invAcc(3, "EUR"), invAcc(4, "RUB")
+	trading := TradingAccounts{H: 91, X: 92}
+	for name, tc := range map[string]struct {
+		j       InventJournal
+		vs      [][2]string
+		entries []string
+	}{
+		"income one currency": {j: pairJournal(InventIncomeOperation, "USD", usd, usd2, 0, iline(5, 2, 100), iline(6, 3, 50)),
+			entries: []string{"2:-150:0:from_account_id:-1", "1:100:2:to_location_id:0", "1:50:3:to_location_id:1"}},
+		// Поступление в валюте склада, парный счет в EUR: amount_sum - в EUR, торговые проводки.
+		"income pair in EUR": {j: pairJournal(InventIncomeOperation, "USD", usd, eur, 120, iline(5, 2, 100), iline(6, 3, 50)),
+			entries: []string{"3:-120:0:from_account_id:-1", "1:100:2:to_location_id:0", "1:50:3:to_location_id:1",
+				"92:120:0:from_account_id:-1", "91:-150:0:currency_id:-1"}},
+		// Поступление в валюте парного счета, склад в EUR: строки получают доли amount_sum (остаток - наибольшей строке).
+		"income stock in EUR": {j: pairJournal(InventIncomeOperation, "USD", eur, usd, 100, iline(5, 1, 50), iline(6, 1, 100), iline(7, 1, 50)),
+			entries: []string{"1:-200:0:from_account_id:-1", "3:25:1:to_location_id:0", "3:50:1:to_location_id:1",
+				"3:25:1:to_location_id:2", "92:-100:0:to_location_id:-1", "91:200:0:currency_id:-1"}},
+		"income allocation remainder": {j: pairJournal(InventIncomeOperation, "USD", eur, usd, 10, iline(5, 1, 1), iline(6, 1, 1), iline(7, 1, 1)),
+			entries: []string{"1:-3:0:from_account_id:-1", "3:4:1:to_location_id:0", "3:3:1:to_location_id:1",
+				"3:3:1:to_location_id:2", "92:-10:0:to_location_id:-1", "91:3:0:currency_id:-1"}},
+		// Журнал в RUB, склад и пара в USD: все проводки в USD (доли amount_sum), торговых нет.
+		"income other journal currency": {j: pairJournal(InventIncomeOperation, "RUB", usd, usd2, 30, iline(5, 1, 1000), iline(6, 1, 2000)),
+			entries: []string{"2:-30:0:from_account_id:-1", "1:10:1:to_location_id:0", "1:20:1:to_location_id:1"}},
+		"income three currencies": {j: pairJournal(InventIncomeOperation, "USD", eur, rub, 10, iline(5, 1, 1)),
+			vs: [][2]string{{"from_account_id", KeyInventCurrenciesTooMany}}},
+		"income amount_sum required": {j: pairJournal(InventIncomeOperation, "USD", usd, eur, 0, iline(5, 1, 1)),
+			vs: [][2]string{{"amount_sum", KeyInventAmountSumRequired}}},
+		"income same accounts": {j: pairJournal(InventIncomeOperation, "USD", usd, usd, 0, iline(5, 1, 1)),
+			vs: [][2]string{{"from_account_id", KeyInventAccountsSame}}},
+		"income empty": {j: pairJournal(InventIncomeOperation, "USD", InventAccount{}, InventAccount{}, 0),
+			vs: [][2]string{{"lines", KeyInventLinesRequired}, {"to_location_id", KeyLocationAccountRequired},
+				{"from_account_id", KeyInventPairAccountRequired}}},
+		"income bad lines": {j: pairJournal(InventIncomeOperation, "USD", usd, usd2, 0, iline(5, 0, -1)),
+			vs: [][2]string{{"lines[0].qty", KeyInventQtyInvalid}, {"lines[0].amount", KeyInventAmountInvalid}}},
+		"writeoff one currency": {j: pairJournal(InventWriteoffOperation, "USD", usd, usd2, 0, iline(5, 2, 100), iline(6, 3, 0)),
+			entries: []string{"2:100:0:to_account_id:-1", "1:-100:-2:from_location_id:0", "1:0:-3:from_location_id:1"}},
+		// Списание на парный счет в EUR: дебет пары на amount_sum, торговые проводки.
+		"writeoff pair in EUR": {j: pairJournal(InventWriteoffOperation, "USD", usd, eur, 80, iline(5, 2, 100)),
+			entries: []string{"3:80:0:to_account_id:-1", "1:-100:-2:from_location_id:0", "92:-80:0:to_account_id:-1",
+				"91:100:0:from_location_id:-1"}},
+		// Сохраненная валюта списания устарела: разноска берет валюту склада.
+		"writeoff stale currency": {j: pairJournal(InventWriteoffOperation, "RUB", usd, usd2, 0, iline(5, 1, 7)),
+			entries: []string{"2:7:0:to_account_id:-1", "1:-7:-1:from_location_id:0"}},
+	} {
+		p, vs := InventPostViolations(tc.j)
+		if got := violationPairs(vs); !reflect.DeepEqual(got, tc.vs) {
+			t.Errorf("%s: violations = %v, want %v", name, got, tc.vs)
+			continue
 		}
-		return res
+		if len(vs) > 0 {
+			continue
+		}
+		entries := InventEntries(tc.j, p, trading)
+		if got := entryCodes(entries); !reflect.DeepEqual(got, tc.entries) {
+			t.Errorf("%s: entries = %v, want %v", name, got, tc.entries)
+		}
+		var sum Amount
+		for _, e := range entries {
+			sum += e.Amount
+		}
+		if p.Second == "" && sum != 0 {
+			t.Errorf("%s: unbalanced entries %v", name, entryCodes(entries))
+		}
+		if entries[0].CounterpartyID != 7 || !entries[0].Pair || entries[1].CounterpartyID != 0 || entries[1].LocationID != 3 {
+			t.Errorf("%s: entry details %+v / %+v", name, entries[0], entries[1])
+		}
 	}
+	// Склад не выбран (у поступления его отсутствие ловит проверка при сохранении).
+	j := pairJournal(InventIncomeOperation, "USD", usd, usd2, 0, iline(5, 1, 1))
+	j.ToLocation = LocationRef{}
+	if _, vs := InventPostViolations(j); !reflect.DeepEqual(violationPairs(vs), [][2]string{{"to_location_id", KeyInventLocationRequired}}) {
+		t.Errorf("no location: %v", vs)
+	}
+}
+
+// Поле журнала для нарушения проводки: строка, контрагент парной проводки, склад, торговые проводки.
+func TestInventFieldOf(t *testing.T) {
 	usd, eur := invAcc(1, "USD"), invAcc(3, "EUR")
-	for name, tc := range map[string]struct {
-		j    InventJournal
-		want [][2]string
-	}{
-		"writeoff zero line with other":   {journal("writeoff", usd, 0, line(1, 100), line(1, 0)), nil},
-		"writeoff zero sum":               {journal("writeoff", usd, 0, line(1, 0)), nil},
-		"writeoff zero sum, two currency": {journal("writeoff", eur, 50, line(1, 0)), nil},
-		"writeoff negative qty":           {journal("writeoff", usd, 0, line(-1, 100)), [][2]string{{"lines[0].qty", KeyInventQtyInvalid}}},
-		"writeoff negative amount":        {journal("writeoff", usd, 0, line(1, -5), line(1, 100)), [][2]string{{"lines[0].amount", KeyInventAmountInvalid}}},
-		"writeoff amount_sum required":    {journal("writeoff", eur, 0, line(1, 100)), [][2]string{{"amount_sum", KeyInventAmountSumRequired}}},
-		"writeoff same account":           {journal("writeoff", invAcc(2, "USD"), 0, line(1, 100)), [][2]string{{"lines[0].account_id", KeyInventAccountsSame}}},
-		"writeoff ok":                     {journal("writeoff", eur, 50, line(1, 100)), nil},
-		"income zero amount":              {journal("income", usd, 0, line(1, 0)), nil},
-		"income default operation":        {journal("", usd, 0, line(1, 0)), nil},
-		"income negative amount":          {journal("income", usd, 0, line(1, -1)), [][2]string{{"lines[0].amount", KeyInventAmountInvalid}}},
-		"income ok":                       {journal("income", usd, 0, line(1, 100)), nil},
+	j := pairJournal(InventIncomeOperation, "USD", usd, eur, 50, iline(5, 1, 10), iline(6, 1, 20))
+	p, _ := InventPostViolations(j)
+	entries := InventEntries(j, p, TradingAccounts{H: 91, X: 92})
+	for field, want := range map[string]string{
+		"lines[0].counterparty_id": "counterparty_id",
+		"lines[0].account_id":      "from_account_id",
+		"lines[1].item_id":         "lines[0].item_id",
+		"lines[2].qty":             "lines[1].qty",
+		"lines[2].amount":          "lines[1].amount",
+		"lines[2].location_id":     "to_location_id",
+		"lines[1].account_id":      "to_location_id",
+		"lines[1].counterparty_id": "to_location_id",
+		"lines[3].account_id":      "from_account_id",
+		"lines[4].amount":          "currency_id",
+		"lines[5].account_id":      "",
+		"lines[x].account_id":      "",
+		"date_time":                "",
 	} {
-		plan, vs := InventPostViolations(tc.j)
-		if got := pairs(vs); !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("%s: violations = %v, want %v", name, got, tc.want)
+		if got := InventFieldOf(Violation{Field: field}, entries); got != want {
+			t.Errorf("%s: field = %q, want %q", field, got, want)
 		}
-		if name == "writeoff ok" && (plan.SameCurrency || plan.LinesSum != 100 || plan.AmountSum != 50) {
-			t.Errorf("plan = %+v", plan)
-		}
+	}
+	if lines := InventBatchLines(entries); len(lines) != len(entries) || lines[1].ItemID != 5 {
+		t.Errorf("batch lines = %+v", lines)
 	}
 }
 
-// Фильтр и сохранение: нулевые суммы строк допустимы при сохранении, отрицательные - нет.
-func TestInventInputViolationsWriteoff(t *testing.T) {
-	in := InventInput{DateTime: 20260101000000, OperationID: InventWriteoffOperation, FromLocationID: 1,
-		Lines: []InventLineInput{{ItemID: 1, Qty: 1, Amount: 0}, {ItemID: 1, Qty: 1, Amount: -1}}}
-	vs := InventInputViolations(in)
-	if len(vs) != 1 || vs[0].Field != "lines[1].amount" || vs[0].Key != KeyInventAmountInvalid {
-		t.Errorf("violations = %+v", vs)
+// Тексты и параметры нарушений.
+func TestInventViolationParams(t *testing.T) {
+	v := InventCurrenciesTooMany("from_account_id", []CurrencyID{"USD", "EUR", "RUB"})
+	if v.Params["currencies"] != "USD, EUR, RUB" || v.Key != KeyInventCurrenciesTooMany {
+		t.Errorf("too many = %+v", v)
 	}
-}
-
-// Правила "N/O": пусто - действуют счета строк; значение - действующий счет всех строк (счет самой строки не
-// меняется, валюта строки - валюта этого счета); нарушения привязаны к полям по операции.
-func TestInventOverride(t *testing.T) {
-	line := func(acc InventAccount, amount Amount) InventLine {
-		return InventLine{Item: LineItem{ID: 8}, Qty: 1, Amount: amount, Account: acc}
+	if v = InventCurrencyUnknown("XXX"); v.Field != "currency_id" || v.Params["id"] != "XXX" {
+		t.Errorf("currency unknown = %+v", v)
 	}
-	pairs := func(vs []Violation) [][2]string {
-		var res [][2]string
-		for _, v := range vs {
-			res = append(res, [2]string{v.Field, v.Key})
-		}
-		return res
-	}
-	usd, usd2, eur, none := invAcc(1, "USD"), invAcc(2, "USD"), invAcc(3, "EUR"), InventAccount{}
-	for _, op := range []InventOperationID{InventIncomeOperation, InventWriteoffOperation} {
-		pairField, overField := op.PairAccountField(), op.OverrideAccountField()
-		for name, tc := range map[string]struct {
-			j    InventJournal
-			want [][2]string
-		}{
-			"no override, mixed lines":      {invJournal(op, usd, none, line(usd2, 10), line(eur, 10)), [][2]string{{"lines", KeyInventLinesCurrencyMixed}}},
-			"override fixes mixed lines":    {invJournal(op, usd, usd2, line(usd2, 10), line(eur, 10)), nil},
-			"override replaces no account":  {invJournal(op, usd, usd2, line(none, 10)), nil},
-			"no override, no line account":  {invJournal(op, usd, none, line(none, 10)), [][2]string{{"lines[0].account_id", KeyInventLineAccountRequired}}},
-			"override equals pair":          {invJournal(op, usd, usd, line(usd2, 10)), [][2]string{{overField, KeyInventAccountsSame}}},
-			"line equals pair, override":    {invJournal(op, usd, usd2, line(usd, 10)), nil},
-			"line equals pair, no override": {invJournal(op, usd, none, line(usd, 10)), [][2]string{{"lines[0].account_id", KeyInventAccountsSame}}},
-			"override currency differs":     {invJournal(op, eur, usd2, line(usd, 10)), [][2]string{{"amount_sum", KeyInventAmountSumRequired}}},
-			"no pair":                       {invJournal(op, none, usd2, line(usd, 10)), [][2]string{{pairField, KeyInventPairAccountRequired}}},
-		} {
-			if _, vs := InventPostViolations(tc.j); !reflect.DeepEqual(pairs(vs), tc.want) {
-				t.Errorf("%s %s: violations = %v, want %v", op, name, pairs(vs), tc.want)
-			}
-		}
-		// План: валюта строк - валюта счета "N/O", поля торговых нарушений - счет "N/O".
-		j := invJournal(op, eur, usd2, line(usd, 10), line(none, 20))
-		j.AmountSum = 25
-		plan, vs := InventPostViolations(j)
-		if len(vs) != 0 || plan.SameCurrency || plan.PairCurrency != "EUR" || plan.LinesCurrency != "USD" || plan.LinesSum != 30 ||
-			plan.PairField != pairField || plan.LinesField != overField {
-			t.Errorf("%s plan = %+v, violations %v", op, plan, vs)
-		}
-		// Проводки идут на счет "N/O"; счета самих строк журнала не меняются.
-		got := InventLines(j, plan, 10, 20)
-		if len(got) != 5 || got[1].AccountID != 2 || got[2].AccountID != 2 || got[0].AccountID != 3 {
-			t.Errorf("%s lines = %+v", op, got)
-		}
-		if j.Lines[0].Account.ID != 1 || j.Lines[1].Account.ID != 0 {
-			t.Errorf("%s: journal lines were changed: %+v", op, j.Lines)
-		}
-	}
-}
-
-// Операция определяет поля шапки: место хранения обязательно, неиспользуемое место хранения должно быть пустым.
-func TestInventInputUnusedFields(t *testing.T) {
-	pairs := func(vs []Violation) [][2]string {
-		var res [][2]string
-		for _, v := range vs {
-			res = append(res, [2]string{v.Field, v.Key})
-		}
-		return res
-	}
-	base := InventInput{DateTime: 20260101000000}
-	for name, tc := range map[string]struct {
-		mod  func(in *InventInput)
-		want [][2]string
-	}{
-		"income ok":          {func(in *InventInput) { in.OperationID, in.ToLocationID = "income", 1 }, nil},
-		"income location":    {func(in *InventInput) { in.OperationID = "income" }, [][2]string{{"to_location_id", KeyInventLocationRequired}}},
-		"income from":        {func(in *InventInput) { in.OperationID, in.ToLocationID, in.FromLocationID = "income", 1, 2 }, [][2]string{{"from_location_id", KeyInventFieldUnused}}},
-		"income wrong place": {func(in *InventInput) { in.OperationID, in.FromLocationID = "income", 1 }, [][2]string{{"to_location_id", KeyInventLocationRequired}, {"from_location_id", KeyInventFieldUnused}}},
-		"writeoff ok":        {func(in *InventInput) { in.OperationID, in.FromLocationID = "writeoff", 1 }, nil},
-		"writeoff location":  {func(in *InventInput) { in.OperationID = "writeoff" }, [][2]string{{"from_location_id", KeyInventLocationRequired}}},
-		"writeoff to":        {func(in *InventInput) { in.OperationID, in.FromLocationID, in.ToLocationID = "writeoff", 1, 2 }, [][2]string{{"to_location_id", KeyInventFieldUnused}}},
-	} {
-		in := base
-		tc.mod(&in)
-		if got := pairs(InventInputViolations(in)); !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("%s: violations = %v, want %v", name, got, tc.want)
-		}
-	}
-}
-
-// Способ хранения знака типов операций: поступление - как есть, списание - с инверсией; неизвестный тип - как есть.
-func TestInventOperationSignMode(t *testing.T) {
-	for op, want := range map[InventOperationID]struct {
-		mode   InventSignMode
-		factor int64
-	}{
-		InventIncomeOperation:   {InventSignPositive, 1},
-		InventWriteoffOperation: {InventSignNegative, -1},
-		"unknown":               {InventSignPositive, 1},
-	} {
-		if op.SignMode() != want.mode || op.SignMode().Factor() != want.factor {
-			t.Errorf("%s: mode = %s, factor = %d", op, op.SignMode(), op.SignMode().Factor())
-		}
-	}
-	if InventSignSigned.Factor() != 1 {
-		t.Error("signed values are stored as is")
+	if v = InventAccountsSame("to_account_id", 5); v.Field != "to_account_id" || v.Params["id"] != "5" {
+		t.Errorf("accounts same = %+v", v)
 	}
 }

@@ -42,7 +42,7 @@ func checkNumberCases(t *testing.T, first int64, list func(number string) []int6
 }
 
 func TestListPurchTablesByNumber(t *testing.T) {
-	env := newPurchEnv(t)
+	env := newDocEnv(t)
 	for range 12 {
 		env.newP(ledger.PurchInput{})
 	}
@@ -60,7 +60,7 @@ func TestListPurchTablesByNumber(t *testing.T) {
 }
 
 func TestListSalesTablesByNumber(t *testing.T) {
-	env := newSalesEnv(t)
+	env := newDocEnv(t)
 	for range 12 {
 		env.newS(ledger.SalesInput{})
 	}
@@ -120,7 +120,7 @@ func TestListExchangesByNumber(t *testing.T) {
 
 // Примечание операции разноски без примечания документа - только номер документа.
 func TestPostedBatchNotesWithoutDocumentNote(t *testing.T) {
-	env := newPurchEnv(t)
+	env := newDocEnv(t)
 	in := env.in(env.goodsLine(1, 100))
 	in.Note = ""
 	p := env.postP(env.newP(in).ID)

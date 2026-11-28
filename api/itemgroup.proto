@@ -36,10 +36,6 @@ message ItemGroup {
   string name = 7;
   // true, если в группе (непосредственно) есть номенклатура.
   bool has_items = 8;
-  // Собственный счет учета по умолчанию (счет остатка при поступлении); пусто (id = 0), если не задан.
-  AccountRef default_account = 9;
-  // Действующий счет учета по умолчанию: собственный либо ближайшей родительской группы с заданным; пусто, если нет.
-  AccountRef default_account_effective = 10;
   // Собственный признак "при закупке сразу списывать в расход".
   ExpenseOnPurchase expense_on_purchase = 11;
   // Действующий признак: собственный либо ближайшей группы-предка с заданным; без заданного значения - false.
@@ -79,16 +75,16 @@ message ItemGroupInput {
   // Сегмент кода (без разделителя кодов).
   string code = 2;
   string name = 3;
-  // Счет учета по умолчанию; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
-  int64 default_account_id = 4;
   // Признак "сразу в расход"; INHERIT - не задан (наследуется).
   ExpenseOnPurchase expense_on_purchase = 5;
-  // Счет расходов группы; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
+  // Счета расходов, дохода и себестоимости могут быть виртуальными (счет итога): в документе берется сам счет, если
+  // его валюта подходит, иначе его прямой субсчет нужной валюты (подбор по валюте счета). Торговыми быть не могут.
+  // Счет расходов группы; 0 - не задан (действует значение ближайшего предка).
   int64 expense_account_id = 6;
-  // Счет дохода группы; 0 - не задан (действует значение ближайшего предка). Не виртуальный и не торговый.
+  // Счет дохода группы; 0 - не задан (действует значение ближайшего предка).
   int64 income_account_id = 7;
   // Счет себестоимости продаж группы (дебет проводки себестоимости); 0 - не задан (действует значение ближайшего
-  // предка). Не виртуальный и не торговый.
+  // предка).
   int64 cost_account_id = 8;
 }
 
@@ -100,10 +96,9 @@ message UpdateItemGroupRequest {
 // ItemGroupResult - итог создания/изменения: узел в актуальном виде либо нарушения. Поля нарушений:
 // "parent_id", "code", "name". Ключи (параметры в скобках): error.item_group_code_invalid,
 // error.item_group_code_duplicate {full_code}, error.item_group_name_required,
-// error.item_group_parent_unknown {id}, error.item_group_parent_cycle; поле "default_account_id":
-// error.item_group_default_account_unknown {id}, error.item_group_default_account_invalid {id} (виртуальный или торговый счет);
+// error.item_group_parent_unknown {id}, error.item_group_parent_cycle;
 // поля "expense_account_id", "income_account_id" и "cost_account_id": error.item_group_{expense,income,cost}_account_unknown
-// {id}, error.item_group_{expense,income,cost}_account_invalid {id}.
+// {id}, error.item_group_{expense,income,cost}_account_invalid {id} (торговый счет).
 message ItemGroupResult {
   ItemGroup item_group = 1;
   repeated Violation violations = 2;

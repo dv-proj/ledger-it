@@ -5,46 +5,12 @@ import (
 	"testing"
 )
 
-// correctionJournal строит корректировку: склад 3, парный счет излишков from и недостач to, контрагент 7.
+// correctionJournal строит корректировку: склад 3 со счетом USD 9, парный счет излишков from и недостач to,
+// контрагент 7.
 func correctionJournal(from, to InventAccount, amountSum Amount, lines ...InventLine) InventJournal {
-	return InventJournal{Operation: InventOperation{ID: InventCorrectionOperation}, FromLocation: LocationRef{ID: 3},
-		FromAccount: from, ToAccount: to, AmountSum: amountSum, Counterparty: CounterpartyRef{ID: 7}, Lines: lines}
-}
-
-// cline - строка корректировки со своим счетом.
-func cline(item ItemID, qty Quantity, amount Amount, acc InventAccount) InventLine {
-	return InventLine{Item: LineItem{ID: item}, Qty: qty, Amount: amount, Account: acc}
-}
-
-// Свойства типа корректировки: порядок, знак, поля шапки.
-func TestInventCorrectionOperation(t *testing.T) {
-	op := InventCorrectionOperation
-	if op != "correction" || op.SignMode() != InventSignSigned || op.LedgerOperation() != InventCorrection || op.SortOrder() != 400 ||
-		op.NameKey() != "invent_operation.correction" || InventCorrection != "invent_correction" || !InventCorrection.IsAuto() ||
-		InventCorrection.NameKey() != "operation.invent_correction" || !op.HasCounterparty() || op.HasPairDefault() ||
-		!op.IsCorrection() || InventIncomeOperation.IsCorrection() {
-		t.Errorf("correction operation: %q %v", op, op.SignMode())
-	}
-	if op.StockLocationField() != "from_location_id" || op.UnusedLocationField() != "" {
-		t.Errorf("fields: %s %q", op.StockLocationField(), op.UnusedLocationField())
-	}
-	from, to := invAcc(1, "USD"), invAcc(2, "USD")
-	j := correctionJournal(from, to, 0, cline(1, 1, 1, invAcc(5, "USD")))
-	if j.PairAccount() != from || j.OverrideAccount().ID != 0 || j.StockLocation().ID != 3 ||
-		j.EffectiveLines()[0].Account.ID != 5 {
-		t.Errorf("journal accessors: pair %v, override %v, effective %v", j.PairAccount(), j.OverrideAccount(), j.EffectiveLines())
-	}
-	if j = correctionJournal(InventAccount{}, to, 0); j.PairAccount() != to {
-		t.Errorf("pair without surplus account = %v", j.PairAccount())
-	}
-	in := InventInput{OperationID: op, FromAccountID: 1, ToAccountID: 2, FromLocationID: 3}
-	if in.OverrideAccountID() != 0 || in.StockLocationID() != 3 || in.unusedLocationID() != 0 {
-		t.Error("input accessors")
-	}
-	// Порядок типов и операций ГК: корректировка между перемещением и списанием.
-	if got := InventOperations(); !reflect.DeepEqual(got, []InventOperationID{"income", "transfer", "correction", "writeoff"}) {
-		t.Errorf("operations = %v", got)
-	}
+	return InventJournal{Operation: InventOperation{ID: InventCorrectionOperation}, Currency: Currency{ID: "USD"},
+		FromLocation: LocationRef{ID: 3, Code: "MAIN"}, FromStock: invAcc(9, "USD"), FromAccount: from, ToAccount: to,
+		AmountSum: amountSum, Counterparty: CounterpartyRef{ID: 7}, Lines: lines}
 }
 
 // Проверка значений корректировки при сохранении без БД: склад, знаки, нули.
@@ -123,183 +89,57 @@ func TestInventCorrectionPairSums(t *testing.T) {
 	}
 }
 
-// Правила разноски корректировки: направления, парные счета, строки, валюты, план проводок.
-func TestInventCorrectionPostViolations(t *testing.T) {
+// Разноска корректировки: направления, парные счета, валюты, проводки.
+func TestInventCorrectionPost(t *testing.T) {
 	usd, usd2, eur := invAcc(1, "USD"), invAcc(2, "USD"), invAcc(3, "EUR")
-	stock, stockEUR, other := invAcc(10, "USD"), invAcc(11, "EUR"), invAcc(12, "GBP")
-	empty := InventAccount{}
+	stock := invAcc(9, "USD")
 	for name, tc := range map[string]struct {
-		j        InventJournal
-		want     [][2]string
-		wantPlan InventPostPlan
+		j       InventJournal
+		vs      [][2]string
+		entries []string
 	}{
-		"surplus only": {correctionJournal(usd, empty, 999, cline(8, 2, 100, stock)), nil,
-			InventPostPlan{SameCurrency: true, PairCurrency: "USD", LinesCurrency: "USD", LinesSum: 100, AmountSum: 100,
-				PairField: "from_account_id", LinesField: "lines", HasSurplus: true, PairSurplus: 100}},
-		"shortage only": {correctionJournal(empty, usd2, 0, cline(8, -2, -70, stock)), nil,
-			InventPostPlan{SameCurrency: true, PairCurrency: "USD", LinesCurrency: "USD", LinesSum: -70, AmountSum: -70,
-				PairField: "to_account_id", LinesField: "lines", HasShortage: true, PairShortage: 70}},
-		"both": {correctionJournal(usd, usd2, 0, cline(8, 2, 100, stock), cline(9, -1, -30, stock)), nil,
-			InventPostPlan{SameCurrency: true, PairCurrency: "USD", LinesCurrency: "USD", LinesSum: 70, AmountSum: 70,
-				PairField: "from_account_id", LinesField: "lines", HasSurplus: true, HasShortage: true, PairSurplus: 100, PairShortage: 30}},
-		"qty only and amount only": {correctionJournal(usd, usd2, 0, cline(8, 5, 0, stock), cline(9, 0, -30, stock)), nil,
-			InventPostPlan{SameCurrency: true, PairCurrency: "USD", LinesCurrency: "USD", LinesSum: -30, AmountSum: -30,
-				PairField: "from_account_id", LinesField: "lines", HasSurplus: true, HasShortage: true, PairShortage: 30}},
-		"zero line ignored": {correctionJournal(usd, empty, 0, cline(8, 2, 100, stock), cline(9, 0, 0, empty)), nil,
-			InventPostPlan{SameCurrency: true, PairCurrency: "USD", LinesCurrency: "USD", LinesSum: 100, AmountSum: 100,
-				PairField: "from_account_id", LinesField: "lines", HasSurplus: true, PairSurplus: 100}},
-		"different currencies": {correctionJournal(eur, empty, 90, cline(8, 2, 100, stock)), nil,
-			InventPostPlan{PairCurrency: "EUR", LinesCurrency: "USD", LinesSum: 100, AmountSum: 90,
-				PairField: "from_account_id", LinesField: "lines", HasSurplus: true, PairSurplus: 90}},
-		"different, shortage net": {correctionJournal(eur, eur, -90, cline(8, 2, 40, stock), cline(9, -1, -100, stock)), nil,
-			InventPostPlan{PairCurrency: "EUR", LinesCurrency: "USD", LinesSum: -60, AmountSum: -90, PairField: "from_account_id",
-				LinesField: "lines", HasSurplus: true, HasShortage: true, PairSurplus: 60, PairShortage: 150}},
-		"different, no amount_sum": {correctionJournal(eur, empty, 0, cline(8, 2, 100, stock)), [][2]string{{"amount_sum", KeyInventAmountSumRequired}},
-			InventPostPlan{PairCurrency: "EUR", LinesCurrency: "USD", LinesSum: 100, PairField: "from_account_id", LinesField: "lines",
-				HasSurplus: true}},
-		"different, wrong sign": {correctionJournal(eur, empty, -5, cline(8, 2, 100, stock)), [][2]string{{"amount_sum", KeyInventAmountSumSign}},
-			InventPostPlan{PairCurrency: "EUR", LinesCurrency: "USD", LinesSum: 100, AmountSum: -5, PairField: "from_account_id",
-				LinesField: "lines", HasSurplus: true}},
-		"different, zero net": {correctionJournal(eur, eur, 0, cline(8, 2, 100, stock), cline(9, -1, -100, stock)),
-			[][2]string{{"lines", KeyBatchRateSign}},
-			InventPostPlan{PairCurrency: "EUR", LinesCurrency: "USD", PairField: "from_account_id", LinesField: "lines",
-				HasSurplus: true, HasShortage: true}},
-		"different, all zero amounts": {correctionJournal(eur, empty, 0, cline(8, 3, 0, stock)), nil,
-			InventPostPlan{PairCurrency: "EUR", LinesCurrency: "USD", PairField: "from_account_id", LinesField: "lines", HasSurplus: true}},
-		"different, all zero, amount_sum": {correctionJournal(eur, empty, 5, cline(8, 3, 0, stock)),
-			[][2]string{{"amount_sum", KeyInventAmountSumSign}},
-			InventPostPlan{PairCurrency: "EUR", LinesCurrency: "USD", AmountSum: 5, PairField: "from_account_id", LinesField: "lines",
-				HasSurplus: true}},
-		"no lines": {correctionJournal(usd, usd2, 0), [][2]string{{"lines", KeyInventLinesRequired}},
-			InventPostPlan{PairCurrency: "USD", PairField: "from_account_id", LinesField: "lines"}},
-		"only zero lines": {correctionJournal(usd, usd2, 0, cline(8, 0, 0, stock)), [][2]string{{"lines", KeyInventLinesRequired}},
-			InventPostPlan{PairCurrency: "USD", PairField: "from_account_id", LinesField: "lines"}},
-		"surplus account required": {correctionJournal(empty, usd2, 0, cline(8, 2, 100, stock)),
-			[][2]string{{"from_account_id", KeyInventPairAccountRequired}},
-			InventPostPlan{PairCurrency: "USD", LinesSum: 100, PairField: "to_account_id", LinesField: "lines", HasSurplus: true}},
-		"shortage account required": {correctionJournal(usd, empty, 0, cline(8, 2, 100, stock), cline(9, -1, -10, stock)),
-			[][2]string{{"to_account_id", KeyInventPairAccountRequired}},
-			InventPostPlan{PairCurrency: "USD", LinesSum: 90, PairField: "from_account_id", LinesField: "lines", HasSurplus: true,
-				HasShortage: true}},
-		"pair currency mismatch": {correctionJournal(usd, eur, 0, cline(8, 2, 100, stock)),
-			[][2]string{{"from_account_id", KeyInventPairCurrencyMismatch}, {"to_account_id", KeyInventPairCurrencyMismatch}},
-			InventPostPlan{PairCurrency: "USD", LinesSum: 100, PairField: "from_account_id", LinesField: "lines", HasSurplus: true}},
-		"line account required": {correctionJournal(usd, empty, 0, cline(8, 2, 100, empty)),
-			[][2]string{{"lines[0].account_id", KeyInventLineAccountRequired}},
-			InventPostPlan{PairCurrency: "USD", LinesSum: 100, PairField: "from_account_id", LinesField: "lines", HasSurplus: true}},
-		"opposite signs": {correctionJournal(usd, usd2, 0, cline(8, 2, -100, stock)),
-			[][2]string{{"lines[0].amount", KeyInventLineSignMismatch}},
-			InventPostPlan{PairCurrency: "USD", LinesCurrency: "", PairField: "from_account_id", LinesField: "lines",
-				HasSurplus: true, HasShortage: true}},
-		"mixed line currencies": {correctionJournal(usd, empty, 0, cline(8, 2, 100, stock), cline(9, 1, 5, stockEUR), cline(7, 1, 1, other)),
-			[][2]string{{"lines", KeyInventLinesCurrencyMixed}},
-			InventPostPlan{PairCurrency: "USD", LinesSum: 106, AmountSum: 0, PairField: "from_account_id", LinesField: "lines",
-				HasSurplus: true}},
-		"pair equals line account": {correctionJournal(usd, usd2, 0, cline(8, 2, 100, usd), cline(9, -1, -5, usd2)),
-			[][2]string{{"lines[0].account_id", KeyInventAccountsSame}, {"lines[1].account_id", KeyInventAccountsSame}},
-			InventPostPlan{SameCurrency: true, PairCurrency: "USD", LinesCurrency: "USD", LinesSum: 95, AmountSum: 95,
-				PairField: "from_account_id", LinesField: "lines", HasSurplus: true, HasShortage: true, PairSurplus: 100, PairShortage: 5}},
+		"same currency": {j: correctionJournal(usd, usd2, 0, iline(5, 2, 100), iline(6, 0, 0), iline(7, -1, -30)),
+			entries: []string{"9:100:2:from_location_id:0", "9:-30:-1:from_location_id:2", "1:-100:0:from_account_id:-1",
+				"2:30:0:to_account_id:-1"}},
+		"surplus only": {j: correctionJournal(usd, InventAccount{}, 0, iline(5, 2, 100)),
+			entries: []string{"9:100:2:from_location_id:0", "1:-100:0:from_account_id:-1"}},
+		// Пара в EUR: amount_sum (нетто в EUR) делится между парными проводками, торговые проводки.
+		"pair in EUR": {j: correctionJournal(eur, invAcc(4, "EUR"), 210, iline(5, 2, 300), iline(7, -1, -100)),
+			entries: []string{"9:300:2:from_location_id:0", "9:-100:-1:from_location_id:1", "3:-315:0:from_account_id:-1",
+				"4:105:0:to_account_id:-1", "92:210:0:from_account_id:-1", "91:-200:0:from_location_id:-1"}},
+		"pair in EUR, sign": {j: correctionJournal(eur, InventAccount{}, -5, iline(5, 2, 300)),
+			vs: [][2]string{{"amount_sum", KeyInventAmountSumSign}}},
+		"pair in EUR, required": {j: correctionJournal(eur, InventAccount{}, 0, iline(5, 2, 300)),
+			vs: [][2]string{{"amount_sum", KeyInventAmountSumRequired}}},
+		"pair in EUR, zero net": {j: correctionJournal(eur, invAcc(4, "EUR"), 0, iline(5, 1, 100), iline(6, -1, -100)),
+			vs: [][2]string{{"lines", KeyBatchRateSign}}},
+		"accounts same": {j: correctionJournal(stock, usd, 0, iline(5, 1, 1), iline(6, -1, -1)),
+			vs: [][2]string{{"from_account_id", KeyInventAccountsSame}}},
+		"pairs required": {j: correctionJournal(InventAccount{}, InventAccount{}, 0, iline(5, 1, 1), iline(6, -1, -1)),
+			vs: [][2]string{{"from_account_id", KeyInventPairAccountRequired}, {"to_account_id", KeyInventPairAccountRequired}}},
+		"pair currencies": {j: correctionJournal(usd, eur, 0, iline(5, 1, 1)),
+			vs: [][2]string{{"from_account_id", KeyInventPairCurrencyMismatch}, {"to_account_id", KeyInventPairCurrencyMismatch}}},
+		"no lines": {j: correctionJournal(usd, usd2, 0, iline(5, 0, 0)), vs: [][2]string{{"lines", KeyInventLinesRequired}}},
+		"sign mismatch": {j: correctionJournal(usd, usd2, 0, iline(5, 1, -1)),
+			vs: [][2]string{{"lines[0].amount", KeyInventLineSignMismatch}}},
 	} {
-		plan, vs := InventPostViolations(tc.j)
-		if got := violationPairs(vs); !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("%s: violations = %v, want %v", name, got, tc.want)
+		p, vs := InventPostViolations(tc.j)
+		if got := violationPairs(vs); !reflect.DeepEqual(got, tc.vs) {
+			t.Errorf("%s: violations = %v, want %v", name, got, tc.vs)
+			continue
 		}
-		if plan != tc.wantPlan {
-			t.Errorf("%s: plan = %+v, want %+v", name, plan, tc.wantPlan)
+		if len(vs) > 0 {
+			continue
+		}
+		if got := entryCodes(InventEntries(tc.j, p, TradingAccounts{H: 91, X: 92})); !reflect.DeepEqual(got, tc.entries) {
+			t.Errorf("%s: entries = %v, want %v", name, got, tc.entries)
 		}
 	}
-	// Неполная шапка: нет склада, второй склад не равен первому.
-	j := correctionJournal(usd, usd2, 0, cline(8, 2, 100, stock))
-	j.FromLocation, j.ToLocation = LocationRef{}, LocationRef{ID: 4}
-	if _, vs := InventPostViolations(j); !reflect.DeepEqual(violationPairs(vs), [][2]string{{"from_location_id", KeyInventLocationRequired},
+	// Склад без счета и второе место хранения, отличное от первого.
+	j := correctionJournal(usd, usd2, 0, iline(5, 1, 1))
+	j.FromStock, j.ToLocation = InventAccount{}, LocationRef{ID: 4}
+	if _, vs := InventPostViolations(j); !reflect.DeepEqual(violationPairs(vs), [][2]string{{"from_location_id", KeyLocationAccountRequired},
 		{"to_location_id", KeyInventLocationMismatch}}) {
-		t.Errorf("incomplete header: %v", violationPairs(vs))
-	}
-}
-
-// Проводки корректировки: строки со знаком, парные проводки по направлениям с контрагентом, торговые проводки при
-// разных валютах; проводки балансируются в каждой валюте, а нетто парных проводок равно amount_sum.
-func TestInventCorrectionLines(t *testing.T) {
-	usd, usd2, eur := invAcc(1, "USD"), invAcc(2, "USD"), invAcc(3, "EUR")
-	stock := invAcc(10, "USD")
-	lines := []InventLine{cline(8, 2, 100, stock), cline(9, 0, 0, stock), cline(5, -1, -30, stock), cline(6, 4, 0, stock)}
-	same := correctionJournal(usd, usd2, 0, lines...)
-	plan, vs := InventPostViolations(same)
-	if len(vs) > 0 {
-		t.Fatal(vs)
-	}
-	want := []BatchLineInput{
-		{AccountID: 10, Amount: 100, ItemID: 8, LocationID: 3, Qty: 2},
-		{AccountID: 10, Amount: -30, ItemID: 5, LocationID: 3, Qty: -1},
-		{AccountID: 10, Amount: 0, ItemID: 6, LocationID: 3, Qty: 4},
-		{AccountID: 1, Amount: -100, CounterpartyID: 7},
-		{AccountID: 2, Amount: 30, CounterpartyID: 7}}
-	if got := InventLines(same, plan, 0, 0); !reflect.DeepEqual(got, want) {
-		t.Errorf("same currency lines = %+v", got)
-	}
-	// Разные валюты: излишки 140 и недостачи 40 USD, нетто +100 USD = 90 EUR.
-	diff := correctionJournal(eur, eur, 90, cline(8, 2, 140, stock), cline(9, -1, -40, stock))
-	plan, vs = InventPostViolations(diff)
-	if len(vs) > 0 {
-		t.Fatal(vs)
-	}
-	if plan.PairSurplus != 126 || plan.PairShortage != 36 || plan.PairSurplus-plan.PairShortage != 90 {
-		t.Errorf("pair sums = %d / %d", plan.PairSurplus, plan.PairShortage)
-	}
-	got := InventLines(diff, plan, 30, 20) // 30 - торговый счет EUR, 20 - USD
-	wantDiff := []BatchLineInput{
-		{AccountID: 10, Amount: 140, ItemID: 8, LocationID: 3, Qty: 2},
-		{AccountID: 10, Amount: -40, ItemID: 9, LocationID: 3, Qty: -1},
-		{AccountID: 3, Amount: -126, CounterpartyID: 7},
-		{AccountID: 3, Amount: 36, CounterpartyID: 7},
-		{AccountID: 30, Amount: 90},
-		{AccountID: 20, Amount: -100}}
-	if !reflect.DeepEqual(got, wantDiff) {
-		t.Errorf("two currencies lines = %+v", got)
-	}
-	var usdSum, eurSum Amount
-	for i, l := range got {
-		if i >= 2 && i <= 4 {
-			eurSum += l.Amount
-		} else {
-			usdSum += l.Amount
-		}
-	}
-	if usdSum != 0 || eurSum != 0 {
-		t.Errorf("unbalanced: USD %d, EUR %d", usdSum, eurSum)
-	}
-	// Одно направление: парная проводка только одна.
-	only := correctionJournal(usd, InventAccount{}, 0, cline(8, 2, 100, stock))
-	plan, _ = InventPostViolations(only)
-	if got = InventLines(only, plan, 0, 0); len(got) != 2 || got[1].AccountID != 1 || got[1].Amount != -100 {
-		t.Errorf("surplus only lines = %+v", got)
-	}
-}
-
-// Поле журнала для нарушений проводок корректировки: строки 0-1 (действующие; строка с нулями пропущена), парные
-// проводки излишков и недостач, торговые проводки.
-func TestInventCorrectionFieldOf(t *testing.T) {
-	stock := invAcc(10, "USD")
-	j := correctionJournal(invAcc(1, "EUR"), invAcc(2, "EUR"), 5, cline(1, 1, 1, stock), cline(2, 0, 0, stock), cline(3, -1, -1, stock))
-	for field, want := range map[string]string{
-		"lines[0].account_id": "lines[0].account_id", "lines[0].item_id": "lines[0].item_id", "lines[0].qty": "lines[0].qty",
-		"lines[0].location_id": "from_location_id", "lines[0].counterparty_id": "lines[0].account_id",
-		"lines[1].account_id": "lines[2].account_id", "lines[1].item_id": "lines[2].item_id", "lines[1].qty": "lines[2].qty",
-		"lines[2].account_id": "from_account_id", "lines[2].counterparty_id": "counterparty_id",
-		"lines[3].account_id": "to_account_id", "lines[3].counterparty_id": "counterparty_id",
-		"lines[4].account_id": "from_account_id", "lines[5].account_id": "lines",
-		"lines[6].account_id": "", "lines[-1].account_id": "", "other": "",
-	} {
-		if got := InventFieldOf(Violation{Field: field}, j); got != want {
-			t.Errorf("%s -> %q, want %q", field, got, want)
-		}
-	}
-	// Одно направление и счет недостач: торговая проводка пары - по счету своего направления.
-	j = correctionJournal(InventAccount{}, invAcc(2, "EUR"), 5, cline(1, -1, -1, stock))
-	for field, want := range map[string]string{"lines[1].account_id": "to_account_id", "lines[2].account_id": "to_account_id",
-		"lines[3].account_id": "lines"} {
-		if got := InventFieldOf(Violation{Field: field}, j); got != want {
-			t.Errorf("shortage only %s -> %q, want %q", field, got, want)
-		}
+		t.Errorf("location: %v", vs)
 	}
 }

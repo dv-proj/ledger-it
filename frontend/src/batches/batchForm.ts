@@ -124,7 +124,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     const info = item ? itemInfoOfLine(item) : undefined
     if (info && !seededItems.value.some((i) => i.id === info.id)) seededItems.value = [...seededItems.value, info]
     const loc = l.location && l.location.id !== '0' ? l.location : undefined
-    if (loc && !seededLocations.value.some((x) => x.id === loc.id)) seededLocations.value = [...seededLocations.value, {...loc, has_stocks: false, has_operations: true}]
+    if (loc && !seededLocations.value.some((x) => x.id === loc.id)) seededLocations.value = [...seededLocations.value, {...loc, has_stocks: false, has_operations: true, account: undefined, currency: undefined}]
     return {
       key: nextKey(), account: l.account_id === '0' ? '' : code, counterparty, ...fromSignedMinor(l.amount, digits, separator()),
       location: loc?.id ?? '', item: info?.id ?? '', // нулевое количество (переоценка) показывается пустым полем: пустое поле отправляется как 0

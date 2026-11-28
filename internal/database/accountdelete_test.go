@@ -15,20 +15,6 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// dropAccount удаляет счет-лист в обход правил приложения (так тесты имитируют отсутствующий торговый счет валюты).
-func (e *testEnv) dropAccount(id ledger.AccountID) {
-	e.t.Helper()
-	e.inTx(func(tx *sql.Tx) {
-		n, err := readAccountNode(e.ctx, tx, id)
-		if err != nil {
-			e.t.Fatal(err)
-		}
-		if err = deleteAccountNode(e.ctx, tx, n); err != nil {
-			e.t.Fatal(err)
-		}
-	})
-}
-
 // fullDump возвращает содержимое всех таблиц БД: по нему проверяется, что отклоненное удаление ничего не меняет.
 func (e *testEnv) fullDump() string {
 	e.t.Helper()
@@ -78,6 +64,13 @@ func (e *testEnv) refCounts(id ledger.AccountID) map[string]int64 {
 		res[r.table+"."+r.column] = e.queryInt(`SELECT count(*) FROM `+r.table+` WHERE `+r.column+` = ?`, int64(id))
 	}
 	return res
+}
+
+// accountStocks возвращает остатки складов счета id одной строкой "номенклатура/склад/количество/сумма;...".
+func (e *testEnv) accountStocks(id ledger.AccountID) string {
+	e.t.Helper()
+	return e.queryStr(`SELECT ifnull(group_concat(item_id || '/' || location_id || '/' || qty || '/' || amount, ';'), '')
+	  FROM (SELECT s.* FROM item_stocks s JOIN location l ON l.id = s.location_id WHERE l.account_id = ? ORDER BY 1, 2)`, int64(id))
 }
 
 // deleteOK удаляет счет с переносом и проверяет отсутствие нарушений, инварианты дерева и снятие признака обхода.
@@ -222,8 +215,7 @@ func TestDeleteAccountMovesEveryReference(t *testing.T) {
 		}
 		children := env.queryStr(`SELECT ifnull(group_concat(c.code, ','), '') FROM ledger_accounts p JOIN ledger_accounts c
 		  ON c.lft > p.lft AND c.rgt < p.rgt AND c.level = p.level + 1 WHERE p.id = ? ORDER BY c.lft`, int64(del))
-		stocks := env.queryStr(`SELECT ifnull(group_concat(item_id || '/' || location_id || '/' || qty || '/' || amount, ';'), '')
-		  FROM (SELECT * FROM item_stocks WHERE ledger_account_id = ? ORDER BY 1, 2)`, int64(del))
+		stocks := env.accountStocks(del)
 		before := env.refCounts(del)
 		items, needs, postable, _ := env.usage(del)
 		if !needs || !postable || len(items) == 0 {
@@ -254,8 +246,7 @@ func TestDeleteAccountMovesEveryReference(t *testing.T) {
 		  ON c.lft > p.lft AND c.rgt < p.rgt AND c.level = p.level + 1 WHERE p.id = ? ORDER BY c.lft`, int64(target)); got != children {
 			t.Errorf("%s: target children = %q, want %q", key, got, children)
 		}
-		if got := env.queryStr(`SELECT ifnull(group_concat(item_id || '/' || location_id || '/' || qty || '/' || amount, ';'), '')
-		  FROM (SELECT * FROM item_stocks WHERE ledger_account_id = ? ORDER BY 1, 2)`, int64(target)); got != stocks {
+		if got := env.accountStocks(target); got != stocks {
 			t.Errorf("%s: target stocks = %q, want %q", key, got, stocks)
 		}
 	}
@@ -266,8 +257,9 @@ func TestDeleteAccountMovesEveryReference(t *testing.T) {
 	}
 }
 
-// Перенос на существующий счет: проводки (проведенные и черновики), остаток, слияние складских остатков (сложение и
-// новая строка), переподчинение субсчетов с поддеревьями и пересчетом полных кодов.
+// Перенос на существующий счет: проводки (проведенные и черновики), остаток, склады счета вместе с их остатками
+// (смена счета склада с остатками разрешена только переносом), переподчинение субсчетов с поддеревьями и пересчетом
+// полных кодов.
 func TestDeleteAccountTransfer(t *testing.T) {
 	env := accountEnv(t)
 	env.freshAccounts("Q", "Q~D", "Q~D~A", "Q~D~A~X", "Q~D~B", "Q~T", "Q~T~C")
@@ -276,29 +268,23 @@ func TestDeleteAccountTransfer(t *testing.T) {
 	env.post(posted)
 	env.newBatch(accLine(del, 50), env.line(cCash, -50))
 	env.post(env.newBatch(accLine(target, 20), env.line(cCash, -20)))
-	item := env.queryInt(`SELECT min(id) FROM item WHERE item_type_id <> 'service'`)
-	var locs []int64
-	for _, id := range []string{"min", "max"} {
-		locs = append(locs, env.queryInt(`SELECT `+id+`(id) FROM location`))
-	}
-	if locs[0] == locs[1] {
-		loc, vs, err := env.svc.CreateLocation(env.ctx, ledger.LocationInput{Code: "L2", Name: "Second"})
+	item := env.goods(env.createGroup("QG").ID, "QPen").ID
+	var locs []ledger.LocationID
+	for _, code := range []string{"L1", "L2"} {
+		loc, vs, err := env.svc.CreateLocation(env.ctx, ledger.LocationInput{Code: code, Name: "Location " + code, Account: del})
 		if err != nil || len(vs) > 0 {
 			t.Fatal(vs, err)
 		}
-		locs[1] = int64(loc.ID)
+		locs = append(locs, loc.ID)
 	}
-	for _, s := range []struct {
-		acc         ledger.AccountID
-		loc         int64
-		qty, amount int64
-	}{{del, locs[0], 2, 200}, {target, locs[0], 1, 100}, {del, locs[1], 5, 50}} {
-		if err := env.putStockOn(ledger.ItemID(item), ledger.LocationID(s.loc), s.acc, s.qty, s.amount); err != nil {
+	for i, s := range []struct{ qty, amount int64 }{{2, 200}, {5, 50}} {
+		if err := env.putStock(item, locs[i], "USD", s.qty, s.amount); err != nil {
 			t.Fatal(err)
 		}
 	}
+	stocks := env.accountStocks(del)
 	items, needs, postable, warnings := env.usage(del)
-	if want := []string{"ledger_posted=1", "ledger_draft=1", "subaccounts=3", "item_stocks=2"}; !reflect.DeepEqual(items, want) ||
+	if want := []string{"ledger_posted=1", "ledger_draft=1", "locations=2", "subaccounts=3"}; !reflect.DeepEqual(items, want) ||
 		!needs || !postable || len(warnings) != 0 {
 		t.Errorf("usage = %v, %v, %v, %v, want %v", items, needs, postable, warnings, want)
 	}
@@ -318,9 +304,12 @@ func TestDeleteAccountTransfer(t *testing.T) {
 	  JOIN ledger_batch b ON b.id = t.ledger_batch_id WHERE t.ledger_account_id = ?`, int64(target)); got != "1:300,0:50,1:20" {
 		t.Errorf("target lines = %q", got)
 	}
-	if got := env.queryStr(`SELECT group_concat(location_id || '/' || qty || '/' || amount, ';') FROM (SELECT * FROM item_stocks
-	  WHERE ledger_account_id = ? ORDER BY location_id)`, int64(target)); got != fmt.Sprintf("%d/3/300;%d/5/50", locs[0], locs[1]) {
-		t.Errorf("target stocks = %q", got)
+	// Склады переходят на целевой счет вместе с остатками.
+	if got := env.queryInt(`SELECT count(*) FROM location WHERE account_id = ?`, int64(target)); got != 2 {
+		t.Errorf("locations on the target = %d, want 2", got)
+	}
+	if got := env.accountStocks(target); got != stocks || stocks == "" {
+		t.Errorf("target stocks = %q, want %q", got, stocks)
 	}
 	// Проводка проведенной операции на целевом счете снимается и проводится как обычно.
 	env.unpost(posted)
@@ -433,34 +422,42 @@ func TestDeleteAccountTargetViolations(t *testing.T) {
 // с названием документа на языке БД - в обе стороны.
 func TestDeleteAccountDocumentConflicts(t *testing.T) {
 	env := accountEnv(t)
-	item := env.queryInt(`SELECT min(id) FROM item WHERE item_type_id <> 'service'`)
-	loc := int64(env.mainLocation())
+	item := int64(env.goods(env.createGroup("QG").ID, "QPen").ID)
 	for i, d := range []struct {
 		name, key string
+		// locTarget - склад документа привязан к целевому счету (иначе - к удаляемому).
+		locTarget bool
 		// setup - запросы документа: ?1 - удаляемый счет, ?2 - целевой, ?3 - место хранения, ?4 - ТМЦ.
 		setup []string
 	}{
-		{"account movement", "account_usage.document.account_movement", []string{
+		{"account movement", "account_usage.document.account_movement", false, []string{
 			`INSERT INTO account_movement_table (date_time, account_id, currency_id) VALUES (20260110100000 + 0 * ?3 * ?4, ?1, 'USD')`,
 			`INSERT INTO account_movement_trans (batch_id, line_no, account_id, currency_id, amount)
 			 VALUES (last_insert_rowid() + 0 * ?3 * ?4, 1, ?2, 'USD', 100)`}},
-		{"purchase", "account_usage.document.purchase", []string{
-			`INSERT INTO purch_table (date_time, location_id, account_id, currency_id) VALUES (20260110100000 + 0 * ?2 * ?4, ?3, ?1, 'USD')`,
-			`INSERT INTO purch_line (purch_table_id, item_id, qty, amount, ledger_account_id, currency_id)
-			 VALUES (last_insert_rowid() + 0 * ?1 * ?3, ?4, 1, 100, ?2, 'USD')`}},
-		{"sale", "account_usage.document.sale", []string{
-			`INSERT INTO sales_table (date_time, location_id, account_id, currency_id) VALUES (20260110100000 + 0 * ?1 * ?4, ?3, ?2, 'USD')`,
-			`INSERT INTO sales_line (sales_table_id, item_id, qty, amount, ledger_account_id, currency_id)
-			 VALUES (last_insert_rowid() + 0 * ?2 * ?3, ?4, 1, 100, ?1, 'USD')`}},
-		{"invent journal", "account_usage.document.invent_journal", []string{
+		{"purchase", "account_usage.document.purchase", true, []string{
+			`INSERT INTO purch_table (date_time, location_id, account_id, currency_id) VALUES (20260110100000 + 0 * ?2, ?3, ?1, 'USD')`,
+			`INSERT INTO purch_line (purch_table_id, item_id, qty, amount) VALUES (last_insert_rowid() + 0 * ?1 * ?3, ?4, 1, 100)`}},
+		{"sale", "account_usage.document.sale", false, []string{
+			`INSERT INTO sales_table (date_time, location_id, account_id, currency_id) VALUES (20260110100000 + 0 * ?1, ?3, ?2, 'USD')`,
+			`INSERT INTO sales_line (sales_table_id, item_id, qty, amount) VALUES (last_insert_rowid() + 0 * ?2 * ?3, ?4, 1, 100)`}},
+		{"invent journal", "account_usage.document.invent_journal", true, []string{
 			`INSERT INTO invent_journal (date_time, invent_operation_id, to_location_id, from_account_id, from_currency_id)
-			 VALUES (20260110100000 + 0 * ?2 * ?4, 'income', ?3, ?1, 'USD')`,
-			`INSERT INTO invent_trans (invent_journal_id, item_id, qty, amount, ledger_account_id, currency_id)
-			 VALUES (last_insert_rowid() + 0 * ?1 * ?3, ?4, 1, 100, ?2, 'USD')`}},
+			 VALUES (20260110100000 + 0 * ?2, 'income', ?3, ?1, 'USD')`,
+			`INSERT INTO invent_trans (invent_journal_id, item_id, qty, amount) VALUES (last_insert_rowid() + 0 * ?1 * ?3, ?4, 1, 100)`}},
 	} {
 		dc, tc := fmt.Sprintf("QD%d", i), fmt.Sprintf("QT%d", i)
 		env.freshAccounts(dc, tc)
 		del, target := env.accountID(dc), env.accountID(tc)
+		locAcc := del
+		if d.locTarget {
+			locAcc = target
+		}
+		l, lvs, err := env.svc.CreateLocation(env.ctx, ledger.LocationInput{Code: "QL" + strconv.Itoa(i), Name: "Q " + d.name,
+			Account: locAcc})
+		if err != nil || len(lvs) > 0 {
+			t.Fatal(lvs, err)
+		}
+		loc := int64(l.ID)
 		var docID int64
 		env.inTx(func(tx *sql.Tx) {
 			for j, q := range d.setup {
@@ -724,33 +721,23 @@ func TestMigration27OnExistingData(t *testing.T) {
 	}
 }
 
-// Переполнение при сложении остатка счета или складского остатка (количества или суммы) - ошибка, БД не меняется.
+// Переполнение при сложении остатка счета - ошибка, БД не меняется. Складские остатки при переносе не складываются:
+// склады переходят на целевой счет целиком.
 func TestDeleteAccountOverflow(t *testing.T) {
 	env := accountEnv(t)
-	item := ledger.ItemID(env.queryInt(`SELECT min(id) FROM item WHERE item_type_id <> 'service'`))
-	loc := env.mainLocation()
 	for _, tt := range []struct {
-		name            string
-		balance         int64
-		qty, amount     int64
-		toQty, toAmount int64
-		toBalance       int64
-		want            error
+		name      string
+		balance   int64
+		toBalance int64
+		want      error
 	}{
-		{"balance", 1, 1, 1, 1, 1, math.MaxInt64, ledger.ErrAmountOverflow},
-		{"negative balance", -1, 1, 1, 1, 1, math.MinInt64, ledger.ErrAmountOverflow},
-		{"quantity", 0, 1, 1, math.MaxInt64, 1, 0, ledger.ErrQuantityOverflow},
-		{"amount", 0, 1, 1, 1, math.MaxInt64, 0, ledger.ErrAmountOverflow},
+		{"balance", 1, math.MaxInt64, ledger.ErrAmountOverflow},
+		{"negative balance", -1, math.MinInt64, ledger.ErrAmountOverflow},
 	} {
 		code := strings.ReplaceAll(tt.name, " ", "_")
 		env.freshAccounts("QO_"+code, "QO_"+code+"~D", "QO_"+code+"~T")
 		del, target := env.accountID("QO_"+code+"~D"), env.accountID("QO_"+code+"~T")
-		if err := env.putStockOn(item, loc, del, tt.qty, tt.amount); err != nil {
-			t.Fatal(err)
-		}
-		if err := env.putStockOn(item, loc, target, tt.toQty, tt.toAmount); err != nil {
-			t.Fatal(err)
-		}
+		env.newBatch(accLine(del, 1), env.line(cCash, -1)) // черновая проводка: счет требует переноса
 		if err := env.exec(`UPDATE ledger_accounts SET balance = CASE id WHEN ? THEN ? ELSE ? END WHERE id IN (?, ?)`,
 			int64(del), tt.balance, tt.toBalance, int64(del), int64(target)); err != nil {
 			t.Fatal(err)

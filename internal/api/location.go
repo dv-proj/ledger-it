@@ -77,7 +77,7 @@ func (s *LocationService) DeleteLocation(ctx context.Context,
 
 // locationInput переводит запрос в доменные типы.
 func locationInput(req *ledgerpb.LocationInput) ledger.LocationInput {
-	return ledger.LocationInput{Code: req.GetCode(), Name: req.GetName()}
+	return ledger.LocationInput{Code: req.GetCode(), Name: req.GetName(), Account: ledger.AccountID(req.GetAccountId())}
 }
 
 // locationResult строит ответ: место хранения при успехе, иначе нарушения.
@@ -91,5 +91,5 @@ func locationResult(l ledger.Location, vs []ledger.Violation) *ledgerpb.Location
 // locationToProto переводит место хранения в сообщение API.
 func locationToProto(l ledger.Location) *ledgerpb.Location {
 	return &ledgerpb.Location{Id: int64(l.ID), Code: l.Code, Name: l.Name, HasStocks: l.HasStocks,
-		HasOperations: l.HasOperations}
+		HasOperations: l.HasOperations, Account: accountRefToProto(l.Account), Currency: currencyToProto(l.Currency)}
 }

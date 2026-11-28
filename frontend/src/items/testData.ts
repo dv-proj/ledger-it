@@ -2,7 +2,7 @@ import type {Item} from '@/api/gen/item'
 import {ExpenseOnPurchase, type ItemGroup} from '@/api/gen/itemgroup'
 
 export const group = (id: string, parent: string, level: number, over: Partial<ItemGroup> = {}): ItemGroup => ({
-  id, level, has_children: false, parent_id: parent, code: id, full_code: id, name: `Group ${id}`, has_items: false, default_account: undefined, default_account_effective: undefined,
+  id, level, has_children: false, parent_id: parent, code: id, full_code: id, name: `Group ${id}`, has_items: false,
   expense_on_purchase: ExpenseOnPurchase.EXPENSE_ON_PURCHASE_UNSPECIFIED, expense_on_purchase_effective: false, expense_account: undefined, expense_account_effective: undefined, income_account: undefined, income_account_effective: undefined, cost_account: undefined, cost_account_effective: undefined, ...over,
 })
 

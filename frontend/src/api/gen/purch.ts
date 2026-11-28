@@ -32,18 +32,21 @@ export interface ListPurchTablesRequest {
 
 /**
  * PurchLine - строка закупки. Суммы - в минимальных единицах: qty - единицы измерения номенклатуры (unit.denom),
- * amount - валюты счета строки (currency.denom).
+ * amount - валюты счета шапки (currency.denom). Счета строки вычисляются (только чтение).
  */
 export interface PurchLine {
   id: string;
   item: BatchLineItem | undefined;
   qty: string;
   amount: string;
-  /** Счет строки: у товара - счет остатка, у услуги - счет расходов; пусто (id = 0), если не задан. */
+  /**
+   * Счет строки (дебет): у товара - счет склада, у услуги - подобранный счет расходов группы; пусто (id = 0), если не
+   * определен.
+   */
   account:
     | AccountRef
     | undefined;
-  /** Валюта счета строки; пусто, если счет не задан. */
+  /** Валюта счета строки; пусто, если счет не определен. */
   currency:
     | Currency
     | undefined;
@@ -52,11 +55,11 @@ export interface PurchLine {
    * (expense_account); у услуги всегда false. Хранится в строке и задается при сохранении.
    */
   expensed: boolean;
-  /** Действующий счет расходов группы номенклатуры (только чтение); пусто, если не задан. */
+  /** Подобранный счет расходов группы номенклатуры (у товара "сразу в расход" и у услуги); пусто, если не найден. */
   expense_account:
     | AccountRef
     | undefined;
-  /** Валюта счета расходов; пусто, если счет не задан. */
+  /** Валюта счета расходов; пусто, если счет не найден. */
   expense_currency: Currency | undefined;
 }
 
@@ -78,32 +81,35 @@ export interface PurchTable {
   account:
     | AccountRef
     | undefined;
-  /** Валюта счета шапки; пусто, если счет не задан. */
+  /** Валюта счета шапки (валюта сумм строк); пусто, если счет не задан. */
   currency:
     | Currency
     | undefined;
-  /** Сумма документа в минимальных единицах валюты счета шапки. */
+  /** Сумма документа - сумма amount строк, в минимальных единицах валюты счета шапки (только чтение). */
   amount_sum: string;
   /** Операция главной книги, созданная разноской; 0 - не разнесена. */
   ledger_batch_id: string;
   /** Закупка разнесена (ledger_batch_id != 0): менять и удалять нельзя до отмены разноски. */
   posted: boolean;
   lines: PurchLine[];
+  /** Счет склада и его валюта W; пусто, если склад не выбран или у него нет счета. */
+  location_account: AccountRef | undefined;
+  location_currency:
+    | Currency
+    | undefined;
+  /** Сумма документа в валюте счета склада (минимальные единицы W); при одной валюте шапки и склада равна amount_sum. */
+  location_amount: string;
 }
 
 export interface ListPurchTablesResponse {
   purch_tables: PurchTable[];
 }
 
-/**
- * PurchLineInput - значения строки при сохранении. qty и amount не отрицательные. account_id = 0 - подставить по
- * умолчанию (как ResolvePurchDefaults).
- */
+/** PurchLineInput - значения строки при сохранении. qty и amount не отрицательные, amount - в валюте счета шапки. */
 export interface PurchLineInput {
   item_id: string;
   qty: string;
   amount: string;
-  account_id: string;
   /**
    * Признак "сразу в расход" (хранится как передан, по умолчанию false); начальное значение для новой строки
    * интерфейс берет из PurchItemDefault.expense_on_purchase. У услуги игнорируется (сохраняется false).
@@ -113,8 +119,8 @@ export interface PurchLineInput {
 
 /**
  * PurchTableInput - значения закупки при создании/изменении; строки заменяют прежние целиком. date_time = 0 - текущий
- * момент. Пустой (0) счет шапки при заданном поставщике подставляется по умолчанию. amount_sum учитывается только при
- * разных валютах счета шапки и счетов строк, иначе вычисляется.
+ * момент. Пустой (0) счет шапки при заданном поставщике подставляется по умолчанию. location_amount учитывается
+ * только при разных валютах счета шапки и счета склада, иначе вычисляется (равна сумме строк).
  */
 export interface PurchTableInput {
   date_time: string;
@@ -122,8 +128,8 @@ export interface PurchTableInput {
   counterparty_id: string;
   location_id: string;
   account_id: string;
-  amount_sum: string;
   lines: PurchLineInput[];
+  location_amount: string;
 }
 
 export interface UpdatePurchTableRequest {
@@ -142,14 +148,9 @@ export interface ResolvePurchDefaultsRequest {
   item_ids: string[];
 }
 
-/** PurchItemDefault - счет строки по умолчанию для номенклатуры. */
+/** PurchItemDefault - значения строки по умолчанию для номенклатуры. */
 export interface PurchItemDefault {
   item_id: string;
-  /** Пусто, если не найден. */
-  account: AccountRef | undefined;
-  currency:
-    | Currency
-    | undefined;
   /**
    * Действующий признак группы номенклатуры "сразу в расход" у товара (начальное значение
    * PurchLineInput.expensed); у услуги и ненайденной номенклатуры false.
@@ -166,17 +167,19 @@ export interface ResolvePurchDefaultsResponse {
 
 /**
  * PurchTableResult - итог создания/изменения/разноски/отмены: закупка в актуальном виде либо нарушения. Поля
- * нарушений: "date_time", "counterparty_id", "location_id", "account_id" (счет шапки), "amount_sum", "lines"
- * (закупка в целом), "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" / "lines[i].account_id" (i - номер
- * строки в отправленном списке, с 0), "id" (закупка в целом). У нарушений проводок разноски в params["purch_field"]
- * указано поле закупки, которое нужно исправить. Ключи (параметры в скобках): error.purch_date_invalid,
- * error.purch_counterparty_unknown {id}, error.purch_counterparty_required, error.purch_location_unknown {id},
- * error.purch_location_required, error.purch_account_unknown {id}, error.purch_account_invalid {id} (виртуальный или
- * торговый счет), error.purch_account_required, error.purch_line_account_required, error.purch_item_unknown {id},
- * error.purch_posted, error.purch_already_posted, error.purch_not_posted, error.purch_lines_required,
- * error.purch_qty_invalid, error.purch_qty_required, error.purch_amount_invalid, error.purch_lines_currency_mixed
- * {currencies}, error.purch_amount_sum_required, error.purch_accounts_same {id}, error.purch_expense_account_required
- * {id} (поле "lines[i].item_id"), error.stock_unpost_insufficient.
+ * нарушений: "date_time", "counterparty_id", "location_id", "account_id" (счет шапки), "location_amount", "lines"
+ * (закупка в целом), "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" (i - номер строки в отправленном списке,
+ * с 0), "id" (закупка в целом). У нарушений проводок разноски в params["purch_field"] указано поле закупки, которое
+ * нужно исправить. Ключи (параметры в скобках): error.purch_date_invalid, error.purch_counterparty_unknown {id},
+ * error.purch_counterparty_required, error.purch_location_unknown {id}, error.purch_location_required,
+ * error.location_account_required (поле "location_id"), error.purch_account_unknown {id},
+ * error.purch_account_invalid {id} (виртуальный или торговый счет), error.purch_account_required,
+ * error.purch_item_unknown {id}, error.purch_posted, error.purch_already_posted, error.purch_not_posted,
+ * error.purch_lines_required, error.purch_qty_invalid, error.purch_qty_required, error.purch_amount_invalid,
+ * error.purch_location_amount_invalid (суммы не обе нулевые и не обе положительные), error.purch_currencies_too_many
+ * {currencies}, error.purch_accounts_same {id}, error.purch_expense_account_required {id} (поле "lines[i].item_id"),
+ * error.account_currency_subaccount_missing {account, currencies} (поле "lines[i].item_id"),
+ * error.stock_unpost_insufficient.
  */
 export interface PurchTableResult {
   purch_table: PurchTable | undefined;
@@ -323,6 +326,21 @@ export const PurchTable: MessageFns<PurchTable> = {
       lines: globalThis.Array.isArray(object?.lines)
         ? object.lines.map((e: any) => PurchLine.fromJSON(e))
         : [],
+      location_account: isSet(object.locationAccount)
+        ? AccountRef.fromJSON(object.locationAccount)
+        : isSet(object.location_account)
+        ? AccountRef.fromJSON(object.location_account)
+        : undefined,
+      location_currency: isSet(object.locationCurrency)
+        ? Currency.fromJSON(object.locationCurrency)
+        : isSet(object.location_currency)
+        ? Currency.fromJSON(object.location_currency)
+        : undefined,
+      location_amount: isSet(object.locationAmount)
+        ? globalThis.String(object.locationAmount)
+        : isSet(object.location_amount)
+        ? globalThis.String(object.location_amount)
+        : "0",
     };
   },
 
@@ -361,6 +379,15 @@ export const PurchTable: MessageFns<PurchTable> = {
     if (message.lines?.length) {
       obj.lines = message.lines.map((e) => PurchLine.toJSON(e));
     }
+    if (message.location_account !== undefined) {
+      obj.locationAccount = AccountRef.toJSON(message.location_account);
+    }
+    if (message.location_currency !== undefined) {
+      obj.locationCurrency = Currency.toJSON(message.location_currency);
+    }
+    if (message.location_amount !== "0") {
+      obj.locationAmount = message.location_amount;
+    }
     return obj;
   },
 };
@@ -397,11 +424,6 @@ export const PurchLineInput: MessageFns<PurchLineInput> = {
         : "0",
       qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
-      account_id: isSet(object.accountId)
-        ? globalThis.String(object.accountId)
-        : isSet(object.account_id)
-        ? globalThis.String(object.account_id)
-        : "0",
       expensed: isSet(object.expensed) ? globalThis.Boolean(object.expensed) : false,
     };
   },
@@ -416,9 +438,6 @@ export const PurchLineInput: MessageFns<PurchLineInput> = {
     }
     if (message.amount !== "0") {
       obj.amount = message.amount;
-    }
-    if (message.account_id !== "0") {
-      obj.accountId = message.account_id;
     }
     if (message.expensed !== false) {
       obj.expensed = message.expensed;
@@ -451,14 +470,14 @@ export const PurchTableInput: MessageFns<PurchTableInput> = {
         : isSet(object.account_id)
         ? globalThis.String(object.account_id)
         : "0",
-      amount_sum: isSet(object.amountSum)
-        ? globalThis.String(object.amountSum)
-        : isSet(object.amount_sum)
-        ? globalThis.String(object.amount_sum)
-        : "0",
       lines: globalThis.Array.isArray(object?.lines)
         ? object.lines.map((e: any) => PurchLineInput.fromJSON(e))
         : [],
+      location_amount: isSet(object.locationAmount)
+        ? globalThis.String(object.locationAmount)
+        : isSet(object.location_amount)
+        ? globalThis.String(object.location_amount)
+        : "0",
     };
   },
 
@@ -479,11 +498,11 @@ export const PurchTableInput: MessageFns<PurchTableInput> = {
     if (message.account_id !== "0") {
       obj.accountId = message.account_id;
     }
-    if (message.amount_sum !== "0") {
-      obj.amountSum = message.amount_sum;
-    }
     if (message.lines?.length) {
       obj.lines = message.lines.map((e) => PurchLineInput.toJSON(e));
+    }
+    if (message.location_amount !== "0") {
+      obj.locationAmount = message.location_amount;
     }
     return obj;
   },
@@ -563,8 +582,6 @@ export const PurchItemDefault: MessageFns<PurchItemDefault> = {
         : isSet(object.item_id)
         ? globalThis.String(object.item_id)
         : "0",
-      account: isSet(object.account) ? AccountRef.fromJSON(object.account) : undefined,
-      currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
       expense_on_purchase: isSet(object.expenseOnPurchase)
         ? globalThis.Boolean(object.expenseOnPurchase)
         : isSet(object.expense_on_purchase)
@@ -577,12 +594,6 @@ export const PurchItemDefault: MessageFns<PurchItemDefault> = {
     const obj: any = {};
     if (message.item_id !== "0") {
       obj.itemId = message.item_id;
-    }
-    if (message.account !== undefined) {
-      obj.account = AccountRef.toJSON(message.account);
-    }
-    if (message.currency !== undefined) {
-      obj.currency = Currency.toJSON(message.currency);
     }
     if (message.expense_on_purchase !== false) {
       obj.expenseOnPurchase = message.expense_on_purchase;
@@ -662,11 +673,14 @@ export const DeletePurchTableResponse: MessageFns<DeletePurchTableResponse> = {
 };
 
 /**
- * PurchService - закупки открытой БД (таблицы purch_table и purch_trans): документ поступления номенклатуры от
- * поставщика. Разноска создает и проводит операцию главной книги "purch": кредит счета шапки на сумму документа с
- * поставщиком; на каждую строку дебет ее счета (у товара - остаток со складом и количеством, у услуги - расходы, без
- * склада); у товара группы "сразу в расход" еще дебет счета расходов группы и кредит счета остатка; при разных
- * валютах счета шапки и счетов строк - пара торговых проводок.
+ * PurchService - закупки открытой БД (таблицы purch_table и purch_line): документ поступления номенклатуры от
+ * поставщика. Суммы строк - в валюте счета шапки H; счет склада - в валюте W. Разноска создает и проводит операцию
+ * главной книги "purch": кредит счета шапки на сумму документа с поставщиком; на каждую строку дебет ее счета (у
+ * товара - счет склада с номенклатурой, складом и количеством, у услуги - счет расходов группы, без склада); у товара
+ * "сразу в расход" еще кредит счета склада и дебет счета расходов группы. Счета расходов подбираются по валюте
+ * (сам счет группы или его прямой субсчет в валюте H, затем W). Строки, чей счет в валюте W, проводятся долей
+ * location_amount (пропорционально сумме строки, остаток округления - в наибольшую строку); небаланс валют
+ * закрывается парой торговых проводок. Больше двух валют - нарушение.
  */
 export type PurchServiceDefinition = typeof PurchServiceDefinition;
 export const PurchServiceDefinition = {
@@ -684,8 +698,7 @@ export const PurchServiceDefinition = {
     },
     /**
      * ResolvePurchDefaults подбирает значения по умолчанию для ввода (без сохранения): счет шапки - действующий счет
-     * источника поступлений поставщика, счет строки товара - действующий счет учета по умолчанию группы номенклатуры, у
-     * услуги - действующий счет расходов группы.
+     * источника поступлений поставщика; признак "сразу в расход" по номенклатуре.
      */
     resolvePurchDefaults: {
       name: "ResolvePurchDefaults",
@@ -696,10 +709,10 @@ export const PurchServiceDefinition = {
       options: {},
     },
     /**
-     * CreatePurchTable добавляет неразнесенную закупку. Пустые счет шапки и счета строк заполняются значениями по
-     * умолчанию (как ResolvePurchDefaults); amount_sum при одной валюте счета шапки и счетов строк вычисляется (сумма
-     * amount строк). Нарушения возвращаются в ответе; при их наличии ничего не сохраняется. Здесь проверяется структура
-     * (даты, неизвестные id, виртуальные и торговые счета); полнота и баланс - при разноске.
+     * CreatePurchTable добавляет неразнесенную закупку. Пустой счет шапки заполняется по умолчанию (как
+     * ResolvePurchDefaults); amount_sum вычисляется (сумма amount строк); location_amount при одной валюте шапки и склада
+     * (или без склада) равна amount_sum. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется. Здесь
+     * проверяется структура (даты, неизвестные id, виртуальные и торговые счета); полнота и баланс - при разноске.
      */
     createPurchTable: {
       name: "CreatePurchTable",

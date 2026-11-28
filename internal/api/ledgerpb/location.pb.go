@@ -67,6 +67,9 @@ type Location struct {
 	HasStocks bool `protobuf:"varint,4,opt,name=has_stocks,json=hasStocks,proto3" json:"has_stocks,omitempty"`
 	// true, если место хранения есть в строках операций (проведенных или черновых): удалять нельзя.
 	HasOperations bool `protobuf:"varint,5,opt,name=has_operations,json=hasOperations,proto3" json:"has_operations,omitempty"`
+	// Счет учета остатков склада и его валюта (валюта остатков); пусто (id = 0), если не задан.
+	Account       *AccountRef `protobuf:"bytes,6,opt,name=account,proto3" json:"account,omitempty"`
+	Currency      *Currency   `protobuf:"bytes,7,opt,name=currency,proto3" json:"currency,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -136,6 +139,20 @@ func (x *Location) GetHasOperations() bool {
 	return false
 }
 
+func (x *Location) GetAccount() *AccountRef {
+	if x != nil {
+		return x.Account
+	}
+	return nil
+}
+
+func (x *Location) GetCurrency() *Currency {
+	if x != nil {
+		return x.Currency
+	}
+	return nil
+}
+
 type ListLocationsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Locations     []*Location            `protobuf:"bytes,1,rep,name=locations,proto3" json:"locations,omitempty"`
@@ -186,7 +203,9 @@ type LocationInput struct {
 	// Код: непустой, без "~" и краевых пробелов, уникальный.
 	Code string `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
 	// Название: непустое, уникальное.
-	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Счет учета остатков; 0 - не задан. Не виртуальный и не торговый; при остатках склада не меняется.
+	AccountId     int64 `protobuf:"varint,3,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -233,6 +252,13 @@ func (x *LocationInput) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *LocationInput) GetAccountId() int64 {
+	if x != nil {
+		return x.AccountId
+	}
+	return 0
 }
 
 type UpdateLocationRequest struct {
@@ -287,9 +313,11 @@ func (x *UpdateLocationRequest) GetLocation() *LocationInput {
 	return nil
 }
 
-// LocationResult - итог создания/изменения: место хранения либо нарушения. Поля нарушений: "code", "name".
-// Ключи (параметры в скобках): error.location_code_invalid, error.location_code_duplicate {code},
-// error.location_name_required, error.location_name_duplicate {name}.
+// LocationResult - итог создания/изменения: место хранения либо нарушения. Поля нарушений: "code", "name",
+// "account_id". Ключи (параметры в скобках): error.location_code_invalid, error.location_code_duplicate {code},
+// error.location_name_required, error.location_name_duplicate {name}, error.location_account_unknown {id},
+// error.location_account_invalid {id} (виртуальный или торговый счет), error.location_account_locked (у склада есть
+// остатки).
 type LocationResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Location      *Location              `protobuf:"bytes,1,opt,name=location,proto3" json:"location,omitempty"`
@@ -437,19 +465,23 @@ var File_location_proto protoreflect.FileDescriptor
 const file_location_proto_rawDesc = "" +
 	"\n" +
 	"\x0elocation.proto\x12\x06ledger\x1a\fcommon.proto\"\x16\n" +
-	"\x14ListLocationsRequest\"\x88\x01\n" +
+	"\x14ListLocationsRequest\"\xe4\x01\n" +
 	"\bLocation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
 	"has_stocks\x18\x04 \x01(\bR\thasStocks\x12%\n" +
-	"\x0ehas_operations\x18\x05 \x01(\bR\rhasOperations\"G\n" +
+	"\x0ehas_operations\x18\x05 \x01(\bR\rhasOperations\x12,\n" +
+	"\aaccount\x18\x06 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12,\n" +
+	"\bcurrency\x18\a \x01(\v2\x10.ledger.CurrencyR\bcurrency\"G\n" +
 	"\x15ListLocationsResponse\x12.\n" +
-	"\tlocations\x18\x01 \x03(\v2\x10.ledger.LocationR\tlocations\"7\n" +
+	"\tlocations\x18\x01 \x03(\v2\x10.ledger.LocationR\tlocations\"V\n" +
 	"\rLocationInput\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"Z\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x03 \x01(\x03R\taccountId\"Z\n" +
 	"\x15UpdateLocationRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x121\n" +
 	"\blocation\x18\x02 \x01(\v2\x15.ledger.LocationInputR\blocation\"q\n" +
@@ -492,27 +524,31 @@ var file_location_proto_goTypes = []any{
 	(*LocationResult)(nil),         // 5: ledger.LocationResult
 	(*DeleteLocationRequest)(nil),  // 6: ledger.DeleteLocationRequest
 	(*DeleteLocationResponse)(nil), // 7: ledger.DeleteLocationResponse
-	(*Violation)(nil),              // 8: ledger.Violation
+	(*AccountRef)(nil),             // 8: ledger.AccountRef
+	(*Currency)(nil),               // 9: ledger.Currency
+	(*Violation)(nil),              // 10: ledger.Violation
 }
 var file_location_proto_depIdxs = []int32{
-	1, // 0: ledger.ListLocationsResponse.locations:type_name -> ledger.Location
-	3, // 1: ledger.UpdateLocationRequest.location:type_name -> ledger.LocationInput
-	1, // 2: ledger.LocationResult.location:type_name -> ledger.Location
-	8, // 3: ledger.LocationResult.violations:type_name -> ledger.Violation
-	8, // 4: ledger.DeleteLocationResponse.violations:type_name -> ledger.Violation
-	0, // 5: ledger.LocationService.ListLocations:input_type -> ledger.ListLocationsRequest
-	3, // 6: ledger.LocationService.CreateLocation:input_type -> ledger.LocationInput
-	4, // 7: ledger.LocationService.UpdateLocation:input_type -> ledger.UpdateLocationRequest
-	6, // 8: ledger.LocationService.DeleteLocation:input_type -> ledger.DeleteLocationRequest
-	2, // 9: ledger.LocationService.ListLocations:output_type -> ledger.ListLocationsResponse
-	5, // 10: ledger.LocationService.CreateLocation:output_type -> ledger.LocationResult
-	5, // 11: ledger.LocationService.UpdateLocation:output_type -> ledger.LocationResult
-	7, // 12: ledger.LocationService.DeleteLocation:output_type -> ledger.DeleteLocationResponse
-	9, // [9:13] is the sub-list for method output_type
-	5, // [5:9] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	8,  // 0: ledger.Location.account:type_name -> ledger.AccountRef
+	9,  // 1: ledger.Location.currency:type_name -> ledger.Currency
+	1,  // 2: ledger.ListLocationsResponse.locations:type_name -> ledger.Location
+	3,  // 3: ledger.UpdateLocationRequest.location:type_name -> ledger.LocationInput
+	1,  // 4: ledger.LocationResult.location:type_name -> ledger.Location
+	10, // 5: ledger.LocationResult.violations:type_name -> ledger.Violation
+	10, // 6: ledger.DeleteLocationResponse.violations:type_name -> ledger.Violation
+	0,  // 7: ledger.LocationService.ListLocations:input_type -> ledger.ListLocationsRequest
+	3,  // 8: ledger.LocationService.CreateLocation:input_type -> ledger.LocationInput
+	4,  // 9: ledger.LocationService.UpdateLocation:input_type -> ledger.UpdateLocationRequest
+	6,  // 10: ledger.LocationService.DeleteLocation:input_type -> ledger.DeleteLocationRequest
+	2,  // 11: ledger.LocationService.ListLocations:output_type -> ledger.ListLocationsResponse
+	5,  // 12: ledger.LocationService.CreateLocation:output_type -> ledger.LocationResult
+	5,  // 13: ledger.LocationService.UpdateLocation:output_type -> ledger.LocationResult
+	7,  // 14: ledger.LocationService.DeleteLocation:output_type -> ledger.DeleteLocationResponse
+	11, // [11:15] is the sub-list for method output_type
+	7,  // [7:11] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_location_proto_init() }

@@ -1,7 +1,7 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Item} from '@/api/gen/item'
-import {accountService, counterpartyService, databaseService, itemService, itemStockService, locationService, salesService} from '@/api/rpc'
+import {accountService, counterpartyService, databaseService, exchangeRateService, itemService, itemStockService, locationService, salesService} from '@/api/rpc'
 import {choose, chooseFrom, openPicker, pickerLabel, pickerValues, pressBrowse} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
@@ -18,6 +18,7 @@ vi.mock('@/api/rpc', () => ({
   itemService: {listItems: vi.fn()},
   itemStockService: {listItemStocks: vi.fn()},
   salesService: {resolveSalesDefaults: vi.fn(), createSalesTable: vi.fn(), updateSalesTable: vi.fn(), postSalesTable: vi.fn(), unpostSalesTable: vi.fn()},
+  exchangeRateService: {resolveRate: vi.fn()},
 }))
 
 // Услуга: счет остатка не нужен, в строке продажи это счет расходов
@@ -57,7 +58,8 @@ describe('SalesEditDialog', () => {
     vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: [...itemList, service]})
-    vi.mocked(salesService.resolveSalesDefaults).mockResolvedValue({account: undefined, currency: undefined, items: []})
+    vi.mocked(salesService.resolveSalesDefaults).mockResolvedValue({account: undefined, currency: undefined})
+    vi.mocked(exchangeRateService.resolveRate).mockResolvedValue({found: true, from_amount: '1', to_amount: '130'})
     await useShell().refreshSettings()
   })
 
@@ -78,48 +80,47 @@ describe('SalesEditDialog', () => {
     await choose(w.find('[data-test=account]'), '4')
     await chooseFrom(cell(w, 'item'), 'catalog', '5')
     await cell(w, 'qty').setValue('2,5')
-    await choose(cell(w, 'line-account'), '2')
     await cell(w, 'amount').setValue('10,5')
-    expect(cell(w, 'line-currency').text()).toBe('$')
     await w.find('[data-test=add-line]').trigger('click') // пустая строка не отправляется
     await save(w)
     const input = vi.mocked(salesService.createSalesTable).mock.calls[0]![0]
-    expect(input).toMatchObject({counterparty_id: '1', location_id: '1', account_id: '4', amount_sum: '1050', lines: [{item_id: '5', qty: '2500', amount: '1050', account_id: '2', cost: '0', stock_account_id: '0'}]})
+    expect(input).toMatchObject({counterparty_id: '1', location_id: '1', account_id: '4', location_amount: '1050'})
+    expect(input.lines).toEqual([{item_id: '5', qty: '2500', amount: '1050'}])
     expect(input.lines).toHaveLength(1)
     expect(input.date_time).toMatch(/^\d{14}$/)
     expect(w.emitted('saved')![0]).toEqual(['9'])
     expect(w.emitted('close')).toHaveLength(1)
   })
 
-  it('shows the amount sum read-only when the currencies are equal and editable when they differ', async () => {
+  it('shows the amount read-only and the amount in the location currency only when it differs', async () => {
     const w = await mountDialog()
     await choose(w.find('[data-test=account]'), '4') // USD
-    await choose(cell(w, 'line-account'), '2') // USD
     await cell(w, 'amount').setValue('10,5')
     const sum = () => w.find('[data-test=amount-sum]')
     expect(sum().attributes('readonly')).toBeDefined()
     expect((sum().element as HTMLInputElement).value).toBe('10,50')
     expect(w.find('[data-test=sum-mark]').text()).toBe('$')
-    await choose(w.find('[data-test=account]'), '3') // UZS
-    expect(sum().attributes('readonly')).toBeUndefined()
-    await sum().setValue('130000')
+    expect(w.find('[data-test=second-sum]').exists()).toBe(false)
+    await choose(w.find('[data-test=location]'), '2') // склад W2 - UZS
+    await flushPromises()
+    expect((w.find('[data-test=second-sum]').element as HTMLInputElement).value).toBe('136500')
+    await w.find('[data-test=second-sum]').setValue('130000')
     vi.mocked(salesService.createSalesTable).mockResolvedValue(ok())
     await save(w)
-    expect(vi.mocked(salesService.createSalesTable).mock.calls[0]![0].amount_sum).toBe('130000')
+    expect(vi.mocked(salesService.createSalesTable).mock.calls[0]![0].location_amount).toBe('130000')
   })
 
-  it('prefills the settlement account from the counterparty and the line account from the item without overwriting input', async () => {
-    vi.mocked(salesService.resolveSalesDefaults).mockImplementation(async (req) => req.items.length > 0
-      ? {account: undefined, currency: undefined, items: [{item_id: '5', stock_account: {id: '2', full_code: '10~01', name: 'Cash'}, stock_currency: usd, cost: '0', income_account: undefined, income_currency: undefined}]}
-      : {account: {id: '4', full_code: '20', name: 'Bank'}, currency: usd, items: []})
+  it('prefills the settlement account from the counterparty without overwriting input', async () => {
+    vi.mocked(salesService.resolveSalesDefaults).mockResolvedValue({account: {id: '4', full_code: '20', name: 'Bank'}, currency: usd})
     const w = await mountDialog()
     await choose(w.find('[data-test=counterparty]'), '1')
     await flushPromises()
-    expect(vi.mocked(salesService.resolveSalesDefaults).mock.calls[0]![0]).toEqual({counterparty_id: '1', location_id: '0', items: []})
+    expect(vi.mocked(salesService.resolveSalesDefaults).mock.calls[0]![0]).toEqual({counterparty_id: '1'})
     expect(pickerLabel(w.find('[data-test=account]'))).toBe('20')
+    // выбор номенклатуры значений по умолчанию не запрашивает
     await chooseFrom(cell(w, 'item'), 'catalog', '5')
     await flushPromises()
-    expect(pickerLabel(cell(w, 'stock-account'))).toBe('10:01')
+    expect(salesService.resolveSalesDefaults).toHaveBeenCalledTimes(1)
     // выбранное пользователем не затирается
     await choose(w.find('[data-test=account]'), '3')
     await choose(w.find('[data-test=counterparty]'), '3')
@@ -127,65 +128,17 @@ describe('SalesEditDialog', () => {
     expect(pickerLabel(w.find('[data-test=account]'))).toBe('10:02')
   })
 
-  it('fills an empty line income account from the item group, keeps an entered one', async () => {
-    vi.mocked(salesService.resolveSalesDefaults).mockImplementation(async (req) => ({
-      account: undefined, currency: undefined,
-      items: req.items.map((it) => it.item_id === '5'
-        ? {item_id: '5', stock_account: undefined, stock_currency: undefined, cost: '0', income_account: {id: '3', full_code: '10~02', name: 'Som'}, income_currency: usd}
-        : {item_id: it.item_id, stock_account: undefined, stock_currency: undefined, cost: '0', income_account: undefined, income_currency: undefined}),
-    }))
-    const w = await mountDialog()
-    await chooseFrom(cell(w, 'item'), 'catalog', '5')
-    await flushPromises()
-    expect(pickerLabel(cell(w, 'line-account'))).toBe('10:02')
-    // введенный счет не затирается
-    await choose(cell(w, 'line-account'), '2')
-    await chooseFrom(cell(w, 'item'), 'catalog', '5')
-    await flushPromises()
-    expect(pickerLabel(cell(w, 'line-account'))).toBe('10:01')
-  })
-
-  it('accepts a service: cost and stock account are disabled and sent as 0', async () => {
+  it('has no inputs for line accounts and cost: a service is sent like any other line', async () => {
     vi.mocked(salesService.createSalesTable).mockResolvedValue(ok())
     const w = await mountDialog()
     await choose(w.find('[data-test=account]'), '4')
     await chooseFrom(cell(w, 'item'), 'catalog', '9')
     await flushPromises()
-    // у услуги подсказывается только счет дохода группы: в ответе нет счета остатка и себестоимости
-    expect(vi.mocked(salesService.resolveSalesDefaults).mock.calls.at(-1)![0].items).toEqual([{item_id: '9', qty: '0'}])
-    expect(cell(w, 'cost').attributes('disabled')).toBeDefined()
-    expect(cell(w, 'stock-account').attributes('disabled')).toBeDefined()
-    await choose(cell(w, 'line-account'), '5')
+    expect(lineRow(w).findAll('input').map((i) => i.attributes('data-test'))).toEqual(['qty', 'amount'])
     await cell(w, 'qty').setValue('1')
     await cell(w, 'amount').setValue('5')
     await save(w)
-    expect(vi.mocked(salesService.createSalesTable).mock.calls[0]![0]).toMatchObject({location_id: '0', lines: [{item_id: '9', qty: '1', amount: '5000', account_id: '5', cost: '0', stock_account_id: '0'}]})
-  })
-
-  it('suggests the stock account and cost of a goods line by item and quantity, keeps manual cost and copies the income account to a new line', async () => {
-    vi.mocked(salesService.resolveSalesDefaults).mockResolvedValue({
-      account: undefined, currency: undefined, items: [{item_id: '5', stock_account: {id: '4', full_code: '20', name: 'Bank'}, stock_currency: usd, cost: '600', income_account: undefined, income_currency: undefined}],
-    })
-    vi.mocked(salesService.createSalesTable).mockResolvedValue(ok())
-    const w = await mountDialog()
-    await choose(w.find('[data-test=location]'), '1')
-    await chooseFrom(cell(w, 'item'), 'catalog', '5')
-    await cell(w, 'qty').setValue('2')
-    await flushPromises()
-    const last = vi.mocked(salesService.resolveSalesDefaults).mock.calls.at(-1)![0]
-    expect(last).toEqual({counterparty_id: '0', location_id: '1', items: [{item_id: '5', qty: '2000'}]})
-    expect(pickerLabel(cell(w, 'stock-account'))).toBe('20')
-    expect((cell(w, 'cost').element as HTMLInputElement).value).toBe('6,00')
-    await cell(w, 'cost').setValue('7')
-    await cell(w, 'qty').setValue('3')
-    await flushPromises()
-    expect((cell(w, 'cost').element as HTMLInputElement).value).toBe('7')
-    await choose(cell(w, 'line-account'), '2')
-    await w.find('[data-test=add-line]').trigger('click')
-    expect(pickerLabel(lineRow(w, 1).find('[data-test=line-account]'))).toBe('10:01')
-    await cell(w, 'amount').setValue('10')
-    await save(w)
-    expect(vi.mocked(salesService.createSalesTable).mock.calls[0]![0].lines).toEqual([{item_id: '5', qty: '3000', amount: '1000', account_id: '2', cost: '700', stock_account_id: '4'}])
+    expect(vi.mocked(salesService.createSalesTable).mock.calls[0]![0]).toMatchObject({location_id: '0', lines: [{item_id: '9', qty: '1', amount: '500'}]})
   })
 
   it('sends empty references as 0 so that the backend fills the defaults', async () => {
@@ -195,7 +148,7 @@ describe('SalesEditDialog', () => {
     await cell(w, 'qty').setValue('3')
     await save(w)
     expect(vi.mocked(salesService.createSalesTable).mock.calls[0]![0]).toMatchObject({
-      counterparty_id: '0', location_id: '0', account_id: '0', lines: [{item_id: '6', qty: '3', amount: '0', account_id: '0'}],
+      counterparty_id: '0', location_id: '0', account_id: '0', lines: [{item_id: '6', qty: '3', amount: '0'}],
     })
   })
 
@@ -211,15 +164,15 @@ describe('SalesEditDialog', () => {
       violation('location_id', 'error.sales_location_required'),
       violation('lines[0].qty', 'error.sales_qty_required'),
       violation('lines[0].item_id', 'error.sales_cost_account_required', {id: '8'}),
-      violation('lines', 'error.sales_lines_currency_mixed', {currencies: 'USD, UZS'}),
+      violation('lines', 'error.sales_currencies_too_many', {currencies: 'USD,UZS,KWD'}),
     ]})
     const w = await mountDialog()
     await chooseFrom(cell(w, 'item'), 'catalog', '5')
     await save(w)
     expect(w.text()).toContain('Select a location: the sale contains goods.')
-    expect(lineRow(w).text()).toContain('Enter the quantity: the line has a cost.')
+    expect(lineRow(w).text()).toContain('Enter the quantity')
     expect(lineRow(w).text()).toContain('has no cost of sales account')
-    expect(w.find('[data-test=general-errors]').text()).toContain('USD, UZS')
+    expect(w.find('[data-test=general-errors]').text()).toContain('USD, UZS, KWD')
     expect(w.emitted('close')).toBeUndefined()
     await choose(w.find('[data-test=location]'), '1')
     expect(w.text()).not.toContain('Select a location')
@@ -247,10 +200,6 @@ describe('SalesEditDialog', () => {
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '4')
     await flushPromises()
     expect(pickerLabel(w.find('[data-test=account]'))).toBe('20')
-    await pressBrowse(cell(w, 'line-account'))
-    dialogs.finishPick(dialogs.pickers.value[0]!.key, '2')
-    await flushPromises()
-    expect(pickerLabel(cell(w, 'line-account'))).toBe('10:01')
   })
 
   it('appends an empty line when the last one gets data and does not send the empty trailing line', async () => {
@@ -288,16 +237,19 @@ describe('SalesEditDialog', () => {
     expect(w.findAll('[data-test=line]')).toHaveLength(1)
   })
 
-  it('edits an existing sale by id and shows the cost and the stock account of the line', async () => {
+  it('edits an existing sale by id and shows the calculated accounts and cost of the line read-only', async () => {
     vi.mocked(salesService.updateSalesTable).mockResolvedValue(ok(sales('4')))
-    const w = await mountDialog(sales('4', {lines: [salesLine('1', {cost: '600'})]}))
+    const w = await mountDialog(sales('4', {lines: [salesLine('1', {cost: '600', cost_account: {id: '5', full_code: '30', name: 'Dinar'}}), salesLine('2', {cost: '0'})]}))
     expect(w.find('.dialog-title-text').text()).toBe('Sale')
     expect((cell(w, 'qty').element as HTMLInputElement).value).toBe('2,500')
     expect((cell(w, 'amount').element as HTMLInputElement).value).toBe('10,50')
-    expect((cell(w, 'cost').element as HTMLInputElement).value).toBe('6,00')
-    expect(pickerLabel(cell(w, 'stock-account'))).toBe('20')
+    expect(cell(w, 'line-account').text()).toBe('10:01 Cash')
+    expect(cell(w, 'line-cost').text()).toBe('6,00 $')
+    expect(cell(w, 'line-cost-account').text()).toBe('30 Dinar')
+    // до разноски себестоимость 0 - пусто
+    expect(cell(w, 'line-cost', 1).text()).toBe('')
     await save(w)
-    expect(vi.mocked(salesService.updateSalesTable).mock.calls[0]![0]).toMatchObject({id: '4', sales_table: {account_id: '4', amount_sum: '1050', lines: [{qty: '2500', amount: '1050', account_id: '2', cost: '600', stock_account_id: '4'}]}})
+    expect(vi.mocked(salesService.updateSalesTable).mock.calls[0]![0]).toMatchObject({id: '4', sales_table: {account_id: '4', location_amount: '2100', lines: [{qty: '2500', amount: '1050'}, {qty: '2500', amount: '1050'}]}})
   })
 
   it('opens a posted sale read-only with only the unpost and close buttons', async () => {

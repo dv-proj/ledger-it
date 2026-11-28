@@ -5,6 +5,7 @@ import {computed, ref, useId} from 'vue'
 import type {PurchTable} from '@/api/gen/purch'
 import {useBrowse} from '@/catalog/browse'
 import AmountInput from '@/components/AmountInput.vue'
+import DocSums from '@/docform/DocSums.vue'
 import DateTimeField from '@/components/DateTimeField.vue'
 import FormField from '@/components/FormField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
@@ -21,15 +22,15 @@ const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const shell = useShell()
 const form = usePurchForm(props.purch)
-const {lines, viewOnly, busy, tr} = form
+const {lines, viewOnly, busy, tr, sums} = form
 const formId = useId()
 const formEl = ref<HTMLElement | null>(null)
 // Окно со всеми нарушениями после неудачного сохранения/разноски; подписи - как у полей и столбцов формы
 const report = useFormViolationReport(form, {
   tr, root: formEl,
   captions: {
-    header: {date_time: 'purch.field.date_time', counterparty_id: 'purch.field.counterparty', location_id: 'purch.field.location', account_id: 'purch.field.account', amount_sum: 'purch.field.amount_sum'},
-    line: {item_id: 'purch.grid.item', qty: 'purch.grid.qty', amount: 'purch.grid.amount', account_id: 'purch.grid.account'},
+    header: {date_time: 'purch.field.date_time', counterparty_id: 'purch.field.counterparty', location_id: 'purch.field.location', account_id: 'purch.field.account', location_amount: 'doc.field.second_amount'},
+    line: {item_id: 'purch.grid.item', qty: 'purch.grid.qty', amount: 'purch.grid.amount'},
   },
 })
 const currentKey = ref<number | null>(null)
@@ -49,7 +50,6 @@ type Line = (typeof lines.value)[number]
 const browseCounterparty = (): Promise<void> => browse('counterparties', form.loadCounterparties, (id) => void form.setCounterparty(id))
 const browseLocation = (): Promise<void> => browse('locations', form.loadLocations, form.setLocation)
 const browseHeaderAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setAccount)
-const browseLineAccount = (line: Line): Promise<void> => browse('accounts', form.loadAccounts, (id) => form.setLineAccount(line, id))
 const browseItem = (line: Line): Promise<void> => browse('items', form.loadItems, (id) => void form.setItem(line, id))
 
 const onQtyInput = (line: Line, e: Event): void => {
@@ -112,7 +112,7 @@ function onKeydown(e: KeyboardEvent): void {
           <PickerSelect v-else :id="f.id" :model-value="form.counterparty.value" state-key="counterparty" :options="form.counterpartyChoices.value" :empty-label="noneLabel" browsable
                         :invalid="f.invalid" :described-by="f.describedBy" data-test="counterparty" @update:model-value="form.setCounterparty($event)" @browse="browseCounterparty"/>
         </FormField>
-        <FormField v-slot="f" :label="tr('purch.field.location')" :error="form.headerError('location_id')">
+        <FormField v-slot="f" :label="tr('purch.field.location')" :error="form.headerError('location_id')" :hint="form.locationAccountText.value ? tr('doc.location_account', {account: form.locationAccountText.value}) : undefined">
           <span v-if="viewOnly" data-test="location">{{ form.locationText(form.location.value) }}</span>
           <PickerSelect v-else :id="f.id" :model-value="form.location.value" state-key="location" :options="form.locationChoices.value" :empty-label="noneLabel" browsable
                         :invalid="f.invalid" :described-by="f.describedBy" data-test="location" @update:model-value="form.setLocation($event)" @browse="browseLocation"/>
@@ -124,18 +124,14 @@ function onKeydown(e: KeyboardEvent): void {
           <PickerSelect v-else :id="f.id" :model-value="form.account.value" state-key="account" :options="form.accountChoices.value" :empty-label="noneLabel" browsable
                         :invalid="f.invalid" :described-by="f.describedBy" data-test="account" @update:model-value="form.setAccount($event)" @browse="browseHeaderAccount"/>
         </FormField>
-        <FormField v-slot="f" :label="tr('purch.field.amount_sum')" :error="form.headerError('amount_sum')">
-          <span class="amount-row">
-            <AmountInput v-if="form.sumEditable.value && !viewOnly" :id="f.id" :model-value="form.amountSumText.value" :digits="form.sumDigits.value" :separator="shell.decimalSeparator.value"
-                         :invalid="f.invalid" :aria-describedby="f.describedBy" data-test="amount-sum" @update:model-value="form.setAmountSum"/>
-            <input v-else :id="f.id" :value="viewOnly ? form.amountSumText.value : form.computedSumText.value" type="text" class="amount" readonly data-test="amount-sum">
-            <span class="mark" data-test="sum-mark">{{ form.currencyMark(form.headerCurrency.value) }}</span>
-          </span>
+        <FormField v-slot="f" :label="tr('purch.field.note')">
+          <input :id="f.id" :value="form.note.value" type="text" autocomplete="off" :readonly="viewOnly" data-test="note" @input="form.setNote(($event.target as HTMLInputElement).value)">
         </FormField>
       </div>
-      <FormField v-slot="f" :label="tr('purch.field.note')">
-        <input :id="f.id" :value="form.note.value" type="text" autocomplete="off" :readonly="viewOnly" data-test="note" @input="form.setNote(($event.target as HTMLInputElement).value)">
-      </FormField>
+      <DocSums :amount-label="tr('doc.field.amount')" :amount-text="form.linesSumText.value" :amount-mark="form.currencyMark(form.headerCurrency.value)"
+               :second-label="tr('doc.field.amount_in', {currency: form.locationCurrency.value?.id ?? ''})" :second-text="sums.text.value"
+               :second-mark="form.currencyMark(form.locationCurrency.value)" :second-digits="sums.digits.value" :second-error="form.headerError('location_amount')" :amount-error="sums.visible.value ? undefined : form.headerError('location_amount')"
+               :visible="sums.visible.value" :readonly="viewOnly" :separator="shell.decimalSeparator.value" @update:second="form.setLocationAmount"/>
 
       <div class="table-wrap grid-wrap">
         <table v-grid-nav class="grid">
@@ -145,9 +141,8 @@ function onKeydown(e: KeyboardEvent): void {
             <th class="num">{{ tr('purch.grid.qty') }}</th>
             <th>{{ tr('purch.grid.unit') }}</th>
             <th class="num">{{ tr('purch.grid.amount') }}</th>
-            <th>{{ tr('purch.grid.currency') }}</th>
-            <th :title="tr('purch.grid.account_hint')">{{ tr('purch.grid.account') }}</th>
             <th>{{ tr('purch.grid.expense') }}</th>
+            <th :title="tr('purch.grid.account_hint')">{{ tr('purch.grid.account') }}</th>
             <th class="del"/>
           </tr>
           </thead>
@@ -158,9 +153,8 @@ function onKeydown(e: KeyboardEvent): void {
               <td class="num">{{ line.qty }}</td>
               <td>{{ form.unitCodeOf(line) }}</td>
               <td class="num">{{ line.amount }}</td>
-              <td>{{ form.currencyMark(form.lineCurrency(line)) }}</td>
-              <td>{{ form.accountText(line.account) }}</td>
               <td data-test="line-expense">{{ line.expensed ? tr('purch.grid.expense_yes') : '' }}</td>
+              <td data-test="line-account">{{ form.lineAccountText(line) }}</td>
               <td/>
             </template>
             <template v-else>
@@ -178,21 +172,15 @@ function onKeydown(e: KeyboardEvent): void {
               </td>
               <td>{{ form.unitCodeOf(line) }}</td>
               <td>
-                <AmountInput :model-value="line.amount" :digits="form.amountDigitsOf(line)" :separator="shell.decimalSeparator.value" data-test="amount"
+                <AmountInput :model-value="line.amount" :digits="form.amountDigits.value" :separator="shell.decimalSeparator.value" data-test="amount"
                              :invalid="!!form.lineError(line, 'amount')" :aria-label="tr('purch.grid.amount')" @update:model-value="form.setAmount(line, $event)"/>
                 <p v-if="form.lineError(line, 'amount')" class="cell-error" role="alert">{{ form.lineError(line, 'amount') }}</p>
-              </td>
-              <td data-test="line-currency">{{ form.currencyMark(form.lineCurrency(line)) }}</td>
-              <td>
-                <PickerSelect :model-value="line.account" state-key="account" :options="form.accountChoices.value" :empty-label="noneLabel" browsable
-                              :invalid="!!form.lineError(line, 'account_id')" :aria-label="tr('purch.grid.account')" :title="form.lineError(line, 'account_id') || tr('purch.grid.account_hint')"
-                              data-test="line-account" @update:model-value="form.setLineAccount(line, $event)" @browse="browseLineAccount(line)"/>
-                <p v-if="form.lineError(line, 'account_id')" class="cell-error" role="alert">{{ form.lineError(line, 'account_id') }}</p>
               </td>
               <td class="chk">
                 <input type="checkbox" :checked="line.expensed" :disabled="line.item === '' || form.isService(line)" data-test="line-expense" :aria-label="tr('purch.grid.expense')"
                        @change="form.setExpensed(line, ($event.target as HTMLInputElement).checked)">
               </td>
+              <td class="computed" data-test="line-account">{{ form.lineAccountText(line) }}</td>
               <td class="del">
                 <button type="button" class="row-del" tabindex="-1" data-test="remove-line" :title="hotkeyHint(tr, 'dialog.hint.delete_line', 'Ctrl+F8')" :aria-label="tr('purch.grid.delete_row')"
                         @click="form.removeLine(line.key)">×</button>
@@ -228,15 +216,13 @@ function onKeydown(e: KeyboardEvent): void {
 .purch-form { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 640px; }
 .notice { margin: 0; color: var(--text-disabled); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
-.amount-row { display: flex; align-items: center; gap: 8px; }
-.amount-row .mark { min-width: 3em; white-space: nowrap; }
-.amount-row .amount { text-align: right; }
 .grid-wrap { flex: 1 1 160px; min-height: 120px; margin-top: 6px; }
 .grid { width: 100%; border-collapse: collapse; }
 th, td { padding: 3px 6px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 td.chk { text-align: center; }
+td.computed { color: var(--text-disabled); }
 td.del, th.del { width: 32px; }
 .qty { width: 100%; text-align: right; }
 .cell-error { margin: 2px 0 0; font-size: 12px; color: var(--danger); }

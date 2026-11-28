@@ -48,7 +48,7 @@ func (s *PurchService) ListPurchTables(ctx context.Context,
 	return res, nil
 }
 
-// ResolvePurchDefaults подбирает счета по умолчанию для ввода закупки.
+// ResolvePurchDefaults подбирает счет шапки и признаки «сразу в расход» по умолчанию для ввода закупки.
 func (s *PurchService) ResolvePurchDefaults(ctx context.Context,
 	req *ledgerpb.ResolvePurchDefaultsRequest) (*ledgerpb.ResolvePurchDefaultsResponse, error) {
 	items := make([]ledger.ItemID, len(req.GetItemIds()))
@@ -62,8 +62,7 @@ func (s *PurchService) ResolvePurchDefaults(ctx context.Context,
 	res := &ledgerpb.ResolvePurchDefaultsResponse{Account: accountRefToProto(d.Account.AccountRef),
 		Currency: inventCurrencyToProto(d.Account), Items: make([]*ledgerpb.PurchItemDefault, len(d.Items))}
 	for i, it := range d.Items {
-		res.Items[i] = &ledgerpb.PurchItemDefault{ItemId: int64(it.Item), Account: accountRefToProto(it.Account.AccountRef),
-			Currency: inventCurrencyToProto(it.Account), ExpenseOnPurchase: it.ExpenseOnPurchase}
+		res.Items[i] = &ledgerpb.PurchItemDefault{ItemId: int64(it.Item), ExpenseOnPurchase: it.ExpenseOnPurchase}
 	}
 	return res, nil
 }
@@ -122,11 +121,11 @@ func purchInput(req *ledgerpb.PurchTableInput) ledger.PurchInput {
 	lines := make([]ledger.PurchLineInput, len(req.GetLines()))
 	for i, l := range req.GetLines() {
 		lines[i] = ledger.PurchLineInput{ItemID: ledger.ItemID(l.GetItemId()), Qty: ledger.Quantity(l.GetQty()),
-			Amount: ledger.Amount(l.GetAmount()), AccountID: ledger.AccountID(l.GetAccountId()), Expensed: l.GetExpensed()}
+			Amount: ledger.Amount(l.GetAmount()), Expensed: l.GetExpensed()}
 	}
 	return ledger.PurchInput{DateTime: req.GetDateTime(), Note: req.GetNote(), CounterpartyID: ledger.CounterpartyID(req.GetCounterpartyId()),
 		LocationID: ledger.LocationID(req.GetLocationId()), AccountID: ledger.AccountID(req.GetAccountId()),
-		AmountSum: ledger.Amount(req.GetAmountSum()), Lines: lines}
+		LocationAmount: ledger.Amount(req.GetLocationAmount()), Lines: lines}
 }
 
 // purchResult строит ответ: закупка при успехе, иначе нарушения.
@@ -148,7 +147,9 @@ func purchTableToProto(t ledger.PurchTable) *ledgerpb.PurchTable {
 	}
 	res := &ledgerpb.PurchTable{Id: int64(t.ID), DateTime: t.DateTime, Note: t.Note, Location: locationRefToProto(t.Location),
 		Account: accountRefToProto(t.Account.AccountRef), Currency: inventCurrencyToProto(t.Account), AmountSum: int64(t.AmountSum),
-		LedgerBatchId: int64(t.BatchID), Posted: t.Posted, Lines: lines}
+		LedgerBatchId: int64(t.BatchID), Posted: t.Posted, Lines: lines,
+		LocationAccount: accountRefToProto(t.LocationAccount.AccountRef), LocationCurrency: inventCurrencyToProto(t.LocationAccount),
+		LocationAmount: int64(t.LocationAmount)}
 	if t.Counterparty.ID != 0 {
 		res.Counterparty = counterpartyRefToProto(t.Counterparty)
 	}

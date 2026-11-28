@@ -38,22 +38,6 @@ func correctionDirections(lines []InventLine) (effective []int, hasSurplus, hasS
 	return effective, hasSurplus, hasShortage
 }
 
-// correctionPair возвращает поле и счет парного счета корректировки, по которому определяется валюта пары: счет
-// направления, строки которого есть (излишки - первым), иначе любой заданный; пустой счет - если ни один не задан.
-func (j InventJournal) correctionPair(hasSurplus, hasShortage bool) (string, InventAccount) {
-	switch {
-	case hasSurplus && j.FromAccount.ID != 0:
-		return FieldInventFromAccount, j.FromAccount
-	case hasShortage && j.ToAccount.ID != 0:
-		return FieldInventToAccount, j.ToAccount
-	case j.FromAccount.ID != 0:
-		return FieldInventFromAccount, j.FromAccount
-	case j.ToAccount.ID != 0:
-		return FieldInventToAccount, j.ToAccount
-	}
-	return FieldInventFromAccount, InventAccount{}
-}
-
 // InventCorrectionAccountViolations проверяет парные счета корректировки: если заданы оба, их валюты совпадают
 // (нарушение - по одному на каждое поле счета). Незаданные счета нарушений не дают (их обязательность проверяется
 // при разноске и зависит от направлений строк).
@@ -103,24 +87,20 @@ func InventCorrectionPairSums(amountSum, surplus, shortage Amount) (pairSurplus,
 }
 
 // inventCorrectionPostViolations проверяет корректировку перед разноской и строит план. Правила: есть действующие
-// строки (количество или сумма не нулевые); место хранения from_location_id задано; парный счет излишков (from_account)
-// обязателен, если есть строки-излишки, недостач (to_account) - если есть недостачи; заданные оба парных счета в одной
-// валюте; у каждой действующей строки есть счет, количество и сумма не противоположных знаков; счета строк в одной
-// валюте. Одна валюта строк и пары: amount_sum - сумма строк со знаком (введенное значение не учитывается), парный
-// счет не равен счету строки своего направления. Разные валюты: amount_sum обязателен (не нуль) и по знаку равен
-// нетто-сумме строк; при нулевом нетто с ненулевыми суммами курс вывести нельзя (error.batch_rate_sign), если все
-// суммы нулевые - курс не нужен и amount_sum должен быть нулевым. План: PairCurrency - валюта пары, LinesCurrency -
-// валюта строк, LinesSum - нетто-сумма строк (со знаком), PairField - поле парного счета, по которому определена
-// валюта, LinesField - "lines".
+// строки (количество или сумма не нулевые); склад from_location_id задан и у него есть счет; парный счет излишков
+// (from_account) обязателен, если есть строки-излишки, недостач (to_account) - если есть недостачи; заданные оба
+// парных счета в одной валюте; количество и сумма строк не противоположных знаков; парный счет не равен счету склада.
+// Валюта пары равна валюте журнала: amount_sum - сумма строк со знаком (введенное значение не учитывается). Валюта
+// пары - вторая валюта: amount_sum обязателен (не нуль) и по знаку равен нетто-сумме строк; при нулевом нетто с
+// ненулевыми суммами курс вывести нельзя (error.batch_rate_sign), если все суммы нулевые - курс не нужен и amount_sum
+// должен быть нулевым.
 func inventCorrectionPostViolations(j InventJournal) (InventPostPlan, []Violation) {
 	var vs []Violation
 	effective, hasSurplus, hasShortage := correctionDirections(j.Lines)
 	if len(effective) == 0 {
 		vs = append(vs, InventLinesRequired())
 	}
-	if j.FromLocation.ID == 0 {
-		vs = append(vs, InventLocationRequired(FieldInventFromLocation))
-	}
+	vs = append(vs, stockAccountViolations(FieldInventFromLocation, j.FromLocation, j.FromStock)...)
 	if j.ToLocation.ID != 0 && j.ToLocation.ID != j.FromLocation.ID {
 		vs = append(vs, InventLocationMismatch(FieldInventToLocation))
 	}
@@ -132,38 +112,37 @@ func inventCorrectionPostViolations(j InventJournal) (InventPostPlan, []Violatio
 		vs = append(vs, InventPairAccountRequired(FieldInventToAccount))
 	}
 	vs = append(vs, InventCorrectionAccountViolations(from, to)...)
-	pairField, pair := j.correctionPair(hasSurplus, hasShortage)
-	plan := InventPostPlan{PairCurrency: pair.Currency.ID, AmountSum: j.AmountSum, PairField: pairField,
-		LinesField: FieldInventLines, HasSurplus: hasSurplus, HasShortage: hasShortage}
-
-	surplus, shortage, currencies, lineVs := correctionLineSums(j.Lines, effective)
+	surplus, shortage, lineVs := correctionLineSums(j.Lines, effective)
 	vs = append(vs, lineVs...)
-	plan.LinesSum = surplus - shortage // оба слагаемых неотрицательные: разность не переполняется
-	switch {
-	case len(currencies) > 1:
-		return plan, append(vs, InventLinesCurrencyMixed(currencies))
-	case len(currencies) == 0 || pair.ID == 0 || len(vs) > 0:
+	plan := newInventPlan(j, surplus-shortage) // оба слагаемых неотрицательные: разность не переполняется
+	plan.HasSurplus, plan.HasShortage = hasSurplus, hasShortage
+	pair := j.PairAccount()
+	if j.FromStock.ID == 0 || pair.ID == 0 || len(vs) > 0 {
 		return plan, vs
 	}
-	plan.LinesCurrency = currencies[0]
-	if plan.PairCurrency == plan.LinesCurrency {
-		plan.SameCurrency, plan.AmountSum = true, plan.LinesSum
-		plan.PairSurplus, plan.PairShortage = surplus, shortage
-		return plan, append(vs, correctionAccountsSame(j, effective)...)
+	for _, a := range []struct {
+		field string
+		acc   InventAccount
+		used  bool
+	}{{FieldInventFromAccount, from, hasSurplus}, {FieldInventToAccount, to, hasShortage}} {
+		if a.used && a.acc.ID == j.FromStock.ID {
+			vs = append(vs, InventAccountsSame(a.field, a.acc.ID))
+		}
 	}
+	plan.Trading = pair.Currency.ID != j.FromStock.Currency.ID
+	if plan.Second == "" {
+		plan.PairSurplus, plan.PairShortage = surplus, shortage
+		return plan, vs
+	}
+	plan.AmountSum = j.AmountSum
 	return plan, append(vs, correctionRateViolations(&plan, surplus, shortage)...)
 }
 
-// correctionLineSums проверяет действующие строки корректировки (счет выбран, знаки количества и суммы не
-// противоположны), суммирует суммы излишков и недостач (по модулю) и собирает валюты счетов строк по возрастанию.
-func correctionLineSums(lines []InventLine, effective []int) (surplus, shortage Amount, currencies []CurrencyID, vs []Violation) {
+// correctionLineSums проверяет действующие строки корректировки (знаки количества и суммы не противоположны) и
+// суммирует суммы излишков и недостач (по модулю).
+func correctionLineSums(lines []InventLine, effective []int) (surplus, shortage Amount, vs []Violation) {
 	for _, i := range effective {
 		l := lines[i]
-		if l.Account.ID == 0 {
-			vs = append(vs, InventLineAccountRequired(i))
-		} else if !slices.Contains(currencies, l.Account.Currency.ID) {
-			currencies = append(currencies, l.Account.Currency.ID)
-		}
 		if oppositeSigns(l.Qty, l.Amount) {
 			vs = append(vs, InventLineSignMismatch(i))
 			continue
@@ -182,24 +161,10 @@ func correctionLineSums(lines []InventLine, effective []int) (surplus, shortage 
 			vs = append(vs, InventAmountInvalid(LineAmountField(i), l.Amount))
 		}
 	}
-	slices.Sort(currencies)
-	return surplus, shortage, currencies, vs
+	return surplus, shortage, vs
 }
 
-// correctionAccountsSame находит действующие строки, счет которых равен парному счету своего направления (при одной
-// валюте такая проводка ничего не меняет).
-func correctionAccountsSame(j InventJournal, effective []int) []Violation {
-	var vs []Violation
-	for _, i := range effective {
-		l := j.Lines[i]
-		if (correctionSurplus(l) && l.Account.ID == j.FromAccount.ID) || (correctionShortage(l) && l.Account.ID == j.ToAccount.ID) {
-			vs = append(vs, InventAccountsSame(i, l.Account.ID))
-		}
-	}
-	return vs
-}
-
-// correctionRateViolations проверяет amount_sum корректировки с разными валютами пары и строк и заполняет в плане
+// correctionRateViolations проверяет amount_sum корректировки со второй валютой (валюта пары) и заполняет в плане
 // суммы парных проводок (см. InventCorrectionPairSums).
 func correctionRateViolations(plan *InventPostPlan, surplus, shortage Amount) []Violation {
 	net, amountSum := plan.LinesSum, plan.AmountSum
@@ -212,7 +177,7 @@ func correctionRateViolations(plan *InventPostPlan, surplus, shortage Amount) []
 		return nil
 	case net == 0:
 		// Излишки и недостачи взаимно гасятся: курс вывести нельзя.
-		cur := []CurrencyID{plan.PairCurrency, plan.LinesCurrency}
+		cur := []CurrencyID{plan.Second, plan.Currency}
 		slices.Sort(cur)
 		return []Violation{BatchRateSign(cur[0], cur[1])}
 	case amountSum == 0:
@@ -227,74 +192,26 @@ func correctionRateViolations(plan *InventPostPlan, surplus, shortage Amount) []
 	return nil
 }
 
-// inventCorrectionLines строит проводки корректировки: на каждую действующую строку - ее счет на amount с
-// номенклатурой, местом хранения и количеством (излишек - дебет, недостача - кредит; значения со знаком как
-// сохранены); затем парная проводка излишков (кредит from_account на -PairSurplus) и недостач (дебет to_account на
-// +PairShortage), каждая - только если есть строки своего направления, с контрагентом журнала; при разных валютах -
-// дебет торгового счета валюты пары на amount_sum и кредит торгового счета валюты строк на нетто-сумму строк.
-// Номера проводок: 0..m-1 - действующие строки (m - их число), затем парная проводка излишков (если есть), парная
-// проводка недостач (если есть), торговые проводки (пара, затем строки).
-func inventCorrectionLines(j InventJournal, p InventPostPlan, pairTrading, linesTrading AccountID) []BatchLineInput {
+// inventCorrectionEntries строит проводки корректировки: на каждую действующую строку - счет склада на amount с
+// номенклатурой, складом и количеством (излишек - дебет, недостача - кредит; значения со знаком как сохранены); затем
+// парная проводка излишков (кредит from_account на -PairSurplus) и недостач (дебет to_account на +PairShortage),
+// каждая - только если есть строки своего направления, с контрагентом журнала.
+func inventCorrectionEntries(j InventJournal, p InventPostPlan) []InventEntry {
 	effective, _, _ := correctionDirections(j.Lines)
-	lines := make([]BatchLineInput, 0, len(effective)+4)
-	loc := j.FromLocation.ID
+	entries := make([]InventEntry, 0, len(effective)+4)
+	stock, loc := j.FromStock, j.FromLocation.ID
 	for _, i := range effective {
 		l := j.Lines[i]
-		lines = append(lines, BatchLineInput{AccountID: l.Account.ID, Amount: l.Amount, ItemID: l.Item.ID, LocationID: loc, Qty: l.Qty})
+		entries = append(entries, InventEntry{BatchLineInput: BatchLineInput{AccountID: stock.ID, Amount: l.Amount,
+			ItemID: l.Item.ID, LocationID: loc, Qty: l.Qty}, Currency: stock.Currency.ID, Field: FieldInventFromLocation, Line: i})
 	}
 	if p.HasSurplus {
-		lines = append(lines, BatchLineInput{AccountID: j.FromAccount.ID, Amount: -p.PairSurplus, CounterpartyID: j.Counterparty.ID})
+		entries = append(entries, InventEntry{BatchLineInput: BatchLineInput{AccountID: j.FromAccount.ID, Amount: -p.PairSurplus,
+			CounterpartyID: j.Counterparty.ID}, Currency: j.FromAccount.Currency.ID, Field: FieldInventFromAccount, Line: -1, Pair: true})
 	}
 	if p.HasShortage {
-		lines = append(lines, BatchLineInput{AccountID: j.ToAccount.ID, Amount: p.PairShortage, CounterpartyID: j.Counterparty.ID})
+		entries = append(entries, InventEntry{BatchLineInput: BatchLineInput{AccountID: j.ToAccount.ID, Amount: p.PairShortage,
+			CounterpartyID: j.Counterparty.ID}, Currency: j.ToAccount.Currency.ID, Field: FieldInventToAccount, Line: -1, Pair: true})
 	}
-	if !p.SameCurrency {
-		lines = append(lines, BatchLineInput{AccountID: pairTrading, Amount: p.AmountSum},
-			BatchLineInput{AccountID: linesTrading, Amount: -p.LinesSum})
-	}
-	return lines
-}
-
-// inventCorrectionFieldOf возвращает поле корректировки для нарушения проводки с номером k и путем-суффиксом suffix
-// (нумерацию см. inventCorrectionLines): проводка строки - ее номенклатура, количество, место хранения (from_location_id)
-// или счет; парная проводка - контрагент журнала (при нарушении контрагента) либо парный счет своего направления;
-// торговые проводки - парный счет, по которому определена валюта пары, и строки ("lines").
-func inventCorrectionFieldOf(k int, suffix string, j InventJournal) string {
-	effective, hasSurplus, hasShortage := correctionDirections(j.Lines)
-	m := len(effective)
-	if k < 0 {
-		return ""
-	}
-	if k < m {
-		i := effective[k]
-		switch suffix {
-		case suffixItem:
-			return LineItemField(i)
-		case suffixQty:
-			return LineQtyField(i)
-		case suffixLocation:
-			return FieldInventFromLocation
-		}
-		return LineAccountField(i)
-	}
-	var pairs []string // поля парных проводок по порядку номеров
-	if hasSurplus {
-		pairs = append(pairs, FieldInventFromAccount)
-	}
-	if hasShortage {
-		pairs = append(pairs, FieldInventToAccount)
-	}
-	switch k -= m; {
-	case k < len(pairs):
-		if suffix == suffixCounterparty {
-			return FieldInventCounterparty
-		}
-		return pairs[k]
-	case k == len(pairs):
-		field, _ := j.correctionPair(hasSurplus, hasShortage)
-		return field
-	case k == len(pairs)+1:
-		return FieldInventLines
-	}
-	return ""
+	return entries
 }

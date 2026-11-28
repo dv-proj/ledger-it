@@ -13,7 +13,7 @@ import (
 )
 
 // applyLineStocks меняет остатки номенклатуры (item_stocks) на итоги проводок-ТМЦ операции: суммы количества и
-// стоимости сначала складываются по (номенклатура, место хранения, счет), затем каждый итог прибавляется к строке
+// стоимости сначала складываются по (номенклатура, место хранения), затем каждый итог прибавляется к строке
 // остатка (addStock; строка создается при первом движении). При revert (снятие проведения) итоги вычитаются. Ключи с
 // нулевыми итогами пропускаются. Сложение с остатком идет в Go с проверкой переполнения: переполнение - нарушение
 // error.stock_overflow. Допустимость остатка (не отрицательные количество и сумма, нет суммы без количества)
@@ -32,7 +32,7 @@ func applyLineStocks(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine
 		}
 		overflow := errors.Is(err, ledger.ErrQuantityOverflow) || errors.Is(err, ledger.ErrAmountOverflow)
 		if !overflow && !isCheckError(err) {
-			return nil, fmt.Errorf("update stock of item %d in location %d on account %d: %w", d.Item, d.Location, d.Account, err)
+			return nil, fmt.Errorf("update stock of item %d in location %d: %w", d.Item, d.Location, err)
 		}
 		names, nerr := stockNames(ctx, tx, d.StockKey)
 		if nerr != nil {
@@ -56,12 +56,11 @@ func applyLineStocks(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine
 // изменение для отсутствующей строки) отклоняет CHECK таблицы - остатка не хватает.
 func addStock(ctx context.Context, tx *sql.Tx, d ledger.StockDelta) error {
 	var qty, amount int64
-	err := tx.QueryRowContext(ctx, `SELECT qty, amount FROM item_stocks
-	  WHERE item_id = ? AND location_id = ? AND ledger_account_id = ?`,
-		int64(d.Item), int64(d.Location), int64(d.Account)).Scan(&qty, &amount)
+	err := tx.QueryRowContext(ctx, `SELECT qty, amount FROM item_stocks WHERE item_id = ? AND location_id = ?`,
+		int64(d.Item), int64(d.Location)).Scan(&qty, &amount)
 	if errors.Is(err, sql.ErrNoRows) {
-		_, err = tx.ExecContext(ctx, `INSERT INTO item_stocks (item_id, location_id, ledger_account_id, currency_id, qty, amount)
-		  VALUES (?, ?, ?, ?, ?, ?)`, int64(d.Item), int64(d.Location), int64(d.Account), string(d.Currency), int64(d.Qty), int64(d.Amount))
+		_, err = tx.ExecContext(ctx, `INSERT INTO item_stocks (item_id, location_id, qty, amount) VALUES (?, ?, ?, ?)`,
+			int64(d.Item), int64(d.Location), int64(d.Qty), int64(d.Amount))
 		return err
 	}
 	if err != nil {
@@ -75,9 +74,8 @@ func addStock(ctx context.Context, tx *sql.Tx, d ledger.StockDelta) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE item_stocks SET qty = ?, amount = ?
-	  WHERE item_id = ? AND location_id = ? AND ledger_account_id = ?`,
-		int64(newQty), int64(newAmount), int64(d.Item), int64(d.Location), int64(d.Account))
+	_, err = tx.ExecContext(ctx, `UPDATE item_stocks SET qty = ?, amount = ? WHERE item_id = ? AND location_id = ?`,
+		int64(newQty), int64(newAmount), int64(d.Item), int64(d.Location))
 	return err
 }
 
@@ -87,13 +85,12 @@ func isCheckError(err error) bool {
 	return errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_CHECK
 }
 
-// stockNames читает название номенклатуры, код места хранения и полный код счета для текста нарушения.
+// stockNames читает название номенклатуры и код места хранения для текста нарушения.
 func stockNames(ctx context.Context, q queryer, k ledger.StockKey) (ledger.StockNames, error) {
 	var n ledger.StockNames
-	if err := q.QueryRowContext(ctx, `SELECT i.name, l.code, a.full_code FROM item i, location l, ledger_accounts a
-	  WHERE i.id = ? AND l.id = ? AND a.id = ?`, int64(k.Item), int64(k.Location), int64(k.Account)).
-		Scan(&n.Item, &n.Location, &n.Account); err != nil {
-		return ledger.StockNames{}, fmt.Errorf("read names of stock %d/%d/%d: %w", k.Item, k.Location, k.Account, err)
+	if err := q.QueryRowContext(ctx, `SELECT i.name, l.code FROM item i, location l WHERE i.id = ? AND l.id = ?`,
+		int64(k.Item), int64(k.Location)).Scan(&n.Item, &n.Location); err != nil {
+		return ledger.StockNames{}, fmt.Errorf("read names of stock %d/%d: %w", k.Item, k.Location, err)
 	}
 	return n, nil
 }

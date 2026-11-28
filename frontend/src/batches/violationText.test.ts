@@ -20,12 +20,17 @@ describe('violationText', () => {
     ['error.line_stock_incomplete', {}, 'Choose both an item and a location: stock is tracked per location.', 'Укажите и номенклатуру, и место хранения: остатки ведутся по местам хранения.'],
     ['error.line_qty_without_item', {}, 'The quantity needs an item: choose an item or clear the quantity.', 'Количество требует номенклатуры: выберите номенклатуру или очистите количество.'],
     ['error.line_qty_sign', {}, 'The quantity and the amount must have the same sign.', 'Знак количества должен совпадать со знаком суммы.'],
-    ['error.stock_insufficient', {item: 'Milk', location: 'W1', account: '10', currency: 'USD'}, 'Not enough stock of Milk in W1 on account 10 (USD): the balance cannot become negative.',
-      'Недостаточно остатка Milk в месте W1 на счете 10 (USD): остаток не может стать отрицательным.'],
-    ['error.stock_unpost_insufficient', {item: 'Milk', location: 'W1', account: '10', currency: 'USD'}, 'Cannot unpost: the stock of Milk in W1 on account 10 (USD) from this batch has already been used.',
-      'Нельзя снять проведение: остаток Milk в месте W1 на счете 10 (USD) из этой операции уже израсходован.'],
+    ['error.stock_insufficient', {item: 'Milk', location: 'W1', account: '10', currency: 'USD'}, 'Not enough stock of Milk in W1: the balance cannot become negative.',
+      'Недостаточно остатка Milk на складе W1: остаток не может стать отрицательным.'],
+    ['error.stock_unpost_insufficient', {item: 'Milk', location: 'W1', account: '10', currency: 'USD'}, 'Cannot unpost: the stock of Milk in W1 from this batch has already been used.',
+      'Нельзя снять проведение: остаток Milk на складе W1 из этой операции уже израсходован.'],
   ])('translates the stock violation %s in both languages', (key, params, en, ru) => {
     expect(violationText(v(key, params), ctx)).toBe(en)
     expect(violationText(v(key, params), {...ctx, language: 'ru_RU'})).toBe(ru)
+  })
+
+  it('shows account codes in the params with the DB code separator and lists currencies', () => {
+    const text = violationText(v('error.account_currency_subaccount_missing', {account: 'EXPENSES~GOODS', currencies: 'EUR,USD'}), {...ctx, codeSeparator: ':'})
+    expect(text).toBe('Account EXPENSES:GOODS has no subaccount in EUR, USD. Create a subaccount in one of these currencies.')
   })
 })

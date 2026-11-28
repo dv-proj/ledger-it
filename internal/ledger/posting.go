@@ -68,8 +68,11 @@ type PostingLine struct {
 	// Item - номенклатура проводки; 0 - не выбрана. ItemType - ее тип (пусто, если номенклатуры нет).
 	Item     ItemID
 	ItemType ItemTypeID
-	// Location - место хранения проводки; 0 - не выбрано.
-	Location LocationID
+	// Location - место хранения проводки; 0 - не выбрано. LocationAccount и LocationAccountCode - счет склада и его
+	// полный код (0 и пусто - у склада нет счета).
+	Location            LocationID
+	LocationAccount     AccountID
+	LocationAccountCode string
 	// Qty - количество в минимальных единицах единицы измерения номенклатуры.
 	Qty Quantity
 }

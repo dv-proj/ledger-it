@@ -318,3 +318,37 @@ func assertRateResultFor(t *testing.T, resp rpcResponse, from, to string, fromAm
 		t.Errorf("result = %s, err = %v", resp.Result, err)
 	}
 }
+
+// ResolveRate переводит запрос в доменные типы и возвращает суммы курса и признак "найден"; ошибка оболочки - ошибка
+// приложения.
+func TestExchangeRateResolveRate(t *testing.T) {
+	env := newRateEnv(t)
+	type resolved struct {
+		Found      bool  `json:"found"`
+		FromAmount int64 `json:"from_amount,string"`
+		ToAmount   int64 `json:"to_amount,string"`
+	}
+	env.rates.ResolveRateMock.When(minimock.AnyContext, "CHF", "EUR", 20260315123045).Then(22, 25, true, nil)
+	env.rates.ResolveRateMock.When(minimock.AnyContext, "GBP", "JPY", 0).Then(0, 0, false, nil)
+	var got resolved
+	decodeResult(t, env.call(ledgerpb.ExchangeRateServiceResolveRateMethod,
+		`{"date_time":20260315123045,"from_currency_id":"CHF","to_currency_id":"EUR"}`), &got)
+	if got != (resolved{Found: true, FromAmount: 22, ToAmount: 25}) {
+		t.Errorf("found rate = %+v", got)
+	}
+	resp := env.call(ledgerpb.ExchangeRateServiceResolveRateMethod, `{"from_currency_id":"GBP","to_currency_id":"JPY"}`)
+	if resp.Error != nil {
+		t.Fatalf("error = %+v", resp.Error)
+	}
+	got = resolved{}
+	if err := json.Unmarshal(resp.Result, &got); err != nil || got != (resolved{}) {
+		t.Errorf("missing rate = %s, %v", resp.Result, err)
+	}
+
+	failing := newRateEnv(t)
+	failing.rates.ResolveRateMock.Return(0, 0, false, database.ErrNoDatabase)
+	if resp = failing.call(ledgerpb.ExchangeRateServiceResolveRateMethod, `{}`); resp.Error == nil ||
+		resp.Error.Code != jsonrpc.CodeApplication || !strings.Contains(resp.Error.Message, "no database is open") {
+		t.Errorf("error = %+v", resp.Error)
+	}
+}

@@ -20,12 +20,15 @@ const timeFormat = ref(DEFAULT_TIME_FORMAT)
 const decimalSeparator = ref(DEFAULT_DECIMAL_SEPARATOR)
 // Разделитель сегментов кода счета (для полного кода)
 const codeSeparator = ref(':')
+// Валюта БД по умолчанию; '' - без БД
+const defaultCurrencyId = ref('')
 
 function resetFormats(): void {
   dateFormat.value = DEFAULT_DATE_FORMAT
   timeFormat.value = DEFAULT_TIME_FORMAT
   decimalSeparator.value = DEFAULT_DECIMAL_SEPARATOR
   codeSeparator.value = ':'
+  defaultCurrencyId.value = ''
 }
 
 // Загружает настройки открытой БД (форматы, название) и применяет их; название попадает в заголовок окна
@@ -35,6 +38,7 @@ async function loadSettings(): Promise<void> {
   timeFormat.value = settings.time_format
   decimalSeparator.value = settings.decimal_separator
   codeSeparator.value = settings.code_separator || ':'
+  defaultCurrencyId.value = settings.default_currency_id
   applyDatabase(dbPath.value, settings.title)
   // Справочники грузятся один раз на БД (смена пути - перезагрузка)
   await useEnums().sync(dbPath.value)
@@ -136,6 +140,7 @@ export function useShell() {
     hasDatabase: computed(() => dbPath.value !== ''),
     dateFormat,
     timeFormat,
+    defaultCurrencyId,
     decimalSeparator,
     codeSeparator,
     // Форматирование по настройкам активной БД

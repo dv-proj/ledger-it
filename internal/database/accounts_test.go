@@ -166,11 +166,12 @@ func TestListAccountsConvertsBySavedRates(t *testing.T) {
 	if a := acc["6~10"]; a.TotalBalance != 90 {
 		t.Errorf("CHF account total = %d, want 90", a.TotalBalance)
 	}
-	// Корень в CHF: USD-группа (100) в CHF - обратное направление курса, JPY нет прямого курса к CHF.
+	// Корень в CHF: USD-группа (100) в CHF - обратное направление курса; JPY без прямого курса к CHF - кросс-курс
+	// через валюту БД по умолчанию USD: 300 JPY = 200 USD = 180 CHF.
 	env.setAccount("6", "CHF", 0)
 	a := env.accounts()["6"]
-	if a.TotalBalance != 90 || len(a.MissingRates) != 1 || a.MissingRates[0] != (ledger.CurrencyPair{From: "JPY", To: "CHF"}) {
-		t.Errorf("CHF root: total = %d, missing = %v; want 90 and JPY->CHF missing", a.TotalBalance, a.MissingRates)
+	if a.TotalBalance != 270 || len(a.MissingRates) != 0 {
+		t.Errorf("CHF root: total = %d, missing = %v; want 270 via the USD cross rate", a.TotalBalance, a.MissingRates)
 	}
 }
 

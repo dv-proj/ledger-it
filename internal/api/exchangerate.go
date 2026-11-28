@@ -15,6 +15,7 @@ type exchangeRateShell interface {
 	CreateExchangeRate(ctx context.Context, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error)
 	UpdateExchangeRate(ctx context.Context, id ledger.RateID, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error)
 	DeleteExchangeRate(ctx context.Context, id ledger.RateID) ([]ledger.Violation, error)
+	ResolveRate(ctx context.Context, from, to ledger.CurrencyID, at int64) (ledger.Amount, ledger.Amount, bool, error)
 }
 
 // ExchangeRateService реализует ledgerpb.ExchangeRateServiceServer.
@@ -42,6 +43,17 @@ func (s *ExchangeRateService) ListExchangeRates(ctx context.Context,
 		res.Rates[i] = rateToProto(r)
 	}
 	return res, nil
+}
+
+// ResolveRate ищет курс пары на момент date_time (прямой, иначе кросс-курс через валюту БД по умолчанию).
+func (s *ExchangeRateService) ResolveRate(ctx context.Context,
+	req *ledgerpb.ResolveRateRequest) (*ledgerpb.ResolveRateResponse, error) {
+	from, to, found, err := s.shell.ResolveRate(ctx, ledger.CurrencyID(req.GetFromCurrencyId()),
+		ledger.CurrencyID(req.GetToCurrencyId()), req.GetDateTime())
+	if err != nil {
+		return nil, err
+	}
+	return &ledgerpb.ResolveRateResponse{Found: found, FromAmount: int64(from), ToAmount: int64(to)}, nil
 }
 
 // CreateExchangeRate добавляет курс; при нарушениях возвращает их, ничего не сохраняя.

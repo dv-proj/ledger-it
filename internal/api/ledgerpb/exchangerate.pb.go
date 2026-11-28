@@ -21,6 +21,129 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// ResolveRateRequest - пара валют и момент; date_time = 0 - текущий момент (UTC YYYYMMDDhhmmss).
+type ResolveRateRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	DateTime       int64                  `protobuf:"varint,1,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
+	FromCurrencyId string                 `protobuf:"bytes,2,opt,name=from_currency_id,json=fromCurrencyId,proto3" json:"from_currency_id,omitempty"`
+	ToCurrencyId   string                 `protobuf:"bytes,3,opt,name=to_currency_id,json=toCurrencyId,proto3" json:"to_currency_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ResolveRateRequest) Reset() {
+	*x = ResolveRateRequest{}
+	mi := &file_exchangerate_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveRateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveRateRequest) ProtoMessage() {}
+
+func (x *ResolveRateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_exchangerate_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveRateRequest.ProtoReflect.Descriptor instead.
+func (*ResolveRateRequest) Descriptor() ([]byte, []int) {
+	return file_exchangerate_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ResolveRateRequest) GetDateTime() int64 {
+	if x != nil {
+		return x.DateTime
+	}
+	return 0
+}
+
+func (x *ResolveRateRequest) GetFromCurrencyId() string {
+	if x != nil {
+		return x.FromCurrencyId
+	}
+	return ""
+}
+
+func (x *ResolveRateRequest) GetToCurrencyId() string {
+	if x != nil {
+		return x.ToCurrencyId
+	}
+	return ""
+}
+
+// ResolveRateResponse - курс: from_amount минимальных единиц from_currency_id равны to_amount минимальных единиц
+// to_currency_id (направление - как в запросе). found = false - курса нет, суммы 0.
+type ResolveRateResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Found         bool                   `protobuf:"varint,1,opt,name=found,proto3" json:"found,omitempty"`
+	FromAmount    int64                  `protobuf:"varint,2,opt,name=from_amount,json=fromAmount,proto3" json:"from_amount,omitempty"`
+	ToAmount      int64                  `protobuf:"varint,3,opt,name=to_amount,json=toAmount,proto3" json:"to_amount,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveRateResponse) Reset() {
+	*x = ResolveRateResponse{}
+	mi := &file_exchangerate_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveRateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveRateResponse) ProtoMessage() {}
+
+func (x *ResolveRateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_exchangerate_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveRateResponse.ProtoReflect.Descriptor instead.
+func (*ResolveRateResponse) Descriptor() ([]byte, []int) {
+	return file_exchangerate_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ResolveRateResponse) GetFound() bool {
+	if x != nil {
+		return x.Found
+	}
+	return false
+}
+
+func (x *ResolveRateResponse) GetFromAmount() int64 {
+	if x != nil {
+		return x.FromAmount
+	}
+	return 0
+}
+
+func (x *ResolveRateResponse) GetToAmount() int64 {
+	if x != nil {
+		return x.ToAmount
+	}
+	return 0
+}
+
 type DeleteExchangeRateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -30,7 +153,7 @@ type DeleteExchangeRateRequest struct {
 
 func (x *DeleteExchangeRateRequest) Reset() {
 	*x = DeleteExchangeRateRequest{}
-	mi := &file_exchangerate_proto_msgTypes[0]
+	mi := &file_exchangerate_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42,7 +165,7 @@ func (x *DeleteExchangeRateRequest) String() string {
 func (*DeleteExchangeRateRequest) ProtoMessage() {}
 
 func (x *DeleteExchangeRateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_exchangerate_proto_msgTypes[0]
+	mi := &file_exchangerate_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55,7 +178,7 @@ func (x *DeleteExchangeRateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteExchangeRateRequest.ProtoReflect.Descriptor instead.
 func (*DeleteExchangeRateRequest) Descriptor() ([]byte, []int) {
-	return file_exchangerate_proto_rawDescGZIP(), []int{0}
+	return file_exchangerate_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *DeleteExchangeRateRequest) GetId() int64 {
@@ -74,7 +197,7 @@ type DeleteExchangeRateResponse struct {
 
 func (x *DeleteExchangeRateResponse) Reset() {
 	*x = DeleteExchangeRateResponse{}
-	mi := &file_exchangerate_proto_msgTypes[1]
+	mi := &file_exchangerate_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -86,7 +209,7 @@ func (x *DeleteExchangeRateResponse) String() string {
 func (*DeleteExchangeRateResponse) ProtoMessage() {}
 
 func (x *DeleteExchangeRateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_exchangerate_proto_msgTypes[1]
+	mi := &file_exchangerate_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -99,7 +222,7 @@ func (x *DeleteExchangeRateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteExchangeRateResponse.ProtoReflect.Descriptor instead.
 func (*DeleteExchangeRateResponse) Descriptor() ([]byte, []int) {
-	return file_exchangerate_proto_rawDescGZIP(), []int{1}
+	return file_exchangerate_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *DeleteExchangeRateResponse) GetViolations() []*Violation {
@@ -127,7 +250,7 @@ type ExchangeRate struct {
 
 func (x *ExchangeRate) Reset() {
 	*x = ExchangeRate{}
-	mi := &file_exchangerate_proto_msgTypes[2]
+	mi := &file_exchangerate_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -139,7 +262,7 @@ func (x *ExchangeRate) String() string {
 func (*ExchangeRate) ProtoMessage() {}
 
 func (x *ExchangeRate) ProtoReflect() protoreflect.Message {
-	mi := &file_exchangerate_proto_msgTypes[2]
+	mi := &file_exchangerate_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -152,7 +275,7 @@ func (x *ExchangeRate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeRate.ProtoReflect.Descriptor instead.
 func (*ExchangeRate) Descriptor() ([]byte, []int) {
-	return file_exchangerate_proto_rawDescGZIP(), []int{2}
+	return file_exchangerate_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ExchangeRate) GetId() int64 {
@@ -212,7 +335,7 @@ type ExchangeRateInput struct {
 
 func (x *ExchangeRateInput) Reset() {
 	*x = ExchangeRateInput{}
-	mi := &file_exchangerate_proto_msgTypes[3]
+	mi := &file_exchangerate_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -224,7 +347,7 @@ func (x *ExchangeRateInput) String() string {
 func (*ExchangeRateInput) ProtoMessage() {}
 
 func (x *ExchangeRateInput) ProtoReflect() protoreflect.Message {
-	mi := &file_exchangerate_proto_msgTypes[3]
+	mi := &file_exchangerate_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -237,7 +360,7 @@ func (x *ExchangeRateInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeRateInput.ProtoReflect.Descriptor instead.
 func (*ExchangeRateInput) Descriptor() ([]byte, []int) {
-	return file_exchangerate_proto_rawDescGZIP(), []int{3}
+	return file_exchangerate_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ExchangeRateInput) GetDateTime() int64 {
@@ -285,7 +408,7 @@ type UpdateExchangeRateRequest struct {
 
 func (x *UpdateExchangeRateRequest) Reset() {
 	*x = UpdateExchangeRateRequest{}
-	mi := &file_exchangerate_proto_msgTypes[4]
+	mi := &file_exchangerate_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -297,7 +420,7 @@ func (x *UpdateExchangeRateRequest) String() string {
 func (*UpdateExchangeRateRequest) ProtoMessage() {}
 
 func (x *UpdateExchangeRateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_exchangerate_proto_msgTypes[4]
+	mi := &file_exchangerate_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -310,7 +433,7 @@ func (x *UpdateExchangeRateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateExchangeRateRequest.ProtoReflect.Descriptor instead.
 func (*UpdateExchangeRateRequest) Descriptor() ([]byte, []int) {
-	return file_exchangerate_proto_rawDescGZIP(), []int{4}
+	return file_exchangerate_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *UpdateExchangeRateRequest) GetId() int64 {
@@ -339,7 +462,7 @@ type ExchangeRateResult struct {
 
 func (x *ExchangeRateResult) Reset() {
 	*x = ExchangeRateResult{}
-	mi := &file_exchangerate_proto_msgTypes[5]
+	mi := &file_exchangerate_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -351,7 +474,7 @@ func (x *ExchangeRateResult) String() string {
 func (*ExchangeRateResult) ProtoMessage() {}
 
 func (x *ExchangeRateResult) ProtoReflect() protoreflect.Message {
-	mi := &file_exchangerate_proto_msgTypes[5]
+	mi := &file_exchangerate_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -364,7 +487,7 @@ func (x *ExchangeRateResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeRateResult.ProtoReflect.Descriptor instead.
 func (*ExchangeRateResult) Descriptor() ([]byte, []int) {
-	return file_exchangerate_proto_rawDescGZIP(), []int{5}
+	return file_exchangerate_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ExchangeRateResult) GetRate() *ExchangeRate {
@@ -396,7 +519,7 @@ type ListExchangeRatesRequest struct {
 
 func (x *ListExchangeRatesRequest) Reset() {
 	*x = ListExchangeRatesRequest{}
-	mi := &file_exchangerate_proto_msgTypes[6]
+	mi := &file_exchangerate_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -408,7 +531,7 @@ func (x *ListExchangeRatesRequest) String() string {
 func (*ListExchangeRatesRequest) ProtoMessage() {}
 
 func (x *ListExchangeRatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_exchangerate_proto_msgTypes[6]
+	mi := &file_exchangerate_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -421,7 +544,7 @@ func (x *ListExchangeRatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListExchangeRatesRequest.ProtoReflect.Descriptor instead.
 func (*ListExchangeRatesRequest) Descriptor() ([]byte, []int) {
-	return file_exchangerate_proto_rawDescGZIP(), []int{6}
+	return file_exchangerate_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListExchangeRatesRequest) GetDateFrom() int64 {
@@ -454,7 +577,7 @@ type ListExchangeRatesResponse struct {
 
 func (x *ListExchangeRatesResponse) Reset() {
 	*x = ListExchangeRatesResponse{}
-	mi := &file_exchangerate_proto_msgTypes[7]
+	mi := &file_exchangerate_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -466,7 +589,7 @@ func (x *ListExchangeRatesResponse) String() string {
 func (*ListExchangeRatesResponse) ProtoMessage() {}
 
 func (x *ListExchangeRatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_exchangerate_proto_msgTypes[7]
+	mi := &file_exchangerate_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -479,7 +602,7 @@ func (x *ListExchangeRatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListExchangeRatesResponse.ProtoReflect.Descriptor instead.
 func (*ListExchangeRatesResponse) Descriptor() ([]byte, []int) {
-	return file_exchangerate_proto_rawDescGZIP(), []int{7}
+	return file_exchangerate_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListExchangeRatesResponse) GetRates() []*ExchangeRate {
@@ -493,7 +616,16 @@ var File_exchangerate_proto protoreflect.FileDescriptor
 
 const file_exchangerate_proto_rawDesc = "" +
 	"\n" +
-	"\x12exchangerate.proto\x12\x06ledger\x1a\fcommon.proto\"+\n" +
+	"\x12exchangerate.proto\x12\x06ledger\x1a\fcommon.proto\"\x81\x01\n" +
+	"\x12ResolveRateRequest\x12\x1b\n" +
+	"\tdate_time\x18\x01 \x01(\x03R\bdateTime\x12(\n" +
+	"\x10from_currency_id\x18\x02 \x01(\tR\x0efromCurrencyId\x12$\n" +
+	"\x0eto_currency_id\x18\x03 \x01(\tR\ftoCurrencyId\"i\n" +
+	"\x13ResolveRateResponse\x12\x14\n" +
+	"\x05found\x18\x01 \x01(\bR\x05found\x12\x1f\n" +
+	"\vfrom_amount\x18\x02 \x01(\x03R\n" +
+	"fromAmount\x12\x1b\n" +
+	"\tto_amount\x18\x03 \x01(\x03R\btoAmount\"+\n" +
 	"\x19DeleteExchangeRateRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\"O\n" +
 	"\x1aDeleteExchangeRateResponse\x121\n" +
@@ -530,12 +662,13 @@ const file_exchangerate_proto_rawDesc = "" +
 	"\vcurrency_id\x18\x03 \x01(\tR\n" +
 	"currencyId\"G\n" +
 	"\x19ListExchangeRatesResponse\x12*\n" +
-	"\x05rates\x18\x01 \x03(\v2\x14.ledger.ExchangeRateR\x05rates2\xee\x02\n" +
+	"\x05rates\x18\x01 \x03(\v2\x14.ledger.ExchangeRateR\x05rates2\xb6\x03\n" +
 	"\x13ExchangeRateService\x12X\n" +
 	"\x11ListExchangeRates\x12 .ledger.ListExchangeRatesRequest\x1a!.ledger.ListExchangeRatesResponse\x12K\n" +
 	"\x12CreateExchangeRate\x12\x19.ledger.ExchangeRateInput\x1a\x1a.ledger.ExchangeRateResult\x12S\n" +
 	"\x12UpdateExchangeRate\x12!.ledger.UpdateExchangeRateRequest\x1a\x1a.ledger.ExchangeRateResult\x12[\n" +
-	"\x12DeleteExchangeRate\x12!.ledger.DeleteExchangeRateRequest\x1a\".ledger.DeleteExchangeRateResponseB=Z;github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpbb\x06proto3"
+	"\x12DeleteExchangeRate\x12!.ledger.DeleteExchangeRateRequest\x1a\".ledger.DeleteExchangeRateResponse\x12F\n" +
+	"\vResolveRate\x12\x1a.ledger.ResolveRateRequest\x1a\x1b.ledger.ResolveRateResponseB=Z;github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpbb\x06proto3"
 
 var (
 	file_exchangerate_proto_rawDescOnce sync.Once
@@ -549,37 +682,41 @@ func file_exchangerate_proto_rawDescGZIP() []byte {
 	return file_exchangerate_proto_rawDescData
 }
 
-var file_exchangerate_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_exchangerate_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_exchangerate_proto_goTypes = []any{
-	(*DeleteExchangeRateRequest)(nil),  // 0: ledger.DeleteExchangeRateRequest
-	(*DeleteExchangeRateResponse)(nil), // 1: ledger.DeleteExchangeRateResponse
-	(*ExchangeRate)(nil),               // 2: ledger.ExchangeRate
-	(*ExchangeRateInput)(nil),          // 3: ledger.ExchangeRateInput
-	(*UpdateExchangeRateRequest)(nil),  // 4: ledger.UpdateExchangeRateRequest
-	(*ExchangeRateResult)(nil),         // 5: ledger.ExchangeRateResult
-	(*ListExchangeRatesRequest)(nil),   // 6: ledger.ListExchangeRatesRequest
-	(*ListExchangeRatesResponse)(nil),  // 7: ledger.ListExchangeRatesResponse
-	(*Violation)(nil),                  // 8: ledger.Violation
-	(*Currency)(nil),                   // 9: ledger.Currency
+	(*ResolveRateRequest)(nil),         // 0: ledger.ResolveRateRequest
+	(*ResolveRateResponse)(nil),        // 1: ledger.ResolveRateResponse
+	(*DeleteExchangeRateRequest)(nil),  // 2: ledger.DeleteExchangeRateRequest
+	(*DeleteExchangeRateResponse)(nil), // 3: ledger.DeleteExchangeRateResponse
+	(*ExchangeRate)(nil),               // 4: ledger.ExchangeRate
+	(*ExchangeRateInput)(nil),          // 5: ledger.ExchangeRateInput
+	(*UpdateExchangeRateRequest)(nil),  // 6: ledger.UpdateExchangeRateRequest
+	(*ExchangeRateResult)(nil),         // 7: ledger.ExchangeRateResult
+	(*ListExchangeRatesRequest)(nil),   // 8: ledger.ListExchangeRatesRequest
+	(*ListExchangeRatesResponse)(nil),  // 9: ledger.ListExchangeRatesResponse
+	(*Violation)(nil),                  // 10: ledger.Violation
+	(*Currency)(nil),                   // 11: ledger.Currency
 }
 var file_exchangerate_proto_depIdxs = []int32{
-	8,  // 0: ledger.DeleteExchangeRateResponse.violations:type_name -> ledger.Violation
-	9,  // 1: ledger.ExchangeRate.from_currency:type_name -> ledger.Currency
-	9,  // 2: ledger.ExchangeRate.to_currency:type_name -> ledger.Currency
-	3,  // 3: ledger.UpdateExchangeRateRequest.rate:type_name -> ledger.ExchangeRateInput
-	2,  // 4: ledger.ExchangeRateResult.rate:type_name -> ledger.ExchangeRate
-	8,  // 5: ledger.ExchangeRateResult.violations:type_name -> ledger.Violation
-	2,  // 6: ledger.ListExchangeRatesResponse.rates:type_name -> ledger.ExchangeRate
-	6,  // 7: ledger.ExchangeRateService.ListExchangeRates:input_type -> ledger.ListExchangeRatesRequest
-	3,  // 8: ledger.ExchangeRateService.CreateExchangeRate:input_type -> ledger.ExchangeRateInput
-	4,  // 9: ledger.ExchangeRateService.UpdateExchangeRate:input_type -> ledger.UpdateExchangeRateRequest
-	0,  // 10: ledger.ExchangeRateService.DeleteExchangeRate:input_type -> ledger.DeleteExchangeRateRequest
-	7,  // 11: ledger.ExchangeRateService.ListExchangeRates:output_type -> ledger.ListExchangeRatesResponse
-	5,  // 12: ledger.ExchangeRateService.CreateExchangeRate:output_type -> ledger.ExchangeRateResult
-	5,  // 13: ledger.ExchangeRateService.UpdateExchangeRate:output_type -> ledger.ExchangeRateResult
-	1,  // 14: ledger.ExchangeRateService.DeleteExchangeRate:output_type -> ledger.DeleteExchangeRateResponse
-	11, // [11:15] is the sub-list for method output_type
-	7,  // [7:11] is the sub-list for method input_type
+	10, // 0: ledger.DeleteExchangeRateResponse.violations:type_name -> ledger.Violation
+	11, // 1: ledger.ExchangeRate.from_currency:type_name -> ledger.Currency
+	11, // 2: ledger.ExchangeRate.to_currency:type_name -> ledger.Currency
+	5,  // 3: ledger.UpdateExchangeRateRequest.rate:type_name -> ledger.ExchangeRateInput
+	4,  // 4: ledger.ExchangeRateResult.rate:type_name -> ledger.ExchangeRate
+	10, // 5: ledger.ExchangeRateResult.violations:type_name -> ledger.Violation
+	4,  // 6: ledger.ListExchangeRatesResponse.rates:type_name -> ledger.ExchangeRate
+	8,  // 7: ledger.ExchangeRateService.ListExchangeRates:input_type -> ledger.ListExchangeRatesRequest
+	5,  // 8: ledger.ExchangeRateService.CreateExchangeRate:input_type -> ledger.ExchangeRateInput
+	6,  // 9: ledger.ExchangeRateService.UpdateExchangeRate:input_type -> ledger.UpdateExchangeRateRequest
+	2,  // 10: ledger.ExchangeRateService.DeleteExchangeRate:input_type -> ledger.DeleteExchangeRateRequest
+	0,  // 11: ledger.ExchangeRateService.ResolveRate:input_type -> ledger.ResolveRateRequest
+	9,  // 12: ledger.ExchangeRateService.ListExchangeRates:output_type -> ledger.ListExchangeRatesResponse
+	7,  // 13: ledger.ExchangeRateService.CreateExchangeRate:output_type -> ledger.ExchangeRateResult
+	7,  // 14: ledger.ExchangeRateService.UpdateExchangeRate:output_type -> ledger.ExchangeRateResult
+	3,  // 15: ledger.ExchangeRateService.DeleteExchangeRate:output_type -> ledger.DeleteExchangeRateResponse
+	1,  // 16: ledger.ExchangeRateService.ResolveRate:output_type -> ledger.ResolveRateResponse
+	12, // [12:17] is the sub-list for method output_type
+	7,  // [7:12] is the sub-list for method input_type
 	7,  // [7:7] is the sub-list for extension type_name
 	7,  // [7:7] is the sub-list for extension extendee
 	0,  // [0:7] is the sub-list for field type_name
@@ -597,7 +734,7 @@ func file_exchangerate_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_exchangerate_proto_rawDesc), len(file_exchangerate_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

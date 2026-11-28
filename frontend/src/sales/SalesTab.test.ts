@@ -72,7 +72,7 @@ describe('SalesTab', () => {
     vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: itemList})
-    vi.mocked(salesService.resolveSalesDefaults).mockResolvedValue({account: undefined, currency: undefined, items: []})
+    vi.mocked(salesService.resolveSalesDefaults).mockResolvedValue({account: undefined, currency: undefined})
     vi.mocked(salesService.listSalesTables).mockResolvedValue({sales_tables: [plain, posted]})
     await useShell().refreshSettings()
     vi.mocked(shellApi.openDatabase).mockResolvedValue('/x.ledger')

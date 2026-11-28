@@ -5,6 +5,7 @@ import {computed, ref, useId} from 'vue'
 import type {InventJournal} from '@/api/gen/invent'
 import {useBrowse} from '@/catalog/browse'
 import AmountInput from '@/components/AmountInput.vue'
+import DocSums from '@/docform/DocSums.vue'
 import DateTimeField from '@/components/DateTimeField.vue'
 import FormField from '@/components/FormField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
@@ -23,15 +24,15 @@ const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const shell = useShell()
 const form = useTransferForm(props.journal)
-const {lines, viewOnly, busy, tr} = form
+const {lines, viewOnly, busy, tr, sums} = form
 const formId = useId()
 const formEl = ref<HTMLElement | null>(null)
 // Окно со всеми нарушениями после неудачного сохранения/разноски; подписи - как у полей и столбцов формы
 const report = useFormViolationReport(form, {
   tr, root: formEl,
   captions: {
-    header: {date_time: 'invent.field.date_time', location_id: 'invent.field.transfer_from_location', stock_account_id: 'invent.field.transfer_from_account', to_location_id: 'invent.field.transfer_to_location', pair_account_id: 'invent.field.transfer_to_account', amount_sum: 'invent.field.transfer_amount_sum'},
-    line: {item_id: 'invent.grid.item', qty: 'invent.grid.qty', amount: 'invent.grid.amount', account_id: 'invent.grid.account'},
+    header: {date_time: 'invent.field.date_time', location_id: 'invent.field.transfer_from_location', to_location_id: 'invent.field.transfer_to_location', amount_sum: 'doc.field.second_amount'},
+    line: {item_id: 'invent.grid.item', qty: 'invent.grid.qty', amount: 'invent.grid.amount'},
   },
 })
 const currentKey = ref<number | null>(null)
@@ -49,9 +50,6 @@ const noneLabel = computed(() => tr('picker.not_set'))
 const browse = useBrowse()
 const browseFromLocation = (): Promise<void> => browse('locations', form.loadLocations, form.setLocation)
 const browseToLocation = (): Promise<void> => browse('locations', form.loadLocations, form.setToLocation)
-// Счет источника - N/O счет остатка шапки (stockAccount), счет получателя - парный счет (pairAccount)
-const browseFromAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setStockAccount)
-const browseToAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setPairAccount)
 const browseItem = (line: (typeof lines.value)[number]): Promise<void> => browse('items', form.loadItems, (id) => void form.setItem(line, id))
 
 type Line = (typeof lines.value)[number]
@@ -110,43 +108,28 @@ function onKeydown(e: KeyboardEvent): void {
                        :title="form.dateTimeValid.value ? undefined : form.dateTimeHint.value" :aria-label="tr('invent.field.date_time')" @update:model-value="form.setDateTime"/>
       </FormField>
       <div class="pair">
-      <FormField v-slot="f" :label="tr('invent.field.transfer_from_location')" :error="form.headerError('location_id')">
+      <FormField v-slot="f" :label="tr('invent.field.transfer_from_location')" :error="form.headerError('location_id')" :hint="form.locationHint(form.location.value)">
         <span v-if="viewOnly" data-test="from-location">{{ form.locationText(form.location.value) }}</span>
         <PickerSelect v-else :id="f.id" :model-value="form.location.value" state-key="location" :options="form.locationChoices.value" :empty-label="noneLabel" browsable
                       :invalid="f.invalid" :described-by="f.describedBy" data-test="from-location" @update:model-value="form.setLocation($event)" @browse="browseFromLocation"/>
       </FormField>
-      <FormField v-slot="f" :label="tr('invent.field.transfer_from_account')" :error="form.headerError('stock_account_id')">
-        <span v-if="viewOnly" data-test="from-account">{{ form.accountText(form.stockAccount.value) }}</span>
-        <PickerSelect v-else :id="f.id" :model-value="form.stockAccount.value" state-key="account" :options="form.accountChoices.value" :empty-label="noneLabel" browsable
-                      :invalid="f.invalid" :described-by="f.describedBy" data-test="from-account" @update:model-value="form.setStockAccount($event)" @browse="browseFromAccount"/>
-      </FormField>
-      </div>
-      <div class="pair">
-      <FormField v-slot="f" :label="tr('invent.field.transfer_to_location')" :error="form.headerError('to_location_id')">
+      <FormField v-slot="f" :label="tr('invent.field.transfer_to_location')" :error="form.headerError('to_location_id')" :hint="form.locationHint(form.toLocation.value)">
         <span v-if="viewOnly" data-test="to-location">{{ form.locationText(form.toLocation.value) }}</span>
         <PickerSelect v-else :id="f.id" :model-value="form.toLocation.value" state-key="location" :options="form.locationChoices.value" :empty-label="noneLabel" browsable
                       :invalid="f.invalid" :described-by="f.describedBy" data-test="to-location" @update:model-value="form.setToLocation($event)" @browse="browseToLocation"/>
       </FormField>
-      <FormField v-slot="f" :label="tr('invent.field.transfer_to_account')" :error="form.headerError('pair_account_id')">
-        <span v-if="viewOnly" data-test="to-account">{{ form.accountText(form.pairAccount.value) }}</span>
-        <PickerSelect v-else :id="f.id" :model-value="form.pairAccount.value" state-key="account" :options="form.accountChoices.value" :empty-label="noneLabel" browsable
-                      :invalid="f.invalid" :described-by="f.describedBy" data-test="to-account" @update:model-value="form.setPairAccount($event)" @browse="browseToAccount"/>
-      </FormField>
       </div>
       <p v-if="form.sameEndpoints.value" class="warning" role="status" data-test="same-notice">{{ tr('invent.transfer.same_notice') }}</p>
-      <div class="pair">
-      <FormField v-slot="f" :label="tr('invent.field.transfer_amount_sum')" :error="form.headerError('amount_sum')">
-        <span class="amount-row">
-          <AmountInput v-if="form.sumEditable.value && !viewOnly" :id="f.id" :model-value="form.amountSumText.value" :digits="form.pairDigits.value" :separator="shell.decimalSeparator.value"
-                       :invalid="f.invalid" :aria-describedby="f.describedBy" data-test="amount-sum" @update:model-value="form.setAmountSum"/>
-          <input v-else :id="f.id" :value="viewOnly ? form.amountSumText.value : form.computedSumText.value" type="text" class="amount" readonly data-test="amount-sum">
-          <span class="mark" data-test="sum-mark">{{ form.pairMark.value }}</span>
-        </span>
+      <FormField v-slot="f" :label="tr('invent.field.currency')" :tooltip="tr('invent.tip.currency_location')">
+        <input :id="f.id" :value="form.currencyText(form.journalCurrency.value)" type="text" readonly tabindex="-1" data-test="currency">
       </FormField>
+      <DocSums :amount-label="tr('doc.field.amount')" :amount-text="form.linesSumText.value" :amount-mark="form.currencyMark(form.journalCurrency.value)"
+               :second-label="tr('doc.field.amount_in', {currency: form.secondCurrency.value?.id ?? ''})" :second-text="sums.text.value"
+               :second-mark="form.currencyMark(form.secondCurrency.value)" :second-digits="sums.digits.value" :second-error="form.headerError('amount_sum')" :amount-error="sums.visible.value ? undefined : form.headerError('amount_sum')"
+               :visible="sums.visible.value" :readonly="viewOnly" :separator="shell.decimalSeparator.value" @update:second="form.setAmountSum"/>
       <FormField v-slot="f" :label="tr('invent.field.note')">
         <input :id="f.id" :value="form.note.value" type="text" autocomplete="off" :readonly="viewOnly" data-test="note" @input="form.setNote(($event.target as HTMLInputElement).value)">
       </FormField>
-      </div>
 
       <div class="table-wrap grid-wrap">
         <table v-grid-nav class="grid">
@@ -156,7 +139,6 @@ function onKeydown(e: KeyboardEvent): void {
             <th class="num">{{ tr('invent.grid.qty') }}</th>
             <th>{{ tr('invent.grid.unit') }}</th>
             <th class="num">{{ tr('invent.grid.amount') }}</th>
-            <th>{{ tr('invent.grid.currency') }}</th>
             <th class="del"/>
           </tr>
           </thead>
@@ -167,14 +149,13 @@ function onKeydown(e: KeyboardEvent): void {
               <td class="num">{{ line.qty }}</td>
               <td>{{ form.unitCodeOf(line) }}</td>
               <td class="num">{{ line.amount }}</td>
-              <td>{{ form.currencyMark(form.lineCurrency(line)) }}</td>
               <td/>
             </template>
             <template v-else>
               <td>
                 <PickerSelect :model-value="line.item" state-key="item" :options="form.itemChoiceList.value" :sources="form.itemSources(line)" :empty-label="noneLabel" browsable
                               :invalid="!!form.lineError(line, 'item_id')" :aria-label="tr('invent.grid.item')" :title="form.lineError(line, 'item_id') || undefined" data-test="item"
-                              @open="form.loadItemStocks(line)" @select="form.onItemSelect(line, $event)" @update:model-value="form.setItem(line, $event)" @browse="browseItem(line)"/>
+                              @open="form.loadItemStocks(line)" @update:model-value="form.setItem(line, $event)" @browse="browseItem(line)"/>
                 <p v-if="form.lineError(line, 'item_id')" class="cell-error" role="alert">{{ form.lineError(line, 'item_id') }}</p>
               </td>
               <td>
@@ -185,11 +166,10 @@ function onKeydown(e: KeyboardEvent): void {
               </td>
               <td>{{ form.unitCodeOf(line) }}</td>
               <td>
-                <AmountInput :model-value="line.amount" :digits="form.amountDigitsOf(line)" :separator="shell.decimalSeparator.value" data-test="amount"
+                <AmountInput :model-value="line.amount" :digits="form.amountDigits.value" :separator="shell.decimalSeparator.value" data-test="amount"
                              :invalid="!!form.lineError(line, 'amount')" :aria-label="tr('invent.grid.amount')" @update:model-value="form.setAmount(line, $event)"/>
                 <p v-if="form.lineError(line, 'amount')" class="cell-error" role="alert">{{ form.lineError(line, 'amount') }}</p>
               </td>
-              <td data-test="line-currency">{{ form.currencyMark(form.lineCurrency(line)) }}</td>
               <td class="del">
                 <button type="button" class="row-del" tabindex="-1" data-test="remove-line" :title="hotkeyHint(tr, 'dialog.hint.delete_line', 'Ctrl+F8')" :aria-label="tr('invent.grid.delete_row')"
                         @click="form.removeLine(line.key)">×</button>
@@ -226,9 +206,6 @@ function onKeydown(e: KeyboardEvent): void {
 .notice { margin: 0; color: var(--text-disabled); }
 .warning { margin: 2px 0; font-weight: 600; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
-.amount-row { display: flex; align-items: center; gap: 8px; }
-.amount-row .mark { min-width: 3em; white-space: nowrap; }
-.amount-row .amount { text-align: right; }
 .grid-wrap { flex: 1 1 160px; min-height: 120px; margin-top: 6px; }
 .grid { width: 100%; border-collapse: collapse; }
 th, td { padding: 3px 6px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }

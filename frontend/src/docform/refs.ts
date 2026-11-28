@@ -1,6 +1,6 @@
 import {computed, ref} from 'vue'
 import type {Account} from '@/api/gen/account'
-import type {Currency} from '@/api/gen/common'
+import type {AccountRef, Currency} from '@/api/gen/common'
 import type {Counterparty} from '@/api/gen/counterparty'
 import type {Location} from '@/api/gen/location'
 import {accountFieldOptions} from '@/accounts/accountField'
@@ -12,6 +12,12 @@ import {counterpartyCode, counterpartyOptions} from '@/counterparties/options'
 import {useDialogs} from '@/dialogs/store'
 import {type ItemInfo, itemChoices, itemInfoOf} from '@/items/itemOptions'
 import {useShell} from '@/shell/store'
+
+// Счет склада и его валюта
+export interface LocationAccount {
+  account?: AccountRef
+  currency?: Currency
+}
 
 /**
  * Справочники форм документов «шапка + строки» (закупки, продажи): списки для PickerSelect, загрузка и «затравка» записями, которые
@@ -29,6 +35,8 @@ export function useDocReferences() {
   const seededCurrencies = ref(new Map<string, Currency>())
   const seededCounterparties = ref<PickerOption[]>([])
   const seededLocations = ref<PickerOption[]>([])
+  // Счет и валюта складов из документа (до загрузки справочника)
+  const seededLocationInfo = ref(new Map<string, LocationAccount>())
   const seededItems = ref<ItemInfo[]>([])
 
   const accountOpts = computed(() => accountOptions(accounts.value, shell.codeSeparator.value))
@@ -46,6 +54,19 @@ export function useDocReferences() {
     const list = locations.value.map((l) => ({value: l.id, label: l.code, detail: l.name}))
     return [...list, ...seededLocations.value.filter((s) => !list.some((o) => o.value === s.value))]
   })
+  // Счет склада и его валюта (валюта остатков склада); пусто, если склад не выбран или у него нет счета
+  const locationAccount = (id: string): LocationAccount => {
+    if (id === '') return {}
+    const l = locations.value.find((x) => x.id === id)
+    if (!l) return seededLocationInfo.value.get(id) ?? {}
+    return {account: l.account && l.account.id !== '0' ? l.account : undefined, currency: l.account && l.account.id !== '0' ? l.currency : undefined}
+  }
+  const currencyOfLocation = (id: string): Currency | undefined => locationAccount(id).currency
+  // Текст счета склада: полный код с разделителем БД и название
+  const locationAccountText = (id: string): string => {
+    const a = locationAccount(id).account
+    return a ? `${counterpartyCode(a.full_code, shell.codeSeparator.value)} ${a.name}`.trim() : ''
+  }
   const itemInfos = computed(() => {
     const byId = new Map(seededItems.value.map((i) => [i.id, i]))
     for (const i of items.value) byId.set(i.id, i)
@@ -87,8 +108,12 @@ export function useDocReferences() {
       seededAccounts.value = [...seededAccounts.value, {value: a.id, label: counterpartyCode(a.full_code, shell.codeSeparator.value), detail: a.name}]
     }
   }
-  function seedLocation(l: {id: string; code: string; name: string} | undefined): void {
-    if (l && l.id !== '0' && !seededLocations.value.some((o) => o.value === l.id)) seededLocations.value = [...seededLocations.value, {value: l.id, label: l.code, detail: l.name}]
+  // account/currency - счет склада и его валюта из документа (если документ их отдает)
+  function seedLocation(l: {id: string; code: string; name: string} | undefined, account?: AccountRef, currency?: Currency): void {
+    if (!l || l.id === '0') return
+    if (!seededLocations.value.some((o) => o.value === l.id)) seededLocations.value = [...seededLocations.value, {value: l.id, label: l.code, detail: l.name}]
+    const known = account && account.id !== '0' ? account : undefined
+    if (known || currency) seededLocationInfo.value = new Map(seededLocationInfo.value).set(l.id, {account: known, currency})
   }
   function seedCounterparty(c: {id: string; full_code: string; name: string} | undefined): void {
     if (c && c.id !== '0' && !seededCounterparties.value.some((o) => o.value === c.id)) {
@@ -100,7 +125,7 @@ export function useDocReferences() {
   }
 
   return {
-    accounts, accountOpts, accountChoices, currencyOfAccount, counterpartyChoices, locationChoices, itemInfos, itemInfoById, itemChoiceList,
+    accounts, accountOpts, accountChoices, currencyOfAccount, counterpartyChoices, locationChoices, locationAccount, currencyOfLocation, locationAccountText, itemInfos, itemInfoById, itemChoiceList,
     accountText, counterpartyText, locationText, itemText,
     loadAccounts, loadCounterparties, loadLocations, loadItems, loadAll,
     seedAccount, seedLocation, seedCounterparty, seedItem,

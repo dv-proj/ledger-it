@@ -1,11 +1,13 @@
 package database
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
@@ -344,5 +346,79 @@ func TestListExchangeRates(t *testing.T) {
 	}
 	if r := list[0]; r.From.ID != "CHF" || r.From.Name == "" || r.From.Denom == 0 || r.To.Symbol != "$" || r.To.Denom != 100 {
 		t.Errorf("currencies are not fully loaded: %+v", r)
+	}
+}
+
+// Поиск курса: прямой курс пары в любом направлении (последний не позже даты), кросс-курс только через валюту БД по
+// умолчанию, одинаковые валюты - 1:1; суммы курса сокращены.
+func TestResolveRate(t *testing.T) {
+	env := rateEnv(t)
+	for _, in := range []ledger.ExchangeRateInput{
+		{DateTime: 20260101000000, From: "EUR", To: "USD", FromAmount: 100, ToAmount: 110},
+		{DateTime: 20260201000000, From: "EUR", To: "USD", FromAmount: 100, ToAmount: 120},
+		{DateTime: 20260101000000, From: "CHF", To: "USD", FromAmount: 100, ToAmount: 125},
+		// Пара без валюты БД: кросс-курс через EUR не строится.
+		{DateTime: 20260101000000, From: "EUR", To: "GBP", FromAmount: 10, ToAmount: 8},
+		{DateTime: 20260101000000, From: "EUR", To: "JPY", FromAmount: 1, ToAmount: 160},
+	} {
+		env.mustCreate(in)
+	}
+	tests := []struct {
+		name     string
+		from, to ledger.CurrencyID
+		at       int64
+		want     string // "from/to" или "none"
+	}{
+		{"direct", "EUR", "USD", 20260115000000, "10/11"},
+		{"reverse direction", "USD", "EUR", 20260115000000, "11/10"},
+		{"latest rate not after the date", "EUR", "USD", 20260215000000, "5/6"},
+		{"rate at exactly the date", "EUR", "USD", 20260201000000, "5/6"},
+		{"before the first rate", "EUR", "USD", 20251231000000, "none"},
+		{"cross rate via the default currency", "CHF", "EUR", 20260115000000, "22/25"},
+		{"cross rate, reverse", "EUR", "CHF", 20260115000000, "25/22"},
+		{"cross rate uses rates not after the date", "CHF", "EUR", 20260215000000, "24/25"},
+		{"no cross rate via another currency", "GBP", "JPY", 20260115000000, "none"},
+		{"no rate", "GBP", "USD", 20260115000000, "none"},
+		{"same currency", "USD", "USD", 20260115000000, "1/1"},
+		{"unknown currency", "XXX", "USD", 20260115000000, "none"},
+		{"unknown same currency", "XXX", "XXX", 20260115000000, "none"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			from, to, found, err := env.svc.ResolveRate(env.ctx, tt.from, tt.to, tt.at)
+			got := "none"
+			if found {
+				got = strconv.FormatInt(int64(from), 10) + "/" + strconv.FormatInt(int64(to), 10)
+			}
+			if err != nil || got != tt.want {
+				t.Errorf("rate = %s, err = %v, want %s", got, err, tt.want)
+			}
+		})
+	}
+	// Прямой курс важнее кросс-курса.
+	env.mustCreate(ledger.ExchangeRateInput{DateTime: 20260110000000, From: "CHF", To: "EUR", FromAmount: 1, ToAmount: 1})
+	if from, to, found, err := env.svc.ResolveRate(env.ctx, "CHF", "EUR", 20260115000000); err != nil || !found || from != 1 || to != 1 {
+		t.Errorf("direct over cross: %d/%d, %v, %v", from, to, found, err)
+	}
+	// Нулевая дата - текущий момент.
+	fixNow(t, time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC))
+	if from, to, found, err := env.svc.ResolveRate(env.ctx, "EUR", "USD", 0); err != nil || !found || from != 10 || to != 11 {
+		t.Errorf("rate now: %d/%d, %v, %v", from, to, found, err)
+	}
+}
+
+// Кросс-курс, сокращенные суммы которого не помещаются в int64, считается отсутствующим.
+func TestResolveRateOverflow(t *testing.T) {
+	env := rateEnv(t)
+	env.mustCreate(ledger.ExchangeRateInput{DateTime: 20260101000000, From: "CHF", To: "USD", FromAmount: 1, ToAmount: 10000000019})
+	env.mustCreate(ledger.ExchangeRateInput{DateTime: 20260101000000, From: "EUR", To: "USD", FromAmount: 10000000033, ToAmount: 1})
+	if from, to, found, err := env.svc.ResolveRate(env.ctx, "CHF", "EUR", 20260115000000); err != nil || found {
+		t.Errorf("rate = %d/%d, found = %v, err = %v, want none", from, to, found, err)
+	}
+}
+
+func TestResolveRateNoDatabase(t *testing.T) {
+	if _, _, _, err := New().ResolveRate(context.Background(), "EUR", "USD", 0); !errors.Is(err, ErrNoDatabase) {
+		t.Errorf("err = %v", err)
 	}
 }

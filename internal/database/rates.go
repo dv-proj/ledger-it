@@ -239,3 +239,31 @@ func rateViolations(ctx context.Context, q queryer, excludeID ledger.RateID,
 	}
 	return vs, nil
 }
+
+// ResolveRate ищет курс from -> to на момент at (YYYYMMDDhhmmss UTC, 0 - текущий момент): одинаковые валюты - 1:1,
+// иначе последний прямой курс пары с датой не позже at, иначе кросс-курс через валюту БД по умолчанию. Неизвестная
+// валюта или нет курса - found = false.
+func (s *Service) ResolveRate(ctx context.Context, from, to ledger.CurrencyID, at int64) (fromAmount, toAmount ledger.Amount,
+	found bool, err error) {
+	db := s.DB()
+	if db == nil {
+		return 0, 0, false, ErrNoDatabase
+	}
+	if at == 0 {
+		at = FormatDateTime(now())
+	}
+	var known int
+	if err = db.QueryRowContext(ctx, `SELECT count(DISTINCT id) FROM currency WHERE id IN (?, ?)`,
+		string(from), string(to)).Scan(&known); err != nil {
+		return 0, 0, false, fmt.Errorf("check rate currencies: %w", err)
+	}
+	if (from == to && known != 1) || (from != to && known != 2) {
+		return 0, 0, false, nil
+	}
+	book, err := currentRates(ctx, db, at)
+	if err != nil {
+		return 0, 0, false, err
+	}
+	fromAmount, toAmount, found = book.Rate(from, to)
+	return fromAmount, toAmount, found, nil
+}

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {accountStockOptions, itemStockOptions, proposeAmount, stockKey} from './writeoffStocks'
+import {itemStockOptions, proposeAmount} from './writeoffStocks'
 import {stockRow} from './testData'
 
 describe('proposeAmount', () => {
@@ -30,19 +30,8 @@ describe('proposeAmount', () => {
 })
 
 describe('stock options', () => {
-  it('lists an item once per account with the stock and account in the detail', () => {
-    const opts = itemStockOptions([stockRow('2'), stockRow('4', '1000', '500')], ':', ',')
-    expect(opts).toHaveLength(2)
-    expect(opts.map((o) => o.value)).toEqual(['5', '5'])
-    expect(new Set(opts.map((o) => o.key)).size).toBe(2)
-    expect(opts.map((o) => o.meta).sort()).toEqual(['2', '4'])
-    expect(opts[0]!.label).toBe('FOOD:DAIRY / Milk')
-    expect(opts.map((o) => o.detail).sort()).toEqual(['1,000 l · 20', '2,500 l · 10:01'])
-  })
-
-  it('lists accounts of an item with the account name and the stock', () => {
-    const opts = accountStockOptions([stockRow('4', '1000', '500'), stockRow('2')], ':', ',')
-    expect(opts.map((o) => [o.value, o.label, o.detail])).toEqual([['2', '10:01', 'Cash · 2,500 l'], ['4', '20', 'Bank · 1,000 l']])
-    expect(stockKey(stockRow('2'))).toBe('5:2')
+  it('lists an item of the location stock with the quantity in the detail', () => {
+    const opts = itemStockOptions([stockRow('2'), stockRow('2', '1000', '500', {item: {id: '6', sku: 'B-1', name: 'Bread', group_full_code: ''}})], ':', ',')
+    expect(opts.map((o) => [o.value, o.label, o.detail, o.key])).toEqual([['6', 'Bread', '1,000 l', '6'], ['5', 'FOOD:DAIRY / Milk', '2,500 l', '5']])
   })
 })

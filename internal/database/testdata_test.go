@@ -2,6 +2,7 @@ package database
 
 import (
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -282,9 +283,9 @@ func assertTestDataForeign(t *testing.T, env *testEnv, list []ledger.Batch, lang
 	if n := env.queryInt(`SELECT count(*) FROM ledger_accounts WHERE account_kind_id = 'trading' AND is_virtual = 0`); n != 3 {
 		t.Errorf("trading accounts = %d, want 3", n)
 	}
-	// Курсы: покупки/продажи первой иностранной валюты (два обмена, поступление склада и закупка) и две - второй, все по
-	// разным курсам.
-	for i, want := range []int64{7, 2} {
+	// Курсы: проведение сохраняет курс операции, только если у пары еще нет курса на ее дату или раньше, поэтому у
+	// каждой пары валют тестовых данных ровно один курс - от самой ранней операции.
+	for i, want := range []int64{1, 1} {
 		n := env.queryInt(`SELECT count(*) FROM exchange_rates WHERE (from_currency_id = ? AND to_currency_id = ?)
 		    OR (from_currency_id = ? AND to_currency_id = ?)`, string(foreign[i]), string(def), string(def), string(foreign[i]))
 		if n != want {
@@ -297,16 +298,24 @@ func assertTestDataForeign(t *testing.T, env *testEnv, list []ledger.Batch, lang
 			t.Errorf("distinct rates of %s and %s = %d, want %d", foreign[i], def, distinct, want)
 		}
 	}
-	// Курсы выводятся только из проведенных обменов и поступления склада в иностранной валюте (операции в двух
-	// валютах): по одному на операцию (все различны).
+	// Курсы выводятся только из проведенных операций в двух валютах: по одному на пару валют (первая проведенная
+	// операция пары; более поздние курс не сохраняют).
 	exchanges := 0
+	pairs := map[string]bool{}
 	for _, b := range list {
-		if b.Posted && len(batchCurrencies(b)) == 2 {
+		if cs := batchCurrencies(b); b.Posted && len(cs) == 2 {
 			exchanges++
+			var ids []string
+			for c := range cs {
+				ids = append(ids, string(c))
+			}
+			slices.Sort(ids)
+			pairs[strings.Join(ids, "/")] = true
 		}
 	}
-	if n := env.queryInt(`SELECT count(*) FROM exchange_rates`); n != int64(exchanges) || exchanges != 10 {
-		t.Errorf("rates = %d, posted exchanges = %d, want 10 each", n, exchanges)
+	if n := env.queryInt(`SELECT count(*) FROM exchange_rates`); n != int64(len(pairs)) || exchanges != 10 {
+		t.Errorf("rates = %d, currency pairs = %d, posted exchanges = %d, want one rate per pair and 10 exchanges", n,
+			len(pairs), exchanges)
 	}
 	// Непроведенные операции с валютами.
 	byNote := map[string]ledger.Batch{}
@@ -442,7 +451,7 @@ func TestNoTestDataNoOperations(t *testing.T) {
 }
 
 // Тестовые складские журналы: число по типам операций, проведенные и черновики, даты, примечания, справочники
-// (счета контрагента и групп) и остатки номенклатуры.
+// (счета контрагента и складов) и остатки номенклатуры.
 func TestTestDataInvent(t *testing.T) {
 	at := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
@@ -482,9 +491,13 @@ func TestTestDataInvent(t *testing.T) {
 		if foreignIncome != 2 {
 			t.Errorf("%s: trading lines of the foreign receipt = %d, want 2", lang, foreignIncome)
 		}
-		// Справочники: счета учета групп и счета контрагента заданы, остатки неотрицательны.
-		if n := env.queryInt(`SELECT count(*) FROM item_group WHERE default_ledger_account_id IS NOT NULL`); n != 2 {
-			t.Errorf("%s: groups with a default account = %d, want 2", lang, n)
+		// Справочники: счета складов и счета контрагента заданы, остатки неотрицательны, перемещение дало остаток на
+		// втором складе.
+		if n := env.queryInt(`SELECT count(*) FROM location WHERE account_id IS NOT NULL`); n != 2 {
+			t.Errorf("%s: locations with an account = %d, want 2", lang, n)
+		}
+		if n := env.queryInt(`SELECT count(DISTINCT location_id) FROM item_stocks WHERE qty > 0`); n != 2 {
+			t.Errorf("%s: locations with stock = %d, want 2", lang, n)
 		}
 		if n := env.queryInt(`SELECT count(*) FROM counterparty WHERE income_account_id IS NOT NULL AND writeoff_account_id IS NOT NULL`); n != 1 {
 			t.Errorf("%s: counterparties with invent accounts = %d, want 1", lang, n)

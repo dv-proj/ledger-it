@@ -69,7 +69,8 @@ function lineRow(t: SalesTable, l: SalesLine, fmt: SalesRowFormat): SalesLineRow
     item: l.item?.name ?? '',
     qty: l.item ? formatQuantity(l.qty, l.item.unit, fmt.decimalSeparator) : '',
     account: l.account && hasRef(l.account) ? lineAccountText(l.account.full_code, l.account.name, fmt.codeSeparator) : '',
-    amount: formatMoney(l.amount, l.currency, fmt.decimalSeparator),
+    // выручка строки - в валюте счета шапки
+    amount: formatMoney(l.amount, t.currency, fmt.decimalSeparator),
   }
 }
 

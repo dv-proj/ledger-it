@@ -716,7 +716,8 @@ func TestItemCatalogsThroughShell(t *testing.T) {
 	if types, err := env.shell.ListItemTypes(env.ctx); err != nil || len(types) != 2 {
 		t.Fatalf("item types = %+v, err = %v", types, err)
 	}
-	if stocks, err := env.shell.ListItemStocks(env.ctx, ledger.ItemStockFilter{}); err != nil || len(stocks) != 4 { // остатки тестовых складских журналов
+	// У новой номенклатуры остатков нет (остатки тестовых данных зависят от их состава).
+	if stocks, err := env.shell.ListItemStocks(env.ctx, ledger.ItemStockFilter{Item: it.ID}); err != nil || len(stocks) != 0 {
 		t.Fatalf("stocks = %+v, err = %v", stocks, err)
 	}
 	if vs, err = env.shell.DeleteItem(env.ctx, it.ID); err != nil || len(vs) > 0 {
@@ -814,5 +815,18 @@ func TestPeriodClosesThroughShell(t *testing.T) {
 	}
 	if c, vs, cerr := env.shell.ClosePeriod(env.ctx, in); cerr != nil || len(vs) > 0 || c.CloseDate != in.CloseDate {
 		t.Errorf("close again = %+v, %+v, %v", c, vs, cerr)
+	}
+}
+
+// ResolveRate передает запрос в БД: без БД - ошибка, одинаковые валюты - курс 1:1.
+func TestResolveRateThroughShell(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if _, _, _, err := env.shell.ResolveRate(env.ctx, "USD", "USD", 0); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("without database: err = %v", err)
+	}
+	env.createDB("Rates")
+	cur := dbtest.Params().Currency.ID
+	if from, to, found, err := env.shell.ResolveRate(env.ctx, cur, cur, 20260101000000); err != nil || !found || from != 1 || to != 1 {
+		t.Errorf("rate = %d/%d, found = %v, err = %v", from, to, found, err)
 	}
 }

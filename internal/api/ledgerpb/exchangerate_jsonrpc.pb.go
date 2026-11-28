@@ -15,6 +15,7 @@ const (
 	ExchangeRateServiceCreateExchangeRateMethod = "ledger.ExchangeRateService.CreateExchangeRate"
 	ExchangeRateServiceUpdateExchangeRateMethod = "ledger.ExchangeRateService.UpdateExchangeRate"
 	ExchangeRateServiceDeleteExchangeRateMethod = "ledger.ExchangeRateService.DeleteExchangeRate"
+	ExchangeRateServiceResolveRateMethod        = "ledger.ExchangeRateService.ResolveRate"
 )
 
 // ExchangeRateServiceServer - серверная часть сервиса ExchangeRateService.
@@ -23,6 +24,7 @@ type ExchangeRateServiceServer interface {
 	CreateExchangeRate(ctx context.Context, req *ExchangeRateInput) (*ExchangeRateResult, error)
 	UpdateExchangeRate(ctx context.Context, req *UpdateExchangeRateRequest) (*ExchangeRateResult, error)
 	DeleteExchangeRate(ctx context.Context, req *DeleteExchangeRateRequest) (*DeleteExchangeRateResponse, error)
+	ResolveRate(ctx context.Context, req *ResolveRateRequest) (*ResolveRateResponse, error)
 }
 
 // RegisterExchangeRateServiceServer регистрирует методы сервиса в JSON-RPC сервере.
@@ -54,5 +56,12 @@ func RegisterExchangeRateServiceServer(r jsonrpc.Registrar, srv ExchangeRateServ
 			return nil, err
 		}
 		return srv.DeleteExchangeRate(ctx, req)
+	})
+	r.Register(ExchangeRateServiceResolveRateMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ResolveRateRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ResolveRate(ctx, req)
 	})
 }

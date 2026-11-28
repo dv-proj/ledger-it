@@ -7,6 +7,8 @@ import CatalogFrame from '@/catalog/CatalogFrame.vue'
 import FilterInput from '@/catalog/FilterInput.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
+import {fullCodeText} from '@/items/groupOptions'
+import {useShell} from '@/shell/store'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import LocationEditDialog from './LocationEditDialog.vue'
 import {useLocationList} from './locationList'
@@ -17,6 +19,7 @@ const emit = defineEmits<{ close: []; pick: [id: string] }>()
 
 const {t} = useI18n()
 const dialogs = useDialogs()
+const shell = useShell()
 const list = useLocationList()
 const {rows, selectedId, selected} = list
 
@@ -27,7 +30,10 @@ const editor = ref<{ location?: Location } | null>(null)
 const columns = [
   {key: 'code', defaultWidth: 160, minWidth: 40},
   {key: 'name', defaultWidth: 360, minWidth: 40},
+  {key: 'account', defaultWidth: 220, minWidth: 40},
 ]
+// Счет склада: полный код с разделителем БД и название
+const accountText = (l: Location): string => (l.account && l.account.id !== '0' ? `${fullCodeText(l.account.full_code, shell.codeSeparator.value)} ${l.account.name}`.trim() : '')
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('locations', columns)
 
 const tableEl = ref<HTMLElement | null>(null)
@@ -90,7 +96,7 @@ function onTableKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <CatalogFrame :title="t('dialog.locations.title')" bounds-key="locations" reference="locations" :pick-mode="pickMode" :as-tab="asTab" :initial-focus="pickMode ? '.filter-input' : '.table-wrap'" default-width="min(620px, 70vw)" default-height="min(480px, 80vh)"
+  <CatalogFrame :title="t('dialog.locations.title')" bounds-key="locations" reference="locations" :pick-mode="pickMode" :as-tab="asTab" :initial-focus="pickMode ? '.filter-input' : '.table-wrap'" default-width="min(820px, 80vw)" default-height="min(480px, 80vh)"
               @close="emit('close')" @keydown="onKeydown">
     <div class="locations">
       <FilterInput v-model="list.filterText.value" :placeholder="t('dialog.filter.code_name')" @move="list.move" @enter="activate"/>
@@ -103,6 +109,7 @@ function onTableKeydown(e: KeyboardEvent): void {
           <tr>
             <th class="resizable">{{ t('locations.column.code') }}<span class="col-resizer" v-bind="resizerProps('code')"/></th>
             <th class="resizable">{{ t('locations.column.name') }}<span class="col-resizer" v-bind="resizerProps('name')"/></th>
+            <th class="resizable">{{ t('locations.column.account') }}<span class="col-resizer" v-bind="resizerProps('account')"/></th>
           </tr>
           </thead>
           <tbody>
@@ -110,9 +117,10 @@ function onTableKeydown(e: KeyboardEvent): void {
               @click="list.select(l.id)" @dblclick="list.select(l.id); activate()">
             <td>{{ l.code }}</td>
             <td>{{ l.name }}</td>
+            <td data-test="account">{{ accountText(l) }}</td>
           </tr>
           <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
-            <td colspan="2">{{ t('locations.empty') }}</td>
+            <td colspan="3">{{ t('locations.empty') }}</td>
           </tr>
           </tbody>
         </table>

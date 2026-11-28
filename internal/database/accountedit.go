@@ -379,22 +379,17 @@ func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.
 	if !changedCurrency {
 		return nil, nil
 	}
-	locked, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_trans WHERE ledger_account_id = ?)
-	  OR EXISTS (SELECT 1 FROM exchange_table WHERE from_account_id = ? OR to_account_id = ?)
-	  OR EXISTS (SELECT 1 FROM invent_journal WHERE from_account_id = ? OR to_account_id = ?)
-	  OR EXISTS (SELECT 1 FROM invent_trans WHERE ledger_account_id = ?)
-	  OR EXISTS (SELECT 1 FROM purch_table WHERE account_id = ?)
-	  OR EXISTS (SELECT 1 FROM purch_line WHERE ledger_account_id = ?)
-	  OR EXISTS (SELECT 1 FROM sales_table WHERE account_id = ?)
-	  OR EXISTS (SELECT 1 FROM sales_line WHERE ledger_account_id = ? OR stock_account_id = ?)
-	  OR EXISTS (SELECT 1 FROM contract_batch WHERE account_id = ?)
-	  OR EXISTS (SELECT 1 FROM contract_trans WHERE account_id = ?)
-	  OR EXISTS (SELECT 1 FROM contract_salary_account WHERE account_id = ?)
-	  OR EXISTS (SELECT 1 FROM account_movement_table WHERE account_id = ?)
-	  OR EXISTS (SELECT 1 FROM account_movement_trans WHERE account_id = ?)`,
-		int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID),
-		int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID),
-		int64(cur.ID), int64(cur.ID))
+	locked, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_trans WHERE ledger_account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM exchange_table WHERE from_account_id = ?1 OR to_account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM invent_journal WHERE from_account_id = ?1 OR to_account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM purch_table WHERE account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM sales_table WHERE account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM location WHERE account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM contract_batch WHERE account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM contract_trans WHERE account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM contract_salary_account WHERE account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM account_movement_table WHERE account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM account_movement_trans WHERE account_id = ?1)`, int64(cur.ID))
 	if err != nil {
 		return nil, err
 	}
@@ -475,8 +470,7 @@ func updatedKind(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.Acc
 		var referenced bool
 		if referenced, err = exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_accounts a WHERE a.lft >= ? AND a.rgt <= ?
 		  AND (EXISTS (SELECT 1 FROM counterparty c WHERE c.income_account_id = a.id OR c.writeoff_account_id = a.id)
-		       OR EXISTS (SELECT 1 FROM item_group g WHERE g.default_ledger_account_id = a.id
-		                  OR g.expense_account_id = a.id OR g.income_account_id = a.id
+		       OR EXISTS (SELECT 1 FROM item_group g WHERE g.expense_account_id = a.id OR g.income_account_id = a.id
 		                  OR g.cost_account_id = a.id)))`, cur.Lft, cur.Rgt); err != nil {
 			return cur.Kind, nil, err
 		}

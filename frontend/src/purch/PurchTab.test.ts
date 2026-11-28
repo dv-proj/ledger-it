@@ -338,8 +338,8 @@ describe('PurchTab', () => {
     await btn(w, 'duplicate').trigger('click')
     await flushPromises()
     expect(purchService.createPurchTable).toHaveBeenCalledWith({
-      date_time: '0', note: `Duplicate of operation 2 dated ${useShell().formatDateTime(posted.date_time)} — note2`, counterparty_id: '1', location_id: '1', account_id: '4', amount_sum: '1050',
-      lines: [{item_id: '5', qty: '2500', amount: '1050', account_id: '2', expensed: false}],
+      date_time: '0', note: `Duplicate of operation 2 dated ${useShell().formatDateTime(posted.date_time)} — note2`, counterparty_id: '1', location_id: '1', account_id: '4', location_amount: '1050',
+      lines: [{item_id: '5', qty: '2500', amount: '1050', expensed: false}],
     })
     expect(rowsOf(w)[0]!.classes()).toContain('selected')
     expect(rowsOf(w)[0]!.findAll('td')[0]!.text()).toBe('3')
