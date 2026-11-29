@@ -51,7 +51,7 @@ const browse = useBrowse()
 type Line = (typeof lines.value)[number]
 const browseHeaderAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setAccount)
 const browseLineAccount = (line: Line): Promise<void> => browse('accounts', form.loadAccounts, (id) => form.setLineAccount(line, id))
-const browseLineAnalyticSet = (line: Line): Promise<void> => browse('analyticSets', form.loadAnalyticSets, (id) => form.setLineAnalyticSet(line, id))
+const browseLineAnalyticSet = (line: Line): Promise<void> => browse('analyticSets', form.loadAnalyticSets, (id) => form.setLineAnalyticSet(line, id), line.analyticSet)
 const browseSalary = (line: Line): Promise<void> => browse('salaryAccounts', form.loadSalaryAccounts, (id) => form.setSalary(line, id))
 
 async function onSubmit(): Promise<void> {

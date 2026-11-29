@@ -32,14 +32,14 @@ const analyticSetsOpen = ref(false)
 // Окно справочника, открытое для выбора записи: units - единицы измерения, currencies - валюты,
 // itemGroups - группы номенклатуры, items - сама номенклатура, locations - места хранения, accounts - счета учета,
 // salaryAccounts - начисления и удержания по зарплате, analyticValues - значения аналитики (какой - в context запроса),
-// analyticSets - комбинации (наборы) значений аналитик
+// analyticSets - комбинация (набор) значений аналитик: окно ввода значения по каждой аналитике (analytics/AnalyticSetPickDialog.vue)
 export type PickKind = 'units' | 'currencies' | 'itemGroups' | 'items' | 'locations' | 'accounts' | 'salaryAccounts' | 'analyticValues' | 'analyticSets'
 
 // Запрос выбора: окно показывается поверх всех остальных; resolve получает id записи или null (окно закрыто без выбора)
 export interface PickRequest {
   key: number
   kind: PickKind
-  // Параметр окна выбора: для analyticValues - id аналитики, значения которой показываются
+  // Параметр окна выбора: для analyticValues - id аналитики, значения которой показываются; для analyticSets - id текущего набора поля
   context?: string
   resolve: (id: string | null) => void
 }

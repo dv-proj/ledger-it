@@ -39,7 +39,8 @@ type NearestContractOperation struct {
 // что попали в диапазон уведомления своего правила (notify: дата минус NotifyDays не позже today, просроченные - всегда);
 // nil - такой даты нет. posted - даты проведенных операций договора, today - сегодняшняя местная дата YYYYMMDD.
 //
-// Плановые даты операции - объединение дат ее правил от max(c.DateStart, posted.Open) в пределах срока договора
+// Плановые даты операции - объединение дат ее правил после max(c.DateStart, posted.Open) (сам день начала не входит)
+// в пределах срока договора
 // (правило days без даты начала договора дат не дает). Плановая дата d[i] выполнена, если есть еще не учтенная
 // проведенная операция того же вида строго между d[i-1] и d[i+1] (у первой даты нижней границы нет); даты
 // просматриваются по возрастанию, одна операция закрывает одну дату. Первая невыполненная дата - кандидат операции;
@@ -53,6 +54,8 @@ func ContractRemindDue(c Contract, posted ContractPostedDates, today int64) (nea
 	if !ValidDate(from) {
 		return nil, nil
 	}
+	// День начала (открытия) - это само открытие: периодическая операция в этот день не планируется.
+	from = timeYMD(ymdTime(from).AddDate(0, 0, 1))
 	byOp := map[ContractOperationID][]ContractRemindRule{}
 	for _, r := range c.RemindRules {
 		byOp[r.Operation] = append(byOp[r.Operation], r)

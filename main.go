@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"log"
 	"log/slog"
+	"os"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -12,6 +14,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/api"
 	"github.com/dv-proj/ledger-it/internal/api/ledgerpb"
 	"github.com/dv-proj/ledger-it/internal/appstate"
+	"github.com/dv-proj/ledger-it/internal/cli"
 	"github.com/dv-proj/ledger-it/internal/database"
 	"github.com/dv-proj/ledger-it/internal/jsonrpc"
 	"github.com/dv-proj/ledger-it/internal/shell"
@@ -40,13 +43,8 @@ func loadState(logger *slog.Logger) (*appstate.Store, appstate.State) {
 	return store, state
 }
 
-func main() {
-	logger := slog.Default()
-	store, state := loadState(logger)
-	sh := shell.New(store, database.New(), state, version, logger)
-	app := NewApp(sh, logger)
-
-	// Прикладной API: JSON-RPC 2.0 по POST /rpc через middleware файлового сервера Wails.
+// newRPC создает диспетчер прикладного API (JSON-RPC 2.0) со всеми сервисами; общий для GUI и командной строки.
+func newRPC(sh *shell.Shell, logger *slog.Logger) *jsonrpc.Server {
 	rpc := jsonrpc.NewServer(logger)
 	ledgerpb.RegisterDatabaseServiceServer(rpc, api.NewDatabaseService(sh))
 	ledgerpb.RegisterCurrencyServiceServer(rpc, api.NewCurrencyService(sh))
@@ -70,6 +68,47 @@ func main() {
 	ledgerpb.RegisterContractServiceServer(rpc, api.NewContractService(sh))
 	ledgerpb.RegisterContractSalaryAccountServiceServer(rpc, api.NewContractSalaryAccountService(sh))
 	ledgerpb.RegisterReferenceServiceServer(rpc, api.NewReferenceService())
+	return rpc
+}
+
+// runCLI выполняет команды из ключей запуска без окна; состояние GUI (state.json) не меняется:
+// язык и флаг WAL читаются, путь открытой БД не запоминается.
+func runCLI(args []string, logger *slog.Logger) int {
+	path, err := appstate.DefaultPath()
+	if err != nil {
+		logger.Warn("state path is unavailable, using defaults", "err", err)
+	}
+	store := appstate.NewReadOnlyStore(path)
+	state, err := store.Load()
+	if err != nil {
+		logger.Warn("failed to load state, using defaults", "err", err)
+	}
+	sh := shell.New(store, database.New(), state, version, logger)
+	ctx := context.Background()
+	code := cli.Main(ctx, args, cli.Env{
+		Open:   func(ctx context.Context, p string) error { return sh.OpenDatabase(ctx, database.Path(p)) },
+		RPC:    newRPC(sh, logger),
+		Stdin:  os.Stdin,
+		Stdout: os.Stdout,
+		Stderr: os.Stderr,
+	})
+	if err = sh.CloseDatabase(); err != nil {
+		logger.Error("failed to close database", "err", err)
+	}
+	return code
+}
+
+func main() {
+	logger := slog.Default()
+	if args := os.Args[1:]; cli.IsCLI(args) {
+		os.Exit(runCLI(args, logger))
+	}
+	store, state := loadState(logger)
+	sh := shell.New(store, database.New(), state, version, logger)
+	app := NewApp(sh, logger)
+
+	// Прикладной API: JSON-RPC 2.0 по POST /rpc через middleware файлового сервера Wails.
+	rpc := newRPC(sh, logger)
 
 	win := state.Window(appstate.WindowMain)
 	startState := options.Normal

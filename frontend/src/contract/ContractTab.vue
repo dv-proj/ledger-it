@@ -303,7 +303,7 @@ function closeOpEditor(): void {
   focusOpTable()
 }
 
-const browseAnalyticSet = (): Promise<void> => browse('analyticSets', list.loadReferences, (id) => (filter.analyticSet = id))
+const browseAnalyticSet = (): Promise<void> => browse('analyticSets', list.loadReferences, (id) => (filter.analyticSet = id), filter.analyticSet)
 
 // Выбранная строка прокручивается в видимую область
 watch(selectedId, () =>

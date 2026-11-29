@@ -1,6 +1,8 @@
 package appstate
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -257,5 +259,15 @@ func TestOpenAsTabNormalise(t *testing.T) {
 	}
 	if got, err = env.store.Load(); err != nil || got.OpenAsTab == nil || len(got.OpenAsTab) != 0 {
 		t.Errorf("missing field: %+v, err = %v", got.OpenAsTab, err)
+	}
+}
+
+func TestReadOnlyStore(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	if err := NewReadOnlyStore(path).Save(Default()); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("state file must not be written, stat err: %v", err)
 	}
 }

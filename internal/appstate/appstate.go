@@ -184,11 +184,18 @@ func (s *State) normaliseOpenAsTab() {
 // Store - хранилище состояния в JSON-файле.
 type Store struct {
 	path string
+	// readOnly - Save ничего не записывает (режим командной строки не меняет состояние GUI).
+	readOnly bool
 }
 
 // NewStore создает хранилище для файла path.
 func NewStore(path string) *Store {
 	return &Store{path: path}
+}
+
+// NewReadOnlyStore создает хранилище, которое читает файл path, но не сохраняет изменения.
+func NewReadOnlyStore(path string) *Store {
+	return &Store{path: path, readOnly: true}
 }
 
 // DefaultPath возвращает путь к файлу состояния: <UserConfigDir>/ledger-it/state.json.
@@ -220,6 +227,9 @@ func (s *Store) Load() (State, error) {
 
 // Save атомарно записывает состояние: временный файл в том же каталоге и переименование.
 func (s *Store) Save(st State) error {
+	if s.readOnly {
+		return nil
+	}
 	if s.path == "" {
 		return errors.New("state file path is not set")
 	}

@@ -131,7 +131,7 @@ function closeEditor(): void {
 }
 
 // Кнопки "..." у фильтров: окно справочника в режиме выбора
-const browseAnalyticSet = (): Promise<void> => browse('analyticSets', list.loadReferences, (id) => (filter.analyticSet = id))
+const browseAnalyticSet = (): Promise<void> => browse('analyticSets', list.loadReferences, (id) => (filter.analyticSet = id), filter.analyticSet)
 const browseLocation = (): Promise<void> => browse('locations', list.loadReferences, (id) => (filter.location = id))
 
 // Выбранная строка прокручивается в видимую область
