@@ -10,36 +10,6 @@ import (
 
 func notifyDays(n int) *int { return &n }
 
-// Миграция 32: существующие правила получают диапазон уведомления 3 дня, Down убирает столбец без потери правил,
-// повторный Up снова проходит.
-func TestMigration32NotifyDaysDefault(t *testing.T) {
-	env := newLoanEnv(t)
-	c := env.openLoan(env.loanIn(ledger.RepaymentEqual))
-	db := env.svc.DB()
-	p, err := newProvider(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = p.DownTo(env.ctx, 31); err != nil {
-		t.Fatal(err)
-	}
-	if got := queryInt(t, db, `SELECT count(*) FROM pragma_table_info('contract_remind_rule') WHERE name = 'notify_days'`); got != 0 {
-		t.Errorf("notify_days column after Down: %d", got)
-	}
-	if got := queryInt(t, db, `SELECT count(*) FROM contract_remind_rule WHERE contract_id = ?`, int64(c.ID)); got != 1 {
-		t.Errorf("rules after Down = %d, want 1", got)
-	}
-	if _, err = p.UpTo(env.ctx, 32); err != nil {
-		t.Fatalf("up again: %v", err)
-	}
-	if got := queryInt(t, db, `SELECT notify_days FROM contract_remind_rule WHERE contract_id = ?`, int64(c.ID)); got != 3 {
-		t.Errorf("notify_days of an existing rule = %d, want 3", got)
-	}
-	if err = env.exec(`UPDATE contract_remind_rule SET notify_days = 367`); err == nil {
-		t.Error("notify_days 367 must be rejected")
-	}
-}
-
 // Диапазон уведомления сохраняется и читается; у открытого кредита меняется даже у правила-условия «Платеж», а сам
 // график - нет; изменение условий сохраняет диапазон уведомления правила платежа.
 func TestContractRemindNotifyDaysRoundTrip(t *testing.T) {

@@ -172,7 +172,7 @@ func TestOpenRejectsPreReleaseSchema(t *testing.T) {
 	before := readFile(t, string(path))
 	err = env.svc.Open(env.ctx, path, Options{})
 	var uerr *UnsupportedSchemaError
-	if !errors.As(err, &uerr) || uerr.DBVersion != 14 || uerr.MinVersion != 15 {
+	if !errors.As(err, &uerr) || uerr.DBVersion != 14 || uerr.MinVersion != latestSchemaVersion {
 		t.Fatalf("err = %v, want *UnsupportedSchemaError for version 14", err)
 	}
 	if !strings.Contains(err.Error(), "pre-release") {
@@ -180,6 +180,32 @@ func TestOpenRejectsPreReleaseSchema(t *testing.T) {
 	}
 	if !bytes.Equal(before, readFile(t, string(path))) {
 		t.Error("the file must stay untouched")
+	}
+}
+
+// БД версии 36, созданная цепочкой миграций 15-36 (в goose_db_version записаны все их номера), открывается
+// со сведенной схемой без изменений.
+func TestOpenDatabaseFromMigrationChain(t *testing.T) {
+	env := newTestEnv(t)
+	path := env.createPlain("chain.ledgerit", env.params(), Options{})
+	if err := env.svc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openSQL(env.ctx, string(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for v := int64(15); v < latestSchemaVersion; v++ {
+		mustExecDB(t, env, db, "INSERT INTO goose_db_version (version_id, is_applied) VALUES ("+itoa(v)+", 1)")
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := env.queryInt("PRAGMA user_version"); got != latestSchemaVersion {
+		t.Errorf("user_version = %d, want %d", got, latestSchemaVersion)
 	}
 }
 

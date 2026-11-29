@@ -128,10 +128,8 @@ func seedKinds(ctx context.Context, e execer, lang i18n.Lang) error {
 
 // fillDictionaries добавляет недостающие типы операций (главной книги и складских), виды счетов и типы номенклатуры в уже существующую БД
 // (после миграций) на языке settings.language: их названия зависят от языка, поэтому в миграциях их нет.
-// Если seedCatalogs, добавляет еще места хранения и единицы измерения по умолчанию (справочники
-// пользователя: см. seedItemCatalogs). Если настроек еще нет (пустая БД, создаваемая при открытии),
-// ничего не делает.
-func fillDictionaries(ctx context.Context, db *sql.DB, seedCatalogs bool) error {
+// Если настроек еще нет (пустая БД, создаваемая при открытии), ничего не делает.
+func fillDictionaries(ctx context.Context, db *sql.DB) error {
 	var lang string
 	if err := db.QueryRowContext(ctx, `SELECT language FROM settings WHERE id = 1`).Scan(&lang); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -145,9 +143,6 @@ func fillDictionaries(ctx context.Context, db *sql.DB, seedCatalogs bool) error 
 	}
 	seeds := []func(context.Context, execer, i18n.Lang) error{seedOperations, seedContractDictionaries, seedInventOperations, seedKinds,
 		seedItemTypes}
-	if seedCatalogs {
-		seeds = append(seeds, seedItemCatalogs)
-	}
 	for _, seedFn := range seeds {
 		if err = seedFn(ctx, tx, i18n.Lang(lang)); err != nil {
 			_ = tx.Rollback()

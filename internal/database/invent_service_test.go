@@ -833,36 +833,3 @@ func TestInventServiceViolationTexts(t *testing.T) {
 		}
 	}
 }
-
-// Down миграции 00020 убирает таблицы и столбцы журнала и допускает повторное применение.
-func TestMigration20DownAndUp(t *testing.T) {
-	env := newTestEnv(t)
-	db, err := openSQL(env.ctx, string(env.path("d.ledgerit")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
-	p, err := newProvider(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = p.UpTo(env.ctx, 20); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = p.DownTo(env.ctx, 19); err != nil {
-		t.Fatal(err)
-	}
-	left := queryInt(t, db, `SELECT count(*) FROM sqlite_master WHERE name LIKE 'invent_%' OR name LIKE '%income_account%'
-	  OR name LIKE '%default_account%' OR name LIKE 'counterparty_income%'`)
-	cols := queryInt(t, db, `SELECT count(*) FROM pragma_table_info('counterparty') WHERE name = 'income_account_id'`) +
-		queryInt(t, db, `SELECT count(*) FROM pragma_table_info('item_group') WHERE name = 'default_ledger_account_id'`)
-	if left != 0 || cols != 0 {
-		t.Errorf("objects left after Down: %d, columns: %d", left, cols)
-	}
-	if _, err = p.UpTo(env.ctx, 20); err != nil {
-		t.Fatalf("up again: %v", err)
-	}
-	if n := queryInt(t, db, `SELECT count(*) FROM pragma_table_info('invent_operation') WHERE name = 'sign_mode' AND "notnull" = 1`); n != 1 {
-		t.Errorf("invent_operation.sign_mode after Up again: %d", n)
-	}
-}

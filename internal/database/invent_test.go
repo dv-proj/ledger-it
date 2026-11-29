@@ -395,58 +395,6 @@ func TestInventSeedsOnOpen(t *testing.T) {
 	}
 }
 
-// createV19 создает БД схемы предыдущей версии (до складского журнала).
-func (e *testEnv) createV19(name string) Path {
-	e.t.Helper()
-	path := e.path(name)
-	db, err := openSQL(e.ctx, string(path))
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
-	p, err := newProvider(db)
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	mustExecDB(e.t, e, db, "PRAGMA application_id = "+itoa(ApplicationID))
-	if _, err = p.UpTo(e.ctx, 19); err != nil {
-		e.t.Fatal(err)
-	}
-	mustExecDB(e.t, e, db, "PRAGMA user_version = 19")
-	mustExecDB(e.t, e, db, `INSERT INTO currency (id, symbol, name, denom) VALUES ('USD', '$', 'US Dollar', 100)`)
-	mustExecDB(e.t, e, db, `INSERT INTO settings (id, created_at, title, default_currency_id, language, code_separator,
-	  date_format, time_format, decimal_separator) VALUES (1, 20260101000000, 'Home', 'USD', 'ru_RU', ':', 'YYYY.MM.DD',
-	  'hh:mm:ss', ',')`)
-	mustExecDB(e.t, e, db, `INSERT INTO counterparty (lft, rgt, level, code, full_code, name) VALUES (1, 2, 0, 'C', 'C', 'Contractor')`)
-	mustExecDB(e.t, e, db, `INSERT INTO item_group (lft, rgt, level, code, full_code, name) VALUES (1, 2, 0, 'G', 'G', 'Group')`)
-	return path
-}
-
-func TestMigration20OnExistingDatabase(t *testing.T) {
-	env := newTestEnv(t)
-	path := env.createV19("old.ledgerit")
-	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	if got := env.queryInt("PRAGMA user_version"); got != latestSchemaVersion {
-		t.Errorf("user_version = %d", got)
-	}
-	// Названия - на языке БД (ru_RU), новая операция главной книги автоматическая.
-	if got := env.queryStr(`SELECT label FROM invent_operation WHERE id = 'income'`); got != "Поступление" {
-		t.Errorf("invent operation label = %q", got)
-	}
-	if got := env.queryStr(`SELECT label || '=' || is_auto FROM ledger_operation WHERE id = 'invent_income'`); got != "Поступление товаров=1" {
-		t.Errorf("ledger operation = %q", got)
-	}
-	// Справочник контрагентов без ссылок на него удален миграцией 00036.
-	if n := env.queryInt(`SELECT count(*) FROM sqlite_master WHERE name = 'counterparty'`); n != 0 {
-		t.Errorf("counterparty table left: %d", n)
-	}
-	if env.queryInt(`SELECT count(*) FROM invent_journal`)+env.queryInt(`SELECT count(*) FROM invent_trans`) != 0 {
-		t.Error("new tables must be empty")
-	}
-}
-
 // Счет расходов группы нельзя удалить без целевого счета: нарушение, а не ошибка внешнего ключа.
 func TestDeleteAccountUsedAsDefault(t *testing.T) {
 	env := newInventEnv(t)

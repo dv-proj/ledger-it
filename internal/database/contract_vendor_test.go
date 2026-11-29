@@ -1,7 +1,6 @@
 package database
 
 import (
-	"database/sql"
 	"strings"
 	"testing"
 
@@ -501,99 +500,4 @@ func TestVendorBalanceByAnalyticSet(t *testing.T) {
 	if got := env.contract(c.ID).Balance; got != 70 {
 		t.Errorf("balance = %d, want 70", got)
 	}
-}
-
-// Миграция 30 на БД с данными (схема 29 с тестовыми данными, без строк вида «С поставщиком»): данные сохраняются, при
-// открытии код добавляет вид, операции поставки и возврата, допустимые операции вида и типы операций главной книги;
-// Down убирает таблицы вида, повторный Up проходит.
-func TestMigration30OnExistingData(t *testing.T) {
-	env := newTestEnv(t)
-	p := env.params()
-	p.TestData = true
-	path := env.create("old.ledgerit", p, Options{})
-	if err := env.svc.Close(); err != nil {
-		t.Fatal(err)
-	}
-	db, err := openSQL(env.ctx, string(path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	prov, err := newProvider(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = prov.DownTo(env.ctx, 29); err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range []string{`DELETE FROM contract_kind_operation WHERE kind_id = 'vendor'`, `DELETE FROM contract_kind WHERE id = 'vendor'`,
-		`DELETE FROM contract_operation WHERE id IN ('delivery', 'refund')`,
-		`DELETE FROM ledger_operation WHERE id IN ('contract_vendor_delivery', 'contract_vendor_payment', 'contract_vendor_refund')`,
-		`PRAGMA user_version = 29`} {
-		mustExecDB(t, env, db, q)
-	}
-	// Ниже 00035 наборы аналитик теряются: перенос контрагентов шага 1 выполняется заново.
-	relinkCounterpartiesV35(t, env, db)
-	data := `SELECT (SELECT count(*) FROM contract_table) || '|' || (SELECT count(*) FROM contract_batch) || '|' ||
-	  (SELECT count(*) || '/' || ifnull(sum(amount), 0) FROM ledger_trans) || '|' || (SELECT count(*) FROM item_stocks)`
-	before := queryDBStr(t, db, data)
-	if err = db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	if got := env.queryInt("PRAGMA user_version"); got != latestSchemaVersion {
-		t.Errorf("user_version = %d", got)
-	}
-	if got := env.queryStr(data); got != before || env.queryInt(`SELECT count(*) FROM contract_table`) == 0 {
-		t.Errorf("data = %q, want %q", got, before)
-	}
-	if got := env.queryStr(`SELECT label FROM contract_kind WHERE id = 'vendor'`); got != "With vendor" {
-		t.Errorf("vendor kind label = %q", got)
-	}
-	if got := env.queryStr(`SELECT group_concat(operation_id || '=' || ifnull(ledger_operation_id, ''), ',') FROM
-	  (SELECT * FROM contract_kind_operation WHERE kind_id = 'vendor' ORDER BY rowid)`); got !=
-		"open=,close=,amend=,delivery=contract_vendor_delivery,payment=contract_vendor_payment,refund=contract_vendor_refund,"+
-			"other_payment=contract_other_payment" {
-		t.Errorf("vendor operations = %q", got)
-	}
-	if got := env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id LIKE 'contract_vendor_%' AND is_auto = 1`); got != 3 {
-		t.Errorf("vendor ledger operations = %d", got)
-	}
-	if got := env.queryInt(`SELECT count(*) FROM contract_vendor`); got != 0 {
-		t.Errorf("contract_vendor rows = %d", got)
-	}
-	if err = env.svc.Close(); err != nil {
-		t.Fatal(err)
-	}
-	db, err = openSQL(env.ctx, string(path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
-	if prov, err = newProvider(db); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = prov.DownTo(env.ctx, 29); err != nil {
-		t.Fatalf("down: %v", err)
-	}
-	if got := queryInt(t, db, `SELECT count(*) FROM sqlite_master WHERE name LIKE 'contract_vendor%'`); got != 0 {
-		t.Errorf("vendor objects after down = %d", got)
-	}
-	if _, err = prov.UpTo(env.ctx, 30); err != nil {
-		t.Fatalf("up again: %v", err)
-	}
-	if got := queryDBStr(t, db, data); got != before {
-		t.Errorf("data after down and up = %q, want %q", got, before)
-	}
-}
-
-// queryDBStr выполняет запрос с одним текстовым значением на соединении db.
-func queryDBStr(t *testing.T, db *sql.DB, q string) string {
-	t.Helper()
-	var s string
-	if err := db.QueryRow(q).Scan(&s); err != nil {
-		t.Fatalf("%s: %v", q, err)
-	}
-	return s
 }

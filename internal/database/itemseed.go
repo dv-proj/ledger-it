@@ -8,9 +8,6 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// itemsSchemaVersion - номер миграции, добавившей справочники номенклатуры (00016_items.sql).
-const itemsSchemaVersion = 16
-
 // seedItemTypes добавляет недостающие типы номенклатуры с названиями на языке lang; существующие строки не
 // меняются, поэтому вызов идемпотентен. Порядок показа - позиция типа в ledger.ItemTypes() с шагом sortOrderStep.
 func seedItemTypes(ctx context.Context, e execer, lang i18n.Lang) error {
@@ -46,8 +43,7 @@ func seedUnits(ctx context.Context, e execer, lang i18n.Lang) error {
 }
 
 // seedItemCatalogs добавляет места хранения и единицы измерения по умолчанию. Это справочники пользователя
-// (их строки можно менять и удалять), поэтому в существующую БД они добавляются один раз - при переходе на
-// схему номенклатуры, а в новую - при создании.
+// (их строки можно менять и удалять), поэтому добавляются только при создании БД.
 func seedItemCatalogs(ctx context.Context, e execer, lang i18n.Lang) error {
 	if err := seedLocations(ctx, e, lang); err != nil {
 		return err
