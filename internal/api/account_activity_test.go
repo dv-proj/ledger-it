@@ -68,7 +68,7 @@ func TestAccountActivityService(t *testing.T) {
 	ledgerpb.RegisterAccountActivityServiceServer(env.rpc, NewAccountActivityService(mock))
 	usd := ledger.Currency{ID: "USD", Symbol: "$", Name: "Dollar", Denom: 100}
 	mock.GetAccountActivityMock.Expect(minimock.AnyContext, ledger.AccountActivityFilter{Account: 7, DateFrom: 20260101000000,
-		DateTo: 20261231235959, ExcludeSubaccounts: true, IncludeUnposted: true}).Return(ledger.AccountActivityReport{
+		DateTo: 20261231235959, ExcludeSubaccounts: true, Posted: ledger.PostedNo}).Return(ledger.AccountActivityReport{
 		Account: ledger.AccountRef{ID: 7, FullCode: "1~2", Name: "Cash"},
 		Lines: []ledger.AccountActivityLine{
 			{TransID: 11, BatchID: 5, DateTime: 20260102030405, Operation: ledger.Operation{ID: ledger.General}, Posted: true,
@@ -82,7 +82,7 @@ func TestAccountActivityService(t *testing.T) {
 	}, nil, nil)
 	var got accountActivityJSON
 	decodeResult(t, env.call(ledgerpb.AccountActivityServiceGetAccountActivityMethod,
-		`{"account_id":7,"date_from":20260101000000,"date_to":20261231235959,"exclude_subaccounts":true,"include_unposted":true}`),
+		`{"account_id":7,"date_from":20260101000000,"date_to":20261231235959,"exclude_subaccounts":true,"posted":"POSTED_FILTER_NO"}`),
 		&got)
 	if got.Account.ID != 7 || got.Account.FullCode != "1~2" || got.Account.Name != "Cash" || len(got.Lines) != 2 ||
 		len(got.Totals) != 1 || len(got.Violations) != 0 {

@@ -30,10 +30,10 @@ type AccountActivityRequest struct {
 	DateTo   int64 `protobuf:"varint,3,opt,name=date_to,json=dateTo,proto3" json:"date_to,omitempty"`
 	// true - только проводки самого счета, без подчиненных.
 	ExcludeSubaccounts bool `protobuf:"varint,4,opt,name=exclude_subaccounts,json=excludeSubaccounts,proto3" json:"exclude_subaccounts,omitempty"`
-	// true - учитывать и непроведенные операции (в строках, оборотах и остатках); false - только проведенные.
-	IncludeUnposted bool `protobuf:"varint,5,opt,name=include_unposted,json=includeUnposted,proto3" json:"include_unposted,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Фильтр по признаку проведения операций (в строках, оборотах и остатках); UNSPECIFIED - все.
+	Posted        PostedFilter `protobuf:"varint,5,opt,name=posted,proto3,enum=ledger.PostedFilter" json:"posted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AccountActivityRequest) Reset() {
@@ -94,11 +94,11 @@ func (x *AccountActivityRequest) GetExcludeSubaccounts() bool {
 	return false
 }
 
-func (x *AccountActivityRequest) GetIncludeUnposted() bool {
+func (x *AccountActivityRequest) GetPosted() PostedFilter {
 	if x != nil {
-		return x.IncludeUnposted
+		return x.Posted
 	}
-	return false
+	return PostedFilter_POSTED_FILTER_UNSPECIFIED
 }
 
 // AccountActivityLine - проводка отчета. amount > 0 - дебет, amount < 0 - кредит; сумма в минимальных единицах
@@ -122,9 +122,13 @@ type AccountActivityLine struct {
 	// Примечание проводки (ledger_trans.note).
 	Note string `protobuf:"bytes,11,opt,name=note,proto3" json:"note,omitempty"`
 	// Место хранения, номенклатура и количество (как в BatchLine); пусто - нет.
-	Location      *LocationRef   `protobuf:"bytes,12,opt,name=location,proto3" json:"location,omitempty"`
-	Item          *BatchLineItem `protobuf:"bytes,13,opt,name=item,proto3" json:"item,omitempty"`
-	Qty           int64          `protobuf:"varint,14,opt,name=qty,proto3" json:"qty,omitempty"`
+	Location *LocationRef   `protobuf:"bytes,12,opt,name=location,proto3" json:"location,omitempty"`
+	Item     *BatchLineItem `protobuf:"bytes,13,opt,name=item,proto3" json:"item,omitempty"`
+	Qty      int64          `protobuf:"varint,14,opt,name=qty,proto3" json:"qty,omitempty"`
+	// Остаток валюты строки по всем счетам отчета до и после проводки: входящий остаток (opening итога этой валюты)
+	// плюс суммы предыдущих строк этой валюты; balance_after = balance_before + amount.
+	BalanceBefore int64 `protobuf:"varint,15,opt,name=balance_before,json=balanceBefore,proto3" json:"balance_before,omitempty"`
+	BalanceAfter  int64 `protobuf:"varint,16,opt,name=balance_after,json=balanceAfter,proto3" json:"balance_after,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -253,6 +257,20 @@ func (x *AccountActivityLine) GetItem() *BatchLineItem {
 func (x *AccountActivityLine) GetQty() int64 {
 	if x != nil {
 		return x.Qty
+	}
+	return 0
+}
+
+func (x *AccountActivityLine) GetBalanceBefore() int64 {
+	if x != nil {
+		return x.BalanceBefore
+	}
+	return 0
+}
+
+func (x *AccountActivityLine) GetBalanceAfter() int64 {
+	if x != nil {
+		return x.BalanceAfter
 	}
 	return 0
 }
@@ -422,14 +440,14 @@ var File_account_activity_proto protoreflect.FileDescriptor
 
 const file_account_activity_proto_rawDesc = "" +
 	"\n" +
-	"\x16account_activity.proto\x12\x06ledger\x1a\fcommon.proto\x1a\vbatch.proto\"\xc9\x01\n" +
+	"\x16account_activity.proto\x12\x06ledger\x1a\fcommon.proto\x1a\vbatch.proto\"\xcc\x01\n" +
 	"\x16AccountActivityRequest\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12\x1b\n" +
 	"\tdate_from\x18\x02 \x01(\x03R\bdateFrom\x12\x17\n" +
 	"\adate_to\x18\x03 \x01(\x03R\x06dateTo\x12/\n" +
-	"\x13exclude_subaccounts\x18\x04 \x01(\bR\x12excludeSubaccounts\x12)\n" +
-	"\x10include_unposted\x18\x05 \x01(\bR\x0fincludeUnposted\"\x85\x04\n" +
+	"\x13exclude_subaccounts\x18\x04 \x01(\bR\x12excludeSubaccounts\x12,\n" +
+	"\x06posted\x18\x05 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\"\xd1\x04\n" +
 	"\x13AccountActivityLine\x12\x19\n" +
 	"\btrans_id\x18\x01 \x01(\x03R\atransId\x12\x19\n" +
 	"\bbatch_id\x18\x02 \x01(\x03R\abatchId\x12\x1b\n" +
@@ -446,7 +464,9 @@ const file_account_activity_proto_rawDesc = "" +
 	"\x04note\x18\v \x01(\tR\x04note\x12/\n" +
 	"\blocation\x18\f \x01(\v2\x13.ledger.LocationRefR\blocation\x12)\n" +
 	"\x04item\x18\r \x01(\v2\x15.ledger.BatchLineItemR\x04item\x12\x10\n" +
-	"\x03qty\x18\x0e \x01(\x03R\x03qty\"\xc5\x01\n" +
+	"\x03qty\x18\x0e \x01(\x03R\x03qty\x12%\n" +
+	"\x0ebalance_before\x18\x0f \x01(\x03R\rbalanceBefore\x12#\n" +
+	"\rbalance_after\x18\x10 \x01(\x03R\fbalanceAfter\"\xc5\x01\n" +
 	"\x14AccountActivityTotal\x12,\n" +
 	"\bcurrency\x18\x01 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12\x18\n" +
 	"\aopening\x18\x02 \x01(\x03R\aopening\x12\x14\n" +
@@ -483,33 +503,35 @@ var file_account_activity_proto_goTypes = []any{
 	(*AccountActivityLine)(nil),    // 1: ledger.AccountActivityLine
 	(*AccountActivityTotal)(nil),   // 2: ledger.AccountActivityTotal
 	(*AccountActivityReport)(nil),  // 3: ledger.AccountActivityReport
-	(*Operation)(nil),              // 4: ledger.Operation
-	(*AccountRef)(nil),             // 5: ledger.AccountRef
-	(*Currency)(nil),               // 6: ledger.Currency
-	(*CounterpartyRef)(nil),        // 7: ledger.CounterpartyRef
-	(*LocationRef)(nil),            // 8: ledger.LocationRef
-	(*BatchLineItem)(nil),          // 9: ledger.BatchLineItem
-	(*Violation)(nil),              // 10: ledger.Violation
+	(PostedFilter)(0),              // 4: ledger.PostedFilter
+	(*Operation)(nil),              // 5: ledger.Operation
+	(*AccountRef)(nil),             // 6: ledger.AccountRef
+	(*Currency)(nil),               // 7: ledger.Currency
+	(*CounterpartyRef)(nil),        // 8: ledger.CounterpartyRef
+	(*LocationRef)(nil),            // 9: ledger.LocationRef
+	(*BatchLineItem)(nil),          // 10: ledger.BatchLineItem
+	(*Violation)(nil),              // 11: ledger.Violation
 }
 var file_account_activity_proto_depIdxs = []int32{
-	4,  // 0: ledger.AccountActivityLine.operation:type_name -> ledger.Operation
-	5,  // 1: ledger.AccountActivityLine.account:type_name -> ledger.AccountRef
-	6,  // 2: ledger.AccountActivityLine.currency:type_name -> ledger.Currency
-	7,  // 3: ledger.AccountActivityLine.counterparty:type_name -> ledger.CounterpartyRef
-	8,  // 4: ledger.AccountActivityLine.location:type_name -> ledger.LocationRef
-	9,  // 5: ledger.AccountActivityLine.item:type_name -> ledger.BatchLineItem
-	6,  // 6: ledger.AccountActivityTotal.currency:type_name -> ledger.Currency
-	5,  // 7: ledger.AccountActivityReport.account:type_name -> ledger.AccountRef
-	1,  // 8: ledger.AccountActivityReport.lines:type_name -> ledger.AccountActivityLine
-	2,  // 9: ledger.AccountActivityReport.totals:type_name -> ledger.AccountActivityTotal
-	10, // 10: ledger.AccountActivityReport.violations:type_name -> ledger.Violation
-	0,  // 11: ledger.AccountActivityService.GetAccountActivity:input_type -> ledger.AccountActivityRequest
-	3,  // 12: ledger.AccountActivityService.GetAccountActivity:output_type -> ledger.AccountActivityReport
-	12, // [12:13] is the sub-list for method output_type
-	11, // [11:12] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	4,  // 0: ledger.AccountActivityRequest.posted:type_name -> ledger.PostedFilter
+	5,  // 1: ledger.AccountActivityLine.operation:type_name -> ledger.Operation
+	6,  // 2: ledger.AccountActivityLine.account:type_name -> ledger.AccountRef
+	7,  // 3: ledger.AccountActivityLine.currency:type_name -> ledger.Currency
+	8,  // 4: ledger.AccountActivityLine.counterparty:type_name -> ledger.CounterpartyRef
+	9,  // 5: ledger.AccountActivityLine.location:type_name -> ledger.LocationRef
+	10, // 6: ledger.AccountActivityLine.item:type_name -> ledger.BatchLineItem
+	7,  // 7: ledger.AccountActivityTotal.currency:type_name -> ledger.Currency
+	6,  // 8: ledger.AccountActivityReport.account:type_name -> ledger.AccountRef
+	1,  // 9: ledger.AccountActivityReport.lines:type_name -> ledger.AccountActivityLine
+	2,  // 10: ledger.AccountActivityReport.totals:type_name -> ledger.AccountActivityTotal
+	11, // 11: ledger.AccountActivityReport.violations:type_name -> ledger.Violation
+	0,  // 12: ledger.AccountActivityService.GetAccountActivity:input_type -> ledger.AccountActivityRequest
+	3,  // 13: ledger.AccountActivityService.GetAccountActivity:output_type -> ledger.AccountActivityReport
+	13, // [13:14] is the sub-list for method output_type
+	12, // [12:13] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_account_activity_proto_init() }

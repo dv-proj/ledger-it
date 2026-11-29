@@ -9,6 +9,7 @@ import {
   PickNewDatabasePath,
   SaveColumnWidths,
   SaveDialogBounds,
+  SaveHTMLReport,
   SaveOpenTabs,
   SetLanguage,
   SetOpenAsTab,
@@ -31,6 +32,8 @@ export const openDatabase = (): Promise<string> => OpenDatabase()
 // Только нативный диалог сохранения, ничего не создаёт; пустая строка - отмена
 export const pickNewDatabasePath = (): Promise<string> => PickNewDatabasePath()
 export const closeDatabase = (): Promise<void> => CloseDatabase()
+// Сохраняет HTML-отчет через нативный диалог; пустая строка - отмена, иначе путь файла
+export const saveHtmlReport = (defaultName: string, content: string): Promise<string> => SaveHTMLReport(defaultName, content)
 export const setWAL = (enabled: boolean): Promise<void> => SetWAL(enabled)
 export const setWindowTitle = (title: string): void => WindowSetTitle(title)
 export const quit = (): void => Quit()

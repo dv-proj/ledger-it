@@ -19,6 +19,7 @@ import {LocationServiceDefinition} from './gen/location'
 import {PeriodCloseServiceDefinition} from './gen/period_close'
 import {PurchServiceDefinition} from './gen/purch'
 import {ReferenceServiceDefinition} from './gen/reference'
+import {ReportParamsServiceDefinition} from './gen/report_params'
 import {SalesServiceDefinition} from './gen/sales'
 import {UnitServiceDefinition} from './gen/unit'
 
@@ -124,5 +125,6 @@ export const locationService = createClient(LocationServiceDefinition)
 export const periodCloseService = createClient(PeriodCloseServiceDefinition)
 export const purchService = createClient(PurchServiceDefinition)
 export const referenceService = createClient(ReferenceServiceDefinition)
+export const reportParamsService = createClient(ReportParamsServiceDefinition)
 export const salesService = createClient(SalesServiceDefinition)
 export const unitService = createClient(UnitServiceDefinition)

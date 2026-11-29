@@ -31,7 +31,7 @@ func (s *AccountActivityService) GetAccountActivity(ctx context.Context,
 	req *ledgerpb.AccountActivityRequest) (*ledgerpb.AccountActivityReport, error) {
 	r, vs, err := s.shell.GetAccountActivity(ctx, ledger.AccountActivityFilter{Account: ledger.AccountID(req.GetAccountId()),
 		DateFrom: req.GetDateFrom(), DateTo: req.GetDateTo(), ExcludeSubaccounts: req.GetExcludeSubaccounts(),
-		IncludeUnposted: req.GetIncludeUnposted()})
+		Posted: postedFilterFromProto(req.GetPosted())})
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +58,8 @@ func accountActivityLineToProto(l ledger.AccountActivityLine) *ledgerpb.AccountA
 	line := &ledgerpb.AccountActivityLine{TransId: l.TransID, BatchId: int64(l.BatchID), DateTime: l.DateTime,
 		Operation: operationToProto(l.Operation), Posted: l.Posted, BatchNotes: l.BatchNotes,
 		Account: accountRefToProto(l.Account), Currency: currencyToProto(l.Currency), Amount: int64(l.Amount),
-		Counterparty: counterpartyRefToProto(l.Counterparty), Note: l.Note, Qty: int64(l.Qty)}
+		Counterparty: counterpartyRefToProto(l.Counterparty), Note: l.Note, Qty: int64(l.Qty),
+		BalanceBefore: int64(l.BalanceBefore), BalanceAfter: int64(l.BalanceAfter)}
 	if l.Location.ID != 0 {
 		line.Location = locationRefToProto(l.Location)
 	}

@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import BatchViewDialog from '@/batches/BatchViewDialog.vue'
 import {useBrowse} from '@/catalog/browse'
 import DateTimeField from '@/components/DateTimeField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {useDialogs} from '@/dialogs/store'
-import {useI18n} from '@/i18n'
+import {type MessageKey, useI18n} from '@/i18n'
+import {PostedFilter} from '@/api/gen/batch'
+import {lineAccountText} from '@/batches/rows'
 import {useShell} from '@/shell/store'
-import {NUMBER_COLUMN} from '@/table/docColumns'
-import {useColumnWidths} from '@/table/useColumnWidths'
+import {saveHtmlReport} from '@/api/shell'
+import {activityFileName, activityHtml, BATCH_LINK_MESSAGE, type ActivityDocInput, type ActivityTheme} from './activityHtml'
 import {activityRunRequest, takeActivityRunRequest, useAccountActivity} from './accountActivity'
 
 // Вкладка отчета «Движение по счету» (только чтение): параметры, проводки за период, итоги по валютам
@@ -17,7 +19,35 @@ const {t} = useI18n()
 const shell = useShell()
 const dialogs = useDialogs()
 const report = useAccountActivity()
-const {params, rows, totals, violations, accountInvalid, dateFromInvalid, dateToInvalid} = report
+const {params, shown, rows, totals, violations, accountInvalid, dateFromInvalid, dateToInvalid} = report
+
+// Шапка отчета: счет, период и настройки, с которыми он сформирован
+const accountText = computed(() => {
+  const a = report.report.value?.account
+  return a && a.id !== '0' ? lineAccountText(a.full_code, a.name, shell.codeSeparator.value) : ''
+})
+const periodText = computed(() => {
+  const from = shown.value?.dateFrom.trim() ?? ''
+  const to = shown.value?.dateTo.trim() ?? ''
+  if (from && to) return `${from} – ${to}`
+  if (from) return t('activity.period.from', {date: from})
+  if (to) return t('activity.period.to', {date: to})
+  return t('activity.period.all')
+})
+const postedLabels: Record<PostedFilter, MessageKey> = {
+  [PostedFilter.POSTED_FILTER_UNSPECIFIED]: 'batches.filter.posted_any',
+  [PostedFilter.POSTED_FILTER_YES]: 'batches.filter.posted_yes',
+  [PostedFilter.POSTED_FILTER_NO]: 'batches.filter.posted_no',
+  [PostedFilter.UNRECOGNIZED]: 'batches.filter.posted_any',
+}
+const settingsText = computed(() => {
+  const p = shown.value
+  if (!p) return ''
+  const sub = t(p.excludeSubaccounts ? 'activity.settings.subaccounts_excluded' : 'activity.settings.subaccounts_included')
+  return `${sub} · ${t('activity.filter.posted')}: ${t(postedLabels[p.posted])}`
+})
+// Тело отчета показывается после успешного формирования (без нарушений параметров)
+const hasReport = computed(() => report.report.value !== null && violations.value.length === 0)
 
 const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
 
@@ -25,60 +55,56 @@ const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${s
 const browse = useBrowse()
 const browseAccount = (): Promise<void> => browse('accounts', report.loadAccounts, (id) => (params.accountId = id))
 
-// Столбцы таблицы: стабильные ключи для сохранения ширин
-const columns = [
-  {key: 'date_time', defaultWidth: 150, minWidth: 40},
-  NUMBER_COLUMN,
-  {key: 'operation', defaultWidth: 160, minWidth: 40},
-  {key: 'account', defaultWidth: 220, minWidth: 40},
-  {key: 'counterparty', defaultWidth: 180, minWidth: 40},
-  {key: 'notes', defaultWidth: 260, minWidth: 40},
-  {key: 'debit', defaultWidth: 140, minWidth: 40},
-  {key: 'credit', defaultWidth: 140, minWidth: 40},
-  {key: 'currency', defaultWidth: 80, minWidth: 40},
-]
-const {colStyle, tableStyle, resizerProps} = useColumnWidths('account_activity', columns)
+// Документ отчета: на экране - в теме приложения и со ссылками на операции; для файла и печати - светлый, без ссылок
+const darkMedia = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null
+const systemDark = ref(darkMedia?.matches ?? false)
+const onSystemTheme = (e: MediaQueryListEvent): void => {
+  systemDark.value = e.matches
+}
+const screenTheme = computed<ActivityTheme>(() => (shell.theme.value === 'dark' || (shell.theme.value === 'system' && systemDark.value) ? 'dark' : 'light'))
+const docInput = (): ActivityDocInput => ({t, account: accountText.value, period: periodText.value, settings: settingsText.value, rows: rows.value, totals: totals.value})
+const screenHtml = computed(() => (hasReport.value ? activityHtml(docInput(), {theme: screenTheme.value, links: true}) : ''))
+const plainHtml = (): string => activityHtml(docInput())
 
-// Выбранная строка (проводка); Enter и двойной клик открывают ее операцию для просмотра
-const selectedKey = ref('')
+// Щелчок по номеру операции в документе открывает операцию для просмотра. Документ сам ловит щелчок и присылает
+// сообщение (см. BATCH_LINK_MESSAGE): у iframe только allow-scripts, без доступа к документу из окна.
 const viewBatch = ref<string | null>(null)
-const tableEl = ref<HTMLElement | null>(null)
-
-const openSelected = (): void => {
-  const row = rows.value.find((r) => r.key === selectedKey.value)
-  if (row) viewBatch.value = row.batchId
+const frameEl = ref<HTMLIFrameElement | null>(null)
+function onFrameMessage(e: MessageEvent): void {
+  if (!frameEl.value || e.source !== frameEl.value.contentWindow) return
+  const data = e.data as {type?: unknown; batch?: unknown} | null
+  if (data?.type !== BATCH_LINK_MESSAGE || typeof data.batch !== 'string' || data.batch === '') return
+  viewBatch.value = data.batch
 }
 
-function move(delta: number): void {
-  const list = rows.value
-  if (list.length === 0) return
-  const index = list.findIndex((r) => r.key === selectedKey.value)
-  const next = index < 0 ? (delta > 0 ? 0 : list.length - 1) : Math.min(Math.max(index + delta, 0), list.length - 1)
-  selectedKey.value = list[next]!.key
+// Печать: светлый документ в скрытом iframe (экранный может быть в темной теме)
+function print(): void {
+  if (!hasReport.value) return
+  const frame = document.createElement('iframe')
+  frame.setAttribute('sandbox', 'allow-same-origin allow-modals')
+  frame.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden'
+  frame.addEventListener('load', () => {
+    try {
+      frame.contentWindow?.print()
+    } finally {
+      setTimeout(() => frame.remove(), 1000)
+    }
+  })
+  frame.srcdoc = plainHtml()
+  document.body.appendChild(frame)
 }
 
-function onTableKeydown(e: KeyboardEvent): void {
-  if (e.altKey || e.ctrlKey || e.metaKey) return
-  const actions: Record<string, () => void> = {Enter: openSelected, ArrowDown: () => move(1), ArrowUp: () => move(-1)}
-  const action = actions[e.key]
-  if (action) {
-    e.preventDefault()
-    action()
+// Сохранение в HTML-файл через нативный диалог; отмена - пустой путь
+async function save(): Promise<void> {
+  if (!hasReport.value) return
+  const p = shown.value
+  const name = activityFileName(report.report.value?.account?.full_code.split('~').join(shell.codeSeparator.value) ?? '', p?.dateFrom ?? '', p?.dateTo ?? '')
+  try {
+    await saveHtmlReport(name, plainHtml())
+  } catch (err) {
+    dialogs.showError(err)
   }
 }
-
-// Выбранная строка прокручивается в видимую область
-watch(selectedKey, () =>
-  nextTick(() => {
-    const el = tableEl.value?.querySelector('tr.selected')
-    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({block: 'nearest'})
-  }),
-)
-
-// Новый отчет: выбор снимается, если такой строки больше нет
-watch(rows, (list) => {
-  if (!list.some((r) => r.key === selectedKey.value)) selectedKey.value = ''
-})
 
 // F5 работает, пока вкладка показана и поверх нет диалогов
 const dialogOpen = (): boolean => viewBatch.value !== null || dialogs.anyOpen()
@@ -97,10 +123,16 @@ watch(activityRunRequest, (n) => {
 // Вкладка создается при каждой активации: параметры и последний отчет сохраняются, счета перечитываются
 onMounted(async () => {
   window.addEventListener('keydown', onWindowKeydown)
+  window.addEventListener('message', onFrameMessage)
+  darkMedia?.addEventListener?.('change', onSystemTheme)
   await report.init()
   ready = true
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onWindowKeydown)
+  darkMedia?.removeEventListener?.('change', onSystemTheme)
+  window.removeEventListener('message', onFrameMessage)
+})
 </script>
 
 <template>
@@ -123,75 +155,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         <input v-model="params.excludeSubaccounts" type="checkbox" data-test="exclude-subaccounts">
         <span>{{ t('activity.filter.exclude_subaccounts') }}</span>
       </label>
-      <label class="check">
-        <input v-model="params.includeUnposted" type="checkbox" data-test="include-unposted">
-        <span>{{ t('activity.filter.include_unposted') }}</span>
+      <label>
+        <span>{{ t('activity.filter.posted') }}</span>
+        <select v-model.number="params.posted" data-test="posted-filter">
+          <option :value="PostedFilter.POSTED_FILTER_UNSPECIFIED">{{ t('batches.filter.posted_any') }}</option>
+          <option :value="PostedFilter.POSTED_FILTER_YES">{{ t('batches.filter.posted_yes') }}</option>
+          <option :value="PostedFilter.POSTED_FILTER_NO">{{ t('batches.filter.posted_no') }}</option>
+        </select>
       </label>
       <button type="button" class="btn" data-test="run" :disabled="report.loading.value" :title="hotkeyHint(t, 'activity.hint.run', 'F5')" @click="report.run()">{{ t('activity.button.run') }}</button>
+      <button type="button" class="btn" data-test="save-html" :disabled="!hasReport" @click="save()">{{ t('activity.button.save_html') }}</button>
+      <button type="button" class="btn" data-test="print" :disabled="!hasReport" @click="print()">{{ t('activity.button.print') }}</button>
     </div>
     <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>
     <p v-for="(text, i) in violations" :key="i" class="filter-error" role="alert" data-test="violation">{{ text }}</p>
 
-    <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">
-      <table :style="tableStyle">
-        <colgroup>
-          <col v-for="c in columns" :key="c.key" :style="colStyle(c.key)">
-        </colgroup>
-        <thead>
-        <tr>
-          <th class="resizable">{{ t('activity.column.date_time') }}<span class="col-resizer" v-bind="resizerProps('date_time')"/></th>
-          <th class="resizable">{{ t('doc.number') }}<span class="col-resizer" v-bind="resizerProps('number')"/></th>
-          <th class="resizable">{{ t('activity.column.operation') }}<span class="col-resizer" v-bind="resizerProps('operation')"/></th>
-          <th class="resizable">{{ t('activity.column.account') }}<span class="col-resizer" v-bind="resizerProps('account')"/></th>
-          <th class="resizable">{{ t('activity.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
-          <th class="resizable">{{ t('activity.column.notes') }}<span class="col-resizer" v-bind="resizerProps('notes')"/></th>
-          <th class="resizable num">{{ t('activity.column.debit') }}<span class="col-resizer" v-bind="resizerProps('debit')"/></th>
-          <th class="resizable num">{{ t('activity.column.credit') }}<span class="col-resizer" v-bind="resizerProps('credit')"/></th>
-          <th class="resizable">{{ t('activity.column.currency') }}<span class="col-resizer" v-bind="resizerProps('currency')"/></th>
-        </tr>
-        </thead>
-        <tbody>
-        <tr v-for="r in rows" :key="r.key" :class="{selected: r.key === selectedKey, unposted: !r.posted}" :aria-selected="r.key === selectedKey"
-            :title="r.posted ? undefined : t('activity.unposted')" @click="selectedKey = r.key" @dblclick="selectedKey = r.key; openSelected()">
-          <td>{{ r.dateTime }}</td>
-          <td>{{ r.batchId }}</td>
-          <td>{{ r.operation }}</td>
-          <td>{{ r.account }}</td>
-          <td>{{ r.counterparty }}</td>
-          <td>{{ r.notes }}</td>
-          <td class="num">{{ r.debit }}</td>
-          <td class="num">{{ r.credit }}</td>
-          <td>{{ r.currency }}</td>
-        </tr>
-        <tr v-if="rows.length === 0 && report.report.value && violations.length === 0" class="empty">
-          <td :colspan="columns.length">{{ t('activity.empty') }}</td>
-        </tr>
-        </tbody>
-      </table>
-    </div>
+    <iframe v-if="hasReport" ref="frameEl" class="doc" sandbox="allow-scripts" :srcdoc="screenHtml" :title="t('activity.title')" data-test="report"/>
 
-    <table v-if="totals.length > 0" class="totals" data-test="totals">
-      <thead>
-      <tr>
-        <th>{{ t('activity.column.currency') }}</th>
-        <th class="num">{{ t('activity.totals.opening') }}</th>
-        <th class="num">{{ t('activity.totals.debit') }}</th>
-        <th class="num">{{ t('activity.totals.credit') }}</th>
-        <th class="num">{{ t('activity.totals.closing') }}</th>
-      </tr>
-      </thead>
-      <tbody>
-      <tr v-for="x in totals" :key="x.currency">
-        <td>{{ x.currency }}</td>
-        <td class="num">{{ x.opening }}</td>
-        <td class="num">{{ x.debit }}</td>
-        <td class="num">{{ x.credit }}</td>
-        <td class="num">{{ x.closing }}</td>
-      </tr>
-      </tbody>
-    </table>
-
-    <BatchViewDialog v-if="viewBatch !== null" :batch-id="viewBatch" @close="viewBatch = null; tableEl?.focus()"/>
+    <BatchViewDialog v-if="viewBatch !== null" :batch-id="viewBatch" @close="viewBatch = null"/>
   </div>
 </template>
 
@@ -202,15 +183,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 .filter .account { min-width: 280px; }
 .filter .check { flex-direction: row; align-items: center; gap: 4px; padding-bottom: 4px; }
 .filter-error { margin: 0; font-size: 12px; color: var(--danger); }
-table { table-layout: fixed; border-collapse: collapse; }
-th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
-.table-wrap th { position: sticky; top: 0; background: var(--chrome-bg); }
-.num { text-align: right; font-variant-numeric: tabular-nums; }
-tbody tr { cursor: default; }
-tbody tr.selected { background: var(--hover); }
-tbody tr.unposted { color: var(--text-disabled); font-style: italic; }
-tbody tr.empty td { color: var(--text-disabled); text-align: center; }
-.totals { table-layout: auto; align-self: flex-start; }
-.totals th { background: var(--chrome-bg); }
-.totals td.num, .totals th.num { min-width: 140px; }
+/* Документ отчета занимает оставшуюся высоту и прокручивается целиком */
+.doc { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--border); background: var(--content-bg); }
 </style>

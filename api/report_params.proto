@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package ledger;
+
+import "google/protobuf/struct.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// ReportParamsService - сохраненные параметры отчетов открытой БД (таблица report_params). Окно отчета при открытии
+// заполняет параметры значениями по умолчанию, затем поверх - сохраненными; сохраняет их при формировании отчета.
+service ReportParamsService {
+  // GetReportParams возвращает сохраненные параметры отчета; нет сохраненных - пустой объект.
+  rpc GetReportParams(GetReportParamsRequest) returns (ReportParams);
+  // SaveReportParams заменяет сохраненные параметры отчета. Пустой report, пустой ключ или нескалярное значение -
+  // ошибка JSON-RPC "неверные параметры".
+  rpc SaveReportParams(ReportParams) returns (SaveReportParamsResult);
+}
+
+message GetReportParamsRequest {
+  // Идентификатор отчета, например "account_activity".
+  string report = 1;
+}
+
+// ReportParams - параметры отчета: плоский объект "ключ: значение". Значения - коды, а не представление: id и даты
+// числами (YYYYMMDD или YYYYMMDDhhmmss), флаги - bool, перечисления - строковые коды; null - значение не задано.
+message ReportParams {
+  string report = 1;
+  google.protobuf.Struct params = 2;
+}
+
+message SaveReportParamsResult {}

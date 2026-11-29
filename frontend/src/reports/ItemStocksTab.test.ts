@@ -2,13 +2,14 @@ import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Account} from '@/api/gen/account'
 import type {ItemStock} from '@/api/gen/itemstock'
-import {accountService, databaseService, itemGroupService, itemStockService, locationService} from '@/api/rpc'
+import {accountService, databaseService, itemGroupService, itemStockService, locationService, reportParamsService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {choose, openPicker, pickerLabel, pickerOptions, pressBrowse} from '@/components/pickerTest'
 import {setLanguage} from '@/i18n'
 import {groupTree} from '@/items/testData'
 import ItemStocksTab from './ItemStocksTab.vue'
 import {STOCK_SEARCH_DEBOUNCE_MS} from './stocksList'
+import {REPORT_PARAMS_SAVE_DELAY_MS} from './reportParams'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
@@ -17,6 +18,7 @@ vi.mock('@/api/rpc', () => ({
   itemGroupService: {listItemGroups: vi.fn()},
   databaseService: {listDatabaseCurrencies: vi.fn()},
   accountService: {listAccounts: vi.fn()},
+  reportParamsService: {getReportParams: vi.fn(), saveReportParams: vi.fn()},
 }))
 
 const stock = (over: Partial<ItemStock> = {}): ItemStock => ({
@@ -56,6 +58,28 @@ describe('ItemStocksTab', () => {
     vi.mocked(itemGroupService.listItemGroups).mockResolvedValue({item_groups: groupTree})
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: [{id: '7', parent_id: '0', code: '10', name: 'Inventory'} as Account]})
     vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: [{id: 'USD', symbol: '$', name: 'US dollar', denom: 100}]})
+    vi.mocked(reportParamsService.getReportParams).mockResolvedValue({report: 'item_stocks', params: {}})
+    vi.mocked(reportParamsService.saveReportParams).mockResolvedValue({})
+  })
+
+  it('fills the filter with saved params over the defaults and reads the table once', async () => {
+    vi.mocked(reportParamsService.getReportParams).mockResolvedValue({report: 'item_stocks', params: {location_id: 3, currency_id: 'USD', hide_zero: true, unknown: 1}})
+    const w = await mountTab()
+    expect(reportParamsService.getReportParams).toHaveBeenCalledWith({report: 'item_stocks'})
+    expect(itemStockService.listItemStocks).toHaveBeenCalledTimes(1)
+    expect(itemStockService.listItemStocks).toHaveBeenCalledWith({...emptyRequest, location_id: '3', currency_id: 'USD', hide_zero: true})
+    expect(reportParamsService.saveReportParams).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('saves changed filters as codes', async () => {
+    vi.useFakeTimers()
+    const w = await mountTab()
+    await w.find('input[type=checkbox]').setValue(true)
+    await vi.advanceTimersByTimeAsync(REPORT_PARAMS_SAVE_DELAY_MS)
+    expect(reportParamsService.saveReportParams).toHaveBeenCalledWith({report: 'item_stocks',
+      params: {location_id: null, item_group_id: null, currency_id: null, account_id: null, search: '', hide_zero: true}})
+    w.unmount()
   })
 
   it('renders a read-only table with formatted quantity and amount', async () => {

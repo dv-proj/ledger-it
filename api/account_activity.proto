@@ -23,8 +23,8 @@ message AccountActivityRequest {
   int64 date_to = 3;
   // true - только проводки самого счета, без подчиненных.
   bool exclude_subaccounts = 4;
-  // true - учитывать и непроведенные операции (в строках, оборотах и остатках); false - только проведенные.
-  bool include_unposted = 5;
+  // Фильтр по признаку проведения операций (в строках, оборотах и остатках); UNSPECIFIED - все.
+  PostedFilter posted = 5;
 }
 
 // AccountActivityLine - проводка отчета. amount > 0 - дебет, amount < 0 - кредит; сумма в минимальных единицах
@@ -50,6 +50,10 @@ message AccountActivityLine {
   LocationRef location = 12;
   BatchLineItem item = 13;
   int64 qty = 14;
+  // Остаток валюты строки по всем счетам отчета до и после проводки: входящий остаток (opening итога этой валюты)
+  // плюс суммы предыдущих строк этой валюты; balance_after = balance_before + amount.
+  int64 balance_before = 15;
+  int64 balance_after = 16;
 }
 
 // AccountActivityTotal - итоги по одной валюте (по всем счетам отчета этой валюты). Значения в минимальных единицах

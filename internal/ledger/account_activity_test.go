@@ -20,11 +20,18 @@ func TestAccountActivityFilterViolations(t *testing.T) {
 func TestAccountActivityTotals(t *testing.T) {
 	usd, eur, rub := Currency{ID: "USD", Denom: 100}, Currency{ID: "EUR", Denom: 100}, Currency{ID: "RUB", Denom: 100}
 	line := func(c Currency, a Amount) AccountActivityLine { return AccountActivityLine{Currency: c, Amount: a} }
+	lines := []AccountActivityLine{line(usd, 50), line(eur, -30), line(usd, -20), line(eur, 10), line(usd, 0)}
 	got, err := AccountActivityTotals(
-		[]AccountActivityBalance{{usd, 100}, {rub, 0}, {Currency{ID: "GBP"}, 7}},
-		[]AccountActivityLine{line(usd, 50), line(eur, -30), line(usd, -20), line(eur, 10), line(usd, 0)})
+		[]AccountActivityBalance{{usd, 100}, {rub, 0}, {Currency{ID: "GBP"}, 7}}, lines)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Остатки строк идут нарастающим итогом по валюте от входящего остатка.
+	wantBal := [][2]Amount{{100, 150}, {0, -30}, {150, 130}, {-30, -20}, {130, 130}}
+	for i, l := range lines {
+		if [2]Amount{l.BalanceBefore, l.BalanceAfter} != wantBal[i] {
+			t.Errorf("line %d balance = %d/%d, want %v", i, l.BalanceBefore, l.BalanceAfter, wantBal[i])
+		}
 	}
 	want := []AccountActivityTotal{
 		{Currency: eur, Debit: 10, Credit: 30, Closing: -20, LineCount: 2},

@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
@@ -205,6 +208,32 @@ func (a *App) PickNewDatabasePath() (string, error) {
 		return "", fmt.Errorf("create database dialog: %w", err)
 	}
 	return string(database.WithExtension(database.Path(path))), nil
+}
+
+// SaveHTMLReport показывает диалог сохранения HTML-файла (имя по умолчанию defaultName) и записывает в него content.
+// Возвращает путь сохраненного файла или пустую строку, если пользователь отменил выбор.
+func (a *App) SaveHTMLReport(defaultName, content string) (string, error) {
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           i18n.T(a.shell.Language(), "dialog.save_report.title"),
+		DefaultFilename: defaultName,
+		Filters: []runtime.FileFilter{{
+			DisplayName: i18n.T(a.shell.Language(), "dialog.save_report.filter"),
+			Pattern:     "*.html;*.htm",
+		}},
+	})
+	if err != nil {
+		return "", fmt.Errorf("save report dialog: %w", err)
+	}
+	if path == "" {
+		return "", nil
+	}
+	if ext := strings.ToLower(filepath.Ext(path)); ext != ".html" && ext != ".htm" {
+		path += ".html"
+	}
+	if err = os.WriteFile(path, []byte(content), 0o644); err != nil { //nolint:gosec // отчет читает пользователь
+		return "", fmt.Errorf("write report %s: %w", path, err)
+	}
+	return path, nil
 }
 
 // SetWAL включает или выключает режим Write-Ahead Log и запоминает флаг между запусками.

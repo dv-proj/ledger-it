@@ -74,26 +74,28 @@ func TestGetAccountActivity(t *testing.T) {
 		f           ledger.AccountActivityFilter
 		lines, tots []string
 	}{
-		{"period with subaccounts, posted only", period(ledger.AccountActivityFilter{Account: env.z}),
+		{"period with subaccounts, posted only", period(ledger.AccountActivityFilter{Posted: ledger.PostedYes, Account: env.z}),
 			[]string{"b2:Z~B:50", "b2:Z~A:-30", "b3:Z:-20"},
 			[]string{"EUR 0/50/0/50 #1", "USD 110/0/50/60 #2"}},
-		{"unposted included", period(ledger.AccountActivityFilter{Account: env.z, IncludeUnposted: true}),
+		{"posted: any", period(ledger.AccountActivityFilter{Account: env.z}),
 			[]string{"b2:Z~B:50", "b2:Z~A:-30", "b3:Z:-20", "b4:Z~A:7"},
 			[]string{"EUR 0/50/0/50 #1", "USD 110/7/50/67 #3"}},
-		{"subaccounts excluded", period(ledger.AccountActivityFilter{Account: env.z, ExcludeSubaccounts: true}),
+		{"posted: no", period(ledger.AccountActivityFilter{Account: env.z, Posted: ledger.PostedNo}),
+			[]string{"b4:Z~A:7"}, []string{"USD 0/7/0/7 #1"}},
+		{"subaccounts excluded", period(ledger.AccountActivityFilter{Posted: ledger.PostedYes, Account: env.z, ExcludeSubaccounts: true}),
 			[]string{"b3:Z:-20"}, []string{"USD 100/0/20/80 #1"}},
-		{"no bounds: no opening balance", ledger.AccountActivityFilter{Account: env.z},
+		{"no bounds: no opening balance", ledger.AccountActivityFilter{Posted: ledger.PostedYes, Account: env.z},
 			[]string{"b1:Z:100", "b1:Z~A:10", "b2:Z~B:50", "b2:Z~A:-30", "b3:Z:-20", "b5:Z:1000"},
 			[]string{"EUR 0/50/0/50 #1", "USD 0/1110/50/1060 #5"}},
 		{"single moment, both bounds inclusive",
-			ledger.AccountActivityFilter{Account: env.za, DateFrom: 20260601000000, DateTo: 20260601000000},
+			ledger.AccountActivityFilter{Posted: ledger.PostedYes, Account: env.za, DateFrom: 20260601000000, DateTo: 20260601000000},
 			[]string{"b1:Z~A:10"}, []string{"USD 0/10/0/10 #1"}},
-		{"only date to", ledger.AccountActivityFilter{Account: env.z, DateTo: 20260601000000},
+		{"only date to", ledger.AccountActivityFilter{Posted: ledger.PostedYes, Account: env.z, DateTo: 20260601000000},
 			[]string{"b1:Z:100", "b1:Z~A:10"}, []string{"USD 0/110/0/110 #2"}},
-		{"opening only, no lines", ledger.AccountActivityFilter{Account: env.zb, DateFrom: 20260606000000},
+		{"opening only, no lines", ledger.AccountActivityFilter{Posted: ledger.PostedYes, Account: env.zb, DateFrom: 20260606000000},
 			nil, []string{"EUR 50/0/0/50 #0"}},
 		{"no opening and no lines: no totals",
-			ledger.AccountActivityFilter{Account: env.zb, DateFrom: 20260602000000, DateTo: 20260603000000}, nil, nil},
+			ledger.AccountActivityFilter{Posted: ledger.PostedYes, Account: env.zb, DateFrom: 20260602000000, DateTo: 20260603000000}, nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -160,5 +162,22 @@ func TestGetAccountActivityWithoutDatabase(t *testing.T) {
 	env := newTestEnv(t)
 	if _, _, err := env.svc.GetAccountActivity(env.ctx, ledger.AccountActivityFilter{Account: 1}); !errors.Is(err, ErrNoDatabase) {
 		t.Errorf("err = %v, want ErrNoDatabase", err)
+	}
+}
+
+func TestGetAccountActivityBalances(t *testing.T) {
+	env := newActivityEnv(t)
+	r, _, err := env.svc.GetAccountActivity(env.ctx, ledger.AccountActivityFilter{Account: env.z, Posted: ledger.PostedYes,
+		DateFrom: 20260605000000, DateTo: 20260610000000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Остатки нарастают по валюте от входящего остатка: EUR 0 -> 50, USD 110 -> 80 -> 60.
+	var got []string
+	for _, l := range r.Lines {
+		got = append(got, string(l.Currency.ID)+" "+itoa(int64(l.BalanceBefore))+"/"+itoa(int64(l.BalanceAfter)))
+	}
+	if want := []string{"EUR 0/50", "USD 110/80", "USD 80/60"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("balances = %v, want %v", got, want)
 	}
 }

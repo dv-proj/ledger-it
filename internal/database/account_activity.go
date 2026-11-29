@@ -20,12 +20,12 @@ const (
 	JOIN ledger_accounts fa ON fa.id = ?
 	JOIN currency c ON c.id = a.currency_id`
 	accountActivityWhere = `WHERE (a.id = fa.id OR (? = 0 AND a.lft > fa.lft AND a.rgt < fa.rgt))
-	  AND (? = 1 OR b.posted = 1)`
+	  AND (? = 0 OR b.posted = (? = 1))`
 )
 
 // accountActivityScopeArgs возвращает аргументы accountActivityFrom и accountActivityWhere.
 func accountActivityScopeArgs(f ledger.AccountActivityFilter) []any {
-	return []any{int64(f.Account), f.ExcludeSubaccounts, f.IncludeUnposted}
+	return []any{int64(f.Account), f.ExcludeSubaccounts, int(f.Posted), int(f.Posted)}
 }
 
 // GetAccountActivity строит отчет «Движение по счету». Счет не задан или его нет в БД - нарушение поля счета

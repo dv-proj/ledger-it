@@ -22,8 +22,8 @@ type AccountActivityFilter struct {
 	DateFrom, DateTo int64
 	// ExcludeSubaccounts - только проводки самого счета, без подчиненных.
 	ExcludeSubaccounts bool
-	// IncludeUnposted - учитывать и непроведенные операции; иначе только проведенные.
-	IncludeUnposted bool
+	// Posted - фильтр по признаку проведения операций (в строках, оборотах и остатках); по умолчанию - любые.
+	Posted PostedFilter
 }
 
 // Violations возвращает нарушения параметров, проверяемые без БД: счет не задан.
@@ -66,6 +66,9 @@ type AccountActivityLine struct {
 	Location LocationRef
 	Item     LineItem
 	Qty      Quantity
+	// BalanceBefore и BalanceAfter - остаток валюты строки (по всем счетам отчета) до и после проводки: входящий
+	// остаток плюс суммы предыдущих строк отчета этой валюты.
+	BalanceBefore, BalanceAfter Amount
 }
 
 // AccountActivityBalance - остаток в одной валюте (входящий остаток отчета).
@@ -90,7 +93,8 @@ type AccountActivityReport struct {
 }
 
 // AccountActivityTotals считает итоги по валютам из входящих остатков и строк периода. Валюта попадает в итоги,
-// если у нее ненулевой входящий остаток или есть строки; порядок - по коду валюты. Переполнение - ErrAmountOverflow.
+// если у нее ненулевой входящий остаток или есть строки; порядок - по коду валюты. Заодно заполняет у строк (по
+// порядку) BalanceBefore и BalanceAfter. Переполнение - ErrAmountOverflow.
 func AccountActivityTotals(opening []AccountActivityBalance, lines []AccountActivityLine) ([]AccountActivityTotal, error) {
 	sums := map[CurrencyID]*AccountActivityTotal{}
 	get := func(c Currency) *AccountActivityTotal {
@@ -111,18 +115,20 @@ func AccountActivityTotals(opening []AccountActivityBalance, lines []AccountActi
 			return nil, err
 		}
 	}
-	for _, l := range lines {
+	running := map[CurrencyID]Amount{}
+	for id, t := range sums {
+		running[id] = t.Opening
+	}
+	for i := range lines {
+		l := &lines[i]
 		t := get(l.Currency)
 		t.LineCount++
-		if l.Amount >= 0 {
-			t.Debit, err = AddAmounts(t.Debit, l.Amount)
-		} else {
-			var credit Amount
-			if credit, err = NegateAmount(l.Amount); err == nil {
-				t.Credit, err = AddAmounts(t.Credit, credit)
-			}
+		l.BalanceBefore = running[l.Currency.ID]
+		if l.BalanceAfter, err = AddAmounts(l.BalanceBefore, l.Amount); err != nil {
+			return nil, err
 		}
-		if err != nil {
+		running[l.Currency.ID] = l.BalanceAfter
+		if err = t.addTurnover(l.Amount); err != nil {
 			return nil, err
 		}
 	}
@@ -139,4 +145,18 @@ func AccountActivityTotals(opening []AccountActivityBalance, lines []AccountActi
 	}
 	slices.SortFunc(res, func(x, y AccountActivityTotal) int { return cmp.Compare(x.Currency.ID, y.Currency.ID) })
 	return res, nil
+}
+
+// addTurnover добавляет сумму проводки к дебетовому (положительная) или кредитовому (отрицательная) обороту.
+func (t *AccountActivityTotal) addTurnover(a Amount) error {
+	var err error
+	if a >= 0 {
+		t.Debit, err = AddAmounts(t.Debit, a)
+		return err
+	}
+	var credit Amount
+	if credit, err = NegateAmount(a); err == nil {
+		t.Credit, err = AddAmounts(t.Credit, credit)
+	}
+	return err
 }

@@ -5,7 +5,7 @@
 // source: account_activity.proto
 
 /* eslint-disable */
-import { BatchLineItem, Operation } from "./batch";
+import { BatchLineItem, Operation, PostedFilter, postedFilterFromJSON, postedFilterToJSON } from "./batch";
 import { AccountRef, CounterpartyRef, Currency, LocationRef, Violation } from "./common";
 
 export const protobufPackage = "ledger";
@@ -20,8 +20,8 @@ export interface AccountActivityRequest {
   date_to: string;
   /** true - только проводки самого счета, без подчиненных. */
   exclude_subaccounts: boolean;
-  /** true - учитывать и непроведенные операции (в строках, оборотах и остатках); false - только проведенные. */
-  include_unposted: boolean;
+  /** Фильтр по признаку проведения операций (в строках, оборотах и остатках); UNSPECIFIED - все. */
+  posted: PostedFilter;
 }
 
 /**
@@ -51,6 +51,12 @@ export interface AccountActivityLine {
   location: LocationRef | undefined;
   item: BatchLineItem | undefined;
   qty: string;
+  /**
+   * Остаток валюты строки по всем счетам отчета до и после проводки: входящий остаток (opening итога этой валюты)
+   * плюс суммы предыдущих строк этой валюты; balance_after = balance_before + amount.
+   */
+  balance_before: string;
+  balance_after: string;
 }
 
 /**
@@ -107,11 +113,7 @@ export const AccountActivityRequest: MessageFns<AccountActivityRequest> = {
         : isSet(object.exclude_subaccounts)
         ? globalThis.Boolean(object.exclude_subaccounts)
         : false,
-      include_unposted: isSet(object.includeUnposted)
-        ? globalThis.Boolean(object.includeUnposted)
-        : isSet(object.include_unposted)
-        ? globalThis.Boolean(object.include_unposted)
-        : false,
+      posted: isSet(object.posted) ? postedFilterFromJSON(object.posted) : 0,
     };
   },
 
@@ -129,8 +131,8 @@ export const AccountActivityRequest: MessageFns<AccountActivityRequest> = {
     if (message.exclude_subaccounts !== false) {
       obj.excludeSubaccounts = message.exclude_subaccounts;
     }
-    if (message.include_unposted !== false) {
-      obj.includeUnposted = message.include_unposted;
+    if (message.posted !== 0) {
+      obj.posted = postedFilterToJSON(message.posted);
     }
     return obj;
   },
@@ -169,6 +171,16 @@ export const AccountActivityLine: MessageFns<AccountActivityLine> = {
       location: isSet(object.location) ? LocationRef.fromJSON(object.location) : undefined,
       item: isSet(object.item) ? BatchLineItem.fromJSON(object.item) : undefined,
       qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
+      balance_before: isSet(object.balanceBefore)
+        ? globalThis.String(object.balanceBefore)
+        : isSet(object.balance_before)
+        ? globalThis.String(object.balance_before)
+        : "0",
+      balance_after: isSet(object.balanceAfter)
+        ? globalThis.String(object.balanceAfter)
+        : isSet(object.balance_after)
+        ? globalThis.String(object.balance_after)
+        : "0",
     };
   },
 
@@ -215,6 +227,12 @@ export const AccountActivityLine: MessageFns<AccountActivityLine> = {
     }
     if (message.qty !== "0") {
       obj.qty = message.qty;
+    }
+    if (message.balance_before !== "0") {
+      obj.balanceBefore = message.balance_before;
+    }
+    if (message.balance_after !== "0") {
+      obj.balanceAfter = message.balance_after;
     }
     return obj;
   },
