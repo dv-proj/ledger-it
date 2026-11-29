@@ -722,7 +722,8 @@ func contractToProto(c ledger.Contract) *ledgerpb.Contract {
 	res := &ledgerpb.Contract{Id: int64(c.ID), Counterparty: counterpartyRefToProto(c.Counterparty), Kind: contractKindToProto(c.Kind),
 		State: contractStateToProto(c.State), Currency: currencyToProto(c.Currency), DateStart: c.DateStart, DateEnd: c.DateEnd,
 		Note: c.Note, HasOperations: c.HasOperations, Balance: int64(c.Balance), RemindRules: remindRulesToProto(c.RemindRules),
-		Available: int64(c.Available()), NotifyDate: c.NotifyDate, NotifyOverdue: c.NotifyOverdue}
+		Available: int64(c.Available()), NotifyDate: c.NotifyDate, NotifyOverdue: c.NotifyOverdue,
+		NotifyOperationId: string(c.NotifyOperation)}
 	if d := c.Deposit; d != nil {
 		res.Deposit = &ledgerpb.ContractDeposit{Rate: d.Rate, Capitalization: d.Capitalization,
 			DepositAccount: accountRefToProto(d.DepositAccount.AccountRef), InterestAccount: accountRefToProto(d.InterestAccount.AccountRef),

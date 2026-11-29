@@ -48,10 +48,10 @@ describe('ContractOperationsTab', () => {
 
   it('renders the rows in server order with the nearest date colored, overdue in danger', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Contract kind', 'Counterparty', 'Note', 'Nearest operation date'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Contract kind', 'Counterparty', 'Note', 'Nearest operation date', 'Operation'])
     expect(w.findAll('[data-test=operation]').map((r) => r.findAll('td').map((c) => c.text()))).toEqual([
-      ['Loan', '1:2 Bank', 'card', dateText(2026, 11, 20)],
-      ['Deposit', '', '', dateText(2026, 12, 5)],
+      ['Loan', '1:2 Bank', 'card', dateText(2026, 11, 20), 'payment'],
+      ['Deposit', '', '', dateText(2026, 12, 5), 'topup'],
     ])
     expect(w.findAll('[data-test=date]').map((c) => [c.classes('date-notify'), c.classes('overdue')])).toEqual([[true, true], [true, false]])
     expect(contractService.listNearestContractOperations).toHaveBeenCalledWith({notify_only: false})

@@ -249,6 +249,8 @@ message Contract {
   int64 notify_date = 17;
   // notify_date уже прошла (раньше сегодняшней местной даты): операция просрочена.
   bool notify_overdue = 18;
+  // Операция даты notify_date (код операции договора); пусто, если notify_date = 0.
+  string notify_operation_id = 19;
 }
 
 // ContractVendorTemplateLine - строка шаблона поставки (количество - в минимальных единицах единицы измерения, сумма - в

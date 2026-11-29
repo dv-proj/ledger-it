@@ -18,6 +18,7 @@ const columns = [
   {key: 'counterparty', defaultWidth: 240, minWidth: 40},
   {key: 'note', defaultWidth: 280, minWidth: 40},
   {key: 'date', defaultWidth: 170, minWidth: 40},
+  {key: 'operation', defaultWidth: 200, minWidth: 40},
 ]
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('contract_operations', columns)
 
@@ -60,6 +61,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <th class="resizable">{{ t('report.contract_operations.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
           <th class="resizable">{{ t('report.contract_operations.column.note') }}<span class="col-resizer" v-bind="resizerProps('note')"/></th>
           <th class="resizable">{{ t('report.contract_operations.column.date') }}<span class="col-resizer" v-bind="resizerProps('date')"/></th>
+          <th class="resizable">{{ t('report.contract_operations.column.operation') }}<span class="col-resizer" v-bind="resizerProps('operation')"/></th>
         </tr>
         </thead>
         <tbody>
@@ -68,6 +70,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <td>{{ r.counterparty }}</td>
           <td>{{ r.note }}</td>
           <td class="date-notify" :class="{overdue: r.overdue}" data-test="date">{{ r.date }}</td>
+          <td data-test="op-name">{{ r.operation }}</td>
         </tr>
         <tr v-if="rows.length === 0 && report.loaded.value" class="empty">
           <td :colspan="columns.length">{{ t('report.contract_operations.empty') }}</td>

@@ -228,7 +228,7 @@ func fillContractNotify(ctx context.Context, q rowsQueryer, contracts []ledger.C
 	today := todayLocal()
 	for i, c := range contracts {
 		if _, n := ledger.ContractRemindDue(c, posted[c.ID], today); n != nil {
-			contracts[i].NotifyDate, contracts[i].NotifyOverdue = n.Date, n.Overdue
+			contracts[i].NotifyDate, contracts[i].NotifyOverdue, contracts[i].NotifyOperation = n.Date, n.Overdue, n.Operation
 		}
 	}
 	return nil

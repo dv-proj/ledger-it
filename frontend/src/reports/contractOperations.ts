@@ -37,6 +37,8 @@ export interface ContractOperationRow {
   note: string
   date: string
   overdue: boolean
+  // название операции даты
+  operation: string
 }
 
 export function toContractOperationRow(o: NearestContractOperation, dateFormat: string, codeSeparator: string): ContractOperationRow {
@@ -48,6 +50,7 @@ export function toContractOperationRow(o: NearestContractOperation, dateFormat: 
     note: o.note,
     date: apiDateText(o.date, dateFormat),
     overdue: o.overdue,
+    operation: o.operation_id ? enumLabel('contract_operation', {id: o.operation_id, label: ''}) : '',
   }
 }
 

@@ -325,6 +325,8 @@ type Contract struct {
 	NotifyDate int64
 	// NotifyOverdue - NotifyDate раньше сегодняшней местной даты: операция просрочена.
 	NotifyOverdue bool
+	// NotifyOperation - операция даты NotifyDate; пусто, если даты нет.
+	NotifyOperation ContractOperationID
 }
 
 // ContractFilter - фильтр списка договоров; нулевые значения - без ограничения.

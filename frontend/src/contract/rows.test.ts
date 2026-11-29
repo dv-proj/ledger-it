@@ -18,7 +18,7 @@ describe('contract rows', () => {
   it('formats the row texts: labels from the DB, counterparty code and name, dates in the DB format', () => {
     const [row] = contractRows([contract('7')], fmt)
     expect(row).toEqual({
-      id: '7', kind: 'Work', state: 'Open', stateId: 'open', counterparty: 'A Alpha', currency: 'USD', dateStart: '01.11.2026', dateEnd: '31.12.2026', overdue: false, balance: '', debt: false, available: '', overLimit: false, rate: '', note: 'note7', notifyDate: '', notifyOverdue: false,
+      id: '7', kind: 'Work', state: 'Open', stateId: 'open', counterparty: 'A Alpha', currency: 'USD', dateStart: '01.11.2026', dateEnd: '31.12.2026', overdue: false, balance: '', debt: false, available: '', overLimit: false, rate: '', note: 'note7', notifyDate: '', notifyOverdue: false, notifyOperation: '',
     })
   })
 

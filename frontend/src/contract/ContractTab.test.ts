@@ -139,7 +139,7 @@ describe('ContractTab', () => {
 
   it('renders the columns with the number first and the note last, and the rows in server order', async () => {
     const w = await mountTab()
-    expect(w.findAll('.top th').map((h) => h.text())).toEqual(['Number', 'Kind', 'State', 'Counterparty', 'Currency', 'Start date', 'End date', 'Nearest operation by', 'Balance', 'Available', 'Rate', 'Note'])
+    expect(w.findAll('.top th').map((h) => h.text())).toEqual(['Number', 'Kind', 'State', 'Counterparty', 'Currency', 'Start date', 'End date', 'Nearest operation', 'Balance', 'Available', 'Rate', 'Note'])
     expect(rowsOf(w).map((r) => r.findAll('td').map((c) => c.text()))).toEqual([
       ['1', 'Work', 'Draft', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', '', '', 'note1'],
       ['2', 'Work', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', '', '', 'note2'],
@@ -573,13 +573,14 @@ describe('ContractTab', () => {
     expect(rowsOf(w).map((r) => r.find('[data-test=date-end]').classes('negative'))).toEqual([true, false, false, false])
   })
 
-  it('shows the nearest operation date: accent for an upcoming one, danger for an overdue one', async () => {
+  it('shows the nearest operation date and name: accent for an upcoming one, danger for an overdue one', async () => {
     vi.mocked(contractService.listContracts).mockResolvedValue({contracts: [
-      contract('1', {notify_date: '20261130'}), contract('2', {notify_date: '20261120', notify_overdue: true}), contract('3'),
+      contract('1', {notify_date: '20261130', notify_operation_id: 'payment'}),
+      contract('2', {notify_date: '20261120', notify_overdue: true, notify_operation_id: 'topup'}), contract('3'),
     ]})
     const w = await mountTab()
     const cells = rowsOf(w).map((r) => r.find('[data-test=notify-date]'))
-    expect(cells.map((c) => c.text())).toEqual(['30.11.2026', '20.11.2026', ''])
+    expect(cells.map((c) => c.text())).toEqual(['30.11.2026 Payment', '20.11.2026 Top-up', ''])
     expect(cells.map((c) => [c.classes('date-notify'), c.classes('overdue')])).toEqual([[true, false], [true, true], [false, false]])
   })
 

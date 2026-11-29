@@ -677,8 +677,10 @@ type Contract struct {
 	NotifyDate int64 `protobuf:"varint,17,opt,name=notify_date,json=notifyDate,proto3" json:"notify_date,omitempty"`
 	// notify_date уже прошла (раньше сегодняшней местной даты): операция просрочена.
 	NotifyOverdue bool `protobuf:"varint,18,opt,name=notify_overdue,json=notifyOverdue,proto3" json:"notify_overdue,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Операция даты notify_date (код операции договора); пусто, если notify_date = 0.
+	NotifyOperationId string `protobuf:"bytes,19,opt,name=notify_operation_id,json=notifyOperationId,proto3" json:"notify_operation_id,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Contract) Reset() {
@@ -835,6 +837,13 @@ func (x *Contract) GetNotifyOverdue() bool {
 		return x.NotifyOverdue
 	}
 	return false
+}
+
+func (x *Contract) GetNotifyOperationId() string {
+	if x != nil {
+		return x.NotifyOperationId
+	}
+	return ""
 }
 
 // ContractVendorTemplateLine - строка шаблона поставки (количество - в минимальных единицах единицы измерения, сумма - в
@@ -6237,7 +6246,7 @@ const file_contract_proto_rawDesc = "" +
 	"\x06number\x18\x01 \x01(\tR\x06number\x12\x17\n" +
 	"\akind_id\x18\x02 \x01(\tR\x06kindId\x12\x19\n" +
 	"\bstate_id\x18\x03 \x01(\tR\astateId\x12'\n" +
-	"\x0fcounterparty_id\x18\x04 \x01(\x03R\x0ecounterpartyId\"\xc7\x05\n" +
+	"\x0fcounterparty_id\x18\x04 \x01(\x03R\x0ecounterpartyId\"\xf7\x05\n" +
 	"\bContract\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12;\n" +
 	"\fcounterparty\x18\x02 \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x12(\n" +
@@ -6259,7 +6268,8 @@ const file_contract_proto_rawDesc = "" +
 	"\x06vendor\x18\x10 \x01(\v2\x16.ledger.ContractVendorR\x06vendor\x12\x1f\n" +
 	"\vnotify_date\x18\x11 \x01(\x03R\n" +
 	"notifyDate\x12%\n" +
-	"\x0enotify_overdue\x18\x12 \x01(\bR\rnotifyOverdue\"\x9d\x01\n" +
+	"\x0enotify_overdue\x18\x12 \x01(\bR\rnotifyOverdue\x12.\n" +
+	"\x13notify_operation_id\x18\x13 \x01(\tR\x11notifyOperationId\"\x9d\x01\n" +
 	"\x1aContractVendorTemplateLine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12)\n" +
 	"\x04item\x18\x02 \x01(\v2\x15.ledger.BatchLineItemR\x04item\x12\x10\n" +

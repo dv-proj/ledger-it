@@ -11,7 +11,7 @@ export const states = [{id: 'draft', label: 'Draft'}, {id: 'open', label: 'Open'
 // Договор: контрагент Alpha, вид «Работа», валюта USD, даты 01.11.2026 - 31.12.2026
 export const contract = (id: string, over: Partial<Contract> = {}): Contract => ({
   id, counterparty: {id: '1', full_code: 'A', name: 'Alpha'}, kind: kinds[0], state: states[1], currency: usd,
-  date_start: '20261101', date_end: '20261231', note: 'note' + id, has_operations: false, deposit: undefined, balance: '0', remind_rules: [], work: undefined, loan: undefined, available: '0', vendor: undefined, notify_date: '0', notify_overdue: false, ...over,
+  date_start: '20261101', date_end: '20261231', note: 'note' + id, has_operations: false, deposit: undefined, balance: '0', remind_rules: [], work: undefined, loan: undefined, available: '0', vendor: undefined, notify_date: '0', notify_overdue: false, notify_operation_id: '', ...over,
 })
 
 // Виды начислений и удержаний: Оклад (начисление, счет 10:01), НДФЛ (удержание, счет 20)

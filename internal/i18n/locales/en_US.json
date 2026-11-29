@@ -1819,8 +1819,8 @@
   "contract.vendor_payment.field.account_refund": "Credit to account",
   "contract.remind.column.notify_days": "Notify within days:",
   "contract.remind.column.notify_days_hint": "Show the operation in the contract list this many days before its date; empty - do not notify",
-  "contract.column.notify_date": "Nearest operation by",
-  "contract.column.notify_date_hint": "Nearest scheduled operation within its reminder rule's notify range; red - overdue",
+  "contract.column.notify_date": "Nearest operation",
+  "contract.column.notify_date_hint": "Date and name of the nearest scheduled operation within its reminder rule's notify range; red - overdue",
   "menu.reports.contract_operations": "Upcoming contract operations",
   "tabs.contract_operations": "Upcoming operations",
   "report.contract_operations.notify_only": "Only within the notify range",
@@ -1828,6 +1828,7 @@
   "report.contract_operations.column.counterparty": "Counterparty",
   "report.contract_operations.column.note": "Note",
   "report.contract_operations.column.date": "Nearest operation date",
+  "report.contract_operations.column.operation": "Operation",
   "report.contract_operations.empty": "No upcoming operations",
   "report.contract_operations.button.refresh": "Refresh"
 }

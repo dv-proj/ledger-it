@@ -1819,8 +1819,8 @@
   "contract.vendor_payment.field.account_refund": "Счет зачисления",
   "contract.remind.column.notify_days": "Уведомлять в диапазоне дней:",
   "contract.remind.column.notify_days_hint": "За сколько дней до даты показывать операцию в списке договоров; пусто - не уведомлять",
-  "contract.column.notify_date": "Ближайшая операция до",
-  "contract.column.notify_date_hint": "Ближайшая операция по правилам напоминаний в пределах диапазона уведомления; красным - просрочена",
+  "contract.column.notify_date": "Ближайшая операция",
+  "contract.column.notify_date_hint": "Дата и операция ближайшей операции по правилам напоминаний в пределах диапазона уведомления; красным - просрочена",
   "menu.reports.contract_operations": "Ближайшие операции договоров",
   "tabs.contract_operations": "Ближайшие операции",
   "report.contract_operations.notify_only": "Только в диапазоне уведомления",
@@ -1828,6 +1828,7 @@
   "report.contract_operations.column.counterparty": "Контрагент",
   "report.contract_operations.column.note": "Примечание",
   "report.contract_operations.column.date": "Дата ближайшей операции",
+  "report.contract_operations.column.operation": "Операция",
   "report.contract_operations.empty": "Нет ближайших операций",
   "report.contract_operations.button.refresh": "Обновить"
 }

@@ -77,7 +77,7 @@ const columns = [
   {key: 'currency', defaultWidth: 90, minWidth: 40},
   {key: 'date_start', defaultWidth: 120, minWidth: 40},
   {key: 'date_end', defaultWidth: 120, minWidth: 40},
-  {key: 'notify_date', defaultWidth: 140, minWidth: 40},
+  {key: 'notify_date', defaultWidth: 220, minWidth: 40},
   {key: 'balance', defaultWidth: 150, minWidth: 40},
   {key: 'available', defaultWidth: 150, minWidth: 40},
   {key: 'rate', defaultWidth: 90, minWidth: 40},
@@ -409,7 +409,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
               <td>{{ row.currency }}</td>
               <td>{{ row.dateStart }}</td>
               <td :class="{negative: row.overdue}" data-test="date-end">{{ row.dateEnd }}</td>
-              <td :class="{'date-notify': !!row.notifyDate, overdue: row.notifyOverdue}" data-test="notify-date">{{ row.notifyDate }}</td>
+              <td :class="{'date-notify': !!row.notifyDate, overdue: row.notifyOverdue}" data-test="notify-date">{{ [row.notifyDate, row.notifyOperation].filter(Boolean).join(' ') }}</td>
               <td class="num" :class="{negative: row.debt}" data-test="balance">{{ row.balance }}</td>
               <td class="num" :class="{negative: row.overLimit}" data-test="available">{{ row.available }}</td>
               <td class="num">{{ row.rate }}</td>

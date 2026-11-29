@@ -140,6 +140,8 @@ export interface Contract {
   notify_date: string;
   /** notify_date уже прошла (раньше сегодняшней местной даты): операция просрочена. */
   notify_overdue: boolean;
+  /** Операция даты notify_date (код операции договора); пусто, если notify_date = 0. */
+  notify_operation_id: string;
 }
 
 /**
@@ -1372,6 +1374,11 @@ export const Contract: MessageFns<Contract> = {
         : isSet(object.notify_overdue)
         ? globalThis.Boolean(object.notify_overdue)
         : false,
+      notify_operation_id: isSet(object.notifyOperationId)
+        ? globalThis.String(object.notifyOperationId)
+        : isSet(object.notify_operation_id)
+        ? globalThis.String(object.notify_operation_id)
+        : "",
     };
   },
 
@@ -1430,6 +1437,9 @@ export const Contract: MessageFns<Contract> = {
     }
     if (message.notify_overdue !== false) {
       obj.notifyOverdue = message.notify_overdue;
+    }
+    if (message.notify_operation_id !== "") {
+      obj.notifyOperationId = message.notify_operation_id;
     }
     return obj;
   },

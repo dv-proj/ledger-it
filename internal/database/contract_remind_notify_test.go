@@ -155,9 +155,11 @@ func TestListNearestContractOperations(t *testing.T) {
 	}
 	got := map[ledger.ContractID]string{}
 	for _, x := range list {
-		got[x.ID] = itoa(x.NotifyDate) + "/" + map[bool]string{true: "overdue", false: "-"}[x.NotifyOverdue]
+		got[x.ID] = itoa(x.NotifyDate) + "/" + map[bool]string{true: "overdue", false: "-"}[x.NotifyOverdue] + "/" +
+			string(x.NotifyOperation)
 	}
-	wantList := map[ledger.ContractID]string{a.ID: "20260215/-", b.ID: "0/-", c.ID: "20260115/overdue", d.ID: "0/-", draft.ID: "0/-"}
+	wantList := map[ledger.ContractID]string{a.ID: "20260215/-/payment", b.ID: "0/-/", c.ID: "20260115/overdue/payment", d.ID: "0/-/",
+		draft.ID: "0/-/"}
 	if !reflect.DeepEqual(got, wantList) {
 		t.Errorf("list notify dates = %v, want %v", got, wantList)
 	}

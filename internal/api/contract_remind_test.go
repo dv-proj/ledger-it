@@ -42,10 +42,12 @@ func TestListNearestContractOperations(t *testing.T) {
 			t.Errorf("nearest: %s, %+v, want %s", resp.Result, resp.Error, want)
 		}
 	}
-	env.contract.GetContractMock.Expect(minimock.AnyContext, 3).Return(ledger.Contract{ID: 3, NotifyDate: 20260215, NotifyOverdue: true}, nil)
+	env.contract.GetContractMock.Expect(minimock.AnyContext, 3).Return(ledger.Contract{ID: 3, NotifyDate: 20260215, NotifyOverdue: true,
+		NotifyOperation: ledger.ContractOpPayment}, nil)
 	resp = env.call(ledgerpb.ContractServiceGetContractMethod, `{"id":3}`)
 	if resp.Error != nil || !strings.Contains(string(resp.Result), `"notify_date":"20260215"`) ||
-		!strings.Contains(string(resp.Result), `"notify_overdue":true`) {
+		!strings.Contains(string(resp.Result), `"notify_overdue":true`) ||
+		!strings.Contains(string(resp.Result), `"notify_operation_id":"payment"`) {
 		t.Errorf("get: %s, %+v", resp.Result, resp.Error)
 	}
 }
