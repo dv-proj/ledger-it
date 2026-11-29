@@ -382,6 +382,19 @@ func TestContractCreateUpdateDeleteList(t *testing.T) {
 		t.Fatal(vs, err)
 	}
 	env.postOp(c2, ledger.ContractOpOpen)
+	// Наборы шире и глубже набора env.cp подходят под фильтр по нему.
+	wider, child := env.coveredSets(env.cp, "CF")
+	in3 := env.in()
+	in3.AnalyticSetID = wider
+	c3, vs, err := env.svc.CreateContract(env.ctx, in3, false)
+	if err != nil || len(vs) > 0 {
+		t.Fatal(vs, err)
+	}
+	in3.AnalyticSetID = child
+	c4, vs, err := env.svc.CreateContract(env.ctx, in3, false)
+	if err != nil || len(vs) > 0 {
+		t.Fatal(vs, err)
+	}
 	ids := func(f ledger.ContractFilter) []ledger.ContractID {
 		list, lerr := env.svc.ListContracts(env.ctx, f)
 		if lerr != nil {
@@ -397,14 +410,16 @@ func TestContractCreateUpdateDeleteList(t *testing.T) {
 		f    ledger.ContractFilter
 		want []ledger.ContractID
 	}{
-		"all (newest first)": {ledger.ContractFilter{}, []ledger.ContractID{c2.ID, c.ID}},
+		"all (newest first)": {ledger.ContractFilter{}, []ledger.ContractID{c4.ID, c3.ID, c2.ID, c.ID}},
 		"number":             {ledger.ContractFilter{Number: " " + itoa(int64(c2.ID)) + " "}, []ledger.ContractID{c2.ID}},
 		"number no match":    {ledger.ContractFilter{Number: "99"}, nil},
-		"kind":               {ledger.ContractFilter{Kind: ledger.ContractKindWork}, []ledger.ContractID{c2.ID, c.ID}},
+		"kind":               {ledger.ContractFilter{Kind: ledger.ContractKindWork}, []ledger.ContractID{c4.ID, c3.ID, c2.ID, c.ID}},
 		"unknown kind":       {ledger.ContractFilter{Kind: "x"}, nil},
 		"state open":         {ledger.ContractFilter{State: ledger.ContractOpen}, []ledger.ContractID{c2.ID}},
-		"state draft":        {ledger.ContractFilter{State: ledger.ContractDraft}, []ledger.ContractID{c.ID}},
-		"analytic set":       {ledger.ContractFilter{AnalyticSet: env.cp}, []ledger.ContractID{c.ID}},
+		"state draft":        {ledger.ContractFilter{State: ledger.ContractDraft}, []ledger.ContractID{c4.ID, c3.ID, c.ID}},
+		"analytic set":       {ledger.ContractFilter{AnalyticSet: env.cp}, []ledger.ContractID{c4.ID, c3.ID, c.ID}},
+		"child set":          {ledger.ContractFilter{AnalyticSet: child}, []ledger.ContractID{c4.ID}},
+		"unknown set":        {ledger.ContractFilter{AnalyticSet: 999999}, nil},
 	} {
 		if got := ids(tc.f); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: ids = %v, want %v", name, got, tc.want)

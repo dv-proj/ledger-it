@@ -177,11 +177,11 @@ func (s *Service) ListPurchTables(ctx context.Context, f ledger.PurchFilter) ([]
 		return nil, ErrNoDatabase
 	}
 	where := `(? = 0 OR d.date_time >= ?) AND (? = 0 OR d.date_time <= ?)
-	  AND (? = 0 OR d.analytic_set_id = +?)
+	  AND (? = 0 OR d.analytic_set_id IS NOT NULL AND ` + analyticSetCoversCond("d.analytic_set_id") + `)
 	  AND (? = 0 OR d.location_id = ?)
 	  AND (? = 0 OR (? = 1 AND d.ledger_batch_id IS NOT NULL) OR (? = 2 AND d.ledger_batch_id IS NULL))`
 	args := []any{f.DateFrom, f.DateFrom, f.DateTo, f.DateTo, int64(f.AnalyticSet), int64(f.AnalyticSet),
-		int64(f.Location), int64(f.Location), int(f.Posted), int(f.Posted), int(f.Posted)}
+		int64(f.AnalyticSet), int64(f.Location), int64(f.Location), int(f.Posted), int(f.Posted), int(f.Posted)}
 	numCond, numArgs := docNumberCond("d.id", ledger.DocNumberFilter(f.Number))
 	return loadPurchTables(ctx, db, where+` AND `+numCond, append(args, numArgs...)...)
 }

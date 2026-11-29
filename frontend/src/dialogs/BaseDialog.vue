@@ -5,7 +5,7 @@ import {getDialogBounds, saveDialogBounds} from '@/api/shell'
 import AppIcon from '@/components/AppIcon.vue'
 import {useI18n} from '@/i18n'
 import type {IconName} from '@/icons/registry'
-import {clampRect, type Edge, isValidRect, moveRect, type Rect, resizeRect, restoreRect, type Size} from './bounds'
+import {clampRect, type Edge, isValidRect, MIN_SIZE, moveRect, type Rect, resizeRect, restoreRect, type Size} from './bounds'
 
 // resizable - заголовок перетаскивается, рамка тянется; boundsKey - запоминать и восстанавливать положение и размер между запусками.
 // altSubmitOnCtrlShiftEnter - Ctrl+Shift+Enter вызывает altSubmit.
@@ -19,6 +19,7 @@ const emit = defineEmits<{ close: []; submit: []; altSubmit: [] }>()
 const {t} = useI18n()
 const titleId = useId()
 const dialog = ref<HTMLElement | null>(null)
+const footer = ref<HTMLElement | null>(null)
 let previous: HTMLElement | null = null
 
 const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]),[href],input,select,textarea,[tabindex]:not([tabindex="-1"])'
@@ -30,6 +31,20 @@ const rect = ref<Rect | null>(null)
 const pending = ref(!!props.boundsKey)
 
 const viewport = (): Size => ({width: window.innerWidth, height: window.innerHeight})
+
+// Наименьший размер диалога: кнопки и флажки подвала помещаются в одну строку
+function minSize(): Size {
+  const el = footer.value
+  if (!el || !dialog.value) return MIN_SIZE
+  const cs = getComputedStyle(el)
+  const items = [...el.children] as HTMLElement[]
+  const content = items.reduce((sum, item) => sum + item.getBoundingClientRect().width, 0)
+  const gaps = (parseFloat(cs.columnGap) || 0) * Math.max(items.length - 1, 0)
+  const padding = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0)
+  const ds = getComputedStyle(dialog.value)
+  const border = (parseFloat(ds.borderLeftWidth) || 0) + (parseFloat(ds.borderRightWidth) || 0)
+  return {width: Math.max(MIN_SIZE.width, Math.ceil(content + gaps + padding + border)), height: MIN_SIZE.height}
+}
 
 const dialogStyle = computed(() => {
   if (rect.value) {
@@ -46,7 +61,7 @@ onMounted(async () => {
   ;(first ?? dialog.value)?.focus()
   if (props.resizable) window.addEventListener('resize', onWindowResize)
   if (props.boundsKey) {
-    const saved = restoreRect(await getDialogBounds(props.boundsKey), viewport())
+    const saved = restoreRect(await getDialogBounds(props.boundsKey), viewport(), minSize())
     if (saved && !rect.value) rect.value = saved
     pending.value = false
   }
@@ -59,19 +74,20 @@ onBeforeUnmount(() => {
 
 // При изменении окна приложения диалог остаётся внутри него (в сохранённые границы это не пишется)
 function onWindowResize(): void {
-  if (rect.value) rect.value = clampRect(rect.value, viewport())
+  if (rect.value) rect.value = clampRect(rect.value, viewport(), minSize())
 }
 
 // Перетаскивание заголовка и рамки: движение применяется к границам на момент нажатия, сохранение - по отпусканию
-let drag: { edge: Edge | null; startX: number; startY: number; start: Rect } | null = null
+let drag: { edge: Edge | null; startX: number; startY: number; start: Rect; min: Size } | null = null
 
 function startDrag(e: PointerEvent, edge: Edge | null): void {
   if (!props.resizable || !dialog.value || e.button > 0) return
   e.preventDefault()
   const box = dialog.value.getBoundingClientRect()
-  const start = rect.value ?? clampRect({x: box.left, y: box.top, width: box.width, height: box.height}, viewport())
+  const min = minSize()
+  const start = rect.value ?? clampRect({x: box.left, y: box.top, width: box.width, height: box.height}, viewport(), min)
   rect.value = start
-  drag = {edge, startX: e.clientX, startY: e.clientY, start}
+  drag = {edge, startX: e.clientX, startY: e.clientY, start, min}
   window.addEventListener('pointermove', onDragMove)
   window.addEventListener('pointerup', onDragEnd)
   window.addEventListener('pointercancel', onDragEnd)
@@ -81,7 +97,7 @@ function onDragMove(e: PointerEvent): void {
   if (!drag) return
   const dx = e.clientX - drag.startX
   const dy = e.clientY - drag.startY
-  rect.value = drag.edge ? resizeRect(drag.start, drag.edge, dx, dy, viewport()) : moveRect(drag.start, dx, dy, viewport())
+  rect.value = drag.edge ? resizeRect(drag.start, drag.edge, dx, dy, viewport(), drag.min) : moveRect(drag.start, dx, dy, viewport(), drag.min)
 }
 
 function stopDrag(): void {
@@ -141,7 +157,7 @@ function onKeydown(e: KeyboardEvent) {
                 @pointerdown.stop @click="emit('close')">×</button>
       </header>
       <div class="dialog-body"><slot/></div>
-      <footer class="dialog-footer">
+      <footer ref="footer" class="dialog-footer">
         <slot name="footer">
           <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t('dialog.close') }}</button>
         </slot>
@@ -165,7 +181,7 @@ function onKeydown(e: KeyboardEvent) {
 .dialog-x:hover { background: var(--border); }
 .dialog-title.draggable { cursor: move; user-select: none; touch-action: none; }
 .dialog-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 14px 12px; user-select: text; cursor: auto; }
-.dialog-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; }
+.dialog-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 8px 12px; }
 /* Невидимые зоны растяжения по краям и углам рамки */
 .grip { position: absolute; z-index: 1; touch-action: none; }
 .grip-n, .grip-s { left: 10px; right: 10px; height: 5px; cursor: ns-resize; }

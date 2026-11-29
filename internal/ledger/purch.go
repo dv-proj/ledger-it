@@ -112,7 +112,8 @@ func (t PurchTable) ExpensePrefer() []CurrencyID {
 type PurchFilter struct {
 	// DateFrom и DateTo - границы date_time включительно (YYYYMMDDhhmmss).
 	DateFrom, DateTo int64
-	// AnalyticSet - набор аналитик закупки (точное совпадение); 0 - любой.
+	// AnalyticSet - фильтр по набору аналитик закупки: набор со значениями фильтра или их потомками (другие аналитики
+	// набора не мешают); 0 - любой.
 	AnalyticSet AnalyticSetID
 	// Location - склад.
 	Location LocationID

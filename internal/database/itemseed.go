@@ -9,11 +9,10 @@ import (
 )
 
 // seedItemTypes добавляет недостающие типы номенклатуры с названиями на языке lang; существующие строки не
-// меняются, поэтому вызов идемпотентен. Порядок показа - позиция типа в ledger.ItemTypes() с шагом sortOrderStep.
+// меняются, поэтому вызов идемпотентен. Строки добавляются в порядке ledger.ItemTypes() (порядок показа - sortOrderValue).
 func seedItemTypes(ctx context.Context, e execer, lang i18n.Lang) error {
-	for i, t := range ledger.ItemTypes() {
-		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO item_type (id, label, sort_order) VALUES (?, ?, `+sortOrderValue("item_type")+`)`,
-			string(t), i18n.T(lang, t.NameKey()), (i+1)*sortOrderStep, (i+1)*sortOrderStep); err != nil {
+	for _, t := range ledger.ItemTypes() {
+		if err := seedEnumRow(ctx, e, "item_type", string(t), i18n.T(lang, t.NameKey())); err != nil {
 			return fmt.Errorf("seed item type %q: %w", t, err)
 		}
 	}

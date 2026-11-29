@@ -7,9 +7,6 @@ import (
 	"fmt"
 	"strings"
 
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
-
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
@@ -273,8 +270,8 @@ func deleteCurrencyTx(ctx context.Context, tx *sql.Tx, id ledger.CurrencyID) ([]
 
 // isConstraintError сообщает, что ошибка - нарушение ограничения SQLite (внешний ключ, CHECK, RAISE в триггере).
 func isConstraintError(err error) bool {
-	var se *sqlite.Error
-	return errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_CONSTRAINT
+	_, _, ok := constraintFailure(err)
+	return ok
 }
 
 // readCurrency читает валюту по коду; неизвестный код - ErrCurrencyNotFound.

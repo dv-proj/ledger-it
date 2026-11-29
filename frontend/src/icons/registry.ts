@@ -62,6 +62,8 @@ export const ICONS = {
   listTree: ['M21 12h-8', 'M21 6H8', 'M21 18h-8', 'M3 6h1', 'M3 6v12', 'M3 12h5', 'M3 18h5'],
   // комбинации аналитик: сетка
   grid: ['M3 3h18v18H3z', 'M3 9h18', 'M3 15h18', 'M9 3v18', 'M15 3v18'],
+  // перечисления: маркированный список
+  list: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3 6h1', 'M3 12h1', 'M3 18h1'],
   // план счетов
   tree: ['M21 12h-8', 'M21 6H8', 'M21 18h-8', 'M3 6v4a2 2 0 0 0 2 2h3', 'M3 10v6a2 2 0 0 0 2 2h3'],
 } as const satisfies Record<string, readonly string[]>

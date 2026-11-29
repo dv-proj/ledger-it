@@ -326,7 +326,7 @@ func TestInventPostedProtection(t *testing.T) {
 	}
 }
 
-// Строки ledger_operation и invent_operation добавляет код: на языке БД, с шагом sort_order 100.
+// Строки ledger_operation и invent_operation добавляет код: на языке БД, в порядке кода с шагом sort_order 100.
 func TestInventSeedsOnCreate(t *testing.T) {
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
 		t.Run(string(lang), func(t *testing.T) {
@@ -334,7 +334,7 @@ func TestInventSeedsOnCreate(t *testing.T) {
 			p := env.params()
 			p.Language = lang
 			env.create("a.ledgerit", p, Options{})
-			want := "income=" + i18n.T(lang, "invent_operation.income") + "=100;transfer=" + i18n.T(lang, "invent_operation.transfer") + "=300;correction=" + i18n.T(lang, "invent_operation.correction") + "=400;writeoff=" + i18n.T(lang, "invent_operation.writeoff") + "=500"
+			want := "income=" + i18n.T(lang, "invent_operation.income") + "=100;transfer=" + i18n.T(lang, "invent_operation.transfer") + "=200;correction=" + i18n.T(lang, "invent_operation.correction") + "=300;writeoff=" + i18n.T(lang, "invent_operation.writeoff") + "=400"
 			if got := env.queryStr(`SELECT group_concat(id || '=' || label || '=' || sort_order, ';') FROM invent_operation`); got != want {
 				t.Errorf("invent_operation = %q, want %q", got, want)
 			}
@@ -357,7 +357,8 @@ func TestInventSeedsOnCreate(t *testing.T) {
 	}
 }
 
-// При открытии БД недостающие строки добавляются, существующие и их названия не меняются.
+// При открытии БД недостающие строки добавляются в порядке кода после существующих, существующие и их названия не
+// меняются.
 func TestInventSeedsOnOpen(t *testing.T) {
 	env := newTestEnv(t)
 	path := env.create("a.ledgerit", env.params(), Options{})
@@ -377,13 +378,13 @@ func TestInventSeedsOnOpen(t *testing.T) {
 	}
 	reopen()
 	if env.queryInt(`SELECT count(*) FROM invent_operation WHERE id = 'income' AND label = 'Receipt' AND sort_order = 100`) != 1 ||
-		env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'invent_income' AND is_auto = 1 AND sort_order = 300`) != 1 ||
-		env.queryInt(`SELECT count(*) FROM invent_operation WHERE id = 'writeoff' AND label = 'Writeoff' AND sort_order = 500`) != 1 ||
-		env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'invent_writeoff' AND is_auto = 1 AND sort_order = 600`) != 1 ||
-		env.queryInt(`SELECT count(*) FROM invent_operation WHERE id = 'correction' AND label = 'Correction' AND sort_order = 400`) != 1 ||
-		env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'invent_correction' AND is_auto = 1 AND sort_order = 500`) != 1 ||
-		env.queryInt(`SELECT count(*) FROM invent_operation WHERE id = 'transfer' AND label = 'Transfer' AND sort_order = 300`) != 1 ||
-		env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'invent_transfer' AND is_auto = 1 AND sort_order = 400`) != 1 {
+		env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'invent_income' AND is_auto = 1 AND sort_order = 2100`) != 1 ||
+		env.queryInt(`SELECT count(*) FROM invent_operation WHERE id = 'writeoff' AND label = 'Writeoff' AND sort_order = 400`) != 1 ||
+		env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'invent_writeoff' AND is_auto = 1 AND sort_order = 2400`) != 1 ||
+		env.queryInt(`SELECT count(*) FROM invent_operation WHERE id = 'correction' AND label = 'Correction' AND sort_order = 300`) != 1 ||
+		env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'invent_correction' AND is_auto = 1 AND sort_order = 2300`) != 1 ||
+		env.queryInt(`SELECT count(*) FROM invent_operation WHERE id = 'transfer' AND label = 'Transfer' AND sort_order = 200`) != 1 ||
+		env.queryInt(`SELECT count(*) FROM ledger_operation WHERE id = 'invent_transfer' AND is_auto = 1 AND sort_order = 2200`) != 1 {
 		t.Error("operations are not added on open")
 	}
 	if err := env.exec(`UPDATE invent_operation SET label = 'Custom ' || id`); err != nil {

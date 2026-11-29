@@ -66,6 +66,8 @@ type db interface {
 	CreateUnit(ctx context.Context, in ledger.UnitInput) (ledger.Unit, []ledger.Violation, error)
 	UpdateUnit(ctx context.Context, id ledger.UnitID, in ledger.UnitInput) (ledger.Unit, []ledger.Violation, error)
 	DeleteUnit(ctx context.Context, id ledger.UnitID) ([]ledger.Violation, error)
+	ListEnumItems(ctx context.Context, code ledger.EnumCode) ([]ledger.EnumItem, error)
+	UpdateEnumItems(ctx context.Context, code ledger.EnumCode, items []ledger.EnumItem) ([]ledger.EnumItem, []ledger.Violation, error)
 	ListItemGroups(ctx context.Context) ([]ledger.ItemGroup, error)
 	CreateItemGroup(ctx context.Context, in ledger.ItemGroupInput) (ledger.ItemGroup, []ledger.Violation, error)
 	UpdateItemGroup(ctx context.Context, id ledger.ItemGroupID,
@@ -196,6 +198,8 @@ type Shell struct {
 	dbTitle string
 	// startupError - текст ошибки открытия последней БД при старте.
 	startupError string
+	// fatal - реакция на ошибку, после которой приложение закрывается (SetFatalHandler); nil - только лог.
+	fatal FatalHandler
 }
 
 // New создает оболочку с уже загруженным состоянием.
@@ -275,8 +279,15 @@ func (s *Shell) SetWAL(ctx context.Context, enabled bool) error {
 	return nil
 }
 
-// OpenDatabase открывает БД по выбранному пути и запоминает его.
+// OpenDatabase открывает БД по выбранному пути и запоминает его. Фатальная ошибка (FatalMessage) передается
+// обработчику SetFatalHandler.
 func (s *Shell) OpenDatabase(ctx context.Context, path database.Path) error {
+	err := s.openDatabase(ctx, path)
+	s.checkFatal(err)
+	return err
+}
+
+func (s *Shell) openDatabase(ctx context.Context, path database.Path) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.db.Open(ctx, path, s.optionsLocked()); err != nil {
@@ -287,8 +298,16 @@ func (s *Shell) OpenDatabase(ctx context.Context, path database.Path) error {
 }
 
 // CreateDatabase создает БД по выбранному пути, открывает ее и запоминает путь. При нарушениях проверки
-// параметров возвращает их и ничего не меняет.
+// параметров возвращает их и ничего не меняет. Фатальная ошибка (FatalMessage) передается обработчику
+// SetFatalHandler.
 func (s *Shell) CreateDatabase(ctx context.Context, path database.Path,
+	params database.CreateParams) (database.Info, []ledger.Violation, error) {
+	info, vs, err := s.createDatabase(ctx, path, params)
+	s.checkFatal(err)
+	return info, vs, err
+}
+
+func (s *Shell) createDatabase(ctx context.Context, path database.Path,
 	params database.CreateParams) (database.Info, []ledger.Violation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -525,6 +544,21 @@ func (s *Shell) DeleteUnit(ctx context.Context, id ledger.UnitID) ([]ledger.Viol
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.DeleteUnit(ctx, id)
+}
+
+// ListEnumItems возвращает строки перечисления открытой БД по порядку показа.
+func (s *Shell) ListEnumItems(ctx context.Context, code ledger.EnumCode) ([]ledger.EnumItem, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListEnumItems(ctx, code)
+}
+
+// UpdateEnumItems изменяет названия и порядок показа строк перечисления открытой БД; при нарушениях возвращает их.
+func (s *Shell) UpdateEnumItems(ctx context.Context, code ledger.EnumCode,
+	items []ledger.EnumItem) ([]ledger.EnumItem, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateEnumItems(ctx, code, items)
 }
 
 // ListItemGroups возвращает группы номенклатуры открытой БД в порядке обхода дерева.
@@ -769,22 +803,28 @@ func (s *Shell) CloseDatabase() error {
 }
 
 // OpenLastDatabase открывает БД, запомненную в прошлом запуске. При ошибке пишет в лог,
-// запоминает текст ошибки для фронтенда (Snapshot.StartupError) и забывает путь.
+// запоминает текст ошибки для фронтенда (Snapshot.StartupError) и забывает путь; фатальная ошибка (FatalMessage)
+// передается обработчику SetFatalHandler.
 func (s *Shell) OpenLastDatabase(ctx context.Context) {
+	s.checkFatal(s.openLastDatabase(ctx))
+}
+
+func (s *Shell) openLastDatabase(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	path := s.state.DBPath
 	if path == "" {
-		return
+		return nil
 	}
 	if err := s.db.Open(ctx, path, s.optionsLocked()); err != nil {
 		s.log.Error("failed to open the last database", "path", path, "err", err)
 		s.startupError = fmt.Sprintf("open database %q: %v", path, err)
 		s.state.DBPath = ""
 		s.persistLocked()
-		return
+		return err
 	}
 	s.opened(ctx, path)
+	return nil
 }
 
 // SaveWindow сохраняет состояние окна. Для развернутого окна запоминается только флаг,

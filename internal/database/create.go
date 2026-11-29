@@ -147,19 +147,7 @@ func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []led
 		params.CodeSeparator, params.DateFormat, params.TimeFormat, params.DecimalSeparator); err != nil {
 		return fmt.Errorf("seed settings: %w", err)
 	}
-	if err = seedKinds(ctx, tx, params.Language); err != nil {
-		return err
-	}
-	if err = seedOperations(ctx, tx, params.Language); err != nil {
-		return err
-	}
-	if err = seedContractDictionaries(ctx, tx, params.Language); err != nil {
-		return err
-	}
-	if err = seedInventOperations(ctx, tx, params.Language); err != nil {
-		return err
-	}
-	if err = seedItemTypes(ctx, tx, params.Language); err != nil {
+	if err = seedEnums(ctx, tx, params.Language); err != nil {
 		return err
 	}
 	if err = seedItemCatalogs(ctx, tx, params.Language); err != nil {

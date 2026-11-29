@@ -1,6 +1,7 @@
 import {computed, type Ref} from 'vue'
 import {openBatchesTab} from '@/batches/openTab'
 import {openReference} from '@/catalog/references'
+import {ENUM_CODES, type EnumCode, enumTitleKey} from '@/enums/codes'
 import type {IconName} from '@/icons/registry'
 import {WINDOW_ICONS} from '@/icons/windows'
 import {useDialogs} from '@/dialogs/store'
@@ -54,6 +55,12 @@ export type CommandId =
   | 'periodClose.open'
   | 'app.exit'
   | 'app.about'
+  | EnumCommandId
+
+// Команды окон перечислений: по одной на код перечисления
+export type EnumCommandId = `enums.${EnumCode}.open`
+
+export const enumCommandId = (code: EnumCode): EnumCommandId => `enums.${code}.open`
 
 export interface Command {
   id: CommandId
@@ -66,6 +73,12 @@ export interface Command {
 const shell = useShell()
 const dialogs = useDialogs()
 const always = computed(() => true)
+
+// Команды перечислений: одно общее окно, параметр - код перечисления
+const enumCommands = Object.fromEntries(ENUM_CODES.map((code): [EnumCommandId, Command] => {
+  const id = enumCommandId(code)
+  return [id, {id, labelKey: enumTitleKey(code), icon: WINDOW_ICONS.enums, enabled: shell.hasDatabase, run: () => dialogs.openEnum(code)}]
+})) as Record<EnumCommandId, Command>
 
 // Единый реестр: меню и панель инструментов берут подписи, доступность и обработчики отсюда
 const commands: Record<CommandId, Command> = {
@@ -107,6 +120,7 @@ const commands: Record<CommandId, Command> = {
   'periodClose.open': {id: 'periodClose.open', labelKey: 'menu.operations.period_close', icon: WINDOW_ICONS.periodClose, enabled: shell.hasDatabase, run: openPeriodCloseTab},
   'app.exit': {id: 'app.exit', labelKey: 'menu.file.exit', enabled: always, run: shell.exit},
   'app.about': {id: 'app.about', labelKey: 'menu.about', enabled: always, run: dialogs.openAbout},
+  ...enumCommands,
 }
 
 export function useCommands(): Record<CommandId, Command> {

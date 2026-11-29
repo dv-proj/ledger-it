@@ -8,6 +8,7 @@ import AboutDialog from './AboutDialog.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import CreateDatabaseDialog from './CreateDatabaseDialog.vue'
 import MessageDialog from './MessageDialog.vue'
+import EnumItemsDialog from '@/enums/EnumItemsDialog.vue'
 import CurrenciesDialog from '@/currencies/CurrenciesDialog.vue'
 import ItemsDialog from '@/items/ItemsDialog.vue'
 import LocationsDialog from '@/locations/LocationsDialog.vue'
@@ -17,7 +18,7 @@ import UnitsDialog from '@/units/UnitsDialog.vue'
 import SettingsDialog from './SettingsDialog.vue'
 import {useDialogs} from './store'
 
-const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, currenciesOpen, locationsOpen, unitsOpen, itemsOpen, salaryAccountsOpen, analyticsOpen, analyticValuesOpen, analyticSetsOpen, pickers, finishPick, closeMessage, answerConfirm, closeAbout, closeCreateDatabase, closeSettings, closeRates, closeCurrencies, closeLocations, closeUnits, closeItems, closeSalaryAccounts, closeAnalytics, closeAnalyticValues, closeAnalyticSets} = useDialogs()
+const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, currenciesOpen, locationsOpen, unitsOpen, itemsOpen, salaryAccountsOpen, analyticsOpen, analyticValuesOpen, analyticSetsOpen, enumCode, pickers, finishPick, closeMessage, answerConfirm, closeAbout, closeCreateDatabase, closeSettings, closeRates, closeCurrencies, closeLocations, closeUnits, closeItems, closeSalaryAccounts, closeAnalytics, closeAnalyticValues, closeAnalyticSets, closeEnum} = useDialogs()
 </script>
 
 <template>
@@ -33,6 +34,8 @@ const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, curre
   <AnalyticsDialog v-if="analyticsOpen" @close="closeAnalytics"/>
   <AnalyticValuesDialog v-if="analyticValuesOpen" @close="closeAnalyticValues"/>
   <AnalyticSetsDialog v-if="analyticSetsOpen" @close="closeAnalyticSets"/>
+  <!-- Ключ - код: смена перечисления открывает окно заново -->
+  <EnumItemsDialog v-if="enumCode" :key="enumCode" :code="enumCode" @close="closeEnum"/>
   <!-- Окна справочников в режиме выбора: отдельный слой после остальных окон, чтобы показываться поверх вызвавшего их диалога -->
   <template v-for="p in pickers" :key="p.key">
     <UnitsDialog v-if="p.kind === 'units'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>

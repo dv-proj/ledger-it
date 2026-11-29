@@ -9,6 +9,7 @@ import {ContractServiceDefinition} from './gen/contract'
 import {ContractSalaryAccountServiceDefinition} from './gen/contract_salary_account'
 import {CurrencyServiceDefinition} from './gen/currency'
 import {DatabaseServiceDefinition} from './gen/database'
+import {EnumServiceDefinition} from './gen/enum'
 import {ExchangeServiceDefinition} from './gen/exchange'
 import {ExchangeRateServiceDefinition} from './gen/exchangerate'
 import {InventServiceDefinition} from './gen/invent'
@@ -115,6 +116,7 @@ export const contractSalaryAccountService = createClient(ContractSalaryAccountSe
 export const contractService = createClient(ContractServiceDefinition)
 export const currencyService = createClient(CurrencyServiceDefinition)
 export const databaseService = createClient(DatabaseServiceDefinition)
+export const enumService = createClient(EnumServiceDefinition)
 export const exchangeRateService = createClient(ExchangeRateServiceDefinition)
 export const exchangeService = createClient(ExchangeServiceDefinition)
 export const inventService = createClient(InventServiceDefinition)

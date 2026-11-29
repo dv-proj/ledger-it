@@ -1,11 +1,15 @@
 package database
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"math/rand/v2"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/dv-proj/ledger-it/internal/i18n"
 	"github.com/dv-proj/ledger-it/internal/ledger"
@@ -19,26 +23,65 @@ type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-// sortOrderValue - выражение SQL для sort_order новой строки перечисления table: порядок кода (параметр, передается
-// дважды), а если он уже занят (sort_order уникален) - следующий после наибольшего. Порядок существующих строк не
-// меняется.
+// sortOrderValue - выражение SQL для sort_order новой строки перечисления table: следующий после наибольшего в
+// таблице (в пустой таблице - sortOrderStep). Строки заполняются в порядке показа из кода, поэтому новая БД получает
+// 100, 200, 300...; в существующей БД новая строка встает последней, порядок существующих строк не меняется.
 func sortOrderValue(table string) string {
-	return `CASE WHEN EXISTS (SELECT 1 FROM ` + table + ` WHERE sort_order = ?) THEN (SELECT max(sort_order) FROM ` + table +
-		`) + ` + strconv.Itoa(sortOrderStep) + ` ELSE ? END`
+	return `(SELECT coalesce(max(sort_order), 0) + ` + strconv.Itoa(sortOrderStep) + ` FROM ` + table + `)`
+}
+
+// seedLabelAttempts - число попыток добавить строку перечисления, если ее название из кода занято другой строкой.
+const seedLabelAttempts = 10
+
+// seedCol - дополнительный столбец новой строки перечисления и его значение.
+type seedCol struct {
+	name  string
+	value any
+}
+
+// seedEnumRow добавляет строку id перечисления code с порядком sortOrderValue, если строки с таким id еще нет:
+// наличие строки определяется только id, существующая строка не меняется. Если название из кода уже занято другой
+// строкой (например, его дал ей пользователь), строка все равно добавляется: к названию дописывается случайное
+// число, попыток - seedLabelAttempts. Неудачная попытка откатывает только свой оператор, транзакция остается
+// пригодной.
+func seedEnumRow(ctx context.Context, e execer, code ledger.EnumCode, id, label string, extra ...seedCol) error {
+	t, err := lookupEnum(code)
+	if err != nil {
+		return err
+	}
+	cols, vals := []string{"id", t.label, "sort_order"}, []string{"?", "?", sortOrderValue(t.table)}
+	extraArgs := make([]any, len(extra))
+	for i, c := range extra {
+		cols = append(cols, c.name)
+		vals = append(vals, "?")
+		extraArgs[i] = c.value
+	}
+	query := `INSERT INTO ` + t.table + ` (` + strings.Join(cols, ", ") + `) VALUES (` + strings.Join(vals, ", ") +
+		`) ON CONFLICT (id) DO NOTHING`
+	try := label
+	for attempt := 1; ; attempt++ {
+		_, err = e.ExecContext(ctx, query, append([]any{id, try}, extraArgs...)...)
+		if err == nil || !t.labelTaken(err) {
+			return err
+		}
+		if attempt == seedLabelAttempts {
+			return fmt.Errorf("no free label for %s %q after %d attempts: %w", t.table, id, attempt, err)
+		}
+		try = label + " " + strconv.Itoa(rand.IntN(10000)) //nolint:gosec // число лишь различает названия
+	}
 }
 
 // seedOperations добавляет недостающие типы операций с названиями на языке lang и признаком автоматической
 // операции (is_auto); у существующих строк название и порядок не меняются, а is_auto приводится к значению
 // типа в коде (строки, созданные до появления столбца, получили 0), поэтому вызов идемпотентен.
 func seedOperations(ctx context.Context, e execer, lang i18n.Lang) error {
-	for i, o := range ledger.Operations() {
+	for _, o := range ledger.Operations() {
 		auto := 0
 		if o.IsAuto() {
 			auto = 1
 		}
-		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO ledger_operation (id, label, sort_order, is_auto)
-			VALUES (?, ?, `+sortOrderValue("ledger_operation")+`, ?)`, string(o), i18n.T(lang, o.NameKey()), (i+1)*sortOrderStep,
-			(i+1)*sortOrderStep, auto); err != nil {
+		if err := seedEnumRow(ctx, e, "ledger_operation", string(o), i18n.T(lang, o.NameKey()),
+			seedCol{"is_auto", auto}); err != nil {
 			return fmt.Errorf("seed ledger operation %q: %w", o, err)
 		}
 		if _, err := e.ExecContext(ctx, `UPDATE ledger_operation SET is_auto = ? WHERE id = ? AND is_auto <> ?`,
@@ -50,8 +93,8 @@ func seedOperations(ctx context.Context, e execer, lang i18n.Lang) error {
 }
 
 // seedContractDictionaries добавляет недостающие виды, состояния и операции договоров и виды погашения кредита с
-// названиями на языке lang (порядок показа - позиция в ledger.ContractKinds/ContractStates/ContractOperations/
-// ContractRepaymentKinds с шагом sortOrderStep) и допустимые
+// названиями на языке lang (строки добавляются в порядке ledger.ContractKinds/ContractStates/ContractOperations/
+// ContractRepaymentKinds, порядок показа - sortOrderValue) и допустимые
 // операции видов (ContractKindID.Operations) с типом операции главной книги по умолчанию (ledger.ContractLedgerLinks;
 // у открытия и закрытия - NULL). Существующие строки не меняются, поэтому вызов идемпотентен; вызывается после
 // seedOperations: связь ссылается на ledger_operation.
@@ -74,9 +117,8 @@ func seedContractDictionaries(ctx context.Context, e execer, lang i18n.Lang) err
 		tables[3].rows = append(tables[3].rows, row{string(k), k.NameKey()})
 	}
 	for _, t := range tables {
-		for i, r := range t.rows {
-			if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO `+t.table+` (id, label, sort_order) VALUES (?, ?, `+sortOrderValue(t.table)+`)`,
-				r.id, i18n.T(lang, r.key), (i+1)*sortOrderStep, (i+1)*sortOrderStep); err != nil {
+		for _, r := range t.rows {
+			if err := seedEnumRow(ctx, e, ledger.EnumCode(t.table), r.id, i18n.T(lang, r.key)); err != nil {
 				return fmt.Errorf("seed %s %q: %w", t.table, r.id, err)
 			}
 		}
@@ -101,12 +143,15 @@ func seedContractDictionaries(ctx context.Context, e execer, lang i18n.Lang) err
 }
 
 // seedInventOperations добавляет недостающие типы складских операций с названиями на языке lang; существующие
-// строки не меняются, поэтому вызов идемпотентен. Порядок показа - ledger.InventOperationID.SortOrder, способ хранения знака - SignMode.
+// строки не меняются, поэтому вызов идемпотентен. Строки добавляются в порядке ledger.InventOperationID.SortOrder
+// (порядок показа - sortOrderValue), способ хранения знака - SignMode.
 func seedInventOperations(ctx context.Context, e execer, lang i18n.Lang) error {
-	for _, o := range ledger.InventOperations() {
-		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO invent_operation (id, label, sort_order, sign_mode)
-			VALUES (?, ?, `+sortOrderValue("invent_operation")+`, ?)`, string(o), i18n.T(lang, o.NameKey()), o.SortOrder(), o.SortOrder(),
-			string(o.SignMode())); err != nil {
+	ops := slices.SortedStableFunc(slices.Values(ledger.InventOperations()), func(a, b ledger.InventOperationID) int {
+		return cmp.Compare(a.SortOrder(), b.SortOrder())
+	})
+	for _, o := range ops {
+		if err := seedEnumRow(ctx, e, "invent_operation", string(o), i18n.T(lang, o.NameKey()),
+			seedCol{"sign_mode", string(o.SignMode())}); err != nil {
 			return fmt.Errorf("seed invent operation %q: %w", o, err)
 		}
 	}
@@ -114,21 +159,34 @@ func seedInventOperations(ctx context.Context, e execer, lang i18n.Lang) error {
 }
 
 // seedKinds добавляет недостающие виды счетов с названиями на языке lang; существующие строки не
-// меняются, поэтому вызов идемпотентен. Порядок показа - позиция вида в ledger.Kinds() с шагом sortOrderStep.
+// меняются, поэтому вызов идемпотентен. Строки добавляются в порядке ledger.Kinds() (порядок показа - sortOrderValue).
 func seedKinds(ctx context.Context, e execer, lang i18n.Lang) error {
-	for i, k := range ledger.Kinds() {
-		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO account_kind (id, name, sort_order, invert_sign)
-			VALUES (?, ?, `+sortOrderValue("account_kind")+`, ?)`, string(k), i18n.T(lang, k.NameKey()), (i+1)*sortOrderStep,
-			(i+1)*sortOrderStep, k.InvertSign()); err != nil {
+	for _, k := range ledger.Kinds() {
+		if err := seedEnumRow(ctx, e, "account_kind", string(k), i18n.T(lang, k.NameKey()),
+			seedCol{"invert_sign", k.InvertSign()}); err != nil {
 			return fmt.Errorf("seed ledger kind %q: %w", k, err)
 		}
 	}
 	return nil
 }
 
-// fillDictionaries добавляет недостающие типы операций (главной книги и складских), виды счетов и типы номенклатуры в уже существующую БД
-// (после миграций) на языке settings.language: их названия зависят от языка, поэтому в миграциях их нет.
-// Если настроек еще нет (пустая БД, создаваемая при открытии), ничего не делает.
+// seedEnums добавляет недостающие строки всех перечислений на языке lang (типы операций главной книги, договорные
+// перечисления, типы складских операций, виды счетов, типы номенклатуры); существующие строки не меняются. Ошибка
+// оборачивается в ErrDictionaryFill.
+func seedEnums(ctx context.Context, e execer, lang i18n.Lang) error {
+	seeds := []func(context.Context, execer, i18n.Lang) error{seedOperations, seedContractDictionaries, seedInventOperations, seedKinds,
+		seedItemTypes}
+	for _, seedFn := range seeds {
+		if err := seedFn(ctx, e, lang); err != nil {
+			return fmt.Errorf("%w: %w", ErrDictionaryFill, err)
+		}
+	}
+	return nil
+}
+
+// fillDictionaries добавляет недостающие строки перечислений (seedEnums) в уже существующую БД (после миграций) на
+// языке settings.language: их названия зависят от языка, поэтому в миграциях их нет. Если настроек еще нет (пустая
+// БД, создаваемая при открытии), ничего не делает. Ошибка заполнения оборачивается в ErrDictionaryFill.
 func fillDictionaries(ctx context.Context, db *sql.DB) error {
 	var lang string
 	if err := db.QueryRowContext(ctx, `SELECT language FROM settings WHERE id = 1`).Scan(&lang); err != nil {
@@ -139,18 +197,14 @@ func fillDictionaries(ctx context.Context, db *sql.DB) error {
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin dictionaries fill: %w", err)
+		return fmt.Errorf("%w: begin: %w", ErrDictionaryFill, err)
 	}
-	seeds := []func(context.Context, execer, i18n.Lang) error{seedOperations, seedContractDictionaries, seedInventOperations, seedKinds,
-		seedItemTypes}
-	for _, seedFn := range seeds {
-		if err = seedFn(ctx, tx, i18n.Lang(lang)); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
+	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	if err = seedEnums(ctx, tx, i18n.Lang(lang)); err != nil {
+		return err
 	}
 	if err = tx.Commit(); err != nil {
-		return fmt.Errorf("commit dictionaries fill: %w", err)
+		return fmt.Errorf("%w: commit: %w", ErrDictionaryFill, err)
 	}
 	return nil
 }

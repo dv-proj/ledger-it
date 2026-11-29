@@ -335,7 +335,8 @@ type ContractFilter struct {
 	Number string
 	Kind   ContractKindID
 	State  ContractStateID
-	// AnalyticSet - набор аналитик договора (или любой его подчиненный).
+	// AnalyticSet - фильтр по набору аналитик договора: набор со значениями фильтра или их потомками (другие аналитики
+	// набора не мешают); 0 - любой.
 	AnalyticSet AnalyticSetID
 }
 

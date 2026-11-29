@@ -20,5 +20,5 @@ const onChange = (e: Event): void => void setOpenAsTabMode(props.reference, (e.t
 </template>
 
 <style scoped>
-.open-as-tab { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; cursor: pointer; }
+.open-as-tab { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; white-space: nowrap; cursor: pointer; }
 </style>
