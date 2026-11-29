@@ -1,6 +1,7 @@
 // Типизированный клиент JSON-RPC 2.0 поверх определений сервисов ts-proto (generic-definitions).
 // Транспорт: POST /rpc (middleware ассет-сервера Wails). Привязки wailsjs здесь не используются.
 import {AccountServiceDefinition} from './gen/account'
+import {AccountActivityServiceDefinition} from './gen/account_activity'
 import {AccountMovementServiceDefinition} from './gen/account_movement'
 import {BatchServiceDefinition} from './gen/batch'
 import {ContractServiceDefinition} from './gen/contract'
@@ -105,6 +106,7 @@ export function createClient<D extends ServiceDefinition>(definition: D): Client
 }
 
 export const accountService = createClient(AccountServiceDefinition)
+export const accountActivityService = createClient(AccountActivityServiceDefinition)
 export const accountMovementService = createClient(AccountMovementServiceDefinition)
 export const batchService = createClient(BatchServiceDefinition)
 export const contractSalaryAccountService = createClient(ContractSalaryAccountServiceDefinition)

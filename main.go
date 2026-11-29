@@ -58,6 +58,7 @@ func main() {
 	ledgerpb.RegisterItemGroupServiceServer(rpc, api.NewItemGroupService(sh))
 	ledgerpb.RegisterItemServiceServer(rpc, api.NewItemService(sh))
 	ledgerpb.RegisterItemStockServiceServer(rpc, api.NewItemStockService(sh))
+	ledgerpb.RegisterAccountActivityServiceServer(rpc, api.NewAccountActivityService(sh))
 	ledgerpb.RegisterBatchServiceServer(rpc, api.NewBatchService(sh))
 	ledgerpb.RegisterExchangeServiceServer(rpc, api.NewExchangeService(sh))
 	ledgerpb.RegisterInventServiceServer(rpc, api.NewInventService(sh))

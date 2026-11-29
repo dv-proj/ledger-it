@@ -13,6 +13,7 @@ import {useColumnWidths} from '@/table/useColumnWidths'
 import {useAccountsList} from './accountsList'
 import {displayMinor, formatBalance, isNegative, missingRatesText} from './tree'
 import {currencyCode} from '@/format/refs'
+import {openAccountActivityTab} from '@/reports/openTab'
 
 const {t} = useI18n()
 const shell = useShell()
@@ -46,6 +47,11 @@ const openNew = (): void => {
 const openEdit = (): void => {
   const a = list.selected.value
   if (a) editor.value = {account: a}
+}
+// Отчет «Движение по счету» по выбранному счету
+const openActivity = (): void => {
+  const a = list.selected.value
+  if (a) openAccountActivityTab(a.id)
 }
 async function onSaved(id: string): Promise<void> {
   editor.value = null
@@ -129,6 +135,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       <button type="button" class="btn" :disabled="!list.selected.value" :title="hotkeyHint(t, 'toolbar.hint.account_edit', 'F7')" @click="openEdit">{{ t('accounts.button.edit') }}</button>
       <button type="button" class="btn" :disabled="!list.selected.value" :title="hotkeyHint(t, 'toolbar.hint.account_delete', 'F8')" @click="list.removeSelected()">{{ t('accounts.button.delete') }}</button>
       <button type="button" class="btn" :disabled="list.loading.value" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" @click="list.reload()">{{ t('accounts.refresh') }}</button>
+      <button type="button" class="btn" data-test="activity" :disabled="!list.selected.value" @click="openActivity">{{ t('accounts.button.activity') }}</button>
     </div>
     <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onKeydown">
       <table :style="tableStyle">

@@ -11,7 +11,7 @@ import {openNewPurch, openPurchTab} from '@/purch/openTab'
 import {openAccountMovementTab, openNewAccountMovement} from '@/movement/openTab'
 import {openNewSales, openSalesTab} from '@/sales/openTab'
 import {openPeriodCloseTab} from '@/periodclose/openTab'
-import {openItemStocksTab} from '@/reports/openTab'
+import {openAccountActivityTab, openItemStocksTab} from '@/reports/openTab'
 import type {MessageKey} from '@/i18n'
 import {useShell} from '@/shell/store'
 
@@ -32,6 +32,7 @@ export type CommandId =
   | 'locations.open'
   | 'salaryAccounts.open'
   | 'itemStocks.open'
+  | 'accountActivity.open'
   | 'batches.open'
   | 'exchanges.open'
   | 'invent.open'
@@ -81,6 +82,7 @@ const commands: Record<CommandId, Command> = {
   'locations.open': {id: 'locations.open', labelKey: 'menu.references.locations', icon: WINDOW_ICONS.locations, enabled: shell.hasDatabase, run: () => openReference('locations')},
   'salaryAccounts.open': {id: 'salaryAccounts.open', labelKey: 'menu.references.salary_accounts', icon: WINDOW_ICONS.salaryAccounts, enabled: shell.hasDatabase, run: () => openReference('salaryAccounts')},
   'itemStocks.open': {id: 'itemStocks.open', labelKey: 'menu.reports.item_stocks', icon: WINDOW_ICONS.itemStocks, enabled: shell.hasDatabase, run: openItemStocksTab},
+  'accountActivity.open': {id: 'accountActivity.open', labelKey: 'menu.reports.account_activity', icon: WINDOW_ICONS.accountActivity, enabled: shell.hasDatabase, run: () => openAccountActivityTab()},
   'batches.open': {id: 'batches.open', labelKey: 'menu.operations.batches', icon: WINDOW_ICONS.batches, enabled: shell.hasDatabase, run: openBatchesTab},
   'exchanges.open': {id: 'exchanges.open', labelKey: 'menu.operations.exchanges', icon: WINDOW_ICONS.exchanges, enabled: shell.hasDatabase, run: openExchangesTab},
   'invent.open': {id: 'invent.open', labelKey: 'menu.operations.invent', icon: WINDOW_ICONS.invent, enabled: shell.hasDatabase, run: openInventTab},

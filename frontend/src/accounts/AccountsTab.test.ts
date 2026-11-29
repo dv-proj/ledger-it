@@ -9,8 +9,10 @@ import {useShell} from '@/shell/store'
 import AccountsTab from './AccountsTab.vue'
 import {useCollapse} from './collapse'
 import {acc} from './testData'
+import {openAccountActivityTab} from '@/reports/openTab'
 
 vi.mock('@/api/shell')
+vi.mock('@/reports/openTab', () => ({openAccountActivityTab: vi.fn()}))
 vi.mock('@/api/rpc', () => ({
   // Перечисления договоров грузятся вместе с остальными (useEnums().load)
   contractService: {listContractKinds: vi.fn(async () => ({kinds: []})), listContractStates: vi.fn(async () => ({states: []})), listContractOperations: vi.fn(async () => ({operations: []})), listContractRepaymentKinds: vi.fn(async () => ({kinds: []}))},
@@ -147,7 +149,7 @@ describe('AccountsTab', () => {
 
   it('labels the buttons without hotkeys', async () => {
     const w = await mountTab()
-    expect(w.findAll('.accounts .btn').map((b) => b.text())).toEqual(['New', 'Edit', 'Delete', 'Refresh'])
+    expect(w.findAll('.accounts .btn').map((b) => b.text())).toEqual(['New', 'Edit', 'Delete', 'Refresh', 'Account activity'])
   })
 
   it('F2 opens a new account next to the selected one', async () => {
@@ -297,5 +299,16 @@ describe('AccountsTab', () => {
     expect(w.findComponent({name: 'AccountDeleteDialog'}).exists()).toBe(false)
     expect(accountService.listAccounts).toHaveBeenCalledTimes(2)
     expect(w.find('tr.selected').text()).toContain('A')
+  })
+
+  it('opens the account activity report for the selected account', async () => {
+    const w = await mountTab()
+    const button = w.find('[data-test=activity]')
+    expect(button.text()).toBe('Account activity')
+    expect(button.attributes('disabled')).toBeDefined()
+    await selectRow(w, 2)
+    expect(button.attributes('disabled')).toBeUndefined()
+    await button.trigger('click')
+    expect(openAccountActivityTab).toHaveBeenCalledWith('3')
   })
 })
