@@ -151,6 +151,68 @@ func insertVendorTemplate(ctx context.Context, tx *sql.Tx, id ledger.ContractID,
 	  VALUES (?, ?, ?, ?, ?, ?)`, int64(id), lines)
 }
 
+// vendorKindStore возвращает хранение вида «С поставщиком» (см. contractKindStore).
+func vendorKindStore() contractKindStore {
+	return contractKindStore{
+		id:        ledger.ContractKindVendor,
+		deleteSQL: `DELETE FROM contract_vendor WHERE contract_id = ?`,
+		// Баланс - остаток счета баланса по всем проведенным проводкам главной книги (по контрагенту договора, если счет
+		// ведется по контрагентам) со знаком проводки.
+		balanceSQL: `+ ifnull((SELECT (SELECT sum(lt.amount) FROM ledger_trans lt
+	                          JOIN ledger_batch lb ON lb.id = lt.ledger_batch_id AND lb.posted = 1
+	                          WHERE lt.ledger_account_id = v.balance_account_id
+	                            AND (` + effectiveCounterpartyRequired + ` = 0 OR lt.counterparty_id = d.counterparty_id))
+	                FROM contract_vendor v JOIN ledger_accounts a ON a.id = v.balance_account_id
+	                WHERE v.contract_id = d.id), 0)`,
+		load: loadContractVendors,
+		write: func(ctx context.Context, tx *sql.Tx, id ledger.ContractID, in ledger.ContractInput) error {
+			if in.Vendor == nil {
+				return nil
+			}
+			return writeContractVendor(ctx, tx, id, in.Currency, *in.Vendor)
+		},
+		inputViolations: func(ctx context.Context, q queryer, _ ledger.ContractID, in ledger.ContractInput) ([]ledger.Violation, error) {
+			if in.Vendor == nil {
+				return nil, nil
+			}
+			return vendorInputViolations(ctx, q, in.Currency, *in.Vendor)
+		},
+		remindDraft: vendorRemindDraft,
+		termsAccounts: func(t ledger.ContractTermsInput) []termsAccount {
+			if v := t.Vendor; v != nil {
+				return []termsAccount{{v.ExpenseAccountID, ledger.FieldContractVendorExpenseAccount, ledger.ContractAccountUnknown}}
+			}
+			return nil
+		},
+		termsViolations: func(ctx context.Context, q dbReader, c ledger.Contract, t ledger.ContractTermsInput) ([]ledger.Violation, error) {
+			if t.Vendor == nil || c.Vendor == nil {
+				return nil, nil
+			}
+			return vendorTermsRefViolations(ctx, q, c.Currency.ID, c.Vendor.BalanceAccount.ID, *t.Vendor)
+		},
+		insertAmend: insertVendorAmendValues,
+		setAmendOld: setVendorAmendOld,
+		applyTerms:  applyVendorTerms,
+		loadAmends:  loadVendorAmends,
+	}
+}
+
+// vendorRemindDraft создает черновик-копию поставки или платежа (возврата) sample договора с поставщиком c с моментом
+// dateTime и примечанием note.
+func vendorRemindDraft(ctx context.Context, tx *sql.Tx, c ledger.Contract, sample ledger.ContractBatch, dateTime int64,
+	note string) (ledger.ContractBatch, []ledger.Violation, error) {
+	if sample.Operation.ID != ledger.ContractOpDelivery {
+		return saveVendorPaymentTx(ctx, tx, 0, ledger.ContractVendorPaymentInput{ContractID: c.ID,
+			Operation: sample.Operation.ID, DateTime: dateTime, Note: note, AccountID: sample.Account.ID, Amount: sample.Amount})
+	}
+	in := ledger.ContractVendorDeliveryInput{ContractID: c.ID, DateTime: dateTime, Note: note, LocationID: sample.Location.ID,
+		AccountID: sample.Account.ID, Amount: sample.Amount}
+	for _, l := range sample.VendorLines {
+		in.Lines = append(in.Lines, l.Input())
+	}
+	return saveVendorDeliveryTx(ctx, tx, 0, in)
+}
+
 // writeContractVendor вставляет реквизиты договора с поставщиком id в валюте currency вместе с шаблоном поставки.
 func writeContractVendor(ctx context.Context, tx *sql.Tx, id ledger.ContractID, currency ledger.CurrencyID,
 	v ledger.ContractVendorInput) error {

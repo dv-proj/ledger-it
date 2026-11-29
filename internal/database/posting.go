@@ -81,7 +81,7 @@ func readBatchHeader(ctx context.Context, q queryer, id ledger.BatchID) (batchHe
 	var h batchHeader
 	var posted, auto int64
 	err := q.QueryRowContext(ctx, `SELECT b.date_time, b.ledger_operation_id, b.posted, o.is_auto
-		FROM ledger_batch b JOIN ledger_operation o ON o.id = b.ledger_operation_id WHERE b.id = ?`,
+		FROM ledger_batch b JOIN ledger_operation o ON o.id = b.ledger_operation_id WHERE b.id = +?`,
 		int64(id)).Scan(&h.DateTime, &h.Operation, &posted, &auto)
 	if errors.Is(err, sql.ErrNoRows) {
 		return batchHeader{}, fmt.Errorf("%w: id %d", ErrBatchNotFound, id)
@@ -104,7 +104,7 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 	LEFT JOIN item i ON i.id = t.item_id
 	LEFT JOIN location loc ON loc.id = t.location_id
 	LEFT JOIN ledger_accounts la ON la.id = loc.account_id
-	WHERE t.ledger_batch_id = ?
+	WHERE t.ledger_batch_id = +?
 	ORDER BY t.id`, int64(id))
 	if err != nil {
 		return nil, fmt.Errorf("read batch lines: %w", err)

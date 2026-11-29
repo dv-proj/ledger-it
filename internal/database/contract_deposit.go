@@ -89,23 +89,22 @@ func insertAmountLines(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchI
 }
 
 // postAmountOperation разносит операцию вклада или кредита либо прочий платеж cur в транзакции tx (см.
-// PostContractBatch): договор открыт, строки на месте; у кредита сумма получений не больше суммы кредита и тело платежа
-// не больше долга (ledger.ContractLoanPostViolations), остаток вклада и долг после проведения не отрицательны (прочий
-// платеж их не меняет); в главную книгу уходит по проводке на строку.
+// PostContractBatch): договор открыт, строки на месте; проверки вида (contractKindStore.postViolations: у кредита сумма
+// получений не больше суммы кредита и тело платежа не больше долга), остаток вклада и долг после проведения не
+// отрицательны (прочий платеж их не меняет); в главную книгу уходит по проводке на строку.
 func postAmountOperation(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch, contract ledger.Contract) ([]ledger.Violation, error) {
 	vs := ledger.ContractDepositPostViolations(contract, cur)
-	var loanVs []ledger.Violation
-	if contract.Loan != nil && cur.Operation.ID.IsLoanOperation() {
-		drawn, _, err := postedLoanTotals(ctx, tx, contract.ID)
-		if err != nil {
+	var kindVs []ledger.Violation
+	if k, ok := contractKindStoreOf(contract.Kind.ID); ok && k.postViolations != nil {
+		var err error
+		if kindVs, err = k.postViolations(ctx, tx, contract, cur); err != nil {
 			return nil, err
 		}
-		loanVs = ledger.ContractLoanPostViolations(contract, cur, drawn)
 	}
-	if len(loanVs) == 0 {
-		loanVs = ledger.ContractBalanceViolations(contract, contract.Balance+contract.BalanceEffect(cur))
+	if len(kindVs) == 0 {
+		kindVs = ledger.ContractBalanceViolations(contract, contract.Balance+contract.BalanceEffect(cur))
 	}
-	if vs = append(vs, loanVs...); len(vs) > 0 {
+	if vs = append(vs, kindVs...); len(vs) > 0 {
 		return vs, nil
 	}
 	return postContractLedger(ctx, tx, cur, contract, func(required map[ledger.AccountID]bool) []ledger.BatchLineInput {
@@ -194,4 +193,111 @@ func loadDepositAmends(ctx context.Context, q rowsQueryer, in string, args []any
 		return fmt.Errorf("list deposit amendments: %w", err)
 	}
 	return nil
+}
+
+// depositKindStore возвращает хранение вида «Вклад» (см. contractKindStore).
+func depositKindStore() contractKindStore {
+	return contractKindStore{
+		id:        ledger.ContractKindDeposit,
+		deleteSQL: `DELETE FROM contract_deposit WHERE contract_id = ?`,
+		// Остаток вклада - сумма проведенных строк договора по счету вклада.
+		balanceSQL: `+ ifnull((SELECT sum(t.amount) FROM contract_deposit dd
+	                JOIN contract_batch b ON b.contract_id = dd.contract_id AND b.posted = 1
+	                JOIN contract_trans t ON t.batch_id = b.id AND t.account_id = dd.deposit_account_id
+	                WHERE dd.contract_id = d.id), 0)`,
+		load:            loadContractDeposits,
+		write:           writeContractDeposit,
+		inputViolations: depositInputViolations,
+		remindDraft: func(ctx context.Context, tx *sql.Tx, c ledger.Contract, sample ledger.ContractBatch, dateTime int64,
+			note string) (ledger.ContractBatch, []ledger.Violation, error) {
+			return saveDepositOperationTx(ctx, tx, 0, ledger.ContractDepositOperationInput{ContractID: c.ID,
+				Operation: sample.Operation.ID, DateTime: dateTime, Note: note, AccountID: sample.Account.ID, Amount: sample.Amount})
+		},
+		termsAccounts: func(t ledger.ContractTermsInput) []termsAccount {
+			d := t.Deposit
+			if d == nil {
+				return nil
+			}
+			return []termsAccount{{d.InterestAccountID, ledger.FieldContractInterestAccount, ledger.ContractDepositAccountUnknown},
+				{d.PayoutAccountID, ledger.FieldContractPayoutAccount, ledger.ContractDepositAccountUnknown}}
+		},
+		insertAmend: insertDepositAmend,
+		setAmendOld: setDepositAmendOld,
+		applyTerms:  applyDepositTerms,
+		loadAmends:  loadDepositAmends,
+	}
+}
+
+// loadContractDeposits читает параметры вклада договоров contracts (индекс по id - index), выбранных условием where, в
+// их поля Deposit.
+func loadContractDeposits(ctx context.Context, q rowsQueryer, contracts []ledger.Contract, index map[ledger.ContractID]int,
+	where string, args []any) error {
+	rows, err := q.QueryContext(ctx, `SELECT dd.contract_id, dd.rate, dd.capitalization,
+		a1.id, a1.full_code, a1.name, c1.id, c1.symbol, c1.name, c1.denom,
+		a2.id, a2.full_code, a2.name, c2.id, c2.symbol, c2.name, c2.denom,
+		a3.id, a3.full_code, a3.name, c3.id, c3.symbol, c3.name, c3.denom
+		FROM contract_deposit dd
+		JOIN ledger_accounts a1 ON a1.id = dd.deposit_account_id JOIN currency c1 ON c1.id = a1.currency_id
+		JOIN ledger_accounts a2 ON a2.id = dd.interest_account_id JOIN currency c2 ON c2.id = a2.currency_id
+		JOIN ledger_accounts a3 ON a3.id = dd.payout_account_id JOIN currency c3 ON c3.id = a3.currency_id
+		WHERE dd.contract_id IN (SELECT d.id FROM contract_table d WHERE `+where+`)`, args...)
+	if err != nil {
+		return fmt.Errorf("list contract deposits: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			id ledger.ContractID
+			d  ledger.ContractDeposit
+		)
+		dst := []any{&id, &d.Rate, &d.Capitalization}
+		for _, a := range []*ledger.InventAccount{&d.DepositAccount, &d.InterestAccount, &d.PayoutAccount} {
+			dst = append(dst, &a.ID, &a.FullCode, &a.Name, &a.Currency.ID, &a.Currency.Symbol, &a.Currency.Name, &a.Currency.Denom)
+		}
+		if err = rows.Scan(dst...); err != nil {
+			return fmt.Errorf("scan contract deposit: %w", err)
+		}
+		i, ok := index[id]
+		if !ok {
+			return fmt.Errorf("contract deposit refers to unexpected contract %d", id)
+		}
+		contracts[i].Deposit = &d
+	}
+	if err = rows.Err(); err != nil {
+		return fmt.Errorf("list contract deposits: %w", err)
+	}
+	return nil
+}
+
+// writeContractDeposit вставляет параметры вклада (contract_deposit) договора id, если они заданы.
+func writeContractDeposit(ctx context.Context, tx *sql.Tx, id ledger.ContractID, in ledger.ContractInput) error {
+	d := in.Deposit
+	if d == nil {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO contract_deposit (contract_id, kind_id, currency_id, rate, capitalization,
+	  deposit_account_id, interest_account_id, payout_account_id) VALUES (?, 'deposit', ?, ?, ?, ?, ?, ?)`, int64(id),
+		string(in.Currency), d.Rate, d.Capitalization, int64(d.DepositAccountID), int64(d.InterestAccountID),
+		int64(d.PayoutAccountID)); err != nil {
+		return fmt.Errorf("insert deposit of contract %d: %w", id, err)
+	}
+	return nil
+}
+
+// depositInputViolations проверяет по БД заданные счета параметров вклада договора self (0 - новый): существуют, не
+// виртуальные и не торговые, в валюте договора (если она задана); счет вклада - не счет кредита возобновляемой линии.
+func depositInputViolations(ctx context.Context, q queryer, self ledger.ContractID, in ledger.ContractInput) ([]ledger.Violation, error) {
+	d := in.Deposit
+	if d == nil {
+		return nil, nil
+	}
+	_, vs, err := checkedTermsAccounts(ctx, q, in.Currency, []termsAccount{
+		{d.DepositAccountID, ledger.FieldContractDepositAccount, ledger.ContractDepositAccountUnknown},
+		{d.InterestAccountID, ledger.FieldContractInterestAccount, ledger.ContractDepositAccountUnknown},
+		{d.PayoutAccountID, ledger.FieldContractPayoutAccount, ledger.ContractDepositAccountUnknown}})
+	if err != nil {
+		return vs, err
+	}
+	dedVs, err := dedicatedAccountViolations(ctx, q, self, ledger.FieldContractDepositAccount, d.DepositAccountID, false)
+	return append(vs, dedVs...), err
 }

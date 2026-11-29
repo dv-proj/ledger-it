@@ -122,8 +122,8 @@ func TestLoanPaymentRuleCount(t *testing.T) {
 	if vs := ContractOpenViolations(c); len(vs) != 0 {
 		t.Errorf("one rule: %v", vs)
 	}
-	rules := []ContractRemindRuleInput{{ContractOpPayment, RemindMonth, 15}, {ContractOpPayment, RemindMonth, 20},
-		{ContractOpOtherPayment, RemindMonth, 1}, {ContractOpOtherPayment, RemindMonth, 2}}
+	rules := []ContractRemindRuleInput{{ContractOpPayment, RemindMonth, 15, nil}, {ContractOpPayment, RemindMonth, 20, nil},
+		{ContractOpOtherPayment, RemindMonth, 1, nil}, {ContractOpOtherPayment, RemindMonth, 2, nil}}
 	if got := contractKeys(RemindRulesViolations(ContractKindLoan, rules)); !reflect.DeepEqual(got,
 		[]string{"rules[1].operation_id=" + KeyRemindTermsRuleSingle}) {
 		t.Errorf("two payment rules = %v", got)

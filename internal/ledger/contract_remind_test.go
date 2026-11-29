@@ -102,24 +102,24 @@ func TestRemindDatesFrom(t *testing.T) {
 }
 
 func TestRemindRulesViolations(t *testing.T) {
-	ok := []ContractRemindRuleInput{{ContractOpPayout, RemindMonth, 5}, {ContractOpPayout, RemindMonth, 20},
-		{ContractOpPayout, RemindDays, 14}, {ContractOpPayout, RemindYear, 366}}
+	ok := []ContractRemindRuleInput{{ContractOpPayout, RemindMonth, 5, nil}, {ContractOpPayout, RemindMonth, 20, nil},
+		{ContractOpPayout, RemindDays, 14, nil}, {ContractOpPayout, RemindYear, 366, nil}}
 	if vs := RemindRulesViolations(ContractKindWork, ok); len(vs) > 0 {
 		t.Errorf("valid rules: violations = %v", contractKeys(vs))
 	}
 	bad := []ContractRemindRuleInput{
-		{ContractOpOpen, RemindMonth, 1},      // открытие не планируется
-		{ContractOpInterest, RemindMonth, 1},  // операция другого вида
-		{ContractOpPayout, "decade", 1},       // неизвестный период
-		{ContractOpPayout, RemindWeek, 8},     // вне диапазона
-		{ContractOpPayout, RemindDays, 0},     // вне диапазона
-		{ContractOpPayout, RemindQuarter, 93}, // вне диапазона
-		{ContractOpPayout, RemindHalfYear, 185},
-		{ContractOpPayout, RemindMonth, 32},
-		{ContractOpPayout, RemindMonth, 5},
-		{ContractOpPayout, RemindMonth, 5}, // повтор
-		{ContractOpPayout, RemindDays, 3},
-		{ContractOpPayout, RemindDays, 4}, // второе правило days
+		{ContractOpOpen, RemindMonth, 1, nil},      // открытие не планируется
+		{ContractOpInterest, RemindMonth, 1, nil},  // операция другого вида
+		{ContractOpPayout, "decade", 1, nil},       // неизвестный период
+		{ContractOpPayout, RemindWeek, 8, nil},     // вне диапазона
+		{ContractOpPayout, RemindDays, 0, nil},     // вне диапазона
+		{ContractOpPayout, RemindQuarter, 93, nil}, // вне диапазона
+		{ContractOpPayout, RemindHalfYear, 185, nil},
+		{ContractOpPayout, RemindMonth, 32, nil},
+		{ContractOpPayout, RemindMonth, 5, nil},
+		{ContractOpPayout, RemindMonth, 5, nil}, // повтор
+		{ContractOpPayout, RemindDays, 3, nil},
+		{ContractOpPayout, RemindDays, 4, nil}, // второе правило days
 	}
 	want := []string{"rules[0].operation_id=" + KeyRemindOperationInvalid, "rules[1].operation_id=" + KeyRemindOperationInvalid,
 		"rules[2].period_kind=" + KeyRemindPeriodInvalid, "rules[3].day_no=" + KeyRemindDayInvalid, "rules[4].day_no=" + KeyRemindDayInvalid,
@@ -128,7 +128,7 @@ func TestRemindRulesViolations(t *testing.T) {
 	if got := contractKeys(RemindRulesViolations(ContractKindWork, bad)); !reflect.DeepEqual(got, want) {
 		t.Errorf("violations = %v\nwant %v", got, want)
 	}
-	if vs := RemindRulesViolations(ContractKindDeposit, []ContractRemindRuleInput{{ContractOpInterest, RemindDays, 30}}); len(vs) > 0 {
+	if vs := RemindRulesViolations(ContractKindDeposit, []ContractRemindRuleInput{{ContractOpInterest, RemindDays, 30, nil}}); len(vs) > 0 {
 		t.Errorf("deposit rule: violations = %v", contractKeys(vs))
 	}
 }

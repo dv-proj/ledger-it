@@ -77,6 +77,7 @@ const columns = [
   {key: 'currency', defaultWidth: 90, minWidth: 40},
   {key: 'date_start', defaultWidth: 120, minWidth: 40},
   {key: 'date_end', defaultWidth: 120, minWidth: 40},
+  {key: 'notify_date', defaultWidth: 140, minWidth: 40},
   {key: 'balance', defaultWidth: 150, minWidth: 40},
   {key: 'available', defaultWidth: 150, minWidth: 40},
   {key: 'rate', defaultWidth: 90, minWidth: 40},
@@ -391,6 +392,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
               <th class="resizable">{{ t('contract.column.currency') }}<span class="col-resizer" v-bind="resizerProps('currency')"/></th>
               <th class="resizable">{{ t('contract.column.date_start') }}<span class="col-resizer" v-bind="resizerProps('date_start')"/></th>
               <th class="resizable">{{ t('contract.column.date_end') }}<span class="col-resizer" v-bind="resizerProps('date_end')"/></th>
+              <th class="resizable" :title="t('contract.column.notify_date_hint')">{{ t('contract.column.notify_date') }}<span class="col-resizer" v-bind="resizerProps('notify_date')"/></th>
               <th class="resizable num">{{ t('contract.column.balance') }}<span class="col-resizer" v-bind="resizerProps('balance')"/></th>
               <th class="resizable num" :title="t('contract.column.available_hint')">{{ t('contract.column.available') }}<span class="col-resizer" v-bind="resizerProps('available')"/></th>
               <th class="resizable num">{{ t('contract.column.rate') }}<span class="col-resizer" v-bind="resizerProps('rate')"/></th>
@@ -407,6 +409,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
               <td>{{ row.currency }}</td>
               <td>{{ row.dateStart }}</td>
               <td :class="{negative: row.overdue}" data-test="date-end">{{ row.dateEnd }}</td>
+              <td :class="{'date-notify': !!row.notifyDate, overdue: row.notifyOverdue}" data-test="notify-date">{{ row.notifyDate }}</td>
               <td class="num" :class="{negative: row.debt}" data-test="balance">{{ row.balance }}</td>
               <td class="num" :class="{negative: row.overLimit}" data-test="available">{{ row.available }}</td>
               <td class="num">{{ row.rate }}</td>

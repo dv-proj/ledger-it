@@ -65,7 +65,7 @@ func queryExchanges(ctx context.Context, q rowsQueryer, where string, args ...an
 
 // readExchange читает один обмен; неизвестный id - ErrExchangeNotFound.
 func readExchange(ctx context.Context, q rowsQueryer, id ledger.ExchangeID) (ledger.Exchange, error) {
-	list, err := queryExchanges(ctx, q, `e.id = ?`, int64(id))
+	list, err := queryExchanges(ctx, q, `e.id = +?`, int64(id))
 	if err != nil {
 		return ledger.Exchange{}, err
 	}

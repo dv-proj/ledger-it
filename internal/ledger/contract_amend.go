@@ -7,19 +7,14 @@ import (
 	"strconv"
 )
 
-// Пути полей и ключи переводов нарушений реквизитов трудового договора и изменения условий. Поля новых значений
-// изменения условий совпадают с полями диалога договора (date_end, deposit.*, work.*).
+// Пути полей и ключи переводов нарушений изменения условий. Поля новых значений изменения условий совпадают с полями
+// диалога договора (date_end, deposit.*, work.*).
 const (
-	FieldContractCapitalization    = "deposit.capitalization"
-	FieldContractWork              = "work"
-	FieldContractWorkSalary        = "work.salary"
-	FieldContractWorkIncomeAccount = "work.income_account_id"
-	FieldContractRemindRules       = "rules"
+	FieldContractCapitalization = "deposit.capitalization"
+	FieldContractRemindRules    = "rules"
 
 	// KeyContractTermsLocked - после проведения открытия условия договора меняются только операцией «Изменение условий».
 	KeyContractTermsLocked = "error.contract_terms_locked"
-	// KeyContractWorkSalaryInvalid - оклад не может быть отрицательным.
-	KeyContractWorkSalaryInvalid = "error.contract_work_salary_invalid"
 	// KeyContractNotAmend - операция не изменение условий.
 	KeyContractNotAmend = "error.contract_not_amend"
 	// KeyContractAmendNoChanges - новые значения не отличаются от текущих условий договора.
@@ -31,21 +26,6 @@ const (
 	// KeyContractDateEndBeforeOperations - дата окончания раньше даты последней проведенной операции договора.
 	KeyContractDateEndBeforeOperations = "error.contract_date_end_before_operations"
 )
-
-// ContractWork - реквизиты договора вида «Работа» (contract_work). Salary - оклад: чистая сумма в месяц («на руки») в
-// минимальных единицах валюты договора, 0 - не задан; только для сведения. IncomeAccount - счет доходов по договору
-// (нулевой ID - не задан): подставляется в строку выплаты с видом-начислением, если счет строки не задан.
-type ContractWork struct {
-	Salary        Amount
-	IncomeAccount InventAccount
-}
-
-// ContractWorkInput - значения реквизитов трудового договора при сохранении: оклад (не меньше 0, 0 - не задан) и счет
-// доходов (0 - не задан).
-type ContractWorkInput struct {
-	Salary          Amount
-	IncomeAccountID AccountID
-}
 
 // ContractDepositTerms - условия вклада, меняемые операцией «Изменение условий»: все параметры, кроме счета вклада.
 type ContractDepositTerms struct {
@@ -125,21 +105,8 @@ type ContractAmendInput struct {
 // Terms возвращает текущие условия договора.
 func (c Contract) Terms() ContractTerms {
 	t := ContractTerms{DateEnd: c.DateEnd}
-	if d := c.Deposit; d != nil {
-		t.Deposit = &ContractDepositTerms{Rate: d.Rate, Capitalization: d.Capitalization, InterestAccount: d.InterestAccount,
-			PayoutAccount: d.PayoutAccount}
-	}
-	if w := c.Work; w != nil {
-		cp := *w
-		t.Work = &cp
-	}
-	if l := c.Loan; l != nil {
-		rule, _ := c.PaymentRule()
-		t.Loan = &ContractLoanTerms{Rate: l.Rate, Amount: l.Amount, PaymentsCount: l.PaymentsCount, RepaymentKind: l.RepaymentKind,
-			InterestAccount: l.InterestAccount, PaymentAccount: l.PaymentAccount, PaymentRule: rule}
-	}
-	if v := c.Vendor; v != nil {
-		t.Vendor = vendorTermsOf(*v)
+	for _, k := range contractKindSpecs {
+		k.terms(c, &t)
 	}
 	return t
 }
@@ -147,20 +114,8 @@ func (c Contract) Terms() ContractTerms {
 // Input возвращает условия как значения ввода (счета - их id).
 func (t ContractTerms) Input() ContractTermsInput {
 	in := ContractTermsInput{DateEnd: t.DateEnd}
-	if d := t.Deposit; d != nil {
-		in.Deposit = &ContractDepositTermsInput{Rate: d.Rate, Capitalization: d.Capitalization, InterestAccountID: d.InterestAccount.ID,
-			PayoutAccountID: d.PayoutAccount.ID}
-	}
-	if w := t.Work; w != nil {
-		in.Work = &ContractWorkInput{Salary: w.Salary, IncomeAccountID: w.IncomeAccount.ID}
-	}
-	if l := t.Loan; l != nil {
-		in.Loan = &ContractLoanTermsInput{Rate: l.Rate, Amount: l.Amount, PaymentsCount: l.PaymentsCount, RepaymentKind: l.RepaymentKind,
-			InterestAccountID: l.InterestAccount.ID, PaymentAccountID: l.PaymentAccount.ID, PaymentRule: l.PaymentRule}
-	}
-	if v := t.Vendor; v != nil {
-		in.Vendor = &ContractVendorTermsInput{ExpenseAccountID: v.ExpenseAccount.ID, LocationID: v.Location.ID,
-			Template: vendorLineInputs(v.Template)}
+	for _, k := range contractKindSpecs {
+		k.termsInput(t, &in)
 	}
 	return in
 }
@@ -168,69 +123,25 @@ func (t ContractTerms) Input() ContractTermsInput {
 // Same сообщает, что условия t и u совпадают (счета сравниваются по id).
 func (t ContractTerms) Same(u ContractTerms) bool {
 	a, b := t.Input(), u.Input()
-	if a.DateEnd != b.DateEnd || (a.Deposit == nil) != (b.Deposit == nil) || (a.Work == nil) != (b.Work == nil) ||
-		(a.Loan == nil) != (b.Loan == nil) || (a.Vendor == nil) != (b.Vendor == nil) {
+	if a.DateEnd != b.DateEnd {
 		return false
 	}
-	return (a.Deposit == nil || *a.Deposit == *b.Deposit) && (a.Work == nil || *a.Work == *b.Work) &&
-		(a.Loan == nil || *a.Loan == *b.Loan) && (a.Vendor == nil || a.Vendor.same(*b.Vendor))
+	for _, k := range contractKindSpecs {
+		if !k.sameTerms(a, b) {
+			return false
+		}
+	}
+	return true
 }
 
 // Completed возвращает новые условия для договора c: блок вида договора, не заданный в t, заполняется текущими
 // значениями договора; блоки других видов отбрасываются.
 func (t ContractTermsInput) Completed(c Contract) ContractTermsInput {
-	cur := c.Terms().Input()
 	res := ContractTermsInput{DateEnd: t.DateEnd}
-	switch c.Kind.ID {
-	case ContractKindDeposit:
-		res.Deposit = t.Deposit
-		if res.Deposit == nil {
-			res.Deposit = cur.Deposit
-		}
-	case ContractKindWork:
-		res.Work = t.Work
-		if res.Work == nil {
-			res.Work = cur.Work
-		}
-	case ContractKindLoan:
-		res.Loan = t.Loan
-		if res.Loan == nil {
-			res.Loan = cur.Loan
-		}
-	case ContractKindVendor:
-		res.Vendor = t.Vendor
-		if res.Vendor == nil {
-			res.Vendor = cur.Vendor
-		}
+	if k := contractKindOf(c.Kind.ID); k != nil {
+		k.completeTerms(t, c.Terms().Input(), &res)
 	}
 	return res
-}
-
-// PayoutLineDefaultAccount возвращает счет строки выплаты договора c, когда он не задан в строке: у начисления - счет
-// доходов договора (если задан), иначе счет вида byKind; у удержания всегда счет вида.
-func PayoutLineDefaultAccount(c Contract, d SalaryDirection, byKind AccountID) AccountID {
-	if d == SalaryAccrual && c.Work != nil && c.Work.IncomeAccount.ID != 0 {
-		return c.Work.IncomeAccount.ID
-	}
-	return byKind
-}
-
-// ContractWorkInputViolations проверяет реквизиты трудового договора, не требующие БД: оклад не отрицателен. Счет
-// доходов проверяет слой БД.
-func ContractWorkInputViolations(in ContractInput) []Violation {
-	if in.Kind != ContractKindWork || in.Work == nil {
-		return nil
-	}
-	return workTermsViolations(*in.Work)
-}
-
-// workTermsViolations проверяет оклад трудового договора.
-func workTermsViolations(w ContractWorkInput) []Violation {
-	if w.Salary < 0 {
-		return []Violation{contractViolation(FieldContractWorkSalary, KeyContractWorkSalaryInvalid,
-			fmt.Sprintf("salary %d must not be negative", w.Salary), nil)}
-	}
-	return nil
 }
 
 // ContractAmendInputViolations проверяет значения изменения условий договора c, не требующие БД: момент, новую дату
@@ -249,20 +160,8 @@ func ContractAmendInputViolations(c Contract, dateTime int64, terms ContractTerm
 	case terms.DateEnd != 0 && c.DateStart != 0 && terms.DateEnd < c.DateStart:
 		vs = append(vs, ContractDatesOrder())
 	}
-	if d := terms.Deposit; d != nil {
-		vs = append(vs, depositTermsViolations(d.Rate, []accountField{{d.InterestAccountID, FieldContractInterestAccount},
-			{d.PayoutAccountID, FieldContractPayoutAccount}})...)
-	}
-	if w := terms.Work; w != nil {
-		vs = append(vs, workTermsViolations(*w)...)
-	}
-	if l := terms.Loan; l != nil {
-		vs = append(vs, loanTermsViolations(l.Rate, l.Amount, l.PaymentsCount, l.RepaymentKind, []accountField{
-			{l.InterestAccountID, FieldContractLoanInterestAccount}, {l.PaymentAccountID, FieldContractLoanPaymentAccount}})...)
-		vs = append(vs, loanPaymentRuleViolations(l.PaymentRule, c.DateStart)...)
-	}
-	if v := terms.Vendor; v != nil {
-		vs = append(vs, vendorTermsViolations(v.ExpenseAccountID, v.Template)...)
+	for _, k := range contractKindSpecs {
+		vs = append(vs, k.termsViolations(c, terms)...)
 	}
 	return vs
 }
@@ -286,36 +185,8 @@ func LockedTermsViolations(cur Contract, in ContractInput) []Violation {
 	lock(in.Currency != "" && in.Currency != cur.Currency.ID, FieldContractCurrency)
 	lock(in.DateStart != cur.DateStart, FieldContractDateStart)
 	lock(in.DateEnd != cur.DateEnd, FieldContractDateEnd)
-	if d, c := in.Deposit, cur.Deposit; d != nil && c != nil {
-		lock(d.Rate != c.Rate, FieldContractDepositRate)
-		lock(d.Capitalization != c.Capitalization, FieldContractCapitalization)
-		lock(d.DepositAccountID != c.DepositAccount.ID, FieldContractDepositAccount)
-		lock(d.InterestAccountID != c.InterestAccount.ID, FieldContractInterestAccount)
-		lock(d.PayoutAccountID != c.PayoutAccount.ID, FieldContractPayoutAccount)
-	}
-	if w := in.Work; w != nil {
-		var c ContractWork
-		if cur.Work != nil {
-			c = *cur.Work
-		}
-		lock(w.Salary != c.Salary, FieldContractWorkSalary)
-		lock(w.IncomeAccountID != c.IncomeAccount.ID, FieldContractWorkIncomeAccount)
-	}
-	if l, c := in.Loan, cur.Loan; l != nil && c != nil {
-		lock(l.Revolving != c.Revolving, FieldContractLoanRevolving)
-		lock(l.Rate != c.Rate, FieldContractLoanRate)
-		lock(l.Amount != c.Amount, FieldContractLoanAmount)
-		lock(l.PaymentsCount != c.PaymentsCount, FieldContractLoanPaymentsCount)
-		lock(l.RepaymentKind != c.RepaymentKind, FieldContractLoanRepaymentKind)
-		lock(l.LoanAccountID != c.LoanAccount.ID, FieldContractLoanAccount)
-		lock(l.InterestAccountID != c.InterestAccount.ID, FieldContractLoanInterestAccount)
-		lock(l.PaymentAccountID != c.PaymentAccount.ID, FieldContractLoanPaymentAccount)
-	}
-	if v, c := in.Vendor, cur.Vendor; v != nil && c != nil {
-		lock(v.BalanceAccountID != c.BalanceAccount.ID, FieldContractVendorBalanceAccount)
-		lock(v.ExpenseAccountID != c.ExpenseAccount.ID, FieldContractVendorExpenseAccount)
-		lock(v.LocationID != c.Location.ID, FieldContractVendorLocation)
-		lock(!slices.Equal(v.Template, vendorLineInputs(c.Template)), FieldContractVendorTemplate)
+	for _, k := range contractKindSpecs {
+		k.lockTerms(cur, in, lock)
 	}
 	return vs
 }
@@ -323,16 +194,17 @@ func LockedTermsViolations(cur Contract, in ContractInput) []Violation {
 // TermsRemindOperations возвращает операции вида договора, правила напоминаний которых - условия договора: у такой
 // операции не больше одного правила (ровно одно - для проведения открытия, ContractOpenViolations), после проведения
 // открытия оно меняется только изменением условий (LockedRemindRulesViolations). Правила остальных операций
-// редактируются свободно. У кредита это периодичность платежа.
+// редактируются свободно. У кредита это периодичность платежа (contractKindSpec.termsRemindOperations).
 func (k ContractKindID) TermsRemindOperations() []ContractOperationID {
-	if k == ContractKindLoan {
-		return []ContractOperationID{ContractOpPayment}
+	if spec := contractKindOf(k); spec != nil {
+		return slices.Clone(spec.termsRemindOperations)
 	}
 	return nil
 }
 
 // LockedRemindRulesViolations возвращает нарушения замены правил напоминаний договора cur правилами rules после
-// проведения открытия: правила операций-условий (TermsRemindOperations) должны остаться прежними.
+// проведения открытия: правила операций-условий (TermsRemindOperations) должны остаться прежними. Сравниваются только
+// вид периода и число: диапазон уведомления (NotifyDays) - не условие договора и меняется свободно.
 func LockedRemindRulesViolations(cur Contract, rules []ContractRemindRuleInput) []Violation {
 	if cur.State.ID == ContractDraft {
 		return nil

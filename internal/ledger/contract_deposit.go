@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"time"
@@ -271,4 +272,77 @@ func ContractAmountUnpostViolations(cur ContractBatch, contract Contract) []Viol
 	after := contract.Balance - contract.BalanceEffect(cur)
 	return append(ContractBalanceViolations(contract, after),
 		ContractLoanLimitViolations(contract, FieldContractID, after)...)
+}
+
+// depositKindSpec - поведение вида «Вклад» (см. contractKindSpec).
+var depositKindSpec = contractKindSpec{
+	id: ContractKindDeposit,
+	operations: []ContractLedgerLink{
+		{ContractKindDeposit, ContractOpTopup, ContractDepositTopup},
+		{ContractKindDeposit, ContractOpWithdraw, ContractDepositWithdraw},
+		{ContractKindDeposit, ContractOpInterest, ContractDepositInterest},
+		{ContractKindDeposit, ContractOpOtherPayment, ContractOtherPayment},
+	},
+	has: func(c Contract) bool { return c.Deposit != nil },
+	input: func(c Contract, in *ContractInput) {
+		if d := c.Deposit; d != nil {
+			in.Deposit = &ContractDepositInput{Rate: d.Rate, Capitalization: d.Capitalization, DepositAccountID: d.DepositAccount.ID,
+				InterestAccountID: d.InterestAccount.ID, PayoutAccountID: d.PayoutAccount.ID}
+		}
+	},
+	inputViolations: ContractDepositInputViolations,
+	// Остаток вклада считается по счету вклада: с операциями его менять нельзя.
+	lockedFieldViolations: func(cur Contract, in ContractInput) []Violation {
+		if cur.Deposit == nil || in.Deposit == nil {
+			return nil
+		}
+		return balanceAccountLocked(cur.ID, FieldContractDepositAccount, cur.Deposit.DepositAccount.ID, in.Deposit.DepositAccountID)
+	},
+	lockTerms: func(cur Contract, in ContractInput, lock func(changed bool, field string)) {
+		d, c := in.Deposit, cur.Deposit
+		if d == nil || c == nil {
+			return
+		}
+		lock(d.Rate != c.Rate, FieldContractDepositRate)
+		lock(d.Capitalization != c.Capitalization, FieldContractCapitalization)
+		lock(d.DepositAccountID != c.DepositAccount.ID, FieldContractDepositAccount)
+		lock(d.InterestAccountID != c.InterestAccount.ID, FieldContractInterestAccount)
+		lock(d.PayoutAccountID != c.PayoutAccount.ID, FieldContractPayoutAccount)
+	},
+	withTerms: func(in ContractInput, t ContractTermsInput, res *ContractInput) {
+		if d := t.Deposit; d != nil && in.Deposit != nil {
+			cp := *in.Deposit
+			cp.Rate, cp.Capitalization, cp.InterestAccountID, cp.PayoutAccountID = d.Rate, d.Capitalization, d.InterestAccountID,
+				d.PayoutAccountID
+			res.Deposit = &cp
+		}
+	},
+	terms: func(c Contract, t *ContractTerms) {
+		if d := c.Deposit; d != nil {
+			t.Deposit = &ContractDepositTerms{Rate: d.Rate, Capitalization: d.Capitalization, InterestAccount: d.InterestAccount,
+				PayoutAccount: d.PayoutAccount}
+		}
+	},
+	termsInput: func(t ContractTerms, in *ContractTermsInput) {
+		if d := t.Deposit; d != nil {
+			in.Deposit = &ContractDepositTermsInput{Rate: d.Rate, Capitalization: d.Capitalization, InterestAccountID: d.InterestAccount.ID,
+				PayoutAccountID: d.PayoutAccount.ID}
+		}
+	},
+	sameTerms:     func(a, b ContractTermsInput) bool { return sameBlock(a.Deposit, b.Deposit) },
+	completeTerms: func(t, cur ContractTermsInput, res *ContractTermsInput) { res.Deposit = cmp.Or(t.Deposit, cur.Deposit) },
+	termsViolations: func(_ Contract, t ContractTermsInput) []Violation {
+		if d := t.Deposit; d != nil {
+			return depositTermsViolations(d.Rate, []accountField{{d.InterestAccountID, FieldContractInterestAccount},
+				{d.PayoutAccountID, FieldContractPayoutAccount}})
+		}
+		return nil
+	},
+	balance: &contractBalanceSpec{
+		account:            func(c Contract) AccountID { return c.Deposit.DepositAccount.ID },
+		negativeViolations: ContractDepositBalanceViolations,
+		notZero:            ContractDepositBalanceNotZero,
+		sameAs:             ContractAccountSameAsDepositIn,
+	},
+	otherPaymentAccount: func(c Contract) AccountID { return c.Deposit.PayoutAccount.ID },
 }

@@ -18,7 +18,7 @@ describe('contract rows', () => {
   it('formats the row texts: labels from the DB, counterparty code and name, dates in the DB format', () => {
     const [row] = contractRows([contract('7')], fmt)
     expect(row).toEqual({
-      id: '7', kind: 'Work', state: 'Open', stateId: 'open', counterparty: 'A Alpha', currency: 'USD', dateStart: '01.11.2026', dateEnd: '31.12.2026', overdue: false, balance: '', debt: false, available: '', overLimit: false, rate: '', note: 'note7',
+      id: '7', kind: 'Work', state: 'Open', stateId: 'open', counterparty: 'A Alpha', currency: 'USD', dateStart: '01.11.2026', dateEnd: '31.12.2026', overdue: false, balance: '', debt: false, available: '', overLimit: false, rate: '', note: 'note7', notifyDate: '', notifyOverdue: false,
     })
   })
 
@@ -55,6 +55,13 @@ describe('contract rows', () => {
     ]
     expect(contractRows(list, fmt).map((r) => r.overdue)).toEqual([true, false, false, false, true])
     expect(contractRows(list, {...fmt, today: '20261126'}).map((r) => r.overdue)).toEqual([false, false, false, false, false])
+  })
+
+  it('shows the nearest operation date and its overdue mark', () => {
+    const [none, soon, late] = contractRows([contract('1'), contract('2', {notify_date: '20261130'}), contract('3', {notify_date: '20261120', notify_overdue: true})], fmt)
+    expect([none!.notifyDate, none!.notifyOverdue]).toEqual(['', false])
+    expect([soon!.notifyDate, soon!.notifyOverdue]).toEqual(['30.11.2026', false])
+    expect([late!.notifyDate, late!.notifyOverdue]).toEqual(['20.11.2026', true])
   })
 
   it('shows empty dates and a missing counterparty as empty text', () => {

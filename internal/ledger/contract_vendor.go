@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -187,10 +188,10 @@ func (o ContractOperationID) IsVendorPayment() bool {
 }
 
 // Remindable сообщает, что операцию o договора вида k можно планировать правилами напоминаний: операция со строками,
-// допустимая для вида; у договора с поставщиком - только поставка.
+// допустимая для вида; у договора с поставщиком - только поставка (contractKindSpec.remindable).
 func (k ContractKindID) Remindable(o ContractOperationID) bool {
-	if k == ContractKindVendor {
-		return o == ContractOpDelivery
+	if spec := contractKindOf(k); spec != nil && spec.remindable != nil {
+		return spec.remindable(o)
 	}
 	return o.Plannable() && k.AllowsOperation(o)
 }
@@ -460,4 +461,75 @@ func vendorLineInputs(lines []ContractVendorLine) []ContractVendorLineInput {
 		res[i] = l.Input()
 	}
 	return res
+}
+
+// vendorKindSpec - поведение вида «С поставщиком» (см. contractKindSpec).
+var vendorKindSpec = contractKindSpec{
+	id: ContractKindVendor,
+	operations: []ContractLedgerLink{
+		{ContractKindVendor, ContractOpDelivery, ContractVendorDelivery},
+		{ContractKindVendor, ContractOpPayment, ContractVendorPayment},
+		{ContractKindVendor, ContractOpRefund, ContractVendorRefund},
+		{ContractKindVendor, ContractOpOtherPayment, ContractOtherPayment},
+	},
+	remindable: func(o ContractOperationID) bool { return o == ContractOpDelivery },
+	has:        func(c Contract) bool { return c.Vendor != nil },
+	input: func(c Contract, in *ContractInput) {
+		if v := c.Vendor; v != nil {
+			in.Vendor = &ContractVendorInput{BalanceAccountID: v.BalanceAccount.ID, ExpenseAccountID: v.ExpenseAccount.ID,
+				LocationID: v.Location.ID, Template: vendorLineInputs(v.Template)}
+		}
+	},
+	inputViolations: ContractVendorInputViolations,
+	// Баланс договора с поставщиком считается по счету баланса: с операциями его менять нельзя.
+	lockedFieldViolations: func(cur Contract, in ContractInput) []Violation {
+		if cur.Vendor == nil || in.Vendor == nil {
+			return nil
+		}
+		return balanceAccountLocked(cur.ID, FieldContractVendorBalanceAccount, cur.Vendor.BalanceAccount.ID, in.Vendor.BalanceAccountID)
+	},
+	lockTerms: func(cur Contract, in ContractInput, lock func(changed bool, field string)) {
+		v, c := in.Vendor, cur.Vendor
+		if v == nil || c == nil {
+			return
+		}
+		lock(v.BalanceAccountID != c.BalanceAccount.ID, FieldContractVendorBalanceAccount)
+		lock(v.ExpenseAccountID != c.ExpenseAccount.ID, FieldContractVendorExpenseAccount)
+		lock(v.LocationID != c.Location.ID, FieldContractVendorLocation)
+		lock(!slices.Equal(v.Template, vendorLineInputs(c.Template)), FieldContractVendorTemplate)
+	},
+	withTerms: func(in ContractInput, t ContractTermsInput, res *ContractInput) {
+		if v := t.Vendor; v != nil && in.Vendor != nil {
+			cp := *in.Vendor
+			cp.ExpenseAccountID, cp.LocationID, cp.Template = v.ExpenseAccountID, v.LocationID, slices.Clone(v.Template)
+			res.Vendor = &cp
+		}
+	},
+	terms: func(c Contract, t *ContractTerms) {
+		if v := c.Vendor; v != nil {
+			t.Vendor = vendorTermsOf(*v)
+		}
+	},
+	termsInput: func(t ContractTerms, in *ContractTermsInput) {
+		if v := t.Vendor; v != nil {
+			in.Vendor = &ContractVendorTermsInput{ExpenseAccountID: v.ExpenseAccount.ID, LocationID: v.Location.ID,
+				Template: vendorLineInputs(v.Template)}
+		}
+	},
+	sameTerms: func(a, b ContractTermsInput) bool {
+		return (a.Vendor == nil) == (b.Vendor == nil) && (a.Vendor == nil || a.Vendor.same(*b.Vendor))
+	},
+	completeTerms: func(t, cur ContractTermsInput, res *ContractTermsInput) { res.Vendor = cmp.Or(t.Vendor, cur.Vendor) },
+	termsViolations: func(_ Contract, t ContractTermsInput) []Violation {
+		if v := t.Vendor; v != nil {
+			return vendorTermsViolations(v.ExpenseAccountID, v.Template)
+		}
+		return nil
+	},
+	balance: &contractBalanceSpec{
+		account: func(c Contract) AccountID { return c.Vendor.BalanceAccount.ID },
+		notZero: contractVendorBalanceNotZero,
+		sameAs:  ContractAccountSameAsVendorBalance,
+	},
+	otherPaymentExpense: func(c Contract) AccountID { return c.Vendor.ExpenseAccount.ID },
 }

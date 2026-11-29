@@ -1,7 +1,6 @@
 package ledger
 
 import (
-	"slices"
 	"time"
 )
 
@@ -67,21 +66,8 @@ func UniqueViolations(vs []Violation) []Violation {
 func (c Contract) Input() ContractInput {
 	in := ContractInput{CounterpartyID: c.Counterparty.ID, Kind: c.Kind.ID, Currency: c.Currency.ID, DateStart: c.DateStart,
 		DateEnd: c.DateEnd, Note: c.Note}
-	if d := c.Deposit; d != nil {
-		in.Deposit = &ContractDepositInput{Rate: d.Rate, Capitalization: d.Capitalization, DepositAccountID: d.DepositAccount.ID,
-			InterestAccountID: d.InterestAccount.ID, PayoutAccountID: d.PayoutAccount.ID}
-	}
-	if w := c.Work; w != nil {
-		in.Work = &ContractWorkInput{Salary: w.Salary, IncomeAccountID: w.IncomeAccount.ID}
-	}
-	if l := c.Loan; l != nil {
-		in.Loan = &ContractLoanInput{Revolving: l.Revolving, Rate: l.Rate, Amount: l.Amount, PaymentsCount: l.PaymentsCount,
-			RepaymentKind: l.RepaymentKind, LoanAccountID: l.LoanAccount.ID, InterestAccountID: l.InterestAccount.ID,
-			PaymentAccountID: l.PaymentAccount.ID}
-	}
-	if v := c.Vendor; v != nil {
-		in.Vendor = &ContractVendorInput{BalanceAccountID: v.BalanceAccount.ID, ExpenseAccountID: v.ExpenseAccount.ID,
-			LocationID: v.Location.ID, Template: vendorLineInputs(v.Template)}
+	for _, k := range contractKindSpecs {
+		k.input(c, &in)
 	}
 	return in
 }
@@ -91,26 +77,8 @@ func (c Contract) Input() ContractInput {
 func (in ContractInput) WithTerms(t ContractTermsInput) ContractInput {
 	res := in
 	res.DateEnd = t.DateEnd
-	if d := t.Deposit; d != nil && in.Deposit != nil {
-		cp := *in.Deposit
-		cp.Rate, cp.Capitalization, cp.InterestAccountID, cp.PayoutAccountID = d.Rate, d.Capitalization, d.InterestAccountID,
-			d.PayoutAccountID
-		res.Deposit = &cp
-	}
-	if w := t.Work; w != nil {
-		cp := *w
-		res.Work = &cp
-	}
-	if l := t.Loan; l != nil && in.Loan != nil {
-		cp := *in.Loan
-		cp.Rate, cp.Amount, cp.PaymentsCount, cp.RepaymentKind = l.Rate, l.Amount, l.PaymentsCount, l.RepaymentKind
-		cp.InterestAccountID, cp.PaymentAccountID = l.InterestAccountID, l.PaymentAccountID
-		res.Loan = &cp
-	}
-	if v := t.Vendor; v != nil && in.Vendor != nil {
-		cp := *in.Vendor
-		cp.ExpenseAccountID, cp.LocationID, cp.Template = v.ExpenseAccountID, v.LocationID, slices.Clone(v.Template)
-		res.Vendor = &cp
+	for _, k := range contractKindSpecs {
+		k.withTerms(in, t, &res)
 	}
 	return res
 }
@@ -169,20 +137,9 @@ func ContractLockedFieldViolations(cur Contract, in ContractInput) []Violation {
 	if in.Currency != "" && in.Currency != cur.Currency.ID {
 		vs = append(vs, ContractHasOperations(FieldContractCurrency, cur.ID))
 	}
-	// Остаток вклада считается по счету вклада: с операциями его менять нельзя.
-	if in.Kind == ContractKindDeposit && cur.Deposit != nil && in.Deposit != nil &&
-		in.Deposit.DepositAccountID != 0 && in.Deposit.DepositAccountID != cur.Deposit.DepositAccount.ID {
-		vs = append(vs, ContractHasOperations(FieldContractDepositAccount, cur.ID))
-	}
-	// Остаток долга считается по счету кредита: с операциями его менять нельзя.
-	if in.Kind == ContractKindLoan && cur.Loan != nil && in.Loan != nil &&
-		in.Loan.LoanAccountID != 0 && in.Loan.LoanAccountID != cur.Loan.LoanAccount.ID {
-		vs = append(vs, ContractHasOperations(FieldContractLoanAccount, cur.ID))
-	}
-	// Баланс договора с поставщиком считается по счету баланса: с операциями его менять нельзя.
-	if in.Kind == ContractKindVendor && cur.Vendor != nil && in.Vendor != nil &&
-		in.Vendor.BalanceAccountID != 0 && in.Vendor.BalanceAccountID != cur.Vendor.BalanceAccount.ID {
-		vs = append(vs, ContractHasOperations(FieldContractVendorBalanceAccount, cur.ID))
+	// Остаток договора считается по счету остатка своего вида: с операциями его менять нельзя.
+	if k := contractKindOf(in.Kind); k != nil && k.lockedFieldViolations != nil {
+		vs = append(vs, k.lockedFieldViolations(cur, in)...)
 	}
 	return vs
 }

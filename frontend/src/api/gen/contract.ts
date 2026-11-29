@@ -130,7 +130,16 @@ export interface Contract {
    * всем проведенным проводкам главной книги (по контрагенту договора, если счет ведется по контрагентам), со знаком
    * проводки без инверсии вида счета: больше 0 - аванс поставщику, меньше 0 - долг перед ним (подсвечивается).
    */
-  vendor: ContractVendor | undefined;
+  vendor:
+    | ContractVendor
+    | undefined;
+  /**
+   * Ближайшая операция до: местная дата YYYYMMDD ближайшей невыполненной операции по правилам напоминаний, если до нее
+   * осталось не больше notify_days ее правила (или она просрочена); 0 - нет такой даты или договор не открыт.
+   */
+  notify_date: string;
+  /** notify_date уже прошла (раньше сегодняшней местной даты): операция просрочена. */
+  notify_overdue: boolean;
 }
 
 /**
@@ -305,13 +314,22 @@ export interface ContractRemindRule {
   operation_id: string;
   period_kind: string;
   day_no: string;
+  /**
+   * Уведомлять в диапазоне дней: за сколько дней до даты операции по правилу показывать ее в списке договоров
+   * (Contract.notify_date), 0-366; пусто - не показывать (в отчет ближайших операций дата попадает).
+   */
+  notify_days?: string | undefined;
 }
 
-/** ContractRemindRuleInput - правило при сохранении. */
+/**
+ * ContractRemindRuleInput - правило при сохранении. notify_days - как в ContractRemindRule; это не условие договора и
+ * меняется и после открытия.
+ */
 export interface ContractRemindRuleInput {
   operation_id: string;
   period_kind: string;
   day_no: string;
+  notify_days?: string | undefined;
 }
 
 export interface ListContractRemindRulesResponse {
@@ -325,7 +343,8 @@ export interface ReplaceContractRemindRulesRequest {
 
 /**
  * ContractRemindRulesResult - итог замены правил: сохраненные правила либо нарушения. Поля нарушений:
- * "rules[i].operation_id" / "rules[i].period_kind" / "rules[i].day_no" (i - номер правила в отправленном списке). Ключи:
+ * "rules[i].operation_id" / "rules[i].period_kind" / "rules[i].day_no" / "rules[i].notify_days" (i - номер правила в
+ * отправленном списке). Ключи: error.contract_remind_notify_days_invalid (notify_days вне 0-366),
  * error.contract_remind_operation_invalid, error.contract_remind_period_invalid, error.contract_remind_day_invalid,
  * error.contract_remind_duplicate, error.contract_remind_days_duplicate, error.contract_remind_terms_rule_single (второе
  * правило операции-условия: у кредита - "payment"), error.contract_terms_locked (поле "rules": после открытия изменено
@@ -1033,6 +1052,36 @@ export interface DeleteContractBatchResponse {
   violations: Violation[];
 }
 
+/**
+ * ListNearestContractOperationsRequest - параметры отчета ближайших операций. notify_only - только договоры, у которых
+ * ближайшая дата попадает в диапазон уведомления своего правила (те же, что с Contract.notify_date в списке).
+ */
+export interface ListNearestContractOperationsRequest {
+  notify_only: boolean;
+}
+
+/**
+ * NearestContractOperation - строка отчета: открытый договор и его ближайшая невыполненная дата по правилам
+ * напоминаний. Плановые даты операции считаются по ее правилам от max(даты начала договора, даты проведенного открытия)
+ * в пределах срока договора; дата выполнена, если между предыдущей и следующей плановой датой той же операции есть
+ * проведенная операция этого вида (одна операция закрывает одну дату; черновики не считаются). Ближайшая - самая ранняя
+ * невыполненная по всем операциям договора. date - местная YYYYMMDD; overdue - date раньше сегодняшней местной даты;
+ * operation_id - операция этой даты.
+ */
+export interface NearestContractOperation {
+  contract_id: string;
+  kind: ContractKind | undefined;
+  counterparty: CounterpartyRef | undefined;
+  note: string;
+  date: string;
+  overdue: boolean;
+  operation_id: string;
+}
+
+export interface ListNearestContractOperationsResponse {
+  operations: NearestContractOperation[];
+}
+
 export const ContractKind: MessageFns<ContractKind> = {
   fromJSON(object: any): ContractKind {
     return {
@@ -1313,6 +1362,16 @@ export const Contract: MessageFns<Contract> = {
       loan: isSet(object.loan) ? ContractLoan.fromJSON(object.loan) : undefined,
       available: isSet(object.available) ? globalThis.String(object.available) : "0",
       vendor: isSet(object.vendor) ? ContractVendor.fromJSON(object.vendor) : undefined,
+      notify_date: isSet(object.notifyDate)
+        ? globalThis.String(object.notifyDate)
+        : isSet(object.notify_date)
+        ? globalThis.String(object.notify_date)
+        : "0",
+      notify_overdue: isSet(object.notifyOverdue)
+        ? globalThis.Boolean(object.notifyOverdue)
+        : isSet(object.notify_overdue)
+        ? globalThis.Boolean(object.notify_overdue)
+        : false,
     };
   },
 
@@ -1365,6 +1424,12 @@ export const Contract: MessageFns<Contract> = {
     }
     if (message.vendor !== undefined) {
       obj.vendor = ContractVendor.toJSON(message.vendor);
+    }
+    if (message.notify_date !== "0") {
+      obj.notifyDate = message.notify_date;
+    }
+    if (message.notify_overdue !== false) {
+      obj.notifyOverdue = message.notify_overdue;
     }
     return obj;
   },
@@ -1805,6 +1870,11 @@ export const ContractRemindRule: MessageFns<ContractRemindRule> = {
         : isSet(object.day_no)
         ? globalThis.String(object.day_no)
         : "0",
+      notify_days: isSet(object.notifyDays)
+        ? globalThis.String(object.notifyDays)
+        : isSet(object.notify_days)
+        ? globalThis.String(object.notify_days)
+        : undefined,
     };
   },
 
@@ -1821,6 +1891,9 @@ export const ContractRemindRule: MessageFns<ContractRemindRule> = {
     }
     if (message.day_no !== "0") {
       obj.dayNo = message.day_no;
+    }
+    if (message.notify_days !== undefined) {
+      obj.notifyDays = message.notify_days;
     }
     return obj;
   },
@@ -1844,6 +1917,11 @@ export const ContractRemindRuleInput: MessageFns<ContractRemindRuleInput> = {
         : isSet(object.day_no)
         ? globalThis.String(object.day_no)
         : "0",
+      notify_days: isSet(object.notifyDays)
+        ? globalThis.String(object.notifyDays)
+        : isSet(object.notify_days)
+        ? globalThis.String(object.notify_days)
+        : undefined,
     };
   },
 
@@ -1857,6 +1935,9 @@ export const ContractRemindRuleInput: MessageFns<ContractRemindRuleInput> = {
     }
     if (message.day_no !== "0") {
       obj.dayNo = message.day_no;
+    }
+    if (message.notify_days !== undefined) {
+      obj.notifyDays = message.notify_days;
     }
     return obj;
   },
@@ -3914,6 +3995,92 @@ export const DeleteContractBatchResponse: MessageFns<DeleteContractBatchResponse
   },
 };
 
+export const ListNearestContractOperationsRequest: MessageFns<ListNearestContractOperationsRequest> = {
+  fromJSON(object: any): ListNearestContractOperationsRequest {
+    return {
+      notify_only: isSet(object.notifyOnly)
+        ? globalThis.Boolean(object.notifyOnly)
+        : isSet(object.notify_only)
+        ? globalThis.Boolean(object.notify_only)
+        : false,
+    };
+  },
+
+  toJSON(message: ListNearestContractOperationsRequest): unknown {
+    const obj: any = {};
+    if (message.notify_only !== false) {
+      obj.notifyOnly = message.notify_only;
+    }
+    return obj;
+  },
+};
+
+export const NearestContractOperation: MessageFns<NearestContractOperation> = {
+  fromJSON(object: any): NearestContractOperation {
+    return {
+      contract_id: isSet(object.contractId)
+        ? globalThis.String(object.contractId)
+        : isSet(object.contract_id)
+        ? globalThis.String(object.contract_id)
+        : "0",
+      kind: isSet(object.kind) ? ContractKind.fromJSON(object.kind) : undefined,
+      counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
+      note: isSet(object.note) ? globalThis.String(object.note) : "",
+      date: isSet(object.date) ? globalThis.String(object.date) : "0",
+      overdue: isSet(object.overdue) ? globalThis.Boolean(object.overdue) : false,
+      operation_id: isSet(object.operationId)
+        ? globalThis.String(object.operationId)
+        : isSet(object.operation_id)
+        ? globalThis.String(object.operation_id)
+        : "",
+    };
+  },
+
+  toJSON(message: NearestContractOperation): unknown {
+    const obj: any = {};
+    if (message.contract_id !== "0") {
+      obj.contractId = message.contract_id;
+    }
+    if (message.kind !== undefined) {
+      obj.kind = ContractKind.toJSON(message.kind);
+    }
+    if (message.counterparty !== undefined) {
+      obj.counterparty = CounterpartyRef.toJSON(message.counterparty);
+    }
+    if (message.note !== "") {
+      obj.note = message.note;
+    }
+    if (message.date !== "0") {
+      obj.date = message.date;
+    }
+    if (message.overdue !== false) {
+      obj.overdue = message.overdue;
+    }
+    if (message.operation_id !== "") {
+      obj.operationId = message.operation_id;
+    }
+    return obj;
+  },
+};
+
+export const ListNearestContractOperationsResponse: MessageFns<ListNearestContractOperationsResponse> = {
+  fromJSON(object: any): ListNearestContractOperationsResponse {
+    return {
+      operations: globalThis.Array.isArray(object?.operations)
+        ? object.operations.map((e: any) => NearestContractOperation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListNearestContractOperationsResponse): unknown {
+    const obj: any = {};
+    if (message.operations?.length) {
+      obj.operations = message.operations.map((e) => NearestContractOperation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
 /**
  * ContractService - договоры открытой БД (таблицы contract_table, contract_batch и contract_trans): договор с
  * контрагентом и операции над ним. Виды договоров: "work" (работа: операции open, close, amend, payout), "deposit"
@@ -4252,6 +4419,18 @@ export const ContractServiceDefinition = {
       requestType: CreateRemindDraftsRequest as typeof CreateRemindDraftsRequest,
       requestStream: false,
       responseType: CreateRemindDraftsResponse as typeof CreateRemindDraftsResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * ListNearestContractOperations - отчет "Ближайшие операции договоров": открытые договоры с правилами напоминаний и
+     * ближайшей невыполненной датой по ним (см. NearestContractOperation), по возрастанию date, затем contract_id.
+     */
+    listNearestContractOperations: {
+      name: "ListNearestContractOperations",
+      requestType: ListNearestContractOperationsRequest as typeof ListNearestContractOperationsRequest,
+      requestStream: false,
+      responseType: ListNearestContractOperationsResponse as typeof ListNearestContractOperationsResponse,
       responseStream: false,
       options: {},
     },

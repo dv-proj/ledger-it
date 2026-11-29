@@ -100,7 +100,7 @@ func loadAccountMovements(ctx context.Context, q rowsQueryer, where string, args
 
 // getAccountMovement читает один документ со строками; неизвестный id - ErrAccountMovementNotFound.
 func getAccountMovement(ctx context.Context, q rowsQueryer, id ledger.AccountMovementID) (ledger.AccountMovementTable, error) {
-	list, err := loadAccountMovements(ctx, q, `d.id = ?`, int64(id))
+	list, err := loadAccountMovements(ctx, q, `d.id = +?`, int64(id))
 	if err != nil {
 		return ledger.AccountMovementTable{}, err
 	}

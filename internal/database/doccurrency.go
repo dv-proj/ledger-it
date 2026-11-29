@@ -62,11 +62,11 @@ func pickCurrencyAccount(ctx context.Context, q readQueryer, id ledger.AccountID
 		return ledger.InventAccount{}, ledger.InventAccount{}, false, nil
 	}
 	var b ledger.CurrencyCandidate
-	if err = scanCurrencyCandidate(q.QueryRowContext(ctx, currencyCandidateSelect+` WHERE a.id = ?`, int64(id)), &b); err != nil {
+	if err = scanCurrencyCandidate(q.QueryRowContext(ctx, currencyCandidateSelect+` WHERE a.id = +?`, int64(id)), &b); err != nil {
 		return ledger.InventAccount{}, ledger.InventAccount{}, false, fmt.Errorf("read account %d: %w", id, err)
 	}
 	rows, err := q.QueryContext(ctx, currencyCandidateSelect+`
-	 JOIN ledger_accounts p ON p.id = ?
+	 JOIN ledger_accounts p ON p.id = +?
 	 WHERE a.lft > p.lft AND a.rgt < p.rgt AND a.level = p.level + 1
 	 ORDER BY a.lft`, int64(id))
 	if err != nil {

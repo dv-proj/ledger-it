@@ -30,6 +30,10 @@ export interface ContractRow {
   // ставка вклада или кредита в процентах ("10,25 %"); у договоров других видов пусто
   rate: string
   note: string
+  // «Ближайшая операция до»: дата ближайшей операции по правилам напоминаний в диапазоне уведомления; пусто - нет
+  notifyDate: string
+  // ближайшая операция просрочена: дата выделяется как просроченная, иначе - как предстоящая
+  notifyOverdue: boolean
 }
 
 export interface ContractRowFormat {
@@ -63,6 +67,8 @@ function contractRow(c: Contract, rate: string | undefined, fmt: ContractRowForm
     overLimit: !!c.loan?.revolving && c.available.startsWith('-'),
     rate: rate !== undefined ? `${rateText(rate, fmt.decimalSeparator)} %` : '',
     note: c.note,
+    notifyDate: c.notify_date && c.notify_date !== '0' ? apiDateText(c.notify_date, fmt.dateFormat) : '',
+    notifyOverdue: c.notify_overdue,
   }
 }
 

@@ -166,6 +166,7 @@ type db interface {
 	ReplaceContractRemindRules(ctx context.Context, id ledger.ContractID,
 		rules []ledger.ContractRemindRuleInput) ([]ledger.ContractRemindRule, []ledger.Violation, error)
 	CreateRemindDrafts(ctx context.Context, in ledger.RemindDraftsInput) (ledger.RemindDraftsResult, []ledger.Violation, error)
+	ListNearestContractOperations(ctx context.Context, notifyOnly bool) ([]ledger.NearestContractOperation, error)
 	ListContractRepaymentKinds(ctx context.Context) ([]ledger.ContractRepaymentKind, error)
 	CreateLoanDrawdown(ctx context.Context, in ledger.ContractLoanDrawdownInput) (ledger.ContractBatch, []ledger.Violation, error)
 	UpdateLoanDrawdown(ctx context.Context, id ledger.ContractBatchID,
@@ -1388,6 +1389,14 @@ func (s *Shell) CreateRemindDrafts(ctx context.Context,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.CreateRemindDrafts(ctx, in)
+}
+
+// ListNearestContractOperations возвращает отчет ближайших операций договоров (notifyOnly - только с датой в
+// диапазоне уведомления).
+func (s *Shell) ListNearestContractOperations(ctx context.Context, notifyOnly bool) ([]ledger.NearestContractOperation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListNearestContractOperations(ctx, notifyOnly)
 }
 
 // ListContractRepaymentKinds возвращает виды погашения кредита открытой БД.

@@ -117,3 +117,7 @@ th.resizable { position: sticky; }
 .table-wrap::-webkit-scrollbar-thumb { background: var(--text-disabled); border: 3px solid var(--chrome-bg); border-radius: 7px; min-height: 30px; }
 .table-wrap::-webkit-scrollbar-thumb:hover { background: var(--accent); }
 .table-wrap::-webkit-scrollbar-corner { background: var(--chrome-bg); }
+
+/* Дата ближайшей операции договора (список договоров, отчет ближайших операций): предстоящая - акцентом, просроченная - красным */
+.date-notify { color: var(--accent); font-weight: 600; }
+.date-notify.overdue { color: var(--danger); }

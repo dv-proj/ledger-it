@@ -20,20 +20,30 @@ const (
 	FieldRemindTime      = "time_of_day"
 	FieldRemindSample    = "sample_id"
 
-	KeyRemindOperationInvalid = "error.contract_remind_operation_invalid"
-	KeyRemindPeriodInvalid    = "error.contract_remind_period_invalid"
-	KeyRemindDayInvalid       = "error.contract_remind_day_invalid"
-	KeyRemindDuplicate        = "error.contract_remind_duplicate"
-	KeyRemindDaysDuplicate    = "error.contract_remind_days_duplicate"
-	KeyRemindStartRequired    = "error.contract_remind_start_required"
-	KeyRemindModeInvalid      = "error.contract_remind_mode_invalid"
-	KeyRemindRangeInvalid     = "error.contract_remind_range_invalid"
-	KeyRemindCountInvalid     = "error.contract_remind_count_invalid"
-	KeyRemindTimeInvalid      = "error.contract_remind_time_invalid"
-	KeyRemindSampleRequired   = "error.contract_remind_sample_required"
-	KeyRemindSampleInvalid    = "error.contract_remind_sample_invalid"
-	KeyRemindRulesMissing     = "error.contract_remind_rules_missing"
-	KeyDraftLimit             = "error.contract_draft_limit"
+	KeyRemindOperationInvalid  = "error.contract_remind_operation_invalid"
+	KeyRemindPeriodInvalid     = "error.contract_remind_period_invalid"
+	KeyRemindDayInvalid        = "error.contract_remind_day_invalid"
+	KeyRemindDuplicate         = "error.contract_remind_duplicate"
+	KeyRemindDaysDuplicate     = "error.contract_remind_days_duplicate"
+	KeyRemindStartRequired     = "error.contract_remind_start_required"
+	KeyRemindModeInvalid       = "error.contract_remind_mode_invalid"
+	KeyRemindRangeInvalid      = "error.contract_remind_range_invalid"
+	KeyRemindCountInvalid      = "error.contract_remind_count_invalid"
+	KeyRemindTimeInvalid       = "error.contract_remind_time_invalid"
+	KeyRemindSampleRequired    = "error.contract_remind_sample_required"
+	KeyRemindSampleInvalid     = "error.contract_remind_sample_invalid"
+	KeyRemindRulesMissing      = "error.contract_remind_rules_missing"
+	KeyDraftLimit              = "error.contract_draft_limit"
+	KeyRemindNotifyDaysInvalid = "error.contract_remind_notify_days_invalid"
+)
+
+// MaxRemindNotifyDays - наибольший диапазон уведомления правила напоминаний в днях.
+const MaxRemindNotifyDays = 366
+
+// Параметры нарушений диапазона: наименьшее и наибольшее допустимое значение.
+const (
+	paramMin = "min"
+	paramMax = "max"
 )
 
 // maxRemindDays - наибольшее число дней правила days, которое еще дает даты (около 10 000 лет).
@@ -105,24 +115,28 @@ func (p RemindPeriod) months() int {
 }
 
 // ContractRemindRuleInput - значения правила напоминаний при сохранении: операция договора, вид периода и число.
+// NotifyDays - диапазон уведомления: за сколько дней (0-MaxRemindNotifyDays) до даты по правилу показывать ее в списке
+// договоров (Contract.NotifyDate); nil - не показывать. Это не условие договора: меняется и после открытия.
 type ContractRemindRuleInput struct {
-	Operation ContractOperationID
-	Period    RemindPeriod
-	DayNo     int
+	Operation  ContractOperationID
+	Period     RemindPeriod
+	DayNo      int
+	NotifyDays *int
 }
 
-// ContractRemindRule - сохраненное правило напоминаний договора.
+// ContractRemindRule - сохраненное правило напоминаний договора (NotifyDays - как у ContractRemindRuleInput).
 type ContractRemindRule struct {
-	ID        int64
-	Operation ContractOperationID
-	Period    RemindPeriod
-	DayNo     int
+	ID         int64
+	Operation  ContractOperationID
+	Period     RemindPeriod
+	DayNo      int
+	NotifyDays *int
 }
 
 // RemindRulesViolations проверяет правила напоминаний договора вида kind, не требующие БД: операция допустима для вида
 // и со строками (не открытие, не закрытие и не изменение условий), вид периода известен, число в диапазоне вида, нет
-// повторов, нет двух правил days у одной операции и не больше одного правила у операции-условия
-// (ContractKindID.TermsRemindOperations).
+// повторов, нет двух правил days у одной операции, не больше одного правила у операции-условия
+// (ContractKindID.TermsRemindOperations) и диапазон уведомления в пределах 0-MaxRemindNotifyDays.
 func RemindRulesViolations(kind ContractKindID, rules []ContractRemindRuleInput) []Violation {
 	var vs []Violation
 	type key struct {
@@ -135,6 +149,7 @@ func RemindRulesViolations(kind ContractKindID, rules []ContractRemindRuleInput)
 	termsOf := map[ContractOperationID]bool{}
 	for i, r := range rules {
 		field := func(name string) string { return "rules[" + strconv.Itoa(i) + "]." + name }
+		vs = append(vs, remindNotifyDaysViolations(i, r.NotifyDays)...)
 		if slices.Contains(kind.TermsRemindOperations(), r.Operation) {
 			if termsOf[r.Operation] {
 				vs = append(vs, contractViolation(field("operation_id"), KeyRemindTermsRuleSingle,
@@ -157,7 +172,7 @@ func RemindRulesViolations(kind ContractKindID, rules []ContractRemindRuleInput)
 		if r.DayNo < 1 || r.DayNo > maxDay {
 			vs = append(vs, contractViolation(field("day_no"), KeyRemindDayInvalid,
 				fmt.Sprintf("rule %d: day %d is out of range for period %q", i, r.DayNo, r.Period),
-				map[string]string{"period_kind": string(r.Period), "min": "1", "max": strconv.Itoa(min(maxDay, 1<<30))}))
+				map[string]string{"period_kind": string(r.Period), paramMin: "1", paramMax: strconv.Itoa(min(maxDay, 1<<30))}))
 			continue
 		}
 		k := key{r.Operation, r.Period, r.DayNo}
@@ -172,6 +187,16 @@ func RemindRulesViolations(kind ContractKindID, rules []ContractRemindRuleInput)
 		daysOf[r.Operation] = daysOf[r.Operation] || r.Period == RemindDays
 	}
 	return vs
+}
+
+// remindNotifyDaysViolations проверяет диапазон уведомления n правила номер i: не задан или 0-MaxRemindNotifyDays.
+func remindNotifyDaysViolations(i int, n *int) []Violation {
+	if n == nil || *n >= 0 && *n <= MaxRemindNotifyDays {
+		return nil
+	}
+	return []Violation{contractViolation("rules["+strconv.Itoa(i)+"].notify_days", KeyRemindNotifyDaysInvalid,
+		fmt.Sprintf("rule %d: notify days %d must be between 0 and %d", i, *n, MaxRemindNotifyDays),
+		map[string]string{paramMin: "0", paramMax: strconv.Itoa(MaxRemindNotifyDays)})}
 }
 
 // RemindRule - правило напоминаний без операции: вид периода и число (для вычисления дат одной операции).

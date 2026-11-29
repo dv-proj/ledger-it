@@ -671,7 +671,12 @@ type Contract struct {
 	// Реквизиты договора с поставщиком; пусто у договоров других видов. У этого вида balance - остаток счета баланса по
 	// всем проведенным проводкам главной книги (по контрагенту договора, если счет ведется по контрагентам), со знаком
 	// проводки без инверсии вида счета: больше 0 - аванс поставщику, меньше 0 - долг перед ним (подсвечивается).
-	Vendor        *ContractVendor `protobuf:"bytes,16,opt,name=vendor,proto3" json:"vendor,omitempty"`
+	Vendor *ContractVendor `protobuf:"bytes,16,opt,name=vendor,proto3" json:"vendor,omitempty"`
+	// Ближайшая операция до: местная дата YYYYMMDD ближайшей невыполненной операции по правилам напоминаний, если до нее
+	// осталось не больше notify_days ее правила (или она просрочена); 0 - нет такой даты или договор не открыт.
+	NotifyDate int64 `protobuf:"varint,17,opt,name=notify_date,json=notifyDate,proto3" json:"notify_date,omitempty"`
+	// notify_date уже прошла (раньше сегодняшней местной даты): операция просрочена.
+	NotifyOverdue bool `protobuf:"varint,18,opt,name=notify_overdue,json=notifyOverdue,proto3" json:"notify_overdue,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -816,6 +821,20 @@ func (x *Contract) GetVendor() *ContractVendor {
 		return x.Vendor
 	}
 	return nil
+}
+
+func (x *Contract) GetNotifyDate() int64 {
+	if x != nil {
+		return x.NotifyDate
+	}
+	return 0
+}
+
+func (x *Contract) GetNotifyOverdue() bool {
+	if x != nil {
+		return x.NotifyOverdue
+	}
+	return false
 }
 
 // ContractVendorTemplateLine - строка шаблона поставки (количество - в минимальных единицах единицы измерения, сумма - в
@@ -1616,11 +1635,14 @@ func (x *ContractDepositInput) GetPayoutAccountId() int64 {
 // "quarter" - день квартала 1-92; "half_year" - день полугодия 1-184; "year" - день года 1-366 (если дня нет в периоде,
 // берется последний день периода).
 type ContractRemindRule struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	OperationId   string                 `protobuf:"bytes,2,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
-	PeriodKind    string                 `protobuf:"bytes,3,opt,name=period_kind,json=periodKind,proto3" json:"period_kind,omitempty"`
-	DayNo         int64                  `protobuf:"varint,4,opt,name=day_no,json=dayNo,proto3" json:"day_no,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Id          int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	OperationId string                 `protobuf:"bytes,2,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	PeriodKind  string                 `protobuf:"bytes,3,opt,name=period_kind,json=periodKind,proto3" json:"period_kind,omitempty"`
+	DayNo       int64                  `protobuf:"varint,4,opt,name=day_no,json=dayNo,proto3" json:"day_no,omitempty"`
+	// Уведомлять в диапазоне дней: за сколько дней до даты операции по правилу показывать ее в списке договоров
+	// (Contract.notify_date), 0-366; пусто - не показывать (в отчет ближайших операций дата попадает).
+	NotifyDays    *int64 `protobuf:"varint,5,opt,name=notify_days,json=notifyDays,proto3,oneof" json:"notify_days,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1683,12 +1705,21 @@ func (x *ContractRemindRule) GetDayNo() int64 {
 	return 0
 }
 
-// ContractRemindRuleInput - правило при сохранении.
+func (x *ContractRemindRule) GetNotifyDays() int64 {
+	if x != nil && x.NotifyDays != nil {
+		return *x.NotifyDays
+	}
+	return 0
+}
+
+// ContractRemindRuleInput - правило при сохранении. notify_days - как в ContractRemindRule; это не условие договора и
+// меняется и после открытия.
 type ContractRemindRuleInput struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	OperationId   string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	PeriodKind    string                 `protobuf:"bytes,2,opt,name=period_kind,json=periodKind,proto3" json:"period_kind,omitempty"`
 	DayNo         int64                  `protobuf:"varint,3,opt,name=day_no,json=dayNo,proto3" json:"day_no,omitempty"`
+	NotifyDays    *int64                 `protobuf:"varint,4,opt,name=notify_days,json=notifyDays,proto3,oneof" json:"notify_days,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1740,6 +1771,13 @@ func (x *ContractRemindRuleInput) GetPeriodKind() string {
 func (x *ContractRemindRuleInput) GetDayNo() int64 {
 	if x != nil {
 		return x.DayNo
+	}
+	return 0
+}
+
+func (x *ContractRemindRuleInput) GetNotifyDays() int64 {
+	if x != nil && x.NotifyDays != nil {
+		return *x.NotifyDays
 	}
 	return 0
 }
@@ -1841,7 +1879,8 @@ func (x *ReplaceContractRemindRulesRequest) GetRules() []*ContractRemindRuleInpu
 }
 
 // ContractRemindRulesResult - итог замены правил: сохраненные правила либо нарушения. Поля нарушений:
-// "rules[i].operation_id" / "rules[i].period_kind" / "rules[i].day_no" (i - номер правила в отправленном списке). Ключи:
+// "rules[i].operation_id" / "rules[i].period_kind" / "rules[i].day_no" / "rules[i].notify_days" (i - номер правила в
+// отправленном списке). Ключи: error.contract_remind_notify_days_invalid (notify_days вне 0-366),
 // error.contract_remind_operation_invalid, error.contract_remind_period_invalid, error.contract_remind_day_invalid,
 // error.contract_remind_duplicate, error.contract_remind_days_duplicate, error.contract_remind_terms_rule_single (второе
 // правило операции-условия: у кредита - "payment"), error.contract_terms_locked (поле "rules": после открытия изменено
@@ -5974,6 +6013,194 @@ func (x *DeleteContractBatchResponse) GetViolations() []*Violation {
 	return nil
 }
 
+// ListNearestContractOperationsRequest - параметры отчета ближайших операций. notify_only - только договоры, у которых
+// ближайшая дата попадает в диапазон уведомления своего правила (те же, что с Contract.notify_date в списке).
+type ListNearestContractOperationsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NotifyOnly    bool                   `protobuf:"varint,1,opt,name=notify_only,json=notifyOnly,proto3" json:"notify_only,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNearestContractOperationsRequest) Reset() {
+	*x = ListNearestContractOperationsRequest{}
+	mi := &file_contract_proto_msgTypes[88]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNearestContractOperationsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNearestContractOperationsRequest) ProtoMessage() {}
+
+func (x *ListNearestContractOperationsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contract_proto_msgTypes[88]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNearestContractOperationsRequest.ProtoReflect.Descriptor instead.
+func (*ListNearestContractOperationsRequest) Descriptor() ([]byte, []int) {
+	return file_contract_proto_rawDescGZIP(), []int{88}
+}
+
+func (x *ListNearestContractOperationsRequest) GetNotifyOnly() bool {
+	if x != nil {
+		return x.NotifyOnly
+	}
+	return false
+}
+
+// NearestContractOperation - строка отчета: открытый договор и его ближайшая невыполненная дата по правилам
+// напоминаний. Плановые даты операции считаются по ее правилам от max(даты начала договора, даты проведенного открытия)
+// в пределах срока договора; дата выполнена, если между предыдущей и следующей плановой датой той же операции есть
+// проведенная операция этого вида (одна операция закрывает одну дату; черновики не считаются). Ближайшая - самая ранняя
+// невыполненная по всем операциям договора. date - местная YYYYMMDD; overdue - date раньше сегодняшней местной даты;
+// operation_id - операция этой даты.
+type NearestContractOperation struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ContractId    int64                  `protobuf:"varint,1,opt,name=contract_id,json=contractId,proto3" json:"contract_id,omitempty"`
+	Kind          *ContractKind          `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	Counterparty  *CounterpartyRef       `protobuf:"bytes,3,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
+	Note          string                 `protobuf:"bytes,4,opt,name=note,proto3" json:"note,omitempty"`
+	Date          int64                  `protobuf:"varint,5,opt,name=date,proto3" json:"date,omitempty"`
+	Overdue       bool                   `protobuf:"varint,6,opt,name=overdue,proto3" json:"overdue,omitempty"`
+	OperationId   string                 `protobuf:"bytes,7,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NearestContractOperation) Reset() {
+	*x = NearestContractOperation{}
+	mi := &file_contract_proto_msgTypes[89]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NearestContractOperation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NearestContractOperation) ProtoMessage() {}
+
+func (x *NearestContractOperation) ProtoReflect() protoreflect.Message {
+	mi := &file_contract_proto_msgTypes[89]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NearestContractOperation.ProtoReflect.Descriptor instead.
+func (*NearestContractOperation) Descriptor() ([]byte, []int) {
+	return file_contract_proto_rawDescGZIP(), []int{89}
+}
+
+func (x *NearestContractOperation) GetContractId() int64 {
+	if x != nil {
+		return x.ContractId
+	}
+	return 0
+}
+
+func (x *NearestContractOperation) GetKind() *ContractKind {
+	if x != nil {
+		return x.Kind
+	}
+	return nil
+}
+
+func (x *NearestContractOperation) GetCounterparty() *CounterpartyRef {
+	if x != nil {
+		return x.Counterparty
+	}
+	return nil
+}
+
+func (x *NearestContractOperation) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *NearestContractOperation) GetDate() int64 {
+	if x != nil {
+		return x.Date
+	}
+	return 0
+}
+
+func (x *NearestContractOperation) GetOverdue() bool {
+	if x != nil {
+		return x.Overdue
+	}
+	return false
+}
+
+func (x *NearestContractOperation) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+type ListNearestContractOperationsResponse struct {
+	state         protoimpl.MessageState      `protogen:"open.v1"`
+	Operations    []*NearestContractOperation `protobuf:"bytes,1,rep,name=operations,proto3" json:"operations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNearestContractOperationsResponse) Reset() {
+	*x = ListNearestContractOperationsResponse{}
+	mi := &file_contract_proto_msgTypes[90]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNearestContractOperationsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNearestContractOperationsResponse) ProtoMessage() {}
+
+func (x *ListNearestContractOperationsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_contract_proto_msgTypes[90]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNearestContractOperationsResponse.ProtoReflect.Descriptor instead.
+func (*ListNearestContractOperationsResponse) Descriptor() ([]byte, []int) {
+	return file_contract_proto_rawDescGZIP(), []int{90}
+}
+
+func (x *ListNearestContractOperationsResponse) GetOperations() []*NearestContractOperation {
+	if x != nil {
+		return x.Operations
+	}
+	return nil
+}
+
 var File_contract_proto protoreflect.FileDescriptor
 
 const file_contract_proto_rawDesc = "" +
@@ -6010,7 +6237,7 @@ const file_contract_proto_rawDesc = "" +
 	"\x06number\x18\x01 \x01(\tR\x06number\x12\x17\n" +
 	"\akind_id\x18\x02 \x01(\tR\x06kindId\x12\x19\n" +
 	"\bstate_id\x18\x03 \x01(\tR\astateId\x12'\n" +
-	"\x0fcounterparty_id\x18\x04 \x01(\x03R\x0ecounterpartyId\"\xff\x04\n" +
+	"\x0fcounterparty_id\x18\x04 \x01(\x03R\x0ecounterpartyId\"\xc7\x05\n" +
 	"\bContract\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12;\n" +
 	"\fcounterparty\x18\x02 \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x12(\n" +
@@ -6029,7 +6256,10 @@ const file_contract_proto_rawDesc = "" +
 	"\x04work\x18\r \x01(\v2\x14.ledger.ContractWorkR\x04work\x12(\n" +
 	"\x04loan\x18\x0e \x01(\v2\x14.ledger.ContractLoanR\x04loan\x12\x1c\n" +
 	"\tavailable\x18\x0f \x01(\x03R\tavailable\x12.\n" +
-	"\x06vendor\x18\x10 \x01(\v2\x16.ledger.ContractVendorR\x06vendor\"\x9d\x01\n" +
+	"\x06vendor\x18\x10 \x01(\v2\x16.ledger.ContractVendorR\x06vendor\x12\x1f\n" +
+	"\vnotify_date\x18\x11 \x01(\x03R\n" +
+	"notifyDate\x12%\n" +
+	"\x0enotify_overdue\x18\x12 \x01(\bR\rnotifyOverdue\"\x9d\x01\n" +
 	"\x1aContractVendorTemplateLine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12)\n" +
 	"\x04item\x18\x02 \x01(\v2\x15.ledger.BatchLineItemR\x04item\x12\x10\n" +
@@ -6089,18 +6319,24 @@ const file_contract_proto_rawDesc = "" +
 	"\x0ecapitalization\x18\x02 \x01(\bR\x0ecapitalization\x12,\n" +
 	"\x12deposit_account_id\x18\x03 \x01(\x03R\x10depositAccountId\x12.\n" +
 	"\x13interest_account_id\x18\x04 \x01(\x03R\x11interestAccountId\x12*\n" +
-	"\x11payout_account_id\x18\x05 \x01(\x03R\x0fpayoutAccountId\"\x7f\n" +
+	"\x11payout_account_id\x18\x05 \x01(\x03R\x0fpayoutAccountId\"\xb5\x01\n" +
 	"\x12ContractRemindRule\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12!\n" +
 	"\foperation_id\x18\x02 \x01(\tR\voperationId\x12\x1f\n" +
 	"\vperiod_kind\x18\x03 \x01(\tR\n" +
 	"periodKind\x12\x15\n" +
-	"\x06day_no\x18\x04 \x01(\x03R\x05dayNo\"t\n" +
+	"\x06day_no\x18\x04 \x01(\x03R\x05dayNo\x12$\n" +
+	"\vnotify_days\x18\x05 \x01(\x03H\x00R\n" +
+	"notifyDays\x88\x01\x01B\x0e\n" +
+	"\f_notify_days\"\xaa\x01\n" +
 	"\x17ContractRemindRuleInput\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x1f\n" +
 	"\vperiod_kind\x18\x02 \x01(\tR\n" +
 	"periodKind\x12\x15\n" +
-	"\x06day_no\x18\x03 \x01(\x03R\x05dayNo\"S\n" +
+	"\x06day_no\x18\x03 \x01(\x03R\x05dayNo\x12$\n" +
+	"\vnotify_days\x18\x04 \x01(\x03H\x00R\n" +
+	"notifyDays\x88\x01\x01B\x0e\n" +
+	"\f_notify_days\"S\n" +
 	"\x1fListContractRemindRulesResponse\x120\n" +
 	"\x05rules\x18\x01 \x03(\v2\x1a.ledger.ContractRemindRuleR\x05rules\"{\n" +
 	"!ReplaceContractRemindRulesRequest\x12\x1f\n" +
@@ -6433,7 +6669,23 @@ const file_contract_proto_rawDesc = "" +
 	"\x1bDeleteContractBatchResponse\x121\n" +
 	"\n" +
 	"violations\x18\x01 \x03(\v2\x11.ledger.ViolationR\n" +
-	"violations2\xe7\x19\n" +
+	"violations\"G\n" +
+	"$ListNearestContractOperationsRequest\x12\x1f\n" +
+	"\vnotify_only\x18\x01 \x01(\bR\n" +
+	"notifyOnly\"\x87\x02\n" +
+	"\x18NearestContractOperation\x12\x1f\n" +
+	"\vcontract_id\x18\x01 \x01(\x03R\n" +
+	"contractId\x12(\n" +
+	"\x04kind\x18\x02 \x01(\v2\x14.ledger.ContractKindR\x04kind\x12;\n" +
+	"\fcounterparty\x18\x03 \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x12\x12\n" +
+	"\x04note\x18\x04 \x01(\tR\x04note\x12\x12\n" +
+	"\x04date\x18\x05 \x01(\x03R\x04date\x12\x18\n" +
+	"\aoverdue\x18\x06 \x01(\bR\aoverdue\x12!\n" +
+	"\foperation_id\x18\a \x01(\tR\voperationId\"i\n" +
+	"%ListNearestContractOperationsResponse\x12@\n" +
+	"\n" +
+	"operations\x18\x01 \x03(\v2 .ledger.NearestContractOperationR\n" +
+	"operations2\xe5\x1a\n" +
 	"\x0fContractService\x12X\n" +
 	"\x11ListContractKinds\x12 .ledger.ListContractKindsRequest\x1a!.ledger.ListContractKindsResponse\x12[\n" +
 	"\x12ListContractStates\x12!.ledger.ListContractStatesRequest\x1a\".ledger.ListContractStatesResponse\x12s\n" +
@@ -6463,7 +6715,8 @@ const file_contract_proto_rawDesc = "" +
 	"\x11GetVendorDefaults\x12\x19.ledger.ContractIdRequest\x1a\x16.ledger.VendorDefaults\x12]\n" +
 	"\x17ListContractRemindRules\x12\x19.ledger.ContractIdRequest\x1a'.ledger.ListContractRemindRulesResponse\x12j\n" +
 	"\x1aReplaceContractRemindRules\x12).ledger.ReplaceContractRemindRulesRequest\x1a!.ledger.ContractRemindRulesResult\x12[\n" +
-	"\x12CreateRemindDrafts\x12!.ledger.CreateRemindDraftsRequest\x1a\".ledger.CreateRemindDraftsResponse\x12^\n" +
+	"\x12CreateRemindDrafts\x12!.ledger.CreateRemindDraftsRequest\x1a\".ledger.CreateRemindDraftsResponse\x12|\n" +
+	"\x1dListNearestContractOperations\x12,.ledger.ListNearestContractOperationsRequest\x1a-.ledger.ListNearestContractOperationsResponse\x12^\n" +
 	"\x13ListContractBatches\x12\".ledger.ListContractBatchesRequest\x1a#.ledger.ListContractBatchesResponse\x12I\n" +
 	"\x10GetContractBatch\x12\x1e.ledger.ContractBatchIdRequest\x1a\x15.ledger.ContractBatch\x12H\n" +
 	"\fCreatePayout\x12\x1b.ledger.CreatePayoutRequest\x1a\x1b.ledger.ContractBatchResult\x12H\n" +
@@ -6486,135 +6739,138 @@ func file_contract_proto_rawDescGZIP() []byte {
 	return file_contract_proto_rawDescData
 }
 
-var file_contract_proto_msgTypes = make([]protoimpl.MessageInfo, 88)
+var file_contract_proto_msgTypes = make([]protoimpl.MessageInfo, 91)
 var file_contract_proto_goTypes = []any{
-	(*ContractKind)(nil),                       // 0: ledger.ContractKind
-	(*ContractState)(nil),                      // 1: ledger.ContractState
-	(*ContractOperation)(nil),                  // 2: ledger.ContractOperation
-	(*ContractRepaymentKind)(nil),              // 3: ledger.ContractRepaymentKind
-	(*ListContractRepaymentKindsRequest)(nil),  // 4: ledger.ListContractRepaymentKindsRequest
-	(*ListContractRepaymentKindsResponse)(nil), // 5: ledger.ListContractRepaymentKindsResponse
-	(*ListContractKindsRequest)(nil),           // 6: ledger.ListContractKindsRequest
-	(*ListContractKindsResponse)(nil),          // 7: ledger.ListContractKindsResponse
-	(*ListContractStatesRequest)(nil),          // 8: ledger.ListContractStatesRequest
-	(*ListContractStatesResponse)(nil),         // 9: ledger.ListContractStatesResponse
-	(*ListContractOperationsRequest)(nil),      // 10: ledger.ListContractOperationsRequest
-	(*ListContractOperationsResponse)(nil),     // 11: ledger.ListContractOperationsResponse
-	(*ListContractsRequest)(nil),               // 12: ledger.ListContractsRequest
-	(*Contract)(nil),                           // 13: ledger.Contract
-	(*ContractVendorTemplateLine)(nil),         // 14: ledger.ContractVendorTemplateLine
-	(*ContractVendor)(nil),                     // 15: ledger.ContractVendor
-	(*ContractVendorLineInput)(nil),            // 16: ledger.ContractVendorLineInput
-	(*ContractVendorInput)(nil),                // 17: ledger.ContractVendorInput
-	(*ContractLoan)(nil),                       // 18: ledger.ContractLoan
-	(*ContractLoanInput)(nil),                  // 19: ledger.ContractLoanInput
-	(*ContractWork)(nil),                       // 20: ledger.ContractWork
-	(*ContractWorkInput)(nil),                  // 21: ledger.ContractWorkInput
-	(*ContractDeposit)(nil),                    // 22: ledger.ContractDeposit
-	(*ContractDepositInput)(nil),               // 23: ledger.ContractDepositInput
-	(*ContractRemindRule)(nil),                 // 24: ledger.ContractRemindRule
-	(*ContractRemindRuleInput)(nil),            // 25: ledger.ContractRemindRuleInput
-	(*ListContractRemindRulesResponse)(nil),    // 26: ledger.ListContractRemindRulesResponse
-	(*ReplaceContractRemindRulesRequest)(nil),  // 27: ledger.ReplaceContractRemindRulesRequest
-	(*ContractRemindRulesResult)(nil),          // 28: ledger.ContractRemindRulesResult
-	(*ListContractsResponse)(nil),              // 29: ledger.ListContractsResponse
-	(*ContractIdRequest)(nil),                  // 30: ledger.ContractIdRequest
-	(*ContractInput)(nil),                      // 31: ledger.ContractInput
-	(*CreateContractRequest)(nil),              // 32: ledger.CreateContractRequest
-	(*ContractDepositStartInput)(nil),          // 33: ledger.ContractDepositStartInput
-	(*UpdateContractRequest)(nil),              // 34: ledger.UpdateContractRequest
-	(*ContractResult)(nil),                     // 35: ledger.ContractResult
-	(*DeleteContractResponse)(nil),             // 36: ledger.DeleteContractResponse
-	(*ListContractBatchesRequest)(nil),         // 37: ledger.ListContractBatchesRequest
-	(*ContractLine)(nil),                       // 38: ledger.ContractLine
-	(*ContractBatch)(nil),                      // 39: ledger.ContractBatch
-	(*ContractVendorLine)(nil),                 // 40: ledger.ContractVendorLine
-	(*ContractDepositTerms)(nil),               // 41: ledger.ContractDepositTerms
-	(*ContractLoanTerms)(nil),                  // 42: ledger.ContractLoanTerms
-	(*ContractVendorTerms)(nil),                // 43: ledger.ContractVendorTerms
-	(*ContractTerms)(nil),                      // 44: ledger.ContractTerms
-	(*ContractAmend)(nil),                      // 45: ledger.ContractAmend
-	(*ListContractBatchesResponse)(nil),        // 46: ledger.ListContractBatchesResponse
-	(*ContractBatchIdRequest)(nil),             // 47: ledger.ContractBatchIdRequest
-	(*ContractPayoutLineInput)(nil),            // 48: ledger.ContractPayoutLineInput
-	(*ContractPayoutInput)(nil),                // 49: ledger.ContractPayoutInput
-	(*CreateStateOperationRequest)(nil),        // 50: ledger.CreateStateOperationRequest
-	(*UpdateStateOperationRequest)(nil),        // 51: ledger.UpdateStateOperationRequest
-	(*ContractDepositOperationInput)(nil),      // 52: ledger.ContractDepositOperationInput
-	(*CreateDepositOperationRequest)(nil),      // 53: ledger.CreateDepositOperationRequest
-	(*UpdateDepositOperationRequest)(nil),      // 54: ledger.UpdateDepositOperationRequest
-	(*ContractDepositTermsInput)(nil),          // 55: ledger.ContractDepositTermsInput
-	(*ContractLoanTermsInput)(nil),             // 56: ledger.ContractLoanTermsInput
-	(*ContractTermsInput)(nil),                 // 57: ledger.ContractTermsInput
-	(*ContractVendorTermsInput)(nil),           // 58: ledger.ContractVendorTermsInput
-	(*ContractVendorDeliveryInput)(nil),        // 59: ledger.ContractVendorDeliveryInput
-	(*CreateVendorDeliveryRequest)(nil),        // 60: ledger.CreateVendorDeliveryRequest
-	(*UpdateVendorDeliveryRequest)(nil),        // 61: ledger.UpdateVendorDeliveryRequest
-	(*ContractVendorPaymentInput)(nil),         // 62: ledger.ContractVendorPaymentInput
-	(*CreateVendorPaymentRequest)(nil),         // 63: ledger.CreateVendorPaymentRequest
-	(*UpdateVendorPaymentRequest)(nil),         // 64: ledger.UpdateVendorPaymentRequest
-	(*VendorDefaults)(nil),                     // 65: ledger.VendorDefaults
-	(*ContractAmendInput)(nil),                 // 66: ledger.ContractAmendInput
-	(*CreateContractAmendRequest)(nil),         // 67: ledger.CreateContractAmendRequest
-	(*UpdateContractAmendRequest)(nil),         // 68: ledger.UpdateContractAmendRequest
-	(*ContractOtherPaymentInput)(nil),          // 69: ledger.ContractOtherPaymentInput
-	(*CreateOtherPaymentRequest)(nil),          // 70: ledger.CreateOtherPaymentRequest
-	(*UpdateOtherPaymentRequest)(nil),          // 71: ledger.UpdateOtherPaymentRequest
-	(*ContractLoanDrawdownInput)(nil),          // 72: ledger.ContractLoanDrawdownInput
-	(*CreateLoanDrawdownRequest)(nil),          // 73: ledger.CreateLoanDrawdownRequest
-	(*UpdateLoanDrawdownRequest)(nil),          // 74: ledger.UpdateLoanDrawdownRequest
-	(*ContractLoanPaymentInput)(nil),           // 75: ledger.ContractLoanPaymentInput
-	(*CreateLoanPaymentRequest)(nil),           // 76: ledger.CreateLoanPaymentRequest
-	(*UpdateLoanPaymentRequest)(nil),           // 77: ledger.UpdateLoanPaymentRequest
-	(*LoanPaymentsRequest)(nil),                // 78: ledger.LoanPaymentsRequest
-	(*LoanPaymentRow)(nil),                     // 79: ledger.LoanPaymentRow
-	(*LoanPaymentsResponse)(nil),               // 80: ledger.LoanPaymentsResponse
-	(*CreateRemindDraftsRequest)(nil),          // 81: ledger.CreateRemindDraftsRequest
-	(*RemindDraftSkip)(nil),                    // 82: ledger.RemindDraftSkip
-	(*CreateRemindDraftsResponse)(nil),         // 83: ledger.CreateRemindDraftsResponse
-	(*CreatePayoutRequest)(nil),                // 84: ledger.CreatePayoutRequest
-	(*UpdatePayoutRequest)(nil),                // 85: ledger.UpdatePayoutRequest
-	(*ContractBatchResult)(nil),                // 86: ledger.ContractBatchResult
-	(*DeleteContractBatchResponse)(nil),        // 87: ledger.DeleteContractBatchResponse
-	(*CounterpartyRef)(nil),                    // 88: ledger.CounterpartyRef
-	(*Currency)(nil),                           // 89: ledger.Currency
-	(*BatchLineItem)(nil),                      // 90: ledger.BatchLineItem
-	(*AccountRef)(nil),                         // 91: ledger.AccountRef
-	(*LocationRef)(nil),                        // 92: ledger.LocationRef
-	(*Violation)(nil),                          // 93: ledger.Violation
-	(*SalaryAccountRef)(nil),                   // 94: ledger.SalaryAccountRef
+	(*ContractKind)(nil),                          // 0: ledger.ContractKind
+	(*ContractState)(nil),                         // 1: ledger.ContractState
+	(*ContractOperation)(nil),                     // 2: ledger.ContractOperation
+	(*ContractRepaymentKind)(nil),                 // 3: ledger.ContractRepaymentKind
+	(*ListContractRepaymentKindsRequest)(nil),     // 4: ledger.ListContractRepaymentKindsRequest
+	(*ListContractRepaymentKindsResponse)(nil),    // 5: ledger.ListContractRepaymentKindsResponse
+	(*ListContractKindsRequest)(nil),              // 6: ledger.ListContractKindsRequest
+	(*ListContractKindsResponse)(nil),             // 7: ledger.ListContractKindsResponse
+	(*ListContractStatesRequest)(nil),             // 8: ledger.ListContractStatesRequest
+	(*ListContractStatesResponse)(nil),            // 9: ledger.ListContractStatesResponse
+	(*ListContractOperationsRequest)(nil),         // 10: ledger.ListContractOperationsRequest
+	(*ListContractOperationsResponse)(nil),        // 11: ledger.ListContractOperationsResponse
+	(*ListContractsRequest)(nil),                  // 12: ledger.ListContractsRequest
+	(*Contract)(nil),                              // 13: ledger.Contract
+	(*ContractVendorTemplateLine)(nil),            // 14: ledger.ContractVendorTemplateLine
+	(*ContractVendor)(nil),                        // 15: ledger.ContractVendor
+	(*ContractVendorLineInput)(nil),               // 16: ledger.ContractVendorLineInput
+	(*ContractVendorInput)(nil),                   // 17: ledger.ContractVendorInput
+	(*ContractLoan)(nil),                          // 18: ledger.ContractLoan
+	(*ContractLoanInput)(nil),                     // 19: ledger.ContractLoanInput
+	(*ContractWork)(nil),                          // 20: ledger.ContractWork
+	(*ContractWorkInput)(nil),                     // 21: ledger.ContractWorkInput
+	(*ContractDeposit)(nil),                       // 22: ledger.ContractDeposit
+	(*ContractDepositInput)(nil),                  // 23: ledger.ContractDepositInput
+	(*ContractRemindRule)(nil),                    // 24: ledger.ContractRemindRule
+	(*ContractRemindRuleInput)(nil),               // 25: ledger.ContractRemindRuleInput
+	(*ListContractRemindRulesResponse)(nil),       // 26: ledger.ListContractRemindRulesResponse
+	(*ReplaceContractRemindRulesRequest)(nil),     // 27: ledger.ReplaceContractRemindRulesRequest
+	(*ContractRemindRulesResult)(nil),             // 28: ledger.ContractRemindRulesResult
+	(*ListContractsResponse)(nil),                 // 29: ledger.ListContractsResponse
+	(*ContractIdRequest)(nil),                     // 30: ledger.ContractIdRequest
+	(*ContractInput)(nil),                         // 31: ledger.ContractInput
+	(*CreateContractRequest)(nil),                 // 32: ledger.CreateContractRequest
+	(*ContractDepositStartInput)(nil),             // 33: ledger.ContractDepositStartInput
+	(*UpdateContractRequest)(nil),                 // 34: ledger.UpdateContractRequest
+	(*ContractResult)(nil),                        // 35: ledger.ContractResult
+	(*DeleteContractResponse)(nil),                // 36: ledger.DeleteContractResponse
+	(*ListContractBatchesRequest)(nil),            // 37: ledger.ListContractBatchesRequest
+	(*ContractLine)(nil),                          // 38: ledger.ContractLine
+	(*ContractBatch)(nil),                         // 39: ledger.ContractBatch
+	(*ContractVendorLine)(nil),                    // 40: ledger.ContractVendorLine
+	(*ContractDepositTerms)(nil),                  // 41: ledger.ContractDepositTerms
+	(*ContractLoanTerms)(nil),                     // 42: ledger.ContractLoanTerms
+	(*ContractVendorTerms)(nil),                   // 43: ledger.ContractVendorTerms
+	(*ContractTerms)(nil),                         // 44: ledger.ContractTerms
+	(*ContractAmend)(nil),                         // 45: ledger.ContractAmend
+	(*ListContractBatchesResponse)(nil),           // 46: ledger.ListContractBatchesResponse
+	(*ContractBatchIdRequest)(nil),                // 47: ledger.ContractBatchIdRequest
+	(*ContractPayoutLineInput)(nil),               // 48: ledger.ContractPayoutLineInput
+	(*ContractPayoutInput)(nil),                   // 49: ledger.ContractPayoutInput
+	(*CreateStateOperationRequest)(nil),           // 50: ledger.CreateStateOperationRequest
+	(*UpdateStateOperationRequest)(nil),           // 51: ledger.UpdateStateOperationRequest
+	(*ContractDepositOperationInput)(nil),         // 52: ledger.ContractDepositOperationInput
+	(*CreateDepositOperationRequest)(nil),         // 53: ledger.CreateDepositOperationRequest
+	(*UpdateDepositOperationRequest)(nil),         // 54: ledger.UpdateDepositOperationRequest
+	(*ContractDepositTermsInput)(nil),             // 55: ledger.ContractDepositTermsInput
+	(*ContractLoanTermsInput)(nil),                // 56: ledger.ContractLoanTermsInput
+	(*ContractTermsInput)(nil),                    // 57: ledger.ContractTermsInput
+	(*ContractVendorTermsInput)(nil),              // 58: ledger.ContractVendorTermsInput
+	(*ContractVendorDeliveryInput)(nil),           // 59: ledger.ContractVendorDeliveryInput
+	(*CreateVendorDeliveryRequest)(nil),           // 60: ledger.CreateVendorDeliveryRequest
+	(*UpdateVendorDeliveryRequest)(nil),           // 61: ledger.UpdateVendorDeliveryRequest
+	(*ContractVendorPaymentInput)(nil),            // 62: ledger.ContractVendorPaymentInput
+	(*CreateVendorPaymentRequest)(nil),            // 63: ledger.CreateVendorPaymentRequest
+	(*UpdateVendorPaymentRequest)(nil),            // 64: ledger.UpdateVendorPaymentRequest
+	(*VendorDefaults)(nil),                        // 65: ledger.VendorDefaults
+	(*ContractAmendInput)(nil),                    // 66: ledger.ContractAmendInput
+	(*CreateContractAmendRequest)(nil),            // 67: ledger.CreateContractAmendRequest
+	(*UpdateContractAmendRequest)(nil),            // 68: ledger.UpdateContractAmendRequest
+	(*ContractOtherPaymentInput)(nil),             // 69: ledger.ContractOtherPaymentInput
+	(*CreateOtherPaymentRequest)(nil),             // 70: ledger.CreateOtherPaymentRequest
+	(*UpdateOtherPaymentRequest)(nil),             // 71: ledger.UpdateOtherPaymentRequest
+	(*ContractLoanDrawdownInput)(nil),             // 72: ledger.ContractLoanDrawdownInput
+	(*CreateLoanDrawdownRequest)(nil),             // 73: ledger.CreateLoanDrawdownRequest
+	(*UpdateLoanDrawdownRequest)(nil),             // 74: ledger.UpdateLoanDrawdownRequest
+	(*ContractLoanPaymentInput)(nil),              // 75: ledger.ContractLoanPaymentInput
+	(*CreateLoanPaymentRequest)(nil),              // 76: ledger.CreateLoanPaymentRequest
+	(*UpdateLoanPaymentRequest)(nil),              // 77: ledger.UpdateLoanPaymentRequest
+	(*LoanPaymentsRequest)(nil),                   // 78: ledger.LoanPaymentsRequest
+	(*LoanPaymentRow)(nil),                        // 79: ledger.LoanPaymentRow
+	(*LoanPaymentsResponse)(nil),                  // 80: ledger.LoanPaymentsResponse
+	(*CreateRemindDraftsRequest)(nil),             // 81: ledger.CreateRemindDraftsRequest
+	(*RemindDraftSkip)(nil),                       // 82: ledger.RemindDraftSkip
+	(*CreateRemindDraftsResponse)(nil),            // 83: ledger.CreateRemindDraftsResponse
+	(*CreatePayoutRequest)(nil),                   // 84: ledger.CreatePayoutRequest
+	(*UpdatePayoutRequest)(nil),                   // 85: ledger.UpdatePayoutRequest
+	(*ContractBatchResult)(nil),                   // 86: ledger.ContractBatchResult
+	(*DeleteContractBatchResponse)(nil),           // 87: ledger.DeleteContractBatchResponse
+	(*ListNearestContractOperationsRequest)(nil),  // 88: ledger.ListNearestContractOperationsRequest
+	(*NearestContractOperation)(nil),              // 89: ledger.NearestContractOperation
+	(*ListNearestContractOperationsResponse)(nil), // 90: ledger.ListNearestContractOperationsResponse
+	(*CounterpartyRef)(nil),                       // 91: ledger.CounterpartyRef
+	(*Currency)(nil),                              // 92: ledger.Currency
+	(*BatchLineItem)(nil),                         // 93: ledger.BatchLineItem
+	(*AccountRef)(nil),                            // 94: ledger.AccountRef
+	(*LocationRef)(nil),                           // 95: ledger.LocationRef
+	(*Violation)(nil),                             // 96: ledger.Violation
+	(*SalaryAccountRef)(nil),                      // 97: ledger.SalaryAccountRef
 }
 var file_contract_proto_depIdxs = []int32{
 	3,   // 0: ledger.ListContractRepaymentKindsResponse.kinds:type_name -> ledger.ContractRepaymentKind
 	0,   // 1: ledger.ListContractKindsResponse.kinds:type_name -> ledger.ContractKind
 	1,   // 2: ledger.ListContractStatesResponse.states:type_name -> ledger.ContractState
 	2,   // 3: ledger.ListContractOperationsResponse.operations:type_name -> ledger.ContractOperation
-	88,  // 4: ledger.Contract.counterparty:type_name -> ledger.CounterpartyRef
+	91,  // 4: ledger.Contract.counterparty:type_name -> ledger.CounterpartyRef
 	0,   // 5: ledger.Contract.kind:type_name -> ledger.ContractKind
 	1,   // 6: ledger.Contract.state:type_name -> ledger.ContractState
-	89,  // 7: ledger.Contract.currency:type_name -> ledger.Currency
+	92,  // 7: ledger.Contract.currency:type_name -> ledger.Currency
 	22,  // 8: ledger.Contract.deposit:type_name -> ledger.ContractDeposit
 	24,  // 9: ledger.Contract.remind_rules:type_name -> ledger.ContractRemindRule
 	20,  // 10: ledger.Contract.work:type_name -> ledger.ContractWork
 	18,  // 11: ledger.Contract.loan:type_name -> ledger.ContractLoan
 	15,  // 12: ledger.Contract.vendor:type_name -> ledger.ContractVendor
-	90,  // 13: ledger.ContractVendorTemplateLine.item:type_name -> ledger.BatchLineItem
-	91,  // 14: ledger.ContractVendor.balance_account:type_name -> ledger.AccountRef
-	91,  // 15: ledger.ContractVendor.expense_account:type_name -> ledger.AccountRef
-	92,  // 16: ledger.ContractVendor.location:type_name -> ledger.LocationRef
+	93,  // 13: ledger.ContractVendorTemplateLine.item:type_name -> ledger.BatchLineItem
+	94,  // 14: ledger.ContractVendor.balance_account:type_name -> ledger.AccountRef
+	94,  // 15: ledger.ContractVendor.expense_account:type_name -> ledger.AccountRef
+	95,  // 16: ledger.ContractVendor.location:type_name -> ledger.LocationRef
 	14,  // 17: ledger.ContractVendor.template:type_name -> ledger.ContractVendorTemplateLine
 	16,  // 18: ledger.ContractVendorInput.template:type_name -> ledger.ContractVendorLineInput
-	91,  // 19: ledger.ContractLoan.loan_account:type_name -> ledger.AccountRef
-	91,  // 20: ledger.ContractLoan.interest_account:type_name -> ledger.AccountRef
-	91,  // 21: ledger.ContractLoan.payment_account:type_name -> ledger.AccountRef
-	91,  // 22: ledger.ContractWork.income_account:type_name -> ledger.AccountRef
-	91,  // 23: ledger.ContractDeposit.deposit_account:type_name -> ledger.AccountRef
-	91,  // 24: ledger.ContractDeposit.interest_account:type_name -> ledger.AccountRef
-	91,  // 25: ledger.ContractDeposit.payout_account:type_name -> ledger.AccountRef
+	94,  // 19: ledger.ContractLoan.loan_account:type_name -> ledger.AccountRef
+	94,  // 20: ledger.ContractLoan.interest_account:type_name -> ledger.AccountRef
+	94,  // 21: ledger.ContractLoan.payment_account:type_name -> ledger.AccountRef
+	94,  // 22: ledger.ContractWork.income_account:type_name -> ledger.AccountRef
+	94,  // 23: ledger.ContractDeposit.deposit_account:type_name -> ledger.AccountRef
+	94,  // 24: ledger.ContractDeposit.interest_account:type_name -> ledger.AccountRef
+	94,  // 25: ledger.ContractDeposit.payout_account:type_name -> ledger.AccountRef
 	24,  // 26: ledger.ListContractRemindRulesResponse.rules:type_name -> ledger.ContractRemindRule
 	25,  // 27: ledger.ReplaceContractRemindRulesRequest.rules:type_name -> ledger.ContractRemindRuleInput
 	24,  // 28: ledger.ContractRemindRulesResult.rules:type_name -> ledger.ContractRemindRule
-	93,  // 29: ledger.ContractRemindRulesResult.violations:type_name -> ledger.Violation
+	96,  // 29: ledger.ContractRemindRulesResult.violations:type_name -> ledger.Violation
 	13,  // 30: ledger.ListContractsResponse.contracts:type_name -> ledger.Contract
 	23,  // 31: ledger.ContractInput.deposit:type_name -> ledger.ContractDepositInput
 	21,  // 32: ledger.ContractInput.work:type_name -> ledger.ContractWorkInput
@@ -6624,27 +6880,27 @@ var file_contract_proto_depIdxs = []int32{
 	33,  // 36: ledger.CreateContractRequest.deposit_start:type_name -> ledger.ContractDepositStartInput
 	31,  // 37: ledger.UpdateContractRequest.contract:type_name -> ledger.ContractInput
 	13,  // 38: ledger.ContractResult.contract:type_name -> ledger.Contract
-	93,  // 39: ledger.ContractResult.violations:type_name -> ledger.Violation
-	93,  // 40: ledger.ContractResult.warnings:type_name -> ledger.Violation
-	93,  // 41: ledger.DeleteContractResponse.violations:type_name -> ledger.Violation
-	94,  // 42: ledger.ContractLine.salary_account:type_name -> ledger.SalaryAccountRef
-	91,  // 43: ledger.ContractLine.account:type_name -> ledger.AccountRef
-	88,  // 44: ledger.ContractLine.counterparty:type_name -> ledger.CounterpartyRef
-	89,  // 45: ledger.ContractBatch.currency:type_name -> ledger.Currency
+	96,  // 39: ledger.ContractResult.violations:type_name -> ledger.Violation
+	96,  // 40: ledger.ContractResult.warnings:type_name -> ledger.Violation
+	96,  // 41: ledger.DeleteContractResponse.violations:type_name -> ledger.Violation
+	97,  // 42: ledger.ContractLine.salary_account:type_name -> ledger.SalaryAccountRef
+	94,  // 43: ledger.ContractLine.account:type_name -> ledger.AccountRef
+	91,  // 44: ledger.ContractLine.counterparty:type_name -> ledger.CounterpartyRef
+	92,  // 45: ledger.ContractBatch.currency:type_name -> ledger.Currency
 	2,   // 46: ledger.ContractBatch.operation:type_name -> ledger.ContractOperation
-	91,  // 47: ledger.ContractBatch.account:type_name -> ledger.AccountRef
+	94,  // 47: ledger.ContractBatch.account:type_name -> ledger.AccountRef
 	38,  // 48: ledger.ContractBatch.lines:type_name -> ledger.ContractLine
 	45,  // 49: ledger.ContractBatch.amend:type_name -> ledger.ContractAmend
-	91,  // 50: ledger.ContractBatch.expense_account:type_name -> ledger.AccountRef
+	94,  // 50: ledger.ContractBatch.expense_account:type_name -> ledger.AccountRef
 	40,  // 51: ledger.ContractBatch.vendor_lines:type_name -> ledger.ContractVendorLine
-	92,  // 52: ledger.ContractBatch.location:type_name -> ledger.LocationRef
-	90,  // 53: ledger.ContractVendorLine.item:type_name -> ledger.BatchLineItem
-	91,  // 54: ledger.ContractDepositTerms.interest_account:type_name -> ledger.AccountRef
-	91,  // 55: ledger.ContractDepositTerms.payout_account:type_name -> ledger.AccountRef
-	91,  // 56: ledger.ContractLoanTerms.interest_account:type_name -> ledger.AccountRef
-	91,  // 57: ledger.ContractLoanTerms.payment_account:type_name -> ledger.AccountRef
-	91,  // 58: ledger.ContractVendorTerms.expense_account:type_name -> ledger.AccountRef
-	92,  // 59: ledger.ContractVendorTerms.location:type_name -> ledger.LocationRef
+	95,  // 52: ledger.ContractBatch.location:type_name -> ledger.LocationRef
+	93,  // 53: ledger.ContractVendorLine.item:type_name -> ledger.BatchLineItem
+	94,  // 54: ledger.ContractDepositTerms.interest_account:type_name -> ledger.AccountRef
+	94,  // 55: ledger.ContractDepositTerms.payout_account:type_name -> ledger.AccountRef
+	94,  // 56: ledger.ContractLoanTerms.interest_account:type_name -> ledger.AccountRef
+	94,  // 57: ledger.ContractLoanTerms.payment_account:type_name -> ledger.AccountRef
+	94,  // 58: ledger.ContractVendorTerms.expense_account:type_name -> ledger.AccountRef
+	95,  // 59: ledger.ContractVendorTerms.location:type_name -> ledger.LocationRef
 	14,  // 60: ledger.ContractVendorTerms.template:type_name -> ledger.ContractVendorTemplateLine
 	41,  // 61: ledger.ContractTerms.deposit:type_name -> ledger.ContractDepositTerms
 	20,  // 62: ledger.ContractTerms.work:type_name -> ledger.ContractWork
@@ -6666,7 +6922,7 @@ var file_contract_proto_depIdxs = []int32{
 	59,  // 78: ledger.UpdateVendorDeliveryRequest.delivery:type_name -> ledger.ContractVendorDeliveryInput
 	62,  // 79: ledger.CreateVendorPaymentRequest.payment:type_name -> ledger.ContractVendorPaymentInput
 	62,  // 80: ledger.UpdateVendorPaymentRequest.payment:type_name -> ledger.ContractVendorPaymentInput
-	91,  // 81: ledger.VendorDefaults.payment_account:type_name -> ledger.AccountRef
+	94,  // 81: ledger.VendorDefaults.payment_account:type_name -> ledger.AccountRef
 	57,  // 82: ledger.ContractAmendInput.terms:type_name -> ledger.ContractTermsInput
 	66,  // 83: ledger.CreateContractAmendRequest.amend:type_name -> ledger.ContractAmendInput
 	66,  // 84: ledger.UpdateContractAmendRequest.amend:type_name -> ledger.ContractAmendInput
@@ -6678,95 +6934,100 @@ var file_contract_proto_depIdxs = []int32{
 	75,  // 90: ledger.UpdateLoanPaymentRequest.payment:type_name -> ledger.ContractLoanPaymentInput
 	79,  // 91: ledger.LoanPaymentsResponse.rows:type_name -> ledger.LoanPaymentRow
 	82,  // 92: ledger.LoanPaymentsResponse.skipped:type_name -> ledger.RemindDraftSkip
-	93,  // 93: ledger.LoanPaymentsResponse.violations:type_name -> ledger.Violation
+	96,  // 93: ledger.LoanPaymentsResponse.violations:type_name -> ledger.Violation
 	82,  // 94: ledger.CreateRemindDraftsResponse.skipped:type_name -> ledger.RemindDraftSkip
-	93,  // 95: ledger.CreateRemindDraftsResponse.violations:type_name -> ledger.Violation
+	96,  // 95: ledger.CreateRemindDraftsResponse.violations:type_name -> ledger.Violation
 	49,  // 96: ledger.CreatePayoutRequest.payout:type_name -> ledger.ContractPayoutInput
 	49,  // 97: ledger.UpdatePayoutRequest.payout:type_name -> ledger.ContractPayoutInput
 	39,  // 98: ledger.ContractBatchResult.batch:type_name -> ledger.ContractBatch
-	93,  // 99: ledger.ContractBatchResult.violations:type_name -> ledger.Violation
-	93,  // 100: ledger.DeleteContractBatchResponse.violations:type_name -> ledger.Violation
-	6,   // 101: ledger.ContractService.ListContractKinds:input_type -> ledger.ListContractKindsRequest
-	8,   // 102: ledger.ContractService.ListContractStates:input_type -> ledger.ListContractStatesRequest
-	4,   // 103: ledger.ContractService.ListContractRepaymentKinds:input_type -> ledger.ListContractRepaymentKindsRequest
-	10,  // 104: ledger.ContractService.ListContractOperations:input_type -> ledger.ListContractOperationsRequest
-	12,  // 105: ledger.ContractService.ListContracts:input_type -> ledger.ListContractsRequest
-	30,  // 106: ledger.ContractService.GetContract:input_type -> ledger.ContractIdRequest
-	32,  // 107: ledger.ContractService.CreateContract:input_type -> ledger.CreateContractRequest
-	34,  // 108: ledger.ContractService.UpdateContract:input_type -> ledger.UpdateContractRequest
-	30,  // 109: ledger.ContractService.DeleteContract:input_type -> ledger.ContractIdRequest
-	53,  // 110: ledger.ContractService.CreateDepositOperation:input_type -> ledger.CreateDepositOperationRequest
-	54,  // 111: ledger.ContractService.UpdateDepositOperation:input_type -> ledger.UpdateDepositOperationRequest
-	67,  // 112: ledger.ContractService.CreateContractAmend:input_type -> ledger.CreateContractAmendRequest
-	68,  // 113: ledger.ContractService.UpdateContractAmend:input_type -> ledger.UpdateContractAmendRequest
-	70,  // 114: ledger.ContractService.CreateOtherPayment:input_type -> ledger.CreateOtherPaymentRequest
-	71,  // 115: ledger.ContractService.UpdateOtherPayment:input_type -> ledger.UpdateOtherPaymentRequest
-	73,  // 116: ledger.ContractService.CreateLoanDrawdown:input_type -> ledger.CreateLoanDrawdownRequest
-	74,  // 117: ledger.ContractService.UpdateLoanDrawdown:input_type -> ledger.UpdateLoanDrawdownRequest
-	76,  // 118: ledger.ContractService.CreateLoanPayment:input_type -> ledger.CreateLoanPaymentRequest
-	77,  // 119: ledger.ContractService.UpdateLoanPayment:input_type -> ledger.UpdateLoanPaymentRequest
-	78,  // 120: ledger.ContractService.PreviewLoanPayments:input_type -> ledger.LoanPaymentsRequest
-	78,  // 121: ledger.ContractService.CreateLoanPayments:input_type -> ledger.LoanPaymentsRequest
-	60,  // 122: ledger.ContractService.CreateVendorDelivery:input_type -> ledger.CreateVendorDeliveryRequest
-	61,  // 123: ledger.ContractService.UpdateVendorDelivery:input_type -> ledger.UpdateVendorDeliveryRequest
-	63,  // 124: ledger.ContractService.CreateVendorPayment:input_type -> ledger.CreateVendorPaymentRequest
-	64,  // 125: ledger.ContractService.UpdateVendorPayment:input_type -> ledger.UpdateVendorPaymentRequest
-	30,  // 126: ledger.ContractService.GetVendorDefaults:input_type -> ledger.ContractIdRequest
-	30,  // 127: ledger.ContractService.ListContractRemindRules:input_type -> ledger.ContractIdRequest
-	27,  // 128: ledger.ContractService.ReplaceContractRemindRules:input_type -> ledger.ReplaceContractRemindRulesRequest
-	81,  // 129: ledger.ContractService.CreateRemindDrafts:input_type -> ledger.CreateRemindDraftsRequest
-	37,  // 130: ledger.ContractService.ListContractBatches:input_type -> ledger.ListContractBatchesRequest
-	47,  // 131: ledger.ContractService.GetContractBatch:input_type -> ledger.ContractBatchIdRequest
-	84,  // 132: ledger.ContractService.CreatePayout:input_type -> ledger.CreatePayoutRequest
-	85,  // 133: ledger.ContractService.UpdatePayout:input_type -> ledger.UpdatePayoutRequest
-	50,  // 134: ledger.ContractService.CreateStateOperation:input_type -> ledger.CreateStateOperationRequest
-	51,  // 135: ledger.ContractService.UpdateStateOperation:input_type -> ledger.UpdateStateOperationRequest
-	47,  // 136: ledger.ContractService.DeleteContractBatch:input_type -> ledger.ContractBatchIdRequest
-	47,  // 137: ledger.ContractService.PostContractBatch:input_type -> ledger.ContractBatchIdRequest
-	47,  // 138: ledger.ContractService.UnpostContractBatch:input_type -> ledger.ContractBatchIdRequest
-	7,   // 139: ledger.ContractService.ListContractKinds:output_type -> ledger.ListContractKindsResponse
-	9,   // 140: ledger.ContractService.ListContractStates:output_type -> ledger.ListContractStatesResponse
-	5,   // 141: ledger.ContractService.ListContractRepaymentKinds:output_type -> ledger.ListContractRepaymentKindsResponse
-	11,  // 142: ledger.ContractService.ListContractOperations:output_type -> ledger.ListContractOperationsResponse
-	29,  // 143: ledger.ContractService.ListContracts:output_type -> ledger.ListContractsResponse
-	13,  // 144: ledger.ContractService.GetContract:output_type -> ledger.Contract
-	35,  // 145: ledger.ContractService.CreateContract:output_type -> ledger.ContractResult
-	35,  // 146: ledger.ContractService.UpdateContract:output_type -> ledger.ContractResult
-	36,  // 147: ledger.ContractService.DeleteContract:output_type -> ledger.DeleteContractResponse
-	86,  // 148: ledger.ContractService.CreateDepositOperation:output_type -> ledger.ContractBatchResult
-	86,  // 149: ledger.ContractService.UpdateDepositOperation:output_type -> ledger.ContractBatchResult
-	86,  // 150: ledger.ContractService.CreateContractAmend:output_type -> ledger.ContractBatchResult
-	86,  // 151: ledger.ContractService.UpdateContractAmend:output_type -> ledger.ContractBatchResult
-	86,  // 152: ledger.ContractService.CreateOtherPayment:output_type -> ledger.ContractBatchResult
-	86,  // 153: ledger.ContractService.UpdateOtherPayment:output_type -> ledger.ContractBatchResult
-	86,  // 154: ledger.ContractService.CreateLoanDrawdown:output_type -> ledger.ContractBatchResult
-	86,  // 155: ledger.ContractService.UpdateLoanDrawdown:output_type -> ledger.ContractBatchResult
-	86,  // 156: ledger.ContractService.CreateLoanPayment:output_type -> ledger.ContractBatchResult
-	86,  // 157: ledger.ContractService.UpdateLoanPayment:output_type -> ledger.ContractBatchResult
-	80,  // 158: ledger.ContractService.PreviewLoanPayments:output_type -> ledger.LoanPaymentsResponse
-	80,  // 159: ledger.ContractService.CreateLoanPayments:output_type -> ledger.LoanPaymentsResponse
-	86,  // 160: ledger.ContractService.CreateVendorDelivery:output_type -> ledger.ContractBatchResult
-	86,  // 161: ledger.ContractService.UpdateVendorDelivery:output_type -> ledger.ContractBatchResult
-	86,  // 162: ledger.ContractService.CreateVendorPayment:output_type -> ledger.ContractBatchResult
-	86,  // 163: ledger.ContractService.UpdateVendorPayment:output_type -> ledger.ContractBatchResult
-	65,  // 164: ledger.ContractService.GetVendorDefaults:output_type -> ledger.VendorDefaults
-	26,  // 165: ledger.ContractService.ListContractRemindRules:output_type -> ledger.ListContractRemindRulesResponse
-	28,  // 166: ledger.ContractService.ReplaceContractRemindRules:output_type -> ledger.ContractRemindRulesResult
-	83,  // 167: ledger.ContractService.CreateRemindDrafts:output_type -> ledger.CreateRemindDraftsResponse
-	46,  // 168: ledger.ContractService.ListContractBatches:output_type -> ledger.ListContractBatchesResponse
-	39,  // 169: ledger.ContractService.GetContractBatch:output_type -> ledger.ContractBatch
-	86,  // 170: ledger.ContractService.CreatePayout:output_type -> ledger.ContractBatchResult
-	86,  // 171: ledger.ContractService.UpdatePayout:output_type -> ledger.ContractBatchResult
-	86,  // 172: ledger.ContractService.CreateStateOperation:output_type -> ledger.ContractBatchResult
-	86,  // 173: ledger.ContractService.UpdateStateOperation:output_type -> ledger.ContractBatchResult
-	87,  // 174: ledger.ContractService.DeleteContractBatch:output_type -> ledger.DeleteContractBatchResponse
-	86,  // 175: ledger.ContractService.PostContractBatch:output_type -> ledger.ContractBatchResult
-	86,  // 176: ledger.ContractService.UnpostContractBatch:output_type -> ledger.ContractBatchResult
-	139, // [139:177] is the sub-list for method output_type
-	101, // [101:139] is the sub-list for method input_type
-	101, // [101:101] is the sub-list for extension type_name
-	101, // [101:101] is the sub-list for extension extendee
-	0,   // [0:101] is the sub-list for field type_name
+	96,  // 99: ledger.ContractBatchResult.violations:type_name -> ledger.Violation
+	96,  // 100: ledger.DeleteContractBatchResponse.violations:type_name -> ledger.Violation
+	0,   // 101: ledger.NearestContractOperation.kind:type_name -> ledger.ContractKind
+	91,  // 102: ledger.NearestContractOperation.counterparty:type_name -> ledger.CounterpartyRef
+	89,  // 103: ledger.ListNearestContractOperationsResponse.operations:type_name -> ledger.NearestContractOperation
+	6,   // 104: ledger.ContractService.ListContractKinds:input_type -> ledger.ListContractKindsRequest
+	8,   // 105: ledger.ContractService.ListContractStates:input_type -> ledger.ListContractStatesRequest
+	4,   // 106: ledger.ContractService.ListContractRepaymentKinds:input_type -> ledger.ListContractRepaymentKindsRequest
+	10,  // 107: ledger.ContractService.ListContractOperations:input_type -> ledger.ListContractOperationsRequest
+	12,  // 108: ledger.ContractService.ListContracts:input_type -> ledger.ListContractsRequest
+	30,  // 109: ledger.ContractService.GetContract:input_type -> ledger.ContractIdRequest
+	32,  // 110: ledger.ContractService.CreateContract:input_type -> ledger.CreateContractRequest
+	34,  // 111: ledger.ContractService.UpdateContract:input_type -> ledger.UpdateContractRequest
+	30,  // 112: ledger.ContractService.DeleteContract:input_type -> ledger.ContractIdRequest
+	53,  // 113: ledger.ContractService.CreateDepositOperation:input_type -> ledger.CreateDepositOperationRequest
+	54,  // 114: ledger.ContractService.UpdateDepositOperation:input_type -> ledger.UpdateDepositOperationRequest
+	67,  // 115: ledger.ContractService.CreateContractAmend:input_type -> ledger.CreateContractAmendRequest
+	68,  // 116: ledger.ContractService.UpdateContractAmend:input_type -> ledger.UpdateContractAmendRequest
+	70,  // 117: ledger.ContractService.CreateOtherPayment:input_type -> ledger.CreateOtherPaymentRequest
+	71,  // 118: ledger.ContractService.UpdateOtherPayment:input_type -> ledger.UpdateOtherPaymentRequest
+	73,  // 119: ledger.ContractService.CreateLoanDrawdown:input_type -> ledger.CreateLoanDrawdownRequest
+	74,  // 120: ledger.ContractService.UpdateLoanDrawdown:input_type -> ledger.UpdateLoanDrawdownRequest
+	76,  // 121: ledger.ContractService.CreateLoanPayment:input_type -> ledger.CreateLoanPaymentRequest
+	77,  // 122: ledger.ContractService.UpdateLoanPayment:input_type -> ledger.UpdateLoanPaymentRequest
+	78,  // 123: ledger.ContractService.PreviewLoanPayments:input_type -> ledger.LoanPaymentsRequest
+	78,  // 124: ledger.ContractService.CreateLoanPayments:input_type -> ledger.LoanPaymentsRequest
+	60,  // 125: ledger.ContractService.CreateVendorDelivery:input_type -> ledger.CreateVendorDeliveryRequest
+	61,  // 126: ledger.ContractService.UpdateVendorDelivery:input_type -> ledger.UpdateVendorDeliveryRequest
+	63,  // 127: ledger.ContractService.CreateVendorPayment:input_type -> ledger.CreateVendorPaymentRequest
+	64,  // 128: ledger.ContractService.UpdateVendorPayment:input_type -> ledger.UpdateVendorPaymentRequest
+	30,  // 129: ledger.ContractService.GetVendorDefaults:input_type -> ledger.ContractIdRequest
+	30,  // 130: ledger.ContractService.ListContractRemindRules:input_type -> ledger.ContractIdRequest
+	27,  // 131: ledger.ContractService.ReplaceContractRemindRules:input_type -> ledger.ReplaceContractRemindRulesRequest
+	81,  // 132: ledger.ContractService.CreateRemindDrafts:input_type -> ledger.CreateRemindDraftsRequest
+	88,  // 133: ledger.ContractService.ListNearestContractOperations:input_type -> ledger.ListNearestContractOperationsRequest
+	37,  // 134: ledger.ContractService.ListContractBatches:input_type -> ledger.ListContractBatchesRequest
+	47,  // 135: ledger.ContractService.GetContractBatch:input_type -> ledger.ContractBatchIdRequest
+	84,  // 136: ledger.ContractService.CreatePayout:input_type -> ledger.CreatePayoutRequest
+	85,  // 137: ledger.ContractService.UpdatePayout:input_type -> ledger.UpdatePayoutRequest
+	50,  // 138: ledger.ContractService.CreateStateOperation:input_type -> ledger.CreateStateOperationRequest
+	51,  // 139: ledger.ContractService.UpdateStateOperation:input_type -> ledger.UpdateStateOperationRequest
+	47,  // 140: ledger.ContractService.DeleteContractBatch:input_type -> ledger.ContractBatchIdRequest
+	47,  // 141: ledger.ContractService.PostContractBatch:input_type -> ledger.ContractBatchIdRequest
+	47,  // 142: ledger.ContractService.UnpostContractBatch:input_type -> ledger.ContractBatchIdRequest
+	7,   // 143: ledger.ContractService.ListContractKinds:output_type -> ledger.ListContractKindsResponse
+	9,   // 144: ledger.ContractService.ListContractStates:output_type -> ledger.ListContractStatesResponse
+	5,   // 145: ledger.ContractService.ListContractRepaymentKinds:output_type -> ledger.ListContractRepaymentKindsResponse
+	11,  // 146: ledger.ContractService.ListContractOperations:output_type -> ledger.ListContractOperationsResponse
+	29,  // 147: ledger.ContractService.ListContracts:output_type -> ledger.ListContractsResponse
+	13,  // 148: ledger.ContractService.GetContract:output_type -> ledger.Contract
+	35,  // 149: ledger.ContractService.CreateContract:output_type -> ledger.ContractResult
+	35,  // 150: ledger.ContractService.UpdateContract:output_type -> ledger.ContractResult
+	36,  // 151: ledger.ContractService.DeleteContract:output_type -> ledger.DeleteContractResponse
+	86,  // 152: ledger.ContractService.CreateDepositOperation:output_type -> ledger.ContractBatchResult
+	86,  // 153: ledger.ContractService.UpdateDepositOperation:output_type -> ledger.ContractBatchResult
+	86,  // 154: ledger.ContractService.CreateContractAmend:output_type -> ledger.ContractBatchResult
+	86,  // 155: ledger.ContractService.UpdateContractAmend:output_type -> ledger.ContractBatchResult
+	86,  // 156: ledger.ContractService.CreateOtherPayment:output_type -> ledger.ContractBatchResult
+	86,  // 157: ledger.ContractService.UpdateOtherPayment:output_type -> ledger.ContractBatchResult
+	86,  // 158: ledger.ContractService.CreateLoanDrawdown:output_type -> ledger.ContractBatchResult
+	86,  // 159: ledger.ContractService.UpdateLoanDrawdown:output_type -> ledger.ContractBatchResult
+	86,  // 160: ledger.ContractService.CreateLoanPayment:output_type -> ledger.ContractBatchResult
+	86,  // 161: ledger.ContractService.UpdateLoanPayment:output_type -> ledger.ContractBatchResult
+	80,  // 162: ledger.ContractService.PreviewLoanPayments:output_type -> ledger.LoanPaymentsResponse
+	80,  // 163: ledger.ContractService.CreateLoanPayments:output_type -> ledger.LoanPaymentsResponse
+	86,  // 164: ledger.ContractService.CreateVendorDelivery:output_type -> ledger.ContractBatchResult
+	86,  // 165: ledger.ContractService.UpdateVendorDelivery:output_type -> ledger.ContractBatchResult
+	86,  // 166: ledger.ContractService.CreateVendorPayment:output_type -> ledger.ContractBatchResult
+	86,  // 167: ledger.ContractService.UpdateVendorPayment:output_type -> ledger.ContractBatchResult
+	65,  // 168: ledger.ContractService.GetVendorDefaults:output_type -> ledger.VendorDefaults
+	26,  // 169: ledger.ContractService.ListContractRemindRules:output_type -> ledger.ListContractRemindRulesResponse
+	28,  // 170: ledger.ContractService.ReplaceContractRemindRules:output_type -> ledger.ContractRemindRulesResult
+	83,  // 171: ledger.ContractService.CreateRemindDrafts:output_type -> ledger.CreateRemindDraftsResponse
+	90,  // 172: ledger.ContractService.ListNearestContractOperations:output_type -> ledger.ListNearestContractOperationsResponse
+	46,  // 173: ledger.ContractService.ListContractBatches:output_type -> ledger.ListContractBatchesResponse
+	39,  // 174: ledger.ContractService.GetContractBatch:output_type -> ledger.ContractBatch
+	86,  // 175: ledger.ContractService.CreatePayout:output_type -> ledger.ContractBatchResult
+	86,  // 176: ledger.ContractService.UpdatePayout:output_type -> ledger.ContractBatchResult
+	86,  // 177: ledger.ContractService.CreateStateOperation:output_type -> ledger.ContractBatchResult
+	86,  // 178: ledger.ContractService.UpdateStateOperation:output_type -> ledger.ContractBatchResult
+	87,  // 179: ledger.ContractService.DeleteContractBatch:output_type -> ledger.DeleteContractBatchResponse
+	86,  // 180: ledger.ContractService.PostContractBatch:output_type -> ledger.ContractBatchResult
+	86,  // 181: ledger.ContractService.UnpostContractBatch:output_type -> ledger.ContractBatchResult
+	143, // [143:182] is the sub-list for method output_type
+	104, // [104:143] is the sub-list for method input_type
+	104, // [104:104] is the sub-list for extension type_name
+	104, // [104:104] is the sub-list for extension extendee
+	0,   // [0:104] is the sub-list for field type_name
 }
 
 func init() { file_contract_proto_init() }
@@ -6777,6 +7038,8 @@ func file_contract_proto_init() {
 	file_batch_proto_init()
 	file_common_proto_init()
 	file_contract_salary_account_proto_init()
+	file_contract_proto_msgTypes[24].OneofWrappers = []any{}
+	file_contract_proto_msgTypes[25].OneofWrappers = []any{}
 	file_contract_proto_msgTypes[78].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -6784,7 +7047,7 @@ func file_contract_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contract_proto_rawDesc), len(file_contract_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   88,
+			NumMessages:   91,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

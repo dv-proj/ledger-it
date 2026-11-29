@@ -127,7 +127,7 @@ func loadContractLines(ctx context.Context, q rowsQueryer, batches []ledger.Cont
 
 // getContractBatch читает операцию договора со строками; неизвестный id - ErrContractBatchNotFound.
 func getContractBatch(ctx context.Context, q dbReader, id ledger.ContractBatchID) (ledger.ContractBatch, error) {
-	list, err := loadContractBatches(ctx, q, `b.id = ?`, int64(id))
+	list, err := loadContractBatches(ctx, q, `b.id = +?`, int64(id))
 	if err != nil {
 		return ledger.ContractBatch{}, err
 	}

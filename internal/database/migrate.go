@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/pressly/goose/v3"
-	_ "modernc.org/sqlite" // драйвер SQLite без cgo
+	"modernc.org/sqlite" // драйвер SQLite без cgo
 )
 
 // ApplicationID - значение PRAGMA application_id файлов БД приложения (ASCII "LEDI").
@@ -83,22 +83,31 @@ func dsn(path string) (string, error) {
 }
 
 // openSQL открывает единственное соединение с файлом; сам файл при этом может не существовать
-// (создается SQLite), поэтому вызывающий отвечает за проверки.
+// (создается SQLite), поэтому вызывающий отвечает за проверки. Кэш подготовленных запросов выключен.
 func openSQL(ctx context.Context, path string) (*sql.DB, error) {
+	db, _, err := openSQLCached(ctx, path)
+	return db, err
+}
+
+// openSQLCached - openSQL, возвращающая и выключатель кэша подготовленных запросов соединения (см. stmtcache.go):
+// вызывающий включает кэш после миграций и начальной настройки.
+func openSQLCached(ctx context.Context, path string) (*sql.DB, *stmtCacheSwitch, error) {
 	conn, err := dsn(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	db, err := sql.Open("sqlite", conn)
+	base, err := sqlite.NewConnector(conn)
 	if err != nil {
-		return nil, fmt.Errorf("open database %q: %w", path, err)
+		return nil, nil, fmt.Errorf("open database %q: %w", path, err)
 	}
+	sw := &stmtCacheSwitch{}
+	db := sql.OpenDB(cachingConnector{Connector: base, sw: sw})
 	db.SetMaxOpenConns(1)
 	if err = db.PingContext(ctx); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("open database %q: %w", path, err)
+		return nil, nil, fmt.Errorf("open database %q: %w", path, err)
 	}
-	return db, nil
+	return db, sw, nil
 }
 
 // checkFile проверяет, что файл существует и является файлом SQLite (пустой файл допустим).
@@ -235,7 +244,7 @@ func openExisting(ctx context.Context, path string, opts Options) (*sql.DB, erro
 	if err := checkFile(path); err != nil {
 		return nil, err
 	}
-	db, err := openSQL(ctx, path)
+	db, cache, err := openSQLCached(ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -243,6 +252,7 @@ func openExisting(ctx context.Context, path string, opts Options) (*sql.DB, erro
 		_ = db.Close()
 		return nil, fmt.Errorf("open database %q: %w", path, err)
 	}
+	cache.enable() // миграции и начальная настройка - без кэша
 	return db, nil
 }
 

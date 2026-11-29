@@ -139,11 +139,11 @@ describe('ContractTab', () => {
 
   it('renders the columns with the number first and the note last, and the rows in server order', async () => {
     const w = await mountTab()
-    expect(w.findAll('.top th').map((h) => h.text())).toEqual(['Number', 'Kind', 'State', 'Counterparty', 'Currency', 'Start date', 'End date', 'Balance', 'Available', 'Rate', 'Note'])
+    expect(w.findAll('.top th').map((h) => h.text())).toEqual(['Number', 'Kind', 'State', 'Counterparty', 'Currency', 'Start date', 'End date', 'Nearest operation by', 'Balance', 'Available', 'Rate', 'Note'])
     expect(rowsOf(w).map((r) => r.findAll('td').map((c) => c.text()))).toEqual([
-      ['1', 'Work', 'Draft', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', '', 'note1'],
-      ['2', 'Work', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', '', 'note2'],
-      ['3', 'Work', 'Closed', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', '', 'note3'],
+      ['1', 'Work', 'Draft', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', '', '', 'note1'],
+      ['2', 'Work', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', '', '', 'note2'],
+      ['3', 'Work', 'Closed', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', '', '', 'note3'],
     ])
     expect(contractService.listContracts).toHaveBeenCalledWith({number: '', kind_id: '', state_id: '', counterparty_id: '0'})
     expect(w.find('.table-wrap').exists()).toBe(true)
@@ -282,8 +282,7 @@ describe('ContractTab', () => {
     expect(menu()).toEqual(['Work', 'Deposit', 'Loan'])
     await btn(w, 'new-deposit').trigger('click')
     await flushPromises()
-    expect(w.find('.dialog-title-text').text()).toBe('New contract')
-    expect((w.find('[data-test=kind]').element as HTMLSelectElement).value).toBe('deposit')
+    expect(w.find('.dialog-title-text').text()).toBe('New contract: Deposit')
     expect(w.find('[data-test=deposit-block]').exists()).toBe(true)
     await closeDialog(w)
     await press('F2')
@@ -291,7 +290,7 @@ describe('ContractTab', () => {
     expect(document.activeElement?.textContent).toBe('Work')
     await btn(w, 'new-work').trigger('click')
     await flushPromises()
-    expect((w.find('[data-test=kind]').element as HTMLSelectElement).value).toBe('work')
+    expect(w.find('.dialog-title-text').text()).toBe('New contract: Work')
     expect(w.find('[data-test=deposit-block]').exists()).toBe(false)
     await closeDialog(w)
     postContractNewRequest()
@@ -304,7 +303,7 @@ describe('ContractTab', () => {
     const w = await mountTab()
     await rowsOf(w)[0]!.trigger('click')
     await press('F7')
-    expect(w.find('.dialog-title-text').text()).toBe('Contract')
+    expect(w.find('.dialog-title-text').text()).toBe('Contract: Work')
     await closeDialog(w)
     await w.find('.table-wrap').trigger('keydown', {key: 'Enter'})
     await flushPromises()
@@ -574,6 +573,16 @@ describe('ContractTab', () => {
     expect(rowsOf(w).map((r) => r.find('[data-test=date-end]').classes('negative'))).toEqual([true, false, false, false])
   })
 
+  it('shows the nearest operation date: accent for an upcoming one, danger for an overdue one', async () => {
+    vi.mocked(contractService.listContracts).mockResolvedValue({contracts: [
+      contract('1', {notify_date: '20261130'}), contract('2', {notify_date: '20261120', notify_overdue: true}), contract('3'),
+    ]})
+    const w = await mountTab()
+    const cells = rowsOf(w).map((r) => r.find('[data-test=notify-date]'))
+    expect(cells.map((c) => c.text())).toEqual(['30.11.2026', '20.11.2026', ''])
+    expect(cells.map((c) => [c.classes('date-notify'), c.classes('overdue')])).toEqual([[true, false], [true, true], [false, false]])
+  })
+
   it('goes to the linked GL entry from the entries dropdown of a posted payout', async () => {
     const w = await mountTab()
     await selectContract(w, 0)
@@ -676,7 +685,7 @@ describe('ContractTab', () => {
 
     it('shows the balance and the rate of a deposit in the list and the amounts of its operations', async () => {
       const w = await mountTab()
-      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['5', 'Deposit', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '1\u00A0500,00 $', '', '10,25 %', 'note5'])
+      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['5', 'Deposit', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '1\u00A0500,00 $', '', '10,25 %', 'note5'])
       expect(opRowsOf(w).map((r) => r.findAll('td').map((c) => c.text())[4])).toEqual(['', '+500,00 $', '+12,34 $'])
     })
 
@@ -784,7 +793,7 @@ describe('ContractTab', () => {
 
     it('shows the loan debt and rate in the list, the operation amounts and the changed terms of amendments', async () => {
       const w = await mountTab()
-      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['6', 'Loan', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '8\u00A0000,00 $', '', '12,00 %', 'note6'])
+      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['6', 'Loan', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '8\u00A0000,00 $', '', '12,00 %', 'note6'])
       const cells = opRowsOf(w).map((r) => r.findAll('td').map((c) => c.text()))
       expect(cells.map((c) => c[4])).toEqual(['', '+10\u00A0000,00 $', '-800,00 $', '50,00 $', '', ''])
       // уменьшающие долг суммы сдвинуты в отдельный визуальный столбец
@@ -802,7 +811,7 @@ describe('ContractTab', () => {
       const cells = rowsOf(w).map((r) => r.find('[data-test=available]'))
       expect(cells.map((c) => c.text())).toEqual(['2\u00A0000,00 $', '-500,00 $', ''])
       expect(cells.map((c) => c.classes('negative'))).toEqual([false, true, false])
-      expect(w.findAll('.top th')[8]!.attributes('title')).toBe('Revolving loan: limit minus debt')
+      expect(w.findAll('.top th')[9]!.attributes('title')).toBe('Revolving loan: limit minus debt')
     })
 
     it('routes each loan operation to its editor', async () => {

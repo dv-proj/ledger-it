@@ -187,6 +187,13 @@ type ContractShellMock struct {
 	beforeListContractsCounter uint64
 	ListContractsMock          mContractShellMockListContracts
 
+	funcListNearestContractOperations          func(ctx context.Context, notifyOnly bool) (na1 []ledger.NearestContractOperation, err error)
+	funcListNearestContractOperationsOrigin    string
+	inspectFuncListNearestContractOperations   func(ctx context.Context, notifyOnly bool)
+	afterListNearestContractOperationsCounter  uint64
+	beforeListNearestContractOperationsCounter uint64
+	ListNearestContractOperationsMock          mContractShellMockListNearestContractOperations
+
 	funcPostContractBatch          func(ctx context.Context, id ledger.ContractBatchID) (c2 ledger.ContractBatch, va1 []ledger.Violation, err error)
 	funcPostContractBatchOrigin    string
 	inspectFuncPostContractBatch   func(ctx context.Context, id ledger.ContractBatchID)
@@ -365,6 +372,9 @@ func NewContractShellMock(t minimock.Tester) *ContractShellMock {
 
 	m.ListContractsMock = mContractShellMockListContracts{mock: m}
 	m.ListContractsMock.callArgs = []*ContractShellMockListContractsParams{}
+
+	m.ListNearestContractOperationsMock = mContractShellMockListNearestContractOperations{mock: m}
+	m.ListNearestContractOperationsMock.callArgs = []*ContractShellMockListNearestContractOperationsParams{}
 
 	m.PostContractBatchMock = mContractShellMockPostContractBatch{mock: m}
 	m.PostContractBatchMock.callArgs = []*ContractShellMockPostContractBatchParams{}
@@ -8626,6 +8636,349 @@ func (m *ContractShellMock) MinimockListContractsInspect() {
 	}
 }
 
+type mContractShellMockListNearestContractOperations struct {
+	optional           bool
+	mock               *ContractShellMock
+	defaultExpectation *ContractShellMockListNearestContractOperationsExpectation
+	expectations       []*ContractShellMockListNearestContractOperationsExpectation
+
+	callArgs []*ContractShellMockListNearestContractOperationsParams
+	mutex    sync.RWMutex
+
+	expectedInvocations       uint64
+	expectedInvocationsOrigin string
+}
+
+// ContractShellMockListNearestContractOperationsExpectation specifies expectation struct of the contractShell.ListNearestContractOperations
+type ContractShellMockListNearestContractOperationsExpectation struct {
+	mock               *ContractShellMock
+	params             *ContractShellMockListNearestContractOperationsParams
+	paramPtrs          *ContractShellMockListNearestContractOperationsParamPtrs
+	expectationOrigins ContractShellMockListNearestContractOperationsExpectationOrigins
+	results            *ContractShellMockListNearestContractOperationsResults
+	returnOrigin       string
+	Counter            uint64
+}
+
+// ContractShellMockListNearestContractOperationsParams contains parameters of the contractShell.ListNearestContractOperations
+type ContractShellMockListNearestContractOperationsParams struct {
+	ctx        context.Context
+	notifyOnly bool
+}
+
+// ContractShellMockListNearestContractOperationsParamPtrs contains pointers to parameters of the contractShell.ListNearestContractOperations
+type ContractShellMockListNearestContractOperationsParamPtrs struct {
+	ctx        *context.Context
+	notifyOnly *bool
+}
+
+// ContractShellMockListNearestContractOperationsResults contains results of the contractShell.ListNearestContractOperations
+type ContractShellMockListNearestContractOperationsResults struct {
+	na1 []ledger.NearestContractOperation
+	err error
+}
+
+// ContractShellMockListNearestContractOperationsOrigins contains origins of expectations of the contractShell.ListNearestContractOperations
+type ContractShellMockListNearestContractOperationsExpectationOrigins struct {
+	origin           string
+	originCtx        string
+	originNotifyOnly string
+}
+
+// Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
+// the test will fail minimock's automatic final call check if the mocked method was not called at least once.
+// Optional() makes method check to work in '0 or more' mode.
+// It is NOT RECOMMENDED to use this option unless you really need it, as default behaviour helps to
+// catch the problems when the expected method call is totally skipped during test run.
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) Optional() *mContractShellMockListNearestContractOperations {
+	mmListNearestContractOperations.optional = true
+	return mmListNearestContractOperations
+}
+
+// Expect sets up expected params for contractShell.ListNearestContractOperations
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) Expect(ctx context.Context, notifyOnly bool) *mContractShellMockListNearestContractOperations {
+	if mmListNearestContractOperations.mock.funcListNearestContractOperations != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by Set")
+	}
+
+	if mmListNearestContractOperations.defaultExpectation == nil {
+		mmListNearestContractOperations.defaultExpectation = &ContractShellMockListNearestContractOperationsExpectation{}
+	}
+
+	if mmListNearestContractOperations.defaultExpectation.paramPtrs != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by ExpectParams functions")
+	}
+
+	mmListNearestContractOperations.defaultExpectation.params = &ContractShellMockListNearestContractOperationsParams{ctx, notifyOnly}
+	mmListNearestContractOperations.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
+	for _, e := range mmListNearestContractOperations.expectations {
+		if minimock.Equal(e.params, mmListNearestContractOperations.defaultExpectation.params) {
+			mmListNearestContractOperations.mock.t.Fatalf("Expectation set by When has same params: %#v", *mmListNearestContractOperations.defaultExpectation.params)
+		}
+	}
+
+	return mmListNearestContractOperations
+}
+
+// ExpectCtxParam1 sets up expected param ctx for contractShell.ListNearestContractOperations
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) ExpectCtxParam1(ctx context.Context) *mContractShellMockListNearestContractOperations {
+	if mmListNearestContractOperations.mock.funcListNearestContractOperations != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by Set")
+	}
+
+	if mmListNearestContractOperations.defaultExpectation == nil {
+		mmListNearestContractOperations.defaultExpectation = &ContractShellMockListNearestContractOperationsExpectation{}
+	}
+
+	if mmListNearestContractOperations.defaultExpectation.params != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by Expect")
+	}
+
+	if mmListNearestContractOperations.defaultExpectation.paramPtrs == nil {
+		mmListNearestContractOperations.defaultExpectation.paramPtrs = &ContractShellMockListNearestContractOperationsParamPtrs{}
+	}
+	mmListNearestContractOperations.defaultExpectation.paramPtrs.ctx = &ctx
+	mmListNearestContractOperations.defaultExpectation.expectationOrigins.originCtx = minimock.CallerInfo(1)
+
+	return mmListNearestContractOperations
+}
+
+// ExpectNotifyOnlyParam2 sets up expected param notifyOnly for contractShell.ListNearestContractOperations
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) ExpectNotifyOnlyParam2(notifyOnly bool) *mContractShellMockListNearestContractOperations {
+	if mmListNearestContractOperations.mock.funcListNearestContractOperations != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by Set")
+	}
+
+	if mmListNearestContractOperations.defaultExpectation == nil {
+		mmListNearestContractOperations.defaultExpectation = &ContractShellMockListNearestContractOperationsExpectation{}
+	}
+
+	if mmListNearestContractOperations.defaultExpectation.params != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by Expect")
+	}
+
+	if mmListNearestContractOperations.defaultExpectation.paramPtrs == nil {
+		mmListNearestContractOperations.defaultExpectation.paramPtrs = &ContractShellMockListNearestContractOperationsParamPtrs{}
+	}
+	mmListNearestContractOperations.defaultExpectation.paramPtrs.notifyOnly = &notifyOnly
+	mmListNearestContractOperations.defaultExpectation.expectationOrigins.originNotifyOnly = minimock.CallerInfo(1)
+
+	return mmListNearestContractOperations
+}
+
+// Inspect accepts an inspector function that has same arguments as the contractShell.ListNearestContractOperations
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) Inspect(f func(ctx context.Context, notifyOnly bool)) *mContractShellMockListNearestContractOperations {
+	if mmListNearestContractOperations.mock.inspectFuncListNearestContractOperations != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("Inspect function is already set for ContractShellMock.ListNearestContractOperations")
+	}
+
+	mmListNearestContractOperations.mock.inspectFuncListNearestContractOperations = f
+
+	return mmListNearestContractOperations
+}
+
+// Return sets up results that will be returned by contractShell.ListNearestContractOperations
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) Return(na1 []ledger.NearestContractOperation, err error) *ContractShellMock {
+	if mmListNearestContractOperations.mock.funcListNearestContractOperations != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by Set")
+	}
+
+	if mmListNearestContractOperations.defaultExpectation == nil {
+		mmListNearestContractOperations.defaultExpectation = &ContractShellMockListNearestContractOperationsExpectation{mock: mmListNearestContractOperations.mock}
+	}
+	mmListNearestContractOperations.defaultExpectation.results = &ContractShellMockListNearestContractOperationsResults{na1, err}
+	mmListNearestContractOperations.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
+	return mmListNearestContractOperations.mock
+}
+
+// Set uses given function f to mock the contractShell.ListNearestContractOperations method
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) Set(f func(ctx context.Context, notifyOnly bool) (na1 []ledger.NearestContractOperation, err error)) *ContractShellMock {
+	if mmListNearestContractOperations.defaultExpectation != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("Default expectation is already set for the contractShell.ListNearestContractOperations method")
+	}
+
+	if len(mmListNearestContractOperations.expectations) > 0 {
+		mmListNearestContractOperations.mock.t.Fatalf("Some expectations are already set for the contractShell.ListNearestContractOperations method")
+	}
+
+	mmListNearestContractOperations.mock.funcListNearestContractOperations = f
+	mmListNearestContractOperations.mock.funcListNearestContractOperationsOrigin = minimock.CallerInfo(1)
+	return mmListNearestContractOperations.mock
+}
+
+// When sets expectation for the contractShell.ListNearestContractOperations which will trigger the result defined by the following
+// Then helper
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) When(ctx context.Context, notifyOnly bool) *ContractShellMockListNearestContractOperationsExpectation {
+	if mmListNearestContractOperations.mock.funcListNearestContractOperations != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by Set")
+	}
+
+	expectation := &ContractShellMockListNearestContractOperationsExpectation{
+		mock:               mmListNearestContractOperations.mock,
+		params:             &ContractShellMockListNearestContractOperationsParams{ctx, notifyOnly},
+		expectationOrigins: ContractShellMockListNearestContractOperationsExpectationOrigins{origin: minimock.CallerInfo(1)},
+	}
+	mmListNearestContractOperations.expectations = append(mmListNearestContractOperations.expectations, expectation)
+	return expectation
+}
+
+// Then sets up contractShell.ListNearestContractOperations return parameters for the expectation previously defined by the When method
+func (e *ContractShellMockListNearestContractOperationsExpectation) Then(na1 []ledger.NearestContractOperation, err error) *ContractShellMock {
+	e.results = &ContractShellMockListNearestContractOperationsResults{na1, err}
+	return e.mock
+}
+
+// Times sets number of times contractShell.ListNearestContractOperations should be invoked
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) Times(n uint64) *mContractShellMockListNearestContractOperations {
+	if n == 0 {
+		mmListNearestContractOperations.mock.t.Fatalf("Times of ContractShellMock.ListNearestContractOperations mock can not be zero")
+	}
+	mm_atomic.StoreUint64(&mmListNearestContractOperations.expectedInvocations, n)
+	mmListNearestContractOperations.expectedInvocationsOrigin = minimock.CallerInfo(1)
+	return mmListNearestContractOperations
+}
+
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) invocationsDone() bool {
+	if len(mmListNearestContractOperations.expectations) == 0 && mmListNearestContractOperations.defaultExpectation == nil && mmListNearestContractOperations.mock.funcListNearestContractOperations == nil {
+		return true
+	}
+
+	totalInvocations := mm_atomic.LoadUint64(&mmListNearestContractOperations.mock.afterListNearestContractOperationsCounter)
+	expectedInvocations := mm_atomic.LoadUint64(&mmListNearestContractOperations.expectedInvocations)
+
+	return totalInvocations > 0 && (expectedInvocations == 0 || expectedInvocations == totalInvocations)
+}
+
+// ListNearestContractOperations implements contractShell
+func (mmListNearestContractOperations *ContractShellMock) ListNearestContractOperations(ctx context.Context, notifyOnly bool) (na1 []ledger.NearestContractOperation, err error) {
+	mm_atomic.AddUint64(&mmListNearestContractOperations.beforeListNearestContractOperationsCounter, 1)
+	defer mm_atomic.AddUint64(&mmListNearestContractOperations.afterListNearestContractOperationsCounter, 1)
+
+	mmListNearestContractOperations.t.Helper()
+
+	if mmListNearestContractOperations.inspectFuncListNearestContractOperations != nil {
+		mmListNearestContractOperations.inspectFuncListNearestContractOperations(ctx, notifyOnly)
+	}
+
+	mm_params := ContractShellMockListNearestContractOperationsParams{ctx, notifyOnly}
+
+	// Record call args
+	mmListNearestContractOperations.ListNearestContractOperationsMock.mutex.Lock()
+	mmListNearestContractOperations.ListNearestContractOperationsMock.callArgs = append(mmListNearestContractOperations.ListNearestContractOperationsMock.callArgs, &mm_params)
+	mmListNearestContractOperations.ListNearestContractOperationsMock.mutex.Unlock()
+
+	for _, e := range mmListNearestContractOperations.ListNearestContractOperationsMock.expectations {
+		if minimock.Equal(*e.params, mm_params) {
+			mm_atomic.AddUint64(&e.Counter, 1)
+			return e.results.na1, e.results.err
+		}
+	}
+
+	if mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation != nil {
+		mm_atomic.AddUint64(&mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation.Counter, 1)
+		mm_want := mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation.params
+		mm_want_ptrs := mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation.paramPtrs
+
+		mm_got := ContractShellMockListNearestContractOperationsParams{ctx, notifyOnly}
+
+		if mm_want_ptrs != nil {
+
+			if mm_want_ptrs.ctx != nil && !minimock.Equal(*mm_want_ptrs.ctx, mm_got.ctx) {
+				mmListNearestContractOperations.t.Errorf("ContractShellMock.ListNearestContractOperations got unexpected parameter ctx, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation.expectationOrigins.originCtx, *mm_want_ptrs.ctx, mm_got.ctx, minimock.Diff(*mm_want_ptrs.ctx, mm_got.ctx))
+			}
+
+			if mm_want_ptrs.notifyOnly != nil && !minimock.Equal(*mm_want_ptrs.notifyOnly, mm_got.notifyOnly) {
+				mmListNearestContractOperations.t.Errorf("ContractShellMock.ListNearestContractOperations got unexpected parameter notifyOnly, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation.expectationOrigins.originNotifyOnly, *mm_want_ptrs.notifyOnly, mm_got.notifyOnly, minimock.Diff(*mm_want_ptrs.notifyOnly, mm_got.notifyOnly))
+			}
+
+		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
+			mmListNearestContractOperations.t.Errorf("ContractShellMock.ListNearestContractOperations got unexpected parameters, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+				mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation.expectationOrigins.origin, *mm_want, mm_got, minimock.Diff(*mm_want, mm_got))
+		}
+
+		mm_results := mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation.results
+		if mm_results == nil {
+			mmListNearestContractOperations.t.Fatal("No results are set for the ContractShellMock.ListNearestContractOperations")
+		}
+		return (*mm_results).na1, (*mm_results).err
+	}
+	if mmListNearestContractOperations.funcListNearestContractOperations != nil {
+		return mmListNearestContractOperations.funcListNearestContractOperations(ctx, notifyOnly)
+	}
+	mmListNearestContractOperations.t.Fatalf("Unexpected call to ContractShellMock.ListNearestContractOperations. %v %v", ctx, notifyOnly)
+	return
+}
+
+// ListNearestContractOperationsAfterCounter returns a count of finished ContractShellMock.ListNearestContractOperations invocations
+func (mmListNearestContractOperations *ContractShellMock) ListNearestContractOperationsAfterCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmListNearestContractOperations.afterListNearestContractOperationsCounter)
+}
+
+// ListNearestContractOperationsBeforeCounter returns a count of ContractShellMock.ListNearestContractOperations invocations
+func (mmListNearestContractOperations *ContractShellMock) ListNearestContractOperationsBeforeCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmListNearestContractOperations.beforeListNearestContractOperationsCounter)
+}
+
+// Calls returns a list of arguments used in each call to ContractShellMock.ListNearestContractOperations.
+// The list is in the same order as the calls were made (i.e. recent calls have a higher index)
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) Calls() []*ContractShellMockListNearestContractOperationsParams {
+	mmListNearestContractOperations.mutex.RLock()
+
+	argCopy := make([]*ContractShellMockListNearestContractOperationsParams, len(mmListNearestContractOperations.callArgs))
+	copy(argCopy, mmListNearestContractOperations.callArgs)
+
+	mmListNearestContractOperations.mutex.RUnlock()
+
+	return argCopy
+}
+
+// MinimockListNearestContractOperationsDone returns true if the count of the ListNearestContractOperations invocations corresponds
+// the number of defined expectations
+func (m *ContractShellMock) MinimockListNearestContractOperationsDone() bool {
+	if m.ListNearestContractOperationsMock.optional {
+		// Optional methods provide '0 or more' call count restriction.
+		return true
+	}
+
+	for _, e := range m.ListNearestContractOperationsMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			return false
+		}
+	}
+
+	return m.ListNearestContractOperationsMock.invocationsDone()
+}
+
+// MinimockListNearestContractOperationsInspect logs each unmet expectation
+func (m *ContractShellMock) MinimockListNearestContractOperationsInspect() {
+	for _, e := range m.ListNearestContractOperationsMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			m.t.Errorf("Expected call to ContractShellMock.ListNearestContractOperations at\n%s with params: %#v", e.expectationOrigins.origin, *e.params)
+		}
+	}
+
+	afterListNearestContractOperationsCounter := mm_atomic.LoadUint64(&m.afterListNearestContractOperationsCounter)
+	// if default expectation was set then invocations count should be greater than zero
+	if m.ListNearestContractOperationsMock.defaultExpectation != nil && afterListNearestContractOperationsCounter < 1 {
+		if m.ListNearestContractOperationsMock.defaultExpectation.params == nil {
+			m.t.Errorf("Expected call to ContractShellMock.ListNearestContractOperations at\n%s", m.ListNearestContractOperationsMock.defaultExpectation.returnOrigin)
+		} else {
+			m.t.Errorf("Expected call to ContractShellMock.ListNearestContractOperations at\n%s with params: %#v", m.ListNearestContractOperationsMock.defaultExpectation.expectationOrigins.origin, *m.ListNearestContractOperationsMock.defaultExpectation.params)
+		}
+	}
+	// if func was set then invocations count should be greater than zero
+	if m.funcListNearestContractOperations != nil && afterListNearestContractOperationsCounter < 1 {
+		m.t.Errorf("Expected call to ContractShellMock.ListNearestContractOperations at\n%s", m.funcListNearestContractOperationsOrigin)
+	}
+
+	if !m.ListNearestContractOperationsMock.invocationsDone() && afterListNearestContractOperationsCounter > 0 {
+		m.t.Errorf("Expected %d calls to ContractShellMock.ListNearestContractOperations at\n%s but found %d calls",
+			mm_atomic.LoadUint64(&m.ListNearestContractOperationsMock.expectedInvocations), m.ListNearestContractOperationsMock.expectedInvocationsOrigin, afterListNearestContractOperationsCounter)
+	}
+}
+
 type mContractShellMockPostContractBatch struct {
 	optional           bool
 	mock               *ContractShellMock
@@ -13866,6 +14219,8 @@ func (m *ContractShellMock) MinimockFinish() {
 
 			m.MinimockListContractsInspect()
 
+			m.MinimockListNearestContractOperationsInspect()
+
 			m.MinimockPostContractBatchInspect()
 
 			m.MinimockPreviewLoanPaymentsInspect()
@@ -13940,6 +14295,7 @@ func (m *ContractShellMock) minimockDone() bool {
 		m.MinimockListContractRepaymentKindsDone() &&
 		m.MinimockListContractStatesDone() &&
 		m.MinimockListContractsDone() &&
+		m.MinimockListNearestContractOperationsDone() &&
 		m.MinimockPostContractBatchDone() &&
 		m.MinimockPreviewLoanPaymentsDone() &&
 		m.MinimockReplaceContractRemindRulesDone() &&

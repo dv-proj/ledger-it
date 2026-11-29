@@ -153,7 +153,7 @@ func fillPurchAccounts(ctx context.Context, picker *accountPicker, t *ledger.Pur
 
 // getPurchTable читает одну закупку со строками; неизвестный id - ErrPurchNotFound.
 func getPurchTable(ctx context.Context, q readQueryer, id ledger.PurchID) (ledger.PurchTable, error) {
-	list, err := loadPurchTables(ctx, q, `d.id = ?`, int64(id))
+	list, err := loadPurchTables(ctx, q, `d.id = +?`, int64(id))
 	if err != nil {
 		return ledger.PurchTable{}, err
 	}

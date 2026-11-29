@@ -157,7 +157,7 @@ func fillSalesAccounts(ctx context.Context, picker *accountPicker, t *ledger.Sal
 
 // getSalesTable читает одну продажу со строками; неизвестный id - ErrSalesNotFound.
 func getSalesTable(ctx context.Context, q readQueryer, id ledger.SalesID) (ledger.SalesTable, error) {
-	list, err := loadSalesTables(ctx, q, `d.id = ?`, int64(id))
+	list, err := loadSalesTables(ctx, q, `d.id = +?`, int64(id))
 	if err != nil {
 		return ledger.SalesTable{}, err
 	}

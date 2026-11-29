@@ -89,6 +89,21 @@ describe('vendor contract dialogs', () => {
     const mountContract = (c?: ReturnType<typeof vendorContract>) =>
       track(mount(ContractEditDialog, {props: {contract: c, kind: c ? '' : 'vendor'}, attachTo: document.body}))
 
+    it('splits the vendor contract into the general, template and reminder tabs', async () => {
+      const visible = (w: VueWrapper, page: string): boolean => (field(w, `tab-page-${page}`).element as HTMLElement).style.display !== 'none'
+      const pages = (w: VueWrapper): boolean[] => ['main', 'template', 'remind'].map((p) => visible(w, p))
+      const w = await mountContract()
+      expect(w.find('.dialog-title-text').text()).toBe('New contract: Vendor')
+      expect(w.findAll('[role=tab]').map((t) => t.text())).toEqual(['General', 'Delivery template', 'Reminders'])
+      expect(pages(w)).toEqual([true, false, false])
+      expect(field(w, 'tab-page-main').find('[data-test=vendor-block]').exists()).toBe(true)
+      expect(field(w, 'tab-page-template').find('[data-test=vendor-template]').exists()).toBe(true)
+      await field(w, 'tab-template').trigger('click')
+      expect(pages(w)).toEqual([false, true, false])
+      await field(w, 'tab-remind').trigger('click')
+      expect(pages(w)).toEqual([false, false, true])
+    })
+
     it('sends the vendor requisites with the template lines and shows the expected costs', async () => {
       vi.mocked(contractService.createContract).mockResolvedValue({contract: vendorContract('9'), violations: [], warnings: []})
       const w = await mountContract()

@@ -75,32 +75,26 @@ func saveContractAmendTx(ctx context.Context, tx *sql.Tx, id ledger.ContractBatc
 
 // amendTermsViolations проверяет новые условия terms (дополненные текущими) изменения условий с моментом dateTime
 // договора c по правилам диалога договора: значения без БД (ledger.ContractAmendInputViolations), счета (существуют,
-// пригодны, в валюте договора, у кредита не совпадают со счетом кредита), дату окончания не раньше последней проведенной
-// операции договора, у кредита сумму и число платежей не меньше проведенных получений и платежей (у возобновляемой
-// линии лимит не меньше текущего долга), у договора с поставщиком склад и строки шаблона (vendorTermsRefViolations).
+// пригодны, в валюте договора), проверки вида по БД (contractKindStore.termsViolations: у кредита счета не совпадают со
+// счетом кредита, сумма и число платежей не меньше проведенных получений и платежей, у возобновляемой линии лимит не
+// меньше текущего долга; у договора с поставщиком склад и строки шаблона) и дату окончания не раньше последней
+// проведенной операции договора.
 func amendTermsViolations(ctx context.Context, q dbReader, c ledger.Contract, dateTime int64,
 	terms ledger.ContractTermsInput) ([]ledger.Violation, error) {
 	vs := ledger.ContractAmendInputViolations(c, dateTime, terms)
-	_, accVs, err := resolveContractTerms(ctx, q, c, terms)
+	accVs, err := termsAccountViolations(ctx, q, c, terms)
 	if err != nil {
 		return nil, err
 	}
-	if l := terms.Loan; l != nil && c.Loan != nil {
-		drawn, made, terr := postedLoanTotals(ctx, q, c.ID)
-		if terr != nil {
-			return nil, terr
+	for _, k := range contractKindStores() {
+		if k.termsViolations == nil {
+			continue
 		}
-		accVs = append(append(accVs, sameAsLoanViolations(c.Loan.LoanAccount.ID, []termsAccount{
-			{id: l.InterestAccountID, field: ledger.FieldContractLoanInterestAccount},
-			{id: l.PaymentAccountID, field: ledger.FieldContractLoanPaymentAccount}})...),
-			ledger.ContractLoanTermsLimitViolations(c, *l, drawn, made)...)
-	}
-	if v := terms.Vendor; v != nil && c.Vendor != nil {
-		refVs, verr := vendorTermsRefViolations(ctx, q, c.Currency.ID, c.Vendor.BalanceAccount.ID, *v)
-		if verr != nil {
-			return nil, verr
+		kindVs, kerr := k.termsViolations(ctx, q, c, terms)
+		if kerr != nil {
+			return nil, kerr
 		}
-		accVs = append(accVs, refVs...)
+		accVs = append(accVs, kindVs...)
 	}
 	last, err := lastPostedOperationDate(ctx, q, c.ID)
 	if err != nil {
@@ -109,49 +103,15 @@ func amendTermsViolations(ctx context.Context, q dbReader, c ledger.Contract, da
 	return append(append(vs, accVs...), ledger.ContractDateEndViolations(terms.DateEnd, last)...), nil
 }
 
-// resolveContractTerms читает счета новых условий t договора c и возвращает условия вместе с нарушениями счетов (счета
-// нет, он виртуальный или торговый либо в другой валюте); у неизвестного, виртуального или торгового счета значение
-// пустое.
-func resolveContractTerms(ctx context.Context, q queryer, c ledger.Contract,
-	t ledger.ContractTermsInput) (ledger.ContractTerms, []ledger.Violation, error) {
+// termsAccountViolations читает заданные счета новых условий t договора c (contractKindStore.termsAccounts) и
+// возвращает их нарушения: счета нет, он виртуальный или торговый либо в другой валюте.
+func termsAccountViolations(ctx context.Context, q queryer, c ledger.Contract, t ledger.ContractTermsInput) ([]ledger.Violation, error) {
 	var accounts []termsAccount
-	if d := t.Deposit; d != nil {
-		accounts = append(accounts, termsAccount{d.InterestAccountID, ledger.FieldContractInterestAccount, ledger.ContractDepositAccountUnknown},
-			termsAccount{d.PayoutAccountID, ledger.FieldContractPayoutAccount, ledger.ContractDepositAccountUnknown})
+	for _, k := range contractKindStores() {
+		accounts = append(accounts, k.termsAccounts(t)...)
 	}
-	if w := t.Work; w != nil {
-		accounts = append(accounts, termsAccount{w.IncomeAccountID, ledger.FieldContractWorkIncomeAccount, ledger.ContractAccountUnknown})
-	}
-	if l := t.Loan; l != nil {
-		accounts = append(accounts, termsAccount{l.InterestAccountID, ledger.FieldContractLoanInterestAccount, ledger.ContractAccountUnknown},
-			termsAccount{l.PaymentAccountID, ledger.FieldContractLoanPaymentAccount, ledger.ContractAccountUnknown})
-	}
-	accs, vs, err := checkedTermsAccounts(ctx, q, c.Currency.ID, accounts)
-	if err != nil {
-		return ledger.ContractTerms{}, nil, err
-	}
-	res := ledger.ContractTerms{DateEnd: t.DateEnd}
-	if d := t.Deposit; d != nil {
-		res.Deposit = &ledger.ContractDepositTerms{Rate: d.Rate, Capitalization: d.Capitalization, InterestAccount: accs[0],
-			PayoutAccount: accs[1]}
-	}
-	if w := t.Work; w != nil {
-		res.Work = &ledger.ContractWork{Salary: w.Salary, IncomeAccount: accs[len(accs)-1]}
-	}
-	if l := t.Loan; l != nil {
-		res.Loan = &ledger.ContractLoanTerms{Rate: l.Rate, Amount: l.Amount, PaymentsCount: l.PaymentsCount, RepaymentKind: l.RepaymentKind,
-			InterestAccount: accs[len(accs)-2], PaymentAccount: accs[len(accs)-1], PaymentRule: l.PaymentRule}
-	}
-	if v := t.Vendor; v != nil {
-		vaccs, vvs, verr := checkedTermsAccounts(ctx, q, c.Currency.ID, []termsAccount{
-			{v.ExpenseAccountID, ledger.FieldContractVendorExpenseAccount, ledger.ContractAccountUnknown}})
-		if verr != nil {
-			return ledger.ContractTerms{}, nil, verr
-		}
-		vs = append(vs, vvs...)
-		res.Vendor = &ledger.ContractVendorTerms{ExpenseAccount: vaccs[0], Location: ledger.LocationRef{ID: v.LocationID}}
-	}
-	return res, vs, nil
+	_, vs, err := checkedTermsAccounts(ctx, q, c.Currency.ID, accounts)
+	return vs, err
 }
 
 // lastPostedOperationDate возвращает местную дату (YYYYMMDD) последней проведенной операции договора id; 0 - проведенных
@@ -253,38 +213,16 @@ func unpostAmend(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch, cont
 	return nil, setAmendPosted(ctx, tx, cur.ID, nil)
 }
 
-// amendKindStore - хранение условий одного вида договора в изменении условий (таблица contract_<вид>_amend и условия
-// договора contract_<вид>): запись новых значений, запоминание прежних при проведении (nil - очистка при отмене),
-// применение условий к договору и чтение значений операций. Функции вида ничего не делают, если блока его условий нет
-// (договор другого вида). Код видов - в файлах contract_<вид>.go.
-type amendKindStore struct {
-	insert func(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, currency ledger.CurrencyID, t ledger.ContractTermsInput) error
-	setOld func(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, old *ledger.ContractTerms) error
-	apply  func(ctx context.Context, tx *sql.Tx, id ledger.ContractID, t ledger.ContractTerms) error
-	load   func(ctx context.Context, q rowsQueryer, in string, args []any, amend amendOf) error
-}
-
-// amendOf возвращает значения изменения условий операции id, уже прочитанные из contract_amend.
-type amendOf = func(id ledger.ContractBatchID) (*ledger.ContractAmend, error)
-
-// amendKinds - хранение условий изменения условий по видам договоров.
-var amendKinds = []amendKindStore{
-	{insertDepositAmend, setDepositAmendOld, applyDepositTerms, loadDepositAmends},
-	{insertWorkAmend, setWorkAmendOld, applyWorkTerms, loadWorkAmends},
-	{insertLoanAmend, setLoanAmendOld, applyLoanTerms, loadLoanAmends},
-	{insertVendorAmendValues, setVendorAmendOld, applyVendorTerms, loadVendorAmends},
-}
-
 // insertAmendValues вставляет новые значения условий t изменения условий id договора c: общие (contract_amend) и своего
-// вида (amendKinds). Прежние значения пусты до проведения.
+// вида (contractKindStore.insertAmend). Прежние значения пусты до проведения.
 func insertAmendValues(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, c ledger.Contract,
 	t ledger.ContractTermsInput) error {
 	if _, err := tx.ExecContext(ctx, `INSERT INTO contract_amend (batch_id, new_date_end) VALUES (?, ?)`, int64(id),
 		nullableID(t.DateEnd)); err != nil {
 		return fmt.Errorf("insert values of contract amendment %d: %w", id, err)
 	}
-	for _, k := range amendKinds {
-		if err := k.insert(ctx, tx, id, c.Currency.ID, t); err != nil {
+	for _, k := range contractKindStores() {
+		if err := k.insertAmend(ctx, tx, id, c.Currency.ID, t); err != nil {
 			return err
 		}
 	}
@@ -300,8 +238,8 @@ func setAmendPosted(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, 
 		posted, dateEnd = 1, nullableID(old.DateEnd)
 	}
 	return withAutoBypass(ctx, tx, func() error {
-		for _, k := range amendKinds {
-			if err := k.setOld(ctx, tx, id, old); err != nil {
+		for _, k := range contractKindStores() {
+			if err := k.setAmendOld(ctx, tx, id, old); err != nil {
 				return err
 			}
 		}
@@ -315,14 +253,15 @@ func setAmendPosted(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, 
 	})
 }
 
-// applyContractTerms записывает условия t в договор id: дату окончания и условия своего вида (amendKinds; у кредита еще
-// заменяет правило периодичности платежа - правило напоминаний операции «Платеж»).
+// applyContractTerms записывает условия t в договор id: дату окончания и условия своего вида
+// (contractKindStore.applyTerms; у кредита еще заменяет правило периодичности платежа - правило напоминаний операции
+// «Платеж»).
 func applyContractTerms(ctx context.Context, tx *sql.Tx, id ledger.ContractID, t ledger.ContractTerms) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE contract_table SET date_end = ? WHERE id = ?`, nullableID(t.DateEnd), int64(id)); err != nil {
 		return fmt.Errorf("set end date of contract %d: %w", id, err)
 	}
-	for _, k := range amendKinds {
-		if err := k.apply(ctx, tx, id, t); err != nil {
+	for _, k := range contractKindStores() {
+		if err := k.applyTerms(ctx, tx, id, t); err != nil {
 			return err
 		}
 	}
@@ -364,8 +303,8 @@ func loadContractAmends(ctx context.Context, q rowsQueryer, batches []ledger.Con
 		}
 		return batches[i].Amend, nil
 	}
-	for _, k := range amendKinds {
-		if err = k.load(ctx, q, in, args, amend); err != nil {
+	for _, k := range contractKindStores() {
+		if err = k.loadAmends(ctx, q, in, args, amend); err != nil {
 			return err
 		}
 	}

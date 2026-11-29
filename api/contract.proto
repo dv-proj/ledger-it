@@ -104,6 +104,9 @@ service ContractService {
   // CreateRemindDrafts создает одной транзакцией (все или ничего) черновики операции договора по правилам напоминаний
   // (не более 120): копии образца с датами по правилам. Недоступно для open, close и amend.
   rpc CreateRemindDrafts(CreateRemindDraftsRequest) returns (CreateRemindDraftsResponse);
+  // ListNearestContractOperations - отчет "Ближайшие операции договоров": открытые договоры с правилами напоминаний и
+  // ближайшей невыполненной датой по ним (см. NearestContractOperation), по возрастанию date, затем contract_id.
+  rpc ListNearestContractOperations(ListNearestContractOperationsRequest) returns (ListNearestContractOperationsResponse);
   // ListContractBatches возвращает операции договоров (с выплатами со строками) по фильтру, по убыванию date_time,
   // затем id.
   rpc ListContractBatches(ListContractBatchesRequest) returns (ListContractBatchesResponse);
@@ -241,6 +244,11 @@ message Contract {
   // всем проведенным проводкам главной книги (по контрагенту договора, если счет ведется по контрагентам), со знаком
   // проводки без инверсии вида счета: больше 0 - аванс поставщику, меньше 0 - долг перед ним (подсвечивается).
   ContractVendor vendor = 16;
+  // Ближайшая операция до: местная дата YYYYMMDD ближайшей невыполненной операции по правилам напоминаний, если до нее
+  // осталось не больше notify_days ее правила (или она просрочена); 0 - нет такой даты или договор не открыт.
+  int64 notify_date = 17;
+  // notify_date уже прошла (раньше сегодняшней местной даты): операция просрочена.
+  bool notify_overdue = 18;
 }
 
 // ContractVendorTemplateLine - строка шаблона поставки (количество - в минимальных единицах единицы измерения, сумма - в
@@ -379,13 +387,18 @@ message ContractRemindRule {
   string operation_id = 2;
   string period_kind = 3;
   int64 day_no = 4;
+  // Уведомлять в диапазоне дней: за сколько дней до даты операции по правилу показывать ее в списке договоров
+  // (Contract.notify_date), 0-366; пусто - не показывать (в отчет ближайших операций дата попадает).
+  optional int64 notify_days = 5;
 }
 
-// ContractRemindRuleInput - правило при сохранении.
+// ContractRemindRuleInput - правило при сохранении. notify_days - как в ContractRemindRule; это не условие договора и
+// меняется и после открытия.
 message ContractRemindRuleInput {
   string operation_id = 1;
   string period_kind = 2;
   int64 day_no = 3;
+  optional int64 notify_days = 4;
 }
 
 message ListContractRemindRulesResponse {
@@ -398,7 +411,8 @@ message ReplaceContractRemindRulesRequest {
 }
 
 // ContractRemindRulesResult - итог замены правил: сохраненные правила либо нарушения. Поля нарушений:
-// "rules[i].operation_id" / "rules[i].period_kind" / "rules[i].day_no" (i - номер правила в отправленном списке). Ключи:
+// "rules[i].operation_id" / "rules[i].period_kind" / "rules[i].day_no" / "rules[i].notify_days" (i - номер правила в
+// отправленном списке). Ключи: error.contract_remind_notify_days_invalid (notify_days вне 0-366),
 // error.contract_remind_operation_invalid, error.contract_remind_period_invalid, error.contract_remind_day_invalid,
 // error.contract_remind_duplicate, error.contract_remind_days_duplicate, error.contract_remind_terms_rule_single (второе
 // правило операции-условия: у кредита - "payment"), error.contract_terms_locked (поле "rules": после открытия изменено
@@ -1009,4 +1023,30 @@ message ContractBatchResult {
 
 message DeleteContractBatchResponse {
   repeated Violation violations = 1;
+}
+
+// ListNearestContractOperationsRequest - параметры отчета ближайших операций. notify_only - только договоры, у которых
+// ближайшая дата попадает в диапазон уведомления своего правила (те же, что с Contract.notify_date в списке).
+message ListNearestContractOperationsRequest {
+  bool notify_only = 1;
+}
+
+// NearestContractOperation - строка отчета: открытый договор и его ближайшая невыполненная дата по правилам
+// напоминаний. Плановые даты операции считаются по ее правилам от max(даты начала договора, даты проведенного открытия)
+// в пределах срока договора; дата выполнена, если между предыдущей и следующей плановой датой той же операции есть
+// проведенная операция этого вида (одна операция закрывает одну дату; черновики не считаются). Ближайшая - самая ранняя
+// невыполненная по всем операциям договора. date - местная YYYYMMDD; overdue - date раньше сегодняшней местной даты;
+// operation_id - операция этой даты.
+message NearestContractOperation {
+  int64 contract_id = 1;
+  ContractKind kind = 2;
+  CounterpartyRef counterparty = 3;
+  string note = 4;
+  int64 date = 5;
+  bool overdue = 6;
+  string operation_id = 7;
+}
+
+message ListNearestContractOperationsResponse {
+  repeated NearestContractOperation operations = 1;
 }

@@ -29,36 +29,22 @@ type ContractOtherPaymentInput struct {
 }
 
 // OtherPaymentDefaultAccount возвращает счет оплаты прочего платежа по умолчанию (0 - его нет): у вклада - счет
-// зачисления, у кредита - счет оплаты. Новый вид договора с прочим платежом добавляет сюда свой счет.
+// зачисления, у кредита - счет оплаты (contractKindSpec.otherPaymentAccount).
 func (c Contract) OtherPaymentDefaultAccount() AccountID {
-	switch {
-	case c.Deposit != nil:
-		return c.Deposit.PayoutAccount.ID
-	case c.Loan != nil:
-		return c.Loan.PaymentAccount.ID
-	}
-	return 0
+	return c.blockAccount(func(k *contractKindSpec) func(Contract) AccountID { return k.otherPaymentAccount })
 }
 
 // OtherPaymentDefaultExpense возвращает счет расхода прочего платежа по умолчанию (0 - его нет): у договора с
-// поставщиком - счет издержек.
+// поставщиком - счет издержек (contractKindSpec.otherPaymentExpense).
 func (c Contract) OtherPaymentDefaultExpense() AccountID {
-	if c.Vendor != nil {
-		return c.Vendor.ExpenseAccount.ID
-	}
-	return 0
+	return c.blockAccount(func(k *contractKindSpec) func(Contract) AccountID { return k.otherPaymentExpense })
 }
 
 // BalanceAccount возвращает счет договора, по которому считается его остаток (счет вклада, счет кредита или счет
-// баланса договора с поставщиком; 0 - такого нет): прочий платеж его не затрагивает.
+// баланса договора с поставщиком; 0 - такого нет, contractBalanceSpec.account): прочий платеж его не затрагивает.
 func (c Contract) BalanceAccount() AccountID {
-	switch {
-	case c.Deposit != nil:
-		return c.Deposit.DepositAccount.ID
-	case c.Loan != nil:
-		return c.Loan.LoanAccount.ID
-	case c.Vendor != nil:
-		return c.Vendor.BalanceAccount.ID
+	if b := c.balanceSpec(); b != nil {
+		return b.account(c)
 	}
 	return 0
 }

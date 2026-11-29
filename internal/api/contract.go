@@ -45,6 +45,7 @@ type contractShell interface {
 	ReplaceContractRemindRules(ctx context.Context, id ledger.ContractID,
 		rules []ledger.ContractRemindRuleInput) ([]ledger.ContractRemindRule, []ledger.Violation, error)
 	CreateRemindDrafts(ctx context.Context, in ledger.RemindDraftsInput) (ledger.RemindDraftsResult, []ledger.Violation, error)
+	ListNearestContractOperations(ctx context.Context, notifyOnly bool) ([]ledger.NearestContractOperation, error)
 	ListContractRepaymentKinds(ctx context.Context) ([]ledger.ContractRepaymentKind, error)
 	CreateLoanDrawdown(ctx context.Context, in ledger.ContractLoanDrawdownInput) (ledger.ContractBatch, []ledger.Violation, error)
 	UpdateLoanDrawdown(ctx context.Context, id ledger.ContractBatchID,
@@ -441,7 +442,7 @@ func (s *ContractService) ReplaceContractRemindRules(ctx context.Context,
 	rules := make([]ledger.ContractRemindRuleInput, len(req.GetRules()))
 	for i, r := range req.GetRules() {
 		rules[i] = ledger.ContractRemindRuleInput{Operation: ledger.ContractOperationID(r.GetOperationId()),
-			Period: ledger.RemindPeriod(r.GetPeriodKind()), DayNo: int(r.GetDayNo())}
+			Period: ledger.RemindPeriod(r.GetPeriodKind()), DayNo: int(r.GetDayNo()), NotifyDays: notifyDaysInput(r.NotifyDays)}
 	}
 	saved, vs, err := s.shell.ReplaceContractRemindRules(ctx, ledger.ContractID(req.GetContractId()), rules)
 	if err != nil {
@@ -451,6 +452,16 @@ func (s *ContractService) ReplaceContractRemindRules(ctx context.Context,
 		return &ledgerpb.ContractRemindRulesResult{Violations: validationResult(vs).Violations}, nil
 	}
 	return &ledgerpb.ContractRemindRulesResult{Rules: remindRulesToProto(saved), Violations: []*ledgerpb.Violation{}}, nil
+}
+
+// ListNearestContractOperations возвращает отчет ближайших операций договоров.
+func (s *ContractService) ListNearestContractOperations(ctx context.Context,
+	req *ledgerpb.ListNearestContractOperationsRequest) (*ledgerpb.ListNearestContractOperationsResponse, error) {
+	list, err := s.shell.ListNearestContractOperations(ctx, req.GetNotifyOnly())
+	if err != nil {
+		return nil, err
+	}
+	return &ledgerpb.ListNearestContractOperationsResponse{Operations: mapSlice(list, nearestContractOperationToProto)}, nil
 }
 
 // CreateRemindDrafts создает черновики операции договора по правилам напоминаний; при нарушениях возвращает их, ничего
@@ -629,8 +640,29 @@ func remindRulesToProto(rules []ledger.ContractRemindRule) []*ledgerpb.ContractR
 	res := make([]*ledgerpb.ContractRemindRule, len(rules))
 	for i, r := range rules {
 		res[i] = &ledgerpb.ContractRemindRule{Id: r.ID, OperationId: string(r.Operation), PeriodKind: string(r.Period), DayNo: int64(r.DayNo)}
+		if r.NotifyDays != nil {
+			n := int64(*r.NotifyDays)
+			res[i].NotifyDays = &n
+		}
 	}
 	return res
+}
+
+// notifyDaysInput переводит диапазон уведомления правила из API (nil - не задан); значение далеко за пределами
+// допустимого ограничивается соседним недопустимым (-1 или MaxRemindNotifyDays+1), чтобы проверка правил отклонила его.
+func notifyDaysInput(v *int64) *int {
+	if v == nil {
+		return nil
+	}
+	n := int(min(max(*v, -1), ledger.MaxRemindNotifyDays+1))
+	return &n
+}
+
+// nearestContractOperationToProto переводит строку отчета ближайших операций в сообщение API.
+func nearestContractOperationToProto(r ledger.NearestContractOperation) *ledgerpb.NearestContractOperation {
+	return &ledgerpb.NearestContractOperation{ContractId: int64(r.ContractID), Kind: contractKindToProto(r.Kind),
+		Counterparty: counterpartyRefToProto(r.Counterparty), Note: r.Note, Date: r.Date, Overdue: r.Overdue,
+		OperationId: string(r.Operation)}
 }
 
 // depositStartInput переводит начальный взнос вклада в доменный тип; не заданный - nil.
@@ -690,7 +722,7 @@ func contractToProto(c ledger.Contract) *ledgerpb.Contract {
 	res := &ledgerpb.Contract{Id: int64(c.ID), Counterparty: counterpartyRefToProto(c.Counterparty), Kind: contractKindToProto(c.Kind),
 		State: contractStateToProto(c.State), Currency: currencyToProto(c.Currency), DateStart: c.DateStart, DateEnd: c.DateEnd,
 		Note: c.Note, HasOperations: c.HasOperations, Balance: int64(c.Balance), RemindRules: remindRulesToProto(c.RemindRules),
-		Available: int64(c.Available())}
+		Available: int64(c.Available()), NotifyDate: c.NotifyDate, NotifyOverdue: c.NotifyOverdue}
 	if d := c.Deposit; d != nil {
 		res.Deposit = &ledgerpb.ContractDeposit{Rate: d.Rate, Capitalization: d.Capitalization,
 			DepositAccount: accountRefToProto(d.DepositAccount.AccountRef), InterestAccount: accountRefToProto(d.InterestAccount.AccountRef),

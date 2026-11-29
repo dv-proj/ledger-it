@@ -101,23 +101,19 @@ func ContractKinds() []ContractKindID {
 // NameKey возвращает ключ перевода названия вида договора.
 func (k ContractKindID) NameKey() string { return "contract_kind." + string(k) }
 
-// Operations возвращает операции, допустимые для вида договора, в порядке показа. Список отражает строки
-// contract_kind_operation (их совпадение проверяет тест); тип операции главной книги берется только из таблицы.
+// Operations возвращает операции, допустимые для вида договора, в порядке показа: общие открытие, закрытие и изменение
+// условий, затем операции вида (contractKindSpec.operations). Список отражает строки contract_kind_operation (их
+// совпадение проверяет тест); тип операции главной книги берется только из таблицы.
 func (k ContractKindID) Operations() []ContractOperationID {
-	switch k {
-	case ContractKindWork:
-		return []ContractOperationID{ContractOpOpen, ContractOpClose, ContractOpAmend, ContractOpPayout}
-	case ContractKindDeposit:
-		return []ContractOperationID{ContractOpOpen, ContractOpClose, ContractOpAmend, ContractOpTopup, ContractOpWithdraw,
-			ContractOpInterest, ContractOpOtherPayment}
-	case ContractKindLoan:
-		return []ContractOperationID{ContractOpOpen, ContractOpClose, ContractOpAmend, ContractOpDrawdown, ContractOpPayment,
-			ContractOpOtherPayment}
-	case ContractKindVendor:
-		return []ContractOperationID{ContractOpOpen, ContractOpClose, ContractOpAmend, ContractOpDelivery, ContractOpPayment,
-			ContractOpRefund, ContractOpOtherPayment}
+	spec := contractKindOf(k)
+	if spec == nil {
+		return nil
 	}
-	return nil
+	res := []ContractOperationID{ContractOpOpen, ContractOpClose, ContractOpAmend}
+	for _, l := range spec.operations {
+		res = append(res, l.Operation)
+	}
+	return res
 }
 
 // ContractLedgerLink - связь вида договора и его операции с типом операции главной книги, которым операция разносится.
@@ -129,22 +125,16 @@ type ContractLedgerLink struct {
 	Ledger    OperationID
 }
 
-// ContractLedgerLinks возвращает связи по умолчанию; у открытия, закрытия и изменения условий типа главной книги нет.
+// ContractLedgerLinks возвращает связи по умолчанию в порядке показа видов; у открытия, закрытия и изменения условий
+// типа главной книги нет.
 func ContractLedgerLinks() []ContractLedgerLink {
-	return []ContractLedgerLink{
-		{ContractKindWork, ContractOpPayout, ContractWorkPayout},
-		{ContractKindDeposit, ContractOpTopup, ContractDepositTopup},
-		{ContractKindDeposit, ContractOpWithdraw, ContractDepositWithdraw},
-		{ContractKindDeposit, ContractOpInterest, ContractDepositInterest},
-		{ContractKindDeposit, ContractOpOtherPayment, ContractOtherPayment},
-		{ContractKindLoan, ContractOpDrawdown, ContractLoanDrawdown},
-		{ContractKindLoan, ContractOpPayment, ContractLoanPayment},
-		{ContractKindLoan, ContractOpOtherPayment, ContractOtherPayment},
-		{ContractKindVendor, ContractOpDelivery, ContractVendorDelivery},
-		{ContractKindVendor, ContractOpPayment, ContractVendorPayment},
-		{ContractKindVendor, ContractOpRefund, ContractVendorRefund},
-		{ContractKindVendor, ContractOpOtherPayment, ContractOtherPayment},
+	var res []ContractLedgerLink
+	for _, k := range ContractKinds() {
+		if spec := contractKindOf(k); spec != nil {
+			res = append(res, spec.operations...)
+		}
 	}
+	return res
 }
 
 // ContractStateID - состояние договора (contract_state.id).
@@ -329,6 +319,12 @@ type Contract struct {
 	Balance Amount
 	// RemindRules - правила периодичности напоминаний по операциям договора.
 	RemindRules []ContractRemindRule
+	// NotifyDate - местная дата YYYYMMDD ближайшей невыполненной операции открытого договора, попавшей в диапазон
+	// уведомления своего правила (ContractRemindDue); 0 - такой нет или не вычислялась. Заполняется только при чтении
+	// договора для показа (список и карточка).
+	NotifyDate int64
+	// NotifyOverdue - NotifyDate раньше сегодняшней местной даты: операция просрочена.
+	NotifyOverdue bool
 }
 
 // ContractFilter - фильтр списка договоров; нулевые значения - без ограничения.
@@ -909,6 +905,12 @@ func SalaryAccountInUse(id SalaryAccountID) Violation {
 		idParams(int64(id)))
 }
 
+// splitsPayment сообщает, что платеж по договору вида k гасит тело и проценты (contractKindSpec.paymentSplit).
+func splitsPayment(k ContractKindID) bool {
+	spec := contractKindOf(k)
+	return spec != nil && spec.paymentSplit
+}
+
 // FillContractBatchAmounts вычисляет суммы операции b по ее строкам: у выплаты - нетто, у операций с суммой - сумму
 // дебетовых строк, у прочего платежа - еще счет расхода, у платежа по кредиту (loanAccount - счет кредита) - тело и
 // проценты.
@@ -927,7 +929,7 @@ func FillContractBatchAmounts(b *ContractBatch, loanAccount AccountID) {
 		switch {
 		case b.Operation.ID == ContractOpOtherPayment:
 			b.ExpenseAccount = l.Account
-		case b.Operation.ID != ContractOpPayment || b.Kind != ContractKindLoan:
+		case b.Operation.ID != ContractOpPayment || !splitsPayment(b.Kind):
 		case l.Account.ID == loanAccount:
 			b.Body += l.Amount
 		default:

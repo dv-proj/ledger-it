@@ -203,7 +203,7 @@ func readBatchHeaders(ctx context.Context, q rowsQueryer, where string, args []a
 
 // loadBatch читает одну операцию с проводками.
 func loadBatch(ctx context.Context, q rowsQueryer, id ledger.BatchID) (ledger.Batch, error) {
-	list, err := loadBatches(ctx, q, `b.id = ?`, int64(id))
+	list, err := loadBatches(ctx, q, `b.id = +?`, int64(id))
 	if err != nil {
 		return ledger.Batch{}, err
 	}

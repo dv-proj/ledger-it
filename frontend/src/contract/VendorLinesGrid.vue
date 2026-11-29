@@ -7,6 +7,7 @@ import AmountInput from '@/components/AmountInput.vue'
 import PickerSelect, {type PickerOption} from '@/components/PickerSelect.vue'
 import type {MessageParams} from '@/i18n'
 import {useShell} from '@/shell/store'
+import {useColumnWidths} from '@/table/useColumnWidths'
 import type {VendorGridLine, VendorLines} from './vendorLines'
 
 // Таблица строк ТМЦ договора с поставщиком (шаблон поставки в договоре и изменении условий, строки поставки): ТМЦ (PickerSelect),
@@ -23,6 +24,17 @@ const props = withDefaults(defineProps<{
 const shell = useShell()
 const browse = useBrowse()
 const currentKey = ref<number | null>(null)
+// Столбцы с изменяемой шириной (сохраняется между запусками, общая для всех диалогов с этой сеткой); столбец удаления фиксированный
+const columns = [
+  {key: 'item', defaultWidth: 280, minWidth: 140},
+  {key: 'qty', defaultWidth: 110, minWidth: 70},
+  {key: 'unit', defaultWidth: 70, minWidth: 50},
+  {key: 'amount', defaultWidth: 130, minWidth: 90},
+  {key: 'expensed', defaultWidth: 110, minWidth: 60},
+]
+const DEL_WIDTH = 32
+const {colStyle, tableStyle, resizerProps} = useColumnWidths('vendor_lines', columns)
+const gridStyle = computed(() => ({width: `calc(${tableStyle.value.width} + ${DEL_WIDTH}px)`}))
 const noneLabel = computed(() => props.tr('picker.not_set'))
 const rows = computed(() => props.lines.lines.value)
 
@@ -48,14 +60,19 @@ function onKeydown(e: KeyboardEvent): void {
 
 <template>
   <div class="vendor-lines" data-test="vendor-lines" @keydown="onKeydown">
-    <table v-grid-nav class="grid">
+    <div class="lines-wrap">
+    <table v-grid-nav class="grid" :style="gridStyle">
+      <colgroup>
+        <col v-for="c in columns" :key="c.key" :style="colStyle(c.key)">
+        <col :style="{width: `${DEL_WIDTH}px`}">
+      </colgroup>
       <thead>
       <tr>
-        <th>{{ tr('contract.vendor.grid.item') }}</th>
-        <th class="num">{{ tr('contract.vendor.grid.qty') }}</th>
-        <th>{{ tr('contract.vendor.grid.unit') }}</th>
-        <th class="num">{{ tr('contract.vendor.grid.amount') }}</th>
-        <th :title="tr('contract.vendor.grid.expensed_hint')">{{ tr('contract.vendor.grid.expensed') }}</th>
+        <th class="resizable">{{ tr('contract.vendor.grid.item') }}<span class="col-resizer" v-bind="resizerProps('item')"/></th>
+        <th class="resizable num">{{ tr('contract.vendor.grid.qty') }}<span class="col-resizer" v-bind="resizerProps('qty')"/></th>
+        <th class="resizable">{{ tr('contract.vendor.grid.unit') }}<span class="col-resizer" v-bind="resizerProps('unit')"/></th>
+        <th class="resizable num">{{ tr('contract.vendor.grid.amount') }}<span class="col-resizer" v-bind="resizerProps('amount')"/></th>
+        <th class="resizable" :title="tr('contract.vendor.grid.expensed_hint')">{{ tr('contract.vendor.grid.expensed') }}<span class="col-resizer" v-bind="resizerProps('expensed')"/></th>
         <th class="del"/>
       </tr>
       </thead>
@@ -99,6 +116,7 @@ function onKeydown(e: KeyboardEvent): void {
       </tr>
       </tbody>
     </table>
+    </div>
     <div v-if="!readonly" class="bar">
       <button type="button" class="btn" data-test="add-line" @click="lines.addLine()">{{ tr('contract.vendor.grid.add_row') }}</button>
     </div>
@@ -106,7 +124,10 @@ function onKeydown(e: KeyboardEvent): void {
 </template>
 
 <style scoped>
-.grid { width: 100%; border-collapse: collapse; }
+.lines-wrap { overflow-x: auto; }
+.grid { table-layout: fixed; border-collapse: collapse; }
+.grid th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grid td { overflow: hidden; }
 .grid th, .grid td { padding: 3px 6px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 td.chk { text-align: center; }

@@ -195,7 +195,7 @@ func loadInventJournals(ctx context.Context, q rowsQueryer, where string, args .
 // readInventJournal читает один журнал со строками как хранится в БД (без перевода знака,
 // см. getInventJournal); неизвестный id - ErrInventJournalNotFound.
 func readInventJournal(ctx context.Context, q rowsQueryer, id ledger.InventJournalID) (ledger.InventJournal, error) {
-	list, err := loadInventJournals(ctx, q, `j.id = ?`, int64(id))
+	list, err := loadInventJournals(ctx, q, `j.id = +?`, int64(id))
 	if err != nil {
 		return ledger.InventJournal{}, err
 	}
@@ -245,7 +245,7 @@ func inventAccount(ctx context.Context, q queryer, id ledger.AccountID) (acc led
 	dst := append(cols.dest(), &invalid)
 	err = q.QueryRowContext(ctx, `SELECT a.id, a.full_code, a.name, c.id, c.symbol, c.name, c.denom,
 	  (a.is_virtual = 1 OR a.account_kind_id = 'trading')
-	  FROM ledger_accounts a JOIN currency c ON c.id = a.currency_id WHERE a.id = ?`, int64(id)).Scan(dst...)
+	  FROM ledger_accounts a JOIN currency c ON c.id = a.currency_id WHERE a.id = +?`, int64(id)).Scan(dst...)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return ledger.InventAccount{}, false, false, nil

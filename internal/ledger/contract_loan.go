@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -223,7 +224,7 @@ func loanPaymentRuleViolations(r RemindRule, dateStart int64) []Violation {
 	case r.DayNo < 1 || r.DayNo > maxDay:
 		return []Violation{contractViolation(FieldContractLoanPaymentDay, KeyRemindDayInvalid,
 			fmt.Sprintf("day %d is out of range for period %q", r.DayNo, r.Period),
-			map[string]string{"period_kind": string(r.Period), "min": "1", "max": strconv.Itoa(min(maxDay, 1<<30))})}
+			map[string]string{"period_kind": string(r.Period), paramMin: "1", paramMax: strconv.Itoa(min(maxDay, 1<<30))})}
 	case r.Period == RemindDays && dateStart == 0:
 		return []Violation{RemindStartRequired()}
 	}
@@ -244,11 +245,8 @@ func ContractAccountSameAsLoan(field string, id AccountID) Violation {
 // ContractAccountSameAsBalance создает нарушение "счет совпадает со счетом остатка договора c" (вклада, кредита или
 // баланса договора с поставщиком) для поля field.
 func ContractAccountSameAsBalance(c Contract, field string, id AccountID) Violation {
-	switch {
-	case c.Loan != nil:
-		return ContractAccountSameAsLoan(field, id)
-	case c.Vendor != nil:
-		return ContractAccountSameAsVendorBalance(field, id)
+	if b := c.balanceSpec(); b != nil {
+		return b.sameAs(field, id)
 	}
 	return ContractAccountSameAsDepositIn(field, id)
 }
@@ -356,7 +354,7 @@ func (c Contract) BalanceEffect(b ContractBatch) Amount {
 		return 0
 	}
 	sum := ContractDepositEffect(acc, b)
-	if c.Loan != nil {
+	if c.balanceSpec().debt {
 		return -sum
 	}
 	return sum
@@ -366,29 +364,20 @@ func (c Contract) BalanceEffect(b ContractBatch) Amount {
 // должен быть отрицательным - у вклада остаток, у кредита остаток долга. Баланс договора с поставщиком может быть любого
 // знака (аванс или долг).
 func ContractBalanceViolations(c Contract, after Amount) []Violation {
-	if after >= 0 || (c.Deposit == nil && c.Loan == nil) {
+	if after >= 0 {
 		return nil
 	}
-	if c.Loan != nil {
-		return []Violation{contractViolation(FieldContractID, KeyContractLoanDebtNegative,
-			fmt.Sprintf("loan debt would become negative (%d)", after), map[string]string{paramDebt: strconv.FormatInt(int64(after), 10)})}
+	if b := c.balanceSpec(); b != nil && b.negativeViolations != nil {
+		return b.negativeViolations(after)
 	}
-	return ContractDepositBalanceViolations(after)
+	return nil
 }
 
 // ContractCloseViolations проверяет закрытие договора c: у вклада остаток, у кредита остаток долга, у договора с
 // поставщиком баланс должен быть нулевым.
 func ContractCloseViolations(c Contract) []Violation {
-	switch {
-	case c.Balance == 0:
-		return nil
-	case c.Vendor != nil:
-		return []Violation{contractVendorBalanceNotZero(c.Balance)}
-	case c.Deposit != nil:
-		return []Violation{ContractDepositBalanceNotZero(c.Balance)}
-	case c.Loan != nil:
-		return []Violation{contractViolation(FieldContractID, KeyContractLoanDebtNotZero,
-			fmt.Sprintf("loan debt %d is not zero", c.Balance), map[string]string{paramDebt: strconv.FormatInt(int64(c.Balance), 10)})}
+	if b := c.balanceSpec(); c.Balance != 0 && b != nil {
+		return []Violation{b.notZero(c.Balance)}
 	}
 	return nil
 }
@@ -467,4 +456,92 @@ func ContractOpenViolations(c Contract) []Violation {
 		}
 	}
 	return vs
+}
+
+// loanKindSpec - поведение вида «Кредит» (см. contractKindSpec).
+var loanKindSpec = contractKindSpec{
+	id: ContractKindLoan,
+	operations: []ContractLedgerLink{
+		{ContractKindLoan, ContractOpDrawdown, ContractLoanDrawdown},
+		{ContractKindLoan, ContractOpPayment, ContractLoanPayment},
+		{ContractKindLoan, ContractOpOtherPayment, ContractOtherPayment},
+	},
+	termsRemindOperations: []ContractOperationID{ContractOpPayment},
+	paymentSplit:          true,
+	has:                   func(c Contract) bool { return c.Loan != nil },
+	input: func(c Contract, in *ContractInput) {
+		if l := c.Loan; l != nil {
+			in.Loan = &ContractLoanInput{Revolving: l.Revolving, Rate: l.Rate, Amount: l.Amount, PaymentsCount: l.PaymentsCount,
+				RepaymentKind: l.RepaymentKind, LoanAccountID: l.LoanAccount.ID, InterestAccountID: l.InterestAccount.ID,
+				PaymentAccountID: l.PaymentAccount.ID}
+		}
+	},
+	inputViolations: ContractLoanInputViolations,
+	// Остаток долга считается по счету кредита: с операциями его менять нельзя.
+	lockedFieldViolations: func(cur Contract, in ContractInput) []Violation {
+		if cur.Loan == nil || in.Loan == nil {
+			return nil
+		}
+		return balanceAccountLocked(cur.ID, FieldContractLoanAccount, cur.Loan.LoanAccount.ID, in.Loan.LoanAccountID)
+	},
+	lockTerms: func(cur Contract, in ContractInput, lock func(changed bool, field string)) {
+		l, c := in.Loan, cur.Loan
+		if l == nil || c == nil {
+			return
+		}
+		lock(l.Revolving != c.Revolving, FieldContractLoanRevolving)
+		lock(l.Rate != c.Rate, FieldContractLoanRate)
+		lock(l.Amount != c.Amount, FieldContractLoanAmount)
+		lock(l.PaymentsCount != c.PaymentsCount, FieldContractLoanPaymentsCount)
+		lock(l.RepaymentKind != c.RepaymentKind, FieldContractLoanRepaymentKind)
+		lock(l.LoanAccountID != c.LoanAccount.ID, FieldContractLoanAccount)
+		lock(l.InterestAccountID != c.InterestAccount.ID, FieldContractLoanInterestAccount)
+		lock(l.PaymentAccountID != c.PaymentAccount.ID, FieldContractLoanPaymentAccount)
+	},
+	withTerms: func(in ContractInput, t ContractTermsInput, res *ContractInput) {
+		if l := t.Loan; l != nil && in.Loan != nil {
+			cp := *in.Loan
+			cp.Rate, cp.Amount, cp.PaymentsCount, cp.RepaymentKind = l.Rate, l.Amount, l.PaymentsCount, l.RepaymentKind
+			cp.InterestAccountID, cp.PaymentAccountID = l.InterestAccountID, l.PaymentAccountID
+			res.Loan = &cp
+		}
+	},
+	terms: func(c Contract, t *ContractTerms) {
+		if l := c.Loan; l != nil {
+			rule, _ := c.PaymentRule()
+			t.Loan = &ContractLoanTerms{Rate: l.Rate, Amount: l.Amount, PaymentsCount: l.PaymentsCount, RepaymentKind: l.RepaymentKind,
+				InterestAccount: l.InterestAccount, PaymentAccount: l.PaymentAccount, PaymentRule: rule}
+		}
+	},
+	termsInput: func(t ContractTerms, in *ContractTermsInput) {
+		if l := t.Loan; l != nil {
+			in.Loan = &ContractLoanTermsInput{Rate: l.Rate, Amount: l.Amount, PaymentsCount: l.PaymentsCount, RepaymentKind: l.RepaymentKind,
+				InterestAccountID: l.InterestAccount.ID, PaymentAccountID: l.PaymentAccount.ID, PaymentRule: l.PaymentRule}
+		}
+	},
+	sameTerms:     func(a, b ContractTermsInput) bool { return sameBlock(a.Loan, b.Loan) },
+	completeTerms: func(t, cur ContractTermsInput, res *ContractTermsInput) { res.Loan = cmp.Or(t.Loan, cur.Loan) },
+	termsViolations: func(c Contract, t ContractTermsInput) []Violation {
+		l := t.Loan
+		if l == nil {
+			return nil
+		}
+		vs := loanTermsViolations(l.Rate, l.Amount, l.PaymentsCount, l.RepaymentKind, []accountField{
+			{l.InterestAccountID, FieldContractLoanInterestAccount}, {l.PaymentAccountID, FieldContractLoanPaymentAccount}})
+		return append(vs, loanPaymentRuleViolations(l.PaymentRule, c.DateStart)...)
+	},
+	balance: &contractBalanceSpec{
+		account: func(c Contract) AccountID { return c.Loan.LoanAccount.ID },
+		debt:    true,
+		negativeViolations: func(after Amount) []Violation {
+			return []Violation{contractViolation(FieldContractID, KeyContractLoanDebtNegative,
+				fmt.Sprintf("loan debt would become negative (%d)", after), map[string]string{paramDebt: strconv.FormatInt(int64(after), 10)})}
+		},
+		notZero: func(balance Amount) Violation {
+			return contractViolation(FieldContractID, KeyContractLoanDebtNotZero,
+				fmt.Sprintf("loan debt %d is not zero", balance), map[string]string{paramDebt: strconv.FormatInt(int64(balance), 10)})
+		},
+		sameAs: ContractAccountSameAsLoan,
+	},
+	otherPaymentAccount: func(c Contract) AccountID { return c.Loan.PaymentAccount.ID },
 }
