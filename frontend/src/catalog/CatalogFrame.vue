@@ -50,5 +50,5 @@ onMounted(() => tabEl.value?.querySelector<HTMLElement>(props.initialFocus)?.foc
 <style scoped>
 .catalog-tab { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .catalog-tab-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 14px 12px; }
-.catalog-tab-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); }
+.catalog-tab-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); }
 </style>

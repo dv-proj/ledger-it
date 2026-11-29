@@ -249,8 +249,9 @@ func (s *Service) ListContracts(ctx context.Context, f ledger.ContractFilter) ([
 		return nil, ErrNoDatabase
 	}
 	where := `(+? = '' OR d.kind_id = +?) AND (+? = '' OR d.state_id = +?)
-	  AND (+? = 0 OR d.analytic_set_id = +?)`
-	args := []any{string(f.Kind), string(f.Kind), string(f.State), string(f.State), int64(f.AnalyticSet), int64(f.AnalyticSet)}
+	  AND (+? = 0 OR d.analytic_set_id IS NOT NULL AND ` + analyticSetCoversCond("d.analytic_set_id") + `)`
+	args := []any{string(f.Kind), string(f.Kind), string(f.State), string(f.State), int64(f.AnalyticSet), int64(f.AnalyticSet),
+		int64(f.AnalyticSet)}
 	numCond, numArgs := docNumberCond("d.id", ledger.DocNumberFilter(f.Number))
 	where, args = where+` AND `+numCond, append(args, numArgs...)
 	list, err := loadContracts(ctx, db, where, args...)

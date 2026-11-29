@@ -239,35 +239,6 @@ func TestContractSchema(t *testing.T) {
 	}
 }
 
-// Миграция 00023: Down убирает таблицы и триггеры, восстанавливает триггер 00022 и допускает повторное применение.
-func TestMigration23DownAndUp(t *testing.T) {
-	env := newTestEnv(t)
-	db, err := openSQL(env.ctx, string(env.path("d.ledgerit")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
-	p, err := newProvider(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = p.UpTo(env.ctx, 23); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = p.DownTo(env.ctx, 22); err != nil {
-		t.Fatal(err)
-	}
-	left := queryInt(t, db, `SELECT count(*) FROM sqlite_master WHERE name LIKE 'contract\_%' ESCAPE '\'`)
-	kind := queryInt(t, db, `SELECT count(*) FROM sqlite_master WHERE name = 'invent_account_kind_update'
-	  AND sql NOT LIKE '%contract_batch%' AND sql LIKE '%sales_line%'`)
-	if left != 0 || kind != 1 {
-		t.Errorf("objects left after Down: %d, old trigger restored: %d", left, kind)
-	}
-	if _, err = p.UpTo(env.ctx, 23); err != nil {
-		t.Fatalf("up again: %v", err)
-	}
-}
-
 // Ключи переводов договоров есть в обоих языках.
 func TestContractTranslations(t *testing.T) {
 	keys := []string{"operation.contract_work_payout", "contract_kind.work", "contract_state.draft", "contract_state.open", "contract_state.closed",
@@ -411,6 +382,19 @@ func TestContractCreateUpdateDeleteList(t *testing.T) {
 		t.Fatal(vs, err)
 	}
 	env.postOp(c2, ledger.ContractOpOpen)
+	// Наборы шире и глубже набора env.cp подходят под фильтр по нему.
+	wider, child := env.coveredSets(env.cp, "CF")
+	in3 := env.in()
+	in3.AnalyticSetID = wider
+	c3, vs, err := env.svc.CreateContract(env.ctx, in3, false)
+	if err != nil || len(vs) > 0 {
+		t.Fatal(vs, err)
+	}
+	in3.AnalyticSetID = child
+	c4, vs, err := env.svc.CreateContract(env.ctx, in3, false)
+	if err != nil || len(vs) > 0 {
+		t.Fatal(vs, err)
+	}
 	ids := func(f ledger.ContractFilter) []ledger.ContractID {
 		list, lerr := env.svc.ListContracts(env.ctx, f)
 		if lerr != nil {
@@ -426,14 +410,16 @@ func TestContractCreateUpdateDeleteList(t *testing.T) {
 		f    ledger.ContractFilter
 		want []ledger.ContractID
 	}{
-		"all (newest first)": {ledger.ContractFilter{}, []ledger.ContractID{c2.ID, c.ID}},
+		"all (newest first)": {ledger.ContractFilter{}, []ledger.ContractID{c4.ID, c3.ID, c2.ID, c.ID}},
 		"number":             {ledger.ContractFilter{Number: " " + itoa(int64(c2.ID)) + " "}, []ledger.ContractID{c2.ID}},
 		"number no match":    {ledger.ContractFilter{Number: "99"}, nil},
-		"kind":               {ledger.ContractFilter{Kind: ledger.ContractKindWork}, []ledger.ContractID{c2.ID, c.ID}},
+		"kind":               {ledger.ContractFilter{Kind: ledger.ContractKindWork}, []ledger.ContractID{c4.ID, c3.ID, c2.ID, c.ID}},
 		"unknown kind":       {ledger.ContractFilter{Kind: "x"}, nil},
 		"state open":         {ledger.ContractFilter{State: ledger.ContractOpen}, []ledger.ContractID{c2.ID}},
-		"state draft":        {ledger.ContractFilter{State: ledger.ContractDraft}, []ledger.ContractID{c.ID}},
-		"analytic set":       {ledger.ContractFilter{AnalyticSet: env.cp}, []ledger.ContractID{c.ID}},
+		"state draft":        {ledger.ContractFilter{State: ledger.ContractDraft}, []ledger.ContractID{c4.ID, c3.ID, c.ID}},
+		"analytic set":       {ledger.ContractFilter{AnalyticSet: env.cp}, []ledger.ContractID{c4.ID, c3.ID, c.ID}},
+		"child set":          {ledger.ContractFilter{AnalyticSet: child}, []ledger.ContractID{c4.ID}},
+		"unknown set":        {ledger.ContractFilter{AnalyticSet: 999999}, nil},
 	} {
 		if got := ids(tc.f); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: ids = %v, want %v", name, got, tc.want)

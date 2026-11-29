@@ -328,7 +328,7 @@ func TestFillAddsMissingOperationToExistingDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := env.queryStr(`SELECT label || '|' || sort_order FROM ledger_operation WHERE id = 'general'`); got !=
-		i18n.T("ru_RU", "operation.general")+"|100" {
+		i18n.T("ru_RU", "operation.general")+"|2100" { // новая строка встает после последней (2000)
 		t.Errorf("general = %q", got)
 	}
 	if err := env.exec(`UPDATE ledger_operation SET label = 'Mine' WHERE id = 'general'`); err != nil {
@@ -733,5 +733,70 @@ func TestBatchesWithoutDatabase(t *testing.T) {
 		if !errors.Is(err, ErrNoDatabase) {
 			t.Errorf("%s: err = %v, want ErrNoDatabase", name, err)
 		}
+	}
+}
+
+// Фильтр по набору аналитик: операция подходит, если набор хотя бы одной ее проводки содержит значения фильтра или их
+// потомков; другие аналитики набора не мешают.
+func TestListBatchesAnalyticSetFilter(t *testing.T) {
+	env := batchEnv(t)
+	seeded := ledger.BatchID(env.queryInt(`SELECT max(id) FROM ledger_batch`))
+	zone, party := env.createAnalytic("ZONE", "Zone"), env.createAnalytic("PARTY", "Party")
+	uz := env.createValue(zone.ID, 0, "UZ")
+	uzCity := env.createValue(zone.ID, uz.ID, "TAS")
+	ru := env.createValue(zone.ID, 0, "RU")
+	mobile := env.createValue(party.ID, 0, "MOB")
+	set := func(pairs ...ledger.AnalyticPair) ledger.AnalyticSetID {
+		s, _ := env.addSet(pairs...)
+		return s.ID
+	}
+	sUz := set(ledger.AnalyticPair{Analytic: zone.ID, Value: uz.ID})
+	sRu := set(ledger.AnalyticPair{Analytic: zone.ID, Value: ru.ID})
+	sMob := set(ledger.AnalyticPair{Analytic: party.ID, Value: mobile.ID})
+	sUzMob := set(ledger.AnalyticPair{Analytic: zone.ID, Value: uz.ID}, ledger.AnalyticPair{Analytic: party.ID, Value: mobile.ID})
+	sCity := set(ledger.AnalyticPair{Analytic: zone.ID, Value: uzCity.ID})
+
+	cash, bank := env.accountID(cCash), env.accountID(cChecking)
+	save := func(dt int64, s ledger.AnalyticSetID) ledger.BatchID {
+		return env.saveBatch(ledger.BatchInput{DateTime: dt, Lines: []ledger.BatchLineInput{
+			{AccountID: cash, Amount: 1, AnalyticSetID: s}, {AccountID: bank, Amount: -1}}}).ID
+	}
+	a := save(20260701000000, sUz)
+	b := save(20260702000000, sUzMob)
+	c := save(20260703000000, sCity)
+	d := save(20260704000000, sRu)
+	save(20260705000000, 0)
+
+	ids := func(s ledger.AnalyticSetID) []ledger.BatchID {
+		list, err := env.svc.ListBatches(env.ctx, ledger.BatchFilter{AnalyticSet: s})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var res []ledger.BatchID
+		for _, x := range list {
+			if x.ID > seeded {
+				res = append(res, x.ID)
+			}
+		}
+		return res
+	}
+	tests := []struct {
+		name string
+		set  ledger.AnalyticSetID
+		want []ledger.BatchID
+	}{
+		{"value covers child values and sets with other analytics", sUz, []ledger.BatchID{c, b, a}},
+		{"other analytic alone", sMob, []ledger.BatchID{b}},
+		{"all values of the filter are required", sUzMob, []ledger.BatchID{b}},
+		{"child value does not cover its parent", sCity, []ledger.BatchID{c}},
+		{"other value", sRu, []ledger.BatchID{d}},
+		{"unknown set", 999999, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ids(tt.set); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("ids = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

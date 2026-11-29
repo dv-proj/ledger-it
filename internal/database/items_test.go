@@ -181,64 +181,6 @@ func TestItemSeedsOnReopenAreIdempotent(t *testing.T) {
 	}
 }
 
-// createV15 создает БД схемы предыдущей версии (без номенклатуры) с настройками на русском языке.
-func (e *testEnv) createV15(name string) Path {
-	e.t.Helper()
-	path := e.path(name)
-	db, err := openSQL(e.ctx, string(path))
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
-	p, err := newProvider(db)
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	mustExecDB(e.t, e, db, "PRAGMA application_id = "+itoa(ApplicationID))
-	if _, err = p.UpTo(e.ctx, 15); err != nil {
-		e.t.Fatal(err)
-	}
-	mustExecDB(e.t, e, db, "PRAGMA user_version = 15")
-	mustExecDB(e.t, e, db, `INSERT INTO currency (id, symbol, name, denom) VALUES ('RUB', 'р', 'Рубль', 100)`)
-	mustExecDB(e.t, e, db, `INSERT INTO settings (id, created_at, title, default_currency_id, language, code_separator,
-	  date_format, time_format, decimal_separator) VALUES (1, 20260101000000, 'Home', 'RUB', 'ru_RU', ':', 'YYYY.MM.DD',
-	  'hh:mm:ss', ',')`)
-	return path
-}
-
-func TestOpenPreviousSchemaAddsItems(t *testing.T) {
-	env := newTestEnv(t)
-	path := env.createV15("old.ledgerit")
-	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	if got := env.queryInt("PRAGMA user_version"); got != latestSchemaVersion {
-		t.Errorf("user_version = %d", got)
-	}
-	if got := env.queryStr(`SELECT group_concat(id || '=' || label) FROM (SELECT * FROM item_type ORDER BY sort_order)`); got !=
-		"item=номенклатура,service=услуга" {
-		t.Errorf("item types = %q", got)
-	}
-	if got := env.queryStr(`SELECT group_concat(code || '=' || name) FROM (SELECT * FROM unit ORDER BY code)`); got !=
-		"h=час,kg=кг,l=л,pcs=шт" {
-		t.Errorf("units = %q", got)
-	}
-	if got := env.queryStr(`SELECT code || '=' || name FROM location`); got != "MAIN=Основной" {
-		t.Errorf("location = %q", got)
-	}
-	// Повторное открытие ничего не дублирует.
-	if err := env.svc.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
-		t.Fatalf("reopen: %v", err)
-	}
-	if env.queryInt(`SELECT count(*) FROM unit`) != 4 || env.queryInt(`SELECT count(*) FROM location`) != 1 ||
-		env.queryInt(`SELECT count(*) FROM item_type`) != 2 {
-		t.Error("seeds were duplicated on reopen")
-	}
-}
-
 // Открытие пустого файла не добавляет начальные данные (настроек, а значит и языка, нет).
 func TestOpenEmptyFileHasNoItemSeeds(t *testing.T) {
 	env := newTestEnv(t)

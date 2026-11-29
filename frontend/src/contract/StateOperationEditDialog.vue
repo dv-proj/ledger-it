@@ -62,7 +62,7 @@ function onKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <BaseDialog :title="title" bounds-key="state_operation_edit" submit-on-ctrl-enter alt-submit-on-ctrl-shift-enter default-width="min(520px, 90vw)"
+  <BaseDialog :title="title" resizable bounds-key="state_operation_edit" submit-on-ctrl-enter alt-submit-on-ctrl-shift-enter default-width="min(520px, 90vw)"
               @close="emit('close')" @submit="onSubmit" @alt-submit="onSubmitAndPost" @keydown="onKeydown">
     <form :id="formId" class="state-form" novalidate @submit.prevent="onSubmit">
       <p v-if="viewOnly" class="notice" data-test="view-notice">{{ tr('contract.state_operation.view_notice') }}</p>

@@ -33,7 +33,7 @@ async function onSubmit(): Promise<void> {
 </script>
 
 <template>
-  <BaseDialog :title="title" bounds-key="remind_drafts" submit-on-ctrl-enter default-width="min(560px, 90vw)" @close="emit('close')" @submit="onSubmit">
+  <BaseDialog :title="title" resizable bounds-key="remind_drafts" submit-on-ctrl-enter default-width="min(560px, 90vw)" @close="emit('close')" @submit="onSubmit">
     <div v-if="summary" class="summary" data-test="summary">
       <p data-test="created">{{ tr('contract.remind_drafts.created', {count: summary.createdIds.length}) }}</p>
       <template v-if="summary.skipped.length > 0">

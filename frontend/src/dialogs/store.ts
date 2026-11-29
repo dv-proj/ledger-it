@@ -1,4 +1,5 @@
 import {ref} from 'vue'
+import type {EnumCode} from '@/enums/codes'
 import {t} from '@/i18n'
 
 export interface MessageState {
@@ -28,6 +29,8 @@ const salaryAccountsOpen = ref(false)
 const analyticsOpen = ref(false)
 const analyticValuesOpen = ref(false)
 const analyticSetsOpen = ref(false)
+// Открытое окно правки перечисления: код перечисления или null
+const enumCode = ref<EnumCode | null>(null)
 
 // Окно справочника, открытое для выбора записи: units - единицы измерения, currencies - валюты,
 // itemGroups - группы номенклатуры, items - сама номенклатура, locations - места хранения, accounts - счета учета,
@@ -69,13 +72,14 @@ export function useDialogs() {
     analyticsOpen,
     analyticValuesOpen,
     analyticSetsOpen,
+    enumCode,
     pickers,
     // Открыт ли какой-либо диалог (горячие клавиши вкладок при этом не работают)
     anyOpen(): boolean {
       return (
         aboutOpen.value || createDbOpen.value || settingsOpen.value || ratesOpen.value || currenciesOpen.value ||
         locationsOpen.value || unitsOpen.value || itemsOpen.value || salaryAccountsOpen.value || analyticsOpen.value ||
-        analyticValuesOpen.value || analyticSetsOpen.value || pickers.value.length > 0 || !!message.value || !!confirm.value
+        analyticValuesOpen.value || analyticSetsOpen.value || !!enumCode.value || pickers.value.length > 0 || !!message.value || !!confirm.value
       )
     },
     // Открывает окно справочника в режиме выбора; результат - id выбранной записи или null, если окно закрыли без выбора.
@@ -183,6 +187,12 @@ export function useDialogs() {
     },
     closeAnalyticSets(): void {
       analyticSetsOpen.value = false
+    },
+    openEnum(code: EnumCode): void {
+      enumCode.value = code
+    },
+    closeEnum(): void {
+      enumCode.value = null
     },
   }
 }

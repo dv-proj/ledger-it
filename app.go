@@ -50,11 +50,28 @@ func NewApp(sh *shell.Shell, log *slog.Logger) *App {
 	return &App{shell: sh, log: log}
 }
 
-// startup запоминает контекст, восстанавливает позицию окна и открывает последнюю БД.
+// startup запоминает контекст, восстанавливает позицию окна, подключает реакцию на фатальные ошибки и открывает
+// последнюю БД.
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.restorePosition()
+	a.shell.SetFatalHandler(a.fatal)
 	a.shell.OpenLastDatabase(ctx)
+}
+
+// fatal показывает объяснение message в системном окне ошибки и закрывает приложение. Работает в отдельной
+// горутине: при старте (OnStartup) и во время запроса API цикл событий окна должен продолжаться, пока открыт диалог.
+func (a *App) fatal(message string) {
+	go func() {
+		if _, err := runtime.MessageDialog(a.ctx, runtime.MessageDialogOptions{
+			Type:    runtime.ErrorDialog,
+			Title:   appTitle,
+			Message: message,
+		}); err != nil {
+			a.log.Error("failed to show the fatal error dialog", "err", err)
+		}
+		runtime.Quit(a.ctx)
+	}()
 }
 
 // restorePosition возвращает окно на сохраненную позицию, если она внутри одного из экранов.

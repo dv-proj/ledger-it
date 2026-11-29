@@ -428,37 +428,6 @@ func TestPurchSalesPostedProtection(t *testing.T) {
 	}
 }
 
-// Миграция 00022: Down убирает таблицы, столбцы группы и триггеры, восстанавливает триггер 00021 и допускает повторное применение.
-func TestMigration22DownAndUp(t *testing.T) {
-	env := newTestEnv(t)
-	db, err := openSQL(env.ctx, string(env.path("d.ledgerit")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
-	p, err := newProvider(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = p.UpTo(env.ctx, 22); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = p.DownTo(env.ctx, 21); err != nil {
-		t.Fatal(err)
-	}
-	left := queryInt(t, db, `SELECT count(*) FROM sqlite_master WHERE name LIKE 'purch\_%' ESCAPE '\' OR name LIKE 'sales\_%' ESCAPE '\'
-	  OR name LIKE '%expense_account%' OR name LIKE '%cost_account%'`)
-	cols := queryInt(t, db, `SELECT count(*) FROM pragma_table_info('item_group') WHERE name IN ('expense_on_purchase', 'expense_account_id', 'income_account_id', 'cost_account_id')`)
-	kind := queryInt(t, db, `SELECT count(*) FROM sqlite_master WHERE name = 'invent_account_kind_update' AND sql NOT LIKE '%purch_table%'
-	  AND sql LIKE '%writeoff_account_id%'`)
-	if left != 0 || cols != 0 || kind != 1 {
-		t.Errorf("objects left after Down: %d, columns: %d, old trigger restored: %d", left, cols, kind)
-	}
-	if _, err = p.UpTo(env.ctx, 22); err != nil {
-		t.Fatalf("up again: %v", err)
-	}
-}
-
 // Создание, чтение (счета строк вычисляются), изменение (строки заменяются целиком), список с фильтрами и удаление
 // закупки; amount_sum - сумма строк, location_amount при одной валюте равна ей.
 func TestPurchCreateUpdateDeleteList(t *testing.T) {

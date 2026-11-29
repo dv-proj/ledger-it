@@ -235,8 +235,7 @@ func prepare(ctx context.Context, db *sql.DB, opts Options) error {
 		return err
 	}
 	// Типы операций и виды счетов, добавленные в приложении после создания БД, дописываются при открытии.
-	// Справочники пользователя (места хранения, единицы) добавляются один раз - при переходе с более старой схемы.
-	return fillDictionaries(ctx, db, info.version > 0 && info.version < itemsSchemaVersion)
+	return fillDictionaries(ctx, db)
 }
 
 // openExisting открывает существующий файл БД и приводит схему к актуальной версии.

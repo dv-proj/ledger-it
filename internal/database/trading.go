@@ -62,7 +62,7 @@ func ensureTradingAccounts(ctx context.Context, tx *sql.Tx, currencies []ledger.
 		return err
 	}
 	if err = seedKinds(ctx, tx, st.Language); err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrDictionaryFill, err)
 	}
 	group, groupCode, err := ensureTradingGroup(ctx, tx, st)
 	if err != nil {

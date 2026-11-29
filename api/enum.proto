@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// EnumService - правка таблиц-перечислений открытой БД единым образом: только название (label; у account_kind -
+// колонка name) и порядок показа (sort_order). Строки не добавляются и не удаляются: их заводит код приложения.
+// Перечисление задается кодом - именем таблицы: "account_kind", "ledger_operation", "invent_operation", "item_type",
+// "contract_kind", "contract_state", "contract_operation", "contract_repayment_kind". Неизвестный код - ошибка.
+service EnumService {
+  // ListEnumItems возвращает строки перечисления по sort_order, id.
+  rpc ListEnumItems(ListEnumItemsRequest) returns (ListEnumItemsResponse);
+  // UpdateEnumItems изменяет label и sort_order переданных строк в одной транзакции (обмен значениями между строками
+  // допустим). Корректность проверяет БД (NOT NULL, CHECK, UNIQUE); нарушения возвращаются в ответе, и тогда ничего
+  // не сохраняется. Неизвестный id строки - ошибка.
+  rpc UpdateEnumItems(UpdateEnumItemsRequest) returns (UpdateEnumItemsResponse);
+}
+
+message ListEnumItemsRequest {
+  // Код перечисления (имя таблицы).
+  string enum_code = 1;
+}
+
+// EnumItem - строка перечисления.
+message EnumItem {
+  // Код строки (первичный ключ таблицы); не меняется.
+  string id = 1;
+  // Название на языке БД.
+  string label = 2;
+  // Порядок показа (уникален в таблице).
+  int64 sort_order = 3;
+}
+
+message ListEnumItemsResponse {
+  repeated EnumItem items = 1;
+}
+
+message UpdateEnumItemsRequest {
+  string enum_code = 1;
+  // Новые значения строк; строки, которых нет в списке, не меняются.
+  repeated EnumItem items = 2;
+}
+
+// UpdateEnumItemsResponse - итог правки: при успехе все строки перечисления (как ListEnumItems), иначе нарушения.
+// Поле нарушения - "items[<индекс в запросе>].label" или "items[<индекс в запросе>].sort_order".
+// Ключи (параметры в скобках): error.enum_label_required, error.enum_label_duplicate {label},
+// error.enum_sort_order_duplicate {sort_order}.
+message UpdateEnumItemsResponse {
+  repeated EnumItem items = 1;
+  repeated Violation violations = 2;
+}

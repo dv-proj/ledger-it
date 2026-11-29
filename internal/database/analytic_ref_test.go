@@ -181,3 +181,16 @@ func (e *testEnv) assertAnalyticSetInUse(set ledger.AnalyticSetID) {
 		e.t.Errorf("used analytic set %d deleted directly", set)
 	}
 }
+
+// coveredSets создает наборы, которые подходят под фильтр по набору base из одного значения (analyticSetCoversCond):
+// wider - значение base плюс значение новой аналитики, child - дочернее значение base; code делает коды уникальными.
+func (e *testEnv) coveredSets(base ledger.AnalyticSetID, code string) (wider, child ledger.AnalyticSetID) {
+	e.t.Helper()
+	analytic := ledger.AnalyticID(e.queryInt(`SELECT analytic_id FROM analytic_set_item WHERE set_id = ?`, int64(base)))
+	value := ledger.AnalyticValueID(e.queryInt(`SELECT value_id FROM analytic_set_item WHERE set_id = ?`, int64(base)))
+	extra := e.createAnalytic("X"+code, "Extra "+code)
+	w, _ := e.addSet(ledger.AnalyticPair{Analytic: analytic, Value: value},
+		ledger.AnalyticPair{Analytic: extra.ID, Value: e.createValue(extra.ID, 0, "V"+code).ID})
+	c, _ := e.addSet(ledger.AnalyticPair{Analytic: analytic, Value: e.createValue(analytic, value, "C"+code).ID})
+	return w.ID, c.ID
+}

@@ -422,3 +422,62 @@ func TestSalesTexts(t *testing.T) {
 		}
 	}
 }
+
+// Фильтр закупок и продаж по набору аналитик: подходят наборы со значением фильтра или его потомком, другие аналитики
+// набора не мешают.
+func TestPurchSalesAnalyticSetFilter(t *testing.T) {
+	env := newDocEnv(t)
+	wider, child := env.coveredSets(env.cp, "DF")
+	var purch []ledger.PurchID
+	var sales []ledger.SalesID
+	for _, set := range []ledger.AnalyticSetID{env.cp, wider, child} {
+		p := env.in(env.svcLine(1, 10))
+		p.AnalyticSetID = set
+		purch = append(purch, env.newP(p).ID)
+		s := env.sin(env.svcSale(1, 10))
+		s.AnalyticSetID = set
+		sales = append(sales, env.newS(s).ID)
+	}
+	listP := func(set ledger.AnalyticSetID) []ledger.PurchID {
+		l, err := env.svc.ListPurchTables(env.ctx, ledger.PurchFilter{AnalyticSet: set})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []ledger.PurchID
+		for _, x := range l {
+			ids = append(ids, x.ID)
+		}
+		return ids
+	}
+	listS := func(set ledger.AnalyticSetID) []ledger.SalesID {
+		l, err := env.svc.ListSalesTables(env.ctx, ledger.SalesFilter{AnalyticSet: set})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []ledger.SalesID
+		for _, x := range l {
+			ids = append(ids, x.ID)
+		}
+		return ids
+	}
+	// Даты документов равны: порядок - по убыванию id.
+	for _, tc := range []struct {
+		name      string
+		set       ledger.AnalyticSetID
+		wantP     []ledger.PurchID
+		wantSales []ledger.SalesID
+	}{
+		{"base set covers wider and child sets", env.cp, []ledger.PurchID{purch[2], purch[1], purch[0]},
+			[]ledger.SalesID{sales[2], sales[1], sales[0]}},
+		{"wider set", wider, []ledger.PurchID{purch[1]}, []ledger.SalesID{sales[1]}},
+		{"child set", child, []ledger.PurchID{purch[2]}, []ledger.SalesID{sales[2]}},
+		{"unknown set", 999999, nil, nil},
+	} {
+		if got := listP(tc.set); !reflect.DeepEqual(got, tc.wantP) {
+			t.Errorf("%s: purchases = %v, want %v", tc.name, got, tc.wantP)
+		}
+		if got := listS(tc.set); !reflect.DeepEqual(got, tc.wantSales) {
+			t.Errorf("%s: sales = %v, want %v", tc.name, got, tc.wantSales)
+		}
+	}
+}

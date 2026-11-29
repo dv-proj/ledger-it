@@ -46,8 +46,9 @@ func (s *Service) ListOperations(ctx context.Context) ([]ledger.Operation, error
 
 // ListBatches возвращает операции по фильтру вместе со всеми их проводками: по убыванию date_time,
 // затем id; проводки по id. Операция с проводкой по счету фильтра или по любому его подчиненному счету
-// (вложенные множества) возвращается целиком; так же работает фильтр по набору аналитик и его потомкам.
-// Неизвестный счет или набор аналитик фильтра - пустой результат.
+// (вложенные множества) возвращается целиком. Фильтр по набору аналитик так же возвращает операцию целиком, если
+// набор хотя бы одной проводки подходит под него (analyticSetCoversCond: значения фильтра или их потомки, другие
+// аналитики набора не мешают). Неизвестный счет или набор аналитик фильтра - пустой результат.
 func (s *Service) ListBatches(ctx context.Context, f ledger.BatchFilter) ([]ledger.Batch, error) {
 	db := s.DB()
 	if db == nil {
@@ -60,10 +61,11 @@ func (s *Service) ListBatches(ctx context.Context, f ledger.BatchFilter) ([]ledg
 	                        JOIN ledger_accounts xa ON xa.id = x.ledger_account_id
 	                        JOIN ledger_accounts fa ON fa.id = ?
 	                        WHERE x.ledger_batch_id = b.id AND xa.lft >= fa.lft AND xa.rgt <= fa.rgt))
-	  AND (? = 0 OR EXISTS (SELECT 1 FROM ledger_trans y WHERE y.ledger_batch_id = b.id AND y.analytic_set_id = +?))
+	  AND (? = 0 OR EXISTS (SELECT 1 FROM ledger_trans y WHERE y.ledger_batch_id = b.id AND y.analytic_set_id IS NOT NULL
+	                        AND `+analyticSetCoversCond("y.analytic_set_id")+`))
 	  AND (? = 0 OR b.posted = (? = 1))`+opsCond+` AND `+numCond,
 		append(append([]any{f.DateFrom, f.DateFrom, f.DateTo, f.DateTo, int64(f.Account), int64(f.Account),
-			int64(f.AnalyticSet), int64(f.AnalyticSet), int(f.Posted), int(f.Posted)}, opsArgs...), numArgs...)...)
+			int64(f.AnalyticSet), int64(f.AnalyticSet), int64(f.AnalyticSet), int(f.Posted), int(f.Posted)}, opsArgs...), numArgs...)...)
 }
 
 // batchOperationsCond возвращает условие (с ведущим " AND ") и аргументы фильтра по типам операций; пусто - без

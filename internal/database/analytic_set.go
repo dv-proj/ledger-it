@@ -30,6 +30,18 @@ const analyticSetCondition = `EXISTS (SELECT 1 FROM analytic_set_item fi
 	  JOIN analytic_value fv ON fv.id = fi.value_id
 	  WHERE fi.set_id = s.id AND fi.analytic_id = +? AND fv.lft >= fg.lft AND fv.rgt <= fg.rgt)`
 
+// analyticSetCoversCond возвращает условие "набор в столбце col подходит под набор-фильтр": для каждого значения
+// набора-фильтра в наборе col есть значение той же аналитики из его поддерева (сам набор-фильтр, наборы с дочерними
+// значениями и наборы с дополнительными аналитиками подходят); под неизвестный набор-фильтр не подходит ничего.
+// Параметры условия - id набора-фильтра дважды.
+func analyticSetCoversCond(col string) string {
+	return `EXISTS (SELECT 1 FROM analytic_set_item ce WHERE ce.set_id = +?) AND NOT EXISTS (SELECT 1 FROM analytic_set_item ci
+	  JOIN analytic_value cg ON cg.id = ci.value_id
+	  WHERE ci.set_id = +? AND NOT EXISTS (SELECT 1 FROM analytic_set_item cs
+	    JOIN analytic_value cv ON cv.id = cs.value_id
+	    WHERE cs.set_id = ` + col + ` AND cs.analytic_id = ci.analytic_id AND cv.lft >= cg.lft AND cv.rgt <= cg.rgt))`
+}
+
 // queryAnalyticSets читает наборы со составом, удовлетворяющие условию where с параметрами args, по id.
 func queryAnalyticSets(ctx context.Context, q rowsQueryer, where string, args []any) ([]ledger.AnalyticSet, error) {
 	list := []ledger.AnalyticSet{}

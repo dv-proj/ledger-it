@@ -14,6 +14,9 @@ var (
 	ErrNotSQLite = errors.New("file is not a SQLite database")
 	// ErrForeignDatabase - БД SQLite создана не этим приложением.
 	ErrForeignDatabase = errors.New("database was not created by this application")
+	// ErrDictionaryFill - не удалось дополнить перечисления БД при создании или открытии (например, для новой строки
+	// не нашлось свободного названия); работать с такой БД нельзя.
+	ErrDictionaryFill = errors.New("failed to fill database enumerations")
 )
 
 // UnsupportedSchemaError - БД предварительной версии схемы (номер ниже начальной миграции): ее схема

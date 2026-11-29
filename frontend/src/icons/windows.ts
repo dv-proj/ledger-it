@@ -12,6 +12,8 @@ export const WINDOW_ICONS = {
   analytics: 'layers',
   analyticValues: 'listTree',
   analyticSets: 'grid',
+  // окно правки перечисления (одно на все перечисления)
+  enums: 'list',
   // операции
   batches: 'book',
   exchanges: 'exchange',

@@ -1,6 +1,8 @@
 import {computed} from 'vue'
-import {type Command, useCommands} from '@/commands'
+import {type Command, enumCommandId, useCommands} from '@/commands'
+import {ENUM_CODES} from '@/enums/codes'
 import {useI18n} from '@/i18n'
+import {WINDOW_ICONS} from '@/icons/windows'
 import {useShell} from '@/shell/store'
 import type {MenuItem, MenuNode} from './types'
 
@@ -73,6 +75,9 @@ export function useMainMenu() {
         withIcon(cmd['analytics.open']),
         withIcon(cmd['analyticValues.open']),
         withIcon(cmd['analyticSets.open']),
+        {id: 'sep.references.enums', separator: true},
+        // Перечисления: по пункту на перечисление, все открывают одно общее окно
+        {id: 'enums', label: t('menu.references.enums'), icon: WINDOW_ICONS.enums, children: ENUM_CODES.map((code) => withIcon(cmd[enumCommandId(code)]))},
       ],
     },
     {id: 'operations', label: t('menu.operations'), children: [withIcon(cmd['batches.open']), withIcon(cmd['exchanges.open']), withIcon(cmd['accountMovement.open']), withIcon(cmd['invent.open']), withIcon(cmd['purch.open']), withIcon(cmd['sales.open']), withIcon(cmd['contracts.open']), withIcon(cmd['periodClose.open'])]},

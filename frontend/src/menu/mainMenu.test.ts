@@ -2,6 +2,8 @@ import {beforeEach, describe, expect, it, vi} from 'vitest'
 import * as api from '@/api/shell'
 import {useCommands} from '@/commands'
 import {useDialogs} from '@/dialogs/store'
+import {ENUM_CODES} from '@/enums/codes'
+import {WINDOW_ICONS} from '@/icons/windows'
 import {languages, setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {useTabs} from '@/tabs/store'
@@ -24,7 +26,7 @@ describe('useMainMenu', () => {
     const menu = useMainMenu()
     expect(shape(menu.value)).toEqual([
       {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, {theme: ['theme.system', 'theme.light', 'theme.dark']}, 'db.wal', 'db.params']}, '-', 'app.exit']},
-      {references: ['currencies.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open', '-', 'salaryAccounts.open', '-', 'analytics.open', 'analyticValues.open', 'analyticSets.open']},
+      {references: ['currencies.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open', '-', 'salaryAccounts.open', '-', 'analytics.open', 'analyticValues.open', 'analyticSets.open', '-', {enums: ENUM_CODES.map((c) => `enums.${c}.open`)}]},
       {operations: ['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open', 'periodClose.open']},
       {reports: ['itemStocks.open', 'accountActivity.open', 'contractOperations.open']},
       'app.about',
@@ -36,7 +38,7 @@ describe('useMainMenu', () => {
     const cmd = useCommands()
     const leaves = (id: string) => menu.find((n) => n.id === id)!.children!.filter((n): n is MenuItem => !isSeparator(n))
     for (const id of ['references', 'operations', 'reports']) {
-      for (const item of leaves(id)) {
+      for (const item of leaves(id).flatMap((n) => (n.children ? n.children.filter((c): c is MenuItem => !isSeparator(c)) : [n]))) {
         expect(item.icon, item.id).toBeTruthy()
         expect(item.icon).toBe(cmd[item.id as keyof typeof cmd].icon)
       }
@@ -130,6 +132,34 @@ describe('useMainMenu', () => {
     await item().run?.()
     expect(useDialogs().analyticSetsOpen.value).toBe(true)
     useDialogs().closeAnalyticSets()
+  })
+
+  it('Enumerations submenu ends the references menu, its items need an open database and open the enum window', async () => {
+    const enums = () => ((useMainMenu().value[1] as MenuItem).children!.at(-1) as MenuItem)
+    expect(enums().label).toBe('Enumerations')
+    expect(enums().icon).toBe(WINDOW_ICONS.enums)
+    const items = () => enums().children as MenuItem[]
+    expect(items().map((i) => i.label)).toEqual([
+      'Account kinds', 'Operation types', 'Inventory operation types', 'Item types', 'Contract kinds', 'Contract states', 'Contract operations', 'Loan repayment kinds',
+    ])
+    setLanguage('ru_RU')
+    expect(enums().label).toBe('Перечисления')
+    expect(items().map((i) => i.label)).toEqual([
+      'Виды счетов', 'Типы операций', 'Типы складских операций', 'Типы номенклатуры', 'Виды договоров', 'Состояния договоров', 'Операции договоров', 'Виды погашения кредита',
+    ])
+    setLanguage('en_US')
+    expect(items().every((i) => i.enabled === false)).toBe(true)
+    expect(useCommands()['enums.item_type.open'].labelKey).toBe('menu.references.enums.item_type')
+    vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
+    await useShell().openDatabase()
+    expect(items().every((i) => i.enabled)).toBe(true)
+    await items()[3]!.run?.()
+    expect(useDialogs().enumCode.value).toBe('item_type')
+    await items()[7]!.run?.()
+    expect(useDialogs().enumCode.value).toBe('contract_repayment_kind')
+    useDialogs().closeEnum()
+    expect(useDialogs().enumCode.value).toBeNull()
   })
 
   it('Close database недоступен без открытой базы', async () => {
@@ -302,11 +332,11 @@ describe('useMainMenu', () => {
     dialogs.closeSalaryAccounts()
   })
 
-  it('analytics windows close the References menu and open only with an open database', async () => {
+  it('analytics windows precede the enumerations in the References menu and open only with an open database', async () => {
     const refs = () => (useMainMenu().value[1] as MenuItem).children as MenuItem[]
     const ids = ['analytics.open', 'analyticValues.open', 'analyticSets.open']
     const byId = (id: string) => refs().find((n) => n.id === id) as MenuItem
-    expect(refs().slice(-3).map((n) => n.id)).toEqual(ids)
+    expect(refs().slice(-5, -2).map((n) => n.id)).toEqual(ids)
     expect(ids.map((id) => byId(id).label)).toEqual(['Analytics', 'Analytic values', 'Analytic combinations'])
     expect(ids.map((id) => byId(id).enabled)).toEqual([false, false, false])
     vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
