@@ -89,8 +89,8 @@ func TestLedgerSchema(t *testing.T) {
 	if got := env.queryInt("SELECT count(*) FROM pragma_table_info('ledger_trans') WHERE name = 'currency_id' AND \"notnull\" = 0"); got != 1 {
 		t.Error("ledger_trans.currency_id must be a nullable column")
 	}
-	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 148 {
-		t.Errorf("triggers = %d, want 148", got)
+	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 144 {
+		t.Errorf("triggers = %d, want 144", got)
 	}
 }
 
@@ -245,7 +245,8 @@ func TestOperationsSeededOnCreate(t *testing.T) {
 				{ID: ledger.ContractOtherPayment, Label: i18n.T(lang, "operation.contract_other_payment"), IsAuto: true},
 				{ID: ledger.ContractLoanDrawdown, Label: i18n.T(lang, "operation.contract_loan_drawdown"), IsAuto: true},
 				{ID: ledger.ContractLoanPayment, Label: i18n.T(lang, "operation.contract_loan_payment"), IsAuto: true},
-				{ID: ledger.AccountMovement, Label: i18n.T(lang, "operation.account_movement"), IsAuto: true}}
+				{ID: ledger.AccountMovement, Label: i18n.T(lang, "operation.account_movement"), IsAuto: true},
+				{ID: ledger.PeriodClosing, Label: i18n.T(lang, "operation.period_close"), IsAuto: true}}
 			if !reflect.DeepEqual(ops, want) {
 				t.Errorf("operations = %+v, want %+v", ops, want)
 			}
@@ -256,11 +257,11 @@ func TestOperationsSeededOnCreate(t *testing.T) {
 				want[9].Label == "operation.contract_deposit_topup" || want[10].Label == "operation.contract_deposit_withdraw" ||
 				want[11].Label == "operation.contract_deposit_interest" || want[12].Label == "operation.contract_other_payment" ||
 				want[13].Label == "operation.contract_loan_drawdown" || want[14].Label == "operation.contract_loan_payment" ||
-				want[15].Label == "operation.account_movement" {
+				want[15].Label == "operation.account_movement" || want[16].Label == "operation.period_close" {
 				t.Error("operation label is not translated")
 			}
-			if got := env.queryStr(`SELECT group_concat(sort_order) FROM (SELECT sort_order FROM ledger_operation ORDER BY sort_order)`); got != "100,200,300,400,500,600,700,800,900,1000,1100,1200,1300,1400,1500,1600" {
-				t.Errorf("sort orders = %s, want 100,200,...,1600", got)
+			if got := env.queryStr(`SELECT group_concat(sort_order) FROM (SELECT sort_order FROM ledger_operation ORDER BY sort_order)`); got != "100,200,300,400,500,600,700,800,900,1000,1100,1200,1300,1400,1500,1600,1700" {
+				t.Errorf("sort orders = %s, want 100,200,...,1700", got)
 			}
 		})
 	}
@@ -282,8 +283,8 @@ func TestFillOperationsOnOpenIsIdempotent(t *testing.T) {
 		if err := env.svc.Open(env.ctx, path, Options{}); err != nil {
 			t.Fatal(err)
 		}
-		if got := env.queryInt(`SELECT count(*) FROM ledger_operation`); got != 16 {
-			t.Errorf("open %d: operations = %d, want 16", i, got)
+		if got := env.queryInt(`SELECT count(*) FROM ledger_operation`); got != 17 {
+			t.Errorf("open %d: operations = %d, want 17", i, got)
 		}
 		if err := env.svc.Close(); err != nil {
 			t.Fatal(err)
@@ -303,7 +304,7 @@ func TestFillOperationsOnOpenIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := env.queryStr(`SELECT group_concat(label, ';') FROM (SELECT label FROM ledger_operation ORDER BY sort_order)`); got !=
-		"Custom general;Custom currency_exchange;Custom invent_income;Custom invent_transfer;Custom invent_correction;Custom invent_writeoff;Custom purch;Custom sales;Custom contract_work_payout;Custom contract_deposit_topup;Custom contract_deposit_withdraw;Custom contract_deposit_interest;Custom contract_other_payment;Custom contract_loan_drawdown;Custom contract_loan_payment;Custom account_movement" {
+		"Custom general;Custom currency_exchange;Custom invent_income;Custom invent_transfer;Custom invent_correction;Custom invent_writeoff;Custom purch;Custom sales;Custom contract_work_payout;Custom contract_deposit_topup;Custom contract_deposit_withdraw;Custom contract_deposit_interest;Custom contract_other_payment;Custom contract_loan_drawdown;Custom contract_loan_payment;Custom account_movement;Custom period_close" {
 		t.Errorf("labels = %q, want them untouched", got)
 	}
 }

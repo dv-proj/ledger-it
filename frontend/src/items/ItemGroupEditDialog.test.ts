@@ -46,7 +46,7 @@ describe('ItemGroupEditDialog', () => {
     expect((f.fullCode.element as HTMLInputElement).value).toBe('G1')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '0', code: 'G1', name: 'Goods', default_account_id: '0', expense_on_purchase: 0, expense_account_id: '0', income_account_id: '0', cost_account_id: '0'})
+    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '0', code: 'G1', name: 'Goods', expense_on_purchase: 0, expense_account_id: '0', income_account_id: '0', cost_account_id: '0'})
     expect(w.emitted('saved')![0]).toEqual(['9'])
     w.unmount()
   })
@@ -61,7 +61,7 @@ describe('ItemGroupEditDialog', () => {
     await f.name.setValue('n')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '2', code: 'xy', name: 'n', default_account_id: '0', expense_on_purchase: 0, expense_account_id: '0', income_account_id: '0', cost_account_id: '0'})
+    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '2', code: 'xy', name: 'n', expense_on_purchase: 0, expense_account_id: '0', income_account_id: '0', cost_account_id: '0'})
     w.unmount()
   })
 
@@ -81,7 +81,7 @@ describe('ItemGroupEditDialog', () => {
     await choose(f.parent, '4')
     await w2.find('form').trigger('submit')
     await flushPromises()
-    expect(itemGroupService.updateItemGroup).toHaveBeenCalledWith({id: '2', item_group: {parent_id: '4', code: '2', name: 'Group 2', default_account_id: '0', expense_on_purchase: 0, expense_account_id: '0', income_account_id: '0', cost_account_id: '0'}})
+    expect(itemGroupService.updateItemGroup).toHaveBeenCalledWith({id: '2', item_group: {parent_id: '4', code: '2', name: 'Group 2', expense_on_purchase: 0, expense_account_id: '0', income_account_id: '0', cost_account_id: '0'}})
     expect(w2.emitted('saved')![0]).toEqual(['2'])
     w2.unmount()
   })
@@ -106,44 +106,29 @@ describe('ItemGroupEditDialog', () => {
     w.unmount()
   })
 
-  it('offers only ordinary accounts, sends the chosen default account and prefills it on edit', async () => {
+  it('offers ordinary and virtual (total) accounts but not trading ones for the group accounts', async () => {
     const w = mountDialog()
     await flushPromises()
-    const acct = w.find('[data-test=default-account]')
-    expect(pickerLabel(acct)).toBe('— not set —')
-    await openPicker(acct)
-    expect(pickerValues()).toEqual(['', '10', '13'])
-    await choose(acct, '13')
-    await fields(w).code.setValue('G')
-    await fields(w).name.setValue('n')
-    await w.find('form').trigger('submit')
-    await flushPromises()
-    expect(vi.mocked(itemGroupService.createItemGroup).mock.calls[0]![0].default_account_id).toBe('13')
+    for (const name of ['expense-account', 'income-account', 'cost-account']) {
+      await openPicker(w.find(`[data-test=${name}]`))
+      expect(pickerValues()).toEqual(['', '10', '11', '13'])
+      await w.find(`[data-test=${name}]`).trigger('keydown', {key: 'Escape'})
+    }
+    expect(w.find('[data-test=default-account]').exists()).toBe(false)
     w.unmount()
-
-    const w2 = mountDialog({group: group('4', '0', 0, {default_account: {id: '10', full_code: '41', name: 'Acc 41'}})})
-    await flushPromises()
-    expect(pickerLabel(w2.find('[data-test=default-account]'))).toBe('41')
-    await w2.find('form').trigger('submit')
-    await flushPromises()
-    expect(vi.mocked(itemGroupService.updateItemGroup).mock.calls[0]![0].item_group!.default_account_id).toBe('10')
-    w2.unmount()
   })
 
-  it('shows the inherited default account as a hint only while the own value is empty, and the field violation', async () => {
-    const w = mountDialog({group: group('4', '0', 0, {default_account_effective: {id: '10', full_code: '4~1', name: 'x'}})})
+  it('shows the field violation of an account', async () => {
+    const w = mountDialog({group: group('4', '0', 0)})
     await flushPromises()
-    const hints = () => w.findAll('.hint').map((h) => h.text())
-    expect(hints()).toEqual(['inherited: 4:1', 'effective: No'])
-    await choose(w.find('[data-test=default-account]'), '13')
-    expect(hints()).toEqual(['effective: No'])
+    await choose(w.find('[data-test=expense-account]'), '13')
     vi.mocked(itemGroupService.updateItemGroup).mockResolvedValue({
       item_group: undefined,
-      violations: [{field: 'default_account_id', key: 'error.item_group_default_account_invalid', params: {id: '13'}, message: 'raw'}],
+      violations: [{field: 'expense_account_id', key: 'error.item_group_expense_account_invalid', params: {id: '13'}, message: 'raw'}],
     })
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(w.find('.error').text()).toBe('A virtual or trading account cannot be a default account.')
+    expect(w.find('.error').text()).toBe('A trading account cannot be used as an expense account.')
     w.unmount()
   })
 
@@ -245,16 +230,16 @@ describe('ItemGroupEditDialog', () => {
     const w = mountDialog()
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(w.findAll('.error').map((e) => e.text())).toEqual(['A virtual or trading account cannot be used as a cost of sales account.'])
+    expect(w.findAll('.error').map((e) => e.text())).toEqual(['A trading account cannot be used as a cost of sales account.'])
     w.unmount()
   })
 
   it('explains every field with a tooltip', () => {
     const w = mountDialog()
     const tips = w.findAll('.field').map((f) => f.attributes('title'))
-    expect(tips).toHaveLength(9)
+    expect(tips).toHaveLength(8)
     expect(tips.every((t) => !!t && !t.startsWith('item_groups.'))).toBe(true)
-    expect(new Set(tips).size).toBe(9)
+    expect(new Set(tips).size).toBe(8)
     w.unmount()
   })
 
@@ -266,7 +251,7 @@ describe('ItemGroupEditDialog', () => {
     const w = mountDialog()
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(w.findAll('.error').map((e) => e.text())).toEqual(['A virtual or trading account cannot be used as an income account.'])
+    expect(w.findAll('.error').map((e) => e.text())).toEqual(['A trading account cannot be used as an income account.'])
     w.unmount()
   })
 
@@ -281,7 +266,7 @@ describe('ItemGroupEditDialog', () => {
     const w = mountDialog()
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(w.findAll('.error').map((e) => e.text())).toEqual(['Invalid value of the "expense on purchase" flag.', 'A virtual or trading account cannot be used as an expense account.'])
+    expect(w.findAll('.error').map((e) => e.text())).toEqual(['Invalid value of the "expense on purchase" flag.', 'A trading account cannot be used as an expense account.'])
     expect(w.find('.general-error').exists()).toBe(false)
     w.unmount()
   })

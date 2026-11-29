@@ -13,16 +13,16 @@ const fmt = {codeSeparator: ':', dateFormat: 'DD.MM.YYYY', decimalSeparator: ','
 describe('contract rows', () => {
   beforeEach(() => setLanguage('en_US'))
 
-  it('formats the row texts: labels from translations, counterparty code and name, dates in the DB format', () => {
+  it('formats the row texts: labels from the DB, counterparty code and name, dates in the DB format', () => {
     const [row] = contractRows([contract('7')], fmt)
     expect(row).toEqual({
       id: '7', kind: 'Work', state: 'Open', stateId: 'open', counterparty: 'A Alpha', currency: 'USD', dateStart: '01.11.2026', dateEnd: '31.12.2026', overdue: false, balance: '', available: '', overLimit: false, rate: '', note: 'note7',
     })
   })
 
-  it('follows the interface language and falls back to the backend label for an unknown id', () => {
+  it('shows the DB labels whatever the interface language is', () => {
     setLanguage('ru_RU')
-    expect(contractRows([contract('1')], fmt)[0]).toMatchObject({kind: 'Работа', state: 'Открыт'})
+    expect(contractRows([contract('1')], fmt)[0]).toMatchObject({kind: 'Work', state: 'Open'})
     const unknown = contract('2', {kind: {id: 'x', label: 'Custom'}})
     expect(contractRows([unknown], fmt)[0]!.kind).toBe('Custom')
   })
@@ -30,7 +30,7 @@ describe('contract rows', () => {
   it('shows the balance with the currency symbol and the rate of a deposit only', () => {
     const [work, deposit] = contractRows([contract('1'), depositContract('2')], fmt)
     expect([work!.balance, work!.rate]).toEqual(['', ''])
-    expect([deposit!.kind, deposit!.balance, deposit!.rate]).toEqual(['Bank deposit', '1\u00A0500,00 $', '10,25 %'])
+    expect([deposit!.kind, deposit!.balance, deposit!.rate]).toEqual(['Deposit', '1\u00A0500,00 $', '10,25 %'])
   })
 
   it('shows the available amount of a revolving line only and marks a negative one', () => {
@@ -73,7 +73,7 @@ describe('operation rows', () => {
 
   it('shows the amount of a deposit operation', () => {
     const rows = operationRows([depositOp('7'), depositOp('8', {operation: {id: 'interest', label: 'I'}, amount: '1234'})], f)
-    expect(rows.map((r) => [r.operation, r.net])).toEqual([['Top-up', '+500,00 $'], ['Interest accrual', '12,34 $']])
+    expect(rows.map((r) => [r.operation, r.net])).toEqual([['Top-up', '+500,00 $'], ['I', '12,34 $']])
   })
 
   it('signs the amount by its effect on the contract balance', () => {

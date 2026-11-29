@@ -11,11 +11,12 @@ import (
 
 // Имена методов JSON-RPC сервиса AccountService.
 const (
-	AccountServiceListAccountsMethod  = "ledger.AccountService.ListAccounts"
-	AccountServiceListKindsMethod     = "ledger.AccountService.ListKinds"
-	AccountServiceCreateAccountMethod = "ledger.AccountService.CreateAccount"
-	AccountServiceUpdateAccountMethod = "ledger.AccountService.UpdateAccount"
-	AccountServiceDeleteAccountMethod = "ledger.AccountService.DeleteAccount"
+	AccountServiceListAccountsMethod    = "ledger.AccountService.ListAccounts"
+	AccountServiceListKindsMethod       = "ledger.AccountService.ListKinds"
+	AccountServiceCreateAccountMethod   = "ledger.AccountService.CreateAccount"
+	AccountServiceUpdateAccountMethod   = "ledger.AccountService.UpdateAccount"
+	AccountServiceGetAccountUsageMethod = "ledger.AccountService.GetAccountUsage"
+	AccountServiceDeleteAccountMethod   = "ledger.AccountService.DeleteAccount"
 )
 
 // AccountServiceServer - серверная часть сервиса AccountService.
@@ -24,6 +25,7 @@ type AccountServiceServer interface {
 	ListKinds(ctx context.Context, req *ListKindsRequest) (*ListKindsResponse, error)
 	CreateAccount(ctx context.Context, req *AccountInput) (*AccountResult, error)
 	UpdateAccount(ctx context.Context, req *UpdateAccountRequest) (*AccountResult, error)
+	GetAccountUsage(ctx context.Context, req *AccountUsageRequest) (*AccountUsage, error)
 	DeleteAccount(ctx context.Context, req *DeleteAccountRequest) (*DeleteAccountResponse, error)
 }
 
@@ -56,6 +58,13 @@ func RegisterAccountServiceServer(r jsonrpc.Registrar, srv AccountServiceServer)
 			return nil, err
 		}
 		return srv.UpdateAccount(ctx, req)
+	})
+	r.Register(AccountServiceGetAccountUsageMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(AccountUsageRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.GetAccountUsage(ctx, req)
 	})
 	r.Register(AccountServiceDeleteAccountMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
 		req := new(DeleteAccountRequest)

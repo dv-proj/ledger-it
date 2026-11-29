@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -114,7 +115,8 @@ func TestLineStockColumnsOnNewDatabase(t *testing.T) {
 	}
 }
 
-// stockEnv - БД с тестовым планом счетов, группой номенклатуры и двумя местами хранения.
+// stockEnv - БД с тестовым планом счетов, группой номенклатуры и двумя местами хранения на счете товаров (MAIN
+// привязан к нему тестовыми данными).
 type stockEnv struct {
 	*testEnv
 	group ledger.ItemGroup
@@ -127,7 +129,8 @@ func newStockEnv(t *testing.T) *stockEnv {
 	t.Helper()
 	env := batchEnv(t)
 	e := &stockEnv{testEnv: env, group: env.createGroup("G"), main: env.mainLocation()}
-	loc, vs, err := env.svc.CreateLocation(env.ctx, ledger.LocationInput{Code: "WH2", Name: "Warehouse 2"})
+	loc, vs, err := env.svc.CreateLocation(env.ctx, ledger.LocationInput{Code: "WH2", Name: "Warehouse 2",
+		Account: env.accountID(cGoods)})
 	if err != nil || len(vs) > 0 {
 		t.Fatalf("create location: %v, %v", vs, err)
 	}
@@ -144,19 +147,20 @@ func (e *testEnv) stockLine(fullCode string, amount ledger.Amount, item ledger.I
 	return l
 }
 
-// stockRow возвращает остаток в виде "qty/amount" или "none", если строки нет.
+// stockRow возвращает остаток склада в валюте cur (валюте счета склада) в виде "qty/amount" или "none", если строки
+// нет или счет склада в другой валюте.
 func (e *testEnv) stockRow(item ledger.ItemID, loc ledger.LocationID, cur string) string {
 	e.t.Helper()
-	s := e.queryStr(`SELECT ifnull((SELECT qty || '/' || amount FROM item_stocks
-	  WHERE item_id = ? AND location_id = ? AND currency_id = ?), 'none')`, int64(item), int64(loc), cur)
-	return s
+	return e.queryStr(`SELECT ifnull((SELECT s.qty || '/' || s.amount FROM item_stocks s
+	  JOIN location l ON l.id = s.location_id JOIN ledger_accounts a ON a.id = l.account_id
+	  WHERE s.item_id = ? AND s.location_id = ? AND a.currency_id = ?), 'none')`, int64(item), int64(loc), cur)
 }
 
 // stocksDump возвращает все остатки одной строкой: по ней проверяется, что отклоненная операция ничего не меняет.
 func (e *testEnv) stocksDump() string {
 	e.t.Helper()
-	return e.queryStr(`SELECT ifnull(group_concat(item_id || '|' || location_id || '|' || ledger_account_id || '|' || currency_id || '|' || qty || '|' || amount, ';'), '')
-	  FROM (SELECT * FROM item_stocks ORDER BY item_id, location_id, ledger_account_id)`)
+	return e.queryStr(`SELECT ifnull(group_concat(item_id || '|' || location_id || '|' || qty || '|' || amount, ';'), '')
+	  FROM (SELECT * FROM item_stocks ORDER BY item_id, location_id)`)
 }
 
 // postRejected проводит операцию, ожидая нарушения, и проверяет, что остатки и операции не изменились.
@@ -175,7 +179,7 @@ func TestSaveBatchStoresItemLocationQty(t *testing.T) {
 	kg := env.createItem(ledger.ItemInput{Group: env.group.ID, Name: "Sugar", SKU: "S-1", Type: ledger.ItemTypeItem,
 		Unit: env.unitByCode("kg")})
 	b := env.saveBatch(ledger.BatchInput{DateTime: postDT, Lines: []ledger.BatchLineInput{
-		env.stockLine(cFood, 1500, kg.ID, env.main, 2500), env.line(cChecking, -1500)}})
+		env.stockLine(cGoods, 1500, kg.ID, env.main, 2500), env.line(cChecking, -1500)}})
 	l := b.Lines[0]
 	if l.Qty != 2500 || l.Location.ID != env.main || l.Location.Code != "MAIN" || l.Location.Name != "Main" {
 		t.Errorf("line = %+v", l)
@@ -271,21 +275,21 @@ func TestPostStockLineViolations(t *testing.T) {
 		lines []ledger.BatchLineInput
 		want  [][2]string
 	}{
-		{"goods without location", pair(env.stockLine(cFood, 100, pen, 0, 1)),
+		{"goods without location", pair(env.stockLine(cGoods, 100, pen, 0, 1)),
 			[][2]string{{"lines[0].location_id", "error.line_stock_incomplete"}}},
-		{"location without item", pair(env.stockLine(cFood, 100, 0, main, 0)),
+		{"location without item", pair(env.stockLine(cGoods, 100, 0, main, 0)),
 			[][2]string{{"lines[0].item_id", "error.line_stock_incomplete"}}},
-		{"qty without item", pair(env.stockLine(cFood, 100, 0, 0, 1)),
+		{"qty without item", pair(env.stockLine(cGoods, 100, 0, 0, 1)),
 			[][2]string{{"lines[0].qty", "error.line_qty_without_item"}}},
-		{"location and qty without item", pair(env.stockLine(cFood, 100, 0, main, 1)),
+		{"location and qty without item", pair(env.stockLine(cGoods, 100, 0, main, 1)),
 			[][2]string{{"lines[0].qty", "error.line_qty_without_item"}, {"lines[0].item_id", "error.line_stock_incomplete"}}},
-		{"positive qty, negative amount", pair(env.stockLine(cFood, -100, pen, main, 1)),
+		{"positive qty, negative amount", pair(env.stockLine(cGoods, -100, pen, main, 1)),
 			[][2]string{{"lines[0].qty", "error.line_qty_sign"}}},
-		{"negative qty, positive amount", pair(env.stockLine(cFood, 100, pen, main, -1)),
+		{"negative qty, positive amount", pair(env.stockLine(cGoods, 100, pen, main, -1)),
 			[][2]string{{"lines[0].qty", "error.line_qty_sign"}}},
-		{"sign of a service qty is checked too", pair(env.stockLine(cFood, 100, svc.ID, 0, -1)),
+		{"sign of a service qty is checked too", pair(env.stockLine(cGoods, 100, svc.ID, 0, -1)),
 			[][2]string{{"lines[0].qty", "error.line_qty_sign"}}},
-		{"everything at once", []ledger.BatchLineInput{env.stockLine(cFood, 100, pen, 0, -1), env.stockLine(cChecking, -100, 0, main, 2),
+		{"everything at once", []ledger.BatchLineInput{env.stockLine(cGoods, 100, pen, 0, -1), env.stockLine(cChecking, -100, 0, main, 2),
 			env.stockLine(cSalary, 0, 0, 0, 1)}, [][2]string{
 			{"lines[0].location_id", "error.line_stock_incomplete"}, {"lines[0].qty", "error.line_qty_sign"},
 			{"lines[1].qty", "error.line_qty_without_item"}, {"lines[1].item_id", "error.line_stock_incomplete"},
@@ -304,7 +308,7 @@ func TestPostStockLineViolations(t *testing.T) {
 func TestPostCreatesStockRow(t *testing.T) {
 	env := newStockEnv(t)
 	b0 := env.snapshot()
-	id := env.newBatch(env.stockLine(cFood, 1000, env.pen.ID, env.main, 10), env.line(cChecking, -1000))
+	id := env.newBatch(env.stockLine(cGoods, 1000, env.pen.ID, env.main, 10), env.line(cChecking, -1000))
 	b := env.post(id)
 	if env.stockRow(env.pen.ID, env.main, "USD") != "10/1000" {
 		t.Errorf("stock = %s", env.stockRow(env.pen.ID, env.main, "USD"))
@@ -312,19 +316,19 @@ func TestPostCreatesStockRow(t *testing.T) {
 	if env.stockRow(env.pen.ID, env.other, "USD") != "none" {
 		t.Error("other location must not get a row")
 	}
-	if env.moved(b0, cFood) != 1000 || env.moved(b0, cChecking) != -1000 {
+	if env.moved(b0, cGoods) != 1000 || env.moved(b0, cChecking) != -1000 {
 		t.Error("account balances must change as usual")
 	}
 	if len(b.Lines) != 2 || b.Lines[0].Qty != 10 || !b.Posted {
 		t.Errorf("batch = %+v", b)
 	}
 	// Второе движение прибавляется к строке.
-	env.post(env.newBatch(env.stockLine(cFood, 500, env.pen.ID, env.main, 5), env.line(cChecking, -500)))
+	env.post(env.newBatch(env.stockLine(cGoods, 500, env.pen.ID, env.main, 5), env.line(cChecking, -500)))
 	if got := env.stockRow(env.pen.ID, env.main, "USD"); got != "15/1500" {
 		t.Errorf("stock = %s, want 15/1500", got)
 	}
 	// Другое место - другая строка.
-	env.post(env.newBatch(env.stockLine(cFood, 70, env.pen.ID, env.other, 7), env.line(cChecking, -70)))
+	env.post(env.newBatch(env.stockLine(cGoods, 70, env.pen.ID, env.other, 7), env.line(cChecking, -70)))
 	if got := env.stockRow(env.pen.ID, env.other, "USD"); got != "7/70" {
 		t.Errorf("stock = %s, want 7/70", got)
 	}
@@ -333,14 +337,14 @@ func TestPostCreatesStockRow(t *testing.T) {
 func TestPostUnpostRestoresStock(t *testing.T) {
 	env := newStockEnv(t)
 	b0 := env.snapshot()
-	id := env.newBatch(env.stockLine(cFood, 1000, env.pen.ID, env.main, 10), env.line(cChecking, -1000))
+	id := env.newBatch(env.stockLine(cGoods, 1000, env.pen.ID, env.main, 10), env.line(cChecking, -1000))
 	env.post(id)
 	env.unpost(id)
 	// Строка остатка остается с нулями.
 	if got := env.stockRow(env.pen.ID, env.main, "USD"); got != "0/0" {
 		t.Errorf("stock after unpost = %s, want 0/0", got)
 	}
-	if env.moved(b0, cFood) != 0 || env.moved(b0, cChecking) != 0 {
+	if env.moved(b0, cGoods) != 0 || env.moved(b0, cChecking) != 0 {
 		t.Error("account balances must be restored")
 	}
 	// Повторное проведение работает над той же строкой.
@@ -349,7 +353,7 @@ func TestPostUnpostRestoresStock(t *testing.T) {
 		t.Errorf("stock after repost = %s", got)
 	}
 	// Списание из остатка и его откат.
-	out := env.newBatch(env.stockLine(cFood, -400, env.pen.ID, env.main, -4), env.line(cChecking, 400))
+	out := env.newBatch(env.stockLine(cGoods, -400, env.pen.ID, env.main, -4), env.line(cChecking, 400))
 	env.post(out)
 	if got := env.stockRow(env.pen.ID, env.main, "USD"); got != "6/600" {
 		t.Errorf("stock after write-off = %s, want 6/600", got)
@@ -365,7 +369,7 @@ func TestPostAggregatesStockLines(t *testing.T) {
 	pen, main := env.pen.ID, env.main
 	// Приход 10 и списание 4 одной номенклатуры в одном месте в одной операции: по отдельности списание
 	// к пустому остатку не применилось бы, итог - 6 шт. на 600.
-	id := env.newBatch(env.stockLine(cFood, 1000, pen, main, 10), env.stockLine(cFood, -400, pen, main, -4),
+	id := env.newBatch(env.stockLine(cGoods, 1000, pen, main, 10), env.stockLine(cGoods, -400, pen, main, -4),
 		env.line(cChecking, -600))
 	env.post(id)
 	if got := env.stockRow(pen, main, "USD"); got != "6/600" {
@@ -376,8 +380,8 @@ func TestPostAggregatesStockLines(t *testing.T) {
 		t.Errorf("stock after unpost = %s, want 0/0", got)
 	}
 	// Итог по ключу равен нулю - строка остатка не создается; другое место считается отдельно.
-	net := env.newBatch(env.stockLine(cFood, 300, pen, env.other, 3), env.stockLine(cFood, -300, pen, env.other, -3),
-		env.stockLine(cFood, 50, pen, main, 1), env.line(cChecking, -50))
+	net := env.newBatch(env.stockLine(cGoods, 300, pen, env.other, 3), env.stockLine(cGoods, -300, pen, env.other, -3),
+		env.stockLine(cGoods, 50, pen, main, 1), env.line(cChecking, -50))
 	env.post(net)
 	if got := env.stockRow(pen, env.other, "USD"); got != "none" {
 		t.Errorf("netted stock = %s, want none", got)
@@ -386,7 +390,7 @@ func TestPostAggregatesStockLines(t *testing.T) {
 		t.Errorf("stock = %s, want 1/50", got)
 	}
 	// Списание из остатка, затем приход в той же операции: порядок строк не важен.
-	env.post(env.newBatch(env.stockLine(cFood, -20, pen, main, -1), env.stockLine(cFood, 90, pen, main, 3),
+	env.post(env.newBatch(env.stockLine(cGoods, -20, pen, main, -1), env.stockLine(cGoods, 90, pen, main, 3),
 		env.line(cChecking, -70)))
 	if got := env.stockRow(pen, main, "USD"); got != "3/120" {
 		t.Errorf("stock = %s, want 3/120", got)
@@ -396,13 +400,13 @@ func TestPostAggregatesStockLines(t *testing.T) {
 func TestPostRevaluationAndNonStockLines(t *testing.T) {
 	env := newStockEnv(t)
 	pen, main := env.pen.ID, env.main
-	env.post(env.newBatch(env.stockLine(cFood, 1000, pen, main, 10), env.line(cChecking, -1000)))
+	env.post(env.newBatch(env.stockLine(cGoods, 1000, pen, main, 10), env.line(cChecking, -1000)))
 	// Переоценка: количество 0, сумма меняет стоимость остатка.
-	env.post(env.newBatch(env.stockLine(cFood, 250, pen, main, 0), env.line(cChecking, -250)))
+	env.post(env.newBatch(env.stockLine(cGoods, 250, pen, main, 0), env.line(cChecking, -250)))
 	if got := env.stockRow(pen, main, "USD"); got != "10/1250" {
 		t.Errorf("stock after revaluation up = %s, want 10/1250", got)
 	}
-	env.post(env.newBatch(env.stockLine(cFood, -50, pen, main, 0), env.line(cChecking, 50)))
+	env.post(env.newBatch(env.stockLine(cGoods, -50, pen, main, 0), env.line(cChecking, 50)))
 	if got := env.stockRow(pen, main, "USD"); got != "10/1200" {
 		t.Errorf("stock after revaluation down = %s, want 10/1200", got)
 	}
@@ -420,8 +424,8 @@ func TestPostServiceItemDoesNotTouchStock(t *testing.T) {
 		Unit: env.unitByCode("h")})
 	// Услуга с местом хранения и без него, с количеством и без; остатки тестовых журналов не меняются.
 	base := env.queryInt(`SELECT count(*) FROM item_stocks`)
-	id := env.newBatch(env.stockLine(cFood, 300, svc.ID, env.main, 3), env.stockLine(cFood, 200, svc.ID, 0, 2),
-		env.stockLine(cFood, 100, svc.ID, 0, 0), env.line(cChecking, -600))
+	id := env.newBatch(env.stockLine(cGoods, 300, svc.ID, env.main, 3), env.stockLine(cGoods, 200, svc.ID, 0, 2),
+		env.stockLine(cGoods, 100, svc.ID, 0, 0), env.line(cChecking, -600))
 	b := env.post(id)
 	if got := env.queryInt(`SELECT count(*) FROM item_stocks`); got != base {
 		t.Errorf("stock rows = %d, want %d", got, base)
@@ -438,18 +442,18 @@ func TestPostServiceItemDoesNotTouchStock(t *testing.T) {
 func TestPostStockInsufficient(t *testing.T) {
 	env := newStockEnv(t)
 	pen, main := env.pen.ID, env.main
-	env.post(env.newBatch(env.stockLine(cFood, 1000, pen, main, 10), env.line(cChecking, -1000)))
+	env.post(env.newBatch(env.stockLine(cGoods, 1000, pen, main, 10), env.line(cChecking, -1000)))
 	tests := []struct {
 		name  string
 		stock string // остаток после проведения прихода и до пробной операции
 		line  ledger.BatchLineInput
 	}{
-		{"write-off to an empty place (insert path)", "none", env.stockLine(cFood, -100, pen, env.other, -1)},
-		{"qty below zero (update path)", "10/1000", env.stockLine(cFood, -1100, pen, main, -11)},
-		{"amount below zero", "10/1000", env.stockLine(cFood, -1001, pen, main, -1)},
-		{"all qty written off but amount left", "10/1000", env.stockLine(cFood, -900, pen, main, -10)},
-		{"revaluation below zero with qty unchanged", "10/1000", env.stockLine(cFood, -1001, pen, main, 0)},
-		{"amount without qty on an empty place", "none", env.stockLine(cFood, 100, pen, env.other, 0)},
+		{"write-off to an empty place (insert path)", "none", env.stockLine(cGoods, -100, pen, env.other, -1)},
+		{"qty below zero (update path)", "10/1000", env.stockLine(cGoods, -1100, pen, main, -11)},
+		{"amount below zero", "10/1000", env.stockLine(cGoods, -1001, pen, main, -1)},
+		{"all qty written off but amount left", "10/1000", env.stockLine(cGoods, -900, pen, main, -10)},
+		{"revaluation below zero with qty unchanged", "10/1000", env.stockLine(cGoods, -1001, pen, main, 0)},
+		{"amount without qty on an empty place", "none", env.stockLine(cGoods, 100, pen, env.other, 0)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -459,9 +463,8 @@ func TestPostStockInsufficient(t *testing.T) {
 				t.Fatalf("violations = %+v", vs)
 			}
 			p := vs[0].Params
-			if p["item"] != "Pen" || p["currency"] != "USD" || p["item_id"] != itoa(int64(pen)) ||
-				p["location_id"] != itoa(int64(tt.line.LocationID)) || p["location"] == "" || p["account"] != cFood ||
-				p["account_id"] != itoa(int64(env.accountID(cFood))) {
+			if p["item"] != "Pen" || p["item_id"] != itoa(int64(pen)) ||
+				p["location_id"] != itoa(int64(tt.line.LocationID)) || p["location"] == "" {
 				t.Errorf("params = %v", p)
 			}
 			if got := env.queryInt(`SELECT posted FROM ledger_batch WHERE id = ?`, int64(id)); got != 0 {
@@ -477,7 +480,7 @@ func TestPostStockInsufficient(t *testing.T) {
 // Ни одно нарушение остатка не должно приходить сырой технической ошибкой.
 func TestPostStockInsufficientIsNotATechnicalError(t *testing.T) {
 	env := newStockEnv(t)
-	id := env.newBatch(env.stockLine(cFood, -100, env.pen.ID, env.main, -1), env.line(cChecking, 100))
+	id := env.newBatch(env.stockLine(cGoods, -100, env.pen.ID, env.main, -1), env.line(cChecking, 100))
 	_, vs, err := env.svc.PostBatch(env.ctx, id)
 	if err != nil || len(vs) != 1 {
 		t.Fatalf("violations = %v, err = %v", vs, err)
@@ -490,9 +493,9 @@ func TestPostStockInsufficientIsNotATechnicalError(t *testing.T) {
 func TestUnpostStockInsufficient(t *testing.T) {
 	env := newStockEnv(t)
 	pen, main := env.pen.ID, env.main
-	in := env.newBatch(env.stockLine(cFood, 1000, pen, main, 10), env.line(cChecking, -1000))
+	in := env.newBatch(env.stockLine(cGoods, 1000, pen, main, 10), env.line(cChecking, -1000))
 	env.post(in)
-	out := env.newBatch(env.stockLine(cFood, -600, pen, main, -6), env.line(cChecking, 600))
+	out := env.newBatch(env.stockLine(cGoods, -600, pen, main, -6), env.line(cChecking, 600))
 	env.post(out)
 	// Приход нельзя отменить: 6 из 10 уже списаны, остаток стал бы отрицательным.
 	stocks, dump := env.stocksDump(), env.dump()
@@ -501,8 +504,7 @@ func TestUnpostStockInsufficient(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(vs) != 1 || vs[0].Key != "error.stock_unpost_insufficient" || vs[0].Field != "lines" ||
-		vs[0].Params["item"] != "Pen" || vs[0].Params["location"] != "MAIN" || vs[0].Params["currency"] != "USD" ||
-		vs[0].Params["account"] != cFood || vs[0].Params["account_id"] != itoa(int64(env.accountID(cFood))) {
+		vs[0].Params["item"] != "Pen" || vs[0].Params["location"] != "MAIN" {
 		t.Fatalf("violations = %+v", vs)
 	}
 	if env.stocksDump() != stocks || env.dump() != dump {
@@ -520,42 +522,114 @@ func TestUnpostStockInsufficient(t *testing.T) {
 	// Стоимость прихода уже списана переоценкой (количество не менялось): отмена прихода сделала бы стоимость
 	// отрицательной при нулевом количестве.
 	env.post(in)
-	env.post(env.newBatch(env.stockLine(cFood, -900, pen, main, 0), env.line(cChecking, 900)))
+	env.post(env.newBatch(env.stockLine(cGoods, -900, pen, main, 0), env.line(cChecking, 900)))
 	_, vs, err = env.svc.UnpostBatch(env.ctx, in)
 	if err != nil || len(vs) != 1 || vs[0].Key != "error.stock_unpost_insufficient" {
 		t.Errorf("violations = %v, err = %v", vs, err)
 	}
 }
 
-func TestPostStockDifferentCurrencies(t *testing.T) {
+// Переполнение количества или стоимости остатка - нарушение error.stock_overflow, а не техническая ошибка; БД не
+// меняется. Остаток у предела задается прямо в таблице: проводками его не набрать без переполнения остатков счетов.
+func TestPostStockOverflow(t *testing.T) {
 	env := newStockEnv(t)
 	pen, main := env.pen.ID, env.main
-	env.setAccount(cCash, "CHF", 0)
+	env.post(env.newBatch(env.stockLine(cGoods, 1000, pen, main, 10), env.line(cChecking, -1000)))
+	setStock := func(qty, amount int64) {
+		t.Helper()
+		if err := env.exec(`UPDATE item_stocks SET qty = ?, amount = ? WHERE item_id = ? AND location_id = ?`,
+			qty, amount, int64(pen), int64(main)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkOverflow := func(vs []ledger.Violation) {
+		t.Helper()
+		if len(vs) != 1 || vs[0].Key != ledger.KeyStockOverflow || vs[0].Field != "lines" ||
+			vs[0].Params["item"] != "Pen" || vs[0].Params["location"] != "MAIN" ||
+			strings.Contains(vs[0].Message, "constraint") {
+			t.Fatalf("violations = %+v", vs)
+		}
+	}
+	tests := []struct {
+		name        string
+		qty, amount int64
+		line        ledger.BatchLineInput
+	}{
+		{"qty", math.MaxInt64 - 5, 1000, env.stockLine(cGoods, 100, pen, main, 10)},
+		{"amount", 10, math.MaxInt64 - 5, env.stockLine(cGoods, 100, pen, main, 1)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setStock(tt.qty, tt.amount)
+			id := env.newBatch(tt.line, env.line(cChecking, -tt.line.Amount))
+			checkOverflow(env.postRejected(id))
+			if got, want := env.stockRow(pen, main, "USD"), fmt.Sprintf("%d/%d", tt.qty, tt.amount); got != want {
+				t.Errorf("stock = %s, want %s", got, want)
+			}
+			if env.queryInt(`SELECT posted FROM ledger_batch WHERE id = ?`, int64(id)) != 0 {
+				t.Error("batch must stay unposted")
+			}
+		})
+	}
+	// Снятие проведения списания возвращает остаток - и переполняет его.
+	setStock(10, 1000)
+	out := env.newBatch(env.stockLine(cGoods, -100, pen, main, -1), env.line(cChecking, 100))
+	env.post(out)
+	setStock(math.MaxInt64, 900)
+	stocks, dump := env.stocksDump(), env.dump()
+	_, vs, err := env.svc.UnpostBatch(env.ctx, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkOverflow(vs)
+	if env.stocksDump() != stocks || env.dump() != dump {
+		t.Error("rejected unpost must change nothing")
+	}
+	if env.queryInt(`SELECT posted FROM ledger_batch WHERE id = ?`, int64(out)) != 1 {
+		t.Error("batch must stay posted")
+	}
+}
+
+// Склад на счете в другой валюте: остаток ведется в валюте счета склада.
+func TestPostStockDifferentCurrencies(t *testing.T) {
+	env := newStockEnv(t)
+	pen := env.pen.ID
+	chf := env.stockAccount("CHF")
 	env.inTx(func(tx *sql.Tx) {
 		if err := ensureTradingAccounts(env.ctx, tx, []ledger.CurrencyID{"CHF"}); err != nil {
 			t.Fatal(err)
 		}
 	})
-	env.post(env.newBatch(env.stockLine(cFood, 1000, pen, main, 10), env.line(cChecking, -1000)))
-	// Покупка 100.00 CHF за 110.00 USD: товар в строке по счету в CHF - отдельная строка остатка по валюте CHF.
-	id := env.newBatch(env.line(cChecking, -11000), env.line(cTradingOf("USD"), 11000),
-		env.stockLine(cCash, 10000, pen, main, 4), env.line(cTradingOf("CHF"), -10000))
-	env.post(id)
-	if got := env.stockRow(pen, main, "USD"); got != "10/1000" {
-		t.Errorf("USD stock = %s, want 10/1000", got)
+	loc, vs, err := env.svc.CreateLocation(env.ctx, ledger.LocationInput{Code: "CH", Name: "Swiss", Account: chf})
+	if err != nil || len(vs) > 0 {
+		t.Fatalf("create location: %v, %v", vs, err)
 	}
-	if got := env.stockRow(pen, main, "CHF"); got != "4/10000" {
+	// Покупка товара на 100.00 CHF за 110.00 USD.
+	id := env.newBatch(env.line(cChecking, -11000), env.line(cTradingOf("USD"), 11000),
+		env.stockLine("STCHF", 10000, pen, loc.ID, 4), env.line(cTradingOf("CHF"), -10000))
+	env.post(id)
+	if got := env.stockRow(pen, loc.ID, "CHF"); got != "4/10000" {
 		t.Errorf("CHF stock = %s, want 4/10000", got)
 	}
+	list, err := env.svc.ListItemStocks(env.ctx, ledger.ItemStockFilter{Location: loc.ID})
+	if err != nil || len(list) != 1 || list[0].Currency.ID != "CHF" || list[0].Account.ID != chf {
+		t.Errorf("stocks = %+v, err = %v", list, err)
+	}
 	env.unpost(id)
-	if got := env.stockRow(pen, main, "CHF"); got != "0/0" {
+	if got := env.stockRow(pen, loc.ID, "CHF"); got != "0/0" {
 		t.Errorf("CHF stock after unpost = %s, want 0/0", got)
 	}
 }
 
 func TestStockDeletionAndEditRules(t *testing.T) {
 	env := newStockEnv(t)
-	pen, main := env.pen.ID, env.main
+	pen := env.pen.ID
+	// Свой склад: MAIN могут использовать документы тестовых данных.
+	wh, vs, err := env.svc.CreateLocation(env.ctx, ledger.LocationInput{Code: "WH3", Name: "Warehouse 3", Account: env.accountID(cGoods)})
+	if err != nil || len(vs) > 0 {
+		t.Fatalf("create location: %v, %v", vs, err)
+	}
+	main := wh.ID
 	svc := env.createItem(ledger.ItemInput{Group: env.group.ID, Name: "Delivery", Type: ledger.ItemTypeService,
 		Unit: env.unitByCode("h")})
 	flags := func() (item, other bool, loc, locOther bool) {
@@ -585,17 +659,16 @@ func TestStockDeletionAndEditRules(t *testing.T) {
 		}
 		return item, other, loc, locOther
 	}
-	// Место хранения по умолчанию уже использовано тестовыми складскими журналами.
-	if a, b, c, d := flags(); a || b || !c || d {
+	if a, b, c, d := flags(); a || b || c || d {
 		t.Errorf("flags before = %v %v %v %v", a, b, c, d)
 	}
 	// Черновая строка уже связывает справочники.
 	draft := env.saveBatch(ledger.BatchInput{DateTime: postDT, Lines: []ledger.BatchLineInput{
-		env.stockLine(cFood, 1000, pen, main, 10), env.line(cChecking, -1000)}})
+		env.stockLine(cGoods, 1000, pen, main, 10), env.line(cChecking, -1000)}})
 	if a, b, c, d := flags(); !a || b || !c || d {
 		t.Errorf("flags with a draft = %v %v %v %v, want true false true false", a, b, c, d)
 	}
-	vs, err := env.svc.DeleteItem(env.ctx, pen)
+	vs, err = env.svc.DeleteItem(env.ctx, pen)
 	if err != nil || len(vs) != 1 || vs[0].Key != "error.item_has_operations" || vs[0].Field != "id" {
 		t.Errorf("delete item: %v, %v", vs, err)
 	}
@@ -631,14 +704,14 @@ func TestStockDeletionAndEditRules(t *testing.T) {
 	if _, derr := env.svc.DeleteBatch(env.ctx, draft.ID); derr != nil {
 		t.Fatal(derr)
 	}
-	if a, _, c, _ := flags(); a || !c {
+	if a, _, c, _ := flags(); a || c {
 		t.Errorf("flags after delete = %v %v", a, c)
 	}
 	if vs, err = env.svc.DeleteLocation(env.ctx, env.other); err != nil || len(vs) != 0 {
 		t.Errorf("delete unused location: %v, %v", vs, err)
 	}
 	// Услуга без остатков удаляется, если нет проводок; иначе - нарушение.
-	b := env.saveBatch(ledger.BatchInput{Lines: []ledger.BatchLineInput{env.stockLine(cFood, 1, svc.ID, 0, 1)}})
+	b := env.saveBatch(ledger.BatchInput{Lines: []ledger.BatchLineInput{env.stockLine(cGoods, 1, svc.ID, 0, 1)}})
 	if vs, err = env.svc.DeleteItem(env.ctx, svc.ID); err != nil || len(vs) != 1 || vs[0].Key != "error.item_has_operations" {
 		t.Errorf("delete service in a line: %v, %v", vs, err)
 	}
@@ -653,7 +726,7 @@ func TestStockDeletionAndEditRules(t *testing.T) {
 func TestMakeServiceBlockedByPostedLinesWithoutStockRows(t *testing.T) {
 	env := newStockEnv(t)
 	// Проведенная строка есть, а строки остатка нет (убрана в обход приложения): запрет все равно действует.
-	env.post(env.newBatch(env.stockLine(cFood, 100, env.pen.ID, env.main, 1), env.line(cChecking, -100)))
+	env.post(env.newBatch(env.stockLine(cGoods, 100, env.pen.ID, env.main, 1), env.line(cChecking, -100)))
 	if err := env.exec(`DELETE FROM item_stocks`); err != nil {
 		t.Fatal(err)
 	}
@@ -666,7 +739,7 @@ func TestMakeServiceBlockedByPostedLinesWithoutStockRows(t *testing.T) {
 
 func TestItemInUseByDraftCanBecomeService(t *testing.T) {
 	env := newStockEnv(t)
-	env.saveBatch(ledger.BatchInput{Lines: []ledger.BatchLineInput{env.stockLine(cFood, 1, env.pen.ID, env.main, 1)}})
+	env.saveBatch(ledger.BatchInput{Lines: []ledger.BatchLineInput{env.stockLine(cGoods, 1, env.pen.ID, env.main, 1)}})
 	in := ledger.ItemInput{Group: env.group.ID, Name: "Pen", Type: ledger.ItemTypeService, Unit: env.unitByCode("pcs")}
 	if it, vs, err := env.svc.UpdateItem(env.ctx, env.pen.ID, in); err != nil || len(vs) != 0 || it.Type.ID != ledger.ItemTypeService {
 		t.Errorf("item = %+v, violations = %v, err = %v", it, vs, err)
@@ -675,7 +748,7 @@ func TestItemInUseByDraftCanBecomeService(t *testing.T) {
 
 func TestLineForeignKeysRestrictDeletion(t *testing.T) {
 	env := newStockEnv(t)
-	env.saveBatch(ledger.BatchInput{Lines: []ledger.BatchLineInput{env.stockLine(cFood, 1, env.pen.ID, env.other, 1)}})
+	env.saveBatch(ledger.BatchInput{Lines: []ledger.BatchLineInput{env.stockLine(cGoods, 1, env.pen.ID, env.other, 1)}})
 	for _, q := range []string{`DELETE FROM item WHERE id = ?`, `DELETE FROM location WHERE id = ?`} {
 		id := int64(env.pen.ID)
 		if strings.Contains(q, "location") {
@@ -707,78 +780,69 @@ func TestStockCheckErrorDetection(t *testing.T) {
 	}
 }
 
-// Остатки одного (товар, место) на разных счетах - отдельные строки: ключ включает счет, средняя цена
-// (amount / qty) берется из строки своего счета.
-func TestPostStockSeparateRowsPerAccount(t *testing.T) {
+// Несколько складов на одном счете: остатки ведутся по складам, остаток счета - их сумма.
+func TestPostStockSeveralLocationsOnOneAccount(t *testing.T) {
 	env := newStockEnv(t)
-	pen, main := env.pen.ID, env.main
-	accFood, accChecking := env.accountID(cFood), env.accountID(cChecking)
-	stockOn := func(account ledger.AccountID) string {
-		return env.queryStr(`SELECT ifnull((SELECT qty || '/' || amount || '/' || currency_id FROM item_stocks
-		  WHERE item_id = ? AND location_id = ? AND ledger_account_id = ?), 'none')`, int64(pen), int64(main), int64(account))
-	}
-	// Одна операция: приход на два счета (в обеих строках остатка своя цена единицы).
-	base := env.queryInt(`SELECT count(*) FROM item_stocks`)
+	pen, main, other := env.pen.ID, env.main, env.other
 	b0 := env.snapshot()
-	id := env.newBatch(env.stockLine(cFood, 1000, pen, main, 10), env.stockLine(cChecking, 600, pen, main, 2),
-		env.line(cSalary, -1600))
+	id := env.newBatch(env.stockLine(cGoods, 1000, pen, main, 10), env.stockLine(cGoods, 600, pen, other, 2),
+		env.line(cChecking, -1600))
 	env.post(id)
-	if got := env.queryInt(`SELECT count(*) FROM item_stocks`); got != base+2 {
-		t.Fatalf("stock rows = %d, want %d", got, base+2)
+	if env.stockRow(pen, main, "USD") != "10/1000" || env.stockRow(pen, other, "USD") != "2/600" {
+		t.Errorf("stocks: main %s, other %s", env.stockRow(pen, main, "USD"), env.stockRow(pen, other, "USD"))
 	}
-	if got := stockOn(accFood); got != "10/1000/USD" {
-		t.Errorf("stock on food = %s, want 10/1000/USD", got)
+	if got := env.moved(b0, cGoods); got != 1600 {
+		t.Errorf("account moved by %d, want 1600", got)
 	}
-	if got := stockOn(accChecking); got != "2/600/USD" {
-		t.Errorf("stock on checking = %s, want 2/600/USD", got)
-	}
-	// Списание со счета не трогает остаток другого счета.
-	out := env.newBatch(env.stockLine(cFood, -500, pen, main, -5), env.line(cSalary, 500))
-	env.post(out)
-	if stockOn(accFood) != "5/500/USD" || stockOn(accChecking) != "2/600/USD" {
-		t.Errorf("after write-off: food %s, checking %s", stockOn(accFood), stockOn(accChecking))
-	}
-	// Остатка на другом счете недостаточно, даже если на первом он есть.
-	more := env.newBatch(env.stockLine(cChecking, -900, pen, main, -3), env.line(cSalary, 900))
-	vs := env.postRejected(more)
-	if len(vs) != 1 || vs[0].Key != "error.stock_insufficient" || vs[0].Params["account"] != cChecking ||
-		vs[0].Params["account_id"] != itoa(int64(accChecking)) {
+	// Остатка другого склада недостаточно, даже если на счете он есть.
+	vs := env.postRejected(env.newBatch(env.stockLine(cGoods, -900, pen, other, -3), env.line(cChecking, 900)))
+	if len(vs) != 1 || vs[0].Key != ledger.KeyStockInsufficient || vs[0].Params["location_id"] != itoa(int64(other)) {
 		t.Fatalf("violations = %+v", vs)
 	}
-	// Снятие проведения возвращает остатки обоих счетов.
-	env.unpost(out)
 	env.unpost(id)
-	if stockOn(accFood) != "0/0/USD" || stockOn(accChecking) != "0/0/USD" {
-		t.Errorf("after unpost: food %s, checking %s", stockOn(accFood), stockOn(accChecking))
-	}
-	if env.moved(b0, cFood) != 0 || env.moved(b0, cChecking) != 0 {
-		t.Error("account balances must be restored")
+	if env.stockRow(pen, main, "USD") != "0/0" || env.stockRow(pen, other, "USD") != "0/0" {
+		t.Error("unpost must restore both stocks")
 	}
 }
 
-// Проводка по ТМЦ на торговом счете - нарушение при проведении, а не техническая ошибка БД.
-func TestPostStockOnTradingAccount(t *testing.T) {
+// Проводка по ТМЦ со складом должна идти на счет склада: чужой счет (обычный или торговый) и склад без счета -
+// нарушение error.line_stock_account_mismatch на поле счета строки; остатки не меняются. Услуге счет склада не нужен.
+func TestPostStockAccountMismatch(t *testing.T) {
 	env := newStockEnv(t)
-	base := env.queryInt(`SELECT count(*) FROM item_stocks`) // остатки тестовых складских журналов
-	id := env.newBatch(env.stockLine(cTradingOf("USD"), 100, env.pen.ID, env.main, 1), env.line(cChecking, -100))
-	vs := env.postRejected(id)
-	found := false
-	for _, v := range vs {
-		if v.Key == "error.line_stock_account_invalid" && v.Field == "lines[0].account_id" &&
-			v.Params["id"] == itoa(int64(env.accountID(cTradingOf("USD")))) {
-			found = true
-		}
+	bare, vs, err := env.svc.CreateLocation(env.ctx, ledger.LocationInput{Code: "BARE", Name: "No account"})
+	if err != nil || len(vs) > 0 {
+		t.Fatalf("create location: %v, %v", vs, err)
 	}
-	if !found {
-		t.Errorf("violations = %v, want error.line_stock_account_invalid at lines[0].account_id", violationKeys(vs))
+	tests := []struct {
+		name    string
+		line    ledger.BatchLineInput
+		account string
+	}{
+		{"foreign account", env.stockLine(cFood, 100, env.pen.ID, env.main, 1), cGoods},
+		{"another asset account", env.stockLine(cMaterials, 100, env.pen.ID, env.other, 1), cGoods},
+		{"trading account", env.stockLine(cTradingOf("USD"), 100, env.pen.ID, env.main, 1), cGoods},
+		{"location without account", env.stockLine(cGoods, 100, env.pen.ID, bare.ID, 1), ""},
 	}
-	if got := env.queryInt(`SELECT count(*) FROM item_stocks`); got != base {
-		t.Errorf("stock rows = %d, want %d", got, base)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			vs := env.postRejected(env.newBatch(tt.line, env.line(cChecking, -tt.line.Amount)))
+			found := false
+			for _, v := range vs {
+				if v.Key == ledger.KeyLineStockAccountMismatch && v.Field == "lines[0].account_id" && v.Params["account"] == tt.account {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("violations = %+v, want %s at lines[0].account_id with account %q", vs,
+					ledger.KeyLineStockAccountMismatch, tt.account)
+			}
+		})
 	}
-	// Услуга на торговом счете допустима: остатков она не создает.
+	// Услуга со складом на чужом счете допустима: остатков она не создает.
 	svc := env.createItem(ledger.ItemInput{Group: env.group.ID, Name: "Delivery", Type: ledger.ItemTypeService,
 		Unit: env.unitByCode("h")})
-	env.post(env.newBatch(env.stockLine(cTradingOf("USD"), 100, svc.ID, 0, 0), env.line(cChecking, -100)))
+	base := env.queryInt(`SELECT count(*) FROM item_stocks`)
+	env.post(env.newBatch(env.stockLine(cTradingOf("USD"), 100, svc.ID, env.main, 0), env.line(cChecking, -100)))
 	if got := env.queryInt(`SELECT count(*) FROM item_stocks`); got != base {
 		t.Errorf("stock rows after a service line = %d, want %d", got, base)
 	}

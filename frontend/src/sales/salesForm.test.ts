@@ -1,6 +1,6 @@
 import {flushPromises} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {accountService, counterpartyService, databaseService, itemService, locationService, salesService} from '@/api/rpc'
+import {accountService, counterpartyService, databaseService, exchangeRateService, itemService, locationService, salesService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {toStamp} from '@/format/datetime'
@@ -16,6 +16,7 @@ vi.mock('@/api/rpc', () => ({
   locationService: {listLocations: vi.fn()},
   itemService: {listItems: vi.fn()},
   salesService: {resolveSalesDefaults: vi.fn(), createSalesTable: vi.fn(), updateSalesTable: vi.fn(), postSalesTable: vi.fn(), unpostSalesTable: vi.fn()},
+  exchangeRateService: {resolveRate: vi.fn()},
 }))
 
 const make = async (p?: ReturnType<typeof sales>) => {
@@ -35,7 +36,8 @@ describe('useSalesForm', () => {
     vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: itemList})
-    vi.mocked(salesService.resolveSalesDefaults).mockResolvedValue({account: undefined, currency: undefined, items: []})
+    vi.mocked(salesService.resolveSalesDefaults).mockResolvedValue({account: undefined, currency: undefined})
+    vi.mocked(exchangeRateService.resolveRate).mockResolvedValue({found: true, from_amount: '1', to_amount: '130'})
     await useShell().refreshSettings()
   })
 
@@ -44,37 +46,39 @@ describe('useSalesForm', () => {
     expect(form.accountChoices.value.map((o) => o.value)).toEqual(['1', '2', '3', '4', '5'])
   })
 
-  it('converts the quantity by the unit denom and the amounts by the line account currency', async () => {
+  it('converts the quantity by the unit denom and the revenue by the header account currency; sends only item, quantity and revenue', async () => {
     vi.mocked(salesService.createSalesTable).mockResolvedValue(ok())
     const form = await make()
-    form.setAccount('4')
+    form.setAccount('4') // USD, denom 100
     const [line] = form.lines.value
-    await form.setItem(line!, '5') // молоко: denom 1000
+    form.setItem(line!, '5') // молоко: denom 1000
     form.setQty(line!, '2,5')
-    form.setLineAccount(line!, '2') // USD, denom 100
     form.setAmount(line!, '10,5')
     form.addLine() // пустая строка не отправляется
     await form.submit()
     const input = vi.mocked(salesService.createSalesTable).mock.calls[0]![0]
-    expect(input).toMatchObject({account_id: '4', counterparty_id: '0', location_id: '0', amount_sum: '1050'})
-    expect(input.lines).toEqual([{item_id: '5', qty: '2500', amount: '1050', account_id: '2', cost: '0', stock_account_id: '0'}])
+    expect(input).toMatchObject({account_id: '4', counterparty_id: '0', location_id: '0', location_amount: '1050'})
+    expect(input.lines).toEqual([{item_id: '5', qty: '2500', amount: '1050'}])
   })
 
-  it('sums line amounts in different currencies by their own denom and takes the total from the user only when the header currency differs', async () => {
+  it('initializes the amount in the location currency by the rate and keeps the document rate when lines change', async () => {
     const form = await make()
     form.setAccount('4') // USD
-    const [a] = form.lines.value
-    form.setLineAccount(a!, '2') // USD
-    form.setAmount(a!, '1,5')
+    form.setAmount(form.lines.value[0]!, '1,5')
+    form.setLocation('2') // склад W2 - UZS
+    await flushPromises()
+    expect(form.sums.visible.value).toBe(true)
+    expect(form.sums.minor()).toBe('19500')
+    form.setLocationAmount('30000') // курс документа 200
     form.addLine()
-    const b = form.lines.value[1]!
-    form.setLineAccount(b, '2')
-    form.setAmount(b, '2,25')
-    expect(form.sumEditable.value).toBe(false)
-    expect(form.linesSumMinor.value).toBe('375')
-    expect(form.computedSumText.value).toBe('3,75')
-    form.setAccount('3') // UZS
-    expect(form.sumEditable.value).toBe(true)
+    form.setAmount(form.lines.value[1]!, '1,5')
+    await flushPromises()
+    expect(form.sums.minor()).toBe('60000')
+    // смена счета шапки - повторная инициализация из справочника
+    form.setAccount('3') // UZS: валюты совпали, поле скрыто
+    await flushPromises()
+    expect(form.sums.visible.value).toBe(false)
+    expect(form.buildInput().input.location_amount).toBe(form.linesSumMinor.value)
   })
 
   it('does not ask the backend for defaults in view-only mode and ignores a stale answer', async () => {
@@ -86,21 +90,23 @@ describe('useSalesForm', () => {
     let release: (v: Awaited<ReturnType<typeof salesService.resolveSalesDefaults>>) => void = () => {}
     vi.mocked(salesService.resolveSalesDefaults).mockReturnValueOnce(new Promise((r) => (release = r)))
     const slow = editable.setCounterparty('1')
-    vi.mocked(salesService.resolveSalesDefaults).mockResolvedValueOnce({account: {id: '3', full_code: '10~02', name: 'Som'}, currency: undefined, items: []})
+    vi.mocked(salesService.resolveSalesDefaults).mockResolvedValueOnce({account: {id: '3', full_code: '10~02', name: 'Som'}, currency: undefined})
     await editable.setCounterparty('3')
-    release({account: {id: '4', full_code: '20', name: 'Bank'}, currency: undefined, items: []})
+    release({account: {id: '4', full_code: '20', name: 'Bank'}, currency: undefined})
     await slow
     expect(editable.account.value).toBe('3')
   })
 
   it('maps posting violations by sales_field and lists the ones without a field', async () => {
     vi.mocked(salesService.postSalesTable).mockResolvedValue({sales_table: undefined, violations: [
-      violation('lines[0].item_id', 'error.sales_line_account_required', {sales_field: 'lines[0].account_id'}),
+      violation('lines[0].qty', 'error.account_currency_subaccount_missing', {sales_field: 'lines[0].item_id', account: 'INCOME~GOODS', currencies: 'USD'}),
+      violation('location_id', 'error.location_account_required', {location: 'W1'}),
       violation('id', 'error.sales_already_posted'),
     ]})
     const form = await make(sales('1'))
     expect(await form.post()).toBe(false)
-    expect(form.lineError(form.lines.value[0]!, 'account_id')).toBe('Select the line income account.')
+    expect(form.lineError(form.lines.value[0]!, 'item_id')).toBe('Account INCOME:GOODS has no subaccount in USD. Create a subaccount in one of these currencies.')
+    expect(form.headerError('location_id')).toBe('Location W1 has no stock account.')
     expect(form.generalErrors.value).toEqual(['The sale is already posted.'])
   })
 
@@ -110,8 +116,7 @@ describe('useSalesForm', () => {
     expect(form.viewOnly.value).toBe(false)
     expect(await form.post()).toBe(true)
     expect(form.viewOnly.value).toBe(true)
-    expect(form.lines.value[0]!.cost).toBe('7,00')
-    expect(form.lines.value[0]!.stockAccount).toBe('4')
+    expect(form.lines.value[0]).toMatchObject({costText: '7,00 $', incomeText: '10:01 Cash'})
   })
 
   describe('date and time field', () => {

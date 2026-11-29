@@ -14,10 +14,18 @@ export const accountFieldValue = (ref: AccountRef | undefined): string => (ref &
 /** Счет из поля формы -> значение запроса: пустой счет уходит как "0". */
 export const accountInputId = (value: string): string => (value === '' ? '0' : value)
 
-/** Варианты для PickerSelect: значение - id счета, подпись - полный код, пояснение - название; виртуальные и торговые счета скрыты (предварительный фильтр, правило проверяет backend). */
-export function accountFieldOptions(accounts: readonly Account[], separator: string): PickerOption[] {
+// Какие счета предлагать: allowVirtual - виртуальные (счета итога) тоже, например счета расходов, дохода и себестоимости группы номенклатуры
+export interface AccountFieldFilter {
+  allowVirtual?: boolean
+}
+
+/**
+ * Варианты для PickerSelect: значение - id счета, подпись - полный код, пояснение - название; торговые счета скрыты, виртуальные - если
+ * не разрешены (предварительный фильтр, правило проверяет backend).
+ */
+export function accountFieldOptions(accounts: readonly Account[], separator: string, filter: AccountFieldFilter = {}): PickerOption[] {
   return accountOptions(accounts, separator)
-    .filter((o) => !o.isVirtual && !o.isTrading)
+    .filter((o) => (filter.allowVirtual || !o.isVirtual) && !o.isTrading)
     .map((o) => ({value: o.id, label: o.code, detail: o.name}))
 }
 
@@ -28,10 +36,10 @@ export function inheritedHint(own: string, effective: AccountRef | undefined, se
 }
 
 // Список счетов для поля выбора счета: загружается при открытии диалога
-export function useAccountChoices(separator: () => string) {
+export function useAccountChoices(separator: () => string, filter: AccountFieldFilter = {}) {
   const dialogs = useDialogs()
   const accounts = ref<Account[]>([])
-  const options = computed(() => accountFieldOptions(accounts.value, separator()))
+  const options = computed(() => accountFieldOptions(accounts.value, separator(), filter))
   // Перечитывает счета (после окна справочника: в нем могли что-то изменить)
   const reload = reloadOnRevision(['accounts', 'currencies'], async (): Promise<void> => {
     try {

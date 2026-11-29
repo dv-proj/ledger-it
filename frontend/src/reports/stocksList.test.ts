@@ -17,7 +17,7 @@ const stock = (over: Partial<ItemStock> = {}): ItemStock => ({
 describe('toStockRow', () => {
   it('divides the quantity by the unit denom and the amount by the currency denom', () => {
     expect(toStockRow(stock(), ',', ':')).toEqual({
-      key: '5/3/7', sku: 'S5', name: 'Flour', group: '1:2', type: 'item', location: 'W1 Warehouse', account: '10 Inventory', currency: 'USD',
+      key: '5/3', sku: 'S5', name: 'Flour', group: '1:2', type: 'item', location: 'W1 Warehouse', account: '10 Inventory', currency: 'USD',
       quantity: '12,500 kg', amount: '1\u00A0234,56 $',
     })
   })

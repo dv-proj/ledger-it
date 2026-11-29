@@ -49,23 +49,24 @@ func fromStoredJournal(j ledger.InventJournal) ledger.InventJournal {
 	return j
 }
 
-// getInventJournal читает журнал со строками в доменном виде; неизвестный id - ErrInventJournalNotFound.
+// getInventJournal читает журнал со строками в доменном виде с вычисляемыми полями (ledger.CompleteInventJournal);
+// неизвестный id - ErrInventJournalNotFound.
 func getInventJournal(ctx context.Context, q rowsQueryer, id ledger.InventJournalID) (ledger.InventJournal, error) {
 	j, err := readInventJournal(ctx, q, id)
 	if err != nil {
 		return ledger.InventJournal{}, err
 	}
-	return fromStoredJournal(j), nil
+	return ledger.CompleteInventJournal(fromStoredJournal(j)), nil
 }
 
-// listInventJournals читает журналы по условию (см. loadInventJournals) в доменном виде.
+// listInventJournals читает журналы по условию (см. loadInventJournals) в доменном виде с вычисляемыми полями.
 func listInventJournals(ctx context.Context, q rowsQueryer, where string, args ...any) ([]ledger.InventJournal, error) {
 	list, err := loadInventJournals(ctx, q, where, args...)
 	if err != nil {
 		return nil, err
 	}
 	for i := range list {
-		list[i] = fromStoredJournal(list[i])
+		list[i] = ledger.CompleteInventJournal(fromStoredJournal(list[i]))
 	}
 	return list, nil
 }

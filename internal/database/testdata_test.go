@@ -2,6 +2,7 @@ package database
 
 import (
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,13 +26,13 @@ func testDataEnvCurrency(t *testing.T, at time.Time, lang i18n.Lang, cur ledger.
 	env := newTestEnv(t)
 	p := env.params()
 	p.TestData, p.Language, p.Currency = true, lang, cur
-	env.create("a.ledgerit", p, Options{})
+	env.createClosed("a.ledgerit", p, Options{})
 	return env
 }
 
 // Число тестовых операций: проведенные и непроведенные.
 const (
-	testDataPosted   = 59 // 31 общая операция, 3 от обменов, 5 от складских журналов, 3 от закупок, 2 от продаж, 2 от выплат, 4 от операций вклада, 2 от прочих платежей (вклад и кредит), 1 от получения кредита, 2 от платежей по кредиту 1 от платежа по кредитной карте и 3 от движений по счету (погашение карты с расчетного счета и 2 по карте)
+	testDataPosted   = 60 // закрытие периода, 31 общая операция, 3 от обменов, 5 от складских журналов, 3 от закупок, 2 от продаж, 2 от выплат, 4 от операций вклада, 2 от прочих платежей (вклад и кредит), 1 от получения кредита, 2 от платежей по кредиту 1 от платежа по кредитной карте и 3 от движений по счету (погашение карты с расчетного счета и 2 по карте)
 	testDataUnposted = 7
 )
 
@@ -112,9 +113,25 @@ func assertTestData(t *testing.T, env *testEnv, at time.Time, lang i18n.Lang, de
 	if earliest.Notes != i18n.T(lang, "testdata.initial_balances") {
 		t.Errorf("earliest batch notes = %q", earliest.Notes)
 	}
+	assertTestDataPeriodClose(t, env, at)
 	foreign := ledger.TestForeignCurrencies(def)
 	assertTestDataInvariants(t, env, list, lang, denom)
 	assertTestDataForeign(t, env, list, lang, def, foreign)
+}
+
+// assertTestDataPeriodClose проверяет закрытие периода тестовых данных: одно, на последний день позапрошлого месяца
+// (по UTC-месяцам тестовых данных), с итогами в валюте БД и обеих иностранных.
+func assertTestDataPeriodClose(t *testing.T, env *testEnv, at time.Time) {
+	t.Helper()
+	first := time.Date(at.UTC().Year(), at.UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
+	want := tdYMD(first.AddDate(0, -1, -1))
+	list, err := env.svc.ListPeriodCloses(env.ctx)
+	if err != nil || len(list.Closes) != 1 || list.ClosedThrough != want || list.Closes[0].CloseDate != want {
+		t.Fatalf("period closes = %+v, err = %v, want one through %d", list, err, want)
+	}
+	if n := len(list.Closes[0].Totals); n != 3 {
+		t.Errorf("period close totals = %+v, want 3 currencies", list.Closes[0].Totals)
+	}
 }
 
 // assertTestDataInvariants проверяет остатки и баланс проведенных тестовых операций.
@@ -144,12 +161,17 @@ func assertTestDataInvariants(t *testing.T, env *testEnv, list []ledger.Batch, l
 			ledger.InventCorrection, ledger.Purch, ledger.Sales, ledger.ContractWorkPayout,
 			ledger.ContractDepositTopup, ledger.ContractDepositInterest, ledger.ContractOtherPayment, ledger.ContractLoanDrawdown,
 			ledger.ContractLoanPayment, ledger.AccountMovement:
+		case ledger.PeriodClosing:
+			// Закрытие периода: проводки во всех валютах счетов доходов и расходов, без торговых.
+			if trading != 0 {
+				t.Errorf("period close batch %d has %d trading lines", b.ID, trading)
+			}
 		default:
 			t.Errorf("batch %d has operation %q", b.ID, b.Operation.ID)
 		}
 		// Проведенная операция - в одной валюте без торговых проводок либо обмен: две валюты и по две торговые
 		// проводки (по одной на валюту); обычные операции в иностранной валюте целиком - одна валюта.
-		if b.Posted && (len(perCurrency) > 2 || len(perCurrency) == 2 && trading != 2 || len(perCurrency) == 1 && trading != 0) {
+		if b.Posted && b.Operation.ID != ledger.PeriodClosing && (len(perCurrency) > 2 || len(perCurrency) == 2 && trading != 2 || len(perCurrency) == 1 && trading != 0) {
 			t.Errorf("posted batch %d: %d currencies, %d trading lines", b.ID, len(perCurrency), trading)
 		}
 		if !b.Posted {
@@ -201,9 +223,17 @@ func assertTestDataInvariants(t *testing.T, env *testEnv, list []ledger.Batch, l
 	if got[foreignA] != 1349*100 || got[foreignB] != 1650*100 {
 		t.Errorf("foreign balances = %d, %d, want %d, %d", got[foreignA], got[foreignB], 1349*100, 1650*100)
 	}
+	// Поездки за границу и внештатный доход - в позапрошлом месяце: закрытие периода перенесло их на созданные им субсчета
+	// своих валют счетов итога.
 	abroad, freelance := code("expenses", "travel", "abroad"), code("income", "freelance")
-	if got[abroad] != 385*100 || got[freelance] != -800*100 {
-		t.Errorf("travel = %d, freelance = %d, want %d, %d", got[abroad], got[freelance], 385*100, -800*100)
+	if got[abroad] != 0 || got[freelance] != 0 {
+		t.Errorf("travel = %d, freelance = %d, want 0 after the period close", got[abroad], got[freelance])
+	}
+	foreign := ledger.TestForeignCurrencies(ledger.CurrencyID(env.queryStr(`SELECT default_currency_id FROM settings`)))
+	resultExpenseA := code("equity", "retained_expenses") + ledger.FullCodeSeparator + string(foreign[0])
+	resultIncomeB := code("equity", "retained_income") + ledger.FullCodeSeparator + string(foreign[1])
+	if got[resultExpenseA] != 385*100 || got[resultIncomeB] != -800*100 {
+		t.Errorf("results = %d, %d, want %d, %d", got[resultExpenseA], got[resultIncomeB], 385*100, -800*100)
 	}
 	cash, checking, savings := code("assets", "cash"), code("assets", "bank", "checking"), code("assets", "bank", "savings")
 	if got[cash] <= 0 || got[checking] <= 0 || got[savings] <= 0 {
@@ -253,9 +283,9 @@ func assertTestDataForeign(t *testing.T, env *testEnv, list []ledger.Batch, lang
 	if n := env.queryInt(`SELECT count(*) FROM ledger_accounts WHERE account_kind_id = 'trading' AND is_virtual = 0`); n != 3 {
 		t.Errorf("trading accounts = %d, want 3", n)
 	}
-	// Курсы: покупки/продажи первой иностранной валюты (два обмена, поступление склада и закупка) и две - второй, все по
-	// разным курсам.
-	for i, want := range []int64{7, 2} {
+	// Курсы: проведение сохраняет курс операции, только если у пары еще нет курса на ее дату или раньше, поэтому у
+	// каждой пары валют тестовых данных ровно один курс - от самой ранней операции.
+	for i, want := range []int64{1, 1} {
 		n := env.queryInt(`SELECT count(*) FROM exchange_rates WHERE (from_currency_id = ? AND to_currency_id = ?)
 		    OR (from_currency_id = ? AND to_currency_id = ?)`, string(foreign[i]), string(def), string(def), string(foreign[i]))
 		if n != want {
@@ -268,16 +298,24 @@ func assertTestDataForeign(t *testing.T, env *testEnv, list []ledger.Batch, lang
 			t.Errorf("distinct rates of %s and %s = %d, want %d", foreign[i], def, distinct, want)
 		}
 	}
-	// Курсы выводятся только из проведенных обменов и поступления склада в иностранной валюте (операции в двух
-	// валютах): по одному на операцию (все различны).
+	// Курсы выводятся только из проведенных операций в двух валютах: по одному на пару валют (первая проведенная
+	// операция пары; более поздние курс не сохраняют).
 	exchanges := 0
+	pairs := map[string]bool{}
 	for _, b := range list {
-		if b.Posted && len(batchCurrencies(b)) == 2 {
+		if cs := batchCurrencies(b); b.Posted && len(cs) == 2 {
 			exchanges++
+			var ids []string
+			for c := range cs {
+				ids = append(ids, string(c))
+			}
+			slices.Sort(ids)
+			pairs[strings.Join(ids, "/")] = true
 		}
 	}
-	if n := env.queryInt(`SELECT count(*) FROM exchange_rates`); n != int64(exchanges) || exchanges != 10 {
-		t.Errorf("rates = %d, posted exchanges = %d, want 10 each", n, exchanges)
+	if n := env.queryInt(`SELECT count(*) FROM exchange_rates`); n != int64(len(pairs)) || exchanges != 10 {
+		t.Errorf("rates = %d, currency pairs = %d, posted exchanges = %d, want one rate per pair and 10 exchanges", n,
+			len(pairs), exchanges)
 	}
 	// Непроведенные операции с валютами.
 	byNote := map[string]ledger.Batch{}
@@ -413,7 +451,7 @@ func TestNoTestDataNoOperations(t *testing.T) {
 }
 
 // Тестовые складские журналы: число по типам операций, проведенные и черновики, даты, примечания, справочники
-// (счета контрагента и групп) и остатки номенклатуры.
+// (счета контрагента и складов) и остатки номенклатуры.
 func TestTestDataInvent(t *testing.T) {
 	at := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
@@ -453,9 +491,13 @@ func TestTestDataInvent(t *testing.T) {
 		if foreignIncome != 2 {
 			t.Errorf("%s: trading lines of the foreign receipt = %d, want 2", lang, foreignIncome)
 		}
-		// Справочники: счета учета групп и счета контрагента заданы, остатки неотрицательны.
-		if n := env.queryInt(`SELECT count(*) FROM item_group WHERE default_ledger_account_id IS NOT NULL`); n != 2 {
-			t.Errorf("%s: groups with a default account = %d, want 2", lang, n)
+		// Справочники: счета складов и счета контрагента заданы, остатки неотрицательны, перемещение дало остаток на
+		// втором складе.
+		if n := env.queryInt(`SELECT count(*) FROM location WHERE account_id IS NOT NULL`); n != 2 {
+			t.Errorf("%s: locations with an account = %d, want 2", lang, n)
+		}
+		if n := env.queryInt(`SELECT count(DISTINCT location_id) FROM item_stocks WHERE qty > 0`); n != 2 {
+			t.Errorf("%s: locations with stock = %d, want 2", lang, n)
 		}
 		if n := env.queryInt(`SELECT count(*) FROM counterparty WHERE income_account_id IS NOT NULL AND writeoff_account_id IS NOT NULL`); n != 1 {
 			t.Errorf("%s: counterparties with invent accounts = %d, want 1", lang, n)

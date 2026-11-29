@@ -379,22 +379,17 @@ func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.
 	if !changedCurrency {
 		return nil, nil
 	}
-	locked, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_trans WHERE ledger_account_id = ?)
-	  OR EXISTS (SELECT 1 FROM exchange_table WHERE from_account_id = ? OR to_account_id = ?)
-	  OR EXISTS (SELECT 1 FROM invent_journal WHERE from_account_id = ? OR to_account_id = ?)
-	  OR EXISTS (SELECT 1 FROM invent_trans WHERE ledger_account_id = ?)
-	  OR EXISTS (SELECT 1 FROM purch_table WHERE account_id = ?)
-	  OR EXISTS (SELECT 1 FROM purch_line WHERE ledger_account_id = ?)
-	  OR EXISTS (SELECT 1 FROM sales_table WHERE account_id = ?)
-	  OR EXISTS (SELECT 1 FROM sales_line WHERE ledger_account_id = ? OR stock_account_id = ?)
-	  OR EXISTS (SELECT 1 FROM contract_batch WHERE account_id = ?)
-	  OR EXISTS (SELECT 1 FROM contract_trans WHERE account_id = ?)
-	  OR EXISTS (SELECT 1 FROM contract_salary_account WHERE account_id = ?)
-	  OR EXISTS (SELECT 1 FROM account_movement_table WHERE account_id = ?)
-	  OR EXISTS (SELECT 1 FROM account_movement_trans WHERE account_id = ?)`,
-		int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID),
-		int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID), int64(cur.ID),
-		int64(cur.ID), int64(cur.ID))
+	locked, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_trans WHERE ledger_account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM exchange_table WHERE from_account_id = ?1 OR to_account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM invent_journal WHERE from_account_id = ?1 OR to_account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM purch_table WHERE account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM sales_table WHERE account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM location WHERE account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM contract_batch WHERE account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM contract_trans WHERE account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM contract_salary_account WHERE account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM account_movement_table WHERE account_id = ?1)
+	  OR EXISTS (SELECT 1 FROM account_movement_trans WHERE account_id = ?1)`, int64(cur.ID))
 	if err != nil {
 		return nil, err
 	}
@@ -454,7 +449,7 @@ func updatedKind(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.Acc
 	case in.Kind == "" || in.Kind == cur.Kind:
 		return cur.Kind, nil, nil
 	}
-	vs, err := kindViolations(ctx, tx, in.Kind)
+	vs, err := newRootKindViolations(ctx, tx, cur, in.Kind)
 	if err != nil || len(vs) > 0 {
 		return cur.Kind, vs, err
 	}
@@ -475,8 +470,7 @@ func updatedKind(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.Acc
 		var referenced bool
 		if referenced, err = exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_accounts a WHERE a.lft >= ? AND a.rgt <= ?
 		  AND (EXISTS (SELECT 1 FROM counterparty c WHERE c.income_account_id = a.id OR c.writeoff_account_id = a.id)
-		       OR EXISTS (SELECT 1 FROM item_group g WHERE g.default_ledger_account_id = a.id
-		                  OR g.expense_account_id = a.id OR g.income_account_id = a.id
+		       OR EXISTS (SELECT 1 FROM item_group g WHERE g.expense_account_id = a.id OR g.income_account_id = a.id
 		                  OR g.cost_account_id = a.id)))`, cur.Lft, cur.Rgt); err != nil {
 			return cur.Kind, nil, err
 		}
@@ -491,93 +485,25 @@ func updatedKind(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.Acc
 	return in.Kind, nil, nil
 }
 
+// newRootKindViolations проверяет новый вид kind корня cur: вид существует, а счет итога закрытия периода в поддереве
+// остается вида equity (в БД - триггер period_close_setting_account_kind_update).
+func newRootKindViolations(ctx context.Context, tx *sql.Tx, cur accountNode, kind ledger.KindID) ([]ledger.Violation, error) {
+	vs, err := kindViolations(ctx, tx, kind)
+	if err != nil || len(vs) > 0 || kind == ledger.KindEquity {
+		return vs, err
+	}
+	closing, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_accounts a JOIN period_close_setting s
+	  ON a.id IN (s.income_account_id, s.expense_account_id) WHERE a.lft >= ? AND a.rgt <= ?)`, cur.Lft, cur.Rgt)
+	if err != nil || !closing {
+		return nil, err
+	}
+	return []ledger.Violation{ledger.AccountKindPeriodClose(cur.ID)}, nil
+}
+
 // moveSubtree переносит поддерево счета cur последним потомком parent (нулевой parent - после последнего
 // корня); подробности - в moveNested. Полные коды не меняются. Родитель не должен лежать в поддереве.
 func moveSubtree(ctx context.Context, tx *sql.Tx, cur accountNode, parent accountNode) error {
 	return moveNested(ctx, tx, tableAccounts, cur.bounds(), parent.bounds())
-}
-
-// DeleteAccount удаляет счет без субсчетов и без проводок и закрывает дыру в нумерации вложенных множеств
-// в одной транзакции. Иначе возвращает нарушения (поле "id") и ничего не меняет. Неизвестный id -
-// ErrAccountNotFound. Торговый счет удаляется по тем же правилам (недостающий создается заново при проведении
-// и при открытии БД).
-func (s *Service) DeleteAccount(ctx context.Context, id ledger.AccountID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin account delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	cur, err := readAccountNode(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	var vs []ledger.Violation
-	if cur.Rgt-cur.Lft > 1 {
-		vs = append(vs, ledger.AccountHasChildren(id))
-	}
-	used, err := hasOperations(ctx, tx, cur.Lft, cur.Rgt)
-	if err != nil {
-		return nil, err
-	}
-	if used {
-		vs = append(vs, ledger.AccountHasOperations(id))
-	}
-	inExchange, err := hasExchanges(ctx, tx, cur.Lft, cur.Rgt)
-	if err != nil {
-		return nil, err
-	}
-	if inExchange {
-		vs = append(vs, ledger.AccountHasExchange(id))
-	}
-	defaultVs, err := accountDefaultViolations(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	vs = append(vs, defaultVs...)
-	if len(vs) > 0 {
-		return vs, nil
-	}
-	if err = deleteAccountNode(ctx, tx, cur); err != nil {
-		return nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit account delete: %w", err)
-	}
-	return nil, nil
-}
-
-// accountDefaultViolations возвращает нарушения удаления счета id, заданного счетом источника поступлений или
-// счетом списания контрагента либо счетом учета по умолчанию группы номенклатуры (по одному нарушению с полным кодом первого
-// контрагента или группы в порядке обхода дерева).
-func accountDefaultViolations(ctx context.Context, q queryer, id ledger.AccountID) ([]ledger.Violation, error) {
-	var vs []ledger.Violation
-	var full string
-	switch err := q.QueryRowContext(ctx, `SELECT full_code FROM counterparty WHERE income_account_id = ?
-	  ORDER BY lft LIMIT 1`, int64(id)).Scan(&full); {
-	case err == nil:
-		vs = append(vs, ledger.AccountIncomeOfCounterparty(id, full))
-	case !errors.Is(err, sql.ErrNoRows):
-		return nil, fmt.Errorf("check income account %d: %w", id, err)
-	}
-	switch err := q.QueryRowContext(ctx, `SELECT full_code FROM counterparty WHERE writeoff_account_id = ?
-	  ORDER BY lft LIMIT 1`, int64(id)).Scan(&full); {
-	case err == nil:
-		vs = append(vs, ledger.AccountWriteoffOfCounterparty(id, full))
-	case !errors.Is(err, sql.ErrNoRows):
-		return nil, fmt.Errorf("check writeoff account %d: %w", id, err)
-	}
-	switch err := q.QueryRowContext(ctx, `SELECT full_code FROM item_group WHERE default_ledger_account_id = ?
-	  ORDER BY lft LIMIT 1`, int64(id)).Scan(&full); {
-	case err == nil:
-		vs = append(vs, ledger.AccountDefaultOfItemGroup(id, full))
-	case !errors.Is(err, sql.ErrNoRows):
-		return nil, fmt.Errorf("check default account %d: %w", id, err)
-	}
-	return vs, nil
 }
 
 // deleteAccountNode удаляет счет-лист n и закрывает дыру в нумерации вложенных множеств.

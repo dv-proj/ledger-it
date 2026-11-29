@@ -38,10 +38,11 @@ export const settings = {
   date_format: 'DD.MM.YYYY', time_format: 'hh:mm', decimal_separator: ',',
 }
 
-// Места хранения и номенклатура для выбора в строках: молоко в литрах (denom 1000), штучный товар (denom 1), товар в сотых долях (denom 100)
+// Места хранения (W1 - счет 10:01 в USD, W2 - счет 10:02 в UZS) и номенклатура для выбора в строках: молоко в литрах (denom 1000),
+// штучный товар (denom 1), товар в сотых долях (denom 100)
 export const locationList: Location[] = [
-  {id: '1', code: 'W1', name: 'Main warehouse', has_stocks: false, has_operations: false},
-  {id: '2', code: 'W2', name: 'Shop', has_stocks: false, has_operations: false},
+  {id: '1', code: 'W1', name: 'Main warehouse', has_stocks: false, has_operations: false, account: {id: '2', full_code: '10~01', name: 'Cash'}, currency: usd},
+  {id: '2', code: 'W2', name: 'Shop', has_stocks: false, has_operations: false, account: {id: '3', full_code: '10~02', name: 'Som'}, currency: uzs},
 ]
 const itemOf = (id: string, sku: string, name: string, group: string, unit: {code: string; denom: number}, type = 'item'): Item => ({
   id, sku, name, group: {id: 'g' + id, full_code: group, name: group}, type: {id: type, label: type},

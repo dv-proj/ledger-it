@@ -432,3 +432,12 @@ func TestSettingsWithRealShell(t *testing.T) {
 		t.Errorf("unknown currency: result = %s, error = %+v", resp.Result, resp.Error)
 	}
 }
+
+// reopenTestDataPeriod отменяет закрытие периода из тестовых данных созданной БД: тесты проводят операции на
+// фиксированные даты, которые оно закрыло бы.
+func reopenTestDataPeriod(t *testing.T, db *database.Service) {
+	t.Helper()
+	if vs, err := db.ReopenLastPeriod(context.Background()); err != nil || len(vs) > 0 {
+		t.Fatalf("reopen the test data period: err = %v, violations = %+v", err, vs)
+	}
+}

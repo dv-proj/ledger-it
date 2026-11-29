@@ -12,8 +12,7 @@ import (
 //go:generate minimock -i salesShell -o salesshell_mock_test.go -n SalesShellMock -p api
 type salesShell interface {
 	ListSalesTables(ctx context.Context, f ledger.SalesFilter) ([]ledger.SalesTable, error)
-	ResolveSalesDefaults(ctx context.Context, counterparty ledger.CounterpartyID, location ledger.LocationID,
-		items []ledger.SalesDefaultsItem) (ledger.SalesDefaults, error)
+	ResolveSalesDefaults(ctx context.Context, counterparty ledger.CounterpartyID) (ledger.SalesDefaults, error)
 	CreateSalesTable(ctx context.Context, in ledger.SalesInput) (ledger.SalesTable, []ledger.Violation, error)
 	UpdateSalesTable(ctx context.Context, id ledger.SalesID, in ledger.SalesInput) (ledger.SalesTable, []ledger.Violation, error)
 	DeleteSalesTable(ctx context.Context, id ledger.SalesID) ([]ledger.Violation, error)
@@ -49,26 +48,15 @@ func (s *SalesService) ListSalesTables(ctx context.Context,
 	return res, nil
 }
 
-// ResolveSalesDefaults подбирает счета и подсказку себестоимости для ввода продажи.
+// ResolveSalesDefaults подбирает счет шапки по умолчанию для ввода продажи.
 func (s *SalesService) ResolveSalesDefaults(ctx context.Context,
 	req *ledgerpb.ResolveSalesDefaultsRequest) (*ledgerpb.ResolveSalesDefaultsResponse, error) {
-	items := make([]ledger.SalesDefaultsItem, len(req.GetItems()))
-	for i, it := range req.GetItems() {
-		items[i] = ledger.SalesDefaultsItem{Item: ledger.ItemID(it.GetItemId()), Qty: ledger.Quantity(it.GetQty())}
-	}
-	d, err := s.shell.ResolveSalesDefaults(ctx, ledger.CounterpartyID(req.GetCounterpartyId()),
-		ledger.LocationID(req.GetLocationId()), items)
+	d, err := s.shell.ResolveSalesDefaults(ctx, ledger.CounterpartyID(req.GetCounterpartyId()))
 	if err != nil {
 		return nil, err
 	}
-	res := &ledgerpb.ResolveSalesDefaultsResponse{Account: accountRefToProto(d.Account.AccountRef),
-		Currency: inventCurrencyToProto(d.Account), Items: make([]*ledgerpb.SalesItemDefault, len(d.Items))}
-	for i, it := range d.Items {
-		res.Items[i] = &ledgerpb.SalesItemDefault{ItemId: int64(it.Item), StockAccount: accountRefToProto(it.StockAccount.AccountRef),
-			StockCurrency: inventCurrencyToProto(it.StockAccount), Cost: int64(it.Cost),
-			IncomeAccount: accountRefToProto(it.IncomeAccount.AccountRef), IncomeCurrency: inventCurrencyToProto(it.IncomeAccount)}
-	}
-	return res, nil
+	return &ledgerpb.ResolveSalesDefaultsResponse{Account: accountRefToProto(d.Account.AccountRef),
+		Currency: inventCurrencyToProto(d.Account)}, nil
 }
 
 // CreateSalesTable добавляет продажу; при нарушениях возвращает их, ничего не сохраняя.
@@ -125,12 +113,11 @@ func salesInput(req *ledgerpb.SalesTableInput) ledger.SalesInput {
 	lines := make([]ledger.SalesLineInput, len(req.GetLines()))
 	for i, l := range req.GetLines() {
 		lines[i] = ledger.SalesLineInput{ItemID: ledger.ItemID(l.GetItemId()), Qty: ledger.Quantity(l.GetQty()),
-			Amount: ledger.Amount(l.GetAmount()), Cost: ledger.Amount(l.GetCost()), AccountID: ledger.AccountID(l.GetAccountId()),
-			StockAccountID: ledger.AccountID(l.GetStockAccountId())}
+			Amount: ledger.Amount(l.GetAmount())}
 	}
 	return ledger.SalesInput{DateTime: req.GetDateTime(), Note: req.GetNote(), CounterpartyID: ledger.CounterpartyID(req.GetCounterpartyId()),
 		LocationID: ledger.LocationID(req.GetLocationId()), AccountID: ledger.AccountID(req.GetAccountId()),
-		AmountSum: ledger.Amount(req.GetAmountSum()), Lines: lines}
+		LocationAmount: ledger.Amount(req.GetLocationAmount()), Lines: lines}
 }
 
 // salesResult строит ответ: продажа при успехе, иначе нарушения.
@@ -152,7 +139,9 @@ func salesTableToProto(t ledger.SalesTable) *ledgerpb.SalesTable {
 	}
 	res := &ledgerpb.SalesTable{Id: int64(t.ID), DateTime: t.DateTime, Note: t.Note, Location: locationRefToProto(t.Location),
 		Account: accountRefToProto(t.Account.AccountRef), Currency: inventCurrencyToProto(t.Account), AmountSum: int64(t.AmountSum),
-		LedgerBatchId: int64(t.BatchID), Posted: t.Posted, Lines: lines}
+		LedgerBatchId: int64(t.BatchID), Posted: t.Posted, Lines: lines,
+		LocationAccount: accountRefToProto(t.LocationAccount.AccountRef), LocationCurrency: inventCurrencyToProto(t.LocationAccount),
+		LocationAmount: int64(t.LocationAmount)}
 	if t.Counterparty.ID != 0 {
 		res.Counterparty = counterpartyRefToProto(t.Counterparty)
 	}

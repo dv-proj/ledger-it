@@ -23,9 +23,6 @@ var effectiveIncomeAccountID = nearestAncestorValue("counterparty", "income_acco
 // effectiveWriteoffAccountID - выражение id действующего счета списания контрагента с псевдонимом c.
 var effectiveWriteoffAccountID = nearestAncestorValue("counterparty", "writeoff_account_id", "c")
 
-// effectiveDefaultAccountID - выражение id действующего счета учета по умолчанию группы номенклатуры с псевдонимом g.
-var effectiveDefaultAccountID = nearestAncestorValue("item_group", "default_ledger_account_id", "g")
-
 // effectiveExpenseAccountID - выражение id действующего счета расходов группы номенклатуры с псевдонимом g.
 var effectiveExpenseAccountID = nearestAncestorValue("item_group", "expense_account_id", "g")
 
@@ -88,15 +85,28 @@ func plainAccount(ctx context.Context, q queryer, id ledger.AccountID) (known, p
 	return true, !virtual && !trading, nil
 }
 
-// accountInInvent - условие "на счет с псевдонимом a ссылается складской журнал, закупка, продажа, движение по счету или
-// договор": один из счетов шапки (from_account_id, to_account_id, account_id) или счет строки (в продаже еще счет
-// остатка), счет выплаты и строк выплат договоров и счет справочника начислений и удержаний.
+// tradingAccount сообщает, есть ли счет id (0 - не задан: known = true) и торговый ли он (вид trading).
+func tradingAccount(ctx context.Context, q queryer, id ledger.AccountID) (known, trading bool, err error) {
+	if id == 0 {
+		return true, false, nil
+	}
+	switch err = q.QueryRowContext(ctx, `SELECT account_kind_id = 'trading' FROM ledger_accounts WHERE id = ?`,
+		int64(id)).Scan(&trading); {
+	case errors.Is(err, sql.ErrNoRows):
+		return false, false, nil
+	case err != nil:
+		return false, false, fmt.Errorf("read account %d: %w", id, err)
+	}
+	return true, trading, nil
+}
+
+// accountInInvent - условие "на счет с псевдонимом a ссылается складской журнал, закупка, продажа, склад, движение по
+// счету или договор": один из счетов шапки (from_account_id, to_account_id, account_id), счет склада, счет выплаты и
+// строк выплат договоров и счет справочника начислений и удержаний.
 const accountInInvent = `(EXISTS (SELECT 1 FROM invent_journal ij WHERE ij.from_account_id = a.id OR ij.to_account_id = a.id)
-	         OR EXISTS (SELECT 1 FROM invent_trans it WHERE it.ledger_account_id = a.id)
 	         OR EXISTS (SELECT 1 FROM purch_table pd WHERE pd.account_id = a.id)
-	         OR EXISTS (SELECT 1 FROM purch_line pl WHERE pl.ledger_account_id = a.id)
 	         OR EXISTS (SELECT 1 FROM sales_table sd WHERE sd.account_id = a.id)
-	         OR EXISTS (SELECT 1 FROM sales_line sl WHERE sl.ledger_account_id = a.id OR sl.stock_account_id = a.id)
+	         OR EXISTS (SELECT 1 FROM location lc WHERE lc.account_id = a.id)
 	         OR EXISTS (SELECT 1 FROM contract_batch cb WHERE cb.account_id = a.id)
 	         OR EXISTS (SELECT 1 FROM contract_trans ct WHERE ct.account_id = a.id)
 	         OR EXISTS (SELECT 1 FROM contract_salary_account csa WHERE csa.account_id = a.id)

@@ -41,24 +41,22 @@ export function inventDuplicateInput(j: InventJournal, note: string): InventJour
   return {
     date_time: NOW, note, operation_id: j.operation?.id || 'income', counterparty_id: j.counterparty?.id ?? '0',
     from_location_id: j.from_location?.id ?? '0', from_account_id: j.from_account?.id ?? '0',
-    to_location_id: j.to_location?.id ?? '0', to_account_id: j.to_account?.id ?? '0', amount_sum: j.amount_sum,
-    lines: j.lines.map((l) => ({item_id: l.item?.id ?? '0', qty: l.qty, amount: l.amount, account_id: l.account?.id ?? '0'})),
+    to_location_id: j.to_location?.id ?? '0', to_account_id: j.to_account?.id ?? '0', amount_sum: j.amount_sum, currency_id: j.currency?.id ?? '',
+    lines: j.lines.map((l) => ({item_id: l.item?.id ?? '0', qty: l.qty, amount: l.amount})),
   }
 }
 
 export function purchDuplicateInput(p: PurchTable, note: string): PurchTableInput {
   return {
-    date_time: NOW, note, counterparty_id: p.counterparty?.id ?? '0', location_id: p.location?.id ?? '0', account_id: p.account?.id ?? '0', amount_sum: p.amount_sum,
-    lines: p.lines.map((l) => ({item_id: l.item?.id ?? '0', qty: l.qty, amount: l.amount, account_id: l.account?.id ?? '0', expensed: l.expensed})),
+    date_time: NOW, note, counterparty_id: p.counterparty?.id ?? '0', location_id: p.location?.id ?? '0', account_id: p.account?.id ?? '0', location_amount: p.location_amount,
+    lines: p.lines.map((l) => ({item_id: l.item?.id ?? '0', qty: l.qty, amount: l.amount, expensed: l.expensed})),
   }
 }
 
 export function salesDuplicateInput(s: SalesTable, note: string): SalesTableInput {
   return {
-    date_time: NOW, note, counterparty_id: s.counterparty?.id ?? '0', location_id: s.location?.id ?? '0', account_id: s.account?.id ?? '0', amount_sum: s.amount_sum,
-    lines: s.lines.map((l) => ({
-      item_id: l.item?.id ?? '0', qty: l.qty, amount: l.amount, cost: l.cost, account_id: l.account?.id ?? '0', stock_account_id: l.stock_account?.id ?? '0',
-    })),
+    date_time: NOW, note, counterparty_id: s.counterparty?.id ?? '0', location_id: s.location?.id ?? '0', account_id: s.account?.id ?? '0', location_amount: s.location_amount,
+    lines: s.lines.map((l) => ({item_id: l.item?.id ?? '0', qty: l.qty, amount: l.amount})),
   }
 }
 

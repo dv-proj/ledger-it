@@ -13,7 +13,7 @@ import (
 )
 
 // latestSchemaVersion - номер последней миграции схемы.
-const latestSchemaVersion = 25
+const latestSchemaVersion = 28
 
 // itemEnv создает БД на английском языке с одной группой "GOODS", местом хранения MAIN (из начальных данных) и
 // возвращает окружение; номенклатура и остатки добавляются тестами.
@@ -74,18 +74,33 @@ func (e *testEnv) stockAccount(cur string) ledger.AccountID {
 		Currency: ledger.CurrencyID(cur), Kind: ledger.KindAssets}).ID
 }
 
-// putStock добавляет остаток напрямую в БД (API остатков только читает) на счет остатков валюты cur.
+// putStock добавляет остаток напрямую в БД (API остатков только читает). Склад без счета сначала привязывается к
+// счету остатков валюты cur; склад со счетом другой валюты - ошибка теста.
 func (e *testEnv) putStock(item ledger.ItemID, loc ledger.LocationID, cur string, qty, amount int64) error {
 	e.t.Helper()
-	return e.putStockOn(item, loc, e.stockAccount(cur), qty, amount)
+	locCur := e.queryStr(`SELECT ifnull((SELECT a.currency_id FROM location l JOIN ledger_accounts a ON a.id = l.account_id
+	  WHERE l.id = ?), '')`, int64(loc))
+	switch locCur {
+	case "":
+		if err := e.exec(`UPDATE location SET account_id = ? WHERE id = ?`, int64(e.stockAccount(cur)), int64(loc)); err != nil {
+			return err
+		}
+	case cur:
+	default:
+		e.t.Fatalf("location %d holds stock in %s, not in %s", loc, locCur, cur)
+	}
+	return e.exec(`INSERT INTO item_stocks (item_id, location_id, qty, amount) VALUES (?, ?, ?, ?)`,
+		int64(item), int64(loc), qty, amount)
 }
 
-// putStockOn добавляет остаток на счет account; валюта строки - валюта счета.
-func (e *testEnv) putStockOn(item ledger.ItemID, loc ledger.LocationID, account ledger.AccountID, qty, amount int64) error {
+// virtualAccount создает счет итога (виртуальный, не торговый) вида kind в USD.
+func (e *testEnv) virtualAccount(code string, kind ledger.KindID) ledger.AccountID {
 	e.t.Helper()
-	return e.exec(`INSERT INTO item_stocks (item_id, location_id, ledger_account_id, currency_id, qty, amount)
-	  VALUES (?, ?, ?, (SELECT currency_id FROM ledger_accounts WHERE id = ?), ?, ?)`,
-		int64(item), int64(loc), int64(account), int64(account), qty, amount)
+	id := e.createOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: "Total " + code, Currency: "USD", Kind: kind}).ID
+	if err := e.exec(`UPDATE ledger_accounts SET is_virtual = 1 WHERE id = ?`, int64(id)); err != nil {
+		e.t.Fatal(err)
+	}
+	return id
 }
 
 func TestItemSeedsOnCreate(t *testing.T) {
@@ -262,7 +277,6 @@ func TestItemSchemaChecks(t *testing.T) {
 	g := env.createGroup("G")
 	it := env.goods(g.ID, "Pen")
 	loc := env.mainLocation()
-	acc := int64(env.stockAccount("USD"))
 	tests := []struct {
 		name string
 		q    string
@@ -288,14 +302,11 @@ func TestItemSchemaChecks(t *testing.T) {
 			[]any{int64(g.ID)}, "FOREIGN KEY"},
 		{"item unknown unit", `INSERT INTO item (item_group_id, name, item_type_id, unit_id) VALUES (?, 'x', 'item', 999)`,
 			[]any{int64(g.ID)}, "FOREIGN KEY"},
-		{"stock negative qty", `INSERT INTO item_stocks VALUES (?, ?, ?, 'USD', -1, 0)`, []any{int64(it.ID), int64(loc), acc}, "CHECK"},
-		{"stock negative amount", `INSERT INTO item_stocks VALUES (?, ?, ?, 'USD', 1, -1)`, []any{int64(it.ID), int64(loc), acc}, "CHECK"},
-		{"stock amount without qty", `INSERT INTO item_stocks VALUES (?, ?, ?, 'USD', 0, 5)`, []any{int64(it.ID), int64(loc), acc}, "CHECK"},
-		{"stock unknown location", `INSERT INTO item_stocks VALUES (?, 999, ?, 'USD', 1, 1)`, []any{int64(it.ID), acc}, "FOREIGN KEY"},
-		{"stock unknown currency", `INSERT INTO item_stocks VALUES (?, ?, ?, 'XXX', 1, 1)`, []any{int64(it.ID), int64(loc), acc}, "FOREIGN KEY"},
-		{"stock unknown item", `INSERT INTO item_stocks VALUES (999, ?, ?, 'USD', 1, 1)`, []any{int64(loc), acc}, "FOREIGN KEY"},
-		{"stock unknown account", `INSERT INTO item_stocks VALUES (?, ?, 99999, 'USD', 1, 1)`, []any{int64(it.ID), int64(loc)}, "FOREIGN KEY"},
-		{"stock without an account", `INSERT INTO item_stocks VALUES (?, ?, NULL, 'USD', 1, 1)`, []any{int64(it.ID), int64(loc)}, "NOT NULL"},
+		{"stock negative qty", `INSERT INTO item_stocks VALUES (?, ?, -1, 0)`, []any{int64(it.ID), int64(loc)}, "CHECK"},
+		{"stock negative amount", `INSERT INTO item_stocks VALUES (?, ?, 1, -1)`, []any{int64(it.ID), int64(loc)}, "CHECK"},
+		{"stock amount without qty", `INSERT INTO item_stocks VALUES (?, ?, 0, 5)`, []any{int64(it.ID), int64(loc)}, "CHECK"},
+		{"stock unknown location", `INSERT INTO item_stocks VALUES (?, 999, 1, 1)`, []any{int64(it.ID)}, "FOREIGN KEY"},
+		{"stock unknown item", `INSERT INTO item_stocks VALUES (999, ?, 1, 1)`, []any{int64(loc)}, "FOREIGN KEY"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -352,14 +363,11 @@ func TestItemForeignKeysRestrictDeletes(t *testing.T) {
 	for _, q := range []string{
 		`DELETE FROM item WHERE id = ` + itoa(int64(it.ID)),
 		`DELETE FROM location WHERE id = ` + itoa(int64(loc)),
-		`DELETE FROM currency WHERE id = 'EUR'`,
 		`DELETE FROM unit WHERE code = 'pcs'`,
 		`DELETE FROM item_group WHERE id = ` + itoa(int64(g.ID)),
 		`DELETE FROM item_type WHERE id = 'item'`,
 	} {
-		// Валюта с остатками принадлежит и счету остатка: удаление отклоняет триггер удаления валют со счетами.
-		if err := env.exec(q); err == nil || !strings.Contains(err.Error(), "FOREIGN KEY") &&
-			!strings.Contains(err.Error(), "cannot delete a currency used by accounts") {
+		if err := env.exec(q); err == nil || !strings.Contains(err.Error(), "FOREIGN KEY") {
 			t.Errorf("%s: err = %v, want FOREIGN KEY", q, err)
 		}
 	}
@@ -409,4 +417,39 @@ func TestItemNoDatabase(t *testing.T) {
 	check("DeleteItem", err)
 	_, err = svc.ListItemStocks(ctx, ledger.ItemStockFilter{})
 	check("ListItemStocks", err)
+}
+
+// Счета расходов, дохода и себестоимости группы могут быть виртуальными (счет итога с субсчетами валют), но не
+// торговыми; триггеры БД повторяют запрет торгового счета, в том числе при смене вида счета группы.
+func TestItemGroupAccountsVirtualAllowedTradingNot(t *testing.T) {
+	env := batchEnv(t)
+	virtual, trading := env.virtualAccount("QVIRT", ledger.KindExpenses), env.accountID(cTradingOf("USD"))
+	food := env.createOK(ledger.AccountInput{Code: "QEXP", Name: "Q expenses", Currency: "USD", Kind: ledger.KindExpenses}).ID
+	g, vs, err := env.svc.CreateItemGroup(env.ctx, ledger.ItemGroupInput{Code: "V", Name: "Virtual", ExpenseAccount: virtual,
+		IncomeAccount: virtual, CostAccount: virtual})
+	if err != nil || len(vs) > 0 || g.ExpenseAccount.ID != virtual || g.IncomeAccount.ID != virtual || g.CostAccount.ID != virtual {
+		t.Fatalf("virtual accounts: %+v, %v, %v", g, vs, err)
+	}
+	_, vs, err = env.svc.CreateItemGroup(env.ctx, ledger.ItemGroupInput{Code: "T", Name: "Trading", ExpenseAccount: trading,
+		IncomeAccount: trading, CostAccount: trading})
+	want := [][2]string{{"expense_account_id", ledger.KeyItemGroupExpenseAccountInvalid},
+		{"income_account_id", ledger.KeyItemGroupIncomeAccountInvalid}, {"cost_account_id", ledger.KeyItemGroupCostAccountInvalid}}
+	if err != nil || !reflect.DeepEqual(violationPairs(vs), want) {
+		t.Errorf("trading accounts: %v, %v, want %v", violationPairs(vs), err, want)
+	}
+	for _, col := range []string{"expense_account_id", "income_account_id", "cost_account_id"} {
+		if err = env.exec(`UPDATE item_group SET `+col+` = ? WHERE id = ?`, int64(trading), int64(g.ID)); err == nil ||
+			!strings.Contains(err.Error(), "trading account") {
+			t.Errorf("raw update of %s to a trading account: err = %v", col, err)
+		}
+	}
+	// Обычный счет группы не становится торговым.
+	if _, vs, err = env.svc.UpdateItemGroup(env.ctx, g.ID, ledger.ItemGroupInput{Code: "V", Name: "Virtual",
+		ExpenseAccount: food}); err != nil || len(vs) > 0 {
+		t.Fatalf("update: %v, %v", vs, err)
+	}
+	if err = env.exec(`UPDATE ledger_accounts SET account_kind_id = 'trading' WHERE id = ?`, int64(food)); err == nil ||
+		!strings.Contains(err.Error(), "item group account") {
+		t.Errorf("make a group account trading: err = %v", err)
+	}
 }

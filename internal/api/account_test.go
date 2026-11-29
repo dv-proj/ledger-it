@@ -203,22 +203,60 @@ func TestUpdateAccount(t *testing.T) {
 
 func TestDeleteAccount(t *testing.T) {
 	env := newAccountEnv(t)
-	env.accounts.DeleteAccountMock.Expect(minimock.AnyContext, 3).Return([]ledger.Violation{
-		ledger.AccountHasChildren(3), ledger.AccountHasOperations(3)}, nil)
-	resp := env.call(ledgerpb.AccountServiceDeleteAccountMethod, `{"id":3}`)
+	env.accounts.DeleteAccountMock.Expect(minimock.AnyContext, 3, 7).Return([]ledger.Violation{
+		ledger.AccountDeleteTargetRequired(3), ledger.AccountDeleteTrading(3)}, nil)
+	resp := env.call(ledgerpb.AccountServiceDeleteAccountMethod, `{"id":3,"target_account_id":7}`)
 	var got struct {
 		Violations []struct {
 			Field string `json:"field"`
 			Key   string `json:"key"`
 		} `json:"violations"`
 	}
-	if err := json.Unmarshal(resp.Result, &got); err != nil || len(got.Violations) != 2 || got.Violations[0].Field != "id" ||
-		got.Violations[0].Key != "error.account_has_children" || got.Violations[1].Key != "error.account_has_operations" {
+	if err := json.Unmarshal(resp.Result, &got); err != nil || len(got.Violations) != 2 || got.Violations[0].Field != "target_account_id" ||
+		got.Violations[0].Key != ledger.KeyAccountDeleteTargetRequired || got.Violations[1].Key != ledger.KeyAccountDeleteTrading {
 		t.Errorf("result = %s, err = %v", resp.Result, err)
 	}
 	env = newAccountEnv(t)
 	env.accounts.DeleteAccountMock.Return(nil, database.ErrAccountNotFound)
 	if resp = env.call(ledgerpb.AccountServiceDeleteAccountMethod, `{"id":4}`); resp.Error == nil ||
+		!strings.Contains(resp.Error.Message, "account not found") {
+		t.Errorf("unknown id: error = %+v", resp.Error)
+	}
+}
+
+func TestGetAccountUsage(t *testing.T) {
+	env := newAccountEnv(t)
+	env.accounts.GetAccountUsageMock.Expect(minimock.AnyContext, 5).Return(ledger.NewAccountUsage(
+		map[string]int64{ledger.UsageLedgerPosted: 3, ledger.UsageSubaccounts: 2},
+		[]ledger.Violation{ledger.AccountDeleteClosedPeriod(20260131, "DD.MM.YYYY", 3)}), nil)
+	resp := env.call(ledgerpb.AccountServiceGetAccountUsageMethod, `{"id":5}`)
+	var got struct {
+		NeedsTarget         bool `json:"needs_target"`
+		NeedsPostableTarget bool `json:"needs_postable_target"`
+		Items               []struct {
+			LabelKey string `json:"label_key"`
+			Count    string `json:"count"`
+		} `json:"items"`
+		Warnings []struct {
+			Field  string            `json:"field"`
+			Key    string            `json:"key"`
+			Params map[string]string `json:"params"`
+		} `json:"warnings"`
+	}
+	if err := json.Unmarshal(resp.Result, &got); err != nil {
+		t.Fatalf("result = %s, err = %v", resp.Result, err)
+	}
+	if !got.NeedsTarget || !got.NeedsPostableTarget || len(got.Items) != 2 || got.Items[0].LabelKey != ledger.UsageLedgerPosted ||
+		got.Items[0].Count != "3" || got.Items[1].LabelKey != ledger.UsageSubaccounts || got.Items[1].Count != "2" {
+		t.Errorf("usage = %s", resp.Result)
+	}
+	if len(got.Warnings) != 1 || got.Warnings[0].Field != "id" || got.Warnings[0].Key != ledger.KeyAccountDeleteClosedPeriod ||
+		got.Warnings[0].Params["date"] != "31.01.2026" || got.Warnings[0].Params["count"] != "3" {
+		t.Errorf("warnings = %s", resp.Result)
+	}
+	env = newAccountEnv(t)
+	env.accounts.GetAccountUsageMock.Return(ledger.AccountUsage{}, database.ErrAccountNotFound)
+	if resp = env.call(ledgerpb.AccountServiceGetAccountUsageMethod, `{"id":4}`); resp.Error == nil ||
 		!strings.Contains(resp.Error.Message, "account not found") {
 		t.Errorf("unknown id: error = %+v", resp.Error)
 	}

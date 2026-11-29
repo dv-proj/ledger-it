@@ -1,7 +1,7 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Item} from '@/api/gen/item'
-import {accountService, counterpartyService, databaseService, itemService, locationService, purchService} from '@/api/rpc'
+import {accountService, counterpartyService, databaseService, exchangeRateService, itemService, locationService, purchService} from '@/api/rpc'
 import {choose, openPicker, pickerLabel, pickerValues, pressBrowse} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
@@ -17,6 +17,7 @@ vi.mock('@/api/rpc', () => ({
   locationService: {listLocations: vi.fn()},
   itemService: {listItems: vi.fn()},
   purchService: {resolvePurchDefaults: vi.fn(), createPurchTable: vi.fn(), updatePurchTable: vi.fn(), postPurchTable: vi.fn(), unpostPurchTable: vi.fn()},
+  exchangeRateService: {resolveRate: vi.fn()},
 }))
 
 // Услуга: счет остатка не нужен, в строке закупки это счет расходов
@@ -77,39 +78,45 @@ describe('PurchEditDialog', () => {
     await choose(w.find('[data-test=account]'), '4')
     await choose(cell(w, 'item'), '5')
     await cell(w, 'qty').setValue('2,5')
-    await choose(cell(w, 'line-account'), '2')
     await cell(w, 'amount').setValue('10,5')
-    expect(cell(w, 'line-currency').text()).toBe('$')
+    expect(cell(w, 'line-account').exists()).toBe(true)
     await w.find('[data-test=add-line]').trigger('click') // пустая строка не отправляется
     await save(w)
     const input = vi.mocked(purchService.createPurchTable).mock.calls[0]![0]
-    expect(input).toMatchObject({counterparty_id: '1', location_id: '1', account_id: '4', amount_sum: '1050', lines: [{item_id: '5', qty: '2500', amount: '1050', account_id: '2'}]})
+    expect(input).toMatchObject({counterparty_id: '1', location_id: '1', account_id: '4', location_amount: '1050', lines: [{item_id: '5', qty: '2500', amount: '1050', expensed: false}]})
     expect(input.lines).toHaveLength(1)
     expect(input.date_time).toMatch(/^\d{14}$/)
     expect(w.emitted('saved')![0]).toEqual(['9'])
     expect(w.emitted('close')).toHaveLength(1)
   })
 
-  it('shows the amount sum read-only when the currencies are equal and editable when they differ', async () => {
+  it('shows the amount read-only and the amount in the location currency only when it differs', async () => {
+    vi.mocked(exchangeRateService.resolveRate).mockResolvedValue({found: true, from_amount: '1', to_amount: '130'})
     const w = await mountDialog()
     await choose(w.find('[data-test=account]'), '4') // USD
-    await choose(cell(w, 'line-account'), '2') // USD
     await cell(w, 'amount').setValue('10,5')
     const sum = () => w.find('[data-test=amount-sum]')
     expect(sum().attributes('readonly')).toBeDefined()
     expect((sum().element as HTMLInputElement).value).toBe('10,50')
     expect(w.find('[data-test=sum-mark]').text()).toBe('$')
-    await choose(w.find('[data-test=account]'), '3') // UZS
-    expect(sum().attributes('readonly')).toBeUndefined()
-    await sum().setValue('130000')
+    await choose(w.find('[data-test=location]'), '1') // склад W1 - USD
+    await flushPromises()
+    expect(w.find('[data-test=second-sum]').exists()).toBe(false)
+    expect(w.find('[data-test=location]').element.closest('.field')!.querySelector('.hint')!.textContent).toBe('Account: 10:01 Cash')
+    await choose(w.find('[data-test=location]'), '2') // склад W2 - UZS
+    await flushPromises()
+    const second = w.find('[data-test=second-sum]')
+    expect(second.element.closest('.field')!.querySelector('label')!.textContent).toBe('Amount in UZS')
+    expect((second.element as HTMLInputElement).value).toBe('136500')
+    await second.setValue('140000')
     vi.mocked(purchService.createPurchTable).mockResolvedValue(ok())
     await save(w)
-    expect(vi.mocked(purchService.createPurchTable).mock.calls[0]![0].amount_sum).toBe('130000')
+    expect(vi.mocked(purchService.createPurchTable).mock.calls[0]![0].location_amount).toBe('140000')
   })
 
-  it('prefills the settlement account from the counterparty and the line account from the item without overwriting input', async () => {
+  it('prefills the settlement account from the counterparty and the expensed flag from the item without overwriting input', async () => {
     vi.mocked(purchService.resolvePurchDefaults).mockImplementation(async (req) => req.item_ids.length > 0
-      ? {account: undefined, currency: undefined, items: [{item_id: '5', account: {id: '2', full_code: '10~01', name: 'Cash'}, currency: usd, expense_on_purchase: false}]}
+      ? {account: undefined, currency: undefined, items: [{item_id: '5', expense_on_purchase: true}]}
       : {account: {id: '4', full_code: '20', name: 'Bank'}, currency: usd, items: []})
     const w = await mountDialog()
     await choose(w.find('[data-test=counterparty]'), '1')
@@ -118,7 +125,7 @@ describe('PurchEditDialog', () => {
     expect(pickerLabel(w.find('[data-test=account]'))).toBe('20')
     await choose(cell(w, 'item'), '5')
     await flushPromises()
-    expect(pickerLabel(cell(w, 'line-account'))).toBe('10:01')
+    expect((cell(w, 'line-expense').element as HTMLInputElement).checked).toBe(true)
     // выбранное пользователем не затирается
     await choose(w.find('[data-test=account]'), '3')
     await choose(w.find('[data-test=counterparty]'), '3')
@@ -126,21 +133,17 @@ describe('PurchEditDialog', () => {
     expect(pickerLabel(w.find('[data-test=account]'))).toBe('10:02')
   })
 
-  it('accepts a service: its default account is the expense account and the line is sent like any other', async () => {
-    vi.mocked(purchService.resolvePurchDefaults).mockResolvedValue({
-      account: undefined, currency: undefined, items: [{item_id: '9', account: {id: '5', full_code: '30', name: 'Dinar'}, currency: usd, expense_on_purchase: false}],
-    })
+  it('accepts a service: the line is sent like any other, its account is calculated by the backend', async () => {
     vi.mocked(purchService.createPurchTable).mockResolvedValue(ok())
     const w = await mountDialog()
     await choose(w.find('[data-test=account]'), '4')
     await choose(cell(w, 'item'), '9')
     await flushPromises()
-    expect(pickerLabel(cell(w, 'line-account'))).toBe('30')
-    expect(w.find('th[title]').attributes('title')).toBe('Stock account for an item, expense account for a service')
+    expect(w.find('th[title]').attributes('title')).toContain('the group expense account for a service')
     await cell(w, 'qty').setValue('1')
     await cell(w, 'amount').setValue('5')
     await save(w)
-    expect(vi.mocked(purchService.createPurchTable).mock.calls[0]![0]).toMatchObject({location_id: '0', lines: [{item_id: '9', qty: '1', amount: '5000', account_id: '5'}]})
+    expect(vi.mocked(purchService.createPurchTable).mock.calls[0]![0]).toMatchObject({location_id: '0', lines: [{item_id: '9', qty: '1', amount: '500', expensed: false}]})
   })
 
   it('sends empty references as 0 so that the backend fills the defaults', async () => {
@@ -150,7 +153,7 @@ describe('PurchEditDialog', () => {
     await cell(w, 'qty').setValue('3')
     await save(w)
     expect(vi.mocked(purchService.createPurchTable).mock.calls[0]![0]).toMatchObject({
-      counterparty_id: '0', location_id: '0', account_id: '0', lines: [{item_id: '6', qty: '3', amount: '0', account_id: '0'}],
+      counterparty_id: '0', location_id: '0', account_id: '0', lines: [{item_id: '6', qty: '3', amount: '0'}],
     })
   })
 
@@ -166,7 +169,7 @@ describe('PurchEditDialog', () => {
       violation('location_id', 'error.purch_location_required'),
       violation('lines[0].qty', 'error.purch_qty_required'),
       violation('lines[0].item_id', 'error.purch_expense_account_required', {id: '8'}),
-      violation('lines', 'error.purch_lines_currency_mixed', {currencies: 'USD, UZS'}),
+      violation('lines', 'error.purch_currencies_too_many', {currencies: 'USD,UZS,KWD'}),
     ]})
     const w = await mountDialog()
     await choose(cell(w, 'item'), '5')
@@ -174,7 +177,7 @@ describe('PurchEditDialog', () => {
     expect(w.text()).toContain('Select a location: the purchase contains goods.')
     expect(lineRow(w).text()).toContain('Enter the quantity: the line has an amount.')
     expect(lineRow(w).text()).toContain('has no expense account')
-    expect(w.find('[data-test=general-errors]').text()).toContain('USD, UZS')
+    expect(w.find('[data-test=general-errors]').text()).toContain('USD, UZS, KWD')
     expect(w.emitted('close')).toBeUndefined()
     await choose(w.find('[data-test=location]'), '1')
     expect(w.text()).not.toContain('Select a location')
@@ -202,10 +205,6 @@ describe('PurchEditDialog', () => {
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '4')
     await flushPromises()
     expect(pickerLabel(w.find('[data-test=account]'))).toBe('20')
-    await pressBrowse(cell(w, 'line-account'))
-    dialogs.finishPick(dialogs.pickers.value[0]!.key, '2')
-    await flushPromises()
-    expect(pickerLabel(cell(w, 'line-account'))).toBe('10:01')
   })
 
   it('adds and removes lines', async () => {
@@ -218,13 +217,14 @@ describe('PurchEditDialog', () => {
 
   it('edits an existing purchase by id and shows the expense mark of the line', async () => {
     vi.mocked(purchService.updatePurchTable).mockResolvedValue(ok(purch('4')))
-    const w = await mountDialog(purch('4', {lines: [purchLine('1', {expensed: true})]}))
+    const w = await mountDialog(purch('4', {lines: [purchLine('1', {expensed: true, expense_account: {id: '5', full_code: '30', name: 'Dinar'}})]}))
     expect(w.find('.dialog-title-text').text()).toBe('Purchase')
     expect((cell(w, 'qty').element as HTMLInputElement).value).toBe('2,500')
     expect((cell(w, 'amount').element as HTMLInputElement).value).toBe('10,50')
     expect((cell(w, 'line-expense').element as HTMLInputElement).checked).toBe(true)
+    expect(cell(w, 'line-account').text()).toBe('10:01 Cash → 30 Dinar')
     await save(w)
-    expect(vi.mocked(purchService.updatePurchTable).mock.calls[0]![0]).toMatchObject({id: '4', purch_table: {account_id: '4', amount_sum: '1050', lines: [{qty: '2500', amount: '1050', account_id: '2'}]}})
+    expect(vi.mocked(purchService.updatePurchTable).mock.calls[0]![0]).toMatchObject({id: '4', purch_table: {account_id: '4', location_amount: '1050', lines: [{qty: '2500', amount: '1050', expensed: true}]}})
   })
 
   it('takes the expensed flag from the item default, lets the user change it, sends it and disables it for a service', async () => {

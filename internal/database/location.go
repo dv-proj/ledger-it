@@ -18,12 +18,28 @@ const locationSelect = `SELECT l.id, l.code, l.name, EXISTS (SELECT 1 FROM item_
 	        (EXISTS (SELECT 1 FROM ledger_trans x WHERE x.location_id = l.id)
 	         OR EXISTS (SELECT 1 FROM invent_journal j WHERE j.from_location_id = l.id OR j.to_location_id = l.id)
 	         OR EXISTS (SELECT 1 FROM purch_table pd WHERE pd.location_id = l.id)
-	         OR EXISTS (SELECT 1 FROM sales_table sd WHERE sd.location_id = l.id))
-	FROM location l`
+	         OR EXISTS (SELECT 1 FROM sales_table sd WHERE sd.location_id = l.id)),
+	        a.id, a.full_code, a.name, c.id, c.symbol, c.name, c.denom
+	FROM location l
+	LEFT JOIN ledger_accounts a ON a.id = l.account_id
+	LEFT JOIN currency c ON c.id = a.currency_id`
 
 // scanLocation читает столбцы locationSelect.
 func scanLocation(sc scanner, l *ledger.Location) error {
-	return sc.Scan(&l.ID, &l.Code, &l.Name, &l.HasStocks, &l.HasOperations)
+	var (
+		accID, denom                        sql.NullInt64
+		accCode, accName, curID, sym, cname sql.NullString
+	)
+	if err := sc.Scan(&l.ID, &l.Code, &l.Name, &l.HasStocks, &l.HasOperations, &accID, &accCode, &accName, &curID,
+		&sym, &cname, &denom); err != nil {
+		return err
+	}
+	l.Account = ledger.AccountRef{ID: ledger.AccountID(accID.Int64), FullCode: accCode.String, Name: accName.String}
+	if curID.Valid {
+		l.Currency = ledger.Currency{ID: ledger.CurrencyID(curID.String), Symbol: sym.String, Name: cname.String,
+			Denom: ledger.Denom(denom.Int64)}
+	}
+	return nil
 }
 
 // ListLocations возвращает места хранения по коду с признаком "есть остатки".
@@ -70,8 +86,8 @@ func (s *Service) CreateLocation(ctx context.Context, in ledger.LocationInput) (
 	return s.saveLocation(ctx, 0, in)
 }
 
-// UpdateLocation изменяет код и название места хранения (правила те же, что при создании). Неизвестный id -
-// ErrLocationNotFound.
+// UpdateLocation изменяет код, название и счет места хранения (правила те же, что при создании; счет меняется, только
+// пока у склада нет остатков). Неизвестный id - ErrLocationNotFound.
 func (s *Service) UpdateLocation(ctx context.Context, id ledger.LocationID,
 	in ledger.LocationInput) (ledger.Location, []ledger.Violation, error) {
 	if id <= 0 {
@@ -92,8 +108,9 @@ func (s *Service) saveLocation(ctx context.Context, id ledger.LocationID,
 		return ledger.Location{}, nil, fmt.Errorf("begin location save: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	var cur ledger.Location
 	if id != 0 {
-		if _, err = readLocation(ctx, tx, id); err != nil {
+		if cur, err = readLocation(ctx, tx, id); err != nil {
 			return ledger.Location{}, nil, err
 		}
 	}
@@ -103,12 +120,25 @@ func (s *Service) saveLocation(ctx context.Context, id ledger.LocationID,
 	if err != nil {
 		return ledger.Location{}, nil, err
 	}
-	if vs = append(vs, dups...); len(vs) > 0 {
+	vs = append(vs, dups...)
+	known, plain, err := plainAccount(ctx, tx, in.Account)
+	switch {
+	case err != nil:
+		return ledger.Location{}, nil, err
+	case !known:
+		vs = append(vs, ledger.LocationAccountUnknown(in.Account))
+	case !plain:
+		vs = append(vs, ledger.LocationAccountInvalid(in.Account))
+	case id != 0 && cur.HasStocks && in.Account != cur.Account.ID:
+		vs = append(vs, ledger.LocationAccountLocked())
+	}
+	if len(vs) > 0 {
 		return ledger.Location{}, vs, nil
 	}
 	if id == 0 {
 		var res sql.Result
-		if res, err = tx.ExecContext(ctx, `INSERT INTO location (code, name) VALUES (?, ?)`, in.Code, in.Name); err != nil {
+		if res, err = tx.ExecContext(ctx, `INSERT INTO location (code, name, account_id) VALUES (?, ?, ?)`, in.Code, in.Name,
+			nullableID(int64(in.Account))); err != nil {
 			return ledger.Location{}, nil, fmt.Errorf("insert location %q: %w", in.Code, err)
 		}
 		var newID int64
@@ -116,8 +146,8 @@ func (s *Service) saveLocation(ctx context.Context, id ledger.LocationID,
 			return ledger.Location{}, nil, fmt.Errorf("get location id: %w", err)
 		}
 		id = ledger.LocationID(newID)
-	} else if _, err = tx.ExecContext(ctx, `UPDATE location SET code = ?, name = ? WHERE id = ?`, in.Code, in.Name,
-		int64(id)); err != nil {
+	} else if _, err = tx.ExecContext(ctx, `UPDATE location SET code = ?, name = ?, account_id = ? WHERE id = ?`, in.Code,
+		in.Name, nullableID(int64(in.Account)), int64(id)); err != nil {
 		return ledger.Location{}, nil, fmt.Errorf("update location %d: %w", id, err)
 	}
 	l, err := readLocation(ctx, tx, id)

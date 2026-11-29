@@ -61,7 +61,7 @@ const (
 	// выплаты с этим типом хранит contract_kind_operation.ledger_operation_id.
 	ContractWorkPayout OperationID = "contract_work_payout"
 	// ContractDepositTopup - автоматическая операция, создаваемая разноской пополнения вклада (contract_batch вида
-	// «Банковский вклад»): правила проведения те же, что у общей операции; проводки берутся из строк операции договора.
+	// «Вклад»): правила проведения те же, что у общей операции; проводки берутся из строк операции договора.
 	ContractDepositTopup OperationID = "contract_deposit_topup"
 	// ContractDepositWithdraw - автоматическая операция, создаваемая разноской частичного снятия с вклада.
 	ContractDepositWithdraw OperationID = "contract_deposit_withdraw"
@@ -79,6 +79,11 @@ const (
 	// AccountMovement - автоматическая операция, создаваемая разноской документа «Движение по счету»
 	// (account_movement_table): по паре проводок на строку документа - корр. счет строки и счет шапки.
 	AccountMovement OperationID = "account_movement"
+	// PeriodClosing - автоматическая операция закрытия периода (period_close): обнуляет остатки счетов доходов и
+	// расходов на конец дня закрытия на счета капитала. Строк может не быть (закрытие только переносит запрет
+	// изменений), валют - сколько угодно, сумма проводок каждой валюты нулевая; контрагент строк не проверяется:
+	// проводки повторяют остатки в разрезе контрагентов.
+	PeriodClosing OperationID = "period_close"
 )
 
 // operationDescriptor описывает тип операции: что в нем автоматическое и по каким правилам он проводится.
@@ -89,6 +94,8 @@ type operationDescriptor struct {
 	auto bool
 	// plan - правила проведения типа; nil - только структурные проверки.
 	plan func(dateTime int64, lines []PostingLine) (PostingPlan, []Violation, error)
+	// closing - операция закрытия периода: число строк и контрагент строки не проверяются (см. PeriodClosing).
+	closing bool
 }
 
 // operationDescriptors - дескрипторы типов операций в порядке показа (sort_order) - см. Operations.
@@ -110,12 +117,13 @@ var operationDescriptors = map[OperationID]operationDescriptor{
 	ContractLoanDrawdown:    {auto: true, plan: planGeneral},
 	ContractLoanPayment:     {auto: true, plan: planGeneral},
 	AccountMovement:         {auto: true, plan: planGeneral},
+	PeriodClosing:           {auto: true, plan: planPeriodClosing, closing: true},
 }
 
 // operationOrder - порядок показа типов операций.
 var operationOrder = []OperationID{General, CurrencyExchange, InventIncome, InventTransfer, InventCorrection,
 	InventWriteoff, Purch, Sales, ContractWorkPayout, ContractDepositTopup, ContractDepositWithdraw, ContractDepositInterest,
-	ContractOtherPayment, ContractLoanDrawdown, ContractLoanPayment, AccountMovement}
+	ContractOtherPayment, ContractLoanDrawdown, ContractLoanPayment, AccountMovement, PeriodClosing}
 
 // Operations возвращает все типы операций, известные приложению, в порядке показа (sort_order).
 func Operations() []OperationID {

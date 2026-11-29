@@ -172,6 +172,9 @@ func seedTestOperations(ctx context.Context, db *sql.DB, params CreateParams) er
 	if err = seedTestExchanges(ctx, svc, ids, counterparties, first, params); err != nil {
 		return err
 	}
+	if err = seedTestLocationAccounts(ctx, svc, ids, params); err != nil {
+		return err
+	}
 	if err = seedTestInvent(ctx, svc, ids, counterparties, first, params); err != nil {
 		return err
 	}
@@ -181,7 +184,22 @@ func seedTestOperations(ctx context.Context, db *sql.DB, params CreateParams) er
 	if err = seedTestContracts(ctx, svc, ids, counterparties, first, params); err != nil {
 		return err
 	}
-	return seedTestAccountMovements(ctx, svc, ids, first, params)
+	if err = seedTestAccountMovements(ctx, svc, ids, first, params); err != nil {
+		return err
+	}
+	return seedTestPeriodClose(ctx, svc, first, params)
+}
+
+// seedTestPeriodClose закрывает период на последний день позапрошлого месяца (месяц 2 тестовых данных; черновики
+// тестовых данных - не раньше 20-го числа прошлого месяца, поэтому закрытию не мешают). Счета капитала - сохраненные
+// при создании плана счетов; нарушение или ошибка прерывает создание.
+func seedTestPeriodClose(ctx context.Context, svc *Service, first time.Time, params CreateParams) error {
+	date := tdYMD(tdMoment(first, 3, 1, 0, 0).AddDate(0, 0, -1))
+	if _, vs, err := svc.ClosePeriod(ctx, ledger.PeriodCloseInput{CloseDate: date,
+		Note: i18n.T(params.Language, "testdata.period_close")}); err != nil || len(vs) > 0 {
+		return seedFailure("seed test period close", vs, err)
+	}
+	return nil
 }
 
 // tdMoment возвращает момент тестовой записи: месяц (1 - три месяца назад, 3 - прошлый), день и время;

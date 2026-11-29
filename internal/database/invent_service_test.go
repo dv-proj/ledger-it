@@ -1,7 +1,6 @@
 package database
 
 import (
-	"database/sql"
 	"errors"
 	"reflect"
 	"strings"
@@ -15,16 +14,27 @@ import (
 // inventDT - дата и время журналов в тестах.
 const inventDT = 20260301101500
 
-// setPair задает парный счет журнала по его операции: у списания to_account_id, иначе from_account_id.
-func setPair(in *ledger.InventInput, acc ledger.AccountID) {
-	if in.OperationID == ledger.InventWriteoffOperation {
-		in.ToAccountID = acc
-	} else {
-		in.FromAccountID = acc
-	}
+// journalEnv - inventEnv, где склад MAIN привязан к счету ASSET2 (USD), склад WH_EUR - к счету STOCK_EUR (EUR),
+// склад BARE создан без счета; есть торговый счет EUR.
+type journalEnv struct {
+	*inventEnv
+	main, whEUR, bare ledger.LocationID
+	stockEUR          ledger.AccountID
 }
 
-// in возвращает значения журнала поступления: парный счет (from_account) - USD ASSET, место (to_location) MAIN,
+func newJournalEnv(t *testing.T) *journalEnv {
+	t.Helper()
+	env := newInventEnv(t)
+	env.ensureEUR()
+	e := &journalEnv{inventEnv: env, main: ledger.LocationID(env.loc)}
+	env.bindLocation(e.main, env.usd2)
+	e.stockEUR = env.createOK(ledger.AccountInput{Code: "STOCK_EUR", Name: "STOCK_EUR", Currency: "EUR", Kind: ledger.KindAssets}).ID
+	e.whEUR = env.newLocation("WH_EUR", e.stockEUR)
+	e.bare = env.newLocation("BARE", 0)
+	return e
+}
+
+// in возвращает значения журнала поступления: парный счет (from_account) - USD ASSET, склад (to_location) MAIN,
 // переданные строки.
 func (e *inventEnv) in(lines ...ledger.InventLineInput) ledger.InventInput {
 	return ledger.InventInput{DateTime: inventDT, Note: "receipt", ToLocationID: ledger.LocationID(e.loc),
@@ -32,8 +42,8 @@ func (e *inventEnv) in(lines ...ledger.InventLineInput) ledger.InventInput {
 }
 
 // ln возвращает строку журнала с товаром env.item.
-func (e *inventEnv) ln(qty ledger.Quantity, amount ledger.Amount, acc ledger.AccountID) ledger.InventLineInput {
-	return ledger.InventLineInput{ItemID: e.item, Qty: qty, Amount: amount, AccountID: acc}
+func (e *inventEnv) ln(qty ledger.Quantity, amount ledger.Amount) ledger.InventLineInput {
+	return ledger.InventLineInput{ItemID: e.item, Qty: qty, Amount: amount}
 }
 
 // newJ создает журнал и проверяет отсутствие нарушений.
@@ -66,22 +76,46 @@ func (e *inventEnv) unpostJ(id ledger.InventJournalID) ledger.InventJournal {
 	return j
 }
 
+// postRejectedJ разносит журнал, ожидая нарушения, проверяет, что БД не изменилась, и возвращает пары "поле, ключ".
+func (e *inventEnv) postRejectedJ(id ledger.InventJournalID) [][2]string {
+	e.t.Helper()
+	before := e.invDump()
+	_, vs, err := e.svc.PostInventJournal(e.ctx, id)
+	if err != nil {
+		e.t.Fatalf("post journal %d: %v", id, err)
+	}
+	if e.invDump() != before {
+		e.t.Errorf("post journal %d: the database changed", id)
+	}
+	return pairsOf(vs)
+}
+
+// invStock возвращает остаток номенклатуры на складе в виде "qty/amount" или "none".
+func (e *inventEnv) invStock(item ledger.ItemID, loc ledger.LocationID) string {
+	e.t.Helper()
+	return e.queryStr(`SELECT ifnull((SELECT qty || '/' || amount FROM item_stocks WHERE item_id = ? AND location_id = ?), 'none')`,
+		int64(item), int64(loc))
+}
+
 // invDump дополняет dump журналами, остатками и признаком обхода: по нему проверяется отсутствие изменений.
 func (e *inventEnv) invDump() string {
 	e.t.Helper()
 	return e.dump() + "#" + e.queryStr(`SELECT ifnull(group_concat(x, ';'), '') FROM (SELECT id || '|' || ifnull(ledger_batch_id, 'N') || '|' ||
-	  amount_sum || '|' || ifnull(from_account_id, '') || '|' || ifnull(to_account_id, '') || '|' || note AS x FROM invent_journal ORDER BY id)`) + "#" +
+	  amount_sum || '|' || ifnull(from_account_id, '') || '|' || ifnull(to_account_id, '') || '|' || ifnull(currency_id, '') || '|' ||
+	  note AS x FROM invent_journal ORDER BY id)`) + "#" +
 		e.queryStr(`SELECT ifnull(group_concat(x, ';'), '') FROM (SELECT id || '|' || invent_journal_id || '|' || qty || '|' ||
-	  amount || '|' || ifnull(ledger_account_id, '') AS x FROM invent_trans ORDER BY id)`) + "#" + e.stocksDump() + "#" +
+	  amount AS x FROM invent_trans ORDER BY id)`) + "#" +
+		e.queryStr(`SELECT ifnull(group_concat(item_id || '|' || location_id || '|' || qty || '|' || amount, ';'), '')
+	  FROM (SELECT * FROM item_stocks ORDER BY item_id, location_id)`) + "#" +
 		itoa(e.queryInt(`SELECT count(*) FROM ledger_auto_bypass`))
 }
 
-// pairs возвращает пары "поле, ключ" нарушений.
+// pairsOf возвращает пары "поле, ключ" нарушений.
 func pairsOf(vs []ledger.Violation) [][2]string { return violationPairs(vs) }
 
 // Создание, чтение, изменение (строки заменяются целиком), список с фильтрами и удаление журнала.
 func TestInventCreateUpdateDeleteList(t *testing.T) {
-	env := newInventEnv(t)
+	env := newJournalEnv(t)
 	ops, err := env.svc.ListInventOperations(env.ctx)
 	if err != nil || len(ops) != 4 || ops[0].ID != ledger.InventIncomeOperation || ops[0].Label != "Receipt" ||
 		ops[1].ID != ledger.InventTransferOperation || ops[1].Label != "Transfer" ||
@@ -89,14 +123,16 @@ func TestInventCreateUpdateDeleteList(t *testing.T) {
 		ops[3].ID != ledger.InventWriteoffOperation || ops[3].Label != "Writeoff" {
 		t.Fatalf("operations = %+v, err = %v", ops, err)
 	}
-	in := env.in(env.ln(2, 1000, env.usd2), env.ln(3, 500, env.usd2))
+	in := env.in(env.ln(2, 1000), env.ln(3, 500))
 	in.OperationID = "" // по умолчанию - income
 	in.CounterpartyID = env.newCounterparty("C1")
 	j := env.newJ(in)
 	if j.ID == 0 || j.DateTime != inventDT || j.Note != "receipt" || j.Operation.ID != "income" || j.Operation.Label != "Receipt" ||
-		j.Counterparty.ID != in.CounterpartyID || j.Counterparty.FullCode != "C1" || j.ToLocation.ID != ledger.LocationID(env.loc) ||
+		j.Counterparty.ID != in.CounterpartyID || j.Counterparty.FullCode != "C1" || j.ToLocation.ID != env.main ||
 		j.ToLocation.Code == "" || j.FromAccount.ID != env.usd || j.FromAccount.FullCode != "ASSET" ||
-		j.FromAccount.Currency.ID != "USD" || j.FromAccount.Currency.Denom != 100 || j.AmountSum != 1500 || j.Posted || j.BatchID != 0 {
+		j.FromAccount.Currency.ID != "USD" || j.FromAccount.Currency.Denom != 100 || j.AmountSum != 1500 || j.LinesSum != 1500 ||
+		j.Currency.ID != "USD" || j.Currency.Denom != 100 || j.AmountCurrency.ID != "" || j.ToStock.ID != env.usd2 || j.Posted ||
+		j.BatchID != 0 {
 		t.Errorf("journal = %+v", j)
 	}
 	if len(j.Lines) != 2 || j.Lines[0].ID >= j.Lines[1].ID || j.Lines[0].Item.ID != env.item || j.Lines[0].Item.Name != "Goods" ||
@@ -104,27 +140,24 @@ func TestInventCreateUpdateDeleteList(t *testing.T) {
 		j.Lines[0].Account.FullCode != "ASSET2" || j.Lines[0].Account.Currency.ID != "USD" || j.Lines[1].Qty != 3 {
 		t.Errorf("lines = %+v", j.Lines)
 	}
-	if got := env.queryStr(`SELECT from_currency_id FROM invent_journal WHERE id = ?`, int64(j.ID)); got != "USD" {
-		t.Errorf("header currency_id = %q", got)
-	}
-	if got := env.queryStr(`SELECT group_concat(currency_id) FROM invent_trans`); got != "USD,USD" {
-		t.Errorf("line currency_id = %q", got)
+	if got := env.queryStr(`SELECT from_currency_id || '/' || currency_id FROM invent_journal WHERE id = ?`, int64(j.ID)); got != "USD/USD" {
+		t.Errorf("stored currencies = %q", got)
 	}
 
-	// Пустой журнал без счета шапки и без строк сохраняется как черновик; нулевая дата - текущий момент.
+	// Пустой журнал без парного счета и без строк сохраняется как черновик; нулевая дата - текущий момент.
 	now = func() time.Time { return time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC) }
 	t.Cleanup(func() { now = time.Now })
-	draft := env.newJ(ledger.InventInput{ToLocationID: ledger.LocationID(env.loc)})
+	draft := env.newJ(ledger.InventInput{ToLocationID: env.main})
 	if draft.DateTime != 20260506070809 || draft.FromAccount.ID != 0 || draft.FromAccount.Currency.ID != "" ||
-		draft.Counterparty.ID != 0 || len(draft.Lines) != 0 || draft.AmountSum != 0 {
+		draft.Counterparty.ID != 0 || len(draft.Lines) != 0 || draft.AmountSum != 0 || draft.Currency.ID != "USD" {
 		t.Errorf("draft = %+v", draft)
 	}
 	if got := env.queryStr(`SELECT ifnull(from_currency_id, 'NULL') FROM invent_journal WHERE id = ?`, int64(draft.ID)); got != "NULL" {
-		t.Errorf("draft currency_id = %q", got)
+		t.Errorf("draft from_currency_id = %q", got)
 	}
 
 	// Изменение заменяет строки целиком.
-	upd := env.in(env.ln(7, 700, env.usd2))
+	upd := env.in(env.ln(7, 700))
 	upd.Note = "changed"
 	got, vs, err := env.svc.UpdateInventJournal(env.ctx, j.ID, upd)
 	if err != nil || len(vs) > 0 || got.ID != j.ID || got.Note != "changed" || len(got.Lines) != 1 || got.Lines[0].Qty != 7 ||
@@ -136,7 +169,7 @@ func TestInventCreateUpdateDeleteList(t *testing.T) {
 	}
 
 	// Список: порядок (дата по убыванию, затем id) и фильтры.
-	other := env.in(env.ln(1, 100, env.usd2))
+	other := env.in(env.ln(1, 100))
 	other.DateTime = 20260401000000
 	late := env.newJ(other)
 	posted := env.postJ(late.ID)
@@ -144,7 +177,8 @@ func TestInventCreateUpdateDeleteList(t *testing.T) {
 	if err != nil || len(list) != 3 || list[0].ID != draft.ID || list[1].ID != late.ID || list[2].ID != j.ID {
 		t.Fatalf("list = %+v, err = %v", list, err)
 	}
-	if !list[1].Posted || list[1].BatchID != posted.BatchID || len(list[1].Lines) != 1 || len(list[0].Lines) != 0 {
+	if !list[1].Posted || list[1].BatchID != posted.BatchID || len(list[1].Lines) != 1 || len(list[0].Lines) != 0 ||
+		list[1].Lines[0].Account.ID != env.usd2 || list[1].LinesSum != 100 {
 		t.Errorf("list rows = %+v", list)
 	}
 	for name, tc := range map[string]struct {
@@ -192,7 +226,7 @@ func TestInventNoDatabase(t *testing.T) {
 	checks := map[string]func() error{
 		"operations": func() error { _, err := svc.ListInventOperations(ctx); return err },
 		"list":       func() error { _, err := svc.ListInventJournals(ctx, ledger.InventFilter{}); return err },
-		"defaults":   func() error { _, err := svc.ResolveInventDefaults(ctx, "", 0, 0, nil); return err },
+		"defaults":   func() error { _, err := svc.ResolveInventDefaults(ctx, "", 0, 0, ""); return err },
 		"create":     func() error { _, _, err := svc.CreateInventJournal(ctx, ledger.InventInput{}); return err },
 		"update":     func() error { _, _, err := svc.UpdateInventJournal(ctx, 1, ledger.InventInput{}); return err },
 		"delete":     func() error { _, err := svc.DeleteInventJournal(ctx, 1); return err },
@@ -206,94 +240,154 @@ func TestInventNoDatabase(t *testing.T) {
 	}
 }
 
-// Счета по умолчанию: шапка - от контрагента (своего или ближайшего предка), строка - от группы номенклатуры;
-// явно заданный счет сильнее; ResolveInventDefaults отдает то же без сохранения.
-func TestInventDefaultsFilling(t *testing.T) {
-	env := newInventEnv(t)
-	parent := env.createCounterparty(ledger.CounterpartyInput{Code: "P", Name: "Parent", IncomeAccount: env.usd})
-	child := env.createCounterparty(ledger.CounterpartyInput{Code: "K", Name: "Kid", Parent: parent.ID})
-	none := env.newCounterparty("N")
-	grp, vs, err := env.svc.UpdateItemGroup(env.ctx, ledger.ItemGroupID(env.queryInt(`SELECT id FROM item_group WHERE code = 'GOODS'`)),
-		ledger.ItemGroupInput{Code: "GOODS", Name: "GOODS", DefaultAccount: env.usd2})
-	if err != nil || len(vs) > 0 {
-		t.Fatalf("set group default: %v, %v", vs, err)
-	}
-	sub := env.group(grp.ID, "SUB")
-	subItem := env.goods(sub.ID, "SubGoods")
-	bare := env.createGroup("BARE")
-	bareItem := env.goods(bare.ID, "BareGoods")
-
-	// Журнал: шапка и строки без счетов.
-	in := ledger.InventInput{DateTime: inventDT, ToLocationID: ledger.LocationID(env.loc), CounterpartyID: child.ID,
-		Lines: []ledger.InventLineInput{{ItemID: subItem.ID, Qty: 1, Amount: 10}, {ItemID: bareItem.ID, Qty: 1, Amount: 20},
-			{ItemID: env.item, Qty: 1, Amount: 30, AccountID: env.eur}}}
-	j := env.newJ(in)
-	if j.FromAccount.ID != env.usd || j.FromAccount.Currency.ID != "USD" {
-		t.Errorf("header = %+v, want the income account of the parent", j.FromAccount)
-	}
-	if j.Lines[0].Account.ID != env.usd2 || j.Lines[1].Account.ID != 0 || j.Lines[1].Account.Currency.ID != "" ||
-		j.Lines[2].Account.ID != env.eur || j.Lines[2].Account.Currency.ID != "EUR" {
-		t.Errorf("lines = %+v", j.Lines)
-	}
-	// Без контрагента и с контрагентом без счета - счета шапки нет; явный счет сильнее.
-	for name, cp := range map[string]ledger.CounterpartyID{"none": 0, "no income": none} {
-		in.CounterpartyID = cp
-		if got := env.newJ(in); got.FromAccount.ID != 0 {
-			t.Errorf("%s: header = %+v", name, got.FromAccount)
+// Валюта журнала: у поступления - введенная, пустая - валюта склада, склад без счета - валюта БД по умолчанию; у
+// списания и корректировки - валюта склада (введенная не учитывается), склад без счета - пусто.
+func TestInventJournalCurrency(t *testing.T) {
+	env := newJournalEnv(t)
+	for name, tc := range map[string]struct {
+		in   ledger.InventInput
+		want string
+	}{
+		"income, location currency":    {ledger.InventInput{DateTime: inventDT, ToLocationID: env.whEUR}, "EUR"},
+		"income, chosen currency":      {ledger.InventInput{DateTime: inventDT, ToLocationID: env.whEUR, CurrencyID: "USD"}, "USD"},
+		"income, location without acc": {ledger.InventInput{DateTime: inventDT, ToLocationID: env.bare}, "USD"},
+		"writeoff ignores input": {ledger.InventInput{DateTime: inventDT, OperationID: ledger.InventWriteoffOperation,
+			FromLocationID: env.whEUR, CurrencyID: "USD"}, "EUR"},
+		"correction": {ledger.InventInput{DateTime: inventDT, OperationID: ledger.InventCorrectionOperation,
+			FromLocationID: env.whEUR}, "EUR"},
+		"transfer, source currency": {ledger.InventInput{DateTime: inventDT, OperationID: ledger.InventTransferOperation,
+			FromLocationID: env.main, ToLocationID: env.whEUR}, "USD"},
+		"writeoff, location without acc": {ledger.InventInput{DateTime: inventDT, OperationID: ledger.InventWriteoffOperation,
+			FromLocationID: env.bare, CurrencyID: "USD"}, ""},
+	} {
+		j := env.newJ(tc.in)
+		if string(j.Currency.ID) != tc.want {
+			t.Errorf("%s: currency = %q, want %q", name, j.Currency.ID, tc.want)
+		}
+		if got := env.queryStr(`SELECT ifnull(currency_id, '') FROM invent_journal WHERE id = ?`, int64(j.ID)); got != tc.want {
+			t.Errorf("%s: stored currency = %q", name, got)
 		}
 	}
-	in.CounterpartyID, in.FromAccountID = child.ID, env.eur
-	if got := env.newJ(in); got.FromAccount.ID != env.eur {
-		t.Errorf("explicit header = %+v", got.FromAccount)
+	// Валюта БД по умолчанию без склада берется из настроек.
+	if err := env.exec(`UPDATE settings SET default_currency_id = 'EUR'`); err != nil {
+		t.Fatal(err)
 	}
-	// Изменение тоже подставляет счета.
-	in.FromAccountID = 0
-	upd, vs, err := env.svc.UpdateInventJournal(env.ctx, j.ID, in)
-	if err != nil || len(vs) > 0 || upd.FromAccount.ID != env.usd || upd.Lines[0].Account.ID != env.usd2 {
-		t.Errorf("update: %+v, %v, %v", upd, vs, err)
+	if j := env.newJ(ledger.InventInput{DateTime: inventDT, ToLocationID: env.bare}); j.Currency.ID != "EUR" {
+		t.Errorf("default currency = %q, want EUR", j.Currency.ID)
 	}
-
-	d, err := env.svc.ResolveInventDefaults(env.ctx, "", child.ID, 0, []ledger.ItemID{subItem.ID, bareItem.ID, 9999, env.item})
-	if err != nil || d.PairAccount.ID != env.usd || d.PairAccount.FullCode != "ASSET" || d.PairAccount.Currency.ID != "USD" ||
-		len(d.Items) != 4 || d.Items[0].Item != subItem.ID || d.Items[0].Account.ID != env.usd2 || d.Items[0].Account.Currency.ID != "USD" ||
-		d.Items[1].Account.ID != 0 || d.Items[2].Item != 9999 || d.Items[2].Account.ID != 0 || d.Items[3].Account.ID != env.usd2 {
-		t.Errorf("defaults = %+v, err = %v", d, err)
-	}
-	if d, err = env.svc.ResolveInventDefaults(env.ctx, "", 0, 0, nil); err != nil || d.PairAccount.ID != 0 || len(d.Items) != 0 {
-		t.Errorf("empty defaults = %+v, err = %v", d, err)
-	}
-	if d, err = env.svc.ResolveInventDefaults(env.ctx, "", 9999, 0, nil); err != nil || d.PairAccount.ID != 0 {
-		t.Errorf("unknown counterparty defaults = %+v, err = %v", d, err)
+	_, vs, err := env.svc.CreateInventJournal(env.ctx, ledger.InventInput{DateTime: inventDT, ToLocationID: env.main, CurrencyID: "XXX"})
+	if err != nil || !reflect.DeepEqual(pairsOf(vs), [][2]string{{"currency_id", ledger.KeyInventCurrencyUnknown}}) || vs[0].Params["id"] != "XXX" {
+		t.Errorf("unknown currency: %v, %v", vs, err)
 	}
 }
 
-// amount_sum: при одной валюте счета шапки и счетов строк - сумма строк (введенное значение не учитывается),
-// иначе - введенное.
+// Парный счет по умолчанию: счет контрагента (свой или ближайшего предка) с подбором по валюте [журнал, склад] среди
+// него и его прямых субсчетов; не нашлось - сам счет; явный счет сильнее. ResolveInventDefaults отдает то же.
+func TestInventDefaultsFilling(t *testing.T) {
+	env := newJournalEnv(t)
+	// INC (GBP) с субсчетами INC~E (EUR) и INC~U (USD): сам счет подходит только для GBP.
+	inc := env.createOK(ledger.AccountInput{Code: "INC", Name: "INC", Currency: "GBP", Kind: ledger.KindAssets}).ID
+	incE := env.createOK(ledger.AccountInput{Parent: inc, Code: "E", Name: "E", Currency: "EUR"}).ID
+	incU := env.createOK(ledger.AccountInput{Parent: inc, Code: "U", Name: "U", Currency: "USD"}).ID
+	parent := env.createCounterparty(ledger.CounterpartyInput{Code: "P", Name: "Parent", IncomeAccount: inc, WriteoffAccount: env.eur})
+	child := env.createCounterparty(ledger.CounterpartyInput{Code: "K", Name: "Kid", Parent: parent.ID})
+	none := env.newCounterparty("N")
+	plain := env.createCounterparty(ledger.CounterpartyInput{Code: "PL", Name: "Plain", IncomeAccount: env.usd})
+
+	income := func(cp ledger.CounterpartyID, loc ledger.LocationID, cur ledger.CurrencyID) ledger.InventInput {
+		return ledger.InventInput{DateTime: inventDT, ToLocationID: loc, CounterpartyID: cp, CurrencyID: cur,
+			Lines: []ledger.InventLineInput{env.ln(1, 10)}}
+	}
+	for name, tc := range map[string]struct {
+		in   ledger.InventInput
+		want ledger.AccountID
+	}{
+		"subaccount in location currency": {income(child.ID, env.main, ""), incU},
+		"subaccount in EUR location":      {income(child.ID, env.whEUR, ""), incE},
+		"journal currency first":          {income(child.ID, env.whEUR, "USD"), incU},
+		"own account in currency":         {income(plain.ID, env.whEUR, ""), env.usd},
+		"own account in GBP":              {income(child.ID, env.whEUR, "GBP"), inc},
+		"no counterparty":                 {income(0, env.main, ""), 0},
+		"no income account":               {income(none, env.main, ""), 0},
+		"explicit account": {func() ledger.InventInput {
+			in := income(child.ID, env.main, "")
+			in.FromAccountID = env.eur
+			return in
+		}(), env.eur},
+	} {
+		if got := env.newJ(tc.in); got.FromAccount.ID != tc.want {
+			t.Errorf("%s: pair = %+v, want %d", name, got.FromAccount, tc.want)
+		}
+	}
+	// Списание: счет списания контрагента в валюте склада - он сам.
+	wo := env.newJ(ledger.InventInput{DateTime: inventDT, OperationID: ledger.InventWriteoffOperation, FromLocationID: env.whEUR,
+		CounterpartyID: child.ID})
+	if wo.ToAccount.ID != env.eur || wo.FromAccount.ID != 0 {
+		t.Errorf("writeoff pair = %+v / %+v", wo.ToAccount, wo.FromAccount)
+	}
+	// Изменение тоже подставляет счет.
+	in := income(child.ID, env.whEUR, "")
+	upd, vs, err := env.svc.UpdateInventJournal(env.ctx, wo.ID, in)
+	if err != nil || len(vs) > 0 || upd.FromAccount.ID != incE {
+		t.Errorf("update: %+v, %v, %v", upd, vs, err)
+	}
+
+	for name, tc := range map[string]struct {
+		op   ledger.InventOperationID
+		cp   ledger.CounterpartyID
+		loc  ledger.LocationID
+		cur  ledger.CurrencyID
+		want ledger.AccountID
+	}{
+		"income, location":       {"", child.ID, env.whEUR, "", incE},
+		"income, currency":       {"income", child.ID, env.main, "EUR", incE},
+		"income, no location":    {"income", child.ID, 0, "", incU}, // валюта БД по умолчанию - USD
+		"income, unknown cur":    {"income", child.ID, env.main, "XXX", incU},
+		"no subaccount":          {"income", child.ID, 0, "XXX", inc}, // подходящего нет - сам счет
+		"writeoff":               {"writeoff", child.ID, env.main, "", env.eur},
+		"transfer":               {"transfer", child.ID, env.main, "", 0},
+		"correction":             {"correction", child.ID, env.main, "", 0},
+		"no counterparty":        {"income", 0, env.main, "", 0},
+		"unknown counterparty":   {"income", 9999, env.main, "", 0},
+		"unknown location":       {"income", plain.ID, 9999, "", env.usd},
+		"location without stock": {"income", child.ID, env.bare, "", incU},
+	} {
+		d, derr := env.svc.ResolveInventDefaults(env.ctx, tc.op, tc.cp, tc.loc, tc.cur)
+		if derr != nil || d.PairAccount.ID != tc.want {
+			t.Errorf("%s: defaults = %+v, err = %v, want %d", name, d, derr, tc.want)
+		}
+	}
+	if d, _ := env.svc.ResolveInventDefaults(env.ctx, "", child.ID, env.whEUR, ""); d.PairAccount.FullCode != "INC~E" ||
+		d.PairAccount.Currency.ID != "EUR" {
+		t.Errorf("defaults details = %+v", d)
+	}
+}
+
+// amount_sum: без второй валюты - сумма строк (введенное значение не учитывается), иначе - введенное.
 func TestInventAmountSum(t *testing.T) {
-	env := newInventEnv(t)
-	same := env.in(env.ln(1, 300, env.usd2), env.ln(1, 200, env.usd2))
+	env := newJournalEnv(t)
+	same := env.in(env.ln(1, 300), env.ln(1, 200))
 	same.AmountSum = 12345
-	if j := env.newJ(same); j.AmountSum != 500 {
-		t.Errorf("same currency: amount_sum = %d, want 500", j.AmountSum)
+	if j := env.newJ(same); j.AmountSum != 500 || j.AmountCurrency.ID != "" {
+		t.Errorf("same currency: amount_sum = %d (%s), want 500", j.AmountSum, j.AmountCurrency.ID)
 	}
-	diff := env.in(env.ln(1, 300, env.usd2))
+	diff := env.in(env.ln(1, 300))
 	diff.FromAccountID, diff.AmountSum = env.eur, 250
-	if j := env.newJ(diff); j.AmountSum != 250 {
-		t.Errorf("different currencies: amount_sum = %d, want 250", j.AmountSum)
+	if j := env.newJ(diff); j.AmountSum != 250 || j.LinesSum != 300 || j.AmountCurrency.ID != "EUR" {
+		t.Errorf("pair in EUR: amount_sum = %d, lines_sum = %d, currency %s", j.AmountSum, j.LinesSum, j.AmountCurrency.ID)
 	}
-	// Счет есть не у всех строк, нет счета шапки или счетов строк: единой валюты нет - введенное значение.
-	partial := env.in(env.ln(1, 300, env.usd2), env.ln(1, 200, 0))
-	partial.AmountSum = 77
-	if j := env.newJ(partial); j.AmountSum != 77 {
-		t.Errorf("partial: amount_sum = %d", j.AmountSum)
+	loc := env.in(env.ln(1, 300))
+	loc.ToLocationID, loc.CurrencyID, loc.AmountSum = env.whEUR, "USD", 270
+	if j := env.newJ(loc); j.AmountSum != 270 || j.AmountCurrency.ID != "EUR" || j.Lines[0].Account.ID != env.stockEUR {
+		t.Errorf("location in EUR: %+v", j)
 	}
-	noHeader := env.in(env.ln(1, 300, env.usd2))
-	noHeader.FromAccountID, noHeader.AmountSum = 0, 55
-	if j := env.newJ(noHeader); j.AmountSum != 55 {
-		t.Errorf("no header: amount_sum = %d", j.AmountSum)
+	noPair := env.in(env.ln(1, 300))
+	noPair.FromAccountID, noPair.AmountSum = 0, 55
+	if j := env.newJ(noPair); j.AmountSum != 300 {
+		t.Errorf("no pair: amount_sum = %d", j.AmountSum)
 	}
 	// Переполнение суммы строк.
-	over := env.in(env.ln(1, 1<<62, env.usd2), env.ln(1, 1<<62, env.usd2), env.ln(1, 1<<62, env.usd2))
+	over := env.in(env.ln(1, 1<<62), env.ln(1, 1<<62), env.ln(1, 1<<62))
 	if _, vs, err := env.svc.CreateInventJournal(env.ctx, over); err != nil || len(vs) != 1 || vs[0].Key != ledger.KeyInventAmountInvalid {
 		t.Errorf("overflow: %v, %v", vs, err)
 	}
@@ -301,10 +395,10 @@ func TestInventAmountSum(t *testing.T) {
 
 // Структурные нарушения при сохранении: ничего не сохраняется.
 func TestInventSaveViolations(t *testing.T) {
-	env := newInventEnv(t)
+	env := newJournalEnv(t)
 	env.newCounterparty("C1")
 	virtual, trading := ledger.AccountID(env.virtualAccount()), ledger.AccountID(env.tradingAccount())
-	base := func() ledger.InventInput { return env.in(env.ln(1, 100, env.usd2)) }
+	base := func() ledger.InventInput { return env.in(env.ln(1, 100)) }
 	mod := func(f func(in *ledger.InventInput)) ledger.InventInput {
 		in := base()
 		f(&in)
@@ -318,14 +412,13 @@ func TestInventSaveViolations(t *testing.T) {
 		{"date", mod(func(in *ledger.InventInput) { in.DateTime = 20261340000000 }), [][2]string{{"date_time", "error.invent_date_invalid"}}},
 		{"operation", mod(func(in *ledger.InventInput) { in.OperationID = "move" }), [][2]string{{"operation_id", "error.invent_operation_unknown"}}},
 		{"counterparty", mod(func(in *ledger.InventInput) { in.CounterpartyID = 9999 }), [][2]string{{"counterparty_id", "error.invent_counterparty_unknown"}}},
+		{"currency", mod(func(in *ledger.InventInput) { in.CurrencyID = "XXX" }), [][2]string{{"currency_id", "error.invent_currency_unknown"}}},
 		{"no location", mod(func(in *ledger.InventInput) { in.ToLocationID = 0 }), [][2]string{{"to_location_id", "error.invent_location_required"}}},
 		{"unknown location", mod(func(in *ledger.InventInput) { in.ToLocationID = 9999 }), [][2]string{{"to_location_id", "error.invent_location_unknown"}}},
-		{"header unknown", mod(func(in *ledger.InventInput) { in.FromAccountID = 9999 }), [][2]string{{"from_account_id", "error.invent_account_unknown"}}},
-		{"header virtual", mod(func(in *ledger.InventInput) { in.FromAccountID = virtual }), [][2]string{{"from_account_id", "error.invent_account_invalid"}}},
-		{"header trading", mod(func(in *ledger.InventInput) { in.FromAccountID = trading }), [][2]string{{"from_account_id", "error.invent_account_invalid"}}},
-		{"line account unknown", mod(func(in *ledger.InventInput) { in.Lines[0].AccountID = 9999 }), [][2]string{{"lines[0].account_id", "error.invent_account_unknown"}}},
-		{"line account virtual", mod(func(in *ledger.InventInput) { in.Lines[0].AccountID = virtual }), [][2]string{{"lines[0].account_id", "error.invent_account_invalid"}}},
-		{"line account trading", mod(func(in *ledger.InventInput) { in.Lines[0].AccountID = trading }), [][2]string{{"lines[0].account_id", "error.invent_account_invalid"}}},
+		{"unused account", mod(func(in *ledger.InventInput) { in.ToAccountID = env.usd }), [][2]string{{"to_account_id", "error.invent_field_unused"}}},
+		{"pair unknown", mod(func(in *ledger.InventInput) { in.FromAccountID = 9999 }), [][2]string{{"from_account_id", "error.invent_account_unknown"}}},
+		{"pair virtual", mod(func(in *ledger.InventInput) { in.FromAccountID = virtual }), [][2]string{{"from_account_id", "error.invent_account_invalid"}}},
+		{"pair trading", mod(func(in *ledger.InventInput) { in.FromAccountID = trading }), [][2]string{{"from_account_id", "error.invent_account_invalid"}}},
 		{"item unknown", mod(func(in *ledger.InventInput) { in.Lines[0].ItemID = 9999 }), [][2]string{{"lines[0].item_id", "error.invent_item_unknown"}}},
 		{"item service", mod(func(in *ledger.InventInput) { in.Lines[0].ItemID = env.service }), [][2]string{{"lines[0].item_id", "error.invent_item_service"}}},
 		{"qty zero", mod(func(in *ledger.InventInput) { in.Lines[0].Qty = 0 }), [][2]string{{"lines[0].qty", "error.invent_qty_invalid"}}},
@@ -333,9 +426,9 @@ func TestInventSaveViolations(t *testing.T) {
 		{"amount sum negative", mod(func(in *ledger.InventInput) { in.AmountSum = -5 }), [][2]string{{"amount_sum", "error.invent_amount_invalid"}}},
 		{"all at once", mod(func(in *ledger.InventInput) {
 			in.ToLocationID = 0
-			in.Lines = append(in.Lines, ledger.InventLineInput{ItemID: env.service, Qty: 0, AccountID: virtual})
+			in.Lines = append(in.Lines, ledger.InventLineInput{ItemID: env.service, Qty: 0})
 		}), [][2]string{{"to_location_id", "error.invent_location_required"}, {"lines[1].qty", "error.invent_qty_invalid"},
-			{"lines[1].item_id", "error.invent_item_service"}, {"lines[1].account_id", "error.invent_account_invalid"}}},
+			{"lines[1].item_id", "error.invent_item_service"}}},
 	}
 	for _, tc := range cases {
 		before := env.invDump()
@@ -351,7 +444,7 @@ func TestInventSaveViolations(t *testing.T) {
 	j := env.newJ(base())
 	before := env.invDump()
 	_, vs, err := env.svc.UpdateInventJournal(env.ctx, j.ID, cases[len(cases)-1].in)
-	if err != nil || len(vs) != 4 || env.invDump() != before {
+	if err != nil || len(vs) != 3 || env.invDump() != before {
 		t.Errorf("update with violations: %v, %v", vs, err)
 	}
 	for _, v := range vs {
@@ -361,48 +454,51 @@ func TestInventSaveViolations(t *testing.T) {
 	}
 }
 
-// Правила разноски: каждое нарушение, одно за другим, ничего не меняет.
+// Правила разноски поступления: каждое нарушение, одно за другим, ничего не меняет.
 func TestInventPostRules(t *testing.T) {
-	env := newInventEnv(t)
-	env.inTx(func(tx *sql.Tx) {
-		if err := ensureTradingAccounts(env.ctx, tx, []ledger.CurrencyID{"EUR"}); err != nil {
-			t.Fatal(err)
-		}
-	})
-	grp2 := env.createGroup("NOACC")
-	noAcc := env.goods(grp2.ID, "NoAccount") // у группы нет счета по умолчанию
-	good := func() ledger.InventInput { return env.in(env.ln(2, 1000, env.usd2)) }
+	env := newJournalEnv(t)
+	gbp := env.createOK(ledger.AccountInput{Code: "GBP_ACC", Name: "GBP_ACC", Currency: "GBP", Kind: ledger.KindAssets}).ID
+	good := func() ledger.InventInput { return env.in(env.ln(2, 1000)) }
 	cases := []struct {
 		name string
 		in   ledger.InventInput
 		want [][2]string
 	}{
-		{"no lines", ledger.InventInput{DateTime: inventDT, ToLocationID: ledger.LocationID(env.loc), FromAccountID: env.usd},
+		{"no lines", ledger.InventInput{DateTime: inventDT, ToLocationID: env.main, FromAccountID: env.usd},
 			[][2]string{{"lines", "error.invent_lines_required"}}},
-		{"no header account", func() ledger.InventInput { in := good(); in.FromAccountID = 0; return in }(),
+		{"no pair account", func() ledger.InventInput { in := good(); in.FromAccountID = 0; return in }(),
 			[][2]string{{"from_account_id", "error.invent_header_account_required"}}},
-		{"no line account", env.in(ledger.InventLineInput{ItemID: noAcc.ID, Qty: 1, Amount: 100}),
-			[][2]string{{"lines[0].account_id", "error.invent_line_account_required"}}},
-		{"mixed currencies", env.in(env.ln(1, 100, env.usd2), env.ln(1, 100, env.eur)),
-			[][2]string{{"lines", "error.invent_lines_currency_mixed"}}},
+		{"location without account", func() ledger.InventInput { in := good(); in.ToLocationID = env.bare; return in }(),
+			[][2]string{{"to_location_id", ledger.KeyLocationAccountRequired}}},
 		{"amount_sum required", func() ledger.InventInput { in := good(); in.FromAccountID = env.eur; return in }(),
 			[][2]string{{"amount_sum", "error.invent_amount_sum_required"}}},
-		{"same account", func() ledger.InventInput { in := good(); in.Lines[0].AccountID = env.usd; return in }(),
-			[][2]string{{"lines[0].account_id", "error.invent_accounts_same"}}},
-		{"several at once", env.in(ledger.InventLineInput{ItemID: noAcc.ID, Qty: 1, Amount: 5}, ledger.InventLineInput{ItemID: noAcc.ID, Qty: 2, Amount: 5}),
-			[][2]string{{"lines[0].account_id", "error.invent_line_account_required"},
-				{"lines[1].account_id", "error.invent_line_account_required"}}},
+		{"same account", func() ledger.InventInput { in := good(); in.FromAccountID = env.usd2; return in }(),
+			[][2]string{{"from_account_id", "error.invent_accounts_same"}}},
+		{"three currencies", func() ledger.InventInput {
+			in := good()
+			in.ToLocationID, in.CurrencyID, in.FromAccountID, in.AmountSum = env.whEUR, "USD", gbp, 100
+			return in
+		}(), [][2]string{{"from_account_id", ledger.KeyInventCurrenciesTooMany}}},
+		{"no trading account", func() ledger.InventInput {
+			in := good()
+			in.FromAccountID, in.AmountSum = gbp, 100
+			return in
+		}(), [][2]string{{"from_account_id", "error.invent_trading_account_missing"}}},
 	}
 	for _, tc := range cases {
 		j := env.newJ(tc.in)
-		before := env.invDump()
-		_, vs, err := env.svc.PostInventJournal(env.ctx, j.ID)
-		if err != nil || !reflect.DeepEqual(pairsOf(vs), tc.want) {
-			t.Errorf("%s: violations = %v, err = %v, want %v", tc.name, pairsOf(vs), err, tc.want)
+		if got := env.postRejectedJ(j.ID); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: violations = %v, want %v", tc.name, got, tc.want)
 		}
-		if env.invDump() != before {
-			t.Errorf("%s: the database changed", tc.name)
-		}
+	}
+	j := env.newJ(cases[5].in)
+	_, vs, _ := env.svc.PostInventJournal(env.ctx, j.ID)
+	if len(vs) != 1 || vs[0].Params["currencies"] != "USD, EUR, GBP" {
+		t.Errorf("three currencies params = %+v", vs)
+	}
+	j = env.newJ(cases[2].in)
+	if _, vs, _ = env.svc.PostInventJournal(env.ctx, j.ID); len(vs) != 1 || vs[0].Params["location"] != "BARE" {
+		t.Errorf("location account params = %+v", vs)
 	}
 	if _, _, err := env.svc.PostInventJournal(env.ctx, 9999); !errors.Is(err, ErrInventJournalNotFound) {
 		t.Errorf("post unknown: %v", err)
@@ -412,12 +508,13 @@ func TestInventPostRules(t *testing.T) {
 	}
 }
 
-// Разноска при одной валюте: проводки, остатки номенклатуры и счетов, связь с журналом; без торговых проводок и курса.
+// Поступление в валюте склада с парным счетом той же валюты: проводки, остатки номенклатуры и счетов, связь с
+// журналом; без торговых проводок и курса.
 func TestPostInventJournalSameCurrency(t *testing.T) {
-	env := newInventEnv(t)
+	env := newJournalEnv(t)
 	cp := env.newCounterparty("SUP")
 	b0, rates, batches := env.snapshot(), env.rates(), env.batchCount()
-	in := env.in(env.ln(2, 1000, env.usd2), env.ln(3, 500, env.usd2))
+	in := env.in(env.ln(2, 1000), env.ln(3, 500))
 	in.CounterpartyID = cp
 	in.AmountSum = 99999 // игнорируется
 	j := env.postJ(env.newJ(in).ID)
@@ -436,15 +533,12 @@ func TestPostInventJournalSameCurrency(t *testing.T) {
 	}
 	for i, wantQty := range map[int]ledger.Quantity{1: 2, 2: 3} {
 		l := b.Lines[i]
-		if l.Item.ID != env.item || l.Location.ID != ledger.LocationID(env.loc) || l.Qty != wantQty || l.Counterparty.ID != 0 {
+		if l.Item.ID != env.item || l.Location.ID != env.main || l.Qty != wantQty || l.Counterparty.ID != 0 {
 			t.Errorf("line %d = %+v", i, l)
 		}
 	}
-	if got := env.stockRow(env.item, ledger.LocationID(env.loc), "USD"); got != "5/1500" {
+	if got := env.invStock(env.item, env.main); got != "5/1500" {
 		t.Errorf("stock = %s", got)
-	}
-	if got := env.queryInt(`SELECT account FROM (SELECT ledger_account_id AS account FROM item_stocks WHERE item_id = ?)`, int64(env.item)); got != int64(env.usd2) {
-		t.Errorf("stock account = %d", got)
 	}
 	for code, want := range map[string]int64{"ASSET": -1500, "ASSET2": 1500} {
 		if got := env.moved(b0, code); got != want {
@@ -473,8 +567,8 @@ func TestPostInventJournalSameCurrency(t *testing.T) {
 	if env.invDump() != before {
 		t.Error("database changed by rejected operations")
 	}
-	// Тот же журнал с суммой строк, измененной в обход API при одной валюте: разноска приводит amount_sum к сумме строк.
-	stale := env.newJ(env.in(env.ln(1, 40, env.usd2)))
+	// Сумма шапки, измененная в обход API без второй валюты: разноска приводит amount_sum к сумме строк.
+	stale := env.newJ(env.in(env.ln(1, 40)))
 	if err := env.exec(`UPDATE invent_journal SET amount_sum = 1 WHERE id = ?`, int64(stale.ID)); err != nil {
 		t.Fatal(err)
 	}
@@ -483,20 +577,15 @@ func TestPostInventJournalSameCurrency(t *testing.T) {
 	}
 }
 
-// Разноска при разных валютах: пара торговых проводок, курс в exchange_rates.
+// Поступление в валюте склада, парный счет в EUR: amount_sum - в EUR, пара торговых проводок, курс в exchange_rates.
 func TestPostInventJournalTwoCurrencies(t *testing.T) {
-	env := newInventEnv(t)
-	env.inTx(func(tx *sql.Tx) {
-		if err := ensureTradingAccounts(env.ctx, tx, []ledger.CurrencyID{"EUR"}); err != nil {
-			t.Fatal(err)
-		}
-	})
+	env := newJournalEnv(t)
 	b0, rates := env.snapshot(), env.rates()
-	in := env.in(env.ln(2, 1000, env.usd2), env.ln(3, 500, env.usd2))
+	in := env.in(env.ln(2, 1000), env.ln(3, 500))
 	in.FromAccountID, in.AmountSum = env.eur, 1350 // 1350 EUR за 1500 USD
 	j := env.postJ(env.newJ(in).ID)
-	if j.AmountSum != 1350 {
-		t.Errorf("amount_sum = %d", j.AmountSum)
+	if j.AmountSum != 1350 || j.AmountCurrency.ID != "EUR" || j.Currency.ID != "USD" {
+		t.Errorf("journal = %+v", j)
 	}
 	b := env.batchOf(j.BatchID)
 	want := []string{"EUROS: -1350", "ASSET2: 1000", "ASSET2: 500", cTradingOf("EUR") + ": 1350", cTradingOf("USD") + ": -1500"}
@@ -512,7 +601,7 @@ func TestPostInventJournalTwoCurrencies(t *testing.T) {
 			t.Errorf("balance change of %s = %d, want %d", code, got, w)
 		}
 	}
-	if got := env.stockRow(env.item, ledger.LocationID(env.loc), "USD"); got != "5/1500" {
+	if got := env.invStock(env.item, env.main); got != "5/1500" {
 		t.Errorf("stock = %s", got)
 	}
 	// Курс EUR/USD по суммам 1350 и 1500 (сокращен до 9/10), на момент журнала.
@@ -521,88 +610,31 @@ func TestPostInventJournalTwoCurrencies(t *testing.T) {
 	}
 }
 
-// Нарушения проводок при разноске привязываются к полям журнала; нет торгового счета валюты - нарушение.
-func TestPostInventJournalViolationFields(t *testing.T) {
-	env := newInventEnv(t)
-	env.inTx(func(tx *sql.Tx) {
-		if err := ensureTradingAccounts(env.ctx, tx, []ledger.CurrencyID{"EUR"}); err != nil {
-			t.Fatal(err)
-		}
-	})
-	require := func(code string) {
-		if err := env.exec(`UPDATE ledger_accounts SET counterparty_required = 1 WHERE full_code = ?`, code); err != nil {
-			t.Fatal(err)
-		}
+// Поступление в валюте парного счета (USD) на склад в EUR: строки получают доли amount_sum (EUR), остаток округления -
+// строке с наибольшей суммой.
+func TestPostInventJournalLocationCurrency(t *testing.T) {
+	env := newJournalEnv(t)
+	other := env.goods(env.createGroup("G2").ID, "Other").ID
+	in := env.in(env.ln(1, 100), ledger.InventLineInput{ItemID: other, Qty: 1, Amount: 200})
+	in.ToLocationID, in.CurrencyID, in.AmountSum = env.whEUR, "USD", 100
+	j := env.newJ(in)
+	if j.Currency.ID != "USD" || j.AmountCurrency.ID != "EUR" || j.LinesSum != 300 || j.Lines[0].Account.ID != env.stockEUR {
+		t.Fatalf("journal = %+v", j)
 	}
-	field := func(v ledger.Violation) string { return v.Params[ledger.ParamInventField] }
-
-	// Счет шапки требует контрагента, а у журнала его нет.
-	require("ASSET")
-	j := env.newJ(env.in(env.ln(1, 100, env.usd2)))
-	before := env.invDump()
-	_, vs, err := env.svc.PostInventJournal(env.ctx, j.ID)
-	if err != nil || len(vs) != 1 || vs[0].Key != ledger.KeyBatchCounterpartyRequired || vs[0].Field != "lines[0].counterparty_id" ||
-		field(vs[0]) != "counterparty_id" {
-		t.Fatalf("header counterparty: %+v, %v", vs, err)
+	j = env.postJ(j.ID)
+	want := []string{"ASSET: -300", "STOCK_EUR: 33", "STOCK_EUR: 67", cTradingOf("EUR") + ": -100", cTradingOf("USD") + ": 300"}
+	if got := lineCodes(env.batchOf(j.BatchID)); !reflect.DeepEqual(got, want) {
+		t.Errorf("lines = %v, want %v", got, want)
 	}
-	if env.invDump() != before {
-		t.Error("database changed by a rejected posting")
-	}
-	// С контрагентом журнала разноска проходит.
-	upd := env.in(env.ln(1, 100, env.usd2))
-	upd.CounterpartyID = env.newCounterparty("SUP")
-	if _, vs, err = env.svc.UpdateInventJournal(env.ctx, j.ID, upd); err != nil || len(vs) > 0 {
-		t.Fatal(vs, err)
-	}
-	env.postJ(j.ID)
-	env.unpostJ(j.ID)
-
-	// Счет строки требует контрагента: нарушение проводки строки привязывается к счету строки.
-	require("ASSET2")
-	two := env.newJ(env.in(env.ln(1, 100, env.usd2), env.ln(1, 100, env.usd2)))
-	upd.Lines = []ledger.InventLineInput{env.ln(1, 100, env.usd2), env.ln(1, 100, env.usd2)}
-	if _, vs, err = env.svc.UpdateInventJournal(env.ctx, two.ID, upd); err != nil || len(vs) > 0 {
-		t.Fatal(vs, err)
-	}
-	if _, vs, err = env.svc.PostInventJournal(env.ctx, two.ID); err != nil || len(vs) != 2 ||
-		vs[0].Field != "lines[1].counterparty_id" || field(vs[0]) != "lines[0].account_id" ||
-		vs[1].Field != "lines[2].counterparty_id" || field(vs[1]) != "lines[1].account_id" {
-		t.Errorf("line counterparty: %+v, %v", vs, err)
-	}
-	for _, v := range vs {
-		if v.Params[ledger.ParamInventField] == "" || v.Message == "" {
-			t.Errorf("violation without a field or message: %+v", v)
-		}
-	}
-
-	// Нет торговых счетов валют: нарушение по каждой валюте.
-	diff := env.in(env.ln(1, 100, env.usd2))
-	diff.FromAccountID, diff.AmountSum = env.eur, 90
-	d := env.newJ(diff)
-	for _, cur := range []string{"USD", "EUR"} {
-		id := env.queryInt(`SELECT id FROM ledger_accounts WHERE account_kind_id = 'trading' AND is_virtual = 0 AND currency_id = ?`, cur)
-		if dvs, derr := env.svc.DeleteAccount(env.ctx, ledger.AccountID(id)); derr != nil || len(dvs) > 0 {
-			t.Fatalf("delete trading account of %s: %v, %v", cur, dvs, derr)
-		}
-	}
-	_, vs, err = env.svc.PostInventJournal(env.ctx, d.ID)
-	if err != nil || !reflect.DeepEqual(pairsOf(vs), [][2]string{{"from_account_id", ledger.KeyInventTradingAccountMissing},
-		{"lines", ledger.KeyInventTradingAccountMissing}}) || vs[0].Params["currency_id"] != "EUR" || vs[1].Params["currency_id"] != "USD" {
-		t.Errorf("missing trading accounts: %+v, %v", vs, err)
+	if env.invStock(env.item, env.whEUR) != "1/33" || env.invStock(other, env.whEUR) != "1/67" {
+		t.Errorf("stocks = %s, %s", env.invStock(env.item, env.whEUR), env.invStock(other, env.whEUR))
 	}
 }
 
-// Отмена разноски: остатки возвращаются, операция и проводки удалены, связь снята, курс остается; журнал снова
-// меняется, удаляется и разносится.
 func TestUnpostInventJournal(t *testing.T) {
-	env := newInventEnv(t)
-	env.inTx(func(tx *sql.Tx) {
-		if err := ensureTradingAccounts(env.ctx, tx, []ledger.CurrencyID{"EUR"}); err != nil {
-			t.Fatal(err)
-		}
-	})
+	env := newJournalEnv(t)
 	b0, rates, batches, lines := env.snapshot(), env.rates(), env.batchCount(), env.queryInt(`SELECT count(*) FROM ledger_trans`)
-	in := env.in(env.ln(2, 1000, env.usd2))
+	in := env.in(env.ln(2, 1000))
 	in.FromAccountID, in.AmountSum = env.eur, 900
 	j := env.postJ(env.newJ(in).ID)
 	rated := env.ratesSince(rates)
@@ -619,7 +651,7 @@ func TestUnpostInventJournal(t *testing.T) {
 		}
 	}
 	// Строка остатка остается с нулевыми значениями, как после обратной проводки.
-	if got := env.stockRow(env.item, ledger.LocationID(env.loc), "USD"); got != "0/0" {
+	if got := env.invStock(env.item, env.main); got != "0/0" {
 		t.Errorf("stock after unposting = %s", got)
 	}
 	if env.batchCount() != batches || env.queryInt(`SELECT count(*) FROM ledger_trans`) != lines {
@@ -656,8 +688,8 @@ func TestUnpostInventJournal(t *testing.T) {
 
 // Товар уже списан: отмена разноски - нарушение error.stock_unpost_insufficient, ничего не меняется.
 func TestUnpostInventJournalStockSpent(t *testing.T) {
-	env := newInventEnv(t)
-	j := env.postJ(env.newJ(env.in(env.ln(5, 1500, env.usd2))).ID)
+	env := newJournalEnv(t)
+	j := env.postJ(env.newJ(env.in(env.ln(5, 1500))).ID)
 	if err := env.exec(`UPDATE item_stocks SET qty = 1, amount = 300 WHERE item_id = ?`, int64(env.item)); err != nil {
 		t.Fatal(err)
 	}
@@ -677,8 +709,8 @@ func TestUnpostInventJournalStockSpent(t *testing.T) {
 // Операции главной книги invent_income не меняются обычным API: ни сохранением, ни снятием проведения, ни
 // удалением; и не создаются обычным сохранением.
 func TestInventBatchIsReadonlyForBatchAPI(t *testing.T) {
-	env := newInventEnv(t)
-	j := env.postJ(env.newJ(env.in(env.ln(2, 1000, env.usd2))).ID)
+	env := newJournalEnv(t)
+	j := env.postJ(env.newJ(env.in(env.ln(2, 1000))).ID)
 	before := env.invDump()
 	pair := [][2]string{{"id", "error.batch_auto_readonly"}}
 	_, vs, err := env.svc.SaveBatch(env.ctx, ledger.BatchInput{ID: j.BatchID, Notes: "hack"})
@@ -715,9 +747,9 @@ func TestInventBatchIsReadonlyForBatchAPI(t *testing.T) {
 // Справочники и счета, на которые ссылается журнал, нельзя удалить (нарушения, а не ошибки внешних ключей),
 // а признаки использования их учитывают.
 func TestInventReferencesBlockDeletes(t *testing.T) {
-	env := newInventEnv(t)
+	env := newJournalEnv(t)
 	cp := env.newCounterparty("SUP")
-	in := env.in(env.ln(2, 1000, env.usd2))
+	in := env.in(env.ln(2, 1000))
 	in.CounterpartyID = cp
 	j := env.newJ(in)
 
@@ -773,7 +805,7 @@ func TestInventReferencesBlockDeletes(t *testing.T) {
 	if env.invDump() != before {
 		t.Error("database changed by rejected updates")
 	}
-	// Счета шапки и строки: признак, удаление, валюта, вид "торговый".
+	// Парный счет: признак, удаление, валюта, вид "торговый" (счет склада журнал не хранит).
 	accs, err := env.svc.ListAccounts(env.ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -782,11 +814,11 @@ func TestInventReferencesBlockDeletes(t *testing.T) {
 	for _, a := range accs {
 		flags[a.FullCode] = a.HasOperations
 	}
-	if !flags["ASSET"] || !flags["ASSET2"] || flags["EUROS"] {
+	if !flags["ASSET"] || flags["EUROS"] {
 		t.Errorf("account flags = %v", flags)
 	}
-	for _, id := range []ledger.AccountID{env.usd, env.usd2} {
-		if vs, derr := env.svc.DeleteAccount(env.ctx, id); derr != nil || !slicesContainsKey(vs, ledger.KeyAccountHasOperations) {
+	for _, id := range []ledger.AccountID{env.usd} {
+		if vs, derr := env.svc.DeleteAccount(env.ctx, id, 0); derr != nil || !slicesContainsKey(vs, ledger.KeyAccountDeleteTargetRequired) {
 			t.Errorf("delete account %d: %v, %v", id, vs, derr)
 		}
 		in := env.input(env.queryStr(`SELECT full_code FROM ledger_accounts WHERE id = ?`, int64(id)))
@@ -799,16 +831,17 @@ func TestInventReferencesBlockDeletes(t *testing.T) {
 			t.Errorf("make %d trading: %v", id, vs)
 		}
 	}
-	// После удаления журнала все снова можно.
+	// После удаления журнала (и снятия счета склада) все снова можно.
 	if vs, derr := env.svc.DeleteInventJournal(env.ctx, j.ID); derr != nil || len(vs) > 0 {
 		t.Fatal(vs, derr)
 	}
+	env.bindLocation(env.main, 0)
 	for name, f := range map[string]func() ([]ledger.Violation, error){
-		"counterparty": func() ([]ledger.Violation, error) { return env.svc.DeleteCounterparty(env.ctx, cp) },
-		"location":     func() ([]ledger.Violation, error) { return env.svc.DeleteLocation(env.ctx, ledger.LocationID(env.loc)) },
-		"item":         func() ([]ledger.Violation, error) { return env.svc.DeleteItem(env.ctx, env.item) },
-		"header":       func() ([]ledger.Violation, error) { return env.svc.DeleteAccount(env.ctx, env.usd) },
-		"line account": func() ([]ledger.Violation, error) { return env.svc.DeleteAccount(env.ctx, env.usd2) },
+		"counterparty":  func() ([]ledger.Violation, error) { return env.svc.DeleteCounterparty(env.ctx, cp) },
+		"location":      func() ([]ledger.Violation, error) { return env.svc.DeleteLocation(env.ctx, ledger.LocationID(env.loc)) },
+		"item":          func() ([]ledger.Violation, error) { return env.svc.DeleteItem(env.ctx, env.item) },
+		"header":        func() ([]ledger.Violation, error) { return env.svc.DeleteAccount(env.ctx, env.usd, 0) },
+		"stock account": func() ([]ledger.Violation, error) { return env.svc.DeleteAccount(env.ctx, env.usd2, 0) },
 	} {
 		if vs, derr := f(); derr != nil || len(vs) > 0 {
 			t.Errorf("delete %s after the journal is gone: %v, %v", name, vs, derr)
@@ -825,7 +858,7 @@ func slicesContainsKey(vs []ledger.Violation, key string) bool {
 	return false
 }
 
-// Счет, заданный счетом по умолчанию контрагента или группы, не становится торговым: нарушение вместо ошибки триггера.
+// Счет, заданный счетом по умолчанию контрагента, не становится торговым: нарушение вместо ошибки триггера.
 func TestAccountKindReferencedByDefaults(t *testing.T) {
 	env := newInventEnv(t)
 	acc := env.createOK(ledger.AccountInput{Code: "REF", Name: "Ref", Currency: "EUR", Kind: ledger.KindAssets})
@@ -836,16 +869,6 @@ func TestAccountKindReferencedByDefaults(t *testing.T) {
 		t.Errorf("counterparty reference: %v", vs)
 	}
 	env.updateCounterparty(cp.ID, ledger.CounterpartyInput{Code: "CP", Name: "CP"})
-	grp := env.createGroup("G2")
-	if _, vs, err := env.svc.UpdateItemGroup(env.ctx, grp.ID, ledger.ItemGroupInput{Code: "G2", Name: "G2", DefaultAccount: acc.ID}); err != nil || len(vs) > 0 {
-		t.Fatal(vs, err)
-	}
-	if vs := env.updateRejected(acc.ID, in); !reflect.DeepEqual(pairsOf(vs), [][2]string{{ledger.FieldAccountKind, ledger.KeyAccountKindReferenced}}) {
-		t.Errorf("group reference: %v", vs)
-	}
-	if _, vs, err := env.svc.UpdateItemGroup(env.ctx, grp.ID, ledger.ItemGroupInput{Code: "G2", Name: "G2"}); err != nil || len(vs) > 0 {
-		t.Fatal(vs, err)
-	}
 	// Без ссылок вид меняется (торгового счета EUR еще нет).
 	if got := env.updateOK(acc.ID, in); got.Kind != ledger.KindTrading {
 		t.Errorf("no references: %+v", got)
@@ -859,10 +882,10 @@ func TestInventServiceViolationTexts(t *testing.T) {
 		ledger.KeyInventLocationRequired: "", ledger.KeyInventLocationUnknown: "{id}", ledger.KeyInventAccountUnknown: "{id}",
 		ledger.KeyInventAccountInvalid: "", ledger.KeyInventItemUnknown: "{id}", ledger.KeyInventItemService: "",
 		ledger.KeyInventPosted: "", ledger.KeyInventAlreadyPosted: "", ledger.KeyInventNotPosted: "",
-		ledger.KeyInventLinesRequired: "", ledger.KeyInventPairAccountRequired: "", ledger.KeyInventLineAccountRequired: "",
-		ledger.KeyInventQtyInvalid: "", ledger.KeyInventAmountInvalid: "", ledger.KeyInventLinesCurrencyMixed: "{currencies}",
+		ledger.KeyInventLinesRequired: "", ledger.KeyInventPairAccountRequired: "", ledger.KeyInventCurrencyUnknown: "",
+		ledger.KeyInventQtyInvalid: "", ledger.KeyInventAmountInvalid: "", ledger.KeyInventCurrenciesTooMany: "{currencies}",
 		ledger.KeyInventAmountSumRequired: "", ledger.KeyInventAccountsSame: "", ledger.KeyInventTradingAccountMissing: "{currency_id}",
-		ledger.KeyAccountKindReferenced: "",
+		ledger.KeyAccountKindReferenced: "", ledger.KeyLocationAccountRequired: "{location}",
 	}
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
 		for key, param := range keys {

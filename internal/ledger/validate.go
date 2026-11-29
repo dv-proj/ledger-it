@@ -195,6 +195,30 @@ func countTokens(format string, tokens ...string) map[string]int {
 	return counts
 }
 
+// FormatDate записывает дату ymd (YYYYMMDD) по формату даты БД (токены YYYY, YY, MM, DD; остальные символы - как
+// есть). Для текста нарушений: интерфейс подставляет параметры в перевод без преобразования.
+func FormatDate(ymd int64, format string) string {
+	parts := map[string]string{
+		tokenYear:  fmt.Sprintf("%04d", ymd/10000),
+		tokenYear2: fmt.Sprintf("%02d", ymd/10000%100),
+		tokenMonth: fmt.Sprintf("%02d", ymd/100%100),
+		tokenDay:   fmt.Sprintf("%02d", ymd%100),
+	}
+	tokens := []string{tokenYear, tokenYear2, tokenMonth, tokenDay}
+	var b strings.Builder
+	for i := 0; i < len(format); {
+		if tok := tokenAt(format[i:], tokens); tok != "" {
+			b.WriteString(parts[tok])
+			i += len(tok)
+			continue
+		}
+		_, size := utf8.DecodeRuneInString(format[i:])
+		b.WriteString(format[i : i+size])
+		i += size
+	}
+	return b.String()
+}
+
 // tokenAt возвращает токен, с которого начинается s, или пустую строку.
 func tokenAt(s string, tokens []string) string {
 	for _, tok := range tokens {

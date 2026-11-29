@@ -79,7 +79,7 @@ func (s *ItemGroupService) DeleteItemGroup(ctx context.Context,
 // itemGroupInput переводит запрос в доменные типы.
 func itemGroupInput(req *ledgerpb.ItemGroupInput) ledger.ItemGroupInput {
 	return ledger.ItemGroupInput{Parent: ledger.ItemGroupID(req.GetParentId()), Code: ledger.ItemGroupCode(req.GetCode()),
-		Name: req.GetName(), DefaultAccount: ledger.AccountID(req.GetDefaultAccountId()),
+		Name:              req.GetName(),
 		ExpenseOnPurchase: expenseOnPurchaseFromProto(req.GetExpenseOnPurchase()), ExpenseAccount: ledger.AccountID(req.GetExpenseAccountId()),
 		IncomeAccount: ledger.AccountID(req.GetIncomeAccountId()), CostAccount: ledger.AccountID(req.GetCostAccountId())}
 }
@@ -121,7 +121,6 @@ func itemGroupResult(g ledger.ItemGroup, vs []ledger.Violation) *ledgerpb.ItemGr
 func itemGroupToProto(g ledger.ItemGroup) *ledgerpb.ItemGroup {
 	return &ledgerpb.ItemGroup{Id: int64(g.ID), Level: g.Level, HasChildren: g.HasChildren, ParentId: int64(g.ParentID),
 		Code: string(g.Code), FullCode: g.FullCode, Name: g.Name, HasItems: g.HasItems,
-		DefaultAccount: accountRefToProto(g.DefaultAccount), DefaultAccountEffective: accountRefToProto(g.DefaultAccountEffective),
 		ExpenseOnPurchase: expenseOnPurchaseToProto(g.ExpenseOnPurchase), ExpenseOnPurchaseEffective: g.ExpenseOnPurchaseEffective,
 		ExpenseAccount: accountRefToProto(g.ExpenseAccount), ExpenseAccountEffective: accountRefToProto(g.ExpenseAccountEffective),
 		IncomeAccount: accountRefToProto(g.IncomeAccount), IncomeAccountEffective: accountRefToProto(g.IncomeAccountEffective),

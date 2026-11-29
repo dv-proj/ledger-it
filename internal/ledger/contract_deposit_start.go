@@ -7,7 +7,7 @@ const (
 	FieldContractDepositStart        = "deposit_start"
 	FieldContractDepositStartAmount  = "deposit_start.amount"
 	FieldContractDepositStartAccount = "deposit_start.account_id"
-	// KeyContractDepositStartKind - начальный взнос задан у договора не вида «Банковский вклад».
+	// KeyContractDepositStartKind - начальный взнос задан у договора не вида «Вклад».
 	KeyContractDepositStartKind = "error.contract_deposit_start_kind"
 )
 

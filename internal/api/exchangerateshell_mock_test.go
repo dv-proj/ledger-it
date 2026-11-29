@@ -40,6 +40,13 @@ type ExchangeRateShellMock struct {
 	beforeListExchangeRatesCounter uint64
 	ListExchangeRatesMock          mExchangeRateShellMockListExchangeRates
 
+	funcResolveRate          func(ctx context.Context, from ledger.CurrencyID, to ledger.CurrencyID, at int64) (a1 ledger.Amount, a2 ledger.Amount, b1 bool, err error)
+	funcResolveRateOrigin    string
+	inspectFuncResolveRate   func(ctx context.Context, from ledger.CurrencyID, to ledger.CurrencyID, at int64)
+	afterResolveRateCounter  uint64
+	beforeResolveRateCounter uint64
+	ResolveRateMock          mExchangeRateShellMockResolveRate
+
 	funcUpdateExchangeRate          func(ctx context.Context, id ledger.RateID, in ledger.ExchangeRateInput) (e1 ledger.ExchangeRate, va1 []ledger.Violation, err error)
 	funcUpdateExchangeRateOrigin    string
 	inspectFuncUpdateExchangeRate   func(ctx context.Context, id ledger.RateID, in ledger.ExchangeRateInput)
@@ -64,6 +71,9 @@ func NewExchangeRateShellMock(t minimock.Tester) *ExchangeRateShellMock {
 
 	m.ListExchangeRatesMock = mExchangeRateShellMockListExchangeRates{mock: m}
 	m.ListExchangeRatesMock.callArgs = []*ExchangeRateShellMockListExchangeRatesParams{}
+
+	m.ResolveRateMock = mExchangeRateShellMockResolveRate{mock: m}
+	m.ResolveRateMock.callArgs = []*ExchangeRateShellMockResolveRateParams{}
 
 	m.UpdateExchangeRateMock = mExchangeRateShellMockUpdateExchangeRate{mock: m}
 	m.UpdateExchangeRateMock.callArgs = []*ExchangeRateShellMockUpdateExchangeRateParams{}
@@ -1103,6 +1113,413 @@ func (m *ExchangeRateShellMock) MinimockListExchangeRatesInspect() {
 	}
 }
 
+type mExchangeRateShellMockResolveRate struct {
+	optional           bool
+	mock               *ExchangeRateShellMock
+	defaultExpectation *ExchangeRateShellMockResolveRateExpectation
+	expectations       []*ExchangeRateShellMockResolveRateExpectation
+
+	callArgs []*ExchangeRateShellMockResolveRateParams
+	mutex    sync.RWMutex
+
+	expectedInvocations       uint64
+	expectedInvocationsOrigin string
+}
+
+// ExchangeRateShellMockResolveRateExpectation specifies expectation struct of the exchangeRateShell.ResolveRate
+type ExchangeRateShellMockResolveRateExpectation struct {
+	mock               *ExchangeRateShellMock
+	params             *ExchangeRateShellMockResolveRateParams
+	paramPtrs          *ExchangeRateShellMockResolveRateParamPtrs
+	expectationOrigins ExchangeRateShellMockResolveRateExpectationOrigins
+	results            *ExchangeRateShellMockResolveRateResults
+	returnOrigin       string
+	Counter            uint64
+}
+
+// ExchangeRateShellMockResolveRateParams contains parameters of the exchangeRateShell.ResolveRate
+type ExchangeRateShellMockResolveRateParams struct {
+	ctx  context.Context
+	from ledger.CurrencyID
+	to   ledger.CurrencyID
+	at   int64
+}
+
+// ExchangeRateShellMockResolveRateParamPtrs contains pointers to parameters of the exchangeRateShell.ResolveRate
+type ExchangeRateShellMockResolveRateParamPtrs struct {
+	ctx  *context.Context
+	from *ledger.CurrencyID
+	to   *ledger.CurrencyID
+	at   *int64
+}
+
+// ExchangeRateShellMockResolveRateResults contains results of the exchangeRateShell.ResolveRate
+type ExchangeRateShellMockResolveRateResults struct {
+	a1  ledger.Amount
+	a2  ledger.Amount
+	b1  bool
+	err error
+}
+
+// ExchangeRateShellMockResolveRateOrigins contains origins of expectations of the exchangeRateShell.ResolveRate
+type ExchangeRateShellMockResolveRateExpectationOrigins struct {
+	origin     string
+	originCtx  string
+	originFrom string
+	originTo   string
+	originAt   string
+}
+
+// Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
+// the test will fail minimock's automatic final call check if the mocked method was not called at least once.
+// Optional() makes method check to work in '0 or more' mode.
+// It is NOT RECOMMENDED to use this option unless you really need it, as default behaviour helps to
+// catch the problems when the expected method call is totally skipped during test run.
+func (mmResolveRate *mExchangeRateShellMockResolveRate) Optional() *mExchangeRateShellMockResolveRate {
+	mmResolveRate.optional = true
+	return mmResolveRate
+}
+
+// Expect sets up expected params for exchangeRateShell.ResolveRate
+func (mmResolveRate *mExchangeRateShellMockResolveRate) Expect(ctx context.Context, from ledger.CurrencyID, to ledger.CurrencyID, at int64) *mExchangeRateShellMockResolveRate {
+	if mmResolveRate.mock.funcResolveRate != nil {
+		mmResolveRate.mock.t.Fatalf("ExchangeRateShellMock.ResolveRate mock is already set by Set")
+	}
+
+	if mmResolveRate.defaultExpectation == nil {
+		mmResolveRate.defaultExpectation = &ExchangeRateShellMockResolveRateExpectation{}
+	}
+
+	if mmResolveRate.defaultExpectation.paramPtrs != nil {
+		mmResolveRate.mock.t.Fatalf("ExchangeRateShellMock.ResolveRate mock is already set by ExpectParams functions")
+	}
+
+	mmResolveRate.defaultExpectation.params = &ExchangeRateShellMockResolveRateParams{ctx, from, to, at}
+	mmResolveRate.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
+	for _, e := range mmResolveRate.expectations {
+		if minimock.Equal(e.params, mmResolveRate.defaultExpectation.params) {
+			mmResolveRate.mock.t.Fatalf("Expectation set by When has same params: %#v", *mmResolveRate.defaultExpectation.params)
+		}
+	}
+
+	return mmResolveRate
+}
+
+// ExpectCtxParam1 sets up expected param ctx for exchangeRateShell.ResolveRate
+func (mmResolveRate *mExchangeRateShellMockResolveRate) ExpectCtxParam1(ctx context.Context) *mExchangeRateShellMockResolveRate {
+	if mmResolveRate.mock.funcResolveRate != nil {
+		mmResolveRate.mock.t.Fatalf("ExchangeRateShellMock.ResolveRate mock is already set by Set")
+	}
+
+	if mmResolveRate.defaultExpectation == nil {
+		mmResolveRate.defaultExpectation = &ExchangeRateShellMockResolveRateExpectation{}
+	}
+
+	if mmResolveRate.defaultExpectation.params != nil {
+		mmResolveRate.mock.t.Fatalf("ExchangeRateShellMock.ResolveRate mock is already set by Expect")
+	}
+
+	if mmResolveRate.defaultExpectation.paramPtrs == nil {
+		mmResolveRate.defaultExpectation.paramPtrs = &ExchangeRateShellMockResolveRateParamPtrs{}
+	}
+	mmResolveRate.defaultExpectation.paramPtrs.ctx = &ctx
+	mmResolveRate.defaultExpectation.expectationOrigins.originCtx = minimock.CallerInfo(1)
+
+	return mmResolveRate
+}
+
+// ExpectFromParam2 sets up expected param from for exchangeRateShell.ResolveRate
+func (mmResolveRate *mExchangeRateShellMockResolveRate) ExpectFromParam2(from ledger.CurrencyID) *mExchangeRateShellMockResolveRate {
+	if mmResolveRate.mock.funcResolveRate != nil {
+		mmResolveRate.mock.t.Fatalf("ExchangeRateShellMock.ResolveRate mock is already set by Set")
+	}
+
+	if mmResolveRate.defaultExpectation == nil {
+		mmResolveRate.defaultExpectation = &ExchangeRateShellMockResolveRateExpectation{}
+	}
+
+	if mmResolveRate.defaultExpectation.params != nil {
+		mmResolveRate.mock.t.Fatalf("ExchangeRateShellMock.ResolveRate mock is already set by Expect")
+	}
+
+	if mmResolveRate.defaultExpectation.paramPtrs == nil {
+		mmResolveRate.defaultExpectation.paramPtrs = &ExchangeRateShellMockResolveRateParamPtrs{}
+	}
+	mmResolveRate.defaultExpectation.paramPtrs.from = &from
+	mmResolveRate.defaultExpectation.expectationOrigins.originFrom = minimock.CallerInfo(1)
+
+	return mmResolveRate
+}
+
+// ExpectToParam3 sets up expected param to for exchangeRateShell.ResolveRate
+func (mmResolveRate *mExchangeRateShellMockResolveRate) ExpectToParam3(to ledger.CurrencyID) *mExchangeRateShellMockResolveRate {
+	if mmResolveRate.mock.funcResolveRate != nil {
+		mmResolveRate.mock.t.Fatalf("ExchangeRateShellMock.ResolveRate mock is already set by Set")
+	}
+
+	if mmResolveRate.defaultExpectation == nil {
+		mmResolveRate.defaultExpectation = &ExchangeRateShellMockResolveRateExpectation{}
+	}
+
+	if mmResolveRate.defaultExpectation.params != nil {
+		mmResolveRate.mock.t.Fatalf("ExchangeRateShellMock.ResolveRate mock is already set by Expect")
+	}
+
+	if mmResolveRate.defaultExpectation.paramPtrs == nil {
+		mmResolveRate.defaultExpectation.paramPtrs = &ExchangeRateShellMockResolveRateParamPtrs{}
+	}
+	mmResolveRate.defaultExpectation.paramPtrs.to = &to
+	mmResolveRate.defaultExpectation.expectationOrigins.originTo = minimock.CallerInfo(1)
+
+	return mmResolveRate
+}
+
+// ExpectAtParam4 sets up expected param at for exchangeRateShell.ResolveRate
+func (mmResolveRate *mExchangeRateShellMockResolveRate) ExpectAtParam4(at int64) *mExchangeRateShellMockResolveRate {
+	if mmResolveRate.mock.funcResolveRate != nil {
+		mmResolveRate.mock.t.Fatalf("ExchangeRateShellMock.ResolveRate mock is already set by Set")
+	}
+
+	if mmResolveRate.defaultExpectation == nil {
+		mmResolveRate.defaultExpectation = &ExchangeRateShellMockResolveRateExpectation{}
+	}
+
+	if mmResolveRate.defaultExpectation.params != nil {
+		mmResolveRate.mock.t.Fatalf("ExchangeRateShellMock.ResolveRate mock is already set by Expect")
+	}
+
+	if mmResolveRate.defaultExpectation.paramPtrs == nil {
+		mmResolveRate.defaultExpectation.paramPtrs = &ExchangeRateShellMockResolveRateParamPtrs{}
+	}
+	mmResolveRate.defaultExpectation.paramPtrs.at = &at
+	mmResolveRate.defaultExpectation.expectationOrigins.originAt = minimock.CallerInfo(1)
+
+	return mmResolveRate
+}
+
+// Inspect accepts an inspector function that has same arguments as the exchangeRateShell.ResolveRate
+func (mmResolveRate *mExchangeRateShellMockResolveRate) Inspect(f func(ctx context.Context, from ledger.CurrencyID, to ledger.CurrencyID, at int64)) *mExchangeRateShellMockResolveRate {
+	if mmResolveRate.mock.inspectFuncResolveRate != nil {
+		mmResolveRate.mock.t.Fatalf("Inspect function is already set for ExchangeRateShellMock.ResolveRate")
+	}
+
+	mmResolveRate.mock.inspectFuncResolveRate = f
+
+	return mmResolveRate
+}
+
+// Return sets up results that will be returned by exchangeRateShell.ResolveRate
+func (mmResolveRate *mExchangeRateShellMockResolveRate) Return(a1 ledger.Amount, a2 ledger.Amount, b1 bool, err error) *ExchangeRateShellMock {
+	if mmResolveRate.mock.funcResolveRate != nil {
+		mmResolveRate.mock.t.Fatalf("ExchangeRateShellMock.ResolveRate mock is already set by Set")
+	}
+
+	if mmResolveRate.defaultExpectation == nil {
+		mmResolveRate.defaultExpectation = &ExchangeRateShellMockResolveRateExpectation{mock: mmResolveRate.mock}
+	}
+	mmResolveRate.defaultExpectation.results = &ExchangeRateShellMockResolveRateResults{a1, a2, b1, err}
+	mmResolveRate.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
+	return mmResolveRate.mock
+}
+
+// Set uses given function f to mock the exchangeRateShell.ResolveRate method
+func (mmResolveRate *mExchangeRateShellMockResolveRate) Set(f func(ctx context.Context, from ledger.CurrencyID, to ledger.CurrencyID, at int64) (a1 ledger.Amount, a2 ledger.Amount, b1 bool, err error)) *ExchangeRateShellMock {
+	if mmResolveRate.defaultExpectation != nil {
+		mmResolveRate.mock.t.Fatalf("Default expectation is already set for the exchangeRateShell.ResolveRate method")
+	}
+
+	if len(mmResolveRate.expectations) > 0 {
+		mmResolveRate.mock.t.Fatalf("Some expectations are already set for the exchangeRateShell.ResolveRate method")
+	}
+
+	mmResolveRate.mock.funcResolveRate = f
+	mmResolveRate.mock.funcResolveRateOrigin = minimock.CallerInfo(1)
+	return mmResolveRate.mock
+}
+
+// When sets expectation for the exchangeRateShell.ResolveRate which will trigger the result defined by the following
+// Then helper
+func (mmResolveRate *mExchangeRateShellMockResolveRate) When(ctx context.Context, from ledger.CurrencyID, to ledger.CurrencyID, at int64) *ExchangeRateShellMockResolveRateExpectation {
+	if mmResolveRate.mock.funcResolveRate != nil {
+		mmResolveRate.mock.t.Fatalf("ExchangeRateShellMock.ResolveRate mock is already set by Set")
+	}
+
+	expectation := &ExchangeRateShellMockResolveRateExpectation{
+		mock:               mmResolveRate.mock,
+		params:             &ExchangeRateShellMockResolveRateParams{ctx, from, to, at},
+		expectationOrigins: ExchangeRateShellMockResolveRateExpectationOrigins{origin: minimock.CallerInfo(1)},
+	}
+	mmResolveRate.expectations = append(mmResolveRate.expectations, expectation)
+	return expectation
+}
+
+// Then sets up exchangeRateShell.ResolveRate return parameters for the expectation previously defined by the When method
+func (e *ExchangeRateShellMockResolveRateExpectation) Then(a1 ledger.Amount, a2 ledger.Amount, b1 bool, err error) *ExchangeRateShellMock {
+	e.results = &ExchangeRateShellMockResolveRateResults{a1, a2, b1, err}
+	return e.mock
+}
+
+// Times sets number of times exchangeRateShell.ResolveRate should be invoked
+func (mmResolveRate *mExchangeRateShellMockResolveRate) Times(n uint64) *mExchangeRateShellMockResolveRate {
+	if n == 0 {
+		mmResolveRate.mock.t.Fatalf("Times of ExchangeRateShellMock.ResolveRate mock can not be zero")
+	}
+	mm_atomic.StoreUint64(&mmResolveRate.expectedInvocations, n)
+	mmResolveRate.expectedInvocationsOrigin = minimock.CallerInfo(1)
+	return mmResolveRate
+}
+
+func (mmResolveRate *mExchangeRateShellMockResolveRate) invocationsDone() bool {
+	if len(mmResolveRate.expectations) == 0 && mmResolveRate.defaultExpectation == nil && mmResolveRate.mock.funcResolveRate == nil {
+		return true
+	}
+
+	totalInvocations := mm_atomic.LoadUint64(&mmResolveRate.mock.afterResolveRateCounter)
+	expectedInvocations := mm_atomic.LoadUint64(&mmResolveRate.expectedInvocations)
+
+	return totalInvocations > 0 && (expectedInvocations == 0 || expectedInvocations == totalInvocations)
+}
+
+// ResolveRate implements exchangeRateShell
+func (mmResolveRate *ExchangeRateShellMock) ResolveRate(ctx context.Context, from ledger.CurrencyID, to ledger.CurrencyID, at int64) (a1 ledger.Amount, a2 ledger.Amount, b1 bool, err error) {
+	mm_atomic.AddUint64(&mmResolveRate.beforeResolveRateCounter, 1)
+	defer mm_atomic.AddUint64(&mmResolveRate.afterResolveRateCounter, 1)
+
+	mmResolveRate.t.Helper()
+
+	if mmResolveRate.inspectFuncResolveRate != nil {
+		mmResolveRate.inspectFuncResolveRate(ctx, from, to, at)
+	}
+
+	mm_params := ExchangeRateShellMockResolveRateParams{ctx, from, to, at}
+
+	// Record call args
+	mmResolveRate.ResolveRateMock.mutex.Lock()
+	mmResolveRate.ResolveRateMock.callArgs = append(mmResolveRate.ResolveRateMock.callArgs, &mm_params)
+	mmResolveRate.ResolveRateMock.mutex.Unlock()
+
+	for _, e := range mmResolveRate.ResolveRateMock.expectations {
+		if minimock.Equal(*e.params, mm_params) {
+			mm_atomic.AddUint64(&e.Counter, 1)
+			return e.results.a1, e.results.a2, e.results.b1, e.results.err
+		}
+	}
+
+	if mmResolveRate.ResolveRateMock.defaultExpectation != nil {
+		mm_atomic.AddUint64(&mmResolveRate.ResolveRateMock.defaultExpectation.Counter, 1)
+		mm_want := mmResolveRate.ResolveRateMock.defaultExpectation.params
+		mm_want_ptrs := mmResolveRate.ResolveRateMock.defaultExpectation.paramPtrs
+
+		mm_got := ExchangeRateShellMockResolveRateParams{ctx, from, to, at}
+
+		if mm_want_ptrs != nil {
+
+			if mm_want_ptrs.ctx != nil && !minimock.Equal(*mm_want_ptrs.ctx, mm_got.ctx) {
+				mmResolveRate.t.Errorf("ExchangeRateShellMock.ResolveRate got unexpected parameter ctx, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmResolveRate.ResolveRateMock.defaultExpectation.expectationOrigins.originCtx, *mm_want_ptrs.ctx, mm_got.ctx, minimock.Diff(*mm_want_ptrs.ctx, mm_got.ctx))
+			}
+
+			if mm_want_ptrs.from != nil && !minimock.Equal(*mm_want_ptrs.from, mm_got.from) {
+				mmResolveRate.t.Errorf("ExchangeRateShellMock.ResolveRate got unexpected parameter from, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmResolveRate.ResolveRateMock.defaultExpectation.expectationOrigins.originFrom, *mm_want_ptrs.from, mm_got.from, minimock.Diff(*mm_want_ptrs.from, mm_got.from))
+			}
+
+			if mm_want_ptrs.to != nil && !minimock.Equal(*mm_want_ptrs.to, mm_got.to) {
+				mmResolveRate.t.Errorf("ExchangeRateShellMock.ResolveRate got unexpected parameter to, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmResolveRate.ResolveRateMock.defaultExpectation.expectationOrigins.originTo, *mm_want_ptrs.to, mm_got.to, minimock.Diff(*mm_want_ptrs.to, mm_got.to))
+			}
+
+			if mm_want_ptrs.at != nil && !minimock.Equal(*mm_want_ptrs.at, mm_got.at) {
+				mmResolveRate.t.Errorf("ExchangeRateShellMock.ResolveRate got unexpected parameter at, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmResolveRate.ResolveRateMock.defaultExpectation.expectationOrigins.originAt, *mm_want_ptrs.at, mm_got.at, minimock.Diff(*mm_want_ptrs.at, mm_got.at))
+			}
+
+		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
+			mmResolveRate.t.Errorf("ExchangeRateShellMock.ResolveRate got unexpected parameters, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+				mmResolveRate.ResolveRateMock.defaultExpectation.expectationOrigins.origin, *mm_want, mm_got, minimock.Diff(*mm_want, mm_got))
+		}
+
+		mm_results := mmResolveRate.ResolveRateMock.defaultExpectation.results
+		if mm_results == nil {
+			mmResolveRate.t.Fatal("No results are set for the ExchangeRateShellMock.ResolveRate")
+		}
+		return (*mm_results).a1, (*mm_results).a2, (*mm_results).b1, (*mm_results).err
+	}
+	if mmResolveRate.funcResolveRate != nil {
+		return mmResolveRate.funcResolveRate(ctx, from, to, at)
+	}
+	mmResolveRate.t.Fatalf("Unexpected call to ExchangeRateShellMock.ResolveRate. %v %v %v %v", ctx, from, to, at)
+	return
+}
+
+// ResolveRateAfterCounter returns a count of finished ExchangeRateShellMock.ResolveRate invocations
+func (mmResolveRate *ExchangeRateShellMock) ResolveRateAfterCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmResolveRate.afterResolveRateCounter)
+}
+
+// ResolveRateBeforeCounter returns a count of ExchangeRateShellMock.ResolveRate invocations
+func (mmResolveRate *ExchangeRateShellMock) ResolveRateBeforeCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmResolveRate.beforeResolveRateCounter)
+}
+
+// Calls returns a list of arguments used in each call to ExchangeRateShellMock.ResolveRate.
+// The list is in the same order as the calls were made (i.e. recent calls have a higher index)
+func (mmResolveRate *mExchangeRateShellMockResolveRate) Calls() []*ExchangeRateShellMockResolveRateParams {
+	mmResolveRate.mutex.RLock()
+
+	argCopy := make([]*ExchangeRateShellMockResolveRateParams, len(mmResolveRate.callArgs))
+	copy(argCopy, mmResolveRate.callArgs)
+
+	mmResolveRate.mutex.RUnlock()
+
+	return argCopy
+}
+
+// MinimockResolveRateDone returns true if the count of the ResolveRate invocations corresponds
+// the number of defined expectations
+func (m *ExchangeRateShellMock) MinimockResolveRateDone() bool {
+	if m.ResolveRateMock.optional {
+		// Optional methods provide '0 or more' call count restriction.
+		return true
+	}
+
+	for _, e := range m.ResolveRateMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			return false
+		}
+	}
+
+	return m.ResolveRateMock.invocationsDone()
+}
+
+// MinimockResolveRateInspect logs each unmet expectation
+func (m *ExchangeRateShellMock) MinimockResolveRateInspect() {
+	for _, e := range m.ResolveRateMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			m.t.Errorf("Expected call to ExchangeRateShellMock.ResolveRate at\n%s with params: %#v", e.expectationOrigins.origin, *e.params)
+		}
+	}
+
+	afterResolveRateCounter := mm_atomic.LoadUint64(&m.afterResolveRateCounter)
+	// if default expectation was set then invocations count should be greater than zero
+	if m.ResolveRateMock.defaultExpectation != nil && afterResolveRateCounter < 1 {
+		if m.ResolveRateMock.defaultExpectation.params == nil {
+			m.t.Errorf("Expected call to ExchangeRateShellMock.ResolveRate at\n%s", m.ResolveRateMock.defaultExpectation.returnOrigin)
+		} else {
+			m.t.Errorf("Expected call to ExchangeRateShellMock.ResolveRate at\n%s with params: %#v", m.ResolveRateMock.defaultExpectation.expectationOrigins.origin, *m.ResolveRateMock.defaultExpectation.params)
+		}
+	}
+	// if func was set then invocations count should be greater than zero
+	if m.funcResolveRate != nil && afterResolveRateCounter < 1 {
+		m.t.Errorf("Expected call to ExchangeRateShellMock.ResolveRate at\n%s", m.funcResolveRateOrigin)
+	}
+
+	if !m.ResolveRateMock.invocationsDone() && afterResolveRateCounter > 0 {
+		m.t.Errorf("Expected %d calls to ExchangeRateShellMock.ResolveRate at\n%s but found %d calls",
+			mm_atomic.LoadUint64(&m.ResolveRateMock.expectedInvocations), m.ResolveRateMock.expectedInvocationsOrigin, afterResolveRateCounter)
+	}
+}
+
 type mExchangeRateShellMockUpdateExchangeRate struct {
 	optional           bool
 	mock               *ExchangeRateShellMock
@@ -1488,6 +1905,8 @@ func (m *ExchangeRateShellMock) MinimockFinish() {
 
 			m.MinimockListExchangeRatesInspect()
 
+			m.MinimockResolveRateInspect()
+
 			m.MinimockUpdateExchangeRateInspect()
 		}
 	})
@@ -1515,5 +1934,6 @@ func (m *ExchangeRateShellMock) minimockDone() bool {
 		m.MinimockCreateExchangeRateDone() &&
 		m.MinimockDeleteExchangeRateDone() &&
 		m.MinimockListExchangeRatesDone() &&
+		m.MinimockResolveRateDone() &&
 		m.MinimockUpdateExchangeRateDone()
 }

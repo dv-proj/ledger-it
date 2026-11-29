@@ -189,6 +189,14 @@ func TestDefaultChart(t *testing.T) {
 	kinds := map[KindID]bool{}
 	for _, a := range chart {
 		kinds[a.Kind] = true
+		// Под капиталом - только счета итога закрытия периода.
+		if a.Kind == KindEquity {
+			if len(a.Children) != 2 || a.Children[0].PeriodClose != PeriodCloseIncome ||
+				a.Children[1].PeriodClose != PeriodCloseExpense {
+				t.Errorf("equity root children = %+v", a.Children)
+			}
+			continue
+		}
 		if len(a.Children) != 0 {
 			t.Errorf("root %q has children", a.Code)
 		}

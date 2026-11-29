@@ -32,7 +32,7 @@ const windows: {name: string; component: Component; table: string; editor: strin
   },
   {
     name: 'locations', component: LocationsDialog, table: '.table-wrap', editor: 'LocationEditDialog', ids: ['1', '2'],
-    setup: () => void vi.mocked(locationService.listLocations).mockResolvedValue({locations: [1, 2].map((i) => ({id: String(i), code: `L${i}`, name: `Loc ${i}`, has_stocks: false, has_operations: false}))}),
+    setup: () => void vi.mocked(locationService.listLocations).mockResolvedValue({locations: [1, 2].map((i) => ({id: String(i), code: `L${i}`, name: `Loc ${i}`, has_stocks: false, has_operations: false, account: undefined, currency: undefined}))}),
   },
   {
     name: 'currencies', component: CurrenciesDialog, table: '.table-wrap', editor: 'CurrencyEditDialog', ids: ['EUR', 'USD'],

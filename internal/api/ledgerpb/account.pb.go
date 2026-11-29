@@ -75,6 +75,177 @@ func (InheritedFlag) EnumDescriptor() ([]byte, []int) {
 	return file_account_proto_rawDescGZIP(), []int{0}
 }
 
+type AccountUsageRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AccountUsageRequest) Reset() {
+	*x = AccountUsageRequest{}
+	mi := &file_account_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountUsageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountUsageRequest) ProtoMessage() {}
+
+func (x *AccountUsageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_account_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountUsageRequest.ProtoReflect.Descriptor instead.
+func (*AccountUsageRequest) Descriptor() ([]byte, []int) {
+	return file_account_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *AccountUsageRequest) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+// AccountUsageItem - число ссылок одного вида; label_key - ключ перевода подписи (например,
+// "account_usage.ledger_posted"), count - число.
+type AccountUsageItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	LabelKey      string                 `protobuf:"bytes,1,opt,name=label_key,json=labelKey,proto3" json:"label_key,omitempty"`
+	Count         int64                  `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AccountUsageItem) Reset() {
+	*x = AccountUsageItem{}
+	mi := &file_account_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountUsageItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountUsageItem) ProtoMessage() {}
+
+func (x *AccountUsageItem) ProtoReflect() protoreflect.Message {
+	mi := &file_account_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountUsageItem.ProtoReflect.Descriptor instead.
+func (*AccountUsageItem) Descriptor() ([]byte, []int) {
+	return file_account_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *AccountUsageItem) GetLabelKey() string {
+	if x != nil {
+		return x.LabelKey
+	}
+	return ""
+}
+
+func (x *AccountUsageItem) GetCount() int64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+// AccountUsage - использование счета. needs_target - удаление требует целевого счета (есть ссылки или субсчета);
+// needs_postable_target - переносятся проводки или ссылки (целевой счет не может быть виртуальным или торговым; иначе
+// переносятся только субсчета). items - ненулевые счетчики в порядке показа: проводки проведенные и черновики,
+// документы по видам, ссылки настроек, субсчета, складские остатки. warnings - не мешающие удалению (проводки в
+// закрытом периоде: error.account_delete_closed_period {date, count}, поле "id").
+type AccountUsage struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	NeedsTarget         bool                   `protobuf:"varint,1,opt,name=needs_target,json=needsTarget,proto3" json:"needs_target,omitempty"`
+	NeedsPostableTarget bool                   `protobuf:"varint,2,opt,name=needs_postable_target,json=needsPostableTarget,proto3" json:"needs_postable_target,omitempty"`
+	Items               []*AccountUsageItem    `protobuf:"bytes,3,rep,name=items,proto3" json:"items,omitempty"`
+	Warnings            []*Violation           `protobuf:"bytes,4,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *AccountUsage) Reset() {
+	*x = AccountUsage{}
+	mi := &file_account_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountUsage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountUsage) ProtoMessage() {}
+
+func (x *AccountUsage) ProtoReflect() protoreflect.Message {
+	mi := &file_account_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountUsage.ProtoReflect.Descriptor instead.
+func (*AccountUsage) Descriptor() ([]byte, []int) {
+	return file_account_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *AccountUsage) GetNeedsTarget() bool {
+	if x != nil {
+		return x.NeedsTarget
+	}
+	return false
+}
+
+func (x *AccountUsage) GetNeedsPostableTarget() bool {
+	if x != nil {
+		return x.NeedsPostableTarget
+	}
+	return false
+}
+
+func (x *AccountUsage) GetItems() []*AccountUsageItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *AccountUsage) GetWarnings() []*Violation {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
+}
+
 type ListKindsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -83,7 +254,7 @@ type ListKindsRequest struct {
 
 func (x *ListKindsRequest) Reset() {
 	*x = ListKindsRequest{}
-	mi := &file_account_proto_msgTypes[0]
+	mi := &file_account_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -95,7 +266,7 @@ func (x *ListKindsRequest) String() string {
 func (*ListKindsRequest) ProtoMessage() {}
 
 func (x *ListKindsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_account_proto_msgTypes[0]
+	mi := &file_account_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -108,7 +279,7 @@ func (x *ListKindsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListKindsRequest.ProtoReflect.Descriptor instead.
 func (*ListKindsRequest) Descriptor() ([]byte, []int) {
-	return file_account_proto_rawDescGZIP(), []int{0}
+	return file_account_proto_rawDescGZIP(), []int{3}
 }
 
 // Kind - вид счета.
@@ -125,7 +296,7 @@ type Kind struct {
 
 func (x *Kind) Reset() {
 	*x = Kind{}
-	mi := &file_account_proto_msgTypes[1]
+	mi := &file_account_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -137,7 +308,7 @@ func (x *Kind) String() string {
 func (*Kind) ProtoMessage() {}
 
 func (x *Kind) ProtoReflect() protoreflect.Message {
-	mi := &file_account_proto_msgTypes[1]
+	mi := &file_account_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -150,7 +321,7 @@ func (x *Kind) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Kind.ProtoReflect.Descriptor instead.
 func (*Kind) Descriptor() ([]byte, []int) {
-	return file_account_proto_rawDescGZIP(), []int{1}
+	return file_account_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Kind) GetId() string {
@@ -183,7 +354,7 @@ type ListKindsResponse struct {
 
 func (x *ListKindsResponse) Reset() {
 	*x = ListKindsResponse{}
-	mi := &file_account_proto_msgTypes[2]
+	mi := &file_account_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -195,7 +366,7 @@ func (x *ListKindsResponse) String() string {
 func (*ListKindsResponse) ProtoMessage() {}
 
 func (x *ListKindsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_account_proto_msgTypes[2]
+	mi := &file_account_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -208,7 +379,7 @@ func (x *ListKindsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListKindsResponse.ProtoReflect.Descriptor instead.
 func (*ListKindsResponse) Descriptor() ([]byte, []int) {
-	return file_account_proto_rawDescGZIP(), []int{2}
+	return file_account_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListKindsResponse) GetKinds() []*Kind {
@@ -247,7 +418,7 @@ type AccountInput struct {
 
 func (x *AccountInput) Reset() {
 	*x = AccountInput{}
-	mi := &file_account_proto_msgTypes[3]
+	mi := &file_account_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -259,7 +430,7 @@ func (x *AccountInput) String() string {
 func (*AccountInput) ProtoMessage() {}
 
 func (x *AccountInput) ProtoReflect() protoreflect.Message {
-	mi := &file_account_proto_msgTypes[3]
+	mi := &file_account_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -272,7 +443,7 @@ func (x *AccountInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountInput.ProtoReflect.Descriptor instead.
 func (*AccountInput) Descriptor() ([]byte, []int) {
-	return file_account_proto_rawDescGZIP(), []int{3}
+	return file_account_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *AccountInput) GetParentId() int64 {
@@ -341,7 +512,7 @@ type UpdateAccountRequest struct {
 
 func (x *UpdateAccountRequest) Reset() {
 	*x = UpdateAccountRequest{}
-	mi := &file_account_proto_msgTypes[4]
+	mi := &file_account_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -353,7 +524,7 @@ func (x *UpdateAccountRequest) String() string {
 func (*UpdateAccountRequest) ProtoMessage() {}
 
 func (x *UpdateAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_account_proto_msgTypes[4]
+	mi := &file_account_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -366,7 +537,7 @@ func (x *UpdateAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAccountRequest.ProtoReflect.Descriptor instead.
 func (*UpdateAccountRequest) Descriptor() ([]byte, []int) {
-	return file_account_proto_rawDescGZIP(), []int{4}
+	return file_account_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *UpdateAccountRequest) GetId() int64 {
@@ -383,16 +554,19 @@ func (x *UpdateAccountRequest) GetAccount() *AccountInput {
 	return nil
 }
 
+// DeleteAccountRequest - удаление счета id; target_account_id - целевой счет переноса (0 - без переноса, допустимо
+// только если AccountUsage.needs_target = false).
 type DeleteAccountRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Id              int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	TargetAccountId int64                  `protobuf:"varint,2,opt,name=target_account_id,json=targetAccountId,proto3" json:"target_account_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *DeleteAccountRequest) Reset() {
 	*x = DeleteAccountRequest{}
-	mi := &file_account_proto_msgTypes[5]
+	mi := &file_account_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -404,7 +578,7 @@ func (x *DeleteAccountRequest) String() string {
 func (*DeleteAccountRequest) ProtoMessage() {}
 
 func (x *DeleteAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_account_proto_msgTypes[5]
+	mi := &file_account_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -417,12 +591,19 @@ func (x *DeleteAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAccountRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAccountRequest) Descriptor() ([]byte, []int) {
-	return file_account_proto_rawDescGZIP(), []int{5}
+	return file_account_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DeleteAccountRequest) GetId() int64 {
 	if x != nil {
 		return x.Id
+	}
+	return 0
+}
+
+func (x *DeleteAccountRequest) GetTargetAccountId() int64 {
+	if x != nil {
+		return x.TargetAccountId
 	}
 	return 0
 }
@@ -448,7 +629,7 @@ type AccountResult struct {
 
 func (x *AccountResult) Reset() {
 	*x = AccountResult{}
-	mi := &file_account_proto_msgTypes[6]
+	mi := &file_account_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -460,7 +641,7 @@ func (x *AccountResult) String() string {
 func (*AccountResult) ProtoMessage() {}
 
 func (x *AccountResult) ProtoReflect() protoreflect.Message {
-	mi := &file_account_proto_msgTypes[6]
+	mi := &file_account_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -473,7 +654,7 @@ func (x *AccountResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountResult.ProtoReflect.Descriptor instead.
 func (*AccountResult) Descriptor() ([]byte, []int) {
-	return file_account_proto_rawDescGZIP(), []int{6}
+	return file_account_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *AccountResult) GetAccount() *Account {
@@ -490,11 +671,11 @@ func (x *AccountResult) GetViolations() []*Violation {
 	return nil
 }
 
-// DeleteAccountResponse - нарушения при удалении (поле "id"): error.account_has_children,
-// error.account_has_operations, error.account_income_of_counterparty {full_code} (счет задан счетом источника
-// поступлений контрагента), error.account_writeoff_of_counterparty {full_code} (счет задан счетом списания
-// контрагента), error.account_default_of_item_group {full_code} (счет задан счетом учета по умолчанию
-// группы номенклатуры).
+// DeleteAccountResponse - нарушения при удалении. Поле "target_account_id": целевой счет не задан, когда нужен;
+// неизвестен; другого вида или другой валюты; удаляемый счет или его потомок; виртуальный или торговый, когда
+// переносятся проводки или ссылки; код субсчета совпадет с кодом потомка целевого счета {full_code}; перенос сделает
+// документ некорректным (одинаковые счета там, где они должны различаться: строка и шапка движения по счету, «откуда»
+// и «куда» обмена и т. п.; {document}). Поле "id": торговый счет валюты или виртуальная группа торговых счетов.
 type DeleteAccountResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Violations    []*Violation           `protobuf:"bytes,1,rep,name=violations,proto3" json:"violations,omitempty"`
@@ -504,7 +685,7 @@ type DeleteAccountResponse struct {
 
 func (x *DeleteAccountResponse) Reset() {
 	*x = DeleteAccountResponse{}
-	mi := &file_account_proto_msgTypes[7]
+	mi := &file_account_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -516,7 +697,7 @@ func (x *DeleteAccountResponse) String() string {
 func (*DeleteAccountResponse) ProtoMessage() {}
 
 func (x *DeleteAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_account_proto_msgTypes[7]
+	mi := &file_account_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -529,7 +710,7 @@ func (x *DeleteAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAccountResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAccountResponse) Descriptor() ([]byte, []int) {
-	return file_account_proto_rawDescGZIP(), []int{7}
+	return file_account_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DeleteAccountResponse) GetViolations() []*Violation {
@@ -547,7 +728,7 @@ type ListAccountsRequest struct {
 
 func (x *ListAccountsRequest) Reset() {
 	*x = ListAccountsRequest{}
-	mi := &file_account_proto_msgTypes[8]
+	mi := &file_account_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -559,7 +740,7 @@ func (x *ListAccountsRequest) String() string {
 func (*ListAccountsRequest) ProtoMessage() {}
 
 func (x *ListAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_account_proto_msgTypes[8]
+	mi := &file_account_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -572,7 +753,7 @@ func (x *ListAccountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccountsRequest.ProtoReflect.Descriptor instead.
 func (*ListAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_account_proto_rawDescGZIP(), []int{8}
+	return file_account_proto_rawDescGZIP(), []int{11}
 }
 
 // CurrencyPair - пара валют, для которой нет курса пересчета.
@@ -586,7 +767,7 @@ type CurrencyPair struct {
 
 func (x *CurrencyPair) Reset() {
 	*x = CurrencyPair{}
-	mi := &file_account_proto_msgTypes[9]
+	mi := &file_account_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -598,7 +779,7 @@ func (x *CurrencyPair) String() string {
 func (*CurrencyPair) ProtoMessage() {}
 
 func (x *CurrencyPair) ProtoReflect() protoreflect.Message {
-	mi := &file_account_proto_msgTypes[9]
+	mi := &file_account_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -611,7 +792,7 @@ func (x *CurrencyPair) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CurrencyPair.ProtoReflect.Descriptor instead.
 func (*CurrencyPair) Descriptor() ([]byte, []int) {
-	return file_account_proto_rawDescGZIP(), []int{9}
+	return file_account_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CurrencyPair) GetFromCurrencyId() string {
@@ -683,7 +864,7 @@ type Account struct {
 
 func (x *Account) Reset() {
 	*x = Account{}
-	mi := &file_account_proto_msgTypes[10]
+	mi := &file_account_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -695,7 +876,7 @@ func (x *Account) String() string {
 func (*Account) ProtoMessage() {}
 
 func (x *Account) ProtoReflect() protoreflect.Message {
-	mi := &file_account_proto_msgTypes[10]
+	mi := &file_account_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -708,7 +889,7 @@ func (x *Account) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Account.ProtoReflect.Descriptor instead.
 func (*Account) Descriptor() ([]byte, []int) {
-	return file_account_proto_rawDescGZIP(), []int{10}
+	return file_account_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Account) GetId() int64 {
@@ -874,7 +1055,7 @@ type ListAccountsResponse struct {
 
 func (x *ListAccountsResponse) Reset() {
 	*x = ListAccountsResponse{}
-	mi := &file_account_proto_msgTypes[11]
+	mi := &file_account_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -886,7 +1067,7 @@ func (x *ListAccountsResponse) String() string {
 func (*ListAccountsResponse) ProtoMessage() {}
 
 func (x *ListAccountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_account_proto_msgTypes[11]
+	mi := &file_account_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -899,7 +1080,7 @@ func (x *ListAccountsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccountsResponse.ProtoReflect.Descriptor instead.
 func (*ListAccountsResponse) Descriptor() ([]byte, []int) {
-	return file_account_proto_rawDescGZIP(), []int{11}
+	return file_account_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListAccountsResponse) GetAccounts() []*Account {
@@ -913,7 +1094,17 @@ var File_account_proto protoreflect.FileDescriptor
 
 const file_account_proto_rawDesc = "" +
 	"\n" +
-	"\raccount.proto\x12\x06ledger\x1a\fcommon.proto\"\x12\n" +
+	"\raccount.proto\x12\x06ledger\x1a\fcommon.proto\"%\n" +
+	"\x13AccountUsageRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"E\n" +
+	"\x10AccountUsageItem\x12\x1b\n" +
+	"\tlabel_key\x18\x01 \x01(\tR\blabelKey\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x03R\x05count\"\xc4\x01\n" +
+	"\fAccountUsage\x12!\n" +
+	"\fneeds_target\x18\x01 \x01(\bR\vneedsTarget\x122\n" +
+	"\x15needs_postable_target\x18\x02 \x01(\bR\x13needsPostableTarget\x12.\n" +
+	"\x05items\x18\x03 \x03(\v2\x18.ledger.AccountUsageItemR\x05items\x12-\n" +
+	"\bwarnings\x18\x04 \x03(\v2\x11.ledger.ViolationR\bwarnings\"\x12\n" +
 	"\x10ListKindsRequest\"K\n" +
 	"\x04Kind\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -934,9 +1125,10 @@ const file_account_proto_rawDesc = "" +
 	"\rmoney_account\x18\b \x01(\x0e2\x15.ledger.InheritedFlagR\fmoneyAccount\"V\n" +
 	"\x14UpdateAccountRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12.\n" +
-	"\aaccount\x18\x02 \x01(\v2\x14.ledger.AccountInputR\aaccount\"&\n" +
+	"\aaccount\x18\x02 \x01(\v2\x14.ledger.AccountInputR\aaccount\"R\n" +
 	"\x14DeleteAccountRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\"m\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12*\n" +
+	"\x11target_account_id\x18\x02 \x01(\x03R\x0ftargetAccountId\"m\n" +
 	"\rAccountResult\x12)\n" +
 	"\aaccount\x18\x01 \x01(\v2\x0f.ledger.AccountR\aaccount\x121\n" +
 	"\n" +
@@ -981,12 +1173,13 @@ const file_account_proto_rawDesc = "" +
 	"\rInheritedFlag\x12\x1e\n" +
 	"\x1aINHERITED_FLAG_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12INHERITED_FLAG_YES\x10\x01\x12\x15\n" +
-	"\x11INHERITED_FLAG_NO\x10\x022\xef\x02\n" +
+	"\x11INHERITED_FLAG_NO\x10\x022\xb5\x03\n" +
 	"\x0eAccountService\x12I\n" +
 	"\fListAccounts\x12\x1b.ledger.ListAccountsRequest\x1a\x1c.ledger.ListAccountsResponse\x12@\n" +
 	"\tListKinds\x12\x18.ledger.ListKindsRequest\x1a\x19.ledger.ListKindsResponse\x12<\n" +
 	"\rCreateAccount\x12\x14.ledger.AccountInput\x1a\x15.ledger.AccountResult\x12D\n" +
-	"\rUpdateAccount\x12\x1c.ledger.UpdateAccountRequest\x1a\x15.ledger.AccountResult\x12L\n" +
+	"\rUpdateAccount\x12\x1c.ledger.UpdateAccountRequest\x1a\x15.ledger.AccountResult\x12D\n" +
+	"\x0fGetAccountUsage\x12\x1b.ledger.AccountUsageRequest\x1a\x14.ledger.AccountUsage\x12L\n" +
 	"\rDeleteAccount\x12\x1c.ledger.DeleteAccountRequest\x1a\x1d.ledger.DeleteAccountResponseB=Z;github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpbb\x06proto3"
 
 var (
@@ -1002,55 +1195,62 @@ func file_account_proto_rawDescGZIP() []byte {
 }
 
 var file_account_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_account_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_account_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_account_proto_goTypes = []any{
 	(InheritedFlag)(0),            // 0: ledger.InheritedFlag
-	(*ListKindsRequest)(nil),      // 1: ledger.ListKindsRequest
-	(*Kind)(nil),                  // 2: ledger.Kind
-	(*ListKindsResponse)(nil),     // 3: ledger.ListKindsResponse
-	(*AccountInput)(nil),          // 4: ledger.AccountInput
-	(*UpdateAccountRequest)(nil),  // 5: ledger.UpdateAccountRequest
-	(*DeleteAccountRequest)(nil),  // 6: ledger.DeleteAccountRequest
-	(*AccountResult)(nil),         // 7: ledger.AccountResult
-	(*DeleteAccountResponse)(nil), // 8: ledger.DeleteAccountResponse
-	(*ListAccountsRequest)(nil),   // 9: ledger.ListAccountsRequest
-	(*CurrencyPair)(nil),          // 10: ledger.CurrencyPair
-	(*Account)(nil),               // 11: ledger.Account
-	(*ListAccountsResponse)(nil),  // 12: ledger.ListAccountsResponse
-	(*Violation)(nil),             // 13: ledger.Violation
-	(*Currency)(nil),              // 14: ledger.Currency
-	(*CounterpartyRef)(nil),       // 15: ledger.CounterpartyRef
+	(*AccountUsageRequest)(nil),   // 1: ledger.AccountUsageRequest
+	(*AccountUsageItem)(nil),      // 2: ledger.AccountUsageItem
+	(*AccountUsage)(nil),          // 3: ledger.AccountUsage
+	(*ListKindsRequest)(nil),      // 4: ledger.ListKindsRequest
+	(*Kind)(nil),                  // 5: ledger.Kind
+	(*ListKindsResponse)(nil),     // 6: ledger.ListKindsResponse
+	(*AccountInput)(nil),          // 7: ledger.AccountInput
+	(*UpdateAccountRequest)(nil),  // 8: ledger.UpdateAccountRequest
+	(*DeleteAccountRequest)(nil),  // 9: ledger.DeleteAccountRequest
+	(*AccountResult)(nil),         // 10: ledger.AccountResult
+	(*DeleteAccountResponse)(nil), // 11: ledger.DeleteAccountResponse
+	(*ListAccountsRequest)(nil),   // 12: ledger.ListAccountsRequest
+	(*CurrencyPair)(nil),          // 13: ledger.CurrencyPair
+	(*Account)(nil),               // 14: ledger.Account
+	(*ListAccountsResponse)(nil),  // 15: ledger.ListAccountsResponse
+	(*Violation)(nil),             // 16: ledger.Violation
+	(*Currency)(nil),              // 17: ledger.Currency
+	(*CounterpartyRef)(nil),       // 18: ledger.CounterpartyRef
 }
 var file_account_proto_depIdxs = []int32{
-	2,  // 0: ledger.ListKindsResponse.kinds:type_name -> ledger.Kind
-	0,  // 1: ledger.AccountInput.counterparty_required:type_name -> ledger.InheritedFlag
-	0,  // 2: ledger.AccountInput.money_account:type_name -> ledger.InheritedFlag
-	4,  // 3: ledger.UpdateAccountRequest.account:type_name -> ledger.AccountInput
-	11, // 4: ledger.AccountResult.account:type_name -> ledger.Account
-	13, // 5: ledger.AccountResult.violations:type_name -> ledger.Violation
-	13, // 6: ledger.DeleteAccountResponse.violations:type_name -> ledger.Violation
-	14, // 7: ledger.Account.currency:type_name -> ledger.Currency
-	10, // 8: ledger.Account.missing_rates:type_name -> ledger.CurrencyPair
-	0,  // 9: ledger.Account.counterparty_required:type_name -> ledger.InheritedFlag
-	15, // 10: ledger.Account.default_counterparty:type_name -> ledger.CounterpartyRef
-	15, // 11: ledger.Account.default_counterparty_effective:type_name -> ledger.CounterpartyRef
-	0,  // 12: ledger.Account.money_account:type_name -> ledger.InheritedFlag
-	11, // 13: ledger.ListAccountsResponse.accounts:type_name -> ledger.Account
-	9,  // 14: ledger.AccountService.ListAccounts:input_type -> ledger.ListAccountsRequest
-	1,  // 15: ledger.AccountService.ListKinds:input_type -> ledger.ListKindsRequest
-	4,  // 16: ledger.AccountService.CreateAccount:input_type -> ledger.AccountInput
-	5,  // 17: ledger.AccountService.UpdateAccount:input_type -> ledger.UpdateAccountRequest
-	6,  // 18: ledger.AccountService.DeleteAccount:input_type -> ledger.DeleteAccountRequest
-	12, // 19: ledger.AccountService.ListAccounts:output_type -> ledger.ListAccountsResponse
-	3,  // 20: ledger.AccountService.ListKinds:output_type -> ledger.ListKindsResponse
-	7,  // 21: ledger.AccountService.CreateAccount:output_type -> ledger.AccountResult
-	7,  // 22: ledger.AccountService.UpdateAccount:output_type -> ledger.AccountResult
-	8,  // 23: ledger.AccountService.DeleteAccount:output_type -> ledger.DeleteAccountResponse
-	19, // [19:24] is the sub-list for method output_type
-	14, // [14:19] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	2,  // 0: ledger.AccountUsage.items:type_name -> ledger.AccountUsageItem
+	16, // 1: ledger.AccountUsage.warnings:type_name -> ledger.Violation
+	5,  // 2: ledger.ListKindsResponse.kinds:type_name -> ledger.Kind
+	0,  // 3: ledger.AccountInput.counterparty_required:type_name -> ledger.InheritedFlag
+	0,  // 4: ledger.AccountInput.money_account:type_name -> ledger.InheritedFlag
+	7,  // 5: ledger.UpdateAccountRequest.account:type_name -> ledger.AccountInput
+	14, // 6: ledger.AccountResult.account:type_name -> ledger.Account
+	16, // 7: ledger.AccountResult.violations:type_name -> ledger.Violation
+	16, // 8: ledger.DeleteAccountResponse.violations:type_name -> ledger.Violation
+	17, // 9: ledger.Account.currency:type_name -> ledger.Currency
+	13, // 10: ledger.Account.missing_rates:type_name -> ledger.CurrencyPair
+	0,  // 11: ledger.Account.counterparty_required:type_name -> ledger.InheritedFlag
+	18, // 12: ledger.Account.default_counterparty:type_name -> ledger.CounterpartyRef
+	18, // 13: ledger.Account.default_counterparty_effective:type_name -> ledger.CounterpartyRef
+	0,  // 14: ledger.Account.money_account:type_name -> ledger.InheritedFlag
+	14, // 15: ledger.ListAccountsResponse.accounts:type_name -> ledger.Account
+	12, // 16: ledger.AccountService.ListAccounts:input_type -> ledger.ListAccountsRequest
+	4,  // 17: ledger.AccountService.ListKinds:input_type -> ledger.ListKindsRequest
+	7,  // 18: ledger.AccountService.CreateAccount:input_type -> ledger.AccountInput
+	8,  // 19: ledger.AccountService.UpdateAccount:input_type -> ledger.UpdateAccountRequest
+	1,  // 20: ledger.AccountService.GetAccountUsage:input_type -> ledger.AccountUsageRequest
+	9,  // 21: ledger.AccountService.DeleteAccount:input_type -> ledger.DeleteAccountRequest
+	15, // 22: ledger.AccountService.ListAccounts:output_type -> ledger.ListAccountsResponse
+	6,  // 23: ledger.AccountService.ListKinds:output_type -> ledger.ListKindsResponse
+	10, // 24: ledger.AccountService.CreateAccount:output_type -> ledger.AccountResult
+	10, // 25: ledger.AccountService.UpdateAccount:output_type -> ledger.AccountResult
+	3,  // 26: ledger.AccountService.GetAccountUsage:output_type -> ledger.AccountUsage
+	11, // 27: ledger.AccountService.DeleteAccount:output_type -> ledger.DeleteAccountResponse
+	22, // [22:28] is the sub-list for method output_type
+	16, // [16:22] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_account_proto_init() }
@@ -1065,7 +1265,7 @@ func file_account_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_account_proto_rawDesc), len(file_account_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

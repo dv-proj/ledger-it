@@ -63,6 +63,8 @@ type accountRow struct {
 	MoneyAccount ledger.InheritedFlag
 	// DefaultCounterparty - полный код контрагента по умолчанию; пусто - не задан.
 	DefaultCounterparty string
+	// PeriodClose - роль счета в закрытии периода; пусто - нет.
+	PeriodClose ledger.PeriodCloseRole
 }
 
 // buildAccounts раскладывает план счетов в строки в порядке обхода в глубину (родитель перед потомками).
@@ -91,6 +93,7 @@ func buildAccounts(chart []ledger.ChartAccount, lang i18n.Lang) []accountRow {
 				CounterpartyRequired: a.CounterpartyRequired,
 				MoneyAccount:         a.MoneyAccount,
 				DefaultCounterparty:  a.DefaultCounterparty,
+				PeriodClose:          a.PeriodClose,
 			})
 			counter++
 			walk(a.Children, path)

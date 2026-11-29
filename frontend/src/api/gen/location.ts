@@ -5,7 +5,7 @@
 // source: location.proto
 
 /* eslint-disable */
-import { Violation } from "./common";
+import { AccountRef, Currency, Violation } from "./common";
 
 export const protobufPackage = "ledger";
 
@@ -23,6 +23,9 @@ export interface Location {
   has_stocks: boolean;
   /** true, если место хранения есть в строках операций (проведенных или черновых): удалять нельзя. */
   has_operations: boolean;
+  /** Счет учета остатков склада и его валюта (валюта остатков); пусто (id = 0), если не задан. */
+  account: AccountRef | undefined;
+  currency: Currency | undefined;
 }
 
 export interface ListLocationsResponse {
@@ -35,6 +38,8 @@ export interface LocationInput {
   code: string;
   /** Название: непустое, уникальное. */
   name: string;
+  /** Счет учета остатков; 0 - не задан. Не виртуальный и не торговый; при остатках склада не меняется. */
+  account_id: string;
 }
 
 export interface UpdateLocationRequest {
@@ -43,9 +48,11 @@ export interface UpdateLocationRequest {
 }
 
 /**
- * LocationResult - итог создания/изменения: место хранения либо нарушения. Поля нарушений: "code", "name".
- * Ключи (параметры в скобках): error.location_code_invalid, error.location_code_duplicate {code},
- * error.location_name_required, error.location_name_duplicate {name}.
+ * LocationResult - итог создания/изменения: место хранения либо нарушения. Поля нарушений: "code", "name",
+ * "account_id". Ключи (параметры в скобках): error.location_code_invalid, error.location_code_duplicate {code},
+ * error.location_name_required, error.location_name_duplicate {name}, error.location_account_unknown {id},
+ * error.location_account_invalid {id} (виртуальный или торговый счет), error.location_account_locked (у склада есть
+ * остатки).
  */
 export interface LocationResult {
   location: Location | undefined;
@@ -91,6 +98,8 @@ export const Location: MessageFns<Location> = {
         : isSet(object.has_operations)
         ? globalThis.Boolean(object.has_operations)
         : false,
+      account: isSet(object.account) ? AccountRef.fromJSON(object.account) : undefined,
+      currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
     };
   },
 
@@ -110,6 +119,12 @@ export const Location: MessageFns<Location> = {
     }
     if (message.has_operations !== false) {
       obj.hasOperations = message.has_operations;
+    }
+    if (message.account !== undefined) {
+      obj.account = AccountRef.toJSON(message.account);
+    }
+    if (message.currency !== undefined) {
+      obj.currency = Currency.toJSON(message.currency);
     }
     return obj;
   },
@@ -138,6 +153,11 @@ export const LocationInput: MessageFns<LocationInput> = {
     return {
       code: isSet(object.code) ? globalThis.String(object.code) : "",
       name: isSet(object.name) ? globalThis.String(object.name) : "",
+      account_id: isSet(object.accountId)
+        ? globalThis.String(object.accountId)
+        : isSet(object.account_id)
+        ? globalThis.String(object.account_id)
+        : "0",
     };
   },
 
@@ -148,6 +168,9 @@ export const LocationInput: MessageFns<LocationInput> = {
     }
     if (message.name !== "") {
       obj.name = message.name;
+    }
+    if (message.account_id !== "0") {
+      obj.accountId = message.account_id;
     }
     return obj;
   },
@@ -251,7 +274,7 @@ export const LocationServiceDefinition = {
       responseStream: false,
       options: {},
     },
-    /** UpdateLocation изменяет код и название места хранения. */
+    /** UpdateLocation изменяет код, название и счет места хранения; счет меняется, только пока у склада нет остатков. */
     updateLocation: {
       name: "UpdateLocation",
       requestType: UpdateLocationRequest as typeof UpdateLocationRequest,

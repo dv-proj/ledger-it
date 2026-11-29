@@ -12,7 +12,7 @@ service LocationService {
   rpc ListLocations(ListLocationsRequest) returns (ListLocationsResponse);
   // CreateLocation добавляет место хранения. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
   rpc CreateLocation(LocationInput) returns (LocationResult);
-  // UpdateLocation изменяет код и название места хранения.
+  // UpdateLocation изменяет код, название и счет места хранения; счет меняется, только пока у склада нет остатков.
   rpc UpdateLocation(UpdateLocationRequest) returns (LocationResult);
   // DeleteLocation удаляет место хранения без остатков; иначе нарушение в ответе. Неизвестный id - ошибка.
   rpc DeleteLocation(DeleteLocationRequest) returns (DeleteLocationResponse);
@@ -29,6 +29,9 @@ message Location {
   bool has_stocks = 4;
   // true, если место хранения есть в строках операций (проведенных или черновых): удалять нельзя.
   bool has_operations = 5;
+  // Счет учета остатков склада и его валюта (валюта остатков); пусто (id = 0), если не задан.
+  AccountRef account = 6;
+  Currency currency = 7;
 }
 
 message ListLocationsResponse {
@@ -41,6 +44,8 @@ message LocationInput {
   string code = 1;
   // Название: непустое, уникальное.
   string name = 2;
+  // Счет учета остатков; 0 - не задан. Не виртуальный и не торговый; при остатках склада не меняется.
+  int64 account_id = 3;
 }
 
 message UpdateLocationRequest {
@@ -48,9 +53,11 @@ message UpdateLocationRequest {
   LocationInput location = 2;
 }
 
-// LocationResult - итог создания/изменения: место хранения либо нарушения. Поля нарушений: "code", "name".
-// Ключи (параметры в скобках): error.location_code_invalid, error.location_code_duplicate {code},
-// error.location_name_required, error.location_name_duplicate {name}.
+// LocationResult - итог создания/изменения: место хранения либо нарушения. Поля нарушений: "code", "name",
+// "account_id". Ключи (параметры в скобках): error.location_code_invalid, error.location_code_duplicate {code},
+// error.location_name_required, error.location_name_duplicate {name}, error.location_account_unknown {id},
+// error.location_account_invalid {id} (виртуальный или торговый счет), error.location_account_locked (у склада есть
+// остатки).
 message LocationResult {
   Location location = 1;
   repeated Violation violations = 2;

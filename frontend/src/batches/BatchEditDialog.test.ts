@@ -617,7 +617,7 @@ describe('BatchEditDialog', () => {
       })
       await w.find('.batch-form').trigger('keydown', {key: 'Enter', ctrlKey: true, shiftKey: true})
       await flushPromises()
-      expect(w.find('.errors').text()).toBe('Not enough stock of Milk in W1 on account 10 (USD): the balance cannot become negative.')
+      expect(w.find('.errors').text()).toBe('Not enough stock of Milk in W1: the balance cannot become negative.')
     })
   })
 

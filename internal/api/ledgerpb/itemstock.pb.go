@@ -34,7 +34,7 @@ type ListItemStocksRequest struct {
 	Search string `protobuf:"bytes,5,opt,name=search,proto3" json:"search,omitempty"`
 	// true - не возвращать строки с нулевым количеством.
 	HideZero bool `protobuf:"varint,6,opt,name=hide_zero,json=hideZero,proto3" json:"hide_zero,omitempty"`
-	// Счет остатка (0 - любой). Фильтр точный, без подчиненных счетов.
+	// Счет склада (0 - любой): остатки складов с этим счетом. Фильтр точный, без подчиненных счетов.
 	AccountId     int64 `protobuf:"varint,7,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -119,8 +119,8 @@ func (x *ListItemStocksRequest) GetAccountId() int64 {
 	return 0
 }
 
-// StockAccount - счет остатка: счет главной книги, на котором учтен остаток (ключ остатка - номенклатура,
-// место хранения, счет; валюта остатка всегда равна валюте счета).
+// StockAccount - счет остатка: счет склада (ключ остатка - номенклатура и место хранения; валюта остатка - валюта
+// счета склада).
 type StockAccount struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -315,7 +315,7 @@ func (x *StockCurrency) GetSymbol() string {
 	return ""
 }
 
-// ItemStock - остаток номенклатуры в месте хранения на одном счете (в валюте счета). Значения целые, в минимальных единицах:
+// ItemStock - остаток номенклатуры в месте хранения (в валюте счета склада). Значения целые, в минимальных единицах:
 // интерфейс делит qty на unit.denom, amount - на currency.denom.
 type ItemStock struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
@@ -328,7 +328,7 @@ type ItemStock struct {
 	Qty int64 `protobuf:"varint,6,opt,name=qty,proto3" json:"qty,omitempty"`
 	// Сумма в минимальных единицах валюты (currency.denom).
 	Amount int64 `protobuf:"varint,7,opt,name=amount,proto3" json:"amount,omitempty"`
-	// Счет остатка. Один товар в одном месте может лежать на нескольких счетах - это отдельные строки.
+	// Счет склада; пусто, если у склада нет счета.
 	Account       *StockAccount `protobuf:"bytes,8,opt,name=account,proto3" json:"account,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

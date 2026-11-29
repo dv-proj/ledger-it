@@ -297,6 +297,7 @@ func TestCounterpartiesWithRealShell(t *testing.T) {
 	if resp := env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, params); resp.Error != nil {
 		t.Fatalf("create: %+v", resp.Error)
 	}
+	reopenTestDataPeriod(t, db)
 	// БД создана с тестовыми данными: справочник содержит тестовых контрагентов.
 	if resp := env.call(ledgerpb.CounterpartyServiceListCounterpartiesMethod, `{}`); resp.Error != nil ||
 		!strings.Contains(string(resp.Result), `"full_code":"PARTNERS~LANDLORD"`) {

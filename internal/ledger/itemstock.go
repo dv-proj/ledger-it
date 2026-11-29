@@ -1,7 +1,24 @@
 package ledger
 
+import (
+	"errors"
+	"fmt"
+)
+
 // Quantity - количество номенклатуры в минимальных единицах ее единицы измерения (unit.denom).
 type Quantity int64
+
+// ErrQuantityOverflow - количество вышло за пределы int64.
+var ErrQuantityOverflow = errors.New("quantity overflow")
+
+// AddQuantities складывает количества с проверкой переполнения.
+func AddQuantities(a, b Quantity) (Quantity, error) {
+	s := a + b
+	if (b > 0 && s < a) || (b < 0 && s > a) {
+		return 0, fmt.Errorf("%w: %d + %d", ErrQuantityOverflow, a, b)
+	}
+	return s, nil
+}
 
 // LocationRef - краткие сведения о месте хранения.
 type LocationRef struct {
@@ -26,7 +43,7 @@ type StockItem struct {
 	GroupFullCode string
 }
 
-// StockAccount - счет остатка: счет главной книги, на котором учтен остаток.
+// StockAccount - счет остатка: счет склада.
 type StockAccount struct {
 	ID AccountID
 	// FullCode - полный код счета (коды предков через '~').
@@ -34,8 +51,8 @@ type StockAccount struct {
 	Name     string
 }
 
-// ItemStock - остаток номенклатуры в месте хранения на одном счете (в валюте счета). Qty - в минимальных единицах единицы
-// измерения (Unit.Denom), Amount - в минимальных единицах валюты (Currency.Denom).
+// ItemStock - остаток номенклатуры в месте хранения (в валюте счета склада; у склада без счета счет и валюта пусты).
+// Qty - в минимальных единицах единицы измерения (Unit.Denom), Amount - в минимальных единицах валюты (Currency.Denom).
 type ItemStock struct {
 	Item     StockItem
 	Type     ItemType
@@ -54,7 +71,7 @@ type ItemStockFilter struct {
 	Group    ItemGroupID
 	Item     ItemID
 	Currency CurrencyID
-	// Account - счет остатка (точно, без подчиненных счетов).
+	// Account - счет склада (точно, без подчиненных счетов).
 	Account AccountID
 	// Search - подстрока названия или артикула номенклатуры без учета регистра.
 	Search string

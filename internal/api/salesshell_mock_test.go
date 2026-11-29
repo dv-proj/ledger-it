@@ -47,9 +47,9 @@ type SalesShellMock struct {
 	beforePostSalesTableCounter uint64
 	PostSalesTableMock          mSalesShellMockPostSalesTable
 
-	funcResolveSalesDefaults          func(ctx context.Context, counterparty ledger.CounterpartyID, location ledger.LocationID, items []ledger.SalesDefaultsItem) (s1 ledger.SalesDefaults, err error)
+	funcResolveSalesDefaults          func(ctx context.Context, counterparty ledger.CounterpartyID) (s1 ledger.SalesDefaults, err error)
 	funcResolveSalesDefaultsOrigin    string
-	inspectFuncResolveSalesDefaults   func(ctx context.Context, counterparty ledger.CounterpartyID, location ledger.LocationID, items []ledger.SalesDefaultsItem)
+	inspectFuncResolveSalesDefaults   func(ctx context.Context, counterparty ledger.CounterpartyID)
 	afterResolveSalesDefaultsCounter  uint64
 	beforeResolveSalesDefaultsCounter uint64
 	ResolveSalesDefaultsMock          mSalesShellMockResolveSalesDefaults
@@ -1505,16 +1505,12 @@ type SalesShellMockResolveSalesDefaultsExpectation struct {
 type SalesShellMockResolveSalesDefaultsParams struct {
 	ctx          context.Context
 	counterparty ledger.CounterpartyID
-	location     ledger.LocationID
-	items        []ledger.SalesDefaultsItem
 }
 
 // SalesShellMockResolveSalesDefaultsParamPtrs contains pointers to parameters of the salesShell.ResolveSalesDefaults
 type SalesShellMockResolveSalesDefaultsParamPtrs struct {
 	ctx          *context.Context
 	counterparty *ledger.CounterpartyID
-	location     *ledger.LocationID
-	items        *[]ledger.SalesDefaultsItem
 }
 
 // SalesShellMockResolveSalesDefaultsResults contains results of the salesShell.ResolveSalesDefaults
@@ -1528,8 +1524,6 @@ type SalesShellMockResolveSalesDefaultsExpectationOrigins struct {
 	origin             string
 	originCtx          string
 	originCounterparty string
-	originLocation     string
-	originItems        string
 }
 
 // Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
@@ -1543,7 +1537,7 @@ func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) Optional() *m
 }
 
 // Expect sets up expected params for salesShell.ResolveSalesDefaults
-func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) Expect(ctx context.Context, counterparty ledger.CounterpartyID, location ledger.LocationID, items []ledger.SalesDefaultsItem) *mSalesShellMockResolveSalesDefaults {
+func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) Expect(ctx context.Context, counterparty ledger.CounterpartyID) *mSalesShellMockResolveSalesDefaults {
 	if mmResolveSalesDefaults.mock.funcResolveSalesDefaults != nil {
 		mmResolveSalesDefaults.mock.t.Fatalf("SalesShellMock.ResolveSalesDefaults mock is already set by Set")
 	}
@@ -1556,7 +1550,7 @@ func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) Expect(ctx co
 		mmResolveSalesDefaults.mock.t.Fatalf("SalesShellMock.ResolveSalesDefaults mock is already set by ExpectParams functions")
 	}
 
-	mmResolveSalesDefaults.defaultExpectation.params = &SalesShellMockResolveSalesDefaultsParams{ctx, counterparty, location, items}
+	mmResolveSalesDefaults.defaultExpectation.params = &SalesShellMockResolveSalesDefaultsParams{ctx, counterparty}
 	mmResolveSalesDefaults.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
 	for _, e := range mmResolveSalesDefaults.expectations {
 		if minimock.Equal(e.params, mmResolveSalesDefaults.defaultExpectation.params) {
@@ -1613,54 +1607,8 @@ func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) ExpectCounter
 	return mmResolveSalesDefaults
 }
 
-// ExpectLocationParam3 sets up expected param location for salesShell.ResolveSalesDefaults
-func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) ExpectLocationParam3(location ledger.LocationID) *mSalesShellMockResolveSalesDefaults {
-	if mmResolveSalesDefaults.mock.funcResolveSalesDefaults != nil {
-		mmResolveSalesDefaults.mock.t.Fatalf("SalesShellMock.ResolveSalesDefaults mock is already set by Set")
-	}
-
-	if mmResolveSalesDefaults.defaultExpectation == nil {
-		mmResolveSalesDefaults.defaultExpectation = &SalesShellMockResolveSalesDefaultsExpectation{}
-	}
-
-	if mmResolveSalesDefaults.defaultExpectation.params != nil {
-		mmResolveSalesDefaults.mock.t.Fatalf("SalesShellMock.ResolveSalesDefaults mock is already set by Expect")
-	}
-
-	if mmResolveSalesDefaults.defaultExpectation.paramPtrs == nil {
-		mmResolveSalesDefaults.defaultExpectation.paramPtrs = &SalesShellMockResolveSalesDefaultsParamPtrs{}
-	}
-	mmResolveSalesDefaults.defaultExpectation.paramPtrs.location = &location
-	mmResolveSalesDefaults.defaultExpectation.expectationOrigins.originLocation = minimock.CallerInfo(1)
-
-	return mmResolveSalesDefaults
-}
-
-// ExpectItemsParam4 sets up expected param items for salesShell.ResolveSalesDefaults
-func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) ExpectItemsParam4(items []ledger.SalesDefaultsItem) *mSalesShellMockResolveSalesDefaults {
-	if mmResolveSalesDefaults.mock.funcResolveSalesDefaults != nil {
-		mmResolveSalesDefaults.mock.t.Fatalf("SalesShellMock.ResolveSalesDefaults mock is already set by Set")
-	}
-
-	if mmResolveSalesDefaults.defaultExpectation == nil {
-		mmResolveSalesDefaults.defaultExpectation = &SalesShellMockResolveSalesDefaultsExpectation{}
-	}
-
-	if mmResolveSalesDefaults.defaultExpectation.params != nil {
-		mmResolveSalesDefaults.mock.t.Fatalf("SalesShellMock.ResolveSalesDefaults mock is already set by Expect")
-	}
-
-	if mmResolveSalesDefaults.defaultExpectation.paramPtrs == nil {
-		mmResolveSalesDefaults.defaultExpectation.paramPtrs = &SalesShellMockResolveSalesDefaultsParamPtrs{}
-	}
-	mmResolveSalesDefaults.defaultExpectation.paramPtrs.items = &items
-	mmResolveSalesDefaults.defaultExpectation.expectationOrigins.originItems = minimock.CallerInfo(1)
-
-	return mmResolveSalesDefaults
-}
-
 // Inspect accepts an inspector function that has same arguments as the salesShell.ResolveSalesDefaults
-func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) Inspect(f func(ctx context.Context, counterparty ledger.CounterpartyID, location ledger.LocationID, items []ledger.SalesDefaultsItem)) *mSalesShellMockResolveSalesDefaults {
+func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) Inspect(f func(ctx context.Context, counterparty ledger.CounterpartyID)) *mSalesShellMockResolveSalesDefaults {
 	if mmResolveSalesDefaults.mock.inspectFuncResolveSalesDefaults != nil {
 		mmResolveSalesDefaults.mock.t.Fatalf("Inspect function is already set for SalesShellMock.ResolveSalesDefaults")
 	}
@@ -1685,7 +1633,7 @@ func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) Return(s1 led
 }
 
 // Set uses given function f to mock the salesShell.ResolveSalesDefaults method
-func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) Set(f func(ctx context.Context, counterparty ledger.CounterpartyID, location ledger.LocationID, items []ledger.SalesDefaultsItem) (s1 ledger.SalesDefaults, err error)) *SalesShellMock {
+func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) Set(f func(ctx context.Context, counterparty ledger.CounterpartyID) (s1 ledger.SalesDefaults, err error)) *SalesShellMock {
 	if mmResolveSalesDefaults.defaultExpectation != nil {
 		mmResolveSalesDefaults.mock.t.Fatalf("Default expectation is already set for the salesShell.ResolveSalesDefaults method")
 	}
@@ -1701,14 +1649,14 @@ func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) Set(f func(ct
 
 // When sets expectation for the salesShell.ResolveSalesDefaults which will trigger the result defined by the following
 // Then helper
-func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) When(ctx context.Context, counterparty ledger.CounterpartyID, location ledger.LocationID, items []ledger.SalesDefaultsItem) *SalesShellMockResolveSalesDefaultsExpectation {
+func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) When(ctx context.Context, counterparty ledger.CounterpartyID) *SalesShellMockResolveSalesDefaultsExpectation {
 	if mmResolveSalesDefaults.mock.funcResolveSalesDefaults != nil {
 		mmResolveSalesDefaults.mock.t.Fatalf("SalesShellMock.ResolveSalesDefaults mock is already set by Set")
 	}
 
 	expectation := &SalesShellMockResolveSalesDefaultsExpectation{
 		mock:               mmResolveSalesDefaults.mock,
-		params:             &SalesShellMockResolveSalesDefaultsParams{ctx, counterparty, location, items},
+		params:             &SalesShellMockResolveSalesDefaultsParams{ctx, counterparty},
 		expectationOrigins: SalesShellMockResolveSalesDefaultsExpectationOrigins{origin: minimock.CallerInfo(1)},
 	}
 	mmResolveSalesDefaults.expectations = append(mmResolveSalesDefaults.expectations, expectation)
@@ -1743,17 +1691,17 @@ func (mmResolveSalesDefaults *mSalesShellMockResolveSalesDefaults) invocationsDo
 }
 
 // ResolveSalesDefaults implements salesShell
-func (mmResolveSalesDefaults *SalesShellMock) ResolveSalesDefaults(ctx context.Context, counterparty ledger.CounterpartyID, location ledger.LocationID, items []ledger.SalesDefaultsItem) (s1 ledger.SalesDefaults, err error) {
+func (mmResolveSalesDefaults *SalesShellMock) ResolveSalesDefaults(ctx context.Context, counterparty ledger.CounterpartyID) (s1 ledger.SalesDefaults, err error) {
 	mm_atomic.AddUint64(&mmResolveSalesDefaults.beforeResolveSalesDefaultsCounter, 1)
 	defer mm_atomic.AddUint64(&mmResolveSalesDefaults.afterResolveSalesDefaultsCounter, 1)
 
 	mmResolveSalesDefaults.t.Helper()
 
 	if mmResolveSalesDefaults.inspectFuncResolveSalesDefaults != nil {
-		mmResolveSalesDefaults.inspectFuncResolveSalesDefaults(ctx, counterparty, location, items)
+		mmResolveSalesDefaults.inspectFuncResolveSalesDefaults(ctx, counterparty)
 	}
 
-	mm_params := SalesShellMockResolveSalesDefaultsParams{ctx, counterparty, location, items}
+	mm_params := SalesShellMockResolveSalesDefaultsParams{ctx, counterparty}
 
 	// Record call args
 	mmResolveSalesDefaults.ResolveSalesDefaultsMock.mutex.Lock()
@@ -1772,7 +1720,7 @@ func (mmResolveSalesDefaults *SalesShellMock) ResolveSalesDefaults(ctx context.C
 		mm_want := mmResolveSalesDefaults.ResolveSalesDefaultsMock.defaultExpectation.params
 		mm_want_ptrs := mmResolveSalesDefaults.ResolveSalesDefaultsMock.defaultExpectation.paramPtrs
 
-		mm_got := SalesShellMockResolveSalesDefaultsParams{ctx, counterparty, location, items}
+		mm_got := SalesShellMockResolveSalesDefaultsParams{ctx, counterparty}
 
 		if mm_want_ptrs != nil {
 
@@ -1784,16 +1732,6 @@ func (mmResolveSalesDefaults *SalesShellMock) ResolveSalesDefaults(ctx context.C
 			if mm_want_ptrs.counterparty != nil && !minimock.Equal(*mm_want_ptrs.counterparty, mm_got.counterparty) {
 				mmResolveSalesDefaults.t.Errorf("SalesShellMock.ResolveSalesDefaults got unexpected parameter counterparty, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
 					mmResolveSalesDefaults.ResolveSalesDefaultsMock.defaultExpectation.expectationOrigins.originCounterparty, *mm_want_ptrs.counterparty, mm_got.counterparty, minimock.Diff(*mm_want_ptrs.counterparty, mm_got.counterparty))
-			}
-
-			if mm_want_ptrs.location != nil && !minimock.Equal(*mm_want_ptrs.location, mm_got.location) {
-				mmResolveSalesDefaults.t.Errorf("SalesShellMock.ResolveSalesDefaults got unexpected parameter location, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
-					mmResolveSalesDefaults.ResolveSalesDefaultsMock.defaultExpectation.expectationOrigins.originLocation, *mm_want_ptrs.location, mm_got.location, minimock.Diff(*mm_want_ptrs.location, mm_got.location))
-			}
-
-			if mm_want_ptrs.items != nil && !minimock.Equal(*mm_want_ptrs.items, mm_got.items) {
-				mmResolveSalesDefaults.t.Errorf("SalesShellMock.ResolveSalesDefaults got unexpected parameter items, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
-					mmResolveSalesDefaults.ResolveSalesDefaultsMock.defaultExpectation.expectationOrigins.originItems, *mm_want_ptrs.items, mm_got.items, minimock.Diff(*mm_want_ptrs.items, mm_got.items))
 			}
 
 		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
@@ -1808,9 +1746,9 @@ func (mmResolveSalesDefaults *SalesShellMock) ResolveSalesDefaults(ctx context.C
 		return (*mm_results).s1, (*mm_results).err
 	}
 	if mmResolveSalesDefaults.funcResolveSalesDefaults != nil {
-		return mmResolveSalesDefaults.funcResolveSalesDefaults(ctx, counterparty, location, items)
+		return mmResolveSalesDefaults.funcResolveSalesDefaults(ctx, counterparty)
 	}
-	mmResolveSalesDefaults.t.Fatalf("Unexpected call to SalesShellMock.ResolveSalesDefaults. %v %v %v %v", ctx, counterparty, location, items)
+	mmResolveSalesDefaults.t.Fatalf("Unexpected call to SalesShellMock.ResolveSalesDefaults. %v %v", ctx, counterparty)
 	return
 }
 

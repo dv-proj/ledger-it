@@ -35,14 +35,15 @@ describe('duplicate inputs', () => {
   it('copies an invent journal with its operation type and takes the current moment', () => {
     const j = journal('7', {operation: {id: 'writeoff', label: 'Write-off'}, ledger_batch_id: '9', posted: true})
     expect(inventDuplicateInput(j, 'n')).toEqual({
-      date_time: '0', note: 'n', operation_id: 'writeoff', counterparty_id: '1', from_location_id: '0', to_location_id: '1', from_account_id: '4', to_account_id: '0', amount_sum: '1050',
-      lines: [{item_id: '5', qty: '2500', amount: '1050', account_id: '2'}],
+      date_time: '0', note: 'n', operation_id: 'writeoff', counterparty_id: '1', from_location_id: '0', to_location_id: '1', from_account_id: '4', to_account_id: '0', amount_sum: '1050', currency_id: 'USD',
+      lines: [{item_id: '5', qty: '2500', amount: '1050'}],
     })
   })
 
   it('copies purchase, sales, exchange and GL entry fields', () => {
-    expect(purchDuplicateInput(purch('1'), 'n')).toMatchObject({date_time: '0', note: 'n', counterparty_id: '1', location_id: '1', account_id: '4', amount_sum: '1050', lines: [{item_id: '5', expensed: false}]})
-    expect(salesDuplicateInput(sales('1'), 'n')).toMatchObject({date_time: '0', note: 'n', location_id: '1', account_id: '4'})
+    expect(purchDuplicateInput(purch('1'), 'n')).toMatchObject({date_time: '0', note: 'n', counterparty_id: '1', location_id: '1', account_id: '4', location_amount: '1050', lines: [{item_id: '5', expensed: false}]})
+    expect(salesDuplicateInput(sales('1'), 'n')).toEqual({date_time: '0', note: 'n', counterparty_id: '1', location_id: '1', account_id: '4', location_amount: '1050',
+      lines: [{item_id: '5', qty: '2500', amount: '1050'}]})
     expect(exchangeDuplicateInput(exchange('1'), 'n')).toEqual({date_time: '0', note: 'n', counterparty_id: '0', from_account_id: '2', from_amount: '1050', to_account_id: '3', to_amount: '130000'})
     expect(batchDuplicateInput(batch('1'), 'n')).toMatchObject({id: '0', date_time: '0', notes: 'n', operation_id: 'general', lines: [{account_id: '2', amount: '1050', counterparty_id: '0'}, {account_id: '4', amount: '-1050'}]})
   })

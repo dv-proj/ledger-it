@@ -25,7 +25,7 @@ describe('useMainMenu', () => {
     expect(shape(menu.value)).toEqual([
       {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, {theme: ['theme.system', 'theme.light', 'theme.dark']}, 'db.wal', 'db.params']}, '-', 'app.exit']},
       {references: ['currencies.open', 'counterparties.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open', '-', 'salaryAccounts.open']},
-      {operations: ['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open']},
+      {operations: ['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open', 'periodClose.open']},
       {reports: ['itemStocks.open']},
       'app.about',
     ])
@@ -165,7 +165,7 @@ describe('useMainMenu', () => {
   it('Currency exchange item sits next to GL entries, is enabled only with an open database and opens the closable tab', async () => {
     const operations = () => (useMainMenu().value[2] as MenuItem).children as MenuItem[]
     const item = () => operations()[1] as MenuItem
-    expect(operations().map((n) => n.id)).toEqual(['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open'])
+    expect(operations().map((n) => n.id)).toEqual(['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open', 'periodClose.open'])
     expect(item().label).toBe('Currency exchange')
     expect(item().enabled).toBe(false)
     setLanguage('ru_RU')

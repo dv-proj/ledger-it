@@ -2,6 +2,7 @@
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {type Account, InheritedFlag} from '@/api/gen/account'
+import AccountDeleteDialog from './AccountDeleteDialog.vue'
 import AccountEditDialog from './AccountEditDialog.vue'
 import {defaultParentId} from './accountForm'
 import {useDialogs} from '@/dialogs/store'
@@ -69,7 +70,7 @@ function onKeydown(e: KeyboardEvent): void {
 }
 
 // Горячие клавиши работают, пока вкладка показана и поверх нет никаких диалогов (включая окна выбора)
-const dialogOpen = (): boolean => !!editor.value || dialogs.anyOpen()
+const dialogOpen = (): boolean => !!editor.value || !!list.deleting.value || dialogs.anyOpen()
 // Горячие клавиши: F2 - новый счет (родитель по умолчанию - как у выбранного, меняется в диалоге), F7 - изменить, F8 - удалить, F5 - обновить
 function onWindowKeydown(e: KeyboardEvent): void {
   if (dialogOpen() || e.altKey || e.ctrlKey || e.metaKey) return
@@ -96,9 +97,9 @@ watch(selectedId, () =>
   }),
 )
 
-// После закрытия редактора фокус возвращается к таблице
-watch(editor, (v) => {
-  if (!v) void nextTick(() => tableEl.value?.focus())
+// После закрытия редактора или диалога удаления фокус возвращается к таблице
+watch([editor, list.deleting], ([e, d]) => {
+  if (!e && !d) void nextTick(() => tableEl.value?.focus())
 })
 
 // Курсы и валюты влияют на итоги и символы: после закрытия их окон данные перечитываются
@@ -172,6 +173,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     </div>
     <AccountEditDialog v-if="editor" :account="editor.account" :accounts="list.accounts.value" :parent-id="editor.parentId"
                        :currency-id="editor.currencyId" :kind-id="editor.kindId" @close="editor = null" @saved="onSaved"/>
+    <AccountDeleteDialog v-if="list.deleting.value" :account="list.deleting.value.account" :usage="list.deleting.value.usage" :accounts="list.accounts.value"
+                         @close="list.deleting.value = null" @deleted="list.onDeleted"/>
   </div>
 </template>
 

@@ -2,7 +2,9 @@
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, useId} from 'vue'
 import type {Location} from '@/api/gen/location'
+import {useBrowse} from '@/catalog/browse'
 import FormField from '@/components/FormField.vue'
+import PickerSelect from '@/components/PickerSelect.vue'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {limitLocationCode, useLocationForm} from './locationForm'
 
@@ -11,8 +13,12 @@ const props = defineProps<{ location?: Location }>()
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const form = useLocationForm(props.location)
-const {code, name, busy, errors, generalError, tr} = form
+const {code, name, account, accountChoices, busy, errors, generalError, tr} = form
 const formId = useId()
+
+// Кнопка "...": окно справочника счетов в режиме выбора; после него список перечитывается
+const browse = useBrowse()
+const browseAccount = (): Promise<void> => browse('accounts', form.reloadAccounts, (id) => (account.value = id))
 
 const saveLabel = computed(() => tr('dialog.save'))
 const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter'))
@@ -41,6 +47,10 @@ async function onSubmit() {
       </FormField>
       <FormField v-slot="f" :label="tr('locations.field.name')" :error="errors.name">
         <input :id="f.id" v-model="name" type="text" autocomplete="off" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy">
+      </FormField>
+      <FormField v-slot="f" :label="tr('locations.field.account')" :tooltip="tr('locations.tip.account')" :error="errors.account">
+        <PickerSelect :id="f.id" v-model="account" state-key="account" :options="accountChoices" :empty-label="tr('picker.not_set')" browsable :invalid="f.invalid"
+                      :described-by="f.describedBy" data-test="account" @browse="browseAccount"/>
       </FormField>
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
     </form>

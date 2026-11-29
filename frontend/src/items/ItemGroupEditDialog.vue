@@ -20,14 +20,13 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const form = useItemGroupForm(props, () => props.items)
-const {parent, code, name, defaultAccount, expenseFlag, expenseAccount, incomeAccount, costAccount, expenseFlagHint, expenseAccountHint, incomeAccountHint, costAccountHint, accountChoices, accountHint, fullCode, parentOptions, busy, errors, generalError, tr} = form
+const {parent, code, name, expenseFlag, expenseAccount, incomeAccount, costAccount, expenseFlagHint, expenseAccountHint, incomeAccountHint, costAccountHint, accountChoices, fullCode, parentOptions, busy, errors, generalError, tr} = form
 const formId = useId()
 
 // Кнопка "...": окно справочника в режиме выбора; после него список перечитывается, выбранная группа подставляется в поле
 const browse = useBrowse()
 const browseParent = (): Promise<void> => browse('itemGroups', async () => void (await props.reloadGroups?.()), (id) => (parent.value = id))
 
-const browseAccount = (): Promise<void> => browse('accounts', form.reloadAccounts, (id) => (defaultAccount.value = id))
 const browseExpenseAccount = (): Promise<void> => browse('accounts', form.reloadAccounts, (id) => (expenseAccount.value = id))
 const browseIncomeAccount = (): Promise<void> => browse('accounts', form.reloadAccounts, (id) => (incomeAccount.value = id))
 const browseCostAccount = (): Promise<void> => browse('accounts', form.reloadAccounts, (id) => (costAccount.value = id))
@@ -65,9 +64,6 @@ async function onSubmit() {
       </FormField>
       <FormField v-slot="f" :label="tr('item_groups.field.full_code')" :tooltip="tr('item_groups.tip.full_code')">
         <input :id="f.id" :value="fullCode" type="text" readonly tabindex="-1" data-test="full-code">
-      </FormField>
-      <FormField v-slot="f" :label="tr('item_groups.field.default_account')" :tooltip="tr('item_groups.tip.default_account')" :error="errors.defaultAccount" :hint="accountHint">
-        <PickerSelect :id="f.id" v-model="defaultAccount" :options="accountChoices" :empty-label="tr('item_groups.default_account.none')" :invalid="f.invalid" :described-by="f.describedBy" browsable data-test="default-account" @browse="browseAccount"/>
       </FormField>
       <FormField v-slot="f" :label="tr('item_groups.field.expense_on_purchase')" :tooltip="tr('item_groups.tip.expense_on_purchase')" :error="errors.expenseOnPurchase" :hint="expenseFlagHint">
         <select :id="f.id" v-model="expenseFlag" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy" data-test="expense-on-purchase">

@@ -3,83 +3,73 @@ package ledger
 import (
 	"fmt"
 	"slices"
-	"strconv"
-	"strings"
 )
 
 // Пути полей и ключи переводов нарушений продажи. Пути строк - "lines[i].xxx" (LineItemField, LineQtyField,
-// LineAmountField, LineAccountField - счет дохода, LineStockAccountField, LineCostField), i - номер строки в
-// отправленном списке.
+// LineAmountField), i - номер строки в отправленном списке.
 const (
-	FieldSalesID           = "id"
-	FieldSalesDateTime     = "date_time"
-	FieldSalesCounterparty = "counterparty_id"
-	FieldSalesLocation     = "location_id"
-	FieldSalesAccount      = "account_id"
-	FieldSalesAmountSum    = "amount_sum"
-	FieldSalesLines        = "lines"
+	FieldSalesID             = "id"
+	FieldSalesDateTime       = "date_time"
+	FieldSalesCounterparty   = "counterparty_id"
+	FieldSalesLocation       = "location_id"
+	FieldSalesAccount        = "account_id"
+	FieldSalesLocationAmount = FieldDocLocationAmount
+	FieldSalesLines          = "lines"
 
-	KeySalesDateInvalid          = "error.sales_date_invalid"
-	KeySalesCounterpartyUnknown  = "error.sales_counterparty_unknown"
-	KeySalesCounterpartyRequired = "error.sales_counterparty_required"
-	KeySalesLocationUnknown      = "error.sales_location_unknown"
-	KeySalesLocationRequired     = "error.sales_location_required"
-	KeySalesAccountUnknown       = "error.sales_account_unknown"
-	KeySalesAccountInvalid       = "error.sales_account_invalid"
-	KeySalesAccountRequired      = "error.sales_account_required"
-	KeySalesLineAccountRequired  = "error.sales_line_account_required"
-	KeySalesItemUnknown          = "error.sales_item_unknown"
-	KeySalesPosted               = "error.sales_posted"
-	KeySalesAlreadyPosted        = "error.sales_already_posted"
-	KeySalesNotPosted            = "error.sales_not_posted"
-	KeySalesLinesRequired        = "error.sales_lines_required"
-	KeySalesQtyInvalid           = "error.sales_qty_invalid"
-	KeySalesQtyRequired          = "error.sales_qty_required"
-	KeySalesAmountInvalid        = "error.sales_amount_invalid"
-	KeySalesCostInvalid          = "error.sales_cost_invalid"
-	KeySalesLinesCurrencyMixed   = "error.sales_lines_currency_mixed"
-	KeySalesAmountSumRequired    = "error.sales_amount_sum_required"
-	KeySalesAccountsSame         = "error.sales_accounts_same"
-	KeySalesCostAccountRequired  = "error.sales_cost_account_required"
-	KeySalesServiceStock         = "error.sales_service_stock"
-	KeySalesStockAccountRequired = "error.sales_stock_account_required"
+	KeySalesDateInvalid           = "error.sales_date_invalid"
+	KeySalesCounterpartyUnknown   = "error.sales_counterparty_unknown"
+	KeySalesCounterpartyRequired  = "error.sales_counterparty_required"
+	KeySalesLocationUnknown       = "error.sales_location_unknown"
+	KeySalesLocationRequired      = "error.sales_location_required"
+	KeySalesAccountUnknown        = "error.sales_account_unknown"
+	KeySalesAccountInvalid        = "error.sales_account_invalid"
+	KeySalesAccountRequired       = "error.sales_account_required"
+	KeySalesLineAccountRequired   = "error.sales_line_account_required"
+	KeySalesItemUnknown           = "error.sales_item_unknown"
+	KeySalesPosted                = "error.sales_posted"
+	KeySalesAlreadyPosted         = "error.sales_already_posted"
+	KeySalesNotPosted             = "error.sales_not_posted"
+	KeySalesLinesRequired         = "error.sales_lines_required"
+	KeySalesQtyInvalid            = "error.sales_qty_invalid"
+	KeySalesQtyRequired           = "error.sales_qty_required"
+	KeySalesAmountInvalid         = "error.sales_amount_invalid"
+	KeySalesLocationAmountInvalid = "error.sales_location_amount_invalid"
+	KeySalesCurrenciesTooMany     = "error.sales_currencies_too_many"
+	KeySalesAccountsSame          = "error.sales_accounts_same"
+	KeySalesCostAccountRequired   = "error.sales_cost_account_required"
 
 	// ParamSalesField - параметр нарушения разноски: поле продажи, которое нужно исправить (если оно известно),
 	// при пути поля самой проводки (lines[i]...) в Violation.Field.
 	ParamSalesField = "sales_field"
 )
 
-// LineStockAccountField возвращает путь поля счета остатка строки продажи с номером i.
-func LineStockAccountField(i int) string { return "lines[" + strconv.Itoa(i) + "].stock_account_id" }
-
-// LineCostField возвращает путь поля себестоимости строки продажи с номером i.
-func LineCostField(i int) string { return "lines[" + strconv.Itoa(i) + "].cost" }
-
 // SalesID - идентификатор продажи (sales_table.id).
 type SalesID int64
 
 // SalesLine - строка продажи. Qty - в минимальных единицах единицы измерения номенклатуры, Amount (выручка) - в
-// валюте счета дохода строки. Для товара Cost - себестоимость в валюте счета остатка StockAccount, с которого товар
-// списывается; у услуги Cost = 0 и счета остатка нет.
+// валюте счета шапки. Счета строки не хранятся: они вычисляются при чтении (см. слой БД) и при разноске.
 type SalesLine struct {
 	ID     int64
 	Item   LineItem
 	Qty    Quantity
 	Amount Amount
-	// Account - счет дохода строки (кредит).
-	Account InventAccount
-	Cost    Amount
-	// StockAccount - счет остатка (товар); нулевой ID - не задан.
+	// Account - счет дохода группы, подобранный по валюте ExpensePrefer (кредит); нулевой ID - не найден. IncomeBase -
+	// действующий счет дохода группы, из которого он подобран (нулевой ID - не задан).
+	Account, IncomeBase InventAccount
+	// Cost - себестоимость товара в валюте счета склада: вычисляется разноской (средняя по остатку склада), до
+	// разноски и у услуги 0.
+	Cost Amount
+	// StockAccount - счет склада (у товара); нулевой ID - у услуги и если у склада нет счета.
 	StockAccount InventAccount
-	// CostAccount - действующий счет себестоимости продаж группы номенклатуры (читается из БД, не вводится); нулевой
-	// ID - не задан.
-	CostAccount InventAccount
+	// CostAccount - счет себестоимости группы, подобранный по валюте CostPrefer (у товара); нулевой ID - не найден.
+	// CostBase - действующий счет себестоимости группы (нулевой ID - не задан).
+	CostAccount, CostBase InventAccount
 }
 
 // IsService сообщает, что строка - услуга: остатка у нее нет.
 func (l SalesLine) IsService() bool { return l.Item.Type.ID == ItemTypeService }
 
-// hasCostEntry сообщает, что у строки есть проводки себестоимости: товар с себестоимостью или количеством.
+// hasCostEntry сообщает, что у строки есть проводки себестоимости: товар с количеством или себестоимостью.
 func (l SalesLine) hasCostEntry() bool { return !l.IsService() && (l.Cost > 0 || l.Qty > 0) }
 
 // SalesTable - продажа (документ) со строками по порядку ввода (id). Счет шапки Account - дебет (откуда получаем, кто
@@ -92,10 +82,14 @@ type SalesTable struct {
 	Counterparty CounterpartyRef
 	// Location - склад; нулевой ID - не выбран.
 	Location LocationRef
-	// Account - счет расчетов шапки вместе с валютой; нулевой ID - не выбран.
+	// LocationAccount - счет склада с валютой W; нулевой ID - склад не выбран или у него нет счета.
+	LocationAccount InventAccount
+	// Account - счет расчетов шапки вместе с валютой H (валюта выручки); нулевой ID - не выбран.
 	Account InventAccount
-	// AmountSum - сумма документа в минимальных единицах валюты счета шапки.
+	// AmountSum - сумма выручки строк в минимальных единицах валюты счета шапки (вычисляется).
 	AmountSum Amount
+	// LocationAmount - сумма документа в валюте счета склада; при одной валюте шапки и склада равна AmountSum.
+	LocationAmount Amount
 	// BatchID - операция главной книги, созданная разноской; 0 - продажа не разнесена.
 	BatchID BatchID
 	// Posted - продажа разнесена (BatchID != 0).
@@ -106,6 +100,16 @@ type SalesTable struct {
 // hasGoods сообщает, что в продаже есть строка-товар (не услуга).
 func (t SalesTable) hasGoods() bool {
 	return slices.ContainsFunc(t.Lines, func(l SalesLine) bool { return !l.IsService() })
+}
+
+// IncomePrefer возвращает порядок валют подбора счетов дохода строк: валюта шапки, затем склада.
+func (t SalesTable) IncomePrefer() []CurrencyID {
+	return ExpensePrefer(t.Account.Currency.ID, t.LocationAccount.Currency.ID)
+}
+
+// CostPrefer возвращает порядок валют подбора счетов себестоимости строк: валюта склада, затем шапки.
+func (t SalesTable) CostPrefer() []CurrencyID {
+	return CostPrefer(t.Account.Currency.ID, t.LocationAccount.Currency.ID)
 }
 
 // SalesFilter - фильтр списка продаж; нулевые значения - без ограничения.
@@ -121,15 +125,11 @@ type SalesFilter struct {
 	Number string
 }
 
-// SalesLineInput - значения строки при сохранении. AccountID - счет дохода (0 - не задан, на черновике допустимо).
-// StockAccountID = 0 у товара - подставить счет остатка по умолчанию; у услуги должен быть 0 (как и Cost).
+// SalesLineInput - значения строки при сохранении: номенклатура, количество и выручка в валюте счета шапки.
 type SalesLineInput struct {
-	ItemID         ItemID
-	Qty            Quantity
-	Amount         Amount
-	Cost           Amount
-	AccountID      AccountID
-	StockAccountID AccountID
+	ItemID ItemID
+	Qty    Quantity
+	Amount Amount
 }
 
 // SalesInput - значения продажи при создании и изменении; строки заменяют прежние целиком. Нулевой DateTime
@@ -141,48 +141,35 @@ type SalesInput struct {
 	CounterpartyID CounterpartyID
 	LocationID     LocationID
 	AccountID      AccountID
-	// AmountSum учитывается только при разных валютах счета шапки и счетов строк (иначе вычисляется как сумма выручки).
-	AmountSum Amount
-	Lines     []SalesLineInput
+	// LocationAmount учитывается только при разных валютах счета шапки и счета склада (иначе равна сумме выручки).
+	LocationAmount Amount
+	Lines          []SalesLineInput
 }
 
-// SalesDefaultsItem - запрос значений по умолчанию для строки: номенклатура и количество (для подсказки себестоимости).
-type SalesDefaultsItem struct {
-	Item ItemID
-	Qty  Quantity
-}
-
-// SalesItemDefault - значения строки по умолчанию для номенклатуры; нулевой ID счета - не задан. У услуги счета остатка
-// и себестоимости нет.
-type SalesItemDefault struct {
-	Item ItemID
-	// IncomeAccount - действующий счет дохода группы номенклатуры (начальное значение счета дохода строки); нулевой
-	// ID - у группы и ее предков он не задан.
-	IncomeAccount InventAccount
-	// StockAccount - единственный счет остатка номенклатуры на складе, иначе счет учета по умолчанию группы.
-	StockAccount InventAccount
-	// Cost - подсказка себестоимости: средняя себестоимость остатка на счете StockAccount в складе, умноженная на
-	// количество (не больше всего остатка); 0, если остатка нет.
-	Cost Amount
+// LineAmounts возвращает выручку строк по порядку.
+func (in SalesInput) LineAmounts() []Amount {
+	res := make([]Amount, len(in.Lines))
+	for i, l := range in.Lines {
+		res[i] = l.Amount
+	}
+	return res
 }
 
 // SalesDefaults - значения по умолчанию для ввода продажи.
 type SalesDefaults struct {
 	// Account - действующий счет списания покупателя (счет шапки); нулевой ID - не задан.
 	Account InventAccount
-	// Items - по одному элементу на каждую запрошенную номенклатуру, в порядке запроса.
-	Items []SalesItemDefault
 }
 
-// SalesInputViolations проверяет значения продажи, не требующие БД: дату, суммы, себестоимость и количества (то, что
-// иначе отклонили бы ограничения БД). Существование справочников и пригодность счетов проверяет слой БД.
+// SalesInputViolations проверяет значения продажи, не требующие БД: дату, суммы и количества (то, что иначе отклонили
+// бы ограничения БД). Существование справочников и пригодность счетов проверяет слой БД.
 func SalesInputViolations(in SalesInput) []Violation {
 	var vs []Violation
 	if !ValidDateTime(in.DateTime) {
 		vs = append(vs, SalesDateInvalid(in.DateTime))
 	}
-	if in.AmountSum < 0 {
-		vs = append(vs, SalesAmountInvalid(FieldSalesAmountSum, in.AmountSum))
+	if in.LocationAmount < 0 {
+		vs = append(vs, SalesAmountInvalid(FieldSalesLocationAmount, in.LocationAmount))
 	}
 	for i, l := range in.Lines {
 		if l.Qty < 0 {
@@ -191,100 +178,80 @@ func SalesInputViolations(in SalesInput) []Violation {
 		if l.Amount < 0 {
 			vs = append(vs, SalesAmountInvalid(LineAmountField(i), l.Amount))
 		}
-		if l.Cost < 0 {
-			vs = append(vs, SalesCostInvalid(i, l.Cost))
+	}
+	if len(vs) == 0 {
+		if _, err := SumAmounts(in.LineAmounts()); err != nil {
+			vs = append(vs, SalesAmountInvalid(FieldSalesLines, 0))
 		}
 	}
 	return vs
 }
 
-// SalesServiceStockViolation возвращает нарушение «у услуги задана себестоимость или счет остатка» для строки i;
-// ok = false, если строка не услуга или у нее нет ни себестоимости, ни счета остатка.
-func SalesServiceStockViolation(i int, l SalesLine) (Violation, bool) {
+// StockBalance - остаток номенклатуры на складе: количество и сумма в валюте счета склада.
+type StockBalance struct {
+	Qty    Quantity
+	Amount Amount
+}
+
+// AverageStockCost возвращает себестоимость qty единиц по средней остатка s: s.Amount * qty / s.Qty с округлением от
+// нуля при .5; при списании всего остатка - вся его сумма. Остатка нет (s.Qty <= 0) или qty <= 0 - 0.
+func AverageStockCost(s StockBalance, qty Quantity) (Amount, error) {
 	switch {
-	case !l.IsService():
-		return Violation{}, false
-	case l.StockAccount.ID != 0:
-		return SalesServiceStock(LineStockAccountField(i), i), true
-	case l.Cost != 0:
-		return SalesServiceStock(LineCostField(i), i), true
+	case qty <= 0 || s.Qty <= 0:
+		return 0, nil
+	case qty == s.Qty:
+		return s.Amount, nil
 	}
-	return Violation{}, false
+	cost, _, err := ConvertByRate(s.Amount, Amount(s.Qty), Amount(qty))
+	return cost, err
 }
 
-// salesLineAccounts возвращает счета строки, валюта которых должна быть общей для всех строк: счет дохода, у товара
-// счет остатка и (если есть проводки себестоимости) счет себестоимости группы.
-func salesLineAccounts(l SalesLine) []InventAccount {
-	accounts := []InventAccount{l.Account}
-	if !l.IsService() {
-		accounts = append(accounts, l.StockAccount)
+// SalesCosts вычисляет себестоимость строк продажи по остаткам склада stocks (по номенклатуре): у товара - средняя
+// по остатку (AverageStockCost), строки одной номенклатуры списывают остаток по очереди (остаток уменьшается на
+// количество и себестоимость предыдущих строк); у услуги - 0.
+func SalesCosts(lines []SalesLine, stocks map[ItemID]StockBalance) ([]Amount, error) {
+	left := make(map[ItemID]StockBalance, len(stocks))
+	for k, v := range stocks {
+		left[k] = v
 	}
-	if l.hasCostEntry() {
-		accounts = append(accounts, l.CostAccount)
-	}
-	return accounts
-}
-
-// salesLineCurrencies возвращает валюты счетов строк по возрастанию кода; ok = false, если у какой-то строки нужный
-// счет не задан.
-func salesLineCurrencies(lines []SalesLine) (currencies []CurrencyID, ok bool) {
-	ok = true
-	for _, l := range lines {
-		for _, a := range salesLineAccounts(l) {
-			switch {
-			case a.ID == 0:
-				ok = false
-			case !slices.Contains(currencies, a.Currency.ID):
-				currencies = append(currencies, a.Currency.ID)
-			}
+	res := make([]Amount, len(lines))
+	for i, l := range lines {
+		if l.IsService() {
+			continue
 		}
-	}
-	slices.Sort(currencies)
-	return currencies, ok
-}
-
-// SalesLinesSum возвращает сумму amount (выручки) строк; переполнение - ошибка.
-func SalesLinesSum(lines []SalesLine) (Amount, error) {
-	var sum Amount
-	for _, l := range lines {
-		var err error
-		if sum, err = AddAmounts(sum, l.Amount); err != nil {
-			return 0, err
+		s := left[l.Item.ID]
+		cost, err := AverageStockCost(s, l.Qty)
+		if err != nil {
+			return nil, err
 		}
+		res[i] = cost
+		left[l.Item.ID] = StockBalance{Qty: s.Qty - l.Qty, Amount: s.Amount - cost}
 	}
-	return sum, nil
+	return res, nil
 }
 
-// SalesAmountSum возвращает значение amount_sum, которое сохраняется вместе с продажей: при одной валюте счета
-// шапки и счетов строк (все счета заданы) - сумма amount (выручки) строк (введенное значение не учитывается), иначе -
-// введенное.
-func SalesAmountSum(header InventAccount, lines []SalesLine, input Amount) (Amount, error) {
-	currencies, ok := salesLineCurrencies(lines)
-	if !ok || header.ID == 0 || len(currencies) != 1 || currencies[0] != header.Currency.ID {
-		return input, nil
-	}
-	return SalesLinesSum(lines)
-}
-
-// SalesPostPlan - итог проверки разноски: из чего строятся проводки операции главной книги.
+// SalesPostPlan - итог проверки разноски: суммы шапки (приведенные к правилам) и проводки операции главной книги.
 type SalesPostPlan struct {
-	// SameCurrency - валюта счета шапки и счетов строк совпадает (торговых проводок нет).
-	SameCurrency bool
-	// HeaderCurrency и LinesCurrency - валюты счета шапки и счетов строк.
-	HeaderCurrency, LinesCurrency CurrencyID
-	// LinesSum - сумма amount (выручки) строк (в валюте строк).
-	LinesSum Amount
-	// AmountSum - сумма шапки (в валюте счета шапки): сумма выручки при одной валюте, иначе сохраненное значение.
-	AmountSum Amount
+	// HeaderCurrency и LocationCurrency - валюты счета шапки H и счета склада W (пусто - склада или счета нет).
+	HeaderCurrency, LocationCurrency CurrencyID
+	// AmountSum - сумма выручки; LocationAmount - сумма в W (при одной валюте - AmountSum).
+	AmountSum, LocationAmount Amount
+	// Trading - в проводках есть пара торговых проводок (нужны торговые счета валют H и W).
+	Trading      bool
+	entries      []docEntry
+	counterparty CounterpartyID
 }
 
-// SalesPostViolations проверяет продажу перед разноской: есть строки, выбраны покупатель, склад (если есть товар),
-// счет шапки и счета дохода строк; у товара - счет остатка и (при себестоимости или количестве) действующий счет
-// себестоимости группы, количество при ненулевой себестоимости; у услуги нет себестоимости и счета остатка; все счета
-// строк (дохода, остатка, себестоимости) в одной валюте; при разных валютах с счетом шапки задан amount_sum (положительный,
-// если выручка положительна), при одной валюте счет шапки не равен счету дохода строки. Нулевые количества и суммы
-// допустимы. Возвращает план проводок и все найденные нарушения. Достаточность остатка проверяет проведение.
+// SalesPostViolations проверяет продажу перед разноской и строит ее проводки; себестоимость строк (Cost) уже
+// вычислена. Правила: есть строки; выбраны покупатель, счет шапки, склад (если есть товар) и у склада есть счет; у
+// товара с выручкой есть количество; подобраны счет дохода группы и (у товара) счет себестоимости группы (нет счета
+// группы или субсчета нужной валюты - нарушение); сумма выручки и сумма в валюте склада обе нулевые или обе
+// положительные (и ненулевые, если себестоимость пересчитывается по курсу документа); в проводках не больше двух
+// валют; счет шапки не равен счету дохода. Возвращает план и все найденные нарушения. Достаточность остатка проверяет
+// проведение.
 func SalesPostViolations(t SalesTable) (SalesPostPlan, []Violation) {
+	h, w := t.Account.Currency.ID, t.LocationAccount.Currency.ID
+	plan := SalesPostPlan{HeaderCurrency: h, LocationCurrency: w, counterparty: t.Counterparty.ID}
 	var vs []Violation
 	if len(t.Lines) == 0 {
 		vs = append(vs, SalesLinesRequired())
@@ -292,214 +259,147 @@ func SalesPostViolations(t SalesTable) (SalesPostPlan, []Violation) {
 	if t.Counterparty.ID == 0 {
 		vs = append(vs, SalesCounterpartyRequired())
 	}
-	if t.Location.ID == 0 && t.hasGoods() {
+	goods := t.hasGoods()
+	switch {
+	case t.Location.ID == 0 && goods:
 		// Склад нужен, только если есть строка-товар: у услуги остатка нет.
 		vs = append(vs, SalesLocationRequired())
+	case t.Location.ID != 0 && goods && t.LocationAccount.ID == 0:
+		vs = append(vs, LocationAccountRequired(FieldSalesLocation, t.Location.Code))
 	}
 	if t.Account.ID == 0 {
 		vs = append(vs, SalesAccountRequired())
 	}
-	var sum Amount
+	income, cost := t.IncomePrefer(), t.CostPrefer()
+	amounts := make([]Amount, len(t.Lines))
 	for i, l := range t.Lines {
-		vs = append(vs, salesLineViolations(i, l)...)
-		if l.Amount < 0 {
-			continue
-		}
-		var err error
-		if sum, err = AddAmounts(sum, l.Amount); err != nil {
-			vs = append(vs, SalesAmountInvalid(LineAmountField(i), l.Amount))
-		}
+		vs = append(vs, salesLineViolations(i, l, income, cost)...)
+		amounts[i] = l.Amount
 	}
-	plan := SalesPostPlan{HeaderCurrency: t.Account.Currency.ID, LinesSum: sum, AmountSum: t.AmountSum}
-	currencies, _ := salesLineCurrencies(t.Lines)
+	sum, err := SumAmounts(amounts)
+	if err != nil {
+		vs = append(vs, SalesAmountInvalid(FieldSalesLines, 0))
+	}
+	plan.AmountSum = sum
+	plan.LocationAmount = DocLocationAmount(h, w, sum, t.LocationAmount)
+	if h != "" && !docSumsValid(plan.AmountSum, plan.LocationAmount) {
+		// Без счета шапки (уже нарушение) валюта документа неизвестна: суммы не проверяются.
+		vs = append(vs, DocLocationAmountInvalid(KeySalesLocationAmountInvalid, plan.AmountSum, plan.LocationAmount))
+	}
+	if len(vs) > 0 {
+		return plan, vs
+	}
+	shares, err := docShares(h, w, plan.LocationAmount, amounts)
+	if err != nil {
+		return plan, []Violation{SalesAmountInvalid(FieldSalesLocationAmount, plan.LocationAmount)}
+	}
+	entries, ok, err := salesEntries(t, plan, shares)
 	switch {
-	case len(currencies) > 1:
-		return plan, append(vs, SalesLinesCurrencyMixed(currencies))
-	case len(currencies) == 0 || t.Account.ID == 0:
-		return plan, vs
+	case err != nil:
+		return plan, []Violation{SalesAmountInvalid(FieldSalesLocationAmount, plan.LocationAmount)}
+	case !ok:
+		return plan, []Violation{DocLocationAmountInvalid(KeySalesLocationAmountInvalid, plan.AmountSum, plan.LocationAmount)}
 	}
-	plan.LinesCurrency = currencies[0]
-	if plan.HeaderCurrency != plan.LinesCurrency {
-		if t.AmountSum <= 0 && sum > 0 {
-			vs = append(vs, SalesAmountSumRequired())
-		}
-		return plan, vs
+	if cur := docEntryCurrencies(entries); len(cur) > MaxBatchCurrencies {
+		return plan, []Violation{DocCurrenciesTooMany(KeySalesCurrenciesTooMany, cur)}
 	}
-	plan.SameCurrency, plan.AmountSum = true, sum
 	for i, l := range t.Lines {
 		if l.Account.ID == t.Account.ID {
 			vs = append(vs, SalesAccountsSame(i, l.Account.ID))
 		}
 	}
-	return plan, vs
+	if len(vs) > 0 {
+		return plan, vs
+	}
+	if plan.entries, err = docTrading(entries, h, w); err != nil {
+		return plan, []Violation{SalesAmountInvalid(FieldSalesLocationAmount, plan.LocationAmount)}
+	}
+	plan.Trading = len(plan.entries) > len(entries)
+	return plan, nil
 }
 
-// salesLineViolations проверяет строку i перед разноской.
-func salesLineViolations(i int, l SalesLine) []Violation {
+// salesLineViolations проверяет строку i перед разноской; income и cost - валюты подбора счетов дохода и
+// себестоимости.
+func salesLineViolations(i int, l SalesLine, income, cost []CurrencyID) []Violation {
 	var vs []Violation
-	if l.Account.ID == 0 {
-		vs = append(vs, SalesLineAccountRequired(i))
-	}
 	if l.Qty < 0 {
 		vs = append(vs, SalesQtyInvalid(i, l.Qty))
 	}
 	if l.Amount < 0 {
 		vs = append(vs, SalesAmountInvalid(LineAmountField(i), l.Amount))
 	}
-	if l.Cost < 0 {
-		vs = append(vs, SalesCostInvalid(i, l.Cost))
+	picked := pickedAccount{Base: l.IncomeBase, Account: l.Account}
+	if v, bad := picked.violation(i, income, func() Violation { return SalesLineAccountRequired(i) }); bad {
+		vs = append(vs, v)
 	}
 	if l.IsService() {
-		if v, ok := SalesServiceStockViolation(i, l); ok {
-			vs = append(vs, v)
-		}
 		return vs
 	}
-	if l.StockAccount.ID == 0 {
-		vs = append(vs, SalesStockAccountRequired(i))
-	}
-	if l.Qty == 0 && l.Cost > 0 {
-		// Себестоимость без количества недопустима.
+	if l.Qty == 0 && l.Amount > 0 {
+		// Выручка за товар без количества недопустима.
 		vs = append(vs, SalesQtyRequired(i))
 	}
-	if l.hasCostEntry() && l.CostAccount.ID == 0 {
-		vs = append(vs, SalesCostAccountRequired(i, l.Item.ID))
+	if l.hasCostEntry() {
+		picked = pickedAccount{Base: l.CostBase, Account: l.CostAccount}
+		if v, bad := picked.violation(i, cost, func() Violation { return SalesCostAccountRequired(i, l.Item.ID) }); bad {
+			vs = append(vs, v)
+		}
 	}
 	return vs
 }
 
-// salesEntryKind - назначение проводки продажи (см. salesEntries).
-type salesEntryKind int
-
-const (
-	// salesEntryHeader - дебет счета шапки на сумму документа с покупателем.
-	salesEntryHeader salesEntryKind = iota
-	// salesEntryIncome - кредит счета дохода строки (выручка).
-	salesEntryIncome
-	// salesEntryCost - дебет счета себестоимости группы (себестоимость товара).
-	salesEntryCost
-	// salesEntryStockOut - кредит счета остатка (списание товара: номенклатура, склад, -qty).
-	salesEntryStockOut
-	// salesEntryTradingHeader и salesEntryTradingLines - торговые проводки валют счета шапки и счетов строк.
-	salesEntryTradingHeader
-	salesEntryTradingLines
-)
-
-// salesEntry - проводка продажи с указанием строки продажи, из которой она получена (-1 - у шапки и торговых).
-type salesEntry struct {
-	BatchLineInput
-	kind salesEntryKind
-	line int
-}
-
-// SalesPostAccounts - счета, нужные для построения проводок разноски продажи (см. SalesLines).
-type SalesPostAccounts struct {
-	// HeaderTrading и LinesTrading - торговые счета валют счета шапки и счетов строк (нужны только при разных валютах).
-	HeaderTrading, LinesTrading AccountID
-	// CounterpartyRequired - счета, которые ведутся по контрагентам (действующий признак счета): в проводку дохода по
-	// такому счету ставится покупатель.
-	CounterpartyRequired map[AccountID]bool
-}
-
-// salesEntries строит проводки продажи в порядке: 0 - шапка; 1..n - доход строки i (1+i); затем для каждой строки
-// с себестоимостью (в порядке строк) две проводки - дебет счета себестоимости группы и кредит счета остатка; затем при
-// разных валютах пара торговых проводок.
-func salesEntries(t SalesTable, p SalesPostPlan, acc SalesPostAccounts) []salesEntry {
-	loc := t.Location.ID
-	entries := make([]salesEntry, 0, len(t.Lines)+3)
-	entries = append(entries, salesEntry{kind: salesEntryHeader, line: -1, BatchLineInput: BatchLineInput{
+// salesEntries строит проводки продажи в порядке: 0 - дебет счета шапки на сумму выручки с покупателем; 1..n - кредит
+// счета дохода строки i (1+i; у услуги с номенклатурой и количеством -qty без склада); затем для каждой строки-товара с
+// количеством или себестоимостью (в порядке строк) дебет счета себестоимости и кредит счета склада на себестоимость с
+// номенклатурой, складом и -qty. Доход по счету в валюте склада получает долю location_amount (shares); себестоимость
+// по счету в валюте шапки пересчитывается по курсу документа (ok = false - пересчет невозможен: нулевые суммы).
+func salesEntries(t SalesTable, p SalesPostPlan, shares []Amount) (_ []docEntry, ok bool, err error) {
+	h, w, loc := p.HeaderCurrency, p.LocationCurrency, t.Location.ID
+	entries := make([]docEntry, 0, len(t.Lines)+3)
+	entries = append(entries, docEntry{kind: docEntryHeader, line: -1, currency: h, BatchLineInput: BatchLineInput{
 		AccountID: t.Account.ID, Amount: p.AmountSum, CounterpartyID: t.Counterparty.ID}})
 	for i, l := range t.Lines {
-		in := BatchLineInput{AccountID: l.Account.ID, Amount: -l.Amount}
+		cur := l.Account.Currency.ID
+		in := BatchLineInput{AccountID: l.Account.ID, Amount: -docLineAmount(shares, i, cur, w, l.Amount)}
 		if l.IsService() {
 			// У услуги остатка нет: номенклатура и количество (со знаком кредита) из строки, места хранения нет, остатки
-			// не меняются. У товара номенклатура и количество - в проводке списания остатка.
+			// не меняются. У товара номенклатура и количество - в проводке списания со склада.
 			in.ItemID, in.Qty = l.Item.ID, -l.Qty
 		}
-		if acc.CounterpartyRequired[l.Account.ID] {
-			in.CounterpartyID = t.Counterparty.ID
-		}
-		entries = append(entries, salesEntry{BatchLineInput: in, kind: salesEntryIncome, line: i})
+		entries = append(entries, docEntry{BatchLineInput: in, currency: cur, kind: docEntryLine, line: i, service: true})
 	}
 	for i, l := range t.Lines {
 		if !l.hasCostEntry() {
 			continue
 		}
-		entries = append(entries,
-			salesEntry{BatchLineInput: BatchLineInput{AccountID: l.CostAccount.ID, Amount: l.Cost}, kind: salesEntryCost, line: i},
-			salesEntry{BatchLineInput: BatchLineInput{AccountID: l.StockAccount.ID, Amount: -l.Cost, ItemID: l.Item.ID, LocationID: loc,
-				Qty: -l.Qty}, kind: salesEntryStockOut, line: i})
-	}
-	if !p.SameCurrency {
-		entries = append(entries,
-			salesEntry{BatchLineInput: BatchLineInput{AccountID: acc.HeaderTrading, Amount: -p.AmountSum}, kind: salesEntryTradingHeader, line: -1},
-			salesEntry{BatchLineInput: BatchLineInput{AccountID: acc.LinesTrading, Amount: p.LinesSum}, kind: salesEntryTradingLines, line: -1})
-	}
-	return entries
-}
-
-// SalesLines строит проводки операции главной книги для разноски продажи. Дебет счета шапки на AmountSum с
-// покупателем; на каждую строку кредит ее счета дохода на amount (у услуги с номенклатурой и количеством -qty, но без
-// склада: остатки не меняются; покупатель - в проводке счета, который ведется по контрагентам); у товара с
-// себестоимостью или количеством еще дебет счета себестоимости группы на cost и кредит счета остатка на -cost с
-// номенклатурой, складом и количеством -qty; при разных валютах - кредит торгового счета валюты шапки на AmountSum и
-// дебет торгового счета валюты строк на сумму выручки.
-func SalesLines(t SalesTable, p SalesPostPlan, acc SalesPostAccounts) []BatchLineInput {
-	entries := salesEntries(t, p, acc)
-	lines := make([]BatchLineInput, len(entries))
-	for i, e := range entries {
-		lines[i] = e.BatchLineInput
-	}
-	return lines
-}
-
-// SalesFieldOf возвращает поле продажи, которое нужно исправить при нарушении проведения v ее операции (по пути
-// поля проводки "lines[k].xxx", k - номер из SalesLines). Контрагент проводки шапки - покупатель, остальное в ней -
-// счет шапки; счет, номенклатура и количество проводки дохода - поля самой строки; у проводки счета себестоимости группы -
-// номенклатура строки (счет себестоимости задается в группе); у проводки списания остатка номенклатура, количество и место
-// хранения - поля строки и склад, счет - счет остатка строки; торговые проводки - счет шапки и строки. Пусто, если
-// поле неизвестно.
-func SalesFieldOf(v Violation, t SalesTable) string {
-	rest, ok := strings.CutPrefix(v.Field, "lines[")
-	if !ok {
-		return ""
-	}
-	num, suffix, ok := strings.Cut(rest, "].")
-	if !ok {
-		return ""
-	}
-	k, err := strconv.Atoi(num)
-	// Раскладка с торговыми проводками (SameCurrency = false): их номера нарушение может содержать.
-	entries := salesEntries(t, SalesPostPlan{}, SalesPostAccounts{})
-	if err != nil || k < 0 || k >= len(entries) {
-		return ""
-	}
-	e := entries[k]
-	switch e.kind {
-	case salesEntryHeader:
-		if suffix == suffixCounterparty {
-			return FieldSalesCounterparty
+		costCur, debit := l.CostAccount.Currency.ID, l.Cost
+		if costCur != l.StockAccount.Currency.ID {
+			// Счет себестоимости в валюте шапки: себестоимость по курсу документа amount_sum / location_amount.
+			if debit, ok, err = ConvertByRate(l.Cost, p.LocationAmount, p.AmountSum); err != nil || !ok {
+				return nil, ok, err
+			}
 		}
-		return FieldSalesAccount
-	case salesEntryCost:
-		return LineItemField(e.line)
-	case salesEntryTradingHeader:
-		return FieldSalesAccount
-	case salesEntryTradingLines:
-		return FieldSalesLines
+		entries = append(entries,
+			docEntry{BatchLineInput: BatchLineInput{AccountID: l.CostAccount.ID, Amount: debit}, currency: costCur,
+				kind: docEntryCost, line: i},
+			docEntry{BatchLineInput: BatchLineInput{AccountID: l.StockAccount.ID, Amount: -l.Cost, ItemID: l.Item.ID,
+				LocationID: loc, Qty: -l.Qty}, currency: l.StockAccount.Currency.ID, kind: docEntryStockOut, line: i})
 	}
-	switch suffix {
-	case suffixItem:
-		return LineItemField(e.line)
-	case suffixQty:
-		return LineQtyField(e.line)
-	case suffixLocation:
-		return FieldSalesLocation
-	}
-	if e.kind == salesEntryStockOut {
-		return LineStockAccountField(e.line)
-	}
-	return LineAccountField(e.line)
+	return entries, true, nil
+}
+
+// SalesLines возвращает проводки операции главной книги для разноски продажи по плану p (см. salesEntries) и пару
+// торговых проводок по счетам acc, если она нужна; в проводку дохода по счету, который ведется по контрагентам,
+// ставится покупатель.
+func SalesLines(p SalesPostPlan, acc DocPostAccounts) []BatchLineInput {
+	return docBatchLines(p.entries, acc, p.counterparty)
+}
+
+// SalesFieldOf возвращает поле продажи, которое нужно исправить при нарушении проведения v ее операции (по пути поля
+// проводки "lines[k].xxx", k - номер из SalesLines плана p). Пусто, если поле неизвестно.
+func SalesFieldOf(v Violation, p SalesPostPlan) string {
+	return docFieldOf(v, p.entries, docFields{counterparty: FieldSalesCounterparty, account: FieldSalesAccount,
+		location: FieldSalesLocation})
 }
 
 // SalesDateInvalid создает нарушение "некорректные дата и время продажи".
@@ -547,10 +447,10 @@ func SalesAccountRequired() Violation {
 	return Violation{Field: FieldSalesAccount, Key: KeySalesAccountRequired, Message: "sale account is required"}
 }
 
-// SalesLineAccountRequired создает нарушение "счет дохода строки продажи не выбран" (i - номер строки).
+// SalesLineAccountRequired создает нарушение "у группы номенклатуры строки нет счета дохода" (i - номер строки).
 func SalesLineAccountRequired(i int) Violation {
-	return Violation{Field: LineAccountField(i), Key: KeySalesLineAccountRequired,
-		Message: fmt.Sprintf("line %d income account is required", i)}
+	return Violation{Field: LineItemField(i), Key: KeySalesLineAccountRequired,
+		Message: fmt.Sprintf("the item group of line %d has no income account", i)}
 }
 
 // SalesItemUnknown создает нарушение "номенклатуры строки продажи нет в БД" (i - номер строки).
@@ -585,38 +485,21 @@ func SalesQtyInvalid(i int, v Quantity) Violation {
 	return Violation{Field: LineQtyField(i), Key: KeySalesQtyInvalid, Message: fmt.Sprintf("line %d quantity %d must not be negative", i, v)}
 }
 
-// SalesQtyRequired создает нарушение "у товара с ненулевой себестоимостью нет количества" (i - номер строки).
+// SalesQtyRequired создает нарушение "у товара с выручкой нет количества" (i - номер строки).
 func SalesQtyRequired(i int) Violation {
 	return Violation{Field: LineQtyField(i), Key: KeySalesQtyRequired,
-		Message: fmt.Sprintf("line %d has a cost but no quantity", i)}
+		Message: fmt.Sprintf("line %d has an amount but no quantity", i)}
 }
 
-// SalesAmountInvalid создает нарушение "сумма отрицательна" (field - путь поля суммы строки или amount_sum).
+// SalesAmountInvalid создает нарушение "сумма отрицательна или слишком велика" (field - путь поля суммы строки,
+// location_amount или lines).
 func SalesAmountInvalid(field string, v Amount) Violation {
 	return Violation{Field: field, Key: KeySalesAmountInvalid, Message: fmt.Sprintf("amount %d of %s is invalid", v, field)}
 }
 
-// SalesCostInvalid создает нарушение "себестоимость отрицательна" (i - номер строки).
-func SalesCostInvalid(i int, v Amount) Violation {
-	return Violation{Field: LineCostField(i), Key: KeySalesCostInvalid, Message: fmt.Sprintf("line %d cost %d must not be negative", i, v)}
-}
-
-// SalesLinesCurrencyMixed создает нарушение "счета строк в разных валютах".
-func SalesLinesCurrencyMixed(currencies []CurrencyID) Violation {
-	return Violation{Field: FieldSalesLines, Key: KeySalesLinesCurrencyMixed,
-		Params:  map[string]string{paramCurrencies: currencyList(currencies)},
-		Message: fmt.Sprintf("line accounts have different currencies %s", currencyList(currencies))}
-}
-
-// SalesAmountSumRequired создает нарушение "при разных валютах нужна сумма шапки".
-func SalesAmountSumRequired() Violation {
-	return Violation{Field: FieldSalesAmountSum, Key: KeySalesAmountSumRequired,
-		Message: "amount_sum must be positive when header and line account currencies differ"}
-}
-
 // SalesAccountsSame создает нарушение "счет шапки равен счету дохода строки при одной валюте" (i - номер строки).
 func SalesAccountsSame(i int, id AccountID) Violation {
-	return Violation{Field: LineAccountField(i), Key: KeySalesAccountsSame, Params: inventIDParams(int64(id)),
+	return Violation{Field: LineItemField(i), Key: KeySalesAccountsSame, Params: inventIDParams(int64(id)),
 		Message: fmt.Sprintf("header account %d equals the income account of line %d", id, i)}
 }
 
@@ -625,17 +508,4 @@ func SalesAccountsSame(i int, id AccountID) Violation {
 func SalesCostAccountRequired(i int, item ItemID) Violation {
 	return Violation{Field: LineItemField(i), Key: KeySalesCostAccountRequired, Params: inventIDParams(int64(item)),
 		Message: fmt.Sprintf("the item group of item %d has no cost of sales account", item)}
-}
-
-// SalesServiceStock создает нарушение "у услуги заданы себестоимость или счет остатка" (field - путь поля, i - номер
-// строки).
-func SalesServiceStock(field string, i int) Violation {
-	return Violation{Field: field, Key: KeySalesServiceStock,
-		Message: fmt.Sprintf("line %d is a service: it has no cost and no stock account", i)}
-}
-
-// SalesStockAccountRequired создает нарушение "у товара не выбран счет остатка" (i - номер строки).
-func SalesStockAccountRequired(i int) Violation {
-	return Violation{Field: LineStockAccountField(i), Key: KeySalesStockAccountRequired,
-		Message: fmt.Sprintf("line %d stock account is required", i)}
 }

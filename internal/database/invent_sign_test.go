@@ -160,9 +160,9 @@ func TestInventJournalSignTriggers(t *testing.T) {
 // Списание хранится в БД с неположительными qty, amount и amount_sum (и до, и после разноски, и после отмены), а
 // домен и API получают неотрицательные величины; поступление хранится как есть.
 func TestWriteoffStoresNegativeValues(t *testing.T) {
-	env := newInventEnv(t)
-	env.receive(5, 1500, env.usd2)
-	in := env.wo(env.ln(2, 600, env.usd2), env.ln(1, 0, env.usd2))
+	env := newJournalEnv(t)
+	env.receive(5, 1500)
+	in := env.wo(env.ln(2, 600), env.ln(1, 0))
 	j := env.newJ(in)
 	checkStored := func(stage string, wantSum int64) {
 		t.Helper()
@@ -213,16 +213,16 @@ func TestWriteoffStoresNegativeValues(t *testing.T) {
 func TestInventSaveRejectsNegativeInput(t *testing.T) {
 	env := newInventEnv(t)
 	for name, in := range map[string]ledger.InventInput{
-		"income qty":    env.in(env.ln(-1, 10, env.usd2)),
-		"income amount": env.in(env.ln(1, -10, env.usd2)),
-		"writeoff qty":  env.wo(env.ln(-1, 10, env.usd2)),
-		"writeoff amnt": env.wo(env.ln(1, -10, env.usd2)),
+		"income qty":    env.in(env.ln(-1, 10)),
+		"income amount": env.in(env.ln(1, -10)),
+		"writeoff qty":  env.wo(env.ln(-1, 10)),
+		"writeoff amnt": env.wo(env.ln(1, -10)),
 	} {
 		if _, vs, err := env.svc.CreateInventJournal(env.ctx, in); err != nil || len(vs) != 1 {
 			t.Errorf("%s: violations = %v, err = %v", name, vs, err)
 		}
 	}
-	in := env.wo(env.ln(1, 10, env.usd2))
+	in := env.wo(env.ln(1, 10))
 	in.AmountSum = -1
 	if _, vs, err := env.svc.CreateInventJournal(env.ctx, in); err != nil || len(vs) != 1 || vs[0].Field != ledger.FieldInventAmountSum {
 		t.Errorf("amount_sum: violations = %v, err = %v", vs, err)
@@ -232,15 +232,15 @@ func TestInventSaveRejectsNegativeInput(t *testing.T) {
 // Низкоуровневые функции записи и чтения знака не знают: пишут и читают ровно переданные значения, а сервис переводит
 // доменные значения в хранимые и обратно.
 func TestInventLowLevelStoresAsGiven(t *testing.T) {
-	env := newInventEnv(t)
+	env := newJournalEnv(t)
 	db := env.svc.DB()
-	in := env.wo(env.ln(-3, -100, env.usd))
+	in := env.wo(env.ln(-3, -100))
 	in.DateTime = inventDT
 	resolved, vs, err := resolveInventInput(env.ctx, db, in)
 	if err != nil || len(vs) > 0 {
 		t.Fatalf("resolve: %v, %+v", err, vs)
 	}
-	resolved.amountSum = -100
+	resolved.AmountSum = -100
 	tx, err := db.BeginTx(env.ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -274,7 +274,7 @@ func TestInventLowLevelStoresAsGiven(t *testing.T) {
 	}
 
 	// Сервис: домен - неотрицательные, в БД - неположительные.
-	j := env.newJ(env.wo(env.ln(4, 80, env.usd)))
+	j := env.newJ(env.wo(env.ln(4, 80)))
 	if j.AmountSum != 80 || j.Lines[0].Qty != 4 || j.Lines[0].Amount != 80 {
 		t.Errorf("service result = %d, %+v", j.AmountSum, j.Lines)
 	}

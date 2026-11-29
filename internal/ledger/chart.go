@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/dv-proj/ledger-it/internal/i18n"
@@ -26,7 +27,28 @@ type ChartAccount struct {
 	MoneyAccount InheritedFlag
 	// DefaultCounterparty - полный код контрагента по умолчанию (CounterpartyFullCode); пусто - не задан.
 	DefaultCounterparty string
-	Children            []ChartAccount
+	// PeriodClose - роль счета в закрытии периода (счет итога доходов или расходов, period_close_setting; субсчета
+	// валют создает закрытие); пусто - нет.
+	PeriodClose PeriodCloseRole
+	Children    []ChartAccount
+}
+
+// PeriodCloseRole - роль счета капитала в закрытии периода.
+type PeriodCloseRole string
+
+// Роли счетов итога закрытия периода.
+const (
+	// PeriodCloseIncome - счет итога доходов.
+	PeriodCloseIncome PeriodCloseRole = "income"
+	// PeriodCloseExpense - счет итога расходов.
+	PeriodCloseExpense PeriodCloseRole = "expense"
+)
+
+// retained создает пару счетов итога закрытия периода (доходов и расходов) в валюте БД: коды - codes[0] и codes[1].
+func retained(codes [2]AccountCode) []ChartAccount {
+	income, expense := sub(codes[0], "retained_income"), sub(codes[1], "retained_expenses")
+	income.PeriodClose, expense.PeriodClose = PeriodCloseIncome, PeriodCloseExpense
+	return []ChartAccount{income, expense}
 }
 
 // CodeIn возвращает код сегмента счёта на языке lang.
@@ -102,7 +124,8 @@ func setKind(accs []ChartAccount, kind KindID) {
 // buildChart собирает план счетов; дочерним счетам передаётся вид корня. Тестовый план (withChildren) имеет
 // текстовые коды счетов: слова на языке БД (ключи "accountcode.<slug>"); стандартный - числовые коды корней.
 func buildChart(withChildren bool, foreign [2]CurrencyID) []ChartAccount {
-	children := map[KindID][]ChartAccount{}
+	// Счета итога закрытия периода в валюте БД - в обоих планах.
+	children := map[KindID][]ChartAccount{KindEquity: retained([2]AccountCode{"1", "2"})}
 	rootCode := func(num, slug string) AccountCode { return AccountCode(num) }
 	if withChildren {
 		rootCode = func(_, slug string) AccountCode { return AccountCode(slug) }
@@ -119,10 +142,12 @@ func buildChart(withChildren bool, foreign [2]CurrencyID) []ChartAccount {
 				money(sub("foreign", "bank_foreign", subIn("foreign_first", "bank_foreign_account", foreign[0]),
 					subIn("foreign_second", "bank_foreign_account", foreign[1]))),
 			},
-			// Кредит банка - счет договора вида «Банковский кредит».
+			// Кредит банка - счет договора вида «Кредит».
 			KindLiabilities: {money(sub("credit_card", "credit_card")), requiring(sub("loans", "loans"), FlagYes),
 				sub("bank_loan", "bank_loan")},
-			KindEquity: {sub("opening", "opening_balances")},
+			// Счета итога закрытия периода; субсчета валют под ними создает закрытие тестовых данных.
+			KindEquity: slices.Concat([]ChartAccount{sub("opening", "opening_balances")},
+				retained([2]AccountCode{"retained_income", "retained_expenses"})),
 			// Зарплата и проценты по вкладам ведутся по контрагентам: начисления по договорам идут с работодателем,
 			// проценты по вкладам - с банком.
 			KindIncome: {requiring(sub("salary", "salary"), FlagYes), sub("interest", "interest"),
@@ -175,7 +200,8 @@ func TestForeignCurrencies(def CurrencyID) [2]CurrencyID {
 	return res
 }
 
-// DefaultChart возвращает план счетов по умолчанию: только корневые счета.
+// DefaultChart возвращает план счетов по умолчанию: корневые счета и под капиталом счета результата закрытия периода
+// в валюте БД.
 func DefaultChart() []ChartAccount { return buildChart(false, [2]CurrencyID{}) }
 
 // TestChart возвращает тестовый план счетов с вложенными счетами, в том числе со счетами в иностранных

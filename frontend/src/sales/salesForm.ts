@@ -1,19 +1,21 @@
 import {computed, ref} from 'vue'
-import type {Currency} from '@/api/gen/common'
+import type {AccountRef, Currency} from '@/api/gen/common'
 import type {SalesLine, SalesTable, SalesTableInput} from '@/api/gen/sales'
 import {salesService} from '@/api/rpc'
 import {minorText, refId} from '@/docform/fields'
 import {useDateTimeText} from '@/docform/dateTimeText'
 import {useDocReferences} from '@/docform/refs'
 import {useTrailingEmptyLine} from '@/docform/trailing'
+import {useTwoSums} from '@/docform/twoSums'
+import {counterpartyCode} from '@/counterparties/options'
 import {useDocViolations} from '@/docform/violations'
 import type {ItemStock} from '@/api/gen/itemstock'
 import {itemStockService} from '@/api/rpc'
 import type {PickerOption, PickerSource} from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
-import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
+import {formatMoney, formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
 import {type MessageParams, translate, useI18n} from '@/i18n'
-import {itemStockOptions, stockKey} from '@/invent/writeoffStocks'
+import {itemStockOptions} from '@/invent/writeoffStocks'
 import {itemChoices, itemInfoOfLine} from '@/items/itemOptions'
 import {useShell} from '@/shell/store'
 
@@ -21,10 +23,10 @@ import {useShell} from '@/shell/store'
 const DEFAULT_DIGITS = 2
 
 // Поля шапки и строки, к которым привязываются нарушения backend (имена полей API)
-export type SalesHeaderField = 'date_time' | 'counterparty_id' | 'location_id' | 'account_id' | 'amount_sum'
-const HEADER_FIELDS: readonly SalesHeaderField[] = ['date_time', 'counterparty_id', 'location_id', 'account_id', 'amount_sum']
-export type SalesLineField = 'item_id' | 'qty' | 'amount' | 'account_id' | 'cost' | 'stock_account_id'
-const LINE_FIELDS: readonly SalesLineField[] = ['item_id', 'qty', 'amount', 'account_id', 'cost', 'stock_account_id']
+export type SalesHeaderField = 'date_time' | 'counterparty_id' | 'location_id' | 'account_id' | 'location_amount'
+const HEADER_FIELDS: readonly SalesHeaderField[] = ['date_time', 'counterparty_id', 'location_id', 'account_id', 'location_amount']
+export type SalesLineField = 'item_id' | 'qty' | 'amount'
+const LINE_FIELDS: readonly SalesLineField[] = ['item_id', 'qty', 'amount']
 
 // Строка сетки в редакторе: значения полей как их ввел пользователь
 export interface SalesGridLine {
@@ -33,25 +35,21 @@ export interface SalesGridLine {
   item: string
   // количество в единицах измерения номенклатуры
   qty: string
-  // выручка в целых единицах валюты счета дохода
+  // выручка в целых единицах валюты счета шапки
   amount: string
-  // id счета дохода строки; '' - не выбран
-  account: string
-  // себестоимость в единицах валюты счета остатка (только у товара)
-  cost: string
-  // id счета остатка, с которого списывается товар; '' - не выбран (backend подставит по умолчанию); у услуги не используется
-  stockAccount: string
-  // себестоимость введена пользователем: подсказка backend ее не затирает
-  costManual?: boolean
+  // Вычислено backend (только чтение, из сохраненной продажи): счет дохода, себестоимость с валютой (до разноски пусто), счет себестоимости
+  incomeText: string
+  costText: string
+  costAccountText: string
 }
 
-export const emptySalesLine = (key: number): SalesGridLine => ({key, item: '', qty: '', amount: '', account: '', cost: '', stockAccount: ''})
-// Счет дохода сам по себе строку не делает: он наследуется от предыдущей строки
-const isEmptyLine = (l: SalesGridLine): boolean => l.item === '' && l.qty.trim() === '' && l.amount.trim() === '' && l.cost.trim() === '' && l.stockAccount === ''
+export const emptySalesLine = (key: number): SalesGridLine => ({key, item: '', qty: '', amount: '', incomeText: '', costText: '', costAccountText: ''})
+const isEmptyLine = (l: SalesGridLine): boolean => l.item === '' && l.qty.trim() === '' && l.amount.trim() === ''
 
 /**
  * Состояние и отправка формы продажи (создание, если sales не задана, иначе изменение); без привязки к компоненту.
- * Правила проверки живут на backend: форма отправляет значения и показывает нарушения.
+ * Правила проверки живут на backend: форма отправляет значения и показывает нарушения. Строка - номенклатура, количество и выручка в
+ * валюте счета шапки H; счета и себестоимость вычисляет backend. Сумма в валюте счета склада (location_amount) - docform/twoSums.
  */
 export function useSalesForm(sales?: SalesTable) {
   const {language} = useI18n()
@@ -71,13 +69,11 @@ export function useSalesForm(sales?: SalesTable) {
   const location = ref('')
   // Счет оплаты шапки (дебет); '' - не задан (backend подставит счет списания контрагента)
   const account = ref('')
-  const amountSumText = ref('')
   const lines = ref<SalesGridLine[]>([])
   const busy = ref(false)
   let keyCounter = 0
   const nextKey = (): number => ++keyCounter
   let defaultsSeq = 0
-  let lineDefaultsSeq = 0
 
   const v = useDocViolations({tr, headerFields: HEADER_FIELDS, lineFields: LINE_FIELDS, lineKeys: () => lines.value.map((l) => l.key)})
   const {headerError: headerErrorOf, lineError: lineErrorOf} = v
@@ -86,46 +82,32 @@ export function useSalesForm(sales?: SalesTable) {
 
   // --- валюты и суммы ---
   const headerCurrency = computed(() => currencyOfAccount(account.value))
-  const lineCurrency = (line: {account: string}): Currency | undefined => currencyOfAccount(line.account)
-  const amountDigitsOf = (line: {account: string}): number => {
-    const c = lineCurrency(line)
-    return c ? scaledDigits(c.denom) : DEFAULT_DIGITS
-  }
-  const qtyDenomOf = (line: {item: string}): number => itemInfoById(line.item)?.denom ?? 1
+  const locationCurrency = computed(() => refs.currencyOfLocation(location.value))
+  const amountDenom = (): number => headerCurrency.value?.denom ?? 100
+  const amountDigits = computed(() => (headerCurrency.value ? scaledDigits(headerCurrency.value.denom) : DEFAULT_DIGITS))
   const qtyDigitsOf = (line: {item: string}): number => scaledDigits(itemInfoById(line.item)?.denom ?? 1)
   const unitCodeOf = (line: {item: string}): string => itemInfoById(line.item)?.unitCode ?? ''
   const isService = (line: {item: string}): boolean => itemInfoById(line.item)?.service === true
-  const stockCurrency = (line: {stockAccount: string}): Currency | undefined => currencyOfAccount(line.stockAccount)
-  const costDigitsOf = (line: {stockAccount: string}): number => {
-    const c = stockCurrency(line)
-    return c ? scaledDigits(c.denom) : DEFAULT_DIGITS
-  }
   const currencyMark = (c: Currency | undefined): string => (c ? c.symbol || c.id : '')
-  const sumDigits = computed(() => (headerCurrency.value ? scaledDigits(headerCurrency.value.denom) : DEFAULT_DIGITS))
-  // Валюты счета шапки и счета какой-либо строки различны: общая сумма вводится вручную (иначе вычисляется; окончательно решает backend)
-  const sumEditable = computed(() => {
-    const h = headerCurrency.value
-    return !!h && lines.value.some((l) => {
-      const c = lineCurrency(l)
-      return !!c && c.id !== h.id
-    })
-  })
-  // Сумма строк в минимальных единицах (BigInt, без чисел с плавающей точкой)
+  // Сумма выручки строк в минимальных единицах валюты шапки (BigInt, без чисел с плавающей точкой)
   const linesSumMinor = computed(() =>
-    lines.value.reduce((sum, l) => sum + BigInt(parseScaled(l.amount, lineCurrency(l)?.denom ?? 1, separator())), 0n).toString())
-  const sumDenom = computed(() => headerCurrency.value?.denom ?? lines.value.map(lineCurrency).find((c) => !!c)?.denom ?? 100)
-  const computedSumText = computed(() => formatScaled(linesSumMinor.value, sumDenom.value, separator(), true))
+    lines.value.reduce((sum, l) => sum + BigInt(parseScaled(l.amount, amountDenom(), separator())), 0n).toString())
+  const linesSumText = computed(() => formatScaled(linesSumMinor.value, amountDenom(), separator(), true))
+  const sums = useTwoSums({
+    primary: () => headerCurrency.value, second: () => locationCurrency.value, linesSum: () => linesSumMinor.value, dateTime: () => dateTime.stamp.value,
+    editable: () => !viewOnly.value, decimalSeparator: separator, onError: (err) => dialogs.showError(err),
+  })
 
   // --- заполнение формы из продажи ---
-  const toGrid = (l: SalesLine): SalesGridLine => {
-    refs.seedAccount(l.account, l.currency)
+  const accountRefText = (a: AccountRef | undefined): string => (a && a.id !== '0' ? `${counterpartyCode(a.full_code, shell.codeSeparator.value)} ${a.name}`.trim() : '')
+  const toGrid = (l: SalesLine, currency: Currency | undefined): SalesGridLine => {
     const info = l.item ? {...itemInfoOfLine(l.item), service: l.item.type?.id === 'service'} : undefined
     refs.seedItem(info)
-    refs.seedAccount(l.stock_account, l.stock_currency)
     return {
       key: nextKey(), item: info?.id ?? '', qty: info ? minorText(l.qty, info.denom, separator()) : '',
-      amount: minorText(l.amount, l.currency?.denom, separator()), account: refId(l.account),
-      cost: minorText(l.cost, l.stock_currency?.denom, separator()), stockAccount: refId(l.stock_account), costManual: true,
+      amount: minorText(l.amount, currency?.denom, separator()),
+      // себестоимость до разноски (0) показывается пустой
+      incomeText: accountRefText(l.account), costText: /[1-9]/.test(l.cost) ? formatMoney(l.cost, l.stock_currency, separator()) : '', costAccountText: accountRefText(l.cost_account),
     }
   }
 
@@ -139,19 +121,19 @@ export function useSalesForm(sales?: SalesTable) {
       counterparty.value = refId(t.counterparty)
       refs.seedCounterparty(t.counterparty)
       location.value = refId(t.location)
-      refs.seedLocation(t.location)
+      refs.seedLocation(t.location, t.location_account, t.location_currency)
       refs.seedAccount(t.account, t.currency)
       account.value = refId(t.account)
-      amountSumText.value = minorText(t.amount_sum, t.currency?.denom, separator())
     }
-    const grid = (t?.lines ?? []).map(toGrid)
+    const grid = (t?.lines ?? []).map((l) => toGrid(l, t?.currency))
     lines.value = grid.length > 0 || posted.value ? grid : [emptySalesLine(nextKey())]
+    if (t) sums.load(t.location_amount, t.amount_sum, t.currency?.id ?? '', t.location_currency?.id ?? '')
     v.violations.value = []
     v.sentKeys.value = grid.map((g) => g.key)
   }
   load(sales)
   refs.loadAll()
-  useTrailingEmptyLine(lines, {isEmpty: isEmptyLine, create: newLine, enabled: () => !viewOnly.value})
+  useTrailingEmptyLine(lines, {isEmpty: isEmptyLine, create: () => emptySalesLine(nextKey()), enabled: () => !viewOnly.value})
 
   // --- правка полей ---
   const setNote = (value: string): void => void (note.value = value)
@@ -162,56 +144,16 @@ export function useSalesForm(sales?: SalesTable) {
   const setAccount = (id: string): void => {
     account.value = id
     v.clearHeader('account_id')
+    v.clearHeader('location_amount')
   }
-  const setAmountSum = (value: string): void => {
-    amountSumText.value = value
-    v.clearHeader('amount_sum')
+  const setLocation = (id: string): void => {
+    location.value = id
+    v.clearHeader('location_id')
+    v.clearHeader('location_amount')
   }
-  const setLineAccount = (line: SalesGridLine, id: string): void => {
-    line.account = id
-    v.clearLine(line, 'account_id')
-    // пустые строки ниже наследуют счет дохода (так автодобавленная пустая строка получает счет введенной строки)
-    for (const l of lines.value.slice(lines.value.indexOf(line) + 1)) if (l.account === '' && isEmptyLine(l)) l.account = id
-  }
-  const setStockAccount = (line: SalesGridLine, id: string): void => {
-    line.stockAccount = id
-    v.clearLine(line, 'stock_account_id')
-  }
-  function setCost(line: SalesGridLine, value: string): void {
-    line.cost = value
-    line.costManual = value.trim() !== ''
-    v.clearLine(line, 'cost')
-  }
-
-  // Подсказки backend: счет дохода группы номенклатуры (в пустое поле, только при выборе номенклатуры - fillIncome); у
-  // строк-товаров еще счет остатка (в пустое поле) и себестоимость (если не введена вручную); услуге остаток и себестоимость не подставляются
-  async function applyDefaults(targets: readonly SalesGridLine[], fillIncome = false): Promise<void> {
-    const withItem = targets.filter((l) => l.item !== '' && (fillIncome || !isService(l)))
-    if (viewOnly.value || withItem.length === 0) return
-    const seq = ++lineDefaultsSeq
-    try {
-      const res = await salesService.resolveSalesDefaults({
-        counterparty_id: counterparty.value || '0', location_id: location.value || '0',
-        items: withItem.map((l) => ({item_id: l.item, qty: parseScaled(l.qty, qtyDenomOf(l), separator())})),
-      })
-      if (seq !== lineDefaultsSeq) return
-      for (const l of withItem) {
-        const d = res.items.find((x) => x.item_id === l.item)
-        if (!d || !lines.value.includes(l)) continue
-        if (fillIncome && l.account === '' && d.income_account && d.income_account.id !== '0') {
-          refs.seedAccount(d.income_account, d.income_currency)
-          setLineAccount(l, d.income_account.id)
-        }
-        if (isService(l)) continue
-        if (l.stockAccount === '' && d.stock_account && d.stock_account.id !== '0') {
-          refs.seedAccount(d.stock_account, d.stock_currency)
-          setStockAccount(l, d.stock_account.id)
-        }
-        if (!l.costManual) l.cost = minorText(d.cost, (stockCurrency(l) ?? d.stock_currency)?.denom, separator())
-      }
-    } catch (err) {
-      dialogs.showError(err)
-    }
+  const setLocationAmount = (value: string): void => {
+    sums.set(value)
+    v.clearHeader('location_amount')
   }
 
   // --- источники окна выбора номенклатуры: остатки выбранного склада и справочник (в нем и услуги) ---
@@ -238,13 +180,6 @@ export function useSalesForm(sales?: SalesTable) {
     {id: 'stocks', label: tr('picker.source.stocks'), options: itemStockOptions(itemStocks.value, shell.codeSeparator.value, separator())},
     {id: 'catalog', label: tr('picker.source.catalog'), options: catalogItems.value},
   ]
-  // Выбор остатка (у варианта есть meta - id счета остатка) подставляет счет остатка в пустое поле строки до обновления номенклатуры
-  function onItemSelect(line: SalesGridLine, option: PickerOption): void {
-    if (!option.meta || line.stockAccount !== '' || isService(line)) return
-    const stock = itemStocks.value.find((s) => stockKey(s) === option.key)
-    if (stock?.account) refs.seedAccount(stock.account, stock.currency ? {id: stock.currency.id, symbol: stock.currency.symbol, name: '', denom: stock.currency.denom} : undefined)
-    setStockAccount(line, option.meta)
-  }
 
   // Смена контрагента подставляет счет расчетов по умолчанию в пустой счет шапки (по ответу API; ввод пользователя не затирается)
   async function setCounterparty(id: string): Promise<void> {
@@ -253,7 +188,7 @@ export function useSalesForm(sales?: SalesTable) {
     if (viewOnly.value || id === '') return
     const seq = ++defaultsSeq
     try {
-      const res = await salesService.resolveSalesDefaults({counterparty_id: id, location_id: location.value || '0', items: []})
+      const res = await salesService.resolveSalesDefaults({counterparty_id: id})
       if (seq !== defaultsSeq || counterparty.value !== id || account.value !== '') return
       const a = res.account
       if (a && a.id !== '0') {
@@ -265,52 +200,31 @@ export function useSalesForm(sales?: SalesTable) {
     }
   }
 
-  // Склад влияет на остаток, а значит на счет остатка и себестоимость строк-товаров
-  const setLocation = (id: string): void => {
-    location.value = id
-    v.clearHeader('location_id')
-    void applyDefaults(lines.value)
-  }
-
-  // Выбор номенклатуры: пустой счет дохода берется из группы номенклатуры, а без него - у предыдущей строки; у товара
-  // подсказываются счет остатка и себестоимость, у услуги они очищаются
-  async function setItem(line: SalesGridLine, id: string): Promise<void> {
+  // Выбор номенклатуры: значения, вычисленные для прежней номенклатуры, больше не показываются (их вычислит backend)
+  function setItem(line: SalesGridLine, id: string): void {
+    if (line.item !== id) {
+      line.incomeText = ''
+      line.costText = ''
+      line.costAccountText = ''
+    }
     line.item = id
     v.clearLine(line, 'item_id')
     line.qty = limitQtyInput(line.qty, qtyDigitsOf(line), separator())
-    if (isService(line)) {
-      line.cost = ''
-      line.costManual = false
-      line.stockAccount = ''
-    }
-    if (viewOnly.value || id === '') return
-    await applyDefaults([line], true)
-    if (line.account === '') {
-      const prev = lines.value[lines.value.indexOf(line) - 1]
-      if (prev && prev.account !== '') setLineAccount(line, prev.account)
-    }
   }
   function setQty(line: SalesGridLine, value: string): void {
     line.qty = limitQtyInput(value, qtyDigitsOf(line), separator())
     v.clearLine(line, 'qty')
-    void applyDefaults([line])
   }
   function setAmount(line: SalesGridLine, value: string): void {
     line.amount = value
     v.clearLine(line, 'amount')
   }
-  // Новая строка наследует счет дохода предыдущей
-  function newLine(): SalesGridLine {
-    const line = emptySalesLine(nextKey())
-    line.account = lines.value[lines.value.length - 1]?.account ?? ''
-    return line
-  }
-  const addLine = (): void => void lines.value.push(newLine())
+  const addLine = (): void => void lines.value.push(emptySalesLine(nextKey()))
   function removeLine(key: number): void {
     lines.value = lines.value.filter((l) => l.key !== key)
   }
 
-  // Отправляемые значения: количество - в минимальных единицах единицы номенклатуры, суммы - валюты своего счета (BigInt)
+  // Отправляемые значения: количество - в минимальных единицах единицы номенклатуры, выручка - валюты счета шапки, вторая сумма - валюты склада (BigInt)
   function buildInput(): {input: SalesTableInput; keys: number[]} {
     const sent = lines.value.filter((l) => !isEmptyLine(l))
     return {
@@ -322,14 +236,11 @@ export function useSalesForm(sales?: SalesTable) {
         counterparty_id: counterparty.value || '0',
         location_id: location.value || '0',
         account_id: account.value || '0',
-        amount_sum: sumEditable.value ? parseScaled(amountSumText.value, headerCurrency.value?.denom ?? 1, separator()) : linesSumMinor.value,
+        location_amount: sums.minor(),
         lines: sent.map((l) => ({
           item_id: l.item || '0',
           qty: parseScaled(l.qty, itemInfoById(l.item)?.denom ?? 1, separator()),
-          amount: parseScaled(l.amount, lineCurrency(l)?.denom ?? 1, separator()),
-          account_id: l.account || '0',
-          cost: isService(l) ? '0' : parseScaled(l.cost, stockCurrency(l)?.denom ?? 1, separator()),
-          stock_account_id: isService(l) ? '0' : l.stockAccount || '0',
+          amount: parseScaled(l.amount, amountDenom(), separator()),
         })),
       },
     }
@@ -391,12 +302,13 @@ export function useSalesForm(sales?: SalesTable) {
   }
 
   return {
-    current, posted, viewOnly, busy, tr, dateTime: dateTime.text, dateTimeValid: dateTime.valid, dateTimeHint: dateTime.hint, note, counterparty, location, account, amountSumText, lines,
+    current, posted, viewOnly, busy, tr, dateTime: dateTime.text, dateTimeValid: dateTime.valid, dateTimeHint: dateTime.hint, note, counterparty, location, account, lines,
     accountChoices: refs.accountChoices, counterpartyChoices: refs.counterpartyChoices, locationChoices: refs.locationChoices, itemChoiceList: refs.itemChoiceList,
     accountText: refs.accountText, counterpartyText: refs.counterpartyText, locationText: refs.locationText, itemText: refs.itemText,
-    headerCurrency, sumDigits, sumEditable, computedSumText, linesSumMinor, lineCurrency, stockCurrency, costDigitsOf, currencyMark, amountDigitsOf, qtyDigitsOf, unitCodeOf, isService,
+    locationAccountText: computed(() => refs.locationAccountText(location.value)),
+    headerCurrency, locationCurrency, linesSumMinor, linesSumText, sums, currencyMark, amountDigits, qtyDigitsOf, unitCodeOf, isService,
     headerError, lineError, generalErrors: v.generalErrors, violations: v.violations, violationItems: v.items,
-    setNote, setDateTime, setLocation, setAccount, setAmountSum, setCounterparty, setItem, itemSources, loadItemStocks, onItemSelect, setQty, setAmount, setLineAccount, setStockAccount, setCost, addLine, removeLine,
+    setNote, setDateTime, setLocation, setAccount, setLocationAmount, setCounterparty, setItem, itemSources, loadItemStocks, setQty, setAmount, addLine, removeLine,
     loadCounterparties: refs.loadCounterparties, loadLocations: refs.loadLocations, loadItems: refs.loadItems, loadAccounts: refs.loadAccounts,
     buildInput, submit, submitAndPost, post: () => runPosted(true), unpost: () => runPosted(false),
   }

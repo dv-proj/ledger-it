@@ -18,7 +18,7 @@ func TestLoanContractConversion(t *testing.T) {
 		return ledger.InventAccount{AccountRef: ledger.AccountRef{ID: id, FullCode: "A", Name: "A"}, Currency: usd}
 	}
 	stored := storedContract()
-	stored.Kind = ledger.ContractKind{ID: ledger.ContractKindLoan, Label: "Bank loan"}
+	stored.Kind = ledger.ContractKind{ID: ledger.ContractKindLoan, Label: "Loan"}
 	stored.Loan = &ledger.ContractLoan{Rate: 1290, Amount: 1200000, PaymentsCount: 12, RepaymentKind: ledger.RepaymentAnnuity,
 		LoanAccount: acc(11), InterestAccount: acc(12), PaymentAccount: acc(13), Revolving: true}
 	stored.Balance = 900000

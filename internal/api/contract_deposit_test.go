@@ -18,7 +18,7 @@ func TestDepositContractConversion(t *testing.T) {
 		return ledger.InventAccount{AccountRef: ledger.AccountRef{ID: id, FullCode: "A", Name: "A"}, Currency: usd}
 	}
 	stored := storedContract()
-	stored.Kind = ledger.ContractKind{ID: ledger.ContractKindDeposit, Label: "Bank deposit"}
+	stored.Kind = ledger.ContractKind{ID: ledger.ContractKindDeposit, Label: "Deposit"}
 	stored.Deposit = &ledger.ContractDeposit{Rate: 1025, Capitalization: true, DepositAccount: acc(11), InterestAccount: acc(12),
 		PayoutAccount: acc(13)}
 	stored.Balance = 70000

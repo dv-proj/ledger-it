@@ -23,49 +23,50 @@ const (
 )
 
 // tdDocLine - строка тестовой закупки или продажи: ключ названия номенклатуры, количество и сумма в целых единицах
-// (единицы измерения и валюты счета строки), себестоимость (только продажа).
+// (единицы измерения и валюты счета шапки).
 type tdDocLine struct {
 	itemKey    string
 	qty, units int64
-	cost       int64
 }
 
 // tdDoc - тестовая закупка или продажа: момент, ключ примечания, счет шапки (nil - по умолчанию от контрагента), сумма
-// шапки в целых единицах валюты счета шапки (0 - вычисляется), строки и признак разноски.
+// в валюте склада в целых единицах валюты БД (0 - вычисляется: валюта шапки совпадает с валютой склада), строки и
+// признак разноски.
 type tdDoc struct {
 	month, day, hour, minute int
 	noteKey                  string
 	header                   []string
-	sumUnits                 int64
+	locationUnits            int64
 	lines                    []tdDocLine
 	posted                   bool
 }
 
-// testPurchases возвращает тестовые закупки: товары; услуга и материалы, сразу списанные в расход; товары со счета в
-// иностранной валюте (торговые проводки); черновик. Дни 23-24 прошлого месяца, моменты различны.
+// testPurchases возвращает тестовые закупки на склад MAIN (счет товаров в валюте БД): товары; услуга и материалы,
+// сразу списанные в расход; товары со счета в иностранной валюте (суммы строк в ней, сумма в валюте склада - торговые
+// проводки); черновик. Дни 23-24 прошлого месяца, моменты различны.
 func testPurchases() []tdDoc {
 	return []tdDoc{
 		{3, 23, 9, 11, "testdata.purch_goods", nil, 0,
-			[]tdDocLine{{tdNotebookKey, 20, 40, 0}, {tdFlourKey, 10, 30, 0}}, true},
+			[]tdDocLine{{tdNotebookKey, 20, 40}, {tdFlourKey, 10, 30}}, true},
 		{3, 23, 13, 27, "testdata.purch_expensed", nil, 0,
-			[]tdDocLine{{tdServiceKey, 1, 25, 0}, {tdCementKey, 30, 60, 0}}, true},
-		{3, 24, 10, 43, "testdata.purch_foreign", tdForeignA, 21,
-			[]tdDocLine{{tdNotebookKey, 10, 23, 0}}, true},
+			[]tdDocLine{{tdServiceKey, 1, 25}, {tdCementKey, 30, 60}}, true},
+		{3, 24, 10, 43, "testdata.purch_foreign", tdForeignA, 23,
+			[]tdDocLine{{tdNotebookKey, 10, 21}}, true},
 		{3, 24, 16, 19, "testdata.purch_planned", nil, 0,
-			[]tdDocLine{{tdFlourKey, 5, 15, 0}}, false},
+			[]tdDocLine{{tdFlourKey, 5, 15}}, false},
 	}
 }
 
-// testSales возвращает тестовые продажи: товары с себестоимостью, услуга, черновик. Дни 25-26 прошлого месяца,
-// моменты различны; количества не превышают остатков после поступлений и закупок.
+// testSales возвращает тестовые продажи со склада MAIN: товары (себестоимость вычисляет разноска), услуга, черновик.
+// Дни 25-26 прошлого месяца, моменты различны; количества не превышают остатков после поступлений и закупок.
 func testSales() []tdDoc {
 	return []tdDoc{
 		{3, 25, 11, 37, "testdata.sales_goods", tdChecking, 0,
-			[]tdDocLine{{tdNotebookKey, 30, 90, 60}, {tdFlourKey, 8, 32, 24}}, true},
+			[]tdDocLine{{tdNotebookKey, 30, 90}, {tdFlourKey, 8, 32}}, true},
 		{3, 25, 15, 3, "testdata.sales_service", tdChecking, 0,
-			[]tdDocLine{{tdServiceKey, 1, 50, 0}}, true},
+			[]tdDocLine{{tdServiceKey, 1, 50}}, true},
 		{3, 26, 12, 49, "testdata.sales_planned", tdChecking, 0,
-			[]tdDocLine{{tdFlourKey, 4, 16, 12}}, false},
+			[]tdDocLine{{tdFlourKey, 4, 16}}, false},
 	}
 }
 
@@ -79,12 +80,13 @@ func seedTestPurchSales(ctx context.Context, svc *Service, accounts map[string]t
 		return err
 	}
 	location := refs.locations[ledger.DefaultLocationCode]
-	supplier, income := counterparties[tdFriend], accountsByPath(accounts, params)
+	supplier, find := counterparties[tdFriend], accountsByPath(accounts, params)
 	for _, d := range testPurchases() {
 		in := ledger.PurchInput{DateTime: FormatDateTime(tdMoment(first, d.month, d.day, d.hour, d.minute)),
 			Note: i18n.T(params.Language, d.noteKey), CounterpartyID: supplier, LocationID: location}
-		if err = d.header0(income, &in.AccountID, &in.AmountSum); err != nil {
-			return err
+		denom, herr := d.header0(find, params, &in.AccountID, &in.LocationAmount)
+		if herr != nil {
+			return herr
 		}
 		for _, l := range d.lines {
 			// Как интерфейс: признак «сразу в расход» новой строки берется из значений по умолчанию группы номенклатуры.
@@ -93,7 +95,7 @@ func seedTestPurchSales(ctx context.Context, svc *Service, accounts map[string]t
 				return fmt.Errorf("resolve defaults of test purchase %s: %w", d.noteKey, derr)
 			}
 			in.Lines = append(in.Lines, ledger.PurchLineInput{ItemID: refs.items[l.itemKey],
-				Qty: ledger.Quantity(l.qty * int64(refs.itemDenom[l.itemKey])), Amount: ledger.Amount(l.units * int64(params.Currency.Denom)),
+				Qty: ledger.Quantity(l.qty * int64(refs.itemDenom[l.itemKey])), Amount: ledger.Amount(l.units * int64(denom)),
 				Expensed: defaults.Items[0].ExpenseOnPurchase})
 		}
 		saved, vs, cerr := svc.CreatePurchTable(ctx, in)
@@ -107,26 +109,24 @@ func seedTestPurchSales(ctx context.Context, svc *Service, accounts map[string]t
 			return seedFailure("post test purchase "+d.noteKey, vs, cerr)
 		}
 	}
-	return seedTestSales(ctx, svc, refs, supplier, income, first, params)
+	return seedTestSales(ctx, svc, refs, supplier, find, first, params)
 }
 
 // seedTestSales создает тестовые продажи покупателю-контрагенту и разносит проведенные.
 func seedTestSales(ctx context.Context, svc *Service, refs tdPurchRefs,
-	buyer ledger.CounterpartyID, income func([]string) (tdAccount, error), first time.Time, params CreateParams) error {
+	buyer ledger.CounterpartyID, find func([]string) (tdAccount, error), first time.Time, params CreateParams) error {
 	location := refs.locations[ledger.DefaultLocationCode]
 	for _, d := range testSales() {
-		var err error
 		in := ledger.SalesInput{DateTime: FormatDateTime(tdMoment(first, d.month, d.day, d.hour, d.minute)),
 			Note: i18n.T(params.Language, d.noteKey), CounterpartyID: buyer, LocationID: location}
-		if err = d.header0(income, &in.AccountID, &in.AmountSum); err != nil {
+		denom, err := d.header0(find, params, &in.AccountID, &in.LocationAmount)
+		if err != nil {
 			return err
 		}
 		for _, l := range d.lines {
-			line := ledger.SalesLineInput{ItemID: refs.items[l.itemKey],
+			in.Lines = append(in.Lines, ledger.SalesLineInput{ItemID: refs.items[l.itemKey],
 				Qty:    ledger.Quantity(l.qty * int64(refs.itemDenom[l.itemKey])),
-				Amount: ledger.Amount(l.units * int64(params.Currency.Denom)),
-				Cost:   ledger.Amount(l.cost * int64(params.Currency.Denom))}
-			in.Lines = append(in.Lines, line)
+				Amount: ledger.Amount(l.units * int64(denom))})
 		}
 		saved, vs, cerr := svc.CreateSalesTable(ctx, in)
 		if cerr != nil || len(vs) > 0 {
@@ -153,21 +153,21 @@ func accountsByPath(accounts map[string]tdAccount, params CreateParams) func([]s
 	}
 }
 
-// header0 задает счет и сумму шапки документа: пустой путь - счет по умолчанию от контрагента (сумма вычисляется),
-// иначе счет и сумма в целых единицах его валюты.
-func (d tdDoc) header0(find func([]string) (tdAccount, error), account *ledger.AccountID, sum *ledger.Amount) error {
+// header0 задает счет шапки документа и сумму в валюте склада: пустой путь - счет по умолчанию от контрагента (в
+// валюте БД), иначе счет по пути; сумма в валюте склада - в целых единицах валюты БД (0 - вычисляется). Возвращает
+// делитель валюты шапки (для сумм строк).
+func (d tdDoc) header0(find func([]string) (tdAccount, error), params CreateParams, account *ledger.AccountID,
+	locationAmount *ledger.Amount) (ledger.Denom, error) {
+	*locationAmount = ledger.Amount(d.locationUnits * int64(params.Currency.Denom))
 	if d.header == nil {
-		return nil
+		return params.Currency.Denom, nil
 	}
 	acc, err := find(d.header)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	*account = acc.id
-	if d.sumUnits != 0 {
-		*sum = ledger.Amount(d.sumUnits * int64(acc.denom))
-	}
-	return nil
+	return acc.denom, nil
 }
 
 // tdPurchRefs - справочники тестовых закупок и продаж: номенклатура с делителем единицы и места хранения.
@@ -249,7 +249,7 @@ func loadTestPurchRefs(ctx context.Context, svc *Service, refs tdPurchRefs, para
 func seedTestGroupExpenses(ctx context.Context, svc *Service, groups []ledger.ItemGroup, expense, income ledger.AccountID) error {
 	for _, g := range groups {
 		in := ledger.ItemGroupInput{Parent: g.ParentID, Code: g.Code, Name: g.Name,
-			DefaultAccount: g.DefaultAccount.ID, ExpenseAccount: expense, CostAccount: expense}
+			ExpenseAccount: expense, CostAccount: expense}
 		switch string(g.Code) {
 		case tdGroupMaterials:
 			in.ExpenseOnPurchase = ledger.ExpenseYes

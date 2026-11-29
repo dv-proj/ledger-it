@@ -470,14 +470,16 @@ func TestPostSingleCurrencyWritesNoRate(t *testing.T) {
 
 // Курс на то же время для той же пары перезаписывается (в том числе другой по значению); курсы на другое
 // время и другие пары не меняются.
-func TestPostOverwritesRateAtSameDateTime(t *testing.T) {
+// Курс операции сохраняется, только если у пары нет курса с датой не позже момента операции: существующий курс на
+// тот же момент не перезаписывается; курс на более поздний момент не мешает.
+func TestPostKeepsExistingRate(t *testing.T) {
 	env := postEnv(t)
 	rates := env.rates()
 	env.mustCreate(ledger.ExchangeRateInput{DateTime: postDT, From: "CHF", To: "USD", FromAmount: 9, ToAmount: 10})
 	env.mustCreate(ledger.ExchangeRateInput{DateTime: postDT + 1, From: "CHF", To: "USD", FromAmount: 1, ToAmount: 2})
 	env.mustCreate(ledger.ExchangeRateInput{DateTime: postDT, From: "JPY", To: "USD", FromAmount: 3, ToAmount: 4})
 	env.post(env.newExchange())
-	want := []string{"20260301101500 CHF/USD 10/11", "20260301101500 JPY/USD 3/4", "20260301101501 CHF/USD 1/2"}
+	want := []string{"20260301101500 CHF/USD 9/10", "20260301101500 JPY/USD 3/4", "20260301101501 CHF/USD 1/2"}
 	got := env.ratesSince(rates)
 	slices.Sort(got)
 	if !reflect.DeepEqual(got, want) {
@@ -514,12 +516,11 @@ func TestPostIsAtomic(t *testing.T) {
 	}
 }
 
-// Снятие проведения возвращает остатки, оставляет строки и курс (прежний перезаписанный курс не
-// восстанавливается); повторное проведение дает тот же результат.
+// Снятие проведения возвращает остатки, оставляет строки и сохраненный проведением курс; повторное проведение дает
+// тот же результат.
 func TestUnpostKeepsLinesAndRate(t *testing.T) {
 	env := postEnv(t)
 	b0, rates := env.snapshot(), env.rates()
-	env.mustCreate(ledger.ExchangeRateInput{DateTime: postDT, From: "CHF", To: "USD", FromAmount: 9, ToAmount: 10})
 	id := env.newExchange()
 	posted := env.post(id)
 	u := env.unpost(id)
@@ -532,7 +533,7 @@ func TestUnpostKeepsLinesAndRate(t *testing.T) {
 		}
 	}
 	if got := env.ratesSince(rates); !reflect.DeepEqual(got, []string{"20260301101500 CHF/USD 10/11"}) {
-		t.Errorf("rates after unpost = %v, want the posted rate kept (the old 9/10 is not restored)", got)
+		t.Errorf("rates after unpost = %v, want the posted rate kept", got)
 	}
 	for i := 0; i < 2; i++ {
 		if again := env.post(id); !reflect.DeepEqual(lineCodes(again), lineCodes(posted)) {
@@ -629,5 +630,27 @@ func TestPostZeroAmountLine(t *testing.T) {
 	}
 	if got := env.queryInt(`SELECT count(*) FROM ledger_trans WHERE ledger_batch_id = ? AND amount = 0`, int64(b.ID)); got != 1 {
 		t.Errorf("zero lines = %d, want 1", got)
+	}
+}
+
+// Курс сохраняется, если у пары есть только более поздние курсы, и не сохраняется, если есть более ранний.
+func TestPostSavesRateOnlyWithoutEarlierRate(t *testing.T) {
+	env := postEnv(t)
+	rates := env.rates()
+	env.mustCreate(ledger.ExchangeRateInput{DateTime: postDT + 1, From: "CHF", To: "USD", FromAmount: 1, ToAmount: 2})
+	env.post(env.newExchange())
+	want := []string{"20260301101500 CHF/USD 10/11", "20260301101501 CHF/USD 1/2"}
+	got := env.ratesSince(rates)
+	slices.Sort(got)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("rates = %v, want %v", got, want)
+	}
+
+	env2 := postEnv(t)
+	rates2 := env2.rates()
+	env2.mustCreate(ledger.ExchangeRateInput{DateTime: postDT - 100, From: "CHF", To: "USD", FromAmount: 1, ToAmount: 2})
+	env2.post(env2.newExchange())
+	if got := env2.ratesSince(rates2); !reflect.DeepEqual(got, []string{"20260301101400 CHF/USD 1/2"}) {
+		t.Errorf("rates with an earlier rate = %v, want only the earlier rate", got)
 	}
 }

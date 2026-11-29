@@ -2,11 +2,12 @@ import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {contractService, databaseService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
+import {useEnums} from '@/enums/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import StateOperationEditDialog from './StateOperationEditDialog.vue'
 import type {StateOperationId} from './stateOperationForm'
-import {contract, history, settings, violation} from './testData'
+import {contract, history, operations, settings, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
@@ -36,6 +37,8 @@ describe('StateOperationEditDialog', () => {
   afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
 
   beforeEach(async () => {
+    // Названия операций - из кэша перечислений открытой БД
+    useEnums().contractOperations.value = operations('')
     vi.resetAllMocks()
     setLanguage('en_US')
     useDialogs().closeMessage()

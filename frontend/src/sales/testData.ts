@@ -15,5 +15,6 @@ export const salesLine = (id: string, over: Partial<SalesLine> = {}): SalesLine 
 export const sales = (id: string, over: Partial<SalesTable> = {}): SalesTable => ({
   id, date_time: '20261105103000', note: 'note' + id,
   counterparty: {id: '1', full_code: 'A', name: 'Alpha'}, location: {id: '1', code: 'W1', name: 'Main warehouse'},
-  account: {id: '4', full_code: '20', name: 'Bank'}, currency: usd, amount_sum: '1050', ledger_batch_id: '0', posted: false, lines: [salesLine('1')], ...over,
+  account: {id: '4', full_code: '20', name: 'Bank'}, currency: usd, amount_sum: '1050', ledger_batch_id: '0', posted: false, lines: [salesLine('1')],
+  location_account: {id: '2', full_code: '10~01', name: 'Cash'}, location_currency: usd, location_amount: '1050', ...over,
 })

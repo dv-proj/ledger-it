@@ -12,6 +12,8 @@ var (
 	curUSD = Currency{ID: "USD", Symbol: "$", Name: "US Dollar", Denom: 100}
 	curUZS = Currency{ID: "UZS", Name: "Uzbek Sum", Denom: 100}
 	curJPY = Currency{ID: "JPY", Name: "Yen", Denom: 1}
+	curRUB = Currency{ID: "RUB", Name: "Ruble", Denom: 100}
+	curEUR = Currency{ID: "EUR", Name: "Euro", Denom: 100}
 )
 
 // treeRow создает строку дерева; id совпадает с lft для краткости тестов.
@@ -56,7 +58,7 @@ func TestRateBookConvert(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, ok := NewRateBook(tt.rates).Convert(big.NewInt(tt.sum), tt.src, tt.dst)
+			got, ok := NewRateBook(tt.rates, "").Convert(big.NewInt(tt.sum), tt.src, tt.dst)
 			if ok != tt.wantOK {
 				t.Fatalf("ok = %v, want %v", ok, tt.wantOK)
 			}
@@ -85,7 +87,7 @@ func TestBuildAccountTreeParentsAndChildren(t *testing.T) {
 		treeRow(13, 16, curUSD, 0), // 13: корень
 		treeRow(14, 15, curUSD, 0), // 14: потомок 13
 	}
-	got, err := BuildAccountTree(rows, NewRateBook(nil))
+	got, err := BuildAccountTree(rows, NewRateBook(nil, ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +102,7 @@ func TestBuildAccountTreeParentsAndChildren(t *testing.T) {
 }
 
 func TestBuildAccountTreeEmpty(t *testing.T) {
-	got, err := BuildAccountTree(nil, NewRateBook(nil))
+	got, err := BuildAccountTree(nil, NewRateBook(nil, ""))
 	if err != nil || len(got) != 0 {
 		t.Errorf("result = %v, err = %v", got, err)
 	}
@@ -111,7 +113,7 @@ func TestBuildAccountTreeTotals(t *testing.T) {
 	rates := NewRateBook([]ExchangeRate{
 		rate(1, curUSD, curUZS, 100, 1250000),
 		rate(1, curJPY, curUSD, 150, 100),
-	})
+	}, "")
 	tests := []struct {
 		name        string
 		rows        []AccountRow
@@ -158,7 +160,7 @@ func TestBuildAccountTreeTotals(t *testing.T) {
 			rows: []AccountRow{
 				treeRow(1, 4, curUSD, 5), treeRow(2, 3, curJPY, 0),
 			},
-			rates:     NewRateBook(nil),
+			rates:     NewRateBook(nil, ""),
 			wantTotal: []Amount{5, 0},
 		},
 		{
@@ -166,7 +168,7 @@ func TestBuildAccountTreeTotals(t *testing.T) {
 			rows: []AccountRow{
 				treeRow(1, 6, curUSD, 5), treeRow(2, 3, curJPY, 7), treeRow(4, 5, curJPY, -7),
 			},
-			rates:     NewRateBook(nil),
+			rates:     NewRateBook(nil, ""),
 			wantTotal: []Amount{5, 7, -7},
 		},
 		{
@@ -174,7 +176,7 @@ func TestBuildAccountTreeTotals(t *testing.T) {
 			rows: []AccountRow{
 				treeRow(1, 8, curUSD, 5), treeRow(2, 3, curJPY, 7), treeRow(4, 5, curJPY, 1), treeRow(6, 7, curUZS, 9),
 			},
-			rates:       NewRateBook(nil),
+			rates:       NewRateBook(nil, ""),
 			wantTotal:   []Amount{5, 7, 1, 9},
 			wantMissing: [][]CurrencyPair{{{From: "JPY", To: "USD"}, {From: "UZS", To: "USD"}}, nil, nil, nil},
 		},
@@ -184,7 +186,7 @@ func TestBuildAccountTreeTotals(t *testing.T) {
 				treeRow(1, 6, curUSD, 1), treeRow(2, 5, curUSD, 2), treeRow(3, 4, curUZS, 0),
 				treeRow(7, 12, curJPY, 3), treeRow(8, 9, curUZS, 4), treeRow(10, 11, curUSD, 150),
 			},
-			rates: NewRateBook([]ExchangeRate{rate(1, curJPY, curUSD, 150, 100)}),
+			rates: NewRateBook([]ExchangeRate{rate(1, curJPY, curUSD, 150, 100)}, ""),
 			// У JPY-корня нет курса JPY/UZS: UZS-группа не входит в итог.
 			wantTotal:   []Amount{3, 2, 0, 3 + 225, 4, 150},
 			wantMissing: [][]CurrencyPair{nil, nil, nil, {{From: "UZS", To: "JPY"}}, nil, nil},
@@ -194,7 +196,7 @@ func TestBuildAccountTreeTotals(t *testing.T) {
 			rows: []AccountRow{
 				treeRow(1, 4, curUSD, -100), treeRow(2, 3, curJPY, -3),
 			},
-			rates: NewRateBook([]ExchangeRate{rate(1, curJPY, curUSD, 2, 1)}),
+			rates: NewRateBook([]ExchangeRate{rate(1, curJPY, curUSD, 2, 1)}, ""),
 			// -3 JPY * 1 / 2 = -1.5 -> -2 (от нуля).
 			wantTotal: []Amount{-102, -3},
 		},
@@ -225,7 +227,32 @@ func TestBuildAccountTreeOverflow(t *testing.T) {
 	rows := []AccountRow{
 		treeRow(1, 6, curUSD, math.MaxInt64), treeRow(2, 3, curUSD, math.MaxInt64), treeRow(4, 5, curUSD, 1),
 	}
-	if _, err := BuildAccountTree(rows, NewRateBook(nil)); !errors.Is(err, ErrTotalOverflow) {
+	if _, err := BuildAccountTree(rows, NewRateBook(nil, "")); !errors.Is(err, ErrTotalOverflow) {
 		t.Errorf("err = %v, want ErrTotalOverflow", err)
+	}
+}
+
+func TestRateBookCrossRate(t *testing.T) {
+	// 1 USD = 90 RUB, 1 EUR = 100 RUB (минимальные единицы с копейками и центами), база - RUB.
+	rates := []ExchangeRate{
+		rate(1, curRUB, curUSD, 9000, 100),
+		rate(1, curEUR, curRUB, 100, 10000),
+	}
+	book := NewRateBook(rates, curRUB.ID)
+	from, to, ok := book.Rate(curEUR.ID, curUSD.ID)
+	if !ok || from != 9 || to != 10 {
+		t.Errorf("EUR->USD = %d/%d ok=%v, want 9/10", from, to, ok)
+	}
+	if got, ok := book.Convert(big.NewInt(900), curEUR.ID, curUSD.ID); !ok || got.Int64() != 1000 {
+		t.Errorf("Convert 900 EUR = %v ok=%v, want 1000", got, ok)
+	}
+	if from, to, ok = book.Rate(curUSD.ID, curUSD.ID); !ok || from != 1 || to != 1 {
+		t.Errorf("same currency = %d/%d ok=%v, want 1/1", from, to, ok)
+	}
+	if _, _, ok = NewRateBook(rates, "").Rate(curEUR.ID, curUSD.ID); ok {
+		t.Error("cross rate without base must not be found")
+	}
+	if _, _, ok = book.Rate(curEUR.ID, curJPY.ID); ok {
+		t.Error("cross rate with a missing leg must not be found")
 	}
 }

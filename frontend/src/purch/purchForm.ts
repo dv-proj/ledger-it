@@ -1,11 +1,13 @@
 import {computed, ref} from 'vue'
-import type {Currency} from '@/api/gen/common'
+import type {AccountRef, Currency} from '@/api/gen/common'
 import type {PurchLine, PurchTable, PurchTableInput} from '@/api/gen/purch'
 import {purchService} from '@/api/rpc'
 import {minorText, refId} from '@/docform/fields'
 import {useDateTimeText} from '@/docform/dateTimeText'
 import {useDocReferences} from '@/docform/refs'
 import {useTrailingEmptyLine} from '@/docform/trailing'
+import {useTwoSums} from '@/docform/twoSums'
+import {counterpartyCode} from '@/counterparties/options'
 import {useDocViolations} from '@/docform/violations'
 import {useDialogs} from '@/dialogs/store'
 import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
@@ -17,10 +19,10 @@ import {useShell} from '@/shell/store'
 const DEFAULT_DIGITS = 2
 
 // Поля шапки и строки, к которым привязываются нарушения backend (имена полей API)
-export type PurchHeaderField = 'date_time' | 'counterparty_id' | 'location_id' | 'account_id' | 'amount_sum'
-const HEADER_FIELDS: readonly PurchHeaderField[] = ['date_time', 'counterparty_id', 'location_id', 'account_id', 'amount_sum']
-export type PurchLineField = 'item_id' | 'qty' | 'amount' | 'account_id'
-const LINE_FIELDS: readonly PurchLineField[] = ['item_id', 'qty', 'amount', 'account_id']
+export type PurchHeaderField = 'date_time' | 'counterparty_id' | 'location_id' | 'account_id' | 'location_amount'
+const HEADER_FIELDS: readonly PurchHeaderField[] = ['date_time', 'counterparty_id', 'location_id', 'account_id', 'location_amount']
+export type PurchLineField = 'item_id' | 'qty' | 'amount'
+const LINE_FIELDS: readonly PurchLineField[] = ['item_id', 'qty', 'amount']
 
 // Строка сетки в редакторе: значения полей как их ввел пользователь
 export interface PurchGridLine {
@@ -29,23 +31,24 @@ export interface PurchGridLine {
   item: string
   // количество в единицах измерения номенклатуры
   qty: string
-  // сумма в целых единицах валюты счета строки
+  // сумма в целых единицах валюты счета шапки
   amount: string
-  // id счета строки (у товара - счет остатка, у услуги - счет расходов); '' - не выбран (backend подставит по умолчанию)
-  account: string
   // Строка сразу списывается в расход при разноске (у услуги всегда false)
   expensed: boolean
+  // Счета строки, вычисленные backend (только чтение, из сохраненной закупки): счет строки и счет расходов; '' - не определены
+  accountText: string
+  expenseText: string
   // признак изменен пользователем: подсказка по группе номенклатуры его не затирает
   expensedManual?: boolean
-  amountManual?: boolean
 }
 
-export const emptyPurchLine = (key: number): PurchGridLine => ({key, item: '', qty: '', amount: '', account: '', expensed: false})
-const isEmptyLine = (l: PurchGridLine): boolean => l.item === '' && l.qty.trim() === '' && l.amount.trim() === '' && l.account === '' && !l.expensed
+export const emptyPurchLine = (key: number): PurchGridLine => ({key, item: '', qty: '', amount: '', expensed: false, accountText: '', expenseText: ''})
+const isEmptyLine = (l: PurchGridLine): boolean => l.item === '' && l.qty.trim() === '' && l.amount.trim() === '' && !l.expensed
 
 /**
  * Состояние и отправка формы закупки (создание, если purch не задана, иначе изменение); без привязки к компоненту.
- * Правила проверки живут на backend: форма отправляет значения и показывает нарушения.
+ * Правила проверки живут на backend: форма отправляет значения и показывает нарушения. Суммы строк - в валюте счета шапки H;
+ * сумма в валюте счета склада W (location_amount) - по общей логике двух сумм (docform/twoSums).
  */
 export function usePurchForm(purch?: PurchTable) {
   const {language} = useI18n()
@@ -65,7 +68,6 @@ export function usePurchForm(purch?: PurchTable) {
   const location = ref('')
   // Счет оплаты шапки (кредит); '' - не задан (backend подставит счет контрагента)
   const account = ref('')
-  const amountSumText = ref('')
   const lines = ref<PurchGridLine[]>([])
   const busy = ref(false)
   let keyCounter = 0
@@ -79,38 +81,31 @@ export function usePurchForm(purch?: PurchTable) {
 
   // --- валюты и суммы ---
   const headerCurrency = computed(() => currencyOfAccount(account.value))
-  const lineCurrency = (line: {account: string}): Currency | undefined => currencyOfAccount(line.account)
-  const amountDigitsOf = (line: {account: string}): number => {
-    const c = lineCurrency(line)
-    return c ? scaledDigits(c.denom) : DEFAULT_DIGITS
-  }
+  const locationCurrency = computed(() => refs.currencyOfLocation(location.value))
+  const amountDenom = (): number => headerCurrency.value?.denom ?? 100
+  const amountDigits = computed(() => (headerCurrency.value ? scaledDigits(headerCurrency.value.denom) : DEFAULT_DIGITS))
   const qtyDigitsOf = (line: {item: string}): number => scaledDigits(itemInfoById(line.item)?.denom ?? 1)
   const unitCodeOf = (line: {item: string}): string => itemInfoById(line.item)?.unitCode ?? ''
   const isService = (line: {item: string}): boolean => itemInfoById(line.item)?.service === true
   const currencyMark = (c: Currency | undefined): string => (c ? c.symbol || c.id : '')
-  const sumDigits = computed(() => (headerCurrency.value ? scaledDigits(headerCurrency.value.denom) : DEFAULT_DIGITS))
-  // Валюты счета шапки и счета какой-либо строки различны: общая сумма вводится вручную (иначе вычисляется; окончательно решает backend)
-  const sumEditable = computed(() => {
-    const h = headerCurrency.value
-    return !!h && lines.value.some((l) => {
-      const c = lineCurrency(l)
-      return !!c && c.id !== h.id
-    })
-  })
-  // Сумма строк в минимальных единицах (BigInt, без чисел с плавающей точкой)
+  // Сумма строк в минимальных единицах валюты шапки (BigInt, без чисел с плавающей точкой)
   const linesSumMinor = computed(() =>
-    lines.value.reduce((sum, l) => sum + BigInt(parseScaled(l.amount, lineCurrency(l)?.denom ?? 1, separator())), 0n).toString())
-  const sumDenom = computed(() => headerCurrency.value?.denom ?? lines.value.map(lineCurrency).find((c) => !!c)?.denom ?? 100)
-  const computedSumText = computed(() => formatScaled(linesSumMinor.value, sumDenom.value, separator(), true))
+    lines.value.reduce((sum, l) => sum + BigInt(parseScaled(l.amount, amountDenom(), separator())), 0n).toString())
+  const linesSumText = computed(() => formatScaled(linesSumMinor.value, amountDenom(), separator(), true))
+  const sums = useTwoSums({
+    primary: () => headerCurrency.value, second: () => locationCurrency.value, linesSum: () => linesSumMinor.value, dateTime: () => dateTime.stamp.value,
+    editable: () => !viewOnly.value, decimalSeparator: separator, onError: (err) => dialogs.showError(err),
+  })
 
   // --- заполнение формы из закупки ---
-  const toGrid = (l: PurchLine): PurchGridLine => {
-    refs.seedAccount(l.account, l.currency)
+  const accountRefText = (a: AccountRef | undefined): string => (a && a.id !== '0' ? `${counterpartyCode(a.full_code, shell.codeSeparator.value)} ${a.name}`.trim() : '')
+  const toGrid = (l: PurchLine, currency: Currency | undefined): PurchGridLine => {
     const info = l.item ? {...itemInfoOfLine(l.item), service: l.item.type?.id === 'service'} : undefined
     refs.seedItem(info)
     return {
       key: nextKey(), item: info?.id ?? '', qty: info ? minorText(l.qty, info.denom, separator()) : '',
-      amount: minorText(l.amount, l.currency?.denom, separator()), account: refId(l.account), expensed: l.expensed && !info?.service, expensedManual: true, amountManual: true,
+      amount: minorText(l.amount, currency?.denom, separator()), expensed: l.expensed && !info?.service, expensedManual: true,
+      accountText: accountRefText(l.account), expenseText: accountRefText(l.expense_account),
     }
   }
 
@@ -124,13 +119,13 @@ export function usePurchForm(purch?: PurchTable) {
       counterparty.value = refId(t.counterparty)
       refs.seedCounterparty(t.counterparty)
       location.value = refId(t.location)
-      refs.seedLocation(t.location)
+      refs.seedLocation(t.location, t.location_account, t.location_currency)
       refs.seedAccount(t.account, t.currency)
       account.value = refId(t.account)
-      amountSumText.value = minorText(t.amount_sum, t.currency?.denom, separator())
     }
-    const grid = (t?.lines ?? []).map(toGrid)
+    const grid = (t?.lines ?? []).map((l) => toGrid(l, t?.currency))
     lines.value = grid.length > 0 || posted.value ? grid : [emptyPurchLine(nextKey())]
+    if (t) sums.load(t.location_amount, t.amount_sum, t.currency?.id ?? '', t.location_currency?.id ?? '')
     v.violations.value = []
     v.sentKeys.value = grid.map((g) => g.key)
   }
@@ -147,18 +142,16 @@ export function usePurchForm(purch?: PurchTable) {
   const setLocation = (id: string): void => {
     location.value = id
     v.clearHeader('location_id')
+    v.clearHeader('location_amount')
   }
   const setAccount = (id: string): void => {
     account.value = id
     v.clearHeader('account_id')
+    v.clearHeader('location_amount')
   }
-  const setAmountSum = (value: string): void => {
-    amountSumText.value = value
-    v.clearHeader('amount_sum')
-  }
-  const setLineAccount = (line: PurchGridLine, id: string): void => {
-    line.account = id
-    v.clearLine(line, 'account_id')
+  const setLocationAmount = (value: string): void => {
+    sums.set(value)
+    v.clearHeader('location_amount')
   }
 
   // Смена контрагента подставляет счет расчетов по умолчанию в пустой счет шапки (по ответу API; ввод пользователя не затирается)
@@ -180,9 +173,13 @@ export function usePurchForm(purch?: PurchTable) {
     }
   }
 
-  // Выбор номенклатуры подставляет счет по умолчанию в пустой счет строки (у товара - счет остатка группы, у услуги - счет расходов)
-  // и начальное значение признака "в расход" (если пользователь его не менял); у услуги признак всегда сброшен
+  // Выбор номенклатуры подставляет начальное значение признака "в расход" (если пользователь его не менял); у услуги признак всегда сброшен.
+  // Счета строки, вычисленные для прежней номенклатуры, больше не показываются (их вычислит backend при сохранении)
   async function setItem(line: PurchGridLine, id: string): Promise<void> {
+    if (line.item !== id) {
+      line.accountText = ''
+      line.expenseText = ''
+    }
     line.item = id
     v.clearLine(line, 'item_id')
     line.qty = limitQtyInput(line.qty, qtyDigitsOf(line), separator())
@@ -193,9 +190,6 @@ export function usePurchForm(purch?: PurchTable) {
       const a = res.items.find((i) => i.item_id === id)
       if (line.item !== id || !a) return
       if (!line.expensedManual) line.expensed = a.expense_on_purchase && !isService(line)
-      if (line.account !== '' || !a.account || a.account.id === '0') return
-      refs.seedAccount(a.account, a.currency)
-      setLineAccount(line, a.account.id)
     } catch (err) {
       dialogs.showError(err)
     }
@@ -210,7 +204,6 @@ export function usePurchForm(purch?: PurchTable) {
   }
   function setAmount(line: PurchGridLine, value: string): void {
     line.amount = value
-    line.amountManual = value.trim() !== ''
     v.clearLine(line, 'amount')
   }
   const addLine = (): void => void lines.value.push(emptyPurchLine(nextKey()))
@@ -218,7 +211,11 @@ export function usePurchForm(purch?: PurchTable) {
     lines.value = lines.value.filter((l) => l.key !== key)
   }
 
-  // Отправляемые значения: количество - в минимальных единицах единицы номенклатуры, суммы - валюты своего счета (BigInt)
+  // Счета строки для показа: счет строки, у товара "сразу в расход" - еще счет расходов
+  const lineAccountText = (line: PurchGridLine): string =>
+    line.expensed && line.expenseText !== '' && line.expenseText !== line.accountText ? [line.accountText, line.expenseText].filter(Boolean).join(' → ') : line.accountText
+
+  // Отправляемые значения: количество - в минимальных единицах единицы номенклатуры, суммы - валюты счета шапки, вторая сумма - валюты склада (BigInt)
   function buildInput(): {input: PurchTableInput; keys: number[]} {
     const sent = lines.value.filter((l) => !isEmptyLine(l))
     return {
@@ -230,12 +227,11 @@ export function usePurchForm(purch?: PurchTable) {
         counterparty_id: counterparty.value || '0',
         location_id: location.value || '0',
         account_id: account.value || '0',
-        amount_sum: sumEditable.value ? parseScaled(amountSumText.value, headerCurrency.value?.denom ?? 1, separator()) : linesSumMinor.value,
+        location_amount: sums.minor(),
         lines: sent.map((l) => ({
           item_id: l.item || '0',
           qty: parseScaled(l.qty, itemInfoById(l.item)?.denom ?? 1, separator()),
-          amount: parseScaled(l.amount, lineCurrency(l)?.denom ?? 1, separator()),
-          account_id: l.account || '0',
+          amount: parseScaled(l.amount, amountDenom(), separator()),
           expensed: l.expensed && !isService(l),
         })),
       },
@@ -298,12 +294,13 @@ export function usePurchForm(purch?: PurchTable) {
   }
 
   return {
-    current, posted, viewOnly, busy, tr, dateTime: dateTime.text, dateTimeValid: dateTime.valid, dateTimeHint: dateTime.hint, note, counterparty, location, account, amountSumText, lines,
+    current, posted, viewOnly, busy, tr, dateTime: dateTime.text, dateTimeValid: dateTime.valid, dateTimeHint: dateTime.hint, note, counterparty, location, account, lines,
     accountChoices: refs.accountChoices, counterpartyChoices: refs.counterpartyChoices, locationChoices: refs.locationChoices, itemChoiceList: refs.itemChoiceList,
     accountText: refs.accountText, counterpartyText: refs.counterpartyText, locationText: refs.locationText, itemText: refs.itemText,
-    headerCurrency, sumDigits, sumEditable, computedSumText, linesSumMinor, lineCurrency, currencyMark, amountDigitsOf, qtyDigitsOf, unitCodeOf, isService,
+    locationAccountText: computed(() => refs.locationAccountText(location.value)), lineAccountText,
+    headerCurrency, locationCurrency, linesSumMinor, linesSumText, sums, currencyMark, amountDigits, qtyDigitsOf, unitCodeOf, isService,
     headerError, lineError, generalErrors: v.generalErrors, violations: v.violations, violationItems: v.items,
-    setNote, setDateTime, setLocation, setAccount, setAmountSum, setCounterparty, setItem, setQty, setAmount, setLineAccount, setExpensed, addLine, removeLine,
+    setNote, setDateTime, setLocation, setAccount, setLocationAmount, setCounterparty, setItem, setQty, setAmount, setExpensed, addLine, removeLine,
     loadCounterparties: refs.loadCounterparties, loadLocations: refs.loadLocations, loadItems: refs.loadItems, loadAccounts: refs.loadAccounts,
     buildInput, submit, submitAndPost, post: () => runPosted(true), unpost: () => runPosted(false),
   }

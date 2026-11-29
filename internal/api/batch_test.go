@@ -302,6 +302,7 @@ func TestBatchesWithRealShell(t *testing.T) {
 	if resp := env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, params); resp.Error != nil {
 		t.Fatalf("create: %+v", resp.Error)
 	}
+	reopenTestDataPeriod(t, db)
 
 	ops := env.call(ledgerpb.BatchServiceListOperationsMethod, `{}`)
 	if ops.Error != nil || !strings.Contains(string(ops.Result), `"id":"general"`) {
@@ -409,6 +410,7 @@ func newPostingEnv(t *testing.T) *postingEnv {
 	if resp := env.call(ledgerpb.DatabaseServiceCreateDatabaseMethod, params); resp.Error != nil {
 		t.Fatalf("create: %+v", resp.Error)
 	}
+	reopenTestDataPeriod(t, db)
 	rows, err := db.DB().Query(`SELECT full_code, id FROM ledger_accounts`)
 	if err != nil {
 		t.Fatal(err)
@@ -492,13 +494,13 @@ func TestPostingWithRealShell(t *testing.T) {
 	if got := rates(); got != "10/11" {
 		t.Errorf("rate = %q, want 10/11", got)
 	}
-	// Тот же момент, другой курс: прежний курс перезаписывается.
+	// Тот же момент, другой курс: курс пары не позже даты операции уже есть - он не перезаписывается.
 	other := env.save("20260301101500", postChecking, -12000, postTrading+"~USD", 12000, postForeign, 10000, postTrading+"~EUR", -10000)
 	if ok := decodeBatchResult(t, env.call(ledgerpb.BatchServicePostBatchMethod, `{"id":`+other+`}`)); ok.Batch == nil || !ok.Batch.Posted {
 		t.Fatalf("second post = %+v", ok)
 	}
-	if got := rates(); got != "5/6" {
-		t.Errorf("overwritten rate = %q, want 5/6", got)
+	if got := rates(); got != "10/11" {
+		t.Errorf("kept rate = %q, want 10/11", got)
 	}
 	// Одинаковые знаки обычных строк и несбалансированная операция в одной валюте.
 	sign := decodeBatchResult(t, env.call(ledgerpb.BatchServicePostBatchMethod,

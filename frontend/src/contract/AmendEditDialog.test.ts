@@ -7,7 +7,7 @@ import {useEnums} from '@/enums/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import AmendEditDialog from './AmendEditDialog.vue'
-import {amendOp, contract, depositContract, exchangeAccounts, kinds, loanContract, repaymentKinds, revolvingContract, settings, states, violation} from './testData'
+import {amendOp, contract, depositContract, exchangeAccounts, kinds, loanContract, operations, repaymentKinds, revolvingContract, settings, states, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
@@ -50,7 +50,7 @@ describe('AmendEditDialog', () => {
     vi.mocked(batchService.listOperations).mockResolvedValue({operations: []})
     vi.mocked(contractService.listContractKinds).mockResolvedValue({kinds})
     vi.mocked(contractService.listContractStates).mockResolvedValue({states})
-    vi.mocked(contractService.listContractOperations).mockResolvedValue({operations: []})
+    vi.mocked(contractService.listContractOperations).mockImplementation(async (req) => ({operations: operations(req.kind_id)}))
     vi.mocked(contractService.listContractRepaymentKinds).mockResolvedValue({kinds: repaymentKinds})
     await useShell().refreshSettings()
   })
@@ -59,7 +59,7 @@ describe('AmendEditDialog', () => {
     const amend = amendOp('9', loanContract('1'))
     vi.mocked(contractService.createContractAmend).mockResolvedValue({batch: amend, violations: []})
     const w = await mountDialog(loanContract('1'))
-    expect(w.find('.dialog-title-text').text()).toBe('New operation: Terms amendment')
+    expect(w.find('.dialog-title-text').text()).toBe('New operation: Amend')
     expect(labels(w)).toEqual([
       'End date', 'Annual rate', 'Loan amount', 'Number of payments', 'Repayment type', 'Interest expense account', 'Payment account', 'Payment schedule', 'Payment day',
     ])
@@ -95,7 +95,7 @@ describe('AmendEditDialog', () => {
       violation('loan.payments_count', 'error.contract_loan_payments_below_made', {count: '3'}), violation('id', 'error.contract_amend_no_changes'),
     ]})
     const w = await mountDialog(loanContract('1'), amendOp('5', loanContract('1')))
-    expect(w.find('.dialog-title-text').text()).toBe('Operation: Terms amendment')
+    expect(w.find('.dialog-title-text').text()).toBe('Operation: Amend')
     // новые значения операции: ставка 11 % и 10 платежей
     expect(changed(w)).toEqual(['Annual rate', 'Number of payments'])
     await save(w)
@@ -109,7 +109,7 @@ describe('AmendEditDialog', () => {
   it('shows a posted amendment read-only as previous and new values and cancels its posting', async () => {
     vi.mocked(contractService.unpostContractBatch).mockResolvedValue({batch: amendOp('5', loanContract('1')), violations: []})
     const w = await mountDialog(loanContract('1'), amendOp('5', loanContract('1'), {posted: true}))
-    expect(w.find('.dialog-title-text').text()).toBe('Operation: Terms amendment (posted)')
+    expect(w.find('.dialog-title-text').text()).toBe('Operation: Amend (posted)')
     expect(w.findAll('[data-test=terms] th').map((c) => c.text())).toEqual(['Term', 'Previous value', 'New value'])
     expect(w.findAll('[data-test=input]')).toHaveLength(0)
     expect(term(w, 'rate').find('[data-test=shown]').text()).toBe('12,00 %')

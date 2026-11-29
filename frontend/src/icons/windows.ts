@@ -18,6 +18,7 @@ export const WINDOW_ICONS = {
   accountMovement: 'movement',
   sales: 'tag',
   contracts: 'signature',
+  periodClose: 'lock',
   // отчеты
   itemStocks: 'chart',
   // вкладка плана счетов

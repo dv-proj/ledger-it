@@ -339,8 +339,8 @@ func TestContractNoDatabase(t *testing.T) {
 func TestContractEnumLists(t *testing.T) {
 	env := newContractEnv(t)
 	kinds, err := env.svc.ListContractKinds(env.ctx)
-	if err != nil || !reflect.DeepEqual(kinds, []ledger.ContractKind{{ID: "work", Label: "Work"}, {ID: "deposit", Label: "Bank deposit"},
-		{ID: "loan", Label: "Bank loan"}}) {
+	if err != nil || !reflect.DeepEqual(kinds, []ledger.ContractKind{{ID: "work", Label: "Work"}, {ID: "deposit", Label: "Deposit"},
+		{ID: "loan", Label: "Loan"}}) {
 		t.Errorf("kinds = %+v, err = %v", kinds, err)
 	}
 	states, err := env.svc.ListContractStates(env.ctx)

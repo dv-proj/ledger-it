@@ -11,6 +11,23 @@ export const protobufPackage = "ledger";
 
 export const protobufFileName = "exchangerate.proto";
 
+/** ResolveRateRequest - пара валют и момент; date_time = 0 - текущий момент (UTC YYYYMMDDhhmmss). */
+export interface ResolveRateRequest {
+  date_time: string;
+  from_currency_id: string;
+  to_currency_id: string;
+}
+
+/**
+ * ResolveRateResponse - курс: from_amount минимальных единиц from_currency_id равны to_amount минимальных единиц
+ * to_currency_id (направление - как в запросе). found = false - курса нет, суммы 0.
+ */
+export interface ResolveRateResponse {
+  found: boolean;
+  from_amount: string;
+  to_amount: string;
+}
+
 export interface DeleteExchangeRateRequest {
   id: string;
 }
@@ -73,6 +90,74 @@ export interface ListExchangeRatesRequest {
 export interface ListExchangeRatesResponse {
   rates: ExchangeRate[];
 }
+
+export const ResolveRateRequest: MessageFns<ResolveRateRequest> = {
+  fromJSON(object: any): ResolveRateRequest {
+    return {
+      date_time: isSet(object.dateTime)
+        ? globalThis.String(object.dateTime)
+        : isSet(object.date_time)
+        ? globalThis.String(object.date_time)
+        : "0",
+      from_currency_id: isSet(object.fromCurrencyId)
+        ? globalThis.String(object.fromCurrencyId)
+        : isSet(object.from_currency_id)
+        ? globalThis.String(object.from_currency_id)
+        : "",
+      to_currency_id: isSet(object.toCurrencyId)
+        ? globalThis.String(object.toCurrencyId)
+        : isSet(object.to_currency_id)
+        ? globalThis.String(object.to_currency_id)
+        : "",
+    };
+  },
+
+  toJSON(message: ResolveRateRequest): unknown {
+    const obj: any = {};
+    if (message.date_time !== "0") {
+      obj.dateTime = message.date_time;
+    }
+    if (message.from_currency_id !== "") {
+      obj.fromCurrencyId = message.from_currency_id;
+    }
+    if (message.to_currency_id !== "") {
+      obj.toCurrencyId = message.to_currency_id;
+    }
+    return obj;
+  },
+};
+
+export const ResolveRateResponse: MessageFns<ResolveRateResponse> = {
+  fromJSON(object: any): ResolveRateResponse {
+    return {
+      found: isSet(object.found) ? globalThis.Boolean(object.found) : false,
+      from_amount: isSet(object.fromAmount)
+        ? globalThis.String(object.fromAmount)
+        : isSet(object.from_amount)
+        ? globalThis.String(object.from_amount)
+        : "0",
+      to_amount: isSet(object.toAmount)
+        ? globalThis.String(object.toAmount)
+        : isSet(object.to_amount)
+        ? globalThis.String(object.to_amount)
+        : "0",
+    };
+  },
+
+  toJSON(message: ResolveRateResponse): unknown {
+    const obj: any = {};
+    if (message.found !== false) {
+      obj.found = message.found;
+    }
+    if (message.from_amount !== "0") {
+      obj.fromAmount = message.from_amount;
+    }
+    if (message.to_amount !== "0") {
+      obj.toAmount = message.to_amount;
+    }
+    return obj;
+  },
+};
 
 export const DeleteExchangeRateRequest: MessageFns<DeleteExchangeRateRequest> = {
   fromJSON(object: any): DeleteExchangeRateRequest {
@@ -349,6 +434,19 @@ export const ExchangeRateServiceDefinition = {
       requestType: DeleteExchangeRateRequest as typeof DeleteExchangeRateRequest,
       requestStream: false,
       responseType: DeleteExchangeRateResponse as typeof DeleteExchangeRateResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * ResolveRate ищет курс пары на момент date_time: одинаковые валюты - 1:1; иначе последний прямой курс пары (в любом
+     * направлении) с датой не позже date_time; иначе кросс-курс через валюту БД по умолчанию (последние курсы обеих
+     * пар с датой не позже date_time). Суммы сокращены на общий делитель. Неизвестная валюта - found = false.
+     */
+    resolveRate: {
+      name: "ResolveRate",
+      requestType: ResolveRateRequest as typeof ResolveRateRequest,
+      requestStream: false,
+      responseType: ResolveRateResponse as typeof ResolveRateResponse,
       responseStream: false,
       options: {},
     },

@@ -345,7 +345,7 @@ func ContractDateEndViolations(dateEnd, lastPosted int64) []Violation {
 	}
 	return []Violation{contractViolation(FieldContractDateEnd, KeyContractDateEndBeforeOperations,
 		fmt.Sprintf("end date %d is before the last posted operation date %d", dateEnd, lastPosted),
-		map[string]string{"date": strconv.FormatInt(lastPosted, 10)})}
+		map[string]string{ParamDate: strconv.FormatInt(lastPosted, 10)})}
 }
 
 // ContractAmendPostViolations проверяет проведение изменения условий b договора c: договор открыт; операция позже

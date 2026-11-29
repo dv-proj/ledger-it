@@ -444,10 +444,11 @@ func TestTestDataCounterparties(t *testing.T) {
 			// (строка счета дохода по процентам вкладов с банком), прочий платеж по вкладу (строка счета налогов с банком), 2
 			// платежа по кредиту (строка процентов с банком), пени по кредиту (строка счета процентов с банком) и платеж по
 			// кредитной карте (строка процентов с банком), оплата аренды движением по карте (строка счета аренды с
-			// контрагентом по умолчанию счета).
+			// контрагентом по умолчанию счета), а также 5 строк закрытия периода (обнуление доходов и расходов в разрезе
+			// контрагентов).
 			if got := env.queryInt(`SELECT count(*) FROM ledger_trans t JOIN ledger_batch b ON b.id = t.ledger_batch_id
-			  WHERE t.counterparty_id IS NOT NULL AND b.posted = 1`); got != 36 {
-				t.Errorf("posted lines with a counterparty = %d, want 36", got)
+			  WHERE t.counterparty_id IS NOT NULL AND b.posted = 1`); got != 41 {
+				t.Errorf("posted lines with a counterparty = %d, want 41", got)
 			}
 		})
 	}

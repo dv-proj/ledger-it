@@ -8,52 +8,37 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// purchPostAccounts находит счета, нужные для проводок разноски закупки: торговые счета валют счета шапки и счетов
-// строк (при разных валютах; нет торгового счета валюты - нарушение) и счета строк-услуг, которые ведутся по
-// контрагентам (в их проводку ставится поставщик).
+// purchPostAccounts находит счета, нужные для проводок разноски закупки: торговые счета валют шапки и склада (при
+// торговых проводках; нет торгового счета валюты - нарушение) и счета расходов, которые ведутся по контрагентам (в их
+// проводку ставится поставщик).
 func purchPostAccounts(ctx context.Context, q queryer, t ledger.PurchTable,
-	p ledger.PurchPostPlan) (acc ledger.PurchPostAccounts, vs []ledger.Violation, err error) {
-	if !p.SameCurrency {
-		if acc.HeaderTrading, err = tradingAccountOf(ctx, q, p.HeaderCurrency); err != nil {
+	p ledger.PurchPostPlan) (acc ledger.DocPostAccounts, vs []ledger.Violation, err error) {
+	if p.Trading {
+		if acc, vs, err = docTradingAccounts(ctx, q, p.HeaderCurrency, p.LocationCurrency, ledger.FieldPurchAccount,
+			ledger.FieldPurchLocation); err != nil {
 			return acc, nil, err
-		}
-		if acc.HeaderTrading == 0 {
-			vs = append(vs, ledger.InventTradingAccountMissing(ledger.FieldPurchAccount, p.HeaderCurrency))
-		}
-		if acc.LinesTrading, err = tradingAccountOf(ctx, q, p.LinesCurrency); err != nil {
-			return acc, nil, err
-		}
-		if acc.LinesTrading == 0 {
-			vs = append(vs, ledger.InventTradingAccountMissing(ledger.FieldPurchLines, p.LinesCurrency))
 		}
 	}
-	acc.CounterpartyRequired = map[ledger.AccountID]bool{}
+	var ids []ledger.AccountID
 	for _, l := range t.Lines {
-		if !l.IsService() || l.Account.ID == 0 {
-			continue
+		if l.NeedsExpense() {
+			ids = append(ids, l.ExpenseAccount.ID)
 		}
-		if _, known := acc.CounterpartyRequired[l.Account.ID]; known {
-			continue
-		}
-		var required bool
-		if err = q.QueryRowContext(ctx, `SELECT `+effectiveCounterpartyRequired+` FROM ledger_accounts a WHERE a.id = ?`,
-			int64(l.Account.ID)).Scan(&required); err != nil {
-			return acc, nil, fmt.Errorf("read counterparty requirement of account %d: %w", l.Account.ID, err)
-		}
-		acc.CounterpartyRequired[l.Account.ID] = required
 	}
-	return acc, vs, nil
+	acc.CounterpartyRequired, err = counterpartyRequiredOf(ctx, q, ids)
+	return acc, vs, err
 }
 
-// PostPurchTable разносит закупку в одной транзакции: проверяет ее полноту (ledger.PurchPostViolations), создает
-// операцию главной книги типа purch (дата и примечание закупки) с проводками ledger.PurchLines - кредит счета шапки на
-// amount_sum с поставщиком, дебет счета каждой строки (у товара с номенклатурой, складом и количеством, у услуги без
-// склада), у товара группы «сразу в расход» еще списание остатка на счет расходов группы, а при разных валютах еще
-// пара торговых проводок - проводит ее штатным путем (postBatchTx: проверки типа, курс в exchange_rates, остатки
-// счетов и номенклатуры) и проставляет purch_table.ledger_batch_id. При одной валюте amount_sum перед разноской
-// приводится к сумме строк. При любом нарушении возвращает все найденные и ничего не создает; у нарушений
-// проводок в Params["purch_field"] указано поле закупки, которое нужно исправить. Закупка уже разнесена -
-// нарушение; неизвестный id - ErrPurchNotFound.
+// PostPurchTable разносит закупку в одной транзакции: проверяет ее полноту и строит проводки
+// (ledger.PurchPostViolations) - кредит счета шапки на сумму строк с поставщиком, дебет счета каждой строки (у товара
+// счета склада с номенклатурой, складом и количеством, у услуги подобранного счета расходов без склада), у товара
+// «сразу в расход» еще списание со склада на подобранный счет расходов, проводки по счетам в валюте склада - долей
+// location_amount, а при двух валютах еще пару торговых проводок; создает операцию главной книги типа purch (дата и
+// примечание закупки), проводит ее штатным путем (postBatchTx: проверки типа, курс в exchange_rates, остатки счетов и
+// номенклатуры) и проставляет purch_table.ledger_batch_id. Суммы шапки перед разноской приводятся к правилам (сумма
+// строк; при одной валюте location_amount = amount_sum). При любом нарушении возвращает все найденные и ничего не
+// создает; у нарушений проводок в Params["purch_field"] указано поле закупки, которое нужно исправить. Закупка уже
+// разнесена - нарушение; неизвестный id - ErrPurchNotFound.
 func (s *Service) PostPurchTable(ctx context.Context, id ledger.PurchID) (_ ledger.PurchTable, vs []ledger.Violation, err error) {
 	db := s.DB()
 	if db == nil {
@@ -79,15 +64,16 @@ func (s *Service) PostPurchTable(ctx context.Context, id ledger.PurchID) (_ ledg
 	if err != nil || len(vs) > 0 {
 		return ledger.PurchTable{}, vs, err
 	}
-	if plan.AmountSum != cur.AmountSum {
-		// Сумма шапки меняется до связи с операцией: у разнесенной закупки ее менять нельзя.
-		if _, err = tx.ExecContext(ctx, `UPDATE purch_table SET amount_sum = ? WHERE id = ?`, int64(plan.AmountSum), int64(id)); err != nil {
-			return ledger.PurchTable{}, nil, fmt.Errorf("update amount of purchase %d: %w", id, err)
+	if plan.AmountSum != cur.AmountSum || plan.LocationAmount != cur.LocationAmount {
+		// Суммы шапки меняются до связи с операцией: у разнесенной закупки их менять нельзя.
+		if _, err = tx.ExecContext(ctx, `UPDATE purch_table SET amount_sum = ?, location_amount = ? WHERE id = ?`,
+			int64(plan.AmountSum), int64(plan.LocationAmount), int64(id)); err != nil {
+			return ledger.PurchTable{}, nil, fmt.Errorf("update amounts of purchase %d: %w", id, err)
 		}
 	}
 	err = withAutoBypass(ctx, tx, func() error {
 		in := ledger.BatchInput{DateTime: cur.DateTime, Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.Purch,
-			Lines: ledger.PurchLines(cur, plan, accounts)}
+			Lines: ledger.PurchLines(plan, accounts)}
 		batch, werr := writeBatch(ctx, tx, in, in.StoredLines())
 		if werr != nil {
 			return werr
@@ -102,26 +88,11 @@ func (s *Service) PostPurchTable(ctx context.Context, id ledger.PurchID) (_ ledg
 		return nil
 	})
 	if err != nil || len(vs) > 0 {
-		return ledger.PurchTable{}, markPurchFields(vs, cur), err
+		return ledger.PurchTable{}, withDocField(vs, ledger.ParamPurchField, func(v ledger.Violation) string {
+			return ledger.PurchFieldOf(v, plan)
+		}), err
 	}
 	return commitPurchTable(ctx, tx, id)
-}
-
-// markPurchFields добавляет нарушениям проводок в Params["purch_field"] поле закупки t, которое нужно исправить.
-func markPurchFields(vs []ledger.Violation, t ledger.PurchTable) []ledger.Violation {
-	for i, v := range vs {
-		field := ledger.PurchFieldOf(v, t)
-		if field == "" {
-			continue
-		}
-		params := make(map[string]string, len(v.Params)+1)
-		for k, val := range v.Params {
-			params[k] = val
-		}
-		params[ledger.ParamPurchField] = field
-		vs[i].Params = params
-	}
-	return vs
 }
 
 // commitPurchTable читает закупку и фиксирует транзакцию.

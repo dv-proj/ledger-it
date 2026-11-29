@@ -29,8 +29,6 @@ const (
 	KeyExchangeNotPosted           = "error.exchange_not_posted"
 	// KeyExchangeTradingAccountMissing - у валюты нет торгового счета, разноска невозможна; параметр {currency_id}.
 	KeyExchangeTradingAccountMissing = "error.exchange_trading_account_missing"
-	// KeyAccountHasExchange - счет участвует в обмене валюты: удалить нельзя.
-	KeyAccountHasExchange = "error.account_has_exchange"
 	// KeyCounterpartyHasExchange - контрагент задан в обмене валюты: удалить нельзя.
 	KeyCounterpartyHasExchange = "error.counterparty_has_exchange"
 
@@ -186,11 +184,6 @@ func ExchangeNotPosted(id ExchangeID) Violation {
 func ExchangeTradingAccountMissing(field string, currency CurrencyID) Violation {
 	return Violation{Field: field, Key: KeyExchangeTradingAccountMissing, Params: map[string]string{paramExchangeCurrency: string(currency)},
 		Message: fmt.Sprintf("currency %s has no trading account", currency)}
-}
-
-// AccountHasExchange создает нарушение "счет есть в обмене валюты, удалить нельзя".
-func AccountHasExchange(id AccountID) Violation {
-	return Violation{Field: FieldAccountID, Key: KeyAccountHasExchange, Message: fmt.Sprintf("account %d is used in a currency exchange", id)}
 }
 
 // CounterpartyHasExchange создает нарушение "контрагент есть в обмене валюты, удалить нельзя".

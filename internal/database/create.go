@@ -173,6 +173,9 @@ func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []led
 	if err = seedAccounts(ctx, tx, rows.accounts, params.Currency.ID); err != nil {
 		return err
 	}
+	if err = seedPeriodCloseSetting(ctx, tx, rows.accounts); err != nil {
+		return err
+	}
 	// Торговые счета всех валют БД - группой после последнего корня плана счетов.
 	ids := make([]ledger.CurrencyID, len(currencies))
 	for i, c := range currencies {
@@ -211,6 +214,26 @@ func seedAccounts(ctx context.Context, tx *sql.Tx, accounts []accountRow, defaul
 			a.CounterpartyRequired.DBValue(), a.MoneyAccount.DBValue(), nullIfEmpty(a.DefaultCounterparty)); err != nil {
 			return fmt.Errorf("seed account %q: %w", a.FullCode, err)
 		}
+	}
+	return nil
+}
+
+// seedPeriodCloseSetting сохраняет счета итога закрытия периода плана счетов (accountRow.PeriodClose) в
+// period_close_setting; субсчета валют под ними создает закрытие.
+func seedPeriodCloseSetting(ctx context.Context, tx *sql.Tx, accounts []accountRow) error {
+	roles := map[ledger.PeriodCloseRole]string{}
+	for _, a := range accounts {
+		if a.PeriodClose != "" {
+			roles[a.PeriodClose] = a.FullCode
+		}
+	}
+	if len(roles) == 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO period_close_setting (id, income_account_id, expense_account_id)
+		VALUES (1, (SELECT id FROM ledger_accounts WHERE full_code = ?), (SELECT id FROM ledger_accounts WHERE full_code = ?))`,
+		nullIfEmpty(roles[ledger.PeriodCloseIncome]), nullIfEmpty(roles[ledger.PeriodCloseExpense])); err != nil {
+		return fmt.Errorf("seed period close setting: %w", err)
 	}
 	return nil
 }

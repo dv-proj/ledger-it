@@ -23,13 +23,13 @@ export interface ListItemStocksRequest {
   search: string;
   /** true - не возвращать строки с нулевым количеством. */
   hide_zero: boolean;
-  /** Счет остатка (0 - любой). Фильтр точный, без подчиненных счетов. */
+  /** Счет склада (0 - любой): остатки складов с этим счетом. Фильтр точный, без подчиненных счетов. */
   account_id: string;
 }
 
 /**
- * StockAccount - счет остатка: счет главной книги, на котором учтен остаток (ключ остатка - номенклатура,
- * место хранения, счет; валюта остатка всегда равна валюте счета).
+ * StockAccount - счет остатка: счет склада (ключ остатка - номенклатура и место хранения; валюта остатка - валюта
+ * счета склада).
  */
 export interface StockAccount {
   id: string;
@@ -57,7 +57,7 @@ export interface StockCurrency {
 }
 
 /**
- * ItemStock - остаток номенклатуры в месте хранения на одном счете (в валюте счета). Значения целые, в минимальных единицах:
+ * ItemStock - остаток номенклатуры в месте хранения (в валюте счета склада). Значения целые, в минимальных единицах:
  * интерфейс делит qty на unit.denom, amount - на currency.denom.
  */
 export interface ItemStock {
@@ -72,7 +72,7 @@ export interface ItemStock {
   qty: string;
   /** Сумма в минимальных единицах валюты (currency.denom). */
   amount: string;
-  /** Счет остатка. Один товар в одном месте может лежать на нескольких счетах - это отдельные строки. */
+  /** Счет склада; пусто, если у склада нет счета. */
   account: StockAccount | undefined;
 }
 
@@ -294,7 +294,10 @@ export const ListItemStocksResponse: MessageFns<ListItemStocksResponse> = {
   },
 };
 
-/** ItemStockService - остатки номенклатуры по местам хранения и счетам (таблица item_stocks), только чтение. */
+/**
+ * ItemStockService - остатки номенклатуры по местам хранения (таблица item_stocks), только чтение. Счет и валюта
+ * остатка - счет и валюта склада.
+ */
 export type ItemStockServiceDefinition = typeof ItemStockServiceDefinition;
 export const ItemStockServiceDefinition = {
   name: "ItemStockService",
@@ -302,7 +305,7 @@ export const ItemStockServiceDefinition = {
   methods: {
     /**
      * ListItemStocks возвращает остатки по фильтру: по группам (обход дерева), названию номенклатуры, коду места
-     * хранения, счету остатка и коду валюты.
+     * хранения, счету склада и коду валюты.
      */
     listItemStocks: {
       name: "ListItemStocks",

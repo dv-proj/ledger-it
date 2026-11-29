@@ -16,6 +16,25 @@ service ExchangeRateService {
   rpc UpdateExchangeRate(UpdateExchangeRateRequest) returns (ExchangeRateResult);
   // DeleteExchangeRate удаляет курс по id; нарушения возвращаются в ответе, неизвестный id - ошибка.
   rpc DeleteExchangeRate(DeleteExchangeRateRequest) returns (DeleteExchangeRateResponse);
+  // ResolveRate ищет курс пары на момент date_time: одинаковые валюты - 1:1; иначе последний прямой курс пары (в любом
+  // направлении) с датой не позже date_time; иначе кросс-курс через валюту БД по умолчанию (последние курсы обеих
+  // пар с датой не позже date_time). Суммы сокращены на общий делитель. Неизвестная валюта - found = false.
+  rpc ResolveRate(ResolveRateRequest) returns (ResolveRateResponse);
+}
+
+// ResolveRateRequest - пара валют и момент; date_time = 0 - текущий момент (UTC YYYYMMDDhhmmss).
+message ResolveRateRequest {
+  int64 date_time = 1;
+  string from_currency_id = 2;
+  string to_currency_id = 3;
+}
+
+// ResolveRateResponse - курс: from_amount минимальных единиц from_currency_id равны to_amount минимальных единиц
+// to_currency_id (направление - как в запросе). found = false - курса нет, суммы 0.
+message ResolveRateResponse {
+  bool found = 1;
+  int64 from_amount = 2;
+  int64 to_amount = 3;
 }
 
 message DeleteExchangeRateRequest {

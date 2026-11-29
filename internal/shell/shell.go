@@ -47,6 +47,7 @@ type db interface {
 	UpdateCurrency(ctx context.Context, id ledger.CurrencyID, c ledger.Currency) (ledger.Currency, []ledger.Violation, error)
 	DeleteCurrency(ctx context.Context, id ledger.CurrencyID) ([]ledger.Violation, error)
 	ListExchangeRates(ctx context.Context, f ledger.RateFilter) ([]ledger.ExchangeRate, error)
+	ResolveRate(ctx context.Context, from, to ledger.CurrencyID, at int64) (ledger.Amount, ledger.Amount, bool, error)
 	CreateExchangeRate(ctx context.Context, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error)
 	UpdateExchangeRate(ctx context.Context, id ledger.RateID, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error)
 	DeleteExchangeRate(ctx context.Context, id ledger.RateID) ([]ledger.Violation, error)
@@ -54,7 +55,8 @@ type db interface {
 	ListKinds(ctx context.Context) ([]ledger.Kind, error)
 	CreateAccount(ctx context.Context, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error)
 	UpdateAccount(ctx context.Context, id ledger.AccountID, in ledger.AccountInput) (ledger.Account, []ledger.Violation, error)
-	DeleteAccount(ctx context.Context, id ledger.AccountID) ([]ledger.Violation, error)
+	GetAccountUsage(ctx context.Context, id ledger.AccountID) (ledger.AccountUsage, error)
+	DeleteAccount(ctx context.Context, id, target ledger.AccountID) ([]ledger.Violation, error)
 	ListCounterparties(ctx context.Context) ([]ledger.Counterparty, error)
 	CreateCounterparty(ctx context.Context, in ledger.CounterpartyInput) (ledger.Counterparty, []ledger.Violation, error)
 	UpdateCounterparty(ctx context.Context, id ledger.CounterpartyID,
@@ -94,7 +96,7 @@ type db interface {
 	ListInventOperations(ctx context.Context) ([]ledger.InventOperation, error)
 	ListInventJournals(ctx context.Context, f ledger.InventFilter) ([]ledger.InventJournal, error)
 	ResolveInventDefaults(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID,
-		location ledger.LocationID, items []ledger.ItemID) (ledger.InventDefaults, error)
+		location ledger.LocationID, currency ledger.CurrencyID) (ledger.InventDefaults, error)
 	CreateInventJournal(ctx context.Context, in ledger.InventInput) (ledger.InventJournal, []ledger.Violation, error)
 	UpdateInventJournal(ctx context.Context, id ledger.InventJournalID,
 		in ledger.InventInput) (ledger.InventJournal, []ledger.Violation, error)
@@ -116,9 +118,12 @@ type db interface {
 	DeleteAccountMovement(ctx context.Context, id ledger.AccountMovementID) ([]ledger.Violation, error)
 	PostAccountMovement(ctx context.Context, id ledger.AccountMovementID) (ledger.AccountMovementTable, []ledger.Violation, error)
 	UnpostAccountMovement(ctx context.Context, id ledger.AccountMovementID) (ledger.AccountMovementTable, []ledger.Violation, error)
+	ListPeriodCloses(ctx context.Context) (ledger.PeriodCloseList, error)
+	PreviewPeriodClose(ctx context.Context, in ledger.PeriodCloseInput) (ledger.PeriodClosePreview, error)
+	ClosePeriod(ctx context.Context, in ledger.PeriodCloseInput) (ledger.PeriodClose, []ledger.Violation, error)
+	ReopenLastPeriod(ctx context.Context) ([]ledger.Violation, error)
 	ListSalesTables(ctx context.Context, f ledger.SalesFilter) ([]ledger.SalesTable, error)
-	ResolveSalesDefaults(ctx context.Context, counterparty ledger.CounterpartyID, location ledger.LocationID,
-		items []ledger.SalesDefaultsItem) (ledger.SalesDefaults, error)
+	ResolveSalesDefaults(ctx context.Context, counterparty ledger.CounterpartyID) (ledger.SalesDefaults, error)
 	CreateSalesTable(ctx context.Context, in ledger.SalesInput) (ledger.SalesTable, []ledger.Violation, error)
 	UpdateSalesTable(ctx context.Context, id ledger.SalesID, in ledger.SalesInput) (ledger.SalesTable, []ledger.Violation, error)
 	DeleteSalesTable(ctx context.Context, id ledger.SalesID) ([]ledger.Violation, error)
@@ -388,6 +393,13 @@ func (s *Shell) ListExchangeRates(ctx context.Context, f ledger.RateFilter) ([]l
 	return s.db.ListExchangeRates(ctx, f)
 }
 
+// ResolveRate ищет курс пары на момент at (см. database.Service.ResolveRate).
+func (s *Shell) ResolveRate(ctx context.Context, from, to ledger.CurrencyID, at int64) (ledger.Amount, ledger.Amount, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ResolveRate(ctx, from, to, at)
+}
+
 // CreateExchangeRate добавляет курс; при нарушениях возвращает их, ничего не сохраняя.
 func (s *Shell) CreateExchangeRate(ctx context.Context, in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error) {
 	s.mu.Lock()
@@ -439,11 +451,19 @@ func (s *Shell) UpdateAccount(ctx context.Context, id ledger.AccountID,
 	return s.db.UpdateAccount(ctx, id, in)
 }
 
-// DeleteAccount удаляет счет открытой БД; если нельзя, возвращает нарушения.
-func (s *Shell) DeleteAccount(ctx context.Context, id ledger.AccountID) ([]ledger.Violation, error) {
+// GetAccountUsage возвращает использование счета открытой БД (сводку ссылок и предупреждения удаления).
+func (s *Shell) GetAccountUsage(ctx context.Context, id ledger.AccountID) (ledger.AccountUsage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.db.DeleteAccount(ctx, id)
+	return s.db.GetAccountUsage(ctx, id)
+}
+
+// DeleteAccount удаляет счет открытой БД с переносом ссылок и субсчетов на целевой счет target (0 - без переноса);
+// если нельзя, возвращает нарушения.
+func (s *Shell) DeleteAccount(ctx context.Context, id, target ledger.AccountID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteAccount(ctx, id, target)
 }
 
 // ListCounterparties возвращает контрагентов открытой БД в порядке обхода дерева.
@@ -702,12 +722,12 @@ func (s *Shell) ListInventJournals(ctx context.Context, f ledger.InventFilter) (
 	return s.db.ListInventJournals(ctx, f)
 }
 
-// ResolveInventDefaults подбирает счета по умолчанию для ввода журнала.
+// ResolveInventDefaults подбирает парный счет по умолчанию для ввода журнала (подбор по валюте журнала и склада).
 func (s *Shell) ResolveInventDefaults(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID,
-	location ledger.LocationID, items []ledger.ItemID) (ledger.InventDefaults, error) {
+	location ledger.LocationID, currency ledger.CurrencyID) (ledger.InventDefaults, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.db.ResolveInventDefaults(ctx, op, counterparty, location, items)
+	return s.db.ResolveInventDefaults(ctx, op, counterparty, location, currency)
 }
 
 // CreateInventJournal добавляет журнал; при нарушениях возвращает их, ничего не сохраняя.
@@ -1061,6 +1081,34 @@ func (s *Shell) UnpostAccountMovement(ctx context.Context,
 	return s.db.UnpostAccountMovement(ctx, id)
 }
 
+// ListPeriodCloses возвращает закрытия периода открытой БД и дату действующего запрета изменений.
+func (s *Shell) ListPeriodCloses(ctx context.Context) (ledger.PeriodCloseList, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListPeriodCloses(ctx)
+}
+
+// PreviewPeriodClose считает закрытие периода без записи: проводки, итоги, счета капитала и нарушения.
+func (s *Shell) PreviewPeriodClose(ctx context.Context, in ledger.PeriodCloseInput) (ledger.PeriodClosePreview, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.PreviewPeriodClose(ctx, in)
+}
+
+// ClosePeriod закрывает период; при нарушениях ничего не меняет.
+func (s *Shell) ClosePeriod(ctx context.Context, in ledger.PeriodCloseInput) (ledger.PeriodClose, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ClosePeriod(ctx, in)
+}
+
+// ReopenLastPeriod отменяет последнее закрытие периода.
+func (s *Shell) ReopenLastPeriod(ctx context.Context) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ReopenLastPeriod(ctx)
+}
+
 // ListSalesTables возвращает продажи открытой БД по фильтру.
 func (s *Shell) ListSalesTables(ctx context.Context, f ledger.SalesFilter) ([]ledger.SalesTable, error) {
 	s.mu.Lock()
@@ -1068,12 +1116,11 @@ func (s *Shell) ListSalesTables(ctx context.Context, f ledger.SalesFilter) ([]le
 	return s.db.ListSalesTables(ctx, f)
 }
 
-// ResolveSalesDefaults подбирает счета по умолчанию и подсказку себестоимости для ввода продажи.
-func (s *Shell) ResolveSalesDefaults(ctx context.Context, counterparty ledger.CounterpartyID, location ledger.LocationID,
-	items []ledger.SalesDefaultsItem) (ledger.SalesDefaults, error) {
+// ResolveSalesDefaults подбирает счет шапки по умолчанию для ввода продажи.
+func (s *Shell) ResolveSalesDefaults(ctx context.Context, counterparty ledger.CounterpartyID) (ledger.SalesDefaults, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.db.ResolveSalesDefaults(ctx, counterparty, location, items)
+	return s.db.ResolveSalesDefaults(ctx, counterparty)
 }
 
 // CreateSalesTable добавляет продажу; при нарушениях возвращает их, ничего не сохраняя.

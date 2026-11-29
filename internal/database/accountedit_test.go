@@ -121,7 +121,7 @@ func TestAccountEditNoDatabase(t *testing.T) {
 	if _, _, err := svc.UpdateAccount(t.Context(), 1, ledger.AccountInput{}); !errors.Is(err, ErrNoDatabase) {
 		t.Errorf("update: err = %v", err)
 	}
-	if _, err := svc.DeleteAccount(t.Context(), 1); !errors.Is(err, ErrNoDatabase) {
+	if _, err := svc.DeleteAccount(t.Context(), 1, 0); !errors.Is(err, ErrNoDatabase) {
 		t.Errorf("delete: err = %v", err)
 	}
 }
@@ -496,7 +496,7 @@ func TestDeleteAccount(t *testing.T) {
 	del := func(code string) []ledger.Violation {
 		t.Helper()
 		before := env.accountDump()
-		vs, err := env.svc.DeleteAccount(env.ctx, env.accountID(code))
+		vs, err := env.svc.DeleteAccount(env.ctx, env.accountID(code), 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -515,21 +515,21 @@ func TestDeleteAccount(t *testing.T) {
 		env.createOK(ledger.AccountInput{Parent: env.accountID("6~20"), Code: ledger.AccountCode(c), Name: "L" + c, Currency: "USD"})
 	}
 	env.createOK(ledger.AccountInput{Parent: env.accountID("6~30"), Code: "01", Name: "Only", Currency: "USD"})
-	// С субсчетами.
-	if got := violationKeys(del("6~20")); !reflect.DeepEqual(got, [][2]string{{"id", "error.account_has_children"}}) {
+	// С субсчетами или с проводками (черновик тоже) без целевого счета - нарушение.
+	required := [][2]string{{"target_account_id", ledger.KeyAccountDeleteTargetRequired}}
+	if got := violationKeys(del("6~20")); !reflect.DeepEqual(got, required) {
 		t.Errorf("with children: %v", got)
 	}
-	// С проводками (черновик тоже): и с субсчетами, и с проводками - оба нарушения.
 	env.draftOperation("6~10", cSalary)
-	if got := violationKeys(del("6~10")); !reflect.DeepEqual(got, [][2]string{{"id", "error.account_has_operations"}}) {
+	if got := violationKeys(del("6~10")); !reflect.DeepEqual(got, required) {
 		t.Errorf("with operations: %v", got)
 	}
 	env.draftOperation("6~20~01", cInterest)
-	if got := violationKeys(del("6~20")); !reflect.DeepEqual(got, [][2]string{{"id", "error.account_has_children"}, {"id", "error.account_has_operations"}}) {
+	if got := violationKeys(del("6~20")); !reflect.DeepEqual(got, required) {
 		t.Errorf("with children and operations: %v", got)
 	}
 	// Неизвестный id.
-	if _, err := env.svc.DeleteAccount(env.ctx, 99999); !errors.Is(err, ErrAccountNotFound) {
+	if _, err := env.svc.DeleteAccount(env.ctx, 99999, 0); !errors.Is(err, ErrAccountNotFound) {
 		t.Errorf("unknown: err = %v", err)
 	}
 	// Лист в середине дерева: дыра закрывается.
@@ -554,12 +554,12 @@ func TestDeleteAccount(t *testing.T) {
 	if a := env.accounts()["6~30"]; a.HasChildren {
 		t.Errorf("6~30 = %+v, want a leaf", a)
 	}
-	// Торговый счет без проводок удаляется.
+	// Торговый счет не удаляется, даже без проводок.
 	if err := env.exec(`UPDATE ledger_accounts SET account_kind_id = 'trading', currency_id = 'CHF' WHERE full_code = '6~30'`); err != nil {
 		t.Fatal(err)
 	}
-	if vs := del("6~30"); len(vs) != 0 {
-		t.Fatalf("delete trading: %+v", vs)
+	if got := violationKeys(del("6~30")); !reflect.DeepEqual(got, [][2]string{{"id", ledger.KeyAccountDeleteTrading}}) {
+		t.Fatalf("delete trading: %v", got)
 	}
 }
 

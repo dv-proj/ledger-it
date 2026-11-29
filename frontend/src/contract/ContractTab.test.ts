@@ -164,7 +164,7 @@ describe('ContractTab', () => {
 
   it('offers the kinds and states of the backend in the filters', async () => {
     const w = await mountTab()
-    expect(w.findAll('[data-test=kind-filter] option').map((o) => o.text())).toEqual(['All kinds', 'Work', 'Bank deposit', 'Bank loan'])
+    expect(w.findAll('[data-test=kind-filter] option').map((o) => o.text())).toEqual(['All kinds', 'Work', 'Deposit', 'Loan'])
     expect(w.findAll('[data-test=state-filter] option').map((o) => o.text())).toEqual(['All states', 'Draft', 'Open', 'Closed'])
   })
 
@@ -276,7 +276,7 @@ describe('ContractTab', () => {
     const w = await mountTab()
     const menu = () => w.findAll('.top .dropdown-panel button').map((b) => b.text())
     await btn(w, 'new').trigger('click')
-    expect(menu()).toEqual(['Work', 'Bank deposit', 'Bank loan'])
+    expect(menu()).toEqual(['Work', 'Deposit', 'Loan'])
     await btn(w, 'new-deposit').trigger('click')
     await flushPromises()
     expect(w.find('.dialog-title-text').text()).toBe('New contract')
@@ -284,7 +284,7 @@ describe('ContractTab', () => {
     expect(w.find('[data-test=deposit-block]').exists()).toBe(true)
     await closeDialog(w)
     await press('F2')
-    expect(menu()).toEqual(['Work', 'Bank deposit', 'Bank loan'])
+    expect(menu()).toEqual(['Work', 'Deposit', 'Loan'])
     expect(document.activeElement?.textContent).toBe('Work')
     await btn(w, 'new-work').trigger('click')
     await flushPromises()
@@ -293,7 +293,7 @@ describe('ContractTab', () => {
     await closeDialog(w)
     postContractNewRequest()
     await flushPromises()
-    expect(menu()).toEqual(['Work', 'Bank deposit', 'Bank loan'])
+    expect(menu()).toEqual(['Work', 'Deposit', 'Loan'])
   })
 
   it('opens the editor with F7, Enter and double click, then reloads the list selecting the saved contract', async () => {
@@ -673,7 +673,7 @@ describe('ContractTab', () => {
 
     it('shows the balance and the rate of a deposit in the list and the amounts of its operations', async () => {
       const w = await mountTab()
-      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['5', 'Bank deposit', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '1\u00A0500,00 $', '', '10,25 %', 'note5'])
+      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['5', 'Deposit', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '1\u00A0500,00 $', '', '10,25 %', 'note5'])
       expect(opRowsOf(w).map((r) => r.findAll('td').map((c) => c.text())[4])).toEqual(['', '+500,00 $', '+12,34 $'])
     })
 
@@ -681,10 +681,10 @@ describe('ContractTab', () => {
       const w = await mountTab()
       expect(contractService.listContractOperations).toHaveBeenCalledWith({kind_id: 'deposit'})
       await btn(w, 'op-new').trigger('click')
-      expect(w.findAll('[data-test=operations] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Top-up', 'Partial withdrawal', 'Interest accrual', 'Close'])
+      expect(w.findAll('[data-test=operations] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Top-up', 'Withdraw', 'Interest', 'Close'])
       await btn(w, 'op-new-withdraw').trigger('click')
       await flushPromises()
-      expect(titles()).toEqual(['New operation: Partial withdrawal'])
+      expect(titles()).toEqual(['New operation: Withdraw'])
       await closeTopDialog()
       await opRowsOf(w)[1]!.trigger('dblclick')
       await flushPromises()
@@ -692,7 +692,7 @@ describe('ContractTab', () => {
       await closeTopDialog()
       await opRowsOf(w)[2]!.trigger('dblclick')
       await flushPromises()
-      expect(titles()).toEqual(['Operation: Interest accrual (posted)'])
+      expect(titles()).toEqual(['Operation: Interest (posted)'])
       await closeTopDialog()
       await opRowsOf(w)[0]!.trigger('dblclick')
       await flushPromises()
@@ -781,7 +781,7 @@ describe('ContractTab', () => {
 
     it('shows the loan debt and rate in the list, the operation amounts and the changed terms of amendments', async () => {
       const w = await mountTab()
-      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['6', 'Bank loan', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '8\u00A0000,00 $', '', '12,00 %', 'note6'])
+      expect(rowsOf(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['6', 'Loan', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '8\u00A0000,00 $', '', '12,00 %', 'note6'])
       const cells = opRowsOf(w).map((r) => r.findAll('td').map((c) => c.text()))
       expect(cells.map((c) => c[4])).toEqual(['', '+10\u00A0000,00 $', '-800,00 $', '50,00 $', '', ''])
       // уменьшающие долг суммы сдвинуты в отдельный визуальный столбец
@@ -805,10 +805,10 @@ describe('ContractTab', () => {
     it('routes each loan operation to its editor', async () => {
       const w = await mountTab()
       await btn(w, 'op-new').trigger('click')
-      expect(w.findAll('[data-test=operations] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Loan drawdown', 'Payment', 'Other payment', 'Terms amendment', 'Close'])
+      expect(w.findAll('[data-test=operations] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Drawdown', 'Payment', 'Other payment', 'Amend', 'Close'])
       await btn(w, 'op-new').trigger('click')
       const cases: [string, string][] = [
-        ['drawdown', 'New operation: Loan drawdown'], ['payment', 'New operation: Payment'], ['other_payment', 'New operation: Other payment'], ['amend', 'New operation: Terms amendment'],
+        ['drawdown', 'New operation: Drawdown'], ['payment', 'New operation: Payment'], ['other_payment', 'New operation: Other payment'], ['amend', 'New operation: Amend'],
       ]
       for (const [id, title] of cases) {
         await btn(w, 'op-new').trigger('click')
@@ -817,13 +817,13 @@ describe('ContractTab', () => {
         expect(titles()).toEqual([title])
         await closeTopDialog()
       }
-      const edits = ['Operation: Open (posted)', 'Operation: Loan drawdown (posted)', 'Operation: Payment', 'Operation: Other payment', 'Operation: Terms amendment',
-        'Operation: Terms amendment (posted)']
+      const edits = ['Operation: Open (posted)', 'Operation: Drawdown (posted)', 'Operation: Payment', 'Operation: Other payment', 'Operation: Amend',
+        'Operation: Amend (posted)']
       for (const [i, title] of edits.entries()) {
         await opRowsOf(w)[i]!.trigger('dblclick')
         await flushPromises()
         expect(titles()).toEqual([title])
-        expect(document.body.querySelector('[data-test=terms]') !== null).toBe(title.includes('amendment'))
+        expect(document.body.querySelector('[data-test=terms]') !== null).toBe(title.includes('Amend'))
         await closeTopDialog()
       }
     })
@@ -854,7 +854,7 @@ describe('ContractTab', () => {
       await opRowsOf(w)[1]!.trigger('click')
       expect(isDisabled(w, ['op-entries'])).toEqual([false])
       await pressOps(w, 'F6', {ctrlKey: true})
-      expect(titles()).toEqual(['New operation: Loan drawdown'])
+      expect(titles()).toEqual(['New operation: Drawdown'])
       await submitDialog()
       expect(contractService.createLoanDrawdown).toHaveBeenCalledWith({
         contract_id: '6', drawdown: {date_time: nowStamp, note: `Duplicate of operation 11 dated ${stamp()} — note11`, account_id: '4', amount: '1000000'},
@@ -895,7 +895,7 @@ describe('ContractTab', () => {
       expect(w.find('[data-test=loan-block]').exists()).toBe(true)
       await w.find('[data-test=amend]').trigger('click')
       await flushPromises()
-      expect(titles()).toEqual(['New operation: Terms amendment'])
+      expect(titles()).toEqual(['New operation: Amend'])
       await closeTopDialog()
     })
   })

@@ -49,6 +49,8 @@ func (e *testEnv) setAccount(fullCode, currency string, balance int64) {
 			args []any
 		}{
 			{`PRAGMA defer_foreign_keys = ON`, nil},
+			// Обход страховки запрета изменений (закрытие периода в тестовых данных).
+			{`INSERT INTO ledger_auto_bypass (id) VALUES (1)`, nil},
 			{`CREATE TEMP TABLE IF NOT EXISTS repost (id INTEGER PRIMARY KEY)`, nil},
 			{`DELETE FROM repost`, nil},
 			{`INSERT INTO repost SELECT DISTINCT b.id FROM ledger_batch b JOIN ledger_trans t ON t.ledger_batch_id = b.id
@@ -57,6 +59,7 @@ func (e *testEnv) setAccount(fullCode, currency string, balance int64) {
 			{`UPDATE ledger_trans SET currency_id = ? WHERE ledger_account_id = ?`, []any{currency, int64(acc)}},
 			{`UPDATE ledger_accounts SET currency_id = ?, balance = ? WHERE id = ?`, []any{currency, balance, int64(acc)}},
 			{`UPDATE ledger_batch SET posted = 1 WHERE id IN (SELECT id FROM repost)`, nil},
+			{`DELETE FROM ledger_auto_bypass`, nil},
 		} {
 			if _, err := tx.ExecContext(e.ctx, q.sql, q.args...); err != nil {
 				e.t.Fatalf("set account %s: %s: %v", fullCode, q.sql, err)
@@ -163,11 +166,12 @@ func TestListAccountsConvertsBySavedRates(t *testing.T) {
 	if a := acc["6~10"]; a.TotalBalance != 90 {
 		t.Errorf("CHF account total = %d, want 90", a.TotalBalance)
 	}
-	// Корень в CHF: USD-группа (100) в CHF - обратное направление курса, JPY нет прямого курса к CHF.
+	// Корень в CHF: USD-группа (100) в CHF - обратное направление курса; JPY без прямого курса к CHF - кросс-курс
+	// через валюту БД по умолчанию USD: 300 JPY = 200 USD = 180 CHF.
 	env.setAccount("6", "CHF", 0)
 	a := env.accounts()["6"]
-	if a.TotalBalance != 90 || len(a.MissingRates) != 1 || a.MissingRates[0] != (ledger.CurrencyPair{From: "JPY", To: "CHF"}) {
-		t.Errorf("CHF root: total = %d, missing = %v; want 90 and JPY->CHF missing", a.TotalBalance, a.MissingRates)
+	if a.TotalBalance != 270 || len(a.MissingRates) != 0 {
+		t.Errorf("CHF root: total = %d, missing = %v; want 270 via the USD cross rate", a.TotalBalance, a.MissingRates)
 	}
 }
 

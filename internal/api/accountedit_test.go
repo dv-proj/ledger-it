@@ -133,7 +133,7 @@ func TestAccountEditWithRealShell(t *testing.T) {
 		}
 		return keys
 	}
-	if got := del(root.Account.ID); len(got) != 1 || got[0] != "id:error.account_has_children" {
+	if got := del(root.Account.ID); len(got) != 1 || got[0] != "target_account_id:error.account_delete_target_required" {
 		t.Errorf("delete group = %v", got)
 	}
 	if got := del(child.Account.ID); len(got) != 0 {

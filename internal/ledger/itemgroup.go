@@ -13,8 +13,6 @@ const (
 	FieldItemGroupName   = "name"
 	// FieldItemGroupID - поле нарушений удаления группы.
 	FieldItemGroupID = "id"
-	// FieldItemGroupDefaultAccount - поле нарушений счета учета по умолчанию.
-	FieldItemGroupDefaultAccount = "default_account_id"
 	// FieldItemGroupExpenseOnPurchase и FieldItemGroupExpenseAccount - поля нарушений признака "сразу в расход" и
 	// счета расходов группы.
 	FieldItemGroupExpenseOnPurchase = "expense_on_purchase"
@@ -31,21 +29,17 @@ const (
 	KeyItemGroupParentCycle   = "error.item_group_parent_cycle"
 	KeyItemGroupHasChildren   = "error.item_group_has_children"
 	KeyItemGroupHasItems      = "error.item_group_has_items"
-	// KeyItemGroupDefaultAccountUnknown - счета учета по умолчанию нет в справочнике.
-	KeyItemGroupDefaultAccountUnknown = "error.item_group_default_account_unknown"
-	// KeyItemGroupDefaultAccountInvalid - счет учета по умолчанию виртуальный или торговый.
-	KeyItemGroupDefaultAccountInvalid = "error.item_group_default_account_invalid"
 	// KeyItemGroupExpenseAccountUnknown - счета расходов группы нет в справочнике.
 	KeyItemGroupExpenseAccountUnknown = "error.item_group_expense_account_unknown"
-	// KeyItemGroupExpenseAccountInvalid - счет расходов группы виртуальный или торговый.
+	// KeyItemGroupExpenseAccountInvalid - счет расходов группы торговый.
 	KeyItemGroupExpenseAccountInvalid = "error.item_group_expense_account_invalid"
 	// KeyItemGroupIncomeAccountUnknown - счета дохода группы нет в справочнике.
 	KeyItemGroupIncomeAccountUnknown = "error.item_group_income_account_unknown"
-	// KeyItemGroupIncomeAccountInvalid - счет дохода группы виртуальный или торговый.
+	// KeyItemGroupIncomeAccountInvalid - счет дохода группы торговый.
 	KeyItemGroupIncomeAccountInvalid = "error.item_group_income_account_invalid"
 	// KeyItemGroupCostAccountUnknown - счета себестоимости группы нет в справочнике.
 	KeyItemGroupCostAccountUnknown = "error.item_group_cost_account_unknown"
-	// KeyItemGroupCostAccountInvalid - счет себестоимости группы виртуальный или торговый.
+	// KeyItemGroupCostAccountInvalid - счет себестоимости группы торговый.
 	KeyItemGroupCostAccountInvalid = "error.item_group_cost_account_invalid"
 	// KeyItemGroupExpenseOnPurchaseInvalid - недопустимое значение признака "сразу в расход".
 	KeyItemGroupExpenseOnPurchaseInvalid = "error.item_group_expense_on_purchase_invalid"
@@ -119,10 +113,6 @@ type ItemGroupRow struct {
 	Name     string
 	// HasItems - в группе (непосредственно) есть номенклатура.
 	HasItems bool
-	// DefaultAccount - собственный счет учета по умолчанию; нулевой ID - не задан.
-	DefaultAccount AccountRef
-	// DefaultAccountEffective - действующий счет: собственный либо ближайшей группы-предка с заданным; нулевой ID - нет.
-	DefaultAccountEffective AccountRef
 	// ExpenseOnPurchase - собственный признак "сразу в расход" (ExpenseInherit - не задан).
 	ExpenseOnPurchase ExpenseOnPurchase
 	// ExpenseOnPurchaseEffective - действующий признак: собственный либо ближайшей группы-предка с заданным; без
@@ -170,16 +160,13 @@ type ItemGroupInput struct {
 	Parent ItemGroupID
 	Code   ItemGroupCode
 	Name   string
-	// DefaultAccount - счет учета по умолчанию (не виртуальный и не торговый); 0 - не задан.
-	DefaultAccount AccountID
 	// ExpenseOnPurchase - признак "сразу в расход" (по умолчанию ExpenseInherit - наследовать).
 	ExpenseOnPurchase ExpenseOnPurchase
-	// ExpenseAccount - счет расходов группы (не виртуальный и не торговый); 0 - не задан.
+	// ExpenseAccount, IncomeAccount, CostAccount - счета расходов, дохода и себестоимости группы (не торговые; могут
+	// быть виртуальными - счет итога с субсчетами валют); 0 - не задан.
 	ExpenseAccount AccountID
-	// IncomeAccount - счет дохода группы (не виртуальный и не торговый); 0 - не задан.
-	IncomeAccount AccountID
-	// CostAccount - счет себестоимости продаж группы (не виртуальный и не торговый); 0 - не задан.
-	CostAccount AccountID
+	IncomeAccount  AccountID
+	CostAccount    AccountID
 }
 
 // ItemGroupInputViolations проверяет значения группы, не требующие БД: сегмент кода, название и признак
@@ -237,20 +224,6 @@ func ItemGroupHasItems(id ItemGroupID) Violation {
 		Message: fmt.Sprintf("item group %d has items", id)}
 }
 
-// ItemGroupDefaultAccountUnknown создает нарушение "счета учета по умолчанию нет в справочнике".
-func ItemGroupDefaultAccountUnknown(id AccountID) Violation {
-	return Violation{Field: FieldItemGroupDefaultAccount, Key: KeyItemGroupDefaultAccountUnknown,
-		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
-		Message: fmt.Sprintf("default account %d does not exist", id)}
-}
-
-// ItemGroupDefaultAccountInvalid создает нарушение "счет учета по умолчанию виртуальный или торговый".
-func ItemGroupDefaultAccountInvalid(id AccountID) Violation {
-	return Violation{Field: FieldItemGroupDefaultAccount, Key: KeyItemGroupDefaultAccountInvalid,
-		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
-		Message: fmt.Sprintf("default account %d is virtual or trading", id)}
-}
-
 // ItemGroupExpenseAccountUnknown создает нарушение "счета расходов группы нет в справочнике".
 func ItemGroupExpenseAccountUnknown(id AccountID) Violation {
 	return Violation{Field: FieldItemGroupExpenseAccount, Key: KeyItemGroupExpenseAccountUnknown,
@@ -258,11 +231,11 @@ func ItemGroupExpenseAccountUnknown(id AccountID) Violation {
 		Message: fmt.Sprintf("expense account %d does not exist", id)}
 }
 
-// ItemGroupExpenseAccountInvalid создает нарушение "счет расходов группы виртуальный или торговый".
+// ItemGroupExpenseAccountInvalid создает нарушение "счет расходов группы торговый".
 func ItemGroupExpenseAccountInvalid(id AccountID) Violation {
 	return Violation{Field: FieldItemGroupExpenseAccount, Key: KeyItemGroupExpenseAccountInvalid,
 		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
-		Message: fmt.Sprintf("expense account %d is virtual or trading", id)}
+		Message: fmt.Sprintf("expense account %d is a trading account", id)}
 }
 
 // ItemGroupIncomeAccountUnknown создает нарушение "счета дохода группы нет в справочнике".
@@ -272,11 +245,11 @@ func ItemGroupIncomeAccountUnknown(id AccountID) Violation {
 		Message: fmt.Sprintf("income account %d does not exist", id)}
 }
 
-// ItemGroupIncomeAccountInvalid создает нарушение "счет дохода группы виртуальный или торговый".
+// ItemGroupIncomeAccountInvalid создает нарушение "счет дохода группы торговый".
 func ItemGroupIncomeAccountInvalid(id AccountID) Violation {
 	return Violation{Field: FieldItemGroupIncomeAccount, Key: KeyItemGroupIncomeAccountInvalid,
 		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
-		Message: fmt.Sprintf("income account %d is virtual or trading", id)}
+		Message: fmt.Sprintf("income account %d is a trading account", id)}
 }
 
 // ItemGroupCostAccountUnknown создает нарушение "счета себестоимости группы нет в справочнике".
@@ -286,9 +259,9 @@ func ItemGroupCostAccountUnknown(id AccountID) Violation {
 		Message: fmt.Sprintf("cost of sales account %d does not exist", id)}
 }
 
-// ItemGroupCostAccountInvalid создает нарушение "счет себестоимости группы виртуальный или торговый".
+// ItemGroupCostAccountInvalid создает нарушение "счет себестоимости группы торговый".
 func ItemGroupCostAccountInvalid(id AccountID) Violation {
 	return Violation{Field: FieldItemGroupCostAccount, Key: KeyItemGroupCostAccountInvalid,
 		Params:  map[string]string{"id": strconv.FormatInt(int64(id), 10)},
-		Message: fmt.Sprintf("cost of sales account %d is virtual or trading", id)}
+		Message: fmt.Sprintf("cost of sales account %d is a trading account", id)}
 }

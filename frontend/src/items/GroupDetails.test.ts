@@ -20,14 +20,12 @@ describe('GroupDetails', () => {
 
   it('shows only parameters with their effective values', () => {
     const g = group('2', '1', 1, {
-      default_account_effective: acc('10', '41', 'Stock'),
       expense_on_purchase_effective: true,
       expense_account_effective: acc('11', '5~1', 'Costs'),
     })
     const w = mount(GroupDetails, {props: {group: g}})
     expect(w.findAll('.settings th').map((h) => h.text())).toEqual(['Setting', 'Effective'])
     expect(rowTexts(w)).toEqual([
-      ['Default stock account', '41 Stock'],
       ['Expense on purchase', 'Yes'],
       ['Expense account', '5:1 Costs'],
       ['Income account', 'not set'],

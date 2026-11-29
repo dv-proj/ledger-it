@@ -149,10 +149,12 @@ func TestCreate(t *testing.T) {
 					t.Errorf("kind %s invert_sign = %d, want %d", k, got, wantInvert)
 				}
 			}
-			// Группа торговых счетов и торговые счета всех валют БД (с тестовыми данными - трех).
+			// Группа торговых счетов и торговые счета всех валют БД (с тестовыми данными - трех); с тестовыми данными еще
+			// субсчета валют счетов итога, созданные закрытием периода: доходы и расходы в валюте БД, расходы в первой
+			// иностранной валюте и доходы во второй.
 			wantAccounts, wantForeign := countAccounts(tt.chart)+1+1, countForeign(tt.chart)
 			if tt.testData {
-				wantAccounts, wantForeign = wantAccounts+2, wantForeign+2
+				wantAccounts, wantForeign = wantAccounts+2+4, wantForeign+2+2
 			}
 			if got := env.queryInt("SELECT count(*) FROM ledger_accounts"); got != int64(wantAccounts) {
 				t.Errorf("accounts = %d, want %d", got, wantAccounts)

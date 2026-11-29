@@ -2,6 +2,7 @@ package database
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/dv-proj/ledger-it/internal/i18n"
@@ -78,6 +79,13 @@ func TestBuildAccountsTextCodes(t *testing.T) {
 		}
 	}
 	for _, r := range buildAccounts(ledger.DefaultChart(), "ru_RU") {
+		if r.PeriodClose != "" {
+			// Счета результата закрытия периода - под капиталом "3".
+			if r.Level != 1 || !strings.HasPrefix(r.FullCode, "3"+ledger.FullCodeSeparator) {
+				t.Errorf("default chart period close row %+v must be under equity", r)
+			}
+			continue
+		}
 		if r.FullCode != string(r.Code) || r.Code == "" || r.Code[0] < '1' || r.Code[0] > '5' {
 			t.Errorf("default chart row %+v must have a numeric code", r)
 		}

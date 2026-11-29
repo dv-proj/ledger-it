@@ -221,7 +221,8 @@ describe('InventTab', () => {
   it('opens the dialog of the journal operation: receipt, writeoff or transfer', async () => {
     vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [transferJournal('7'), plain]})
     const t = await mountTab()
-    expect(rowsOf(t)[0]!.findAll('td').map((c) => c.text()).slice(2, 7)).toEqual(['Transfer', '', 'W1 Main warehouse → W2 Shop', '10:01 Cash → 20 Bank', '10,50 $'])
+    expect(rowsOf(t)[0]!.findAll('td').map((c) => c.text()).slice(2, 7)).toEqual(['Transfer', '', 'W1 Main warehouse → W2 Shop',
+      '10:01 Cash → 10:02 Shop stock', '10,50 $'])
     await rowsOf(t)[0]!.trigger('dblclick')
     await flushPromises()
     expect(t.find('.dialog-title-text').text()).toBe('Item transfer journal')
@@ -421,7 +422,7 @@ describe('InventTab', () => {
     const input = vi.mocked(inventService.createInventJournal).mock.calls[0]![0]
     expect(input).toMatchObject({
       date_time: '0', note: `Duplicate of operation 4 dated ${useShell().formatDateTime(original.date_time)} — ${original.note}`, operation_id: 'transfer',
-      from_location_id: original.from_location!.id, to_location_id: original.to_location!.id, from_account_id: original.from_account!.id, to_account_id: original.to_account!.id,
+      from_location_id: original.from_location!.id, to_location_id: original.to_location!.id, from_account_id: '0', to_account_id: '0', currency_id: 'USD',
     })
     expect(rowsOf(w)[0]!.classes()).toContain('selected')
     expect(rowsOf(w)[0]!.findAll('td')[0]!.text()).toBe('5')
