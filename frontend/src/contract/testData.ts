@@ -1,4 +1,4 @@
-import type {Contract, ContractBatch, ContractLine} from '@/api/gen/contract'
+import type {Contract, ContractBatch, ContractLine, ContractVendorTemplateLine} from '@/api/gen/contract'
 import {SalaryDirection, type SalaryAccount} from '@/api/gen/contract_salary_account'
 import {counterparties, exchangeAccounts, settings, usd, uzs, violation} from '@/exchanges/testData'
 
@@ -11,7 +11,7 @@ export const states = [{id: 'draft', label: 'Draft'}, {id: 'open', label: 'Open'
 // Договор: контрагент Alpha, вид «Работа», валюта USD, даты 01.11.2026 - 31.12.2026
 export const contract = (id: string, over: Partial<Contract> = {}): Contract => ({
   id, counterparty: {id: '1', full_code: 'A', name: 'Alpha'}, kind: kinds[0], state: states[1], currency: usd,
-  date_start: '20261101', date_end: '20261231', note: 'note' + id, has_operations: false, deposit: undefined, balance: '0', remind_rules: [], work: undefined, loan: undefined, available: '0', ...over,
+  date_start: '20261101', date_end: '20261231', note: 'note' + id, has_operations: false, deposit: undefined, balance: '0', remind_rules: [], work: undefined, loan: undefined, available: '0', vendor: undefined, notify_date: '0', notify_overdue: false, notify_operation_id: '', ...over,
 })
 
 // Виды начислений и удержаний: Оклад (начисление, счет 10:01), НДФЛ (удержание, счет 20)
@@ -33,6 +33,7 @@ export const payoutLine = (id: string, over: Partial<ContractLine> = {}): Contra
 export const payout = (id: string, over: Partial<ContractBatch> = {}): ContractBatch => ({
   id, contract_id: '1', kind_id: 'work', currency: usd, operation: {id: 'payout', label: 'Payout'}, date_time: '20261105103000', note: 'note' + id,
   account: {id: '4', full_code: '20', name: 'Bank'}, net: '87000', ledger_batch_id: '0', posted: false, amount: '0', amend: undefined, expense_account: undefined, body: '0', interest: '0',
+  vendor_lines: [], location: undefined,
   lines: [
     payoutLine('1'),
     payoutLine('2', {salary_account: {id: '2', name: 'Income tax', direction: SalaryDirection.SALARY_DIRECTION_DEDUCTION}, account: {id: '4', full_code: '20', name: 'Bank'}, amount: '13000', counterparty: {id: '3', full_code: 'B', name: 'Beta'}}),
@@ -50,9 +51,12 @@ export const operations = (kind: string): {id: string; label: string}[] => (kind
   : kind === 'loan'
     ? [{id: 'open', label: 'Open'}, {id: 'drawdown', label: 'Drawdown'}, {id: 'payment', label: 'Payment'}, {id: 'other_payment', label: 'Other payment'},
       {id: 'amend', label: 'Amend'}, {id: 'close', label: 'Close'}]
-    : [{id: 'payout', label: 'Payout'}, {id: 'open', label: 'Open'}, {id: 'close', label: 'Close'}])
+    : kind === 'vendor'
+      ? [{id: 'open', label: 'Open'}, {id: 'delivery', label: 'Delivery'}, {id: 'payment', label: 'Payment'}, {id: 'refund', label: 'Refund'},
+        {id: 'other_payment', label: 'Other payment'}, {id: 'amend', label: 'Amend'}, {id: 'close', label: 'Close'}]
+      : [{id: 'payout', label: 'Payout'}, {id: 'open', label: 'Open'}, {id: 'close', label: 'Close'}])
 
-const allOperations = () => [...new Map(['work', 'deposit', 'loan'].flatMap(operations).map((o) => [o.id, o])).values()]
+const allOperations = () => [...new Map(['work', 'deposit', 'loan', 'vendor'].flatMap(operations).map((o) => [o.id, o])).values()]
 
 // Вклад: ставка 10,25 %, с капитализацией, счет вклада 10:01 (Cash), дохода 20 (Bank), зачисления 20 (Bank); остаток 1500,00
 export const depositContract = (id: string, over: Partial<Contract> = {}): Contract => contract(id, {
@@ -98,7 +102,7 @@ export const otherPayment = (id: string, over: Partial<ContractBatch> = {}): Con
 export const amendOp = (id: string, c: Contract, over: Partial<ContractBatch> = {}): ContractBatch => {
   const l = c.loan!
   const old = {
-    date_end: c.date_end, deposit: undefined, work: undefined,
+    date_end: c.date_end, deposit: undefined, work: undefined, vendor: undefined,
     loan: {
       rate: l.rate, amount: l.amount, payments_count: l.payments_count, repayment_kind_id: l.repayment_kind_id, interest_account: l.interest_account,
       payment_account: l.payment_account, payment_period_kind: 'month', payment_day_no: '15',
@@ -109,3 +113,34 @@ export const amendOp = (id: string, c: Contract, over: Partial<ContractBatch> = 
     amend: {new_terms: {...old, loan: {...old.loan, rate: '1100', payments_count: '10'}}, old_terms: over.posted ? old : undefined}, ...over,
   })
 }
+
+// Вид «С поставщиком» (в общий список видов не входит)
+export const vendorKind = {id: 'vendor', label: 'Vendor'}
+
+// Строка шаблона или поставки: молоко (l, denom 1000), 2,5 л на 10,50 USD
+export const vendorLine = (id: string, over: Partial<ContractVendorTemplateLine> = {}): ContractVendorTemplateLine => ({
+  id, item: {id: '5', sku: 'M-1', name: 'Milk', group_full_code: 'FOOD~DAIRY', type: {id: 'item', label: 'Item'}, unit: {id: 'u5', code: 'l', name: 'l', denom: 1000}},
+  qty: '2500', amount: '1050', expensed: false, ...over,
+})
+
+// Договор с поставщиком: счет баланса 20 (Bank), счет издержек 10:01 (Cash), склад W1, шаблон - одна строка молока на 10,50 USD;
+// баланс -100,00 (долг)
+export const vendorContract = (id: string, over: Partial<Contract> = {}): Contract => contract(id, {
+  kind: vendorKind, balance: '-10000',
+  vendor: {
+    balance_account: {id: '4', full_code: '20', name: 'Bank'}, expense_account: {id: '2', full_code: '10~01', name: 'Cash'},
+    location: {id: '1', code: 'W1', name: 'Main warehouse'}, template: [vendorLine('1')], amount_sum: '1050',
+  },
+  ...over,
+})
+
+// Поставка: склад W1, счет оплаты 20 (Bank), оплата 10,50 USD, строка молока на 10,50 USD
+export const delivery = (id: string, over: Partial<ContractBatch> = {}): ContractBatch => payout(id, {
+  kind_id: 'vendor', operation: {id: 'delivery', label: 'Delivery'}, net: '0', amount: '1050', lines: [], location: {id: '1', code: 'W1', name: 'Main warehouse'},
+  vendor_lines: [vendorLine('1')], ...over,
+})
+
+// Платеж поставщику: 100,00 со счета 20 (Bank)
+export const vendorPayment = (id: string, over: Partial<ContractBatch> = {}): ContractBatch => payout(id, {
+  kind_id: 'vendor', operation: {id: 'payment', label: 'Payment'}, net: '0', amount: '10000', lines: [], ...over,
+})

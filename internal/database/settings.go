@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 
 	"github.com/dv-proj/ledger-it/internal/i18n"
@@ -40,38 +41,24 @@ func (s *Service) ValidateSettings(ctx context.Context, u SettingsUpdate) ([]led
 // Полный код счетов (full_code) хранится через внутренний разделитель "~" и от разделителя кодов,
 // используемого при отображении, не зависит, поэтому при смене разделителя не перестраивается. При смене
 // валюты по умолчанию группа торговых счетов переводится в новую валюту.
-func (s *Service) UpdateSettings(ctx context.Context, u SettingsUpdate) (vs []ledger.Violation, err error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin settings update: %w", err)
-	}
-	defer func() {
-		if err != nil || len(vs) > 0 {
-			_ = tx.Rollback()
+func (s *Service) UpdateSettings(ctx context.Context, u SettingsUpdate) ([]ledger.Violation, error) {
+	return inTxVs(ctx, s, "settings update", func(tx *sql.Tx) (vs []ledger.Violation, err error) {
+		if vs, err = settingsViolations(ctx, tx, u); err != nil || len(vs) > 0 {
+			return vs, err
 		}
-	}()
-	if vs, err = settingsViolations(ctx, tx, u); err != nil || len(vs) > 0 {
-		return vs, err
-	}
-	if _, err = tx.ExecContext(ctx,
-		`UPDATE settings SET title = ?, default_currency_id = ?, language = ?, code_separator = ?,
-		        date_format = ?, time_format = ?, decimal_separator = ? WHERE id = 1`,
-		u.Title, string(u.DefaultCurrency), string(u.Language), u.CodeSeparator, u.DateFormat, u.TimeFormat,
-		u.DecimalSeparator); err != nil {
-		return nil, fmt.Errorf("update settings: %w", err)
-	}
-	// Группа торговых счетов (виртуальная, без проводок) ведется в валюте БД по умолчанию.
-	if err = moveTradingGroups(ctx, tx, u.DefaultCurrency); err != nil {
-		return nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit settings update: %w", err)
-	}
-	return nil, nil
+		if _, err = tx.ExecContext(ctx,
+			`UPDATE settings SET title = ?, default_currency_id = ?, language = ?, code_separator = ?,
+			        date_format = ?, time_format = ?, decimal_separator = ? WHERE id = 1`,
+			u.Title, string(u.DefaultCurrency), string(u.Language), u.CodeSeparator, u.DateFormat, u.TimeFormat,
+			u.DecimalSeparator); err != nil {
+			return nil, fmt.Errorf("update settings: %w", err)
+		}
+		// Группа торговых счетов (виртуальная, без проводок) ведется в валюте БД по умолчанию.
+		if err = moveTradingGroups(ctx, tx, u.DefaultCurrency); err != nil {
+			return nil, err
+		}
+		return nil, nil
+	})
 }
 
 // settingsViolations собирает все нарушения новых настроек: правила предметной области плюс проверки,

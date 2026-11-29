@@ -26,7 +26,7 @@ describe('useMainMenu', () => {
       {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, {theme: ['theme.system', 'theme.light', 'theme.dark']}, 'db.wal', 'db.params']}, '-', 'app.exit']},
       {references: ['currencies.open', 'counterparties.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open', '-', 'salaryAccounts.open']},
       {operations: ['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open', 'periodClose.open']},
-      {reports: ['itemStocks.open', 'accountActivity.open']},
+      {reports: ['itemStocks.open', 'accountActivity.open', 'contractOperations.open']},
       'app.about',
     ])
   })

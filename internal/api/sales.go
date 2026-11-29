@@ -61,11 +61,7 @@ func (s *SalesService) ResolveSalesDefaults(ctx context.Context,
 
 // CreateSalesTable добавляет продажу; при нарушениях возвращает их, ничего не сохраняя.
 func (s *SalesService) CreateSalesTable(ctx context.Context, req *ledgerpb.SalesTableInput) (*ledgerpb.SalesTableResult, error) {
-	t, vs, err := s.shell.CreateSalesTable(ctx, salesInput(req))
-	if err != nil {
-		return nil, err
-	}
-	return salesResult(t, vs), nil
+	return respond(salesResult)(s.shell.CreateSalesTable(ctx, salesInput(req)))
 }
 
 // UpdateSalesTable изменяет неразнесенную продажу с заданным id; неизвестный id - ошибка.
@@ -73,11 +69,7 @@ func (s *SalesService) UpdateSalesTable(ctx context.Context, req *ledgerpb.Updat
 	if req.GetSalesTable() == nil {
 		return nil, invalidParams("sales_table is required")
 	}
-	t, vs, err := s.shell.UpdateSalesTable(ctx, ledger.SalesID(req.GetId()), salesInput(req.GetSalesTable()))
-	if err != nil {
-		return nil, err
-	}
-	return salesResult(t, vs), nil
+	return respond(salesResult)(s.shell.UpdateSalesTable(ctx, ledger.SalesID(req.GetId()), salesInput(req.GetSalesTable())))
 }
 
 // DeleteSalesTable удаляет неразнесенную продажу; иначе возвращает нарушения. Неизвестный id - ошибка.
@@ -92,20 +84,12 @@ func (s *SalesService) DeleteSalesTable(ctx context.Context,
 
 // PostSalesTable разносит продажу; при нарушениях возвращает их, ничего не создавая.
 func (s *SalesService) PostSalesTable(ctx context.Context, req *ledgerpb.SalesTableIdRequest) (*ledgerpb.SalesTableResult, error) {
-	t, vs, err := s.shell.PostSalesTable(ctx, ledger.SalesID(req.GetId()))
-	if err != nil {
-		return nil, err
-	}
-	return salesResult(t, vs), nil
+	return respond(salesResult)(s.shell.PostSalesTable(ctx, ledger.SalesID(req.GetId())))
 }
 
 // UnpostSalesTable отменяет разноску продажи.
 func (s *SalesService) UnpostSalesTable(ctx context.Context, req *ledgerpb.SalesTableIdRequest) (*ledgerpb.SalesTableResult, error) {
-	t, vs, err := s.shell.UnpostSalesTable(ctx, ledger.SalesID(req.GetId()))
-	if err != nil {
-		return nil, err
-	}
-	return salesResult(t, vs), nil
+	return respond(salesResult)(s.shell.UnpostSalesTable(ctx, ledger.SalesID(req.GetId())))
 }
 
 // salesInput переводит запрос в доменные типы.

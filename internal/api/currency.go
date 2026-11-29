@@ -56,11 +56,7 @@ func (s *CurrencyService) ListStandardCurrencies(ctx context.Context,
 
 // CreateCurrency добавляет валюту вместе с ее торговым счетом; при нарушениях возвращает их, ничего не сохраняя.
 func (s *CurrencyService) CreateCurrency(ctx context.Context, req *ledgerpb.Currency) (*ledgerpb.CurrencyResult, error) {
-	c, vs, err := s.shell.CreateCurrency(ctx, currencyFromProto(req))
-	if err != nil {
-		return nil, err
-	}
-	return currencyResult(c, vs), nil
+	return respond(currencyResult)(s.shell.CreateCurrency(ctx, currencyFromProto(req)))
 }
 
 // UpdateCurrency изменяет валюту с кодом id; неизвестный id - ошибка.
@@ -69,11 +65,7 @@ func (s *CurrencyService) UpdateCurrency(ctx context.Context,
 	if req.GetCurrency() == nil {
 		return nil, invalidParams("currency is required")
 	}
-	c, vs, err := s.shell.UpdateCurrency(ctx, ledger.CurrencyID(req.GetId()), currencyFromProto(req.GetCurrency()))
-	if err != nil {
-		return nil, err
-	}
-	return currencyResult(c, vs), nil
+	return respond(currencyResult)(s.shell.UpdateCurrency(ctx, ledger.CurrencyID(req.GetId()), currencyFromProto(req.GetCurrency())))
 }
 
 // DeleteCurrency удаляет валюту; если на нее есть ссылки, возвращает нарушение. Неизвестный id - ошибка.

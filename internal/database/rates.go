@@ -136,27 +136,10 @@ func (s *Service) DeleteExchangeRate(ctx context.Context, id ledger.RateID) ([]l
 
 // saveExchangeRate создает курс (id == 0) или изменяет существующий в одной транзакции вместе с проверкой.
 func (s *Service) saveExchangeRate(ctx context.Context, id ledger.RateID,
-	in ledger.ExchangeRateInput) (rate ledger.ExchangeRate, vs []ledger.Violation, err error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.ExchangeRate{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.ExchangeRate{}, nil, fmt.Errorf("begin exchange rate save: %w", err)
-	}
-	defer func() {
-		if err != nil || len(vs) > 0 {
-			_ = tx.Rollback()
-		}
-	}()
-	if rate, vs, err = writeExchangeRate(ctx, tx, id, in); err != nil || len(vs) > 0 {
-		return ledger.ExchangeRate{}, vs, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.ExchangeRate{}, nil, fmt.Errorf("commit exchange rate save: %w", err)
-	}
-	return rate, nil, nil
+	in ledger.ExchangeRateInput) (ledger.ExchangeRate, []ledger.Violation, error) {
+	return inTx(ctx, s, "exchange rate save", func(tx *sql.Tx) (ledger.ExchangeRate, []ledger.Violation, error) {
+		return writeExchangeRate(ctx, tx, id, in)
+	})
 }
 
 // writeExchangeRate проверяет и записывает курс в транзакции tx: вставляет новый (id == 0) или изменяет

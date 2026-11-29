@@ -31,6 +31,13 @@ export function useContractAccounts() {
     return [...list, ...seeded.value.filter((s) => !list.some((o) => o.value === s.value))]
   })
 
+  // Счета в валюте договора (договор с поставщиком): пока валюта не выбрана - все; уже стоящие счета (seed) видны всегда
+  const choicesIn = (currencyId: string): PickerOption[] => {
+    if (!currencyId) return choices.value
+    const other = new Set(options.value.filter((o) => o.currency && o.currency.id !== currencyId).map((o) => o.id))
+    return choices.value.filter((c) => !other.has(c.value) || seeded.value.some((s) => s.value === c.value))
+  }
+
   // Текст счета «код название» для просмотра и подсказок
   const text = (id: string): string => {
     const a = options.value.find((o) => o.id === id)
@@ -47,5 +54,5 @@ export function useContractAccounts() {
     }
   })
 
-  return {accounts, choices, seed, text, load}
+  return {accounts, choices, choicesIn, seed, text, load}
 }

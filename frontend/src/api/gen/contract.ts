@@ -5,7 +5,8 @@
 // source: contract.proto
 
 /* eslint-disable */
-import { AccountRef, CounterpartyRef, Currency, Violation } from "./common";
+import { BatchLineItem } from "./batch";
+import { AccountRef, CounterpartyRef, Currency, LocationRef, Violation } from "./common";
 import { SalaryAccountRef } from "./contract_salary_account";
 
 export const protobufPackage = "ledger";
@@ -124,6 +125,84 @@ export interface Contract {
    * других договоров.
    */
   available: string;
+  /**
+   * Реквизиты договора с поставщиком; пусто у договоров других видов. У этого вида balance - остаток счета баланса по
+   * всем проведенным проводкам главной книги (по контрагенту договора, если счет ведется по контрагентам), со знаком
+   * проводки без инверсии вида счета: больше 0 - аванс поставщику, меньше 0 - долг перед ним (подсвечивается).
+   */
+  vendor:
+    | ContractVendor
+    | undefined;
+  /**
+   * Ближайшая операция до: местная дата YYYYMMDD ближайшей невыполненной операции по правилам напоминаний, если до нее
+   * осталось не больше notify_days ее правила (или она просрочена); 0 - нет такой даты или договор не открыт.
+   */
+  notify_date: string;
+  /** notify_date уже прошла (раньше сегодняшней местной даты): операция просрочена. */
+  notify_overdue: boolean;
+  /** Операция даты notify_date (код операции договора); пусто, если notify_date = 0. */
+  notify_operation_id: string;
+}
+
+/**
+ * ContractVendorTemplateLine - строка шаблона поставки (количество - в минимальных единицах единицы измерения, сумма - в
+ * минимальных единицах валюты договора). expensed - товар сразу списывается в расход; у услуги всегда false.
+ */
+export interface ContractVendorTemplateLine {
+  id: string;
+  item: BatchLineItem | undefined;
+  qty: string;
+  amount: string;
+  expensed: boolean;
+}
+
+/** ContractVendor - реквизиты договора вида "vendor". */
+export interface ContractVendor {
+  /** Счет баланса - расчеты с поставщиком (раздел "Активы" или "Обязательства"); не меняется никогда. */
+  balance_account:
+    | AccountRef
+    | undefined;
+  /**
+   * Счет издержек (раздел "Издержки"): расходы услуг и товаров "сразу в расход" поставки, счет расхода прочего платежа
+   * по умолчанию.
+   */
+  expense_account:
+    | AccountRef
+    | undefined;
+  /** Склад получения по умолчанию; пусто (id = 0) - не задан. */
+  location:
+    | LocationRef
+    | undefined;
+  /** Шаблон строк поставки по порядку ввода. */
+  template: ContractVendorTemplateLine[];
+  /** Ожидаемые затраты одной поставки - сумма строк шаблона (вычисляется, не хранится). */
+  amount_sum: string;
+}
+
+/**
+ * ContractVendorLineInput - строка шаблона или поставки при сохранении. item_id обязателен; qty и amount - не меньше
+ * 0; expensed у услуги - нарушение.
+ */
+export interface ContractVendorLineInput {
+  item_id: string;
+  qty: string;
+  amount: string;
+  expensed: boolean;
+}
+
+/**
+ * ContractVendorInput - реквизиты договора с поставщиком при сохранении. Обязательны у вида "vendor", у других видов
+ * игнорируются. balance_account_id - обязателен, в валюте договора, не виртуальный и не торговый, из раздела "Активы"
+ * или "Обязательства" (иначе предупреждение error.contract_vendor_balance_account_kind); использование счета другими
+ * договорами не проверяется; не меняется, когда у договора есть операции. expense_account_id - обязателен, в валюте
+ * договора, не виртуальный и не торговый, из раздела "Издержки" (иначе предупреждение
+ * error.contract_vendor_expense_account_kind). location_id - 0 (не задан) или склад, счет которого в валюте договора.
+ */
+export interface ContractVendorInput {
+  balance_account_id: string;
+  expense_account_id: string;
+  location_id: string;
+  template: ContractVendorLineInput[];
 }
 
 /** ContractLoan - реквизиты договора вида "loan". */
@@ -237,13 +316,22 @@ export interface ContractRemindRule {
   operation_id: string;
   period_kind: string;
   day_no: string;
+  /**
+   * Уведомлять в диапазоне дней: за сколько дней до даты операции по правилу показывать ее в списке договоров
+   * (Contract.notify_date), 0-366; пусто - не показывать (в отчет ближайших операций дата попадает).
+   */
+  notify_days?: string | undefined;
 }
 
-/** ContractRemindRuleInput - правило при сохранении. */
+/**
+ * ContractRemindRuleInput - правило при сохранении. notify_days - как в ContractRemindRule; это не условие договора и
+ * меняется и после открытия.
+ */
 export interface ContractRemindRuleInput {
   operation_id: string;
   period_kind: string;
   day_no: string;
+  notify_days?: string | undefined;
 }
 
 export interface ListContractRemindRulesResponse {
@@ -257,7 +345,8 @@ export interface ReplaceContractRemindRulesRequest {
 
 /**
  * ContractRemindRulesResult - итог замены правил: сохраненные правила либо нарушения. Поля нарушений:
- * "rules[i].operation_id" / "rules[i].period_kind" / "rules[i].day_no" (i - номер правила в отправленном списке). Ключи:
+ * "rules[i].operation_id" / "rules[i].period_kind" / "rules[i].day_no" / "rules[i].notify_days" (i - номер правила в
+ * отправленном списке). Ключи: error.contract_remind_notify_days_invalid (notify_days вне 0-366),
  * error.contract_remind_operation_invalid, error.contract_remind_period_invalid, error.contract_remind_day_invalid,
  * error.contract_remind_duplicate, error.contract_remind_days_duplicate, error.contract_remind_terms_rule_single (второе
  * правило операции-условия: у кредита - "payment"), error.contract_terms_locked (поле "rules": после открытия изменено
@@ -296,7 +385,11 @@ export interface ContractInput {
     | ContractWorkInput
     | undefined;
   /** Реквизиты кредита (обязательны у вида "loan"), у других видов игнорируются. */
-  loan: ContractLoanInput | undefined;
+  loan:
+    | ContractLoanInput
+    | undefined;
+  /** Реквизиты договора с поставщиком (обязательны у вида "vendor"), у других видов игнорируются. */
+  vendor: ContractVendorInput | undefined;
 }
 
 /**
@@ -451,6 +544,22 @@ export interface ContractBatch {
    */
   body: string;
   interest: string;
+  /**
+   * Поставка ("delivery"): строки по порядку ввода, склад получения; amount - сумма оплаты (0 - отложенная оплата),
+   * account - счет оплаты. У платежа ("payment") и возврата ("refund") договора с поставщиком amount - сумма, account -
+   * счет-источник или счет зачисления. Пусто у остальных операций.
+   */
+  vendor_lines: ContractVendorLine[];
+  location: LocationRef | undefined;
+}
+
+/** ContractVendorLine - строка поставки. */
+export interface ContractVendorLine {
+  id: string;
+  item: BatchLineItem | undefined;
+  qty: string;
+  amount: string;
+  expensed: boolean;
 }
 
 /** ContractDepositTerms - условия вклада, меняемые изменением условий (все параметры, кроме счета вклада). */
@@ -477,6 +586,16 @@ export interface ContractLoanTerms {
 }
 
 /**
+ * ContractVendorTerms - условия договора с поставщиком, меняемые изменением условий: все реквизиты, кроме счета баланса.
+ * Правила напоминаний меняются отдельно (ReplaceContractRemindRules) в любом состоянии договора.
+ */
+export interface ContractVendorTerms {
+  expense_account: AccountRef | undefined;
+  location: LocationRef | undefined;
+  template: ContractVendorTemplateLine[];
+}
+
+/**
  * ContractTerms - условия договора, меняемые изменением условий: дата окончания (YYYYMMDD, 0 - без окончания) и условия
  * своего вида (deposit, work или loan; блоки других видов пусты).
  */
@@ -485,6 +604,7 @@ export interface ContractTerms {
   deposit: ContractDepositTerms | undefined;
   work: ContractWork | undefined;
   loan: ContractLoanTerms | undefined;
+  vendor: ContractVendorTerms | undefined;
 }
 
 /**
@@ -615,7 +735,82 @@ export interface ContractTermsInput {
   date_end: string;
   deposit: ContractDepositTermsInput | undefined;
   work: ContractWorkInput | undefined;
-  loan: ContractLoanTermsInput | undefined;
+  loan:
+    | ContractLoanTermsInput
+    | undefined;
+  /** Новые условия договора с поставщиком (у вида "vendor"). */
+  vendor: ContractVendorTermsInput | undefined;
+}
+
+/** ContractVendorTermsInput - новые условия договора с поставщиком: проверяются как в ContractVendorInput. */
+export interface ContractVendorTermsInput {
+  expense_account_id: string;
+  location_id: string;
+  template: ContractVendorLineInput[];
+}
+
+/**
+ * ContractVendorDeliveryInput - значения поставки. date_time = 0 - текущий момент. location_id - склад получения:
+ * обязателен, если в строках есть товар; счет склада в валюте договора. lines - строки (хотя бы одна; хотя бы одна сумма
+ * больше 0). amount - сумма оплаты, не меньше 0 (0 - отложенная оплата). account_id - счет оплаты: обязателен при amount
+ * > 0, в валюте договора, не виртуальный и не торговый, не счет баланса. Проводки одной операцией главной книги: Дт счет
+ * баланса / Кт счет оплаты на amount; по строкам товара - Дт счет склада / Кт счет баланса и приход на склад; товара
+ * "сразу в расход" - приход и списание, Дт счет издержек / Кт счет баланса; услуги - Дт счет издержек / Кт счет
+ * баланса. Контрагент договора ставится в проводки по счетам, которые ведутся по контрагентам.
+ */
+export interface ContractVendorDeliveryInput {
+  date_time: string;
+  note: string;
+  location_id: string;
+  account_id: string;
+  amount: string;
+  lines: ContractVendorLineInput[];
+}
+
+export interface CreateVendorDeliveryRequest {
+  contract_id: string;
+  delivery: ContractVendorDeliveryInput | undefined;
+}
+
+export interface UpdateVendorDeliveryRequest {
+  id: string;
+  delivery: ContractVendorDeliveryInput | undefined;
+}
+
+/**
+ * ContractVendorPaymentInput - значения платежа или возврата. amount - больше 0. account_id - обязателен, в валюте
+ * договора, не виртуальный и не торговый, не счет баланса. Проводки: payment - Дт счет баланса / Кт account; refund - Дт
+ * account / Кт счет баланса. date_time = 0 - текущий момент.
+ */
+export interface ContractVendorPaymentInput {
+  date_time: string;
+  note: string;
+  account_id: string;
+  amount: string;
+}
+
+/** CreateVendorPaymentRequest - новая операция договора с поставщиком contract_id; operation_id - "payment" или "refund". */
+export interface CreateVendorPaymentRequest {
+  contract_id: string;
+  operation_id: string;
+  payment: ContractVendorPaymentInput | undefined;
+}
+
+export interface UpdateVendorPaymentRequest {
+  id: string;
+  payment: ContractVendorPaymentInput | undefined;
+}
+
+/**
+ * VendorDefaults - значения по умолчанию новых операций договора с поставщиком. payment_account - счет оплаты последней
+ * по дате операции "delivery" (с заданным счетом) или "payment" договора, проведенной или нет; пусто (id = 0) - таких
+ * нет. debt - долг (больше 0, если баланс отрицателен, иначе 0) - сумма платежа по умолчанию; advance - аванс (больше 0,
+ * если баланс положителен, иначе 0) - сумма возврата по умолчанию.
+ */
+export interface VendorDefaults {
+  payment_account: AccountRef | undefined;
+  debt: string;
+  advance: string;
 }
 
 /** ContractAmendInput - значения изменения условий. date_time = 0 - текущий момент (YYYYMMDDhhmmss UTC). */
@@ -857,6 +1052,36 @@ export interface ContractBatchResult {
 
 export interface DeleteContractBatchResponse {
   violations: Violation[];
+}
+
+/**
+ * ListNearestContractOperationsRequest - параметры отчета ближайших операций. notify_only - только договоры, у которых
+ * ближайшая дата попадает в диапазон уведомления своего правила (те же, что с Contract.notify_date в списке).
+ */
+export interface ListNearestContractOperationsRequest {
+  notify_only: boolean;
+}
+
+/**
+ * NearestContractOperation - строка отчета: открытый договор и его ближайшая невыполненная дата по правилам
+ * напоминаний. Плановые даты операции считаются по ее правилам от max(даты начала договора, даты проведенного открытия)
+ * в пределах срока договора; дата выполнена, если между предыдущей и следующей плановой датой той же операции есть
+ * проведенная операция этого вида (одна операция закрывает одну дату; черновики не считаются). Ближайшая - самая ранняя
+ * невыполненная по всем операциям договора. date - местная YYYYMMDD; overdue - date раньше сегодняшней местной даты;
+ * operation_id - операция этой даты.
+ */
+export interface NearestContractOperation {
+  contract_id: string;
+  kind: ContractKind | undefined;
+  counterparty: CounterpartyRef | undefined;
+  note: string;
+  date: string;
+  overdue: boolean;
+  operation_id: string;
+}
+
+export interface ListNearestContractOperationsResponse {
+  operations: NearestContractOperation[];
 }
 
 export const ContractKind: MessageFns<ContractKind> = {
@@ -1138,6 +1363,22 @@ export const Contract: MessageFns<Contract> = {
       work: isSet(object.work) ? ContractWork.fromJSON(object.work) : undefined,
       loan: isSet(object.loan) ? ContractLoan.fromJSON(object.loan) : undefined,
       available: isSet(object.available) ? globalThis.String(object.available) : "0",
+      vendor: isSet(object.vendor) ? ContractVendor.fromJSON(object.vendor) : undefined,
+      notify_date: isSet(object.notifyDate)
+        ? globalThis.String(object.notifyDate)
+        : isSet(object.notify_date)
+        ? globalThis.String(object.notify_date)
+        : "0",
+      notify_overdue: isSet(object.notifyOverdue)
+        ? globalThis.Boolean(object.notifyOverdue)
+        : isSet(object.notify_overdue)
+        ? globalThis.Boolean(object.notify_overdue)
+        : false,
+      notify_operation_id: isSet(object.notifyOperationId)
+        ? globalThis.String(object.notifyOperationId)
+        : isSet(object.notify_operation_id)
+        ? globalThis.String(object.notify_operation_id)
+        : "",
     };
   },
 
@@ -1187,6 +1428,170 @@ export const Contract: MessageFns<Contract> = {
     }
     if (message.available !== "0") {
       obj.available = message.available;
+    }
+    if (message.vendor !== undefined) {
+      obj.vendor = ContractVendor.toJSON(message.vendor);
+    }
+    if (message.notify_date !== "0") {
+      obj.notifyDate = message.notify_date;
+    }
+    if (message.notify_overdue !== false) {
+      obj.notifyOverdue = message.notify_overdue;
+    }
+    if (message.notify_operation_id !== "") {
+      obj.notifyOperationId = message.notify_operation_id;
+    }
+    return obj;
+  },
+};
+
+export const ContractVendorTemplateLine: MessageFns<ContractVendorTemplateLine> = {
+  fromJSON(object: any): ContractVendorTemplateLine {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      item: isSet(object.item) ? BatchLineItem.fromJSON(object.item) : undefined,
+      qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
+      amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
+      expensed: isSet(object.expensed) ? globalThis.Boolean(object.expensed) : false,
+    };
+  },
+
+  toJSON(message: ContractVendorTemplateLine): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.item !== undefined) {
+      obj.item = BatchLineItem.toJSON(message.item);
+    }
+    if (message.qty !== "0") {
+      obj.qty = message.qty;
+    }
+    if (message.amount !== "0") {
+      obj.amount = message.amount;
+    }
+    if (message.expensed !== false) {
+      obj.expensed = message.expensed;
+    }
+    return obj;
+  },
+};
+
+export const ContractVendor: MessageFns<ContractVendor> = {
+  fromJSON(object: any): ContractVendor {
+    return {
+      balance_account: isSet(object.balanceAccount)
+        ? AccountRef.fromJSON(object.balanceAccount)
+        : isSet(object.balance_account)
+        ? AccountRef.fromJSON(object.balance_account)
+        : undefined,
+      expense_account: isSet(object.expenseAccount)
+        ? AccountRef.fromJSON(object.expenseAccount)
+        : isSet(object.expense_account)
+        ? AccountRef.fromJSON(object.expense_account)
+        : undefined,
+      location: isSet(object.location) ? LocationRef.fromJSON(object.location) : undefined,
+      template: globalThis.Array.isArray(object?.template)
+        ? object.template.map((e: any) => ContractVendorTemplateLine.fromJSON(e))
+        : [],
+      amount_sum: isSet(object.amountSum)
+        ? globalThis.String(object.amountSum)
+        : isSet(object.amount_sum)
+        ? globalThis.String(object.amount_sum)
+        : "0",
+    };
+  },
+
+  toJSON(message: ContractVendor): unknown {
+    const obj: any = {};
+    if (message.balance_account !== undefined) {
+      obj.balanceAccount = AccountRef.toJSON(message.balance_account);
+    }
+    if (message.expense_account !== undefined) {
+      obj.expenseAccount = AccountRef.toJSON(message.expense_account);
+    }
+    if (message.location !== undefined) {
+      obj.location = LocationRef.toJSON(message.location);
+    }
+    if (message.template?.length) {
+      obj.template = message.template.map((e) => ContractVendorTemplateLine.toJSON(e));
+    }
+    if (message.amount_sum !== "0") {
+      obj.amountSum = message.amount_sum;
+    }
+    return obj;
+  },
+};
+
+export const ContractVendorLineInput: MessageFns<ContractVendorLineInput> = {
+  fromJSON(object: any): ContractVendorLineInput {
+    return {
+      item_id: isSet(object.itemId)
+        ? globalThis.String(object.itemId)
+        : isSet(object.item_id)
+        ? globalThis.String(object.item_id)
+        : "0",
+      qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
+      amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
+      expensed: isSet(object.expensed) ? globalThis.Boolean(object.expensed) : false,
+    };
+  },
+
+  toJSON(message: ContractVendorLineInput): unknown {
+    const obj: any = {};
+    if (message.item_id !== "0") {
+      obj.itemId = message.item_id;
+    }
+    if (message.qty !== "0") {
+      obj.qty = message.qty;
+    }
+    if (message.amount !== "0") {
+      obj.amount = message.amount;
+    }
+    if (message.expensed !== false) {
+      obj.expensed = message.expensed;
+    }
+    return obj;
+  },
+};
+
+export const ContractVendorInput: MessageFns<ContractVendorInput> = {
+  fromJSON(object: any): ContractVendorInput {
+    return {
+      balance_account_id: isSet(object.balanceAccountId)
+        ? globalThis.String(object.balanceAccountId)
+        : isSet(object.balance_account_id)
+        ? globalThis.String(object.balance_account_id)
+        : "0",
+      expense_account_id: isSet(object.expenseAccountId)
+        ? globalThis.String(object.expenseAccountId)
+        : isSet(object.expense_account_id)
+        ? globalThis.String(object.expense_account_id)
+        : "0",
+      location_id: isSet(object.locationId)
+        ? globalThis.String(object.locationId)
+        : isSet(object.location_id)
+        ? globalThis.String(object.location_id)
+        : "0",
+      template: globalThis.Array.isArray(object?.template)
+        ? object.template.map((e: any) => ContractVendorLineInput.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ContractVendorInput): unknown {
+    const obj: any = {};
+    if (message.balance_account_id !== "0") {
+      obj.balanceAccountId = message.balance_account_id;
+    }
+    if (message.expense_account_id !== "0") {
+      obj.expenseAccountId = message.expense_account_id;
+    }
+    if (message.location_id !== "0") {
+      obj.locationId = message.location_id;
+    }
+    if (message.template?.length) {
+      obj.template = message.template.map((e) => ContractVendorLineInput.toJSON(e));
     }
     return obj;
   },
@@ -1475,6 +1880,11 @@ export const ContractRemindRule: MessageFns<ContractRemindRule> = {
         : isSet(object.day_no)
         ? globalThis.String(object.day_no)
         : "0",
+      notify_days: isSet(object.notifyDays)
+        ? globalThis.String(object.notifyDays)
+        : isSet(object.notify_days)
+        ? globalThis.String(object.notify_days)
+        : undefined,
     };
   },
 
@@ -1491,6 +1901,9 @@ export const ContractRemindRule: MessageFns<ContractRemindRule> = {
     }
     if (message.day_no !== "0") {
       obj.dayNo = message.day_no;
+    }
+    if (message.notify_days !== undefined) {
+      obj.notifyDays = message.notify_days;
     }
     return obj;
   },
@@ -1514,6 +1927,11 @@ export const ContractRemindRuleInput: MessageFns<ContractRemindRuleInput> = {
         : isSet(object.day_no)
         ? globalThis.String(object.day_no)
         : "0",
+      notify_days: isSet(object.notifyDays)
+        ? globalThis.String(object.notifyDays)
+        : isSet(object.notify_days)
+        ? globalThis.String(object.notify_days)
+        : undefined,
     };
   },
 
@@ -1527,6 +1945,9 @@ export const ContractRemindRuleInput: MessageFns<ContractRemindRuleInput> = {
     }
     if (message.day_no !== "0") {
       obj.dayNo = message.day_no;
+    }
+    if (message.notify_days !== undefined) {
+      obj.notifyDays = message.notify_days;
     }
     return obj;
   },
@@ -1664,6 +2085,7 @@ export const ContractInput: MessageFns<ContractInput> = {
       deposit: isSet(object.deposit) ? ContractDepositInput.fromJSON(object.deposit) : undefined,
       work: isSet(object.work) ? ContractWorkInput.fromJSON(object.work) : undefined,
       loan: isSet(object.loan) ? ContractLoanInput.fromJSON(object.loan) : undefined,
+      vendor: isSet(object.vendor) ? ContractVendorInput.fromJSON(object.vendor) : undefined,
     };
   },
 
@@ -1695,6 +2117,9 @@ export const ContractInput: MessageFns<ContractInput> = {
     }
     if (message.loan !== undefined) {
       obj.loan = ContractLoanInput.toJSON(message.loan);
+    }
+    if (message.vendor !== undefined) {
+      obj.vendor = ContractVendorInput.toJSON(message.vendor);
     }
     return obj;
   },
@@ -1936,6 +2361,12 @@ export const ContractBatch: MessageFns<ContractBatch> = {
         : undefined,
       body: isSet(object.body) ? globalThis.String(object.body) : "0",
       interest: isSet(object.interest) ? globalThis.String(object.interest) : "0",
+      vendor_lines: globalThis.Array.isArray(object?.vendorLines)
+        ? object.vendorLines.map((e: any) => ContractVendorLine.fromJSON(e))
+        : globalThis.Array.isArray(object?.vendor_lines)
+        ? object.vendor_lines.map((e: any) => ContractVendorLine.fromJSON(e))
+        : [],
+      location: isSet(object.location) ? LocationRef.fromJSON(object.location) : undefined,
     };
   },
 
@@ -1991,6 +2422,44 @@ export const ContractBatch: MessageFns<ContractBatch> = {
     }
     if (message.interest !== "0") {
       obj.interest = message.interest;
+    }
+    if (message.vendor_lines?.length) {
+      obj.vendorLines = message.vendor_lines.map((e) => ContractVendorLine.toJSON(e));
+    }
+    if (message.location !== undefined) {
+      obj.location = LocationRef.toJSON(message.location);
+    }
+    return obj;
+  },
+};
+
+export const ContractVendorLine: MessageFns<ContractVendorLine> = {
+  fromJSON(object: any): ContractVendorLine {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      item: isSet(object.item) ? BatchLineItem.fromJSON(object.item) : undefined,
+      qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
+      amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
+      expensed: isSet(object.expensed) ? globalThis.Boolean(object.expensed) : false,
+    };
+  },
+
+  toJSON(message: ContractVendorLine): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.item !== undefined) {
+      obj.item = BatchLineItem.toJSON(message.item);
+    }
+    if (message.qty !== "0") {
+      obj.qty = message.qty;
+    }
+    if (message.amount !== "0") {
+      obj.amount = message.amount;
+    }
+    if (message.expensed !== false) {
+      obj.expensed = message.expensed;
     }
     return obj;
   },
@@ -2100,6 +2569,36 @@ export const ContractLoanTerms: MessageFns<ContractLoanTerms> = {
   },
 };
 
+export const ContractVendorTerms: MessageFns<ContractVendorTerms> = {
+  fromJSON(object: any): ContractVendorTerms {
+    return {
+      expense_account: isSet(object.expenseAccount)
+        ? AccountRef.fromJSON(object.expenseAccount)
+        : isSet(object.expense_account)
+        ? AccountRef.fromJSON(object.expense_account)
+        : undefined,
+      location: isSet(object.location) ? LocationRef.fromJSON(object.location) : undefined,
+      template: globalThis.Array.isArray(object?.template)
+        ? object.template.map((e: any) => ContractVendorTemplateLine.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ContractVendorTerms): unknown {
+    const obj: any = {};
+    if (message.expense_account !== undefined) {
+      obj.expenseAccount = AccountRef.toJSON(message.expense_account);
+    }
+    if (message.location !== undefined) {
+      obj.location = LocationRef.toJSON(message.location);
+    }
+    if (message.template?.length) {
+      obj.template = message.template.map((e) => ContractVendorTemplateLine.toJSON(e));
+    }
+    return obj;
+  },
+};
+
 export const ContractTerms: MessageFns<ContractTerms> = {
   fromJSON(object: any): ContractTerms {
     return {
@@ -2111,6 +2610,7 @@ export const ContractTerms: MessageFns<ContractTerms> = {
       deposit: isSet(object.deposit) ? ContractDepositTerms.fromJSON(object.deposit) : undefined,
       work: isSet(object.work) ? ContractWork.fromJSON(object.work) : undefined,
       loan: isSet(object.loan) ? ContractLoanTerms.fromJSON(object.loan) : undefined,
+      vendor: isSet(object.vendor) ? ContractVendorTerms.fromJSON(object.vendor) : undefined,
     };
   },
 
@@ -2127,6 +2627,9 @@ export const ContractTerms: MessageFns<ContractTerms> = {
     }
     if (message.loan !== undefined) {
       obj.loan = ContractLoanTerms.toJSON(message.loan);
+    }
+    if (message.vendor !== undefined) {
+      obj.vendor = ContractVendorTerms.toJSON(message.vendor);
     }
     return obj;
   },
@@ -2549,6 +3052,7 @@ export const ContractTermsInput: MessageFns<ContractTermsInput> = {
       deposit: isSet(object.deposit) ? ContractDepositTermsInput.fromJSON(object.deposit) : undefined,
       work: isSet(object.work) ? ContractWorkInput.fromJSON(object.work) : undefined,
       loan: isSet(object.loan) ? ContractLoanTermsInput.fromJSON(object.loan) : undefined,
+      vendor: isSet(object.vendor) ? ContractVendorTermsInput.fromJSON(object.vendor) : undefined,
     };
   },
 
@@ -2565,6 +3069,253 @@ export const ContractTermsInput: MessageFns<ContractTermsInput> = {
     }
     if (message.loan !== undefined) {
       obj.loan = ContractLoanTermsInput.toJSON(message.loan);
+    }
+    if (message.vendor !== undefined) {
+      obj.vendor = ContractVendorTermsInput.toJSON(message.vendor);
+    }
+    return obj;
+  },
+};
+
+export const ContractVendorTermsInput: MessageFns<ContractVendorTermsInput> = {
+  fromJSON(object: any): ContractVendorTermsInput {
+    return {
+      expense_account_id: isSet(object.expenseAccountId)
+        ? globalThis.String(object.expenseAccountId)
+        : isSet(object.expense_account_id)
+        ? globalThis.String(object.expense_account_id)
+        : "0",
+      location_id: isSet(object.locationId)
+        ? globalThis.String(object.locationId)
+        : isSet(object.location_id)
+        ? globalThis.String(object.location_id)
+        : "0",
+      template: globalThis.Array.isArray(object?.template)
+        ? object.template.map((e: any) => ContractVendorLineInput.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ContractVendorTermsInput): unknown {
+    const obj: any = {};
+    if (message.expense_account_id !== "0") {
+      obj.expenseAccountId = message.expense_account_id;
+    }
+    if (message.location_id !== "0") {
+      obj.locationId = message.location_id;
+    }
+    if (message.template?.length) {
+      obj.template = message.template.map((e) => ContractVendorLineInput.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const ContractVendorDeliveryInput: MessageFns<ContractVendorDeliveryInput> = {
+  fromJSON(object: any): ContractVendorDeliveryInput {
+    return {
+      date_time: isSet(object.dateTime)
+        ? globalThis.String(object.dateTime)
+        : isSet(object.date_time)
+        ? globalThis.String(object.date_time)
+        : "0",
+      note: isSet(object.note) ? globalThis.String(object.note) : "",
+      location_id: isSet(object.locationId)
+        ? globalThis.String(object.locationId)
+        : isSet(object.location_id)
+        ? globalThis.String(object.location_id)
+        : "0",
+      account_id: isSet(object.accountId)
+        ? globalThis.String(object.accountId)
+        : isSet(object.account_id)
+        ? globalThis.String(object.account_id)
+        : "0",
+      amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
+      lines: globalThis.Array.isArray(object?.lines)
+        ? object.lines.map((e: any) => ContractVendorLineInput.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ContractVendorDeliveryInput): unknown {
+    const obj: any = {};
+    if (message.date_time !== "0") {
+      obj.dateTime = message.date_time;
+    }
+    if (message.note !== "") {
+      obj.note = message.note;
+    }
+    if (message.location_id !== "0") {
+      obj.locationId = message.location_id;
+    }
+    if (message.account_id !== "0") {
+      obj.accountId = message.account_id;
+    }
+    if (message.amount !== "0") {
+      obj.amount = message.amount;
+    }
+    if (message.lines?.length) {
+      obj.lines = message.lines.map((e) => ContractVendorLineInput.toJSON(e));
+    }
+    return obj;
+  },
+};
+
+export const CreateVendorDeliveryRequest: MessageFns<CreateVendorDeliveryRequest> = {
+  fromJSON(object: any): CreateVendorDeliveryRequest {
+    return {
+      contract_id: isSet(object.contractId)
+        ? globalThis.String(object.contractId)
+        : isSet(object.contract_id)
+        ? globalThis.String(object.contract_id)
+        : "0",
+      delivery: isSet(object.delivery) ? ContractVendorDeliveryInput.fromJSON(object.delivery) : undefined,
+    };
+  },
+
+  toJSON(message: CreateVendorDeliveryRequest): unknown {
+    const obj: any = {};
+    if (message.contract_id !== "0") {
+      obj.contractId = message.contract_id;
+    }
+    if (message.delivery !== undefined) {
+      obj.delivery = ContractVendorDeliveryInput.toJSON(message.delivery);
+    }
+    return obj;
+  },
+};
+
+export const UpdateVendorDeliveryRequest: MessageFns<UpdateVendorDeliveryRequest> = {
+  fromJSON(object: any): UpdateVendorDeliveryRequest {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      delivery: isSet(object.delivery) ? ContractVendorDeliveryInput.fromJSON(object.delivery) : undefined,
+    };
+  },
+
+  toJSON(message: UpdateVendorDeliveryRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.delivery !== undefined) {
+      obj.delivery = ContractVendorDeliveryInput.toJSON(message.delivery);
+    }
+    return obj;
+  },
+};
+
+export const ContractVendorPaymentInput: MessageFns<ContractVendorPaymentInput> = {
+  fromJSON(object: any): ContractVendorPaymentInput {
+    return {
+      date_time: isSet(object.dateTime)
+        ? globalThis.String(object.dateTime)
+        : isSet(object.date_time)
+        ? globalThis.String(object.date_time)
+        : "0",
+      note: isSet(object.note) ? globalThis.String(object.note) : "",
+      account_id: isSet(object.accountId)
+        ? globalThis.String(object.accountId)
+        : isSet(object.account_id)
+        ? globalThis.String(object.account_id)
+        : "0",
+      amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
+    };
+  },
+
+  toJSON(message: ContractVendorPaymentInput): unknown {
+    const obj: any = {};
+    if (message.date_time !== "0") {
+      obj.dateTime = message.date_time;
+    }
+    if (message.note !== "") {
+      obj.note = message.note;
+    }
+    if (message.account_id !== "0") {
+      obj.accountId = message.account_id;
+    }
+    if (message.amount !== "0") {
+      obj.amount = message.amount;
+    }
+    return obj;
+  },
+};
+
+export const CreateVendorPaymentRequest: MessageFns<CreateVendorPaymentRequest> = {
+  fromJSON(object: any): CreateVendorPaymentRequest {
+    return {
+      contract_id: isSet(object.contractId)
+        ? globalThis.String(object.contractId)
+        : isSet(object.contract_id)
+        ? globalThis.String(object.contract_id)
+        : "0",
+      operation_id: isSet(object.operationId)
+        ? globalThis.String(object.operationId)
+        : isSet(object.operation_id)
+        ? globalThis.String(object.operation_id)
+        : "",
+      payment: isSet(object.payment) ? ContractVendorPaymentInput.fromJSON(object.payment) : undefined,
+    };
+  },
+
+  toJSON(message: CreateVendorPaymentRequest): unknown {
+    const obj: any = {};
+    if (message.contract_id !== "0") {
+      obj.contractId = message.contract_id;
+    }
+    if (message.operation_id !== "") {
+      obj.operationId = message.operation_id;
+    }
+    if (message.payment !== undefined) {
+      obj.payment = ContractVendorPaymentInput.toJSON(message.payment);
+    }
+    return obj;
+  },
+};
+
+export const UpdateVendorPaymentRequest: MessageFns<UpdateVendorPaymentRequest> = {
+  fromJSON(object: any): UpdateVendorPaymentRequest {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      payment: isSet(object.payment) ? ContractVendorPaymentInput.fromJSON(object.payment) : undefined,
+    };
+  },
+
+  toJSON(message: UpdateVendorPaymentRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.payment !== undefined) {
+      obj.payment = ContractVendorPaymentInput.toJSON(message.payment);
+    }
+    return obj;
+  },
+};
+
+export const VendorDefaults: MessageFns<VendorDefaults> = {
+  fromJSON(object: any): VendorDefaults {
+    return {
+      payment_account: isSet(object.paymentAccount)
+        ? AccountRef.fromJSON(object.paymentAccount)
+        : isSet(object.payment_account)
+        ? AccountRef.fromJSON(object.payment_account)
+        : undefined,
+      debt: isSet(object.debt) ? globalThis.String(object.debt) : "0",
+      advance: isSet(object.advance) ? globalThis.String(object.advance) : "0",
+    };
+  },
+
+  toJSON(message: VendorDefaults): unknown {
+    const obj: any = {};
+    if (message.payment_account !== undefined) {
+      obj.paymentAccount = AccountRef.toJSON(message.payment_account);
+    }
+    if (message.debt !== "0") {
+      obj.debt = message.debt;
+    }
+    if (message.advance !== "0") {
+      obj.advance = message.advance;
     }
     return obj;
   },
@@ -3254,6 +4005,92 @@ export const DeleteContractBatchResponse: MessageFns<DeleteContractBatchResponse
   },
 };
 
+export const ListNearestContractOperationsRequest: MessageFns<ListNearestContractOperationsRequest> = {
+  fromJSON(object: any): ListNearestContractOperationsRequest {
+    return {
+      notify_only: isSet(object.notifyOnly)
+        ? globalThis.Boolean(object.notifyOnly)
+        : isSet(object.notify_only)
+        ? globalThis.Boolean(object.notify_only)
+        : false,
+    };
+  },
+
+  toJSON(message: ListNearestContractOperationsRequest): unknown {
+    const obj: any = {};
+    if (message.notify_only !== false) {
+      obj.notifyOnly = message.notify_only;
+    }
+    return obj;
+  },
+};
+
+export const NearestContractOperation: MessageFns<NearestContractOperation> = {
+  fromJSON(object: any): NearestContractOperation {
+    return {
+      contract_id: isSet(object.contractId)
+        ? globalThis.String(object.contractId)
+        : isSet(object.contract_id)
+        ? globalThis.String(object.contract_id)
+        : "0",
+      kind: isSet(object.kind) ? ContractKind.fromJSON(object.kind) : undefined,
+      counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
+      note: isSet(object.note) ? globalThis.String(object.note) : "",
+      date: isSet(object.date) ? globalThis.String(object.date) : "0",
+      overdue: isSet(object.overdue) ? globalThis.Boolean(object.overdue) : false,
+      operation_id: isSet(object.operationId)
+        ? globalThis.String(object.operationId)
+        : isSet(object.operation_id)
+        ? globalThis.String(object.operation_id)
+        : "",
+    };
+  },
+
+  toJSON(message: NearestContractOperation): unknown {
+    const obj: any = {};
+    if (message.contract_id !== "0") {
+      obj.contractId = message.contract_id;
+    }
+    if (message.kind !== undefined) {
+      obj.kind = ContractKind.toJSON(message.kind);
+    }
+    if (message.counterparty !== undefined) {
+      obj.counterparty = CounterpartyRef.toJSON(message.counterparty);
+    }
+    if (message.note !== "") {
+      obj.note = message.note;
+    }
+    if (message.date !== "0") {
+      obj.date = message.date;
+    }
+    if (message.overdue !== false) {
+      obj.overdue = message.overdue;
+    }
+    if (message.operation_id !== "") {
+      obj.operationId = message.operation_id;
+    }
+    return obj;
+  },
+};
+
+export const ListNearestContractOperationsResponse: MessageFns<ListNearestContractOperationsResponse> = {
+  fromJSON(object: any): ListNearestContractOperationsResponse {
+    return {
+      operations: globalThis.Array.isArray(object?.operations)
+        ? object.operations.map((e: any) => NearestContractOperation.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: ListNearestContractOperationsResponse): unknown {
+    const obj: any = {};
+    if (message.operations?.length) {
+      obj.operations = message.operations.map((e) => NearestContractOperation.toJSON(e));
+    }
+    return obj;
+  },
+};
+
 /**
  * ContractService - договоры открытой БД (таблицы contract_table, contract_batch и contract_trans): договор с
  * контрагентом и операции над ним. Виды договоров: "work" (работа: операции open, close, amend, payout), "deposit"
@@ -3261,7 +4098,8 @@ export const DeleteContractBatchResponse: MessageFns<DeleteContractBatchResponse
  * close, amend, drawdown, payment, other_payment). После проведения открытия договор меняется только в примечании
  * (UpdateContract), условия (дата окончания и реквизиты вида, у кредита еще периодичность платежа) - проводимой
  * операцией "amend" (CreateContractAmend); контрагент, вид, валюта, дата начала, счет вклада и счет кредита не меняются
- * никогда. Все операции - проводимые документы: создаются непроведенными (их
+ * никогда. Вид "vendor" (договор с поставщиком: open, close, amend, delivery, payment, refund, other_payment): счет
+ * баланса не меняется никогда. Все операции - проводимые документы: создаются непроведенными (их
  * можно менять и удалять), затем проводятся и отменяются (PostContractBatch/UnpostContractBatch). Открытие и закрытие -
  * шапки без строк; их проведение переводит состояние договора (draft -> open, open -> closed) без проводок главной
  * книги. Выплата и операции вклада - шапки со строками, их проведение разносит их в главную книгу операцией, заданной
@@ -3515,6 +4353,50 @@ export const ContractServiceDefinition = {
       responseStream: false,
       options: {},
     },
+    /** Новая поставка по договору с поставщиком (непроведенная). */
+    createVendorDelivery: {
+      name: "CreateVendorDelivery",
+      requestType: CreateVendorDeliveryRequest as typeof CreateVendorDeliveryRequest,
+      requestStream: false,
+      responseType: ContractBatchResult as typeof ContractBatchResult,
+      responseStream: false,
+      options: {},
+    },
+    /** Новые значения непроведенной поставки; строки заменяют прежние целиком. */
+    updateVendorDelivery: {
+      name: "UpdateVendorDelivery",
+      requestType: UpdateVendorDeliveryRequest as typeof UpdateVendorDeliveryRequest,
+      requestStream: false,
+      responseType: ContractBatchResult as typeof ContractBatchResult,
+      responseStream: false,
+      options: {},
+    },
+    /** Новый платеж поставщику ("payment") или возврат средств от него ("refund") (непроведенные). */
+    createVendorPayment: {
+      name: "CreateVendorPayment",
+      requestType: CreateVendorPaymentRequest as typeof CreateVendorPaymentRequest,
+      requestStream: false,
+      responseType: ContractBatchResult as typeof ContractBatchResult,
+      responseStream: false,
+      options: {},
+    },
+    updateVendorPayment: {
+      name: "UpdateVendorPayment",
+      requestType: UpdateVendorPaymentRequest as typeof UpdateVendorPaymentRequest,
+      requestStream: false,
+      responseType: ContractBatchResult as typeof ContractBatchResult,
+      responseStream: false,
+      options: {},
+    },
+    /** Значения по умолчанию для новых операций договора с поставщиком. */
+    getVendorDefaults: {
+      name: "GetVendorDefaults",
+      requestType: ContractIdRequest as typeof ContractIdRequest,
+      requestStream: false,
+      responseType: VendorDefaults as typeof VendorDefaults,
+      responseStream: false,
+      options: {},
+    },
     /** ListContractRemindRules возвращает правила напоминаний договора по порядку id. Неизвестный id - ошибка. */
     listContractRemindRules: {
       name: "ListContractRemindRules",
@@ -3547,6 +4429,18 @@ export const ContractServiceDefinition = {
       requestType: CreateRemindDraftsRequest as typeof CreateRemindDraftsRequest,
       requestStream: false,
       responseType: CreateRemindDraftsResponse as typeof CreateRemindDraftsResponse,
+      responseStream: false,
+      options: {},
+    },
+    /**
+     * ListNearestContractOperations - отчет "Ближайшие операции договоров": открытые договоры с правилами напоминаний и
+     * ближайшей невыполненной датой по ним (см. NearestContractOperation), по возрастанию date, затем contract_id.
+     */
+    listNearestContractOperations: {
+      name: "ListNearestContractOperations",
+      requestType: ListNearestContractOperationsRequest as typeof ListNearestContractOperationsRequest,
+      requestStream: false,
+      responseType: ListNearestContractOperationsResponse as typeof ListNearestContractOperationsResponse,
       responseStream: false,
       options: {},
     },

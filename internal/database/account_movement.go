@@ -100,7 +100,7 @@ func loadAccountMovements(ctx context.Context, q rowsQueryer, where string, args
 
 // getAccountMovement читает один документ со строками; неизвестный id - ErrAccountMovementNotFound.
 func getAccountMovement(ctx context.Context, q rowsQueryer, id ledger.AccountMovementID) (ledger.AccountMovementTable, error) {
-	list, err := loadAccountMovements(ctx, q, `d.id = ?`, int64(id))
+	list, err := loadAccountMovements(ctx, q, `d.id = +?`, int64(id))
 	if err != nil {
 		return ledger.AccountMovementTable{}, err
 	}
@@ -156,27 +156,24 @@ func (s *Service) UpdateAccountMovement(ctx context.Context, id ledger.AccountMo
 // saveAccountMovement создает (id == 0) или изменяет документ в одной транзакции и читает результат.
 func (s *Service) saveAccountMovement(ctx context.Context, id ledger.AccountMovementID,
 	in ledger.AccountMovementInput) (ledger.AccountMovementTable, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.AccountMovementTable{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.AccountMovementTable{}, nil, fmt.Errorf("begin account movement save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	return inTx(ctx, s, "account movement save", func(tx *sql.Tx) (ledger.AccountMovementTable, []ledger.Violation, error) {
+		return saveAccountMovementTx(ctx, tx, id, in)
+	})
+}
+
+// saveAccountMovementTx - saveAccountMovement в транзакции tx; транзакцию фиксирует вызывающий.
+func saveAccountMovementTx(ctx context.Context, tx *sql.Tx, id ledger.AccountMovementID,
+	in ledger.AccountMovementInput) (ledger.AccountMovementTable, []ledger.Violation, error) {
 	if id != 0 {
-		var cur ledger.AccountMovementTable
-		if cur, err = getAccountMovement(ctx, tx, id); err != nil {
+		cur, err := getAccountMovement(ctx, tx, id)
+		if err != nil {
 			return ledger.AccountMovementTable{}, nil, err
 		}
 		if cur.Posted {
 			return ledger.AccountMovementTable{}, []ledger.Violation{ledger.AccountMovementPosted(id)}, nil
 		}
 	}
-	if in.DateTime == 0 {
-		in.DateTime = FormatDateTime(now())
-	}
+	in.DateTime = orNow(in.DateTime)
 	vs := ledger.AccountMovementInputViolations(in)
 	header, lines, dbVs, err := resolveAccountMovementInput(ctx, tx, in)
 	if err != nil {
@@ -196,7 +193,8 @@ func (s *Service) saveAccountMovement(ctx context.Context, id ledger.AccountMove
 	if err = insertAccountMovementLines(ctx, tx, id, header, in, lines); err != nil {
 		return ledger.AccountMovementTable{}, nil, err
 	}
-	return commitAccountMovement(ctx, tx, id, "save")
+	saved, err := getAccountMovement(ctx, tx, id)
+	return saved, nil, err
 }
 
 // resolveAccountMovementInput проверяет по БД счета и контрагентов значений документа: счет шапки и счета строк
@@ -285,43 +283,12 @@ func insertAccountMovementLines(ctx context.Context, tx *sql.Tx, id ledger.Accou
 	return nil
 }
 
-// commitAccountMovement читает документ и фиксирует транзакцию (what - действие для текста ошибки).
-func commitAccountMovement(ctx context.Context, tx *sql.Tx, id ledger.AccountMovementID,
-	what string) (ledger.AccountMovementTable, []ledger.Violation, error) {
-	t, err := getAccountMovement(ctx, tx, id)
-	if err != nil {
-		return ledger.AccountMovementTable{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.AccountMovementTable{}, nil, fmt.Errorf("commit account movement %s: %w", what, err)
-	}
-	return t, nil, nil
-}
-
 // DeleteAccountMovement удаляет неразнесенный документ вместе со строками. Разнесенный удалить нельзя - нарушение
 // error.account_movement_posted (ничего не меняется); неизвестный id - ErrAccountMovementNotFound.
 func (s *Service) DeleteAccountMovement(ctx context.Context, id ledger.AccountMovementID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin account movement delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	cur, err := getAccountMovement(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	if cur.Posted {
-		return []ledger.Violation{ledger.AccountMovementPosted(id)}, nil
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM account_movement_table WHERE id = ?`, int64(id)); err != nil {
-		return nil, fmt.Errorf("delete account movement %d: %w", id, err)
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit account movement delete: %w", err)
-	}
-	return nil, nil
+	return s.deleteUnposted(ctx, "account movement", "account_movement_table", int64(id), ledger.AccountMovementPosted(id),
+		func(tx *sql.Tx) (bool, error) {
+			cur, err := getAccountMovement(ctx, tx, id)
+			return cur.Posted, err
+		})
 }

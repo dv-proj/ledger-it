@@ -107,27 +107,17 @@ func (s *Service) UpdateAccount(ctx context.Context, id ledger.AccountID,
 // saveAccount создает (id == 0) или изменяет счет в одной транзакции и читает результат.
 func (s *Service) saveAccount(ctx context.Context, id ledger.AccountID,
 	in ledger.AccountInput) (ledger.Account, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.Account{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.Account{}, nil, fmt.Errorf("begin account save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	saved, vs, err := writeAccount(ctx, tx, id, in)
-	if err != nil || len(vs) > 0 {
-		return ledger.Account{}, vs, err
-	}
-	acc, err := readAccount(ctx, tx, saved)
-	if err != nil {
-		return ledger.Account{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.Account{}, nil, fmt.Errorf("commit account save: %w", err)
-	}
-	return acc, nil, nil
+	return inTx(ctx, s, "account save", func(tx *sql.Tx) (ledger.Account, []ledger.Violation, error) {
+		saved, vs, err := writeAccount(ctx, tx, id, in)
+		if err != nil || len(vs) > 0 {
+			return ledger.Account{}, vs, err
+		}
+		acc, err := readAccount(ctx, tx, saved)
+		if err != nil {
+			return ledger.Account{}, nil, err
+		}
+		return acc, nil, nil
+	})
 }
 
 // readAccount читает счет в виде элемента списка, но без итогов по субсчетам: TotalBalance равен Balance.

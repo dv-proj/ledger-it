@@ -48,11 +48,7 @@ func (s *ExchangeService) ListExchanges(ctx context.Context,
 
 // CreateExchange добавляет обмен; при нарушениях возвращает их, ничего не сохраняя.
 func (s *ExchangeService) CreateExchange(ctx context.Context, req *ledgerpb.ExchangeInput) (*ledgerpb.ExchangeResult, error) {
-	x, vs, err := s.shell.CreateExchange(ctx, exchangeInput(req))
-	if err != nil {
-		return nil, err
-	}
-	return exchangeResult(x, vs), nil
+	return respond(exchangeResult)(s.shell.CreateExchange(ctx, exchangeInput(req)))
 }
 
 // UpdateExchange изменяет неразнесенный обмен с заданным id; неизвестный id - ошибка.
@@ -61,11 +57,7 @@ func (s *ExchangeService) UpdateExchange(ctx context.Context,
 	if req.GetExchange() == nil {
 		return nil, invalidParams("exchange is required")
 	}
-	x, vs, err := s.shell.UpdateExchange(ctx, ledger.ExchangeID(req.GetId()), exchangeInput(req.GetExchange()))
-	if err != nil {
-		return nil, err
-	}
-	return exchangeResult(x, vs), nil
+	return respond(exchangeResult)(s.shell.UpdateExchange(ctx, ledger.ExchangeID(req.GetId()), exchangeInput(req.GetExchange())))
 }
 
 // DeleteExchange удаляет неразнесенный обмен; иначе возвращает нарушения. Неизвестный id - ошибка.
@@ -80,20 +72,12 @@ func (s *ExchangeService) DeleteExchange(ctx context.Context,
 
 // PostExchange разносит обмен; при нарушениях возвращает их, ничего не создавая.
 func (s *ExchangeService) PostExchange(ctx context.Context, req *ledgerpb.ExchangeIdRequest) (*ledgerpb.ExchangeResult, error) {
-	x, vs, err := s.shell.PostExchange(ctx, ledger.ExchangeID(req.GetId()))
-	if err != nil {
-		return nil, err
-	}
-	return exchangeResult(x, vs), nil
+	return respond(exchangeResult)(s.shell.PostExchange(ctx, ledger.ExchangeID(req.GetId())))
 }
 
 // UnpostExchange отменяет разноску обмена.
 func (s *ExchangeService) UnpostExchange(ctx context.Context, req *ledgerpb.ExchangeIdRequest) (*ledgerpb.ExchangeResult, error) {
-	x, vs, err := s.shell.UnpostExchange(ctx, ledger.ExchangeID(req.GetId()))
-	if err != nil {
-		return nil, err
-	}
-	return exchangeResult(x, vs), nil
+	return respond(exchangeResult)(s.shell.UnpostExchange(ctx, ledger.ExchangeID(req.GetId())))
 }
 
 // exchangeInput переводит запрос в доменные типы.

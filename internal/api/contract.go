@@ -45,6 +45,7 @@ type contractShell interface {
 	ReplaceContractRemindRules(ctx context.Context, id ledger.ContractID,
 		rules []ledger.ContractRemindRuleInput) ([]ledger.ContractRemindRule, []ledger.Violation, error)
 	CreateRemindDrafts(ctx context.Context, in ledger.RemindDraftsInput) (ledger.RemindDraftsResult, []ledger.Violation, error)
+	ListNearestContractOperations(ctx context.Context, notifyOnly bool) ([]ledger.NearestContractOperation, error)
 	ListContractRepaymentKinds(ctx context.Context) ([]ledger.ContractRepaymentKind, error)
 	CreateLoanDrawdown(ctx context.Context, in ledger.ContractLoanDrawdownInput) (ledger.ContractBatch, []ledger.Violation, error)
 	UpdateLoanDrawdown(ctx context.Context, id ledger.ContractBatchID,
@@ -54,6 +55,13 @@ type contractShell interface {
 		in ledger.ContractLoanPaymentInput) (ledger.ContractBatch, []ledger.Violation, error)
 	PreviewLoanPayments(ctx context.Context, in ledger.LoanPaymentsInput) (ledger.LoanSchedule, []ledger.Violation, error)
 	CreateLoanPayments(ctx context.Context, in ledger.LoanPaymentsInput) (ledger.LoanSchedule, []ledger.Violation, error)
+	CreateVendorDelivery(ctx context.Context, in ledger.ContractVendorDeliveryInput) (ledger.ContractBatch, []ledger.Violation, error)
+	UpdateVendorDelivery(ctx context.Context, id ledger.ContractBatchID,
+		in ledger.ContractVendorDeliveryInput) (ledger.ContractBatch, []ledger.Violation, error)
+	CreateVendorPayment(ctx context.Context, in ledger.ContractVendorPaymentInput) (ledger.ContractBatch, []ledger.Violation, error)
+	UpdateVendorPayment(ctx context.Context, id ledger.ContractBatchID,
+		in ledger.ContractVendorPaymentInput) (ledger.ContractBatch, []ledger.Violation, error)
+	GetVendorDefaults(ctx context.Context, id ledger.ContractID) (ledger.VendorDefaults, error)
 }
 
 // ContractService реализует ledgerpb.ContractServiceServer.
@@ -75,11 +83,7 @@ func (s *ContractService) ListContractKinds(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	res := &ledgerpb.ListContractKindsResponse{Kinds: make([]*ledgerpb.ContractKind, len(list))}
-	for i, k := range list {
-		res.Kinds[i] = contractKindToProto(k)
-	}
-	return res, nil
+	return &ledgerpb.ListContractKindsResponse{Kinds: mapSlice(list, contractKindToProto)}, nil
 }
 
 // ListContractStates возвращает состояния договора.
@@ -89,11 +93,7 @@ func (s *ContractService) ListContractStates(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	res := &ledgerpb.ListContractStatesResponse{States: make([]*ledgerpb.ContractState, len(list))}
-	for i, st := range list {
-		res.States[i] = contractStateToProto(st)
-	}
-	return res, nil
+	return &ledgerpb.ListContractStatesResponse{States: mapSlice(list, contractStateToProto)}, nil
 }
 
 // ListContractRepaymentKinds возвращает виды погашения кредита.
@@ -117,11 +117,7 @@ func (s *ContractService) ListContractOperations(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	res := &ledgerpb.ListContractOperationsResponse{Operations: make([]*ledgerpb.ContractOperation, len(list))}
-	for i, o := range list {
-		res.Operations[i] = contractOperationToProto(o)
-	}
-	return res, nil
+	return &ledgerpb.ListContractOperationsResponse{Operations: mapSlice(list, contractOperationToProto)}, nil
 }
 
 // ListContracts возвращает договоры по фильтру.
@@ -155,12 +151,8 @@ func (s *ContractService) CreateContract(ctx context.Context, req *ledgerpb.Crea
 	if req.GetContract() == nil {
 		return nil, invalidParams("contract is required")
 	}
-	c, vs, err := s.shell.CreateContract(ctx, contractInput(req.GetContract()), depositStartInput(req.GetDepositStart()),
-		req.GetConfirmWarnings())
-	if err != nil {
-		return nil, err
-	}
-	return contractResult(c, vs), nil
+	return respond(contractResult)(s.shell.CreateContract(ctx, contractInput(req.GetContract()), depositStartInput(req.GetDepositStart()),
+		req.GetConfirmWarnings()))
 }
 
 // UpdateContract изменяет договор с заданным id; неизвестный id - ошибка.
@@ -168,11 +160,8 @@ func (s *ContractService) UpdateContract(ctx context.Context, req *ledgerpb.Upda
 	if req.GetContract() == nil {
 		return nil, invalidParams("contract is required")
 	}
-	c, vs, err := s.shell.UpdateContract(ctx, ledger.ContractID(req.GetId()), contractInput(req.GetContract()), req.GetConfirmWarnings())
-	if err != nil {
-		return nil, err
-	}
-	return contractResult(c, vs), nil
+	return respond(contractResult)(s.shell.UpdateContract(ctx,
+		ledger.ContractID(req.GetId()), contractInput(req.GetContract()), req.GetConfirmWarnings()))
 }
 
 // DeleteContract удаляет договор без операций; иначе возвращает нарушения. Неизвестный id - ошибка.
@@ -216,11 +205,7 @@ func (s *ContractService) CreatePayout(ctx context.Context, req *ledgerpb.Create
 	}
 	in := payoutInput(req.GetPayout())
 	in.ContractID = ledger.ContractID(req.GetContractId())
-	b, vs, err := s.shell.CreatePayout(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	return contractBatchResult(b, vs), nil
+	return respond(contractBatchResult)(s.shell.CreatePayout(ctx, in))
 }
 
 // UpdatePayout изменяет неразнесенную выплату с заданным id; неизвестный id - ошибка.
@@ -228,35 +213,24 @@ func (s *ContractService) UpdatePayout(ctx context.Context, req *ledgerpb.Update
 	if req.GetPayout() == nil {
 		return nil, invalidParams("payout is required")
 	}
-	b, vs, err := s.shell.UpdatePayout(ctx, ledger.ContractBatchID(req.GetId()), payoutInput(req.GetPayout()))
-	if err != nil {
-		return nil, err
-	}
-	return contractBatchResult(b, vs), nil
+	return respond(contractBatchResult)(s.shell.UpdatePayout(ctx, ledger.ContractBatchID(req.GetId()), payoutInput(req.GetPayout())))
 }
 
 // CreateStateOperation добавляет непроведенную операцию открытия или закрытия договора; при нарушениях возвращает их,
 // ничего не сохраняя.
 func (s *ContractService) CreateStateOperation(ctx context.Context,
 	req *ledgerpb.CreateStateOperationRequest) (*ledgerpb.ContractBatchResult, error) {
-	b, vs, err := s.shell.CreateStateOperation(ctx, ledger.ContractStateOperationInput{ContractID: ledger.ContractID(req.GetContractId()),
-		Operation: ledger.ContractOperationID(req.GetOperationId()), DateTime: req.GetDateTime(), Note: req.GetNote()})
-	if err != nil {
-		return nil, err
-	}
-	return contractBatchResult(b, vs), nil
+	return respond(contractBatchResult)(s.shell.CreateStateOperation(ctx,
+		ledger.ContractStateOperationInput{ContractID: ledger.ContractID(req.GetContractId()),
+			Operation: ledger.ContractOperationID(req.GetOperationId()), DateTime: req.GetDateTime(), Note: req.GetNote()}))
 }
 
 // UpdateStateOperation изменяет дату-время и примечание непроведенной операции открытия или закрытия; неизвестный id -
 // ошибка.
 func (s *ContractService) UpdateStateOperation(ctx context.Context,
 	req *ledgerpb.UpdateStateOperationRequest) (*ledgerpb.ContractBatchResult, error) {
-	b, vs, err := s.shell.UpdateStateOperation(ctx, ledger.ContractBatchID(req.GetId()),
-		ledger.ContractStateOperationInput{DateTime: req.GetDateTime(), Note: req.GetNote()})
-	if err != nil {
-		return nil, err
-	}
-	return contractBatchResult(b, vs), nil
+	return respond(contractBatchResult)(s.shell.UpdateStateOperation(ctx, ledger.ContractBatchID(req.GetId()),
+		ledger.ContractStateOperationInput{DateTime: req.GetDateTime(), Note: req.GetNote()}))
 }
 
 // DeleteContractBatch удаляет непроведенную операцию договора; иначе возвращает нарушения. Неизвестный id - ошибка.
@@ -272,21 +246,13 @@ func (s *ContractService) DeleteContractBatch(ctx context.Context,
 // PostContractBatch проводит операцию договора; при нарушениях возвращает их, ничего не меняя.
 func (s *ContractService) PostContractBatch(ctx context.Context,
 	req *ledgerpb.ContractBatchIdRequest) (*ledgerpb.ContractBatchResult, error) {
-	b, vs, err := s.shell.PostContractBatch(ctx, ledger.ContractBatchID(req.GetId()))
-	if err != nil {
-		return nil, err
-	}
-	return contractBatchResult(b, vs), nil
+	return respond(contractBatchResult)(s.shell.PostContractBatch(ctx, ledger.ContractBatchID(req.GetId())))
 }
 
 // UnpostContractBatch отменяет проведение операции договора.
 func (s *ContractService) UnpostContractBatch(ctx context.Context,
 	req *ledgerpb.ContractBatchIdRequest) (*ledgerpb.ContractBatchResult, error) {
-	b, vs, err := s.shell.UnpostContractBatch(ctx, ledger.ContractBatchID(req.GetId()))
-	if err != nil {
-		return nil, err
-	}
-	return contractBatchResult(b, vs), nil
+	return respond(contractBatchResult)(s.shell.UnpostContractBatch(ctx, ledger.ContractBatchID(req.GetId())))
 }
 
 // CreateDepositOperation добавляет непроведенную операцию вклада; при нарушениях возвращает их, ничего не сохраняя.
@@ -297,11 +263,7 @@ func (s *ContractService) CreateDepositOperation(ctx context.Context,
 	}
 	in := depositOperationInput(req.GetDepositOperation())
 	in.ContractID, in.Operation = ledger.ContractID(req.GetContractId()), ledger.ContractOperationID(req.GetOperationId())
-	b, vs, err := s.shell.CreateDepositOperation(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	return contractBatchResult(b, vs), nil
+	return respond(contractBatchResult)(s.shell.CreateDepositOperation(ctx, in))
 }
 
 // UpdateDepositOperation изменяет непроведенную операцию вклада с заданным id; неизвестный id - ошибка.
@@ -310,11 +272,8 @@ func (s *ContractService) UpdateDepositOperation(ctx context.Context,
 	if req.GetDepositOperation() == nil {
 		return nil, invalidParams("deposit_operation is required")
 	}
-	b, vs, err := s.shell.UpdateDepositOperation(ctx, ledger.ContractBatchID(req.GetId()), depositOperationInput(req.GetDepositOperation()))
-	if err != nil {
-		return nil, err
-	}
-	return contractBatchResult(b, vs), nil
+	return respond(contractBatchResult)(s.shell.UpdateDepositOperation(ctx,
+		ledger.ContractBatchID(req.GetId()), depositOperationInput(req.GetDepositOperation())))
 }
 
 // CreateContractAmend добавляет непроведенное изменение условий договора; при нарушениях возвращает их, ничего не
@@ -326,11 +285,7 @@ func (s *ContractService) CreateContractAmend(ctx context.Context,
 	}
 	in := amendInput(req.GetAmend())
 	in.ContractID = ledger.ContractID(req.GetContractId())
-	b, vs, err := s.shell.CreateContractAmend(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	return contractBatchResult(b, vs), nil
+	return respond(contractBatchResult)(s.shell.CreateContractAmend(ctx, in))
 }
 
 // UpdateContractAmend изменяет непроведенное изменение условий с заданным id; неизвестный id - ошибка.
@@ -339,11 +294,7 @@ func (s *ContractService) UpdateContractAmend(ctx context.Context,
 	if req.GetAmend() == nil {
 		return nil, invalidParams("amend is required")
 	}
-	b, vs, err := s.shell.UpdateContractAmend(ctx, ledger.ContractBatchID(req.GetId()), amendInput(req.GetAmend()))
-	if err != nil {
-		return nil, err
-	}
-	return contractBatchResult(b, vs), nil
+	return respond(contractBatchResult)(s.shell.UpdateContractAmend(ctx, ledger.ContractBatchID(req.GetId()), amendInput(req.GetAmend())))
 }
 
 // CreateOtherPayment добавляет непроведенный прочий платеж по договору; при нарушениях возвращает их, ничего не сохраняя.
@@ -354,11 +305,7 @@ func (s *ContractService) CreateOtherPayment(ctx context.Context,
 	}
 	in := otherPaymentInput(req.GetOtherPayment())
 	in.ContractID = ledger.ContractID(req.GetContractId())
-	b, vs, err := s.shell.CreateOtherPayment(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	return contractBatchResult(b, vs), nil
+	return respond(contractBatchResult)(s.shell.CreateOtherPayment(ctx, in))
 }
 
 // UpdateOtherPayment изменяет непроведенный прочий платеж с заданным id; неизвестный id - ошибка.
@@ -367,11 +314,8 @@ func (s *ContractService) UpdateOtherPayment(ctx context.Context,
 	if req.GetOtherPayment() == nil {
 		return nil, invalidParams("other_payment is required")
 	}
-	b, vs, err := s.shell.UpdateOtherPayment(ctx, ledger.ContractBatchID(req.GetId()), otherPaymentInput(req.GetOtherPayment()))
-	if err != nil {
-		return nil, err
-	}
-	return contractBatchResult(b, vs), nil
+	return respond(contractBatchResult)(s.shell.UpdateOtherPayment(ctx,
+		ledger.ContractBatchID(req.GetId()), otherPaymentInput(req.GetOtherPayment())))
 }
 
 // CreateLoanDrawdown добавляет непроведенное получение кредита; при нарушениях возвращает их, ничего не сохраняя.
@@ -382,11 +326,7 @@ func (s *ContractService) CreateLoanDrawdown(ctx context.Context,
 	}
 	in := drawdownInput(req.GetDrawdown())
 	in.ContractID = ledger.ContractID(req.GetContractId())
-	b, vs, err := s.shell.CreateLoanDrawdown(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	return contractBatchResult(b, vs), nil
+	return respond(contractBatchResult)(s.shell.CreateLoanDrawdown(ctx, in))
 }
 
 // UpdateLoanDrawdown изменяет непроведенное получение кредита с заданным id; неизвестный id - ошибка.
@@ -395,11 +335,7 @@ func (s *ContractService) UpdateLoanDrawdown(ctx context.Context,
 	if req.GetDrawdown() == nil {
 		return nil, invalidParams("drawdown is required")
 	}
-	b, vs, err := s.shell.UpdateLoanDrawdown(ctx, ledger.ContractBatchID(req.GetId()), drawdownInput(req.GetDrawdown()))
-	if err != nil {
-		return nil, err
-	}
-	return contractBatchResult(b, vs), nil
+	return respond(contractBatchResult)(s.shell.UpdateLoanDrawdown(ctx, ledger.ContractBatchID(req.GetId()), drawdownInput(req.GetDrawdown())))
 }
 
 // CreateLoanPayment добавляет непроведенный платеж по кредиту; при нарушениях возвращает их, ничего не сохраняя.
@@ -410,11 +346,7 @@ func (s *ContractService) CreateLoanPayment(ctx context.Context,
 	}
 	in := loanPaymentInput(req.GetPayment())
 	in.ContractID = ledger.ContractID(req.GetContractId())
-	b, vs, err := s.shell.CreateLoanPayment(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	return contractBatchResult(b, vs), nil
+	return respond(contractBatchResult)(s.shell.CreateLoanPayment(ctx, in))
 }
 
 // UpdateLoanPayment изменяет непроведенный платеж по кредиту с заданным id; неизвестный id - ошибка.
@@ -423,31 +355,75 @@ func (s *ContractService) UpdateLoanPayment(ctx context.Context,
 	if req.GetPayment() == nil {
 		return nil, invalidParams("payment is required")
 	}
-	b, vs, err := s.shell.UpdateLoanPayment(ctx, ledger.ContractBatchID(req.GetId()), loanPaymentInput(req.GetPayment()))
+	return respond(contractBatchResult)(s.shell.UpdateLoanPayment(ctx,
+		ledger.ContractBatchID(req.GetId()), loanPaymentInput(req.GetPayment())))
+}
+
+// CreateVendorDelivery добавляет непроведенную поставку по договору с поставщиком; при нарушениях возвращает их, ничего
+// не сохраняя.
+func (s *ContractService) CreateVendorDelivery(ctx context.Context,
+	req *ledgerpb.CreateVendorDeliveryRequest) (*ledgerpb.ContractBatchResult, error) {
+	if req.GetDelivery() == nil {
+		return nil, invalidParams("delivery is required")
+	}
+	in := vendorDeliveryInput(req.GetDelivery())
+	in.ContractID = ledger.ContractID(req.GetContractId())
+	return respond(contractBatchResult)(s.shell.CreateVendorDelivery(ctx, in))
+}
+
+// UpdateVendorDelivery изменяет непроведенную поставку с заданным id; неизвестный id - ошибка.
+func (s *ContractService) UpdateVendorDelivery(ctx context.Context,
+	req *ledgerpb.UpdateVendorDeliveryRequest) (*ledgerpb.ContractBatchResult, error) {
+	if req.GetDelivery() == nil {
+		return nil, invalidParams("delivery is required")
+	}
+	return respond(contractBatchResult)(s.shell.UpdateVendorDelivery(ctx,
+		ledger.ContractBatchID(req.GetId()), vendorDeliveryInput(req.GetDelivery())))
+}
+
+// CreateVendorPayment добавляет непроведенный платеж поставщику или возврат средств от него; при нарушениях возвращает
+// их, ничего не сохраняя.
+func (s *ContractService) CreateVendorPayment(ctx context.Context,
+	req *ledgerpb.CreateVendorPaymentRequest) (*ledgerpb.ContractBatchResult, error) {
+	if req.GetPayment() == nil {
+		return nil, invalidParams("payment is required")
+	}
+	in := vendorPaymentInput(req.GetPayment())
+	in.ContractID, in.Operation = ledger.ContractID(req.GetContractId()), ledger.ContractOperationID(req.GetOperationId())
+	return respond(contractBatchResult)(s.shell.CreateVendorPayment(ctx, in))
+}
+
+// UpdateVendorPayment изменяет непроведенный платеж или возврат с заданным id; неизвестный id - ошибка.
+func (s *ContractService) UpdateVendorPayment(ctx context.Context,
+	req *ledgerpb.UpdateVendorPaymentRequest) (*ledgerpb.ContractBatchResult, error) {
+	if req.GetPayment() == nil {
+		return nil, invalidParams("payment is required")
+	}
+	return respond(contractBatchResult)(s.shell.UpdateVendorPayment(ctx,
+		ledger.ContractBatchID(req.GetId()), vendorPaymentInput(req.GetPayment())))
+}
+
+// GetVendorDefaults возвращает значения по умолчанию новых операций договора с поставщиком; неизвестный договор или
+// договор другого вида - ошибка.
+func (s *ContractService) GetVendorDefaults(ctx context.Context, req *ledgerpb.ContractIdRequest) (*ledgerpb.VendorDefaults, error) {
+	d, err := s.shell.GetVendorDefaults(ctx, ledger.ContractID(req.GetId()))
 	if err != nil {
 		return nil, err
 	}
-	return contractBatchResult(b, vs), nil
+	return &ledgerpb.VendorDefaults{PaymentAccount: accountRefToProto(d.PaymentAccount.AccountRef), Debt: int64(d.Debt),
+		Advance: int64(d.Advance)}, nil
 }
 
 // PreviewLoanPayments рассчитывает платежи по кредиту, ничего не сохраняя.
 func (s *ContractService) PreviewLoanPayments(ctx context.Context,
 	req *ledgerpb.LoanPaymentsRequest) (*ledgerpb.LoanPaymentsResponse, error) {
-	res, vs, err := s.shell.PreviewLoanPayments(ctx, loanPaymentsInput(req))
-	if err != nil {
-		return nil, err
-	}
-	return loanPaymentsResponse(res, vs), nil
+	return respond(loanPaymentsResponse)(s.shell.PreviewLoanPayments(ctx, loanPaymentsInput(req)))
 }
 
 // CreateLoanPayments рассчитывает платежи по кредиту и создает их черновики; при нарушениях ничего не создает.
 func (s *ContractService) CreateLoanPayments(ctx context.Context,
 	req *ledgerpb.LoanPaymentsRequest) (*ledgerpb.LoanPaymentsResponse, error) {
-	res, vs, err := s.shell.CreateLoanPayments(ctx, loanPaymentsInput(req))
-	if err != nil {
-		return nil, err
-	}
-	return loanPaymentsResponse(res, vs), nil
+	return respond(loanPaymentsResponse)(s.shell.CreateLoanPayments(ctx, loanPaymentsInput(req)))
 }
 
 // ListContractRemindRules возвращает правила напоминаний договора; неизвестный договор - ошибка.
@@ -466,7 +442,7 @@ func (s *ContractService) ReplaceContractRemindRules(ctx context.Context,
 	rules := make([]ledger.ContractRemindRuleInput, len(req.GetRules()))
 	for i, r := range req.GetRules() {
 		rules[i] = ledger.ContractRemindRuleInput{Operation: ledger.ContractOperationID(r.GetOperationId()),
-			Period: ledger.RemindPeriod(r.GetPeriodKind()), DayNo: int(r.GetDayNo())}
+			Period: ledger.RemindPeriod(r.GetPeriodKind()), DayNo: int(r.GetDayNo()), NotifyDays: notifyDaysInput(r.NotifyDays)}
 	}
 	saved, vs, err := s.shell.ReplaceContractRemindRules(ctx, ledger.ContractID(req.GetContractId()), rules)
 	if err != nil {
@@ -476,6 +452,16 @@ func (s *ContractService) ReplaceContractRemindRules(ctx context.Context,
 		return &ledgerpb.ContractRemindRulesResult{Violations: validationResult(vs).Violations}, nil
 	}
 	return &ledgerpb.ContractRemindRulesResult{Rules: remindRulesToProto(saved), Violations: []*ledgerpb.Violation{}}, nil
+}
+
+// ListNearestContractOperations возвращает отчет ближайших операций договоров.
+func (s *ContractService) ListNearestContractOperations(ctx context.Context,
+	req *ledgerpb.ListNearestContractOperationsRequest) (*ledgerpb.ListNearestContractOperationsResponse, error) {
+	list, err := s.shell.ListNearestContractOperations(ctx, req.GetNotifyOnly())
+	if err != nil {
+		return nil, err
+	}
+	return &ledgerpb.ListNearestContractOperationsResponse{Operations: mapSlice(list, nearestContractOperationToProto)}, nil
 }
 
 // CreateRemindDrafts создает черновики операции договора по правилам напоминаний; при нарушениях возвращает их, ничего
@@ -521,7 +507,48 @@ func contractInput(req *ledgerpb.ContractInput) ledger.ContractInput {
 			InterestAccountID: ledger.AccountID(l.GetInterestAccountId()), PaymentAccountID: ledger.AccountID(l.GetPaymentAccountId()),
 			Revolving: l.GetRevolving()}
 	}
+	if v := req.GetVendor(); v != nil {
+		in.Vendor = &ledger.ContractVendorInput{BalanceAccountID: ledger.AccountID(v.GetBalanceAccountId()),
+			ExpenseAccountID: ledger.AccountID(v.GetExpenseAccountId()), LocationID: ledger.LocationID(v.GetLocationId()),
+			Template: vendorLinesInput(v.GetTemplate())}
+	}
 	return in
+}
+
+// vendorLinesInput переводит строки шаблона или поставки договора с поставщиком в доменные типы.
+func vendorLinesInput(lines []*ledgerpb.ContractVendorLineInput) []ledger.ContractVendorLineInput {
+	if len(lines) == 0 {
+		return nil
+	}
+	res := make([]ledger.ContractVendorLineInput, len(lines))
+	for i, l := range lines {
+		res[i] = ledger.ContractVendorLineInput{ItemID: ledger.ItemID(l.GetItemId()), Qty: ledger.Quantity(l.GetQty()),
+			Amount: ledger.Amount(l.GetAmount()), Expensed: l.GetExpensed()}
+	}
+	return res
+}
+
+// vendorDeliveryInput переводит значения поставки в доменные типы (договор задает вызывающий).
+func vendorDeliveryInput(req *ledgerpb.ContractVendorDeliveryInput) ledger.ContractVendorDeliveryInput {
+	return ledger.ContractVendorDeliveryInput{DateTime: req.GetDateTime(), Note: req.GetNote(),
+		LocationID: ledger.LocationID(req.GetLocationId()), AccountID: ledger.AccountID(req.GetAccountId()),
+		Amount: ledger.Amount(req.GetAmount()), Lines: vendorLinesInput(req.GetLines())}
+}
+
+// vendorPaymentInput переводит значения платежа или возврата в доменные типы (договор и операцию задает вызывающий).
+func vendorPaymentInput(req *ledgerpb.ContractVendorPaymentInput) ledger.ContractVendorPaymentInput {
+	return ledger.ContractVendorPaymentInput{DateTime: req.GetDateTime(), Note: req.GetNote(),
+		AccountID: ledger.AccountID(req.GetAccountId()), Amount: ledger.Amount(req.GetAmount())}
+}
+
+// vendorTemplateToProto переводит строки шаблона поставки в сообщения API.
+func vendorTemplateToProto(lines []ledger.ContractVendorLine) []*ledgerpb.ContractVendorTemplateLine {
+	res := make([]*ledgerpb.ContractVendorTemplateLine, len(lines))
+	for i, l := range lines {
+		res[i] = &ledgerpb.ContractVendorTemplateLine{Id: l.ID, Item: lineItemToProto(l.Item), Qty: int64(l.Qty),
+			Amount: int64(l.Amount), Expensed: l.Expensed}
+	}
+	return res
 }
 
 // workInput переводит реквизиты трудового договора в доменные типы.
@@ -546,6 +573,10 @@ func amendInput(req *ledgerpb.ContractAmendInput) ledger.ContractAmendInput {
 			PaymentsCount: int(l.GetPaymentsCount()), RepaymentKind: ledger.ContractRepaymentKindID(l.GetRepaymentKindId()),
 			InterestAccountID: ledger.AccountID(l.GetInterestAccountId()), PaymentAccountID: ledger.AccountID(l.GetPaymentAccountId()),
 			PaymentRule: ledger.RemindRule{Period: ledger.RemindPeriod(l.GetPaymentPeriodKind()), DayNo: int(l.GetPaymentDayNo())}}
+	}
+	if v := t.GetVendor(); v != nil {
+		in.Terms.Vendor = &ledger.ContractVendorTermsInput{ExpenseAccountID: ledger.AccountID(v.GetExpenseAccountId()),
+			LocationID: ledger.LocationID(v.GetLocationId()), Template: vendorLinesInput(v.GetTemplate())}
 	}
 	return in
 }
@@ -609,8 +640,29 @@ func remindRulesToProto(rules []ledger.ContractRemindRule) []*ledgerpb.ContractR
 	res := make([]*ledgerpb.ContractRemindRule, len(rules))
 	for i, r := range rules {
 		res[i] = &ledgerpb.ContractRemindRule{Id: r.ID, OperationId: string(r.Operation), PeriodKind: string(r.Period), DayNo: int64(r.DayNo)}
+		if r.NotifyDays != nil {
+			n := int64(*r.NotifyDays)
+			res[i].NotifyDays = &n
+		}
 	}
 	return res
+}
+
+// notifyDaysInput переводит диапазон уведомления правила из API (nil - не задан); значение далеко за пределами
+// допустимого ограничивается соседним недопустимым (-1 или MaxRemindNotifyDays+1), чтобы проверка правил отклонила его.
+func notifyDaysInput(v *int64) *int {
+	if v == nil {
+		return nil
+	}
+	n := int(min(max(*v, -1), ledger.MaxRemindNotifyDays+1))
+	return &n
+}
+
+// nearestContractOperationToProto переводит строку отчета ближайших операций в сообщение API.
+func nearestContractOperationToProto(r ledger.NearestContractOperation) *ledgerpb.NearestContractOperation {
+	return &ledgerpb.NearestContractOperation{ContractId: int64(r.ContractID), Kind: contractKindToProto(r.Kind),
+		Counterparty: counterpartyRefToProto(r.Counterparty), Note: r.Note, Date: r.Date, Overdue: r.Overdue,
+		OperationId: string(r.Operation)}
 }
 
 // depositStartInput переводит начальный взнос вклада в доменный тип; не заданный - nil.
@@ -670,7 +722,8 @@ func contractToProto(c ledger.Contract) *ledgerpb.Contract {
 	res := &ledgerpb.Contract{Id: int64(c.ID), Counterparty: counterpartyRefToProto(c.Counterparty), Kind: contractKindToProto(c.Kind),
 		State: contractStateToProto(c.State), Currency: currencyToProto(c.Currency), DateStart: c.DateStart, DateEnd: c.DateEnd,
 		Note: c.Note, HasOperations: c.HasOperations, Balance: int64(c.Balance), RemindRules: remindRulesToProto(c.RemindRules),
-		Available: int64(c.Available())}
+		Available: int64(c.Available()), NotifyDate: c.NotifyDate, NotifyOverdue: c.NotifyOverdue,
+		NotifyOperationId: string(c.NotifyOperation)}
 	if d := c.Deposit; d != nil {
 		res.Deposit = &ledgerpb.ContractDeposit{Rate: d.Rate, Capitalization: d.Capitalization,
 			DepositAccount: accountRefToProto(d.DepositAccount.AccountRef), InterestAccount: accountRefToProto(d.InterestAccount.AccountRef),
@@ -684,6 +737,11 @@ func contractToProto(c ledger.Contract) *ledgerpb.Contract {
 			RepaymentKindId: string(l.RepaymentKind), LoanAccount: accountRefToProto(l.LoanAccount.AccountRef),
 			InterestAccount: accountRefToProto(l.InterestAccount.AccountRef), PaymentAccount: accountRefToProto(l.PaymentAccount.AccountRef),
 			Revolving: l.Revolving}
+	}
+	if v := c.Vendor; v != nil {
+		res.Vendor = &ledgerpb.ContractVendor{BalanceAccount: accountRefToProto(v.BalanceAccount.AccountRef),
+			ExpenseAccount: accountRefToProto(v.ExpenseAccount.AccountRef), Location: locationRefToProto(v.Location),
+			Template: vendorTemplateToProto(v.Template), AmountSum: int64(v.AmountSum())}
 	}
 	return res
 }
@@ -709,6 +767,10 @@ func contractTermsToProto(t ledger.ContractTerms) *ledgerpb.ContractTerms {
 			PaymentAccount: accountRefToProto(l.PaymentAccount.AccountRef), PaymentPeriodKind: string(l.PaymentRule.Period),
 			PaymentDayNo: int64(l.PaymentRule.DayNo)}
 	}
+	if v := t.Vendor; v != nil {
+		res.Vendor = &ledgerpb.ContractVendorTerms{ExpenseAccount: accountRefToProto(v.ExpenseAccount.AccountRef),
+			Location: locationRefToProto(v.Location), Template: vendorTemplateToProto(v.Template)}
+	}
 	return res
 }
 
@@ -728,7 +790,12 @@ func contractBatchToProto(b ledger.ContractBatch) *ledgerpb.ContractBatch {
 		Currency: currencyToProto(b.Currency), Operation: contractOperationToProto(b.Operation), DateTime: b.DateTime,
 		Note: b.Note, Account: accountRefToProto(b.Account.AccountRef),
 		Net: int64(b.Net), LedgerBatchId: int64(b.BatchID), Posted: b.Posted, Lines: lines, Amount: int64(b.Amount),
-		ExpenseAccount: accountRefToProto(b.ExpenseAccount.AccountRef), Body: int64(b.Body), Interest: int64(b.Interest)}
+		ExpenseAccount: accountRefToProto(b.ExpenseAccount.AccountRef), Body: int64(b.Body), Interest: int64(b.Interest),
+		Location: locationRefToProto(b.Location), VendorLines: make([]*ledgerpb.ContractVendorLine, len(b.VendorLines))}
+	for i, l := range b.VendorLines {
+		res.VendorLines[i] = &ledgerpb.ContractVendorLine{Id: l.ID, Item: lineItemToProto(l.Item), Qty: int64(l.Qty),
+			Amount: int64(l.Amount), Expensed: l.Expensed}
+	}
 	if a := b.Amend; a != nil {
 		res.Amend = &ledgerpb.ContractAmend{NewTerms: contractTermsToProto(a.New)}
 		if a.Old != nil {

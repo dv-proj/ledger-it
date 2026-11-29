@@ -84,15 +84,14 @@ func (s *Service) UpdateUnit(ctx context.Context, id ledger.UnitID, in ledger.Un
 
 // saveUnit создает (id == 0) или изменяет единицу измерения в одной транзакции и читает результат.
 func (s *Service) saveUnit(ctx context.Context, id ledger.UnitID, in ledger.UnitInput) (ledger.Unit, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.Unit{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.Unit{}, nil, fmt.Errorf("begin unit save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	return inTx(ctx, s, "unit save", func(tx *sql.Tx) (ledger.Unit, []ledger.Violation, error) {
+		return saveUnitTx(ctx, tx, id, in)
+	})
+}
+
+// saveUnitTx - saveUnit в транзакции tx; транзакцию фиксирует вызывающий.
+func saveUnitTx(ctx context.Context, tx *sql.Tx, id ledger.UnitID, in ledger.UnitInput) (ledger.Unit, []ledger.Violation, error) {
+	var err error
 	var old ledger.Unit
 	var items int64
 	if id != 0 {
@@ -137,9 +136,6 @@ func (s *Service) saveUnit(ctx context.Context, id ledger.UnitID, in ledger.Unit
 	if err != nil {
 		return ledger.Unit{}, nil, err
 	}
-	if err = tx.Commit(); err != nil {
-		return ledger.Unit{}, nil, fmt.Errorf("commit unit save: %w", err)
-	}
 	return u, nil, nil
 }
 
@@ -171,27 +167,17 @@ func unitDuplicates(ctx context.Context, q queryer, id ledger.UnitID, in ledger.
 // DeleteUnit удаляет единицу измерения, на которую не ссылается номенклатура; иначе возвращает нарушение
 // "error.unit_used" (поле "id") и ничего не меняет. Неизвестный id - ErrUnitNotFound.
 func (s *Service) DeleteUnit(ctx context.Context, id ledger.UnitID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin unit delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	_, items, err := readUnit(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	if items > 0 {
-		return []ledger.Violation{ledger.UnitUsed(ledger.FieldUnitID, id, items)}, nil
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM unit WHERE id = ?`, int64(id)); err != nil {
-		return nil, fmt.Errorf("delete unit %d: %w", id, err)
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit unit delete: %w", err)
-	}
-	return nil, nil
+	return inTxVs(ctx, s, "unit delete", func(tx *sql.Tx) ([]ledger.Violation, error) {
+		_, items, err := readUnit(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if items > 0 {
+			return []ledger.Violation{ledger.UnitUsed(ledger.FieldUnitID, id, items)}, nil
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM unit WHERE id = ?`, int64(id)); err != nil {
+			return nil, fmt.Errorf("delete unit %d: %w", id, err)
+		}
+		return nil, nil
+	})
 }

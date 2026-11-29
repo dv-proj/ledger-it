@@ -1,0 +1,9 @@
+/* Общие стили блоков параметров в диалогах договора отдельных видов */
+.block { margin: 8px 0 0; padding: 4px 8px 6px; border: 1px solid var(--border); }
+.with-mark { display: flex; align-items: center; gap: 6px; }
+.with-mark > :first-child { flex: 1; min-width: 0; }
+.mark { color: var(--text-disabled); }
+.count { width: 8em; }
+.block-hint { margin: 4px 0 0; font-size: 12px; color: var(--text-disabled); }
+.negative { color: var(--danger); }
+.check { justify-self: start; margin-top: 5px; }

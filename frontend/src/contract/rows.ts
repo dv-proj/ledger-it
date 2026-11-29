@@ -18,8 +18,11 @@ export interface ContractRow {
   dateEnd: string
   // незакрытый договор с датой окончания раньше сегодняшней: дата окончания выделяется
   overdue: boolean
-  // остаток вклада или долг по кредиту с символом валюты; у договоров других видов пусто
+  // остаток вклада, долг по кредиту или баланс договора с поставщиком (больше 0 - аванс, меньше 0 - долг) с символом валюты;
+  // у договоров других видов пусто
   balance: string
+  // долг перед поставщиком (отрицательный баланс договора с поставщиком): остаток выделяется
+  debt: boolean
   // доступный остаток возобновляемой кредитной линии (лимит минус долг) с символом валюты; у других договоров пусто
   available: string
   // доступный остаток отрицателен: долг сверх лимита
@@ -27,6 +30,12 @@ export interface ContractRow {
   // ставка вклада или кредита в процентах ("10,25 %"); у договоров других видов пусто
   rate: string
   note: string
+  // «Ближайшая операция»: дата ближайшей операции по правилам напоминаний в диапазоне уведомления; пусто - нет
+  notifyDate: string
+  // название операции даты notifyDate; пусто - даты нет
+  notifyOperation: string
+  // ближайшая операция просрочена: дата выделяется как просроченная, иначе - как предстоящая
+  notifyOverdue: boolean
 }
 
 export interface ContractRowFormat {
@@ -54,11 +63,15 @@ function contractRow(c: Contract, rate: string | undefined, fmt: ContractRowForm
     dateStart: apiDateText(c.date_start, fmt.dateFormat),
     dateEnd: apiDateText(c.date_end, fmt.dateFormat),
     overdue: isOverdue(c, fmt.today),
-    balance: rate !== undefined ? formatMoney(c.balance, c.currency, fmt.decimalSeparator) : '',
+    balance: rate !== undefined || c.vendor ? formatMoney(c.balance, c.currency, fmt.decimalSeparator) : '',
+    debt: !!c.vendor && c.balance.startsWith('-'),
     available: c.loan?.revolving ? formatMoney(c.available, c.currency, fmt.decimalSeparator) : '',
     overLimit: !!c.loan?.revolving && c.available.startsWith('-'),
     rate: rate !== undefined ? `${rateText(rate, fmt.decimalSeparator)} %` : '',
     note: c.note,
+    notifyDate: c.notify_date && c.notify_date !== '0' ? apiDateText(c.notify_date, fmt.dateFormat) : '',
+    notifyOverdue: c.notify_overdue,
+    notifyOperation: c.notify_operation_id ? enumLabel('contract_operation', {id: c.notify_operation_id, label: ''}) : '',
   }
 }
 

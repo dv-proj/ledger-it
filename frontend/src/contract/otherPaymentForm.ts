@@ -12,8 +12,9 @@ export type OtherPaymentField = 'amount' | 'expense_account_id' | 'account_id'
 const FIELD_MAP: Record<string, OtherPaymentField | 'date_time'> = {date_time: 'date_time', amount: 'amount', expense_account_id: 'expense_account_id', account_id: 'account_id'}
 
 /**
- * Форма «Прочего платежа» по вкладу или кредиту (пени, штрафы, комиссии и т. п.): дата-время, сумма, счет расхода (обязателен),
- * счет оплаты (пусто - по реквизитам договора: счет зачисления вклада или счет оплаты кредита), примечание. Правила проверки живут на backend.
+ * Форма «Прочего платежа» по вкладу, кредиту или договору с поставщиком (пени, штрафы, комиссии и т. п.): дата-время, сумма, счет расхода
+ * (обязателен; у договора с поставщиком по умолчанию - счет издержек договора), счет оплаты (пусто - по реквизитам договора: счет зачисления
+ * вклада или счет оплаты кредита), примечание. Правила проверки живут на backend.
  */
 export function useOtherPaymentForm(contract: Contract, batch?: ContractBatch, copy?: OperationCopy) {
   const shell = useShell()
@@ -58,8 +59,15 @@ export function useOtherPaymentForm(contract: Contract, batch?: ContractBatch, c
   const emptyLabel = computed(() => (defaultAccount.value ? tr('contract.other_payment.account_default', {account: defaultAccount.value}) : tr('picker.not_set')))
   const accountText = (id: string, empty: string): string => (id ? accounts.text(id) : empty)
 
+  // Счет оплаты по умолчанию есть в реквизитах договора (у договора с поставщиком его нет)
+  const hasDefaultAccount = !!refId(defaultRef)
+
   if (batch) core.load(batch)
   else if (copy) core.copy(copy)
+  else if (refId(contract.vendor?.expense_account)) {
+    accounts.seed(contract.vendor?.expense_account)
+    expenseAccount.value = refId(contract.vendor?.expense_account)
+  }
   void accounts.load()
 
   const setAmount = (value: string): void => {
@@ -75,5 +83,5 @@ export function useOtherPaymentForm(contract: Contract, batch?: ContractBatch, c
     clear('account_id')
   }
 
-  return {...core, amount, expenseAccount, account, digits, currencyMark, accounts, emptyLabel, accountText, setAmount, setExpenseAccount, setAccount}
+  return {...core, amount, expenseAccount, account, digits, currencyMark, accounts, emptyLabel, hasDefaultAccount, accountText, setAmount, setExpenseAccount, setAccount}
 }

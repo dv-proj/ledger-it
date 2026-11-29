@@ -31,3 +31,12 @@ func ParseDateTime(v int64) (time.Time, error) {
 	}
 	return t, nil
 }
+
+// orNow возвращает момент dateTime (YYYYMMDDhhmmss UTC), а если он не задан (0) - текущий момент: так сохранение
+// документов и операций заполняет пустой момент.
+func orNow(dateTime int64) int64 {
+	if dateTime == 0 {
+		return FormatDateTime(now())
+	}
+	return dateTime
+}

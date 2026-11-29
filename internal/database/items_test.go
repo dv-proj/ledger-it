@@ -13,7 +13,7 @@ import (
 )
 
 // latestSchemaVersion - номер последней миграции схемы.
-const latestSchemaVersion = 29
+const latestSchemaVersion = 32
 
 // itemEnv создает БД на английском языке с одной группой "GOODS", местом хранения MAIN (из начальных данных) и
 // возвращает окружение; номенклатура и остатки добавляются тестами.

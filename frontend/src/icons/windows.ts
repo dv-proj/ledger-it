@@ -22,6 +22,7 @@ export const WINDOW_ICONS = {
   // отчеты
   itemStocks: 'chart',
   accountActivity: 'activity',
+  contractOperations: 'calendarClock',
   // вкладка плана счетов
   accounts: 'tree',
 } as const satisfies Record<string, IconName>

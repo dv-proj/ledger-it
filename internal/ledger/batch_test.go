@@ -20,7 +20,7 @@ func TestStoredLinesDropsEmptyKeepsIndexes(t *testing.T) {
 }
 
 func TestOperationsAndBatchViolations(t *testing.T) {
-	if ops := Operations(); !reflect.DeepEqual(ops, []OperationID{"general", "currency_exchange", "invent_income", "invent_transfer", "invent_correction", "invent_writeoff", "purch", "sales", "contract_work_payout", "contract_deposit_topup", "contract_deposit_withdraw", "contract_deposit_interest", "contract_other_payment", "contract_loan_drawdown", "contract_loan_payment", "account_movement", "period_close"}) ||
+	if ops := Operations(); !reflect.DeepEqual(ops, []OperationID{"general", "currency_exchange", "invent_income", "invent_transfer", "invent_correction", "invent_writeoff", "purch", "sales", "contract_work_payout", "contract_deposit_topup", "contract_deposit_withdraw", "contract_deposit_interest", "contract_other_payment", "contract_loan_drawdown", "contract_loan_payment", "account_movement", "period_close", "contract_vendor_delivery", "contract_vendor_payment", "contract_vendor_refund"}) ||
 		Purch != "purch" || !Purch.IsAuto() || Sales != "sales" || !Sales.IsAuto() ||
 		InventCorrection != "invent_correction" || !InventCorrection.IsAuto() ||
 		InventTransfer != "invent_transfer" || !InventTransfer.IsAuto() ||

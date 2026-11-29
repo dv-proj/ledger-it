@@ -37,21 +37,13 @@ func (s *CounterpartyService) ListCounterparties(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	res := &ledgerpb.ListCounterpartiesResponse{Counterparties: make([]*ledgerpb.Counterparty, len(list))}
-	for i, c := range list {
-		res.Counterparties[i] = counterpartyToProto(c)
-	}
-	return res, nil
+	return &ledgerpb.ListCounterpartiesResponse{Counterparties: mapSlice(list, counterpartyToProto)}, nil
 }
 
 // CreateCounterparty добавляет контрагента; при нарушениях возвращает их, ничего не сохраняя.
 func (s *CounterpartyService) CreateCounterparty(ctx context.Context,
 	req *ledgerpb.CounterpartyInput) (*ledgerpb.CounterpartyResult, error) {
-	c, vs, err := s.shell.CreateCounterparty(ctx, counterpartyInput(req))
-	if err != nil {
-		return nil, err
-	}
-	return counterpartyResult(c, vs), nil
+	return respond(counterpartyResult)(s.shell.CreateCounterparty(ctx, counterpartyInput(req)))
 }
 
 // UpdateCounterparty изменяет контрагента с заданным id; неизвестный id - ошибка.
@@ -60,11 +52,8 @@ func (s *CounterpartyService) UpdateCounterparty(ctx context.Context,
 	if req.GetCounterparty() == nil {
 		return nil, invalidParams("counterparty is required")
 	}
-	c, vs, err := s.shell.UpdateCounterparty(ctx, ledger.CounterpartyID(req.GetId()), counterpartyInput(req.GetCounterparty()))
-	if err != nil {
-		return nil, err
-	}
-	return counterpartyResult(c, vs), nil
+	return respond(counterpartyResult)(s.shell.UpdateCounterparty(ctx,
+		ledger.CounterpartyID(req.GetId()), counterpartyInput(req.GetCounterparty())))
 }
 
 // DeleteCounterparty удаляет контрагента без потомков и проводок; иначе возвращает нарушения. Неизвестный id - ошибка.

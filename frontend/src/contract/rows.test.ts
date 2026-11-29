@@ -5,7 +5,9 @@ import {contractTerms} from './amend'
 import {amountSign, operationRows} from './operationRows'
 import {contractRows} from './rows'
 import {rateText, rateValue} from './rate'
-import {contract, depositContract, depositOp, history, loanContract, loanPayment, otherPayment, payout, revolvingContract} from './testData'
+import {
+  contract, delivery, depositContract, depositOp, history, loanContract, loanPayment, otherPayment, payout, revolvingContract, vendorContract, vendorLine, vendorPayment,
+} from './testData'
 import {EMPTY_CONTRACT_FILTER, toContractRequest} from './filter'
 
 const fmt = {codeSeparator: ':', dateFormat: 'DD.MM.YYYY', decimalSeparator: ',', today: '20261127'}
@@ -16,7 +18,7 @@ describe('contract rows', () => {
   it('formats the row texts: labels from the DB, counterparty code and name, dates in the DB format', () => {
     const [row] = contractRows([contract('7')], fmt)
     expect(row).toEqual({
-      id: '7', kind: 'Work', state: 'Open', stateId: 'open', counterparty: 'A Alpha', currency: 'USD', dateStart: '01.11.2026', dateEnd: '31.12.2026', overdue: false, balance: '', available: '', overLimit: false, rate: '', note: 'note7',
+      id: '7', kind: 'Work', state: 'Open', stateId: 'open', counterparty: 'A Alpha', currency: 'USD', dateStart: '01.11.2026', dateEnd: '31.12.2026', overdue: false, balance: '', debt: false, available: '', overLimit: false, rate: '', note: 'note7', notifyDate: '', notifyOverdue: false, notifyOperation: '',
     })
   })
 
@@ -40,6 +42,12 @@ describe('contract rows', () => {
     expect([over!.available, over!.overLimit]).toEqual(['-500,00 $', true])
   })
 
+  it('shows the vendor contract balance and marks a debt', () => {
+    const [debt, advance] = contractRows([vendorContract('1'), vendorContract('2', {balance: '5000'})], fmt)
+    expect([debt!.balance, debt!.debt, debt!.rate]).toEqual(['-100,00 $', true, ''])
+    expect([advance!.balance, advance!.debt]).toEqual(['50,00 $', false])
+  })
+
   it('marks an unclosed contract whose end date is before today as overdue', () => {
     const list = [
       contract('1', {date_end: '20261126'}), contract('2', {date_end: '20261127'}), contract('3', {date_end: '0'}),
@@ -47,6 +55,13 @@ describe('contract rows', () => {
     ]
     expect(contractRows(list, fmt).map((r) => r.overdue)).toEqual([true, false, false, false, true])
     expect(contractRows(list, {...fmt, today: '20261126'}).map((r) => r.overdue)).toEqual([false, false, false, false, false])
+  })
+
+  it('shows the nearest operation date and its overdue mark', () => {
+    const [none, soon, late] = contractRows([contract('1'), contract('2', {notify_date: '20261130'}), contract('3', {notify_date: '20261120', notify_overdue: true})], fmt)
+    expect([none!.notifyDate, none!.notifyOverdue]).toEqual(['', false])
+    expect([soon!.notifyDate, soon!.notifyOverdue]).toEqual(['30.11.2026', false])
+    expect([late!.notifyDate, late!.notifyOverdue]).toEqual(['20.11.2026', true])
   })
 
   it('shows empty dates and a missing counterparty as empty text', () => {
@@ -92,6 +107,16 @@ describe('operation rows', () => {
   it('gives the sign of an operation by its semantics', () => {
     expect(['topup', 'drawdown', 'withdraw', 'payment', 'other_payment', 'payout', 'open', undefined].map((id) => amountSign(id, false))).toEqual([1, 1, -1, -1, 0, 0, 0, 0])
     expect([amountSign('interest', true), amountSign('interest', false)]).toEqual([1, 0])
+    // договор с поставщиком: платеж увеличивает баланс (аванс), возврат уменьшает, поставка направления не имеет
+    expect(['payment', 'refund', 'delivery', 'other_payment'].map((id) => amountSign(id, false, 'vendor'))).toEqual([1, -1, 0, 0])
+  })
+
+  it('shows the lines total of a delivery and the signed amounts of the vendor payments', () => {
+    const rows = operationRows([
+      delivery('1', {amount: '0', vendor_lines: [vendorLine('1'), vendorLine('2', {amount: '950'})]}), vendorPayment('2'),
+      vendorPayment('3', {operation: {id: 'refund', label: 'Refund'}, amount: '2500'}),
+    ], f)
+    expect(rows.map((r) => [r.net, r.sign])).toEqual([['20,00 $', 0], ['+100,00 $', 1], ['-25,00 $', -1]])
   })
 })
 

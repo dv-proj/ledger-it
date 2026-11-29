@@ -134,27 +134,17 @@ func (s *Service) UpdateCounterparty(ctx context.Context, id ledger.Counterparty
 // saveCounterparty создает (id == 0) или изменяет контрагента в одной транзакции и читает результат.
 func (s *Service) saveCounterparty(ctx context.Context, id ledger.CounterpartyID,
 	in ledger.CounterpartyInput) (ledger.Counterparty, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.Counterparty{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.Counterparty{}, nil, fmt.Errorf("begin counterparty save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	saved, vs, err := writeCounterparty(ctx, tx, id, in)
-	if err != nil || len(vs) > 0 {
-		return ledger.Counterparty{}, vs, err
-	}
-	c, err := readCounterparty(ctx, tx, saved)
-	if err != nil {
-		return ledger.Counterparty{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.Counterparty{}, nil, fmt.Errorf("commit counterparty save: %w", err)
-	}
-	return c, nil, nil
+	return inTx(ctx, s, "counterparty save", func(tx *sql.Tx) (ledger.Counterparty, []ledger.Violation, error) {
+		saved, vs, err := writeCounterparty(ctx, tx, id, in)
+		if err != nil || len(vs) > 0 {
+			return ledger.Counterparty{}, vs, err
+		}
+		c, err := readCounterparty(ctx, tx, saved)
+		if err != nil {
+			return ledger.Counterparty{}, nil, err
+		}
+		return c, nil, nil
+	})
 }
 
 // counterpartyFullCode возвращает полный код потомка parent с сегментом code (parent нулевой - верхний уровень).
@@ -324,15 +314,13 @@ func updateCounterparty(ctx context.Context, tx *sql.Tx, cur counterpartyNode, i
 // дыру в нумерации вложенных множеств в одной транзакции. Иначе возвращает нарушения (поле "id") и ничего
 // не меняет. Неизвестный id - ErrCounterpartyNotFound.
 func (s *Service) DeleteCounterparty(ctx context.Context, id ledger.CounterpartyID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin counterparty delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	return inTxVs(ctx, s, "counterparty delete", func(tx *sql.Tx) ([]ledger.Violation, error) {
+		return deleteCounterpartyTx(ctx, tx, id)
+	})
+}
+
+// deleteCounterpartyTx - DeleteCounterparty в транзакции tx; транзакцию фиксирует вызывающий.
+func deleteCounterpartyTx(ctx context.Context, tx *sql.Tx, id ledger.CounterpartyID) ([]ledger.Violation, error) {
 	cur, err := readCounterpartyNode(ctx, tx, id)
 	if err != nil {
 		return nil, err
@@ -386,9 +374,6 @@ func (s *Service) DeleteCounterparty(ctx context.Context, id ledger.Counterparty
 	}
 	if err = closeGapAfterDelete(ctx, tx, tableCounterparties, cur.Rgt); err != nil {
 		return nil, fmt.Errorf("delete counterparty %d: %w", id, err)
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit counterparty delete: %w", err)
 	}
 	return nil, nil
 }

@@ -11,39 +11,45 @@ import (
 
 // Имена методов JSON-RPC сервиса ContractService.
 const (
-	ContractServiceListContractKindsMethod          = "ledger.ContractService.ListContractKinds"
-	ContractServiceListContractStatesMethod         = "ledger.ContractService.ListContractStates"
-	ContractServiceListContractRepaymentKindsMethod = "ledger.ContractService.ListContractRepaymentKinds"
-	ContractServiceListContractOperationsMethod     = "ledger.ContractService.ListContractOperations"
-	ContractServiceListContractsMethod              = "ledger.ContractService.ListContracts"
-	ContractServiceGetContractMethod                = "ledger.ContractService.GetContract"
-	ContractServiceCreateContractMethod             = "ledger.ContractService.CreateContract"
-	ContractServiceUpdateContractMethod             = "ledger.ContractService.UpdateContract"
-	ContractServiceDeleteContractMethod             = "ledger.ContractService.DeleteContract"
-	ContractServiceCreateDepositOperationMethod     = "ledger.ContractService.CreateDepositOperation"
-	ContractServiceUpdateDepositOperationMethod     = "ledger.ContractService.UpdateDepositOperation"
-	ContractServiceCreateContractAmendMethod        = "ledger.ContractService.CreateContractAmend"
-	ContractServiceUpdateContractAmendMethod        = "ledger.ContractService.UpdateContractAmend"
-	ContractServiceCreateOtherPaymentMethod         = "ledger.ContractService.CreateOtherPayment"
-	ContractServiceUpdateOtherPaymentMethod         = "ledger.ContractService.UpdateOtherPayment"
-	ContractServiceCreateLoanDrawdownMethod         = "ledger.ContractService.CreateLoanDrawdown"
-	ContractServiceUpdateLoanDrawdownMethod         = "ledger.ContractService.UpdateLoanDrawdown"
-	ContractServiceCreateLoanPaymentMethod          = "ledger.ContractService.CreateLoanPayment"
-	ContractServiceUpdateLoanPaymentMethod          = "ledger.ContractService.UpdateLoanPayment"
-	ContractServicePreviewLoanPaymentsMethod        = "ledger.ContractService.PreviewLoanPayments"
-	ContractServiceCreateLoanPaymentsMethod         = "ledger.ContractService.CreateLoanPayments"
-	ContractServiceListContractRemindRulesMethod    = "ledger.ContractService.ListContractRemindRules"
-	ContractServiceReplaceContractRemindRulesMethod = "ledger.ContractService.ReplaceContractRemindRules"
-	ContractServiceCreateRemindDraftsMethod         = "ledger.ContractService.CreateRemindDrafts"
-	ContractServiceListContractBatchesMethod        = "ledger.ContractService.ListContractBatches"
-	ContractServiceGetContractBatchMethod           = "ledger.ContractService.GetContractBatch"
-	ContractServiceCreatePayoutMethod               = "ledger.ContractService.CreatePayout"
-	ContractServiceUpdatePayoutMethod               = "ledger.ContractService.UpdatePayout"
-	ContractServiceCreateStateOperationMethod       = "ledger.ContractService.CreateStateOperation"
-	ContractServiceUpdateStateOperationMethod       = "ledger.ContractService.UpdateStateOperation"
-	ContractServiceDeleteContractBatchMethod        = "ledger.ContractService.DeleteContractBatch"
-	ContractServicePostContractBatchMethod          = "ledger.ContractService.PostContractBatch"
-	ContractServiceUnpostContractBatchMethod        = "ledger.ContractService.UnpostContractBatch"
+	ContractServiceListContractKindsMethod             = "ledger.ContractService.ListContractKinds"
+	ContractServiceListContractStatesMethod            = "ledger.ContractService.ListContractStates"
+	ContractServiceListContractRepaymentKindsMethod    = "ledger.ContractService.ListContractRepaymentKinds"
+	ContractServiceListContractOperationsMethod        = "ledger.ContractService.ListContractOperations"
+	ContractServiceListContractsMethod                 = "ledger.ContractService.ListContracts"
+	ContractServiceGetContractMethod                   = "ledger.ContractService.GetContract"
+	ContractServiceCreateContractMethod                = "ledger.ContractService.CreateContract"
+	ContractServiceUpdateContractMethod                = "ledger.ContractService.UpdateContract"
+	ContractServiceDeleteContractMethod                = "ledger.ContractService.DeleteContract"
+	ContractServiceCreateDepositOperationMethod        = "ledger.ContractService.CreateDepositOperation"
+	ContractServiceUpdateDepositOperationMethod        = "ledger.ContractService.UpdateDepositOperation"
+	ContractServiceCreateContractAmendMethod           = "ledger.ContractService.CreateContractAmend"
+	ContractServiceUpdateContractAmendMethod           = "ledger.ContractService.UpdateContractAmend"
+	ContractServiceCreateOtherPaymentMethod            = "ledger.ContractService.CreateOtherPayment"
+	ContractServiceUpdateOtherPaymentMethod            = "ledger.ContractService.UpdateOtherPayment"
+	ContractServiceCreateLoanDrawdownMethod            = "ledger.ContractService.CreateLoanDrawdown"
+	ContractServiceUpdateLoanDrawdownMethod            = "ledger.ContractService.UpdateLoanDrawdown"
+	ContractServiceCreateLoanPaymentMethod             = "ledger.ContractService.CreateLoanPayment"
+	ContractServiceUpdateLoanPaymentMethod             = "ledger.ContractService.UpdateLoanPayment"
+	ContractServicePreviewLoanPaymentsMethod           = "ledger.ContractService.PreviewLoanPayments"
+	ContractServiceCreateLoanPaymentsMethod            = "ledger.ContractService.CreateLoanPayments"
+	ContractServiceCreateVendorDeliveryMethod          = "ledger.ContractService.CreateVendorDelivery"
+	ContractServiceUpdateVendorDeliveryMethod          = "ledger.ContractService.UpdateVendorDelivery"
+	ContractServiceCreateVendorPaymentMethod           = "ledger.ContractService.CreateVendorPayment"
+	ContractServiceUpdateVendorPaymentMethod           = "ledger.ContractService.UpdateVendorPayment"
+	ContractServiceGetVendorDefaultsMethod             = "ledger.ContractService.GetVendorDefaults"
+	ContractServiceListContractRemindRulesMethod       = "ledger.ContractService.ListContractRemindRules"
+	ContractServiceReplaceContractRemindRulesMethod    = "ledger.ContractService.ReplaceContractRemindRules"
+	ContractServiceCreateRemindDraftsMethod            = "ledger.ContractService.CreateRemindDrafts"
+	ContractServiceListNearestContractOperationsMethod = "ledger.ContractService.ListNearestContractOperations"
+	ContractServiceListContractBatchesMethod           = "ledger.ContractService.ListContractBatches"
+	ContractServiceGetContractBatchMethod              = "ledger.ContractService.GetContractBatch"
+	ContractServiceCreatePayoutMethod                  = "ledger.ContractService.CreatePayout"
+	ContractServiceUpdatePayoutMethod                  = "ledger.ContractService.UpdatePayout"
+	ContractServiceCreateStateOperationMethod          = "ledger.ContractService.CreateStateOperation"
+	ContractServiceUpdateStateOperationMethod          = "ledger.ContractService.UpdateStateOperation"
+	ContractServiceDeleteContractBatchMethod           = "ledger.ContractService.DeleteContractBatch"
+	ContractServicePostContractBatchMethod             = "ledger.ContractService.PostContractBatch"
+	ContractServiceUnpostContractBatchMethod           = "ledger.ContractService.UnpostContractBatch"
 )
 
 // ContractServiceServer - серверная часть сервиса ContractService.
@@ -69,9 +75,15 @@ type ContractServiceServer interface {
 	UpdateLoanPayment(ctx context.Context, req *UpdateLoanPaymentRequest) (*ContractBatchResult, error)
 	PreviewLoanPayments(ctx context.Context, req *LoanPaymentsRequest) (*LoanPaymentsResponse, error)
 	CreateLoanPayments(ctx context.Context, req *LoanPaymentsRequest) (*LoanPaymentsResponse, error)
+	CreateVendorDelivery(ctx context.Context, req *CreateVendorDeliveryRequest) (*ContractBatchResult, error)
+	UpdateVendorDelivery(ctx context.Context, req *UpdateVendorDeliveryRequest) (*ContractBatchResult, error)
+	CreateVendorPayment(ctx context.Context, req *CreateVendorPaymentRequest) (*ContractBatchResult, error)
+	UpdateVendorPayment(ctx context.Context, req *UpdateVendorPaymentRequest) (*ContractBatchResult, error)
+	GetVendorDefaults(ctx context.Context, req *ContractIdRequest) (*VendorDefaults, error)
 	ListContractRemindRules(ctx context.Context, req *ContractIdRequest) (*ListContractRemindRulesResponse, error)
 	ReplaceContractRemindRules(ctx context.Context, req *ReplaceContractRemindRulesRequest) (*ContractRemindRulesResult, error)
 	CreateRemindDrafts(ctx context.Context, req *CreateRemindDraftsRequest) (*CreateRemindDraftsResponse, error)
+	ListNearestContractOperations(ctx context.Context, req *ListNearestContractOperationsRequest) (*ListNearestContractOperationsResponse, error)
 	ListContractBatches(ctx context.Context, req *ListContractBatchesRequest) (*ListContractBatchesResponse, error)
 	GetContractBatch(ctx context.Context, req *ContractBatchIdRequest) (*ContractBatch, error)
 	CreatePayout(ctx context.Context, req *CreatePayoutRequest) (*ContractBatchResult, error)
@@ -232,6 +244,41 @@ func RegisterContractServiceServer(r jsonrpc.Registrar, srv ContractServiceServe
 		}
 		return srv.CreateLoanPayments(ctx, req)
 	})
+	r.Register(ContractServiceCreateVendorDeliveryMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(CreateVendorDeliveryRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.CreateVendorDelivery(ctx, req)
+	})
+	r.Register(ContractServiceUpdateVendorDeliveryMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(UpdateVendorDeliveryRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.UpdateVendorDelivery(ctx, req)
+	})
+	r.Register(ContractServiceCreateVendorPaymentMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(CreateVendorPaymentRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.CreateVendorPayment(ctx, req)
+	})
+	r.Register(ContractServiceUpdateVendorPaymentMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(UpdateVendorPaymentRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.UpdateVendorPayment(ctx, req)
+	})
+	r.Register(ContractServiceGetVendorDefaultsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ContractIdRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.GetVendorDefaults(ctx, req)
+	})
 	r.Register(ContractServiceListContractRemindRulesMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
 		req := new(ContractIdRequest)
 		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
@@ -252,6 +299,13 @@ func RegisterContractServiceServer(r jsonrpc.Registrar, srv ContractServiceServe
 			return nil, err
 		}
 		return srv.CreateRemindDrafts(ctx, req)
+	})
+	r.Register(ContractServiceListNearestContractOperationsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ListNearestContractOperationsRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.ListNearestContractOperations(ctx, req)
 	})
 	r.Register(ContractServiceListContractBatchesMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
 		req := new(ListContractBatchesRequest)

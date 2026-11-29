@@ -59,11 +59,7 @@ func (s *ExchangeRateService) ResolveRate(ctx context.Context,
 // CreateExchangeRate добавляет курс; при нарушениях возвращает их, ничего не сохраняя.
 func (s *ExchangeRateService) CreateExchangeRate(ctx context.Context,
 	req *ledgerpb.ExchangeRateInput) (*ledgerpb.ExchangeRateResult, error) {
-	rate, vs, err := s.shell.CreateExchangeRate(ctx, rateInput(req))
-	if err != nil {
-		return nil, err
-	}
-	return rateResult(rate, vs), nil
+	return respond(rateResult)(s.shell.CreateExchangeRate(ctx, rateInput(req)))
 }
 
 // UpdateExchangeRate изменяет курс с заданным id; неизвестный id - ошибка.
@@ -72,11 +68,7 @@ func (s *ExchangeRateService) UpdateExchangeRate(ctx context.Context,
 	if req.GetRate() == nil {
 		return nil, invalidParams("rate is required")
 	}
-	rate, vs, err := s.shell.UpdateExchangeRate(ctx, ledger.RateID(req.GetId()), rateInput(req.GetRate()))
-	if err != nil {
-		return nil, err
-	}
-	return rateResult(rate, vs), nil
+	return respond(rateResult)(s.shell.UpdateExchangeRate(ctx, ledger.RateID(req.GetId()), rateInput(req.GetRate())))
 }
 
 // DeleteExchangeRate удаляет курс с заданным id; неизвестный id - ошибка.

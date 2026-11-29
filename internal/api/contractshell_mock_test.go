@@ -89,6 +89,20 @@ type ContractShellMock struct {
 	beforeCreateStateOperationCounter uint64
 	CreateStateOperationMock          mContractShellMockCreateStateOperation
 
+	funcCreateVendorDelivery          func(ctx context.Context, in ledger.ContractVendorDeliveryInput) (c2 ledger.ContractBatch, va1 []ledger.Violation, err error)
+	funcCreateVendorDeliveryOrigin    string
+	inspectFuncCreateVendorDelivery   func(ctx context.Context, in ledger.ContractVendorDeliveryInput)
+	afterCreateVendorDeliveryCounter  uint64
+	beforeCreateVendorDeliveryCounter uint64
+	CreateVendorDeliveryMock          mContractShellMockCreateVendorDelivery
+
+	funcCreateVendorPayment          func(ctx context.Context, in ledger.ContractVendorPaymentInput) (c2 ledger.ContractBatch, va1 []ledger.Violation, err error)
+	funcCreateVendorPaymentOrigin    string
+	inspectFuncCreateVendorPayment   func(ctx context.Context, in ledger.ContractVendorPaymentInput)
+	afterCreateVendorPaymentCounter  uint64
+	beforeCreateVendorPaymentCounter uint64
+	CreateVendorPaymentMock          mContractShellMockCreateVendorPayment
+
 	funcDeleteContract          func(ctx context.Context, id ledger.ContractID) (va1 []ledger.Violation, err error)
 	funcDeleteContractOrigin    string
 	inspectFuncDeleteContract   func(ctx context.Context, id ledger.ContractID)
@@ -116,6 +130,13 @@ type ContractShellMock struct {
 	afterGetContractBatchCounter  uint64
 	beforeGetContractBatchCounter uint64
 	GetContractBatchMock          mContractShellMockGetContractBatch
+
+	funcGetVendorDefaults          func(ctx context.Context, id ledger.ContractID) (v1 ledger.VendorDefaults, err error)
+	funcGetVendorDefaultsOrigin    string
+	inspectFuncGetVendorDefaults   func(ctx context.Context, id ledger.ContractID)
+	afterGetVendorDefaultsCounter  uint64
+	beforeGetVendorDefaultsCounter uint64
+	GetVendorDefaultsMock          mContractShellMockGetVendorDefaults
 
 	funcListContractBatches          func(ctx context.Context, f ledger.ContractBatchFilter) (ca1 []ledger.ContractBatch, err error)
 	funcListContractBatchesOrigin    string
@@ -165,6 +186,13 @@ type ContractShellMock struct {
 	afterListContractsCounter  uint64
 	beforeListContractsCounter uint64
 	ListContractsMock          mContractShellMockListContracts
+
+	funcListNearestContractOperations          func(ctx context.Context, notifyOnly bool) (na1 []ledger.NearestContractOperation, err error)
+	funcListNearestContractOperationsOrigin    string
+	inspectFuncListNearestContractOperations   func(ctx context.Context, notifyOnly bool)
+	afterListNearestContractOperationsCounter  uint64
+	beforeListNearestContractOperationsCounter uint64
+	ListNearestContractOperationsMock          mContractShellMockListNearestContractOperations
 
 	funcPostContractBatch          func(ctx context.Context, id ledger.ContractBatchID) (c2 ledger.ContractBatch, va1 []ledger.Violation, err error)
 	funcPostContractBatchOrigin    string
@@ -249,6 +277,20 @@ type ContractShellMock struct {
 	afterUpdateStateOperationCounter  uint64
 	beforeUpdateStateOperationCounter uint64
 	UpdateStateOperationMock          mContractShellMockUpdateStateOperation
+
+	funcUpdateVendorDelivery          func(ctx context.Context, id ledger.ContractBatchID, in ledger.ContractVendorDeliveryInput) (c2 ledger.ContractBatch, va1 []ledger.Violation, err error)
+	funcUpdateVendorDeliveryOrigin    string
+	inspectFuncUpdateVendorDelivery   func(ctx context.Context, id ledger.ContractBatchID, in ledger.ContractVendorDeliveryInput)
+	afterUpdateVendorDeliveryCounter  uint64
+	beforeUpdateVendorDeliveryCounter uint64
+	UpdateVendorDeliveryMock          mContractShellMockUpdateVendorDelivery
+
+	funcUpdateVendorPayment          func(ctx context.Context, id ledger.ContractBatchID, in ledger.ContractVendorPaymentInput) (c2 ledger.ContractBatch, va1 []ledger.Violation, err error)
+	funcUpdateVendorPaymentOrigin    string
+	inspectFuncUpdateVendorPayment   func(ctx context.Context, id ledger.ContractBatchID, in ledger.ContractVendorPaymentInput)
+	afterUpdateVendorPaymentCounter  uint64
+	beforeUpdateVendorPaymentCounter uint64
+	UpdateVendorPaymentMock          mContractShellMockUpdateVendorPayment
 }
 
 // NewContractShellMock returns a mock for contractShell
@@ -289,6 +331,12 @@ func NewContractShellMock(t minimock.Tester) *ContractShellMock {
 	m.CreateStateOperationMock = mContractShellMockCreateStateOperation{mock: m}
 	m.CreateStateOperationMock.callArgs = []*ContractShellMockCreateStateOperationParams{}
 
+	m.CreateVendorDeliveryMock = mContractShellMockCreateVendorDelivery{mock: m}
+	m.CreateVendorDeliveryMock.callArgs = []*ContractShellMockCreateVendorDeliveryParams{}
+
+	m.CreateVendorPaymentMock = mContractShellMockCreateVendorPayment{mock: m}
+	m.CreateVendorPaymentMock.callArgs = []*ContractShellMockCreateVendorPaymentParams{}
+
 	m.DeleteContractMock = mContractShellMockDeleteContract{mock: m}
 	m.DeleteContractMock.callArgs = []*ContractShellMockDeleteContractParams{}
 
@@ -300,6 +348,9 @@ func NewContractShellMock(t minimock.Tester) *ContractShellMock {
 
 	m.GetContractBatchMock = mContractShellMockGetContractBatch{mock: m}
 	m.GetContractBatchMock.callArgs = []*ContractShellMockGetContractBatchParams{}
+
+	m.GetVendorDefaultsMock = mContractShellMockGetVendorDefaults{mock: m}
+	m.GetVendorDefaultsMock.callArgs = []*ContractShellMockGetVendorDefaultsParams{}
 
 	m.ListContractBatchesMock = mContractShellMockListContractBatches{mock: m}
 	m.ListContractBatchesMock.callArgs = []*ContractShellMockListContractBatchesParams{}
@@ -321,6 +372,9 @@ func NewContractShellMock(t minimock.Tester) *ContractShellMock {
 
 	m.ListContractsMock = mContractShellMockListContracts{mock: m}
 	m.ListContractsMock.callArgs = []*ContractShellMockListContractsParams{}
+
+	m.ListNearestContractOperationsMock = mContractShellMockListNearestContractOperations{mock: m}
+	m.ListNearestContractOperationsMock.callArgs = []*ContractShellMockListNearestContractOperationsParams{}
 
 	m.PostContractBatchMock = mContractShellMockPostContractBatch{mock: m}
 	m.PostContractBatchMock.callArgs = []*ContractShellMockPostContractBatchParams{}
@@ -357,6 +411,12 @@ func NewContractShellMock(t minimock.Tester) *ContractShellMock {
 
 	m.UpdateStateOperationMock = mContractShellMockUpdateStateOperation{mock: m}
 	m.UpdateStateOperationMock.callArgs = []*ContractShellMockUpdateStateOperationParams{}
+
+	m.UpdateVendorDeliveryMock = mContractShellMockUpdateVendorDelivery{mock: m}
+	m.UpdateVendorDeliveryMock.callArgs = []*ContractShellMockUpdateVendorDeliveryParams{}
+
+	m.UpdateVendorPaymentMock = mContractShellMockUpdateVendorPayment{mock: m}
+	m.UpdateVendorPaymentMock.callArgs = []*ContractShellMockUpdateVendorPaymentParams{}
 
 	t.Cleanup(m.MinimockFinish)
 
@@ -3865,6 +3925,694 @@ func (m *ContractShellMock) MinimockCreateStateOperationInspect() {
 	}
 }
 
+type mContractShellMockCreateVendorDelivery struct {
+	optional           bool
+	mock               *ContractShellMock
+	defaultExpectation *ContractShellMockCreateVendorDeliveryExpectation
+	expectations       []*ContractShellMockCreateVendorDeliveryExpectation
+
+	callArgs []*ContractShellMockCreateVendorDeliveryParams
+	mutex    sync.RWMutex
+
+	expectedInvocations       uint64
+	expectedInvocationsOrigin string
+}
+
+// ContractShellMockCreateVendorDeliveryExpectation specifies expectation struct of the contractShell.CreateVendorDelivery
+type ContractShellMockCreateVendorDeliveryExpectation struct {
+	mock               *ContractShellMock
+	params             *ContractShellMockCreateVendorDeliveryParams
+	paramPtrs          *ContractShellMockCreateVendorDeliveryParamPtrs
+	expectationOrigins ContractShellMockCreateVendorDeliveryExpectationOrigins
+	results            *ContractShellMockCreateVendorDeliveryResults
+	returnOrigin       string
+	Counter            uint64
+}
+
+// ContractShellMockCreateVendorDeliveryParams contains parameters of the contractShell.CreateVendorDelivery
+type ContractShellMockCreateVendorDeliveryParams struct {
+	ctx context.Context
+	in  ledger.ContractVendorDeliveryInput
+}
+
+// ContractShellMockCreateVendorDeliveryParamPtrs contains pointers to parameters of the contractShell.CreateVendorDelivery
+type ContractShellMockCreateVendorDeliveryParamPtrs struct {
+	ctx *context.Context
+	in  *ledger.ContractVendorDeliveryInput
+}
+
+// ContractShellMockCreateVendorDeliveryResults contains results of the contractShell.CreateVendorDelivery
+type ContractShellMockCreateVendorDeliveryResults struct {
+	c2  ledger.ContractBatch
+	va1 []ledger.Violation
+	err error
+}
+
+// ContractShellMockCreateVendorDeliveryOrigins contains origins of expectations of the contractShell.CreateVendorDelivery
+type ContractShellMockCreateVendorDeliveryExpectationOrigins struct {
+	origin    string
+	originCtx string
+	originIn  string
+}
+
+// Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
+// the test will fail minimock's automatic final call check if the mocked method was not called at least once.
+// Optional() makes method check to work in '0 or more' mode.
+// It is NOT RECOMMENDED to use this option unless you really need it, as default behaviour helps to
+// catch the problems when the expected method call is totally skipped during test run.
+func (mmCreateVendorDelivery *mContractShellMockCreateVendorDelivery) Optional() *mContractShellMockCreateVendorDelivery {
+	mmCreateVendorDelivery.optional = true
+	return mmCreateVendorDelivery
+}
+
+// Expect sets up expected params for contractShell.CreateVendorDelivery
+func (mmCreateVendorDelivery *mContractShellMockCreateVendorDelivery) Expect(ctx context.Context, in ledger.ContractVendorDeliveryInput) *mContractShellMockCreateVendorDelivery {
+	if mmCreateVendorDelivery.mock.funcCreateVendorDelivery != nil {
+		mmCreateVendorDelivery.mock.t.Fatalf("ContractShellMock.CreateVendorDelivery mock is already set by Set")
+	}
+
+	if mmCreateVendorDelivery.defaultExpectation == nil {
+		mmCreateVendorDelivery.defaultExpectation = &ContractShellMockCreateVendorDeliveryExpectation{}
+	}
+
+	if mmCreateVendorDelivery.defaultExpectation.paramPtrs != nil {
+		mmCreateVendorDelivery.mock.t.Fatalf("ContractShellMock.CreateVendorDelivery mock is already set by ExpectParams functions")
+	}
+
+	mmCreateVendorDelivery.defaultExpectation.params = &ContractShellMockCreateVendorDeliveryParams{ctx, in}
+	mmCreateVendorDelivery.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
+	for _, e := range mmCreateVendorDelivery.expectations {
+		if minimock.Equal(e.params, mmCreateVendorDelivery.defaultExpectation.params) {
+			mmCreateVendorDelivery.mock.t.Fatalf("Expectation set by When has same params: %#v", *mmCreateVendorDelivery.defaultExpectation.params)
+		}
+	}
+
+	return mmCreateVendorDelivery
+}
+
+// ExpectCtxParam1 sets up expected param ctx for contractShell.CreateVendorDelivery
+func (mmCreateVendorDelivery *mContractShellMockCreateVendorDelivery) ExpectCtxParam1(ctx context.Context) *mContractShellMockCreateVendorDelivery {
+	if mmCreateVendorDelivery.mock.funcCreateVendorDelivery != nil {
+		mmCreateVendorDelivery.mock.t.Fatalf("ContractShellMock.CreateVendorDelivery mock is already set by Set")
+	}
+
+	if mmCreateVendorDelivery.defaultExpectation == nil {
+		mmCreateVendorDelivery.defaultExpectation = &ContractShellMockCreateVendorDeliveryExpectation{}
+	}
+
+	if mmCreateVendorDelivery.defaultExpectation.params != nil {
+		mmCreateVendorDelivery.mock.t.Fatalf("ContractShellMock.CreateVendorDelivery mock is already set by Expect")
+	}
+
+	if mmCreateVendorDelivery.defaultExpectation.paramPtrs == nil {
+		mmCreateVendorDelivery.defaultExpectation.paramPtrs = &ContractShellMockCreateVendorDeliveryParamPtrs{}
+	}
+	mmCreateVendorDelivery.defaultExpectation.paramPtrs.ctx = &ctx
+	mmCreateVendorDelivery.defaultExpectation.expectationOrigins.originCtx = minimock.CallerInfo(1)
+
+	return mmCreateVendorDelivery
+}
+
+// ExpectInParam2 sets up expected param in for contractShell.CreateVendorDelivery
+func (mmCreateVendorDelivery *mContractShellMockCreateVendorDelivery) ExpectInParam2(in ledger.ContractVendorDeliveryInput) *mContractShellMockCreateVendorDelivery {
+	if mmCreateVendorDelivery.mock.funcCreateVendorDelivery != nil {
+		mmCreateVendorDelivery.mock.t.Fatalf("ContractShellMock.CreateVendorDelivery mock is already set by Set")
+	}
+
+	if mmCreateVendorDelivery.defaultExpectation == nil {
+		mmCreateVendorDelivery.defaultExpectation = &ContractShellMockCreateVendorDeliveryExpectation{}
+	}
+
+	if mmCreateVendorDelivery.defaultExpectation.params != nil {
+		mmCreateVendorDelivery.mock.t.Fatalf("ContractShellMock.CreateVendorDelivery mock is already set by Expect")
+	}
+
+	if mmCreateVendorDelivery.defaultExpectation.paramPtrs == nil {
+		mmCreateVendorDelivery.defaultExpectation.paramPtrs = &ContractShellMockCreateVendorDeliveryParamPtrs{}
+	}
+	mmCreateVendorDelivery.defaultExpectation.paramPtrs.in = &in
+	mmCreateVendorDelivery.defaultExpectation.expectationOrigins.originIn = minimock.CallerInfo(1)
+
+	return mmCreateVendorDelivery
+}
+
+// Inspect accepts an inspector function that has same arguments as the contractShell.CreateVendorDelivery
+func (mmCreateVendorDelivery *mContractShellMockCreateVendorDelivery) Inspect(f func(ctx context.Context, in ledger.ContractVendorDeliveryInput)) *mContractShellMockCreateVendorDelivery {
+	if mmCreateVendorDelivery.mock.inspectFuncCreateVendorDelivery != nil {
+		mmCreateVendorDelivery.mock.t.Fatalf("Inspect function is already set for ContractShellMock.CreateVendorDelivery")
+	}
+
+	mmCreateVendorDelivery.mock.inspectFuncCreateVendorDelivery = f
+
+	return mmCreateVendorDelivery
+}
+
+// Return sets up results that will be returned by contractShell.CreateVendorDelivery
+func (mmCreateVendorDelivery *mContractShellMockCreateVendorDelivery) Return(c2 ledger.ContractBatch, va1 []ledger.Violation, err error) *ContractShellMock {
+	if mmCreateVendorDelivery.mock.funcCreateVendorDelivery != nil {
+		mmCreateVendorDelivery.mock.t.Fatalf("ContractShellMock.CreateVendorDelivery mock is already set by Set")
+	}
+
+	if mmCreateVendorDelivery.defaultExpectation == nil {
+		mmCreateVendorDelivery.defaultExpectation = &ContractShellMockCreateVendorDeliveryExpectation{mock: mmCreateVendorDelivery.mock}
+	}
+	mmCreateVendorDelivery.defaultExpectation.results = &ContractShellMockCreateVendorDeliveryResults{c2, va1, err}
+	mmCreateVendorDelivery.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
+	return mmCreateVendorDelivery.mock
+}
+
+// Set uses given function f to mock the contractShell.CreateVendorDelivery method
+func (mmCreateVendorDelivery *mContractShellMockCreateVendorDelivery) Set(f func(ctx context.Context, in ledger.ContractVendorDeliveryInput) (c2 ledger.ContractBatch, va1 []ledger.Violation, err error)) *ContractShellMock {
+	if mmCreateVendorDelivery.defaultExpectation != nil {
+		mmCreateVendorDelivery.mock.t.Fatalf("Default expectation is already set for the contractShell.CreateVendorDelivery method")
+	}
+
+	if len(mmCreateVendorDelivery.expectations) > 0 {
+		mmCreateVendorDelivery.mock.t.Fatalf("Some expectations are already set for the contractShell.CreateVendorDelivery method")
+	}
+
+	mmCreateVendorDelivery.mock.funcCreateVendorDelivery = f
+	mmCreateVendorDelivery.mock.funcCreateVendorDeliveryOrigin = minimock.CallerInfo(1)
+	return mmCreateVendorDelivery.mock
+}
+
+// When sets expectation for the contractShell.CreateVendorDelivery which will trigger the result defined by the following
+// Then helper
+func (mmCreateVendorDelivery *mContractShellMockCreateVendorDelivery) When(ctx context.Context, in ledger.ContractVendorDeliveryInput) *ContractShellMockCreateVendorDeliveryExpectation {
+	if mmCreateVendorDelivery.mock.funcCreateVendorDelivery != nil {
+		mmCreateVendorDelivery.mock.t.Fatalf("ContractShellMock.CreateVendorDelivery mock is already set by Set")
+	}
+
+	expectation := &ContractShellMockCreateVendorDeliveryExpectation{
+		mock:               mmCreateVendorDelivery.mock,
+		params:             &ContractShellMockCreateVendorDeliveryParams{ctx, in},
+		expectationOrigins: ContractShellMockCreateVendorDeliveryExpectationOrigins{origin: minimock.CallerInfo(1)},
+	}
+	mmCreateVendorDelivery.expectations = append(mmCreateVendorDelivery.expectations, expectation)
+	return expectation
+}
+
+// Then sets up contractShell.CreateVendorDelivery return parameters for the expectation previously defined by the When method
+func (e *ContractShellMockCreateVendorDeliveryExpectation) Then(c2 ledger.ContractBatch, va1 []ledger.Violation, err error) *ContractShellMock {
+	e.results = &ContractShellMockCreateVendorDeliveryResults{c2, va1, err}
+	return e.mock
+}
+
+// Times sets number of times contractShell.CreateVendorDelivery should be invoked
+func (mmCreateVendorDelivery *mContractShellMockCreateVendorDelivery) Times(n uint64) *mContractShellMockCreateVendorDelivery {
+	if n == 0 {
+		mmCreateVendorDelivery.mock.t.Fatalf("Times of ContractShellMock.CreateVendorDelivery mock can not be zero")
+	}
+	mm_atomic.StoreUint64(&mmCreateVendorDelivery.expectedInvocations, n)
+	mmCreateVendorDelivery.expectedInvocationsOrigin = minimock.CallerInfo(1)
+	return mmCreateVendorDelivery
+}
+
+func (mmCreateVendorDelivery *mContractShellMockCreateVendorDelivery) invocationsDone() bool {
+	if len(mmCreateVendorDelivery.expectations) == 0 && mmCreateVendorDelivery.defaultExpectation == nil && mmCreateVendorDelivery.mock.funcCreateVendorDelivery == nil {
+		return true
+	}
+
+	totalInvocations := mm_atomic.LoadUint64(&mmCreateVendorDelivery.mock.afterCreateVendorDeliveryCounter)
+	expectedInvocations := mm_atomic.LoadUint64(&mmCreateVendorDelivery.expectedInvocations)
+
+	return totalInvocations > 0 && (expectedInvocations == 0 || expectedInvocations == totalInvocations)
+}
+
+// CreateVendorDelivery implements contractShell
+func (mmCreateVendorDelivery *ContractShellMock) CreateVendorDelivery(ctx context.Context, in ledger.ContractVendorDeliveryInput) (c2 ledger.ContractBatch, va1 []ledger.Violation, err error) {
+	mm_atomic.AddUint64(&mmCreateVendorDelivery.beforeCreateVendorDeliveryCounter, 1)
+	defer mm_atomic.AddUint64(&mmCreateVendorDelivery.afterCreateVendorDeliveryCounter, 1)
+
+	mmCreateVendorDelivery.t.Helper()
+
+	if mmCreateVendorDelivery.inspectFuncCreateVendorDelivery != nil {
+		mmCreateVendorDelivery.inspectFuncCreateVendorDelivery(ctx, in)
+	}
+
+	mm_params := ContractShellMockCreateVendorDeliveryParams{ctx, in}
+
+	// Record call args
+	mmCreateVendorDelivery.CreateVendorDeliveryMock.mutex.Lock()
+	mmCreateVendorDelivery.CreateVendorDeliveryMock.callArgs = append(mmCreateVendorDelivery.CreateVendorDeliveryMock.callArgs, &mm_params)
+	mmCreateVendorDelivery.CreateVendorDeliveryMock.mutex.Unlock()
+
+	for _, e := range mmCreateVendorDelivery.CreateVendorDeliveryMock.expectations {
+		if minimock.Equal(*e.params, mm_params) {
+			mm_atomic.AddUint64(&e.Counter, 1)
+			return e.results.c2, e.results.va1, e.results.err
+		}
+	}
+
+	if mmCreateVendorDelivery.CreateVendorDeliveryMock.defaultExpectation != nil {
+		mm_atomic.AddUint64(&mmCreateVendorDelivery.CreateVendorDeliveryMock.defaultExpectation.Counter, 1)
+		mm_want := mmCreateVendorDelivery.CreateVendorDeliveryMock.defaultExpectation.params
+		mm_want_ptrs := mmCreateVendorDelivery.CreateVendorDeliveryMock.defaultExpectation.paramPtrs
+
+		mm_got := ContractShellMockCreateVendorDeliveryParams{ctx, in}
+
+		if mm_want_ptrs != nil {
+
+			if mm_want_ptrs.ctx != nil && !minimock.Equal(*mm_want_ptrs.ctx, mm_got.ctx) {
+				mmCreateVendorDelivery.t.Errorf("ContractShellMock.CreateVendorDelivery got unexpected parameter ctx, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmCreateVendorDelivery.CreateVendorDeliveryMock.defaultExpectation.expectationOrigins.originCtx, *mm_want_ptrs.ctx, mm_got.ctx, minimock.Diff(*mm_want_ptrs.ctx, mm_got.ctx))
+			}
+
+			if mm_want_ptrs.in != nil && !minimock.Equal(*mm_want_ptrs.in, mm_got.in) {
+				mmCreateVendorDelivery.t.Errorf("ContractShellMock.CreateVendorDelivery got unexpected parameter in, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmCreateVendorDelivery.CreateVendorDeliveryMock.defaultExpectation.expectationOrigins.originIn, *mm_want_ptrs.in, mm_got.in, minimock.Diff(*mm_want_ptrs.in, mm_got.in))
+			}
+
+		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
+			mmCreateVendorDelivery.t.Errorf("ContractShellMock.CreateVendorDelivery got unexpected parameters, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+				mmCreateVendorDelivery.CreateVendorDeliveryMock.defaultExpectation.expectationOrigins.origin, *mm_want, mm_got, minimock.Diff(*mm_want, mm_got))
+		}
+
+		mm_results := mmCreateVendorDelivery.CreateVendorDeliveryMock.defaultExpectation.results
+		if mm_results == nil {
+			mmCreateVendorDelivery.t.Fatal("No results are set for the ContractShellMock.CreateVendorDelivery")
+		}
+		return (*mm_results).c2, (*mm_results).va1, (*mm_results).err
+	}
+	if mmCreateVendorDelivery.funcCreateVendorDelivery != nil {
+		return mmCreateVendorDelivery.funcCreateVendorDelivery(ctx, in)
+	}
+	mmCreateVendorDelivery.t.Fatalf("Unexpected call to ContractShellMock.CreateVendorDelivery. %v %v", ctx, in)
+	return
+}
+
+// CreateVendorDeliveryAfterCounter returns a count of finished ContractShellMock.CreateVendorDelivery invocations
+func (mmCreateVendorDelivery *ContractShellMock) CreateVendorDeliveryAfterCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmCreateVendorDelivery.afterCreateVendorDeliveryCounter)
+}
+
+// CreateVendorDeliveryBeforeCounter returns a count of ContractShellMock.CreateVendorDelivery invocations
+func (mmCreateVendorDelivery *ContractShellMock) CreateVendorDeliveryBeforeCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmCreateVendorDelivery.beforeCreateVendorDeliveryCounter)
+}
+
+// Calls returns a list of arguments used in each call to ContractShellMock.CreateVendorDelivery.
+// The list is in the same order as the calls were made (i.e. recent calls have a higher index)
+func (mmCreateVendorDelivery *mContractShellMockCreateVendorDelivery) Calls() []*ContractShellMockCreateVendorDeliveryParams {
+	mmCreateVendorDelivery.mutex.RLock()
+
+	argCopy := make([]*ContractShellMockCreateVendorDeliveryParams, len(mmCreateVendorDelivery.callArgs))
+	copy(argCopy, mmCreateVendorDelivery.callArgs)
+
+	mmCreateVendorDelivery.mutex.RUnlock()
+
+	return argCopy
+}
+
+// MinimockCreateVendorDeliveryDone returns true if the count of the CreateVendorDelivery invocations corresponds
+// the number of defined expectations
+func (m *ContractShellMock) MinimockCreateVendorDeliveryDone() bool {
+	if m.CreateVendorDeliveryMock.optional {
+		// Optional methods provide '0 or more' call count restriction.
+		return true
+	}
+
+	for _, e := range m.CreateVendorDeliveryMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			return false
+		}
+	}
+
+	return m.CreateVendorDeliveryMock.invocationsDone()
+}
+
+// MinimockCreateVendorDeliveryInspect logs each unmet expectation
+func (m *ContractShellMock) MinimockCreateVendorDeliveryInspect() {
+	for _, e := range m.CreateVendorDeliveryMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			m.t.Errorf("Expected call to ContractShellMock.CreateVendorDelivery at\n%s with params: %#v", e.expectationOrigins.origin, *e.params)
+		}
+	}
+
+	afterCreateVendorDeliveryCounter := mm_atomic.LoadUint64(&m.afterCreateVendorDeliveryCounter)
+	// if default expectation was set then invocations count should be greater than zero
+	if m.CreateVendorDeliveryMock.defaultExpectation != nil && afterCreateVendorDeliveryCounter < 1 {
+		if m.CreateVendorDeliveryMock.defaultExpectation.params == nil {
+			m.t.Errorf("Expected call to ContractShellMock.CreateVendorDelivery at\n%s", m.CreateVendorDeliveryMock.defaultExpectation.returnOrigin)
+		} else {
+			m.t.Errorf("Expected call to ContractShellMock.CreateVendorDelivery at\n%s with params: %#v", m.CreateVendorDeliveryMock.defaultExpectation.expectationOrigins.origin, *m.CreateVendorDeliveryMock.defaultExpectation.params)
+		}
+	}
+	// if func was set then invocations count should be greater than zero
+	if m.funcCreateVendorDelivery != nil && afterCreateVendorDeliveryCounter < 1 {
+		m.t.Errorf("Expected call to ContractShellMock.CreateVendorDelivery at\n%s", m.funcCreateVendorDeliveryOrigin)
+	}
+
+	if !m.CreateVendorDeliveryMock.invocationsDone() && afterCreateVendorDeliveryCounter > 0 {
+		m.t.Errorf("Expected %d calls to ContractShellMock.CreateVendorDelivery at\n%s but found %d calls",
+			mm_atomic.LoadUint64(&m.CreateVendorDeliveryMock.expectedInvocations), m.CreateVendorDeliveryMock.expectedInvocationsOrigin, afterCreateVendorDeliveryCounter)
+	}
+}
+
+type mContractShellMockCreateVendorPayment struct {
+	optional           bool
+	mock               *ContractShellMock
+	defaultExpectation *ContractShellMockCreateVendorPaymentExpectation
+	expectations       []*ContractShellMockCreateVendorPaymentExpectation
+
+	callArgs []*ContractShellMockCreateVendorPaymentParams
+	mutex    sync.RWMutex
+
+	expectedInvocations       uint64
+	expectedInvocationsOrigin string
+}
+
+// ContractShellMockCreateVendorPaymentExpectation specifies expectation struct of the contractShell.CreateVendorPayment
+type ContractShellMockCreateVendorPaymentExpectation struct {
+	mock               *ContractShellMock
+	params             *ContractShellMockCreateVendorPaymentParams
+	paramPtrs          *ContractShellMockCreateVendorPaymentParamPtrs
+	expectationOrigins ContractShellMockCreateVendorPaymentExpectationOrigins
+	results            *ContractShellMockCreateVendorPaymentResults
+	returnOrigin       string
+	Counter            uint64
+}
+
+// ContractShellMockCreateVendorPaymentParams contains parameters of the contractShell.CreateVendorPayment
+type ContractShellMockCreateVendorPaymentParams struct {
+	ctx context.Context
+	in  ledger.ContractVendorPaymentInput
+}
+
+// ContractShellMockCreateVendorPaymentParamPtrs contains pointers to parameters of the contractShell.CreateVendorPayment
+type ContractShellMockCreateVendorPaymentParamPtrs struct {
+	ctx *context.Context
+	in  *ledger.ContractVendorPaymentInput
+}
+
+// ContractShellMockCreateVendorPaymentResults contains results of the contractShell.CreateVendorPayment
+type ContractShellMockCreateVendorPaymentResults struct {
+	c2  ledger.ContractBatch
+	va1 []ledger.Violation
+	err error
+}
+
+// ContractShellMockCreateVendorPaymentOrigins contains origins of expectations of the contractShell.CreateVendorPayment
+type ContractShellMockCreateVendorPaymentExpectationOrigins struct {
+	origin    string
+	originCtx string
+	originIn  string
+}
+
+// Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
+// the test will fail minimock's automatic final call check if the mocked method was not called at least once.
+// Optional() makes method check to work in '0 or more' mode.
+// It is NOT RECOMMENDED to use this option unless you really need it, as default behaviour helps to
+// catch the problems when the expected method call is totally skipped during test run.
+func (mmCreateVendorPayment *mContractShellMockCreateVendorPayment) Optional() *mContractShellMockCreateVendorPayment {
+	mmCreateVendorPayment.optional = true
+	return mmCreateVendorPayment
+}
+
+// Expect sets up expected params for contractShell.CreateVendorPayment
+func (mmCreateVendorPayment *mContractShellMockCreateVendorPayment) Expect(ctx context.Context, in ledger.ContractVendorPaymentInput) *mContractShellMockCreateVendorPayment {
+	if mmCreateVendorPayment.mock.funcCreateVendorPayment != nil {
+		mmCreateVendorPayment.mock.t.Fatalf("ContractShellMock.CreateVendorPayment mock is already set by Set")
+	}
+
+	if mmCreateVendorPayment.defaultExpectation == nil {
+		mmCreateVendorPayment.defaultExpectation = &ContractShellMockCreateVendorPaymentExpectation{}
+	}
+
+	if mmCreateVendorPayment.defaultExpectation.paramPtrs != nil {
+		mmCreateVendorPayment.mock.t.Fatalf("ContractShellMock.CreateVendorPayment mock is already set by ExpectParams functions")
+	}
+
+	mmCreateVendorPayment.defaultExpectation.params = &ContractShellMockCreateVendorPaymentParams{ctx, in}
+	mmCreateVendorPayment.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
+	for _, e := range mmCreateVendorPayment.expectations {
+		if minimock.Equal(e.params, mmCreateVendorPayment.defaultExpectation.params) {
+			mmCreateVendorPayment.mock.t.Fatalf("Expectation set by When has same params: %#v", *mmCreateVendorPayment.defaultExpectation.params)
+		}
+	}
+
+	return mmCreateVendorPayment
+}
+
+// ExpectCtxParam1 sets up expected param ctx for contractShell.CreateVendorPayment
+func (mmCreateVendorPayment *mContractShellMockCreateVendorPayment) ExpectCtxParam1(ctx context.Context) *mContractShellMockCreateVendorPayment {
+	if mmCreateVendorPayment.mock.funcCreateVendorPayment != nil {
+		mmCreateVendorPayment.mock.t.Fatalf("ContractShellMock.CreateVendorPayment mock is already set by Set")
+	}
+
+	if mmCreateVendorPayment.defaultExpectation == nil {
+		mmCreateVendorPayment.defaultExpectation = &ContractShellMockCreateVendorPaymentExpectation{}
+	}
+
+	if mmCreateVendorPayment.defaultExpectation.params != nil {
+		mmCreateVendorPayment.mock.t.Fatalf("ContractShellMock.CreateVendorPayment mock is already set by Expect")
+	}
+
+	if mmCreateVendorPayment.defaultExpectation.paramPtrs == nil {
+		mmCreateVendorPayment.defaultExpectation.paramPtrs = &ContractShellMockCreateVendorPaymentParamPtrs{}
+	}
+	mmCreateVendorPayment.defaultExpectation.paramPtrs.ctx = &ctx
+	mmCreateVendorPayment.defaultExpectation.expectationOrigins.originCtx = minimock.CallerInfo(1)
+
+	return mmCreateVendorPayment
+}
+
+// ExpectInParam2 sets up expected param in for contractShell.CreateVendorPayment
+func (mmCreateVendorPayment *mContractShellMockCreateVendorPayment) ExpectInParam2(in ledger.ContractVendorPaymentInput) *mContractShellMockCreateVendorPayment {
+	if mmCreateVendorPayment.mock.funcCreateVendorPayment != nil {
+		mmCreateVendorPayment.mock.t.Fatalf("ContractShellMock.CreateVendorPayment mock is already set by Set")
+	}
+
+	if mmCreateVendorPayment.defaultExpectation == nil {
+		mmCreateVendorPayment.defaultExpectation = &ContractShellMockCreateVendorPaymentExpectation{}
+	}
+
+	if mmCreateVendorPayment.defaultExpectation.params != nil {
+		mmCreateVendorPayment.mock.t.Fatalf("ContractShellMock.CreateVendorPayment mock is already set by Expect")
+	}
+
+	if mmCreateVendorPayment.defaultExpectation.paramPtrs == nil {
+		mmCreateVendorPayment.defaultExpectation.paramPtrs = &ContractShellMockCreateVendorPaymentParamPtrs{}
+	}
+	mmCreateVendorPayment.defaultExpectation.paramPtrs.in = &in
+	mmCreateVendorPayment.defaultExpectation.expectationOrigins.originIn = minimock.CallerInfo(1)
+
+	return mmCreateVendorPayment
+}
+
+// Inspect accepts an inspector function that has same arguments as the contractShell.CreateVendorPayment
+func (mmCreateVendorPayment *mContractShellMockCreateVendorPayment) Inspect(f func(ctx context.Context, in ledger.ContractVendorPaymentInput)) *mContractShellMockCreateVendorPayment {
+	if mmCreateVendorPayment.mock.inspectFuncCreateVendorPayment != nil {
+		mmCreateVendorPayment.mock.t.Fatalf("Inspect function is already set for ContractShellMock.CreateVendorPayment")
+	}
+
+	mmCreateVendorPayment.mock.inspectFuncCreateVendorPayment = f
+
+	return mmCreateVendorPayment
+}
+
+// Return sets up results that will be returned by contractShell.CreateVendorPayment
+func (mmCreateVendorPayment *mContractShellMockCreateVendorPayment) Return(c2 ledger.ContractBatch, va1 []ledger.Violation, err error) *ContractShellMock {
+	if mmCreateVendorPayment.mock.funcCreateVendorPayment != nil {
+		mmCreateVendorPayment.mock.t.Fatalf("ContractShellMock.CreateVendorPayment mock is already set by Set")
+	}
+
+	if mmCreateVendorPayment.defaultExpectation == nil {
+		mmCreateVendorPayment.defaultExpectation = &ContractShellMockCreateVendorPaymentExpectation{mock: mmCreateVendorPayment.mock}
+	}
+	mmCreateVendorPayment.defaultExpectation.results = &ContractShellMockCreateVendorPaymentResults{c2, va1, err}
+	mmCreateVendorPayment.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
+	return mmCreateVendorPayment.mock
+}
+
+// Set uses given function f to mock the contractShell.CreateVendorPayment method
+func (mmCreateVendorPayment *mContractShellMockCreateVendorPayment) Set(f func(ctx context.Context, in ledger.ContractVendorPaymentInput) (c2 ledger.ContractBatch, va1 []ledger.Violation, err error)) *ContractShellMock {
+	if mmCreateVendorPayment.defaultExpectation != nil {
+		mmCreateVendorPayment.mock.t.Fatalf("Default expectation is already set for the contractShell.CreateVendorPayment method")
+	}
+
+	if len(mmCreateVendorPayment.expectations) > 0 {
+		mmCreateVendorPayment.mock.t.Fatalf("Some expectations are already set for the contractShell.CreateVendorPayment method")
+	}
+
+	mmCreateVendorPayment.mock.funcCreateVendorPayment = f
+	mmCreateVendorPayment.mock.funcCreateVendorPaymentOrigin = minimock.CallerInfo(1)
+	return mmCreateVendorPayment.mock
+}
+
+// When sets expectation for the contractShell.CreateVendorPayment which will trigger the result defined by the following
+// Then helper
+func (mmCreateVendorPayment *mContractShellMockCreateVendorPayment) When(ctx context.Context, in ledger.ContractVendorPaymentInput) *ContractShellMockCreateVendorPaymentExpectation {
+	if mmCreateVendorPayment.mock.funcCreateVendorPayment != nil {
+		mmCreateVendorPayment.mock.t.Fatalf("ContractShellMock.CreateVendorPayment mock is already set by Set")
+	}
+
+	expectation := &ContractShellMockCreateVendorPaymentExpectation{
+		mock:               mmCreateVendorPayment.mock,
+		params:             &ContractShellMockCreateVendorPaymentParams{ctx, in},
+		expectationOrigins: ContractShellMockCreateVendorPaymentExpectationOrigins{origin: minimock.CallerInfo(1)},
+	}
+	mmCreateVendorPayment.expectations = append(mmCreateVendorPayment.expectations, expectation)
+	return expectation
+}
+
+// Then sets up contractShell.CreateVendorPayment return parameters for the expectation previously defined by the When method
+func (e *ContractShellMockCreateVendorPaymentExpectation) Then(c2 ledger.ContractBatch, va1 []ledger.Violation, err error) *ContractShellMock {
+	e.results = &ContractShellMockCreateVendorPaymentResults{c2, va1, err}
+	return e.mock
+}
+
+// Times sets number of times contractShell.CreateVendorPayment should be invoked
+func (mmCreateVendorPayment *mContractShellMockCreateVendorPayment) Times(n uint64) *mContractShellMockCreateVendorPayment {
+	if n == 0 {
+		mmCreateVendorPayment.mock.t.Fatalf("Times of ContractShellMock.CreateVendorPayment mock can not be zero")
+	}
+	mm_atomic.StoreUint64(&mmCreateVendorPayment.expectedInvocations, n)
+	mmCreateVendorPayment.expectedInvocationsOrigin = minimock.CallerInfo(1)
+	return mmCreateVendorPayment
+}
+
+func (mmCreateVendorPayment *mContractShellMockCreateVendorPayment) invocationsDone() bool {
+	if len(mmCreateVendorPayment.expectations) == 0 && mmCreateVendorPayment.defaultExpectation == nil && mmCreateVendorPayment.mock.funcCreateVendorPayment == nil {
+		return true
+	}
+
+	totalInvocations := mm_atomic.LoadUint64(&mmCreateVendorPayment.mock.afterCreateVendorPaymentCounter)
+	expectedInvocations := mm_atomic.LoadUint64(&mmCreateVendorPayment.expectedInvocations)
+
+	return totalInvocations > 0 && (expectedInvocations == 0 || expectedInvocations == totalInvocations)
+}
+
+// CreateVendorPayment implements contractShell
+func (mmCreateVendorPayment *ContractShellMock) CreateVendorPayment(ctx context.Context, in ledger.ContractVendorPaymentInput) (c2 ledger.ContractBatch, va1 []ledger.Violation, err error) {
+	mm_atomic.AddUint64(&mmCreateVendorPayment.beforeCreateVendorPaymentCounter, 1)
+	defer mm_atomic.AddUint64(&mmCreateVendorPayment.afterCreateVendorPaymentCounter, 1)
+
+	mmCreateVendorPayment.t.Helper()
+
+	if mmCreateVendorPayment.inspectFuncCreateVendorPayment != nil {
+		mmCreateVendorPayment.inspectFuncCreateVendorPayment(ctx, in)
+	}
+
+	mm_params := ContractShellMockCreateVendorPaymentParams{ctx, in}
+
+	// Record call args
+	mmCreateVendorPayment.CreateVendorPaymentMock.mutex.Lock()
+	mmCreateVendorPayment.CreateVendorPaymentMock.callArgs = append(mmCreateVendorPayment.CreateVendorPaymentMock.callArgs, &mm_params)
+	mmCreateVendorPayment.CreateVendorPaymentMock.mutex.Unlock()
+
+	for _, e := range mmCreateVendorPayment.CreateVendorPaymentMock.expectations {
+		if minimock.Equal(*e.params, mm_params) {
+			mm_atomic.AddUint64(&e.Counter, 1)
+			return e.results.c2, e.results.va1, e.results.err
+		}
+	}
+
+	if mmCreateVendorPayment.CreateVendorPaymentMock.defaultExpectation != nil {
+		mm_atomic.AddUint64(&mmCreateVendorPayment.CreateVendorPaymentMock.defaultExpectation.Counter, 1)
+		mm_want := mmCreateVendorPayment.CreateVendorPaymentMock.defaultExpectation.params
+		mm_want_ptrs := mmCreateVendorPayment.CreateVendorPaymentMock.defaultExpectation.paramPtrs
+
+		mm_got := ContractShellMockCreateVendorPaymentParams{ctx, in}
+
+		if mm_want_ptrs != nil {
+
+			if mm_want_ptrs.ctx != nil && !minimock.Equal(*mm_want_ptrs.ctx, mm_got.ctx) {
+				mmCreateVendorPayment.t.Errorf("ContractShellMock.CreateVendorPayment got unexpected parameter ctx, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmCreateVendorPayment.CreateVendorPaymentMock.defaultExpectation.expectationOrigins.originCtx, *mm_want_ptrs.ctx, mm_got.ctx, minimock.Diff(*mm_want_ptrs.ctx, mm_got.ctx))
+			}
+
+			if mm_want_ptrs.in != nil && !minimock.Equal(*mm_want_ptrs.in, mm_got.in) {
+				mmCreateVendorPayment.t.Errorf("ContractShellMock.CreateVendorPayment got unexpected parameter in, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmCreateVendorPayment.CreateVendorPaymentMock.defaultExpectation.expectationOrigins.originIn, *mm_want_ptrs.in, mm_got.in, minimock.Diff(*mm_want_ptrs.in, mm_got.in))
+			}
+
+		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
+			mmCreateVendorPayment.t.Errorf("ContractShellMock.CreateVendorPayment got unexpected parameters, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+				mmCreateVendorPayment.CreateVendorPaymentMock.defaultExpectation.expectationOrigins.origin, *mm_want, mm_got, minimock.Diff(*mm_want, mm_got))
+		}
+
+		mm_results := mmCreateVendorPayment.CreateVendorPaymentMock.defaultExpectation.results
+		if mm_results == nil {
+			mmCreateVendorPayment.t.Fatal("No results are set for the ContractShellMock.CreateVendorPayment")
+		}
+		return (*mm_results).c2, (*mm_results).va1, (*mm_results).err
+	}
+	if mmCreateVendorPayment.funcCreateVendorPayment != nil {
+		return mmCreateVendorPayment.funcCreateVendorPayment(ctx, in)
+	}
+	mmCreateVendorPayment.t.Fatalf("Unexpected call to ContractShellMock.CreateVendorPayment. %v %v", ctx, in)
+	return
+}
+
+// CreateVendorPaymentAfterCounter returns a count of finished ContractShellMock.CreateVendorPayment invocations
+func (mmCreateVendorPayment *ContractShellMock) CreateVendorPaymentAfterCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmCreateVendorPayment.afterCreateVendorPaymentCounter)
+}
+
+// CreateVendorPaymentBeforeCounter returns a count of ContractShellMock.CreateVendorPayment invocations
+func (mmCreateVendorPayment *ContractShellMock) CreateVendorPaymentBeforeCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmCreateVendorPayment.beforeCreateVendorPaymentCounter)
+}
+
+// Calls returns a list of arguments used in each call to ContractShellMock.CreateVendorPayment.
+// The list is in the same order as the calls were made (i.e. recent calls have a higher index)
+func (mmCreateVendorPayment *mContractShellMockCreateVendorPayment) Calls() []*ContractShellMockCreateVendorPaymentParams {
+	mmCreateVendorPayment.mutex.RLock()
+
+	argCopy := make([]*ContractShellMockCreateVendorPaymentParams, len(mmCreateVendorPayment.callArgs))
+	copy(argCopy, mmCreateVendorPayment.callArgs)
+
+	mmCreateVendorPayment.mutex.RUnlock()
+
+	return argCopy
+}
+
+// MinimockCreateVendorPaymentDone returns true if the count of the CreateVendorPayment invocations corresponds
+// the number of defined expectations
+func (m *ContractShellMock) MinimockCreateVendorPaymentDone() bool {
+	if m.CreateVendorPaymentMock.optional {
+		// Optional methods provide '0 or more' call count restriction.
+		return true
+	}
+
+	for _, e := range m.CreateVendorPaymentMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			return false
+		}
+	}
+
+	return m.CreateVendorPaymentMock.invocationsDone()
+}
+
+// MinimockCreateVendorPaymentInspect logs each unmet expectation
+func (m *ContractShellMock) MinimockCreateVendorPaymentInspect() {
+	for _, e := range m.CreateVendorPaymentMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			m.t.Errorf("Expected call to ContractShellMock.CreateVendorPayment at\n%s with params: %#v", e.expectationOrigins.origin, *e.params)
+		}
+	}
+
+	afterCreateVendorPaymentCounter := mm_atomic.LoadUint64(&m.afterCreateVendorPaymentCounter)
+	// if default expectation was set then invocations count should be greater than zero
+	if m.CreateVendorPaymentMock.defaultExpectation != nil && afterCreateVendorPaymentCounter < 1 {
+		if m.CreateVendorPaymentMock.defaultExpectation.params == nil {
+			m.t.Errorf("Expected call to ContractShellMock.CreateVendorPayment at\n%s", m.CreateVendorPaymentMock.defaultExpectation.returnOrigin)
+		} else {
+			m.t.Errorf("Expected call to ContractShellMock.CreateVendorPayment at\n%s with params: %#v", m.CreateVendorPaymentMock.defaultExpectation.expectationOrigins.origin, *m.CreateVendorPaymentMock.defaultExpectation.params)
+		}
+	}
+	// if func was set then invocations count should be greater than zero
+	if m.funcCreateVendorPayment != nil && afterCreateVendorPaymentCounter < 1 {
+		m.t.Errorf("Expected call to ContractShellMock.CreateVendorPayment at\n%s", m.funcCreateVendorPaymentOrigin)
+	}
+
+	if !m.CreateVendorPaymentMock.invocationsDone() && afterCreateVendorPaymentCounter > 0 {
+		m.t.Errorf("Expected %d calls to ContractShellMock.CreateVendorPayment at\n%s but found %d calls",
+			mm_atomic.LoadUint64(&m.CreateVendorPaymentMock.expectedInvocations), m.CreateVendorPaymentMock.expectedInvocationsOrigin, afterCreateVendorPaymentCounter)
+	}
+}
+
 type mContractShellMockDeleteContract struct {
 	optional           bool
 	mock               *ContractShellMock
@@ -5234,6 +5982,349 @@ func (m *ContractShellMock) MinimockGetContractBatchInspect() {
 	if !m.GetContractBatchMock.invocationsDone() && afterGetContractBatchCounter > 0 {
 		m.t.Errorf("Expected %d calls to ContractShellMock.GetContractBatch at\n%s but found %d calls",
 			mm_atomic.LoadUint64(&m.GetContractBatchMock.expectedInvocations), m.GetContractBatchMock.expectedInvocationsOrigin, afterGetContractBatchCounter)
+	}
+}
+
+type mContractShellMockGetVendorDefaults struct {
+	optional           bool
+	mock               *ContractShellMock
+	defaultExpectation *ContractShellMockGetVendorDefaultsExpectation
+	expectations       []*ContractShellMockGetVendorDefaultsExpectation
+
+	callArgs []*ContractShellMockGetVendorDefaultsParams
+	mutex    sync.RWMutex
+
+	expectedInvocations       uint64
+	expectedInvocationsOrigin string
+}
+
+// ContractShellMockGetVendorDefaultsExpectation specifies expectation struct of the contractShell.GetVendorDefaults
+type ContractShellMockGetVendorDefaultsExpectation struct {
+	mock               *ContractShellMock
+	params             *ContractShellMockGetVendorDefaultsParams
+	paramPtrs          *ContractShellMockGetVendorDefaultsParamPtrs
+	expectationOrigins ContractShellMockGetVendorDefaultsExpectationOrigins
+	results            *ContractShellMockGetVendorDefaultsResults
+	returnOrigin       string
+	Counter            uint64
+}
+
+// ContractShellMockGetVendorDefaultsParams contains parameters of the contractShell.GetVendorDefaults
+type ContractShellMockGetVendorDefaultsParams struct {
+	ctx context.Context
+	id  ledger.ContractID
+}
+
+// ContractShellMockGetVendorDefaultsParamPtrs contains pointers to parameters of the contractShell.GetVendorDefaults
+type ContractShellMockGetVendorDefaultsParamPtrs struct {
+	ctx *context.Context
+	id  *ledger.ContractID
+}
+
+// ContractShellMockGetVendorDefaultsResults contains results of the contractShell.GetVendorDefaults
+type ContractShellMockGetVendorDefaultsResults struct {
+	v1  ledger.VendorDefaults
+	err error
+}
+
+// ContractShellMockGetVendorDefaultsOrigins contains origins of expectations of the contractShell.GetVendorDefaults
+type ContractShellMockGetVendorDefaultsExpectationOrigins struct {
+	origin    string
+	originCtx string
+	originId  string
+}
+
+// Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
+// the test will fail minimock's automatic final call check if the mocked method was not called at least once.
+// Optional() makes method check to work in '0 or more' mode.
+// It is NOT RECOMMENDED to use this option unless you really need it, as default behaviour helps to
+// catch the problems when the expected method call is totally skipped during test run.
+func (mmGetVendorDefaults *mContractShellMockGetVendorDefaults) Optional() *mContractShellMockGetVendorDefaults {
+	mmGetVendorDefaults.optional = true
+	return mmGetVendorDefaults
+}
+
+// Expect sets up expected params for contractShell.GetVendorDefaults
+func (mmGetVendorDefaults *mContractShellMockGetVendorDefaults) Expect(ctx context.Context, id ledger.ContractID) *mContractShellMockGetVendorDefaults {
+	if mmGetVendorDefaults.mock.funcGetVendorDefaults != nil {
+		mmGetVendorDefaults.mock.t.Fatalf("ContractShellMock.GetVendorDefaults mock is already set by Set")
+	}
+
+	if mmGetVendorDefaults.defaultExpectation == nil {
+		mmGetVendorDefaults.defaultExpectation = &ContractShellMockGetVendorDefaultsExpectation{}
+	}
+
+	if mmGetVendorDefaults.defaultExpectation.paramPtrs != nil {
+		mmGetVendorDefaults.mock.t.Fatalf("ContractShellMock.GetVendorDefaults mock is already set by ExpectParams functions")
+	}
+
+	mmGetVendorDefaults.defaultExpectation.params = &ContractShellMockGetVendorDefaultsParams{ctx, id}
+	mmGetVendorDefaults.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
+	for _, e := range mmGetVendorDefaults.expectations {
+		if minimock.Equal(e.params, mmGetVendorDefaults.defaultExpectation.params) {
+			mmGetVendorDefaults.mock.t.Fatalf("Expectation set by When has same params: %#v", *mmGetVendorDefaults.defaultExpectation.params)
+		}
+	}
+
+	return mmGetVendorDefaults
+}
+
+// ExpectCtxParam1 sets up expected param ctx for contractShell.GetVendorDefaults
+func (mmGetVendorDefaults *mContractShellMockGetVendorDefaults) ExpectCtxParam1(ctx context.Context) *mContractShellMockGetVendorDefaults {
+	if mmGetVendorDefaults.mock.funcGetVendorDefaults != nil {
+		mmGetVendorDefaults.mock.t.Fatalf("ContractShellMock.GetVendorDefaults mock is already set by Set")
+	}
+
+	if mmGetVendorDefaults.defaultExpectation == nil {
+		mmGetVendorDefaults.defaultExpectation = &ContractShellMockGetVendorDefaultsExpectation{}
+	}
+
+	if mmGetVendorDefaults.defaultExpectation.params != nil {
+		mmGetVendorDefaults.mock.t.Fatalf("ContractShellMock.GetVendorDefaults mock is already set by Expect")
+	}
+
+	if mmGetVendorDefaults.defaultExpectation.paramPtrs == nil {
+		mmGetVendorDefaults.defaultExpectation.paramPtrs = &ContractShellMockGetVendorDefaultsParamPtrs{}
+	}
+	mmGetVendorDefaults.defaultExpectation.paramPtrs.ctx = &ctx
+	mmGetVendorDefaults.defaultExpectation.expectationOrigins.originCtx = minimock.CallerInfo(1)
+
+	return mmGetVendorDefaults
+}
+
+// ExpectIdParam2 sets up expected param id for contractShell.GetVendorDefaults
+func (mmGetVendorDefaults *mContractShellMockGetVendorDefaults) ExpectIdParam2(id ledger.ContractID) *mContractShellMockGetVendorDefaults {
+	if mmGetVendorDefaults.mock.funcGetVendorDefaults != nil {
+		mmGetVendorDefaults.mock.t.Fatalf("ContractShellMock.GetVendorDefaults mock is already set by Set")
+	}
+
+	if mmGetVendorDefaults.defaultExpectation == nil {
+		mmGetVendorDefaults.defaultExpectation = &ContractShellMockGetVendorDefaultsExpectation{}
+	}
+
+	if mmGetVendorDefaults.defaultExpectation.params != nil {
+		mmGetVendorDefaults.mock.t.Fatalf("ContractShellMock.GetVendorDefaults mock is already set by Expect")
+	}
+
+	if mmGetVendorDefaults.defaultExpectation.paramPtrs == nil {
+		mmGetVendorDefaults.defaultExpectation.paramPtrs = &ContractShellMockGetVendorDefaultsParamPtrs{}
+	}
+	mmGetVendorDefaults.defaultExpectation.paramPtrs.id = &id
+	mmGetVendorDefaults.defaultExpectation.expectationOrigins.originId = minimock.CallerInfo(1)
+
+	return mmGetVendorDefaults
+}
+
+// Inspect accepts an inspector function that has same arguments as the contractShell.GetVendorDefaults
+func (mmGetVendorDefaults *mContractShellMockGetVendorDefaults) Inspect(f func(ctx context.Context, id ledger.ContractID)) *mContractShellMockGetVendorDefaults {
+	if mmGetVendorDefaults.mock.inspectFuncGetVendorDefaults != nil {
+		mmGetVendorDefaults.mock.t.Fatalf("Inspect function is already set for ContractShellMock.GetVendorDefaults")
+	}
+
+	mmGetVendorDefaults.mock.inspectFuncGetVendorDefaults = f
+
+	return mmGetVendorDefaults
+}
+
+// Return sets up results that will be returned by contractShell.GetVendorDefaults
+func (mmGetVendorDefaults *mContractShellMockGetVendorDefaults) Return(v1 ledger.VendorDefaults, err error) *ContractShellMock {
+	if mmGetVendorDefaults.mock.funcGetVendorDefaults != nil {
+		mmGetVendorDefaults.mock.t.Fatalf("ContractShellMock.GetVendorDefaults mock is already set by Set")
+	}
+
+	if mmGetVendorDefaults.defaultExpectation == nil {
+		mmGetVendorDefaults.defaultExpectation = &ContractShellMockGetVendorDefaultsExpectation{mock: mmGetVendorDefaults.mock}
+	}
+	mmGetVendorDefaults.defaultExpectation.results = &ContractShellMockGetVendorDefaultsResults{v1, err}
+	mmGetVendorDefaults.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
+	return mmGetVendorDefaults.mock
+}
+
+// Set uses given function f to mock the contractShell.GetVendorDefaults method
+func (mmGetVendorDefaults *mContractShellMockGetVendorDefaults) Set(f func(ctx context.Context, id ledger.ContractID) (v1 ledger.VendorDefaults, err error)) *ContractShellMock {
+	if mmGetVendorDefaults.defaultExpectation != nil {
+		mmGetVendorDefaults.mock.t.Fatalf("Default expectation is already set for the contractShell.GetVendorDefaults method")
+	}
+
+	if len(mmGetVendorDefaults.expectations) > 0 {
+		mmGetVendorDefaults.mock.t.Fatalf("Some expectations are already set for the contractShell.GetVendorDefaults method")
+	}
+
+	mmGetVendorDefaults.mock.funcGetVendorDefaults = f
+	mmGetVendorDefaults.mock.funcGetVendorDefaultsOrigin = minimock.CallerInfo(1)
+	return mmGetVendorDefaults.mock
+}
+
+// When sets expectation for the contractShell.GetVendorDefaults which will trigger the result defined by the following
+// Then helper
+func (mmGetVendorDefaults *mContractShellMockGetVendorDefaults) When(ctx context.Context, id ledger.ContractID) *ContractShellMockGetVendorDefaultsExpectation {
+	if mmGetVendorDefaults.mock.funcGetVendorDefaults != nil {
+		mmGetVendorDefaults.mock.t.Fatalf("ContractShellMock.GetVendorDefaults mock is already set by Set")
+	}
+
+	expectation := &ContractShellMockGetVendorDefaultsExpectation{
+		mock:               mmGetVendorDefaults.mock,
+		params:             &ContractShellMockGetVendorDefaultsParams{ctx, id},
+		expectationOrigins: ContractShellMockGetVendorDefaultsExpectationOrigins{origin: minimock.CallerInfo(1)},
+	}
+	mmGetVendorDefaults.expectations = append(mmGetVendorDefaults.expectations, expectation)
+	return expectation
+}
+
+// Then sets up contractShell.GetVendorDefaults return parameters for the expectation previously defined by the When method
+func (e *ContractShellMockGetVendorDefaultsExpectation) Then(v1 ledger.VendorDefaults, err error) *ContractShellMock {
+	e.results = &ContractShellMockGetVendorDefaultsResults{v1, err}
+	return e.mock
+}
+
+// Times sets number of times contractShell.GetVendorDefaults should be invoked
+func (mmGetVendorDefaults *mContractShellMockGetVendorDefaults) Times(n uint64) *mContractShellMockGetVendorDefaults {
+	if n == 0 {
+		mmGetVendorDefaults.mock.t.Fatalf("Times of ContractShellMock.GetVendorDefaults mock can not be zero")
+	}
+	mm_atomic.StoreUint64(&mmGetVendorDefaults.expectedInvocations, n)
+	mmGetVendorDefaults.expectedInvocationsOrigin = minimock.CallerInfo(1)
+	return mmGetVendorDefaults
+}
+
+func (mmGetVendorDefaults *mContractShellMockGetVendorDefaults) invocationsDone() bool {
+	if len(mmGetVendorDefaults.expectations) == 0 && mmGetVendorDefaults.defaultExpectation == nil && mmGetVendorDefaults.mock.funcGetVendorDefaults == nil {
+		return true
+	}
+
+	totalInvocations := mm_atomic.LoadUint64(&mmGetVendorDefaults.mock.afterGetVendorDefaultsCounter)
+	expectedInvocations := mm_atomic.LoadUint64(&mmGetVendorDefaults.expectedInvocations)
+
+	return totalInvocations > 0 && (expectedInvocations == 0 || expectedInvocations == totalInvocations)
+}
+
+// GetVendorDefaults implements contractShell
+func (mmGetVendorDefaults *ContractShellMock) GetVendorDefaults(ctx context.Context, id ledger.ContractID) (v1 ledger.VendorDefaults, err error) {
+	mm_atomic.AddUint64(&mmGetVendorDefaults.beforeGetVendorDefaultsCounter, 1)
+	defer mm_atomic.AddUint64(&mmGetVendorDefaults.afterGetVendorDefaultsCounter, 1)
+
+	mmGetVendorDefaults.t.Helper()
+
+	if mmGetVendorDefaults.inspectFuncGetVendorDefaults != nil {
+		mmGetVendorDefaults.inspectFuncGetVendorDefaults(ctx, id)
+	}
+
+	mm_params := ContractShellMockGetVendorDefaultsParams{ctx, id}
+
+	// Record call args
+	mmGetVendorDefaults.GetVendorDefaultsMock.mutex.Lock()
+	mmGetVendorDefaults.GetVendorDefaultsMock.callArgs = append(mmGetVendorDefaults.GetVendorDefaultsMock.callArgs, &mm_params)
+	mmGetVendorDefaults.GetVendorDefaultsMock.mutex.Unlock()
+
+	for _, e := range mmGetVendorDefaults.GetVendorDefaultsMock.expectations {
+		if minimock.Equal(*e.params, mm_params) {
+			mm_atomic.AddUint64(&e.Counter, 1)
+			return e.results.v1, e.results.err
+		}
+	}
+
+	if mmGetVendorDefaults.GetVendorDefaultsMock.defaultExpectation != nil {
+		mm_atomic.AddUint64(&mmGetVendorDefaults.GetVendorDefaultsMock.defaultExpectation.Counter, 1)
+		mm_want := mmGetVendorDefaults.GetVendorDefaultsMock.defaultExpectation.params
+		mm_want_ptrs := mmGetVendorDefaults.GetVendorDefaultsMock.defaultExpectation.paramPtrs
+
+		mm_got := ContractShellMockGetVendorDefaultsParams{ctx, id}
+
+		if mm_want_ptrs != nil {
+
+			if mm_want_ptrs.ctx != nil && !minimock.Equal(*mm_want_ptrs.ctx, mm_got.ctx) {
+				mmGetVendorDefaults.t.Errorf("ContractShellMock.GetVendorDefaults got unexpected parameter ctx, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmGetVendorDefaults.GetVendorDefaultsMock.defaultExpectation.expectationOrigins.originCtx, *mm_want_ptrs.ctx, mm_got.ctx, minimock.Diff(*mm_want_ptrs.ctx, mm_got.ctx))
+			}
+
+			if mm_want_ptrs.id != nil && !minimock.Equal(*mm_want_ptrs.id, mm_got.id) {
+				mmGetVendorDefaults.t.Errorf("ContractShellMock.GetVendorDefaults got unexpected parameter id, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmGetVendorDefaults.GetVendorDefaultsMock.defaultExpectation.expectationOrigins.originId, *mm_want_ptrs.id, mm_got.id, minimock.Diff(*mm_want_ptrs.id, mm_got.id))
+			}
+
+		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
+			mmGetVendorDefaults.t.Errorf("ContractShellMock.GetVendorDefaults got unexpected parameters, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+				mmGetVendorDefaults.GetVendorDefaultsMock.defaultExpectation.expectationOrigins.origin, *mm_want, mm_got, minimock.Diff(*mm_want, mm_got))
+		}
+
+		mm_results := mmGetVendorDefaults.GetVendorDefaultsMock.defaultExpectation.results
+		if mm_results == nil {
+			mmGetVendorDefaults.t.Fatal("No results are set for the ContractShellMock.GetVendorDefaults")
+		}
+		return (*mm_results).v1, (*mm_results).err
+	}
+	if mmGetVendorDefaults.funcGetVendorDefaults != nil {
+		return mmGetVendorDefaults.funcGetVendorDefaults(ctx, id)
+	}
+	mmGetVendorDefaults.t.Fatalf("Unexpected call to ContractShellMock.GetVendorDefaults. %v %v", ctx, id)
+	return
+}
+
+// GetVendorDefaultsAfterCounter returns a count of finished ContractShellMock.GetVendorDefaults invocations
+func (mmGetVendorDefaults *ContractShellMock) GetVendorDefaultsAfterCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmGetVendorDefaults.afterGetVendorDefaultsCounter)
+}
+
+// GetVendorDefaultsBeforeCounter returns a count of ContractShellMock.GetVendorDefaults invocations
+func (mmGetVendorDefaults *ContractShellMock) GetVendorDefaultsBeforeCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmGetVendorDefaults.beforeGetVendorDefaultsCounter)
+}
+
+// Calls returns a list of arguments used in each call to ContractShellMock.GetVendorDefaults.
+// The list is in the same order as the calls were made (i.e. recent calls have a higher index)
+func (mmGetVendorDefaults *mContractShellMockGetVendorDefaults) Calls() []*ContractShellMockGetVendorDefaultsParams {
+	mmGetVendorDefaults.mutex.RLock()
+
+	argCopy := make([]*ContractShellMockGetVendorDefaultsParams, len(mmGetVendorDefaults.callArgs))
+	copy(argCopy, mmGetVendorDefaults.callArgs)
+
+	mmGetVendorDefaults.mutex.RUnlock()
+
+	return argCopy
+}
+
+// MinimockGetVendorDefaultsDone returns true if the count of the GetVendorDefaults invocations corresponds
+// the number of defined expectations
+func (m *ContractShellMock) MinimockGetVendorDefaultsDone() bool {
+	if m.GetVendorDefaultsMock.optional {
+		// Optional methods provide '0 or more' call count restriction.
+		return true
+	}
+
+	for _, e := range m.GetVendorDefaultsMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			return false
+		}
+	}
+
+	return m.GetVendorDefaultsMock.invocationsDone()
+}
+
+// MinimockGetVendorDefaultsInspect logs each unmet expectation
+func (m *ContractShellMock) MinimockGetVendorDefaultsInspect() {
+	for _, e := range m.GetVendorDefaultsMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			m.t.Errorf("Expected call to ContractShellMock.GetVendorDefaults at\n%s with params: %#v", e.expectationOrigins.origin, *e.params)
+		}
+	}
+
+	afterGetVendorDefaultsCounter := mm_atomic.LoadUint64(&m.afterGetVendorDefaultsCounter)
+	// if default expectation was set then invocations count should be greater than zero
+	if m.GetVendorDefaultsMock.defaultExpectation != nil && afterGetVendorDefaultsCounter < 1 {
+		if m.GetVendorDefaultsMock.defaultExpectation.params == nil {
+			m.t.Errorf("Expected call to ContractShellMock.GetVendorDefaults at\n%s", m.GetVendorDefaultsMock.defaultExpectation.returnOrigin)
+		} else {
+			m.t.Errorf("Expected call to ContractShellMock.GetVendorDefaults at\n%s with params: %#v", m.GetVendorDefaultsMock.defaultExpectation.expectationOrigins.origin, *m.GetVendorDefaultsMock.defaultExpectation.params)
+		}
+	}
+	// if func was set then invocations count should be greater than zero
+	if m.funcGetVendorDefaults != nil && afterGetVendorDefaultsCounter < 1 {
+		m.t.Errorf("Expected call to ContractShellMock.GetVendorDefaults at\n%s", m.funcGetVendorDefaultsOrigin)
+	}
+
+	if !m.GetVendorDefaultsMock.invocationsDone() && afterGetVendorDefaultsCounter > 0 {
+		m.t.Errorf("Expected %d calls to ContractShellMock.GetVendorDefaults at\n%s but found %d calls",
+			mm_atomic.LoadUint64(&m.GetVendorDefaultsMock.expectedInvocations), m.GetVendorDefaultsMock.expectedInvocationsOrigin, afterGetVendorDefaultsCounter)
 	}
 }
 
@@ -7542,6 +8633,349 @@ func (m *ContractShellMock) MinimockListContractsInspect() {
 	if !m.ListContractsMock.invocationsDone() && afterListContractsCounter > 0 {
 		m.t.Errorf("Expected %d calls to ContractShellMock.ListContracts at\n%s but found %d calls",
 			mm_atomic.LoadUint64(&m.ListContractsMock.expectedInvocations), m.ListContractsMock.expectedInvocationsOrigin, afterListContractsCounter)
+	}
+}
+
+type mContractShellMockListNearestContractOperations struct {
+	optional           bool
+	mock               *ContractShellMock
+	defaultExpectation *ContractShellMockListNearestContractOperationsExpectation
+	expectations       []*ContractShellMockListNearestContractOperationsExpectation
+
+	callArgs []*ContractShellMockListNearestContractOperationsParams
+	mutex    sync.RWMutex
+
+	expectedInvocations       uint64
+	expectedInvocationsOrigin string
+}
+
+// ContractShellMockListNearestContractOperationsExpectation specifies expectation struct of the contractShell.ListNearestContractOperations
+type ContractShellMockListNearestContractOperationsExpectation struct {
+	mock               *ContractShellMock
+	params             *ContractShellMockListNearestContractOperationsParams
+	paramPtrs          *ContractShellMockListNearestContractOperationsParamPtrs
+	expectationOrigins ContractShellMockListNearestContractOperationsExpectationOrigins
+	results            *ContractShellMockListNearestContractOperationsResults
+	returnOrigin       string
+	Counter            uint64
+}
+
+// ContractShellMockListNearestContractOperationsParams contains parameters of the contractShell.ListNearestContractOperations
+type ContractShellMockListNearestContractOperationsParams struct {
+	ctx        context.Context
+	notifyOnly bool
+}
+
+// ContractShellMockListNearestContractOperationsParamPtrs contains pointers to parameters of the contractShell.ListNearestContractOperations
+type ContractShellMockListNearestContractOperationsParamPtrs struct {
+	ctx        *context.Context
+	notifyOnly *bool
+}
+
+// ContractShellMockListNearestContractOperationsResults contains results of the contractShell.ListNearestContractOperations
+type ContractShellMockListNearestContractOperationsResults struct {
+	na1 []ledger.NearestContractOperation
+	err error
+}
+
+// ContractShellMockListNearestContractOperationsOrigins contains origins of expectations of the contractShell.ListNearestContractOperations
+type ContractShellMockListNearestContractOperationsExpectationOrigins struct {
+	origin           string
+	originCtx        string
+	originNotifyOnly string
+}
+
+// Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
+// the test will fail minimock's automatic final call check if the mocked method was not called at least once.
+// Optional() makes method check to work in '0 or more' mode.
+// It is NOT RECOMMENDED to use this option unless you really need it, as default behaviour helps to
+// catch the problems when the expected method call is totally skipped during test run.
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) Optional() *mContractShellMockListNearestContractOperations {
+	mmListNearestContractOperations.optional = true
+	return mmListNearestContractOperations
+}
+
+// Expect sets up expected params for contractShell.ListNearestContractOperations
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) Expect(ctx context.Context, notifyOnly bool) *mContractShellMockListNearestContractOperations {
+	if mmListNearestContractOperations.mock.funcListNearestContractOperations != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by Set")
+	}
+
+	if mmListNearestContractOperations.defaultExpectation == nil {
+		mmListNearestContractOperations.defaultExpectation = &ContractShellMockListNearestContractOperationsExpectation{}
+	}
+
+	if mmListNearestContractOperations.defaultExpectation.paramPtrs != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by ExpectParams functions")
+	}
+
+	mmListNearestContractOperations.defaultExpectation.params = &ContractShellMockListNearestContractOperationsParams{ctx, notifyOnly}
+	mmListNearestContractOperations.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
+	for _, e := range mmListNearestContractOperations.expectations {
+		if minimock.Equal(e.params, mmListNearestContractOperations.defaultExpectation.params) {
+			mmListNearestContractOperations.mock.t.Fatalf("Expectation set by When has same params: %#v", *mmListNearestContractOperations.defaultExpectation.params)
+		}
+	}
+
+	return mmListNearestContractOperations
+}
+
+// ExpectCtxParam1 sets up expected param ctx for contractShell.ListNearestContractOperations
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) ExpectCtxParam1(ctx context.Context) *mContractShellMockListNearestContractOperations {
+	if mmListNearestContractOperations.mock.funcListNearestContractOperations != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by Set")
+	}
+
+	if mmListNearestContractOperations.defaultExpectation == nil {
+		mmListNearestContractOperations.defaultExpectation = &ContractShellMockListNearestContractOperationsExpectation{}
+	}
+
+	if mmListNearestContractOperations.defaultExpectation.params != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by Expect")
+	}
+
+	if mmListNearestContractOperations.defaultExpectation.paramPtrs == nil {
+		mmListNearestContractOperations.defaultExpectation.paramPtrs = &ContractShellMockListNearestContractOperationsParamPtrs{}
+	}
+	mmListNearestContractOperations.defaultExpectation.paramPtrs.ctx = &ctx
+	mmListNearestContractOperations.defaultExpectation.expectationOrigins.originCtx = minimock.CallerInfo(1)
+
+	return mmListNearestContractOperations
+}
+
+// ExpectNotifyOnlyParam2 sets up expected param notifyOnly for contractShell.ListNearestContractOperations
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) ExpectNotifyOnlyParam2(notifyOnly bool) *mContractShellMockListNearestContractOperations {
+	if mmListNearestContractOperations.mock.funcListNearestContractOperations != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by Set")
+	}
+
+	if mmListNearestContractOperations.defaultExpectation == nil {
+		mmListNearestContractOperations.defaultExpectation = &ContractShellMockListNearestContractOperationsExpectation{}
+	}
+
+	if mmListNearestContractOperations.defaultExpectation.params != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by Expect")
+	}
+
+	if mmListNearestContractOperations.defaultExpectation.paramPtrs == nil {
+		mmListNearestContractOperations.defaultExpectation.paramPtrs = &ContractShellMockListNearestContractOperationsParamPtrs{}
+	}
+	mmListNearestContractOperations.defaultExpectation.paramPtrs.notifyOnly = &notifyOnly
+	mmListNearestContractOperations.defaultExpectation.expectationOrigins.originNotifyOnly = minimock.CallerInfo(1)
+
+	return mmListNearestContractOperations
+}
+
+// Inspect accepts an inspector function that has same arguments as the contractShell.ListNearestContractOperations
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) Inspect(f func(ctx context.Context, notifyOnly bool)) *mContractShellMockListNearestContractOperations {
+	if mmListNearestContractOperations.mock.inspectFuncListNearestContractOperations != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("Inspect function is already set for ContractShellMock.ListNearestContractOperations")
+	}
+
+	mmListNearestContractOperations.mock.inspectFuncListNearestContractOperations = f
+
+	return mmListNearestContractOperations
+}
+
+// Return sets up results that will be returned by contractShell.ListNearestContractOperations
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) Return(na1 []ledger.NearestContractOperation, err error) *ContractShellMock {
+	if mmListNearestContractOperations.mock.funcListNearestContractOperations != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by Set")
+	}
+
+	if mmListNearestContractOperations.defaultExpectation == nil {
+		mmListNearestContractOperations.defaultExpectation = &ContractShellMockListNearestContractOperationsExpectation{mock: mmListNearestContractOperations.mock}
+	}
+	mmListNearestContractOperations.defaultExpectation.results = &ContractShellMockListNearestContractOperationsResults{na1, err}
+	mmListNearestContractOperations.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
+	return mmListNearestContractOperations.mock
+}
+
+// Set uses given function f to mock the contractShell.ListNearestContractOperations method
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) Set(f func(ctx context.Context, notifyOnly bool) (na1 []ledger.NearestContractOperation, err error)) *ContractShellMock {
+	if mmListNearestContractOperations.defaultExpectation != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("Default expectation is already set for the contractShell.ListNearestContractOperations method")
+	}
+
+	if len(mmListNearestContractOperations.expectations) > 0 {
+		mmListNearestContractOperations.mock.t.Fatalf("Some expectations are already set for the contractShell.ListNearestContractOperations method")
+	}
+
+	mmListNearestContractOperations.mock.funcListNearestContractOperations = f
+	mmListNearestContractOperations.mock.funcListNearestContractOperationsOrigin = minimock.CallerInfo(1)
+	return mmListNearestContractOperations.mock
+}
+
+// When sets expectation for the contractShell.ListNearestContractOperations which will trigger the result defined by the following
+// Then helper
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) When(ctx context.Context, notifyOnly bool) *ContractShellMockListNearestContractOperationsExpectation {
+	if mmListNearestContractOperations.mock.funcListNearestContractOperations != nil {
+		mmListNearestContractOperations.mock.t.Fatalf("ContractShellMock.ListNearestContractOperations mock is already set by Set")
+	}
+
+	expectation := &ContractShellMockListNearestContractOperationsExpectation{
+		mock:               mmListNearestContractOperations.mock,
+		params:             &ContractShellMockListNearestContractOperationsParams{ctx, notifyOnly},
+		expectationOrigins: ContractShellMockListNearestContractOperationsExpectationOrigins{origin: minimock.CallerInfo(1)},
+	}
+	mmListNearestContractOperations.expectations = append(mmListNearestContractOperations.expectations, expectation)
+	return expectation
+}
+
+// Then sets up contractShell.ListNearestContractOperations return parameters for the expectation previously defined by the When method
+func (e *ContractShellMockListNearestContractOperationsExpectation) Then(na1 []ledger.NearestContractOperation, err error) *ContractShellMock {
+	e.results = &ContractShellMockListNearestContractOperationsResults{na1, err}
+	return e.mock
+}
+
+// Times sets number of times contractShell.ListNearestContractOperations should be invoked
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) Times(n uint64) *mContractShellMockListNearestContractOperations {
+	if n == 0 {
+		mmListNearestContractOperations.mock.t.Fatalf("Times of ContractShellMock.ListNearestContractOperations mock can not be zero")
+	}
+	mm_atomic.StoreUint64(&mmListNearestContractOperations.expectedInvocations, n)
+	mmListNearestContractOperations.expectedInvocationsOrigin = minimock.CallerInfo(1)
+	return mmListNearestContractOperations
+}
+
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) invocationsDone() bool {
+	if len(mmListNearestContractOperations.expectations) == 0 && mmListNearestContractOperations.defaultExpectation == nil && mmListNearestContractOperations.mock.funcListNearestContractOperations == nil {
+		return true
+	}
+
+	totalInvocations := mm_atomic.LoadUint64(&mmListNearestContractOperations.mock.afterListNearestContractOperationsCounter)
+	expectedInvocations := mm_atomic.LoadUint64(&mmListNearestContractOperations.expectedInvocations)
+
+	return totalInvocations > 0 && (expectedInvocations == 0 || expectedInvocations == totalInvocations)
+}
+
+// ListNearestContractOperations implements contractShell
+func (mmListNearestContractOperations *ContractShellMock) ListNearestContractOperations(ctx context.Context, notifyOnly bool) (na1 []ledger.NearestContractOperation, err error) {
+	mm_atomic.AddUint64(&mmListNearestContractOperations.beforeListNearestContractOperationsCounter, 1)
+	defer mm_atomic.AddUint64(&mmListNearestContractOperations.afterListNearestContractOperationsCounter, 1)
+
+	mmListNearestContractOperations.t.Helper()
+
+	if mmListNearestContractOperations.inspectFuncListNearestContractOperations != nil {
+		mmListNearestContractOperations.inspectFuncListNearestContractOperations(ctx, notifyOnly)
+	}
+
+	mm_params := ContractShellMockListNearestContractOperationsParams{ctx, notifyOnly}
+
+	// Record call args
+	mmListNearestContractOperations.ListNearestContractOperationsMock.mutex.Lock()
+	mmListNearestContractOperations.ListNearestContractOperationsMock.callArgs = append(mmListNearestContractOperations.ListNearestContractOperationsMock.callArgs, &mm_params)
+	mmListNearestContractOperations.ListNearestContractOperationsMock.mutex.Unlock()
+
+	for _, e := range mmListNearestContractOperations.ListNearestContractOperationsMock.expectations {
+		if minimock.Equal(*e.params, mm_params) {
+			mm_atomic.AddUint64(&e.Counter, 1)
+			return e.results.na1, e.results.err
+		}
+	}
+
+	if mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation != nil {
+		mm_atomic.AddUint64(&mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation.Counter, 1)
+		mm_want := mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation.params
+		mm_want_ptrs := mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation.paramPtrs
+
+		mm_got := ContractShellMockListNearestContractOperationsParams{ctx, notifyOnly}
+
+		if mm_want_ptrs != nil {
+
+			if mm_want_ptrs.ctx != nil && !minimock.Equal(*mm_want_ptrs.ctx, mm_got.ctx) {
+				mmListNearestContractOperations.t.Errorf("ContractShellMock.ListNearestContractOperations got unexpected parameter ctx, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation.expectationOrigins.originCtx, *mm_want_ptrs.ctx, mm_got.ctx, minimock.Diff(*mm_want_ptrs.ctx, mm_got.ctx))
+			}
+
+			if mm_want_ptrs.notifyOnly != nil && !minimock.Equal(*mm_want_ptrs.notifyOnly, mm_got.notifyOnly) {
+				mmListNearestContractOperations.t.Errorf("ContractShellMock.ListNearestContractOperations got unexpected parameter notifyOnly, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation.expectationOrigins.originNotifyOnly, *mm_want_ptrs.notifyOnly, mm_got.notifyOnly, minimock.Diff(*mm_want_ptrs.notifyOnly, mm_got.notifyOnly))
+			}
+
+		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
+			mmListNearestContractOperations.t.Errorf("ContractShellMock.ListNearestContractOperations got unexpected parameters, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+				mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation.expectationOrigins.origin, *mm_want, mm_got, minimock.Diff(*mm_want, mm_got))
+		}
+
+		mm_results := mmListNearestContractOperations.ListNearestContractOperationsMock.defaultExpectation.results
+		if mm_results == nil {
+			mmListNearestContractOperations.t.Fatal("No results are set for the ContractShellMock.ListNearestContractOperations")
+		}
+		return (*mm_results).na1, (*mm_results).err
+	}
+	if mmListNearestContractOperations.funcListNearestContractOperations != nil {
+		return mmListNearestContractOperations.funcListNearestContractOperations(ctx, notifyOnly)
+	}
+	mmListNearestContractOperations.t.Fatalf("Unexpected call to ContractShellMock.ListNearestContractOperations. %v %v", ctx, notifyOnly)
+	return
+}
+
+// ListNearestContractOperationsAfterCounter returns a count of finished ContractShellMock.ListNearestContractOperations invocations
+func (mmListNearestContractOperations *ContractShellMock) ListNearestContractOperationsAfterCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmListNearestContractOperations.afterListNearestContractOperationsCounter)
+}
+
+// ListNearestContractOperationsBeforeCounter returns a count of ContractShellMock.ListNearestContractOperations invocations
+func (mmListNearestContractOperations *ContractShellMock) ListNearestContractOperationsBeforeCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmListNearestContractOperations.beforeListNearestContractOperationsCounter)
+}
+
+// Calls returns a list of arguments used in each call to ContractShellMock.ListNearestContractOperations.
+// The list is in the same order as the calls were made (i.e. recent calls have a higher index)
+func (mmListNearestContractOperations *mContractShellMockListNearestContractOperations) Calls() []*ContractShellMockListNearestContractOperationsParams {
+	mmListNearestContractOperations.mutex.RLock()
+
+	argCopy := make([]*ContractShellMockListNearestContractOperationsParams, len(mmListNearestContractOperations.callArgs))
+	copy(argCopy, mmListNearestContractOperations.callArgs)
+
+	mmListNearestContractOperations.mutex.RUnlock()
+
+	return argCopy
+}
+
+// MinimockListNearestContractOperationsDone returns true if the count of the ListNearestContractOperations invocations corresponds
+// the number of defined expectations
+func (m *ContractShellMock) MinimockListNearestContractOperationsDone() bool {
+	if m.ListNearestContractOperationsMock.optional {
+		// Optional methods provide '0 or more' call count restriction.
+		return true
+	}
+
+	for _, e := range m.ListNearestContractOperationsMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			return false
+		}
+	}
+
+	return m.ListNearestContractOperationsMock.invocationsDone()
+}
+
+// MinimockListNearestContractOperationsInspect logs each unmet expectation
+func (m *ContractShellMock) MinimockListNearestContractOperationsInspect() {
+	for _, e := range m.ListNearestContractOperationsMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			m.t.Errorf("Expected call to ContractShellMock.ListNearestContractOperations at\n%s with params: %#v", e.expectationOrigins.origin, *e.params)
+		}
+	}
+
+	afterListNearestContractOperationsCounter := mm_atomic.LoadUint64(&m.afterListNearestContractOperationsCounter)
+	// if default expectation was set then invocations count should be greater than zero
+	if m.ListNearestContractOperationsMock.defaultExpectation != nil && afterListNearestContractOperationsCounter < 1 {
+		if m.ListNearestContractOperationsMock.defaultExpectation.params == nil {
+			m.t.Errorf("Expected call to ContractShellMock.ListNearestContractOperations at\n%s", m.ListNearestContractOperationsMock.defaultExpectation.returnOrigin)
+		} else {
+			m.t.Errorf("Expected call to ContractShellMock.ListNearestContractOperations at\n%s with params: %#v", m.ListNearestContractOperationsMock.defaultExpectation.expectationOrigins.origin, *m.ListNearestContractOperationsMock.defaultExpectation.params)
+		}
+	}
+	// if func was set then invocations count should be greater than zero
+	if m.funcListNearestContractOperations != nil && afterListNearestContractOperationsCounter < 1 {
+		m.t.Errorf("Expected call to ContractShellMock.ListNearestContractOperations at\n%s", m.funcListNearestContractOperationsOrigin)
+	}
+
+	if !m.ListNearestContractOperationsMock.invocationsDone() && afterListNearestContractOperationsCounter > 0 {
+		m.t.Errorf("Expected %d calls to ContractShellMock.ListNearestContractOperations at\n%s but found %d calls",
+			mm_atomic.LoadUint64(&m.ListNearestContractOperationsMock.expectedInvocations), m.ListNearestContractOperationsMock.expectedInvocationsOrigin, afterListNearestContractOperationsCounter)
 	}
 }
 
@@ -11983,6 +13417,756 @@ func (m *ContractShellMock) MinimockUpdateStateOperationInspect() {
 	}
 }
 
+type mContractShellMockUpdateVendorDelivery struct {
+	optional           bool
+	mock               *ContractShellMock
+	defaultExpectation *ContractShellMockUpdateVendorDeliveryExpectation
+	expectations       []*ContractShellMockUpdateVendorDeliveryExpectation
+
+	callArgs []*ContractShellMockUpdateVendorDeliveryParams
+	mutex    sync.RWMutex
+
+	expectedInvocations       uint64
+	expectedInvocationsOrigin string
+}
+
+// ContractShellMockUpdateVendorDeliveryExpectation specifies expectation struct of the contractShell.UpdateVendorDelivery
+type ContractShellMockUpdateVendorDeliveryExpectation struct {
+	mock               *ContractShellMock
+	params             *ContractShellMockUpdateVendorDeliveryParams
+	paramPtrs          *ContractShellMockUpdateVendorDeliveryParamPtrs
+	expectationOrigins ContractShellMockUpdateVendorDeliveryExpectationOrigins
+	results            *ContractShellMockUpdateVendorDeliveryResults
+	returnOrigin       string
+	Counter            uint64
+}
+
+// ContractShellMockUpdateVendorDeliveryParams contains parameters of the contractShell.UpdateVendorDelivery
+type ContractShellMockUpdateVendorDeliveryParams struct {
+	ctx context.Context
+	id  ledger.ContractBatchID
+	in  ledger.ContractVendorDeliveryInput
+}
+
+// ContractShellMockUpdateVendorDeliveryParamPtrs contains pointers to parameters of the contractShell.UpdateVendorDelivery
+type ContractShellMockUpdateVendorDeliveryParamPtrs struct {
+	ctx *context.Context
+	id  *ledger.ContractBatchID
+	in  *ledger.ContractVendorDeliveryInput
+}
+
+// ContractShellMockUpdateVendorDeliveryResults contains results of the contractShell.UpdateVendorDelivery
+type ContractShellMockUpdateVendorDeliveryResults struct {
+	c2  ledger.ContractBatch
+	va1 []ledger.Violation
+	err error
+}
+
+// ContractShellMockUpdateVendorDeliveryOrigins contains origins of expectations of the contractShell.UpdateVendorDelivery
+type ContractShellMockUpdateVendorDeliveryExpectationOrigins struct {
+	origin    string
+	originCtx string
+	originId  string
+	originIn  string
+}
+
+// Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
+// the test will fail minimock's automatic final call check if the mocked method was not called at least once.
+// Optional() makes method check to work in '0 or more' mode.
+// It is NOT RECOMMENDED to use this option unless you really need it, as default behaviour helps to
+// catch the problems when the expected method call is totally skipped during test run.
+func (mmUpdateVendorDelivery *mContractShellMockUpdateVendorDelivery) Optional() *mContractShellMockUpdateVendorDelivery {
+	mmUpdateVendorDelivery.optional = true
+	return mmUpdateVendorDelivery
+}
+
+// Expect sets up expected params for contractShell.UpdateVendorDelivery
+func (mmUpdateVendorDelivery *mContractShellMockUpdateVendorDelivery) Expect(ctx context.Context, id ledger.ContractBatchID, in ledger.ContractVendorDeliveryInput) *mContractShellMockUpdateVendorDelivery {
+	if mmUpdateVendorDelivery.mock.funcUpdateVendorDelivery != nil {
+		mmUpdateVendorDelivery.mock.t.Fatalf("ContractShellMock.UpdateVendorDelivery mock is already set by Set")
+	}
+
+	if mmUpdateVendorDelivery.defaultExpectation == nil {
+		mmUpdateVendorDelivery.defaultExpectation = &ContractShellMockUpdateVendorDeliveryExpectation{}
+	}
+
+	if mmUpdateVendorDelivery.defaultExpectation.paramPtrs != nil {
+		mmUpdateVendorDelivery.mock.t.Fatalf("ContractShellMock.UpdateVendorDelivery mock is already set by ExpectParams functions")
+	}
+
+	mmUpdateVendorDelivery.defaultExpectation.params = &ContractShellMockUpdateVendorDeliveryParams{ctx, id, in}
+	mmUpdateVendorDelivery.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
+	for _, e := range mmUpdateVendorDelivery.expectations {
+		if minimock.Equal(e.params, mmUpdateVendorDelivery.defaultExpectation.params) {
+			mmUpdateVendorDelivery.mock.t.Fatalf("Expectation set by When has same params: %#v", *mmUpdateVendorDelivery.defaultExpectation.params)
+		}
+	}
+
+	return mmUpdateVendorDelivery
+}
+
+// ExpectCtxParam1 sets up expected param ctx for contractShell.UpdateVendorDelivery
+func (mmUpdateVendorDelivery *mContractShellMockUpdateVendorDelivery) ExpectCtxParam1(ctx context.Context) *mContractShellMockUpdateVendorDelivery {
+	if mmUpdateVendorDelivery.mock.funcUpdateVendorDelivery != nil {
+		mmUpdateVendorDelivery.mock.t.Fatalf("ContractShellMock.UpdateVendorDelivery mock is already set by Set")
+	}
+
+	if mmUpdateVendorDelivery.defaultExpectation == nil {
+		mmUpdateVendorDelivery.defaultExpectation = &ContractShellMockUpdateVendorDeliveryExpectation{}
+	}
+
+	if mmUpdateVendorDelivery.defaultExpectation.params != nil {
+		mmUpdateVendorDelivery.mock.t.Fatalf("ContractShellMock.UpdateVendorDelivery mock is already set by Expect")
+	}
+
+	if mmUpdateVendorDelivery.defaultExpectation.paramPtrs == nil {
+		mmUpdateVendorDelivery.defaultExpectation.paramPtrs = &ContractShellMockUpdateVendorDeliveryParamPtrs{}
+	}
+	mmUpdateVendorDelivery.defaultExpectation.paramPtrs.ctx = &ctx
+	mmUpdateVendorDelivery.defaultExpectation.expectationOrigins.originCtx = minimock.CallerInfo(1)
+
+	return mmUpdateVendorDelivery
+}
+
+// ExpectIdParam2 sets up expected param id for contractShell.UpdateVendorDelivery
+func (mmUpdateVendorDelivery *mContractShellMockUpdateVendorDelivery) ExpectIdParam2(id ledger.ContractBatchID) *mContractShellMockUpdateVendorDelivery {
+	if mmUpdateVendorDelivery.mock.funcUpdateVendorDelivery != nil {
+		mmUpdateVendorDelivery.mock.t.Fatalf("ContractShellMock.UpdateVendorDelivery mock is already set by Set")
+	}
+
+	if mmUpdateVendorDelivery.defaultExpectation == nil {
+		mmUpdateVendorDelivery.defaultExpectation = &ContractShellMockUpdateVendorDeliveryExpectation{}
+	}
+
+	if mmUpdateVendorDelivery.defaultExpectation.params != nil {
+		mmUpdateVendorDelivery.mock.t.Fatalf("ContractShellMock.UpdateVendorDelivery mock is already set by Expect")
+	}
+
+	if mmUpdateVendorDelivery.defaultExpectation.paramPtrs == nil {
+		mmUpdateVendorDelivery.defaultExpectation.paramPtrs = &ContractShellMockUpdateVendorDeliveryParamPtrs{}
+	}
+	mmUpdateVendorDelivery.defaultExpectation.paramPtrs.id = &id
+	mmUpdateVendorDelivery.defaultExpectation.expectationOrigins.originId = minimock.CallerInfo(1)
+
+	return mmUpdateVendorDelivery
+}
+
+// ExpectInParam3 sets up expected param in for contractShell.UpdateVendorDelivery
+func (mmUpdateVendorDelivery *mContractShellMockUpdateVendorDelivery) ExpectInParam3(in ledger.ContractVendorDeliveryInput) *mContractShellMockUpdateVendorDelivery {
+	if mmUpdateVendorDelivery.mock.funcUpdateVendorDelivery != nil {
+		mmUpdateVendorDelivery.mock.t.Fatalf("ContractShellMock.UpdateVendorDelivery mock is already set by Set")
+	}
+
+	if mmUpdateVendorDelivery.defaultExpectation == nil {
+		mmUpdateVendorDelivery.defaultExpectation = &ContractShellMockUpdateVendorDeliveryExpectation{}
+	}
+
+	if mmUpdateVendorDelivery.defaultExpectation.params != nil {
+		mmUpdateVendorDelivery.mock.t.Fatalf("ContractShellMock.UpdateVendorDelivery mock is already set by Expect")
+	}
+
+	if mmUpdateVendorDelivery.defaultExpectation.paramPtrs == nil {
+		mmUpdateVendorDelivery.defaultExpectation.paramPtrs = &ContractShellMockUpdateVendorDeliveryParamPtrs{}
+	}
+	mmUpdateVendorDelivery.defaultExpectation.paramPtrs.in = &in
+	mmUpdateVendorDelivery.defaultExpectation.expectationOrigins.originIn = minimock.CallerInfo(1)
+
+	return mmUpdateVendorDelivery
+}
+
+// Inspect accepts an inspector function that has same arguments as the contractShell.UpdateVendorDelivery
+func (mmUpdateVendorDelivery *mContractShellMockUpdateVendorDelivery) Inspect(f func(ctx context.Context, id ledger.ContractBatchID, in ledger.ContractVendorDeliveryInput)) *mContractShellMockUpdateVendorDelivery {
+	if mmUpdateVendorDelivery.mock.inspectFuncUpdateVendorDelivery != nil {
+		mmUpdateVendorDelivery.mock.t.Fatalf("Inspect function is already set for ContractShellMock.UpdateVendorDelivery")
+	}
+
+	mmUpdateVendorDelivery.mock.inspectFuncUpdateVendorDelivery = f
+
+	return mmUpdateVendorDelivery
+}
+
+// Return sets up results that will be returned by contractShell.UpdateVendorDelivery
+func (mmUpdateVendorDelivery *mContractShellMockUpdateVendorDelivery) Return(c2 ledger.ContractBatch, va1 []ledger.Violation, err error) *ContractShellMock {
+	if mmUpdateVendorDelivery.mock.funcUpdateVendorDelivery != nil {
+		mmUpdateVendorDelivery.mock.t.Fatalf("ContractShellMock.UpdateVendorDelivery mock is already set by Set")
+	}
+
+	if mmUpdateVendorDelivery.defaultExpectation == nil {
+		mmUpdateVendorDelivery.defaultExpectation = &ContractShellMockUpdateVendorDeliveryExpectation{mock: mmUpdateVendorDelivery.mock}
+	}
+	mmUpdateVendorDelivery.defaultExpectation.results = &ContractShellMockUpdateVendorDeliveryResults{c2, va1, err}
+	mmUpdateVendorDelivery.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
+	return mmUpdateVendorDelivery.mock
+}
+
+// Set uses given function f to mock the contractShell.UpdateVendorDelivery method
+func (mmUpdateVendorDelivery *mContractShellMockUpdateVendorDelivery) Set(f func(ctx context.Context, id ledger.ContractBatchID, in ledger.ContractVendorDeliveryInput) (c2 ledger.ContractBatch, va1 []ledger.Violation, err error)) *ContractShellMock {
+	if mmUpdateVendorDelivery.defaultExpectation != nil {
+		mmUpdateVendorDelivery.mock.t.Fatalf("Default expectation is already set for the contractShell.UpdateVendorDelivery method")
+	}
+
+	if len(mmUpdateVendorDelivery.expectations) > 0 {
+		mmUpdateVendorDelivery.mock.t.Fatalf("Some expectations are already set for the contractShell.UpdateVendorDelivery method")
+	}
+
+	mmUpdateVendorDelivery.mock.funcUpdateVendorDelivery = f
+	mmUpdateVendorDelivery.mock.funcUpdateVendorDeliveryOrigin = minimock.CallerInfo(1)
+	return mmUpdateVendorDelivery.mock
+}
+
+// When sets expectation for the contractShell.UpdateVendorDelivery which will trigger the result defined by the following
+// Then helper
+func (mmUpdateVendorDelivery *mContractShellMockUpdateVendorDelivery) When(ctx context.Context, id ledger.ContractBatchID, in ledger.ContractVendorDeliveryInput) *ContractShellMockUpdateVendorDeliveryExpectation {
+	if mmUpdateVendorDelivery.mock.funcUpdateVendorDelivery != nil {
+		mmUpdateVendorDelivery.mock.t.Fatalf("ContractShellMock.UpdateVendorDelivery mock is already set by Set")
+	}
+
+	expectation := &ContractShellMockUpdateVendorDeliveryExpectation{
+		mock:               mmUpdateVendorDelivery.mock,
+		params:             &ContractShellMockUpdateVendorDeliveryParams{ctx, id, in},
+		expectationOrigins: ContractShellMockUpdateVendorDeliveryExpectationOrigins{origin: minimock.CallerInfo(1)},
+	}
+	mmUpdateVendorDelivery.expectations = append(mmUpdateVendorDelivery.expectations, expectation)
+	return expectation
+}
+
+// Then sets up contractShell.UpdateVendorDelivery return parameters for the expectation previously defined by the When method
+func (e *ContractShellMockUpdateVendorDeliveryExpectation) Then(c2 ledger.ContractBatch, va1 []ledger.Violation, err error) *ContractShellMock {
+	e.results = &ContractShellMockUpdateVendorDeliveryResults{c2, va1, err}
+	return e.mock
+}
+
+// Times sets number of times contractShell.UpdateVendorDelivery should be invoked
+func (mmUpdateVendorDelivery *mContractShellMockUpdateVendorDelivery) Times(n uint64) *mContractShellMockUpdateVendorDelivery {
+	if n == 0 {
+		mmUpdateVendorDelivery.mock.t.Fatalf("Times of ContractShellMock.UpdateVendorDelivery mock can not be zero")
+	}
+	mm_atomic.StoreUint64(&mmUpdateVendorDelivery.expectedInvocations, n)
+	mmUpdateVendorDelivery.expectedInvocationsOrigin = minimock.CallerInfo(1)
+	return mmUpdateVendorDelivery
+}
+
+func (mmUpdateVendorDelivery *mContractShellMockUpdateVendorDelivery) invocationsDone() bool {
+	if len(mmUpdateVendorDelivery.expectations) == 0 && mmUpdateVendorDelivery.defaultExpectation == nil && mmUpdateVendorDelivery.mock.funcUpdateVendorDelivery == nil {
+		return true
+	}
+
+	totalInvocations := mm_atomic.LoadUint64(&mmUpdateVendorDelivery.mock.afterUpdateVendorDeliveryCounter)
+	expectedInvocations := mm_atomic.LoadUint64(&mmUpdateVendorDelivery.expectedInvocations)
+
+	return totalInvocations > 0 && (expectedInvocations == 0 || expectedInvocations == totalInvocations)
+}
+
+// UpdateVendorDelivery implements contractShell
+func (mmUpdateVendorDelivery *ContractShellMock) UpdateVendorDelivery(ctx context.Context, id ledger.ContractBatchID, in ledger.ContractVendorDeliveryInput) (c2 ledger.ContractBatch, va1 []ledger.Violation, err error) {
+	mm_atomic.AddUint64(&mmUpdateVendorDelivery.beforeUpdateVendorDeliveryCounter, 1)
+	defer mm_atomic.AddUint64(&mmUpdateVendorDelivery.afterUpdateVendorDeliveryCounter, 1)
+
+	mmUpdateVendorDelivery.t.Helper()
+
+	if mmUpdateVendorDelivery.inspectFuncUpdateVendorDelivery != nil {
+		mmUpdateVendorDelivery.inspectFuncUpdateVendorDelivery(ctx, id, in)
+	}
+
+	mm_params := ContractShellMockUpdateVendorDeliveryParams{ctx, id, in}
+
+	// Record call args
+	mmUpdateVendorDelivery.UpdateVendorDeliveryMock.mutex.Lock()
+	mmUpdateVendorDelivery.UpdateVendorDeliveryMock.callArgs = append(mmUpdateVendorDelivery.UpdateVendorDeliveryMock.callArgs, &mm_params)
+	mmUpdateVendorDelivery.UpdateVendorDeliveryMock.mutex.Unlock()
+
+	for _, e := range mmUpdateVendorDelivery.UpdateVendorDeliveryMock.expectations {
+		if minimock.Equal(*e.params, mm_params) {
+			mm_atomic.AddUint64(&e.Counter, 1)
+			return e.results.c2, e.results.va1, e.results.err
+		}
+	}
+
+	if mmUpdateVendorDelivery.UpdateVendorDeliveryMock.defaultExpectation != nil {
+		mm_atomic.AddUint64(&mmUpdateVendorDelivery.UpdateVendorDeliveryMock.defaultExpectation.Counter, 1)
+		mm_want := mmUpdateVendorDelivery.UpdateVendorDeliveryMock.defaultExpectation.params
+		mm_want_ptrs := mmUpdateVendorDelivery.UpdateVendorDeliveryMock.defaultExpectation.paramPtrs
+
+		mm_got := ContractShellMockUpdateVendorDeliveryParams{ctx, id, in}
+
+		if mm_want_ptrs != nil {
+
+			if mm_want_ptrs.ctx != nil && !minimock.Equal(*mm_want_ptrs.ctx, mm_got.ctx) {
+				mmUpdateVendorDelivery.t.Errorf("ContractShellMock.UpdateVendorDelivery got unexpected parameter ctx, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmUpdateVendorDelivery.UpdateVendorDeliveryMock.defaultExpectation.expectationOrigins.originCtx, *mm_want_ptrs.ctx, mm_got.ctx, minimock.Diff(*mm_want_ptrs.ctx, mm_got.ctx))
+			}
+
+			if mm_want_ptrs.id != nil && !minimock.Equal(*mm_want_ptrs.id, mm_got.id) {
+				mmUpdateVendorDelivery.t.Errorf("ContractShellMock.UpdateVendorDelivery got unexpected parameter id, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmUpdateVendorDelivery.UpdateVendorDeliveryMock.defaultExpectation.expectationOrigins.originId, *mm_want_ptrs.id, mm_got.id, minimock.Diff(*mm_want_ptrs.id, mm_got.id))
+			}
+
+			if mm_want_ptrs.in != nil && !minimock.Equal(*mm_want_ptrs.in, mm_got.in) {
+				mmUpdateVendorDelivery.t.Errorf("ContractShellMock.UpdateVendorDelivery got unexpected parameter in, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmUpdateVendorDelivery.UpdateVendorDeliveryMock.defaultExpectation.expectationOrigins.originIn, *mm_want_ptrs.in, mm_got.in, minimock.Diff(*mm_want_ptrs.in, mm_got.in))
+			}
+
+		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
+			mmUpdateVendorDelivery.t.Errorf("ContractShellMock.UpdateVendorDelivery got unexpected parameters, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+				mmUpdateVendorDelivery.UpdateVendorDeliveryMock.defaultExpectation.expectationOrigins.origin, *mm_want, mm_got, minimock.Diff(*mm_want, mm_got))
+		}
+
+		mm_results := mmUpdateVendorDelivery.UpdateVendorDeliveryMock.defaultExpectation.results
+		if mm_results == nil {
+			mmUpdateVendorDelivery.t.Fatal("No results are set for the ContractShellMock.UpdateVendorDelivery")
+		}
+		return (*mm_results).c2, (*mm_results).va1, (*mm_results).err
+	}
+	if mmUpdateVendorDelivery.funcUpdateVendorDelivery != nil {
+		return mmUpdateVendorDelivery.funcUpdateVendorDelivery(ctx, id, in)
+	}
+	mmUpdateVendorDelivery.t.Fatalf("Unexpected call to ContractShellMock.UpdateVendorDelivery. %v %v %v", ctx, id, in)
+	return
+}
+
+// UpdateVendorDeliveryAfterCounter returns a count of finished ContractShellMock.UpdateVendorDelivery invocations
+func (mmUpdateVendorDelivery *ContractShellMock) UpdateVendorDeliveryAfterCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmUpdateVendorDelivery.afterUpdateVendorDeliveryCounter)
+}
+
+// UpdateVendorDeliveryBeforeCounter returns a count of ContractShellMock.UpdateVendorDelivery invocations
+func (mmUpdateVendorDelivery *ContractShellMock) UpdateVendorDeliveryBeforeCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmUpdateVendorDelivery.beforeUpdateVendorDeliveryCounter)
+}
+
+// Calls returns a list of arguments used in each call to ContractShellMock.UpdateVendorDelivery.
+// The list is in the same order as the calls were made (i.e. recent calls have a higher index)
+func (mmUpdateVendorDelivery *mContractShellMockUpdateVendorDelivery) Calls() []*ContractShellMockUpdateVendorDeliveryParams {
+	mmUpdateVendorDelivery.mutex.RLock()
+
+	argCopy := make([]*ContractShellMockUpdateVendorDeliveryParams, len(mmUpdateVendorDelivery.callArgs))
+	copy(argCopy, mmUpdateVendorDelivery.callArgs)
+
+	mmUpdateVendorDelivery.mutex.RUnlock()
+
+	return argCopy
+}
+
+// MinimockUpdateVendorDeliveryDone returns true if the count of the UpdateVendorDelivery invocations corresponds
+// the number of defined expectations
+func (m *ContractShellMock) MinimockUpdateVendorDeliveryDone() bool {
+	if m.UpdateVendorDeliveryMock.optional {
+		// Optional methods provide '0 or more' call count restriction.
+		return true
+	}
+
+	for _, e := range m.UpdateVendorDeliveryMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			return false
+		}
+	}
+
+	return m.UpdateVendorDeliveryMock.invocationsDone()
+}
+
+// MinimockUpdateVendorDeliveryInspect logs each unmet expectation
+func (m *ContractShellMock) MinimockUpdateVendorDeliveryInspect() {
+	for _, e := range m.UpdateVendorDeliveryMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			m.t.Errorf("Expected call to ContractShellMock.UpdateVendorDelivery at\n%s with params: %#v", e.expectationOrigins.origin, *e.params)
+		}
+	}
+
+	afterUpdateVendorDeliveryCounter := mm_atomic.LoadUint64(&m.afterUpdateVendorDeliveryCounter)
+	// if default expectation was set then invocations count should be greater than zero
+	if m.UpdateVendorDeliveryMock.defaultExpectation != nil && afterUpdateVendorDeliveryCounter < 1 {
+		if m.UpdateVendorDeliveryMock.defaultExpectation.params == nil {
+			m.t.Errorf("Expected call to ContractShellMock.UpdateVendorDelivery at\n%s", m.UpdateVendorDeliveryMock.defaultExpectation.returnOrigin)
+		} else {
+			m.t.Errorf("Expected call to ContractShellMock.UpdateVendorDelivery at\n%s with params: %#v", m.UpdateVendorDeliveryMock.defaultExpectation.expectationOrigins.origin, *m.UpdateVendorDeliveryMock.defaultExpectation.params)
+		}
+	}
+	// if func was set then invocations count should be greater than zero
+	if m.funcUpdateVendorDelivery != nil && afterUpdateVendorDeliveryCounter < 1 {
+		m.t.Errorf("Expected call to ContractShellMock.UpdateVendorDelivery at\n%s", m.funcUpdateVendorDeliveryOrigin)
+	}
+
+	if !m.UpdateVendorDeliveryMock.invocationsDone() && afterUpdateVendorDeliveryCounter > 0 {
+		m.t.Errorf("Expected %d calls to ContractShellMock.UpdateVendorDelivery at\n%s but found %d calls",
+			mm_atomic.LoadUint64(&m.UpdateVendorDeliveryMock.expectedInvocations), m.UpdateVendorDeliveryMock.expectedInvocationsOrigin, afterUpdateVendorDeliveryCounter)
+	}
+}
+
+type mContractShellMockUpdateVendorPayment struct {
+	optional           bool
+	mock               *ContractShellMock
+	defaultExpectation *ContractShellMockUpdateVendorPaymentExpectation
+	expectations       []*ContractShellMockUpdateVendorPaymentExpectation
+
+	callArgs []*ContractShellMockUpdateVendorPaymentParams
+	mutex    sync.RWMutex
+
+	expectedInvocations       uint64
+	expectedInvocationsOrigin string
+}
+
+// ContractShellMockUpdateVendorPaymentExpectation specifies expectation struct of the contractShell.UpdateVendorPayment
+type ContractShellMockUpdateVendorPaymentExpectation struct {
+	mock               *ContractShellMock
+	params             *ContractShellMockUpdateVendorPaymentParams
+	paramPtrs          *ContractShellMockUpdateVendorPaymentParamPtrs
+	expectationOrigins ContractShellMockUpdateVendorPaymentExpectationOrigins
+	results            *ContractShellMockUpdateVendorPaymentResults
+	returnOrigin       string
+	Counter            uint64
+}
+
+// ContractShellMockUpdateVendorPaymentParams contains parameters of the contractShell.UpdateVendorPayment
+type ContractShellMockUpdateVendorPaymentParams struct {
+	ctx context.Context
+	id  ledger.ContractBatchID
+	in  ledger.ContractVendorPaymentInput
+}
+
+// ContractShellMockUpdateVendorPaymentParamPtrs contains pointers to parameters of the contractShell.UpdateVendorPayment
+type ContractShellMockUpdateVendorPaymentParamPtrs struct {
+	ctx *context.Context
+	id  *ledger.ContractBatchID
+	in  *ledger.ContractVendorPaymentInput
+}
+
+// ContractShellMockUpdateVendorPaymentResults contains results of the contractShell.UpdateVendorPayment
+type ContractShellMockUpdateVendorPaymentResults struct {
+	c2  ledger.ContractBatch
+	va1 []ledger.Violation
+	err error
+}
+
+// ContractShellMockUpdateVendorPaymentOrigins contains origins of expectations of the contractShell.UpdateVendorPayment
+type ContractShellMockUpdateVendorPaymentExpectationOrigins struct {
+	origin    string
+	originCtx string
+	originId  string
+	originIn  string
+}
+
+// Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
+// the test will fail minimock's automatic final call check if the mocked method was not called at least once.
+// Optional() makes method check to work in '0 or more' mode.
+// It is NOT RECOMMENDED to use this option unless you really need it, as default behaviour helps to
+// catch the problems when the expected method call is totally skipped during test run.
+func (mmUpdateVendorPayment *mContractShellMockUpdateVendorPayment) Optional() *mContractShellMockUpdateVendorPayment {
+	mmUpdateVendorPayment.optional = true
+	return mmUpdateVendorPayment
+}
+
+// Expect sets up expected params for contractShell.UpdateVendorPayment
+func (mmUpdateVendorPayment *mContractShellMockUpdateVendorPayment) Expect(ctx context.Context, id ledger.ContractBatchID, in ledger.ContractVendorPaymentInput) *mContractShellMockUpdateVendorPayment {
+	if mmUpdateVendorPayment.mock.funcUpdateVendorPayment != nil {
+		mmUpdateVendorPayment.mock.t.Fatalf("ContractShellMock.UpdateVendorPayment mock is already set by Set")
+	}
+
+	if mmUpdateVendorPayment.defaultExpectation == nil {
+		mmUpdateVendorPayment.defaultExpectation = &ContractShellMockUpdateVendorPaymentExpectation{}
+	}
+
+	if mmUpdateVendorPayment.defaultExpectation.paramPtrs != nil {
+		mmUpdateVendorPayment.mock.t.Fatalf("ContractShellMock.UpdateVendorPayment mock is already set by ExpectParams functions")
+	}
+
+	mmUpdateVendorPayment.defaultExpectation.params = &ContractShellMockUpdateVendorPaymentParams{ctx, id, in}
+	mmUpdateVendorPayment.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
+	for _, e := range mmUpdateVendorPayment.expectations {
+		if minimock.Equal(e.params, mmUpdateVendorPayment.defaultExpectation.params) {
+			mmUpdateVendorPayment.mock.t.Fatalf("Expectation set by When has same params: %#v", *mmUpdateVendorPayment.defaultExpectation.params)
+		}
+	}
+
+	return mmUpdateVendorPayment
+}
+
+// ExpectCtxParam1 sets up expected param ctx for contractShell.UpdateVendorPayment
+func (mmUpdateVendorPayment *mContractShellMockUpdateVendorPayment) ExpectCtxParam1(ctx context.Context) *mContractShellMockUpdateVendorPayment {
+	if mmUpdateVendorPayment.mock.funcUpdateVendorPayment != nil {
+		mmUpdateVendorPayment.mock.t.Fatalf("ContractShellMock.UpdateVendorPayment mock is already set by Set")
+	}
+
+	if mmUpdateVendorPayment.defaultExpectation == nil {
+		mmUpdateVendorPayment.defaultExpectation = &ContractShellMockUpdateVendorPaymentExpectation{}
+	}
+
+	if mmUpdateVendorPayment.defaultExpectation.params != nil {
+		mmUpdateVendorPayment.mock.t.Fatalf("ContractShellMock.UpdateVendorPayment mock is already set by Expect")
+	}
+
+	if mmUpdateVendorPayment.defaultExpectation.paramPtrs == nil {
+		mmUpdateVendorPayment.defaultExpectation.paramPtrs = &ContractShellMockUpdateVendorPaymentParamPtrs{}
+	}
+	mmUpdateVendorPayment.defaultExpectation.paramPtrs.ctx = &ctx
+	mmUpdateVendorPayment.defaultExpectation.expectationOrigins.originCtx = minimock.CallerInfo(1)
+
+	return mmUpdateVendorPayment
+}
+
+// ExpectIdParam2 sets up expected param id for contractShell.UpdateVendorPayment
+func (mmUpdateVendorPayment *mContractShellMockUpdateVendorPayment) ExpectIdParam2(id ledger.ContractBatchID) *mContractShellMockUpdateVendorPayment {
+	if mmUpdateVendorPayment.mock.funcUpdateVendorPayment != nil {
+		mmUpdateVendorPayment.mock.t.Fatalf("ContractShellMock.UpdateVendorPayment mock is already set by Set")
+	}
+
+	if mmUpdateVendorPayment.defaultExpectation == nil {
+		mmUpdateVendorPayment.defaultExpectation = &ContractShellMockUpdateVendorPaymentExpectation{}
+	}
+
+	if mmUpdateVendorPayment.defaultExpectation.params != nil {
+		mmUpdateVendorPayment.mock.t.Fatalf("ContractShellMock.UpdateVendorPayment mock is already set by Expect")
+	}
+
+	if mmUpdateVendorPayment.defaultExpectation.paramPtrs == nil {
+		mmUpdateVendorPayment.defaultExpectation.paramPtrs = &ContractShellMockUpdateVendorPaymentParamPtrs{}
+	}
+	mmUpdateVendorPayment.defaultExpectation.paramPtrs.id = &id
+	mmUpdateVendorPayment.defaultExpectation.expectationOrigins.originId = minimock.CallerInfo(1)
+
+	return mmUpdateVendorPayment
+}
+
+// ExpectInParam3 sets up expected param in for contractShell.UpdateVendorPayment
+func (mmUpdateVendorPayment *mContractShellMockUpdateVendorPayment) ExpectInParam3(in ledger.ContractVendorPaymentInput) *mContractShellMockUpdateVendorPayment {
+	if mmUpdateVendorPayment.mock.funcUpdateVendorPayment != nil {
+		mmUpdateVendorPayment.mock.t.Fatalf("ContractShellMock.UpdateVendorPayment mock is already set by Set")
+	}
+
+	if mmUpdateVendorPayment.defaultExpectation == nil {
+		mmUpdateVendorPayment.defaultExpectation = &ContractShellMockUpdateVendorPaymentExpectation{}
+	}
+
+	if mmUpdateVendorPayment.defaultExpectation.params != nil {
+		mmUpdateVendorPayment.mock.t.Fatalf("ContractShellMock.UpdateVendorPayment mock is already set by Expect")
+	}
+
+	if mmUpdateVendorPayment.defaultExpectation.paramPtrs == nil {
+		mmUpdateVendorPayment.defaultExpectation.paramPtrs = &ContractShellMockUpdateVendorPaymentParamPtrs{}
+	}
+	mmUpdateVendorPayment.defaultExpectation.paramPtrs.in = &in
+	mmUpdateVendorPayment.defaultExpectation.expectationOrigins.originIn = minimock.CallerInfo(1)
+
+	return mmUpdateVendorPayment
+}
+
+// Inspect accepts an inspector function that has same arguments as the contractShell.UpdateVendorPayment
+func (mmUpdateVendorPayment *mContractShellMockUpdateVendorPayment) Inspect(f func(ctx context.Context, id ledger.ContractBatchID, in ledger.ContractVendorPaymentInput)) *mContractShellMockUpdateVendorPayment {
+	if mmUpdateVendorPayment.mock.inspectFuncUpdateVendorPayment != nil {
+		mmUpdateVendorPayment.mock.t.Fatalf("Inspect function is already set for ContractShellMock.UpdateVendorPayment")
+	}
+
+	mmUpdateVendorPayment.mock.inspectFuncUpdateVendorPayment = f
+
+	return mmUpdateVendorPayment
+}
+
+// Return sets up results that will be returned by contractShell.UpdateVendorPayment
+func (mmUpdateVendorPayment *mContractShellMockUpdateVendorPayment) Return(c2 ledger.ContractBatch, va1 []ledger.Violation, err error) *ContractShellMock {
+	if mmUpdateVendorPayment.mock.funcUpdateVendorPayment != nil {
+		mmUpdateVendorPayment.mock.t.Fatalf("ContractShellMock.UpdateVendorPayment mock is already set by Set")
+	}
+
+	if mmUpdateVendorPayment.defaultExpectation == nil {
+		mmUpdateVendorPayment.defaultExpectation = &ContractShellMockUpdateVendorPaymentExpectation{mock: mmUpdateVendorPayment.mock}
+	}
+	mmUpdateVendorPayment.defaultExpectation.results = &ContractShellMockUpdateVendorPaymentResults{c2, va1, err}
+	mmUpdateVendorPayment.defaultExpectation.returnOrigin = minimock.CallerInfo(1)
+	return mmUpdateVendorPayment.mock
+}
+
+// Set uses given function f to mock the contractShell.UpdateVendorPayment method
+func (mmUpdateVendorPayment *mContractShellMockUpdateVendorPayment) Set(f func(ctx context.Context, id ledger.ContractBatchID, in ledger.ContractVendorPaymentInput) (c2 ledger.ContractBatch, va1 []ledger.Violation, err error)) *ContractShellMock {
+	if mmUpdateVendorPayment.defaultExpectation != nil {
+		mmUpdateVendorPayment.mock.t.Fatalf("Default expectation is already set for the contractShell.UpdateVendorPayment method")
+	}
+
+	if len(mmUpdateVendorPayment.expectations) > 0 {
+		mmUpdateVendorPayment.mock.t.Fatalf("Some expectations are already set for the contractShell.UpdateVendorPayment method")
+	}
+
+	mmUpdateVendorPayment.mock.funcUpdateVendorPayment = f
+	mmUpdateVendorPayment.mock.funcUpdateVendorPaymentOrigin = minimock.CallerInfo(1)
+	return mmUpdateVendorPayment.mock
+}
+
+// When sets expectation for the contractShell.UpdateVendorPayment which will trigger the result defined by the following
+// Then helper
+func (mmUpdateVendorPayment *mContractShellMockUpdateVendorPayment) When(ctx context.Context, id ledger.ContractBatchID, in ledger.ContractVendorPaymentInput) *ContractShellMockUpdateVendorPaymentExpectation {
+	if mmUpdateVendorPayment.mock.funcUpdateVendorPayment != nil {
+		mmUpdateVendorPayment.mock.t.Fatalf("ContractShellMock.UpdateVendorPayment mock is already set by Set")
+	}
+
+	expectation := &ContractShellMockUpdateVendorPaymentExpectation{
+		mock:               mmUpdateVendorPayment.mock,
+		params:             &ContractShellMockUpdateVendorPaymentParams{ctx, id, in},
+		expectationOrigins: ContractShellMockUpdateVendorPaymentExpectationOrigins{origin: minimock.CallerInfo(1)},
+	}
+	mmUpdateVendorPayment.expectations = append(mmUpdateVendorPayment.expectations, expectation)
+	return expectation
+}
+
+// Then sets up contractShell.UpdateVendorPayment return parameters for the expectation previously defined by the When method
+func (e *ContractShellMockUpdateVendorPaymentExpectation) Then(c2 ledger.ContractBatch, va1 []ledger.Violation, err error) *ContractShellMock {
+	e.results = &ContractShellMockUpdateVendorPaymentResults{c2, va1, err}
+	return e.mock
+}
+
+// Times sets number of times contractShell.UpdateVendorPayment should be invoked
+func (mmUpdateVendorPayment *mContractShellMockUpdateVendorPayment) Times(n uint64) *mContractShellMockUpdateVendorPayment {
+	if n == 0 {
+		mmUpdateVendorPayment.mock.t.Fatalf("Times of ContractShellMock.UpdateVendorPayment mock can not be zero")
+	}
+	mm_atomic.StoreUint64(&mmUpdateVendorPayment.expectedInvocations, n)
+	mmUpdateVendorPayment.expectedInvocationsOrigin = minimock.CallerInfo(1)
+	return mmUpdateVendorPayment
+}
+
+func (mmUpdateVendorPayment *mContractShellMockUpdateVendorPayment) invocationsDone() bool {
+	if len(mmUpdateVendorPayment.expectations) == 0 && mmUpdateVendorPayment.defaultExpectation == nil && mmUpdateVendorPayment.mock.funcUpdateVendorPayment == nil {
+		return true
+	}
+
+	totalInvocations := mm_atomic.LoadUint64(&mmUpdateVendorPayment.mock.afterUpdateVendorPaymentCounter)
+	expectedInvocations := mm_atomic.LoadUint64(&mmUpdateVendorPayment.expectedInvocations)
+
+	return totalInvocations > 0 && (expectedInvocations == 0 || expectedInvocations == totalInvocations)
+}
+
+// UpdateVendorPayment implements contractShell
+func (mmUpdateVendorPayment *ContractShellMock) UpdateVendorPayment(ctx context.Context, id ledger.ContractBatchID, in ledger.ContractVendorPaymentInput) (c2 ledger.ContractBatch, va1 []ledger.Violation, err error) {
+	mm_atomic.AddUint64(&mmUpdateVendorPayment.beforeUpdateVendorPaymentCounter, 1)
+	defer mm_atomic.AddUint64(&mmUpdateVendorPayment.afterUpdateVendorPaymentCounter, 1)
+
+	mmUpdateVendorPayment.t.Helper()
+
+	if mmUpdateVendorPayment.inspectFuncUpdateVendorPayment != nil {
+		mmUpdateVendorPayment.inspectFuncUpdateVendorPayment(ctx, id, in)
+	}
+
+	mm_params := ContractShellMockUpdateVendorPaymentParams{ctx, id, in}
+
+	// Record call args
+	mmUpdateVendorPayment.UpdateVendorPaymentMock.mutex.Lock()
+	mmUpdateVendorPayment.UpdateVendorPaymentMock.callArgs = append(mmUpdateVendorPayment.UpdateVendorPaymentMock.callArgs, &mm_params)
+	mmUpdateVendorPayment.UpdateVendorPaymentMock.mutex.Unlock()
+
+	for _, e := range mmUpdateVendorPayment.UpdateVendorPaymentMock.expectations {
+		if minimock.Equal(*e.params, mm_params) {
+			mm_atomic.AddUint64(&e.Counter, 1)
+			return e.results.c2, e.results.va1, e.results.err
+		}
+	}
+
+	if mmUpdateVendorPayment.UpdateVendorPaymentMock.defaultExpectation != nil {
+		mm_atomic.AddUint64(&mmUpdateVendorPayment.UpdateVendorPaymentMock.defaultExpectation.Counter, 1)
+		mm_want := mmUpdateVendorPayment.UpdateVendorPaymentMock.defaultExpectation.params
+		mm_want_ptrs := mmUpdateVendorPayment.UpdateVendorPaymentMock.defaultExpectation.paramPtrs
+
+		mm_got := ContractShellMockUpdateVendorPaymentParams{ctx, id, in}
+
+		if mm_want_ptrs != nil {
+
+			if mm_want_ptrs.ctx != nil && !minimock.Equal(*mm_want_ptrs.ctx, mm_got.ctx) {
+				mmUpdateVendorPayment.t.Errorf("ContractShellMock.UpdateVendorPayment got unexpected parameter ctx, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmUpdateVendorPayment.UpdateVendorPaymentMock.defaultExpectation.expectationOrigins.originCtx, *mm_want_ptrs.ctx, mm_got.ctx, minimock.Diff(*mm_want_ptrs.ctx, mm_got.ctx))
+			}
+
+			if mm_want_ptrs.id != nil && !minimock.Equal(*mm_want_ptrs.id, mm_got.id) {
+				mmUpdateVendorPayment.t.Errorf("ContractShellMock.UpdateVendorPayment got unexpected parameter id, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmUpdateVendorPayment.UpdateVendorPaymentMock.defaultExpectation.expectationOrigins.originId, *mm_want_ptrs.id, mm_got.id, minimock.Diff(*mm_want_ptrs.id, mm_got.id))
+			}
+
+			if mm_want_ptrs.in != nil && !minimock.Equal(*mm_want_ptrs.in, mm_got.in) {
+				mmUpdateVendorPayment.t.Errorf("ContractShellMock.UpdateVendorPayment got unexpected parameter in, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+					mmUpdateVendorPayment.UpdateVendorPaymentMock.defaultExpectation.expectationOrigins.originIn, *mm_want_ptrs.in, mm_got.in, minimock.Diff(*mm_want_ptrs.in, mm_got.in))
+			}
+
+		} else if mm_want != nil && !minimock.Equal(*mm_want, mm_got) {
+			mmUpdateVendorPayment.t.Errorf("ContractShellMock.UpdateVendorPayment got unexpected parameters, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
+				mmUpdateVendorPayment.UpdateVendorPaymentMock.defaultExpectation.expectationOrigins.origin, *mm_want, mm_got, minimock.Diff(*mm_want, mm_got))
+		}
+
+		mm_results := mmUpdateVendorPayment.UpdateVendorPaymentMock.defaultExpectation.results
+		if mm_results == nil {
+			mmUpdateVendorPayment.t.Fatal("No results are set for the ContractShellMock.UpdateVendorPayment")
+		}
+		return (*mm_results).c2, (*mm_results).va1, (*mm_results).err
+	}
+	if mmUpdateVendorPayment.funcUpdateVendorPayment != nil {
+		return mmUpdateVendorPayment.funcUpdateVendorPayment(ctx, id, in)
+	}
+	mmUpdateVendorPayment.t.Fatalf("Unexpected call to ContractShellMock.UpdateVendorPayment. %v %v %v", ctx, id, in)
+	return
+}
+
+// UpdateVendorPaymentAfterCounter returns a count of finished ContractShellMock.UpdateVendorPayment invocations
+func (mmUpdateVendorPayment *ContractShellMock) UpdateVendorPaymentAfterCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmUpdateVendorPayment.afterUpdateVendorPaymentCounter)
+}
+
+// UpdateVendorPaymentBeforeCounter returns a count of ContractShellMock.UpdateVendorPayment invocations
+func (mmUpdateVendorPayment *ContractShellMock) UpdateVendorPaymentBeforeCounter() uint64 {
+	return mm_atomic.LoadUint64(&mmUpdateVendorPayment.beforeUpdateVendorPaymentCounter)
+}
+
+// Calls returns a list of arguments used in each call to ContractShellMock.UpdateVendorPayment.
+// The list is in the same order as the calls were made (i.e. recent calls have a higher index)
+func (mmUpdateVendorPayment *mContractShellMockUpdateVendorPayment) Calls() []*ContractShellMockUpdateVendorPaymentParams {
+	mmUpdateVendorPayment.mutex.RLock()
+
+	argCopy := make([]*ContractShellMockUpdateVendorPaymentParams, len(mmUpdateVendorPayment.callArgs))
+	copy(argCopy, mmUpdateVendorPayment.callArgs)
+
+	mmUpdateVendorPayment.mutex.RUnlock()
+
+	return argCopy
+}
+
+// MinimockUpdateVendorPaymentDone returns true if the count of the UpdateVendorPayment invocations corresponds
+// the number of defined expectations
+func (m *ContractShellMock) MinimockUpdateVendorPaymentDone() bool {
+	if m.UpdateVendorPaymentMock.optional {
+		// Optional methods provide '0 or more' call count restriction.
+		return true
+	}
+
+	for _, e := range m.UpdateVendorPaymentMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			return false
+		}
+	}
+
+	return m.UpdateVendorPaymentMock.invocationsDone()
+}
+
+// MinimockUpdateVendorPaymentInspect logs each unmet expectation
+func (m *ContractShellMock) MinimockUpdateVendorPaymentInspect() {
+	for _, e := range m.UpdateVendorPaymentMock.expectations {
+		if mm_atomic.LoadUint64(&e.Counter) < 1 {
+			m.t.Errorf("Expected call to ContractShellMock.UpdateVendorPayment at\n%s with params: %#v", e.expectationOrigins.origin, *e.params)
+		}
+	}
+
+	afterUpdateVendorPaymentCounter := mm_atomic.LoadUint64(&m.afterUpdateVendorPaymentCounter)
+	// if default expectation was set then invocations count should be greater than zero
+	if m.UpdateVendorPaymentMock.defaultExpectation != nil && afterUpdateVendorPaymentCounter < 1 {
+		if m.UpdateVendorPaymentMock.defaultExpectation.params == nil {
+			m.t.Errorf("Expected call to ContractShellMock.UpdateVendorPayment at\n%s", m.UpdateVendorPaymentMock.defaultExpectation.returnOrigin)
+		} else {
+			m.t.Errorf("Expected call to ContractShellMock.UpdateVendorPayment at\n%s with params: %#v", m.UpdateVendorPaymentMock.defaultExpectation.expectationOrigins.origin, *m.UpdateVendorPaymentMock.defaultExpectation.params)
+		}
+	}
+	// if func was set then invocations count should be greater than zero
+	if m.funcUpdateVendorPayment != nil && afterUpdateVendorPaymentCounter < 1 {
+		m.t.Errorf("Expected call to ContractShellMock.UpdateVendorPayment at\n%s", m.funcUpdateVendorPaymentOrigin)
+	}
+
+	if !m.UpdateVendorPaymentMock.invocationsDone() && afterUpdateVendorPaymentCounter > 0 {
+		m.t.Errorf("Expected %d calls to ContractShellMock.UpdateVendorPayment at\n%s but found %d calls",
+			mm_atomic.LoadUint64(&m.UpdateVendorPaymentMock.expectedInvocations), m.UpdateVendorPaymentMock.expectedInvocationsOrigin, afterUpdateVendorPaymentCounter)
+	}
+}
+
 // MinimockFinish checks that all mocked methods have been called the expected number of times
 func (m *ContractShellMock) MinimockFinish() {
 	m.finishOnce.Do(func() {
@@ -12007,6 +14191,10 @@ func (m *ContractShellMock) MinimockFinish() {
 
 			m.MinimockCreateStateOperationInspect()
 
+			m.MinimockCreateVendorDeliveryInspect()
+
+			m.MinimockCreateVendorPaymentInspect()
+
 			m.MinimockDeleteContractInspect()
 
 			m.MinimockDeleteContractBatchInspect()
@@ -12014,6 +14202,8 @@ func (m *ContractShellMock) MinimockFinish() {
 			m.MinimockGetContractInspect()
 
 			m.MinimockGetContractBatchInspect()
+
+			m.MinimockGetVendorDefaultsInspect()
 
 			m.MinimockListContractBatchesInspect()
 
@@ -12028,6 +14218,8 @@ func (m *ContractShellMock) MinimockFinish() {
 			m.MinimockListContractStatesInspect()
 
 			m.MinimockListContractsInspect()
+
+			m.MinimockListNearestContractOperationsInspect()
 
 			m.MinimockPostContractBatchInspect()
 
@@ -12052,6 +14244,10 @@ func (m *ContractShellMock) MinimockFinish() {
 			m.MinimockUpdatePayoutInspect()
 
 			m.MinimockUpdateStateOperationInspect()
+
+			m.MinimockUpdateVendorDeliveryInspect()
+
+			m.MinimockUpdateVendorPaymentInspect()
 		}
 	})
 }
@@ -12085,10 +14281,13 @@ func (m *ContractShellMock) minimockDone() bool {
 		m.MinimockCreatePayoutDone() &&
 		m.MinimockCreateRemindDraftsDone() &&
 		m.MinimockCreateStateOperationDone() &&
+		m.MinimockCreateVendorDeliveryDone() &&
+		m.MinimockCreateVendorPaymentDone() &&
 		m.MinimockDeleteContractDone() &&
 		m.MinimockDeleteContractBatchDone() &&
 		m.MinimockGetContractDone() &&
 		m.MinimockGetContractBatchDone() &&
+		m.MinimockGetVendorDefaultsDone() &&
 		m.MinimockListContractBatchesDone() &&
 		m.MinimockListContractKindsDone() &&
 		m.MinimockListContractOperationsDone() &&
@@ -12096,6 +14295,7 @@ func (m *ContractShellMock) minimockDone() bool {
 		m.MinimockListContractRepaymentKindsDone() &&
 		m.MinimockListContractStatesDone() &&
 		m.MinimockListContractsDone() &&
+		m.MinimockListNearestContractOperationsDone() &&
 		m.MinimockPostContractBatchDone() &&
 		m.MinimockPreviewLoanPaymentsDone() &&
 		m.MinimockReplaceContractRemindRulesDone() &&
@@ -12107,5 +14307,7 @@ func (m *ContractShellMock) minimockDone() bool {
 		m.MinimockUpdateLoanPaymentDone() &&
 		m.MinimockUpdateOtherPaymentDone() &&
 		m.MinimockUpdatePayoutDone() &&
-		m.MinimockUpdateStateOperationDone()
+		m.MinimockUpdateStateOperationDone() &&
+		m.MinimockUpdateVendorDeliveryDone() &&
+		m.MinimockUpdateVendorPaymentDone()
 }

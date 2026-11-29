@@ -65,7 +65,7 @@ func queryExchanges(ctx context.Context, q rowsQueryer, where string, args ...an
 
 // readExchange читает один обмен; неизвестный id - ErrExchangeNotFound.
 func readExchange(ctx context.Context, q rowsQueryer, id ledger.ExchangeID) (ledger.Exchange, error) {
-	list, err := queryExchanges(ctx, q, `e.id = ?`, int64(id))
+	list, err := queryExchanges(ctx, q, `e.id = +?`, int64(id))
 	if err != nil {
 		return ledger.Exchange{}, err
 	}
@@ -106,47 +106,36 @@ func (s *Service) UpdateExchange(ctx context.Context, id ledger.ExchangeID,
 // saveExchange создает (id == 0) или изменяет обмен в одной транзакции и читает результат.
 func (s *Service) saveExchange(ctx context.Context, id ledger.ExchangeID,
 	in ledger.ExchangeInput) (ledger.Exchange, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.Exchange{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.Exchange{}, nil, fmt.Errorf("begin exchange save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	if id != 0 {
-		var cur ledger.Exchange
-		if cur, err = readExchange(ctx, tx, id); err != nil {
+	return inTx(ctx, s, "exchange save", func(tx *sql.Tx) (ledger.Exchange, []ledger.Violation, error) {
+		var err error
+		if id != 0 {
+			var cur ledger.Exchange
+			if cur, err = readExchange(ctx, tx, id); err != nil {
+				return ledger.Exchange{}, nil, err
+			}
+			if cur.Posted {
+				return ledger.Exchange{}, []ledger.Violation{ledger.ExchangePosted(id)}, nil
+			}
+		}
+		in.DateTime = orNow(in.DateTime)
+		vs, err := exchangeViolations(ctx, tx, in)
+		if err != nil || len(vs) > 0 {
+			return ledger.Exchange{}, vs, err
+		}
+		if id == 0 {
+			id, err = insertExchange(ctx, tx, in)
+		} else {
+			err = updateExchange(ctx, tx, id, in)
+		}
+		if err != nil {
 			return ledger.Exchange{}, nil, err
 		}
-		if cur.Posted {
-			return ledger.Exchange{}, []ledger.Violation{ledger.ExchangePosted(id)}, nil
+		saved, err := readExchange(ctx, tx, id)
+		if err != nil {
+			return ledger.Exchange{}, nil, err
 		}
-	}
-	if in.DateTime == 0 {
-		in.DateTime = FormatDateTime(now())
-	}
-	vs, err := exchangeViolations(ctx, tx, in)
-	if err != nil || len(vs) > 0 {
-		return ledger.Exchange{}, vs, err
-	}
-	if id == 0 {
-		id, err = insertExchange(ctx, tx, in)
-	} else {
-		err = updateExchange(ctx, tx, id, in)
-	}
-	if err != nil {
-		return ledger.Exchange{}, nil, err
-	}
-	saved, err := readExchange(ctx, tx, id)
-	if err != nil {
-		return ledger.Exchange{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.Exchange{}, nil, fmt.Errorf("commit exchange save: %w", err)
-	}
-	return saved, nil, nil
+		return saved, nil, nil
+	})
 }
 
 // insertExchange вставляет неразнесенный обмен и возвращает его id.
@@ -242,27 +231,8 @@ func exchangeViolations(ctx context.Context, q queryer, in ledger.ExchangeInput)
 // DeleteExchange удаляет неразнесенный обмен. Разнесенный удалить нельзя - нарушение error.exchange_posted
 // (ничего не меняется); неизвестный id - ErrExchangeNotFound.
 func (s *Service) DeleteExchange(ctx context.Context, id ledger.ExchangeID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin exchange delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	cur, err := readExchange(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	if cur.Posted {
-		return []ledger.Violation{ledger.ExchangePosted(id)}, nil
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM exchange_table WHERE id = ?`, int64(id)); err != nil {
-		return nil, fmt.Errorf("delete exchange %d: %w", id, err)
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit exchange delete: %w", err)
-	}
-	return nil, nil
+	return s.deleteUnposted(ctx, "exchange", "exchange_table", int64(id), ledger.ExchangePosted(id), func(tx *sql.Tx) (bool, error) {
+		cur, err := readExchange(ctx, tx, id)
+		return cur.Posted, err
+	})
 }

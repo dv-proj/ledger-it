@@ -52,6 +52,10 @@ export const ICONS = {
   // отчеты; activity - движение по счету (пульс оборотов)
   activity: ['M22 12h-4l-3 9L9 3l-3 9H2'],
   chart: ['M3 3v16a2 2 0 0 0 2 2h16', 'M18 17V9', 'M13 17V5', 'M8 17v-3'],
+  // ближайшие операции договоров: календарь с часами
+  calendarClock: [
+    'M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5', 'M16 2v4', 'M8 2v4', 'M3 10h5', 'M17.5 17.5L16 16.3V14', circle(16, 16, 6),
+  ],
   // план счетов
   tree: ['M21 12h-8', 'M21 6H8', 'M21 18h-8', 'M3 6v4a2 2 0 0 0 2 2h3', 'M3 10v6a2 2 0 0 0 2 2h3'],
 } as const satisfies Record<string, readonly string[]>

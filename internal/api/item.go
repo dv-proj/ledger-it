@@ -51,20 +51,12 @@ func (s *ItemService) ListItemTypes(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	res := &ledgerpb.ListItemTypesResponse{ItemTypes: make([]*ledgerpb.ItemType, len(list))}
-	for i, t := range list {
-		res.ItemTypes[i] = itemTypeToProto(t)
-	}
-	return res, nil
+	return &ledgerpb.ListItemTypesResponse{ItemTypes: mapSlice(list, itemTypeToProto)}, nil
 }
 
 // CreateItem добавляет номенклатуру; при нарушениях возвращает их, ничего не сохраняя.
 func (s *ItemService) CreateItem(ctx context.Context, req *ledgerpb.ItemInput) (*ledgerpb.ItemResult, error) {
-	it, vs, err := s.shell.CreateItem(ctx, itemInput(req))
-	if err != nil {
-		return nil, err
-	}
-	return itemResult(it, vs), nil
+	return respond(itemResult)(s.shell.CreateItem(ctx, itemInput(req)))
 }
 
 // UpdateItem изменяет номенклатуру с заданным id; неизвестный id - ошибка.
@@ -72,11 +64,7 @@ func (s *ItemService) UpdateItem(ctx context.Context, req *ledgerpb.UpdateItemRe
 	if req.GetItem() == nil {
 		return nil, invalidParams("item is required")
 	}
-	it, vs, err := s.shell.UpdateItem(ctx, ledger.ItemID(req.GetId()), itemInput(req.GetItem()))
-	if err != nil {
-		return nil, err
-	}
-	return itemResult(it, vs), nil
+	return respond(itemResult)(s.shell.UpdateItem(ctx, ledger.ItemID(req.GetId()), itemInput(req.GetItem())))
 }
 
 // DeleteItem удаляет номенклатуру без остатков; иначе возвращает нарушения. Неизвестный id - ошибка.

@@ -18,7 +18,10 @@ const locationSelect = `SELECT l.id, l.code, l.name, EXISTS (SELECT 1 FROM item_
 	        (EXISTS (SELECT 1 FROM ledger_trans x WHERE x.location_id = l.id)
 	         OR EXISTS (SELECT 1 FROM invent_journal j WHERE j.from_location_id = l.id OR j.to_location_id = l.id)
 	         OR EXISTS (SELECT 1 FROM purch_table pd WHERE pd.location_id = l.id)
-	         OR EXISTS (SELECT 1 FROM sales_table sd WHERE sd.location_id = l.id)),
+	         OR EXISTS (SELECT 1 FROM sales_table sd WHERE sd.location_id = l.id)
+	         OR EXISTS (SELECT 1 FROM contract_vendor cv WHERE cv.location_id = l.id)
+	         OR EXISTS (SELECT 1 FROM contract_vendor_delivery vd WHERE vd.location_id = l.id)
+	         OR EXISTS (SELECT 1 FROM contract_vendor_amend va WHERE va.new_location_id = l.id OR va.old_location_id = l.id)),
 	        a.id, a.full_code, a.name, c.id, c.symbol, c.name, c.denom
 	FROM location l
 	LEFT JOIN ledger_accounts a ON a.id = l.account_id
@@ -99,15 +102,15 @@ func (s *Service) UpdateLocation(ctx context.Context, id ledger.LocationID,
 // saveLocation создает (id == 0) или изменяет место хранения в одной транзакции и читает результат.
 func (s *Service) saveLocation(ctx context.Context, id ledger.LocationID,
 	in ledger.LocationInput) (ledger.Location, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.Location{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.Location{}, nil, fmt.Errorf("begin location save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	return inTx(ctx, s, "location save", func(tx *sql.Tx) (ledger.Location, []ledger.Violation, error) {
+		return saveLocationTx(ctx, tx, id, in)
+	})
+}
+
+// saveLocationTx - saveLocation в транзакции tx; транзакцию фиксирует вызывающий.
+func saveLocationTx(ctx context.Context, tx *sql.Tx, id ledger.LocationID,
+	in ledger.LocationInput) (ledger.Location, []ledger.Violation, error) {
+	var err error
 	var cur ledger.Location
 	if id != 0 {
 		if cur, err = readLocation(ctx, tx, id); err != nil {
@@ -154,9 +157,6 @@ func (s *Service) saveLocation(ctx context.Context, id ledger.LocationID,
 	if err != nil {
 		return ledger.Location{}, nil, err
 	}
-	if err = tx.Commit(); err != nil {
-		return ledger.Location{}, nil, fmt.Errorf("commit location save: %w", err)
-	}
 	return l, nil, nil
 }
 
@@ -188,30 +188,20 @@ func locationDuplicates(ctx context.Context, q queryer, id ledger.LocationID, in
 // DeleteLocation удаляет место хранения, если по нему нет остатков и проводок; иначе возвращает нарушение (поле "id") и
 // ничего не меняет. Неизвестный id - ErrLocationNotFound.
 func (s *Service) DeleteLocation(ctx context.Context, id ledger.LocationID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin location delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	l, err := readLocation(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	if l.HasOperations {
-		return []ledger.Violation{ledger.LocationHasOperations(id)}, nil
-	}
-	if l.HasStocks {
-		return []ledger.Violation{ledger.LocationHasStocks(id)}, nil
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM location WHERE id = ?`, int64(id)); err != nil {
-		return nil, fmt.Errorf("delete location %d: %w", id, err)
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit location delete: %w", err)
-	}
-	return nil, nil
+	return inTxVs(ctx, s, "location delete", func(tx *sql.Tx) ([]ledger.Violation, error) {
+		l, err := readLocation(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if l.HasOperations {
+			return []ledger.Violation{ledger.LocationHasOperations(id)}, nil
+		}
+		if l.HasStocks {
+			return []ledger.Violation{ledger.LocationHasStocks(id)}, nil
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM location WHERE id = ?`, int64(id)); err != nil {
+			return nil, fmt.Errorf("delete location %d: %w", id, err)
+		}
+		return nil, nil
+	})
 }

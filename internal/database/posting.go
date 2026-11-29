@@ -9,47 +9,30 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// postingHandler - действие операции одного типа на данные БД при проведении и его отмена при снятии.
-// lines - проводки операции, проверенные PlanPosting.
-type postingHandler interface {
-	// Нарушения, возникшие при применении (например, недопустимый остаток), возвращаются вместо ошибки;
-	// транзакцию при них откатывает вызывающий.
-	post(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) ([]ledger.Violation, error)
-	unpost(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) ([]ledger.Violation, error)
-}
-
-// postingHandlers - обработчики проведения по типам операций; тип без обработчика провести нельзя.
-var postingHandlers = map[ledger.OperationID]postingHandler{
-	ledger.General:            balanceHandler{},
-	ledger.CurrencyExchange:   balanceHandler{},
-	ledger.InventIncome:       balanceHandler{},
-	ledger.InventWriteoff:     balanceHandler{},
-	ledger.InventTransfer:     balanceHandler{},
-	ledger.InventCorrection:   balanceHandler{},
-	ledger.Purch:              balanceHandler{},
-	ledger.Sales:              balanceHandler{},
-	ledger.ContractWorkPayout: balanceHandler{},
-
-	ledger.ContractDepositTopup:    balanceHandler{},
-	ledger.ContractDepositWithdraw: balanceHandler{},
-	ledger.ContractDepositInterest: balanceHandler{},
-	ledger.ContractOtherPayment:    balanceHandler{},
-	ledger.ContractLoanDrawdown:    balanceHandler{},
-	ledger.ContractLoanPayment:     balanceHandler{},
-	ledger.AccountMovement:         balanceHandler{},
-	ledger.PeriodClosing:           balanceHandler{},
-}
-
-// balanceHandler - общая операция: остаток счета каждой проводки (в том числе по торговому счету) меняется
-// на ее сумму, а остаток номенклатуры в месте хранения - на количество и сумму проводок-ТМЦ (applyLineStocks).
-type balanceHandler struct{}
-
-func (balanceHandler) post(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) ([]ledger.Violation, error) {
-	return applyLine(ctx, tx, lines, false)
-}
-
-func (balanceHandler) unpost(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine) ([]ledger.Violation, error) {
-	return applyLine(ctx, tx, lines, true)
+// postingHandlers - типы операций, которые можно провести; тип без записи провести нельзя. Действие проведения у всех
+// типов одно (applyLine): остаток счета каждой проводки (в том числе по торговому счету) меняется на ее сумму, а остаток
+// номенклатуры в месте хранения - на количество и сумму проводок-ТМЦ (applyLineStocks).
+var postingHandlers = map[ledger.OperationID]struct{}{
+	ledger.General:                 {},
+	ledger.CurrencyExchange:        {},
+	ledger.InventIncome:            {},
+	ledger.InventWriteoff:          {},
+	ledger.InventTransfer:          {},
+	ledger.InventCorrection:        {},
+	ledger.Purch:                   {},
+	ledger.Sales:                   {},
+	ledger.ContractWorkPayout:      {},
+	ledger.ContractDepositTopup:    {},
+	ledger.ContractDepositWithdraw: {},
+	ledger.ContractDepositInterest: {},
+	ledger.ContractOtherPayment:    {},
+	ledger.ContractLoanDrawdown:    {},
+	ledger.ContractLoanPayment:     {},
+	ledger.AccountMovement:         {},
+	ledger.PeriodClosing:           {},
+	ledger.ContractVendorDelivery:  {},
+	ledger.ContractVendorPayment:   {},
+	ledger.ContractVendorRefund:    {},
 }
 
 // applyLine применяет проводки к остаткам счетов и номенклатуры (при revert - отменяет).
@@ -98,7 +81,7 @@ func readBatchHeader(ctx context.Context, q queryer, id ledger.BatchID) (batchHe
 	var h batchHeader
 	var posted, auto int64
 	err := q.QueryRowContext(ctx, `SELECT b.date_time, b.ledger_operation_id, b.posted, o.is_auto
-		FROM ledger_batch b JOIN ledger_operation o ON o.id = b.ledger_operation_id WHERE b.id = ?`,
+		FROM ledger_batch b JOIN ledger_operation o ON o.id = b.ledger_operation_id WHERE b.id = +?`,
 		int64(id)).Scan(&h.DateTime, &h.Operation, &posted, &auto)
 	if errors.Is(err, sql.ErrNoRows) {
 		return batchHeader{}, fmt.Errorf("%w: id %d", ErrBatchNotFound, id)
@@ -121,7 +104,7 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 	LEFT JOIN item i ON i.id = t.item_id
 	LEFT JOIN location loc ON loc.id = t.location_id
 	LEFT JOIN ledger_accounts la ON la.id = loc.account_id
-	WHERE t.ledger_batch_id = ?
+	WHERE t.ledger_batch_id = +?
 	ORDER BY t.id`, int64(id))
 	if err != nil {
 		return nil, fmt.Errorf("read batch lines: %w", err)
@@ -166,24 +149,10 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 // пары еще нет курса с датой не позже момента операции), применяет действие операции (остатки счетов и номенклатуры) и помечает
 // операцию проведенной. Проводки система не добавляет и не меняет. При любом нарушении возвращает все
 // найденные нарушения и ничего не меняет. Неизвестный id - ErrBatchNotFound.
-func (s *Service) PostBatch(ctx context.Context, id ledger.BatchID) (batch ledger.Batch, vs []ledger.Violation, err error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.Batch{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.Batch{}, nil, fmt.Errorf("begin batch post: %w", err)
-	}
-	defer func() {
-		if err != nil || len(vs) > 0 {
-			_ = tx.Rollback()
-		}
-	}()
-	if vs, err = postBatchTx(ctx, tx, id); err != nil || len(vs) > 0 {
-		return ledger.Batch{}, vs, err
-	}
-	return commitBatch(ctx, tx, id)
+func (s *Service) PostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error) {
+	return inTx(ctx, s, "batch post", readAfter(func(tx *sql.Tx) ([]ledger.Violation, error) {
+		return postBatchTx(ctx, tx, id)
+	}, func(tx *sql.Tx) (ledger.Batch, error) { return loadBatch(ctx, tx, id) }))
 }
 
 // postBatchTx проводит операцию в транзакции tx без фиксации: проверки, курс, действие операции, признак
@@ -203,8 +172,7 @@ func postBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger.V
 	if err != nil {
 		return nil, err
 	}
-	handler, ok := postingHandlers[h.Operation]
-	if !ok {
+	if _, ok := postingHandlers[h.Operation]; !ok {
 		vs = append(vs, ledger.UnknownBatchOperation(h.Operation))
 	}
 	lines, err := readPostingLines(ctx, tx, id)
@@ -224,7 +192,7 @@ func postBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger.V
 			return nil, err
 		}
 	}
-	if vs, err = handler.post(ctx, tx, lines); err != nil || len(vs) > 0 {
+	if vs, err = applyLine(ctx, tx, lines, false); err != nil || len(vs) > 0 {
 		return vs, err
 	}
 	return nil, setPosted(ctx, tx, id, true)
@@ -252,46 +220,20 @@ func setPosted(ctx context.Context, tx *sql.Tx, id ledger.BatchID, posted bool) 
 	return nil
 }
 
-// commitBatch читает операцию и фиксирует транзакцию.
-func commitBatch(ctx context.Context, tx *sql.Tx, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error) {
-	batch, err := loadBatch(ctx, tx, id)
-	if err != nil {
-		return ledger.Batch{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.Batch{}, nil, fmt.Errorf("commit batch posting: %w", err)
-	}
-	return batch, nil, nil
-}
-
 // UnpostBatch снимает проведение в одной транзакции: отменяет действие операции (остатки
 // счетов и номенклатуры) и снимает признак. Проводки и курс остаются (прежний перезаписанный курс не восстанавливается).
 // Непроведенная операция и операция автоматического типа - нарушения, неизвестный id - ErrBatchNotFound.
-func (s *Service) UnpostBatch(ctx context.Context, id ledger.BatchID) (batch ledger.Batch, vs []ledger.Violation, err error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.Batch{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.Batch{}, nil, fmt.Errorf("begin batch unpost: %w", err)
-	}
-	defer func() {
-		if err != nil || len(vs) > 0 {
-			_ = tx.Rollback()
+func (s *Service) UnpostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error) {
+	return inTx(ctx, s, "batch unpost", readAfter(func(tx *sql.Tx) ([]ledger.Violation, error) {
+		h, err := readBatchHeader(ctx, tx, id)
+		if err != nil {
+			return nil, err
 		}
-	}()
-	h, err := readBatchHeader(ctx, tx, id)
-	if err != nil {
-		return ledger.Batch{}, nil, err
-	}
-	if h.Auto {
-		return ledger.Batch{}, []ledger.Violation{ledger.BatchAutoReadonly(id, h.Operation)}, nil
-	}
-	if vs, err = unpostBatchTx(ctx, tx, id); err != nil || len(vs) > 0 {
-		return ledger.Batch{}, vs, err
-	}
-	return commitBatch(ctx, tx, id)
+		if h.Auto {
+			return []ledger.Violation{ledger.BatchAutoReadonly(id, h.Operation)}, nil
+		}
+		return unpostBatchTx(ctx, tx, id)
+	}, func(tx *sql.Tx) (ledger.Batch, error) { return loadBatch(ctx, tx, id) }))
 }
 
 // unpostBatchTx снимает проведение операции в транзакции tx без фиксации (обработчик типа и признак). Тот же
@@ -308,15 +250,14 @@ func unpostBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger
 	if vs, lerr := batchLockViolations(ctx, tx, h); lerr != nil || len(vs) > 0 {
 		return vs, lerr
 	}
-	handler, ok := postingHandlers[h.Operation]
-	if !ok {
+	if _, ok := postingHandlers[h.Operation]; !ok {
 		return []ledger.Violation{ledger.UnknownBatchOperation(h.Operation)}, nil
 	}
 	lines, err := readPostingLines(ctx, tx, id)
 	if err != nil {
 		return nil, err
 	}
-	if vs, herr := handler.unpost(ctx, tx, lines); herr != nil || len(vs) > 0 {
+	if vs, herr := applyLine(ctx, tx, lines, true); herr != nil || len(vs) > 0 {
 		return vs, herr
 	}
 	return nil, setPosted(ctx, tx, id, false)
@@ -335,4 +276,89 @@ func upsertRate(ctx context.Context, tx *sql.Tx, in ledger.ExchangeRateInput) er
 		return fmt.Errorf("save batch exchange rate: %w", err)
 	}
 	return nil
+}
+
+// withAutoBypass выполняет fn при действующем обходе защиты автоматических операций: строка-признак
+// ledger_auto_bypass вставляется перед fn и удаляется после нее (в том числе при ошибке fn). Строка живет
+// только внутри транзакции tx: ее не пропустит фиксация (отложенный внешний ключ guard), откат убирает сама
+// транзакция. Вызывать только из разноски и отмены разноски автоматических операций (документы, операции договоров, закрытие периода).
+func withAutoBypass(ctx context.Context, tx *sql.Tx, fn func() error) error {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO ledger_auto_bypass (id) VALUES (1)`); err != nil {
+		return fmt.Errorf("enable automatic batch bypass: %w", err)
+	}
+	fnErr := fn()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM ledger_auto_bypass`); err != nil && fnErr == nil {
+		return fmt.Errorf("disable automatic batch bypass: %w", err)
+	}
+	return fnErr
+}
+
+// docBatchLink - связь документа с его операцией главной книги: строка id таблицы table, поле ledger_batch_id.
+type docBatchLink struct {
+	table string
+	// what - название документа для текстов ошибок.
+	what string
+	id   int64
+	// postedFlag - у строки документа свой признак posted, который ставится и снимается вместе со связью (операции
+	// договоров).
+	postedFlag bool
+}
+
+// postDocBatch создает операцию главной книги in, проводит ее штатным путем (postBatchTx: проверки типа, курс,
+// остатки счетов и номенклатуры) и связывает с документом doc; все - при действующем обходе защиты автоматических
+// операций. Это общий шаг разноски документов (закупка, продажа, обмен, складской журнал, движение по счету, операции
+// договоров). Возвращает нарушения проведения; изменения при нарушениях откатывает вызывающий.
+func postDocBatch(ctx context.Context, tx *sql.Tx, doc docBatchLink, in ledger.BatchInput) (vs []ledger.Violation, err error) {
+	err = withAutoBypass(ctx, tx, func() error {
+		batch, werr := writeBatch(ctx, tx, in, in.StoredLines())
+		if werr != nil {
+			return werr
+		}
+		if vs, werr = postBatchTx(ctx, tx, batch); werr != nil || len(vs) > 0 {
+			return werr
+		}
+		set := `ledger_batch_id = ?`
+		if doc.postedFlag {
+			set += `, posted = 1`
+		}
+		//nolint:gosec // таблица документа - константа его docBatchLink
+		if _, werr = tx.ExecContext(ctx, `UPDATE `+doc.table+` SET `+set+` WHERE id = ?`, int64(batch), doc.id); werr != nil {
+			return fmt.Errorf("link %s %d to batch %d: %w", doc.what, doc.id, batch, werr)
+		}
+		return nil
+	})
+	return vs, err
+}
+
+// unpostDocBatch отменяет разноску документа doc с операцией главной книги batch: снимает проведение штатным путем
+// (unpostBatchTx: остатки счетов и номенклатуры возвращаются; курс в exchange_rates, как при UnpostBatch, остается),
+// сбрасывает связь (до удаления: разнесенный документ удалять и менять нельзя), выполняет cleanup (если задан: то, что
+// разноска записала в сам документ) и удаляет операцию вместе с проводками; все - при действующем обходе защиты
+// автоматических операций. Возвращает нарушения отмены проведения; изменения при нарушениях откатывает вызывающий.
+func unpostDocBatch(ctx context.Context, tx *sql.Tx, doc docBatchLink, batch ledger.BatchID,
+	cleanup func() error) (vs []ledger.Violation, err error) {
+	err = withAutoBypass(ctx, tx, func() error {
+		var uerr error
+		if vs, uerr = unpostBatchTx(ctx, tx, batch); uerr != nil || len(vs) > 0 {
+			return uerr
+		}
+		set := `ledger_batch_id = NULL`
+		if doc.postedFlag {
+			set += `, posted = 0`
+		}
+		//nolint:gosec // таблица документа - константа его docBatchLink
+		if _, uerr = tx.ExecContext(ctx, `UPDATE `+doc.table+` SET `+set+` WHERE id = ?`, doc.id); uerr != nil {
+			return fmt.Errorf("unlink %s %d: %w", doc.what, doc.id, uerr)
+		}
+		if cleanup != nil {
+			if uerr = cleanup(); uerr != nil {
+				return uerr
+			}
+		}
+		if _, uerr = tx.ExecContext(ctx, `DELETE FROM ledger_batch WHERE id = ?`, int64(batch)); uerr != nil {
+			return fmt.Errorf("delete batch %d of %s %d: %w", batch, doc.what, doc.id, uerr)
+		}
+		return nil
+	})
+	return vs, err
 }

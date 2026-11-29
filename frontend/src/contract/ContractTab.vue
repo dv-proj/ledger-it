@@ -15,7 +15,7 @@ import {useSplit, VSPLIT_KEY, VSPLIT_MIN_PANE, VSPLIT_TABLE} from '@/items/useSp
 import {NUMBER_COLUMN} from '@/table/docColumns'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {useContractList} from './contractList'
-import {LOAN_KIND} from './amend'
+import {LOAN_KIND, VENDOR_KIND} from './amend'
 import AmendEditDialog from './AmendEditDialog.vue'
 import ContractEditDialog from './ContractEditDialog.vue'
 import DepositOperationEditDialog from './DepositOperationEditDialog.vue'
@@ -23,7 +23,7 @@ import {useKindOperations} from './kindOperations'
 import {enumLabel} from './labels'
 import {useOperationsList} from './operationsList'
 import {
-  AMEND_OPERATION, isAmountOperation, LOAN_PAYMENT_OPERATION, OTHER_PAYMENT_OPERATION, PAYOUT_OPERATION,
+  AMEND_OPERATION, DELIVERY_OPERATION, isAmountOperation, isVendorPaymentOperation, LOAN_PAYMENT_OPERATION, OTHER_PAYMENT_OPERATION, PAYOUT_OPERATION,
 } from './operationRows'
 import LoanPaymentEditDialog from './LoanPaymentEditDialog.vue'
 import LoanPaymentsDialog from './LoanPaymentsDialog.vue'
@@ -35,6 +35,8 @@ import {draftsSample} from './remindDraftsForm'
 import StateOperationEditDialog from './StateOperationEditDialog.vue'
 import type {StateOperationId} from './stateOperationForm'
 import {contractNewRequest} from './newRequest'
+import VendorDeliveryEditDialog from './VendorDeliveryEditDialog.vue'
+import VendorPaymentEditDialog from './VendorPaymentEditDialog.vue'
 
 // Вкладка договоров: одна вкладка из двух частей с перетаскиваемым разделителем - сверху список договоров, снизу операции выбранного договора
 const {t} = useI18n()
@@ -75,6 +77,7 @@ const columns = [
   {key: 'currency', defaultWidth: 90, minWidth: 40},
   {key: 'date_start', defaultWidth: 120, minWidth: 40},
   {key: 'date_end', defaultWidth: 120, minWidth: 40},
+  {key: 'notify_date', defaultWidth: 220, minWidth: 40},
   {key: 'balance', defaultWidth: 150, minWidth: 40},
   {key: 'available', defaultWidth: 150, minWidth: 40},
   {key: 'rate', defaultWidth: 90, minWidth: 40},
@@ -113,6 +116,8 @@ const canOpPost = canOpDelete
 const canOpUnpost = computed(() => !!opSelected.value?.posted)
 // Кредит: платежи создаются расчетом («Рассчитать платежи»), а не копиями по правилам напоминаний
 const isLoan = computed(() => selected.value?.kind?.id === LOAN_KIND)
+// Договор с поставщиком: у платежа свой диалог (id операции тот же, что у платежа по кредиту)
+const isVendor = computed(() => selected.value?.kind?.id === VENDOR_KIND)
 // «Создать черновики»: образец - выбранная операция с правилами напоминаний, иначе последняя такая операция договора (draftsSample)
 const draftsSampleBatch = computed(() => draftsSample(selected.value, ops.batches.value, opSelected.value))
 const canDrafts = computed(() => !!draftsSampleBatch.value)
@@ -387,6 +392,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
               <th class="resizable">{{ t('contract.column.currency') }}<span class="col-resizer" v-bind="resizerProps('currency')"/></th>
               <th class="resizable">{{ t('contract.column.date_start') }}<span class="col-resizer" v-bind="resizerProps('date_start')"/></th>
               <th class="resizable">{{ t('contract.column.date_end') }}<span class="col-resizer" v-bind="resizerProps('date_end')"/></th>
+              <th class="resizable" :title="t('contract.column.notify_date_hint')">{{ t('contract.column.notify_date') }}<span class="col-resizer" v-bind="resizerProps('notify_date')"/></th>
               <th class="resizable num">{{ t('contract.column.balance') }}<span class="col-resizer" v-bind="resizerProps('balance')"/></th>
               <th class="resizable num" :title="t('contract.column.available_hint')">{{ t('contract.column.available') }}<span class="col-resizer" v-bind="resizerProps('available')"/></th>
               <th class="resizable num">{{ t('contract.column.rate') }}<span class="col-resizer" v-bind="resizerProps('rate')"/></th>
@@ -403,7 +409,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
               <td>{{ row.currency }}</td>
               <td>{{ row.dateStart }}</td>
               <td :class="{negative: row.overdue}" data-test="date-end">{{ row.dateEnd }}</td>
-              <td class="num">{{ row.balance }}</td>
+              <td :class="{'date-notify': !!row.notifyDate, overdue: row.notifyOverdue}" data-test="notify-date">{{ [row.notifyDate, row.notifyOperation].filter(Boolean).join(' ') }}</td>
+              <td class="num" :class="{negative: row.debt}" data-test="balance">{{ row.balance }}</td>
               <td class="num" :class="{negative: row.overLimit}" data-test="available">{{ row.available }}</td>
               <td class="num">{{ row.rate }}</td>
               <td>{{ row.note }}</td>
@@ -481,6 +488,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     <ContractEditDialog v-if="editor" :contract="editor.contract" :kind="editor.kind" @close="closeEditor" @saved="onEditorSaved" @amend="onEditorAmend"/>
     <template v-if="opEditor && selected">
       <PayoutEditDialog v-if="opEditor.kind === PAYOUT_OPERATION" :contract="selected" :batch="opEditor.batch" :copy="opEditor.copy" @close="closeOpEditor" @saved="onOpEditorSaved"/>
+      <VendorDeliveryEditDialog v-else-if="isVendor && opEditor.kind === DELIVERY_OPERATION" :contract="selected" :batch="opEditor.batch" :copy="opEditor.copy"
+                                @close="closeOpEditor" @saved="onOpEditorSaved"/>
+      <VendorPaymentEditDialog v-else-if="isVendor && isVendorPaymentOperation(opEditor.kind)" :contract="selected" :operation="opEditor.kind" :batch="opEditor.batch"
+                               :copy="opEditor.copy" @close="closeOpEditor" @saved="onOpEditorSaved"/>
       <DepositOperationEditDialog v-else-if="isAmountOperation(opEditor.kind)" :contract="selected" :operation="opEditor.kind" :batch="opEditor.batch" :copy="opEditor.copy"
                                   @close="closeOpEditor" @saved="onOpEditorSaved"/>
       <LoanPaymentEditDialog v-else-if="opEditor.kind === LOAN_PAYMENT_OPERATION" :contract="selected" :batch="opEditor.batch" :copy="opEditor.copy"

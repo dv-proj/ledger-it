@@ -43,7 +43,7 @@ func AccountActivityAccountRequired() Violation {
 // AccountActivityAccountNotFound создает нарушение "счета отчета нет в БД".
 func AccountActivityAccountNotFound(id AccountID) Violation {
 	return Violation{Field: FieldAccountActivityAccount, Key: KeyAccountActivityAccountNotFound,
-		Params: inventIDParams(int64(id)), Message: fmt.Sprintf("unknown account %d", id)}
+		Params: idParams(int64(id)), Message: fmt.Sprintf("unknown account %d", id)}
 }
 
 // AccountActivityLine - проводка отчета вместе с данными ее операции. Amount со знаком (дебет положителен) в

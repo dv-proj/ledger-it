@@ -301,20 +301,18 @@ func AccountMovementAccountRequired() Violation {
 
 // AccountMovementAccountUnknown создает нарушение "счета нет в БД" (field - путь поля счета).
 func AccountMovementAccountUnknown(field string, id AccountID) Violation {
-	return Violation{Field: field, Key: KeyAccountMovementAccountUnknown, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("unknown account %d", id)}
+	return idViolation(field, KeyAccountMovementAccountUnknown, int64(id), fmt.Sprintf("unknown account %d", id))
 }
 
 // AccountMovementAccountInvalid создает нарушение "виртуальный или торговый счет в документе не используется".
 func AccountMovementAccountInvalid(field string, id AccountID) Violation {
-	return Violation{Field: field, Key: KeyAccountMovementAccountInvalid, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("account %d is virtual or trading", id)}
+	return idViolation(field, KeyAccountMovementAccountInvalid, int64(id), fmt.Sprintf("account %d is virtual or trading", id))
 }
 
 // AccountMovementAccountSame создает нарушение "счет строки равен счету шапки" (i - номер строки).
 func AccountMovementAccountSame(i int, id AccountID) Violation {
-	return Violation{Field: LineAccountField(i), Key: KeyAccountMovementAccountSame, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("the account %d of line %d equals the header account", id, i)}
+	return idViolation(LineAccountField(i), KeyAccountMovementAccountSame, int64(id),
+		fmt.Sprintf("the account %d of line %d equals the header account", id, i))
 }
 
 // AccountMovementCurrencyMismatch создает нарушение "счет строки не в валюте документа" (i - номер строки).
@@ -326,8 +324,7 @@ func AccountMovementCurrencyMismatch(i int, id AccountID, cur, header CurrencyID
 
 // AccountMovementCounterpartyUnknown создает нарушение "контрагента строки нет в БД" (i - номер строки).
 func AccountMovementCounterpartyUnknown(i int, id CounterpartyID) Violation {
-	return Violation{Field: LineCounterpartyField(i), Key: KeyAccountMovementCounterpartyUnknown, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("unknown counterparty %d", id)}
+	return idViolation(LineCounterpartyField(i), KeyAccountMovementCounterpartyUnknown, int64(id), fmt.Sprintf("unknown counterparty %d", id))
 }
 
 // AccountMovementAmountRequired создает нарушение "сумма строки равна 0" (i - номер строки).
@@ -352,22 +349,22 @@ func AccountMovementLineAccountRequired(i int) Violation {
 // AccountMovementCounterpartyRequired создает нарушение "счет строки ведется по контрагентам, а контрагента нет ни
 // в строке, ни по умолчанию у счета" (i - номер строки).
 func AccountMovementCounterpartyRequired(i int, id AccountID) Violation {
-	return Violation{Field: LineCounterpartyField(i), Key: KeyAccountMovementCounterpartyRequired, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("line %d: account %d requires a counterparty", i, id)}
+	return idViolation(LineCounterpartyField(i), KeyAccountMovementCounterpartyRequired, int64(id),
+		fmt.Sprintf("line %d: account %d requires a counterparty", i, id))
 }
 
 // AccountMovementAccountCounterpartyRequired создает нарушение "счет шапки ведется по контрагентам, а контрагента по
 // умолчанию у него нет".
 func AccountMovementAccountCounterpartyRequired(id AccountID) Violation {
-	return Violation{Field: FieldAccountMovementAccount, Key: KeyAccountMovementAccountCounterpartyRequired, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("header account %d requires a counterparty but has no default counterparty", id)}
+	return idViolation(FieldAccountMovementAccount, KeyAccountMovementAccountCounterpartyRequired, int64(id),
+		fmt.Sprintf("header account %d requires a counterparty but has no default counterparty", id))
 }
 
 // AccountMovementMoneyIncome создает нарушение "приход с денежного корр. счета: перевод между денежными счетами
 // вводится в документе счета-отправителя" (i - номер строки).
 func AccountMovementMoneyIncome(i int, id AccountID) Violation {
-	return Violation{Field: LineAccountField(i), Key: KeyAccountMovementMoneyIncome, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("line %d: income from money account %d must be entered in the document of the sending account", i, id)}
+	return idViolation(LineAccountField(i), KeyAccountMovementMoneyIncome, int64(id),
+		fmt.Sprintf("line %d: income from money account %d must be entered in the document of the sending account", i, id))
 }
 
 // AccountMovementLinesRequired создает нарушение "в документе нет строк".

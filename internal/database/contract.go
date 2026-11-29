@@ -134,34 +134,24 @@ func listContractEnum(ctx context.Context, q rowsQueryer, query string, args []a
 	return nil
 }
 
-// contractSelect - запрос договоров; порядок столбцов - как в loadContracts. Остаток кредита - сумма проведенных строк
-// договора по счету кредита с обратным знаком, у возобновляемой линии - остаток счета кредита по всем проведенным
-// проводкам главной книги (покупки по карте и т. п.) с обратным знаком.
-const contractSelect = `SELECT d.id, cp.id, cp.full_code, cp.name, d.kind_id, ck.label, d.state_id, cs.label,
+// contractSelect возвращает запрос договоров; порядок столбцов - как в loadContracts. Остаток договора - сумма
+// слагаемых видов (contractKindStore.balanceSQL). Функция, а не переменная - см. contractKindStores.
+func contractSelect() string {
+	return `SELECT d.id, cp.id, cp.full_code, cp.name, d.kind_id, ck.label, d.state_id, cs.label,
 	        c.id, c.symbol, c.name, c.denom,
 	        ifnull(d.date_start, 0), ifnull(d.date_end, 0), d.note,
 	        EXISTS (SELECT 1 FROM contract_batch b WHERE b.contract_id = d.id),
-	        ifnull((SELECT sum(t.amount) FROM contract_deposit dd
-	                JOIN contract_batch b ON b.contract_id = dd.contract_id AND b.posted = 1
-	                JOIN contract_trans t ON t.batch_id = b.id AND t.account_id = dd.deposit_account_id
-	                WHERE dd.contract_id = d.id), 0)
-	        - ifnull((SELECT CASE WHEN l.revolving = 1
-	                    THEN (SELECT sum(lt.amount) FROM ledger_trans lt
-	                          JOIN ledger_batch lb ON lb.id = lt.ledger_batch_id AND lb.posted = 1
-	                          WHERE lt.ledger_account_id = l.loan_account_id)
-	                    ELSE (SELECT sum(t.amount) FROM contract_batch b
-	                          JOIN contract_trans t ON t.batch_id = b.id AND t.account_id = l.loan_account_id
-	                          WHERE b.contract_id = l.contract_id AND b.posted = 1) END
-	                FROM contract_loan l WHERE l.contract_id = d.id), 0)
+	        ` + contractBalanceSQL() + `
 	FROM contract_table d
 	JOIN counterparty cp ON cp.id = d.counterparty_id
 	JOIN contract_kind ck ON ck.id = d.kind_id
 	JOIN contract_state cs ON cs.id = d.state_id
 	JOIN currency c ON c.id = d.currency_id`
+}
 
 // loadContracts читает договоры по условию where (над contractSelect, таблица d) по убыванию id.
 func loadContracts(ctx context.Context, q dbReader, where string, args ...any) ([]ledger.Contract, error) {
-	rows, err := q.QueryContext(ctx, contractSelect+` WHERE `+where+` ORDER BY d.id DESC`, args...)
+	rows, err := q.QueryContext(ctx, contractSelect()+` WHERE `+where+` ORDER BY d.id DESC`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list contracts: %w", err)
 	}
@@ -187,14 +177,10 @@ func loadContracts(ctx context.Context, q dbReader, where string, args ...any) (
 	if len(res) == 0 {
 		return res, nil
 	}
-	if err = loadContractDeposits(ctx, q, res, index, where, args); err != nil {
-		return nil, err
-	}
-	if err = loadContractWorks(ctx, q, res, index, where, args); err != nil {
-		return nil, err
-	}
-	if err = loadContractLoans(ctx, q, res, index, where, args); err != nil {
-		return nil, err
+	for _, k := range contractKindStores() {
+		if err = k.load(ctx, q, res, index, where, args); err != nil {
+			return nil, err
+		}
 	}
 	if err = loadContractRemindRules(ctx, q, res, index, where, args); err != nil {
 		return nil, err
@@ -202,123 +188,11 @@ func loadContracts(ctx context.Context, q dbReader, where string, args ...any) (
 	return res, nil
 }
 
-// loadContractDeposits читает параметры вклада договоров contracts (индекс по id - index), выбранных условием where, в
-// их поля Deposit.
-func loadContractDeposits(ctx context.Context, q rowsQueryer, contracts []ledger.Contract, index map[ledger.ContractID]int,
-	where string, args []any) error {
-	rows, err := q.QueryContext(ctx, `SELECT dd.contract_id, dd.rate, dd.capitalization,
-		a1.id, a1.full_code, a1.name, c1.id, c1.symbol, c1.name, c1.denom,
-		a2.id, a2.full_code, a2.name, c2.id, c2.symbol, c2.name, c2.denom,
-		a3.id, a3.full_code, a3.name, c3.id, c3.symbol, c3.name, c3.denom
-		FROM contract_deposit dd
-		JOIN ledger_accounts a1 ON a1.id = dd.deposit_account_id JOIN currency c1 ON c1.id = a1.currency_id
-		JOIN ledger_accounts a2 ON a2.id = dd.interest_account_id JOIN currency c2 ON c2.id = a2.currency_id
-		JOIN ledger_accounts a3 ON a3.id = dd.payout_account_id JOIN currency c3 ON c3.id = a3.currency_id
-		WHERE dd.contract_id IN (SELECT d.id FROM contract_table d WHERE `+where+`)`, args...)
-	if err != nil {
-		return fmt.Errorf("list contract deposits: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var (
-			id ledger.ContractID
-			d  ledger.ContractDeposit
-		)
-		dst := []any{&id, &d.Rate, &d.Capitalization}
-		for _, a := range []*ledger.InventAccount{&d.DepositAccount, &d.InterestAccount, &d.PayoutAccount} {
-			dst = append(dst, &a.ID, &a.FullCode, &a.Name, &a.Currency.ID, &a.Currency.Symbol, &a.Currency.Name, &a.Currency.Denom)
-		}
-		if err = rows.Scan(dst...); err != nil {
-			return fmt.Errorf("scan contract deposit: %w", err)
-		}
-		i, ok := index[id]
-		if !ok {
-			return fmt.Errorf("contract deposit refers to unexpected contract %d", id)
-		}
-		contracts[i].Deposit = &d
-	}
-	if err = rows.Err(); err != nil {
-		return fmt.Errorf("list contract deposits: %w", err)
-	}
-	return nil
-}
-
-// loadContractWorks читает реквизиты трудовых договоров contracts (индекс по id - index), выбранных условием where, в
-// их поля Work.
-func loadContractWorks(ctx context.Context, q rowsQueryer, contracts []ledger.Contract, index map[ledger.ContractID]int,
-	where string, args []any) error {
-	rows, err := q.QueryContext(ctx, `SELECT w.contract_id, ifnull(w.salary, 0),
-		a.id, a.full_code, a.name, c.id, c.symbol, c.name, c.denom
-		FROM contract_work w
-		LEFT JOIN ledger_accounts a ON a.id = w.income_account_id LEFT JOIN currency c ON c.id = a.currency_id
-		WHERE w.contract_id IN (SELECT d.id FROM contract_table d WHERE `+where+`)`, args...)
-	if err != nil {
-		return fmt.Errorf("list contract works: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var (
-			id  ledger.ContractID
-			w   ledger.ContractWork
-			acc inventAccountColumns
-		)
-		if err = rows.Scan(append([]any{&id, &w.Salary}, acc.dest()...)...); err != nil {
-			return fmt.Errorf("scan contract work: %w", err)
-		}
-		w.IncomeAccount = acc.value()
-		i, ok := index[id]
-		if !ok {
-			return fmt.Errorf("contract work refers to unexpected contract %d", id)
-		}
-		contracts[i].Work = &w
-	}
-	if err = rows.Err(); err != nil {
-		return fmt.Errorf("list contract works: %w", err)
-	}
-	return nil
-}
-
-// loadContractLoans читает реквизиты кредитов contracts (индекс по id - index), выбранных условием where, в их поля Loan.
-func loadContractLoans(ctx context.Context, q rowsQueryer, contracts []ledger.Contract, index map[ledger.ContractID]int,
-	where string, args []any) error {
-	err := scanRows(ctx, q, `SELECT l.contract_id, l.rate, l.amount, l.payments_count, l.repayment_kind_id, l.revolving, `+
-		accountColsOf("la")+`, `+accountColsOf("ia")+`, `+accountColsOf("pa")+` FROM contract_loan l`+accountJoinOf("la", "l.loan_account_id")+
-		accountJoinOf("ia", "l.interest_account_id")+accountJoinOf("pa", "l.payment_account_id")+`
-		WHERE l.contract_id IN (SELECT d.id FROM contract_table d WHERE `+where+`)`, args,
-		func(scan func(...any) error) error {
-			var (
-				id         ledger.ContractID
-				l          ledger.ContractLoan
-				kind       string
-				la, ia, pa inventAccountColumns
-			)
-			dst := []any{&id, &l.Rate, &l.Amount, &l.PaymentsCount, &kind, &l.Revolving}
-			for _, c := range []*inventAccountColumns{&la, &ia, &pa} {
-				dst = append(dst, c.dest()...)
-			}
-			if err := scan(dst...); err != nil {
-				return err
-			}
-			l.RepaymentKind = ledger.ContractRepaymentKindID(kind)
-			l.LoanAccount, l.InterestAccount, l.PaymentAccount = la.value(), ia.value(), pa.value()
-			i, ok := index[id]
-			if !ok {
-				return fmt.Errorf("contract loan refers to unexpected contract %d", id)
-			}
-			contracts[i].Loan = &l
-			return nil
-		})
-	if err != nil {
-		return fmt.Errorf("list contract loans: %w", err)
-	}
-	return nil
-}
-
 // loadContractRemindRules читает правила напоминаний договоров contracts (индекс по id - index), выбранных условием where,
 // в их поля RemindRules по порядку id.
 func loadContractRemindRules(ctx context.Context, q rowsQueryer, contracts []ledger.Contract, index map[ledger.ContractID]int,
 	where string, args []any) error {
-	rows, err := q.QueryContext(ctx, `SELECT r.contract_id, r.id, r.operation_id, r.period_kind, r.day_no
+	rows, err := q.QueryContext(ctx, `SELECT r.contract_id, r.id, r.operation_id, r.period_kind, r.day_no, r.notify_days
 		FROM contract_remind_rule r
 		WHERE r.contract_id IN (SELECT d.id FROM contract_table d WHERE `+where+`)
 		ORDER BY r.contract_id, r.id`, args...)
@@ -331,11 +205,16 @@ func loadContractRemindRules(ctx context.Context, q rowsQueryer, contracts []led
 			id     ledger.ContractID
 			r      ledger.ContractRemindRule
 			op, pk string
+			notify sql.NullInt64
 		)
-		if err = rows.Scan(&id, &r.ID, &op, &pk, &r.DayNo); err != nil {
+		if err = rows.Scan(&id, &r.ID, &op, &pk, &r.DayNo, &notify); err != nil {
 			return fmt.Errorf("scan contract remind rule: %w", err)
 		}
 		r.Operation, r.Period = ledger.ContractOperationID(op), ledger.RemindPeriod(pk)
+		if notify.Valid {
+			n := int(notify.Int64)
+			r.NotifyDays = &n
+		}
 		i, ok := index[id]
 		if !ok {
 			return fmt.Errorf("contract remind rule %d refers to unexpected contract %d", r.ID, id)
@@ -350,7 +229,7 @@ func loadContractRemindRules(ctx context.Context, q rowsQueryer, contracts []led
 
 // getContract читает договор; неизвестный id - ErrContractNotFound.
 func getContract(ctx context.Context, q dbReader, id ledger.ContractID) (ledger.Contract, error) {
-	list, err := loadContracts(ctx, q, `d.id = ?`, int64(id))
+	list, err := loadContracts(ctx, q, `d.id = +?`, int64(id))
 	if err != nil {
 		return ledger.Contract{}, err
 	}
@@ -360,27 +239,43 @@ func getContract(ctx context.Context, q dbReader, id ledger.ContractID) (ledger.
 	return list[0], nil
 }
 
-// GetContract возвращает договор; неизвестный id - ErrContractNotFound.
+// GetContract возвращает договор с датой уведомления (ledger.Contract.NotifyDate); неизвестный id - ErrContractNotFound.
 func (s *Service) GetContract(ctx context.Context, id ledger.ContractID) (ledger.Contract, error) {
 	db := s.DB()
 	if db == nil {
 		return ledger.Contract{}, ErrNoDatabase
 	}
-	return getContract(ctx, db, id)
+	c, err := getContract(ctx, db, id)
+	if err != nil {
+		return ledger.Contract{}, err
+	}
+	list := []ledger.Contract{c}
+	if err = fillContractNotify(ctx, db, list, `d.id = +?`, int64(id)); err != nil {
+		return ledger.Contract{}, err
+	}
+	return list[0], nil
 }
 
-// ListContracts возвращает договоры по фильтру по убыванию id.
+// ListContracts возвращает договоры по фильтру по убыванию id с датами уведомления (ledger.Contract.NotifyDate).
 func (s *Service) ListContracts(ctx context.Context, f ledger.ContractFilter) ([]ledger.Contract, error) {
 	db := s.DB()
 	if db == nil {
 		return nil, ErrNoDatabase
 	}
-	where := `(? = '' OR d.kind_id = ?) AND (? = '' OR d.state_id = ?)
-	  AND (? = 0 OR d.counterparty_id IN (SELECT c.id FROM counterparty c JOIN counterparty p ON p.id = ?
+	where := `(+? = '' OR d.kind_id = +?) AND (+? = '' OR d.state_id = +?)
+	  AND (+? = 0 OR d.counterparty_id IN (SELECT c.id FROM counterparty c JOIN counterparty p ON p.id = +?
 	       WHERE c.lft >= p.lft AND c.rgt <= p.rgt))`
 	args := []any{string(f.Kind), string(f.Kind), string(f.State), string(f.State), int64(f.Counterparty), int64(f.Counterparty)}
 	numCond, numArgs := docNumberCond("d.id", ledger.DocNumberFilter(f.Number))
-	return loadContracts(ctx, db, where+` AND `+numCond, append(args, numArgs...)...)
+	where, args = where+` AND `+numCond, append(args, numArgs...)
+	list, err := loadContracts(ctx, db, where, args...)
+	if err != nil {
+		return nil, err
+	}
+	if err = fillContractNotify(ctx, db, list, where, args...); err != nil {
+		return nil, err
+	}
+	return list, nil
 }
 
 // CreateContract добавляет договор в состоянии «Черновик» в одной транзакции. Проверяет договор всеми правилами
@@ -420,55 +315,63 @@ func (s *Service) UpdateContract(ctx context.Context, id ledger.ContractID, in l
 // start - начальный взнос нового вклада (nil - нет, см. CreateContractWithDepositStart).
 func (s *Service) saveContract(ctx context.Context, id ledger.ContractID, in ledger.ContractInput,
 	start *ledger.ContractDepositStartInput, confirmWarnings bool) (ledger.Contract, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.Contract{}, nil, ErrNoDatabase
+	// Предупреждения не мешают фиксации: они возвращаются вместе с сохраненным договором.
+	var warnings []ledger.Violation
+	saved, vs, err := inTx(ctx, s, "contract save", func(tx *sql.Tx) (ledger.Contract, []ledger.Violation, error) {
+		c, w, txVs, txErr := saveContractTx(ctx, tx, id, in, start, confirmWarnings)
+		warnings = w
+		return c, txVs, txErr
+	})
+	if err != nil || len(vs) > 0 {
+		return ledger.Contract{}, vs, err
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.Contract{}, nil, fmt.Errorf("begin contract save: %w", err)
+	list := []ledger.Contract{saved}
+	if err = fillContractNotify(ctx, s.DB(), list, `d.id = +?`, int64(saved.ID)); err != nil {
+		return ledger.Contract{}, nil, err
 	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	return list[0], warnings, nil
+}
+
+// saveContractTx - saveContract в транзакции tx: возвращает сохраненный договор и подтвержденные предупреждения либо
+// нарушения (тогда ничего не записано); транзакцию фиксирует вызывающий.
+func saveContractTx(ctx context.Context, tx *sql.Tx, id ledger.ContractID, in ledger.ContractInput,
+	start *ledger.ContractDepositStartInput, confirmWarnings bool) (ledger.Contract, []ledger.Violation, []ledger.Violation, error) {
+	var err error
 	var cur ledger.Contract
 	if id != 0 {
 		if cur, err = getContract(ctx, tx, id); err != nil {
-			return ledger.Contract{}, nil, err
+			return ledger.Contract{}, nil, nil, err
 		}
 		if cur.State.ID != ledger.ContractDraft {
-			return commitLockedContract(ctx, tx, cur, in)
+			c, lockedVs, lerr := saveLockedContract(ctx, tx, cur, in)
+			return c, nil, lockedVs, lerr
 		}
 	}
 	checkVs, err := contractCheckViolations(ctx, tx, id, in)
 	if err != nil {
-		return ledger.Contract{}, nil, err
+		return ledger.Contract{}, nil, nil, err
 	}
-	vs := append(lockedContractViolations(cur, in), checkVs...)
+	vs := append(ledger.ContractLockedFieldViolations(cur, in), checkVs...)
 	startVs, err := depositStartViolations(ctx, tx, in, start)
 	if err != nil {
-		return ledger.Contract{}, nil, err
+		return ledger.Contract{}, nil, nil, err
 	}
 	vs = append(vs, startVs...)
 	blocking, warnings := ledger.SplitContractViolations(vs)
 	// Открытие вклада проверяет договор и предупреждениями: со взносом они не подтверждаются.
 	if len(blocking) > 0 || (len(warnings) > 0 && (!confirmWarnings || start != nil)) {
-		return ledger.Contract{}, vs, nil
+		return ledger.Contract{}, nil, vs, nil
 	}
 	if id, err = writeContract(ctx, tx, id, cur, in); err != nil {
-		return ledger.Contract{}, nil, err
+		return ledger.Contract{}, nil, nil, err
 	}
 	if start != nil {
 		if startVs, err = createDepositStart(ctx, tx, id, *start); err != nil || len(startVs) > 0 {
-			return ledger.Contract{}, startVs, err
+			return ledger.Contract{}, nil, startVs, err
 		}
 	}
 	saved, err := getContract(ctx, tx, id)
-	if err != nil {
-		return ledger.Contract{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.Contract{}, nil, fmt.Errorf("commit contract save: %w", err)
-	}
-	return saved, warnings, nil
+	return saved, warnings, nil, err
 }
 
 // contractCheckViolations проверяет значения договора in (self - его id, 0 - новый) всеми правилами сохранения:
@@ -477,8 +380,7 @@ func (s *Service) saveContract(ctx context.Context, id ledger.ContractID, in led
 // проведение открытия и изменения условий не выполняется ни при тех, ни при других.
 func contractCheckViolations(ctx context.Context, q queryer, self ledger.ContractID,
 	in ledger.ContractInput) ([]ledger.Violation, error) {
-	vs := append(append(append(ledger.ContractInputViolations(in), ledger.ContractDepositInputViolations(in)...),
-		ledger.ContractWorkInputViolations(in)...), ledger.ContractLoanInputViolations(in)...)
+	vs := append(ledger.ContractInputViolations(in), ledger.ContractKindInputViolations(in)...)
 	refVs, err := contractRefViolations(ctx, q, in)
 	if err != nil {
 		return nil, err
@@ -490,9 +392,9 @@ func contractCheckViolations(ctx context.Context, q queryer, self ledger.Contrac
 	return append(append(vs, refVs...), accVs...), nil
 }
 
-// commitLockedContract изменяет договор cur после проведения открытия в транзакции tx: меняется только примечание, иначе
-// возвращаются нарушения ledger.LockedTermsViolations (запрещающие). Читает результат и фиксирует транзакцию.
-func commitLockedContract(ctx context.Context, tx *sql.Tx, cur ledger.Contract,
+// saveLockedContract изменяет договор cur после проведения открытия в транзакции tx: меняется только примечание, иначе
+// возвращаются нарушения ledger.LockedTermsViolations (запрещающие). Читает результат; транзакцию фиксирует вызывающий.
+func saveLockedContract(ctx context.Context, tx *sql.Tx, cur ledger.Contract,
 	in ledger.ContractInput) (ledger.Contract, []ledger.Violation, error) {
 	if vs := ledger.LockedTermsViolations(cur, in); len(vs) > 0 {
 		return ledger.Contract{}, vs, nil
@@ -501,38 +403,7 @@ func commitLockedContract(ctx context.Context, tx *sql.Tx, cur ledger.Contract,
 		return ledger.Contract{}, nil, fmt.Errorf("update note of contract %d: %w", cur.ID, err)
 	}
 	saved, err := getContract(ctx, tx, cur.ID)
-	if err != nil {
-		return ledger.Contract{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.Contract{}, nil, fmt.Errorf("commit contract save: %w", err)
-	}
-	return saved, nil, nil
-}
-
-// lockedContractViolations возвращает нарушения изменения вида и валюты договора cur, у которого есть операции.
-func lockedContractViolations(cur ledger.Contract, in ledger.ContractInput) []ledger.Violation {
-	if !cur.HasOperations {
-		return nil
-	}
-	var vs []ledger.Violation
-	if in.Kind != "" && in.Kind != cur.Kind.ID {
-		vs = append(vs, ledger.ContractHasOperations(ledger.FieldContractKind, cur.ID))
-	}
-	if in.Currency != "" && in.Currency != cur.Currency.ID {
-		vs = append(vs, ledger.ContractHasOperations(ledger.FieldContractCurrency, cur.ID))
-	}
-	// Остаток вклада считается по счету вклада: с операциями его менять нельзя.
-	if in.Kind == ledger.ContractKindDeposit && cur.Deposit != nil && in.Deposit != nil &&
-		in.Deposit.DepositAccountID != 0 && in.Deposit.DepositAccountID != cur.Deposit.DepositAccount.ID {
-		vs = append(vs, ledger.ContractHasOperations(ledger.FieldContractDepositAccount, cur.ID))
-	}
-	// Остаток долга считается по счету кредита: с операциями его менять нельзя.
-	if in.Kind == ledger.ContractKindLoan && cur.Loan != nil && in.Loan != nil &&
-		in.Loan.LoanAccountID != 0 && in.Loan.LoanAccountID != cur.Loan.LoanAccount.ID {
-		vs = append(vs, ledger.ContractHasOperations(ledger.FieldContractLoanAccount, cur.ID))
-	}
-	return vs
+	return saved, nil, err
 }
 
 // writeContract вставляет договор в состоянии «Черновик» (id == 0) или обновляет его значения (cur - договор до
@@ -560,9 +431,8 @@ func writeContract(ctx context.Context, tx *sql.Tx, id ledger.ContractID, cur le
 // rewriteContract обновляет значения договора id (cur - до изменения) и заново записывает параметры вклада, реквизиты
 // трудового договора и кредита (см. writeContract).
 func rewriteContract(ctx context.Context, tx *sql.Tx, id ledger.ContractID, cur ledger.Contract, in ledger.ContractInput) error {
-	for _, q := range []string{`DELETE FROM contract_deposit WHERE contract_id = ?`, `DELETE FROM contract_work WHERE contract_id = ?`,
-		`DELETE FROM contract_loan WHERE contract_id = ?`} {
-		if _, err := tx.ExecContext(ctx, q, int64(id)); err != nil {
+	for _, k := range contractKindStores() {
+		if _, err := tx.ExecContext(ctx, k.deleteSQL, int64(id)); err != nil {
 			return fmt.Errorf("delete terms of contract %d: %w", id, err)
 		}
 	}
@@ -579,68 +449,27 @@ func rewriteContract(ctx context.Context, tx *sql.Tx, id ledger.ContractID, cur 
 	return writeContractDetails(ctx, tx, id, in)
 }
 
-// writeContractDetails вставляет строку своего вида договора id: параметры вклада (contract_deposit), реквизиты
-// трудового договора (contract_work; строка есть всегда, не заданные реквизиты - пустые) или кредита (contract_loan).
+// writeContractDetails вставляет строку своего вида договора id (contractKindStore.write): параметры вклада
+// (contract_deposit), реквизиты трудового договора (contract_work; строка есть всегда, не заданные реквизиты - пустые),
+// кредита (contract_loan) или договора с поставщиком (contract_vendor и шаблон поставки).
 func writeContractDetails(ctx context.Context, tx *sql.Tx, id ledger.ContractID, in ledger.ContractInput) error {
-	if l := in.Loan; in.Kind == ledger.ContractKindLoan && l != nil {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO contract_loan (contract_id, kind_id, currency_id, rate, amount, payments_count,
-		  repayment_kind_id, loan_account_id, interest_account_id, payment_account_id, revolving)
-		  VALUES (?, 'loan', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			int64(id), string(in.Currency), l.Rate, int64(l.Amount), l.PaymentsCount, string(l.RepaymentKind), int64(l.LoanAccountID),
-			int64(l.InterestAccountID), int64(l.PaymentAccountID), l.Revolving); err != nil {
-			return fmt.Errorf("insert loan of contract %d: %w", id, err)
-		}
-		return nil
-	}
-	if in.Kind == ledger.ContractKindWork {
-		var w ledger.ContractWorkInput
-		if in.Work != nil {
-			w = *in.Work
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO contract_work (contract_id, kind_id, currency_id, salary, income_account_id)
-		  VALUES (?, 'work', ?, ?, ?)`, int64(id), string(in.Currency), nullableID(int64(w.Salary)),
-			nullableID(int64(w.IncomeAccountID))); err != nil {
-			return fmt.Errorf("insert work terms of contract %d: %w", id, err)
-		}
-		return nil
-	}
-	if in.Kind != ledger.ContractKindDeposit || in.Deposit == nil {
-		return nil
-	}
-	d := in.Deposit
-	if _, err := tx.ExecContext(ctx, `INSERT INTO contract_deposit (contract_id, kind_id, currency_id, rate, capitalization,
-	  deposit_account_id, interest_account_id, payout_account_id) VALUES (?, 'deposit', ?, ?, ?, ?, ?, ?)`, int64(id),
-		string(in.Currency), d.Rate, d.Capitalization, int64(d.DepositAccountID), int64(d.InterestAccountID),
-		int64(d.PayoutAccountID)); err != nil {
-		return fmt.Errorf("insert deposit of contract %d: %w", id, err)
+	if k, ok := contractKindStoreOf(in.Kind); ok {
+		return k.write(ctx, tx, id, in)
 	}
 	return nil
 }
 
-// contractInputAccountViolations проверяет по БД счета параметров вклада, счет доходов трудового договора и счета
-// кредита (заданные) договора self (0 - новый): счет существует, не виртуальный и не торговый и в валюте договора (если
-// она задана); счет кредита - из раздела «Обязательства» и не совпадает с двумя другими счетами кредита; счет кредита
-// возобновляемой линии выделенный, а счет вклада не счет кредита возобновляемой линии.
+// contractInputAccountViolations проверяет по БД реквизиты вида договора self (0 - новый; contractKindStore.inputViolations):
+// заданные счета параметров вклада, счет доходов трудового договора и счета кредита существуют, не виртуальные и не
+// торговые и в валюте договора (если она задана); счет кредита - из раздела «Обязательства» и не совпадает с двумя
+// другими счетами кредита; счет кредита возобновляемой линии выделенный, а счет вклада не счет кредита возобновляемой
+// линии; у договора с поставщиком - счета, склад и шаблон.
 func contractInputAccountViolations(ctx context.Context, q queryer, self ledger.ContractID,
 	in ledger.ContractInput) ([]ledger.Violation, error) {
-	if in.Kind == ledger.ContractKindLoan && in.Loan != nil {
-		return loanInputAccountViolations(ctx, q, self, in.Currency, *in.Loan)
+	if k, ok := contractKindStoreOf(in.Kind); ok {
+		return k.inputViolations(ctx, q, self, in)
 	}
-	var accounts []termsAccount
-	switch {
-	case in.Kind == ledger.ContractKindDeposit && in.Deposit != nil:
-		accounts = []termsAccount{{in.Deposit.DepositAccountID, ledger.FieldContractDepositAccount, ledger.ContractDepositAccountUnknown},
-			{in.Deposit.InterestAccountID, ledger.FieldContractInterestAccount, ledger.ContractDepositAccountUnknown},
-			{in.Deposit.PayoutAccountID, ledger.FieldContractPayoutAccount, ledger.ContractDepositAccountUnknown}}
-	case in.Kind == ledger.ContractKindWork && in.Work != nil:
-		accounts = []termsAccount{{in.Work.IncomeAccountID, ledger.FieldContractWorkIncomeAccount, ledger.ContractAccountUnknown}}
-	}
-	_, vs, err := checkedTermsAccounts(ctx, q, in.Currency, accounts)
-	if err != nil || in.Kind != ledger.ContractKindDeposit || in.Deposit == nil {
-		return vs, err
-	}
-	dedVs, err := dedicatedAccountViolations(ctx, q, self, ledger.FieldContractDepositAccount, in.Deposit.DepositAccountID, false)
-	return append(vs, dedVs...), err
+	return nil, nil
 }
 
 // termsAccount - заданный счет условий договора: id (0 - не задан), путь поля и нарушение "счета нет в БД".
@@ -706,27 +535,17 @@ func contractRefViolations(ctx context.Context, q queryer, in ledger.ContractInp
 // DeleteContract удаляет договор, по которому нет операций. Если операции есть (открытие, закрытие или выплаты, в том
 // числе непроведенные) - нарушение error.contract_has_operations, ничего не меняется; неизвестный id - ErrContractNotFound.
 func (s *Service) DeleteContract(ctx context.Context, id ledger.ContractID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin contract delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	cur, err := getContract(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	if cur.HasOperations {
-		return []ledger.Violation{ledger.ContractHasOperations(ledger.FieldContractID, id)}, nil
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM contract_table WHERE id = ?`, int64(id)); err != nil {
-		return nil, fmt.Errorf("delete contract %d: %w", id, err)
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit contract delete: %w", err)
-	}
-	return nil, nil
+	return inTxVs(ctx, s, "contract delete", func(tx *sql.Tx) ([]ledger.Violation, error) {
+		cur, err := getContract(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if cur.HasOperations {
+			return []ledger.Violation{ledger.ContractHasOperations(ledger.FieldContractID, id)}, nil
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM contract_table WHERE id = ?`, int64(id)); err != nil {
+			return nil, fmt.Errorf("delete contract %d: %w", id, err)
+		}
+		return nil, nil
+	})
 }

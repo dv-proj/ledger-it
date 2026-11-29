@@ -136,27 +136,17 @@ func (s *Service) UpdateItemGroup(ctx context.Context, id ledger.ItemGroupID,
 // saveItemGroup создает (id == 0) или изменяет группу в одной транзакции и читает результат.
 func (s *Service) saveItemGroup(ctx context.Context, id ledger.ItemGroupID,
 	in ledger.ItemGroupInput) (ledger.ItemGroup, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.ItemGroup{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.ItemGroup{}, nil, fmt.Errorf("begin item group save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	saved, vs, err := writeItemGroup(ctx, tx, id, in)
-	if err != nil || len(vs) > 0 {
-		return ledger.ItemGroup{}, vs, err
-	}
-	g, err := readItemGroup(ctx, tx, saved)
-	if err != nil {
-		return ledger.ItemGroup{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.ItemGroup{}, nil, fmt.Errorf("commit item group save: %w", err)
-	}
-	return g, nil, nil
+	return inTx(ctx, s, "item group save", func(tx *sql.Tx) (ledger.ItemGroup, []ledger.Violation, error) {
+		saved, vs, err := writeItemGroup(ctx, tx, id, in)
+		if err != nil || len(vs) > 0 {
+			return ledger.ItemGroup{}, vs, err
+		}
+		g, err := readItemGroup(ctx, tx, saved)
+		if err != nil {
+			return ledger.ItemGroup{}, nil, err
+		}
+		return g, nil, nil
+	})
 }
 
 // itemGroupFullCode возвращает полный код потомка parent с сегментом code (parent нулевой - верхний уровень).
@@ -340,41 +330,31 @@ func updateItemGroup(ctx context.Context, tx *sql.Tx, cur itemGroupNode, in ledg
 // множеств в одной транзакции. Иначе возвращает нарушения (поле "id") и ничего не меняет. Неизвестный id -
 // ErrItemGroupNotFound.
 func (s *Service) DeleteItemGroup(ctx context.Context, id ledger.ItemGroupID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin item group delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	cur, err := readItemGroupNode(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	var vs []ledger.Violation
-	if cur.Rgt-cur.Lft > 1 {
-		vs = append(vs, ledger.ItemGroupHasChildren(id))
-	}
-	used, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM item WHERE item_group_id = ?)`, int64(id))
-	if err != nil {
-		return nil, err
-	}
-	if used {
-		vs = append(vs, ledger.ItemGroupHasItems(id))
-	}
-	if len(vs) > 0 {
-		return vs, nil
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM item_group WHERE id = ?`, int64(id)); err != nil {
-		return nil, fmt.Errorf("delete item group %d: %w", id, err)
-	}
-	if err = closeGapAfterDelete(ctx, tx, tableItemGroups, cur.Rgt); err != nil {
-		return nil, fmt.Errorf("delete item group %d: %w", id, err)
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit item group delete: %w", err)
-	}
-	return nil, nil
+	return inTxVs(ctx, s, "item group delete", func(tx *sql.Tx) ([]ledger.Violation, error) {
+		cur, err := readItemGroupNode(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		var vs []ledger.Violation
+		if cur.Rgt-cur.Lft > 1 {
+			vs = append(vs, ledger.ItemGroupHasChildren(id))
+		}
+		used, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM item WHERE item_group_id = ?)`, int64(id))
+		if err != nil {
+			return nil, err
+		}
+		if used {
+			vs = append(vs, ledger.ItemGroupHasItems(id))
+		}
+		if len(vs) > 0 {
+			return vs, nil
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM item_group WHERE id = ?`, int64(id)); err != nil {
+			return nil, fmt.Errorf("delete item group %d: %w", id, err)
+		}
+		if err = closeGapAfterDelete(ctx, tx, tableItemGroups, cur.Rgt); err != nil {
+			return nil, fmt.Errorf("delete item group %d: %w", id, err)
+		}
+		return nil, nil
+	})
 }

@@ -346,16 +346,14 @@ func readCloseChildren(ctx context.Context, q rowsQueryer,
 // местного дня закрытия с проводками расчета (примечание - «Закрытие периода по <дата>» на языке БД и примечание
 // закрытия), проводит ее штатным путем (postBatchTx) и добавляет строку period_close с примечанием закрытия. При
 // нарушениях (те же, что у PreviewPeriodClose, и нарушения создания счета и проведения) ничего не меняет.
-func (s *Service) ClosePeriod(ctx context.Context, in ledger.PeriodCloseInput) (_ ledger.PeriodClose, vs []ledger.Violation, err error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.PeriodClose{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.PeriodClose{}, nil, fmt.Errorf("begin period close: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+func (s *Service) ClosePeriod(ctx context.Context, in ledger.PeriodCloseInput) (ledger.PeriodClose, []ledger.Violation, error) {
+	return inTx(ctx, s, "period close", func(tx *sql.Tx) (ledger.PeriodClose, []ledger.Violation, error) {
+		return closePeriodTx(ctx, tx, in)
+	})
+}
+
+// closePeriodTx - ClosePeriod в транзакции tx; транзакцию фиксирует вызывающий.
+func closePeriodTx(ctx context.Context, tx *sql.Tx, in ledger.PeriodCloseInput) (_ ledger.PeriodClose, vs []ledger.Violation, err error) {
 	plan, boundary, err := planPeriodClose(ctx, tx, in)
 	if err != nil || len(plan.Violations) > 0 {
 		return ledger.PeriodClose{}, plan.Violations, err
@@ -389,13 +387,7 @@ func (s *Service) ClosePeriod(ctx context.Context, in ledger.PeriodCloseInput) (
 		return ledger.PeriodClose{}, vs, err
 	}
 	c, err := readPeriodClose(ctx, tx, id)
-	if err != nil {
-		return ledger.PeriodClose{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.PeriodClose{}, nil, fmt.Errorf("commit period close: %w", err)
-	}
-	return c, nil, nil
+	return c, nil, err
 }
 
 // prepareCloseBatch готовит операцию закрытия по расчету plan: сохраняет действующие счета итога, создает недостающие
@@ -486,41 +478,28 @@ func readPeriodClose(ctx context.Context, tx *sql.Tx, id ledger.PeriodCloseID) (
 // ReopenLastPeriod отменяет последнее закрытие в одной транзакции: снимает проведение его операции штатным путем
 // (unpostBatchTx: остатки счетов возвращаются), удаляет строку period_close и операцию вместе с проводками. Закрытий
 // нет - нарушение error.period_close_none.
-func (s *Service) ReopenLastPeriod(ctx context.Context) (vs []ledger.Violation, err error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin period reopen: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	last, ok, err := readLastClose(ctx, tx)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		return []ledger.Violation{ledger.PeriodCloseNone()}, nil
-	}
-	err = withAutoBypass(ctx, tx, func() error {
-		var uerr error
-		if vs, uerr = unpostBatchTx(ctx, tx, last.BatchID); uerr != nil || len(vs) > 0 {
-			return uerr
+func (s *Service) ReopenLastPeriod(ctx context.Context) ([]ledger.Violation, error) {
+	return inTxVs(ctx, s, "period reopen", func(tx *sql.Tx) (vs []ledger.Violation, err error) {
+		last, ok, err := readLastClose(ctx, tx)
+		if err != nil {
+			return nil, err
 		}
-		if _, uerr = tx.ExecContext(ctx, `DELETE FROM period_close WHERE id = ?`, int64(last.ID)); uerr != nil {
-			return fmt.Errorf("delete period close %d: %w", last.ID, uerr)
+		if !ok {
+			return []ledger.Violation{ledger.PeriodCloseNone()}, nil
 		}
-		if _, uerr = tx.ExecContext(ctx, `DELETE FROM ledger_batch WHERE id = ?`, int64(last.BatchID)); uerr != nil {
-			return fmt.Errorf("delete batch %d of period close %d: %w", last.BatchID, last.ID, uerr)
-		}
-		return nil
-	})
-	if err != nil || len(vs) > 0 {
+		err = withAutoBypass(ctx, tx, func() error {
+			var uerr error
+			if vs, uerr = unpostBatchTx(ctx, tx, last.BatchID); uerr != nil || len(vs) > 0 {
+				return uerr
+			}
+			if _, uerr = tx.ExecContext(ctx, `DELETE FROM period_close WHERE id = ?`, int64(last.ID)); uerr != nil {
+				return fmt.Errorf("delete period close %d: %w", last.ID, uerr)
+			}
+			if _, uerr = tx.ExecContext(ctx, `DELETE FROM ledger_batch WHERE id = ?`, int64(last.BatchID)); uerr != nil {
+				return fmt.Errorf("delete batch %d of period close %d: %w", last.BatchID, last.ID, uerr)
+			}
+			return nil
+		})
 		return vs, err
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit period reopen: %w", err)
-	}
-	return nil, nil
+	})
 }

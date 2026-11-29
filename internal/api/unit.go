@@ -35,20 +35,12 @@ func (s *UnitService) ListUnits(ctx context.Context, _ *ledgerpb.ListUnitsReques
 	if err != nil {
 		return nil, err
 	}
-	res := &ledgerpb.ListUnitsResponse{Units: make([]*ledgerpb.Unit, len(list))}
-	for i, u := range list {
-		res.Units[i] = unitToProto(u)
-	}
-	return res, nil
+	return &ledgerpb.ListUnitsResponse{Units: mapSlice(list, unitToProto)}, nil
 }
 
 // CreateUnit добавляет единицу измерения; при нарушениях возвращает их, ничего не сохраняя.
 func (s *UnitService) CreateUnit(ctx context.Context, req *ledgerpb.UnitInput) (*ledgerpb.UnitResult, error) {
-	u, vs, err := s.shell.CreateUnit(ctx, unitInput(req))
-	if err != nil {
-		return nil, err
-	}
-	return unitResult(u, vs), nil
+	return respond(unitResult)(s.shell.CreateUnit(ctx, unitInput(req)))
 }
 
 // UpdateUnit изменяет единицу измерения с заданным id; неизвестный id - ошибка.
@@ -56,11 +48,7 @@ func (s *UnitService) UpdateUnit(ctx context.Context, req *ledgerpb.UpdateUnitRe
 	if req.GetUnit() == nil {
 		return nil, invalidParams("unit is required")
 	}
-	u, vs, err := s.shell.UpdateUnit(ctx, ledger.UnitID(req.GetId()), unitInput(req.GetUnit()))
-	if err != nil {
-		return nil, err
-	}
-	return unitResult(u, vs), nil
+	return respond(unitResult)(s.shell.UpdateUnit(ctx, ledger.UnitID(req.GetId()), unitInput(req.GetUnit())))
 }
 
 // DeleteUnit удаляет единицу измерения без ссылок из номенклатуры; иначе возвращает нарушения. Неизвестный id - ошибка.

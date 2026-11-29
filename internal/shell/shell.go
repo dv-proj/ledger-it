@@ -166,6 +166,7 @@ type db interface {
 	ReplaceContractRemindRules(ctx context.Context, id ledger.ContractID,
 		rules []ledger.ContractRemindRuleInput) ([]ledger.ContractRemindRule, []ledger.Violation, error)
 	CreateRemindDrafts(ctx context.Context, in ledger.RemindDraftsInput) (ledger.RemindDraftsResult, []ledger.Violation, error)
+	ListNearestContractOperations(ctx context.Context, notifyOnly bool) ([]ledger.NearestContractOperation, error)
 	ListContractRepaymentKinds(ctx context.Context) ([]ledger.ContractRepaymentKind, error)
 	CreateLoanDrawdown(ctx context.Context, in ledger.ContractLoanDrawdownInput) (ledger.ContractBatch, []ledger.Violation, error)
 	UpdateLoanDrawdown(ctx context.Context, id ledger.ContractBatchID,
@@ -175,6 +176,13 @@ type db interface {
 		in ledger.ContractLoanPaymentInput) (ledger.ContractBatch, []ledger.Violation, error)
 	PreviewLoanPayments(ctx context.Context, in ledger.LoanPaymentsInput) (ledger.LoanSchedule, []ledger.Violation, error)
 	CreateLoanPayments(ctx context.Context, in ledger.LoanPaymentsInput) (ledger.LoanSchedule, []ledger.Violation, error)
+	CreateVendorDelivery(ctx context.Context, in ledger.ContractVendorDeliveryInput) (ledger.ContractBatch, []ledger.Violation, error)
+	UpdateVendorDelivery(ctx context.Context, id ledger.ContractBatchID,
+		in ledger.ContractVendorDeliveryInput) (ledger.ContractBatch, []ledger.Violation, error)
+	CreateVendorPayment(ctx context.Context, in ledger.ContractVendorPaymentInput) (ledger.ContractBatch, []ledger.Violation, error)
+	UpdateVendorPayment(ctx context.Context, id ledger.ContractBatchID,
+		in ledger.ContractVendorPaymentInput) (ledger.ContractBatch, []ledger.Violation, error)
+	GetVendorDefaults(ctx context.Context, id ledger.ContractID) (ledger.VendorDefaults, error)
 	ListSalaryAccounts(ctx context.Context) ([]ledger.SalaryAccount, error)
 	GetSalaryAccount(ctx context.Context, id ledger.SalaryAccountID) (ledger.SalaryAccount, error)
 	CreateSalaryAccount(ctx context.Context, in ledger.SalaryAccountInput) (ledger.SalaryAccount, []ledger.Violation, error)
@@ -1383,6 +1391,14 @@ func (s *Shell) CreateRemindDrafts(ctx context.Context,
 	return s.db.CreateRemindDrafts(ctx, in)
 }
 
+// ListNearestContractOperations возвращает отчет ближайших операций договоров (notifyOnly - только с датой в
+// диапазоне уведомления).
+func (s *Shell) ListNearestContractOperations(ctx context.Context, notifyOnly bool) ([]ledger.NearestContractOperation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListNearestContractOperations(ctx, notifyOnly)
+}
+
 // ListContractRepaymentKinds возвращает виды погашения кредита открытой БД.
 func (s *Shell) ListContractRepaymentKinds(ctx context.Context) ([]ledger.ContractRepaymentKind, error) {
 	s.mu.Lock()
@@ -1434,6 +1450,45 @@ func (s *Shell) CreateLoanPayments(ctx context.Context, in ledger.LoanPaymentsIn
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.CreateLoanPayments(ctx, in)
+}
+
+// CreateVendorDelivery добавляет непроведенную поставку по договору с поставщиком; при нарушениях ничего не сохраняет.
+func (s *Shell) CreateVendorDelivery(ctx context.Context,
+	in ledger.ContractVendorDeliveryInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateVendorDelivery(ctx, in)
+}
+
+// UpdateVendorDelivery изменяет непроведенную поставку.
+func (s *Shell) UpdateVendorDelivery(ctx context.Context, id ledger.ContractBatchID,
+	in ledger.ContractVendorDeliveryInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateVendorDelivery(ctx, id, in)
+}
+
+// CreateVendorPayment добавляет непроведенный платеж поставщику или возврат средств; при нарушениях ничего не сохраняет.
+func (s *Shell) CreateVendorPayment(ctx context.Context,
+	in ledger.ContractVendorPaymentInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateVendorPayment(ctx, in)
+}
+
+// UpdateVendorPayment изменяет непроведенный платеж поставщику или возврат средств.
+func (s *Shell) UpdateVendorPayment(ctx context.Context, id ledger.ContractBatchID,
+	in ledger.ContractVendorPaymentInput) (ledger.ContractBatch, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.UpdateVendorPayment(ctx, id, in)
+}
+
+// GetVendorDefaults возвращает значения по умолчанию новых операций договора с поставщиком.
+func (s *Shell) GetVendorDefaults(ctx context.Context, id ledger.ContractID) (ledger.VendorDefaults, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.GetVendorDefaults(ctx, id)
 }
 
 // ListSalaryAccounts возвращает справочник начислений и удержаний открытой БД.

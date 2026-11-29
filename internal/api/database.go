@@ -170,3 +170,24 @@ func createParams(req *ledgerpb.CreateDatabaseRequest) database.CreateParams {
 		TestData:         req.GetTestData(),
 	}
 }
+
+// respond возвращает функцию, которая переводит ответ оболочки (значение, нарушения, ошибка) в ответ API функцией
+// toResult; ошибка оболочки возвращается как есть. Пример: return respond(unitResult)(s.shell.CreateUnit(ctx, in)).
+func respond[T, R any](toResult func(T, []ledger.Violation) R) func(T, []ledger.Violation, error) (R, error) {
+	return func(v T, vs []ledger.Violation, err error) (R, error) {
+		if err != nil {
+			var zero R
+			return zero, err
+		}
+		return toResult(v, vs), nil
+	}
+}
+
+// mapSlice переводит элементы xs функцией f; пустой xs дает пустой (не nil) срез, чтобы в ответе был [], а не null.
+func mapSlice[T, R any](xs []T, f func(T) R) []R {
+	res := make([]R, len(xs))
+	for i, x := range xs {
+		res[i] = f(x)
+	}
+	return res
+}

@@ -42,11 +42,7 @@ func (s *InventService) ListInventOperations(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	res := &ledgerpb.ListInventOperationsResponse{Operations: make([]*ledgerpb.InventOperation, len(list))}
-	for i, o := range list {
-		res.Operations[i] = inventOperationToProto(o)
-	}
-	return res, nil
+	return &ledgerpb.ListInventOperationsResponse{Operations: mapSlice(list, inventOperationToProto)}, nil
 }
 
 // ListInventJournals возвращает журналы со строками по фильтру.
@@ -84,11 +80,7 @@ func (s *InventService) ResolveInventDefaults(ctx context.Context,
 
 // CreateInventJournal добавляет журнал; при нарушениях возвращает их, ничего не сохраняя.
 func (s *InventService) CreateInventJournal(ctx context.Context, req *ledgerpb.InventJournalInput) (*ledgerpb.InventJournalResult, error) {
-	j, vs, err := s.shell.CreateInventJournal(ctx, inventInput(req))
-	if err != nil {
-		return nil, err
-	}
-	return inventResult(j, vs), nil
+	return respond(inventResult)(s.shell.CreateInventJournal(ctx, inventInput(req)))
 }
 
 // UpdateInventJournal изменяет неразнесенный журнал с заданным id; неизвестный id - ошибка.
@@ -97,11 +89,7 @@ func (s *InventService) UpdateInventJournal(ctx context.Context,
 	if req.GetJournal() == nil {
 		return nil, invalidParams("journal is required")
 	}
-	j, vs, err := s.shell.UpdateInventJournal(ctx, ledger.InventJournalID(req.GetId()), inventInput(req.GetJournal()))
-	if err != nil {
-		return nil, err
-	}
-	return inventResult(j, vs), nil
+	return respond(inventResult)(s.shell.UpdateInventJournal(ctx, ledger.InventJournalID(req.GetId()), inventInput(req.GetJournal())))
 }
 
 // DeleteInventJournal удаляет неразнесенный журнал; иначе возвращает нарушения. Неизвестный id - ошибка.
@@ -117,21 +105,13 @@ func (s *InventService) DeleteInventJournal(ctx context.Context,
 // PostInventJournal разносит журнал; при нарушениях возвращает их, ничего не создавая.
 func (s *InventService) PostInventJournal(ctx context.Context,
 	req *ledgerpb.InventJournalIdRequest) (*ledgerpb.InventJournalResult, error) {
-	j, vs, err := s.shell.PostInventJournal(ctx, ledger.InventJournalID(req.GetId()))
-	if err != nil {
-		return nil, err
-	}
-	return inventResult(j, vs), nil
+	return respond(inventResult)(s.shell.PostInventJournal(ctx, ledger.InventJournalID(req.GetId())))
 }
 
 // UnpostInventJournal отменяет разноску журнала.
 func (s *InventService) UnpostInventJournal(ctx context.Context,
 	req *ledgerpb.InventJournalIdRequest) (*ledgerpb.InventJournalResult, error) {
-	j, vs, err := s.shell.UnpostInventJournal(ctx, ledger.InventJournalID(req.GetId()))
-	if err != nil {
-		return nil, err
-	}
-	return inventResult(j, vs), nil
+	return respond(inventResult)(s.shell.UnpostInventJournal(ctx, ledger.InventJournalID(req.GetId())))
 }
 
 // inventInput переводит запрос в доменные типы.

@@ -157,7 +157,7 @@ func fillSalesAccounts(ctx context.Context, picker *accountPicker, t *ledger.Sal
 
 // getSalesTable читает одну продажу со строками; неизвестный id - ErrSalesNotFound.
 func getSalesTable(ctx context.Context, q readQueryer, id ledger.SalesID) (ledger.SalesTable, error) {
-	list, err := loadSalesTables(ctx, q, `d.id = ?`, int64(id))
+	list, err := loadSalesTables(ctx, q, `d.id = +?`, int64(id))
 	if err != nil {
 		return ledger.SalesTable{}, err
 	}
@@ -231,15 +231,15 @@ func (s *Service) UpdateSalesTable(ctx context.Context, id ledger.SalesID,
 // saveSalesTable создает (id == 0) или изменяет продажу в одной транзакции и читает результат.
 func (s *Service) saveSalesTable(ctx context.Context, id ledger.SalesID,
 	in ledger.SalesInput) (ledger.SalesTable, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.SalesTable{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.SalesTable{}, nil, fmt.Errorf("begin sale save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	return inTx(ctx, s, "sale save", func(tx *sql.Tx) (ledger.SalesTable, []ledger.Violation, error) {
+		return saveSalesTableTx(ctx, tx, id, in)
+	})
+}
+
+// saveSalesTableTx - saveSalesTable в транзакции tx; транзакцию фиксирует вызывающий.
+func saveSalesTableTx(ctx context.Context, tx *sql.Tx, id ledger.SalesID,
+	in ledger.SalesInput) (ledger.SalesTable, []ledger.Violation, error) {
+	var err error
 	if id != 0 {
 		var cur ledger.SalesTable
 		if cur, err = getSalesTable(ctx, tx, id); err != nil {
@@ -249,9 +249,7 @@ func (s *Service) saveSalesTable(ctx context.Context, id ledger.SalesID,
 			return ledger.SalesTable{}, []ledger.Violation{ledger.SalesPosted(id)}, nil
 		}
 	}
-	if in.DateTime == 0 {
-		in.DateTime = FormatDateTime(now())
-	}
+	in.DateTime = orNow(in.DateTime)
 	vs := ledger.SalesInputViolations(in)
 	header, dbVs, err := resolveSalesInput(ctx, tx, in)
 	if err != nil {
@@ -278,9 +276,6 @@ func (s *Service) saveSalesTable(ctx context.Context, id ledger.SalesID,
 	saved, err := getSalesTable(ctx, tx, id)
 	if err != nil {
 		return ledger.SalesTable{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.SalesTable{}, nil, fmt.Errorf("commit sale save: %w", err)
 	}
 	return saved, nil, nil
 }
@@ -373,27 +368,8 @@ func insertSalesLines(ctx context.Context, tx *sql.Tx, id ledger.SalesID, in led
 // DeleteSalesTable удаляет неразнесенную продажу вместе со строками. Разнесенную удалить нельзя - нарушение
 // error.sales_posted (ничего не меняется); неизвестный id - ErrSalesNotFound.
 func (s *Service) DeleteSalesTable(ctx context.Context, id ledger.SalesID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin sale delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	cur, err := getSalesTable(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	if cur.Posted {
-		return []ledger.Violation{ledger.SalesPosted(id)}, nil
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM sales_table WHERE id = ?`, int64(id)); err != nil {
-		return nil, fmt.Errorf("delete sale %d: %w", id, err)
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit sale delete: %w", err)
-	}
-	return nil, nil
+	return s.deleteUnposted(ctx, "sale", "sales_table", int64(id), ledger.SalesPosted(id), func(tx *sql.Tx) (bool, error) {
+		cur, err := getSalesTable(ctx, tx, id)
+		return cur.Posted, err
+	})
 }

@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package ledger;
 
+import "batch.proto";
 import "common.proto";
 import "contract_salary_account.proto";
 
@@ -13,7 +14,8 @@ option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb
 // close, amend, drawdown, payment, other_payment). После проведения открытия договор меняется только в примечании
 // (UpdateContract), условия (дата окончания и реквизиты вида, у кредита еще периодичность платежа) - проводимой
 // операцией "amend" (CreateContractAmend); контрагент, вид, валюта, дата начала, счет вклада и счет кредита не меняются
-// никогда. Все операции - проводимые документы: создаются непроведенными (их
+// никогда. Вид "vendor" (договор с поставщиком: open, close, amend, delivery, payment, refund, other_payment): счет
+// баланса не меняется никогда. Все операции - проводимые документы: создаются непроведенными (их
 // можно менять и удалять), затем проводятся и отменяются (PostContractBatch/UnpostContractBatch). Открытие и закрытие -
 // шапки без строк; их проведение переводит состояние договора (draft -> open, open -> closed) без проводок главной
 // книги. Выплата и операции вклада - шапки со строками, их проведение разносит их в главную книгу операцией, заданной
@@ -83,6 +85,15 @@ service ContractService {
   // CreateLoanPayments рассчитывает платежи по кредиту так же, как PreviewLoanPayments, и создает их черновики
   // (непроведенные платежи) одной транзакцией: все или ничего.
   rpc CreateLoanPayments(LoanPaymentsRequest) returns (LoanPaymentsResponse);
+  // Новая поставка по договору с поставщиком (непроведенная).
+  rpc CreateVendorDelivery(CreateVendorDeliveryRequest) returns (ContractBatchResult);
+  // Новые значения непроведенной поставки; строки заменяют прежние целиком.
+  rpc UpdateVendorDelivery(UpdateVendorDeliveryRequest) returns (ContractBatchResult);
+  // Новый платеж поставщику ("payment") или возврат средств от него ("refund") (непроведенные).
+  rpc CreateVendorPayment(CreateVendorPaymentRequest) returns (ContractBatchResult);
+  rpc UpdateVendorPayment(UpdateVendorPaymentRequest) returns (ContractBatchResult);
+  // Значения по умолчанию для новых операций договора с поставщиком.
+  rpc GetVendorDefaults(ContractIdRequest) returns (VendorDefaults);
   // ListContractRemindRules возвращает правила напоминаний договора по порядку id. Неизвестный id - ошибка.
   rpc ListContractRemindRules(ContractIdRequest) returns (ListContractRemindRulesResponse);
   // ReplaceContractRemindRules заменяет правила напоминаний договора переданными целиком. Нарушения возвращаются в
@@ -93,6 +104,9 @@ service ContractService {
   // CreateRemindDrafts создает одной транзакцией (все или ничего) черновики операции договора по правилам напоминаний
   // (не более 120): копии образца с датами по правилам. Недоступно для open, close и amend.
   rpc CreateRemindDrafts(CreateRemindDraftsRequest) returns (CreateRemindDraftsResponse);
+  // ListNearestContractOperations - отчет "Ближайшие операции договоров": открытые договоры с правилами напоминаний и
+  // ближайшей невыполненной датой по ним (см. NearestContractOperation), по возрастанию date, затем contract_id.
+  rpc ListNearestContractOperations(ListNearestContractOperationsRequest) returns (ListNearestContractOperationsResponse);
   // ListContractBatches возвращает операции договоров (с выплатами со строками) по фильтру, по убыванию date_time,
   // затем id.
   rpc ListContractBatches(ListContractBatchesRequest) returns (ListContractBatchesResponse);
@@ -226,6 +240,64 @@ message Contract {
   // Доступный остаток возобновляемой линии: лимит минус долг (может быть отрицательным - долг сверх лимита); 0 у
   // других договоров.
   int64 available = 15;
+  // Реквизиты договора с поставщиком; пусто у договоров других видов. У этого вида balance - остаток счета баланса по
+  // всем проведенным проводкам главной книги (по контрагенту договора, если счет ведется по контрагентам), со знаком
+  // проводки без инверсии вида счета: больше 0 - аванс поставщику, меньше 0 - долг перед ним (подсвечивается).
+  ContractVendor vendor = 16;
+  // Ближайшая операция до: местная дата YYYYMMDD ближайшей невыполненной операции по правилам напоминаний, если до нее
+  // осталось не больше notify_days ее правила (или она просрочена); 0 - нет такой даты или договор не открыт.
+  int64 notify_date = 17;
+  // notify_date уже прошла (раньше сегодняшней местной даты): операция просрочена.
+  bool notify_overdue = 18;
+  // Операция даты notify_date (код операции договора); пусто, если notify_date = 0.
+  string notify_operation_id = 19;
+}
+
+// ContractVendorTemplateLine - строка шаблона поставки (количество - в минимальных единицах единицы измерения, сумма - в
+// минимальных единицах валюты договора). expensed - товар сразу списывается в расход; у услуги всегда false.
+message ContractVendorTemplateLine {
+  int64 id = 1;
+  BatchLineItem item = 2;
+  int64 qty = 3;
+  int64 amount = 4;
+  bool expensed = 5;
+}
+
+// ContractVendor - реквизиты договора вида "vendor".
+message ContractVendor {
+  // Счет баланса - расчеты с поставщиком (раздел "Активы" или "Обязательства"); не меняется никогда.
+  AccountRef balance_account = 1;
+  // Счет издержек (раздел "Издержки"): расходы услуг и товаров "сразу в расход" поставки, счет расхода прочего платежа
+  // по умолчанию.
+  AccountRef expense_account = 2;
+  // Склад получения по умолчанию; пусто (id = 0) - не задан.
+  LocationRef location = 3;
+  // Шаблон строк поставки по порядку ввода.
+  repeated ContractVendorTemplateLine template = 4;
+  // Ожидаемые затраты одной поставки - сумма строк шаблона (вычисляется, не хранится).
+  int64 amount_sum = 5;
+}
+
+// ContractVendorLineInput - строка шаблона или поставки при сохранении. item_id обязателен; qty и amount - не меньше
+// 0; expensed у услуги - нарушение.
+message ContractVendorLineInput {
+  int64 item_id = 1;
+  int64 qty = 2;
+  int64 amount = 3;
+  bool expensed = 4;
+}
+
+// ContractVendorInput - реквизиты договора с поставщиком при сохранении. Обязательны у вида "vendor", у других видов
+// игнорируются. balance_account_id - обязателен, в валюте договора, не виртуальный и не торговый, из раздела "Активы"
+// или "Обязательства" (иначе предупреждение error.contract_vendor_balance_account_kind); использование счета другими
+// договорами не проверяется; не меняется, когда у договора есть операции. expense_account_id - обязателен, в валюте
+// договора, не виртуальный и не торговый, из раздела "Издержки" (иначе предупреждение
+// error.contract_vendor_expense_account_kind). location_id - 0 (не задан) или склад, счет которого в валюте договора.
+message ContractVendorInput {
+  int64 balance_account_id = 1;
+  int64 expense_account_id = 2;
+  int64 location_id = 3;
+  repeated ContractVendorLineInput template = 4;
 }
 
 // ContractLoan - реквизиты договора вида "loan".
@@ -317,13 +389,18 @@ message ContractRemindRule {
   string operation_id = 2;
   string period_kind = 3;
   int64 day_no = 4;
+  // Уведомлять в диапазоне дней: за сколько дней до даты операции по правилу показывать ее в списке договоров
+  // (Contract.notify_date), 0-366; пусто - не показывать (в отчет ближайших операций дата попадает).
+  optional int64 notify_days = 5;
 }
 
-// ContractRemindRuleInput - правило при сохранении.
+// ContractRemindRuleInput - правило при сохранении. notify_days - как в ContractRemindRule; это не условие договора и
+// меняется и после открытия.
 message ContractRemindRuleInput {
   string operation_id = 1;
   string period_kind = 2;
   int64 day_no = 3;
+  optional int64 notify_days = 4;
 }
 
 message ListContractRemindRulesResponse {
@@ -336,7 +413,8 @@ message ReplaceContractRemindRulesRequest {
 }
 
 // ContractRemindRulesResult - итог замены правил: сохраненные правила либо нарушения. Поля нарушений:
-// "rules[i].operation_id" / "rules[i].period_kind" / "rules[i].day_no" (i - номер правила в отправленном списке). Ключи:
+// "rules[i].operation_id" / "rules[i].period_kind" / "rules[i].day_no" / "rules[i].notify_days" (i - номер правила в
+// отправленном списке). Ключи: error.contract_remind_notify_days_invalid (notify_days вне 0-366),
 // error.contract_remind_operation_invalid, error.contract_remind_period_invalid, error.contract_remind_day_invalid,
 // error.contract_remind_duplicate, error.contract_remind_days_duplicate, error.contract_remind_terms_rule_single (второе
 // правило операции-условия: у кредита - "payment"), error.contract_terms_locked (поле "rules": после открытия изменено
@@ -369,6 +447,8 @@ message ContractInput {
   ContractWorkInput work = 8;
   // Реквизиты кредита (обязательны у вида "loan"), у других видов игнорируются.
   ContractLoanInput loan = 9;
+  // Реквизиты договора с поставщиком (обязательны у вида "vendor"), у других видов игнорируются.
+  ContractVendorInput vendor = 10;
 }
 
 // CreateContractRequest - новый договор. confirm_warnings - пользователь подтвердил предупреждения: договор с ними
@@ -491,6 +571,20 @@ message ContractBatch {
   // получения кредита ("drawdown") сумма - amount, account - счет оплаты.
   int64 body = 16;
   int64 interest = 17;
+  // Поставка ("delivery"): строки по порядку ввода, склад получения; amount - сумма оплаты (0 - отложенная оплата),
+  // account - счет оплаты. У платежа ("payment") и возврата ("refund") договора с поставщиком amount - сумма, account -
+  // счет-источник или счет зачисления. Пусто у остальных операций.
+  repeated ContractVendorLine vendor_lines = 18;
+  LocationRef location = 19;
+}
+
+// ContractVendorLine - строка поставки.
+message ContractVendorLine {
+  int64 id = 1;
+  BatchLineItem item = 2;
+  int64 qty = 3;
+  int64 amount = 4;
+  bool expensed = 5;
 }
 
 // ContractDepositTerms - условия вклада, меняемые изменением условий (все параметры, кроме счета вклада).
@@ -514,6 +608,14 @@ message ContractLoanTerms {
   int64 payment_day_no = 8;
 }
 
+// ContractVendorTerms - условия договора с поставщиком, меняемые изменением условий: все реквизиты, кроме счета баланса.
+// Правила напоминаний меняются отдельно (ReplaceContractRemindRules) в любом состоянии договора.
+message ContractVendorTerms {
+  AccountRef expense_account = 1;
+  LocationRef location = 2;
+  repeated ContractVendorTemplateLine template = 3;
+}
+
 // ContractTerms - условия договора, меняемые изменением условий: дата окончания (YYYYMMDD, 0 - без окончания) и условия
 // своего вида (deposit, work или loan; блоки других видов пусты).
 message ContractTerms {
@@ -521,6 +623,7 @@ message ContractTerms {
   ContractDepositTerms deposit = 2;
   ContractWork work = 3;
   ContractLoanTerms loan = 4;
+  ContractVendorTerms vendor = 5;
 }
 
 // ContractAmend - значения изменения условий: new_terms - новые (введенные), old_terms - условия договора до проведения
@@ -632,6 +735,73 @@ message ContractTermsInput {
   ContractDepositTermsInput deposit = 2;
   ContractWorkInput work = 3;
   ContractLoanTermsInput loan = 4;
+  // Новые условия договора с поставщиком (у вида "vendor").
+  ContractVendorTermsInput vendor = 5;
+}
+
+// ContractVendorTermsInput - новые условия договора с поставщиком: проверяются как в ContractVendorInput.
+message ContractVendorTermsInput {
+  int64 expense_account_id = 1;
+  int64 location_id = 2;
+  repeated ContractVendorLineInput template = 3;
+}
+
+// ContractVendorDeliveryInput - значения поставки. date_time = 0 - текущий момент. location_id - склад получения:
+// обязателен, если в строках есть товар; счет склада в валюте договора. lines - строки (хотя бы одна; хотя бы одна сумма
+// больше 0). amount - сумма оплаты, не меньше 0 (0 - отложенная оплата). account_id - счет оплаты: обязателен при amount
+// > 0, в валюте договора, не виртуальный и не торговый, не счет баланса. Проводки одной операцией главной книги: Дт счет
+// баланса / Кт счет оплаты на amount; по строкам товара - Дт счет склада / Кт счет баланса и приход на склад; товара
+// "сразу в расход" - приход и списание, Дт счет издержек / Кт счет баланса; услуги - Дт счет издержек / Кт счет
+// баланса. Контрагент договора ставится в проводки по счетам, которые ведутся по контрагентам.
+message ContractVendorDeliveryInput {
+  int64 date_time = 1;
+  string note = 2;
+  int64 location_id = 3;
+  int64 account_id = 4;
+  int64 amount = 5;
+  repeated ContractVendorLineInput lines = 6;
+}
+
+message CreateVendorDeliveryRequest {
+  int64 contract_id = 1;
+  ContractVendorDeliveryInput delivery = 2;
+}
+
+message UpdateVendorDeliveryRequest {
+  int64 id = 1;
+  ContractVendorDeliveryInput delivery = 2;
+}
+
+// ContractVendorPaymentInput - значения платежа или возврата. amount - больше 0. account_id - обязателен, в валюте
+// договора, не виртуальный и не торговый, не счет баланса. Проводки: payment - Дт счет баланса / Кт account; refund - Дт
+// account / Кт счет баланса. date_time = 0 - текущий момент.
+message ContractVendorPaymentInput {
+  int64 date_time = 1;
+  string note = 2;
+  int64 account_id = 3;
+  int64 amount = 4;
+}
+
+// CreateVendorPaymentRequest - новая операция договора с поставщиком contract_id; operation_id - "payment" или "refund".
+message CreateVendorPaymentRequest {
+  int64 contract_id = 1;
+  string operation_id = 2;
+  ContractVendorPaymentInput payment = 3;
+}
+
+message UpdateVendorPaymentRequest {
+  int64 id = 1;
+  ContractVendorPaymentInput payment = 2;
+}
+
+// VendorDefaults - значения по умолчанию новых операций договора с поставщиком. payment_account - счет оплаты последней
+// по дате операции "delivery" (с заданным счетом) или "payment" договора, проведенной или нет; пусто (id = 0) - таких
+// нет. debt - долг (больше 0, если баланс отрицателен, иначе 0) - сумма платежа по умолчанию; advance - аванс (больше 0,
+// если баланс положителен, иначе 0) - сумма возврата по умолчанию.
+message VendorDefaults {
+  AccountRef payment_account = 1;
+  int64 debt = 2;
+  int64 advance = 3;
 }
 
 // ContractAmendInput - значения изменения условий. date_time = 0 - текущий момент (YYYYMMDDhhmmss UTC).
@@ -855,4 +1025,30 @@ message ContractBatchResult {
 
 message DeleteContractBatchResponse {
   repeated Violation violations = 1;
+}
+
+// ListNearestContractOperationsRequest - параметры отчета ближайших операций. notify_only - только договоры, у которых
+// ближайшая дата попадает в диапазон уведомления своего правила (те же, что с Contract.notify_date в списке).
+message ListNearestContractOperationsRequest {
+  bool notify_only = 1;
+}
+
+// NearestContractOperation - строка отчета: открытый договор и его ближайшая невыполненная дата по правилам
+// напоминаний. Плановые даты операции считаются по ее правилам от max(даты начала договора, даты проведенного открытия)
+// в пределах срока договора; дата выполнена, если между предыдущей и следующей плановой датой той же операции есть
+// проведенная операция этого вида (одна операция закрывает одну дату; черновики не считаются). Ближайшая - самая ранняя
+// невыполненная по всем операциям договора. date - местная YYYYMMDD; overdue - date раньше сегодняшней местной даты;
+// operation_id - операция этой даты.
+message NearestContractOperation {
+  int64 contract_id = 1;
+  ContractKind kind = 2;
+  CounterpartyRef counterparty = 3;
+  string note = 4;
+  int64 date = 5;
+  bool overdue = 6;
+  string operation_id = 7;
+}
+
+message ListNearestContractOperationsResponse {
+  repeated NearestContractOperation operations = 1;
 }

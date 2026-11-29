@@ -37,20 +37,12 @@ func (s *ItemGroupService) ListItemGroups(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	res := &ledgerpb.ListItemGroupsResponse{ItemGroups: make([]*ledgerpb.ItemGroup, len(list))}
-	for i, g := range list {
-		res.ItemGroups[i] = itemGroupToProto(g)
-	}
-	return res, nil
+	return &ledgerpb.ListItemGroupsResponse{ItemGroups: mapSlice(list, itemGroupToProto)}, nil
 }
 
 // CreateItemGroup добавляет группу; при нарушениях возвращает их, ничего не сохраняя.
 func (s *ItemGroupService) CreateItemGroup(ctx context.Context, req *ledgerpb.ItemGroupInput) (*ledgerpb.ItemGroupResult, error) {
-	g, vs, err := s.shell.CreateItemGroup(ctx, itemGroupInput(req))
-	if err != nil {
-		return nil, err
-	}
-	return itemGroupResult(g, vs), nil
+	return respond(itemGroupResult)(s.shell.CreateItemGroup(ctx, itemGroupInput(req)))
 }
 
 // UpdateItemGroup изменяет группу с заданным id; неизвестный id - ошибка.
@@ -59,11 +51,7 @@ func (s *ItemGroupService) UpdateItemGroup(ctx context.Context,
 	if req.GetItemGroup() == nil {
 		return nil, invalidParams("item_group is required")
 	}
-	g, vs, err := s.shell.UpdateItemGroup(ctx, ledger.ItemGroupID(req.GetId()), itemGroupInput(req.GetItemGroup()))
-	if err != nil {
-		return nil, err
-	}
-	return itemGroupResult(g, vs), nil
+	return respond(itemGroupResult)(s.shell.UpdateItemGroup(ctx, ledger.ItemGroupID(req.GetId()), itemGroupInput(req.GetItemGroup())))
 }
 
 // DeleteItemGroup удаляет группу без подгрупп и номенклатуры; иначе возвращает нарушения. Неизвестный id - ошибка.

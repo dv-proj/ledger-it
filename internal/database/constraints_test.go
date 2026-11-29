@@ -146,6 +146,14 @@ func TestSchemaTriggers(t *testing.T) {
 			"contract_salary_trans_posted_insert,contract_salary_trans_posted_update,contract_salary_trans_sign_insert,"+
 			"contract_salary_trans_sign_update,contract_trans_account_insert,contract_trans_account_update,contract_trans_lines_insert,"+
 			"contract_trans_posted_delete,contract_trans_posted_insert,contract_trans_posted_update,"+
+			"contract_vendor_account_insert,contract_vendor_account_update,contract_vendor_amend_account_insert,"+
+			"contract_vendor_amend_account_update,contract_vendor_amend_line_expensed_insert,contract_vendor_amend_line_expensed_update,"+
+			"contract_vendor_amend_line_posted_delete,contract_vendor_amend_line_posted_insert,contract_vendor_amend_line_posted_update,"+
+			"contract_vendor_amend_posted_delete,contract_vendor_amend_posted_insert,contract_vendor_amend_posted_update,"+
+			"contract_vendor_delivery_posted_delete,contract_vendor_delivery_posted_insert,contract_vendor_delivery_posted_update,"+
+			"contract_vendor_line_expensed_insert,contract_vendor_line_expensed_update,contract_vendor_line_posted_delete,"+
+			"contract_vendor_line_posted_insert,contract_vendor_line_posted_update,contract_vendor_template_expensed_insert,"+
+			"contract_vendor_template_expensed_update,"+
 			"contract_work_account_insert,contract_work_account_update,contract_work_amend_account_insert,"+
 			"contract_work_amend_account_update,contract_work_amend_posted_delete,contract_work_amend_posted_insert,"+
 			"contract_work_amend_posted_update,"+
@@ -163,7 +171,7 @@ func TestSchemaTriggers(t *testing.T) {
 			"item_group_cost_account_insert,item_group_cost_account_update,"+
 			"item_group_expense_account_insert,item_group_expense_account_update,item_group_income_account_insert,item_group_income_account_update,"+
 			"item_stocks_service_insert,item_stocks_service_update,item_type_expensed_update,item_type_service_invent_update,"+
-			"item_type_service_update,ledger_accounts_virtual_update,"+
+			"item_type_service_update,item_type_vendor_expensed_update,ledger_accounts_virtual_update,"+
 			"ledger_batch_auto_delete,ledger_batch_auto_insert,ledger_batch_auto_update,"+
 			"ledger_batch_period_closed_insert,ledger_batch_period_closed_update,ledger_trans_auto_delete,"+
 			"ledger_trans_auto_insert,ledger_trans_auto_update,ledger_trans_virtual_insert,ledger_trans_virtual_update,"+
