@@ -410,8 +410,7 @@ func SalesDateInvalid(v int64) Violation {
 
 // SalesCounterpartyUnknown создает нарушение "покупателя продажи нет в БД".
 func SalesCounterpartyUnknown(id CounterpartyID) Violation {
-	return Violation{Field: FieldSalesCounterparty, Key: KeySalesCounterpartyUnknown, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("unknown counterparty %d", id)}
+	return idViolation(FieldSalesCounterparty, KeySalesCounterpartyUnknown, int64(id), fmt.Sprintf("unknown counterparty %d", id))
 }
 
 // SalesCounterpartyRequired создает нарушение "покупатель продажи не выбран".
@@ -421,8 +420,7 @@ func SalesCounterpartyRequired() Violation {
 
 // SalesLocationUnknown создает нарушение "склада продажи нет в БД".
 func SalesLocationUnknown(id LocationID) Violation {
-	return Violation{Field: FieldSalesLocation, Key: KeySalesLocationUnknown, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("unknown location %d", id)}
+	return idViolation(FieldSalesLocation, KeySalesLocationUnknown, int64(id), fmt.Sprintf("unknown location %d", id))
 }
 
 // SalesLocationRequired создает нарушение "склад продажи не выбран".
@@ -432,14 +430,12 @@ func SalesLocationRequired() Violation {
 
 // SalesAccountUnknown создает нарушение "счета продажи нет в БД" (field - путь поля счета).
 func SalesAccountUnknown(field string, id AccountID) Violation {
-	return Violation{Field: field, Key: KeySalesAccountUnknown, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("unknown account %d", id)}
+	return idViolation(field, KeySalesAccountUnknown, int64(id), fmt.Sprintf("unknown account %d", id))
 }
 
 // SalesAccountInvalid создает нарушение "виртуальный или торговый счет в продаже не используется".
 func SalesAccountInvalid(field string, id AccountID) Violation {
-	return Violation{Field: field, Key: KeySalesAccountInvalid, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("account %d is virtual or trading", id)}
+	return idViolation(field, KeySalesAccountInvalid, int64(id), fmt.Sprintf("account %d is virtual or trading", id))
 }
 
 // SalesAccountRequired создает нарушение "счет шапки продажи не выбран".
@@ -455,8 +451,7 @@ func SalesLineAccountRequired(i int) Violation {
 
 // SalesItemUnknown создает нарушение "номенклатуры строки продажи нет в БД" (i - номер строки).
 func SalesItemUnknown(i int, id ItemID) Violation {
-	return Violation{Field: LineItemField(i), Key: KeySalesItemUnknown, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("unknown item %d", id)}
+	return idViolation(LineItemField(i), KeySalesItemUnknown, int64(id), fmt.Sprintf("unknown item %d", id))
 }
 
 // SalesPosted создает нарушение "продажа разнесена, менять и удалять нельзя".
@@ -499,13 +494,13 @@ func SalesAmountInvalid(field string, v Amount) Violation {
 
 // SalesAccountsSame создает нарушение "счет шапки равен счету дохода строки при одной валюте" (i - номер строки).
 func SalesAccountsSame(i int, id AccountID) Violation {
-	return Violation{Field: LineItemField(i), Key: KeySalesAccountsSame, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("header account %d equals the income account of line %d", id, i)}
+	return idViolation(LineItemField(i), KeySalesAccountsSame, int64(id),
+		fmt.Sprintf("header account %d equals the income account of line %d", id, i))
 }
 
 // SalesCostAccountRequired создает нарушение "у группы товара не задан счет себестоимости" (i - номер
 // строки).
 func SalesCostAccountRequired(i int, item ItemID) Violation {
-	return Violation{Field: LineItemField(i), Key: KeySalesCostAccountRequired, Params: inventIDParams(int64(item)),
-		Message: fmt.Sprintf("the item group of item %d has no cost of sales account", item)}
+	return idViolation(LineItemField(i), KeySalesCostAccountRequired, int64(item),
+		fmt.Sprintf("the item group of item %d has no cost of sales account", item))
 }

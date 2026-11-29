@@ -80,36 +80,9 @@ func loadContractBatches(ctx context.Context, q dbReader, where string, args ...
 		return nil, err
 	}
 	for i := range res {
-		fillContractBatchAmounts(&res[i], loanAccounts[res[i].ID])
+		ledger.FillContractBatchAmounts(&res[i], loanAccounts[res[i].ID])
 	}
 	return res, nil
-}
-
-// fillContractBatchAmounts вычисляет суммы операции b по ее строкам: у выплаты - нетто, у операций с суммой - сумму
-// дебетовых строк, у прочего платежа - еще счет расхода, у платежа по кредиту (loanAccount - счет кредита) - тело и
-// проценты.
-func fillContractBatchAmounts(b *ledger.ContractBatch, loanAccount ledger.AccountID) {
-	// Переполнение суммы строк проверяется при сохранении, поэтому ошибка здесь невозможна.
-	b.Net, _ = ledger.ContractPayoutNet(b.Lines)
-	if !b.Operation.ID.HasAmount() {
-		return
-	}
-	b.Net = 0
-	for _, l := range b.Lines {
-		if l.Amount <= 0 {
-			continue
-		}
-		b.Amount += l.Amount
-		switch {
-		case b.Operation.ID == ledger.ContractOpOtherPayment:
-			b.ExpenseAccount = l.Account
-		case b.Operation.ID != ledger.ContractOpPayment || b.Kind != ledger.ContractKindLoan:
-		case l.Account.ID == loanAccount:
-			b.Body += l.Amount
-		default:
-			b.Interest += l.Amount
-		}
-	}
 }
 
 // loadContractLines читает строки операций batches (индекс по id - index), выбранных условием where, в их поля Lines.
@@ -195,7 +168,9 @@ func (s *Service) ListContractBatches(ctx context.Context, f ledger.ContractBatc
 // error.contract_not_open. При нарушениях возвращает их и ничего не сохраняет; неизвестный договор -
 // ErrContractNotFound.
 func (s *Service) CreatePayout(ctx context.Context, in ledger.ContractPayoutInput) (ledger.ContractBatch, []ledger.Violation, error) {
-	return s.savePayout(ctx, 0, in)
+	return s.saveContractOperation(ctx, "contract payout", func(tx *sql.Tx) (ledger.ContractBatch, []ledger.Violation, error) {
+		return savePayoutTx(ctx, tx, 0, in)
+	})
 }
 
 // UpdatePayout изменяет неразнесенную выплату (правила - как при создании, договор не меняется: in.ContractID
@@ -203,56 +178,29 @@ func (s *Service) CreatePayout(ctx context.Context, in ledger.ContractPayoutInpu
 // операция не выплата - error.contract_not_payout; неизвестный id - ErrContractBatchNotFound.
 func (s *Service) UpdatePayout(ctx context.Context, id ledger.ContractBatchID,
 	in ledger.ContractPayoutInput) (ledger.ContractBatch, []ledger.Violation, error) {
-	if id <= 0 {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("%w: id %d", ErrContractBatchNotFound, id)
-	}
-	return s.savePayout(ctx, id, in)
-}
-
-// savePayout создает (id == 0) или изменяет выплату в одной транзакции и читает результат.
-func (s *Service) savePayout(ctx context.Context, id ledger.ContractBatchID,
-	in ledger.ContractPayoutInput) (ledger.ContractBatch, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.ContractBatch{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("begin contract payout save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	saved, vs, err := savePayoutTx(ctx, tx, id, in)
-	if err != nil || len(vs) > 0 {
-		return ledger.ContractBatch{}, vs, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("commit contract payout save: %w", err)
-	}
-	return saved, nil, nil
+	return s.updateContractOperation(ctx, "contract payout", id, func(tx *sql.Tx) (ledger.ContractBatch, []ledger.Violation, error) {
+		return savePayoutTx(ctx, tx, id, in)
+	})
 }
 
 // savePayoutTx создает (id == 0) или изменяет выплату в транзакции tx и читает результат; транзакцию фиксирует
 // вызывающий. При нарушениях ничего не записано.
 func savePayoutTx(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID,
 	in ledger.ContractPayoutInput) (ledger.ContractBatch, []ledger.Violation, error) {
-	contract, headVs, err := payoutContract(ctx, tx, id, in.ContractID)
-	if err != nil || len(headVs) > 0 {
-		return ledger.ContractBatch{}, headVs, err
+	op := ledger.ContractOpPayout
+	contract, _, vs, err := contractOperationTarget(ctx, tx, id, in.ContractID, op, func(cur ledger.ContractBatch) (ledger.Violation, bool) {
+		return ledger.ContractNotPayout(id), cur.Operation.ID != op
+	})
+	if err != nil || len(vs) > 0 {
+		return ledger.ContractBatch{}, vs, err
 	}
-	var vs []ledger.Violation
-	if id == 0 && contract.State.ID != ledger.ContractOpen {
-		vs = append(vs, ledger.ContractNotOpen(contract.ID))
+	var kindVs []ledger.Violation
+	if !contract.Kind.ID.AllowsOperation(op) {
+		kindVs = append(kindVs, ledger.ContractOperationUnsupported(contract.Kind.ID, op))
 	}
-	if !contract.Kind.ID.AllowsOperation(ledger.ContractOpPayout) {
-		vs = append(vs, ledger.ContractOperationUnsupported(contract.Kind.ID, ledger.ContractOpPayout))
-	}
-	if in.DateTime == 0 {
-		in.DateTime = FormatDateTime(now())
-	}
-	vs = append(vs, ledger.ContractPayoutInputViolations(in)...)
-	if ledger.ValidDateTime(in.DateTime) {
-		vs = append(vs, ledger.ContractDateRangeViolations(contract, ledger.ContractOpPayout, in.DateTime, userLocation)...)
-	}
+	in.DateTime = orNow(in.DateTime)
+	vs = ledger.ContractOperationSaveViolations(contract, id == 0, op, in.DateTime, userLocation,
+		append(kindVs, ledger.ContractPayoutInputViolations(in)...)...)
 	payAcc, accVs, err := checkedContractAccount(ctx, tx, ledger.FieldContractAccount, in.AccountID, contract)
 	if err != nil {
 		return ledger.ContractBatch{}, nil, err
@@ -265,12 +213,7 @@ func savePayoutTx(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID,
 	if len(vs) > 0 {
 		return ledger.ContractBatch{}, vs, nil
 	}
-	if id == 0 {
-		id, err = insertContractBatch(ctx, tx, contract, ledger.ContractOpPayout, in.DateTime, in.Note, payAcc.ID)
-	} else {
-		err = updateContractBatch(ctx, tx, id, in.DateTime, in.Note, payAcc.ID)
-	}
-	if err != nil {
+	if id, err = writeContractBatchHeader(ctx, tx, id, contract, op, in.DateTime, in.Note, payAcc.ID); err != nil {
 		return ledger.ContractBatch{}, nil, err
 	}
 	if err = insertPayoutLines(ctx, tx, id, contract.Currency.ID, lines); err != nil {
@@ -281,27 +224,6 @@ func savePayoutTx(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID,
 		return ledger.ContractBatch{}, nil, err
 	}
 	return saved, nil, nil
-}
-
-// payoutContract возвращает договор, по которому сохраняется выплата: у новой выплаты (id == 0) - договор contractID, у
-// существующей - ее договор. Если существующая операция не выплата или проведена - возвращает нарушение.
-func payoutContract(ctx context.Context, q dbReader, id ledger.ContractBatchID,
-	contractID ledger.ContractID) (ledger.Contract, []ledger.Violation, error) {
-	if id != 0 {
-		cur, err := getContractBatch(ctx, q, id)
-		if err != nil {
-			return ledger.Contract{}, nil, err
-		}
-		switch {
-		case cur.Operation.ID != ledger.ContractOpPayout:
-			return ledger.Contract{}, []ledger.Violation{ledger.ContractNotPayout(id)}, nil
-		case cur.Posted:
-			return ledger.Contract{}, []ledger.Violation{ledger.ContractPosted(id)}, nil
-		}
-		contractID = cur.ContractID
-	}
-	c, err := getContract(ctx, q, contractID)
-	return c, nil, err
 }
 
 // checkedContractAccount читает счет договора (id = 0 - счет не задан) и возвращает нарушение, если счета нет, он
@@ -454,27 +376,8 @@ func insertPayoutLines(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchI
 // Проведенную удалить нельзя - нарушение error.contract_posted (ничего не меняется); неизвестный id -
 // ErrContractBatchNotFound.
 func (s *Service) DeleteContractBatch(ctx context.Context, id ledger.ContractBatchID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin contract operation delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	cur, err := getContractBatch(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	if cur.Posted {
-		return []ledger.Violation{ledger.ContractPosted(id)}, nil
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM contract_batch WHERE id = ?`, int64(id)); err != nil {
-		return nil, fmt.Errorf("delete contract operation %d: %w", id, err)
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit contract operation delete: %w", err)
-	}
-	return nil, nil
+	return s.deleteUnposted(ctx, "contract operation", "contract_batch", int64(id), ledger.ContractPosted(id), func(tx *sql.Tx) (bool, error) {
+		cur, err := getContractBatch(ctx, tx, id)
+		return cur.Posted, err
+	})
 }

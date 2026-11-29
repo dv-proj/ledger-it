@@ -696,7 +696,7 @@ func ContractCounterpartyRequired() Violation {
 // ContractCounterpartyUnknown создает нарушение "контрагента договора нет в БД".
 func ContractCounterpartyUnknown(id CounterpartyID) Violation {
 	return contractViolation(FieldContractCounterparty, KeyContractCounterpartyUnknown, fmt.Sprintf("unknown counterparty %d", id),
-		inventIDParams(int64(id)))
+		idParams(int64(id)))
 }
 
 // ContractKindRequired создает нарушение "вид договора не выбран".
@@ -724,17 +724,17 @@ func ContractCurrencyUnknown(id CurrencyID) Violation {
 // ContractHasOperations создает нарушение "у договора есть операции" (field - поле, которое менять нельзя, или
 // FieldContractID при удалении).
 func ContractHasOperations(field string, id ContractID) Violation {
-	return contractViolation(field, KeyContractHasOperations, fmt.Sprintf("contract %d has operations", id), inventIDParams(int64(id)))
+	return idViolation(field, KeyContractHasOperations, int64(id), fmt.Sprintf("contract %d has operations", id))
 }
 
 // ContractNotDraft создает нарушение "договор не в черновике: открыть нельзя".
 func ContractNotDraft(id ContractID) Violation {
-	return contractViolation(FieldContractID, KeyContractNotDraft, fmt.Sprintf("contract %d is not a draft", id), inventIDParams(int64(id)))
+	return idViolation(FieldContractID, KeyContractNotDraft, int64(id), fmt.Sprintf("contract %d is not a draft", id))
 }
 
 // ContractNotOpen создает нарушение "договор не открыт".
 func ContractNotOpen(id ContractID) Violation {
-	return contractViolation(FieldContractID, KeyContractNotOpen, fmt.Sprintf("contract %d is not open", id), inventIDParams(int64(id)))
+	return idViolation(FieldContractID, KeyContractNotOpen, int64(id), fmt.Sprintf("contract %d is not open", id))
 }
 
 // ContractOperationUnsupported создает нарушение "вид договора не допускает операцию".
@@ -746,20 +746,18 @@ func ContractOperationUnsupported(kind ContractKindID, op ContractOperationID) V
 
 // ContractNotClosed создает нарушение "договор не закрыт: отменить закрытие нельзя".
 func ContractNotClosed(id ContractID) Violation {
-	return contractViolation(FieldContractID, KeyContractNotClosed, fmt.Sprintf("contract %d is not closed", id), inventIDParams(int64(id)))
+	return idViolation(FieldContractID, KeyContractNotClosed, int64(id), fmt.Sprintf("contract %d is not closed", id))
 }
 
 // ContractIsClosed создает нарушение "договор закрыт: сначала отменить закрытие" (отмена открытия закрытого договора).
 func ContractIsClosed(id ContractID) Violation {
-	return contractViolation(FieldContractID, KeyContractClosed,
-		fmt.Sprintf("contract %d is closed: cancel the closing first", id), inventIDParams(int64(id)))
+	return idViolation(FieldContractID, KeyContractClosed, int64(id), fmt.Sprintf("contract %d is closed: cancel the closing first", id))
 }
 
 // ContractHasPostedOperations создает нарушение "у договора есть проведенные операции (кроме открытия): отменить открытие
 // нельзя".
 func ContractHasPostedOperations(id ContractID) Violation {
-	return contractViolation(FieldContractID, KeyContractHasPostedOperations,
-		fmt.Sprintf("contract %d has posted operations", id), inventIDParams(int64(id)))
+	return idViolation(FieldContractID, KeyContractHasPostedOperations, int64(id), fmt.Sprintf("contract %d has posted operations", id))
 }
 
 // ContractNotStateOperation создает нарушение "операция не открытие и не закрытие" (field - поле операции или
@@ -772,7 +770,7 @@ func ContractNotStateOperation(field string, op ContractOperationID) Violation {
 // ContractNotPayout создает нарушение "операция не выплата: менять и удалять нельзя".
 func ContractNotPayout(id ContractBatchID) Violation {
 	return contractViolation(FieldContractID, KeyContractNotPayout, fmt.Sprintf("contract operation %d is not a payout", id),
-		inventIDParams(int64(id)))
+		idParams(int64(id)))
 }
 
 // ContractAccountRequired создает нарушение "счет выплаты не выбран".
@@ -782,12 +780,12 @@ func ContractAccountRequired() Violation {
 
 // ContractAccountUnknown создает нарушение "счета нет в БД" (field - путь поля счета).
 func ContractAccountUnknown(field string, id AccountID) Violation {
-	return contractViolation(field, KeyContractAccountUnknown, fmt.Sprintf("unknown account %d", id), inventIDParams(int64(id)))
+	return idViolation(field, KeyContractAccountUnknown, int64(id), fmt.Sprintf("unknown account %d", id))
 }
 
 // ContractAccountInvalid создает нарушение "виртуальный или торговый счет в договоре не используется".
 func ContractAccountInvalid(field string, id AccountID) Violation {
-	return contractViolation(field, KeyContractAccountInvalid, fmt.Sprintf("account %d is virtual or trading", id), inventIDParams(int64(id)))
+	return idViolation(field, KeyContractAccountInvalid, int64(id), fmt.Sprintf("account %d is virtual or trading", id))
 }
 
 // ContractAccountCurrencyMismatch создает нарушение "валюта счета не равна валюте договора" (field - путь поля счета).
@@ -810,8 +808,7 @@ func ContractLineSalaryRequired(i int) Violation {
 
 // ContractLineSalaryUnknown создает нарушение "вида начисления или удержания строки нет в БД" (i - номер строки).
 func ContractLineSalaryUnknown(i int, id SalaryAccountID) Violation {
-	return contractViolation(LineSalaryAccountField(i), KeyContractLineSalaryUnknown,
-		fmt.Sprintf("unknown salary account %d", id), inventIDParams(int64(id)))
+	return idViolation(LineSalaryAccountField(i), KeyContractLineSalaryUnknown, int64(id), fmt.Sprintf("unknown salary account %d", id))
 }
 
 // ContractLineAmountInvalid создает нарушение "сумма строки выплаты должна быть больше нуля" (i - номер строки).
@@ -822,14 +819,14 @@ func ContractLineAmountInvalid(i int, v Amount) Violation {
 
 // ContractLineCounterpartyUnknown создает нарушение "контрагента строки выплаты нет в БД" (i - номер строки).
 func ContractLineCounterpartyUnknown(i int, id CounterpartyID) Violation {
-	return contractViolation(LineCounterpartyField(i), KeyContractLineCounterpartyUnknown,
-		fmt.Sprintf("line %d: unknown counterparty %d", i, id), inventIDParams(int64(id)))
+	return idViolation(LineCounterpartyField(i), KeyContractLineCounterpartyUnknown, int64(id),
+		fmt.Sprintf("line %d: unknown counterparty %d", i, id))
 }
 
 // SalaryAccountCounterpartyUnknown создает нарушение "контрагента вида начисления или удержания нет в БД".
 func SalaryAccountCounterpartyUnknown(id CounterpartyID) Violation {
-	return contractViolation(FieldSalaryAccountCounterparty, KeySalaryAccountCounterpartyUnknown,
-		fmt.Sprintf("unknown counterparty %d", id), inventIDParams(int64(id)))
+	return idViolation(FieldSalaryAccountCounterparty, KeySalaryAccountCounterpartyUnknown, int64(id),
+		fmt.Sprintf("unknown counterparty %d", id))
 }
 
 // ContractLinesRequired создает нарушение "в выплате нет строк".
@@ -850,26 +847,26 @@ func ContractNetNotPositive(net Amount) Violation {
 
 // ContractPosted создает нарушение "операция проведена, менять и удалять нельзя".
 func ContractPosted(id ContractBatchID) Violation {
-	return contractViolation(FieldContractID, KeyContractPosted,
-		fmt.Sprintf("contract operation %d is posted: cancel the posting first", id), inventIDParams(int64(id)))
+	return idViolation(FieldContractID, KeyContractPosted, int64(id),
+		fmt.Sprintf("contract operation %d is posted: cancel the posting first", id))
 }
 
 // ContractAlreadyPosted создает нарушение "операция уже проведена".
 func ContractAlreadyPosted(id ContractBatchID) Violation {
 	return contractViolation(FieldContractID, KeyContractAlreadyPosted, fmt.Sprintf("contract operation %d is already posted", id),
-		inventIDParams(int64(id)))
+		idParams(int64(id)))
 }
 
 // ContractNotPosted создает нарушение "операция не проведена".
 func ContractNotPosted(id ContractBatchID) Violation {
 	return contractViolation(FieldContractID, KeyContractNotPosted, fmt.Sprintf("contract operation %d is not posted", id),
-		inventIDParams(int64(id)))
+		idParams(int64(id)))
 }
 
 // ContractNoLedgerOperation создает нарушение "для операции вида договора не задана операция главной книги".
 func ContractNoLedgerOperation(id ContractBatchID) Violation {
-	return contractViolation(FieldContractID, KeyContractNoLedgerOperation,
-		fmt.Sprintf("contract operation %d has no ledger operation in its contract kind", id), inventIDParams(int64(id)))
+	return idViolation(FieldContractID, KeyContractNoLedgerOperation, int64(id),
+		fmt.Sprintf("contract operation %d has no ledger operation in its contract kind", id))
 }
 
 // SalaryAccountNameRequired создает нарушение "название вида начисления или удержания пусто".
@@ -891,13 +888,13 @@ func SalaryAccountAccountRequired() Violation {
 // SalaryAccountAccountUnknown создает нарушение "счета вида начисления или удержания нет в БД".
 func SalaryAccountAccountUnknown(id AccountID) Violation {
 	return contractViolation(FieldSalaryAccountAccount, KeySalaryAccountAccountUnknown, fmt.Sprintf("unknown account %d", id),
-		inventIDParams(int64(id)))
+		idParams(int64(id)))
 }
 
 // SalaryAccountAccountInvalid создает нарушение "виртуальный или торговый счет в виде начисления не используется".
 func SalaryAccountAccountInvalid(id AccountID) Violation {
-	return contractViolation(FieldSalaryAccountAccount, KeySalaryAccountAccountInvalid,
-		fmt.Sprintf("account %d is virtual or trading", id), inventIDParams(int64(id)))
+	return idViolation(FieldSalaryAccountAccount, KeySalaryAccountAccountInvalid, int64(id),
+		fmt.Sprintf("account %d is virtual or trading", id))
 }
 
 // SalaryAccountDirectionInvalid создает нарушение "неизвестное направление вида начисления или удержания".
@@ -909,5 +906,32 @@ func SalaryAccountDirectionInvalid(d SalaryDirection) Violation {
 // SalaryAccountInUse создает нарушение "на вид начисления или удержания ссылаются строки выплат".
 func SalaryAccountInUse(id SalaryAccountID) Violation {
 	return contractViolation(FieldSalaryAccountID, KeySalaryAccountInUse, fmt.Sprintf("salary account %d is used in payouts", id),
-		inventIDParams(int64(id)))
+		idParams(int64(id)))
+}
+
+// FillContractBatchAmounts вычисляет суммы операции b по ее строкам: у выплаты - нетто, у операций с суммой - сумму
+// дебетовых строк, у прочего платежа - еще счет расхода, у платежа по кредиту (loanAccount - счет кредита) - тело и
+// проценты.
+func FillContractBatchAmounts(b *ContractBatch, loanAccount AccountID) {
+	// Переполнение суммы строк проверяется при сохранении, поэтому ошибка здесь невозможна.
+	b.Net, _ = ContractPayoutNet(b.Lines)
+	if !b.Operation.ID.HasAmount() {
+		return
+	}
+	b.Net = 0
+	for _, l := range b.Lines {
+		if l.Amount <= 0 {
+			continue
+		}
+		b.Amount += l.Amount
+		switch {
+		case b.Operation.ID == ContractOpOtherPayment:
+			b.ExpenseAccount = l.Account
+		case b.Operation.ID != ContractOpPayment || b.Kind != ContractKindLoan:
+		case l.Account.ID == loanAccount:
+			b.Body += l.Amount
+		default:
+			b.Interest += l.Amount
+		}
+	}
 }

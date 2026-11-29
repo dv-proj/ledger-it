@@ -38,11 +38,7 @@ func (s *BatchService) ListOperations(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	res := &ledgerpb.ListOperationsResponse{Operations: make([]*ledgerpb.Operation, len(list))}
-	for i, o := range list {
-		res.Operations[i] = operationToProto(o)
-	}
-	return res, nil
+	return &ledgerpb.ListOperationsResponse{Operations: mapSlice(list, operationToProto)}, nil
 }
 
 // ListBatches возвращает операции с проводками по фильтру.
@@ -73,30 +69,18 @@ func (s *BatchService) SaveBatch(ctx context.Context, req *ledgerpb.BatchInput) 
 			CounterpartyID: ledger.CounterpartyID(l.GetCounterpartyId()), LocationID: ledger.LocationID(l.GetLocationId()),
 			ItemID: ledger.ItemID(l.GetItemId()), Qty: ledger.Quantity(l.GetQty()), Note: l.GetNote()}
 	}
-	b, vs, err := s.shell.SaveBatch(ctx, ledger.BatchInput{ID: ledger.BatchID(req.GetId()), DateTime: req.GetDateTime(),
-		Notes: req.GetNotes(), OperationID: ledger.OperationID(req.GetOperationId()), Lines: lines})
-	if err != nil {
-		return nil, err
-	}
-	return batchResult(b, vs), nil
+	return respond(batchResult)(s.shell.SaveBatch(ctx, ledger.BatchInput{ID: ledger.BatchID(req.GetId()), DateTime: req.GetDateTime(),
+		Notes: req.GetNotes(), OperationID: ledger.OperationID(req.GetOperationId()), Lines: lines}))
 }
 
 // PostBatch проводит сохраненную операцию; при нарушениях возвращает их, ничего не меняя.
 func (s *BatchService) PostBatch(ctx context.Context, req *ledgerpb.BatchIdRequest) (*ledgerpb.BatchResult, error) {
-	b, vs, err := s.shell.PostBatch(ctx, ledger.BatchID(req.GetId()))
-	if err != nil {
-		return nil, err
-	}
-	return batchResult(b, vs), nil
+	return respond(batchResult)(s.shell.PostBatch(ctx, ledger.BatchID(req.GetId())))
 }
 
 // UnpostBatch снимает проведение операции.
 func (s *BatchService) UnpostBatch(ctx context.Context, req *ledgerpb.BatchIdRequest) (*ledgerpb.BatchResult, error) {
-	b, vs, err := s.shell.UnpostBatch(ctx, ledger.BatchID(req.GetId()))
-	if err != nil {
-		return nil, err
-	}
-	return batchResult(b, vs), nil
+	return respond(batchResult)(s.shell.UnpostBatch(ctx, ledger.BatchID(req.GetId())))
 }
 
 // DeleteBatch удаляет непроведенную операцию вместе с проводками; операцию автоматического типа не удаляет -

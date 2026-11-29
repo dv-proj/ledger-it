@@ -143,49 +143,40 @@ func (s *Service) UpdateItem(ctx context.Context, id ledger.ItemID, in ledger.It
 
 // saveItem создает (id == 0) или изменяет номенклатуру в одной транзакции и читает результат.
 func (s *Service) saveItem(ctx context.Context, id ledger.ItemID, in ledger.ItemInput) (ledger.Item, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.Item{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.Item{}, nil, fmt.Errorf("begin item save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	var cur ledger.Item
-	if id != 0 {
-		if cur, err = readItem(ctx, tx, id); err != nil {
+	return inTx(ctx, s, "item save", func(tx *sql.Tx) (ledger.Item, []ledger.Violation, error) {
+		var err error
+		var cur ledger.Item
+		if id != 0 {
+			if cur, err = readItem(ctx, tx, id); err != nil {
+				return ledger.Item{}, nil, err
+			}
+		}
+		in.Name, in.SKU = strings.TrimSpace(in.Name), strings.TrimSpace(in.SKU)
+		vs, err := itemViolations(ctx, tx, cur, in)
+		if err != nil || len(vs) > 0 {
+			return ledger.Item{}, vs, err
+		}
+		if id == 0 {
+			var res sql.Result
+			if res, err = tx.ExecContext(ctx, `INSERT INTO item (item_group_id, sku, name, item_type_id, unit_id)
+			  VALUES (?, ?, ?, ?, ?)`, int64(in.Group), nullIfEmpty(in.SKU), in.Name, string(in.Type), int64(in.Unit)); err != nil {
+				return ledger.Item{}, nil, fmt.Errorf("insert item %q: %w", in.Name, err)
+			}
+			var newID int64
+			if newID, err = res.LastInsertId(); err != nil {
+				return ledger.Item{}, nil, fmt.Errorf("get item id: %w", err)
+			}
+			id = ledger.ItemID(newID)
+		} else if _, err = tx.ExecContext(ctx, `UPDATE item SET item_group_id = ?, sku = ?, name = ?, item_type_id = ?, unit_id = ?
+		  WHERE id = ?`, int64(in.Group), nullIfEmpty(in.SKU), in.Name, string(in.Type), int64(in.Unit), int64(id)); err != nil {
+			return ledger.Item{}, nil, fmt.Errorf("update item %d: %w", id, err)
+		}
+		it, err := readItem(ctx, tx, id)
+		if err != nil {
 			return ledger.Item{}, nil, err
 		}
-	}
-	in.Name, in.SKU = strings.TrimSpace(in.Name), strings.TrimSpace(in.SKU)
-	vs, err := itemViolations(ctx, tx, cur, in)
-	if err != nil || len(vs) > 0 {
-		return ledger.Item{}, vs, err
-	}
-	if id == 0 {
-		var res sql.Result
-		if res, err = tx.ExecContext(ctx, `INSERT INTO item (item_group_id, sku, name, item_type_id, unit_id)
-		  VALUES (?, ?, ?, ?, ?)`, int64(in.Group), nullIfEmpty(in.SKU), in.Name, string(in.Type), int64(in.Unit)); err != nil {
-			return ledger.Item{}, nil, fmt.Errorf("insert item %q: %w", in.Name, err)
-		}
-		var newID int64
-		if newID, err = res.LastInsertId(); err != nil {
-			return ledger.Item{}, nil, fmt.Errorf("get item id: %w", err)
-		}
-		id = ledger.ItemID(newID)
-	} else if _, err = tx.ExecContext(ctx, `UPDATE item SET item_group_id = ?, sku = ?, name = ?, item_type_id = ?, unit_id = ?
-	  WHERE id = ?`, int64(in.Group), nullIfEmpty(in.SKU), in.Name, string(in.Type), int64(in.Unit), int64(id)); err != nil {
-		return ledger.Item{}, nil, fmt.Errorf("update item %d: %w", id, err)
-	}
-	it, err := readItem(ctx, tx, id)
-	if err != nil {
-		return ledger.Item{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.Item{}, nil, fmt.Errorf("commit item save: %w", err)
-	}
-	return it, nil, nil
+		return it, nil, nil
+	})
 }
 
 // itemViolations возвращает все нарушения значений in номенклатуры cur (нулевой cur.ID - создаваемая): правила
@@ -265,30 +256,20 @@ func itemUsageViolations(ctx context.Context, q queryer, cur ledger.Item, in led
 // DeleteItem удаляет номенклатуру без остатков (ни одной строки item_stocks) и без проводок; иначе возвращает
 // нарушение (поле "id": проводки важнее остатков) и ничего не меняет. Неизвестный id - ErrItemNotFound.
 func (s *Service) DeleteItem(ctx context.Context, id ledger.ItemID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin item delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	it, err := readItem(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	if it.HasOperations {
-		return []ledger.Violation{ledger.ItemHasOperations(id)}, nil
-	}
-	if it.HasStocks {
-		return []ledger.Violation{ledger.ItemHasStocks(ledger.FieldItemID, id)}, nil
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM item WHERE id = ?`, int64(id)); err != nil {
-		return nil, fmt.Errorf("delete item %d: %w", id, err)
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit item delete: %w", err)
-	}
-	return nil, nil
+	return inTxVs(ctx, s, "item delete", func(tx *sql.Tx) ([]ledger.Violation, error) {
+		it, err := readItem(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if it.HasOperations {
+			return []ledger.Violation{ledger.ItemHasOperations(id)}, nil
+		}
+		if it.HasStocks {
+			return []ledger.Violation{ledger.ItemHasStocks(ledger.FieldItemID, id)}, nil
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM item WHERE id = ?`, int64(id)); err != nil {
+			return nil, fmt.Errorf("delete item %d: %w", id, err)
+		}
+		return nil, nil
+	})
 }

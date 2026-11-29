@@ -39,11 +39,7 @@ func (s *AccountService) ListAccounts(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	res := &ledgerpb.ListAccountsResponse{Accounts: make([]*ledgerpb.Account, len(list))}
-	for i, a := range list {
-		res.Accounts[i] = accountToProto(a)
-	}
-	return res, nil
+	return &ledgerpb.ListAccountsResponse{Accounts: mapSlice(list, accountToProto)}, nil
 }
 
 // ListKinds возвращает виды счетов в каноническом порядке с названиями на языке БД.
@@ -66,11 +62,7 @@ func (s *AccountService) CreateAccount(ctx context.Context, req *ledgerpb.Accoun
 	if err != nil {
 		return nil, err
 	}
-	acc, vs, err := s.shell.CreateAccount(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	return accountResult(acc, vs), nil
+	return respond(accountResult)(s.shell.CreateAccount(ctx, in))
 }
 
 // UpdateAccount изменяет счет с заданным id; неизвестный id - ошибка.
@@ -82,11 +74,7 @@ func (s *AccountService) UpdateAccount(ctx context.Context, req *ledgerpb.Update
 	if err != nil {
 		return nil, err
 	}
-	acc, vs, err := s.shell.UpdateAccount(ctx, ledger.AccountID(req.GetId()), in)
-	if err != nil {
-		return nil, err
-	}
-	return accountResult(acc, vs), nil
+	return respond(accountResult)(s.shell.UpdateAccount(ctx, ledger.AccountID(req.GetId()), in))
 }
 
 // GetAccountUsage возвращает использование счета: сводку ссылок, нужен ли целевой счет и предупреждения удаления.

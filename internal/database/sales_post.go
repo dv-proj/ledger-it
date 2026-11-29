@@ -11,7 +11,7 @@ import (
 // salesPostAccounts находит счета, нужные для проводок разноски продажи: торговые счета валют шапки и склада (при
 // торговых проводках; нет торгового счета валюты - нарушение) и счета дохода, которые ведутся по контрагентам (в их
 // проводку ставится покупатель).
-func salesPostAccounts(ctx context.Context, q queryer, t ledger.SalesTable,
+func salesPostAccounts(ctx context.Context, q dbReader, t ledger.SalesTable,
 	p ledger.SalesPostPlan) (acc ledger.DocPostAccounts, vs []ledger.Violation, err error) {
 	if p.Trading {
 		if acc, vs, err = docTradingAccounts(ctx, q, p.HeaderCurrency, p.LocationCurrency, ledger.FieldSalesAccount,
@@ -79,44 +79,45 @@ func computeSalesCosts(ctx context.Context, tx *sql.Tx, t *ledger.SalesTable) er
 // приводятся к правилам. При любом нарушении возвращает все найденные и ничего не меняет; у нарушений проводок в
 // Params["sales_field"] указано поле продажи, которое нужно исправить. Продажа уже разнесена - нарушение; неизвестный
 // id - ErrSalesNotFound.
-func (s *Service) PostSalesTable(ctx context.Context, id ledger.SalesID) (_ ledger.SalesTable, vs []ledger.Violation, err error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.SalesTable{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.SalesTable{}, nil, fmt.Errorf("begin sale post: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+func (s *Service) PostSalesTable(ctx context.Context, id ledger.SalesID) (ledger.SalesTable, []ledger.Violation, error) {
+	return inTx(ctx, s, "sale post", readAfter(func(tx *sql.Tx) ([]ledger.Violation, error) {
+		return postSalesTx(ctx, tx, id)
+	}, func(tx *sql.Tx) (ledger.SalesTable, error) { return getSalesTable(ctx, tx, id) }))
+}
+
+// postSalesTx разносит продажу id в транзакции tx (см. PostSalesTable); возвращает нарушения.
+func postSalesTx(ctx context.Context, tx *sql.Tx, id ledger.SalesID) ([]ledger.Violation, error) {
 	cur, err := getSalesTable(ctx, tx, id)
 	if err != nil {
-		return ledger.SalesTable{}, nil, err
+		return nil, err
 	}
 	if cur.Posted {
-		return ledger.SalesTable{}, []ledger.Violation{ledger.SalesAlreadyPosted(id)}, nil
+		return []ledger.Violation{ledger.SalesAlreadyPosted(id)}, nil
 	}
 	if err = computeSalesCosts(ctx, tx, &cur); err != nil {
-		return ledger.SalesTable{}, nil, err
+		return nil, err
 	}
 	plan, vs := ledger.SalesPostViolations(cur)
 	if len(vs) > 0 {
-		return ledger.SalesTable{}, vs, nil
+		return vs, nil
 	}
 	accounts, vs, err := salesPostAccounts(ctx, tx, cur, plan)
 	if err != nil || len(vs) > 0 {
-		return ledger.SalesTable{}, vs, err
+		return vs, err
 	}
 	if err = updateSalesSums(ctx, tx, cur, plan); err != nil {
-		return ledger.SalesTable{}, nil, err
+		return nil, err
 	}
-	vs, err = writeSalesBatch(ctx, tx, cur, plan, accounts)
-	if err != nil || len(vs) > 0 {
-		return ledger.SalesTable{}, withDocField(vs, ledger.ParamSalesField, func(v ledger.Violation) string {
-			return ledger.SalesFieldOf(v, plan)
-		}), err
-	}
-	return commitSalesTable(ctx, tx, id)
+	vs, err = postDocBatch(ctx, tx, salesLink(id), ledger.BatchInput{DateTime: cur.DateTime,
+		Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.Sales, Lines: ledger.SalesLines(plan, accounts)})
+	return withDocField(vs, ledger.ParamSalesField, func(v ledger.Violation) string {
+		return ledger.SalesFieldOf(v, plan)
+	}), err
+}
+
+// salesLink - связь продажи id с ее операцией главной книги.
+func salesLink(id ledger.SalesID) docBatchLink {
+	return docBatchLink{table: "sales_table", what: "sale", id: int64(id)}
 }
 
 // updateSalesSums записывает суммы шапки, пересчитанные разноской, если они изменились. Суммы меняются до связи с
@@ -132,83 +133,27 @@ func updateSalesSums(ctx context.Context, tx *sql.Tx, cur ledger.SalesTable, pla
 	return nil
 }
 
-// writeSalesBatch создает и проводит операцию главной книги продажи (при действующем обходе защит автоматических
-// операций) и связывает ее с продажей. Нарушения проведения возвращаются без изменения полей.
-func writeSalesBatch(ctx context.Context, tx *sql.Tx, cur ledger.SalesTable, plan ledger.SalesPostPlan,
-	accounts ledger.DocPostAccounts) (vs []ledger.Violation, err error) {
-	err = withAutoBypass(ctx, tx, func() error {
-		in := ledger.BatchInput{DateTime: cur.DateTime, Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.Sales,
-			Lines: ledger.SalesLines(plan, accounts)}
-		batch, werr := writeBatch(ctx, tx, in, in.StoredLines())
-		if werr != nil {
-			return werr
-		}
-		if vs, werr = postBatchTx(ctx, tx, batch); werr != nil || len(vs) > 0 {
-			return werr
-		}
-		if _, werr = tx.ExecContext(ctx, `UPDATE sales_table SET ledger_batch_id = ? WHERE id = ?`,
-			int64(batch), int64(cur.ID)); werr != nil {
-			return fmt.Errorf("link sale %d to batch %d: %w", cur.ID, batch, werr)
-		}
-		return nil
-	})
-	return vs, err
-}
-
-// commitSalesTable читает продажу и фиксирует транзакцию.
-func commitSalesTable(ctx context.Context, tx *sql.Tx, id ledger.SalesID) (ledger.SalesTable, []ledger.Violation, error) {
-	t, err := getSalesTable(ctx, tx, id)
-	if err != nil {
-		return ledger.SalesTable{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.SalesTable{}, nil, fmt.Errorf("commit sale posting: %w", err)
-	}
-	return t, nil, nil
-}
-
 // UnpostSalesTable отменяет разноску в одной транзакции: снимает проведение операции главной книги штатным путем
 // (unpostBatchTx: остатки счетов и номенклатуры возвращаются; курс в exchange_rates, как при UnpostBatch, остается),
 // сбрасывает sales_table.ledger_batch_id (до удаления: разнесенную продажу удалять и менять нельзя), обнуляет
 // себестоимость строк и удаляет
 // операцию вместе с проводками. Если товар уже списан - нарушение error.stock_unpost_insufficient, ничего не
 // меняется. Продажа не разнесена - нарушение; неизвестный id - ErrSalesNotFound.
-func (s *Service) UnpostSalesTable(ctx context.Context, id ledger.SalesID) (_ ledger.SalesTable, vs []ledger.Violation, err error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.SalesTable{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.SalesTable{}, nil, fmt.Errorf("begin sale unpost: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	cur, err := getSalesTable(ctx, tx, id)
-	if err != nil {
-		return ledger.SalesTable{}, nil, err
-	}
-	if !cur.Posted {
-		return ledger.SalesTable{}, []ledger.Violation{ledger.SalesNotPosted(id)}, nil
-	}
-	err = withAutoBypass(ctx, tx, func() error {
-		var uerr error
-		if vs, uerr = unpostBatchTx(ctx, tx, cur.BatchID); uerr != nil || len(vs) > 0 {
-			return uerr
+func (s *Service) UnpostSalesTable(ctx context.Context, id ledger.SalesID) (ledger.SalesTable, []ledger.Violation, error) {
+	return inTx(ctx, s, "sale unpost", readAfter(func(tx *sql.Tx) ([]ledger.Violation, error) {
+		cur, err := getSalesTable(ctx, tx, id)
+		if err != nil {
+			return nil, err
 		}
-		if _, uerr = tx.ExecContext(ctx, `UPDATE sales_table SET ledger_batch_id = NULL WHERE id = ?`, int64(id)); uerr != nil {
-			return fmt.Errorf("unlink sale %d: %w", id, uerr)
+		if !cur.Posted {
+			return []ledger.Violation{ledger.SalesNotPosted(id)}, nil
 		}
-		// Себестоимость вычисляет разноска: у неразнесенной продажи она нулевая.
-		if _, uerr = tx.ExecContext(ctx, `UPDATE sales_line SET cost = 0 WHERE sales_table_id = ?`, int64(id)); uerr != nil {
-			return fmt.Errorf("clear costs of sale %d: %w", id, uerr)
-		}
-		if _, uerr = tx.ExecContext(ctx, `DELETE FROM ledger_batch WHERE id = ?`, int64(cur.BatchID)); uerr != nil {
-			return fmt.Errorf("delete batch %d of sale %d: %w", cur.BatchID, id, uerr)
-		}
-		return nil
-	})
-	if err != nil || len(vs) > 0 {
-		return ledger.SalesTable{}, vs, err
-	}
-	return commitSalesTable(ctx, tx, id)
+		return unpostDocBatch(ctx, tx, salesLink(id), cur.BatchID, func() error {
+			// Себестоимость вычисляет разноска: у неразнесенной продажи она нулевая.
+			if _, cerr := tx.ExecContext(ctx, `UPDATE sales_line SET cost = 0 WHERE sales_table_id = ?`, int64(id)); cerr != nil {
+				return fmt.Errorf("clear costs of sale %d: %w", id, cerr)
+			}
+			return nil
+		})
+	}, func(tx *sql.Tx) (ledger.SalesTable, error) { return getSalesTable(ctx, tx, id) }))
 }

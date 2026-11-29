@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
@@ -220,7 +219,7 @@ func (s *Service) ListInventJournals(ctx context.Context, f ledger.InventFilter)
 	where += ` AND ` + numCond
 	args = append(args, numArgs...)
 	if len(ops) > 0 {
-		where += ` AND j.invent_operation_id IN (?` + strings.Repeat(`, ?`, len(ops)-1) + `)`
+		where += ` AND j.invent_operation_id IN (` + placeholders(len(ops)) + `)`
 		for _, o := range ops {
 			args = append(args, string(o))
 		}
@@ -399,15 +398,15 @@ func (s *Service) UpdateInventJournal(ctx context.Context, id ledger.InventJourn
 // saveInventJournal создает (id == 0) или изменяет журнал в одной транзакции и читает результат.
 func (s *Service) saveInventJournal(ctx context.Context, id ledger.InventJournalID,
 	in ledger.InventInput) (ledger.InventJournal, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.InventJournal{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.InventJournal{}, nil, fmt.Errorf("begin invent journal save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	return inTx(ctx, s, "invent journal save", func(tx *sql.Tx) (ledger.InventJournal, []ledger.Violation, error) {
+		return saveInventJournalTx(ctx, tx, id, in)
+	})
+}
+
+// saveInventJournalTx - saveInventJournal в транзакции tx; транзакцию фиксирует вызывающий.
+func saveInventJournalTx(ctx context.Context, tx *sql.Tx, id ledger.InventJournalID,
+	in ledger.InventInput) (ledger.InventJournal, []ledger.Violation, error) {
+	var err error
 	if id != 0 {
 		var cur ledger.InventJournal
 		if cur, err = getInventJournal(ctx, tx, id); err != nil {
@@ -417,9 +416,7 @@ func (s *Service) saveInventJournal(ctx context.Context, id ledger.InventJournal
 			return ledger.InventJournal{}, []ledger.Violation{ledger.InventPosted(id)}, nil
 		}
 	}
-	if in.DateTime == 0 {
-		in.DateTime = FormatDateTime(now())
-	}
+	in.DateTime = orNow(in.DateTime)
 	if in.OperationID == "" {
 		in.OperationID = ledger.InventIncomeOperation
 	}
@@ -433,6 +430,7 @@ func (s *Service) saveInventJournal(ctx context.Context, id ledger.InventJournal
 		return ledger.InventJournal{}, vs, nil
 	}
 	if draft.AmountSum, err = ledger.InventAmountSum(draft, in.AmountSum); err != nil {
+		//nolint:nilerr // переполнение суммы строк - нарушение ввода, а не ошибка
 		return ledger.InventJournal{}, []ledger.Violation{ledger.InventAmountInvalid(ledger.FieldInventLines, in.AmountSum)}, nil
 	}
 	// В БД пишутся хранимые значения: знак инвертируется здесь, на границе сервиса.
@@ -449,9 +447,6 @@ func (s *Service) saveInventJournal(ctx context.Context, id ledger.InventJournal
 	saved, err := getInventJournal(ctx, tx, id)
 	if err != nil {
 		return ledger.InventJournal{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.InventJournal{}, nil, fmt.Errorf("commit invent journal save: %w", err)
 	}
 	return saved, nil, nil
 }
@@ -671,27 +666,8 @@ func insertInventLines(ctx context.Context, tx *sql.Tx, id ledger.InventJournalI
 // DeleteInventJournal удаляет неразнесенный журнал вместе со строками. Разнесенный удалить нельзя - нарушение
 // error.invent_posted (ничего не меняется); неизвестный id - ErrInventJournalNotFound.
 func (s *Service) DeleteInventJournal(ctx context.Context, id ledger.InventJournalID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin invent journal delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	cur, err := getInventJournal(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	if cur.Posted {
-		return []ledger.Violation{ledger.InventPosted(id)}, nil
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM invent_journal WHERE id = ?`, int64(id)); err != nil {
-		return nil, fmt.Errorf("delete invent journal %d: %w", id, err)
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit invent journal delete: %w", err)
-	}
-	return nil, nil
+	return s.deleteUnposted(ctx, "invent journal", "invent_journal", int64(id), ledger.InventPosted(id), func(tx *sql.Tx) (bool, error) {
+		cur, err := getInventJournal(ctx, tx, id)
+		return cur.Posted, err
+	})
 }

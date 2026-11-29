@@ -166,37 +166,23 @@ func (s *Service) ListStandardCurrencies(ctx context.Context) ([]ledger.Currency
 
 // CreateCurrency добавляет валюту вместе с ее торговым счетом (ensureTradingAccounts) в одной транзакции.
 // При нарушениях (формат полей, занятые код и название) возвращает их, ничего не сохраняя.
-func (s *Service) CreateCurrency(ctx context.Context, c ledger.Currency) (stored ledger.Currency, vs []ledger.Violation, err error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.Currency{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.Currency{}, nil, fmt.Errorf("begin currency create: %w", err)
-	}
-	defer func() {
-		if err != nil || len(vs) > 0 {
-			_ = tx.Rollback()
+func (s *Service) CreateCurrency(ctx context.Context, c ledger.Currency) (ledger.Currency, []ledger.Violation, error) {
+	return inTx(ctx, s, "currency create", func(tx *sql.Tx) (stored ledger.Currency, vs []ledger.Violation, err error) {
+		if vs, err = currencyRefChecks(ctx, tx, "", c); err != nil || len(vs) > 0 {
+			return ledger.Currency{}, vs, err
 		}
-	}()
-	if vs, err = currencyRefChecks(ctx, tx, "", c); err != nil || len(vs) > 0 {
-		return ledger.Currency{}, vs, err
-	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO currency (id, symbol, name, denom) VALUES (?, ?, ?, ?)`,
-		string(c.ID), symbolArg(c.Symbol), c.Name, int64(c.Denom)); err != nil {
-		return ledger.Currency{}, nil, fmt.Errorf("insert currency %s: %w", c.ID, err)
-	}
-	if err = ensureTradingAccounts(ctx, tx, []ledger.CurrencyID{c.ID}); err != nil {
-		return ledger.Currency{}, nil, err
-	}
-	if stored, err = readCurrency(ctx, tx, c.ID); err != nil {
-		return ledger.Currency{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.Currency{}, nil, fmt.Errorf("commit currency create: %w", err)
-	}
-	return stored, nil, nil
+		if _, err = tx.ExecContext(ctx, `INSERT INTO currency (id, symbol, name, denom) VALUES (?, ?, ?, ?)`,
+			string(c.ID), symbolArg(c.Symbol), c.Name, int64(c.Denom)); err != nil {
+			return ledger.Currency{}, nil, fmt.Errorf("insert currency %s: %w", c.ID, err)
+		}
+		if err = ensureTradingAccounts(ctx, tx, []ledger.CurrencyID{c.ID}); err != nil {
+			return ledger.Currency{}, nil, err
+		}
+		if stored, err = readCurrency(ctx, tx, c.ID); err != nil {
+			return ledger.Currency{}, nil, err
+		}
+		return stored, nil, nil
+	})
 }
 
 // UpdateCurrency заменяет значения валюты с кодом id. Символ и название меняются всегда; код и точность -
@@ -204,20 +190,15 @@ func (s *Service) CreateCurrency(ctx context.Context, c ledger.Currency) (stored
 // торговый счет валюты (без проводок) пересоздается под новым кодом. Неизвестный id - ErrCurrencyNotFound.
 // При нарушениях возвращает их, ничего не меняя. Возвращает сохраненную валюту.
 func (s *Service) UpdateCurrency(ctx context.Context, id ledger.CurrencyID,
+	c ledger.Currency) (ledger.Currency, []ledger.Violation, error) {
+	return inTx(ctx, s, "currency update", func(tx *sql.Tx) (ledger.Currency, []ledger.Violation, error) {
+		return updateCurrencyTx(ctx, tx, id, c)
+	})
+}
+
+// updateCurrencyTx - UpdateCurrency в транзакции tx; транзакцию фиксирует вызывающий.
+func updateCurrencyTx(ctx context.Context, tx *sql.Tx, id ledger.CurrencyID,
 	c ledger.Currency) (stored ledger.Currency, vs []ledger.Violation, err error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.Currency{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.Currency{}, nil, fmt.Errorf("begin currency update: %w", err)
-	}
-	defer func() {
-		if err != nil || len(vs) > 0 {
-			_ = tx.Rollback()
-		}
-	}()
 	old, err := readCurrency(ctx, tx, id)
 	if err != nil {
 		return ledger.Currency{}, nil, err
@@ -251,32 +232,16 @@ func (s *Service) UpdateCurrency(ctx context.Context, id ledger.CurrencyID,
 	if stored, err = readCurrency(ctx, tx, c.ID); err != nil {
 		return ledger.Currency{}, nil, err
 	}
-	if err = tx.Commit(); err != nil {
-		return ledger.Currency{}, nil, fmt.Errorf("commit currency update: %w", err)
-	}
 	return stored, nil, nil
 }
 
 // DeleteCurrency удаляет валюту вместе с ее торговым счетом в одной транзакции (deleteCurrencyTx). Если
 // валюта используется, возвращает нарушение "error.currency_used" в поле "id" со списком таблиц-ссылок и
 // ничего не меняет. Неизвестный id - ErrCurrencyNotFound.
-func (s *Service) DeleteCurrency(ctx context.Context, id ledger.CurrencyID) (vs []ledger.Violation, err error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin currency delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	if vs, err = deleteCurrencyTx(ctx, tx, id); err != nil || len(vs) > 0 {
-		return vs, err
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit currency delete: %w", err)
-	}
-	return nil, nil
+func (s *Service) DeleteCurrency(ctx context.Context, id ledger.CurrencyID) ([]ledger.Violation, error) {
+	return inTxVs(ctx, s, "currency delete", func(tx *sql.Tx) ([]ledger.Violation, error) {
+		return deleteCurrencyTx(ctx, tx, id)
+	})
 }
 
 // deleteCurrencyTx удаляет неиспользуемую валюту (usedTables пуст) в транзакции tx: сначала ее торговый счет

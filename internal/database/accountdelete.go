@@ -163,47 +163,37 @@ func closedPeriodWarnings(ctx context.Context, q queryer, cur accountNode) ([]le
 // субсчета переподчиняются target, и счет удаляется. При нарушениях ничего не меняется. Неизвестный id -
 // ErrAccountNotFound.
 func (s *Service) DeleteAccount(ctx context.Context, id, target ledger.AccountID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin account delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	cur, err := readAccountNode(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	if cur.Trading {
-		return []ledger.Violation{ledger.AccountDeleteTrading(id)}, nil
-	}
-	counts, err := readUsageCounts(ctx, tx, cur)
-	if err != nil {
-		return nil, err
-	}
-	usage := ledger.NewAccountUsage(counts, nil)
-	if usage.NeedsTarget {
-		var vs []ledger.Violation
-		var to accountNode
-		if to, vs, err = transferViolations(ctx, tx, cur, target, usage.NeedsPostableTarget); err != nil || len(vs) > 0 {
-			return vs, err
-		}
-		if err = transferAccount(ctx, tx, cur, to); err != nil {
+	return inTxVs(ctx, s, "account delete", func(tx *sql.Tx) ([]ledger.Violation, error) {
+		cur, err := readAccountNode(ctx, tx, id)
+		if err != nil {
 			return nil, err
 		}
-		if cur, err = readAccountNode(ctx, tx, id); err != nil {
+		if cur.Trading {
+			return []ledger.Violation{ledger.AccountDeleteTrading(id)}, nil
+		}
+		counts, err := readUsageCounts(ctx, tx, cur)
+		if err != nil {
 			return nil, err
 		}
-	}
-	if err = deleteAccountNode(ctx, tx, cur); err != nil {
-		return nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit account delete: %w", err)
-	}
-	return nil, nil
+		usage := ledger.NewAccountUsage(counts, nil)
+		if usage.NeedsTarget {
+			var vs []ledger.Violation
+			var to accountNode
+			if to, vs, err = transferViolations(ctx, tx, cur, target, usage.NeedsPostableTarget); err != nil || len(vs) > 0 {
+				return vs, err
+			}
+			if err = transferAccount(ctx, tx, cur, to); err != nil {
+				return nil, err
+			}
+			if cur, err = readAccountNode(ctx, tx, id); err != nil {
+				return nil, err
+			}
+		}
+		if err = deleteAccountNode(ctx, tx, cur); err != nil {
+			return nil, err
+		}
+		return nil, nil
+	})
 }
 
 // transferViolations проверяет перенос счета cur на целевой счет target и возвращает его узел: целевой счет задан и

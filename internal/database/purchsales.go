@@ -2,8 +2,10 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
@@ -86,19 +88,69 @@ func docTradingAccounts(ctx context.Context, q queryer, h, w ledger.CurrencyID, 
 	return acc, vs, nil
 }
 
-// counterpartyRequiredOf читает действующий признак "вести по контрагентам" счетов ids (нулевые пропускаются).
-func counterpartyRequiredOf(ctx context.Context, q queryer, ids []ledger.AccountID) (map[ledger.AccountID]bool, error) {
-	res := map[ledger.AccountID]bool{}
+// accountPostingFlags - действующие признаки счета, нужные разноске документов.
+type accountPostingFlags struct {
+	counterpartyRequired bool
+	money                bool
+	defaultCounterparty  ledger.CounterpartyID
+}
+
+// placeholders возвращает список из n параметров запроса для IN: "?, ?, ?" (n > 0).
+func placeholders(n int) string {
+	return `?` + strings.Repeat(`, ?`, n-1)
+}
+
+// readAccountPostingFlags читает одним запросом действующие признаки «вести по контрагентам», «денежный счет» и
+// контрагента по умолчанию счетов ids (нулевые и повторы пропускаются). Счета нет в БД - ошибка с sql.ErrNoRows.
+func readAccountPostingFlags(ctx context.Context, q rowsQueryer,
+	ids []ledger.AccountID) (map[ledger.AccountID]accountPostingFlags, error) {
+	res := make(map[ledger.AccountID]accountPostingFlags, len(ids))
+	var args []any
+	seen := make(map[ledger.AccountID]bool, len(ids))
 	for _, id := range ids {
-		if _, known := res[id]; known || id == 0 {
-			continue
+		if id != 0 && !seen[id] {
+			seen[id] = true
+			args = append(args, int64(id))
 		}
-		var required bool
-		if err := q.QueryRowContext(ctx, `SELECT `+effectiveCounterpartyRequired+` FROM ledger_accounts a WHERE a.id = ?`,
-			int64(id)).Scan(&required); err != nil {
-			return nil, fmt.Errorf("read counterparty requirement of account %d: %w", id, err)
+	}
+	if len(args) == 0 {
+		return res, nil
+	}
+	err := scanRows(ctx, q, `SELECT a.id, `+effectiveCounterpartyRequired+`, `+effectiveMoneyAccount+`, `+
+		effectiveDefaultCounterpartyID+` FROM ledger_accounts a WHERE a.id IN (`+placeholders(len(args))+`)`, args,
+		func(scan func(...any) error) error {
+			var (
+				id ledger.AccountID
+				f  accountPostingFlags
+				cp sql.NullInt64
+			)
+			if err := scan(&id, &f.counterpartyRequired, &f.money, &cp); err != nil {
+				return err
+			}
+			f.defaultCounterparty = ledger.CounterpartyID(cp.Int64)
+			res[id] = f
+			return nil
+		})
+	if err != nil {
+		return nil, fmt.Errorf("read posting settings of accounts: %w", err)
+	}
+	for id := range seen {
+		if _, ok := res[id]; !ok {
+			return nil, fmt.Errorf("read posting settings of account %d: %w", id, sql.ErrNoRows)
 		}
-		res[id] = required
+	}
+	return res, nil
+}
+
+// counterpartyRequiredOf читает действующий признак "вести по контрагентам" счетов ids (нулевые пропускаются).
+func counterpartyRequiredOf(ctx context.Context, q rowsQueryer, ids []ledger.AccountID) (map[ledger.AccountID]bool, error) {
+	flags, err := readAccountPostingFlags(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	res := make(map[ledger.AccountID]bool, len(flags))
+	for id, f := range flags {
+		res[id] = f.counterpartyRequired
 	}
 	return res, nil
 }

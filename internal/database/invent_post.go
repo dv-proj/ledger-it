@@ -44,56 +44,44 @@ func inventTradingAccounts(ctx context.Context, q queryer, p ledger.InventPostPl
 // разноской приводится к сумме строк. При любом нарушении возвращает все найденные и ничего не меняет; у нарушений
 // проводок в Params["invent_field"] указано поле журнала, которое нужно исправить. Журнал уже разнесен - нарушение;
 // неизвестный id - ErrInventJournalNotFound.
-func (s *Service) PostInventJournal(ctx context.Context,
-	id ledger.InventJournalID) (_ ledger.InventJournal, vs []ledger.Violation, err error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.InventJournal{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.InventJournal{}, nil, fmt.Errorf("begin invent journal post: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+func (s *Service) PostInventJournal(ctx context.Context, id ledger.InventJournalID) (ledger.InventJournal, []ledger.Violation, error) {
+	return inTx(ctx, s, "invent journal post", readAfter(func(tx *sql.Tx) ([]ledger.Violation, error) {
+		return postInventJournalTx(ctx, tx, id)
+	}, func(tx *sql.Tx) (ledger.InventJournal, error) { return getInventJournal(ctx, tx, id) }))
+}
+
+// postInventJournalTx разносит журнал id в транзакции tx (см. PostInventJournal); возвращает нарушения.
+func postInventJournalTx(ctx context.Context, tx *sql.Tx, id ledger.InventJournalID) ([]ledger.Violation, error) {
 	cur, err := getInventJournal(ctx, tx, id)
 	if err != nil {
-		return ledger.InventJournal{}, nil, err
+		return nil, err
 	}
 	if cur.Posted {
-		return ledger.InventJournal{}, []ledger.Violation{ledger.InventAlreadyPosted(id)}, nil
+		return []ledger.Violation{ledger.InventAlreadyPosted(id)}, nil
 	}
 	plan, vs := ledger.InventPostViolations(cur)
 	if len(vs) > 0 {
-		return ledger.InventJournal{}, vs, nil
+		return vs, nil
 	}
 	trading, vs, err := inventTradingAccounts(ctx, tx, plan)
 	if err != nil || len(vs) > 0 {
-		return ledger.InventJournal{}, vs, err
+		return vs, err
 	}
 	if err = updateInventHeader(ctx, tx, cur, plan); err != nil {
-		return ledger.InventJournal{}, nil, err
+		return nil, err
 	}
 	entries := ledger.InventEntries(cur, plan, trading)
-	err = withAutoBypass(ctx, tx, func() error {
-		in := ledger.BatchInput{DateTime: cur.DateTime, Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note),
-			OperationID: cur.Operation.ID.LedgerOperation(), Lines: ledger.InventBatchLines(entries)}
-		batch, werr := writeBatch(ctx, tx, in, in.StoredLines())
-		if werr != nil {
-			return werr
-		}
-		if vs, werr = postBatchTx(ctx, tx, batch); werr != nil || len(vs) > 0 {
-			return werr
-		}
-		if _, werr = tx.ExecContext(ctx, `UPDATE invent_journal SET ledger_batch_id = ? WHERE id = ?`,
-			int64(batch), int64(id)); werr != nil {
-			return fmt.Errorf("link invent journal %d to batch %d: %w", id, batch, werr)
-		}
-		return nil
-	})
-	if err != nil || len(vs) > 0 {
-		return ledger.InventJournal{}, markInventFields(vs, entries), err
-	}
-	return commitInventJournal(ctx, tx, id)
+	vs, err = postDocBatch(ctx, tx, inventLink(id), ledger.BatchInput{DateTime: cur.DateTime,
+		Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: cur.Operation.ID.LedgerOperation(),
+		Lines: ledger.InventBatchLines(entries)})
+	return withDocField(vs, ledger.ParamInventField, func(v ledger.Violation) string {
+		return ledger.InventFieldOf(v, entries)
+	}), err
+}
+
+// inventLink - связь журнала id с его операцией главной книги.
+func inventLink(id ledger.InventJournalID) docBatchLink {
+	return docBatchLink{table: "invent_journal", what: "invent journal", id: int64(id)}
 }
 
 // updateInventHeader записывает валюту и сумму шапки, уточненные разноской, если они изменились. Они меняются до связи
@@ -119,74 +107,20 @@ func setInventAmountSum(ctx context.Context, tx *sql.Tx, id ledger.InventJournal
 	return nil
 }
 
-// markInventFields добавляет нарушениям проводок в Params["invent_field"] поле журнала, которое нужно исправить
-// (entries - проводки разноски по порядку).
-func markInventFields(vs []ledger.Violation, entries []ledger.InventEntry) []ledger.Violation {
-	for i, v := range vs {
-		field := ledger.InventFieldOf(v, entries)
-		if field == "" {
-			continue
-		}
-		params := make(map[string]string, len(v.Params)+1)
-		for k, val := range v.Params {
-			params[k] = val
-		}
-		params[ledger.ParamInventField] = field
-		vs[i].Params = params
-	}
-	return vs
-}
-
-// commitInventJournal читает журнал и фиксирует транзакцию.
-func commitInventJournal(ctx context.Context, tx *sql.Tx, id ledger.InventJournalID) (ledger.InventJournal, []ledger.Violation, error) {
-	j, err := getInventJournal(ctx, tx, id)
-	if err != nil {
-		return ledger.InventJournal{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.InventJournal{}, nil, fmt.Errorf("commit invent journal posting: %w", err)
-	}
-	return j, nil, nil
-}
-
 // UnpostInventJournal отменяет разноску в одной транзакции: снимает проведение операции главной книги штатным путем
-// (unpostBatchTx: остатки счетов и номенклатуры возвращаются; курс в exchange_rates, как при UnpostBatch, остается),
+// (unpostDocBatch: остатки счетов и номенклатуры возвращаются; курс в exchange_rates, как при UnpostBatch, остается),
 // сбрасывает invent_journal.ledger_batch_id (до удаления: разнесенный журнал удалять и менять нельзя) и удаляет
 // операцию вместе с проводками. Если товар уже списан - нарушение error.stock_unpost_insufficient, ничего не
 // меняется. Журнал не разнесен - нарушение; неизвестный id - ErrInventJournalNotFound.
-func (s *Service) UnpostInventJournal(ctx context.Context,
-	id ledger.InventJournalID) (_ ledger.InventJournal, vs []ledger.Violation, err error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.InventJournal{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.InventJournal{}, nil, fmt.Errorf("begin invent journal unpost: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	cur, err := getInventJournal(ctx, tx, id)
-	if err != nil {
-		return ledger.InventJournal{}, nil, err
-	}
-	if !cur.Posted {
-		return ledger.InventJournal{}, []ledger.Violation{ledger.InventNotPosted(id)}, nil
-	}
-	err = withAutoBypass(ctx, tx, func() error {
-		var uerr error
-		if vs, uerr = unpostBatchTx(ctx, tx, cur.BatchID); uerr != nil || len(vs) > 0 {
-			return uerr
+func (s *Service) UnpostInventJournal(ctx context.Context, id ledger.InventJournalID) (ledger.InventJournal, []ledger.Violation, error) {
+	return inTx(ctx, s, "invent journal unpost", readAfter(func(tx *sql.Tx) ([]ledger.Violation, error) {
+		cur, err := getInventJournal(ctx, tx, id)
+		if err != nil {
+			return nil, err
 		}
-		if _, uerr = tx.ExecContext(ctx, `UPDATE invent_journal SET ledger_batch_id = NULL WHERE id = ?`, int64(id)); uerr != nil {
-			return fmt.Errorf("unlink invent journal %d: %w", id, uerr)
+		if !cur.Posted {
+			return []ledger.Violation{ledger.InventNotPosted(id)}, nil
 		}
-		if _, uerr = tx.ExecContext(ctx, `DELETE FROM ledger_batch WHERE id = ?`, int64(cur.BatchID)); uerr != nil {
-			return fmt.Errorf("delete batch %d of invent journal %d: %w", cur.BatchID, id, uerr)
-		}
-		return nil
-	})
-	if err != nil || len(vs) > 0 {
-		return ledger.InventJournal{}, vs, err
-	}
-	return commitInventJournal(ctx, tx, id)
+		return unpostDocBatch(ctx, tx, inventLink(id), cur.BatchID, nil)
+	}, func(tx *sql.Tx) (ledger.InventJournal, error) { return getInventJournal(ctx, tx, id) }))
 }

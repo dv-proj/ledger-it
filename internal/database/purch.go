@@ -278,15 +278,15 @@ type docSums struct {
 // savePurchTable создает (id == 0) или изменяет закупку в одной транзакции и читает результат.
 func (s *Service) savePurchTable(ctx context.Context, id ledger.PurchID,
 	in ledger.PurchInput) (ledger.PurchTable, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.PurchTable{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.PurchTable{}, nil, fmt.Errorf("begin purchase save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	return inTx(ctx, s, "purchase save", func(tx *sql.Tx) (ledger.PurchTable, []ledger.Violation, error) {
+		return savePurchTableTx(ctx, tx, id, in)
+	})
+}
+
+// savePurchTableTx - savePurchTable в транзакции tx; транзакцию фиксирует вызывающий.
+func savePurchTableTx(ctx context.Context, tx *sql.Tx, id ledger.PurchID,
+	in ledger.PurchInput) (ledger.PurchTable, []ledger.Violation, error) {
+	var err error
 	if id != 0 {
 		var cur ledger.PurchTable
 		if cur, err = getPurchTable(ctx, tx, id); err != nil {
@@ -296,9 +296,7 @@ func (s *Service) savePurchTable(ctx context.Context, id ledger.PurchID,
 			return ledger.PurchTable{}, []ledger.Violation{ledger.PurchPosted(id)}, nil
 		}
 	}
-	if in.DateTime == 0 {
-		in.DateTime = FormatDateTime(now())
-	}
+	in.DateTime = orNow(in.DateTime)
 	vs := ledger.PurchInputViolations(in)
 	header, expensed, dbVs, err := resolvePurchInput(ctx, tx, in)
 	if err != nil {
@@ -325,9 +323,6 @@ func (s *Service) savePurchTable(ctx context.Context, id ledger.PurchID,
 	saved, err := getPurchTable(ctx, tx, id)
 	if err != nil {
 		return ledger.PurchTable{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.PurchTable{}, nil, fmt.Errorf("commit purchase save: %w", err)
 	}
 	return saved, nil, nil
 }
@@ -483,27 +478,8 @@ func insertPurchLines(ctx context.Context, tx *sql.Tx, id ledger.PurchID, in led
 // DeletePurchTable удаляет неразнесенную закупку вместе со строками. Разнесенную удалить нельзя - нарушение
 // error.purch_posted (ничего не меняется); неизвестный id - ErrPurchNotFound.
 func (s *Service) DeletePurchTable(ctx context.Context, id ledger.PurchID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin purchase delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	cur, err := getPurchTable(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	if cur.Posted {
-		return []ledger.Violation{ledger.PurchPosted(id)}, nil
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM purch_table WHERE id = ?`, int64(id)); err != nil {
-		return nil, fmt.Errorf("delete purchase %d: %w", id, err)
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit purchase delete: %w", err)
-	}
-	return nil, nil
+	return s.deleteUnposted(ctx, "purchase", "purch_table", int64(id), ledger.PurchPosted(id), func(tx *sql.Tx) (bool, error) {
+		cur, err := getPurchTable(ctx, tx, id)
+		return cur.Posted, err
+	})
 }

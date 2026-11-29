@@ -15,7 +15,9 @@ import (
 // при нарушениях ничего не сохраняется. Неизвестный договор - ErrContractNotFound.
 func (s *Service) CreateStateOperation(ctx context.Context,
 	in ledger.ContractStateOperationInput) (ledger.ContractBatch, []ledger.Violation, error) {
-	return s.saveStateOperation(ctx, 0, in)
+	return s.saveContractOperation(ctx, "contract state operation", func(tx *sql.Tx) (ledger.ContractBatch, []ledger.Violation, error) {
+		return saveStateOperationTx(ctx, tx, 0, in)
+	})
 }
 
 // UpdateStateOperation изменяет момент и примечание непроведенной операции открытия или закрытия (in.ContractID и
@@ -23,56 +25,21 @@ func (s *Service) CreateStateOperation(ctx context.Context,
 // закрытие - error.contract_not_state_operation; неизвестный id - ErrContractBatchNotFound.
 func (s *Service) UpdateStateOperation(ctx context.Context, id ledger.ContractBatchID,
 	in ledger.ContractStateOperationInput) (ledger.ContractBatch, []ledger.Violation, error) {
-	if id <= 0 {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("%w: id %d", ErrContractBatchNotFound, id)
-	}
-	return s.saveStateOperation(ctx, id, in)
-}
-
-// saveStateOperation создает (id == 0) или изменяет операцию открытия или закрытия в одной транзакции и читает результат.
-func (s *Service) saveStateOperation(ctx context.Context, id ledger.ContractBatchID,
-	in ledger.ContractStateOperationInput) (ledger.ContractBatch, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.ContractBatch{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("begin contract state operation save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	saved, vs, err := saveStateOperationTx(ctx, tx, id, in)
-	if err != nil || len(vs) > 0 {
-		return ledger.ContractBatch{}, vs, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("commit contract state operation save: %w", err)
-	}
-	return saved, nil, nil
+	return s.updateContractOperation(ctx, "contract state operation", id, func(tx *sql.Tx) (ledger.ContractBatch, []ledger.Violation, error) {
+		return saveStateOperationTx(ctx, tx, id, in)
+	})
 }
 
 // saveStateOperationTx создает (id == 0) или изменяет операцию открытия или закрытия в транзакции tx и читает
 // результат; транзакцию фиксирует вызывающий. При нарушениях ничего не записано.
 func saveStateOperationTx(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID,
 	in ledger.ContractStateOperationInput) (ledger.ContractBatch, []ledger.Violation, error) {
-	var vs []ledger.Violation
-	contractID, op := in.ContractID, in.Operation
-	if id != 0 {
-		cur, gerr := getContractBatch(ctx, tx, id)
-		if gerr != nil {
-			return ledger.ContractBatch{}, nil, gerr
-		}
-		switch {
-		case !cur.Operation.ID.IsStateOperation():
-			return ledger.ContractBatch{}, []ledger.Violation{ledger.ContractNotStateOperation(ledger.FieldContractID, cur.Operation.ID)}, nil
-		case cur.Posted:
-			return ledger.ContractBatch{}, []ledger.Violation{ledger.ContractPosted(id)}, nil
-		}
-		contractID, op = cur.ContractID, cur.Operation.ID
-	}
-	contract, err := getContract(ctx, tx, contractID)
-	if err != nil {
-		return ledger.ContractBatch{}, nil, err
+	contract, op, vs, err := contractOperationTarget(ctx, tx, id, in.ContractID, in.Operation,
+		func(cur ledger.ContractBatch) (ledger.Violation, bool) {
+			return ledger.ContractNotStateOperation(ledger.FieldContractID, cur.Operation.ID), !cur.Operation.ID.IsStateOperation()
+		})
+	if err != nil || len(vs) > 0 {
+		return ledger.ContractBatch{}, vs, err
 	}
 	switch {
 	case !op.IsStateOperation():
@@ -80,9 +47,7 @@ func saveStateOperationTx(ctx context.Context, tx *sql.Tx, id ledger.ContractBat
 	case !contract.Kind.ID.AllowsOperation(op):
 		vs = append(vs, ledger.ContractOperationUnsupported(contract.Kind.ID, op))
 	}
-	if in.DateTime == 0 {
-		in.DateTime = FormatDateTime(now())
-	}
+	in.DateTime = orNow(in.DateTime)
 	vs = append(vs, ledger.ContractStateOperationInputViolations(in)...)
 	if len(vs) == 0 {
 		vs = ledger.ContractDateRangeViolations(contract, op, in.DateTime, userLocation)

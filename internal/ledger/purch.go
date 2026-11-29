@@ -370,8 +370,7 @@ func PurchDateInvalid(v int64) Violation {
 
 // PurchCounterpartyUnknown создает нарушение "поставщика закупки нет в БД".
 func PurchCounterpartyUnknown(id CounterpartyID) Violation {
-	return Violation{Field: FieldPurchCounterparty, Key: KeyPurchCounterpartyUnknown, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("unknown counterparty %d", id)}
+	return idViolation(FieldPurchCounterparty, KeyPurchCounterpartyUnknown, int64(id), fmt.Sprintf("unknown counterparty %d", id))
 }
 
 // PurchCounterpartyRequired создает нарушение "поставщик закупки не выбран".
@@ -381,8 +380,7 @@ func PurchCounterpartyRequired() Violation {
 
 // PurchLocationUnknown создает нарушение "склада закупки нет в БД".
 func PurchLocationUnknown(id LocationID) Violation {
-	return Violation{Field: FieldPurchLocation, Key: KeyPurchLocationUnknown, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("unknown location %d", id)}
+	return idViolation(FieldPurchLocation, KeyPurchLocationUnknown, int64(id), fmt.Sprintf("unknown location %d", id))
 }
 
 // PurchLocationRequired создает нарушение "склад закупки не выбран".
@@ -392,14 +390,12 @@ func PurchLocationRequired() Violation {
 
 // PurchAccountUnknown создает нарушение "счета закупки нет в БД" (field - путь поля счета).
 func PurchAccountUnknown(field string, id AccountID) Violation {
-	return Violation{Field: field, Key: KeyPurchAccountUnknown, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("unknown account %d", id)}
+	return idViolation(field, KeyPurchAccountUnknown, int64(id), fmt.Sprintf("unknown account %d", id))
 }
 
 // PurchAccountInvalid создает нарушение "виртуальный или торговый счет в закупке не используется".
 func PurchAccountInvalid(field string, id AccountID) Violation {
-	return Violation{Field: field, Key: KeyPurchAccountInvalid, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("account %d is virtual or trading", id)}
+	return idViolation(field, KeyPurchAccountInvalid, int64(id), fmt.Sprintf("account %d is virtual or trading", id))
 }
 
 // PurchAccountRequired создает нарушение "счет шапки закупки не выбран".
@@ -409,8 +405,7 @@ func PurchAccountRequired() Violation {
 
 // PurchItemUnknown создает нарушение "номенклатуры строки закупки нет в БД" (i - номер строки).
 func PurchItemUnknown(i int, id ItemID) Violation {
-	return Violation{Field: LineItemField(i), Key: KeyPurchItemUnknown, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("unknown item %d", id)}
+	return idViolation(LineItemField(i), KeyPurchItemUnknown, int64(id), fmt.Sprintf("unknown item %d", id))
 }
 
 // PurchPosted создает нарушение "закупка разнесена, менять и удалять нельзя".
@@ -454,13 +449,12 @@ func PurchAmountInvalid(field string, v Amount) Violation {
 // PurchAccountsSame создает нарушение "счет шапки равен счету строки" (field - склад у товара или номенклатура строки у
 // услуги).
 func PurchAccountsSame(field string, id AccountID) Violation {
-	return Violation{Field: field, Key: KeyPurchAccountsSame, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("header account %d equals the line account (%s)", id, field)}
+	return idViolation(field, KeyPurchAccountsSame, int64(id), fmt.Sprintf("header account %d equals the line account (%s)", id, field))
 }
 
 // PurchExpenseAccountRequired создает нарушение "у группы товара «сразу в расход» не задан счет расходов" (i - номер
 // строки).
 func PurchExpenseAccountRequired(i int, item ItemID) Violation {
-	return Violation{Field: LineItemField(i), Key: KeyPurchExpenseAccountRequired, Params: inventIDParams(int64(item)),
-		Message: fmt.Sprintf("the item group of item %d is expensed on purchase but has no expense account", item)}
+	return idViolation(LineItemField(i), KeyPurchExpenseAccountRequired, int64(item),
+		fmt.Sprintf("the item group of item %d is expensed on purchase but has no expense account", item))
 }

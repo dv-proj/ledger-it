@@ -414,12 +414,30 @@ func RemindDraftsInputViolations(in RemindDraftsInput) []Violation {
 
 // RemindSampleInvalid создает нарушение "образец не подходит: другой договор или другая операция".
 func RemindSampleInvalid(id ContractBatchID) Violation {
-	return contractViolation(FieldRemindSample, KeyRemindSampleInvalid,
-		fmt.Sprintf("operation %d is not a sample of this contract and operation", id), inventIDParams(int64(id)))
+	return idViolation(FieldRemindSample, KeyRemindSampleInvalid, int64(id),
+		fmt.Sprintf("operation %d is not a sample of this contract and operation", id))
 }
 
 // RemindRulesMissing создает нарушение "у договора нет правил напоминаний для операции".
 func RemindRulesMissing(op ContractOperationID) Violation {
 	return contractViolation(FieldRemindOperation, KeyRemindRulesMissing,
 		fmt.Sprintf("the contract has no remind rules for operation %q", op), map[string]string{FieldBatchOperationID: string(op)})
+}
+
+// ContractRemindDates возвращает даты по правилам операции in.Operation договора contract для запроса in; нет правил,
+// а также правило days без даты начала договора - нарушение.
+func ContractRemindDates(contract Contract, in RemindDraftsInput) ([]int64, []Violation) {
+	var rules []RemindRule
+	for _, r := range contract.RemindRules {
+		if r.Operation == in.Operation {
+			rules = append(rules, RemindRule{Period: r.Period, DayNo: r.DayNo})
+		}
+	}
+	if len(rules) == 0 {
+		return nil, []Violation{RemindRulesMissing(in.Operation)}
+	}
+	if in.Mode == RemindModeCount {
+		return RemindDatesFrom(rules, contract.DateStart, in.From, in.Count)
+	}
+	return RemindDatesBetween(rules, contract.DateStart, in.From, in.To, MaxRemindDrafts)
 }

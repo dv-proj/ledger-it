@@ -431,55 +431,59 @@ func (s *Service) UpdateContract(ctx context.Context, id ledger.ContractID, in l
 // start - начальный взнос нового вклада (nil - нет, см. CreateContractWithDepositStart).
 func (s *Service) saveContract(ctx context.Context, id ledger.ContractID, in ledger.ContractInput,
 	start *ledger.ContractDepositStartInput, confirmWarnings bool) (ledger.Contract, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.Contract{}, nil, ErrNoDatabase
+	// Предупреждения не мешают фиксации: они возвращаются вместе с сохраненным договором.
+	var warnings []ledger.Violation
+	saved, vs, err := inTx(ctx, s, "contract save", func(tx *sql.Tx) (ledger.Contract, []ledger.Violation, error) {
+		c, w, txVs, txErr := saveContractTx(ctx, tx, id, in, start, confirmWarnings)
+		warnings = w
+		return c, txVs, txErr
+	})
+	if err != nil || len(vs) > 0 {
+		return ledger.Contract{}, vs, err
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.Contract{}, nil, fmt.Errorf("begin contract save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	return saved, warnings, nil
+}
+
+// saveContractTx - saveContract в транзакции tx: возвращает сохраненный договор и подтвержденные предупреждения либо
+// нарушения (тогда ничего не записано); транзакцию фиксирует вызывающий.
+func saveContractTx(ctx context.Context, tx *sql.Tx, id ledger.ContractID, in ledger.ContractInput,
+	start *ledger.ContractDepositStartInput, confirmWarnings bool) (ledger.Contract, []ledger.Violation, []ledger.Violation, error) {
+	var err error
 	var cur ledger.Contract
 	if id != 0 {
 		if cur, err = getContract(ctx, tx, id); err != nil {
-			return ledger.Contract{}, nil, err
+			return ledger.Contract{}, nil, nil, err
 		}
 		if cur.State.ID != ledger.ContractDraft {
-			return commitLockedContract(ctx, tx, cur, in)
+			c, lockedVs, lerr := saveLockedContract(ctx, tx, cur, in)
+			return c, nil, lockedVs, lerr
 		}
 	}
 	checkVs, err := contractCheckViolations(ctx, tx, id, in)
 	if err != nil {
-		return ledger.Contract{}, nil, err
+		return ledger.Contract{}, nil, nil, err
 	}
-	vs := append(lockedContractViolations(cur, in), checkVs...)
+	vs := append(ledger.ContractLockedFieldViolations(cur, in), checkVs...)
 	startVs, err := depositStartViolations(ctx, tx, in, start)
 	if err != nil {
-		return ledger.Contract{}, nil, err
+		return ledger.Contract{}, nil, nil, err
 	}
 	vs = append(vs, startVs...)
 	blocking, warnings := ledger.SplitContractViolations(vs)
 	// Открытие вклада проверяет договор и предупреждениями: со взносом они не подтверждаются.
 	if len(blocking) > 0 || (len(warnings) > 0 && (!confirmWarnings || start != nil)) {
-		return ledger.Contract{}, vs, nil
+		return ledger.Contract{}, nil, vs, nil
 	}
 	if id, err = writeContract(ctx, tx, id, cur, in); err != nil {
-		return ledger.Contract{}, nil, err
+		return ledger.Contract{}, nil, nil, err
 	}
 	if start != nil {
 		if startVs, err = createDepositStart(ctx, tx, id, *start); err != nil || len(startVs) > 0 {
-			return ledger.Contract{}, startVs, err
+			return ledger.Contract{}, nil, startVs, err
 		}
 	}
 	saved, err := getContract(ctx, tx, id)
-	if err != nil {
-		return ledger.Contract{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.Contract{}, nil, fmt.Errorf("commit contract save: %w", err)
-	}
-	return saved, warnings, nil
+	return saved, warnings, nil, err
 }
 
 // contractCheckViolations проверяет значения договора in (self - его id, 0 - новый) всеми правилами сохранения:
@@ -502,9 +506,9 @@ func contractCheckViolations(ctx context.Context, q queryer, self ledger.Contrac
 	return append(append(vs, refVs...), accVs...), nil
 }
 
-// commitLockedContract изменяет договор cur после проведения открытия в транзакции tx: меняется только примечание, иначе
-// возвращаются нарушения ledger.LockedTermsViolations (запрещающие). Читает результат и фиксирует транзакцию.
-func commitLockedContract(ctx context.Context, tx *sql.Tx, cur ledger.Contract,
+// saveLockedContract изменяет договор cur после проведения открытия в транзакции tx: меняется только примечание, иначе
+// возвращаются нарушения ledger.LockedTermsViolations (запрещающие). Читает результат; транзакцию фиксирует вызывающий.
+func saveLockedContract(ctx context.Context, tx *sql.Tx, cur ledger.Contract,
 	in ledger.ContractInput) (ledger.Contract, []ledger.Violation, error) {
 	if vs := ledger.LockedTermsViolations(cur, in); len(vs) > 0 {
 		return ledger.Contract{}, vs, nil
@@ -513,43 +517,7 @@ func commitLockedContract(ctx context.Context, tx *sql.Tx, cur ledger.Contract,
 		return ledger.Contract{}, nil, fmt.Errorf("update note of contract %d: %w", cur.ID, err)
 	}
 	saved, err := getContract(ctx, tx, cur.ID)
-	if err != nil {
-		return ledger.Contract{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.Contract{}, nil, fmt.Errorf("commit contract save: %w", err)
-	}
-	return saved, nil, nil
-}
-
-// lockedContractViolations возвращает нарушения изменения вида и валюты договора cur, у которого есть операции.
-func lockedContractViolations(cur ledger.Contract, in ledger.ContractInput) []ledger.Violation {
-	if !cur.HasOperations {
-		return nil
-	}
-	var vs []ledger.Violation
-	if in.Kind != "" && in.Kind != cur.Kind.ID {
-		vs = append(vs, ledger.ContractHasOperations(ledger.FieldContractKind, cur.ID))
-	}
-	if in.Currency != "" && in.Currency != cur.Currency.ID {
-		vs = append(vs, ledger.ContractHasOperations(ledger.FieldContractCurrency, cur.ID))
-	}
-	// Остаток вклада считается по счету вклада: с операциями его менять нельзя.
-	if in.Kind == ledger.ContractKindDeposit && cur.Deposit != nil && in.Deposit != nil &&
-		in.Deposit.DepositAccountID != 0 && in.Deposit.DepositAccountID != cur.Deposit.DepositAccount.ID {
-		vs = append(vs, ledger.ContractHasOperations(ledger.FieldContractDepositAccount, cur.ID))
-	}
-	// Остаток долга считается по счету кредита: с операциями его менять нельзя.
-	if in.Kind == ledger.ContractKindLoan && cur.Loan != nil && in.Loan != nil &&
-		in.Loan.LoanAccountID != 0 && in.Loan.LoanAccountID != cur.Loan.LoanAccount.ID {
-		vs = append(vs, ledger.ContractHasOperations(ledger.FieldContractLoanAccount, cur.ID))
-	}
-	// Баланс договора с поставщиком считается по счету баланса: с операциями его менять нельзя.
-	if in.Kind == ledger.ContractKindVendor && cur.Vendor != nil && in.Vendor != nil &&
-		in.Vendor.BalanceAccountID != 0 && in.Vendor.BalanceAccountID != cur.Vendor.BalanceAccount.ID {
-		vs = append(vs, ledger.ContractHasOperations(ledger.FieldContractVendorBalanceAccount, cur.ID))
-	}
-	return vs
+	return saved, nil, err
 }
 
 // writeContract вставляет договор в состоянии «Черновик» (id == 0) или обновляет его значения (cur - договор до
@@ -730,27 +698,17 @@ func contractRefViolations(ctx context.Context, q queryer, in ledger.ContractInp
 // DeleteContract удаляет договор, по которому нет операций. Если операции есть (открытие, закрытие или выплаты, в том
 // числе непроведенные) - нарушение error.contract_has_operations, ничего не меняется; неизвестный id - ErrContractNotFound.
 func (s *Service) DeleteContract(ctx context.Context, id ledger.ContractID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin contract delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	cur, err := getContract(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	if cur.HasOperations {
-		return []ledger.Violation{ledger.ContractHasOperations(ledger.FieldContractID, id)}, nil
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM contract_table WHERE id = ?`, int64(id)); err != nil {
-		return nil, fmt.Errorf("delete contract %d: %w", id, err)
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit contract delete: %w", err)
-	}
-	return nil, nil
+	return inTxVs(ctx, s, "contract delete", func(tx *sql.Tx) ([]ledger.Violation, error) {
+		cur, err := getContract(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if cur.HasOperations {
+			return []ledger.Violation{ledger.ContractHasOperations(ledger.FieldContractID, id)}, nil
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM contract_table WHERE id = ?`, int64(id)); err != nil {
+			return nil, fmt.Errorf("delete contract %d: %w", id, err)
+		}
+		return nil, nil
+	})
 }

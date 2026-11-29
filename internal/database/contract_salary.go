@@ -130,15 +130,15 @@ func salaryAccountDBViolations(ctx context.Context, q queryer, id ledger.SalaryA
 // saveSalaryAccount создает (id == 0) или изменяет вид в одной транзакции и читает результат.
 func (s *Service) saveSalaryAccount(ctx context.Context, id ledger.SalaryAccountID,
 	in ledger.SalaryAccountInput) (ledger.SalaryAccount, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.SalaryAccount{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.SalaryAccount{}, nil, fmt.Errorf("begin salary account save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	return inTx(ctx, s, "salary account save", func(tx *sql.Tx) (ledger.SalaryAccount, []ledger.Violation, error) {
+		return saveSalaryAccountTx(ctx, tx, id, in)
+	})
+}
+
+// saveSalaryAccountTx - saveSalaryAccount в транзакции tx; транзакцию фиксирует вызывающий.
+func saveSalaryAccountTx(ctx context.Context, tx *sql.Tx, id ledger.SalaryAccountID,
+	in ledger.SalaryAccountInput) (ledger.SalaryAccount, []ledger.Violation, error) {
+	var err error
 	if id != 0 {
 		if _, err = getSalaryAccount(ctx, tx, id); err != nil {
 			return ledger.SalaryAccount{}, nil, err
@@ -179,36 +179,23 @@ func (s *Service) saveSalaryAccount(ctx context.Context, id ledger.SalaryAccount
 	if err != nil {
 		return ledger.SalaryAccount{}, nil, err
 	}
-	if err = tx.Commit(); err != nil {
-		return ledger.SalaryAccount{}, nil, fmt.Errorf("commit salary account save: %w", err)
-	}
 	return saved, nil, nil
 }
 
 // DeleteSalaryAccount удаляет вид начисления или удержания, на который не ссылаются строки выплат. Иначе - нарушение
 // error.contract_salary_account_in_use, ничего не меняется; неизвестный id - ErrSalaryAccountNotFound.
 func (s *Service) DeleteSalaryAccount(ctx context.Context, id ledger.SalaryAccountID) ([]ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin salary account delete: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	cur, err := getSalaryAccount(ctx, tx, id)
-	if err != nil {
-		return nil, err
-	}
-	if cur.InUse {
-		return []ledger.Violation{ledger.SalaryAccountInUse(id)}, nil
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM contract_salary_account WHERE id = ?`, int64(id)); err != nil {
-		return nil, fmt.Errorf("delete salary account %d: %w", id, err)
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit salary account delete: %w", err)
-	}
-	return nil, nil
+	return inTxVs(ctx, s, "salary account delete", func(tx *sql.Tx) ([]ledger.Violation, error) {
+		cur, err := getSalaryAccount(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if cur.InUse {
+			return []ledger.Violation{ledger.SalaryAccountInUse(id)}, nil
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM contract_salary_account WHERE id = ?`, int64(id)); err != nil {
+			return nil, fmt.Errorf("delete salary account %d: %w", id, err)
+		}
+		return nil, nil
+	})
 }

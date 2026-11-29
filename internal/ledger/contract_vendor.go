@@ -400,36 +400,36 @@ func ContractVendorLinesRequired() Violation {
 
 // ContractVendorLineItemUnknown создает нарушение "номенклатуры строки нет в БД" (field - путь поля номенклатуры).
 func ContractVendorLineItemUnknown(field string, id ItemID) Violation {
-	return contractViolation(field, KeyContractVendorLineItemUnknown, fmt.Sprintf("unknown item %d", id), inventIDParams(int64(id)))
+	return idViolation(field, KeyContractVendorLineItemUnknown, int64(id), fmt.Sprintf("unknown item %d", id))
 }
 
 // ContractVendorLineExpensedService создает нарушение "услугу нельзя списать сразу в расход" (field - путь поля признака).
 func ContractVendorLineExpensedService(field string, id ItemID) Violation {
 	return contractViolation(field, KeyContractVendorLineExpensedService, fmt.Sprintf("service %d cannot be expensed", id),
-		inventIDParams(int64(id)))
+		idParams(int64(id)))
 }
 
 // ContractVendorLocationUnknown создает нарушение "склада нет в БД" (field - путь поля склада).
 func ContractVendorLocationUnknown(field string, id LocationID) Violation {
-	return contractViolation(field, KeyContractVendorLocationUnknown, fmt.Sprintf("unknown location %d", id), inventIDParams(int64(id)))
+	return idViolation(field, KeyContractVendorLocationUnknown, int64(id), fmt.Sprintf("unknown location %d", id))
 }
 
 // ContractVendorBalanceAccountKindInvalid создает предупреждение "счет баланса не из разделов «Активы» и «Обязательства»".
 func ContractVendorBalanceAccountKindInvalid(id AccountID) Violation {
-	return contractViolation(FieldContractVendorBalanceAccount, KeyContractVendorBalanceAccountKind,
-		fmt.Sprintf("vendor balance account %d is not an assets or liabilities account", id), inventIDParams(int64(id)))
+	return idViolation(FieldContractVendorBalanceAccount, KeyContractVendorBalanceAccountKind, int64(id),
+		fmt.Sprintf("vendor balance account %d is not an assets or liabilities account", id))
 }
 
 // ContractVendorExpenseAccountKindInvalid создает предупреждение "счет издержек не из раздела «Издержки»".
 func ContractVendorExpenseAccountKindInvalid(id AccountID) Violation {
-	return contractViolation(FieldContractVendorExpenseAccount, KeyContractVendorExpenseAccountKind,
-		fmt.Sprintf("vendor expense account %d is not an expenses account", id), inventIDParams(int64(id)))
+	return idViolation(FieldContractVendorExpenseAccount, KeyContractVendorExpenseAccountKind, int64(id),
+		fmt.Sprintf("vendor expense account %d is not an expenses account", id))
 }
 
 // ContractAccountSameAsVendorBalance создает нарушение "счет совпадает со счетом баланса договора" для поля field.
 func ContractAccountSameAsVendorBalance(field string, id AccountID) Violation {
-	return contractViolation(field, KeyContractVendorAccountSameAsBalance,
-		fmt.Sprintf("account %d is the balance account of the contract", id), inventIDParams(int64(id)))
+	return idViolation(field, KeyContractVendorAccountSameAsBalance, int64(id),
+		fmt.Sprintf("account %d is the balance account of the contract", id))
 }
 
 // ContractNotVendorOperation создает нарушение "операция не операция договора с поставщиком" (field - поле операции или

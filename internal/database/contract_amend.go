@@ -16,7 +16,9 @@ import (
 // последней проведенной операции - error.contract_date_end_before_operations, ставка, счета, оклад). При нарушениях
 // ничего не сохраняется; неизвестный договор - ErrContractNotFound.
 func (s *Service) CreateContractAmend(ctx context.Context, in ledger.ContractAmendInput) (ledger.ContractBatch, []ledger.Violation, error) {
-	return s.saveContractAmend(ctx, 0, in)
+	return s.saveContractOperation(ctx, "contract amendment", func(tx *sql.Tx) (ledger.ContractBatch, []ledger.Violation, error) {
+		return saveContractAmendTx(ctx, tx, 0, in)
+	})
 }
 
 // UpdateContractAmend изменяет непроведенное изменение условий (правила - как при создании; in.ContractID
@@ -24,70 +26,28 @@ func (s *Service) CreateContractAmend(ctx context.Context, in ledger.ContractAme
 // error.contract_not_amend; неизвестный id - ErrContractBatchNotFound.
 func (s *Service) UpdateContractAmend(ctx context.Context, id ledger.ContractBatchID,
 	in ledger.ContractAmendInput) (ledger.ContractBatch, []ledger.Violation, error) {
-	if id <= 0 {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("%w: id %d", ErrContractBatchNotFound, id)
-	}
-	return s.saveContractAmend(ctx, id, in)
-}
-
-// saveContractAmend создает (id == 0) или изменяет изменение условий в одной транзакции и читает результат.
-func (s *Service) saveContractAmend(ctx context.Context, id ledger.ContractBatchID,
-	in ledger.ContractAmendInput) (ledger.ContractBatch, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.ContractBatch{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("begin contract amendment save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	saved, vs, err := saveContractAmendTx(ctx, tx, id, in)
-	if err != nil || len(vs) > 0 {
-		return ledger.ContractBatch{}, vs, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("commit contract amendment save: %w", err)
-	}
-	return saved, nil, nil
+	return s.updateContractOperation(ctx, "contract amendment", id, func(tx *sql.Tx) (ledger.ContractBatch, []ledger.Violation, error) {
+		return saveContractAmendTx(ctx, tx, id, in)
+	})
 }
 
 // saveContractAmendTx создает (id == 0) или изменяет изменение условий в транзакции tx и читает результат; транзакцию
 // фиксирует вызывающий. При нарушениях ничего не записано.
 func saveContractAmendTx(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID,
 	in ledger.ContractAmendInput) (ledger.ContractBatch, []ledger.Violation, error) {
-	contractID := in.ContractID
-	if id != 0 {
-		cur, err := getContractBatch(ctx, tx, id)
-		if err != nil {
-			return ledger.ContractBatch{}, nil, err
-		}
-		switch {
-		case cur.Operation.ID != ledger.ContractOpAmend:
-			return ledger.ContractBatch{}, []ledger.Violation{ledger.ContractNotAmend(id)}, nil
-		case cur.Posted:
-			return ledger.ContractBatch{}, []ledger.Violation{ledger.ContractPosted(id)}, nil
-		}
-		contractID = cur.ContractID
+	op := ledger.ContractOpAmend
+	contract, _, vs, err := contractOperationTarget(ctx, tx, id, in.ContractID, op, func(cur ledger.ContractBatch) (ledger.Violation, bool) {
+		return ledger.ContractNotAmend(id), cur.Operation.ID != op
+	})
+	if err != nil || len(vs) > 0 {
+		return ledger.ContractBatch{}, vs, err
 	}
-	contract, err := getContract(ctx, tx, contractID)
-	if err != nil {
-		return ledger.ContractBatch{}, nil, err
+	if !contract.Kind.ID.AllowsOperation(op) {
+		vs = append(vs, ledger.ContractOperationUnsupported(contract.Kind.ID, op))
 	}
-	var vs []ledger.Violation
-	switch {
-	case !contract.Kind.ID.AllowsOperation(ledger.ContractOpAmend):
-		vs = append(vs, ledger.ContractOperationUnsupported(contract.Kind.ID, ledger.ContractOpAmend))
-	case id == 0 && contract.State.ID != ledger.ContractOpen:
-		vs = append(vs, ledger.ContractNotOpen(contract.ID))
-	}
-	if in.DateTime == 0 {
-		in.DateTime = FormatDateTime(now())
-	}
+	in.DateTime = orNow(in.DateTime)
 	terms := in.Terms.Completed(contract)
-	if ledger.ValidDateTime(in.DateTime) {
-		vs = append(vs, ledger.ContractDateRangeViolations(contract, ledger.ContractOpAmend, in.DateTime, userLocation)...)
-	}
+	vs = append(vs, ledger.ContractOperationSaveViolations(contract, id == 0 && len(vs) == 0, op, in.DateTime, userLocation)...)
 	termVs, err := amendTermsViolations(ctx, tx, contract, in.DateTime, terms)
 	if err != nil {
 		return ledger.ContractBatch{}, nil, err
@@ -221,43 +181,6 @@ func rewriteAmendHeader(ctx context.Context, tx *sql.Tx, id ledger.ContractBatch
 	return nil
 }
 
-// insertAmendValues вставляет новые значения условий t изменения условий id договора c: общие (contract_amend) и своего
-// вида (contract_deposit_amend, contract_work_amend, contract_loan_amend). Прежние значения пусты до проведения.
-func insertAmendValues(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, c ledger.Contract,
-	t ledger.ContractTermsInput) error {
-	if _, err := tx.ExecContext(ctx, `INSERT INTO contract_amend (batch_id, new_date_end) VALUES (?, ?)`, int64(id),
-		nullableID(t.DateEnd)); err != nil {
-		return fmt.Errorf("insert values of contract amendment %d: %w", id, err)
-	}
-	if d := t.Deposit; d != nil {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO contract_deposit_amend (batch_id, kind_id, currency_id, new_rate,
-		  new_capitalization, new_interest_account_id, new_payout_account_id) VALUES (?, 'deposit', ?, ?, ?, ?, ?)`, int64(id),
-			string(c.Currency.ID), d.Rate, d.Capitalization, int64(d.InterestAccountID), int64(d.PayoutAccountID)); err != nil {
-			return fmt.Errorf("insert deposit values of contract amendment %d: %w", id, err)
-		}
-	}
-	if w := t.Work; w != nil {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO contract_work_amend (batch_id, kind_id, currency_id, new_salary,
-		  new_income_account_id) VALUES (?, 'work', ?, ?, ?)`, int64(id), string(c.Currency.ID), nullableID(int64(w.Salary)),
-			nullableID(int64(w.IncomeAccountID))); err != nil {
-			return fmt.Errorf("insert work values of contract amendment %d: %w", id, err)
-		}
-	}
-	if l := t.Loan; l != nil {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO contract_loan_amend (batch_id, kind_id, currency_id, new_rate, new_amount,
-		  new_payments_count, new_repayment_kind_id, new_interest_account_id, new_payment_account_id, new_period_kind, new_day_no)
-		  VALUES (?, 'loan', ?, ?, ?, ?, ?, ?, ?, ?, ?)`, int64(id), string(c.Currency.ID), l.Rate, int64(l.Amount), l.PaymentsCount,
-			string(l.RepaymentKind), int64(l.InterestAccountID), int64(l.PaymentAccountID), string(l.PaymentRule.Period),
-			l.PaymentRule.DayNo); err != nil {
-			return fmt.Errorf("insert loan values of contract amendment %d: %w", id, err)
-		}
-	}
-	if v := t.Vendor; v != nil {
-		return insertVendorAmendValues(ctx, tx, id, c.Currency.ID, *v)
-	}
-	return nil
-}
-
 // lastPostedAmend возвращает последнее (по моменту, затем номеру) проведенное изменение условий договора id; nil - их нет.
 func lastPostedAmend(ctx context.Context, q dbReader, id ledger.ContractID) (*ledger.ContractBatch, error) {
 	list, err := loadContractBatches(ctx, q, `b.contract_id = ? AND b.operation_id = 'amend' AND b.posted = 1`, int64(id))
@@ -330,116 +253,80 @@ func unpostAmend(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch, cont
 	return nil, setAmendPosted(ctx, tx, cur.ID, nil)
 }
 
-// setAmendPosted проставляет (old != nil) или снимает признак проведения изменения условий id вместе с прежними
-// значениями условий old (при снятии они очищаются); выполняется с признаком обхода ledger_auto_bypass.
-func setAmendPosted(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, old *ledger.ContractTerms) error {
-	var (
-		posted                           = 0
-		dateEnd, rate, capitalization    any
-		interest, payout, salary, income any
-		loan                             = make([]any, 8)
-	)
-	if old != nil {
-		posted, dateEnd = 1, nullableID(old.DateEnd)
-		if d := old.Deposit; d != nil {
-			rate, capitalization, interest, payout = d.Rate, d.Capitalization, int64(d.InterestAccount.ID), int64(d.PayoutAccount.ID)
-		}
-		if w := old.Work; w != nil {
-			salary, income = nullableID(int64(w.Salary)), nullableID(int64(w.IncomeAccount.ID))
-		}
-		if l := old.Loan; l != nil {
-			loan = []any{l.Rate, int64(l.Amount), l.PaymentsCount, string(l.RepaymentKind), int64(l.InterestAccount.ID),
-				int64(l.PaymentAccount.ID), string(l.PaymentRule.Period), l.PaymentRule.DayNo}
-		}
+// amendKindStore - хранение условий одного вида договора в изменении условий (таблица contract_<вид>_amend и условия
+// договора contract_<вид>): запись новых значений, запоминание прежних при проведении (nil - очистка при отмене),
+// применение условий к договору и чтение значений операций. Функции вида ничего не делают, если блока его условий нет
+// (договор другого вида). Код видов - в файлах contract_<вид>.go.
+type amendKindStore struct {
+	insert func(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, currency ledger.CurrencyID, t ledger.ContractTermsInput) error
+	setOld func(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, old *ledger.ContractTerms) error
+	apply  func(ctx context.Context, tx *sql.Tx, id ledger.ContractID, t ledger.ContractTerms) error
+	load   func(ctx context.Context, q rowsQueryer, in string, args []any, amend amendOf) error
+}
+
+// amendOf возвращает значения изменения условий операции id, уже прочитанные из contract_amend.
+type amendOf = func(id ledger.ContractBatchID) (*ledger.ContractAmend, error)
+
+// amendKinds - хранение условий изменения условий по видам договоров.
+var amendKinds = []amendKindStore{
+	{insertDepositAmend, setDepositAmendOld, applyDepositTerms, loadDepositAmends},
+	{insertWorkAmend, setWorkAmendOld, applyWorkTerms, loadWorkAmends},
+	{insertLoanAmend, setLoanAmendOld, applyLoanTerms, loadLoanAmends},
+	{insertVendorAmendValues, setVendorAmendOld, applyVendorTerms, loadVendorAmends},
+}
+
+// insertAmendValues вставляет новые значения условий t изменения условий id договора c: общие (contract_amend) и своего
+// вида (amendKinds). Прежние значения пусты до проведения.
+func insertAmendValues(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, c ledger.Contract,
+	t ledger.ContractTermsInput) error {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO contract_amend (batch_id, new_date_end) VALUES (?, ?)`, int64(id),
+		nullableID(t.DateEnd)); err != nil {
+		return fmt.Errorf("insert values of contract amendment %d: %w", id, err)
 	}
-	return withAutoBypass(ctx, tx, func() error {
-		// Прежние значения договора с поставщиком записываются до признака проведения: строки шаблона проведенной
-		// операции не добавляются.
-		if err := setVendorAmendOld(ctx, tx, id, old); err != nil {
+	for _, k := range amendKinds {
+		if err := k.insert(ctx, tx, id, c.Currency.ID, t); err != nil {
 			return err
 		}
-		for _, u := range []struct {
-			query string
-			args  []any
-		}{
-			{`UPDATE contract_amend SET old_date_end = ? WHERE batch_id = ?`, []any{dateEnd, int64(id)}},
-			{`UPDATE contract_deposit_amend SET old_rate = ?, old_capitalization = ?, old_interest_account_id = ?,
-			  old_payout_account_id = ? WHERE batch_id = ?`, []any{rate, capitalization, interest, payout, int64(id)}},
-			{`UPDATE contract_work_amend SET old_salary = ?, old_income_account_id = ? WHERE batch_id = ?`,
-				[]any{salary, income, int64(id)}},
-			{`UPDATE contract_loan_amend SET old_rate = ?, old_amount = ?, old_payments_count = ?, old_repayment_kind_id = ?,
-			  old_interest_account_id = ?, old_payment_account_id = ?, old_period_kind = ?, old_day_no = ? WHERE batch_id = ?`,
-				append(loan, int64(id))},
-			{`UPDATE contract_batch SET posted = ? WHERE id = ?`, []any{posted, int64(id)}},
-		} {
-			if _, err := tx.ExecContext(ctx, u.query, u.args...); err != nil {
-				return fmt.Errorf("set posting of contract amendment %d: %w", id, err)
+	}
+	return nil
+}
+
+// setAmendPosted проставляет (old != nil) или снимает признак проведения изменения условий id вместе с прежними
+// значениями условий old (при снятии они очищаются); выполняется с признаком обхода ledger_auto_bypass. Прежние значения
+// записываются до признака проведения: значения проведенной операции не меняются.
+func setAmendPosted(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, old *ledger.ContractTerms) error {
+	posted, dateEnd := 0, any(nil)
+	if old != nil {
+		posted, dateEnd = 1, nullableID(old.DateEnd)
+	}
+	return withAutoBypass(ctx, tx, func() error {
+		for _, k := range amendKinds {
+			if err := k.setOld(ctx, tx, id, old); err != nil {
+				return err
 			}
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE contract_amend SET old_date_end = ? WHERE batch_id = ?`, dateEnd, int64(id)); err != nil {
+			return fmt.Errorf("set posting of contract amendment %d: %w", id, err)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE contract_batch SET posted = ? WHERE id = ?`, posted, int64(id)); err != nil {
+			return fmt.Errorf("set posting of contract amendment %d: %w", id, err)
 		}
 		return nil
 	})
 }
 
-// applyContractTerms записывает условия t в договор id: дату окончания и условия своего вида (contract_deposit,
-// contract_work, contract_loan; у кредита еще заменяет правило периодичности платежа - правило напоминаний операции
-// «Платеж»).
+// applyContractTerms записывает условия t в договор id: дату окончания и условия своего вида (amendKinds; у кредита еще
+// заменяет правило периодичности платежа - правило напоминаний операции «Платеж»).
 func applyContractTerms(ctx context.Context, tx *sql.Tx, id ledger.ContractID, t ledger.ContractTerms) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE contract_table SET date_end = ? WHERE id = ?`, nullableID(t.DateEnd), int64(id)); err != nil {
 		return fmt.Errorf("set end date of contract %d: %w", id, err)
 	}
-	if d := t.Deposit; d != nil {
-		if _, err := tx.ExecContext(ctx, `UPDATE contract_deposit SET rate = ?, capitalization = ?, interest_account_id = ?,
-		  payout_account_id = ? WHERE contract_id = ?`, d.Rate, d.Capitalization, int64(d.InterestAccount.ID),
-			int64(d.PayoutAccount.ID), int64(id)); err != nil {
-			return fmt.Errorf("set deposit terms of contract %d: %w", id, err)
+	for _, k := range amendKinds {
+		if err := k.apply(ctx, tx, id, t); err != nil {
+			return err
 		}
 	}
-	if w := t.Work; w != nil {
-		if _, err := tx.ExecContext(ctx, `UPDATE contract_work SET salary = ?, income_account_id = ? WHERE contract_id = ?`,
-			nullableID(int64(w.Salary)), nullableID(int64(w.IncomeAccount.ID)), int64(id)); err != nil {
-			return fmt.Errorf("set work terms of contract %d: %w", id, err)
-		}
-	}
-	if l := t.Loan; l != nil {
-		return applyLoanTerms(ctx, tx, id, *l)
-	}
-	if v := t.Vendor; v != nil {
-		return applyVendorTerms(ctx, tx, id, *v)
-	}
 	return nil
-}
-
-// applyLoanTerms записывает условия кредита l в договор id: реквизиты (кроме счета кредита) и правило периодичности
-// платежа (нулевое правило - правила нет).
-func applyLoanTerms(ctx context.Context, tx *sql.Tx, id ledger.ContractID, l ledger.ContractLoanTerms) error {
-	if _, err := tx.ExecContext(ctx, `UPDATE contract_loan SET rate = ?, amount = ?, payments_count = ?, repayment_kind_id = ?,
-	  interest_account_id = ?, payment_account_id = ? WHERE contract_id = ?`, l.Rate, int64(l.Amount), l.PaymentsCount,
-		string(l.RepaymentKind), int64(l.InterestAccount.ID), int64(l.PaymentAccount.ID), int64(id)); err != nil {
-		return fmt.Errorf("set loan terms of contract %d: %w", id, err)
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM contract_remind_rule WHERE contract_id = ? AND operation_id = 'payment'`,
-		int64(id)); err != nil {
-		return fmt.Errorf("delete payment rule of contract %d: %w", id, err)
-	}
-	if l.PaymentRule.Period == "" {
-		return nil
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO contract_remind_rule (contract_id, kind_id, operation_id, period_kind, day_no)
-	  VALUES (?, 'loan', 'payment', ?, ?)`, int64(id), string(l.PaymentRule.Period), l.PaymentRule.DayNo); err != nil {
-		return fmt.Errorf("insert payment rule of contract %d: %w", id, err)
-	}
-	return nil
-}
-
-// Столбцы счета (с валютой) под псевдонимом alias и его LEFT JOIN по столбцу col: у незаданного счета все NULL.
-func accountColsOf(alias string) string {
-	return alias + ".id, " + alias + ".full_code, " + alias + ".name, " + alias + "c.id, " + alias + "c.symbol, " + alias + "c.name, " +
-		alias + "c.denom"
-}
-
-func accountJoinOf(alias, col string) string {
-	return " LEFT JOIN ledger_accounts " + alias + " ON " + alias + ".id = " + col + " LEFT JOIN currency " + alias + "c ON " + alias +
-		"c.id = " + alias + ".currency_id"
 }
 
 // loadContractAmends читает значения изменений условий среди операций batches (индекс по id - index), выбранных условием
@@ -477,146 +364,21 @@ func loadContractAmends(ctx context.Context, q rowsQueryer, batches []ledger.Con
 		}
 		return batches[i].Amend, nil
 	}
-	if err = loadDepositAmends(ctx, q, in, args, amend); err != nil {
-		return err
-	}
-	if err = loadWorkAmends(ctx, q, in, args, amend); err != nil {
-		return err
-	}
-	if err = loadVendorAmends(ctx, q, in, args, amend); err != nil {
-		return err
-	}
-	return loadLoanAmends(ctx, q, in, args, amend)
-}
-
-// loadLoanAmends читает значения изменений условий кредита (условие in над contract_loan_amend x) в значения операций,
-// которые возвращает amend.
-func loadLoanAmends(ctx context.Context, q rowsQueryer, in string, args []any,
-	amend func(ledger.ContractBatchID) (*ledger.ContractAmend, error)) error {
-	err := scanRows(ctx, q, `SELECT x.batch_id, x.new_rate, ifnull(x.old_rate, 0), x.new_amount, ifnull(x.old_amount, 0),
-		x.new_payments_count, ifnull(x.old_payments_count, 0), x.new_repayment_kind_id, ifnull(x.old_repayment_kind_id, ''),
-		x.new_period_kind, x.new_day_no, ifnull(x.old_period_kind, ''), ifnull(x.old_day_no, 0),
-		`+accountColsOf("ni")+`, `+accountColsOf("oi")+`, `+accountColsOf("np")+`, `+accountColsOf("op")+`
-		FROM contract_loan_amend x`+accountJoinOf("ni", "x.new_interest_account_id")+accountJoinOf("oi", "x.old_interest_account_id")+
-		accountJoinOf("np", "x.new_payment_account_id")+accountJoinOf("op", "x.old_payment_account_id")+in, args,
-		func(scan func(...any) error) error {
-			var (
-				id               ledger.ContractBatchID
-				nl, ol           ledger.ContractLoanTerms
-				nk, ok, np, op   string
-				ni, oi, npa, opa inventAccountColumns
-			)
-			dst := []any{&id, &nl.Rate, &ol.Rate, &nl.Amount, &ol.Amount, &nl.PaymentsCount, &ol.PaymentsCount, &nk, &ok,
-				&np, &nl.PaymentRule.DayNo, &op, &ol.PaymentRule.DayNo}
-			for _, c := range []*inventAccountColumns{&ni, &oi, &npa, &opa} {
-				dst = append(dst, c.dest()...)
-			}
-			if err := scan(dst...); err != nil {
-				return err
-			}
-			a, err := amend(id)
-			if err != nil {
-				return err
-			}
-			nl.RepaymentKind, ol.RepaymentKind = ledger.ContractRepaymentKindID(nk), ledger.ContractRepaymentKindID(ok)
-			nl.PaymentRule.Period, ol.PaymentRule.Period = ledger.RemindPeriod(np), ledger.RemindPeriod(op)
-			nl.InterestAccount, nl.PaymentAccount = ni.value(), npa.value()
-			ol.InterestAccount, ol.PaymentAccount = oi.value(), opa.value()
-			a.New.Loan = &nl
-			if a.Old != nil {
-				a.Old.Loan = &ol
-			}
-			return nil
-		})
-	if err != nil {
-		return fmt.Errorf("list loan amendments: %w", err)
-	}
-	return nil
-}
-
-// loadDepositAmends читает значения изменений условий вклада (условие in над contract_deposit_amend x) в значения
-// операций, которые возвращает amend.
-func loadDepositAmends(ctx context.Context, q rowsQueryer, in string, args []any,
-	amend func(ledger.ContractBatchID) (*ledger.ContractAmend, error)) error {
-	err := scanRows(ctx, q, `SELECT x.batch_id, x.new_rate, ifnull(x.old_rate, 0), x.new_capitalization, ifnull(x.old_capitalization, 0),
-		`+accountColsOf("ni")+`, `+accountColsOf("oi")+`, `+accountColsOf("np")+`, `+accountColsOf("op")+`
-		FROM contract_deposit_amend x`+accountJoinOf("ni", "x.new_interest_account_id")+accountJoinOf("oi", "x.old_interest_account_id")+
-		accountJoinOf("np", "x.new_payout_account_id")+accountJoinOf("op", "x.old_payout_account_id")+in, args,
-		func(scan func(...any) error) error {
-			var (
-				id               ledger.ContractBatchID
-				nd, od           ledger.ContractDepositTerms
-				ni, oi, np, oacc inventAccountColumns
-			)
-			dst := []any{&id, &nd.Rate, &od.Rate, &nd.Capitalization, &od.Capitalization}
-			for _, c := range []*inventAccountColumns{&ni, &oi, &np, &oacc} {
-				dst = append(dst, c.dest()...)
-			}
-			if err := scan(dst...); err != nil {
-				return err
-			}
-			a, err := amend(id)
-			if err != nil {
-				return err
-			}
-			nd.InterestAccount, nd.PayoutAccount = ni.value(), np.value()
-			od.InterestAccount, od.PayoutAccount = oi.value(), oacc.value()
-			a.New.Deposit = &nd
-			if a.Old != nil {
-				a.Old.Deposit = &od
-			}
-			return nil
-		})
-	if err != nil {
-		return fmt.Errorf("list deposit amendments: %w", err)
-	}
-	return nil
-}
-
-// loadWorkAmends читает значения изменений условий трудового договора (условие in над contract_work_amend x) в
-// значения операций, которые возвращает amend.
-func loadWorkAmends(ctx context.Context, q rowsQueryer, in string, args []any,
-	amend func(ledger.ContractBatchID) (*ledger.ContractAmend, error)) error {
-	err := scanRows(ctx, q, `SELECT x.batch_id, ifnull(x.new_salary, 0), ifnull(x.old_salary, 0), `+accountColsOf("ni")+`, `+
-		accountColsOf("oi")+` FROM contract_work_amend x`+accountJoinOf("ni", "x.new_income_account_id")+
-		accountJoinOf("oi", "x.old_income_account_id")+in, args,
-		func(scan func(...any) error) error {
-			var (
-				id     ledger.ContractBatchID
-				nw, ow ledger.ContractWork
-				ni, oi inventAccountColumns
-			)
-			if err := scan(append(append([]any{&id, &nw.Salary, &ow.Salary}, ni.dest()...), oi.dest()...)...); err != nil {
-				return err
-			}
-			a, err := amend(id)
-			if err != nil {
-				return err
-			}
-			nw.IncomeAccount, ow.IncomeAccount = ni.value(), oi.value()
-			a.New.Work = &nw
-			if a.Old != nil {
-				a.Old.Work = &ow
-			}
-			return nil
-		})
-	if err != nil {
-		return fmt.Errorf("list work amendments: %w", err)
-	}
-	return nil
-}
-
-// scanRows выполняет запрос query и передает каждую строку в row (scan - Scan текущей строки).
-func scanRows(ctx context.Context, q rowsQueryer, query string, args []any, row func(scan func(...any) error) error) error {
-	rows, err := q.QueryContext(ctx, query, args...)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		if err = row(rows.Scan); err != nil {
+	for _, k := range amendKinds {
+		if err = k.load(ctx, q, in, args, amend); err != nil {
 			return err
 		}
 	}
-	return rows.Err()
+	return nil
+}
+
+// Столбцы счета (с валютой) под псевдонимом alias и его LEFT JOIN по столбцу col: у незаданного счета все NULL.
+func accountColsOf(alias string) string {
+	return alias + ".id, " + alias + ".full_code, " + alias + ".name, " + alias + "c.id, " + alias + "c.symbol, " + alias + "c.name, " +
+		alias + "c.denom"
+}
+
+func accountJoinOf(alias, col string) string {
+	return " LEFT JOIN ledger_accounts " + alias + " ON " + alias + ".id = " + col + " LEFT JOIN currency " + alias + "c ON " + alias +
+		"c.id = " + alias + ".currency_id"
 }

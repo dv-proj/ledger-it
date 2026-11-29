@@ -1,6 +1,9 @@
 package ledger
 
-import "slices"
+import (
+	"slices"
+	"time"
+)
 
 // Нарушения сохранения договора делятся на запрещающие и предупреждения.
 //
@@ -110,4 +113,76 @@ func (in ContractInput) WithTerms(t ContractTermsInput) ContractInput {
 		res.Vendor = &cp
 	}
 	return res
+}
+
+// ContractOperationSaveViolations собирает общие нарушения сохранения операции op договора c с моментом dateTime: при
+// checkOpen (новая операция) договор должен быть открыт (error.contract_not_open), затем идут нарушения ввода inputVs
+// (в том числе момента), затем, если момент корректен, его границы (ContractDateRangeViolations в часовом поясе loc).
+func ContractOperationSaveViolations(c Contract, checkOpen bool, op ContractOperationID, dateTime int64, loc *time.Location,
+	inputVs ...Violation) []Violation {
+	var vs []Violation
+	if checkOpen && c.State.ID != ContractOpen {
+		vs = append(vs, ContractNotOpen(c.ID))
+	}
+	vs = append(vs, inputVs...)
+	if ValidDateTime(dateTime) {
+		vs = append(vs, ContractDateRangeViolations(c, op, dateTime, loc)...)
+	}
+	return vs
+}
+
+// ContractStatePostingViolations проверяет, что состояние договора c допускает проведение (post) или отмену
+// проведения операции op (открытие или закрытие); posted - есть ли у договора проведенные выплаты (нужно только для
+// отмены открытия).
+func ContractStatePostingViolations(c Contract, op ContractOperationID, post, hasPostedPayouts bool) []Violation {
+	from, to, _ := op.Transition()
+	switch {
+	case post && c.State.ID != from:
+		if op == ContractOpOpen {
+			return []Violation{ContractNotDraft(c.ID)}
+		}
+		return []Violation{ContractNotOpen(c.ID)}
+	case post:
+		return nil
+	case op == ContractOpClose && c.State.ID != to:
+		return []Violation{ContractNotClosed(c.ID)}
+	case op == ContractOpOpen && c.State.ID == ContractClosed:
+		return []Violation{ContractIsClosed(c.ID)}
+	case op == ContractOpOpen && c.State.ID != to:
+		return []Violation{ContractNotOpen(c.ID)}
+	case op == ContractOpOpen && hasPostedPayouts:
+		return []Violation{ContractHasPostedOperations(c.ID)}
+	}
+	return nil
+}
+
+// ContractLockedFieldViolations возвращает нарушения изменения вида, валюты и счета остатка (вклада, кредита, баланса
+// договора с поставщиком) договора cur, у которого есть операции.
+func ContractLockedFieldViolations(cur Contract, in ContractInput) []Violation {
+	if !cur.HasOperations {
+		return nil
+	}
+	var vs []Violation
+	if in.Kind != "" && in.Kind != cur.Kind.ID {
+		vs = append(vs, ContractHasOperations(FieldContractKind, cur.ID))
+	}
+	if in.Currency != "" && in.Currency != cur.Currency.ID {
+		vs = append(vs, ContractHasOperations(FieldContractCurrency, cur.ID))
+	}
+	// Остаток вклада считается по счету вклада: с операциями его менять нельзя.
+	if in.Kind == ContractKindDeposit && cur.Deposit != nil && in.Deposit != nil &&
+		in.Deposit.DepositAccountID != 0 && in.Deposit.DepositAccountID != cur.Deposit.DepositAccount.ID {
+		vs = append(vs, ContractHasOperations(FieldContractDepositAccount, cur.ID))
+	}
+	// Остаток долга считается по счету кредита: с операциями его менять нельзя.
+	if in.Kind == ContractKindLoan && cur.Loan != nil && in.Loan != nil &&
+		in.Loan.LoanAccountID != 0 && in.Loan.LoanAccountID != cur.Loan.LoanAccount.ID {
+		vs = append(vs, ContractHasOperations(FieldContractLoanAccount, cur.ID))
+	}
+	// Баланс договора с поставщиком считается по счету баланса: с операциями его менять нельзя.
+	if in.Kind == ContractKindVendor && cur.Vendor != nil && in.Vendor != nil &&
+		in.Vendor.BalanceAccountID != 0 && in.Vendor.BalanceAccountID != cur.Vendor.BalanceAccount.ID {
+		vs = append(vs, ContractHasOperations(FieldContractVendorBalanceAccount, cur.ID))
+	}
+	return vs
 }

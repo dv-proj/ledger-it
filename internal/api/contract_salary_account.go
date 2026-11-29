@@ -38,11 +38,7 @@ func (s *ContractSalaryAccountService) ListSalaryAccounts(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	res := &ledgerpb.ListSalaryAccountsResponse{SalaryAccounts: make([]*ledgerpb.SalaryAccount, len(list))}
-	for i, a := range list {
-		res.SalaryAccounts[i] = salaryAccountToProto(a)
-	}
-	return res, nil
+	return &ledgerpb.ListSalaryAccountsResponse{SalaryAccounts: mapSlice(list, salaryAccountToProto)}, nil
 }
 
 // GetSalaryAccount возвращает вид по id; неизвестный id - ошибка.
@@ -58,11 +54,7 @@ func (s *ContractSalaryAccountService) GetSalaryAccount(ctx context.Context,
 // CreateSalaryAccount добавляет вид; при нарушениях возвращает их, ничего не сохраняя.
 func (s *ContractSalaryAccountService) CreateSalaryAccount(ctx context.Context,
 	req *ledgerpb.SalaryAccountInput) (*ledgerpb.SalaryAccountResult, error) {
-	a, vs, err := s.shell.CreateSalaryAccount(ctx, salaryAccountInput(req))
-	if err != nil {
-		return nil, err
-	}
-	return salaryAccountResult(a, vs), nil
+	return respond(salaryAccountResult)(s.shell.CreateSalaryAccount(ctx, salaryAccountInput(req)))
 }
 
 // UpdateSalaryAccount изменяет вид с заданным id; неизвестный id - ошибка.
@@ -71,11 +63,8 @@ func (s *ContractSalaryAccountService) UpdateSalaryAccount(ctx context.Context,
 	if req.GetSalaryAccount() == nil {
 		return nil, invalidParams("salary_account is required")
 	}
-	a, vs, err := s.shell.UpdateSalaryAccount(ctx, ledger.SalaryAccountID(req.GetId()), salaryAccountInput(req.GetSalaryAccount()))
-	if err != nil {
-		return nil, err
-	}
-	return salaryAccountResult(a, vs), nil
+	return respond(salaryAccountResult)(s.shell.UpdateSalaryAccount(ctx,
+		ledger.SalaryAccountID(req.GetId()), salaryAccountInput(req.GetSalaryAccount())))
 }
 
 // DeleteSalaryAccount удаляет вид, не используемый в выплатах; иначе возвращает нарушения. Неизвестный id - ошибка.

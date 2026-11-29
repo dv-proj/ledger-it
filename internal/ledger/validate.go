@@ -74,15 +74,6 @@ type Violation struct {
 	Message string
 }
 
-// ViolationsText склеивает сообщения нарушений в одну строку.
-func ViolationsText(vs []Violation) string {
-	msgs := make([]string, len(vs))
-	for i, v := range vs {
-		msgs[i] = v.Message
-	}
-	return strings.Join(msgs, "; ")
-}
-
 // ValidateCreateParams проверяет весь набор параметров создания БД (кроме пути) и возвращает ВСЕ нарушения.
 // Пустой результат - параметры корректны.
 func ValidateCreateParams(title string, lang i18n.Lang, cur Currency, f Formats) []Violation {

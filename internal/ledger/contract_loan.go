@@ -232,14 +232,13 @@ func loanPaymentRuleViolations(r RemindRule, dateStart int64) []Violation {
 
 // ContractLoanAccountKindInvalid создает нарушение "счет кредита не из раздела «Обязательства»".
 func ContractLoanAccountKindInvalid(id AccountID) Violation {
-	return contractViolation(FieldContractLoanAccount, KeyContractLoanAccountKind,
-		fmt.Sprintf("loan account %d is not a liabilities account", id), inventIDParams(int64(id)))
+	return idViolation(FieldContractLoanAccount, KeyContractLoanAccountKind, int64(id),
+		fmt.Sprintf("loan account %d is not a liabilities account", id))
 }
 
 // ContractAccountSameAsLoan создает нарушение "счет совпадает со счетом кредита" для поля field.
 func ContractAccountSameAsLoan(field string, id AccountID) Violation {
-	return contractViolation(field, KeyContractAccountSameAsLoan,
-		fmt.Sprintf("account %d is the loan account of the contract", id), inventIDParams(int64(id)))
+	return idViolation(field, KeyContractAccountSameAsLoan, int64(id), fmt.Sprintf("account %d is the loan account of the contract", id))
 }
 
 // ContractAccountSameAsBalance создает нарушение "счет совпадает со счетом остатка договора c" (вклада, кредита или

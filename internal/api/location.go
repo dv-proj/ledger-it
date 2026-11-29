@@ -36,20 +36,12 @@ func (s *LocationService) ListLocations(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	res := &ledgerpb.ListLocationsResponse{Locations: make([]*ledgerpb.Location, len(list))}
-	for i, l := range list {
-		res.Locations[i] = locationToProto(l)
-	}
-	return res, nil
+	return &ledgerpb.ListLocationsResponse{Locations: mapSlice(list, locationToProto)}, nil
 }
 
 // CreateLocation добавляет место хранения; при нарушениях возвращает их, ничего не сохраняя.
 func (s *LocationService) CreateLocation(ctx context.Context, req *ledgerpb.LocationInput) (*ledgerpb.LocationResult, error) {
-	l, vs, err := s.shell.CreateLocation(ctx, locationInput(req))
-	if err != nil {
-		return nil, err
-	}
-	return locationResult(l, vs), nil
+	return respond(locationResult)(s.shell.CreateLocation(ctx, locationInput(req)))
 }
 
 // UpdateLocation изменяет место хранения с заданным id; неизвестный id - ошибка.
@@ -58,11 +50,7 @@ func (s *LocationService) UpdateLocation(ctx context.Context,
 	if req.GetLocation() == nil {
 		return nil, invalidParams("location is required")
 	}
-	l, vs, err := s.shell.UpdateLocation(ctx, ledger.LocationID(req.GetId()), locationInput(req.GetLocation()))
-	if err != nil {
-		return nil, err
-	}
-	return locationResult(l, vs), nil
+	return respond(locationResult)(s.shell.UpdateLocation(ctx, ledger.LocationID(req.GetId()), locationInput(req.GetLocation())))
 }
 
 // DeleteLocation удаляет место хранения без остатков; иначе возвращает нарушения. Неизвестный id - ошибка.

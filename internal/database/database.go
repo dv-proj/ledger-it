@@ -178,6 +178,21 @@ type queryer interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
+// scanRows выполняет запрос query и передает каждую строку в row (scan - Scan текущей строки).
+func scanRows(ctx context.Context, q rowsQueryer, query string, args []any, row func(scan func(...any) error) error) error {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		if err = row(rows.Scan); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
 // readSettings читает единственную строку settings.
 func readSettings(ctx context.Context, q queryer) (Settings, error) {
 	var (

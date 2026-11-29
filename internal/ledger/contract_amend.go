@@ -394,21 +394,21 @@ func ContractAmendPostViolations(c Contract, b ContractBatch, last *ContractBatc
 
 // ContractTermsLocked создает нарушение "после открытия поле договора меняется только изменением условий" (field - поле).
 func ContractTermsLocked(field string, id ContractID) Violation {
-	return contractViolation(field, KeyContractTermsLocked,
-		fmt.Sprintf("contract %d is open: %s changes only through a terms amendment", id, field), inventIDParams(int64(id)))
+	return idViolation(field, KeyContractTermsLocked, int64(id),
+		fmt.Sprintf("contract %d is open: %s changes only through a terms amendment", id, field))
 }
 
 // ContractNotAmend создает нарушение "операция не изменение условий: менять так нельзя".
 func ContractNotAmend(id ContractBatchID) Violation {
 	return contractViolation(FieldContractID, KeyContractNotAmend, fmt.Sprintf("contract operation %d is not an amendment", id),
-		inventIDParams(int64(id)))
+		idParams(int64(id)))
 }
 
 // ContractAmendNotLast создает нарушение "отменить можно только последнее проведенное изменение условий" (last - оно).
 func ContractAmendNotLast(id, last ContractBatchID) Violation {
 	return contractViolation(FieldContractID, KeyContractAmendNotLast,
 		fmt.Sprintf("amendment %d is not the last posted one (%d): cancel the later ones first", id, last),
-		inventIDParams(int64(last)))
+		idParams(int64(last)))
 }
 
 // accountField - счет и путь его поля.

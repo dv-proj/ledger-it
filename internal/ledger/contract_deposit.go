@@ -124,7 +124,7 @@ func ContractDepositInputViolations(in ContractInput) []Violation {
 
 // ContractDepositAccountUnknown создает нарушение "счета параметров вклада нет в БД" (field - путь поля счета).
 func ContractDepositAccountUnknown(field string, id AccountID) Violation {
-	return contractViolation(field, KeyContractDepositAccountUnknown, fmt.Sprintf("unknown account %d", id), inventIDParams(int64(id)))
+	return idViolation(field, KeyContractDepositAccountUnknown, int64(id), fmt.Sprintf("unknown account %d", id))
 }
 
 // ContractDepositOperationInputViolations проверяет значения операции вклада, не требующие БД: момент и сумму.
@@ -149,11 +149,6 @@ func ContractAmountInvalid(v Amount) Violation {
 func ContractNotDepositOperation(field string, op ContractOperationID) Violation {
 	return contractViolation(field, KeyContractNotDepositOperation,
 		fmt.Sprintf("operation %q is not a deposit top-up, withdrawal or interest", op), map[string]string{FieldBatchOperationID: string(op)})
-}
-
-// ContractAccountSameAsDeposit создает нарушение "счет операции совпадает со счетом вклада".
-func ContractAccountSameAsDeposit(id AccountID) Violation {
-	return ContractAccountSameAsDepositIn(FieldContractAccount, id)
 }
 
 // ContractDepositBalanceNegative создает нарушение "остаток вклада стал бы отрицательным" (balance - остаток после операции).
@@ -264,4 +259,16 @@ func LocalDateTimeUTC(date, timeOfDay int64, loc *time.Location) int64 {
 func LocalDayBounds(date int64, loc *time.Location) (from, to int64) {
 	next := timeYMD(ymdTime(date).AddDate(0, 0, 1))
 	return LocalDateTimeUTC(date, 0, loc), LocalDateTimeUTC(next, 0, loc)
+}
+
+// ContractAmountUnpostViolations проверяет отмену проведения операции вклада или кредита либо прочего платежа cur: у
+// закрытого договора она запрещена (сначала отменить закрытие), остаток вклада и долг после отмены не должны быть
+// отрицательными, а долг возобновляемой линии, если растет (отмена платежа), - больше лимита.
+func ContractAmountUnpostViolations(cur ContractBatch, contract Contract) []Violation {
+	if contract.State.ID == ContractClosed {
+		return []Violation{ContractIsClosed(contract.ID)}
+	}
+	after := contract.Balance - contract.BalanceEffect(cur)
+	return append(ContractBalanceViolations(contract, after),
+		ContractLoanLimitViolations(contract, FieldContractID, after)...)
 }

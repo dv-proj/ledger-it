@@ -87,18 +87,18 @@ func ContractOtherPaymentLines(expense, payment AccountID, amount Amount) []Cont
 
 // ContractExpenseSameAsPayment создает нарушение "счет расхода совпадает со счетом оплаты".
 func ContractExpenseSameAsPayment(id AccountID) Violation {
-	return contractViolation(FieldContractExpenseAccount, KeyContractExpenseSameAsPayment,
-		fmt.Sprintf("expense account %d is the payment account", id), inventIDParams(int64(id)))
+	return idViolation(FieldContractExpenseAccount, KeyContractExpenseSameAsPayment, int64(id),
+		fmt.Sprintf("expense account %d is the payment account", id))
 }
 
 // ContractNotOtherPayment создает нарушение "операция не прочий платеж: менять так нельзя".
 func ContractNotOtherPayment(id ContractBatchID) Violation {
 	return contractViolation(FieldContractID, KeyContractNotOtherPayment, fmt.Sprintf("contract operation %d is not an other payment", id),
-		inventIDParams(int64(id)))
+		idParams(int64(id)))
 }
 
 // ContractAccountSameAsDepositIn создает нарушение "счет совпадает со счетом вклада" для поля field.
 func ContractAccountSameAsDepositIn(field string, id AccountID) Violation {
-	return contractViolation(field, KeyContractAccountSameAsDeposit,
-		fmt.Sprintf("account %d is the deposit account of the contract", id), inventIDParams(int64(id)))
+	return idViolation(field, KeyContractAccountSameAsDeposit, int64(id),
+		fmt.Sprintf("account %d is the deposit account of the contract", id))
 }

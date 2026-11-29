@@ -79,20 +79,9 @@ func (s *Service) UnpostContractBatch(ctx context.Context, id ledger.ContractBat
 // changeContractBatchPosting проводит (post) или отменяет проведение операции id в одной транзакции.
 func (s *Service) changeContractBatchPosting(ctx context.Context, id ledger.ContractBatchID,
 	post bool) (ledger.ContractBatch, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.ContractBatch{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("begin contract operation posting: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	vs, err := changeContractBatchPostingTx(ctx, tx, id, post)
-	if err != nil || len(vs) > 0 {
-		return ledger.ContractBatch{}, vs, err
-	}
-	return commitContractBatch(ctx, tx, id)
+	return inTx(ctx, s, "contract operation posting", readAfter(func(tx *sql.Tx) ([]ledger.Violation, error) {
+		return changeContractBatchPostingTx(ctx, tx, id, post)
+	}, func(tx *sql.Tx) (ledger.ContractBatch, error) { return getContractBatch(ctx, tx, id) }))
 }
 
 // changeContractBatchPostingTx проводит (post) или отменяет проведение операции id в транзакции tx (см.
@@ -135,7 +124,7 @@ func changeContractBatchPostingTx(ctx context.Context, tx *sql.Tx, id ledger.Con
 	case post:
 		vs, err = postPayout(ctx, tx, cur, contract)
 	case cur.Operation.ID.HasAmount():
-		if vs = amountUnpostViolations(cur, contract); len(vs) == 0 {
+		if vs = ledger.ContractAmountUnpostViolations(cur, contract); len(vs) == 0 {
 			vs, err = unpostContractLedger(ctx, tx, cur)
 		}
 	default:
@@ -161,10 +150,10 @@ func postPayout(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch, contr
 // берется из связи вида договора и операции (contract_kind_operation); required - действующий признак "вести по
 // контрагентам" счетов операции (и счетов extra, которых нет в строках операции). Возвращает нарушения проведения.
 func postContractLedger(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch, contract ledger.Contract,
-	lines func(required map[ledger.AccountID]bool) []ledger.BatchLineInput, extra ...ledger.AccountID) (vs []ledger.Violation, err error) {
+	lines func(required map[ledger.AccountID]bool) []ledger.BatchLineInput, extra ...ledger.AccountID) ([]ledger.Violation, error) {
 	// Операция главной книги берется из связи вида договора и операции (contract_kind_operation).
 	var ledgerOp sql.NullString
-	if err = tx.QueryRowContext(ctx, `SELECT ledger_operation_id FROM contract_kind_operation
+	if err := tx.QueryRowContext(ctx, `SELECT ledger_operation_id FROM contract_kind_operation
 		WHERE kind_id = ? AND operation_id = ?`, string(contract.Kind.ID), string(cur.Operation.ID)).Scan(&ledgerOp); err != nil {
 		return nil, fmt.Errorf("read ledger operation of contract operation %d: %w", cur.ID, err)
 	}
@@ -175,93 +164,31 @@ func postContractLedger(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatc
 	if err != nil {
 		return nil, err
 	}
-	err = withAutoBypass(ctx, tx, func() error {
-		in := ledger.BatchInput{DateTime: cur.DateTime, Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note),
-			OperationID: ledger.OperationID(ledgerOp.String), Lines: lines(required)}
-		batch, werr := writeBatch(ctx, tx, in, in.StoredLines())
-		if werr != nil {
-			return werr
-		}
-		if vs, werr = postBatchTx(ctx, tx, batch); werr != nil || len(vs) > 0 {
-			return werr
-		}
-		if _, werr = tx.ExecContext(ctx, `UPDATE contract_batch SET ledger_batch_id = ?, posted = 1 WHERE id = ?`,
-			int64(batch), int64(cur.ID)); werr != nil {
-			return fmt.Errorf("link contract payout %d to batch %d: %w", cur.ID, batch, werr)
-		}
-		return nil
-	})
-	return vs, err
+	return postDocBatch(ctx, tx, contractBatchLink(cur.ID), ledger.BatchInput{DateTime: cur.DateTime,
+		Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.OperationID(ledgerOp.String), Lines: lines(required)})
+}
+
+// contractBatchLink - связь операции договора id с ее операцией главной книги (вместе со связью ставится posted).
+func contractBatchLink(id ledger.ContractBatchID) docBatchLink {
+	return docBatchLink{table: "contract_batch", what: "contract payout", id: int64(id), postedFlag: true}
 }
 
 // contractCounterpartyRequired возвращает действующий признак "вести по контрагентам" счетов выплаты b: счетов ее строк,
 // счета выплаты и счетов extra (нулевые пропускаются). Только по таким счетам в проводку ставится контрагент
 // (ledger.ContractPayoutLines).
-func contractCounterpartyRequired(ctx context.Context, q queryer, b ledger.ContractBatch,
+func contractCounterpartyRequired(ctx context.Context, q dbReader, b ledger.ContractBatch,
 	extra ...ledger.AccountID) (map[ledger.AccountID]bool, error) {
 	ids := make([]ledger.AccountID, 0, len(b.Lines)+1+len(extra))
 	for _, l := range b.Lines {
 		ids = append(ids, l.Account.ID)
 	}
-	ids = append(append(ids, b.Account.ID), extra...)
-	required := make(map[ledger.AccountID]bool, len(ids))
-	for _, id := range ids {
-		if _, known := required[id]; known || id == 0 {
-			continue
-		}
-		var req bool
-		if err := q.QueryRowContext(ctx, `SELECT `+effectiveCounterpartyRequired+` FROM ledger_accounts a WHERE a.id = ?`,
-			int64(id)).Scan(&req); err != nil {
-			return nil, fmt.Errorf("read counterparty requirement of account %d: %w", id, err)
-		}
-		required[id] = req
-	}
-	return required, nil
+	return counterpartyRequiredOf(ctx, q, append(append(ids, b.Account.ID), extra...))
 }
 
 // unpostContractLedger отменяет разноску операции cur со строками (выплаты или вклада) в транзакции tx (см.
 // UnpostContractBatch); возвращает нарушения отмены проведения операции главной книги.
-func unpostContractLedger(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch) (vs []ledger.Violation, err error) {
-	err = withAutoBypass(ctx, tx, func() error {
-		var uerr error
-		if vs, uerr = unpostBatchTx(ctx, tx, cur.BatchID); uerr != nil || len(vs) > 0 {
-			return uerr
-		}
-		if _, uerr = tx.ExecContext(ctx, `UPDATE contract_batch SET ledger_batch_id = NULL, posted = 0 WHERE id = ?`,
-			int64(cur.ID)); uerr != nil {
-			return fmt.Errorf("unlink contract payout %d: %w", cur.ID, uerr)
-		}
-		if _, uerr = tx.ExecContext(ctx, `DELETE FROM ledger_batch WHERE id = ?`, int64(cur.BatchID)); uerr != nil {
-			return fmt.Errorf("delete batch %d of contract payout %d: %w", cur.BatchID, cur.ID, uerr)
-		}
-		return nil
-	})
-	return vs, err
-}
-
-// stateOperationPostingViolations проверяет, что состояние договора c допускает проведение (post) или отмену
-// проведения операции op (открытие или закрытие); posted - есть ли у договора проведенные выплаты (нужно только для
-// отмены открытия).
-func stateOperationPostingViolations(c ledger.Contract, op ledger.ContractOperationID, post, hasPostedPayouts bool) []ledger.Violation {
-	from, to, _ := op.Transition()
-	switch {
-	case post && c.State.ID != from:
-		if op == ledger.ContractOpOpen {
-			return []ledger.Violation{ledger.ContractNotDraft(c.ID)}
-		}
-		return []ledger.Violation{ledger.ContractNotOpen(c.ID)}
-	case post:
-		return nil
-	case op == ledger.ContractOpClose && c.State.ID != to:
-		return []ledger.Violation{ledger.ContractNotClosed(c.ID)}
-	case op == ledger.ContractOpOpen && c.State.ID == ledger.ContractClosed:
-		return []ledger.Violation{ledger.ContractIsClosed(c.ID)}
-	case op == ledger.ContractOpOpen && c.State.ID != to:
-		return []ledger.Violation{ledger.ContractNotOpen(c.ID)}
-	case op == ledger.ContractOpOpen && hasPostedPayouts:
-		return []ledger.Violation{ledger.ContractHasPostedOperations(c.ID)}
-	}
-	return nil
+func unpostContractLedger(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch) ([]ledger.Violation, error) {
+	return unpostDocBatch(ctx, tx, contractBatchLink(cur.ID), cur.BatchID, nil)
 }
 
 // changeStateOperationPosting проводит или отменяет проведение операции открытия или закрытия cur договора contract в
@@ -278,7 +205,7 @@ func changeStateOperationPosting(ctx context.Context, tx *sql.Tx, cur ledger.Con
 			return nil, err
 		}
 	}
-	vs := stateOperationPostingViolations(contract, cur.Operation.ID, post, hasPosted)
+	vs := ledger.ContractStatePostingViolations(contract, cur.Operation.ID, post, hasPosted)
 	if len(vs) > 0 {
 		return vs, nil
 	}
@@ -318,29 +245,5 @@ func changeStateOperationPosting(ctx context.Context, tx *sql.Tx, cur ledger.Con
 
 // markContractFields добавляет нарушениям проводок в Params["contract_field"] поле выплаты b, которое нужно исправить.
 func markContractFields(vs []ledger.Violation, b ledger.ContractBatch) []ledger.Violation {
-	for i, v := range vs {
-		field := ledger.ContractFieldOf(v, b)
-		if field == "" {
-			continue
-		}
-		params := make(map[string]string, len(v.Params)+1)
-		for k, val := range v.Params {
-			params[k] = val
-		}
-		params[ledger.ParamContractField] = field
-		vs[i].Params = params
-	}
-	return vs
-}
-
-// commitContractBatch читает операцию договора и фиксирует транзакцию.
-func commitContractBatch(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID) (ledger.ContractBatch, []ledger.Violation, error) {
-	b, err := getContractBatch(ctx, tx, id)
-	if err != nil {
-		return ledger.ContractBatch{}, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("commit contract operation posting: %w", err)
-	}
-	return b, nil, nil
+	return withDocField(vs, ledger.ParamContractField, func(v ledger.Violation) string { return ledger.ContractFieldOf(v, b) })
 }

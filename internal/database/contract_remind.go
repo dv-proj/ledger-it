@@ -33,39 +33,29 @@ func (s *Service) ListContractRemindRules(ctx context.Context, id ledger.Contrac
 // нарушениях ничего не меняется. Неизвестный договор - ErrContractNotFound.
 func (s *Service) ReplaceContractRemindRules(ctx context.Context, id ledger.ContractID,
 	rules []ledger.ContractRemindRuleInput) ([]ledger.ContractRemindRule, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return nil, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, nil, fmt.Errorf("begin contract remind rules save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	c, err := getContract(ctx, tx, id)
-	if err != nil {
-		return nil, nil, err
-	}
-	if vs := append(ledger.RemindRulesViolations(c.Kind.ID, rules), ledger.LockedRemindRulesViolations(c, rules)...); len(vs) > 0 {
-		return nil, vs, nil
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM contract_remind_rule WHERE contract_id = ?`, int64(id)); err != nil {
-		return nil, nil, fmt.Errorf("delete remind rules of contract %d: %w", id, err)
-	}
-	for _, r := range rules {
-		if _, err = tx.ExecContext(ctx, `INSERT INTO contract_remind_rule (contract_id, kind_id, operation_id, period_kind, day_no)
-		  VALUES (?, ?, ?, ?, ?)`, int64(id), string(c.Kind.ID), string(r.Operation), string(r.Period), r.DayNo); err != nil {
-			return nil, nil, fmt.Errorf("insert remind rule of contract %d: %w", id, err)
+	return inTx(ctx, s, "contract remind rules save", func(tx *sql.Tx) ([]ledger.ContractRemindRule, []ledger.Violation, error) {
+		c, err := getContract(ctx, tx, id)
+		if err != nil {
+			return nil, nil, err
 		}
-	}
-	saved, err := getContract(ctx, tx, id)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, nil, fmt.Errorf("commit contract remind rules save: %w", err)
-	}
-	return saved.RemindRules, nil, nil
+		if vs := append(ledger.RemindRulesViolations(c.Kind.ID, rules), ledger.LockedRemindRulesViolations(c, rules)...); len(vs) > 0 {
+			return nil, vs, nil
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM contract_remind_rule WHERE contract_id = ?`, int64(id)); err != nil {
+			return nil, nil, fmt.Errorf("delete remind rules of contract %d: %w", id, err)
+		}
+		for _, r := range rules {
+			if _, err = tx.ExecContext(ctx, `INSERT INTO contract_remind_rule (contract_id, kind_id, operation_id, period_kind, day_no)
+			  VALUES (?, ?, ?, ?, ?)`, int64(id), string(c.Kind.ID), string(r.Operation), string(r.Period), r.DayNo); err != nil {
+				return nil, nil, fmt.Errorf("insert remind rule of contract %d: %w", id, err)
+			}
+		}
+		saved, err := getContract(ctx, tx, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		return saved.RemindRules, nil, nil
+	})
 }
 
 // CreateRemindDrafts создает черновики (непроведенные операции) договора по правилам напоминаний одной операции в одной
@@ -80,15 +70,14 @@ func (s *Service) ReplaceContractRemindRules(ctx context.Context, id ledger.Cont
 // ErrContractNotFound / ErrContractBatchNotFound.
 func (s *Service) CreateRemindDrafts(ctx context.Context,
 	in ledger.RemindDraftsInput) (ledger.RemindDraftsResult, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.RemindDraftsResult{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.RemindDraftsResult{}, nil, fmt.Errorf("begin remind drafts creation: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
+	return inTx(ctx, s, "remind drafts creation", func(tx *sql.Tx) (ledger.RemindDraftsResult, []ledger.Violation, error) {
+		return createRemindDraftsTx(ctx, tx, in)
+	})
+}
+
+// createRemindDraftsTx - CreateRemindDrafts в транзакции tx; транзакцию фиксирует вызывающий.
+func createRemindDraftsTx(ctx context.Context, tx *sql.Tx,
+	in ledger.RemindDraftsInput) (ledger.RemindDraftsResult, []ledger.Violation, error) {
 	contract, err := getContract(ctx, tx, in.ContractID)
 	if err != nil {
 		return ledger.RemindDraftsResult{}, nil, err
@@ -107,7 +96,7 @@ func (s *Service) CreateRemindDrafts(ctx context.Context,
 	if sample.ContractID != contract.ID || sample.Operation.ID != in.Operation {
 		return ledger.RemindDraftsResult{}, []ledger.Violation{ledger.RemindSampleInvalid(in.SampleID)}, nil
 	}
-	dates, vs := remindDates(contract, in)
+	dates, vs := ledger.ContractRemindDates(contract, in)
 	if len(vs) > 0 {
 		return ledger.RemindDraftsResult{}, vs, nil
 	}
@@ -132,28 +121,7 @@ func (s *Service) CreateRemindDrafts(ctx context.Context,
 		}
 		res.Created = append(res.Created, draft)
 	}
-	if err = tx.Commit(); err != nil {
-		return ledger.RemindDraftsResult{}, nil, fmt.Errorf("commit remind drafts creation: %w", err)
-	}
 	return res, nil, nil
-}
-
-// remindDates возвращает даты по правилам операции in.Operation договора contract для запроса in; нет правил,
-// а также правило days без даты начала договора - нарушение.
-func remindDates(contract ledger.Contract, in ledger.RemindDraftsInput) ([]int64, []ledger.Violation) {
-	var rules []ledger.RemindRule
-	for _, r := range contract.RemindRules {
-		if r.Operation == in.Operation {
-			rules = append(rules, ledger.RemindRule{Period: r.Period, DayNo: r.DayNo})
-		}
-	}
-	if len(rules) == 0 {
-		return nil, []ledger.Violation{ledger.RemindRulesMissing(in.Operation)}
-	}
-	if in.Mode == ledger.RemindModeCount {
-		return ledger.RemindDatesFrom(rules, contract.DateStart, in.From, in.Count)
-	}
-	return ledger.RemindDatesBetween(rules, contract.DateStart, in.From, in.To, ledger.MaxRemindDrafts)
 }
 
 // remindSkipReason возвращает причину, по которой местную дату date (YYYYMMDD) пропускают при создании черновиков операции op

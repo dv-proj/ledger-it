@@ -69,11 +69,7 @@ func (s *PurchService) ResolvePurchDefaults(ctx context.Context,
 
 // CreatePurchTable добавляет закупку; при нарушениях возвращает их, ничего не сохраняя.
 func (s *PurchService) CreatePurchTable(ctx context.Context, req *ledgerpb.PurchTableInput) (*ledgerpb.PurchTableResult, error) {
-	t, vs, err := s.shell.CreatePurchTable(ctx, purchInput(req))
-	if err != nil {
-		return nil, err
-	}
-	return purchResult(t, vs), nil
+	return respond(purchResult)(s.shell.CreatePurchTable(ctx, purchInput(req)))
 }
 
 // UpdatePurchTable изменяет неразнесенную закупку с заданным id; неизвестный id - ошибка.
@@ -81,11 +77,7 @@ func (s *PurchService) UpdatePurchTable(ctx context.Context, req *ledgerpb.Updat
 	if req.GetPurchTable() == nil {
 		return nil, invalidParams("purch_table is required")
 	}
-	t, vs, err := s.shell.UpdatePurchTable(ctx, ledger.PurchID(req.GetId()), purchInput(req.GetPurchTable()))
-	if err != nil {
-		return nil, err
-	}
-	return purchResult(t, vs), nil
+	return respond(purchResult)(s.shell.UpdatePurchTable(ctx, ledger.PurchID(req.GetId()), purchInput(req.GetPurchTable())))
 }
 
 // DeletePurchTable удаляет неразнесенную закупку; иначе возвращает нарушения. Неизвестный id - ошибка.
@@ -100,20 +92,12 @@ func (s *PurchService) DeletePurchTable(ctx context.Context,
 
 // PostPurchTable разносит закупку; при нарушениях возвращает их, ничего не создавая.
 func (s *PurchService) PostPurchTable(ctx context.Context, req *ledgerpb.PurchTableIdRequest) (*ledgerpb.PurchTableResult, error) {
-	t, vs, err := s.shell.PostPurchTable(ctx, ledger.PurchID(req.GetId()))
-	if err != nil {
-		return nil, err
-	}
-	return purchResult(t, vs), nil
+	return respond(purchResult)(s.shell.PostPurchTable(ctx, ledger.PurchID(req.GetId())))
 }
 
 // UnpostPurchTable отменяет разноску закупки.
 func (s *PurchService) UnpostPurchTable(ctx context.Context, req *ledgerpb.PurchTableIdRequest) (*ledgerpb.PurchTableResult, error) {
-	t, vs, err := s.shell.UnpostPurchTable(ctx, ledger.PurchID(req.GetId()))
-	if err != nil {
-		return nil, err
-	}
-	return purchResult(t, vs), nil
+	return respond(purchResult)(s.shell.UnpostPurchTable(ctx, ledger.PurchID(req.GetId())))
 }
 
 // purchInput переводит запрос в доменные типы.

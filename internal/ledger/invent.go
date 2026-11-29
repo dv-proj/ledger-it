@@ -569,8 +569,14 @@ func InventAmountSum(j InventJournal, input Amount) (Amount, error) {
 	return InventLinesSum(j.Lines)
 }
 
-func inventIDParams(id int64) map[string]string {
+// idParams - параметры перевода нарушения с одним параметром {id}.
+func idParams(id int64) map[string]string {
 	return map[string]string{"id": strconv.FormatInt(id, 10)}
+}
+
+// idViolation создает нарушение поля field с ключом перевода key, параметром {id} и сообщением message.
+func idViolation(field, key string, id int64, message string) Violation {
+	return Violation{Field: field, Key: key, Params: idParams(id), Message: message}
 }
 
 // InventDateInvalid создает нарушение "некорректные дата и время журнала".
@@ -587,8 +593,7 @@ func InventOperationUnknown(id InventOperationID) Violation {
 
 // InventCounterpartyUnknown создает нарушение "контрагента журнала нет в БД".
 func InventCounterpartyUnknown(id CounterpartyID) Violation {
-	return Violation{Field: FieldInventCounterparty, Key: KeyInventCounterpartyUnknown, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("unknown counterparty %d", id)}
+	return idViolation(FieldInventCounterparty, KeyInventCounterpartyUnknown, int64(id), fmt.Sprintf("unknown counterparty %d", id))
 }
 
 // InventCurrencyUnknown создает нарушение "валюты журнала нет в справочнике".
@@ -610,32 +615,28 @@ func InventFieldUnused(field string) Violation {
 
 // InventLocationUnknown создает нарушение "места хранения журнала нет в БД" (field - поле места хранения).
 func InventLocationUnknown(field string, id LocationID) Violation {
-	return Violation{Field: field, Key: KeyInventLocationUnknown, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("unknown location %d", id)}
+	return idViolation(field, KeyInventLocationUnknown, int64(id), fmt.Sprintf("unknown location %d", id))
 }
 
 // InventAccountUnknown создает нарушение "счета журнала нет в БД" (field - путь поля счета).
 func InventAccountUnknown(field string, id AccountID) Violation {
-	return Violation{Field: field, Key: KeyInventAccountUnknown, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("unknown account %d", id)}
+	return idViolation(field, KeyInventAccountUnknown, int64(id), fmt.Sprintf("unknown account %d", id))
 }
 
 // InventAccountInvalid создает нарушение "виртуальный или торговый счет в журнале не используется".
 func InventAccountInvalid(field string, id AccountID) Violation {
-	return Violation{Field: field, Key: KeyInventAccountInvalid, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("account %d is virtual or trading", id)}
+	return idViolation(field, KeyInventAccountInvalid, int64(id), fmt.Sprintf("account %d is virtual or trading", id))
 }
 
 // InventItemUnknown создает нарушение "номенклатуры строки журнала нет в БД" (i - номер строки).
 func InventItemUnknown(i int, id ItemID) Violation {
-	return Violation{Field: LineItemField(i), Key: KeyInventItemUnknown, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("unknown item %d", id)}
+	return idViolation(LineItemField(i), KeyInventItemUnknown, int64(id), fmt.Sprintf("unknown item %d", id))
 }
 
 // InventItemService создает нарушение "услуга в строке журнала".
 func InventItemService(i int, id ItemID) Violation {
-	return Violation{Field: LineItemField(i), Key: KeyInventItemService, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("item %d is a service and cannot be used in an inventory journal", id)}
+	return idViolation(LineItemField(i), KeyInventItemService, int64(id),
+		fmt.Sprintf("item %d is a service and cannot be used in an inventory journal", id))
 }
 
 // InventPosted создает нарушение "журнал разнесен, менять и удалять нельзя".
@@ -683,8 +684,7 @@ func InventAmountSumRequired() Violation {
 
 // InventAccountsSame создает нарушение "парный счет равен счету склада" (field - поле парного счета).
 func InventAccountsSame(field string, id AccountID) Violation {
-	return Violation{Field: field, Key: KeyInventAccountsSame, Params: inventIDParams(int64(id)),
-		Message: fmt.Sprintf("paired account %d in %s equals the location account", id, field)}
+	return idViolation(field, KeyInventAccountsSame, int64(id), fmt.Sprintf("paired account %d in %s equals the location account", id, field))
 }
 
 // InventCurrenciesTooMany создает нарушение "в журнале больше двух валют" (field - поле парного счета).

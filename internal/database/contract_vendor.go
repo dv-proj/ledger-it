@@ -162,8 +162,13 @@ func writeContractVendor(ctx context.Context, tx *sql.Tx, id ledger.ContractID, 
 	return insertVendorTemplate(ctx, tx, id, v.Template)
 }
 
-// applyVendorTerms записывает условия договора с поставщиком t в договор id: счет издержек, склад и шаблон поставки.
-func applyVendorTerms(ctx context.Context, tx *sql.Tx, id ledger.ContractID, t ledger.ContractVendorTerms) error {
+// applyVendorTerms записывает условия договора с поставщиком из terms (если они есть) в договор id: счет издержек,
+// склад и шаблон поставки.
+func applyVendorTerms(ctx context.Context, tx *sql.Tx, id ledger.ContractID, terms ledger.ContractTerms) error {
+	if terms.Vendor == nil {
+		return nil
+	}
+	t := *terms.Vendor
 	if _, err := tx.ExecContext(ctx, `UPDATE contract_vendor SET expense_account_id = ?, location_id = ? WHERE contract_id = ?`,
 		int64(t.ExpenseAccount.ID), nullableID(int64(t.Location.ID)), int64(id)); err != nil {
 		return fmt.Errorf("set vendor terms of contract %d: %w", id, err)
@@ -289,44 +294,21 @@ func vendorItemViolations(ctx context.Context, q queryer, prefix string, lines [
 	return goods, vs, nil
 }
 
-// vendorOperationAccount проверяет счет операции договора с поставщиком c (0 - не задан) для поля field: счет
-// существует, пригоден, в валюте договора и не совпадает со счетом баланса.
-func vendorOperationAccount(ctx context.Context, q queryer, field string, id ledger.AccountID,
-	c ledger.Contract) (ledger.InventAccount, []ledger.Violation, error) {
-	acc, vs, err := checkedContractAccount(ctx, q, field, id, c)
-	if err != nil || len(vs) > 0 {
-		return acc, vs, err
-	}
-	if acc.ID != 0 && acc.ID == c.Vendor.BalanceAccount.ID {
-		return ledger.InventAccount{}, []ledger.Violation{ledger.ContractAccountSameAsVendorBalance(field, acc.ID)}, nil
-	}
-	return acc, nil, nil
-}
-
 // vendorOperationContract возвращает договор сохраняемой операции op договора с поставщиком: у новой (id == 0) -
 // договор contractID, у существующей - ее договор и операцию. Существующая операция не того вида (is) или проведена -
 // нарушение; вид договора не допускает операцию - тоже.
 func vendorOperationContract(ctx context.Context, q dbReader, id ledger.ContractBatchID, contractID ledger.ContractID,
 	op ledger.ContractOperationID, is func(ledger.ContractOperationID) bool) (ledger.Contract, ledger.ContractOperationID,
 	[]ledger.Violation, error) {
-	if id != 0 {
-		cur, err := getContractBatch(ctx, q, id)
-		if err != nil {
-			return ledger.Contract{}, "", nil, err
-		}
-		switch {
-		case cur.Kind != ledger.ContractKindVendor || !is(cur.Operation.ID):
-			return ledger.Contract{}, "", []ledger.Violation{ledger.ContractNotVendorOperation(ledger.FieldContractID, cur.Operation.ID)}, nil
-		case cur.Posted:
-			return ledger.Contract{}, "", []ledger.Violation{ledger.ContractPosted(id)}, nil
-		}
-		contractID, op = cur.ContractID, cur.Operation.ID
-	} else if !is(op) {
+	if id == 0 && !is(op) {
 		return ledger.Contract{}, "", []ledger.Violation{ledger.ContractNotVendorOperation(ledger.FieldContractOperation, op)}, nil
 	}
-	c, err := getContract(ctx, q, contractID)
-	if err != nil {
-		return ledger.Contract{}, "", nil, err
+	c, op, vs, err := contractOperationTarget(ctx, q, id, contractID, op, func(cur ledger.ContractBatch) (ledger.Violation, bool) {
+		return ledger.ContractNotVendorOperation(ledger.FieldContractID, cur.Operation.ID),
+			cur.Kind != ledger.ContractKindVendor || !is(cur.Operation.ID)
+	})
+	if err != nil || len(vs) > 0 {
+		return ledger.Contract{}, "", vs, err
 	}
 	if !c.Kind.ID.AllowsOperation(op) || c.Vendor == nil {
 		return ledger.Contract{}, "", []ledger.Violation{ledger.ContractOperationUnsupported(c.Kind.ID, op)}, nil
@@ -355,10 +337,7 @@ func (s *Service) CreateVendorDelivery(ctx context.Context,
 // неизвестный id - ErrContractBatchNotFound.
 func (s *Service) UpdateVendorDelivery(ctx context.Context, id ledger.ContractBatchID,
 	in ledger.ContractVendorDeliveryInput) (ledger.ContractBatch, []ledger.Violation, error) {
-	if id <= 0 {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("%w: id %d", ErrContractBatchNotFound, id)
-	}
-	return s.saveContractOperation(ctx, "contract delivery", func(tx *sql.Tx) (ledger.ContractBatch, []ledger.Violation, error) {
+	return s.updateContractOperation(ctx, "contract delivery", id, func(tx *sql.Tx) (ledger.ContractBatch, []ledger.Violation, error) {
 		return saveVendorDeliveryTx(ctx, tx, id, in)
 	})
 }
@@ -381,35 +360,9 @@ func (s *Service) CreateVendorPayment(ctx context.Context,
 // поставщиком - error.contract_not_vendor_operation; неизвестный id - ErrContractBatchNotFound.
 func (s *Service) UpdateVendorPayment(ctx context.Context, id ledger.ContractBatchID,
 	in ledger.ContractVendorPaymentInput) (ledger.ContractBatch, []ledger.Violation, error) {
-	if id <= 0 {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("%w: id %d", ErrContractBatchNotFound, id)
-	}
-	return s.saveContractOperation(ctx, "contract vendor payment", func(tx *sql.Tx) (ledger.ContractBatch, []ledger.Violation, error) {
+	return s.updateContractOperation(ctx, "contract vendor payment", id, func(tx *sql.Tx) (ledger.ContractBatch, []ledger.Violation, error) {
 		return saveVendorPaymentTx(ctx, tx, id, in)
 	})
-}
-
-// saveContractOperation выполняет сохранение операции договора save в одной транзакции и фиксирует ее, если нарушений
-// нет; what - название операции для текстов ошибок.
-func (s *Service) saveContractOperation(ctx context.Context, what string,
-	save func(tx *sql.Tx) (ledger.ContractBatch, []ledger.Violation, error)) (ledger.ContractBatch, []ledger.Violation, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.ContractBatch{}, nil, ErrNoDatabase
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("begin %s save: %w", what, err)
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	saved, vs, err := save(tx)
-	if err != nil || len(vs) > 0 {
-		return ledger.ContractBatch{}, vs, err
-	}
-	if err = tx.Commit(); err != nil {
-		return ledger.ContractBatch{}, nil, fmt.Errorf("commit %s save: %w", what, err)
-	}
-	return saved, nil, nil
 }
 
 // saveVendorDeliveryTx создает (id == 0) или изменяет поставку в транзакции tx и читает результат (см.
@@ -421,16 +374,9 @@ func saveVendorDeliveryTx(ctx context.Context, tx *sql.Tx, id ledger.ContractBat
 	if err != nil || len(vs) > 0 {
 		return ledger.ContractBatch{}, vs, err
 	}
-	if id == 0 && contract.State.ID != ledger.ContractOpen {
-		vs = append(vs, ledger.ContractNotOpen(contract.ID))
-	}
-	if in.DateTime == 0 {
-		in.DateTime = FormatDateTime(now())
-	}
-	vs = append(vs, ledger.ContractVendorDeliveryInputViolations(in)...)
-	if ledger.ValidDateTime(in.DateTime) {
-		vs = append(vs, ledger.ContractDateRangeViolations(contract, op, in.DateTime, userLocation)...)
-	}
+	in.DateTime = orNow(in.DateTime)
+	vs = ledger.ContractOperationSaveViolations(contract, id == 0, op, in.DateTime, userLocation,
+		ledger.ContractVendorDeliveryInputViolations(in)...)
 	goods, itemVs, err := vendorItemViolations(ctx, tx, ledger.FieldContractLines, in.Lines, true)
 	if err != nil {
 		return ledger.ContractBatch{}, nil, err
@@ -439,19 +385,14 @@ func saveVendorDeliveryTx(ctx context.Context, tx *sql.Tx, id ledger.ContractBat
 	if err != nil {
 		return ledger.ContractBatch{}, nil, err
 	}
-	acc, accVs, err := vendorOperationAccount(ctx, tx, ledger.FieldContractAccount, in.AccountID, contract)
+	acc, accVs, err := contractOperationAccount(ctx, tx, in.AccountID, contract, false)
 	if err != nil {
 		return ledger.ContractBatch{}, nil, err
 	}
 	if vs = append(append(append(vs, itemVs...), locVs...), accVs...); len(vs) > 0 {
 		return ledger.ContractBatch{}, ledger.UniqueViolations(vs), nil
 	}
-	if id == 0 {
-		id, err = insertContractBatch(ctx, tx, contract, op, in.DateTime, in.Note, acc.ID)
-	} else {
-		err = updateContractBatch(ctx, tx, id, in.DateTime, in.Note, acc.ID)
-	}
-	if err != nil {
+	if id, err = writeContractBatchHeader(ctx, tx, id, contract, op, in.DateTime, in.Note, acc.ID); err != nil {
 		return ledger.ContractBatch{}, nil, err
 	}
 	if err = writeVendorDelivery(ctx, tx, id, in); err != nil {
@@ -492,39 +433,18 @@ func saveVendorPaymentTx(ctx context.Context, tx *sql.Tx, id ledger.ContractBatc
 	if err != nil || len(vs) > 0 {
 		return ledger.ContractBatch{}, vs, err
 	}
-	if id == 0 && contract.State.ID != ledger.ContractOpen {
-		vs = append(vs, ledger.ContractNotOpen(contract.ID))
-	}
-	if in.DateTime == 0 {
-		in.DateTime = FormatDateTime(now())
-	}
-	vs = append(vs, ledger.ContractVendorPaymentInputViolations(in)...)
-	if ledger.ValidDateTime(in.DateTime) {
-		vs = append(vs, ledger.ContractDateRangeViolations(contract, op, in.DateTime, userLocation)...)
-	}
-	acc, accVs, err := vendorOperationAccount(ctx, tx, ledger.FieldContractAccount, in.AccountID, contract)
+	in.DateTime = orNow(in.DateTime)
+	vs = ledger.ContractOperationSaveViolations(contract, id == 0, op, in.DateTime, userLocation,
+		ledger.ContractVendorPaymentInputViolations(in)...)
+	acc, accVs, err := contractOperationAccount(ctx, tx, in.AccountID, contract, false)
 	if err != nil {
 		return ledger.ContractBatch{}, nil, err
 	}
 	if vs = append(vs, accVs...); len(vs) > 0 {
 		return ledger.ContractBatch{}, vs, nil
 	}
-	if id == 0 {
-		id, err = insertContractBatch(ctx, tx, contract, op, in.DateTime, in.Note, acc.ID)
-	} else {
-		err = updateContractBatch(ctx, tx, id, in.DateTime, in.Note, acc.ID)
-	}
-	if err != nil {
-		return ledger.ContractBatch{}, nil, err
-	}
-	if err = insertAmountLines(ctx, tx, id, contract, ledger.ContractVendorPaymentLines(*contract.Vendor, op, acc.ID, in.Amount)); err != nil {
-		return ledger.ContractBatch{}, nil, err
-	}
-	saved, err := getContractBatch(ctx, tx, id)
-	if err != nil {
-		return ledger.ContractBatch{}, nil, err
-	}
-	return saved, nil, nil
+	return saveAmountOperation(ctx, tx, id, contract, op, in.DateTime, in.Note, acc.ID,
+		ledger.ContractVendorPaymentLines(*contract.Vendor, op, acc.ID, in.Amount))
 }
 
 // GetVendorDefaults возвращает значения по умолчанию новых операций договора с поставщиком id: счет оплаты последней
@@ -576,10 +496,15 @@ func postVendorDelivery(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatc
 	}, contract.Vendor.BalanceAccount.ID, contract.Vendor.ExpenseAccount.ID, location.ID)
 }
 
-// insertVendorAmendValues вставляет новые условия договора с поставщиком v изменения условий id в валюте currency:
+// insertVendorAmendValues вставляет новые условия договора с поставщиком из t (если они есть) изменения условий id в
+// валюте currency:
 // счет издержек, склад и строки шаблона (side 'new').
 func insertVendorAmendValues(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, currency ledger.CurrencyID,
-	v ledger.ContractVendorTermsInput) error {
+	t ledger.ContractTermsInput) error {
+	if t.Vendor == nil {
+		return nil
+	}
+	v := *t.Vendor
 	if _, err := tx.ExecContext(ctx, `INSERT INTO contract_vendor_amend (batch_id, kind_id, currency_id, new_expense_account_id,
 	  new_location_id) VALUES (?, 'vendor', ?, ?, ?)`, int64(id), string(currency), int64(v.ExpenseAccountID),
 		nullableID(int64(v.LocationID))); err != nil {
