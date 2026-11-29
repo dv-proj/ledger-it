@@ -1,0 +1,187 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// AnalyticService - справочник аналитик (таблица analytic), значения аналитик (analytic_value, вложенные
+// множества) и наборы (комбинации) значений (analytic_set, analytic_set_item).
+service AnalyticService {
+  // ListAnalytics возвращает аналитики в порядке приоритета (sort_order, id).
+  rpc ListAnalytics(ListAnalyticsRequest) returns (ListAnalyticsResponse);
+  // CreateAnalytic добавляет аналитику последней по приоритету. Нарушения - в ответе, при них ничего не сохраняется.
+  rpc CreateAnalytic(AnalyticInput) returns (AnalyticResult);
+  // UpdateAnalytic изменяет код и название; смена кода переписывает full_code всех значений аналитики.
+  rpc UpdateAnalytic(UpdateAnalyticRequest) returns (AnalyticResult);
+  // DeleteAnalytic удаляет аналитику вместе с ее значениями и наборами, в которые они входят (каскад БД).
+  rpc DeleteAnalytic(DeleteAnalyticRequest) returns (DeleteAnalyticResponse);
+  // MoveAnalytic меняет аналитику местами с соседней выше или ниже по приоритету; на краю списка ничего не делает.
+  rpc MoveAnalytic(MoveAnalyticRequest) returns (ListAnalyticsResponse);
+
+  // ListAnalyticValues возвращает значения в порядке обхода дерева (по lft); analytic_id = 0 - всех аналитик.
+  rpc ListAnalyticValues(ListAnalyticValuesRequest) returns (ListAnalyticValuesResponse);
+  // CreateAnalyticValue добавляет значение последним потомком parent_id (0 - верхний уровень аналитики).
+  rpc CreateAnalyticValue(AnalyticValueInput) returns (AnalyticValueResult);
+  // UpdateAnalyticValue изменяет код, название и родителя (в пределах той же аналитики, вместе с поддеревом).
+  rpc UpdateAnalyticValue(UpdateAnalyticValueRequest) returns (AnalyticValueResult);
+  // DeleteAnalyticValue удаляет значение без потомков вместе с наборами, в которые оно входит (каскад БД).
+  rpc DeleteAnalyticValue(DeleteAnalyticValueRequest) returns (DeleteAnalyticValueResponse);
+
+  // ListAnalyticSets возвращает наборы, удовлетворяющие всем условиям фильтра (И); значение-группа в условии
+  // включает своих потомков. Пустой фильтр - все наборы. Порядок - по id.
+  rpc ListAnalyticSets(ListAnalyticSetsRequest) returns (ListAnalyticSetsResponse);
+  // AddAnalyticSet находит набор с таким составом или создает его (временная функция для пробы).
+  rpc AddAnalyticSet(AddAnalyticSetRequest) returns (AddAnalyticSetResponse);
+}
+
+// Analytic - вид аналитики.
+message Analytic {
+  int64 id = 1;
+  string code = 2;
+  string name = 3;
+  // Порядок (приоритет): чем меньше, тем выше.
+  int64 sort_order = 4;
+}
+
+message ListAnalyticsRequest {}
+
+message ListAnalyticsResponse {
+  repeated Analytic analytics = 1;
+}
+
+message AnalyticInput {
+  string code = 1;
+  string name = 2;
+}
+
+message UpdateAnalyticRequest {
+  int64 id = 1;
+  AnalyticInput analytic = 2;
+}
+
+// AnalyticResult - аналитика в актуальном виде либо нарушения. Поля "code", "name", "id". Ключи (параметры в
+// скобках): error.analytic_code_invalid, error.analytic_code_duplicate {code}, error.analytic_name_required,
+// error.analytic_unknown {id}.
+message AnalyticResult {
+  Analytic analytic = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteAnalyticRequest {
+  int64 id = 1;
+}
+
+// DeleteAnalyticResponse - нарушения при удалении (поле "id"): error.analytic_unknown {id}.
+message DeleteAnalyticResponse {
+  repeated Violation violations = 1;
+}
+
+message MoveAnalyticRequest {
+  int64 id = 1;
+  // true - выше по приоритету (раньше в списке), false - ниже.
+  bool up = 2;
+}
+
+// AnalyticValue - узел дерева значений аналитики.
+message AnalyticValue {
+  int64 id = 1;
+  int64 analytic_id = 2;
+  // Глубина вложенности: 0 у значений верхнего уровня аналитики.
+  int32 level = 3;
+  bool has_children = 4;
+  // id родителя; 0 - верхний уровень аналитики.
+  int64 parent_id = 5;
+  // Сегмент кода.
+  string code = 6;
+  // Полный код: код аналитики, коды предков и самого значения через разделитель кодов БД.
+  string full_code = 7;
+  string name = 8;
+}
+
+message ListAnalyticValuesRequest {
+  int64 analytic_id = 1;
+}
+
+message ListAnalyticValuesResponse {
+  repeated AnalyticValue values = 1;
+}
+
+message AnalyticValueInput {
+  // Аналитика значения; при изменении должна совпадать с текущей (перенос между аналитиками запрещен).
+  int64 analytic_id = 1;
+  // Родитель; 0 - верхний уровень аналитики. Родитель принадлежит той же аналитике.
+  int64 parent_id = 2;
+  // Сегмент кода (без разделителя кодов).
+  string code = 3;
+  string name = 4;
+}
+
+message UpdateAnalyticValueRequest {
+  int64 id = 1;
+  AnalyticValueInput value = 2;
+}
+
+// AnalyticValueResult - значение в актуальном виде либо нарушения. Поля "analytic_id", "parent_id", "code",
+// "name", "id". Ключи: error.analytic_unknown {id}, error.analytic_value_analytic_change,
+// error.analytic_value_code_invalid, error.analytic_value_code_duplicate {full_code},
+// error.analytic_value_name_required, error.analytic_value_parent_unknown {id},
+// error.analytic_value_parent_other_analytic, error.analytic_value_parent_cycle, error.analytic_value_unknown {id}.
+message AnalyticValueResult {
+  AnalyticValue value = 1;
+  repeated Violation violations = 2;
+}
+
+message DeleteAnalyticValueRequest {
+  int64 id = 1;
+}
+
+// DeleteAnalyticValueResponse - нарушения при удалении (поле "id"): error.analytic_value_unknown {id},
+// error.analytic_value_has_children.
+message DeleteAnalyticValueResponse {
+  repeated Violation violations = 1;
+}
+
+// AnalyticSetCondition - условие фильтра наборов либо элемент состава при добавлении набора.
+message AnalyticSetCondition {
+  int64 analytic_id = 1;
+  int64 value_id = 2;
+}
+
+message ListAnalyticSetsRequest {
+  // Условия через И; не более одного на аналитику.
+  repeated AnalyticSetCondition conditions = 1;
+}
+
+// AnalyticSetItem - значение аналитики в наборе.
+message AnalyticSetItem {
+  int64 analytic_id = 1;
+  AnalyticValue value = 2;
+}
+
+// AnalyticSet - набор значений аналитик; items - в порядке приоритета аналитик.
+message AnalyticSet {
+  int64 id = 1;
+  // Пары "analytic_id:value_id" по возрастанию analytic_id через "|".
+  string signature = 2;
+  repeated AnalyticSetItem items = 3;
+}
+
+message ListAnalyticSetsResponse {
+  repeated AnalyticSet sets = 1;
+}
+
+message AddAnalyticSetRequest {
+  repeated AnalyticSetCondition items = 1;
+}
+
+// AddAnalyticSetResponse - найденный или созданный набор либо нарушения (поле "items"): error.analytic_set_empty,
+// error.analytic_set_duplicate_analytic {id}, error.analytic_unknown {id}, error.analytic_value_unknown {id},
+// error.analytic_value_other_analytic {id}.
+message AddAnalyticSetResponse {
+  AnalyticSet set = 1;
+  // true - набор создан, false - найден существующий.
+  bool created = 2;
+  repeated Violation violations = 3;
+}

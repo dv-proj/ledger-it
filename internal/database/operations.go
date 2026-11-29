@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/dv-proj/ledger-it/internal/i18n"
 	"github.com/dv-proj/ledger-it/internal/ledger"
@@ -18,6 +19,14 @@ type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
+// sortOrderValue - выражение SQL для sort_order новой строки перечисления table: порядок кода (параметр, передается
+// дважды), а если он уже занят (sort_order уникален) - следующий после наибольшего. Порядок существующих строк не
+// меняется.
+func sortOrderValue(table string) string {
+	return `CASE WHEN EXISTS (SELECT 1 FROM ` + table + ` WHERE sort_order = ?) THEN (SELECT max(sort_order) FROM ` + table +
+		`) + ` + strconv.Itoa(sortOrderStep) + ` ELSE ? END`
+}
+
 // seedOperations добавляет недостающие типы операций с названиями на языке lang и признаком автоматической
 // операции (is_auto); у существующих строк название и порядок не меняются, а is_auto приводится к значению
 // типа в коде (строки, созданные до появления столбца, получили 0), поэтому вызов идемпотентен.
@@ -28,7 +37,8 @@ func seedOperations(ctx context.Context, e execer, lang i18n.Lang) error {
 			auto = 1
 		}
 		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO ledger_operation (id, label, sort_order, is_auto)
-			VALUES (?, ?, ?, ?)`, string(o), i18n.T(lang, o.NameKey()), (i+1)*sortOrderStep, auto); err != nil {
+			VALUES (?, ?, `+sortOrderValue("ledger_operation")+`, ?)`, string(o), i18n.T(lang, o.NameKey()), (i+1)*sortOrderStep,
+			(i+1)*sortOrderStep, auto); err != nil {
 			return fmt.Errorf("seed ledger operation %q: %w", o, err)
 		}
 		if _, err := e.ExecContext(ctx, `UPDATE ledger_operation SET is_auto = ? WHERE id = ? AND is_auto <> ?`,
@@ -65,8 +75,8 @@ func seedContractDictionaries(ctx context.Context, e execer, lang i18n.Lang) err
 	}
 	for _, t := range tables {
 		for i, r := range t.rows {
-			if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO `+t.table+` (id, label, sort_order) VALUES (?, ?, ?)`,
-				r.id, i18n.T(lang, r.key), (i+1)*sortOrderStep); err != nil {
+			if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO `+t.table+` (id, label, sort_order) VALUES (?, ?, `+sortOrderValue(t.table)+`)`,
+				r.id, i18n.T(lang, r.key), (i+1)*sortOrderStep, (i+1)*sortOrderStep); err != nil {
 				return fmt.Errorf("seed %s %q: %w", t.table, r.id, err)
 			}
 		}
@@ -95,7 +105,8 @@ func seedContractDictionaries(ctx context.Context, e execer, lang i18n.Lang) err
 func seedInventOperations(ctx context.Context, e execer, lang i18n.Lang) error {
 	for _, o := range ledger.InventOperations() {
 		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO invent_operation (id, label, sort_order, sign_mode)
-			VALUES (?, ?, ?, ?)`, string(o), i18n.T(lang, o.NameKey()), o.SortOrder(), string(o.SignMode())); err != nil {
+			VALUES (?, ?, `+sortOrderValue("invent_operation")+`, ?)`, string(o), i18n.T(lang, o.NameKey()), o.SortOrder(), o.SortOrder(),
+			string(o.SignMode())); err != nil {
 			return fmt.Errorf("seed invent operation %q: %w", o, err)
 		}
 	}
@@ -107,7 +118,8 @@ func seedInventOperations(ctx context.Context, e execer, lang i18n.Lang) error {
 func seedKinds(ctx context.Context, e execer, lang i18n.Lang) error {
 	for i, k := range ledger.Kinds() {
 		if _, err := e.ExecContext(ctx, `INSERT OR IGNORE INTO account_kind (id, name, sort_order, invert_sign)
-			VALUES (?, ?, ?, ?)`, string(k), i18n.T(lang, k.NameKey()), (i+1)*sortOrderStep, k.InvertSign()); err != nil {
+			VALUES (?, ?, `+sortOrderValue("account_kind")+`, ?)`, string(k), i18n.T(lang, k.NameKey()), (i+1)*sortOrderStep,
+			(i+1)*sortOrderStep, k.InvertSign()); err != nil {
 			return fmt.Errorf("seed ledger kind %q: %w", k, err)
 		}
 	}

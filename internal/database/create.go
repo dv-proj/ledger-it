@@ -166,6 +166,9 @@ func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []led
 	if err = seedItemCatalogs(ctx, tx, params.Language); err != nil {
 		return err
 	}
+	if err = seedAnalytics(ctx, tx, params.Language); err != nil {
+		return err
+	}
 	// Контрагенты раньше счетов: счета ссылаются на контрагента по умолчанию.
 	if err = seedCounterparties(ctx, tx, rows.counterparties); err != nil {
 		return err

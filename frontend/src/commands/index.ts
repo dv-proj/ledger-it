@@ -31,6 +31,9 @@ export type CommandId =
   | 'units.open'
   | 'locations.open'
   | 'salaryAccounts.open'
+  | 'analytics.open'
+  | 'analyticValues.open'
+  | 'analyticSets.open'
   | 'itemStocks.open'
   | 'accountActivity.open'
   | 'contractOperations.open'
@@ -82,6 +85,9 @@ const commands: Record<CommandId, Command> = {
   'units.open': {id: 'units.open', labelKey: 'menu.references.units', icon: WINDOW_ICONS.units, enabled: shell.hasDatabase, run: () => openReference('units')},
   'locations.open': {id: 'locations.open', labelKey: 'menu.references.locations', icon: WINDOW_ICONS.locations, enabled: shell.hasDatabase, run: () => openReference('locations')},
   'salaryAccounts.open': {id: 'salaryAccounts.open', labelKey: 'menu.references.salary_accounts', icon: WINDOW_ICONS.salaryAccounts, enabled: shell.hasDatabase, run: () => openReference('salaryAccounts')},
+  'analytics.open': {id: 'analytics.open', labelKey: 'menu.references.analytics', icon: WINDOW_ICONS.analytics, enabled: shell.hasDatabase, run: () => openReference('analytics')},
+  'analyticValues.open': {id: 'analyticValues.open', labelKey: 'menu.references.analytic_values', icon: WINDOW_ICONS.analyticValues, enabled: shell.hasDatabase, run: () => openReference('analyticValues')},
+  'analyticSets.open': {id: 'analyticSets.open', labelKey: 'menu.references.analytic_sets', icon: WINDOW_ICONS.analyticSets, enabled: shell.hasDatabase, run: () => openReference('analyticSets')},
   'itemStocks.open': {id: 'itemStocks.open', labelKey: 'menu.reports.item_stocks', icon: WINDOW_ICONS.itemStocks, enabled: shell.hasDatabase, run: openItemStocksTab},
   'accountActivity.open': {id: 'accountActivity.open', labelKey: 'menu.reports.account_activity', icon: WINDOW_ICONS.accountActivity, enabled: shell.hasDatabase, run: () => openAccountActivityTab()},
   'contractOperations.open': {id: 'contractOperations.open', labelKey: 'menu.reports.contract_operations', icon: WINDOW_ICONS.contractOperations, enabled: shell.hasDatabase, run: openContractOperationsTab},

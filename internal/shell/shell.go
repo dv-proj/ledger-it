@@ -32,6 +32,7 @@ type Snapshot struct {
 
 // db - сервис БД, который использует оболочка.
 type db interface {
+	analyticDB
 	Open(ctx context.Context, path database.Path, opts database.Options) error
 	Create(ctx context.Context, path database.Path, params database.CreateParams,
 		opts database.Options) ([]ledger.Violation, error)

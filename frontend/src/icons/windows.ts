@@ -10,6 +10,9 @@ export const WINDOW_ICONS = {
   units: 'ruler',
   locations: 'warehouse',
   salaryAccounts: 'wallet',
+  analytics: 'layers',
+  analyticValues: 'listTree',
+  analyticSets: 'grid',
   // операции
   batches: 'book',
   exchanges: 'exchange',

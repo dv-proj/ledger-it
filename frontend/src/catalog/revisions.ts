@@ -1,12 +1,12 @@
 import {reactive, watch} from 'vue'
 
 // Справочники, изменения которых отслеживаются ревизиями
-export type RevKind = 'currencies' | 'counterparties' | 'units' | 'locations' | 'itemGroups' | 'items' | 'accounts' | 'salaryAccounts' | 'rates'
+export type RevKind = 'currencies' | 'counterparties' | 'units' | 'locations' | 'itemGroups' | 'items' | 'accounts' | 'salaryAccounts' | 'rates' | 'analytics' | 'analyticValues'
 
 // Ревизии справочников: каждое успешное создание, изменение или удаление записи увеличивает ревизию своего справочника.
 // Кэшированные списки (окна справочников, варианты выбора в формах и фильтрах) перечитываются, когда ревизия сменилась
 const revisions = reactive<Record<RevKind, number>>({
-  currencies: 0, counterparties: 0, units: 0, locations: 0, itemGroups: 0, items: 0, accounts: 0, salaryAccounts: 0, rates: 0,
+  currencies: 0, counterparties: 0, units: 0, locations: 0, itemGroups: 0, items: 0, accounts: 0, salaryAccounts: 0, rates: 0, analytics: 0, analyticValues: 0,
 })
 
 /** Отмечает изменение справочников: подписанные списки перечитаются. */

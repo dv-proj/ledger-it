@@ -24,7 +24,7 @@ describe('useMainMenu', () => {
     const menu = useMainMenu()
     expect(shape(menu.value)).toEqual([
       {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, {theme: ['theme.system', 'theme.light', 'theme.dark']}, 'db.wal', 'db.params']}, '-', 'app.exit']},
-      {references: ['currencies.open', 'counterparties.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open', '-', 'salaryAccounts.open']},
+      {references: ['currencies.open', 'counterparties.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open', '-', 'salaryAccounts.open', '-', 'analytics.open', 'analyticValues.open', 'analyticSets.open']},
       {operations: ['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open', 'periodClose.open']},
       {reports: ['itemStocks.open', 'accountActivity.open', 'contractOperations.open']},
       'app.about',
@@ -283,9 +283,9 @@ describe('useMainMenu', () => {
     tabs.clear()
   })
 
-  it('Salary accruals and deductions catalog sits last in References and opens its window only with an open database', async () => {
+  it('Salary accruals and deductions catalog opens its window only with an open database', async () => {
     const refs = () => (useMainMenu().value[1] as MenuItem).children as MenuItem[]
-    const item = () => refs()[refs().length - 1] as MenuItem
+    const item = () => refs().find((n) => n.id === 'salaryAccounts.open') as MenuItem
     expect(item().id).toBe('salaryAccounts.open')
     expect(item().label).toBe('Salary accruals and deductions')
     expect(item().enabled).toBe(false)
@@ -300,6 +300,26 @@ describe('useMainMenu', () => {
     await item().run?.()
     expect(dialogs.salaryAccountsOpen.value).toBe(true)
     dialogs.closeSalaryAccounts()
+  })
+
+  it('analytics windows close the References menu and open only with an open database', async () => {
+    const refs = () => (useMainMenu().value[1] as MenuItem).children as MenuItem[]
+    const ids = ['analytics.open', 'analyticValues.open', 'analyticSets.open']
+    const byId = (id: string) => refs().find((n) => n.id === id) as MenuItem
+    expect(refs().slice(-3).map((n) => n.id)).toEqual(ids)
+    expect(ids.map((id) => byId(id).label)).toEqual(['Analytics', 'Analytic values', 'Analytic combinations'])
+    expect(ids.map((id) => byId(id).enabled)).toEqual([false, false, false])
+    vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
+    await useShell().openDatabase()
+    const dialogs = useDialogs()
+    await byId('analytics.open').run?.()
+    await byId('analyticValues.open').run?.()
+    await byId('analyticSets.open').run?.()
+    expect([dialogs.analyticsOpen.value, dialogs.analyticValuesOpen.value, dialogs.analyticSetsOpen.value]).toEqual([true, true, true])
+    dialogs.closeAnalytics()
+    dialogs.closeAnalyticValues()
+    dialogs.closeAnalyticSets()
   })
 
   it('Items, Units and Locations open their windows only with an open database', async () => {
