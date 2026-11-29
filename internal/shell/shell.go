@@ -81,6 +81,9 @@ type db interface {
 	UpdateItem(ctx context.Context, id ledger.ItemID, in ledger.ItemInput) (ledger.Item, []ledger.Violation, error)
 	DeleteItem(ctx context.Context, id ledger.ItemID) ([]ledger.Violation, error)
 	ListItemStocks(ctx context.Context, f ledger.ItemStockFilter) ([]ledger.ItemStock, error)
+	GetAccountActivity(ctx context.Context, f ledger.AccountActivityFilter) (ledger.AccountActivityReport, []ledger.Violation, error)
+	ReportParams(ctx context.Context, report string) (ledger.ReportParams, error)
+	SaveReportParams(ctx context.Context, report string, params ledger.ReportParams) error
 	ListOperations(ctx context.Context) ([]ledger.Operation, error)
 	ListBatches(ctx context.Context, f ledger.BatchFilter) ([]ledger.Batch, error)
 	SaveBatch(ctx context.Context, in ledger.BatchInput) (ledger.Batch, []ledger.Violation, error)
@@ -621,6 +624,28 @@ func (s *Shell) ListItemStocks(ctx context.Context, f ledger.ItemStockFilter) ([
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.ListItemStocks(ctx, f)
+}
+
+// GetAccountActivity строит отчет «Движение по счету» открытой БД; неверные параметры - нарушения.
+func (s *Shell) GetAccountActivity(ctx context.Context, f ledger.AccountActivityFilter) (ledger.AccountActivityReport,
+	[]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.GetAccountActivity(ctx, f)
+}
+
+// ReportParams возвращает сохраненные параметры отчета открытой БД; нет сохраненных - пустой набор.
+func (s *Shell) ReportParams(ctx context.Context, report string) (ledger.ReportParams, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ReportParams(ctx, report)
+}
+
+// SaveReportParams заменяет сохраненные параметры отчета открытой БД.
+func (s *Shell) SaveReportParams(ctx context.Context, report string, params ledger.ReportParams) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.SaveReportParams(ctx, report, params)
 }
 
 // ListOperations возвращает типы операций открытой БД.

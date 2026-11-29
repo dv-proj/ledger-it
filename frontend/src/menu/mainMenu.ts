@@ -73,7 +73,7 @@ export function useMainMenu() {
       ],
     },
     {id: 'operations', label: t('menu.operations'), children: [withIcon(cmd['batches.open']), withIcon(cmd['exchanges.open']), withIcon(cmd['accountMovement.open']), withIcon(cmd['invent.open']), withIcon(cmd['purch.open']), withIcon(cmd['sales.open']), withIcon(cmd['contracts.open']), withIcon(cmd['periodClose.open'])]},
-    {id: 'reports', label: t('menu.reports'), children: [withIcon(cmd['itemStocks.open'])]},
+    {id: 'reports', label: t('menu.reports'), children: [withIcon(cmd['itemStocks.open']), withIcon(cmd['accountActivity.open'])]},
     fromCommand(cmd['app.about']),
   ])
 }

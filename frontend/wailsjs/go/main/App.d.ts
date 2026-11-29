@@ -21,6 +21,8 @@ export function SaveColumnWidths(arg1:string,arg2:Record<string, number>):Promis
 
 export function SaveDialogBounds(arg1:string,arg2:appstate.DialogBounds):Promise<void>;
 
+export function SaveHTMLReport(arg1:string,arg2:string):Promise<string>;
+
 export function SaveOpenTabs(arg1:appstate.OpenTabs):Promise<void>;
 
 export function SetLanguage(arg1:string):Promise<void>;

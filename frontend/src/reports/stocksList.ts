@@ -1,4 +1,4 @@
-import {computed, onScopeDispose, reactive, ref, shallowRef, watch} from 'vue'
+import {computed, nextTick, onScopeDispose, reactive, ref, shallowRef, watch} from 'vue'
 import {currencyOption, locationLabel} from '@/format/refs'
 import type {Account} from '@/api/gen/account'
 import type {Currency} from '@/api/gen/common'
@@ -13,6 +13,7 @@ import type {PickerOption} from '@/components/PickerSelect.vue'
 import {accountOptions} from '@/batches/accounts'
 import {fullCodeText, groupOptions} from '@/items/groupOptions'
 import {useShell} from '@/shell/store'
+import {boolFromCode, createParamsSaver, idCode, idFromCode, loadReportParams, type ReportParamCodes, stringFromCode} from './reportParams'
 
 // Пауза после правки строки поиска перед повторным запросом
 export const STOCK_SEARCH_DEBOUNCE_MS = 250
@@ -28,6 +29,32 @@ export interface StockFilter {
 }
 
 export const emptyStockFilter = (): StockFilter => ({locationId: '', groupId: '', currencyId: '', accountId: '', search: '', hideZero: false})
+
+// Идентификатор отчета в сохраненных параметрах (report_params)
+export const STOCKS_REPORT = 'item_stocks'
+
+/** Фильтры -> коды для сохранения: id числами, валюта - кодом. */
+export const toStockCodes = (f: StockFilter): ReportParamCodes => ({
+  location_id: idCode(f.locationId),
+  item_group_id: idCode(f.groupId),
+  currency_id: f.currencyId || null,
+  account_id: idCode(f.accountId),
+  search: f.search,
+  hide_zero: f.hideZero,
+})
+
+/** Применяет сохраненные коды поверх фильтров; отсутствующие и неверные значения оставляют фильтр как есть. */
+export function applyStockCodes(f: StockFilter, codes: Record<string, unknown>): void {
+  const set = <K extends keyof StockFilter>(key: K, v: StockFilter[K] | undefined): void => {
+    if (v !== undefined) f[key] = v
+  }
+  set('locationId', idFromCode(codes.location_id))
+  set('groupId', idFromCode(codes.item_group_id))
+  set('currencyId', stringFromCode(codes.currency_id))
+  set('accountId', idFromCode(codes.account_id))
+  set('search', stringFromCode(codes.search))
+  set('hideZero', boolFromCode(codes.hide_zero))
+}
 
 // Строка таблицы: значения готовы к показу
 export interface StockRow {
@@ -122,22 +149,50 @@ export function useStocksList() {
     }
   })
 
+  // Фильтры заполнены (по умолчанию, затем сохраненными): до этого правка фильтров таблицу не перечитывает
+  let ready = false
+  const saver = createParamsSaver(STOCKS_REPORT, (err) => dialogs.showError(err))
+
+  // При открытии фильтры - значения по умолчанию, поверх них - сохраненные; затем таблица
   async function init(): Promise<void> {
-    await Promise.all([loadFilters(), reload()])
+    Object.assign(filter, emptyStockFilter())
+    const [saved] = await Promise.all([
+      loadReportParams(STOCKS_REPORT).catch((err: unknown) => {
+        dialogs.showError(err)
+        return {}
+      }),
+      loadFilters(),
+    ])
+    applyStockCodes(filter, saved)
+    saver.remember(toStockCodes(filter))
+    // наблюдатели фильтров отрабатывают заполнение до готовности: таблица читается один раз ниже
+    await nextTick()
+    ready = true
+    await reload()
   }
 
   // Правка выбора и флажка перечитывает таблицу сразу, правка поиска - после паузы
-  watch(() => [filter.locationId, filter.groupId, filter.currencyId, filter.accountId, filter.hideZero], () => void reload())
+  watch(() => [filter.locationId, filter.groupId, filter.currencyId, filter.accountId, filter.hideZero], () => {
+    if (ready) void reload()
+  })
   let timer: ReturnType<typeof setTimeout> | undefined
   const stopTimer = (): void => {
     if (timer !== undefined) clearTimeout(timer)
     timer = undefined
   }
   watch(() => filter.search, () => {
+    if (!ready) return
     stopTimer()
     timer = setTimeout(() => void reload(), STOCK_SEARCH_DEBOUNCE_MS)
   })
-  onScopeDispose(stopTimer)
+  // Правка фильтров сохраняется в БД (после паузы)
+  watch(filter, () => {
+    if (ready) saver.schedule(toStockCodes(filter))
+  }, {deep: true})
+  onScopeDispose(() => {
+    stopTimer()
+    saver.flush()
+  })
 
   // F5 и Enter в строке поиска: справочники фильтров тоже перечитываются
   async function refresh(): Promise<void> {

@@ -38,6 +38,10 @@ export function SaveDialogBounds(arg1, arg2) {
   return window['go']['main']['App']['SaveDialogBounds'](arg1, arg2);
 }
 
+export function SaveHTMLReport(arg1, arg2) {
+  return window['go']['main']['App']['SaveHTMLReport'](arg1, arg2);
+}
+
 export function SaveOpenTabs(arg1) {
   return window['go']['main']['App']['SaveOpenTabs'](arg1);
 }

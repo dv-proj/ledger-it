@@ -1,0 +1,82 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+import "batch.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// AccountActivityService - отчет «Движение по счету», только чтение: проводки (ledger_trans) счета и, если не
+// исключены, всех его подчиненных счетов за период с данными операций (ledger_batch), обороты и остатки по валютам.
+service AccountActivityService {
+  // GetAccountActivity строит отчет. Счет обязателен: account_id = 0 или несуществующий счет - нарушение поля
+  // "account_id" (отчет без строк). Строки без счета (черновики проводок) в отчет не попадают.
+  rpc GetAccountActivity(AccountActivityRequest) returns (AccountActivityReport);
+}
+
+// AccountActivityRequest - параметры отчета.
+message AccountActivityRequest {
+  int64 account_id = 1;
+  // Границы ledger_batch.date_time включительно (YYYYMMDDhhmmss, как в ListBatchesRequest), 0 - без границы.
+  int64 date_from = 2;
+  int64 date_to = 3;
+  // true - только проводки самого счета, без подчиненных.
+  bool exclude_subaccounts = 4;
+  // Фильтр по признаку проведения операций (в строках, оборотах и остатках); UNSPECIFIED - все.
+  PostedFilter posted = 5;
+}
+
+// AccountActivityLine - проводка отчета. amount > 0 - дебет, amount < 0 - кредит; сумма в минимальных единицах
+// валюты счета проводки (currency.denom).
+message AccountActivityLine {
+  // Проводка (ledger_trans.id) и ее операция.
+  int64 trans_id = 1;
+  int64 batch_id = 2;
+  int64 date_time = 3;
+  Operation operation = 4;
+  bool posted = 5;
+  // Примечание операции (ledger_batch.notes).
+  string batch_notes = 6;
+  // Счет проводки (сам счет отчета или подчиненный).
+  AccountRef account = 7;
+  Currency currency = 8;
+  int64 amount = 9;
+  // Контрагент; id = 0 - не выбран.
+  CounterpartyRef counterparty = 10;
+  // Примечание проводки (ledger_trans.note).
+  string note = 11;
+  // Место хранения, номенклатура и количество (как в BatchLine); пусто - нет.
+  LocationRef location = 12;
+  BatchLineItem item = 13;
+  int64 qty = 14;
+  // Остаток валюты строки по всем счетам отчета до и после проводки: входящий остаток (opening итога этой валюты)
+  // плюс суммы предыдущих строк этой валюты; balance_after = balance_before + amount.
+  int64 balance_before = 15;
+  int64 balance_after = 16;
+}
+
+// AccountActivityTotal - итоги по одной валюте (по всем счетам отчета этой валюты). Значения в минимальных единицах
+// валюты. debit и credit неотрицательны; closing = opening + debit - credit.
+message AccountActivityTotal {
+  Currency currency = 1;
+  // Остаток до date_from (по тем же счетам и тому же признаку проведения); 0, если date_from = 0.
+  int64 opening = 2;
+  int64 debit = 3;
+  int64 credit = 4;
+  int64 closing = 5;
+  // Число строк отчета в этой валюте.
+  int32 line_count = 6;
+}
+
+// AccountActivityReport - результат отчета.
+message AccountActivityReport {
+  // Счет отчета.
+  AccountRef account = 1;
+  // Строки по date_time, затем batch_id, затем trans_id.
+  repeated AccountActivityLine lines = 2;
+  // Итоги по валютам (по коду валюты); валюта есть в итогах, если у нее ненулевой входящий остаток или есть строки.
+  repeated AccountActivityTotal totals = 3;
+  // Нарушения параметров; непусто - lines и totals пусты.
+  repeated Violation violations = 4;
+}

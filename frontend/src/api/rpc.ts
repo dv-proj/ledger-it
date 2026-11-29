@@ -1,6 +1,7 @@
 // Типизированный клиент JSON-RPC 2.0 поверх определений сервисов ts-proto (generic-definitions).
 // Транспорт: POST /rpc (middleware ассет-сервера Wails). Привязки wailsjs здесь не используются.
 import {AccountServiceDefinition} from './gen/account'
+import {AccountActivityServiceDefinition} from './gen/account_activity'
 import {AccountMovementServiceDefinition} from './gen/account_movement'
 import {BatchServiceDefinition} from './gen/batch'
 import {ContractServiceDefinition} from './gen/contract'
@@ -18,6 +19,7 @@ import {LocationServiceDefinition} from './gen/location'
 import {PeriodCloseServiceDefinition} from './gen/period_close'
 import {PurchServiceDefinition} from './gen/purch'
 import {ReferenceServiceDefinition} from './gen/reference'
+import {ReportParamsServiceDefinition} from './gen/report_params'
 import {SalesServiceDefinition} from './gen/sales'
 import {UnitServiceDefinition} from './gen/unit'
 
@@ -105,6 +107,7 @@ export function createClient<D extends ServiceDefinition>(definition: D): Client
 }
 
 export const accountService = createClient(AccountServiceDefinition)
+export const accountActivityService = createClient(AccountActivityServiceDefinition)
 export const accountMovementService = createClient(AccountMovementServiceDefinition)
 export const batchService = createClient(BatchServiceDefinition)
 export const contractSalaryAccountService = createClient(ContractSalaryAccountServiceDefinition)
@@ -122,5 +125,6 @@ export const locationService = createClient(LocationServiceDefinition)
 export const periodCloseService = createClient(PeriodCloseServiceDefinition)
 export const purchService = createClient(PurchServiceDefinition)
 export const referenceService = createClient(ReferenceServiceDefinition)
+export const reportParamsService = createClient(ReportParamsServiceDefinition)
 export const salesService = createClient(SalesServiceDefinition)
 export const unitService = createClient(UnitServiceDefinition)

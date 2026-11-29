@@ -693,7 +693,14 @@ func TestItemCatalogsThroughShell(t *testing.T) {
 	if _, err := env.shell.ListItemStocks(env.ctx, ledger.ItemStockFilter{}); !errors.Is(err, database.ErrNoDatabase) {
 		t.Fatalf("list item stocks without database: err = %v", err)
 	}
+	if _, _, err := env.shell.GetAccountActivity(env.ctx, ledger.AccountActivityFilter{Account: 1}); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("account activity without database: err = %v", err)
+	}
 	env.createDB("Items")
+	if _, vs, err := env.shell.GetAccountActivity(env.ctx, ledger.AccountActivityFilter{}); err != nil || len(vs) != 1 ||
+		vs[0].Key != ledger.KeyAccountActivityAccountRequired {
+		t.Fatalf("account activity without account: %+v, %v", vs, err)
+	}
 	loc, vs, err := env.shell.CreateLocation(env.ctx, ledger.LocationInput{Code: "WH", Name: "Warehouse"})
 	if err != nil || len(vs) > 0 || loc.Code != "WH" {
 		t.Fatalf("create location: %+v, %v, %v", loc, vs, err)

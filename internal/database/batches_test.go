@@ -51,10 +51,10 @@ func (e *testEnv) saveBatch(in ledger.BatchInput) ledger.Batch {
 	return b
 }
 
-// setPosted помечает операцию проведенной или непроведенной напрямую в БД.
-func (e *testEnv) setPosted(id ledger.BatchID, posted int) {
+// setPosted помечает операцию проведенной напрямую в БД.
+func (e *testEnv) setPosted(id ledger.BatchID) {
 	e.t.Helper()
-	if err := e.exec(`UPDATE ledger_batch SET posted = ? WHERE id = ?`, posted, int64(id)); err != nil {
+	if err := e.exec(`UPDATE ledger_batch SET posted = 1 WHERE id = ?`, int64(id)); err != nil {
 		e.t.Fatalf("set posted: %v", err)
 	}
 }
@@ -163,7 +163,7 @@ func TestPostedBatchTriggers(t *testing.T) {
 	acc := env.accountID(cAssets)
 	b := env.saveBatch(ledger.BatchInput{Notes: "n", Lines: []ledger.BatchLineInput{{AccountID: acc, Amount: 10}}})
 	open := env.saveBatch(ledger.BatchInput{Notes: "open", Lines: []ledger.BatchLineInput{{AccountID: acc, Amount: 1}}})
-	env.setPosted(b.ID, 1)
+	env.setPosted(b.ID)
 	id := itoa(int64(b.ID))
 	tests := []struct {
 		name    string
@@ -523,7 +523,7 @@ func TestSaveBatchErrors(t *testing.T) {
 	env := batchEnv(t)
 	cash := env.accountID(cCash)
 	b := env.saveBatch(ledger.BatchInput{Notes: "p", Lines: []ledger.BatchLineInput{{AccountID: cash, Amount: 3}}})
-	env.setPosted(b.ID, 1)
+	env.setPosted(b.ID)
 	// Проведенная операция - нарушение BatchPosted, без ошибки и без изменений.
 	if _, vs, err := env.svc.SaveBatch(env.ctx, ledger.BatchInput{ID: b.ID, Notes: "x"}); err != nil ||
 		!reflect.DeepEqual(vs, []ledger.Violation{ledger.BatchPosted(b.ID)}) {
@@ -687,7 +687,7 @@ func TestDeleteBatch(t *testing.T) {
 	a := env.saveBatch(ledger.BatchInput{Lines: []ledger.BatchLineInput{{AccountID: cash, Amount: 1}, {Amount: 2}}})
 	keep := env.saveBatch(ledger.BatchInput{Lines: []ledger.BatchLineInput{{AccountID: cash, Amount: 7}}})
 	posted := env.saveBatch(ledger.BatchInput{Lines: []ledger.BatchLineInput{{AccountID: cash, Amount: 8}}})
-	env.setPosted(posted.ID, 1)
+	env.setPosted(posted.ID)
 
 	if vs, err := env.svc.DeleteBatch(env.ctx, a.ID); err != nil || len(vs) > 0 {
 		t.Fatal(vs, err)
