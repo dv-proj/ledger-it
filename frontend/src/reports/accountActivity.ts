@@ -101,7 +101,7 @@ export interface ActivityRow {
   credit: string
   balanceAfter: string
   currency: string
-  counterparty: string
+  analyticSet: string
   location: string
   item: string
   // количество со знаком (+/-) по denom единицы; пусто - нет номенклатуры или ноль
@@ -143,7 +143,7 @@ export function activityRow(l: AccountActivityLine, fmt: ActivityFormat): Activi
     credit: credit ? amount : '',
     balanceAfter: formatScaled(l.balance_after, denom, fmt.decimalSeparator, true),
     currency: l.currency?.id ?? '',
-    counterparty: l.counterparty && l.counterparty.id !== '0' ? lineAccountText(l.counterparty.full_code, l.counterparty.name, fmt.codeSeparator) : '',
+    analyticSet: l.analytic_set && l.analytic_set.id !== '0' ? lineAccountText(l.analytic_set.code, l.analytic_set.name, fmt.codeSeparator) : '',
     location: locationLabel(l.location),
     item: hasItem ? l.item!.name : '',
     qty: signedQty(l, fmt.decimalSeparator),

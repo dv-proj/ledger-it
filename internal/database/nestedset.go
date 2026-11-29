@@ -10,7 +10,6 @@ import (
 // Таблицы-деревья на вложенных множествах: у всех есть столбцы id, lft, rgt, level, code, full_code.
 const (
 	tableAccounts       = "ledger_accounts"
-	tableCounterparties = "counterparty"
 	tableItemGroups     = "item_group"
 	tableAnalyticValues = "analytic_value"
 )

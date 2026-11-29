@@ -4,7 +4,7 @@ import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, ref} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {Batch} from '@/api/gen/batch'
-import type {Counterparty} from '@/api/gen/counterparty'
+import type {AnalyticSet} from '@/api/gen/analytic'
 import AmountInput from '@/components/AmountInput.vue'
 import {useBrowse} from '@/catalog/browse'
 import DateTimeField from '@/components/DateTimeField.vue'
@@ -19,15 +19,15 @@ import {useColumnWidths} from '@/table/useColumnWidths'
 import {useBatchForm} from './batchForm'
 
 // Редактор операции: создание (batch не задан), изменение непроведенной или просмотр проведенной
-// reloadCounterparties - перечитать список counterparties после работы с окном справочника контрагентов (кнопка "...")
+// reloadAnalyticSets - перечитать список наборов аналитик после работы с окном справочника наборов аналитик (кнопка "...")
 // reloadAccounts - перечитать список счетов после создания счета кнопкой "+" в ячейке счета
-const props = withDefaults(defineProps<{ batch?: Batch; accounts: readonly Account[]; counterparties?: readonly Counterparty[]; reloadCounterparties?: () => Promise<void>; reloadAccounts?: () => Promise<void> }>(), {batch: undefined, counterparties: () => [], reloadCounterparties: undefined, reloadAccounts: undefined})
+const props = withDefaults(defineProps<{ batch?: Batch; accounts: readonly Account[]; analyticSets?: readonly AnalyticSet[]; reloadAnalyticSets?: () => Promise<void>; reloadAccounts?: () => Promise<void> }>(), {batch: undefined, analyticSets: () => [], reloadAnalyticSets: undefined, reloadAccounts: undefined})
 // saved - id операции после сохранения/проведения/снятия (по нему список выбирает строку)
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const {t} = useI18n()
 const shell = useShell()
-const form = useBatchForm(props.batch, () => props.accounts, () => props.counterparties)
+const form = useBatchForm(props.batch, () => props.accounts, () => props.analyticSets)
 const {lines, posted, auto, viewOnly, busy, totals, generalErrors} = form
 const formEl = ref<HTMLElement | null>(null)
 // Окно со всеми нарушениями после неудачного сохранения/проведения; подписи - как у столбцов сетки
@@ -36,7 +36,7 @@ const report = useFormViolationReport(form, {
   titles: {save: 'batches.violations.title_save', post: 'batches.violations.title_post', unpost: 'batches.violations.title_unpost'},
   captions: {
     line: {
-      account: 'batches.grid.account', amount: 'doc.violations.amount', counterparty: 'batches.grid.counterparty', location: 'batches.grid.location',
+      account: 'batches.grid.account', amount: 'doc.violations.amount', analyticSet: 'batches.grid.analytic_set', location: 'batches.grid.location',
       item: 'batches.grid.item', qty: 'batches.grid.qty',
     },
   },
@@ -44,10 +44,10 @@ const report = useFormViolationReport(form, {
 const violationAction = () => form.violationAction.value
 
 const title = computed(() => (viewOnly.value ? t('dialog.batch_edit.title_view') : props.batch ? t('dialog.batch_edit.title_edit') : t('dialog.batch_edit.title_new')))
-// Кнопка "..." в ячейке контрагента: окно справочника в режиме выбора; выбранный контрагент подставляется в строку
+// Кнопка "..." в ячейке набора аналитик: окно справочника в режиме выбора; выбранный набор аналитик подставляется в строку
 const browse = useBrowse()
-const browseCounterparty = (line: (typeof lines.value)[number]): Promise<void> =>
-  browse('counterparties', async () => void (await props.reloadCounterparties?.()), (id) => form.setCounterparty(line, form.counterpartyCodeOf(id)))
+const browseAnalyticSet = (line: (typeof lines.value)[number]): Promise<void> =>
+  browse('analyticSets', async () => void (await props.reloadAnalyticSets?.()), (id) => form.setAnalyticSet(line, form.analyticSetCodeOf(id)))
 // Кнопки "..." в ячейках места хранения и номенклатуры: окно справочника в режиме выбора; после него списки перечитываются
 const browseLocation = (line: (typeof lines.value)[number]): Promise<void> => browse('locations', form.loadLocations, (id) => form.setLocation(line, id))
 const browseItem = (line: (typeof lines.value)[number]): Promise<void> => browse('items', form.loadItems, (id) => form.setItem(line, id))
@@ -67,7 +67,7 @@ const columns = [
   {key: 'currency', defaultWidth: 80, minWidth: 60},
   {key: 'debit', defaultWidth: 130, minWidth: 90},
   {key: 'credit', defaultWidth: 130, minWidth: 90},
-  {key: 'counterparty', defaultWidth: 200, minWidth: 120},
+  {key: 'analyticSet', defaultWidth: 200, minWidth: 120},
   {key: 'location', defaultWidth: 170, minWidth: 110},
   {key: 'item', defaultWidth: 260, minWidth: 140},
   {key: 'qty', defaultWidth: 120, minWidth: 80},
@@ -149,7 +149,7 @@ function onKeydown(e: KeyboardEvent): void {
             <th class="resizable">{{ t('batches.grid.currency') }}<span class="col-resizer" v-bind="resizerProps('currency')"/></th>
             <th class="resizable num">{{ t('batches.grid.debit') }}<span class="col-resizer" v-bind="resizerProps('debit')"/></th>
             <th class="resizable num">{{ t('batches.grid.credit') }}<span class="col-resizer" v-bind="resizerProps('credit')"/></th>
-            <th class="resizable">{{ t('batches.grid.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
+            <th class="resizable">{{ t('batches.grid.analytic_set') }}<span class="col-resizer" v-bind="resizerProps('analyticSet')"/></th>
             <th class="resizable">{{ t('batches.grid.location') }}<span class="col-resizer" v-bind="resizerProps('location')"/></th>
             <th class="resizable">{{ t('batches.grid.item') }}<span class="col-resizer" v-bind="resizerProps('item')"/></th>
             <th class="resizable num">{{ t('batches.grid.qty') }}<span class="col-resizer" v-bind="resizerProps('qty')"/></th>
@@ -166,7 +166,7 @@ function onKeydown(e: KeyboardEvent): void {
               <td>{{ currencyOf(line) }}</td>
               <td class="num">{{ line.debit }}</td>
               <td class="num">{{ line.credit }}</td>
-              <td class="name">{{ line.counterparty }}</td>
+              <td class="name">{{ line.analyticSet }}</td>
               <td class="name">{{ form.locationText(line) }}</td>
               <td class="name">{{ form.itemText(line) }}</td>
               <td class="num">{{ line.qty }}</td>
@@ -194,11 +194,11 @@ function onKeydown(e: KeyboardEvent): void {
                              :aria-label="t('batches.grid.credit')" @update:model-value="form.setCredit(line, $event)"/>
               </td>
               <td>
-                <PickerSelect :model-value="line.counterparty" state-key="counterparty" :options="form.counterpartyChoices.value" :empty-label="t('picker.not_set')" browsable
-                              :placeholder="form.counterpartyHint(line)" :invalid="!!form.rowError(line, 'counterparty')"
-                              :aria-label="t('batches.grid.counterparty')" :title="form.rowError(line, 'counterparty') || form.counterpartyHint(line) || undefined" data-test="counterparty"
-                              @update:model-value="form.setCounterparty(line, $event)" @browse="browseCounterparty(line)"/>
-                <p v-if="form.rowError(line, 'counterparty')" class="cell-error" role="alert">{{ form.rowError(line, 'counterparty') }}</p>
+                <PickerSelect :model-value="line.analyticSet" state-key="analyticSet" :options="form.analyticSetChoices.value" :empty-label="t('picker.not_set')" browsable
+                              :invalid="!!form.rowError(line, 'analyticSet')"
+                              :aria-label="t('batches.grid.analytic_set')" :title="form.rowError(line, 'analyticSet') || undefined" data-test="analyticSet"
+                              @update:model-value="form.setAnalyticSet(line, $event)" @browse="browseAnalyticSet(line)"/>
+                <p v-if="form.rowError(line, 'analyticSet')" class="cell-error" role="alert">{{ form.rowError(line, 'analyticSet') }}</p>
               </td>
               <td>
                 <PickerSelect :model-value="line.location" state-key="location" :options="form.locationChoices.value" :empty-label="t('picker.not_set')" browsable

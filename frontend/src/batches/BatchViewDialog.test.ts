@@ -38,7 +38,7 @@ describe('BatchViewDialog', () => {
     vi.mocked(batchService.listBatches).mockResolvedValue({batches: [batch('19'), batch('9', {notes: 'Posted by purchase', posted: true, lines: [{...line('1', '2', '10~01', '1050'), note: 'fee'}, line('2', '4', '20', '-1050')]})]})
     const w = await mountDialog()
     expect(vi.mocked(batchService.listBatches).mock.calls[0]![0]).toEqual({
-      date_from: '0', date_to: '0', account_id: '0', counterparty_id: '0', posted: PostedFilter.POSTED_FILTER_UNSPECIFIED, operation_ids: [], number: '9',
+      date_from: '0', date_to: '0', account_id: '0', analytic_set_id: '0', posted: PostedFilter.POSTED_FILTER_UNSPECIFIED, operation_ids: [], number: '9',
     })
     expect(w.find('.dialog-title-text').text()).toBe('GL entry #9')
     expect((w.find('[data-test=operation]').element as HTMLInputElement).value).toBe('General operation')

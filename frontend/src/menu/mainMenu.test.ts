@@ -24,7 +24,7 @@ describe('useMainMenu', () => {
     const menu = useMainMenu()
     expect(shape(menu.value)).toEqual([
       {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, {theme: ['theme.system', 'theme.light', 'theme.dark']}, 'db.wal', 'db.params']}, '-', 'app.exit']},
-      {references: ['currencies.open', 'counterparties.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open', '-', 'salaryAccounts.open', '-', 'analytics.open', 'analyticValues.open', 'analyticSets.open']},
+      {references: ['currencies.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open', '-', 'salaryAccounts.open', '-', 'analytics.open', 'analyticValues.open', 'analyticSets.open']},
       {operations: ['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open', 'periodClose.open']},
       {reports: ['itemStocks.open', 'accountActivity.open', 'contractOperations.open']},
       'app.about',
@@ -91,7 +91,7 @@ describe('useMainMenu', () => {
 
   it('Exchange rates are available only with an open database', async () => {
     const menu = useMainMenu()
-    const rates = () => ((menu.value[1] as MenuItem).children?.[2] as MenuItem)
+    const rates = () => ((menu.value[1] as MenuItem).children?.[1] as MenuItem)
     expect(rates().label).toBe('Exchange rates')
     expect(rates().enabled).toBe(false)
     vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
@@ -116,20 +116,20 @@ describe('useMainMenu', () => {
     useDialogs().closeCurrencies()
   })
 
-  it('Counterparties are available only with an open database and open the window', async () => {
+  it('Analytic combinations are available only with an open database and open the window', async () => {
     const menu = useMainMenu()
-    const item = () => ((menu.value[1] as MenuItem).children?.[1] as MenuItem)
-    expect(item().label).toBe('Counterparties')
+    const item = () => ((menu.value[1] as MenuItem).children?.[11] as MenuItem)
+    expect(item().label).toBe('Analytic combinations')
     expect(item().enabled).toBe(false)
-    expect(useCommands()['counterparties.open'].labelKey).toBe('menu.references.counterparties')
+    expect(useCommands()['analyticSets.open'].labelKey).toBe('menu.references.analytic_sets')
     vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
     vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
     await useShell().openDatabase()
     expect(item().enabled).toBe(true)
-    useDialogs().closeCounterparties()
+    useDialogs().closeAnalyticSets()
     await item().run?.()
-    expect(useDialogs().counterpartiesOpen.value).toBe(true)
-    useDialogs().closeCounterparties()
+    expect(useDialogs().analyticSetsOpen.value).toBe(true)
+    useDialogs().closeAnalyticSets()
   })
 
   it('Close database недоступен без открытой базы', async () => {

@@ -195,7 +195,7 @@ func correctionRateViolations(plan *InventPostPlan, surplus, shortage Amount) []
 // inventCorrectionEntries строит проводки корректировки: на каждую действующую строку - счет склада на amount с
 // номенклатурой, складом и количеством (излишек - дебет, недостача - кредит; значения со знаком как сохранены); затем
 // парная проводка излишков (кредит from_account на -PairSurplus) и недостач (дебет to_account на +PairShortage),
-// каждая - только если есть строки своего направления, с контрагентом журнала.
+// каждая - только если есть строки своего направления. Набор аналитик журнала ставит InventEntries.
 func inventCorrectionEntries(j InventJournal, p InventPostPlan) []InventEntry {
 	effective, _, _ := correctionDirections(j.Lines)
 	entries := make([]InventEntry, 0, len(effective)+4)
@@ -206,12 +206,12 @@ func inventCorrectionEntries(j InventJournal, p InventPostPlan) []InventEntry {
 			ItemID: l.Item.ID, LocationID: loc, Qty: l.Qty}, Currency: stock.Currency.ID, Field: FieldInventFromLocation, Line: i})
 	}
 	if p.HasSurplus {
-		entries = append(entries, InventEntry{BatchLineInput: BatchLineInput{AccountID: j.FromAccount.ID, Amount: -p.PairSurplus,
-			CounterpartyID: j.Counterparty.ID}, Currency: j.FromAccount.Currency.ID, Field: FieldInventFromAccount, Line: -1, Pair: true})
+		entries = append(entries, InventEntry{BatchLineInput: BatchLineInput{AccountID: j.FromAccount.ID, Amount: -p.PairSurplus},
+			Currency: j.FromAccount.Currency.ID, Field: FieldInventFromAccount, Line: -1, Pair: true})
 	}
 	if p.HasShortage {
-		entries = append(entries, InventEntry{BatchLineInput: BatchLineInput{AccountID: j.ToAccount.ID, Amount: p.PairShortage,
-			CounterpartyID: j.Counterparty.ID}, Currency: j.ToAccount.Currency.ID, Field: FieldInventToAccount, Line: -1, Pair: true})
+		entries = append(entries, InventEntry{BatchLineInput: BatchLineInput{AccountID: j.ToAccount.ID, Amount: p.PairShortage},
+			Currency: j.ToAccount.Currency.ID, Field: FieldInventToAccount, Line: -1, Pair: true})
 	}
 	return entries
 }

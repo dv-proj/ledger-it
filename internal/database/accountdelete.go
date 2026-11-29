@@ -58,7 +58,6 @@ var accountRefs = expandAccountRefs([]struct{ table, columns, usage, doc string 
 	{"contract_work_amend", "new_income_account_id old_income_account_id", ledger.UsageContracts, contractOfBatch},
 	{"contract_vendor_amend", "new_expense_account_id old_expense_account_id", ledger.UsageContracts, contractOfBatch},
 	{"contract_salary_account", colAccount, ledger.UsageSalaryAccounts, docSelf},
-	{tableCounterparties, "income_account_id writeoff_account_id", ledger.UsageCounterparties, docSelf},
 	{tableItemGroups, "expense_account_id income_account_id cost_account_id", ledger.UsageItemGroups, docSelf},
 	{"period_close_setting", "income_account_id expense_account_id", ledger.UsagePeriodClose, docSelf},
 	{"location", colAccount, ledger.UsageLocations, docSelf},

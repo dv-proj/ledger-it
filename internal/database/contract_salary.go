@@ -12,26 +12,25 @@ import (
 
 // salaryAccountSelect - запрос видов начислений и удержаний; после него добавляется условие WHERE (или оно
 // пропускается). Порядок столбцов - как в scanSalaryAccount.
-const salaryAccountSelect = `SELECT s.id, s.name, a.id, a.full_code, a.name, c.id, c.symbol, c.name, c.denom, s.direction,
+var salaryAccountSelect = `SELECT s.id, s.name, a.id, a.full_code, a.name, c.id, c.symbol, c.name, c.denom, s.direction,
 	        EXISTS (SELECT 1 FROM contract_salary_trans st WHERE st.salary_account_id = s.id),
-	        cp.id, cp.full_code, cp.name
+	        ` + analyticSetRefCols("s.analytic_set_id") + `
 	FROM contract_salary_account s
 	JOIN ledger_accounts a ON a.id = s.account_id
-	JOIN currency c ON c.id = a.currency_id
-	LEFT JOIN counterparty cp ON cp.id = s.counterparty_id`
+	JOIN currency c ON c.id = a.currency_id`
 
 // scanSalaryAccount читает столбцы salaryAccountSelect.
 func scanSalaryAccount(sc scanner, s *ledger.SalaryAccount) error {
 	var (
 		direction string
-		cp        nullCounterpartyRef
+		cp        nullAnalyticSetRef
 	)
 	dst := []any{&s.ID, &s.Name, &s.Account.ID, &s.Account.FullCode, &s.Account.Name, &s.Account.Currency.ID,
 		&s.Account.Currency.Symbol, &s.Account.Currency.Name, &s.Account.Currency.Denom, &direction, &s.InUse}
 	if err := sc.Scan(append(dst, cp.dest()...)...); err != nil {
 		return err
 	}
-	s.Direction, s.Counterparty = ledger.SalaryDirection(direction), cp.ref()
+	s.Direction, s.AnalyticSet = ledger.SalaryDirection(direction), cp.ref()
 	return nil
 }
 
@@ -83,7 +82,7 @@ func (s *Service) GetSalaryAccount(ctx context.Context, id ledger.SalaryAccountI
 }
 
 // CreateSalaryAccount добавляет вид начисления или удержания. Проверяет название (непустое, уникальное), счет (есть,
-// не виртуальный и не торговый), направление и необязательного контрагента по умолчанию (есть в справочнике); при
+// не виртуальный и не торговый), направление и необязательного набора аналитик по умолчанию (есть в справочнике); при
 // нарушениях возвращает их и ничего не сохраняет.
 func (s *Service) CreateSalaryAccount(ctx context.Context, in ledger.SalaryAccountInput) (ledger.SalaryAccount,
 	[]ledger.Violation, error) {
@@ -91,7 +90,7 @@ func (s *Service) CreateSalaryAccount(ctx context.Context, in ledger.SalaryAccou
 }
 
 // UpdateSalaryAccount изменяет вид начисления или удержания (правила - как при создании). Существующие строки
-// выплат не меняются: счет и контрагент копируются в строку при ее сохранении. Неизвестный id - ErrSalaryAccountNotFound.
+// выплат не меняются: счет и набор аналитик копируются в строку при ее сохранении. Неизвестный id - ErrSalaryAccountNotFound.
 func (s *Service) UpdateSalaryAccount(ctx context.Context, id ledger.SalaryAccountID,
 	in ledger.SalaryAccountInput) (ledger.SalaryAccount, []ledger.Violation, error) {
 	if id <= 0 {
@@ -101,7 +100,7 @@ func (s *Service) UpdateSalaryAccount(ctx context.Context, id ledger.SalaryAccou
 }
 
 // salaryAccountDBViolations проверяет значения вида id (0 - новый), не требующие чтения счета: ввод без БД, уникальность
-// названия и существование контрагента по умолчанию.
+// названия и существование набора аналитик по умолчанию.
 func salaryAccountDBViolations(ctx context.Context, q queryer, id ledger.SalaryAccountID,
 	in ledger.SalaryAccountInput) ([]ledger.Violation, error) {
 	vs := ledger.SalaryAccountInputViolations(in)
@@ -115,13 +114,13 @@ func salaryAccountDBViolations(ctx context.Context, q queryer, id ledger.SalaryA
 			vs = append(vs, ledger.SalaryAccountNameDuplicate(in.Name))
 		}
 	}
-	if in.CounterpartyID != 0 {
-		known, err := exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM counterparty WHERE id = ?)`, int64(in.CounterpartyID))
+	if in.AnalyticSetID != 0 {
+		known, err := analyticSetExists(ctx, q, in.AnalyticSetID)
 		if err != nil {
 			return nil, err
 		}
 		if !known {
-			vs = append(vs, ledger.SalaryAccountCounterpartyUnknown(in.CounterpartyID))
+			vs = append(vs, ledger.SalaryAccountAnalyticSetUnknown(in.AnalyticSetID))
 		}
 	}
 	return vs, nil
@@ -161,8 +160,8 @@ func saveSalaryAccountTx(ctx context.Context, tx *sql.Tx, id ledger.SalaryAccoun
 	if id == 0 {
 		var res sql.Result
 		if res, err = tx.ExecContext(ctx, `INSERT INTO contract_salary_account (name, account_id, currency_id, direction,
-		  counterparty_id) VALUES (?, ?, ?, ?, ?)`, in.Name, int64(acc.ID), string(acc.Currency.ID), string(in.Direction),
-			nullableID(int64(in.CounterpartyID))); err != nil {
+		  analytic_set_id) VALUES (?, ?, ?, ?, ?)`, in.Name, int64(acc.ID), string(acc.Currency.ID), string(in.Direction),
+			nullableID(int64(in.AnalyticSetID))); err != nil {
 			return ledger.SalaryAccount{}, nil, fmt.Errorf("insert salary account: %w", err)
 		}
 		var n int64
@@ -171,8 +170,8 @@ func saveSalaryAccountTx(ctx context.Context, tx *sql.Tx, id ledger.SalaryAccoun
 		}
 		id = ledger.SalaryAccountID(n)
 	} else if _, err = tx.ExecContext(ctx, `UPDATE contract_salary_account SET name = ?, account_id = ?, currency_id = ?,
-	  direction = ?, counterparty_id = ? WHERE id = ?`, in.Name, int64(acc.ID), string(acc.Currency.ID), string(in.Direction),
-		nullableID(int64(in.CounterpartyID)), int64(id)); err != nil {
+	  direction = ?, analytic_set_id = ? WHERE id = ?`, in.Name, int64(acc.ID), string(acc.Currency.ID), string(in.Direction),
+		nullableID(int64(in.AnalyticSetID)), int64(id)); err != nil {
 		return ledger.SalaryAccount{}, nil, fmt.Errorf("update salary account %d: %w", id, err)
 	}
 	saved, err := getSalaryAccount(ctx, tx, id)

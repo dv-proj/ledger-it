@@ -6,7 +6,7 @@ import "common.proto";
 
 option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
 
-// InheritedFlag - наследуемый признак счета («вести по контрагентам», «денежный счет»).
+// InheritedFlag - наследуемый признак счета («денежный счет»).
 enum InheritedFlag {
   // Наследовать от родителя: действует значение ближайшего предка с заданным значением, если такого нет -
   // «нет» (значение по умолчанию; в БД NULL).
@@ -91,13 +91,9 @@ message AccountInput {
   string currency_id = 4;
   // Вид счета: нужен только у счета верхнего уровня; у потомка берется от родителя (иное значение - нарушение).
   string kind_id = 5;
-  // Признак «вести по контрагентам»: INHERIT - взять у ближайшего предка с заданным значением
-  // (если такого нет - «нет»). У торгового счета значение YES недопустимо.
-  InheritedFlag counterparty_required = 6;
-  // Контрагент по умолчанию: подставляется во фронтенде в новую проводку при выборе счета (его можно
-  // изменить); 0 - не задан, тогда действует значение ближайшего предка с заданным (как у
-  // counterparty_required).
-  int64 default_counterparty_id = 7;
+  // Набор аналитик по умолчанию: подставляется во фронтенде в новую проводку при выборе счета (его можно
+  // изменить); 0 - не задан, тогда действует значение ближайшего предка с заданным.
+  int64 default_analytic_set_id = 7;
   // Признак «денежный счет» (касса, банковские счета, карты, в том числе кредитные): INHERIT - взять у
   // ближайшего предка с заданным значением (если такого нет - «нет»). В документе «Движение по счету» приход
   // с денежного корр. счета - нарушение error.account_movement_money_income: перевод между денежными счетами
@@ -123,11 +119,11 @@ message DeleteAccountRequest {
 // error.account_code_duplicate {full_code}, error.account_currency_unknown {id}, error.account_currency_locked,
 // error.account_kind_unknown {id}, error.account_kind_mismatch, error.account_parent_unknown {id},
 // error.account_parent_cycle, error.account_trading_locked (код, валюта, родитель и вид счета вида trading -
-// торгового счета валюты и виртуальной группы), error.account_counterparty_trading,
+// торгового счета валюты и виртуальной группы),
 // error.account_trading_duplicate {currency_id} (поле "currency_id" при создании, "kind_id" при смене вида корня:
-// у валюты уже есть торговый счет); поле "default_counterparty_id": error.account_default_counterparty_unknown {id};
-// поле "kind_id": error.account_kind_referenced (счет или счет его поддерева задан счетом источника поступлений
-// или счета списания контрагента, либо счетом учета по умолчанию группы номенклатуры - торговым его сделать нельзя).
+// у валюты уже есть торговый счет); поле "default_analytic_set_id": error.account_default_analytic_set_unknown {id};
+// поле "kind_id": error.account_kind_referenced (счет или счет его поддерева задан счетом учета по умолчанию группы
+// номенклатуры - торговым его сделать нельзя).
 message AccountResult {
   Account account = 1;
   repeated Violation violations = 2;
@@ -182,15 +178,11 @@ message Account {
   bool is_trading = 14;
   // Полный код счета: коды предков и самого счета через '~'.
   string full_code = 15;
-  // Собственное значение признака «вести по контрагентам» (INHERIT - не задано).
-  InheritedFlag counterparty_required = 16;
-  // Действующее значение: собственное либо ближайшего предка с заданным значением; иначе false.
-  bool counterparty_required_effective = 17;
-  // Собственный контрагент по умолчанию; пусто (id = 0), если не задан.
-  CounterpartyRef default_counterparty = 18;
-  // Действующий контрагент по умолчанию: собственный либо ближайшего предка с заданным; пусто, если
+  // Собственный набор аналитик по умолчанию; пусто (id = 0), если не задан.
+  AnalyticSetRef default_analytic_set = 18;
+  // Действующий набор аналитик по умолчанию: собственный либо ближайшего предка с заданным; пусто, если
   // нет ни у счета, ни у предков.
-  CounterpartyRef default_counterparty_effective = 19;
+  AnalyticSetRef default_analytic_set_effective = 19;
   // true у виртуального счета (группа торговых счетов): его нельзя выбрать в проводке. Только чтение:
   // через AccountInput не задается и не меняется.
   bool is_virtual = 20;

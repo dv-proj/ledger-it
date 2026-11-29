@@ -7,8 +7,8 @@ export interface GridLine {
   key: number
   // текст поля счета (полный код)
   account: string
-  // текст поля контрагента (полный код); пусто - контрагент не выбран
-  counterparty: string
+  // текст поля набора аналитик (полный код); пусто - набор аналитик не выбран
+  analyticSet: string
   // суммы в целых единицах валюты счета; заполнено не более одного из полей
   debit: string
   credit: string
@@ -22,10 +22,10 @@ export interface GridLine {
   note: string
 }
 
-export const emptyLine = (key: number): GridLine => ({key, account: '', counterparty: '', debit: '', credit: '', location: '', item: '', qty: '', note: ''})
+export const emptyLine = (key: number): GridLine => ({key, account: '', analyticSet: '', debit: '', credit: '', location: '', item: '', qty: '', note: ''})
 
 export const isEmptyLine = (l: GridLine): boolean =>
-  l.account.trim() === '' && l.counterparty.trim() === '' && l.debit.trim() === '' && l.credit.trim() === '' && l.location === '' && l.item === '' && l.qty.trim() === '' && l.note.trim() === ''
+  l.account.trim() === '' && l.analyticSet.trim() === '' && l.debit.trim() === '' && l.credit.trim() === '' && l.location === '' && l.item === '' && l.qty.trim() === '' && l.note.trim() === ''
 
 /**
  * Сумма проводки в минимальных единицах со знаком: дебет положительный, кредит отрицательный.
@@ -57,8 +57,8 @@ export function ensureTrailingEmpty(lines: readonly GridLine[], nextKey: () => n
 export interface ResolvedAccount {
   accountId: string
   digits: number
-  // id выбранного контрагента; '0' - не выбран
-  counterpartyId: string
+  // id выбранного набора аналитик; '0' - не выбран
+  analyticSetId: string
   // id места хранения и номенклатуры; '0' - не выбраны
   locationId: string
   itemId: string
@@ -76,9 +76,9 @@ export function sentLines(lines: readonly GridLine[], resolve: (line: GridLine) 
   const sent: SentLines = {inputs: [], keys: []}
   for (const line of lines) {
     if (isEmptyLine(line)) continue
-    const {accountId, digits, counterpartyId, locationId, itemId, qty} = resolve(line)
+    const {accountId, digits, analyticSetId, locationId, itemId, qty} = resolve(line)
     sent.inputs.push({
-      account_id: accountId, amount: toSignedMinor(line.debit, line.credit, digits, separator), counterparty_id: counterpartyId,
+      account_id: accountId, amount: toSignedMinor(line.debit, line.credit, digits, separator), analytic_set_id: analyticSetId,
       location_id: locationId, item_id: itemId, qty, note: line.note,
     })
     sent.keys.push(line.key)
@@ -87,19 +87,19 @@ export function sentLines(lines: readonly GridLine[], resolve: (line: GridLine) 
 }
 
 // Нарушения, разнесенные по строкам таблицы (ключ строки) и общие
-export type LinePart = 'account' | 'amount' | 'counterparty' | 'location' | 'item' | 'qty'
+export type LinePart = 'account' | 'amount' | 'analyticSet' | 'location' | 'item' | 'qty'
 
 export interface MappedViolations {
   rows: Map<number, Record<LinePart, Violation[]>>
   general: Violation[]
 }
 
-const LINE_FIELD = /^lines\[(\d+)]\.(account_id|amount|counterparty_id|location_id|item_id|qty)$/
+const LINE_FIELD = /^lines\[(\d+)]\.(account_id|amount|analytic_set_id|location_id|item_id|qty)$/
 const FIELD_PART: Record<string, LinePart> = {
-  account_id: 'account', amount: 'amount', counterparty_id: 'counterparty', location_id: 'location', item_id: 'item', qty: 'qty',
+  account_id: 'account', amount: 'amount', analytic_set_id: 'analyticSet', location_id: 'location', item_id: 'item', qty: 'qty',
 }
 
-/** Нарушения "lines[i].<поле>" (счет, сумма, контрагент, место хранения, номенклатура, количество) привязываются к строке по номеру в отправленном списке; остальные - общие. */
+/** Нарушения "lines[i].<поле>" (счет, сумма, набор аналитик, место хранения, номенклатура, количество) привязываются к строке по номеру в отправленном списке; остальные - общие. */
 export function mapViolations(violations: readonly Violation[], keys: readonly number[]): MappedViolations {
   const mapped: MappedViolations = {rows: new Map(), general: []}
   for (const v of violations) {
@@ -109,7 +109,7 @@ export function mapViolations(violations: readonly Violation[], keys: readonly n
       mapped.general.push(v)
       continue
     }
-    const entry = mapped.rows.get(key) ?? {account: [], amount: [], counterparty: [], location: [], item: [], qty: []}
+    const entry = mapped.rows.get(key) ?? {account: [], amount: [], analyticSet: [], location: [], item: [], qty: []}
     entry[FIELD_PART[m[2]!]!].push(v)
     mapped.rows.set(key, entry)
   }
@@ -141,12 +141,12 @@ export function currencyTotals(entries: readonly {currency: Currency; amount: st
 }
 
 /**
- * Подстановка контрагента по умолчанию при выборе счета строки.
- * current - текст поля контрагента, auto - он был подставлен автоматически и пользователь его не менял,
- * defaultText - контрагент по умолчанию нового счета ('' - подставлять нечего, в том числе когда счет не требует контрагента).
+ * Подстановка набора аналитик по умолчанию при выборе счета строки.
+ * current - текст поля набора аналитик, auto - он был подставлен автоматически и пользователь его не менял,
+ * defaultText - набор аналитик по умолчанию нового счета ('' - подставлять нечего).
  * Пустое поле заполняется; подставленное ранее значение заменяется; введенное пользователем не трогается.
  */
-export function applyDefaultCounterparty(current: string, auto: boolean, defaultText: string): {text: string; auto: boolean} {
+export function applyDefaultAnalyticSet(current: string, auto: boolean, defaultText: string): {text: string; auto: boolean} {
   if (current.trim() === '' || auto) return {text: defaultText, auto: defaultText !== ''}
   return {text: current, auto: false}
 }

@@ -21,12 +21,11 @@ type ChartAccount struct {
 	// Currency - валюта счёта, отличная от валюты БД по умолчанию; пусто - валюта по умолчанию. Валюта
 	// должна быть в справочнике валют БД; код валюты добавляется к названию счёта.
 	Currency CurrencyID
-	// CounterpartyRequired - признак "вести по контрагентам"; по умолчанию - наследовать.
-	CounterpartyRequired InheritedFlag
 	// MoneyAccount - признак "денежный счет"; по умолчанию - наследовать.
 	MoneyAccount InheritedFlag
-	// DefaultCounterparty - полный код контрагента по умолчанию (CounterpartyFullCode); пусто - не задан.
-	DefaultCounterparty string
+	// DefaultAnalyticValue - полный код значения аналитики (AnalyticValueFullCode), набор из которого задан счету по
+	// умолчанию; пусто - не задан.
+	DefaultAnalyticValue string
 	// PeriodClose - роль счета в закрытии периода (счет итога доходов или расходов, period_close_setting; субсчета
 	// валют создает закрытие); пусто - нет.
 	PeriodClose PeriodCloseRole
@@ -95,21 +94,15 @@ func subIn(code AccountCode, slug string, currency CurrencyID) ChartAccount {
 	return a
 }
 
-// requiring задает счету плана признак "вести по контрагентам".
-func requiring(a ChartAccount, r InheritedFlag) ChartAccount {
-	a.CounterpartyRequired = r
-	return a
-}
-
 // money задает счету плана признак "денежный счет".
 func money(a ChartAccount) ChartAccount {
 	a.MoneyAccount = FlagYes
 	return a
 }
 
-// withDefaultCounterparty задает счету плана контрагента по умолчанию (по полному коду).
-func withDefaultCounterparty(a ChartAccount, fullCode string) ChartAccount {
-	a.DefaultCounterparty = fullCode
+// withDefaultAnalyticValue задает счету плана набор аналитик по умолчанию из одного значения (по полному коду).
+func withDefaultAnalyticValue(a ChartAccount, fullCode string) ChartAccount {
+	a.DefaultAnalyticValue = fullCode
 	return a
 }
 
@@ -143,27 +136,23 @@ func buildChart(withChildren bool, foreign [2]CurrencyID) []ChartAccount {
 					subIn("foreign_second", "bank_foreign_account", foreign[1]))),
 			},
 			// Кредит банка - счет договора вида «Кредит».
-			KindLiabilities: {money(sub("credit_card", "credit_card")), requiring(sub("loans", "loans"), FlagYes),
-				sub("bank_loan", "bank_loan")},
+			KindLiabilities: {money(sub("credit_card", "credit_card")), sub("loans", "loans"), sub("bank_loan", "bank_loan")},
 			// Счета итога закрытия периода; субсчета валют под ними создает закрытие тестовых данных.
 			KindEquity: slices.Concat([]ChartAccount{sub("opening", "opening_balances")},
 				retained([2]AccountCode{"retained_income", "retained_expenses"})),
-			// Зарплата и проценты по вкладам ведутся по контрагентам: начисления по договорам идут с работодателем,
-			// проценты по вкладам - с банком.
-			KindIncome: {requiring(sub("salary", "salary"), FlagYes), sub("interest", "interest"),
-				requiring(sub("deposit_interest", "deposit_interest"), FlagYes), subIn("freelance", "freelance", foreign[1])},
+			KindIncome: {sub("salary", "salary"), sub("interest", "interest"), sub("deposit_interest", "deposit_interest"),
+				subIn("freelance", "freelance", foreign[1])},
 			KindExpenses: {
 				sub("food", "food"),
-				// Признак задан на группе "да"; у субсчета utilities он переопределен на "нет", у rent наследуется.
-				withDefaultCounterparty(requiring(sub("housing", "housing", sub("rent", "rent"),
-					requiring(sub("utilities", "utilities"), FlagNo)), FlagYes),
-					CounterpartyFullCode(TestCounterpartyPartners, TestCounterpartyLandlord)),
+				// Набор по умолчанию (арендодатель) задан на группе и наследуется субсчетами.
+				withDefaultAnalyticValue(sub("housing", "housing", sub("rent", "rent"), sub("utilities", "utilities")),
+					TestCounterpartyFullCode(TestCounterpartyPartners, TestCounterpartyLandlord)),
 				sub("transport", "transport"),
-				// Налоги и взносы с зарплаты (удержания по договорам вида «Работа»): ведутся по контрагентам.
-				requiring(sub("taxes", "taxes"), FlagYes),
+				// Налоги и взносы с зарплаты (удержания по договорам вида «Работа»).
+				sub("taxes", "taxes"),
 				sub("travel", "travel", subIn("abroad", "travel_abroad", foreign[0])),
-				// Проценты и пени по кредитам банка: ведутся по контрагентам (в проводку попадает банк).
-				requiring(sub("loan_interest", "loan_interest"), FlagYes),
+				// Проценты и пени по кредитам банка.
+				sub("loan_interest", "loan_interest"),
 			},
 		}
 	}
@@ -208,38 +197,42 @@ func DefaultChart() []ChartAccount { return buildChart(false, [2]CurrencyID{}) }
 // валютах (TestForeignCurrencies для валюты БД по умолчанию def).
 func TestChart(def CurrencyID) []ChartAccount { return buildChart(true, TestForeignCurrencies(def)) }
 
-// ChartCounterparty - контрагент справочника, создаваемый вместе с БД; NameKey - ключ перевода названия.
-type ChartCounterparty struct {
-	// Code - код сегмента (не зависит от языка БД).
-	Code     CounterpartyCode
+// ChartAnalyticValue - значение аналитики, создаваемое вместе с БД; NameKey - ключ перевода названия.
+type ChartAnalyticValue struct {
+	// Code - сегмент кода (не зависит от языка БД).
+	Code     AnalyticValueCode
 	NameKey  string
-	Children []ChartCounterparty
+	Children []ChartAnalyticValue
 }
 
-// Коды контрагентов тестового справочника.
+// Коды значений аналитики COUNTERPARTY тестовых данных (бывший тестовый справочник контрагентов).
 const (
-	TestCounterpartyPartners   CounterpartyCode = "PARTNERS"
-	TestCounterpartyLandlord   CounterpartyCode = "LANDLORD"
-	TestCounterpartyFriend     CounterpartyCode = "FRIEND"
-	TestCounterpartyEmployer   CounterpartyCode = "EMPLOYER"
-	TestCounterpartyTax        CounterpartyCode = "TAX"
-	TestCounterpartyUnion      CounterpartyCode = "UNION"
-	TestCounterpartyBank       CounterpartyCode = "BANK"
-	testCounterpartyNamePrefix                  = "counterparty."
+	TestCounterpartyPartners   AnalyticValueCode = "PARTNERS"
+	TestCounterpartyLandlord   AnalyticValueCode = "LANDLORD"
+	TestCounterpartyFriend     AnalyticValueCode = "FRIEND"
+	TestCounterpartyEmployer   AnalyticValueCode = "EMPLOYER"
+	TestCounterpartyTax        AnalyticValueCode = "TAX"
+	TestCounterpartyUnion      AnalyticValueCode = "UNION"
+	TestCounterpartyBank       AnalyticValueCode = "BANK"
+	testCounterpartyNamePrefix                   = "counterparty."
 )
 
-// cp создает контрагента справочника; ключ названия - "counterparty.<slug>", slug - код в нижнем регистре.
-func cp(code CounterpartyCode, children ...ChartCounterparty) ChartCounterparty {
-	return ChartCounterparty{Code: code, NameKey: testCounterpartyNamePrefix + strings.ToLower(string(code)), Children: children}
+// cp создает значение аналитики COUNTERPARTY тестовых данных; ключ названия - "counterparty.<slug>", slug - код в
+// нижнем регистре.
+func cp(code AnalyticValueCode, children ...ChartAnalyticValue) ChartAnalyticValue {
+	return ChartAnalyticValue{Code: code, NameKey: testCounterpartyNamePrefix + strings.ToLower(string(code)), Children: children}
 }
 
-// DefaultCounterparties возвращает справочник контрагентов новой БД: пустой.
-func DefaultCounterparties() []ChartCounterparty { return nil }
+// TestCounterpartyFullCode возвращает полный код значения аналитики COUNTERPARTY тестовых данных по сегментам.
+func TestCounterpartyFullCode(segments ...AnalyticValueCode) string {
+	return AnalyticValueFullCode(CounterpartyAnalyticCode, segments...)
+}
 
-// TestCounterparties возвращает небольшое дерево контрагентов тестовых данных: группа "Партнеры" (арендодатель,
-// друг), работодатель, налоговая служба, профсоюз и банк (контрагент договоров вклада) верхнего уровня.
-func TestCounterparties() []ChartCounterparty {
-	return []ChartCounterparty{
+// TestCounterpartyValues возвращает дерево значений аналитики COUNTERPARTY тестовых данных: группа "Партнеры"
+// (арендодатель, друг), работодатель, налоговая служба, профсоюз и банк (договоры вклада и кредита) верхнего уровня.
+// Каждое значение получает набор аналитик из одного этого значения.
+func TestCounterpartyValues() []ChartAnalyticValue {
+	return []ChartAnalyticValue{
 		cp(TestCounterpartyPartners, cp(TestCounterpartyLandlord), cp(TestCounterpartyFriend)),
 		cp(TestCounterpartyEmployer),
 		cp(TestCounterpartyTax),

@@ -88,23 +88,15 @@ func docTradingAccounts(ctx context.Context, q queryer, h, w ledger.CurrencyID, 
 	return acc, vs, nil
 }
 
-// accountPostingFlags - действующие признаки счета, нужные разноске документов.
-type accountPostingFlags struct {
-	counterpartyRequired bool
-	money                bool
-	defaultCounterparty  ledger.CounterpartyID
-}
-
 // placeholders возвращает список из n параметров запроса для IN: "?, ?, ?" (n > 0).
 func placeholders(n int) string {
 	return `?` + strings.Repeat(`, ?`, n-1)
 }
 
-// readAccountPostingFlags читает одним запросом действующие признаки «вести по контрагентам», «денежный счет» и
-// контрагента по умолчанию счетов ids (нулевые и повторы пропускаются). Счета нет в БД - ошибка с sql.ErrNoRows.
-func readAccountPostingFlags(ctx context.Context, q rowsQueryer,
-	ids []ledger.AccountID) (map[ledger.AccountID]accountPostingFlags, error) {
-	res := make(map[ledger.AccountID]accountPostingFlags, len(ids))
+// readMoneyAccounts читает одним запросом действующий признак «денежный счет» счетов ids (нулевые и повторы
+// пропускаются). Счета нет в БД - ошибка с sql.ErrNoRows.
+func readMoneyAccounts(ctx context.Context, q rowsQueryer, ids []ledger.AccountID) (map[ledger.AccountID]bool, error) {
+	res := make(map[ledger.AccountID]bool, len(ids))
 	var args []any
 	seen := make(map[ledger.AccountID]bool, len(ids))
 	for _, id := range ids {
@@ -116,41 +108,26 @@ func readAccountPostingFlags(ctx context.Context, q rowsQueryer,
 	if len(args) == 0 {
 		return res, nil
 	}
-	err := scanRows(ctx, q, `SELECT a.id, `+effectiveCounterpartyRequired+`, `+effectiveMoneyAccount+`, `+
-		effectiveDefaultCounterpartyID+` FROM ledger_accounts a WHERE a.id IN (`+placeholders(len(args))+`)`, args,
+	err := scanRows(ctx, q, `SELECT a.id, `+effectiveMoneyAccount+` FROM ledger_accounts a WHERE a.id IN (`+
+		placeholders(len(args))+`)`, args,
 		func(scan func(...any) error) error {
 			var (
-				id ledger.AccountID
-				f  accountPostingFlags
-				cp sql.NullInt64
+				id    ledger.AccountID
+				money bool
 			)
-			if err := scan(&id, &f.counterpartyRequired, &f.money, &cp); err != nil {
+			if err := scan(&id, &money); err != nil {
 				return err
 			}
-			f.defaultCounterparty = ledger.CounterpartyID(cp.Int64)
-			res[id] = f
+			res[id] = money
 			return nil
 		})
 	if err != nil {
-		return nil, fmt.Errorf("read posting settings of accounts: %w", err)
+		return nil, fmt.Errorf("read money flags of accounts: %w", err)
 	}
 	for id := range seen {
 		if _, ok := res[id]; !ok {
-			return nil, fmt.Errorf("read posting settings of account %d: %w", id, sql.ErrNoRows)
+			return nil, fmt.Errorf("read money flag of account %d: %w", id, sql.ErrNoRows)
 		}
-	}
-	return res, nil
-}
-
-// counterpartyRequiredOf читает действующий признак "вести по контрагентам" счетов ids (нулевые пропускаются).
-func counterpartyRequiredOf(ctx context.Context, q rowsQueryer, ids []ledger.AccountID) (map[ledger.AccountID]bool, error) {
-	flags, err := readAccountPostingFlags(ctx, q, ids)
-	if err != nil {
-		return nil, err
-	}
-	res := make(map[ledger.AccountID]bool, len(flags))
-	for id, f := range flags {
-		res[id] = f.counterpartyRequired
 	}
 	return res, nil
 }

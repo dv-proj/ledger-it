@@ -1,23 +1,23 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {accountService, counterpartyService, databaseService, exchangeRateService, inventService, itemService, locationService} from '@/api/rpc'
+import {accountService, analyticService, databaseService, exchangeRateService, inventService, itemService, locationService} from '@/api/rpc'
 import {choose, openPicker, pickerLabel, pickerValues, pressBrowse} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import InventEditDialog from './InventEditDialog.vue'
-import {counterparties, exchangeAccounts, itemList, journal, kwd, locationList, settings, usd, uzs, violation} from './testData'
+import {analyticSets, exchangeAccounts, itemList, journal, kwd, locationList, settings, usd, uzs, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn(), listDatabaseCurrencies: vi.fn()},
   exchangeRateService: {resolveRate: vi.fn()},
   accountService: {listAccounts: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   locationService: {listLocations: vi.fn()},
   itemService: {listItems: vi.fn()},
   inventService: {
-    listInventOperations: vi.fn(), resolveInventDefaults: vi.fn(), createInventJournal: vi.fn(), updateInventJournal: vi.fn(),
+    listInventOperations: vi.fn(), createInventJournal: vi.fn(), updateInventJournal: vi.fn(),
     postInventJournal: vi.fn(), unpostInventJournal: vi.fn(),
   },
 }))
@@ -51,11 +51,10 @@ describe('InventEditDialog', () => {
     dialogs.closeMessage()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: itemList})
     vi.mocked(inventService.listInventOperations).mockResolvedValue({operations: [{id: 'income', label: 'Receipt'}]})
-    vi.mocked(inventService.resolveInventDefaults).mockResolvedValue({pair_account: undefined, pair_currency: undefined})
     vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: [usd, uzs, kwd]})
     vi.mocked(exchangeRateService.resolveRate).mockResolvedValue({found: true, from_amount: '1', to_amount: '130'})
     await useShell().refreshSettings()
@@ -66,7 +65,7 @@ describe('InventEditDialog', () => {
     expect(w.find('.dialog-title-text').text()).toBe('New item receipt journal')
     expect(w.findAll('[data-test=line]')).toHaveLength(1)
     expect(w.find('[data-test=operation]').exists()).toBe(false)
-    expect(pickerLabel(w.find('[data-test=counterparty]'))).toBe('— not set —')
+    expect(pickerLabel(w.find('[data-test=analyticSet]'))).toBe('— not set —')
     await openPicker(w.find('[data-test=pair-account]'))
     expect(pickerValues()).toEqual(['', '1', '2', '3', '4', '5'])
   })
@@ -121,15 +120,6 @@ describe('InventEditDialog', () => {
     expect(vi.mocked(inventService.createInventJournal).mock.calls[0]![0].amount_sum).toBe('130000')
   })
 
-  it('prefills the pair account from the counterparty', async () => {
-    vi.mocked(inventService.resolveInventDefaults).mockResolvedValue({pair_account: {id: '4', full_code: '20', name: 'Bank'}, pair_currency: usd})
-    const w = await mountDialog()
-    await choose(w.find('[data-test=counterparty]'), '1')
-    await flushPromises()
-    expect(vi.mocked(inventService.resolveInventDefaults).mock.calls[0]![0]).toEqual({counterparty_id: '1', operation_id: 'income', location_id: '0', currency_id: 'USD'})
-    expect(pickerLabel(w.find('[data-test=pair-account]'))).toBe('20')
-  })
-
   it('maps the unused location violation and has no stock account fields', async () => {
     vi.mocked(inventService.createInventJournal).mockResolvedValue({journal: undefined, violations: [violation('from_location_id', 'error.invent_field_unused')]})
     const w = await mountDialog()
@@ -181,14 +171,14 @@ describe('InventEditDialog', () => {
     expect(w.text()).not.toContain('Select a location.')
   })
 
-  it('opens the catalogs in pick mode with "..." for counterparty, location and item', async () => {
+  it('opens the catalogs in pick mode with "..." for analytic set, location and item', async () => {
     const dialogs = useDialogs()
     const w = await mountDialog()
-    await pressBrowse(w.find('[data-test=counterparty]'))
-    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['counterparties'])
+    await pressBrowse(w.find('[data-test=analyticSet]'))
+    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['analyticSets'])
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '3')
     await flushPromises()
-    expect(pickerLabel(w.find('[data-test=counterparty]'))).toBe('B')
+    expect(pickerLabel(w.find('[data-test=analyticSet]'))).toBe('B')
     await pressBrowse(w.find('[data-test=location]'))
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '2')
     await flushPromises()
@@ -229,8 +219,8 @@ describe('InventEditDialog', () => {
     const w = await mountDialog(journal('5', {posted: true, ledger_batch_id: '3'}))
     expect(w.find('.dialog-title-text').text()).toBe('Item receipt journal (posted)')
     expect(w.find('[data-test=view-notice]').exists()).toBe(true)
-    expect(w.find('[data-test=counterparty]').element.tagName).toBe('SPAN')
-    expect(w.find('[data-test=counterparty]').text()).toBe('A Alpha')
+    expect(w.find('[data-test=analyticSet]').element.tagName).toBe('SPAN')
+    expect(w.find('[data-test=analyticSet]').text()).toBe('A Alpha')
     expect(w.find('[data-test=add-line]').exists()).toBe(false)
     expect(w.find('footer button[type=submit]').exists()).toBe(false)
     expect(w.find('[data-test=save-and-post]').exists()).toBe(false)
@@ -270,14 +260,14 @@ describe('InventEditDialog', () => {
     it('stays open on posting violations and maps invent_field to the field', async () => {
       vi.mocked(inventService.updateInventJournal).mockResolvedValue(ok())
       vi.mocked(inventService.postInventJournal).mockResolvedValue({journal: undefined, violations: [
-        violation('lines[0].counterparty_id', 'error.invent_counterparty_unknown', {id: '5', invent_field: 'counterparty_id'}),
+        violation('lines[0].analytic_set_id', 'error.invent_analytic_set_unknown', {id: '5', invent_field: 'analytic_set_id'}),
         violation('from_account_id', 'error.invent_header_account_required'),
       ]})
       const w = await mountDialog(journal('9'))
       await saveAndPost(w)
       expect(w.emitted('close')).toBeUndefined()
       expect(w.emitted('saved')![0]).toEqual(['9'])
-      expect(w.text()).toContain('Unknown counterparty: 5.')
+      expect(w.text()).toContain('Unknown analytic set: 5.')
       expect(w.text()).toContain('Select the account.')
     })
   })

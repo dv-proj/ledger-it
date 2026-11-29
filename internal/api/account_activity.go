@@ -52,13 +52,13 @@ func (s *AccountActivityService) GetAccountActivity(ctx context.Context,
 	return res, nil
 }
 
-// accountActivityLineToProto переводит строку отчета в сообщение API: контрагент передается всегда (id = 0 - не
+// accountActivityLineToProto переводит строку отчета в сообщение API: набор аналитик передается всегда (id = 0 - не
 // выбран), место хранения и номенклатура - только если заданы.
 func accountActivityLineToProto(l ledger.AccountActivityLine) *ledgerpb.AccountActivityLine {
 	line := &ledgerpb.AccountActivityLine{TransId: l.TransID, BatchId: int64(l.BatchID), DateTime: l.DateTime,
 		Operation: operationToProto(l.Operation), Posted: l.Posted, BatchNotes: l.BatchNotes,
 		Account: accountRefToProto(l.Account), Currency: currencyToProto(l.Currency), Amount: int64(l.Amount),
-		Counterparty: counterpartyRefToProto(l.Counterparty), Note: l.Note, Qty: int64(l.Qty),
+		AnalyticSet: analyticSetRefToProto(l.AnalyticSet), Note: l.Note, Qty: int64(l.Qty),
 		BalanceBefore: int64(l.BalanceBefore), BalanceAfter: int64(l.BalanceAfter)}
 	if l.Location.ID != 0 {
 		line.Location = locationRefToProto(l.Location)

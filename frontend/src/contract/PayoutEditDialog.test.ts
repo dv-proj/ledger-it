@@ -1,19 +1,19 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {accountService, contractSalaryAccountService, contractService, counterpartyService, databaseService} from '@/api/rpc'
+import {accountService, contractSalaryAccountService, contractService, analyticService, databaseService} from '@/api/rpc'
 import {choose, openPicker, pickerLabel, pickerValues} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {parseMoment} from '@/format/datetime'
 import PayoutEditDialog from './PayoutEditDialog.vue'
-import {contract, counterparties, exchangeAccounts, payout, payoutLine, salaryAccounts, settings, violation} from './testData'
+import {contract, analyticSets, exchangeAccounts, payout, payoutLine, salaryAccounts, settings, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listAccounts: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   contractSalaryAccountService: {listSalaryAccounts: vi.fn()},
   contractService: {createPayout: vi.fn(), updatePayout: vi.fn(), postContractBatch: vi.fn(), unpostContractBatch: vi.fn()},
 }))
@@ -46,7 +46,7 @@ describe('PayoutEditDialog', () => {
     useDialogs().closeMessage()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(contractSalaryAccountService.listSalaryAccounts).mockResolvedValue({salary_accounts: salaryAccounts})
     await useShell().refreshSettings()
   })
@@ -95,27 +95,27 @@ describe('PayoutEditDialog', () => {
     expect(pickerLabel(cell(plain, 'line-account'))).toBe('10:01')
   })
 
-  it('prefills the line counterparty from the salary kind, leaves it empty without one and keeps a manual choice', async () => {
+  it('prefills the line analytic set from the salary kind, leaves it empty without one and keeps a manual choice', async () => {
     const w = await mountDialog()
-    expect(w.findAll('th').map((h) => h.text())).toContain('Counterparty')
-    expect(pickerLabel(cell(w, 'line-counterparty'))).toBe('— contract counterparty —')
+    expect(w.findAll('th').map((h) => h.text())).toContain('Analytics')
+    expect(pickerLabel(cell(w, 'line-analytic-set'))).toBe('— contract analytics —')
     await choose(cell(w, 'salary'), '2')
-    expect(pickerLabel(cell(w, 'line-counterparty'))).toBe('B')
+    expect(pickerLabel(cell(w, 'line-analytic-set'))).toBe('B')
     await choose(cell(w, 'salary'), '1')
-    expect(pickerLabel(cell(w, 'line-counterparty'))).toBe('— contract counterparty —')
-    await choose(cell(w, 'line-counterparty'), '1')
+    expect(pickerLabel(cell(w, 'line-analytic-set'))).toBe('— contract analytics —')
+    await choose(cell(w, 'line-analytic-set'), '1')
     await choose(cell(w, 'salary'), '2')
-    expect(pickerLabel(cell(w, 'line-counterparty'))).toBe('A')
+    expect(pickerLabel(cell(w, 'line-analytic-set'))).toBe('A')
   })
 
-  it('shows the backend violation of the line counterparty at the field', async () => {
-    vi.mocked(contractService.createPayout).mockResolvedValue({batch: undefined, violations: [violation('lines[0].counterparty_id', 'error.contract_counterparty_unknown', {id: '9'})]})
+  it('shows the backend violation of the line analytic set at the field', async () => {
+    vi.mocked(contractService.createPayout).mockResolvedValue({batch: undefined, violations: [violation('lines[0].analytic_set_id', 'error.contract_analytic_set_unknown', {id: '9'})]})
     const w = await mountDialog()
     await choose(cell(w, 'salary'), '1')
     await cell(w, 'amount').setValue('5')
     await save(w)
     expect(lineRow(w).findAll('.cell-error')).toHaveLength(1)
-    await choose(cell(w, 'line-counterparty'), '1')
+    await choose(cell(w, 'line-analytic-set'), '1')
     expect(lineRow(w).findAll('.cell-error')).toHaveLength(0)
   })
 
@@ -233,7 +233,7 @@ describe('PayoutEditDialog', () => {
     expect(call.contract_id).toBe('1')
     expect(call.payout).toMatchObject({
       note: 'hello', account_id: '4',
-      lines: [{salary_account_id: '1', account_id: '0', counterparty_id: '0', amount: '100000'}, {salary_account_id: '2', account_id: '4', counterparty_id: '3', amount: '13050'}],
+      lines: [{salary_account_id: '1', account_id: '0', analytic_set_id: '0', amount: '100000'}, {salary_account_id: '2', account_id: '4', analytic_set_id: '3', amount: '13050'}],
     })
     expect(call.payout!.lines).toHaveLength(2)
     expect(call.payout!.date_time).toMatch(/^\d{14}$/)
@@ -254,7 +254,7 @@ describe('PayoutEditDialog', () => {
     await save(w)
     const call = vi.mocked(contractService.updatePayout).mock.calls[0]![0]
     expect(call.id).toBe('4')
-    expect(call.payout!.lines).toEqual([{salary_account_id: '1', account_id: '2', counterparty_id: '0', amount: '100000'}, {salary_account_id: '2', account_id: '4', counterparty_id: '3', amount: '13000'}])
+    expect(call.payout!.lines).toEqual([{salary_account_id: '1', account_id: '2', analytic_set_id: '0', amount: '100000'}, {salary_account_id: '2', account_id: '4', analytic_set_id: '3', amount: '13000'}])
   })
 
   it('shows the backend violations at the header and line fields and in the general list', async () => {
@@ -309,7 +309,7 @@ describe('PayoutEditDialog', () => {
     expect(w.find('[data-test=add-line]').exists()).toBe(false)
     expect(w.findAll('[data-test=line]')).toHaveLength(2)
     expect(lineRow(w).findAll('td').map((c) => c.text()).slice(0, 5)).toEqual(['Wage', 'Accrual', '10:01 Cash', '', '1000,00 $'])
-    expect(lineRow(w, 1).find('[data-test=line-counterparty]').text()).toBe('B Beta')
+    expect(lineRow(w, 1).find('[data-test=line-analytic-set]').text()).toBe('B Beta')
     expect((w.find('[data-test=note]').element as HTMLInputElement).readOnly).toBe(true)
     await w.find('[data-test=unpost]').trigger('click')
     await flushPromises()

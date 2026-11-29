@@ -42,8 +42,8 @@ message AccountActivityLine {
   AccountRef account = 7;
   Currency currency = 8;
   int64 amount = 9;
-  // Контрагент; id = 0 - не выбран.
-  CounterpartyRef counterparty = 10;
+  // Набор аналитик проводки; id = 0 - не задан.
+  AnalyticSetRef analytic_set = 10;
   // Примечание проводки (ledger_trans.note).
   string note = 11;
   // Место хранения, номенклатура и количество (как в BatchLine); пусто - нет.

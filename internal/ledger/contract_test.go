@@ -54,7 +54,7 @@ func contractKeys(vs []Violation) []string {
 }
 
 func TestContractInputViolations(t *testing.T) {
-	ok := ContractInput{CounterpartyID: 1, Kind: ContractKindWork, Currency: "USD", DateStart: 20260101, DateEnd: 20260131}
+	ok := ContractInput{AnalyticSetID: 1, Kind: ContractKindWork, Currency: "USD", DateStart: 20260101, DateEnd: 20260131}
 	if vs := ContractInputViolations(ok); len(vs) != 0 {
 		t.Errorf("valid input: %v", vs)
 	}
@@ -64,7 +64,7 @@ func TestContractInputViolations(t *testing.T) {
 		want []string
 	}{
 		{"empty", func(in *ContractInput) { *in = ContractInput{} },
-			[]string{"counterparty_id=error.contract_counterparty_required", "kind_id=error.contract_kind_required",
+			[]string{"analytic_set_id=error.contract_analytic_set_required", "kind_id=error.contract_kind_required",
 				"currency_id=error.contract_currency_required"}},
 		{"bad dates", func(in *ContractInput) { in.DateStart, in.DateEnd = 20261301, 20260230 },
 			[]string{"date_start=error.contract_date_invalid", "date_end=error.contract_date_invalid"}},
@@ -109,7 +109,7 @@ func TestSalaryAccountInputViolations(t *testing.T) {
 func payoutFixture() (Contract, ContractBatch) {
 	cur := Currency{ID: "USD", Denom: 100}
 	acc := func(id AccountID) InventAccount { return InventAccount{AccountRef: AccountRef{ID: id}, Currency: cur} }
-	c := Contract{ID: 1, Counterparty: CounterpartyRef{ID: 7}, State: ContractState{ID: ContractOpen}, Currency: cur}
+	c := Contract{ID: 1, AnalyticSet: AnalyticSetRef{ID: 7}, State: ContractState{ID: ContractOpen}, Currency: cur}
 	b := ContractBatch{ID: 3, ContractID: 1, Account: acc(9), Lines: []ContractLine{
 		{Account: acc(10), Amount: -1000}, {Account: acc(11), Amount: -200}, {Account: acc(12), Amount: 300}}}
 	return c, b
@@ -121,18 +121,14 @@ func TestContractPayoutNetAndLines(t *testing.T) {
 	if len(vs) != 0 || net != 900 {
 		t.Fatalf("net = %d, violations = %v, want 900 and none", net, vs)
 	}
-	// Контрагент строки (если задан) - в проводку счета с признаком; без признака - пусто; пустой контрагент строки -
-	// контрагент договора; счет выплаты - контрагент договора, если у счета есть признак.
-	b.Lines[0].Counterparty = CounterpartyRef{ID: 21}
-	b.Lines[2].Counterparty = CounterpartyRef{ID: 22}
-	lines := ContractPayoutLines(c, b, net, map[AccountID]bool{10: true, 11: true, 9: true})
-	want := []BatchLineInput{{AccountID: 10, Amount: -1000, CounterpartyID: 21}, {AccountID: 11, Amount: -200, CounterpartyID: 7},
-		{AccountID: 12, Amount: 300}, {AccountID: 9, Amount: 900, CounterpartyID: 7}}
+	// Набор аналитик строки (если сохранен) - в проводку строки, иначе набор договора; счет выплаты - набор договора.
+	b.Lines[0].AnalyticSet = AnalyticSetRef{ID: 21}
+	b.Lines[2].AnalyticSet = AnalyticSetRef{ID: 22}
+	lines := ContractPayoutLines(c, b, net)
+	want := []BatchLineInput{{AccountID: 10, Amount: -1000, AnalyticSetID: 21}, {AccountID: 11, Amount: -200, AnalyticSetID: 7},
+		{AccountID: 12, Amount: 300, AnalyticSetID: 22}, {AccountID: 9, Amount: 900, AnalyticSetID: 7}}
 	if !reflect.DeepEqual(lines, want) {
 		t.Errorf("lines = %+v, want %+v", lines, want)
-	}
-	if lines = ContractPayoutLines(c, b, net, nil); lines[0].CounterpartyID != 0 || lines[3].CounterpartyID != 0 {
-		t.Errorf("counterparties without the account flag: %+v", lines)
 	}
 	var sum Amount
 	for _, l := range lines {

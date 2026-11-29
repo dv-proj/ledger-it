@@ -97,9 +97,9 @@ type Exchange struct {
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	// Дата и время в UTC, целое YYYYMMDDhhmmss.
 	DateTime int64 `protobuf:"varint,2,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
-	// Контрагент обмена; пусто (id = 0), если не задан.
-	Counterparty *CounterpartyRef `protobuf:"bytes,3,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
-	Note         string           `protobuf:"bytes,4,opt,name=note,proto3" json:"note,omitempty"`
+	// Набор аналитик обмена; пусто (id = 0), если не задан.
+	AnalyticSet *AnalyticSetRef `protobuf:"bytes,3,opt,name=analytic_set,json=analyticSet,proto3" json:"analytic_set,omitempty"`
+	Note        string          `protobuf:"bytes,4,opt,name=note,proto3" json:"note,omitempty"`
 	// Операция главной книги, созданная разноской; 0 - не разнесен.
 	LedgerBatchId int64 `protobuf:"varint,5,opt,name=ledger_batch_id,json=ledgerBatchId,proto3" json:"ledger_batch_id,omitempty"`
 	// Обмен разнесен (ledger_batch_id != 0): менять и удалять нельзя до отмены разноски.
@@ -158,9 +158,9 @@ func (x *Exchange) GetDateTime() int64 {
 	return 0
 }
 
-func (x *Exchange) GetCounterparty() *CounterpartyRef {
+func (x *Exchange) GetAnalyticSet() *AnalyticSetRef {
 	if x != nil {
-		return x.Counterparty
+		return x.AnalyticSet
 	}
 	return nil
 }
@@ -214,19 +214,19 @@ func (x *Exchange) GetToAmount() int64 {
 	return 0
 }
 
-// ExchangeInput - значения обмена при создании/изменении. date_time = 0 - текущий момент. counterparty_id = 0 -
-// без контрагента.
+// ExchangeInput - значения обмена при создании/изменении. date_time = 0 - текущий момент. analytic_set_id = 0 -
+// без набора аналитик.
 type ExchangeInput struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	DateTime       int64                  `protobuf:"varint,1,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
-	CounterpartyId int64                  `protobuf:"varint,2,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
-	Note           string                 `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
-	FromAccountId  int64                  `protobuf:"varint,4,opt,name=from_account_id,json=fromAccountId,proto3" json:"from_account_id,omitempty"`
-	FromAmount     int64                  `protobuf:"varint,5,opt,name=from_amount,json=fromAmount,proto3" json:"from_amount,omitempty"`
-	ToAccountId    int64                  `protobuf:"varint,6,opt,name=to_account_id,json=toAccountId,proto3" json:"to_account_id,omitempty"`
-	ToAmount       int64                  `protobuf:"varint,7,opt,name=to_amount,json=toAmount,proto3" json:"to_amount,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DateTime      int64                  `protobuf:"varint,1,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
+	AnalyticSetId int64                  `protobuf:"varint,2,opt,name=analytic_set_id,json=analyticSetId,proto3" json:"analytic_set_id,omitempty"`
+	Note          string                 `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
+	FromAccountId int64                  `protobuf:"varint,4,opt,name=from_account_id,json=fromAccountId,proto3" json:"from_account_id,omitempty"`
+	FromAmount    int64                  `protobuf:"varint,5,opt,name=from_amount,json=fromAmount,proto3" json:"from_amount,omitempty"`
+	ToAccountId   int64                  `protobuf:"varint,6,opt,name=to_account_id,json=toAccountId,proto3" json:"to_account_id,omitempty"`
+	ToAmount      int64                  `protobuf:"varint,7,opt,name=to_amount,json=toAmount,proto3" json:"to_amount,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ExchangeInput) Reset() {
@@ -266,9 +266,9 @@ func (x *ExchangeInput) GetDateTime() int64 {
 	return 0
 }
 
-func (x *ExchangeInput) GetCounterpartyId() int64 {
+func (x *ExchangeInput) GetAnalyticSetId() int64 {
 	if x != nil {
-		return x.CounterpartyId
+		return x.AnalyticSetId
 	}
 	return 0
 }
@@ -514,19 +514,18 @@ func (x *ListExchangesResponse) GetExchanges() []*Exchange {
 }
 
 // ExchangeResult - итог создания/изменения/разноски/отмены разноски: обмен в актуальном виде либо нарушения.
-// Поля нарушений: "date_time", "counterparty_id", "from_account_id", "from_amount", "to_account_id", "to_amount",
+// Поля нарушений: "date_time", "analytic_set_id", "from_account_id", "from_amount", "to_account_id", "to_amount",
 // "id" (обмен в целом). Ключи (параметры в скобках): error.exchange_date_invalid, error.exchange_account_required,
 // error.exchange_account_unknown {id}, error.exchange_account_invalid {id} (виртуальный или торговый счет),
 // error.exchange_accounts_same {id} (поле "to_account_id"), error.exchange_same_currency {currency_id} (поле
-// "to_account_id"), error.exchange_amount_invalid, error.exchange_counterparty_unknown {id},
+// "to_account_id"), error.exchange_amount_invalid, error.exchange_analytic_set_unknown {id},
 // error.exchange_posted (изменение или удаление разнесенного обмена, поле "id"), error.exchange_already_posted и
 // error.exchange_not_posted (разноска и отмена, поле "id").
 // Нарушения разноски: error.exchange_trading_account_missing {currency_id} (у валюты счета нет торгового счета; поле
-// "from_account_id" или "to_account_id") и нарушения проведения строк операции (error.batch_counterparty_required
+// "from_account_id" или "to_account_id") и нарушения проведения строк операции (error.batch_account_required
 // и др., поле "lines[i].xxx", i: 0 - отдаю, 1 - торговый счет валюты "отдаю", 2 - получаю, 3 - торговый счет
 // валюты "получаю"); у них в params["exchange_field"] указано поле обмена, которое нужно исправить
-// (from_account_id, to_account_id или counterparty_id: контрагент счета "получаю" - контрагент обмена, иначе
-// контрагент счета по умолчанию, у счета "отдаю" - только контрагент счета по умолчанию).
+// (from_account_id, to_account_id или analytic_set_id). Набор аналитик обмена ставится во все проводки операции.
 type ExchangeResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Exchange      *Exchange              `protobuf:"bytes,1,opt,name=exchange,proto3" json:"exchange,omitempty"`
@@ -632,11 +631,11 @@ const file_exchange_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
 	"\tfull_code\x18\x02 \x01(\tR\bfullCode\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12,\n" +
-	"\bcurrency\x18\x04 \x01(\v2\x10.ledger.CurrencyR\bcurrency\"\xfa\x02\n" +
+	"\bcurrency\x18\x04 \x01(\v2\x10.ledger.CurrencyR\bcurrency\"\xf8\x02\n" +
 	"\bExchange\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
-	"\tdate_time\x18\x02 \x01(\x03R\bdateTime\x12;\n" +
-	"\fcounterparty\x18\x03 \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x12\x12\n" +
+	"\tdate_time\x18\x02 \x01(\x03R\bdateTime\x129\n" +
+	"\fanalytic_set\x18\x03 \x01(\v2\x16.ledger.AnalyticSetRefR\vanalyticSet\x12\x12\n" +
 	"\x04note\x18\x04 \x01(\tR\x04note\x12&\n" +
 	"\x0fledger_batch_id\x18\x05 \x01(\x03R\rledgerBatchId\x12\x16\n" +
 	"\x06posted\x18\x06 \x01(\bR\x06posted\x12:\n" +
@@ -646,10 +645,10 @@ const file_exchange_proto_rawDesc = "" +
 	"\n" +
 	"to_account\x18\t \x01(\v2\x17.ledger.ExchangeAccountR\ttoAccount\x12\x1b\n" +
 	"\tto_amount\x18\n" +
-	" \x01(\x03R\btoAmount\"\xf3\x01\n" +
+	" \x01(\x03R\btoAmount\"\xf2\x01\n" +
 	"\rExchangeInput\x12\x1b\n" +
-	"\tdate_time\x18\x01 \x01(\x03R\bdateTime\x12'\n" +
-	"\x0fcounterparty_id\x18\x02 \x01(\x03R\x0ecounterpartyId\x12\x12\n" +
+	"\tdate_time\x18\x01 \x01(\x03R\bdateTime\x12&\n" +
+	"\x0fanalytic_set_id\x18\x02 \x01(\x03R\ranalyticSetId\x12\x12\n" +
 	"\x04note\x18\x03 \x01(\tR\x04note\x12&\n" +
 	"\x0ffrom_account_id\x18\x04 \x01(\x03R\rfromAccountId\x12\x1f\n" +
 	"\vfrom_amount\x18\x05 \x01(\x03R\n" +
@@ -708,12 +707,12 @@ var file_exchange_proto_goTypes = []any{
 	(*ExchangeResult)(nil),         // 7: ledger.ExchangeResult
 	(*DeleteExchangeResponse)(nil), // 8: ledger.DeleteExchangeResponse
 	(*Currency)(nil),               // 9: ledger.Currency
-	(*CounterpartyRef)(nil),        // 10: ledger.CounterpartyRef
+	(*AnalyticSetRef)(nil),         // 10: ledger.AnalyticSetRef
 	(*Violation)(nil),              // 11: ledger.Violation
 }
 var file_exchange_proto_depIdxs = []int32{
 	9,  // 0: ledger.ExchangeAccount.currency:type_name -> ledger.Currency
-	10, // 1: ledger.Exchange.counterparty:type_name -> ledger.CounterpartyRef
+	10, // 1: ledger.Exchange.analytic_set:type_name -> ledger.AnalyticSetRef
 	0,  // 2: ledger.Exchange.from_account:type_name -> ledger.ExchangeAccount
 	0,  // 3: ledger.Exchange.to_account:type_name -> ledger.ExchangeAccount
 	2,  // 4: ledger.UpdateExchangeRequest.exchange:type_name -> ledger.ExchangeInput

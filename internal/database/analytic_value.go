@@ -300,7 +300,8 @@ func updateAnalyticValue(ctx context.Context, tx *sql.Tx, cur analyticValueNode,
 }
 
 // DeleteAnalyticValue удаляет значение без потомков вместе с наборами, в которые оно входит (каскад БД), и
-// закрывает дыру в нумерации вложенных множеств в одной транзакции. Иначе возвращает нарушения (поле "id").
+// закрывает дыру в нумерации вложенных множеств в одной транзакции. Иначе возвращает нарушения (поле "id"): нет
+// значения, есть потомки, используется набор со значением (в документах, проводках или настройках счетов).
 func (s *Service) DeleteAnalyticValue(ctx context.Context, id ledger.AnalyticValueID) ([]ledger.Violation, error) {
 	return inTxVs(ctx, s, "analytic value delete", func(tx *sql.Tx) ([]ledger.Violation, error) {
 		cur, found, err := readAnalyticValueNode(ctx, tx, id)
@@ -312,6 +313,13 @@ func (s *Service) DeleteAnalyticValue(ctx context.Context, id ledger.AnalyticVal
 		}
 		if cur.Rgt-cur.Lft > 1 {
 			return []ledger.Violation{ledger.AnalyticValueHasChildren(id)}, nil
+		}
+		used, err := analyticValueInUse(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if used {
+			return []ledger.Violation{ledger.AnalyticValueInUse(id)}, nil
 		}
 		if _, err = tx.ExecContext(ctx, `DELETE FROM analytic_value WHERE id = ?`, int64(id)); err != nil {
 			return nil, fmt.Errorf("delete analytic value %d: %w", id, err)

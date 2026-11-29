@@ -17,8 +17,8 @@ describe('toBatchRequest', () => {
     expect(req).toMatchObject({operation_ids: ['purch', 'sales'], number: '12'})
   })
 
-  it('passes the counterparty id and defaults to any', () => {
-    expect(toBatchRequest(EMPTY_BATCH_FILTER, 'DD.MM.YYYY', '0')?.counterparty_id).toBe('0')
-    expect(toBatchRequest(EMPTY_BATCH_FILTER, 'DD.MM.YYYY', '0', '7')?.counterparty_id).toBe('7')
+  it('passes the analytic set id and defaults to any', () => {
+    expect(toBatchRequest(EMPTY_BATCH_FILTER, 'DD.MM.YYYY', '0')?.analytic_set_id).toBe('0')
+    expect(toBatchRequest(EMPTY_BATCH_FILTER, 'DD.MM.YYYY', '0', '7')?.analytic_set_id).toBe('7')
   })
 })

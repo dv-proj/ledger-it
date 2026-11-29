@@ -2,7 +2,7 @@
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, ref, useId} from 'vue'
 import type {Account} from '@/api/gen/account'
-import type {Counterparty} from '@/api/gen/counterparty'
+import type {AnalyticSet} from '@/api/gen/analytic'
 import type {Exchange} from '@/api/gen/exchange'
 import {useBrowse} from '@/catalog/browse'
 import AmountInput from '@/components/AmountInput.vue'
@@ -16,23 +16,23 @@ import {useShell} from '@/shell/store'
 import {useExchangeForm} from './exchangeForm'
 
 // Редактор обмена валюты: создание (exchange не задан), изменение неразнесенного или просмотр разнесенного обмена
-// reloadCounterparties - перечитать список counterparties после работы с окном справочника (кнопка "...")
+// reloadAnalyticSets - перечитать список наборов аналитик после работы с окном справочника (кнопка "...")
 // reloadAccounts - перечитать список счетов после создания счета кнопкой "+"
-const props = withDefaults(defineProps<{ exchange?: Exchange; accounts: readonly Account[]; counterparties?: readonly Counterparty[]; reloadCounterparties?: () => Promise<void>; reloadAccounts?: () => Promise<void> }>(),
-  {exchange: undefined, counterparties: () => [], reloadCounterparties: undefined, reloadAccounts: undefined})
+const props = withDefaults(defineProps<{ exchange?: Exchange; accounts: readonly Account[]; analyticSets?: readonly AnalyticSet[]; reloadAnalyticSets?: () => Promise<void>; reloadAccounts?: () => Promise<void> }>(),
+  {exchange: undefined, analyticSets: () => [], reloadAnalyticSets: undefined, reloadAccounts: undefined})
 // saved - id обмена после сохранения/разноски/отмены разноски (по нему список выбирает строку)
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const shell = useShell()
-const form = useExchangeForm(props.exchange, () => props.accounts, () => props.counterparties)
-const {dateTime, counterparty, note, fromAccount, toAccount, fromAmount, toAmount, fromDigits, toDigits, fromMark, toMark, fromCurrency, toCurrency, viewOnly, busy, errors, generalErrors, tr} = form
+const form = useExchangeForm(props.exchange, () => props.accounts, () => props.analyticSets)
+const {dateTime, analyticSet, note, fromAccount, toAccount, fromAmount, toAmount, fromDigits, toDigits, fromMark, toMark, fromCurrency, toCurrency, viewOnly, busy, errors, generalErrors, tr} = form
 const formId = useId()
 const formEl = ref<HTMLElement | null>(null)
 // Окно со всеми нарушениями после неудачного сохранения/разноски/отмены разноски; подписи - как у полей формы
 const report = useFormViolationReport(form, {
   tr, root: formEl,
   captions: {
-    header: {date_time: 'exchanges.field.date_time', counterparty_id: 'exchanges.field.counterparty', from_account_id: 'exchanges.field.from_account',
+    header: {date_time: 'exchanges.field.date_time', analytic_set_id: 'exchanges.field.analytic_set', from_account_id: 'exchanges.field.from_account',
       from_amount: 'exchanges.field.from_amount', to_account_id: 'exchanges.field.to_account', to_amount: 'exchanges.field.to_amount'},
   },
 })
@@ -44,10 +44,10 @@ const postHint = computed(() => hotkeyHint(tr, 'dialog.hint.save_and_post', 'Ctr
 const unpostLabel = computed(() => tr('exchanges.button.unpost'))
 const unpostHint = computed(() => hotkeyHint(tr, 'dialog.hint.unpost', 'Shift+F9'))
 
-// Кнопка "...": окно справочника контрагентов в режиме выбора
+// Кнопка "...": окно справочника наборов аналитик в режиме выбора
 const browse = useBrowse()
-const browseCounterparty = (): Promise<void> =>
-  browse('counterparties', async () => void (await props.reloadCounterparties?.()), (id) => (counterparty.value = form.counterpartyCodeOf(id)))
+const browseAnalyticSet = (): Promise<void> =>
+  browse('analyticSets', async () => void (await props.reloadAnalyticSets?.()), (id) => (analyticSet.value = form.analyticSetCodeOf(id)))
 
 // Кнопка "..." у поля счета: окно счетов в режиме выбора (там же можно создать или изменить счет); после него список счетов
 // перечитывается и выбранный счет подставляется в поле
@@ -101,9 +101,9 @@ function onKeydown(e: KeyboardEvent): void {
         <DateTimeField v-model="dateTime" :id="f.id" :disabled="viewOnly" :invalid="f.invalid || !form.dateTimeValid.value" :described-by="f.describedBy"
                        :title="form.dateTimeValid.value ? undefined : form.dateTimeHint.value" :aria-label="tr('exchanges.field.date_time')"/>
       </FormField>
-      <FormField v-slot="f" :label="tr('exchanges.field.counterparty')" :error="errors.counterparty">
-        <PickerSelect :id="f.id" v-model="counterparty" state-key="counterparty" :options="form.counterpartyChoices.value" :empty-label="tr('picker.not_set')" browsable :disabled="viewOnly"
-                      :invalid="f.invalid" :described-by="f.describedBy" data-test="counterparty" @browse="browseCounterparty"/>
+      <FormField v-slot="f" :label="tr('exchanges.field.analytic_set')" :error="errors.analyticSet">
+        <PickerSelect :id="f.id" v-model="analyticSet" state-key="analyticSet" :options="form.analyticSetChoices.value" :empty-label="tr('picker.not_set')" browsable :disabled="viewOnly"
+                      :invalid="f.invalid" :described-by="f.describedBy" data-test="analyticSet" @browse="browseAnalyticSet"/>
       </FormField>
       <FormField v-slot="f" :label="tr('exchanges.field.from_account')" :error="errors.fromAccount">
         <PickerSelect :id="f.id" v-model="fromAccount" state-key="account" :options="form.accountChoices.value" :empty-label="tr('picker.not_set')" browsable :disabled="viewOnly"

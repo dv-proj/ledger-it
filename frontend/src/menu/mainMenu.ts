@@ -62,7 +62,6 @@ export function useMainMenu() {
       label: t('menu.references'),
       children: [
         withIcon(cmd['currencies.open']),
-        withIcon(cmd['counterparties.open']),
         withIcon(cmd['rates.open']),
         {id: 'sep.references', separator: true},
         withIcon(cmd['items.open']),

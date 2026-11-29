@@ -8,7 +8,7 @@ export interface InventRow {
   id: string
   dateTime: string
   operation: string
-  counterparty: string
+  analyticSet: string
   location: string
   account: string
   amount: string
@@ -82,7 +82,7 @@ export function inventRows(journals: readonly InventJournal[], fmt: InventRowFor
       id: j.id,
       dateTime: fmt.dateTime(j.date_time),
       operation: j.operation?.label ?? '',
-      counterparty: j.counterparty && j.counterparty.id !== '0' ? lineAccountText(j.counterparty.full_code, j.counterparty.name, fmt.codeSeparator) : '',
+      analyticSet: j.analytic_set && j.analytic_set.id !== '0' ? lineAccountText(j.analytic_set.code, j.analytic_set.name, fmt.codeSeparator) : '',
       location: transfer ? route(locationLabel(j.from_location), locationLabel(j.to_location)) : locationLabel(loc),
       // Перемещение: счета складов источника и получателя через стрелку
       account: transfer ? route(accountText(j.from_location_account), accountText(j.to_location_account))

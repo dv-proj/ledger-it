@@ -7,7 +7,6 @@ import AboutDialog from './AboutDialog.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import CreateDatabaseDialog from './CreateDatabaseDialog.vue'
 import MessageDialog from './MessageDialog.vue'
-import CounterpartiesDialog from '@/counterparties/CounterpartiesDialog.vue'
 import CurrenciesDialog from '@/currencies/CurrenciesDialog.vue'
 import ItemsDialog from '@/items/ItemsDialog.vue'
 import LocationsDialog from '@/locations/LocationsDialog.vue'
@@ -17,7 +16,7 @@ import UnitsDialog from '@/units/UnitsDialog.vue'
 import SettingsDialog from './SettingsDialog.vue'
 import {useDialogs} from './store'
 
-const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, currenciesOpen, counterpartiesOpen, locationsOpen, unitsOpen, itemsOpen, salaryAccountsOpen, analyticsOpen, analyticValuesOpen, analyticSetsOpen, pickers, finishPick, closeMessage, answerConfirm, closeAbout, closeCreateDatabase, closeSettings, closeRates, closeCurrencies, closeCounterparties, closeLocations, closeUnits, closeItems, closeSalaryAccounts, closeAnalytics, closeAnalyticValues, closeAnalyticSets} = useDialogs()
+const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, currenciesOpen, locationsOpen, unitsOpen, itemsOpen, salaryAccountsOpen, analyticsOpen, analyticValuesOpen, analyticSetsOpen, pickers, finishPick, closeMessage, answerConfirm, closeAbout, closeCreateDatabase, closeSettings, closeRates, closeCurrencies, closeLocations, closeUnits, closeItems, closeSalaryAccounts, closeAnalytics, closeAnalyticValues, closeAnalyticSets} = useDialogs()
 </script>
 
 <template>
@@ -26,7 +25,6 @@ const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, curre
   <SettingsDialog v-if="settingsOpen" @close="closeSettings"/>
   <RatesDialog v-if="ratesOpen" @close="closeRates"/>
   <CurrenciesDialog v-if="currenciesOpen" @close="closeCurrencies"/>
-  <CounterpartiesDialog v-if="counterpartiesOpen" @close="closeCounterparties"/>
   <LocationsDialog v-if="locationsOpen" @close="closeLocations"/>
   <UnitsDialog v-if="unitsOpen" @close="closeUnits"/>
   <ItemsDialog v-if="itemsOpen" @close="closeItems"/>
@@ -38,11 +36,11 @@ const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, curre
   <template v-for="p in pickers" :key="p.key">
     <UnitsDialog v-if="p.kind === 'units'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
     <CurrenciesDialog v-else-if="p.kind === 'currencies'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
-    <CounterpartiesDialog v-else-if="p.kind === 'counterparties'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
     <ItemsDialog v-else-if="p.kind === 'itemGroups'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
     <ItemsDialog v-else-if="p.kind === 'items'" pick-mode pick-target="item" @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
     <LocationsDialog v-else-if="p.kind === 'locations'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
     <SalaryAccountsDialog v-else-if="p.kind === 'salaryAccounts'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
+    <AnalyticSetsDialog v-else-if="p.kind === 'analyticSets'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
     <AnalyticValuesDialog v-else-if="p.kind === 'analyticValues'" pick-mode :analytic-id="p.context" @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
     <AccountsDialog v-else-if="p.kind === 'accounts'" @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
   </template>

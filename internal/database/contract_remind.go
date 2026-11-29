@@ -260,7 +260,7 @@ func (s *Service) ListNearestContractOperations(ctx context.Context, notifyOnly 
 		if due == nil {
 			continue
 		}
-		res = append(res, ledger.NearestContractOperation{ContractID: c.ID, Kind: c.Kind, Counterparty: c.Counterparty, Note: c.Note,
+		res = append(res, ledger.NearestContractOperation{ContractID: c.ID, Kind: c.Kind, AnalyticSet: c.AnalyticSet, Note: c.Note,
 			Operation: due.Operation, Date: due.Date, Overdue: due.Overdue})
 	}
 	ledger.SortNearestContractOperations(res)

@@ -6,7 +6,7 @@ import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import ExchangeEditDialog from './ExchangeEditDialog.vue'
-import {counterparties, exchange, exchangeAccounts, settings, violation} from './testData'
+import {analyticSets, exchange, exchangeAccounts, settings, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
@@ -17,7 +17,7 @@ vi.mock('@/api/rpc', () => ({
 
 const mounted: VueWrapper[] = []
 const mountDialog = async (e?: ReturnType<typeof exchange>) => {
-  const w = mount(ExchangeEditDialog, {props: {exchange: e, accounts: exchangeAccounts, counterparties}, attachTo: document.body})
+  const w = mount(ExchangeEditDialog, {props: {exchange: e, accounts: exchangeAccounts, analyticSets}, attachTo: document.body})
   mounted.push(w)
   await flushPromises()
   return w
@@ -46,17 +46,17 @@ describe('ExchangeEditDialog', () => {
     vi.resetAllMocks()
     setLanguage('en_US')
     useDialogs().closeMessage()
-    useDialogs().closeCounterparties()
+    useDialogs().closeAnalyticSets()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     await useShell().refreshSettings()
   })
 
-  it('starts with disabled amounts, today and no counterparty; the accounts picker hides virtual and trading accounts', async () => {
+  it('starts with disabled amounts, today and no analytic set; the accounts picker hides virtual and trading accounts', async () => {
     const w = await mountDialog()
     expect(w.find('.dialog-title-text').text()).toBe('New currency exchange')
     expect(amount(w, 'from').attributes('disabled')).toBeDefined()
     expect(amount(w, 'to').attributes('disabled')).toBeDefined()
-    expect(pickerLabel(w.find('[data-test=counterparty]'))).toBe('— not set —')
+    expect(pickerLabel(w.find('[data-test=analyticSet]'))).toBe('— not set —')
     expect((w.find('input[type=text]').element as HTMLInputElement).value).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/)
     await openPicker(w.find('[data-test=from-account]'))
     expect(pickerValues()).toEqual(['', '10', '10:01', '10:02', '20', '30'])
@@ -80,13 +80,13 @@ describe('ExchangeEditDialog', () => {
     const w = await mountDialog()
     await choose(w.find('[data-test=from-account]'), '10:01')
     await choose(w.find('[data-test=to-account]'), '30')
-    await choose(w.find('[data-test=counterparty]'), 'A:1')
+    await choose(w.find('[data-test=analyticSet]'), 'A:1')
     await amount(w, 'from').setValue('12,5')
     await amount(w, 'to').setValue('3,2')
     await w.find('[data-test=note]').setValue('fx')
     await save(w)
     expect(vi.mocked(exchangeService.createExchange).mock.calls[0]![0]).toMatchObject({
-      from_account_id: '2', from_amount: '1250', to_account_id: '5', to_amount: '3200', counterparty_id: '2', note: 'fx',
+      from_account_id: '2', from_amount: '1250', to_account_id: '5', to_amount: '3200', analytic_set_id: '2', note: 'fx',
     })
     expect(w.emitted('saved')![0]).toEqual(['9'])
     expect(w.emitted('close')).toHaveLength(1)
@@ -97,12 +97,12 @@ describe('ExchangeEditDialog', () => {
       violation('from_account_id', 'error.exchange_account_required'),
       violation('to_account_id', 'error.exchange_accounts_same'),
       violation('from_amount', 'error.exchange_amount_invalid'),
-      violation('lines[0].counterparty_id', 'error.batch_counterparty_required', {exchange_field: 'counterparty_id'}),
+      violation('lines[0].analytic_set_id', 'error.batch_analytic_set_unknown', {exchange_field: 'analytic_set_id'}),
     ]})
     const w = await mountDialog()
     await save(w)
     const errors = w.findAll('.field').map((f) => f.find('.error').exists() ? f.find('.error').text() : '')
-    expect(errors[1]).toContain('counterparty')
+    expect(errors[1]).toContain('Unknown analytic set')
     expect(errors[2]).toBe('Select an account.')
     expect(errors[3]).toBe('The amount must be greater than zero.')
     expect(errors[4]).toBe('The source and destination accounts must differ.')
@@ -122,21 +122,21 @@ describe('ExchangeEditDialog', () => {
     expect(vi.mocked(exchangeService.updateExchange).mock.calls[0]![0]).toMatchObject({id: '4', exchange: {from_amount: '1050', to_amount: '130000'}})
   })
 
-  it('opens the counterparties window in pick mode with "...", reloads the list and fills the field', async () => {
+  it('opens the analytic sets window in pick mode with "...", reloads the list and fills the field', async () => {
     const dialogs = useDialogs()
-    const reloadCounterparties = vi.fn().mockResolvedValue(undefined)
+    const reloadAnalyticSets = vi.fn().mockResolvedValue(undefined)
     const w = await mountDialog()
-    await w.setProps({reloadCounterparties})
-    await pressBrowse(w.find('[data-test=counterparty]'))
-    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['counterparties'])
+    await w.setProps({reloadAnalyticSets})
+    await pressBrowse(w.find('[data-test=analyticSet]'))
+    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['analyticSets'])
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '3')
     await flushPromises()
-    expect(reloadCounterparties).toHaveBeenCalledTimes(1)
-    expect(pickerLabel(w.find('[data-test=counterparty]'))).toBe('B')
+    expect(reloadAnalyticSets).toHaveBeenCalledTimes(1)
+    expect(pickerLabel(w.find('[data-test=analyticSet]'))).toBe('B')
   })
 
   describe('posted exchange', () => {
-    const fields = (w: VueWrapper) => ['from-account', 'to-account', 'counterparty', 'from-amount', 'to-amount', 'note'].map((n) => w.find(`[data-test=${n}]`).attributes('disabled') !== undefined)
+    const fields = (w: VueWrapper) => ['from-account', 'to-account', 'analyticSet', 'from-amount', 'to-amount', 'note'].map((n) => w.find(`[data-test=${n}]`).attributes('disabled') !== undefined)
 
     it('opens read-only with the notice, unpost and close buttons; Ctrl+Enter sends nothing', async () => {
       const w = await mountDialog(exchange('4', {posted: true}))
@@ -207,7 +207,7 @@ describe('ExchangeEditDialog', () => {
       vi.mocked(exchangeService.createExchange).mockResolvedValue({exchange: exchange('9'), violations: []})
       vi.mocked(exchangeService.updateExchange).mockResolvedValue({exchange: exchange('9'), violations: []})
       vi.mocked(exchangeService.postExchange).mockResolvedValueOnce({exchange: undefined, violations: [
-        violation('lines[0].counterparty_id', 'error.exchange_counterparty_unknown', {id: '5', exchange_field: 'counterparty_id'}),
+        violation('lines[0].analytic_set_id', 'error.exchange_analytic_set_unknown', {id: '5', exchange_field: 'analytic_set_id'}),
         violation('from_account_id', 'error.exchange_trading_account_missing', {currency_id: 'USD'}),
         violation('lines[1].amount', 'error.exchange_amount_invalid'),
       ]}).mockResolvedValueOnce({exchange: exchange('9', {posted: true}), violations: []})
@@ -220,17 +220,17 @@ describe('ExchangeEditDialog', () => {
       const list = document.body.querySelector('[data-test=violations-list]')
       expect(document.body.textContent).toContain('The document was not posted')
       expect(Array.from(list!.querySelectorAll('li')).map((li) => li.textContent)).toEqual([
-        expect.stringMatching(/^Counterparty: Unknown counterparty/),
+        expect.stringMatching(/^Analytics: Unknown analytic set/),
         'From account: Currency USD has no trading account.',
         'The amount must be greater than zero.',
       ])
       ;(document.body.querySelector('[data-test=violations-ok]') as HTMLElement).click()
       await flushPromises()
       expect(document.body.querySelector('[data-test=violations-list]')).toBeNull()
-      expect(document.activeElement).toBe(w.find('[data-test=counterparty]').element)
+      expect(document.activeElement).toBe(w.find('[data-test=analyticSet]').element)
       expect(w.find('.dialog-title-text').text()).toBe('Currency exchange')
       const errors = w.findAll('.field').map((f) => f.find('.error').exists() ? f.find('.error').text() : '')
-      expect(errors[1]).toContain('Unknown counterparty')
+      expect(errors[1]).toContain('Unknown analytic set')
       expect(errors[2]).toBe('Currency USD has no trading account.')
       expect(w.find('[data-test=general-errors]').text()).toBe('The amount must be greater than zero.')
       await saveAndPost(w)

@@ -15,10 +15,10 @@ const fmt = {codeSeparator: ':', dateFormat: 'DD.MM.YYYY', decimalSeparator: ','
 describe('contract rows', () => {
   beforeEach(() => setLanguage('en_US'))
 
-  it('formats the row texts: labels from the DB, counterparty code and name, dates in the DB format', () => {
+  it('formats the row texts: labels from the DB, analytic set code and name, dates in the DB format', () => {
     const [row] = contractRows([contract('7')], fmt)
     expect(row).toEqual({
-      id: '7', kind: 'Work', state: 'Open', stateId: 'open', counterparty: 'A Alpha', currency: 'USD', dateStart: '01.11.2026', dateEnd: '31.12.2026', overdue: false, balance: '', debt: false, available: '', overLimit: false, rate: '', note: 'note7', notifyDate: '', notifyOverdue: false, notifyOperation: '',
+      id: '7', kind: 'Work', state: 'Open', stateId: 'open', analyticSet: 'A Alpha', currency: 'USD', dateStart: '01.11.2026', dateEnd: '31.12.2026', overdue: false, balance: '', debt: false, available: '', overLimit: false, rate: '', note: 'note7', notifyDate: '', notifyOverdue: false, notifyOperation: '',
     })
   })
 
@@ -64,9 +64,9 @@ describe('contract rows', () => {
     expect([late!.notifyDate, late!.notifyOverdue]).toEqual(['20.11.2026', true])
   })
 
-  it('shows empty dates and a missing counterparty as empty text', () => {
-    const [row] = contractRows([contract('3', {date_start: '0', date_end: '0', counterparty: undefined})], fmt)
-    expect(row).toMatchObject({dateStart: '', dateEnd: '', counterparty: ''})
+  it('shows empty dates and a missing analytic set as empty text', () => {
+    const [row] = contractRows([contract('3', {date_start: '0', date_end: '0', analytic_set: undefined})], fmt)
+    expect(row).toMatchObject({dateStart: '', dateEnd: '', analyticSet: ''})
   })
 })
 
@@ -152,10 +152,10 @@ describe('contract dates', () => {
 
 describe('contract filter', () => {
   it('turns the empty filter into a request without restrictions', () => {
-    expect(toContractRequest(EMPTY_CONTRACT_FILTER)).toEqual({number: '', kind_id: '', state_id: '', counterparty_id: '0'})
+    expect(toContractRequest(EMPTY_CONTRACT_FILTER)).toEqual({number: '', kind_id: '', state_id: '', analytic_set_id: '0'})
   })
 
   it('passes the chosen values', () => {
-    expect(toContractRequest({number: '12', kind: 'work', state: 'open', counterparty: '3'})).toEqual({number: '12', kind_id: 'work', state_id: 'open', counterparty_id: '3'})
+    expect(toContractRequest({number: '12', kind: 'work', state: 'open', analyticSet: '3'})).toEqual({number: '12', kind_id: 'work', state_id: 'open', analytic_set_id: '3'})
   })
 })

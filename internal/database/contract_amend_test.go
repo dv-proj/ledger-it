@@ -47,14 +47,14 @@ func TestContractEditLockedAfterOpen(t *testing.T) {
 	if got, vs, err := env.svc.UpdateContract(env.ctx, w.ID, in, false); err != nil || len(vs) > 0 || got.Note != "changed" {
 		t.Fatalf("note change: %+v, violations = %+v, err = %v", got, vs, err)
 	}
-	in.CounterpartyID, in.DateStart, in.DateEnd = env.bank, 20260102, 0
+	in.AnalyticSetID, in.DateStart, in.DateEnd = env.bank, 20260102, 0
 	in.Work = &ledger.ContractWorkInput{Salary: 100, IncomeAccountID: env.plain}
 	_, vs, err := env.svc.UpdateContract(env.ctx, w.ID, in, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	locked := "=" + ledger.KeyContractTermsLocked
-	wantKeys(t, "work terms", vs, "counterparty_id"+locked, "date_start"+locked, "date_end"+locked, "work.salary"+locked,
+	wantKeys(t, "work terms", vs, "analytic_set_id"+locked, "date_start"+locked, "date_end"+locked, "work.salary"+locked,
 		"work.income_account_id"+locked)
 	d := env.openDep(false)
 	din := env.depIn(true)
@@ -296,8 +296,8 @@ func TestPayoutLineDefaultAccount(t *testing.T) {
 	}
 }
 
-// Прочий платеж по вкладу: счет оплаты по умолчанию - счет зачисления, проводки Дт счет расхода (с банком, если счет
-// ведется по контрагентам) / Кт счет оплаты, остаток вклада не меняется; нарушения.
+// Прочий платеж по вкладу: счет оплаты по умолчанию - счет зачисления, проводки Дт счет расхода / Кт счет оплаты
+// (обе с набором аналитик банка), остаток вклада не меняется; нарушения.
 func TestDepositOtherPayment(t *testing.T) {
 	env := newDepositEnv(t)
 	c := env.openDep(true)
@@ -318,9 +318,9 @@ func TestDepositOtherPayment(t *testing.T) {
 	}
 	before := env.balanceOf(c)
 	posted := env.postP(b.ID)
-	if got := env.glCounterparties(posted); !reflect.DeepEqual(got, map[ledger.AccountID][]ledger.CounterpartyID{
-		env.tax: {env.bank}, env.pay: {0}}) {
-		t.Errorf("ledger counterparties = %v", got)
+	if got := env.glAnalyticSets(posted); !reflect.DeepEqual(got, map[ledger.AccountID][]ledger.AnalyticSetID{
+		env.tax: {env.bank}, env.pay: {env.bank}}) {
+		t.Errorf("ledger analyticSets = %v", got)
 	}
 	if gl := env.batchOf(posted.BatchID); gl.Operation.ID != ledger.ContractOtherPayment || gl.Lines[0].Amount != 30 || gl.Lines[1].Amount != -30 {
 		t.Errorf("ledger batch = %+v", gl)

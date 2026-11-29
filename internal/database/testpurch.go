@@ -29,7 +29,7 @@ type tdDocLine struct {
 	qty, units int64
 }
 
-// tdDoc - тестовая закупка или продажа: момент, ключ примечания, счет шапки (nil - по умолчанию от контрагента), сумма
+// tdDoc - тестовая закупка или продажа: момент, ключ примечания, счет шапки (путь слагов), сумма
 // в валюте склада в целых единицах валюты БД (0 - вычисляется: валюта шапки совпадает с валютой склада), строки и
 // признак разноски.
 type tdDoc struct {
@@ -46,13 +46,13 @@ type tdDoc struct {
 // проводки); черновик. Дни 23-24 прошлого месяца, моменты различны.
 func testPurchases() []tdDoc {
 	return []tdDoc{
-		{3, 23, 9, 11, "testdata.purch_goods", nil, 0,
+		{3, 23, 9, 11, "testdata.purch_goods", tdChecking, 0,
 			[]tdDocLine{{tdNotebookKey, 20, 40}, {tdFlourKey, 10, 30}}, true},
-		{3, 23, 13, 27, "testdata.purch_expensed", nil, 0,
+		{3, 23, 13, 27, "testdata.purch_expensed", tdChecking, 0,
 			[]tdDocLine{{tdServiceKey, 1, 25}, {tdCementKey, 30, 60}}, true},
 		{3, 24, 10, 43, "testdata.purch_foreign", tdForeignA, 23,
 			[]tdDocLine{{tdNotebookKey, 10, 21}}, true},
-		{3, 24, 16, 19, "testdata.purch_planned", nil, 0,
+		{3, 24, 16, 19, "testdata.purch_planned", tdChecking, 0,
 			[]tdDocLine{{tdFlourKey, 5, 15}}, false},
 	}
 }
@@ -74,23 +74,23 @@ func testSales() []tdDoc {
 // услугу и тестовые закупки и продажи через сервис: каждая сохраняется CreatePurchTable/CreateSalesTable, разнесенные
 // разносятся PostPurchTable/PostSalesTable. Любое нарушение или ошибка прерывает создание.
 func seedTestPurchSales(ctx context.Context, svc *Service, accounts map[string]tdAccount,
-	counterparties map[string]ledger.CounterpartyID, first time.Time, params CreateParams) error {
+	analyticSets map[string]ledger.AnalyticSetID, first time.Time, params CreateParams) error {
 	refs, err := seedTestPurchRefs(ctx, svc, accounts, params)
 	if err != nil {
 		return err
 	}
 	location := refs.locations[ledger.DefaultLocationCode]
-	supplier, find := counterparties[tdFriend], accountsByPath(accounts, params)
+	supplier, find := analyticSets[tdFriend], accountsByPath(accounts, params)
 	for _, d := range testPurchases() {
 		in := ledger.PurchInput{DateTime: FormatDateTime(tdMoment(first, d.month, d.day, d.hour, d.minute)),
-			Note: i18n.T(params.Language, d.noteKey), CounterpartyID: supplier, LocationID: location}
+			Note: i18n.T(params.Language, d.noteKey), AnalyticSetID: supplier, LocationID: location}
 		denom, herr := d.header0(find, params, &in.AccountID, &in.LocationAmount)
 		if herr != nil {
 			return herr
 		}
 		for _, l := range d.lines {
 			// Как интерфейс: признак «сразу в расход» новой строки берется из значений по умолчанию группы номенклатуры.
-			defaults, derr := svc.ResolvePurchDefaults(ctx, 0, []ledger.ItemID{refs.items[l.itemKey]})
+			defaults, derr := svc.ResolvePurchDefaults(ctx, []ledger.ItemID{refs.items[l.itemKey]})
 			if derr != nil {
 				return fmt.Errorf("resolve defaults of test purchase %s: %w", d.noteKey, derr)
 			}
@@ -112,13 +112,13 @@ func seedTestPurchSales(ctx context.Context, svc *Service, accounts map[string]t
 	return seedTestSales(ctx, svc, refs, supplier, find, first, params)
 }
 
-// seedTestSales создает тестовые продажи покупателю-контрагенту и разносит проведенные.
+// seedTestSales создает тестовые продажи с набором аналитик покупателя buyer и разносит проведенные.
 func seedTestSales(ctx context.Context, svc *Service, refs tdPurchRefs,
-	buyer ledger.CounterpartyID, find func([]string) (tdAccount, error), first time.Time, params CreateParams) error {
+	buyer ledger.AnalyticSetID, find func([]string) (tdAccount, error), first time.Time, params CreateParams) error {
 	location := refs.locations[ledger.DefaultLocationCode]
 	for _, d := range testSales() {
 		in := ledger.SalesInput{DateTime: FormatDateTime(tdMoment(first, d.month, d.day, d.hour, d.minute)),
-			Note: i18n.T(params.Language, d.noteKey), CounterpartyID: buyer, LocationID: location}
+			Note: i18n.T(params.Language, d.noteKey), AnalyticSetID: buyer, LocationID: location}
 		denom, err := d.header0(find, params, &in.AccountID, &in.LocationAmount)
 		if err != nil {
 			return err
@@ -153,8 +153,8 @@ func accountsByPath(accounts map[string]tdAccount, params CreateParams) func([]s
 	}
 }
 
-// header0 задает счет шапки документа и сумму в валюте склада: пустой путь - счет по умолчанию от контрагента (в
-// валюте БД), иначе счет по пути; сумма в валюте склада - в целых единицах валюты БД (0 - вычисляется). Возвращает
+// header0 задает счет шапки документа и сумму в валюте склада: пустой путь - счет не задан (суммы в валюте БД),
+// иначе счет по пути; сумма в валюте склада - в целых единицах валюты БД (0 - вычисляется). Возвращает
 // делитель валюты шапки (для сумм строк).
 func (d tdDoc) header0(find func([]string) (tdAccount, error), params CreateParams, account *ledger.AccountID,
 	locationAmount *ledger.Amount) (ledger.Denom, error) {

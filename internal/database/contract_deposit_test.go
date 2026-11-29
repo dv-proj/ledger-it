@@ -12,27 +12,26 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// depositEnv - БД договоров (contractEnv) с банком BNK и счетами USD: DEP (вклад, активы), INT (доход по процентам, с
-// признаком "вести по контрагентам"); счет зачисления - PAY.
+// depositEnv - БД договоров (contractEnv) с банком BNK и счетами USD: DEP (вклад, активы), INT (доход по процентам); счет
+// зачисления - PAY.
 type depositEnv struct {
 	*contractEnv
-	bank        ledger.CounterpartyID
+	bank        ledger.AnalyticSetID
 	dep, intAcc ledger.AccountID
 }
 
 func newDepositEnv(t *testing.T) *depositEnv {
 	t.Helper()
 	e := &depositEnv{contractEnv: newContractEnv(t)}
-	e.bank = e.newCounterparty("BNK")
+	e.bank = e.newAnalyticSet("BNK")
 	e.dep = e.createOK(ledger.AccountInput{Code: "DEP", Name: "DEP", Currency: "USD", Kind: ledger.KindAssets}).ID
-	e.intAcc = e.createOK(ledger.AccountInput{Code: "INT", Name: "INT", Currency: "USD", Kind: ledger.KindIncome,
-		CounterpartyRequired: ledger.FlagYes}).ID
+	e.intAcc = e.createOK(ledger.AccountInput{Code: "INT", Name: "INT", Currency: "USD", Kind: ledger.KindIncome}).ID
 	return e
 }
 
 // depIn возвращает значения вклада в USD с банком BNK на 2026 год: ставка 10,50 %, счета DEP, INT и PAY.
 func (e *depositEnv) depIn(capitalization bool) ledger.ContractInput {
-	return ledger.ContractInput{CounterpartyID: e.bank, Kind: ledger.ContractKindDeposit, Currency: "USD", DateStart: 20260101,
+	return ledger.ContractInput{AnalyticSetID: e.bank, Kind: ledger.ContractKindDeposit, Currency: "USD", DateStart: 20260101,
 		DateEnd: 20261231, Note: "deposit", Deposit: &ledger.ContractDepositInput{Rate: 1050, Capitalization: capitalization,
 			DepositAccountID: e.dep, InterestAccountID: e.intAcc, PayoutAccountID: e.pay}}
 }
@@ -204,7 +203,7 @@ func TestDepositDatabaseConstraints(t *testing.T) {
 	}
 }
 
-// Пополнение, проценты с капитализацией и снятие: проводки, контрагент, остаток; остаток не уходит ниже нуля ни при
+// Пополнение, проценты с капитализацией и снятие: проводки, набор аналитик, остаток; остаток не уходит ниже нуля ни при
 // проведении снятия, ни при отмене проведения пополнения.
 func TestDepositOperationsPostingAndBalance(t *testing.T) {
 	env := newDepositEnv(t)
@@ -218,14 +217,14 @@ func TestDepositOperationsPostingAndBalance(t *testing.T) {
 	if got := env.balanceOf(c); got != 1000 {
 		t.Errorf("balance = %d, want 1000", got)
 	}
-	// Проценты: счет по умолчанию - доход по процентам; контрагент (банк) - только в проводке по счету с признаком.
+	// Проценты: счет по умолчанию - доход по процентам; набор аналитик договора (банк) - во всех проводках.
 	interest := env.postDep(c, ledger.ContractOpInterest, 50, 0)
 	if interest.Account.ID != env.intAcc || env.batchOf(interest.BatchID).Operation.ID != ledger.ContractDepositInterest {
 		t.Errorf("interest = %+v", interest)
 	}
-	cps := env.glCounterparties(interest)
-	if !reflect.DeepEqual(cps, map[ledger.AccountID][]ledger.CounterpartyID{env.dep: {0}, env.intAcc: {env.bank}}) {
-		t.Errorf("interest counterparties = %v", cps)
+	cps := env.glAnalyticSets(interest)
+	if !reflect.DeepEqual(cps, map[ledger.AccountID][]ledger.AnalyticSetID{env.dep: {env.bank}, env.intAcc: {env.bank}}) {
+		t.Errorf("interest analyticSets = %v", cps)
 	}
 	if got := env.balanceOf(c); got != 1050 || env.balance(env.dep) != 1050 {
 		t.Errorf("balance = %d (ledger %d), want 1050", got, env.balance(env.dep))
@@ -531,7 +530,7 @@ func TestRemindDraftsPeriod(t *testing.T) {
 		}
 		for i := range b.Lines {
 			if b.Lines[i].Amount != sample.Lines[i].Amount || b.Lines[i].SalaryAccount.ID != sample.Lines[i].SalaryAccount.ID ||
-				b.Lines[i].Counterparty.ID != sample.Lines[i].Counterparty.ID {
+				b.Lines[i].AnalyticSet.ID != sample.Lines[i].AnalyticSet.ID {
 				t.Errorf("line %d = %+v, want %+v", i, b.Lines[i], sample.Lines[i])
 			}
 		}
@@ -698,8 +697,8 @@ func TestDepositTranslations(t *testing.T) {
 }
 
 // Тестовые данные: вклад с капитализацией (открыт, пополнения и проценты, проведенные повышение ставки и прочий платеж,
-// правило 28-го числа) и вклад без капитализации (черновик, правило «каждые 30 дней»); проценты и комиссия идут на счета
-// с признаком "вести по контрагентам" с банком.
+// правило 28-го числа) и вклад без капитализации (черновик, правило «каждые 30 дней»); все проводки операций - с набором
+// аналитик банка.
 func TestTestDataDeposits(t *testing.T) {
 	at := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
@@ -710,7 +709,7 @@ func TestTestDataDeposits(t *testing.T) {
 		}
 		plain, capital := list[0], list[1]
 		if capital.State.ID != ledger.ContractOpen || capital.Deposit == nil || !capital.Deposit.Capitalization ||
-			capital.Deposit.Rate != 1100 || capital.Balance != 709000 || capital.Counterparty.FullCode != "BANK" ||
+			capital.Deposit.Rate != 1100 || capital.Balance != 709000 || capital.AnalyticSet.Code != cpBank ||
 			len(capital.RemindRules) != 1 || capital.RemindRules[0].Operation != ledger.ContractOpInterest || capital.RemindRules[0].DayNo != 28 {
 			t.Errorf("%s: deposit with capitalization = %+v / %+v", lang, capital, capital.Deposit)
 		}
@@ -722,8 +721,6 @@ func TestTestDataDeposits(t *testing.T) {
 		if err != nil || len(batches) != 8 {
 			t.Fatalf("%s: operations = %d, err = %v", lang, len(batches), err)
 		}
-		bankCodes := map[string]bool{ledger.ChartFullCode(lang, slugIncome, "deposit_interest"): true,
-			ledger.ChartFullCode(lang, tdTaxes...): true}
 		var posted, drafts int
 		for _, b := range batches {
 			switch {
@@ -734,10 +731,11 @@ func TestTestDataDeposits(t *testing.T) {
 				}
 			case b.Posted:
 				posted++
+				// Набор аналитик договора (банк) - во всех проводках операции.
 				for _, l := range env.batchOf(b.BatchID).Lines {
-					if want := map[bool]string{true: "BANK", false: ""}[bankCodes[l.AccountFullCode]]; l.Counterparty.FullCode != want {
-						t.Errorf("%s: %s line on %s has counterparty %q, want %q", lang, b.Operation.ID, l.AccountFullCode,
-							l.Counterparty.FullCode, want)
+					if l.AnalyticSet.Code != cpBank {
+						t.Errorf("%s: %s line on %s has analytic set %q, want %q", lang, b.Operation.ID, l.AccountFullCode,
+							l.AnalyticSet.Code, cpBank)
 					}
 				}
 			default:

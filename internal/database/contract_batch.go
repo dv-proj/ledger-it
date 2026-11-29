@@ -23,14 +23,13 @@ const contractBatchSelect = `SELECT b.id, b.contract_id, b.kind_id, b.operation_
 
 // contractLineSelect - запрос строк операций вместе с видом начисления или удержания (только у строк выплат; у строк
 // операций вклада он пуст); после него добавляется условие WHERE. Порядок столбцов - как в loadContractLines.
-const contractLineSelect = `SELECT t.batch_id, t.id, t.amount, s.id, s.name, s.direction,
-	        a.id, a.full_code, a.name, c.id, c.symbol, c.name, c.denom, cp.id, cp.full_code, cp.name
+var contractLineSelect = `SELECT t.batch_id, t.id, t.amount, s.id, s.name, s.direction,
+	        a.id, a.full_code, a.name, c.id, c.symbol, c.name, c.denom, ` + analyticSetRefCols("t.analytic_set_id") + `
 	FROM contract_trans t
 	LEFT JOIN contract_salary_trans st ON st.trans_id = t.id
 	LEFT JOIN contract_salary_account s ON s.id = st.salary_account_id
 	JOIN ledger_accounts a ON a.id = t.account_id
-	JOIN currency c ON c.id = a.currency_id
-	LEFT JOIN counterparty cp ON cp.id = t.counterparty_id`
+	JOIN currency c ON c.id = a.currency_id`
 
 // loadContractBatches читает операции договоров по условию where (над contractBatchSelect, таблица b) по убыванию
 // date_time, затем id, вместе со строками (по line_no).
@@ -102,7 +101,7 @@ func loadContractLines(ctx context.Context, q rowsQueryer, batches []ledger.Cont
 			salaryID  sql.NullInt64
 			salary    sql.NullString
 			direction sql.NullString
-			cp        nullCounterpartyRef
+			cp        nullAnalyticSetRef
 		)
 		dst := []any{&batchID, &l.ID, &l.Amount, &salaryID, &salary, &direction,
 			&l.Account.ID, &l.Account.FullCode, &l.Account.Name, &l.Account.Currency.ID, &l.Account.Currency.Symbol,
@@ -112,7 +111,7 @@ func loadContractLines(ctx context.Context, q rowsQueryer, batches []ledger.Cont
 		}
 		l.SalaryAccount = ledger.SalaryAccountRef{ID: ledger.SalaryAccountID(salaryID.Int64), Name: salary.String,
 			Direction: ledger.SalaryDirection(direction.String)}
-		l.Counterparty = cp.ref()
+		l.AnalyticSet = cp.ref()
 		i, ok := index[batchID]
 		if !ok {
 			return fmt.Errorf("contract line %d refers to unexpected operation %d", l.ID, batchID)
@@ -160,10 +159,10 @@ func (s *Service) ListContractBatches(ctx context.Context, f ledger.ContractBatc
 
 // CreatePayout добавляет неразнесенную выплату по открытому договору в одной транзакции. Строки: вид начисления или
 // удержания, необязательный счет (по умолчанию у начисления - счет доходов договора, если он задан, иначе счет вида),
-// необязательный контрагент (по умолчанию - контрагент вида, а если его нет - контрагент договора) и сумма больше нуля;
+// необязательный набор аналитик (по умолчанию - набор аналитик вида, а если его нет - набор аналитик договора) и сумма больше нуля;
 // знак суммы строки задает направление вида
-// (начисление -, удержание +), счет и контрагент копируются в строку (изменение вида строки не меняет). Неизвестный
-// контрагент строки - нарушение lines[i].counterparty_id. Проверяет структуру (дата, справочники, пригодность
+// (начисление -, удержание +), счет и набор аналитик копируются в строку (изменение вида строки не меняет). Неизвестный
+// набор аналитик строки - нарушение lines[i].analytic_set_id. Проверяет структуру (дата, справочники, пригодность
 // счетов, валюта счетов равна валюте договора); полнота и сумма нетто - при разноске. Договор не открыт - нарушение
 // error.contract_not_open. При нарушениях возвращает их и ничего не сохраняет; неизвестный договор -
 // ErrContractNotFound.
@@ -241,17 +240,18 @@ func checkedContractAccount(ctx context.Context, q queryer, field string, id led
 	return acc, nil, nil
 }
 
-// payoutLine - строка выплаты, готовая к записи: вид, счет, контрагент (выбранный при сохранении) и знаковая сумма.
+// payoutLine - строка выплаты, готовая к записи: вид, счет, набор аналитик (выбранный при сохранении) и знаковая
+// сумма.
 type payoutLine struct {
-	salary       ledger.SalaryAccountID
-	account      ledger.InventAccount
-	counterparty ledger.CounterpartyID
-	amount       ledger.Amount
+	salary      ledger.SalaryAccountID
+	account     ledger.InventAccount
+	analyticSet ledger.AnalyticSetID
+	amount      ledger.Amount
 }
 
-// resolvePayoutLines проверяет по БД виды, счета и контрагентов строк выплаты (счет строки по умолчанию -
+// resolvePayoutLines проверяет по БД виды, счета и наборы аналитик строк выплаты (счет строки по умолчанию -
 // ledger.PayoutLineDefaultAccount: у начисления счет доходов договора, если он задан, иначе счет вида;
-// контрагент: заданный в строке, иначе контрагент вида, иначе контрагент договора) и переводит суммы в знаковые по
+// набор аналитик: заданный в строке, иначе набор вида, иначе набор договора) и переводит суммы в знаковые по
 // направлению вида. Строки с нарушениями ввода (нет вида, сумма не больше нуля) пропускаются:
 // их нарушения уже собраны ledger.ContractPayoutInputViolations.
 func resolvePayoutLines(ctx context.Context, q queryer, in ledger.ContractPayoutInput,
@@ -266,7 +266,7 @@ func resolvePayoutLines(ctx context.Context, q queryer, in ledger.ContractPayout
 			defAcc    int64
 			defCp     sql.NullInt64
 		)
-		switch err = q.QueryRowContext(ctx, `SELECT direction, account_id, counterparty_id FROM contract_salary_account
+		switch err = q.QueryRowContext(ctx, `SELECT direction, account_id, analytic_set_id FROM contract_salary_account
 		  WHERE id = ?`, int64(l.SalaryAccountID)).Scan(&direction, &defAcc, &defCp); {
 		case errors.Is(err, sql.ErrNoRows):
 			vs = append(vs, ledger.ContractLineSalaryUnknown(i, l.SalaryAccountID))
@@ -283,7 +283,7 @@ func resolvePayoutLines(ctx context.Context, q queryer, in ledger.ContractPayout
 			return nil, nil, aerr
 		}
 		vs = append(vs, accVs...)
-		cp, cpVs, cerr := resolveLineCounterparty(ctx, q, i, l.CounterpartyID, ledger.CounterpartyID(defCp.Int64), c)
+		cp, cpVs, cerr := resolveLineAnalyticSet(ctx, q, i, l.AnalyticSetID, ledger.AnalyticSetID(defCp.Int64), c)
 		if cerr != nil {
 			return nil, nil, cerr
 		}
@@ -294,30 +294,30 @@ func resolvePayoutLines(ctx context.Context, q queryer, in ledger.ContractPayout
 			vs = append(vs, ledger.ContractLineAmountInvalid(i, l.Amount))
 			continue
 		}
-		lines = append(lines, payoutLine{salary: l.SalaryAccountID, account: acc, counterparty: cp, amount: signed})
+		lines = append(lines, payoutLine{salary: l.SalaryAccountID, account: acc, analyticSet: cp, amount: signed})
 	}
 	return lines, vs, nil
 }
 
-// resolveLineCounterparty выбирает контрагента строки i при сохранении: заданный в строке (given), иначе контрагент
-// вида (byKind), иначе контрагент договора c. Заданный в строке контрагент должен быть в БД, иначе возвращается
-// нарушение lines[i].counterparty_id.
-func resolveLineCounterparty(ctx context.Context, q queryer, i int, given, byKind ledger.CounterpartyID,
-	c ledger.Contract) (ledger.CounterpartyID, []ledger.Violation, error) {
+// resolveLineAnalyticSet выбирает набор аналитик строки i при сохранении: заданный в строке (given), иначе набор
+// вида (byKind), иначе набор договора c. Заданный в строке набор должен быть в БД, иначе возвращается
+// нарушение lines[i].analytic_set_id.
+func resolveLineAnalyticSet(ctx context.Context, q queryer, i int, given, byKind ledger.AnalyticSetID,
+	c ledger.Contract) (ledger.AnalyticSetID, []ledger.Violation, error) {
 	switch {
 	case given != 0:
-		known, err := exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM counterparty WHERE id = ?)`, int64(given))
+		known, err := analyticSetExists(ctx, q, given)
 		if err != nil {
 			return 0, nil, err
 		}
 		if !known {
-			return 0, []ledger.Violation{ledger.ContractLineCounterpartyUnknown(i, given)}, nil
+			return 0, []ledger.Violation{ledger.ContractLineAnalyticSetUnknown(i, given)}, nil
 		}
 		return given, nil, nil
 	case byKind != 0:
 		return byKind, nil, nil
 	}
-	return c.Counterparty.ID, nil, nil
+	return c.AnalyticSet.ID, nil, nil
 }
 
 // insertContractBatch вставляет шапку неразнесенной операции op со строками (выплаты или вклада) и возвращает ее id.
@@ -354,8 +354,8 @@ func updateContractBatch(ctx context.Context, tx *sql.Tx, id ledger.ContractBatc
 func insertPayoutLines(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, currency ledger.CurrencyID,
 	lines []payoutLine) error {
 	for i, l := range lines {
-		res, err := tx.ExecContext(ctx, `INSERT INTO contract_trans (batch_id, currency_id, account_id, counterparty_id, amount,
-		  line_no) VALUES (?, ?, ?, ?, ?, ?)`, int64(id), string(currency), int64(l.account.ID), nullableID(int64(l.counterparty)),
+		res, err := tx.ExecContext(ctx, `INSERT INTO contract_trans (batch_id, currency_id, account_id, analytic_set_id, amount,
+		  line_no) VALUES (?, ?, ?, ?, ?, ?)`, int64(id), string(currency), int64(l.account.ID), nullableID(int64(l.analyticSet)),
 			int64(l.amount), i)
 		if err != nil {
 			return fmt.Errorf("insert line %d of contract payout %d: %w", i, id, err)

@@ -146,9 +146,9 @@ type SalaryAccount struct {
 	Direction SalaryDirection `protobuf:"varint,5,opt,name=direction,proto3,enum=ledger.SalaryDirection" json:"direction,omitempty"`
 	// На вид ссылаются строки выплат: удалить его нельзя.
 	InUse bool `protobuf:"varint,6,opt,name=in_use,json=inUse,proto3" json:"in_use,omitempty"`
-	// Контрагент по умолчанию: в строку выплаты копируется при ее сохранении, если в строке контрагент не задан. Не задан
-	// (поле пусто) - в строку идет контрагент договора.
-	Counterparty  *CounterpartyRef `protobuf:"bytes,7,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
+	// Набор аналитик по умолчанию: в строку выплаты копируется при ее сохранении, если в строке набор не задан. Не задан
+	// (поле пусто) - в строку идет набор договора.
+	AnalyticSet   *AnalyticSetRef `protobuf:"bytes,7,opt,name=analytic_set,json=analyticSet,proto3" json:"analytic_set,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -225,9 +225,9 @@ func (x *SalaryAccount) GetInUse() bool {
 	return false
 }
 
-func (x *SalaryAccount) GetCounterparty() *CounterpartyRef {
+func (x *SalaryAccount) GetAnalyticSet() *AnalyticSetRef {
 	if x != nil {
-		return x.Counterparty
+		return x.AnalyticSet
 	}
 	return nil
 }
@@ -357,15 +357,15 @@ func (x *SalaryAccountIdRequest) GetId() int64 {
 }
 
 // SalaryAccountInput - значения вида при создании/изменении. Название уникально; счет не виртуальный и не торговый.
-// counterparty_id - контрагент по умолчанию (0 - не задан), должен существовать.
+// analytic_set_id - набор аналитик по умолчанию (0 - не задан), должен существовать.
 type SalaryAccountInput struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Name           string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	AccountId      int64                  `protobuf:"varint,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
-	Direction      SalaryDirection        `protobuf:"varint,3,opt,name=direction,proto3,enum=ledger.SalaryDirection" json:"direction,omitempty"`
-	CounterpartyId int64                  `protobuf:"varint,4,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	AccountId     int64                  `protobuf:"varint,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	Direction     SalaryDirection        `protobuf:"varint,3,opt,name=direction,proto3,enum=ledger.SalaryDirection" json:"direction,omitempty"`
+	AnalyticSetId int64                  `protobuf:"varint,4,opt,name=analytic_set_id,json=analyticSetId,proto3" json:"analytic_set_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SalaryAccountInput) Reset() {
@@ -419,9 +419,9 @@ func (x *SalaryAccountInput) GetDirection() SalaryDirection {
 	return SalaryDirection_SALARY_DIRECTION_UNSPECIFIED
 }
 
-func (x *SalaryAccountInput) GetCounterpartyId() int64 {
+func (x *SalaryAccountInput) GetAnalyticSetId() int64 {
 	if x != nil {
-		return x.CounterpartyId
+		return x.AnalyticSetId
 	}
 	return 0
 }
@@ -479,10 +479,10 @@ func (x *UpdateSalaryAccountRequest) GetSalaryAccount() *SalaryAccountInput {
 }
 
 // SalaryAccountResult - итог создания/изменения: вид в актуальном виде либо нарушения. Поля нарушений: "name",
-// "account_id", "direction", "counterparty_id", "id". Ключи: error.contract_salary_account_name_required,
+// "account_id", "direction", "analytic_set_id", "id". Ключи: error.contract_salary_account_name_required,
 // error.contract_salary_account_name_duplicate, error.contract_salary_account_account_required,
 // error.contract_salary_account_account_unknown {id}, error.contract_salary_account_account_invalid {id},
-// error.contract_salary_account_direction_invalid, error.contract_salary_account_counterparty_unknown {id}.
+// error.contract_salary_account_direction_invalid, error.contract_salary_account_analytic_set_unknown {id}.
 type SalaryAccountResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SalaryAccount *SalaryAccount         `protobuf:"bytes,1,opt,name=salary_account,json=salaryAccount,proto3" json:"salary_account,omitempty"`
@@ -587,26 +587,26 @@ const file_contract_salary_account_proto_rawDesc = "" +
 	"\x10SalaryAccountRef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x125\n" +
-	"\tdirection\x18\x03 \x01(\x0e2\x17.ledger.SalaryDirectionR\tdirection\"\x9a\x02\n" +
+	"\tdirection\x18\x03 \x01(\x0e2\x17.ledger.SalaryDirectionR\tdirection\"\x98\x02\n" +
 	"\rSalaryAccount\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12,\n" +
 	"\aaccount\x18\x03 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12,\n" +
 	"\bcurrency\x18\x04 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x125\n" +
 	"\tdirection\x18\x05 \x01(\x0e2\x17.ledger.SalaryDirectionR\tdirection\x12\x15\n" +
-	"\x06in_use\x18\x06 \x01(\bR\x05inUse\x12;\n" +
-	"\fcounterparty\x18\a \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\"\x1b\n" +
+	"\x06in_use\x18\x06 \x01(\bR\x05inUse\x129\n" +
+	"\fanalytic_set\x18\a \x01(\v2\x16.ledger.AnalyticSetRefR\vanalyticSet\"\x1b\n" +
 	"\x19ListSalaryAccountsRequest\"\\\n" +
 	"\x1aListSalaryAccountsResponse\x12>\n" +
 	"\x0fsalary_accounts\x18\x01 \x03(\v2\x15.ledger.SalaryAccountR\x0esalaryAccounts\"(\n" +
 	"\x16SalaryAccountIdRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\"\xa7\x01\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"\xa6\x01\n" +
 	"\x12SalaryAccountInput\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x02 \x01(\x03R\taccountId\x125\n" +
-	"\tdirection\x18\x03 \x01(\x0e2\x17.ledger.SalaryDirectionR\tdirection\x12'\n" +
-	"\x0fcounterparty_id\x18\x04 \x01(\x03R\x0ecounterpartyId\"o\n" +
+	"\tdirection\x18\x03 \x01(\x0e2\x17.ledger.SalaryDirectionR\tdirection\x12&\n" +
+	"\x0fanalytic_set_id\x18\x04 \x01(\x03R\ranalyticSetId\"o\n" +
 	"\x1aUpdateSalaryAccountRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12A\n" +
 	"\x0esalary_account\x18\x02 \x01(\v2\x1a.ledger.SalaryAccountInputR\rsalaryAccount\"\x86\x01\n" +
@@ -657,7 +657,7 @@ var file_contract_salary_account_proto_goTypes = []any{
 	(*DeleteSalaryAccountResponse)(nil), // 9: ledger.DeleteSalaryAccountResponse
 	(*AccountRef)(nil),                  // 10: ledger.AccountRef
 	(*Currency)(nil),                    // 11: ledger.Currency
-	(*CounterpartyRef)(nil),             // 12: ledger.CounterpartyRef
+	(*AnalyticSetRef)(nil),              // 12: ledger.AnalyticSetRef
 	(*Violation)(nil),                   // 13: ledger.Violation
 }
 var file_contract_salary_account_proto_depIdxs = []int32{
@@ -665,7 +665,7 @@ var file_contract_salary_account_proto_depIdxs = []int32{
 	10, // 1: ledger.SalaryAccount.account:type_name -> ledger.AccountRef
 	11, // 2: ledger.SalaryAccount.currency:type_name -> ledger.Currency
 	0,  // 3: ledger.SalaryAccount.direction:type_name -> ledger.SalaryDirection
-	12, // 4: ledger.SalaryAccount.counterparty:type_name -> ledger.CounterpartyRef
+	12, // 4: ledger.SalaryAccount.analytic_set:type_name -> ledger.AnalyticSetRef
 	2,  // 5: ledger.ListSalaryAccountsResponse.salary_accounts:type_name -> ledger.SalaryAccount
 	0,  // 6: ledger.SalaryAccountInput.direction:type_name -> ledger.SalaryDirection
 	6,  // 7: ledger.UpdateSalaryAccountRequest.salary_account:type_name -> ledger.SalaryAccountInput

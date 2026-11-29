@@ -10,15 +10,15 @@ import (
 const (
 	FieldPurchID             = "id"
 	FieldPurchDateTime       = "date_time"
-	FieldPurchCounterparty   = "counterparty_id"
+	FieldPurchAnalyticSet    = "analytic_set_id"
 	FieldPurchLocation       = "location_id"
 	FieldPurchAccount        = "account_id"
 	FieldPurchLocationAmount = FieldDocLocationAmount
 	FieldPurchLines          = "lines"
 
 	KeyPurchDateInvalid            = "error.purch_date_invalid"
-	KeyPurchCounterpartyUnknown    = "error.purch_counterparty_unknown"
-	KeyPurchCounterpartyRequired   = "error.purch_counterparty_required"
+	KeyPurchAnalyticSetUnknown     = "error.purch_analytic_set_unknown"
+	KeyPurchAnalyticSetRequired    = "error.purch_analytic_set_required"
 	KeyPurchLocationUnknown        = "error.purch_location_unknown"
 	KeyPurchLocationRequired       = "error.purch_location_required"
 	KeyPurchAccountUnknown         = "error.purch_account_unknown"
@@ -79,8 +79,8 @@ type PurchTable struct {
 	ID       PurchID
 	DateTime int64
 	Note     string
-	// Counterparty - поставщик; нулевой ID - не задан.
-	Counterparty CounterpartyRef
+	// AnalyticSet - поставщик; нулевой ID - не задан.
+	AnalyticSet AnalyticSetRef
 	// Location - склад; нулевой ID - не выбран.
 	Location LocationRef
 	// LocationAccount - счет склада с валютой W; нулевой ID - склад не выбран или у него нет счета.
@@ -112,8 +112,8 @@ func (t PurchTable) ExpensePrefer() []CurrencyID {
 type PurchFilter struct {
 	// DateFrom и DateTo - границы date_time включительно (YYYYMMDDhhmmss).
 	DateFrom, DateTo int64
-	// Counterparty - поставщик (или любой его подчиненный).
-	Counterparty CounterpartyID
+	// AnalyticSet - набор аналитик закупки (точное совпадение); 0 - любой.
+	AnalyticSet AnalyticSetID
 	// Location - склад.
 	Location LocationID
 	Posted   PostedFilter
@@ -132,14 +132,13 @@ type PurchLineInput struct {
 }
 
 // PurchInput - значения закупки при создании и изменении; строки заменяют прежние целиком. Нулевой DateTime
-// заменяется текущим моментом. Пустой счет шапки (0) при заданном поставщике подставляется по умолчанию (действующий
-// счет источника поступлений поставщика).
+// заменяется текущим моментом. Пустой счет шапки (0) остается пустым (его отсутствие сообщает разноска).
 type PurchInput struct {
-	DateTime       int64
-	Note           string
-	CounterpartyID CounterpartyID
-	LocationID     LocationID
-	AccountID      AccountID
+	DateTime      int64
+	Note          string
+	AnalyticSetID AnalyticSetID
+	LocationID    LocationID
+	AccountID     AccountID
 	// LocationAmount учитывается только при разных валютах счета шапки и счета склада (иначе равна сумме строк).
 	LocationAmount Amount
 	Lines          []PurchLineInput
@@ -164,8 +163,6 @@ type PurchItemDefault struct {
 
 // PurchDefaults - значения по умолчанию для ввода закупки.
 type PurchDefaults struct {
-	// Account - действующий счет источника поступлений поставщика (счет шапки); нулевой ID - не задан.
-	Account InventAccount
 	// Items - по одному элементу на каждую запрошенную номенклатуру, в порядке запроса.
 	Items []PurchItemDefault
 }
@@ -203,9 +200,9 @@ type PurchPostPlan struct {
 	// AmountSum - сумма строк; LocationAmount - сумма в W (при одной валюте - AmountSum).
 	AmountSum, LocationAmount Amount
 	// Trading - в проводках есть пара торговых проводок (нужны торговые счета валют H и W).
-	Trading      bool
-	entries      []docEntry
-	counterparty CounterpartyID
+	Trading     bool
+	entries     []docEntry
+	analyticSet AnalyticSetID
 }
 
 // PurchPostViolations проверяет закупку перед разноской и строит ее проводки. Правила: есть строки; выбраны поставщик,
@@ -215,7 +212,7 @@ type PurchPostPlan struct {
 // равен счету строки. Нулевые количества и суммы допустимы. Возвращает план и все найденные нарушения.
 func PurchPostViolations(t PurchTable) (PurchPostPlan, []Violation) {
 	h, w := t.Account.Currency.ID, t.LocationAccount.Currency.ID
-	plan := PurchPostPlan{HeaderCurrency: h, LocationCurrency: w, counterparty: t.Counterparty.ID}
+	plan := PurchPostPlan{HeaderCurrency: h, LocationCurrency: w, analyticSet: t.AnalyticSet.ID}
 	vs := purchHeaderViolations(t)
 	prefer := t.ExpensePrefer()
 	amounts := make([]Amount, len(t.Lines))
@@ -261,8 +258,8 @@ func purchHeaderViolations(t PurchTable) []Violation {
 	if len(t.Lines) == 0 {
 		vs = append(vs, PurchLinesRequired())
 	}
-	if t.Counterparty.ID == 0 {
-		vs = append(vs, PurchCounterpartyRequired())
+	if t.AnalyticSet.ID == 0 {
+		vs = append(vs, PurchAnalyticSetRequired())
 	}
 	goods := t.hasGoods()
 	switch {
@@ -324,7 +321,7 @@ func purchEntries(t PurchTable, p PurchPostPlan, shares []Amount) []docEntry {
 	h, w, loc := p.HeaderCurrency, p.LocationCurrency, t.Location.ID
 	entries := make([]docEntry, 0, len(t.Lines)+3)
 	entries = append(entries, docEntry{kind: docEntryHeader, line: -1, currency: h, BatchLineInput: BatchLineInput{
-		AccountID: t.Account.ID, Amount: -p.AmountSum, CounterpartyID: t.Counterparty.ID}})
+		AccountID: t.Account.ID, Amount: -p.AmountSum, AnalyticSetID: t.AnalyticSet.ID}})
 	for i, l := range t.Lines {
 		cur := l.Account.Currency.ID
 		in := BatchLineInput{AccountID: l.Account.ID, Amount: docLineAmount(shares, i, cur, w, l.Amount), ItemID: l.Item.ID, Qty: l.Qty}
@@ -349,16 +346,15 @@ func purchEntries(t PurchTable, p PurchPostPlan, shares []Amount) []docEntry {
 }
 
 // PurchLines возвращает проводки операции главной книги для разноски закупки по плану p (см. purchEntries) и
-// пару торговых проводок по счетам acc, если она нужна; в проводку расходов по счету, который ведется по
-// контрагентам, ставится поставщик.
+// пару торговых проводок по счетам acc, если она нужна; набор аналитик закупки ставится во все проводки.
 func PurchLines(p PurchPostPlan, acc DocPostAccounts) []BatchLineInput {
-	return docBatchLines(p.entries, acc, p.counterparty)
+	return docBatchLines(p.entries, acc, p.analyticSet)
 }
 
 // PurchFieldOf возвращает поле закупки, которое нужно исправить при нарушении проведения v ее операции (по пути
 // поля проводки "lines[k].xxx", k - номер из PurchLines плана p). Пусто, если поле неизвестно.
 func PurchFieldOf(v Violation, p PurchPostPlan) string {
-	return docFieldOf(v, p.entries, docFields{counterparty: FieldPurchCounterparty, account: FieldPurchAccount,
+	return docFieldOf(v, p.entries, docFields{analyticSet: FieldPurchAnalyticSet, account: FieldPurchAccount,
 		location: FieldPurchLocation})
 }
 
@@ -368,14 +364,14 @@ func PurchDateInvalid(v int64) Violation {
 		Message: fmt.Sprintf("invalid purchase date-time %d, want YYYYMMDDhhmmss", v)}
 }
 
-// PurchCounterpartyUnknown создает нарушение "поставщика закупки нет в БД".
-func PurchCounterpartyUnknown(id CounterpartyID) Violation {
-	return idViolation(FieldPurchCounterparty, KeyPurchCounterpartyUnknown, int64(id), fmt.Sprintf("unknown counterparty %d", id))
+// PurchAnalyticSetUnknown создает нарушение "поставщика закупки нет в БД".
+func PurchAnalyticSetUnknown(id AnalyticSetID) Violation {
+	return idViolation(FieldPurchAnalyticSet, KeyPurchAnalyticSetUnknown, int64(id), fmt.Sprintf("unknown analytic set %d", id))
 }
 
-// PurchCounterpartyRequired создает нарушение "поставщик закупки не выбран".
-func PurchCounterpartyRequired() Violation {
-	return Violation{Field: FieldPurchCounterparty, Key: KeyPurchCounterpartyRequired, Message: "purchase counterparty is required"}
+// PurchAnalyticSetRequired создает нарушение "поставщик закупки не выбран".
+func PurchAnalyticSetRequired() Violation {
+	return Violation{Field: FieldPurchAnalyticSet, Key: KeyPurchAnalyticSetRequired, Message: "purchase analytic set is required"}
 }
 
 // PurchLocationUnknown создает нарушение "склада закупки нет в БД".

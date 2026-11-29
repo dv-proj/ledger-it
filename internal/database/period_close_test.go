@@ -14,11 +14,11 @@ import (
 var pcNow = time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
 
 // pcEnv - БД с планом счетов по умолчанию (счета итога 3~1 и 3~2 в USD сохранены в period_close_setting), счетами
-// доходов и расходов в USD и EUR и двумя контрагентами.
+// доходов и расходов в USD и EUR и двумя наборами аналитик.
 type pcEnv struct {
 	*testEnv
 	salary, interest, food, cash, trip, eurCash, usdIncome, usdExpense ledger.AccountID
-	cpA, cpB                                                           ledger.CounterpartyID
+	cpA, cpB                                                           ledger.AnalyticSetID
 }
 
 func newPCEnv(t *testing.T) *pcEnv {
@@ -30,17 +30,7 @@ func newPCEnv(t *testing.T) *pcEnv {
 	e.food, e.trip = e.mkAccount("5", "FOOD", "USD"), e.mkAccount("5", "TRIP", "EUR")
 	e.cash, e.eurCash = e.mkAccount("1", "CASH", "USD"), e.mkAccount("1", "EURCASH", "EUR")
 	e.usdIncome, e.usdExpense = e.accountID("3~1"), e.accountID("3~2")
-	for i, code := range []ledger.CounterpartyCode{"A", "B"} {
-		c, vs, err := e.svc.CreateCounterparty(e.ctx, ledger.CounterpartyInput{Code: code, Name: string(code)})
-		if err != nil || len(vs) > 0 {
-			t.Fatalf("create counterparty: %v, %v", vs, err)
-		}
-		if i == 0 {
-			e.cpA = c.ID
-		} else {
-			e.cpB = c.ID
-		}
-	}
+	e.cpA, e.cpB = e.newAnalyticSet("A"), e.newAnalyticSet("B")
 	return e
 }
 
@@ -51,8 +41,8 @@ func (e *pcEnv) mkAccount(parent, code string, cur ledger.CurrencyID) ledger.Acc
 		Currency: cur}).ID
 }
 
-func pcLn(acc ledger.AccountID, amount ledger.Amount, cp ledger.CounterpartyID) ledger.BatchLineInput {
-	return ledger.BatchLineInput{AccountID: acc, Amount: amount, CounterpartyID: cp}
+func pcLn(acc ledger.AccountID, amount ledger.Amount, cp ledger.AnalyticSetID) ledger.BatchLineInput {
+	return ledger.BatchLineInput{AccountID: acc, Amount: amount, AnalyticSetID: cp}
 }
 
 // batchAt сохраняет операцию на момент dt и, если posted, проводит ее.
@@ -120,14 +110,14 @@ func (e *pcEnv) subaccount(fullCode string) string {
 
 type pcLineKey struct {
 	account ledger.AccountID
-	cp      ledger.CounterpartyID
+	cp      ledger.AnalyticSetID
 	amount  ledger.Amount
 }
 
 func pcLineKeys(lines []ledger.PeriodCloseLine) []pcLineKey {
 	res := make([]pcLineKey, len(lines))
 	for i, l := range lines {
-		res[i] = pcLineKey{l.Account.ID, l.Counterparty.ID, l.Amount}
+		res[i] = pcLineKey{l.Account.ID, l.AnalyticSet.ID, l.Amount}
 	}
 	return res
 }
@@ -172,7 +162,7 @@ func TestPeriodCloseDefaultAccounts(t *testing.T) {
 	}
 }
 
-// Предпросмотр: обнуление в разрезе (счет, контрагент) по проведенным операциям до конца дня включительно, суммы валют -
+// Предпросмотр: обнуление в разрезе (счет, набор аналитик) по проведенным операциям до конца дня включительно, суммы валют -
 // на субсчета валют сохраненных счетов итога (будущие: нулевой ID, полный код и название - по коду валюты), итог каждой
 // валюты 0; ввод заменяет сохраненный счет; счет итога обязателен при ненулевой сумме.
 func TestPreviewPeriodClose(t *testing.T) {

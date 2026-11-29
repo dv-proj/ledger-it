@@ -34,21 +34,6 @@ func dbLanguage(ctx context.Context, q queryer) (i18n.Lang, error) {
 	return i18n.Lang(lang), nil
 }
 
-// nullCounterpartyRef - столбцы краткого описания контрагента (id, полный код, название), полученные LEFT JOIN: у
-// незаданного контрагента все три NULL.
-type nullCounterpartyRef struct {
-	id         sql.NullInt64
-	code, name sql.NullString
-}
-
-// dest возвращает адреса для Scan в порядке id, полный код, название.
-func (n *nullCounterpartyRef) dest() []any { return []any{&n.id, &n.code, &n.name} }
-
-// ref переводит прочитанные столбцы в краткое описание контрагента; пустое - нулевой ID.
-func (n nullCounterpartyRef) ref() ledger.CounterpartyRef {
-	return ledger.CounterpartyRef{ID: ledger.CounterpartyID(n.id.Int64), FullCode: n.code.String, Name: n.name.String}
-}
-
 // ListContractKinds возвращает виды договоров в порядке показа с названиями на языке БД.
 func (s *Service) ListContractKinds(ctx context.Context) ([]ledger.ContractKind, error) {
 	db := s.DB()
@@ -137,13 +122,12 @@ func listContractEnum(ctx context.Context, q rowsQueryer, query string, args []a
 // contractSelect возвращает запрос договоров; порядок столбцов - как в loadContracts. Остаток договора - сумма
 // слагаемых видов (contractKindStore.balanceSQL). Функция, а не переменная - см. contractKindStores.
 func contractSelect() string {
-	return `SELECT d.id, cp.id, cp.full_code, cp.name, d.kind_id, ck.label, d.state_id, cs.label,
+	return `SELECT d.id, ` + analyticSetRefCols("d.analytic_set_id") + `, d.kind_id, ck.label, d.state_id, cs.label,
 	        c.id, c.symbol, c.name, c.denom,
 	        ifnull(d.date_start, 0), ifnull(d.date_end, 0), d.note,
 	        EXISTS (SELECT 1 FROM contract_batch b WHERE b.contract_id = d.id),
 	        ` + contractBalanceSQL() + `
 	FROM contract_table d
-	JOIN counterparty cp ON cp.id = d.counterparty_id
 	JOIN contract_kind ck ON ck.id = d.kind_id
 	JOIN contract_state cs ON cs.id = d.state_id
 	JOIN currency c ON c.id = d.currency_id`
@@ -161,12 +145,14 @@ func loadContracts(ctx context.Context, q dbReader, where string, args ...any) (
 	for rows.Next() {
 		var c ledger.Contract
 		var kind, state string
-		if err = rows.Scan(&c.ID, &c.Counterparty.ID, &c.Counterparty.FullCode, &c.Counterparty.Name, &kind, &c.Kind.Label,
-			&state, &c.State.Label,
+		var set nullAnalyticSetRef
+		dst := append([]any{&c.ID}, set.dest()...)
+		if err = rows.Scan(append(dst, &kind, &c.Kind.Label, &state, &c.State.Label,
 			&c.Currency.ID, &c.Currency.Symbol, &c.Currency.Name, &c.Currency.Denom, &c.DateStart, &c.DateEnd, &c.Note,
-			&c.HasOperations, &c.Balance); err != nil {
+			&c.HasOperations, &c.Balance)...); err != nil {
 			return nil, fmt.Errorf("scan contract: %w", err)
 		}
+		c.AnalyticSet = set.ref()
 		c.Kind.ID, c.State.ID = ledger.ContractKindID(kind), ledger.ContractStateID(state)
 		index[c.ID] = len(res)
 		res = append(res, c)
@@ -263,9 +249,8 @@ func (s *Service) ListContracts(ctx context.Context, f ledger.ContractFilter) ([
 		return nil, ErrNoDatabase
 	}
 	where := `(+? = '' OR d.kind_id = +?) AND (+? = '' OR d.state_id = +?)
-	  AND (+? = 0 OR d.counterparty_id IN (SELECT c.id FROM counterparty c JOIN counterparty p ON p.id = +?
-	       WHERE c.lft >= p.lft AND c.rgt <= p.rgt))`
-	args := []any{string(f.Kind), string(f.Kind), string(f.State), string(f.State), int64(f.Counterparty), int64(f.Counterparty)}
+	  AND (+? = 0 OR d.analytic_set_id = +?)`
+	args := []any{string(f.Kind), string(f.Kind), string(f.State), string(f.State), int64(f.AnalyticSet), int64(f.AnalyticSet)}
 	numCond, numArgs := docNumberCond("d.id", ledger.DocNumberFilter(f.Number))
 	where, args = where+` AND `+numCond, append(args, numArgs...)
 	list, err := loadContracts(ctx, db, where, args...)
@@ -375,7 +360,7 @@ func saveContractTx(ctx context.Context, tx *sql.Tx, id ledger.ContractID, in le
 }
 
 // contractCheckViolations проверяет значения договора in (self - его id, 0 - новый) всеми правилами сохранения:
-// без БД (обязательные поля, даты, реквизиты вида), по БД (контрагент, вид и валюта существуют) и счета реквизитов
+// без БД (обязательные поля, даты, реквизиты вида), по БД (набор аналитик, вид и валюта существуют) и счета реквизитов
 // (contractInputAccountViolations). Возвращает и запрещающие нарушения, и предупреждения (ledger.SplitContractViolations);
 // проведение открытия и изменения условий не выполняется ни при тех, ни при других.
 func contractCheckViolations(ctx context.Context, q queryer, self ledger.ContractID,
@@ -415,8 +400,8 @@ func writeContract(ctx context.Context, tx *sql.Tx, id ledger.ContractID, cur le
 	if id != 0 {
 		return id, rewriteContract(ctx, tx, id, cur, in)
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO contract_table (counterparty_id, kind_id, state_id, currency_id,
-	  date_start, date_end, note) VALUES (?, ?, 'draft', ?, ?, ?, ?)`, int64(in.CounterpartyID), string(in.Kind),
+	res, err := tx.ExecContext(ctx, `INSERT INTO contract_table (analytic_set_id, kind_id, state_id, currency_id,
+	  date_start, date_end, note) VALUES (?, ?, 'draft', ?, ?, ?, ?)`, int64(in.AnalyticSetID), string(in.Kind),
 		string(in.Currency), nullableID(in.DateStart), nullableID(in.DateEnd), in.Note)
 	if err != nil {
 		return 0, fmt.Errorf("insert contract: %w", err)
@@ -441,8 +426,8 @@ func rewriteContract(ctx context.Context, tx *sql.Tx, id ledger.ContractID, cur 
 			return fmt.Errorf("delete remind rules of contract %d: %w", id, err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE contract_table SET counterparty_id = ?, kind_id = ?, currency_id = ?,
-	  date_start = ?, date_end = ?, note = ? WHERE id = ?`, int64(in.CounterpartyID), string(in.Kind), string(in.Currency),
+	if _, err := tx.ExecContext(ctx, `UPDATE contract_table SET analytic_set_id = ?, kind_id = ?, currency_id = ?,
+	  date_start = ?, date_end = ?, note = ? WHERE id = ?`, int64(in.AnalyticSetID), string(in.Kind), string(in.Currency),
 		nullableID(in.DateStart), nullableID(in.DateEnd), in.Note, int64(id)); err != nil {
 		return fmt.Errorf("update contract %d: %w", id, err)
 	}
@@ -500,7 +485,7 @@ func checkedTermsAccounts(ctx context.Context, q queryer, currency ledger.Curren
 	return res, vs, nil
 }
 
-// contractRefViolations проверяет по БД существование контрагента, вида и валюты договора (заданных, то есть
+// contractRefViolations проверяет по БД существование набора аналитик, вида и валюты договора (заданных, то есть
 // не нулевых).
 func contractRefViolations(ctx context.Context, q queryer, in ledger.ContractInput) ([]ledger.Violation, error) {
 	var vs []ledger.Violation
@@ -510,8 +495,8 @@ func contractRefViolations(ctx context.Context, q queryer, in ledger.ContractInp
 		arg       any
 		violation ledger.Violation
 	}{
-		{in.CounterpartyID != 0, `SELECT EXISTS (SELECT 1 FROM counterparty WHERE id = ?)`, int64(in.CounterpartyID),
-			ledger.ContractCounterpartyUnknown(in.CounterpartyID)},
+		{in.AnalyticSetID != 0, `SELECT EXISTS (SELECT 1 FROM analytic_set WHERE id = ?)`, int64(in.AnalyticSetID),
+			ledger.ContractAnalyticSetUnknown(in.AnalyticSetID)},
 		{in.Kind != "", `SELECT EXISTS (SELECT 1 FROM contract_kind WHERE id = ?)`, string(in.Kind),
 			ledger.ContractKindUnknown(in.Kind)},
 		{in.Currency != "", `SELECT EXISTS (SELECT 1 FROM currency WHERE id = ?)`, string(in.Currency),

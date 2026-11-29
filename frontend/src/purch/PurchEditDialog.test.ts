@@ -1,19 +1,19 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Item} from '@/api/gen/item'
-import {accountService, counterpartyService, databaseService, exchangeRateService, itemService, locationService, purchService} from '@/api/rpc'
+import {accountService, analyticService, databaseService, exchangeRateService, itemService, locationService, purchService} from '@/api/rpc'
 import {choose, openPicker, pickerLabel, pickerValues, pressBrowse} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import PurchEditDialog from './PurchEditDialog.vue'
-import {counterparties, exchangeAccounts, itemList, locationList, purch, purchLine, settings, usd, violation} from './testData'
+import {analyticSets, exchangeAccounts, itemList, locationList, purch, purchLine, settings, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listAccounts: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   locationService: {listLocations: vi.fn()},
   itemService: {listItems: vi.fn()},
   purchService: {resolvePurchDefaults: vi.fn(), createPurchTable: vi.fn(), updatePurchTable: vi.fn(), postPurchTable: vi.fn(), unpostPurchTable: vi.fn()},
@@ -54,10 +54,10 @@ describe('PurchEditDialog', () => {
     useDialogs().closeMessage()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: [...itemList, service]})
-    vi.mocked(purchService.resolvePurchDefaults).mockResolvedValue({account: undefined, currency: undefined, items: []})
+    vi.mocked(purchService.resolvePurchDefaults).mockResolvedValue({items: []})
     await useShell().refreshSettings()
   })
 
@@ -65,7 +65,7 @@ describe('PurchEditDialog', () => {
     const w = await mountDialog()
     expect(w.find('.dialog-title-text').text()).toBe('New purchase')
     expect(w.findAll('[data-test=line]')).toHaveLength(1)
-    expect(pickerLabel(w.find('[data-test=counterparty]'))).toBe('— not set —')
+    expect(pickerLabel(w.find('[data-test=analyticSet]'))).toBe('— not set —')
     await openPicker(w.find('[data-test=account]'))
     expect(pickerValues()).toEqual(['', '1', '2', '3', '4', '5'])
   })
@@ -73,7 +73,7 @@ describe('PurchEditDialog', () => {
   it('sends the quantity and amounts in minimal units and closes with the saved id', async () => {
     vi.mocked(purchService.createPurchTable).mockResolvedValue(ok())
     const w = await mountDialog()
-    await choose(w.find('[data-test=counterparty]'), '1')
+    await choose(w.find('[data-test=analyticSet]'), '1')
     await choose(w.find('[data-test=location]'), '1')
     await choose(w.find('[data-test=account]'), '4')
     await choose(cell(w, 'item'), '5')
@@ -83,7 +83,7 @@ describe('PurchEditDialog', () => {
     await w.find('[data-test=add-line]').trigger('click') // пустая строка не отправляется
     await save(w)
     const input = vi.mocked(purchService.createPurchTable).mock.calls[0]![0]
-    expect(input).toMatchObject({counterparty_id: '1', location_id: '1', account_id: '4', location_amount: '1050', lines: [{item_id: '5', qty: '2500', amount: '1050', expensed: false}]})
+    expect(input).toMatchObject({analytic_set_id: '1', location_id: '1', account_id: '4', location_amount: '1050', lines: [{item_id: '5', qty: '2500', amount: '1050', expensed: false}]})
     expect(input.lines).toHaveLength(1)
     expect(input.date_time).toMatch(/^\d{14}$/)
     expect(w.emitted('saved')![0]).toEqual(['9'])
@@ -114,23 +114,17 @@ describe('PurchEditDialog', () => {
     expect(vi.mocked(purchService.createPurchTable).mock.calls[0]![0].location_amount).toBe('140000')
   })
 
-  it('prefills the settlement account from the counterparty and the expensed flag from the item without overwriting input', async () => {
-    vi.mocked(purchService.resolvePurchDefaults).mockImplementation(async (req) => req.item_ids.length > 0
-      ? {account: undefined, currency: undefined, items: [{item_id: '5', expense_on_purchase: true}]}
-      : {account: {id: '4', full_code: '20', name: 'Bank'}, currency: usd, items: []})
+  it('prefills the expensed flag from the item and leaves the header account alone on an analytic set change', async () => {
+    vi.mocked(purchService.resolvePurchDefaults).mockResolvedValue({items: [{item_id: '5', expense_on_purchase: true}]})
     const w = await mountDialog()
-    await choose(w.find('[data-test=counterparty]'), '1')
+    await choose(w.find('[data-test=analyticSet]'), '1')
     await flushPromises()
-    expect(vi.mocked(purchService.resolvePurchDefaults).mock.calls[0]![0]).toEqual({counterparty_id: '1', item_ids: []})
-    expect(pickerLabel(w.find('[data-test=account]'))).toBe('20')
+    expect(purchService.resolvePurchDefaults).not.toHaveBeenCalled()
+    expect(pickerLabel(w.find('[data-test=account]'))).toBe('— not set —')
     await choose(cell(w, 'item'), '5')
     await flushPromises()
+    expect(vi.mocked(purchService.resolvePurchDefaults).mock.calls[0]![0]).toEqual({item_ids: ['5']})
     expect((cell(w, 'line-expense').element as HTMLInputElement).checked).toBe(true)
-    // выбранное пользователем не затирается
-    await choose(w.find('[data-test=account]'), '3')
-    await choose(w.find('[data-test=counterparty]'), '3')
-    await flushPromises()
-    expect(pickerLabel(w.find('[data-test=account]'))).toBe('10:02')
   })
 
   it('accepts a service: the line is sent like any other, its account is calculated by the backend', async () => {
@@ -153,7 +147,7 @@ describe('PurchEditDialog', () => {
     await cell(w, 'qty').setValue('3')
     await save(w)
     expect(vi.mocked(purchService.createPurchTable).mock.calls[0]![0]).toMatchObject({
-      counterparty_id: '0', location_id: '0', account_id: '0', lines: [{item_id: '6', qty: '3', amount: '0'}],
+      analytic_set_id: '0', location_id: '0', account_id: '0', lines: [{item_id: '6', qty: '3', amount: '0'}],
     })
   })
 
@@ -183,14 +177,14 @@ describe('PurchEditDialog', () => {
     expect(w.text()).not.toContain('Select a location')
   })
 
-  it('opens the catalogs in pick mode with "..." for counterparty, warehouse, item and accounts', async () => {
+  it('opens the catalogs in pick mode with "..." for analytic set, warehouse, item and accounts', async () => {
     const dialogs = useDialogs()
     const w = await mountDialog()
-    await pressBrowse(w.find('[data-test=counterparty]'))
-    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['counterparties'])
+    await pressBrowse(w.find('[data-test=analyticSet]'))
+    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['analyticSets'])
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '3')
     await flushPromises()
-    expect(pickerLabel(w.find('[data-test=counterparty]'))).toBe('B')
+    expect(pickerLabel(w.find('[data-test=analyticSet]'))).toBe('B')
     await pressBrowse(w.find('[data-test=location]'))
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '2')
     await flushPromises()
@@ -229,8 +223,7 @@ describe('PurchEditDialog', () => {
 
   it('takes the expensed flag from the item default, lets the user change it, sends it and disables it for a service', async () => {
     vi.mocked(purchService.resolvePurchDefaults).mockImplementation(async (req) => ({
-      account: undefined, currency: undefined,
-      items: [{item_id: req.item_ids[0]!, account: {id: '2', full_code: '10~01', name: 'Cash'}, currency: usd, expense_on_purchase: req.item_ids[0] === '5'}],
+      items: [{item_id: req.item_ids[0]!, expense_on_purchase: req.item_ids[0] === '5'}],
     }))
     vi.mocked(purchService.createPurchTable).mockResolvedValue(ok())
     const w = await mountDialog()
@@ -269,8 +262,8 @@ describe('PurchEditDialog', () => {
     const w = await mountDialog(purch('5', {posted: true, ledger_batch_id: '3'}))
     expect(w.find('.dialog-title-text').text()).toBe('Purchase (posted)')
     expect(w.find('[data-test=view-notice]').exists()).toBe(true)
-    expect(w.find('[data-test=counterparty]').element.tagName).toBe('SPAN')
-    expect(w.find('[data-test=counterparty]').text()).toBe('A Alpha')
+    expect(w.find('[data-test=analyticSet]').element.tagName).toBe('SPAN')
+    expect(w.find('[data-test=analyticSet]').text()).toBe('A Alpha')
     expect(w.find('[data-test=account]').text()).toBe('20 Bank')
     expect(w.find('[data-test=add-line]').exists()).toBe(false)
     expect(w.find('footer button[type=submit]').exists()).toBe(false)
@@ -328,14 +321,14 @@ describe('PurchEditDialog', () => {
     it('stays open on posting violations and maps purch_field to the field', async () => {
       vi.mocked(purchService.updatePurchTable).mockResolvedValue(ok())
       vi.mocked(purchService.postPurchTable).mockResolvedValue({purch_table: undefined, violations: [
-        violation('lines[0].counterparty_id', 'error.purch_counterparty_required', {purch_field: 'counterparty_id'}),
+        violation('lines[0].analytic_set_id', 'error.purch_analytic_set_required', {purch_field: 'analytic_set_id'}),
         violation('account_id', 'error.purch_account_required'),
       ]})
       const w = await mountDialog(purch('9'))
       await saveAndPost(w)
       expect(w.emitted('close')).toBeUndefined()
       expect(w.emitted('saved')![0]).toEqual(['9'])
-      expect(w.text()).toContain('Select a counterparty.')
+      expect(w.text()).toContain('Select an analytic set.')
       expect(w.text()).toContain('Select the settlement account.')
     })
   })

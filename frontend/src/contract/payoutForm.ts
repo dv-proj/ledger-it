@@ -1,15 +1,15 @@
 import {computed, ref, watch} from 'vue'
 import type {Account} from '@/api/gen/account'
-import type {Counterparty} from '@/api/gen/counterparty'
-import type {AccountRef, CounterpartyRef, Currency} from '@/api/gen/common'
+import type {AnalyticSet} from '@/api/gen/analytic'
+import type {AccountRef, AnalyticSetRef, Currency} from '@/api/gen/common'
 import type {Contract, ContractBatch, ContractLine, ContractPayoutInput} from '@/api/gen/contract'
 import {SalaryDirection, type SalaryAccount} from '@/api/gen/contract_salary_account'
-import {accountService, contractSalaryAccountService, contractService, counterpartyService} from '@/api/rpc'
+import {accountService, contractSalaryAccountService, contractService} from '@/api/rpc'
 import {accountFieldOptions} from '@/accounts/accountField'
 import {accountOptions} from '@/batches/accounts'
 import {reloadOnRevision} from '@/catalog/revisions'
 import type {PickerOption} from '@/components/PickerSelect.vue'
-import {counterpartyCode, counterpartyOptions} from '@/counterparties/options'
+import {ANALYTIC_SET_REVISIONS, analyticSetCode, analyticSetIdChoices, listAllAnalyticSets} from '@/analytics/setOptions'
 import {useDialogs} from '@/dialogs/store'
 import {minorText, refId} from '@/docform/fields'
 import {useTrailingEmptyLine} from '@/docform/trailing'
@@ -17,6 +17,7 @@ import {useDocViolations} from '@/docform/violations'
 import {formatScaled, parseScaled, scaledDigits} from '@/format/scaled'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {directionLabel} from '@/salaryaccounts/options'
+import {fullCodeText} from '@/items/groupOptions'
 import {useShell} from '@/shell/store'
 import {useDateTimeText} from './dateTimeText'
 import type {OperationCopy} from './operationForm'
@@ -29,8 +30,8 @@ const DEFAULT_DIGITS = 2
 // Поля шапки и строки, к которым привязываются нарушения backend (имена полей API)
 export type PayoutHeaderField = 'date_time' | 'account_id'
 const HEADER_FIELDS: readonly PayoutHeaderField[] = ['date_time', 'account_id']
-export type PayoutLineField = 'salary_account_id' | 'account_id' | 'counterparty_id' | 'amount'
-const LINE_FIELDS: readonly PayoutLineField[] = ['salary_account_id', 'account_id', 'counterparty_id', 'amount']
+export type PayoutLineField = 'salary_account_id' | 'account_id' | 'analytic_set_id' | 'amount'
+const LINE_FIELDS: readonly PayoutLineField[] = ['salary_account_id', 'account_id', 'analytic_set_id', 'amount']
 
 // Строка сетки в редакторе: значения полей как их ввел пользователь
 export interface PayoutGridLine {
@@ -41,16 +42,16 @@ export interface PayoutGridLine {
   account: string
   // счет изменен пользователем (или пришел из сохраненной строки): смена вида его не затирает
   accountManual: boolean
-  // id контрагента строки; '' - не задан (backend возьмет контрагента договора)
-  counterparty: string
-  // контрагент изменен пользователем (или пришел из сохраненной строки): смена вида его не затирает
-  counterpartyManual: boolean
+  // id набора аналитик строки; '' - не задан (backend возьмет набор аналитик договора)
+  analyticSet: string
+  // набор аналитик изменен пользователем (или пришел из сохраненной строки): смена вида его не затирает
+  analyticSetManual: boolean
   // сумма (всегда положительная) в целых единицах валюты договора
   amount: string
 }
 
-export const emptyPayoutLine = (key: number): PayoutGridLine => ({key, salary: '', account: '', accountManual: false, counterparty: '', counterpartyManual: false, amount: ''})
-const isEmptyLine = (l: PayoutGridLine): boolean => l.salary === '' && l.account === '' && l.counterparty === '' && l.amount.trim() === ''
+export const emptyPayoutLine = (key: number): PayoutGridLine => ({key, salary: '', account: '', accountManual: false, analyticSet: '', analyticSetManual: false, amount: ''})
+const isEmptyLine = (l: PayoutGridLine): boolean => l.salary === '' && l.account === '' && l.analyticSet === '' && l.amount.trim() === ''
 
 // Вид строки выплаты: название, направление и счет по умолчанию (из справочника)
 interface SalaryInfo {
@@ -58,7 +59,7 @@ interface SalaryInfo {
   name: string
   direction: SalaryDirection
   account?: AccountRef
-  counterparty?: CounterpartyRef
+  analyticSet?: AnalyticSetRef
 }
 
 /** Величина знаковой суммы строки API (начисление отрицательно, удержание положительно): строка без знака. */
@@ -98,16 +99,16 @@ export function usePayoutForm(contract: Contract, batch?: ContractBatch, copy?: 
   const salaryList = ref<SalaryAccount[]>([])
   const seededAccounts = ref<PickerOption[]>([])
   const seededSalary = ref<SalaryInfo[]>([])
-  const counterparties = ref<Counterparty[]>([])
-  const seededCounterparties = ref<PickerOption[]>([])
+  const analyticSets = ref<AnalyticSet[]>([])
+  const seededAnalyticSets = ref<PickerOption[]>([])
 
   const seedAccount = (a: AccountRef | undefined): void => {
     if (!a || a.id === '0' || seededAccounts.value.some((o) => o.value === a.id)) return
-    seededAccounts.value = [...seededAccounts.value, {value: a.id, label: counterpartyCode(a.full_code, shell.codeSeparator.value), detail: a.name}]
+    seededAccounts.value = [...seededAccounts.value, {value: a.id, label: fullCodeText(a.full_code, shell.codeSeparator.value), detail: a.name}]
   }
-  const seedCounterparty = (c: CounterpartyRef | undefined): void => {
-    if (!c || c.id === '0' || seededCounterparties.value.some((o) => o.value === c.id)) return
-    seededCounterparties.value = [...seededCounterparties.value, {value: c.id, label: counterpartyCode(c.full_code, shell.codeSeparator.value), detail: c.name}]
+  const seedAnalyticSet = (c: AnalyticSetRef | undefined): void => {
+    if (!c || c.id === '0' || seededAnalyticSets.value.some((o) => o.value === c.id)) return
+    seededAnalyticSets.value = [...seededAnalyticSets.value, {value: c.id, label: analyticSetCode(c.code, shell.codeSeparator.value), detail: c.name}]
   }
   const seedSalary = (s: SalaryInfo | undefined): void => {
     if (s && !seededSalary.value.some((x) => x.id === s.id)) seededSalary.value = [...seededSalary.value, s]
@@ -119,13 +120,13 @@ export function usePayoutForm(contract: Contract, batch?: ContractBatch, copy?: 
     const list = accountFieldOptions(accounts.value, shell.codeSeparator.value).filter((o) => sameCurrency.has(o.value))
     return [...list, ...seededAccounts.value.filter((s) => !list.some((o) => o.value === s.value))]
   })
-  const counterpartyChoices = computed<PickerOption[]>(() => {
-    const list = counterpartyOptions(counterparties.value, shell.codeSeparator.value).map((o) => ({value: o.id, label: o.code, detail: o.name}))
-    return [...list, ...seededCounterparties.value.filter((s) => !list.some((o) => o.value === s.value))]
+  const analyticSetChoices = computed<PickerOption[]>(() => {
+    const list = analyticSetIdChoices(analyticSets.value, shell.codeSeparator.value)
+    return [...list, ...seededAnalyticSets.value.filter((s) => !list.some((o) => o.value === s.value))]
   })
   const salaryInfos = computed<SalaryInfo[]>(() => {
     const byId = new Map(seededSalary.value.map((s) => [s.id, s]))
-    for (const s of salaryList.value) byId.set(s.id, {id: s.id, name: s.name, direction: s.direction, account: s.account, counterparty: s.counterparty})
+    for (const s of salaryList.value) byId.set(s.id, {id: s.id, name: s.name, direction: s.direction, account: s.account, analyticSet: s.analytic_set})
     return [...byId.values()]
   })
   const salaryInfoById = (id: string): SalaryInfo | undefined => salaryInfos.value.find((s) => s.id === id)
@@ -139,7 +140,7 @@ export function usePayoutForm(contract: Contract, batch?: ContractBatch, copy?: 
     return o ? [o.label, o.detail].filter(Boolean).join(' ') : ''
   }
   const accountText = (id: string): string => labelOf(accountChoices.value, id)
-  const counterpartyText = (id: string): string => labelOf(counterpartyChoices.value, id)
+  const analyticSetText = (id: string): string => labelOf(analyticSetChoices.value, id)
   // Символ валюты счета (из справочника счетов); пока справочник не загружен или счет не выбран - пусто
   const accountMark = (id: string): string => markOf(id ? accounts.value.find((a) => a.id === id)?.currency : undefined)
   const salaryText = (id: string): string => salaryInfoById(id)?.name ?? ''
@@ -153,8 +154,8 @@ export function usePayoutForm(contract: Contract, batch?: ContractBatch, copy?: 
   }
   const loadAccounts = reloadOnRevision(['accounts', 'currencies'], (): Promise<void> => guarded(async () => void (accounts.value = (await accountService.listAccounts({})).accounts)))
   const loadSalaryAccounts = reloadOnRevision('salaryAccounts', (): Promise<void> => guarded(async () => void (salaryList.value = (await contractSalaryAccountService.listSalaryAccounts({})).salary_accounts)))
-  const loadCounterparties = reloadOnRevision('counterparties', (): Promise<void> => guarded(async () => void (counterparties.value = (await counterpartyService.listCounterparties({})).counterparties)))
-  const loadAll = (): void => void Promise.all([loadAccounts(), loadSalaryAccounts(), loadCounterparties()])
+  const loadAnalyticSets = reloadOnRevision(ANALYTIC_SET_REVISIONS, (): Promise<void> => guarded(async () => void (analyticSets.value = await listAllAnalyticSets())))
+  const loadAll = (): void => void Promise.all([loadAccounts(), loadSalaryAccounts(), loadAnalyticSets()])
 
   const v = useDocViolations({tr, headerFields: HEADER_FIELDS, lineFields: LINE_FIELDS, lineKeys: () => lines.value.map((l) => l.key)})
   const headerError = (field: PayoutHeaderField): string => v.headerError(field)
@@ -177,9 +178,9 @@ export function usePayoutForm(contract: Contract, batch?: ContractBatch, copy?: 
   // --- заполнение формы из выплаты ---
   const toGrid = (l: ContractLine): PayoutGridLine => {
     seedAccount(l.account)
-    seedCounterparty(l.counterparty)
+    seedAnalyticSet(l.analytic_set)
     if (l.salary_account) seedSalary({id: l.salary_account.id, name: l.salary_account.name, direction: l.salary_account.direction})
-    return {key: nextKey(), salary: l.salary_account?.id ?? '', account: refId(l.account), accountManual: true, counterparty: refId(l.counterparty), counterpartyManual: true, amount: minorText(magnitude(l.amount), denom, separator())}
+    return {key: nextKey(), salary: l.salary_account?.id ?? '', account: refId(l.account), accountManual: true, analyticSet: refId(l.analytic_set), analyticSetManual: true, amount: minorText(magnitude(l.amount), denom, separator())}
   }
 
   // Заполняет форму значениями выплаты (или текущим моментом и одной пустой строкой для новой)
@@ -234,17 +235,17 @@ export function usePayoutForm(contract: Contract, batch?: ContractBatch, copy?: 
       line.account = refId(acc)
       v.clearLine(line, 'account_id')
     }
-    // Контрагент подставляется так же: у вида его нет - поле пустое (backend возьмет контрагента договора)
-    if (!line.counterpartyManual) {
-      seedCounterparty(info?.counterparty)
-      line.counterparty = refId(info?.counterparty)
-      v.clearLine(line, 'counterparty_id')
+    // Набор аналитик подставляется так же: у вида его нет - поле пустое (backend возьмет набор аналитик договора)
+    if (!line.analyticSetManual) {
+      seedAnalyticSet(info?.analyticSet)
+      line.analyticSet = refId(info?.analyticSet)
+      v.clearLine(line, 'analytic_set_id')
     }
   }
-  function setLineCounterparty(line: PayoutGridLine, id: string): void {
-    line.counterparty = id
-    line.counterpartyManual = true
-    v.clearLine(line, 'counterparty_id')
+  function setLineAnalyticSet(line: PayoutGridLine, id: string): void {
+    line.analyticSet = id
+    line.analyticSetManual = true
+    v.clearLine(line, 'analytic_set_id')
   }
   function setLineAccount(line: PayoutGridLine, id: string): void {
     line.account = id
@@ -269,7 +270,7 @@ export function usePayoutForm(contract: Contract, batch?: ContractBatch, copy?: 
         date_time: dateTime.stamp() ?? INVALID_STAMP,
         note: note.value,
         account_id: account.value || '0',
-        lines: sent.map((l) => ({salary_account_id: l.salary || '0', account_id: l.account || '0', counterparty_id: l.counterparty || '0', amount: parseScaled(l.amount, denom, separator())})),
+        lines: sent.map((l) => ({salary_account_id: l.salary || '0', account_id: l.account || '0', analytic_set_id: l.analyticSet || '0', amount: parseScaled(l.amount, denom, separator())})),
       },
     }
   }
@@ -330,9 +331,9 @@ export function usePayoutForm(contract: Contract, batch?: ContractBatch, copy?: 
 
   return {
     current, posted, viewOnly, busy, tr, dateTime, note, account, lines, digits, netMark, accountMark,
-    accountChoices, salaryChoices, counterpartyChoices, accountText, counterpartyText, salaryText, directionOf, netText, netMinor,
+    accountChoices, salaryChoices, analyticSetChoices, accountText, analyticSetText, salaryText, directionOf, netText, netMinor,
     headerError, lineError, generalErrors: v.generalErrors, violations: v.violations, violationItems: v.items,
-    setNote, setAccount, setSalary, setLineAccount, setLineCounterparty, setAmount, addLine, removeLine,
-    loadAccounts, loadSalaryAccounts, loadCounterparties, buildInput, submit, submitAndPost, post: () => runPosted(true), unpost: () => runPosted(false),
+    setNote, setAccount, setSalary, setLineAccount, setLineAnalyticSet, setAmount, addLine, removeLine,
+    loadAccounts, loadSalaryAccounts, loadAnalyticSets, buildInput, submit, submitAndPost, post: () => runPosted(true), unpost: () => runPosted(false),
   }
 }

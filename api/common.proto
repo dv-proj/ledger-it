@@ -9,10 +9,11 @@ package ledger;
 
 option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
 
-// CounterpartyRef - краткие сведения о контрагенте в проводке.
-message CounterpartyRef {
+// AnalyticSetRef - краткие сведения о наборе (комбинации) значений аналитик в проводке или документе. code и name -
+// полные коды и названия значений набора в порядке приоритета аналитик через "; ".
+message AnalyticSetRef {
   int64 id = 1;
-  string full_code = 2;
+  string code = 2;
   string name = 3;
 }
 

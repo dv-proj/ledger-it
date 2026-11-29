@@ -15,7 +15,7 @@ import (
 var ErrAnalyticNotFound = errors.New("analytic not found")
 
 // analyticSelect - запрос столбцов аналитики; порядок столбцов - как в scanAnalytic.
-const analyticSelect = `SELECT id, code, name, sort_order FROM analytic`
+const analyticSelect = `SELECT id, code, name, sort_order FROM analytic_table`
 
 // scanAnalytic читает столбцы analyticSelect.
 func scanAnalytic(sc scanner, a *ledger.Analytic) error {
@@ -106,7 +106,7 @@ func writeAnalytic(ctx context.Context, tx *sql.Tx, id ledger.AnalyticID,
 	vs := ledger.AnalyticInputViolations(in)
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Code.Validate() == nil {
-		taken, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM analytic WHERE code = ? AND id <> ?)`,
+		taken, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM analytic_table WHERE code = ? AND id <> ?)`,
 			string(in.Code), int64(id))
 		if err != nil {
 			return 0, nil, err
@@ -119,8 +119,8 @@ func writeAnalytic(ctx context.Context, tx *sql.Tx, id ledger.AnalyticID,
 		return 0, vs, nil
 	}
 	if id == 0 {
-		res, err := tx.ExecContext(ctx, `INSERT INTO analytic (code, name, sort_order)
-		  VALUES (?, ?, (SELECT ifnull(max(sort_order), 0) + ? FROM analytic))`,
+		res, err := tx.ExecContext(ctx, `INSERT INTO analytic_table (code, name, sort_order)
+		  VALUES (?, ?, (SELECT ifnull(max(sort_order), 0) + ? FROM analytic_table))`,
 			string(in.Code), in.Name, ledger.AnalyticSortStep)
 		if err != nil {
 			return 0, nil, fmt.Errorf("insert analytic %q: %w", in.Code, err)
@@ -131,7 +131,7 @@ func writeAnalytic(ctx context.Context, tx *sql.Tx, id ledger.AnalyticID,
 		}
 		return ledger.AnalyticID(newID), nil, nil
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE analytic SET code = ?, name = ? WHERE id = ?`,
+	if _, err := tx.ExecContext(ctx, `UPDATE analytic_table SET code = ?, name = ? WHERE id = ?`,
 		string(in.Code), in.Name, int64(id)); err != nil {
 		return 0, nil, fmt.Errorf("update analytic %d: %w", id, err)
 	}
@@ -147,14 +147,12 @@ func writeAnalytic(ctx context.Context, tx *sql.Tx, id ledger.AnalyticID,
 }
 
 // DeleteAnalytic удаляет аналитику вместе со значениями и наборами, в которые они входят (каскад БД), и закрывает
-// дыры в нумерации вложенных множеств значений в одной транзакции. Неизвестный id - нарушение (поле "id").
+// дыры в нумерации вложенных множеств значений в одной транзакции. Неизвестный id и аналитика, наборы со значениями
+// которой используются в документах, проводках или настройках счетов, - нарушения (поле "id").
 func (s *Service) DeleteAnalytic(ctx context.Context, id ledger.AnalyticID) ([]ledger.Violation, error) {
 	return inTxVs(ctx, s, "analytic delete", func(tx *sql.Tx) ([]ledger.Violation, error) {
-		if _, found, err := readAnalytic(ctx, tx, id); err != nil || !found {
-			if err != nil {
-				return nil, err
-			}
-			return []ledger.Violation{ledger.AnalyticUnknown(ledger.FieldAnalyticID, id)}, nil
+		if vs, err := analyticDeleteViolations(ctx, tx, id); err != nil || len(vs) > 0 {
+			return vs, err
 		}
 		// Значения аналитики - целые деревья с корнями уровня 0; их границы читаются до каскадного удаления.
 		var roots []treeBounds
@@ -170,7 +168,7 @@ func (s *Service) DeleteAnalytic(ctx context.Context, id ledger.AnalyticID) ([]l
 		if err != nil {
 			return nil, fmt.Errorf("read value roots of analytic %d: %w", id, err)
 		}
-		if _, err = tx.ExecContext(ctx, `DELETE FROM analytic WHERE id = ?`, int64(id)); err != nil {
+		if _, err = tx.ExecContext(ctx, `DELETE FROM analytic_table WHERE id = ?`, int64(id)); err != nil {
 			return nil, fmt.Errorf("delete analytic %d: %w", id, err)
 		}
 		// Дыры закрываются справа налево: сдвиг правой дыры не меняет границ левых.
@@ -181,6 +179,23 @@ func (s *Service) DeleteAnalytic(ctx context.Context, id ledger.AnalyticID) ([]l
 		}
 		return nil, nil
 	})
+}
+
+// analyticDeleteViolations проверяет, что аналитику id можно удалить: она есть и наборы с ее значениями не
+// используются.
+func analyticDeleteViolations(ctx context.Context, tx *sql.Tx, id ledger.AnalyticID) ([]ledger.Violation, error) {
+	_, found, err := readAnalytic(ctx, tx, id)
+	if err != nil || !found {
+		if err != nil {
+			return nil, err
+		}
+		return []ledger.Violation{ledger.AnalyticUnknown(ledger.FieldAnalyticID, id)}, nil
+	}
+	used, err := analyticInUse(ctx, tx, id)
+	if err != nil || !used {
+		return nil, err
+	}
+	return []ledger.Violation{ledger.AnalyticInUse(id)}, nil
 }
 
 // MoveAnalytic меняет sort_order аналитики с соседней выше (up) или ниже по приоритету и возвращает аналитики в
@@ -221,7 +236,7 @@ func swapAnalyticOrder(ctx context.Context, tx *sql.Tx, a, b ledger.Analytic) er
 		id    ledger.AnalyticID
 		order int64
 	}{{a.ID, -a.SortOrder}, {b.ID, a.SortOrder}, {a.ID, b.SortOrder}} {
-		if _, err := tx.ExecContext(ctx, `UPDATE analytic SET sort_order = ? WHERE id = ?`, st.order, int64(st.id)); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE analytic_table SET sort_order = ? WHERE id = ?`, st.order, int64(st.id)); err != nil {
 			return fmt.Errorf("update sort order of analytic %d: %w", st.id, err)
 		}
 	}
@@ -245,4 +260,49 @@ func seedAnalytics(ctx context.Context, tx *sql.Tx, lang i18n.Lang) error {
 		}
 	}
 	return nil
+}
+
+// seedCounterpartyValues добавляет в новую БД значения аналитики COUNTERPARTY по дереву tree (названия на языке lang)
+// и для каждого значения - набор аналитик из одного этого значения. Возвращает id наборов по полному коду значения.
+// Пустое дерево ничего не меняет.
+func seedCounterpartyValues(ctx context.Context, tx *sql.Tx, lang i18n.Lang,
+	tree []ledger.ChartAnalyticValue) (map[string]ledger.AnalyticSetID, error) {
+	sets := map[string]ledger.AnalyticSetID{}
+	if len(tree) == 0 {
+		return sets, nil
+	}
+	var analytic int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM analytic_table WHERE code = ?`,
+		string(ledger.CounterpartyAnalyticCode)).Scan(&analytic); err != nil {
+		return nil, fmt.Errorf("find analytic %s: %w", ledger.CounterpartyAnalyticCode, err)
+	}
+	var walk func(nodes []ledger.ChartAnalyticValue, parent ledger.AnalyticValueID, path []ledger.AnalyticValueCode) error
+	walk = func(nodes []ledger.ChartAnalyticValue, parent ledger.AnalyticValueID, path []ledger.AnalyticValueCode) error {
+		for _, n := range nodes {
+			id, vs, err := writeAnalyticValue(ctx, tx, 0, ledger.AnalyticValueInput{Analytic: ledger.AnalyticID(analytic),
+				Parent: parent, Code: n.Code, Name: i18n.T(lang, n.NameKey)})
+			if err != nil {
+				return err
+			}
+			p := append(append([]ledger.AnalyticValueCode(nil), path...), n.Code)
+			fullCode := ledger.AnalyticValueFullCode(ledger.CounterpartyAnalyticCode, p...)
+			if len(vs) > 0 {
+				return fmt.Errorf("seed analytic value %q: %s", fullCode, vs[0].Message)
+			}
+			pairs := []ledger.AnalyticPair{{Analytic: ledger.AnalyticID(analytic), Value: id}}
+			set, err := insertAnalyticSet(ctx, tx, ledger.AnalyticSignature(pairs), pairs)
+			if err != nil {
+				return err
+			}
+			sets[fullCode] = ledger.AnalyticSetID(set)
+			if err = walk(n.Children, id, p); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := walk(tree, 0, nil); err != nil {
+		return nil, err
+	}
+	return sets, nil
 }

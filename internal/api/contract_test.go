@@ -39,11 +39,11 @@ type violationListJSON []struct {
 }
 
 type contractJSON struct {
-	ID           int64 `json:"id,string"`
-	Counterparty struct {
-		ID       int64  `json:"id,string"`
-		FullCode string `json:"full_code"`
-	} `json:"counterparty"`
+	ID          int64 `json:"id,string"`
+	AnalyticSet struct {
+		ID   int64  `json:"id,string"`
+		Code string `json:"code"`
+	} `json:"analytic_set"`
 	Kind          labelJSON    `json:"kind"`
 	State         labelJSON    `json:"state"`
 	Currency      currencyJSON `json:"currency"`
@@ -78,9 +78,9 @@ type contractBatchJSON struct {
 			Name      string `json:"name"`
 			Direction string `json:"direction"`
 		} `json:"salary_account"`
-		Account      accountRefJSON  `json:"account"`
-		Amount       int64           `json:"amount,string"`
-		Counterparty *accountRefJSON `json:"counterparty"`
+		Account     accountRefJSON      `json:"account"`
+		Amount      int64               `json:"amount,string"`
+		AnalyticSet *analyticSetRefJSON `json:"analytic_set"`
 	} `json:"lines"`
 }
 
@@ -91,7 +91,7 @@ type contractBatchResultJSON struct {
 
 // storedContract - сохраненный открытый договор с операциями.
 func storedContract() ledger.Contract {
-	return ledger.Contract{ID: 5, Counterparty: ledger.CounterpartyRef{ID: 2, FullCode: "P~F", Name: "Friend"},
+	return ledger.Contract{ID: 5, AnalyticSet: ledger.AnalyticSetRef{ID: 2, Code: "P~F", Name: "Friend"},
 		Kind: ledger.ContractKind{ID: ledger.ContractKindWork, Label: "Work"}, State: ledger.ContractState{ID: ledger.ContractOpen, Label: "Open"},
 		Currency: usd, DateStart: 20260101, DateEnd: 20261231, Note: "staff", HasOperations: true}
 }
@@ -104,22 +104,22 @@ func storedPayout() ledger.ContractBatch {
 		Net:     870, BatchID: 12, Posted: true,
 		Lines: []ledger.ContractLine{
 			{ID: 21, SalaryAccount: ledger.SalaryAccountRef{ID: 1, Name: "Salary", Direction: ledger.SalaryAccrual},
-				Account:      ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 7, FullCode: "4~1", Name: "Income"}, Currency: usd},
-				Counterparty: ledger.CounterpartyRef{ID: 2, FullCode: "P~F", Name: "Friend"}, Amount: -1000},
+				Account:     ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 7, FullCode: "4~1", Name: "Income"}, Currency: usd},
+				AnalyticSet: ledger.AnalyticSetRef{ID: 2, Code: "P~F", Name: "Friend"}, Amount: -1000},
 			{ID: 22, SalaryAccount: ledger.SalaryAccountRef{ID: 2, Name: "Tax", Direction: ledger.SalaryDeduction},
 				Account: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 8, FullCode: "5~1", Name: "Tax"}, Currency: usd}, Amount: 130}}}
 }
 
-const contractInputJSON = `{"counterparty_id":2,"kind_id":"work","currency_id":"USD","date_start":20260101,"date_end":20261231,"note":"staff"}`
+const contractInputJSON = `{"analytic_set_id":2,"kind_id":"work","currency_id":"USD","date_start":20260101,"date_end":20261231,"note":"staff"}`
 
-var wantContractInput = ledger.ContractInput{CounterpartyID: 2, Kind: ledger.ContractKindWork, Currency: "USD",
+var wantContractInput = ledger.ContractInput{AnalyticSetID: 2, Kind: ledger.ContractKindWork, Currency: "USD",
 	DateStart: 20260101, DateEnd: 20261231, Note: "staff"}
 
 const payoutInputJSON = `{"date_time":20260315123045,"note":"march","account_id":4,` +
-	`"lines":[{"salary_account_id":1,"account_id":7,"amount":1000,"counterparty_id":2},{"salary_account_id":2,"amount":130}]}`
+	`"lines":[{"salary_account_id":1,"account_id":7,"amount":1000,"analytic_set_id":2},{"salary_account_id":2,"amount":130}]}`
 
 var wantPayoutInput = ledger.ContractPayoutInput{DateTime: 20260315123045, Note: "march", AccountID: 4,
-	Lines: []ledger.ContractPayoutLineInput{{SalaryAccountID: 1, AccountID: 7, CounterpartyID: 2, Amount: 1000},
+	Lines: []ledger.ContractPayoutLineInput{{SalaryAccountID: 1, AccountID: 7, AnalyticSetID: 2, Amount: 1000},
 		{SalaryAccountID: 2, Amount: 130}}}
 
 func TestListContractReferences(t *testing.T) {
@@ -155,17 +155,17 @@ func TestListContractReferences(t *testing.T) {
 func TestListContracts(t *testing.T) {
 	env := newContractEnv(t)
 	env.contract.ListContractsMock.Expect(minimock.AnyContext, ledger.ContractFilter{Number: "5", Kind: ledger.ContractKindWork,
-		State: ledger.ContractOpen, Counterparty: 2}).Return([]ledger.Contract{storedContract()}, nil)
+		State: ledger.ContractOpen, AnalyticSet: 2}).Return([]ledger.Contract{storedContract()}, nil)
 	var got struct {
 		Contracts []contractJSON `json:"contracts"`
 	}
 	decodeResult(t, env.call(ledgerpb.ContractServiceListContractsMethod,
-		`{"number":"5","kind_id":"work","state_id":"open","counterparty_id":2}`), &got)
+		`{"number":"5","kind_id":"work","state_id":"open","analytic_set_id":2}`), &got)
 	if len(got.Contracts) != 1 {
 		t.Fatalf("list = %+v", got)
 	}
 	c := got.Contracts[0]
-	if c.ID != 5 || c.Counterparty.ID != 2 || c.Counterparty.FullCode != "P~F" || c.Kind != (labelJSON{"work", "Work"}) ||
+	if c.ID != 5 || c.AnalyticSet.ID != 2 || c.AnalyticSet.Code != "P~F" || c.Kind != (labelJSON{"work", "Work"}) ||
 		c.State != (labelJSON{"open", "Open"}) || c.Currency.ID != "USD" || c.DateStart != 20260101 || c.DateEnd != 20261231 ||
 		c.Note != "staff" || !c.HasOperations {
 		t.Errorf("contract = %+v", c)
@@ -224,10 +224,10 @@ func TestCreateContractPassesDepositStart(t *testing.T) {
 
 func TestContractViolationsAreReturnedInResult(t *testing.T) {
 	env := newContractEnv(t)
-	env.contract.CreateContractMock.Return(ledger.Contract{}, []ledger.Violation{ledger.ContractCounterpartyRequired(), ledger.ContractDatesOrder()}, nil)
+	env.contract.CreateContractMock.Return(ledger.Contract{}, []ledger.Violation{ledger.ContractAnalyticSetRequired(), ledger.ContractDatesOrder()}, nil)
 	got := decodeContractResult(t, env.call(ledgerpb.ContractServiceCreateContractMethod, `{"contract":`+contractInputJSON+`}`))
-	if got.Contract != nil || len(got.Violations) != 1 || got.Violations[0].Field != "counterparty_id" ||
-		got.Violations[0].Key != "error.contract_counterparty_required" || len(got.Warnings) != 1 ||
+	if got.Contract != nil || len(got.Violations) != 1 || got.Violations[0].Field != "analytic_set_id" ||
+		got.Violations[0].Key != "error.contract_analytic_set_required" || len(got.Warnings) != 1 ||
 		got.Warnings[0].Key != "error.contract_dates_order" {
 		t.Errorf("create violations = %+v", got)
 	}
@@ -287,10 +287,10 @@ func TestListAndGetContractBatches(t *testing.T) {
 	}
 	l := p.Lines[0]
 	if l.ID != 21 || l.SalaryAccount.ID != 1 || l.SalaryAccount.Name != "Salary" || l.SalaryAccount.Direction != "SALARY_DIRECTION_ACCRUAL" ||
-		l.Account.ID != 7 || l.Amount != -1000 || l.Counterparty == nil || *l.Counterparty != (accountRefJSON{2, "P~F", "Friend"}) {
+		l.Account.ID != 7 || l.Amount != -1000 || l.AnalyticSet == nil || *l.AnalyticSet != (analyticSetRefJSON{2, "P~F", "Friend"}) {
 		t.Errorf("accrual line = %+v", l)
 	}
-	if l = p.Lines[1]; l.SalaryAccount.Direction != "SALARY_DIRECTION_DEDUCTION" || l.Amount != 130 || l.Counterparty != nil {
+	if l = p.Lines[1]; l.SalaryAccount.Direction != "SALARY_DIRECTION_DEDUCTION" || l.Amount != 130 || l.AnalyticSet != nil {
 		t.Errorf("deduction line = %+v", l)
 	}
 	h := list.Batches[1]

@@ -124,7 +124,7 @@ func (s *ContractService) ListContractOperations(ctx context.Context,
 func (s *ContractService) ListContracts(ctx context.Context,
 	req *ledgerpb.ListContractsRequest) (*ledgerpb.ListContractsResponse, error) {
 	list, err := s.shell.ListContracts(ctx, ledger.ContractFilter{Number: req.GetNumber(), Kind: ledger.ContractKindID(req.GetKindId()),
-		State: ledger.ContractStateID(req.GetStateId()), Counterparty: ledger.CounterpartyID(req.GetCounterpartyId())})
+		State: ledger.ContractStateID(req.GetStateId()), AnalyticSet: ledger.AnalyticSetID(req.GetAnalyticSetId())})
 	if err != nil {
 		return nil, err
 	}
@@ -491,7 +491,7 @@ func (s *ContractService) CreateRemindDrafts(ctx context.Context,
 
 // contractInput переводит запрос в доменные типы.
 func contractInput(req *ledgerpb.ContractInput) ledger.ContractInput {
-	in := ledger.ContractInput{CounterpartyID: ledger.CounterpartyID(req.GetCounterpartyId()), Kind: ledger.ContractKindID(req.GetKindId()),
+	in := ledger.ContractInput{AnalyticSetID: ledger.AnalyticSetID(req.GetAnalyticSetId()), Kind: ledger.ContractKindID(req.GetKindId()),
 		Currency: ledger.CurrencyID(req.GetCurrencyId()), DateStart: req.GetDateStart(), DateEnd: req.GetDateEnd(), Note: req.GetNote()}
 	if d := req.GetDeposit(); d != nil {
 		in.Deposit = &ledger.ContractDepositInput{Rate: d.GetRate(), Capitalization: d.GetCapitalization(),
@@ -661,7 +661,7 @@ func notifyDaysInput(v *int64) *int {
 // nearestContractOperationToProto переводит строку отчета ближайших операций в сообщение API.
 func nearestContractOperationToProto(r ledger.NearestContractOperation) *ledgerpb.NearestContractOperation {
 	return &ledgerpb.NearestContractOperation{ContractId: int64(r.ContractID), Kind: contractKindToProto(r.Kind),
-		Counterparty: counterpartyRefToProto(r.Counterparty), Note: r.Note, Date: r.Date, Overdue: r.Overdue,
+		AnalyticSet: analyticSetRefToProto(r.AnalyticSet), Note: r.Note, Date: r.Date, Overdue: r.Overdue,
 		OperationId: string(r.Operation)}
 }
 
@@ -679,7 +679,7 @@ func payoutInput(req *ledgerpb.ContractPayoutInput) ledger.ContractPayoutInput {
 	lines := make([]ledger.ContractPayoutLineInput, len(req.GetLines()))
 	for i, l := range req.GetLines() {
 		lines[i] = ledger.ContractPayoutLineInput{SalaryAccountID: ledger.SalaryAccountID(l.GetSalaryAccountId()),
-			AccountID: ledger.AccountID(l.GetAccountId()), CounterpartyID: ledger.CounterpartyID(l.GetCounterpartyId()),
+			AccountID: ledger.AccountID(l.GetAccountId()), AnalyticSetID: ledger.AnalyticSetID(l.GetAnalyticSetId()),
 			Amount: ledger.Amount(l.GetAmount())}
 	}
 	return ledger.ContractPayoutInput{DateTime: req.GetDateTime(), Note: req.GetNote(),
@@ -719,7 +719,7 @@ func contractOperationToProto(o ledger.ContractOperation) *ledgerpb.ContractOper
 
 // contractToProto переводит договор в сообщение API.
 func contractToProto(c ledger.Contract) *ledgerpb.Contract {
-	res := &ledgerpb.Contract{Id: int64(c.ID), Counterparty: counterpartyRefToProto(c.Counterparty), Kind: contractKindToProto(c.Kind),
+	res := &ledgerpb.Contract{Id: int64(c.ID), AnalyticSet: analyticSetRefToProto(c.AnalyticSet), Kind: contractKindToProto(c.Kind),
 		State: contractStateToProto(c.State), Currency: currencyToProto(c.Currency), DateStart: c.DateStart, DateEnd: c.DateEnd,
 		Note: c.Note, HasOperations: c.HasOperations, Balance: int64(c.Balance), RemindRules: remindRulesToProto(c.RemindRules),
 		Available: int64(c.Available()), NotifyDate: c.NotifyDate, NotifyOverdue: c.NotifyOverdue,
@@ -782,8 +782,8 @@ func contractBatchToProto(b ledger.ContractBatch) *ledgerpb.ContractBatch {
 		if l.SalaryAccount.ID != 0 {
 			lines[i].SalaryAccount = salaryAccountRefToProto(l.SalaryAccount)
 		}
-		if l.Counterparty.ID != 0 {
-			lines[i].Counterparty = counterpartyRefToProto(l.Counterparty)
+		if l.AnalyticSet.ID != 0 {
+			lines[i].AnalyticSet = analyticSetRefToProto(l.AnalyticSet)
 		}
 	}
 	res := &ledgerpb.ContractBatch{Id: int64(b.ID), ContractId: int64(b.ContractID), KindId: string(b.Kind),

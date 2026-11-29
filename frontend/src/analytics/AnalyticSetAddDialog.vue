@@ -3,6 +3,7 @@ import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {computed, ref, useId} from 'vue'
 import type {Analytic, AnalyticValue} from '@/api/gen/analytic'
 import {analyticService} from '@/api/rpc'
+import {bumpRevision} from '@/catalog/revisions'
 import {violationText} from '@/catalog/violationText'
 import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {useDialogs} from '@/dialogs/store'
@@ -40,6 +41,8 @@ async function onSubmit(): Promise<void> {
       return
     }
     const id = resp.set?.id ?? ''
+    // новый набор появляется в полях выбора наборов
+    if (resp.created) bumpRevision('analyticSets')
     result.value = t(resp.created ? 'analytic_sets.add.created' : 'analytic_sets.add.found', {id})
     emit('added', id)
   } catch (err) {

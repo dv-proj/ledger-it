@@ -49,7 +49,7 @@ export function periodCloseRows(items: readonly PeriodClose[], fmt: PeriodCloseF
 export interface PreviewLineRow {
   key: number
   account: string
-  counterparty: string
+  analyticSet: string
   debit: string
   credit: string
 }
@@ -63,7 +63,7 @@ export function previewLineRows(lines: readonly PeriodCloseLine[], newMark: stri
       key,
       account: l.account && l.new_account ? `${lineAccountText(l.account.full_code, l.account.name, fmt.codeSeparator)} ${newMark}`
         : l.account && l.account.id !== '0' ? lineAccountText(l.account.full_code, l.account.name, fmt.codeSeparator) : '',
-      counterparty: l.counterparty && l.counterparty.id !== '0' ? lineAccountText(l.counterparty.full_code, l.counterparty.name, fmt.codeSeparator) : '',
+      analyticSet: l.analytic_set && l.analytic_set.id !== '0' ? lineAccountText(l.analytic_set.code, l.analytic_set.name, fmt.codeSeparator) : '',
       debit: negative ? '' : amount,
       credit: negative ? amount : '',
     }

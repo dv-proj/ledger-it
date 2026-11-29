@@ -1,22 +1,22 @@
 import {flushPromises} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {accountService, counterpartyService, databaseService, exchangeRateService, inventService, itemService, locationService} from '@/api/rpc'
+import {accountService, analyticService, databaseService, exchangeRateService, inventService, itemService, locationService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {CORRECTION_OPERATION, mapInventViolations, TRANSFER_OPERATION, useInventForm, WRITEOFF_OPERATION} from './inventForm'
-import {correctionJournal, counterparties, exchangeAccounts, itemList, journal, kwd, locationList, settings, transferJournal, usd, uzs, violation, writeoffJournal} from './testData'
+import {correctionJournal, analyticSets, exchangeAccounts, itemList, journal, kwd, locationList, settings, transferJournal, usd, uzs, violation, writeoffJournal} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn(), listDatabaseCurrencies: vi.fn()},
   accountService: {listAccounts: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   locationService: {listLocations: vi.fn()},
   itemService: {listItems: vi.fn()},
   exchangeRateService: {resolveRate: vi.fn()},
   inventService: {
-    listInventOperations: vi.fn(), resolveInventDefaults: vi.fn(), createInventJournal: vi.fn(), updateInventJournal: vi.fn(),
+    listInventOperations: vi.fn(), createInventJournal: vi.fn(), updateInventJournal: vi.fn(),
     postInventJournal: vi.fn(), unpostInventJournal: vi.fn(),
   },
 }))
@@ -37,11 +37,10 @@ describe('useInventForm', () => {
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: [usd, uzs, kwd]})
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: itemList})
     vi.mocked(inventService.listInventOperations).mockResolvedValue({operations: [{id: 'income', label: 'Receipt'}]})
-    vi.mocked(inventService.resolveInventDefaults).mockResolvedValue({pair_account: undefined, pair_currency: undefined})
     // 1 цент = 130 UZS
     vi.mocked(exchangeRateService.resolveRate).mockResolvedValue({found: true, from_amount: '1', to_amount: '130'})
     await useShell().refreshSettings()
@@ -65,7 +64,7 @@ describe('useInventForm', () => {
     form.addLine() // пустая строка не отправляется
     await form.submit()
     const input = vi.mocked(inventService.createInventJournal).mock.calls[0]![0]
-    expect(input).toMatchObject({operation_id: 'income', currency_id: 'USD', from_account_id: '4', to_account_id: '0', counterparty_id: '0', from_location_id: '0', to_location_id: '1', amount_sum: '1050'})
+    expect(input).toMatchObject({operation_id: 'income', currency_id: 'USD', from_account_id: '4', to_account_id: '0', analytic_set_id: '0', from_location_id: '0', to_location_id: '1', amount_sum: '1050'})
     expect(input.lines).toEqual([{item_id: '5', qty: '2500', amount: '1050'}])
     expect(input.date_time).toMatch(/^\d{14}$/)
   })
@@ -104,16 +103,12 @@ describe('useInventForm', () => {
     expect(form.buildInput().input.amount_sum).toBe('30000')
   })
 
-  it('fills an empty pair account from the counterparty defaults by the journal currency and the location; keeps an entered one', async () => {
+  it('sets the analytic set without touching the pair account', async () => {
     const form = await make()
-    form.setLocation('2')
-    vi.mocked(inventService.resolveInventDefaults).mockResolvedValue({pair_account: {id: '3', full_code: '10~02', name: 'Som'}, pair_currency: uzs})
-    await form.setCounterparty('1')
-    expect(inventService.resolveInventDefaults).toHaveBeenCalledWith({counterparty_id: '1', operation_id: 'income', location_id: '2', currency_id: 'UZS'})
-    expect(form.pairAccount.value).toBe('3')
     form.setPairAccount('2')
-    await form.setCounterparty('3')
+    form.setAnalyticSet('1')
     expect(form.pairAccount.value).toBe('2')
+    expect(form.buildInput().input.analytic_set_id).toBe('1')
   })
 
   it('fills the form from a journal and updates it by id', async () => {
@@ -153,8 +148,6 @@ describe('useInventForm', () => {
 
   it('does not change a posted journal', async () => {
     const form = await make(journal('1', {posted: true}))
-    await form.setCounterparty('3')
-    expect(inventService.resolveInventDefaults).not.toHaveBeenCalled()
     expect(await form.submit()).toBeUndefined()
   })
 })
@@ -165,11 +158,10 @@ describe('useInventForm of a writeoff', () => {
     setLanguage('en_US')
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: itemList})
     vi.mocked(inventService.listInventOperations).mockResolvedValue({operations: []})
-    vi.mocked(inventService.resolveInventDefaults).mockResolvedValue({pair_account: undefined, pair_currency: undefined})
     vi.mocked(exchangeRateService.resolveRate).mockResolvedValue({found: false, from_amount: '0', to_amount: '0'})
     await useShell().refreshSettings()
   })
@@ -184,8 +176,6 @@ describe('useInventForm of a writeoff', () => {
     expect(form.sums.visible.value).toBe(true)
     // курса нет - вторая сумма 0
     expect(form.sums.minor()).toBe('0')
-    await form.setCounterparty('1')
-    expect(inventService.resolveInventDefaults).toHaveBeenCalledWith({counterparty_id: '1', operation_id: 'writeoff', location_id: '2', currency_id: ''})
     const input = form.buildInput().input
     expect(input).toMatchObject({from_location_id: '2', to_location_id: '0', from_account_id: '0', to_account_id: '4', currency_id: ''})
   })
@@ -204,7 +194,7 @@ describe('useInventForm of a transfer', () => {
     setLanguage('en_US')
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: itemList})
     vi.mocked(inventService.listInventOperations).mockResolvedValue({operations: []})
@@ -212,14 +202,14 @@ describe('useInventForm of a transfer', () => {
     await useShell().refreshSettings()
   })
 
-  it('fills the form from a transfer and sends the source and the destination without accounts and counterparty', async () => {
+  it('fills the form from a transfer and sends the source and the destination without accounts and analytic set', async () => {
     const form = await make(transferJournal('5'))
     vi.mocked(inventService.updateInventJournal).mockResolvedValue(ok(transferJournal('5')))
     expect(form.location.value).toBe('1')
     expect(form.toLocation.value).toBe('2')
     await form.submit()
     expect(vi.mocked(inventService.updateInventJournal).mock.calls[0]![0].journal).toMatchObject({
-      operation_id: 'transfer', counterparty_id: '0', from_location_id: '1', to_location_id: '2', from_account_id: '0', to_account_id: '0', currency_id: '',
+      operation_id: 'transfer', analytic_set_id: '0', from_location_id: '1', to_location_id: '2', from_account_id: '0', to_account_id: '0', currency_id: '',
     })
   })
 
@@ -250,7 +240,7 @@ describe('useInventForm of a correction', () => {
     setLanguage('en_US')
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: itemList})
     vi.mocked(inventService.listInventOperations).mockResolvedValue({operations: []})
@@ -269,12 +259,6 @@ describe('useInventForm of a correction', () => {
       operation_id: 'correction', from_location_id: '1', to_location_id: '0', from_account_id: '4', to_account_id: '0', amount_sum: '-1050',
       lines: [{item_id: '5', qty: '-2500', amount: '-1050'}],
     })
-  })
-
-  it('does not fill the pair accounts from the counterparty', async () => {
-    const form = await make(undefined, CORRECTION_OPERATION)
-    await form.setCounterparty('1')
-    expect(inventService.resolveInventDefaults).not.toHaveBeenCalled()
   })
 
   it('takes the second currency from the set pair account, warns about different pair currencies and keeps the sign', async () => {
@@ -318,7 +302,7 @@ describe('mapInventViolations', () => {
   })
 
   it('maps invent_field of a posting violation by the operation', () => {
-    const v = violation('lines[0].amount', 'error.batch_counterparty_required', {invent_field: 'to_account_id'})
+    const v = violation('lines[0].amount', 'error.batch_analytic_set_unknown', {invent_field: 'to_account_id'})
     expect(mapInventViolations([v], 'writeoff')[0]!.field).toBe('pair_account_id')
     expect(mapInventViolations([violation('lines[1].qty', 'k')], 'income')[0]!.field).toBe('lines[1].qty')
   })

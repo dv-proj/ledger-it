@@ -7,7 +7,6 @@ import {AnalyticServiceDefinition} from './gen/analytic'
 import {BatchServiceDefinition} from './gen/batch'
 import {ContractServiceDefinition} from './gen/contract'
 import {ContractSalaryAccountServiceDefinition} from './gen/contract_salary_account'
-import {CounterpartyServiceDefinition} from './gen/counterparty'
 import {CurrencyServiceDefinition} from './gen/currency'
 import {DatabaseServiceDefinition} from './gen/database'
 import {ExchangeServiceDefinition} from './gen/exchange'
@@ -114,7 +113,6 @@ export const analyticService = createClient(AnalyticServiceDefinition)
 export const batchService = createClient(BatchServiceDefinition)
 export const contractSalaryAccountService = createClient(ContractSalaryAccountServiceDefinition)
 export const contractService = createClient(ContractServiceDefinition)
-export const counterpartyService = createClient(CounterpartyServiceDefinition)
 export const currencyService = createClient(CurrencyServiceDefinition)
 export const databaseService = createClient(DatabaseServiceDefinition)
 export const exchangeRateService = createClient(ExchangeRateServiceDefinition)

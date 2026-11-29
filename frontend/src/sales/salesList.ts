@@ -1,13 +1,13 @@
 import {computed, onScopeDispose, reactive, ref, watch} from 'vue'
 import type {Violation} from '@/api/gen/common'
-import type {Counterparty} from '@/api/gen/counterparty'
+import type {AnalyticSet} from '@/api/gen/analytic'
 import type {Location} from '@/api/gen/location'
 import type {SalesTable} from '@/api/gen/sales'
-import {counterpartyService, locationService, salesService} from '@/api/rpc'
+import {locationService, salesService} from '@/api/rpc'
 import {reloadOnRevision} from '@/catalog/revisions'
 import {useViolationContext, type ViolationsView} from '@/batches/batchesList'
 import {violationText} from '@/batches/violationText'
-import {counterpartyOptions} from '@/counterparties/options'
+import {ANALYTIC_SET_REVISIONS, analyticSetIdChoices, listAllAnalyticSets} from '@/analytics/setOptions'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
 import {duplicateNote, runDuplicate, salesDuplicateInput} from '@/docform/duplicate'
@@ -43,7 +43,7 @@ export function useSalesList() {
 
   const collapse = useSalesCollapse()
   const tables = ref<SalesTable[]>([])
-  const counterparties = ref<Counterparty[]>([])
+  const analyticSets = ref<AnalyticSet[]>([])
   const locations = ref<Location[]>([])
   const selectedId = ref('')
   const loading = ref(false)
@@ -65,7 +65,7 @@ export function useSalesList() {
   const violationContext = useViolationContext(() => [])
 
   // Варианты выбора в фильтре
-  const counterpartyChoices = computed<PickerOption[]>(() => counterpartyOptions(counterparties.value, shell.codeSeparator.value).map((o) => ({value: o.id, label: o.code, detail: o.name})))
+  const analyticSetChoices = computed<PickerOption[]>(() => analyticSetIdChoices(analyticSets.value, shell.codeSeparator.value))
   const locationChoices = computed<PickerOption[]>(() => locations.value.map((l) => ({value: l.id, label: l.code, detail: l.name})))
 
   // Загружает продажи по текущему фильтру; при некорректной дате список не меняется.
@@ -91,10 +91,10 @@ export function useSalesList() {
   }
 
   // Справочники фильтра перечитываются отдельно (после окон справочников)
-  const loadReferences = reloadOnRevision(['counterparties', 'locations'], async (): Promise<void> => {
+  const loadReferences = reloadOnRevision([...ANALYTIC_SET_REVISIONS, 'locations'], async (): Promise<void> => {
     try {
-      const [c, l] = await Promise.all([counterpartyService.listCounterparties({}), locationService.listLocations({})])
-      counterparties.value = c.counterparties
+      const [c, l] = await Promise.all([listAllAnalyticSets(), locationService.listLocations({})])
+      analyticSets.value = c
       locations.value = l.locations
     } catch (err) {
       dialogs.showError(err)
@@ -152,7 +152,7 @@ export function useSalesList() {
     const row = rows.value[index]
     const ok = await dialogs.askConfirm(
       t('sales.delete.title'),
-      t('sales.delete.text', {date: shell.formatDateTime(p.date_time), sales: row ? [row.counterparty, row.amount].filter(Boolean).join(' ') : ''}),
+      t('sales.delete.text', {date: shell.formatDateTime(p.date_time), sales: row ? [row.analyticSet, row.amount].filter(Boolean).join(' ') : ''}),
       t('dialog.delete'),
     )
     if (!ok) return
@@ -210,7 +210,7 @@ export function useSalesList() {
   onScopeDispose(() => clearTimeout(timer))
 
   return {
-    filter, tables, rows, treeRows, counterpartyChoices, locationChoices, isCollapsed: collapse.isCollapsed, toggle: collapse.toggle, selectedId, selected, loading, loaded,
+    filter, tables, rows, treeRows, analyticSetChoices, locationChoices, isCollapsed: collapse.isCollapsed, toggle: collapse.toggle, selectedId, selected, loading, loaded,
     violationsView, dateFromInvalid, dateToInvalid, init, reload, refresh: reload, loadReferences, select, onKey, removeSelected, duplicateSelected,
     post: () => run(true),
     unpost: () => run(false),

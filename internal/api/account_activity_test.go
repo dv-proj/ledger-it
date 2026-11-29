@@ -35,11 +35,11 @@ type accountActivityJSON struct {
 			ID    string `json:"id"`
 			Denom int    `json:"denom"`
 		} `json:"currency"`
-		Amount       int64 `json:"amount,string"`
-		Counterparty *struct {
+		Amount      int64 `json:"amount,string"`
+		AnalyticSet *struct {
 			ID   int64  `json:"id,string"`
 			Name string `json:"name"`
-		} `json:"counterparty"`
+		} `json:"analytic_set"`
 		Note     string `json:"note"`
 		Location *struct {
 			Code string `json:"code"`
@@ -73,7 +73,7 @@ func TestAccountActivityService(t *testing.T) {
 		Lines: []ledger.AccountActivityLine{
 			{TransID: 11, BatchID: 5, DateTime: 20260102030405, Operation: ledger.Operation{ID: ledger.General}, Posted: true,
 				BatchNotes: "notes", Account: ledger.AccountRef{ID: 7, FullCode: "1~2", Name: "Cash"}, Currency: usd,
-				Amount: -250, Counterparty: ledger.CounterpartyRef{ID: 3, FullCode: "C", Name: "Client"}, Note: "line",
+				Amount: -250, AnalyticSet: ledger.AnalyticSetRef{ID: 3, Code: "C", Name: "Client"}, Note: "line",
 				Location: ledger.LocationRef{ID: 2, Code: "WH"}, Item: ledger.LineItem{ID: 4, Name: "Pen"}, Qty: 1000},
 			{TransID: 12, BatchID: 6, DateTime: 20260103000000, Account: ledger.AccountRef{ID: 7, FullCode: "1~2"},
 				Currency: usd, Amount: 100},
@@ -91,11 +91,11 @@ func TestAccountActivityService(t *testing.T) {
 	l := got.Lines[0]
 	if l.TransID != 11 || l.BatchID != 5 || l.DateTime != 20260102030405 || l.Operation.ID != string(ledger.General) ||
 		!l.Posted || l.BatchNotes != "notes" || l.Account.ID != 7 || l.Account.FullCode != "1~2" || l.Currency.ID != "USD" ||
-		l.Currency.Denom != 100 || l.Amount != -250 || l.Counterparty == nil || l.Counterparty.ID != 3 || l.Note != "line" ||
+		l.Currency.Denom != 100 || l.Amount != -250 || l.AnalyticSet == nil || l.AnalyticSet.ID != 3 || l.Note != "line" ||
 		l.Location == nil || l.Location.Code != "WH" || l.Item == nil || l.Item.Name != "Pen" || l.Qty != 1000 {
 		t.Errorf("line = %+v", l)
 	}
-	if l = got.Lines[1]; l.Location != nil || l.Item != nil || (l.Counterparty != nil && l.Counterparty.ID != 0) {
+	if l = got.Lines[1]; l.Location != nil || l.Item != nil || (l.AnalyticSet != nil && l.AnalyticSet.ID != 0) {
 		t.Errorf("line without refs = %+v", l)
 	}
 	if tot := got.Totals[0]; tot.Currency.ID != "USD" || tot.Opening != 1000 || tot.Debit != 100 || tot.Credit != 250 ||

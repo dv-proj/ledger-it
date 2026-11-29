@@ -231,9 +231,9 @@ type ListBatchesRequest struct {
 	AccountId int64 `protobuf:"varint,3,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// Фильтр по признаку проведения.
 	Posted PostedFilter `protobuf:"varint,4,opt,name=posted,proto3,enum=ledger.PostedFilter" json:"posted,omitempty"`
-	// Операции, в проводках которых участвует контрагент или любой его подчиненный; 0 - любые.
+	// Операции, в проводках которых участвует этот набор аналитик; 0 - любые.
 	// Операция показывается целиком.
-	CounterpartyId int64 `protobuf:"varint,5,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
+	AnalyticSetId int64 `protobuf:"varint,5,opt,name=analytic_set_id,json=analyticSetId,proto3" json:"analytic_set_id,omitempty"`
 	// Типы операций (множественный выбор, значения из ListOperations); пусто - любые.
 	OperationIds []string `protobuf:"bytes,6,rep,name=operation_ids,json=operationIds,proto3" json:"operation_ids,omitempty"`
 	// Номер документа: подстрока его id (как текста), например "12" находит 12, 112 и 1203; пробелы по краям
@@ -301,9 +301,9 @@ func (x *ListBatchesRequest) GetPosted() PostedFilter {
 	return PostedFilter_POSTED_FILTER_UNSPECIFIED
 }
 
-func (x *ListBatchesRequest) GetCounterpartyId() int64 {
+func (x *ListBatchesRequest) GetAnalyticSetId() int64 {
 	if x != nil {
-		return x.CounterpartyId
+		return x.AnalyticSetId
 	}
 	return 0
 }
@@ -335,8 +335,8 @@ type BatchLine struct {
 	// Валюта счета; пусто, если счет не выбран.
 	Currency *Currency `protobuf:"bytes,5,opt,name=currency,proto3" json:"currency,omitempty"`
 	Amount   int64     `protobuf:"varint,6,opt,name=amount,proto3" json:"amount,omitempty"`
-	// Контрагент проводки; пусто (id = 0), если не выбран.
-	Counterparty *CounterpartyRef `protobuf:"bytes,7,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
+	// Набор аналитик проводки; пусто (id = 0), если не выбран.
+	AnalyticSet *AnalyticSetRef `protobuf:"bytes,7,opt,name=analytic_set,json=analyticSet,proto3" json:"analytic_set,omitempty"`
 	// Место хранения проводки; пусто, если не выбрано.
 	Location *LocationRef `protobuf:"bytes,8,opt,name=location,proto3" json:"location,omitempty"`
 	// Номенклатура проводки; пусто, если не выбрана.
@@ -424,9 +424,9 @@ func (x *BatchLine) GetAmount() int64 {
 	return 0
 }
 
-func (x *BatchLine) GetCounterparty() *CounterpartyRef {
+func (x *BatchLine) GetAnalyticSet() *AnalyticSetRef {
 	if x != nil {
-		return x.Counterparty
+		return x.AnalyticSet
 	}
 	return nil
 }
@@ -698,8 +698,8 @@ type BatchLineInput struct {
 	// 0 - счет не выбран.
 	AccountId int64 `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	Amount    int64 `protobuf:"varint,2,opt,name=amount,proto3" json:"amount,omitempty"`
-	// 0 - контрагент не выбран.
-	CounterpartyId int64 `protobuf:"varint,3,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
+	// 0 - набор аналитик не выбран.
+	AnalyticSetId int64 `protobuf:"varint,3,opt,name=analytic_set_id,json=analyticSetId,proto3" json:"analytic_set_id,omitempty"`
 	// 0 - место хранения не выбрано.
 	LocationId int64 `protobuf:"varint,4,opt,name=location_id,json=locationId,proto3" json:"location_id,omitempty"`
 	// 0 - номенклатура не выбрана.
@@ -758,9 +758,9 @@ func (x *BatchLineInput) GetAmount() int64 {
 	return 0
 }
 
-func (x *BatchLineInput) GetCounterpartyId() int64 {
+func (x *BatchLineInput) GetAnalyticSetId() int64 {
 	if x != nil {
-		return x.CounterpartyId
+		return x.AnalyticSetId
 	}
 	return 0
 }
@@ -919,7 +919,7 @@ func (x *BatchIdRequest) GetId() int64 {
 
 // BatchResult - итог сохранения/проведения/снятия: операция в актуальном виде либо нарушения.
 // Поля нарушений: "date_time", "operation_id", "lines" (операция в целом) и "lines[i].account_id" /
-// "lines[i].amount" / "lines[i].counterparty_id" / "lines[i].item_id" / "lines[i].location_id" / "lines[i].qty" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
+// "lines[i].amount" / "lines[i].analytic_set_id" / "lines[i].item_id" / "lines[i].location_id" / "lines[i].qty" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
 // error.batch_date_invalid, error.batch_operation_unknown {id}, error.batch_account_unknown {id},
 // error.batch_lines_required, error.batch_account_required, error.batch_account_not_leaf {code},
 // error.batch_unbalanced {currency_id, sum, denom} (сумма строк в валюте не нулевая),
@@ -927,9 +927,7 @@ func (x *BatchIdRequest) GetId() int64 {
 // error.batch_rate_sign {from, to} (суммы строк по обычным счетам в двух валютах должны быть ненулевыми и
 // разного знака), error.batch_already_posted, error.batch_not_posted,
 // error.batch_virtual_account (поле "lines[i].account_id": виртуальный счет в строке; при сохранении и проведении),
-// error.batch_counterparty_unknown {id} (при сохранении), error.batch_counterparty_required (признак
-// счета «Да», контрагента нет) и error.batch_counterparty_forbidden (признак «Нет», контрагент есть) -
-// два последних при проведении, для строк с выбранным счетом.
+// error.batch_analytic_set_unknown {id} (при сохранении).
 //
 // Номенклатура, место хранения и количество строки (при сохранении проверяется только существование):
 // error.line_item_unknown {id} и error.line_location_unknown {id} (поля "lines[i].item_id" и
@@ -1064,16 +1062,16 @@ const file_batch_proto_rawDesc = "" +
 	"\x16ListOperationsResponse\x121\n" +
 	"\n" +
 	"operations\x18\x01 \x03(\v2\x11.ledger.OperationR\n" +
-	"operations\"\xfd\x01\n" +
+	"operations\"\xfc\x01\n" +
 	"\x12ListBatchesRequest\x12\x1b\n" +
 	"\tdate_from\x18\x01 \x01(\x03R\bdateFrom\x12\x17\n" +
 	"\adate_to\x18\x02 \x01(\x03R\x06dateTo\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x03 \x01(\x03R\taccountId\x12,\n" +
-	"\x06posted\x18\x04 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\x12'\n" +
-	"\x0fcounterparty_id\x18\x05 \x01(\x03R\x0ecounterpartyId\x12#\n" +
+	"\x06posted\x18\x04 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\x12&\n" +
+	"\x0fanalytic_set_id\x18\x05 \x01(\x03R\ranalyticSetId\x12#\n" +
 	"\roperation_ids\x18\x06 \x03(\tR\foperationIds\x12\x16\n" +
-	"\x06number\x18\a \x01(\tR\x06number\"\xbc\x03\n" +
+	"\x06number\x18\a \x01(\tR\x06number\"\xba\x03\n" +
 	"\tBatchLine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1d\n" +
 	"\n" +
@@ -1081,8 +1079,8 @@ const file_batch_proto_rawDesc = "" +
 	"\x11account_full_code\x18\x03 \x01(\tR\x0faccountFullCode\x12!\n" +
 	"\faccount_name\x18\x04 \x01(\tR\vaccountName\x12,\n" +
 	"\bcurrency\x18\x05 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12\x16\n" +
-	"\x06amount\x18\x06 \x01(\x03R\x06amount\x12;\n" +
-	"\fcounterparty\x18\a \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x12/\n" +
+	"\x06amount\x18\x06 \x01(\x03R\x06amount\x129\n" +
+	"\fanalytic_set\x18\a \x01(\v2\x16.ledger.AnalyticSetRefR\vanalyticSet\x12/\n" +
 	"\blocation\x18\b \x01(\v2\x13.ledger.LocationRefR\blocation\x12)\n" +
 	"\x04item\x18\t \x01(\v2\x15.ledger.BatchLineItemR\x04item\x12\x10\n" +
 	"\x03qty\x18\n" +
@@ -1105,12 +1103,12 @@ const file_batch_proto_rawDesc = "" +
 	"\x05lines\x18\x06 \x03(\v2\x11.ledger.BatchLineR\x05lines\x12\x17\n" +
 	"\ais_auto\x18\a \x01(\bR\x06isAuto\">\n" +
 	"\x13ListBatchesResponse\x12'\n" +
-	"\abatches\x18\x01 \x03(\v2\r.ledger.BatchR\abatches\"\xd0\x01\n" +
+	"\abatches\x18\x01 \x03(\v2\r.ledger.BatchR\abatches\"\xcf\x01\n" +
 	"\x0eBatchLineInput\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12\x16\n" +
-	"\x06amount\x18\x02 \x01(\x03R\x06amount\x12'\n" +
-	"\x0fcounterparty_id\x18\x03 \x01(\x03R\x0ecounterpartyId\x12\x1f\n" +
+	"\x06amount\x18\x02 \x01(\x03R\x06amount\x12&\n" +
+	"\x0fanalytic_set_id\x18\x03 \x01(\x03R\ranalyticSetId\x12\x1f\n" +
 	"\vlocation_id\x18\x04 \x01(\x03R\n" +
 	"locationId\x12\x17\n" +
 	"\aitem_id\x18\x05 \x01(\x03R\x06itemId\x12\x10\n" +
@@ -1176,7 +1174,7 @@ var file_batch_proto_goTypes = []any{
 	(*BatchResult)(nil),            // 12: ledger.BatchResult
 	(*DeleteBatchResponse)(nil),    // 13: ledger.DeleteBatchResponse
 	(*Currency)(nil),               // 14: ledger.Currency
-	(*CounterpartyRef)(nil),        // 15: ledger.CounterpartyRef
+	(*AnalyticSetRef)(nil),         // 15: ledger.AnalyticSetRef
 	(*LocationRef)(nil),            // 16: ledger.LocationRef
 	(*ItemType)(nil),               // 17: ledger.ItemType
 	(*UnitRef)(nil),                // 18: ledger.UnitRef
@@ -1186,7 +1184,7 @@ var file_batch_proto_depIdxs = []int32{
 	2,  // 0: ledger.ListOperationsResponse.operations:type_name -> ledger.Operation
 	0,  // 1: ledger.ListBatchesRequest.posted:type_name -> ledger.PostedFilter
 	14, // 2: ledger.BatchLine.currency:type_name -> ledger.Currency
-	15, // 3: ledger.BatchLine.counterparty:type_name -> ledger.CounterpartyRef
+	15, // 3: ledger.BatchLine.analytic_set:type_name -> ledger.AnalyticSetRef
 	16, // 4: ledger.BatchLine.location:type_name -> ledger.LocationRef
 	6,  // 5: ledger.BatchLine.item:type_name -> ledger.BatchLineItem
 	17, // 6: ledger.BatchLineItem.type:type_name -> ledger.ItemType

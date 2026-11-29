@@ -11,7 +11,7 @@ import (
 
 // sin возвращает продажу: покупатель SUP, склад MAIN, счет шапки BANK (USD), переданные строки.
 func (e *docEnv) sin(lines ...ledger.SalesLineInput) ledger.SalesInput {
-	return ledger.SalesInput{DateTime: docDT + 1, Note: "sale", CounterpartyID: e.cp, LocationID: e.loc, AccountID: e.bank, Lines: lines}
+	return ledger.SalesInput{DateTime: docDT + 1, Note: "sale", AnalyticSetID: e.cp, LocationID: e.loc, AccountID: e.bank, Lines: lines}
 }
 
 // goodsSale возвращает строку продажи товара; svcSale - услуги.
@@ -76,7 +76,7 @@ func TestSalesCreateUpdateDeleteList(t *testing.T) {
 	in := env.sin(env.goodsSale(2, 1000), env.svcSale(3, 500))
 	in.LocationAmount = 99999 // при одной валюте не учитывается
 	s := env.newS(in)
-	if s.ID == 0 || s.Note != "sale" || s.Counterparty.ID != env.cp || s.Location.ID != env.loc || s.Account.ID != env.bank ||
+	if s.ID == 0 || s.Note != "sale" || s.AnalyticSet.ID != env.cp || s.Location.ID != env.loc || s.Account.ID != env.bank ||
 		s.AmountSum != 1500 || s.LocationAmount != 1500 || s.LocationAccount.ID != env.stock || s.Posted {
 		t.Errorf("sale = %+v", s)
 	}
@@ -129,7 +129,7 @@ func TestSalesSaveViolations(t *testing.T) {
 		want [][2]string
 	}{
 		{"date", func(in *ledger.SalesInput) { in.DateTime = 5 }, [][2]string{{"date_time", "error.sales_date_invalid"}}},
-		{"counterparty", func(in *ledger.SalesInput) { in.CounterpartyID = 9999 }, [][2]string{{"counterparty_id", "error.sales_counterparty_unknown"}}},
+		{"analytic set", func(in *ledger.SalesInput) { in.AnalyticSetID = 9999 }, [][2]string{{"analytic_set_id", "error.sales_analytic_set_unknown"}}},
 		{"location", func(in *ledger.SalesInput) { in.LocationID = 9999 }, [][2]string{{"location_id", "error.sales_location_unknown"}}},
 		{"header unknown", func(in *ledger.SalesInput) { in.AccountID = 9999 }, [][2]string{{"account_id", "error.sales_account_unknown"}}},
 		{"header virtual", func(in *ledger.SalesInput) { in.AccountID = virt }, [][2]string{{"account_id", "error.sales_account_invalid"}}},
@@ -169,7 +169,7 @@ func TestPostSalesGoods(t *testing.T) {
 	}
 	b := env.batchOf(s.BatchID)
 	want := []string{"BANK: 120", "INC: -60", "INC: -60", "COGS: 33", "STOCK: -33", "COGS: 34", "STOCK: -34"}
-	if !reflect.DeepEqual(lineCodes(b), want) || b.Operation.ID != ledger.Sales || b.Lines[0].Counterparty.ID != env.cp {
+	if !reflect.DeepEqual(lineCodes(b), want) || b.Operation.ID != ledger.Sales || b.Lines[0].AnalyticSet.ID != env.cp {
 		t.Errorf("lines = %v, want %v", lineCodes(b), want)
 	}
 	if l := b.Lines[4]; l.Item.ID != env.item || l.Location.ID != env.loc || l.Qty != -1 {
@@ -226,8 +226,7 @@ func TestPostSalesStockInsufficient(t *testing.T) {
 	}
 }
 
-// Продажа услуги: доход с номенклатурой и количеством -qty без склада; покупатель ставится в проводку дохода по счету,
-// который ведется по контрагентам.
+// Продажа услуги: доход с номенклатурой и количеством -qty без склада; набор аналитик продажи - во всех проводках.
 func TestPostSalesService(t *testing.T) {
 	env := newDocEnv(t)
 	in := env.sin(env.svcSale(3, 500))
@@ -237,15 +236,14 @@ func TestPostSalesService(t *testing.T) {
 	if want := []string{"BANK: 500", "INC: -500"}; !reflect.DeepEqual(lineCodes(b), want) {
 		t.Fatalf("lines = %v, want %v", lineCodes(b), want)
 	}
-	if l := b.Lines[1]; l.Item.ID != env.service || l.Qty != -3 || l.Location.ID != 0 || l.Counterparty.ID != 0 {
-		t.Errorf("service line = %+v", l)
+	// Набор аналитик продажи - во всех проводках.
+	for _, l := range b.Lines {
+		if l.AnalyticSet.ID != env.cp {
+			t.Errorf("line without the sale analytic set: %+v", l)
+		}
 	}
-	req := env.createOK(ledger.AccountInput{Code: "INCCP", Name: "INCCP", Currency: "USD", Kind: ledger.KindIncome,
-		CounterpartyRequired: ledger.FlagYes})
-	env.setGroup(ledger.ItemGroupInput{ExpenseAccount: env.exp, IncomeAccount: req.ID, CostAccount: env.cogs})
-	s2 := env.postS(env.newS(in).ID)
-	if l := env.batchOf(s2.BatchID).Lines[1]; l.Counterparty.ID != env.cp {
-		t.Errorf("income line counterparty = %+v", l)
+	if l := b.Lines[1]; l.Item.ID != env.service || l.Qty != -3 || l.Location.ID != 0 {
+		t.Errorf("service line = %+v", l)
 	}
 }
 
@@ -297,8 +295,8 @@ func TestSalesPostRules(t *testing.T) {
 		want [][2]string
 	}{
 		{"no lines", env.sin(), [][2]string{{"lines", "error.sales_lines_required"}}},
-		{"no counterparty", func() ledger.SalesInput { in := good(); in.CounterpartyID = 0; return in }(),
-			[][2]string{{"counterparty_id", "error.sales_counterparty_required"}}},
+		{"no analytic set", func() ledger.SalesInput { in := good(); in.AnalyticSetID = 0; return in }(),
+			[][2]string{{"analytic_set_id", "error.sales_analytic_set_required"}}},
 		{"no location", func() ledger.SalesInput { in := good(); in.LocationID = 0; return in }(),
 			[][2]string{{"location_id", "error.sales_location_required"}}},
 		{"location without account", func() ledger.SalesInput { in := good(); in.LocationID = noAccLoc; return in }(),
@@ -339,38 +337,13 @@ func TestSalesPostRules(t *testing.T) {
 	}
 }
 
-// Нарушения проводок получают поле продажи, которое нужно исправить (Params["sales_field"]).
-func TestSalesPostViolationFields(t *testing.T) {
+// Счета шапки по умолчанию нет: пустой счет шапки сохраняется пустым.
+func TestSalesNoDefaultHeaderAccount(t *testing.T) {
 	env := newDocEnv(t)
-	env.receive(1, 10)
-	// Счет себестоимости ведется по контрагентам, а контрагент в проводку себестоимости не ставится.
-	acc := env.createOK(ledger.AccountInput{Code: "COGSCP", Name: "COGSCP", Currency: "USD", Kind: ledger.KindExpenses,
-		CounterpartyRequired: ledger.FlagYes})
-	env.setGroup(ledger.ItemGroupInput{IncomeAccount: env.inc, CostAccount: acc.ID})
-	vs := env.postSViolations(env.newS(env.sin(env.goodsSale(1, 10))).ID)
-	if len(vs) != 1 || vs[0].Key != "error.batch_counterparty_required" || vs[0].Params[ledger.ParamSalesField] != "lines[0].item_id" {
-		t.Errorf("violations = %+v", vs)
-	}
-}
-
-// Значения по умолчанию: счет шапки - счет списания покупателя; при сохранении пустой счет шапки заменяется им.
-func TestSalesDefaults(t *testing.T) {
-	env := newDocEnv(t)
-	if err := env.exec(`UPDATE counterparty SET writeoff_account_id = ? WHERE id = ?`, int64(env.bank), int64(env.cp)); err != nil {
-		t.Fatal(err)
-	}
-	if d, err := env.svc.ResolveSalesDefaults(env.ctx, env.cp); err != nil || d.Account.ID != env.bank || d.Account.Currency.ID != "USD" {
-		t.Errorf("defaults = %+v, err = %v", d, err)
-	}
-	for _, cp := range []ledger.CounterpartyID{0, 9999} {
-		if d, err := env.svc.ResolveSalesDefaults(env.ctx, cp); err != nil || d.Account.ID != 0 {
-			t.Errorf("defaults of %d = %+v, err = %v", cp, d, err)
-		}
-	}
 	in := env.sin(env.svcSale(1, 50))
 	in.AccountID = 0
-	if s := env.newS(in); s.Account.ID != env.bank {
-		t.Errorf("saved header = %+v", s.Account)
+	if s := env.newS(in); s.Account.ID != 0 || s.AnalyticSet.ID != env.cp {
+		t.Errorf("saved header = %+v / %+v", s.Account, s.AnalyticSet)
 	}
 }
 
@@ -420,16 +393,14 @@ func TestItemGroupIncomeAndCostAccounts(t *testing.T) {
 	}
 }
 
-// Счета, склады, номенклатура и контрагент, использованные в продаже, помечаются как используемые.
+// Счета, склады, номенклатура и набор аналитик, использованные в продаже, помечаются как используемые.
 func TestSalesMarksReferencesAsUsed(t *testing.T) {
 	env := newDocEnv(t)
 	env.newS(env.sin(env.svcSale(1, 10)))
 	if accs := env.accounts(); !accs["BANK"].HasOperations {
 		t.Error("header account is not marked as used")
 	}
-	if vs, err := env.svc.DeleteCounterparty(env.ctx, env.cp); err != nil || len(vs) == 0 {
-		t.Errorf("delete used counterparty: %v, %v", vs, err)
-	}
+	env.assertAnalyticSetInUse(env.cp)
 	if vs, err := env.svc.DeleteItem(env.ctx, env.service); err == nil && len(vs) == 0 {
 		t.Error("an item used in a sale was deleted")
 	}
@@ -437,7 +408,7 @@ func TestSalesMarksReferencesAsUsed(t *testing.T) {
 
 // Тексты нарушений продажи есть в обоих языках.
 func TestSalesTexts(t *testing.T) {
-	keys := []string{ledger.KeySalesDateInvalid, ledger.KeySalesCounterpartyUnknown, ledger.KeySalesCounterpartyRequired,
+	keys := []string{ledger.KeySalesDateInvalid, ledger.KeySalesAnalyticSetUnknown, ledger.KeySalesAnalyticSetRequired,
 		ledger.KeySalesLocationUnknown, ledger.KeySalesLocationRequired, ledger.KeySalesAccountUnknown, ledger.KeySalesAccountInvalid,
 		ledger.KeySalesAccountRequired, ledger.KeySalesLineAccountRequired, ledger.KeySalesItemUnknown, ledger.KeySalesPosted,
 		ledger.KeySalesAlreadyPosted, ledger.KeySalesNotPosted, ledger.KeySalesLinesRequired, ledger.KeySalesQtyInvalid,

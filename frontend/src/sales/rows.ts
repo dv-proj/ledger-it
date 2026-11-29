@@ -7,7 +7,7 @@ import {formatMoney, formatQuantity} from '@/format/scaled'
 export interface SalesRow {
   id: string
   dateTime: string
-  counterparty: string
+  analyticSet: string
   location: string
   // счет расчетов шапки
   account: string
@@ -54,7 +54,7 @@ export function salesRows(tables: readonly SalesTable[], fmt: SalesRowFormat): S
   return tables.map((t) => ({
     id: t.id,
     dateTime: fmt.dateTime(t.date_time),
-    counterparty: t.counterparty && hasRef(t.counterparty) ? lineAccountText(t.counterparty.full_code, t.counterparty.name, fmt.codeSeparator) : '',
+    analyticSet: t.analytic_set && hasRef(t.analytic_set) ? lineAccountText(t.analytic_set.code, t.analytic_set.name, fmt.codeSeparator) : '',
     location: locationLabel(t.location),
     account: t.account && hasRef(t.account) ? lineAccountText(t.account.full_code, t.account.name, fmt.codeSeparator) : '',
     amount: formatMoney(t.amount_sum, t.currency, fmt.decimalSeparator),

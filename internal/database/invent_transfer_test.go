@@ -80,10 +80,10 @@ func TestPostTransferOtherCurrency(t *testing.T) {
 func TestTransferRules(t *testing.T) {
 	env := newJournalEnv(t)
 	in := env.tr(0, 0, env.ln(1, 10))
-	in.CounterpartyID, in.FromAccountID = env.newCounterparty("C"), env.usd
+	in.AnalyticSetID, in.FromAccountID = env.newAnalyticSet("C"), env.usd
 	if _, vs, err := env.svc.CreateInventJournal(env.ctx, in); err != nil || !reflect.DeepEqual(pairsOf(vs), [][2]string{
 		{"from_location_id", ledger.KeyInventLocationRequired}, {"to_location_id", ledger.KeyInventLocationRequired},
-		{"counterparty_id", ledger.KeyInventFieldUnused}, {"from_account_id", ledger.KeyInventFieldUnused}}) {
+		{"analytic_set_id", ledger.KeyInventFieldUnused}, {"from_account_id", ledger.KeyInventFieldUnused}}) {
 		t.Errorf("save: %v, %v", pairsOf(vs), err)
 	}
 	j := env.newJ(env.tr(env.bare, env.bare, env.ln(1, 10)))

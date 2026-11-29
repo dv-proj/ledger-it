@@ -41,16 +41,16 @@ type exchangeAccountJSON struct {
 }
 
 type exchangeJSON struct {
-	ID           int64  `json:"id,string"`
-	DateTime     int64  `json:"date_time,string"`
-	Note         string `json:"note"`
-	LedgerBatch  int64  `json:"ledger_batch_id,string"`
-	Posted       bool   `json:"posted"`
-	Counterparty *struct {
-		ID       int64  `json:"id,string"`
-		FullCode string `json:"full_code"`
-		Name     string `json:"name"`
-	} `json:"counterparty"`
+	ID          int64  `json:"id,string"`
+	DateTime    int64  `json:"date_time,string"`
+	Note        string `json:"note"`
+	LedgerBatch int64  `json:"ledger_batch_id,string"`
+	Posted      bool   `json:"posted"`
+	AnalyticSet *struct {
+		ID   int64  `json:"id,string"`
+		Code string `json:"code"`
+		Name string `json:"name"`
+	} `json:"analytic_set"`
 	FromAccount exchangeAccountJSON `json:"from_account"`
 	FromAmount  int64               `json:"from_amount,string"`
 	ToAccount   exchangeAccountJSON `json:"to_account"`
@@ -81,21 +81,21 @@ func decodeExchangeResult(t *testing.T, resp rpcResponse) exchangeResultJSON {
 // storedExchange - сохраненный обмен из тестов: 110.00 USD со счета 4 на счет 5 в EUR.
 func storedExchange() ledger.Exchange {
 	return ledger.Exchange{ID: 9, DateTime: 20260315123045, Note: "trip", BatchID: 3, Posted: true,
-		Counterparty: ledger.CounterpartyRef{ID: 2, FullCode: "P~F", Name: "Friend"},
-		FromAccount:  ledger.ExchangeAccountRef{ID: 4, FullCode: "1~20", Name: "Bank", Currency: usd}, FromAmount: 11000,
+		AnalyticSet: ledger.AnalyticSetRef{ID: 2, Code: "P~F", Name: "Friend"},
+		FromAccount: ledger.ExchangeAccountRef{ID: 4, FullCode: "1~20", Name: "Bank", Currency: usd}, FromAmount: 11000,
 		ToAccount: ledger.ExchangeAccountRef{ID: 5, FullCode: "1~10", Name: "Cash", Currency: eur}, ToAmount: 10000}
 }
 
-const exchangeInputJSON = `{"date_time":20260315123045,"counterparty_id":2,"note":"trip","from_account_id":4,"from_amount":11000,` +
+const exchangeInputJSON = `{"date_time":20260315123045,"analytic_set_id":2,"note":"trip","from_account_id":4,"from_amount":11000,` +
 	`"to_account_id":5,"to_amount":10000}`
 
-var wantExchangeInput = ledger.ExchangeInput{DateTime: 20260315123045, CounterpartyID: 2, Note: "trip", FromAccountID: 4,
+var wantExchangeInput = ledger.ExchangeInput{DateTime: 20260315123045, AnalyticSetID: 2, Note: "trip", FromAccountID: 4,
 	FromAmount: 11000, ToAccountID: 5, ToAmount: 10000}
 
 func TestListExchangesConvertsFilterAndResult(t *testing.T) {
 	env := newExchangeEnv(t)
 	plain := storedExchange()
-	plain.ID, plain.Counterparty, plain.BatchID, plain.Posted = 10, ledger.CounterpartyRef{}, 0, false
+	plain.ID, plain.AnalyticSet, plain.BatchID, plain.Posted = 10, ledger.AnalyticSetRef{}, 0, false
 	env.exchanges.ListExchangesMock.Expect(minimock.AnyContext, ledger.ExchangeFilter{DateFrom: 20260101000000, DateTo: 20261231235959, Number: "12"}).
 		Return([]ledger.Exchange{storedExchange(), plain}, nil)
 	resp := env.call(ledgerpb.ExchangeServiceListExchangesMethod, `{"date_from":20260101000000,"date_to":20261231235959,"number":"12"}`)
@@ -110,13 +110,13 @@ func TestListExchangesConvertsFilterAndResult(t *testing.T) {
 	}
 	x := got.Exchanges[0]
 	if x.ID != 9 || x.DateTime != 20260315123045 || x.Note != "trip" || x.LedgerBatch != 3 || !x.Posted ||
-		x.Counterparty == nil || x.Counterparty.ID != 2 || x.Counterparty.FullCode != "P~F" || x.Counterparty.Name != "Friend" ||
+		x.AnalyticSet == nil || x.AnalyticSet.ID != 2 || x.AnalyticSet.Code != "P~F" || x.AnalyticSet.Name != "Friend" ||
 		x.FromAccount.ID != 4 || x.FromAccount.FullCode != "1~20" || x.FromAccount.Name != "Bank" || x.FromAccount.Currency.ID != "USD" ||
 		x.FromAccount.Currency.Symbol != "$" || x.FromAccount.Currency.Denom != 100 || x.FromAmount != 11000 ||
 		x.ToAccount.ID != 5 || x.ToAccount.Currency.ID != "EUR" || x.ToAmount != 10000 {
 		t.Errorf("exchange = %+v", x)
 	}
-	if p := got.Exchanges[1]; p.Posted || p.LedgerBatch != 0 || p.Counterparty != nil {
+	if p := got.Exchanges[1]; p.Posted || p.LedgerBatch != 0 || p.AnalyticSet != nil {
 		t.Errorf("not posted exchange = %+v", p)
 	}
 }
@@ -249,14 +249,14 @@ func TestExchangeWithRealShell(t *testing.T) {
 		opList.Operations[1].ID != "currency_exchange" || !opList.Operations[1].IsAuto {
 		t.Fatalf("operations = %s, err = %v", ops.Result, err)
 	}
-	// Счета обмена: два счета в разных валютах, без обязательного контрагента.
+	// Счета обмена: два счета в разных валютах, без обязательного набора аналитик.
 	var accs struct {
 		Accounts []struct {
 			ID          int64        `json:"id,string"`
 			Currency    currencyJSON `json:"currency"`
 			IsVirtual   bool         `json:"is_virtual"`
 			IsTrading   bool         `json:"is_trading"`
-			CounterReq  bool         `json:"counterparty_required_effective"`
+			CounterReq  bool         `json:"analytic_set_required_effective"`
 			HasChildren bool         `json:"has_children"`
 		} `json:"accounts"`
 	}

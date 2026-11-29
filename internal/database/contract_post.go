@@ -13,14 +13,12 @@ import (
 //
 // Операция вклада (пополнение, снятие, проценты) разносится: договор открыт, остаток вклада (сумма проведенных строк по
 // счету вклада) после проведения не отрицателен (error.contract_deposit_balance_negative); операция главной книги типа из
-// contract_kind_operation получает проводки по строкам операции (контрагент - в проводках по счетам, которые ведутся по
-// контрагентам).
+// contract_kind_operation получает проводки по строкам операции (набор аналитик договора или строки - во всех проводках).
 //
 // Выплата разносится: проверяется ее полнота (ledger.ContractPayoutPostViolations: договор открыт, есть строки,
 // начисление и счет выплаты, нетто больше нуля), создается операция главной книги типа contract (дата и примечание
 // выплаты) с проводками ledger.ContractPayoutLines - по строке на каждую строку выплаты и одной дебетовой на счет
-// выплаты на сумму нетто, с контрагентом (сохраненным в строке; у счета выплаты - договора) в проводках по счетам,
-// которые ведутся по контрагентам, - она проводится штатным
+// выплаты на сумму нетто, с набором аналитик (сохраненным в строке; у счета выплаты - договора) - она проводится штатным
 // путем (postBatchTx), и проставляется contract_batch.ledger_batch_id вместе с posted. При любом нарушении
 // возвращаются все найденные нарушения и ничего не создается; у нарушений проводок в Params["contract_field"]
 // указано поле выплаты, которое нужно исправить.
@@ -139,18 +137,15 @@ func postPayout(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch, contr
 	if len(vs) > 0 {
 		return vs, nil
 	}
-	vs, err := postContractLedger(ctx, tx, cur, contract, func(required map[ledger.AccountID]bool) []ledger.BatchLineInput {
-		return ledger.ContractPayoutLines(contract, cur, net, required)
-	})
+	vs, err := postContractLedger(ctx, tx, cur, contract, ledger.ContractPayoutLines(contract, cur, net))
 	return markContractFields(vs, cur), err
 }
 
 // postContractLedger разносит операцию cur договора contract со строками в главную книгу: создает и проводит операцию
-// главной книги с проводками lines(required) и проставляет ledger_batch_id вместе с posted. Тип операции главной книги
-// берется из связи вида договора и операции (contract_kind_operation); required - действующий признак "вести по
-// контрагентам" счетов операции (и счетов extra, которых нет в строках операции). Возвращает нарушения проведения.
+// главной книги с проводками lines и проставляет ledger_batch_id вместе с posted. Тип операции главной книги
+// берется из связи вида договора и операции (contract_kind_operation). Возвращает нарушения проведения.
 func postContractLedger(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch, contract ledger.Contract,
-	lines func(required map[ledger.AccountID]bool) []ledger.BatchLineInput, extra ...ledger.AccountID) ([]ledger.Violation, error) {
+	lines []ledger.BatchLineInput) ([]ledger.Violation, error) {
 	// Операция главной книги берется из связи вида договора и операции (contract_kind_operation).
 	var ledgerOp sql.NullString
 	if err := tx.QueryRowContext(ctx, `SELECT ledger_operation_id FROM contract_kind_operation
@@ -160,29 +155,13 @@ func postContractLedger(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatc
 	if !ledgerOp.Valid || ledgerOp.String == "" {
 		return []ledger.Violation{ledger.ContractNoLedgerOperation(cur.ID)}, nil
 	}
-	required, err := contractCounterpartyRequired(ctx, tx, cur, extra...)
-	if err != nil {
-		return nil, err
-	}
 	return postDocBatch(ctx, tx, contractBatchLink(cur.ID), ledger.BatchInput{DateTime: cur.DateTime,
-		Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.OperationID(ledgerOp.String), Lines: lines(required)})
+		Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.OperationID(ledgerOp.String), Lines: lines})
 }
 
 // contractBatchLink - связь операции договора id с ее операцией главной книги (вместе со связью ставится posted).
 func contractBatchLink(id ledger.ContractBatchID) docBatchLink {
 	return docBatchLink{table: "contract_batch", what: "contract payout", id: int64(id), postedFlag: true}
-}
-
-// contractCounterpartyRequired возвращает действующий признак "вести по контрагентам" счетов выплаты b: счетов ее строк,
-// счета выплаты и счетов extra (нулевые пропускаются). Только по таким счетам в проводку ставится контрагент
-// (ledger.ContractPayoutLines).
-func contractCounterpartyRequired(ctx context.Context, q dbReader, b ledger.ContractBatch,
-	extra ...ledger.AccountID) (map[ledger.AccountID]bool, error) {
-	ids := make([]ledger.AccountID, 0, len(b.Lines)+1+len(extra))
-	for _, l := range b.Lines {
-		ids = append(ids, l.Account.ID)
-	}
-	return counterpartyRequiredOf(ctx, q, append(append(ids, b.Account.ID), extra...))
 }
 
 // unpostContractLedger отменяет разноску операции cur со строками (выплаты или вклада) в транзакции tx (см.

@@ -34,12 +34,11 @@ func scanAccountMovementHeader(sc scanner, t *ledger.AccountMovementTable) error
 
 // accountMovementLineSelect - запрос строк документов; после него добавляется условие WHERE. Валюта строки - валюта
 // документа (у строки без счета тоже). Порядок столбцов - как в loadAccountMovements.
-const accountMovementLineSelect = `SELECT t.batch_id, t.id, a.id, a.full_code, a.name, c.id, c.symbol, c.name, c.denom,
-	        t.amount, t.counterparty_id, cp.full_code, cp.name, t.note
+var accountMovementLineSelect = `SELECT t.batch_id, t.id, a.id, a.full_code, a.name, c.id, c.symbol, c.name, c.denom,
+	        t.amount, ` + analyticSetRefCols("t.analytic_set_id") + `, t.note
 	FROM account_movement_trans t
 	LEFT JOIN ledger_accounts a ON a.id = t.account_id
-	LEFT JOIN currency c ON c.id = a.currency_id
-	LEFT JOIN counterparty cp ON cp.id = t.counterparty_id`
+	LEFT JOIN currency c ON c.id = a.currency_id`
 
 // loadAccountMovements читает документы по условию where (над accountMovementHeaderSelect, таблица d) по убыванию
 // date_time, затем id, вместе со строками (по line_no).
@@ -74,18 +73,17 @@ func loadAccountMovements(ctx context.Context, q rowsQueryer, where string, args
 	defer func() { _ = lines.Close() }()
 	for lines.Next() {
 		var (
-			docID         ledger.AccountMovementID
-			l             ledger.AccountMovementLine
-			acc           inventAccountColumns
-			cp            sql.NullInt64
-			cpFull, cpNam sql.NullString
+			docID ledger.AccountMovementID
+			l     ledger.AccountMovementLine
+			acc   inventAccountColumns
+			set   nullAnalyticSetRef
 		)
 		dst := append([]any{&docID, &l.ID}, acc.dest()...)
-		if err = lines.Scan(append(dst, &l.Amount, &cp, &cpFull, &cpNam, &l.Note)...); err != nil {
+		if err = lines.Scan(append(dst, &l.Amount, &set.id, &set.code, &set.name, &l.Note)...); err != nil {
 			return nil, fmt.Errorf("scan account movement line: %w", err)
 		}
 		l.Account = acc.value()
-		l.Counterparty = ledger.CounterpartyRef{ID: ledger.CounterpartyID(cp.Int64), FullCode: cpFull.String, Name: cpNam.String}
+		l.AnalyticSet = set.ref()
 		i, ok := index[docID]
 		if !ok {
 			return nil, fmt.Errorf("account movement line %d refers to unexpected document %d", l.ID, docID)
@@ -135,7 +133,7 @@ func (s *Service) ListAccountMovements(ctx context.Context, f ledger.AccountMove
 }
 
 // CreateAccountMovement добавляет неразнесенный документ в одной транзакции. Проверяет дату, счет шапки
-// (обязателен, известен, не виртуальный и не торговый) и строки (сумма не 0, известные счет и контрагент, счет в валюте
+// (обязателен, известен, не виртуальный и не торговый) и строки (сумма не 0, известные счет и набор аналитик, счет в валюте
 // шапки, не виртуальный, не торговый и не равен счету шапки); полнота - при разноске. При нарушениях возвращает их и
 // ничего не сохраняет.
 func (s *Service) CreateAccountMovement(ctx context.Context,
@@ -197,9 +195,9 @@ func saveAccountMovementTx(ctx context.Context, tx *sql.Tx, id ledger.AccountMov
 	return saved, nil, err
 }
 
-// resolveAccountMovementInput проверяет по БД счета и контрагентов значений документа: счет шапки и счета строк
+// resolveAccountMovementInput проверяет по БД счета и наборов аналитик значений документа: счет шапки и счета строк
 // известны, не виртуальные и не торговые, счет строки не равен счету шапки и в его валюте, приход строки - не с
-// денежного счета (ledger.AccountMovementMoneyIncomeViolations); контрагенты строк известны. Возвращает счет шапки,
+// денежного счета (ledger.AccountMovementMoneyIncomeViolations); набор аналитикы строк известны. Возвращает счет шапки,
 // счета строк (пустой - не задан или с нарушением) и все найденные нарушения.
 func resolveAccountMovementInput(ctx context.Context, q queryer, in ledger.AccountMovementInput) (header ledger.InventAccount,
 	lines []ledger.InventAccount, vs []ledger.Violation, err error) {
@@ -208,7 +206,7 @@ func resolveAccountMovementInput(ctx context.Context, q queryer, in ledger.Accou
 	if err != nil {
 		return header, nil, nil, err
 	}
-	known := map[ledger.CounterpartyID]bool{}
+	known := map[ledger.AnalyticSetID]bool{}
 	lines = make([]ledger.InventAccount, len(in.Lines))
 	for i, l := range in.Lines {
 		acc, accVs, aerr := checkedDocAccount(ctx, q, ledger.LineAccountField(i), l.AccountID,
@@ -227,15 +225,15 @@ func resolveAccountMovementInput(ctx context.Context, q queryer, in ledger.Accou
 			vs = append(vs, ledger.AccountMovementMoneyIncomeViolations(i, acc.ID, l.Amount, money)...)
 		}
 		lines[i] = acc
-		if l.CounterpartyID == 0 {
+		if l.AnalyticSetID == 0 {
 			continue
 		}
-		ok, kerr := knownID(ctx, q, known, `SELECT EXISTS (SELECT 1 FROM counterparty WHERE id = ?)`, l.CounterpartyID)
+		ok, kerr := knownID(ctx, q, known, `SELECT EXISTS (SELECT 1 FROM analytic_set WHERE id = ?)`, l.AnalyticSetID)
 		if kerr != nil {
 			return header, nil, nil, kerr
 		}
 		if !ok {
-			vs = append(vs, ledger.AccountMovementCounterpartyUnknown(i, l.CounterpartyID))
+			vs = append(vs, ledger.AccountMovementAnalyticSetUnknown(i, l.AnalyticSetID))
 		}
 	}
 	return header, lines, vs, nil
@@ -275,8 +273,8 @@ func insertAccountMovementLines(ctx context.Context, tx *sql.Tx, id ledger.Accou
 	in ledger.AccountMovementInput, lines []ledger.InventAccount) error {
 	for i, l := range in.Lines {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO account_movement_trans (batch_id, line_no, account_id, currency_id, amount,
-		  counterparty_id, note) VALUES (?, ?, ?, ?, ?, ?, ?)`, int64(id), i+1, nullableID(int64(lines[i].ID)),
-			string(header.Currency.ID), int64(l.Amount), nullableID(int64(l.CounterpartyID)), l.Note); err != nil {
+		  analytic_set_id, note) VALUES (?, ?, ?, ?, ?, ?, ?)`, int64(id), i+1, nullableID(int64(lines[i].ID)),
+			string(header.Currency.ID), int64(l.Amount), nullableID(int64(l.AnalyticSetID)), l.Note); err != nil {
 			return fmt.Errorf("insert line %d of account movement %d: %w", i, id, err)
 		}
 	}

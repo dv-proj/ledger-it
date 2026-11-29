@@ -11,13 +11,12 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// contractEnv - БД инвентарных тестов с контрагентами EMP (работодатель) и TAXSVC (налоговая служба) и счетами USD:
-// PAY (выплата, активы, без признака "вести по контрагентам"), PAY2 (выплата, активы, с признаком), SAL (зарплата,
-// доходы, с признаком), TAX (налоги, расходы, с признаком), PLAIN (доходы, без признака); видами начислений и удержаний:
-// оклад, премия (на счете SAL), налог (на счете TAX, контрагент по умолчанию - TAXSVC), прочее начисление (на счете PLAIN).
+// contractEnv - БД инвентарных тестов с наборами аналитик EMP (работодатель) и TAXSVC (налоговая служба) и счетами USD:
+// PAY и PAY2 (выплата, активы), SAL (зарплата, доходы), TAX (налоги, расходы), PLAIN (доходы); видами начислений и удержаний:
+// оклад, премия (на счете SAL), налог (на счете TAX, набор аналитик по умолчанию - TAXSVC), прочее начисление (на счете PLAIN).
 type contractEnv struct {
 	*inventEnv
-	cp, cpTax            ledger.CounterpartyID
+	cp, cpTax            ledger.AnalyticSetID
 	pay, sal, tax        ledger.AccountID
 	pay2, plain          ledger.AccountID
 	wage, bonus, taxKind ledger.SalaryAccountID
@@ -27,14 +26,13 @@ type contractEnv struct {
 func newContractEnv(t *testing.T) *contractEnv {
 	t.Helper()
 	env := newInventEnv(t)
-	acc := func(code string, kind ledger.KindID, required ledger.InheritedFlag) ledger.AccountID {
-		return env.createOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: code, Currency: "USD", Kind: kind,
-			CounterpartyRequired: required}).ID
+	acc := func(code string, kind ledger.KindID) ledger.AccountID {
+		return env.createOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: code, Currency: "USD", Kind: kind}).ID
 	}
-	e := &contractEnv{inventEnv: env, cp: env.newCounterparty("EMP"), cpTax: env.newCounterparty("TAXSVC"),
-		pay: acc("PAY", ledger.KindAssets, ledger.FlagInherit), pay2: acc("PAY2", ledger.KindAssets, ledger.FlagYes),
-		sal: acc("SAL", ledger.KindIncome, ledger.FlagYes), tax: acc("TAX", ledger.KindExpenses, ledger.FlagYes),
-		plain: acc("PLAIN", ledger.KindIncome, ledger.FlagInherit)}
+	e := &contractEnv{inventEnv: env, cp: env.newAnalyticSet("EMP"), cpTax: env.newAnalyticSet("TAXSVC"),
+		pay: acc("PAY", ledger.KindAssets), pay2: acc("PAY2", ledger.KindAssets),
+		sal: acc("SAL", ledger.KindIncome), tax: acc("TAX", ledger.KindExpenses),
+		plain: acc("PLAIN", ledger.KindIncome)}
 	e.wage = e.newSalary("Wage", e.sal, ledger.SalaryAccrual, 0)
 	e.bonus = e.newSalary("Bonus", e.sal, ledger.SalaryAccrual, 0)
 	e.taxKind = e.newSalary("Tax", e.tax, ledger.SalaryDeduction, e.cpTax)
@@ -43,19 +41,19 @@ func newContractEnv(t *testing.T) *contractEnv {
 }
 
 func (e *contractEnv) newSalary(name string, acc ledger.AccountID, d ledger.SalaryDirection,
-	cp ledger.CounterpartyID) ledger.SalaryAccountID {
+	cp ledger.AnalyticSetID) ledger.SalaryAccountID {
 	e.t.Helper()
 	s, vs, err := e.svc.CreateSalaryAccount(e.ctx, ledger.SalaryAccountInput{Name: name, AccountID: acc, Direction: d,
-		CounterpartyID: cp})
+		AnalyticSetID: cp})
 	if err != nil || len(vs) > 0 {
 		e.t.Fatalf("create salary account %s: violations = %+v, err = %v", name, vs, err)
 	}
 	return s.ID
 }
 
-// in возвращает значения договора вида «Работа» в USD с контрагентом EMP.
+// in возвращает значения договора вида «Работа» в USD с набором аналитик EMP.
 func (e *contractEnv) in() ledger.ContractInput {
-	return ledger.ContractInput{CounterpartyID: e.cp, Kind: ledger.ContractKindWork, Currency: "USD", DateStart: 20260101,
+	return ledger.ContractInput{AnalyticSetID: e.cp, Kind: ledger.ContractKindWork, Currency: "USD", DateStart: 20260101,
 		DateEnd: 20261231, Note: "contract"}
 }
 
@@ -274,8 +272,8 @@ func TestMigration23DownAndUp(t *testing.T) {
 func TestContractTranslations(t *testing.T) {
 	keys := []string{"operation.contract_work_payout", "contract_kind.work", "contract_state.draft", "contract_state.open", "contract_state.closed",
 		"contract_operation.open", "contract_operation.close", "contract_operation.payout",
-		ledger.KeyContractDateInvalid, ledger.KeyContractDatesOrder, ledger.KeyContractCounterpartyRequired,
-		ledger.KeyContractCounterpartyUnknown, ledger.KeyContractKindRequired, ledger.KeyContractKindUnknown,
+		ledger.KeyContractDateInvalid, ledger.KeyContractDatesOrder, ledger.KeyContractAnalyticSetRequired,
+		ledger.KeyContractAnalyticSetUnknown, ledger.KeyContractKindRequired, ledger.KeyContractKindUnknown,
 		ledger.KeyContractCurrencyRequired, ledger.KeyContractCurrencyUnknown, ledger.KeyContractHasOperations,
 		ledger.KeyContractNotDraft, ledger.KeyContractNotOpen, ledger.KeyContractNotClosed, ledger.KeyContractClosed,
 		ledger.KeyContractHasPostedOperations, ledger.KeyContractNotStateOperation, ledger.KeyContractOperationUnsupported, ledger.KeyContractNotPayout, ledger.KeyContractNoLedgerOperation,
@@ -382,7 +380,7 @@ func TestContractEnumLists(t *testing.T) {
 func TestContractCreateUpdateDeleteList(t *testing.T) {
 	env := newContractEnv(t)
 	c := env.newC()
-	if c.ID == 0 || c.Counterparty.ID != env.cp || c.Counterparty.FullCode != "EMP" || c.Kind.ID != ledger.ContractKindWork ||
+	if c.ID == 0 || c.AnalyticSet.ID != env.cp || c.AnalyticSet.Code != "COUNTERPARTY~EMP" || c.Kind.ID != ledger.ContractKindWork ||
 		c.Kind.Label != "Work" || c.State.ID != ledger.ContractDraft || c.State.Label != "Draft" || c.Currency.ID != "USD" ||
 		c.Currency.Denom != 100 || c.DateStart != 20260101 || c.DateEnd != 20261231 || c.Note != "contract" || c.HasOperations {
 		t.Errorf("contract = %+v", c)
@@ -404,10 +402,10 @@ func TestContractCreateUpdateDeleteList(t *testing.T) {
 	if _, _, err = env.svc.UpdateContract(env.ctx, 999, in, false); !errors.Is(err, ErrContractNotFound) {
 		t.Errorf("update of an unknown contract: err = %v", err)
 	}
-	// Список с фильтрами: номер, вид, состояние, контрагент.
-	other := env.newCounterparty("OTHER")
+	// Список с фильтрами: номер, вид, состояние, набор аналитик.
+	other := env.newAnalyticSet("OTHER")
 	in2 := env.in()
-	in2.CounterpartyID = other
+	in2.AnalyticSetID = other
 	c2, vs, err := env.svc.CreateContract(env.ctx, in2, false)
 	if err != nil || len(vs) > 0 {
 		t.Fatal(vs, err)
@@ -435,7 +433,7 @@ func TestContractCreateUpdateDeleteList(t *testing.T) {
 		"unknown kind":       {ledger.ContractFilter{Kind: "x"}, nil},
 		"state open":         {ledger.ContractFilter{State: ledger.ContractOpen}, []ledger.ContractID{c2.ID}},
 		"state draft":        {ledger.ContractFilter{State: ledger.ContractDraft}, []ledger.ContractID{c.ID}},
-		"counterparty":       {ledger.ContractFilter{Counterparty: env.cp}, []ledger.ContractID{c.ID}},
+		"analytic set":       {ledger.ContractFilter{AnalyticSet: env.cp}, []ledger.ContractID{c.ID}},
 	} {
 		if got := ids(tc.f); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: ids = %v, want %v", name, got, tc.want)
@@ -469,10 +467,10 @@ func TestContractViolations(t *testing.T) {
 		want []string
 	}{
 		{"empty", func(in *ledger.ContractInput) { *in = ledger.ContractInput{} },
-			[]string{"counterparty_id=error.contract_counterparty_required", "kind_id=error.contract_kind_required",
+			[]string{"analytic_set_id=error.contract_analytic_set_required", "kind_id=error.contract_kind_required",
 				"currency_id=error.contract_currency_required"}},
-		{"unknown refs", func(in *ledger.ContractInput) { in.CounterpartyID, in.Kind, in.Currency = 9999, "nope", "ZZZ" },
-			[]string{"counterparty_id=error.contract_counterparty_unknown", "kind_id=error.contract_kind_unknown",
+		{"unknown refs", func(in *ledger.ContractInput) { in.AnalyticSetID, in.Kind, in.Currency = 9999, "nope", "ZZZ" },
+			[]string{"analytic_set_id=error.contract_analytic_set_unknown", "kind_id=error.contract_kind_unknown",
 				"currency_id=error.contract_currency_unknown"}},
 		{"dates", func(in *ledger.ContractInput) { in.DateStart, in.DateEnd = 20261231, 20260101 },
 			[]string{"date_end=error.contract_dates_order"}},
@@ -517,9 +515,9 @@ func TestContractKindAndCurrencyLockedByOperations(t *testing.T) {
 	in.Currency, in.Kind = "USD", "nope"
 	_, vs, _ = env.svc.UpdateContract(env.ctx, c.ID, in, false)
 	wantKeys(t, "kind with operations", vs, "kind_id=error.contract_has_operations", "kind_id=error.contract_kind_unknown")
-	// Тот же вид и валюта, другое примечание и контрагент - допустимо.
+	// Тот же вид и валюта, другое примечание и набор аналитик - допустимо.
 	in = env.in()
-	in.Note, in.CounterpartyID = "other", env.newCounterparty("EMP2")
+	in.Note, in.AnalyticSetID = "other", env.newAnalyticSet("EMP2")
 	if upd, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in, false); err != nil || len(vs) > 0 || upd.Note != "other" || upd.State.ID != ledger.ContractDraft {
 		t.Errorf("update with operations: %+v, violations = %+v, err = %v", upd, vs, err)
 	}
@@ -1062,11 +1060,11 @@ func TestPayoutPostPlanAndLedger(t *testing.T) {
 	want := []struct {
 		acc    ledger.AccountID
 		amount ledger.Amount
-		cp     ledger.CounterpartyID
-	}{{env.sal, -1000, env.cp}, {env.sal, -200, env.cp}, {env.tax, 300, env.cpTax}, {env.pay, 900, 0}}
+		cp     ledger.AnalyticSetID
+	}{{env.sal, -1000, env.cp}, {env.sal, -200, env.cp}, {env.tax, 300, env.cpTax}, {env.pay, 900, env.cp}}
 	var sum ledger.Amount
 	for i, w := range want {
-		if l := b.Lines[i]; l.AccountID != w.acc || l.Amount != w.amount || l.Currency.ID != "USD" || l.Counterparty.ID != w.cp {
+		if l := b.Lines[i]; l.AccountID != w.acc || l.Amount != w.amount || l.Currency.ID != "USD" || l.AnalyticSet.ID != w.cp {
 			t.Errorf("entry %d = %+v, want %+v", i, l, w)
 		}
 		sum += b.Lines[i].Amount
@@ -1091,83 +1089,83 @@ func TestPayoutPostPlanAndLedger(t *testing.T) {
 	}
 }
 
-// glCounterparties возвращает контрагентов проводок операции главной книги выплаты p по счетам (в порядке проводок).
-func (e *contractEnv) glCounterparties(p ledger.ContractBatch) map[ledger.AccountID][]ledger.CounterpartyID {
+// glAnalyticSets возвращает наборы аналитик проводок операции главной книги выплаты p по счетам (в порядке проводок).
+func (e *contractEnv) glAnalyticSets(p ledger.ContractBatch) map[ledger.AccountID][]ledger.AnalyticSetID {
 	e.t.Helper()
-	res := map[ledger.AccountID][]ledger.CounterpartyID{}
+	res := map[ledger.AccountID][]ledger.AnalyticSetID{}
 	for _, l := range e.batchOf(p.BatchID).Lines {
-		res[l.AccountID] = append(res[l.AccountID], l.Counterparty.ID)
+		res[l.AccountID] = append(res[l.AccountID], l.AnalyticSet.ID)
 	}
 	return res
 }
 
-// Контрагент ставится только в проводки по счетам с признаком "вести по контрагентам": начисления - работодатель
-// (контрагент договора), удержание - налоговая служба (контрагент вида); по счету выплаты без признака - пусто.
-func TestPayoutPostStampsCounterparty(t *testing.T) {
+// Набор аналитик строки ставится в ее проводку: начисления - работодатель (набор договора), удержание - налоговая
+// служба (набор вида); проводка счета выплаты - набор договора.
+func TestPayoutPostStampsAnalyticSet(t *testing.T) {
 	env := newContractEnv(t)
 	c := env.openC()
 	p := env.postP(env.newP(env.payoutIn(c)).ID)
-	want := map[ledger.AccountID][]ledger.CounterpartyID{env.sal: {env.cp, env.cp}, env.tax: {env.cpTax}, env.pay: {0}}
-	if got := env.glCounterparties(p); !reflect.DeepEqual(got, want) {
-		t.Errorf("counterparties = %v, want %v", got, want)
+	want := map[ledger.AccountID][]ledger.AnalyticSetID{env.sal: {env.cp, env.cp}, env.tax: {env.cpTax}, env.pay: {env.cp}}
+	if got := env.glAnalyticSets(p); !reflect.DeepEqual(got, want) {
+		t.Errorf("analyticSets = %v, want %v", got, want)
 	}
 }
 
-// Контрагент строки выбирается при сохранении: заданный в строке, иначе контрагента вида, иначе контрагента договора;
+// Набор аналитик строки выбирается при сохранении: заданный в строке, иначе набор вида, иначе набор договора;
 // выбранное значение хранится в строке.
-func TestPayoutLineCounterpartyResolution(t *testing.T) {
+func TestPayoutLineAnalyticSetResolution(t *testing.T) {
 	env := newContractEnv(t)
 	c := env.openC()
-	other := env.newCounterparty("OTHER")
+	other := env.newAnalyticSet("OTHER")
 	in := env.payoutIn(c)
 	in.Lines = []ledger.ContractPayoutLineInput{
-		{SalaryAccountID: env.wage, Amount: 1000, CounterpartyID: other},        // заданный в строке
-		{SalaryAccountID: env.bonus, Amount: 200},                               // вид без контрагента: договор
-		{SalaryAccountID: env.taxKind, Amount: 100},                             // контрагент вида
-		{SalaryAccountID: env.taxKind, Amount: 50, CounterpartyID: other},       // строка важнее вида
-		{SalaryAccountID: env.plainKind, Amount: 10, CounterpartyID: env.cpTax}, // счет без признака: хранится, в проводку не идет
+		{SalaryAccountID: env.wage, Amount: 1000, AnalyticSetID: other},        // заданный в строке
+		{SalaryAccountID: env.bonus, Amount: 200},                              // вид без набора: договор
+		{SalaryAccountID: env.taxKind, Amount: 100},                            // набор вида
+		{SalaryAccountID: env.taxKind, Amount: 50, AnalyticSetID: other},       // строка важнее вида
+		{SalaryAccountID: env.plainKind, Amount: 10, AnalyticSetID: env.cpTax}, // заданный в строке
 	}
 	b := env.newP(in)
-	var got []ledger.CounterpartyID
+	var got []ledger.AnalyticSetID
 	for _, l := range b.Lines {
-		got = append(got, l.Counterparty.ID)
+		got = append(got, l.AnalyticSet.ID)
 	}
-	if want := []ledger.CounterpartyID{other, env.cp, env.cpTax, other, env.cpTax}; !reflect.DeepEqual(got, want) {
-		t.Errorf("stored counterparties = %v, want %v", got, want)
+	if want := []ledger.AnalyticSetID{other, env.cp, env.cpTax, other, env.cpTax}; !reflect.DeepEqual(got, want) {
+		t.Errorf("stored analyticSets = %v, want %v", got, want)
 	}
-	if b.Lines[0].Counterparty.FullCode != "OTHER" || b.Lines[0].Counterparty.Name == "" {
-		t.Errorf("counterparty ref = %+v", b.Lines[0].Counterparty)
+	if b.Lines[0].AnalyticSet.Code != "COUNTERPARTY~OTHER" || b.Lines[0].AnalyticSet.Name != "Name OTHER" {
+		t.Errorf("analytic set ref = %+v", b.Lines[0].AnalyticSet)
 	}
-	// Обновление выплаты пересчитывает контрагентов строк.
+	// Обновление выплаты пересчитывает наборы аналитик строк.
 	in.Lines = in.Lines[1:3]
 	b, vs, err := env.svc.UpdatePayout(env.ctx, b.ID, in)
-	if err != nil || len(vs) > 0 || len(b.Lines) != 2 || b.Lines[0].Counterparty.ID != env.cp || b.Lines[1].Counterparty.ID != env.cpTax {
+	if err != nil || len(vs) > 0 || len(b.Lines) != 2 || b.Lines[0].AnalyticSet.ID != env.cp || b.Lines[1].AnalyticSet.ID != env.cpTax {
 		t.Fatalf("update: lines = %+v, violations = %+v, err = %v", b.Lines, vs, err)
 	}
-	// В проводку по счету без признака контрагент строки не попадает.
+	// Набор строки попадает в ее проводку при любом счете.
 	in.Lines = []ledger.ContractPayoutLineInput{{SalaryAccountID: env.wage, Amount: 1000},
-		{SalaryAccountID: env.plainKind, Amount: 10, CounterpartyID: other}}
+		{SalaryAccountID: env.plainKind, Amount: 10, AnalyticSetID: other}}
 	p := env.postP(env.newP(in).ID)
-	if got, want := env.glCounterparties(p), map[ledger.AccountID][]ledger.CounterpartyID{env.sal: {env.cp}, env.plain: {0},
-		env.pay: {0}}; !reflect.DeepEqual(got, want) {
-		t.Errorf("counterparties = %v, want %v", got, want)
+	if got, want := env.glAnalyticSets(p), map[ledger.AccountID][]ledger.AnalyticSetID{env.sal: {env.cp}, env.plain: {other},
+		env.pay: {env.cp}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("analyticSets = %v, want %v", got, want)
 	}
 }
 
-// Неизвестный контрагент строки - нарушение lines[i].counterparty_id; ничего не сохраняется.
-func TestPayoutLineCounterpartyUnknown(t *testing.T) {
+// Неизвестный набор аналитик строки - нарушение lines[i].analytic_set_id; ничего не сохраняется.
+func TestPayoutLineAnalyticSetUnknown(t *testing.T) {
 	env := newContractEnv(t)
 	c := env.openC()
 	in := env.payoutIn(c)
-	in.Lines[1].CounterpartyID = 9999
-	in.Lines[2].CounterpartyID = 8888
+	in.Lines[1].AnalyticSetID = 9999
+	in.Lines[2].AnalyticSetID = 8888
 	before := env.contractDump()
 	_, vs, err := env.svc.CreatePayout(env.ctx, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantKeys(t, "create", vs, "lines[1].counterparty_id=error.contract_line_counterparty_unknown",
-		"lines[2].counterparty_id=error.contract_line_counterparty_unknown")
+	wantKeys(t, "create", vs, "lines[1].analytic_set_id=error.contract_line_analytic_set_unknown",
+		"lines[2].analytic_set_id=error.contract_line_analytic_set_unknown")
 	if len(vs) > 0 && vs[0].Params["id"] != "9999" {
 		t.Errorf("params = %v", vs[0].Params)
 	}
@@ -1179,22 +1177,22 @@ func TestPayoutLineCounterpartyUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantKeys(t, "update", vs, "lines[1].counterparty_id=error.contract_line_counterparty_unknown",
-		"lines[2].counterparty_id=error.contract_line_counterparty_unknown")
+	wantKeys(t, "update", vs, "lines[1].analytic_set_id=error.contract_line_analytic_set_unknown",
+		"lines[2].analytic_set_id=error.contract_line_analytic_set_unknown")
 }
 
-// Контрагент копируется в строку: изменение вида начисления позже не меняет сохраненные строки и проводки.
-func TestPayoutLineCounterpartyIsCopied(t *testing.T) {
+// Набор аналитик копируется в строку: изменение вида начисления позже не меняет сохраненные строки и проводки.
+func TestPayoutLineAnalyticSetIsCopied(t *testing.T) {
 	env := newContractEnv(t)
 	c := env.openC()
 	b := env.newP(env.payoutIn(c))
-	other := env.newCounterparty("OTHER")
+	other := env.newAnalyticSet("OTHER")
 	if _, vs, err := env.svc.UpdateSalaryAccount(env.ctx, env.taxKind, ledger.SalaryAccountInput{Name: "Tax", AccountID: env.tax,
-		Direction: ledger.SalaryDeduction, CounterpartyID: other}); err != nil || len(vs) > 0 {
+		Direction: ledger.SalaryDeduction, AnalyticSetID: other}); err != nil || len(vs) > 0 {
 		t.Fatalf("update salary account: violations = %+v, err = %v", vs, err)
 	}
 	if _, vs, err := env.svc.UpdateSalaryAccount(env.ctx, env.wage, ledger.SalaryAccountInput{Name: "Wage", AccountID: env.sal,
-		Direction: ledger.SalaryAccrual, CounterpartyID: other}); err != nil || len(vs) > 0 {
+		Direction: ledger.SalaryAccrual, AnalyticSetID: other}); err != nil || len(vs) > 0 {
 		t.Fatalf("update salary account: violations = %+v, err = %v", vs, err)
 	}
 	got, err := env.svc.GetContractBatch(env.ctx, b.ID)
@@ -1205,83 +1203,69 @@ func TestPayoutLineCounterpartyIsCopied(t *testing.T) {
 		t.Errorf("lines changed after the reference edit: %+v, want %+v", got.Lines, b.Lines)
 	}
 	p := env.postP(b.ID)
-	want := map[ledger.AccountID][]ledger.CounterpartyID{env.sal: {env.cp, env.cp}, env.tax: {env.cpTax}, env.pay: {0}}
-	if got := env.glCounterparties(p); !reflect.DeepEqual(got, want) {
-		t.Errorf("counterparties = %v, want %v", got, want)
+	want := map[ledger.AccountID][]ledger.AnalyticSetID{env.sal: {env.cp, env.cp}, env.tax: {env.cpTax}, env.pay: {env.cp}}
+	if got := env.glAnalyticSets(p); !reflect.DeepEqual(got, want) {
+		t.Errorf("analyticSets = %v, want %v", got, want)
 	}
 	// Новая строка берет уже новое значение справочника.
-	if nb := env.newP(env.payoutIn(c)); nb.Lines[2].Counterparty.ID != other || nb.Lines[0].Counterparty.ID != other {
-		t.Errorf("new lines = %+v, want counterparty %d", nb.Lines, other)
+	if nb := env.newP(env.payoutIn(c)); nb.Lines[2].AnalyticSet.ID != other || nb.Lines[0].AnalyticSet.ID != other {
+		t.Errorf("new lines = %+v, want analytic set %d", nb.Lines, other)
 	}
 }
 
-// Проводка на счет выплаты получает контрагента договора, если у счета включен признак "вести по контрагентам".
-func TestPayoutAccountLineCounterparty(t *testing.T) {
+// Проводка на счет выплаты получает набор аналитик договора.
+func TestPayoutAccountLineAnalyticSet(t *testing.T) {
 	env := newContractEnv(t)
 	c := env.openC()
 	in := env.payoutIn(c)
 	in.AccountID = env.pay2
 	p := env.postP(env.newP(in).ID)
-	want := map[ledger.AccountID][]ledger.CounterpartyID{env.sal: {env.cp, env.cp}, env.tax: {env.cpTax}, env.pay2: {env.cp}}
-	if got := env.glCounterparties(p); !reflect.DeepEqual(got, want) {
-		t.Errorf("counterparties = %v, want %v", got, want)
+	want := map[ledger.AccountID][]ledger.AnalyticSetID{env.sal: {env.cp, env.cp}, env.tax: {env.cpTax}, env.pay2: {env.cp}}
+	if got := env.glAnalyticSets(p); !reflect.DeepEqual(got, want) {
+		t.Errorf("analyticSets = %v, want %v", got, want)
 	}
 }
 
-// Контрагент вида начисления: сохраняется и читается, неизвестный - нарушение counterparty_id; контрагента, заданного у
+// Набор аналитик вида начисления: сохраняется и читается, неизвестный - нарушение analytic_set_id; набора аналитик, заданного у
 // вида или в строке выплаты, удалить нельзя.
-func TestSalaryAccountCounterparty(t *testing.T) {
+func TestSalaryAccountAnalyticSet(t *testing.T) {
 	env := newContractEnv(t)
 	got, err := env.svc.GetSalaryAccount(env.ctx, env.taxKind)
-	if err != nil || got.Counterparty.ID != env.cpTax || got.Counterparty.FullCode != "TAXSVC" || got.Counterparty.Name == "" {
+	if err != nil || got.AnalyticSet.ID != env.cpTax || got.AnalyticSet.Code != "COUNTERPARTY~TAXSVC" || got.AnalyticSet.Name == "" {
 		t.Fatalf("salary account = %+v, err = %v", got, err)
 	}
-	if got, _ = env.svc.GetSalaryAccount(env.ctx, env.wage); got.Counterparty.ID != 0 {
-		t.Errorf("counterparty of a kind without one = %+v", got.Counterparty)
+	if got, _ = env.svc.GetSalaryAccount(env.ctx, env.wage); got.AnalyticSet.ID != 0 {
+		t.Errorf("analytic set of a kind without one = %+v", got.AnalyticSet)
 	}
-	in := ledger.SalaryAccountInput{Name: "Bad", AccountID: env.tax, Direction: ledger.SalaryDeduction, CounterpartyID: 9999}
+	in := ledger.SalaryAccountInput{Name: "Bad", AccountID: env.tax, Direction: ledger.SalaryDeduction, AnalyticSetID: 9999}
 	_, vs, err := env.svc.CreateSalaryAccount(env.ctx, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantKeys(t, "create", vs, "counterparty_id=error.contract_salary_account_counterparty_unknown")
+	wantKeys(t, "create", vs, "analytic_set_id=error.contract_salary_account_analytic_set_unknown")
 	_, vs, err = env.svc.UpdateSalaryAccount(env.ctx, env.taxKind, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantKeys(t, "update", vs, "counterparty_id=error.contract_salary_account_counterparty_unknown")
-	// Снять контрагента вида можно.
+	wantKeys(t, "update", vs, "analytic_set_id=error.contract_salary_account_analytic_set_unknown")
+	// Снять набора аналитик вида можно.
 	in = ledger.SalaryAccountInput{Name: "Tax", AccountID: env.tax, Direction: ledger.SalaryDeduction}
-	if got, vs, err = env.svc.UpdateSalaryAccount(env.ctx, env.taxKind, in); err != nil || len(vs) > 0 || got.Counterparty.ID != 0 {
-		t.Fatalf("clear counterparty: %+v, violations = %+v, err = %v", got, vs, err)
+	if got, vs, err = env.svc.UpdateSalaryAccount(env.ctx, env.taxKind, in); err != nil || len(vs) > 0 || got.AnalyticSet.ID != 0 {
+		t.Fatalf("clear analytic set: %+v, violations = %+v, err = %v", got, vs, err)
 	}
 }
 
-// Контрагент, заданный по умолчанию у вида начисления или использованный в строке выплаты, не удаляется.
-func TestDeleteCounterpartyUsedInContracts(t *testing.T) {
+// Набор аналитик, заданный по умолчанию у вида начисления или использованный в строке выплаты, не удаляется.
+func TestDeleteAnalyticSetUsedInContracts(t *testing.T) {
 	env := newContractEnv(t)
-	byKind := env.cpTax
-	vs, err := env.svc.DeleteCounterparty(env.ctx, byKind)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantKeys(t, "default of a salary account", vs, "id=error.counterparty_default_of_salary_account")
-	// Контрагент только в строке выплаты (в договоре и справочнике его нет).
-	other := env.newCounterparty("OTHER")
+	env.assertAnalyticSetInUse(env.cpTax)
+	// Набор только в строке выплаты (в договоре и справочнике его нет).
+	other := env.newAnalyticSet("OTHER")
 	c := env.openC()
 	in := env.payoutIn(c)
-	in.Lines[0].CounterpartyID = other
+	in.Lines[0].AnalyticSetID = other
 	env.newP(in)
-	if vs, err = env.svc.DeleteCounterparty(env.ctx, other); err != nil {
-		t.Fatal(err)
-	}
-	wantKeys(t, "used in a line", vs, "id=error.counterparty_has_operations")
-	if _, err = env.svc.DB().ExecContext(env.ctx, `DELETE FROM counterparty WHERE id = ?`, int64(other)); err == nil {
-		t.Error("the foreign key must forbid deleting a counterparty of a payout line")
-	}
-	if _, err = env.svc.DB().ExecContext(env.ctx, `DELETE FROM counterparty WHERE id = ?`, int64(byKind)); err == nil {
-		t.Error("the foreign key must forbid deleting a counterparty of a salary account")
-	}
+	env.assertAnalyticSetInUse(other)
 }
 
 // Отмена разноски возвращает остатки, удаляет операцию главной книги и не меняет состояние договора; выплату можно
@@ -1521,20 +1505,11 @@ func TestSalaryAccountChangeKeepsLines(t *testing.T) {
 	}
 }
 
-// Счета и контрагент, использованные в договорах, считаются использованными: у контрагента и счета есть операции.
+// Счета и набор аналитик, использованные в договорах, считаются использованными.
 func TestContractUsageFlags(t *testing.T) {
 	env := newContractEnv(t)
-	cps := env.counterparties()
-	if cps["EMP"].HasOperations {
-		t.Error("counterparty without contracts must be free")
-	}
 	env.newC()
-	if !env.counterparties()["EMP"].HasOperations {
-		t.Error("counterparty of a contract must be used")
-	}
-	if vs, err := env.svc.DeleteCounterparty(env.ctx, env.cp); err != nil || len(vs) == 0 {
-		t.Errorf("delete of a counterparty of a contract: violations = %+v, err = %v", vs, err)
-	}
+	env.assertAnalyticSetInUse(env.cp)
 	accounts := env.accounts()
 	if !accounts["SAL"].HasOperations || !accounts["TAX"].HasOperations || accounts["PAY"].HasOperations {
 		t.Errorf("account usage: SAL=%v TAX=%v PAY=%v", accounts["SAL"].HasOperations, accounts["TAX"].HasOperations, accounts["PAY"].HasOperations)
@@ -1565,11 +1540,11 @@ func TestTestDataContracts(t *testing.T) {
 		if !reflect.DeepEqual(names, wantNames) || accruals != 3 {
 			t.Errorf("%s: names = %v (accruals %d), want %v", lang, names, accruals, wantNames)
 		}
-		// Контрагент по умолчанию: налоговая служба у НДФЛ, профсоюз у профвзноса, у начислений его нет.
-		wantCP := map[string]string{i18n.T(lang, tdSalaryTax): "TAX", i18n.T(lang, tdSalaryUnion): "UNION"}
+		// Набор аналитик по умолчанию: налоговая служба у НДФЛ, профсоюз у профвзноса, у начислений его нет.
+		wantCP := map[string]string{i18n.T(lang, tdSalaryTax): cpTax, i18n.T(lang, tdSalaryUnion): cpUnion}
 		for _, s := range sal {
-			if s.Counterparty.FullCode != wantCP[s.Name] || (s.Counterparty.ID != 0) != (wantCP[s.Name] != "") {
-				t.Errorf("%s: counterparty of %q = %+v, want %q", lang, s.Name, s.Counterparty, wantCP[s.Name])
+			if s.AnalyticSet.Code != wantCP[s.Name] || (s.AnalyticSet.ID != 0) != (wantCP[s.Name] != "") {
+				t.Errorf("%s: analytic set of %q = %+v, want %q", lang, s.Name, s.AnalyticSet, wantCP[s.Name])
 			}
 		}
 		contracts, err := env.svc.ListContracts(env.ctx, ledger.ContractFilter{Kind: ledger.ContractKindWork})
@@ -1583,7 +1558,7 @@ func TestTestDataContracts(t *testing.T) {
 			t.Errorf("%s: remind rules = %+v / %+v", lang, open.RemindRules, draft.RemindRules)
 		}
 		if draft.State.ID != ledger.ContractDraft || draft.HasOperations || open.State.ID != ledger.ContractOpen || !open.HasOperations ||
-			draft.Counterparty.FullCode != "EMPLOYER" || open.Counterparty.FullCode != "EMPLOYER" || draft.Currency.ID != "USD" {
+			draft.AnalyticSet.Code != cpEmployer || open.AnalyticSet.Code != cpEmployer || draft.Currency.ID != "USD" {
 			t.Errorf("%s: contracts = %+v", lang, contracts)
 		}
 		salaryCode := ledger.ChartFullCode(lang, slugIncome, "salary")
@@ -1612,15 +1587,15 @@ func TestTestDataContracts(t *testing.T) {
 				if b.Net <= 0 || len(b.Lines) != 4 || env.batchOf(b.BatchID).Operation.ID != ledger.ContractWorkPayout {
 					t.Errorf("%s: posted payout = %+v", lang, b)
 				}
-				// Строки хранят контрагента (работодатель, налоговая служба, профсоюз); в проводки идут по счетам с признаком,
-				// а строка расчетного счета остается без контрагента.
+				// Строки хранят набор аналитик (работодатель, налоговая служба, профсоюз) и ставят его в свои проводки;
+				// проводка расчетного счета получает набор договора (работодатель).
 				for _, l := range b.Lines {
-					want := "EMPLOYER"
+					want := cpEmployer
 					if c := wantCP[l.SalaryAccount.Name]; c != "" {
 						want = c
 					}
-					if l.Counterparty.FullCode != want {
-						t.Errorf("%s: line %q counterparty = %q, want %q", lang, l.SalaryAccount.Name, l.Counterparty.FullCode, want)
+					if l.AnalyticSet.Code != want {
+						t.Errorf("%s: line %q analytic set = %q, want %q", lang, l.SalaryAccount.Name, l.AnalyticSet.Code, want)
 					}
 				}
 				gl := map[string]map[string]int{}
@@ -1628,15 +1603,15 @@ func TestTestDataContracts(t *testing.T) {
 					if gl[l.AccountFullCode] == nil {
 						gl[l.AccountFullCode] = map[string]int{}
 					}
-					gl[l.AccountFullCode][l.Counterparty.FullCode]++
+					gl[l.AccountFullCode][l.AnalyticSet.Code]++
 				}
 				wantGL := map[string]map[string]int{
-					ledger.ChartFullCode(lang, slugIncome, "salary"):           {"EMPLOYER": 2},
-					ledger.ChartFullCode(lang, slugExpenses, "taxes"):          {"TAX": 1, "UNION": 1},
-					ledger.ChartFullCode(lang, slugAssets, "bank", "checking"): {"": 1},
+					ledger.ChartFullCode(lang, slugIncome, "salary"):           {cpEmployer: 2},
+					ledger.ChartFullCode(lang, slugExpenses, "taxes"):          {cpTax: 1, cpUnion: 1},
+					ledger.ChartFullCode(lang, slugAssets, "bank", "checking"): {cpEmployer: 1},
 				}
 				if !reflect.DeepEqual(gl, wantGL) {
-					t.Errorf("%s: counterparties of the payout entries = %v, want %v", lang, gl, wantGL)
+					t.Errorf("%s: analyticSets of the payout entries = %v, want %v", lang, gl, wantGL)
 				}
 			default:
 				unposted++

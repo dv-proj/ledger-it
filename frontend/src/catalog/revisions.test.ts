@@ -6,8 +6,8 @@ describe('reference revisions', () => {
   afterEach(() => resetRevisions())
 
   it('bumps only the given kinds', () => {
-    bumpRevision('counterparties', 'units')
-    expect(revisionOf('counterparties')).toBe(1)
+    bumpRevision('analyticSets', 'units')
+    expect(revisionOf('analyticSets')).toBe(1)
     expect(revisionOf('units')).toBe(1)
     expect(revisionOf('items')).toBe(0)
   })
@@ -29,9 +29,9 @@ describe('reference revisions', () => {
   it('coalesces several bumps into one reload', async () => {
     const load = vi.fn()
     const scope = effectScope()
-    scope.run(() => reloadOnRevision('counterparties', load))
-    bumpRevision('counterparties')
-    bumpRevision('counterparties')
+    scope.run(() => reloadOnRevision('analyticSets', load))
+    bumpRevision('analyticSets')
+    bumpRevision('analyticSets')
     await nextTick()
     expect(load).toHaveBeenCalledTimes(1)
     scope.stop()

@@ -88,7 +88,7 @@ func (e *testEnv) assertAnalyticForest() {
 	}
 	var nodes []node
 	err := scanRows(e.ctx, e.svc.DB(), `SELECT v.lft, v.rgt, v.level, v.analytic_id, v.full_code, a.code
-	  FROM analytic_value v JOIN analytic a ON a.id = v.analytic_id ORDER BY v.lft`, nil,
+	  FROM analytic_value v JOIN analytic_table a ON a.id = v.analytic_id ORDER BY v.lft`, nil,
 		func(scan func(...any) error) error {
 			var n node
 			if err := scan(&n.lft, &n.rgt, &n.level, &n.analytic, &n.full, &n.analyticCode); err != nil {
@@ -188,10 +188,10 @@ func TestAnalyticSchemaConstraints(t *testing.T) {
 		args    []any
 		wantErr string
 	}{
-		{"analytic duplicate code", `INSERT INTO analytic (code, name, sort_order) VALUES ('A', 'x', 1)`, nil, "UNIQUE"},
-		{"analytic code with tilde", `INSERT INTO analytic (code, name, sort_order) VALUES ('X~Y', 'x', 1)`, nil, "CHECK"},
-		{"analytic empty code", `INSERT INTO analytic (code, name, sort_order) VALUES ('', 'x', 1)`, nil, "CHECK"},
-		{"analytic empty name", `INSERT INTO analytic (code, name, sort_order) VALUES ('X', '', 1)`, nil, "CHECK"},
+		{"analytic duplicate code", `INSERT INTO analytic_table (code, name, sort_order) VALUES ('A', 'x', 1)`, nil, "UNIQUE"},
+		{"analytic code with tilde", `INSERT INTO analytic_table (code, name, sort_order) VALUES ('X~Y', 'x', 1)`, nil, "CHECK"},
+		{"analytic empty code", `INSERT INTO analytic_table (code, name, sort_order) VALUES ('', 'x', 1)`, nil, "CHECK"},
+		{"analytic empty name", `INSERT INTO analytic_table (code, name, sort_order) VALUES ('X', '', 1)`, nil, "CHECK"},
 		{"value duplicate full code", `INSERT INTO analytic_value (analytic_id, lft, rgt, level, code, full_code, name)
 		  VALUES (?, 100, 101, 0, '1', 'A~1', 'x')`, []any{int64(a.ID)}, "UNIQUE"},
 		{"value code with tilde", `INSERT INTO analytic_value (analytic_id, lft, rgt, level, code, full_code, name)

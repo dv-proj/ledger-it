@@ -49,7 +49,7 @@ const columns = [
   NUMBER_COLUMN,
   {key: 'date_time', defaultWidth: 180, minWidth: 40},
   {key: 'operation', defaultWidth: 160, minWidth: 40},
-  {key: 'counterparty', defaultWidth: 200, minWidth: 40},
+  {key: 'analyticSet', defaultWidth: 200, minWidth: 40},
   {key: 'location', defaultWidth: 160, minWidth: 40},
   {key: 'account', defaultWidth: 240, minWidth: 40},
   {key: 'amount', defaultWidth: 160, minWidth: 40},
@@ -152,7 +152,7 @@ watch(selectedId, () =>
 )
 
 // Справочники влияют на подписи: после закрытия их окон данные перечитываются
-for (const open of [dialogs.currenciesOpen, dialogs.counterpartiesOpen, dialogs.locationsOpen, dialogs.itemsOpen]) {
+for (const open of [dialogs.currenciesOpen, dialogs.analyticSetsOpen, dialogs.locationsOpen, dialogs.itemsOpen]) {
   watch(open, (isOpen) => {
     if (!isOpen) void list.refresh()
   })
@@ -217,7 +217,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <th class="resizable">{{ t('doc.number') }}<span class="col-resizer" v-bind="resizerProps('number')"/></th>
           <th class="resizable">{{ t('invent.column.date_time') }}<span class="col-resizer" v-bind="resizerProps('date_time')"/></th>
           <th class="resizable">{{ t('invent.column.operation') }}<span class="col-resizer" v-bind="resizerProps('operation')"/></th>
-          <th class="resizable">{{ t('invent.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
+          <th class="resizable">{{ t('invent.column.analytic_set') }}<span class="col-resizer" v-bind="resizerProps('analyticSet')"/></th>
           <th class="resizable">{{ t('invent.column.location') }}<span class="col-resizer" v-bind="resizerProps('location')"/></th>
           <th class="resizable">{{ t('invent.column.account') }}<span class="col-resizer" v-bind="resizerProps('account')"/></th>
           <th class="resizable num">{{ t('invent.column.amount') }}<span class="col-resizer" v-bind="resizerProps('amount')"/></th>
@@ -239,7 +239,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
               </span>
             </td>
             <td>{{ row.operation }}</td>
-            <td>{{ row.counterparty }}</td>
+            <td>{{ row.analyticSet }}</td>
             <td>{{ row.location }}</td>
             <td>{{ row.account }}</td>
             <td class="num">{{ row.amount }}</td>

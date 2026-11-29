@@ -12,22 +12,22 @@ import (
 // ErrExchangeNotFound - обмена валюты с заданным id нет.
 var ErrExchangeNotFound = errors.New("exchange not found")
 
-// exchangeSelect - запрос обменов вместе со счетами, валютами и контрагентом; порядок столбцов - как в scanExchange.
-const exchangeSelect = `SELECT e.id, e.date_time, e.counterparty_id, cp.full_code, cp.name, e.note, e.ledger_batch_id,
+// exchangeSelect - запрос обменов вместе со счетами, валютами и набором аналитик; порядок столбцов - как в scanExchange.
+var exchangeSelect = `SELECT e.id, e.date_time, ` + analyticSetRefCols("e.analytic_set_id") + `, e.note, e.ledger_batch_id,
 	        fa.id, fa.full_code, fa.name, fc.id, fc.symbol, fc.name, fc.denom, e.from_amount,
 	        ta.id, ta.full_code, ta.name, tc.id, tc.symbol, tc.name, tc.denom, e.to_amount
 	FROM exchange_table e
 	JOIN ledger_accounts fa ON fa.id = e.from_account_id
 	JOIN currency fc ON fc.id = fa.currency_id
 	JOIN ledger_accounts ta ON ta.id = e.to_account_id
-	JOIN currency tc ON tc.id = ta.currency_id
-	LEFT JOIN counterparty cp ON cp.id = e.counterparty_id`
+	JOIN currency tc ON tc.id = ta.currency_id`
 
 // scanExchange читает столбцы exchangeSelect.
 func scanExchange(sc scanner, x *ledger.Exchange) error {
-	var counterparty, batch sql.NullInt64
-	var cpFull, cpName, fromSymbol, toSymbol sql.NullString
-	if err := sc.Scan(&x.ID, &x.DateTime, &counterparty, &cpFull, &cpName, &x.Note, &batch,
+	var batch sql.NullInt64
+	var fromSymbol, toSymbol sql.NullString
+	var set nullAnalyticSetRef
+	if err := sc.Scan(&x.ID, &x.DateTime, &set.id, &set.code, &set.name, &x.Note, &batch,
 		&x.FromAccount.ID, &x.FromAccount.FullCode, &x.FromAccount.Name, &x.FromAccount.Currency.ID, &fromSymbol,
 		&x.FromAccount.Currency.Name, &x.FromAccount.Currency.Denom, &x.FromAmount,
 		&x.ToAccount.ID, &x.ToAccount.FullCode, &x.ToAccount.Name, &x.ToAccount.Currency.ID, &toSymbol,
@@ -35,8 +35,7 @@ func scanExchange(sc scanner, x *ledger.Exchange) error {
 		return err
 	}
 	x.FromAccount.Currency.Symbol, x.ToAccount.Currency.Symbol = fromSymbol.String, toSymbol.String
-	x.Counterparty = ledger.CounterpartyRef{ID: ledger.CounterpartyID(counterparty.Int64), FullCode: cpFull.String,
-		Name: cpName.String}
+	x.AnalyticSet = set.ref()
 	x.BatchID = ledger.BatchID(batch.Int64)
 	x.Posted = batch.Valid
 	return nil
@@ -88,7 +87,7 @@ func (s *Service) ListExchanges(ctx context.Context, f ledger.ExchangeFilter) ([
 
 // CreateExchange добавляет неразнесенный обмен валюты в одной транзакции. При любом нарушении (дата, счета
 // не выбраны, неизвестны, совпадают, виртуальные или торговые, в одной валюте, суммы не положительны,
-// неизвестный контрагент) возвращает все найденные и ничего не сохраняет.
+// неизвестный набор аналитик) возвращает все найденные и ничего не сохраняет.
 func (s *Service) CreateExchange(ctx context.Context, in ledger.ExchangeInput) (ledger.Exchange, []ledger.Violation, error) {
 	return s.saveExchange(ctx, 0, in)
 }
@@ -140,9 +139,9 @@ func (s *Service) saveExchange(ctx context.Context, id ledger.ExchangeID,
 
 // insertExchange вставляет неразнесенный обмен и возвращает его id.
 func insertExchange(ctx context.Context, tx *sql.Tx, in ledger.ExchangeInput) (ledger.ExchangeID, error) {
-	res, err := tx.ExecContext(ctx, `INSERT INTO exchange_table (date_time, counterparty_id, note, from_account_id,
+	res, err := tx.ExecContext(ctx, `INSERT INTO exchange_table (date_time, analytic_set_id, note, from_account_id,
 	  from_amount, to_account_id, to_amount) VALUES (?, ?, ?, ?, ?, ?, ?)`, in.DateTime,
-		nullableID(int64(in.CounterpartyID)), in.Note, int64(in.FromAccountID), int64(in.FromAmount),
+		nullableID(int64(in.AnalyticSetID)), in.Note, int64(in.FromAccountID), int64(in.FromAmount),
 		int64(in.ToAccountID), int64(in.ToAmount))
 	if err != nil {
 		return 0, fmt.Errorf("insert exchange: %w", err)
@@ -156,9 +155,9 @@ func insertExchange(ctx context.Context, tx *sql.Tx, in ledger.ExchangeInput) (l
 
 // updateExchange записывает значения неразнесенного обмена.
 func updateExchange(ctx context.Context, tx *sql.Tx, id ledger.ExchangeID, in ledger.ExchangeInput) error {
-	if _, err := tx.ExecContext(ctx, `UPDATE exchange_table SET date_time = ?, counterparty_id = ?, note = ?,
+	if _, err := tx.ExecContext(ctx, `UPDATE exchange_table SET date_time = ?, analytic_set_id = ?, note = ?,
 	  from_account_id = ?, from_amount = ?, to_account_id = ?, to_amount = ? WHERE id = ?`, in.DateTime,
-		nullableID(int64(in.CounterpartyID)), in.Note, int64(in.FromAccountID), int64(in.FromAmount),
+		nullableID(int64(in.AnalyticSetID)), in.Note, int64(in.FromAccountID), int64(in.FromAmount),
 		int64(in.ToAccountID), int64(in.ToAmount), int64(id)); err != nil {
 		return fmt.Errorf("update exchange %d: %w", id, err)
 	}
@@ -189,7 +188,7 @@ func lookupExchangeAccount(ctx context.Context, q queryer, id ledger.AccountID) 
 }
 
 // exchangeViolations собирает все нарушения значений обмена: не требующие БД (ledger.ExchangeInputViolations),
-// затем существование и пригодность счетов, различие их валют и существование контрагента.
+// затем существование и пригодность счетов, различие их валют и существование набора аналитик.
 func exchangeViolations(ctx context.Context, q queryer, in ledger.ExchangeInput) ([]ledger.Violation, error) {
 	vs := ledger.ExchangeInputViolations(in)
 	var from, to exchangeAccount
@@ -216,13 +215,13 @@ func exchangeViolations(ctx context.Context, q queryer, in ledger.ExchangeInput)
 	if from.exists && to.exists && in.FromAccountID != in.ToAccountID && from.currency == to.currency {
 		vs = append(vs, ledger.ExchangeSameCurrency(from.currency))
 	}
-	if in.CounterpartyID != 0 {
-		ok, err := exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM counterparty WHERE id = ?)`, int64(in.CounterpartyID))
+	if in.AnalyticSetID != 0 {
+		ok, err := analyticSetExists(ctx, q, in.AnalyticSetID)
 		if err != nil {
 			return nil, err
 		}
 		if !ok {
-			vs = append(vs, ledger.ExchangeCounterpartyUnknown(in.CounterpartyID))
+			vs = append(vs, ledger.ExchangeAnalyticSetUnknown(in.AnalyticSetID))
 		}
 	}
 	return vs, nil

@@ -133,7 +133,7 @@ func TestGetAccountActivityLineFields(t *testing.T) {
 	if l.TransID == 0 || l.DateTime != 20260605000000 || l.Operation.ID != ledger.General || !l.Posted ||
 		l.BatchNotes != "b2" || l.Account != (ledger.AccountRef{ID: env.zb, FullCode: "Z~B", Name: "Activity B"}) ||
 		l.Currency.ID != "EUR" || l.Currency.Denom == 0 || l.Currency.Name == "" || l.Note != "eur" ||
-		l.Counterparty.ID != 0 || l.Location.ID != 0 || l.Item.ID != 0 || l.Qty != 0 {
+		l.AnalyticSet.ID != 0 || l.Location.ID != 0 || l.Item.ID != 0 || l.Qty != 0 {
 		t.Errorf("line = %+v", l)
 	}
 	if r.Lines[1].TransID <= l.TransID || r.Lines[1].BatchID != l.BatchID {

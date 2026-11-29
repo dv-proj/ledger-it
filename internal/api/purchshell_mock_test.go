@@ -47,9 +47,9 @@ type PurchShellMock struct {
 	beforePostPurchTableCounter uint64
 	PostPurchTableMock          mPurchShellMockPostPurchTable
 
-	funcResolvePurchDefaults          func(ctx context.Context, counterparty ledger.CounterpartyID, items []ledger.ItemID) (p1 ledger.PurchDefaults, err error)
+	funcResolvePurchDefaults          func(ctx context.Context, items []ledger.ItemID) (p1 ledger.PurchDefaults, err error)
 	funcResolvePurchDefaultsOrigin    string
-	inspectFuncResolvePurchDefaults   func(ctx context.Context, counterparty ledger.CounterpartyID, items []ledger.ItemID)
+	inspectFuncResolvePurchDefaults   func(ctx context.Context, items []ledger.ItemID)
 	afterResolvePurchDefaultsCounter  uint64
 	beforeResolvePurchDefaultsCounter uint64
 	ResolvePurchDefaultsMock          mPurchShellMockResolvePurchDefaults
@@ -1503,16 +1503,14 @@ type PurchShellMockResolvePurchDefaultsExpectation struct {
 
 // PurchShellMockResolvePurchDefaultsParams contains parameters of the purchShell.ResolvePurchDefaults
 type PurchShellMockResolvePurchDefaultsParams struct {
-	ctx          context.Context
-	counterparty ledger.CounterpartyID
-	items        []ledger.ItemID
+	ctx   context.Context
+	items []ledger.ItemID
 }
 
 // PurchShellMockResolvePurchDefaultsParamPtrs contains pointers to parameters of the purchShell.ResolvePurchDefaults
 type PurchShellMockResolvePurchDefaultsParamPtrs struct {
-	ctx          *context.Context
-	counterparty *ledger.CounterpartyID
-	items        *[]ledger.ItemID
+	ctx   *context.Context
+	items *[]ledger.ItemID
 }
 
 // PurchShellMockResolvePurchDefaultsResults contains results of the purchShell.ResolvePurchDefaults
@@ -1523,10 +1521,9 @@ type PurchShellMockResolvePurchDefaultsResults struct {
 
 // PurchShellMockResolvePurchDefaultsOrigins contains origins of expectations of the purchShell.ResolvePurchDefaults
 type PurchShellMockResolvePurchDefaultsExpectationOrigins struct {
-	origin             string
-	originCtx          string
-	originCounterparty string
-	originItems        string
+	origin      string
+	originCtx   string
+	originItems string
 }
 
 // Marks this method to be optional. The default behavior of any method with Return() is '1 or more', meaning
@@ -1540,7 +1537,7 @@ func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) Optional() *m
 }
 
 // Expect sets up expected params for purchShell.ResolvePurchDefaults
-func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) Expect(ctx context.Context, counterparty ledger.CounterpartyID, items []ledger.ItemID) *mPurchShellMockResolvePurchDefaults {
+func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) Expect(ctx context.Context, items []ledger.ItemID) *mPurchShellMockResolvePurchDefaults {
 	if mmResolvePurchDefaults.mock.funcResolvePurchDefaults != nil {
 		mmResolvePurchDefaults.mock.t.Fatalf("PurchShellMock.ResolvePurchDefaults mock is already set by Set")
 	}
@@ -1553,7 +1550,7 @@ func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) Expect(ctx co
 		mmResolvePurchDefaults.mock.t.Fatalf("PurchShellMock.ResolvePurchDefaults mock is already set by ExpectParams functions")
 	}
 
-	mmResolvePurchDefaults.defaultExpectation.params = &PurchShellMockResolvePurchDefaultsParams{ctx, counterparty, items}
+	mmResolvePurchDefaults.defaultExpectation.params = &PurchShellMockResolvePurchDefaultsParams{ctx, items}
 	mmResolvePurchDefaults.defaultExpectation.expectationOrigins.origin = minimock.CallerInfo(1)
 	for _, e := range mmResolvePurchDefaults.expectations {
 		if minimock.Equal(e.params, mmResolvePurchDefaults.defaultExpectation.params) {
@@ -1587,31 +1584,8 @@ func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) ExpectCtxPara
 	return mmResolvePurchDefaults
 }
 
-// ExpectCounterpartyParam2 sets up expected param counterparty for purchShell.ResolvePurchDefaults
-func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) ExpectCounterpartyParam2(counterparty ledger.CounterpartyID) *mPurchShellMockResolvePurchDefaults {
-	if mmResolvePurchDefaults.mock.funcResolvePurchDefaults != nil {
-		mmResolvePurchDefaults.mock.t.Fatalf("PurchShellMock.ResolvePurchDefaults mock is already set by Set")
-	}
-
-	if mmResolvePurchDefaults.defaultExpectation == nil {
-		mmResolvePurchDefaults.defaultExpectation = &PurchShellMockResolvePurchDefaultsExpectation{}
-	}
-
-	if mmResolvePurchDefaults.defaultExpectation.params != nil {
-		mmResolvePurchDefaults.mock.t.Fatalf("PurchShellMock.ResolvePurchDefaults mock is already set by Expect")
-	}
-
-	if mmResolvePurchDefaults.defaultExpectation.paramPtrs == nil {
-		mmResolvePurchDefaults.defaultExpectation.paramPtrs = &PurchShellMockResolvePurchDefaultsParamPtrs{}
-	}
-	mmResolvePurchDefaults.defaultExpectation.paramPtrs.counterparty = &counterparty
-	mmResolvePurchDefaults.defaultExpectation.expectationOrigins.originCounterparty = minimock.CallerInfo(1)
-
-	return mmResolvePurchDefaults
-}
-
-// ExpectItemsParam3 sets up expected param items for purchShell.ResolvePurchDefaults
-func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) ExpectItemsParam3(items []ledger.ItemID) *mPurchShellMockResolvePurchDefaults {
+// ExpectItemsParam2 sets up expected param items for purchShell.ResolvePurchDefaults
+func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) ExpectItemsParam2(items []ledger.ItemID) *mPurchShellMockResolvePurchDefaults {
 	if mmResolvePurchDefaults.mock.funcResolvePurchDefaults != nil {
 		mmResolvePurchDefaults.mock.t.Fatalf("PurchShellMock.ResolvePurchDefaults mock is already set by Set")
 	}
@@ -1634,7 +1608,7 @@ func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) ExpectItemsPa
 }
 
 // Inspect accepts an inspector function that has same arguments as the purchShell.ResolvePurchDefaults
-func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) Inspect(f func(ctx context.Context, counterparty ledger.CounterpartyID, items []ledger.ItemID)) *mPurchShellMockResolvePurchDefaults {
+func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) Inspect(f func(ctx context.Context, items []ledger.ItemID)) *mPurchShellMockResolvePurchDefaults {
 	if mmResolvePurchDefaults.mock.inspectFuncResolvePurchDefaults != nil {
 		mmResolvePurchDefaults.mock.t.Fatalf("Inspect function is already set for PurchShellMock.ResolvePurchDefaults")
 	}
@@ -1659,7 +1633,7 @@ func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) Return(p1 led
 }
 
 // Set uses given function f to mock the purchShell.ResolvePurchDefaults method
-func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) Set(f func(ctx context.Context, counterparty ledger.CounterpartyID, items []ledger.ItemID) (p1 ledger.PurchDefaults, err error)) *PurchShellMock {
+func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) Set(f func(ctx context.Context, items []ledger.ItemID) (p1 ledger.PurchDefaults, err error)) *PurchShellMock {
 	if mmResolvePurchDefaults.defaultExpectation != nil {
 		mmResolvePurchDefaults.mock.t.Fatalf("Default expectation is already set for the purchShell.ResolvePurchDefaults method")
 	}
@@ -1675,14 +1649,14 @@ func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) Set(f func(ct
 
 // When sets expectation for the purchShell.ResolvePurchDefaults which will trigger the result defined by the following
 // Then helper
-func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) When(ctx context.Context, counterparty ledger.CounterpartyID, items []ledger.ItemID) *PurchShellMockResolvePurchDefaultsExpectation {
+func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) When(ctx context.Context, items []ledger.ItemID) *PurchShellMockResolvePurchDefaultsExpectation {
 	if mmResolvePurchDefaults.mock.funcResolvePurchDefaults != nil {
 		mmResolvePurchDefaults.mock.t.Fatalf("PurchShellMock.ResolvePurchDefaults mock is already set by Set")
 	}
 
 	expectation := &PurchShellMockResolvePurchDefaultsExpectation{
 		mock:               mmResolvePurchDefaults.mock,
-		params:             &PurchShellMockResolvePurchDefaultsParams{ctx, counterparty, items},
+		params:             &PurchShellMockResolvePurchDefaultsParams{ctx, items},
 		expectationOrigins: PurchShellMockResolvePurchDefaultsExpectationOrigins{origin: minimock.CallerInfo(1)},
 	}
 	mmResolvePurchDefaults.expectations = append(mmResolvePurchDefaults.expectations, expectation)
@@ -1717,17 +1691,17 @@ func (mmResolvePurchDefaults *mPurchShellMockResolvePurchDefaults) invocationsDo
 }
 
 // ResolvePurchDefaults implements purchShell
-func (mmResolvePurchDefaults *PurchShellMock) ResolvePurchDefaults(ctx context.Context, counterparty ledger.CounterpartyID, items []ledger.ItemID) (p1 ledger.PurchDefaults, err error) {
+func (mmResolvePurchDefaults *PurchShellMock) ResolvePurchDefaults(ctx context.Context, items []ledger.ItemID) (p1 ledger.PurchDefaults, err error) {
 	mm_atomic.AddUint64(&mmResolvePurchDefaults.beforeResolvePurchDefaultsCounter, 1)
 	defer mm_atomic.AddUint64(&mmResolvePurchDefaults.afterResolvePurchDefaultsCounter, 1)
 
 	mmResolvePurchDefaults.t.Helper()
 
 	if mmResolvePurchDefaults.inspectFuncResolvePurchDefaults != nil {
-		mmResolvePurchDefaults.inspectFuncResolvePurchDefaults(ctx, counterparty, items)
+		mmResolvePurchDefaults.inspectFuncResolvePurchDefaults(ctx, items)
 	}
 
-	mm_params := PurchShellMockResolvePurchDefaultsParams{ctx, counterparty, items}
+	mm_params := PurchShellMockResolvePurchDefaultsParams{ctx, items}
 
 	// Record call args
 	mmResolvePurchDefaults.ResolvePurchDefaultsMock.mutex.Lock()
@@ -1746,18 +1720,13 @@ func (mmResolvePurchDefaults *PurchShellMock) ResolvePurchDefaults(ctx context.C
 		mm_want := mmResolvePurchDefaults.ResolvePurchDefaultsMock.defaultExpectation.params
 		mm_want_ptrs := mmResolvePurchDefaults.ResolvePurchDefaultsMock.defaultExpectation.paramPtrs
 
-		mm_got := PurchShellMockResolvePurchDefaultsParams{ctx, counterparty, items}
+		mm_got := PurchShellMockResolvePurchDefaultsParams{ctx, items}
 
 		if mm_want_ptrs != nil {
 
 			if mm_want_ptrs.ctx != nil && !minimock.Equal(*mm_want_ptrs.ctx, mm_got.ctx) {
 				mmResolvePurchDefaults.t.Errorf("PurchShellMock.ResolvePurchDefaults got unexpected parameter ctx, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
 					mmResolvePurchDefaults.ResolvePurchDefaultsMock.defaultExpectation.expectationOrigins.originCtx, *mm_want_ptrs.ctx, mm_got.ctx, minimock.Diff(*mm_want_ptrs.ctx, mm_got.ctx))
-			}
-
-			if mm_want_ptrs.counterparty != nil && !minimock.Equal(*mm_want_ptrs.counterparty, mm_got.counterparty) {
-				mmResolvePurchDefaults.t.Errorf("PurchShellMock.ResolvePurchDefaults got unexpected parameter counterparty, expected at\n%s:\nwant: %#v\n got: %#v%s\n",
-					mmResolvePurchDefaults.ResolvePurchDefaultsMock.defaultExpectation.expectationOrigins.originCounterparty, *mm_want_ptrs.counterparty, mm_got.counterparty, minimock.Diff(*mm_want_ptrs.counterparty, mm_got.counterparty))
 			}
 
 			if mm_want_ptrs.items != nil && !minimock.Equal(*mm_want_ptrs.items, mm_got.items) {
@@ -1777,9 +1746,9 @@ func (mmResolvePurchDefaults *PurchShellMock) ResolvePurchDefaults(ctx context.C
 		return (*mm_results).p1, (*mm_results).err
 	}
 	if mmResolvePurchDefaults.funcResolvePurchDefaults != nil {
-		return mmResolvePurchDefaults.funcResolvePurchDefaults(ctx, counterparty, items)
+		return mmResolvePurchDefaults.funcResolvePurchDefaults(ctx, items)
 	}
-	mmResolvePurchDefaults.t.Fatalf("Unexpected call to PurchShellMock.ResolvePurchDefaults. %v %v %v", ctx, counterparty, items)
+	mmResolvePurchDefaults.t.Fatalf("Unexpected call to PurchShellMock.ResolvePurchDefaults. %v %v", ctx, items)
 	return
 }
 

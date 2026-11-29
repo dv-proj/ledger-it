@@ -13,7 +13,7 @@ import {useShell} from '@/shell/store'
 import {NUMBER_COLUMN} from '@/table/docColumns'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {PostedFilter} from '@/api/gen/batch'
-import {counterpartyChoices} from '@/counterparties/options'
+import {analyticSetChoices} from '@/analytics/setOptions'
 import BatchEditDialog from './BatchEditDialog.vue'
 import BatchViolationsDialog from './BatchViolationsDialog.vue'
 import {takeBatchFocusRequest, batchFocusRequest} from './focusRequest'
@@ -23,18 +23,18 @@ const {t} = useI18n()
 const shell = useShell()
 const dialogs = useDialogs()
 const list = useBatchesList()
-const {filter, rows, selectedKey, selected, violationsView, dateFromInvalid, dateToInvalid, accountInvalid, counterpartyInvalid} = list
+const {filter, rows, selectedKey, selected, violationsView, dateFromInvalid, dateToInvalid, accountInvalid, analyticSetInvalid} = list
 
 // Редактор открыт: null - закрыт, {batch: undefined} - новая операция; savedId - операция, сохраненная в редакторе
 const editor = ref<{ batch?: Batch; savedId?: string } | null>(null)
 const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
 // Счета фильтра: значение - полный код счета (как в фильтре списка); виртуальные тоже - по ним есть проводки
 const accountFilterOptions = computed(() => list.options.value.map((o) => ({value: o.code, label: o.code, detail: o.name})))
-const counterpartyFilterOptions = computed(() => counterpartyChoices(list.counterpartyOpts.value))
-// Кнопка "..." фильтра: окно справочника контрагентов в режиме выбора
+const analyticSetFilterOptions = computed(() => analyticSetChoices(list.analyticSetOpts.value))
+// Кнопка "..." фильтра: окно справочника наборов аналитик в режиме выбора
 const browse = useBrowse()
-const browseCounterparty = (): Promise<void> =>
-  browse('counterparties', list.loadCounterparties, (id) => (filter.counterparty = list.counterpartyOpts.value.find((o) => o.id === id)?.code ?? ''))
+const browseAnalyticSet = (): Promise<void> =>
+  browse('analyticSets', list.loadAnalyticSets, (id) => (filter.analyticSet = list.analyticSetOpts.value.find((o) => o.id === id)?.code ?? ''))
 const browseAccount = (): Promise<void> =>
   browse('accounts', list.loadAccounts, (id) => (filter.account = list.options.value.find((o) => o.id === id)?.code ?? ''))
 
@@ -45,7 +45,7 @@ const columns = [
   {key: 'operation_currency', defaultWidth: 200, minWidth: 40},
   {key: 'debit', defaultWidth: 160, minWidth: 40},
   {key: 'credit', defaultWidth: 160, minWidth: 40},
-  {key: 'posted_counterparty', defaultWidth: 180, minWidth: 40},
+  {key: 'posted_analytic_set', defaultWidth: 180, minWidth: 40},
   {key: 'location', defaultWidth: 180, minWidth: 40},
   {key: 'item', defaultWidth: 200, minWidth: 40},
   {key: 'qty', defaultWidth: 130, minWidth: 40},
@@ -140,7 +140,7 @@ watch(selectedKey, () =>
 )
 
 // Курсы и валюты влияют на проведение и символы: после закрытия их окон данные перечитываются
-for (const open of [dialogs.ratesOpen, dialogs.currenciesOpen, dialogs.counterpartiesOpen]) {
+for (const open of [dialogs.ratesOpen, dialogs.currenciesOpen, dialogs.analyticSetsOpen]) {
   watch(open, (isOpen) => {
     if (!isOpen) void list.refresh()
   })
@@ -187,10 +187,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         <PickerSelect v-model="filter.account" state-key="account" :options="accountFilterOptions" :empty-label="t('filter.all.accounts')" browsable :invalid="accountInvalid"
                       data-test="account-filter" @browse="browseAccount"/>
       </label>
-      <label class="counterparty">
-        <span>{{ t('batches.filter.counterparty') }}</span>
-        <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="counterpartyFilterOptions" :empty-label="t('filter.all.counterparties')" browsable :invalid="counterpartyInvalid"
-                      data-test="counterparty-filter" @browse="browseCounterparty"/>
+      <label class="analyticSet">
+        <span>{{ t('batches.filter.analytic_set') }}</span>
+        <PickerSelect v-model="filter.analyticSet" state-key="analyticSet" :options="analyticSetFilterOptions" :empty-label="t('filter.all.analytic_sets')" browsable :invalid="analyticSetInvalid"
+                      data-test="analytic-set-filter" @browse="browseAnalyticSet"/>
       </label>
       <OperationFilter v-model="filter.operationIds" :operations="list.operations.value" data-test="operation-filter"/>
       <label class="posted">
@@ -205,7 +205,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>
     <p v-else-if="accountInvalid" class="filter-error" role="alert">{{ t('batches.filter.account_invalid') }}</p>
 
-    <p v-if="counterpartyInvalid" class="filter-error" role="alert">{{ t('batches.filter.counterparty_invalid') }}</p>
+    <p v-if="analyticSetInvalid" class="filter-error" role="alert">{{ t('batches.filter.analytic_set_invalid') }}</p>
 
     <div class="bar">
       <button type="button" class="btn" :title="hotkeyHint(t, 'toolbar.hint.gl_new', 'F2')" @click="openNew">{{ t('batches.button.new') }}</button>
@@ -229,7 +229,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <th class="resizable">{{ t('batches.column.operation_currency') }}<span class="col-resizer" v-bind="resizerProps('operation_currency')"/></th>
           <th class="resizable num">{{ t('batches.column.debit') }}<span class="col-resizer" v-bind="resizerProps('debit')"/></th>
           <th class="resizable num">{{ t('batches.column.credit') }}<span class="col-resizer" v-bind="resizerProps('credit')"/></th>
-          <th class="resizable">{{ t('batches.column.posted_counterparty') }}<span class="col-resizer" v-bind="resizerProps('posted_counterparty')"/></th>
+          <th class="resizable">{{ t('batches.column.posted_analytic_set') }}<span class="col-resizer" v-bind="resizerProps('posted_analytic_set')"/></th>
           <th class="resizable">{{ t('batches.column.location') }}<span class="col-resizer" v-bind="resizerProps('location')"/></th>
           <th class="resizable">{{ t('batches.column.item') }}<span class="col-resizer" v-bind="resizerProps('item')"/></th>
           <th class="resizable num">{{ t('batches.column.qty') }}<span class="col-resizer" v-bind="resizerProps('qty')"/></th>
@@ -265,7 +265,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             <td>{{ row.currency }}</td>
             <td class="num">{{ row.debit }}</td>
             <td class="num">{{ row.credit }}</td>
-            <td>{{ row.counterparty }}</td>
+            <td>{{ row.analyticSet }}</td>
             <td>{{ row.location }}</td>
             <td>{{ row.item }}</td>
             <td class="num">{{ row.qty }}</td>
@@ -279,7 +279,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       </table>
     </div>
 
-    <BatchEditDialog v-if="editor" :batch="editor.batch" :accounts="list.accounts.value" :counterparties="list.counterparties.value" :reload-counterparties="list.loadCounterparties" :reload-accounts="list.loadAccounts" @close="closeEditor" @saved="onEditorSaved"/>
+    <BatchEditDialog v-if="editor" :batch="editor.batch" :accounts="list.accounts.value" :analyticSets="list.analyticSets.value" :reload-analytic-sets="list.loadAnalyticSets" :reload-accounts="list.loadAccounts" @close="closeEditor" @saved="onEditorSaved"/>
     <BatchViolationsDialog v-if="violationsView" :title="violationsView.title" :lines="violationsView.lines" @close="list.closeViolations()"/>
   </div>
 </template>
@@ -289,7 +289,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 .filter { display: flex; flex-wrap: wrap; gap: 12px; }
 .filter label { display: flex; flex-direction: column; gap: 2px; }
 .filter .account { min-width: 280px; }
-.filter .counterparty { min-width: 240px; }
+.filter .analyticSet { min-width: 240px; }
 .filter input.invalid { border-color: var(--danger); }
 .filter-error { margin: 0; font-size: 12px; color: var(--danger); }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; }

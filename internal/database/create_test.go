@@ -40,7 +40,7 @@ func assertNestedSet(t *testing.T, env *testEnv) {
 	assertNestedSetOf(t, env, tableAccounts)
 }
 
-// assertNestedSetOf проверяет инварианты вложенных множеств по таблице table (счета или контрагенты).
+// assertNestedSetOf проверяет инварианты вложенных множеств по таблице table (счета или набор аналитикы).
 func assertNestedSetOf(t *testing.T, env *testEnv, table string) {
 	t.Helper()
 	rows, err := env.svc.DB().QueryContext(env.ctx, `SELECT lft, rgt, level, full_code FROM `+table+` ORDER BY lft`)

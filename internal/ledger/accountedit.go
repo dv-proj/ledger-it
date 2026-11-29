@@ -28,8 +28,7 @@ const (
 	KeyAccountTradingLocked   = "error.account_trading_locked"
 	// KeyAccountTradingDuplicate - у валюты уже есть торговый счет; параметр {currency_id} - код валюты.
 	KeyAccountTradingDuplicate = "error.account_trading_duplicate"
-	// KeyAccountKindReferenced - счет (или счет его поддерева) задан счетом по умолчанию контрагента или группы
-	// номенклатуры: вид "торговый" задать нельзя.
+	// KeyAccountKindReferenced - счет (или счет его поддерева) задан счетом по умолчанию группы номенклатуры: вид "торговый" задать нельзя.
 	KeyAccountKindReferenced = "error.account_kind_referenced"
 	// KeyAccountKindPeriodClose - счет (или счет его поддерева) задан счетом итога закрытия периода: вид, отличный от
 	// equity, задать нельзя.
@@ -46,13 +45,12 @@ type AccountInput struct {
 	Currency CurrencyID
 	// Kind - вид счета: нужен у счета верхнего уровня; у потомка пусто или равен виду родителя.
 	Kind KindID
-	// CounterpartyRequired - признак "вести по контрагентам"; у торгового счета значение "да" недопустимо.
-	CounterpartyRequired InheritedFlag
 	// MoneyAccount - признак "денежный счет" (касса, банковский счет, карта): приход в документе «Движение по
 	// счету» с такого корр. счета недопустим.
 	MoneyAccount InheritedFlag
-	// DefaultCounterparty - контрагент по умолчанию; 0 - не задан. Наследуется от ближайшего предка с заданным значением.
-	DefaultCounterparty CounterpartyID
+	// DefaultAnalyticSet - набор аналитик по умолчанию; 0 - не задан. Наследуется от ближайшего предка с заданным
+	// значением.
+	DefaultAnalyticSet AnalyticSetID
 }
 
 // AccountInputViolations проверяет значения счета, не требующие БД: сегмент кода и название.

@@ -28,7 +28,7 @@ type ListSalesTablesRequest struct {
 	DateFrom int64 `protobuf:"varint,1,opt,name=date_from,json=dateFrom,proto3" json:"date_from,omitempty"`
 	DateTo   int64 `protobuf:"varint,2,opt,name=date_to,json=dateTo,proto3" json:"date_to,omitempty"`
 	// Покупатель (или любой его подчиненный); 0 - любой.
-	CounterpartyId int64 `protobuf:"varint,3,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
+	AnalyticSetId int64 `protobuf:"varint,3,opt,name=analytic_set_id,json=analyticSetId,proto3" json:"analytic_set_id,omitempty"`
 	// Склад; 0 - любой.
 	LocationId int64 `protobuf:"varint,4,opt,name=location_id,json=locationId,proto3" json:"location_id,omitempty"`
 	// Фильтр по признаку разноски.
@@ -84,9 +84,9 @@ func (x *ListSalesTablesRequest) GetDateTo() int64 {
 	return 0
 }
 
-func (x *ListSalesTablesRequest) GetCounterpartyId() int64 {
+func (x *ListSalesTablesRequest) GetAnalyticSetId() int64 {
 	if x != nil {
-		return x.CounterpartyId
+		return x.AnalyticSetId
 	}
 	return 0
 }
@@ -254,7 +254,7 @@ type SalesTable struct {
 	DateTime int64  `protobuf:"varint,2,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
 	Note     string `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
 	// Покупатель; пусто (id = 0), если не задан.
-	Counterparty *CounterpartyRef `protobuf:"bytes,4,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
+	AnalyticSet *AnalyticSetRef `protobuf:"bytes,4,opt,name=analytic_set,json=analyticSet,proto3" json:"analytic_set,omitempty"`
 	// Склад; пусто (id = 0), если не выбран.
 	Location *LocationRef `protobuf:"bytes,5,opt,name=location,proto3" json:"location,omitempty"`
 	Account  *AccountRef  `protobuf:"bytes,6,opt,name=account,proto3" json:"account,omitempty"`
@@ -327,9 +327,9 @@ func (x *SalesTable) GetNote() string {
 	return ""
 }
 
-func (x *SalesTable) GetCounterparty() *CounterpartyRef {
+func (x *SalesTable) GetAnalyticSet() *AnalyticSetRef {
 	if x != nil {
-		return x.Counterparty
+		return x.AnalyticSet
 	}
 	return nil
 }
@@ -511,13 +511,13 @@ func (x *SalesLineInput) GetAmount() int64 {
 }
 
 // SalesTableInput - значения продажи при создании/изменении; строки заменяют прежние целиком. date_time = 0 - текущий
-// момент. Пустой (0) счет шапки при заданном покупателе подставляется по умолчанию. location_amount учитывается
+// момент. location_amount учитывается
 // только при разных валютах счета шапки и счета склада, иначе вычисляется (равна сумме строк).
 type SalesTableInput struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	DateTime       int64                  `protobuf:"varint,1,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
 	Note           string                 `protobuf:"bytes,2,opt,name=note,proto3" json:"note,omitempty"`
-	CounterpartyId int64                  `protobuf:"varint,3,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
+	AnalyticSetId  int64                  `protobuf:"varint,3,opt,name=analytic_set_id,json=analyticSetId,proto3" json:"analytic_set_id,omitempty"`
 	LocationId     int64                  `protobuf:"varint,4,opt,name=location_id,json=locationId,proto3" json:"location_id,omitempty"`
 	AccountId      int64                  `protobuf:"varint,5,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	Lines          []*SalesLineInput      `protobuf:"bytes,7,rep,name=lines,proto3" json:"lines,omitempty"`
@@ -570,9 +570,9 @@ func (x *SalesTableInput) GetNote() string {
 	return ""
 }
 
-func (x *SalesTableInput) GetCounterpartyId() int64 {
+func (x *SalesTableInput) GetAnalyticSetId() int64 {
 	if x != nil {
-		return x.CounterpartyId
+		return x.AnalyticSetId
 	}
 	return 0
 }
@@ -701,111 +701,12 @@ func (x *SalesTableIdRequest) GetId() int64 {
 	return 0
 }
 
-// ResolveSalesDefaultsRequest - покупатель, для которого нужны значения по умолчанию.
-type ResolveSalesDefaultsRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// 0 - покупателя нет.
-	CounterpartyId int64 `protobuf:"varint,1,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *ResolveSalesDefaultsRequest) Reset() {
-	*x = ResolveSalesDefaultsRequest{}
-	mi := &file_sales_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ResolveSalesDefaultsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ResolveSalesDefaultsRequest) ProtoMessage() {}
-
-func (x *ResolveSalesDefaultsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sales_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ResolveSalesDefaultsRequest.ProtoReflect.Descriptor instead.
-func (*ResolveSalesDefaultsRequest) Descriptor() ([]byte, []int) {
-	return file_sales_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *ResolveSalesDefaultsRequest) GetCounterpartyId() int64 {
-	if x != nil {
-		return x.CounterpartyId
-	}
-	return 0
-}
-
-type ResolveSalesDefaultsResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Счет шапки по умолчанию; пусто, если не задан.
-	Account       *AccountRef `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
-	Currency      *Currency   `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ResolveSalesDefaultsResponse) Reset() {
-	*x = ResolveSalesDefaultsResponse{}
-	mi := &file_sales_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ResolveSalesDefaultsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ResolveSalesDefaultsResponse) ProtoMessage() {}
-
-func (x *ResolveSalesDefaultsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sales_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ResolveSalesDefaultsResponse.ProtoReflect.Descriptor instead.
-func (*ResolveSalesDefaultsResponse) Descriptor() ([]byte, []int) {
-	return file_sales_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *ResolveSalesDefaultsResponse) GetAccount() *AccountRef {
-	if x != nil {
-		return x.Account
-	}
-	return nil
-}
-
-func (x *ResolveSalesDefaultsResponse) GetCurrency() *Currency {
-	if x != nil {
-		return x.Currency
-	}
-	return nil
-}
-
 // SalesTableResult - итог создания/изменения/разноски/отмены: продажа в актуальном виде либо нарушения. Поля
-// нарушений: "date_time", "counterparty_id", "location_id", "account_id" (счет шапки), "location_amount", "lines"
+// нарушений: "date_time", "analytic_set_id", "location_id", "account_id" (счет шапки), "location_amount", "lines"
 // (продажа в целом), "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" (i - номер строки в отправленном списке,
 // с 0), "id" (продажа в целом). У нарушений проводок разноски в params["sales_field"] указано поле продажи, которое
-// нужно исправить. Ключи (параметры в скобках): error.sales_date_invalid, error.sales_counterparty_unknown {id},
-// error.sales_counterparty_required, error.sales_location_unknown {id}, error.sales_location_required,
+// нужно исправить. Ключи (параметры в скобках): error.sales_date_invalid, error.sales_analytic_set_unknown {id},
+// error.sales_analytic_set_required, error.sales_location_unknown {id}, error.sales_location_required,
 // error.location_account_required (поле "location_id"), error.sales_account_unknown {id},
 // error.sales_account_invalid {id} (виртуальный или торговый счет), error.sales_account_required,
 // error.sales_line_account_required (нет счета дохода, поле "lines[i].item_id"), error.sales_item_unknown {id},
@@ -825,7 +726,7 @@ type SalesTableResult struct {
 
 func (x *SalesTableResult) Reset() {
 	*x = SalesTableResult{}
-	mi := &file_sales_proto_msgTypes[10]
+	mi := &file_sales_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -837,7 +738,7 @@ func (x *SalesTableResult) String() string {
 func (*SalesTableResult) ProtoMessage() {}
 
 func (x *SalesTableResult) ProtoReflect() protoreflect.Message {
-	mi := &file_sales_proto_msgTypes[10]
+	mi := &file_sales_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -850,7 +751,7 @@ func (x *SalesTableResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SalesTableResult.ProtoReflect.Descriptor instead.
 func (*SalesTableResult) Descriptor() ([]byte, []int) {
-	return file_sales_proto_rawDescGZIP(), []int{10}
+	return file_sales_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SalesTableResult) GetSalesTable() *SalesTable {
@@ -876,7 +777,7 @@ type DeleteSalesTableResponse struct {
 
 func (x *DeleteSalesTableResponse) Reset() {
 	*x = DeleteSalesTableResponse{}
-	mi := &file_sales_proto_msgTypes[11]
+	mi := &file_sales_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -888,7 +789,7 @@ func (x *DeleteSalesTableResponse) String() string {
 func (*DeleteSalesTableResponse) ProtoMessage() {}
 
 func (x *DeleteSalesTableResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sales_proto_msgTypes[11]
+	mi := &file_sales_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -901,7 +802,7 @@ func (x *DeleteSalesTableResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSalesTableResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSalesTableResponse) Descriptor() ([]byte, []int) {
-	return file_sales_proto_rawDescGZIP(), []int{11}
+	return file_sales_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *DeleteSalesTableResponse) GetViolations() []*Violation {
@@ -915,11 +816,11 @@ var File_sales_proto protoreflect.FileDescriptor
 
 const file_sales_proto_rawDesc = "" +
 	"\n" +
-	"\vsales.proto\x12\x06ledger\x1a\vbatch.proto\x1a\fcommon.proto\"\xde\x01\n" +
+	"\vsales.proto\x12\x06ledger\x1a\vbatch.proto\x1a\fcommon.proto\"\xdd\x01\n" +
 	"\x16ListSalesTablesRequest\x12\x1b\n" +
 	"\tdate_from\x18\x01 \x01(\x03R\bdateFrom\x12\x17\n" +
-	"\adate_to\x18\x02 \x01(\x03R\x06dateTo\x12'\n" +
-	"\x0fcounterparty_id\x18\x03 \x01(\x03R\x0ecounterpartyId\x12\x1f\n" +
+	"\adate_to\x18\x02 \x01(\x03R\x06dateTo\x12&\n" +
+	"\x0fanalytic_set_id\x18\x03 \x01(\x03R\ranalyticSetId\x12\x1f\n" +
 	"\vlocation_id\x18\x04 \x01(\x03R\n" +
 	"locationId\x12,\n" +
 	"\x06posted\x18\x05 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\x12\x16\n" +
@@ -936,13 +837,13 @@ const file_sales_proto_rawDesc = "" +
 	"\x0estock_currency\x18\t \x01(\v2\x10.ledger.CurrencyR\rstockCurrency\x125\n" +
 	"\fcost_account\x18\n" +
 	" \x01(\v2\x12.ledger.AccountRefR\vcostAccount\x125\n" +
-	"\rcost_currency\x18\v \x01(\v2\x10.ledger.CurrencyR\fcostCurrency\"\xc6\x04\n" +
+	"\rcost_currency\x18\v \x01(\v2\x10.ledger.CurrencyR\fcostCurrency\"\xc4\x04\n" +
 	"\n" +
 	"SalesTable\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
 	"\tdate_time\x18\x02 \x01(\x03R\bdateTime\x12\x12\n" +
-	"\x04note\x18\x03 \x01(\tR\x04note\x12;\n" +
-	"\fcounterparty\x18\x04 \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x12/\n" +
+	"\x04note\x18\x03 \x01(\tR\x04note\x129\n" +
+	"\fanalytic_set\x18\x04 \x01(\v2\x16.ledger.AnalyticSetRefR\vanalyticSet\x12/\n" +
 	"\blocation\x18\x05 \x01(\v2\x13.ledger.LocationRefR\blocation\x12,\n" +
 	"\aaccount\x18\x06 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12,\n" +
 	"\bcurrency\x18\a \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12\x1d\n" +
@@ -960,11 +861,11 @@ const file_sales_proto_rawDesc = "" +
 	"\x0eSalesLineInput\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\x03R\x06itemId\x12\x10\n" +
 	"\x03qty\x18\x02 \x01(\x03R\x03qty\x12\x16\n" +
-	"\x06amount\x18\x03 \x01(\x03R\x06amount\"\x82\x02\n" +
+	"\x06amount\x18\x03 \x01(\x03R\x06amount\"\x81\x02\n" +
 	"\x0fSalesTableInput\x12\x1b\n" +
 	"\tdate_time\x18\x01 \x01(\x03R\bdateTime\x12\x12\n" +
-	"\x04note\x18\x02 \x01(\tR\x04note\x12'\n" +
-	"\x0fcounterparty_id\x18\x03 \x01(\x03R\x0ecounterpartyId\x12\x1f\n" +
+	"\x04note\x18\x02 \x01(\tR\x04note\x12&\n" +
+	"\x0fanalytic_set_id\x18\x03 \x01(\x03R\ranalyticSetId\x12\x1f\n" +
 	"\vlocation_id\x18\x04 \x01(\x03R\n" +
 	"locationId\x12\x1d\n" +
 	"\n" +
@@ -976,12 +877,7 @@ const file_sales_proto_rawDesc = "" +
 	"\vsales_table\x18\x02 \x01(\v2\x17.ledger.SalesTableInputR\n" +
 	"salesTable\"%\n" +
 	"\x13SalesTableIdRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\"F\n" +
-	"\x1bResolveSalesDefaultsRequest\x12'\n" +
-	"\x0fcounterparty_id\x18\x01 \x01(\x03R\x0ecounterpartyId\"z\n" +
-	"\x1cResolveSalesDefaultsResponse\x12,\n" +
-	"\aaccount\x18\x01 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12,\n" +
-	"\bcurrency\x18\x02 \x01(\v2\x10.ledger.CurrencyR\bcurrency\"z\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"z\n" +
 	"\x10SalesTableResult\x123\n" +
 	"\vsales_table\x18\x01 \x01(\v2\x12.ledger.SalesTableR\n" +
 	"salesTable\x121\n" +
@@ -991,10 +887,9 @@ const file_sales_proto_rawDesc = "" +
 	"\x18DeleteSalesTableResponse\x121\n" +
 	"\n" +
 	"violations\x18\x01 \x03(\v2\x11.ledger.ViolationR\n" +
-	"violations2\xc2\x04\n" +
+	"violations2\xdf\x03\n" +
 	"\fSalesService\x12R\n" +
-	"\x0fListSalesTables\x12\x1e.ledger.ListSalesTablesRequest\x1a\x1f.ledger.ListSalesTablesResponse\x12a\n" +
-	"\x14ResolveSalesDefaults\x12#.ledger.ResolveSalesDefaultsRequest\x1a$.ledger.ResolveSalesDefaultsResponse\x12E\n" +
+	"\x0fListSalesTables\x12\x1e.ledger.ListSalesTablesRequest\x1a\x1f.ledger.ListSalesTablesResponse\x12E\n" +
 	"\x10CreateSalesTable\x12\x17.ledger.SalesTableInput\x1a\x18.ledger.SalesTableResult\x12M\n" +
 	"\x10UpdateSalesTable\x12\x1f.ledger.UpdateSalesTableRequest\x1a\x18.ledger.SalesTableResult\x12Q\n" +
 	"\x10DeleteSalesTable\x12\x1b.ledger.SalesTableIdRequest\x1a .ledger.DeleteSalesTableResponse\x12G\n" +
@@ -1013,71 +908,65 @@ func file_sales_proto_rawDescGZIP() []byte {
 	return file_sales_proto_rawDescData
 }
 
-var file_sales_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_sales_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_sales_proto_goTypes = []any{
-	(*ListSalesTablesRequest)(nil),       // 0: ledger.ListSalesTablesRequest
-	(*SalesLine)(nil),                    // 1: ledger.SalesLine
-	(*SalesTable)(nil),                   // 2: ledger.SalesTable
-	(*ListSalesTablesResponse)(nil),      // 3: ledger.ListSalesTablesResponse
-	(*SalesLineInput)(nil),               // 4: ledger.SalesLineInput
-	(*SalesTableInput)(nil),              // 5: ledger.SalesTableInput
-	(*UpdateSalesTableRequest)(nil),      // 6: ledger.UpdateSalesTableRequest
-	(*SalesTableIdRequest)(nil),          // 7: ledger.SalesTableIdRequest
-	(*ResolveSalesDefaultsRequest)(nil),  // 8: ledger.ResolveSalesDefaultsRequest
-	(*ResolveSalesDefaultsResponse)(nil), // 9: ledger.ResolveSalesDefaultsResponse
-	(*SalesTableResult)(nil),             // 10: ledger.SalesTableResult
-	(*DeleteSalesTableResponse)(nil),     // 11: ledger.DeleteSalesTableResponse
-	(PostedFilter)(0),                    // 12: ledger.PostedFilter
-	(*BatchLineItem)(nil),                // 13: ledger.BatchLineItem
-	(*AccountRef)(nil),                   // 14: ledger.AccountRef
-	(*Currency)(nil),                     // 15: ledger.Currency
-	(*CounterpartyRef)(nil),              // 16: ledger.CounterpartyRef
-	(*LocationRef)(nil),                  // 17: ledger.LocationRef
-	(*Violation)(nil),                    // 18: ledger.Violation
+	(*ListSalesTablesRequest)(nil),   // 0: ledger.ListSalesTablesRequest
+	(*SalesLine)(nil),                // 1: ledger.SalesLine
+	(*SalesTable)(nil),               // 2: ledger.SalesTable
+	(*ListSalesTablesResponse)(nil),  // 3: ledger.ListSalesTablesResponse
+	(*SalesLineInput)(nil),           // 4: ledger.SalesLineInput
+	(*SalesTableInput)(nil),          // 5: ledger.SalesTableInput
+	(*UpdateSalesTableRequest)(nil),  // 6: ledger.UpdateSalesTableRequest
+	(*SalesTableIdRequest)(nil),      // 7: ledger.SalesTableIdRequest
+	(*SalesTableResult)(nil),         // 8: ledger.SalesTableResult
+	(*DeleteSalesTableResponse)(nil), // 9: ledger.DeleteSalesTableResponse
+	(PostedFilter)(0),                // 10: ledger.PostedFilter
+	(*BatchLineItem)(nil),            // 11: ledger.BatchLineItem
+	(*AccountRef)(nil),               // 12: ledger.AccountRef
+	(*Currency)(nil),                 // 13: ledger.Currency
+	(*AnalyticSetRef)(nil),           // 14: ledger.AnalyticSetRef
+	(*LocationRef)(nil),              // 15: ledger.LocationRef
+	(*Violation)(nil),                // 16: ledger.Violation
 }
 var file_sales_proto_depIdxs = []int32{
-	12, // 0: ledger.ListSalesTablesRequest.posted:type_name -> ledger.PostedFilter
-	13, // 1: ledger.SalesLine.item:type_name -> ledger.BatchLineItem
-	14, // 2: ledger.SalesLine.account:type_name -> ledger.AccountRef
-	15, // 3: ledger.SalesLine.currency:type_name -> ledger.Currency
-	14, // 4: ledger.SalesLine.stock_account:type_name -> ledger.AccountRef
-	15, // 5: ledger.SalesLine.stock_currency:type_name -> ledger.Currency
-	14, // 6: ledger.SalesLine.cost_account:type_name -> ledger.AccountRef
-	15, // 7: ledger.SalesLine.cost_currency:type_name -> ledger.Currency
-	16, // 8: ledger.SalesTable.counterparty:type_name -> ledger.CounterpartyRef
-	17, // 9: ledger.SalesTable.location:type_name -> ledger.LocationRef
-	14, // 10: ledger.SalesTable.account:type_name -> ledger.AccountRef
-	15, // 11: ledger.SalesTable.currency:type_name -> ledger.Currency
+	10, // 0: ledger.ListSalesTablesRequest.posted:type_name -> ledger.PostedFilter
+	11, // 1: ledger.SalesLine.item:type_name -> ledger.BatchLineItem
+	12, // 2: ledger.SalesLine.account:type_name -> ledger.AccountRef
+	13, // 3: ledger.SalesLine.currency:type_name -> ledger.Currency
+	12, // 4: ledger.SalesLine.stock_account:type_name -> ledger.AccountRef
+	13, // 5: ledger.SalesLine.stock_currency:type_name -> ledger.Currency
+	12, // 6: ledger.SalesLine.cost_account:type_name -> ledger.AccountRef
+	13, // 7: ledger.SalesLine.cost_currency:type_name -> ledger.Currency
+	14, // 8: ledger.SalesTable.analytic_set:type_name -> ledger.AnalyticSetRef
+	15, // 9: ledger.SalesTable.location:type_name -> ledger.LocationRef
+	12, // 10: ledger.SalesTable.account:type_name -> ledger.AccountRef
+	13, // 11: ledger.SalesTable.currency:type_name -> ledger.Currency
 	1,  // 12: ledger.SalesTable.lines:type_name -> ledger.SalesLine
-	14, // 13: ledger.SalesTable.location_account:type_name -> ledger.AccountRef
-	15, // 14: ledger.SalesTable.location_currency:type_name -> ledger.Currency
+	12, // 13: ledger.SalesTable.location_account:type_name -> ledger.AccountRef
+	13, // 14: ledger.SalesTable.location_currency:type_name -> ledger.Currency
 	2,  // 15: ledger.ListSalesTablesResponse.sales_tables:type_name -> ledger.SalesTable
 	4,  // 16: ledger.SalesTableInput.lines:type_name -> ledger.SalesLineInput
 	5,  // 17: ledger.UpdateSalesTableRequest.sales_table:type_name -> ledger.SalesTableInput
-	14, // 18: ledger.ResolveSalesDefaultsResponse.account:type_name -> ledger.AccountRef
-	15, // 19: ledger.ResolveSalesDefaultsResponse.currency:type_name -> ledger.Currency
-	2,  // 20: ledger.SalesTableResult.sales_table:type_name -> ledger.SalesTable
-	18, // 21: ledger.SalesTableResult.violations:type_name -> ledger.Violation
-	18, // 22: ledger.DeleteSalesTableResponse.violations:type_name -> ledger.Violation
-	0,  // 23: ledger.SalesService.ListSalesTables:input_type -> ledger.ListSalesTablesRequest
-	8,  // 24: ledger.SalesService.ResolveSalesDefaults:input_type -> ledger.ResolveSalesDefaultsRequest
-	5,  // 25: ledger.SalesService.CreateSalesTable:input_type -> ledger.SalesTableInput
-	6,  // 26: ledger.SalesService.UpdateSalesTable:input_type -> ledger.UpdateSalesTableRequest
-	7,  // 27: ledger.SalesService.DeleteSalesTable:input_type -> ledger.SalesTableIdRequest
-	7,  // 28: ledger.SalesService.PostSalesTable:input_type -> ledger.SalesTableIdRequest
-	7,  // 29: ledger.SalesService.UnpostSalesTable:input_type -> ledger.SalesTableIdRequest
-	3,  // 30: ledger.SalesService.ListSalesTables:output_type -> ledger.ListSalesTablesResponse
-	9,  // 31: ledger.SalesService.ResolveSalesDefaults:output_type -> ledger.ResolveSalesDefaultsResponse
-	10, // 32: ledger.SalesService.CreateSalesTable:output_type -> ledger.SalesTableResult
-	10, // 33: ledger.SalesService.UpdateSalesTable:output_type -> ledger.SalesTableResult
-	11, // 34: ledger.SalesService.DeleteSalesTable:output_type -> ledger.DeleteSalesTableResponse
-	10, // 35: ledger.SalesService.PostSalesTable:output_type -> ledger.SalesTableResult
-	10, // 36: ledger.SalesService.UnpostSalesTable:output_type -> ledger.SalesTableResult
-	30, // [30:37] is the sub-list for method output_type
-	23, // [23:30] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	2,  // 18: ledger.SalesTableResult.sales_table:type_name -> ledger.SalesTable
+	16, // 19: ledger.SalesTableResult.violations:type_name -> ledger.Violation
+	16, // 20: ledger.DeleteSalesTableResponse.violations:type_name -> ledger.Violation
+	0,  // 21: ledger.SalesService.ListSalesTables:input_type -> ledger.ListSalesTablesRequest
+	5,  // 22: ledger.SalesService.CreateSalesTable:input_type -> ledger.SalesTableInput
+	6,  // 23: ledger.SalesService.UpdateSalesTable:input_type -> ledger.UpdateSalesTableRequest
+	7,  // 24: ledger.SalesService.DeleteSalesTable:input_type -> ledger.SalesTableIdRequest
+	7,  // 25: ledger.SalesService.PostSalesTable:input_type -> ledger.SalesTableIdRequest
+	7,  // 26: ledger.SalesService.UnpostSalesTable:input_type -> ledger.SalesTableIdRequest
+	3,  // 27: ledger.SalesService.ListSalesTables:output_type -> ledger.ListSalesTablesResponse
+	8,  // 28: ledger.SalesService.CreateSalesTable:output_type -> ledger.SalesTableResult
+	8,  // 29: ledger.SalesService.UpdateSalesTable:output_type -> ledger.SalesTableResult
+	9,  // 30: ledger.SalesService.DeleteSalesTable:output_type -> ledger.DeleteSalesTableResponse
+	8,  // 31: ledger.SalesService.PostSalesTable:output_type -> ledger.SalesTableResult
+	8,  // 32: ledger.SalesService.UnpostSalesTable:output_type -> ledger.SalesTableResult
+	27, // [27:33] is the sub-list for method output_type
+	21, // [21:27] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_sales_proto_init() }
@@ -1093,7 +982,7 @@ func file_sales_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sales_proto_rawDesc), len(file_sales_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

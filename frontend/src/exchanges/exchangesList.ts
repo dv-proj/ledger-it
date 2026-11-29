@@ -1,9 +1,10 @@
 import {computed, onScopeDispose, reactive, ref, watch} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {Violation} from '@/api/gen/common'
-import type {Counterparty} from '@/api/gen/counterparty'
+import type {AnalyticSet} from '@/api/gen/analytic'
 import type {Exchange} from '@/api/gen/exchange'
-import {accountService, counterpartyService, exchangeService} from '@/api/rpc'
+import {ANALYTIC_SET_REVISIONS, listAllAnalyticSets} from '@/analytics/setOptions'
+import {accountService, exchangeService} from '@/api/rpc'
 import {reloadOnRevision} from '@/catalog/revisions'
 import {useViolationContext, type ViolationsView} from '@/batches/batchesList'
 import {violationText} from '@/batches/violationText'
@@ -40,7 +41,7 @@ export function useExchangesList() {
 
   const exchanges = ref<Exchange[]>([])
   const accounts = ref<Account[]>([])
-  const counterparties = ref<Counterparty[]>([])
+  const analyticSets = ref<AnalyticSet[]>([])
   const selectedId = ref('')
   const loading = ref(false)
   const loaded = ref(false)
@@ -89,9 +90,9 @@ export function useExchangesList() {
     }
   })
 
-  const loadCounterparties = reloadOnRevision('counterparties', async (): Promise<void> => {
+  const loadAnalyticSets = reloadOnRevision(ANALYTIC_SET_REVISIONS, async (): Promise<void> => {
     try {
-      counterparties.value = (await counterpartyService.listCounterparties({})).counterparties
+      analyticSets.value = await listAllAnalyticSets()
     } catch (err) {
       dialogs.showError(err)
     }
@@ -99,7 +100,7 @@ export function useExchangesList() {
 
   // Список и справочники для редактора перечитываются целиком (вкладка активирована, закрыт редактор или окно справочника)
   async function refresh(preferId?: string): Promise<void> {
-    await Promise.all([loadAccounts(), loadCounterparties(), reload(preferId)])
+    await Promise.all([loadAccounts(), loadAnalyticSets(), reload(preferId)])
   }
 
   // При первом открытии даты фильтра - в пределах года от текущей (пользователь может их очистить или изменить)
@@ -108,7 +109,7 @@ export function useExchangesList() {
       Object.assign(filter, defaultDateRange(now, shell.dateFormat.value))
       rangeSet = true
     }
-    await Promise.all([loadAccounts(), loadCounterparties(), reload()])
+    await Promise.all([loadAccounts(), loadAnalyticSets(), reload()])
   }
 
   const select = (id: string): void => {
@@ -203,8 +204,8 @@ export function useExchangesList() {
   onScopeDispose(() => clearTimeout(timer))
 
   return {
-    filter, exchanges, accounts, counterparties, rows, selectedId, selected, loading, loaded, violationsView,
-    dateFromInvalid, dateToInvalid, init, reload, refresh, loadAccounts, loadCounterparties, select, onKey, removeSelected, duplicateSelected,
+    filter, exchanges, accounts, analyticSets, rows, selectedId, selected, loading, loaded, violationsView,
+    dateFromInvalid, dateToInvalid, init, reload, refresh, loadAccounts, loadAnalyticSets, select, onKey, removeSelected, duplicateSelected,
     post: () => run(true),
     unpost: () => run(false),
     closeViolations: (): void => {

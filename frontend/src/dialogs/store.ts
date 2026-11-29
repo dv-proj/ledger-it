@@ -21,7 +21,6 @@ const createDbOpen = ref(false)
 const settingsOpen = ref(false)
 const ratesOpen = ref(false)
 const currenciesOpen = ref(false)
-const counterpartiesOpen = ref(false)
 const locationsOpen = ref(false)
 const unitsOpen = ref(false)
 const itemsOpen = ref(false)
@@ -30,10 +29,11 @@ const analyticsOpen = ref(false)
 const analyticValuesOpen = ref(false)
 const analyticSetsOpen = ref(false)
 
-// Окно справочника, открытое для выбора записи: units - единицы измерения, currencies - валюты, counterparties - контрагенты,
+// Окно справочника, открытое для выбора записи: units - единицы измерения, currencies - валюты,
 // itemGroups - группы номенклатуры, items - сама номенклатура, locations - места хранения, accounts - счета учета,
-// salaryAccounts - начисления и удержания по зарплате, analyticValues - значения аналитики (какой - в context запроса)
-export type PickKind = 'units' | 'currencies' | 'counterparties' | 'itemGroups' | 'items' | 'locations' | 'accounts' | 'salaryAccounts' | 'analyticValues'
+// salaryAccounts - начисления и удержания по зарплате, analyticValues - значения аналитики (какой - в context запроса),
+// analyticSets - комбинации (наборы) значений аналитик
+export type PickKind = 'units' | 'currencies' | 'itemGroups' | 'items' | 'locations' | 'accounts' | 'salaryAccounts' | 'analyticValues' | 'analyticSets'
 
 // Запрос выбора: окно показывается поверх всех остальных; resolve получает id записи или null (окно закрыто без выбора)
 export interface PickRequest {
@@ -52,7 +52,7 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-// Общее состояние диалогов: сообщение (ошибки), подтверждение, "О программе", создание БД, параметры БД, курсы валют, справочники валют, контрагентов, мест хранения, единиц измерения и номенклатуры
+// Общее состояние диалогов: сообщение (ошибки), подтверждение, "О программе", создание БД, параметры БД, курсы валют, справочники валют, мест хранения, единиц измерения и номенклатуры
 export function useDialogs() {
   return {
     message,
@@ -62,7 +62,6 @@ export function useDialogs() {
     settingsOpen,
     ratesOpen,
     currenciesOpen,
-    counterpartiesOpen,
     locationsOpen,
     unitsOpen,
     itemsOpen,
@@ -74,7 +73,7 @@ export function useDialogs() {
     // Открыт ли какой-либо диалог (горячие клавиши вкладок при этом не работают)
     anyOpen(): boolean {
       return (
-        aboutOpen.value || createDbOpen.value || settingsOpen.value || ratesOpen.value || currenciesOpen.value || counterpartiesOpen.value ||
+        aboutOpen.value || createDbOpen.value || settingsOpen.value || ratesOpen.value || currenciesOpen.value ||
         locationsOpen.value || unitsOpen.value || itemsOpen.value || salaryAccountsOpen.value || analyticsOpen.value ||
         analyticValuesOpen.value || analyticSetsOpen.value || pickers.value.length > 0 || !!message.value || !!confirm.value
       )
@@ -142,12 +141,6 @@ export function useDialogs() {
     },
     closeCurrencies(): void {
       currenciesOpen.value = false
-    },
-    openCounterparties(): void {
-      counterpartiesOpen.value = true
-    },
-    closeCounterparties(): void {
-      counterpartiesOpen.value = false
     },
     openLocations(): void {
       locationsOpen.value = true

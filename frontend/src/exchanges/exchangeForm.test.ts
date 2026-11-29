@@ -6,7 +6,7 @@ import {setLanguage} from '@/i18n'
 import {toStamp} from '@/format/datetime'
 import {useShell} from '@/shell/store'
 import {mapExchangeViolations, useExchangeForm} from './exchangeForm'
-import {counterparties, exchange, exchangeAccounts, settings, violation} from './testData'
+import {analyticSets, exchange, exchangeAccounts, settings, violation} from './testData'
 import {databaseService} from '@/api/rpc'
 
 vi.mock('@/api/shell')
@@ -15,7 +15,7 @@ vi.mock('@/api/rpc', () => ({
   exchangeService: {createExchange: vi.fn(), updateExchange: vi.fn()},
 }))
 
-const make = (e = undefined as ReturnType<typeof exchange> | undefined) => useExchangeForm(e, () => exchangeAccounts, () => counterparties)
+const make = (e = undefined as ReturnType<typeof exchange> | undefined) => useExchangeForm(e, () => exchangeAccounts, () => analyticSets)
 
 describe('useExchangeForm', () => {
   beforeEach(async () => {
@@ -38,7 +38,7 @@ describe('useExchangeForm', () => {
     form.toAccount.value = '30' // KWD, denom 1000
     form.toAmount.value = '3,2'
     await form.submit()
-    expect(vi.mocked(exchangeService.createExchange).mock.calls[0]![0]).toMatchObject({from_account_id: '2', from_amount: '1250', to_account_id: '5', to_amount: '3200', counterparty_id: '0'})
+    expect(vi.mocked(exchangeService.createExchange).mock.calls[0]![0]).toMatchObject({from_account_id: '2', from_amount: '1250', to_account_id: '5', to_amount: '3200', analytic_set_id: '0'})
     form.toAccount.value = '10:02' // UZS, denom 1
     form.toAmount.value = '130000'
     vi.mocked(exchangeService.updateExchange).mockResolvedValue({exchange: exchange('1'), violations: []})
@@ -59,27 +59,27 @@ describe('useExchangeForm', () => {
     expect(form.toAmount.value).toBe('1')
   })
 
-  it('sends the counterparty id, the note and "now" for a valid date', async () => {
+  it('sends the analytic set id, the note and "now" for a valid date', async () => {
     const form = make()
     vi.mocked(exchangeService.createExchange).mockResolvedValue({exchange: exchange('1'), violations: []})
-    form.counterparty.value = 'A:1'
+    form.analyticSet.value = 'A:1'
     form.note.value = 'fx'
     await form.submit()
     const input = vi.mocked(exchangeService.createExchange).mock.calls[0]![0]
-    expect(input).toMatchObject({counterparty_id: '2', note: 'fx', from_account_id: '0', to_account_id: '0', from_amount: '0'})
+    expect(input).toMatchObject({analytic_set_id: '2', note: 'fx', from_account_id: '0', to_account_id: '0', from_amount: '0'})
     expect(input.date_time).toMatch(/^\d{14}$/)
   })
 
   it('fills the form from an existing exchange and updates it by id', async () => {
-    const form = make(exchange('7', {counterparty: {id: '3', full_code: 'B', name: 'Beta'}}))
+    const form = make(exchange('7', {analytic_set: {id: '3', code: 'B', name: 'Beta'}}))
     expect(form.fromAccount.value).toBe('10:01')
     expect(form.fromAmount.value).toBe('10,50')
     expect(form.toAccount.value).toBe('10:02')
     expect(form.toAmount.value).toBe('130000')
-    expect(form.counterparty.value).toBe('B')
+    expect(form.analyticSet.value).toBe('B')
     vi.mocked(exchangeService.updateExchange).mockResolvedValue({exchange: exchange('7'), violations: []})
     expect(await form.submit()).toBeTruthy()
-    expect(vi.mocked(exchangeService.updateExchange).mock.calls[0]![0]).toMatchObject({id: '7', exchange: {from_amount: '1050', to_amount: '130000', counterparty_id: '3'}})
+    expect(vi.mocked(exchangeService.updateExchange).mock.calls[0]![0]).toMatchObject({id: '7', exchange: {from_amount: '1050', to_amount: '130000', analytic_set_id: '3'}})
   })
 
   it('maps violations to the fields and keeps them until the field is edited', async () => {
@@ -109,12 +109,12 @@ describe('useExchangeForm', () => {
 describe('mapExchangeViolations', () => {
   it('maps posting violations with exchange_field to the exchange field', () => {
     const mapped = mapExchangeViolations([
-      violation('lines[0].counterparty_id', 'error.batch_counterparty_required', {exchange_field: 'from_account_id'}),
-      violation('lines[2].counterparty_id', 'error.batch_counterparty_required', {exchange_field: 'counterparty_id'}),
+      violation('lines[0].analytic_set_id', 'error.batch_analytic_set_unknown', {exchange_field: 'from_account_id'}),
+      violation('lines[2].analytic_set_id', 'error.batch_analytic_set_unknown', {exchange_field: 'analytic_set_id'}),
       violation('to_account_id', 'error.exchange_trading_account_missing', {currency_id: 'UZS'}),
       violation('lines[1].amount', 'error.batch_x', {exchange_field: 'unknown'}),
     ])
-    expect(mapped.map((v) => v.field)).toEqual(['from_account_id', 'counterparty_id', 'to_account_id', 'lines[1].amount'])
+    expect(mapped.map((v) => v.field)).toEqual(['from_account_id', 'analytic_set_id', 'to_account_id', 'lines[1].amount'])
   })
 
   describe('date and time field', () => {

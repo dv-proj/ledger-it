@@ -7,8 +7,8 @@ import (
 )
 
 // amLine возвращает строку документа с корр. счетом id в валюте cur.
-func amLine(id AccountID, cur CurrencyID, amount Amount, cp CounterpartyID, note string) AccountMovementLine {
-	return AccountMovementLine{Account: purchAcc(id, cur), Amount: amount, Counterparty: CounterpartyRef{ID: cp}, Note: note}
+func amLine(id AccountID, cur CurrencyID, amount Amount, cp AnalyticSetID, note string) AccountMovementLine {
+	return AccountMovementLine{Account: purchAcc(id, cur), Amount: amount, AnalyticSet: AnalyticSetRef{ID: cp}, Note: note}
 }
 
 func TestAccountMovementInputViolations(t *testing.T) {
@@ -96,13 +96,8 @@ func TestAccountMovementMoneyIncomeViolations(t *testing.T) {
 	}
 }
 
-// amAccounts - счета 1 (шапка, по контрагентам, по умолчанию 7), 2 (по контрагентам, по умолчанию 8), 3 (по
-// контрагентам, без умолчания), 4 (не по контрагентам, по умолчанию 9).
-func amAccounts() AccountMovementPostAccounts {
-	return AccountMovementPostAccounts{
-		CounterpartyRequired: map[AccountID]bool{1: true, 2: true, 3: true, 4: false},
-		DefaultCounterparty:  map[AccountID]CounterpartyID{1: 7, 2: 8, 4: 9}}
-}
+// amAccounts - счета документа без денежных.
+func amAccounts() AccountMovementPostAccounts { return AccountMovementPostAccounts{} }
 
 func TestAccountMovementPostViolations(t *testing.T) {
 	doc := AccountMovementTable{ID: 5, Account: purchAcc(1, "USD"), Lines: []AccountMovementLine{
@@ -113,7 +108,6 @@ func TestAccountMovementPostViolations(t *testing.T) {
 	bad := AccountMovementTable{Account: purchAcc(1, "USD"), Lines: []AccountMovementLine{
 		{Amount: 1}, amLine(3, "USD", -10, 0, ""), amLine(1, "USD", 5, 0, ""), amLine(2, "EUR", 5, 0, "")}}
 	want := [][2]string{{"lines[0].account_id", KeyAccountMovementLineAccountRequired},
-		{"lines[1].counterparty_id", KeyAccountMovementCounterpartyRequired},
 		{"lines[2].account_id", KeyAccountMovementAccountSame}, {"lines[3].account_id", KeyAccountMovementCurrencyMismatch}}
 	if got := purchKeys(AccountMovementPostViolations(bad, amAccounts())); !reflect.DeepEqual(got, want) {
 		t.Errorf("violations = %v, want %v", got, want)
@@ -134,31 +128,18 @@ func TestAccountMovementPostViolations(t *testing.T) {
 	if vs := AccountMovementPostViolations(expense, money); len(vs) != 0 {
 		t.Errorf("expense to a money account: %v", vs)
 	}
-	// Счет шапки по контрагентам без контрагента по умолчанию.
-	acc := amAccounts()
-	delete(acc.DefaultCounterparty, 1)
-	want = [][2]string{{"account_id", KeyAccountMovementAccountCounterpartyRequired}}
-	if got := purchKeys(AccountMovementPostViolations(doc, acc)); !reflect.DeepEqual(got, want) {
-		t.Errorf("header counterparty = %v, want %v", got, want)
-	}
 }
 
 func TestAccountMovementLines(t *testing.T) {
 	doc := AccountMovementTable{ID: 5, Account: purchAcc(1, "USD"), Lines: []AccountMovementLine{
 		amLine(2, "USD", 100, 0, "in"), amLine(3, "USD", -10, 6, "out"), amLine(4, "USD", 5, 6, "")}}
+	// Набор аналитик строки - в обеих проводках пары; строка без набора дает проводки без набора.
 	want := []BatchLineInput{
-		// Контрагент строки не выбран - по умолчанию корр. счета; у шапки - по умолчанию счета шапки.
-		{AccountID: 2, Amount: -100, CounterpartyID: 8, Note: "in"}, {AccountID: 1, Amount: 100, CounterpartyID: 7, Note: "in"},
-		{AccountID: 3, Amount: 10, CounterpartyID: 6, Note: "out"}, {AccountID: 1, Amount: -10, CounterpartyID: 7, Note: "out"},
-		// Счет не ведется по контрагентам: контрагент строки в проводку не ставится.
-		{AccountID: 4, Amount: -5}, {AccountID: 1, Amount: 5, CounterpartyID: 7}}
-	if got := AccountMovementLines(doc, amAccounts()); !reflect.DeepEqual(got, want) {
+		{AccountID: 2, Amount: -100, Note: "in"}, {AccountID: 1, Amount: 100, Note: "in"},
+		{AccountID: 3, Amount: 10, AnalyticSetID: 6, Note: "out"}, {AccountID: 1, Amount: -10, AnalyticSetID: 6, Note: "out"},
+		{AccountID: 4, Amount: -5, AnalyticSetID: 6}, {AccountID: 1, Amount: 5, AnalyticSetID: 6}}
+	if got := AccountMovementLines(doc); !reflect.DeepEqual(got, want) {
 		t.Errorf("lines = %+v, want %+v", got, want)
-	}
-	acc := amAccounts()
-	acc.CounterpartyRequired[1] = false
-	if got := AccountMovementLines(doc, acc); got[1].CounterpartyID != 0 {
-		t.Errorf("header not kept by counterparties: %+v", got[1])
 	}
 }
 
@@ -166,8 +147,8 @@ func TestAccountMovementFieldOf(t *testing.T) {
 	cases := map[string]string{
 		"lines[0].account_id":      "lines[0].account_id",
 		"lines[1].account_id":      "account_id",
-		"lines[4].counterparty_id": "lines[2].counterparty_id",
-		"lines[5].counterparty_id": "account_id",
+		"lines[4].analytic_set_id": "lines[2].analytic_set_id",
+		"lines[5].analytic_set_id": "lines[2].analytic_set_id",
 		"lines[2].amount":          "lines[1].amount",
 		"date_time":                "date_time",
 		"lines[x].amount":          "lines[x].amount",

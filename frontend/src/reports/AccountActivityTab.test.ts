@@ -26,7 +26,7 @@ const usd = {id: 'USD', symbol: '$', name: 'US dollar', denom: 100}
 const line = (over: Partial<AccountActivityLine> = {}): AccountActivityLine => ({
   trans_id: '11', batch_id: '5', date_time: '20261103101500', operation: {id: 'general', label: 'General', is_auto: false}, posted: true,
   batch_notes: 'Rent', account: {id: '7', full_code: '10', name: 'Cash'}, currency: usd, amount: '1500',
-  counterparty: {id: '0', full_code: '', name: ''}, note: '', location: undefined, item: undefined, qty: '0', balance_before: '0', balance_after: '0', ...over,
+  analytic_set: {id: '0', code: '', name: ''}, note: '', location: undefined, item: undefined, qty: '0', balance_before: '0', balance_after: '0', ...over,
 })
 
 const report = (over: Partial<AccountActivityReport> = {}): AccountActivityReport => ({

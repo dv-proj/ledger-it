@@ -6,7 +6,7 @@
 
 /* eslint-disable */
 import { BatchLineItem, PostedFilter, postedFilterFromJSON, postedFilterToJSON } from "./batch";
-import { AccountRef, CounterpartyRef, Currency, LocationRef, Violation } from "./common";
+import { AccountRef, AnalyticSetRef, Currency, LocationRef, Violation } from "./common";
 
 export const protobufPackage = "ledger";
 
@@ -18,7 +18,7 @@ export interface ListSalesTablesRequest {
   date_from: string;
   date_to: string;
   /** Покупатель (или любой его подчиненный); 0 - любой. */
-  counterparty_id: string;
+  analytic_set_id: string;
   /** Склад; 0 - любой. */
   location_id: string;
   /** Фильтр по признаку разноски. */
@@ -75,8 +75,8 @@ export interface SalesTable {
   date_time: string;
   note: string;
   /** Покупатель; пусто (id = 0), если не задан. */
-  counterparty:
-    | CounterpartyRef
+  analytic_set:
+    | AnalyticSetRef
     | undefined;
   /** Склад; пусто (id = 0), если не выбран. */
   location: LocationRef | undefined;
@@ -119,13 +119,13 @@ export interface SalesLineInput {
 
 /**
  * SalesTableInput - значения продажи при создании/изменении; строки заменяют прежние целиком. date_time = 0 - текущий
- * момент. Пустой (0) счет шапки при заданном покупателе подставляется по умолчанию. location_amount учитывается
+ * момент. location_amount учитывается
  * только при разных валютах счета шапки и счета склада, иначе вычисляется (равна сумме строк).
  */
 export interface SalesTableInput {
   date_time: string;
   note: string;
-  counterparty_id: string;
+  analytic_set_id: string;
   location_id: string;
   account_id: string;
   lines: SalesLineInput[];
@@ -141,25 +141,13 @@ export interface SalesTableIdRequest {
   id: string;
 }
 
-/** ResolveSalesDefaultsRequest - покупатель, для которого нужны значения по умолчанию. */
-export interface ResolveSalesDefaultsRequest {
-  /** 0 - покупателя нет. */
-  counterparty_id: string;
-}
-
-export interface ResolveSalesDefaultsResponse {
-  /** Счет шапки по умолчанию; пусто, если не задан. */
-  account: AccountRef | undefined;
-  currency: Currency | undefined;
-}
-
 /**
  * SalesTableResult - итог создания/изменения/разноски/отмены: продажа в актуальном виде либо нарушения. Поля
- * нарушений: "date_time", "counterparty_id", "location_id", "account_id" (счет шапки), "location_amount", "lines"
+ * нарушений: "date_time", "analytic_set_id", "location_id", "account_id" (счет шапки), "location_amount", "lines"
  * (продажа в целом), "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" (i - номер строки в отправленном списке,
  * с 0), "id" (продажа в целом). У нарушений проводок разноски в params["sales_field"] указано поле продажи, которое
- * нужно исправить. Ключи (параметры в скобках): error.sales_date_invalid, error.sales_counterparty_unknown {id},
- * error.sales_counterparty_required, error.sales_location_unknown {id}, error.sales_location_required,
+ * нужно исправить. Ключи (параметры в скобках): error.sales_date_invalid, error.sales_analytic_set_unknown {id},
+ * error.sales_analytic_set_required, error.sales_location_unknown {id}, error.sales_location_required,
  * error.location_account_required (поле "location_id"), error.sales_account_unknown {id},
  * error.sales_account_invalid {id} (виртуальный или торговый счет), error.sales_account_required,
  * error.sales_line_account_required (нет счета дохода, поле "lines[i].item_id"), error.sales_item_unknown {id},
@@ -192,10 +180,10 @@ export const ListSalesTablesRequest: MessageFns<ListSalesTablesRequest> = {
         : isSet(object.date_to)
         ? globalThis.String(object.date_to)
         : "0",
-      counterparty_id: isSet(object.counterpartyId)
-        ? globalThis.String(object.counterpartyId)
-        : isSet(object.counterparty_id)
-        ? globalThis.String(object.counterparty_id)
+      analytic_set_id: isSet(object.analyticSetId)
+        ? globalThis.String(object.analyticSetId)
+        : isSet(object.analytic_set_id)
+        ? globalThis.String(object.analytic_set_id)
         : "0",
       location_id: isSet(object.locationId)
         ? globalThis.String(object.locationId)
@@ -215,8 +203,8 @@ export const ListSalesTablesRequest: MessageFns<ListSalesTablesRequest> = {
     if (message.date_to !== "0") {
       obj.dateTo = message.date_to;
     }
-    if (message.counterparty_id !== "0") {
-      obj.counterpartyId = message.counterparty_id;
+    if (message.analytic_set_id !== "0") {
+      obj.analyticSetId = message.analytic_set_id;
     }
     if (message.location_id !== "0") {
       obj.locationId = message.location_id;
@@ -313,7 +301,11 @@ export const SalesTable: MessageFns<SalesTable> = {
         ? globalThis.String(object.date_time)
         : "0",
       note: isSet(object.note) ? globalThis.String(object.note) : "",
-      counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
+      analytic_set: isSet(object.analyticSet)
+        ? AnalyticSetRef.fromJSON(object.analyticSet)
+        : isSet(object.analytic_set)
+        ? AnalyticSetRef.fromJSON(object.analytic_set)
+        : undefined,
       location: isSet(object.location) ? LocationRef.fromJSON(object.location) : undefined,
       account: isSet(object.account) ? AccountRef.fromJSON(object.account) : undefined,
       currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
@@ -360,8 +352,8 @@ export const SalesTable: MessageFns<SalesTable> = {
     if (message.note !== "") {
       obj.note = message.note;
     }
-    if (message.counterparty !== undefined) {
-      obj.counterparty = CounterpartyRef.toJSON(message.counterparty);
+    if (message.analytic_set !== undefined) {
+      obj.analyticSet = AnalyticSetRef.toJSON(message.analytic_set);
     }
     if (message.location !== undefined) {
       obj.location = LocationRef.toJSON(message.location);
@@ -456,10 +448,10 @@ export const SalesTableInput: MessageFns<SalesTableInput> = {
         ? globalThis.String(object.date_time)
         : "0",
       note: isSet(object.note) ? globalThis.String(object.note) : "",
-      counterparty_id: isSet(object.counterpartyId)
-        ? globalThis.String(object.counterpartyId)
-        : isSet(object.counterparty_id)
-        ? globalThis.String(object.counterparty_id)
+      analytic_set_id: isSet(object.analyticSetId)
+        ? globalThis.String(object.analyticSetId)
+        : isSet(object.analytic_set_id)
+        ? globalThis.String(object.analytic_set_id)
         : "0",
       location_id: isSet(object.locationId)
         ? globalThis.String(object.locationId)
@@ -490,8 +482,8 @@ export const SalesTableInput: MessageFns<SalesTableInput> = {
     if (message.note !== "") {
       obj.note = message.note;
     }
-    if (message.counterparty_id !== "0") {
-      obj.counterpartyId = message.counterparty_id;
+    if (message.analytic_set_id !== "0") {
+      obj.analyticSetId = message.analytic_set_id;
     }
     if (message.location_id !== "0") {
       obj.locationId = message.location_id;
@@ -542,46 +534,6 @@ export const SalesTableIdRequest: MessageFns<SalesTableIdRequest> = {
     const obj: any = {};
     if (message.id !== "0") {
       obj.id = message.id;
-    }
-    return obj;
-  },
-};
-
-export const ResolveSalesDefaultsRequest: MessageFns<ResolveSalesDefaultsRequest> = {
-  fromJSON(object: any): ResolveSalesDefaultsRequest {
-    return {
-      counterparty_id: isSet(object.counterpartyId)
-        ? globalThis.String(object.counterpartyId)
-        : isSet(object.counterparty_id)
-        ? globalThis.String(object.counterparty_id)
-        : "0",
-    };
-  },
-
-  toJSON(message: ResolveSalesDefaultsRequest): unknown {
-    const obj: any = {};
-    if (message.counterparty_id !== "0") {
-      obj.counterpartyId = message.counterparty_id;
-    }
-    return obj;
-  },
-};
-
-export const ResolveSalesDefaultsResponse: MessageFns<ResolveSalesDefaultsResponse> = {
-  fromJSON(object: any): ResolveSalesDefaultsResponse {
-    return {
-      account: isSet(object.account) ? AccountRef.fromJSON(object.account) : undefined,
-      currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
-    };
-  },
-
-  toJSON(message: ResolveSalesDefaultsResponse): unknown {
-    const obj: any = {};
-    if (message.account !== undefined) {
-      obj.account = AccountRef.toJSON(message.account);
-    }
-    if (message.currency !== undefined) {
-      obj.currency = Currency.toJSON(message.currency);
     }
     return obj;
   },
@@ -657,19 +609,7 @@ export const SalesServiceDefinition = {
       options: {},
     },
     /**
-     * ResolveSalesDefaults подбирает значения по умолчанию для ввода (без сохранения): счет шапки - действующий счет
-     * списания покупателя.
-     */
-    resolveSalesDefaults: {
-      name: "ResolveSalesDefaults",
-      requestType: ResolveSalesDefaultsRequest as typeof ResolveSalesDefaultsRequest,
-      requestStream: false,
-      responseType: ResolveSalesDefaultsResponse as typeof ResolveSalesDefaultsResponse,
-      responseStream: false,
-      options: {},
-    },
-    /**
-     * CreateSalesTable добавляет неразнесенную продажу. Пустой счет шапки заполняется по умолчанию; amount_sum
+     * CreateSalesTable добавляет неразнесенную продажу. amount_sum
      * вычисляется (сумма выручки); location_amount при одной валюте шапки и склада (или без склада) равна amount_sum.
      * Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
      */

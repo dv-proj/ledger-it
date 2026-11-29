@@ -65,12 +65,11 @@ func (s *Service) GetAccountActivity(ctx context.Context, f ledger.AccountActivi
 func readAccountActivityLines(ctx context.Context, q rowsQueryer, f ledger.AccountActivityFilter) ([]ledger.AccountActivityLine, error) {
 	rows, err := q.QueryContext(ctx, `SELECT t.id, b.id, b.date_time, o.id, o.label, o.is_auto, b.posted, b.notes,
 	        a.id, a.full_code, a.name, c.id, COALESCE(c.symbol, ''), c.name, c.denom, t.amount,
-	        t.counterparty_id, cp.full_code, cp.name,
+	        `+analyticSetRefCols("t.analytic_set_id")+`,
 	        t.location_id, loc.code, loc.name, t.item_id, itm.sku, itm.name, ig.full_code, ity.id, ity.label,
 	        un.id, un.code, un.name, un.denom, t.qty, t.note
 	`+accountActivityFrom+`
 	JOIN ledger_operation o ON o.id = b.ledger_operation_id
-	LEFT JOIN counterparty cp ON cp.id = t.counterparty_id
 	LEFT JOIN location loc ON loc.id = t.location_id
 	LEFT JOIN item itm ON itm.id = t.item_id
 	LEFT JOIN item_group ig ON ig.id = itm.item_group_id
@@ -87,23 +86,21 @@ func readAccountActivityLines(ctx context.Context, q rowsQueryer, f ledger.Accou
 	var res []ledger.AccountActivityLine
 	for rows.Next() {
 		var (
-			l                  ledger.AccountActivityLine
-			posted             int64
-			counterparty       sql.NullInt64
-			cpFullCode, cpName sql.NullString
-			ref                stockRefColumns
+			l      ledger.AccountActivityLine
+			posted int64
+			set    nullAnalyticSetRef
+			ref    stockRefColumns
 		)
 		if err = rows.Scan(&l.TransID, &l.BatchID, &l.DateTime, &l.Operation.ID, &l.Operation.Label, &l.Operation.IsAuto,
 			&posted, &l.BatchNotes, &l.Account.ID, &l.Account.FullCode, &l.Account.Name, &l.Currency.ID, &l.Currency.Symbol, &l.Currency.Name,
 			&l.Currency.Denom,
-			&l.Amount, &counterparty, &cpFullCode, &cpName, &ref.location, &ref.locCode, &ref.locName, &ref.item, &ref.sku,
+			&l.Amount, &set.id, &set.code, &set.name, &ref.location, &ref.locCode, &ref.locName, &ref.item, &ref.sku,
 			&ref.itemName, &ref.group, &ref.typeID, &ref.typeLabel, &ref.unit, &ref.unitCode, &ref.unitName, &ref.unitDenom,
 			&l.Qty, &l.Note); err != nil {
 			return nil, fmt.Errorf("scan account activity line: %w", err)
 		}
 		l.Posted = posted == 1
-		l.Counterparty = ledger.CounterpartyRef{ID: ledger.CounterpartyID(counterparty.Int64),
-			FullCode: cpFullCode.String, Name: cpName.String}
+		l.AnalyticSet = set.ref()
 		l.Location, l.Item = ref.locationRef(), ref.lineItem()
 		res = append(res, l)
 	}

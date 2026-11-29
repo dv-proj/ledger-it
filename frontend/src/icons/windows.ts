@@ -4,7 +4,6 @@ import type {IconName} from './registry'
 export const WINDOW_ICONS = {
   // справочники (ключи - RefKind)
   currencies: 'coins',
-  counterparties: 'users',
   rates: 'trending',
   items: 'package',
   units: 'ruler',

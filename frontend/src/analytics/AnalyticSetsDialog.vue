@@ -5,6 +5,7 @@ import type {AnalyticSet} from '@/api/gen/analytic'
 import {analyticService} from '@/api/rpc'
 import CatalogFrame from '@/catalog/CatalogFrame.vue'
 import {reloadOnRevision} from '@/catalog/revisions'
+import {usePick} from '@/catalog/usePick'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -14,9 +15,10 @@ import {useAnalyticData} from './analyticData'
 import {buildConditions, setCell} from './options'
 
 // Окно комбинаций аналитик: фильтр (по значению на аналитику, пусто - не фильтровать) и таблица наборов:
-// id и по столбцу на аналитику в порядке приоритета. Позже здесь появится отбор проводок ГК
-defineProps<{ asTab?: boolean }>()
-const emit = defineEmits<{ close: [] }>()
+// id и по столбцу на аналитику в порядке приоритета. Позже здесь появится отбор проводок ГК.
+// pickMode - окно открыто для выбора набора (см. catalog/usePick.ts): Enter и двойной щелчок выбирают строку
+const props = defineProps<{ pickMode?: boolean; asTab?: boolean }>()
+const emit = defineEmits<{ close: []; pick: [id: string] }>()
 
 const {t} = useI18n()
 const dialogs = useDialogs()
@@ -36,7 +38,7 @@ const tableEl = ref<HTMLElement | null>(null)
 const focusTable = (): void => void nextTick(() => tableEl.value?.focus())
 
 // Применяет фильтр: наборы, удовлетворяющие всем непустым условиям; preferId - выбрать этот набор
-const apply = reloadOnRevision(['analytics', 'analyticValues'], async (preferId?: string): Promise<void> => {
+const apply = reloadOnRevision(['analytics', 'analyticValues', 'analyticSets'], async (preferId?: string): Promise<void> => {
   const my = ++seq
   loading.value = true
   try {
@@ -86,11 +88,17 @@ function onKeydown(e: KeyboardEvent): void {
   }
 }
 
+// Редактора наборов нет: вне режима выбора Enter и двойной щелчок ничего не делают
+const {picking, chooseSelected, activate} = usePick(() => props.pickMode, () => selectedId.value, (id) => emit('pick', id), () => undefined)
+
 function onTableKeydown(e: KeyboardEvent): void {
   if (e.altKey || e.ctrlKey || e.metaKey) return
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
     move(e.key === 'ArrowDown' ? 1 : -1)
+  } else if (e.key === 'Enter') {
+    e.preventDefault()
+    activate()
   }
 }
 
@@ -98,7 +106,7 @@ const onAdded = (id: string): Promise<void> => apply(id)
 </script>
 
 <template>
-  <CatalogFrame :title="t('dialog.analytic_sets.title')" bounds-key="analytic_sets" reference="analyticSets" :as-tab="asTab" initial-focus=".table-wrap"
+  <CatalogFrame :title="t('dialog.analytic_sets.title')" bounds-key="analytic_sets" reference="analyticSets" :pick-mode="pickMode" :as-tab="asTab" initial-focus=".table-wrap"
                 default-width="min(860px, 80vw)" default-height="min(560px, 80vh)" @close="emit('close')" @keydown="onKeydown">
     <div class="analytic-sets">
       <fieldset class="filter">
@@ -119,7 +127,8 @@ const onAdded = (id: string): Promise<void> => apply(id)
           </tr>
           </thead>
           <tbody>
-          <tr v-for="s in sets" :key="s.id" :class="{selected: s.id === selectedId}" :aria-selected="s.id === selectedId" @click="selectedId = s.id">
+          <tr v-for="s in sets" :key="s.id" :class="{selected: s.id === selectedId}" :aria-selected="s.id === selectedId" @click="selectedId = s.id"
+              @dblclick="selectedId = s.id; activate()">
             <td class="id">{{ s.id }}</td>
             <td v-for="a in analytics" :key="a.id">{{ setCell(s, a.id, shell.codeSeparator.value) }}</td>
           </tr>
@@ -132,7 +141,8 @@ const onAdded = (id: string): Promise<void> => apply(id)
     </div>
     <template #footer>
       <button type="button" class="btn" data-test="add" :title="hotkeyHint(t, 'analytic_sets.hint.add_open', 'F2')" :disabled="analytics.length === 0" @click="adding = true">{{ t('analytic_sets.button.add') }}</button>
-      <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t('dialog.close') }}</button>
+      <button v-if="picking" type="button" class="btn" data-test="pick" :title="hotkeyHint(t, 'dialog.hint.select', 'Enter')" :disabled="!selectedId" @click="chooseSelected">{{ t('dialog.select') }}</button>
+      <button type="button" class="btn" :title="hotkeyHint(t, 'dialog.hint.close', 'Esc')" @click="emit('close')">{{ t(picking ? 'dialog.cancel' : 'dialog.close') }}</button>
     </template>
   </CatalogFrame>
   <AnalyticSetAddDialog v-if="adding" :analytics="analytics" :values-of="data.valuesOf" :reload="data.reload" @close="adding = false" @added="onAdded"/>

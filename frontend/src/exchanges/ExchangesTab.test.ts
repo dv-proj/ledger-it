@@ -1,6 +1,6 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {accountService, batchService, counterpartyService, databaseService, exchangeService} from '@/api/rpc'
+import {accountService, batchService, analyticService, databaseService, exchangeService} from '@/api/rpc'
 import {batchFocusRequest} from '@/batches/focusRequest'
 import {batch as glBatch} from '@/batches/testData'
 import {useDialogs} from '@/dialogs/store'
@@ -9,12 +9,12 @@ import {useShell} from '@/shell/store'
 import {useTabs} from '@/tabs/store'
 import ExchangesTab from './ExchangesTab.vue'
 import {EXCHANGE_FILTER_DEBOUNCE_MS, resetExchangeFilter} from './exchangesList'
-import {counterparties, exchange, exchangeAccounts, settings, violation} from './testData'
+import {analyticSets, exchange, exchangeAccounts, settings, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   accountService: {listKinds: vi.fn(), listAccounts: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   databaseService: {getSettings: vi.fn()},
   batchService: {listBatches: vi.fn()},
   exchangeService: {listExchanges: vi.fn(), createExchange: vi.fn(), updateExchange: vi.fn(), deleteExchange: vi.fn(), postExchange: vi.fn(), unpostExchange: vi.fn()},
@@ -49,10 +49,10 @@ describe('ExchangesTab', () => {
     const dialogs = useDialogs()
     dialogs.closeMessage()
     dialogs.answerConfirm(false)
-    dialogs.closeCounterparties()
+    dialogs.closeAnalyticSets()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(exchangeService.listExchanges).mockResolvedValue({exchanges: [plain, posted]})
     await useShell().refreshSettings()
   })
@@ -71,7 +71,7 @@ describe('ExchangesTab', () => {
 
   it('renders the table with the required columns in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Counterparty', 'From account', 'Given', 'To account', 'Received', 'GL entry', 'Note'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Analytics', 'From account', 'Given', 'To account', 'Received', 'GL entry', 'Note'])
     const rows = rowsOf(w)
     expect(rows).toHaveLength(2)
     expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['', '10:01 Cash', '10,50 $', '10:02 Som', '130\u00A0000 UZS', 'Not posted', 'note1'])
@@ -226,7 +226,7 @@ describe('ExchangesTab', () => {
   it('shows the posting violations in the common dialog and does not reload', async () => {
     vi.mocked(exchangeService.postExchange).mockResolvedValue({exchange: undefined, violations: [
       violation('to_account_id', 'error.exchange_trading_account_missing', {currency_id: 'UZS'}),
-      violation('lines[2].counterparty_id', 'error.batch_counterparty_required', {exchange_field: 'counterparty_id'}),
+      violation('lines[2].analytic_set_id', 'error.batch_analytic_set_unknown', {exchange_field: 'analytic_set_id'}),
     ]})
     const w = await mountTab()
     await rowsOf(w)[0]!.trigger('click')
@@ -293,7 +293,7 @@ describe('ExchangesTab', () => {
     await btn(w, 'duplicate').trigger('click')
     await flushPromises()
     expect(exchangeService.createExchange).toHaveBeenCalledWith({
-      date_time: '0', note: `Duplicate of operation 2 dated ${useShell().formatDateTime(posted.date_time)} — note2`, counterparty_id: '0',
+      date_time: '0', note: `Duplicate of operation 2 dated ${useShell().formatDateTime(posted.date_time)} — note2`, analytic_set_id: '0',
       from_account_id: '2', from_amount: '1050', to_account_id: '3', to_amount: '130000',
     })
     expect(rowsOf(w)[0]!.classes()).toContain('selected')

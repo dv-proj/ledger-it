@@ -11,64 +11,64 @@ import (
 // Пути полей и ключи переводов нарушений договоров. Пути строк выплаты - "lines[i].xxx" (LineSalaryAccountField,
 // LineAccountField, LineAmountField), i - номер строки в отправленном списке.
 const (
-	FieldContractID           = "id"
-	FieldContractCounterparty = "counterparty_id"
-	FieldContractKind         = "kind_id"
-	FieldContractCurrency     = "currency_id"
-	FieldContractDateStart    = "date_start"
-	FieldContractDateEnd      = "date_end"
-	FieldContractDateTime     = "date_time"
-	FieldContractOperation    = FieldBatchOperationID
-	FieldContractAccount      = "account_id"
-	FieldContractLines        = "lines"
+	FieldContractID          = "id"
+	FieldContractAnalyticSet = "analytic_set_id"
+	FieldContractKind        = "kind_id"
+	FieldContractCurrency    = "currency_id"
+	FieldContractDateStart   = "date_start"
+	FieldContractDateEnd     = "date_end"
+	FieldContractDateTime    = "date_time"
+	FieldContractOperation   = FieldBatchOperationID
+	FieldContractAccount     = "account_id"
+	FieldContractLines       = "lines"
 
-	KeyContractDateInvalid              = "error.contract_date_invalid"
-	KeyContractDatesOrder               = "error.contract_dates_order"
-	KeyContractCounterpartyRequired     = "error.contract_counterparty_required"
-	KeyContractCounterpartyUnknown      = "error.contract_counterparty_unknown"
-	KeyContractKindRequired             = "error.contract_kind_required"
-	KeyContractKindUnknown              = "error.contract_kind_unknown"
-	KeyContractCurrencyRequired         = "error.contract_currency_required"
-	KeyContractCurrencyUnknown          = "error.contract_currency_unknown"
-	KeyContractHasOperations            = "error.contract_has_operations"
-	KeyContractNotDraft                 = "error.contract_not_draft"
-	KeyContractNotOpen                  = "error.contract_not_open"
-	KeyContractNotClosed                = "error.contract_not_closed"
-	KeyContractClosed                   = "error.contract_closed"
-	KeyContractHasPostedOperations      = "error.contract_has_posted_operations"
-	KeyContractNotStateOperation        = "error.contract_not_state_operation"
-	KeyContractOperationUnsupported     = "error.contract_operation_unsupported"
-	KeyContractNotPayout                = "error.contract_not_payout"
-	KeyContractAccountRequired          = "error.contract_account_required"
-	KeyContractAccountUnknown           = "error.contract_account_unknown"
-	KeyContractAccountInvalid           = "error.contract_account_invalid"
-	KeyContractAccountCurrency          = "error.contract_account_currency_mismatch"
-	KeyContractLineAccountRequired      = "error.contract_line_account_required"
-	KeyContractLineSalaryRequired       = "error.contract_line_salary_account_required"
-	KeyContractLineSalaryUnknown        = "error.contract_line_salary_account_unknown"
-	KeyContractLineAmountInvalid        = "error.contract_line_amount_invalid"
-	KeyContractLineCounterpartyUnknown  = "error.contract_line_counterparty_unknown"
-	KeyContractLinesRequired            = "error.contract_lines_required"
-	KeyContractAccrualRequired          = "error.contract_accrual_required"
-	KeyContractNetNotPositive           = "error.contract_net_not_positive"
-	KeyContractPosted                   = "error.contract_posted"
-	KeyContractAlreadyPosted            = "error.contract_already_posted"
-	KeyContractNotPosted                = "error.contract_not_posted"
-	KeyContractNoLedgerOperation        = "error.contract_no_ledger_operation"
-	KeySalaryAccountNameRequired        = "error.contract_salary_account_name_required"
-	KeySalaryAccountNameDuplicate       = "error.contract_salary_account_name_duplicate"
-	KeySalaryAccountAccountRequired     = "error.contract_salary_account_account_required"
-	KeySalaryAccountAccountUnknown      = "error.contract_salary_account_account_unknown"
-	KeySalaryAccountAccountInvalid      = "error.contract_salary_account_account_invalid"
-	KeySalaryAccountDirectionInvalid    = "error.contract_salary_account_direction_invalid"
-	KeySalaryAccountCounterpartyUnknown = "error.contract_salary_account_counterparty_unknown"
-	KeySalaryAccountInUse               = "error.contract_salary_account_in_use"
+	KeyContractDateInvalid             = "error.contract_date_invalid"
+	KeyContractDatesOrder              = "error.contract_dates_order"
+	KeyContractAnalyticSetRequired     = "error.contract_analytic_set_required"
+	KeyContractAnalyticSetUnknown      = "error.contract_analytic_set_unknown"
+	KeyContractKindRequired            = "error.contract_kind_required"
+	KeyContractKindUnknown             = "error.contract_kind_unknown"
+	KeyContractCurrencyRequired        = "error.contract_currency_required"
+	KeyContractCurrencyUnknown         = "error.contract_currency_unknown"
+	KeyContractHasOperations           = "error.contract_has_operations"
+	KeyContractNotDraft                = "error.contract_not_draft"
+	KeyContractNotOpen                 = "error.contract_not_open"
+	KeyContractNotClosed               = "error.contract_not_closed"
+	KeyContractClosed                  = "error.contract_closed"
+	KeyContractHasPostedOperations     = "error.contract_has_posted_operations"
+	KeyContractNotStateOperation       = "error.contract_not_state_operation"
+	KeyContractOperationUnsupported    = "error.contract_operation_unsupported"
+	KeyContractNotPayout               = "error.contract_not_payout"
+	KeyContractAccountRequired         = "error.contract_account_required"
+	KeyContractAccountUnknown          = "error.contract_account_unknown"
+	KeyContractAccountInvalid          = "error.contract_account_invalid"
+	KeyContractAccountCurrency         = "error.contract_account_currency_mismatch"
+	KeyContractLineAccountRequired     = "error.contract_line_account_required"
+	KeyContractLineSalaryRequired      = "error.contract_line_salary_account_required"
+	KeyContractLineSalaryUnknown       = "error.contract_line_salary_account_unknown"
+	KeyContractLineAmountInvalid       = "error.contract_line_amount_invalid"
+	KeyContractLineAnalyticSetUnknown  = "error.contract_line_analytic_set_unknown"
+	KeyContractLinesRequired           = "error.contract_lines_required"
+	KeyContractAccrualRequired         = "error.contract_accrual_required"
+	KeyContractNetNotPositive          = "error.contract_net_not_positive"
+	KeyContractPosted                  = "error.contract_posted"
+	KeyContractAlreadyPosted           = "error.contract_already_posted"
+	KeyContractNotPosted               = "error.contract_not_posted"
+	KeyContractNoLedgerOperation       = "error.contract_no_ledger_operation"
+	KeySalaryAccountNameRequired       = "error.contract_salary_account_name_required"
+	KeySalaryAccountNameDuplicate      = "error.contract_salary_account_name_duplicate"
+	KeySalaryAccountAccountRequired    = "error.contract_salary_account_account_required"
+	KeySalaryAccountAccountUnknown     = "error.contract_salary_account_account_unknown"
+	KeySalaryAccountAccountInvalid     = "error.contract_salary_account_account_invalid"
+	KeySalaryAccountDirectionInvalid   = "error.contract_salary_account_direction_invalid"
+	KeySalaryAccountAnalyticSetUnknown = "error.contract_salary_account_analytic_set_unknown"
+	KeySalaryAccountInUse              = "error.contract_salary_account_in_use"
 
-	FieldSalaryAccountID           = "id"
-	FieldSalaryAccountName         = "name"
-	FieldSalaryAccountAccount      = "account_id"
-	FieldSalaryAccountDirection    = "direction"
-	FieldSalaryAccountCounterparty = "counterparty_id"
+	FieldSalaryAccountID          = "id"
+	FieldSalaryAccountName        = "name"
+	FieldSalaryAccountAccount     = "account_id"
+	FieldSalaryAccountDirection   = "direction"
+	FieldSalaryAccountAnalyticSet = "analytic_set_id"
 
 	// ParamContractField - параметр нарушения разноски: поле выплаты, которое нужно исправить (если оно известно),
 	// при пути поля самой проводки (lines[i]...) в Violation.Field.
@@ -294,14 +294,14 @@ type (
 
 // Contract - договор. Даты начала и окончания - YYYYMMDD, 0 - не заданы.
 type Contract struct {
-	ID           ContractID
-	Counterparty CounterpartyRef
-	Kind         ContractKind
-	State        ContractState
-	Currency     Currency
-	DateStart    int64
-	DateEnd      int64
-	Note         string
+	ID          ContractID
+	AnalyticSet AnalyticSetRef
+	Kind        ContractKind
+	State       ContractState
+	Currency    Currency
+	DateStart   int64
+	DateEnd     int64
+	Note        string
 	// HasOperations - у договора есть операции (история и выплаты): вид и валюту менять, а договор удалять нельзя.
 	HasOperations bool
 	// Deposit - параметры вклада; nil у договоров других видов.
@@ -314,7 +314,7 @@ type Contract struct {
 	Vendor *ContractVendor
 	// Balance - остаток договора: у вклада - сумма проведенных строк по счету вклада, у кредита - остаток долга (сумма
 	// проведенных строк по счету кредита с обратным знаком), у договора с поставщиком - остаток счета баланса по всем
-	// проведенным проводкам (по контрагенту договора, если счет ведется по контрагентам) со знаком проводки: больше 0 -
+	// проведенным проводкам (с набором аналитик договора) со знаком проводки: больше 0 -
 	// аванс, меньше 0 - долг; 0 у договоров других видов.
 	Balance Amount
 	// RemindRules - правила периодичности напоминаний по операциям договора.
@@ -335,8 +335,8 @@ type ContractFilter struct {
 	Number string
 	Kind   ContractKindID
 	State  ContractStateID
-	// Counterparty - контрагент договора (или любой его подчиненный).
-	Counterparty CounterpartyID
+	// AnalyticSet - набор аналитик договора (или любой его подчиненный).
+	AnalyticSet AnalyticSetID
 }
 
 // ContractInput - значения договора при создании и изменении. Состояние при создании - черновик, меняется только
@@ -346,15 +346,15 @@ type ContractFilter struct {
 // сохраняются отдельно (ReplaceContractRemindRules). После проведения открытия меняется только примечание
 // (LockedTermsViolations).
 type ContractInput struct {
-	CounterpartyID CounterpartyID
-	Kind           ContractKindID
-	Currency       CurrencyID
-	DateStart      int64
-	DateEnd        int64
-	Note           string
-	Deposit        *ContractDepositInput
-	Work           *ContractWorkInput
-	Loan           *ContractLoanInput
+	AnalyticSetID AnalyticSetID
+	Kind          ContractKindID
+	Currency      CurrencyID
+	DateStart     int64
+	DateEnd       int64
+	Note          string
+	Deposit       *ContractDepositInput
+	Work          *ContractWorkInput
+	Loan          *ContractLoanInput
 	// Vendor - реквизиты договора с поставщиком: обязательны у вида «С поставщиком».
 	Vendor *ContractVendorInput
 }
@@ -377,14 +377,14 @@ type SalaryAccountRef struct {
 }
 
 // ContractLine - строка выплаты. Amount - знаковая, как сторона проводки: начисление отрицательно, удержание
-// положительно; Account - счет строки (копия счета справочника или введенный вместо него); Counterparty - контрагент
-// строки, выбранный при сохранении (заданный в строке, иначе контрагент вида, иначе контрагент договора; копия, а не
-// ссылка на справочник). В проводку он попадает только по счету, который ведется по контрагентам.
+// положительно; Account - счет строки (копия счета справочника или введенный вместо него); AnalyticSet - набор аналитик
+// строки, выбранный при сохранении (заданный в строке, иначе набор аналитик вида, иначе набор аналитик договора; копия, а не
+// ссылка на справочник). Набор ставится в проводку строки.
 type ContractLine struct {
 	ID            int64
 	SalaryAccount SalaryAccountRef
 	Account       InventAccount
-	Counterparty  CounterpartyRef
+	AnalyticSet   AnalyticSetRef
 	Amount        Amount
 }
 
@@ -439,12 +439,12 @@ type ContractBatchFilter struct {
 }
 
 // ContractPayoutLineInput - значения строки выплаты при сохранении: вид начисления или удержания, необязательный
-// счет вместо счета справочника (0 - счет справочника), необязательный контрагент (0 - не задан: берется контрагент
-// вида, а если и он не задан - контрагент договора) и сумма (больше нуля, без знака).
+// счет вместо счета справочника (0 - счет справочника), необязательный набор аналитик (0 - не задан: берется набор аналитик
+// вида, а если и он не задан - набор аналитик договора) и сумма (больше нуля, без знака).
 type ContractPayoutLineInput struct {
 	SalaryAccountID SalaryAccountID
 	AccountID       AccountID
-	CounterpartyID  CounterpartyID
+	AnalyticSetID   AnalyticSetID
 	Amount          Amount
 }
 
@@ -464,8 +464,8 @@ type SalaryAccount struct {
 	Name      string
 	Account   InventAccount
 	Direction SalaryDirection
-	// Counterparty - контрагент по умолчанию для строк выплат; нулевой ID - не задан.
-	Counterparty CounterpartyRef
+	// AnalyticSet - набор аналитик по умолчанию для строк выплат; нулевой ID - не задан.
+	AnalyticSet AnalyticSetRef
 	// InUse - на вид ссылаются строки выплат: удалить его нельзя.
 	InUse bool
 }
@@ -475,8 +475,8 @@ type SalaryAccountInput struct {
 	Name      string
 	AccountID AccountID
 	Direction SalaryDirection
-	// CounterpartyID - контрагент по умолчанию (0 - не задан).
-	CounterpartyID CounterpartyID
+	// AnalyticSetID - набор аналитик по умолчанию (0 - не задан).
+	AnalyticSetID AnalyticSetID
 }
 
 // ValidDate сообщает, что v - корректная дата в формате YYYYMMDD.
@@ -493,11 +493,11 @@ func ValidDate(v int64) bool {
 func LineSalaryAccountField(i int) string { return "lines[" + strconv.Itoa(i) + "].salary_account_id" }
 
 // ContractInputViolations проверяет значения договора, не требующие БД: обязательные поля, даты и их порядок.
-// Существование контрагента, вида и валюты проверяет слой БД.
+// Существование набора аналитик, вида и валюты проверяет слой БД.
 func ContractInputViolations(in ContractInput) []Violation {
 	var vs []Violation
-	if in.CounterpartyID == 0 {
-		vs = append(vs, ContractCounterpartyRequired())
+	if in.AnalyticSetID == 0 {
+		vs = append(vs, ContractAnalyticSetRequired())
 	}
 	if in.Kind == "" {
 		vs = append(vs, ContractKindRequired())
@@ -616,28 +616,23 @@ func ContractPayoutPostViolations(c Contract, b ContractBatch) (net Amount, vs [
 }
 
 // ContractPayoutLines строит проводки операции главной книги для разноски выплаты: проводка на каждую строку
-// (счет строки, знаковая сумма) и в конце одна дебетовая проводка на счет выплаты на сумму нетто. Контрагент ставится
-// только в проводку по счету, который ведется по контрагентам (required - действующий признак счетов): в проводку
-// строки - контрагент строки (если он не сохранен, контрагент договора), в проводку счета выплаты - контрагент
-// договора.
-func ContractPayoutLines(c Contract, b ContractBatch, net Amount, required map[AccountID]bool) []BatchLineInput {
+// (счет строки, знаковая сумма) и в конце одна дебетовая проводка на счет выплаты на сумму нетто. В проводку строки
+// ставится набор аналитик строки (выбран при сохранении; если он не сохранен - набор договора), в проводку счета
+// выплаты - набор договора.
+func ContractPayoutLines(c Contract, b ContractBatch, net Amount) []BatchLineInput {
 	lines := make([]BatchLineInput, 0, len(b.Lines)+1)
-	add := func(acc AccountID, amount Amount, cp CounterpartyID) {
-		in := BatchLineInput{AccountID: acc, Amount: amount}
-		if required[acc] {
-			in.CounterpartyID = cp
-		}
-		lines = append(lines, in)
-	}
 	for _, l := range b.Lines {
-		cp := l.Counterparty.ID
-		if cp == 0 {
-			cp = c.Counterparty.ID
-		}
-		add(l.Account.ID, l.Amount, cp)
+		lines = append(lines, BatchLineInput{AccountID: l.Account.ID, Amount: l.Amount, AnalyticSetID: c.lineAnalyticSet(l)})
 	}
-	add(b.Account.ID, net, c.Counterparty.ID)
-	return lines
+	return append(lines, BatchLineInput{AccountID: b.Account.ID, Amount: net, AnalyticSetID: c.AnalyticSet.ID})
+}
+
+// lineAnalyticSet возвращает набор аналитик проводки строки операции l: сохраненный в строке, иначе набор договора.
+func (c Contract) lineAnalyticSet(l ContractLine) AnalyticSetID {
+	if l.AnalyticSet.ID != 0 {
+		return l.AnalyticSet.ID
+	}
+	return c.AnalyticSet.ID
 }
 
 // ContractFieldOf возвращает поле выплаты, которое нужно исправить при нарушении v проводки ее операции (по пути поля
@@ -660,8 +655,8 @@ func ContractFieldOf(v Violation, b ContractBatch) string {
 		return FieldContractAccount
 	case suffix == "amount":
 		return LineAmountField(k)
-	case suffix == suffixCounterparty:
-		return LineCounterpartyField(k)
+	case suffix == suffixAnalyticSet:
+		return LineAnalyticSetField(k)
 	}
 	return LineAccountField(k)
 }
@@ -686,14 +681,14 @@ func ContractDatesOrder() Violation {
 	return contractViolation(FieldContractDateEnd, KeyContractDatesOrder, "contract end date is before the start date", nil)
 }
 
-// ContractCounterpartyRequired создает нарушение "контрагент договора не выбран".
-func ContractCounterpartyRequired() Violation {
-	return contractViolation(FieldContractCounterparty, KeyContractCounterpartyRequired, "contract counterparty is required", nil)
+// ContractAnalyticSetRequired создает нарушение "набор аналитик договора не выбран".
+func ContractAnalyticSetRequired() Violation {
+	return contractViolation(FieldContractAnalyticSet, KeyContractAnalyticSetRequired, "contract analytic set is required", nil)
 }
 
-// ContractCounterpartyUnknown создает нарушение "контрагента договора нет в БД".
-func ContractCounterpartyUnknown(id CounterpartyID) Violation {
-	return contractViolation(FieldContractCounterparty, KeyContractCounterpartyUnknown, fmt.Sprintf("unknown counterparty %d", id),
+// ContractAnalyticSetUnknown создает нарушение "набора аналитик договора нет в БД".
+func ContractAnalyticSetUnknown(id AnalyticSetID) Violation {
+	return contractViolation(FieldContractAnalyticSet, KeyContractAnalyticSetUnknown, fmt.Sprintf("unknown analytic set %d", id),
 		idParams(int64(id)))
 }
 
@@ -815,16 +810,16 @@ func ContractLineAmountInvalid(i int, v Amount) Violation {
 		fmt.Sprintf("line %d amount %d must be positive and fit the amount range", i, v), nil)
 }
 
-// ContractLineCounterpartyUnknown создает нарушение "контрагента строки выплаты нет в БД" (i - номер строки).
-func ContractLineCounterpartyUnknown(i int, id CounterpartyID) Violation {
-	return idViolation(LineCounterpartyField(i), KeyContractLineCounterpartyUnknown, int64(id),
-		fmt.Sprintf("line %d: unknown counterparty %d", i, id))
+// ContractLineAnalyticSetUnknown создает нарушение "набора аналитик строки выплаты нет в БД" (i - номер строки).
+func ContractLineAnalyticSetUnknown(i int, id AnalyticSetID) Violation {
+	return idViolation(LineAnalyticSetField(i), KeyContractLineAnalyticSetUnknown, int64(id),
+		fmt.Sprintf("line %d: unknown analytic set %d", i, id))
 }
 
-// SalaryAccountCounterpartyUnknown создает нарушение "контрагента вида начисления или удержания нет в БД".
-func SalaryAccountCounterpartyUnknown(id CounterpartyID) Violation {
-	return idViolation(FieldSalaryAccountCounterparty, KeySalaryAccountCounterpartyUnknown, int64(id),
-		fmt.Sprintf("unknown counterparty %d", id))
+// SalaryAccountAnalyticSetUnknown создает нарушение "набора аналитик вида начисления или удержания нет в БД".
+func SalaryAccountAnalyticSetUnknown(id AnalyticSetID) Violation {
+	return idViolation(FieldSalaryAccountAnalyticSet, KeySalaryAccountAnalyticSetUnknown, int64(id),
+		fmt.Sprintf("unknown analytic set %d", id))
 }
 
 // ContractLinesRequired создает нарушение "в выплате нет строк".

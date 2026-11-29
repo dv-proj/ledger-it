@@ -1,16 +1,17 @@
 import {computed, ref} from 'vue'
 import type {Account} from '@/api/gen/account'
-import type {AccountRef, Currency} from '@/api/gen/common'
-import type {Counterparty} from '@/api/gen/counterparty'
+import type {AccountRef, AnalyticSetRef, Currency} from '@/api/gen/common'
+import type {AnalyticSet} from '@/api/gen/analytic'
 import type {Location} from '@/api/gen/location'
 import {accountFieldOptions} from '@/accounts/accountField'
-import {accountService, counterpartyService, itemService, locationService} from '@/api/rpc'
+import {accountService, itemService, locationService} from '@/api/rpc'
 import {reloadOnRevision} from '@/catalog/revisions'
 import {accountOptions} from '@/batches/accounts'
 import type {PickerOption} from '@/components/PickerSelect.vue'
-import {counterpartyCode, counterpartyOptions} from '@/counterparties/options'
+import {ANALYTIC_SET_REVISIONS, analyticSetCode, analyticSetIdChoices, listAllAnalyticSets} from '@/analytics/setOptions'
 import {useDialogs} from '@/dialogs/store'
 import {type ItemInfo, itemChoices, itemInfoOf} from '@/items/itemOptions'
+import {fullCodeText} from '@/items/groupOptions'
 import {useShell} from '@/shell/store'
 
 // Счет склада и его валюта
@@ -28,12 +29,12 @@ export function useDocReferences() {
   const dialogs = useDialogs()
 
   const accounts = ref<Account[]>([])
-  const counterparties = ref<Counterparty[]>([])
+  const analyticSets = ref<AnalyticSet[]>([])
   const locations = ref<Location[]>([])
   const items = ref<ItemInfo[]>([])
   const seededAccounts = ref<PickerOption[]>([])
   const seededCurrencies = ref(new Map<string, Currency>())
-  const seededCounterparties = ref<PickerOption[]>([])
+  const seededAnalyticSets = ref<PickerOption[]>([])
   const seededLocations = ref<PickerOption[]>([])
   // Счет и валюта складов из документа (до загрузки справочника)
   const seededLocationInfo = ref(new Map<string, LocationAccount>())
@@ -46,9 +47,9 @@ export function useDocReferences() {
   })
   const currencyOfAccount = (id: string): Currency | undefined =>
     id === '' ? undefined : (accountOpts.value.find((o) => o.id === id)?.currency ?? seededCurrencies.value.get(id))
-  const counterpartyChoices = computed<PickerOption[]>(() => {
-    const list = counterpartyOptions(counterparties.value, shell.codeSeparator.value).map((o) => ({value: o.id, label: o.code, detail: o.name}))
-    return [...list, ...seededCounterparties.value.filter((s) => !list.some((o) => o.value === s.value))]
+  const analyticSetChoices = computed<PickerOption[]>(() => {
+    const list = analyticSetIdChoices(analyticSets.value, shell.codeSeparator.value)
+    return [...list, ...seededAnalyticSets.value.filter((s) => !list.some((o) => o.value === s.value))]
   })
   const locationChoices = computed<PickerOption[]>(() => {
     const list = locations.value.map((l) => ({value: l.id, label: l.code, detail: l.name}))
@@ -65,7 +66,7 @@ export function useDocReferences() {
   // Текст счета склада: полный код с разделителем БД и название
   const locationAccountText = (id: string): string => {
     const a = locationAccount(id).account
-    return a ? `${counterpartyCode(a.full_code, shell.codeSeparator.value)} ${a.name}`.trim() : ''
+    return a ? `${fullCodeText(a.full_code, shell.codeSeparator.value)} ${a.name}`.trim() : ''
   }
   const itemInfos = computed(() => {
     const byId = new Map(seededItems.value.map((i) => [i.id, i]))
@@ -81,7 +82,7 @@ export function useDocReferences() {
     return o ? [o.label, o.detail].filter(Boolean).join(' ') : ''
   }
   const accountText = (id: string): string => labelOf(accountChoices.value, id)
-  const counterpartyText = (id: string): string => labelOf(counterpartyChoices.value, id)
+  const analyticSetText = (id: string): string => labelOf(analyticSetChoices.value, id)
   const locationText = (id: string): string => labelOf(locationChoices.value, id)
   const itemText = (id: string): string => itemChoiceList.value.find((o) => o.value === id)?.label ?? ''
 
@@ -94,18 +95,18 @@ export function useDocReferences() {
     }
   }
   const loadAccounts = reloadOnRevision(['accounts', 'currencies'], (): Promise<void> => guarded(async () => void (accounts.value = (await accountService.listAccounts({})).accounts)))
-  const loadCounterparties = reloadOnRevision('counterparties', (): Promise<void> => guarded(async () => void (counterparties.value = (await counterpartyService.listCounterparties({})).counterparties)))
+  const loadAnalyticSets = reloadOnRevision(ANALYTIC_SET_REVISIONS, (): Promise<void> => guarded(async () => void (analyticSets.value = await listAllAnalyticSets())))
   const loadLocations = reloadOnRevision('locations', (): Promise<void> => guarded(async () => void (locations.value = (await locationService.listLocations({})).locations)))
   const loadItems = reloadOnRevision(['items', 'itemGroups', 'units'], (): Promise<void> =>
     guarded(async () => void (items.value = (await itemService.listItems({item_group_id: '0', include_subgroups: true, search: ''})).items.map(itemInfoOf))))
-  const loadAll = (): void => void Promise.all([loadAccounts(), loadCounterparties(), loadLocations(), loadItems()])
+  const loadAll = (): void => void Promise.all([loadAccounts(), loadAnalyticSets(), loadLocations(), loadItems()])
 
   // --- затравка записями документа ---
   function seedAccount(a: {id: string; full_code: string; name: string} | undefined, currency: Currency | undefined): void {
     if (!a || a.id === '0') return
     if (currency) seededCurrencies.value = new Map(seededCurrencies.value).set(a.id, currency)
     if (!seededAccounts.value.some((o) => o.value === a.id)) {
-      seededAccounts.value = [...seededAccounts.value, {value: a.id, label: counterpartyCode(a.full_code, shell.codeSeparator.value), detail: a.name}]
+      seededAccounts.value = [...seededAccounts.value, {value: a.id, label: fullCodeText(a.full_code, shell.codeSeparator.value), detail: a.name}]
     }
   }
   // account/currency - счет склада и его валюта из документа (если документ их отдает)
@@ -115,9 +116,9 @@ export function useDocReferences() {
     const known = account && account.id !== '0' ? account : undefined
     if (known || currency) seededLocationInfo.value = new Map(seededLocationInfo.value).set(l.id, {account: known, currency})
   }
-  function seedCounterparty(c: {id: string; full_code: string; name: string} | undefined): void {
-    if (c && c.id !== '0' && !seededCounterparties.value.some((o) => o.value === c.id)) {
-      seededCounterparties.value = [...seededCounterparties.value, {value: c.id, label: counterpartyCode(c.full_code, shell.codeSeparator.value), detail: c.name}]
+  function seedAnalyticSet(c: AnalyticSetRef | undefined): void {
+    if (c && c.id !== '0' && !seededAnalyticSets.value.some((o) => o.value === c.id)) {
+      seededAnalyticSets.value = [...seededAnalyticSets.value, {value: c.id, label: analyticSetCode(c.code, shell.codeSeparator.value), detail: c.name}]
     }
   }
   function seedItem(info: ItemInfo | undefined): void {
@@ -125,9 +126,9 @@ export function useDocReferences() {
   }
 
   return {
-    accounts, accountOpts, accountChoices, currencyOfAccount, counterpartyChoices, locationChoices, locationAccount, currencyOfLocation, locationAccountText, itemInfos, itemInfoById, itemChoiceList,
-    accountText, counterpartyText, locationText, itemText,
-    loadAccounts, loadCounterparties, loadLocations, loadItems, loadAll,
-    seedAccount, seedLocation, seedCounterparty, seedItem,
+    accounts, accountOpts, accountChoices, currencyOfAccount, analyticSetChoices, locationChoices, locationAccount, currencyOfLocation, locationAccountText, itemInfos, itemInfoById, itemChoiceList,
+    accountText, analyticSetText, locationText, itemText,
+    loadAccounts, loadAnalyticSets, loadLocations, loadItems, loadAll,
+    seedAccount, seedLocation, seedAnalyticSet, seedItem,
   }
 }

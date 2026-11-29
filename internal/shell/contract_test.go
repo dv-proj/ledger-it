@@ -96,7 +96,7 @@ func TestContractsThroughShell(t *testing.T) {
 
 	// Договор: создание, изменение, открытие, выплата, разноска, отмена, закрытие.
 	c0 := open[0]
-	cin := ledger.ContractInput{CounterpartyID: c0.Counterparty.ID, Kind: ledger.ContractKindWork, Currency: c0.Currency.ID, Note: "new"}
+	cin := ledger.ContractInput{AnalyticSetID: c0.AnalyticSet.ID, Kind: ledger.ContractKindWork, Currency: c0.Currency.ID, Note: "new"}
 	c, vs, err := sh.CreateContract(ctx, cin, nil, false)
 	if err != nil || len(vs) > 0 || c.State.ID != ledger.ContractDraft {
 		t.Fatalf("create contract: %+v, violations = %+v, err = %v", c, vs, err)

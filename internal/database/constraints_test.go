@@ -49,27 +49,14 @@ func TestConstraints(t *testing.T) {
 		{"account empty code", accountInsert("", 100, 101, 0, "z"), nil, "CHECK"},
 		{"account unknown currency", strings.Replace(accountInsert("z", 100, 101, 0, "z"), "'USD'", "'QQQ'", 1), nil, "FOREIGN KEY"},
 		{"account valid insert", accountInsert("z", 100, 101, 0, "z"), nil, ""},
-		{"counterparty valid insert", counterpartyInsert("Z", 100, 101, 0, "Z"), nil, ""},
-		{"counterparty duplicate full code", counterpartyInsert("Z", 100, 101, 0, "PARTNERS"), nil, "UNIQUE"},
-		{"counterparty lft below 1", counterpartyInsert("Z", 0, 1, 0, "Z"), nil, "CHECK"},
-		{"counterparty rgt not above lft", counterpartyInsert("Z", 100, 100, 0, "Z"), nil, "CHECK"},
-		{"counterparty negative level", counterpartyInsert("Z", 100, 101, -1, "Z"), nil, "CHECK"},
-		{"counterparty code with tilde", counterpartyInsert("a~b", 100, 101, 0, "a~b"), nil, "CHECK"},
-		{"counterparty empty code", counterpartyInsert("", 100, 101, 0, "Z"), nil, "CHECK"},
-		{"counterparty empty name", strings.Replace(counterpartyInsert("Z", 100, 101, 0, "Z"), "'n'", "''", 1), nil, "CHECK"},
-		{"account counterparty_required 1", "UPDATE ledger_accounts SET counterparty_required = 1", nil, ""},
-		{"account counterparty_required 0", "UPDATE ledger_accounts SET counterparty_required = 0", nil, ""},
-		{"account counterparty_required NULL", "UPDATE ledger_accounts SET counterparty_required = NULL", nil, ""},
-		{"account counterparty_required 2", "UPDATE ledger_accounts SET counterparty_required = 2", nil, "CHECK"},
-		{"account counterparty_required -1", "UPDATE ledger_accounts SET counterparty_required = -1", nil, "CHECK"},
-		{"referenced counterparty cannot be deleted", "DELETE FROM counterparty WHERE full_code = 'PARTNERS~LANDLORD'", nil, "FOREIGN KEY"},
-		{"counterparty of a contract cannot be deleted", "DELETE FROM counterparty WHERE full_code = 'EMPLOYER'", nil, "FOREIGN KEY"},
-		{"unreferenced counterparty can be deleted", "DELETE FROM counterparty WHERE full_code = 'PARTNERS'", nil, ""},
-		{"line with an unknown counterparty", `INSERT INTO ledger_trans (ledger_batch_id, amount, counterparty_id)
+		{"referenced analytic set cannot be deleted", "DELETE FROM analytic_set WHERE id = " + singleSetOf(cpLandlord), nil, "FOREIGN KEY"},
+		{"analytic set of a contract cannot be deleted", "DELETE FROM analytic_set WHERE id = " + singleSetOf(cpEmployer), nil, "FOREIGN KEY"},
+		{"unreferenced analytic set can be deleted", "DELETE FROM analytic_set WHERE id = " + singleSetOf(cpPartners), nil, ""},
+		{"line with an unknown analytic set", `INSERT INTO ledger_trans (ledger_batch_id, amount, analytic_set_id)
 			SELECT id, 1, 9999 FROM ledger_batch WHERE posted = 0 LIMIT 1`, nil, "FOREIGN KEY"},
-		{"line with a counterparty in a draft", `INSERT INTO ledger_trans (ledger_batch_id, amount, counterparty_id)
-			SELECT id, 1, (SELECT id FROM counterparty LIMIT 1) FROM ledger_batch WHERE posted = 0 LIMIT 1`, nil, ""},
-		{"counterparty change in a posted line", `UPDATE ledger_trans SET counterparty_id = NULL WHERE counterparty_id IS NOT NULL
+		{"line with an analytic set in a draft", `INSERT INTO ledger_trans (ledger_batch_id, amount, analytic_set_id)
+			SELECT id, 1, (SELECT id FROM analytic_set LIMIT 1) FROM ledger_batch WHERE posted = 0 LIMIT 1`, nil, ""},
+		{"analytic set change in a posted line", `UPDATE ledger_trans SET analytic_set_id = NULL WHERE analytic_set_id IS NOT NULL
 			AND ledger_batch_id IN (SELECT id FROM ledger_batch WHERE posted = 1)`, nil, "posted batch"},
 		{"balance can change", "UPDATE ledger_accounts SET balance = 1050 WHERE full_code = " + q(cAssets), nil, ""},
 	}
@@ -97,10 +84,10 @@ func accountInsert(code string, lft, rgt, level int, fullCode string) string {
 		"', 'n', 'USD', 'assets')"
 }
 
-// counterpartyInsert возвращает запрос добавления контрагента.
-func counterpartyInsert(code string, lft, rgt, level int, fullCode string) string {
-	return "INSERT INTO counterparty (lft, rgt, level, code, full_code, name) VALUES (" + itoa(int64(lft)) + ", " +
-		itoa(int64(rgt)) + ", " + itoa(int64(level)) + ", '" + code + "', '" + fullCode + "', 'n')"
+// singleSetOf возвращает подзапрос id набора аналитик из одного значения с полным кодом fullCode.
+func singleSetOf(fullCode string) string {
+	return "(SELECT i.set_id FROM analytic_set_item i JOIN analytic_value v ON v.id = i.value_id WHERE v.full_code = '" +
+		fullCode + "' AND (SELECT count(*) FROM analytic_set_item c WHERE c.set_id = i.set_id) = 1)"
 }
 
 func TestForeignKeysEnabledOnConnection(t *testing.T) {
@@ -158,7 +145,7 @@ func TestSchemaTriggers(t *testing.T) {
 			"contract_work_account_insert,contract_work_account_update,contract_work_amend_account_insert,"+
 			"contract_work_amend_account_update,contract_work_amend_posted_delete,contract_work_amend_posted_insert,"+
 			"contract_work_amend_posted_update,"+
-			"counterparty_income_account_insert,counterparty_income_account_update,counterparty_writeoff_account_insert,counterparty_writeoff_account_update,currency_delete_accounts,"+
+			"currency_delete_accounts,"+
 			"exchange_table_account_currency_update,exchange_table_account_kind_update,"+
 			"exchange_table_accounts_insert,exchange_table_accounts_update,exchange_table_batch_update,"+
 			"exchange_table_currencies_insert,exchange_table_currencies_update,exchange_table_posted_delete,"+

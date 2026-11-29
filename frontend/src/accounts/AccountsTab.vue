@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
-import {type Account, InheritedFlag} from '@/api/gen/account'
+import {type Account} from '@/api/gen/account'
 import AccountDeleteDialog from './AccountDeleteDialog.vue'
 import AccountEditDialog from './AccountEditDialog.vue'
 import {defaultParentId} from './accountForm'
@@ -27,7 +27,6 @@ const columns = [
   {key: 'name', defaultWidth: 260, minWidth: 40},
   {key: 'kind', defaultWidth: 140, minWidth: 40},
   {key: 'currency', defaultWidth: 180, minWidth: 40},
-  {key: 'counterparty', defaultWidth: 150, minWidth: 40},
   {key: 'balance', defaultWidth: 160, minWidth: 40},
   {key: 'total', defaultWidth: 180, minWidth: 40},
 ]
@@ -148,7 +147,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <th class="resizable">{{ t('accounts.column.name') }}<span class="col-resizer" v-bind="resizerProps('name')"/></th>
           <th class="resizable">{{ t('accounts.column.kind') }}<span class="col-resizer" v-bind="resizerProps('kind')"/></th>
           <th class="resizable">{{ t('accounts.column.currency') }}<span class="col-resizer" v-bind="resizerProps('currency')"/></th>
-          <th class="resizable">{{ t('accounts.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
           <th class="resizable num">{{ t('accounts.column.balance') }}<span class="col-resizer" v-bind="resizerProps('balance')"/></th>
           <th class="resizable num">{{ t('accounts.column.total') }}<span class="col-resizer" v-bind="resizerProps('total')"/></th>
         </tr>
@@ -167,13 +165,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <td>{{ a.name }}<span v-if="a.is_virtual" class="virtual" :title="t('accounts.virtual.tooltip')" :aria-label="t('accounts.virtual.tooltip')"> ◌</span></td>
           <td>{{ kindName(a.kind_id) }}</td>
           <td>{{ currencyCode(a.currency) }}</td>
-          <td :title="a.counterparty_required === InheritedFlag.INHERITED_FLAG_UNSPECIFIED ? t('accounts.counterparty.inherit') : undefined">{{ t(a.counterparty_required_effective ? 'accounts.counterparty.yes' : 'accounts.counterparty.no') }}</td>
           <td class="num" :class="{negative: isNegative(shown(a, a.balance))}">{{ balance(a) }}</td>
           <td v-if="a.missing_rates.length > 0" class="num missing" :title="missingTitle(a)">{{ t('accounts.missing_rate') }}</td>
           <td v-else class="num" :class="{negative: isNegative(shown(a, a.total_balance))}">{{ total(a) }}</td>
         </tr>
         <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
-          <td colspan="7">{{ t('accounts.empty') }}</td>
+          <td colspan="6">{{ t('accounts.empty') }}</td>
         </tr>
         </tbody>
       </table>

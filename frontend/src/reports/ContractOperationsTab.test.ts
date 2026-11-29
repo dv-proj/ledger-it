@@ -16,7 +16,7 @@ vi.mock('@/api/rpc', () => ({
 }))
 
 const op = (over: Partial<NearestContractOperation> = {}): NearestContractOperation => ({
-  contract_id: '5', kind: {id: 'loan', label: 'Loan'}, counterparty: {id: '3', full_code: '1~2', name: 'Bank'}, note: 'card', date: '20261120', overdue: true, operation_id: 'payment',
+  contract_id: '5', kind: {id: 'loan', label: 'Loan'}, analytic_set: {id: '3', code: '1~2', name: 'Bank'}, note: 'card', date: '20261120', overdue: true, operation_id: 'payment',
   ...over,
 })
 
@@ -40,7 +40,7 @@ describe('ContractOperationsTab', () => {
     useDialogs().closeMessage()
     setLanguage('en_US')
     vi.mocked(contractService.listNearestContractOperations).mockResolvedValue({operations: [
-      op(), op({contract_id: '7', kind: {id: 'deposit', label: 'Deposit'}, counterparty: undefined, note: '', date: '20261205', overdue: false, operation_id: 'topup'}),
+      op(), op({contract_id: '7', kind: {id: 'deposit', label: 'Deposit'}, analytic_set: undefined, note: '', date: '20261205', overdue: false, operation_id: 'topup'}),
     ]})
     vi.mocked(reportParamsService.getReportParams).mockResolvedValue({report: 'contract_operations', params: {}})
     vi.mocked(reportParamsService.saveReportParams).mockResolvedValue({})
@@ -48,7 +48,7 @@ describe('ContractOperationsTab', () => {
 
   it('renders the rows in server order with the nearest date colored, overdue in danger', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Contract kind', 'Counterparty', 'Note', 'Nearest operation date', 'Operation'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Contract kind', 'Analytics', 'Note', 'Nearest operation date', 'Operation'])
     expect(w.findAll('[data-test=operation]').map((r) => r.findAll('td').map((c) => c.text()))).toEqual([
       ['Loan', '1:2 Bank', 'card', dateText(2026, 11, 20), 'payment'],
       ['Deposit', '', '', dateText(2026, 12, 5), 'topup'],

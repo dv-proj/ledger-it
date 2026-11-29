@@ -52,7 +52,6 @@ func main() {
 	ledgerpb.RegisterCurrencyServiceServer(rpc, api.NewCurrencyService(sh))
 	ledgerpb.RegisterExchangeRateServiceServer(rpc, api.NewExchangeRateService(sh))
 	ledgerpb.RegisterAccountServiceServer(rpc, api.NewAccountService(sh))
-	ledgerpb.RegisterCounterpartyServiceServer(rpc, api.NewCounterpartyService(sh))
 	ledgerpb.RegisterAnalyticServiceServer(rpc, api.NewAnalyticService(sh))
 	ledgerpb.RegisterLocationServiceServer(rpc, api.NewLocationService(sh))
 	ledgerpb.RegisterUnitServiceServer(rpc, api.NewUnitService(sh))

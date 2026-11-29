@@ -28,7 +28,7 @@ type ListPurchTablesRequest struct {
 	DateFrom int64 `protobuf:"varint,1,opt,name=date_from,json=dateFrom,proto3" json:"date_from,omitempty"`
 	DateTo   int64 `protobuf:"varint,2,opt,name=date_to,json=dateTo,proto3" json:"date_to,omitempty"`
 	// Поставщик (или любой его подчиненный); 0 - любой.
-	CounterpartyId int64 `protobuf:"varint,3,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
+	AnalyticSetId int64 `protobuf:"varint,3,opt,name=analytic_set_id,json=analyticSetId,proto3" json:"analytic_set_id,omitempty"`
 	// Склад; 0 - любой.
 	LocationId int64 `protobuf:"varint,4,opt,name=location_id,json=locationId,proto3" json:"location_id,omitempty"`
 	// Фильтр по признаку разноски.
@@ -84,9 +84,9 @@ func (x *ListPurchTablesRequest) GetDateTo() int64 {
 	return 0
 }
 
-func (x *ListPurchTablesRequest) GetCounterpartyId() int64 {
+func (x *ListPurchTablesRequest) GetAnalyticSetId() int64 {
 	if x != nil {
-		return x.CounterpartyId
+		return x.AnalyticSetId
 	}
 	return 0
 }
@@ -238,7 +238,7 @@ type PurchTable struct {
 	DateTime int64  `protobuf:"varint,2,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
 	Note     string `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
 	// Поставщик; пусто (id = 0), если не задан.
-	Counterparty *CounterpartyRef `protobuf:"bytes,4,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
+	AnalyticSet *AnalyticSetRef `protobuf:"bytes,4,opt,name=analytic_set,json=analyticSet,proto3" json:"analytic_set,omitempty"`
 	// Склад; пусто (id = 0), если не выбран.
 	Location *LocationRef `protobuf:"bytes,5,opt,name=location,proto3" json:"location,omitempty"`
 	Account  *AccountRef  `protobuf:"bytes,6,opt,name=account,proto3" json:"account,omitempty"`
@@ -311,9 +311,9 @@ func (x *PurchTable) GetNote() string {
 	return ""
 }
 
-func (x *PurchTable) GetCounterparty() *CounterpartyRef {
+func (x *PurchTable) GetAnalyticSet() *AnalyticSetRef {
 	if x != nil {
-		return x.Counterparty
+		return x.AnalyticSet
 	}
 	return nil
 }
@@ -504,13 +504,13 @@ func (x *PurchLineInput) GetExpensed() bool {
 }
 
 // PurchTableInput - значения закупки при создании/изменении; строки заменяют прежние целиком. date_time = 0 - текущий
-// момент. Пустой (0) счет шапки при заданном поставщике подставляется по умолчанию. location_amount учитывается
+// момент. location_amount учитывается
 // только при разных валютах счета шапки и счета склада, иначе вычисляется (равна сумме строк).
 type PurchTableInput struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	DateTime       int64                  `protobuf:"varint,1,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
 	Note           string                 `protobuf:"bytes,2,opt,name=note,proto3" json:"note,omitempty"`
-	CounterpartyId int64                  `protobuf:"varint,3,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
+	AnalyticSetId  int64                  `protobuf:"varint,3,opt,name=analytic_set_id,json=analyticSetId,proto3" json:"analytic_set_id,omitempty"`
 	LocationId     int64                  `protobuf:"varint,4,opt,name=location_id,json=locationId,proto3" json:"location_id,omitempty"`
 	AccountId      int64                  `protobuf:"varint,5,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	Lines          []*PurchLineInput      `protobuf:"bytes,7,rep,name=lines,proto3" json:"lines,omitempty"`
@@ -563,9 +563,9 @@ func (x *PurchTableInput) GetNote() string {
 	return ""
 }
 
-func (x *PurchTableInput) GetCounterpartyId() int64 {
+func (x *PurchTableInput) GetAnalyticSetId() int64 {
 	if x != nil {
-		return x.CounterpartyId
+		return x.AnalyticSetId
 	}
 	return 0
 }
@@ -694,14 +694,12 @@ func (x *PurchTableIdRequest) GetId() int64 {
 	return 0
 }
 
-// ResolvePurchDefaultsRequest - поставщик и номенклатуры, для которых нужны значения по умолчанию.
+// ResolvePurchDefaultsRequest - номенклатуры, для которых нужны значения по умолчанию.
 type ResolvePurchDefaultsRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// 0 - поставщика нет.
-	CounterpartyId int64   `protobuf:"varint,1,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
-	ItemIds        []int64 `protobuf:"varint,2,rep,packed,name=item_ids,json=itemIds,proto3" json:"item_ids,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ItemIds       []int64                `protobuf:"varint,2,rep,packed,name=item_ids,json=itemIds,proto3" json:"item_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ResolvePurchDefaultsRequest) Reset() {
@@ -732,13 +730,6 @@ func (x *ResolvePurchDefaultsRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ResolvePurchDefaultsRequest.ProtoReflect.Descriptor instead.
 func (*ResolvePurchDefaultsRequest) Descriptor() ([]byte, []int) {
 	return file_purch_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *ResolvePurchDefaultsRequest) GetCounterpartyId() int64 {
-	if x != nil {
-		return x.CounterpartyId
-	}
-	return 0
 }
 
 func (x *ResolvePurchDefaultsRequest) GetItemIds() []int64 {
@@ -804,11 +795,8 @@ func (x *PurchItemDefault) GetExpenseOnPurchase() bool {
 }
 
 type ResolvePurchDefaultsResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Счет шапки по умолчанию; пусто, если не задан.
-	Account       *AccountRef         `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
-	Currency      *Currency           `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
-	Items         []*PurchItemDefault `protobuf:"bytes,3,rep,name=items,proto3" json:"items,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*PurchItemDefault    `protobuf:"bytes,3,rep,name=items,proto3" json:"items,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -843,20 +831,6 @@ func (*ResolvePurchDefaultsResponse) Descriptor() ([]byte, []int) {
 	return file_purch_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *ResolvePurchDefaultsResponse) GetAccount() *AccountRef {
-	if x != nil {
-		return x.Account
-	}
-	return nil
-}
-
-func (x *ResolvePurchDefaultsResponse) GetCurrency() *Currency {
-	if x != nil {
-		return x.Currency
-	}
-	return nil
-}
-
 func (x *ResolvePurchDefaultsResponse) GetItems() []*PurchItemDefault {
 	if x != nil {
 		return x.Items
@@ -865,11 +839,11 @@ func (x *ResolvePurchDefaultsResponse) GetItems() []*PurchItemDefault {
 }
 
 // PurchTableResult - итог создания/изменения/разноски/отмены: закупка в актуальном виде либо нарушения. Поля
-// нарушений: "date_time", "counterparty_id", "location_id", "account_id" (счет шапки), "location_amount", "lines"
+// нарушений: "date_time", "analytic_set_id", "location_id", "account_id" (счет шапки), "location_amount", "lines"
 // (закупка в целом), "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" (i - номер строки в отправленном списке,
 // с 0), "id" (закупка в целом). У нарушений проводок разноски в params["purch_field"] указано поле закупки, которое
-// нужно исправить. Ключи (параметры в скобках): error.purch_date_invalid, error.purch_counterparty_unknown {id},
-// error.purch_counterparty_required, error.purch_location_unknown {id}, error.purch_location_required,
+// нужно исправить. Ключи (параметры в скобках): error.purch_date_invalid, error.purch_analytic_set_unknown {id},
+// error.purch_analytic_set_required, error.purch_location_unknown {id}, error.purch_location_required,
 // error.location_account_required (поле "location_id"), error.purch_account_unknown {id},
 // error.purch_account_invalid {id} (виртуальный или торговый счет), error.purch_account_required,
 // error.purch_item_unknown {id}, error.purch_posted, error.purch_already_posted, error.purch_not_posted,
@@ -978,11 +952,11 @@ var File_purch_proto protoreflect.FileDescriptor
 
 const file_purch_proto_rawDesc = "" +
 	"\n" +
-	"\vpurch.proto\x12\x06ledger\x1a\vbatch.proto\x1a\fcommon.proto\"\xde\x01\n" +
+	"\vpurch.proto\x12\x06ledger\x1a\vbatch.proto\x1a\fcommon.proto\"\xdd\x01\n" +
 	"\x16ListPurchTablesRequest\x12\x1b\n" +
 	"\tdate_from\x18\x01 \x01(\x03R\bdateFrom\x12\x17\n" +
-	"\adate_to\x18\x02 \x01(\x03R\x06dateTo\x12'\n" +
-	"\x0fcounterparty_id\x18\x03 \x01(\x03R\x0ecounterpartyId\x12\x1f\n" +
+	"\adate_to\x18\x02 \x01(\x03R\x06dateTo\x12&\n" +
+	"\x0fanalytic_set_id\x18\x03 \x01(\x03R\ranalyticSetId\x12\x1f\n" +
 	"\vlocation_id\x18\x04 \x01(\x03R\n" +
 	"locationId\x12,\n" +
 	"\x06posted\x18\x05 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\x12\x16\n" +
@@ -996,13 +970,13 @@ const file_purch_proto_rawDesc = "" +
 	"\bcurrency\x18\x06 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12\x1a\n" +
 	"\bexpensed\x18\a \x01(\bR\bexpensed\x12;\n" +
 	"\x0fexpense_account\x18\b \x01(\v2\x12.ledger.AccountRefR\x0eexpenseAccount\x12;\n" +
-	"\x10expense_currency\x18\t \x01(\v2\x10.ledger.CurrencyR\x0fexpenseCurrency\"\xc6\x04\n" +
+	"\x10expense_currency\x18\t \x01(\v2\x10.ledger.CurrencyR\x0fexpenseCurrency\"\xc4\x04\n" +
 	"\n" +
 	"PurchTable\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
 	"\tdate_time\x18\x02 \x01(\x03R\bdateTime\x12\x12\n" +
-	"\x04note\x18\x03 \x01(\tR\x04note\x12;\n" +
-	"\fcounterparty\x18\x04 \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x12/\n" +
+	"\x04note\x18\x03 \x01(\tR\x04note\x129\n" +
+	"\fanalytic_set\x18\x04 \x01(\v2\x16.ledger.AnalyticSetRefR\vanalyticSet\x12/\n" +
 	"\blocation\x18\x05 \x01(\v2\x13.ledger.LocationRefR\blocation\x12,\n" +
 	"\aaccount\x18\x06 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12,\n" +
 	"\bcurrency\x18\a \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12\x1d\n" +
@@ -1021,11 +995,11 @@ const file_purch_proto_rawDesc = "" +
 	"\aitem_id\x18\x01 \x01(\x03R\x06itemId\x12\x10\n" +
 	"\x03qty\x18\x02 \x01(\x03R\x03qty\x12\x16\n" +
 	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12\x1a\n" +
-	"\bexpensed\x18\x05 \x01(\bR\bexpensed\"\x82\x02\n" +
+	"\bexpensed\x18\x05 \x01(\bR\bexpensed\"\x81\x02\n" +
 	"\x0fPurchTableInput\x12\x1b\n" +
 	"\tdate_time\x18\x01 \x01(\x03R\bdateTime\x12\x12\n" +
-	"\x04note\x18\x02 \x01(\tR\x04note\x12'\n" +
-	"\x0fcounterparty_id\x18\x03 \x01(\x03R\x0ecounterpartyId\x12\x1f\n" +
+	"\x04note\x18\x02 \x01(\tR\x04note\x12&\n" +
+	"\x0fanalytic_set_id\x18\x03 \x01(\x03R\ranalyticSetId\x12\x1f\n" +
 	"\vlocation_id\x18\x04 \x01(\x03R\n" +
 	"locationId\x12\x1d\n" +
 	"\n" +
@@ -1037,16 +1011,13 @@ const file_purch_proto_rawDesc = "" +
 	"\vpurch_table\x18\x02 \x01(\v2\x17.ledger.PurchTableInputR\n" +
 	"purchTable\"%\n" +
 	"\x13PurchTableIdRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\"a\n" +
-	"\x1bResolvePurchDefaultsRequest\x12'\n" +
-	"\x0fcounterparty_id\x18\x01 \x01(\x03R\x0ecounterpartyId\x12\x19\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"8\n" +
+	"\x1bResolvePurchDefaultsRequest\x12\x19\n" +
 	"\bitem_ids\x18\x02 \x03(\x03R\aitemIds\"[\n" +
 	"\x10PurchItemDefault\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\x03R\x06itemId\x12.\n" +
-	"\x13expense_on_purchase\x18\x04 \x01(\bR\x11expenseOnPurchase\"\xaa\x01\n" +
-	"\x1cResolvePurchDefaultsResponse\x12,\n" +
-	"\aaccount\x18\x01 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12,\n" +
-	"\bcurrency\x18\x02 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12.\n" +
+	"\x13expense_on_purchase\x18\x04 \x01(\bR\x11expenseOnPurchase\"N\n" +
+	"\x1cResolvePurchDefaultsResponse\x12.\n" +
 	"\x05items\x18\x03 \x03(\v2\x18.ledger.PurchItemDefaultR\x05items\"z\n" +
 	"\x10PurchTableResult\x123\n" +
 	"\vpurch_table\x18\x01 \x01(\v2\x12.ledger.PurchTableR\n" +
@@ -1098,7 +1069,7 @@ var file_purch_proto_goTypes = []any{
 	(*BatchLineItem)(nil),                // 14: ledger.BatchLineItem
 	(*AccountRef)(nil),                   // 15: ledger.AccountRef
 	(*Currency)(nil),                     // 16: ledger.Currency
-	(*CounterpartyRef)(nil),              // 17: ledger.CounterpartyRef
+	(*AnalyticSetRef)(nil),               // 17: ledger.AnalyticSetRef
 	(*LocationRef)(nil),                  // 18: ledger.LocationRef
 	(*Violation)(nil),                    // 19: ledger.Violation
 }
@@ -1109,7 +1080,7 @@ var file_purch_proto_depIdxs = []int32{
 	16, // 3: ledger.PurchLine.currency:type_name -> ledger.Currency
 	15, // 4: ledger.PurchLine.expense_account:type_name -> ledger.AccountRef
 	16, // 5: ledger.PurchLine.expense_currency:type_name -> ledger.Currency
-	17, // 6: ledger.PurchTable.counterparty:type_name -> ledger.CounterpartyRef
+	17, // 6: ledger.PurchTable.analytic_set:type_name -> ledger.AnalyticSetRef
 	18, // 7: ledger.PurchTable.location:type_name -> ledger.LocationRef
 	15, // 8: ledger.PurchTable.account:type_name -> ledger.AccountRef
 	16, // 9: ledger.PurchTable.currency:type_name -> ledger.Currency
@@ -1119,31 +1090,29 @@ var file_purch_proto_depIdxs = []int32{
 	2,  // 13: ledger.ListPurchTablesResponse.purch_tables:type_name -> ledger.PurchTable
 	4,  // 14: ledger.PurchTableInput.lines:type_name -> ledger.PurchLineInput
 	5,  // 15: ledger.UpdatePurchTableRequest.purch_table:type_name -> ledger.PurchTableInput
-	15, // 16: ledger.ResolvePurchDefaultsResponse.account:type_name -> ledger.AccountRef
-	16, // 17: ledger.ResolvePurchDefaultsResponse.currency:type_name -> ledger.Currency
-	9,  // 18: ledger.ResolvePurchDefaultsResponse.items:type_name -> ledger.PurchItemDefault
-	2,  // 19: ledger.PurchTableResult.purch_table:type_name -> ledger.PurchTable
-	19, // 20: ledger.PurchTableResult.violations:type_name -> ledger.Violation
-	19, // 21: ledger.DeletePurchTableResponse.violations:type_name -> ledger.Violation
-	0,  // 22: ledger.PurchService.ListPurchTables:input_type -> ledger.ListPurchTablesRequest
-	8,  // 23: ledger.PurchService.ResolvePurchDefaults:input_type -> ledger.ResolvePurchDefaultsRequest
-	5,  // 24: ledger.PurchService.CreatePurchTable:input_type -> ledger.PurchTableInput
-	6,  // 25: ledger.PurchService.UpdatePurchTable:input_type -> ledger.UpdatePurchTableRequest
-	7,  // 26: ledger.PurchService.DeletePurchTable:input_type -> ledger.PurchTableIdRequest
-	7,  // 27: ledger.PurchService.PostPurchTable:input_type -> ledger.PurchTableIdRequest
-	7,  // 28: ledger.PurchService.UnpostPurchTable:input_type -> ledger.PurchTableIdRequest
-	3,  // 29: ledger.PurchService.ListPurchTables:output_type -> ledger.ListPurchTablesResponse
-	10, // 30: ledger.PurchService.ResolvePurchDefaults:output_type -> ledger.ResolvePurchDefaultsResponse
-	11, // 31: ledger.PurchService.CreatePurchTable:output_type -> ledger.PurchTableResult
-	11, // 32: ledger.PurchService.UpdatePurchTable:output_type -> ledger.PurchTableResult
-	12, // 33: ledger.PurchService.DeletePurchTable:output_type -> ledger.DeletePurchTableResponse
-	11, // 34: ledger.PurchService.PostPurchTable:output_type -> ledger.PurchTableResult
-	11, // 35: ledger.PurchService.UnpostPurchTable:output_type -> ledger.PurchTableResult
-	29, // [29:36] is the sub-list for method output_type
-	22, // [22:29] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	9,  // 16: ledger.ResolvePurchDefaultsResponse.items:type_name -> ledger.PurchItemDefault
+	2,  // 17: ledger.PurchTableResult.purch_table:type_name -> ledger.PurchTable
+	19, // 18: ledger.PurchTableResult.violations:type_name -> ledger.Violation
+	19, // 19: ledger.DeletePurchTableResponse.violations:type_name -> ledger.Violation
+	0,  // 20: ledger.PurchService.ListPurchTables:input_type -> ledger.ListPurchTablesRequest
+	8,  // 21: ledger.PurchService.ResolvePurchDefaults:input_type -> ledger.ResolvePurchDefaultsRequest
+	5,  // 22: ledger.PurchService.CreatePurchTable:input_type -> ledger.PurchTableInput
+	6,  // 23: ledger.PurchService.UpdatePurchTable:input_type -> ledger.UpdatePurchTableRequest
+	7,  // 24: ledger.PurchService.DeletePurchTable:input_type -> ledger.PurchTableIdRequest
+	7,  // 25: ledger.PurchService.PostPurchTable:input_type -> ledger.PurchTableIdRequest
+	7,  // 26: ledger.PurchService.UnpostPurchTable:input_type -> ledger.PurchTableIdRequest
+	3,  // 27: ledger.PurchService.ListPurchTables:output_type -> ledger.ListPurchTablesResponse
+	10, // 28: ledger.PurchService.ResolvePurchDefaults:output_type -> ledger.ResolvePurchDefaultsResponse
+	11, // 29: ledger.PurchService.CreatePurchTable:output_type -> ledger.PurchTableResult
+	11, // 30: ledger.PurchService.UpdatePurchTable:output_type -> ledger.PurchTableResult
+	12, // 31: ledger.PurchService.DeletePurchTable:output_type -> ledger.DeletePurchTableResponse
+	11, // 32: ledger.PurchService.PostPurchTable:output_type -> ledger.PurchTableResult
+	11, // 33: ledger.PurchService.UnpostPurchTable:output_type -> ledger.PurchTableResult
+	27, // [27:34] is the sub-list for method output_type
+	20, // [20:27] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_purch_proto_init() }

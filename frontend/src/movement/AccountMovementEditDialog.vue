@@ -30,7 +30,7 @@ const report = useFormViolationReport(form, {
   tr, root: formEl,
   captions: {
     header: {date_time: 'account_movement.field.date_time', account_id: 'account_movement.field.account'},
-    line: {account_id: 'account_movement.grid.account', amount: 'doc.violations.amount', counterparty_id: 'account_movement.grid.counterparty'},
+    line: {account_id: 'account_movement.grid.account', amount: 'doc.violations.amount', analytic_set_id: 'account_movement.grid.analytic_set'},
   },
 })
 const currentKey = ref<number | null>(null)
@@ -49,7 +49,7 @@ const browse = useBrowse()
 type Line = (typeof lines.value)[number]
 const browseHeaderAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setAccount)
 const browseLineAccount = (line: Line): Promise<void> => browse('accounts', form.loadAccounts, (id) => form.setLineAccount(line, id))
-const browseLineCounterparty = (line: Line): Promise<void> => browse('counterparties', form.loadCounterparties, (id) => form.setLineCounterparty(line, id))
+const browseLineAnalyticSet = (line: Line): Promise<void> => browse('analyticSets', form.loadAnalyticSets, (id) => form.setLineAnalyticSet(line, id))
 
 // Ошибка поля счета строки: нарушение backend, иначе предупреждение о валюте
 const lineAccountMessage = (line: Line): string => form.lineError(line, 'account_id') || form.lineAccountWarning(line)
@@ -123,7 +123,7 @@ function onKeydown(e: KeyboardEvent): void {
             <th class="account">{{ tr('account_movement.grid.account') }}</th>
             <th class="num amount">{{ tr('account_movement.grid.expense') }}</th>
             <th class="num amount">{{ tr('account_movement.grid.income') }}</th>
-            <th class="counterparty">{{ tr('account_movement.grid.counterparty') }}</th>
+            <th class="analyticSet">{{ tr('account_movement.grid.analytic_set') }}</th>
             <th>{{ tr('account_movement.grid.note') }}</th>
             <th class="del"/>
           </tr>
@@ -134,7 +134,7 @@ function onKeydown(e: KeyboardEvent): void {
               <td data-test="line-account">{{ form.accountText(line.account) }}</td>
               <td class="num" data-test="expense">{{ line.expense }}</td>
               <td class="num" data-test="income">{{ line.income }}</td>
-              <td data-test="line-counterparty">{{ form.counterpartyText(line.counterparty) }}</td>
+              <td data-test="line-analytic-set">{{ form.analyticSetText(line.analyticSet) }}</td>
               <td data-test="line-note">{{ line.note }}</td>
               <td/>
             </template>
@@ -155,11 +155,11 @@ function onKeydown(e: KeyboardEvent): void {
                              :invalid="!!form.lineError(line, 'amount')" :aria-label="tr('account_movement.grid.income')" @update:model-value="form.setIncome(line, $event)"/>
               </td>
               <td>
-                <PickerSelect :model-value="line.counterparty" state-key="counterparty" :options="form.counterpartyChoices.value" :empty-label="noneLabel" browsable
-                              :invalid="!!form.lineError(line, 'counterparty_id')" :aria-label="tr('account_movement.grid.counterparty')"
-                              :title="form.lineError(line, 'counterparty_id') || undefined"
-                              data-test="line-counterparty" @update:model-value="form.setLineCounterparty(line, $event)" @browse="browseLineCounterparty(line)"/>
-                <p v-if="form.lineError(line, 'counterparty_id')" class="cell-error" role="alert">{{ form.lineError(line, 'counterparty_id') }}</p>
+                <PickerSelect :model-value="line.analyticSet" state-key="analyticSet" :options="form.analyticSetChoices.value" :empty-label="noneLabel" browsable
+                              :invalid="!!form.lineError(line, 'analytic_set_id')" :aria-label="tr('account_movement.grid.analytic_set')"
+                              :title="form.lineError(line, 'analytic_set_id') || undefined"
+                              data-test="line-analytic-set" @update:model-value="form.setLineAnalyticSet(line, $event)" @browse="browseLineAnalyticSet(line)"/>
+                <p v-if="form.lineError(line, 'analytic_set_id')" class="cell-error" role="alert">{{ form.lineError(line, 'analytic_set_id') }}</p>
               </td>
               <td>
                 <input :value="line.note" type="text" autocomplete="off" class="line-note" data-test="line-note" :aria-label="tr('account_movement.grid.note')"
@@ -212,7 +212,7 @@ th, td { padding: 3px 6px; text-align: left; vertical-align: top; border-bottom:
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 th.account { width: 26%; }
 th.amount { width: 13%; }
-th.counterparty { width: 22%; }
+th.analyticSet { width: 22%; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 td.del, th.del { width: 32px; }
 .line-note { width: 100%; box-sizing: border-box; }

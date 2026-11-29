@@ -96,8 +96,8 @@ func readBatchHeader(ctx context.Context, q queryer, id ledger.BatchID) (batchHe
 // readPostingLines читает проводки операции по id со сведениями о счетах; Index - номер в этом порядке.
 func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]ledger.PostingLine, error) {
 	rows, err := q.QueryContext(ctx, `SELECT t.ledger_account_id, t.amount, a.full_code,
-	        `+isTradingAccount+`, a.is_virtual, c.id, c.symbol, c.name, c.denom, t.counterparty_id,
-	        `+effectiveCounterpartyRequired+`, t.item_id, i.item_type_id, t.location_id, t.qty, loc.account_id, la.full_code
+	        `+isTradingAccount+`, a.is_virtual, c.id, c.symbol, c.name, c.denom, t.analytic_set_id,
+	        t.item_id, i.item_type_id, t.location_id, t.qty, loc.account_id, la.full_code
 	FROM ledger_trans t
 	LEFT JOIN ledger_accounts a ON a.id = t.ledger_account_id
 	LEFT JOIN currency c ON c.id = a.currency_id
@@ -114,7 +114,7 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 	for rows.Next() {
 		var (
 			l                                ledger.PostingLine
-			account, denom, counterparty     sql.NullInt64
+			account, denom, analyticSet      sql.NullInt64
 			item, location, locAccount       sql.NullInt64
 			fullCode, curID, symbol, curName sql.NullString
 			locAccountCode                   sql.NullString
@@ -122,14 +122,14 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 			trading, virtual                 sql.NullBool
 		)
 		if err = rows.Scan(&account, &l.Amount, &fullCode, &trading, &virtual, &curID, &symbol, &curName,
-			&denom, &counterparty, &l.CounterpartyRequired, &item, &itemType, &location, &l.Qty, &locAccount,
+			&denom, &analyticSet, &item, &itemType, &location, &l.Qty, &locAccount,
 			&locAccountCode); err != nil {
 			return nil, fmt.Errorf("scan batch line: %w", err)
 		}
 		l.Index = len(res)
 		l.Account, l.FullCode = ledger.AccountID(account.Int64), fullCode.String
 		l.Trading, l.Virtual = trading.Bool, virtual.Bool
-		l.Counterparty = ledger.CounterpartyID(counterparty.Int64)
+		l.AnalyticSet = ledger.AnalyticSetID(analyticSet.Int64)
 		l.Item, l.ItemType = ledger.ItemID(item.Int64), ledger.ItemTypeID(itemType.String)
 		l.Location = ledger.LocationID(location.Int64)
 		l.LocationAccount, l.LocationAccountCode = ledger.AccountID(locAccount.Int64), locAccountCode.String
@@ -144,7 +144,7 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 }
 
 // PostBatch проводит сохраненную операцию в одной транзакции: проверяет проводки по правилам ее типа
-// (ledger.PlanPosting; в том числе контрагента по действующему признаку счета и виртуальные счета),
+// (ledger.PlanPosting; в том числе набора аналитик по действующему признаку счета и виртуальные счета),
 // сохраняет следующий из операции курс (для двух валют: запись в exchange_rates на момент операции, только если у
 // пары еще нет курса с датой не позже момента операции), применяет действие операции (остатки счетов и номенклатуры) и помечает
 // операцию проведенной. Проводки система не добавляет и не меняет. При любом нарушении возвращает все

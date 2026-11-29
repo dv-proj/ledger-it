@@ -73,7 +73,7 @@ const columns = [
   NUMBER_COLUMN,
   {key: 'kind', defaultWidth: 120, minWidth: 40},
   {key: 'state', defaultWidth: 120, minWidth: 40},
-  {key: 'counterparty', defaultWidth: 220, minWidth: 40},
+  {key: 'analyticSet', defaultWidth: 220, minWidth: 40},
   {key: 'currency', defaultWidth: 90, minWidth: 40},
   {key: 'date_start', defaultWidth: 120, minWidth: 40},
   {key: 'date_end', defaultWidth: 120, minWidth: 40},
@@ -303,7 +303,7 @@ function closeOpEditor(): void {
   focusOpTable()
 }
 
-const browseCounterparty = (): Promise<void> => browse('counterparties', list.loadReferences, (id) => (filter.counterparty = id))
+const browseAnalyticSet = (): Promise<void> => browse('analyticSets', list.loadReferences, (id) => (filter.analyticSet = id))
 
 // Выбранная строка прокручивается в видимую область
 watch(selectedId, () =>
@@ -320,7 +320,7 @@ watch(opSelectedId, () =>
 )
 
 // Справочники влияют на подписи: после закрытия их окон данные перечитываются
-for (const open of [dialogs.currenciesOpen, dialogs.counterpartiesOpen]) {
+for (const open of [dialogs.currenciesOpen, dialogs.analyticSetsOpen]) {
   watch(open, (isOpen) => {
     if (!isOpen) {
       void list.refresh()
@@ -359,9 +359,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             </select>
           </label>
           <div class="field">
-            <span>{{ t('contract.filter.counterparty') }}</span>
-            <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="list.counterpartyChoices.value" :empty-label="t('filter.all.counterparties')" browsable
-                          :aria-label="t('contract.filter.counterparty')" data-test="counterparty-filter" @browse="browseCounterparty"/>
+            <span>{{ t('contract.filter.analytic_set') }}</span>
+            <PickerSelect v-model="filter.analyticSet" state-key="analyticSet" :options="list.analyticSetChoices.value" :empty-label="t('filter.all.analytic_sets')" browsable
+                          :aria-label="t('contract.filter.analytic_set')" data-test="analytic-set-filter" @browse="browseAnalyticSet"/>
           </div>
         </div>
 
@@ -388,7 +388,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
               <th class="resizable">{{ t('doc.number') }}<span class="col-resizer" v-bind="resizerProps('number')"/></th>
               <th class="resizable">{{ t('contract.column.kind') }}<span class="col-resizer" v-bind="resizerProps('kind')"/></th>
               <th class="resizable">{{ t('contract.column.state') }}<span class="col-resizer" v-bind="resizerProps('state')"/></th>
-              <th class="resizable">{{ t('contract.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
+              <th class="resizable">{{ t('contract.column.analytic_set') }}<span class="col-resizer" v-bind="resizerProps('analyticSet')"/></th>
               <th class="resizable">{{ t('contract.column.currency') }}<span class="col-resizer" v-bind="resizerProps('currency')"/></th>
               <th class="resizable">{{ t('contract.column.date_start') }}<span class="col-resizer" v-bind="resizerProps('date_start')"/></th>
               <th class="resizable">{{ t('contract.column.date_end') }}<span class="col-resizer" v-bind="resizerProps('date_end')"/></th>
@@ -405,7 +405,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
               <td>{{ row.id }}</td>
               <td>{{ row.kind }}</td>
               <td>{{ row.state }}</td>
-              <td>{{ row.counterparty }}</td>
+              <td>{{ row.analyticSet }}</td>
               <td>{{ row.currency }}</td>
               <td>{{ row.dateStart }}</td>
               <td :class="{negative: row.overdue}" data-test="date-end">{{ row.dateEnd }}</td>

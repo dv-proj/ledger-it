@@ -131,14 +131,14 @@ func (in PeriodCloseInput) Accounts(saved PeriodCloseSetting) PeriodCloseSetting
 	return res
 }
 
-// PeriodCloseLine - проводка операции закрытия: сумма со знаком (дебет +), контрагент - нулевой ID, если не задан.
+// PeriodCloseLine - проводка операции закрытия: сумма со знаком (дебет +), набор аналитик - нулевой ID, если не задан.
 // NewAccount - субсчет валюты будет создан закрытием: у Account нулевой ID, полный код и название - будущие.
 type PeriodCloseLine struct {
-	Account      AccountRef
-	Counterparty CounterpartyRef
-	Currency     Currency
-	Amount       Amount
-	NewAccount   bool
+	Account     AccountRef
+	AnalyticSet AnalyticSetRef
+	Currency    Currency
+	Amount      Amount
+	NewAccount  bool
 }
 
 // PeriodCloseNewAccount - субсчет валюты, который закрытие создаст под счетом итога Parent: код и название - код
@@ -164,13 +164,13 @@ type PeriodClosePreview struct {
 	NewAccounts    []PeriodCloseNewAccount
 }
 
-// PeriodCloseBalance - сумма проведенных проводок (часть остатка) счета доходов или расходов по контрагенту.
+// PeriodCloseBalance - сумма проведенных проводок (часть остатка) счета доходов или расходов по набору аналитик.
 type PeriodCloseBalance struct {
-	Account      AccountRef
-	Kind         KindID
-	Currency     Currency
-	Counterparty CounterpartyRef
-	Amount       Amount
+	Account     AccountRef
+	Kind        KindID
+	Currency    Currency
+	AnalyticSet AnalyticSetRef
+	Amount      Amount
 }
 
 // PeriodCloseAccountInfo - сведения о счете итога или его субсчете, нужные для проверки.
@@ -190,7 +190,7 @@ type PeriodCloseTotalAccount struct {
 // PeriodCloseData - исходные данные расчета закрытия.
 type PeriodCloseData struct {
 	// Balances - суммы проведенных проводок счетов доходов и расходов по конец дня закрытия (строки с одинаковыми
-	// счетом и контрагентом складываются).
+	// счетом и набором аналитик складываются).
 	Balances []PeriodCloseBalance
 	// Setting - действующие счета итога (PeriodCloseInput.Accounts).
 	Setting PeriodCloseSetting
@@ -198,10 +198,10 @@ type PeriodCloseData struct {
 	Accounts map[AccountID]PeriodCloseTotalAccount
 }
 
-// balanceKey - разрез обнуления: счет и контрагент.
+// balanceKey - разрез обнуления: счет и набор аналитик.
 type balanceKey struct {
-	account      AccountID
-	counterparty CounterpartyID
+	account     AccountID
+	analyticSet AnalyticSetID
 }
 
 // currencyClose - суммы обнуления валюты: сумма проводок закрытия счетов доходов и расходов.
@@ -217,10 +217,10 @@ type closeSide struct {
 	sum func(currencyClose) Amount
 }
 
-// BuildPeriodClose строит операцию закрытия по данным d: на каждую ненулевую сумму s остатка (счет, контрагент) -
-// проводка -s по тому же счету и контрагенту; по каждой валюте сумма проводок закрытия счетов доходов уходит с обратным
+// BuildPeriodClose строит операцию закрытия по данным d: на каждую ненулевую сумму s остатка (счет, набор аналитик) -
+// проводка -s по тому же счету и набору аналитик; по каждой валюте сумма проводок закрытия счетов доходов уходит с обратным
 // знаком на субсчет этой валюты счета итога доходов, расходов - на субсчет валюты счета итога расходов (нулевые не
-// проводятся, контрагента нет). Субсчет валюты - прямой потомок счета итога с кодом, равным коду валюты; если его нет,
+// проводятся, набора аналитик нет). Субсчет валюты - прямой потомок счета итога с кодом, равным коду валюты; если его нет,
 // проводка - по будущему субсчету (NewAccount) и он попадает в NewAccounts. Нарушения - на поля "income_account_id" /
 // "expense_account_id": счет итога не задан при ненулевой сумме своей стороны в какой-либо валюте; заданный счет
 // неизвестен или не вида equity (виртуальный и в любой валюте - допустим); существующий субсчет нужной валюты не вида
@@ -333,12 +333,12 @@ func (p *PeriodClosePreview) addEquityLine(side closeSide, c Currency, sum Amoun
 	return nil
 }
 
-// closeBalances складывает остатки по (счет, контрагент) и строит проводки обнуления (по полному коду счета, затем по
-// полному коду контрагента; без контрагента - первым) и суммы обнуления по валютам.
+// closeBalances складывает остатки по (счет, набор аналитик) и строит проводки обнуления (по полному коду счета, затем по
+// коду набора аналитик; без набора - первым) и суммы обнуления по валютам.
 func closeBalances(balances []PeriodCloseBalance) ([]PeriodCloseLine, map[CurrencyID]currencyClose, error) {
 	agg := map[balanceKey]PeriodCloseBalance{}
 	for _, b := range balances {
-		k := balanceKey{b.Account.ID, b.Counterparty.ID}
+		k := balanceKey{b.Account.ID, b.AnalyticSet.ID}
 		cur, ok := agg[k]
 		if !ok {
 			agg[k] = b
@@ -359,7 +359,7 @@ func closeBalances(balances []PeriodCloseBalance) ([]PeriodCloseLine, map[Curren
 	slices.SortFunc(keys, func(x, y balanceKey) int {
 		bx, by := agg[x], agg[y]
 		return cmp.Or(cmp.Compare(bx.Account.FullCode, by.Account.FullCode), cmp.Compare(x.account, y.account),
-			cmp.Compare(bx.Counterparty.FullCode, by.Counterparty.FullCode), cmp.Compare(x.counterparty, y.counterparty))
+			cmp.Compare(bx.AnalyticSet.Code, by.AnalyticSet.Code), cmp.Compare(x.analyticSet, y.analyticSet))
 	})
 	lines := make([]PeriodCloseLine, 0, len(keys))
 	sums := map[CurrencyID]currencyClose{}
@@ -369,7 +369,7 @@ func closeBalances(balances []PeriodCloseBalance) ([]PeriodCloseLine, map[Curren
 		if err != nil {
 			return nil, nil, err
 		}
-		lines = append(lines, PeriodCloseLine{Account: b.Account, Counterparty: b.Counterparty, Currency: b.Currency, Amount: amount})
+		lines = append(lines, PeriodCloseLine{Account: b.Account, AnalyticSet: b.AnalyticSet, Currency: b.Currency, Amount: amount})
 		s := sums[b.Currency.ID]
 		if b.Kind == KindIncome {
 			s.income, err = AddAmounts(s.income, amount)

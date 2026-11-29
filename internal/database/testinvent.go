@@ -45,15 +45,15 @@ type tdInventLine struct {
 	units   int64
 }
 
-// tdInvent - тестовый складской журнал: момент (как у tdBatch), тип операции, ключ примечания, контрагент (полный
-// код; пусто - без контрагента), коды мест хранения, парные счета from и to (пусто - не задан, у поступления и
-// списания парный счет подставляется от контрагента), сумма во второй валюте в целых единицах валюты парного счета
+// tdInvent - тестовый складской журнал: момент (как у tdBatch), тип операции, ключ примечания, значение аналитики
+// COUNTERPARTY (полный код; журнал получает набор из него; пусто - без набора), коды мест хранения, парные счета from
+// и to (пусто - не задан), сумма во второй валюте в целых единицах валюты парного счета
 // (0 - вычисляется), строки и признак разноски.
 type tdInvent struct {
 	month, day, hour, minute int
 	op                       ledger.InventOperationID
 	noteKey                  string
-	counterparty             string
+	value                    string
 	fromLoc, toLoc           string
 	from, to                 []string
 	sumUnits                 int64
@@ -74,19 +74,19 @@ func testInvents() []tdInvent {
 	)
 	main := ledger.DefaultLocationCode
 	return []tdInvent{
-		{3, 6, 11, 7, ledger.InventIncomeOperation, "testdata.invent_income", tdFriend, "", main, nil, nil, 0,
+		{3, 6, 11, 7, ledger.InventIncomeOperation, "testdata.invent_income", tdFriend, "", main, tdChecking, nil, 0,
 			[]tdInventLine{{notebook, 100, 200}, {flour, 50, 150}, {cement, 200, 400}}, true},
 		{3, 7, 11, 13, ledger.InventIncomeOperation, "testdata.invent_income_foreign", "", "", main, tdForeignA, nil, 120,
 			[]tdInventLine{{notebook, 50, 100}, {flour, 25, 50}}, true},
 		{3, 11, 14, 21, ledger.InventTransferOperation, "testdata.invent_transfer", "", main, tdLocationSecond, nil, nil, 0,
 			[]tdInventLine{{notebook, 40, 80}}, true},
-		{3, 13, 9, 17, ledger.InventWriteoffOperation, "testdata.invent_writeoff", tdFriend, main, "", nil, nil, 0,
+		{3, 13, 9, 17, ledger.InventWriteoffOperation, "testdata.invent_writeoff", tdFriend, main, "", nil, tdFood, 0,
 			[]tdInventLine{{notebook, 3, 6}, {flour, 5, 15}}, true},
 		{3, 17, 17, 33, ledger.InventCorrectionOperation, "testdata.invent_correction", "", main, "", tdInterest, tdFood, 0,
 			[]tdInventLine{{notebook, 5, 10}, {flour, -2, -6}}, true},
 		{3, 20, 10, 41, ledger.InventTransferOperation, "testdata.invent_transfer_planned", "", main, tdLocationSecond, nil, nil, 0,
 			[]tdInventLine{{flour, 10, 30}}, false},
-		{3, 21, 11, 29, ledger.InventWriteoffOperation, "testdata.invent_writeoff_planned", tdFriend, main, "", nil, nil, 0,
+		{3, 21, 11, 29, ledger.InventWriteoffOperation, "testdata.invent_writeoff_planned", tdFriend, main, "", nil, tdFood, 0,
 			[]tdInventLine{{cement, 20, 40}}, false},
 		{3, 22, 15, 53, ledger.InventCorrectionOperation, "testdata.invent_correction_planned", "", main, "", tdInterest, tdFood, 0,
 			[]tdInventLine{{cement, 10, 20}}, false},
@@ -101,18 +101,18 @@ type tdInventRefs struct {
 	locations map[string]ledger.LocationID
 }
 
-// seedTestInvent добавляет справочники склада (счета учета контрагента и групп, группы, номенклатура, второе место
+// seedTestInvent добавляет справочники склада (группы, номенклатура, второе место
 // хранения) и тестовые складские журналы: каждый создается через CreateInventJournal, разнесенные - разносятся
 // через PostInventJournal (операция главной книги, остатки и курс - как в рабочем коде). Любое нарушение или
 // ошибка прерывает создание.
 func seedTestInvent(ctx context.Context, svc *Service, accounts map[string]tdAccount,
-	counterparties map[string]ledger.CounterpartyID, first time.Time, params CreateParams) error {
-	refs, err := seedTestInventRefs(ctx, svc, accounts, counterparties, params)
+	analyticSets map[string]ledger.AnalyticSetID, first time.Time, params CreateParams) error {
+	refs, err := seedTestInventRefs(ctx, svc, params)
 	if err != nil {
 		return err
 	}
 	for _, j := range testInvents() {
-		in, ierr := j.input(refs, accounts, counterparties, first, params)
+		in, ierr := j.input(refs, accounts, analyticSets, first, params)
 		if ierr != nil {
 			return ierr
 		}
@@ -148,24 +148,11 @@ func testAccountID(accounts map[string]tdAccount, params CreateParams, path []st
 	return acc.id, nil
 }
 
-// seedTestInventRefs задает счета контрагента-поставщика (источник поступлений - расчетный счет, счет списания -
-// питание), создает группы и номенклатуру и читает места хранения (их счета задает seedTestLocationAccounts).
-func seedTestInventRefs(ctx context.Context, svc *Service, accounts map[string]tdAccount,
-	counterparties map[string]ledger.CounterpartyID, params CreateParams) (tdInventRefs, error) {
+// seedTestInventRefs создает группы и номенклатуру и читает места хранения (их счета задает seedTestLocationAccounts).
+func seedTestInventRefs(ctx context.Context, svc *Service, params CreateParams) (tdInventRefs, error) {
 	lang := params.Language
 	refs := tdInventRefs{items: map[string]ledger.ItemID{}, itemDenom: map[string]ledger.Denom{},
 		locations: map[string]ledger.LocationID{}}
-	income, err := testAccountID(accounts, params, tdChecking)
-	if err != nil {
-		return refs, err
-	}
-	writeoff, err := testAccountID(accounts, params, tdFood)
-	if err != nil {
-		return refs, err
-	}
-	if err = setTestSupplierAccounts(ctx, svc, counterparties[tdFriend], income, writeoff); err != nil {
-		return refs, err
-	}
 	groups := map[string]ledger.ItemGroupID{}
 	for _, g := range []struct{ code, nameKey string }{{tdGroupGoods, "testdata.invent_group_goods"},
 		{tdGroupMaterials, "testdata.invent_group_materials"}} {
@@ -239,33 +226,13 @@ func seedTestLocationAccounts(ctx context.Context, svc *Service, accounts map[st
 	return nil
 }
 
-// setTestSupplierAccounts задает контрагенту счета источника поступлений и списания, сохраняя остальные значения.
-func setTestSupplierAccounts(ctx context.Context, svc *Service, id ledger.CounterpartyID, income, writeoff ledger.AccountID) error {
-	list, err := svc.ListCounterparties(ctx)
-	if err != nil {
-		return err
-	}
-	for _, c := range list {
-		if c.ID != id {
-			continue
-		}
-		_, vs, uerr := svc.UpdateCounterparty(ctx, id, ledger.CounterpartyInput{Parent: c.ParentID, Code: c.Code,
-			Name: c.Name, IncomeAccount: income, WriteoffAccount: writeoff})
-		if uerr != nil || len(vs) > 0 {
-			return seedFailure("seed test supplier accounts", vs, uerr)
-		}
-		return nil
-	}
-	return fmt.Errorf("seed test invent: counterparty %d not found", id)
-}
-
 // input строит значения журнала для сохранения: количества и суммы переводятся в минимальные единицы.
-func (j tdInvent) input(refs tdInventRefs, accounts map[string]tdAccount, counterparties map[string]ledger.CounterpartyID,
+func (j tdInvent) input(refs tdInventRefs, accounts map[string]tdAccount, analyticSets map[string]ledger.AnalyticSetID,
 	first time.Time, params CreateParams) (ledger.InventInput, error) {
 	in := ledger.InventInput{DateTime: FormatDateTime(tdMoment(first, j.month, j.day, j.hour, j.minute)),
 		Note: i18n.T(params.Language, j.noteKey), OperationID: j.op}
-	if j.counterparty != "" {
-		in.CounterpartyID = counterparties[j.counterparty]
+	if j.value != "" {
+		in.AnalyticSetID = analyticSets[j.value]
 	}
 	in.FromLocationID, in.ToLocationID = refs.locations[j.fromLoc], refs.locations[j.toLoc]
 	// Парный счет определяет валюту суммы во второй валюте (у корректировки и перемещения сумма вычисляется).

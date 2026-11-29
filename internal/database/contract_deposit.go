@@ -10,9 +10,9 @@ import (
 
 // CreateDepositOperation добавляет неразнесенную операцию вклада (пополнение, снятие или начисление процентов) по
 // открытому договору вида «Вклад» в одной транзакции. Сохраняются шапка и две строки (ledger.ContractDepositLines):
-// счета копируются в строки при сохранении, контрагент строк - контрагент договора (банк); в проводку он попадает только по
-// счету, который ведется по контрагентам. Нарушения: момент (error.contract_date_invalid) и его границы
-// (error.contract_date_out_of_range), сумма (error.contract_amount_invalid), операция не вклада
+// счета копируются в строки при сохранении, набор аналитик строк - набор аналитик договора (банк); набор ставится во
+// все проводки. Нарушения: момент (error.contract_date_invalid) и его границы (error.contract_date_out_of_range),
+// сумма (error.contract_amount_invalid), операция не вклада
 // (error.contract_not_deposit_operation), вид договора не допускает операцию (error.contract_operation_unsupported),
 // договор не открыт (error.contract_not_open), счет не задан, не найден, виртуальный или торговый, в другой валюте либо
 // совпадает со счетом вклада; при нарушениях ничего не сохраняется. Неизвестный договор - ErrContractNotFound.
@@ -74,14 +74,13 @@ func saveDepositOperationTx(ctx context.Context, tx *sql.Tx, id ledger.ContractB
 }
 
 // insertAmountLines вставляет строки lines операции с одной суммой id договора c (операции вклада, прочего платежа) по
-// порядку; контрагент строк - контрагент договора (банк), в проводку он попадает только по счету, который ведется по
-// контрагентам.
+// порядку; набор аналитик строк - набор аналитик договора (банк), набор ставится во все проводки.
 func insertAmountLines(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, c ledger.Contract,
 	lines []ledger.ContractDepositLine) error {
 	for i, l := range lines {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO contract_trans (batch_id, currency_id, account_id, counterparty_id, amount,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO contract_trans (batch_id, currency_id, account_id, analytic_set_id, amount,
 		  line_no) VALUES (?, ?, ?, ?, ?, ?)`, int64(id), string(c.Currency.ID), int64(l.AccountID),
-			nullableID(int64(c.Counterparty.ID)), int64(l.Amount), i); err != nil {
+			nullableID(int64(c.AnalyticSet.ID)), int64(l.Amount), i); err != nil {
 			return fmt.Errorf("insert line %d of contract operation %d: %w", i, id, err)
 		}
 	}
@@ -107,9 +106,7 @@ func postAmountOperation(ctx context.Context, tx *sql.Tx, cur ledger.ContractBat
 	if vs = append(vs, kindVs...); len(vs) > 0 {
 		return vs, nil
 	}
-	return postContractLedger(ctx, tx, cur, contract, func(required map[ledger.AccountID]bool) []ledger.BatchLineInput {
-		return ledger.ContractDepositLinesForLedger(contract, cur, required)
-	})
+	return postContractLedger(ctx, tx, cur, contract, ledger.ContractDepositLinesForLedger(contract, cur))
 }
 
 // insertDepositAmend вставляет новые условия вклада изменения условий id в валюте currency (contract_deposit_amend).

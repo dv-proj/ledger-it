@@ -117,8 +117,8 @@ type AccountActivityLine struct {
 	Account  *AccountRef `protobuf:"bytes,7,opt,name=account,proto3" json:"account,omitempty"`
 	Currency *Currency   `protobuf:"bytes,8,opt,name=currency,proto3" json:"currency,omitempty"`
 	Amount   int64       `protobuf:"varint,9,opt,name=amount,proto3" json:"amount,omitempty"`
-	// Контрагент; id = 0 - не выбран.
-	Counterparty *CounterpartyRef `protobuf:"bytes,10,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
+	// Набор аналитик проводки; id = 0 - не задан.
+	AnalyticSet *AnalyticSetRef `protobuf:"bytes,10,opt,name=analytic_set,json=analyticSet,proto3" json:"analytic_set,omitempty"`
 	// Примечание проводки (ledger_trans.note).
 	Note string `protobuf:"bytes,11,opt,name=note,proto3" json:"note,omitempty"`
 	// Место хранения, номенклатура и количество (как в BatchLine); пусто - нет.
@@ -226,9 +226,9 @@ func (x *AccountActivityLine) GetAmount() int64 {
 	return 0
 }
 
-func (x *AccountActivityLine) GetCounterparty() *CounterpartyRef {
+func (x *AccountActivityLine) GetAnalyticSet() *AnalyticSetRef {
 	if x != nil {
-		return x.Counterparty
+		return x.AnalyticSet
 	}
 	return nil
 }
@@ -447,7 +447,7 @@ const file_account_activity_proto_rawDesc = "" +
 	"\tdate_from\x18\x02 \x01(\x03R\bdateFrom\x12\x17\n" +
 	"\adate_to\x18\x03 \x01(\x03R\x06dateTo\x12/\n" +
 	"\x13exclude_subaccounts\x18\x04 \x01(\bR\x12excludeSubaccounts\x12,\n" +
-	"\x06posted\x18\x05 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\"\xd1\x04\n" +
+	"\x06posted\x18\x05 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\"\xcf\x04\n" +
 	"\x13AccountActivityLine\x12\x19\n" +
 	"\btrans_id\x18\x01 \x01(\x03R\atransId\x12\x19\n" +
 	"\bbatch_id\x18\x02 \x01(\x03R\abatchId\x12\x1b\n" +
@@ -458,9 +458,9 @@ const file_account_activity_proto_rawDesc = "" +
 	"batchNotes\x12,\n" +
 	"\aaccount\x18\a \x01(\v2\x12.ledger.AccountRefR\aaccount\x12,\n" +
 	"\bcurrency\x18\b \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12\x16\n" +
-	"\x06amount\x18\t \x01(\x03R\x06amount\x12;\n" +
-	"\fcounterparty\x18\n" +
-	" \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x12\x12\n" +
+	"\x06amount\x18\t \x01(\x03R\x06amount\x129\n" +
+	"\fanalytic_set\x18\n" +
+	" \x01(\v2\x16.ledger.AnalyticSetRefR\vanalyticSet\x12\x12\n" +
 	"\x04note\x18\v \x01(\tR\x04note\x12/\n" +
 	"\blocation\x18\f \x01(\v2\x13.ledger.LocationRefR\blocation\x12)\n" +
 	"\x04item\x18\r \x01(\v2\x15.ledger.BatchLineItemR\x04item\x12\x10\n" +
@@ -507,7 +507,7 @@ var file_account_activity_proto_goTypes = []any{
 	(*Operation)(nil),              // 5: ledger.Operation
 	(*AccountRef)(nil),             // 6: ledger.AccountRef
 	(*Currency)(nil),               // 7: ledger.Currency
-	(*CounterpartyRef)(nil),        // 8: ledger.CounterpartyRef
+	(*AnalyticSetRef)(nil),         // 8: ledger.AnalyticSetRef
 	(*LocationRef)(nil),            // 9: ledger.LocationRef
 	(*BatchLineItem)(nil),          // 10: ledger.BatchLineItem
 	(*Violation)(nil),              // 11: ledger.Violation
@@ -517,7 +517,7 @@ var file_account_activity_proto_depIdxs = []int32{
 	5,  // 1: ledger.AccountActivityLine.operation:type_name -> ledger.Operation
 	6,  // 2: ledger.AccountActivityLine.account:type_name -> ledger.AccountRef
 	7,  // 3: ledger.AccountActivityLine.currency:type_name -> ledger.Currency
-	8,  // 4: ledger.AccountActivityLine.counterparty:type_name -> ledger.CounterpartyRef
+	8,  // 4: ledger.AccountActivityLine.analytic_set:type_name -> ledger.AnalyticSetRef
 	9,  // 5: ledger.AccountActivityLine.location:type_name -> ledger.LocationRef
 	10, // 6: ledger.AccountActivityLine.item:type_name -> ledger.BatchLineItem
 	7,  // 7: ledger.AccountActivityTotal.currency:type_name -> ledger.Currency

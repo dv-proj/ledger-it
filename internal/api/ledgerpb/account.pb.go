@@ -21,7 +21,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// InheritedFlag - наследуемый признак счета («вести по контрагентам», «денежный счет»).
+// InheritedFlag - наследуемый признак счета («денежный счет»).
 type InheritedFlag int32
 
 const (
@@ -400,13 +400,9 @@ type AccountInput struct {
 	CurrencyId string `protobuf:"bytes,4,opt,name=currency_id,json=currencyId,proto3" json:"currency_id,omitempty"`
 	// Вид счета: нужен только у счета верхнего уровня; у потомка берется от родителя (иное значение - нарушение).
 	KindId string `protobuf:"bytes,5,opt,name=kind_id,json=kindId,proto3" json:"kind_id,omitempty"`
-	// Признак «вести по контрагентам»: INHERIT - взять у ближайшего предка с заданным значением
-	// (если такого нет - «нет»). У торгового счета значение YES недопустимо.
-	CounterpartyRequired InheritedFlag `protobuf:"varint,6,opt,name=counterparty_required,json=counterpartyRequired,proto3,enum=ledger.InheritedFlag" json:"counterparty_required,omitempty"`
-	// Контрагент по умолчанию: подставляется во фронтенде в новую проводку при выборе счета (его можно
-	// изменить); 0 - не задан, тогда действует значение ближайшего предка с заданным (как у
-	// counterparty_required).
-	DefaultCounterpartyId int64 `protobuf:"varint,7,opt,name=default_counterparty_id,json=defaultCounterpartyId,proto3" json:"default_counterparty_id,omitempty"`
+	// Набор аналитик по умолчанию: подставляется во фронтенде в новую проводку при выборе счета (его можно
+	// изменить); 0 - не задан, тогда действует значение ближайшего предка с заданным.
+	DefaultAnalyticSetId int64 `protobuf:"varint,7,opt,name=default_analytic_set_id,json=defaultAnalyticSetId,proto3" json:"default_analytic_set_id,omitempty"`
 	// Признак «денежный счет» (касса, банковские счета, карты, в том числе кредитные): INHERIT - взять у
 	// ближайшего предка с заданным значением (если такого нет - «нет»). В документе «Движение по счету» приход
 	// с денежного корр. счета - нарушение error.account_movement_money_income: перевод между денежными счетами
@@ -481,16 +477,9 @@ func (x *AccountInput) GetKindId() string {
 	return ""
 }
 
-func (x *AccountInput) GetCounterpartyRequired() InheritedFlag {
+func (x *AccountInput) GetDefaultAnalyticSetId() int64 {
 	if x != nil {
-		return x.CounterpartyRequired
-	}
-	return InheritedFlag_INHERITED_FLAG_UNSPECIFIED
-}
-
-func (x *AccountInput) GetDefaultCounterpartyId() int64 {
-	if x != nil {
-		return x.DefaultCounterpartyId
+		return x.DefaultAnalyticSetId
 	}
 	return 0
 }
@@ -614,11 +603,11 @@ func (x *DeleteAccountRequest) GetTargetAccountId() int64 {
 // error.account_code_duplicate {full_code}, error.account_currency_unknown {id}, error.account_currency_locked,
 // error.account_kind_unknown {id}, error.account_kind_mismatch, error.account_parent_unknown {id},
 // error.account_parent_cycle, error.account_trading_locked (код, валюта, родитель и вид счета вида trading -
-// торгового счета валюты и виртуальной группы), error.account_counterparty_trading,
+// торгового счета валюты и виртуальной группы),
 // error.account_trading_duplicate {currency_id} (поле "currency_id" при создании, "kind_id" при смене вида корня:
-// у валюты уже есть торговый счет); поле "default_counterparty_id": error.account_default_counterparty_unknown {id};
-// поле "kind_id": error.account_kind_referenced (счет или счет его поддерева задан счетом источника поступлений
-// или счета списания контрагента, либо счетом учета по умолчанию группы номенклатуры - торговым его сделать нельзя).
+// у валюты уже есть торговый счет); поле "default_analytic_set_id": error.account_default_analytic_set_unknown {id};
+// поле "kind_id": error.account_kind_referenced (счет или счет его поддерева задан счетом учета по умолчанию группы
+// номенклатуры - торговым его сделать нельзя).
 type AccountResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Account       *Account               `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
@@ -842,15 +831,11 @@ type Account struct {
 	IsTrading bool `protobuf:"varint,14,opt,name=is_trading,json=isTrading,proto3" json:"is_trading,omitempty"`
 	// Полный код счета: коды предков и самого счета через '~'.
 	FullCode string `protobuf:"bytes,15,opt,name=full_code,json=fullCode,proto3" json:"full_code,omitempty"`
-	// Собственное значение признака «вести по контрагентам» (INHERIT - не задано).
-	CounterpartyRequired InheritedFlag `protobuf:"varint,16,opt,name=counterparty_required,json=counterpartyRequired,proto3,enum=ledger.InheritedFlag" json:"counterparty_required,omitempty"`
-	// Действующее значение: собственное либо ближайшего предка с заданным значением; иначе false.
-	CounterpartyRequiredEffective bool `protobuf:"varint,17,opt,name=counterparty_required_effective,json=counterpartyRequiredEffective,proto3" json:"counterparty_required_effective,omitempty"`
-	// Собственный контрагент по умолчанию; пусто (id = 0), если не задан.
-	DefaultCounterparty *CounterpartyRef `protobuf:"bytes,18,opt,name=default_counterparty,json=defaultCounterparty,proto3" json:"default_counterparty,omitempty"`
-	// Действующий контрагент по умолчанию: собственный либо ближайшего предка с заданным; пусто, если
+	// Собственный набор аналитик по умолчанию; пусто (id = 0), если не задан.
+	DefaultAnalyticSet *AnalyticSetRef `protobuf:"bytes,18,opt,name=default_analytic_set,json=defaultAnalyticSet,proto3" json:"default_analytic_set,omitempty"`
+	// Действующий набор аналитик по умолчанию: собственный либо ближайшего предка с заданным; пусто, если
 	// нет ни у счета, ни у предков.
-	DefaultCounterpartyEffective *CounterpartyRef `protobuf:"bytes,19,opt,name=default_counterparty_effective,json=defaultCounterpartyEffective,proto3" json:"default_counterparty_effective,omitempty"`
+	DefaultAnalyticSetEffective *AnalyticSetRef `protobuf:"bytes,19,opt,name=default_analytic_set_effective,json=defaultAnalyticSetEffective,proto3" json:"default_analytic_set_effective,omitempty"`
 	// true у виртуального счета (группа торговых счетов): его нельзя выбрать в проводке. Только чтение:
 	// через AccountInput не задается и не меняется.
 	IsVirtual bool `protobuf:"varint,20,opt,name=is_virtual,json=isVirtual,proto3" json:"is_virtual,omitempty"`
@@ -997,30 +982,16 @@ func (x *Account) GetFullCode() string {
 	return ""
 }
 
-func (x *Account) GetCounterpartyRequired() InheritedFlag {
+func (x *Account) GetDefaultAnalyticSet() *AnalyticSetRef {
 	if x != nil {
-		return x.CounterpartyRequired
-	}
-	return InheritedFlag_INHERITED_FLAG_UNSPECIFIED
-}
-
-func (x *Account) GetCounterpartyRequiredEffective() bool {
-	if x != nil {
-		return x.CounterpartyRequiredEffective
-	}
-	return false
-}
-
-func (x *Account) GetDefaultCounterparty() *CounterpartyRef {
-	if x != nil {
-		return x.DefaultCounterparty
+		return x.DefaultAnalyticSet
 	}
 	return nil
 }
 
-func (x *Account) GetDefaultCounterpartyEffective() *CounterpartyRef {
+func (x *Account) GetDefaultAnalyticSetEffective() *AnalyticSetRef {
 	if x != nil {
-		return x.DefaultCounterpartyEffective
+		return x.DefaultAnalyticSetEffective
 	}
 	return nil
 }
@@ -1112,16 +1083,15 @@ const file_account_proto_rawDesc = "" +
 	"\vinvert_sign\x18\x03 \x01(\bR\n" +
 	"invertSign\"7\n" +
 	"\x11ListKindsResponse\x12\"\n" +
-	"\x05kinds\x18\x01 \x03(\v2\f.ledger.KindR\x05kinds\"\xcd\x02\n" +
+	"\x05kinds\x18\x01 \x03(\v2\f.ledger.KindR\x05kinds\"\x80\x02\n" +
 	"\fAccountInput\x12\x1b\n" +
 	"\tparent_id\x18\x01 \x01(\x03R\bparentId\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x1f\n" +
 	"\vcurrency_id\x18\x04 \x01(\tR\n" +
 	"currencyId\x12\x17\n" +
-	"\akind_id\x18\x05 \x01(\tR\x06kindId\x12J\n" +
-	"\x15counterparty_required\x18\x06 \x01(\x0e2\x15.ledger.InheritedFlagR\x14counterpartyRequired\x126\n" +
-	"\x17default_counterparty_id\x18\a \x01(\x03R\x15defaultCounterpartyId\x12:\n" +
+	"\akind_id\x18\x05 \x01(\tR\x06kindId\x125\n" +
+	"\x17default_analytic_set_id\x18\a \x01(\x03R\x14defaultAnalyticSetId\x12:\n" +
 	"\rmoney_account\x18\b \x01(\x0e2\x15.ledger.InheritedFlagR\fmoneyAccount\"V\n" +
 	"\x14UpdateAccountRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12.\n" +
@@ -1141,7 +1111,7 @@ const file_account_proto_rawDesc = "" +
 	"\x13ListAccountsRequest\"^\n" +
 	"\fCurrencyPair\x12(\n" +
 	"\x10from_currency_id\x18\x01 \x01(\tR\x0efromCurrencyId\x12$\n" +
-	"\x0eto_currency_id\x18\x02 \x01(\tR\ftoCurrencyId\"\xaa\a\n" +
+	"\x0eto_currency_id\x18\x02 \x01(\tR\ftoCurrencyId\"\x92\x06\n" +
 	"\aAccount\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05level\x18\x02 \x01(\x05R\x05level\x12!\n" +
@@ -1159,11 +1129,9 @@ const file_account_proto_rawDesc = "" +
 	"\x0ehas_operations\x18\r \x01(\bR\rhasOperations\x12\x1d\n" +
 	"\n" +
 	"is_trading\x18\x0e \x01(\bR\tisTrading\x12\x1b\n" +
-	"\tfull_code\x18\x0f \x01(\tR\bfullCode\x12J\n" +
-	"\x15counterparty_required\x18\x10 \x01(\x0e2\x15.ledger.InheritedFlagR\x14counterpartyRequired\x12F\n" +
-	"\x1fcounterparty_required_effective\x18\x11 \x01(\bR\x1dcounterpartyRequiredEffective\x12J\n" +
-	"\x14default_counterparty\x18\x12 \x01(\v2\x17.ledger.CounterpartyRefR\x13defaultCounterparty\x12]\n" +
-	"\x1edefault_counterparty_effective\x18\x13 \x01(\v2\x17.ledger.CounterpartyRefR\x1cdefaultCounterpartyEffective\x12\x1d\n" +
+	"\tfull_code\x18\x0f \x01(\tR\bfullCode\x12H\n" +
+	"\x14default_analytic_set\x18\x12 \x01(\v2\x16.ledger.AnalyticSetRefR\x12defaultAnalyticSet\x12[\n" +
+	"\x1edefault_analytic_set_effective\x18\x13 \x01(\v2\x16.ledger.AnalyticSetRefR\x1bdefaultAnalyticSetEffective\x12\x1d\n" +
 	"\n" +
 	"is_virtual\x18\x14 \x01(\bR\tisVirtual\x12:\n" +
 	"\rmoney_account\x18\x15 \x01(\x0e2\x15.ledger.InheritedFlagR\fmoneyAccount\x126\n" +
@@ -1215,42 +1183,40 @@ var file_account_proto_goTypes = []any{
 	(*ListAccountsResponse)(nil),  // 15: ledger.ListAccountsResponse
 	(*Violation)(nil),             // 16: ledger.Violation
 	(*Currency)(nil),              // 17: ledger.Currency
-	(*CounterpartyRef)(nil),       // 18: ledger.CounterpartyRef
+	(*AnalyticSetRef)(nil),        // 18: ledger.AnalyticSetRef
 }
 var file_account_proto_depIdxs = []int32{
 	2,  // 0: ledger.AccountUsage.items:type_name -> ledger.AccountUsageItem
 	16, // 1: ledger.AccountUsage.warnings:type_name -> ledger.Violation
 	5,  // 2: ledger.ListKindsResponse.kinds:type_name -> ledger.Kind
-	0,  // 3: ledger.AccountInput.counterparty_required:type_name -> ledger.InheritedFlag
-	0,  // 4: ledger.AccountInput.money_account:type_name -> ledger.InheritedFlag
-	7,  // 5: ledger.UpdateAccountRequest.account:type_name -> ledger.AccountInput
-	14, // 6: ledger.AccountResult.account:type_name -> ledger.Account
-	16, // 7: ledger.AccountResult.violations:type_name -> ledger.Violation
-	16, // 8: ledger.DeleteAccountResponse.violations:type_name -> ledger.Violation
-	17, // 9: ledger.Account.currency:type_name -> ledger.Currency
-	13, // 10: ledger.Account.missing_rates:type_name -> ledger.CurrencyPair
-	0,  // 11: ledger.Account.counterparty_required:type_name -> ledger.InheritedFlag
-	18, // 12: ledger.Account.default_counterparty:type_name -> ledger.CounterpartyRef
-	18, // 13: ledger.Account.default_counterparty_effective:type_name -> ledger.CounterpartyRef
-	0,  // 14: ledger.Account.money_account:type_name -> ledger.InheritedFlag
-	14, // 15: ledger.ListAccountsResponse.accounts:type_name -> ledger.Account
-	12, // 16: ledger.AccountService.ListAccounts:input_type -> ledger.ListAccountsRequest
-	4,  // 17: ledger.AccountService.ListKinds:input_type -> ledger.ListKindsRequest
-	7,  // 18: ledger.AccountService.CreateAccount:input_type -> ledger.AccountInput
-	8,  // 19: ledger.AccountService.UpdateAccount:input_type -> ledger.UpdateAccountRequest
-	1,  // 20: ledger.AccountService.GetAccountUsage:input_type -> ledger.AccountUsageRequest
-	9,  // 21: ledger.AccountService.DeleteAccount:input_type -> ledger.DeleteAccountRequest
-	15, // 22: ledger.AccountService.ListAccounts:output_type -> ledger.ListAccountsResponse
-	6,  // 23: ledger.AccountService.ListKinds:output_type -> ledger.ListKindsResponse
-	10, // 24: ledger.AccountService.CreateAccount:output_type -> ledger.AccountResult
-	10, // 25: ledger.AccountService.UpdateAccount:output_type -> ledger.AccountResult
-	3,  // 26: ledger.AccountService.GetAccountUsage:output_type -> ledger.AccountUsage
-	11, // 27: ledger.AccountService.DeleteAccount:output_type -> ledger.DeleteAccountResponse
-	22, // [22:28] is the sub-list for method output_type
-	16, // [16:22] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	0,  // 3: ledger.AccountInput.money_account:type_name -> ledger.InheritedFlag
+	7,  // 4: ledger.UpdateAccountRequest.account:type_name -> ledger.AccountInput
+	14, // 5: ledger.AccountResult.account:type_name -> ledger.Account
+	16, // 6: ledger.AccountResult.violations:type_name -> ledger.Violation
+	16, // 7: ledger.DeleteAccountResponse.violations:type_name -> ledger.Violation
+	17, // 8: ledger.Account.currency:type_name -> ledger.Currency
+	13, // 9: ledger.Account.missing_rates:type_name -> ledger.CurrencyPair
+	18, // 10: ledger.Account.default_analytic_set:type_name -> ledger.AnalyticSetRef
+	18, // 11: ledger.Account.default_analytic_set_effective:type_name -> ledger.AnalyticSetRef
+	0,  // 12: ledger.Account.money_account:type_name -> ledger.InheritedFlag
+	14, // 13: ledger.ListAccountsResponse.accounts:type_name -> ledger.Account
+	12, // 14: ledger.AccountService.ListAccounts:input_type -> ledger.ListAccountsRequest
+	4,  // 15: ledger.AccountService.ListKinds:input_type -> ledger.ListKindsRequest
+	7,  // 16: ledger.AccountService.CreateAccount:input_type -> ledger.AccountInput
+	8,  // 17: ledger.AccountService.UpdateAccount:input_type -> ledger.UpdateAccountRequest
+	1,  // 18: ledger.AccountService.GetAccountUsage:input_type -> ledger.AccountUsageRequest
+	9,  // 19: ledger.AccountService.DeleteAccount:input_type -> ledger.DeleteAccountRequest
+	15, // 20: ledger.AccountService.ListAccounts:output_type -> ledger.ListAccountsResponse
+	6,  // 21: ledger.AccountService.ListKinds:output_type -> ledger.ListKindsResponse
+	10, // 22: ledger.AccountService.CreateAccount:output_type -> ledger.AccountResult
+	10, // 23: ledger.AccountService.UpdateAccount:output_type -> ledger.AccountResult
+	3,  // 24: ledger.AccountService.GetAccountUsage:output_type -> ledger.AccountUsage
+	11, // 25: ledger.AccountService.DeleteAccount:output_type -> ledger.DeleteAccountResponse
+	20, // [20:26] is the sub-list for method output_type
+	14, // [14:20] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_account_proto_init() }

@@ -13,8 +13,6 @@ import (
 type inventShell interface {
 	ListInventOperations(ctx context.Context) ([]ledger.InventOperation, error)
 	ListInventJournals(ctx context.Context, f ledger.InventFilter) ([]ledger.InventJournal, error)
-	ResolveInventDefaults(ctx context.Context, op ledger.InventOperationID, counterparty ledger.CounterpartyID,
-		location ledger.LocationID, currency ledger.CurrencyID) (ledger.InventDefaults, error)
 	CreateInventJournal(ctx context.Context, in ledger.InventInput) (ledger.InventJournal, []ledger.Violation, error)
 	UpdateInventJournal(ctx context.Context, id ledger.InventJournalID,
 		in ledger.InventInput) (ledger.InventJournal, []ledger.Violation, error)
@@ -65,19 +63,6 @@ func (s *InventService) ListInventJournals(ctx context.Context,
 	return res, nil
 }
 
-// ResolveInventDefaults подбирает парный счет по умолчанию для ввода журнала.
-func (s *InventService) ResolveInventDefaults(ctx context.Context,
-	req *ledgerpb.ResolveInventDefaultsRequest) (*ledgerpb.ResolveInventDefaultsResponse, error) {
-	d, err := s.shell.ResolveInventDefaults(ctx, ledger.InventOperationID(req.GetOperationId()),
-		ledger.CounterpartyID(req.GetCounterpartyId()), ledger.LocationID(req.GetLocationId()),
-		ledger.CurrencyID(req.GetCurrencyId()))
-	if err != nil {
-		return nil, err
-	}
-	return &ledgerpb.ResolveInventDefaultsResponse{PairAccount: accountRefToProto(d.PairAccount.AccountRef),
-		PairCurrency: inventCurrencyToProto(d.PairAccount)}, nil
-}
-
 // CreateInventJournal добавляет журнал; при нарушениях возвращает их, ничего не сохраняя.
 func (s *InventService) CreateInventJournal(ctx context.Context, req *ledgerpb.InventJournalInput) (*ledgerpb.InventJournalResult, error) {
 	return respond(inventResult)(s.shell.CreateInventJournal(ctx, inventInput(req)))
@@ -122,7 +107,7 @@ func inventInput(req *ledgerpb.InventJournalInput) ledger.InventInput {
 			Amount: ledger.Amount(l.GetAmount())}
 	}
 	return ledger.InventInput{DateTime: req.GetDateTime(), Note: req.GetNote(),
-		OperationID: ledger.InventOperationID(req.GetOperationId()), CounterpartyID: ledger.CounterpartyID(req.GetCounterpartyId()),
+		OperationID: ledger.InventOperationID(req.GetOperationId()), AnalyticSetID: ledger.AnalyticSetID(req.GetAnalyticSetId()),
 		FromLocationID: ledger.LocationID(req.GetFromLocationId()), ToLocationID: ledger.LocationID(req.GetToLocationId()),
 		FromAccountID: ledger.AccountID(req.GetFromAccountId()), ToAccountID: ledger.AccountID(req.GetToAccountId()),
 		CurrencyID: ledger.CurrencyID(req.GetCurrencyId()), AmountSum: ledger.Amount(req.GetAmountSum()), Lines: lines}
@@ -173,8 +158,8 @@ func inventJournalToProto(j ledger.InventJournal) *ledgerpb.InventJournal {
 		AmountCurrency:      optionalCurrencyToProto(j.AmountCurrency),
 		FromLocationAccount: accountRefToProto(j.FromStock.AccountRef), FromLocationCurrency: optionalCurrencyToProto(j.FromStock.Currency),
 		ToLocationAccount: accountRefToProto(j.ToStock.AccountRef), ToLocationCurrency: optionalCurrencyToProto(j.ToStock.Currency)}
-	if j.Counterparty.ID != 0 {
-		res.Counterparty = counterpartyRefToProto(j.Counterparty)
+	if j.AnalyticSet.ID != 0 {
+		res.AnalyticSet = analyticSetRefToProto(j.AnalyticSet)
 	}
 	return res
 }

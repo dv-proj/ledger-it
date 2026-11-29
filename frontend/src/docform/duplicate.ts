@@ -39,7 +39,7 @@ export function duplicateNote(src: DuplicateSource, tr: (key: MessageKey, params
 
 export function inventDuplicateInput(j: InventJournal, note: string): InventJournalInput {
   return {
-    date_time: NOW, note, operation_id: j.operation?.id || 'income', counterparty_id: j.counterparty?.id ?? '0',
+    date_time: NOW, note, operation_id: j.operation?.id || 'income', analytic_set_id: j.analytic_set?.id ?? '0',
     from_location_id: j.from_location?.id ?? '0', from_account_id: j.from_account?.id ?? '0',
     to_location_id: j.to_location?.id ?? '0', to_account_id: j.to_account?.id ?? '0', amount_sum: j.amount_sum, currency_id: j.currency?.id ?? '',
     lines: j.lines.map((l) => ({item_id: l.item?.id ?? '0', qty: l.qty, amount: l.amount})),
@@ -48,21 +48,21 @@ export function inventDuplicateInput(j: InventJournal, note: string): InventJour
 
 export function purchDuplicateInput(p: PurchTable, note: string): PurchTableInput {
   return {
-    date_time: NOW, note, counterparty_id: p.counterparty?.id ?? '0', location_id: p.location?.id ?? '0', account_id: p.account?.id ?? '0', location_amount: p.location_amount,
+    date_time: NOW, note, analytic_set_id: p.analytic_set?.id ?? '0', location_id: p.location?.id ?? '0', account_id: p.account?.id ?? '0', location_amount: p.location_amount,
     lines: p.lines.map((l) => ({item_id: l.item?.id ?? '0', qty: l.qty, amount: l.amount, expensed: l.expensed})),
   }
 }
 
 export function salesDuplicateInput(s: SalesTable, note: string): SalesTableInput {
   return {
-    date_time: NOW, note, counterparty_id: s.counterparty?.id ?? '0', location_id: s.location?.id ?? '0', account_id: s.account?.id ?? '0', location_amount: s.location_amount,
+    date_time: NOW, note, analytic_set_id: s.analytic_set?.id ?? '0', location_id: s.location?.id ?? '0', account_id: s.account?.id ?? '0', location_amount: s.location_amount,
     lines: s.lines.map((l) => ({item_id: l.item?.id ?? '0', qty: l.qty, amount: l.amount})),
   }
 }
 
 export function exchangeDuplicateInput(e: Exchange, note: string): ExchangeInput {
   return {
-    date_time: NOW, note, counterparty_id: e.counterparty?.id ?? '0',
+    date_time: NOW, note, analytic_set_id: e.analytic_set?.id ?? '0',
     from_account_id: e.from_account?.id ?? '0', from_amount: e.from_amount, to_account_id: e.to_account?.id ?? '0', to_amount: e.to_amount,
   }
 }
@@ -71,7 +71,7 @@ export function batchDuplicateInput(b: Batch, note: string): BatchInput {
   return {
     id: '0', date_time: NOW, notes: note, operation_id: b.operation?.id ?? '',
     lines: b.lines.map((l) => ({
-      account_id: l.account_id, amount: l.amount, counterparty_id: l.counterparty?.id ?? '0', location_id: l.location?.id ?? '0', item_id: l.item?.id ?? '0', qty: l.qty, note: l.note,
+      account_id: l.account_id, amount: l.amount, analytic_set_id: l.analytic_set?.id ?? '0', location_id: l.location?.id ?? '0', item_id: l.item?.id ?? '0', qty: l.qty, note: l.note,
     })),
   }
 }

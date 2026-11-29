@@ -5,7 +5,7 @@
 // source: batch.proto
 
 /* eslint-disable */
-import { CounterpartyRef, Currency, ItemType, LocationRef, UnitRef, Violation } from "./common";
+import { AnalyticSetRef, Currency, ItemType, LocationRef, UnitRef, Violation } from "./common";
 
 export const protobufPackage = "ledger";
 
@@ -88,10 +88,10 @@ export interface ListBatchesRequest {
   /** Фильтр по признаку проведения. */
   posted: PostedFilter;
   /**
-   * Операции, в проводках которых участвует контрагент или любой его подчиненный; 0 - любые.
+   * Операции, в проводках которых участвует этот набор аналитик; 0 - любые.
    * Операция показывается целиком.
    */
-  counterparty_id: string;
+  analytic_set_id: string;
   /** Типы операций (множественный выбор, значения из ListOperations); пусто - любые. */
   operation_ids: string[];
   /**
@@ -115,9 +115,9 @@ export interface BatchLine {
   /** Валюта счета; пусто, если счет не выбран. */
   currency: Currency | undefined;
   amount: string;
-  /** Контрагент проводки; пусто (id = 0), если не выбран. */
-  counterparty:
-    | CounterpartyRef
+  /** Набор аналитик проводки; пусто (id = 0), если не выбран. */
+  analytic_set:
+    | AnalyticSetRef
     | undefined;
   /** Место хранения проводки; пусто, если не выбрано. */
   location:
@@ -174,8 +174,8 @@ export interface BatchLineInput {
   /** 0 - счет не выбран. */
   account_id: string;
   amount: string;
-  /** 0 - контрагент не выбран. */
-  counterparty_id: string;
+  /** 0 - набор аналитик не выбран. */
+  analytic_set_id: string;
   /** 0 - место хранения не выбрано. */
   location_id: string;
   /** 0 - номенклатура не выбрана. */
@@ -209,7 +209,7 @@ export interface BatchIdRequest {
 /**
  * BatchResult - итог сохранения/проведения/снятия: операция в актуальном виде либо нарушения.
  * Поля нарушений: "date_time", "operation_id", "lines" (операция в целом) и "lines[i].account_id" /
- * "lines[i].amount" / "lines[i].counterparty_id" / "lines[i].item_id" / "lines[i].location_id" / "lines[i].qty" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
+ * "lines[i].amount" / "lines[i].analytic_set_id" / "lines[i].item_id" / "lines[i].location_id" / "lines[i].qty" (i - номер строки в отправленном списке, с 0). Ключи (параметры в скобках):
  * error.batch_date_invalid, error.batch_operation_unknown {id}, error.batch_account_unknown {id},
  * error.batch_lines_required, error.batch_account_required, error.batch_account_not_leaf {code},
  * error.batch_unbalanced {currency_id, sum, denom} (сумма строк в валюте не нулевая),
@@ -217,9 +217,7 @@ export interface BatchIdRequest {
  * error.batch_rate_sign {from, to} (суммы строк по обычным счетам в двух валютах должны быть ненулевыми и
  * разного знака), error.batch_already_posted, error.batch_not_posted,
  * error.batch_virtual_account (поле "lines[i].account_id": виртуальный счет в строке; при сохранении и проведении),
- * error.batch_counterparty_unknown {id} (при сохранении), error.batch_counterparty_required (признак
- * счета «Да», контрагента нет) и error.batch_counterparty_forbidden (признак «Нет», контрагент есть) -
- * два последних при проведении, для строк с выбранным счетом.
+ * error.batch_analytic_set_unknown {id} (при сохранении).
  *
  * Номенклатура, место хранения и количество строки (при сохранении проверяется только существование):
  * error.line_item_unknown {id} и error.line_location_unknown {id} (поля "lines[i].item_id" и
@@ -333,10 +331,10 @@ export const ListBatchesRequest: MessageFns<ListBatchesRequest> = {
         ? globalThis.String(object.account_id)
         : "0",
       posted: isSet(object.posted) ? postedFilterFromJSON(object.posted) : 0,
-      counterparty_id: isSet(object.counterpartyId)
-        ? globalThis.String(object.counterpartyId)
-        : isSet(object.counterparty_id)
-        ? globalThis.String(object.counterparty_id)
+      analytic_set_id: isSet(object.analyticSetId)
+        ? globalThis.String(object.analyticSetId)
+        : isSet(object.analytic_set_id)
+        ? globalThis.String(object.analytic_set_id)
         : "0",
       operation_ids: globalThis.Array.isArray(object?.operationIds)
         ? object.operationIds.map((e: any) => globalThis.String(e))
@@ -361,8 +359,8 @@ export const ListBatchesRequest: MessageFns<ListBatchesRequest> = {
     if (message.posted !== 0) {
       obj.posted = postedFilterToJSON(message.posted);
     }
-    if (message.counterparty_id !== "0") {
-      obj.counterpartyId = message.counterparty_id;
+    if (message.analytic_set_id !== "0") {
+      obj.analyticSetId = message.analytic_set_id;
     }
     if (message.operation_ids?.length) {
       obj.operationIds = message.operation_ids;
@@ -395,7 +393,11 @@ export const BatchLine: MessageFns<BatchLine> = {
         : "",
       currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
-      counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
+      analytic_set: isSet(object.analyticSet)
+        ? AnalyticSetRef.fromJSON(object.analyticSet)
+        : isSet(object.analytic_set)
+        ? AnalyticSetRef.fromJSON(object.analytic_set)
+        : undefined,
       location: isSet(object.location) ? LocationRef.fromJSON(object.location) : undefined,
       item: isSet(object.item) ? BatchLineItem.fromJSON(object.item) : undefined,
       qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
@@ -428,8 +430,8 @@ export const BatchLine: MessageFns<BatchLine> = {
     if (message.amount !== "0") {
       obj.amount = message.amount;
     }
-    if (message.counterparty !== undefined) {
-      obj.counterparty = CounterpartyRef.toJSON(message.counterparty);
+    if (message.analytic_set !== undefined) {
+      obj.analyticSet = AnalyticSetRef.toJSON(message.analytic_set);
     }
     if (message.location !== undefined) {
       obj.location = LocationRef.toJSON(message.location);
@@ -565,10 +567,10 @@ export const BatchLineInput: MessageFns<BatchLineInput> = {
         ? globalThis.String(object.account_id)
         : "0",
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
-      counterparty_id: isSet(object.counterpartyId)
-        ? globalThis.String(object.counterpartyId)
-        : isSet(object.counterparty_id)
-        ? globalThis.String(object.counterparty_id)
+      analytic_set_id: isSet(object.analyticSetId)
+        ? globalThis.String(object.analyticSetId)
+        : isSet(object.analytic_set_id)
+        ? globalThis.String(object.analytic_set_id)
         : "0",
       location_id: isSet(object.locationId)
         ? globalThis.String(object.locationId)
@@ -593,8 +595,8 @@ export const BatchLineInput: MessageFns<BatchLineInput> = {
     if (message.amount !== "0") {
       obj.amount = message.amount;
     }
-    if (message.counterparty_id !== "0") {
-      obj.counterpartyId = message.counterparty_id;
+    if (message.analytic_set_id !== "0") {
+      obj.analyticSetId = message.analytic_set_id;
     }
     if (message.location_id !== "0") {
       obj.locationId = message.location_id;

@@ -61,10 +61,8 @@ type PostingLine struct {
 	// Currency - валюта счета.
 	Currency Currency
 	Amount   Amount
-	// Counterparty - контрагент проводки; 0 - не выбран.
-	Counterparty CounterpartyID
-	// CounterpartyRequired - действующий признак счета "вести по контрагентам" (см. AccountRow).
-	CounterpartyRequired bool
+	// AnalyticSet - набор аналитик проводки; 0 - не задан.
+	AnalyticSet AnalyticSetID
 	// Item - номенклатура проводки; 0 - не выбрана. ItemType - ее тип (пусто, если номенклатуры нет).
 	Item     ItemID
 	ItemType ItemTypeID
@@ -84,7 +82,7 @@ type PostingPlan struct {
 }
 
 // PlanPosting проверяет сохраненные проводки операции типа op на дату dateTime и строит план проведения.
-// Сначала - структурные правила (дата, счет и сумма каждой строки, виртуальный счет, контрагент строки с
+// Сначала - структурные правила (дата, счет и сумма каждой строки, виртуальный счет, набор аналитик строки с
 // выбранным счетом по действующему признаку счета, номенклатура, место хранения и количество строки, не меньше
 // двух полных строк); при их нарушении дальнейшие правила не проверяются. Затем - правила типа:
 //   - general: проводки не более чем в двух валютах (валюта проводки - валюта счета), сумма проводок в каждой
@@ -217,7 +215,7 @@ func absAmount(a Amount) (Amount, error) {
 }
 
 // postingLineViolations проверяет каждую строку (счет выбран; нулевая сумма допустима) и число полных строк. У
-// операции закрытия периода (closing) число строк и контрагент строки не проверяются.
+// операции закрытия периода (closing) число строк не проверяется.
 func postingLineViolations(lines []PostingLine, closing bool) []Violation {
 	var vs []Violation
 	complete := 0
@@ -230,9 +228,6 @@ func postingLineViolations(lines []PostingLine, closing bool) []Violation {
 			if l.Virtual {
 				vs = append(vs, BatchVirtualAccount(l.Index))
 			}
-			if !closing {
-				vs = append(vs, counterpartyViolations(l)...)
-			}
 		}
 		vs = append(vs, StockLineViolations(l)...)
 	}
@@ -241,19 +236,6 @@ func postingLineViolations(lines []PostingLine, closing bool) []Violation {
 			Message: fmt.Sprintf("batch has %d complete lines, want at least 2", complete)})
 	}
 	return vs
-}
-
-// counterpartyViolations проверяет контрагента строки с выбранным счетом: признак счета "да" - контрагент
-// обязателен; при "нет" (в том числе по умолчанию) контрагента указывать можно. Запрещен он только в строке
-// торгового счета, у которого действующий признак не "да" (торговый счет наследует признак группы).
-func counterpartyViolations(l PostingLine) []Violation {
-	switch {
-	case l.CounterpartyRequired && l.Counterparty == 0:
-		return []Violation{BatchCounterpartyRequired(l.Index)}
-	case l.Trading && !l.CounterpartyRequired && l.Counterparty != 0:
-		return []Violation{BatchCounterpartyForbidden(l.Index)}
-	}
-	return nil
 }
 
 // sortedCurrencies возвращает ключи по возрастанию кода валюты.

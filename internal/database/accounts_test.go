@@ -233,7 +233,7 @@ func TestListAccountsMissingRates(t *testing.T) {
 
 func TestListKindsOrderAndNames(t *testing.T) {
 	env := accountEnv(t)
-	if err := env.exec(`INSERT INTO account_kind (id, name, sort_order) VALUES ('zeta', 'Z', 0), ('alpha', 'A', 0)`); err != nil {
+	if err := env.exec(`INSERT INTO account_kind (id, name, sort_order) VALUES ('zeta', 'Z', 1), ('alpha', 'A', 0)`); err != nil {
 		t.Fatalf("insert kinds: %v", err)
 	}
 	got, err := env.svc.ListKinds(env.ctx)

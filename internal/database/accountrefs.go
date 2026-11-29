@@ -9,33 +9,26 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// nearestAncestorValue возвращает выражение значения столбца col таблицы вложенных множеств table для строки
-// с псевдонимом alias: собственное значение либо значение ближайшего предка (по вложенным множествам) с
-// заданным значением; иначе NULL.
-func nearestAncestorValue(table, col, alias string) string {
-	return `(SELECT p.` + col + ` FROM ` + table + ` p WHERE p.lft <= ` + alias + `.lft AND p.rgt >= ` + alias +
-		`.rgt AND p.` + col + ` IS NOT NULL ORDER BY p.lft DESC LIMIT 1)`
+// groupAncestorValue возвращает выражение значения столбца col группы номенклатуры с псевдонимом g: собственное
+// значение либо значение ближайшего предка (по вложенным множествам) с заданным значением; иначе NULL.
+func groupAncestorValue(col string) string {
+	return `(SELECT p.` + col + ` FROM item_group p WHERE p.lft <= g.lft AND p.rgt >= g.rgt AND p.` + col +
+		` IS NOT NULL ORDER BY p.lft DESC LIMIT 1)`
 }
 
-// effectiveIncomeAccountID - выражение id действующего счета источника поступлений контрагента с псевдонимом c.
-var effectiveIncomeAccountID = nearestAncestorValue("counterparty", "income_account_id", "c")
-
-// effectiveWriteoffAccountID - выражение id действующего счета списания контрагента с псевдонимом c.
-var effectiveWriteoffAccountID = nearestAncestorValue("counterparty", "writeoff_account_id", "c")
-
 // effectiveExpenseAccountID - выражение id действующего счета расходов группы номенклатуры с псевдонимом g.
-var effectiveExpenseAccountID = nearestAncestorValue("item_group", "expense_account_id", "g")
+var effectiveExpenseAccountID = groupAncestorValue("expense_account_id")
 
 // effectiveGroupIncomeAccountID - выражение id действующего счета дохода группы номенклатуры с псевдонимом g.
-var effectiveGroupIncomeAccountID = nearestAncestorValue("item_group", "income_account_id", "g")
+var effectiveGroupIncomeAccountID = groupAncestorValue("income_account_id")
 
 // effectiveGroupCostAccountID - выражение id действующего счета себестоимости продаж группы номенклатуры с
 // псевдонимом g.
-var effectiveGroupCostAccountID = nearestAncestorValue("item_group", "cost_account_id", "g")
+var effectiveGroupCostAccountID = groupAncestorValue("cost_account_id")
 
 // effectiveExpenseOnPurchase - выражение действующего признака группы номенклатуры "сразу в расход" с псевдонимом g
 // (NULL, если ни у группы, ни у предков он не задан).
-var effectiveExpenseOnPurchase = nearestAncestorValue("item_group", "expense_on_purchase", "g")
+var effectiveExpenseOnPurchase = groupAncestorValue("expense_on_purchase")
 
 // nullAccountRef - столбцы краткого описания счета (id, полный код, название), полученные LEFT JOIN: у
 // незаданного счета все три NULL.

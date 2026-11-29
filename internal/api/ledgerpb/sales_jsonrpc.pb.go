@@ -11,19 +11,17 @@ import (
 
 // Имена методов JSON-RPC сервиса SalesService.
 const (
-	SalesServiceListSalesTablesMethod      = "ledger.SalesService.ListSalesTables"
-	SalesServiceResolveSalesDefaultsMethod = "ledger.SalesService.ResolveSalesDefaults"
-	SalesServiceCreateSalesTableMethod     = "ledger.SalesService.CreateSalesTable"
-	SalesServiceUpdateSalesTableMethod     = "ledger.SalesService.UpdateSalesTable"
-	SalesServiceDeleteSalesTableMethod     = "ledger.SalesService.DeleteSalesTable"
-	SalesServicePostSalesTableMethod       = "ledger.SalesService.PostSalesTable"
-	SalesServiceUnpostSalesTableMethod     = "ledger.SalesService.UnpostSalesTable"
+	SalesServiceListSalesTablesMethod  = "ledger.SalesService.ListSalesTables"
+	SalesServiceCreateSalesTableMethod = "ledger.SalesService.CreateSalesTable"
+	SalesServiceUpdateSalesTableMethod = "ledger.SalesService.UpdateSalesTable"
+	SalesServiceDeleteSalesTableMethod = "ledger.SalesService.DeleteSalesTable"
+	SalesServicePostSalesTableMethod   = "ledger.SalesService.PostSalesTable"
+	SalesServiceUnpostSalesTableMethod = "ledger.SalesService.UnpostSalesTable"
 )
 
 // SalesServiceServer - серверная часть сервиса SalesService.
 type SalesServiceServer interface {
 	ListSalesTables(ctx context.Context, req *ListSalesTablesRequest) (*ListSalesTablesResponse, error)
-	ResolveSalesDefaults(ctx context.Context, req *ResolveSalesDefaultsRequest) (*ResolveSalesDefaultsResponse, error)
 	CreateSalesTable(ctx context.Context, req *SalesTableInput) (*SalesTableResult, error)
 	UpdateSalesTable(ctx context.Context, req *UpdateSalesTableRequest) (*SalesTableResult, error)
 	DeleteSalesTable(ctx context.Context, req *SalesTableIdRequest) (*DeleteSalesTableResponse, error)
@@ -39,13 +37,6 @@ func RegisterSalesServiceServer(r jsonrpc.Registrar, srv SalesServiceServer) {
 			return nil, err
 		}
 		return srv.ListSalesTables(ctx, req)
-	})
-	r.Register(SalesServiceResolveSalesDefaultsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
-		req := new(ResolveSalesDefaultsRequest)
-		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
-			return nil, err
-		}
-		return srv.ResolveSalesDefaults(ctx, req)
 	})
 	r.Register(SalesServiceCreateSalesTableMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
 		req := new(SalesTableInput)

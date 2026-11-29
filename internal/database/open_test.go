@@ -135,7 +135,7 @@ func TestOpenNewerVersion(t *testing.T) {
 	if verr.DBVersion != newer || verr.AppVersion != newer-3 {
 		t.Errorf("versions = %+v", verr)
 	}
-	if want := "database schema version 37 is newer than supported version 34: update the application"; verr.Error() != want {
+	if want := "database schema version 39 is newer than supported version 36: update the application"; verr.Error() != want {
 		t.Errorf("message = %q", verr.Error())
 	}
 	if !bytes.Equal(before, readFile(t, string(path))) {
@@ -219,10 +219,10 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	}
 	strict := queryInt(t, db, "SELECT count(*) FROM pragma_table_list WHERE schema = 'main' AND strict = 1 "+
 		"AND name IN ('currency', 'settings', 'account_kind', 'ledger_accounts', 'exchange_rates', "+
-		"'ledger_operation', 'ledger_batch', 'ledger_trans', 'counterparty', 'location', 'item_group', 'item_type', 'unit', "+
+		"'ledger_operation', 'ledger_batch', 'ledger_trans', 'location', 'item_group', 'item_type', 'unit', "+
 		"'item', 'item_stocks', 'invent_operation', 'invent_journal', 'invent_trans')")
-	if strict != 18 {
-		t.Errorf("strict tables = %d, want 18", strict)
+	if strict != 17 {
+		t.Errorf("strict tables = %d, want 17", strict)
 	}
 	if _, err = p.DownTo(env.ctx, 0); err != nil {
 		t.Fatal(err)

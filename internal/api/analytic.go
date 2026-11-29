@@ -174,7 +174,7 @@ func analyticValueResult(v ledger.AnalyticValue, vs []ledger.Violation) *ledgerp
 }
 
 // analyticValueToProto переводит значение аналитики в сообщение API; полный код - внутренний (через '~'), как у
-// контрагентов: разделитель кодов БД подставляет интерфейс.
+// наборов аналитик: разделитель кодов БД подставляет интерфейс.
 func analyticValueToProto(v ledger.AnalyticValue) *ledgerpb.AnalyticValue {
 	return &ledgerpb.AnalyticValue{Id: int64(v.ID), AnalyticId: int64(v.Analytic), Level: v.Level,
 		HasChildren: v.HasChildren, ParentId: int64(v.ParentID), Code: string(v.Code), FullCode: v.FullCode, Name: v.Name}
@@ -193,4 +193,9 @@ func analyticSetToProto(s ledger.AnalyticSet) *ledgerpb.AnalyticSet {
 		Items: mapSlice(s.Items, func(it ledger.AnalyticSetItem) *ledgerpb.AnalyticSetItem {
 			return &ledgerpb.AnalyticSetItem{AnalyticId: int64(it.Analytic), Value: analyticValueToProto(it.Value)}
 		})}
+}
+
+// analyticSetRefToProto переводит краткие сведения о наборе аналитик проводки или документа в сообщение API.
+func analyticSetRefToProto(r ledger.AnalyticSetRef) *ledgerpb.AnalyticSetRef {
+	return &ledgerpb.AnalyticSetRef{Id: int64(r.ID), Code: r.Code, Name: r.Name}
 }

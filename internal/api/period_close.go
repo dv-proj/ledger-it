@@ -60,7 +60,7 @@ func (s *PeriodCloseService) PreviewPeriodClose(ctx context.Context,
 		Warnings:       validationResult(p.Warnings).Violations}
 	for i, l := range p.Lines {
 		res.Lines[i] = &ledgerpb.PeriodCloseLine{Account: accountRefToProto(l.Account),
-			Counterparty: counterpartyRefToProto(l.Counterparty), Currency: currencyToProto(l.Currency), Amount: int64(l.Amount),
+			AnalyticSet: analyticSetRefToProto(l.AnalyticSet), Currency: currencyToProto(l.Currency), Amount: int64(l.Amount),
 			NewAccount: l.NewAccount}
 	}
 	return res, nil

@@ -2,7 +2,7 @@ import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {useEnums} from '@/enums/store'
 import {PostedFilter} from '@/api/gen/batch'
-import {accountService, batchService, counterpartyService, databaseService, itemService, locationService} from '@/api/rpc'
+import {accountService, batchService, analyticService, databaseService, itemService, locationService} from '@/api/rpc'
 import {choose, pickerLabel, pressBrowse} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
@@ -11,12 +11,12 @@ import {batchFocusRequest, postBatchFocusRequest} from './focusRequest'
 import BatchesTab from './BatchesTab.vue'
 import {BATCH_FILTER_DEBOUNCE_MS, resetBatchFilter} from './batchesList'
 import {useBatchCollapse} from './collapse'
-import {accounts, batch, counterparties, line, settings} from './testData'
+import {accounts, batch, analyticSets, line, settings} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   accountService: {listKinds: vi.fn(), listAccounts: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   databaseService: {getSettings: vi.fn()},
   itemService: {listItems: vi.fn()},
   locationService: {listLocations: vi.fn()},
@@ -56,7 +56,7 @@ describe('BatchesTab', () => {
     dialogs.closeCurrencies()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(itemService.listItems).mockResolvedValue({items: []})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: []})
     vi.mocked(batchService.listBatches).mockResolvedValue({batches: [batch('1'), posted]})
@@ -77,7 +77,7 @@ describe('BatchesTab', () => {
 
   it('renders operations with nested lines in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time / account', 'Operation / currency', 'Debit', 'Credit', 'Posted / counterparty', 'Warehouse', 'Item', 'Qty', 'Notes'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time / account', 'Operation / currency', 'Debit', 'Credit', 'Posted / analytics', 'Warehouse', 'Item', 'Qty', 'Notes'])
     const rows = w.findAll('tbody tr')
     expect(rows).toHaveLength(6)
     expect(rows[0]!.classes()).toContain('batch')
@@ -90,7 +90,7 @@ describe('BatchesTab', () => {
     expect(rows[3]!.findAll('td')[5]!.text()).toBe('Posted')
     const req = vi.mocked(batchService.listBatches).mock.calls[0]![0]
     expect(req.account_id).toBe('0')
-    expect(req.counterparty_id).toBe('0')
+    expect(req.analytic_set_id).toBe('0')
     expect(req.date_from).toMatch(/^\d{14}$/)
     expect(req.date_to).toMatch(/^\d{14}$/)
     expect(Number(req.date_to)).toBeGreaterThan(Number(req.date_from))
@@ -147,9 +147,9 @@ describe('BatchesTab', () => {
     expect(w.find('tr.selected').findAll('td')[0]!.text()).toBe('2')
   })
 
-  it('shows the counterparty of a line in the posted column and line notes in the notes column', async () => {
+  it('shows the analytic set of a line in the posted column and line notes in the notes column', async () => {
     vi.mocked(batchService.listBatches).mockResolvedValue({batches: [batch('1', {notes: 'Header note', lines: [
-      {...line('1', '2', '10~01', '1050'), counterparty: {id: '2', full_code: 'A:1', name: 'Alpha one'}, note: 'Line note'},
+      {...line('1', '2', '10~01', '1050'), analytic_set: {id: '2', code: 'A:1', name: 'Alpha one'}, note: 'Line note'},
       line('2', '4', '20', '-1050'),
     ]})]})
     const w = await mountTab()
@@ -180,35 +180,35 @@ describe('BatchesTab', () => {
     expect(w.find('.table-wrap').exists()).toBe(true)
   })
 
-  it('requests the counterparty filter by its id; the empty option resets it', async () => {
+  it('requests the analytic set filter by its id; the empty option resets it', async () => {
     const w = await mountTab()
     vi.mocked(batchService.listBatches).mockClear()
-    const field = w.find('[data-test=counterparty-filter]')
-    expect(pickerLabel(field)).toBe('All counterparties')
+    const field = w.find('[data-test=analytic-set-filter]')
+    expect(pickerLabel(field)).toBe('Any analytics')
     await choose(field, 'A:1')
     await wait(BATCH_FILTER_DEBOUNCE_MS + 60)
     await flushPromises()
     expect(batchService.listBatches).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(batchService.listBatches).mock.calls[0]![0].counterparty_id).toBe('2')
+    expect(vi.mocked(batchService.listBatches).mock.calls[0]![0].analytic_set_id).toBe('2')
     vi.mocked(batchService.listBatches).mockClear()
     await choose(field, '')
     await wait(BATCH_FILTER_DEBOUNCE_MS + 60)
     await flushPromises()
-    expect(vi.mocked(batchService.listBatches).mock.calls[0]![0].counterparty_id).toBe('0')
+    expect(vi.mocked(batchService.listBatches).mock.calls[0]![0].analytic_set_id).toBe('0')
   })
 
-  it('"..." of the counterparty filter opens the counterparty window in pick mode and applies the picked one', async () => {
+  it('"..." of the analytic set filter opens the analytic set window in pick mode and applies the picked one', async () => {
     const dialogs = useDialogs()
     const w = await mountTab()
     vi.mocked(batchService.listBatches).mockClear()
-    const field = w.find('[data-test=counterparty-filter]')
+    const field = w.find('[data-test=analytic-set-filter]')
     await pressBrowse(field)
-    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['counterparties'])
+    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['analyticSets'])
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '2')
     await wait(BATCH_FILTER_DEBOUNCE_MS + 60)
     await flushPromises()
     expect(pickerLabel(field)).toBe('A:1')
-    expect(vi.mocked(batchService.listBatches).mock.calls.at(-1)![0].counterparty_id).toBe('2')
+    expect(vi.mocked(batchService.listBatches).mock.calls.at(-1)![0].analytic_set_id).toBe('2')
   })
 
   it('requests the posted filter from the backend and resets it on DB change', async () => {

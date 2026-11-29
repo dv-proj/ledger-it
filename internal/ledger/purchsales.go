@@ -67,7 +67,7 @@ func (p pickedAccount) violation(i int, prefer []CurrencyID, required func() Vio
 type docEntryKind int
 
 const (
-	// docEntryHeader - проводка счета шапки на сумму документа с контрагентом.
+	// docEntryHeader - проводка счета шапки на сумму документа с набором аналитик.
 	docEntryHeader docEntryKind = iota
 	// docEntryLine - проводка строки: у закупки дебет счета строки (склад или расходы), у продажи кредит дохода.
 	docEntryLine
@@ -97,9 +97,6 @@ type docEntry struct {
 type DocPostAccounts struct {
 	// HeaderTrading и LocationTrading - торговые счета валют шапки и склада (нужны только при торговых проводках).
 	HeaderTrading, LocationTrading AccountID
-	// CounterpartyRequired - счета, которые ведутся по контрагентам (действующий признак счета): в проводку строки по
-	// такому счету (расходы, доход) ставится контрагент документа.
-	CounterpartyRequired map[AccountID]bool
 }
 
 // docTrading добавляет к проводкам пару торговых проводок, закрывающую небаланс валют шапки h и склада w: торговый
@@ -146,9 +143,9 @@ func docEntryCurrencies(entries []docEntry) []CurrencyID {
 	return DocCurrencies(cur...)
 }
 
-// docBatchLines переводит проводки документа в строки операции: торговые проводки получают торговые счета, проводки
-// строк по счетам, которые ведутся по контрагентам, - контрагента документа cp.
-func docBatchLines(entries []docEntry, acc DocPostAccounts, cp CounterpartyID) []BatchLineInput {
+// docBatchLines переводит проводки документа в строки операции: торговые проводки получают торговые счета, все
+// проводки - набор аналитик документа set.
+func docBatchLines(entries []docEntry, acc DocPostAccounts, set AnalyticSetID) []BatchLineInput {
 	lines := make([]BatchLineInput, len(entries))
 	for i, e := range entries {
 		l := e.BatchLineInput
@@ -157,15 +154,8 @@ func docBatchLines(entries []docEntry, acc DocPostAccounts, cp CounterpartyID) [
 			l.AccountID = acc.HeaderTrading
 		case docEntryTradingLocation:
 			l.AccountID = acc.LocationTrading
-		case docEntryExpense:
-			if acc.CounterpartyRequired[l.AccountID] {
-				l.CounterpartyID = cp
-			}
-		case docEntryLine:
-			if e.service && acc.CounterpartyRequired[l.AccountID] {
-				l.CounterpartyID = cp
-			}
 		}
+		l.AnalyticSetID = set
 		lines[i] = l
 	}
 	return lines
@@ -173,11 +163,12 @@ func docBatchLines(entries []docEntry, acc DocPostAccounts, cp CounterpartyID) [
 
 // docFields - поля документа, на которые указывают нарушения проводок.
 type docFields struct {
-	counterparty, account, location string
+	analyticSet, account, location string
 }
 
 // docFieldOf возвращает поле документа, которое нужно исправить при нарушении проведения v (путь поля проводки
-// "lines[k].xxx", k - номер проводки в entries). Проводка шапки: контрагент - поле контрагента, остальное - счет шапки.
+// "lines[k].xxx", k - номер проводки в entries). Набор аналитик любой проводки - поле набора аналитик документа;
+// проводка шапки - счет шапки.
 // Номенклатура и количество проводок строк - поля строки; место хранения - склад; счет проводки строки-товара и
 // списания - склад (счет склада), а счет услуги, расходов, дохода и себестоимости - номенклатура строки (счет задается в
 // группе). Торговые проводки - счет шапки и склад. Пусто, если поле неизвестно.
@@ -195,13 +186,11 @@ func docFieldOf(v Violation, entries []docEntry, f docFields) string {
 		return ""
 	}
 	e := entries[k]
+	if suffix == suffixAnalyticSet {
+		return f.analyticSet
+	}
 	switch e.kind {
-	case docEntryHeader:
-		if suffix == suffixCounterparty {
-			return f.counterparty
-		}
-		return f.account
-	case docEntryTradingHeader:
+	case docEntryHeader, docEntryTradingHeader:
 		return f.account
 	case docEntryTradingLocation:
 		return f.location

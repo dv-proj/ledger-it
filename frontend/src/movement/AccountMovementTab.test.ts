@@ -2,7 +2,7 @@ import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {PostedFilter} from '@/api/gen/batch'
 import * as shellApi from '@/api/shell'
-import {accountMovementService, accountService, counterpartyService, databaseService} from '@/api/rpc'
+import {accountMovementService, accountService, analyticService, databaseService} from '@/api/rpc'
 import {batchFocusRequest} from '@/batches/focusRequest'
 import {choose} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
@@ -12,14 +12,14 @@ import {useTabs} from '@/tabs/store'
 import AccountMovementTab from './AccountMovementTab.vue'
 import {MOVEMENT_FILTER_DEBOUNCE_MS, resetMovementFilter} from './movementList'
 import {postMovementNewRequest} from './newRequest'
-import {counterparties, movement, movementAccounts, settings, violation} from './testData'
+import {analyticSets, movement, movementAccounts, settings, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listAccounts: vi.fn()},
   batchService: {listBatches: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   accountMovementService: {
     listAccountMovements: vi.fn(), createAccountMovement: vi.fn(), updateAccountMovement: vi.fn(),
     deleteAccountMovement: vi.fn(), postAccountMovement: vi.fn(), unpostAccountMovement: vi.fn(),
@@ -67,7 +67,7 @@ describe('AccountMovementTab', () => {
     useTabs().clear()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: movementAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(accountMovementService.listAccountMovements).mockResolvedValue({account_movements: [plain, posted]})
     await useShell().refreshSettings()
     vi.mocked(shellApi.openDatabase).mockResolvedValue('/x.ledger')

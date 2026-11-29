@@ -8,9 +8,9 @@ const fmt = {decimalSeparator: ',', codeSeparator: ':', dateTime: (s: string) =>
 const batch = (id: string, over: Partial<Batch> = {}): Batch => ({
   id, date_time: '2026010100000' + id, notes: 'n' + id, operation: {id: 'general', label: 'General operation', is_auto: false}, posted: false, is_auto: false,
   lines: [
-    {id: '1', account_id: '5', account_full_code: '1~2', account_name: 'Cash', currency: usd, amount: '1050', counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''},
-    {id: '2', account_id: '6', account_full_code: '3', account_name: 'Bank', currency: usd, amount: '-1050', counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''},
-    {id: '3', account_id: '0', account_full_code: '', account_name: '', currency: undefined, amount: '0', counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''},
+    {id: '1', account_id: '5', account_full_code: '1~2', account_name: 'Cash', currency: usd, amount: '1050', analytic_set: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''},
+    {id: '2', account_id: '6', account_full_code: '3', account_name: 'Bank', currency: usd, amount: '-1050', analytic_set: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''},
+    {id: '3', account_id: '0', account_full_code: '', account_name: '', currency: undefined, amount: '0', analytic_set: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''},
   ], ...over,
 })
 
@@ -28,8 +28,8 @@ describe('batchRows', () => {
 
   it('hides lines of collapsed operations and lists totals per currency', () => {
     const multi = batch('1', {lines: [
-      {id: '1', account_id: '5', account_full_code: '1', account_name: 'A', currency: usd, amount: '100', counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''},
-      {id: '2', account_id: '6', account_full_code: '2', account_name: 'B', currency: uzs, amount: '7', counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''},
+      {id: '1', account_id: '5', account_full_code: '1', account_name: 'A', currency: usd, amount: '100', analytic_set: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''},
+      {id: '2', account_id: '6', account_full_code: '2', account_name: 'B', currency: uzs, amount: '7', analytic_set: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''},
     ]})
     const rows = batchRows([multi], new Set(['1']), fmt)
     expect(rows).toHaveLength(1)
@@ -39,7 +39,7 @@ describe('batchRows', () => {
     const eur = {id: 'EUR', symbol: '€', name: 'Euro', denom: 100}
     const rub = {id: 'RUB', symbol: '₽', name: 'Ruble', denom: 100}
     const ln = (id: string, currency: typeof eur, amount: string, trading: boolean) =>
-      ({id, account_id: '5', account_full_code: id, account_name: 'A' + id, currency, amount, counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: trading, note: ''})
+      ({id, account_id: '5', account_full_code: id, account_name: 'A' + id, currency, amount, analytic_set: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: trading, note: ''})
     const multi = batch('1', {lines: [ln('1', eur, '40000', false), ln('2', eur, '-40000', true), ln('3', rub, '46000', true), ln('4', rub, '-46000', false)]})
     const rows = batchRows([multi], new Set(), fmt)
     expect(rows[0]).toMatchObject({debit: '400,00 €', credit: '460,00 ₽'})
@@ -51,8 +51,8 @@ describe('batchRows', () => {
   it('fills the warehouse, item and quantity (with the unit code) of a line; they are empty without an item', () => {
     const milk = {id: '5', sku: '', name: 'Milk', group_full_code: 'FOOD', type: {id: 'item', label: 'item'}, unit: {id: '1', code: 'l', name: 'l', denom: 1000}}
     const withStock = batch('1', {lines: [
-      {id: '1', account_id: '5', account_full_code: '1', account_name: 'A', currency: usd, amount: '100', counterparty: undefined, location: {id: '2', code: 'W1', name: 'Main'}, item: milk, qty: '-1500', account_is_trading: false, note: ''},
-      {id: '2', account_id: '5', account_full_code: '1', account_name: 'A', currency: usd, amount: '100', counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''},
+      {id: '1', account_id: '5', account_full_code: '1', account_name: 'A', currency: usd, amount: '100', analytic_set: undefined, location: {id: '2', code: 'W1', name: 'Main'}, item: milk, qty: '-1500', account_is_trading: false, note: ''},
+      {id: '2', account_id: '5', account_full_code: '1', account_name: 'A', currency: usd, amount: '100', analytic_set: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''},
     ]})
     const rows = batchRows([withStock], new Set(), fmt)
     expect(rows[1]).toMatchObject({location: 'W1 Main', item: 'Milk', qty: '-1,500 l'})

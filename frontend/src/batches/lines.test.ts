@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 import type {Violation} from '@/api/gen/common'
-import {applyDefaultCounterparty, currencyTotals, emptyLine, ensureTrailingEmpty, fromSignedMinor, type GridLine, isEmptyLine, mapViolations, sentLines, toSignedMinor} from './lines'
+import {applyDefaultAnalyticSet, currencyTotals, emptyLine, ensureTrailingEmpty, fromSignedMinor, type GridLine, isEmptyLine, mapViolations, sentLines, toSignedMinor} from './lines'
 
 const line = (key: number, over: Partial<GridLine> = {}): GridLine => ({...emptyLine(key), ...over})
 const v = (field: string, key = 'k'): Violation => ({field, key, params: {}, message: key})
@@ -45,7 +45,7 @@ describe('ensureTrailingEmpty', () => {
 
 describe('sentLines and violation mapping', () => {
   const resolve = (l: GridLine) => ({
-    accountId: l.account === 'A' ? '7' : '0', digits: 2, counterpartyId: l.counterparty === 'C' ? '9' : '0',
+    accountId: l.account === 'A' ? '7' : '0', digits: 2, analyticSetId: l.analyticSet === 'C' ? '9' : '0',
     locationId: l.location || '0', itemId: l.item || '0', qty: l.item ? '1500' : '0',
   })
 
@@ -53,8 +53,8 @@ describe('sentLines and violation mapping', () => {
     const grid = [line(1, {account: 'A', debit: '1'}), line(2), line(3, {account: 'A', credit: '2'}), line(4)]
     const sent = sentLines(grid, resolve, '.')
     expect(sent.inputs).toEqual([
-      {account_id: '7', amount: '100', counterparty_id: '0', location_id: '0', item_id: '0', qty: '0', note: ''},
-      {account_id: '7', amount: '-200', counterparty_id: '0', location_id: '0', item_id: '0', qty: '0', note: ''},
+      {account_id: '7', amount: '100', analytic_set_id: '0', location_id: '0', item_id: '0', qty: '0', note: ''},
+      {account_id: '7', amount: '-200', analytic_set_id: '0', location_id: '0', item_id: '0', qty: '0', note: ''},
     ])
     expect(sent.keys).toEqual([1, 3])
     const mapped = mapViolations([v('lines[1].amount'), v('lines[0].account_id'), v('lines'), v('date_time'), v('lines[5].amount')], sent.keys)
@@ -63,23 +63,23 @@ describe('sentLines and violation mapping', () => {
     expect(mapped.general.map((x) => x.field)).toEqual(['lines', 'date_time', 'lines[5].amount'])
   })
 
-  it('sends the counterparty id and maps its violations to the row', () => {
-    const grid = [line(1, {account: 'A', counterparty: 'C', debit: '1'})]
+  it('sends the analytic set id and maps its violations to the row', () => {
+    const grid = [line(1, {account: 'A', analyticSet: 'C', debit: '1'})]
     const sent = sentLines(grid, resolve, '.')
-    expect(sent.inputs).toEqual([{account_id: '7', amount: '100', counterparty_id: '9', location_id: '0', item_id: '0', qty: '0', note: ''}])
-    const mapped = mapViolations([v('lines[0].counterparty_id')], sent.keys)
-    expect(mapped.rows.get(1)?.counterparty).toHaveLength(1)
+    expect(sent.inputs).toEqual([{account_id: '7', amount: '100', analytic_set_id: '9', location_id: '0', item_id: '0', qty: '0', note: ''}])
+    const mapped = mapViolations([v('lines[0].analytic_set_id')], sent.keys)
+    expect(mapped.rows.get(1)?.analyticSet).toHaveLength(1)
     expect(mapped.general).toEqual([])
   })
 
-  it('a row with only a counterparty is not empty', () => {
-    expect(isEmptyLine(line(1, {counterparty: 'C'}))).toBe(false)
+  it('a row with only an analytic set is not empty', () => {
+    expect(isEmptyLine(line(1, {analyticSet: 'C'}))).toBe(false)
   })
 
   it('sends the location, item and quantity and maps their violations to the row', () => {
     const grid = [line(1, {account: 'A', debit: '1', location: '3', item: '5', qty: '1,5'})]
     const sent = sentLines(grid, resolve, '.')
-    expect(sent.inputs).toEqual([{account_id: '7', amount: '100', counterparty_id: '0', location_id: '3', item_id: '5', qty: '1500', note: ''}])
+    expect(sent.inputs).toEqual([{account_id: '7', amount: '100', analytic_set_id: '0', location_id: '3', item_id: '5', qty: '1500', note: ''}])
     const mapped = mapViolations([v('lines[0].location_id'), v('lines[0].item_id'), v('lines[0].qty'), v('lines[0].qty', 'k2')], sent.keys)
     expect(mapped.rows.get(1)?.location).toHaveLength(1)
     expect(mapped.rows.get(1)?.item).toHaveLength(1)
@@ -112,18 +112,18 @@ describe('currencyTotals', () => {
   })
 })
 
-describe('applyDefaultCounterparty', () => {
+describe('applyDefaultAnalytic set', () => {
   it('fills an empty cell', () => {
-    expect(applyDefaultCounterparty('', false, 'A')).toEqual({text: 'A', auto: true})
+    expect(applyDefaultAnalyticSet('', false, 'A')).toEqual({text: 'A', auto: true})
   })
   it('never overwrites a value entered by the user', () => {
-    expect(applyDefaultCounterparty('B', false, 'A')).toEqual({text: 'B', auto: false})
+    expect(applyDefaultAnalyticSet('B', false, 'A')).toEqual({text: 'B', auto: false})
   })
   it('replaces an auto-filled value and clears it when the new account has no default', () => {
-    expect(applyDefaultCounterparty('A', true, 'B')).toEqual({text: 'B', auto: true})
-    expect(applyDefaultCounterparty('A', true, '')).toEqual({text: '', auto: false})
+    expect(applyDefaultAnalyticSet('A', true, 'B')).toEqual({text: 'B', auto: true})
+    expect(applyDefaultAnalyticSet('A', true, '')).toEqual({text: '', auto: false})
   })
   it('does nothing for an empty cell without a default', () => {
-    expect(applyDefaultCounterparty('', false, '')).toEqual({text: '', auto: false})
+    expect(applyDefaultAnalyticSet('', false, '')).toEqual({text: '', auto: false})
   })
 })

@@ -90,8 +90,8 @@ const (
 	AccountMovement OperationID = "account_movement"
 	// PeriodClosing - автоматическая операция закрытия периода (period_close): обнуляет остатки счетов доходов и
 	// расходов на конец дня закрытия на счета капитала. Строк может не быть (закрытие только переносит запрет
-	// изменений), валют - сколько угодно, сумма проводок каждой валюты нулевая; контрагент строк не проверяется:
-	// проводки повторяют остатки в разрезе контрагентов.
+	// изменений), валют - сколько угодно, сумма проводок каждой валюты нулевая; набор аналитик строк не проверяется:
+	// проводки повторяют остатки в разрезе наборов аналитик.
 	PeriodClosing OperationID = "period_close"
 )
 
@@ -103,7 +103,7 @@ type operationDescriptor struct {
 	auto bool
 	// plan - правила проведения типа; nil - только структурные проверки.
 	plan func(dateTime int64, lines []PostingLine) (PostingPlan, []Violation, error)
-	// closing - операция закрытия периода: число строк и контрагент строки не проверяются (см. PeriodClosing).
+	// closing - операция закрытия периода: число строк и набор аналитик строки не проверяются (см. PeriodClosing).
 	closing bool
 }
 
@@ -171,8 +171,8 @@ type BatchLine struct {
 	AccountName     string
 	Currency        Currency
 	Amount          Amount
-	// Counterparty - контрагент проводки; нулевой ID - не выбран.
-	Counterparty CounterpartyRef
+	// AnalyticSet - набор аналитик проводки; нулевой ID - не выбран.
+	AnalyticSet AnalyticSetRef
 	// Location - место хранения проводки; нулевой ID - не выбрано.
 	Location LocationRef
 	// Item - номенклатура проводки; нулевой ID - не выбрана.
@@ -202,8 +202,8 @@ type BatchFilter struct {
 	DateFrom, DateTo int64
 	// Account - счет, участвующий в проводках операции; 0 - любой.
 	Account AccountID
-	// Counterparty - контрагент (или любой его подчиненный), участвующий в проводках операции; 0 - любой.
-	Counterparty CounterpartyID
+	// AnalyticSet - набор аналитик (или любой его подчиненный), участвующий в проводках операции; 0 - любой.
+	AnalyticSet AnalyticSetID
 	// Posted - фильтр по признаку проведения; по умолчанию - любые.
 	Posted PostedFilter
 	// Operations - типы операций (ledger_operation.id); пусто - любые.
@@ -239,13 +239,13 @@ const (
 	PostedNo
 )
 
-// BatchLineInput - проводка при сохранении операции; AccountID = 0 - счет не выбран, CounterpartyID = 0 -
-// контрагент не выбран.
+// BatchLineInput - проводка при сохранении операции; AccountID = 0 - счет не выбран, AnalyticSetID = 0 -
+// набор аналитик не выбран.
 type BatchLineInput struct {
 	AccountID AccountID
 	Amount    Amount
-	// CounterpartyID - контрагент проводки; 0 - не выбран.
-	CounterpartyID CounterpartyID
+	// AnalyticSetID - набор аналитик проводки; 0 - не выбран.
+	AnalyticSetID AnalyticSetID
 	// LocationID и ItemID - место хранения и номенклатура проводки; 0 - не выбраны.
 	LocationID LocationID
 	ItemID     ItemID

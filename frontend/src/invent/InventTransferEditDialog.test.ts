@@ -1,25 +1,25 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Item} from '@/api/gen/item'
-import {accountService, counterpartyService, databaseService, exchangeRateService, inventService, itemService, itemStockService, locationService} from '@/api/rpc'
+import {accountService, analyticService, databaseService, exchangeRateService, inventService, itemService, itemStockService, locationService} from '@/api/rpc'
 import {choose, chooseFrom, openPicker, pickerLabel, pickerValues, pressBrowse} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import InventTransferEditDialog from './InventTransferEditDialog.vue'
-import {counterparties, exchangeAccounts, itemList, locationList, settings, stockRow, transferJournal, violation} from './testData'
+import {analyticSets, exchangeAccounts, itemList, locationList, settings, stockRow, transferJournal, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listAccounts: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   locationService: {listLocations: vi.fn()},
   itemService: {listItems: vi.fn()},
   itemStockService: {listItemStocks: vi.fn()},
   exchangeRateService: {resolveRate: vi.fn()},
   inventService: {
-    listInventOperations: vi.fn(), resolveInventDefaults: vi.fn(), createInventJournal: vi.fn(), updateInventJournal: vi.fn(),
+    listInventOperations: vi.fn(), createInventJournal: vi.fn(), updateInventJournal: vi.fn(),
     postInventJournal: vi.fn(), unpostInventJournal: vi.fn(),
   },
 }))
@@ -52,7 +52,7 @@ describe('InventTransferEditDialog', () => {
     useDialogs().closeMessage()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: [...itemList, service]})
     vi.mocked(itemStockService.listItemStocks).mockImplementation(async (req) => ({item_stocks: req.item_id === '0' || req.item_id === '5' ? [stockRow('2')] : []}))
@@ -61,13 +61,13 @@ describe('InventTransferEditDialog', () => {
     await useShell().refreshSettings()
   })
 
-  it('has its own titles and header labels without a counterparty', async () => {
+  it('has its own titles and header labels without an analytic set', async () => {
     const w = await mountDialog()
     expect(w.find('.dialog-title-text').text()).toBe('New item transfer journal')
     for (const label of ['Source location', 'Destination location', 'Currency', 'Amount']) {
       expect(w.text()).toContain(label)
     }
-    expect(field(w, 'counterparty').exists()).toBe(false)
+    expect(field(w, 'analyticSet').exists()).toBe(false)
     expect(field(w, 'from-account').exists()).toBe(false)
     expect(w.findAll('th').map((h) => h.text())).toEqual(['Item', 'Quantity', 'Unit', 'Amount', ''])
     w.unmount()
@@ -140,7 +140,7 @@ describe('InventTransferEditDialog', () => {
     expect(amountOf(w)).toBe('8,40')
   })
 
-  it('creates a transfer without accounts and counterparty; one currency - the second amount is the lines sum', async () => {
+  it('creates a transfer without accounts and analytic set; one currency - the second amount is the lines sum', async () => {
     vi.mocked(inventService.createInventJournal).mockResolvedValue(ok())
     const w = await mountDialog()
     await choose(field(w, 'from-location'), '1')
@@ -152,7 +152,7 @@ describe('InventTransferEditDialog', () => {
     expect(field(w, 'second-sum').exists()).toBe(false)
     await save(w)
     expect(inventService.createInventJournal).toHaveBeenCalledWith(expect.objectContaining({
-      operation_id: 'transfer', counterparty_id: '0', from_location_id: '1', to_location_id: '1', from_account_id: '0', to_account_id: '0', currency_id: '', amount_sum: '150',
+      operation_id: 'transfer', analytic_set_id: '0', from_location_id: '1', to_location_id: '1', from_account_id: '0', to_account_id: '0', currency_id: '', amount_sum: '150',
       lines: [{item_id: '5', qty: '500', amount: '150'}],
     }))
     expect(w.emitted('saved')![0]).toEqual(['9'])

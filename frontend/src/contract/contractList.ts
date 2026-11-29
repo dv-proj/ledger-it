@@ -1,12 +1,12 @@
 import {computed, onScopeDispose, reactive, ref, watch} from 'vue'
 import type {Violation} from '@/api/gen/common'
 import type {Contract} from '@/api/gen/contract'
-import type {Counterparty} from '@/api/gen/counterparty'
-import {contractService, counterpartyService} from '@/api/rpc'
+import type {AnalyticSet} from '@/api/gen/analytic'
+import {contractService} from '@/api/rpc'
 import {useViolationContext, type ViolationsView} from '@/batches/batchesList'
 import {violationText} from '@/batches/violationText'
 import type {PickerOption} from '@/components/PickerSelect.vue'
-import {counterpartyOptions} from '@/counterparties/options'
+import {ANALYTIC_SET_REVISIONS, analyticSetIdChoices, listAllAnalyticSets} from '@/analytics/setOptions'
 import {today} from '@/format/calendar'
 import {reloadOnRevision} from '@/catalog/revisions'
 import {useEnums} from '@/enums/store'
@@ -36,7 +36,7 @@ export function useContractList() {
   const dialogs = useDialogs()
 
   const contracts = ref<Contract[]>([])
-  const counterparties = ref<Counterparty[]>([])
+  const analyticSets = ref<AnalyticSet[]>([])
   const enums = useEnums()
   const kinds = enums.contractKinds
   const states = enums.contractStates
@@ -57,7 +57,7 @@ export function useContractList() {
   const violationContext = useViolationContext(() => [])
 
   // Варианты выбора в фильтре
-  const counterpartyChoices = computed<PickerOption[]>(() => counterpartyOptions(counterparties.value, shell.codeSeparator.value).map((o) => ({value: o.id, label: o.code, detail: o.name})))
+  const analyticSetChoices = computed<PickerOption[]>(() => analyticSetIdChoices(analyticSets.value, shell.codeSeparator.value))
   const kindChoices = computed(() => kinds.value.map((k) => ({id: k.id, label: enumLabel('contract_kind', k)})))
   const stateChoices = computed(() => states.value.map((s) => ({id: s.id, label: enumLabel('contract_state', s)})))
 
@@ -82,11 +82,11 @@ export function useContractList() {
   }
 
   // Справочники фильтра перечитываются отдельно (после окон справочников)
-  // Варианты фильтра перечитываются и при смене ревизии контрагентов
-  const loadReferences = reloadOnRevision('counterparties', async (): Promise<void> => {
+  // Варианты фильтра перечитываются и при смене ревизии наборов аналитик
+  const loadReferences = reloadOnRevision(ANALYTIC_SET_REVISIONS, async (): Promise<void> => {
     try {
-      const [c] = await Promise.all([counterpartyService.listCounterparties({}), enums.loaded.value ? Promise.resolve() : enums.load()])
-      counterparties.value = c.counterparties
+      const [c] = await Promise.all([listAllAnalyticSets(), enums.loaded.value ? Promise.resolve() : enums.load()])
+      analyticSets.value = c
     } catch (err) {
       dialogs.showError(err)
     }
@@ -128,7 +128,7 @@ export function useContractList() {
     if (!c) return
     const index = contracts.value.findIndex((x) => x.id === c.id)
     const row = rows.value[index]
-    const ok = await dialogs.askConfirm(t('contract.delete.title'), t('contract.delete.text', {id: c.id, contract: row ? [row.counterparty, row.kind].filter(Boolean).join(' ') : ''}), t('dialog.delete'))
+    const ok = await dialogs.askConfirm(t('contract.delete.title'), t('contract.delete.text', {id: c.id, contract: row ? [row.analyticSet, row.kind].filter(Boolean).join(' ') : ''}), t('dialog.delete'))
     if (!ok) return
     try {
       const res = await contractService.deleteContract({id: c.id})
@@ -191,7 +191,7 @@ export function useContractList() {
   onScopeDispose(() => clearTimeout(timer))
 
   return {
-    filter, contracts, rows, counterpartyChoices, kindChoices, stateChoices, selectedId, selected, loading, loaded, violationsView,
+    filter, contracts, rows, analyticSetChoices, kindChoices, stateChoices, selectedId, selected, loading, loaded, violationsView,
     init, reload, refresh: reload, loadReferences, select, onKey, removeSelected,
     open: () => transition(true),
     close: () => transition(false),

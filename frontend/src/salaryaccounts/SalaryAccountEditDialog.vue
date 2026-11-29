@@ -13,7 +13,7 @@ const props = defineProps<{ salaryAccount?: SalaryAccount }>()
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const form = useSalaryAccountForm(props.salaryAccount)
-const {name, account, direction, counterparty, accountChoices, counterpartyChoices, busy, errors, generalError, tr} = form
+const {name, account, direction, analyticSet, accountChoices, analyticSetChoices, busy, errors, generalError, tr} = form
 const formId = useId()
 const browse = useBrowse()
 
@@ -22,9 +22,9 @@ const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter')
 const noneLabel = computed(() => tr('picker.not_set'))
 const browseAccount = (): Promise<void> => browse('accounts', form.loadAccounts, (id) => (account.value = id))
 
-const browseCounterparty = (): Promise<void> => browse('counterparties', form.loadCounterparties, (id) => (counterparty.value = id))
+const browseAnalyticSet = (): Promise<void> => browse('analyticSets', form.loadAnalyticSets, (id) => (analyticSet.value = id))
 
-onMounted(() => void Promise.all([form.loadAccounts(), form.loadCounterparties()]))
+onMounted(() => void Promise.all([form.loadAccounts(), form.loadAnalyticSets()]))
 
 async function onSubmit(): Promise<void> {
   if (busy.value) return
@@ -44,9 +44,9 @@ async function onSubmit(): Promise<void> {
         <PickerSelect :id="f.id" v-model="account" state-key="account" :options="accountChoices" :empty-label="noneLabel" browsable :invalid="f.invalid"
                       :described-by="f.describedBy" data-test="account" @browse="browseAccount"/>
       </FormField>
-      <FormField v-slot="f" :label="tr('salary.field.counterparty')" :error="errors.counterparty" :hint="tr('salary.hint.counterparty')">
-        <PickerSelect :id="f.id" v-model="counterparty" state-key="counterparty" :options="counterpartyChoices" :empty-label="noneLabel" browsable :invalid="f.invalid"
-                      :described-by="f.describedBy" data-test="counterparty" @browse="browseCounterparty"/>
+      <FormField v-slot="f" :label="tr('salary.field.analytic_set')" :error="errors.analyticSet" :hint="tr('salary.hint.analytic_set')">
+        <PickerSelect :id="f.id" v-model="analyticSet" state-key="analyticSet" :options="analyticSetChoices" :empty-label="noneLabel" browsable :invalid="f.invalid"
+                      :described-by="f.describedBy" data-test="analyticSet" @browse="browseAnalyticSet"/>
       </FormField>
       <FormField v-slot="f" :label="tr('salary.field.direction')" :error="errors.direction">
         <select :id="f.id" v-model.number="direction" data-test="direction" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy">

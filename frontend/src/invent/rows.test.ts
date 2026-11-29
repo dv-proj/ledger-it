@@ -6,10 +6,10 @@ const fmt = {decimalSeparator: ',', codeSeparator: ':', dateTime: (s: string) =>
 
 describe('inventRows', () => {
   it('formats the columns in server order, amount - the lines sum in the journal currency', () => {
-    const rows = inventRows([journal('1'), journal('2', {posted: true, currency: kwd, lines_sum: '12345', counterparty: undefined, to_location: undefined, from_account: {id: '0', full_code: '', name: ''}})], fmt)
+    const rows = inventRows([journal('1'), journal('2', {posted: true, currency: kwd, lines_sum: '12345', analytic_set: undefined, to_location: undefined, from_account: {id: '0', full_code: '', name: ''}})], fmt)
     expect(rows.map((r) => r.id)).toEqual(['1', '2'])
-    expect(rows[0]).toEqual({id: '1', dateTime: '@20261105103000', operation: 'Receipt', counterparty: 'A Alpha', location: 'W1 Main warehouse', account: '20 Bank', amount: '10,50 $', posted: false, note: 'note1'})
-    expect(rows[1]).toMatchObject({counterparty: '', location: '', account: '', amount: '12,345 KWD', posted: true})
+    expect(rows[0]).toEqual({id: '1', dateTime: '@20261105103000', operation: 'Receipt', analyticSet: 'A Alpha', location: 'W1 Main warehouse', account: '20 Bank', amount: '10,50 $', posted: false, note: 'note1'})
+    expect(rows[1]).toMatchObject({analyticSet: '', location: '', account: '', amount: '12,345 KWD', posted: true})
   })
 
   it('builds the tree: a journal row followed by its line rows unless collapsed', () => {
@@ -34,7 +34,7 @@ describe('inventRows', () => {
   it('shows the source and the destination of a transfer and its lines in the journal (source) currency with the source account', () => {
     const t = transferJournal('5', {amount_currency: kwd, amount_sum: '12345', lines: [inventLine('1', {amount: '1050'})]})
     const [head, line] = inventTreeRows([t], new Set(), fmt)
-    expect(head).toMatchObject({operation: 'Transfer', counterparty: '', location: 'W1 Main warehouse → W2 Shop', account: '10:01 Cash → 10:02 Shop stock',
+    expect(head).toMatchObject({operation: 'Transfer', analyticSet: '', location: 'W1 Main warehouse → W2 Shop', account: '10:01 Cash → 10:02 Shop stock',
       amount: '10,50 $'})
     expect(line).toEqual({kind: 'line', key: 'l5-1', id: '5', item: 'Milk', qty: '2,500 l', account: '10:01 Cash', amount: '10,50 $'})
     expect(inventRows([transferJournal('6', {from_location: undefined, from_location_account: undefined})], fmt)[0])
@@ -46,7 +46,7 @@ describe('inventRows', () => {
   it('shows the location, the paired accounts and the signed amounts of a correction', () => {
     const c = correctionJournal('8', {to_account: {id: '2', full_code: '10~01', name: 'Cash'}, to_currency: usd, lines_sum: '-1050'})
     const [head, line] = inventTreeRows([c], new Set(), fmt)
-    expect(head).toMatchObject({operation: 'Correction', counterparty: '', location: 'W1 Main warehouse', account: '20 Bank / 10:01 Cash', amount: '-10,50 $'})
+    expect(head).toMatchObject({operation: 'Correction', analyticSet: '', location: 'W1 Main warehouse', account: '20 Bank / 10:01 Cash', amount: '-10,50 $'})
     expect(line).toEqual({kind: 'line', key: 'l8-1', id: '8', item: 'Milk', qty: '-2,500 l', account: '10:01 Cash', amount: '-10,50 $'})
     // задан только один парный счет
     const only = inventRows([correctionJournal('9', {from_account: undefined, from_currency: undefined, to_account: {id: '3', full_code: '10~02', name: 'Som'}, to_currency: kwd, lines_sum: '-1050'})], fmt)

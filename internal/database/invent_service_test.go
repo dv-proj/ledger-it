@@ -125,10 +125,10 @@ func TestInventCreateUpdateDeleteList(t *testing.T) {
 	}
 	in := env.in(env.ln(2, 1000), env.ln(3, 500))
 	in.OperationID = "" // по умолчанию - income
-	in.CounterpartyID = env.newCounterparty("C1")
+	in.AnalyticSetID = env.newAnalyticSet("C1")
 	j := env.newJ(in)
 	if j.ID == 0 || j.DateTime != inventDT || j.Note != "receipt" || j.Operation.ID != "income" || j.Operation.Label != "Receipt" ||
-		j.Counterparty.ID != in.CounterpartyID || j.Counterparty.FullCode != "C1" || j.ToLocation.ID != env.main ||
+		j.AnalyticSet.ID != in.AnalyticSetID || j.AnalyticSet.Code != "COUNTERPARTY~C1" || j.ToLocation.ID != env.main ||
 		j.ToLocation.Code == "" || j.FromAccount.ID != env.usd || j.FromAccount.FullCode != "ASSET" ||
 		j.FromAccount.Currency.ID != "USD" || j.FromAccount.Currency.Denom != 100 || j.AmountSum != 1500 || j.LinesSum != 1500 ||
 		j.Currency.ID != "USD" || j.Currency.Denom != 100 || j.AmountCurrency.ID != "" || j.ToStock.ID != env.usd2 || j.Posted ||
@@ -149,7 +149,7 @@ func TestInventCreateUpdateDeleteList(t *testing.T) {
 	t.Cleanup(func() { now = time.Now })
 	draft := env.newJ(ledger.InventInput{ToLocationID: env.main})
 	if draft.DateTime != 20260506070809 || draft.FromAccount.ID != 0 || draft.FromAccount.Currency.ID != "" ||
-		draft.Counterparty.ID != 0 || len(draft.Lines) != 0 || draft.AmountSum != 0 || draft.Currency.ID != "USD" {
+		draft.AnalyticSet.ID != 0 || len(draft.Lines) != 0 || draft.AmountSum != 0 || draft.Currency.ID != "USD" {
 		t.Errorf("draft = %+v", draft)
 	}
 	if got := env.queryStr(`SELECT ifnull(from_currency_id, 'NULL') FROM invent_journal WHERE id = ?`, int64(draft.ID)); got != "NULL" {
@@ -161,7 +161,7 @@ func TestInventCreateUpdateDeleteList(t *testing.T) {
 	upd.Note = "changed"
 	got, vs, err := env.svc.UpdateInventJournal(env.ctx, j.ID, upd)
 	if err != nil || len(vs) > 0 || got.ID != j.ID || got.Note != "changed" || len(got.Lines) != 1 || got.Lines[0].Qty != 7 ||
-		got.AmountSum != 700 || got.Counterparty.ID != 0 {
+		got.AmountSum != 700 || got.AnalyticSet.ID != 0 {
 		t.Fatalf("update: %+v, %v, %v", got, vs, err)
 	}
 	if n := env.queryInt(`SELECT count(*) FROM invent_trans WHERE invent_journal_id = ?`, int64(j.ID)); n != 1 {
@@ -226,7 +226,6 @@ func TestInventNoDatabase(t *testing.T) {
 	checks := map[string]func() error{
 		"operations": func() error { _, err := svc.ListInventOperations(ctx); return err },
 		"list":       func() error { _, err := svc.ListInventJournals(ctx, ledger.InventFilter{}); return err },
-		"defaults":   func() error { _, err := svc.ResolveInventDefaults(ctx, "", 0, 0, ""); return err },
 		"create":     func() error { _, _, err := svc.CreateInventJournal(ctx, ledger.InventInput{}); return err },
 		"update":     func() error { _, _, err := svc.UpdateInventJournal(ctx, 1, ledger.InventInput{}); return err },
 		"delete":     func() error { _, err := svc.DeleteInventJournal(ctx, 1); return err },
@@ -281,85 +280,23 @@ func TestInventJournalCurrency(t *testing.T) {
 	}
 }
 
-// Парный счет по умолчанию: счет контрагента (свой или ближайшего предка) с подбором по валюте [журнал, склад] среди
-// него и его прямых субсчетов; не нашлось - сам счет; явный счет сильнее. ResolveInventDefaults отдает то же.
-func TestInventDefaultsFilling(t *testing.T) {
+// Парный счет по умолчанию не подставляется: пустой парный счет сохраняется пустым, явный - как задан.
+func TestInventNoDefaultPairAccount(t *testing.T) {
 	env := newJournalEnv(t)
-	// INC (GBP) с субсчетами INC~E (EUR) и INC~U (USD): сам счет подходит только для GBP.
-	inc := env.createOK(ledger.AccountInput{Code: "INC", Name: "INC", Currency: "GBP", Kind: ledger.KindAssets}).ID
-	incE := env.createOK(ledger.AccountInput{Parent: inc, Code: "E", Name: "E", Currency: "EUR"}).ID
-	incU := env.createOK(ledger.AccountInput{Parent: inc, Code: "U", Name: "U", Currency: "USD"}).ID
-	parent := env.createCounterparty(ledger.CounterpartyInput{Code: "P", Name: "Parent", IncomeAccount: inc, WriteoffAccount: env.eur})
-	child := env.createCounterparty(ledger.CounterpartyInput{Code: "K", Name: "Kid", Parent: parent.ID})
-	none := env.newCounterparty("N")
-	plain := env.createCounterparty(ledger.CounterpartyInput{Code: "PL", Name: "Plain", IncomeAccount: env.usd})
-
-	income := func(cp ledger.CounterpartyID, loc ledger.LocationID, cur ledger.CurrencyID) ledger.InventInput {
-		return ledger.InventInput{DateTime: inventDT, ToLocationID: loc, CounterpartyID: cp, CurrencyID: cur,
-			Lines: []ledger.InventLineInput{env.ln(1, 10)}}
+	set := env.newAnalyticSet("SUP")
+	in := ledger.InventInput{DateTime: inventDT, ToLocationID: env.main, AnalyticSetID: set,
+		Lines: []ledger.InventLineInput{env.ln(1, 10)}}
+	if got := env.newJ(in); got.FromAccount.ID != 0 || got.AnalyticSet.ID != set {
+		t.Errorf("income without a pair account = %+v / %+v", got.FromAccount, got.AnalyticSet)
 	}
-	for name, tc := range map[string]struct {
-		in   ledger.InventInput
-		want ledger.AccountID
-	}{
-		"subaccount in location currency": {income(child.ID, env.main, ""), incU},
-		"subaccount in EUR location":      {income(child.ID, env.whEUR, ""), incE},
-		"journal currency first":          {income(child.ID, env.whEUR, "USD"), incU},
-		"own account in currency":         {income(plain.ID, env.whEUR, ""), env.usd},
-		"own account in GBP":              {income(child.ID, env.whEUR, "GBP"), inc},
-		"no counterparty":                 {income(0, env.main, ""), 0},
-		"no income account":               {income(none, env.main, ""), 0},
-		"explicit account": {func() ledger.InventInput {
-			in := income(child.ID, env.main, "")
-			in.FromAccountID = env.eur
-			return in
-		}(), env.eur},
-	} {
-		if got := env.newJ(tc.in); got.FromAccount.ID != tc.want {
-			t.Errorf("%s: pair = %+v, want %d", name, got.FromAccount, tc.want)
-		}
-	}
-	// Списание: счет списания контрагента в валюте склада - он сам.
 	wo := env.newJ(ledger.InventInput{DateTime: inventDT, OperationID: ledger.InventWriteoffOperation, FromLocationID: env.whEUR,
-		CounterpartyID: child.ID})
-	if wo.ToAccount.ID != env.eur || wo.FromAccount.ID != 0 {
+		AnalyticSetID: set})
+	if wo.ToAccount.ID != 0 || wo.FromAccount.ID != 0 {
 		t.Errorf("writeoff pair = %+v / %+v", wo.ToAccount, wo.FromAccount)
 	}
-	// Изменение тоже подставляет счет.
-	in := income(child.ID, env.whEUR, "")
-	upd, vs, err := env.svc.UpdateInventJournal(env.ctx, wo.ID, in)
-	if err != nil || len(vs) > 0 || upd.FromAccount.ID != incE {
-		t.Errorf("update: %+v, %v, %v", upd, vs, err)
-	}
-
-	for name, tc := range map[string]struct {
-		op   ledger.InventOperationID
-		cp   ledger.CounterpartyID
-		loc  ledger.LocationID
-		cur  ledger.CurrencyID
-		want ledger.AccountID
-	}{
-		"income, location":       {"", child.ID, env.whEUR, "", incE},
-		"income, currency":       {"income", child.ID, env.main, "EUR", incE},
-		"income, no location":    {"income", child.ID, 0, "", incU}, // валюта БД по умолчанию - USD
-		"income, unknown cur":    {"income", child.ID, env.main, "XXX", incU},
-		"no subaccount":          {"income", child.ID, 0, "XXX", inc}, // подходящего нет - сам счет
-		"writeoff":               {"writeoff", child.ID, env.main, "", env.eur},
-		"transfer":               {"transfer", child.ID, env.main, "", 0},
-		"correction":             {"correction", child.ID, env.main, "", 0},
-		"no counterparty":        {"income", 0, env.main, "", 0},
-		"unknown counterparty":   {"income", 9999, env.main, "", 0},
-		"unknown location":       {"income", plain.ID, 9999, "", env.usd},
-		"location without stock": {"income", child.ID, env.bare, "", incU},
-	} {
-		d, derr := env.svc.ResolveInventDefaults(env.ctx, tc.op, tc.cp, tc.loc, tc.cur)
-		if derr != nil || d.PairAccount.ID != tc.want {
-			t.Errorf("%s: defaults = %+v, err = %v, want %d", name, d, derr, tc.want)
-		}
-	}
-	if d, _ := env.svc.ResolveInventDefaults(env.ctx, "", child.ID, env.whEUR, ""); d.PairAccount.FullCode != "INC~E" ||
-		d.PairAccount.Currency.ID != "EUR" {
-		t.Errorf("defaults details = %+v", d)
+	in.FromAccountID = env.eur
+	if got := env.newJ(in); got.FromAccount.ID != env.eur {
+		t.Errorf("explicit pair = %+v", got.FromAccount)
 	}
 }
 
@@ -396,7 +333,7 @@ func TestInventAmountSum(t *testing.T) {
 // Структурные нарушения при сохранении: ничего не сохраняется.
 func TestInventSaveViolations(t *testing.T) {
 	env := newJournalEnv(t)
-	env.newCounterparty("C1")
+	env.newAnalyticSet("C1")
 	virtual, trading := ledger.AccountID(env.virtualAccount()), ledger.AccountID(env.tradingAccount())
 	base := func() ledger.InventInput { return env.in(env.ln(1, 100)) }
 	mod := func(f func(in *ledger.InventInput)) ledger.InventInput {
@@ -411,7 +348,7 @@ func TestInventSaveViolations(t *testing.T) {
 	}{
 		{"date", mod(func(in *ledger.InventInput) { in.DateTime = 20261340000000 }), [][2]string{{"date_time", "error.invent_date_invalid"}}},
 		{"operation", mod(func(in *ledger.InventInput) { in.OperationID = "move" }), [][2]string{{"operation_id", "error.invent_operation_unknown"}}},
-		{"counterparty", mod(func(in *ledger.InventInput) { in.CounterpartyID = 9999 }), [][2]string{{"counterparty_id", "error.invent_counterparty_unknown"}}},
+		{"analytic set", mod(func(in *ledger.InventInput) { in.AnalyticSetID = 9999 }), [][2]string{{"analytic_set_id", "error.invent_analytic_set_unknown"}}},
 		{"currency", mod(func(in *ledger.InventInput) { in.CurrencyID = "XXX" }), [][2]string{{"currency_id", "error.invent_currency_unknown"}}},
 		{"no location", mod(func(in *ledger.InventInput) { in.ToLocationID = 0 }), [][2]string{{"to_location_id", "error.invent_location_required"}}},
 		{"unknown location", mod(func(in *ledger.InventInput) { in.ToLocationID = 9999 }), [][2]string{{"to_location_id", "error.invent_location_unknown"}}},
@@ -512,10 +449,10 @@ func TestInventPostRules(t *testing.T) {
 // журналом; без торговых проводок и курса.
 func TestPostInventJournalSameCurrency(t *testing.T) {
 	env := newJournalEnv(t)
-	cp := env.newCounterparty("SUP")
+	cp := env.newAnalyticSet("SUP")
 	b0, rates, batches := env.snapshot(), env.rates(), env.batchCount()
 	in := env.in(env.ln(2, 1000), env.ln(3, 500))
-	in.CounterpartyID = cp
+	in.AnalyticSetID = cp
 	in.AmountSum = 99999 // игнорируется
 	j := env.postJ(env.newJ(in).ID)
 	if env.batchCount() != batches+1 || j.AmountSum != 1500 {
@@ -528,12 +465,13 @@ func TestPostInventJournalSameCurrency(t *testing.T) {
 	if want := []string{"ASSET: -1500", "ASSET2: 1000", "ASSET2: 500"}; !reflect.DeepEqual(lineCodes(b), want) {
 		t.Errorf("lines = %v, want %v", lineCodes(b), want)
 	}
-	if b.Lines[0].Counterparty.ID != cp || b.Lines[0].Item.ID != 0 || b.Lines[0].Location.ID != 0 || b.Lines[0].Qty != 0 {
+	// Набор аналитик журнала - во всех проводках разноски.
+	if b.Lines[0].AnalyticSet.ID != cp || b.Lines[0].Item.ID != 0 || b.Lines[0].Location.ID != 0 || b.Lines[0].Qty != 0 {
 		t.Errorf("header line = %+v", b.Lines[0])
 	}
 	for i, wantQty := range map[int]ledger.Quantity{1: 2, 2: 3} {
 		l := b.Lines[i]
-		if l.Item.ID != env.item || l.Location.ID != env.main || l.Qty != wantQty || l.Counterparty.ID != 0 {
+		if l.Item.ID != env.item || l.Location.ID != env.main || l.Qty != wantQty || l.AnalyticSet.ID != cp {
 			t.Errorf("line %d = %+v", i, l)
 		}
 	}
@@ -593,7 +531,7 @@ func TestPostInventJournalTwoCurrencies(t *testing.T) {
 		t.Errorf("lines = %v, want %v", lineCodes(b), want)
 	}
 	if b.Lines[0].AccountIsTrading || !b.Lines[3].AccountIsTrading || !b.Lines[4].AccountIsTrading || b.Lines[3].Item.ID != 0 ||
-		b.Lines[3].Counterparty.ID != 0 {
+		b.Lines[3].AnalyticSet.ID != 0 {
 		t.Errorf("trading lines = %+v / %+v", b.Lines[3], b.Lines[4])
 	}
 	for code, w := range map[string]int64{"EUROS": -1350, "ASSET2": 1500, cTradingOf("EUR"): 1350, cTradingOf("USD"): -1500, "ASSET": 0} {
@@ -748,19 +686,13 @@ func TestInventBatchIsReadonlyForBatchAPI(t *testing.T) {
 // а признаки использования их учитывают.
 func TestInventReferencesBlockDeletes(t *testing.T) {
 	env := newJournalEnv(t)
-	cp := env.newCounterparty("SUP")
+	cp := env.newAnalyticSet("SUP")
 	in := env.in(env.ln(2, 1000))
-	in.CounterpartyID = cp
+	in.AnalyticSetID = cp
 	j := env.newJ(in)
 
-	// Контрагент.
-	cps, err := env.svc.ListCounterparties(env.ctx)
-	if err != nil || len(cps) != 1 || !cps[0].HasOperations {
-		t.Errorf("counterparties = %+v, err = %v", cps, err)
-	}
-	if vs, derr := env.svc.DeleteCounterparty(env.ctx, cp); derr != nil || !reflect.DeepEqual(pairsOf(vs), [][2]string{{"id", ledger.KeyCounterpartyHasOperations}}) {
-		t.Errorf("delete counterparty: %v, %v", vs, derr)
-	}
+	// Набор аналитик.
+	env.assertAnalyticSetInUse(cp)
 	// Место хранения.
 	locs, err := env.svc.ListLocations(env.ctx)
 	if err != nil {
@@ -837,7 +769,9 @@ func TestInventReferencesBlockDeletes(t *testing.T) {
 	}
 	env.bindLocation(env.main, 0)
 	for name, f := range map[string]func() ([]ledger.Violation, error){
-		"counterparty":  func() ([]ledger.Violation, error) { return env.svc.DeleteCounterparty(env.ctx, cp) },
+		"analytic value": func() ([]ledger.Violation, error) {
+			return env.svc.DeleteAnalyticValue(env.ctx, env.analyticSetValue(cp))
+		},
 		"location":      func() ([]ledger.Violation, error) { return env.svc.DeleteLocation(env.ctx, ledger.LocationID(env.loc)) },
 		"item":          func() ([]ledger.Violation, error) { return env.svc.DeleteItem(env.ctx, env.item) },
 		"header":        func() ([]ledger.Violation, error) { return env.svc.DeleteAccount(env.ctx, env.usd, 0) },
@@ -858,17 +792,21 @@ func slicesContainsKey(vs []ledger.Violation, key string) bool {
 	return false
 }
 
-// Счет, заданный счетом по умолчанию контрагента, не становится торговым: нарушение вместо ошибки триггера.
+// Счет, заданный счетом по умолчанию группы номенклатуры, не становится торговым: нарушение вместо ошибки триггера.
 func TestAccountKindReferencedByDefaults(t *testing.T) {
 	env := newInventEnv(t)
 	acc := env.createOK(ledger.AccountInput{Code: "REF", Name: "Ref", Currency: "EUR", Kind: ledger.KindAssets})
-	cp := env.createCounterparty(ledger.CounterpartyInput{Code: "CP", Name: "CP", IncomeAccount: acc.ID})
+	if _, vs, err := env.svc.CreateItemGroup(env.ctx, ledger.ItemGroupInput{Code: "GREF", Name: "GREF", ExpenseAccount: acc.ID}); err != nil || len(vs) > 0 {
+		t.Fatalf("create group: %+v, %v", vs, err)
+	}
 	in := env.input("REF")
 	in.Kind = ledger.KindTrading
 	if vs := env.updateRejected(acc.ID, in); !reflect.DeepEqual(pairsOf(vs), [][2]string{{ledger.FieldAccountKind, ledger.KeyAccountKindReferenced}}) {
-		t.Errorf("counterparty reference: %v", vs)
+		t.Errorf("item group reference: %v", vs)
 	}
-	env.updateCounterparty(cp.ID, ledger.CounterpartyInput{Code: "CP", Name: "CP"})
+	if err := env.exec(`UPDATE item_group SET expense_account_id = NULL`); err != nil {
+		t.Fatal(err)
+	}
 	// Без ссылок вид меняется (торгового счета EUR еще нет).
 	if got := env.updateOK(acc.ID, in); got.Kind != ledger.KindTrading {
 		t.Errorf("no references: %+v", got)
@@ -878,7 +816,7 @@ func TestAccountKindReferencedByDefaults(t *testing.T) {
 // Новые нарушения переведены на все языки и содержат свои параметры.
 func TestInventServiceViolationTexts(t *testing.T) {
 	keys := map[string]string{
-		ledger.KeyInventDateInvalid: "", ledger.KeyInventOperationUnknown: "{id}", ledger.KeyInventCounterpartyUnknown: "{id}",
+		ledger.KeyInventDateInvalid: "", ledger.KeyInventOperationUnknown: "{id}", ledger.KeyInventAnalyticSetUnknown: "{id}",
 		ledger.KeyInventLocationRequired: "", ledger.KeyInventLocationUnknown: "{id}", ledger.KeyInventAccountUnknown: "{id}",
 		ledger.KeyInventAccountInvalid: "", ledger.KeyInventItemUnknown: "{id}", ledger.KeyInventItemService: "",
 		ledger.KeyInventPosted: "", ledger.KeyInventAlreadyPosted: "", ledger.KeyInventNotPosted: "",

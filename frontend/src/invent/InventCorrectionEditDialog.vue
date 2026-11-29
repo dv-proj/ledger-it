@@ -16,7 +16,7 @@ import {useShell} from '@/shell/store'
 import {useCorrectionForm} from './correctionForm'
 
 // Редактор журнала корректировки остатков: создание (journal не задан), изменение неразнесенного или просмотр разнесенного.
-// Один склад, контрагент (необязателен), парные счета излишков и недостач, сумма изменений (со знаком). Строки: номенклатура, количество и сумма
+// Один склад, набор аналитик (необязателен), парные счета излишков и недостач, сумма изменений (со знаком). Строки: номенклатура, количество и сумма
 // со знаком «как есть» (минус - недостача), счет остатка строки; сумма недостачи предлагается по остатку
 const props = withDefaults(defineProps<{ journal?: InventJournal }>(), {journal: undefined})
 // saved - id журнала после сохранения/разноски/отмены (по нему список выбирает строку)
@@ -31,7 +31,7 @@ const formEl = ref<HTMLElement | null>(null)
 const report = useFormViolationReport(form, {
   tr, root: formEl,
   captions: {
-    header: {date_time: 'invent.field.date_time', counterparty_id: 'invent.field.counterparty', location_id: 'invent.field.correction_location', surplus_account_id: 'invent.field.correction_surplus_account', pair_account_id: 'invent.field.correction_deficit_account', amount_sum: 'doc.field.second_amount'},
+    header: {date_time: 'invent.field.date_time', analytic_set_id: 'invent.field.analytic_set', location_id: 'invent.field.correction_location', surplus_account_id: 'invent.field.correction_surplus_account', pair_account_id: 'invent.field.correction_deficit_account', amount_sum: 'doc.field.second_amount'},
     line: {item_id: 'invent.grid.item', qty: 'invent.grid.qty', amount: 'invent.grid.amount'},
   },
 })
@@ -48,7 +48,7 @@ const noneLabel = computed(() => tr('picker.not_set'))
 
 // Кнопки "..." у полей выбора: окно справочника в режиме выбора; после него списки перечитываются
 const browse = useBrowse()
-const browseCounterparty = (): Promise<void> => browse('counterparties', form.loadCounterparties, (id) => void form.setCounterparty(id))
+const browseAnalyticSet = (): Promise<void> => browse('analyticSets', form.loadAnalyticSets, form.setAnalyticSet)
 const browseLocation = (): Promise<void> => browse('locations', form.loadLocations, form.setLocation)
 const browseSurplusAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setSurplusAccount)
 const browseDeficitAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setDeficitAccount)
@@ -110,10 +110,10 @@ function onKeydown(e: KeyboardEvent): void {
                        :title="form.dateTimeValid.value ? undefined : form.dateTimeHint.value" :aria-label="tr('invent.field.date_time')" @update:model-value="form.setDateTime"/>
       </FormField>
       <div class="pair">
-      <FormField v-slot="f" :label="tr('invent.field.counterparty')" :error="form.headerError('counterparty_id')">
-        <span v-if="viewOnly" data-test="counterparty">{{ form.counterpartyText(form.counterparty.value) }}</span>
-        <PickerSelect v-else :id="f.id" :model-value="form.counterparty.value" state-key="counterparty" :options="form.counterpartyChoices.value" :empty-label="noneLabel" browsable
-                      :invalid="f.invalid" :described-by="f.describedBy" data-test="counterparty" @update:model-value="form.setCounterparty($event)" @browse="browseCounterparty"/>
+      <FormField v-slot="f" :label="tr('invent.field.analytic_set')" :error="form.headerError('analytic_set_id')">
+        <span v-if="viewOnly" data-test="analyticSet">{{ form.analyticSetText(form.analyticSet.value) }}</span>
+        <PickerSelect v-else :id="f.id" :model-value="form.analyticSet.value" state-key="analyticSet" :options="form.analyticSetChoices.value" :empty-label="noneLabel" browsable
+                      :invalid="f.invalid" :described-by="f.describedBy" data-test="analyticSet" @update:model-value="form.setAnalyticSet($event)" @browse="browseAnalyticSet"/>
       </FormField>
       <FormField v-slot="f" :label="tr('invent.field.correction_location')" :error="form.headerError('location_id')" :hint="form.locationHint(form.location.value)">
         <span v-if="viewOnly" data-test="location">{{ form.locationText(form.location.value) }}</span>

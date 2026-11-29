@@ -94,7 +94,7 @@ func (o InventOperationID) isIncome() bool { return o == InventIncomeOperation }
 // isWriteoff сообщает, что тип - списание: проводки зеркальны поступлению (дебет парного счета, кредит склада).
 func (o InventOperationID) isWriteoff() bool { return o == InventWriteoffOperation }
 
-// isTransfer сообщает, что тип - перемещение: два склада (источник и получатель) со своими счетами, контрагента и
+// isTransfer сообщает, что тип - перемещение: два склада (источник и получатель) со своими счетами, набора аналитик и
 // парных счетов нет.
 func (o InventOperationID) isTransfer() bool { return o == InventTransferOperation }
 
@@ -111,12 +111,8 @@ func (o InventOperationID) stockInFrom() bool {
 	return o.isWriteoff() || o.isTransfer() || o.isCorrection()
 }
 
-// HasPairDefault сообщает, что парный счет операции подставляется по умолчанию от контрагента (поступление и
-// списание); у корректировки парные счета выбирает пользователь, у перемещения их нет.
-func (o InventOperationID) HasPairDefault() bool { return o.isIncome() || o.isWriteoff() }
-
-// HasCounterparty сообщает, что операция допускает контрагента (у перемещения его нет).
-func (o InventOperationID) HasCounterparty() bool { return !o.isTransfer() }
+// HasAnalyticSet сообщает, что операция допускает набора аналитик (у перемещения его нет).
+func (o InventOperationID) HasAnalyticSet() bool { return !o.isTransfer() }
 
 // StockLocationField возвращает поле шапки со складом, счет которого - счет остатка строк: у списания, перемещения
 // (склад-источник) и корректировки - from_location_id, у поступления - to_location_id.
@@ -170,7 +166,7 @@ const (
 	FieldInventID           = "id"
 	FieldInventDateTime     = "date_time"
 	FieldInventOperation    = "operation_id"
-	FieldInventCounterparty = "counterparty_id"
+	FieldInventAnalyticSet  = "analytic_set_id"
 	FieldInventCurrency     = "currency_id"
 	FieldInventFromLocation = "from_location_id"
 	FieldInventToLocation   = "to_location_id"
@@ -179,9 +175,9 @@ const (
 	FieldInventAmountSum    = "amount_sum"
 	FieldInventLines        = "lines"
 
-	KeyInventDateInvalid         = "error.invent_date_invalid"
-	KeyInventOperationUnknown    = "error.invent_operation_unknown"
-	KeyInventCounterpartyUnknown = "error.invent_counterparty_unknown"
+	KeyInventDateInvalid        = "error.invent_date_invalid"
+	KeyInventOperationUnknown   = "error.invent_operation_unknown"
+	KeyInventAnalyticSetUnknown = "error.invent_analytic_set_unknown"
 	// KeyInventCurrencyUnknown - валюты журнала нет в справочнике.
 	KeyInventCurrencyUnknown  = "error.invent_currency_unknown"
 	KeyInventLocationRequired = "error.invent_location_required"
@@ -220,12 +216,12 @@ const (
 	ParamInventField = "invent_field"
 
 	// Суффиксы путей полей проводок ("lines[k].xxx") и имена параметров нарушений.
-	suffixItem         = "item_id"
-	suffixQty          = "qty"
-	suffixLocation     = "location_id"
-	suffixCounterparty = "counterparty_id"
-	suffixAmount       = "amount"
-	paramCurrencies    = "currencies"
+	suffixItem        = "item_id"
+	suffixQty         = "qty"
+	suffixLocation    = "location_id"
+	suffixAnalyticSet = "analytic_set_id"
+	suffixAmount      = "amount"
+	paramCurrencies   = "currencies"
 )
 
 // InventJournalID - идентификатор складского журнала (invent_journal.id).
@@ -256,15 +252,15 @@ type InventLine struct {
 
 // InventJournal - складской журнал со строками по порядку ввода (id). Поля From*/To* зависят от операции:
 // поступление - ToLocation (склад), FromAccount (парный счет); списание - FromLocation (склад), ToAccount (парный
-// счет); перемещение - FromLocation (источник) и ToLocation (получатель), контрагента и парных счетов нет;
+// счет); перемещение - FromLocation (источник) и ToLocation (получатель), набора аналитик и парных счетов нет;
 // корректировка - FromLocation, FromAccount (парный счет излишков) и ToAccount (недостач). Неиспользуемые поля пусты.
 type InventJournal struct {
 	ID        InventJournalID
 	DateTime  int64
 	Note      string
 	Operation InventOperation
-	// Counterparty - контрагент журнала; нулевой ID - не задан.
-	Counterparty CounterpartyRef
+	// AnalyticSet - набор аналитик журнала; нулевой ID - не задан.
+	AnalyticSet AnalyticSetRef
 	// FromLocation и ToLocation - места хранения источника и получателя (у поступления и списания используется одно).
 	FromLocation, ToLocation LocationRef
 	// FromStock и ToStock - счета складов FromLocation и ToLocation с валютой; нулевой ID - склада нет или у него нет
@@ -396,14 +392,14 @@ type InventLineInput struct {
 }
 
 // InventInput - значения журнала при создании и изменении; строки заменяют прежние целиком. Нулевой DateTime
-// заменяется текущим моментом, пустой OperationID - "income"; CounterpartyID = 0 - без контрагента. Значения From*/To*
+// заменяется текущим моментом, пустой OperationID - "income"; AnalyticSetID = 0 - без набора аналитик. Значения From*/To*
 // зависят от операции (см. InventJournal); неиспользуемые должны быть 0. Пустой парный счет (0) подставляется по
-// умолчанию от контрагента (у поступления - счет поступлений, у списания - счет списания, с подбором по валюте).
+// умолчанию от набора аналитик (у поступления - счет поступлений, у списания - счет списания, с подбором по валюте).
 type InventInput struct {
-	DateTime       int64
-	Note           string
-	OperationID    InventOperationID
-	CounterpartyID CounterpartyID
+	DateTime      int64
+	Note          string
+	OperationID   InventOperationID
+	AnalyticSetID AnalyticSetID
 	// FromLocationID и ToLocationID - места хранения источника и получателя.
 	FromLocationID, ToLocationID LocationID
 	// FromAccountID и ToAccountID - парные счета; валюты определяются счетами.
@@ -436,13 +432,6 @@ func (in InventInput) PairAccountID() AccountID {
 		return in.ToAccountID
 	}
 	return 0
-}
-
-// InventDefaults - значения по умолчанию для ввода журнала.
-type InventDefaults struct {
-	// PairAccount - парный счет от контрагента (счет поступлений, у списания - счет списания) с подбором по валюте;
-	// нулевой ID - не задан.
-	PairAccount InventAccount
 }
 
 // InventInputViolations проверяет значения журнала, не требующие БД: дату, места хранения (используемые операцией
@@ -513,7 +502,7 @@ func inventLineInputViolations(in InventInput) []Violation {
 	return vs
 }
 
-// inventTransferInputViolations проверяет шапку перемещения: оба места хранения обязательны, контрагента и парных
+// inventTransferInputViolations проверяет шапку перемещения: оба места хранения обязательны, набора аналитик и парных
 // счетов нет.
 func inventTransferInputViolations(in InventInput) []Violation {
 	var vs []Violation
@@ -523,8 +512,8 @@ func inventTransferInputViolations(in InventInput) []Violation {
 	if in.ToLocationID == 0 {
 		vs = append(vs, InventLocationRequired(FieldInventToLocation))
 	}
-	if in.CounterpartyID != 0 {
-		vs = append(vs, InventFieldUnused(FieldInventCounterparty))
+	if in.AnalyticSetID != 0 {
+		vs = append(vs, InventFieldUnused(FieldInventAnalyticSet))
 	}
 	if in.FromAccountID != 0 {
 		vs = append(vs, InventFieldUnused(FieldInventFromAccount))
@@ -591,9 +580,9 @@ func InventOperationUnknown(id InventOperationID) Violation {
 		Message: fmt.Sprintf("unknown inventory operation %q", id)}
 }
 
-// InventCounterpartyUnknown создает нарушение "контрагента журнала нет в БД".
-func InventCounterpartyUnknown(id CounterpartyID) Violation {
-	return idViolation(FieldInventCounterparty, KeyInventCounterpartyUnknown, int64(id), fmt.Sprintf("unknown counterparty %d", id))
+// InventAnalyticSetUnknown создает нарушение "набора аналитик журнала нет в БД".
+func InventAnalyticSetUnknown(id AnalyticSetID) Violation {
+	return idViolation(FieldInventAnalyticSet, KeyInventAnalyticSetUnknown, int64(id), fmt.Sprintf("unknown analytic set %d", id))
 }
 
 // InventCurrencyUnknown создает нарушение "валюты журнала нет в справочнике".

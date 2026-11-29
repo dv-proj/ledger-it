@@ -9,9 +9,8 @@ import (
 )
 
 // purchPostAccounts находит счета, нужные для проводок разноски закупки: торговые счета валют шапки и склада (при
-// торговых проводках; нет торгового счета валюты - нарушение) и счета расходов, которые ведутся по контрагентам (в их
-// проводку ставится поставщик).
-func purchPostAccounts(ctx context.Context, q dbReader, t ledger.PurchTable,
+// торговых проводках; нет торгового счета валюты - нарушение).
+func purchPostAccounts(ctx context.Context, q dbReader,
 	p ledger.PurchPostPlan) (acc ledger.DocPostAccounts, vs []ledger.Violation, err error) {
 	if p.Trading {
 		if acc, vs, err = docTradingAccounts(ctx, q, p.HeaderCurrency, p.LocationCurrency, ledger.FieldPurchAccount,
@@ -19,14 +18,7 @@ func purchPostAccounts(ctx context.Context, q dbReader, t ledger.PurchTable,
 			return acc, nil, err
 		}
 	}
-	var ids []ledger.AccountID
-	for _, l := range t.Lines {
-		if l.NeedsExpense() {
-			ids = append(ids, l.ExpenseAccount.ID)
-		}
-	}
-	acc.CounterpartyRequired, err = counterpartyRequiredOf(ctx, q, ids)
-	return acc, vs, err
+	return acc, vs, nil
 }
 
 // PostPurchTable разносит закупку в одной транзакции: проверяет ее полноту и строит проводки
@@ -58,7 +50,7 @@ func postPurchTx(ctx context.Context, tx *sql.Tx, id ledger.PurchID) ([]ledger.V
 	if len(vs) > 0 {
 		return vs, nil
 	}
-	accounts, vs, err := purchPostAccounts(ctx, tx, cur, plan)
+	accounts, vs, err := purchPostAccounts(ctx, tx, plan)
 	if err != nil || len(vs) > 0 {
 		return vs, err
 	}

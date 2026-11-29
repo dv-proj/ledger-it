@@ -176,7 +176,7 @@ type InventEntry struct {
 	Field string
 	// Line - номер строки журнала, из которой построена проводка; -1 - проводка шапки.
 	Line int
-	// Pair - парная проводка (с контрагентом журнала).
+	// Pair - парная проводка (с набором аналитик журнала).
 	Pair bool
 }
 
@@ -186,7 +186,7 @@ type TradingAccounts struct {
 }
 
 // InventEntries строит проводки операции главной книги для разноски журнала j по плану p (без нарушений):
-//   - поступление: кредит парного счета (сумма строк или amount_sum - по валюте счета) с контрагентом журнала, на
+//   - поступление: кредит парного счета (сумма строк или amount_sum - по валюте счета) с набором аналитик журнала, на
 //     каждую строку дебет счета склада (amount строки или ее доля amount_sum) с номенклатурой, складом и количеством;
 //   - списание зеркально: дебет парного счета, кредит счета склада с отрицательным количеством;
 //   - перемещение: на каждую строку кредит счета склада-источника на -amount с номенклатурой, складом и -qty, затем
@@ -205,9 +205,18 @@ func InventEntries(j InventJournal, p InventPostPlan, trading TradingAccounts) [
 	default:
 		entries = inventPairEntries(j, p)
 	}
-	if !p.Trading {
-		return entries
+	if p.Trading {
+		entries = appendInventTrading(entries, p, trading)
 	}
+	// Набор аналитик журнала - во всех проводках разноски.
+	for i := range entries {
+		entries[i].AnalyticSetID = j.AnalyticSet.ID
+	}
+	return entries
+}
+
+// appendInventTrading добавляет к проводкам журнала пару торговых проводок, закрывающую небаланс валют.
+func appendInventTrading(entries []InventEntry, p InventPostPlan, trading TradingAccounts) []InventEntry {
 	var sumH, sumX Amount // суммы проводок в каждой валюте не переполняются: они равны суммам документа
 	for _, e := range entries {
 		if e.Currency == p.Currency {
@@ -239,7 +248,7 @@ func inventPairEntries(j InventJournal, p InventPostPlan) []InventEntry {
 	pair, stock, loc := j.PairAccount(), j.StockAccount(), j.StockLocation().ID
 	entries := make([]InventEntry, 0, len(j.Lines)+3)
 	entries = append(entries, InventEntry{BatchLineInput: BatchLineInput{AccountID: pair.ID,
-		Amount: -sign * p.amountIn(pair.Currency.ID, p.LinesSum, p.AmountSum), CounterpartyID: j.Counterparty.ID},
+		Amount: -sign * p.amountIn(pair.Currency.ID, p.LinesSum, p.AmountSum)},
 		Currency: pair.Currency.ID, Field: op.PairAccountField(), Line: -1, Pair: true})
 	for i, l := range j.Lines {
 		entries = append(entries, InventEntry{BatchLineInput: BatchLineInput{AccountID: stock.ID,
@@ -276,7 +285,7 @@ func InventBatchLines(entries []InventEntry) []BatchLineInput {
 
 // InventFieldOf возвращает поле журнала, которое нужно исправить при нарушении проведения v его операции (по пути
 // поля проводки "lines[k].xxx", k - номер в entries): номенклатура, количество и сумма проводки строки - поля строки
-// журнала; контрагент парной проводки - контрагент журнала; остальное - поле проводки (склад, парный счет, поле
+// журнала; набор аналитик любой проводки - набор аналитик журнала; остальное - поле проводки (склад, парный счет, поле
 // валюты). Пусто, если поле неизвестно.
 func InventFieldOf(v Violation, entries []InventEntry) string {
 	rest, ok := strings.CutPrefix(v.Field, "lines[")
@@ -293,8 +302,8 @@ func InventFieldOf(v Violation, entries []InventEntry) string {
 	}
 	e := entries[k]
 	switch {
-	case suffix == suffixCounterparty && e.Pair:
-		return FieldInventCounterparty
+	case suffix == suffixAnalyticSet:
+		return FieldInventAnalyticSet
 	case e.Line < 0:
 		return e.Field
 	case suffix == suffixItem:

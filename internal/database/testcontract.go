@@ -11,14 +11,14 @@ import (
 )
 
 // Счет налогов и взносов тестового плана (удержания с зарплаты), счета кредита банка и процентов по кредитам,
-// контрагент-работодатель, налоговая служба и профсоюз.
+// работодатель, налоговая служба и профсоюз.
 var (
 	tdTaxes        = []string{slugExpenses, "taxes"}
 	tdBankLoan     = []string{slugLiabilities, "bank_loan"}
 	tdLoanInterest = []string{slugExpenses, "loan_interest"}
-	tdEmployer     = ledger.CounterpartyFullCode(ledger.TestCounterpartyEmployer)
-	tdTaxCP        = ledger.CounterpartyFullCode(ledger.TestCounterpartyTax)
-	tdUnionCP      = ledger.CounterpartyFullCode(ledger.TestCounterpartyUnion)
+	tdEmployer     = ledger.TestCounterpartyFullCode(ledger.TestCounterpartyEmployer)
+	tdTaxCP        = ledger.TestCounterpartyFullCode(ledger.TestCounterpartyTax)
+	tdUnionCP      = ledger.TestCounterpartyFullCode(ledger.TestCounterpartyUnion)
 )
 
 // Ключи названий видов начислений и удержаний тестовых договоров.
@@ -31,12 +31,12 @@ const (
 )
 
 // tdSalaryKind - вид начисления или удержания тестового справочника: ключ названия, счет (путь слагов), направление и
-// полный код контрагента по умолчанию (пусто - не задан: в строку идет контрагент договора).
+// полный код набора аналитик по умолчанию (пусто - не задан: в строку идет набор аналитик договора).
 type tdSalaryKind struct {
-	nameKey      string
-	account      []string
-	direction    ledger.SalaryDirection
-	counterparty string
+	nameKey   string
+	account   []string
+	direction ledger.SalaryDirection
+	value     string
 }
 
 // testSalaryKinds возвращает тестовый справочник «Начисления и удержания по зарплате»: три начисления на счет
@@ -84,8 +84,8 @@ func testPayouts() []tdPayout {
 // через сервис (CreateSalaryAccount, CreateContract, CreateStateOperation, CreatePayout, PostContractBatch); любое нарушение или
 // ошибка прерывает создание. Выплаты идут на расчетный счет.
 func seedTestContracts(ctx context.Context, svc *Service, accounts map[string]tdAccount,
-	counterparties map[string]ledger.CounterpartyID, first time.Time, params CreateParams) error {
-	salary, err := seedTestSalaryKinds(ctx, svc, accounts, counterparties, params)
+	analyticSets map[string]ledger.AnalyticSetID, first time.Time, params CreateParams) error {
+	salary, err := seedTestSalaryKinds(ctx, svc, accounts, analyticSets, params)
 	if err != nil {
 		return err
 	}
@@ -97,7 +97,7 @@ func seedTestContracts(ctx context.Context, svc *Service, accounts map[string]td
 	if err != nil {
 		return err
 	}
-	open, err := seedTestWorkContracts(ctx, svc, counterparties[tdEmployer], income, first, params)
+	open, err := seedTestWorkContracts(ctx, svc, analyticSets[tdEmployer], income, first, params)
 	if err != nil {
 		return err
 	}
@@ -125,29 +125,29 @@ func seedTestContracts(ctx context.Context, svc *Service, accounts map[string]td
 			return seedFailure("post test contract payout "+p.noteKey, vs, cerr)
 		}
 	}
-	if err = seedTestDeposits(ctx, svc, accounts, counterparties[tdBank], first, params); err != nil {
+	if err = seedTestDeposits(ctx, svc, accounts, analyticSets[tdBank], first, params); err != nil {
 		return err
 	}
-	return seedTestLoans(ctx, svc, accounts, counterparties[tdBank], first, params)
+	return seedTestLoans(ctx, svc, accounts, analyticSets[tdBank], first, params)
 }
 
 // seedTestSalaryKinds создает тестовый справочник «Начисления и удержания по зарплате»; возвращает id по ключу названия.
 func seedTestSalaryKinds(ctx context.Context, svc *Service, accounts map[string]tdAccount,
-	counterparties map[string]ledger.CounterpartyID, params CreateParams) (map[string]ledger.SalaryAccountID, error) {
+	analyticSets map[string]ledger.AnalyticSetID, params CreateParams) (map[string]ledger.SalaryAccountID, error) {
 	salary := map[string]ledger.SalaryAccountID{}
 	for _, k := range testSalaryKinds() {
 		acc, err := testAccountID(accounts, params, k.account)
 		if err != nil {
 			return nil, err
 		}
-		var cp ledger.CounterpartyID
-		if k.counterparty != "" {
-			if cp = counterparties[k.counterparty]; cp == 0 {
-				return nil, fmt.Errorf("seed test data: counterparty %q not found", k.counterparty)
+		var cp ledger.AnalyticSetID
+		if k.value != "" {
+			if cp = analyticSets[k.value]; cp == 0 {
+				return nil, fmt.Errorf("seed test data: analytic value %q not found", k.value)
 			}
 		}
 		created, vs, cerr := svc.CreateSalaryAccount(ctx, ledger.SalaryAccountInput{Name: i18n.T(params.Language, k.nameKey),
-			AccountID: acc, Direction: k.direction, CounterpartyID: cp})
+			AccountID: acc, Direction: k.direction, AnalyticSetID: cp})
 		if cerr != nil || len(vs) > 0 {
 			return nil, seedFailure("seed test salary account "+k.nameKey, vs, cerr)
 		}
@@ -158,10 +158,10 @@ func seedTestSalaryKinds(ctx context.Context, svc *Service, accounts map[string]
 
 // seedTestWorkContracts создает договор-черновик и открытый договор с работодателем employer (оклад и счет доходов
 // income; проведенное изменение условий повышает оклад); возвращает id открытого.
-func seedTestWorkContracts(ctx context.Context, svc *Service, employer ledger.CounterpartyID, income ledger.AccountID,
+func seedTestWorkContracts(ctx context.Context, svc *Service, employer ledger.AnalyticSetID, income ledger.AccountID,
 	first time.Time, params CreateParams) (ledger.ContractID, error) {
 	date := func(month, day int) int64 { return tdDate(first, month, day) }
-	in := ledger.ContractInput{CounterpartyID: employer, Kind: ledger.ContractKindWork, Currency: params.Currency.ID}
+	in := ledger.ContractInput{AnalyticSetID: employer, Kind: ledger.ContractKindWork, Currency: params.Currency.ID}
 	// Договор-черновик: не открыт, операций нет.
 	in.DateStart, in.Note = date(3, 20), i18n.T(params.Language, "testdata.contract_draft")
 	if _, vs, err := svc.CreateContract(ctx, in, false); err != nil || len(vs) > 0 {
@@ -241,9 +241,9 @@ func testDepositOps() []tdDepositOp {
 // seedTestDeposits создает тестовые договоры вида «Вклад» с банком bank: вклад с капитализацией (открыт,
 // пополнения и начисления процентов, проведенные повышение ставки и прочий платеж - комиссия, правило напоминаний
 // «начисление 28-го числа») и вклад без капитализации (черновик,
-// правило «каждые 30 дней»). Счет вклада - накопительный, дохода по процентам - «Проценты по вкладам» (ведется по контрагентам),
+// правило «каждые 30 дней»). Счет вклада - накопительный, дохода по процентам - «Проценты по вкладам»,
 // зачисления - расчетный. Все создается через сервис; любое нарушение или ошибка прерывает создание.
-func seedTestDeposits(ctx context.Context, svc *Service, accounts map[string]tdAccount, bank ledger.CounterpartyID,
+func seedTestDeposits(ctx context.Context, svc *Service, accounts map[string]tdAccount, bank ledger.AnalyticSetID,
 	first time.Time, params CreateParams) error {
 	deposit, err := testAccountID(accounts, params, tdSavings)
 	if err != nil {
@@ -258,7 +258,7 @@ func seedTestDeposits(ctx context.Context, svc *Service, accounts map[string]tdA
 		return err
 	}
 	// Начало - за день до открытия (9:00 UTC): местная дата открытия не раньше начала в любом часовом поясе.
-	in := ledger.ContractInput{CounterpartyID: bank, Kind: ledger.ContractKindDeposit, Currency: params.Currency.ID,
+	in := ledger.ContractInput{AnalyticSetID: bank, Kind: ledger.ContractKindDeposit, Currency: params.Currency.ID,
 		DateStart: tdDate(first, 1, 9), DateEnd: tdYMD(first.AddDate(1, 0, 0)),
 		Deposit: &ledger.ContractDepositInput{Rate: 1050, Capitalization: true, DepositAccountID: deposit,
 			InterestAccountID: interest, PayoutAccountID: payout}}
@@ -328,8 +328,7 @@ func seedTestDepositOps(ctx context.Context, svc *Service, accounts map[string]t
 }
 
 // seedTestDepositExtras проводит по открытому тестовому вкладу c повышение ставки (10,50 % -> 11,00 %, остальные
-// условия прежние) и прочий платеж - комиссию банка со счета зачисления на счет налогов и взносов (ведется по
-// контрагентам: в проводку попадает банк).
+// условия прежние) и прочий платеж - комиссию банка со счета зачисления на счет налогов и взносов.
 func seedTestDepositExtras(ctx context.Context, svc *Service, accounts map[string]tdAccount, c ledger.Contract, first time.Time,
 	params CreateParams) error {
 	terms := c.Terms().Input()
@@ -357,10 +356,9 @@ func seedTestDepositExtras(ctx context.Context, svc *Service, accounts map[strin
 // seedTestLoans создает тестовые договоры вида «Кредит» с банком bank: аннуитетный кредит (открыт 16-го числа
 // первого месяца, получение кредита на расчетный счет, правило «15-е число месяца», два платежа - черновики из расчета
 // платежей, затем проведены, проведенный прочий платеж - пени), кредит равными долями (черновик) и кредитную карту
-// (seedTestCreditCard). Счет кредита - «Кредит банка», процентов - «Проценты и пени по кредитам» (ведется по
-// контрагентам: в проводку попадает банк), оплаты - расчетный. Все создается через сервис; любое нарушение или ошибка
-// прерывает создание.
-func seedTestLoans(ctx context.Context, svc *Service, accounts map[string]tdAccount, bank ledger.CounterpartyID,
+// (seedTestCreditCard). Счет кредита - «Кредит банка», процентов - «Проценты и пени по кредитам», оплаты - расчетный.
+// Все создается через сервис; любое нарушение или ошибка прерывает создание.
+func seedTestLoans(ctx context.Context, svc *Service, accounts map[string]tdAccount, bank ledger.AnalyticSetID,
 	first time.Time, params CreateParams) error {
 	ids := make([]ledger.AccountID, 3)
 	for i, path := range [][]string{tdBankLoan, tdLoanInterest, tdChecking} {
@@ -370,7 +368,7 @@ func seedTestLoans(ctx context.Context, svc *Service, accounts map[string]tdAcco
 		}
 	}
 	denom := ledger.Amount(params.Currency.Denom)
-	in := ledger.ContractInput{CounterpartyID: bank, Kind: ledger.ContractKindLoan, Currency: params.Currency.ID,
+	in := ledger.ContractInput{AnalyticSetID: bank, Kind: ledger.ContractKindLoan, Currency: params.Currency.ID,
 		DateStart: tdDate(first, 1, 15), DateEnd: tdYMD(first.AddDate(1, 0, 0)), Note: i18n.T(params.Language, "testdata.contract_loan_annuity"),
 		Loan: &ledger.ContractLoanInput{Rate: 1290, Amount: 12000 * denom, PaymentsCount: 12, RepaymentKind: ledger.RepaymentAnnuity,
 			LoanAccountID: ids[0], InterestAccountID: ids[1], PaymentAccountID: ids[2]}}
@@ -403,14 +401,14 @@ func seedTestLoans(ctx context.Context, svc *Service, accounts map[string]tdAcco
 // 24,90 %, правило «25-е число месяца», выделенный счет кредита «Кредитная карта» (долг - его остаток: начальный долг и
 // покупки по карте из тестовых операций главной книги), счета процентов interest и оплаты payment. Карта открыта,
 // проведен один платеж с расчетного счета.
-func seedTestCreditCard(ctx context.Context, svc *Service, accounts map[string]tdAccount, bank ledger.CounterpartyID,
+func seedTestCreditCard(ctx context.Context, svc *Service, accounts map[string]tdAccount, bank ledger.AnalyticSetID,
 	interest, payment ledger.AccountID, first time.Time, params CreateParams) error {
 	card, err := testAccountID(accounts, params, tdCreditCard)
 	if err != nil {
 		return err
 	}
 	denom := ledger.Amount(params.Currency.Denom)
-	in := ledger.ContractInput{CounterpartyID: bank, Kind: ledger.ContractKindLoan, Currency: params.Currency.ID,
+	in := ledger.ContractInput{AnalyticSetID: bank, Kind: ledger.ContractKindLoan, Currency: params.Currency.ID,
 		DateStart: tdDate(first, 1, 1), DateEnd: tdYMD(first.AddDate(2, 0, 0)), Note: i18n.T(params.Language, "testdata.contract_loan_card"),
 		Loan: &ledger.ContractLoanInput{Revolving: true, Rate: 2490, Amount: 1500 * denom, PaymentsCount: 12,
 			RepaymentKind: ledger.RepaymentEqual, LoanAccountID: card, InterestAccountID: interest, PaymentAccountID: payment}}

@@ -9,25 +9,23 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// amEnv - БД инвентарных тестов (счета ASSET, ASSET2 в USD, EUROS в EUR) со счетами расходов в USD: EXPD (ведется по
-// контрагентам, контрагент по умолчанию DEF), EXPN (ведется по контрагентам, без умолчания), EXPF (не ведется) и
-// контрагентами DEF и OTH.
+// amEnv - БД инвентарных тестов (счета ASSET, ASSET2 в USD, EUROS в EUR) со счетами расходов в USD: EXPD (набор аналитик по
+// умолчанию DEF), EXPN (без умолчания), EXPF (по умолчанию OTH) и наборами аналитик DEF и OTH.
 type amEnv struct {
 	*inventEnv
-	def, oth         ledger.CounterpartyID
+	def, oth         ledger.AnalyticSetID
 	expD, expN, expF ledger.AccountID
 }
 
 func newAMEnv(t *testing.T) *amEnv {
 	t.Helper()
 	env := newInventEnv(t)
-	def, oth := env.newCounterparty("DEF"), env.newCounterparty("OTH")
-	acc := func(code string, req ledger.InheritedFlag, cp ledger.CounterpartyID) ledger.AccountID {
+	def, oth := env.newAnalyticSet("DEF"), env.newAnalyticSet("OTH")
+	acc := func(code string, set ledger.AnalyticSetID) ledger.AccountID {
 		return env.createOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: code, Currency: "USD", Kind: ledger.KindExpenses,
-			CounterpartyRequired: req, DefaultCounterparty: cp}).ID
+			DefaultAnalyticSet: set}).ID
 	}
-	return &amEnv{inventEnv: env, def: def, oth: oth, expD: acc("EXPD", ledger.FlagYes, def),
-		expN: acc("EXPN", ledger.FlagYes, 0), expF: acc("EXPF", ledger.FlagNo, oth)}
+	return &amEnv{inventEnv: env, def: def, oth: oth, expD: acc("EXPD", def), expN: acc("EXPN", 0), expF: acc("EXPF", oth)}
 }
 
 // in возвращает документ по счету ASSET (USD) с переданными строками.
@@ -35,8 +33,8 @@ func (e *amEnv) in(lines ...ledger.AccountMovementLineInput) ledger.AccountMovem
 	return ledger.AccountMovementInput{DateTime: inventDT, Note: "statement", AccountID: e.usd, Lines: lines}
 }
 
-func amLn(acc ledger.AccountID, amount ledger.Amount, cp ledger.CounterpartyID, note string) ledger.AccountMovementLineInput {
-	return ledger.AccountMovementLineInput{AccountID: acc, Amount: amount, CounterpartyID: cp, Note: note}
+func amLn(acc ledger.AccountID, amount ledger.Amount, cp ledger.AnalyticSetID, note string) ledger.AccountMovementLineInput {
+	return ledger.AccountMovementLineInput{AccountID: acc, Amount: amount, AnalyticSetID: cp, Note: note}
 }
 
 func (e *amEnv) newAM(in ledger.AccountMovementInput) ledger.AccountMovementTable {
@@ -69,7 +67,7 @@ func (e *amEnv) amDump() string {
 	  SELECT 'd' || id || '|' || date_time || '|' || note || '|' || account_id || '|' || currency_id || '|' || ifnull(ledger_batch_id, 'N') AS x
 	  FROM account_movement_table
 	  UNION ALL SELECT 'l' || id || '|' || batch_id || '|' || line_no || '|' || ifnull(account_id, 'N') || '|' || amount || '|' ||
-	    ifnull(counterparty_id, 'N') || '|' || note FROM account_movement_trans
+	    ifnull(analytic_set_id, 'N') || '|' || note FROM account_movement_trans
 	  UNION ALL SELECT 'b' || id || '|' || posted FROM ledger_batch
 	  UNION ALL SELECT 'a' || id || '|' || balance FROM ledger_accounts WHERE balance <> 0
 	  ORDER BY 1)`)
@@ -208,7 +206,7 @@ func TestAccountMovementCreateUpdateDeleteList(t *testing.T) {
 	}
 	l := d.Lines
 	if l[0].Account.ID != env.usd2 || l[0].Account.Currency.ID != "USD" || l[0].Amount != 300 || l[0].Note != "in" ||
-		l[1].Account.ID != 0 || l[1].Amount != -50 || l[1].Counterparty.ID != env.oth || l[1].Counterparty.Name != "Name OTH" ||
+		l[1].Account.ID != 0 || l[1].Amount != -50 || l[1].AnalyticSet.ID != env.oth || l[1].AnalyticSet.Name != "Name OTH" ||
 		l[2].Account.ID != env.expF || l[2].Amount != -70 {
 		t.Errorf("lines = %+v", l)
 	}
@@ -317,7 +315,7 @@ func TestAccountMovementSaveViolations(t *testing.T) {
 				{"lines[1].account_id", ledger.KeyAccountMovementCurrencyMismatch},
 				{"lines[2].account_id", ledger.KeyAccountMovementAccountSame},
 				{"lines[3].account_id", ledger.KeyAccountMovementAccountInvalid},
-				{"lines[4].counterparty_id", ledger.KeyAccountMovementCounterpartyUnknown},
+				{"lines[4].analytic_set_id", ledger.KeyAccountMovementAnalyticSetUnknown},
 				{"lines[5].account_id", ledger.KeyAccountMovementAccountInvalid}}},
 	}
 	for name, tc := range cases {
@@ -371,12 +369,11 @@ func TestAccountMovementDatabaseConstraints(t *testing.T) {
 	}
 }
 
-// Разноска: одна операция account_movement, пара проводок на строку с примечанием строки, контрагенты по правилам,
-// остатки; отмена разноски удаляет операцию.
+// Разноска: одна операция account_movement, пара проводок на строку с примечанием и набором аналитик строки (наборы по
+// умолчанию счетов не подставляются), остатки; отмена разноски удаляет операцию.
 func TestAccountMovementPostUnpost(t *testing.T) {
 	env := newAMEnv(t)
-	// Счет шапки ведется по контрагентам с контрагентом по умолчанию OTH.
-	if err := env.exec(`UPDATE ledger_accounts SET counterparty_required = 1, default_counterparty_id = ? WHERE id = ?`,
+	if err := env.exec(`UPDATE ledger_accounts SET default_analytic_set_id = ? WHERE id = ?`,
 		int64(env.oth), int64(env.usd)); err != nil {
 		t.Fatal(err)
 	}
@@ -395,17 +392,17 @@ func TestAccountMovementPostUnpost(t *testing.T) {
 	type gl struct {
 		acc  ledger.AccountID
 		amt  ledger.Amount
-		cp   ledger.CounterpartyID
+		cp   ledger.AnalyticSetID
 		note string
 	}
 	var got []gl
 	for _, l := range b.Lines {
-		got = append(got, gl{l.AccountID, l.Amount, l.Counterparty.ID, l.Note})
+		got = append(got, gl{l.AccountID, l.Amount, l.AnalyticSet.ID, l.Note})
 	}
-	want := []gl{{env.usd2, -300, 0, "transfer in"}, {env.usd, 300, env.oth, "transfer in"},
-		{env.expD, 50, env.def, "default cp"}, {env.usd, -50, env.oth, "default cp"},
+	want := []gl{{env.usd2, -300, 0, "transfer in"}, {env.usd, 300, 0, "transfer in"},
+		{env.expD, 50, 0, "default cp"}, {env.usd, -50, 0, "default cp"},
 		{env.expN, 20, env.oth, "chosen cp"}, {env.usd, -20, env.oth, "chosen cp"},
-		{env.expF, 7, 0, ""}, {env.usd, -7, env.oth, ""}}
+		{env.expF, 7, env.def, ""}, {env.usd, -7, env.def, ""}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("lines = %+v, want %+v", got, want)
 	}
@@ -450,9 +447,8 @@ func TestAccountMovementPostViolations(t *testing.T) {
 		}
 	}()
 	cases := map[ledger.AccountMovementID][][2]string{
-		empty.ID: {{"lines", ledger.KeyAccountMovementLinesRequired}},
-		incomplete.ID: {{"lines[0].account_id", ledger.KeyAccountMovementLineAccountRequired},
-			{"lines[1].counterparty_id", ledger.KeyAccountMovementCounterpartyRequired}},
+		empty.ID:      {{"lines", ledger.KeyAccountMovementLinesRequired}},
+		incomplete.ID: {{"lines[0].account_id", ledger.KeyAccountMovementLineAccountRequired}},
 	}
 	for id, want := range cases {
 		if d, vs, err := env.svc.PostAccountMovement(env.ctx, id); err != nil || d.ID != 0 || !reflect.DeepEqual(amFields(vs), want) {
@@ -461,19 +457,6 @@ func TestAccountMovementPostViolations(t *testing.T) {
 	}
 	if got := env.amDump(); got != before {
 		t.Errorf("violations must not change the database: %q -> %q", before, got)
-	}
-	// Счет шапки ведется по контрагентам, контрагента по умолчанию нет.
-	if err := env.exec(`UPDATE ledger_accounts SET counterparty_required = 1 WHERE id = ?`, int64(env.usd)); err != nil {
-		t.Fatal(err)
-	}
-	ok := env.newAM(env.in(amLn(env.expD, 1, 0, "")))
-	before2 := env.amDump()
-	if _, vs, err := env.svc.PostAccountMovement(env.ctx, ok.ID); err != nil ||
-		!reflect.DeepEqual(amFields(vs), [][2]string{{"account_id", ledger.KeyAccountMovementAccountCounterpartyRequired}}) {
-		t.Errorf("header counterparty: %v, %v", amFields(vs), err)
-	}
-	if got := env.amDump(); got != before2 {
-		t.Errorf("violations must not change the database: %q -> %q", before2, got)
 	}
 }
 
@@ -539,16 +522,14 @@ func TestBatchLineNote(t *testing.T) {
 	}
 }
 
-// Контрагент строки документа помечается использованным и не удаляется.
-func TestAccountMovementCounterpartyUsed(t *testing.T) {
+// Набор аналитик строки документа (черновика) помечается использованным: его значение не удаляется.
+func TestAccountMovementAnalyticSetUsed(t *testing.T) {
 	env := newAMEnv(t)
-	cp := env.newCounterparty("USED")
+	cp := env.newAnalyticSet("USED")
 	env.newAM(env.in(amLn(env.usd2, 5, cp, "")))
-	if vs, err := env.svc.DeleteCounterparty(env.ctx, cp); err != nil || len(vs) == 0 {
-		t.Errorf("delete counterparty used in a document: %v, %v", vs, err)
-	}
-	if got := env.counterpartyID("USED"); got != cp {
-		t.Errorf("counterparty = %d", got)
+	env.assertAnalyticSetInUse(cp)
+	if got := env.analyticSetID("USED"); got != cp {
+		t.Errorf("analytic set = %d", got)
 	}
 }
 
@@ -556,9 +537,9 @@ func TestAccountMovementCounterpartyUsed(t *testing.T) {
 func TestAccountMovementTexts(t *testing.T) {
 	keys := []string{ledger.AccountMovement.NameKey(), ledger.KeyAccountMovementDateInvalid, ledger.KeyAccountMovementAccountRequired,
 		ledger.KeyAccountMovementAccountUnknown, ledger.KeyAccountMovementAccountInvalid, ledger.KeyAccountMovementAccountSame,
-		ledger.KeyAccountMovementCurrencyMismatch, ledger.KeyAccountMovementCounterpartyUnknown, ledger.KeyAccountMovementAmountRequired,
-		ledger.KeyAccountMovementAmountInvalid, ledger.KeyAccountMovementLineAccountRequired, ledger.KeyAccountMovementCounterpartyRequired,
-		ledger.KeyAccountMovementAccountCounterpartyRequired, ledger.KeyAccountMovementLinesRequired, ledger.KeyAccountMovementPosted,
+		ledger.KeyAccountMovementCurrencyMismatch, ledger.KeyAccountMovementAnalyticSetUnknown, ledger.KeyAccountMovementAmountRequired,
+		ledger.KeyAccountMovementAmountInvalid, ledger.KeyAccountMovementLineAccountRequired,
+		ledger.KeyAccountMovementLinesRequired, ledger.KeyAccountMovementPosted,
 		ledger.KeyAccountMovementAlreadyPosted, ledger.KeyAccountMovementNotPosted}
 	for _, lang := range i18n.Languages() {
 		for _, k := range keys {

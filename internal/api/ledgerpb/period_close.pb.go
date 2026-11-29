@@ -347,10 +347,10 @@ type PeriodCloseLine struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Счет проводки. У субсчета валюты, который будет создан: id = 0, full_code и name - будущие.
 	Account *AccountRef `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
-	// Контрагент проводки; пусто (id = 0) - без контрагента.
-	Counterparty *CounterpartyRef `protobuf:"bytes,2,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
-	Currency     *Currency        `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
-	Amount       int64            `protobuf:"varint,4,opt,name=amount,proto3" json:"amount,omitempty"`
+	// Набор аналитик проводки; пусто (id = 0) - без набора.
+	AnalyticSet *AnalyticSetRef `protobuf:"bytes,2,opt,name=analytic_set,json=analyticSet,proto3" json:"analytic_set,omitempty"`
+	Currency    *Currency       `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	Amount      int64           `protobuf:"varint,4,opt,name=amount,proto3" json:"amount,omitempty"`
 	// Субсчет валюты будет создан закрытием.
 	NewAccount    bool `protobuf:"varint,5,opt,name=new_account,json=newAccount,proto3" json:"new_account,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -394,9 +394,9 @@ func (x *PeriodCloseLine) GetAccount() *AccountRef {
 	return nil
 }
 
-func (x *PeriodCloseLine) GetCounterparty() *CounterpartyRef {
+func (x *PeriodCloseLine) GetAnalyticSet() *AnalyticSetRef {
 	if x != nil {
-		return x.Counterparty
+		return x.AnalyticSet
 	}
 	return nil
 }
@@ -423,7 +423,7 @@ func (x *PeriodCloseLine) GetNewAccount() bool {
 }
 
 // PeriodClosePreview - расчет закрытия. lines - сначала проводки счетов доходов и расходов (по full_code счета, затем
-// по контрагенту), затем проводки субсчетов валют счетов итога (по коду валюты: доходы, затем расходы).
+// по набору аналитик), затем проводки субсчетов валют счетов итога (по коду валюты: доходы, затем расходы).
 type PeriodClosePreview struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Действующая дата закрытия (подставленная, если во входе 0).
@@ -681,10 +681,10 @@ const file_period_close_proto_rawDesc = "" +
 	"close_date\x18\x01 \x01(\x03R\tcloseDate\x12*\n" +
 	"\x11income_account_id\x18\x02 \x01(\x03R\x0fincomeAccountId\x12,\n" +
 	"\x12expense_account_id\x18\x03 \x01(\x03R\x10expenseAccountId\x12\x12\n" +
-	"\x04note\x18\x04 \x01(\tR\x04note\"\xe3\x01\n" +
+	"\x04note\x18\x04 \x01(\tR\x04note\"\xe1\x01\n" +
 	"\x0fPeriodCloseLine\x12,\n" +
-	"\aaccount\x18\x01 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12;\n" +
-	"\fcounterparty\x18\x02 \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x12,\n" +
+	"\aaccount\x18\x01 \x01(\v2\x12.ledger.AccountRefR\aaccount\x129\n" +
+	"\fanalytic_set\x18\x02 \x01(\v2\x16.ledger.AnalyticSetRefR\vanalyticSet\x12,\n" +
 	"\bcurrency\x18\x03 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12\x16\n" +
 	"\x06amount\x18\x04 \x01(\x03R\x06amount\x12\x1f\n" +
 	"\vnew_account\x18\x05 \x01(\bR\n" +
@@ -742,7 +742,7 @@ var file_period_close_proto_goTypes = []any{
 	(*ReopenLastPeriodResponse)(nil), // 9: ledger.ReopenLastPeriodResponse
 	(*Currency)(nil),                 // 10: ledger.Currency
 	(*AccountRef)(nil),               // 11: ledger.AccountRef
-	(*CounterpartyRef)(nil),          // 12: ledger.CounterpartyRef
+	(*AnalyticSetRef)(nil),           // 12: ledger.AnalyticSetRef
 	(*Violation)(nil),                // 13: ledger.Violation
 }
 var file_period_close_proto_depIdxs = []int32{
@@ -750,7 +750,7 @@ var file_period_close_proto_depIdxs = []int32{
 	1,  // 1: ledger.PeriodClose.totals:type_name -> ledger.PeriodCloseTotal
 	2,  // 2: ledger.ListPeriodClosesResponse.period_closes:type_name -> ledger.PeriodClose
 	11, // 3: ledger.PeriodCloseLine.account:type_name -> ledger.AccountRef
-	12, // 4: ledger.PeriodCloseLine.counterparty:type_name -> ledger.CounterpartyRef
+	12, // 4: ledger.PeriodCloseLine.analytic_set:type_name -> ledger.AnalyticSetRef
 	10, // 5: ledger.PeriodCloseLine.currency:type_name -> ledger.Currency
 	11, // 6: ledger.PeriodClosePreview.income_account:type_name -> ledger.AccountRef
 	11, // 7: ledger.PeriodClosePreview.expense_account:type_name -> ledger.AccountRef

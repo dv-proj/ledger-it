@@ -26,30 +26,31 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// CounterpartyRef - краткие сведения о контрагенте в проводке.
-type CounterpartyRef struct {
+// AnalyticSetRef - краткие сведения о наборе (комбинации) значений аналитик в проводке или документе. code и name -
+// полные коды и названия значений набора в порядке приоритета аналитик через "; ".
+type AnalyticSetRef struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	FullCode      string                 `protobuf:"bytes,2,opt,name=full_code,json=fullCode,proto3" json:"full_code,omitempty"`
+	Code          string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
 	Name          string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CounterpartyRef) Reset() {
-	*x = CounterpartyRef{}
+func (x *AnalyticSetRef) Reset() {
+	*x = AnalyticSetRef{}
 	mi := &file_common_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CounterpartyRef) String() string {
+func (x *AnalyticSetRef) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CounterpartyRef) ProtoMessage() {}
+func (*AnalyticSetRef) ProtoMessage() {}
 
-func (x *CounterpartyRef) ProtoReflect() protoreflect.Message {
+func (x *AnalyticSetRef) ProtoReflect() protoreflect.Message {
 	mi := &file_common_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -61,26 +62,26 @@ func (x *CounterpartyRef) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CounterpartyRef.ProtoReflect.Descriptor instead.
-func (*CounterpartyRef) Descriptor() ([]byte, []int) {
+// Deprecated: Use AnalyticSetRef.ProtoReflect.Descriptor instead.
+func (*AnalyticSetRef) Descriptor() ([]byte, []int) {
 	return file_common_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *CounterpartyRef) GetId() int64 {
+func (x *AnalyticSetRef) GetId() int64 {
 	if x != nil {
 		return x.Id
 	}
 	return 0
 }
 
-func (x *CounterpartyRef) GetFullCode() string {
+func (x *AnalyticSetRef) GetCode() string {
 	if x != nil {
-		return x.FullCode
+		return x.Code
 	}
 	return ""
 }
 
-func (x *CounterpartyRef) GetName() string {
+func (x *AnalyticSetRef) GetName() string {
 	if x != nil {
 		return x.Name
 	}
@@ -592,10 +593,10 @@ var File_common_proto protoreflect.FileDescriptor
 
 const file_common_proto_rawDesc = "" +
 	"\n" +
-	"\fcommon.proto\x12\x06ledger\"R\n" +
-	"\x0fCounterpartyRef\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
-	"\tfull_code\x18\x02 \x01(\tR\bfullCode\x12\x12\n" +
+	"\fcommon.proto\x12\x06ledger\"H\n" +
+	"\x0eAnalyticSetRef\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\"0\n" +
 	"\bItemType\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
@@ -650,7 +651,7 @@ func file_common_proto_rawDescGZIP() []byte {
 
 var file_common_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_common_proto_goTypes = []any{
-	(*CounterpartyRef)(nil),  // 0: ledger.CounterpartyRef
+	(*AnalyticSetRef)(nil),   // 0: ledger.AnalyticSetRef
 	(*ItemType)(nil),         // 1: ledger.ItemType
 	(*ItemGroupRef)(nil),     // 2: ledger.ItemGroupRef
 	(*UnitRef)(nil),          // 3: ledger.UnitRef

@@ -26,13 +26,13 @@ type ContractPostedDates struct {
 // NearestContractOperation - строка отчета ближайших операций: открытый договор и его ближайшая невыполненная дата
 // по правилам напоминаний (см. ContractRemindDue).
 type NearestContractOperation struct {
-	ContractID   ContractID
-	Kind         ContractKind
-	Counterparty CounterpartyRef
-	Note         string
-	Operation    ContractOperationID
-	Date         int64
-	Overdue      bool
+	ContractID  ContractID
+	Kind        ContractKind
+	AnalyticSet AnalyticSetRef
+	Note        string
+	Operation   ContractOperationID
+	Date        int64
+	Overdue     bool
 }
 
 // ContractRemindDue возвращает ближайшую невыполненную плановую дату открытого договора c (nearest) и ближайшую из тех,

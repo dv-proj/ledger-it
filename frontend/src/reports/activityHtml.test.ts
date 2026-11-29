@@ -8,7 +8,7 @@ const t = (key: MessageKey): string => (en as Record<string, string>)[key] ?? ke
 
 const row = (over: Partial<ActivityRow> = {}): ActivityRow => ({
   key: '11', batchId: '5', dateTime: '03.11.2026 10:15', operation: 'General', posted: true, batchNotes: 'Rent', batchHead: true, transId: '11',
-  account: '10', balanceBefore: '10.00', debit: '15.00', credit: '', balanceAfter: '25.00', currency: 'USD', counterparty: '', location: '', item: '',
+  account: '10', balanceBefore: '10.00', debit: '15.00', credit: '', balanceAfter: '25.00', currency: 'USD', analyticSet: '', location: '', item: '',
   qty: '', unit: '', note: '', ...over,
 })
 const totals: ActivityTotalRow[] = [{currency: 'USD', opening: '10.00', debit: '15.00', credit: '1.00', closing: '24.00'}]
@@ -43,7 +43,7 @@ describe('activityHtml', () => {
   })
 
   it('escapes all data text', () => {
-    const html = activityHtml(input({account: 'A&B <i>', rows: [row({note: '<script>alert(1)</script> & co', counterparty: '"Q" <b>'})]}))
+    const html = activityHtml(input({account: 'A&B <i>', rows: [row({note: '<script>alert(1)</script> & co', analyticSet: '"Q" <b>'})]}))
     expect(html).not.toContain('<script>')
     expect(html).not.toContain('<i>')
     const d = parse(html)

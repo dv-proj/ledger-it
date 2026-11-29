@@ -36,7 +36,7 @@ const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${s
 const columns = [
   NUMBER_COLUMN,
   {key: 'date_time', defaultWidth: 180, minWidth: 40},
-  {key: 'counterparty', defaultWidth: 200, minWidth: 40},
+  {key: 'analyticSet', defaultWidth: 200, minWidth: 40},
   {key: 'location', defaultWidth: 160, minWidth: 40},
   {key: 'account', defaultWidth: 240, minWidth: 40},
   {key: 'amount', defaultWidth: 160, minWidth: 40},
@@ -131,7 +131,7 @@ function closeEditor(): void {
 }
 
 // Кнопки "..." у фильтров: окно справочника в режиме выбора
-const browseCounterparty = (): Promise<void> => browse('counterparties', list.loadReferences, (id) => (filter.counterparty = id))
+const browseAnalyticSet = (): Promise<void> => browse('analyticSets', list.loadReferences, (id) => (filter.analyticSet = id))
 const browseLocation = (): Promise<void> => browse('locations', list.loadReferences, (id) => (filter.location = id))
 
 // Выбранная строка прокручивается в видимую область
@@ -143,7 +143,7 @@ watch(selectedId, () =>
 )
 
 // Справочники влияют на подписи: после закрытия их окон данные перечитываются
-for (const open of [dialogs.currenciesOpen, dialogs.counterpartiesOpen, dialogs.locationsOpen, dialogs.itemsOpen]) {
+for (const open of [dialogs.currenciesOpen, dialogs.analyticSetsOpen, dialogs.locationsOpen, dialogs.itemsOpen]) {
   watch(open, (isOpen) => {
     if (!isOpen) {
       void list.refresh()
@@ -174,9 +174,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         <DateTimeField v-model="filter.dateTo" :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
       </label>
       <div class="field">
-        <span>{{ t('purch.filter.counterparty') }}</span>
-        <PickerSelect v-model="filter.counterparty" state-key="counterparty" :options="list.counterpartyChoices.value" :empty-label="t('filter.all.counterparties')" browsable
-                      :aria-label="t('purch.filter.counterparty')" data-test="counterparty-filter" @browse="browseCounterparty"/>
+        <span>{{ t('purch.filter.analytic_set') }}</span>
+        <PickerSelect v-model="filter.analyticSet" state-key="analyticSet" :options="list.analyticSetChoices.value" :empty-label="t('filter.all.analytic_sets')" browsable
+                      :aria-label="t('purch.filter.analytic_set')" data-test="analytic-set-filter" @browse="browseAnalyticSet"/>
       </div>
       <div class="field">
         <span>{{ t('purch.filter.location') }}</span>
@@ -214,7 +214,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         <tr>
           <th class="resizable">{{ t('doc.number') }}<span class="col-resizer" v-bind="resizerProps('number')"/></th>
           <th class="resizable">{{ t('purch.column.date_time') }}<span class="col-resizer" v-bind="resizerProps('date_time')"/></th>
-          <th class="resizable">{{ t('purch.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
+          <th class="resizable">{{ t('purch.column.analytic_set') }}<span class="col-resizer" v-bind="resizerProps('analyticSet')"/></th>
           <th class="resizable">{{ t('purch.column.location') }}<span class="col-resizer" v-bind="resizerProps('location')"/></th>
           <th class="resizable">{{ t('purch.column.account') }}<span class="col-resizer" v-bind="resizerProps('account')"/></th>
           <th class="resizable num">{{ t('purch.column.amount') }}<span class="col-resizer" v-bind="resizerProps('amount')"/></th>
@@ -235,7 +235,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
                 <span v-else class="toggle"/>{{ row.dateTime }}
               </span>
             </td>
-            <td>{{ row.counterparty }}</td>
+            <td>{{ row.analyticSet }}</td>
             <td>{{ row.location }}</td>
             <td>{{ row.account }}</td>
             <td class="num">{{ row.amount }}</td>

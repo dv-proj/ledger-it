@@ -8,30 +8,28 @@ import (
 )
 
 // Пути полей и ключи переводов нарушений документа «Движение по счету». Пути строк - "lines[i].xxx"
-// (LineAccountField, LineAmountField, LineCounterpartyField), i - номер строки в отправленном списке.
+// (LineAccountField, LineAmountField, LineAnalyticSetField), i - номер строки в отправленном списке.
 const (
 	FieldAccountMovementID       = "id"
 	FieldAccountMovementDateTime = "date_time"
 	FieldAccountMovementAccount  = "account_id"
 	FieldAccountMovementLines    = "lines"
 
-	KeyAccountMovementDateInvalid                 = "error.account_movement_date_invalid"
-	KeyAccountMovementAccountRequired             = "error.account_movement_account_required"
-	KeyAccountMovementAccountUnknown              = "error.account_movement_account_unknown"
-	KeyAccountMovementAccountInvalid              = "error.account_movement_account_invalid"
-	KeyAccountMovementAccountSame                 = "error.account_movement_account_same"
-	KeyAccountMovementCurrencyMismatch            = "error.account_movement_currency_mismatch"
-	KeyAccountMovementCounterpartyUnknown         = "error.account_movement_counterparty_unknown"
-	KeyAccountMovementAmountRequired              = "error.account_movement_amount_required"
-	KeyAccountMovementAmountInvalid               = "error.account_movement_amount_invalid"
-	KeyAccountMovementLineAccountRequired         = "error.account_movement_line_account_required"
-	KeyAccountMovementCounterpartyRequired        = "error.account_movement_counterparty_required"
-	KeyAccountMovementAccountCounterpartyRequired = "error.account_movement_account_counterparty_required"
-	KeyAccountMovementLinesRequired               = "error.account_movement_lines_required"
-	KeyAccountMovementMoneyIncome                 = "error.account_movement_money_income"
-	KeyAccountMovementPosted                      = "error.account_movement_posted"
-	KeyAccountMovementAlreadyPosted               = "error.account_movement_already_posted"
-	KeyAccountMovementNotPosted                   = "error.account_movement_not_posted"
+	KeyAccountMovementDateInvalid         = "error.account_movement_date_invalid"
+	KeyAccountMovementAccountRequired     = "error.account_movement_account_required"
+	KeyAccountMovementAccountUnknown      = "error.account_movement_account_unknown"
+	KeyAccountMovementAccountInvalid      = "error.account_movement_account_invalid"
+	KeyAccountMovementAccountSame         = "error.account_movement_account_same"
+	KeyAccountMovementCurrencyMismatch    = "error.account_movement_currency_mismatch"
+	KeyAccountMovementAnalyticSetUnknown  = "error.account_movement_analytic_set_unknown"
+	KeyAccountMovementAmountRequired      = "error.account_movement_amount_required"
+	KeyAccountMovementAmountInvalid       = "error.account_movement_amount_invalid"
+	KeyAccountMovementLineAccountRequired = "error.account_movement_line_account_required"
+	KeyAccountMovementLinesRequired       = "error.account_movement_lines_required"
+	KeyAccountMovementMoneyIncome         = "error.account_movement_money_income"
+	KeyAccountMovementPosted              = "error.account_movement_posted"
+	KeyAccountMovementAlreadyPosted       = "error.account_movement_already_posted"
+	KeyAccountMovementNotPosted           = "error.account_movement_not_posted"
 
 	// paramCurrency и paramHeaderCurrency - параметры нарушения "счет строки в другой валюте": валюта счета строки
 	// и валюта документа.
@@ -49,9 +47,9 @@ type AccountMovementLine struct {
 	// Account - корреспондирующий счет с валютой; нулевой ID - не задан (черновик).
 	Account InventAccount
 	Amount  Amount
-	// Counterparty - контрагент строки; нулевой ID - не выбран.
-	Counterparty CounterpartyRef
-	Note         string
+	// AnalyticSet - набор аналитик строки (ставится в обе проводки пары); нулевой ID - не выбран.
+	AnalyticSet AnalyticSetRef
+	Note        string
 }
 
 // AccountMovementTable - документ «Движение по счету» со строками в порядке строк (line_no). Валюта документа -
@@ -116,12 +114,12 @@ type AccountMovementFilter struct {
 }
 
 // AccountMovementLineInput - значения строки при сохранении; AccountID = 0 - счет не задан (черновик),
-// CounterpartyID = 0 - контрагент не выбран.
+// AnalyticSetID = 0 - набор аналитик не выбран.
 type AccountMovementLineInput struct {
-	AccountID      AccountID
-	Amount         Amount
-	CounterpartyID CounterpartyID
-	Note           string
+	AccountID     AccountID
+	Amount        Amount
+	AnalyticSetID AnalyticSetID
+	Note          string
 }
 
 // AccountMovementInput - значения документа при создании и изменении; строки заменяют прежние целиком (их порядок -
@@ -184,31 +182,12 @@ func AccountMovementMoneyIncomeViolations(i int, id AccountID, amount Amount, mo
 
 // AccountMovementPostAccounts - сведения о счетах документа, нужные для разноски (см. AccountMovementLines).
 type AccountMovementPostAccounts struct {
-	// CounterpartyRequired - действующий признак «вести по контрагентам» счета шапки и счетов строк.
-	CounterpartyRequired map[AccountID]bool
-	// DefaultCounterparty - действующий контрагент по умолчанию счета шапки и счетов строк; нет записи или 0 - не
-	// задан.
-	DefaultCounterparty map[AccountID]CounterpartyID
 	// Money - действующий признак «денежный счет» счета шапки и счетов строк.
 	Money map[AccountID]bool
 }
 
-// counterparty возвращает контрагента проводки по счету acc: выбранного chosen (0 - не выбран), иначе контрагента по
-// умолчанию счета; по счету, который не ведется по контрагентам, - 0.
-func (a AccountMovementPostAccounts) counterparty(acc AccountID, chosen CounterpartyID) CounterpartyID {
-	if !a.CounterpartyRequired[acc] {
-		return 0
-	}
-	if chosen != 0 {
-		return chosen
-	}
-	return a.DefaultCounterparty[acc]
-}
-
 // AccountMovementPostViolations проверяет документ перед разноской: есть строки, у каждой задан счет (не равный
-// счету шапки, в валюте документа) и сумма не 0, по счетам «вести по контрагентам» есть контрагент проводки (у
-// строки - выбранный или по умолчанию корр. счета, у счета шапки - по умолчанию счета шапки), приходов с денежных
-// корр. счетов нет (AccountMovementMoneyIncomeViolations).
+// счету шапки, в валюте документа) и сумма не 0, приходов с денежных корр. счетов нет (AccountMovementMoneyIncomeViolations).
 func AccountMovementPostViolations(t AccountMovementTable, acc AccountMovementPostAccounts) []Violation {
 	var vs []Violation
 	if t.Account.ID == 0 {
@@ -222,8 +201,6 @@ func AccountMovementPostViolations(t AccountMovementTable, acc AccountMovementPo
 		amounts[i] = l.Amount
 		if l.Account.ID == 0 {
 			vs = append(vs, AccountMovementLineAccountRequired(i))
-		} else if acc.counterparty(l.Account.ID, l.Counterparty.ID) == 0 && acc.CounterpartyRequired[l.Account.ID] {
-			vs = append(vs, AccountMovementCounterpartyRequired(i, l.Account.ID))
 		}
 		vs = append(vs, AccountMovementLineAccountViolations(i, t.Account, l.Account)...)
 		vs = append(vs, AccountMovementMoneyIncomeViolations(i, l.Account.ID, l.Amount, acc.Money[l.Account.ID])...)
@@ -234,31 +211,25 @@ func AccountMovementPostViolations(t AccountMovementTable, acc AccountMovementPo
 	if _, bad, err := accountMovementTotals(amounts); err != nil {
 		vs = append(vs, AccountMovementAmountInvalid(bad, amounts[bad]))
 	}
-	if t.Account.ID != 0 && len(t.Lines) > 0 && acc.counterparty(t.Account.ID, 0) == 0 && acc.CounterpartyRequired[t.Account.ID] {
-		vs = append(vs, AccountMovementAccountCounterpartyRequired(t.Account.ID))
-	}
 	return vs
 }
 
 // AccountMovementLines строит проводки операции главной книги для разноски документа: на каждую строку в порядке
 // строк пара проводок - корр. счет строки на -amount, счет шапки на +amount; примечание строки - в обеих проводках
-// пары. Контрагент - только по счетам «вести по контрагентам»: в проводке корр. счета - контрагент строки (если не
-// выбран - по умолчанию корр. счета), в проводке счета шапки - по умолчанию счета шапки.
-func AccountMovementLines(t AccountMovementTable, acc AccountMovementPostAccounts) []BatchLineInput {
-	header := acc.counterparty(t.Account.ID, 0)
+// пары. Набор аналитик строки ставится в обе проводки пары.
+func AccountMovementLines(t AccountMovementTable) []BatchLineInput {
 	lines := make([]BatchLineInput, 0, 2*len(t.Lines))
 	for _, l := range t.Lines {
 		lines = append(lines,
-			BatchLineInput{AccountID: l.Account.ID, Amount: -l.Amount, CounterpartyID: acc.counterparty(l.Account.ID, l.Counterparty.ID),
-				Note: l.Note},
-			BatchLineInput{AccountID: t.Account.ID, Amount: l.Amount, CounterpartyID: header, Note: l.Note})
+			BatchLineInput{AccountID: l.Account.ID, Amount: -l.Amount, AnalyticSetID: l.AnalyticSet.ID, Note: l.Note},
+			BatchLineInput{AccountID: t.Account.ID, Amount: l.Amount, AnalyticSetID: l.AnalyticSet.ID, Note: l.Note})
 	}
 	return lines
 }
 
 // AccountMovementFieldOf возвращает нарушение проведения операции документа с полем документа вместо пути поля
-// проводки "lines[k].xxx" (k - номер из AccountMovementLines): проводка 2i - строка i (контрагент - поле
-// контрагента строки, сумма - поле суммы, прочее - корр. счет), проводка 2i+1 - счет шапки. Нарушение без пути
+// проводки "lines[k].xxx" (k - номер из AccountMovementLines): набор аналитик проводок 2i и 2i+1 - поле набора
+// строки i; проводка 2i - строка i (сумма - поле суммы, прочее - корр. счет), проводка 2i+1 - счет шапки. Нарушение без пути
 // проводки возвращается как есть.
 func AccountMovementFieldOf(v Violation) Violation {
 	rest, ok := strings.CutPrefix(v.Field, "lines[")
@@ -275,10 +246,10 @@ func AccountMovementFieldOf(v Violation) Violation {
 	}
 	i := k / 2
 	switch {
+	case suffix == suffixAnalyticSet:
+		v.Field = LineAnalyticSetField(i)
 	case k%2 == 1:
 		v.Field = FieldAccountMovementAccount
-	case suffix == suffixCounterparty:
-		v.Field = LineCounterpartyField(i)
 	case suffix == suffixAmount:
 		v.Field = LineAmountField(i)
 	default:
@@ -322,9 +293,9 @@ func AccountMovementCurrencyMismatch(i int, id AccountID, cur, header CurrencyID
 		Message: fmt.Sprintf("the account %d of line %d has currency %s, want the document currency %s", id, i, cur, header)}
 }
 
-// AccountMovementCounterpartyUnknown создает нарушение "контрагента строки нет в БД" (i - номер строки).
-func AccountMovementCounterpartyUnknown(i int, id CounterpartyID) Violation {
-	return idViolation(LineCounterpartyField(i), KeyAccountMovementCounterpartyUnknown, int64(id), fmt.Sprintf("unknown counterparty %d", id))
+// AccountMovementAnalyticSetUnknown создает нарушение "набора аналитик строки нет в БД" (i - номер строки).
+func AccountMovementAnalyticSetUnknown(i int, id AnalyticSetID) Violation {
+	return idViolation(LineAnalyticSetField(i), KeyAccountMovementAnalyticSetUnknown, int64(id), fmt.Sprintf("unknown analytic set %d", id))
 }
 
 // AccountMovementAmountRequired создает нарушение "сумма строки равна 0" (i - номер строки).
@@ -344,20 +315,6 @@ func AccountMovementAmountInvalid(i int, v Amount) Violation {
 func AccountMovementLineAccountRequired(i int) Violation {
 	return Violation{Field: LineAccountField(i), Key: KeyAccountMovementLineAccountRequired,
 		Message: fmt.Sprintf("line %d account is required", i)}
-}
-
-// AccountMovementCounterpartyRequired создает нарушение "счет строки ведется по контрагентам, а контрагента нет ни
-// в строке, ни по умолчанию у счета" (i - номер строки).
-func AccountMovementCounterpartyRequired(i int, id AccountID) Violation {
-	return idViolation(LineCounterpartyField(i), KeyAccountMovementCounterpartyRequired, int64(id),
-		fmt.Sprintf("line %d: account %d requires a counterparty", i, id))
-}
-
-// AccountMovementAccountCounterpartyRequired создает нарушение "счет шапки ведется по контрагентам, а контрагента по
-// умолчанию у него нет".
-func AccountMovementAccountCounterpartyRequired(id AccountID) Violation {
-	return idViolation(FieldAccountMovementAccount, KeyAccountMovementAccountCounterpartyRequired, int64(id),
-		fmt.Sprintf("header account %d requires a counterparty but has no default counterparty", id))
 }
 
 // AccountMovementMoneyIncome создает нарушение "приход с денежного корр. счета: перевод между денежными счетами

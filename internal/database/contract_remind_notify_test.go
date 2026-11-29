@@ -129,7 +129,7 @@ func TestListNearestContractOperations(t *testing.T) {
 	env.paymentRule(draft, 1)
 
 	row := func(c ledger.Contract, date int64, overdue bool) ledger.NearestContractOperation {
-		return ledger.NearestContractOperation{ContractID: c.ID, Kind: c.Kind, Counterparty: c.Counterparty, Note: c.Note,
+		return ledger.NearestContractOperation{ContractID: c.ID, Kind: c.Kind, AnalyticSet: c.AnalyticSet, Note: c.Note,
 			Operation: ledger.ContractOpPayment, Date: date, Overdue: overdue}
 	}
 	all, err := env.svc.ListNearestContractOperations(env.ctx, false)

@@ -6,7 +6,7 @@
 
 /* eslint-disable */
 import { BatchLineItem } from "./batch";
-import { AccountRef, CounterpartyRef, Currency, LocationRef, Violation } from "./common";
+import { AccountRef, AnalyticSetRef, Currency, LocationRef, Violation } from "./common";
 import { SalaryAccountRef } from "./contract_salary_account";
 
 export const protobufPackage = "ledger";
@@ -83,15 +83,15 @@ export interface ListContractsRequest {
   kind_id: string;
   /** Состояние договора ("draft", "open", "closed"); пусто - любое. */
   state_id: string;
-  /** Контрагент (или любой его подчиненный); 0 - любой. */
-  counterparty_id: string;
+  /** Набор аналитик договора; 0 - любой. */
+  analytic_set_id: string;
 }
 
 /** Contract - договор. Даты начала и окончания - YYYYMMDD, 0 - не заданы. */
 export interface Contract {
   /** Номер договора. */
   id: string;
-  counterparty: CounterpartyRef | undefined;
+  analytic_set: AnalyticSetRef | undefined;
   kind: ContractKind | undefined;
   state: ContractState | undefined;
   currency: Currency | undefined;
@@ -127,7 +127,7 @@ export interface Contract {
   available: string;
   /**
    * Реквизиты договора с поставщиком; пусто у договоров других видов. У этого вида balance - остаток счета баланса по
-   * всем проведенным проводкам главной книги (по контрагенту договора, если счет ведется по контрагентам), со знаком
+   * всем проведенным проводкам главной книги с набором аналитик договора, со знаком
    * проводки без инверсии вида счета: больше 0 - аванс поставщику, меньше 0 - долг перед ним (подсвечивается).
    */
   vendor:
@@ -371,7 +371,7 @@ export interface ContractIdRequest {
  * (ReplaceContractRemindRules).
  */
 export interface ContractInput {
-  counterparty_id: string;
+  analytic_set_id: string;
   kind_id: string;
   currency_id: string;
   date_start: string;
@@ -435,9 +435,9 @@ export interface UpdateContractRequest {
  * все нарушения; есть только предупреждения без confirm_warnings - contract пуст, предупреждения в warnings; иначе
  * contract - сохраненный договор, а warnings - подтвержденные предупреждения (для сведения). Проведение открытия и
  * изменения условий не выполняется ни при запрещающих нарушениях, ни при предупреждениях. Поля
- * нарушений: "counterparty_id", "kind_id", "currency_id", "date_start", "date_end", "id" (договор в целом). Ключи:
- * error.contract_date_invalid, error.contract_dates_order, error.contract_counterparty_required,
- * error.contract_counterparty_unknown {id}, error.contract_kind_required, error.contract_kind_unknown {id},
+ * нарушений: "analytic_set_id", "kind_id", "currency_id", "date_start", "date_end", "id" (договор в целом). Ключи:
+ * error.contract_date_invalid, error.contract_dates_order, error.contract_analytic_set_required,
+ * error.contract_analytic_set_unknown {id}, error.contract_kind_required, error.contract_kind_unknown {id},
  * error.contract_currency_required, error.contract_currency_unknown {id}, error.contract_has_operations. У вклада поля
  * "deposit" (параметры в целом), "deposit.rate", "deposit.deposit_account_id", "deposit.interest_account_id",
  * "deposit.payout_account_id"; ключи: error.contract_deposit_required, error.contract_deposit_rate_invalid,
@@ -486,11 +486,10 @@ export interface ContractLine {
   account: AccountRef | undefined;
   amount: string;
   /**
-   * Контрагент строки, выбранный при сохранении (заданный в строке, иначе контрагент вида, иначе контрагент договора);
-   * копия, а не ссылка на справочник. В проводку попадает только по счету, который ведется по контрагентам. Не задан
-   * (поле пусто) у строк, сохраненных без контрагента.
+   * Набор аналитик строки, выбранный при сохранении (заданный в строке, иначе набор вида, иначе набор договора);
+   * ставится в проводки строки. Не задан (поле пусто) у строк, сохраненных без набора аналитик.
    */
-  counterparty: CounterpartyRef | undefined;
+  analytic_set: AnalyticSetRef | undefined;
 }
 
 /**
@@ -626,14 +625,14 @@ export interface ContractBatchIdRequest {
 
 /**
  * ContractPayoutLineInput - значения строки выплаты при сохранении. amount - больше нуля, без знака (знак задает
- * направление вида). account_id = 0 - счет справочника. counterparty_id = 0 - контрагент не задан: берется контрагент
- * вида, а если и он не задан - контрагент договора.
+ * направление вида). account_id = 0 - счет справочника. analytic_set_id = 0 - набор аналитик не задан: берется набор
+ * вида, а если и он не задан - набор договора.
  */
 export interface ContractPayoutLineInput {
   salary_account_id: string;
   account_id: string;
   amount: string;
-  counterparty_id: string;
+  analytic_set_id: string;
 }
 
 /**
@@ -756,7 +755,7 @@ export interface ContractVendorTermsInput {
  * > 0, в валюте договора, не виртуальный и не торговый, не счет баланса. Проводки одной операцией главной книги: Дт счет
  * баланса / Кт счет оплаты на amount; по строкам товара - Дт счет склада / Кт счет баланса и приход на склад; товара
  * "сразу в расход" - приход и списание, Дт счет издержек / Кт счет баланса; услуги - Дт счет издержек / Кт счет
- * баланса. Контрагент договора ставится в проводки по счетам, которые ведутся по контрагентам.
+ * баланса. Набор аналитик договора ставится во все проводки операции.
  */
 export interface ContractVendorDeliveryInput {
   date_time: string;
@@ -833,7 +832,7 @@ export interface UpdateContractAmendRequest {
 
 /**
  * ContractOtherPaymentInput - значения прочего платежа. amount - больше нуля. expense_account_id - счет расхода
- * (обязателен, строка Дт; контрагент договора ставится в проводку, если счет ведется по контрагентам). account_id - счет
+ * (обязателен, строка Дт; набор аналитик договора ставится в проводки). account_id - счет
  * оплаты (строка Кт); 0 - счет по умолчанию (у вклада - счет зачисления). Счета в валюте договора, не совпадают между
  * собой и со счетом вклада. date_time = 0 - текущий момент.
  */
@@ -1007,7 +1006,7 @@ export interface UpdatePayoutRequest {
  * ContractBatchResult - итог создания/изменения/проведения/отмены проведения операции договора: операция в
  * актуальном виде либо нарушения. Поля нарушений: "date_time", "operation_id", "account_id" (счет выплаты), "lines"
  * (выплата в целом),
- * "lines[i].salary_account_id" / "lines[i].account_id" / "lines[i].amount" / "lines[i].counterparty_id" (i - номер строки в отправленном
+ * "lines[i].salary_account_id" / "lines[i].account_id" / "lines[i].amount" / "lines[i].analytic_set_id" (i - номер строки в отправленном
  * списке, с 0), "id" (операция или договор в целом). У нарушений проводок разноски в params["contract_field"]
  * указано поле выплаты, которое нужно исправить. Ключи (параметры в скобках): error.contract_date_invalid,
  * error.contract_not_open, error.contract_not_draft, error.contract_not_closed, error.contract_closed,
@@ -1015,7 +1014,7 @@ export interface UpdatePayoutRequest {
  * error.contract_operation_unsupported, error.contract_account_required,
  * error.contract_account_unknown {id}, error.contract_account_invalid {id}, error.contract_account_currency_mismatch,
  * error.contract_line_account_required, error.contract_line_salary_account_required,
- * error.contract_line_salary_account_unknown {id}, error.contract_line_counterparty_unknown {id},
+ * error.contract_line_salary_account_unknown {id}, error.contract_line_analytic_set_unknown {id},
  * error.contract_line_amount_invalid, error.contract_lines_required,
  * error.contract_accrual_required, error.contract_net_not_positive, error.contract_posted,
  * error.contract_already_posted, error.contract_not_posted. Операции вклада: поля "amount", "account_id"; ключи
@@ -1073,7 +1072,7 @@ export interface ListNearestContractOperationsRequest {
 export interface NearestContractOperation {
   contract_id: string;
   kind: ContractKind | undefined;
-  counterparty: CounterpartyRef | undefined;
+  analytic_set: AnalyticSetRef | undefined;
   note: string;
   date: string;
   overdue: boolean;
@@ -1303,10 +1302,10 @@ export const ListContractsRequest: MessageFns<ListContractsRequest> = {
         : isSet(object.state_id)
         ? globalThis.String(object.state_id)
         : "",
-      counterparty_id: isSet(object.counterpartyId)
-        ? globalThis.String(object.counterpartyId)
-        : isSet(object.counterparty_id)
-        ? globalThis.String(object.counterparty_id)
+      analytic_set_id: isSet(object.analyticSetId)
+        ? globalThis.String(object.analyticSetId)
+        : isSet(object.analytic_set_id)
+        ? globalThis.String(object.analytic_set_id)
         : "0",
     };
   },
@@ -1322,8 +1321,8 @@ export const ListContractsRequest: MessageFns<ListContractsRequest> = {
     if (message.state_id !== "") {
       obj.stateId = message.state_id;
     }
-    if (message.counterparty_id !== "0") {
-      obj.counterpartyId = message.counterparty_id;
+    if (message.analytic_set_id !== "0") {
+      obj.analyticSetId = message.analytic_set_id;
     }
     return obj;
   },
@@ -1333,7 +1332,11 @@ export const Contract: MessageFns<Contract> = {
   fromJSON(object: any): Contract {
     return {
       id: isSet(object.id) ? globalThis.String(object.id) : "0",
-      counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
+      analytic_set: isSet(object.analyticSet)
+        ? AnalyticSetRef.fromJSON(object.analyticSet)
+        : isSet(object.analytic_set)
+        ? AnalyticSetRef.fromJSON(object.analytic_set)
+        : undefined,
       kind: isSet(object.kind) ? ContractKind.fromJSON(object.kind) : undefined,
       state: isSet(object.state) ? ContractState.fromJSON(object.state) : undefined,
       currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
@@ -1387,8 +1390,8 @@ export const Contract: MessageFns<Contract> = {
     if (message.id !== "0") {
       obj.id = message.id;
     }
-    if (message.counterparty !== undefined) {
-      obj.counterparty = CounterpartyRef.toJSON(message.counterparty);
+    if (message.analytic_set !== undefined) {
+      obj.analyticSet = AnalyticSetRef.toJSON(message.analytic_set);
     }
     if (message.kind !== undefined) {
       obj.kind = ContractKind.toJSON(message.kind);
@@ -2056,10 +2059,10 @@ export const ContractIdRequest: MessageFns<ContractIdRequest> = {
 export const ContractInput: MessageFns<ContractInput> = {
   fromJSON(object: any): ContractInput {
     return {
-      counterparty_id: isSet(object.counterpartyId)
-        ? globalThis.String(object.counterpartyId)
-        : isSet(object.counterparty_id)
-        ? globalThis.String(object.counterparty_id)
+      analytic_set_id: isSet(object.analyticSetId)
+        ? globalThis.String(object.analyticSetId)
+        : isSet(object.analytic_set_id)
+        ? globalThis.String(object.analytic_set_id)
         : "0",
       kind_id: isSet(object.kindId)
         ? globalThis.String(object.kindId)
@@ -2091,8 +2094,8 @@ export const ContractInput: MessageFns<ContractInput> = {
 
   toJSON(message: ContractInput): unknown {
     const obj: any = {};
-    if (message.counterparty_id !== "0") {
-      obj.counterpartyId = message.counterparty_id;
+    if (message.analytic_set_id !== "0") {
+      obj.analyticSetId = message.analytic_set_id;
     }
     if (message.kind_id !== "") {
       obj.kindId = message.kind_id;
@@ -2294,7 +2297,11 @@ export const ContractLine: MessageFns<ContractLine> = {
         : undefined,
       account: isSet(object.account) ? AccountRef.fromJSON(object.account) : undefined,
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
-      counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
+      analytic_set: isSet(object.analyticSet)
+        ? AnalyticSetRef.fromJSON(object.analyticSet)
+        : isSet(object.analytic_set)
+        ? AnalyticSetRef.fromJSON(object.analytic_set)
+        : undefined,
     };
   },
 
@@ -2312,8 +2319,8 @@ export const ContractLine: MessageFns<ContractLine> = {
     if (message.amount !== "0") {
       obj.amount = message.amount;
     }
-    if (message.counterparty !== undefined) {
-      obj.counterparty = CounterpartyRef.toJSON(message.counterparty);
+    if (message.analytic_set !== undefined) {
+      obj.analyticSet = AnalyticSetRef.toJSON(message.analytic_set);
     }
     return obj;
   },
@@ -2709,10 +2716,10 @@ export const ContractPayoutLineInput: MessageFns<ContractPayoutLineInput> = {
         ? globalThis.String(object.account_id)
         : "0",
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
-      counterparty_id: isSet(object.counterpartyId)
-        ? globalThis.String(object.counterpartyId)
-        : isSet(object.counterparty_id)
-        ? globalThis.String(object.counterparty_id)
+      analytic_set_id: isSet(object.analyticSetId)
+        ? globalThis.String(object.analyticSetId)
+        : isSet(object.analytic_set_id)
+        ? globalThis.String(object.analytic_set_id)
         : "0",
     };
   },
@@ -2728,8 +2735,8 @@ export const ContractPayoutLineInput: MessageFns<ContractPayoutLineInput> = {
     if (message.amount !== "0") {
       obj.amount = message.amount;
     }
-    if (message.counterparty_id !== "0") {
-      obj.counterpartyId = message.counterparty_id;
+    if (message.analytic_set_id !== "0") {
+      obj.analyticSetId = message.analytic_set_id;
     }
     return obj;
   },
@@ -4034,7 +4041,11 @@ export const NearestContractOperation: MessageFns<NearestContractOperation> = {
         ? globalThis.String(object.contract_id)
         : "0",
       kind: isSet(object.kind) ? ContractKind.fromJSON(object.kind) : undefined,
-      counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
+      analytic_set: isSet(object.analyticSet)
+        ? AnalyticSetRef.fromJSON(object.analyticSet)
+        : isSet(object.analytic_set)
+        ? AnalyticSetRef.fromJSON(object.analytic_set)
+        : undefined,
       note: isSet(object.note) ? globalThis.String(object.note) : "",
       date: isSet(object.date) ? globalThis.String(object.date) : "0",
       overdue: isSet(object.overdue) ? globalThis.Boolean(object.overdue) : false,
@@ -4054,8 +4065,8 @@ export const NearestContractOperation: MessageFns<NearestContractOperation> = {
     if (message.kind !== undefined) {
       obj.kind = ContractKind.toJSON(message.kind);
     }
-    if (message.counterparty !== undefined) {
-      obj.counterparty = CounterpartyRef.toJSON(message.counterparty);
+    if (message.analytic_set !== undefined) {
+      obj.analyticSet = AnalyticSetRef.toJSON(message.analytic_set);
     }
     if (message.note !== "") {
       obj.note = message.note;
@@ -4093,11 +4104,11 @@ export const ListNearestContractOperationsResponse: MessageFns<ListNearestContra
 
 /**
  * ContractService - договоры открытой БД (таблицы contract_table, contract_batch и contract_trans): договор с
- * контрагентом и операции над ним. Виды договоров: "work" (работа: операции open, close, amend, payout), "deposit"
+ * набором аналитик (контрагент и др.) и операции над ним. Виды договоров: "work" (работа: операции open, close, amend, payout), "deposit"
  * (банковский вклад: open, close, amend, topup, withdraw, interest, other_payment) и "loan" (банковский кредит: open,
  * close, amend, drawdown, payment, other_payment). После проведения открытия договор меняется только в примечании
  * (UpdateContract), условия (дата окончания и реквизиты вида, у кредита еще периодичность платежа) - проводимой
- * операцией "amend" (CreateContractAmend); контрагент, вид, валюта, дата начала, счет вклада и счет кредита не меняются
+ * операцией "amend" (CreateContractAmend); набор аналитик, вид, валюта, дата начала, счет вклада и счет кредита не меняются
  * никогда. Вид "vendor" (договор с поставщиком: open, close, amend, delivery, payment, refund, other_payment): счет
  * баланса не меняется никогда. Все операции - проводимые документы: создаются непроведенными (их
  * можно менять и удалять), затем проводятся и отменяются (PostContractBatch/UnpostContractBatch). Открытие и закрытие -

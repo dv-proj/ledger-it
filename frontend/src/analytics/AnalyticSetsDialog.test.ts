@@ -2,6 +2,7 @@ import {flushPromises, mount} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Analytic, AnalyticSet, AnalyticValue} from '@/api/gen/analytic'
 import {analyticService} from '@/api/rpc'
+import {bumpRevision} from '@/catalog/revisions'
 import {choose} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
@@ -33,8 +34,8 @@ describe('AnalyticSetsDialog', () => {
     vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets})
   })
 
-  const mountDialog = async () => {
-    const w = mount(AnalyticSetsDialog, {attachTo: document.body})
+  const mountDialog = async (pickMode = false) => {
+    const w = mount(AnalyticSetsDialog, {props: {pickMode}, attachTo: document.body})
     await flushPromises()
     return w
   }
@@ -87,6 +88,37 @@ describe('AnalyticSetsDialog', () => {
     await dialog.find('form').trigger('submit')
     await flushPromises()
     expect(dialog.find('[data-test=result]').text()).toBe('Combination 9 created.')
+    w.unmount()
+  })
+
+  it('pick mode: Select button, double click and Enter pick the set; Cancel closes without a choice', async () => {
+    const normal = await mountDialog()
+    expect(normal.find('[data-test=pick]').exists()).toBe(false)
+    await normal.findAll('tbody tr')[1]!.trigger('dblclick')
+    expect(normal.emitted('pick')).toBeUndefined()
+    normal.unmount()
+
+    const w = await mountDialog(true)
+    expect(w.find('[data-test=pick]').text()).toBe('Select')
+    expect(w.findAll('footer button').at(-1)!.text()).toBe('Cancel')
+    await w.findAll('tbody tr')[1]!.trigger('dblclick')
+    expect(w.emitted('pick')).toEqual([['8']])
+    await w.findAll('tbody tr')[0]!.trigger('click')
+    await w.find('.table-wrap').trigger('keydown', {key: 'Enter'})
+    expect(w.emitted('pick')).toEqual([['8'], ['7']])
+    await w.find('[data-test=pick]').trigger('click')
+    expect(w.emitted('pick')).toEqual([['8'], ['7'], ['7']])
+    await w.findAll('footer button').at(-1)!.trigger('click')
+    expect(w.emitted('close')).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('reloads the sets when a set is added elsewhere', async () => {
+    const w = await mountDialog()
+    expect(analyticService.listAnalyticSets).toHaveBeenCalledTimes(1)
+    bumpRevision('analyticSets')
+    await flushPromises()
+    expect(analyticService.listAnalyticSets).toHaveBeenCalledTimes(2)
     w.unmount()
   })
 })

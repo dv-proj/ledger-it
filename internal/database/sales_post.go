@@ -9,9 +9,8 @@ import (
 )
 
 // salesPostAccounts находит счета, нужные для проводок разноски продажи: торговые счета валют шапки и склада (при
-// торговых проводках; нет торгового счета валюты - нарушение) и счета дохода, которые ведутся по контрагентам (в их
-// проводку ставится покупатель).
-func salesPostAccounts(ctx context.Context, q dbReader, t ledger.SalesTable,
+// торговых проводках; нет торгового счета валюты - нарушение).
+func salesPostAccounts(ctx context.Context, q dbReader,
 	p ledger.SalesPostPlan) (acc ledger.DocPostAccounts, vs []ledger.Violation, err error) {
 	if p.Trading {
 		if acc, vs, err = docTradingAccounts(ctx, q, p.HeaderCurrency, p.LocationCurrency, ledger.FieldSalesAccount,
@@ -19,12 +18,7 @@ func salesPostAccounts(ctx context.Context, q dbReader, t ledger.SalesTable,
 			return acc, nil, err
 		}
 	}
-	ids := make([]ledger.AccountID, len(t.Lines))
-	for i, l := range t.Lines {
-		ids[i] = l.Account.ID
-	}
-	acc.CounterpartyRequired, err = counterpartyRequiredOf(ctx, q, ids)
-	return acc, vs, err
+	return acc, vs, nil
 }
 
 // computeSalesCosts вычисляет себестоимость строк продажи t по остаткам ее склада (ledger.SalesCosts), записывает ее
@@ -101,7 +95,7 @@ func postSalesTx(ctx context.Context, tx *sql.Tx, id ledger.SalesID) ([]ledger.V
 	if len(vs) > 0 {
 		return vs, nil
 	}
-	accounts, vs, err := salesPostAccounts(ctx, tx, cur, plan)
+	accounts, vs, err := salesPostAccounts(ctx, tx, plan)
 	if err != nil || len(vs) > 0 {
 		return vs, err
 	}

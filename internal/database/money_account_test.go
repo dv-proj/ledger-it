@@ -151,8 +151,8 @@ func TestMigration25OnExistingData(t *testing.T) {
 	mustExecDB(t, env, db, `INSERT INTO ledger_accounts (id, lft, rgt, level, code, full_code, name, currency_id, balance,
 	  account_kind_id, counterparty_required) VALUES (1, 1, 4, 0, 'A', 'A', 'Assets', 'USD', 0, 'assets', 1),
 	  (2, 2, 3, 1, 'C', 'A~C', 'Cash', 'USD', 500, 'assets', NULL)`)
-	dump := `SELECT group_concat(id || '/' || lft || '/' || rgt || '/' || full_code || '/' || name || '/' || balance || '/' ||
-	  ifnull(counterparty_required, 'N'), ';') FROM (SELECT * FROM ledger_accounts ORDER BY id)`
+	dump := `SELECT group_concat(id || '/' || lft || '/' || rgt || '/' || full_code || '/' || name || '/' || balance, ';')
+	  FROM (SELECT * FROM ledger_accounts ORDER BY id)`
 	var before string
 	if err = db.QueryRowContext(env.ctx, dump).Scan(&before); err != nil {
 		t.Fatal(err)

@@ -22,7 +22,7 @@ func TestSortOrderUnique(t *testing.T) {
 		`UPDATE contract_state SET sort_order = 200 WHERE sort_order = 100`,
 		`UPDATE contract_operation SET sort_order = 200 WHERE sort_order = 100`,
 		`UPDATE contract_repayment_kind SET sort_order = 200 WHERE sort_order = 100`,
-		`UPDATE analytic SET sort_order = 200 WHERE sort_order = 100`,
+		`UPDATE analytic_table SET sort_order = 200 WHERE sort_order = 100`,
 	} {
 		if err := env.exec(q); err == nil || !strings.Contains(err.Error(), "UNIQUE") {
 			t.Errorf("%s: err = %v, want UNIQUE", q, err)
@@ -63,8 +63,8 @@ func TestSeedTakesFreeSortOrder(t *testing.T) {
 func TestMoveAnalyticUniqueOrder(t *testing.T) {
 	env := newTestEnv(t)
 	env.create("a.ledgerit", env.params(), Options{})
-	before := env.queryStr(`SELECT group_concat(code, ',') FROM (SELECT code FROM analytic ORDER BY sort_order)`)
-	id := env.queryInt(`SELECT id FROM analytic ORDER BY sort_order LIMIT 1 OFFSET 1`)
+	before := env.queryStr(`SELECT group_concat(code, ',') FROM (SELECT code FROM analytic_table ORDER BY sort_order)`)
+	id := env.queryInt(`SELECT id FROM analytic_table ORDER BY sort_order LIMIT 1 OFFSET 1`)
 	list, err := env.svc.MoveAnalytic(env.ctx, ledger.AnalyticID(id), true)
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func TestMoveAnalyticUniqueOrder(t *testing.T) {
 	if len(list) != 3 || int64(list[0].ID) != id {
 		t.Fatalf("moved list = %+v (before %s)", list, before)
 	}
-	if got := env.queryInt(`SELECT count(DISTINCT sort_order) FROM analytic WHERE sort_order > 0`); got != 3 {
+	if got := env.queryInt(`SELECT count(DISTINCT sort_order) FROM analytic_table WHERE sort_order > 0`); got != 3 {
 		t.Errorf("distinct positive sort orders = %d, want 3", got)
 	}
 }

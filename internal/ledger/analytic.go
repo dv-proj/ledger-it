@@ -307,15 +307,17 @@ const (
 	DefaultAnalyticValueNameKey string            = "seed.analytic_value.main"
 )
 
-// DefaultAnalytics возвращает аналитики новой БД в порядке приоритета. Аналитика COUNTERPARTY со справочником
-// контрагентов не связана.
+// CounterpartyAnalyticCode - код аналитики контрагентов: она заменяет справочник контрагентов.
+const CounterpartyAnalyticCode AnalyticCode = "COUNTERPARTY"
+
+// DefaultAnalytics возвращает аналитики новой БД в порядке приоритета.
 func DefaultAnalytics() []DefaultAnalytic {
 	return []DefaultAnalytic{
 		{Code: "PROJECT", NameKey: "seed.analytic.project",
 			ValueCode: DefaultAnalyticValueCode, ValueNameKey: DefaultAnalyticValueNameKey},
 		{Code: "COST_CENTER", NameKey: "seed.analytic.cost_center",
 			ValueCode: DefaultAnalyticValueCode, ValueNameKey: DefaultAnalyticValueNameKey},
-		{Code: "COUNTERPARTY", NameKey: "seed.analytic.counterparty",
+		{Code: CounterpartyAnalyticCode, NameKey: "seed.analytic.counterparty",
 			ValueCode: DefaultAnalyticValueCode, ValueNameKey: DefaultAnalyticValueNameKey},
 	}
 }

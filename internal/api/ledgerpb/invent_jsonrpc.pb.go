@@ -11,21 +11,19 @@ import (
 
 // Имена методов JSON-RPC сервиса InventService.
 const (
-	InventServiceListInventOperationsMethod  = "ledger.InventService.ListInventOperations"
-	InventServiceListInventJournalsMethod    = "ledger.InventService.ListInventJournals"
-	InventServiceResolveInventDefaultsMethod = "ledger.InventService.ResolveInventDefaults"
-	InventServiceCreateInventJournalMethod   = "ledger.InventService.CreateInventJournal"
-	InventServiceUpdateInventJournalMethod   = "ledger.InventService.UpdateInventJournal"
-	InventServiceDeleteInventJournalMethod   = "ledger.InventService.DeleteInventJournal"
-	InventServicePostInventJournalMethod     = "ledger.InventService.PostInventJournal"
-	InventServiceUnpostInventJournalMethod   = "ledger.InventService.UnpostInventJournal"
+	InventServiceListInventOperationsMethod = "ledger.InventService.ListInventOperations"
+	InventServiceListInventJournalsMethod   = "ledger.InventService.ListInventJournals"
+	InventServiceCreateInventJournalMethod  = "ledger.InventService.CreateInventJournal"
+	InventServiceUpdateInventJournalMethod  = "ledger.InventService.UpdateInventJournal"
+	InventServiceDeleteInventJournalMethod  = "ledger.InventService.DeleteInventJournal"
+	InventServicePostInventJournalMethod    = "ledger.InventService.PostInventJournal"
+	InventServiceUnpostInventJournalMethod  = "ledger.InventService.UnpostInventJournal"
 )
 
 // InventServiceServer - серверная часть сервиса InventService.
 type InventServiceServer interface {
 	ListInventOperations(ctx context.Context, req *ListInventOperationsRequest) (*ListInventOperationsResponse, error)
 	ListInventJournals(ctx context.Context, req *ListInventJournalsRequest) (*ListInventJournalsResponse, error)
-	ResolveInventDefaults(ctx context.Context, req *ResolveInventDefaultsRequest) (*ResolveInventDefaultsResponse, error)
 	CreateInventJournal(ctx context.Context, req *InventJournalInput) (*InventJournalResult, error)
 	UpdateInventJournal(ctx context.Context, req *UpdateInventJournalRequest) (*InventJournalResult, error)
 	DeleteInventJournal(ctx context.Context, req *InventJournalIdRequest) (*DeleteInventJournalResponse, error)
@@ -48,13 +46,6 @@ func RegisterInventServiceServer(r jsonrpc.Registrar, srv InventServiceServer) {
 			return nil, err
 		}
 		return srv.ListInventJournals(ctx, req)
-	})
-	r.Register(InventServiceResolveInventDefaultsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
-		req := new(ResolveInventDefaultsRequest)
-		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
-			return nil, err
-		}
-		return srv.ResolveInventDefaults(ctx, req)
 	})
 	r.Register(InventServiceCreateInventJournalMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
 		req := new(InventJournalInput)

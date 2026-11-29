@@ -7,7 +7,7 @@ import {registerTab} from '@/tabs/restore'
 import {useTabs} from '@/tabs/store'
 
 // Справочники, окно списка которых можно открыть как вкладку или как диалог
-export type RefKind = 'rates' | 'currencies' | 'counterparties' | 'items' | 'units' | 'locations' | 'salaryAccounts' | 'analytics' | 'analyticValues' | 'analyticSets'
+export type RefKind = 'rates' | 'currencies' | 'items' | 'units' | 'locations' | 'salaryAccounts' | 'analytics' | 'analyticValues' | 'analyticSets'
 
 interface RefDef {
   titleKey: MessageKey
@@ -22,7 +22,6 @@ const dialogs = useDialogs()
 const defs: Record<RefKind, RefDef> = {
   rates: {titleKey: 'menu.references.rates', load: () => import('@/rates/RatesDialog.vue'), openDialog: dialogs.openRates, closeDialog: dialogs.closeRates},
   currencies: {titleKey: 'menu.references.currencies', load: () => import('@/currencies/CurrenciesDialog.vue'), openDialog: dialogs.openCurrencies, closeDialog: dialogs.closeCurrencies},
-  counterparties: {titleKey: 'menu.references.counterparties', load: () => import('@/counterparties/CounterpartiesDialog.vue'), openDialog: dialogs.openCounterparties, closeDialog: dialogs.closeCounterparties},
   items: {titleKey: 'menu.references.items', load: () => import('@/items/ItemsDialog.vue'), openDialog: dialogs.openItems, closeDialog: dialogs.closeItems},
   units: {titleKey: 'menu.references.units', load: () => import('@/units/UnitsDialog.vue'), openDialog: dialogs.openUnits, closeDialog: dialogs.closeUnits},
   locations: {titleKey: 'menu.references.locations', load: () => import('@/locations/LocationsDialog.vue'), openDialog: dialogs.openLocations, closeDialog: dialogs.closeLocations},

@@ -62,7 +62,7 @@ func TestSalesCosts(t *testing.T) {
 func TestSalesPostViolations(t *testing.T) {
 	usd, stock, income, cost := purchAcc(1, "USD"), purchAcc(3, "USD"), purchAcc(4, "USD"), purchAcc(5, "USD")
 	full := func() SalesTable {
-		return SalesTable{Counterparty: CounterpartyRef{ID: 1}, Location: LocationRef{ID: 1, Code: "MAIN"}, LocationAccount: stock,
+		return SalesTable{AnalyticSet: AnalyticSetRef{ID: 1}, Location: LocationRef{ID: 1, Code: "MAIN"}, LocationAccount: stock,
 			Account: usd, AmountSum: 100, LocationAmount: 100, Lines: []SalesLine{salesGoods(1, 2, 100, 60, income, stock, cost)}}
 	}
 	if plan, vs := SalesPostViolations(full()); len(vs) != 0 || plan.Trading || plan.AmountSum != 100 {
@@ -73,7 +73,7 @@ func TestSalesPostViolations(t *testing.T) {
 		mod  func(t *SalesTable)
 		want [][2]string
 	}{
-		"empty": {func(t *SalesTable) { *t = SalesTable{} }, [][2]string{{"lines", KeySalesLinesRequired}, {"counterparty_id", KeySalesCounterpartyRequired},
+		"empty": {func(t *SalesTable) { *t = SalesTable{} }, [][2]string{{"lines", KeySalesLinesRequired}, {"analytic_set_id", KeySalesAnalyticSetRequired},
 			{"account_id", KeySalesAccountRequired}}},
 		"no location": {func(t *SalesTable) { t.Location, t.LocationAccount = LocationRef{}, InventAccount{} },
 			[][2]string{{"location_id", KeySalesLocationRequired}}},
@@ -122,30 +122,31 @@ func TestSalesPostViolations(t *testing.T) {
 func TestSalesTwoCurrencies(t *testing.T) {
 	hdr, stock, rubIncome, eurIncome, eurCost := purchAcc(13, "EUR"), purchAcc(11, "RUB"), purchAcc(10, "RUB"), purchAcc(14, "EUR"),
 		purchAcc(12, "EUR")
-	tbl := SalesTable{Counterparty: CounterpartyRef{ID: 7}, Location: LocationRef{ID: 9}, LocationAccount: stock, Account: hdr,
+	tbl := SalesTable{AnalyticSet: AnalyticSetRef{ID: 7}, Location: LocationRef{ID: 9}, LocationAccount: stock, Account: hdr,
 		LocationAmount: 1000, Lines: []SalesLine{salesGoods(1, 2, 60, 500, rubIncome, stock, eurCost), salesSvc(2, 3, 40, eurIncome),
 			salesGoods(3, 0, 0, 0, rubIncome, stock, InventAccount{})}}
 	plan, vs := SalesPostViolations(tbl)
 	if len(vs) != 0 || !plan.Trading || plan.AmountSum != 100 || plan.LocationAmount != 1000 {
 		t.Fatalf("plan %+v, violations %v", plan, vs)
 	}
-	lines := SalesLines(plan, DocPostAccounts{HeaderTrading: 20, LocationTrading: 21, CounterpartyRequired: map[AccountID]bool{14: true, 11: true}})
+	lines := SalesLines(plan, DocPostAccounts{HeaderTrading: 20, LocationTrading: 21})
 	want := []BatchLineInput{
-		{AccountID: 13, Amount: 100, CounterpartyID: 7},
-		{AccountID: 10, Amount: -600},
-		{AccountID: 14, Amount: -40, ItemID: 2, Qty: -3, CounterpartyID: 7},
-		{AccountID: 10, Amount: 0},
-		{AccountID: 12, Amount: 50}, // 500 RUB по курсу документа 100 EUR = 1000 RUB
-		{AccountID: 11, Amount: -500, ItemID: 1, LocationID: 9, Qty: -2},
-		{AccountID: 20, Amount: -110},
-		{AccountID: 21, Amount: 1100},
+		{AccountID: 13, Amount: 100, AnalyticSetID: 7},
+		{AccountID: 10, Amount: -600, AnalyticSetID: 7},
+		{AccountID: 14, Amount: -40, ItemID: 2, Qty: -3, AnalyticSetID: 7},
+		{AccountID: 10, Amount: 0, AnalyticSetID: 7},
+		{AccountID: 12, Amount: 50, AnalyticSetID: 7}, // 500 RUB по курсу документа 100 EUR = 1000 RUB
+		{AccountID: 11, Amount: -500, ItemID: 1, LocationID: 9, Qty: -2, AnalyticSetID: 7},
+		{AccountID: 20, Amount: -110, AnalyticSetID: 7},
+		{AccountID: 21, Amount: 1100, AnalyticSetID: 7},
 	}
 	if !reflect.DeepEqual(lines, want) {
 		t.Errorf("lines = %+v\nwant %+v", lines, want)
 	}
 	for field, exp := range map[string]string{
 		"lines[0].account_id":      "account_id",
-		"lines[0].counterparty_id": "counterparty_id",
+		"lines[0].analytic_set_id": "analytic_set_id",
+		"lines[3].analytic_set_id": "analytic_set_id",
 		"lines[1].account_id":      "lines[0].item_id", // счет дохода задается в группе номенклатуры
 		"lines[2].item_id":         "lines[1].item_id",
 		"lines[2].qty":             "lines[1].qty",

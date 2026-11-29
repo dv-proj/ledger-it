@@ -18,7 +18,7 @@ const analyticSetSelect = `SELECT s.id, s.signature, i.analytic_id,
 	       ifnull((SELECT p.id FROM analytic_value p WHERE p.lft < v.lft AND p.rgt > v.rgt ORDER BY p.lft DESC LIMIT 1), 0)
 	FROM analytic_set s
 	JOIN analytic_set_item i ON i.set_id = s.id
-	JOIN analytic a ON a.id = i.analytic_id
+	JOIN analytic_table a ON a.id = i.analytic_id
 	JOIN analytic_value v ON v.id = i.value_id
 	WHERE %s
 	ORDER BY s.id, a.sort_order, a.id`

@@ -13,27 +13,25 @@ import (
 var ErrSalesNotFound = errors.New("sale not found")
 
 // salesHeaderSelect - запрос заголовков продаж; порядок столбцов - как в scanSalesHeader.
-const salesHeaderSelect = `SELECT d.id, d.date_time, d.note, d.counterparty_id, cp.full_code, cp.name,
+var salesHeaderSelect = `SELECT d.id, d.date_time, d.note, ` + analyticSetRefCols("d.analytic_set_id") + `,
 	        ` + docLocationColumns + `, a.id, a.full_code, a.name, c.id, c.symbol, c.name, c.denom, d.amount_sum,
 	        d.location_amount, d.ledger_batch_id
-	FROM sales_table d
-	LEFT JOIN counterparty cp ON cp.id = d.counterparty_id` + docLocationJoins + `
+	FROM sales_table d` + docLocationJoins + `
 	LEFT JOIN ledger_accounts a ON a.id = d.account_id
 	LEFT JOIN currency c ON c.id = d.currency_id`
 
 // scanSalesHeader читает столбцы salesHeaderSelect.
 func scanSalesHeader(sc scanner, t *ledger.SalesTable) error {
-	var counterparty, batch sql.NullInt64
-	var cpFull, cpName sql.NullString
+	var batch sql.NullInt64
+	var set nullAnalyticSetRef
 	var loc docLocation
 	var acc inventAccountColumns
-	dst := []any{&t.ID, &t.DateTime, &t.Note, &counterparty, &cpFull, &cpName}
+	dst := []any{&t.ID, &t.DateTime, &t.Note, &set.id, &set.code, &set.name}
 	dst = append(append(dst, loc.dest()...), acc.dest()...)
 	if err := sc.Scan(append(dst, &t.AmountSum, &t.LocationAmount, &batch)...); err != nil {
 		return err
 	}
-	t.Counterparty = ledger.CounterpartyRef{ID: ledger.CounterpartyID(counterparty.Int64), FullCode: cpFull.String,
-		Name: cpName.String}
+	t.AnalyticSet = set.ref()
 	t.Location, t.LocationAccount, t.Account = loc.loc.ref(), loc.acc.value(), acc.value()
 	t.BatchID = ledger.BatchID(batch.Int64)
 	t.Posted = batch.Valid
@@ -183,37 +181,19 @@ func (s *Service) ListSalesTables(ctx context.Context, f ledger.SalesFilter) ([]
 		return nil, ErrNoDatabase
 	}
 	where := `(? = 0 OR d.date_time >= ?) AND (? = 0 OR d.date_time <= ?)
-	  AND (? = 0 OR d.counterparty_id IN (SELECT c.id FROM counterparty c JOIN counterparty p ON p.id = ?
-	       WHERE c.lft >= p.lft AND c.rgt <= p.rgt))
+	  AND (? = 0 OR d.analytic_set_id = +?)
 	  AND (? = 0 OR d.location_id = ?)
 	  AND (? = 0 OR (? = 1 AND d.ledger_batch_id IS NOT NULL) OR (? = 2 AND d.ledger_batch_id IS NULL))`
-	args := []any{f.DateFrom, f.DateFrom, f.DateTo, f.DateTo, int64(f.Counterparty), int64(f.Counterparty),
+	args := []any{f.DateFrom, f.DateFrom, f.DateTo, f.DateTo, int64(f.AnalyticSet), int64(f.AnalyticSet),
 		int64(f.Location), int64(f.Location), int(f.Posted), int(f.Posted), int(f.Posted)}
 	numCond, numArgs := docNumberCond("d.id", ledger.DocNumberFilter(f.Number))
 	return loadSalesTables(ctx, db, where+` AND `+numCond, append(args, numArgs...)...)
 }
 
-// ResolveSalesDefaults подбирает значения по умолчанию для ввода продажи без сохранения: счет шапки - действующий счет
-// списания покупателя cp (0 - без покупателя; неизвестный покупатель дает пустой счет).
-func (s *Service) ResolveSalesDefaults(ctx context.Context, cp ledger.CounterpartyID) (ledger.SalesDefaults, error) {
-	db := s.DB()
-	if db == nil {
-		return ledger.SalesDefaults{}, ErrNoDatabase
-	}
-	if cp == 0 {
-		return ledger.SalesDefaults{}, nil
-	}
-	acc, err := defaultDocAccount(ctx, db, func() (ledger.AccountID, error) {
-		return defaultWriteoffAccount(ctx, db, cp)
-	})
-	return ledger.SalesDefaults{Account: acc}, err
-}
-
-// CreateSalesTable добавляет неразнесенную продажу в одной транзакции. Пустой счет шапки заполняется по умолчанию (см.
-// ResolveSalesDefaults); amount_sum вычисляется (сумма выручки), location_amount при одной валюте счета шапки и счета
-// склада (или без счета склада) равна amount_sum. Проверяет только структуру (дата, неизвестные справочники,
-// виртуальные и торговые счета, количество и выручка строк); полнота и баланс - при разноске. При нарушениях
-// возвращает их и ничего не сохраняет.
+// CreateSalesTable добавляет неразнесенную продажу в одной транзакции. amount_sum вычисляется (сумма выручки),
+// location_amount при одной валюте счета шапки и счета склада (или без счета склада) равна amount_sum. Проверяет
+// только структуру (дата, неизвестные справочники, виртуальные и торговые счета, количество и выручка строк); полнота и
+// баланс - при разноске. При нарушениях возвращает их и ничего не сохраняет.
 func (s *Service) CreateSalesTable(ctx context.Context, in ledger.SalesInput) (ledger.SalesTable, []ledger.Violation, error) {
 	return s.saveSalesTable(ctx, 0, in)
 }
@@ -280,22 +260,15 @@ func saveSalesTableTx(ctx context.Context, tx *sql.Tx, id ledger.SalesID,
 	return saved, nil, nil
 }
 
-// resolveSalesInput проверяет по БД справочники и счет шапки продажи и подставляет счет шапки по умолчанию (от
-// покупателя). Возвращает счет шапки и все найденные нарушения.
+// resolveSalesInput проверяет по БД справочники и счет шапки продажи. Возвращает счет шапки и все найденные нарушения.
 func resolveSalesInput(ctx context.Context, q queryer, in ledger.SalesInput) (header ledger.InventAccount,
 	vs []ledger.Violation, err error) {
-	vs, cpKnown, err := docReferenceViolations(ctx, q, in.CounterpartyID, in.LocationID, ledger.SalesCounterpartyUnknown,
+	vs, err = docReferenceViolations(ctx, q, in.AnalyticSetID, in.LocationID, ledger.SalesAnalyticSetUnknown,
 		ledger.SalesLocationUnknown)
 	if err != nil {
 		return header, nil, err
 	}
-	headerID := in.AccountID
-	if headerID == 0 && in.CounterpartyID != 0 && cpKnown {
-		if headerID, err = defaultWriteoffAccount(ctx, q, in.CounterpartyID); err != nil {
-			return header, nil, err
-		}
-	}
-	header, accVs, err := checkedSalesAccount(ctx, q, ledger.FieldSalesAccount, headerID)
+	header, accVs, err := checkedSalesAccount(ctx, q, ledger.FieldSalesAccount, in.AccountID)
 	if err != nil {
 		return header, nil, err
 	}
@@ -323,9 +296,9 @@ func checkedSalesAccount(ctx context.Context, q queryer, field string, id ledger
 func insertSalesTable(ctx context.Context, tx *sql.Tx, in ledger.SalesInput, header ledger.InventAccount,
 	sums docSums) (ledger.SalesID, error) {
 	account, currency := accountColumns(header)
-	res, err := tx.ExecContext(ctx, `INSERT INTO sales_table (date_time, note, counterparty_id, location_id, account_id,
+	res, err := tx.ExecContext(ctx, `INSERT INTO sales_table (date_time, note, analytic_set_id, location_id, account_id,
 	  currency_id, amount_sum, location_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, in.DateTime, in.Note,
-		nullableID(int64(in.CounterpartyID)), nullableID(int64(in.LocationID)), account, currency, int64(sums.amountSum),
+		nullableID(int64(in.AnalyticSetID)), nullableID(int64(in.LocationID)), account, currency, int64(sums.amountSum),
 		int64(sums.locationAmount))
 	if err != nil {
 		return 0, fmt.Errorf("insert sale: %w", err)
@@ -342,9 +315,9 @@ func insertSalesTable(ctx context.Context, tx *sql.Tx, in ledger.SalesInput, hea
 func updateSalesTable(ctx context.Context, tx *sql.Tx, id ledger.SalesID, in ledger.SalesInput, header ledger.InventAccount,
 	sums docSums) error {
 	account, currency := accountColumns(header)
-	if _, err := tx.ExecContext(ctx, `UPDATE sales_table SET date_time = ?, note = ?, counterparty_id = ?, location_id = ?,
+	if _, err := tx.ExecContext(ctx, `UPDATE sales_table SET date_time = ?, note = ?, analytic_set_id = ?, location_id = ?,
 	  account_id = ?, currency_id = ?, amount_sum = ?, location_amount = ? WHERE id = ?`, in.DateTime, in.Note,
-		nullableID(int64(in.CounterpartyID)), nullableID(int64(in.LocationID)), account, currency, int64(sums.amountSum),
+		nullableID(int64(in.AnalyticSetID)), nullableID(int64(in.LocationID)), account, currency, int64(sums.amountSum),
 		int64(sums.locationAmount), int64(id)); err != nil {
 		return fmt.Errorf("update sale %d: %w", id, err)
 	}

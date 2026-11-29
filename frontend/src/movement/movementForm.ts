@@ -24,8 +24,8 @@ export const MOVEMENT_FIELD_PARAM = 'account_movement_field'
 // Поля шапки и строки, к которым привязываются нарушения backend (имена полей API)
 export type MovementHeaderField = 'date_time' | 'account_id'
 const HEADER_FIELDS: readonly MovementHeaderField[] = ['date_time', 'account_id']
-export type MovementLineField = 'account_id' | 'amount' | 'counterparty_id'
-const LINE_FIELDS: readonly MovementLineField[] = ['account_id', 'amount', 'counterparty_id']
+export type MovementLineField = 'account_id' | 'amount' | 'analytic_set_id'
+const LINE_FIELDS: readonly MovementLineField[] = ['account_id', 'amount', 'analytic_set_id']
 
 // Строка сетки в редакторе: значения полей как их ввел пользователь
 export interface MovementGridLine {
@@ -35,16 +35,16 @@ export interface MovementGridLine {
   // суммы в целых единицах валюты документа; заполнено не более одного из полей
   income: string
   expense: string
-  // id контрагента; '' - не выбран
-  counterparty: string
-  // контрагент подставлен по счету строки и пользователь его не менял: смена счета его заменяет
-  counterpartyAuto: boolean
+  // id набора аналитик; '' - не выбран
+  analyticSet: string
+  // набор аналитик подставлен по счету строки и пользователь его не менял: смена счета его заменяет
+  analyticSetAuto: boolean
   note: string
 }
 
-export const emptyMovementLine = (key: number): MovementGridLine => ({key, account: '', income: '', expense: '', counterparty: '', counterpartyAuto: false, note: ''})
+export const emptyMovementLine = (key: number): MovementGridLine => ({key, account: '', income: '', expense: '', analyticSet: '', analyticSetAuto: false, note: ''})
 const isEmptyLine = (l: MovementGridLine): boolean =>
-  l.account === '' && l.income.trim() === '' && l.expense.trim() === '' && l.counterparty === '' && l.note.trim() === ''
+  l.account === '' && l.income.trim() === '' && l.expense.trim() === '' && l.analyticSet === '' && l.note.trim() === ''
 
 /** Сумма строки со знаком относительно счета шапки (минимальные единицы): приход положителен, расход отрицателен; обе пустые - "0". */
 export function signedAmount(income: string, expense: string, denom: number, separator: string): string {
@@ -145,8 +145,8 @@ export function useMovementForm(doc?: AccountMovement, copy?: MovementCopy) {
   // --- заполнение формы ---
   const toGrid = (l: AccountMovementLine, cur: Currency | undefined): MovementGridLine => {
     refs.seedAccount(l.account, cur)
-    refs.seedCounterparty(l.counterparty)
-    return {key: nextKey(), account: refId(l.account), ...splitAmount(l.amount, cur?.denom, separator()), counterparty: refId(l.counterparty), counterpartyAuto: false, note: l.note}
+    refs.seedAnalyticSet(l.analytic_set)
+    return {key: nextKey(), account: refId(l.account), ...splitAmount(l.amount, cur?.denom, separator()), analyticSet: refId(l.analytic_set), analyticSetAuto: false, note: l.note}
   }
 
   // Заполняет форму значениями документа (или текущим моментом и одной пустой строкой для нового)
@@ -174,7 +174,7 @@ export function useMovementForm(doc?: AccountMovement, copy?: MovementCopy) {
   }
   load(doc)
   if (!doc && copy) loadCopy(copy)
-  void Promise.all([refs.loadAccounts(), refs.loadCounterparties()])
+  void Promise.all([refs.loadAccounts(), refs.loadAnalyticSets()])
   useTrailingEmptyLine(lines, {isEmpty: isEmptyLine, create: () => emptyMovementLine(nextKey()), enabled: () => !viewOnly.value})
 
   // --- правка полей ---
@@ -192,27 +192,27 @@ export function useMovementForm(doc?: AccountMovement, copy?: MovementCopy) {
       l.expense = limitAmountInput(l.expense, digits.value, separator())
     }
   }
-  // Действующий контрагент по умолчанию счета (по справочнику счетов); '' - нет
-  const defaultCounterpartyOf = (accountId: string): string => {
-    const c = refs.accounts.value.find((a) => a.id === accountId)?.default_counterparty_effective
+  // Действующий набор аналитик по умолчанию счета (по справочнику счетов); '' - нет
+  const defaultAnalyticSetOf = (accountId: string): string => {
+    const c = refs.accounts.value.find((a) => a.id === accountId)?.default_analytic_set_effective
     if (!c || c.id === '0') return ''
-    refs.seedCounterparty(c)
+    refs.seedAnalyticSet(c)
     return c.id
   }
-  // Выбор счета строки подставляет его контрагента по умолчанию: в пустое поле или вместо подставленного ранее; выбор пользователя не трогается
+  // Выбор счета строки подставляет его набор аналитик по умолчанию: в пустое поле или вместо подставленного ранее; выбор пользователя не трогается
   function setLineAccount(line: MovementGridLine, id: string): void {
     line.account = id
     v.clearLine(line, 'account_id')
-    if (viewOnly.value || (line.counterparty !== '' && !line.counterpartyAuto)) return
-    const def = defaultCounterpartyOf(id)
-    line.counterparty = def
-    line.counterpartyAuto = def !== ''
-    v.clearLine(line, 'counterparty_id')
+    if (viewOnly.value || (line.analyticSet !== '' && !line.analyticSetAuto)) return
+    const def = defaultAnalyticSetOf(id)
+    line.analyticSet = def
+    line.analyticSetAuto = def !== ''
+    v.clearLine(line, 'analytic_set_id')
   }
-  function setLineCounterparty(line: MovementGridLine, id: string): void {
-    line.counterparty = id
-    line.counterpartyAuto = false
-    v.clearLine(line, 'counterparty_id')
+  function setLineAnalyticSet(line: MovementGridLine, id: string): void {
+    line.analyticSet = id
+    line.analyticSetAuto = false
+    v.clearLine(line, 'analytic_set_id')
   }
   // Ввод в одно из полей «Приход»/«Расход» очищает другое
   function setIncome(line: MovementGridLine, value: string): void {
@@ -241,7 +241,7 @@ export function useMovementForm(doc?: AccountMovement, copy?: MovementCopy) {
         date_time: dateTime.stamp.value ?? '0',
         note: note.value,
         account_id: account.value || '0',
-        lines: sent.map((l) => ({account_id: l.account || '0', amount: amountOf(l), counterparty_id: l.counterparty || '0', note: l.note})),
+        lines: sent.map((l) => ({account_id: l.account || '0', amount: amountOf(l), analytic_set_id: l.analyticSet || '0', note: l.note})),
       },
     }
   }
@@ -303,10 +303,10 @@ export function useMovementForm(doc?: AccountMovement, copy?: MovementCopy) {
   return {
     current, posted, viewOnly, busy, tr, dateTime: dateTime.text, dateTimeValid: dateTime.valid, dateTimeHint: dateTime.hint, note, account, lines,
     currency, currencyText, digits, totals, totalsMinor,
-    accountChoices, lineAccountChoices, lineAccountWarning, counterpartyChoices: refs.counterpartyChoices, accountText: refs.accountText, counterpartyText: refs.counterpartyText,
+    accountChoices, lineAccountChoices, lineAccountWarning, analyticSetChoices: refs.analyticSetChoices, accountText: refs.accountText, analyticSetText: refs.analyticSetText,
     headerError, lineError, generalErrors: v.generalErrors, violations: v.violations, violationItems: v.items,
-    setNote, setDateTime, setAccount, setLineAccount, setLineCounterparty, setIncome, setExpense, setLineNote, addLine, removeLine,
-    loadAccounts: refs.loadAccounts, loadCounterparties: refs.loadCounterparties,
+    setNote, setDateTime, setAccount, setLineAccount, setLineAnalyticSet, setIncome, setExpense, setLineNote, addLine, removeLine,
+    loadAccounts: refs.loadAccounts, loadAnalyticSets: refs.loadAnalyticSets,
     buildInput, submit, submitAndPost, post: () => runPosted(true), unpost: () => runPosted(false),
   }
 }

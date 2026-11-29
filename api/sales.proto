@@ -19,10 +19,7 @@ option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb
 service SalesService {
   // ListSalesTables возвращает продажи со строками по фильтру, по убыванию date_time, затем id.
   rpc ListSalesTables(ListSalesTablesRequest) returns (ListSalesTablesResponse);
-  // ResolveSalesDefaults подбирает значения по умолчанию для ввода (без сохранения): счет шапки - действующий счет
-  // списания покупателя.
-  rpc ResolveSalesDefaults(ResolveSalesDefaultsRequest) returns (ResolveSalesDefaultsResponse);
-  // CreateSalesTable добавляет неразнесенную продажу. Пустой счет шапки заполняется по умолчанию; amount_sum
+  // CreateSalesTable добавляет неразнесенную продажу. amount_sum
   // вычисляется (сумма выручки); location_amount при одной валюте шапки и склада (или без склада) равна amount_sum.
   // Нарушения возвращаются в ответе; при их наличии ничего не сохраняется.
   rpc CreateSalesTable(SalesTableInput) returns (SalesTableResult);
@@ -47,7 +44,7 @@ message ListSalesTablesRequest {
   int64 date_from = 1;
   int64 date_to = 2;
   // Покупатель (или любой его подчиненный); 0 - любой.
-  int64 counterparty_id = 3;
+  int64 analytic_set_id = 3;
   // Склад; 0 - любой.
   int64 location_id = 4;
   // Фильтр по признаку разноски.
@@ -88,7 +85,7 @@ message SalesTable {
   int64 date_time = 2;
   string note = 3;
   // Покупатель; пусто (id = 0), если не задан.
-  CounterpartyRef counterparty = 4;
+  AnalyticSetRef analytic_set = 4;
   // Склад; пусто (id = 0), если не выбран.
   LocationRef location = 5;
   AccountRef account = 6;
@@ -121,12 +118,12 @@ message SalesLineInput {
 }
 
 // SalesTableInput - значения продажи при создании/изменении; строки заменяют прежние целиком. date_time = 0 - текущий
-// момент. Пустой (0) счет шапки при заданном покупателе подставляется по умолчанию. location_amount учитывается
+// момент. location_amount учитывается
 // только при разных валютах счета шапки и счета склада, иначе вычисляется (равна сумме строк).
 message SalesTableInput {
   int64 date_time = 1;
   string note = 2;
-  int64 counterparty_id = 3;
+  int64 analytic_set_id = 3;
   int64 location_id = 4;
   int64 account_id = 5;
   repeated SalesLineInput lines = 7;
@@ -142,24 +139,12 @@ message SalesTableIdRequest {
   int64 id = 1;
 }
 
-// ResolveSalesDefaultsRequest - покупатель, для которого нужны значения по умолчанию.
-message ResolveSalesDefaultsRequest {
-  // 0 - покупателя нет.
-  int64 counterparty_id = 1;
-}
-
-message ResolveSalesDefaultsResponse {
-  // Счет шапки по умолчанию; пусто, если не задан.
-  AccountRef account = 1;
-  Currency currency = 2;
-}
-
 // SalesTableResult - итог создания/изменения/разноски/отмены: продажа в актуальном виде либо нарушения. Поля
-// нарушений: "date_time", "counterparty_id", "location_id", "account_id" (счет шапки), "location_amount", "lines"
+// нарушений: "date_time", "analytic_set_id", "location_id", "account_id" (счет шапки), "location_amount", "lines"
 // (продажа в целом), "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" (i - номер строки в отправленном списке,
 // с 0), "id" (продажа в целом). У нарушений проводок разноски в params["sales_field"] указано поле продажи, которое
-// нужно исправить. Ключи (параметры в скобках): error.sales_date_invalid, error.sales_counterparty_unknown {id},
-// error.sales_counterparty_required, error.sales_location_unknown {id}, error.sales_location_required,
+// нужно исправить. Ключи (параметры в скобках): error.sales_date_invalid, error.sales_analytic_set_unknown {id},
+// error.sales_analytic_set_required, error.sales_location_unknown {id}, error.sales_location_required,
 // error.location_account_required (поле "location_id"), error.sales_account_unknown {id},
 // error.sales_account_invalid {id} (виртуальный или торговый счет), error.sales_account_required,
 // error.sales_line_account_required (нет счета дохода, поле "lines[i].item_id"), error.sales_item_unknown {id},

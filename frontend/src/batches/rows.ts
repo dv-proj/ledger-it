@@ -28,8 +28,8 @@ export interface LineRow {
   batchId: string
   account: string
   currency: string
-  // полный код и название контрагента; пусто, если не выбран
-  counterparty: string
+  // полный код и название набора аналитик; пусто, если не выбран
+  analyticSet: string
   // место хранения ("код название"), номенклатура (название) и количество с кодом единицы ("1,500 kg"); пусто, если не выбраны
   location: string
   item: string
@@ -77,7 +77,7 @@ export function batchRows(batches: readonly Batch[], collapsed: ReadonlySet<stri
         kind: 'line', key: `l${b.id}-${l.id}`, batchId: b.id,
         account: l.account_id === '0' ? '' : lineAccountText(l.account_full_code, l.account_name, fmt.codeSeparator),
         currency: l.currency?.id ?? '',
-        counterparty: l.counterparty && l.counterparty.id !== '0' ? lineAccountText(l.counterparty.full_code, l.counterparty.name, fmt.codeSeparator) : '',
+        analyticSet: l.analytic_set && l.analytic_set.id !== '0' ? lineAccountText(l.analytic_set.code, l.analytic_set.name, fmt.codeSeparator) : '',
         location: locationLabel(l.location),
         item: l.item && l.item.id !== '0' ? l.item.name : '',
         // количество показывается только при номенклатуре: без нее оно всегда 0

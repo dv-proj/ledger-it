@@ -1,7 +1,7 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Item} from '@/api/gen/item'
-import {accountService, batchService, contractService, counterpartyService, databaseService, itemService, locationService} from '@/api/rpc'
+import {accountService, batchService, contractService, analyticService, databaseService, itemService, locationService} from '@/api/rpc'
 import {choose, openPicker, pickerLabel, pickerValues} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {useEnums} from '@/enums/store'
@@ -14,14 +14,14 @@ import OtherPaymentEditDialog from './OtherPaymentEditDialog.vue'
 import VendorDeliveryEditDialog from './VendorDeliveryEditDialog.vue'
 import VendorPaymentEditDialog from './VendorPaymentEditDialog.vue'
 import {
-  counterparties, delivery, exchangeAccounts, kinds, operations, otherPayment, repaymentKinds, settings, states, usd, uzs, vendorContract, vendorKind, vendorLine,
+  analyticSets, delivery, exchangeAccounts, kinds, operations, otherPayment, repaymentKinds, settings, states, usd, uzs, vendorContract, vendorKind, vendorLine,
   vendorPayment, violation,
 } from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn(), listDatabaseCurrencies: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   accountService: {listAccounts: vi.fn(), listKinds: vi.fn()},
   batchService: {listOperations: vi.fn()},
   locationService: {listLocations: vi.fn()},
@@ -67,7 +67,7 @@ describe('vendor contract dialogs', () => {
     useEnums().clear()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: [usd, uzs]})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
     vi.mocked(accountService.listKinds).mockResolvedValue({kinds: []})
     vi.mocked(batchService.listOperations).mockResolvedValue({operations: []})

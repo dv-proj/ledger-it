@@ -19,7 +19,7 @@ vi.mock('@/api/rpc', () => ({
   batchService: {listOperations: vi.fn()},
   accountService: {listKinds: vi.fn(), listAccounts: vi.fn(), createAccount: vi.fn(), updateAccount: vi.fn(), deleteAccount: vi.fn(), getAccountUsage: vi.fn()},
   databaseService: {getSettings: vi.fn(), listDatabaseCurrencies: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn().mockResolvedValue({counterparties: []})},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
 }))
 
 const data = [
@@ -58,25 +58,12 @@ describe('AccountsTab', () => {
     const w = await mountTab()
     const rows = w.findAll('tbody tr')
     expect(rows).toHaveLength(3)
-    expect(rows[0]!.findAll('td')[5]!.text()).toBe('1.00 $')
-    expect(rows[0]!.findAll('td')[6]!.text()).toBe('2.50 $')
-    const missing = rows[1]!.findAll('td')[6]!
+    expect(rows[0]!.findAll('td')[4]!.text()).toBe('1.00 $')
+    expect(rows[0]!.findAll('td')[5]!.text()).toBe('2.50 $')
+    const missing = rows[1]!.findAll('td')[5]!
     expect(missing.text()).toBe('add an exchange rate')
     expect(missing.attributes('title')).toContain('EUR → USD')
-    expect(rows[2]!.findAll('td')[5]!.classes()).toContain('negative')
-  })
-
-  it('shows the effective counterparty flag in its own column', async () => {
-    vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: [
-      acc('1', '0', 0, {has_children: true, counterparty_required: 1, counterparty_required_effective: true}),
-      acc('2', '1', 1, {counterparty_required_effective: true}),
-      acc('3', '0', 0),
-    ]})
-    const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toContain('Counterparty required')
-    expect(w.findAll('tbody tr').map((r) => r.findAll('td')[4]!.text())).toEqual(['Yes', 'Yes', 'No'])
-    expect(w.findAll('tbody tr')[1]!.findAll('td')[4]!.attributes('title')).toBe('Inherit')
-    expect(w.findAll('tbody tr')[0]!.findAll('td')[4]!.attributes('title')).toBeUndefined()
+    expect(rows[2]!.findAll('td')[4]!.classes()).toContain('negative')
   })
 
   it('shows inverted kinds with the opposite sign and normal kinds as is', async () => {
@@ -86,11 +73,11 @@ describe('AccountsTab', () => {
     ]})
     const w = await mountTab()
     const rows = w.findAll('tbody tr')
-    expect(rows[0]!.findAll('td')[5]!.text()).toBe('50.00 $')
-    expect(rows[0]!.findAll('td')[5]!.classes()).not.toContain('negative')
-    expect(rows[0]!.findAll('td')[6]!.text()).toBe('75.00 $')
-    expect(rows[1]!.findAll('td')[5]!.text()).toBe('-50.00 $')
-    expect(rows[1]!.findAll('td')[5]!.classes()).toContain('negative')
+    expect(rows[0]!.findAll('td')[4]!.text()).toBe('50.00 $')
+    expect(rows[0]!.findAll('td')[4]!.classes()).not.toContain('negative')
+    expect(rows[0]!.findAll('td')[5]!.text()).toBe('75.00 $')
+    expect(rows[1]!.findAll('td')[4]!.text()).toBe('-50.00 $')
+    expect(rows[1]!.findAll('td')[4]!.classes()).toContain('negative')
   })
 
   it('collapses by keyboard and keeps the state across reload', async () => {

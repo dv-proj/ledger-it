@@ -43,7 +43,7 @@ func TestVendorKindEnums(t *testing.T) {
 // Реквизиты договора с поставщиком: обязательны у вида, счета выбраны, строки шаблона корректны.
 func TestContractVendorInputViolations(t *testing.T) {
 	base := func() ContractInput {
-		return ContractInput{CounterpartyID: 1, Kind: ContractKindVendor, Currency: "USD", Vendor: &ContractVendorInput{
+		return ContractInput{AnalyticSetID: 1, Kind: ContractKindVendor, Currency: "USD", Vendor: &ContractVendorInput{
 			BalanceAccountID: 1, ExpenseAccountID: 2, Template: []ContractVendorLineInput{{ItemID: 1, Qty: 1, Amount: 10}}}}
 	}
 	cases := map[string]struct {
@@ -115,19 +115,20 @@ func TestContractVendorLines(t *testing.T) {
 	}
 	goods := LineItem{ID: 1, Type: ItemType{ID: ItemTypeItem}}
 	service := LineItem{ID: 2, Type: ItemType{ID: ItemTypeService}}
-	c := Contract{Counterparty: CounterpartyRef{ID: 7}, Vendor: &v}
+	c := Contract{AnalyticSet: AnalyticSetRef{ID: 7}, Vendor: &v}
 	b := ContractBatch{Amount: 900, Location: LocationRef{ID: 3},
 		Lines: []ContractLine{{Account: InventAccount{AccountRef: AccountRef{ID: 10}}, Amount: 900},
 			{Account: InventAccount{AccountRef: AccountRef{ID: 5}}, Amount: -900}},
 		VendorLines: []ContractVendorLine{{Item: goods, Qty: 2, Amount: 400}, {Item: goods, Qty: 1, Amount: 300, Expensed: true},
 			{Item: service, Qty: 1, Amount: 200}, {Item: goods, Qty: 0, Amount: 0}, {Item: goods, Qty: 1, Amount: 0}}}
-	got := ContractVendorDeliveryLines(c, b, 30, map[AccountID]bool{10: true})
-	want := []BatchLineInput{{AccountID: 10, Amount: 900, CounterpartyID: 7}, {AccountID: 5, Amount: -900},
-		{AccountID: 30, Amount: 400, ItemID: 1, LocationID: 3, Qty: 2}, {AccountID: 10, Amount: -400, CounterpartyID: 7},
-		{AccountID: 30, Amount: 300, ItemID: 1, LocationID: 3, Qty: 1}, {AccountID: 10, Amount: -300, CounterpartyID: 7},
-		{AccountID: 20, Amount: 300}, {AccountID: 30, Amount: -300, ItemID: 1, LocationID: 3, Qty: -1},
-		{AccountID: 20, Amount: 200, ItemID: 2, Qty: 1}, {AccountID: 10, Amount: -200, CounterpartyID: 7},
-		{AccountID: 30, Amount: 0, ItemID: 1, LocationID: 3, Qty: 1}}
+	// Набор аналитик договора - во всех проводках.
+	got := ContractVendorDeliveryLines(c, b, 30)
+	want := []BatchLineInput{{AccountID: 10, Amount: 900, AnalyticSetID: 7}, {AccountID: 5, Amount: -900, AnalyticSetID: 7},
+		{AccountID: 30, Amount: 400, ItemID: 1, LocationID: 3, Qty: 2, AnalyticSetID: 7}, {AccountID: 10, Amount: -400, AnalyticSetID: 7},
+		{AccountID: 30, Amount: 300, ItemID: 1, LocationID: 3, Qty: 1, AnalyticSetID: 7}, {AccountID: 10, Amount: -300, AnalyticSetID: 7},
+		{AccountID: 20, Amount: 300, AnalyticSetID: 7}, {AccountID: 30, Amount: -300, ItemID: 1, LocationID: 3, Qty: -1, AnalyticSetID: 7},
+		{AccountID: 20, Amount: 200, ItemID: 2, Qty: 1, AnalyticSetID: 7}, {AccountID: 10, Amount: -200, AnalyticSetID: 7},
+		{AccountID: 30, Amount: 0, ItemID: 1, LocationID: 3, Qty: 1, AnalyticSetID: 7}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("delivery lines =\n%+v\nwant\n%+v", got, want)
 	}

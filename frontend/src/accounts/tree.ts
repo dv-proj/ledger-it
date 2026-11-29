@@ -3,7 +3,7 @@ import {formatMinor, fractionDigits} from '@/rates/amount'
 
 const isTop = (parentId: string): boolean => parentId === '' || parentId === '0'
 
-// Узел дерева со ссылкой на родителя (счет, контрагент)
+// Узел дерева со ссылкой на родителя (счет, значение аналитики)
 export interface TreeNode {
   id: string
   parent_id: string

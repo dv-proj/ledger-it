@@ -20,7 +20,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const form = useAccountForm(props, () => props.accounts)
-const {parent, code, name, currency, kindField, counterpartyField, counterpartyOptions, moneyField, moneyOptions, defaultCounterpartyField, defaultCounterpartyChoices, defaultCounterpartyHint, counterpartyYesLocked, kind, kindName, kinds, parentOptions, currencyOptions, currencyLocked, tradingLocked, busy, errors, generalError, tr} = form
+const {parent, code, name, currency, kindField, moneyField, moneyOptions, defaultAnalyticSetField, defaultAnalyticSetChoices, defaultAnalyticSetHint, kind, kindName, kinds, parentOptions, currencyOptions, currencyLocked, tradingLocked, busy, errors, generalError, tr} = form
 const formId = useId()
 
 // Кнопка "...": окно справочника в режиме выбора; после него списки перечитываются, выбранная запись подставляется в поле
@@ -28,13 +28,12 @@ const browse = useBrowse()
 const browseCurrency = (): Promise<void> => browse('currencies', form.loadCurrencies, (id) => (currency.value = id))
 // Счета приходят через props: перечитывать нечего
 const browseParent = (): Promise<void> => browse('accounts', () => undefined, form.selectParent)
-const browseCounterparty = (): Promise<void> => browse('counterparties', form.loadCounterparties, form.selectCounterparty)
+const browseAnalyticSet = (): Promise<void> => browse('analyticSets', form.loadAnalyticSets, form.selectAnalyticSet)
 
 const saveLabel = computed(() => tr('dialog.save'))
 const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter'))
 const currencyHint = computed(() => (currencyLocked.value ? tr('accounts.hint.currency_locked') : undefined))
 const tradingHint = computed(() => (tradingLocked.value ? tr('accounts.hint.trading_locked') : undefined))
-const counterpartyHint = computed(() => (counterpartyYesLocked.value ? tr('accounts.hint.counterparty_trading') : undefined))
 const kindHint = computed(() => (kind.value.editable ? undefined : tr('accounts.hint.kind_inherited')))
 
 // Ограничение ввода кода: значение в поле правится явно, модель может остаться прежней и Vue не перерисует поле
@@ -51,7 +50,7 @@ async function onSubmit() {
   if (saved) emit('saved', saved)
 }
 
-onMounted(() => void Promise.all([form.loadCurrencies(), form.loadCounterparties()]))
+onMounted(() => void Promise.all([form.loadCurrencies(), form.loadAnalyticSets()]))
 </script>
 
 <template>
@@ -81,14 +80,9 @@ onMounted(() => void Promise.all([form.loadCurrencies(), form.loadCounterparties
         </select>
         <input v-else :id="f.id" :value="kindName" type="text" disabled :aria-describedby="f.describedBy">
       </FormField>
-      <FormField v-slot="f" :label="tr('accounts.field.counterparty_required')" :error="errors.counterparty" :hint="counterpartyHint">
-        <select :id="f.id" v-model.number="counterpartyField" data-test="counterparty-required" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy">
-          <option v-for="o in counterpartyOptions" :key="o.value" :value="o.value" :disabled="o.disabled">{{ o.label }}</option>
-        </select>
-      </FormField>
-      <FormField v-slot="f" :label="tr('accounts.field.default_counterparty')" :error="errors.defaultCounterparty" :hint="defaultCounterpartyHint">
-        <PickerSelect :id="f.id" v-model="defaultCounterpartyField" state-key="counterparty" :options="defaultCounterpartyChoices" :empty-label="tr('picker.not_set')" browsable data-test="default-counterparty"
-                      :invalid="f.invalid" :described-by="f.describedBy" @browse="browseCounterparty"/>
+      <FormField v-slot="f" :label="tr('accounts.field.default_analytic_set')" :error="errors.defaultAnalyticSet" :hint="defaultAnalyticSetHint">
+        <PickerSelect :id="f.id" v-model="defaultAnalyticSetField" state-key="analyticSet" :options="defaultAnalyticSetChoices" :empty-label="tr('picker.not_set')" browsable data-test="default-analytic-set"
+                      :invalid="f.invalid" :described-by="f.describedBy" @browse="browseAnalyticSet"/>
       </FormField>
       <FormField v-slot="f" :label="tr('accounts.field.money_account')" :error="errors.moneyAccount" :hint="tr('accounts.hint.money_account')">
         <select :id="f.id" v-model.number="moneyField" data-test="money-account" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy">

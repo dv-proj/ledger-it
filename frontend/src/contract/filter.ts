@@ -8,13 +8,13 @@ export interface ContractFilter {
   kind: string
   // id состояния; '' - любое
   state: string
-  // id контрагента; '' - любой
-  counterparty: string
+  // id набора аналитик; '' - любой
+  analyticSet: string
 }
 
-export const EMPTY_CONTRACT_FILTER: ContractFilter = {number: '', kind: '', state: '', counterparty: ''}
+export const EMPTY_CONTRACT_FILTER: ContractFilter = {number: '', kind: '', state: '', analyticSet: ''}
 
-/** Ввод фильтра -> запрос списка; пустой выбор - без ограничения ('' у вида и состояния, "0" у контрагента). */
+/** Ввод фильтра -> запрос списка; пустой выбор - без ограничения ('' у вида и состояния, "0" у набора аналитик). */
 export const toContractRequest = (filter: ContractFilter): ListContractsRequest => ({
-  number: filter.number, kind_id: filter.kind, state_id: filter.state, counterparty_id: filter.counterparty || '0',
+  number: filter.number, kind_id: filter.kind, state_id: filter.state, analytic_set_id: filter.analyticSet || '0',
 })

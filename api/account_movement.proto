@@ -11,9 +11,7 @@ option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb
 // account_movement_trans): движения по одному счету (шапка) с корреспондирующими счетами строк. Все счета - в валюте
 // счета шапки (составные FK). Разноска создает и проводит одну операцию главной книги "account_movement": на каждую
 // строку в порядке строк пара проводок - корр. счет строки -amount, счет шапки +amount; примечание строки - в
-// ledger_trans.note обеих проводок пары. Контрагент: в проводке корр. счета - контрагент строки, в проводке счета
-// шапки - действующий контрагент по умолчанию счета шапки; в проводку попадает только по счетам с действующим
-// признаком "вести по контрагентам".
+// ledger_trans.note обеих проводок пары. Набор аналитик строки ставится в обе проводки пары.
 service AccountMovementService {
   // ListAccountMovements возвращает документы со строками по фильтру, по убыванию date_time, затем id.
   rpc ListAccountMovements(ListAccountMovementsRequest) returns (ListAccountMovementsResponse);
@@ -21,12 +19,12 @@ service AccountMovementService {
   rpc GetAccountMovement(AccountMovementIdRequest) returns (AccountMovement);
   // CreateAccountMovement добавляет неразнесенный документ. Нарушения возвращаются в ответе; при их наличии ничего
   // не сохраняется. При сохранении проверяются: дата, счет шапки (обязателен, известен, не виртуальный и не
-  // торговый), строки - сумма не 0, известные счет и контрагент, счет строки в валюте шапки, не виртуальный, не
+  // торговый), строки - сумма не 0, известные счет и набор аналитик, счет строки в валюте шапки, не виртуальный, не
   // торговый и не равен счету шапки; приход (amount > 0) с корр. счета с действующим признаком "денежный счет" -
   // нарушение error.account_movement_money_income {id} поля lines[i].account_id (перевод между денежными счетами
   // вводится в документе счета-отправителя расходом; счет шапки может быть любым; проверяется и при разноске).
-  // Пустой (0) счет строки допустим в черновике; полнота (счета строк, контрагенты по счетам "вести по
-  // контрагентам", хотя бы одна строка) - при разноске.
+  // Пустой (0) счет строки допустим в черновике; полнота (счета строк, хотя бы одна строка) - при
+  // разноске.
   rpc CreateAccountMovement(AccountMovementInput) returns (AccountMovementResult);
   // UpdateAccountMovement изменяет неразнесенный документ; строки заменяют прежние целиком. Разнесенный - нарушение
   // error.account_movement_posted. Неизвестный id - ошибка.
@@ -62,8 +60,8 @@ message AccountMovementLine {
   // Корреспондирующий счет; пусто (id = 0), если не задан (черновик).
   AccountRef account = 2;
   int64 amount = 3;
-  // Контрагент строки; пусто (id = 0), если не выбран.
-  CounterpartyRef counterparty = 4;
+  // Набор аналитик строки; пусто (id = 0), если не выбран.
+  AnalyticSetRef analytic_set = 4;
   string note = 5;
 }
 
@@ -91,17 +89,17 @@ message ListAccountMovementsResponse {
 }
 
 // AccountMovementLineInput - значения строки при сохранении (порядок строк - порядок в списке). account_id = 0 - счет
-// не задан (черновик); counterparty_id = 0 - не выбран.
+// не задан (черновик); analytic_set_id = 0 - не выбран.
 message AccountMovementLineInput {
   int64 account_id = 1;
   int64 amount = 2;
-  int64 counterparty_id = 3;
+  int64 analytic_set_id = 3;
   string note = 4;
 }
 
 // AccountMovementInput - значения документа при создании/изменении; строки заменяют прежние целиком. date_time = 0 -
 // текущий момент. Поля нарушений: "date_time", "account_id", "lines[i].account_id", "lines[i].amount",
-// "lines[i].counterparty_id", "lines" (строк нет при разноске), "id" (документ в целом).
+// "lines[i].analytic_set_id", "lines" (строк нет при разноске), "id" (документ в целом).
 message AccountMovementInput {
   int64 date_time = 1;
   string note = 2;

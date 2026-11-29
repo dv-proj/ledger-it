@@ -93,7 +93,7 @@ export function useAccountDeleteForm(props: {account: Account; usage: AccountUsa
         return undefined
       }
       // Ссылки удаляемого счета перенесены: счета перечитываются и в справочниках, которые их показывают
-      bumpRevision('accounts', 'counterparties', 'itemGroups', 'salaryAccounts')
+      bumpRevision('accounts', 'analyticSets', 'itemGroups', 'salaryAccounts')
       return target.value
     } catch (err) {
       dialogs.showError(err)
