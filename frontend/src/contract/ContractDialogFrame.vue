@@ -37,7 +37,7 @@ const title = computed(() => tr(form.current.value ? 'dialog.contract_edit.title
 const noneLabel = computed(() => tr('picker.not_set'))
 const lockedHint = computed(() => (locked.value && !termsLocked.value ? tr('contract.hint.locked') : undefined))
 
-const browseAnalyticSet = (): Promise<void> => browse('analyticSets', form.loadAnalyticSets, (id) => (analyticSet.value = id))
+const browseAnalyticSet = (): Promise<void> => browse('analyticSets', form.loadAnalyticSets, (id) => (analyticSet.value = id), analyticSet.value)
 const browseCurrency = (): Promise<void> => browse('currencies', form.loadCurrencies, (id) => (currency.value = id))
 
 form.loadAll()

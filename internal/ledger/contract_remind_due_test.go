@@ -88,6 +88,14 @@ func TestContractRemindDue(t *testing.T) {
 		{"every day for years", ContractOpen, 20200101, 0, []ContractRemindRule{
 			{Operation: ContractOpPayment, Period: RemindDays, DayNo: 1}}, 20200101,
 			[]int64{20200102}, nil, 20261129, "payment 20200103 overdue", ""},
+		{"the start day is not a planned date", ContractOpen, 20260930, 0, []ContractRemindRule{
+			{Operation: ContractOpPayment, Period: RemindMonth, DayNo: 30, NotifyDays: three}}, 20260930,
+			[]int64{20261031}, nil, 20261129, "payment 20261130", "payment 20261130"},
+		{"the open day is not a planned date", ContractOpen, 20260101, 0, []ContractRemindRule{month10(three)}, 20260110,
+			nil, nil, 20260111, "payment 20260210", ""},
+		{"day 31 without the start date: the open day is not planned", ContractOpen, 0, 0, []ContractRemindRule{
+			{Operation: ContractOpPayment, Period: RemindMonth, DayNo: 31, NotifyDays: three}}, 20260831,
+			[]int64{20260930, 20261031}, nil, 20261129, "payment 20261130", "payment 20261130"},
 		{"not open", ContractDraft, 20260101, 0, []ContractRemindRule{month10(three)}, 0,
 			nil, nil, 20260320, "", ""},
 		{"no rules", ContractOpen, 20260101, 0, nil, 20260105, nil, nil, 20260320, "", ""},

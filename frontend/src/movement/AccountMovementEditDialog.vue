@@ -49,7 +49,7 @@ const browse = useBrowse()
 type Line = (typeof lines.value)[number]
 const browseHeaderAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setAccount)
 const browseLineAccount = (line: Line): Promise<void> => browse('accounts', form.loadAccounts, (id) => form.setLineAccount(line, id))
-const browseLineAnalyticSet = (line: Line): Promise<void> => browse('analyticSets', form.loadAnalyticSets, (id) => form.setLineAnalyticSet(line, id))
+const browseLineAnalyticSet = (line: Line): Promise<void> => browse('analyticSets', form.loadAnalyticSets, (id) => form.setLineAnalyticSet(line, id), line.analyticSet)
 
 // Ошибка поля счета строки: нарушение backend, иначе предупреждение о валюте
 const lineAccountMessage = (line: Line): string => form.lineError(line, 'account_id') || form.lineAccountWarning(line)

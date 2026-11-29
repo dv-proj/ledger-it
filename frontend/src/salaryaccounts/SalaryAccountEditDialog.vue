@@ -22,7 +22,7 @@ const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter')
 const noneLabel = computed(() => tr('picker.not_set'))
 const browseAccount = (): Promise<void> => browse('accounts', form.loadAccounts, (id) => (account.value = id))
 
-const browseAnalyticSet = (): Promise<void> => browse('analyticSets', form.loadAnalyticSets, (id) => (analyticSet.value = id))
+const browseAnalyticSet = (): Promise<void> => browse('analyticSets', form.loadAnalyticSets, (id) => (analyticSet.value = id), analyticSet.value)
 
 onMounted(() => void Promise.all([form.loadAccounts(), form.loadAnalyticSets()]))
 

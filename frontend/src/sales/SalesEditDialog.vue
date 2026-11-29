@@ -47,7 +47,7 @@ const noneLabel = computed(() => tr('picker.not_set'))
 // Кнопки "..." у полей выбора: окно справочника в режиме выбора; после него списки перечитываются
 const browse = useBrowse()
 type Line = (typeof lines.value)[number]
-const browseAnalyticSet = (): Promise<void> => browse('analyticSets', form.loadAnalyticSets, (id) => form.setAnalyticSet(id))
+const browseAnalyticSet = (): Promise<void> => browse('analyticSets', form.loadAnalyticSets, (id) => form.setAnalyticSet(id), form.analyticSet.value)
 const browseLocation = (): Promise<void> => browse('locations', form.loadLocations, form.setLocation)
 const browseHeaderAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setAccount)
 const browseItem = (line: Line): Promise<void> => browse('items', form.loadItems, (id) => form.setItem(line, id))

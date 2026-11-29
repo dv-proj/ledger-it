@@ -45,9 +45,10 @@
 
 | Путь | Назначение |
 |---|---|
-| `main.go`, `app.go` | запуск Wails и привязки для нативных функций ОС и окна (диалоги выбора файла, состояние оболочки, флаг WAL) |
+| `main.go`, `app.go` | выбор режима (окно или командная строка), запуск Wails и привязки для нативных функций ОС и окна (диалоги выбора файла, состояние оболочки, флаг WAL) |
 | `api/*.proto` | прикладной API (по файлу на сущность, общие типы в `common.proto`); из них `task gen` генерирует Go-типы и сервер JSON-RPC (`internal/api/ledgerpb`) и TS-типы (`frontend/src/api/gen`) |
 | `cmd/protoc-gen-go-jsonrpc` | плагин protoc: серверная часть JSON-RPC 2.0 для сервисов из proto |
+| `internal/cli` | режим командной строки: ключи `-db`, `-exec`, `-exec-file`, вывод ответов JSON-RPC в stdout |
 | `internal/jsonrpc` | рантайм JSON-RPC 2.0: диспетчер и HTTP-middleware (`POST /rpc` через AssetServer Wails) |
 | `internal/api` | реализация сервисов API поверх оболочки и справочных данных |
 | `internal/ledger` | предметная область: валюты (список ISO 4217), типы счетов, планы счетов, проверки |
@@ -60,6 +61,29 @@
 Строка меню отрисована во фронтенде, а не нативным меню Wails: нативное меню не поддерживает кликабельный пункт верхнего уровня без подменю («About»).
 
 Имя метода JSON-RPC — `<пакет>.<сервис>.<метод>`, например `ledger.DatabaseService.CreateDatabase`; параметры и результат — сообщения proto в JSON.
+
+### Режим командной строки
+
+С ключами запуска приложение не открывает окно: выполняет команды JSON-RPC 2.0 тем же диспетчером, что обслуживает фронтенд, печатает ответы в stdout и завершается (код — `internal/cli`).
+
+```bash
+ledger-it -db data.ledgerit -exec '{"jsonrpc":"2.0","method":"ledger.ExchangeService.PostExchange","params":{"id":5},"id":1}'
+ledger-it -db data.ledgerit -exec-file commands.json -pretty
+echo '{"jsonrpc":"2.0","method":"ledger.ReferenceService.ListCurrencies","id":1}' | ledger-it -exec-file -
+```
+
+| Ключ | Назначение |
+|---|---|
+| `-db FILE` | открыть БД; без ключа БД не открыта (работают, например, `CreateDatabase` и `ReferenceService`) |
+| `-exec JSON` | текст команды |
+| `-exec-file FILE` | команда из файла; `-` — из stdin |
+| `-pretty` | вывод с отступами |
+
+Нужен ровно один из `-exec` и `-exec-file`. Команда — объект запроса JSON-RPC или массив запросов: массив выполняется по очереди, ответы печатаются массивом (уведомления без `id` ответа не дают). Методы и параметры — те же, что у фронтенда (`api/*.proto`): например, создать документ — `ledger.PurchService.CreatePurchTable`, провести — `ledger.PurchService.PostPurchTable`, отчет — `ledger.AccountActivityService.GetAccountActivity`. Нарушения проверок приходят в `result.violations`, как во фронтенде.
+
+Код возврата: 0 — ни в одном ответе нет `error`; 1 — есть ответ с `error` или БД не открылась (тогда печатается ответ с `error` и `"id": null`); 2 — неверные ключи или не прочитан файл команды (сообщение — в stderr). Лог пишется в stderr. Язык и флаг WAL берутся из `state.json`, но состояние GUI (последняя БД и прочее) не меняется.
+
+На Windows приложение собрано как оконное: ответ виден, если вывод перенаправлен (`ledger-it.exe ... > out.json` или `| more`).
 
 ### Добавить перевод
 

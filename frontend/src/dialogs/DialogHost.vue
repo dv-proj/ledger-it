@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AccountsDialog from '@/accounts/AccountsDialog.vue'
+import AnalyticSetPickDialog from '@/analytics/AnalyticSetPickDialog.vue'
 import AnalyticSetsDialog from '@/analytics/AnalyticSetsDialog.vue'
 import AnalyticsDialog from '@/analytics/AnalyticsDialog.vue'
 import AnalyticValuesDialog from '@/analytics/AnalyticValuesDialog.vue'
@@ -40,7 +41,7 @@ const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, curre
     <ItemsDialog v-else-if="p.kind === 'items'" pick-mode pick-target="item" @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
     <LocationsDialog v-else-if="p.kind === 'locations'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
     <SalaryAccountsDialog v-else-if="p.kind === 'salaryAccounts'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
-    <AnalyticSetsDialog v-else-if="p.kind === 'analyticSets'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
+    <AnalyticSetPickDialog v-else-if="p.kind === 'analyticSets'" :set-id="p.context" @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
     <AnalyticValuesDialog v-else-if="p.kind === 'analyticValues'" pick-mode :analytic-id="p.context" @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
     <AccountsDialog v-else-if="p.kind === 'accounts'" @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
   </template>
