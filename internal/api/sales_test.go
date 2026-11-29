@@ -28,11 +28,11 @@ func newSalesEnv(t *testing.T) *salesEnv {
 
 // salesTableJSON - продажа в ответах API.
 type salesTableJSON struct {
-	ID           int64 `json:"id,string"`
-	Counterparty *struct {
-		ID       int64  `json:"id,string"`
-		FullCode string `json:"full_code"`
-	} `json:"counterparty"`
+	ID          int64 `json:"id,string"`
+	AnalyticSet *struct {
+		ID   int64  `json:"id,string"`
+		Code string `json:"code"`
+	} `json:"analytic_set"`
 	Location struct {
 		ID   int64  `json:"id,string"`
 		Code string `json:"code"`
@@ -79,7 +79,7 @@ func decodeSalesResult(t *testing.T, resp rpcResponse) salesResultJSON {
 func storedSales() ledger.SalesTable {
 	stock := ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 9, FullCode: "1~30", Name: "Stock"}, Currency: eur}
 	return ledger.SalesTable{ID: 7, DateTime: 20260315123045, Note: "shipment",
-		Counterparty: ledger.CounterpartyRef{ID: 2, FullCode: "P~F", Name: "Friend"}, Location: ledger.LocationRef{ID: 3, Code: "MAIN", Name: "Main"},
+		AnalyticSet: ledger.AnalyticSetRef{ID: 2, Code: "P~F", Name: "Friend"}, Location: ledger.LocationRef{ID: 3, Code: "MAIN", Name: "Main"},
 		LocationAccount: stock, LocationAmount: 900,
 		Account:   ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 4, FullCode: "1~20", Name: "Bank"}, Currency: usd},
 		AmountSum: 1000, BatchID: 5, Posted: true,
@@ -90,29 +90,29 @@ func storedSales() ledger.SalesTable {
 			CostAccount:  ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 10, FullCode: "5~1", Name: "Costs"}, Currency: eur}}}}
 }
 
-const salesInputJSON = `{"date_time":20260315123045,"note":"shipment","counterparty_id":2,"location_id":3,"account_id":4,` +
+const salesInputJSON = `{"date_time":20260315123045,"note":"shipment","analytic_set_id":2,"location_id":3,"account_id":4,` +
 	`"location_amount":900,"lines":[{"item_id":6,"qty":2,"amount":1000},{"item_id":9,"qty":1}]}`
 
-var wantSalesInput = ledger.SalesInput{DateTime: 20260315123045, Note: "shipment", CounterpartyID: 2, LocationID: 3, AccountID: 4,
+var wantSalesInput = ledger.SalesInput{DateTime: 20260315123045, Note: "shipment", AnalyticSetID: 2, LocationID: 3, AccountID: 4,
 	LocationAmount: 900, Lines: []ledger.SalesLineInput{{ItemID: 6, Qty: 2, Amount: 1000}, {ItemID: 9, Qty: 1}}}
 
 func TestListSalesTables(t *testing.T) {
 	env := newSalesEnv(t)
 	draft := storedSales()
-	draft.ID, draft.Counterparty, draft.BatchID, draft.Posted, draft.Lines, draft.Account = 8, ledger.CounterpartyRef{}, 0, false, nil, ledger.InventAccount{}
+	draft.ID, draft.AnalyticSet, draft.BatchID, draft.Posted, draft.Lines, draft.Account = 8, ledger.AnalyticSetRef{}, 0, false, nil, ledger.InventAccount{}
 	draft.LocationAccount = ledger.InventAccount{}
 	env.sales.ListSalesTablesMock.Expect(minimock.AnyContext, ledger.SalesFilter{DateFrom: 20260101000000, DateTo: 20261231235959,
-		Counterparty: 2, Location: 3, Posted: ledger.PostedNo, Number: "12"}).Return([]ledger.SalesTable{storedSales(), draft}, nil)
+		AnalyticSet: 2, Location: 3, Posted: ledger.PostedNo, Number: "12"}).Return([]ledger.SalesTable{storedSales(), draft}, nil)
 	var list struct {
 		SalesTables []salesTableJSON `json:"sales_tables"`
 	}
 	decodeResult(t, env.call(ledgerpb.SalesServiceListSalesTablesMethod,
-		`{"date_from":20260101000000,"date_to":20261231235959,"counterparty_id":2,"location_id":3,"posted":"POSTED_FILTER_NO","number":"12"}`), &list)
+		`{"date_from":20260101000000,"date_to":20261231235959,"analytic_set_id":2,"location_id":3,"posted":"POSTED_FILTER_NO","number":"12"}`), &list)
 	if len(list.SalesTables) != 2 {
 		t.Fatalf("list = %+v", list)
 	}
 	s := list.SalesTables[0]
-	if s.ID != 7 || s.Counterparty == nil || s.Counterparty.FullCode != "P~F" || s.Location.Code != "MAIN" ||
+	if s.ID != 7 || s.AnalyticSet == nil || s.AnalyticSet.Code != "P~F" || s.Location.Code != "MAIN" ||
 		s.Account != (accountRefJSON{4, "1~20", "Bank"}) || s.Currency == nil || s.Currency.ID != "USD" || s.AmountSum != 1000 ||
 		s.LedgerBatchID != 5 || !s.Posted || len(s.Lines) != 1 || s.LocationAccount != (accountRefJSON{9, "1~30", "Stock"}) ||
 		s.LocationCurrency == nil || s.LocationCurrency.ID != "EUR" || s.LocationAmount != 900 {
@@ -125,23 +125,9 @@ func TestListSalesTables(t *testing.T) {
 		t.Errorf("line = %+v", l)
 	}
 	d := list.SalesTables[1]
-	if d.Posted || d.LedgerBatchID != 0 || d.Counterparty != nil || d.Account.ID != 0 || d.Currency != nil || len(d.Lines) != 0 ||
+	if d.Posted || d.LedgerBatchID != 0 || d.AnalyticSet != nil || d.Account.ID != 0 || d.Currency != nil || len(d.Lines) != 0 ||
 		d.LocationAccount.ID != 0 || d.LocationCurrency != nil {
 		t.Errorf("draft = %+v", d)
-	}
-}
-
-func TestResolveSalesDefaults(t *testing.T) {
-	env := newSalesEnv(t)
-	env.sales.ResolveSalesDefaultsMock.Expect(minimock.AnyContext, 2).Return(ledger.SalesDefaults{
-		Account: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 4, FullCode: "1~20", Name: "Bank"}, Currency: usd}}, nil)
-	var got struct {
-		Account  accountRefJSON `json:"account"`
-		Currency *currencyJSON  `json:"currency"`
-	}
-	decodeResult(t, env.call(ledgerpb.SalesServiceResolveSalesDefaultsMethod, `{"counterparty_id":2}`), &got)
-	if got.Account != (accountRefJSON{4, "1~20", "Bank"}) || got.Currency == nil || got.Currency.ID != "USD" {
-		t.Errorf("defaults = %+v", got)
 	}
 }
 
@@ -219,13 +205,12 @@ func TestPostUnpostDeleteSalesTable(t *testing.T) {
 func TestSalesErrors(t *testing.T) {
 	env := newSalesEnv(t)
 	env.sales.ListSalesTablesMock.Return(nil, database.ErrNoDatabase)
-	env.sales.ResolveSalesDefaultsMock.Return(ledger.SalesDefaults{}, database.ErrNoDatabase)
 	env.sales.CreateSalesTableMock.Return(ledger.SalesTable{}, nil, database.ErrNoDatabase)
 	env.sales.UpdateSalesTableMock.Return(ledger.SalesTable{}, nil, database.ErrNoDatabase)
 	env.sales.DeleteSalesTableMock.Return(nil, database.ErrNoDatabase)
 	env.sales.PostSalesTableMock.Return(ledger.SalesTable{}, nil, database.ErrNoDatabase)
 	env.sales.UnpostSalesTableMock.Return(ledger.SalesTable{}, nil, database.ErrNoDatabase)
-	for _, method := range []string{ledgerpb.SalesServiceListSalesTablesMethod, ledgerpb.SalesServiceResolveSalesDefaultsMethod,
+	for _, method := range []string{ledgerpb.SalesServiceListSalesTablesMethod,
 		ledgerpb.SalesServiceCreateSalesTableMethod, ledgerpb.SalesServiceUpdateSalesTableMethod, ledgerpb.SalesServiceDeleteSalesTableMethod,
 		ledgerpb.SalesServicePostSalesTableMethod, ledgerpb.SalesServiceUnpostSalesTableMethod} {
 		resp := env.call(method, `{"id":5,"sales_table":{}}`)

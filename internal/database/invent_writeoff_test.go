@@ -20,15 +20,15 @@ func (e *inventEnv) receive(qty ledger.Quantity, amount ledger.Amount) {
 	e.postJ(e.newJ(e.in(e.ln(qty, amount))).ID)
 }
 
-// Списание в одной валюте: дебет парного счета на сумму строк с контрагентом, кредит счета склада с отрицательным
+// Списание в одной валюте: дебет парного счета на сумму строк с набором аналитик, кредит счета склада с отрицательным
 // количеством; остаток уменьшается; нулевая сумма строки допустима.
 func TestPostWriteoffSameCurrency(t *testing.T) {
 	env := newJournalEnv(t)
 	env.receive(5, 1500)
-	cp := env.newCounterparty("BUY")
+	cp := env.newAnalyticSet("BUY")
 	b0 := env.snapshot()
 	in := env.wo(env.ln(2, 600), env.ln(1, 0))
-	in.CounterpartyID = cp
+	in.AnalyticSetID = cp
 	j := env.newJ(in)
 	if j.Currency.ID != "USD" || j.AmountSum != 600 || j.AmountCurrency.ID != "" || j.Lines[0].Account.ID != env.usd2 ||
 		j.FromStock.ID != env.usd2 || j.ToAccount.ID != env.usd {
@@ -39,7 +39,7 @@ func TestPostWriteoffSameCurrency(t *testing.T) {
 	if want := []string{"ASSET: 600", "ASSET2: -600", "ASSET2: 0"}; !reflect.DeepEqual(lineCodes(b), want) || b.Operation.ID != ledger.InventWriteoff {
 		t.Errorf("lines = %v, want %v (%s)", lineCodes(b), want, b.Operation.ID)
 	}
-	if b.Lines[0].Counterparty.ID != cp || b.Lines[1].Qty != -2 || b.Lines[2].Qty != -1 || b.Lines[1].Location.ID != env.main {
+	if b.Lines[0].AnalyticSet.ID != cp || b.Lines[1].Qty != -2 || b.Lines[2].Qty != -1 || b.Lines[1].Location.ID != env.main {
 		t.Errorf("batch lines = %+v", b.Lines)
 	}
 	if got := env.invStock(env.item, env.main); got != "2/900" {

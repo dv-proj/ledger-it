@@ -46,8 +46,8 @@ func (s *Service) ListOperations(ctx context.Context) ([]ledger.Operation, error
 
 // ListBatches возвращает операции по фильтру вместе со всеми их проводками: по убыванию date_time,
 // затем id; проводки по id. Операция с проводкой по счету фильтра или по любому его подчиненному счету
-// (вложенные множества) возвращается целиком; так же работает фильтр по контрагенту и его потомкам.
-// Неизвестный счет или контрагент фильтра - пустой результат.
+// (вложенные множества) возвращается целиком; так же работает фильтр по набору аналитик и его потомкам.
+// Неизвестный счет или набор аналитик фильтра - пустой результат.
 func (s *Service) ListBatches(ctx context.Context, f ledger.BatchFilter) ([]ledger.Batch, error) {
 	db := s.DB()
 	if db == nil {
@@ -60,13 +60,10 @@ func (s *Service) ListBatches(ctx context.Context, f ledger.BatchFilter) ([]ledg
 	                        JOIN ledger_accounts xa ON xa.id = x.ledger_account_id
 	                        JOIN ledger_accounts fa ON fa.id = ?
 	                        WHERE x.ledger_batch_id = b.id AND xa.lft >= fa.lft AND xa.rgt <= fa.rgt))
-	  AND (? = 0 OR EXISTS (SELECT 1 FROM ledger_trans y
-	                        JOIN counterparty yc ON yc.id = y.counterparty_id
-	                        JOIN counterparty fc ON fc.id = ?
-	                        WHERE y.ledger_batch_id = b.id AND yc.lft >= fc.lft AND yc.rgt <= fc.rgt))
+	  AND (? = 0 OR EXISTS (SELECT 1 FROM ledger_trans y WHERE y.ledger_batch_id = b.id AND y.analytic_set_id = +?))
 	  AND (? = 0 OR b.posted = (? = 1))`+opsCond+` AND `+numCond,
 		append(append([]any{f.DateFrom, f.DateFrom, f.DateTo, f.DateTo, int64(f.Account), int64(f.Account),
-			int64(f.Counterparty), int64(f.Counterparty), int(f.Posted), int(f.Posted)}, opsArgs...), numArgs...)...)
+			int64(f.AnalyticSet), int64(f.AnalyticSet), int(f.Posted), int(f.Posted)}, opsArgs...), numArgs...)...)
 }
 
 // batchOperationsCond возвращает условие (с ведущим " AND ") и аргументы фильтра по типам операций; пусто - без
@@ -98,14 +95,13 @@ func loadBatches(ctx context.Context, q rowsQueryer, where string, args ...any) 
 		return res, nil
 	}
 	lines, err := q.QueryContext(ctx, `SELECT t.ledger_batch_id, t.id, t.ledger_account_id, a.full_code, a.name,
-	        c.id, c.symbol, c.name, c.denom, t.amount, t.counterparty_id, cp.full_code, cp.name,
+	        c.id, c.symbol, c.name, c.denom, t.amount, `+analyticSetRefCols("t.analytic_set_id")+`,
 	        t.location_id, loc.code, loc.name, t.item_id, itm.sku, itm.name, ig.full_code, ity.id, ity.label,
 	        un.id, un.code, un.name, un.denom, t.qty,
 	        COALESCE(`+isTradingAccount+`, 0), t.note
 	FROM ledger_trans t
 	LEFT JOIN ledger_accounts a ON a.id = t.ledger_account_id
 	LEFT JOIN currency c ON c.id = a.currency_id
-	LEFT JOIN counterparty cp ON cp.id = t.counterparty_id
 	LEFT JOIN location loc ON loc.id = t.location_id
 	LEFT JOIN item itm ON itm.id = t.item_id
 	LEFT JOIN item_group ig ON ig.id = itm.item_group_id
@@ -125,12 +121,11 @@ func loadBatches(ctx context.Context, q rowsQueryer, where string, args ...any) 
 			fullCode, accName, curID, curSy sql.NullString
 			curName                         sql.NullString
 			denom                           sql.NullInt64
-			counterparty                    sql.NullInt64
-			cpFullCode, cpName              sql.NullString
+			set                             nullAnalyticSetRef
 			ref                             stockRefColumns
 		)
 		if err = lines.Scan(&batchID, &l.ID, &account, &fullCode, &accName, &curID, &curSy, &curName, &denom,
-			&l.Amount, &counterparty, &cpFullCode, &cpName, &ref.location, &ref.locCode, &ref.locName, &ref.item, &ref.sku,
+			&l.Amount, &set.id, &set.code, &set.name, &ref.location, &ref.locCode, &ref.locName, &ref.item, &ref.sku,
 			&ref.itemName, &ref.group, &ref.typeID, &ref.typeLabel, &ref.unit, &ref.unitCode, &ref.unitName, &ref.unitDenom,
 			&l.Qty, &l.AccountIsTrading, &l.Note); err != nil {
 			return nil, fmt.Errorf("scan batch line: %w", err)
@@ -139,8 +134,7 @@ func loadBatches(ctx context.Context, q rowsQueryer, where string, args ...any) 
 		l.AccountFullCode, l.AccountName = fullCode.String, accName.String
 		l.Currency = ledger.Currency{ID: ledger.CurrencyID(curID.String), Symbol: curSy.String, Name: curName.String,
 			Denom: ledger.Denom(denom.Int64)}
-		l.Counterparty = ledger.CounterpartyRef{ID: ledger.CounterpartyID(counterparty.Int64),
-			FullCode: cpFullCode.String, Name: cpName.String}
+		l.AnalyticSet = set.ref()
 		l.Location, l.Item = ref.locationRef(), ref.lineItem()
 		i, ok := index[batchID]
 		if !ok {
@@ -216,7 +210,7 @@ func loadBatch(ctx context.Context, q rowsQueryer, id ledger.BatchID) (ledger.Ba
 // SaveBatch создает (id = 0) или изменяет непроведенную операцию в одной транзакции. Полнота и баланс
 // не проверяются: проводки сохраняются как есть (без счета и с нулевой суммой отбрасываются, без счета
 // с ненулевой суммой - черновые строки с NULL вместо счета) и заменяют прежние целиком. Возвращает
-// только структурные нарушения (дата, неизвестные тип операции, счета, контрагенты, номенклатура и места
+// только структурные нарушения (дата, неизвестные тип операции, счета, набор аналитикы, номенклатура и места
 // хранения, виртуальный счет в проводке, автоматический тип операции), ничего не сохраняя. Операция
 // автоматического типа (разноска обмена валюты) обычным сохранением не создается и не меняется - нарушение.
 // Проведенная операция - нарушение BatchPosted, неизвестный id - ErrBatchNotFound.
@@ -267,12 +261,12 @@ func writeBatch(ctx context.Context, tx *sql.Tx, in ledger.BatchInput, lines []l
 		return 0, err
 	}
 	for _, l := range lines {
-		var account, counterparty, location, item any // NULL для строки без счета, контрагента, места и номенклатуры
+		var account, analyticSet, location, item any // NULL для строки без счета, набора аналитик, места и номенклатуры
 		if l.AccountID != 0 {
 			account = int64(l.AccountID)
 		}
-		if l.CounterpartyID != 0 {
-			counterparty = int64(l.CounterpartyID)
+		if l.AnalyticSetID != 0 {
+			analyticSet = int64(l.AnalyticSetID)
 		}
 		if l.LocationID != 0 {
 			location = int64(l.LocationID)
@@ -282,10 +276,10 @@ func writeBatch(ctx context.Context, tx *sql.Tx, in ledger.BatchInput, lines []l
 		}
 		if _, err = tx.ExecContext(ctx,
 			// Валюта строки - валюта счета (NULL у строки без счета): ее сверяет составной внешний ключ.
-			`INSERT INTO ledger_trans (ledger_batch_id, ledger_account_id, amount, counterparty_id, currency_id,
+			`INSERT INTO ledger_trans (ledger_batch_id, ledger_account_id, amount, analytic_set_id, currency_id,
 			   location_id, item_id, qty, note)
 			 VALUES (?, ?, ?, ?, (SELECT currency_id FROM ledger_accounts WHERE id = ?), ?, ?, ?, ?)`,
-			int64(id), account, int64(l.Amount), counterparty, account, location, item, int64(l.Qty), l.Note); err != nil {
+			int64(id), account, int64(l.Amount), analyticSet, account, location, item, int64(l.Qty), l.Note); err != nil {
 			return 0, fmt.Errorf("insert batch line: %w", err)
 		}
 	}
@@ -320,7 +314,7 @@ func writeBatchHeader(ctx context.Context, tx *sql.Tx, in ledger.BatchInput) (le
 }
 
 // batchViolations собирает структурные нарушения операции: дату, тип операции и существование счетов,
-// контрагентов, номенклатуры и мест хранения сохраняемых проводок, а также виртуальные счета в проводках.
+// наборов аналитик, номенклатуры и мест хранения сохраняемых проводок, а также виртуальные счета в проводках.
 // Номера в путях полей - номера проводок во входном списке.
 func batchViolations(ctx context.Context, q queryer, in ledger.BatchInput,
 	lines []ledger.IndexedLine) ([]ledger.Violation, error) {
@@ -338,7 +332,7 @@ func batchViolations(ctx context.Context, q queryer, in ledger.BatchInput,
 	case auto == 1:
 		vs = append(vs, ledger.BatchOperationAuto(in.OperationID))
 	}
-	refs := lineRefChecker{q: q, accounts: map[ledger.AccountID]accountState{}, counterparties: map[ledger.CounterpartyID]bool{},
+	refs := lineRefChecker{q: q, accounts: map[ledger.AccountID]accountState{}, analyticSets: map[ledger.AnalyticSetID]bool{},
 		items: map[ledger.ItemID]bool{}, locations: map[ledger.LocationID]bool{}}
 	for _, l := range lines {
 		lineVs, err := refs.check(ctx, l)
@@ -352,14 +346,14 @@ func batchViolations(ctx context.Context, q queryer, in ledger.BatchInput,
 
 // lineRefChecker проверяет ссылки проводок на справочники; результаты запросов запоминаются по id.
 type lineRefChecker struct {
-	q              queryer
-	accounts       map[ledger.AccountID]accountState
-	counterparties map[ledger.CounterpartyID]bool
-	items          map[ledger.ItemID]bool
-	locations      map[ledger.LocationID]bool
+	q            queryer
+	accounts     map[ledger.AccountID]accountState
+	analyticSets map[ledger.AnalyticSetID]bool
+	items        map[ledger.ItemID]bool
+	locations    map[ledger.LocationID]bool
 }
 
-// check возвращает нарушения ссылок одной проводки: неизвестные или виртуальный счет, контрагент, номенклатура,
+// check возвращает нарушения ссылок одной проводки: неизвестные или виртуальный счет, набор аналитик, номенклатура,
 // место хранения.
 func (c lineRefChecker) check(ctx context.Context, l ledger.IndexedLine) ([]ledger.Violation, error) {
 	var vs []ledger.Violation
@@ -375,13 +369,13 @@ func (c lineRefChecker) check(ctx context.Context, l ledger.IndexedLine) ([]ledg
 			vs = append(vs, ledger.BatchVirtualAccount(l.Index))
 		}
 	}
-	if l.CounterpartyID != 0 {
-		ok, err := knownID(ctx, c.q, c.counterparties, `SELECT EXISTS (SELECT 1 FROM counterparty WHERE id = ?)`, l.CounterpartyID)
+	if l.AnalyticSetID != 0 {
+		ok, err := knownID(ctx, c.q, c.analyticSets, `SELECT EXISTS (SELECT 1 FROM analytic_set WHERE id = ?)`, l.AnalyticSetID)
 		if err != nil {
-			return nil, fmt.Errorf("check batch counterparty: %w", err)
+			return nil, fmt.Errorf("check batch analytic set: %w", err)
 		}
 		if !ok {
-			vs = append(vs, ledger.UnknownBatchCounterparty(l.Index, l.CounterpartyID))
+			vs = append(vs, ledger.UnknownBatchAnalyticSet(l.Index, l.AnalyticSetID))
 		}
 	}
 	if l.ItemID != 0 {

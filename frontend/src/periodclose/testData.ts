@@ -28,8 +28,8 @@ export const preview = (over: Partial<PeriodClosePreview> = {}): PeriodClosePrev
   income_account: {id: '80', full_code: '80', name: 'Retained'},
   expense_account: {id: '81', full_code: '81', name: 'Losses'},
   lines: [
-    {account: {id: '2', full_code: '10~01', name: 'Cash'}, counterparty: {id: '1', full_code: 'A', name: 'Alpha'}, currency: usd, amount: '100000', new_account: false},
-    {account: {id: '0', full_code: '80~USD', name: 'USD'}, counterparty: undefined, currency: usd, amount: '-100000', new_account: true},
+    {account: {id: '2', full_code: '10~01', name: 'Cash'}, analytic_set: {id: '1', code: 'A', name: 'Alpha'}, currency: usd, amount: '100000', new_account: false},
+    {account: {id: '0', full_code: '80~USD', name: 'USD'}, analytic_set: undefined, currency: usd, amount: '-100000', new_account: true},
   ],
   totals: [total(usd, '100000', '0', '100000')],
   violations: [],

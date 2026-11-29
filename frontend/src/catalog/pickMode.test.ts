@@ -1,8 +1,7 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import type {Component} from 'vue'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {accountService, counterpartyService, currencyService, itemGroupService, itemService, locationService, unitService} from '@/api/rpc'
-import CounterpartiesDialog from '@/counterparties/CounterpartiesDialog.vue'
+import {accountService, currencyService, itemGroupService, itemService, locationService, unitService} from '@/api/rpc'
 import CurrenciesDialog from '@/currencies/CurrenciesDialog.vue'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
@@ -14,15 +13,12 @@ import UnitsDialog from '@/units/UnitsDialog.vue'
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   accountService: {listAccounts: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn(), createCounterparty: vi.fn(), updateCounterparty: vi.fn(), deleteCounterparty: vi.fn()},
   currencyService: {listCurrencyRows: vi.fn(), listStandardCurrencies: vi.fn(), createCurrency: vi.fn(), updateCurrency: vi.fn(), deleteCurrency: vi.fn()},
   itemGroupService: {listItemGroups: vi.fn(), createItemGroup: vi.fn(), updateItemGroup: vi.fn(), deleteItemGroup: vi.fn()},
   itemService: {listItems: vi.fn(), listItemTypes: vi.fn(), createItem: vi.fn(), updateItem: vi.fn(), deleteItem: vi.fn()},
   locationService: {listLocations: vi.fn(), createLocation: vi.fn(), updateLocation: vi.fn(), deleteLocation: vi.fn()},
   unitService: {listUnits: vi.fn(), createUnit: vi.fn(), updateUnit: vi.fn(), deleteUnit: vi.fn()},
 }))
-
-const cp = (id: string) => ({id, level: 0, has_children: false, parent_id: '0', code: `C${id}`, full_code: `C${id}`, name: `Name ${id}`, has_operations: false, income_account: undefined, income_account_effective: undefined, writeoff_account: undefined, writeoff_account_effective: undefined})
 
 // Окна справочников в режиме выбора: общие правила (Enter и двойной щелчок выбирают, кнопка «Выбрать», отмена, редакторы работают как обычно)
 const windows: {name: string; component: Component; table: string; editor: string; ids: [string, string]; setup: () => void}[] = [
@@ -40,10 +36,6 @@ const windows: {name: string; component: Component; table: string; editor: strin
       vi.mocked(currencyService.listStandardCurrencies).mockResolvedValue({currencies: []})
       vi.mocked(currencyService.listCurrencyRows).mockResolvedValue({currencies: ['EUR', 'USD'].map((id) => ({currency: {id, symbol: '', name: id, denom: 100}, used: false}))})
     },
-  },
-  {
-    name: 'counterparties', component: CounterpartiesDialog, table: '.table-wrap', editor: 'CounterpartyEditDialog', ids: ['1', '2'],
-    setup: () => void vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties: [cp('1'), cp('2')]}),
   },
   {
     name: 'item groups', component: ItemsDialog, table: '.groups-table', editor: 'ItemGroupEditDialog', ids: ['1', '2'],

@@ -8,12 +8,12 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// vendorEnv - БД договоров (contractEnv) с поставщиком SUPV и счетами USD: VBAL (обязательства, "вести по
-// контрагентам") - счет баланса, VEXP и VEXP2 (издержки) - счета издержек, VSTOCK (активы) - счет склада MAIN; товары
+// vendorEnv - БД договоров (contractEnv) с поставщиком SUPV и счетами USD: VBAL (обязательства) - счет
+// баланса, VEXP и VEXP2 (издержки) - счета издержек, VSTOCK (активы) - счет склада MAIN; товары
 // goods и expGoods, услуга service (inventEnv); счет оплаты - PAY.
 type vendorEnv struct {
 	*contractEnv
-	supplier                  ledger.CounterpartyID
+	supplier                  ledger.AnalyticSetID
 	vbal, vexp, vexp2, vstock ledger.AccountID
 	location                  ledger.LocationID
 	goods, expGoods           ledger.ItemID
@@ -22,15 +22,14 @@ type vendorEnv struct {
 func newVendorEnv(t *testing.T) *vendorEnv {
 	t.Helper()
 	e := &vendorEnv{contractEnv: newContractEnv(t)}
-	acc := func(code string, kind ledger.KindID, required ledger.InheritedFlag) ledger.AccountID {
-		return e.createOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: code, Currency: "USD", Kind: kind,
-			CounterpartyRequired: required}).ID
+	acc := func(code string, kind ledger.KindID) ledger.AccountID {
+		return e.createOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: code, Currency: "USD", Kind: kind}).ID
 	}
-	e.supplier = e.newCounterparty("SUPV")
-	e.vbal = acc("VBAL", ledger.KindLiabilities, ledger.FlagYes)
-	e.vexp = acc("VEXP", ledger.KindExpenses, ledger.FlagInherit)
-	e.vexp2 = acc("VEXP2", ledger.KindExpenses, ledger.FlagInherit)
-	e.vstock = acc("VSTOCK", ledger.KindAssets, ledger.FlagInherit)
+	e.supplier = e.newAnalyticSet("SUPV")
+	e.vbal = acc("VBAL", ledger.KindLiabilities)
+	e.vexp = acc("VEXP", ledger.KindExpenses)
+	e.vexp2 = acc("VEXP2", ledger.KindExpenses)
+	e.vstock = acc("VSTOCK", ledger.KindAssets)
 	e.location = e.mainLocation()
 	if _, vs, err := e.svc.UpdateLocation(e.ctx, e.location, ledger.LocationInput{Code: "MAIN", Name: "Main",
 		Account: e.vstock}); err != nil || len(vs) > 0 {
@@ -45,7 +44,7 @@ func newVendorEnv(t *testing.T) *vendorEnv {
 // vendorIn возвращает значения договора с поставщиком SUPV в USD на 2026 год: счета VBAL и VEXP, склад MAIN, шаблон -
 // товар 2 шт. на 1 000, товар «сразу в расход» 1 шт. на 300 и услуга на 500 (ожидаемые затраты 1 800).
 func (e *vendorEnv) vendorIn() ledger.ContractInput {
-	return ledger.ContractInput{CounterpartyID: e.supplier, Kind: ledger.ContractKindVendor, Currency: "USD", DateStart: 20260101,
+	return ledger.ContractInput{AnalyticSetID: e.supplier, Kind: ledger.ContractKindVendor, Currency: "USD", DateStart: 20260101,
 		DateEnd: 20261231, Note: "vendor", Vendor: &ledger.ContractVendorInput{BalanceAccountID: e.vbal, ExpenseAccountID: e.vexp,
 			LocationID: e.location, Template: e.template()}}
 }
@@ -217,7 +216,7 @@ func TestVendorContractLocked(t *testing.T) {
 }
 
 // Поставка с оплатой равной сумме строк: товар на склад, товар «сразу в расход» - приход и списание на счет издержек,
-// услуга - на счет издержек; баланс нулевой; контрагент - в проводках по счету баланса. Отмена возвращает остатки.
+// услуга - на счет издержек; баланс нулевой; набор аналитик - в проводках по счету баланса. Отмена возвращает остатки.
 func TestVendorDeliveryPostAndUnpost(t *testing.T) {
 	env := newVendorEnv(t)
 	c := env.openVendor()
@@ -233,9 +232,9 @@ func TestVendorDeliveryPostAndUnpost(t *testing.T) {
 	if got, want := env.stocks(), itoa(int64(env.goods))+":2/1000"; got != want {
 		t.Errorf("stocks = %q, want %q", got, want)
 	}
-	for _, cp := range env.glCounterparties(b)[env.vbal] {
+	for _, cp := range env.glAnalyticSets(b)[env.vbal] {
 		if cp != env.supplier {
-			t.Errorf("balance account counterparty = %d", cp)
+			t.Errorf("balance account analytic set = %d", cp)
 		}
 	}
 	if got := env.contract(c.ID).Balance; got != 0 {
@@ -486,14 +485,14 @@ func (e *vendorEnv) postP2(id ledger.ContractBatchID) ledger.ContractBatch {
 	return b
 }
 
-// Баланс договора с поставщиком учитывает все проведенные проводки счета баланса по контрагенту договора: проводка с
-// другим контрагентом не учитывается.
-func TestVendorBalanceByCounterparty(t *testing.T) {
+// Баланс договора с поставщиком учитывает все проведенные проводки счета баланса по набору аналитик договора: проводка с
+// другим набором аналитик не учитывается.
+func TestVendorBalanceByAnalyticSet(t *testing.T) {
 	env := newVendorEnv(t)
 	c := env.openVendor()
-	other := env.newCounterparty("OTHER")
-	for _, cp := range []ledger.CounterpartyID{env.supplier, other} {
-		id := env.newBatch(ledger.BatchLineInput{AccountID: env.vbal, Amount: 70, CounterpartyID: cp},
+	other := env.newAnalyticSet("OTHER")
+	for _, cp := range []ledger.AnalyticSetID{env.supplier, other} {
+		id := env.newBatch(ledger.BatchLineInput{AccountID: env.vbal, Amount: 70, AnalyticSetID: cp},
 			ledger.BatchLineInput{AccountID: env.pay, Amount: -70})
 		if _, vs, err := env.svc.PostBatch(env.ctx, id); err != nil || len(vs) > 0 {
 			t.Fatalf("post batch: %v, %v", vs, err)
@@ -532,6 +531,8 @@ func TestMigration30OnExistingData(t *testing.T) {
 		`PRAGMA user_version = 29`} {
 		mustExecDB(t, env, db, q)
 	}
+	// Ниже 00035 наборы аналитик теряются: перенос контрагентов шага 1 выполняется заново.
+	relinkCounterpartiesV35(t, env, db)
 	data := `SELECT (SELECT count(*) FROM contract_table) || '|' || (SELECT count(*) FROM contract_batch) || '|' ||
 	  (SELECT count(*) || '/' || ifnull(sum(amount), 0) FROM ledger_trans) || '|' || (SELECT count(*) FROM item_stocks)`
 	before := queryDBStr(t, db, data)

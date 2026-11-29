@@ -156,13 +156,12 @@ func vendorKindStore() contractKindStore {
 	return contractKindStore{
 		id:        ledger.ContractKindVendor,
 		deleteSQL: `DELETE FROM contract_vendor WHERE contract_id = ?`,
-		// Баланс - остаток счета баланса по всем проведенным проводкам главной книги (по контрагенту договора, если счет
-		// ведется по контрагентам) со знаком проводки.
+		// Баланс - остаток счета баланса по всем проведенным проводкам главной книги с набором аналитик договора со
+		// знаком проводки.
 		balanceSQL: `+ ifnull((SELECT (SELECT sum(lt.amount) FROM ledger_trans lt
 	                          JOIN ledger_batch lb ON lb.id = lt.ledger_batch_id AND lb.posted = 1
-	                          WHERE lt.ledger_account_id = v.balance_account_id
-	                            AND (` + effectiveCounterpartyRequired + ` = 0 OR lt.counterparty_id = d.counterparty_id))
-	                FROM contract_vendor v JOIN ledger_accounts a ON a.id = v.balance_account_id
+	                          WHERE lt.ledger_account_id = v.balance_account_id AND lt.analytic_set_id = d.analytic_set_id)
+	                FROM contract_vendor v
 	                WHERE v.contract_id = d.id), 0)`,
 		load: loadContractVendors,
 		write: func(ctx context.Context, tx *sql.Tx, id ledger.ContractID, in ledger.ContractInput) error {
@@ -380,7 +379,7 @@ func vendorOperationContract(ctx context.Context, q dbReader, id ledger.Contract
 
 // CreateVendorDelivery добавляет непроведенную поставку по открытому договору с поставщиком в одной транзакции: шапка
 // (счет оплаты - contract_batch.account_id), склад получения, строки ТМЦ и при сумме оплаты больше нуля строки оплаты Дт
-// счет баланса / Кт счет оплаты с контрагентом договора. Нарушения: момент и его границы, сумма оплаты
+// счет баланса / Кт счет оплаты с набором аналитик договора. Нарушения: момент и его границы, сумма оплаты
 // (error.contract_vendor_amount_invalid), счет оплаты не выбран при оплате (error.contract_account_required), не найден,
 // виртуальный или торговый, в другой валюте или совпадает со счетом баланса (error.contract_vendor_account_same_as_balance),
 // строки (error.contract_vendor_line_*, error.contract_vendor_lines_required, error.purch_qty_required - у товара с
@@ -406,7 +405,7 @@ func (s *Service) UpdateVendorDelivery(ctx context.Context, id ledger.ContractBa
 
 // CreateVendorPayment добавляет непроведенный платеж поставщику (in.Operation = payment: Дт счет баланса / Кт счет
 // in.AccountID) или возврат средств от него (refund: Дт счет in.AccountID / Кт счет баланса) по открытому договору с
-// поставщиком в одной транзакции; контрагент строк - контрагент договора. Нарушения: операция не платеж и не возврат
+// поставщиком в одной транзакции; набор аналитик строк - набор аналитик договора. Нарушения: операция не платеж и не возврат
 // (error.contract_not_vendor_operation), момент и его границы, сумма (error.contract_amount_invalid), счет не выбран
 // (error.contract_account_required), не найден, виртуальный или торговый, в другой валюте или совпадает со счетом
 // баланса, вид договора не допускает операцию, договор не открыт. Неизвестный договор - ErrContractNotFound.
@@ -553,9 +552,7 @@ func postVendorDelivery(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatc
 	if vs := ledger.ContractVendorDeliveryPostViolations(contract, cur, location); len(vs) > 0 {
 		return vs, nil
 	}
-	return postContractLedger(ctx, tx, cur, contract, func(required map[ledger.AccountID]bool) []ledger.BatchLineInput {
-		return ledger.ContractVendorDeliveryLines(contract, cur, location.ID, required)
-	}, contract.Vendor.BalanceAccount.ID, contract.Vendor.ExpenseAccount.ID, location.ID)
+	return postContractLedger(ctx, tx, cur, contract, ledger.ContractVendorDeliveryLines(contract, cur, location.ID))
 }
 
 // insertVendorAmendValues вставляет новые условия договора с поставщиком из t (если они есть) изменения условий id в

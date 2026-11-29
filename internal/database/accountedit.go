@@ -171,13 +171,13 @@ func writeAccount(ctx context.Context, tx *sql.Tx, id ledger.AccountID,
 			vs = append(vs, ledger.AccountParentCycle(id, in.Parent))
 		}
 	}
-	if in.DefaultCounterparty != 0 {
-		known, cerr := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM counterparty WHERE id = ?)`, int64(in.DefaultCounterparty))
+	if in.DefaultAnalyticSet != 0 {
+		known, cerr := analyticSetExists(ctx, tx, in.DefaultAnalyticSet)
 		if cerr != nil {
 			return 0, nil, cerr
 		}
 		if !known {
-			vs = append(vs, ledger.AccountDefaultCounterpartyUnknown(in.DefaultCounterparty))
+			vs = append(vs, ledger.AccountDefaultAnalyticSetUnknown(in.DefaultAnalyticSet))
 		}
 	}
 	parentOK := !hasKey(vs, ledger.KeyAccountParentUnknown, ledger.KeyAccountParentCycle)
@@ -240,7 +240,7 @@ func createAccount(ctx context.Context, tx *sql.Tx, in ledger.AccountInput, pare
 		return 0, vs, nil
 	}
 	id, err := insertChildAccount(ctx, tx, in.Parent, newAccount{Code: in.Code, Name: in.Name, Currency: in.Currency, Kind: kind,
-		CounterpartyRequired: in.CounterpartyRequired, MoneyAccount: in.MoneyAccount, DefaultCounterparty: in.DefaultCounterparty})
+		MoneyAccount: in.MoneyAccount, DefaultAnalyticSet: in.DefaultAnalyticSet})
 	return id, nil, err
 }
 
@@ -264,7 +264,7 @@ func childFullCode(parent accountNode, code ledger.AccountCode) string {
 	return parent.FullCode + ledger.FullCodeSeparator + string(code)
 }
 
-// subtreeNode - узел поддерева (счет или контрагент) с полным кодом.
+// subtreeNode - узел поддерева (счет или набор аналитик) с полным кодом.
 type subtreeNode struct {
 	ID       int64
 	FullCode string
@@ -316,10 +316,10 @@ func updateAccount(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.A
 	if len(vs) > 0 {
 		return 0, vs, nil
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE ledger_accounts SET code = ?, name = ?, currency_id = ?, counterparty_required = ?,
-	  money_account = ?, default_counterparty_id = ? WHERE id = ?`, string(in.Code), in.Name, string(in.Currency),
-		in.CounterpartyRequired.DBValue(), in.MoneyAccount.DBValue(),
-		nullableID(int64(in.DefaultCounterparty)), int64(cur.ID)); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE ledger_accounts SET code = ?, name = ?, currency_id = ?,
+	  money_account = ?, default_analytic_set_id = ? WHERE id = ?`, string(in.Code), in.Name, string(in.Currency),
+		in.MoneyAccount.DBValue(),
+		nullableID(int64(in.DefaultAnalyticSet)), int64(cur.ID)); err != nil {
 		return 0, nil, fmt.Errorf("update account %d: %w", cur.ID, err)
 	}
 	if newKind != cur.Kind {
@@ -342,8 +342,7 @@ func updateAccount(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.A
 }
 
 // lockViolations проверяет блокировки изменения: у счета вида trading (торгового счета валюты и группы
-// торговых счетов) не меняются код, валюта, родитель и вид, а торговому счету валюты не задается признак
-// "контрагент обязателен";
+// торговых счетов) не меняются код, валюта, родитель и вид;
 // валюта обычного счета не меняется, пока по нему есть проводки или он участвует в обмене валюты
 // или в складском журнале (в БД защищено составными внешними ключами и триггером exchange_table_account_currency_update).
 func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.AccountInput) ([]ledger.Violation, error) {
@@ -359,10 +358,6 @@ func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.
 			if f.changed {
 				vs = append(vs, ledger.AccountTradingLocked(f.field, cur.ID))
 			}
-		}
-		// Признак "да" запрещен только торговому счету валюты; виртуальной группе он допустим.
-		if in.CounterpartyRequired == ledger.FlagYes && !cur.Virtual {
-			vs = append(vs, ledger.AccountCounterpartyTrading(cur.ID))
 		}
 		return vs, nil
 	}
@@ -456,12 +451,11 @@ func updatedKind(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.Acc
 		return cur.Kind, []ledger.Violation{ledger.AccountKindMismatch(in.Kind, cur.Kind)}, nil
 	}
 	if in.Kind == ledger.KindTrading {
-		// Торговый счет не бывает счетом по умолчанию контрагента и группы номенклатуры (журнал учтен в used).
+		// Торговый счет не бывает счетом по умолчанию группы номенклатуры (журнал учтен в used).
 		var referenced bool
 		if referenced, err = exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_accounts a WHERE a.lft >= ? AND a.rgt <= ?
-		  AND (EXISTS (SELECT 1 FROM counterparty c WHERE c.income_account_id = a.id OR c.writeoff_account_id = a.id)
-		       OR EXISTS (SELECT 1 FROM item_group g WHERE g.expense_account_id = a.id OR g.income_account_id = a.id
-		                  OR g.cost_account_id = a.id)))`, cur.Lft, cur.Rgt); err != nil {
+		  AND EXISTS (SELECT 1 FROM item_group g WHERE g.expense_account_id = a.id OR g.income_account_id = a.id
+		              OR g.cost_account_id = a.id))`, cur.Lft, cur.Rgt); err != nil {
 			return cur.Kind, nil, err
 		}
 		if referenced {

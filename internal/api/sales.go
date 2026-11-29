@@ -12,7 +12,6 @@ import (
 //go:generate minimock -i salesShell -o salesshell_mock_test.go -n SalesShellMock -p api
 type salesShell interface {
 	ListSalesTables(ctx context.Context, f ledger.SalesFilter) ([]ledger.SalesTable, error)
-	ResolveSalesDefaults(ctx context.Context, counterparty ledger.CounterpartyID) (ledger.SalesDefaults, error)
 	CreateSalesTable(ctx context.Context, in ledger.SalesInput) (ledger.SalesTable, []ledger.Violation, error)
 	UpdateSalesTable(ctx context.Context, id ledger.SalesID, in ledger.SalesInput) (ledger.SalesTable, []ledger.Violation, error)
 	DeleteSalesTable(ctx context.Context, id ledger.SalesID) ([]ledger.Violation, error)
@@ -36,7 +35,7 @@ func NewSalesService(sh salesShell) *SalesService {
 func (s *SalesService) ListSalesTables(ctx context.Context,
 	req *ledgerpb.ListSalesTablesRequest) (*ledgerpb.ListSalesTablesResponse, error) {
 	list, err := s.shell.ListSalesTables(ctx, ledger.SalesFilter{DateFrom: req.GetDateFrom(), DateTo: req.GetDateTo(),
-		Counterparty: ledger.CounterpartyID(req.GetCounterpartyId()), Location: ledger.LocationID(req.GetLocationId()),
+		AnalyticSet: ledger.AnalyticSetID(req.GetAnalyticSetId()), Location: ledger.LocationID(req.GetLocationId()),
 		Posted: postedFilterFromProto(req.GetPosted()), Number: req.GetNumber()})
 	if err != nil {
 		return nil, err
@@ -46,17 +45,6 @@ func (s *SalesService) ListSalesTables(ctx context.Context,
 		res.SalesTables[i] = salesTableToProto(t)
 	}
 	return res, nil
-}
-
-// ResolveSalesDefaults подбирает счет шапки по умолчанию для ввода продажи.
-func (s *SalesService) ResolveSalesDefaults(ctx context.Context,
-	req *ledgerpb.ResolveSalesDefaultsRequest) (*ledgerpb.ResolveSalesDefaultsResponse, error) {
-	d, err := s.shell.ResolveSalesDefaults(ctx, ledger.CounterpartyID(req.GetCounterpartyId()))
-	if err != nil {
-		return nil, err
-	}
-	return &ledgerpb.ResolveSalesDefaultsResponse{Account: accountRefToProto(d.Account.AccountRef),
-		Currency: inventCurrencyToProto(d.Account)}, nil
 }
 
 // CreateSalesTable добавляет продажу; при нарушениях возвращает их, ничего не сохраняя.
@@ -99,7 +87,7 @@ func salesInput(req *ledgerpb.SalesTableInput) ledger.SalesInput {
 		lines[i] = ledger.SalesLineInput{ItemID: ledger.ItemID(l.GetItemId()), Qty: ledger.Quantity(l.GetQty()),
 			Amount: ledger.Amount(l.GetAmount())}
 	}
-	return ledger.SalesInput{DateTime: req.GetDateTime(), Note: req.GetNote(), CounterpartyID: ledger.CounterpartyID(req.GetCounterpartyId()),
+	return ledger.SalesInput{DateTime: req.GetDateTime(), Note: req.GetNote(), AnalyticSetID: ledger.AnalyticSetID(req.GetAnalyticSetId()),
 		LocationID: ledger.LocationID(req.GetLocationId()), AccountID: ledger.AccountID(req.GetAccountId()),
 		LocationAmount: ledger.Amount(req.GetLocationAmount()), Lines: lines}
 }
@@ -126,8 +114,8 @@ func salesTableToProto(t ledger.SalesTable) *ledgerpb.SalesTable {
 		LedgerBatchId: int64(t.BatchID), Posted: t.Posted, Lines: lines,
 		LocationAccount: accountRefToProto(t.LocationAccount.AccountRef), LocationCurrency: inventCurrencyToProto(t.LocationAccount),
 		LocationAmount: int64(t.LocationAmount)}
-	if t.Counterparty.ID != 0 {
-		res.Counterparty = counterpartyRefToProto(t.Counterparty)
+	if t.AnalyticSet.ID != 0 {
+		res.AnalyticSet = analyticSetRefToProto(t.AnalyticSet)
 	}
 	return res
 }

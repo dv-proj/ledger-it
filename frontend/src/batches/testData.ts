@@ -1,5 +1,5 @@
 import type {Batch, BatchLine} from '@/api/gen/batch'
-import type {Counterparty} from '@/api/gen/counterparty'
+import type {AnalyticSet} from '@/api/gen/analytic'
 import type {Item} from '@/api/gen/item'
 import type {Location} from '@/api/gen/location'
 import {acc, usd, uzs} from '@/accounts/testData'
@@ -14,18 +14,15 @@ export const accounts = [
   acc('4', '0', 0, {code: '20', name: 'Bank'}),
 ]
 
-// Контрагенты: A (группа) -> A:1; B
-export const counterparty = (id: string, parent: string, level: number, over: Partial<Counterparty> = {}): Counterparty => ({
-  id, level, has_children: false, parent_id: parent, code: id, full_code: id, name: `c${id}`, has_operations: false, income_account: undefined, income_account_effective: undefined, writeoff_account: undefined, writeoff_account_effective: undefined, ...over,
+// Наборы аналитик из одного значения аналитики 1: fullCode - полный код значения ('~' - разделитель от backend)
+export const analyticSet = (id: string, fullCode: string, name: string): AnalyticSet => ({
+  id, signature: `1:${id}`, items: [{analytic_id: '1', value: {id, analytic_id: '1', level: 0, has_children: false, parent_id: '0', code: fullCode.split('~').at(-1) ?? fullCode, full_code: fullCode, name}}],
 })
-export const counterparties = [
-  counterparty('1', '0', 0, {code: 'A', full_code: 'A', name: 'Alpha', has_children: true}),
-  counterparty('2', '1', 1, {code: '1', full_code: 'A:1', name: 'Alpha one'}),
-  counterparty('3', '0', 0, {code: 'B', full_code: 'B', name: 'Beta'}),
-]
+// Наборы: A, A:1, B
+export const analyticSets = [analyticSet('1', 'A', 'Alpha'), analyticSet('2', 'A~1', 'Alpha one'), analyticSet('3', 'B', 'Beta')]
 
 export const line = (id: string, accountId: string, code: string, amount: string, currency = usd, accountIsTrading = false): BatchLine => ({
-  id, account_id: accountId, account_full_code: code, account_name: 'n' + accountId, currency, amount, counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: accountIsTrading, note: '',
+  id, account_id: accountId, account_full_code: code, account_name: 'n' + accountId, currency, amount, analytic_set: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: accountIsTrading, note: '',
 })
 
 export const batch = (id: string, over: Partial<Batch> = {}): Batch => ({

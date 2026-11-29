@@ -33,7 +33,7 @@ export interface ContractOperationRow {
   key: string
   contractId: string
   kind: string
-  counterparty: string
+  analyticSet: string
   note: string
   date: string
   overdue: boolean
@@ -46,7 +46,7 @@ export function toContractOperationRow(o: NearestContractOperation, dateFormat: 
     key: `${o.contract_id}/${o.operation_id}`,
     contractId: o.contract_id,
     kind: enumLabel('contract_kind', o.kind),
-    counterparty: o.counterparty && o.counterparty.id !== '0' ? lineAccountText(o.counterparty.full_code, o.counterparty.name, codeSeparator) : '',
+    analyticSet: o.analytic_set && o.analytic_set.id !== '0' ? lineAccountText(o.analytic_set.code, o.analytic_set.name, codeSeparator) : '',
     note: o.note,
     date: apiDateText(o.date, dateFormat),
     overdue: o.overdue,

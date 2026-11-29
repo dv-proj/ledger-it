@@ -110,9 +110,9 @@ type AccountMovementLine struct {
 	// Корреспондирующий счет; пусто (id = 0), если не задан (черновик).
 	Account *AccountRef `protobuf:"bytes,2,opt,name=account,proto3" json:"account,omitempty"`
 	Amount  int64       `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`
-	// Контрагент строки; пусто (id = 0), если не выбран.
-	Counterparty  *CounterpartyRef `protobuf:"bytes,4,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
-	Note          string           `protobuf:"bytes,5,opt,name=note,proto3" json:"note,omitempty"`
+	// Набор аналитик строки; пусто (id = 0), если не выбран.
+	AnalyticSet   *AnalyticSetRef `protobuf:"bytes,4,opt,name=analytic_set,json=analyticSet,proto3" json:"analytic_set,omitempty"`
+	Note          string          `protobuf:"bytes,5,opt,name=note,proto3" json:"note,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -168,9 +168,9 @@ func (x *AccountMovementLine) GetAmount() int64 {
 	return 0
 }
 
-func (x *AccountMovementLine) GetCounterparty() *CounterpartyRef {
+func (x *AccountMovementLine) GetAnalyticSet() *AnalyticSetRef {
 	if x != nil {
-		return x.Counterparty
+		return x.AnalyticSet
 	}
 	return nil
 }
@@ -356,15 +356,15 @@ func (x *ListAccountMovementsResponse) GetAccountMovements() []*AccountMovement 
 }
 
 // AccountMovementLineInput - значения строки при сохранении (порядок строк - порядок в списке). account_id = 0 - счет
-// не задан (черновик); counterparty_id = 0 - не выбран.
+// не задан (черновик); analytic_set_id = 0 - не выбран.
 type AccountMovementLineInput struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	AccountId      int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
-	Amount         int64                  `protobuf:"varint,2,opt,name=amount,proto3" json:"amount,omitempty"`
-	CounterpartyId int64                  `protobuf:"varint,3,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
-	Note           string                 `protobuf:"bytes,4,opt,name=note,proto3" json:"note,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccountId     int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	Amount        int64                  `protobuf:"varint,2,opt,name=amount,proto3" json:"amount,omitempty"`
+	AnalyticSetId int64                  `protobuf:"varint,3,opt,name=analytic_set_id,json=analyticSetId,proto3" json:"analytic_set_id,omitempty"`
+	Note          string                 `protobuf:"bytes,4,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AccountMovementLineInput) Reset() {
@@ -411,9 +411,9 @@ func (x *AccountMovementLineInput) GetAmount() int64 {
 	return 0
 }
 
-func (x *AccountMovementLineInput) GetCounterpartyId() int64 {
+func (x *AccountMovementLineInput) GetAnalyticSetId() int64 {
 	if x != nil {
-		return x.CounterpartyId
+		return x.AnalyticSetId
 	}
 	return 0
 }
@@ -427,7 +427,7 @@ func (x *AccountMovementLineInput) GetNote() string {
 
 // AccountMovementInput - значения документа при создании/изменении; строки заменяют прежние целиком. date_time = 0 -
 // текущий момент. Поля нарушений: "date_time", "account_id", "lines[i].account_id", "lines[i].amount",
-// "lines[i].counterparty_id", "lines" (строк нет при разноске), "id" (документ в целом).
+// "lines[i].analytic_set_id", "lines" (строк нет при разноске), "id" (документ в целом).
 type AccountMovementInput struct {
 	state         protoimpl.MessageState      `protogen:"open.v1"`
 	DateTime      int64                       `protobuf:"varint,1,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
@@ -699,12 +699,12 @@ const file_account_movement_proto_rawDesc = "" +
 	"\n" +
 	"account_id\x18\x03 \x01(\x03R\taccountId\x12,\n" +
 	"\x06posted\x18\x04 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\x12\x16\n" +
-	"\x06number\x18\x05 \x01(\tR\x06number\"\xbc\x01\n" +
+	"\x06number\x18\x05 \x01(\tR\x06number\"\xba\x01\n" +
 	"\x13AccountMovementLine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12,\n" +
 	"\aaccount\x18\x02 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12\x16\n" +
-	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12;\n" +
-	"\fcounterparty\x18\x04 \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x12\x12\n" +
+	"\x06amount\x18\x03 \x01(\x03R\x06amount\x129\n" +
+	"\fanalytic_set\x18\x04 \x01(\v2\x16.ledger.AnalyticSetRefR\vanalyticSet\x12\x12\n" +
 	"\x04note\x18\x05 \x01(\tR\x04note\"\xf7\x02\n" +
 	"\x0fAccountMovement\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
@@ -722,12 +722,12 @@ const file_account_movement_proto_rawDesc = "" +
 	" \x01(\bR\x06posted\x121\n" +
 	"\x05lines\x18\v \x03(\v2\x1b.ledger.AccountMovementLineR\x05lines\"d\n" +
 	"\x1cListAccountMovementsResponse\x12D\n" +
-	"\x11account_movements\x18\x01 \x03(\v2\x17.ledger.AccountMovementR\x10accountMovements\"\x8e\x01\n" +
+	"\x11account_movements\x18\x01 \x03(\v2\x17.ledger.AccountMovementR\x10accountMovements\"\x8d\x01\n" +
 	"\x18AccountMovementLineInput\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12\x16\n" +
-	"\x06amount\x18\x02 \x01(\x03R\x06amount\x12'\n" +
-	"\x0fcounterparty_id\x18\x03 \x01(\x03R\x0ecounterpartyId\x12\x12\n" +
+	"\x06amount\x18\x02 \x01(\x03R\x06amount\x12&\n" +
+	"\x0fanalytic_set_id\x18\x03 \x01(\x03R\ranalyticSetId\x12\x12\n" +
 	"\x04note\x18\x04 \x01(\tR\x04note\"\x9e\x01\n" +
 	"\x14AccountMovementInput\x12\x1b\n" +
 	"\tdate_time\x18\x01 \x01(\x03R\bdateTime\x12\x12\n" +
@@ -784,14 +784,14 @@ var file_account_movement_proto_goTypes = []any{
 	(*DeleteAccountMovementResponse)(nil), // 9: ledger.DeleteAccountMovementResponse
 	(PostedFilter)(0),                     // 10: ledger.PostedFilter
 	(*AccountRef)(nil),                    // 11: ledger.AccountRef
-	(*CounterpartyRef)(nil),               // 12: ledger.CounterpartyRef
+	(*AnalyticSetRef)(nil),                // 12: ledger.AnalyticSetRef
 	(*Currency)(nil),                      // 13: ledger.Currency
 	(*Violation)(nil),                     // 14: ledger.Violation
 }
 var file_account_movement_proto_depIdxs = []int32{
 	10, // 0: ledger.ListAccountMovementsRequest.posted:type_name -> ledger.PostedFilter
 	11, // 1: ledger.AccountMovementLine.account:type_name -> ledger.AccountRef
-	12, // 2: ledger.AccountMovementLine.counterparty:type_name -> ledger.CounterpartyRef
+	12, // 2: ledger.AccountMovementLine.analytic_set:type_name -> ledger.AnalyticSetRef
 	11, // 3: ledger.AccountMovement.account:type_name -> ledger.AccountRef
 	13, // 4: ledger.AccountMovement.currency:type_name -> ledger.Currency
 	1,  // 5: ledger.AccountMovement.lines:type_name -> ledger.AccountMovementLine

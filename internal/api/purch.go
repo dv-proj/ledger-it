@@ -12,7 +12,7 @@ import (
 //go:generate minimock -i purchShell -o purchshell_mock_test.go -n PurchShellMock -p api
 type purchShell interface {
 	ListPurchTables(ctx context.Context, f ledger.PurchFilter) ([]ledger.PurchTable, error)
-	ResolvePurchDefaults(ctx context.Context, counterparty ledger.CounterpartyID, items []ledger.ItemID) (ledger.PurchDefaults, error)
+	ResolvePurchDefaults(ctx context.Context, items []ledger.ItemID) (ledger.PurchDefaults, error)
 	CreatePurchTable(ctx context.Context, in ledger.PurchInput) (ledger.PurchTable, []ledger.Violation, error)
 	UpdatePurchTable(ctx context.Context, id ledger.PurchID, in ledger.PurchInput) (ledger.PurchTable, []ledger.Violation, error)
 	DeletePurchTable(ctx context.Context, id ledger.PurchID) ([]ledger.Violation, error)
@@ -36,7 +36,7 @@ func NewPurchService(sh purchShell) *PurchService {
 func (s *PurchService) ListPurchTables(ctx context.Context,
 	req *ledgerpb.ListPurchTablesRequest) (*ledgerpb.ListPurchTablesResponse, error) {
 	list, err := s.shell.ListPurchTables(ctx, ledger.PurchFilter{DateFrom: req.GetDateFrom(), DateTo: req.GetDateTo(),
-		Counterparty: ledger.CounterpartyID(req.GetCounterpartyId()), Location: ledger.LocationID(req.GetLocationId()),
+		AnalyticSet: ledger.AnalyticSetID(req.GetAnalyticSetId()), Location: ledger.LocationID(req.GetLocationId()),
 		Posted: postedFilterFromProto(req.GetPosted()), Number: req.GetNumber()})
 	if err != nil {
 		return nil, err
@@ -48,19 +48,18 @@ func (s *PurchService) ListPurchTables(ctx context.Context,
 	return res, nil
 }
 
-// ResolvePurchDefaults подбирает счет шапки и признаки «сразу в расход» по умолчанию для ввода закупки.
+// ResolvePurchDefaults подбирает признаки «сразу в расход» по умолчанию для ввода закупки.
 func (s *PurchService) ResolvePurchDefaults(ctx context.Context,
 	req *ledgerpb.ResolvePurchDefaultsRequest) (*ledgerpb.ResolvePurchDefaultsResponse, error) {
 	items := make([]ledger.ItemID, len(req.GetItemIds()))
 	for i, id := range req.GetItemIds() {
 		items[i] = ledger.ItemID(id)
 	}
-	d, err := s.shell.ResolvePurchDefaults(ctx, ledger.CounterpartyID(req.GetCounterpartyId()), items)
+	d, err := s.shell.ResolvePurchDefaults(ctx, items)
 	if err != nil {
 		return nil, err
 	}
-	res := &ledgerpb.ResolvePurchDefaultsResponse{Account: accountRefToProto(d.Account.AccountRef),
-		Currency: inventCurrencyToProto(d.Account), Items: make([]*ledgerpb.PurchItemDefault, len(d.Items))}
+	res := &ledgerpb.ResolvePurchDefaultsResponse{Items: make([]*ledgerpb.PurchItemDefault, len(d.Items))}
 	for i, it := range d.Items {
 		res.Items[i] = &ledgerpb.PurchItemDefault{ItemId: int64(it.Item), ExpenseOnPurchase: it.ExpenseOnPurchase}
 	}
@@ -107,7 +106,7 @@ func purchInput(req *ledgerpb.PurchTableInput) ledger.PurchInput {
 		lines[i] = ledger.PurchLineInput{ItemID: ledger.ItemID(l.GetItemId()), Qty: ledger.Quantity(l.GetQty()),
 			Amount: ledger.Amount(l.GetAmount()), Expensed: l.GetExpensed()}
 	}
-	return ledger.PurchInput{DateTime: req.GetDateTime(), Note: req.GetNote(), CounterpartyID: ledger.CounterpartyID(req.GetCounterpartyId()),
+	return ledger.PurchInput{DateTime: req.GetDateTime(), Note: req.GetNote(), AnalyticSetID: ledger.AnalyticSetID(req.GetAnalyticSetId()),
 		LocationID: ledger.LocationID(req.GetLocationId()), AccountID: ledger.AccountID(req.GetAccountId()),
 		LocationAmount: ledger.Amount(req.GetLocationAmount()), Lines: lines}
 }
@@ -134,8 +133,8 @@ func purchTableToProto(t ledger.PurchTable) *ledgerpb.PurchTable {
 		LedgerBatchId: int64(t.BatchID), Posted: t.Posted, Lines: lines,
 		LocationAccount: accountRefToProto(t.LocationAccount.AccountRef), LocationCurrency: inventCurrencyToProto(t.LocationAccount),
 		LocationAmount: int64(t.LocationAmount)}
-	if t.Counterparty.ID != 0 {
-		res.Counterparty = counterpartyRefToProto(t.Counterparty)
+	if t.AnalyticSet.ID != 0 {
+		res.AnalyticSet = analyticSetRefToProto(t.AnalyticSet)
 	}
 	return res
 }

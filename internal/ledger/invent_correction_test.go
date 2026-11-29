@@ -6,11 +6,11 @@ import (
 )
 
 // correctionJournal строит корректировку: склад 3 со счетом USD 9, парный счет излишков from и недостач to,
-// контрагент 7.
+// набор аналитик 7.
 func correctionJournal(from, to InventAccount, amountSum Amount, lines ...InventLine) InventJournal {
 	return InventJournal{Operation: InventOperation{ID: InventCorrectionOperation}, Currency: Currency{ID: "USD"},
 		FromLocation: LocationRef{ID: 3, Code: "MAIN"}, FromStock: invAcc(9, "USD"), FromAccount: from, ToAccount: to,
-		AmountSum: amountSum, Counterparty: CounterpartyRef{ID: 7}, Lines: lines}
+		AmountSum: amountSum, AnalyticSet: AnalyticSetRef{ID: 7}, Lines: lines}
 }
 
 // Проверка значений корректировки при сохранении без БД: склад, знаки, нули.
@@ -23,7 +23,7 @@ func TestInventCorrectionInputViolations(t *testing.T) {
 	}{
 		"ok":                  {func(in *InventInput) {}, nil},
 		"same second":         {func(in *InventInput) { in.ToLocationID = in.FromLocationID }, nil},
-		"counterparty":        {func(in *InventInput) { in.CounterpartyID = 5 }, nil},
+		"analytic set":        {func(in *InventInput) { in.AnalyticSetID = 5 }, nil},
 		"shortage":            {func(in *InventInput) { in.Lines[0].Qty, in.Lines[0].Amount = -2, -5 }, nil},
 		"qty only":            {func(in *InventInput) { in.Lines[0].Amount = 0 }, nil},
 		"amount only":         {func(in *InventInput) { in.Lines[0].Qty = 0 }, nil},

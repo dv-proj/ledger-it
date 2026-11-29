@@ -59,7 +59,7 @@ const (
 func (c AccountCode) Validate() error { return validateCodeSegment("account", string(c)) }
 
 // validateCodeSegment проверяет сегмент кода сущности what: он непуст, без разделителя полного кода и
-// без краевых пробелов. Правила общие для счетов и контрагентов.
+// без краевых пробелов. Правила общие для счетов и наборов аналитик.
 func validateCodeSegment(what, s string) error {
 	switch {
 	case s == "":

@@ -10,12 +10,12 @@ import (
 )
 
 // tdExchange - тестовый обмен валюты (таблица exchange_table): месяц, день, время (как у tdBatch), ключ
-// примечания, контрагент (полный код; пусто - без контрагента), счет "отдаю" и счет "получаю" (пути слагов) с
+// примечания, набор аналитик (полный код; пусто - без набора аналитик), счет "отдаю" и счет "получаю" (пути слагов) с
 // суммами в целых единицах валют счетов, признак разноски.
 type tdExchange struct {
 	month, day, hour, minute int
 	noteKey                  string
-	counterparty             string
+	value                    string
 	from                     []string
 	fromUnits                int64
 	to                       []string
@@ -24,7 +24,7 @@ type tdExchange struct {
 }
 
 // testExchanges возвращает тестовые обмены валюты в хронологическом порядке: покупка и частичная продажа
-// первой иностранной валюты (разнесены), обмен второй иностранной валюты на первую с контрагентом (разнесен)
+// первой иностранной валюты (разнесены), обмен второй иностранной валюты на первую с набором аналитик (разнесен)
 // и неразнесенная покупка второй иностранной валюты (черновик). Все дни не позже 28-го, а моменты различны и
 // не совпадают с моментами тестовых операций: курс, выведенный при разноске, не перезаписывает чужие курсы.
 // Остатки счетов остаются неотрицательными: средств хватает после операций testBatches.
@@ -41,9 +41,9 @@ func testExchanges() []tdExchange {
 // разносятся через PostExchange (операция главной книги, курс и остатки - как в рабочем коде). Любое
 // нарушение или ошибка прерывает создание.
 func seedTestExchanges(ctx context.Context, svc *Service, accounts map[string]tdAccount,
-	counterparties map[string]ledger.CounterpartyID, first time.Time, params CreateParams) error {
+	analyticSets map[string]ledger.AnalyticSetID, first time.Time, params CreateParams) error {
 	for _, x := range testExchanges() {
-		in, err := x.input(accounts, counterparties, first, params)
+		in, err := x.input(accounts, analyticSets, first, params)
 		if err != nil {
 			return err
 		}
@@ -68,7 +68,7 @@ func seedTestExchanges(ctx context.Context, svc *Service, accounts map[string]td
 }
 
 // input строит значения обмена для сохранения: суммы переводятся в минимальные единицы валют счетов.
-func (x tdExchange) input(accounts map[string]tdAccount, counterparties map[string]ledger.CounterpartyID,
+func (x tdExchange) input(accounts map[string]tdAccount, analyticSets map[string]ledger.AnalyticSetID,
 	first time.Time, params CreateParams) (ledger.ExchangeInput, error) {
 	in := ledger.ExchangeInput{DateTime: FormatDateTime(tdMoment(first, x.month, x.day, x.hour, x.minute)),
 		Note: i18n.T(params.Language, x.noteKey)}
@@ -86,12 +86,12 @@ func (x tdExchange) input(accounts map[string]tdAccount, counterparties map[stri
 	}
 	in.FromAccountID, in.FromAmount = from.id, ledger.Amount(x.fromUnits*int64(from.denom))
 	in.ToAccountID, in.ToAmount = to.id, ledger.Amount(x.toUnits*int64(to.denom))
-	if x.counterparty != "" {
-		cp, ok := counterparties[x.counterparty]
+	if x.value != "" {
+		cp, ok := analyticSets[x.value]
 		if !ok {
-			return in, fmt.Errorf("seed test exchange %q: counterparty %q not found", x.noteKey, x.counterparty)
+			return in, fmt.Errorf("seed test exchange %q: analytic value %q not found", x.noteKey, x.value)
 		}
-		in.CounterpartyID = cp
+		in.AnalyticSetID = cp
 	}
 	return in, nil
 }

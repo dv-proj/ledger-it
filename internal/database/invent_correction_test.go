@@ -19,9 +19,9 @@ func TestPostCorrectionSameCurrency(t *testing.T) {
 	env := newJournalEnv(t)
 	env.receive(5, 1500)
 	other := env.goods(env.createGroup("G2").ID, "Other").ID
-	cp := env.newCounterparty("INV")
+	cp := env.newAnalyticSet("INV")
 	in := env.corr(env.usd, env.usd, ledger.InventLineInput{ItemID: other, Qty: 2, Amount: 400}, env.ln(0, 0), env.ln(-1, -300))
-	in.CounterpartyID, in.AmountSum = cp, 777 // amount_sum без второй валюты - нетто строк
+	in.AnalyticSetID, in.AmountSum = cp, 777 // amount_sum без второй валюты - нетто строк
 	j := env.newJ(in)
 	if j.Currency.ID != "USD" || j.AmountSum != 100 || j.LinesSum != 100 || j.AmountCurrency.ID != "" || j.Lines[2].Amount != -300 ||
 		j.Lines[0].Account.ID != env.usd2 {
@@ -33,7 +33,7 @@ func TestPostCorrectionSameCurrency(t *testing.T) {
 		b.Operation.ID != ledger.InventCorrection {
 		t.Errorf("lines = %v, want %v", lineCodes(b), want)
 	}
-	if b.Lines[2].Counterparty.ID != cp || b.Lines[3].Counterparty.ID != cp || b.Lines[1].Qty != -1 {
+	if b.Lines[2].AnalyticSet.ID != cp || b.Lines[3].AnalyticSet.ID != cp || b.Lines[1].Qty != -1 {
 		t.Errorf("batch lines = %+v", b.Lines)
 	}
 	if env.invStock(other, env.main) != "2/400" || env.invStock(env.item, env.main) != "4/1200" {

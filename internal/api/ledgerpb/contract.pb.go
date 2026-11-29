@@ -575,10 +575,10 @@ type ListContractsRequest struct {
 	KindId string `protobuf:"bytes,2,opt,name=kind_id,json=kindId,proto3" json:"kind_id,omitempty"`
 	// Состояние договора ("draft", "open", "closed"); пусто - любое.
 	StateId string `protobuf:"bytes,3,opt,name=state_id,json=stateId,proto3" json:"state_id,omitempty"`
-	// Контрагент (или любой его подчиненный); 0 - любой.
-	CounterpartyId int64 `protobuf:"varint,4,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Набор аналитик договора; 0 - любой.
+	AnalyticSetId int64 `protobuf:"varint,4,opt,name=analytic_set_id,json=analyticSetId,proto3" json:"analytic_set_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListContractsRequest) Reset() {
@@ -632,9 +632,9 @@ func (x *ListContractsRequest) GetStateId() string {
 	return ""
 }
 
-func (x *ListContractsRequest) GetCounterpartyId() int64 {
+func (x *ListContractsRequest) GetAnalyticSetId() int64 {
 	if x != nil {
-		return x.CounterpartyId
+		return x.AnalyticSetId
 	}
 	return 0
 }
@@ -643,14 +643,14 @@ func (x *ListContractsRequest) GetCounterpartyId() int64 {
 type Contract struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Номер договора.
-	Id           int64            `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	Counterparty *CounterpartyRef `protobuf:"bytes,2,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
-	Kind         *ContractKind    `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
-	State        *ContractState   `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
-	Currency     *Currency        `protobuf:"bytes,5,opt,name=currency,proto3" json:"currency,omitempty"`
-	DateStart    int64            `protobuf:"varint,6,opt,name=date_start,json=dateStart,proto3" json:"date_start,omitempty"`
-	DateEnd      int64            `protobuf:"varint,7,opt,name=date_end,json=dateEnd,proto3" json:"date_end,omitempty"`
-	Note         string           `protobuf:"bytes,8,opt,name=note,proto3" json:"note,omitempty"`
+	Id          int64           `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	AnalyticSet *AnalyticSetRef `protobuf:"bytes,2,opt,name=analytic_set,json=analyticSet,proto3" json:"analytic_set,omitempty"`
+	Kind        *ContractKind   `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	State       *ContractState  `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	Currency    *Currency       `protobuf:"bytes,5,opt,name=currency,proto3" json:"currency,omitempty"`
+	DateStart   int64           `protobuf:"varint,6,opt,name=date_start,json=dateStart,proto3" json:"date_start,omitempty"`
+	DateEnd     int64           `protobuf:"varint,7,opt,name=date_end,json=dateEnd,proto3" json:"date_end,omitempty"`
+	Note        string          `protobuf:"bytes,8,opt,name=note,proto3" json:"note,omitempty"`
 	// У договора есть операции (история и выплаты): вид и валюту менять, а договор удалять нельзя.
 	HasOperations bool `protobuf:"varint,9,opt,name=has_operations,json=hasOperations,proto3" json:"has_operations,omitempty"`
 	// Параметры вклада; пусто у договоров других видов.
@@ -669,7 +669,7 @@ type Contract struct {
 	// других договоров.
 	Available int64 `protobuf:"varint,15,opt,name=available,proto3" json:"available,omitempty"`
 	// Реквизиты договора с поставщиком; пусто у договоров других видов. У этого вида balance - остаток счета баланса по
-	// всем проведенным проводкам главной книги (по контрагенту договора, если счет ведется по контрагентам), со знаком
+	// всем проведенным проводкам главной книги с набором аналитик договора, со знаком
 	// проводки без инверсии вида счета: больше 0 - аванс поставщику, меньше 0 - долг перед ним (подсвечивается).
 	Vendor *ContractVendor `protobuf:"bytes,16,opt,name=vendor,proto3" json:"vendor,omitempty"`
 	// Ближайшая операция до: местная дата YYYYMMDD ближайшей невыполненной операции по правилам напоминаний, если до нее
@@ -720,9 +720,9 @@ func (x *Contract) GetId() int64 {
 	return 0
 }
 
-func (x *Contract) GetCounterparty() *CounterpartyRef {
+func (x *Contract) GetAnalyticSet() *AnalyticSetRef {
 	if x != nil {
-		return x.Counterparty
+		return x.AnalyticSet
 	}
 	return nil
 }
@@ -2038,14 +2038,14 @@ func (x *ContractIdRequest) GetId() int64 {
 // начала. deposit - параметры вклада (обязательны у вида "deposit"). Правила напоминаний сохраняются отдельно
 // (ReplaceContractRemindRules).
 type ContractInput struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	CounterpartyId int64                  `protobuf:"varint,1,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
-	KindId         string                 `protobuf:"bytes,2,opt,name=kind_id,json=kindId,proto3" json:"kind_id,omitempty"`
-	CurrencyId     string                 `protobuf:"bytes,3,opt,name=currency_id,json=currencyId,proto3" json:"currency_id,omitempty"`
-	DateStart      int64                  `protobuf:"varint,4,opt,name=date_start,json=dateStart,proto3" json:"date_start,omitempty"`
-	DateEnd        int64                  `protobuf:"varint,5,opt,name=date_end,json=dateEnd,proto3" json:"date_end,omitempty"`
-	Note           string                 `protobuf:"bytes,6,opt,name=note,proto3" json:"note,omitempty"`
-	Deposit        *ContractDepositInput  `protobuf:"bytes,7,opt,name=deposit,proto3" json:"deposit,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AnalyticSetId int64                  `protobuf:"varint,1,opt,name=analytic_set_id,json=analyticSetId,proto3" json:"analytic_set_id,omitempty"`
+	KindId        string                 `protobuf:"bytes,2,opt,name=kind_id,json=kindId,proto3" json:"kind_id,omitempty"`
+	CurrencyId    string                 `protobuf:"bytes,3,opt,name=currency_id,json=currencyId,proto3" json:"currency_id,omitempty"`
+	DateStart     int64                  `protobuf:"varint,4,opt,name=date_start,json=dateStart,proto3" json:"date_start,omitempty"`
+	DateEnd       int64                  `protobuf:"varint,5,opt,name=date_end,json=dateEnd,proto3" json:"date_end,omitempty"`
+	Note          string                 `protobuf:"bytes,6,opt,name=note,proto3" json:"note,omitempty"`
+	Deposit       *ContractDepositInput  `protobuf:"bytes,7,opt,name=deposit,proto3" json:"deposit,omitempty"`
 	// Реквизиты трудового договора (у вида "work"; пусто - не заданы), у других видов игнорируются.
 	Work *ContractWorkInput `protobuf:"bytes,8,opt,name=work,proto3" json:"work,omitempty"`
 	// Реквизиты кредита (обязательны у вида "loan"), у других видов игнорируются.
@@ -2086,9 +2086,9 @@ func (*ContractInput) Descriptor() ([]byte, []int) {
 	return file_contract_proto_rawDescGZIP(), []int{31}
 }
 
-func (x *ContractInput) GetCounterpartyId() int64 {
+func (x *ContractInput) GetAnalyticSetId() int64 {
 	if x != nil {
-		return x.CounterpartyId
+		return x.AnalyticSetId
 	}
 	return 0
 }
@@ -2352,9 +2352,9 @@ func (x *UpdateContractRequest) GetConfirmWarnings() bool {
 // все нарушения; есть только предупреждения без confirm_warnings - contract пуст, предупреждения в warnings; иначе
 // contract - сохраненный договор, а warnings - подтвержденные предупреждения (для сведения). Проведение открытия и
 // изменения условий не выполняется ни при запрещающих нарушениях, ни при предупреждениях. Поля
-// нарушений: "counterparty_id", "kind_id", "currency_id", "date_start", "date_end", "id" (договор в целом). Ключи:
-// error.contract_date_invalid, error.contract_dates_order, error.contract_counterparty_required,
-// error.contract_counterparty_unknown {id}, error.contract_kind_required, error.contract_kind_unknown {id},
+// нарушений: "analytic_set_id", "kind_id", "currency_id", "date_start", "date_end", "id" (договор в целом). Ключи:
+// error.contract_date_invalid, error.contract_dates_order, error.contract_analytic_set_required,
+// error.contract_analytic_set_unknown {id}, error.contract_kind_required, error.contract_kind_unknown {id},
 // error.contract_currency_required, error.contract_currency_unknown {id}, error.contract_has_operations. У вклада поля
 // "deposit" (параметры в целом), "deposit.rate", "deposit.deposit_account_id", "deposit.interest_account_id",
 // "deposit.payout_account_id"; ключи: error.contract_deposit_required, error.contract_deposit_rate_invalid,
@@ -2539,10 +2539,9 @@ type ContractLine struct {
 	// Счет строки (копия счета справочника или введенный вместо него).
 	Account *AccountRef `protobuf:"bytes,3,opt,name=account,proto3" json:"account,omitempty"`
 	Amount  int64       `protobuf:"varint,4,opt,name=amount,proto3" json:"amount,omitempty"`
-	// Контрагент строки, выбранный при сохранении (заданный в строке, иначе контрагент вида, иначе контрагент договора);
-	// копия, а не ссылка на справочник. В проводку попадает только по счету, который ведется по контрагентам. Не задан
-	// (поле пусто) у строк, сохраненных без контрагента.
-	Counterparty  *CounterpartyRef `protobuf:"bytes,5,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
+	// Набор аналитик строки, выбранный при сохранении (заданный в строке, иначе набор вида, иначе набор договора);
+	// ставится в проводки строки. Не задан (поле пусто) у строк, сохраненных без набора аналитик.
+	AnalyticSet   *AnalyticSetRef `protobuf:"bytes,5,opt,name=analytic_set,json=analyticSet,proto3" json:"analytic_set,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2605,9 +2604,9 @@ func (x *ContractLine) GetAmount() int64 {
 	return 0
 }
 
-func (x *ContractLine) GetCounterparty() *CounterpartyRef {
+func (x *ContractLine) GetAnalyticSet() *AnalyticSetRef {
 	if x != nil {
-		return x.Counterparty
+		return x.AnalyticSet
 	}
 	return nil
 }
@@ -3351,14 +3350,14 @@ func (x *ContractBatchIdRequest) GetId() int64 {
 }
 
 // ContractPayoutLineInput - значения строки выплаты при сохранении. amount - больше нуля, без знака (знак задает
-// направление вида). account_id = 0 - счет справочника. counterparty_id = 0 - контрагент не задан: берется контрагент
-// вида, а если и он не задан - контрагент договора.
+// направление вида). account_id = 0 - счет справочника. analytic_set_id = 0 - набор аналитик не задан: берется набор
+// вида, а если и он не задан - набор договора.
 type ContractPayoutLineInput struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	SalaryAccountId int64                  `protobuf:"varint,1,opt,name=salary_account_id,json=salaryAccountId,proto3" json:"salary_account_id,omitempty"`
 	AccountId       int64                  `protobuf:"varint,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	Amount          int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`
-	CounterpartyId  int64                  `protobuf:"varint,4,opt,name=counterparty_id,json=counterpartyId,proto3" json:"counterparty_id,omitempty"`
+	AnalyticSetId   int64                  `protobuf:"varint,4,opt,name=analytic_set_id,json=analyticSetId,proto3" json:"analytic_set_id,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -3414,9 +3413,9 @@ func (x *ContractPayoutLineInput) GetAmount() int64 {
 	return 0
 }
 
-func (x *ContractPayoutLineInput) GetCounterpartyId() int64 {
+func (x *ContractPayoutLineInput) GetAnalyticSetId() int64 {
 	if x != nil {
-		return x.CounterpartyId
+		return x.AnalyticSetId
 	}
 	return 0
 }
@@ -4132,7 +4131,7 @@ func (x *ContractVendorTermsInput) GetTemplate() []*ContractVendorLineInput {
 // > 0, в валюте договора, не виртуальный и не торговый, не счет баланса. Проводки одной операцией главной книги: Дт счет
 // баланса / Кт счет оплаты на amount; по строкам товара - Дт счет склада / Кт счет баланса и приход на склад; товара
 // "сразу в расход" - приход и списание, Дт счет издержек / Кт счет баланса; услуги - Дт счет издержек / Кт счет
-// баланса. Контрагент договора ставится в проводки по счетам, которые ведутся по контрагентам.
+// баланса. Набор аналитик договора ставится во все проводки операции.
 type ContractVendorDeliveryInput struct {
 	state         protoimpl.MessageState     `protogen:"open.v1"`
 	DateTime      int64                      `protobuf:"varint,1,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
@@ -4736,7 +4735,7 @@ func (x *UpdateContractAmendRequest) GetAmend() *ContractAmendInput {
 }
 
 // ContractOtherPaymentInput - значения прочего платежа. amount - больше нуля. expense_account_id - счет расхода
-// (обязателен, строка Дт; контрагент договора ставится в проводку, если счет ведется по контрагентам). account_id - счет
+// (обязателен, строка Дт; набор аналитик договора ставится в проводки). account_id - счет
 // оплаты (строка Кт); 0 - счет по умолчанию (у вклада - счет зачисления). Счета в валюте договора, не совпадают между
 // собой и со счетом вклада. date_time = 0 - текущий момент.
 type ContractOtherPaymentInput struct {
@@ -5889,7 +5888,7 @@ func (x *UpdatePayoutRequest) GetPayout() *ContractPayoutInput {
 // ContractBatchResult - итог создания/изменения/проведения/отмены проведения операции договора: операция в
 // актуальном виде либо нарушения. Поля нарушений: "date_time", "operation_id", "account_id" (счет выплаты), "lines"
 // (выплата в целом),
-// "lines[i].salary_account_id" / "lines[i].account_id" / "lines[i].amount" / "lines[i].counterparty_id" (i - номер строки в отправленном
+// "lines[i].salary_account_id" / "lines[i].account_id" / "lines[i].amount" / "lines[i].analytic_set_id" (i - номер строки в отправленном
 // списке, с 0), "id" (операция или договор в целом). У нарушений проводок разноски в params["contract_field"]
 // указано поле выплаты, которое нужно исправить. Ключи (параметры в скобках): error.contract_date_invalid,
 // error.contract_not_open, error.contract_not_draft, error.contract_not_closed, error.contract_closed,
@@ -5897,7 +5896,7 @@ func (x *UpdatePayoutRequest) GetPayout() *ContractPayoutInput {
 // error.contract_operation_unsupported, error.contract_account_required,
 // error.contract_account_unknown {id}, error.contract_account_invalid {id}, error.contract_account_currency_mismatch,
 // error.contract_line_account_required, error.contract_line_salary_account_required,
-// error.contract_line_salary_account_unknown {id}, error.contract_line_counterparty_unknown {id},
+// error.contract_line_salary_account_unknown {id}, error.contract_line_analytic_set_unknown {id},
 // error.contract_line_amount_invalid, error.contract_lines_required,
 // error.contract_accrual_required, error.contract_net_not_positive, error.contract_posted,
 // error.contract_already_posted, error.contract_not_posted. Операции вклада: поля "amount", "account_id"; ключи
@@ -6078,7 +6077,7 @@ type NearestContractOperation struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ContractId    int64                  `protobuf:"varint,1,opt,name=contract_id,json=contractId,proto3" json:"contract_id,omitempty"`
 	Kind          *ContractKind          `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
-	Counterparty  *CounterpartyRef       `protobuf:"bytes,3,opt,name=counterparty,proto3" json:"counterparty,omitempty"`
+	AnalyticSet   *AnalyticSetRef        `protobuf:"bytes,3,opt,name=analytic_set,json=analyticSet,proto3" json:"analytic_set,omitempty"`
 	Note          string                 `protobuf:"bytes,4,opt,name=note,proto3" json:"note,omitempty"`
 	Date          int64                  `protobuf:"varint,5,opt,name=date,proto3" json:"date,omitempty"`
 	Overdue       bool                   `protobuf:"varint,6,opt,name=overdue,proto3" json:"overdue,omitempty"`
@@ -6131,9 +6130,9 @@ func (x *NearestContractOperation) GetKind() *ContractKind {
 	return nil
 }
 
-func (x *NearestContractOperation) GetCounterparty() *CounterpartyRef {
+func (x *NearestContractOperation) GetAnalyticSet() *AnalyticSetRef {
 	if x != nil {
-		return x.Counterparty
+		return x.AnalyticSet
 	}
 	return nil
 }
@@ -6241,15 +6240,15 @@ const file_contract_proto_rawDesc = "" +
 	"\x1eListContractOperationsResponse\x129\n" +
 	"\n" +
 	"operations\x18\x01 \x03(\v2\x19.ledger.ContractOperationR\n" +
-	"operations\"\x8b\x01\n" +
+	"operations\"\x8a\x01\n" +
 	"\x14ListContractsRequest\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\tR\x06number\x12\x17\n" +
 	"\akind_id\x18\x02 \x01(\tR\x06kindId\x12\x19\n" +
-	"\bstate_id\x18\x03 \x01(\tR\astateId\x12'\n" +
-	"\x0fcounterparty_id\x18\x04 \x01(\x03R\x0ecounterpartyId\"\xf7\x05\n" +
+	"\bstate_id\x18\x03 \x01(\tR\astateId\x12&\n" +
+	"\x0fanalytic_set_id\x18\x04 \x01(\x03R\ranalyticSetId\"\xf5\x05\n" +
 	"\bContract\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\x12;\n" +
-	"\fcounterparty\x18\x02 \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x12(\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x129\n" +
+	"\fanalytic_set\x18\x02 \x01(\v2\x16.ledger.AnalyticSetRefR\vanalyticSet\x12(\n" +
 	"\x04kind\x18\x03 \x01(\v2\x14.ledger.ContractKindR\x04kind\x12+\n" +
 	"\x05state\x18\x04 \x01(\v2\x15.ledger.ContractStateR\x05state\x12,\n" +
 	"\bcurrency\x18\x05 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12\x1d\n" +
@@ -6361,9 +6360,9 @@ const file_contract_proto_rawDesc = "" +
 	"\x15ListContractsResponse\x12.\n" +
 	"\tcontracts\x18\x01 \x03(\v2\x10.ledger.ContractR\tcontracts\"#\n" +
 	"\x11ContractIdRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\"\x8b\x03\n" +
-	"\rContractInput\x12'\n" +
-	"\x0fcounterparty_id\x18\x01 \x01(\x03R\x0ecounterpartyId\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"\x8a\x03\n" +
+	"\rContractInput\x12&\n" +
+	"\x0fanalytic_set_id\x18\x01 \x01(\x03R\ranalyticSetId\x12\x17\n" +
 	"\akind_id\x18\x02 \x01(\tR\x06kindId\x12\x1f\n" +
 	"\vcurrency_id\x18\x03 \x01(\tR\n" +
 	"currencyId\x12\x1d\n" +
@@ -6402,13 +6401,13 @@ const file_contract_proto_rawDesc = "" +
 	"\x1aListContractBatchesRequest\x12\x1f\n" +
 	"\vcontract_id\x18\x01 \x01(\x03R\n" +
 	"contractId\x12\x16\n" +
-	"\x06number\x18\x02 \x01(\tR\x06number\"\xe2\x01\n" +
+	"\x06number\x18\x02 \x01(\tR\x06number\"\xe0\x01\n" +
 	"\fContractLine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12?\n" +
 	"\x0esalary_account\x18\x02 \x01(\v2\x18.ledger.SalaryAccountRefR\rsalaryAccount\x12,\n" +
 	"\aaccount\x18\x03 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12\x16\n" +
-	"\x06amount\x18\x04 \x01(\x03R\x06amount\x12;\n" +
-	"\fcounterparty\x18\x05 \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\"\xbf\x05\n" +
+	"\x06amount\x18\x04 \x01(\x03R\x06amount\x129\n" +
+	"\fanalytic_set\x18\x05 \x01(\v2\x16.ledger.AnalyticSetRefR\vanalyticSet\"\xbf\x05\n" +
 	"\rContractBatch\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1f\n" +
 	"\vcontract_id\x18\x02 \x01(\x03R\n" +
@@ -6467,13 +6466,13 @@ const file_contract_proto_rawDesc = "" +
 	"\x1bListContractBatchesResponse\x12/\n" +
 	"\abatches\x18\x01 \x03(\v2\x15.ledger.ContractBatchR\abatches\"(\n" +
 	"\x16ContractBatchIdRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\"\xa5\x01\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"\xa4\x01\n" +
 	"\x17ContractPayoutLineInput\x12*\n" +
 	"\x11salary_account_id\x18\x01 \x01(\x03R\x0fsalaryAccountId\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x02 \x01(\x03R\taccountId\x12\x16\n" +
-	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12'\n" +
-	"\x0fcounterparty_id\x18\x04 \x01(\x03R\x0ecounterpartyId\"\x9c\x01\n" +
+	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12&\n" +
+	"\x0fanalytic_set_id\x18\x04 \x01(\x03R\ranalyticSetId\"\x9c\x01\n" +
 	"\x13ContractPayoutInput\x12\x1b\n" +
 	"\tdate_time\x18\x01 \x01(\x03R\bdateTime\x12\x12\n" +
 	"\x04note\x18\x02 \x01(\tR\x04note\x12\x1d\n" +
@@ -6682,12 +6681,12 @@ const file_contract_proto_rawDesc = "" +
 	"violations\"G\n" +
 	"$ListNearestContractOperationsRequest\x12\x1f\n" +
 	"\vnotify_only\x18\x01 \x01(\bR\n" +
-	"notifyOnly\"\x87\x02\n" +
+	"notifyOnly\"\x85\x02\n" +
 	"\x18NearestContractOperation\x12\x1f\n" +
 	"\vcontract_id\x18\x01 \x01(\x03R\n" +
 	"contractId\x12(\n" +
-	"\x04kind\x18\x02 \x01(\v2\x14.ledger.ContractKindR\x04kind\x12;\n" +
-	"\fcounterparty\x18\x03 \x01(\v2\x17.ledger.CounterpartyRefR\fcounterparty\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\v2\x14.ledger.ContractKindR\x04kind\x129\n" +
+	"\fanalytic_set\x18\x03 \x01(\v2\x16.ledger.AnalyticSetRefR\vanalyticSet\x12\x12\n" +
 	"\x04note\x18\x04 \x01(\tR\x04note\x12\x12\n" +
 	"\x04date\x18\x05 \x01(\x03R\x04date\x12\x18\n" +
 	"\aoverdue\x18\x06 \x01(\bR\aoverdue\x12!\n" +
@@ -6842,7 +6841,7 @@ var file_contract_proto_goTypes = []any{
 	(*ListNearestContractOperationsRequest)(nil),  // 88: ledger.ListNearestContractOperationsRequest
 	(*NearestContractOperation)(nil),              // 89: ledger.NearestContractOperation
 	(*ListNearestContractOperationsResponse)(nil), // 90: ledger.ListNearestContractOperationsResponse
-	(*CounterpartyRef)(nil),                       // 91: ledger.CounterpartyRef
+	(*AnalyticSetRef)(nil),                        // 91: ledger.AnalyticSetRef
 	(*Currency)(nil),                              // 92: ledger.Currency
 	(*BatchLineItem)(nil),                         // 93: ledger.BatchLineItem
 	(*AccountRef)(nil),                            // 94: ledger.AccountRef
@@ -6855,7 +6854,7 @@ var file_contract_proto_depIdxs = []int32{
 	0,   // 1: ledger.ListContractKindsResponse.kinds:type_name -> ledger.ContractKind
 	1,   // 2: ledger.ListContractStatesResponse.states:type_name -> ledger.ContractState
 	2,   // 3: ledger.ListContractOperationsResponse.operations:type_name -> ledger.ContractOperation
-	91,  // 4: ledger.Contract.counterparty:type_name -> ledger.CounterpartyRef
+	91,  // 4: ledger.Contract.analytic_set:type_name -> ledger.AnalyticSetRef
 	0,   // 5: ledger.Contract.kind:type_name -> ledger.ContractKind
 	1,   // 6: ledger.Contract.state:type_name -> ledger.ContractState
 	92,  // 7: ledger.Contract.currency:type_name -> ledger.Currency
@@ -6895,7 +6894,7 @@ var file_contract_proto_depIdxs = []int32{
 	96,  // 41: ledger.DeleteContractResponse.violations:type_name -> ledger.Violation
 	97,  // 42: ledger.ContractLine.salary_account:type_name -> ledger.SalaryAccountRef
 	94,  // 43: ledger.ContractLine.account:type_name -> ledger.AccountRef
-	91,  // 44: ledger.ContractLine.counterparty:type_name -> ledger.CounterpartyRef
+	91,  // 44: ledger.ContractLine.analytic_set:type_name -> ledger.AnalyticSetRef
 	92,  // 45: ledger.ContractBatch.currency:type_name -> ledger.Currency
 	2,   // 46: ledger.ContractBatch.operation:type_name -> ledger.ContractOperation
 	94,  // 47: ledger.ContractBatch.account:type_name -> ledger.AccountRef
@@ -6953,7 +6952,7 @@ var file_contract_proto_depIdxs = []int32{
 	96,  // 99: ledger.ContractBatchResult.violations:type_name -> ledger.Violation
 	96,  // 100: ledger.DeleteContractBatchResponse.violations:type_name -> ledger.Violation
 	0,   // 101: ledger.NearestContractOperation.kind:type_name -> ledger.ContractKind
-	91,  // 102: ledger.NearestContractOperation.counterparty:type_name -> ledger.CounterpartyRef
+	91,  // 102: ledger.NearestContractOperation.analytic_set:type_name -> ledger.AnalyticSetRef
 	89,  // 103: ledger.ListNearestContractOperationsResponse.operations:type_name -> ledger.NearestContractOperation
 	6,   // 104: ledger.ContractService.ListContractKinds:input_type -> ledger.ListContractKindsRequest
 	8,   // 105: ledger.ContractService.ListContractStates:input_type -> ledger.ListContractStatesRequest

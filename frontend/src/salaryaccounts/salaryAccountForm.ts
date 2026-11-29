@@ -1,21 +1,21 @@
 import {computed, ref} from 'vue'
 import {SalaryDirection, type SalaryAccount} from '@/api/gen/contract_salary_account'
-import {accountService, contractSalaryAccountService, counterpartyService} from '@/api/rpc'
+import {accountService, contractSalaryAccountService} from '@/api/rpc'
 import {bumpRevision, reloadOnRevision} from '@/catalog/revisions'
 import {accountFieldOptions} from '@/accounts/accountField'
 import type {Account} from '@/api/gen/account'
-import type {Counterparty} from '@/api/gen/counterparty'
+import type {AnalyticSet} from '@/api/gen/analytic'
 import type {PickerOption} from '@/components/PickerSelect.vue'
-import {counterpartyCode, counterpartyOptions} from '@/counterparties/options'
+import {ANALYTIC_SET_REVISIONS, analyticSetCode, analyticSetIdChoices, listAllAnalyticSets} from '@/analytics/setOptions'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 
-export type SalaryAccountFieldName = 'name' | 'account' | 'direction' | 'counterparty'
+export type SalaryAccountFieldName = 'name' | 'account' | 'direction' | 'analyticSet'
 
 // Соответствие поля нарушения (backend) полю формы
-const FIELD_MAP: Record<string, SalaryAccountFieldName> = {name: 'name', account_id: 'account', direction: 'direction', counterparty_id: 'counterparty'}
+const FIELD_MAP: Record<string, SalaryAccountFieldName> = {name: 'name', account_id: 'account', direction: 'direction', analytic_set_id: 'analyticSet'}
 
 // Состояние и отправка формы вида начисления/удержания (создание, если edited не задан); без привязки к компоненту
 export function useSalaryAccountForm(edited: SalaryAccount | undefined) {
@@ -27,18 +27,18 @@ export function useSalaryAccountForm(edited: SalaryAccount | undefined) {
   const nameValue = ref(edited?.name ?? '')
   // id счета; '' - не выбран
   const accountValue = ref(edited?.account && edited.account.id !== '0' ? edited.account.id : '')
-  // id контрагента по умолчанию; '' - не задан
-  const counterpartyValue = ref(edited?.counterparty && edited.counterparty.id !== '0' ? edited.counterparty.id : '')
+  // id набора аналитик по умолчанию; '' - не задан
+  const analyticSetValue = ref(edited?.analytic_set && edited.analytic_set.id !== '0' ? edited.analytic_set.id : '')
   const directionValue = ref<SalaryDirection>(edited?.direction ?? SalaryDirection.SALARY_DIRECTION_ACCRUAL)
   const busy = ref(false)
   const accounts = ref<Account[]>([])
-  const counterparties = ref<Counterparty[]>([])
+  const analyticSets = ref<AnalyticSet[]>([])
 
   const {clear, editable, errors, generalError, violations} = useViolations(FIELD_MAP, () => language.value)
   const name = editable(nameValue, 'name')
   const account = editable(accountValue, 'account')
   const direction = editable(directionValue, 'direction')
-  const counterparty = editable(counterpartyValue, 'counterparty')
+  const analyticSet = editable(analyticSetValue, 'analyticSet')
 
   // Затравка выбранным счетом: подпись видна до окончания загрузки списка
   const seeded: PickerOption[] = edited?.account && edited.account.id !== '0'
@@ -49,17 +49,17 @@ export function useSalaryAccountForm(edited: SalaryAccount | undefined) {
     return [...list, ...seeded.filter((s) => !list.some((o) => o.value === s.value))]
   })
 
-  const seededCounterparties: PickerOption[] = edited?.counterparty && edited.counterparty.id !== '0'
-    ? [{value: edited.counterparty.id, label: counterpartyCode(edited.counterparty.full_code, shell.codeSeparator.value), detail: edited.counterparty.name}]
+  const seededAnalyticSets: PickerOption[] = edited?.analytic_set && edited.analytic_set.id !== '0'
+    ? [{value: edited.analytic_set.id, label: analyticSetCode(edited.analytic_set.code, shell.codeSeparator.value), detail: edited.analytic_set.name}]
     : []
-  const counterpartyChoices = computed<PickerOption[]>(() => {
-    const list = counterpartyOptions(counterparties.value, shell.codeSeparator.value).map((o) => ({value: o.id, label: o.code, detail: o.name}))
-    return [...list, ...seededCounterparties.filter((s) => !list.some((o) => o.value === s.value))]
+  const analyticSetChoices = computed<PickerOption[]>(() => {
+    const list = analyticSetIdChoices(analyticSets.value, shell.codeSeparator.value)
+    return [...list, ...seededAnalyticSets.filter((s) => !list.some((o) => o.value === s.value))]
   })
 
-  const loadCounterparties = reloadOnRevision('counterparties', async (): Promise<void> => {
+  const loadAnalyticSets = reloadOnRevision(ANALYTIC_SET_REVISIONS, async (): Promise<void> => {
     try {
-      counterparties.value = (await counterpartyService.listCounterparties({})).counterparties
+      analyticSets.value = await listAllAnalyticSets()
     } catch (err) {
       dialogs.showError(err)
     }
@@ -78,7 +78,7 @@ export function useSalaryAccountForm(edited: SalaryAccount | undefined) {
     if (busy.value) return undefined
     busy.value = true
     try {
-      const input = {name: nameValue.value.trim(), account_id: accountValue.value || '0', direction: directionValue.value, counterparty_id: counterpartyValue.value || '0'}
+      const input = {name: nameValue.value.trim(), account_id: accountValue.value || '0', direction: directionValue.value, analytic_set_id: analyticSetValue.value || '0'}
       const result = edited
         ? await contractSalaryAccountService.updateSalaryAccount({id: edited.id, salary_account: input})
         : await contractSalaryAccountService.createSalaryAccount(input)
@@ -93,5 +93,5 @@ export function useSalaryAccountForm(edited: SalaryAccount | undefined) {
     }
   }
 
-  return {name, account, direction, counterparty, accountChoices, counterpartyChoices, loadCounterparties, busy, errors, generalError, tr, clear, loadAccounts, submit}
+  return {name, account, direction, analyticSet, accountChoices, analyticSetChoices, loadAnalyticSets, busy, errors, generalError, tr, clear, loadAccounts, submit}
 }

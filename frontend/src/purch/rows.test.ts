@@ -6,9 +6,9 @@ const fmt = {decimalSeparator: ',', codeSeparator: ':', dateTime: (s: string) =>
 
 describe('purchRows', () => {
   it('formats the header: supplier, warehouse code, settlement account, amount with the currency', () => {
-    expect(purchRows([purch('1'), purch('2', {counterparty: undefined, location: undefined, account: undefined, currency: undefined, amount_sum: '0'})], fmt)).toEqual([
-      {id: '1', dateTime: 'dt:20261105103000', counterparty: 'A Alpha', location: 'W1 Main warehouse', account: '20 Bank', amount: '10,50 $', posted: false, note: 'note1'},
-      {id: '2', dateTime: 'dt:20261105103000', counterparty: '', location: '', account: '', amount: '0', posted: false, note: 'note2'},
+    expect(purchRows([purch('1'), purch('2', {analytic_set: undefined, location: undefined, account: undefined, currency: undefined, amount_sum: '0'})], fmt)).toEqual([
+      {id: '1', dateTime: 'dt:20261105103000', analyticSet: 'A Alpha', location: 'W1 Main warehouse', account: '20 Bank', amount: '10,50 $', posted: false, note: 'note1'},
+      {id: '2', dateTime: 'dt:20261105103000', analyticSet: '', location: '', account: '', amount: '0', posted: false, note: 'note2'},
     ])
   })
 })

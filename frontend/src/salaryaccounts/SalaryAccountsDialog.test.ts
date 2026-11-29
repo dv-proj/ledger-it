@@ -1,11 +1,11 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {SalaryDirection, type SalaryAccount} from '@/api/gen/contract_salary_account'
-import {accountService, contractSalaryAccountService, counterpartyService, databaseService} from '@/api/rpc'
+import {accountService, contractSalaryAccountService, analyticService, databaseService} from '@/api/rpc'
 import {choose, pickerLabel, pickerValues, openPicker} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
-import {counterparties, exchangeAccounts, settings, usd} from '@/exchanges/testData'
+import {analyticSets, exchangeAccounts, settings, usd} from '@/exchanges/testData'
 import {useShell} from '@/shell/store'
 import SalaryAccountsDialog from './SalaryAccountsDialog.vue'
 
@@ -13,14 +13,14 @@ vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listAccounts: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   contractSalaryAccountService: {listSalaryAccounts: vi.fn(), createSalaryAccount: vi.fn(), updateSalaryAccount: vi.fn(), deleteSalaryAccount: vi.fn()},
 }))
 
 const salary = (id: string, over: Partial<SalaryAccount> = {}): SalaryAccount => ({
-  id, name: `Kind ${id}`, account: {id: '2', full_code: '10~01', name: 'Cash'}, currency: usd, direction: SalaryDirection.SALARY_DIRECTION_ACCRUAL, in_use: false, counterparty: undefined, ...over,
+  id, name: `Kind ${id}`, account: {id: '2', full_code: '10~01', name: 'Cash'}, currency: usd, direction: SalaryDirection.SALARY_DIRECTION_ACCRUAL, in_use: false, analytic_set: undefined, ...over,
 })
-const data = [salary('1'), salary('2', {direction: SalaryDirection.SALARY_DIRECTION_DEDUCTION, in_use: true, counterparty: {id: '3', full_code: 'B', name: 'Beta'}})]
+const data = [salary('1'), salary('2', {direction: SalaryDirection.SALARY_DIRECTION_DEDUCTION, in_use: true, analytic_set: {id: '3', code: 'B', name: 'Beta'}})]
 const violation = (field: string, key: string, params: Record<string, string> = {}) => ({field, key, params, message: key})
 
 const mounted: VueWrapper[] = []
@@ -47,7 +47,7 @@ describe('SalaryAccountsDialog', () => {
     setLanguage('en_US')
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(contractSalaryAccountService.listSalaryAccounts).mockResolvedValue({salary_accounts: data})
     await useShell().refreshSettings()
   })
@@ -55,7 +55,7 @@ describe('SalaryAccountsDialog', () => {
   it('renders name, direction, account, currency and the used mark', async () => {
     const w = await mountDialog()
     expect(w.find('.dialog-title-text').text()).toBe('Salary accruals and deductions')
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Name', 'Direction', 'Account', 'Default counterparty', 'Currency', 'Used'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Name', 'Direction', 'Account', 'Default analytics', 'Currency', 'Used'])
     expect(w.findAll('tbody tr').map((r) => r.findAll('td').map((c) => c.text()))).toEqual([
       ['Kind 1', 'Accrual', '10:01 Cash', '', 'USD', ''],
       ['Kind 2', 'Deduction', '10:01 Cash', 'B Beta', 'USD', '✓'],
@@ -79,14 +79,14 @@ describe('SalaryAccountsDialog', () => {
     await openPicker(editor.find('[data-test=account]'))
     expect(pickerValues()).toEqual(['', '1', '2', '3', '4', '5'])
     await choose(editor.find('[data-test=account]'), '4')
-    expect(pickerLabel(editor.find('[data-test=counterparty]'))).toBe('— not set —')
-    await choose(editor.find('[data-test=counterparty]'), '3')
+    expect(pickerLabel(editor.find('[data-test=analyticSet]'))).toBe('— not set —')
+    await choose(editor.find('[data-test=analyticSet]'), '3')
     await editor.find('[data-test=name]').setValue('Bonus')
     await editor.find('[data-test=direction]').setValue(SalaryDirection.SALARY_DIRECTION_DEDUCTION)
     vi.mocked(contractSalaryAccountService.listSalaryAccounts).mockResolvedValue({salary_accounts: [...data, salary('3')]})
     await editor.find('form').trigger('submit')
     await flushPromises()
-    expect(contractSalaryAccountService.createSalaryAccount).toHaveBeenCalledWith({name: 'Bonus', account_id: '4', direction: SalaryDirection.SALARY_DIRECTION_DEDUCTION, counterparty_id: '3'})
+    expect(contractSalaryAccountService.createSalaryAccount).toHaveBeenCalledWith({name: 'Bonus', account_id: '4', direction: SalaryDirection.SALARY_DIRECTION_DEDUCTION, analytic_set_id: '3'})
     expect(w.findComponent({name: 'SalaryAccountEditDialog'}).exists()).toBe(false)
     expect(w.findAll('tbody tr')[2]!.classes()).toContain('selected')
   })
@@ -95,7 +95,7 @@ describe('SalaryAccountsDialog', () => {
     vi.mocked(contractSalaryAccountService.createSalaryAccount).mockResolvedValue({salary_account: undefined, violations: [
       violation('name', 'error.contract_salary_account_name_required'),
       violation('account_id', 'error.contract_salary_account_account_required'),
-      violation('counterparty_id', 'error.contract_salary_account_counterparty_unknown', {id: '9'}),
+      violation('analytic_set_id', 'error.contract_salary_account_analytic_set_unknown', {id: '9'}),
     ]})
     const w = await mountDialog()
     await root(w).trigger('keydown', {key: 'F2'})
@@ -103,7 +103,7 @@ describe('SalaryAccountsDialog', () => {
     await editor.find('form').trigger('submit')
     await flushPromises()
     expect(editor.findAll('.error').map((e) => e.text())).toHaveLength(3)
-    expect(contractSalaryAccountService.createSalaryAccount).toHaveBeenCalledWith({name: '', account_id: '0', direction: SalaryDirection.SALARY_DIRECTION_ACCRUAL, counterparty_id: '0'})
+    expect(contractSalaryAccountService.createSalaryAccount).toHaveBeenCalledWith({name: '', account_id: '0', direction: SalaryDirection.SALARY_DIRECTION_ACCRUAL, analytic_set_id: '0'})
     await editor.find('[data-test=name]').setValue('X')
     expect(editor.findAll('.error')).toHaveLength(2)
   })
@@ -117,11 +117,11 @@ describe('SalaryAccountsDialog', () => {
     expect(editor.find('.dialog-title-text').text()).toBe('Accrual or deduction')
     expect((editor.find('[data-test=name]').element as HTMLInputElement).value).toBe('Kind 2')
     expect(pickerLabel(editor.find('[data-test=account]'))).toBe('10:01')
-    expect(pickerLabel(editor.find('[data-test=counterparty]'))).toBe('B')
+    expect(pickerLabel(editor.find('[data-test=analyticSet]'))).toBe('B')
     await editor.find('form').trigger('submit')
     await flushPromises()
     expect(contractSalaryAccountService.updateSalaryAccount).toHaveBeenCalledWith({
-      id: '2', salary_account: {name: 'Kind 2', account_id: '2', direction: SalaryDirection.SALARY_DIRECTION_DEDUCTION, counterparty_id: '3'},
+      id: '2', salary_account: {name: 'Kind 2', account_id: '2', direction: SalaryDirection.SALARY_DIRECTION_DEDUCTION, analytic_set_id: '3'},
     })
     await w.findAll('tbody tr')[0]!.trigger('dblclick')
     await flushPromises()

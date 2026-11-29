@@ -12,7 +12,7 @@ export interface ContractRow {
   state: string
   // id состояния: по нему доступны действия "Открыть" и "Закрыть"
   stateId: string
-  counterparty: string
+  analyticSet: string
   currency: string
   dateStart: string
   dateEnd: string
@@ -58,7 +58,7 @@ function contractRow(c: Contract, rate: string | undefined, fmt: ContractRowForm
     kind: enumLabel('contract_kind', c.kind),
     state: enumLabel('contract_state', c.state),
     stateId: c.state?.id ?? '',
-    counterparty: c.counterparty && c.counterparty.id !== '0' ? lineAccountText(c.counterparty.full_code, c.counterparty.name, fmt.codeSeparator) : '',
+    analyticSet: c.analytic_set && c.analytic_set.id !== '0' ? lineAccountText(c.analytic_set.code, c.analytic_set.name, fmt.codeSeparator) : '',
     currency: c.currency?.id ?? '',
     dateStart: apiDateText(c.date_start, fmt.dateFormat),
     dateEnd: apiDateText(c.date_end, fmt.dateFormat),

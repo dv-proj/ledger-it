@@ -5,7 +5,7 @@
 // source: contract_salary_account.proto
 
 /* eslint-disable */
-import { AccountRef, CounterpartyRef, Currency, Violation } from "./common";
+import { AccountRef, AnalyticSetRef, Currency, Violation } from "./common";
 
 export const protobufPackage = "ledger";
 
@@ -76,10 +76,10 @@ export interface SalaryAccount {
   /** На вид ссылаются строки выплат: удалить его нельзя. */
   in_use: boolean;
   /**
-   * Контрагент по умолчанию: в строку выплаты копируется при ее сохранении, если в строке контрагент не задан. Не задан
-   * (поле пусто) - в строку идет контрагент договора.
+   * Набор аналитик по умолчанию: в строку выплаты копируется при ее сохранении, если в строке набор не задан. Не задан
+   * (поле пусто) - в строку идет набор договора.
    */
-  counterparty: CounterpartyRef | undefined;
+  analytic_set: AnalyticSetRef | undefined;
 }
 
 export interface ListSalaryAccountsRequest {
@@ -95,13 +95,13 @@ export interface SalaryAccountIdRequest {
 
 /**
  * SalaryAccountInput - значения вида при создании/изменении. Название уникально; счет не виртуальный и не торговый.
- * counterparty_id - контрагент по умолчанию (0 - не задан), должен существовать.
+ * analytic_set_id - набор аналитик по умолчанию (0 - не задан), должен существовать.
  */
 export interface SalaryAccountInput {
   name: string;
   account_id: string;
   direction: SalaryDirection;
-  counterparty_id: string;
+  analytic_set_id: string;
 }
 
 export interface UpdateSalaryAccountRequest {
@@ -111,10 +111,10 @@ export interface UpdateSalaryAccountRequest {
 
 /**
  * SalaryAccountResult - итог создания/изменения: вид в актуальном виде либо нарушения. Поля нарушений: "name",
- * "account_id", "direction", "counterparty_id", "id". Ключи: error.contract_salary_account_name_required,
+ * "account_id", "direction", "analytic_set_id", "id". Ключи: error.contract_salary_account_name_required,
  * error.contract_salary_account_name_duplicate, error.contract_salary_account_account_required,
  * error.contract_salary_account_account_unknown {id}, error.contract_salary_account_account_invalid {id},
- * error.contract_salary_account_direction_invalid, error.contract_salary_account_counterparty_unknown {id}.
+ * error.contract_salary_account_direction_invalid, error.contract_salary_account_analytic_set_unknown {id}.
  */
 export interface SalaryAccountResult {
   salary_account: SalaryAccount | undefined;
@@ -162,7 +162,11 @@ export const SalaryAccount: MessageFns<SalaryAccount> = {
         : isSet(object.in_use)
         ? globalThis.Boolean(object.in_use)
         : false,
-      counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
+      analytic_set: isSet(object.analyticSet)
+        ? AnalyticSetRef.fromJSON(object.analyticSet)
+        : isSet(object.analytic_set)
+        ? AnalyticSetRef.fromJSON(object.analytic_set)
+        : undefined,
     };
   },
 
@@ -186,8 +190,8 @@ export const SalaryAccount: MessageFns<SalaryAccount> = {
     if (message.in_use !== false) {
       obj.inUse = message.in_use;
     }
-    if (message.counterparty !== undefined) {
-      obj.counterparty = CounterpartyRef.toJSON(message.counterparty);
+    if (message.analytic_set !== undefined) {
+      obj.analyticSet = AnalyticSetRef.toJSON(message.analytic_set);
     }
     return obj;
   },
@@ -250,10 +254,10 @@ export const SalaryAccountInput: MessageFns<SalaryAccountInput> = {
         ? globalThis.String(object.account_id)
         : "0",
       direction: isSet(object.direction) ? salaryDirectionFromJSON(object.direction) : 0,
-      counterparty_id: isSet(object.counterpartyId)
-        ? globalThis.String(object.counterpartyId)
-        : isSet(object.counterparty_id)
-        ? globalThis.String(object.counterparty_id)
+      analytic_set_id: isSet(object.analyticSetId)
+        ? globalThis.String(object.analyticSetId)
+        : isSet(object.analytic_set_id)
+        ? globalThis.String(object.analytic_set_id)
         : "0",
     };
   },
@@ -269,8 +273,8 @@ export const SalaryAccountInput: MessageFns<SalaryAccountInput> = {
     if (message.direction !== 0) {
       obj.direction = salaryDirectionToJSON(message.direction);
     }
-    if (message.counterparty_id !== "0") {
-      obj.counterpartyId = message.counterparty_id;
+    if (message.analytic_set_id !== "0") {
+      obj.analyticSetId = message.analytic_set_id;
     }
     return obj;
   },

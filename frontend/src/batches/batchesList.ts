@@ -2,10 +2,10 @@ import {computed, onScopeDispose, reactive, ref, watch} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {Batch, Operation} from '@/api/gen/batch'
 import type {Violation} from '@/api/gen/common'
-import type {Counterparty} from '@/api/gen/counterparty'
-import {accountService, batchService, counterpartyService} from '@/api/rpc'
+import type {AnalyticSet} from '@/api/gen/analytic'
+import {accountService, batchService} from '@/api/rpc'
 import {reloadOnRevision} from '@/catalog/revisions'
-import {counterpartyOptions, findCounterparty} from '@/counterparties/options'
+import {ANALYTIC_SET_REVISIONS, analyticSetOptions, findAnalyticSet, listAllAnalyticSets} from '@/analytics/setOptions'
 import {useDialogs} from '@/dialogs/store'
 import {batchDuplicateInput, duplicateNote, runDuplicate} from '@/docform/duplicate'
 import {isBoundValid} from '@/rates/filter'
@@ -63,7 +63,7 @@ export function useBatchesList() {
 
   const batches = ref<Batch[]>([])
   const accounts = ref<Account[]>([])
-  const counterparties = ref<Counterparty[]>([])
+  const analyticSets = ref<AnalyticSet[]>([])
   const operations = ref<Operation[]>([])
   const selectedKey = ref('')
   const loading = ref(false)
@@ -77,9 +77,9 @@ export function useBatchesList() {
   const options = computed(() => accountOptions(accounts.value, shell.codeSeparator.value))
   const filterAccount = computed(() => findByCode(options.value, filter.account))
   const accountInvalid = computed(() => filter.account.trim() !== '' && !filterAccount.value)
-  const counterpartyOpts = computed(() => counterpartyOptions(counterparties.value, shell.codeSeparator.value))
-  const filterCounterparty = computed(() => findCounterparty(counterpartyOpts.value, filter.counterparty))
-  const counterpartyInvalid = computed(() => filter.counterparty.trim() !== '' && !filterCounterparty.value)
+  const analyticSetOpts = computed(() => analyticSetOptions(analyticSets.value, shell.codeSeparator.value))
+  const filterAnalyticSet = computed(() => findAnalyticSet(analyticSetOpts.value, filter.analyticSet))
+  const analyticSetInvalid = computed(() => filter.analyticSet.trim() !== '' && !filterAnalyticSet.value)
   const invalidDate = (text: string): boolean => text.trim() !== '' && !isBoundValid(text, shell.dateFormat.value, shell.timeFormat.value)
   const dateFromInvalid = computed(() => invalidDate(filter.dateFrom))
   const dateToInvalid = computed(() => invalidDate(filter.dateTo))
@@ -95,8 +95,8 @@ export function useBatchesList() {
   // Загружает операции по текущему фильтру; при некорректной дате или счете список не меняется.
   // Выбор сохраняется, если строка осталась видимой; preferId - выбрать заголовок этой операции
   async function reload(preferId?: string): Promise<void> {
-    const request = toBatchRequest(filter, shell.dateFormat.value, filterAccount.value?.id ?? '0', filterCounterparty.value?.id ?? '0', shell.timeFormat.value)
-    if (!request || accountInvalid.value || counterpartyInvalid.value) return
+    const request = toBatchRequest(filter, shell.dateFormat.value, filterAccount.value?.id ?? '0', filterAnalyticSet.value?.id ?? '0', shell.timeFormat.value)
+    if (!request || accountInvalid.value || analyticSetInvalid.value) return
     const seq = ++loadSeq
     loadedKey = JSON.stringify(filter)
     loading.value = true
@@ -129,9 +129,9 @@ export function useBatchesList() {
     }
   })
 
-  const loadCounterparties = reloadOnRevision('counterparties', async (): Promise<void> => {
+  const loadAnalyticSets = reloadOnRevision(ANALYTIC_SET_REVISIONS, async (): Promise<void> => {
     try {
-      counterparties.value = (await counterpartyService.listCounterparties({})).counterparties
+      analyticSets.value = await listAllAnalyticSets()
     } catch (err) {
       dialogs.showError(err)
     }
@@ -139,7 +139,7 @@ export function useBatchesList() {
 
   // Счета и операции перечитываются целиком (вкладка активирована, закрыты окна курсов, валют, редактор)
   async function refresh(preferId?: string): Promise<void> {
-    await Promise.all([loadAccounts(), loadCounterparties(), reload(preferId)])
+    await Promise.all([loadAccounts(), loadAnalyticSets(), reload(preferId)])
   }
 
   // При первом открытии даты фильтра - в пределах года от текущей (пользователь может их очистить или изменить)
@@ -148,8 +148,8 @@ export function useBatchesList() {
       Object.assign(filter, defaultDateRange(now, shell.dateFormat.value))
       rangeSet = true
     }
-    // загрузка счетов и контрагентов нужна до запроса: по ним определяются id фильтра
-    await Promise.all([loadAccounts(), loadCounterparties(), loadOperations()])
+    // загрузка счетов и наборов аналитик нужна до запроса: по ним определяются id фильтра
+    await Promise.all([loadAccounts(), loadAnalyticSets(), loadOperations()])
     await reload()
   }
 
@@ -290,9 +290,9 @@ export function useBatchesList() {
   onScopeDispose(() => clearTimeout(timer))
 
   return {
-    filter, batches, accounts, counterparties, operations, options, counterpartyOpts, rows, selectedKey, selectedRow, selected, loading, loaded, violationsView,
-    dateFromInvalid, dateToInvalid, accountInvalid, counterpartyInvalid, isCollapsed, toggle,
-    init, reload, refresh, focusBatch, loadAccounts, loadCounterparties, select, onKey, removeSelected, duplicateSelected,
+    filter, batches, accounts, analyticSets, operations, options, analyticSetOpts, rows, selectedKey, selectedRow, selected, loading, loaded, violationsView,
+    dateFromInvalid, dateToInvalid, accountInvalid, analyticSetInvalid, isCollapsed, toggle,
+    init, reload, refresh, focusBatch, loadAccounts, loadAnalyticSets, select, onKey, removeSelected, duplicateSelected,
     post: () => run(true),
     unpost: () => run(false),
     closeViolations: (): void => {

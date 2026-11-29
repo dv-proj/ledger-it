@@ -5,13 +5,13 @@
 // source: account.proto
 
 /* eslint-disable */
-import { CounterpartyRef, Currency, Violation } from "./common";
+import { AnalyticSetRef, Currency, Violation } from "./common";
 
 export const protobufPackage = "ledger";
 
 export const protobufFileName = "account.proto";
 
-/** InheritedFlag - наследуемый признак счета («вести по контрагентам», «денежный счет»). */
+/** InheritedFlag - наследуемый признак счета («денежный счет»). */
 export enum InheritedFlag {
   /**
    * INHERITED_FLAG_UNSPECIFIED - Наследовать от родителя: действует значение ближайшего предка с заданным значением, если такого нет -
@@ -113,16 +113,10 @@ export interface AccountInput {
   /** Вид счета: нужен только у счета верхнего уровня; у потомка берется от родителя (иное значение - нарушение). */
   kind_id: string;
   /**
-   * Признак «вести по контрагентам»: INHERIT - взять у ближайшего предка с заданным значением
-   * (если такого нет - «нет»). У торгового счета значение YES недопустимо.
+   * Набор аналитик по умолчанию: подставляется во фронтенде в новую проводку при выборе счета (его можно
+   * изменить); 0 - не задан, тогда действует значение ближайшего предка с заданным.
    */
-  counterparty_required: InheritedFlag;
-  /**
-   * Контрагент по умолчанию: подставляется во фронтенде в новую проводку при выборе счета (его можно
-   * изменить); 0 - не задан, тогда действует значение ближайшего предка с заданным (как у
-   * counterparty_required).
-   */
-  default_counterparty_id: string;
+  default_analytic_set_id: string;
   /**
    * Признак «денежный счет» (касса, банковские счета, карты, в том числе кредитные): INHERIT - взять у
    * ближайшего предка с заданным значением (если такого нет - «нет»). В документе «Движение по счету» приход
@@ -153,11 +147,11 @@ export interface DeleteAccountRequest {
  * error.account_code_duplicate {full_code}, error.account_currency_unknown {id}, error.account_currency_locked,
  * error.account_kind_unknown {id}, error.account_kind_mismatch, error.account_parent_unknown {id},
  * error.account_parent_cycle, error.account_trading_locked (код, валюта, родитель и вид счета вида trading -
- * торгового счета валюты и виртуальной группы), error.account_counterparty_trading,
+ * торгового счета валюты и виртуальной группы),
  * error.account_trading_duplicate {currency_id} (поле "currency_id" при создании, "kind_id" при смене вида корня:
- * у валюты уже есть торговый счет); поле "default_counterparty_id": error.account_default_counterparty_unknown {id};
- * поле "kind_id": error.account_kind_referenced (счет или счет его поддерева задан счетом источника поступлений
- * или счета списания контрагента, либо счетом учета по умолчанию группы номенклатуры - торговым его сделать нельзя).
+ * у валюты уже есть торговый счет); поле "default_analytic_set_id": error.account_default_analytic_set_unknown {id};
+ * поле "kind_id": error.account_kind_referenced (счет или счет его поддерева задан счетом учета по умолчанию группы
+ * номенклатуры - торговым его сделать нельзя).
  */
 export interface AccountResult {
   account: Account | undefined;
@@ -222,20 +216,16 @@ export interface Account {
   is_trading: boolean;
   /** Полный код счета: коды предков и самого счета через '~'. */
   full_code: string;
-  /** Собственное значение признака «вести по контрагентам» (INHERIT - не задано). */
-  counterparty_required: InheritedFlag;
-  /** Действующее значение: собственное либо ближайшего предка с заданным значением; иначе false. */
-  counterparty_required_effective: boolean;
-  /** Собственный контрагент по умолчанию; пусто (id = 0), если не задан. */
-  default_counterparty:
-    | CounterpartyRef
+  /** Собственный набор аналитик по умолчанию; пусто (id = 0), если не задан. */
+  default_analytic_set:
+    | AnalyticSetRef
     | undefined;
   /**
-   * Действующий контрагент по умолчанию: собственный либо ближайшего предка с заданным; пусто, если
+   * Действующий набор аналитик по умолчанию: собственный либо ближайшего предка с заданным; пусто, если
    * нет ни у счета, ни у предков.
    */
-  default_counterparty_effective:
-    | CounterpartyRef
+  default_analytic_set_effective:
+    | AnalyticSetRef
     | undefined;
   /**
    * true у виртуального счета (группа торговых счетов): его нельзя выбрать в проводке. Только чтение:
@@ -403,15 +393,10 @@ export const AccountInput: MessageFns<AccountInput> = {
         : isSet(object.kind_id)
         ? globalThis.String(object.kind_id)
         : "",
-      counterparty_required: isSet(object.counterpartyRequired)
-        ? inheritedFlagFromJSON(object.counterpartyRequired)
-        : isSet(object.counterparty_required)
-        ? inheritedFlagFromJSON(object.counterparty_required)
-        : 0,
-      default_counterparty_id: isSet(object.defaultCounterpartyId)
-        ? globalThis.String(object.defaultCounterpartyId)
-        : isSet(object.default_counterparty_id)
-        ? globalThis.String(object.default_counterparty_id)
+      default_analytic_set_id: isSet(object.defaultAnalyticSetId)
+        ? globalThis.String(object.defaultAnalyticSetId)
+        : isSet(object.default_analytic_set_id)
+        ? globalThis.String(object.default_analytic_set_id)
         : "0",
       money_account: isSet(object.moneyAccount)
         ? inheritedFlagFromJSON(object.moneyAccount)
@@ -438,11 +423,8 @@ export const AccountInput: MessageFns<AccountInput> = {
     if (message.kind_id !== "") {
       obj.kindId = message.kind_id;
     }
-    if (message.counterparty_required !== 0) {
-      obj.counterpartyRequired = inheritedFlagToJSON(message.counterparty_required);
-    }
-    if (message.default_counterparty_id !== "0") {
-      obj.defaultCounterpartyId = message.default_counterparty_id;
+    if (message.default_analytic_set_id !== "0") {
+      obj.defaultAnalyticSetId = message.default_analytic_set_id;
     }
     if (message.money_account !== 0) {
       obj.moneyAccount = inheritedFlagToJSON(message.money_account);
@@ -628,25 +610,15 @@ export const Account: MessageFns<Account> = {
         : isSet(object.full_code)
         ? globalThis.String(object.full_code)
         : "",
-      counterparty_required: isSet(object.counterpartyRequired)
-        ? inheritedFlagFromJSON(object.counterpartyRequired)
-        : isSet(object.counterparty_required)
-        ? inheritedFlagFromJSON(object.counterparty_required)
-        : 0,
-      counterparty_required_effective: isSet(object.counterpartyRequiredEffective)
-        ? globalThis.Boolean(object.counterpartyRequiredEffective)
-        : isSet(object.counterparty_required_effective)
-        ? globalThis.Boolean(object.counterparty_required_effective)
-        : false,
-      default_counterparty: isSet(object.defaultCounterparty)
-        ? CounterpartyRef.fromJSON(object.defaultCounterparty)
-        : isSet(object.default_counterparty)
-        ? CounterpartyRef.fromJSON(object.default_counterparty)
+      default_analytic_set: isSet(object.defaultAnalyticSet)
+        ? AnalyticSetRef.fromJSON(object.defaultAnalyticSet)
+        : isSet(object.default_analytic_set)
+        ? AnalyticSetRef.fromJSON(object.default_analytic_set)
         : undefined,
-      default_counterparty_effective: isSet(object.defaultCounterpartyEffective)
-        ? CounterpartyRef.fromJSON(object.defaultCounterpartyEffective)
-        : isSet(object.default_counterparty_effective)
-        ? CounterpartyRef.fromJSON(object.default_counterparty_effective)
+      default_analytic_set_effective: isSet(object.defaultAnalyticSetEffective)
+        ? AnalyticSetRef.fromJSON(object.defaultAnalyticSetEffective)
+        : isSet(object.default_analytic_set_effective)
+        ? AnalyticSetRef.fromJSON(object.default_analytic_set_effective)
         : undefined,
       is_virtual: isSet(object.isVirtual)
         ? globalThis.Boolean(object.isVirtual)
@@ -713,17 +685,11 @@ export const Account: MessageFns<Account> = {
     if (message.full_code !== "") {
       obj.fullCode = message.full_code;
     }
-    if (message.counterparty_required !== 0) {
-      obj.counterpartyRequired = inheritedFlagToJSON(message.counterparty_required);
+    if (message.default_analytic_set !== undefined) {
+      obj.defaultAnalyticSet = AnalyticSetRef.toJSON(message.default_analytic_set);
     }
-    if (message.counterparty_required_effective !== false) {
-      obj.counterpartyRequiredEffective = message.counterparty_required_effective;
-    }
-    if (message.default_counterparty !== undefined) {
-      obj.defaultCounterparty = CounterpartyRef.toJSON(message.default_counterparty);
-    }
-    if (message.default_counterparty_effective !== undefined) {
-      obj.defaultCounterpartyEffective = CounterpartyRef.toJSON(message.default_counterparty_effective);
+    if (message.default_analytic_set_effective !== undefined) {
+      obj.defaultAnalyticSetEffective = AnalyticSetRef.toJSON(message.default_analytic_set_effective);
     }
     if (message.is_virtual !== false) {
       obj.isVirtual = message.is_virtual;

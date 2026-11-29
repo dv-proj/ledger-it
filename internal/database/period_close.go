@@ -226,17 +226,16 @@ func periodCloseDraftWarnings(ctx context.Context, q queryer, boundary int64) ([
 }
 
 // readCloseBalances читает суммы проведенных проводок счетов доходов и расходов (не виртуальных) с моментом не позже
-// boundary в разрезе (счет, контрагент).
+// boundary в разрезе (счет, набор аналитик).
 func readCloseBalances(ctx context.Context, q rowsQueryer, boundary int64) ([]ledger.PeriodCloseBalance, error) {
 	rows, err := q.QueryContext(ctx, `SELECT a.id, a.full_code, a.name, a.account_kind_id, c.id, c.symbol, c.name, c.denom,
-		  t.counterparty_id, cp.full_code, cp.name, sum(t.amount)
+		  `+analyticSetRefCols("t.analytic_set_id")+`, sum(t.amount)
 		FROM ledger_trans t
 		JOIN ledger_batch b ON b.id = t.ledger_batch_id
 		JOIN ledger_accounts a ON a.id = t.ledger_account_id
 		JOIN currency c ON c.id = a.currency_id
-		LEFT JOIN counterparty cp ON cp.id = t.counterparty_id
 		WHERE b.posted = 1 AND b.date_time <= ? AND a.account_kind_id IN ('income', 'expenses') AND a.is_virtual = 0
-		GROUP BY a.id, t.counterparty_id`, boundary)
+		GROUP BY a.id, t.analytic_set_id`, boundary)
 	if err != nil {
 		return nil, fmt.Errorf("read income and expense balances: %w", err)
 	}
@@ -244,17 +243,16 @@ func readCloseBalances(ctx context.Context, q rowsQueryer, boundary int64) ([]le
 	var res []ledger.PeriodCloseBalance
 	for rows.Next() {
 		var (
-			b              ledger.PeriodCloseBalance
-			sym            sql.NullString
-			cp             sql.NullInt64
-			cpCode, cpName sql.NullString
+			b   ledger.PeriodCloseBalance
+			sym sql.NullString
+			set nullAnalyticSetRef
 		)
 		if err = rows.Scan(&b.Account.ID, &b.Account.FullCode, &b.Account.Name, &b.Kind, &b.Currency.ID, &sym,
-			&b.Currency.Name, &b.Currency.Denom, &cp, &cpCode, &cpName, &b.Amount); err != nil {
+			&b.Currency.Name, &b.Currency.Denom, &set.id, &set.code, &set.name, &b.Amount); err != nil {
 			return nil, fmt.Errorf("scan income and expense balance: %w", err)
 		}
 		b.Currency.Symbol = sym.String
-		b.Counterparty = ledger.CounterpartyRef{ID: ledger.CounterpartyID(cp.Int64), FullCode: cpCode.String, Name: cpName.String}
+		b.AnalyticSet = set.ref()
 		res = append(res, b)
 	}
 	if err = rows.Err(); err != nil {
@@ -413,7 +411,7 @@ func prepareCloseBatch(ctx context.Context, tx *sql.Tx, plan ledger.PeriodCloseP
 			acc = created[l.Account.FullCode]
 		}
 		batch.Lines = append(batch.Lines, ledger.BatchLineInput{AccountID: acc, Amount: l.Amount,
-			CounterpartyID: l.Counterparty.ID})
+			AnalyticSetID: l.AnalyticSet.ID})
 	}
 	return batch, nil, nil
 }

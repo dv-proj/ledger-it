@@ -57,12 +57,10 @@ type accountRow struct {
 	Kind     ledger.KindID
 	// Currency - валюта счета; пусто - валюта БД по умолчанию.
 	Currency ledger.CurrencyID
-	// CounterpartyRequired - признак "вести по контрагентам".
-	CounterpartyRequired ledger.InheritedFlag
 	// MoneyAccount - признак "денежный счет".
 	MoneyAccount ledger.InheritedFlag
-	// DefaultCounterparty - полный код контрагента по умолчанию; пусто - не задан.
-	DefaultCounterparty string
+	// DefaultAnalyticValue - полный код значения аналитики, набор из которого задан счету по умолчанию; пусто - не задан.
+	DefaultAnalyticValue string
 	// PeriodClose - роль счета в закрытии периода; пусто - нет.
 	PeriodClose ledger.PeriodCloseRole
 }
@@ -90,9 +88,8 @@ func buildAccounts(chart []ledger.ChartAccount, lang i18n.Lang) []accountRow {
 				Name:                 name,
 				Kind:                 a.Kind,
 				Currency:             a.Currency,
-				CounterpartyRequired: a.CounterpartyRequired,
 				MoneyAccount:         a.MoneyAccount,
-				DefaultCounterparty:  a.DefaultCounterparty,
+				DefaultAnalyticValue: a.DefaultAnalyticValue,
 				PeriodClose:          a.PeriodClose,
 			})
 			counter++
@@ -102,36 +99,5 @@ func buildAccounts(chart []ledger.ChartAccount, lang i18n.Lang) []accountRow {
 		}
 	}
 	walk(chart, nil)
-	return rows
-}
-
-// counterpartyRow - строка справочника контрагентов с рассчитанными вложенными множествами.
-type counterpartyRow struct {
-	Lft      int64
-	Rgt      int64
-	Level    int64
-	Code     ledger.CounterpartyCode
-	FullCode string
-	Name     string
-}
-
-// buildCounterparties раскладывает дерево контрагентов в строки в порядке обхода в глубину (как buildAccounts).
-func buildCounterparties(tree []ledger.ChartCounterparty, lang i18n.Lang) []counterpartyRow {
-	var rows []counterpartyRow
-	counter := int64(1)
-	var walk func(nodes []ledger.ChartCounterparty, parents []ledger.CounterpartyCode)
-	walk = func(nodes []ledger.ChartCounterparty, parents []ledger.CounterpartyCode) {
-		for _, n := range nodes {
-			idx := len(rows)
-			path := append(append([]ledger.CounterpartyCode(nil), parents...), n.Code)
-			rows = append(rows, counterpartyRow{Lft: counter, Level: int64(len(parents)), Code: n.Code,
-				FullCode: ledger.CounterpartyFullCode(path...), Name: i18n.T(lang, n.NameKey)})
-			counter++
-			walk(n.Children, path)
-			rows[idx].Rgt = counter
-			counter++
-		}
-	}
-	walk(tree, nil)
 	return rows
 }

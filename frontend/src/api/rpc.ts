@@ -3,10 +3,10 @@
 import {AccountServiceDefinition} from './gen/account'
 import {AccountActivityServiceDefinition} from './gen/account_activity'
 import {AccountMovementServiceDefinition} from './gen/account_movement'
+import {AnalyticServiceDefinition} from './gen/analytic'
 import {BatchServiceDefinition} from './gen/batch'
 import {ContractServiceDefinition} from './gen/contract'
 import {ContractSalaryAccountServiceDefinition} from './gen/contract_salary_account'
-import {CounterpartyServiceDefinition} from './gen/counterparty'
 import {CurrencyServiceDefinition} from './gen/currency'
 import {DatabaseServiceDefinition} from './gen/database'
 import {ExchangeServiceDefinition} from './gen/exchange'
@@ -109,10 +109,10 @@ export function createClient<D extends ServiceDefinition>(definition: D): Client
 export const accountService = createClient(AccountServiceDefinition)
 export const accountActivityService = createClient(AccountActivityServiceDefinition)
 export const accountMovementService = createClient(AccountMovementServiceDefinition)
+export const analyticService = createClient(AnalyticServiceDefinition)
 export const batchService = createClient(BatchServiceDefinition)
 export const contractSalaryAccountService = createClient(ContractSalaryAccountServiceDefinition)
 export const contractService = createClient(ContractServiceDefinition)
-export const counterpartyService = createClient(CounterpartyServiceDefinition)
 export const currencyService = createClient(CurrencyServiceDefinition)
 export const databaseService = createClient(DatabaseServiceDefinition)
 export const exchangeRateService = createClient(ExchangeRateServiceDefinition)

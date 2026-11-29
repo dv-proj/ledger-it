@@ -357,15 +357,13 @@ func VendorLocationViolations(field string, loc LocationRef, acc InventAccount, 
 // проводки оплаты (строки операции: Дт счет баланса / Кт счет оплаты), затем по строкам - товар: Дт счет склада
 // location с номенклатурой, складом и количеством / Кт счет баланса, у товара «сразу в расход» еще Дт счет издержек /
 // Кт счет склада с обратным количеством; услуга: Дт счет издержек с номенклатурой и количеством / Кт счет баланса.
-// Строка без количества и суммы проводок не дает, нулевые суммы встречных проводок пропускаются. Контрагент договора
-// ставится в проводки по счетам, которые ведутся по контрагентам (required).
-func ContractVendorDeliveryLines(c Contract, b ContractBatch, location AccountID, required map[AccountID]bool) []BatchLineInput {
-	lines := ContractDepositLinesForLedger(c, b, required)
+// Строка без количества и суммы проводок не дает, нулевые суммы встречных проводок пропускаются. Набор аналитик
+// договора ставится во все проводки (у строк оплаты - набор строки, если он сохранен).
+func ContractVendorDeliveryLines(c Contract, b ContractBatch, location AccountID) []BatchLineInput {
+	lines := ContractDepositLinesForLedger(c, b)
 	v := c.Vendor
 	add := func(in BatchLineInput) {
-		if required[in.AccountID] {
-			in.CounterpartyID = c.Counterparty.ID
-		}
+		in.AnalyticSetID = c.AnalyticSet.ID
 		lines = append(lines, in)
 	}
 	credit := func(amount Amount) {

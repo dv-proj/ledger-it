@@ -29,7 +29,7 @@ const formEl = ref<HTMLElement | null>(null)
 const report = useFormViolationReport(form, {
   tr, root: formEl,
   captions: {
-    header: {date_time: 'sales.field.date_time', counterparty_id: 'sales.field.counterparty', location_id: 'sales.field.location', account_id: 'sales.field.account', location_amount: 'doc.field.second_amount'},
+    header: {date_time: 'sales.field.date_time', analytic_set_id: 'sales.field.analytic_set', location_id: 'sales.field.location', account_id: 'sales.field.account', location_amount: 'doc.field.second_amount'},
     line: {item_id: 'sales.grid.item', qty: 'sales.grid.qty', amount: 'sales.grid.amount'},
   },
 })
@@ -47,7 +47,7 @@ const noneLabel = computed(() => tr('picker.not_set'))
 // Кнопки "..." у полей выбора: окно справочника в режиме выбора; после него списки перечитываются
 const browse = useBrowse()
 type Line = (typeof lines.value)[number]
-const browseCounterparty = (): Promise<void> => browse('counterparties', form.loadCounterparties, (id) => void form.setCounterparty(id))
+const browseAnalyticSet = (): Promise<void> => browse('analyticSets', form.loadAnalyticSets, (id) => form.setAnalyticSet(id))
 const browseLocation = (): Promise<void> => browse('locations', form.loadLocations, form.setLocation)
 const browseHeaderAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setAccount)
 const browseItem = (line: Line): Promise<void> => browse('items', form.loadItems, (id) => form.setItem(line, id))
@@ -107,10 +107,10 @@ function onKeydown(e: KeyboardEvent): void {
                        :title="form.dateTimeValid.value ? undefined : form.dateTimeHint.value" :aria-label="tr('sales.field.date_time')" @update:model-value="form.setDateTime"/>
       </FormField>
       <div class="pair">
-        <FormField v-slot="f" :label="tr('sales.field.counterparty')" :error="form.headerError('counterparty_id')">
-          <span v-if="viewOnly" data-test="counterparty">{{ form.counterpartyText(form.counterparty.value) }}</span>
-          <PickerSelect v-else :id="f.id" :model-value="form.counterparty.value" state-key="counterparty" :options="form.counterpartyChoices.value" :empty-label="noneLabel" browsable
-                        :invalid="f.invalid" :described-by="f.describedBy" data-test="counterparty" @update:model-value="form.setCounterparty($event)" @browse="browseCounterparty"/>
+        <FormField v-slot="f" :label="tr('sales.field.analytic_set')" :error="form.headerError('analytic_set_id')">
+          <span v-if="viewOnly" data-test="analyticSet">{{ form.analyticSetText(form.analyticSet.value) }}</span>
+          <PickerSelect v-else :id="f.id" :model-value="form.analyticSet.value" state-key="analyticSet" :options="form.analyticSetChoices.value" :empty-label="noneLabel" browsable
+                        :invalid="f.invalid" :described-by="f.describedBy" data-test="analyticSet" @update:model-value="form.setAnalyticSet($event)" @browse="browseAnalyticSet"/>
         </FormField>
         <FormField v-slot="f" :label="tr('sales.field.location')" :error="form.headerError('location_id')" :hint="form.locationAccountText.value ? tr('doc.location_account', {account: form.locationAccountText.value}) : undefined">
           <span v-if="viewOnly" data-test="location">{{ form.locationText(form.location.value) }}</span>

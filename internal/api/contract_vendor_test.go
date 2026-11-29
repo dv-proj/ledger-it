@@ -27,7 +27,7 @@ func TestVendorContractConversion(t *testing.T) {
 	want.Vendor = &ledger.ContractVendorInput{BalanceAccountID: 11, ExpenseAccountID: 12, LocationID: 3,
 		Template: []ledger.ContractVendorLineInput{{ItemID: 7, Qty: 2, Amount: 400, Expensed: true}}}
 	env.contract.CreateContractMock.Expect(minimock.AnyContext, want, nil, false).Return(stored, nil, nil)
-	resp := env.call(ledgerpb.ContractServiceCreateContractMethod, `{"contract":{"counterparty_id":2,"kind_id":"vendor","currency_id":"USD",`+
+	resp := env.call(ledgerpb.ContractServiceCreateContractMethod, `{"contract":{"analytic_set_id":2,"kind_id":"vendor","currency_id":"USD",`+
 		`"date_start":20260101,"date_end":20261231,"note":"staff","vendor":{"balance_account_id":11,"expense_account_id":12,`+
 		`"location_id":3,"template":[{"item_id":7,"qty":2,"amount":400,"expensed":true}]}}}`)
 	if resp.Error != nil {

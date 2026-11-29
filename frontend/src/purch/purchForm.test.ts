@@ -1,18 +1,18 @@
 import {flushPromises} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {accountService, counterpartyService, databaseService, exchangeRateService, itemService, locationService, purchService} from '@/api/rpc'
+import {accountService, analyticService, databaseService, exchangeRateService, itemService, locationService, purchService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {toStamp} from '@/format/datetime'
 import {useShell} from '@/shell/store'
 import {usePurchForm} from './purchForm'
-import {counterparties, exchangeAccounts, itemList, locationList, purch, purchLine, settings, uzs, violation} from './testData'
+import {analyticSets, exchangeAccounts, itemList, locationList, purch, purchLine, settings, uzs, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listAccounts: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   locationService: {listLocations: vi.fn()},
   itemService: {listItems: vi.fn()},
   purchService: {resolvePurchDefaults: vi.fn(), createPurchTable: vi.fn(), updatePurchTable: vi.fn(), postPurchTable: vi.fn(), unpostPurchTable: vi.fn()},
@@ -33,10 +33,10 @@ describe('usePurchForm', () => {
     useDialogs().closeMessage()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: itemList})
-    vi.mocked(purchService.resolvePurchDefaults).mockResolvedValue({account: undefined, currency: undefined, items: []})
+    vi.mocked(purchService.resolvePurchDefaults).mockResolvedValue({items: []})
     // 1 USD = 13 000 UZS (минимальные единицы: 1 цент = 130 UZS)
     vi.mocked(exchangeRateService.resolveRate).mockResolvedValue({found: true, from_amount: '1', to_amount: '130'})
     await useShell().refreshSettings()
@@ -59,7 +59,7 @@ describe('usePurchForm', () => {
     await form.submit()
     const input = vi.mocked(purchService.createPurchTable).mock.calls[0]![0]
     // склада нет: вторая сумма равна сумме строк
-    expect(input).toMatchObject({account_id: '4', counterparty_id: '0', location_id: '0', location_amount: '1050'})
+    expect(input).toMatchObject({account_id: '4', analytic_set_id: '0', location_id: '0', location_amount: '1050'})
     expect(input.lines).toEqual([{item_id: '5', qty: '2500', amount: '1050', expensed: false}])
   })
 
@@ -101,20 +101,17 @@ describe('usePurchForm', () => {
     expect(form.lineAccountText(form.lines.value[0]!)).toBe('')
   })
 
-  it('does not ask the backend for defaults in view-only mode and ignores a stale answer', async () => {
-    const form = await make(purch('1', {posted: true}))
-    await form.setCounterparty('3')
+  it('does not ask the backend for defaults on an analytic set change or in view-only mode', async () => {
+    const editable = await make(purch('2', {account: undefined, currency: undefined}))
+    editable.setAnalyticSet('3')
+    await flushPromises()
+    expect(editable.analyticSet.value).toBe('3')
+    expect(editable.account.value).toBe('')
     expect(purchService.resolvePurchDefaults).not.toHaveBeenCalled()
 
-    const editable = await make(purch('2', {account: undefined, currency: undefined}))
-    let release: (v: Awaited<ReturnType<typeof purchService.resolvePurchDefaults>>) => void = () => {}
-    vi.mocked(purchService.resolvePurchDefaults).mockReturnValueOnce(new Promise((r) => (release = r)))
-    const slow = editable.setCounterparty('1')
-    vi.mocked(purchService.resolvePurchDefaults).mockResolvedValueOnce({account: {id: '3', full_code: '10~02', name: 'Som'}, currency: undefined, items: []})
-    await editable.setCounterparty('3')
-    release({account: {id: '4', full_code: '20', name: 'Bank'}, currency: undefined, items: []})
-    await slow
-    expect(editable.account.value).toBe('3')
+    const view = await make(purch('1', {posted: true}))
+    await view.setItem(view.lines.value[0]!, '6')
+    expect(purchService.resolvePurchDefaults).not.toHaveBeenCalled()
   })
 
   it('maps posting violations by purch_field and lists the ones without a field', async () => {

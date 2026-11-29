@@ -28,7 +28,7 @@ const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${s
 const columns = [
   NUMBER_COLUMN,
   {key: 'date_time', defaultWidth: 180, minWidth: 40},
-  {key: 'counterparty', defaultWidth: 200, minWidth: 40},
+  {key: 'analyticSet', defaultWidth: 200, minWidth: 40},
   {key: 'from_account', defaultWidth: 240, minWidth: 40},
   {key: 'from_amount', defaultWidth: 140, minWidth: 40},
   {key: 'to_account', defaultWidth: 240, minWidth: 40},
@@ -124,8 +124,8 @@ watch(selectedId, () =>
   }),
 )
 
-// Валюты и контрагенты влияют на подписи и выбор: после закрытия их окон данные перечитываются
-for (const open of [dialogs.ratesOpen, dialogs.currenciesOpen, dialogs.counterpartiesOpen]) {
+// Валюты и наборы аналитик влияют на подписи и выбор: после закрытия их окон данные перечитываются
+for (const open of [dialogs.ratesOpen, dialogs.currenciesOpen, dialogs.analyticSetsOpen]) {
   watch(open, (isOpen) => {
     if (!isOpen) void list.refresh()
   })
@@ -175,7 +175,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         <tr>
           <th class="resizable">{{ t('doc.number') }}<span class="col-resizer" v-bind="resizerProps('number')"/></th>
           <th class="resizable">{{ t('exchanges.column.date_time') }}<span class="col-resizer" v-bind="resizerProps('date_time')"/></th>
-          <th class="resizable">{{ t('exchanges.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
+          <th class="resizable">{{ t('exchanges.column.analytic_set') }}<span class="col-resizer" v-bind="resizerProps('analyticSet')"/></th>
           <th class="resizable">{{ t('exchanges.column.from_account') }}<span class="col-resizer" v-bind="resizerProps('from_account')"/></th>
           <th class="resizable num">{{ t('exchanges.column.from_amount') }}<span class="col-resizer" v-bind="resizerProps('from_amount')"/></th>
           <th class="resizable">{{ t('exchanges.column.to_account') }}<span class="col-resizer" v-bind="resizerProps('to_account')"/></th>
@@ -189,7 +189,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             @click="list.select(row.id)" @dblclick="list.select(row.id); openEdit()">
           <td>{{ row.id }}</td>
           <td>{{ row.dateTime }}</td>
-          <td>{{ row.counterparty }}</td>
+          <td>{{ row.analyticSet }}</td>
           <td>{{ row.fromAccount }}</td>
           <td class="num">{{ row.fromAmount }}</td>
           <td>{{ row.toAccount }}</td>
@@ -204,8 +204,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       </table>
     </div>
 
-    <ExchangeEditDialog v-if="editor" :exchange="editor.exchange" :accounts="list.accounts.value" :counterparties="list.counterparties.value"
-                        :reload-counterparties="list.loadCounterparties" :reload-accounts="list.loadAccounts" @close="closeEditor" @saved="onEditorSaved"/>
+    <ExchangeEditDialog v-if="editor" :exchange="editor.exchange" :accounts="list.accounts.value" :analyticSets="list.analyticSets.value"
+                        :reload-analytic-sets="list.loadAnalyticSets" :reload-accounts="list.loadAccounts" @close="closeEditor" @saved="onEditorSaved"/>
     <BatchViolationsDialog v-if="violationsView" :title="violationsView.title" :lines="violationsView.lines" @close="list.closeViolations()"/>
   </div>
 </template>

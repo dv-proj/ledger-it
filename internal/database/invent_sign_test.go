@@ -45,13 +45,13 @@ func TestInventOperationSignMode(t *testing.T) {
 	if got := env.queryStr(`SELECT group_concat(id || '=' || sign_mode, ';') FROM (SELECT * FROM invent_operation ORDER BY sort_order)`); got != "income=positive;transfer=positive;correction=signed;writeoff=negative" {
 		t.Errorf("sign modes = %q", got)
 	}
-	for _, m := range []string{"positive", "negative", "signed"} {
-		if err := env.exec(`INSERT INTO invent_operation (id, label, sort_order, sign_mode) VALUES (?, ?, 1, ?)`, "t_"+m, "T "+m, m); err != nil {
+	for i, m := range []string{"positive", "negative", "signed"} {
+		if err := env.exec(`INSERT INTO invent_operation (id, label, sort_order, sign_mode) VALUES (?, ?, ?, ?)`, "t_"+m, "T "+m, i+1, m); err != nil {
 			t.Errorf("mode %s: %v", m, err)
 		}
 	}
-	env.wantErr("unknown mode", "CHECK", `INSERT INTO invent_operation (id, label, sort_order, sign_mode) VALUES ('x', 'X', 1, 'abs')`)
-	env.wantErr("no mode", "NOT NULL", `INSERT INTO invent_operation (id, label, sort_order) VALUES ('y', 'Y', 1)`)
+	env.wantErr("unknown mode", "CHECK", `INSERT INTO invent_operation (id, label, sort_order, sign_mode) VALUES ('x', 'X', 91, 'abs')`)
+	env.wantErr("no mode", "NOT NULL", `INSERT INTO invent_operation (id, label, sort_order) VALUES ('y', 'Y', 92)`)
 	// Дескриптор кода совпадает со строками БД.
 	for _, o := range ledger.InventOperations() {
 		if got := env.queryStr(`SELECT sign_mode FROM invent_operation WHERE id = ?`, string(o)); got != string(o.SignMode()) {

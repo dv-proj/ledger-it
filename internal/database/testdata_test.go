@@ -451,7 +451,7 @@ func TestNoTestDataNoOperations(t *testing.T) {
 }
 
 // Тестовые складские журналы: число по типам операций, проведенные и черновики, даты, примечания, справочники
-// (счета контрагента и складов) и остатки номенклатуры.
+// (счета набора аналитик и складов) и остатки номенклатуры.
 func TestTestDataInvent(t *testing.T) {
 	at := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
@@ -491,16 +491,12 @@ func TestTestDataInvent(t *testing.T) {
 		if foreignIncome != 2 {
 			t.Errorf("%s: trading lines of the foreign receipt = %d, want 2", lang, foreignIncome)
 		}
-		// Справочники: счета складов и счета контрагента заданы, остатки неотрицательны, перемещение дало остаток на
-		// втором складе.
+		// Справочники: счета складов заданы, остатки неотрицательны, перемещение дало остаток на втором складе.
 		if n := env.queryInt(`SELECT count(*) FROM location WHERE account_id IS NOT NULL`); n != 2 {
 			t.Errorf("%s: locations with an account = %d, want 2", lang, n)
 		}
 		if n := env.queryInt(`SELECT count(DISTINCT location_id) FROM item_stocks WHERE qty > 0`); n != 2 {
 			t.Errorf("%s: locations with stock = %d, want 2", lang, n)
-		}
-		if n := env.queryInt(`SELECT count(*) FROM counterparty WHERE income_account_id IS NOT NULL AND writeoff_account_id IS NOT NULL`); n != 1 {
-			t.Errorf("%s: counterparties with invent accounts = %d, want 1", lang, n)
 		}
 		if n := env.queryInt(`SELECT count(*) FROM item_stocks WHERE qty < 0`); n != 0 {
 			t.Errorf("%s: negative stocks = %d, want 0", lang, n)
@@ -570,7 +566,7 @@ func TestTestDataPurchSales(t *testing.T) {
 }
 
 // Тестовые движения по счету: погашение карты с расчетного счета, два разнесенных по кредитной карте и черновик,
-// даты раньше текущего месяца, примечания строк копируются в проводки, контрагент по умолчанию счета аренды
+// даты раньше текущего месяца, примечания строк копируются в проводки, набор аналитик по умолчанию счета аренды
 // попадает в проводку; приходов с денежных счетов нет (переводы введены у отправителя).
 func TestTestDataAccountMovements(t *testing.T) {
 	at := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
@@ -610,10 +606,11 @@ func TestTestDataAccountMovements(t *testing.T) {
 		  WHERE t.note = ?`, i18n.T(lang, "testdata.loan_card_payment")); n != 4 {
 			t.Errorf("%s: GL lines with the line note = %d, want 4", lang, n)
 		}
-		landlord := env.queryInt(`SELECT id FROM counterparty WHERE full_code = ?`, tdLandlord)
+		// Набор аналитик строки (арендодатель) - в обеих проводках пары.
+		landlord := int64(env.analyticSetID(tdLandlord))
 		if n := env.queryInt(`SELECT count(*) FROM ledger_trans t JOIN account_movement_table d ON d.ledger_batch_id = t.ledger_batch_id
-		  WHERE t.counterparty_id = ?`, landlord); n != 1 {
-			t.Errorf("%s: GL lines with the default counterparty = %d, want 1", lang, n)
+		  WHERE t.analytic_set_id = ?`, landlord); n != 2 {
+			t.Errorf("%s: GL lines with the landlord analytic set = %d, want 2", lang, n)
 		}
 	}
 }

@@ -35,12 +35,13 @@ func TestExchangeInputViolations(t *testing.T) {
 
 func TestExchangeLines(t *testing.T) {
 	got := ExchangeLines(ExchangeFullInput{FromAccount: 1, ToAccount: 2, FromTrading: 3, ToTrading: 4, FromAmount: 110, ToAmount: 100,
-		FromCounterparty: 7, ToCounterparty: 8})
+		AnalyticSet: 7})
+	// Набор аналитик обмена - во всех четырех проводках.
 	want := []BatchLineInput{
-		{AccountID: 1, Amount: -110, CounterpartyID: 7},
-		{AccountID: 3, Amount: 110},
-		{AccountID: 2, Amount: 100, CounterpartyID: 8},
-		{AccountID: 4, Amount: -100},
+		{AccountID: 1, Amount: -110, AnalyticSetID: 7},
+		{AccountID: 3, Amount: 110, AnalyticSetID: 7},
+		{AccountID: 2, Amount: 100, AnalyticSetID: 7},
+		{AccountID: 4, Amount: -100, AnalyticSetID: 7},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("lines = %+v, want %+v", got, want)
@@ -52,9 +53,10 @@ func TestExchangeFieldOf(t *testing.T) {
 		field string
 		want  string
 	}{
-		{"lines[0].counterparty_id", FieldExchangeFromAccount},
-		{"lines[1].counterparty_id", FieldExchangeFromAccount},
-		{"lines[2].counterparty_id", FieldExchangeCounterparty},
+		{"lines[0].analytic_set_id", FieldExchangeAnalyticSet},
+		{"lines[1].analytic_set_id", FieldExchangeAnalyticSet},
+		{"lines[0].account_id", FieldExchangeFromAccount},
+		{"lines[2].analytic_set_id", FieldExchangeAnalyticSet},
 		{"lines[2].account_id", FieldExchangeToAccount},
 		{"lines[3].amount", FieldExchangeToAccount},
 		{"lines", ""},

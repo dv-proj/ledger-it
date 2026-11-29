@@ -82,10 +82,10 @@ func TestCreateContractWithDepositStartViolations(t *testing.T) {
 			[]string{"deposit_start=" + ledger.KeyContractDepositStartKind}},
 		"with contract violations": {func() ledger.ContractInput {
 			in := dep()
-			in.CounterpartyID = 0
+			in.AnalyticSetID = 0
 			return in
 		}, func(s *ledger.ContractDepositStartInput) { s.Amount, s.AccountID = 0, 0 },
-			[]string{"counterparty_id=" + ledger.KeyContractCounterpartyRequired, "deposit_start.amount=" + ledger.KeyContractAmountInvalid,
+			[]string{"analytic_set_id=" + ledger.KeyContractAnalyticSetRequired, "deposit_start.amount=" + ledger.KeyContractAmountInvalid,
 				"deposit_start.account_id=" + ledger.KeyContractAccountRequired}},
 	}
 	before := env.contractDump()

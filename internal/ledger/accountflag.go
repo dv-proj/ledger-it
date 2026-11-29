@@ -1,6 +1,6 @@
 package ledger
 
-// InheritedFlag - наследуемый признак счета ("вести по контрагентам", "денежный счет"): собственное значение
+// InheritedFlag - наследуемый признак счета ("денежный счет"): собственное значение
 // "да"/"нет" либо "наследовать". Действующее значение - собственное либо ближайшего предка с заданным значением
 // (если такого нет - "нет"); считается запросом по вложенным множествам и в БД не хранится.
 type InheritedFlag int
@@ -17,7 +17,7 @@ const (
 // Valid сообщает, что значение одно из трех известных.
 func (r InheritedFlag) Valid() bool { return r >= FlagInherit && r <= FlagNo }
 
-// DBValue возвращает значение для столбца признака (counterparty_required, money_account): nil, 1 или 0.
+// DBValue возвращает значение для столбца признака (analytic_set_required, money_account): nil, 1 или 0.
 func (r InheritedFlag) DBValue() any {
 	switch r {
 	case FlagYes:

@@ -1,18 +1,18 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {accountMovementService, accountService, counterpartyService, databaseService} from '@/api/rpc'
+import {accountMovementService, accountService, analyticService, databaseService} from '@/api/rpc'
 import {choose} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import AccountMovementEditDialog from './AccountMovementEditDialog.vue'
-import {counterparties, movement, movementAccounts, movementLine, settings, violation} from './testData'
+import {analyticSets, movement, movementAccounts, movementLine, settings, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listAccounts: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   accountMovementService: {createAccountMovement: vi.fn(), updateAccountMovement: vi.fn(), postAccountMovement: vi.fn(), unpostAccountMovement: vi.fn()},
 }))
 
@@ -33,7 +33,7 @@ describe('AccountMovementEditDialog', () => {
     useDialogs().closeMessage()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: movementAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     await useShell().refreshSettings()
   })
 

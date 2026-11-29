@@ -5,8 +5,8 @@ import {accountService} from '@/api/rpc'
 import {reloadOnRevision} from '@/catalog/revisions'
 import {accountOptions, optionLabel} from '@/batches/accounts'
 import type {PickerOption} from '@/components/PickerSelect.vue'
-import {counterpartyCode} from '@/counterparties/options'
 import {useDialogs} from '@/dialogs/store'
+import {fullCodeText} from '@/items/groupOptions'
 import {useShell} from '@/shell/store'
 
 // Счета для полей договора и его операций: все счета без фильтра по валюте (в пояснении - название и валюта счета); согласованность
@@ -20,7 +20,7 @@ export function useContractAccounts() {
 
   const seed = (a: AccountRef | undefined): void => {
     if (!a || a.id === '0' || seeded.value.some((o) => o.value === a.id)) return
-    seeded.value = [...seeded.value, {value: a.id, label: counterpartyCode(a.full_code, shell.codeSeparator.value), detail: a.name}]
+    seeded.value = [...seeded.value, {value: a.id, label: fullCodeText(a.full_code, shell.codeSeparator.value), detail: a.name}]
   }
 
   const options = computed(() => accountOptions(accounts.value, shell.codeSeparator.value))

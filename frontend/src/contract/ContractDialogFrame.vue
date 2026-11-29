@@ -24,7 +24,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ close: []; saved: [id: string]; amend: [] }>()
 
 const form = props.form
-const {counterparty, currency, dateStart, dateEnd, note, locked, termsLocked, busy, errors, generalError, tr} = form
+const {analyticSet, currency, dateStart, dateEnd, note, locked, termsLocked, busy, errors, generalError, tr} = form
 const formId = useId()
 const browse = useBrowse()
 
@@ -37,7 +37,7 @@ const title = computed(() => tr(form.current.value ? 'dialog.contract_edit.title
 const noneLabel = computed(() => tr('picker.not_set'))
 const lockedHint = computed(() => (locked.value && !termsLocked.value ? tr('contract.hint.locked') : undefined))
 
-const browseCounterparty = (): Promise<void> => browse('counterparties', form.loadCounterparties, (id) => (counterparty.value = id))
+const browseAnalyticSet = (): Promise<void> => browse('analyticSets', form.loadAnalyticSets, (id) => (analyticSet.value = id))
 const browseCurrency = (): Promise<void> => browse('currencies', form.loadCurrencies, (id) => (currency.value = id))
 
 form.loadAll()
@@ -63,9 +63,9 @@ async function onSubmit(): Promise<void> {
       </div>
 
       <div v-show="tab === MAIN_TAB" class="tab-page" data-test="tab-page-main">
-        <FormField v-slot="f" :label="tr('contract.field.counterparty')" :error="errors.counterparty">
-          <PickerSelect :id="f.id" v-model="counterparty" state-key="counterparty" :options="form.counterpartyChoices.value" :empty-label="noneLabel" browsable :disabled="termsLocked"
-                        :invalid="f.invalid" :described-by="f.describedBy" data-test="counterparty" @browse="browseCounterparty"/>
+        <FormField v-slot="f" :label="tr('contract.field.analytic_set')" :error="errors.analyticSet">
+          <PickerSelect :id="f.id" v-model="analyticSet" state-key="analyticSet" :options="form.analyticSetChoices.value" :empty-label="noneLabel" browsable :disabled="termsLocked"
+                        :invalid="f.invalid" :described-by="f.describedBy" data-test="analyticSet" @browse="browseAnalyticSet"/>
         </FormField>
         <FormField v-slot="f" :label="tr('contract.field.currency')" :error="errors.currency" :hint="lockedHint">
           <PickerSelect :id="f.id" v-model="currency" state-key="currency" :options="form.currencyChoices.value" :empty-label="noneLabel" browsable :disabled="locked || termsLocked"

@@ -52,7 +52,6 @@ const (
 	UsageExchanges        = "account_usage.exchanges"
 	UsageContracts        = "account_usage.contracts"
 	UsageSalaryAccounts   = "account_usage.salary_accounts"
-	UsageCounterparties   = "account_usage.counterparties"
 	UsageItemGroups       = "account_usage.item_groups"
 	UsagePeriodClose      = "account_usage.period_close"
 	UsageSubaccounts      = "account_usage.subaccounts"
@@ -62,7 +61,7 @@ const (
 // UsageOrder - порядок показа счетчиков сводки: проводки, документы по видам, ссылки настроек (в том числе склады),
 // субсчета.
 var UsageOrder = []string{UsageLedgerPosted, UsageLedgerDraft, UsageAccountMovements, UsagePurchases, UsageSales,
-	UsageInventJournals, UsageExchanges, UsageContracts, UsageSalaryAccounts, UsageCounterparties, UsageItemGroups,
+	UsageInventJournals, UsageExchanges, UsageContracts, UsageSalaryAccounts, UsageItemGroups,
 	UsageLocations, UsagePeriodClose, UsageSubaccounts}
 
 // AccountUsageItem - число ссылок одного вида на счет; LabelKey - ключ перевода подписи.

@@ -38,13 +38,13 @@ type accountMovementJSON struct {
 	LedgerBatchID int64          `json:"ledger_batch_id,string"`
 	Posted        bool           `json:"posted"`
 	Lines         []struct {
-		ID           int64          `json:"id,string"`
-		Account      accountRefJSON `json:"account"`
-		Amount       int64          `json:"amount,string"`
-		Counterparty *struct {
-			ID       int64  `json:"id,string"`
-			FullCode string `json:"full_code"`
-		} `json:"counterparty"`
+		ID          int64          `json:"id,string"`
+		Account     accountRefJSON `json:"account"`
+		Amount      int64          `json:"amount,string"`
+		AnalyticSet *struct {
+			ID   int64  `json:"id,string"`
+			Code string `json:"code"`
+		} `json:"analytic_set"`
 		Note string `json:"note"`
 	} `json:"lines"`
 }
@@ -58,24 +58,24 @@ type accountMovementResultJSON struct {
 	} `json:"violations"`
 }
 
-// storedAccountMovement - разнесенный документ по счету 4 (USD): приход 300 с корр. счета 8 с контрагентом, расход 120
-// на счет 9 без контрагента.
+// storedAccountMovement - разнесенный документ по счету 4 (USD): приход 300 с корр. счета 8 с набором аналитик, расход 120
+// на счет 9 без набора аналитик.
 func storedAccountMovement() ledger.AccountMovementTable {
 	return ledger.AccountMovementTable{ID: 7, DateTime: 20260315123045, Note: "statement",
 		Account: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 4, FullCode: "1~20", Name: "Card"}, Currency: usd},
 		BatchID: 5, Posted: true,
 		Lines: []ledger.AccountMovementLine{
 			{ID: 11, Account: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 8, FullCode: "1~30", Name: "Bank"}, Currency: usd},
-				Amount: 300, Counterparty: ledger.CounterpartyRef{ID: 2, FullCode: "P~F", Name: "Friend"}, Note: "in"},
+				Amount: 300, AnalyticSet: ledger.AnalyticSetRef{ID: 2, Code: "P~F", Name: "Friend"}, Note: "in"},
 			{ID: 12, Account: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 9, FullCode: "5~1", Name: "Food"}, Currency: usd},
 				Amount: -120}}}
 }
 
 const accountMovementInputJSON = `{"date_time":20260315123045,"note":"statement","account_id":4,` +
-	`"lines":[{"account_id":8,"amount":300,"counterparty_id":2,"note":"in"},{"amount":-120}]}`
+	`"lines":[{"account_id":8,"amount":300,"analytic_set_id":2,"note":"in"},{"amount":-120}]}`
 
 var wantAccountMovementInput = ledger.AccountMovementInput{DateTime: 20260315123045, Note: "statement", AccountID: 4,
-	Lines: []ledger.AccountMovementLineInput{{AccountID: 8, Amount: 300, CounterpartyID: 2, Note: "in"}, {Amount: -120}}}
+	Lines: []ledger.AccountMovementLineInput{{AccountID: 8, Amount: 300, AnalyticSetID: 2, Note: "in"}, {Amount: -120}}}
 
 func decodeAccountMovementResult(t *testing.T, resp rpcResponse) accountMovementResultJSON {
 	t.Helper()
@@ -103,8 +103,8 @@ func TestListAndGetAccountMovements(t *testing.T) {
 		t.Errorf("document = %+v", d)
 	}
 	l0, l1 := d.Lines[0], d.Lines[1]
-	if l0.ID != 11 || l0.Account.ID != 8 || l0.Amount != 300 || l0.Counterparty == nil || l0.Counterparty.ID != 2 || l0.Note != "in" ||
-		l1.Amount != -120 || (l1.Counterparty != nil && l1.Counterparty.ID != 0) {
+	if l0.ID != 11 || l0.Account.ID != 8 || l0.Amount != 300 || l0.AnalyticSet == nil || l0.AnalyticSet.ID != 2 || l0.Note != "in" ||
+		l1.Amount != -120 || (l1.AnalyticSet != nil && l1.AnalyticSet.ID != 0) {
 		t.Errorf("lines = %+v", d.Lines)
 	}
 

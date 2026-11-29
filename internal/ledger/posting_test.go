@@ -222,45 +222,15 @@ func TestPostingStateViolations(t *testing.T) {
 
 func ptr(v Violation) *Violation { return &v }
 
-// cpl создает проводку по обычному счету с контрагентом cp и действующим признаком счета required.
-func cpl(acc AccountID, amount Amount, cp CounterpartyID, required bool) PostingLine {
-	l := pl(acc, usdCur, amount)
-	l.Counterparty, l.CounterpartyRequired = cp, required
-	return l
-}
-
-func TestPlanPostingCounterparty(t *testing.T) {
-	tests := []struct {
-		name  string
-		op    OperationID
-		lines []PostingLine
-		want  []vk
-	}{
-		{"required and present", General, indexed(cpl(1, 5, 7, true), cpl(2, -5, 0, false)), nil},
-		{"required and missing", General, indexed(cpl(1, 5, 0, true), cpl(2, -5, 0, false)),
-			[]vk{{"lines[0].counterparty_id", KeyBatchCounterpartyRequired}}},
-		{"not required and present is allowed", General, indexed(cpl(1, 5, 0, false), cpl(2, -5, 7, false)), nil},
-		{"required missing next to a counterparty on a not required account", General, indexed(cpl(1, 5, 0, true), cpl(2, -5, 7, false)),
-			[]vk{{"lines[0].counterparty_id", KeyBatchCounterpartyRequired}}},
-		{"returned together with line violations", General, indexed(cpl(1, 5, 0, true), cpl(2, 0, 0, false), cpl(3, -5, 0, false)),
-			[]vk{{"lines[0].counterparty_id", KeyBatchCounterpartyRequired}}},
-		{"line without an account is not checked", General,
-			indexed(cpl(1, 5, 0, false), cpl(2, -5, 0, false), PostingLine{Account: 0, Amount: 1, Counterparty: 7}),
-			[]vk{{"lines[2].account_id", KeyBatchAccountRequired}}},
-		{"counterparty on a trading line is forbidden", General, indexed(cpl(1, 5, 0, false),
-			func() PostingLine { l := tl(2, usdCur, -5); l.Counterparty = 7; return l }()),
-			[]vk{{"lines[1].counterparty_id", KeyBatchCounterpartyForbidden}}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, vs, err := PlanPosting(tt.op, dt, tt.lines)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := keysOf(vs); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("violations = %v, want %v", got, tt.want)
-			}
-		})
+// Набор аналитик проводки при проведении не проверяется: допустим у любого счета, в том числе торгового.
+func TestPlanPostingAnalyticSetAllowed(t *testing.T) {
+	line := pl(1, usdCur, 5)
+	line.AnalyticSet = 7
+	trading := tl(2, usdCur, -5)
+	trading.AnalyticSet = 8
+	_, vs, err := PlanPosting(General, dt, indexed(line, trading))
+	if err != nil || len(vs) != 0 {
+		t.Errorf("violations = %v, err = %v", keysOf(vs), err)
 	}
 }
 

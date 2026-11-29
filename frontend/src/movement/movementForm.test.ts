@@ -1,18 +1,18 @@
 import {flushPromises} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {accountMovementService, accountService, counterpartyService, databaseService} from '@/api/rpc'
+import {accountMovementService, accountService, analyticService, databaseService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {signedAmount, splitAmount, useMovementForm} from './movementForm'
 import type {MovementCopy} from './movementList'
-import {counterparties, movement, movementAccounts, settings, violation} from './testData'
+import {analyticSets, movement, movementAccounts, settings, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listAccounts: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   accountMovementService: {createAccountMovement: vi.fn(), updateAccountMovement: vi.fn(), postAccountMovement: vi.fn(), unpostAccountMovement: vi.fn()},
 }))
 
@@ -44,7 +44,7 @@ describe('useMovementForm', () => {
     useDialogs().closeMessage()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: movementAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     await useShell().refreshSettings()
   })
 
@@ -83,7 +83,7 @@ describe('useMovementForm', () => {
     expect(form.lineAccountWarning(line)).toBe('')
   })
 
-  it('sends signed amounts, the line counterparty and note; the trailing empty line is not sent', async () => {
+  it('sends signed amounts, the line analytic set and note; the trailing empty line is not sent', async () => {
     vi.mocked(accountMovementService.createAccountMovement).mockResolvedValue(ok())
     const form = await make()
     form.setAccount('4')
@@ -94,14 +94,14 @@ describe('useMovementForm', () => {
     const b = form.lines.value[1]!
     form.setLineAccount(b, '1')
     form.setExpense(b, '3')
-    form.setLineCounterparty(b, '1')
+    form.setLineAnalyticSet(b, '1')
     expect(form.lines.value).toHaveLength(3)
     await form.submit()
     const input = vi.mocked(accountMovementService.createAccountMovement).mock.calls[0]![0]
     expect(input).toMatchObject({account_id: '4', note: ''})
     expect(input.lines).toEqual([
-      {account_id: '2', amount: '1050', counterparty_id: '0', note: 'salary'},
-      {account_id: '1', amount: '-300', counterparty_id: '1', note: ''},
+      {account_id: '2', amount: '1050', analytic_set_id: '0', note: 'salary'},
+      {account_id: '1', amount: '-300', analytic_set_id: '1', note: ''},
     ])
   })
 
@@ -124,23 +124,23 @@ describe('useMovementForm', () => {
     expect(form.totals.value).toEqual({income: '1 000,00', expense: '251,00', saldo: '749,00'})
   })
 
-  it('fills the default counterparty of the line account, replaces only an auto-filled one', async () => {
+  it('fills the default analytic set of the line account, replaces only an auto-filled one', async () => {
     const form = await make()
     form.setAccount('4')
     const line = form.lines.value[0]!
-    form.setLineAccount(line, '8') // счет с контрагентом по умолчанию Beta
-    expect(line.counterparty).toBe('3')
-    form.setLineAccount(line, '2') // у счета нет контрагента: подставленный убирается
-    expect(line.counterparty).toBe('')
-    form.setLineCounterparty(line, '1')
+    form.setLineAccount(line, '8') // счет с набором аналитик по умолчанию Beta
+    expect(line.analyticSet).toBe('3')
+    form.setLineAccount(line, '2') // у счета нет набора аналитик: подставленный убирается
+    expect(line.analyticSet).toBe('')
+    form.setLineAnalyticSet(line, '1')
     form.setLineAccount(line, '8') // выбор пользователя не трогается
-    expect(line.counterparty).toBe('1')
+    expect(line.analyticSet).toBe('1')
   })
 
   it('loads a saved document: signed amounts split into the columns', async () => {
     const form = await make(movement('5'))
     expect(form.account.value).toBe('4')
-    expect(form.lines.value.map((l) => [l.account, l.income, l.expense, l.counterparty, l.note])).toEqual([
+    expect(form.lines.value.map((l) => [l.account, l.income, l.expense, l.analyticSet, l.note])).toEqual([
       ['2', '10,50', '', '', 'line1'], ['2', '', '3,00', '1', 'line2'], ['', '', '', '', ''],
     ])
     expect(form.totals.value.saldo).toBe('7,50')
@@ -171,14 +171,14 @@ describe('useMovementForm', () => {
 
   it('binds backend violations to the header and line fields; the rest are general', async () => {
     vi.mocked(accountMovementService.updateAccountMovement).mockResolvedValue({account_movement: undefined, violations: [
-      violation('account_id', 'error.x'), violation('lines[1].amount', 'error.y'), violation('lines[0].counterparty_id', 'error.z'), violation('lines', 'error.w'),
+      violation('account_id', 'error.x'), violation('lines[1].amount', 'error.y'), violation('lines[0].analytic_set_id', 'error.z'), violation('lines', 'error.w'),
     ]})
     const form = await make(movement('5'))
     expect(await form.submit()).toBeUndefined()
     const [a, b] = form.lines.value
     expect(form.headerError('account_id')).toBe('error.x')
     expect(form.lineError(b!, 'amount')).toBe('error.y')
-    expect(form.lineError(a!, 'counterparty_id')).toBe('error.z')
+    expect(form.lineError(a!, 'analytic_set_id')).toBe('error.z')
     expect(form.generalErrors.value).toEqual(['error.w'])
     form.setExpense(b!, '4')
     expect(form.lineError(b!, 'amount')).toBe('')

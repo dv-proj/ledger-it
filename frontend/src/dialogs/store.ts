@@ -21,21 +21,26 @@ const createDbOpen = ref(false)
 const settingsOpen = ref(false)
 const ratesOpen = ref(false)
 const currenciesOpen = ref(false)
-const counterpartiesOpen = ref(false)
 const locationsOpen = ref(false)
 const unitsOpen = ref(false)
 const itemsOpen = ref(false)
 const salaryAccountsOpen = ref(false)
+const analyticsOpen = ref(false)
+const analyticValuesOpen = ref(false)
+const analyticSetsOpen = ref(false)
 
-// Окно справочника, открытое для выбора записи: units - единицы измерения, currencies - валюты, counterparties - контрагенты,
+// Окно справочника, открытое для выбора записи: units - единицы измерения, currencies - валюты,
 // itemGroups - группы номенклатуры, items - сама номенклатура, locations - места хранения, accounts - счета учета,
-// salaryAccounts - начисления и удержания по зарплате
-export type PickKind = 'units' | 'currencies' | 'counterparties' | 'itemGroups' | 'items' | 'locations' | 'accounts' | 'salaryAccounts'
+// salaryAccounts - начисления и удержания по зарплате, analyticValues - значения аналитики (какой - в context запроса),
+// analyticSets - комбинации (наборы) значений аналитик
+export type PickKind = 'units' | 'currencies' | 'itemGroups' | 'items' | 'locations' | 'accounts' | 'salaryAccounts' | 'analyticValues' | 'analyticSets'
 
 // Запрос выбора: окно показывается поверх всех остальных; resolve получает id записи или null (окно закрыто без выбора)
 export interface PickRequest {
   key: number
   kind: PickKind
+  // Параметр окна выбора: для analyticValues - id аналитики, значения которой показываются
+  context?: string
   resolve: (id: string | null) => void
 }
 
@@ -47,7 +52,7 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-// Общее состояние диалогов: сообщение (ошибки), подтверждение, "О программе", создание БД, параметры БД, курсы валют, справочники валют, контрагентов, мест хранения, единиц измерения и номенклатуры
+// Общее состояние диалогов: сообщение (ошибки), подтверждение, "О программе", создание БД, параметры БД, курсы валют, справочники валют, мест хранения, единиц измерения и номенклатуры
 export function useDialogs() {
   return {
     message,
@@ -57,24 +62,27 @@ export function useDialogs() {
     settingsOpen,
     ratesOpen,
     currenciesOpen,
-    counterpartiesOpen,
     locationsOpen,
     unitsOpen,
     itemsOpen,
     salaryAccountsOpen,
+    analyticsOpen,
+    analyticValuesOpen,
+    analyticSetsOpen,
     pickers,
     // Открыт ли какой-либо диалог (горячие клавиши вкладок при этом не работают)
     anyOpen(): boolean {
       return (
-        aboutOpen.value || createDbOpen.value || settingsOpen.value || ratesOpen.value || currenciesOpen.value || counterpartiesOpen.value ||
-        locationsOpen.value || unitsOpen.value || itemsOpen.value || salaryAccountsOpen.value || pickers.value.length > 0 || !!message.value || !!confirm.value
+        aboutOpen.value || createDbOpen.value || settingsOpen.value || ratesOpen.value || currenciesOpen.value ||
+        locationsOpen.value || unitsOpen.value || itemsOpen.value || salaryAccountsOpen.value || analyticsOpen.value ||
+        analyticValuesOpen.value || analyticSetsOpen.value || pickers.value.length > 0 || !!message.value || !!confirm.value
       )
     },
     // Открывает окно справочника в режиме выбора; результат - id выбранной записи или null, если окно закрыли без выбора.
     // Обычное открытие окна (из меню) это не затрагивает: окна выбора выводятся отдельным слоем поверх остальных
-    pick(kind: PickKind): Promise<string | null> {
+    pick(kind: PickKind, context?: string): Promise<string | null> {
       return new Promise((resolve) => {
-        pickers.value = [...pickers.value, {key: ++pickKey, kind, resolve}]
+        pickers.value = [...pickers.value, {key: ++pickKey, kind, context, resolve}]
       })
     },
     finishPick(key: number, id: string | null): void {
@@ -134,12 +142,6 @@ export function useDialogs() {
     closeCurrencies(): void {
       currenciesOpen.value = false
     },
-    openCounterparties(): void {
-      counterpartiesOpen.value = true
-    },
-    closeCounterparties(): void {
-      counterpartiesOpen.value = false
-    },
     openLocations(): void {
       locationsOpen.value = true
     },
@@ -163,6 +165,24 @@ export function useDialogs() {
     },
     closeSalaryAccounts(): void {
       salaryAccountsOpen.value = false
+    },
+    openAnalytics(): void {
+      analyticsOpen.value = true
+    },
+    closeAnalytics(): void {
+      analyticsOpen.value = false
+    },
+    openAnalyticValues(): void {
+      analyticValuesOpen.value = true
+    },
+    closeAnalyticValues(): void {
+      analyticValuesOpen.value = false
+    },
+    openAnalyticSets(): void {
+      analyticSetsOpen.value = true
+    },
+    closeAnalyticSets(): void {
+      analyticSetsOpen.value = false
     },
   }
 }

@@ -457,7 +457,7 @@ export const DeleteItemGroupResponse: MessageFns<DeleteItemGroupResponse> = {
   },
 };
 
-/** ItemGroupService - группы номенклатуры открытой БД (таблица item_group, вложенные множества, как контрагенты). */
+/** ItemGroupService - группы номенклатуры открытой БД (таблица item_group, вложенные множества). */
 export type ItemGroupServiceDefinition = typeof ItemGroupServiceDefinition;
 export const ItemGroupServiceDefinition = {
   name: "ItemGroupService",

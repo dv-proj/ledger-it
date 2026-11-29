@@ -15,7 +15,7 @@ const line = (over: Partial<AccountActivityLine> = {}): AccountActivityLine => (
   account: {id: '7', full_code: '10~2', name: 'Cash'},
   currency: usd,
   amount: '123456',
-  counterparty: {id: '0', full_code: '', name: ''},
+  analytic_set: {id: '0', code: '', name: ''},
   note: '',
   location: undefined,
   item: undefined,
@@ -67,13 +67,13 @@ describe('activityRow', () => {
   it('puts a positive amount into debit', () => {
     expect(activityRow(line(), fmt)).toEqual({
       key: '11', batchId: '5', dateTime: 'dt20261103101500', operation: 'General', posted: true, batchNotes: 'Rent', batchHead: true, transId: '11',
-      account: '10:2', balanceBefore: '-100.00', debit: '1\u00a0234.56', credit: '', balanceAfter: '1\u00a0134.56', currency: 'USD', counterparty: '', location: '', item: '', qty: '', unit: '', note: '',
+      account: '10:2', balanceBefore: '-100.00', debit: '1\u00a0234.56', credit: '', balanceAfter: '1\u00a0134.56', currency: 'USD', analyticSet: '', location: '', item: '', qty: '', unit: '', note: '',
     })
   })
 
-  it('puts a negative amount into credit without the sign and shows the counterparty and the note', () => {
-    const r = activityRow(line({amount: '-500', note: 'part', posted: false, counterparty: {id: '3', full_code: 'C~1', name: 'Acme'}}), fmt)
-    expect([r.debit, r.credit, r.batchNotes, r.counterparty, r.posted]).toEqual(['', '5.00', 'Rent', 'C:1 Acme', false])
+  it('puts a negative amount into credit without the sign and shows the analytic set and the note', () => {
+    const r = activityRow(line({amount: '-500', note: 'part', posted: false, analytic_set: {id: '3', code: 'C~1', name: 'Acme'}}), fmt)
+    expect([r.debit, r.credit, r.batchNotes, r.analyticSet, r.posted]).toEqual(['', '5.00', 'Rent', 'C:1 Acme', false])
   })
 
   it('shows location, item, signed quantity by the unit denom and the unit', () => {

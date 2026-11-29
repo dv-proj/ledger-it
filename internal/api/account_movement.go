@@ -103,7 +103,7 @@ func accountMovementInput(req *ledgerpb.AccountMovementInput) ledger.AccountMove
 	lines := make([]ledger.AccountMovementLineInput, len(req.GetLines()))
 	for i, l := range req.GetLines() {
 		lines[i] = ledger.AccountMovementLineInput{AccountID: ledger.AccountID(l.GetAccountId()), Amount: ledger.Amount(l.GetAmount()),
-			CounterpartyID: ledger.CounterpartyID(l.GetCounterpartyId()), Note: l.GetNote()}
+			AnalyticSetID: ledger.AnalyticSetID(l.GetAnalyticSetId()), Note: l.GetNote()}
 	}
 	return ledger.AccountMovementInput{DateTime: req.GetDateTime(), Note: req.GetNote(), AccountID: ledger.AccountID(req.GetAccountId()),
 		Lines: lines}
@@ -133,7 +133,7 @@ func accountMovementToProto(t ledger.AccountMovementTable) (*ledgerpb.AccountMov
 	lines := make([]*ledgerpb.AccountMovementLine, len(t.Lines))
 	for i, l := range t.Lines {
 		lines[i] = &ledgerpb.AccountMovementLine{Id: l.ID, Account: accountRefToProto(l.Account.AccountRef), Amount: int64(l.Amount),
-			Counterparty: counterpartyRefToProto(l.Counterparty), Note: l.Note}
+			AnalyticSet: analyticSetRefToProto(l.AnalyticSet), Note: l.Note}
 	}
 	return &ledgerpb.AccountMovement{Id: int64(t.ID), DateTime: t.DateTime, Note: t.Note, Account: accountRefToProto(t.Account.AccountRef),
 		Currency: inventCurrencyToProto(t.Account), IncomeSum: int64(tot.Income), ExpenseSum: int64(tot.Expense), Saldo: int64(tot.Saldo),

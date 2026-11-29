@@ -6,7 +6,7 @@ import {formatMoney} from '@/format/scaled'
 export interface ExchangeRow {
   id: string
   dateTime: string
-  counterparty: string
+  analyticSet: string
   fromAccount: string
   fromAmount: string
   toAccount: string
@@ -29,7 +29,7 @@ export function exchangeRows(exchanges: readonly Exchange[], fmt: ExchangeRowFor
   return exchanges.map((e) => ({
     id: e.id,
     dateTime: fmt.dateTime(e.date_time),
-    counterparty: e.counterparty && e.counterparty.id !== '0' ? lineAccountText(e.counterparty.full_code, e.counterparty.name, fmt.codeSeparator) : '',
+    analyticSet: e.analytic_set && e.analytic_set.id !== '0' ? lineAccountText(e.analytic_set.code, e.analytic_set.name, fmt.codeSeparator) : '',
     fromAccount: accountText(e.from_account, fmt.codeSeparator),
     fromAmount: formatMoney(e.from_amount, e.from_account?.currency, fmt.decimalSeparator),
     toAccount: accountText(e.to_account, fmt.codeSeparator),

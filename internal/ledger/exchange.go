@@ -8,29 +8,27 @@ import (
 
 // Пути полей и ключи переводов нарушений обмена валюты.
 const (
-	FieldExchangeID           = "id"
-	FieldExchangeDateTime     = "date_time"
-	FieldExchangeCounterparty = "counterparty_id"
-	FieldExchangeFromAccount  = "from_account_id"
-	FieldExchangeFromAmount   = "from_amount"
-	FieldExchangeToAccount    = "to_account_id"
-	FieldExchangeToAmount     = "to_amount"
+	FieldExchangeID          = "id"
+	FieldExchangeDateTime    = "date_time"
+	FieldExchangeAnalyticSet = "analytic_set_id"
+	FieldExchangeFromAccount = "from_account_id"
+	FieldExchangeFromAmount  = "from_amount"
+	FieldExchangeToAccount   = "to_account_id"
+	FieldExchangeToAmount    = "to_amount"
 
-	KeyExchangeDateInvalid         = "error.exchange_date_invalid"
-	KeyExchangeAccountRequired     = "error.exchange_account_required"
-	KeyExchangeAccountUnknown      = "error.exchange_account_unknown"
-	KeyExchangeAccountInvalid      = "error.exchange_account_invalid"
-	KeyExchangeAccountsSame        = "error.exchange_accounts_same"
-	KeyExchangeSameCurrency        = "error.exchange_same_currency"
-	KeyExchangeAmountInvalid       = "error.exchange_amount_invalid"
-	KeyExchangeCounterpartyUnknown = "error.exchange_counterparty_unknown"
-	KeyExchangePosted              = "error.exchange_posted"
-	KeyExchangeAlreadyPosted       = "error.exchange_already_posted"
-	KeyExchangeNotPosted           = "error.exchange_not_posted"
+	KeyExchangeDateInvalid        = "error.exchange_date_invalid"
+	KeyExchangeAccountRequired    = "error.exchange_account_required"
+	KeyExchangeAccountUnknown     = "error.exchange_account_unknown"
+	KeyExchangeAccountInvalid     = "error.exchange_account_invalid"
+	KeyExchangeAccountsSame       = "error.exchange_accounts_same"
+	KeyExchangeSameCurrency       = "error.exchange_same_currency"
+	KeyExchangeAmountInvalid      = "error.exchange_amount_invalid"
+	KeyExchangeAnalyticSetUnknown = "error.exchange_analytic_set_unknown"
+	KeyExchangePosted             = "error.exchange_posted"
+	KeyExchangeAlreadyPosted      = "error.exchange_already_posted"
+	KeyExchangeNotPosted          = "error.exchange_not_posted"
 	// KeyExchangeTradingAccountMissing - у валюты нет торгового счета, разноска невозможна; параметр {currency_id}.
 	KeyExchangeTradingAccountMissing = "error.exchange_trading_account_missing"
-	// KeyCounterpartyHasExchange - контрагент задан в обмене валюты: удалить нельзя.
-	KeyCounterpartyHasExchange = "error.counterparty_has_exchange"
 
 	// paramExchangeCurrency - параметр нарушений обмена: код валюты.
 	paramExchangeCurrency = "currency_id"
@@ -56,9 +54,9 @@ type ExchangeAccountRef struct {
 type Exchange struct {
 	ID       ExchangeID
 	DateTime int64
-	// Counterparty - контрагент обмена; нулевой ID - не задан.
-	Counterparty CounterpartyRef
-	Note         string
+	// AnalyticSet - набор аналитик обмена; нулевой ID - не задан.
+	AnalyticSet AnalyticSetRef
+	Note        string
 	// BatchID - операция главной книги, созданная разноской; 0 - обмен не разнесен.
 	BatchID BatchID
 	// Posted - обмен разнесен (BatchID != 0).
@@ -80,17 +78,17 @@ type ExchangeFilter struct {
 // ExchangeInput - значения обмена при создании и изменении. Нулевой DateTime заменяется текущим моментом.
 type ExchangeInput struct {
 	DateTime int64
-	// CounterpartyID - контрагент обмена; 0 - не задан.
-	CounterpartyID CounterpartyID
-	Note           string
-	FromAccountID  AccountID
-	FromAmount     Amount
-	ToAccountID    AccountID
-	ToAmount       Amount
+	// AnalyticSetID - набор аналитик обмена; 0 - не задан.
+	AnalyticSetID AnalyticSetID
+	Note          string
+	FromAccountID AccountID
+	FromAmount    Amount
+	ToAccountID   AccountID
+	ToAmount      Amount
 }
 
 // ExchangeInputViolations проверяет значения обмена, не требующие БД: дату, выбор и различие счетов, суммы.
-// Существование и пригодность счетов, их валюты и контрагента проверяет слой БД. Возвращает все нарушения.
+// Существование и пригодность счетов, их валюты и набора аналитик проверяет слой БД. Возвращает все нарушения.
 func ExchangeInputViolations(in ExchangeInput) []Violation {
 	var vs []Violation
 	if !ValidDateTime(in.DateTime) {
@@ -157,10 +155,10 @@ func ExchangeAmountInvalid(field string, v Amount) Violation {
 		Message: fmt.Sprintf("exchange amount %d must be positive", v)}
 }
 
-// ExchangeCounterpartyUnknown создает нарушение "контрагента обмена нет в БД".
-func ExchangeCounterpartyUnknown(id CounterpartyID) Violation {
-	return Violation{Field: FieldExchangeCounterparty, Key: KeyExchangeCounterpartyUnknown,
-		Params: map[string]string{"id": strconv.FormatInt(int64(id), 10)}, Message: fmt.Sprintf("unknown counterparty %d", id)}
+// ExchangeAnalyticSetUnknown создает нарушение "набора аналитик обмена нет в БД".
+func ExchangeAnalyticSetUnknown(id AnalyticSetID) Violation {
+	return Violation{Field: FieldExchangeAnalyticSet, Key: KeyExchangeAnalyticSetUnknown,
+		Params: map[string]string{"id": strconv.FormatInt(int64(id), 10)}, Message: fmt.Sprintf("unknown analytic set %d", id)}
 }
 
 // ExchangePosted создает нарушение "обмен разнесен, менять и удалять нельзя".
@@ -186,22 +184,16 @@ func ExchangeTradingAccountMissing(field string, currency CurrencyID) Violation 
 		Message: fmt.Sprintf("currency %s has no trading account", currency)}
 }
 
-// CounterpartyHasExchange создает нарушение "контрагент есть в обмене валюты, удалить нельзя".
-func CounterpartyHasExchange(id CounterpartyID) Violation {
-	return Violation{Field: FieldCounterpartyID, Key: KeyCounterpartyHasExchange,
-		Message: fmt.Sprintf("counterparty %d is used in a currency exchange", id)}
-}
-
 // ExchangeLines строит проводки операции главной книги для разноски обмена: кредит счета "отдаю" на from, дебет
 // торгового счета его валюты, дебет счета "получаю" на to, кредит торгового счета ее валюты. Порядок проводок
-// фиксирован (индексы ExchangeLine*): по нему строятся пути полей нарушений проведения. fromCounterparty и
-// toCounterparty - контрагенты строк счетов; торговые строки контрагента не получают.
+// фиксирован (индексы ExchangeLine*): по нему строятся пути полей нарушений проведения. Набор аналитик обмена
+// ставится во все четыре проводки.
 func ExchangeLines(ex ExchangeFullInput) []BatchLineInput {
 	return []BatchLineInput{
-		{AccountID: ex.FromAccount, Amount: -ex.FromAmount, CounterpartyID: ex.FromCounterparty},
-		{AccountID: ex.FromTrading, Amount: ex.FromAmount},
-		{AccountID: ex.ToAccount, Amount: ex.ToAmount, CounterpartyID: ex.ToCounterparty},
-		{AccountID: ex.ToTrading, Amount: -ex.ToAmount},
+		{AccountID: ex.FromAccount, Amount: -ex.FromAmount, AnalyticSetID: ex.AnalyticSet},
+		{AccountID: ex.FromTrading, Amount: ex.FromAmount, AnalyticSetID: ex.AnalyticSet},
+		{AccountID: ex.ToAccount, Amount: ex.ToAmount, AnalyticSetID: ex.AnalyticSet},
+		{AccountID: ex.ToTrading, Amount: -ex.ToAmount, AnalyticSetID: ex.AnalyticSet},
 	}
 }
 
@@ -217,13 +209,13 @@ const (
 type ExchangeFullInput struct {
 	FromAccount, ToAccount, FromTrading, ToTrading AccountID
 	FromAmount, ToAmount                           Amount
-	// FromCounterparty и ToCounterparty - контрагенты проводок по счетам "отдаю" и "получаю"; 0 - нет.
-	FromCounterparty, ToCounterparty CounterpartyID
+	// AnalyticSet - набор аналитик обмена (во всех проводках); 0 - нет.
+	AnalyticSet AnalyticSetID
 }
 
 // ExchangeFieldOf возвращает поле обмена, которое нужно исправить при нарушении проведения v: по пути поля
-// проводки ("lines[i].xxx", i - номер из ExchangeLines). Нарушение контрагента проводки "получаю" относится к
-// контрагенту обмена. Пусто, если поле неизвестно (нарушение операции в целом).
+// проводки ("lines[i].xxx", i - номер из ExchangeLines). Нарушение набора аналитик любой проводки относится к
+// набору аналитик обмена. Пусто, если поле неизвестно (нарушение операции в целом).
 func ExchangeFieldOf(v Violation) string {
 	rest, ok := strings.CutPrefix(v.Field, "lines[")
 	if !ok {
@@ -237,15 +229,13 @@ func ExchangeFieldOf(v Violation) string {
 	if err != nil {
 		return ""
 	}
+	if suffix == suffixAnalyticSet {
+		return FieldExchangeAnalyticSet
+	}
 	switch line {
 	case ExchangeLineFrom, ExchangeLineFromTrading:
 		return FieldExchangeFromAccount
-	case ExchangeLineTo:
-		if suffix == "counterparty_id" {
-			return FieldExchangeCounterparty
-		}
-		return FieldExchangeToAccount
-	case ExchangeLineToTrading:
+	case ExchangeLineTo, ExchangeLineToTrading:
 		return FieldExchangeToAccount
 	}
 	return ""

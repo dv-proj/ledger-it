@@ -80,7 +80,7 @@ onMounted(() => void form.init())
           <thead>
           <tr>
             <th>{{ t('period_close.grid.account') }}</th>
-            <th>{{ t('period_close.grid.counterparty') }}</th>
+            <th>{{ t('period_close.grid.analytic_set') }}</th>
             <th class="num">{{ t('period_close.grid.debit') }}</th>
             <th class="num">{{ t('period_close.grid.credit') }}</th>
           </tr>
@@ -88,7 +88,7 @@ onMounted(() => void form.init())
           <tbody>
           <tr v-for="l in form.lineRows.value" :key="l.key" data-test="preview-line">
             <td>{{ l.account }}</td>
-            <td>{{ l.counterparty }}</td>
+            <td>{{ l.analyticSet }}</td>
             <td class="num">{{ l.debit }}</td>
             <td class="num">{{ l.credit }}</td>
           </tr>

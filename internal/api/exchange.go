@@ -82,7 +82,7 @@ func (s *ExchangeService) UnpostExchange(ctx context.Context, req *ledgerpb.Exch
 
 // exchangeInput переводит запрос в доменные типы.
 func exchangeInput(req *ledgerpb.ExchangeInput) ledger.ExchangeInput {
-	return ledger.ExchangeInput{DateTime: req.GetDateTime(), CounterpartyID: ledger.CounterpartyID(req.GetCounterpartyId()),
+	return ledger.ExchangeInput{DateTime: req.GetDateTime(), AnalyticSetID: ledger.AnalyticSetID(req.GetAnalyticSetId()),
 		Note: req.GetNote(), FromAccountID: ledger.AccountID(req.GetFromAccountId()), FromAmount: ledger.Amount(req.GetFromAmount()),
 		ToAccountID: ledger.AccountID(req.GetToAccountId()), ToAmount: ledger.Amount(req.GetToAmount())}
 }
@@ -100,8 +100,8 @@ func exchangeToProto(x ledger.Exchange) *ledgerpb.Exchange {
 	res := &ledgerpb.Exchange{Id: int64(x.ID), DateTime: x.DateTime, Note: x.Note, LedgerBatchId: int64(x.BatchID),
 		Posted: x.Posted, FromAccount: exchangeAccountToProto(x.FromAccount), FromAmount: int64(x.FromAmount),
 		ToAccount: exchangeAccountToProto(x.ToAccount), ToAmount: int64(x.ToAmount)}
-	if x.Counterparty.ID != 0 {
-		res.Counterparty = counterpartyRefToProto(x.Counterparty)
+	if x.AnalyticSet.ID != 0 {
+		res.AnalyticSet = analyticSetRefToProto(x.AnalyticSet)
 	}
 	return res
 }

@@ -1,25 +1,25 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Item} from '@/api/gen/item'
-import {accountService, counterpartyService, databaseService, exchangeRateService, inventService, itemService, itemStockService, locationService} from '@/api/rpc'
+import {accountService, analyticService, databaseService, exchangeRateService, inventService, itemService, itemStockService, locationService} from '@/api/rpc'
 import {choose, chooseFrom, openPicker, pickerLabel, pickerValues, pressBrowse} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import InventCorrectionEditDialog from './InventCorrectionEditDialog.vue'
-import {correctionJournal, counterparties, exchangeAccounts, itemList, locationList, settings, stockRow, violation} from './testData'
+import {correctionJournal, analyticSets, exchangeAccounts, itemList, locationList, settings, stockRow, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listAccounts: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   locationService: {listLocations: vi.fn()},
   itemService: {listItems: vi.fn()},
   itemStockService: {listItemStocks: vi.fn()},
   exchangeRateService: {resolveRate: vi.fn()},
   inventService: {
-    listInventOperations: vi.fn(), resolveInventDefaults: vi.fn(), createInventJournal: vi.fn(), updateInventJournal: vi.fn(),
+    listInventOperations: vi.fn(), createInventJournal: vi.fn(), updateInventJournal: vi.fn(),
     postInventJournal: vi.fn(), unpostInventJournal: vi.fn(),
   },
 }))
@@ -52,12 +52,11 @@ describe('InventCorrectionEditDialog', () => {
     useDialogs().closeMessage()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: [...itemList, service]})
     vi.mocked(itemStockService.listItemStocks).mockImplementation(async (req) => ({item_stocks: req.item_id === '0' || req.item_id === '5' ? [stockRow('2')] : []}))
     vi.mocked(inventService.listInventOperations).mockResolvedValue({operations: [{id: 'income', label: 'Receipt'}, {id: 'correction', label: 'Correction'}]})
-    vi.mocked(inventService.resolveInventDefaults).mockResolvedValue({pair_account: undefined, pair_currency: undefined})
     vi.mocked(exchangeRateService.resolveRate).mockResolvedValue({found: true, from_amount: '1', to_amount: '130'})
     await useShell().refreshSettings()
   })
@@ -65,7 +64,7 @@ describe('InventCorrectionEditDialog', () => {
   it('has its own titles and header labels', async () => {
     const w = await mountDialog()
     expect(w.find('.dialog-title-text').text()).toBe('New stock correction journal')
-    for (const label of ['Counterparty', 'Location', 'Paired entries account (surplus)', 'Paired entries account (shortage)', 'Currency', 'Amount']) expect(w.text()).toContain(label)
+    for (const label of ['Analytics', 'Location', 'Paired entries account (surplus)', 'Paired entries account (shortage)', 'Currency', 'Amount']) expect(w.text()).toContain(label)
     expect(w.findAll('th').map((h) => h.text())).toEqual(['Item', 'Quantity', 'Unit', 'Amount', ''])
     w.unmount()
     setLanguage('ru_RU')
@@ -114,13 +113,12 @@ describe('InventCorrectionEditDialog', () => {
     expect(pickerValues()).not.toContain('9')
   })
 
-  it('does not fill the pair accounts from the counterparty and has no account inputs in the lines', async () => {
+  it('does not fill the pair accounts from the analytic set and has no account inputs in the lines', async () => {
     const w = await mountDialog()
     await choose(field(w, 'location'), '1')
-    await choose(field(w, 'counterparty'), '1')
+    await choose(field(w, 'analyticSet'), '1')
     await chooseFrom(cell(w, 'item'), 'catalog', '5')
     await flushPromises()
-    expect(inventService.resolveInventDefaults).not.toHaveBeenCalled()
     expect(pickerLabel(field(w, 'surplus-account'))).toBe('— not set —')
     expect(cell(w, 'line-account').exists()).toBe(false)
   })
@@ -165,7 +163,7 @@ describe('InventCorrectionEditDialog', () => {
     expect(field(w, 'second-sum').exists()).toBe(false)
     await save(w)
     expect(inventService.createInventJournal).toHaveBeenCalledWith(expect.objectContaining({
-      operation_id: 'correction', counterparty_id: '0', from_location_id: '1', to_location_id: '0', from_account_id: '4', to_account_id: '0', amount_sum: '-150',
+      operation_id: 'correction', analytic_set_id: '0', from_location_id: '1', to_location_id: '0', from_account_id: '4', to_account_id: '0', amount_sum: '-150',
       lines: [{item_id: '5', qty: '-1000', amount: '-250'}, {item_id: '5', qty: '500', amount: '100'}],
     }))
     expect(w.emitted('saved')![0]).toEqual(['9'])
@@ -183,11 +181,11 @@ describe('InventCorrectionEditDialog', () => {
     expect(vi.mocked(inventService.updateInventJournal).mock.calls[0]![0].journal).toMatchObject({from_account_id: '3', amount_sum: '-20000'})
   })
 
-  it('sends zero in either field or both and a deficit pair account with the counterparty', async () => {
+  it('sends zero in either field or both and a deficit pair account with the analytic set', async () => {
     vi.mocked(inventService.createInventJournal).mockResolvedValue(ok())
     const w = await mountDialog()
     await choose(field(w, 'location'), '1')
-    await choose(field(w, 'counterparty'), '1')
+    await choose(field(w, 'analyticSet'), '1')
     await choose(field(w, 'deficit-account'), '4')
     await chooseFrom(cell(w, 'item'), 'catalog', '5')
     await cell(w, 'qty').setValue('-1')
@@ -202,7 +200,7 @@ describe('InventCorrectionEditDialog', () => {
     await flushPromises()
     await save(w)
     expect(inventService.createInventJournal).toHaveBeenCalledWith(expect.objectContaining({
-      counterparty_id: '1', from_account_id: '0', to_account_id: '4', amount_sum: '-300',
+      analytic_set_id: '1', from_account_id: '0', to_account_id: '4', amount_sum: '-300',
       lines: [{item_id: '5', qty: '-1000', amount: '0'}, {item_id: '5', qty: '0', amount: '-300'}, {item_id: '5', qty: '0', amount: '0'}],
     }))
   })
@@ -225,7 +223,7 @@ describe('InventCorrectionEditDialog', () => {
       violation('from_location_id', 'error.invent_location_required'),
       violation('from_account_id', 'error.invent_pair_currency_mismatch', {currencies: 'USD,UZS'}),
       violation('to_account_id', 'error.invent_pair_currency_mismatch', {currencies: 'USD,UZS'}),
-      violation('counterparty_id', 'error.invent_counterparty_unknown', {id: '7'}),
+      violation('analytic_set_id', 'error.invent_analytic_set_unknown', {id: '7'}),
       violation('amount_sum', 'error.invent_amount_sum_sign'),
       violation('lines[0].qty', 'error.invent_qty_invalid'),
       violation('lines[0].amount', 'error.invent_line_sign_mismatch'),
@@ -239,7 +237,7 @@ describe('InventCorrectionEditDialog', () => {
     expect(near(w, 'location')).toContain('Select a location.')
     expect(near(w, 'surplus-account')).toContain('The paired accounts must have the same currency (found: USD, UZS).')
     expect(near(w, 'deficit-account')).toContain('The paired accounts must have the same currency (found: USD, UZS).')
-    expect(near(w, 'counterparty')).toContain('Unknown counterparty: 7.')
+    expect(near(w, 'analyticSet')).toContain('Unknown analytic set: 7.')
     expect(w.text()).toContain('The total amount must have the same sign as the net amount of the lines.')
     expect(lineRow(w).text()).toContain('The quantity must be greater than zero.')
     expect(lineRow(w).text()).toContain('The quantity and the amount must not have opposite signs.')

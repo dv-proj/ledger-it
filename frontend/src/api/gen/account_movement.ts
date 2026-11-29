@@ -6,7 +6,7 @@
 
 /* eslint-disable */
 import { PostedFilter, postedFilterFromJSON, postedFilterToJSON } from "./batch";
-import { AccountRef, CounterpartyRef, Currency, Violation } from "./common";
+import { AccountRef, AnalyticSetRef, Currency, Violation } from "./common";
 
 export const protobufPackage = "ledger";
 
@@ -34,8 +34,8 @@ export interface AccountMovementLine {
   /** Корреспондирующий счет; пусто (id = 0), если не задан (черновик). */
   account: AccountRef | undefined;
   amount: string;
-  /** Контрагент строки; пусто (id = 0), если не выбран. */
-  counterparty: CounterpartyRef | undefined;
+  /** Набор аналитик строки; пусто (id = 0), если не выбран. */
+  analytic_set: AnalyticSetRef | undefined;
   note: string;
 }
 
@@ -66,19 +66,19 @@ export interface ListAccountMovementsResponse {
 
 /**
  * AccountMovementLineInput - значения строки при сохранении (порядок строк - порядок в списке). account_id = 0 - счет
- * не задан (черновик); counterparty_id = 0 - не выбран.
+ * не задан (черновик); analytic_set_id = 0 - не выбран.
  */
 export interface AccountMovementLineInput {
   account_id: string;
   amount: string;
-  counterparty_id: string;
+  analytic_set_id: string;
   note: string;
 }
 
 /**
  * AccountMovementInput - значения документа при создании/изменении; строки заменяют прежние целиком. date_time = 0 -
  * текущий момент. Поля нарушений: "date_time", "account_id", "lines[i].account_id", "lines[i].amount",
- * "lines[i].counterparty_id", "lines" (строк нет при разноске), "id" (документ в целом).
+ * "lines[i].analytic_set_id", "lines" (строк нет при разноске), "id" (документ в целом).
  */
 export interface AccountMovementInput {
   date_time: string;
@@ -155,7 +155,11 @@ export const AccountMovementLine: MessageFns<AccountMovementLine> = {
       id: isSet(object.id) ? globalThis.String(object.id) : "0",
       account: isSet(object.account) ? AccountRef.fromJSON(object.account) : undefined,
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
-      counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
+      analytic_set: isSet(object.analyticSet)
+        ? AnalyticSetRef.fromJSON(object.analyticSet)
+        : isSet(object.analytic_set)
+        ? AnalyticSetRef.fromJSON(object.analytic_set)
+        : undefined,
       note: isSet(object.note) ? globalThis.String(object.note) : "",
     };
   },
@@ -171,8 +175,8 @@ export const AccountMovementLine: MessageFns<AccountMovementLine> = {
     if (message.amount !== "0") {
       obj.amount = message.amount;
     }
-    if (message.counterparty !== undefined) {
-      obj.counterparty = CounterpartyRef.toJSON(message.counterparty);
+    if (message.analytic_set !== undefined) {
+      obj.analyticSet = AnalyticSetRef.toJSON(message.analytic_set);
     }
     if (message.note !== "") {
       obj.note = message.note;
@@ -286,10 +290,10 @@ export const AccountMovementLineInput: MessageFns<AccountMovementLineInput> = {
         ? globalThis.String(object.account_id)
         : "0",
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
-      counterparty_id: isSet(object.counterpartyId)
-        ? globalThis.String(object.counterpartyId)
-        : isSet(object.counterparty_id)
-        ? globalThis.String(object.counterparty_id)
+      analytic_set_id: isSet(object.analyticSetId)
+        ? globalThis.String(object.analyticSetId)
+        : isSet(object.analytic_set_id)
+        ? globalThis.String(object.analytic_set_id)
         : "0",
       note: isSet(object.note) ? globalThis.String(object.note) : "",
     };
@@ -303,8 +307,8 @@ export const AccountMovementLineInput: MessageFns<AccountMovementLineInput> = {
     if (message.amount !== "0") {
       obj.amount = message.amount;
     }
-    if (message.counterparty_id !== "0") {
-      obj.counterpartyId = message.counterparty_id;
+    if (message.analytic_set_id !== "0") {
+      obj.analyticSetId = message.analytic_set_id;
     }
     if (message.note !== "") {
       obj.note = message.note;
@@ -438,9 +442,7 @@ export const DeleteAccountMovementResponse: MessageFns<DeleteAccountMovementResp
  * account_movement_trans): движения по одному счету (шапка) с корреспондирующими счетами строк. Все счета - в валюте
  * счета шапки (составные FK). Разноска создает и проводит одну операцию главной книги "account_movement": на каждую
  * строку в порядке строк пара проводок - корр. счет строки -amount, счет шапки +amount; примечание строки - в
- * ledger_trans.note обеих проводок пары. Контрагент: в проводке корр. счета - контрагент строки, в проводке счета
- * шапки - действующий контрагент по умолчанию счета шапки; в проводку попадает только по счетам с действующим
- * признаком "вести по контрагентам".
+ * ledger_trans.note обеих проводок пары. Набор аналитик строки ставится в обе проводки пары.
  */
 export type AccountMovementServiceDefinition = typeof AccountMovementServiceDefinition;
 export const AccountMovementServiceDefinition = {
@@ -468,12 +470,12 @@ export const AccountMovementServiceDefinition = {
     /**
      * CreateAccountMovement добавляет неразнесенный документ. Нарушения возвращаются в ответе; при их наличии ничего
      * не сохраняется. При сохранении проверяются: дата, счет шапки (обязателен, известен, не виртуальный и не
-     * торговый), строки - сумма не 0, известные счет и контрагент, счет строки в валюте шапки, не виртуальный, не
+     * торговый), строки - сумма не 0, известные счет и набор аналитик, счет строки в валюте шапки, не виртуальный, не
      * торговый и не равен счету шапки; приход (amount > 0) с корр. счета с действующим признаком "денежный счет" -
      * нарушение error.account_movement_money_income {id} поля lines[i].account_id (перевод между денежными счетами
      * вводится в документе счета-отправителя расходом; счет шапки может быть любым; проверяется и при разноске).
-     * Пустой (0) счет строки допустим в черновике; полнота (счета строк, контрагенты по счетам "вести по
-     * контрагентам", хотя бы одна строка) - при разноске.
+     * Пустой (0) счет строки допустим в черновике; полнота (счета строк, хотя бы одна строка) - при
+     * разноске.
      */
     createAccountMovement: {
       name: "CreateAccountMovement",

@@ -30,7 +30,7 @@ const report = useFormViolationReport(form, {
   tr, root: formEl,
   captions: {
     header: {date_time: 'contract.payout.field.date_time', account_id: 'contract.payout.field.account'},
-    line: {salary_account_id: 'contract.payout.grid.salary', account_id: 'contract.payout.grid.account', counterparty_id: 'contract.payout.grid.counterparty', amount: 'contract.payout.grid.amount'},
+    line: {salary_account_id: 'contract.payout.grid.salary', account_id: 'contract.payout.grid.account', analytic_set_id: 'contract.payout.grid.analytic_set', amount: 'contract.payout.grid.amount'},
   },
 })
 const currentKey = ref<number | null>(null)
@@ -51,7 +51,7 @@ const browse = useBrowse()
 type Line = (typeof lines.value)[number]
 const browseHeaderAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setAccount)
 const browseLineAccount = (line: Line): Promise<void> => browse('accounts', form.loadAccounts, (id) => form.setLineAccount(line, id))
-const browseLineCounterparty = (line: Line): Promise<void> => browse('counterparties', form.loadCounterparties, (id) => form.setLineCounterparty(line, id))
+const browseLineAnalyticSet = (line: Line): Promise<void> => browse('analyticSets', form.loadAnalyticSets, (id) => form.setLineAnalyticSet(line, id))
 const browseSalary = (line: Line): Promise<void> => browse('salaryAccounts', form.loadSalaryAccounts, (id) => form.setSalary(line, id))
 
 async function onSubmit(): Promise<void> {
@@ -120,7 +120,7 @@ function onKeydown(e: KeyboardEvent): void {
             <th>{{ tr('contract.payout.grid.salary') }}</th>
             <th>{{ tr('contract.payout.grid.direction') }}</th>
             <th>{{ tr('contract.payout.grid.account') }}</th>
-            <th :title="tr('contract.payout.grid.counterparty_hint')">{{ tr('contract.payout.grid.counterparty') }}</th>
+            <th :title="tr('contract.payout.grid.analytic_set_hint')">{{ tr('contract.payout.grid.analytic_set') }}</th>
             <th class="num">{{ tr('contract.payout.grid.amount') }}</th>
             <th class="del"/>
           </tr>
@@ -131,7 +131,7 @@ function onKeydown(e: KeyboardEvent): void {
               <td>{{ form.salaryText(line.salary) }}</td>
               <td>{{ form.directionOf(line) }}</td>
               <td>{{ form.accountText(line.account) }}</td>
-              <td data-test="line-counterparty">{{ form.counterpartyText(line.counterparty) }}</td>
+              <td data-test="line-analytic-set">{{ form.analyticSetText(line.analyticSet) }}</td>
               <td class="num">{{ line.amount }} <span class="mark" data-test="amount-mark">{{ form.accountMark(line.account) }}</span></td>
               <td/>
             </template>
@@ -150,11 +150,11 @@ function onKeydown(e: KeyboardEvent): void {
                 <p v-if="form.lineError(line, 'account_id')" class="cell-error" role="alert">{{ form.lineError(line, 'account_id') }}</p>
               </td>
               <td>
-                <PickerSelect :model-value="line.counterparty" state-key="counterparty" :options="form.counterpartyChoices.value" :empty-label="tr('contract.payout.grid.counterparty_empty')" browsable
-                              :invalid="!!form.lineError(line, 'counterparty_id')" :aria-label="tr('contract.payout.grid.counterparty')"
-                              :title="form.lineError(line, 'counterparty_id') || tr('contract.payout.grid.counterparty_hint')"
-                              data-test="line-counterparty" @update:model-value="form.setLineCounterparty(line, $event)" @browse="browseLineCounterparty(line)"/>
-                <p v-if="form.lineError(line, 'counterparty_id')" class="cell-error" role="alert">{{ form.lineError(line, 'counterparty_id') }}</p>
+                <PickerSelect :model-value="line.analyticSet" state-key="analyticSet" :options="form.analyticSetChoices.value" :empty-label="tr('contract.payout.grid.analytic_set_empty')" browsable
+                              :invalid="!!form.lineError(line, 'analytic_set_id')" :aria-label="tr('contract.payout.grid.analytic_set')"
+                              :title="form.lineError(line, 'analytic_set_id') || tr('contract.payout.grid.analytic_set_hint')"
+                              data-test="line-analytic-set" @update:model-value="form.setLineAnalyticSet(line, $event)" @browse="browseLineAnalyticSet(line)"/>
+                <p v-if="form.lineError(line, 'analytic_set_id')" class="cell-error" role="alert">{{ form.lineError(line, 'analytic_set_id') }}</p>
               </td>
               <td>
                 <div class="with-mark">

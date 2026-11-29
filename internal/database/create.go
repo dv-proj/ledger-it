@@ -11,10 +11,10 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// seedRows - строки деревьев (план счетов и справочник контрагентов), добавляемые при создании БД.
+// seedRows - строки, добавляемые при создании БД: план счетов и значения аналитики COUNTERPARTY тестовых данных.
 type seedRows struct {
 	accounts       []accountRow
-	counterparties []counterpartyRow
+	analyticValues []ledger.ChartAnalyticValue
 }
 
 // now возвращает текущее время; переопределяется в тестах.
@@ -34,12 +34,11 @@ func (s *Service) Create(ctx context.Context, path Path, params CreateParams, op
 		return vs, nil
 	}
 	currencies := buildCurrencies(params.Language, params.Currency, params.TestData)
-	chart, counterpartyTree := ledger.DefaultChart(), ledger.DefaultCounterparties()
+	rows := seedRows{accounts: buildAccounts(ledger.DefaultChart(), params.Language)}
 	if params.TestData {
-		chart, counterpartyTree = ledger.TestChart(params.Currency.ID), ledger.TestCounterparties()
+		rows = seedRows{accounts: buildAccounts(ledger.TestChart(params.Currency.ID), params.Language),
+			analyticValues: ledger.TestCounterpartyValues()}
 	}
-	rows := seedRows{accounts: buildAccounts(chart, params.Language),
-		counterparties: buildCounterparties(counterpartyTree, params.Language)}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -166,11 +165,15 @@ func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []led
 	if err = seedItemCatalogs(ctx, tx, params.Language); err != nil {
 		return err
 	}
-	// Контрагенты раньше счетов: счета ссылаются на контрагента по умолчанию.
-	if err = seedCounterparties(ctx, tx, rows.counterparties); err != nil {
+	if err = seedAnalytics(ctx, tx, params.Language); err != nil {
 		return err
 	}
-	if err = seedAccounts(ctx, tx, rows.accounts, params.Currency.ID); err != nil {
+	// Значения аналитик и их наборы - раньше счетов: счета ссылаются на набор по умолчанию.
+	sets, err := seedCounterpartyValues(ctx, tx, params.Language, rows.analyticValues)
+	if err != nil {
+		return err
+	}
+	if err = seedAccounts(ctx, tx, rows.accounts, params.Currency.ID, sets); err != nil {
 		return err
 	}
 	if err = seedPeriodCloseSetting(ctx, tx, rows.accounts); err != nil {
@@ -200,18 +203,28 @@ func seedCurrencies(ctx context.Context, tx *sql.Tx, currencies []ledger.Currenc
 	return nil
 }
 
-func seedAccounts(ctx context.Context, tx *sql.Tx, accounts []accountRow, defaultCurrency ledger.CurrencyID) error {
+// seedAccounts добавляет счета плана; набор по умолчанию счета ищется в sets по полному коду значения
+// (accountRow.DefaultAnalyticValue).
+func seedAccounts(ctx context.Context, tx *sql.Tx, accounts []accountRow, defaultCurrency ledger.CurrencyID,
+	sets map[string]ledger.AnalyticSetID) error {
 	for _, a := range accounts {
 		currency := defaultCurrency
 		if a.Currency != "" {
 			currency = a.Currency
 		}
+		var set ledger.AnalyticSetID
+		if a.DefaultAnalyticValue != "" {
+			var ok bool
+			if set, ok = sets[a.DefaultAnalyticValue]; !ok {
+				return fmt.Errorf("seed account %q: analytic value %q not found", a.FullCode, a.DefaultAnalyticValue)
+			}
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, balance, account_kind_id,
-			 counterparty_required, money_account, default_counterparty_id)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, (SELECT id FROM counterparty WHERE full_code = ?))`,
+			 money_account, default_analytic_set_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
 			a.Lft, a.Rgt, a.Level, string(a.Code), a.FullCode, a.Name, string(currency), string(a.Kind),
-			a.CounterpartyRequired.DBValue(), a.MoneyAccount.DBValue(), nullIfEmpty(a.DefaultCounterparty)); err != nil {
+			a.MoneyAccount.DBValue(), nullableID(int64(set))); err != nil {
 			return fmt.Errorf("seed account %q: %w", a.FullCode, err)
 		}
 	}
@@ -234,17 +247,6 @@ func seedPeriodCloseSetting(ctx context.Context, tx *sql.Tx, accounts []accountR
 		VALUES (1, (SELECT id FROM ledger_accounts WHERE full_code = ?), (SELECT id FROM ledger_accounts WHERE full_code = ?))`,
 		nullIfEmpty(roles[ledger.PeriodCloseIncome]), nullIfEmpty(roles[ledger.PeriodCloseExpense])); err != nil {
 		return fmt.Errorf("seed period close setting: %w", err)
-	}
-	return nil
-}
-
-func seedCounterparties(ctx context.Context, tx *sql.Tx, rows []counterpartyRow) error {
-	for _, c := range rows {
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO counterparty (lft, rgt, level, code, full_code, name) VALUES (?, ?, ?, ?, ?, ?)`,
-			c.Lft, c.Rgt, c.Level, string(c.Code), c.FullCode, c.Name); err != nil {
-			return fmt.Errorf("seed counterparty %q: %w", c.FullCode, err)
-		}
 	}
 	return nil
 }

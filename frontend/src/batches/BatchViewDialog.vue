@@ -29,7 +29,7 @@ const lines = computed<LineRow[]>(() => {
 onMounted(async () => {
   try {
     const res = await batchService.listBatches({
-      date_from: '0', date_to: '0', account_id: '0', counterparty_id: '0', posted: PostedFilter.POSTED_FILTER_UNSPECIFIED, operation_ids: [], number: props.batchId,
+      date_from: '0', date_to: '0', account_id: '0', analytic_set_id: '0', posted: PostedFilter.POSTED_FILTER_UNSPECIFIED, operation_ids: [], number: props.batchId,
     })
     batch.value = res.batches.find((b) => b.id === props.batchId) ?? null
     loaded.value = true
@@ -67,7 +67,7 @@ onMounted(async () => {
             <th>{{ t('batches.grid.currency') }}</th>
             <th class="num">{{ t('batches.grid.debit') }}</th>
             <th class="num">{{ t('batches.grid.credit') }}</th>
-            <th>{{ t('batches.grid.counterparty') }}</th>
+            <th>{{ t('batches.grid.analytic_set') }}</th>
             <th>{{ t('batches.grid.location') }}</th>
             <th>{{ t('batches.grid.item') }}</th>
             <th class="num">{{ t('batches.grid.qty') }}</th>
@@ -80,7 +80,7 @@ onMounted(async () => {
             <td>{{ l.currency }}</td>
             <td class="num">{{ l.debit }}</td>
             <td class="num">{{ l.credit }}</td>
-            <td>{{ l.counterparty }}</td>
+            <td>{{ l.analyticSet }}</td>
             <td>{{ l.location }}</td>
             <td>{{ l.item }}</td>
             <td class="num">{{ l.qty }}</td>

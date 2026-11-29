@@ -167,8 +167,8 @@ func ContractAmendInputViolations(c Contract, dateTime int64, terms ContractTerm
 }
 
 // LockedTermsViolations возвращает нарушения изменения договора cur после проведения открытия (состояние не
-// «Черновик»): кроме примечания ничего не меняется - условия меняет операция «Изменение условий», а контрагент, вид,
-// валюта, дата начала, счет вклада и счет кредита не меняются никогда. Нулевые контрагент, вид и валюта, а также не
+// «Черновик»): кроме примечания ничего не меняется - условия меняет операция «Изменение условий», а набор аналитик, вид,
+// валюта, дата начала, счет вклада и счет кредита не меняются никогда. Нулевые набор аналитик, вид и валюта, а также не
 // заданные блоки вклада, работы и кредита считаются неизменными.
 func LockedTermsViolations(cur Contract, in ContractInput) []Violation {
 	if cur.State.ID == ContractDraft {
@@ -180,7 +180,7 @@ func LockedTermsViolations(cur Contract, in ContractInput) []Violation {
 			vs = append(vs, ContractTermsLocked(field, cur.ID))
 		}
 	}
-	lock(in.CounterpartyID != 0 && in.CounterpartyID != cur.Counterparty.ID, FieldContractCounterparty)
+	lock(in.AnalyticSetID != 0 && in.AnalyticSetID != cur.AnalyticSet.ID, FieldContractAnalyticSet)
 	lock(in.Kind != "" && in.Kind != cur.Kind.ID, FieldContractKind)
 	lock(in.Currency != "" && in.Currency != cur.Currency.ID, FieldContractCurrency)
 	lock(in.DateStart != cur.DateStart, FieldContractDateStart)

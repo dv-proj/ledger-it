@@ -31,7 +31,7 @@ const columns = [
   {key: 'name', defaultWidth: 240, minWidth: 40},
   {key: 'direction', defaultWidth: 130, minWidth: 40},
   {key: 'account', defaultWidth: 240, minWidth: 40},
-  {key: 'counterparty', defaultWidth: 200, minWidth: 40},
+  {key: 'analyticSet', defaultWidth: 200, minWidth: 40},
   {key: 'currency', defaultWidth: 90, minWidth: 40},
   {key: 'used', defaultWidth: 80, minWidth: 40},
 ]
@@ -39,8 +39,8 @@ const {colStyle, tableStyle, resizerProps} = useColumnWidths('salary_accounts', 
 
 const tableEl = ref<HTMLElement | null>(null)
 const focusTable = (): void => void nextTick(() => tableEl.value?.focus())
-const counterpartyText = (s: SalaryAccount): string =>
-  s.counterparty && s.counterparty.id !== '0' ? [s.counterparty.full_code.split('~').join(shell.codeSeparator.value), s.counterparty.name].filter(Boolean).join(' ') : ''
+const analyticSetText = (s: SalaryAccount): string =>
+  s.analytic_set && s.analytic_set.id !== '0' ? [s.analytic_set.code.split('~').join(shell.codeSeparator.value), s.analytic_set.name].filter(Boolean).join(' ') : ''
 const accountText = (s: SalaryAccount): string =>
   s.account && s.account.id !== '0' ? [s.account.full_code.split('~').join(shell.codeSeparator.value), s.account.name].filter(Boolean).join(' ') : ''
 
@@ -114,7 +114,7 @@ function onTableKeydown(e: KeyboardEvent): void {
             <th class="resizable">{{ t('salary.column.name') }}<span class="col-resizer" v-bind="resizerProps('name')"/></th>
             <th class="resizable">{{ t('salary.column.direction') }}<span class="col-resizer" v-bind="resizerProps('direction')"/></th>
             <th class="resizable">{{ t('salary.column.account') }}<span class="col-resizer" v-bind="resizerProps('account')"/></th>
-            <th class="resizable">{{ t('salary.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
+            <th class="resizable">{{ t('salary.column.analytic_set') }}<span class="col-resizer" v-bind="resizerProps('analyticSet')"/></th>
             <th class="resizable">{{ t('salary.column.currency') }}<span class="col-resizer" v-bind="resizerProps('currency')"/></th>
             <th class="resizable mark">{{ t('salary.column.used') }}<span class="col-resizer" v-bind="resizerProps('used')"/></th>
           </tr>
@@ -125,7 +125,7 @@ function onTableKeydown(e: KeyboardEvent): void {
             <td>{{ s.name }}</td>
             <td>{{ directionLabel(s.direction) }}</td>
             <td>{{ accountText(s) }}</td>
-            <td>{{ counterpartyText(s) }}</td>
+            <td>{{ analyticSetText(s) }}</td>
             <td>{{ s.currency?.id ?? '' }}</td>
             <td class="mark" :title="s.in_use ? t('salary.used') : undefined" :aria-label="s.in_use ? t('salary.used') : undefined">{{ s.in_use ? '✓' : '' }}</td>
           </tr>

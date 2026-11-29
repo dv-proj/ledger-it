@@ -1,21 +1,21 @@
 import {flushPromises} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {accountService, counterpartyService, databaseService, exchangeRateService, itemService, locationService, salesService} from '@/api/rpc'
+import {accountService, analyticService, databaseService, exchangeRateService, itemService, locationService, salesService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {toStamp} from '@/format/datetime'
 import {useShell} from '@/shell/store'
 import {useSalesForm} from './salesForm'
-import {counterparties, exchangeAccounts, itemList, locationList, sales, salesLine, settings, violation} from './testData'
+import {analyticSets, exchangeAccounts, itemList, locationList, sales, salesLine, settings, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listAccounts: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   locationService: {listLocations: vi.fn()},
   itemService: {listItems: vi.fn()},
-  salesService: {resolveSalesDefaults: vi.fn(), createSalesTable: vi.fn(), updateSalesTable: vi.fn(), postSalesTable: vi.fn(), unpostSalesTable: vi.fn()},
+  salesService: {createSalesTable: vi.fn(), updateSalesTable: vi.fn(), postSalesTable: vi.fn(), unpostSalesTable: vi.fn()},
   exchangeRateService: {resolveRate: vi.fn()},
 }))
 
@@ -33,10 +33,9 @@ describe('useSalesForm', () => {
     useDialogs().closeMessage()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: itemList})
-    vi.mocked(salesService.resolveSalesDefaults).mockResolvedValue({account: undefined, currency: undefined})
     vi.mocked(exchangeRateService.resolveRate).mockResolvedValue({found: true, from_amount: '1', to_amount: '130'})
     await useShell().refreshSettings()
   })
@@ -57,7 +56,7 @@ describe('useSalesForm', () => {
     form.addLine() // пустая строка не отправляется
     await form.submit()
     const input = vi.mocked(salesService.createSalesTable).mock.calls[0]![0]
-    expect(input).toMatchObject({account_id: '4', counterparty_id: '0', location_id: '0', location_amount: '1050'})
+    expect(input).toMatchObject({account_id: '4', analytic_set_id: '0', location_id: '0', location_amount: '1050'})
     expect(input.lines).toEqual([{item_id: '5', qty: '2500', amount: '1050'}])
   })
 
@@ -81,20 +80,12 @@ describe('useSalesForm', () => {
     expect(form.buildInput().input.location_amount).toBe(form.linesSumMinor.value)
   })
 
-  it('does not ask the backend for defaults in view-only mode and ignores a stale answer', async () => {
-    const form = await make(sales('1', {posted: true}))
-    await form.setCounterparty('3')
-    expect(salesService.resolveSalesDefaults).not.toHaveBeenCalled()
-
-    const editable = await make(sales('2', {account: undefined, currency: undefined}))
-    let release: (v: Awaited<ReturnType<typeof salesService.resolveSalesDefaults>>) => void = () => {}
-    vi.mocked(salesService.resolveSalesDefaults).mockReturnValueOnce(new Promise((r) => (release = r)))
-    const slow = editable.setCounterparty('1')
-    vi.mocked(salesService.resolveSalesDefaults).mockResolvedValueOnce({account: {id: '3', full_code: '10~02', name: 'Som'}, currency: undefined})
-    await editable.setCounterparty('3')
-    release({account: {id: '4', full_code: '20', name: 'Bank'}, currency: undefined})
-    await slow
-    expect(editable.account.value).toBe('3')
+  it('keeps the header account empty on an analytic set change', async () => {
+    const form = await make(sales('2', {account: undefined, currency: undefined}))
+    form.setAnalyticSet('3')
+    await flushPromises()
+    expect(form.analyticSet.value).toBe('3')
+    expect(form.account.value).toBe('')
   })
 
   it('maps posting violations by sales_field and lists the ones without a field', async () => {

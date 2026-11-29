@@ -2,7 +2,7 @@ import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {PostedFilter} from '@/api/gen/batch'
 import * as shellApi from '@/api/shell'
-import {accountService, batchService, counterpartyService, databaseService, inventService, itemService, locationService} from '@/api/rpc'
+import {accountService, batchService, analyticService, databaseService, inventService, itemService, locationService} from '@/api/rpc'
 import {batchFocusRequest} from '@/batches/focusRequest'
 import {batch as glBatch} from '@/batches/testData'
 import {useDialogs} from '@/dialogs/store'
@@ -12,18 +12,18 @@ import {useTabs} from '@/tabs/store'
 import {INVENT_FILTER_DEBOUNCE_MS, resetInventFilter} from './inventList'
 import {postInventNewRequest} from './newRequest'
 import InventTab from './InventTab.vue'
-import {correctionJournal, counterparties, exchangeAccounts, itemList, journal, locationList, settings, transferJournal, violation} from './testData'
+import {correctionJournal, analyticSets, exchangeAccounts, itemList, journal, locationList, settings, transferJournal, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listAccounts: vi.fn()},
   batchService: {listBatches: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   locationService: {listLocations: vi.fn()},
   itemService: {listItems: vi.fn()},
   inventService: {
-    listInventJournals: vi.fn(), listInventOperations: vi.fn(), resolveInventDefaults: vi.fn(), createInventJournal: vi.fn(), updateInventJournal: vi.fn(),
+    listInventJournals: vi.fn(), listInventOperations: vi.fn(), createInventJournal: vi.fn(), updateInventJournal: vi.fn(),
     deleteInventJournal: vi.fn(), postInventJournal: vi.fn(), unpostInventJournal: vi.fn(),
   },
 }))
@@ -63,7 +63,7 @@ describe('InventTab', () => {
     dialogs.answerConfirm(false)
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: itemList})
     vi.mocked(inventService.listInventOperations).mockResolvedValue({operations: [{id: 'income', label: 'Receipt'}, {id: 'transfer', label: 'Transfer'}, {id: 'writeoff', label: 'Writeoff'}, {id: 'correction', label: 'Correction'}]})
@@ -85,7 +85,7 @@ describe('InventTab', () => {
 
   it('renders the columns in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Operation', 'Counterparty', 'Location', 'Paired entries account', 'Amount', 'GL entry', 'Note'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Operation', 'Analytics', 'Location', 'Paired entries account', 'Amount', 'GL entry', 'Note'])
     const rows = rowsOf(w)
     expect(rows).toHaveLength(2)
     expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['Receipt', 'A Alpha', 'W1 Main warehouse', '20 Bank', '10,50 $', 'Not posted', 'note1'])

@@ -59,9 +59,9 @@ type AccountActivityLine struct {
 	Account  AccountRef
 	Currency Currency
 	Amount   Amount
-	// Counterparty - контрагент; нулевой ID - не выбран.
-	Counterparty CounterpartyRef
-	Note         string
+	// AnalyticSet - набор аналитик; нулевой ID - не выбран.
+	AnalyticSet AnalyticSetRef
+	Note        string
 	// Location и Item - место хранения и номенклатура; нулевой ID - нет.
 	Location LocationRef
 	Item     LineItem

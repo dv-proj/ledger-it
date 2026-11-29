@@ -33,10 +33,10 @@ func TestListNearestContractOperations(t *testing.T) {
 	env := newContractEnv(t)
 	env.contract.ListNearestContractOperationsMock.Expect(minimock.AnyContext, true).Return([]ledger.NearestContractOperation{
 		{ContractID: 3, Kind: ledger.ContractKind{ID: ledger.ContractKindLoan, Label: "Loan"},
-			Counterparty: ledger.CounterpartyRef{ID: 4, FullCode: "BNK", Name: "Bank"}, Note: "n",
+			AnalyticSet: ledger.AnalyticSetRef{ID: 4, Code: "BNK", Name: "Bank"}, Note: "n",
 			Operation: ledger.ContractOpPayment, Date: 20260215, Overdue: true}}, nil)
 	resp := env.call(ledgerpb.ContractServiceListNearestContractOperationsMethod, `{"notify_only":true}`)
-	for _, want := range []string{`"contract_id":"3"`, `"id":"loan"`, `"full_code":"BNK"`, `"note":"n"`, `"date":"20260215"`,
+	for _, want := range []string{`"contract_id":"3"`, `"id":"loan"`, `"code":"BNK"`, `"note":"n"`, `"date":"20260215"`,
 		`"overdue":true`, `"operation_id":"payment"`} {
 		if resp.Error != nil || !strings.Contains(string(resp.Result), want) {
 			t.Errorf("nearest: %s, %+v, want %s", resp.Result, resp.Error, want)

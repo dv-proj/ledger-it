@@ -10,10 +10,13 @@ export const protobufPackage = "ledger";
 
 export const protobufFileName = "common.proto";
 
-/** CounterpartyRef - краткие сведения о контрагенте в проводке. */
-export interface CounterpartyRef {
+/**
+ * AnalyticSetRef - краткие сведения о наборе (комбинации) значений аналитик в проводке или документе. code и name -
+ * полные коды и названия значений набора в порядке приоритета аналитик через "; ".
+ */
+export interface AnalyticSetRef {
   id: string;
-  full_code: string;
+  code: string;
   name: string;
 }
 
@@ -93,26 +96,22 @@ export interface AccountRef {
   name: string;
 }
 
-export const CounterpartyRef: MessageFns<CounterpartyRef> = {
-  fromJSON(object: any): CounterpartyRef {
+export const AnalyticSetRef: MessageFns<AnalyticSetRef> = {
+  fromJSON(object: any): AnalyticSetRef {
     return {
       id: isSet(object.id) ? globalThis.String(object.id) : "0",
-      full_code: isSet(object.fullCode)
-        ? globalThis.String(object.fullCode)
-        : isSet(object.full_code)
-        ? globalThis.String(object.full_code)
-        : "",
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
       name: isSet(object.name) ? globalThis.String(object.name) : "",
     };
   },
 
-  toJSON(message: CounterpartyRef): unknown {
+  toJSON(message: AnalyticSetRef): unknown {
     const obj: any = {};
     if (message.id !== "0") {
       obj.id = message.id;
     }
-    if (message.full_code !== "") {
-      obj.fullCode = message.full_code;
+    if (message.code !== "") {
+      obj.code = message.code;
     }
     if (message.name !== "") {
       obj.name = message.name;

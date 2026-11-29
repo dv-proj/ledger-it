@@ -33,8 +33,8 @@ type salaryAccountJSON struct {
 	Currency  *currencyJSON  `json:"currency"`
 	Direction string         `json:"direction"`
 	InUse     bool           `json:"in_use"`
-	// Counterparty - контрагент по умолчанию; nil - не задан.
-	Counterparty *accountRefJSON `json:"counterparty"`
+	// AnalyticSet - набор аналитик по умолчанию; nil - не задан.
+	AnalyticSet *analyticSetRefJSON `json:"analytic_set"`
 }
 
 type salaryAccountResultJSON struct {
@@ -44,13 +44,13 @@ type salaryAccountResultJSON struct {
 
 func storedSalaryAccount() ledger.SalaryAccount {
 	return ledger.SalaryAccount{ID: 3, Name: "Salary", Direction: ledger.SalaryAccrual, InUse: true,
-		Counterparty: ledger.CounterpartyRef{ID: 2, FullCode: "P~F", Name: "Friend"},
-		Account:      ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 7, FullCode: "4~1", Name: "Income"}, Currency: usd}}
+		AnalyticSet: ledger.AnalyticSetRef{ID: 2, Code: "P~F", Name: "Friend"},
+		Account:     ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 7, FullCode: "4~1", Name: "Income"}, Currency: usd}}
 }
 
-const salaryAccountInputJSON = `{"name":"Salary","account_id":7,"direction":"SALARY_DIRECTION_ACCRUAL","counterparty_id":2}`
+const salaryAccountInputJSON = `{"name":"Salary","account_id":7,"direction":"SALARY_DIRECTION_ACCRUAL","analytic_set_id":2}`
 
-var wantSalaryAccountInput = ledger.SalaryAccountInput{Name: "Salary", AccountID: 7, Direction: ledger.SalaryAccrual, CounterpartyID: 2}
+var wantSalaryAccountInput = ledger.SalaryAccountInput{Name: "Salary", AccountID: 7, Direction: ledger.SalaryAccrual, AnalyticSetID: 2}
 
 func decodeSalaryAccountResult(t *testing.T, resp rpcResponse) salaryAccountResultJSON {
 	t.Helper()
@@ -73,10 +73,10 @@ func TestListAndGetSalaryAccounts(t *testing.T) {
 	}
 	a := list.SalaryAccounts[0]
 	if a.ID != 3 || a.Name != "Salary" || a.Account != (accountRefJSON{7, "4~1", "Income"}) || a.Currency == nil || a.Currency.ID != "USD" ||
-		a.Direction != "SALARY_DIRECTION_ACCRUAL" || !a.InUse || a.Counterparty == nil || *a.Counterparty != (accountRefJSON{2, "P~F", "Friend"}) {
+		a.Direction != "SALARY_DIRECTION_ACCRUAL" || !a.InUse || a.AnalyticSet == nil || *a.AnalyticSet != (analyticSetRefJSON{2, "P~F", "Friend"}) {
 		t.Errorf("accrual = %+v", a)
 	}
-	if b := list.SalaryAccounts[1]; b.Direction != "SALARY_DIRECTION_DEDUCTION" || b.Account.ID != 0 || b.Currency != nil || b.InUse || b.Counterparty != nil {
+	if b := list.SalaryAccounts[1]; b.Direction != "SALARY_DIRECTION_DEDUCTION" || b.Account.ID != 0 || b.Currency != nil || b.InUse || b.AnalyticSet != nil {
 		t.Errorf("deduction = %+v", b)
 	}
 	var one salaryAccountJSON

@@ -15,7 +15,7 @@ const {params, rows} = report
 // Столбцы таблицы: стабильные ключи для сохранения ширин
 const columns = [
   {key: 'kind', defaultWidth: 140, minWidth: 40},
-  {key: 'counterparty', defaultWidth: 240, minWidth: 40},
+  {key: 'analyticSet', defaultWidth: 240, minWidth: 40},
   {key: 'note', defaultWidth: 280, minWidth: 40},
   {key: 'date', defaultWidth: 170, minWidth: 40},
   {key: 'operation', defaultWidth: 200, minWidth: 40},
@@ -58,7 +58,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         <thead>
         <tr>
           <th class="resizable">{{ t('report.contract_operations.column.kind') }}<span class="col-resizer" v-bind="resizerProps('kind')"/></th>
-          <th class="resizable">{{ t('report.contract_operations.column.counterparty') }}<span class="col-resizer" v-bind="resizerProps('counterparty')"/></th>
+          <th class="resizable">{{ t('report.contract_operations.column.analytic_set') }}<span class="col-resizer" v-bind="resizerProps('analyticSet')"/></th>
           <th class="resizable">{{ t('report.contract_operations.column.note') }}<span class="col-resizer" v-bind="resizerProps('note')"/></th>
           <th class="resizable">{{ t('report.contract_operations.column.date') }}<span class="col-resizer" v-bind="resizerProps('date')"/></th>
           <th class="resizable">{{ t('report.contract_operations.column.operation') }}<span class="col-resizer" v-bind="resizerProps('operation')"/></th>
@@ -67,7 +67,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
         <tbody>
         <tr v-for="r in rows" :key="r.key" data-test="operation">
           <td>{{ r.kind }}</td>
-          <td>{{ r.counterparty }}</td>
+          <td>{{ r.analyticSet }}</td>
           <td>{{ r.note }}</td>
           <td class="date-notify" :class="{overdue: r.overdue}" data-test="date">{{ r.date }}</td>
           <td data-test="op-name">{{ r.operation }}</td>

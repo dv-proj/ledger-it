@@ -121,7 +121,7 @@ describe('AccountDeleteDialog', () => {
     expect(accountService.deleteAccount).toHaveBeenCalledWith({id: '2', target_account_id: '1'})
     expect(w.emitted('deleted')).toEqual([['1']])
     expect(revisionOf('accounts')).toBe(1)
-    expect(revisionOf('counterparties')).toBe(1)
+    expect(revisionOf('analyticSets')).toBe(1)
     expect(revisionOf('itemGroups')).toBe(1)
   })
 })

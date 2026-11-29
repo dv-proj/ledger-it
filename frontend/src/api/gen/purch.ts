@@ -6,7 +6,7 @@
 
 /* eslint-disable */
 import { BatchLineItem, PostedFilter, postedFilterFromJSON, postedFilterToJSON } from "./batch";
-import { AccountRef, CounterpartyRef, Currency, LocationRef, Violation } from "./common";
+import { AccountRef, AnalyticSetRef, Currency, LocationRef, Violation } from "./common";
 
 export const protobufPackage = "ledger";
 
@@ -18,7 +18,7 @@ export interface ListPurchTablesRequest {
   date_from: string;
   date_to: string;
   /** Поставщик (или любой его подчиненный); 0 - любой. */
-  counterparty_id: string;
+  analytic_set_id: string;
   /** Склад; 0 - любой. */
   location_id: string;
   /** Фильтр по признаку разноски. */
@@ -73,8 +73,8 @@ export interface PurchTable {
   date_time: string;
   note: string;
   /** Поставщик; пусто (id = 0), если не задан. */
-  counterparty:
-    | CounterpartyRef
+  analytic_set:
+    | AnalyticSetRef
     | undefined;
   /** Склад; пусто (id = 0), если не выбран. */
   location: LocationRef | undefined;
@@ -119,13 +119,13 @@ export interface PurchLineInput {
 
 /**
  * PurchTableInput - значения закупки при создании/изменении; строки заменяют прежние целиком. date_time = 0 - текущий
- * момент. Пустой (0) счет шапки при заданном поставщике подставляется по умолчанию. location_amount учитывается
+ * момент. location_amount учитывается
  * только при разных валютах счета шапки и счета склада, иначе вычисляется (равна сумме строк).
  */
 export interface PurchTableInput {
   date_time: string;
   note: string;
-  counterparty_id: string;
+  analytic_set_id: string;
   location_id: string;
   account_id: string;
   lines: PurchLineInput[];
@@ -141,10 +141,8 @@ export interface PurchTableIdRequest {
   id: string;
 }
 
-/** ResolvePurchDefaultsRequest - поставщик и номенклатуры, для которых нужны значения по умолчанию. */
+/** ResolvePurchDefaultsRequest - номенклатуры, для которых нужны значения по умолчанию. */
 export interface ResolvePurchDefaultsRequest {
-  /** 0 - поставщика нет. */
-  counterparty_id: string;
   item_ids: string[];
 }
 
@@ -159,19 +157,16 @@ export interface PurchItemDefault {
 }
 
 export interface ResolvePurchDefaultsResponse {
-  /** Счет шапки по умолчанию; пусто, если не задан. */
-  account: AccountRef | undefined;
-  currency: Currency | undefined;
   items: PurchItemDefault[];
 }
 
 /**
  * PurchTableResult - итог создания/изменения/разноски/отмены: закупка в актуальном виде либо нарушения. Поля
- * нарушений: "date_time", "counterparty_id", "location_id", "account_id" (счет шапки), "location_amount", "lines"
+ * нарушений: "date_time", "analytic_set_id", "location_id", "account_id" (счет шапки), "location_amount", "lines"
  * (закупка в целом), "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" (i - номер строки в отправленном списке,
  * с 0), "id" (закупка в целом). У нарушений проводок разноски в params["purch_field"] указано поле закупки, которое
- * нужно исправить. Ключи (параметры в скобках): error.purch_date_invalid, error.purch_counterparty_unknown {id},
- * error.purch_counterparty_required, error.purch_location_unknown {id}, error.purch_location_required,
+ * нужно исправить. Ключи (параметры в скобках): error.purch_date_invalid, error.purch_analytic_set_unknown {id},
+ * error.purch_analytic_set_required, error.purch_location_unknown {id}, error.purch_location_required,
  * error.location_account_required (поле "location_id"), error.purch_account_unknown {id},
  * error.purch_account_invalid {id} (виртуальный или торговый счет), error.purch_account_required,
  * error.purch_item_unknown {id}, error.purch_posted, error.purch_already_posted, error.purch_not_posted,
@@ -203,10 +198,10 @@ export const ListPurchTablesRequest: MessageFns<ListPurchTablesRequest> = {
         : isSet(object.date_to)
         ? globalThis.String(object.date_to)
         : "0",
-      counterparty_id: isSet(object.counterpartyId)
-        ? globalThis.String(object.counterpartyId)
-        : isSet(object.counterparty_id)
-        ? globalThis.String(object.counterparty_id)
+      analytic_set_id: isSet(object.analyticSetId)
+        ? globalThis.String(object.analyticSetId)
+        : isSet(object.analytic_set_id)
+        ? globalThis.String(object.analytic_set_id)
         : "0",
       location_id: isSet(object.locationId)
         ? globalThis.String(object.locationId)
@@ -226,8 +221,8 @@ export const ListPurchTablesRequest: MessageFns<ListPurchTablesRequest> = {
     if (message.date_to !== "0") {
       obj.dateTo = message.date_to;
     }
-    if (message.counterparty_id !== "0") {
-      obj.counterpartyId = message.counterparty_id;
+    if (message.analytic_set_id !== "0") {
+      obj.analyticSetId = message.analytic_set_id;
     }
     if (message.location_id !== "0") {
       obj.locationId = message.location_id;
@@ -308,7 +303,11 @@ export const PurchTable: MessageFns<PurchTable> = {
         ? globalThis.String(object.date_time)
         : "0",
       note: isSet(object.note) ? globalThis.String(object.note) : "",
-      counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
+      analytic_set: isSet(object.analyticSet)
+        ? AnalyticSetRef.fromJSON(object.analyticSet)
+        : isSet(object.analytic_set)
+        ? AnalyticSetRef.fromJSON(object.analytic_set)
+        : undefined,
       location: isSet(object.location) ? LocationRef.fromJSON(object.location) : undefined,
       account: isSet(object.account) ? AccountRef.fromJSON(object.account) : undefined,
       currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
@@ -355,8 +354,8 @@ export const PurchTable: MessageFns<PurchTable> = {
     if (message.note !== "") {
       obj.note = message.note;
     }
-    if (message.counterparty !== undefined) {
-      obj.counterparty = CounterpartyRef.toJSON(message.counterparty);
+    if (message.analytic_set !== undefined) {
+      obj.analyticSet = AnalyticSetRef.toJSON(message.analytic_set);
     }
     if (message.location !== undefined) {
       obj.location = LocationRef.toJSON(message.location);
@@ -455,10 +454,10 @@ export const PurchTableInput: MessageFns<PurchTableInput> = {
         ? globalThis.String(object.date_time)
         : "0",
       note: isSet(object.note) ? globalThis.String(object.note) : "",
-      counterparty_id: isSet(object.counterpartyId)
-        ? globalThis.String(object.counterpartyId)
-        : isSet(object.counterparty_id)
-        ? globalThis.String(object.counterparty_id)
+      analytic_set_id: isSet(object.analyticSetId)
+        ? globalThis.String(object.analyticSetId)
+        : isSet(object.analytic_set_id)
+        ? globalThis.String(object.analytic_set_id)
         : "0",
       location_id: isSet(object.locationId)
         ? globalThis.String(object.locationId)
@@ -489,8 +488,8 @@ export const PurchTableInput: MessageFns<PurchTableInput> = {
     if (message.note !== "") {
       obj.note = message.note;
     }
-    if (message.counterparty_id !== "0") {
-      obj.counterpartyId = message.counterparty_id;
+    if (message.analytic_set_id !== "0") {
+      obj.analyticSetId = message.analytic_set_id;
     }
     if (message.location_id !== "0") {
       obj.locationId = message.location_id;
@@ -549,24 +548,18 @@ export const PurchTableIdRequest: MessageFns<PurchTableIdRequest> = {
 export const ResolvePurchDefaultsRequest: MessageFns<ResolvePurchDefaultsRequest> = {
   fromJSON(object: any): ResolvePurchDefaultsRequest {
     return {
-      counterparty_id: isSet(object.counterpartyId)
-        ? globalThis.String(object.counterpartyId)
-        : isSet(object.counterparty_id)
-        ? globalThis.String(object.counterparty_id)
-        : "0",
       item_ids: globalThis.Array.isArray(object?.itemIds)
         ? object.itemIds.map((e: any) => globalThis.String(e))
         : globalThis.Array.isArray(object?.item_ids)
-        ? object.item_ids.map((e: any) => globalThis.String(e))
+        ? object.item_ids.map((e: any) =>
+          globalThis.String(e)
+        )
         : [],
     };
   },
 
   toJSON(message: ResolvePurchDefaultsRequest): unknown {
     const obj: any = {};
-    if (message.counterparty_id !== "0") {
-      obj.counterpartyId = message.counterparty_id;
-    }
     if (message.item_ids?.length) {
       obj.itemIds = message.item_ids;
     }
@@ -605,8 +598,6 @@ export const PurchItemDefault: MessageFns<PurchItemDefault> = {
 export const ResolvePurchDefaultsResponse: MessageFns<ResolvePurchDefaultsResponse> = {
   fromJSON(object: any): ResolvePurchDefaultsResponse {
     return {
-      account: isSet(object.account) ? AccountRef.fromJSON(object.account) : undefined,
-      currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
       items: globalThis.Array.isArray(object?.items)
         ? object.items.map((e: any) => PurchItemDefault.fromJSON(e))
         : [],
@@ -615,12 +606,6 @@ export const ResolvePurchDefaultsResponse: MessageFns<ResolvePurchDefaultsRespon
 
   toJSON(message: ResolvePurchDefaultsResponse): unknown {
     const obj: any = {};
-    if (message.account !== undefined) {
-      obj.account = AccountRef.toJSON(message.account);
-    }
-    if (message.currency !== undefined) {
-      obj.currency = Currency.toJSON(message.currency);
-    }
     if (message.items?.length) {
       obj.items = message.items.map((e) => PurchItemDefault.toJSON(e));
     }
@@ -697,8 +682,8 @@ export const PurchServiceDefinition = {
       options: {},
     },
     /**
-     * ResolvePurchDefaults подбирает значения по умолчанию для ввода (без сохранения): счет шапки - действующий счет
-     * источника поступлений поставщика; признак "сразу в расход" по номенклатуре.
+     * ResolvePurchDefaults подбирает значения по умолчанию для ввода (без сохранения): признак "сразу в расход" по
+     * номенклатуре.
      */
     resolvePurchDefaults: {
       name: "ResolvePurchDefaults",
@@ -709,8 +694,7 @@ export const PurchServiceDefinition = {
       options: {},
     },
     /**
-     * CreatePurchTable добавляет неразнесенную закупку. Пустой счет шапки заполняется по умолчанию (как
-     * ResolvePurchDefaults); amount_sum вычисляется (сумма amount строк); location_amount при одной валюте шапки и склада
+     * CreatePurchTable добавляет неразнесенную закупку. amount_sum вычисляется (сумма amount строк); location_amount при одной валюте шапки и склада
      * (или без склада) равна amount_sum. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется. Здесь
      * проверяется структура (даты, неизвестные id, виртуальные и торговые счета); полнота и баланс - при разноске.
      */

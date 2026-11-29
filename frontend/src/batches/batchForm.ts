@@ -2,7 +2,7 @@ import {computed, ref} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {Batch, BatchLine} from '@/api/gen/batch'
 import type {Violation} from '@/api/gen/common'
-import type {Counterparty} from '@/api/gen/counterparty'
+import type {AnalyticSet} from '@/api/gen/analytic'
 import type {Location} from '@/api/gen/location'
 import {batchService, itemService, locationService} from '@/api/rpc'
 import {reloadOnRevision} from '@/catalog/revisions'
@@ -10,16 +10,16 @@ import type {PickerOption} from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useDateTimeText} from '@/docform/dateTimeText'
 import type {ViolationAction, ViolationItem} from '@/docform/violationReport'
-import {counterpartyChoices as toCounterpartyChoices, counterpartyCode, counterpartyOptions, findCounterparty} from '@/counterparties/options'
+import {analyticSetChoices as toAnalyticSetChoices, analyticSetCode, analyticSetOptions, findAnalyticSet} from '@/analytics/setOptions'
 import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
 import {itemChoices, itemInfoOf, itemInfoOfLine, type ItemInfo} from '@/items/itemOptions'
-import {t, useI18n} from '@/i18n'
+import {useI18n} from '@/i18n'
 import {fractionDigits, formatMinor, limitAmountInput} from '@/rates/amount'
 import {useShell} from '@/shell/store'
 import {type AccountOption, accountChoices as toAccountChoices, accountOptions, findByCode} from './accounts'
 import {useViolationContext} from './batchesList'
 import {
-  applyDefaultCounterparty, currencyTotals, emptyLine, ensureTrailingEmpty, fromSignedMinor, type GridLine, isEmptyLine, type LinePart, mapViolations, sentLines, toSignedMinor,
+  applyDefaultAnalyticSet, currencyTotals, emptyLine, ensureTrailingEmpty, fromSignedMinor, type GridLine, isEmptyLine, type LinePart, mapViolations, sentLines, toSignedMinor,
 } from './lines'
 import {lineAccountText} from './rows'
 import {violationText} from './violationText'
@@ -28,11 +28,11 @@ import {violationText} from './violationText'
 export const DEFAULT_OPERATION = 'general'
 // Знаков дроби, пока счет строки не выбран
 const DEFAULT_DIGITS = 2
-// id контрагента, которого нет: нераспознанный ввод backend отвергнет нарушением, а не молча сбросит выбор
-const UNKNOWN_COUNTERPARTY_ID = '-1'
+// id набора аналитик, которого нет: нераспознанный ввод backend отвергнет нарушением, а не молча сбросит выбор
+const UNKNOWN_ANALYTIC_SET_ID = '-1'
 
 // Состояние и отправка редактора операции (создание, если batch не задан); без привязки к компоненту
-export function useBatchForm(batch: Batch | undefined, accounts: () => readonly Account[], counterparties: () => readonly Counterparty[] = () => []) {
+export function useBatchForm(batch: Batch | undefined, accounts: () => readonly Account[], analyticSets: () => readonly AnalyticSet[] = () => []) {
   const shell = useShell()
   const dialogs = useDialogs()
   const {language} = useI18n()
@@ -40,7 +40,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
 
   const options = computed(() => accountOptions(accounts(), shell.codeSeparator.value))
   const separator = (): string => shell.decimalSeparator.value
-  const counterpartyOpts = computed(() => counterpartyOptions(counterparties(), shell.codeSeparator.value))
+  const analyticSetOpts = computed(() => analyticSetOptions(analyticSets(), shell.codeSeparator.value))
   // Места хранения и номенклатура для выбора в строках: загружаются один раз при открытии редактора и после работы с окнами справочников.
   // Записи, уже стоящие в строках операции, добавляются сразу: подпись видна и до окончания загрузки
   const locations = ref<Location[]>([])
@@ -63,8 +63,8 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
   const sentKeys = ref<number[]>([])
   // Ошибки строк, которые пользователь уже поправил
   const dismissed = ref(new Set<string>())
-  // Ключи строк и сторон, где контрагент подставлен автоматически и пользователь его не менял
-  const autoCounterparty = new Set<number>()
+  // Ключи строк и сторон, где набор аналитик подставлен автоматически и пользователь его не менял
+  const autoAnalyticSet = new Set<number>()
   let keyCounter = 0
   const nextKey = (): number => ++keyCounter
 
@@ -117,8 +117,8 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
   const toGrid = (l: BatchLine): GridLine => {
     const digits = l.currency ? fractionDigits(l.currency.denom) : DEFAULT_DIGITS
     const code = options.value.find((o) => o.id === l.account_id)?.code ?? lineAccountText(l.account_full_code, '', shell.codeSeparator.value)
-    const counterparty = l.counterparty && l.counterparty.id !== '0'
-      ? (counterpartyOpts.value.find((o) => o.id === l.counterparty?.id)?.code ?? counterpartyCode(l.counterparty.full_code, shell.codeSeparator.value))
+    const analyticSet = l.analytic_set && l.analytic_set.id !== '0'
+      ? (analyticSetOpts.value.find((o) => o.id === l.analytic_set?.id)?.code ?? analyticSetCode(l.analytic_set.code, shell.codeSeparator.value))
       : ''
     const item = l.item && l.item.id !== '0' ? l.item : undefined
     const info = item ? itemInfoOfLine(item) : undefined
@@ -126,7 +126,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     const loc = l.location && l.location.id !== '0' ? l.location : undefined
     if (loc && !seededLocations.value.some((x) => x.id === loc.id)) seededLocations.value = [...seededLocations.value, {...loc, has_stocks: false, has_operations: true, account: undefined, currency: undefined}]
     return {
-      key: nextKey(), account: l.account_id === '0' ? '' : code, counterparty, ...fromSignedMinor(l.amount, digits, separator()),
+      key: nextKey(), account: l.account_id === '0' ? '' : code, analyticSet, ...fromSignedMinor(l.amount, digits, separator()),
       location: loc?.id ?? '', item: info?.id ?? '', // нулевое количество (переоценка) показывается пустым полем: пустое поле отправляется как 0
       qty: info && /[1-9]/.test(l.qty) ? formatScaled(l.qty, info.denom, separator()) : '',
       note: l.note,
@@ -148,7 +148,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     violations.value = []
     sentKeys.value = []
     dismissed.value = new Set()
-    autoCounterparty.clear()
+    autoAnalyticSet.clear()
   }
   load(batch)
   void loadLocations()
@@ -161,18 +161,18 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     dismissed.value = new Set(dismissed.value).add(`${line.key}:${part}`)
   }
 
-  // Контрагент по умолчанию выбранного счета; подставляется, только если счет требует контрагента (иначе backend его отвергнет)
-  function defaultCounterpartyText(line: WithAccount): string {
+  // Действующий набор аналитик по умолчанию выбранного счета (подставляется в строку при выборе счета)
+  function defaultAnalyticSetText(line: WithAccount): string {
     const account = accountOf(line)
-    if (!account?.counterpartyRequired || account.defaultCounterpartyCode === '') return ''
-    return counterpartyCode(account.defaultCounterpartyCode, shell.codeSeparator.value)
+    if (!account || account.defaultAnalyticSetCode === '') return ''
+    return analyticSetCode(account.defaultAnalyticSetCode, shell.codeSeparator.value)
   }
   // Применяет подстановку после смены счета строки
-  function fillCounterparty(line: WithAccount & {key: number; counterparty: string}): void {
-    const r = applyDefaultCounterparty(line.counterparty, autoCounterparty.has(line.key), defaultCounterpartyText(line))
-    line.counterparty = r.text
-    if (r.auto) autoCounterparty.add(line.key)
-    else autoCounterparty.delete(line.key)
+  function fillAnalyticSet(line: WithAccount & {key: number; analyticSet: string}): void {
+    const r = applyDefaultAnalyticSet(line.analyticSet, autoAnalyticSet.has(line.key), defaultAnalyticSetText(line))
+    line.analyticSet = r.text
+    if (r.auto) autoAnalyticSet.add(line.key)
+    else autoAnalyticSet.delete(line.key)
   }
 
   function setAccount(line: GridLine, text: string): void {
@@ -181,15 +181,15 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     const digits = digitsOf(line)
     line.debit = limitAmountInput(line.debit, digits, separator())
     line.credit = limitAmountInput(line.credit, digits, separator())
-    fillCounterparty(line)
+    fillAnalyticSet(line)
     dismiss(line, 'account')
     touch()
   }
 
-  function setCounterparty(line: GridLine, text: string): void {
-    line.counterparty = text
-    autoCounterparty.delete(line.key)
-    dismiss(line, 'counterparty')
+  function setAnalyticSet(line: GridLine, text: string): void {
+    line.analyticSet = text
+    autoAnalyticSet.delete(line.key)
+    dismiss(line, 'analyticSet')
     touch()
   }
 
@@ -246,16 +246,9 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
   // Полный код счета по id (после создания счета); пусто, если такого нет
   const accountCodeOf = (id: string): string => options.value.find((o) => o.id === id)?.code ?? ''
 
-  const counterpartyChoices = computed(() => toCounterpartyChoices(counterpartyOpts.value))
-  // Полный код контрагента по id (после выбора в окне справочника); пусто, если такого нет
-  const counterpartyCodeOf = (id: string): string => counterpartyOpts.value.find((o) => o.id === id)?.code ?? ''
-  // Предварительная подсказка по действующему признаку счета (проверку выполняет backend)
-  function counterpartyHint(line: WithAccount): string {
-    void language.value
-    const account = accountOf(line)
-    if (!account) return ''
-    return t(account.counterpartyRequired ? 'batches.grid.counterparty_required' : 'batches.grid.counterparty_unused')
-  }
+  const analyticSetChoices = computed(() => toAnalyticSetChoices(analyticSetOpts.value))
+  // Код набора аналитик по id (после выбора в окне справочника); пусто, если такого нет
+  const analyticSetCodeOf = (id: string): string => analyticSetOpts.value.find((o) => o.id === id)?.code ?? ''
 
   // Итоги по валютам - только подсказка; правила баланса проверяет backend
   const totals = computed(() => {
@@ -273,7 +266,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
 
   const mapped = computed(() => mapViolations(violations.value, sentKeys.value))
   const textOf = (vs: readonly Violation[]): string => vs.map((v) => violationText(v, violationContext())).join(' ')
-  // Ошибка поля строки (счет, сумма, контрагент, место хранения, номенклатура, количество); пусто, если ошибки нет или строка уже правилась
+  // Ошибка поля строки (счет, сумма, набор аналитик, место хранения, номенклатура, количество); пусто, если ошибки нет или строка уже правилась
   function rowError(line: {key: number}, part: LinePart): string {
     if (dismissed.value.has(`${line.key}:${part}`)) return ''
     return textOf(mapped.value.rows.get(line.key)?.[part] ?? [])
@@ -298,13 +291,13 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
   // Действие, нарушения которого показаны: сохранение, проведение или снятие проведения
   const violationAction = ref<ViolationAction>('save')
 
-  // id контрагента строки: '0' - не выбран; неизвестный текст - UNKNOWN_COUNTERPARTY_ID
-  const counterpartyIdOf = (line: {counterparty: string}): string =>
-    line.counterparty.trim() === '' ? '0' : (findCounterparty(counterpartyOpts.value, line.counterparty)?.id ?? UNKNOWN_COUNTERPARTY_ID)
+  // id набора аналитик строки: '0' - не выбран; неизвестный текст - UNKNOWN_ANALYTIC_SET_ID
+  const analyticSetIdOf = (line: {analyticSet: string}): string =>
+    line.analyticSet.trim() === '' ? '0' : (findAnalyticSet(analyticSetOpts.value, line.analyticSet)?.id ?? UNKNOWN_ANALYTIC_SET_ID)
 
   function buildInput() {
     const sent = sentLines(lines.value, (line) => ({
-      accountId: accountOf(line)?.id ?? '0', digits: digitsOf(line), counterpartyId: counterpartyIdOf(line),
+      accountId: accountOf(line)?.id ?? '0', digits: digitsOf(line), analyticSetId: analyticSetIdOf(line),
       locationId: line.location || '0', itemId: line.item || '0',
       // без номенклатуры количества нет; единица неизвестна только пока справочник не загружен - тогда qty уходит как целое
       qty: line.item === '' ? '0' : parseScaled(line.qty, itemInfoById(line.item)?.denom ?? 1, separator()),
@@ -373,7 +366,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
   return {
     batchId, posted, auto, viewOnly, dateTime: dateTime.text, dateTimeValid: dateTime.valid, dateTimeHint: dateTime.hint, notes, lines, busy, totals,
     generalErrors, violations, violationItems, violationAction, accountChoices, accountCodeOf, accountOf, digitsOf, rowError,
-    setAccount, setCounterparty, counterpartyChoices, counterpartyCodeOf, counterpartyHint, setDebit, setCredit, removeLine, save, post, unpost,
+    setAccount, setAnalyticSet, analyticSetChoices, analyticSetCodeOf, setDebit, setCredit, removeLine, save, post, unpost,
     locationChoices, itemChoiceList, locationText, itemText, setLocation, setItem, setQty, setNote, qtyDigitsOf, unitCodeOf, loadLocations, loadItems,
   }
 }

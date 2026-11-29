@@ -5,7 +5,7 @@
 // source: exchange.proto
 
 /* eslint-disable */
-import { CounterpartyRef, Currency, Violation } from "./common";
+import { AnalyticSetRef, Currency, Violation } from "./common";
 
 export const protobufPackage = "ledger";
 
@@ -25,8 +25,8 @@ export interface Exchange {
   id: string;
   /** Дата и время в UTC, целое YYYYMMDDhhmmss. */
   date_time: string;
-  /** Контрагент обмена; пусто (id = 0), если не задан. */
-  counterparty: CounterpartyRef | undefined;
+  /** Набор аналитик обмена; пусто (id = 0), если не задан. */
+  analytic_set: AnalyticSetRef | undefined;
   note: string;
   /** Операция главной книги, созданная разноской; 0 - не разнесен. */
   ledger_batch_id: string;
@@ -45,12 +45,12 @@ export interface Exchange {
 }
 
 /**
- * ExchangeInput - значения обмена при создании/изменении. date_time = 0 - текущий момент. counterparty_id = 0 -
- * без контрагента.
+ * ExchangeInput - значения обмена при создании/изменении. date_time = 0 - текущий момент. analytic_set_id = 0 -
+ * без набора аналитик.
  */
 export interface ExchangeInput {
   date_time: string;
-  counterparty_id: string;
+  analytic_set_id: string;
   note: string;
   from_account_id: string;
   from_amount: string;
@@ -86,19 +86,18 @@ export interface ListExchangesResponse {
 
 /**
  * ExchangeResult - итог создания/изменения/разноски/отмены разноски: обмен в актуальном виде либо нарушения.
- * Поля нарушений: "date_time", "counterparty_id", "from_account_id", "from_amount", "to_account_id", "to_amount",
+ * Поля нарушений: "date_time", "analytic_set_id", "from_account_id", "from_amount", "to_account_id", "to_amount",
  * "id" (обмен в целом). Ключи (параметры в скобках): error.exchange_date_invalid, error.exchange_account_required,
  * error.exchange_account_unknown {id}, error.exchange_account_invalid {id} (виртуальный или торговый счет),
  * error.exchange_accounts_same {id} (поле "to_account_id"), error.exchange_same_currency {currency_id} (поле
- * "to_account_id"), error.exchange_amount_invalid, error.exchange_counterparty_unknown {id},
+ * "to_account_id"), error.exchange_amount_invalid, error.exchange_analytic_set_unknown {id},
  * error.exchange_posted (изменение или удаление разнесенного обмена, поле "id"), error.exchange_already_posted и
  * error.exchange_not_posted (разноска и отмена, поле "id").
  * Нарушения разноски: error.exchange_trading_account_missing {currency_id} (у валюты счета нет торгового счета; поле
- * "from_account_id" или "to_account_id") и нарушения проведения строк операции (error.batch_counterparty_required
+ * "from_account_id" или "to_account_id") и нарушения проведения строк операции (error.batch_account_required
  * и др., поле "lines[i].xxx", i: 0 - отдаю, 1 - торговый счет валюты "отдаю", 2 - получаю, 3 - торговый счет
  * валюты "получаю"); у них в params["exchange_field"] указано поле обмена, которое нужно исправить
- * (from_account_id, to_account_id или counterparty_id: контрагент счета "получаю" - контрагент обмена, иначе
- * контрагент счета по умолчанию, у счета "отдаю" - только контрагент счета по умолчанию).
+ * (from_account_id, to_account_id или analytic_set_id). Набор аналитик обмена ставится во все проводки операции.
  */
 export interface ExchangeResult {
   exchange: Exchange | undefined;
@@ -150,7 +149,11 @@ export const Exchange: MessageFns<Exchange> = {
         : isSet(object.date_time)
         ? globalThis.String(object.date_time)
         : "0",
-      counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
+      analytic_set: isSet(object.analyticSet)
+        ? AnalyticSetRef.fromJSON(object.analyticSet)
+        : isSet(object.analytic_set)
+        ? AnalyticSetRef.fromJSON(object.analytic_set)
+        : undefined,
       note: isSet(object.note) ? globalThis.String(object.note) : "",
       ledger_batch_id: isSet(object.ledgerBatchId)
         ? globalThis.String(object.ledgerBatchId)
@@ -189,8 +192,8 @@ export const Exchange: MessageFns<Exchange> = {
     if (message.date_time !== "0") {
       obj.dateTime = message.date_time;
     }
-    if (message.counterparty !== undefined) {
-      obj.counterparty = CounterpartyRef.toJSON(message.counterparty);
+    if (message.analytic_set !== undefined) {
+      obj.analyticSet = AnalyticSetRef.toJSON(message.analytic_set);
     }
     if (message.note !== "") {
       obj.note = message.note;
@@ -225,10 +228,10 @@ export const ExchangeInput: MessageFns<ExchangeInput> = {
         : isSet(object.date_time)
         ? globalThis.String(object.date_time)
         : "0",
-      counterparty_id: isSet(object.counterpartyId)
-        ? globalThis.String(object.counterpartyId)
-        : isSet(object.counterparty_id)
-        ? globalThis.String(object.counterparty_id)
+      analytic_set_id: isSet(object.analyticSetId)
+        ? globalThis.String(object.analyticSetId)
+        : isSet(object.analytic_set_id)
+        ? globalThis.String(object.analytic_set_id)
         : "0",
       note: isSet(object.note) ? globalThis.String(object.note) : "",
       from_account_id: isSet(object.fromAccountId)
@@ -259,8 +262,8 @@ export const ExchangeInput: MessageFns<ExchangeInput> = {
     if (message.date_time !== "0") {
       obj.dateTime = message.date_time;
     }
-    if (message.counterparty_id !== "0") {
-      obj.counterpartyId = message.counterparty_id;
+    if (message.analytic_set_id !== "0") {
+      obj.analyticSetId = message.analytic_set_id;
     }
     if (message.note !== "") {
       obj.note = message.note;

@@ -141,7 +141,7 @@ watch(selectedId, () =>
 )
 
 // Справочники влияют на подписи: после закрытия их окон данные перечитываются
-for (const open of [dialogs.currenciesOpen, dialogs.counterpartiesOpen]) {
+for (const open of [dialogs.currenciesOpen, dialogs.analyticSetsOpen]) {
   watch(open, (isOpen) => {
     if (!isOpen) {
       void list.refresh()

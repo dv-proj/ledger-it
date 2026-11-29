@@ -26,9 +26,9 @@ func violationPairs(vs []Violation) [][2]string {
 }
 
 // pairJournal строит поступление (склад 3 со счетом stock в to_location, парный счет pair в from_account) или списание
-// (склад в from_location, парный счет в to_account) в валюте cur с контрагентом 7.
+// (склад в from_location, парный счет в to_account) в валюте cur с набором аналитик 7.
 func pairJournal(op InventOperationID, cur CurrencyID, stock, pair InventAccount, amountSum Amount, lines ...InventLine) InventJournal {
-	j := InventJournal{Operation: InventOperation{ID: op}, Counterparty: CounterpartyRef{ID: 7}, Currency: Currency{ID: cur},
+	j := InventJournal{Operation: InventOperation{ID: op}, AnalyticSet: AnalyticSetRef{ID: 7}, Currency: Currency{ID: cur},
 		AmountSum: amountSum, Lines: lines}
 	loc := LocationRef{ID: 3, Code: "MAIN"}
 	if op == InventWriteoffOperation {
@@ -48,23 +48,23 @@ func entryCodes(entries []InventEntry) []string {
 	return res
 }
 
-// Свойства типов операций: поля склада, парного счета и валюты, контрагент и подстановка парного счета.
+// Свойства типов операций: поля склада, парного счета и валюты, набор аналитик и подстановка парного счета.
 func TestInventOperationTypes(t *testing.T) {
 	for _, tc := range []struct {
-		op                       InventOperationID
-		stock, pair, currency    string
-		counterparty, pairDefaut bool
+		op                    InventOperationID
+		stock, pair, currency string
+		analyticSet           bool
 	}{
-		{InventIncomeOperation, "to_location_id", "from_account_id", "currency_id", true, true},
-		{InventWriteoffOperation, "from_location_id", "to_account_id", "from_location_id", true, true},
-		{InventTransferOperation, "from_location_id", "", "from_location_id", false, false},
-		{InventCorrectionOperation, "from_location_id", "from_account_id", "from_location_id", true, false},
+		{InventIncomeOperation, "to_location_id", "from_account_id", "currency_id", true},
+		{InventWriteoffOperation, "from_location_id", "to_account_id", "from_location_id", true},
+		{InventTransferOperation, "from_location_id", "", "from_location_id", false},
+		{InventCorrectionOperation, "from_location_id", "from_account_id", "from_location_id", true},
 	} {
 		op := tc.op
 		if op.StockLocationField() != tc.stock || op.PairAccountField() != tc.pair || op.CurrencyField() != tc.currency ||
-			op.HasCounterparty() != tc.counterparty || op.HasPairDefault() != tc.pairDefaut {
-			t.Errorf("%s: fields %s %s %s, counterparty %v, pair default %v", op, op.StockLocationField(), op.PairAccountField(),
-				op.CurrencyField(), op.HasCounterparty(), op.HasPairDefault())
+			op.HasAnalyticSet() != tc.analyticSet {
+			t.Errorf("%s: fields %s %s %s, analytic set %v", op, op.StockLocationField(), op.PairAccountField(),
+				op.CurrencyField(), op.HasAnalyticSet())
 		}
 	}
 	if got := InventOperations(); !reflect.DeepEqual(got, []InventOperationID{"income", "transfer", "correction", "writeoff"}) {
@@ -106,9 +106,9 @@ func TestInventInputViolations(t *testing.T) {
 			[][2]string{{"from_location_id", KeyInventLocationRequired}, {"to_location_id", KeyInventFieldUnused},
 				{"from_account_id", KeyInventFieldUnused}}},
 		"transfer ok": {InventInput{OperationID: InventTransferOperation, FromLocationID: 1, ToLocationID: 1}, nil},
-		"transfer unused": {InventInput{OperationID: InventTransferOperation, CounterpartyID: 1, FromAccountID: 2, ToAccountID: 3},
+		"transfer unused": {InventInput{OperationID: InventTransferOperation, AnalyticSetID: 1, FromAccountID: 2, ToAccountID: 3},
 			[][2]string{{"from_location_id", KeyInventLocationRequired}, {"to_location_id", KeyInventLocationRequired},
-				{"counterparty_id", KeyInventFieldUnused}, {"from_account_id", KeyInventFieldUnused}, {"to_account_id", KeyInventFieldUnused}}},
+				{"analytic_set_id", KeyInventFieldUnused}, {"from_account_id", KeyInventFieldUnused}, {"to_account_id", KeyInventFieldUnused}}},
 		"amounts": {InventInput{OperationID: InventWriteoffOperation, FromLocationID: 1, AmountSum: -1,
 			Lines: []InventLineInput{{ItemID: 1, Qty: 0, Amount: -5}, {ItemID: 1, Qty: 1}}},
 			[][2]string{{"amount_sum", KeyInventAmountInvalid}, {"lines[0].qty", KeyInventQtyInvalid},
@@ -237,7 +237,13 @@ func TestInventPairPost(t *testing.T) {
 		if p.Second == "" && sum != 0 {
 			t.Errorf("%s: unbalanced entries %v", name, entryCodes(entries))
 		}
-		if entries[0].CounterpartyID != 7 || !entries[0].Pair || entries[1].CounterpartyID != 0 || entries[1].LocationID != 3 {
+		// Набор аналитик журнала - во всех проводках, в том числе в проводках строк и торговых.
+		for _, e := range entries {
+			if e.AnalyticSetID != 7 {
+				t.Errorf("%s: entry without the journal analytic set: %+v", name, e)
+			}
+		}
+		if !entries[0].Pair || entries[1].LocationID != 3 {
 			t.Errorf("%s: entry details %+v / %+v", name, entries[0], entries[1])
 		}
 	}
@@ -249,21 +255,21 @@ func TestInventPairPost(t *testing.T) {
 	}
 }
 
-// Поле журнала для нарушения проводки: строка, контрагент парной проводки, склад, торговые проводки.
+// Поле журнала для нарушения проводки: строка, набор аналитик любой проводки, склад, торговые проводки.
 func TestInventFieldOf(t *testing.T) {
 	usd, eur := invAcc(1, "USD"), invAcc(3, "EUR")
 	j := pairJournal(InventIncomeOperation, "USD", usd, eur, 50, iline(5, 1, 10), iline(6, 1, 20))
 	p, _ := InventPostViolations(j)
 	entries := InventEntries(j, p, TradingAccounts{H: 91, X: 92})
 	for field, want := range map[string]string{
-		"lines[0].counterparty_id": "counterparty_id",
+		"lines[0].analytic_set_id": "analytic_set_id",
 		"lines[0].account_id":      "from_account_id",
 		"lines[1].item_id":         "lines[0].item_id",
 		"lines[2].qty":             "lines[1].qty",
 		"lines[2].amount":          "lines[1].amount",
 		"lines[2].location_id":     "to_location_id",
 		"lines[1].account_id":      "to_location_id",
-		"lines[1].counterparty_id": "to_location_id",
+		"lines[1].analytic_set_id": "analytic_set_id",
 		"lines[3].account_id":      "from_account_id",
 		"lines[4].amount":          "currency_id",
 		"lines[5].account_id":      "",

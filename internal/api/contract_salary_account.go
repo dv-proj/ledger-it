@@ -80,7 +80,7 @@ func (s *ContractSalaryAccountService) DeleteSalaryAccount(ctx context.Context,
 // salaryAccountInput переводит запрос в доменные типы.
 func salaryAccountInput(req *ledgerpb.SalaryAccountInput) ledger.SalaryAccountInput {
 	return ledger.SalaryAccountInput{Name: req.GetName(), AccountID: ledger.AccountID(req.GetAccountId()),
-		Direction: salaryDirectionFromProto(req.GetDirection()), CounterpartyID: ledger.CounterpartyID(req.GetCounterpartyId())}
+		Direction: salaryDirectionFromProto(req.GetDirection()), AnalyticSetID: ledger.AnalyticSetID(req.GetAnalyticSetId())}
 }
 
 // salaryAccountResult строит ответ: вид при успехе, иначе нарушения.
@@ -125,8 +125,8 @@ func salaryAccountRefToProto(r ledger.SalaryAccountRef) *ledgerpb.SalaryAccountR
 func salaryAccountToProto(a ledger.SalaryAccount) *ledgerpb.SalaryAccount {
 	res := &ledgerpb.SalaryAccount{Id: int64(a.ID), Name: a.Name, Account: accountRefToProto(a.Account.AccountRef),
 		Currency: inventCurrencyToProto(a.Account), Direction: salaryDirectionToProto(a.Direction), InUse: a.InUse}
-	if a.Counterparty.ID != 0 {
-		res.Counterparty = counterpartyRefToProto(a.Counterparty)
+	if a.AnalyticSet.ID != 0 {
+		res.AnalyticSet = analyticSetRefToProto(a.AnalyticSet)
 	}
 	return res
 }

@@ -17,10 +17,10 @@ const docDT = 20260301101500
 
 // docEnv - БД тестов закупок и продаж (валюта БД USD): склад MAIN со счетом STOCK (USD), счета шапки BANK (USD) и
 // BANKE (EUR, у EUR есть торговый счет), группа DOCG со счетами расходов EXP, дохода INC и себестоимости COGS (USD),
-// товар и услуга в ней, контрагент SUP.
+// товар и услуга в ней, набор аналитик SUP.
 type docEnv struct {
 	*testEnv
-	cp                                   ledger.CounterpartyID
+	cp                                   ledger.AnalyticSetID
 	loc                                  ledger.LocationID
 	stock, bank, bankEUR, exp, inc, cogs ledger.AccountID
 	group                                ledger.ItemGroupID
@@ -52,7 +52,7 @@ func newDocEnv(t *testing.T) *docEnv {
 	env.item = env.goods(g.ID, "Goods").ID
 	env.service = env.createItem(ledger.ItemInput{Group: g.ID, Name: "Service", Type: ledger.ItemTypeService,
 		Unit: env.unitByCode("pcs")}).ID
-	env.cp = env.newCounterparty("SUP")
+	env.cp = env.newAnalyticSet("SUP")
 	return env
 }
 
@@ -111,7 +111,7 @@ func (e *docEnv) setGroup(in ledger.ItemGroupInput) {
 
 // in возвращает закупку: поставщик SUP, склад MAIN, счет шапки BANK (USD), переданные строки.
 func (e *docEnv) in(lines ...ledger.PurchLineInput) ledger.PurchInput {
-	return ledger.PurchInput{DateTime: docDT, Note: "purchase", CounterpartyID: e.cp, LocationID: e.loc, AccountID: e.bank, Lines: lines}
+	return ledger.PurchInput{DateTime: docDT, Note: "purchase", AnalyticSetID: e.cp, LocationID: e.loc, AccountID: e.bank, Lines: lines}
 }
 
 // goodsLine возвращает строку закупки товара; svcLine - услуги.
@@ -240,8 +240,8 @@ func TestPurchSalesSchema(t *testing.T) {
 		}
 	}
 	for table, cols := range map[string][]string{
-		"purch_table": {"counterparty_id", "location_id", "account_id", "currency_id", "ledger_batch_id", "date_time"},
-		"sales_table": {"counterparty_id", "location_id", "account_id", "currency_id", "ledger_batch_id", "date_time"},
+		"purch_table": {"analytic_set_id", "location_id", "account_id", "currency_id", "ledger_batch_id", "date_time"},
+		"sales_table": {"analytic_set_id", "location_id", "account_id", "currency_id", "ledger_batch_id", "date_time"},
 		"purch_line":  {"purch_table_id", "item_id"},
 		"sales_line":  {"sales_table_id", "item_id"},
 		"item_group":  {"expense_account_id", "income_account_id", "cost_account_id"},
@@ -271,7 +271,7 @@ func TestPurchSalesSchema(t *testing.T) {
 		}
 		d := env.queryInt(`SELECT max(id) FROM ` + doc)
 		if got := env.queryStr(`SELECT date_time > 20200101000000 AND note = '' AND amount_sum = 0 AND location_amount = 0
-		  AND counterparty_id IS NULL AND account_id IS NULL AND currency_id IS NULL AND ledger_batch_id IS NULL FROM `+doc+` WHERE id = ?`, d); got != "1" {
+		  AND analytic_set_id IS NULL AND account_id IS NULL AND currency_id IS NULL AND ledger_batch_id IS NULL FROM `+doc+` WHERE id = ?`, d); got != "1" {
 			t.Errorf("%s defaults = %q", doc, got)
 		}
 		ins := `INSERT INTO ` + line + ` (` + fk + `, item_id, qty, amount`
@@ -281,7 +281,7 @@ func TestPurchSalesSchema(t *testing.T) {
 			"account without cur":      {"CHECK", `UPDATE ` + doc + ` SET account_id = ` + itoa(usd)},
 			"currency w/o acc":         {"CHECK", `UPDATE ` + doc + ` SET currency_id = 'USD'`},
 			"wrong currency":           {"FOREIGN KEY", `UPDATE ` + doc + ` SET account_id = ` + itoa(usd) + `, currency_id = 'EUR'`},
-			"unknown counterpart":      {"FOREIGN KEY", `UPDATE ` + doc + ` SET counterparty_id = 9999`},
+			"unknown analytic set":     {"FOREIGN KEY", `UPDATE ` + doc + ` SET analytic_set_id = 9999`},
 			"unknown location":         {"FOREIGN KEY", `UPDATE ` + doc + ` SET location_id = 9999`},
 			"negative qty":             {"CHECK", ins + `) VALUES (` + itoa(d) + `, ` + itoa(item) + `, -1, 0)`},
 			"negative amount":          {"CHECK", ins + `) VALUES (` + itoa(d) + `, ` + itoa(item) + `, 1, -1)`},
@@ -468,7 +468,7 @@ func TestPurchCreateUpdateDeleteList(t *testing.T) {
 	in := env.in(env.goodsLine(2, 1000), env.svcLine(3, 500))
 	in.LocationAmount = 99999 // при одной валюте не учитывается
 	p := env.newP(in)
-	if p.ID == 0 || p.DateTime != docDT || p.Note != "purchase" || p.Counterparty.ID != env.cp || p.Counterparty.FullCode != "SUP" ||
+	if p.ID == 0 || p.DateTime != docDT || p.Note != "purchase" || p.AnalyticSet.ID != env.cp || p.AnalyticSet.Code != "COUNTERPARTY~SUP" ||
 		p.Location.ID != env.loc || p.Account.ID != env.bank || p.Account.FullCode != "BANK" || p.Account.Currency.ID != "USD" ||
 		p.Account.Currency.Denom != 100 || p.AmountSum != 1500 || p.LocationAmount != 1500 || p.LocationAccount.ID != env.stock ||
 		p.LocationAccount.Currency.ID != "USD" || p.Posted || p.BatchID != 0 {
@@ -501,7 +501,7 @@ func TestPurchCreateUpdateDeleteList(t *testing.T) {
 
 	// Черновик без поставщика, склада, счета и строк; нулевая дата - текущий момент.
 	draft := env.newP(ledger.PurchInput{})
-	if draft.DateTime == 0 || draft.Account.ID != 0 || draft.Counterparty.ID != 0 || draft.Location.ID != 0 || len(draft.Lines) != 0 {
+	if draft.DateTime == 0 || draft.Account.ID != 0 || draft.AnalyticSet.ID != 0 || draft.Location.ID != 0 || len(draft.Lines) != 0 {
 		t.Errorf("draft = %+v", draft)
 	}
 	if got := env.queryStr(`SELECT ifnull(currency_id, 'NULL') FROM purch_table WHERE id = ?`, int64(draft.ID)); got != "NULL" {
@@ -559,8 +559,8 @@ func TestPurchCreateUpdateDeleteList(t *testing.T) {
 	if got := list(ledger.PurchFilter{Location: env.loc, Posted: ledger.PostedNo}); !reflect.DeepEqual(got, []ledger.PurchID{eur.ID, p.ID}) {
 		t.Errorf("location = %v", got)
 	}
-	if got := list(ledger.PurchFilter{Counterparty: env.cp + 100}); len(got) != 0 {
-		t.Errorf("unknown counterparty = %v", got)
+	if got := list(ledger.PurchFilter{AnalyticSet: env.cp + 100}); len(got) != 0 {
+		t.Errorf("unknown analytic set = %v", got)
 	}
 
 	// Удаление: черновик удаляется со строками, разнесенную удалить нельзя.
@@ -586,7 +586,7 @@ func TestPurchSaveViolations(t *testing.T) {
 		want [][2]string
 	}{
 		{"date", func(in *ledger.PurchInput) { in.DateTime = 5 }, [][2]string{{"date_time", "error.purch_date_invalid"}}},
-		{"counterparty", func(in *ledger.PurchInput) { in.CounterpartyID = 9999 }, [][2]string{{"counterparty_id", "error.purch_counterparty_unknown"}}},
+		{"analytic set", func(in *ledger.PurchInput) { in.AnalyticSetID = 9999 }, [][2]string{{"analytic_set_id", "error.purch_analytic_set_unknown"}}},
 		{"location", func(in *ledger.PurchInput) { in.LocationID = 9999 }, [][2]string{{"location_id", "error.purch_location_unknown"}}},
 		{"header unknown", func(in *ledger.PurchInput) { in.AccountID = 9999 }, [][2]string{{"account_id", "error.purch_account_unknown"}}},
 		{"header virtual", func(in *ledger.PurchInput) { in.AccountID = virt }, [][2]string{{"account_id", "error.purch_account_invalid"}}},
@@ -626,12 +626,12 @@ func TestPostPurchGoods(t *testing.T) {
 	if want := []string{"BANK: -1500", "STOCK: 1000", "STOCK: 500"}; !reflect.DeepEqual(lineCodes(b), want) {
 		t.Errorf("lines = %v, want %v", lineCodes(b), want)
 	}
-	if b.Lines[0].Counterparty.ID != env.cp || b.Lines[0].Item.ID != 0 || b.Lines[0].Location.ID != 0 || b.Lines[0].Qty != 0 {
+	if b.Lines[0].AnalyticSet.ID != env.cp || b.Lines[0].Item.ID != 0 || b.Lines[0].Location.ID != 0 || b.Lines[0].Qty != 0 {
 		t.Errorf("header line = %+v", b.Lines[0])
 	}
 	for i, wantQty := range map[int]ledger.Quantity{1: 2, 2: 3} {
 		l := b.Lines[i]
-		if l.Item.ID != env.item || l.Location.ID != env.loc || l.Qty != wantQty || l.Counterparty.ID != 0 {
+		if l.Item.ID != env.item || l.Location.ID != env.loc || l.Qty != wantQty || l.AnalyticSet.ID != env.cp {
 			t.Errorf("line %d = %+v", i, l)
 		}
 	}
@@ -728,8 +728,8 @@ func TestUnpostPurch(t *testing.T) {
 	}
 }
 
-// Закупка услуги: проводка по счету расходов группы без склада и остатка, склад не нужен; поставщик ставится в
-// проводку счета, который ведется по контрагентам.
+// Закупка услуги: проводка по счету расходов группы без склада и остатка, склад не нужен; набор аналитик закупки
+// ставится во все проводки.
 func TestPostPurchService(t *testing.T) {
 	env := newDocEnv(t)
 	b0 := env.snapshot()
@@ -740,7 +740,7 @@ func TestPostPurchService(t *testing.T) {
 	if want := []string{"BANK: -500", "EXP: 500"}; !reflect.DeepEqual(lineCodes(b), want) {
 		t.Fatalf("lines = %v, want %v", lineCodes(b), want)
 	}
-	if l := b.Lines[1]; l.Item.ID != env.service || l.Qty != 3 || l.Location.ID != 0 || l.Counterparty.ID != 0 {
+	if l := b.Lines[1]; l.Item.ID != env.service || l.Qty != 3 || l.Location.ID != 0 || l.AnalyticSet.ID != env.cp {
 		t.Errorf("service line = %+v", l)
 	}
 	if n := env.queryInt(`SELECT count(*) FROM item_stocks WHERE item_id = ?`, int64(env.service)); n != 0 {
@@ -751,25 +751,23 @@ func TestPostPurchService(t *testing.T) {
 	}
 	env.unpostP(p.ID)
 
-	// Счет расходов ведется по контрагентам: поставщик ставится и в проводку услуги.
-	req := env.createOK(ledger.AccountInput{Code: "SVCCP", Name: "SVCCP", Currency: "USD", Kind: ledger.KindExpenses,
-		CounterpartyRequired: ledger.FlagYes})
-	env.setGroup(ledger.ItemGroupInput{ExpenseAccount: req.ID, IncomeAccount: env.inc, CostAccount: env.cogs})
+	// Набор аналитик закупки - и в проводке шапки, и в проводках услуги и товара.
 	p2 := env.postP(env.newP(env.in(env.svcLine(1, 70), env.goodsLine(1, 30))).ID)
-	b2 := env.batchOf(p2.BatchID)
-	if b2.Lines[1].Counterparty.ID != env.cp || b2.Lines[1].Location.ID != 0 || b2.Lines[2].Counterparty.ID != 0 {
-		t.Errorf("counterparty placement: %+v / %+v", b2.Lines[1], b2.Lines[2])
+	for _, l := range env.batchOf(p2.BatchID).Lines {
+		if l.AnalyticSet.ID != env.cp {
+			t.Errorf("line without the purchase analytic set: %+v", l)
+		}
 	}
 }
 
 // Товар «сразу в расход»: поступление на счет склада и списание с него на счет расходов группы; остаток не меняется.
 func TestPostPurchExpensed(t *testing.T) {
 	env := newDocEnv(t)
-	if d, err := env.svc.ResolvePurchDefaults(env.ctx, 0, []ledger.ItemID{env.item}); err != nil || d.Items[0].ExpenseOnPurchase {
+	if d, err := env.svc.ResolvePurchDefaults(env.ctx, []ledger.ItemID{env.item}); err != nil || d.Items[0].ExpenseOnPurchase {
 		t.Errorf("defaults = %+v, err = %v", d, err)
 	}
 	env.setGroup(ledger.ItemGroupInput{ExpenseOnPurchase: ledger.ExpenseYes, ExpenseAccount: env.exp})
-	if d, err := env.svc.ResolvePurchDefaults(env.ctx, 0, []ledger.ItemID{env.item, env.service}); err != nil || !d.Items[0].ExpenseOnPurchase ||
+	if d, err := env.svc.ResolvePurchDefaults(env.ctx, []ledger.ItemID{env.item, env.service}); err != nil || !d.Items[0].ExpenseOnPurchase ||
 		d.Items[1].ExpenseOnPurchase {
 		t.Errorf("defaults = %+v, err = %v", d, err)
 	}
@@ -870,8 +868,8 @@ func TestPurchPostRules(t *testing.T) {
 		want [][2]string
 	}{
 		{"no lines", env.in(), [][2]string{{"lines", "error.purch_lines_required"}}},
-		{"no counterparty", func() ledger.PurchInput { in := good(); in.CounterpartyID = 0; return in }(),
-			[][2]string{{"counterparty_id", "error.purch_counterparty_required"}}},
+		{"no analytic set", func() ledger.PurchInput { in := good(); in.AnalyticSetID = 0; return in }(),
+			[][2]string{{"analytic_set_id", "error.purch_analytic_set_required"}}},
 		{"no location with goods", func() ledger.PurchInput { in := good(); in.LocationID = 0; return in }(),
 			[][2]string{{"location_id", "error.purch_location_required"}}},
 		{"location without account", func() ledger.PurchInput { in := good(); in.LocationID = noAccLoc; return in }(),
@@ -921,44 +919,23 @@ func TestPurchPostRules(t *testing.T) {
 	}
 }
 
-// Нарушения проводок получают поле закупки, которое нужно исправить (Params["purch_field"]).
-func TestPurchPostViolationFields(t *testing.T) {
-	env := newDocEnv(t)
-	// Счет склада ведется по контрагентам, а контрагент у проводок склада не ставится: нарушение указывает на склад.
-	acc := env.createOK(ledger.AccountInput{Code: "STCP", Name: "STCP", Currency: "USD", Kind: ledger.KindAssets,
-		CounterpartyRequired: ledger.FlagYes})
-	env.setLocationAccount(env.loc, acc.ID)
-	p := env.newP(env.in(env.goodsLine(1, 10)))
-	vs := env.postPViolations(p.ID)
-	if len(vs) != 1 || vs[0].Key != "error.batch_counterparty_required" || vs[0].Params[ledger.ParamPurchField] != "location_id" {
-		t.Errorf("violations = %+v", vs)
-	}
-}
-
-// Значения по умолчанию: счет шапки - от поставщика, признак «сразу в расход» - от группы товара; при сохранении
-// пустой счет шапки заменяется счетом по умолчанию.
+// Значения по умолчанию: признак «сразу в расход» - от группы товара; счета шапки по умолчанию нет (пустой счет
+// шапки сохраняется пустым).
 func TestPurchDefaults(t *testing.T) {
 	env := newDocEnv(t)
-	if err := env.exec(`UPDATE counterparty SET income_account_id = ? WHERE id = ?`, int64(env.bank), int64(env.cp)); err != nil {
-		t.Fatal(err)
-	}
-	d, err := env.svc.ResolvePurchDefaults(env.ctx, env.cp, []ledger.ItemID{env.item, env.service, 9999})
-	if err != nil || d.Account.ID != env.bank || d.Account.Currency.ID != "USD" || len(d.Items) != 3 || d.Items[0].Item != env.item ||
-		d.Items[2].Item != 9999 || d.Items[0].ExpenseOnPurchase || d.Items[2].ExpenseOnPurchase {
+	d, err := env.svc.ResolvePurchDefaults(env.ctx, []ledger.ItemID{env.item, env.service, 9999})
+	if err != nil || len(d.Items) != 3 || d.Items[0].Item != env.item || d.Items[2].Item != 9999 || d.Items[0].ExpenseOnPurchase ||
+		d.Items[2].ExpenseOnPurchase {
 		t.Errorf("defaults = %+v, err = %v", d, err)
 	}
-	if d, err = env.svc.ResolvePurchDefaults(env.ctx, 0, nil); err != nil || d.Account.ID != 0 || len(d.Items) != 0 {
+	if d, err = env.svc.ResolvePurchDefaults(env.ctx, nil); err != nil || len(d.Items) != 0 {
 		t.Errorf("empty defaults = %+v, err = %v", d, err)
 	}
-	if d, err = env.svc.ResolvePurchDefaults(env.ctx, 9999, nil); err != nil || d.Account.ID != 0 {
-		t.Errorf("unknown supplier defaults = %+v, err = %v", d, err)
-	}
-	p := env.newP(ledger.PurchInput{DateTime: docDT, CounterpartyID: env.cp, LocationID: env.loc,
+	p := env.newP(ledger.PurchInput{DateTime: docDT, AnalyticSetID: env.cp, LocationID: env.loc,
 		Lines: []ledger.PurchLineInput{env.goodsLine(1, 100), env.svcLine(1, 50)}})
-	if p.Account.ID != env.bank || p.AmountSum != 150 {
-		t.Errorf("saved defaults: header %+v, sum %d", p.Account, p.AmountSum)
+	if p.Account.ID != 0 || p.AmountSum != 150 {
+		t.Errorf("saved: header %+v, sum %d", p.Account, p.AmountSum)
 	}
-	env.postP(p.ID)
 }
 
 // Действующие признак «сразу в расход» и счет расходов группы наследуются от ближайшего предка с заданным значением;
@@ -997,7 +974,7 @@ func TestItemGroupExpenseInheritance(t *testing.T) {
 	}
 	// Товар из потомка наследует признак и счет расходов предка.
 	item := env.goods(child.ID, "Inherited").ID
-	if d, err := env.svc.ResolvePurchDefaults(env.ctx, 0, []ledger.ItemID{item}); err != nil || !d.Items[0].ExpenseOnPurchase {
+	if d, err := env.svc.ResolvePurchDefaults(env.ctx, []ledger.ItemID{item}); err != nil || !d.Items[0].ExpenseOnPurchase {
 		t.Errorf("inherited defaults = %+v, err = %v", d, err)
 	}
 	p := env.newP(env.in(ledger.PurchLineInput{ItemID: item, Qty: 1, Amount: 10, Expensed: true}))
@@ -1021,7 +998,7 @@ func TestItemGroupExpenseInheritance(t *testing.T) {
 	}
 }
 
-// Счета, склады, номенклатура и контрагент, использованные в закупке, помечаются как используемые.
+// Счета, склады, номенклатура и набор аналитик, использованные в закупке, помечаются как используемые.
 func TestPurchMarksReferencesAsUsed(t *testing.T) {
 	env := newDocEnv(t)
 	env.newP(env.in(env.goodsLine(1, 10)))
@@ -1037,9 +1014,7 @@ func TestPurchMarksReferencesAsUsed(t *testing.T) {
 			t.Error("location is not marked as used")
 		}
 	}
-	if vs, err := env.svc.DeleteCounterparty(env.ctx, env.cp); err != nil || len(vs) == 0 {
-		t.Errorf("delete used counterparty: %v, %v", vs, err)
-	}
+	env.assertAnalyticSetInUse(env.cp)
 	if vs, err := env.svc.DeleteItem(env.ctx, env.item); err == nil && len(vs) == 0 {
 		t.Error("an item used in a purchase was deleted")
 	}
@@ -1047,7 +1022,7 @@ func TestPurchMarksReferencesAsUsed(t *testing.T) {
 
 // Тексты нарушений закупки и группы есть в обоих языках.
 func TestPurchTexts(t *testing.T) {
-	keys := []string{ledger.KeyPurchDateInvalid, ledger.KeyPurchCounterpartyUnknown, ledger.KeyPurchCounterpartyRequired,
+	keys := []string{ledger.KeyPurchDateInvalid, ledger.KeyPurchAnalyticSetUnknown, ledger.KeyPurchAnalyticSetRequired,
 		ledger.KeyPurchLocationUnknown, ledger.KeyPurchLocationRequired, ledger.KeyPurchAccountUnknown, ledger.KeyPurchAccountInvalid,
 		ledger.KeyPurchAccountRequired, ledger.KeyPurchItemUnknown, ledger.KeyPurchPosted, ledger.KeyPurchAlreadyPosted,
 		ledger.KeyPurchNotPosted, ledger.KeyPurchLinesRequired, ledger.KeyPurchQtyInvalid, ledger.KeyPurchQtyRequired,

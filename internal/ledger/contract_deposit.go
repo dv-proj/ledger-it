@@ -220,19 +220,12 @@ func ContractDateRangeViolations(c Contract, op ContractOperationID, dateTime in
 }
 
 // ContractDepositLinesForLedger строит проводки операции главной книги для разноски операции вклада b договора c: по
-// проводке на каждую строку операции. Контрагент ставится только в проводку по счету, который ведется по контрагентам
-// (required - действующий признак счетов): контрагент строки, а если он не сохранен, - контрагент договора (банк).
-func ContractDepositLinesForLedger(c Contract, b ContractBatch, required map[AccountID]bool) []BatchLineInput {
+// проводке на каждую строку операции. В проводку ставится набор аналитик строки, а если он не сохранен, - набор
+// договора.
+func ContractDepositLinesForLedger(c Contract, b ContractBatch) []BatchLineInput {
 	lines := make([]BatchLineInput, 0, len(b.Lines))
 	for _, l := range b.Lines {
-		in := BatchLineInput{AccountID: l.Account.ID, Amount: l.Amount}
-		if required[l.Account.ID] {
-			in.CounterpartyID = l.Counterparty.ID
-			if in.CounterpartyID == 0 {
-				in.CounterpartyID = c.Counterparty.ID
-			}
-		}
-		lines = append(lines, in)
+		lines = append(lines, BatchLineInput{AccountID: l.Account.ID, Amount: l.Amount, AnalyticSetID: c.lineAnalyticSet(l)})
 	}
 	return lines
 }

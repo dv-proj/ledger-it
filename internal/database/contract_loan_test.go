@@ -11,27 +11,26 @@ import (
 )
 
 // loanEnv - БД договоров (contractEnv) с банком BNK и счетами USD: LOAN (кредит, обязательства), LINT (проценты по
-// кредиту, расходы, с признаком "вести по контрагентам"); счет оплаты - PAY.
+// кредиту, расходы); счет оплаты - PAY.
 type loanEnv struct {
 	*contractEnv
-	bank       ledger.CounterpartyID
+	bank       ledger.AnalyticSetID
 	loan, lint ledger.AccountID
 }
 
 func newLoanEnv(t *testing.T) *loanEnv {
 	t.Helper()
 	e := &loanEnv{contractEnv: newContractEnv(t)}
-	e.bank = e.newCounterparty("BNK")
+	e.bank = e.newAnalyticSet("BNK")
 	e.loan = e.createOK(ledger.AccountInput{Code: "LOAN", Name: "LOAN", Currency: "USD", Kind: ledger.KindLiabilities}).ID
-	e.lint = e.createOK(ledger.AccountInput{Code: "LINT", Name: "LINT", Currency: "USD", Kind: ledger.KindExpenses,
-		CounterpartyRequired: ledger.FlagYes}).ID
+	e.lint = e.createOK(ledger.AccountInput{Code: "LINT", Name: "LINT", Currency: "USD", Kind: ledger.KindExpenses}).ID
 	return e
 }
 
 // loanIn возвращает значения кредита в USD с банком BNK на 2026 год: ставка 12,00 %, сумма 3 000,00, 3 платежа, вид
 // погашения kind, счета LOAN, LINT и PAY.
 func (e *loanEnv) loanIn(kind ledger.ContractRepaymentKindID) ledger.ContractInput {
-	return ledger.ContractInput{CounterpartyID: e.bank, Kind: ledger.ContractKindLoan, Currency: "USD", DateStart: 20260101,
+	return ledger.ContractInput{AnalyticSetID: e.bank, Kind: ledger.ContractKindLoan, Currency: "USD", DateStart: 20260101,
 		DateEnd: 20261231, Note: "loan", Loan: &ledger.ContractLoanInput{Rate: 1200, Amount: 300000, PaymentsCount: 3,
 			RepaymentKind: kind, LoanAccountID: e.loan, InterestAccountID: e.lint, PaymentAccountID: e.pay}}
 }
@@ -177,16 +176,16 @@ func TestLoanOperations(t *testing.T) {
 	big := env.payment(c, 20260115100000, 200001, 0, false)
 	_, vs, _ = env.svc.PostContractBatch(env.ctx, big.ID)
 	wantKeys(t, "body over the debt", vs, "body="+ledger.KeyContractLoanBodyExceedsDebt)
-	// Платеж: тело и проценты; проценты - с банком (счет ведется по контрагентам), счет оплаты - без контрагента.
+	// Платеж: тело и проценты; набор аналитик договора (банк) - во всех проводках.
 	p, vs, err := env.svc.UpdateLoanPayment(env.ctx, big.ID, ledger.ContractLoanPaymentInput{DateTime: 20260115100000, Body: 50000,
 		Interest: 1000})
 	if err != nil || len(vs) > 0 || p.Body != 50000 || p.Interest != 1000 || p.Amount != 51000 || len(p.Lines) != 3 {
 		t.Fatalf("update payment: %+v, violations = %+v, err = %v", p, vs, err)
 	}
 	p = env.postP(p.ID)
-	if got := env.glCounterparties(p); !reflect.DeepEqual(got, map[ledger.AccountID][]ledger.CounterpartyID{env.loan: {0},
-		env.lint: {env.bank}, env.pay: {0}}) {
-		t.Errorf("payment counterparties = %v", got)
+	if got := env.glAnalyticSets(p); !reflect.DeepEqual(got, map[ledger.AccountID][]ledger.AnalyticSetID{env.loan: {env.bank},
+		env.lint: {env.bank}, env.pay: {env.bank}}) {
+		t.Errorf("payment analyticSets = %v", got)
 	}
 	if got := env.contract(c.ID).Balance; got != 150000 || env.balance(env.lint) != 1000 || env.balance(env.pay) != 149000 {
 		t.Errorf("debt after payment = %d", got)
@@ -394,7 +393,7 @@ func TestLoanPaymentsAnnuityLocalTime(t *testing.T) {
 func (e *loanEnv) purchase(account ledger.AccountID, dt int64, amount ledger.Amount) ledger.Batch {
 	e.t.Helper()
 	b := e.saveBatch(ledger.BatchInput{DateTime: dt, Notes: "purchase", Lines: []ledger.BatchLineInput{
-		{AccountID: e.tax, Amount: amount, CounterpartyID: e.bank}, {AccountID: account, Amount: -amount}}})
+		{AccountID: e.tax, Amount: amount, AnalyticSetID: e.bank}, {AccountID: account, Amount: -amount}}})
 	posted, vs, err := e.svc.PostBatch(e.ctx, b.ID)
 	if err != nil || len(vs) > 0 {
 		e.t.Fatalf("post purchase: violations = %+v, err = %v", vs, err)
@@ -430,7 +429,7 @@ func TestRevolvingLoan(t *testing.T) {
 		_, vs, _ = env.svc.CreateContract(env.ctx, other, false)
 		wantKeys(t, name, vs, "loan.loan_account_id="+ledger.KeyContractLoanAccountNotDedicated)
 	}
-	dep := ledger.ContractInput{CounterpartyID: env.bank, Kind: ledger.ContractKindDeposit, Currency: "USD", DateStart: 20260101,
+	dep := ledger.ContractInput{AnalyticSetID: env.bank, Kind: ledger.ContractKindDeposit, Currency: "USD", DateStart: 20260101,
 		Deposit: &ledger.ContractDepositInput{Rate: 100, DepositAccountID: card, InterestAccountID: env.plain, PayoutAccountID: env.pay}}
 	_, vs, _ = env.svc.CreateContract(env.ctx, dep, false)
 	wantKeys(t, "deposit on the card", vs, "deposit.deposit_account_id="+ledger.KeyContractLoanAccountNotDedicated)

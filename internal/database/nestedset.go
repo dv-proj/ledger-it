@@ -10,8 +10,8 @@ import (
 // Таблицы-деревья на вложенных множествах: у всех есть столбцы id, lft, rgt, level, code, full_code.
 const (
 	tableAccounts       = "ledger_accounts"
-	tableCounterparties = "counterparty"
 	tableItemGroups     = "item_group"
+	tableAnalyticValues = "analytic_value"
 )
 
 // treeBounds - положение узла дерева на вложенных множествах.
@@ -80,12 +80,18 @@ func shiftForInsert(ctx context.Context, tx *sql.Tx, table string, parent int64,
 
 // closeGapAfterDelete закрывает дыру из двух чисел после удаления листа с правой границей rgt.
 func closeGapAfterDelete(ctx context.Context, tx *sql.Tx, table string, rgt int64) error {
+	return closeGap(ctx, tx, table, rgt, 2)
+}
+
+// closeGap закрывает дыру шириной width после удаления поддерева с правой границей rgt: границы правее rgt
+// сдвигаются на width влево.
+func closeGap(ctx context.Context, tx *sql.Tx, table string, rgt, width int64) error {
 	//nolint:gosec // table - одна из констант nestedset.go
-	if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET lft = lft - 2 WHERE lft > ?`, rgt); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET lft = lft - ? WHERE lft > ?`, width, rgt); err != nil {
 		return fmt.Errorf("close gap in left bounds of %s: %w", table, err)
 	}
 	//nolint:gosec // table - одна из констант nestedset.go
-	if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET rgt = rgt - 2 WHERE rgt > ?`, rgt); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET rgt = rgt - ? WHERE rgt > ?`, width, rgt); err != nil {
 		return fmt.Errorf("close gap in right bounds of %s: %w", table, err)
 	}
 	return nil

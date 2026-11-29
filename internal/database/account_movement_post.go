@@ -7,25 +7,18 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// accountMovementPostAccounts читает для счета шапки и счетов строк документа действующие признаки «вести по
-// контрагентам», «денежный счет» и контрагента по умолчанию.
+// accountMovementPostAccounts читает для счета шапки и счетов строк документа действующий признак «денежный счет».
 func accountMovementPostAccounts(ctx context.Context, q rowsQueryer,
 	t ledger.AccountMovementTable) (ledger.AccountMovementPostAccounts, error) {
 	ids := []ledger.AccountID{t.Account.ID}
 	for _, l := range t.Lines {
 		ids = append(ids, l.Account.ID)
 	}
-	flags, err := readAccountPostingFlags(ctx, q, ids)
+	money, err := readMoneyAccounts(ctx, q, ids)
 	if err != nil {
 		return ledger.AccountMovementPostAccounts{}, err
 	}
-	acc := ledger.AccountMovementPostAccounts{CounterpartyRequired: make(map[ledger.AccountID]bool, len(flags)),
-		DefaultCounterparty: make(map[ledger.AccountID]ledger.CounterpartyID, len(flags)),
-		Money:               make(map[ledger.AccountID]bool, len(flags))}
-	for id, f := range flags {
-		acc.CounterpartyRequired[id], acc.DefaultCounterparty[id], acc.Money[id] = f.counterpartyRequired, f.defaultCounterparty, f.money
-	}
-	return acc, nil
+	return ledger.AccountMovementPostAccounts{Money: money}, nil
 }
 
 // PostAccountMovement разносит документ в одной транзакции: проверяет его полноту (ledger.AccountMovementPostViolations),
@@ -53,7 +46,7 @@ func (s *Service) PostAccountMovement(ctx context.Context,
 		}
 		vs, err := postDocBatch(ctx, tx, accountMovementLink(id), ledger.BatchInput{DateTime: cur.DateTime,
 			Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.AccountMovement,
-			Lines: ledger.AccountMovementLines(cur, accounts)})
+			Lines: ledger.AccountMovementLines(cur)})
 		for i, v := range vs {
 			vs[i] = ledger.AccountMovementFieldOf(v)
 		}

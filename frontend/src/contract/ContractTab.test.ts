@@ -1,7 +1,7 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import * as shellApi from '@/api/shell'
-import {accountService, batchService, contractSalaryAccountService, contractService, counterpartyService, databaseService, itemService, locationService} from '@/api/rpc'
+import {accountService, batchService, contractSalaryAccountService, contractService, analyticService, databaseService, itemService, locationService} from '@/api/rpc'
 import {batchFocusRequest} from '@/batches/focusRequest'
 import {batch as glBatch, itemList, locationList} from '@/batches/testData'
 import {choose} from '@/components/pickerTest'
@@ -15,7 +15,7 @@ import {CONTRACT_FILTER_DEBOUNCE_MS, resetContractFilter} from './contractList'
 import ContractTab from './ContractTab.vue'
 import {postContractNewRequest} from './newRequest'
 import {
-  amendOp, contract, counterparties, depositContract, depositOp, exchangeAccounts, history, kinds, loanContract, loanPayment, operations, otherPayment, payout, repaymentKinds, revolvingContract,
+  amendOp, contract, analyticSets, depositContract, depositOp, exchangeAccounts, history, kinds, loanContract, loanPayment, operations, otherPayment, payout, repaymentKinds, revolvingContract,
   salaryAccounts, settings, states, vendorContract, vendorKind, vendorPayment, delivery, violation,
 } from './testData'
 
@@ -24,7 +24,7 @@ vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn(), listDatabaseCurrencies: vi.fn()},
   accountService: {listAccounts: vi.fn(), listKinds: vi.fn()},
   batchService: {listBatches: vi.fn(), listOperations: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   contractSalaryAccountService: {listSalaryAccounts: vi.fn()},
   locationService: {listLocations: vi.fn()},
   itemService: {listItems: vi.fn()},
@@ -115,7 +115,7 @@ describe('ContractTab', () => {
     useTabs().clear()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: []} as never)
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     // Перечисления договоров берутся из кэша useEnums: вкладка догружает его, если он пуст
     useEnums().clear()
     vi.mocked(accountService.listKinds).mockResolvedValue({kinds: []})
@@ -139,30 +139,30 @@ describe('ContractTab', () => {
 
   it('renders the columns with the number first and the note last, and the rows in server order', async () => {
     const w = await mountTab()
-    expect(w.findAll('.top th').map((h) => h.text())).toEqual(['Number', 'Kind', 'State', 'Counterparty', 'Currency', 'Start date', 'End date', 'Nearest operation', 'Balance', 'Available', 'Rate', 'Note'])
+    expect(w.findAll('.top th').map((h) => h.text())).toEqual(['Number', 'Kind', 'State', 'Analytics', 'Currency', 'Start date', 'End date', 'Nearest operation', 'Balance', 'Available', 'Rate', 'Note'])
     expect(rowsOf(w).map((r) => r.findAll('td').map((c) => c.text()))).toEqual([
       ['1', 'Work', 'Draft', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', '', '', 'note1'],
       ['2', 'Work', 'Open', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', '', '', 'note2'],
       ['3', 'Work', 'Closed', 'A Alpha', 'USD', '01.11.2026', '31.12.2026', '', '', '', '', 'note3'],
     ])
-    expect(contractService.listContracts).toHaveBeenCalledWith({number: '', kind_id: '', state_id: '', counterparty_id: '0'})
+    expect(contractService.listContracts).toHaveBeenCalledWith({number: '', kind_id: '', state_id: '', analytic_set_id: '0'})
     expect(w.find('.table-wrap').exists()).toBe(true)
   })
 
-  it('requests the number, kind, state and counterparty filters from the backend with a debounce', async () => {
+  it('requests the number, kind, state and analytic set filters from the backend with a debounce', async () => {
     const w = await mountTab()
     vi.mocked(contractService.listContracts).mockClear()
     await w.find('[data-test=number-filter]').setValue('12')
     await w.find('[data-test=kind-filter]').setValue('work')
     await w.find('[data-test=state-filter]').setValue('open')
-    await choose(w.find('[data-test=counterparty-filter]'), '3')
+    await choose(w.find('[data-test=analytic-set-filter]'), '3')
     expect(contractService.listContracts).not.toHaveBeenCalled()
     await afterFilter()
     expect(contractService.listContracts).toHaveBeenCalledTimes(1)
-    expect(contractService.listContracts).toHaveBeenCalledWith({number: '12', kind_id: 'work', state_id: 'open', counterparty_id: '3'})
-    await choose(w.find('[data-test=counterparty-filter]'), '')
+    expect(contractService.listContracts).toHaveBeenCalledWith({number: '12', kind_id: 'work', state_id: 'open', analytic_set_id: '3'})
+    await choose(w.find('[data-test=analytic-set-filter]'), '')
     await afterFilter()
-    expect(vi.mocked(contractService.listContracts).mock.calls.at(-1)![0].counterparty_id).toBe('0')
+    expect(vi.mocked(contractService.listContracts).mock.calls.at(-1)![0].analytic_set_id).toBe('0')
   })
 
   it('offers the kinds and states of the backend in the filters', async () => {
@@ -545,7 +545,7 @@ describe('ContractTab', () => {
       contract_id: '1',
       payout: {
         note: `Duplicate of operation 3 dated ${stamp()} — note3`, account_id: '4',
-        lines: [{salary_account_id: '1', account_id: '2', counterparty_id: '0', amount: '100000'}, {salary_account_id: '2', account_id: '4', counterparty_id: '3', amount: '13000'}],
+        lines: [{salary_account_id: '1', account_id: '2', analytic_set_id: '0', amount: '100000'}, {salary_account_id: '2', account_id: '4', analytic_set_id: '3', amount: '13000'}],
       },
     })
     expect(req.payout!.date_time).toMatch(/^\d{14}$/)
@@ -660,18 +660,18 @@ describe('ContractTab', () => {
     expect(contractService.listContracts).toHaveBeenCalledTimes(2)
   })
 
-  it('picks the filter counterparty in the catalog window with "..."', async () => {
+  it('picks the filter analytic set in the catalog window with "..."', async () => {
     const dialogs = useDialogs()
     const w = await mountTab()
-    await w.find('[data-test=counterparty-filter]').trigger('click')
+    await w.find('[data-test=analytic-set-filter]').trigger('click')
     await flushPromises()
     document.body.querySelector<HTMLButtonElement>('.picker-browse')?.click()
     await flushPromises()
-    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['counterparties'])
+    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['analyticSets'])
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '3')
     await flushPromises()
     await afterFilter()
-    expect(vi.mocked(contractService.listContracts).mock.calls.at(-1)![0].counterparty_id).toBe('3')
+    expect(vi.mocked(contractService.listContracts).mock.calls.at(-1)![0].analytic_set_id).toBe('3')
   })
 
   describe('deposit', () => {

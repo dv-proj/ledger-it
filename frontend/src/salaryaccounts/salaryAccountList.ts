@@ -1,3 +1,4 @@
+import {ANALYTIC_SET_REVISIONS} from '@/analytics/setOptions'
 import {contractSalaryAccountService} from '@/api/rpc'
 import type {SalaryAccount} from '@/api/gen/contract_salary_account'
 import {textMatches} from '@/catalog/filter'
@@ -12,7 +13,7 @@ export function useSalaryAccountList() {
     load: async () => (await contractSalaryAccountService.listSalaryAccounts({})).salary_accounts,
     remove: async (id) => (await contractSalaryAccountService.deleteSalaryAccount({id})).violations,
     revision: 'salaryAccounts',
-    dependsOn: ['accounts', 'counterparties'],
+    dependsOn: ['accounts', ...ANALYTIC_SET_REVISIONS],
     deleteTitle: 'dialog.salary_account_delete.title',
     deleteErrorTitle: 'dialog.salary_account_delete.error_title',
     deleteText: (s) => t('dialog.salary_account_delete.text', {name: s.name}),

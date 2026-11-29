@@ -9,11 +9,11 @@ import "contract_salary_account.proto";
 option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
 
 // ContractService - договоры открытой БД (таблицы contract_table, contract_batch и contract_trans): договор с
-// контрагентом и операции над ним. Виды договоров: "work" (работа: операции open, close, amend, payout), "deposit"
+// набором аналитик (контрагент и др.) и операции над ним. Виды договоров: "work" (работа: операции open, close, amend, payout), "deposit"
 // (банковский вклад: open, close, amend, topup, withdraw, interest, other_payment) и "loan" (банковский кредит: open,
 // close, amend, drawdown, payment, other_payment). После проведения открытия договор меняется только в примечании
 // (UpdateContract), условия (дата окончания и реквизиты вида, у кредита еще периодичность платежа) - проводимой
-// операцией "amend" (CreateContractAmend); контрагент, вид, валюта, дата начала, счет вклада и счет кредита не меняются
+// операцией "amend" (CreateContractAmend); набор аналитик, вид, валюта, дата начала, счет вклада и счет кредита не меняются
 // никогда. Вид "vendor" (договор с поставщиком: open, close, amend, delivery, payment, refund, other_payment): счет
 // баланса не меняется никогда. Все операции - проводимые документы: создаются непроведенными (их
 // можно менять и удалять), затем проводятся и отменяются (PostContractBatch/UnpostContractBatch). Открытие и закрытие -
@@ -208,15 +208,15 @@ message ListContractsRequest {
   string kind_id = 2;
   // Состояние договора ("draft", "open", "closed"); пусто - любое.
   string state_id = 3;
-  // Контрагент (или любой его подчиненный); 0 - любой.
-  int64 counterparty_id = 4;
+  // Набор аналитик договора; 0 - любой.
+  int64 analytic_set_id = 4;
 }
 
 // Contract - договор. Даты начала и окончания - YYYYMMDD, 0 - не заданы.
 message Contract {
   // Номер договора.
   int64 id = 1;
-  CounterpartyRef counterparty = 2;
+  AnalyticSetRef analytic_set = 2;
   ContractKind kind = 3;
   ContractState state = 4;
   Currency currency = 5;
@@ -241,7 +241,7 @@ message Contract {
   // других договоров.
   int64 available = 15;
   // Реквизиты договора с поставщиком; пусто у договоров других видов. У этого вида balance - остаток счета баланса по
-  // всем проведенным проводкам главной книги (по контрагенту договора, если счет ведется по контрагентам), со знаком
+  // всем проведенным проводкам главной книги с набором аналитик договора, со знаком
   // проводки без инверсии вида счета: больше 0 - аванс поставщику, меньше 0 - долг перед ним (подсвечивается).
   ContractVendor vendor = 16;
   // Ближайшая операция до: местная дата YYYYMMDD ближайшей невыполненной операции по правилам напоминаний, если до нее
@@ -436,7 +436,7 @@ message ContractIdRequest {
 // начала. deposit - параметры вклада (обязательны у вида "deposit"). Правила напоминаний сохраняются отдельно
 // (ReplaceContractRemindRules).
 message ContractInput {
-  int64 counterparty_id = 1;
+  int64 analytic_set_id = 1;
   string kind_id = 2;
   string currency_id = 3;
   int64 date_start = 4;
@@ -485,9 +485,9 @@ message UpdateContractRequest {
 // все нарушения; есть только предупреждения без confirm_warnings - contract пуст, предупреждения в warnings; иначе
 // contract - сохраненный договор, а warnings - подтвержденные предупреждения (для сведения). Проведение открытия и
 // изменения условий не выполняется ни при запрещающих нарушениях, ни при предупреждениях. Поля
-// нарушений: "counterparty_id", "kind_id", "currency_id", "date_start", "date_end", "id" (договор в целом). Ключи:
-// error.contract_date_invalid, error.contract_dates_order, error.contract_counterparty_required,
-// error.contract_counterparty_unknown {id}, error.contract_kind_required, error.contract_kind_unknown {id},
+// нарушений: "analytic_set_id", "kind_id", "currency_id", "date_start", "date_end", "id" (договор в целом). Ключи:
+// error.contract_date_invalid, error.contract_dates_order, error.contract_analytic_set_required,
+// error.contract_analytic_set_unknown {id}, error.contract_kind_required, error.contract_kind_unknown {id},
 // error.contract_currency_required, error.contract_currency_unknown {id}, error.contract_has_operations. У вклада поля
 // "deposit" (параметры в целом), "deposit.rate", "deposit.deposit_account_id", "deposit.interest_account_id",
 // "deposit.payout_account_id"; ключи: error.contract_deposit_required, error.contract_deposit_rate_invalid,
@@ -530,10 +530,9 @@ message ContractLine {
   // Счет строки (копия счета справочника или введенный вместо него).
   AccountRef account = 3;
   int64 amount = 4;
-  // Контрагент строки, выбранный при сохранении (заданный в строке, иначе контрагент вида, иначе контрагент договора);
-  // копия, а не ссылка на справочник. В проводку попадает только по счету, который ведется по контрагентам. Не задан
-  // (поле пусто) у строк, сохраненных без контрагента.
-  CounterpartyRef counterparty = 5;
+  // Набор аналитик строки, выбранный при сохранении (заданный в строке, иначе набор вида, иначе набор договора);
+  // ставится в проводки строки. Не задан (поле пусто) у строк, сохраненных без набора аналитик.
+  AnalyticSetRef analytic_set = 5;
 }
 
 // ContractBatch - операция договора (шапка); у выплаты - со строками по порядку ввода. У открытия и закрытия строк
@@ -642,13 +641,13 @@ message ContractBatchIdRequest {
 }
 
 // ContractPayoutLineInput - значения строки выплаты при сохранении. amount - больше нуля, без знака (знак задает
-// направление вида). account_id = 0 - счет справочника. counterparty_id = 0 - контрагент не задан: берется контрагент
-// вида, а если и он не задан - контрагент договора.
+// направление вида). account_id = 0 - счет справочника. analytic_set_id = 0 - набор аналитик не задан: берется набор
+// вида, а если и он не задан - набор договора.
 message ContractPayoutLineInput {
   int64 salary_account_id = 1;
   int64 account_id = 2;
   int64 amount = 3;
-  int64 counterparty_id = 4;
+  int64 analytic_set_id = 4;
 }
 
 // ContractPayoutInput - значения выплаты при создании/изменении; строки заменяют прежние целиком. date_time = 0 -
@@ -752,7 +751,7 @@ message ContractVendorTermsInput {
 // > 0, в валюте договора, не виртуальный и не торговый, не счет баланса. Проводки одной операцией главной книги: Дт счет
 // баланса / Кт счет оплаты на amount; по строкам товара - Дт счет склада / Кт счет баланса и приход на склад; товара
 // "сразу в расход" - приход и списание, Дт счет издержек / Кт счет баланса; услуги - Дт счет издержек / Кт счет
-// баланса. Контрагент договора ставится в проводки по счетам, которые ведутся по контрагентам.
+// баланса. Набор аналитик договора ставится во все проводки операции.
 message ContractVendorDeliveryInput {
   int64 date_time = 1;
   string note = 2;
@@ -823,7 +822,7 @@ message UpdateContractAmendRequest {
 }
 
 // ContractOtherPaymentInput - значения прочего платежа. amount - больше нуля. expense_account_id - счет расхода
-// (обязателен, строка Дт; контрагент договора ставится в проводку, если счет ведется по контрагентам). account_id - счет
+// (обязателен, строка Дт; набор аналитик договора ставится в проводки). account_id - счет
 // оплаты (строка Кт); 0 - счет по умолчанию (у вклада - счет зачисления). Счета в валюте договора, не совпадают между
 // собой и со счетом вклада. date_time = 0 - текущий момент.
 message ContractOtherPaymentInput {
@@ -981,7 +980,7 @@ message UpdatePayoutRequest {
 // ContractBatchResult - итог создания/изменения/проведения/отмены проведения операции договора: операция в
 // актуальном виде либо нарушения. Поля нарушений: "date_time", "operation_id", "account_id" (счет выплаты), "lines"
 // (выплата в целом),
-// "lines[i].salary_account_id" / "lines[i].account_id" / "lines[i].amount" / "lines[i].counterparty_id" (i - номер строки в отправленном
+// "lines[i].salary_account_id" / "lines[i].account_id" / "lines[i].amount" / "lines[i].analytic_set_id" (i - номер строки в отправленном
 // списке, с 0), "id" (операция или договор в целом). У нарушений проводок разноски в params["contract_field"]
 // указано поле выплаты, которое нужно исправить. Ключи (параметры в скобках): error.contract_date_invalid,
 // error.contract_not_open, error.contract_not_draft, error.contract_not_closed, error.contract_closed,
@@ -989,7 +988,7 @@ message UpdatePayoutRequest {
 // error.contract_operation_unsupported, error.contract_account_required,
 // error.contract_account_unknown {id}, error.contract_account_invalid {id}, error.contract_account_currency_mismatch,
 // error.contract_line_account_required, error.contract_line_salary_account_required,
-// error.contract_line_salary_account_unknown {id}, error.contract_line_counterparty_unknown {id},
+// error.contract_line_salary_account_unknown {id}, error.contract_line_analytic_set_unknown {id},
 // error.contract_line_amount_invalid, error.contract_lines_required,
 // error.contract_accrual_required, error.contract_net_not_positive, error.contract_posted,
 // error.contract_already_posted, error.contract_not_posted. Операции вклада: поля "amount", "account_id"; ключи
@@ -1042,7 +1041,7 @@ message ListNearestContractOperationsRequest {
 message NearestContractOperation {
   int64 contract_id = 1;
   ContractKind kind = 2;
-  CounterpartyRef counterparty = 3;
+  AnalyticSetRef analytic_set = 3;
   string note = 4;
   int64 date = 5;
   bool overdue = 6;

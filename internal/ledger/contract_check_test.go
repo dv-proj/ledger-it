@@ -10,7 +10,7 @@ func TestSplitContractViolations(t *testing.T) {
 	warnings := []Violation{ContractLoanAccountKindInvalid(2),
 		ContractAccountSameAsLoan(FieldContractLoanPaymentAccount, 3), ContractLoanAccountNotDedicated(FieldContractLoanAccount, 4, 5),
 		ContractDatesOrder()}
-	blocking := []Violation{ContractCounterpartyRequired(), ContractKindUnknown("x"), ContractCurrencyRequired(),
+	blocking := []Violation{ContractAnalyticSetRequired(), ContractKindUnknown("x"), ContractCurrencyRequired(),
 		ContractAccountCurrencyMismatch(FieldContractDepositAccount, "EUR", "USD"), ContractAccountInvalid(FieldContractPayoutAccount, 1),
 		ContractAccountUnknown(FieldContractWorkIncomeAccount, 9), ContractDepositAccountUnknown(FieldContractDepositAccount, 9),
 		ContractDateInvalid(FieldContractDateStart, 1), ContractHasOperations(FieldContractKind, 1), ContractTermsLocked(FieldContractDateEnd, 1)}
@@ -36,12 +36,12 @@ func TestSplitContractViolations(t *testing.T) {
 // Значения ввода из договора и новые условия: изменение условий не трогает счет вклада, счет и вид кредита.
 func TestContractInputWithTerms(t *testing.T) {
 	acc := func(id AccountID) InventAccount { return InventAccount{AccountRef: AccountRef{ID: id}} }
-	c := Contract{Counterparty: CounterpartyRef{ID: 1}, Kind: ContractKind{ID: ContractKindLoan}, Currency: Currency{ID: "USD"},
+	c := Contract{AnalyticSet: AnalyticSetRef{ID: 1}, Kind: ContractKind{ID: ContractKindLoan}, Currency: Currency{ID: "USD"},
 		DateStart: 20260101, DateEnd: 20261231, Note: "n",
 		Loan: &ContractLoan{Revolving: true, Rate: 100, Amount: 5000, PaymentsCount: 12, RepaymentKind: RepaymentEqual,
 			LoanAccount: acc(1), InterestAccount: acc(2), PaymentAccount: acc(3)}}
 	in := c.Input()
-	want := ContractInput{CounterpartyID: 1, Kind: ContractKindLoan, Currency: "USD", DateStart: 20260101, DateEnd: 20261231, Note: "n",
+	want := ContractInput{AnalyticSetID: 1, Kind: ContractKindLoan, Currency: "USD", DateStart: 20260101, DateEnd: 20261231, Note: "n",
 		Loan: &ContractLoanInput{Revolving: true, Rate: 100, Amount: 5000, PaymentsCount: 12, RepaymentKind: RepaymentEqual,
 			LoanAccountID: 1, InterestAccountID: 2, PaymentAccountID: 3}}
 	if !reflect.DeepEqual(in, want) {

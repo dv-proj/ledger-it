@@ -7,7 +7,6 @@ import {useDateTimeText} from '@/docform/dateTimeText'
 import {useDocReferences} from '@/docform/refs'
 import {useTrailingEmptyLine} from '@/docform/trailing'
 import {useTwoSums} from '@/docform/twoSums'
-import {counterpartyCode} from '@/counterparties/options'
 import {useDocViolations} from '@/docform/violations'
 import type {ItemStock} from '@/api/gen/itemstock'
 import {itemStockService} from '@/api/rpc'
@@ -17,14 +16,15 @@ import {formatMoney, formatScaled, limitQtyInput, parseScaled, scaledDigits} fro
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {itemStockOptions} from '@/invent/writeoffStocks'
 import {itemChoices, itemInfoOfLine} from '@/items/itemOptions'
+import {fullCodeText} from '@/items/groupOptions'
 import {useShell} from '@/shell/store'
 
 // Знаков дроби суммы, пока счет не выбран
 const DEFAULT_DIGITS = 2
 
 // Поля шапки и строки, к которым привязываются нарушения backend (имена полей API)
-export type SalesHeaderField = 'date_time' | 'counterparty_id' | 'location_id' | 'account_id' | 'location_amount'
-const HEADER_FIELDS: readonly SalesHeaderField[] = ['date_time', 'counterparty_id', 'location_id', 'account_id', 'location_amount']
+export type SalesHeaderField = 'date_time' | 'analytic_set_id' | 'location_id' | 'account_id' | 'location_amount'
+const HEADER_FIELDS: readonly SalesHeaderField[] = ['date_time', 'analytic_set_id', 'location_id', 'account_id', 'location_amount']
 export type SalesLineField = 'item_id' | 'qty' | 'amount'
 const LINE_FIELDS: readonly SalesLineField[] = ['item_id', 'qty', 'amount']
 
@@ -65,15 +65,14 @@ export function useSalesForm(sales?: SalesTable) {
   const viewOnly = computed(() => posted.value)
   const dateTime = useDateTimeText()
   const note = ref('')
-  const counterparty = ref('')
+  const analyticSet = ref('')
   const location = ref('')
-  // Счет оплаты шапки (дебет); '' - не задан (backend подставит счет списания контрагента)
+  // Счет оплаты шапки (дебет); '' - не задан (backend подставит счет по умолчанию)
   const account = ref('')
   const lines = ref<SalesGridLine[]>([])
   const busy = ref(false)
   let keyCounter = 0
   const nextKey = (): number => ++keyCounter
-  let defaultsSeq = 0
 
   const v = useDocViolations({tr, headerFields: HEADER_FIELDS, lineFields: LINE_FIELDS, lineKeys: () => lines.value.map((l) => l.key)})
   const {headerError: headerErrorOf, lineError: lineErrorOf} = v
@@ -99,7 +98,7 @@ export function useSalesForm(sales?: SalesTable) {
   })
 
   // --- заполнение формы из продажи ---
-  const accountRefText = (a: AccountRef | undefined): string => (a && a.id !== '0' ? `${counterpartyCode(a.full_code, shell.codeSeparator.value)} ${a.name}`.trim() : '')
+  const accountRefText = (a: AccountRef | undefined): string => (a && a.id !== '0' ? `${fullCodeText(a.full_code, shell.codeSeparator.value)} ${a.name}`.trim() : '')
   const toGrid = (l: SalesLine, currency: Currency | undefined): SalesGridLine => {
     const info = l.item ? {...itemInfoOfLine(l.item), service: l.item.type?.id === 'service'} : undefined
     refs.seedItem(info)
@@ -118,8 +117,8 @@ export function useSalesForm(sales?: SalesTable) {
       current.value = t
       posted.value = t.posted
       note.value = t.note
-      counterparty.value = refId(t.counterparty)
-      refs.seedCounterparty(t.counterparty)
+      analyticSet.value = refId(t.analytic_set)
+      refs.seedAnalyticSet(t.analytic_set)
       location.value = refId(t.location)
       refs.seedLocation(t.location, t.location_account, t.location_currency)
       refs.seedAccount(t.account, t.currency)
@@ -181,23 +180,9 @@ export function useSalesForm(sales?: SalesTable) {
     {id: 'catalog', label: tr('picker.source.catalog'), options: catalogItems.value},
   ]
 
-  // Смена контрагента подставляет счет расчетов по умолчанию в пустой счет шапки (по ответу API; ввод пользователя не затирается)
-  async function setCounterparty(id: string): Promise<void> {
-    counterparty.value = id
-    v.clearHeader('counterparty_id')
-    if (viewOnly.value || id === '') return
-    const seq = ++defaultsSeq
-    try {
-      const res = await salesService.resolveSalesDefaults({counterparty_id: id})
-      if (seq !== defaultsSeq || counterparty.value !== id || account.value !== '') return
-      const a = res.account
-      if (a && a.id !== '0') {
-        refs.seedAccount(a, res.currency)
-        setAccount(a.id)
-      }
-    } catch (err) {
-      dialogs.showError(err)
-    }
+  function setAnalyticSet(id: string): void {
+    analyticSet.value = id
+    v.clearHeader('analytic_set_id')
   }
 
   // Выбор номенклатуры: значения, вычисленные для прежней номенклатуры, больше не показываются (их вычислит backend)
@@ -233,7 +218,7 @@ export function useSalesForm(sales?: SalesTable) {
         // нечитаемый текст до отправки не доходит: submit его блокирует
         date_time: dateTime.stamp.value ?? '0',
         note: note.value,
-        counterparty_id: counterparty.value || '0',
+        analytic_set_id: analyticSet.value || '0',
         location_id: location.value || '0',
         account_id: account.value || '0',
         location_amount: sums.minor(),
@@ -302,14 +287,14 @@ export function useSalesForm(sales?: SalesTable) {
   }
 
   return {
-    current, posted, viewOnly, busy, tr, dateTime: dateTime.text, dateTimeValid: dateTime.valid, dateTimeHint: dateTime.hint, note, counterparty, location, account, lines,
-    accountChoices: refs.accountChoices, counterpartyChoices: refs.counterpartyChoices, locationChoices: refs.locationChoices, itemChoiceList: refs.itemChoiceList,
-    accountText: refs.accountText, counterpartyText: refs.counterpartyText, locationText: refs.locationText, itemText: refs.itemText,
+    current, posted, viewOnly, busy, tr, dateTime: dateTime.text, dateTimeValid: dateTime.valid, dateTimeHint: dateTime.hint, note, analyticSet, location, account, lines,
+    accountChoices: refs.accountChoices, analyticSetChoices: refs.analyticSetChoices, locationChoices: refs.locationChoices, itemChoiceList: refs.itemChoiceList,
+    accountText: refs.accountText, analyticSetText: refs.analyticSetText, locationText: refs.locationText, itemText: refs.itemText,
     locationAccountText: computed(() => refs.locationAccountText(location.value)),
     headerCurrency, locationCurrency, linesSumMinor, linesSumText, sums, currencyMark, amountDigits, qtyDigitsOf, unitCodeOf, isService,
     headerError, lineError, generalErrors: v.generalErrors, violations: v.violations, violationItems: v.items,
-    setNote, setDateTime, setLocation, setAccount, setLocationAmount, setCounterparty, setItem, itemSources, loadItemStocks, setQty, setAmount, addLine, removeLine,
-    loadCounterparties: refs.loadCounterparties, loadLocations: refs.loadLocations, loadItems: refs.loadItems, loadAccounts: refs.loadAccounts,
+    setNote, setDateTime, setLocation, setAccount, setLocationAmount, setAnalyticSet, setItem, itemSources, loadItemStocks, setQty, setAmount, addLine, removeLine,
+    loadAnalyticSets: refs.loadAnalyticSets, loadLocations: refs.loadLocations, loadItems: refs.loadItems, loadAccounts: refs.loadAccounts,
     buildInput, submit, submitAndPost, post: () => runPosted(true), unpost: () => runPosted(false),
   }
 }

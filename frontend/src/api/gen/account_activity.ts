@@ -6,7 +6,7 @@
 
 /* eslint-disable */
 import { BatchLineItem, Operation, PostedFilter, postedFilterFromJSON, postedFilterToJSON } from "./batch";
-import { AccountRef, CounterpartyRef, Currency, LocationRef, Violation } from "./common";
+import { AccountRef, AnalyticSetRef, Currency, LocationRef, Violation } from "./common";
 
 export const protobufPackage = "ledger";
 
@@ -41,9 +41,9 @@ export interface AccountActivityLine {
   account: AccountRef | undefined;
   currency: Currency | undefined;
   amount: string;
-  /** Контрагент; id = 0 - не выбран. */
-  counterparty:
-    | CounterpartyRef
+  /** Набор аналитик проводки; id = 0 - не задан. */
+  analytic_set:
+    | AnalyticSetRef
     | undefined;
   /** Примечание проводки (ledger_trans.note). */
   note: string;
@@ -166,7 +166,11 @@ export const AccountActivityLine: MessageFns<AccountActivityLine> = {
       account: isSet(object.account) ? AccountRef.fromJSON(object.account) : undefined,
       currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
-      counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
+      analytic_set: isSet(object.analyticSet)
+        ? AnalyticSetRef.fromJSON(object.analyticSet)
+        : isSet(object.analytic_set)
+        ? AnalyticSetRef.fromJSON(object.analytic_set)
+        : undefined,
       note: isSet(object.note) ? globalThis.String(object.note) : "",
       location: isSet(object.location) ? LocationRef.fromJSON(object.location) : undefined,
       item: isSet(object.item) ? BatchLineItem.fromJSON(object.item) : undefined,
@@ -213,8 +217,8 @@ export const AccountActivityLine: MessageFns<AccountActivityLine> = {
     if (message.amount !== "0") {
       obj.amount = message.amount;
     }
-    if (message.counterparty !== undefined) {
-      obj.counterparty = CounterpartyRef.toJSON(message.counterparty);
+    if (message.analytic_set !== undefined) {
+      obj.analyticSet = AnalyticSetRef.toJSON(message.analytic_set);
     }
     if (message.note !== "") {
       obj.note = message.note;

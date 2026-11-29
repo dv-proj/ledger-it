@@ -5,7 +5,7 @@
 // source: period_close.proto
 
 /* eslint-disable */
-import { AccountRef, CounterpartyRef, Currency, Violation } from "./common";
+import { AccountRef, AnalyticSetRef, Currency, Violation } from "./common";
 
 export const protobufPackage = "ledger";
 
@@ -67,8 +67,8 @@ export interface PeriodCloseLine {
   account:
     | AccountRef
     | undefined;
-  /** Контрагент проводки; пусто (id = 0) - без контрагента. */
-  counterparty: CounterpartyRef | undefined;
+  /** Набор аналитик проводки; пусто (id = 0) - без набора. */
+  analytic_set: AnalyticSetRef | undefined;
   currency: Currency | undefined;
   amount: string;
   /** Субсчет валюты будет создан закрытием. */
@@ -77,7 +77,7 @@ export interface PeriodCloseLine {
 
 /**
  * PeriodClosePreview - расчет закрытия. lines - сначала проводки счетов доходов и расходов (по full_code счета, затем
- * по контрагенту), затем проводки субсчетов валют счетов итога (по коду валюты: доходы, затем расходы).
+ * по набору аналитик), затем проводки субсчетов валют счетов итога (по коду валюты: доходы, затем расходы).
  */
 export interface PeriodClosePreview {
   /** Действующая дата закрытия (подставленная, если во входе 0). */
@@ -271,7 +271,11 @@ export const PeriodCloseLine: MessageFns<PeriodCloseLine> = {
   fromJSON(object: any): PeriodCloseLine {
     return {
       account: isSet(object.account) ? AccountRef.fromJSON(object.account) : undefined,
-      counterparty: isSet(object.counterparty) ? CounterpartyRef.fromJSON(object.counterparty) : undefined,
+      analytic_set: isSet(object.analyticSet)
+        ? AnalyticSetRef.fromJSON(object.analyticSet)
+        : isSet(object.analytic_set)
+        ? AnalyticSetRef.fromJSON(object.analytic_set)
+        : undefined,
       currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
       new_account: isSet(object.newAccount)
@@ -287,8 +291,8 @@ export const PeriodCloseLine: MessageFns<PeriodCloseLine> = {
     if (message.account !== undefined) {
       obj.account = AccountRef.toJSON(message.account);
     }
-    if (message.counterparty !== undefined) {
-      obj.counterparty = CounterpartyRef.toJSON(message.counterparty);
+    if (message.analytic_set !== undefined) {
+      obj.analyticSet = AnalyticSetRef.toJSON(message.analytic_set);
     }
     if (message.currency !== undefined) {
       obj.currency = Currency.toJSON(message.currency);
@@ -422,7 +426,7 @@ export const ReopenLastPeriodResponse: MessageFns<ReopenLastPeriodResponse> = {
  * PeriodCloseService - закрытие периода открытой БД (таблицы period_close и period_close_setting), как «Закрыть книгу»
  * в GnuCash. Закрытие на местную дату D создает сразу проведенную автоматическую операцию главной книги типа
  * "period_close" на конец дня D (местное время, хранится в UTC): остатки счетов видов income и expenses (не
- * виртуальных) по проведенным проводкам на конец D обнуляются обратными проводками в разрезе (счет, контрагент).
+ * виртуальных) по проведенным проводкам на конец D обнуляются обратными проводками в разрезе (счет, набор аналитик).
  * Сумма обнуления доходов каждой валюты уходит на субсчет этой валюты счета итога доходов, расходов - на субсчет
  * валюты счета итога расходов (оба счета - вида equity, задаются пользователем и запоминаются; это может быть один
  * счет). Субсчет валюты - прямой потомок счета итога с кодом, равным коду валюты; если его нет, закрытие создает его:

@@ -8,15 +8,15 @@ const fmt = {decimalSeparator: ',', codeSeparator: ':', dateTime: (s: string) =>
 describe('exchangeRows', () => {
   it('formats accounts with the DB code separator, amounts with the currency symbol and the status', () => {
     const rows = exchangeRows([
-      exchange('1', {counterparty: {id: '3', full_code: 'A~1', name: 'Alpha'}}),
+      exchange('1', {analytic_set: {id: '3', code: 'A~1', name: 'Alpha'}}),
       exchange('2', {posted: true, ledger_batch_id: '9', to_account: {id: '5', full_code: '30', name: 'Dinar', currency: kwd}, to_amount: '1500'}),
     ], fmt)
     expect(rows[0]).toEqual({
-      id: '1', dateTime: 'dt:20261105103000', counterparty: 'A:1 Alpha', fromAccount: '10:01 Cash', fromAmount: '10,50 $',
+      id: '1', dateTime: 'dt:20261105103000', analyticSet: 'A:1 Alpha', fromAccount: '10:01 Cash', fromAmount: '10,50 $',
       toAccount: '10:02 Som', toAmount: '130\u00A0000 UZS', note: 'note1', posted: false,
     })
     // валюта без символа показывается кодом, три знака дроби по denom 1000
-    expect(rows[1]).toMatchObject({counterparty: '', toAmount: '1,500 KWD', posted: true})
+    expect(rows[1]).toMatchObject({analyticSet: '', toAmount: '1,500 KWD', posted: true})
   })
 
   it('keeps the server order', () => {

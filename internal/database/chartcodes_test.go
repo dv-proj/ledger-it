@@ -25,6 +25,7 @@ var (
 	cExpenses    = tc("expenses")
 	cFood        = tc("expenses", "food")
 	cRent        = tc("expenses", "housing", "rent")
+	cLoans       = tc("liabilities", "loans")
 	cTransport   = tc("expenses", "transport")
 	// cTrading - группа торговых счетов (счет верхнего уровня), счета валют - cTradingOf.
 	cTrading = tc("trading")

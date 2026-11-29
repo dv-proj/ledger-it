@@ -184,8 +184,8 @@ func addVendorContract(t *testing.T, env *testEnv) {
 	t.Helper()
 	env.inTx(func(tx *sql.Tx) {
 		for _, q := range []string{`INSERT INTO ledger_auto_bypass (id) VALUES (1)`,
-			`INSERT INTO contract_table (counterparty_id, kind_id, state_id, currency_id)
-			 SELECT min(id), 'vendor', 'open', (SELECT default_currency_id FROM settings) FROM counterparty`,
+			`INSERT INTO contract_table (analytic_set_id, kind_id, state_id, currency_id)
+			 SELECT min(id), 'vendor', 'open', (SELECT default_currency_id FROM settings) FROM analytic_set`,
 			`INSERT INTO contract_vendor (contract_id, currency_id, balance_account_id, expense_account_id)
 			 SELECT d.id, d.currency_id,
 			   (SELECT min(id) FROM ledger_accounts WHERE account_kind_id = 'assets' AND is_virtual = 0 AND currency_id = d.currency_id),

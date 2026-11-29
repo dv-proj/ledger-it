@@ -20,7 +20,7 @@ func TestWorkContractConversion(t *testing.T) {
 	want := wantContractInput
 	want.Work = &ledger.ContractWorkInput{Salary: 300000, IncomeAccountID: 7}
 	env.contract.CreateContractMock.Expect(minimock.AnyContext, want, nil, false).Return(stored, nil, nil)
-	resp := env.call(ledgerpb.ContractServiceCreateContractMethod, `{"contract":{"counterparty_id":2,"kind_id":"work","currency_id":"USD",`+
+	resp := env.call(ledgerpb.ContractServiceCreateContractMethod, `{"contract":{"analytic_set_id":2,"kind_id":"work","currency_id":"USD",`+
 		`"date_start":20260101,"date_end":20261231,"note":"staff","work":{"salary":300000,"income_account_id":7}}}`)
 	if resp.Error != nil || !strings.Contains(string(resp.Result), `"work":{"salary":"300000","income_account":{"id":"7"`) {
 		t.Errorf("create: %s, %+v", resp.Result, resp.Error)

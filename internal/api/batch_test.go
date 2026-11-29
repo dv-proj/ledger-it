@@ -45,11 +45,11 @@ type batchLineJSON struct {
 	Amount           int64         `json:"amount,string"`
 	AccountIsTrading bool          `json:"account_is_trading"`
 	Note             string        `json:"note"`
-	Counterparty     *struct {
-		ID       int64  `json:"id,string"`
-		FullCode string `json:"full_code"`
-		Name     string `json:"name"`
-	} `json:"counterparty"`
+	AnalyticSet      *struct {
+		ID   int64  `json:"id,string"`
+		Code string `json:"code"`
+		Name string `json:"name"`
+	} `json:"analytic_set"`
 }
 
 type batchJSON struct {

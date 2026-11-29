@@ -1,12 +1,12 @@
 import {computed, ref, watch} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {Violation} from '@/api/gen/common'
-import type {Counterparty} from '@/api/gen/counterparty'
+import type {AnalyticSet} from '@/api/gen/analytic'
 import type {Exchange} from '@/api/gen/exchange'
 import {exchangeService} from '@/api/rpc'
 import {accountChoices, accountOptions, exchangeAccounts, findByCode} from '@/batches/accounts'
 import {lineAccountText} from '@/batches/rows'
-import {counterpartyChoices, counterpartyOptions, findCounterparty} from '@/counterparties/options'
+import {analyticSetCode as analyticSetRefCode, analyticSetChoices, analyticSetOptions, findAnalyticSet} from '@/analytics/setOptions'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
 import {useDateTimeText} from '@/docform/dateTimeText'
@@ -15,26 +15,26 @@ import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/s
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 
-export type ExchangeFieldName = 'dateTime' | 'counterparty' | 'fromAccount' | 'fromAmount' | 'toAccount' | 'toAmount'
+export type ExchangeFieldName = 'dateTime' | 'analyticSet' | 'fromAccount' | 'fromAmount' | 'toAccount' | 'toAmount'
 
 // Соответствие поля нарушения (backend) полю формы; "id" и прочие - общие нарушения
 const FIELD_MAP: Record<string, ExchangeFieldName> = {
   date_time: 'dateTime',
-  counterparty_id: 'counterparty',
+  analytic_set_id: 'analyticSet',
   from_account_id: 'fromAccount',
   from_amount: 'fromAmount',
   to_account_id: 'toAccount',
   to_amount: 'toAmount',
 }
 
-// id контрагента, которого нет: нераспознанный ввод backend отвергнет нарушением, а не молча сбросит выбор
-const UNKNOWN_COUNTERPARTY_ID = '-1'
+// id набора аналитик, которого нет: нераспознанный ввод backend отвергнет нарушением, а не молча сбросит выбор
+const UNKNOWN_ANALYTIC_SET_ID = '-1'
 // Знаков дроби, пока счет не выбран
 const DEFAULT_DIGITS = 2
 
 /**
  * Нарушения разноски по строкам операции ("lines[i].xxx") несут в params["exchange_field"] поле обмена, которое нужно исправить
- * (from_account_id, to_account_id, counterparty_id): такое нарушение привязывается к этому полю формы.
+ * (from_account_id, to_account_id, analytic_set_id): такое нарушение привязывается к этому полю формы.
  */
 export function mapExchangeViolations(violations: readonly Violation[]): Violation[] {
   return violations.map((v) => {
@@ -44,7 +44,7 @@ export function mapExchangeViolations(violations: readonly Violation[]): Violati
 }
 
 // Состояние и отправка формы обмена (создание, если exchange не задан, иначе изменение или просмотр разнесенного); без привязки к компоненту
-export function useExchangeForm(exchange: Exchange | undefined, accounts: () => readonly Account[], counterparties: () => readonly Counterparty[] = () => []) {
+export function useExchangeForm(exchange: Exchange | undefined, accounts: () => readonly Account[], analyticSets: () => readonly AnalyticSet[] = () => []) {
   const {language} = useI18n()
   const shell = useShell()
   const dialogs = useDialogs()
@@ -53,18 +53,18 @@ export function useExchangeForm(exchange: Exchange | undefined, accounts: () => 
   const options = computed(() => accountOptions(accounts(), shell.codeSeparator.value))
   const pickable = computed(() => exchangeAccounts(options.value))
   const accountChoiceList = computed(() => accountChoices(pickable.value))
-  const counterpartyOpts = computed(() => counterpartyOptions(counterparties(), shell.codeSeparator.value))
-  const counterpartyChoiceList = computed(() => counterpartyChoices(counterpartyOpts.value))
+  const analyticSetOpts = computed(() => analyticSetOptions(analyticSets(), shell.codeSeparator.value))
+  const analyticSetChoiceList = computed(() => analyticSetChoices(analyticSetOpts.value))
 
   const codeOfAccount = (a: Exchange['from_account']): string =>
     a ? (options.value.find((o) => o.id === a.id)?.code ?? lineAccountText(a.full_code, '', shell.codeSeparator.value)) : ''
   const amountText = (raw: string | undefined, a: Exchange['from_account']): string => (raw !== undefined && a?.currency ? formatScaled(raw, a.currency.denom, separator()) : '')
 
-  const counterpartyCode = (c: Exchange['counterparty']): string =>
-    c && c.id !== '0' ? (counterpartyOpts.value.find((o) => o.id === c.id)?.code ?? lineAccountText(c.full_code, '', shell.codeSeparator.value)) : ''
+  const analyticSetCode = (c: Exchange['analytic_set']): string =>
+    c && c.id !== '0' ? (analyticSetOpts.value.find((o) => o.id === c.id)?.code ?? analyticSetRefCode(c.code, shell.codeSeparator.value)) : ''
 
   const dateTimeText = useDateTimeText()
-  const counterpartyValue = ref('')
+  const analyticSetValue = ref('')
   const noteValue = ref('')
   const fromAccountValue = ref('')
   const toAccountValue = ref('')
@@ -80,7 +80,7 @@ export function useExchangeForm(exchange: Exchange | undefined, accounts: () => 
   // Заполняет форму значениями обмена (новый обмен - текущим моментом и пустыми полями)
   function load(e: Exchange | undefined): void {
     dateTimeText.set(e?.date_time)
-    counterpartyValue.value = counterpartyCode(e?.counterparty)
+    analyticSetValue.value = analyticSetCode(e?.analytic_set)
     noteValue.value = e?.note ?? ''
     fromAccountValue.value = codeOfAccount(e?.from_account)
     toAccountValue.value = codeOfAccount(e?.to_account)
@@ -97,7 +97,7 @@ export function useExchangeForm(exchange: Exchange | undefined, accounts: () => 
   const tr = (key: string, params?: MessageParams): string => translate(language.value, key, params)
 
   const dateTime = editable(dateTimeText.text, 'dateTime')
-  const counterparty = editable(counterpartyValue, 'counterparty')
+  const analyticSet = editable(analyticSetValue, 'analyticSet')
   const fromAccount = editable(fromAccountValue, 'fromAccount')
   const toAccount = editable(toAccountValue, 'toAccount')
   const fromAmount = editable(fromAmountValue, 'fromAmount')
@@ -118,15 +118,15 @@ export function useExchangeForm(exchange: Exchange | undefined, accounts: () => 
   watch(fromDigits, (d) => (fromAmountValue.value = limitQtyInput(fromAmountValue.value, d, separator())))
   watch(toDigits, (d) => (toAmountValue.value = limitQtyInput(toAmountValue.value, d, separator())))
 
-  // Полный код счета/контрагента по id (после создания счета или выбора в окне справочника); пусто, если такого нет
+  // Полный код счета/набора аналитик по id (после создания счета или выбора в окне справочника); пусто, если такого нет
   const accountCodeOf = (id: string): string => options.value.find((o) => o.id === id)?.code ?? ''
-  const counterpartyCodeOf = (id: string): string => counterpartyOpts.value.find((o) => o.id === id)?.code ?? ''
+  const analyticSetCodeOf = (id: string): string => analyticSetOpts.value.find((o) => o.id === id)?.code ?? ''
 
   // Отправляемые значения: суммы переводятся в минимальные единицы валюты своего счета (BigInt, без чисел с плавающей точкой)
   function buildInput() {
     return {
       date_time: dateTimeText.stamp.value ?? '0',
-      counterparty_id: counterpartyValue.value.trim() === '' ? '0' : (findCounterparty(counterpartyOpts.value, counterpartyValue.value)?.id ?? UNKNOWN_COUNTERPARTY_ID),
+      analytic_set_id: analyticSetValue.value.trim() === '' ? '0' : (findAnalyticSet(analyticSetOpts.value, analyticSetValue.value)?.id ?? UNKNOWN_ANALYTIC_SET_ID),
       note: noteValue.value,
       from_account_id: fromOption.value?.id ?? '0',
       from_amount: parseScaled(fromAmountValue.value, fromCurrency.value?.denom ?? 1, separator()),
@@ -210,8 +210,8 @@ export function useExchangeForm(exchange: Exchange | undefined, accounts: () => 
   }
 
   return {
-    current, posted, viewOnly, unpost, violations, violationItems, generalErrors, submitAndPost, dateTime, dateTimeValid: dateTimeText.valid, dateTimeHint: dateTimeText.hint, counterparty, note: noteValue, fromAccount, toAccount, fromAmount, toAmount,
-    fromDigits, toDigits, fromMark, toMark, fromCurrency, toCurrency, accountChoices: accountChoiceList, counterpartyChoices: counterpartyChoiceList,
-    accountCodeOf, counterpartyCodeOf, busy, errors, generalError, tr, buildInput, submit,
+    current, posted, viewOnly, unpost, violations, violationItems, generalErrors, submitAndPost, dateTime, dateTimeValid: dateTimeText.valid, dateTimeHint: dateTimeText.hint, analyticSet, note: noteValue, fromAccount, toAccount, fromAmount, toAmount,
+    fromDigits, toDigits, fromMark, toMark, fromCurrency, toCurrency, accountChoices: accountChoiceList, analyticSetChoices: analyticSetChoiceList,
+    accountCodeOf, analyticSetCodeOf, busy, errors, generalError, tr, buildInput, submit,
   }
 }

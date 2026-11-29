@@ -89,7 +89,7 @@ func TestPreviewPeriodCloseConvertsInput(t *testing.T) {
 	env.pc.PreviewPeriodCloseMock.Expect(minimock.AnyContext, in).Return(ledger.PeriodClosePreview{CloseDate: 20261031,
 		IncomeAccount: ledger.AccountRef{ID: 4, FullCode: "3~1", Name: "R"},
 		Lines: []ledger.PeriodCloseLine{{Account: ledger.AccountRef{ID: 9, FullCode: "4~S"}, Currency: pcUSD, Amount: 1000,
-			Counterparty: ledger.CounterpartyRef{ID: 2, FullCode: "A"}},
+			AnalyticSet: ledger.AnalyticSetRef{ID: 2, Code: "A"}},
 			{Account: ledger.AccountRef{FullCode: "3~1~USD", Name: "USD"}, Currency: pcUSD, Amount: -1000, NewAccount: true}},
 		Totals:     pcClose.Totals,
 		Violations: []ledger.Violation{ledger.PeriodCloseNone()},
@@ -99,10 +99,10 @@ func TestPreviewPeriodCloseConvertsInput(t *testing.T) {
 		IncomeAccount  accountRefJSON `json:"income_account"`
 		ExpenseAccount accountRefJSON `json:"expense_account"`
 		Lines          []struct {
-			Account      accountRefJSON `json:"account"`
-			Counterparty struct {
+			Account     accountRefJSON `json:"account"`
+			AnalyticSet struct {
 				ID int64 `json:"id,string"`
-			} `json:"counterparty"`
+			} `json:"analytic_set"`
 			Currency   currencyJSON `json:"currency"`
 			Amount     int64        `json:"amount,string"`
 			NewAccount bool         `json:"new_account"`
@@ -114,7 +114,7 @@ func TestPreviewPeriodCloseConvertsInput(t *testing.T) {
 	env.result(ledgerpb.PeriodCloseServicePreviewPeriodCloseMethod,
 		`{"close_date":"20261031","note":"n","income_account_id":"4","expense_account_id":"17"}`, &got)
 	if got.CloseDate != 20261031 || got.IncomeAccount.FullCode != "3~1" || got.ExpenseAccount.ID != 0 || len(got.Lines) != 2 ||
-		got.Lines[0].Amount != 1000 || got.Lines[0].NewAccount || got.Lines[0].Counterparty.ID != 2 ||
+		got.Lines[0].Amount != 1000 || got.Lines[0].NewAccount || got.Lines[0].AnalyticSet.ID != 2 ||
 		got.Lines[0].Currency.ID != "USD" || !got.Lines[1].NewAccount || got.Lines[1].Account.ID != 0 ||
 		got.Lines[1].Account.FullCode != "3~1~USD" || len(got.Totals) != 1 ||
 		len(got.Violations) != 1 || got.Violations[0].Key != ledger.KeyPeriodCloseNone || len(got.Warnings) != 1 ||

@@ -1,23 +1,23 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Item} from '@/api/gen/item'
-import {accountService, counterpartyService, databaseService, exchangeRateService, itemService, itemStockService, locationService, salesService} from '@/api/rpc'
+import {accountService, analyticService, databaseService, exchangeRateService, itemService, itemStockService, locationService, salesService} from '@/api/rpc'
 import {choose, chooseFrom, openPicker, pickerLabel, pickerValues, pressBrowse} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import SalesEditDialog from './SalesEditDialog.vue'
-import {counterparties, exchangeAccounts, itemList, locationList, sales, salesLine, settings, usd, violation} from './testData'
+import {analyticSets, exchangeAccounts, itemList, locationList, sales, salesLine, settings, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listAccounts: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   locationService: {listLocations: vi.fn()},
   itemService: {listItems: vi.fn()},
   itemStockService: {listItemStocks: vi.fn()},
-  salesService: {resolveSalesDefaults: vi.fn(), createSalesTable: vi.fn(), updateSalesTable: vi.fn(), postSalesTable: vi.fn(), unpostSalesTable: vi.fn()},
+  salesService: {createSalesTable: vi.fn(), updateSalesTable: vi.fn(), postSalesTable: vi.fn(), unpostSalesTable: vi.fn()},
   exchangeRateService: {resolveRate: vi.fn()},
 }))
 
@@ -55,10 +55,9 @@ describe('SalesEditDialog', () => {
     useDialogs().closeMessage()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: exchangeAccounts})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: [...itemList, service]})
-    vi.mocked(salesService.resolveSalesDefaults).mockResolvedValue({account: undefined, currency: undefined})
     vi.mocked(exchangeRateService.resolveRate).mockResolvedValue({found: true, from_amount: '1', to_amount: '130'})
     await useShell().refreshSettings()
   })
@@ -67,7 +66,7 @@ describe('SalesEditDialog', () => {
     const w = await mountDialog()
     expect(w.find('.dialog-title-text').text()).toBe('New sale')
     expect(w.findAll('[data-test=line]')).toHaveLength(1)
-    expect(pickerLabel(w.find('[data-test=counterparty]'))).toBe('— not set —')
+    expect(pickerLabel(w.find('[data-test=analyticSet]'))).toBe('— not set —')
     await openPicker(w.find('[data-test=account]'))
     expect(pickerValues()).toEqual(['', '1', '2', '3', '4', '5'])
   })
@@ -75,7 +74,7 @@ describe('SalesEditDialog', () => {
   it('sends the quantity and amounts in minimal units and closes with the saved id', async () => {
     vi.mocked(salesService.createSalesTable).mockResolvedValue(ok())
     const w = await mountDialog()
-    await choose(w.find('[data-test=counterparty]'), '1')
+    await choose(w.find('[data-test=analyticSet]'), '1')
     await choose(w.find('[data-test=location]'), '1')
     await choose(w.find('[data-test=account]'), '4')
     await chooseFrom(cell(w, 'item'), 'catalog', '5')
@@ -84,7 +83,7 @@ describe('SalesEditDialog', () => {
     await w.find('[data-test=add-line]').trigger('click') // пустая строка не отправляется
     await save(w)
     const input = vi.mocked(salesService.createSalesTable).mock.calls[0]![0]
-    expect(input).toMatchObject({counterparty_id: '1', location_id: '1', account_id: '4', location_amount: '1050'})
+    expect(input).toMatchObject({analytic_set_id: '1', location_id: '1', account_id: '4', location_amount: '1050'})
     expect(input.lines).toEqual([{item_id: '5', qty: '2500', amount: '1050'}])
     expect(input.lines).toHaveLength(1)
     expect(input.date_time).toMatch(/^\d{14}$/)
@@ -110,22 +109,11 @@ describe('SalesEditDialog', () => {
     expect(vi.mocked(salesService.createSalesTable).mock.calls[0]![0].location_amount).toBe('130000')
   })
 
-  it('prefills the settlement account from the counterparty without overwriting input', async () => {
-    vi.mocked(salesService.resolveSalesDefaults).mockResolvedValue({account: {id: '4', full_code: '20', name: 'Bank'}, currency: usd})
+  it('leaves the header account empty on an analytic set change', async () => {
     const w = await mountDialog()
-    await choose(w.find('[data-test=counterparty]'), '1')
+    await choose(w.find('[data-test=analyticSet]'), '1')
     await flushPromises()
-    expect(vi.mocked(salesService.resolveSalesDefaults).mock.calls[0]![0]).toEqual({counterparty_id: '1'})
-    expect(pickerLabel(w.find('[data-test=account]'))).toBe('20')
-    // выбор номенклатуры значений по умолчанию не запрашивает
-    await chooseFrom(cell(w, 'item'), 'catalog', '5')
-    await flushPromises()
-    expect(salesService.resolveSalesDefaults).toHaveBeenCalledTimes(1)
-    // выбранное пользователем не затирается
-    await choose(w.find('[data-test=account]'), '3')
-    await choose(w.find('[data-test=counterparty]'), '3')
-    await flushPromises()
-    expect(pickerLabel(w.find('[data-test=account]'))).toBe('10:02')
+    expect(pickerLabel(w.find('[data-test=account]'))).toBe('— not set —')
   })
 
   it('has no inputs for line accounts and cost: a service is sent like any other line', async () => {
@@ -148,7 +136,7 @@ describe('SalesEditDialog', () => {
     await cell(w, 'qty').setValue('3')
     await save(w)
     expect(vi.mocked(salesService.createSalesTable).mock.calls[0]![0]).toMatchObject({
-      counterparty_id: '0', location_id: '0', account_id: '0', lines: [{item_id: '6', qty: '3', amount: '0'}],
+      analytic_set_id: '0', location_id: '0', account_id: '0', lines: [{item_id: '6', qty: '3', amount: '0'}],
     })
   })
 
@@ -178,14 +166,14 @@ describe('SalesEditDialog', () => {
     expect(w.text()).not.toContain('Select a location')
   })
 
-  it('opens the catalogs in pick mode with "..." for counterparty, warehouse, item and accounts', async () => {
+  it('opens the catalogs in pick mode with "..." for analytic set, warehouse, item and accounts', async () => {
     const dialogs = useDialogs()
     const w = await mountDialog()
-    await pressBrowse(w.find('[data-test=counterparty]'))
-    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['counterparties'])
+    await pressBrowse(w.find('[data-test=analyticSet]'))
+    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['analyticSets'])
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '3')
     await flushPromises()
-    expect(pickerLabel(w.find('[data-test=counterparty]'))).toBe('B')
+    expect(pickerLabel(w.find('[data-test=analyticSet]'))).toBe('B')
     await pressBrowse(w.find('[data-test=location]'))
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '2')
     await flushPromises()
@@ -256,8 +244,8 @@ describe('SalesEditDialog', () => {
     const w = await mountDialog(sales('5', {posted: true, ledger_batch_id: '3'}))
     expect(w.find('.dialog-title-text').text()).toBe('Sale (posted)')
     expect(w.find('[data-test=view-notice]').exists()).toBe(true)
-    expect(w.find('[data-test=counterparty]').element.tagName).toBe('SPAN')
-    expect(w.find('[data-test=counterparty]').text()).toBe('A Alpha')
+    expect(w.find('[data-test=analyticSet]').element.tagName).toBe('SPAN')
+    expect(w.find('[data-test=analyticSet]').text()).toBe('A Alpha')
     expect(w.find('[data-test=account]').text()).toBe('20 Bank')
     expect(w.find('[data-test=add-line]').exists()).toBe(false)
     expect(w.find('footer button[type=submit]').exists()).toBe(false)
@@ -315,14 +303,14 @@ describe('SalesEditDialog', () => {
     it('stays open on posting violations and maps sales_field to the field', async () => {
       vi.mocked(salesService.updateSalesTable).mockResolvedValue(ok())
       vi.mocked(salesService.postSalesTable).mockResolvedValue({sales_table: undefined, violations: [
-        violation('lines[0].counterparty_id', 'error.sales_counterparty_required', {sales_field: 'counterparty_id'}),
+        violation('lines[0].analytic_set_id', 'error.sales_analytic_set_required', {sales_field: 'analytic_set_id'}),
         violation('account_id', 'error.sales_account_required'),
       ]})
       const w = await mountDialog(sales('9'))
       await saveAndPost(w)
       expect(w.emitted('close')).toBeUndefined()
       expect(w.emitted('saved')![0]).toEqual(['9'])
-      expect(w.text()).toContain('Select a counterparty.')
+      expect(w.text()).toContain('Select an analytic set.')
       expect(w.text()).toContain('Select the settlement account.')
     })
   })

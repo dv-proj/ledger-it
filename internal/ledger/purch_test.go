@@ -75,7 +75,7 @@ func TestDocLocationAmount(t *testing.T) {
 func TestPurchPostViolations(t *testing.T) {
 	usd, stock := purchAcc(1, "USD"), purchAcc(3, "USD")
 	full := func() PurchTable {
-		return PurchTable{Counterparty: CounterpartyRef{ID: 1}, Location: LocationRef{ID: 1, Code: "MAIN"}, LocationAccount: stock,
+		return PurchTable{AnalyticSet: AnalyticSetRef{ID: 1}, Location: LocationRef{ID: 1, Code: "MAIN"}, LocationAccount: stock,
 			Account: usd, AmountSum: 100, LocationAmount: 100, Lines: []PurchLine{purchGoods(1, 2, 100, stock)}}
 	}
 	if plan, vs := PurchPostViolations(full()); len(vs) != 0 || plan.Trading || plan.AmountSum != 100 || plan.LocationAmount != 100 {
@@ -98,7 +98,7 @@ func TestPurchPostViolations(t *testing.T) {
 		mod  func(t *PurchTable)
 		want [][2]string
 	}{
-		"empty": {func(t *PurchTable) { *t = PurchTable{} }, [][2]string{{"lines", KeyPurchLinesRequired}, {"counterparty_id", KeyPurchCounterpartyRequired},
+		"empty": {func(t *PurchTable) { *t = PurchTable{} }, [][2]string{{"lines", KeyPurchLinesRequired}, {"analytic_set_id", KeyPurchAnalyticSetRequired},
 			{"account_id", KeyPurchAccountRequired}}},
 		"no location": {func(t *PurchTable) { t.Location, t.LocationAccount = LocationRef{}, InventAccount{} },
 			[][2]string{{"location_id", KeyPurchLocationRequired}}},
@@ -152,31 +152,32 @@ func TestPurchTwoCurrencies(t *testing.T) {
 	hdr, stock, svcExp, rubExp := purchAcc(13, "EUR"), purchAcc(10, "RUB"), purchAcc(12, "EUR"), purchAcc(11, "RUB")
 	expensed := purchGoods(3, 1, 30, stock)
 	expensed.Expensed, expensed.ExpenseAccount, expensed.ExpenseBase = true, rubExp, rubExp
-	tbl := PurchTable{Counterparty: CounterpartyRef{ID: 7}, Location: LocationRef{ID: 9}, LocationAccount: stock, Account: hdr,
+	tbl := PurchTable{AnalyticSet: AnalyticSetRef{ID: 7}, Location: LocationRef{ID: 9}, LocationAccount: stock, Account: hdr,
 		LocationAmount: 1000, Lines: []PurchLine{purchGoods(1, 2, 100, stock), purchSvc(3, 50, svcExp), expensed}}
 	plan, vs := PurchPostViolations(tbl)
 	if len(vs) != 0 || !plan.Trading || plan.AmountSum != 180 || plan.LocationAmount != 1000 || plan.HeaderCurrency != "EUR" ||
 		plan.LocationCurrency != "RUB" {
 		t.Fatalf("plan %+v, violations %v", plan, vs)
 	}
-	lines := PurchLines(plan, DocPostAccounts{HeaderTrading: 20, LocationTrading: 21, CounterpartyRequired: map[AccountID]bool{12: true, 11: true}})
+	lines := PurchLines(plan, DocPostAccounts{HeaderTrading: 20, LocationTrading: 21})
 	// Доли 1000 по 100/50/30: 555, 277, 166, остаток 2 - в первую строку.
 	want := []BatchLineInput{
-		{AccountID: 13, Amount: -180, CounterpartyID: 7},
-		{AccountID: 10, Amount: 557, ItemID: 1, LocationID: 9, Qty: 2},
-		{AccountID: 12, Amount: 50, ItemID: 2, Qty: 3, CounterpartyID: 7},
-		{AccountID: 10, Amount: 166, ItemID: 3, LocationID: 9, Qty: 1},
-		{AccountID: 11, Amount: 166, CounterpartyID: 7},
-		{AccountID: 10, Amount: -166, ItemID: 3, LocationID: 9, Qty: -1},
-		{AccountID: 20, Amount: 130},
-		{AccountID: 21, Amount: -723},
+		{AccountID: 13, Amount: -180, AnalyticSetID: 7},
+		{AccountID: 10, Amount: 557, ItemID: 1, LocationID: 9, Qty: 2, AnalyticSetID: 7},
+		{AccountID: 12, Amount: 50, ItemID: 2, Qty: 3, AnalyticSetID: 7},
+		{AccountID: 10, Amount: 166, ItemID: 3, LocationID: 9, Qty: 1, AnalyticSetID: 7},
+		{AccountID: 11, Amount: 166, AnalyticSetID: 7},
+		{AccountID: 10, Amount: -166, ItemID: 3, LocationID: 9, Qty: -1, AnalyticSetID: 7},
+		{AccountID: 20, Amount: 130, AnalyticSetID: 7},
+		{AccountID: 21, Amount: -723, AnalyticSetID: 7},
 	}
 	if !reflect.DeepEqual(lines, want) {
 		t.Errorf("lines = %+v\nwant %+v", lines, want)
 	}
 	for field, exp := range map[string]string{
 		"lines[0].account_id":      "account_id",
-		"lines[0].counterparty_id": "counterparty_id",
+		"lines[0].analytic_set_id": "analytic_set_id",
+		"lines[3].analytic_set_id": "analytic_set_id",
 		"lines[1].account_id":      "location_id",
 		"lines[1].item_id":         "lines[0].item_id",
 		"lines[1].qty":             "lines[0].qty",
@@ -207,7 +208,7 @@ func TestPurchTwoCurrencies(t *testing.T) {
 		t.Errorf("same-currency amounts = %v", got)
 	}
 	// Все строки в валюте шапки (услуга без склада): торговых проводок нет.
-	svc := PurchTable{Counterparty: CounterpartyRef{ID: 7}, Account: hdr, Lines: []PurchLine{purchSvc(1, 40, svcExp)}}
+	svc := PurchTable{AnalyticSet: AnalyticSetRef{ID: 7}, Account: hdr, Lines: []PurchLine{purchSvc(1, 40, svcExp)}}
 	if p, vs := PurchPostViolations(svc); len(vs) != 0 || p.Trading || p.LocationAmount != 40 {
 		t.Errorf("service plan %+v, violations %v", p, vs)
 	}

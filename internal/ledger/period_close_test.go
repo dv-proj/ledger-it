@@ -14,11 +14,11 @@ var (
 	pcEUR = Currency{ID: "EUR", Symbol: "€", Name: "Euro", Denom: 100}
 )
 
-// pcBal создает остаток счета доходов или расходов по контрагенту cp (0 - без контрагента).
-func pcBal(id AccountID, code string, kind KindID, cur Currency, cp CounterpartyID, amount Amount) PeriodCloseBalance {
+// pcBal создает остаток счета доходов или расходов по набору аналитик cp (0 - без набора).
+func pcBal(id AccountID, code string, kind KindID, cur Currency, cp AnalyticSetID, amount Amount) PeriodCloseBalance {
 	b := PeriodCloseBalance{Account: AccountRef{ID: id, FullCode: code, Name: code}, Kind: kind, Currency: cur, Amount: amount}
 	if cp != 0 {
-		b.Counterparty = CounterpartyRef{ID: cp, FullCode: "CP" + string(rune('0'+cp)), Name: "cp"}
+		b.AnalyticSet = AnalyticSetRef{ID: cp, Code: "CP" + string(rune('0'+cp)), Name: "cp"}
 	}
 	return b
 }
@@ -28,7 +28,7 @@ func pcInfo(id AccountID, code string) PeriodCloseAccountInfo {
 	return PeriodCloseAccountInfo{Ref: AccountRef{ID: id, FullCode: code, Name: "eq"}, Kind: KindEquity, Currency: "USD"}
 }
 
-// pcData - данные расчета: доходы USD по двум контрагентам и без него (в том числе две строки одного разреза), расходы
+// pcData - данные расчета: доходы USD по двум наборам аналитик и без набора (в том числе две строки одного разреза), расходы
 // USD и EUR; счет итога доходов 1 (3~1) - с субсчетом USD (5), счет итога расходов 2 (3~2) - без субсчетов.
 func pcData() PeriodCloseData {
 	return PeriodCloseData{
@@ -50,17 +50,17 @@ func pcData() PeriodCloseData {
 	}
 }
 
-// pcLine - проводка закрытия в виде (счет, контрагент, сумма).
+// pcLine - проводка закрытия в виде (счет, набор аналитик, сумма).
 type pcLine struct {
-	account      AccountID
-	counterparty CounterpartyID
-	amount       Amount
+	account     AccountID
+	analyticSet AnalyticSetID
+	amount      Amount
 }
 
 func pcLines(p PeriodClosePreview) []pcLine {
 	res := make([]pcLine, len(p.Lines))
 	for i, l := range p.Lines {
-		res[i] = pcLine{l.Account.ID, l.Counterparty.ID, l.Amount}
+		res[i] = pcLine{l.Account.ID, l.AnalyticSet.ID, l.Amount}
 	}
 	return res
 }
@@ -73,7 +73,7 @@ func pcKeys(vs []Violation) [][2]string {
 	return res
 }
 
-// Обнуление в разрезе (счет, контрагент), по полному коду счета, затем контрагенту; проводки субсчетов валют - в
+// Обнуление в разрезе (счет, набор аналитик), по полному коду счета, затем набору аналитик; проводки субсчетов валют - в
 // конце, по коду валюты (доходы, затем расходы); итог каждой валюты 0. Существующий субсчет используется,
 // недостающие - будущие (NewAccount, нулевой ID), по одному на полный код, даже если валюта совпадает с валютой
 // счета итога.
@@ -323,7 +323,7 @@ func TestFormatDate(t *testing.T) {
 	}
 }
 
-// Операция закрытия периода: допустима без строк, контрагент строк не проверяется, валют сколько угодно, сумма каждой
+// Операция закрытия периода: допустима без строк, набор аналитик строк не проверяется, валют сколько угодно, сумма каждой
 // валюты - 0.
 func TestPlanPostingPeriodClosing(t *testing.T) {
 	if !PeriodClosing.IsAuto() || PeriodClosing.NameKey() != "operation.period_close" {
@@ -334,7 +334,7 @@ func TestPlanPostingPeriodClosing(t *testing.T) {
 	}
 	cur := func(id CurrencyID) Currency { return Currency{ID: id, Denom: 100} }
 	lines := []PostingLine{
-		{Index: 0, Account: 1, Currency: cur("USD"), Amount: 5, CounterpartyRequired: true},
+		{Index: 0, Account: 1, Currency: cur("USD"), Amount: 5, AnalyticSet: 9},
 		{Index: 1, Account: 2, Currency: cur("USD"), Amount: -5},
 		{Index: 2, Account: 3, Currency: cur("EUR"), Amount: 1},
 		{Index: 3, Account: 4, Currency: cur("EUR"), Amount: -1},

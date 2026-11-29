@@ -31,7 +31,7 @@ var (
 	tdOpening    = []string{"equity", "opening"}
 	tdSalary     = []string{slugIncome, "salary"}
 	tdInterest   = []string{slugIncome, "interest"}
-	// Счет дохода по процентам вкладов (ведется по контрагентам: проценты идут с банком).
+	// Счет дохода по процентам вкладов.
 	tdDepositInterest = []string{slugIncome, "deposit_interest"}
 	tdFood            = []string{slugExpenses, "food"}
 	tdRent            = []string{slugExpenses, "housing", "rent"}
@@ -54,11 +54,12 @@ var (
 	tdTradingB       = []string{tradingMarker, "2"}
 )
 
-// Полные коды контрагентов тестового справочника (ledger.TestCounterparties), используемых в проводках.
+// Полные коды значений аналитики COUNTERPARTY тестовых данных (ledger.TestCounterpartyValues), наборы из которых
+// используются в проводках и документах.
 var (
-	tdLandlord = ledger.CounterpartyFullCode(ledger.TestCounterpartyPartners, ledger.TestCounterpartyLandlord)
-	tdFriend   = ledger.CounterpartyFullCode(ledger.TestCounterpartyPartners, ledger.TestCounterpartyFriend)
-	tdBank     = ledger.CounterpartyFullCode(ledger.TestCounterpartyBank)
+	tdLandlord = ledger.TestCounterpartyFullCode(ledger.TestCounterpartyPartners, ledger.TestCounterpartyLandlord)
+	tdFriend   = ledger.TestCounterpartyFullCode(ledger.TestCounterpartyPartners, ledger.TestCounterpartyFriend)
+	tdBank     = ledger.TestCounterpartyFullCode(ledger.TestCounterpartyBank)
 )
 
 // Ключи примечаний, используемые в нескольких операциях.
@@ -69,11 +70,12 @@ const (
 )
 
 // tdLine - проводка тестовой операции: счет (путь слагов, nil - строка без счета), сумма в целых единицах
-// валюты счета (дебет положителен, кредит отрицателен) и контрагент (полный код; пусто - без контрагента).
+// валюты счета (дебет положителен, кредит отрицателен) и значение аналитики COUNTERPARTY (полный код, проводка
+// получает набор из него; пусто - без набора).
 type tdLine struct {
-	account      []string
-	units        int64
-	counterparty string
+	account []string
+	units   int64
+	value   string
 }
 
 // tdBatch - тестовая операция: месяц (1 - три месяца назад, 3 - прошлый), день, время, ключ примечания,
@@ -154,14 +156,14 @@ func seedTestOperations(ctx context.Context, db *sql.DB, params CreateParams) er
 	if err != nil {
 		return err
 	}
-	counterparties, err := testCounterpartiesByFullCode(ctx, db)
+	analyticSets, err := testAnalyticSetsByFullCode(ctx, db)
 	if err != nil {
 		return err
 	}
 	cur := now().UTC()
 	first := time.Date(cur.Year(), cur.Month(), 1, 0, 0, 0, 0, time.UTC)
 	for _, b := range testBatches() {
-		in, ierr := b.input(ids, counterparties, first, params)
+		in, ierr := b.input(ids, analyticSets, first, params)
 		if ierr != nil {
 			return ierr
 		}
@@ -169,22 +171,22 @@ func seedTestOperations(ctx context.Context, db *sql.DB, params CreateParams) er
 			return ierr
 		}
 	}
-	if err = seedTestExchanges(ctx, svc, ids, counterparties, first, params); err != nil {
+	if err = seedTestExchanges(ctx, svc, ids, analyticSets, first, params); err != nil {
 		return err
 	}
 	if err = seedTestLocationAccounts(ctx, svc, ids, params); err != nil {
 		return err
 	}
-	if err = seedTestInvent(ctx, svc, ids, counterparties, first, params); err != nil {
+	if err = seedTestInvent(ctx, svc, ids, analyticSets, first, params); err != nil {
 		return err
 	}
-	if err = seedTestPurchSales(ctx, svc, ids, counterparties, first, params); err != nil {
+	if err = seedTestPurchSales(ctx, svc, ids, analyticSets, first, params); err != nil {
 		return err
 	}
-	if err = seedTestContracts(ctx, svc, ids, counterparties, first, params); err != nil {
+	if err = seedTestContracts(ctx, svc, ids, analyticSets, first, params); err != nil {
 		return err
 	}
-	if err = seedTestAccountMovements(ctx, svc, ids, first, params); err != nil {
+	if err = seedTestAccountMovements(ctx, svc, ids, analyticSets, first, params); err != nil {
 		return err
 	}
 	return seedTestPeriodClose(ctx, svc, first, params)
@@ -210,7 +212,7 @@ func tdMoment(first time.Time, month, day, hour, minute int) time.Time {
 
 // input строит значения операции для сохранения: дата - от первого числа текущего месяца first.
 // Сумма проводки переводится в минимальные единицы валюты счета.
-func (b tdBatch) input(accounts map[string]tdAccount, counterparties map[string]ledger.CounterpartyID, first time.Time,
+func (b tdBatch) input(accounts map[string]tdAccount, analyticSets map[string]ledger.AnalyticSetID, first time.Time,
 	params CreateParams) (ledger.BatchInput, error) {
 	lang := params.Language
 	at := tdMoment(first, b.month, b.day, b.hour, b.minute)
@@ -225,15 +227,15 @@ func (b tdBatch) input(accounts map[string]tdAccount, counterparties map[string]
 				return in, fmt.Errorf("seed test data: account %q not found", code)
 			}
 		}
-		var cp ledger.CounterpartyID
-		if l.counterparty != "" {
+		var cp ledger.AnalyticSetID
+		if l.value != "" {
 			var ok bool
-			if cp, ok = counterparties[l.counterparty]; !ok {
-				return in, fmt.Errorf("seed test data: counterparty %q not found", l.counterparty)
+			if cp, ok = analyticSets[l.value]; !ok {
+				return in, fmt.Errorf("seed test data: analytic value %q not found", l.value)
 			}
 		}
 		in.Lines = append(in.Lines, ledger.BatchLineInput{AccountID: acc.id,
-			Amount: ledger.Amount(l.units * int64(acc.denom)), CounterpartyID: cp})
+			Amount: ledger.Amount(l.units * int64(acc.denom)), AnalyticSetID: cp})
 	}
 	return in, nil
 }
@@ -301,24 +303,23 @@ func testAccountsByFullCode(ctx context.Context, db *sql.DB) (map[string]tdAccou
 	return res, nil
 }
 
-// testCounterpartiesByFullCode читает id всех контрагентов по полному коду.
-func testCounterpartiesByFullCode(ctx context.Context, db *sql.DB) (map[string]ledger.CounterpartyID, error) {
-	rows, err := db.QueryContext(ctx, `SELECT id, full_code FROM counterparty`)
+// testAnalyticSetsByFullCode читает id наборов аналитик из одного значения по полному коду значения.
+func testAnalyticSetsByFullCode(ctx context.Context, db *sql.DB) (map[string]ledger.AnalyticSetID, error) {
+	res := map[string]ledger.AnalyticSetID{}
+	err := scanRows(ctx, db, `SELECT i.set_id, v.full_code FROM analytic_set_item i
+	  JOIN analytic_value v ON v.id = i.value_id
+	  WHERE (SELECT count(*) FROM analytic_set_item c WHERE c.set_id = i.set_id) = 1`, nil,
+		func(scan func(...any) error) error {
+			var id ledger.AnalyticSetID
+			var code string
+			if err := scan(&id, &code); err != nil {
+				return err
+			}
+			res[code] = id
+			return nil
+		})
 	if err != nil {
-		return nil, fmt.Errorf("read counterparties for test data: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	res := map[string]ledger.CounterpartyID{}
-	for rows.Next() {
-		var id ledger.CounterpartyID
-		var code string
-		if err = rows.Scan(&id, &code); err != nil {
-			return nil, fmt.Errorf("scan counterparty for test data: %w", err)
-		}
-		res[code] = id
-	}
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("read counterparties for test data: %w", err)
+		return nil, fmt.Errorf("read analytic sets for test data: %w", err)
 	}
 	return res, nil
 }

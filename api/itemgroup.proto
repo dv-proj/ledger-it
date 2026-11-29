@@ -6,7 +6,7 @@ import "common.proto";
 
 option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
 
-// ItemGroupService - группы номенклатуры открытой БД (таблица item_group, вложенные множества, как контрагенты).
+// ItemGroupService - группы номенклатуры открытой БД (таблица item_group, вложенные множества).
 service ItemGroupService {
   // ListItemGroups возвращает все узлы в порядке обхода дерева (по lft).
   rpc ListItemGroups(ListItemGroupsRequest) returns (ListItemGroupsResponse);

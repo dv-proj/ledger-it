@@ -2,8 +2,8 @@ import {computed, ref} from 'vue'
 import {currencyOption} from '@/format/refs'
 import {type Account, InheritedFlag} from '@/api/gen/account'
 import {type Currency} from '@/api/gen/common'
-import {type Counterparty} from '@/api/gen/counterparty'
-import {accountService, counterpartyService, databaseService} from '@/api/rpc'
+import {type AnalyticSet} from '@/api/gen/analytic'
+import {accountService, databaseService} from '@/api/rpc'
 import {bumpRevision, reloadOnRevision} from '@/catalog/revisions'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
@@ -11,19 +11,19 @@ import {type MessageParams, translate, useI18n} from '@/i18n'
 import {useEnums} from '@/enums/store'
 import {useShell} from '@/shell/store'
 import type {PickerOption} from '@/components/PickerSelect.vue'
-import {counterpartyChoices, counterpartyCode, counterpartyOptions as toCounterpartyOptions, findCounterparty} from '@/counterparties/options'
+import {ANALYTIC_SET_REVISIONS, analyticSetChoices, analyticSetCode, analyticSetOptions as toAnalyticSetOptions, findAnalyticSet, listAllAnalyticSets} from '@/analytics/setOptions'
 import type {TreeNode} from './tree'
 
-export type AccountFieldName = 'parent' | 'code' | 'name' | 'currency' | 'kind' | 'counterparty' | 'moneyAccount' | 'defaultCounterparty'
+export type AccountFieldName = 'parent' | 'code' | 'name' | 'currency' | 'kind' | 'moneyAccount' | 'defaultAnalyticSet'
 
 // Соответствие поля нарушения (backend) полю формы
-const FIELD_MAP: Record<string, AccountFieldName> = {parent_id: 'parent', code: 'code', name: 'name', currency_id: 'currency', kind_id: 'kind', counterparty_required: 'counterparty', money_account: 'moneyAccount', default_counterparty_id: 'defaultCounterparty'}
+const FIELD_MAP: Record<string, AccountFieldName> = {parent_id: 'parent', code: 'code', name: 'name', currency_id: 'currency', kind_id: 'kind', money_account: 'moneyAccount', default_analytic_set_id: 'defaultAnalyticSet'}
 
 // id родителя, которого нет ни у одного счета: backend ответит нарушением error.account_parent_unknown
 export const UNKNOWN_PARENT_ID = '-1'
 
-// id контрагента, которого нет: backend ответит нарушением error.account_default_counterparty_unknown
-export const UNKNOWN_COUNTERPARTY_ID = '-1'
+// id набора аналитик, которого нет: backend ответит нарушением error.account_default_analytic_set_unknown
+export const UNKNOWN_ANALYTIC_SET_ID = '-1'
 
 export const isTopId = (id: string): boolean => id === '' || id === '0'
 
@@ -74,9 +74,9 @@ export interface FlagOption {
 /** Варианты наследуемого признака: «Наследовать (сейчас: …)» с действующим значением родителя, «Да», «Нет». */
 export function inheritedFlagOptions(tr: (key: string, params?: MessageParams) => string, inherited: boolean, yesDisabled = false): FlagOption[] {
   return [
-    {value: InheritedFlag.INHERITED_FLAG_UNSPECIFIED, label: tr('accounts.counterparty.inherit_now', {value: tr(inherited ? 'accounts.counterparty.yes' : 'accounts.counterparty.no')}), disabled: false},
-    {value: InheritedFlag.INHERITED_FLAG_YES, label: tr('accounts.counterparty.yes'), disabled: yesDisabled},
-    {value: InheritedFlag.INHERITED_FLAG_NO, label: tr('accounts.counterparty.no'), disabled: false},
+    {value: InheritedFlag.INHERITED_FLAG_UNSPECIFIED, label: tr('accounts.flag.inherit_now', {value: tr(inherited ? 'accounts.flag.yes' : 'accounts.flag.no')}), disabled: false},
+    {value: InheritedFlag.INHERITED_FLAG_YES, label: tr('accounts.flag.yes'), disabled: yesDisabled},
+    {value: InheritedFlag.INHERITED_FLAG_NO, label: tr('accounts.flag.no'), disabled: false},
   ]
 }
 
@@ -122,10 +122,9 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   const nameValue = ref(edited?.name ?? '')
   const currencyValue = ref(edited?.currency?.id ?? init.currencyId ?? '')
   const kindValue = ref(edited?.kind_id ?? init.kindId ?? '')
-  const counterpartyValue = ref<InheritedFlag>(edited?.counterparty_required ?? InheritedFlag.INHERITED_FLAG_UNSPECIFIED)
   const moneyValue = ref<InheritedFlag>(edited?.money_account ?? InheritedFlag.INHERITED_FLAG_UNSPECIFIED)
-  const counterparties = ref<Counterparty[]>([])
-  const defaultCounterpartyValue = ref(edited?.default_counterparty && edited.default_counterparty.id !== '0' ? counterpartyCode(edited.default_counterparty.full_code, shell.codeSeparator.value) : '')
+  const analyticSets = ref<AnalyticSet[]>([])
+  const defaultAnalyticSetValue = ref(edited?.default_analytic_set && edited.default_analytic_set.id !== '0' ? analyticSetCode(edited.default_analytic_set.code, shell.codeSeparator.value) : '')
   const currencies = ref<Currency[]>([])
   const busy = ref(false)
 
@@ -153,11 +152,6 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   // Блокировки: правила на стороне backend, здесь только удобство
   const currencyLocked = computed(() => !!edited && (edited.has_operations || edited.is_trading))
   const tradingLocked = computed(() => !!edited?.is_trading)
-  // Значение «Да» для торгового счета недоступно (правило backend; здесь только удобство)
-  const counterpartyYesLocked = tradingLocked
-  // Что даст «Наследовать»: действующее значение родителя (по данным API); у счета верхнего уровня - «Нет»
-  const inheritedCounterparty = computed(() => parent.value?.counterparty_required_effective ?? false)
-  const counterpartyOptions = computed(() => inheritedFlagOptions(tr, inheritedCounterparty.value, counterpartyYesLocked.value))
   // Признак «денежный счет»: «Наследовать» показывает действующее значение родителя
   const moneyOptions = computed(() => inheritedFlagOptions(tr, parent.value?.money_account_effective ?? false))
 
@@ -167,25 +161,24 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   const name = editable(nameValue, 'name')
   const currency = editable(currencyValue, 'currency')
   const kindField = editable(kindValue, 'kind')
-  const counterpartyField = editable(counterpartyValue, 'counterparty')
   const moneyField = editable(moneyValue, 'moneyAccount')
 
-  const defaultCounterpartyField = editable(defaultCounterpartyValue, 'defaultCounterparty')
-  const counterpartyOpts = computed(() => toCounterpartyOptions(counterparties.value, shell.codeSeparator.value))
-  const defaultCounterpartyChoices = computed(() => counterpartyChoices(counterpartyOpts.value))
-  // Что даст пустое значение: действующий контрагент родителя (по данным API); у счета верхнего уровня - «нет»
-  const defaultCounterpartyHint = computed(() => {
-    if (defaultCounterpartyValue.value.trim() !== '') return undefined
-    const inherited = parent.value?.default_counterparty_effective
+  const defaultAnalyticSetField = editable(defaultAnalyticSetValue, 'defaultAnalyticSet')
+  const analyticSetOpts = computed(() => toAnalyticSetOptions(analyticSets.value, shell.codeSeparator.value))
+  const defaultAnalyticSetChoices = computed(() => analyticSetChoices(analyticSetOpts.value))
+  // Что даст пустое значение: действующий набор аналитик родителя (по данным API); у счета верхнего уровня - «нет»
+  const defaultAnalyticSetHint = computed(() => {
+    if (defaultAnalyticSetValue.value.trim() !== '') return undefined
+    const inherited = parent.value?.default_analytic_set_effective
     const value = inherited && inherited.id !== '0'
-      ? `${counterpartyCode(inherited.full_code, shell.codeSeparator.value)} ${inherited.name}`
-      : tr('accounts.default_counterparty.none')
-    return tr('accounts.default_counterparty.inherit_now', {value})
+      ? `${analyticSetCode(inherited.code, shell.codeSeparator.value)} ${inherited.name}`
+      : tr('accounts.default_analytic_set.none')
+    return tr('accounts.default_analytic_set.inherit_now', {value})
   })
-  // id контрагента по умолчанию: '0' - не задан; неизвестный текст - UNKNOWN_COUNTERPARTY_ID
-  const defaultCounterpartyId = computed(() => {
-    const text = defaultCounterpartyValue.value.trim()
-    return text === '' ? '0' : (findCounterparty(counterpartyOpts.value, text)?.id ?? UNKNOWN_COUNTERPARTY_ID)
+  // id набора аналитик по умолчанию: '0' - не задан; неизвестный текст - UNKNOWN_ANALYTIC_SET_ID
+  const defaultAnalyticSetId = computed(() => {
+    const text = defaultAnalyticSetValue.value.trim()
+    return text === '' ? '0' : (findAnalyticSet(analyticSetOpts.value, text)?.id ?? UNKNOWN_ANALYTIC_SET_ID)
   })
 
   const currencyOptions = computed<PickerOption[]>(() => currencies.value.map(currencyOption))
@@ -198,18 +191,18 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
     }
   })
 
-  const loadCounterparties = reloadOnRevision('counterparties', async (): Promise<void> => {
+  const loadAnalyticSets = reloadOnRevision(ANALYTIC_SET_REVISIONS, async (): Promise<void> => {
     try {
-      counterparties.value = (await counterpartyService.listCounterparties({})).counterparties
+      analyticSets.value = await listAllAnalyticSets()
     } catch (err) {
       dialogs.showError(err)
     }
   })
 
-  // Контрагент, выбранный в окне справочника (список уже перечитан), становится контрагентом по умолчанию
-  function selectCounterparty(id: string): void {
-    const found = counterparties.value.find((c) => c.id === id)
-    if (found) defaultCounterpartyField.value = counterpartyCode(found.full_code, shell.codeSeparator.value)
+  // Набор, выбранный в окне справочника (список уже перечитан), становится набором по умолчанию
+  function selectAnalyticSet(id: string): void {
+    const found = analyticSetOpts.value.find((o) => o.id === id)
+    if (found) defaultAnalyticSetField.value = found.code
   }
 
   // id сохраненного счета или undefined (нарушения показаны у полей либо показана ошибка)
@@ -223,9 +216,8 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
         name: nameValue.value.trim(),
         currency_id: currencyValue.value.trim(),
         kind_id: kind.value.kindId,
-        counterparty_required: counterpartyValue.value,
         money_account: moneyValue.value,
-        default_counterparty_id: defaultCounterpartyId.value,
+        default_analytic_set_id: defaultAnalyticSetId.value,
       }
       const result = edited
         ? await accountService.updateAccount({id: edited.id, account: input})
@@ -242,7 +234,7 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   }
 
   return {
-    parent: parentField, code, name, currency, kindField, counterpartyField, counterpartyOptions, moneyField, moneyOptions, defaultCounterpartyField, defaultCounterpartyChoices, defaultCounterpartyHint, counterpartyYesLocked, kind, kindName, kinds, parentOptions, currencyOptions,
-    currencyLocked, tradingLocked, busy, errors, generalError, tr, clear, loadCurrencies, loadCounterparties, selectCounterparty, selectParent, counterparties, submit,
+    parent: parentField, code, name, currency, kindField, moneyField, moneyOptions, defaultAnalyticSetField, defaultAnalyticSetChoices, defaultAnalyticSetHint, kind, kindName, kinds, parentOptions, currencyOptions,
+    currencyLocked, tradingLocked, busy, errors, generalError, tr, clear, loadCurrencies, loadAnalyticSets, selectAnalyticSet, selectParent, analyticSets, submit,
   }
 }

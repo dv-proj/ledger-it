@@ -13,27 +13,25 @@ import (
 var ErrPurchNotFound = errors.New("purchase not found")
 
 // purchHeaderSelect - запрос заголовков закупок; порядок столбцов - как в scanPurchHeader.
-const purchHeaderSelect = `SELECT d.id, d.date_time, d.note, d.counterparty_id, cp.full_code, cp.name,
+var purchHeaderSelect = `SELECT d.id, d.date_time, d.note, ` + analyticSetRefCols("d.analytic_set_id") + `,
 	        ` + docLocationColumns + `, a.id, a.full_code, a.name, c.id, c.symbol, c.name, c.denom, d.amount_sum,
 	        d.location_amount, d.ledger_batch_id
-	FROM purch_table d
-	LEFT JOIN counterparty cp ON cp.id = d.counterparty_id` + docLocationJoins + `
+	FROM purch_table d` + docLocationJoins + `
 	LEFT JOIN ledger_accounts a ON a.id = d.account_id
 	LEFT JOIN currency c ON c.id = d.currency_id`
 
 // scanPurchHeader читает столбцы purchHeaderSelect.
 func scanPurchHeader(sc scanner, t *ledger.PurchTable) error {
-	var counterparty, batch sql.NullInt64
-	var cpFull, cpName sql.NullString
+	var batch sql.NullInt64
+	var set nullAnalyticSetRef
 	var loc docLocation
 	var acc inventAccountColumns
-	dst := []any{&t.ID, &t.DateTime, &t.Note, &counterparty, &cpFull, &cpName}
+	dst := []any{&t.ID, &t.DateTime, &t.Note, &set.id, &set.code, &set.name}
 	dst = append(append(dst, loc.dest()...), acc.dest()...)
 	if err := sc.Scan(append(dst, &t.AmountSum, &t.LocationAmount, &batch)...); err != nil {
 		return err
 	}
-	t.Counterparty = ledger.CounterpartyRef{ID: ledger.CounterpartyID(counterparty.Int64), FullCode: cpFull.String,
-		Name: cpName.String}
+	t.AnalyticSet = set.ref()
 	t.Location, t.LocationAccount, t.Account = loc.loc.ref(), loc.acc.value(), acc.value()
 	t.BatchID = ledger.BatchID(batch.Int64)
 	t.Posted = batch.Valid
@@ -179,11 +177,10 @@ func (s *Service) ListPurchTables(ctx context.Context, f ledger.PurchFilter) ([]
 		return nil, ErrNoDatabase
 	}
 	where := `(? = 0 OR d.date_time >= ?) AND (? = 0 OR d.date_time <= ?)
-	  AND (? = 0 OR d.counterparty_id IN (SELECT c.id FROM counterparty c JOIN counterparty p ON p.id = ?
-	       WHERE c.lft >= p.lft AND c.rgt <= p.rgt))
+	  AND (? = 0 OR d.analytic_set_id = +?)
 	  AND (? = 0 OR d.location_id = ?)
 	  AND (? = 0 OR (? = 1 AND d.ledger_batch_id IS NOT NULL) OR (? = 2 AND d.ledger_batch_id IS NULL))`
-	args := []any{f.DateFrom, f.DateFrom, f.DateTo, f.DateTo, int64(f.Counterparty), int64(f.Counterparty),
+	args := []any{f.DateFrom, f.DateFrom, f.DateTo, f.DateTo, int64(f.AnalyticSet), int64(f.AnalyticSet),
 		int64(f.Location), int64(f.Location), int(f.Posted), int(f.Posted), int(f.Posted)}
 	numCond, numArgs := docNumberCond("d.id", ledger.DocNumberFilter(f.Number))
 	return loadPurchTables(ctx, db, where+` AND `+numCond, append(args, numArgs...)...)
@@ -211,35 +208,15 @@ func readPurchItem(ctx context.Context, q queryer, id ledger.ItemID) (it purchIt
 	return it, true, nil
 }
 
-// defaultDocAccount читает счет по умолчанию, id которого возвращает find (0 - не задан): пустой счет, если его нет.
-func defaultDocAccount(ctx context.Context, q queryer, find func() (ledger.AccountID, error)) (ledger.InventAccount, error) {
-	id, err := find()
-	if err != nil || id == 0 {
-		return ledger.InventAccount{}, err
-	}
-	acc, _, _, err := inventAccount(ctx, q, id)
-	return acc, err
-}
-
-// ResolvePurchDefaults подбирает значения по умолчанию для ввода закупки без сохранения: счет шапки - действующий
-// счет источника поступлений поставщика cp (0 - без поставщика); ExpenseOnPurchase - действующий признак группы
-// «сразу в расход» у товара (начальное значение признака строки; у услуги и неизвестной номенклатуры - false).
-// Неизвестный поставщик дает пустой счет. По одному элементу на каждую номенклатуру, в порядке запроса.
-func (s *Service) ResolvePurchDefaults(ctx context.Context, cp ledger.CounterpartyID,
-	items []ledger.ItemID) (ledger.PurchDefaults, error) {
+// ResolvePurchDefaults подбирает значения строк по умолчанию для ввода закупки без сохранения: ExpenseOnPurchase -
+// действующий признак группы «сразу в расход» у товара (начальное значение признака строки; у услуги и неизвестной
+// номенклатуры - false). По одному элементу на каждую номенклатуру, в порядке запроса.
+func (s *Service) ResolvePurchDefaults(ctx context.Context, items []ledger.ItemID) (ledger.PurchDefaults, error) {
 	db := s.DB()
 	if db == nil {
 		return ledger.PurchDefaults{}, ErrNoDatabase
 	}
 	var res ledger.PurchDefaults
-	var err error
-	if cp != 0 {
-		if res.Account, err = defaultDocAccount(ctx, db, func() (ledger.AccountID, error) {
-			return defaultIncomeAccount(ctx, db, cp)
-		}); err != nil {
-			return ledger.PurchDefaults{}, err
-		}
-	}
 	res.Items = make([]ledger.PurchItemDefault, len(items))
 	for i, it := range items {
 		info, found, ierr := readPurchItem(ctx, db, it)
@@ -251,11 +228,10 @@ func (s *Service) ResolvePurchDefaults(ctx context.Context, cp ledger.Counterpar
 	return res, nil
 }
 
-// CreatePurchTable добавляет неразнесенную закупку в одной транзакции. Пустой счет шапки заполняется по умолчанию (см.
-// ResolvePurchDefaults); amount_sum вычисляется (сумма строк), location_amount при одной валюте счета шапки и счета
-// склада (или без счета склада) равна amount_sum. Проверяет только структуру (дата, неизвестные справочники,
-// виртуальные и торговые счета, количество и сумма строк); полнота и баланс - при разноске. При нарушениях возвращает
-// их и ничего не сохраняет.
+// CreatePurchTable добавляет неразнесенную закупку в одной транзакции. amount_sum вычисляется (сумма строк),
+// location_amount при одной валюте счета шапки и счета склада (или без счета склада) равна amount_sum. Проверяет
+// только структуру (дата, неизвестные справочники, виртуальные и торговые счета, количество и сумма строк); полнота и
+// баланс - при разноске. При нарушениях возвращает их и ничего не сохраняет.
 func (s *Service) CreatePurchTable(ctx context.Context, in ledger.PurchInput) (ledger.PurchTable, []ledger.Violation, error) {
 	return s.savePurchTable(ctx, 0, in)
 }
@@ -342,48 +318,42 @@ func docInputSums(ctx context.Context, q queryer, header ledger.InventAccount, l
 	return docSums{amountSum: sum, locationAmount: ledger.DocLocationAmount(header.Currency.ID, w.Currency.ID, sum, input)}, nil
 }
 
-// docReferenceViolations проверяет по БД контрагента и склад документа; cpKnown - контрагент задан и есть в БД (или не
-// задан). unknownCp и unknownLoc создают нарушения.
-func docReferenceViolations(ctx context.Context, q queryer, cp ledger.CounterpartyID, loc ledger.LocationID,
-	unknownCp func(ledger.CounterpartyID) ledger.Violation, unknownLoc func(ledger.LocationID) ledger.Violation) (vs []ledger.Violation,
-	cpKnown bool, err error) {
-	cpKnown = true
-	if cp != 0 {
-		if cpKnown, err = exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM counterparty WHERE id = ?)`, int64(cp)); err != nil {
-			return nil, false, err
+// docReferenceViolations проверяет по БД набор аналитик и склад документа. unknownSet и unknownLoc создают нарушения.
+func docReferenceViolations(ctx context.Context, q queryer, set ledger.AnalyticSetID, loc ledger.LocationID,
+	unknownSet func(ledger.AnalyticSetID) ledger.Violation, unknownLoc func(ledger.LocationID) ledger.Violation) ([]ledger.Violation,
+	error) {
+	var vs []ledger.Violation
+	if set != 0 {
+		ok, err := analyticSetExists(ctx, q, set)
+		if err != nil {
+			return nil, err
 		}
-		if !cpKnown {
-			vs = append(vs, unknownCp(cp))
+		if !ok {
+			vs = append(vs, unknownSet(set))
 		}
 	}
 	if loc != 0 {
-		var ok bool
-		if ok, err = exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM location WHERE id = ?)`, int64(loc)); err != nil {
-			return nil, false, err
+		ok, err := exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM location WHERE id = ?)`, int64(loc))
+		if err != nil {
+			return nil, err
 		}
 		if !ok {
 			vs = append(vs, unknownLoc(loc))
 		}
 	}
-	return vs, cpKnown, nil
+	return vs, nil
 }
 
-// resolvePurchInput проверяет по БД справочники и счет шапки закупки и подставляет счет шапки по умолчанию (от
-// поставщика). Возвращает счет шапки, признаки «сразу в расход» строк (у услуги сброшен) и все найденные нарушения.
+// resolvePurchInput проверяет по БД справочники и счет шапки закупки. Возвращает счет шапки, признаки «сразу в
+// расход» строк (у услуги сброшен) и все найденные нарушения.
 func resolvePurchInput(ctx context.Context, q queryer, in ledger.PurchInput) (header ledger.InventAccount,
 	expensed []bool, vs []ledger.Violation, err error) {
-	vs, cpKnown, err := docReferenceViolations(ctx, q, in.CounterpartyID, in.LocationID, ledger.PurchCounterpartyUnknown,
+	vs, err = docReferenceViolations(ctx, q, in.AnalyticSetID, in.LocationID, ledger.PurchAnalyticSetUnknown,
 		ledger.PurchLocationUnknown)
 	if err != nil {
 		return header, nil, nil, err
 	}
-	headerID := in.AccountID
-	if headerID == 0 && in.CounterpartyID != 0 && cpKnown {
-		if headerID, err = defaultIncomeAccount(ctx, q, in.CounterpartyID); err != nil {
-			return header, nil, nil, err
-		}
-	}
-	header, accVs, err := checkedPurchAccount(ctx, q, ledger.FieldPurchAccount, headerID)
+	header, accVs, err := checkedPurchAccount(ctx, q, ledger.FieldPurchAccount, in.AccountID)
 	if err != nil {
 		return header, nil, nil, err
 	}
@@ -433,9 +403,9 @@ func checkedDocAccount(ctx context.Context, q queryer, field string, id ledger.A
 func insertPurchTable(ctx context.Context, tx *sql.Tx, in ledger.PurchInput, header ledger.InventAccount,
 	sums docSums) (ledger.PurchID, error) {
 	account, currency := accountColumns(header)
-	res, err := tx.ExecContext(ctx, `INSERT INTO purch_table (date_time, note, counterparty_id, location_id, account_id,
+	res, err := tx.ExecContext(ctx, `INSERT INTO purch_table (date_time, note, analytic_set_id, location_id, account_id,
 	  currency_id, amount_sum, location_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, in.DateTime, in.Note,
-		nullableID(int64(in.CounterpartyID)), nullableID(int64(in.LocationID)), account, currency, int64(sums.amountSum),
+		nullableID(int64(in.AnalyticSetID)), nullableID(int64(in.LocationID)), account, currency, int64(sums.amountSum),
 		int64(sums.locationAmount))
 	if err != nil {
 		return 0, fmt.Errorf("insert purchase: %w", err)
@@ -452,9 +422,9 @@ func insertPurchTable(ctx context.Context, tx *sql.Tx, in ledger.PurchInput, hea
 func updatePurchTable(ctx context.Context, tx *sql.Tx, id ledger.PurchID, in ledger.PurchInput, header ledger.InventAccount,
 	sums docSums) error {
 	account, currency := accountColumns(header)
-	if _, err := tx.ExecContext(ctx, `UPDATE purch_table SET date_time = ?, note = ?, counterparty_id = ?, location_id = ?,
+	if _, err := tx.ExecContext(ctx, `UPDATE purch_table SET date_time = ?, note = ?, analytic_set_id = ?, location_id = ?,
 	  account_id = ?, currency_id = ?, amount_sum = ?, location_amount = ? WHERE id = ?`, in.DateTime, in.Note,
-		nullableID(int64(in.CounterpartyID)), nullableID(int64(in.LocationID)), account, currency, int64(sums.amountSum),
+		nullableID(int64(in.AnalyticSetID)), nullableID(int64(in.LocationID)), account, currency, int64(sums.amountSum),
 		int64(sums.locationAmount), int64(id)); err != nil {
 		return fmt.Errorf("update purchase %d: %w", id, err)
 	}

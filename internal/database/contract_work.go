@@ -22,7 +22,7 @@ func workKindStore() contractKindStore {
 			in := ledger.ContractPayoutInput{ContractID: c.ID, DateTime: dateTime, Note: note, AccountID: sample.Account.ID}
 			for _, l := range sample.Lines {
 				in.Lines = append(in.Lines, ledger.ContractPayoutLineInput{SalaryAccountID: l.SalaryAccount.ID, AccountID: l.Account.ID,
-					CounterpartyID: l.Counterparty.ID, Amount: l.Positive()})
+					AnalyticSetID: l.AnalyticSet.ID, Amount: l.Positive()})
 			}
 			return savePayoutTx(ctx, tx, 0, in)
 		},

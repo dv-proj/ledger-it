@@ -142,7 +142,7 @@ export function useInventList() {
     const row = rows.value[index]
     const ok = await dialogs.askConfirm(
       t('invent.delete.title'),
-      t('invent.delete.text', {date: shell.formatDateTime(j.date_time), journal: row ? [row.operation, row.counterparty, row.amount].filter(Boolean).join(' ') : ''}),
+      t('invent.delete.text', {date: shell.formatDateTime(j.date_time), journal: row ? [row.operation, row.analyticSet, row.amount].filter(Boolean).join(' ') : ''}),
       t('dialog.delete'),
     )
     if (!ok) return

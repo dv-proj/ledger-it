@@ -1,18 +1,18 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {accountService, batchService, contractService, counterpartyService, databaseService} from '@/api/rpc'
+import {accountService, batchService, contractService, analyticService, databaseService} from '@/api/rpc'
 import {choose, openPicker, pickerLabel, pickerValues} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {useEnums} from '@/enums/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import ContractEditDialog from './ContractEditDialog.vue'
-import {contract, counterparties, depositContract, exchangeAccounts, kinds, loanContract, operations, repaymentKinds, revolvingContract, settings, states, usd, uzs, violation} from './testData'
+import {contract, analyticSets, depositContract, exchangeAccounts, kinds, loanContract, operations, repaymentKinds, revolvingContract, settings, states, usd, uzs, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn(), listDatabaseCurrencies: vi.fn()},
-  counterpartyService: {listCounterparties: vi.fn()},
+  analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   accountService: {listAccounts: vi.fn(), listKinds: vi.fn()},
   batchService: {listOperations: vi.fn()},
   contractService: {listContractKinds: vi.fn(), listContractStates: vi.fn(), createContract: vi.fn(), updateContract: vi.fn(), listContractOperations: vi.fn(), replaceContractRemindRules: vi.fn(),
@@ -42,7 +42,7 @@ describe('ContractEditDialog', () => {
     useDialogs().closeMessage()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: [usd, uzs]})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     // Перечисления договоров берутся из кэша useEnums: диалог догружает его, если он пуст
     useEnums().clear()
     vi.mocked(accountService.listKinds).mockResolvedValue({kinds: []})
@@ -63,7 +63,7 @@ describe('ContractEditDialog', () => {
     expect(w.find('.dialog-title-text').text()).toBe('New contract: Work')
     expect(field(w, 'kind').exists()).toBe(false)
     expect(field(w, 'state').text()).toBe('Draft')
-    expect(pickerLabel(field(w, 'counterparty'))).toBe('— not set —')
+    expect(pickerLabel(field(w, 'analyticSet'))).toBe('— not set —')
     expect(pickerLabel(field(w, 'currency'))).toBe('— not set —')
     await openPicker(field(w, 'currency'))
     expect(pickerValues()).toEqual(['', 'USD', 'UZS'])
@@ -72,13 +72,13 @@ describe('ContractEditDialog', () => {
   it('sends the chosen values with the dates as YYYYMMDD and closes with the saved id', async () => {
     vi.mocked(contractService.createContract).mockResolvedValue({contract: contract('9'), violations: [], warnings: []})
     const w = await mountDialog()
-    await choose(field(w, 'counterparty'), '3')
+    await choose(field(w, 'analyticSet'), '3')
     await choose(field(w, 'currency'), 'USD')
     await w.find('[data-test=date-start] input').setValue('01.11.2026')
     await w.find('[data-test=note]').setValue('hello')
     await save(w)
     expect(contractService.createContract).toHaveBeenCalledWith({
-      contract: {counterparty_id: '3', kind_id: 'work', currency_id: 'USD', date_start: '20261101', date_end: '0', note: 'hello', work: {salary: '0', income_account_id: '0'}},
+      contract: {analytic_set_id: '3', kind_id: 'work', currency_id: 'USD', date_start: '20261101', date_end: '0', note: 'hello', work: {salary: '0', income_account_id: '0'}},
       confirm_warnings: false,
     })
     expect(w.emitted('saved')![0]).toEqual(['9'])
@@ -89,7 +89,7 @@ describe('ContractEditDialog', () => {
     vi.mocked(contractService.updateContract).mockResolvedValue({contract: contract('4'), violations: [], warnings: []})
     const w = await mountDialog(contract('4'))
     expect(w.find('.dialog-title-text').text()).toBe('Contract: Work')
-    expect(pickerLabel(field(w, 'counterparty'))).toBe('A')
+    expect(pickerLabel(field(w, 'analyticSet'))).toBe('A')
     expect(pickerLabel(field(w, 'currency'))).toBe('USD')
     expect(field(w, 'state').text()).toBe('Open')
     expect((w.find('[data-test=date-end] input').element as HTMLInputElement).value).toBe('31.12.2026')
@@ -97,7 +97,7 @@ describe('ContractEditDialog', () => {
     await save(w)
     expect(contractService.updateContract).toHaveBeenCalledWith({
       id: '4', contract: {
-        counterparty_id: '1', kind_id: 'work', currency_id: 'USD', date_start: '20261101', date_end: '20261231', note: 'note4', work: {salary: '0', income_account_id: '0'},
+        analytic_set_id: '1', kind_id: 'work', currency_id: 'USD', date_start: '20261101', date_end: '20261231', note: 'note4', work: {salary: '0', income_account_id: '0'},
       },
       confirm_warnings: false,
     })
@@ -113,17 +113,17 @@ describe('ContractEditDialog', () => {
 
   it('shows the backend violations at the fields and keeps the dialog open until the field is edited', async () => {
     vi.mocked(contractService.createContract).mockResolvedValue({contract: undefined, violations: [
-      violation('counterparty_id', 'error.contract_counterparty_required'),
+      violation('analytic_set_id', 'error.contract_analytic_set_required'),
       violation('currency_id', 'error.contract_currency_required'),
       violation('date_end', 'error.contract_dates_order'),
     ], warnings: []})
     const w = await mountDialog()
     await save(w)
     expect(w.findAll('.error').map((e) => e.text())).toEqual([
-      'Select a counterparty.', 'Select the contract currency.', 'The contract end date must not be earlier than the start date.',
+      'Select an analytic set.', 'Select the contract currency.', 'The contract end date must not be earlier than the start date.',
     ])
     expect(w.emitted('close')).toBeUndefined()
-    await choose(field(w, 'counterparty'), '1')
+    await choose(field(w, 'analyticSet'), '1')
     expect(w.findAll('.error')).toHaveLength(2)
   })
 
@@ -181,7 +181,7 @@ describe('ContractEditDialog: deposit and reminders', () => {
     useDialogs().closeMessage()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: [usd, uzs]})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     // Перечисления договоров берутся из кэша useEnums: диалог догружает его, если он пуст
     useEnums().clear()
     vi.mocked(accountService.listKinds).mockResolvedValue({kinds: []})
@@ -210,7 +210,7 @@ describe('ContractEditDialog: deposit and reminders', () => {
     const w = await mountDialog(undefined, 'deposit')
     expect(w.find('.dialog-title-text').text()).toBe('New contract: Deposit')
     expect(field(w, 'deposit-block').exists()).toBe(true)
-    await choose(field(w, 'counterparty'), '3')
+    await choose(field(w, 'analyticSet'), '3')
     await choose(field(w, 'currency'), 'USD')
     // счета любой валюты (другая валюта - запрещающее нарушение backend), без виртуальных и торговых
     await openPicker(field(w, 'deposit-account'))
@@ -260,9 +260,9 @@ describe('ContractEditDialog: deposit and reminders', () => {
     expect(w.emitted('close')).toBeUndefined()
   })
 
-  // Новый вклад: контрагент, валюта USD и три счета выбраны
+  // Новый вклад: набор аналитик, валюта USD и три счета выбраны
   const fillDeposit = async (w: VueWrapper) => {
-    await choose(field(w, 'counterparty'), '3')
+    await choose(field(w, 'analyticSet'), '3')
     await choose(field(w, 'currency'), 'USD')
     await choose(field(w, 'deposit-account'), '2')
     await choose(field(w, 'interest-account'), '4')
@@ -453,7 +453,7 @@ describe('ContractEditDialog: work, loan and locked terms', () => {
     useDialogs().closeMessage()
     vi.mocked(databaseService.getSettings).mockResolvedValue(settings)
     vi.mocked(databaseService.listDatabaseCurrencies).mockResolvedValue({currencies: [usd, uzs]})
-    vi.mocked(counterpartyService.listCounterparties).mockResolvedValue({counterparties})
+    vi.mocked(analyticService.listAnalyticSets).mockResolvedValue({sets: analyticSets})
     useEnums().clear()
     vi.mocked(accountService.listKinds).mockResolvedValue({kinds: []})
     vi.mocked(batchService.listOperations).mockResolvedValue({operations: []})
@@ -475,7 +475,7 @@ describe('ContractEditDialog: work, loan and locked terms', () => {
     const w = await mountDialog(undefined, 'work')
     expect(field(w, 'work-block').exists()).toBe(true)
     expect(field(w, 'loan-block').exists()).toBe(false)
-    await choose(field(w, 'counterparty'), '3')
+    await choose(field(w, 'analyticSet'), '3')
     await choose(field(w, 'currency'), 'USD')
     expect(field(w, 'salary-mark').text()).toBe('$')
     await field(w, 'salary').setValue('1\u00A0500,50')
@@ -518,7 +518,7 @@ describe('ContractEditDialog: work, loan and locked terms', () => {
     vi.mocked(contractService.updateContract).mockResolvedValue({contract: loanContract('4'), violations: [], warnings: []})
     const w = await mountDialog(loanContract('4', {has_operations: true}))
     expect(field(w, 'terms-locked').exists()).toBe(true)
-    for (const name of ['counterparty', 'currency', 'loan-revolving', 'loan-rate', 'loan-amount', 'payments-count', 'repayment-kind', 'loan-account', 'loan-interest-account',
+    for (const name of ['analyticSet', 'currency', 'loan-revolving', 'loan-rate', 'loan-amount', 'payments-count', 'repayment-kind', 'loan-account', 'loan-interest-account',
       'payment-account']) {
       expect(field(w, name).attributes('disabled'), name).toBeDefined()
     }

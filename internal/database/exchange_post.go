@@ -3,21 +3,9 @@ package database
 import (
 	"context"
 	"database/sql"
-	"fmt"
 
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
-
-// effectiveDefaultCounterparty возвращает действующего контрагента по умолчанию счета (собственного либо
-// ближайшего предка с заданным); 0 - не задан.
-func effectiveDefaultCounterparty(ctx context.Context, q queryer, id ledger.AccountID) (ledger.CounterpartyID, error) {
-	var cp sql.NullInt64
-	if err := q.QueryRowContext(ctx, `SELECT `+effectiveDefaultCounterpartyID+` FROM ledger_accounts a WHERE a.id = ?`,
-		int64(id)).Scan(&cp); err != nil {
-		return 0, fmt.Errorf("read default counterparty of account %d: %w", id, err)
-	}
-	return ledger.CounterpartyID(cp.Int64), nil
-}
 
 // exchangePlan - то, из чего строится операция главной книги разнесенного обмена.
 type exchangePlan struct {
@@ -25,12 +13,11 @@ type exchangePlan struct {
 	vs    []ledger.Violation
 }
 
-// planExchange находит торговые счета валют обмена и контрагентов проводок: по счету "отдаю" - контрагент по
-// умолчанию счета, по счету "получаю" - контрагент обмена, а если он не задан, контрагент по умолчанию счета.
-// Торговые проводки контрагента не получают. Нет торгового счета валюты - нарушение.
+// planExchange находит торговые счета валют обмена; набор аналитик обмена ставится во все проводки. Нет торгового
+// счета валюты - нарушение.
 func planExchange(ctx context.Context, tx *sql.Tx, x ledger.Exchange) (exchangePlan, error) {
 	p := exchangePlan{input: ledger.ExchangeFullInput{FromAccount: x.FromAccount.ID, ToAccount: x.ToAccount.ID,
-		FromAmount: x.FromAmount, ToAmount: x.ToAmount}}
+		FromAmount: x.FromAmount, ToAmount: x.ToAmount, AnalyticSet: x.AnalyticSet.ID}}
 	var err error
 	if p.input.FromTrading, err = tradingAccountOf(ctx, tx, x.FromAccount.Currency.ID); err != nil {
 		return exchangePlan{}, err
@@ -44,15 +31,6 @@ func planExchange(ctx context.Context, tx *sql.Tx, x ledger.Exchange) (exchangeP
 	if p.input.ToTrading == 0 {
 		p.vs = append(p.vs, ledger.ExchangeTradingAccountMissing(ledger.FieldExchangeToAccount, x.ToAccount.Currency.ID))
 	}
-	if p.input.FromCounterparty, err = effectiveDefaultCounterparty(ctx, tx, x.FromAccount.ID); err != nil {
-		return exchangePlan{}, err
-	}
-	p.input.ToCounterparty = x.Counterparty.ID
-	if p.input.ToCounterparty == 0 {
-		if p.input.ToCounterparty, err = effectiveDefaultCounterparty(ctx, tx, x.ToAccount.ID); err != nil {
-			return exchangePlan{}, err
-		}
-	}
 	return p, nil
 }
 
@@ -60,9 +38,9 @@ func planExchange(ctx context.Context, tx *sql.Tx, x ledger.Exchange) (exchangeP
 // currency_exchange) с четырьмя проводками - кредит счета "отдаю" на from_amount, дебет торгового счета его валюты,
 // дебет счета "получаю" на to_amount, кредит торгового счета ее валюты (ledger.ExchangeLines), проводит ее штатным
 // путем (postBatchTx: проверки типа, курс, остатки счетов) и проставляет exchange_table.ledger_batch_id.
-// Контрагенты: у проводки "получаю" - контрагент обмена, иначе контрагент по умолчанию счета; у проводки
-// "отдаю" - контрагент по умолчанию счета; торговые проводки без контрагента.
-// При любом нарушении (нет торгового счета валюты, счет требует контрагента, а его нет, и т. п.) возвращает все
+// Наборы аналитик: у проводки "получаю" - набор аналитик обмена, иначе набор аналитик по умолчанию счета; у проводки
+// "отдаю" - набор аналитик по умолчанию счета; торговые проводки без набора аналитик.
+// При любом нарушении (нет торгового счета валюты, счет требует набора аналитик, а его нет, и т. п.) возвращает все
 // найденные и ничего не создает; у нарушений проводок в Params["exchange_field"] указано поле обмена, которое
 // нужно исправить. Обмен уже разнесен - нарушение; неизвестный id - ErrExchangeNotFound.
 func (s *Service) PostExchange(ctx context.Context, id ledger.ExchangeID) (ledger.Exchange, []ledger.Violation, error) {

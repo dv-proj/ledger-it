@@ -62,7 +62,6 @@ export function useMainMenu() {
       label: t('menu.references'),
       children: [
         withIcon(cmd['currencies.open']),
-        withIcon(cmd['counterparties.open']),
         withIcon(cmd['rates.open']),
         {id: 'sep.references', separator: true},
         withIcon(cmd['items.open']),
@@ -70,6 +69,10 @@ export function useMainMenu() {
         withIcon(cmd['locations.open']),
         {id: 'sep.references.salary', separator: true},
         withIcon(cmd['salaryAccounts.open']),
+        {id: 'sep.references.analytics', separator: true},
+        withIcon(cmd['analytics.open']),
+        withIcon(cmd['analyticValues.open']),
+        withIcon(cmd['analyticSets.open']),
       ],
     },
     {id: 'operations', label: t('menu.operations'), children: [withIcon(cmd['batches.open']), withIcon(cmd['exchanges.open']), withIcon(cmd['accountMovement.open']), withIcon(cmd['invent.open']), withIcon(cmd['purch.open']), withIcon(cmd['sales.open']), withIcon(cmd['contracts.open']), withIcon(cmd['periodClose.open'])]},

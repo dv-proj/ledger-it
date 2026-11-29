@@ -2,7 +2,6 @@ package database
 
 import (
 	"database/sql"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -134,10 +133,9 @@ func TestInventSchema(t *testing.T) {
 	}
 	// Все внешние ключи покрыты индексами.
 	for table, cols := range map[string][]string{
-		"invent_journal": {"invent_operation_id", "counterparty_id", "from_location_id", "to_location_id", "from_account_id",
+		"invent_journal": {"invent_operation_id", "analytic_set_id", "from_location_id", "to_location_id", "from_account_id",
 			"from_currency_id", "to_account_id", "to_currency_id", "currency_id", "ledger_batch_id"},
 		"invent_trans": {"invent_journal_id", "item_id"},
-		"counterparty": {"income_account_id"},
 		"location":     {"account_id"},
 	} {
 		for _, c := range cols {
@@ -151,7 +149,7 @@ func TestInventSchema(t *testing.T) {
 		t.Error("partial unique index of ledger_batch_id is missing")
 	}
 	j := env.journal()
-	if got := env.queryStr(`SELECT date_time > 20200101000000 AND note = '' AND amount_sum = 0 AND counterparty_id IS NULL
+	if got := env.queryStr(`SELECT date_time > 20200101000000 AND note = '' AND amount_sum = 0 AND analytic_set_id IS NULL
 	  AND from_location_id IS NULL AND from_account_id IS NULL AND from_currency_id IS NULL AND to_account_id IS NULL
 	  AND to_currency_id IS NULL AND currency_id IS NULL AND ledger_batch_id IS NULL FROM invent_journal WHERE id = ?`, j); got != "1" {
 		t.Errorf("journal defaults = %q", got)
@@ -179,7 +177,7 @@ func TestInventConstraints(t *testing.T) {
 		"unknown from location":     {"FOREIGN KEY", `INSERT INTO invent_journal (invent_operation_id, from_location_id) VALUES ('writeoff', 9999)`},
 		"unknown item":              {"FOREIGN KEY", `INSERT INTO invent_trans (invent_journal_id, item_id, qty) VALUES (` + itoa(j) + `, 9999, 1)`},
 		"unknown journal":           {"FOREIGN KEY", `INSERT INTO invent_trans (invent_journal_id, item_id, qty) VALUES (9999, ` + itoa(item) + `, 1)`},
-		"unknown counterparty": {"FOREIGN KEY", `INSERT INTO invent_journal (invent_operation_id, to_location_id, counterparty_id)
+		"unknown analytic set": {"FOREIGN KEY", `INSERT INTO invent_journal (invent_operation_id, to_location_id, analytic_set_id)
 		  VALUES ('income', ` + itoa(env.loc) + `, 9999)`},
 	} {
 		env.wantErr(name, tc.part, tc.q)
@@ -234,7 +232,6 @@ func TestInventTriggers(t *testing.T) {
 	}
 	j := env.journal()
 	l := env.line(j, env.item)
-	cp := env.newCounterparty("C1")
 	for name, acc := range map[string]int64{"virtual": virt, "trading": trad} {
 		env.wantErr(name+" from insert", "virtual or trading", `INSERT INTO invent_journal (invent_operation_id, to_location_id, from_account_id, from_currency_id)
 		  VALUES ('income', ?, ?, 'USD')`, env.loc, acc)
@@ -242,9 +239,6 @@ func TestInventTriggers(t *testing.T) {
 		  VALUES ('income', ?, ?, 'USD')`, env.loc, acc)
 		env.wantErr(name+" from update", "virtual or trading", `UPDATE invent_journal SET from_account_id = ?, from_currency_id = 'USD' WHERE id = ?`, acc, j)
 		env.wantErr(name+" to update", "virtual or trading", `UPDATE invent_journal SET to_account_id = ?, to_currency_id = 'USD' WHERE id = ?`, acc, j)
-		env.wantErr(name+" counterparty insert", "virtual or trading", `INSERT INTO counterparty (lft, rgt, level, code, full_code, name, income_account_id)
-		  VALUES (100, 101, 0, 'X', 'X', 'X', ?)`, acc)
-		env.wantErr(name+" counterparty update", "virtual or trading", `UPDATE counterparty SET income_account_id = ? WHERE id = ?`, acc, int64(cp))
 	}
 	// Услуга в строке журнала.
 	env.wantErr("service insert", "service", `INSERT INTO invent_trans (invent_journal_id, item_id, qty) VALUES (?, ?, 1)`, j, int64(env.service))
@@ -252,14 +246,12 @@ func TestInventTriggers(t *testing.T) {
 	env.wantErr("item becomes service", "service", `UPDATE item SET item_type_id = 'service' WHERE id = ?`, int64(env.item))
 }
 
-// Счет, указанный в журнале или у контрагента, не становится виртуальным и торговым.
+// Счет, указанный в журнале, не становится виртуальным и торговым.
 func TestInventAccountKindLock(t *testing.T) {
 	env := newInventEnv(t)
-	env.newCounterparty("C1")
 	for name, setup := range map[string]string{
-		"from":         `UPDATE invent_journal SET from_account_id = ?, from_currency_id = 'USD'`,
-		"to":           `UPDATE invent_journal SET to_account_id = ?, to_currency_id = 'USD'`,
-		"counterparty": `UPDATE counterparty SET income_account_id = ?`,
+		"from": `UPDATE invent_journal SET from_account_id = ?, from_currency_id = 'USD'`,
+		"to":   `UPDATE invent_journal SET to_account_id = ?, to_currency_id = 'USD'`,
 	} {
 		acc := env.createOK(ledger.AccountInput{Code: ledger.AccountCode("L" + name), Name: name, Currency: "USD", Kind: ledger.KindAssets}).ID
 		if name == "from" || name == "to" {
@@ -446,120 +438,20 @@ func TestMigration20OnExistingDatabase(t *testing.T) {
 	if got := env.queryStr(`SELECT label || '=' || is_auto FROM ledger_operation WHERE id = 'invent_income'`); got != "Поступление товаров=1" {
 		t.Errorf("ledger operation = %q", got)
 	}
-	// Старые данные получили пустые счета по умолчанию.
-	cs, err := env.svc.ListCounterparties(env.ctx)
-	if err != nil || len(cs) != 1 || cs[0].IncomeAccount.ID != 0 || cs[0].IncomeAccountEffective.ID != 0 {
-		t.Errorf("counterparties = %+v, err = %v", cs, err)
+	// Справочник контрагентов без ссылок на него удален миграцией 00036.
+	if n := env.queryInt(`SELECT count(*) FROM sqlite_master WHERE name = 'counterparty'`); n != 0 {
+		t.Errorf("counterparty table left: %d", n)
 	}
 	if env.queryInt(`SELECT count(*) FROM invent_journal`)+env.queryInt(`SELECT count(*) FROM invent_trans`) != 0 {
 		t.Error("new tables must be empty")
 	}
 }
 
-// ref возвращает краткие сведения о счете для сравнения; пустой fullCode - счет не задан.
-func ref(id ledger.AccountID, fullCode string) ledger.AccountRef {
-	if fullCode == "" {
-		return ledger.AccountRef{}
-	}
-	return ledger.AccountRef{ID: id, FullCode: fullCode, Name: fullCode}
-}
-
-// Счет источника поступлений контрагента: свое значение, иначе ближайшего предка.
-func TestCounterpartyIncomeAccountInheritance(t *testing.T) {
-	env := newInventEnv(t)
-	root := env.createCounterparty(ledger.CounterpartyInput{Code: "R", Name: "R"})
-	mid := env.createCounterparty(ledger.CounterpartyInput{Parent: root.ID, Code: "M", Name: "M"})
-	leaf := env.createCounterparty(ledger.CounterpartyInput{Parent: mid.ID, Code: "L", Name: "L"})
-	other := env.createCounterparty(ledger.CounterpartyInput{Code: "O", Name: "O"})
-	check := func(step string, want map[string][2]ledger.AccountRef) {
-		t.Helper()
-		got := env.counterparties()
-		for fc, w := range want {
-			if got[fc].IncomeAccount != w[0] || got[fc].IncomeAccountEffective != w[1] {
-				t.Errorf("%s: %s = own %+v, effective %+v, want %+v", step, fc, got[fc].IncomeAccount, got[fc].IncomeAccountEffective, w)
-			}
-		}
-	}
-	none := ledger.AccountRef{}
-	usd, usd2 := ref(env.usd, "ASSET"), ref(env.usd2, "ASSET2")
-	check("none", map[string][2]ledger.AccountRef{"R": {none, none}, "R~M": {none, none}, "R~M~L": {none, none}, "O": {none, none}})
-
-	set := func(c ledger.Counterparty, acc ledger.AccountID) ledger.Counterparty {
-		in := env.counterpartyInput(env.counterpartyByID(c.ID).FullCode)
-		in.IncomeAccount = acc
-		return env.updateCounterparty(c.ID, in)
-	}
-	got := set(root, env.usd)
-	if got.IncomeAccount != usd || got.IncomeAccountEffective != usd {
-		t.Errorf("update result = %+v / %+v, want %+v", got.IncomeAccount, got.IncomeAccountEffective, usd)
-	}
-	check("parent", map[string][2]ledger.AccountRef{"R": {usd, usd}, "R~M": {none, usd}, "R~M~L": {none, usd}, "O": {none, none}})
-	set(leaf, env.usd2)
-	check("own", map[string][2]ledger.AccountRef{"R": {usd, usd}, "R~M": {none, usd}, "R~M~L": {usd2, usd2}})
-	set(mid, env.usd2)
-	set(leaf, 0)
-	check("nearest ancestor", map[string][2]ledger.AccountRef{"R~M": {usd2, usd2}, "R~M~L": {none, usd2}})
-	// Перенос поддерева меняет действующее значение.
-	in := env.counterpartyInput("R~M")
-	in.Parent = other.ID
-	env.updateCounterparty(mid.ID, in)
-	check("moved", map[string][2]ledger.AccountRef{"O~M": {usd2, usd2}, "O~M~L": {none, usd2}})
-	set(mid, 0)
-	check("cleared", map[string][2]ledger.AccountRef{"O~M": {none, none}, "O~M~L": {none, none}, "R": {usd, usd}})
-	if n := env.queryInt(`SELECT count(*) FROM counterparty WHERE income_account_id = 0`); n != 0 {
-		t.Errorf("zero stored instead of NULL: %d", n)
-	}
-	// Создание сразу со счетом.
-	c := env.createCounterparty(ledger.CounterpartyInput{Code: "N", Name: "N", IncomeAccount: env.eur})
-	if c.IncomeAccount.ID != env.eur || c.IncomeAccount.FullCode != "EUROS" || c.IncomeAccountEffective != c.IncomeAccount {
-		t.Errorf("created = %+v / %+v", c.IncomeAccount, c.IncomeAccountEffective)
-	}
-}
-
-func TestCounterpartyIncomeAccountViolations(t *testing.T) {
-	env := newInventEnv(t)
-	c := env.newCounterparty("C")
-	before := env.counterpartyDump()
-	for name, tc := range map[string]struct {
-		acc int64
-		key string
-	}{
-		"unknown": {9999, ledger.KeyCounterpartyIncomeAccountUnknown},
-		"virtual": {env.virtualAccount(), ledger.KeyCounterpartyIncomeAccountInvalid},
-		"trading": {env.tradingAccount(), ledger.KeyCounterpartyIncomeAccountInvalid},
-	} {
-		in := ledger.CounterpartyInput{Code: "X", Name: "X", IncomeAccount: ledger.AccountID(tc.acc)}
-		_, vs, err := env.svc.CreateCounterparty(env.ctx, in)
-		want := [][2]string{{"income_account_id", tc.key}}
-		if err != nil || !reflect.DeepEqual(violationPairs(vs), want) || vs[0].Params["id"] != itoa(tc.acc) {
-			t.Errorf("%s create: violations = %+v, err = %v", name, vs, err)
-		}
-		in = env.counterpartyInput("C")
-		in.IncomeAccount = ledger.AccountID(tc.acc)
-		_, vs, err = env.svc.UpdateCounterparty(env.ctx, c, in)
-		if err != nil || !reflect.DeepEqual(violationPairs(vs), want) {
-			t.Errorf("%s update: violations = %+v, err = %v", name, vs, err)
-		}
-	}
-	if after := env.counterpartyDump(); after != before {
-		t.Errorf("counterparties changed after rejected saves:\nbefore %s\nafter  %s", before, after)
-	}
-	// Нарушения собираются вместе с остальными.
-	_, vs, _ := env.svc.CreateCounterparty(env.ctx, ledger.CounterpartyInput{Code: "", Name: "", IncomeAccount: 9999})
-	if len(vs) != 3 {
-		t.Errorf("violations = %+v, want 3", vs)
-	}
-}
-
-// Счет источника поступлений и счет расходов группы нельзя удалить без целевого счета: нарушение, а не ошибка
-// внешнего ключа.
+// Счет расходов группы нельзя удалить без целевого счета: нарушение, а не ошибка внешнего ключа.
 func TestDeleteAccountUsedAsDefault(t *testing.T) {
 	env := newInventEnv(t)
 	acc := env.createOK(ledger.AccountInput{Code: "DEL", Name: "DEL", Currency: "USD", Kind: ledger.KindAssets}).ID
 	free := env.createOK(ledger.AccountInput{Code: "FREE", Name: "FREE", Currency: "USD", Kind: ledger.KindAssets}).ID
-	c1 := env.createCounterparty(ledger.CounterpartyInput{Code: "C1", Name: "C1"})
-	env.createCounterparty(ledger.CounterpartyInput{Parent: c1.ID, Code: "C2", Name: "C2", IncomeAccount: acc})
-	env.createCounterparty(ledger.CounterpartyInput{Code: "C0", Name: "C0", IncomeAccount: acc})
 	g1 := env.group(0, "G1")
 	if _, vs, err := env.svc.CreateItemGroup(env.ctx, ledger.ItemGroupInput{Parent: g1.ID, Code: "G2", Name: "G2", ExpenseAccount: acc}); err != nil || len(vs) > 0 {
 		t.Fatalf("create group: %+v, %v", vs, err)
@@ -578,31 +470,10 @@ func TestDeleteAccountUsedAsDefault(t *testing.T) {
 	if vs, err = env.svc.DeleteAccount(env.ctx, free, 0); err != nil || len(vs) > 0 {
 		t.Errorf("delete free account: %+v, %v", vs, err)
 	}
-	if err = env.exec(`UPDATE counterparty SET income_account_id = NULL`); err != nil {
-		t.Fatal(err)
-	}
-	vs, _ = env.svc.DeleteAccount(env.ctx, acc, 0)
-	if len(vs) != 1 || vs[0].Key != ledger.KeyAccountDeleteTargetRequired {
-		t.Errorf("violations after clearing counterparties = %+v", vs)
-	}
 	if err = env.exec(`UPDATE item_group SET expense_account_id = NULL`); err != nil {
 		t.Fatal(err)
 	}
 	if vs, err = env.svc.DeleteAccount(env.ctx, acc, 0); err != nil || len(vs) > 0 {
 		t.Errorf("delete after clearing: %+v, %v", vs, err)
-	}
-}
-
-// Переводы нарушений есть во всех языках и содержат свои параметры.
-func TestInventViolationTexts(t *testing.T) {
-	keys := map[string]string{
-		ledger.KeyCounterpartyIncomeAccountUnknown: "{id}", ledger.KeyCounterpartyIncomeAccountInvalid: "",
-	}
-	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
-		for key, param := range keys {
-			if got := i18n.T(lang, key); got == key || !strings.Contains(got, param) {
-				t.Errorf("%s %s = %q", lang, key, got)
-			}
-		}
 	}
 }

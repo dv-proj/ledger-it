@@ -25,7 +25,8 @@ const titleOf = (tab: Tab) => (tab.titleKey ? t(tab.titleKey) : (tab.title ?? ta
           :aria-controls="`tabpanel-${tab.id}`"
           :tabindex="tab.id === activeId ? 0 : -1"
           @click="activate(tab.id)"
-        ><AppIcon v-if="tab.icon" :name="tab.icon"/>{{ titleOf(tab) }}</button>
+          :title="titleOf(tab)"
+        ><AppIcon v-if="tab.icon" :name="tab.icon"/><span class="tab-text">{{ titleOf(tab) }}</span></button>
         <button
           v-if="tab.closable"
           type="button"
@@ -45,12 +46,15 @@ const titleOf = (tab: Tab) => (tab.titleKey ? t(tab.titleKey) : (tab.title ?? ta
 
 <style scoped>
 .tab-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; }
-.strip { display: flex; background: var(--chrome-bg); border-bottom: 1px solid var(--border); }
-.tab { display: flex; align-items: center; border-right: 1px solid var(--border); }
+/* Вкладки, не уместившиеся в ширину окна, переносятся в следующие ряды: все видны без прокрутки. */
+.strip { display: flex; flex-wrap: wrap; flex: none; background: var(--chrome-bg); border-bottom: 1px solid var(--border); }
+.tab { display: flex; align-items: center; min-width: 0; max-width: 260px; border-right: 1px solid var(--border);
+  box-shadow: inset 0 -1px 0 var(--border); }
 .tab.active { background: var(--content-bg); box-shadow: inset 0 2px 0 var(--accent); }
 .tab-title, .tab-close { border: 0; background: none; color: inherit; font: inherit; padding: 5px 10px; }
-.tab-title { display: flex; align-items: center; gap: 6px; }
-.tab-close { padding: 2px 6px; margin-right: 4px; border-radius: 3px; }
+.tab-title { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tab-close { flex: none; padding: 2px 6px; margin-right: 4px; border-radius: 3px; }
 .tab-close:hover { background: var(--hover); }
 .content { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; background: var(--content-bg); user-select: text; cursor: auto; }
 </style>

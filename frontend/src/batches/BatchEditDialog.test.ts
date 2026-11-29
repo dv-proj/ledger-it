@@ -5,7 +5,7 @@ import {useEnums} from '@/enums/store'
 import type {Account} from '@/api/gen/account'
 import type {Batch} from '@/api/gen/batch'
 import type {Violation} from '@/api/gen/common'
-import type {Counterparty} from '@/api/gen/counterparty'
+import type {AnalyticSet} from '@/api/gen/analytic'
 import {accountService, batchService, databaseService, itemService, locationService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {toStamp} from '@/format/datetime'
@@ -13,7 +13,7 @@ import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import BatchEditDialog from './BatchEditDialog.vue'
 import {acc} from '@/accounts/testData'
-import {accounts, batch, counterparties, itemList, line, locationList, settings, uzs} from './testData'
+import {accounts, batch, analyticSets, itemList, line, locationList, settings, uzs} from './testData'
 import {choose, openPicker, pickerLabel, pickerOptions, popupEl, pressBrowse} from '@/components/pickerTest'
 
 vi.mock('@/api/shell')
@@ -26,8 +26,8 @@ vi.mock('@/api/rpc', () => ({
 }))
 
 const mounted: VueWrapper[] = []
-const mountDialog = async (b?: Batch, list: Account[] = accounts, cps: Counterparty[] = counterparties) => {
-  const w = mount(BatchEditDialog, {props: {batch: b, accounts: list, counterparties: cps}, attachTo: document.body})
+const mountDialog = async (b?: Batch, list: Account[] = accounts, cps: AnalyticSet[] = analyticSets) => {
+  const w = mount(BatchEditDialog, {props: {batch: b, accounts: list, analyticSets: cps}, attachTo: document.body})
   mounted.push(w)
   await flushPromises()
   return w
@@ -36,7 +36,7 @@ const rows = (w: VueWrapper) => w.findAll('tbody tr.line')
 const buttons = (w: VueWrapper) => w.findAll('footer .btn').map((b) => b.text())
 const v = (field: string, key: string, params: Record<string, string> = {}): Violation => ({field, key, params, message: key})
 // Отправляемая строка без места хранения, номенклатуры и количества
-const stockless = (accountId: string, amount: string, counterpartyId: string) => ({account_id: accountId, amount, counterparty_id: counterpartyId, location_id: '0', item_id: '0', qty: '0', note: ''})
+const stockless = (accountId: string, amount: string, analyticSetId: string) => ({account_id: accountId, amount, analytic_set_id: analyticSetId, location_id: '0', item_id: '0', qty: '0', note: ''})
 
 // Ячейка счета строки и выбор счета по полному коду ('' - очистить)
 const acctCell = (w: VueWrapper, i: number) => rows(w)[i]!.find('[data-test=account]')
@@ -282,7 +282,7 @@ describe('BatchEditDialog', () => {
     expect(batchService.postBatch).not.toHaveBeenCalled()
 
     vi.mocked(batchService.unpostBatch).mockResolvedValue({
-      batch: batch('7', {lines: [...batch('7').lines, {id: '3', account_id: '3', account_full_code: '10~02', account_name: 'Som', currency: {id: 'UZS', symbol: '', name: 'Som', denom: 1}, amount: '5', counterparty: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''}]}),
+      batch: batch('7', {lines: [...batch('7').lines, {id: '3', account_id: '3', account_full_code: '10~02', account_name: 'Som', currency: {id: 'UZS', symbol: '', name: 'Som', denom: 1}, amount: '5', analytic_set: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''}]}),
       violations: [],
     })
     await w.find('.batch-form').trigger('keydown', {key: 'F9', shiftKey: true})
@@ -306,27 +306,24 @@ describe('BatchEditDialog', () => {
     expect(w.find('.dialog-title-text').text()).toBe('GL entry (posted)')
   })
 
-  describe('counterparty column', () => {
-    // 10:01 (id 2) требует контрагента, 20 (id 4) - нет
+  describe('analytic set column', () => {
+    // Счета без набора аналитик по умолчанию: 10:01 (id 2), 10:02 (id 3), 20 (id 4)
     const flagged = [
       acc('1', '0', 0, {code: '10', has_children: true}),
-      acc('2', '1', 1, {code: '01', name: 'Cash', counterparty_required_effective: true}),
+      acc('2', '1', 1, {code: '01', name: 'Cash'}),
       acc('3', '1', 1, {code: '02', name: 'Som', currency: uzs}),
       acc('4', '0', 0, {code: '20', name: 'Bank'}),
     ]
-    const cpInput = (w: VueWrapper, index: number) => rows(w)[index]!.find('[data-test=counterparty]')
+    const cpInput = (w: VueWrapper, index: number) => rows(w)[index]!.find('[data-test=analyticSet]')
     const open = async (...args: Parameters<typeof mountDialog>) => mountDialog(args[0], args[1] ?? flagged, args[2])
 
-    it('is always enabled and hints "required" or "not used" from the effective flag once an account is chosen', async () => {
+    it('is always enabled, with or without an account', async () => {
       const w = await open()
-      expect(w.findAll('thead th.resizable').map((h) => h.text())).toContain('Counterparty')
+      expect(w.findAll('thead th.resizable').map((h) => h.text())).toContain('Analytics')
       expect(cpInput(w, 0).attributes('disabled')).toBeUndefined()
       await setAcct(w, 0, '10:01')
       expect(cpInput(w, 0).attributes('disabled')).toBeUndefined()
-      expect(pickerLabel(cpInput(w, 0))).toBe('required')
-      await setAcct(w, 0, '20')
-      expect(cpInput(w, 0).attributes('disabled')).toBeUndefined()
-      expect(pickerLabel(cpInput(w, 0))).toBe('not used')
+      expect(pickerLabel(cpInput(w, 0))).toBe('— not set —')
       await setAcct(w, 0, '')
       expect(cpInput(w, 0).attributes('disabled')).toBeUndefined()
       // выбор доступен и без счета
@@ -350,17 +347,17 @@ describe('BatchEditDialog', () => {
       ])
     })
 
-    it('"..." opens the counterparty window in pick mode, reloads the list and fills the cell with the picked one', async () => {
+    it('"..." opens the analytic set window in pick mode, reloads the list and fills the cell with the picked one', async () => {
       const dialogs = useDialogs()
-      const reloadCounterparties = vi.fn().mockResolvedValue(undefined)
+      const reloadAnalyticSets = vi.fn().mockResolvedValue(undefined)
       const w = await open()
-      await w.setProps({reloadCounterparties})
+      await w.setProps({reloadAnalyticSets})
       await fill(w, 0, '10:01', 'debit', '5')
       await pressBrowse(cpInput(w, 0))
-      expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['counterparties'])
+      expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['analyticSets'])
       dialogs.finishPick(dialogs.pickers.value[0]!.key, '3')
       await flushPromises()
-      expect(reloadCounterparties).toHaveBeenCalledTimes(1)
+      expect(reloadAnalyticSets).toHaveBeenCalledTimes(1)
       expect(pickerLabel(cpInput(w, 0))).toBe('B')
       await pressBrowse(cpInput(w, 0))
       dialogs.finishPick(dialogs.pickers.value[0]!.key, null)
@@ -369,20 +366,20 @@ describe('BatchEditDialog', () => {
       w.unmount()
     })
 
-    it('shows the violations from the API at the counterparty cell and clears them on edit', async () => {
+    it('shows the violations from the API at the analytic set cell and clears them on edit', async () => {
       const w = await open()
       await fill(w, 0, '10:01', 'debit', '5')
       vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
-      vi.mocked(batchService.postBatch).mockResolvedValue({batch: undefined, violations: [v('lines[0].counterparty_id', 'error.batch_counterparty_required')]})
+      vi.mocked(batchService.postBatch).mockResolvedValue({batch: undefined, violations: [v('lines[0].analytic_set_id', 'error.batch_analytic_set_unknown', {id: '9'})]})
       await w.find('.batch-form').trigger('keydown', {key: 'Enter', ctrlKey: true, shiftKey: true})
       await flushPromises()
-      expect(rows(w)[0]!.find('.cell-error').text()).toBe('Choose a counterparty: the account requires one.')
+      expect(rows(w)[0]!.find('.cell-error').text()).toBe('Unknown analytic set: 9.')
       await choose(cpInput(w, 0), 'B')
       expect(rows(w)[0]!.findAll('.cell-error')).toHaveLength(0)
     })
 
-    it('loads the counterparty of saved lines and shows it read-only in a posted operation', async () => {
-      const lines = [{...line('1', '2', '10~01', '1050'), counterparty: {id: '2', full_code: 'A:1', name: 'Alpha one'}}, line('2', '4', '20', '-1050')]
+    it('loads the analytic set of saved lines and shows it read-only in a posted operation', async () => {
+      const lines = [{...line('1', '2', '10~01', '1050'), analytic_set: {id: '2', code: 'A~1', name: 'Alpha one'}}, line('2', '4', '20', '-1050')]
       const w = await open(batch('7', {posted: true, lines}))
       expect(rows(w)[0]!.findAll('td')[5]!.text()).toBe('A:1')
       expect(rows(w)[1]!.findAll('td')[5]!.text()).toBe('')
@@ -391,24 +388,26 @@ describe('BatchEditDialog', () => {
       expect(pickerLabel(cpInput(e, 0))).toBe('A:1')
     })
 
-    describe('default counterparty', () => {
-      const ref = (id: string, code: string) => ({id, full_code: code, name: 'n' + id})
+    describe('default analytic set', () => {
+      const ref = (id: string, code: string) => ({id, code, name: 'n' + id})
       const withDefaults = [
         acc('1', '0', 0, {code: '10', has_children: true}),
-        acc('2', '1', 1, {code: '01', name: 'Cash', counterparty_required_effective: true, default_counterparty_effective: ref('1', 'A')}),
-        acc('3', '1', 1, {code: '02', name: 'Som', currency: uzs, counterparty_required_effective: true, default_counterparty_effective: ref('3', 'B')}),
-        acc('4', '0', 0, {code: '20', name: 'Bank', counterparty_required_effective: true}),
-        acc('5', '0', 0, {code: '30', name: 'Not used', default_counterparty_effective: ref('1', 'A')}),
+        acc('2', '1', 1, {code: '01', name: 'Cash', default_analytic_set_effective: ref('1', 'A')}),
+        acc('3', '1', 1, {code: '02', name: 'Som', currency: uzs, default_analytic_set_effective: ref('3', 'B')}),
+        acc('4', '0', 0, {code: '20', name: 'Bank'}),
+        acc('5', '0', 0, {code: '30', name: 'Other', default_analytic_set_effective: ref('1', 'A')}),
       ]
-            // пусто, пока контрагент не выбран (вместо значения показана подсказка)
+      // пусто, пока набор аналитик не выбран (вместо значения показана подсказка)
       const cpValue = (w: VueWrapper, i: number) => (cpInput(w, i).find('.picker-text.placeholder').exists() ? '' : pickerLabel(cpInput(w, i)))
 
-      it('fills an empty cell when the account is chosen, only if the account requires a counterparty', async () => {
+      it('fills an empty cell with the default analytic set of the chosen account', async () => {
         const w = await open(undefined, withDefaults)
         await setAcct(w, 0, '10:01')
         expect(cpValue(w, 0)).toBe('A')
-        await setAcct(w, 1, '30')
+        await setAcct(w, 1, '20')
         expect(cpValue(w, 1)).toBe('')
+        await setAcct(w, 1, '30')
+        expect(cpValue(w, 1)).toBe('A')
       })
 
       it('replaces only an auto-filled value when the account changes', async () => {
@@ -433,7 +432,7 @@ describe('BatchEditDialog', () => {
         expect(cpValue(w, 1)).toBe('B')
       })
 
-      it('sends the filled counterparty id', async () => {
+      it('sends the filled analytic set id', async () => {
         const w = await open(undefined, withDefaults)
         await fill(w, 0, '10:01', 'debit', '5')
         await fill(w, 1, '20', 'credit', '5')
@@ -460,10 +459,10 @@ describe('BatchEditDialog', () => {
       return vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines
     }
 
-    it('orders the columns: the account columns, then counterparty, warehouse, item, qty and unit', async () => {
+    it('orders the columns: the account columns, then analytic set, warehouse, item, qty and unit', async () => {
       const w = await mountDialog()
       expect(w.findAll('thead th').map((h) => h.text())).toEqual(
-        ['Account', 'Account name', 'Currency', 'Debit (income)', 'Credit (expense)', 'Counterparty', 'Warehouse', 'Item/service', 'Qty', 'Unit', 'Note', ''],
+        ['Account', 'Account name', 'Currency', 'Debit (income)', 'Credit (expense)', 'Analytics', 'Warehouse', 'Item/service', 'Qty', 'Unit', 'Note', ''],
       )
       expect(rows(w)[0]!.findAll('td')).toHaveLength(12)
     })
@@ -654,7 +653,7 @@ describe('BatchEditDialog', () => {
     })
     const created = acc('9', '0', 0, {code: '90', name: 'Som cash', currency: uzs})
     const mountWith = async (reloadAccounts?: () => Promise<void>) => {
-      const w = mount(BatchEditDialog, {props: {accounts, counterparties, reloadAccounts}, global: {stubs: {AccountEditDialog: Stub}}, attachTo: document.body})
+      const w = mount(BatchEditDialog, {props: {accounts, analyticSets, reloadAccounts}, global: {stubs: {AccountEditDialog: Stub}}, attachTo: document.body})
       mounted.push(w)
       await flushPromises()
       return w

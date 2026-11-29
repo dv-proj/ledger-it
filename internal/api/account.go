@@ -105,18 +105,14 @@ func (s *AccountService) DeleteAccount(ctx context.Context,
 
 // accountInput переводит запрос в доменные типы; неизвестное значение признака счета - неверные параметры.
 func accountInput(req *ledgerpb.AccountInput) (ledger.AccountInput, error) {
-	required, ok := flagFromProto(req.GetCounterpartyRequired())
-	if !ok {
-		return ledger.AccountInput{}, invalidParams(fmt.Sprintf("unknown counterparty_required %d", req.GetCounterpartyRequired()))
-	}
 	money, ok := flagFromProto(req.GetMoneyAccount())
 	if !ok {
 		return ledger.AccountInput{}, invalidParams(fmt.Sprintf("unknown money_account %d", req.GetMoneyAccount()))
 	}
 	return ledger.AccountInput{Parent: ledger.AccountID(req.GetParentId()), Code: ledger.AccountCode(req.GetCode()),
 		Name: req.GetName(), Currency: ledger.CurrencyID(req.GetCurrencyId()), Kind: ledger.KindID(req.GetKindId()),
-		CounterpartyRequired: required, MoneyAccount: money,
-		DefaultCounterparty: ledger.CounterpartyID(req.GetDefaultCounterpartyId())}, nil
+		MoneyAccount:       money,
+		DefaultAnalyticSet: ledger.AnalyticSetID(req.GetDefaultAnalyticSetId())}, nil
 }
 
 // flagFromProto переводит наследуемый признак счета из API в доменный; ok == false для неизвестного значения.
@@ -175,12 +171,10 @@ func accountToProto(a ledger.Account) *ledgerpb.Account {
 		IsVirtual:     a.IsVirtual,
 		FullCode:      a.FullCode,
 
-		CounterpartyRequired:          flagToProto(a.CounterpartyRequired),
-		CounterpartyRequiredEffective: a.CounterpartyRequiredEffective,
-		DefaultCounterparty:           counterpartyRefToProto(a.DefaultCounterparty),
-		DefaultCounterpartyEffective:  counterpartyRefToProto(a.DefaultCounterpartyEffective),
-		MoneyAccount:                  flagToProto(a.MoneyAccount),
-		MoneyAccountEffective:         a.MoneyAccountEffective,
+		DefaultAnalyticSet:          analyticSetRefToProto(a.DefaultAnalyticSet),
+		DefaultAnalyticSetEffective: analyticSetRefToProto(a.DefaultAnalyticSetEffective),
+		MoneyAccount:                flagToProto(a.MoneyAccount),
+		MoneyAccountEffective:       a.MoneyAccountEffective,
 	}
 }
 

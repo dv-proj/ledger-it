@@ -22,13 +22,7 @@ service InventService {
   rpc ListInventOperations(ListInventOperationsRequest) returns (ListInventOperationsResponse);
   // ListInventJournals возвращает журналы со строками по фильтру, по убыванию date_time, затем id.
   rpc ListInventJournals(ListInventJournalsRequest) returns (ListInventJournalsResponse);
-  // ResolveInventDefaults подбирает парный счет по умолчанию для ввода (без сохранения): у поступления - income_account
-  // контрагента, у списания - writeoff_account; подбор по валюте [currency_id, валюта склада location_id] (сам счет,
-  // если его валюта подходит, иначе его прямой субсчет нужной валюты, иначе сам счет). У перемещения и корректировки
-  // парного счета по умолчанию нет.
-  rpc ResolveInventDefaults(ResolveInventDefaultsRequest) returns (ResolveInventDefaultsResponse);
-  // CreateInventJournal добавляет неразнесенный журнал. Пустой парный счет заполняется по умолчанию (как
-  // ResolveInventDefaults); валюта журнала у списания, корректировки и перемещения берется от склада-источника, у
+  // CreateInventJournal добавляет неразнесенный журнал. Валюта журнала у списания, корректировки и перемещения берется от склада-источника, у
   // поступления пустая - валюта склада, без склада - валюта БД по умолчанию; lines_sum вычисляется, amount_sum - см.
   // InventService. Нарушения возвращаются в ответе; при их наличии ничего не сохраняется. Здесь проверяется структура
   // (даты, неизвестные id, номенклатура-услуга, виртуальные и торговые счета); полнота и баланс - при разноске.
@@ -44,9 +38,9 @@ service InventService {
   // Проводки, счет которых в валюте X, получают долю amount_sum (пропорционально amount строк, остаток округления - в
   // строку с наибольшим |amount|, при равенстве - первую; у корректировки - как раньше, с разделением на излишки и
   // недостачи), остальные - суммы строк в валюте H; небаланс валют закрывается парой торговых проводок.
-  // Поступление: кредит парного счета (from_account) с контрагентом журнала; на каждую строку дебет счета склада
+  // Поступление: кредит парного счета (from_account); на каждую строку дебет счета склада
   // to_location с номенклатурой, складом и количеством.
-  // Списание зеркально: дебет парного счета (to_account) с контрагентом журнала; на каждую строку кредит счета склада
+  // Списание зеркально: дебет парного счета (to_account); на каждую строку кредит счета склада
   // from_location с номенклатурой, складом и отрицательным количеством. Достаточность остатка проверяется при
   // проведении (error.stock_insufficient).
   // Перемещение: на каждую строку кредит счета склада-источника на -amount (валюта источника) с номенклатурой,
@@ -54,7 +48,7 @@ service InventService {
   // to_location и +qty.
   // Корректировка: действуют только строки с ненулевым количеством или суммой. Излишек (qty > 0 или amount > 0): дебет
   // счета склада на amount с количеством; недостача: кредит на amount (со знаком) и отрицательным количеством. Парные
-  // проводки - по одной на направление и с контрагентом журнала: излишки - кредит from_account, недостачи - дебет
+  // проводки - по одной на направление: излишки - кредит from_account, недостачи - дебет
   // to_account (в валюте парных счетов). При разных валютах amount_sum (нетто в валюте парных счетов) обязателен и по
   // знаку равен нетто строк; при нулевом нетто и ненулевых суммах - error.batch_rate_sign.
   // Операция проводится штатным образом (остатки счетов и ТМЦ, курс в exchange_rates - только если курса пары на
@@ -112,16 +106,15 @@ message InventLine {
 
 // InventJournal - складской журнал со строками, по порядку ввода (id). Поля from_* / to_* зависят от операции;
 // неиспользуемые пусты (id = 0, валюта пуста).
-// Поступление ("income"): to_location - склад; from_account/from_currency - парный (балансирующий) счет, кредит (по
-// умолчанию - счет поступлений контрагента).
-// Списание ("writeoff"): from_location - склад; to_account/to_currency - парный счет, дебет (по умолчанию - счет
-// списания контрагента).
+// Набор аналитик журнала ставится во все проводки разноски.
+// Поступление ("income"): to_location - склад; from_account/from_currency - парный (балансирующий) счет, кредит.
+// Списание ("writeoff"): from_location - склад; to_account/to_currency - парный счет, дебет.
 // Перемещение ("transfer"): источник - from_location, получатель - to_location (оба обязательны, могут совпадать);
-// счета - счета складов; counterparty, from_account, to_account не используются.
+// счета - счета складов; analytic_set, from_account, to_account не используются.
 // Корректировка ("correction"): from_location - единственный склад документа (to_location пусто либо равно
 // from_location); from_account/from_currency - парный счет излишков, кредит; to_account/to_currency - парный счет
 // недостач, дебет (парный счет обязателен, только если есть строки своего направления; если заданы оба, их валюты
-// совпадают); counterparty (необязателен) попадает в парные проводки; qty, amount строк, lines_sum и amount_sum
+// совпадают); analytic_set (необязателен) попадает в парные проводки; qty, amount строк, lines_sum и amount_sum
 // хранятся и отдаются со своим знаком.
 message InventJournal {
   int64 id = 1;
@@ -129,8 +122,8 @@ message InventJournal {
   int64 date_time = 2;
   string note = 3;
   InventOperation operation = 4;
-  // Контрагент; пусто (id = 0), если не задан.
-  CounterpartyRef counterparty = 5;
+  // Набор аналитик; пусто (id = 0), если не задан.
+  AnalyticSetRef analytic_set = 5;
   // Склад-источник; пусто (id = 0), если не используется.
   LocationRef from_location = 6;
   // Парный счет поступления или счет излишков корректировки; пусто, если не задан.
@@ -181,22 +174,21 @@ message InventLineInput {
 }
 
 // InventJournalInput - значения журнала при создании/изменении; строки заменяют прежние целиком. date_time = 0 -
-// текущий момент; counterparty_id = 0 - без контрагента. Пустой (0) парный счет подставляется по умолчанию от
-// контрагента (у поступления from_account_id <- income_account, у списания to_account_id <- writeoff_account).
+// текущий момент; analytic_set_id = 0 - без набора аналитик. Парный счет по умолчанию не подставляется.
 // Значения полей по операциям (см. InventJournal): поступление - to_location_id (склад, обязателен),
 // from_account_id (парный счет), currency_id (валюта журнала; пусто - валюта склада, без склада - валюта БД по
 // умолчанию); from_location_id и to_account_id должны быть 0. Списание - from_location_id (обязателен),
 // to_account_id (парный счет); to_location_id и from_account_id должны быть 0. Перемещение - from_location_id,
-// to_location_id (обязательны); counterparty_id, from_account_id, to_account_id должны быть 0. Корректировка -
+// to_location_id (обязательны); analytic_set_id, from_account_id, to_account_id должны быть 0. Корректировка -
 // from_location_id (обязателен; to_location_id пуст либо равен ему), from_account_id (парный счет излишков),
-// to_account_id (парный счет недостач), counterparty_id необязателен; парные счета по умолчанию не подставляются.
+// to_account_id (парный счет недостач), analytic_set_id необязателен.
 // currency_id учитывается только у поступления.
 message InventJournalInput {
   int64 date_time = 1;
   string note = 2;
   // Тип операции: "income", "transfer", "correction" или "writeoff"; пусто - "income".
   string operation_id = 3;
-  int64 counterparty_id = 4;
+  int64 analytic_set_id = 4;
   int64 from_location_id = 5;
   int64 from_account_id = 6;
   // Сумма во второй валюте документа (см. InventService); учитывается только если вторая валюта отличается от валюты
@@ -217,30 +209,12 @@ message InventJournalIdRequest {
   int64 id = 1;
 }
 
-// ResolveInventDefaultsRequest - контрагент, операция, склад и валюта журнала для подбора парного счета.
-message ResolveInventDefaultsRequest {
-  // 0 - контрагента нет.
-  int64 counterparty_id = 1;
-  // Тип операции: "income", "transfer", "correction" или "writeoff"; пусто - "income".
-  string operation_id = 3;
-  // Склад журнала (to_location у поступления, from_location у списания); 0 - не задан.
-  int64 location_id = 4;
-  // Валюта журнала; пусто - валюта склада.
-  string currency_id = 5;
-}
-
-message ResolveInventDefaultsResponse {
-  // Парный счет по умолчанию; пусто, если не задан.
-  AccountRef pair_account = 1;
-  Currency pair_currency = 2;
-}
-
 // InventJournalResult - итог создания/изменения/разноски/отмены: журнал в актуальном виде либо нарушения.
-// Поля нарушений: "date_time", "operation_id", "counterparty_id", "currency_id", "from_location_id" /
+// Поля нарушений: "date_time", "operation_id", "analytic_set_id", "currency_id", "from_location_id" /
 // "to_location_id", "from_account_id" / "to_account_id" (парные счета), "amount_sum", "lines" (журнал в целом),
 // "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" (i - номер строки в отправленном списке, с 0), "id"
 // (журнал в целом). Ключи (параметры в скобках):
-// error.invent_date_invalid, error.invent_operation_unknown {id}, error.invent_counterparty_unknown {id},
+// error.invent_date_invalid, error.invent_operation_unknown {id}, error.invent_analytic_set_unknown {id},
 // error.invent_currency_unknown {id}, error.invent_location_required (поле склада), error.invent_location_unknown
 // {id}, error.location_account_required (поле склада без счета), error.invent_field_unused (неиспользуемое операцией
 // поле непусто), error.invent_account_unknown {id}, error.invent_account_invalid {id} (виртуальный или торговый
@@ -252,7 +226,7 @@ message ResolveInventDefaultsResponse {
 // error.invent_amount_invalid (amount < 0), error.invent_amount_sum_required (вторая валюта есть, сумма строк > 0, а
 // amount_sum = 0, поле "amount_sum"), error.invent_accounts_same {id} (парный счет равен счету склада, поле парного
 // счета), error.invent_trading_account_missing {currency_id} (нет торгового счета валюты: поле парного счета или
-// поле склада), нарушения проведения строк операции главной книги (error.batch_counterparty_required и др.), у которых
+// поле склада), нарушения проведения строк операции главной книги (error.batch_account_required и др.), у которых
 // в params["invent_field"] указано поле журнала, которое нужно исправить, и error.stock_unpost_insufficient при
 // отмене (поле "lines").
 // Перемещение: при сохранении error.invent_location_required (from_location_id, to_location_id) и

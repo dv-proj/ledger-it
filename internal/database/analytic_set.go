@@ -1,0 +1,162 @@
+package database
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/dv-proj/ledger-it/internal/ledger"
+)
+
+// analyticSetSelect - запрос наборов со составом: строка на элемент состава, элементы набора идут подряд в порядке
+// приоритета аналитик. Родитель значения - ближайший охватывающий узел леса (деревья разных аналитик не
+// пересекаются). Условие отбора подставляется вместо %s.
+const analyticSetSelect = `SELECT s.id, s.signature, i.analytic_id,
+	       v.id, v.analytic_id, v.lft, v.rgt, v.level, v.code, v.full_code, v.name,
+	       ifnull((SELECT p.id FROM analytic_value p WHERE p.lft < v.lft AND p.rgt > v.rgt ORDER BY p.lft DESC LIMIT 1), 0)
+	FROM analytic_set s
+	JOIN analytic_set_item i ON i.set_id = s.id
+	JOIN analytic_table a ON a.id = i.analytic_id
+	JOIN analytic_value v ON v.id = i.value_id
+	WHERE %s
+	ORDER BY s.id, a.sort_order, a.id`
+
+// analyticSetCondition - условие отбора наборов "в наборе есть значение аналитики из поддерева значения":
+// параметры - id значения-условия и id аналитики.
+const analyticSetCondition = `EXISTS (SELECT 1 FROM analytic_set_item fi
+	  JOIN analytic_value fg ON fg.id = +?
+	  JOIN analytic_value fv ON fv.id = fi.value_id
+	  WHERE fi.set_id = s.id AND fi.analytic_id = +? AND fv.lft >= fg.lft AND fv.rgt <= fg.rgt)`
+
+// queryAnalyticSets читает наборы со составом, удовлетворяющие условию where с параметрами args, по id.
+func queryAnalyticSets(ctx context.Context, q rowsQueryer, where string, args []any) ([]ledger.AnalyticSet, error) {
+	list := []ledger.AnalyticSet{}
+	err := scanRows(ctx, q, fmt.Sprintf(analyticSetSelect, where), args, func(scan func(...any) error) error {
+		var (
+			id        ledger.AnalyticSetID
+			signature string
+			item      ledger.AnalyticSetItem
+		)
+		v := &item.Value
+		if err := scan(&id, &signature, &item.Analytic, &v.ID, &v.Analytic, &v.Lft, &v.Rgt, &v.Level, &v.Code,
+			&v.FullCode, &v.Name, &v.ParentID); err != nil {
+			return err
+		}
+		v.HasChildren = v.Rgt-v.Lft > 1
+		if n := len(list); n == 0 || list[n-1].ID != id {
+			list = append(list, ledger.AnalyticSet{ID: id, Signature: signature})
+		}
+		last := &list[len(list)-1]
+		last.Items = append(last.Items, item)
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list analytic sets: %w", err)
+	}
+	return list, nil
+}
+
+// ListAnalyticSets возвращает наборы, удовлетворяющие всем условиям фильтра (И), по id; значение-группа в условии
+// включает своих потомков. Пустой фильтр - все наборы.
+func (s *Service) ListAnalyticSets(ctx context.Context, f ledger.AnalyticSetFilter) ([]ledger.AnalyticSet, error) {
+	db := s.DB()
+	if db == nil {
+		return nil, ErrNoDatabase
+	}
+	conds := []string{"1"}
+	args := make([]any, 0, 2*len(f.Conditions))
+	for _, c := range f.Conditions {
+		conds = append(conds, analyticSetCondition)
+		args = append(args, int64(c.Value), int64(c.Analytic))
+	}
+	return queryAnalyticSets(ctx, db, strings.Join(conds, " AND "), args)
+}
+
+// addedAnalyticSet - результат AddAnalyticSet.
+type addedAnalyticSet struct {
+	set     ledger.AnalyticSet
+	created bool
+}
+
+// AddAnalyticSet находит набор с составом pairs (по сигнатуре) или создает его вместе с составом в одной
+// транзакции; created - набор создан. Нарушения (поле "items"): пустой состав, повтор аналитики, неизвестная
+// аналитика или значение, значение другой аналитики; при них ничего не сохраняется.
+func (s *Service) AddAnalyticSet(ctx context.Context,
+	pairs []ledger.AnalyticPair) (ledger.AnalyticSet, bool, []ledger.Violation, error) {
+	res, vs, err := inTx(ctx, s, "analytic set add", func(tx *sql.Tx) (addedAnalyticSet, []ledger.Violation, error) {
+		vs, err := analyticPairsViolations(ctx, tx, pairs)
+		if err != nil || len(vs) > 0 {
+			return addedAnalyticSet{}, vs, err
+		}
+		signature := ledger.AnalyticSignature(pairs)
+		var (
+			id      int64
+			created bool
+		)
+		switch err = tx.QueryRowContext(ctx, `SELECT id FROM analytic_set WHERE signature = ?`, signature).Scan(&id); {
+		case errors.Is(err, sql.ErrNoRows):
+			if id, err = insertAnalyticSet(ctx, tx, signature, pairs); err != nil {
+				return addedAnalyticSet{}, nil, err
+			}
+			created = true
+		case err != nil:
+			return addedAnalyticSet{}, nil, fmt.Errorf("find analytic set %q: %w", signature, err)
+		}
+		sets, err := queryAnalyticSets(ctx, tx, `s.id = +?`, []any{id})
+		if err != nil {
+			return addedAnalyticSet{}, nil, err
+		}
+		if len(sets) != 1 {
+			return addedAnalyticSet{}, nil, fmt.Errorf("read analytic set %d: got %d sets", id, len(sets))
+		}
+		return addedAnalyticSet{set: sets[0], created: created}, nil, nil
+	})
+	return res.set, res.created, vs, err
+}
+
+// analyticPairsViolations проверяет состав набора: правила без БД (ledger.AnalyticSetPairsViolations), затем у
+// каждой пары - аналитика и значение существуют и значение принадлежит аналитике.
+func analyticPairsViolations(ctx context.Context, tx *sql.Tx, pairs []ledger.AnalyticPair) ([]ledger.Violation, error) {
+	vs := ledger.AnalyticSetPairsViolations(pairs)
+	for _, p := range pairs {
+		_, known, err := readAnalytic(ctx, tx, p.Analytic)
+		if err != nil {
+			return nil, err
+		}
+		if !known {
+			vs = append(vs, ledger.AnalyticUnknown(ledger.FieldAnalyticSetItems, p.Analytic))
+		}
+		var valueAnalytic ledger.AnalyticID
+		switch err = tx.QueryRowContext(ctx, `SELECT analytic_id FROM analytic_value WHERE id = ?`, int64(p.Value)).
+			Scan(&valueAnalytic); {
+		case errors.Is(err, sql.ErrNoRows):
+			vs = append(vs, ledger.AnalyticValueUnknown(ledger.FieldAnalyticSetItems, p.Value))
+		case err != nil:
+			return nil, fmt.Errorf("read analytic value %d: %w", p.Value, err)
+		case known && valueAnalytic != p.Analytic:
+			vs = append(vs, ledger.AnalyticValueOtherAnalytic(p.Value, p.Analytic))
+		}
+	}
+	return vs, nil
+}
+
+// insertAnalyticSet создает набор с сигнатурой signature и составом pairs и возвращает его id.
+func insertAnalyticSet(ctx context.Context, tx *sql.Tx, signature string, pairs []ledger.AnalyticPair) (int64, error) {
+	res, err := tx.ExecContext(ctx, `INSERT INTO analytic_set (signature) VALUES (?)`, signature)
+	if err != nil {
+		return 0, fmt.Errorf("insert analytic set %q: %w", signature, err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("get analytic set id: %w", err)
+	}
+	for _, p := range pairs {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO analytic_set_item (set_id, analytic_id, value_id) VALUES (?, ?, ?)`,
+			id, int64(p.Analytic), int64(p.Value)); err != nil {
+			return 0, fmt.Errorf("insert item of analytic set %q: %w", signature, err)
+		}
+	}
+	return id, nil
+}

@@ -85,26 +85,20 @@ func (e *testEnv) batchOf(id ledger.BatchID) ledger.Batch {
 	return findBatch(e.t, list, id)
 }
 
-// setCounterpartyOf задает счету с полным кодом fullCode контрагента по умолчанию и признак "вести по контрагентам".
-func (e *testEnv) setCounterpartyOf(fullCode string, def ledger.CounterpartyID, required any) {
+// setDefaultAnalyticSet задает счету с полным кодом fullCode набор аналитик по умолчанию.
+func (e *testEnv) setDefaultAnalyticSet(fullCode string, def ledger.AnalyticSetID) {
 	e.t.Helper()
-	if err := e.exec(`UPDATE ledger_accounts SET default_counterparty_id = ?, counterparty_required = ? WHERE full_code = ?`,
-		nullableID(int64(def)), required, fullCode); err != nil {
+	if err := e.exec(`UPDATE ledger_accounts SET default_analytic_set_id = ? WHERE full_code = ?`,
+		nullableID(int64(def)), fullCode); err != nil {
 		e.t.Fatal(err)
 	}
 }
 
-// newCounterparty создает контрагента верхнего уровня.
-func (e *testEnv) newCounterparty(code string) ledger.CounterpartyID {
-	e.t.Helper()
-	return e.createCounterparty(ledger.CounterpartyInput{Code: ledger.CounterpartyCode(code), Name: "Name " + code}).ID
-}
-
-// lineCounterparties возвращает контрагентов проводок операции (0 - без контрагента).
-func lineCounterparties(b ledger.Batch) []ledger.CounterpartyID {
-	res := make([]ledger.CounterpartyID, len(b.Lines))
+// lineAnalyticSets возвращает наборы аналитик проводок операции (0 - без набора).
+func lineAnalyticSets(b ledger.Batch) []ledger.AnalyticSetID {
+	res := make([]ledger.AnalyticSetID, len(b.Lines))
 	for i, l := range b.Lines {
-		res[i] = l.Counterparty.ID
+		res[i] = l.AnalyticSet.ID
 	}
 	return res
 }
@@ -226,7 +220,7 @@ func TestExchangeSchema(t *testing.T) {
 		int64(check), int64(cash)); err != nil {
 		t.Fatal(err)
 	}
-	if got := env.queryStr(`SELECT length(date_time) || '|' || note || '|' || ifnull(ledger_batch_id, 'N') || '|' || ifnull(counterparty_id, 'N')
+	if got := env.queryStr(`SELECT length(date_time) || '|' || note || '|' || ifnull(ledger_batch_id, 'N') || '|' || ifnull(analytic_set_id, 'N')
 	  FROM exchange_table`); got != "14||N|N" {
 		t.Errorf("defaults = %q", got)
 	}
@@ -257,7 +251,7 @@ func TestExchangeConstraints(t *testing.T) {
 		{"trading from account", ins(trading, "1", check, "1"), "virtual or trading"},
 		{"trading to account", ins(check, "1", trading, "1"), "virtual or trading"},
 		{"same currency", ins(check, "1", env.freshUSD(), "1"), "different currencies"},
-		{"unknown counterparty", `INSERT INTO exchange_table (counterparty_id, from_account_id, from_amount, to_account_id, to_amount)
+		{"unknown analytic set", `INSERT INTO exchange_table (analytic_set_id, from_account_id, from_amount, to_account_id, to_amount)
 		  VALUES (999, ` + check + `, 1, ` + cash + `, 1)`, "FOREIGN KEY"},
 		{"unknown batch", `INSERT INTO exchange_table (ledger_batch_id, from_account_id, from_amount, to_account_id, to_amount)
 		  VALUES (999, ` + check + `, 1, ` + cash + `, 1)`, "posted exchange"},
@@ -302,9 +296,9 @@ func (e *testEnv) freshUSD() string {
 
 func TestExchangeListFieldsFilterAndOrder(t *testing.T) {
 	env := exchangeEnv(t)
-	cp := env.newCounterparty("CP1")
+	cp := env.newAnalyticSet("CP1")
 	a := env.exIn()
-	a.DateTime, a.CounterpartyID = 20260301000000, cp
+	a.DateTime, a.AnalyticSetID = 20260301000000, cp
 	b := env.exIn()
 	b.DateTime = 20260302000000
 	c := env.exIn()
@@ -319,7 +313,7 @@ func TestExchangeListFieldsFilterAndOrder(t *testing.T) {
 	}
 	x := all[2]
 	want := ledger.Exchange{ID: xa.ID, DateTime: 20260301000000, Note: "to Zurich", FromAmount: 11000, ToAmount: 10000,
-		Counterparty: ledger.CounterpartyRef{ID: cp, FullCode: "CP1", Name: "Name CP1"},
+		AnalyticSet: ledger.AnalyticSetRef{ID: cp, Code: "COUNTERPARTY~CP1", Name: "Name CP1"},
 		FromAccount: ledger.ExchangeAccountRef{ID: env.accountID(cChecking), FullCode: cChecking, Name: x.FromAccount.Name,
 			Currency: ledger.Currency{ID: "USD", Symbol: "$", Name: "US Dollar", Denom: 100}},
 		ToAccount: ledger.ExchangeAccountRef{ID: env.accountID(cCash), FullCode: cCash, Name: x.ToAccount.Name,
@@ -330,8 +324,8 @@ func TestExchangeListFieldsFilterAndOrder(t *testing.T) {
 	if x.FromAccount.Name == "" || x.ToAccount.Name == "" {
 		t.Error("account names are empty")
 	}
-	if all[0].Counterparty.ID != 0 {
-		t.Errorf("counterparty = %+v, want none", all[0].Counterparty)
+	if all[0].AnalyticSet.ID != 0 {
+		t.Errorf("analytic set = %+v, want none", all[0].AnalyticSet)
 	}
 	for _, tt := range []struct {
 		from, to int64
@@ -380,12 +374,12 @@ func TestExchangeSaveViolations(t *testing.T) {
 			[][2]string{{"to_account_id", "error.exchange_same_currency"}}},
 		{"amounts", mod(func(in *ledger.ExchangeInput) { in.FromAmount, in.ToAmount = 0, -5 }),
 			[][2]string{{"from_amount", "error.exchange_amount_invalid"}, {"to_amount", "error.exchange_amount_invalid"}}},
-		{"unknown counterparty", mod(func(in *ledger.ExchangeInput) { in.CounterpartyID = 777 }),
-			[][2]string{{"counterparty_id", "error.exchange_counterparty_unknown"}}},
-		{"all at once", ledger.ExchangeInput{DateTime: 1, FromAccountID: chk, ToAccountID: chk, CounterpartyID: 777},
+		{"unknown analytic set", mod(func(in *ledger.ExchangeInput) { in.AnalyticSetID = 777 }),
+			[][2]string{{"analytic_set_id", "error.exchange_analytic_set_unknown"}}},
+		{"all at once", ledger.ExchangeInput{DateTime: 1, FromAccountID: chk, ToAccountID: chk, AnalyticSetID: 777},
 			[][2]string{{"date_time", "error.exchange_date_invalid"}, {"to_account_id", "error.exchange_accounts_same"},
 				{"from_amount", "error.exchange_amount_invalid"}, {"to_amount", "error.exchange_amount_invalid"},
-				{"counterparty_id", "error.exchange_counterparty_unknown"}}},
+				{"analytic_set_id", "error.exchange_analytic_set_unknown"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -419,11 +413,11 @@ func TestExchangeCreateUpdateDelete(t *testing.T) {
 	if x.DateTime != FormatDateTime(now()) || x.Posted {
 		t.Errorf("exchange = %+v, want the current moment and not posted", x)
 	}
-	cp := env.newCounterparty("K")
+	cp := env.newAnalyticSet("K")
 	upd := env.exIn()
-	upd.Note, upd.CounterpartyID, upd.FromAmount, upd.ToAccountID, upd.ToAmount = "changed", cp, 5, env.accountID(cReceivables), 7
+	upd.Note, upd.AnalyticSetID, upd.FromAmount, upd.ToAccountID, upd.ToAmount = "changed", cp, 5, env.accountID(cReceivables), 7
 	got, vs, err := env.svc.UpdateExchange(env.ctx, x.ID, upd)
-	if err != nil || len(vs) > 0 || got.ID != x.ID || got.Note != "changed" || got.Counterparty.ID != cp || got.FromAmount != 5 ||
+	if err != nil || len(vs) > 0 || got.ID != x.ID || got.Note != "changed" || got.AnalyticSet.ID != cp || got.FromAmount != 5 ||
 		got.ToAccount.Currency.ID != "JPY" || got.ToAmount != 7 || got.DateTime != postDT {
 		t.Errorf("updated = %+v, violations = %v, err = %v", got, vs, err)
 	}
@@ -517,39 +511,21 @@ func TestPostExchange(t *testing.T) {
 	}
 }
 
-func TestPostExchangeCounterparties(t *testing.T) {
+// Набор аналитик обмена ставится во все четыре проводки; наборы по умолчанию счетов не подставляются.
+func TestPostExchangeAnalyticSets(t *testing.T) {
 	env := exchangeEnv(t)
-	fromDef, toDef, opCP := env.newCounterparty("FROM"), env.newCounterparty("TO"), env.newCounterparty("OP")
-	// Контрагент по умолчанию счета "отдаю" - от предка (счет не задает свой), у счета "получаю" - собственный.
-	env.setCounterpartyOf(cBank, fromDef, nil)
-	env.setCounterpartyOf(cCash, toDef, nil)
-	// Торговые счета с контрагентом по умолчанию его не получают.
-	env.setCounterpartyOf(cTradingOf("USD"), fromDef, nil)
-	env.setCounterpartyOf(cTradingOf("CHF"), toDef, nil)
-
-	// Контрагент обмена старше контрагента по умолчанию счета "получаю"; у счета "отдаю" - всегда по умолчанию.
+	def, opSet := env.newAnalyticSet("DEF"), env.newAnalyticSet("OP")
+	env.setDefaultAnalyticSet(cBank, def)
+	env.setDefaultAnalyticSet(cCash, def)
 	in := env.exIn()
-	in.CounterpartyID = opCP
+	in.AnalyticSetID = opSet
 	b := env.batchOf(env.postEx(env.newEx(in).ID).BatchID)
-	if got, want := lineCounterparties(b), []ledger.CounterpartyID{fromDef, 0, opCP, 0}; !reflect.DeepEqual(got, want) {
-		t.Errorf("counterparties = %v, want %v", got, want)
+	if got, want := lineAnalyticSets(b), []ledger.AnalyticSetID{opSet, opSet, opSet, opSet}; !reflect.DeepEqual(got, want) {
+		t.Errorf("analytic sets = %v, want %v", got, want)
 	}
-	// Без контрагента обмена - контрагент по умолчанию счета "получаю".
 	b = env.batchOf(env.postEx(env.newEx(env.exIn()).ID).BatchID)
-	if got, want := lineCounterparties(b), []ledger.CounterpartyID{fromDef, 0, toDef, 0}; !reflect.DeepEqual(got, want) {
-		t.Errorf("counterparties = %v, want %v", got, want)
-	}
-	// Контрагент обмена не подставляется в проводку счета "отдаю" и в торговые проводки.
-	env.setCounterpartyOf(cCash, 0, nil)
-	b = env.batchOf(env.postEx(env.newEx(in).ID).BatchID)
-	if got, want := lineCounterparties(b), []ledger.CounterpartyID{fromDef, 0, opCP, 0}; !reflect.DeepEqual(got, want) {
-		t.Errorf("counterparties = %v, want %v", got, want)
-	}
-	// Нет контрагентов вовсе.
-	env.setCounterpartyOf(cBank, 0, nil)
-	b = env.batchOf(env.postEx(env.newEx(env.exIn()).ID).BatchID)
-	if got, want := lineCounterparties(b), []ledger.CounterpartyID{0, 0, 0, 0}; !reflect.DeepEqual(got, want) {
-		t.Errorf("counterparties = %v, want %v", got, want)
+	if got, want := lineAnalyticSets(b), []ledger.AnalyticSetID{0, 0, 0, 0}; !reflect.DeepEqual(got, want) {
+		t.Errorf("analytic sets = %v, want %v", got, want)
 	}
 }
 
@@ -566,37 +542,6 @@ func TestPostExchangeViolations(t *testing.T) {
 		}
 		return vs
 	}
-	t.Run("from account requires a counterparty", func(t *testing.T) {
-		env := exchangeEnv(t)
-		id := env.newEx(env.exIn()).ID
-		env.setCounterpartyOf(cChecking, 0, 1)
-		vs := check(t, env, id, [][2]string{{"lines[0].counterparty_id", "error.batch_counterparty_required"}})
-		if vs[0].Params["exchange_field"] != "from_account_id" {
-			t.Errorf("params = %v", vs[0].Params)
-		}
-	})
-	t.Run("to account requires a counterparty", func(t *testing.T) {
-		env := exchangeEnv(t)
-		id := env.newEx(env.exIn()).ID
-		env.setCounterpartyOf(cCash, 0, 1)
-		vs := check(t, env, id, [][2]string{{"lines[2].counterparty_id", "error.batch_counterparty_required"}})
-		if vs[0].Params["exchange_field"] != "counterparty_id" {
-			t.Errorf("params = %v", vs[0].Params)
-		}
-		// Контрагент обмена исправляет нарушение; контрагент по умолчанию тоже.
-		in := env.exIn()
-		in.CounterpartyID = env.newCounterparty("OP")
-		if _, vs, err := env.svc.UpdateExchange(env.ctx, id, in); err != nil || len(vs) > 0 {
-			t.Fatal(vs, err)
-		}
-		env.postEx(id)
-	})
-	t.Run("default counterparty satisfies a required flag", func(t *testing.T) {
-		env := exchangeEnv(t)
-		env.setCounterpartyOf(cChecking, env.newCounterparty("D"), 1)
-		env.setCounterpartyOf(cCash, env.newCounterparty("E"), 1)
-		env.postEx(env.newEx(env.exIn()).ID)
-	})
 	t.Run("missing trading accounts", func(t *testing.T) {
 		env := exchangeEnv(t)
 		id := env.newEx(env.exIn()).ID
@@ -913,7 +858,7 @@ func TestExchangeRowProtectionTriggers(t *testing.T) {
 		"note":          `UPDATE exchange_table SET note = 'x' WHERE id = ` + id,
 		"amount":        `UPDATE exchange_table SET from_amount = 5 WHERE id = ` + id,
 		"date":          `UPDATE exchange_table SET date_time = 20260101000000 WHERE id = ` + id,
-		"counterparty":  `UPDATE exchange_table SET counterparty_id = (SELECT min(id) FROM counterparty) WHERE id = ` + id,
+		"analytic set":  `UPDATE exchange_table SET analytic_set_id = (SELECT min(id) FROM analytic_set) WHERE id = ` + id,
 		"account":       `UPDATE exchange_table SET to_account_id = ` + itoa(int64(env.accountID(cReceivables))) + ` WHERE id = ` + id,
 		"unlink":        `UPDATE exchange_table SET ledger_batch_id = NULL WHERE id = ` + id,
 		"relink":        `UPDATE exchange_table SET ledger_batch_id = 1 WHERE id = ` + id,
@@ -951,29 +896,19 @@ func TestExchangeRowProtectionTriggers(t *testing.T) {
 	}
 }
 
-// Счет с обменом: валюту, вид и признак виртуальности менять нельзя, удалить счет и контрагента нельзя.
-func TestExchangeLocksAccountsAndCounterparties(t *testing.T) {
+// Счет с обменом: валюту, вид и признак виртуальности менять нельзя, удалить счет и значение набора аналитик нельзя.
+func TestExchangeLocksAccountsAndAnalyticSets(t *testing.T) {
 	env := exchangeEnv(t)
 	a := env.createOK(ledger.AccountInput{Code: "XA", Name: "XA", Currency: "USD", Kind: ledger.KindAssets})
 	b := env.createOK(ledger.AccountInput{Code: "XB", Name: "XB", Currency: "EUR", Kind: ledger.KindAssets})
-	cp := env.newCounterparty("XCP")
-	x := env.newEx(ledger.ExchangeInput{DateTime: postDT, FromAccountID: a.ID, FromAmount: 1, ToAccountID: b.ID, ToAmount: 2, CounterpartyID: cp})
+	cp := env.newAnalyticSet("XCP")
+	x := env.newEx(ledger.ExchangeInput{DateTime: postDT, FromAccountID: a.ID, FromAmount: 1, ToAccountID: b.ID, ToAmount: 2, AnalyticSetID: cp})
 	flags := map[ledger.AccountID]bool{}
 	for _, acc := range env.accounts() {
 		flags[acc.ID] = acc.HasOperations
 	}
 	if !flags[a.ID] || !flags[b.ID] {
 		t.Error("accounts of an exchange must report operations")
-	}
-	if list, err := env.svc.ListCounterparties(env.ctx); err != nil || !func() bool {
-		for _, c := range list {
-			if c.ID == cp {
-				return c.HasOperations
-			}
-		}
-		return false
-	}() {
-		t.Errorf("the counterparty of an exchange must report operations: %v", err)
 	}
 	// Go: валюта, вид, удаление.
 	in := ledger.AccountInput{Code: "XA", Name: "XA", Currency: "GBP", Kind: ledger.KindAssets}
@@ -987,16 +922,13 @@ func TestExchangeLocksAccountsAndCounterparties(t *testing.T) {
 	if vs, err := env.svc.DeleteAccount(env.ctx, a.ID, 0); err != nil || !reflect.DeepEqual(violationPairs(vs), [][2]string{{"target_account_id", ledger.KeyAccountDeleteTargetRequired}}) {
 		t.Errorf("delete account: %v, %v", vs, err)
 	}
-	if vs, err := env.svc.DeleteCounterparty(env.ctx, cp); err != nil || !reflect.DeepEqual(violationPairs(vs), [][2]string{{"id", "error.counterparty_has_exchange"}}) {
-		t.Errorf("delete counterparty: %v, %v", vs, err)
-	}
+	env.assertAnalyticSetInUse(cp)
 	// БД: те же защиты без кода приложения.
 	for name, sql := range map[string]string{
 		"currency":       `UPDATE ledger_accounts SET currency_id = 'GBP' WHERE id = ` + itoa(int64(a.ID)),
 		"kind":           `UPDATE ledger_accounts SET account_kind_id = 'trading' WHERE id = ` + itoa(int64(a.ID)),
 		"virtual":        `UPDATE ledger_accounts SET is_virtual = 1 WHERE id = ` + itoa(int64(b.ID)),
 		"delete account": `DELETE FROM ledger_accounts WHERE id = ` + itoa(int64(b.ID)),
-		"delete cp":      `DELETE FROM counterparty WHERE id = ` + itoa(int64(cp)),
 	} {
 		if err := env.exec(sql); err == nil {
 			t.Errorf("%s: expected an error", name)
@@ -1015,8 +947,8 @@ func TestExchangeLocksAccountsAndCounterparties(t *testing.T) {
 	if _, vs, err := env.svc.UpdateAccount(env.ctx, a.ID, in); err != nil || len(vs) > 0 {
 		t.Errorf("change currency after delete: %v, %v", vs, err)
 	}
-	if vs, err := env.svc.DeleteCounterparty(env.ctx, cp); err != nil || len(vs) > 0 {
-		t.Errorf("delete counterparty after delete: %v, %v", vs, err)
+	if vs, err := env.svc.DeleteAnalyticValue(env.ctx, env.analyticSetValue(cp)); err != nil || len(vs) > 0 {
+		t.Errorf("delete the analytic value after delete: %v, %v", vs, err)
 	}
 }
 

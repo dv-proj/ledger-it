@@ -3,12 +3,12 @@ import {currencyOption} from '@/format/refs'
 import type {
   Contract, ContractDepositInput, ContractDepositStartInput, ContractInput, ContractLoanInput, ContractResult, ContractVendorInput, ContractWorkInput,
 } from '@/api/gen/contract'
-import type {Counterparty} from '@/api/gen/counterparty'
+import type {AnalyticSet} from '@/api/gen/analytic'
 import type {Currency, Violation} from '@/api/gen/common'
-import {contractService, counterpartyService, databaseService} from '@/api/rpc'
+import {contractService, databaseService} from '@/api/rpc'
 import {reloadOnRevision} from '@/catalog/revisions'
 import type {PickerOption} from '@/components/PickerSelect.vue'
-import {counterpartyCode, counterpartyOptions} from '@/counterparties/options'
+import {ANALYTIC_SET_REVISIONS, analyticSetCode, analyticSetIdChoices, listAllAnalyticSets} from '@/analytics/setOptions'
 import {minorText, refId} from '@/docform/fields'
 import {useDocReferences} from '@/docform/refs'
 import {formatMoney, formatScaled, parseScaled, scaledDigits} from '@/format/scaled'
@@ -28,14 +28,14 @@ import {type RemindRuleRow, useRemindRules} from './remindRules'
 import {useVendorLines} from './vendorLines'
 
 export type ContractFieldName =
-  | 'counterparty' | 'currency' | 'date_start' | 'date_end' | 'rate' | 'deposit_account' | 'interest_account' | 'payout_account'
+  | 'analyticSet' | 'currency' | 'date_start' | 'date_end' | 'rate' | 'deposit_account' | 'interest_account' | 'payout_account'
   | 'salary' | 'income_account' | 'amount' | 'payments_count' | 'repayment_kind' | 'loan_account' | 'payment_account' | 'start_amount' | 'start_account'
   | 'balance_account' | 'expense_account' | 'location'
 
 // Соответствие поля нарушения (backend) полю формы; "deposit", "loan" (параметры вида в целом), "deposit_start" (начальный взнос в целом)
 // и contract_terms_locked - общее сообщение
 const FIELD_MAP: Record<string, ContractFieldName> = {
-  counterparty_id: 'counterparty', currency_id: 'currency', date_start: 'date_start', date_end: 'date_end',
+  analytic_set_id: 'analyticSet', currency_id: 'currency', date_start: 'date_start', date_end: 'date_end',
   'deposit.rate': 'rate', 'deposit.deposit_account_id': 'deposit_account', 'deposit.interest_account_id': 'interest_account', 'deposit.payout_account_id': 'payout_account',
   'work.salary': 'salary', 'work.income_account_id': 'income_account',
   'loan.rate': 'rate', 'loan.amount': 'amount', 'loan.payments_count': 'payments_count', 'loan.repayment_kind_id': 'repayment_kind',
@@ -80,7 +80,7 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   const tr = (key: string, params?: MessageParams): string => translate(language.value, key, params)
 
   const current = ref<Contract | undefined>(edited)
-  const counterpartyValue = ref(refId(edited?.counterparty))
+  const analyticSetValue = ref(refId(edited?.analytic_set))
   const kindValue = edited?.kind?.id ?? newKind
   const currencyValue = ref(edited?.currency?.id ?? '')
   const dateStartValue = ref(apiDateText(edited?.date_start ?? '0', shell.dateFormat.value))
@@ -119,12 +119,12 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   const expenseAccountValue = ref(refId(vendor?.expense_account))
   const locationValue = ref(refId(vendor?.location))
 
-  const counterparties = ref<Counterparty[]>([])
+  const analyticSets = ref<AnalyticSet[]>([])
   const currencies = ref<Currency[]>([])
   const enums = useEnums()
 
   const {clear, editable, errors, violations} = useViolations(FIELD_MAP, () => language.value)
-  const counterparty = editable(counterpartyValue, 'counterparty')
+  const analyticSet = editable(analyticSetValue, 'analyticSet')
   const currency = editable(currencyValue, 'currency')
   const dateStart = editable(dateStartValue, 'date_start')
   const dateEnd = editable(dateEndValue, 'date_end')
@@ -210,13 +210,13 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   const stateLabel = computed(() => (current.value?.state ? enumLabel('contract_state', current.value.state) : tr('contract_state.draft')))
 
   // Затравка записями договора: подписи видны до окончания загрузки справочников
-  const seededCounterparty: PickerOption[] = edited?.counterparty && edited.counterparty.id !== '0'
-    ? [{value: edited.counterparty.id, label: counterpartyCode(edited.counterparty.full_code, shell.codeSeparator.value), detail: edited.counterparty.name}]
+  const seededAnalyticSet: PickerOption[] = edited?.analytic_set && edited.analytic_set.id !== '0'
+    ? [{value: edited.analytic_set.id, label: analyticSetCode(edited.analytic_set.code, shell.codeSeparator.value), detail: edited.analytic_set.name}]
     : []
   const seededCurrency: PickerOption[] = edited?.currency ? [{value: edited.currency.id, label: edited.currency.id, detail: edited.currency.name}] : []
   const merge = (list: PickerOption[], seeded: PickerOption[]): PickerOption[] => [...list, ...seeded.filter((s) => !list.some((o) => o.value === s.value))]
 
-  const counterpartyChoices = computed(() => merge(counterpartyOptions(counterparties.value, shell.codeSeparator.value).map((o) => ({value: o.id, label: o.code, detail: o.name})), seededCounterparty))
+  const analyticSetChoices = computed(() => merge(analyticSetIdChoices(analyticSets.value, shell.codeSeparator.value), seededAnalyticSet))
   const currencyChoices = computed(() => merge(currencies.value.map(currencyOption), seededCurrency))
   // Название вида для заголовка диалога
   const kindLabel = computed(() => enumLabel('contract_kind', edited?.kind ?? {id: kindValue, label: ''}))
@@ -229,15 +229,15 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
     }
   }
   // Справочники перечитываются и при смене их ревизии
-  const loadCounterparties = reloadOnRevision('counterparties',
-    (): Promise<void> => guarded(async () => void (counterparties.value = (await counterpartyService.listCounterparties({})).counterparties)))
+  const loadAnalyticSets = reloadOnRevision(ANALYTIC_SET_REVISIONS,
+    (): Promise<void> => guarded(async () => void (analyticSets.value = await listAllAnalyticSets())))
   const loadCurrencies = reloadOnRevision('currencies',
     (): Promise<void> => guarded(async () => void (currencies.value = (await databaseService.listDatabaseCurrencies({})).currencies)))
   // Подписи перечислений договоров (вид, операции, виды погашения) - из кэша; он догружается, если пуст
   const loadEnums = async (): Promise<void> => {
     if (!enums.loaded.value) await enums.load()
   }
-  const loadAll = (): void => void Promise.all([loadCounterparties(), loadCurrencies(), loadEnums(), accounts.load()])
+  const loadAll = (): void => void Promise.all([loadAnalyticSets(), loadCurrencies(), loadEnums(), accounts.load()])
   watch(isVendor, (v) => void (v && Promise.all([refs.loadLocations(), refs.loadItems()])), {immediate: true})
 
   const sep = (): string => shell.decimalSeparator.value
@@ -291,7 +291,7 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
 
   function buildInput(): ContractInput {
     return {
-      counterparty_id: counterpartyValue.value || '0', kind_id: kindValue, currency_id: currencyValue.value,
+      analytic_set_id: analyticSetValue.value || '0', kind_id: kindValue, currency_id: currencyValue.value,
       date_start: dateTextToApi(dateStartValue.value, shell.dateFormat.value), date_end: dateTextToApi(dateEndValue.value, shell.dateFormat.value), note: buildNote(),
       deposit: buildDeposit(), work: buildWork(), loan: buildLoan(), vendor: buildVendor(),
     }
@@ -352,11 +352,11 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   }
 
   return {
-    current, kind: kindValue, kindLabel, counterparty, currency, dateStart, dateEnd, note, locked, termsLocked, canAmend, stateLabel, busy, errors, generalError, tr, clear,
+    current, kind: kindValue, kindLabel, analyticSet, currency, dateStart, dateEnd, note, locked, termsLocked, canAmend, stateLabel, busy, errors, generalError, tr, clear,
     rate, capitalization, depositAccount, interestAccount, payoutAccount, isDeposit, accounts, remindOperationChoices, ruleOperationChoices, ruleLocked, rules,
     startAmount, startAccount, startOpen, canStart,
     salary, incomeAccount, isWork, amount, paymentsCount, repaymentKind, repaymentKindChoices, loanAccount, paymentAccount, revolving, isLoan, currencyMark, digits,
     balanceAccount, expenseAccount, location, isVendor, currencyAccounts, refs, template, balance,
-    counterpartyChoices, currencyChoices, loadCounterparties, loadCurrencies, loadAll, buildInput, submit,
+    analyticSetChoices, currencyChoices, loadAnalyticSets, loadCurrencies, loadAll, buildInput, submit,
   }
 }

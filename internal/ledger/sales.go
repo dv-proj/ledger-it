@@ -10,15 +10,15 @@ import (
 const (
 	FieldSalesID             = "id"
 	FieldSalesDateTime       = "date_time"
-	FieldSalesCounterparty   = "counterparty_id"
+	FieldSalesAnalyticSet    = "analytic_set_id"
 	FieldSalesLocation       = "location_id"
 	FieldSalesAccount        = "account_id"
 	FieldSalesLocationAmount = FieldDocLocationAmount
 	FieldSalesLines          = "lines"
 
 	KeySalesDateInvalid           = "error.sales_date_invalid"
-	KeySalesCounterpartyUnknown   = "error.sales_counterparty_unknown"
-	KeySalesCounterpartyRequired  = "error.sales_counterparty_required"
+	KeySalesAnalyticSetUnknown    = "error.sales_analytic_set_unknown"
+	KeySalesAnalyticSetRequired   = "error.sales_analytic_set_required"
 	KeySalesLocationUnknown       = "error.sales_location_unknown"
 	KeySalesLocationRequired      = "error.sales_location_required"
 	KeySalesAccountUnknown        = "error.sales_account_unknown"
@@ -78,8 +78,8 @@ type SalesTable struct {
 	ID       SalesID
 	DateTime int64
 	Note     string
-	// Counterparty - покупатель; нулевой ID - не задан.
-	Counterparty CounterpartyRef
+	// AnalyticSet - покупатель; нулевой ID - не задан.
+	AnalyticSet AnalyticSetRef
 	// Location - склад; нулевой ID - не выбран.
 	Location LocationRef
 	// LocationAccount - счет склада с валютой W; нулевой ID - склад не выбран или у него нет счета.
@@ -116,8 +116,8 @@ func (t SalesTable) CostPrefer() []CurrencyID {
 type SalesFilter struct {
 	// DateFrom и DateTo - границы date_time включительно (YYYYMMDDhhmmss).
 	DateFrom, DateTo int64
-	// Counterparty - покупатель (или любой его подчиненный).
-	Counterparty CounterpartyID
+	// AnalyticSet - набор аналитик продажи (точное совпадение); 0 - любой.
+	AnalyticSet AnalyticSetID
 	// Location - склад.
 	Location LocationID
 	Posted   PostedFilter
@@ -133,14 +133,13 @@ type SalesLineInput struct {
 }
 
 // SalesInput - значения продажи при создании и изменении; строки заменяют прежние целиком. Нулевой DateTime
-// заменяется текущим моментом. Пустой счет шапки (0) при заданном покупателе подставляется по умолчанию (действующий
-// счет списания покупателя).
+// заменяется текущим моментом. Пустой счет шапки (0) остается пустым (его отсутствие сообщает разноска).
 type SalesInput struct {
-	DateTime       int64
-	Note           string
-	CounterpartyID CounterpartyID
-	LocationID     LocationID
-	AccountID      AccountID
+	DateTime      int64
+	Note          string
+	AnalyticSetID AnalyticSetID
+	LocationID    LocationID
+	AccountID     AccountID
 	// LocationAmount учитывается только при разных валютах счета шапки и счета склада (иначе равна сумме выручки).
 	LocationAmount Amount
 	Lines          []SalesLineInput
@@ -153,12 +152,6 @@ func (in SalesInput) LineAmounts() []Amount {
 		res[i] = l.Amount
 	}
 	return res
-}
-
-// SalesDefaults - значения по умолчанию для ввода продажи.
-type SalesDefaults struct {
-	// Account - действующий счет списания покупателя (счет шапки); нулевой ID - не задан.
-	Account InventAccount
 }
 
 // SalesInputViolations проверяет значения продажи, не требующие БД: дату, суммы и количества (то, что иначе отклонили
@@ -237,9 +230,9 @@ type SalesPostPlan struct {
 	// AmountSum - сумма выручки; LocationAmount - сумма в W (при одной валюте - AmountSum).
 	AmountSum, LocationAmount Amount
 	// Trading - в проводках есть пара торговых проводок (нужны торговые счета валют H и W).
-	Trading      bool
-	entries      []docEntry
-	counterparty CounterpartyID
+	Trading     bool
+	entries     []docEntry
+	analyticSet AnalyticSetID
 }
 
 // SalesPostViolations проверяет продажу перед разноской и строит ее проводки; себестоимость строк (Cost) уже
@@ -251,13 +244,13 @@ type SalesPostPlan struct {
 // проведение.
 func SalesPostViolations(t SalesTable) (SalesPostPlan, []Violation) {
 	h, w := t.Account.Currency.ID, t.LocationAccount.Currency.ID
-	plan := SalesPostPlan{HeaderCurrency: h, LocationCurrency: w, counterparty: t.Counterparty.ID}
+	plan := SalesPostPlan{HeaderCurrency: h, LocationCurrency: w, analyticSet: t.AnalyticSet.ID}
 	var vs []Violation
 	if len(t.Lines) == 0 {
 		vs = append(vs, SalesLinesRequired())
 	}
-	if t.Counterparty.ID == 0 {
-		vs = append(vs, SalesCounterpartyRequired())
+	if t.AnalyticSet.ID == 0 {
+		vs = append(vs, SalesAnalyticSetRequired())
 	}
 	goods := t.hasGoods()
 	switch {
@@ -357,7 +350,7 @@ func salesEntries(t SalesTable, p SalesPostPlan, shares []Amount) (_ []docEntry,
 	h, w, loc := p.HeaderCurrency, p.LocationCurrency, t.Location.ID
 	entries := make([]docEntry, 0, len(t.Lines)+3)
 	entries = append(entries, docEntry{kind: docEntryHeader, line: -1, currency: h, BatchLineInput: BatchLineInput{
-		AccountID: t.Account.ID, Amount: p.AmountSum, CounterpartyID: t.Counterparty.ID}})
+		AccountID: t.Account.ID, Amount: p.AmountSum, AnalyticSetID: t.AnalyticSet.ID}})
 	for i, l := range t.Lines {
 		cur := l.Account.Currency.ID
 		in := BatchLineInput{AccountID: l.Account.ID, Amount: -docLineAmount(shares, i, cur, w, l.Amount)}
@@ -389,16 +382,15 @@ func salesEntries(t SalesTable, p SalesPostPlan, shares []Amount) (_ []docEntry,
 }
 
 // SalesLines возвращает проводки операции главной книги для разноски продажи по плану p (см. salesEntries) и пару
-// торговых проводок по счетам acc, если она нужна; в проводку дохода по счету, который ведется по контрагентам,
-// ставится покупатель.
+// торговых проводок по счетам acc, если она нужна; набор аналитик продажи ставится во все проводки.
 func SalesLines(p SalesPostPlan, acc DocPostAccounts) []BatchLineInput {
-	return docBatchLines(p.entries, acc, p.counterparty)
+	return docBatchLines(p.entries, acc, p.analyticSet)
 }
 
 // SalesFieldOf возвращает поле продажи, которое нужно исправить при нарушении проведения v ее операции (по пути поля
 // проводки "lines[k].xxx", k - номер из SalesLines плана p). Пусто, если поле неизвестно.
 func SalesFieldOf(v Violation, p SalesPostPlan) string {
-	return docFieldOf(v, p.entries, docFields{counterparty: FieldSalesCounterparty, account: FieldSalesAccount,
+	return docFieldOf(v, p.entries, docFields{analyticSet: FieldSalesAnalyticSet, account: FieldSalesAccount,
 		location: FieldSalesLocation})
 }
 
@@ -408,14 +400,14 @@ func SalesDateInvalid(v int64) Violation {
 		Message: fmt.Sprintf("invalid sale date-time %d, want YYYYMMDDhhmmss", v)}
 }
 
-// SalesCounterpartyUnknown создает нарушение "покупателя продажи нет в БД".
-func SalesCounterpartyUnknown(id CounterpartyID) Violation {
-	return idViolation(FieldSalesCounterparty, KeySalesCounterpartyUnknown, int64(id), fmt.Sprintf("unknown counterparty %d", id))
+// SalesAnalyticSetUnknown создает нарушение "покупателя продажи нет в БД".
+func SalesAnalyticSetUnknown(id AnalyticSetID) Violation {
+	return idViolation(FieldSalesAnalyticSet, KeySalesAnalyticSetUnknown, int64(id), fmt.Sprintf("unknown analytic set %d", id))
 }
 
-// SalesCounterpartyRequired создает нарушение "покупатель продажи не выбран".
-func SalesCounterpartyRequired() Violation {
-	return Violation{Field: FieldSalesCounterparty, Key: KeySalesCounterpartyRequired, Message: "sale counterparty is required"}
+// SalesAnalyticSetRequired создает нарушение "покупатель продажи не выбран".
+func SalesAnalyticSetRequired() Violation {
+	return Violation{Field: FieldSalesAnalyticSet, Key: KeySalesAnalyticSetRequired, Message: "sale analytic set is required"}
 }
 
 // SalesLocationUnknown создает нарушение "склада продажи нет в БД".

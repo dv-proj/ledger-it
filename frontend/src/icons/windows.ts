@@ -4,12 +4,14 @@ import type {IconName} from './registry'
 export const WINDOW_ICONS = {
   // справочники (ключи - RefKind)
   currencies: 'coins',
-  counterparties: 'users',
   rates: 'trending',
   items: 'package',
   units: 'ruler',
   locations: 'warehouse',
   salaryAccounts: 'wallet',
+  analytics: 'layers',
+  analyticValues: 'listTree',
+  analyticSets: 'grid',
   // операции
   batches: 'book',
   exchanges: 'exchange',

@@ -16,49 +16,6 @@ type accountRefJSON struct {
 	Name     string `json:"name"`
 }
 
-// Счет источника поступлений контрагента: вход переводится в домен, собственное и действующее значения - в ответ.
-func TestCounterpartyIncomeAccountConversion(t *testing.T) {
-	env := newCounterpartyEnv(t)
-	own := ledger.AccountRef{ID: 7, FullCode: "A~B", Name: "Bank"}
-	eff := ledger.AccountRef{ID: 5, FullCode: "A", Name: "Assets"}
-	env.shell.ListCounterpartiesMock.Expect(minimock.AnyContext).Return([]ledger.Counterparty{
-		{CounterpartyRow: ledger.CounterpartyRow{ID: 1, Code: "P", FullCode: "P", Name: "Payer", IncomeAccount: own, IncomeAccountEffective: own}},
-		{CounterpartyRow: ledger.CounterpartyRow{ID: 2, Level: 1, Code: "C", FullCode: "P~C", Name: "Child", IncomeAccountEffective: eff}, ParentID: 1},
-		{CounterpartyRow: ledger.CounterpartyRow{ID: 3, Code: "N", FullCode: "N", Name: "None"}},
-	}, nil)
-	var list struct {
-		Counterparties []struct {
-			IncomeAccount          accountRefJSON `json:"income_account"`
-			IncomeAccountEffective accountRefJSON `json:"income_account_effective"`
-		} `json:"counterparties"`
-	}
-	decodeResult(t, env.call(ledgerpb.CounterpartyServiceListCounterpartiesMethod, `{}`), &list)
-	got := list.Counterparties
-	if len(got) != 3 || got[0].IncomeAccount != (accountRefJSON{7, "A~B", "Bank"}) || got[0].IncomeAccountEffective != got[0].IncomeAccount ||
-		got[1].IncomeAccount.ID != 0 || got[1].IncomeAccountEffective != (accountRefJSON{5, "A", "Assets"}) ||
-		got[2].IncomeAccount.ID != 0 || got[2].IncomeAccountEffective.ID != 0 {
-		t.Errorf("list = %+v", got)
-	}
-
-	env.shell.CreateCounterpartyMock.Expect(minimock.AnyContext, ledger.CounterpartyInput{Code: "L", Name: "Landlord", IncomeAccount: 7}).
-		Return(ledger.Counterparty{CounterpartyRow: ledger.CounterpartyRow{ID: 9, Code: "L", FullCode: "L", IncomeAccount: own, IncomeAccountEffective: own}}, nil, nil)
-	res := decodeCounterpartyResult(t, env.call(ledgerpb.CounterpartyServiceCreateCounterpartyMethod,
-		`{"code":"L","name":"Landlord","income_account_id":7}`))
-	if res.Counterparty == nil || res.Counterparty.ID != 9 {
-		t.Errorf("created = %+v", res)
-	}
-
-	env.shell.UpdateCounterpartyMock.Expect(minimock.AnyContext, 9, ledger.CounterpartyInput{Code: "L", Name: "Landlord", IncomeAccount: 8}).
-		Return(ledger.Counterparty{}, []ledger.Violation{ledger.CounterpartyIncomeAccountUnknown(8), ledger.CounterpartyIncomeAccountInvalid(8)}, nil)
-	res = decodeCounterpartyResult(t, env.call(ledgerpb.CounterpartyServiceUpdateCounterpartyMethod,
-		`{"id":9,"counterparty":{"code":"L","name":"Landlord","income_account_id":8}}`))
-	if res.Counterparty != nil || len(res.Violations) != 2 || res.Violations[0].Field != "income_account_id" ||
-		res.Violations[0].Key != "error.counterparty_income_account_unknown" || res.Violations[0].Params["id"] != "8" ||
-		res.Violations[1].Field != "income_account_id" || res.Violations[1].Key != "error.counterparty_income_account_invalid" {
-		t.Errorf("violations = %+v", res.Violations)
-	}
-}
-
 // Нарушения удаления счета с переносом передают параметры (полный код субсчета, документ).
 func TestDeleteAccountTransferViolations(t *testing.T) {
 	env := newAccountEnv(t)
@@ -130,4 +87,11 @@ func TestItemGroupExpenseConversion(t *testing.T) {
 			t.Errorf("%s: %+v", method, resp.Error)
 		}
 	}
+}
+
+// analyticSetRefJSON - краткие сведения о наборе аналитик в ответах API.
+type analyticSetRefJSON struct {
+	ID   int64  `json:"id,string"`
+	Code string `json:"code"`
+	Name string `json:"name"`
 }
