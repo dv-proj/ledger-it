@@ -242,11 +242,14 @@ func ContractAccountSameAsLoan(field string, id AccountID) Violation {
 		fmt.Sprintf("account %d is the loan account of the contract", id), inventIDParams(int64(id)))
 }
 
-// ContractAccountSameAsBalance создает нарушение "счет совпадает со счетом остатка договора c" (вклада или кредита) для
-// поля field.
+// ContractAccountSameAsBalance создает нарушение "счет совпадает со счетом остатка договора c" (вклада, кредита или
+// баланса договора с поставщиком) для поля field.
 func ContractAccountSameAsBalance(c Contract, field string, id AccountID) Violation {
-	if c.Loan != nil {
+	switch {
+	case c.Loan != nil:
 		return ContractAccountSameAsLoan(field, id)
+	case c.Vendor != nil:
+		return ContractAccountSameAsVendorBalance(field, id)
 	}
 	return ContractAccountSameAsDepositIn(field, id)
 }
@@ -361,9 +364,10 @@ func (c Contract) BalanceEffect(b ContractBatch) Amount {
 }
 
 // ContractBalanceViolations проверяет остаток договора c после проведения или отмены проведения операции (after): он не
-// должен быть отрицательным - у вклада остаток, у кредита остаток долга.
+// должен быть отрицательным - у вклада остаток, у кредита остаток долга. Баланс договора с поставщиком может быть любого
+// знака (аванс или долг).
 func ContractBalanceViolations(c Contract, after Amount) []Violation {
-	if after >= 0 {
+	if after >= 0 || (c.Deposit == nil && c.Loan == nil) {
 		return nil
 	}
 	if c.Loan != nil {
@@ -373,11 +377,14 @@ func ContractBalanceViolations(c Contract, after Amount) []Violation {
 	return ContractDepositBalanceViolations(after)
 }
 
-// ContractCloseViolations проверяет закрытие договора c: у вклада остаток, у кредита остаток долга должен быть нулевым.
+// ContractCloseViolations проверяет закрытие договора c: у вклада остаток, у кредита остаток долга, у договора с
+// поставщиком баланс должен быть нулевым.
 func ContractCloseViolations(c Contract) []Violation {
 	switch {
 	case c.Balance == 0:
 		return nil
+	case c.Vendor != nil:
+		return []Violation{contractVendorBalanceNotZero(c.Balance)}
 	case c.Deposit != nil:
 		return []Violation{ContractDepositBalanceNotZero(c.Balance)}
 	case c.Loan != nil:

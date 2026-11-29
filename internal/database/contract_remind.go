@@ -94,7 +94,7 @@ func (s *Service) CreateRemindDrafts(ctx context.Context,
 		return ledger.RemindDraftsResult{}, nil, err
 	}
 	vs := ledger.RemindDraftsInputViolations(in)
-	if len(vs) == 0 && !contract.Kind.ID.AllowsOperation(in.Operation) {
+	if len(vs) == 0 && !contract.Kind.ID.Remindable(in.Operation) {
 		vs = append(vs, ledger.ContractOperationUnsupported(contract.Kind.ID, in.Operation))
 	}
 	if len(vs) > 0 {
@@ -186,6 +186,16 @@ func createRemindDraft(ctx context.Context, tx *sql.Tx, contract ledger.Contract
 		err error
 	)
 	switch {
+	case sample.Operation.ID == ledger.ContractOpDelivery:
+		in := ledger.ContractVendorDeliveryInput{ContractID: contract.ID, DateTime: dateTime, Note: note, LocationID: sample.Location.ID,
+			AccountID: sample.Account.ID, Amount: sample.Amount}
+		for _, l := range sample.VendorLines {
+			in.Lines = append(in.Lines, l.Input())
+		}
+		b, vs, err = saveVendorDeliveryTx(ctx, tx, 0, in)
+	case contract.Vendor != nil && sample.Operation.ID.IsVendorPayment():
+		b, vs, err = saveVendorPaymentTx(ctx, tx, 0, ledger.ContractVendorPaymentInput{ContractID: contract.ID,
+			Operation: sample.Operation.ID, DateTime: dateTime, Note: note, AccountID: sample.Account.ID, Amount: sample.Amount})
 	case sample.Operation.ID == ledger.ContractOpOtherPayment:
 		b, vs, err = saveOtherPaymentTx(ctx, tx, 0, ledger.ContractOtherPaymentInput{ContractID: contract.ID, DateTime: dateTime,
 			Note: note, ExpenseAccountID: sample.ExpenseAccount.ID, AccountID: sample.Account.ID, Amount: sample.Amount})

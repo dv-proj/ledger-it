@@ -32,6 +32,11 @@ const (
 	ContractServiceUpdateLoanPaymentMethod          = "ledger.ContractService.UpdateLoanPayment"
 	ContractServicePreviewLoanPaymentsMethod        = "ledger.ContractService.PreviewLoanPayments"
 	ContractServiceCreateLoanPaymentsMethod         = "ledger.ContractService.CreateLoanPayments"
+	ContractServiceCreateVendorDeliveryMethod       = "ledger.ContractService.CreateVendorDelivery"
+	ContractServiceUpdateVendorDeliveryMethod       = "ledger.ContractService.UpdateVendorDelivery"
+	ContractServiceCreateVendorPaymentMethod        = "ledger.ContractService.CreateVendorPayment"
+	ContractServiceUpdateVendorPaymentMethod        = "ledger.ContractService.UpdateVendorPayment"
+	ContractServiceGetVendorDefaultsMethod          = "ledger.ContractService.GetVendorDefaults"
 	ContractServiceListContractRemindRulesMethod    = "ledger.ContractService.ListContractRemindRules"
 	ContractServiceReplaceContractRemindRulesMethod = "ledger.ContractService.ReplaceContractRemindRules"
 	ContractServiceCreateRemindDraftsMethod         = "ledger.ContractService.CreateRemindDrafts"
@@ -69,6 +74,11 @@ type ContractServiceServer interface {
 	UpdateLoanPayment(ctx context.Context, req *UpdateLoanPaymentRequest) (*ContractBatchResult, error)
 	PreviewLoanPayments(ctx context.Context, req *LoanPaymentsRequest) (*LoanPaymentsResponse, error)
 	CreateLoanPayments(ctx context.Context, req *LoanPaymentsRequest) (*LoanPaymentsResponse, error)
+	CreateVendorDelivery(ctx context.Context, req *CreateVendorDeliveryRequest) (*ContractBatchResult, error)
+	UpdateVendorDelivery(ctx context.Context, req *UpdateVendorDeliveryRequest) (*ContractBatchResult, error)
+	CreateVendorPayment(ctx context.Context, req *CreateVendorPaymentRequest) (*ContractBatchResult, error)
+	UpdateVendorPayment(ctx context.Context, req *UpdateVendorPaymentRequest) (*ContractBatchResult, error)
+	GetVendorDefaults(ctx context.Context, req *ContractIdRequest) (*VendorDefaults, error)
 	ListContractRemindRules(ctx context.Context, req *ContractIdRequest) (*ListContractRemindRulesResponse, error)
 	ReplaceContractRemindRules(ctx context.Context, req *ReplaceContractRemindRulesRequest) (*ContractRemindRulesResult, error)
 	CreateRemindDrafts(ctx context.Context, req *CreateRemindDraftsRequest) (*CreateRemindDraftsResponse, error)
@@ -231,6 +241,41 @@ func RegisterContractServiceServer(r jsonrpc.Registrar, srv ContractServiceServe
 			return nil, err
 		}
 		return srv.CreateLoanPayments(ctx, req)
+	})
+	r.Register(ContractServiceCreateVendorDeliveryMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(CreateVendorDeliveryRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.CreateVendorDelivery(ctx, req)
+	})
+	r.Register(ContractServiceUpdateVendorDeliveryMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(UpdateVendorDeliveryRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.UpdateVendorDelivery(ctx, req)
+	})
+	r.Register(ContractServiceCreateVendorPaymentMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(CreateVendorPaymentRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.CreateVendorPayment(ctx, req)
+	})
+	r.Register(ContractServiceUpdateVendorPaymentMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(UpdateVendorPaymentRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.UpdateVendorPayment(ctx, req)
+	})
+	r.Register(ContractServiceGetVendorDefaultsMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
+		req := new(ContractIdRequest)
+		if err := jsonrpc.UnmarshalParams(params, req); err != nil {
+			return nil, err
+		}
+		return srv.GetVendorDefaults(ctx, req)
 	})
 	r.Register(ContractServiceListContractRemindRulesMethod, func(ctx context.Context, params json.RawMessage) (any, error) {
 		req := new(ContractIdRequest)

@@ -136,8 +136,10 @@ func listContractEnum(ctx context.Context, q rowsQueryer, query string, args []a
 
 // contractSelect - запрос договоров; порядок столбцов - как в loadContracts. Остаток кредита - сумма проведенных строк
 // договора по счету кредита с обратным знаком, у возобновляемой линии - остаток счета кредита по всем проведенным
-// проводкам главной книги (покупки по карте и т. п.) с обратным знаком.
-const contractSelect = `SELECT d.id, cp.id, cp.full_code, cp.name, d.kind_id, ck.label, d.state_id, cs.label,
+// проводкам главной книги (покупки по карте и т. п.) с обратным знаком. Баланс договора с поставщиком - остаток счета
+// баланса по всем проведенным проводкам главной книги (по контрагенту договора, если счет ведется по контрагентам) со
+// знаком проводки.
+var contractSelect = `SELECT d.id, cp.id, cp.full_code, cp.name, d.kind_id, ck.label, d.state_id, cs.label,
 	        c.id, c.symbol, c.name, c.denom,
 	        ifnull(d.date_start, 0), ifnull(d.date_end, 0), d.note,
 	        EXISTS (SELECT 1 FROM contract_batch b WHERE b.contract_id = d.id),
@@ -153,6 +155,12 @@ const contractSelect = `SELECT d.id, cp.id, cp.full_code, cp.name, d.kind_id, ck
 	                          JOIN contract_trans t ON t.batch_id = b.id AND t.account_id = l.loan_account_id
 	                          WHERE b.contract_id = l.contract_id AND b.posted = 1) END
 	                FROM contract_loan l WHERE l.contract_id = d.id), 0)
+	        + ifnull((SELECT (SELECT sum(lt.amount) FROM ledger_trans lt
+	                          JOIN ledger_batch lb ON lb.id = lt.ledger_batch_id AND lb.posted = 1
+	                          WHERE lt.ledger_account_id = v.balance_account_id
+	                            AND (` + effectiveCounterpartyRequired + ` = 0 OR lt.counterparty_id = d.counterparty_id))
+	                FROM contract_vendor v JOIN ledger_accounts a ON a.id = v.balance_account_id
+	                WHERE v.contract_id = d.id), 0)
 	FROM contract_table d
 	JOIN counterparty cp ON cp.id = d.counterparty_id
 	JOIN contract_kind ck ON ck.id = d.kind_id
@@ -194,6 +202,9 @@ func loadContracts(ctx context.Context, q dbReader, where string, args ...any) (
 		return nil, err
 	}
 	if err = loadContractLoans(ctx, q, res, index, where, args); err != nil {
+		return nil, err
+	}
+	if err = loadContractVendors(ctx, q, res, index, where, args); err != nil {
 		return nil, err
 	}
 	if err = loadContractRemindRules(ctx, q, res, index, where, args); err != nil {
@@ -479,6 +490,7 @@ func contractCheckViolations(ctx context.Context, q queryer, self ledger.Contrac
 	in ledger.ContractInput) ([]ledger.Violation, error) {
 	vs := append(append(append(ledger.ContractInputViolations(in), ledger.ContractDepositInputViolations(in)...),
 		ledger.ContractWorkInputViolations(in)...), ledger.ContractLoanInputViolations(in)...)
+	vs = append(vs, ledger.ContractVendorInputViolations(in)...)
 	refVs, err := contractRefViolations(ctx, q, in)
 	if err != nil {
 		return nil, err
@@ -532,6 +544,11 @@ func lockedContractViolations(cur ledger.Contract, in ledger.ContractInput) []le
 		in.Loan.LoanAccountID != 0 && in.Loan.LoanAccountID != cur.Loan.LoanAccount.ID {
 		vs = append(vs, ledger.ContractHasOperations(ledger.FieldContractLoanAccount, cur.ID))
 	}
+	// Баланс договора с поставщиком считается по счету баланса: с операциями его менять нельзя.
+	if in.Kind == ledger.ContractKindVendor && cur.Vendor != nil && in.Vendor != nil &&
+		in.Vendor.BalanceAccountID != 0 && in.Vendor.BalanceAccountID != cur.Vendor.BalanceAccount.ID {
+		vs = append(vs, ledger.ContractHasOperations(ledger.FieldContractVendorBalanceAccount, cur.ID))
+	}
 	return vs
 }
 
@@ -561,7 +578,7 @@ func writeContract(ctx context.Context, tx *sql.Tx, id ledger.ContractID, cur le
 // трудового договора и кредита (см. writeContract).
 func rewriteContract(ctx context.Context, tx *sql.Tx, id ledger.ContractID, cur ledger.Contract, in ledger.ContractInput) error {
 	for _, q := range []string{`DELETE FROM contract_deposit WHERE contract_id = ?`, `DELETE FROM contract_work WHERE contract_id = ?`,
-		`DELETE FROM contract_loan WHERE contract_id = ?`} {
+		`DELETE FROM contract_loan WHERE contract_id = ?`, `DELETE FROM contract_vendor WHERE contract_id = ?`} {
 		if _, err := tx.ExecContext(ctx, q, int64(id)); err != nil {
 			return fmt.Errorf("delete terms of contract %d: %w", id, err)
 		}
@@ -580,8 +597,12 @@ func rewriteContract(ctx context.Context, tx *sql.Tx, id ledger.ContractID, cur 
 }
 
 // writeContractDetails вставляет строку своего вида договора id: параметры вклада (contract_deposit), реквизиты
-// трудового договора (contract_work; строка есть всегда, не заданные реквизиты - пустые) или кредита (contract_loan).
+// трудового договора (contract_work; строка есть всегда, не заданные реквизиты - пустые), кредита (contract_loan) или
+// договора с поставщиком (contract_vendor и шаблон поставки).
 func writeContractDetails(ctx context.Context, tx *sql.Tx, id ledger.ContractID, in ledger.ContractInput) error {
+	if v := in.Vendor; in.Kind == ledger.ContractKindVendor && v != nil {
+		return writeContractVendor(ctx, tx, id, in.Currency, *v)
+	}
 	if l := in.Loan; in.Kind == ledger.ContractKindLoan && l != nil {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO contract_loan (contract_id, kind_id, currency_id, rate, amount, payments_count,
 		  repayment_kind_id, loan_account_id, interest_account_id, payment_account_id, revolving)
@@ -625,6 +646,9 @@ func contractInputAccountViolations(ctx context.Context, q queryer, self ledger.
 	in ledger.ContractInput) ([]ledger.Violation, error) {
 	if in.Kind == ledger.ContractKindLoan && in.Loan != nil {
 		return loanInputAccountViolations(ctx, q, self, in.Currency, *in.Loan)
+	}
+	if in.Kind == ledger.ContractKindVendor && in.Vendor != nil {
+		return vendorInputViolations(ctx, q, in.Currency, *in.Vendor)
 	}
 	var accounts []termsAccount
 	switch {

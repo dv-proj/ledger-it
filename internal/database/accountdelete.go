@@ -48,6 +48,7 @@ var accountRefs = expandAccountRefs([]struct{ table, columns, usage, doc string 
 	{"contract_deposit", "deposit_account_id interest_account_id payout_account_id", ledger.UsageContracts, docContract},
 	{"contract_loan", "loan_account_id interest_account_id payment_account_id", ledger.UsageContracts, docContract},
 	{"contract_work", "income_account_id", ledger.UsageContracts, docContract},
+	{"contract_vendor", "balance_account_id expense_account_id", ledger.UsageContracts, docContract},
 	{"contract_batch", colAccount, ledger.UsageContracts, docContract},
 	{"contract_trans", colAccount, ledger.UsageContracts, contractOfBatch},
 	{"contract_deposit_amend", "new_interest_account_id old_interest_account_id new_payout_account_id old_payout_account_id",
@@ -55,6 +56,7 @@ var accountRefs = expandAccountRefs([]struct{ table, columns, usage, doc string 
 	{"contract_loan_amend", "new_interest_account_id old_interest_account_id new_payment_account_id old_payment_account_id",
 		ledger.UsageContracts, contractOfBatch},
 	{"contract_work_amend", "new_income_account_id old_income_account_id", ledger.UsageContracts, contractOfBatch},
+	{"contract_vendor_amend", "new_expense_account_id old_expense_account_id", ledger.UsageContracts, contractOfBatch},
 	{"contract_salary_account", colAccount, ledger.UsageSalaryAccounts, docSelf},
 	{tableCounterparties, "income_account_id writeoff_account_id", ledger.UsageCounterparties, docSelf},
 	{tableItemGroups, "expense_account_id income_account_id cost_account_id", ledger.UsageItemGroups, docSelf},
@@ -250,11 +252,17 @@ func swapped(a, b string) string {
 const contractBalanceAccounts = `(SELECT contract_id, deposit_account_id AS account_id, 0 AS revolving FROM contract_deposit
 	UNION ALL SELECT contract_id, loan_account_id, revolving FROM contract_loan)`
 
+// contractOperationBalanceAccounts - счета остатка договоров, с которыми не совпадают счета их операций: счета вклада и
+// кредита и счет баланса договора с поставщиком.
+const contractOperationBalanceAccounts = `(SELECT contract_id, deposit_account_id AS account_id FROM contract_deposit
+	UNION ALL SELECT contract_id, loan_account_id FROM contract_loan
+	UNION ALL SELECT contract_id, balance_account_id FROM contract_vendor)`
+
 // accountPairConflicts - правила документов о различных счетах (триггеры, CHECK и проверки разноски): движение по
 // счету (строка и шапка), обмен («откуда» и «куда»), закупка и продажа (шапка и счет склада), складской журнал (парный
 // счет и счет склада), операция договора (счет операции и счет остатка договора, счета прочего платежа) и
-// договор (счет кредита и счета процентов и оплаты, в том числе в изменениях условий; выделенный счет возобновляемой
-// линии).
+// договор (счет кредита и счета процентов и оплаты, счет баланса и счет издержек договора с поставщиком, в том числе в
+// изменениях условий; выделенный счет возобновляемой линии).
 var accountPairConflicts = []accountPairConflict{
 	{"account_usage.document.account_movement", `SELECT min(h.id) FROM account_movement_table h
 	  JOIN account_movement_trans l ON l.batch_id = h.id WHERE ` + swapped("h.account_id", "l.account_id")},
@@ -271,13 +279,13 @@ var accountPairConflicts = []accountPairConflict{
 	     OR (j.invent_operation_id IN ('` + string(ledger.InventWriteoffOperation) + `', '` + string(ledger.InventCorrectionOperation) +
 		`') AND ` + swapped("j.to_account_id", "l.account_id") + `)`},
 	{"account_usage.document.contract_operation", `SELECT min(id) FROM (
-	  SELECT b.id FROM contract_batch b JOIN ` + contractBalanceAccounts + ` c ON c.contract_id = b.contract_id
+	  SELECT b.id FROM contract_batch b JOIN ` + contractOperationBalanceAccounts + ` c ON c.contract_id = b.contract_id
 	  WHERE ` + swapped("b.account_id", "c.account_id") + `
 	  UNION ALL SELECT b.id FROM contract_batch b JOIN contract_trans x ON x.batch_id = b.id
 	    JOIN contract_trans y ON y.batch_id = b.id
 	  WHERE b.operation_id = '` + string(ledger.ContractOpOtherPayment) + `' AND x.account_id = ?1 AND y.account_id = ?2
 	  UNION ALL SELECT b.id FROM contract_batch b JOIN contract_trans x ON x.batch_id = b.id
-	    JOIN ` + contractBalanceAccounts + ` c ON c.contract_id = b.contract_id
+	    JOIN ` + contractOperationBalanceAccounts + ` c ON c.contract_id = b.contract_id
 	  WHERE b.operation_id = '` + string(ledger.ContractOpOtherPayment) + `' AND ` + swapped("x.account_id", "c.account_id") + `)`},
 	{"account_usage.document.contract", `SELECT min(id) FROM (
 	  SELECT contract_id AS id FROM contract_loan
@@ -286,6 +294,10 @@ var accountPairConflicts = []accountPairConflict{
 	    JOIN contract_loan l ON l.contract_id = b.contract_id
 	  WHERE ` + swapped("l.loan_account_id", "a.new_interest_account_id") + ` OR ` +
 		swapped("l.loan_account_id", "a.new_payment_account_id") + `
+	  UNION ALL SELECT contract_id FROM contract_vendor WHERE ` + swapped("balance_account_id", "expense_account_id") + `
+	  UNION ALL SELECT v.contract_id FROM contract_vendor_amend a JOIN contract_batch b ON b.id = a.batch_id
+	    JOIN contract_vendor v ON v.contract_id = b.contract_id
+	  WHERE ` + swapped("v.balance_account_id", "a.new_expense_account_id") + `
 	  UNION ALL SELECT x.contract_id FROM ` + contractBalanceAccounts + ` x JOIN ` + contractBalanceAccounts + ` y
 	    ON y.contract_id <> x.contract_id
 	  WHERE x.account_id = ?1 AND y.account_id = ?2 AND (x.revolving = 1 OR y.revolving = 1))`},

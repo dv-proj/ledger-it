@@ -1,6 +1,8 @@
 import {computed, ref, watch} from 'vue'
 import {currencyOption} from '@/format/refs'
-import type {Contract, ContractDepositInput, ContractDepositStartInput, ContractInput, ContractLoanInput, ContractResult, ContractWorkInput} from '@/api/gen/contract'
+import type {
+  Contract, ContractDepositInput, ContractDepositStartInput, ContractInput, ContractLoanInput, ContractResult, ContractVendorInput, ContractWorkInput,
+} from '@/api/gen/contract'
 import type {Counterparty} from '@/api/gen/counterparty'
 import type {Currency, Violation} from '@/api/gen/common'
 import {contractService, counterpartyService, databaseService} from '@/api/rpc'
@@ -8,13 +10,14 @@ import {reloadOnRevision} from '@/catalog/revisions'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {counterpartyCode, counterpartyOptions} from '@/counterparties/options'
 import {minorText, refId} from '@/docform/fields'
-import {formatScaled, parseScaled, scaledDigits} from '@/format/scaled'
+import {useDocReferences} from '@/docform/refs'
+import {formatMoney, formatScaled, parseScaled, scaledDigits} from '@/format/scaled'
 import {useEnums} from '@/enums/store'
 import {useDialogs} from '@/dialogs/store'
 import {useViolations} from '@/dialogs/violations'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
-import {DEPOSIT_KIND, LOAN_KIND, LOAN_PAYMENT_RULE, WORK_KIND} from './amend'
+import {DEPOSIT_KIND, LOAN_KIND, LOAN_PAYMENT_RULE, VENDOR_KIND, WORK_KIND} from './amend'
 import {useContractAccounts} from './accounts'
 import {apiDateText, dateTextToApi} from './dates'
 import {useKindOperations} from './kindOperations'
@@ -22,10 +25,12 @@ import {rateText, rateValue} from './rate'
 import {enumLabel} from './labels'
 import {isUnplannedOperation} from './operationRows'
 import {type RemindRuleRow, useRemindRules} from './remindRules'
+import {useVendorLines} from './vendorLines'
 
 export type ContractFieldName =
   | 'counterparty' | 'kind' | 'currency' | 'date_start' | 'date_end' | 'rate' | 'deposit_account' | 'interest_account' | 'payout_account'
   | 'salary' | 'income_account' | 'amount' | 'payments_count' | 'repayment_kind' | 'loan_account' | 'payment_account' | 'start_amount' | 'start_account'
+  | 'balance_account' | 'expense_account' | 'location'
 
 // Соответствие поля нарушения (backend) полю формы; "deposit", "loan" (параметры вида в целом), "deposit_start" (начальный взнос в целом)
 // и contract_terms_locked - общее сообщение
@@ -36,6 +41,25 @@ const FIELD_MAP: Record<string, ContractFieldName> = {
   'loan.rate': 'rate', 'loan.amount': 'amount', 'loan.payments_count': 'payments_count', 'loan.repayment_kind_id': 'repayment_kind',
   'loan.loan_account_id': 'loan_account', 'loan.interest_account_id': 'interest_account', 'loan.payment_account_id': 'payment_account',
   'deposit_start.amount': 'start_amount', 'deposit_start.account_id': 'start_account',
+  'vendor.balance_account_id': 'balance_account', 'vendor.expense_account_id': 'expense_account', 'vendor.location_id': 'location',
+}
+
+// Операция договора с поставщиком, которую планируют правила напоминаний (единственная)
+export const VENDOR_REMIND_OPERATION = 'delivery'
+
+// Баланс договора с поставщиком для показа: сумма с валютой и пометкой (аванс или долг); debt - долг (подсвечивается)
+export interface VendorBalance {
+  text: string
+  debt: boolean
+}
+
+/** Баланс договора с поставщиком: больше 0 - аванс поставщику, меньше 0 - долг перед ним (сумма показывается без знака). */
+export function vendorBalance(c: Contract, decimalSeparator: string, tr: (key: string, params?: MessageParams) => string): VendorBalance {
+  const debt = c.balance.startsWith('-')
+  const abs = c.balance.replace(/^-/, '')
+  const amount = formatMoney(abs, c.currency, decimalSeparator)
+  if (!/[1-9]/.test(abs)) return {text: amount, debt: false}
+  return {text: tr(debt ? 'contract.vendor.balance_debt' : 'contract.vendor.balance_advance', {amount}), debt}
 }
 
 export {DEPOSIT_KIND}
@@ -67,6 +91,8 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   // Реквизиты трудового договора: оклад (на руки в месяц) и счет доходов; кредита - ставка, сумма, число платежей, вид погашения, три счета
   const work = edited?.work
   const loan = edited?.loan
+  // Договор с поставщиком: счет баланса, счет издержек, склад получения ('' - не задан), шаблон поставки
+  const vendor = edited?.vendor
   const denom = (): number => currencies.value.find((c) => c.id === currencyValue.value)?.denom ?? edited?.currency?.denom ?? 1
   const editedDenom = edited?.currency?.denom ?? 1
   const editedRate = dep?.rate ?? loan?.rate
@@ -88,13 +114,16 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   const startAmountValue = ref('')
   const startAccountValue = ref('')
   const startOpen = ref(false)
+  const balanceAccountValue = ref(refId(vendor?.balance_account))
+  const expenseAccountValue = ref(refId(vendor?.expense_account))
+  const locationValue = ref(refId(vendor?.location))
 
   const counterparties = ref<Counterparty[]>([])
   const currencies = ref<Currency[]>([])
   const enums = useEnums()
   const kinds = enums.contractKinds
 
-  const {clear, editable, errors, generalError, violations} = useViolations(FIELD_MAP, () => language.value)
+  const {clear, editable, errors, violations} = useViolations(FIELD_MAP, () => language.value)
   const counterparty = editable(counterpartyValue, 'counterparty')
   const kind = editable(kindValue, 'kind')
   const currency = editable(currencyValue, 'currency')
@@ -114,9 +143,13 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   const paymentAccount = editable(paymentAccountValue, 'payment_account')
   const startAmount = editable(startAmountValue, 'start_amount')
   const startAccount = editable(startAccountValue, 'start_account')
+  const balanceAccount = editable(balanceAccountValue, 'balance_account')
+  const expenseAccount = editable(expenseAccountValue, 'expense_account')
+  const location = editable(locationValue, 'location')
   const isDeposit = computed(() => kindValue.value === DEPOSIT_KIND)
   const isWork = computed(() => kindValue.value === WORK_KIND)
   const isLoan = computed(() => kindValue.value === LOAN_KIND)
+  const isVendor = computed(() => kindValue.value === VENDOR_KIND)
   // Начальный взнос - только при создании вклада (пока договор не сохранен)
   const canStart = computed(() => !current.value && isDeposit.value)
   // Знак валюты договора у сумм (оклад, сумма кредита)
@@ -131,7 +164,17 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
 
   // Счета параметров вида - любой валюты: счет в другой валюте backend не сохраняет (запрещающее нарушение)
   const accounts = useContractAccounts()
-  for (const a of [dep?.deposit_account, dep?.interest_account, dep?.payout_account, work?.income_account, loan?.loan_account, loan?.interest_account, loan?.payment_account]) accounts.seed(a)
+  for (const a of [
+    dep?.deposit_account, dep?.interest_account, dep?.payout_account, work?.income_account, loan?.loan_account, loan?.interest_account, loan?.payment_account,
+    vendor?.balance_account, vendor?.expense_account,
+  ]) accounts.seed(a)
+  // Счета договора с поставщиком - в валюте договора
+  const currencyAccounts = computed(() => accounts.choicesIn(currencyValue.value))
+
+  // Склады и ТМЦ шаблона поставки (загружаются, когда выбран вид «С поставщиком»)
+  const refs = useDocReferences()
+  refs.seedLocation(vendor?.location)
+  const contractCurrency = (): Currency | undefined => currencies.value.find((c) => c.id === currencyValue.value) ?? (edited?.currency?.id === currencyValue.value ? edited.currency : undefined)
 
   // Вид и валюта договора с операциями менять нельзя (правило backend; здесь только удобство)
   const locked = computed(() => !!current.value?.has_operations)
@@ -143,8 +186,21 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   // Правила напоминаний: операции - разрешенные виду договора, кроме открытия, закрытия и изменения условий
   const kindOps = useKindOperations()
   watch(kindValue, (k) => void kindOps.load(k), {immediate: true})
-  const remindOperationChoices = computed(() => kindOps.of(kindValue.value).filter((o) => !isUnplannedOperation(o.id)).map((o) => ({id: o.id, label: enumLabel('contract_operation', o)})))
+  // У договора с поставщиком напоминания - только для поставки
+  const remindOperationChoices = computed(() => kindOps.of(kindValue.value)
+    .filter((o) => !isUnplannedOperation(o.id) && (!isVendor.value || o.id === VENDOR_REMIND_OPERATION))
+    .map((o) => ({id: o.id, label: enumLabel('contract_operation', o)})))
   const rules = useRemindRules(edited?.remind_rules ?? [], tr)
+
+  // Шаблон поставки договора с поставщиком: после открытия меняется только изменением условий
+  const template = useVendorLines({
+    items: refs, currency: contractCurrency, prefix: 'vendor.template', violations, tr, editable: () => isVendor.value && !termsLocked.value,
+  })
+  template.load(vendor?.template ?? [])
+  // Баланс договора с поставщиком (у сохраненного договора)
+  const balance = computed(() => (current.value?.vendor ? vendorBalance(current.value, shell.decimalSeparator.value, tr) : undefined))
+  // Общие сообщения: нарушения без поля формы и не по строкам шаблона
+  const generalError = computed(() => violations.value.filter((v) => !(v.field in FIELD_MAP) && !template.owns(v)).map(violationText).join(' '))
   // Правило «Платежа» кредита - условие (периодичность платежей): после открытия меняется только операцией
   const ruleLocked = (row: RemindRuleRow): boolean => termsLocked.value && isLoan.value && row.operation === LOAN_PAYMENT_RULE
   // Операции для строки правил: у закрытого правила - все (только для показа), иначе без «Платежа», пока условия закрыты
@@ -183,6 +239,7 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
     if (kindValue.value === '' && kinds.value[0]) kindValue.value = kinds.value[0].id
   }
   const loadAll = (): void => void Promise.all([loadCounterparties(), loadCurrencies(), loadKinds(), accounts.load()])
+  watch(isVendor, (v) => void (v && Promise.all([refs.loadLocations(), refs.loadItems()])), {immediate: true})
 
   const sep = (): string => shell.decimalSeparator.value
   // Параметры вида уходят только у своего вида: вклад, работа, кредит
@@ -203,6 +260,14 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
       rate: rateValue(rateValueText.value, sep()), amount: parseScaled(amountValue.value, denom(), sep()), payments_count: paymentsCountValue.value.trim() || '0',
       repayment_kind_id: repaymentKindValue.value, loan_account_id: loanAccountValue.value || '0', interest_account_id: interestAccountValue.value || '0',
       payment_account_id: paymentAccountValue.value || '0', revolving: revolving.value,
+    }
+  }
+
+  function buildVendor(): ContractVendorInput | undefined {
+    if (!isVendor.value) return undefined
+    return {
+      balance_account_id: balanceAccountValue.value || '0', expense_account_id: expenseAccountValue.value || '0', location_id: locationValue.value || '0',
+      template: template.input(),
     }
   }
 
@@ -229,7 +294,7 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
     return {
       counterparty_id: counterpartyValue.value || '0', kind_id: kindValue.value, currency_id: currencyValue.value,
       date_start: dateTextToApi(dateStartValue.value, shell.dateFormat.value), date_end: dateTextToApi(dateEndValue.value, shell.dateFormat.value), note: buildNote(),
-      deposit: buildDeposit(), work: buildWork(), loan: buildLoan(),
+      deposit: buildDeposit(), work: buildWork(), loan: buildLoan(), vendor: buildVendor(),
     }
   }
 
@@ -292,6 +357,7 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
     rate, capitalization, depositAccount, interestAccount, payoutAccount, isDeposit, accounts, remindOperationChoices, ruleOperationChoices, ruleLocked, rules,
     startAmount, startAccount, startOpen, canStart,
     salary, incomeAccount, isWork, amount, paymentsCount, repaymentKind, repaymentKindChoices, loanAccount, paymentAccount, revolving, isLoan, currencyMark, digits,
+    balanceAccount, expenseAccount, location, isVendor, currencyAccounts, refs, template, balance,
     counterpartyChoices, currencyChoices, kindChoices, loadCounterparties, loadCurrencies, loadAll, buildInput, submit,
   }
 }

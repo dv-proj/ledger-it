@@ -17,7 +17,8 @@ const (
 // ContractOtherPaymentInput - значения прочего платежа по договору (комиссии, пени, штрафы, страховка) при создании и
 // изменении. ContractID нужен только при создании. Нулевой DateTime заменяется текущим моментом. Amount - больше нуля.
 // ExpenseAccountID - счет расхода (обязателен, строка Дт); AccountID - счет оплаты (contract_batch.account_id, строка
-// Кт), 0 - счет оплаты по умолчанию (Contract.OtherPaymentDefaultAccount).
+// Кт), 0 - счет оплаты по умолчанию (Contract.OtherPaymentDefaultAccount). У договора с поставщиком ExpenseAccountID = 0 -
+// счет издержек договора (Contract.OtherPaymentDefaultExpense), а счета оплаты по умолчанию нет.
 type ContractOtherPaymentInput struct {
 	ContractID       ContractID
 	DateTime         int64
@@ -39,14 +40,25 @@ func (c Contract) OtherPaymentDefaultAccount() AccountID {
 	return 0
 }
 
-// BalanceAccount возвращает счет договора, по которому считается его остаток (счет вклада или счет кредита; 0 - такого
-// нет): прочий платеж его не затрагивает.
+// OtherPaymentDefaultExpense возвращает счет расхода прочего платежа по умолчанию (0 - его нет): у договора с
+// поставщиком - счет издержек.
+func (c Contract) OtherPaymentDefaultExpense() AccountID {
+	if c.Vendor != nil {
+		return c.Vendor.ExpenseAccount.ID
+	}
+	return 0
+}
+
+// BalanceAccount возвращает счет договора, по которому считается его остаток (счет вклада, счет кредита или счет
+// баланса договора с поставщиком; 0 - такого нет): прочий платеж его не затрагивает.
 func (c Contract) BalanceAccount() AccountID {
 	switch {
 	case c.Deposit != nil:
 		return c.Deposit.DepositAccount.ID
 	case c.Loan != nil:
 		return c.Loan.LoanAccount.ID
+	case c.Vendor != nil:
+		return c.Vendor.BalanceAccount.ID
 	}
 	return 0
 }

@@ -117,7 +117,7 @@ func saveContractAmendTx(ctx context.Context, tx *sql.Tx, id ledger.ContractBatc
 // договора c по правилам диалога договора: значения без БД (ledger.ContractAmendInputViolations), счета (существуют,
 // пригодны, в валюте договора, у кредита не совпадают со счетом кредита), дату окончания не раньше последней проведенной
 // операции договора, у кредита сумму и число платежей не меньше проведенных получений и платежей (у возобновляемой
-// линии лимит не меньше текущего долга).
+// линии лимит не меньше текущего долга), у договора с поставщиком склад и строки шаблона (vendorTermsRefViolations).
 func amendTermsViolations(ctx context.Context, q dbReader, c ledger.Contract, dateTime int64,
 	terms ledger.ContractTermsInput) ([]ledger.Violation, error) {
 	vs := ledger.ContractAmendInputViolations(c, dateTime, terms)
@@ -134,6 +134,13 @@ func amendTermsViolations(ctx context.Context, q dbReader, c ledger.Contract, da
 			{id: l.InterestAccountID, field: ledger.FieldContractLoanInterestAccount},
 			{id: l.PaymentAccountID, field: ledger.FieldContractLoanPaymentAccount}})...),
 			ledger.ContractLoanTermsLimitViolations(c, *l, drawn, made)...)
+	}
+	if v := terms.Vendor; v != nil && c.Vendor != nil {
+		refVs, verr := vendorTermsRefViolations(ctx, q, c.Currency.ID, c.Vendor.BalanceAccount.ID, *v)
+		if verr != nil {
+			return nil, verr
+		}
+		accVs = append(accVs, refVs...)
 	}
 	last, err := lastPostedOperationDate(ctx, q, c.ID)
 	if err != nil {
@@ -174,6 +181,15 @@ func resolveContractTerms(ctx context.Context, q queryer, c ledger.Contract,
 	if l := t.Loan; l != nil {
 		res.Loan = &ledger.ContractLoanTerms{Rate: l.Rate, Amount: l.Amount, PaymentsCount: l.PaymentsCount, RepaymentKind: l.RepaymentKind,
 			InterestAccount: accs[len(accs)-2], PaymentAccount: accs[len(accs)-1], PaymentRule: l.PaymentRule}
+	}
+	if v := t.Vendor; v != nil {
+		vaccs, vvs, verr := checkedTermsAccounts(ctx, q, c.Currency.ID, []termsAccount{
+			{v.ExpenseAccountID, ledger.FieldContractVendorExpenseAccount, ledger.ContractAccountUnknown}})
+		if verr != nil {
+			return ledger.ContractTerms{}, nil, verr
+		}
+		vs = append(vs, vvs...)
+		res.Vendor = &ledger.ContractVendorTerms{ExpenseAccount: vaccs[0], Location: ledger.LocationRef{ID: v.LocationID}}
 	}
 	return res, vs, nil
 }
@@ -235,6 +251,9 @@ func insertAmendValues(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchI
 			l.PaymentRule.DayNo); err != nil {
 			return fmt.Errorf("insert loan values of contract amendment %d: %w", id, err)
 		}
+	}
+	if v := t.Vendor; v != nil {
+		return insertVendorAmendValues(ctx, tx, id, c.Currency.ID, *v)
 	}
 	return nil
 }
@@ -334,6 +353,11 @@ func setAmendPosted(ctx context.Context, tx *sql.Tx, id ledger.ContractBatchID, 
 		}
 	}
 	return withAutoBypass(ctx, tx, func() error {
+		// Прежние значения договора с поставщиком записываются до признака проведения: строки шаблона проведенной
+		// операции не добавляются.
+		if err := setVendorAmendOld(ctx, tx, id, old); err != nil {
+			return err
+		}
 		for _, u := range []struct {
 			query string
 			args  []any
@@ -378,6 +402,9 @@ func applyContractTerms(ctx context.Context, tx *sql.Tx, id ledger.ContractID, t
 	}
 	if l := t.Loan; l != nil {
 		return applyLoanTerms(ctx, tx, id, *l)
+	}
+	if v := t.Vendor; v != nil {
+		return applyVendorTerms(ctx, tx, id, *v)
 	}
 	return nil
 }
@@ -454,6 +481,9 @@ func loadContractAmends(ctx context.Context, q rowsQueryer, batches []ledger.Con
 		return err
 	}
 	if err = loadWorkAmends(ctx, q, in, args, amend); err != nil {
+		return err
+	}
+	if err = loadVendorAmends(ctx, q, in, args, amend); err != nil {
 		return err
 	}
 	return loadLoanAmends(ctx, q, in, args, amend)

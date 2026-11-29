@@ -76,6 +76,15 @@ const (
 	// ContractLoanPayment - автоматическая операция, создаваемая разноской платежа по кредиту: Дт счет кредита (тело) и
 	// счет расходов на проценты / Кт счет оплаты.
 	ContractLoanPayment OperationID = "contract_loan_payment"
+	// ContractVendorDelivery - автоматическая операция, создаваемая разноской поставки по договору с поставщиком: оплата
+	// и строки ТМЦ (приход на склад, списание в расход).
+	ContractVendorDelivery OperationID = "contract_vendor_delivery"
+	// ContractVendorPayment - автоматическая операция, создаваемая разноской платежа поставщику: Дт счет баланса / Кт
+	// счет-источник.
+	ContractVendorPayment OperationID = "contract_vendor_payment"
+	// ContractVendorRefund - автоматическая операция, создаваемая разноской возврата средств от поставщика: Дт счет
+	// зачисления / Кт счет баланса.
+	ContractVendorRefund OperationID = "contract_vendor_refund"
 	// AccountMovement - автоматическая операция, создаваемая разноской документа «Движение по счету»
 	// (account_movement_table): по паре проводок на строку документа - корр. счет строки и счет шапки.
 	AccountMovement OperationID = "account_movement"
@@ -118,12 +127,16 @@ var operationDescriptors = map[OperationID]operationDescriptor{
 	ContractLoanPayment:     {auto: true, plan: planGeneral},
 	AccountMovement:         {auto: true, plan: planGeneral},
 	PeriodClosing:           {auto: true, plan: planPeriodClosing, closing: true},
+	ContractVendorDelivery:  {auto: true, plan: planGeneral},
+	ContractVendorPayment:   {auto: true, plan: planGeneral},
+	ContractVendorRefund:    {auto: true, plan: planGeneral},
 }
 
 // operationOrder - порядок показа типов операций.
 var operationOrder = []OperationID{General, CurrencyExchange, InventIncome, InventTransfer, InventCorrection,
 	InventWriteoff, Purch, Sales, ContractWorkPayout, ContractDepositTopup, ContractDepositWithdraw, ContractDepositInterest,
-	ContractOtherPayment, ContractLoanDrawdown, ContractLoanPayment, AccountMovement, PeriodClosing}
+	ContractOtherPayment, ContractLoanDrawdown, ContractLoanPayment, AccountMovement, PeriodClosing, ContractVendorDelivery,
+	ContractVendorPayment, ContractVendorRefund}
 
 // Operations возвращает все типы операций, известные приложению, в порядке показа (sort_order).
 func Operations() []OperationID {

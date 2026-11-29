@@ -18,7 +18,10 @@ const locationSelect = `SELECT l.id, l.code, l.name, EXISTS (SELECT 1 FROM item_
 	        (EXISTS (SELECT 1 FROM ledger_trans x WHERE x.location_id = l.id)
 	         OR EXISTS (SELECT 1 FROM invent_journal j WHERE j.from_location_id = l.id OR j.to_location_id = l.id)
 	         OR EXISTS (SELECT 1 FROM purch_table pd WHERE pd.location_id = l.id)
-	         OR EXISTS (SELECT 1 FROM sales_table sd WHERE sd.location_id = l.id)),
+	         OR EXISTS (SELECT 1 FROM sales_table sd WHERE sd.location_id = l.id)
+	         OR EXISTS (SELECT 1 FROM contract_vendor cv WHERE cv.location_id = l.id)
+	         OR EXISTS (SELECT 1 FROM contract_vendor_delivery vd WHERE vd.location_id = l.id)
+	         OR EXISTS (SELECT 1 FROM contract_vendor_amend va WHERE va.new_location_id = l.id OR va.old_location_id = l.id)),
 	        a.id, a.full_code, a.name, c.id, c.symbol, c.name, c.denom
 	FROM location l
 	LEFT JOIN ledger_accounts a ON a.id = l.account_id

@@ -1,9 +1,9 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import * as shellApi from '@/api/shell'
-import {accountService, batchService, contractSalaryAccountService, contractService, counterpartyService, databaseService} from '@/api/rpc'
+import {accountService, batchService, contractSalaryAccountService, contractService, counterpartyService, databaseService, itemService, locationService} from '@/api/rpc'
 import {batchFocusRequest} from '@/batches/focusRequest'
-import {batch as glBatch} from '@/batches/testData'
+import {batch as glBatch, itemList, locationList} from '@/batches/testData'
 import {choose} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {useEnums} from '@/enums/store'
@@ -16,7 +16,7 @@ import ContractTab from './ContractTab.vue'
 import {postContractNewRequest} from './newRequest'
 import {
   amendOp, contract, counterparties, depositContract, depositOp, exchangeAccounts, history, kinds, loanContract, loanPayment, operations, otherPayment, payout, repaymentKinds, revolvingContract,
-  salaryAccounts, settings, states, violation,
+  salaryAccounts, settings, states, vendorContract, vendorKind, vendorPayment, delivery, violation,
 } from './testData'
 
 vi.mock('@/api/shell')
@@ -26,6 +26,8 @@ vi.mock('@/api/rpc', () => ({
   batchService: {listBatches: vi.fn(), listOperations: vi.fn()},
   counterpartyService: {listCounterparties: vi.fn()},
   contractSalaryAccountService: {listSalaryAccounts: vi.fn()},
+  locationService: {listLocations: vi.fn()},
+  itemService: {listItems: vi.fn()},
   contractService: {
     listContracts: vi.fn(), listContractKinds: vi.fn(), listContractStates: vi.fn(), listContractBatches: vi.fn(), createContract: vi.fn(), updateContract: vi.fn(),
     deleteContract: vi.fn(), createStateOperation: vi.fn(), updateStateOperation: vi.fn(), createPayout: vi.fn(), updatePayout: vi.fn(),
@@ -33,6 +35,7 @@ vi.mock('@/api/rpc', () => ({
     updateDepositOperation: vi.fn(), replaceContractRemindRules: vi.fn(), createRemindDrafts: vi.fn(), listContractRepaymentKinds: vi.fn(),
     createLoanDrawdown: vi.fn(), updateLoanDrawdown: vi.fn(), createLoanPayment: vi.fn(), updateLoanPayment: vi.fn(), createOtherPayment: vi.fn(), updateOtherPayment: vi.fn(),
     createContractAmend: vi.fn(), updateContractAmend: vi.fn(), previewLoanPayments: vi.fn(), createLoanPayments: vi.fn(),
+    createVendorDelivery: vi.fn(), updateVendorDelivery: vi.fn(), createVendorPayment: vi.fn(), updateVendorPayment: vi.fn(), getVendorDefaults: vi.fn(),
   },
 }))
 
@@ -897,6 +900,76 @@ describe('ContractTab', () => {
       await flushPromises()
       expect(titles()).toEqual(['New operation: Amend'])
       await closeTopDialog()
+    })
+  })
+
+  describe('vendor', () => {
+    const vendor = vendorContract('6')
+    const opening = history('10', {kind_id: 'vendor', posted: true})
+    const supply = delivery('11', {amount: '0', vendor_lines: [{...delivery('11').vendor_lines[0]!, amount: '2000'}]})
+    const pay = vendorPayment('12')
+    const refund = vendorPayment('13', {operation: {id: 'refund', label: 'Refund'}, amount: '500'})
+    beforeEach(() => {
+      vi.mocked(contractService.listContractKinds).mockResolvedValue({kinds: [...kinds, vendorKind]})
+      vi.mocked(contractService.listContracts).mockResolvedValue({contracts: [vendor, vendorContract('7', {balance: '5000'})]})
+      vi.mocked(contractService.listContractBatches).mockResolvedValue({batches: [opening, supply, pay, refund]})
+      vi.mocked(contractService.getVendorDefaults).mockResolvedValue({payment_account: undefined, debt: '10000', advance: '0'})
+      vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
+      vi.mocked(itemService.listItems).mockResolvedValue({items: itemList})
+    })
+
+    it('shows the vendor balance in the list highlighting a debt and the signed operation amounts', async () => {
+      const w = await mountTab()
+      const cells = rowsOf(w).map((r) => r.find('[data-test=balance]'))
+      expect(cells.map((c) => c.text())).toEqual(['-100,00 $', '50,00 $'])
+      expect(cells.map((c) => c.classes('negative'))).toEqual([true, false])
+      expect(opRowsOf(w).map((r) => r.findAll('td')[4]!.text())).toEqual(['', '20,00 $', '+100,00 $', '-5,00 $'])
+    })
+
+    it('routes each vendor operation to its editor', async () => {
+      const w = await mountTab()
+      await btn(w, 'op-new').trigger('click')
+      expect(w.findAll('[data-test=operations] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Delivery', 'Payment', 'Refund', 'Other payment', 'Amend', 'Close'])
+      await btn(w, 'op-new').trigger('click')
+      const cases: [string, string, string][] = [
+        ['delivery', 'New operation: Delivery', 'lines-sum'], ['payment', 'New operation: Payment', 'amount-mark'], ['refund', 'New operation: Refund', 'amount-mark'],
+        ['other_payment', 'New operation: Other payment', 'expense-account'], ['amend', 'New operation: Amend', 'vendor-template'],
+      ]
+      for (const [id, title, marker] of cases) {
+        await btn(w, 'op-new').trigger('click')
+        await btn(w, `op-new-${id}`).trigger('click')
+        await flushPromises()
+        expect(titles()).toEqual([title])
+        expect(document.body.querySelector(`.dialog [data-test=${marker}]`)).not.toBeNull()
+        await closeTopDialog()
+      }
+      // платеж договора с поставщиком открывается своим диалогом, а не платежом по кредиту
+      await opRowsOf(w)[2]!.trigger('dblclick')
+      await flushPromises()
+      expect(titles()).toEqual(['Operation: Payment'])
+      expect(document.body.querySelector('.dialog [data-test=body]')).toBeNull()
+      expect(dialogValue('amount')).toBe('100,00')
+      await closeTopDialog()
+      await opRowsOf(w)[1]!.trigger('dblclick')
+      await flushPromises()
+      expect(titles()).toEqual(['Operation: Delivery'])
+      await closeTopDialog()
+    })
+
+    it('duplicates a delivery and a refund', async () => {
+      vi.mocked(contractService.createVendorPayment).mockResolvedValue({batch: vendorPayment('20'), violations: []})
+      const w = await mountTab()
+      await opRowsOf(w)[3]!.trigger('click')
+      expect(isDisabled(w, ['op-duplicate'])).toEqual([false])
+      await pressOps(w, 'F6', {ctrlKey: true})
+      expect(titles()).toEqual(['New operation: Refund'])
+      expect(contractService.getVendorDefaults).not.toHaveBeenCalled()
+      await submitDialog()
+      expect(contractService.createVendorPayment).toHaveBeenCalledWith({
+        contract_id: '6', operation_id: 'refund', payment: expect.objectContaining({account_id: '4', amount: '500'}),
+      })
+      await opRowsOf(w)[1]!.trigger('click')
+      expect(isDisabled(w, ['op-duplicate'])).toEqual([false])
     })
   })
 })

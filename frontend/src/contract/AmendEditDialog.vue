@@ -8,16 +8,18 @@ import DateTimeField from '@/components/DateTimeField.vue'
 import FormField from '@/components/FormField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
 import {useShell} from '@/shell/store'
-import type {TermKey} from './amend'
+import type {TermKey, TermsText} from './amend'
 import {useAmendForm} from './amendForm'
 import {enumLabel} from './labels'
 import OperationDialog from './OperationDialog.vue'
 import {AMEND_OPERATION} from './operationRows'
 import {RATE_DIGITS} from './rate'
 import {REMIND_DAY_MAX} from './remindRules'
+import VendorLinesGrid from './VendorLinesGrid.vue'
 
 // Редактор «Изменения условий» договора: дата-время, примечание и таблица условий своего вида - текущее значение и новое,
-// измененные подсвечиваются; проведенная операция показывает «прежнее -> новое» только для чтения
+// измененные подсвечиваются; проведенная операция показывает «прежнее -> новое» только для чтения.
+// У договора с поставщиком шаблон поставки - таблица строк под таблицей условий
 const props = withDefaults(defineProps<{ contract: Contract; batch?: ContractBatch }>(), {batch: undefined})
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
@@ -32,15 +34,16 @@ const title = computed(() => tr(titleKey.value, {operation: operationLabel.value
 const noneLabel = computed(() => tr('picker.not_set'))
 const shownColumn = computed(() => tr(viewOnly.value ? 'contract.amend.column.old' : 'contract.amend.column.current'))
 
-type AccountKey = 'interest_account' | 'payout_account' | 'income_account' | 'payment_account'
-const ACCOUNT_KEYS: readonly TermKey[] = ['interest_account', 'payout_account', 'income_account', 'payment_account']
+type AccountKey = 'interest_account' | 'payout_account' | 'income_account' | 'payment_account' | 'expense_account'
+const ACCOUNT_KEYS: readonly TermKey[] = ['interest_account', 'payout_account', 'income_account', 'payment_account', 'expense_account']
 const isAccount = (k: TermKey): k is AccountKey => ACCOUNT_KEYS.includes(k)
 const browseAccount = (key: AccountKey): Promise<void> => browse('accounts', form.accounts.load, (id) => form.setValue(key, id))
+const browseLocation = (): Promise<void> => browse('locations', form.refs.loadLocations, (id) => form.setValue('location', id))
 const textValue = (k: TermKey): string => {
-  const v = values[k]
+  const v = k in values ? values[k as keyof TermsText] : ''
   return typeof v === 'string' ? v : ''
 }
-const setText = (k: Exclude<TermKey, 'capitalization'>, v: string): void => form.setValue(k, v)
+const setText = (k: Exclude<keyof TermsText, 'capitalization'>, v: string): void => form.setValue(k, v)
 </script>
 
 <template>
@@ -93,7 +96,10 @@ const setText = (k: Exclude<TermKey, 'capitalization'>, v: string): void => form
             <option value="">{{ noneLabel }}</option>
             <option v-for="p in form.periodChoices.value" :key="p.id" :value="p.id">{{ p.label }}</option>
           </select>
-          <PickerSelect v-else-if="isAccount(row.key)" :model-value="textValue(row.key)" state-key="account" :options="form.accounts.choices.value" :empty-label="noneLabel" browsable
+          <PickerSelect v-else-if="row.key === 'location'" :model-value="values.location" state-key="location" :options="form.refs.locationChoices.value" :empty-label="noneLabel" browsable
+                        :aria-label="row.label" :invalid="!!errors.location" data-test="input" @update:model-value="setText('location', $event)" @browse="browseLocation"/>
+          <span v-else-if="row.key === 'template'" class="computed" data-test="input">{{ form.templateNewText.value }}</span>
+          <PickerSelect v-else-if="isAccount(row.key)" :model-value="textValue(row.key)" state-key="account" :options="form.accountChoices.value" :empty-label="noneLabel" browsable
                         :aria-label="row.label" :invalid="!!errors[row.key]" data-test="input" @update:model-value="setText(row.key, $event)"
                         @browse="isAccount(row.key) && browseAccount(row.key)"/>
           <p v-if="errors[row.key]" class="cell-error" role="alert" data-test="term-error">{{ errors[row.key] }}</p>
@@ -101,6 +107,11 @@ const setText = (k: Exclude<TermKey, 'capitalization'>, v: string): void => form
       </tr>
       </tbody>
     </table>
+    <fieldset v-if="form.isVendor" class="block" data-test="vendor-template">
+      <legend>{{ tr('contract.vendor.field.template') }}</legend>
+      <VendorLinesGrid :lines="form.template" :item-choices="form.refs.itemChoiceList.value" :item-text="form.refs.itemText" :load-items="form.refs.loadItems" :tr="tr" :readonly="viewOnly"/>
+      <p class="sum" data-test="template-sum">{{ tr('contract.vendor.field.amount_sum') }}: {{ form.template.sumText.value }}</p>
+    </fieldset>
   </OperationDialog>
 </template>
 
@@ -114,4 +125,7 @@ const setText = (k: Exclude<TermKey, 'capitalization'>, v: string): void => form
 .terms tr.changed td { background: var(--hover); }
 .terms select, .terms .count { width: 100%; }
 .cell-error { margin: 2px 0 0; font-size: 12px; color: var(--danger); }
+.computed { color: var(--text-disabled); }
+.block { margin: 8px 0 0; padding: 4px 8px 6px; border: 1px solid var(--border); }
+.sum { margin: 4px 0 0; }
 </style>

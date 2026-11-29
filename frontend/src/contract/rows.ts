@@ -18,8 +18,11 @@ export interface ContractRow {
   dateEnd: string
   // незакрытый договор с датой окончания раньше сегодняшней: дата окончания выделяется
   overdue: boolean
-  // остаток вклада или долг по кредиту с символом валюты; у договоров других видов пусто
+  // остаток вклада, долг по кредиту или баланс договора с поставщиком (больше 0 - аванс, меньше 0 - долг) с символом валюты;
+  // у договоров других видов пусто
   balance: string
+  // долг перед поставщиком (отрицательный баланс договора с поставщиком): остаток выделяется
+  debt: boolean
   // доступный остаток возобновляемой кредитной линии (лимит минус долг) с символом валюты; у других договоров пусто
   available: string
   // доступный остаток отрицателен: долг сверх лимита
@@ -54,7 +57,8 @@ function contractRow(c: Contract, rate: string | undefined, fmt: ContractRowForm
     dateStart: apiDateText(c.date_start, fmt.dateFormat),
     dateEnd: apiDateText(c.date_end, fmt.dateFormat),
     overdue: isOverdue(c, fmt.today),
-    balance: rate !== undefined ? formatMoney(c.balance, c.currency, fmt.decimalSeparator) : '',
+    balance: rate !== undefined || c.vendor ? formatMoney(c.balance, c.currency, fmt.decimalSeparator) : '',
+    debt: !!c.vendor && c.balance.startsWith('-'),
     available: c.loan?.revolving ? formatMoney(c.available, c.currency, fmt.decimalSeparator) : '',
     overLimit: !!c.loan?.revolving && c.available.startsWith('-'),
     rate: rate !== undefined ? `${rateText(rate, fmt.decimalSeparator)} %` : '',

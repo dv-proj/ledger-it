@@ -13,9 +13,10 @@ import {useShell} from '@/shell/store'
 import {useContractForm} from './contractForm'
 import {RATE_DIGITS} from './rate'
 import {REMIND_DAY_MAX, REMIND_PERIODS, type RemindRuleRow} from './remindRules'
+import VendorLinesGrid from './VendorLinesGrid.vue'
 
 // Редактор договора: создание (contract не задан; kind - вид нового договора) или изменение; у договора с операциями вид и валюта закрыты.
-// Каркас общий; у вклада, работы и кредита свои блоки параметров; блок «Напоминания» - у всех видов.
+// Каркас общий; у вклада, работы, кредита и договора с поставщиком свои блоки параметров; блок «Напоминания» - у всех видов.
 // После открытия договора условия только для чтения (меняются операцией «Изменение условий»), меняются примечание и напоминания
 const props = withDefaults(defineProps<{ contract?: Contract; kind?: string }>(), {contract: undefined, kind: ''})
 // saved - id договора после сохранения (по нему список выбирает строку)
@@ -50,6 +51,9 @@ const setIncomeAccount = (id: string): void => void (form.incomeAccount.value = 
 const setLoanAccount = (id: string): void => void (form.loanAccount.value = id)
 const setPaymentAccount = (id: string): void => void (form.paymentAccount.value = id)
 const setStartAccount = (id: string): void => void (form.startAccount.value = id)
+const setBalanceAccount = (id: string): void => void (form.balanceAccount.value = id)
+const setExpenseAccount = (id: string): void => void (form.expenseAccount.value = id)
+const browseLocation = (): Promise<void> => browse('locations', form.refs.loadLocations, (id) => (form.location.value = id))
 
 form.loadAll()
 
@@ -206,6 +210,32 @@ function onKeydown(e: KeyboardEvent): void {
         <p class="block-hint" data-test="payment-rule-hint">{{ tr('contract.loan.hint.payment_rule') }}</p>
       </fieldset>
 
+      <fieldset v-if="form.isVendor.value" class="block" data-test="vendor-block">
+        <legend>{{ tr('contract.vendor.title') }}</legend>
+        <FormField v-if="form.balance.value" :label="tr('contract.vendor.field.balance')" :hint="tr('contract.vendor.hint.balance')">
+          <span :class="{negative: form.balance.value.debt}" data-test="vendor-balance">{{ form.balance.value.text }}</span>
+        </FormField>
+        <FormField v-slot="f" :label="tr('contract.vendor.field.balance_account')" :error="errors.balance_account" :hint="tr('contract.vendor.hint.balance_account')">
+          <PickerSelect :id="f.id" v-model="form.balanceAccount.value" state-key="account" :options="form.currencyAccounts.value" :empty-label="noneLabel" browsable :disabled="locked || termsLocked"
+                        :invalid="f.invalid" :described-by="f.describedBy" data-test="balance-account" @browse="browseAccount(setBalanceAccount)"/>
+        </FormField>
+        <FormField v-slot="f" :label="tr('contract.vendor.field.expense_account')" :error="errors.expense_account" :hint="tr('contract.vendor.hint.expense_account')">
+          <PickerSelect :id="f.id" v-model="form.expenseAccount.value" state-key="account" :options="form.currencyAccounts.value" :empty-label="noneLabel" browsable :disabled="termsLocked"
+                        :invalid="f.invalid" :described-by="f.describedBy" data-test="expense-account" @browse="browseAccount(setExpenseAccount)"/>
+        </FormField>
+        <FormField v-slot="f" :label="tr('contract.vendor.field.location')" :error="errors.location">
+          <PickerSelect :id="f.id" v-model="form.location.value" state-key="location" :options="form.refs.locationChoices.value" :empty-label="noneLabel" browsable :disabled="termsLocked"
+                        :invalid="f.invalid" :described-by="f.describedBy" data-test="location" @browse="browseLocation"/>
+        </FormField>
+        <p class="block-caption">{{ tr('contract.vendor.field.template') }}</p>
+        <VendorLinesGrid :lines="form.template" :item-choices="form.refs.itemChoiceList.value" :item-text="form.refs.itemText" :load-items="form.refs.loadItems" :tr="tr"
+                         :readonly="termsLocked"/>
+        <FormField :label="tr('contract.vendor.field.amount_sum')">
+          <span data-test="amount-sum">{{ form.template.sumText.value }}</span>
+        </FormField>
+        <p class="block-hint">{{ tr('contract.vendor.hint.remind') }}</p>
+      </fieldset>
+
       <fieldset class="block" data-test="remind-block">
         <legend>{{ tr('contract.remind.title') }}</legend>
         <table v-grid-nav class="grid">
@@ -271,6 +301,8 @@ ul.general-error { padding-left: 18px; }
 .mark { color: var(--text-disabled); }
 .count { width: 8em; }
 .block-hint { margin: 4px 0 0; font-size: 12px; color: var(--text-disabled); }
+.block-caption { margin: 6px 0 2px; }
+.negative { color: var(--danger); }
 .terms-locked { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; color: var(--text-disabled); }
 .terms-locked .btn { flex: none; }
 .check { justify-self: start; margin-top: 5px; }

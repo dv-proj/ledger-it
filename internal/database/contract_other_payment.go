@@ -12,7 +12,8 @@ import (
 // его допускает, в одной транзакции. Сохраняются шапка (счет оплаты - contract_batch.account_id) и две строки
 // (ledger.ContractOtherPaymentLines: Дт счет расхода / Кт счет оплаты) с контрагентом договора (банком); в проводку он
 // попадает только по счету, который ведется по контрагентам. Счет оплаты по умолчанию - Contract.OtherPaymentDefaultAccount
-// (у вклада - счет зачисления, у кредита - счет оплаты). Нарушения: момент (error.contract_date_invalid) и его границы
+// (у вклада - счет зачисления, у кредита - счет оплаты; у договора с поставщиком его нет, а счет расхода по умолчанию -
+// счет издержек договора). Нарушения: момент (error.contract_date_invalid) и его границы
 // (error.contract_date_out_of_range), сумма (error.contract_amount_invalid), счет расхода не выбран
 // (error.contract_expense_account_required) или совпадает со счетом оплаты
 // (error.contract_expense_account_same_as_payment), вид договора не допускает операцию
@@ -89,6 +90,9 @@ func saveOtherPaymentTx(ctx context.Context, tx *sql.Tx, id ledger.ContractBatch
 	}
 	if in.DateTime == 0 {
 		in.DateTime = FormatDateTime(now())
+	}
+	if in.ExpenseAccountID == 0 {
+		in.ExpenseAccountID = contract.OtherPaymentDefaultExpense()
 	}
 	vs = append(vs, ledger.ContractOtherPaymentInputViolations(in)...)
 	if ledger.ValidDateTime(in.DateTime) {

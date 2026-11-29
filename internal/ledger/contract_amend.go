@@ -3,6 +3,7 @@ package ledger
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 )
 
@@ -92,6 +93,7 @@ type ContractTerms struct {
 	Deposit *ContractDepositTerms
 	Work    *ContractWork
 	Loan    *ContractLoanTerms
+	Vendor  *ContractVendorTerms
 }
 
 // ContractTermsInput - новые условия договора при сохранении изменения условий. Блок своего вида необязателен: nil -
@@ -101,6 +103,7 @@ type ContractTermsInput struct {
 	Deposit *ContractDepositTermsInput
 	Work    *ContractWorkInput
 	Loan    *ContractLoanTermsInput
+	Vendor  *ContractVendorTermsInput
 }
 
 // ContractAmend - значения изменения условий: New - новые (ввел пользователь), Old - условия договора до проведения
@@ -135,6 +138,9 @@ func (c Contract) Terms() ContractTerms {
 		t.Loan = &ContractLoanTerms{Rate: l.Rate, Amount: l.Amount, PaymentsCount: l.PaymentsCount, RepaymentKind: l.RepaymentKind,
 			InterestAccount: l.InterestAccount, PaymentAccount: l.PaymentAccount, PaymentRule: rule}
 	}
+	if v := c.Vendor; v != nil {
+		t.Vendor = vendorTermsOf(*v)
+	}
 	return t
 }
 
@@ -152,6 +158,10 @@ func (t ContractTerms) Input() ContractTermsInput {
 		in.Loan = &ContractLoanTermsInput{Rate: l.Rate, Amount: l.Amount, PaymentsCount: l.PaymentsCount, RepaymentKind: l.RepaymentKind,
 			InterestAccountID: l.InterestAccount.ID, PaymentAccountID: l.PaymentAccount.ID, PaymentRule: l.PaymentRule}
 	}
+	if v := t.Vendor; v != nil {
+		in.Vendor = &ContractVendorTermsInput{ExpenseAccountID: v.ExpenseAccount.ID, LocationID: v.Location.ID,
+			Template: vendorLineInputs(v.Template)}
+	}
 	return in
 }
 
@@ -159,11 +169,11 @@ func (t ContractTerms) Input() ContractTermsInput {
 func (t ContractTerms) Same(u ContractTerms) bool {
 	a, b := t.Input(), u.Input()
 	if a.DateEnd != b.DateEnd || (a.Deposit == nil) != (b.Deposit == nil) || (a.Work == nil) != (b.Work == nil) ||
-		(a.Loan == nil) != (b.Loan == nil) {
+		(a.Loan == nil) != (b.Loan == nil) || (a.Vendor == nil) != (b.Vendor == nil) {
 		return false
 	}
 	return (a.Deposit == nil || *a.Deposit == *b.Deposit) && (a.Work == nil || *a.Work == *b.Work) &&
-		(a.Loan == nil || *a.Loan == *b.Loan)
+		(a.Loan == nil || *a.Loan == *b.Loan) && (a.Vendor == nil || a.Vendor.same(*b.Vendor))
 }
 
 // Completed возвращает новые условия для договора c: блок вида договора, не заданный в t, заполняется текущими
@@ -186,6 +196,11 @@ func (t ContractTermsInput) Completed(c Contract) ContractTermsInput {
 		res.Loan = t.Loan
 		if res.Loan == nil {
 			res.Loan = cur.Loan
+		}
+	case ContractKindVendor:
+		res.Vendor = t.Vendor
+		if res.Vendor == nil {
+			res.Vendor = cur.Vendor
 		}
 	}
 	return res
@@ -246,6 +261,9 @@ func ContractAmendInputViolations(c Contract, dateTime int64, terms ContractTerm
 			{l.InterestAccountID, FieldContractLoanInterestAccount}, {l.PaymentAccountID, FieldContractLoanPaymentAccount}})...)
 		vs = append(vs, loanPaymentRuleViolations(l.PaymentRule, c.DateStart)...)
 	}
+	if v := terms.Vendor; v != nil {
+		vs = append(vs, vendorTermsViolations(v.ExpenseAccountID, v.Template)...)
+	}
 	return vs
 }
 
@@ -292,6 +310,12 @@ func LockedTermsViolations(cur Contract, in ContractInput) []Violation {
 		lock(l.LoanAccountID != c.LoanAccount.ID, FieldContractLoanAccount)
 		lock(l.InterestAccountID != c.InterestAccount.ID, FieldContractLoanInterestAccount)
 		lock(l.PaymentAccountID != c.PaymentAccount.ID, FieldContractLoanPaymentAccount)
+	}
+	if v, c := in.Vendor, cur.Vendor; v != nil && c != nil {
+		lock(v.BalanceAccountID != c.BalanceAccount.ID, FieldContractVendorBalanceAccount)
+		lock(v.ExpenseAccountID != c.ExpenseAccount.ID, FieldContractVendorExpenseAccount)
+		lock(v.LocationID != c.Location.ID, FieldContractVendorLocation)
+		lock(!slices.Equal(v.Template, vendorLineInputs(c.Template)), FieldContractVendorTemplate)
 	}
 	return vs
 }

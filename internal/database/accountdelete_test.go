@@ -177,12 +177,42 @@ func addLoanAmend(t *testing.T, env *testEnv) {
 	})
 }
 
+// addVendorContract добавляет договор с поставщиком (в тестовых данных его нет) с проведенным изменением условий, чтобы
+// перенос затронул и contract_vendor, и contract_vendor_amend. Счет баланса - первый счет активов, счет издержек - первый
+// счет издержек в валюте договора.
+func addVendorContract(t *testing.T, env *testEnv) {
+	t.Helper()
+	env.inTx(func(tx *sql.Tx) {
+		for _, q := range []string{`INSERT INTO ledger_auto_bypass (id) VALUES (1)`,
+			`INSERT INTO contract_table (counterparty_id, kind_id, state_id, currency_id)
+			 SELECT min(id), 'vendor', 'open', (SELECT default_currency_id FROM settings) FROM counterparty`,
+			`INSERT INTO contract_vendor (contract_id, currency_id, balance_account_id, expense_account_id)
+			 SELECT d.id, d.currency_id,
+			   (SELECT min(id) FROM ledger_accounts WHERE account_kind_id = 'assets' AND is_virtual = 0 AND currency_id = d.currency_id),
+			   (SELECT min(id) FROM ledger_accounts WHERE account_kind_id = 'expenses' AND is_virtual = 0 AND currency_id = d.currency_id)
+			 FROM contract_table d WHERE d.kind_id = 'vendor'`,
+			`INSERT INTO contract_batch (contract_id, kind_id, currency_id, operation_id, date_time, posted)
+			 SELECT id, 'vendor', currency_id, 'amend', 20260110100000, 0 FROM contract_table WHERE kind_id = 'vendor'`,
+			`INSERT INTO contract_amend (batch_id) VALUES (last_insert_rowid())`,
+			`INSERT INTO contract_vendor_amend (batch_id, currency_id, new_expense_account_id, old_expense_account_id)
+			 SELECT (SELECT max(batch_id) FROM contract_amend), v.currency_id, v.expense_account_id, v.expense_account_id
+			 FROM contract_vendor v`,
+			`UPDATE contract_batch SET posted = 1 WHERE id = (SELECT max(batch_id) FROM contract_amend)`,
+			`DELETE FROM ledger_auto_bypass`} {
+			if _, err := tx.ExecContext(env.ctx, q); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+		}
+	})
+}
+
 // На тестовых данных каждая ссылка на счет переносится на новый счет того же вида и валюты: число строк каждой ссылки
 // переходит к целевому счету целиком, проводки не теряются, остаток и складские остатки переходят, субсчета
 // переподчиняются.
 func TestDeleteAccountMovesEveryReference(t *testing.T) {
 	env := accountEnv(t)
 	addLoanAmend(t, env)
+	addVendorContract(t, env)
 	totals := `SELECT (SELECT count(*) || '/' || sum(amount) FROM ledger_trans) || '|' ||
 	  (SELECT count(*) || '/' || sum(posted) FROM ledger_batch) || '|' ||
 	  (SELECT group_concat(c || ':' || s, ',') FROM (SELECT currency_id AS c, sum(balance) AS s FROM ledger_accounts

@@ -143,7 +143,7 @@ func RemindRulesViolations(kind ContractKindID, rules []ContractRemindRuleInput)
 			}
 			termsOf[r.Operation] = true
 		}
-		if !r.Operation.Plannable() || !kind.AllowsOperation(r.Operation) {
+		if !kind.Remindable(r.Operation) {
 			vs = append(vs, contractViolation(field("operation_id"), KeyRemindOperationInvalid,
 				fmt.Sprintf("rule %d: operation %q cannot be planned for contract kind %q", i, r.Operation, kind),
 				map[string]string{"kind_id": string(kind), FieldBatchOperationID: string(r.Operation)}))

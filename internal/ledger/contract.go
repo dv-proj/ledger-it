@@ -89,11 +89,13 @@ const (
 	ContractKindDeposit ContractKindID = "deposit"
 	// ContractKindLoan - вид «Кредит».
 	ContractKindLoan ContractKindID = "loan"
+	// ContractKindVendor - вид «С поставщиком».
+	ContractKindVendor ContractKindID = "vendor"
 )
 
 // ContractKinds возвращает виды договоров в порядке показа.
 func ContractKinds() []ContractKindID {
-	return []ContractKindID{ContractKindWork, ContractKindDeposit, ContractKindLoan}
+	return []ContractKindID{ContractKindWork, ContractKindDeposit, ContractKindLoan, ContractKindVendor}
 }
 
 // NameKey возвращает ключ перевода названия вида договора.
@@ -111,6 +113,9 @@ func (k ContractKindID) Operations() []ContractOperationID {
 	case ContractKindLoan:
 		return []ContractOperationID{ContractOpOpen, ContractOpClose, ContractOpAmend, ContractOpDrawdown, ContractOpPayment,
 			ContractOpOtherPayment}
+	case ContractKindVendor:
+		return []ContractOperationID{ContractOpOpen, ContractOpClose, ContractOpAmend, ContractOpDelivery, ContractOpPayment,
+			ContractOpRefund, ContractOpOtherPayment}
 	}
 	return nil
 }
@@ -135,6 +140,10 @@ func ContractLedgerLinks() []ContractLedgerLink {
 		{ContractKindLoan, ContractOpDrawdown, ContractLoanDrawdown},
 		{ContractKindLoan, ContractOpPayment, ContractLoanPayment},
 		{ContractKindLoan, ContractOpOtherPayment, ContractOtherPayment},
+		{ContractKindVendor, ContractOpDelivery, ContractVendorDelivery},
+		{ContractKindVendor, ContractOpPayment, ContractVendorPayment},
+		{ContractKindVendor, ContractOpRefund, ContractVendorRefund},
+		{ContractKindVendor, ContractOpOtherPayment, ContractOtherPayment},
 	}
 }
 
@@ -186,12 +195,18 @@ const (
 	// ContractOpPayment - платеж по кредиту: Дт счет кредита (тело) и Дт счет расходов на проценты (проценты) / Кт счет
 	// оплаты (итог).
 	ContractOpPayment ContractOperationID = "payment"
+	// ContractOpDelivery - поставка по договору с поставщиком: оплата (Дт счет баланса / Кт счет оплаты) и строки ТМЦ
+	// (приход на склад или в расход / Кт счет баланса).
+	ContractOpDelivery ContractOperationID = "delivery"
+	// ContractOpRefund - возврат средств от поставщика: Дт счет зачисления / Кт счет баланса.
+	ContractOpRefund ContractOperationID = "refund"
 )
 
 // ContractOperations возвращает все операции договоров в порядке показа.
 func ContractOperations() []ContractOperationID {
 	return []ContractOperationID{ContractOpOpen, ContractOpClose, ContractOpAmend, ContractOpPayout, ContractOpTopup,
-		ContractOpWithdraw, ContractOpInterest, ContractOpOtherPayment, ContractOpDrawdown, ContractOpPayment}
+		ContractOpWithdraw, ContractOpInterest, ContractOpOtherPayment, ContractOpDrawdown, ContractOpPayment, ContractOpDelivery,
+		ContractOpRefund}
 }
 
 // IsHeaderOnly сообщает, что операция - шапка без строк, счета и проводок главной книги (открытие, закрытие, изменение
@@ -204,10 +219,12 @@ func (o ContractOperationID) IsHeaderOnly() bool {
 // строками).
 func (o ContractOperationID) Plannable() bool { return o != "" && !o.IsHeaderOnly() }
 
-// HasAmount сообщает, что строки операции строит код по ее сумме (операции вклада и кредита, прочий платеж):
-// ContractBatch.Amount - сумма дебетовых строк (у платежа по кредиту - итог: тело и проценты).
+// HasAmount сообщает, что строки операции строит код по ее сумме (операции вклада и кредита, прочий платеж, платеж,
+// возврат и оплата поставки договора с поставщиком): ContractBatch.Amount - сумма дебетовых строк (у платежа по кредиту
+// - итог: тело и проценты, у поставки - сумма оплаты).
 func (o ContractOperationID) HasAmount() bool {
-	return o.IsDepositOperation() || o.IsLoanOperation() || o == ContractOpOtherPayment
+	return o.IsDepositOperation() || o.IsLoanOperation() || o == ContractOpOtherPayment || o == ContractOpRefund ||
+		o == ContractOpDelivery
 }
 
 // IsLoanOperation сообщает, что операция - получение кредита или платеж по кредиту (операция вида «Кредит»
@@ -303,8 +320,12 @@ type Contract struct {
 	Work *ContractWork
 	// Loan - реквизиты кредита; nil у договоров других видов.
 	Loan *ContractLoan
+	// Vendor - реквизиты договора с поставщиком; nil у договоров других видов.
+	Vendor *ContractVendor
 	// Balance - остаток договора: у вклада - сумма проведенных строк по счету вклада, у кредита - остаток долга (сумма
-	// проведенных строк по счету кредита с обратным знаком); 0 у договоров других видов.
+	// проведенных строк по счету кредита с обратным знаком), у договора с поставщиком - остаток счета баланса по всем
+	// проведенным проводкам (по контрагенту договора, если счет ведется по контрагентам) со знаком проводки: больше 0 -
+	// аванс, меньше 0 - долг; 0 у договоров других видов.
 	Balance Amount
 	// RemindRules - правила периодичности напоминаний по операциям договора.
 	RemindRules []ContractRemindRule
@@ -336,6 +357,8 @@ type ContractInput struct {
 	Deposit        *ContractDepositInput
 	Work           *ContractWorkInput
 	Loan           *ContractLoanInput
+	// Vendor - реквизиты договора с поставщиком: обязательны у вида «С поставщиком».
+	Vendor *ContractVendorInput
 }
 
 // ContractStateOperationInput - значения операции открытия или закрытия договора (операции, меняющей состояние
@@ -403,7 +426,10 @@ type ContractBatch struct {
 	ExpenseAccount InventAccount
 	// Amend - значения изменения условий; nil у остальных операций.
 	Amend *ContractAmend
-	Lines []ContractLine
+	// VendorLines и Location - строки ТМЦ по порядку ввода и склад получения поставки; пусто у остальных операций.
+	VendorLines []ContractVendorLine
+	Location    LocationRef
+	Lines       []ContractLine
 }
 
 // ContractBatchFilter - фильтр списка операций договоров; нулевые значения - без ограничения.

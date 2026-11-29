@@ -55,7 +55,7 @@ func TestContractsThroughShell(t *testing.T) {
 	sh := env.shell
 
 	kinds, err := sh.ListContractKinds(ctx)
-	if err != nil || len(kinds) != 3 || kinds[0].ID != ledger.ContractKindWork {
+	if err != nil || len(kinds) != 4 || kinds[0].ID != ledger.ContractKindWork {
 		t.Fatalf("kinds = %+v, err = %v", kinds, err)
 	}
 	if states, err := sh.ListContractStates(ctx); err != nil || len(states) != 3 {

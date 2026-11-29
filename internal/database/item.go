@@ -20,7 +20,10 @@ const itemSelect = `SELECT i.id, ifnull(i.sku, ''), i.name, g.id, g.full_code, g
 	        (EXISTS (SELECT 1 FROM ledger_trans x WHERE x.item_id = i.id)
 	         OR EXISTS (SELECT 1 FROM invent_trans y WHERE y.item_id = i.id)
 	         OR EXISTS (SELECT 1 FROM purch_line pl WHERE pl.item_id = i.id)
-	         OR EXISTS (SELECT 1 FROM sales_line sl WHERE sl.item_id = i.id))
+	         OR EXISTS (SELECT 1 FROM sales_line sl WHERE sl.item_id = i.id)
+	         OR EXISTS (SELECT 1 FROM contract_vendor_template vt WHERE vt.item_id = i.id)
+	         OR EXISTS (SELECT 1 FROM contract_vendor_line vl WHERE vl.item_id = i.id)
+	         OR EXISTS (SELECT 1 FROM contract_vendor_amend_line va WHERE va.item_id = i.id))
 	FROM item i
 	JOIN item_group g ON g.id = i.item_group_id
 	JOIN item_type t ON t.id = i.item_type_id

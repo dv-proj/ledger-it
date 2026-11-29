@@ -13,7 +13,7 @@ import OperationDialog from './OperationDialog.vue'
 import {OTHER_PAYMENT_OPERATION} from './operationRows'
 import {useOtherPaymentForm} from './otherPaymentForm'
 
-// Редактор «Прочего платежа» по вкладу или кредиту: создание (batch не задана; copy - копия образца), изменение непроведенного или просмотр проведенного
+// Редактор «Прочего платежа» по вкладу, кредиту или договору с поставщиком: создание (batch не задана; copy - копия образца), изменение непроведенного или просмотр проведенного
 const props = withDefaults(defineProps<{ contract: Contract; batch?: ContractBatch; copy?: OperationCopy }>(), {batch: undefined, copy: undefined})
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
@@ -50,7 +50,7 @@ const browseAccount = (): Promise<void> => browse('accounts', form.accounts.load
       <PickerSelect v-else :id="f.id" :model-value="form.expenseAccount.value" state-key="account" :options="form.accounts.choices.value" :empty-label="noneLabel" browsable
                     :invalid="f.invalid" :described-by="f.describedBy" data-test="expense-account" @update:model-value="form.setExpenseAccount($event)" @browse="browseExpense"/>
     </FormField>
-    <FormField v-slot="f" :label="tr('contract.other_payment.field.account')" :error="errors.account_id" :hint="viewOnly ? undefined : tr('contract.other_payment.hint.account')">
+    <FormField v-slot="f" :label="tr('contract.other_payment.field.account')" :error="errors.account_id" :hint="viewOnly || !form.hasDefaultAccount ? undefined : tr('contract.other_payment.hint.account')">
       <span v-if="viewOnly" data-test="account">{{ form.accountText(form.account.value, form.emptyLabel.value) }}</span>
       <PickerSelect v-else :id="f.id" :model-value="form.account.value" state-key="account" :options="form.accounts.choices.value" :empty-label="form.emptyLabel.value" browsable
                     :invalid="f.invalid" :described-by="f.describedBy" data-test="account" @update:model-value="form.setAccount($event)" @browse="browseAccount"/>

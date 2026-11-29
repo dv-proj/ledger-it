@@ -38,6 +38,9 @@ var postingHandlers = map[ledger.OperationID]postingHandler{
 	ledger.ContractLoanPayment:     balanceHandler{},
 	ledger.AccountMovement:         balanceHandler{},
 	ledger.PeriodClosing:           balanceHandler{},
+	ledger.ContractVendorDelivery:  balanceHandler{},
+	ledger.ContractVendorPayment:   balanceHandler{},
+	ledger.ContractVendorRefund:    balanceHandler{},
 }
 
 // balanceHandler - общая операция: остаток счета каждой проводки (в том числе по торговому счету) меняется

@@ -31,6 +31,12 @@ import (
 // больше суммы кредита (error.contract_loan_amount_exceeded), у платежа тело не больше остатка долга
 // (error.contract_loan_body_exceeds_debt).
 //
+// Поставка по договору с поставщиком разносится: договор открыт, есть строка с суммой больше нуля, при оплате выбран
+// счет оплаты, при товаре - склад со счетом в валюте договора; проводки - оплата (Дт счет баланса / Кт счет оплаты),
+// товар (Дт счет склада / Кт счет баланса с приходом на склад; «сразу в расход» - еще списание на счет издержек), услуга
+// (Дт счет издержек / Кт счет баланса). Платеж поставщику и возврат средств разносятся как операция вклада. Закрытие
+// договора с поставщиком требует нулевого баланса (error.contract_vendor_balance_not_zero).
+//
 // Изменение условий (без проводок): договор открыт, операция позже последнего проведенного изменения условий
 // (error.contract_amend_before_last), хотя бы одно новое значение отличается от текущего (error.contract_amend_no_changes),
 // новые значения проходят проверки диалога договора, а договор с новыми условиями - все правила сохранения договора
@@ -122,6 +128,8 @@ func changeContractBatchPostingTx(ctx context.Context, tx *sql.Tx, id ledger.Con
 		vs, err = changeStateOperationPosting(ctx, tx, cur, contract, post)
 	case cur.Operation.ID == ledger.ContractOpAmend:
 		vs, err = changeAmendPosting(ctx, tx, cur, contract, post)
+	case post && cur.Operation.ID == ledger.ContractOpDelivery:
+		vs, err = postVendorDelivery(ctx, tx, cur, contract)
 	case post && cur.Operation.ID.HasAmount():
 		vs, err = postAmountOperation(ctx, tx, cur, contract)
 	case post:
@@ -151,9 +159,9 @@ func postPayout(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch, contr
 // postContractLedger разносит операцию cur договора contract со строками в главную книгу: создает и проводит операцию
 // главной книги с проводками lines(required) и проставляет ledger_batch_id вместе с posted. Тип операции главной книги
 // берется из связи вида договора и операции (contract_kind_operation); required - действующий признак "вести по
-// контрагентам" счетов операции. Возвращает нарушения проведения.
+// контрагентам" счетов операции (и счетов extra, которых нет в строках операции). Возвращает нарушения проведения.
 func postContractLedger(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatch, contract ledger.Contract,
-	lines func(required map[ledger.AccountID]bool) []ledger.BatchLineInput) (vs []ledger.Violation, err error) {
+	lines func(required map[ledger.AccountID]bool) []ledger.BatchLineInput, extra ...ledger.AccountID) (vs []ledger.Violation, err error) {
 	// Операция главной книги берется из связи вида договора и операции (contract_kind_operation).
 	var ledgerOp sql.NullString
 	if err = tx.QueryRowContext(ctx, `SELECT ledger_operation_id FROM contract_kind_operation
@@ -163,7 +171,7 @@ func postContractLedger(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatc
 	if !ledgerOp.Valid || ledgerOp.String == "" {
 		return []ledger.Violation{ledger.ContractNoLedgerOperation(cur.ID)}, nil
 	}
-	required, err := contractCounterpartyRequired(ctx, tx, cur)
+	required, err := contractCounterpartyRequired(ctx, tx, cur, extra...)
 	if err != nil {
 		return nil, err
 	}
@@ -186,17 +194,19 @@ func postContractLedger(ctx context.Context, tx *sql.Tx, cur ledger.ContractBatc
 	return vs, err
 }
 
-// contractCounterpartyRequired возвращает действующий признак "вести по контрагентам" счетов выплаты b: счетов ее строк
-// и счета выплаты. Только по таким счетам в проводку ставится контрагент (ledger.ContractPayoutLines).
-func contractCounterpartyRequired(ctx context.Context, q queryer, b ledger.ContractBatch) (map[ledger.AccountID]bool, error) {
-	ids := make([]ledger.AccountID, 0, len(b.Lines)+1)
+// contractCounterpartyRequired возвращает действующий признак "вести по контрагентам" счетов выплаты b: счетов ее строк,
+// счета выплаты и счетов extra (нулевые пропускаются). Только по таким счетам в проводку ставится контрагент
+// (ledger.ContractPayoutLines).
+func contractCounterpartyRequired(ctx context.Context, q queryer, b ledger.ContractBatch,
+	extra ...ledger.AccountID) (map[ledger.AccountID]bool, error) {
+	ids := make([]ledger.AccountID, 0, len(b.Lines)+1+len(extra))
 	for _, l := range b.Lines {
 		ids = append(ids, l.Account.ID)
 	}
-	ids = append(ids, b.Account.ID)
+	ids = append(append(ids, b.Account.ID), extra...)
 	required := make(map[ledger.AccountID]bool, len(ids))
 	for _, id := range ids {
-		if _, known := required[id]; known {
+		if _, known := required[id]; known || id == 0 {
 			continue
 		}
 		var req bool

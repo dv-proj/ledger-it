@@ -76,30 +76,40 @@ func loadContractBatches(ctx context.Context, q dbReader, where string, args ...
 	if err = loadContractAmends(ctx, q, res, index, where, args); err != nil {
 		return nil, err
 	}
+	if err = loadVendorDeliveries(ctx, q, res, index, where, args); err != nil {
+		return nil, err
+	}
 	for i := range res {
-		// Переполнение суммы строк проверяется при сохранении, поэтому ошибка здесь невозможна.
-		res[i].Net, _ = ledger.ContractPayoutNet(res[i].Lines)
-		if !res[i].Operation.ID.HasAmount() {
-			continue
-		}
-		res[i].Net = 0
-		for _, l := range res[i].Lines {
-			if l.Amount <= 0 {
-				continue
-			}
-			res[i].Amount += l.Amount
-			switch {
-			case res[i].Operation.ID == ledger.ContractOpOtherPayment:
-				res[i].ExpenseAccount = l.Account
-			case res[i].Operation.ID != ledger.ContractOpPayment:
-			case l.Account.ID == loanAccounts[res[i].ID]:
-				res[i].Body += l.Amount
-			default:
-				res[i].Interest += l.Amount
-			}
-		}
+		fillContractBatchAmounts(&res[i], loanAccounts[res[i].ID])
 	}
 	return res, nil
+}
+
+// fillContractBatchAmounts вычисляет суммы операции b по ее строкам: у выплаты - нетто, у операций с суммой - сумму
+// дебетовых строк, у прочего платежа - еще счет расхода, у платежа по кредиту (loanAccount - счет кредита) - тело и
+// проценты.
+func fillContractBatchAmounts(b *ledger.ContractBatch, loanAccount ledger.AccountID) {
+	// Переполнение суммы строк проверяется при сохранении, поэтому ошибка здесь невозможна.
+	b.Net, _ = ledger.ContractPayoutNet(b.Lines)
+	if !b.Operation.ID.HasAmount() {
+		return
+	}
+	b.Net = 0
+	for _, l := range b.Lines {
+		if l.Amount <= 0 {
+			continue
+		}
+		b.Amount += l.Amount
+		switch {
+		case b.Operation.ID == ledger.ContractOpOtherPayment:
+			b.ExpenseAccount = l.Account
+		case b.Operation.ID != ledger.ContractOpPayment || b.Kind != ledger.ContractKindLoan:
+		case l.Account.ID == loanAccount:
+			b.Body += l.Amount
+		default:
+			b.Interest += l.Amount
+		}
+	}
 }
 
 // loadContractLines читает строки операций batches (индекс по id - index), выбранных условием where, в их поля Lines.
