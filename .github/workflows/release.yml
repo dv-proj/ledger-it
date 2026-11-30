@@ -99,7 +99,13 @@ jobs:
       - name: Wails CLI (версия из go.mod)
         shell: bash
         run: go install "github.com/wailsapp/wails/v2/cmd/wails@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)"
-      # NSIS предустановлен в образе windows-latest; установщик ставит WebView2, если его нет
+      # NSIS в образе windows-latest больше нет: без makensis wails лишь предупреждает и не собирает установщик.
+      # Установщик ставит WebView2, если его нет
+      - name: NSIS
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          "${env:ProgramFiles(x86)}\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - name: Сборка и установщик
         shell: bash
         run: wails build -platform "windows/${{ matrix.arch }}" -nsis -ldflags "-X main.version=${{ needs.prepare.outputs.tag }}"
@@ -111,6 +117,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path build/bin/ledger-it.exe -DestinationPath "dist/ledger-it_${v}_windows_${a}.zip"
           $installer = Get-ChildItem build/bin -Filter "*installer*.exe" | Select-Object -First 1
+          if (-not $installer) { throw "NSIS installer not found in build/bin" }
           Copy-Item $installer.FullName "dist/ledger-it_${v}_windows_${a}_setup.exe"
       - uses: actions/upload-artifact@v4
         with:
