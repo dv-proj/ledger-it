@@ -13,6 +13,7 @@
   "menu.file.settings.theme.dark": "Тёмная",
   "menu.file.settings.db_params": "Параметры базы данных…",
   "menu.file.exit": "Выход",
+  "menu.help": "Справка",
   "menu.about": "О программе",
   "dialog.open_db.title": "Открыть базу данных",
   "dialog.create_db.title": "Создать базу данных",

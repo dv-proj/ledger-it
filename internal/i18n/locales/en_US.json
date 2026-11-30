@@ -13,6 +13,7 @@
   "menu.file.settings.theme.dark": "Dark",
   "menu.file.settings.db_params": "Database parameters…",
   "menu.file.exit": "Exit",
+  "menu.help": "Help",
   "menu.about": "About",
   "dialog.open_db.title": "Open database",
   "dialog.create_db.title": "Create database",
