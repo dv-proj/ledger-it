@@ -20,8 +20,9 @@ describe('salesTreeRows', () => {
     const rows = salesTreeRows(tables, new Set(), fmt)
     expect(rows.map((r) => r.key)).toEqual(['p1', 'l1-1', 'l1-2', 'p2'])
     expect(rows.filter((r) => r.kind === 'sales').map((r) => r.kind === 'sales' && r.expandable)).toEqual([true, false])
-    expect(rows[1]).toMatchObject({kind: 'line', id: '1', item: 'Milk', qty: '2,500 l', account: '10:01 Cash', amount: '10,50 $'})
-    expect(rows[2]).toMatchObject({account: '10:02 Som', amount: '1\u00A0300,00 $'})
+    expect(rows[1]).toMatchObject({kind: 'line', id: '1', item: 'Milk', qty: '2,500 l', amount: '10,50 $'})
+    expect(rows[1]).not.toHaveProperty('account')
+    expect(rows[2]).toMatchObject({amount: '1\u00A0300,00 $'})
   })
 
   it('hides the lines of a collapsed sale', () => {

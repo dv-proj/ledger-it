@@ -1,5 +1,5 @@
 import {computed, ref} from 'vue'
-import type {AccountRef, Currency} from '@/api/gen/common'
+import type {Currency} from '@/api/gen/common'
 import type {SalesLine, SalesTable, SalesTableInput} from '@/api/gen/sales'
 import {salesService} from '@/api/rpc'
 import {minorText, refId} from '@/docform/fields'
@@ -12,11 +12,10 @@ import type {ItemStock} from '@/api/gen/itemstock'
 import {itemStockService} from '@/api/rpc'
 import type {PickerOption, PickerSource} from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
-import {formatMoney, formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
+import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {itemStockOptions} from '@/invent/writeoffStocks'
 import {itemChoices, itemInfoOfLine} from '@/items/itemOptions'
-import {fullCodeText} from '@/items/groupOptions'
 import {useShell} from '@/shell/store'
 
 // Знаков дроби суммы, пока счет не выбран
@@ -37,13 +36,11 @@ export interface SalesGridLine {
   qty: string
   // выручка в целых единицах валюты счета шапки
   amount: string
-  // Вычислено backend (только чтение, из сохраненной продажи): счет дохода, себестоимость с валютой (до разноски пусто), счет себестоимости
-  incomeText: string
+  // Себестоимость, вычисленная backend при разноске (только чтение, без знака валюты; до разноски пусто)
   costText: string
-  costAccountText: string
 }
 
-export const emptySalesLine = (key: number): SalesGridLine => ({key, item: '', qty: '', amount: '', incomeText: '', costText: '', costAccountText: ''})
+export const emptySalesLine = (key: number): SalesGridLine => ({key, item: '', qty: '', amount: '', costText: ''})
 const isEmptyLine = (l: SalesGridLine): boolean => l.item === '' && l.qty.trim() === '' && l.amount.trim() === ''
 
 /**
@@ -98,7 +95,6 @@ export function useSalesForm(sales?: SalesTable) {
   })
 
   // --- заполнение формы из продажи ---
-  const accountRefText = (a: AccountRef | undefined): string => (a && a.id !== '0' ? `${fullCodeText(a.full_code, shell.codeSeparator.value)} ${a.name}`.trim() : '')
   const toGrid = (l: SalesLine, currency: Currency | undefined): SalesGridLine => {
     const info = l.item ? {...itemInfoOfLine(l.item), service: l.item.type?.id === 'service'} : undefined
     refs.seedItem(info)
@@ -106,7 +102,7 @@ export function useSalesForm(sales?: SalesTable) {
       key: nextKey(), item: info?.id ?? '', qty: info ? minorText(l.qty, info.denom, separator()) : '',
       amount: minorText(l.amount, currency?.denom, separator()),
       // себестоимость до разноски (0) показывается пустой
-      incomeText: accountRefText(l.account), costText: /[1-9]/.test(l.cost) ? formatMoney(l.cost, l.stock_currency, separator()) : '', costAccountText: accountRefText(l.cost_account),
+      costText: /[1-9]/.test(l.cost) ? formatScaled(l.cost, l.stock_currency?.denom ?? 1, separator(), true) : '',
     }
   }
 
@@ -187,11 +183,7 @@ export function useSalesForm(sales?: SalesTable) {
 
   // Выбор номенклатуры: значения, вычисленные для прежней номенклатуры, больше не показываются (их вычислит backend)
   function setItem(line: SalesGridLine, id: string): void {
-    if (line.item !== id) {
-      line.incomeText = ''
-      line.costText = ''
-      line.costAccountText = ''
-    }
+    if (line.item !== id) line.costText = ''
     line.item = id
     v.clearLine(line, 'item_id')
     line.qty = limitQtyInput(line.qty, qtyDigitsOf(line), separator())

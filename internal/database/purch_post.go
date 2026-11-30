@@ -22,7 +22,8 @@ func purchPostAccounts(ctx context.Context, q dbReader,
 }
 
 // PostPurchTable разносит закупку в одной транзакции: проверяет ее полноту и строит проводки
-// (ledger.PurchPostViolations) - кредит счета шапки на сумму строк с поставщиком, дебет счета каждой строки (у товара
+// (ledger.PurchPostViolations) - кредит счета шапки на сумму строк с поставщиком (набор аналитик закупки), дебет счета
+// каждой строки с объединением набора закупки и набора строки (mergeLineAnalyticSets) (у товара
 // счета склада с номенклатурой, складом и количеством, у услуги подобранного счета расходов без склада), у товара
 // «сразу в расход» еще списание со склада на подобранный счет расходов, проводки по счетам в валюте склада - долей
 // location_amount, а при двух валютах еще пару торговых проводок; создает операцию главной книги типа purch (дата и
@@ -61,8 +62,13 @@ func postPurchTx(ctx context.Context, tx *sql.Tx, id ledger.PurchID) ([]ledger.V
 			return nil, fmt.Errorf("update amounts of purchase %d: %w", id, err)
 		}
 	}
+	lineSets, err := mergeLineAnalyticSets(ctx, tx, cur.AnalyticSet.ID, ledger.PurchLineAnalyticSets(cur))
+	if err != nil {
+		return nil, err
+	}
 	vs, err = postDocBatch(ctx, tx, purchLink(id), ledger.BatchInput{DateTime: cur.DateTime,
-		Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.Purch, Lines: ledger.PurchLines(plan, accounts)})
+		Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.Purch,
+		Lines: ledger.PurchLines(plan, accounts, lineSets)})
 	return withDocField(vs, ledger.ParamPurchField, func(v ledger.Violation) string {
 		return ledger.PurchFieldOf(v, plan)
 	}), err

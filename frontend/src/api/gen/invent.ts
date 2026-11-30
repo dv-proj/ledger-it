@@ -62,13 +62,22 @@ export interface InventLine {
     | AccountRef
     | undefined;
   /** Валюта счета остатка; пусто, если счет не задан. */
-  currency: Currency | undefined;
+  currency:
+    | Currency
+    | undefined;
+  /**
+   * Аналитика строки (только у поступления и списания); пусто (id = 0), если не задана. При разноске проводки строки
+   * получают объединение аналитики журнала и строки (при совпадении аналитики значение строки заменяет значение
+   * журнала).
+   */
+  analytic_set: AnalyticSetRef | undefined;
 }
 
 /**
  * InventJournal - складской журнал со строками, по порядку ввода (id). Поля from_* / to_* зависят от операции;
  * неиспользуемые пусты (id = 0, валюта пуста).
- * Набор аналитик журнала ставится во все проводки разноски.
+ * Набор аналитик журнала ставится во все проводки разноски; у поступления и списания проводки строки получают
+ * объединение набора журнала и аналитики строки (InventLine.analytic_set).
  * Поступление ("income"): to_location - склад; from_account/from_currency - парный (балансирующий) счет, кредит.
  * Списание ("writeoff"): from_location - склад; to_account/to_currency - парный счет, дебет.
  * Перемещение ("transfer"): источник - from_location, получатель - to_location (оба обязательны, могут совпадать);
@@ -158,6 +167,12 @@ export interface InventLineInput {
   item_id: string;
   qty: string;
   amount: string;
+  /**
+   * Аналитика строки; 0 - не задана. Допустима только у поступления и списания (иначе - нарушение
+   * error.invent_field_unused поля "lines[i].analytic_set_id"); неизвестный id - нарушение
+   * error.invent_line_analytic_set_unknown того же поля.
+   */
+  analytic_set_id: string;
 }
 
 /**
@@ -352,6 +367,11 @@ export const InventLine: MessageFns<InventLine> = {
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
       account: isSet(object.account) ? AccountRef.fromJSON(object.account) : undefined,
       currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
+      analytic_set: isSet(object.analyticSet)
+        ? AnalyticSetRef.fromJSON(object.analyticSet)
+        : isSet(object.analytic_set)
+        ? AnalyticSetRef.fromJSON(object.analytic_set)
+        : undefined,
     };
   },
 
@@ -374,6 +394,9 @@ export const InventLine: MessageFns<InventLine> = {
     }
     if (message.currency !== undefined) {
       obj.currency = Currency.toJSON(message.currency);
+    }
+    if (message.analytic_set !== undefined) {
+      obj.analyticSet = AnalyticSetRef.toJSON(message.analytic_set);
     }
     return obj;
   },
@@ -573,6 +596,11 @@ export const InventLineInput: MessageFns<InventLineInput> = {
         : "0",
       qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
+      analytic_set_id: isSet(object.analyticSetId)
+        ? globalThis.String(object.analyticSetId)
+        : isSet(object.analytic_set_id)
+        ? globalThis.String(object.analytic_set_id)
+        : "0",
     };
   },
 
@@ -586,6 +614,9 @@ export const InventLineInput: MessageFns<InventLineInput> = {
     }
     if (message.amount !== "0") {
       obj.amount = message.amount;
+    }
+    if (message.analytic_set_id !== "0") {
+      obj.analyticSetId = message.analytic_set_id;
     }
     return obj;
   },

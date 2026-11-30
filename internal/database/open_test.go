@@ -135,7 +135,7 @@ func TestOpenNewerVersion(t *testing.T) {
 	if verr.DBVersion != newer || verr.AppVersion != newer-3 {
 		t.Errorf("versions = %+v", verr)
 	}
-	if want := "database schema version 39 is newer than supported version 36: update the application"; verr.Error() != want {
+	if want := "database schema version 40 is newer than supported version 37: update the application"; verr.Error() != want {
 		t.Errorf("message = %q", verr.Error())
 	}
 	if !bytes.Equal(before, readFile(t, string(path))) {
@@ -172,7 +172,7 @@ func TestOpenRejectsPreReleaseSchema(t *testing.T) {
 	before := readFile(t, string(path))
 	err = env.svc.Open(env.ctx, path, Options{})
 	var uerr *UnsupportedSchemaError
-	if !errors.As(err, &uerr) || uerr.DBVersion != 14 || uerr.MinVersion != latestSchemaVersion {
+	if !errors.As(err, &uerr) || uerr.DBVersion != 14 || uerr.MinVersion != initialSchemaVersion {
 		t.Fatalf("err = %v, want *UnsupportedSchemaError for version 14", err)
 	}
 	if !strings.Contains(err.Error(), "pre-release") {
@@ -183,8 +183,8 @@ func TestOpenRejectsPreReleaseSchema(t *testing.T) {
 	}
 }
 
-// БД версии 36, созданная цепочкой миграций 15-36 (в goose_db_version записаны все их номера), открывается
-// со сведенной схемой без изменений.
+// БД, созданная цепочкой миграций 15-36 (в goose_db_version записаны все их номера), открывается со сведенной схемой
+// без изменений.
 func TestOpenDatabaseFromMigrationChain(t *testing.T) {
 	env := newTestEnv(t)
 	path := env.createPlain("chain.ledgerit", env.params(), Options{})
@@ -195,7 +195,7 @@ func TestOpenDatabaseFromMigrationChain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for v := int64(15); v < latestSchemaVersion; v++ {
+	for v := int64(15); v < initialSchemaVersion; v++ {
 		mustExecDB(t, env, db, "INSERT INTO goose_db_version (version_id, is_applied) VALUES ("+itoa(v)+", 1)")
 	}
 	if err = db.Close(); err != nil {

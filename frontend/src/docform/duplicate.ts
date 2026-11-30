@@ -42,14 +42,14 @@ export function inventDuplicateInput(j: InventJournal, note: string): InventJour
     date_time: NOW, note, operation_id: j.operation?.id || 'income', analytic_set_id: j.analytic_set?.id ?? '0',
     from_location_id: j.from_location?.id ?? '0', from_account_id: j.from_account?.id ?? '0',
     to_location_id: j.to_location?.id ?? '0', to_account_id: j.to_account?.id ?? '0', amount_sum: j.amount_sum, currency_id: j.currency?.id ?? '',
-    lines: j.lines.map((l) => ({item_id: l.item?.id ?? '0', qty: l.qty, amount: l.amount})),
+    lines: j.lines.map((l) => ({item_id: l.item?.id ?? '0', qty: l.qty, amount: l.amount, analytic_set_id: l.analytic_set?.id ?? '0'})),
   }
 }
 
 export function purchDuplicateInput(p: PurchTable, note: string): PurchTableInput {
   return {
     date_time: NOW, note, analytic_set_id: p.analytic_set?.id ?? '0', location_id: p.location?.id ?? '0', account_id: p.account?.id ?? '0', location_amount: p.location_amount,
-    lines: p.lines.map((l) => ({item_id: l.item?.id ?? '0', qty: l.qty, amount: l.amount, expensed: l.expensed})),
+    lines: p.lines.map((l) => ({item_id: l.item?.id ?? '0', qty: l.qty, amount: l.amount, expensed: l.expensed, analytic_set_id: l.analytic_set?.id ?? '0'})),
   }
 }
 

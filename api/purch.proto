@@ -74,6 +74,9 @@ message PurchLine {
   AccountRef expense_account = 8;
   // Валюта счета расходов; пусто, если счет не найден.
   Currency expense_currency = 9;
+  // Аналитика строки; пусто (id = 0), если не задана. При разноске проводки строки получают объединение аналитики
+  // шапки и строки (при совпадении аналитики значение строки заменяет значение шапки).
+  AnalyticSetRef analytic_set = 10;
 }
 
 // PurchTable - закупка со строками, по порядку ввода (id). account/currency - счет расчетов шапки (кредит);
@@ -116,6 +119,9 @@ message PurchLineInput {
   // Признак "сразу в расход" (хранится как передан, по умолчанию false); начальное значение для новой строки
   // интерфейс берет из PurchItemDefault.expense_on_purchase. У услуги игнорируется (сохраняется false).
   bool expensed = 5;
+  // Аналитика строки; 0 - не задана. Неизвестный id - нарушение error.purch_line_analytic_set_unknown
+  // (поле "lines[i].analytic_set_id").
+  int64 analytic_set_id = 6;
 }
 
 // PurchTableInput - значения закупки при создании/изменении; строки заменяют прежние целиком. date_time = 0 - текущий

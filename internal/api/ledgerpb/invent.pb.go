@@ -259,7 +259,11 @@ type InventLine struct {
 	// Счет остатка строки - счет склада (у перемещения - склада-источника), только чтение; пусто, если не задан.
 	Account *AccountRef `protobuf:"bytes,5,opt,name=account,proto3" json:"account,omitempty"`
 	// Валюта счета остатка; пусто, если счет не задан.
-	Currency      *Currency `protobuf:"bytes,6,opt,name=currency,proto3" json:"currency,omitempty"`
+	Currency *Currency `protobuf:"bytes,6,opt,name=currency,proto3" json:"currency,omitempty"`
+	// Аналитика строки (только у поступления и списания); пусто (id = 0), если не задана. При разноске проводки строки
+	// получают объединение аналитики журнала и строки (при совпадении аналитики значение строки заменяет значение
+	// журнала).
+	AnalyticSet   *AnalyticSetRef `protobuf:"bytes,7,opt,name=analytic_set,json=analyticSet,proto3" json:"analytic_set,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -336,9 +340,17 @@ func (x *InventLine) GetCurrency() *Currency {
 	return nil
 }
 
+func (x *InventLine) GetAnalyticSet() *AnalyticSetRef {
+	if x != nil {
+		return x.AnalyticSet
+	}
+	return nil
+}
+
 // InventJournal - складской журнал со строками, по порядку ввода (id). Поля from_* / to_* зависят от операции;
 // неиспользуемые пусты (id = 0, валюта пуста).
-// Набор аналитик журнала ставится во все проводки разноски.
+// Набор аналитик журнала ставится во все проводки разноски; у поступления и списания проводки строки получают
+// объединение набора журнала и аналитики строки (InventLine.analytic_set).
 // Поступление ("income"): to_location - склад; from_account/from_currency - парный (балансирующий) счет, кредит.
 // Списание ("writeoff"): from_location - склад; to_account/to_currency - парный счет, дебет.
 // Перемещение ("transfer"): источник - from_location, получатель - to_location (оба обязательны, могут совпадать);
@@ -627,10 +639,14 @@ func (x *ListInventJournalsResponse) GetJournals() []*InventJournal {
 // положительные, недостача: отрицательные), допустим ноль в одном или обоих полях, но не противоположные знаки
 // (error.invent_line_sign_mismatch, поле "lines[i].amount").
 type InventLineInput struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ItemId        int64                  `protobuf:"varint,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
-	Qty           int64                  `protobuf:"varint,2,opt,name=qty,proto3" json:"qty,omitempty"`
-	Amount        int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	ItemId int64                  `protobuf:"varint,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	Qty    int64                  `protobuf:"varint,2,opt,name=qty,proto3" json:"qty,omitempty"`
+	Amount int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`
+	// Аналитика строки; 0 - не задана. Допустима только у поступления и списания (иначе - нарушение
+	// error.invent_field_unused поля "lines[i].analytic_set_id"); неизвестный id - нарушение
+	// error.invent_line_analytic_set_unknown того же поля.
+	AnalyticSetId int64 `protobuf:"varint,4,opt,name=analytic_set_id,json=analyticSetId,proto3" json:"analytic_set_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -682,6 +698,13 @@ func (x *InventLineInput) GetQty() int64 {
 func (x *InventLineInput) GetAmount() int64 {
 	if x != nil {
 		return x.Amount
+	}
+	return 0
+}
+
+func (x *InventLineInput) GetAnalyticSetId() int64 {
+	if x != nil {
+		return x.AnalyticSetId
 	}
 	return 0
 }
@@ -1065,7 +1088,7 @@ const file_invent_proto_rawDesc = "" +
 	"\foperation_id\x18\x03 \x01(\tR\voperationId\x12,\n" +
 	"\x06posted\x18\x04 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\x12#\n" +
 	"\roperation_ids\x18\x05 \x03(\tR\foperationIds\x12\x16\n" +
-	"\x06number\x18\x06 \x01(\tR\x06number\"\xcd\x01\n" +
+	"\x06number\x18\x06 \x01(\tR\x06number\"\x88\x02\n" +
 	"\n" +
 	"InventLine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12)\n" +
@@ -1073,7 +1096,8 @@ const file_invent_proto_rawDesc = "" +
 	"\x03qty\x18\x03 \x01(\x03R\x03qty\x12\x16\n" +
 	"\x06amount\x18\x04 \x01(\x03R\x06amount\x12,\n" +
 	"\aaccount\x18\x05 \x01(\v2\x12.ledger.AccountRefR\aaccount\x12,\n" +
-	"\bcurrency\x18\x06 \x01(\v2\x10.ledger.CurrencyR\bcurrency\"\xad\b\n" +
+	"\bcurrency\x18\x06 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x129\n" +
+	"\fanalytic_set\x18\a \x01(\v2\x16.ledger.AnalyticSetRefR\vanalyticSet\"\xad\b\n" +
 	"\rInventJournal\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
 	"\tdate_time\x18\x02 \x01(\x03R\bdateTime\x12\x12\n" +
@@ -1103,11 +1127,12 @@ const file_invent_proto_rawDesc = "" +
 	"\x13to_location_account\x18\x15 \x01(\v2\x12.ledger.AccountRefR\x11toLocationAccount\x12B\n" +
 	"\x14to_location_currency\x18\x16 \x01(\v2\x10.ledger.CurrencyR\x12toLocationCurrency\"O\n" +
 	"\x1aListInventJournalsResponse\x121\n" +
-	"\bjournals\x18\x01 \x03(\v2\x15.ledger.InventJournalR\bjournals\"T\n" +
+	"\bjournals\x18\x01 \x03(\v2\x15.ledger.InventJournalR\bjournals\"|\n" +
 	"\x0fInventLineInput\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\x03R\x06itemId\x12\x10\n" +
 	"\x03qty\x18\x02 \x01(\x03R\x03qty\x12\x16\n" +
-	"\x06amount\x18\x03 \x01(\x03R\x06amount\"\x9b\x03\n" +
+	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12&\n" +
+	"\x0fanalytic_set_id\x18\x04 \x01(\x03R\ranalyticSetId\"\x9b\x03\n" +
 	"\x12InventJournalInput\x12\x1b\n" +
 	"\tdate_time\x18\x01 \x01(\x03R\bdateTime\x12\x12\n" +
 	"\x04note\x18\x02 \x01(\tR\x04note\x12!\n" +
@@ -1187,46 +1212,47 @@ var file_invent_proto_depIdxs = []int32{
 	14, // 2: ledger.InventLine.item:type_name -> ledger.BatchLineItem
 	15, // 3: ledger.InventLine.account:type_name -> ledger.AccountRef
 	16, // 4: ledger.InventLine.currency:type_name -> ledger.Currency
-	1,  // 5: ledger.InventJournal.operation:type_name -> ledger.InventOperation
-	17, // 6: ledger.InventJournal.analytic_set:type_name -> ledger.AnalyticSetRef
-	18, // 7: ledger.InventJournal.from_location:type_name -> ledger.LocationRef
-	15, // 8: ledger.InventJournal.from_account:type_name -> ledger.AccountRef
-	16, // 9: ledger.InventJournal.from_currency:type_name -> ledger.Currency
-	4,  // 10: ledger.InventJournal.lines:type_name -> ledger.InventLine
-	18, // 11: ledger.InventJournal.to_location:type_name -> ledger.LocationRef
-	15, // 12: ledger.InventJournal.to_account:type_name -> ledger.AccountRef
-	16, // 13: ledger.InventJournal.to_currency:type_name -> ledger.Currency
-	16, // 14: ledger.InventJournal.currency:type_name -> ledger.Currency
-	16, // 15: ledger.InventJournal.amount_currency:type_name -> ledger.Currency
-	15, // 16: ledger.InventJournal.from_location_account:type_name -> ledger.AccountRef
-	16, // 17: ledger.InventJournal.from_location_currency:type_name -> ledger.Currency
-	15, // 18: ledger.InventJournal.to_location_account:type_name -> ledger.AccountRef
-	16, // 19: ledger.InventJournal.to_location_currency:type_name -> ledger.Currency
-	5,  // 20: ledger.ListInventJournalsResponse.journals:type_name -> ledger.InventJournal
-	7,  // 21: ledger.InventJournalInput.lines:type_name -> ledger.InventLineInput
-	8,  // 22: ledger.UpdateInventJournalRequest.journal:type_name -> ledger.InventJournalInput
-	5,  // 23: ledger.InventJournalResult.journal:type_name -> ledger.InventJournal
-	19, // 24: ledger.InventJournalResult.violations:type_name -> ledger.Violation
-	19, // 25: ledger.DeleteInventJournalResponse.violations:type_name -> ledger.Violation
-	0,  // 26: ledger.InventService.ListInventOperations:input_type -> ledger.ListInventOperationsRequest
-	3,  // 27: ledger.InventService.ListInventJournals:input_type -> ledger.ListInventJournalsRequest
-	8,  // 28: ledger.InventService.CreateInventJournal:input_type -> ledger.InventJournalInput
-	9,  // 29: ledger.InventService.UpdateInventJournal:input_type -> ledger.UpdateInventJournalRequest
-	10, // 30: ledger.InventService.DeleteInventJournal:input_type -> ledger.InventJournalIdRequest
-	10, // 31: ledger.InventService.PostInventJournal:input_type -> ledger.InventJournalIdRequest
-	10, // 32: ledger.InventService.UnpostInventJournal:input_type -> ledger.InventJournalIdRequest
-	2,  // 33: ledger.InventService.ListInventOperations:output_type -> ledger.ListInventOperationsResponse
-	6,  // 34: ledger.InventService.ListInventJournals:output_type -> ledger.ListInventJournalsResponse
-	11, // 35: ledger.InventService.CreateInventJournal:output_type -> ledger.InventJournalResult
-	11, // 36: ledger.InventService.UpdateInventJournal:output_type -> ledger.InventJournalResult
-	12, // 37: ledger.InventService.DeleteInventJournal:output_type -> ledger.DeleteInventJournalResponse
-	11, // 38: ledger.InventService.PostInventJournal:output_type -> ledger.InventJournalResult
-	11, // 39: ledger.InventService.UnpostInventJournal:output_type -> ledger.InventJournalResult
-	33, // [33:40] is the sub-list for method output_type
-	26, // [26:33] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	17, // 5: ledger.InventLine.analytic_set:type_name -> ledger.AnalyticSetRef
+	1,  // 6: ledger.InventJournal.operation:type_name -> ledger.InventOperation
+	17, // 7: ledger.InventJournal.analytic_set:type_name -> ledger.AnalyticSetRef
+	18, // 8: ledger.InventJournal.from_location:type_name -> ledger.LocationRef
+	15, // 9: ledger.InventJournal.from_account:type_name -> ledger.AccountRef
+	16, // 10: ledger.InventJournal.from_currency:type_name -> ledger.Currency
+	4,  // 11: ledger.InventJournal.lines:type_name -> ledger.InventLine
+	18, // 12: ledger.InventJournal.to_location:type_name -> ledger.LocationRef
+	15, // 13: ledger.InventJournal.to_account:type_name -> ledger.AccountRef
+	16, // 14: ledger.InventJournal.to_currency:type_name -> ledger.Currency
+	16, // 15: ledger.InventJournal.currency:type_name -> ledger.Currency
+	16, // 16: ledger.InventJournal.amount_currency:type_name -> ledger.Currency
+	15, // 17: ledger.InventJournal.from_location_account:type_name -> ledger.AccountRef
+	16, // 18: ledger.InventJournal.from_location_currency:type_name -> ledger.Currency
+	15, // 19: ledger.InventJournal.to_location_account:type_name -> ledger.AccountRef
+	16, // 20: ledger.InventJournal.to_location_currency:type_name -> ledger.Currency
+	5,  // 21: ledger.ListInventJournalsResponse.journals:type_name -> ledger.InventJournal
+	7,  // 22: ledger.InventJournalInput.lines:type_name -> ledger.InventLineInput
+	8,  // 23: ledger.UpdateInventJournalRequest.journal:type_name -> ledger.InventJournalInput
+	5,  // 24: ledger.InventJournalResult.journal:type_name -> ledger.InventJournal
+	19, // 25: ledger.InventJournalResult.violations:type_name -> ledger.Violation
+	19, // 26: ledger.DeleteInventJournalResponse.violations:type_name -> ledger.Violation
+	0,  // 27: ledger.InventService.ListInventOperations:input_type -> ledger.ListInventOperationsRequest
+	3,  // 28: ledger.InventService.ListInventJournals:input_type -> ledger.ListInventJournalsRequest
+	8,  // 29: ledger.InventService.CreateInventJournal:input_type -> ledger.InventJournalInput
+	9,  // 30: ledger.InventService.UpdateInventJournal:input_type -> ledger.UpdateInventJournalRequest
+	10, // 31: ledger.InventService.DeleteInventJournal:input_type -> ledger.InventJournalIdRequest
+	10, // 32: ledger.InventService.PostInventJournal:input_type -> ledger.InventJournalIdRequest
+	10, // 33: ledger.InventService.UnpostInventJournal:input_type -> ledger.InventJournalIdRequest
+	2,  // 34: ledger.InventService.ListInventOperations:output_type -> ledger.ListInventOperationsResponse
+	6,  // 35: ledger.InventService.ListInventJournals:output_type -> ledger.ListInventJournalsResponse
+	11, // 36: ledger.InventService.CreateInventJournal:output_type -> ledger.InventJournalResult
+	11, // 37: ledger.InventService.UpdateInventJournal:output_type -> ledger.InventJournalResult
+	12, // 38: ledger.InventService.DeleteInventJournal:output_type -> ledger.DeleteInventJournalResponse
+	11, // 39: ledger.InventService.PostInventJournal:output_type -> ledger.InventJournalResult
+	11, // 40: ledger.InventService.UnpostInventJournal:output_type -> ledger.InventJournalResult
+	34, // [34:41] is the sub-list for method output_type
+	27, // [27:34] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_invent_proto_init() }

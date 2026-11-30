@@ -41,10 +41,14 @@ type inventLineJSON struct {
 			Code string `json:"code"`
 		} `json:"unit"`
 	} `json:"item"`
-	Qty      int64          `json:"qty,string"`
-	Amount   int64          `json:"amount,string"`
-	Account  accountRefJSON `json:"account"`
-	Currency *currencyJSON  `json:"currency"`
+	Qty         int64          `json:"qty,string"`
+	Amount      int64          `json:"amount,string"`
+	Account     accountRefJSON `json:"account"`
+	Currency    *currencyJSON  `json:"currency"`
+	AnalyticSet *struct {
+		ID   int64  `json:"id,string"`
+		Code string `json:"code"`
+	} `json:"analytic_set"`
 }
 
 type inventJournalJSON struct {
@@ -111,15 +115,15 @@ func storedInvent() ledger.InventJournal {
 		FromAccount: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 4, FullCode: "1~20", Name: "Bank"}, Currency: eur},
 		Currency:    usd, AmountSum: 900, LinesSum: 1000, AmountCurrency: eur, BatchID: 5, Posted: true,
 		Lines: []ledger.InventLine{{ID: 11, Item: ledger.LineItem{ID: 6, Name: "Goods", Unit: ledger.UnitRef{ID: 1, Code: "pcs", Denom: 1}},
-			Qty: 2, Amount: 1000, Account: stock}}}
+			Qty: 2, Amount: 1000, Account: stock, AnalyticSet: ledger.AnalyticSetRef{ID: 12, Code: "PRJ~1", Name: "Project"}}}}
 }
 
 const inventInputJSON = `{"date_time":20260315123045,"note":"delivery","operation_id":"income","analytic_set_id":2,"to_location_id":3,` +
-	`"from_account_id":4,"currency_id":"USD","amount_sum":900,"lines":[{"item_id":6,"qty":2,"amount":1000},{"item_id":9,"qty":1}]}`
+	`"from_account_id":4,"currency_id":"USD","amount_sum":900,"lines":[{"item_id":6,"qty":2,"amount":1000,"analytic_set_id":12},{"item_id":9,"qty":1}]}`
 
 var wantInventInput = ledger.InventInput{DateTime: 20260315123045, Note: "delivery", OperationID: "income", AnalyticSetID: 2,
 	ToLocationID: 3, FromAccountID: 4, CurrencyID: "USD", AmountSum: 900,
-	Lines: []ledger.InventLineInput{{ItemID: 6, Qty: 2, Amount: 1000}, {ItemID: 9, Qty: 1}}}
+	Lines: []ledger.InventLineInput{{ItemID: 6, Qty: 2, Amount: 1000, AnalyticSetID: 12}, {ItemID: 9, Qty: 1}}}
 
 func TestListInventOperationsAndJournals(t *testing.T) {
 	env := newInventEnv(t)
@@ -164,7 +168,8 @@ func TestListInventOperationsAndJournals(t *testing.T) {
 	}
 	l := j.Lines[0]
 	if l.ID != 11 || l.Item.ID != 6 || l.Item.Name != "Goods" || l.Item.Unit.Code != "pcs" || l.Qty != 2 || l.Amount != 1000 ||
-		l.Account != (accountRefJSON{8, "1~30", "Stock"}) || l.Currency == nil || l.Currency.ID != "USD" || l.Currency.Denom != 100 {
+		l.Account != (accountRefJSON{8, "1~30", "Stock"}) || l.Currency == nil || l.Currency.ID != "USD" || l.Currency.Denom != 100 ||
+		l.AnalyticSet == nil || l.AnalyticSet.ID != 12 || l.AnalyticSet.Code != "PRJ~1" {
 		t.Errorf("line = %+v", l)
 	}
 	d := list.Journals[1]

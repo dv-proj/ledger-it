@@ -226,7 +226,7 @@ func TestInventPairPost(t *testing.T) {
 		if len(vs) > 0 {
 			continue
 		}
-		entries := InventEntries(tc.j, p, trading)
+		entries := InventEntries(tc.j, p, trading, nil)
 		if got := entryCodes(entries); !reflect.DeepEqual(got, tc.entries) {
 			t.Errorf("%s: entries = %v, want %v", name, got, tc.entries)
 		}
@@ -260,7 +260,7 @@ func TestInventFieldOf(t *testing.T) {
 	usd, eur := invAcc(1, "USD"), invAcc(3, "EUR")
 	j := pairJournal(InventIncomeOperation, "USD", usd, eur, 50, iline(5, 1, 10), iline(6, 1, 20))
 	p, _ := InventPostViolations(j)
-	entries := InventEntries(j, p, TradingAccounts{H: 91, X: 92})
+	entries := InventEntries(j, p, TradingAccounts{H: 91, X: 92}, nil)
 	for field, want := range map[string]string{
 		"lines[0].analytic_set_id": "analytic_set_id",
 		"lines[0].account_id":      "from_account_id",
@@ -296,5 +296,69 @@ func TestInventViolationParams(t *testing.T) {
 	}
 	if v = InventAccountsSame("to_account_id", 5); v.Field != "to_account_id" || v.Params["id"] != "5" {
 		t.Errorf("accounts same = %+v", v)
+	}
+}
+
+// Наборы аналитик строк журнала: у поступления и списания проводки строк получают объединенный набор строки, парная и
+// торговые - набор журнала; у перемещения и корректировки аналитика строк - неиспользуемое поле.
+func TestInventLineAnalyticSets(t *testing.T) {
+	usd, eur := invAcc(1, "USD"), invAcc(3, "EUR")
+	own := iline(5, 1, 10)
+	own.AnalyticSet = AnalyticSetRef{ID: 8}
+	for _, op := range []InventOperationID{InventIncomeOperation, InventWriteoffOperation} {
+		j := pairJournal(op, "USD", usd, eur, 50, own, iline(6, 1, 20))
+		if got := InventLineAnalyticSets(j); !reflect.DeepEqual(got, []AnalyticSetID{8, 0}) {
+			t.Errorf("%s: line sets = %v", op, got)
+		}
+		p, vs := InventPostViolations(j)
+		if len(vs) != 0 {
+			t.Fatalf("%s: violations %v", op, vs)
+		}
+		entries := InventEntries(j, p, TradingAccounts{H: 91, X: 92}, []AnalyticSetID{80, 7})
+		got := make([]AnalyticSetID, len(entries))
+		for i, e := range entries {
+			got[i] = e.AnalyticSetID
+		}
+		if want := []AnalyticSetID{7, 80, 7, 7, 7}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: analytic sets = %v, want %v", op, got, want)
+		}
+		for field, want := range map[string]string{
+			"lines[0].analytic_set_id": "analytic_set_id",
+			"lines[1].analytic_set_id": "lines[0].analytic_set_id",
+			"lines[2].analytic_set_id": "analytic_set_id",
+			"lines[3].analytic_set_id": "analytic_set_id",
+		} {
+			if got := InventFieldOf(Violation{Field: field}, entries); got != want {
+				t.Errorf("%s: %s: field = %q, want %q", op, field, got, want)
+			}
+		}
+	}
+	tr := InventJournal{Operation: InventOperation{ID: InventTransferOperation}, Lines: []InventLine{own}}
+	if got := InventLineAnalyticSets(tr); got != nil {
+		t.Errorf("transfer line sets = %v", got)
+	}
+	line := []InventLineInput{{ItemID: 5, Qty: 1, Amount: 1, AnalyticSetID: 8}}
+	for _, in := range []InventInput{
+		{DateTime: 20260101000000, OperationID: InventTransferOperation, FromLocationID: 1, ToLocationID: 2, Lines: line},
+		{DateTime: 20260101000000, OperationID: InventCorrectionOperation, FromLocationID: 1, Lines: line},
+	} {
+		want := [][2]string{{"lines[0].analytic_set_id", KeyInventFieldUnused}}
+		if got := violationPairs(InventInputViolations(in)); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: violations = %v, want %v", in.OperationID, got, want)
+		}
+	}
+	for _, op := range []InventOperationID{InventIncomeOperation, InventWriteoffOperation} {
+		in := InventInput{DateTime: 20260101000000, OperationID: op, FromLocationID: 1, ToLocationID: 1, Lines: line}
+		if op == InventIncomeOperation {
+			in.FromLocationID = 0
+		} else {
+			in.ToLocationID = 0
+		}
+		if vs := InventInputViolations(in); len(vs) != 0 {
+			t.Errorf("%s: violations = %v", op, vs)
+		}
+	}
+	if v := InventLineAnalyticSetUnknown(1, 5); v.Field != "lines[1].analytic_set_id" || v.Key != KeyInventLineAnalyticSetUnknown {
+		t.Errorf("violation = %+v", v)
 	}
 }

@@ -9,7 +9,7 @@ export {exchangeAccounts, analyticSets, settings, usd, uzs, kwd, itemList, locat
 // Строка журнала: молоко (l, denom 1000), 2,5 л на сумму 10,50 USD, счет остатка 10:01 (счет склада W1)
 export const inventLine = (id: string, over: Partial<InventLine> = {}): InventLine => ({
   id, item: {id: '5', sku: 'M-1', name: 'Milk', group_full_code: 'FOOD~DAIRY', type: undefined, unit: {id: 'u5', code: 'l', name: 'l', denom: 1000}},
-  qty: '2500', amount: '1050', account: {id: '2', full_code: '10~01', name: 'Cash'}, currency: usd, ...over,
+  qty: '2500', amount: '1050', account: {id: '2', full_code: '10~01', name: 'Cash'}, currency: usd, analytic_set: undefined, ...over,
 })
 
 // Счета складов: W1 - 10:01 (USD), W2 - 10:02 (UZS)

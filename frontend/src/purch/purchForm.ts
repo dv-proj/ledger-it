@@ -1,5 +1,5 @@
 import {computed, ref} from 'vue'
-import type {AccountRef, Currency} from '@/api/gen/common'
+import type {Currency} from '@/api/gen/common'
 import type {PurchLine, PurchTable, PurchTableInput} from '@/api/gen/purch'
 import {purchService} from '@/api/rpc'
 import {minorText, refId} from '@/docform/fields'
@@ -12,7 +12,6 @@ import {useDialogs} from '@/dialogs/store'
 import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
 import {type MessageParams, translate, useI18n} from '@/i18n'
 import {itemInfoOfLine} from '@/items/itemOptions'
-import {fullCodeText} from '@/items/groupOptions'
 import {useShell} from '@/shell/store'
 
 // Знаков дроби суммы, пока счет не выбран
@@ -21,8 +20,8 @@ const DEFAULT_DIGITS = 2
 // Поля шапки и строки, к которым привязываются нарушения backend (имена полей API)
 export type PurchHeaderField = 'date_time' | 'analytic_set_id' | 'location_id' | 'account_id' | 'location_amount'
 const HEADER_FIELDS: readonly PurchHeaderField[] = ['date_time', 'analytic_set_id', 'location_id', 'account_id', 'location_amount']
-export type PurchLineField = 'item_id' | 'qty' | 'amount'
-const LINE_FIELDS: readonly PurchLineField[] = ['item_id', 'qty', 'amount']
+export type PurchLineField = 'item_id' | 'qty' | 'amount' | 'analytic_set_id'
+const LINE_FIELDS: readonly PurchLineField[] = ['item_id', 'qty', 'amount', 'analytic_set_id']
 
 // Строка сетки в редакторе: значения полей как их ввел пользователь
 export interface PurchGridLine {
@@ -35,15 +34,14 @@ export interface PurchGridLine {
   amount: string
   // Строка сразу списывается в расход при разноске (у услуги всегда false)
   expensed: boolean
-  // Счета строки, вычисленные backend (только чтение, из сохраненной закупки): счет строки и счет расходов; '' - не определены
-  accountText: string
-  expenseText: string
+  // id набора аналитик строки; '' - не задан
+  analyticSet: string
   // признак изменен пользователем: подсказка по группе номенклатуры его не затирает
   expensedManual?: boolean
 }
 
-export const emptyPurchLine = (key: number): PurchGridLine => ({key, item: '', qty: '', amount: '', expensed: false, accountText: '', expenseText: ''})
-const isEmptyLine = (l: PurchGridLine): boolean => l.item === '' && l.qty.trim() === '' && l.amount.trim() === '' && !l.expensed
+export const emptyPurchLine = (key: number): PurchGridLine => ({key, item: '', qty: '', amount: '', expensed: false, analyticSet: ''})
+const isEmptyLine = (l: PurchGridLine): boolean => l.item === '' && l.qty.trim() === '' && l.amount.trim() === '' && !l.expensed && l.analyticSet === ''
 
 /**
  * Состояние и отправка формы закупки (создание, если purch не задана, иначе изменение); без привязки к компоненту.
@@ -97,14 +95,14 @@ export function usePurchForm(purch?: PurchTable) {
   })
 
   // --- заполнение формы из закупки ---
-  const accountRefText = (a: AccountRef | undefined): string => (a && a.id !== '0' ? `${fullCodeText(a.full_code, shell.codeSeparator.value)} ${a.name}`.trim() : '')
   const toGrid = (l: PurchLine, currency: Currency | undefined): PurchGridLine => {
     const info = l.item ? {...itemInfoOfLine(l.item), service: l.item.type?.id === 'service'} : undefined
     refs.seedItem(info)
+    refs.seedAnalyticSet(l.analytic_set)
     return {
       key: nextKey(), item: info?.id ?? '', qty: info ? minorText(l.qty, info.denom, separator()) : '',
       amount: minorText(l.amount, currency?.denom, separator()), expensed: l.expensed && !info?.service, expensedManual: true,
-      accountText: accountRefText(l.account), expenseText: accountRefText(l.expense_account),
+      analyticSet: refId(l.analytic_set),
     }
   }
 
@@ -158,13 +156,8 @@ export function usePurchForm(purch?: PurchTable) {
     v.clearHeader('analytic_set_id')
   }
 
-  // Выбор номенклатуры подставляет начальное значение признака "в расход" (если пользователь его не менял); у услуги признак всегда сброшен.
-  // Счета строки, вычисленные для прежней номенклатуры, больше не показываются (их вычислит backend при сохранении)
+  // Выбор номенклатуры подставляет начальное значение признака "в расход" (если пользователь его не менял); у услуги признак всегда сброшен
   async function setItem(line: PurchGridLine, id: string): Promise<void> {
-    if (line.item !== id) {
-      line.accountText = ''
-      line.expenseText = ''
-    }
     line.item = id
     v.clearLine(line, 'item_id')
     line.qty = limitQtyInput(line.qty, qtyDigitsOf(line), separator())
@@ -191,14 +184,14 @@ export function usePurchForm(purch?: PurchTable) {
     line.amount = value
     v.clearLine(line, 'amount')
   }
+  function setLineAnalyticSet(line: PurchGridLine, id: string): void {
+    line.analyticSet = id
+    v.clearLine(line, 'analytic_set_id')
+  }
   const addLine = (): void => void lines.value.push(emptyPurchLine(nextKey()))
   function removeLine(key: number): void {
     lines.value = lines.value.filter((l) => l.key !== key)
   }
-
-  // Счета строки для показа: счет строки, у товара "сразу в расход" - еще счет расходов
-  const lineAccountText = (line: PurchGridLine): string =>
-    line.expensed && line.expenseText !== '' && line.expenseText !== line.accountText ? [line.accountText, line.expenseText].filter(Boolean).join(' → ') : line.accountText
 
   // Отправляемые значения: количество - в минимальных единицах единицы номенклатуры, суммы - валюты счета шапки, вторая сумма - валюты склада (BigInt)
   function buildInput(): {input: PurchTableInput; keys: number[]} {
@@ -218,6 +211,7 @@ export function usePurchForm(purch?: PurchTable) {
           qty: parseScaled(l.qty, itemInfoById(l.item)?.denom ?? 1, separator()),
           amount: parseScaled(l.amount, amountDenom(), separator()),
           expensed: l.expensed && !isService(l),
+          analytic_set_id: l.analyticSet || '0',
         })),
       },
     }
@@ -282,10 +276,10 @@ export function usePurchForm(purch?: PurchTable) {
     current, posted, viewOnly, busy, tr, dateTime: dateTime.text, dateTimeValid: dateTime.valid, dateTimeHint: dateTime.hint, note, analyticSet, location, account, lines,
     accountChoices: refs.accountChoices, analyticSetChoices: refs.analyticSetChoices, locationChoices: refs.locationChoices, itemChoiceList: refs.itemChoiceList,
     accountText: refs.accountText, analyticSetText: refs.analyticSetText, locationText: refs.locationText, itemText: refs.itemText,
-    locationAccountText: computed(() => refs.locationAccountText(location.value)), lineAccountText,
+    locationAccountText: computed(() => refs.locationAccountText(location.value)),
     headerCurrency, locationCurrency, linesSumMinor, linesSumText, sums, currencyMark, amountDigits, qtyDigitsOf, unitCodeOf, isService,
     headerError, lineError, generalErrors: v.generalErrors, violations: v.violations, violationItems: v.items,
-    setNote, setDateTime, setLocation, setAccount, setLocationAmount, setAnalyticSet, setItem, setQty, setAmount, setExpensed, addLine, removeLine,
+    setNote, setDateTime, setLocation, setAccount, setLocationAmount, setAnalyticSet, setItem, setQty, setAmount, setExpensed, setLineAnalyticSet, addLine, removeLine,
     loadAnalyticSets: refs.loadAnalyticSets, loadLocations: refs.loadLocations, loadItems: refs.loadItems, loadAccounts: refs.loadAccounts,
     buildInput, submit, submitAndPost, post: () => runPosted(true), unpost: () => runPosted(false),
   }

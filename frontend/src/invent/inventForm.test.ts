@@ -65,7 +65,7 @@ describe('useInventForm', () => {
     await form.submit()
     const input = vi.mocked(inventService.createInventJournal).mock.calls[0]![0]
     expect(input).toMatchObject({operation_id: 'income', currency_id: 'USD', from_account_id: '4', to_account_id: '0', analytic_set_id: '0', from_location_id: '0', to_location_id: '1', amount_sum: '1050'})
-    expect(input.lines).toEqual([{item_id: '5', qty: '2500', amount: '1050'}])
+    expect(input.lines).toEqual([{item_id: '5', qty: '2500', amount: '1050', analytic_set_id: '0'}])
     expect(input.date_time).toMatch(/^\d{14}$/)
   })
 
@@ -257,7 +257,7 @@ describe('useInventForm of a correction', () => {
     await form.submit()
     expect(vi.mocked(inventService.updateInventJournal).mock.calls[0]![0].journal).toMatchObject({
       operation_id: 'correction', from_location_id: '1', to_location_id: '0', from_account_id: '4', to_account_id: '0', amount_sum: '-1050',
-      lines: [{item_id: '5', qty: '-2500', amount: '-1050'}],
+      lines: [{item_id: '5', qty: '-2500', amount: '-1050', analytic_set_id: '0'}],
     })
   })
 

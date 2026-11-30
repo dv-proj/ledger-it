@@ -104,7 +104,7 @@ func purchInput(req *ledgerpb.PurchTableInput) ledger.PurchInput {
 	lines := make([]ledger.PurchLineInput, len(req.GetLines()))
 	for i, l := range req.GetLines() {
 		lines[i] = ledger.PurchLineInput{ItemID: ledger.ItemID(l.GetItemId()), Qty: ledger.Quantity(l.GetQty()),
-			Amount: ledger.Amount(l.GetAmount()), Expensed: l.GetExpensed()}
+			Amount: ledger.Amount(l.GetAmount()), Expensed: l.GetExpensed(), AnalyticSetID: ledger.AnalyticSetID(l.GetAnalyticSetId())}
 	}
 	return ledger.PurchInput{DateTime: req.GetDateTime(), Note: req.GetNote(), AnalyticSetID: ledger.AnalyticSetID(req.GetAnalyticSetId()),
 		LocationID: ledger.LocationID(req.GetLocationId()), AccountID: ledger.AccountID(req.GetAccountId()),
@@ -127,6 +127,9 @@ func purchTableToProto(t ledger.PurchTable) *ledgerpb.PurchTable {
 			Account: accountRefToProto(l.Account.AccountRef), Currency: inventCurrencyToProto(l.Account),
 			Expensed: l.Expensed, ExpenseAccount: accountRefToProto(l.ExpenseAccount.AccountRef),
 			ExpenseCurrency: inventCurrencyToProto(l.ExpenseAccount)}
+		if l.AnalyticSet.ID != 0 {
+			lines[i].AnalyticSet = analyticSetRefToProto(l.AnalyticSet)
+		}
 	}
 	res := &ledgerpb.PurchTable{Id: int64(t.ID), DateTime: t.DateTime, Note: t.Note, Location: locationRefToProto(t.Location),
 		Account: accountRefToProto(t.Account.AccountRef), Currency: inventCurrencyToProto(t.Account), AmountSum: int64(t.AmountSum),

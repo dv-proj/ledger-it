@@ -143,9 +143,9 @@ func docEntryCurrencies(entries []docEntry) []CurrencyID {
 	return DocCurrencies(cur...)
 }
 
-// docBatchLines переводит проводки документа в строки операции: торговые проводки получают торговые счета, все
-// проводки - набор аналитик документа set.
-func docBatchLines(entries []docEntry, acc DocPostAccounts, set AnalyticSetID) []BatchLineInput {
+// docBatchLines переводит проводки документа в строки операции: торговые проводки получают торговые счета; проводки
+// строк документа - набор lineSets[номер строки] (если lineSets задан), остальные - набор аналитик документа set.
+func docBatchLines(entries []docEntry, acc DocPostAccounts, set AnalyticSetID, lineSets []AnalyticSetID) []BatchLineInput {
 	lines := make([]BatchLineInput, len(entries))
 	for i, e := range entries {
 		l := e.BatchLineInput
@@ -156,19 +156,24 @@ func docBatchLines(entries []docEntry, acc DocPostAccounts, set AnalyticSetID) [
 			l.AccountID = acc.LocationTrading
 		}
 		l.AnalyticSetID = set
+		if e.line >= 0 && e.line < len(lineSets) {
+			l.AnalyticSetID = lineSets[e.line]
+		}
 		lines[i] = l
 	}
 	return lines
 }
 
-// docFields - поля документа, на которые указывают нарушения проводок.
+// docFields - поля документа, на которые указывают нарушения проводок; lineSets - собственные наборы аналитик строк
+// документа (nil - у строк их нет).
 type docFields struct {
 	analyticSet, account, location string
+	lineSets                       []AnalyticSetID
 }
 
 // docFieldOf возвращает поле документа, которое нужно исправить при нарушении проведения v (путь поля проводки
-// "lines[k].xxx", k - номер проводки в entries). Набор аналитик любой проводки - поле набора аналитик документа;
-// проводка шапки - счет шапки.
+// "lines[k].xxx", k - номер проводки в entries). Набор аналитик проводки строки с собственным набором - поле набора
+// аналитик этой строки, любой другой проводки - поле набора аналитик документа; проводка шапки - счет шапки.
 // Номенклатура и количество проводок строк - поля строки; место хранения - склад; счет проводки строки-товара и
 // списания - склад (счет склада), а счет услуги, расходов, дохода и себестоимости - номенклатура строки (счет задается в
 // группе). Торговые проводки - счет шапки и склад. Пусто, если поле неизвестно.
@@ -187,6 +192,9 @@ func docFieldOf(v Violation, entries []docEntry, f docFields) string {
 	}
 	e := entries[k]
 	if suffix == suffixAnalyticSet {
+		if e.line >= 0 && e.line < len(f.lineSets) && f.lineSets[e.line] != 0 {
+			return LineAnalyticSetField(e.line)
+		}
 		return f.analyticSet
 	}
 	switch e.kind {

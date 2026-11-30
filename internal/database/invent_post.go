@@ -38,7 +38,8 @@ func inventTradingAccounts(ctx context.Context, q queryer, p ledger.InventPostPl
 // (ledger.InventJournal.PostCurrency: у списания, перемещения и корректировки - валюта счета склада), проверяет
 // полноту (ledger.InventPostViolations), создает операцию главной книги типа журнала (дата и примечание журнала) с
 // проводками ledger.InventEntries (счета складов, парные счета, доли amount_sum по счетам во второй валюте, пара
-// торговых проводок при двух валютах), проводит ее штатным путем (postBatchTx: проверки типа, курс в exchange_rates -
+// торговых проводок при двух валютах; у поступления и списания проводки строк - с объединением набора аналитик журнала
+// и набора строки, mergeLineAnalyticSets), проводит ее штатным путем (postBatchTx: проверки типа, курс в exchange_rates -
 // только если курса пары на дату еще нет, остатки счетов и номенклатуры; при расходе - достаточность остатка, иначе
 // error.stock_insufficient) и проставляет invent_journal.ledger_batch_id. Без второй валюты amount_sum перед
 // разноской приводится к сумме строк. При любом нарушении возвращает все найденные и ничего не меняет; у нарушений
@@ -70,7 +71,13 @@ func postInventJournalTx(ctx context.Context, tx *sql.Tx, id ledger.InventJourna
 	if err = updateInventHeader(ctx, tx, cur, plan); err != nil {
 		return nil, err
 	}
-	entries := ledger.InventEntries(cur, plan, trading)
+	var lineSets []ledger.AnalyticSetID
+	if ids := ledger.InventLineAnalyticSets(cur); ids != nil {
+		if lineSets, err = mergeLineAnalyticSets(ctx, tx, cur.AnalyticSet.ID, ids); err != nil {
+			return nil, err
+		}
+	}
+	entries := ledger.InventEntries(cur, plan, trading, lineSets)
 	vs, err = postDocBatch(ctx, tx, inventLink(id), ledger.BatchInput{DateTime: cur.DateTime,
 		Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: cur.Operation.ID.LedgerOperation(),
 		Lines: ledger.InventBatchLines(entries)})

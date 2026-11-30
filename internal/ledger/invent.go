@@ -114,6 +114,9 @@ func (o InventOperationID) stockInFrom() bool {
 // HasAnalyticSet сообщает, что операция допускает набора аналитик (у перемещения его нет).
 func (o InventOperationID) HasAnalyticSet() bool { return !o.isTransfer() }
 
+// HasLineAnalyticSet сообщает, что операция допускает аналитику строк: только поступление и списание.
+func (o InventOperationID) HasLineAnalyticSet() bool { return o.isIncome() || o.isWriteoff() }
+
 // StockLocationField возвращает поле шапки со складом, счет которого - счет остатка строк: у списания, перемещения
 // (склад-источник) и корректировки - from_location_id, у поступления - to_location_id.
 func (o InventOperationID) StockLocationField() string {
@@ -178,6 +181,8 @@ const (
 	KeyInventDateInvalid        = "error.invent_date_invalid"
 	KeyInventOperationUnknown   = "error.invent_operation_unknown"
 	KeyInventAnalyticSetUnknown = "error.invent_analytic_set_unknown"
+	// KeyInventLineAnalyticSetUnknown - набора аналитик строки нет в БД.
+	KeyInventLineAnalyticSetUnknown = "error.invent_line_analytic_set_unknown"
 	// KeyInventCurrencyUnknown - валюты журнала нет в справочнике.
 	KeyInventCurrencyUnknown  = "error.invent_currency_unknown"
 	KeyInventLocationRequired = "error.invent_location_required"
@@ -241,13 +246,15 @@ type InventAccount struct {
 
 // InventLine - строка журнала. Qty - в минимальных единицах единицы измерения номенклатуры, Amount - в валюте
 // журнала. Account - счет остатка строки (счет склада, у перемещения - склада-источника): не хранится, заполняется
-// при чтении (см. CompleteInventJournal).
+// при чтении (см. CompleteInventJournal). AnalyticSet - аналитика строки (только у поступления и списания; нулевой ID
+// - не задана): проводки строки получают объединение набора журнала и набора строки (MergeAnalyticSets).
 type InventLine struct {
-	ID      int64
-	Item    LineItem
-	Qty     Quantity
-	Amount  Amount
-	Account InventAccount
+	ID          int64
+	Item        LineItem
+	Qty         Quantity
+	Amount      Amount
+	Account     InventAccount
+	AnalyticSet AnalyticSetRef
 }
 
 // InventJournal - складской журнал со строками по порядку ввода (id). Поля From*/To* зависят от операции:
@@ -384,11 +391,13 @@ type InventFilter struct {
 	Number string
 }
 
-// InventLineInput - значения строки при сохранении (счет строки не вводится: это счет склада).
+// InventLineInput - значения строки при сохранении (счет строки не вводится: это счет склада). AnalyticSetID -
+// аналитика строки (0 - не задана); допустима только у поступления и списания.
 type InventLineInput struct {
-	ItemID ItemID
-	Qty    Quantity
-	Amount Amount
+	ItemID        ItemID
+	Qty           Quantity
+	Amount        Amount
+	AnalyticSetID AnalyticSetID
 }
 
 // InventInput - значения журнала при создании и изменении; строки заменяют прежние целиком. Нулевой DateTime
@@ -479,10 +488,14 @@ func inventStockInputViolations(in InventInput) []Violation {
 	return vs
 }
 
-// inventLineInputViolations проверяет количества и суммы строк по способу хранения знака операции.
+// inventLineInputViolations проверяет количества и суммы строк по способу хранения знака операции и аналитику строк
+// (задается только у поступления и списания).
 func inventLineInputViolations(in InventInput) []Violation {
 	var vs []Violation
 	for i, l := range in.Lines {
+		if l.AnalyticSetID != 0 && !in.OperationID.HasLineAnalyticSet() {
+			vs = append(vs, InventFieldUnused(LineAnalyticSetField(i)))
+		}
 		// У типов с положительным и отрицательным способом хранения знака вводятся только положительные количества и
 		// неотрицательные суммы (знак в БД ставит код); со знаком (signed) - любые значения, в том числе нули, но не
 		// противоположных знаков.
@@ -583,6 +596,12 @@ func InventOperationUnknown(id InventOperationID) Violation {
 // InventAnalyticSetUnknown создает нарушение "набора аналитик журнала нет в БД".
 func InventAnalyticSetUnknown(id AnalyticSetID) Violation {
 	return idViolation(FieldInventAnalyticSet, KeyInventAnalyticSetUnknown, int64(id), fmt.Sprintf("unknown analytic set %d", id))
+}
+
+// InventLineAnalyticSetUnknown создает нарушение "набора аналитик строки журнала нет в БД" (i - номер строки).
+func InventLineAnalyticSetUnknown(i int, id AnalyticSetID) Violation {
+	return idViolation(LineAnalyticSetField(i), KeyInventLineAnalyticSetUnknown, int64(id),
+		fmt.Sprintf("line %d: unknown analytic set %d", i, id))
 }
 
 // InventCurrencyUnknown создает нарушение "валюты журнала нет в справочнике".

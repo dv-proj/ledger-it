@@ -1,0 +1,227 @@
+package database
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/dv-proj/ledger-it/internal/ledger"
+)
+
+// lineSetFixture - наборы аналитик для тестов аналитики строк: hdr - {COUNTERPARTY: SUP} (набор шапки), over -
+// {COUNTERPARTY: OTHER} (заменяет значение шапки), add - {PROJECT: P1} (добавляет аналитику), merged - ожидаемое
+// объединение hdr и add (еще не создано).
+type lineSetFixture struct {
+	hdr, over, add ledger.AnalyticSetID
+	p1             ledger.AnalyticValueID
+	merged         []ledger.AnalyticPair
+}
+
+// newLineSetFixture создает наборы lineSetFixture; hdr - существующий набор шапки (значение COUNTERPARTY).
+func (e *testEnv) newLineSetFixture(hdr ledger.AnalyticSetID) lineSetFixture {
+	e.t.Helper()
+	f := lineSetFixture{hdr: hdr, over: e.newAnalyticSet("OTHER")}
+	project := e.createAnalytic("LINEPRJ", "Line project")
+	f.p1 = e.createValue(project.ID, 0, "P1").ID
+	add, _ := e.addSet(ledger.AnalyticPair{Analytic: project.ID, Value: f.p1})
+	f.add = add.ID
+	sup := ledger.AnalyticValueID(e.queryInt(`SELECT value_id FROM analytic_set_item WHERE set_id = ?`, int64(hdr)))
+	f.merged = []ledger.AnalyticPair{{Analytic: e.counterpartyAnalytic(), Value: sup}, {Analytic: project.ID, Value: f.p1}}
+	return f
+}
+
+// mergedSet возвращает id набора с составом pairs (0 - его нет).
+func (e *testEnv) mergedSet(pairs []ledger.AnalyticPair) ledger.AnalyticSetID {
+	e.t.Helper()
+	return ledger.AnalyticSetID(e.queryInt(`SELECT ifnull((SELECT id FROM analytic_set WHERE signature = ?), 0)`,
+		ledger.AnalyticSignature(pairs)))
+}
+
+// batchSets возвращает наборы аналитик проводок операции по порядку (0 - не задан).
+func (e *testEnv) batchSets(id ledger.BatchID) []ledger.AnalyticSetID {
+	e.t.Helper()
+	var res []ledger.AnalyticSetID
+	err := scanRows(e.ctx, e.svc.DB(), `SELECT ifnull(analytic_set_id, 0) FROM ledger_trans WHERE ledger_batch_id = ? ORDER BY id`,
+		[]any{int64(id)}, func(scan func(...any) error) error {
+			var s ledger.AnalyticSetID
+			if err := scan(&s); err != nil {
+				return err
+			}
+			res = append(res, s)
+			return nil
+		})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return res
+}
+
+// Аналитика строк закупки: сохраняется и читается, неизвестный набор - нарушение; при разноске проводки строки (в том
+// числе расходы и списание товара «сразу в расход») получают объединение набора закупки и набора строки, проводка
+// шапки - набор закупки. Объединенный набор создается один раз и делает значения аналитик используемыми.
+func TestPurchLineAnalyticSets(t *testing.T) {
+	env := newDocEnv(t)
+	f := env.newLineSetFixture(env.cp)
+
+	bad := env.in(env.goodsLine(1, 10))
+	bad.Lines[0].AnalyticSetID = 999999
+	if _, vs, err := env.svc.CreatePurchTable(env.ctx, bad); err != nil ||
+		!reflect.DeepEqual(violationPairs(vs), [][2]string{{"lines[0].analytic_set_id", ledger.KeyPurchLineAnalyticSetUnknown}}) {
+		t.Errorf("unknown line set: %v, %v", vs, err)
+	}
+
+	if used, err := analyticValueInUse(env.ctx, env.svc.DB(), f.p1); err != nil || used {
+		t.Fatalf("P1 in use before the purchase: %v, %v", used, err)
+	}
+	over, add, expensed := env.goodsLine(1, 10), env.goodsLine(1, 20), env.goodsLine(1, 30)
+	over.AnalyticSetID, add.AnalyticSetID = f.over, f.add
+	expensed.AnalyticSetID, expensed.Expensed = f.add, true
+	p := env.newP(env.in(env.goodsLine(1, 5), over, add, expensed))
+	if got := []ledger.AnalyticSetID{p.Lines[0].AnalyticSet.ID, p.Lines[1].AnalyticSet.ID, p.Lines[2].AnalyticSet.ID,
+		p.Lines[3].AnalyticSet.ID}; !reflect.DeepEqual(got, []ledger.AnalyticSetID{0, f.over, f.add, f.add}) ||
+		p.Lines[1].AnalyticSet.Code == "" || p.Lines[1].AnalyticSet.Name == "" {
+		t.Errorf("saved line sets = %v (%+v)", got, p.Lines[1].AnalyticSet)
+	}
+	if used, err := analyticValueInUse(env.ctx, env.svc.DB(), f.p1); err != nil || !used {
+		t.Errorf("P1 in use by a purchase line: %v, %v", used, err)
+	}
+	if env.mergedSet(f.merged) != 0 {
+		t.Fatal("the merged set exists before posting")
+	}
+
+	p = env.postP(p.ID)
+	merged := env.mergedSet(f.merged)
+	if merged == 0 {
+		t.Fatal("the merged set was not created")
+	}
+	// Шапка; строки: без набора, замена значения (набор строки), добавление аналитики (объединение) дважды; расходы и
+	// списание строки «сразу в расход».
+	want := []ledger.AnalyticSetID{env.cp, env.cp, f.over, merged, merged, merged, merged}
+	if got := env.batchSets(p.BatchID); !reflect.DeepEqual(got, want) {
+		t.Errorf("posted sets = %v, want %v", got, want)
+	}
+	sets := env.queryInt(`SELECT count(*) FROM analytic_set`)
+	env.unpostP(p.ID)
+	p = env.postP(p.ID)
+	if got := env.batchSets(p.BatchID); !reflect.DeepEqual(got, want) || env.queryInt(`SELECT count(*) FROM analytic_set`) != sets {
+		t.Errorf("reposted sets = %v, analytic sets %d -> %d", got, sets, env.queryInt(`SELECT count(*) FROM analytic_set`))
+	}
+
+	// Разнесенную строку не поменять в обход API.
+	env.wantErr("posted line set", "posted purchase", `UPDATE purch_line SET analytic_set_id = NULL WHERE purch_table_id = ?`,
+		int64(p.ID))
+}
+
+// Аналитика строк складского журнала: у поступления и списания сохраняется и читается, неизвестный набор - нарушение;
+// проводки строк получают объединение набора журнала и набора строки (без набора журнала - набор строки как есть),
+// парная проводка - набор журнала. У перемещения аналитика строки - неиспользуемое поле.
+func TestInventLineAnalyticSets(t *testing.T) {
+	env := newJournalEnv(t)
+	f := env.newLineSetFixture(env.newAnalyticSet("SUP"))
+
+	bad := env.in(env.ln(1, 10))
+	bad.Lines[0].AnalyticSetID = 999999
+	if _, vs, err := env.svc.CreateInventJournal(env.ctx, bad); err != nil ||
+		!reflect.DeepEqual(violationPairs(vs), [][2]string{{"lines[0].analytic_set_id", ledger.KeyInventLineAnalyticSetUnknown}}) {
+		t.Errorf("unknown line set: %v, %v", vs, err)
+	}
+	tr := ledger.InventInput{DateTime: inventDT, OperationID: ledger.InventTransferOperation, FromLocationID: env.main,
+		ToLocationID: env.main, Lines: []ledger.InventLineInput{env.ln(1, 10)}}
+	tr.Lines[0].AnalyticSetID = f.add
+	if _, vs, err := env.svc.CreateInventJournal(env.ctx, tr); err != nil ||
+		!reflect.DeepEqual(violationPairs(vs), [][2]string{{"lines[0].analytic_set_id", ledger.KeyInventFieldUnused}}) {
+		t.Errorf("transfer line set: %v, %v", vs, err)
+	}
+
+	withSet := func(l ledger.InventLineInput, set ledger.AnalyticSetID) ledger.InventLineInput {
+		l.AnalyticSetID = set
+		return l
+	}
+	// Поступление с набором журнала: без набора строки, замена значения, добавление аналитики.
+	in := env.in(env.ln(1, 10), withSet(env.ln(2, 20), f.over), withSet(env.ln(3, 30), f.add))
+	in.AnalyticSetID = f.hdr
+	j := env.newJ(in)
+	if got := []ledger.AnalyticSetID{j.Lines[0].AnalyticSet.ID, j.Lines[1].AnalyticSet.ID, j.Lines[2].AnalyticSet.ID}; !reflect.DeepEqual(got,
+		[]ledger.AnalyticSetID{0, f.over, f.add}) || j.Lines[2].AnalyticSet.Code == "" {
+		t.Errorf("saved line sets = %v (%+v)", got, j.Lines[2].AnalyticSet)
+	}
+	j = env.postJ(j.ID)
+	merged := env.mergedSet(f.merged)
+	if merged == 0 {
+		t.Fatal("the merged set was not created")
+	}
+	if got, want := env.batchSets(j.BatchID), []ledger.AnalyticSetID{f.hdr, f.hdr, f.over, merged}; !reflect.DeepEqual(got, want) {
+		t.Errorf("income sets = %v, want %v", got, want)
+	}
+
+	// Поступление без набора журнала: строки - свой набор как есть.
+	j = env.postJ(env.newJ(env.in(env.ln(1, 10), withSet(env.ln(1, 10), f.add))).ID)
+	if got, want := env.batchSets(j.BatchID), []ledger.AnalyticSetID{0, 0, f.add}; !reflect.DeepEqual(got, want) {
+		t.Errorf("income without a journal set = %v, want %v", got, want)
+	}
+
+	// Списание с набором журнала: строка с добавленной аналитикой получает тот же объединенный набор.
+	sets := env.queryInt(`SELECT count(*) FROM analytic_set`)
+	wo := env.wo(withSet(env.ln(1, 5), f.add), env.ln(1, 5))
+	wo.AnalyticSetID = f.hdr
+	j = env.postJ(env.newJ(wo).ID)
+	if got, want := env.batchSets(j.BatchID), []ledger.AnalyticSetID{f.hdr, merged, f.hdr}; !reflect.DeepEqual(got, want) {
+		t.Errorf("writeoff sets = %v, want %v", got, want)
+	}
+	if env.queryInt(`SELECT count(*) FROM analytic_set`) != sets {
+		t.Error("the merged set was created twice")
+	}
+}
+
+// Миграция 37 на БД версии 36 с данными: столбцы analytic_set_id строк закупки и журнала добавляются пустыми (с
+// внешними ключами на analytic_set), строки сохраняются; откат удаляет столбцы.
+func TestMigrationLineAnalyticSet(t *testing.T) {
+	env := newTestEnv(t)
+	p := env.params()
+	p.TestData = true
+	path := env.createPlain("m37.ledgerit", p, Options{})
+	purchLines, inventLines := env.queryInt(`SELECT count(*) FROM purch_line`), env.queryInt(`SELECT count(*) FROM invent_trans`)
+	if purchLines == 0 || inventLines == 0 {
+		t.Fatalf("test data has %d purchase lines and %d journal lines", purchLines, inventLines)
+	}
+	if err := env.svc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openSQL(env.ctx, string(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prov, err := newProvider(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = prov.DownTo(env.ctx, initialSchemaVersion); err != nil {
+		t.Fatal(err)
+	}
+	const cols = `SELECT count(*) FROM pragma_table_info(?) WHERE name = 'analytic_set_id'`
+	if queryInt(t, db, cols, "purch_line") != 0 || queryInt(t, db, cols, "invent_trans") != 0 {
+		t.Fatal("the columns are left after Down")
+	}
+	mustExecDB(t, env, db, "PRAGMA user_version = "+itoa(initialSchemaVersion))
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := env.queryInt("PRAGMA user_version"); got != latestSchemaVersion {
+		t.Errorf("user_version = %d", got)
+	}
+	for _, table := range []string{"purch_line", "invent_trans"} {
+		if env.queryInt(`SELECT count(*) FROM pragma_foreign_key_list(?) WHERE "from" = 'analytic_set_id' AND "table" = 'analytic_set'
+		  AND on_update = 'RESTRICT' AND on_delete = 'RESTRICT'`, table) != 1 {
+			t.Errorf("%s: no foreign key to analytic_set", table)
+		}
+		if env.queryInt(`SELECT count(*) FROM `+table+` WHERE analytic_set_id IS NOT NULL`) != 0 {
+			t.Errorf("%s: line sets are filled", table)
+		}
+	}
+	if env.queryInt(`SELECT count(*) FROM purch_line`) != purchLines || env.queryInt(`SELECT count(*) FROM invent_trans`) != inventLines {
+		t.Error("lines were lost")
+	}
+}

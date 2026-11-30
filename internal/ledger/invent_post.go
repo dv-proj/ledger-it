@@ -178,6 +178,8 @@ type InventEntry struct {
 	Line int
 	// Pair - парная проводка (с набором аналитик журнала).
 	Pair bool
+	// lineSet - у строки журнала Line есть собственный набор аналитик (нарушения набора проводки относятся к нему).
+	lineSet bool
 }
 
 // TradingAccounts - торговые счета валюты журнала (H) и второй валюты (X) для пары торговых проводок.
@@ -194,7 +196,10 @@ type TradingAccounts struct {
 //   - корректировка: см. inventCorrectionEntries.
 //
 // При счетах двух валют в конце - пара торговых проводок (валюта X, затем H), закрывающих небаланс каждой валюты.
-func InventEntries(j InventJournal, p InventPostPlan, trading TradingAccounts) []InventEntry {
+// Набор аналитик: у поступления и списания проводка строки i получает lineSets[i] - объединение набора журнала и набора
+// строки (MergeAnalyticSets), по одному на строку; парная и торговые проводки, а также все проводки перемещения и
+// корректировки - набор журнала.
+func InventEntries(j InventJournal, p InventPostPlan, trading TradingAccounts, lineSets []AnalyticSetID) []InventEntry {
 	j.Currency = j.PostCurrency()
 	var entries []InventEntry
 	switch op := j.Operation.ID; {
@@ -208,11 +213,29 @@ func InventEntries(j InventJournal, p InventPostPlan, trading TradingAccounts) [
 	if p.Trading {
 		entries = appendInventTrading(entries, p, trading)
 	}
-	// Набор аналитик журнала - во всех проводках разноски.
+	perLine := j.Operation.ID.HasLineAnalyticSet()
 	for i := range entries {
-		entries[i].AnalyticSetID = j.AnalyticSet.ID
+		e := &entries[i]
+		e.AnalyticSetID = j.AnalyticSet.ID
+		if perLine && e.Line >= 0 && e.Line < len(lineSets) {
+			e.AnalyticSetID = lineSets[e.Line]
+			e.lineSet = e.Line < len(j.Lines) && j.Lines[e.Line].AnalyticSet.ID != 0
+		}
 	}
 	return entries
+}
+
+// InventLineAnalyticSets возвращает собственные наборы аналитик строк журнала j по порядку (0 - не задан); nil - у
+// операции журнала аналитики строк нет (перемещение, корректировка).
+func InventLineAnalyticSets(j InventJournal) []AnalyticSetID {
+	if !j.Operation.ID.HasLineAnalyticSet() {
+		return nil
+	}
+	res := make([]AnalyticSetID, len(j.Lines))
+	for i, l := range j.Lines {
+		res[i] = l.AnalyticSet.ID
+	}
+	return res
 }
 
 // appendInventTrading добавляет к проводкам журнала пару торговых проводок, закрывающую небаланс валют.
@@ -285,7 +308,8 @@ func InventBatchLines(entries []InventEntry) []BatchLineInput {
 
 // InventFieldOf возвращает поле журнала, которое нужно исправить при нарушении проведения v его операции (по пути
 // поля проводки "lines[k].xxx", k - номер в entries): номенклатура, количество и сумма проводки строки - поля строки
-// журнала; набор аналитик любой проводки - набор аналитик журнала; остальное - поле проводки (склад, парный счет, поле
+// журнала; набор аналитик проводки строки с собственным набором - набор аналитик строки, любой другой проводки - набор
+// аналитик журнала; остальное - поле проводки (склад, парный счет, поле
 // валюты). Пусто, если поле неизвестно.
 func InventFieldOf(v Violation, entries []InventEntry) string {
 	rest, ok := strings.CutPrefix(v.Field, "lines[")
@@ -302,6 +326,8 @@ func InventFieldOf(v Violation, entries []InventEntry) string {
 	}
 	e := entries[k]
 	switch {
+	case suffix == suffixAnalyticSet && e.lineSet:
+		return LineAnalyticSetField(e.Line)
 	case suffix == suffixAnalyticSet:
 		return FieldInventAnalyticSet
 	case e.Line < 0:

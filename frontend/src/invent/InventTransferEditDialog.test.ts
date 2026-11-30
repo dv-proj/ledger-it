@@ -153,7 +153,7 @@ describe('InventTransferEditDialog', () => {
     await save(w)
     expect(inventService.createInventJournal).toHaveBeenCalledWith(expect.objectContaining({
       operation_id: 'transfer', analytic_set_id: '0', from_location_id: '1', to_location_id: '1', from_account_id: '0', to_account_id: '0', currency_id: '', amount_sum: '150',
-      lines: [{item_id: '5', qty: '500', amount: '150'}],
+      lines: [{item_id: '5', qty: '500', amount: '150', analytic_set_id: '0'}],
     }))
     expect(w.emitted('saved')![0]).toEqual(['9'])
     expect(w.emitted('close')).toHaveLength(1)

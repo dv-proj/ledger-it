@@ -107,7 +107,7 @@ describe('useSalesForm', () => {
     expect(form.viewOnly.value).toBe(false)
     expect(await form.post()).toBe(true)
     expect(form.viewOnly.value).toBe(true)
-    expect(form.lines.value[0]).toMatchObject({costText: '7,00 $', incomeText: '10:01 Cash'})
+    expect(form.lines.value[0]).toMatchObject({costText: '7,00'})
   })
 
   describe('date and time field', () => {

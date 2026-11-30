@@ -7,7 +7,7 @@ import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import InventWriteoffEditDialog from './InventWriteoffEditDialog.vue'
-import {analyticSets, exchangeAccounts, itemList, locationList, settings, stockRow, uzs, violation, writeoffJournal} from './testData'
+import {analyticSets, exchangeAccounts, inventLine, itemList, locationList, settings, stockRow, uzs, violation, writeoffJournal} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
@@ -177,9 +177,11 @@ describe('InventWriteoffEditDialog', () => {
     await cell(w, 'qty').setValue('0,5')
     await flushPromises()
     await cell(w, 'amount').setValue('0')
+    expect(cell(w, 'cell-mark').text()).toBe('$')
+    await choose(cell(w, 'line-analytic-set'), '2')
     await save(w)
     expect(inventService.createInventJournal).toHaveBeenCalledWith(expect.objectContaining({
-      operation_id: 'writeoff', from_location_id: '1', to_location_id: '0', to_account_id: '4', from_account_id: '0', currency_id: '', amount_sum: '0', lines: [{item_id: '5', qty: '500', amount: '0'}],
+      operation_id: 'writeoff', from_location_id: '1', to_location_id: '0', to_account_id: '4', from_account_id: '0', currency_id: '', amount_sum: '0', lines: [{item_id: '5', qty: '500', amount: '0', analytic_set_id: '2'}],
     }))
     expect(w.emitted('saved')![0]).toEqual(['9'])
     expect(w.emitted('close')).toHaveLength(1)
@@ -219,8 +221,10 @@ describe('InventWriteoffEditDialog', () => {
   })
 
   it('opens a posted writeoff journal read-only and unposts it', async () => {
-    const w = await mountDialog(writeoffJournal('5', {posted: true, ledger_batch_id: '3'}))
+    const w = await mountDialog(writeoffJournal('5', {posted: true, ledger_batch_id: '3', lines: [inventLine('1', {analytic_set: {id: '3', code: 'B', name: 'Beta'}})]}))
     expect(w.find('[data-test=view-notice]').exists()).toBe(true)
+    expect(cell(w, 'line-analytic-set').text()).toBe('B Beta')
+    expect(cell(w, 'cell-mark').text()).toBe('$')
     expect(w.find('[data-test=add-line]').exists()).toBe(false)
     vi.mocked(inventService.unpostInventJournal).mockResolvedValue(ok(writeoffJournal('5')))
     await w.find('[data-test=unpost]').trigger('click')

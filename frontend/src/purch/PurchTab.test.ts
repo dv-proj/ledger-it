@@ -91,7 +91,7 @@ describe('PurchTab', () => {
     // строки закупки разворачиваются под шапкой: номенклатура, количество, счет, сумма
     const lineRows = w.findAll('tbody tr.line')
     expect(lineRows).toHaveLength(2)
-    expect(lineRows[0]!.findAll('td').map((c) => c.text())).toEqual(['', 'Milk', '2,500 l', '', '10:01 Cash', '10,50 $', '', ''])
+    expect(lineRows[0]!.findAll('td').map((c) => c.text())).toEqual(['', 'Milk', '2,500 l', '', '', '10,50 $', '', ''])
     const req = vi.mocked(purchService.listPurchTables).mock.calls[0]![0]
     expect(req.date_from).toMatch(/^\d{14}$/)
     expect(req).toMatchObject({analytic_set_id: '0', location_id: '0', posted: PostedFilter.POSTED_FILTER_UNSPECIFIED})
@@ -339,7 +339,7 @@ describe('PurchTab', () => {
     await flushPromises()
     expect(purchService.createPurchTable).toHaveBeenCalledWith({
       date_time: '0', note: `Duplicate of operation 2 dated ${useShell().formatDateTime(posted.date_time)} — note2`, analytic_set_id: '1', location_id: '1', account_id: '4', location_amount: '1050',
-      lines: [{item_id: '5', qty: '2500', amount: '1050', expensed: false}],
+      lines: [{item_id: '5', qty: '2500', amount: '1050', expensed: false, analytic_set_id: '0'}],
     })
     expect(rowsOf(w)[0]!.classes()).toContain('selected')
     expect(rowsOf(w)[0]!.findAll('td')[0]!.text()).toBe('3')

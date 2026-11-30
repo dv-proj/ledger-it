@@ -132,8 +132,11 @@ type PurchLine struct {
 	ExpenseAccount *AccountRef `protobuf:"bytes,8,opt,name=expense_account,json=expenseAccount,proto3" json:"expense_account,omitempty"`
 	// Валюта счета расходов; пусто, если счет не найден.
 	ExpenseCurrency *Currency `protobuf:"bytes,9,opt,name=expense_currency,json=expenseCurrency,proto3" json:"expense_currency,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Аналитика строки; пусто (id = 0), если не задана. При разноске проводки строки получают объединение аналитики
+	// шапки и строки (при совпадении аналитики значение строки заменяет значение шапки).
+	AnalyticSet   *AnalyticSetRef `protobuf:"bytes,10,opt,name=analytic_set,json=analyticSet,proto3" json:"analytic_set,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PurchLine) Reset() {
@@ -225,6 +228,13 @@ func (x *PurchLine) GetExpenseAccount() *AccountRef {
 func (x *PurchLine) GetExpenseCurrency() *Currency {
 	if x != nil {
 		return x.ExpenseCurrency
+	}
+	return nil
+}
+
+func (x *PurchLine) GetAnalyticSet() *AnalyticSetRef {
+	if x != nil {
+		return x.AnalyticSet
 	}
 	return nil
 }
@@ -440,7 +450,10 @@ type PurchLineInput struct {
 	Amount int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`
 	// Признак "сразу в расход" (хранится как передан, по умолчанию false); начальное значение для новой строки
 	// интерфейс берет из PurchItemDefault.expense_on_purchase. У услуги игнорируется (сохраняется false).
-	Expensed      bool `protobuf:"varint,5,opt,name=expensed,proto3" json:"expensed,omitempty"`
+	Expensed bool `protobuf:"varint,5,opt,name=expensed,proto3" json:"expensed,omitempty"`
+	// Аналитика строки; 0 - не задана. Неизвестный id - нарушение error.purch_line_analytic_set_unknown
+	// (поле "lines[i].analytic_set_id").
+	AnalyticSetId int64 `protobuf:"varint,6,opt,name=analytic_set_id,json=analyticSetId,proto3" json:"analytic_set_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -501,6 +514,13 @@ func (x *PurchLineInput) GetExpensed() bool {
 		return x.Expensed
 	}
 	return false
+}
+
+func (x *PurchLineInput) GetAnalyticSetId() int64 {
+	if x != nil {
+		return x.AnalyticSetId
+	}
+	return 0
 }
 
 // PurchTableInput - значения закупки при создании/изменении; строки заменяют прежние целиком. date_time = 0 - текущий
@@ -960,7 +980,7 @@ const file_purch_proto_rawDesc = "" +
 	"\vlocation_id\x18\x04 \x01(\x03R\n" +
 	"locationId\x12,\n" +
 	"\x06posted\x18\x05 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\x12\x16\n" +
-	"\x06number\x18\x06 \x01(\tR\x06number\"\xe2\x02\n" +
+	"\x06number\x18\x06 \x01(\tR\x06number\"\x9d\x03\n" +
 	"\tPurchLine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12)\n" +
 	"\x04item\x18\x02 \x01(\v2\x15.ledger.BatchLineItemR\x04item\x12\x10\n" +
@@ -970,7 +990,9 @@ const file_purch_proto_rawDesc = "" +
 	"\bcurrency\x18\x06 \x01(\v2\x10.ledger.CurrencyR\bcurrency\x12\x1a\n" +
 	"\bexpensed\x18\a \x01(\bR\bexpensed\x12;\n" +
 	"\x0fexpense_account\x18\b \x01(\v2\x12.ledger.AccountRefR\x0eexpenseAccount\x12;\n" +
-	"\x10expense_currency\x18\t \x01(\v2\x10.ledger.CurrencyR\x0fexpenseCurrency\"\xc4\x04\n" +
+	"\x10expense_currency\x18\t \x01(\v2\x10.ledger.CurrencyR\x0fexpenseCurrency\x129\n" +
+	"\fanalytic_set\x18\n" +
+	" \x01(\v2\x16.ledger.AnalyticSetRefR\vanalyticSet\"\xc4\x04\n" +
 	"\n" +
 	"PurchTable\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
@@ -990,12 +1012,13 @@ const file_purch_proto_rawDesc = "" +
 	"\x11location_currency\x18\r \x01(\v2\x10.ledger.CurrencyR\x10locationCurrency\x12'\n" +
 	"\x0flocation_amount\x18\x0e \x01(\x03R\x0elocationAmount\"P\n" +
 	"\x17ListPurchTablesResponse\x125\n" +
-	"\fpurch_tables\x18\x01 \x03(\v2\x12.ledger.PurchTableR\vpurchTables\"o\n" +
+	"\fpurch_tables\x18\x01 \x03(\v2\x12.ledger.PurchTableR\vpurchTables\"\x97\x01\n" +
 	"\x0ePurchLineInput\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\x03R\x06itemId\x12\x10\n" +
 	"\x03qty\x18\x02 \x01(\x03R\x03qty\x12\x16\n" +
 	"\x06amount\x18\x03 \x01(\x03R\x06amount\x12\x1a\n" +
-	"\bexpensed\x18\x05 \x01(\bR\bexpensed\"\x81\x02\n" +
+	"\bexpensed\x18\x05 \x01(\bR\bexpensed\x12&\n" +
+	"\x0fanalytic_set_id\x18\x06 \x01(\x03R\ranalyticSetId\"\x81\x02\n" +
 	"\x0fPurchTableInput\x12\x1b\n" +
 	"\tdate_time\x18\x01 \x01(\x03R\bdateTime\x12\x12\n" +
 	"\x04note\x18\x02 \x01(\tR\x04note\x12&\n" +
@@ -1080,39 +1103,40 @@ var file_purch_proto_depIdxs = []int32{
 	16, // 3: ledger.PurchLine.currency:type_name -> ledger.Currency
 	15, // 4: ledger.PurchLine.expense_account:type_name -> ledger.AccountRef
 	16, // 5: ledger.PurchLine.expense_currency:type_name -> ledger.Currency
-	17, // 6: ledger.PurchTable.analytic_set:type_name -> ledger.AnalyticSetRef
-	18, // 7: ledger.PurchTable.location:type_name -> ledger.LocationRef
-	15, // 8: ledger.PurchTable.account:type_name -> ledger.AccountRef
-	16, // 9: ledger.PurchTable.currency:type_name -> ledger.Currency
-	1,  // 10: ledger.PurchTable.lines:type_name -> ledger.PurchLine
-	15, // 11: ledger.PurchTable.location_account:type_name -> ledger.AccountRef
-	16, // 12: ledger.PurchTable.location_currency:type_name -> ledger.Currency
-	2,  // 13: ledger.ListPurchTablesResponse.purch_tables:type_name -> ledger.PurchTable
-	4,  // 14: ledger.PurchTableInput.lines:type_name -> ledger.PurchLineInput
-	5,  // 15: ledger.UpdatePurchTableRequest.purch_table:type_name -> ledger.PurchTableInput
-	9,  // 16: ledger.ResolvePurchDefaultsResponse.items:type_name -> ledger.PurchItemDefault
-	2,  // 17: ledger.PurchTableResult.purch_table:type_name -> ledger.PurchTable
-	19, // 18: ledger.PurchTableResult.violations:type_name -> ledger.Violation
-	19, // 19: ledger.DeletePurchTableResponse.violations:type_name -> ledger.Violation
-	0,  // 20: ledger.PurchService.ListPurchTables:input_type -> ledger.ListPurchTablesRequest
-	8,  // 21: ledger.PurchService.ResolvePurchDefaults:input_type -> ledger.ResolvePurchDefaultsRequest
-	5,  // 22: ledger.PurchService.CreatePurchTable:input_type -> ledger.PurchTableInput
-	6,  // 23: ledger.PurchService.UpdatePurchTable:input_type -> ledger.UpdatePurchTableRequest
-	7,  // 24: ledger.PurchService.DeletePurchTable:input_type -> ledger.PurchTableIdRequest
-	7,  // 25: ledger.PurchService.PostPurchTable:input_type -> ledger.PurchTableIdRequest
-	7,  // 26: ledger.PurchService.UnpostPurchTable:input_type -> ledger.PurchTableIdRequest
-	3,  // 27: ledger.PurchService.ListPurchTables:output_type -> ledger.ListPurchTablesResponse
-	10, // 28: ledger.PurchService.ResolvePurchDefaults:output_type -> ledger.ResolvePurchDefaultsResponse
-	11, // 29: ledger.PurchService.CreatePurchTable:output_type -> ledger.PurchTableResult
-	11, // 30: ledger.PurchService.UpdatePurchTable:output_type -> ledger.PurchTableResult
-	12, // 31: ledger.PurchService.DeletePurchTable:output_type -> ledger.DeletePurchTableResponse
-	11, // 32: ledger.PurchService.PostPurchTable:output_type -> ledger.PurchTableResult
-	11, // 33: ledger.PurchService.UnpostPurchTable:output_type -> ledger.PurchTableResult
-	27, // [27:34] is the sub-list for method output_type
-	20, // [20:27] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	17, // 6: ledger.PurchLine.analytic_set:type_name -> ledger.AnalyticSetRef
+	17, // 7: ledger.PurchTable.analytic_set:type_name -> ledger.AnalyticSetRef
+	18, // 8: ledger.PurchTable.location:type_name -> ledger.LocationRef
+	15, // 9: ledger.PurchTable.account:type_name -> ledger.AccountRef
+	16, // 10: ledger.PurchTable.currency:type_name -> ledger.Currency
+	1,  // 11: ledger.PurchTable.lines:type_name -> ledger.PurchLine
+	15, // 12: ledger.PurchTable.location_account:type_name -> ledger.AccountRef
+	16, // 13: ledger.PurchTable.location_currency:type_name -> ledger.Currency
+	2,  // 14: ledger.ListPurchTablesResponse.purch_tables:type_name -> ledger.PurchTable
+	4,  // 15: ledger.PurchTableInput.lines:type_name -> ledger.PurchLineInput
+	5,  // 16: ledger.UpdatePurchTableRequest.purch_table:type_name -> ledger.PurchTableInput
+	9,  // 17: ledger.ResolvePurchDefaultsResponse.items:type_name -> ledger.PurchItemDefault
+	2,  // 18: ledger.PurchTableResult.purch_table:type_name -> ledger.PurchTable
+	19, // 19: ledger.PurchTableResult.violations:type_name -> ledger.Violation
+	19, // 20: ledger.DeletePurchTableResponse.violations:type_name -> ledger.Violation
+	0,  // 21: ledger.PurchService.ListPurchTables:input_type -> ledger.ListPurchTablesRequest
+	8,  // 22: ledger.PurchService.ResolvePurchDefaults:input_type -> ledger.ResolvePurchDefaultsRequest
+	5,  // 23: ledger.PurchService.CreatePurchTable:input_type -> ledger.PurchTableInput
+	6,  // 24: ledger.PurchService.UpdatePurchTable:input_type -> ledger.UpdatePurchTableRequest
+	7,  // 25: ledger.PurchService.DeletePurchTable:input_type -> ledger.PurchTableIdRequest
+	7,  // 26: ledger.PurchService.PostPurchTable:input_type -> ledger.PurchTableIdRequest
+	7,  // 27: ledger.PurchService.UnpostPurchTable:input_type -> ledger.PurchTableIdRequest
+	3,  // 28: ledger.PurchService.ListPurchTables:output_type -> ledger.ListPurchTablesResponse
+	10, // 29: ledger.PurchService.ResolvePurchDefaults:output_type -> ledger.ResolvePurchDefaultsResponse
+	11, // 30: ledger.PurchService.CreatePurchTable:output_type -> ledger.PurchTableResult
+	11, // 31: ledger.PurchService.UpdatePurchTable:output_type -> ledger.PurchTableResult
+	12, // 32: ledger.PurchService.DeletePurchTable:output_type -> ledger.DeletePurchTableResponse
+	11, // 33: ledger.PurchService.PostPurchTable:output_type -> ledger.PurchTableResult
+	11, // 34: ledger.PurchService.UnpostPurchTable:output_type -> ledger.PurchTableResult
+	28, // [28:35] is the sub-list for method output_type
+	21, // [21:28] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_purch_proto_init() }

@@ -154,7 +154,8 @@ func loadInventJournals(ctx context.Context, q rowsQueryer, where string, args .
 		return res, nil
 	}
 	lines, err := q.QueryContext(ctx, `SELECT t.invent_journal_id, t.id, t.qty, t.amount,
-	        itm.id, itm.sku, itm.name, ig.full_code, ity.id, ity.label, un.id, un.code, un.name, un.denom
+	        itm.id, itm.sku, itm.name, ig.full_code, ity.id, ity.label, un.id, un.code, un.name, un.denom,
+	        `+analyticSetRefCols("t.analytic_set_id")+`
 	FROM invent_trans t
 	JOIN item itm ON itm.id = t.item_id
 	JOIN item_group ig ON ig.id = itm.item_group_id
@@ -171,13 +172,14 @@ func loadInventJournals(ctx context.Context, q rowsQueryer, where string, args .
 			journalID ledger.InventJournalID
 			l         ledger.InventLine
 			ref       stockRefColumns
+			set       nullAnalyticSetRef
 		)
 		dst := []any{&journalID, &l.ID, &l.Qty, &l.Amount, &ref.item, &ref.sku, &ref.itemName, &ref.group, &ref.typeID,
 			&ref.typeLabel, &ref.unit, &ref.unitCode, &ref.unitName, &ref.unitDenom}
-		if err = lines.Scan(dst...); err != nil {
+		if err = lines.Scan(append(dst, set.dest()...)...); err != nil {
 			return nil, fmt.Errorf("scan invent line: %w", err)
 		}
-		l.Item = ref.lineItem()
+		l.Item, l.AnalyticSet = ref.lineItem(), set.ref()
 		i, ok := index[journalID]
 		if !ok {
 			return nil, fmt.Errorf("invent line %d refers to unexpected journal %d", l.ID, journalID)
@@ -386,9 +388,9 @@ func inventSaveViolations(in ledger.InventInput, draft ledger.InventJournal) []l
 	return nil
 }
 
-// resolveInventInput проверяет по БД справочники и счета значений журнала, определяет валюту журнала и подставляет
-// парный счет по умолчанию. Возвращает журнал-черновик (тип, склады с их счетами, парные счета, валюта, строки с
-// суммами; без id и amount_sum) и все найденные нарушения.
+// resolveInventInput проверяет по БД справочники (в том числе наборы аналитик строк) и счета значений журнала,
+// определяет валюту журнала и подставляет парный счет по умолчанию. Возвращает журнал-черновик (тип, склады с их
+// счетами, парные счета, валюта, строки с суммами; без id и amount_sum) и все найденные нарушения.
 func resolveInventInput(ctx context.Context, q readQueryer, in ledger.InventInput) (ledger.InventJournal, []ledger.Violation, error) {
 	op := in.OperationID
 	draft := ledger.InventJournal{Operation: ledger.InventOperation{ID: op}, Lines: make([]ledger.InventLine, len(in.Lines))}
@@ -422,6 +424,14 @@ func resolveInventInput(ctx context.Context, q readQueryer, in ledger.InventInpu
 			return draft, nil, ierr
 		}
 		vs = append(vs, itemVs...)
+		if op.HasLineAnalyticSet() {
+			// У других операций аналитика строки - неиспользуемое поле (ledger.InventInputViolations).
+			setVs, serr := lineAnalyticSetViolations(ctx, q, i, l.AnalyticSetID, ledger.InventLineAnalyticSetUnknown)
+			if serr != nil {
+				return draft, nil, serr
+			}
+			vs = append(vs, setVs...)
+		}
 		draft.Lines[i] = ledger.InventLine{Item: ledger.LineItem{ID: l.ItemID}, Qty: l.Qty, Amount: l.Amount}
 	}
 	return draft, vs, nil
@@ -562,8 +572,9 @@ func updateInventJournal(ctx context.Context, tx *sql.Tx, id ledger.InventJourna
 // insertInventLines вставляет строки журнала в порядке ввода; количество и сумма записываются как есть.
 func insertInventLines(ctx context.Context, tx *sql.Tx, id ledger.InventJournalID, in ledger.InventInput) error {
 	for i, l := range in.Lines {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO invent_trans (invent_journal_id, item_id, qty, amount) VALUES (?, ?, ?, ?)`,
-			int64(id), int64(l.ItemID), int64(l.Qty), int64(l.Amount)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO invent_trans (invent_journal_id, item_id, qty, amount, analytic_set_id)
+		  VALUES (?, ?, ?, ?, ?)`, int64(id), int64(l.ItemID), int64(l.Qty), int64(l.Amount),
+			nullableID(int64(l.AnalyticSetID))); err != nil {
 			return fmt.Errorf("insert line %d of invent journal %d: %w", i, id, err)
 		}
 	}

@@ -5,6 +5,7 @@ import {computed, ref, useId} from 'vue'
 import type {SalesTable} from '@/api/gen/sales'
 import {useBrowse} from '@/catalog/browse'
 import AmountInput from '@/components/AmountInput.vue'
+import CellMark from '@/docform/CellMark.vue'
 import DocSums from '@/docform/DocSums.vue'
 import DateTimeField from '@/components/DateTimeField.vue'
 import FormField from '@/components/FormField.vue'
@@ -51,6 +52,9 @@ const browseAnalyticSet = (): Promise<void> => browse('analyticSets', form.loadA
 const browseLocation = (): Promise<void> => browse('locations', form.loadLocations, form.setLocation)
 const browseHeaderAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setAccount)
 const browseItem = (line: Line): Promise<void> => browse('items', form.loadItems, (id) => form.setItem(line, id))
+// Знаки валют: выручка - в валюте счета оплаты шапки, себестоимость - в валюте счета склада
+const amountMark = computed(() => form.currencyMark(form.headerCurrency.value))
+const costMark = computed(() => form.currencyMark(form.locationCurrency.value))
 
 const onQtyInput = (line: Line, e: Event): void => {
   const input = e.target as HTMLInputElement
@@ -141,9 +145,7 @@ function onKeydown(e: KeyboardEvent): void {
             <th class="num">{{ tr('sales.grid.qty') }}</th>
             <th>{{ tr('sales.grid.unit') }}</th>
             <th class="num">{{ tr('sales.grid.amount') }}</th>
-            <th :title="tr('sales.grid.computed_hint')">{{ tr('sales.grid.account') }}</th>
             <th class="num" :title="tr('sales.grid.computed_hint')">{{ tr('sales.grid.cost') }}</th>
-            <th :title="tr('sales.grid.computed_hint')">{{ tr('sales.grid.cost_account') }}</th>
             <th class="del"/>
           </tr>
           </thead>
@@ -153,10 +155,8 @@ function onKeydown(e: KeyboardEvent): void {
               <td>{{ form.itemText(line.item) }}</td>
               <td class="num">{{ line.qty }}</td>
               <td>{{ form.unitCodeOf(line) }}</td>
-              <td class="num">{{ line.amount }}</td>
-              <td data-test="line-account">{{ line.incomeText }}</td>
-              <td class="num" data-test="line-cost">{{ line.costText }}</td>
-              <td data-test="line-cost-account">{{ line.costAccountText }}</td>
+              <td class="num"><CellMark :mark="amountMark">{{ line.amount }}</CellMark></td>
+              <td class="num" data-test="line-cost"><CellMark :mark="costMark">{{ line.costText }}</CellMark></td>
               <td/>
             </template>
             <template v-else>
@@ -174,13 +174,13 @@ function onKeydown(e: KeyboardEvent): void {
               </td>
               <td>{{ form.unitCodeOf(line) }}</td>
               <td>
-                <AmountInput :model-value="line.amount" :digits="form.amountDigits.value" :separator="shell.decimalSeparator.value" data-test="amount"
-                             :invalid="!!form.lineError(line, 'amount')" :aria-label="tr('sales.grid.amount')" @update:model-value="form.setAmount(line, $event)"/>
+                <CellMark :mark="amountMark">
+                  <AmountInput :model-value="line.amount" :digits="form.amountDigits.value" :separator="shell.decimalSeparator.value" data-test="amount"
+                               :invalid="!!form.lineError(line, 'amount')" :aria-label="tr('sales.grid.amount')" @update:model-value="form.setAmount(line, $event)"/>
+                </CellMark>
                 <p v-if="form.lineError(line, 'amount')" class="cell-error" role="alert">{{ form.lineError(line, 'amount') }}</p>
               </td>
-              <td class="computed" data-test="line-account">{{ line.incomeText }}</td>
-              <td class="num computed" data-test="line-cost">{{ line.costText }}</td>
-              <td class="computed" data-test="line-cost-account">{{ line.costAccountText }}</td>
+              <td class="num computed" data-test="line-cost"><CellMark :mark="costMark">{{ line.costText }}</CellMark></td>
               <td class="del">
                 <button type="button" class="row-del" tabindex="-1" data-test="remove-line" :title="hotkeyHint(tr, 'dialog.hint.delete_line', 'Ctrl+F8')" :aria-label="tr('sales.grid.delete_row')"
                         @click="form.removeLine(line.key)">×</button>

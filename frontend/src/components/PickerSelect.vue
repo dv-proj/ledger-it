@@ -64,6 +64,7 @@ const root = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
 const popupEl = ref<HTMLElement | null>(null)
 const filterEl = ref<HTMLInputElement | null>(null)
+const topEl = ref<HTMLElement | null>(null)
 const filter = ref('')
 const active = ref(-1)
 const {open, style, show: showPopup, hide: hidePopup, place} = usePopup(root, popupEl)
@@ -302,7 +303,39 @@ function onFilterKeydown(e: KeyboardEvent): void {
     e.stopPropagation()
     hide(true)
   } else if (e.key === 'Tab') {
+    const first = topButtons()[0]
+    if (!e.shiftKey && first) {
+      // Tab из фильтра - на кнопку "..." ("+")
+      e.preventDefault()
+      first.focus()
+      return
+    }
     // фокус переходит дальше от поля, а не от закрывающегося окна
+    trigger.value?.focus()
+    hide()
+  }
+}
+
+// Кнопки "..." и "+" рядом с фильтром, по порядку
+function topButtons(): HTMLButtonElement[] {
+  return [...topEl.value?.querySelectorAll<HTMLButtonElement>('button') ?? []]
+}
+
+// Клавиши на кнопках "..." и "+": Shift+Tab с первой - в фильтр, Tab с последней - дальше от поля, Escape закрывает окно
+function onButtonKeydown(e: KeyboardEvent): void {
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    hide(true)
+    return
+  }
+  if (e.key !== 'Tab') return
+  const buttons = topButtons()
+  const i = buttons.indexOf(e.target as HTMLButtonElement)
+  if (e.shiftKey && i === 0) {
+    e.preventDefault()
+    filterEl.value?.focus()
+  } else if (!e.shiftKey && i === buttons.length - 1) {
     trigger.value?.focus()
     hide()
   }
@@ -339,11 +372,11 @@ defineExpose({focus: (): void => trigger.value?.focus()})
     </button>
     <Teleport to="body">
       <div v-if="open" ref="popupEl" class="picker-popup" :class="{ sized: size }" :style="popupStyle" @focusout="onFocusout" @mousedown="onPopupMousedown">
-        <div class="picker-top">
+        <div ref="topEl" class="picker-top">
           <input ref="filterEl" v-model="filter" type="text" class="picker-filter" role="searchbox" autocomplete="off" :placeholder="t('picker.filter')" :aria-label="t('picker.filter')"
                  :aria-controls="listId" :aria-activedescendant="activeId" @keydown="onFilterKeydown">
-          <button v-if="browsable" type="button" class="picker-browse" data-test="picker-browse" :title="t('picker.browse')" :aria-label="t('picker.browse')" @click="browse">...</button>
-          <button v-if="addable" type="button" class="picker-add" data-test="picker-add" :title="t('picker.add')" :aria-label="t('picker.add')" @click="add">+</button>
+          <button v-if="browsable" type="button" class="picker-browse" data-test="picker-browse" :title="t('picker.browse')" :aria-label="t('picker.browse')" @click="browse" @keydown="onButtonKeydown">...</button>
+          <button v-if="addable" type="button" class="picker-add" data-test="picker-add" :title="t('picker.add')" :aria-label="t('picker.add')" @click="add" @keydown="onButtonKeydown">+</button>
         </div>
         <div v-if="sources" class="picker-sources" role="tablist" :aria-label="t('picker.sources')">
           <button v-for="s in sources" :key="s.id" type="button" role="tab" class="picker-source" :class="{active: s.id === activeSource?.id}" :aria-selected="s.id === activeSource?.id"

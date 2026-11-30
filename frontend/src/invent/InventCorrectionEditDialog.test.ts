@@ -161,10 +161,13 @@ describe('InventCorrectionEditDialog', () => {
     expect(field(w, 'amount-sum').attributes('readonly')).toBeDefined()
     expect((field(w, 'amount-sum').element as HTMLInputElement).value).toBe('-1,50')
     expect(field(w, 'second-sum').exists()).toBe(false)
+    // знак валюты журнала (валюты склада) у суммы строки; аналитики строки у корректировки нет
+    expect(cell(w, 'cell-mark').text()).toBe('$')
+    expect(cell(w, 'line-analytic-set').exists()).toBe(false)
     await save(w)
     expect(inventService.createInventJournal).toHaveBeenCalledWith(expect.objectContaining({
       operation_id: 'correction', analytic_set_id: '0', from_location_id: '1', to_location_id: '0', from_account_id: '4', to_account_id: '0', amount_sum: '-150',
-      lines: [{item_id: '5', qty: '-1000', amount: '-250'}, {item_id: '5', qty: '500', amount: '100'}],
+      lines: [{item_id: '5', qty: '-1000', amount: '-250', analytic_set_id: '0'}, {item_id: '5', qty: '500', amount: '100', analytic_set_id: '0'}],
     }))
     expect(w.emitted('saved')![0]).toEqual(['9'])
     expect(w.emitted('close')).toHaveLength(1)
@@ -201,7 +204,7 @@ describe('InventCorrectionEditDialog', () => {
     await save(w)
     expect(inventService.createInventJournal).toHaveBeenCalledWith(expect.objectContaining({
       analytic_set_id: '1', from_account_id: '0', to_account_id: '4', amount_sum: '-300',
-      lines: [{item_id: '5', qty: '-1000', amount: '0'}, {item_id: '5', qty: '0', amount: '-300'}, {item_id: '5', qty: '0', amount: '0'}],
+      lines: [{item_id: '5', qty: '-1000', amount: '0', analytic_set_id: '0'}, {item_id: '5', qty: '0', amount: '-300', analytic_set_id: '0'}, {item_id: '5', qty: '0', amount: '0', analytic_set_id: '0'}],
     }))
   })
 

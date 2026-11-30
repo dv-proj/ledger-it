@@ -5,6 +5,7 @@ import {computed, ref, useId} from 'vue'
 import type {InventJournal} from '@/api/gen/invent'
 import {useBrowse} from '@/catalog/browse'
 import AmountInput from '@/components/AmountInput.vue'
+import CellMark from '@/docform/CellMark.vue'
 import DocSums from '@/docform/DocSums.vue'
 import DateTimeField from '@/components/DateTimeField.vue'
 import FormField from '@/components/FormField.vue'
@@ -53,6 +54,8 @@ const browseLocation = (): Promise<void> => browse('locations', form.loadLocatio
 const browseSurplusAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setSurplusAccount)
 const browseDeficitAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setDeficitAccount)
 const browseItem = (line: (typeof lines.value)[number]): Promise<void> => browse('items', form.loadItems, (id) => void form.setItem(line, id))
+// Знак валюты журнала у суммы строки
+const amountMark = computed(() => form.currencyMark(form.journalCurrency.value))
 
 type Line = (typeof lines.value)[number]
 const onQtyInput = (line: Line, e: Event): void => {
@@ -162,7 +165,7 @@ function onKeydown(e: KeyboardEvent): void {
               <td>{{ form.itemText(line.item) }}</td>
               <td class="num">{{ line.qty }}</td>
               <td>{{ form.unitCodeOf(line) }}</td>
-              <td class="num">{{ line.amount }}</td>
+              <td class="num"><CellMark :mark="amountMark">{{ line.amount }}</CellMark></td>
               <td/>
             </template>
             <template v-else>
@@ -180,8 +183,10 @@ function onKeydown(e: KeyboardEvent): void {
               </td>
               <td>{{ form.unitCodeOf(line) }}</td>
               <td>
-                <AmountInput :model-value="line.amount" :digits="form.amountDigits.value" :separator="shell.decimalSeparator.value" signed data-test="amount"
-                             :invalid="!!form.lineError(line, 'amount')" :aria-label="tr('invent.grid.amount')" @update:model-value="form.setAmount(line, $event)"/>
+                <CellMark :mark="amountMark">
+                  <AmountInput :model-value="line.amount" :digits="form.amountDigits.value" :separator="shell.decimalSeparator.value" signed data-test="amount"
+                               :invalid="!!form.lineError(line, 'amount')" :aria-label="tr('invent.grid.amount')" @update:model-value="form.setAmount(line, $event)"/>
+                </CellMark>
                 <p v-if="form.lineError(line, 'amount')" class="cell-error" role="alert">{{ form.lineError(line, 'amount') }}</p>
               </td>
               <td class="del">

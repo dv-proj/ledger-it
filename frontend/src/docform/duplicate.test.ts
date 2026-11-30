@@ -2,8 +2,8 @@ import {describe, expect, it, vi} from 'vitest'
 import {batch} from '@/batches/testData'
 import {exchange} from '@/exchanges/testData'
 import {translate} from '@/i18n'
-import {journal} from '@/invent/testData'
-import {purch} from '@/purch/testData'
+import {inventLine, journal} from '@/invent/testData'
+import {purch, purchLine} from '@/purch/testData'
 import {sales} from '@/sales/testData'
 import {
   batchDuplicateInput, DUPLICATE_VIOLATIONS_TITLE, duplicateNote, exchangeDuplicateInput, inventDuplicateInput, NOTE_SEPARATOR, purchDuplicateInput, runDuplicate,
@@ -33,15 +33,16 @@ describe('duplicateNote', () => {
 
 describe('duplicate inputs', () => {
   it('copies an invent journal with its operation type and takes the current moment', () => {
-    const j = journal('7', {operation: {id: 'writeoff', label: 'Write-off'}, ledger_batch_id: '9', posted: true})
+    const j = journal('7', {operation: {id: 'writeoff', label: 'Write-off'}, ledger_batch_id: '9', posted: true, lines: [inventLine('1', {analytic_set: {id: '3', code: 'L', name: 'Line'}})]})
     expect(inventDuplicateInput(j, 'n')).toEqual({
       date_time: '0', note: 'n', operation_id: 'writeoff', analytic_set_id: '1', from_location_id: '0', to_location_id: '1', from_account_id: '4', to_account_id: '0', amount_sum: '1050', currency_id: 'USD',
-      lines: [{item_id: '5', qty: '2500', amount: '1050'}],
+      lines: [{item_id: '5', qty: '2500', amount: '1050', analytic_set_id: '3'}],
     })
   })
 
   it('copies purchase, sales, exchange and GL entry fields', () => {
-    expect(purchDuplicateInput(purch('1'), 'n')).toMatchObject({date_time: '0', note: 'n', analytic_set_id: '1', location_id: '1', account_id: '4', location_amount: '1050', lines: [{item_id: '5', expensed: false}]})
+    expect(purchDuplicateInput(purch('1'), 'n')).toMatchObject({date_time: '0', note: 'n', analytic_set_id: '1', location_id: '1', account_id: '4', location_amount: '1050', lines: [{item_id: '5', expensed: false, analytic_set_id: '0'}]})
+    expect(purchDuplicateInput(purch('1', {lines: [purchLine('1', {analytic_set: {id: '3', code: 'L', name: 'Line'}})]}), 'n').lines[0]!.analytic_set_id).toBe('3')
     expect(salesDuplicateInput(sales('1'), 'n')).toEqual({date_time: '0', note: 'n', analytic_set_id: '1', location_id: '1', account_id: '4', location_amount: '1050',
       lines: [{item_id: '5', qty: '2500', amount: '1050'}]})
     expect(exchangeDuplicateInput(exchange('1'), 'n')).toEqual({date_time: '0', note: 'n', analytic_set_id: '0', from_account_id: '2', from_amount: '1050', to_account_id: '3', to_amount: '130000'})

@@ -131,7 +131,7 @@ func TestInventCorrectionPost(t *testing.T) {
 		if len(vs) > 0 {
 			continue
 		}
-		if got := entryCodes(InventEntries(tc.j, p, TradingAccounts{H: 91, X: 92})); !reflect.DeepEqual(got, tc.entries) {
+		if got := entryCodes(InventEntries(tc.j, p, TradingAccounts{H: 91, X: 92}, nil)); !reflect.DeepEqual(got, tc.entries) {
 			t.Errorf("%s: entries = %v, want %v", name, got, tc.entries)
 		}
 	}

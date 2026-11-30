@@ -30,10 +30,9 @@ export interface SalesLineRow {
   key: string
   // id продажи, которой принадлежит строка
   id: string
-  // номенклатура, количество с единицей, счет и сумма с валютой счета строки
+  // номенклатура, количество с единицей и сумма с валютой счета шапки
   item: string
   qty: string
-  account: string
   amount: string
 }
 
@@ -68,7 +67,6 @@ function lineRow(t: SalesTable, l: SalesLine, fmt: SalesRowFormat): SalesLineRow
     kind: 'line', key: `l${t.id}-${l.id}`, id: t.id,
     item: l.item?.name ?? '',
     qty: l.item ? formatQuantity(l.qty, l.item.unit, fmt.decimalSeparator) : '',
-    account: l.account && hasRef(l.account) ? lineAccountText(l.account.full_code, l.account.name, fmt.codeSeparator) : '',
     // выручка строки - в валюте счета шапки
     amount: formatMoney(l.amount, t.currency, fmt.decimalSeparator),
   }
