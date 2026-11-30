@@ -26,6 +26,10 @@ export function OpenDatabase() {
   return window['go']['main']['App']['OpenDatabase']();
 }
 
+export function OpenRecentDatabase(arg1) {
+  return window['go']['main']['App']['OpenRecentDatabase'](arg1);
+}
+
 export function PickNewDatabasePath() {
   return window['go']['main']['App']['PickNewDatabasePath']();
 }

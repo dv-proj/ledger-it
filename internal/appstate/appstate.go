@@ -106,12 +106,44 @@ type State struct {
 	// OpenAsTab - справочники, которые открываются вкладкой, а не диалогом: ключ справочника -> true.
 	// Отсутствие ключа (и старый файл без поля) - диалог.
 	OpenAsTab map[string]bool `json:"open_as_tab"`
+	// RecentDBs - ранее открытые БД, последняя открытая первой; не больше MaxRecentDBs.
+	RecentDBs []database.Path `json:"recent_dbs"`
+}
+
+// MaxRecentDBs - наибольшее число БД в истории открытых.
+const MaxRecentDBs = 10
+
+// AddRecentDB ставит path первым в историю открытых БД, убирая его прежнее вхождение; история обрезается
+// до MaxRecentDBs.
+func (s *State) AddRecentDB(path database.Path) {
+	if path == "" {
+		return
+	}
+	s.RecentDBs = normaliseRecentDBs(append([]database.Path{path}, s.RecentDBs...))
+}
+
+// normaliseRecentDBs убирает пустые и повторяющиеся пути и обрезает список до MaxRecentDBs; результат не nil.
+func normaliseRecentDBs(paths []database.Path) []database.Path {
+	out := make([]database.Path, 0, min(len(paths), MaxRecentDBs))
+	seen := map[database.Path]bool{}
+	for _, p := range paths {
+		if p == "" || seen[p] {
+			continue
+		}
+		seen[p] = true
+		out = append(out, p)
+		if len(out) == MaxRecentDBs {
+			break
+		}
+	}
+	return out
 }
 
 // Default возвращает состояние по умолчанию; язык определяется по окружению.
 func Default() State {
 	return State{Language: i18n.Detect(os.Getenv), Theme: ThemeSystem, Windows: map[WindowKey]Window{},
-		Dialogs: map[string]DialogBounds{}, Columns: map[string]map[string]int{}, OpenAsTab: map[string]bool{}}
+		Dialogs: map[string]DialogBounds{}, Columns: map[string]map[string]int{}, OpenAsTab: map[string]bool{},
+		RecentDBs: []database.Path{}}
 }
 
 // Window возвращает состояние окна или значение по умолчанию.
@@ -144,6 +176,7 @@ func (s *State) normalise() {
 	s.normaliseColumns()
 	s.normaliseOpenAsTab()
 	s.Tabs = s.Tabs.Normalise()
+	s.RecentDBs = normaliseRecentDBs(s.RecentDBs)
 	for k, w := range s.Windows {
 		if w.Width < MinWidth || w.Height < MinHeight {
 			w.Width, w.Height = DefaultWidth, DefaultHeight

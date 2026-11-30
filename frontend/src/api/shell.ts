@@ -6,6 +6,7 @@ import {
   GetOpenAsTab,
   GetOpenTabs,
   OpenDatabase,
+  OpenRecentDatabase,
   PickNewDatabasePath,
   SaveColumnWidths,
   SaveDialogBounds,
@@ -29,6 +30,8 @@ export const setLanguage = (lang: string): Promise<void> => SetLanguage(lang)
 export const setTheme = (theme: string): Promise<void> => SetTheme(theme)
 // Пустая строка - пользователь отменил диалог
 export const openDatabase = (): Promise<string> => OpenDatabase()
+// Закрывает открытую БД и открывает БД из истории; при ошибке БД остаётся закрытой
+export const openRecentDatabase = (path: string): Promise<void> => OpenRecentDatabase(path)
 // Только нативный диалог сохранения, ничего не создаёт; пустая строка - отмена
 export const pickNewDatabasePath = (): Promise<string> => PickNewDatabasePath()
 export const closeDatabase = (): Promise<void> => CloseDatabase()

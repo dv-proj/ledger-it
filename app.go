@@ -36,6 +36,8 @@ type ShellState struct {
 	StartupError string `json:"startup_error"`
 	// Version - версия приложения.
 	Version string `json:"version"`
+	// RecentDBs - ранее открытые БД (до 10), последняя открытая первой.
+	RecentDBs []string `json:"recent_dbs"`
 }
 
 // App - оболочка приложения: тонкий адаптер Wails над shell.Shell.
@@ -120,6 +122,10 @@ func (a *App) beforeClose(ctx context.Context) bool {
 // ShellState возвращает текущее состояние оболочки.
 func (a *App) ShellState() ShellState {
 	s := a.shell.Snapshot()
+	recent := make([]string, len(s.RecentDBs))
+	for i, p := range s.RecentDBs {
+		recent[i] = string(p)
+	}
 	langs := make([]string, len(s.Languages))
 	for i, l := range s.Languages {
 		langs[i] = string(l)
@@ -133,6 +139,7 @@ func (a *App) ShellState() ShellState {
 		WAL:          s.WAL,
 		StartupError: s.StartupError,
 		Version:      s.Version,
+		RecentDBs:    recent,
 	}
 }
 
@@ -211,6 +218,12 @@ func (a *App) OpenDatabase() (string, error) {
 		return "", err
 	}
 	return path, nil
+}
+
+// OpenRecentDatabase закрывает открытую БД и открывает БД path из истории открытых. При ошибке БД остается
+// закрытой.
+func (a *App) OpenRecentDatabase(path string) error {
+	return a.shell.SwitchDatabase(a.ctx, database.Path(path))
 }
 
 // PickNewDatabasePath показывает диалог сохранения файла для новой БД. Сам файл не создается:

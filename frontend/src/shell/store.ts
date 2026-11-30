@@ -11,6 +11,8 @@ import {languages, setLanguage as setUiLanguage, t} from '@/i18n'
 const dbPath = ref('')
 const dbTitle = ref('')
 const wal = ref(false)
+// Ранее открытые БД, последняя открытая первой
+const recentDbs = ref<string[]>([])
 const version = ref('')
 const theme = ref<Theme>('system')
 
@@ -62,6 +64,7 @@ function applyDatabase(path: string, title: string): void {
 
 function applyState(state: api.ShellStateDto): void {
   wal.value = state.wal
+  recentDbs.value = state.recent_dbs ?? []
   applyDatabase(state.db_path, state.db_title)
 }
 
@@ -86,11 +89,35 @@ const openDatabase = () =>
     await loadSettings()
   })
 
+// Без открытой БД: начальный экран, форматы по умолчанию, справочники сброшены
+async function applyClosed(): Promise<void> {
+  applyDatabase('', '')
+  resetFormats()
+  await useEnums().sync('')
+}
+
+// Выбор из истории: бэкенд закрывает текущую БД и открывает выбранную; при ошибке показываем начальный экран и ошибку
+const openRecentDatabase = (path: string) =>
+  guarded(async () => {
+    try {
+      await api.openRecentDatabase(path)
+    } catch (err) {
+      const state = await api.shellState()
+      applyState(state)
+      if (!state.db_path) await applyClosed()
+      throw err
+    }
+    applyState(await api.shellState())
+    await loadSettings()
+  })
+
 // БД уже создана и открыта через JSON-RPC: фиксируем путь и название, затем подтягиваем остальное состояние
 const applyCreated = (info: {path: string; title: string}) =>
   guarded(async () => {
     applyDatabase(info.path, info.title)
-    wal.value = (await api.shellState()).wal
+    const state = await api.shellState()
+    wal.value = state.wal
+    recentDbs.value = state.recent_dbs ?? []
     await loadSettings()
   })
 
@@ -100,9 +127,7 @@ const refreshSettings = () => guarded(loadSettings)
 const closeDatabase = () =>
   guarded(async () => {
     await api.closeDatabase()
-    applyDatabase('', '')
-    resetFormats()
-    await useEnums().sync('')
+    await applyClosed()
   })
 
 // Язык в UI меняется только после успеха бэкенда
@@ -135,6 +160,7 @@ export function useShell() {
     dbPath,
     dbTitle,
     wal,
+    recentDbs,
     theme,
     version,
     hasDatabase: computed(() => dbPath.value !== ''),
@@ -151,6 +177,7 @@ export function useShell() {
     refreshSettings,
     init,
     openDatabase,
+    openRecentDatabase,
     applyCreated,
     closeDatabase,
     setLanguage,

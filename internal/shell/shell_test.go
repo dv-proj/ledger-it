@@ -157,6 +157,37 @@ func TestDatabaseLifecycle(t *testing.T) {
 	}
 }
 
+func TestSwitchDatabase(t *testing.T) {
+	env := newTestEnv(t, nil)
+	first := env.createDB("First")
+	second := env.createDB("Second")
+	if got := env.shell.Snapshot().RecentDBs; len(got) != 2 || got[0] != second || got[1] != first {
+		t.Errorf("recent after create = %v", got)
+	}
+	if err := env.shell.SwitchDatabase(env.ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	s := env.shell.Snapshot()
+	if s.DBPath != first || s.DBTitle != "First" || env.db.Path() != first {
+		t.Errorf("switch: snapshot = %+v", s)
+	}
+	if got := env.reload().RecentDBs; len(got) != 2 || got[0] != first || got[1] != second {
+		t.Errorf("saved recent = %v", got)
+	}
+	// Ошибка открытия: прежняя БД закрыта, путь забыт, история не меняется
+	missing := database.Path(filepath.Join(t.TempDir(), "x.ledgerit"))
+	if err := env.shell.SwitchDatabase(env.ctx, missing); err == nil {
+		t.Fatal("missing path must return an error")
+	}
+	s = env.shell.Snapshot()
+	if s.DBPath != "" || s.DBTitle != "" || env.db.Path() != "" || env.reload().DBPath != "" {
+		t.Errorf("failed switch: snapshot = %+v", s)
+	}
+	if len(s.RecentDBs) != 2 || s.RecentDBs[0] != first {
+		t.Errorf("failed switch changed recent: %v", s.RecentDBs)
+	}
+}
+
 func TestCreateDatabaseResult(t *testing.T) {
 	env := newTestEnv(t, nil)
 	path := dbtest.NewPath(t)

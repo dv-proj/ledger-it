@@ -15,6 +15,8 @@ export function GetOpenTabs():Promise<appstate.OpenTabs>;
 
 export function OpenDatabase():Promise<string>;
 
+export function OpenRecentDatabase(arg1:string):Promise<void>;
+
 export function PickNewDatabasePath():Promise<string>;
 
 export function SaveColumnWidths(arg1:string,arg2:Record<string, number>):Promise<void>;

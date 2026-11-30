@@ -28,6 +28,8 @@ type Snapshot struct {
 	// StartupError - ошибка открытия последней БД при старте; пусто, если ошибки не было.
 	StartupError string
 	Version      string
+	// RecentDBs - ранее открытые БД, последняя открытая первой.
+	RecentDBs []database.Path
 }
 
 // db - сервис БД, который использует оболочка.
@@ -220,6 +222,7 @@ func (s *Shell) Snapshot() Snapshot {
 		WAL:          s.state.WAL,
 		StartupError: s.startupError,
 		Version:      s.version,
+		RecentDBs:    append([]database.Path(nil), s.state.RecentDBs...),
 	}
 }
 
@@ -329,6 +332,7 @@ func (s *Shell) optionsLocked() database.Options {
 // opened запоминает путь и название только что открытой БД.
 func (s *Shell) opened(ctx context.Context, path database.Path) {
 	s.state.DBPath = path
+	s.state.AddRecentDB(path)
 	s.startupError = ""
 	s.dbTitle = ""
 	if st, err := s.db.Settings(ctx); err != nil {
@@ -789,10 +793,36 @@ func (s *Shell) UnpostInventJournal(ctx context.Context, id ledger.InventJournal
 	return s.db.UnpostInventJournal(ctx, id)
 }
 
+// SwitchDatabase закрывает открытую БД и открывает БД path (выбор из истории открытых). Если открыть не удалось,
+// БД остается закрытой, путь забывается и возвращается ошибка; путь из истории не убирается. Фатальная ошибка
+// (FatalMessage) передается обработчику SetFatalHandler.
+func (s *Shell) SwitchDatabase(ctx context.Context, path database.Path) error {
+	err := s.switchDatabase(ctx, path)
+	s.checkFatal(err)
+	return err
+}
+
+func (s *Shell) switchDatabase(ctx context.Context, path database.Path) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.closeLocked(); err != nil {
+		return err
+	}
+	if err := s.db.Open(ctx, path, s.optionsLocked()); err != nil {
+		return fmt.Errorf("open database %q: %w", path, err)
+	}
+	s.opened(ctx, path)
+	return nil
+}
+
 // CloseDatabase закрывает БД и забывает путь.
 func (s *Shell) CloseDatabase() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.closeLocked()
+}
+
+func (s *Shell) closeLocked() error {
 	if err := s.db.Close(); err != nil {
 		return fmt.Errorf("close database: %w", err)
 	}

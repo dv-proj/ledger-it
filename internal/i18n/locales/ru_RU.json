@@ -1,7 +1,8 @@
 {
   "app.title": "Ledger It",
   "menu.file": "Файл",
-  "menu.file.open_db": "Открыть базу данных…",
+  "menu.file.open_db": "Открыть базу данных",
+  "menu.file.open_db.choose": "Выбрать…",
   "menu.file.create_db": "Создать базу данных…",
   "menu.file.close_db": "Закрыть базу данных",
   "menu.file.settings": "Настройки",

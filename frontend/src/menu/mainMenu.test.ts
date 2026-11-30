@@ -25,7 +25,7 @@ describe('useMainMenu', () => {
   it('структура соответствует спецификации', () => {
     const menu = useMainMenu()
     expect(shape(menu.value)).toEqual([
-      {file: ['db.open', 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, {theme: ['theme.system', 'theme.light', 'theme.dark']}, 'db.wal', 'db.params']}, '-', 'app.exit']},
+      {file: [{'db.open.group': ['db.open']}, 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, {theme: ['theme.system', 'theme.light', 'theme.dark']}, 'db.wal', 'db.params']}, '-', 'app.exit']},
       {references: ['currencies.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open', '-', 'salaryAccounts.open', '-', 'analytics.open', 'analyticValues.open', 'analyticSets.open', '-', {enums: ENUM_CODES.map((c) => `enums.${c}.open`)}]},
       {operations: ['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open', 'periodClose.open']},
       {reports: ['itemStocks.open', 'accountActivity.open', 'contractOperations.open']},
@@ -44,6 +44,21 @@ describe('useMainMenu', () => {
       }
     }
     expect(leaves('file').some((item) => item.icon)).toBe(false)
+  })
+
+  it('open database submenu lists recent databases and checks the open one', async () => {
+    vi.mocked(api.openDatabase).mockResolvedValue('/b.ledgerit')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/b.ledgerit', db_title: 'B', wal: false, recent_dbs: ['/b.ledgerit', '/a.ledgerit']} as api.ShellStateDto)
+    await useShell().openDatabase()
+    const group = (useMainMenu().value[0] as MenuItem).children![0] as MenuItem
+    expect(group.label).toBe('Open database')
+    expect(shape(group.children!)).toEqual(['db.open', '-', 'db.recent.0', 'db.recent.1'])
+    const items = group.children!.filter((n): n is MenuItem => !isSeparator(n))
+    expect(items.map((i) => i.label)).toEqual(['Choose…', '/b.ledgerit', '/a.ledgerit'])
+    expect(items.filter((i) => i.checked).map((i) => i.id)).toEqual(['db.recent.0'])
+    vi.mocked(api.openRecentDatabase).mockResolvedValue()
+    await items[2].run!()
+    expect(api.openRecentDatabase).toHaveBeenCalledWith('/a.ledgerit')
   })
 
   it('отмечен только текущий язык', () => {

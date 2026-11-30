@@ -28,7 +28,21 @@ export function useMainMenu() {
       id: 'file',
       label: t('menu.file'),
       children: [
-        fromCommand(cmd['db.open']),
+        // Открыть БД: выбор файла и до 10 ранее открытых БД
+        {
+          id: 'db.open.group',
+          label: t('menu.file.open_db'),
+          children: [
+            {...fromCommand(cmd['db.open']), label: t('menu.file.open_db.choose')},
+            ...(shell.recentDbs.value.length ? [{id: 'sep.recent', separator: true} as const] : []),
+            ...shell.recentDbs.value.map((path, i) => ({
+              id: `db.recent.${i}`,
+              label: path,
+              checked: path === shell.dbPath.value,
+              run: () => shell.openRecentDatabase(path),
+            })),
+          ],
+        },
         fromCommand(cmd['db.create']),
         fromCommand(cmd['db.close']),
         {id: 'sep1', separator: true},
