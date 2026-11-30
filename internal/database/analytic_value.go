@@ -274,6 +274,9 @@ func insertAnalyticValue(ctx context.Context, tx *sql.Tx, in ledger.AnalyticValu
 	if err != nil {
 		return 0, nil, fmt.Errorf("get analytic value id: %w", err)
 	}
+	if err = sortChildrenByCode(ctx, tx, tableAnalyticValues, int64(in.Parent)); err != nil {
+		return 0, nil, err
+	}
 	return ledger.AnalyticValueID(id), nil, nil
 }
 
@@ -296,7 +299,7 @@ func updateAnalyticValue(ctx context.Context, tx *sql.Tx, cur analyticValueNode,
 			return fmt.Errorf("update full code of analytic value %d: %w", n.ID, err)
 		}
 	}
-	return nil
+	return sortChildrenByCode(ctx, tx, tableAnalyticValues, int64(in.Parent))
 }
 
 // DeleteAnalyticValue удаляет значение без потомков вместе с наборами, в которые оно входит (каскад БД), и

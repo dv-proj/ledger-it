@@ -172,6 +172,9 @@ func insertChildAccount(ctx context.Context, tx *sql.Tx, parent ledger.AccountID
 	if err != nil {
 		return 0, fmt.Errorf("get account id: %w", err)
 	}
+	if err = sortChildrenByCode(ctx, tx, tableAccounts, int64(parent)); err != nil {
+		return 0, err
+	}
 	return ledger.AccountID(id), nil
 }
 

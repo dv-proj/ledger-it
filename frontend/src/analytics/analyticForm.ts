@@ -19,6 +19,7 @@ export function useAnalyticForm(edited: Analytic | undefined) {
 
   const codeValue = ref(edited?.code ?? '')
   const nameValue = ref(edited?.name ?? '')
+  const checkHierarchy = ref(edited?.check_hierarchy ?? false)
   const busy = ref(false)
 
   const {clear, editable, errors, generalError, violations} = useViolations(FIELD_MAP, () => language.value)
@@ -30,7 +31,7 @@ export function useAnalyticForm(edited: Analytic | undefined) {
     if (busy.value) return undefined
     busy.value = true
     try {
-      const input = {code: codeValue.value.trim(), name: nameValue.value.trim()}
+      const input = {code: codeValue.value.trim(), name: nameValue.value.trim(), check_hierarchy: checkHierarchy.value}
       const result = edited
         ? await analyticService.updateAnalytic({id: edited.id, analytic: input})
         : await analyticService.createAnalytic(input)
@@ -47,5 +48,5 @@ export function useAnalyticForm(edited: Analytic | undefined) {
     }
   }
 
-  return {code, name, busy, errors, generalError, tr, clear, submit}
+  return {code, name, checkHierarchy, busy, errors, generalError, tr, clear, submit}
 }

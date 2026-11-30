@@ -222,3 +222,39 @@ func lineAmounts(lines []BatchLineInput) []Amount {
 	}
 	return res
 }
+
+// Наборы аналитик строк закупки: нарушение набора проводки строки с собственным набором (в том числе расходов и
+// списания товара «сразу в расход») относится к набору строки, проводки шапки и торговых - к набору закупки.
+func TestPurchLineAnalyticSets(t *testing.T) {
+	hdr, stock, rubExp := purchAcc(13, "EUR"), purchAcc(10, "RUB"), purchAcc(11, "RUB")
+	own := purchGoods(1, 2, 100, stock)
+	own.AnalyticSet = AnalyticSetRef{ID: 8}
+	expensed := purchGoods(3, 1, 30, stock)
+	expensed.Expensed, expensed.ExpenseAccount, expensed.ExpenseBase = true, rubExp, rubExp
+	expensed.AnalyticSet = AnalyticSetRef{ID: 9}
+	tbl := PurchTable{AnalyticSet: AnalyticSetRef{ID: 7}, Location: LocationRef{ID: 9}, LocationAccount: stock, Account: hdr,
+		LocationAmount: 1000, Lines: []PurchLine{own, purchGoods(2, 1, 50, stock), expensed}}
+	if got := PurchLineAnalyticSets(tbl); !reflect.DeepEqual(got, []AnalyticSetID{8, 0, 9}) {
+		t.Errorf("line sets = %v", got)
+	}
+	plan, vs := PurchPostViolations(tbl)
+	if len(vs) != 0 || !plan.Trading {
+		t.Fatalf("plan %+v, violations %v", plan, vs)
+	}
+	for field, exp := range map[string]string{
+		"lines[0].analytic_set_id": "analytic_set_id",
+		"lines[1].analytic_set_id": "lines[0].analytic_set_id",
+		"lines[2].analytic_set_id": "analytic_set_id",
+		"lines[4].analytic_set_id": "lines[2].analytic_set_id",
+		"lines[5].analytic_set_id": "lines[2].analytic_set_id",
+		"lines[6].analytic_set_id": "analytic_set_id",
+	} {
+		if got := PurchFieldOf(Violation{Field: field}, plan); got != exp {
+			t.Errorf("PurchFieldOf(%s) = %q, want %q", field, got, exp)
+		}
+	}
+	if v := PurchLineAnalyticSetUnknown(2, 5); v.Field != "lines[2].analytic_set_id" || v.Key != KeyPurchLineAnalyticSetUnknown ||
+		v.Params["id"] != "5" {
+		t.Errorf("violation = %+v", v)
+	}
+}

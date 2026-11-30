@@ -99,14 +99,32 @@ func TestInventCorrectionPost(t *testing.T) {
 		entries []string
 	}{
 		"same currency": {j: correctionJournal(usd, usd2, 0, iline(5, 2, 100), iline(6, 0, 0), iline(7, -1, -30)),
-			entries: []string{"9:100:2:from_location_id:0", "9:-30:-1:from_location_id:2", "1:-100:0:from_account_id:-1",
-				"2:30:0:to_account_id:-1"}},
+			entries: []string{"9:100:2:from_location_id:0", "9:-30:-1:from_location_id:2", "1:-100:0:from_account_id:0",
+				"2:30:0:to_account_id:2"}},
+		// Парные проводки - по одной на действующую строку, в валюте журнала - суммы строк.
+		"per line": {j: correctionJournal(usd, usd2, 0, iline(5, 2, 100), iline(6, -1, -30), iline(7, 3, 0), iline(8, 1, 50)),
+			entries: []string{"9:100:2:from_location_id:0", "9:-30:-1:from_location_id:1", "9:0:3:from_location_id:2",
+				"9:50:1:from_location_id:3", "1:-100:0:from_account_id:0", "2:30:0:to_account_id:1", "1:0:0:from_account_id:2",
+				"1:-50:0:from_account_id:3"}},
 		"surplus only": {j: correctionJournal(usd, InventAccount{}, 0, iline(5, 2, 100)),
-			entries: []string{"9:100:2:from_location_id:0", "1:-100:0:from_account_id:-1"}},
+			entries: []string{"9:100:2:from_location_id:0", "1:-100:0:from_account_id:0"}},
 		// Пара в EUR: amount_sum (нетто в EUR) делится между парными проводками, торговые проводки.
 		"pair in EUR": {j: correctionJournal(eur, invAcc(4, "EUR"), 210, iline(5, 2, 300), iline(7, -1, -100)),
-			entries: []string{"9:300:2:from_location_id:0", "9:-100:-1:from_location_id:1", "3:-315:0:from_account_id:-1",
-				"4:105:0:to_account_id:-1", "92:210:0:from_account_id:-1", "91:-200:0:from_location_id:-1"}},
+			entries: []string{"9:300:2:from_location_id:0", "9:-100:-1:from_location_id:1", "3:-315:0:from_account_id:0",
+				"4:105:0:to_account_id:1", "92:210:0:from_account_id:-1", "91:-200:0:from_location_id:-1"}},
+		// Пара в EUR, несколько строк каждого направления: итоги (2100 излишков, 1200 недостач при курсе 3) делятся по
+		// строкам пропорционально суммам, остаток округления - строке с наибольшей суммой; торговые проводки - как
+		// по итогам.
+		"pair in EUR, per line": {j: correctionJournal(eur, invAcc(4, "EUR"), 900, iline(5, 1, 100), iline(6, 1, 600),
+			iline(7, -1, -100), iline(8, -1, -300), iline(9, 1, 0)),
+			entries: []string{"9:100:1:from_location_id:0", "9:600:1:from_location_id:1", "9:-100:-1:from_location_id:2",
+				"9:-300:-1:from_location_id:3", "9:0:1:from_location_id:4", "3:-300:0:from_account_id:0",
+				"3:-1800:0:from_account_id:1", "4:300:0:to_account_id:2", "4:900:0:to_account_id:3", "3:0:0:from_account_id:4",
+				"92:900:0:from_account_id:-1", "91:-300:0:from_location_id:-1"}},
+		"pair in EUR, rounding": {j: correctionJournal(eur, InventAccount{}, 100, iline(5, 1, 1), iline(6, 1, 1), iline(7, 1, 1)),
+			entries: []string{"9:1:1:from_location_id:0", "9:1:1:from_location_id:1", "9:1:1:from_location_id:2",
+				"3:-34:0:from_account_id:0", "3:-33:0:from_account_id:1", "3:-33:0:from_account_id:2",
+				"92:100:0:from_account_id:-1", "91:-3:0:from_location_id:-1"}},
 		"pair in EUR, sign": {j: correctionJournal(eur, InventAccount{}, -5, iline(5, 2, 300)),
 			vs: [][2]string{{"amount_sum", KeyInventAmountSumSign}}},
 		"pair in EUR, required": {j: correctionJournal(eur, InventAccount{}, 0, iline(5, 2, 300)),

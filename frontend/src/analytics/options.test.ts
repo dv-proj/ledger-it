@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest'
 import type {Analytic, AnalyticSet, AnalyticValue} from '@/api/gen/analytic'
 import {analyticChoices, buildConditions, byPriority, setCell, valueChoices, valueLabel, valuesByAnalytic} from './options'
 
-const an = (id: string, sort: string, code = `A${id}`): Analytic => ({id, code, name: `Name ${id}`, sort_order: sort})
+const an = (id: string, sort: string, code = `A${id}`): Analytic => ({id, code, name: `Name ${id}`, sort_order: sort, check_hierarchy: false})
 const val = (id: string, analytic: string, level = 0, fullCode = `F${id}`): AnalyticValue => ({
   id, analytic_id: analytic, level, has_children: false, parent_id: '0', code: id, full_code: fullCode, name: `V${id}`,
 })

@@ -22,10 +22,12 @@ func purchPostAccounts(ctx context.Context, q dbReader,
 }
 
 // PostPurchTable разносит закупку в одной транзакции: проверяет ее полноту и строит проводки
-// (ledger.PurchPostViolations) - кредит счета шапки на сумму строк с поставщиком, дебет счета каждой строки (у товара
-// счета склада с номенклатурой, складом и количеством, у услуги подобранного счета расходов без склада), у товара
+// (ledger.PurchPostViolations) - кредит счета шапки на сумму строк, дебет счета каждой строки (у товара счета склада
+// с номенклатурой, складом и количеством, у услуги подобранного счета расходов без склада), у товара
 // «сразу в расход» еще списание со склада на подобранный счет расходов, проводки по счетам в валюте склада - долей
-// location_amount, а при двух валютах еще пару торговых проводок; создает операцию главной книги типа purch (дата и
+// location_amount, а при двух валютах еще пару торговых проводок; строит аналитику каждой проводки
+// (ledger.PurchPostPlan.EntryAnalytics: набор по умолчанию ее счета, поверх - шапка, у проводок строки затем строка) и
+// проверяет ее по набору счета; создает операцию главной книги типа purch (дата и
 // примечание закупки), проводит ее штатным путем (postBatchTx: проверки типа, курс в exchange_rates, остатки счетов и
 // номенклатуры) и проставляет purch_table.ledger_batch_id. Суммы шапки перед разноской приводятся к правилам (сумма
 // строк; при одной валюте location_amount = amount_sum). При любом нарушении возвращает все найденные и ничего не
@@ -61,8 +63,21 @@ func postPurchTx(ctx context.Context, tx *sql.Tx, id ledger.PurchID) ([]ledger.V
 			return nil, fmt.Errorf("update amounts of purchase %d: %w", id, err)
 		}
 	}
+	m := newAnalyticSetMerger(tx)
+	an, err := readDocAnalytics(ctx, tx, m, cur.AnalyticSet.ID, ledger.PurchLineAnalyticSets(cur), plan.EntryAccounts())
+	if err != nil {
+		return nil, err
+	}
+	sets, vs := plan.EntryAnalytics(an)
+	if len(vs) > 0 {
+		return vs, nil
+	}
+	lines := ledger.PurchLines(plan, accounts)
+	if err = setEntryAnalytics(ctx, m, lines, sets); err != nil {
+		return nil, err
+	}
 	vs, err = postDocBatch(ctx, tx, purchLink(id), ledger.BatchInput{DateTime: cur.DateTime,
-		Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.Purch, Lines: ledger.PurchLines(plan, accounts)})
+		Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.Purch, Lines: lines})
 	return withDocField(vs, ledger.ParamPurchField, func(v ledger.Violation) string {
 		return ledger.PurchFieldOf(v, plan)
 	}), err

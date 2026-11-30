@@ -41,7 +41,7 @@ formatters:
       # with the given prefixes are grouped after 3rd-party packages.
       # Default: []
       local-prefixes:
-        - github.com/dv-proj/own-money
+        - github.com/dv-proj/ledger-it
 
 #    golines:
 #      # Target maximum line length.

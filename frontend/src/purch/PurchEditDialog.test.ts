@@ -79,11 +79,13 @@ describe('PurchEditDialog', () => {
     await choose(cell(w, 'item'), '5')
     await cell(w, 'qty').setValue('2,5')
     await cell(w, 'amount').setValue('10,5')
-    expect(cell(w, 'line-account').exists()).toBe(true)
+    await choose(cell(w, 'line-analytic-set'), '2')
+    expect(cell(w, 'cell-mark').text()).toBe('$')
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Item', 'Quantity', 'Unit', 'Expensed', 'Amount', 'Analytics', ''])
     await w.find('[data-test=add-line]').trigger('click') // пустая строка не отправляется
     await save(w)
     const input = vi.mocked(purchService.createPurchTable).mock.calls[0]![0]
-    expect(input).toMatchObject({analytic_set_id: '1', location_id: '1', account_id: '4', location_amount: '1050', lines: [{item_id: '5', qty: '2500', amount: '1050', expensed: false}]})
+    expect(input).toMatchObject({analytic_set_id: '1', location_id: '1', account_id: '4', location_amount: '1050', lines: [{item_id: '5', qty: '2500', amount: '1050', expensed: false, analytic_set_id: '2'}]})
     expect(input.lines).toHaveLength(1)
     expect(input.date_time).toMatch(/^\d{14}$/)
     expect(w.emitted('saved')![0]).toEqual(['9'])
@@ -127,13 +129,12 @@ describe('PurchEditDialog', () => {
     expect((cell(w, 'line-expense').element as HTMLInputElement).checked).toBe(true)
   })
 
-  it('accepts a service: the line is sent like any other, its account is calculated by the backend', async () => {
+  it('accepts a service: the line is sent like any other', async () => {
     vi.mocked(purchService.createPurchTable).mockResolvedValue(ok())
     const w = await mountDialog()
     await choose(w.find('[data-test=account]'), '4')
     await choose(cell(w, 'item'), '9')
     await flushPromises()
-    expect(w.find('th[title]').attributes('title')).toContain('the group expense account for a service')
     await cell(w, 'qty').setValue('1')
     await cell(w, 'amount').setValue('5')
     await save(w)
@@ -147,7 +148,7 @@ describe('PurchEditDialog', () => {
     await cell(w, 'qty').setValue('3')
     await save(w)
     expect(vi.mocked(purchService.createPurchTable).mock.calls[0]![0]).toMatchObject({
-      analytic_set_id: '0', location_id: '0', account_id: '0', lines: [{item_id: '6', qty: '3', amount: '0'}],
+      analytic_set_id: '0', location_id: '0', account_id: '0', lines: [{item_id: '6', qty: '3', amount: '0', analytic_set_id: '0'}],
     })
   })
 
@@ -163,6 +164,7 @@ describe('PurchEditDialog', () => {
       violation('location_id', 'error.purch_location_required'),
       violation('lines[0].qty', 'error.purch_qty_required'),
       violation('lines[0].item_id', 'error.purch_expense_account_required', {id: '8'}),
+      violation('lines[0].analytic_set_id', 'error.purch_line_analytic_set_unknown', {id: '77'}),
       violation('lines', 'error.purch_currencies_too_many', {currencies: 'USD,UZS,KWD'}),
     ]})
     const w = await mountDialog()
@@ -171,6 +173,7 @@ describe('PurchEditDialog', () => {
     expect(w.text()).toContain('Select a location: the purchase contains goods.')
     expect(lineRow(w).text()).toContain('Enter the quantity: the line has an amount.')
     expect(lineRow(w).text()).toContain('has no expense account')
+    expect(cell(w, 'line-analytic-set').element.closest('td')!.querySelector('.cell-error')!.textContent).toBe('Unknown analytic set: 77.')
     expect(w.find('[data-test=general-errors]').text()).toContain('USD, UZS, KWD')
     expect(w.emitted('close')).toBeUndefined()
     await choose(w.find('[data-test=location]'), '1')
@@ -194,6 +197,11 @@ describe('PurchEditDialog', () => {
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '6')
     await flushPromises()
     expect(pickerLabel(cell(w, 'item'))).toContain('Pen')
+    await pressBrowse(cell(w, 'line-analytic-set'))
+    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['analyticSets'])
+    dialogs.finishPick(dialogs.pickers.value[0]!.key, '3')
+    await flushPromises()
+    expect(pickerLabel(cell(w, 'line-analytic-set'))).toBe('B')
     await pressBrowse(w.find('[data-test=account]'))
     expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['accounts'])
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '4')
@@ -209,16 +217,16 @@ describe('PurchEditDialog', () => {
     expect(w.findAll('[data-test=line]')).toHaveLength(1)
   })
 
-  it('edits an existing purchase by id and shows the expense mark of the line', async () => {
+  it('edits an existing purchase by id and shows the expense mark and the analytic set of the line', async () => {
     vi.mocked(purchService.updatePurchTable).mockResolvedValue(ok(purch('4')))
-    const w = await mountDialog(purch('4', {lines: [purchLine('1', {expensed: true, expense_account: {id: '5', full_code: '30', name: 'Dinar'}})]}))
+    const w = await mountDialog(purch('4', {lines: [purchLine('1', {expensed: true, analytic_set: {id: '3', code: 'B', name: 'Beta'}})]}))
     expect(w.find('.dialog-title-text').text()).toBe('Purchase')
     expect((cell(w, 'qty').element as HTMLInputElement).value).toBe('2,500')
     expect((cell(w, 'amount').element as HTMLInputElement).value).toBe('10,50')
     expect((cell(w, 'line-expense').element as HTMLInputElement).checked).toBe(true)
-    expect(cell(w, 'line-account').text()).toBe('10:01 Cash → 30 Dinar')
+    expect(pickerLabel(cell(w, 'line-analytic-set'))).toBe('B')
     await save(w)
-    expect(vi.mocked(purchService.updatePurchTable).mock.calls[0]![0]).toMatchObject({id: '4', purch_table: {account_id: '4', location_amount: '1050', lines: [{qty: '2500', amount: '1050', expensed: true}]}})
+    expect(vi.mocked(purchService.updatePurchTable).mock.calls[0]![0]).toMatchObject({id: '4', purch_table: {account_id: '4', location_amount: '1050', lines: [{qty: '2500', amount: '1050', expensed: true, analytic_set_id: '3'}]}})
   })
 
   it('takes the expensed flag from the item default, lets the user change it, sends it and disables it for a service', async () => {
@@ -259,7 +267,7 @@ describe('PurchEditDialog', () => {
   })
 
   it('opens a posted purchase read-only with only the unpost and close buttons', async () => {
-    const w = await mountDialog(purch('5', {posted: true, ledger_batch_id: '3'}))
+    const w = await mountDialog(purch('5', {posted: true, ledger_batch_id: '3', lines: [purchLine('1', {analytic_set: {id: '3', code: 'B', name: 'Beta'}})]}))
     expect(w.find('.dialog-title-text').text()).toBe('Purchase (posted)')
     expect(w.find('[data-test=view-notice]').exists()).toBe(true)
     expect(w.find('[data-test=analyticSet]').element.tagName).toBe('SPAN')
@@ -270,6 +278,8 @@ describe('PurchEditDialog', () => {
     expect(w.find('[data-test=save-and-post]').exists()).toBe(false)
     expect(lineRow(w).text()).toContain('Milk')
     expect(lineRow(w).text()).toContain('2,500')
+    expect(cell(w, 'cell-mark').text()).toBe('$')
+    expect(cell(w, 'line-analytic-set').text()).toBe('B Beta')
     // сохранение по Ctrl+Enter в режиме просмотра ничего не отправляет
     await w.find('[data-test=note]').trigger('keydown', {key: 'Enter', ctrlKey: true})
     await flushPromises()

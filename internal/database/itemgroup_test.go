@@ -122,12 +122,13 @@ func TestUpdateItemGroupMovesSubtree(t *testing.T) {
 	env.group(b.ID, "C")
 	d := env.group(0, "D")
 	env.group(0, "E")
-	// Под другого родителя, вместе с поддеревом.
+	env.group(d.ID, "F")
+	// Под другого родителя, вместе с поддеревом: по коду B встает перед F, а не последним потомком D.
 	g, vs, err := env.svc.UpdateItemGroup(env.ctx, b.ID, ledger.ItemGroupInput{Parent: d.ID, Code: "B", Name: "B"})
 	if err != nil || len(vs) > 0 || g.ParentID != d.ID || g.FullCode != "D~B" || g.Level != 1 {
 		t.Fatalf("move: %+v, %v, %v", g, vs, err)
 	}
-	want := []string{"A", "D", ind(1, "D~B"), ind(2, "D~B~C"), "E"}
+	want := []string{"A", "D", ind(1, "D~B"), ind(2, "D~B~C"), ind(1, "D~F"), "E"}
 	if got := env.groupTree(); !reflect.DeepEqual(got, want) {
 		t.Errorf("tree = %v, want %v", got, want)
 	}
@@ -137,7 +138,8 @@ func TestUpdateItemGroupMovesSubtree(t *testing.T) {
 		g.ParentID != 0 || g.FullCode != "B" || g.Level != 0 {
 		t.Fatalf("move to the top: %+v, %v, %v", g, vs, err)
 	}
-	want = []string{"A", "D", "E", "B", ind(1, "B~C")}
+	// Среди корней B встает по коду между A и D, а не после последнего корня.
+	want = []string{"A", "B", ind(1, "B~C"), "D", ind(1, "D~F"), "E"}
 	if got := env.groupTree(); !reflect.DeepEqual(got, want) {
 		t.Errorf("tree = %v, want %v", got, want)
 	}

@@ -36,14 +36,16 @@ func inventTradingAccounts(ctx context.Context, q queryer, p ledger.InventPostPl
 
 // PostInventJournal разносит журнал в одной транзакции: приводит сохраненную валюту журнала к валюте разноски
 // (ledger.InventJournal.PostCurrency: у списания, перемещения и корректировки - валюта счета склада), проверяет
-// полноту (ledger.InventPostViolations), создает операцию главной книги типа журнала (дата и примечание журнала) с
-// проводками ledger.InventEntries (счета складов, парные счета, доли amount_sum по счетам во второй валюте, пара
-// торговых проводок при двух валютах), проводит ее штатным путем (postBatchTx: проверки типа, курс в exchange_rates -
-// только если курса пары на дату еще нет, остатки счетов и номенклатуры; при расходе - достаточность остатка, иначе
-// error.stock_insufficient) и проставляет invent_journal.ledger_batch_id. Без второй валюты amount_sum перед
-// разноской приводится к сумме строк. При любом нарушении возвращает все найденные и ничего не меняет; у нарушений
-// проводок в Params["invent_field"] указано поле журнала, которое нужно исправить. Журнал уже разнесен - нарушение;
-// неизвестный id - ErrInventJournalNotFound.
+// полноту (ledger.InventPostViolations), строит проводки ledger.InventEntries (счета складов, парные проводки по
+// одной на строку, доли amount_sum по счетам во второй валюте, пара торговых проводок при двух валютах) и аналитику
+// каждой проводки (ledger.InventEntryAnalytics: набор по умолчанию ее счета, поверх - набор журнала, у проводок строки
+// затем набор строки; у перемещения - только набор счета) с проверкой по набору счета; создает операцию главной книги
+// типа журнала (дата и примечание журнала), проводит ее штатным путем (postBatchTx: проверки типа, курс в
+// exchange_rates - только если курса пары на дату еще нет, остатки счетов и номенклатуры; при расходе - достаточность
+// остатка, иначе error.stock_insufficient) и проставляет invent_journal.ledger_batch_id. Без второй валюты amount_sum
+// перед разноской приводится к сумме строк. При любом нарушении возвращает все найденные и ничего не меняет; у
+// нарушений проводок в Params["invent_field"] указано поле журнала, которое нужно исправить. Журнал уже разнесен -
+// нарушение; неизвестный id - ErrInventJournalNotFound.
 func (s *Service) PostInventJournal(ctx context.Context, id ledger.InventJournalID) (ledger.InventJournal, []ledger.Violation, error) {
 	return inTx(ctx, s, "invent journal post", readAfter(func(tx *sql.Tx) ([]ledger.Violation, error) {
 		return postInventJournalTx(ctx, tx, id)
@@ -71,9 +73,23 @@ func postInventJournalTx(ctx context.Context, tx *sql.Tx, id ledger.InventJourna
 		return nil, err
 	}
 	entries := ledger.InventEntries(cur, plan, trading)
+	m := newAnalyticSetMerger(tx)
+	an, err := readDocAnalytics(ctx, tx, m, cur.AnalyticSet.ID, ledger.InventLineAnalyticSets(cur),
+		ledger.InventEntryAccounts(entries))
+	if err != nil {
+		return nil, err
+	}
+	sets, vs := ledger.InventEntryAnalytics(cur, entries, an)
+	if len(vs) > 0 {
+		return vs, nil
+	}
+	lines := ledger.InventBatchLines(entries)
+	if err = setEntryAnalytics(ctx, m, lines, sets); err != nil {
+		return nil, err
+	}
 	vs, err = postDocBatch(ctx, tx, inventLink(id), ledger.BatchInput{DateTime: cur.DateTime,
 		Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: cur.Operation.ID.LedgerOperation(),
-		Lines: ledger.InventBatchLines(entries)})
+		Lines: lines})
 	return withDocField(vs, ledger.ParamInventField, func(v ledger.Violation) string {
 		return ledger.InventFieldOf(v, entries)
 	}), err

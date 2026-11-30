@@ -7,7 +7,7 @@ import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import InventCorrectionEditDialog from './InventCorrectionEditDialog.vue'
-import {correctionJournal, analyticSets, exchangeAccounts, itemList, locationList, settings, stockRow, violation} from './testData'
+import {correctionJournal, analyticSets, exchangeAccounts, inventLine, itemList, locationList, settings, stockRow, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
@@ -65,7 +65,7 @@ describe('InventCorrectionEditDialog', () => {
     const w = await mountDialog()
     expect(w.find('.dialog-title-text').text()).toBe('New stock correction journal')
     for (const label of ['Analytics', 'Location', 'Paired entries account (surplus)', 'Paired entries account (shortage)', 'Currency', 'Amount']) expect(w.text()).toContain(label)
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Item', 'Quantity', 'Unit', 'Amount', ''])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Item', 'Quantity', 'Unit', 'Amount', 'Analytics', ''])
     w.unmount()
     setLanguage('ru_RU')
     const ru = await mountDialog()
@@ -85,6 +85,14 @@ describe('InventCorrectionEditDialog', () => {
     expect((field(w, 'amount-sum').element as HTMLInputElement).value).toBe('-10,50')
     expect((field(w, 'currency').element as HTMLInputElement).value).toBe('USD US Dollar')
     expect(field(w, 'second-sum').exists()).toBe(false)
+  })
+
+  it('shows the line analytic sets of a saved and of a posted correction', async () => {
+    const lines = [inventLine('1', {qty: '-2500', amount: '-1050', analytic_set: {id: '3', code: 'B', name: 'Beta'}})]
+    const w = await mountDialog(correctionJournal('4', {lines}))
+    expect(pickerLabel(cell(w, 'line-analytic-set'))).toBe('B')
+    const v = await mountDialog(correctionJournal('5', {posted: true, ledger_batch_id: '3', lines}))
+    expect(cell(v, 'line-analytic-set').text()).toBe('B Beta')
   })
 
   it('accepts a leading minus in the quantity and the amount cells and keeps zeros', async () => {
@@ -161,10 +169,13 @@ describe('InventCorrectionEditDialog', () => {
     expect(field(w, 'amount-sum').attributes('readonly')).toBeDefined()
     expect((field(w, 'amount-sum').element as HTMLInputElement).value).toBe('-1,50')
     expect(field(w, 'second-sum').exists()).toBe(false)
+    // знак валюты журнала (валюты склада) у суммы строки; аналитика строки не выбрана
+    expect(cell(w, 'cell-mark').text()).toBe('$')
+    expect(pickerLabel(cell(w, 'line-analytic-set'))).toBe('— not set —')
     await save(w)
     expect(inventService.createInventJournal).toHaveBeenCalledWith(expect.objectContaining({
       operation_id: 'correction', analytic_set_id: '0', from_location_id: '1', to_location_id: '0', from_account_id: '4', to_account_id: '0', amount_sum: '-150',
-      lines: [{item_id: '5', qty: '-1000', amount: '-250'}, {item_id: '5', qty: '500', amount: '100'}],
+      lines: [{item_id: '5', qty: '-1000', amount: '-250', analytic_set_id: '0'}, {item_id: '5', qty: '500', amount: '100', analytic_set_id: '0'}],
     }))
     expect(w.emitted('saved')![0]).toEqual(['9'])
     expect(w.emitted('close')).toHaveLength(1)
@@ -194,6 +205,7 @@ describe('InventCorrectionEditDialog', () => {
     await w.find('[data-test=add-line]').trigger('click')
     await chooseFrom(cell(w, 'item', 1), 'catalog', '5')
     await cell(w, 'amount', 1).setValue('-3')
+    await choose(cell(w, 'line-analytic-set', 1), '2')
     await w.find('[data-test=add-line]').trigger('click')
     await chooseFrom(cell(w, 'item', 2), 'catalog', '5')
     await cell(w, 'qty', 2).setValue('0')
@@ -201,7 +213,7 @@ describe('InventCorrectionEditDialog', () => {
     await save(w)
     expect(inventService.createInventJournal).toHaveBeenCalledWith(expect.objectContaining({
       analytic_set_id: '1', from_account_id: '0', to_account_id: '4', amount_sum: '-300',
-      lines: [{item_id: '5', qty: '-1000', amount: '0'}, {item_id: '5', qty: '0', amount: '-300'}, {item_id: '5', qty: '0', amount: '0'}],
+      lines: [{item_id: '5', qty: '-1000', amount: '0', analytic_set_id: '0'}, {item_id: '5', qty: '0', amount: '-300', analytic_set_id: '2'}, {item_id: '5', qty: '0', amount: '0', analytic_set_id: '0'}],
     }))
   })
 
@@ -227,6 +239,7 @@ describe('InventCorrectionEditDialog', () => {
       violation('amount_sum', 'error.invent_amount_sum_sign'),
       violation('lines[0].qty', 'error.invent_qty_invalid'),
       violation('lines[0].amount', 'error.invent_line_sign_mismatch'),
+      violation('lines[0].analytic_set_id', 'error.invent_analytic_set_unknown', {id: '8'}),
       violation('lines', 'error.invent_lines_required'),
     ]})
     const w = await mountDialog()
@@ -241,6 +254,7 @@ describe('InventCorrectionEditDialog', () => {
     expect(w.text()).toContain('The total amount must have the same sign as the net amount of the lines.')
     expect(lineRow(w).text()).toContain('The quantity must be greater than zero.')
     expect(lineRow(w).text()).toContain('The quantity and the amount must not have opposite signs.')
+    expect(lineRow(w).text()).toContain('Unknown analytic set: 8.')
     expect(w.find('[data-test=general-errors]').text()).toBe('Add at least one line.')
     // правка поля снимает его нарушение
     await choose(field(w, 'surplus-account'), '4')

@@ -8,8 +8,9 @@ on:
       - master
 
 env:
-  # ИСПРАВЛЕНО: Обновили версию линтера для поддержки Go 1.27+
-  GOLANGCI_LINT_VERSION: v2.13
+  # Та же версия, что ставит `task install:lint` (Taskfile.yaml); правила — в .golangci.yml,
+  # флаги — как в `task lint`, чтобы локальная проверка совпадала с CI
+  GOLANGCI_LINT_VERSION: v2.13.2
 
 jobs:
   detect-modules:
@@ -43,4 +44,4 @@ jobs:
         with:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
           working-directory: ${{ matrix.modules }}
-          args: --tests=false --build-tags=webkit2_41
+          args: --build-tags=webkit2_41

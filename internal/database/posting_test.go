@@ -550,16 +550,21 @@ func TestUnpostKeepsLinesAndRate(t *testing.T) {
 
 func TestInsertChildAccount(t *testing.T) {
 	tests := []struct{ parent, code string }{
-		{cAssets, "90"},    // корень с потомками
+		{cAssets, "90"},    // корень с потомками: цифры меньше букв, новый счет - первый потомок
+		{cAssets, "D"},     // по коду между потомками CASH и FOREIGN
 		{cChecking, "A"},   // лист в глубине
-		{cExpenses, "90"},  // последний корень
-		{cChecking, "B"},   // второй потомок бывшего листа
+		{cExpenses, "90"},  // корень в середине плана
+		{cChecking, "B"},   // второй потомок бывшего листа - последним по коду
 		{cCreditCard, "X"}, // лист в середине
 	}
 	env := postEnv(t)
 	for _, tt := range tests {
 		parentRgt := env.queryInt(`SELECT rgt FROM ledger_accounts WHERE full_code = ?`, tt.parent)
 		parentLevel := env.queryInt(`SELECT level FROM ledger_accounts WHERE full_code = ?`, tt.parent)
+		// Новый счет встает по коду: на место первого потомка с большим кодом или в конец родителя.
+		wantLft := env.queryInt(`SELECT ifnull(min(c.lft), p.rgt) FROM ledger_accounts p
+		  LEFT JOIN ledger_accounts c ON c.lft > p.lft AND c.rgt < p.rgt AND c.level = p.level + 1 AND c.code > ?
+		  WHERE p.full_code = ?`, tt.code, tt.parent)
 		count := env.queryInt(`SELECT count(*) FROM ledger_accounts`)
 		var id ledger.AccountID
 		parent := env.accountID(tt.parent)
@@ -576,7 +581,7 @@ func TestInsertChildAccount(t *testing.T) {
 		}
 		if got := env.queryStr(`SELECT lft || '|' || rgt || '|' || level || '|' || code || '|' || balance || '|' ||
 		  currency_id || '|' || ifnull((CASE WHEN account_kind_id = 'trading' AND is_virtual = 0 THEN currency_id END), '<null>') FROM ledger_accounts WHERE id = ?`, int64(id)); got !=
-			itoa(parentRgt)+"|"+itoa(parentRgt+1)+"|"+itoa(parentLevel+1)+"|"+tt.code+"|0|CHF|<null>" {
+			itoa(wantLft)+"|"+itoa(wantLft+1)+"|"+itoa(parentLevel+1)+"|"+tt.code+"|0|CHF|<null>" {
 			t.Errorf("%s: row = %s", full, got)
 		}
 		if got := env.queryInt(`SELECT rgt FROM ledger_accounts WHERE full_code = ?`, tt.parent); got != parentRgt+2 {

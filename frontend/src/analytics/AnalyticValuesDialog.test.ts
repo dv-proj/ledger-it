@@ -13,7 +13,7 @@ vi.mock('@/api/rpc', () => ({
   analyticService: {listAnalytics: vi.fn(), listAnalyticValues: vi.fn(), createAnalyticValue: vi.fn(), updateAnalyticValue: vi.fn(), deleteAnalyticValue: vi.fn()},
 }))
 
-const an = (id: string, code: string): Analytic => ({id, code, name: `Name ${code}`, sort_order: id})
+const an = (id: string, code: string): Analytic => ({id, code, name: `Name ${code}`, sort_order: id, check_hierarchy: false})
 const val = (id: string, analytic: string, parent: string, level: number, fullCode: string, over: Partial<AnalyticValue> = {}): AnalyticValue => ({
   id, analytic_id: analytic, level, has_children: false, parent_id: parent, code: fullCode.split('~').pop()!, full_code: fullCode, name: `V${id}`, ...over,
 })

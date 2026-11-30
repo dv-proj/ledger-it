@@ -88,7 +88,7 @@ func LineQtySign(index int) Violation {
 // полный код счета склада (пусто - у склада нет счета).
 func LineStockAccountMismatch(index int, account string) Violation {
 	return Violation{Field: LineAccountField(index), Key: KeyLineStockAccountMismatch,
-		Params:  map[string]string{"account": account},
+		Params:  map[string]string{ParamAccount: account},
 		Message: fmt.Sprintf("line %d: stock must be posted to the location account %q", index, account)}
 }
 

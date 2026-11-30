@@ -42,7 +42,7 @@ func scanPurchHeader(sc scanner, t *ledger.PurchTable) error {
 // добавляется условие WHERE. Порядок столбцов - как в readPurchLines.
 var purchLineSelect = `SELECT t.purch_table_id, t.id, t.qty, t.amount,
 	        itm.id, itm.sku, itm.name, g.full_code, ity.id, ity.label, un.id, un.code, un.name, un.denom,
-	        t.expensed, ` + effectiveExpenseAccountID + `
+	        t.expensed, ` + effectiveExpenseAccountID + `, ` + analyticSetRefCols("t.analytic_set_id") + `
 	FROM purch_line t
 	JOIN item itm ON itm.id = t.item_id
 	JOIN item_group g ON g.id = itm.item_group_id
@@ -107,12 +107,14 @@ func readPurchLines(ctx context.Context, q rowsQueryer, res []ledger.PurchTable,
 			l       ledger.PurchLine
 			ref     stockRefColumns
 			expense sql.NullInt64
+			set     nullAnalyticSetRef
 		)
-		if err = lines.Scan(&tableID, &l.ID, &l.Qty, &l.Amount, &ref.item, &ref.sku, &ref.itemName, &ref.group, &ref.typeID,
-			&ref.typeLabel, &ref.unit, &ref.unitCode, &ref.unitName, &ref.unitDenom, &l.Expensed, &expense); err != nil {
+		dst := []any{&tableID, &l.ID, &l.Qty, &l.Amount, &ref.item, &ref.sku, &ref.itemName, &ref.group, &ref.typeID,
+			&ref.typeLabel, &ref.unit, &ref.unitCode, &ref.unitName, &ref.unitDenom, &l.Expensed, &expense}
+		if err = lines.Scan(append(dst, set.dest()...)...); err != nil {
 			return nil, fmt.Errorf("scan purchase line: %w", err)
 		}
-		l.Item = ref.lineItem()
+		l.Item, l.AnalyticSet = ref.lineItem(), set.ref()
 		i, ok := index[tableID]
 		if !ok {
 			return nil, fmt.Errorf("purchase line %d refers to unexpected purchase %d", l.ID, tableID)
@@ -344,8 +346,8 @@ func docReferenceViolations(ctx context.Context, q queryer, set ledger.AnalyticS
 	return vs, nil
 }
 
-// resolvePurchInput проверяет по БД справочники и счет шапки закупки. Возвращает счет шапки, признаки «сразу в
-// расход» строк (у услуги сброшен) и все найденные нарушения.
+// resolvePurchInput проверяет по БД справочники (в том числе наборы аналитик строк) и счет шапки закупки. Возвращает
+// счет шапки, признаки «сразу в расход» строк (у услуги сброшен) и все найденные нарушения.
 func resolvePurchInput(ctx context.Context, q queryer, in ledger.PurchInput) (header ledger.InventAccount,
 	expensed []bool, vs []ledger.Violation, err error) {
 	vs, err = docReferenceViolations(ctx, q, in.AnalyticSetID, in.LocationID, ledger.PurchAnalyticSetUnknown,
@@ -369,8 +371,27 @@ func resolvePurchInput(ctx context.Context, q queryer, in ledger.PurchInput) (he
 		}
 		// Признак строки хранится как введен; у услуги он всегда сброшен (триггер БД запрещает 1).
 		expensed[i] = l.Expensed && found && !item.service()
+		setVs, serr := lineAnalyticSetViolations(ctx, q, i, l.AnalyticSetID, ledger.PurchLineAnalyticSetUnknown)
+		if serr != nil {
+			return header, nil, nil, serr
+		}
+		vs = append(vs, setVs...)
 	}
 	return header, expensed, vs, nil
+}
+
+// lineAnalyticSetViolations проверяет по БД набор аналитик id строки i документа (0 - не задан); набора нет -
+// нарушение, созданное unknown.
+func lineAnalyticSetViolations(ctx context.Context, q queryer, i int, id ledger.AnalyticSetID,
+	unknown func(int, ledger.AnalyticSetID) ledger.Violation) ([]ledger.Violation, error) {
+	if id == 0 {
+		return nil, nil
+	}
+	ok, err := analyticSetExists(ctx, q, id)
+	if err != nil || ok {
+		return nil, err
+	}
+	return []ledger.Violation{unknown(i, id)}, nil
 }
 
 // checkedPurchAccount читает счет закупки (id = 0 - счет не задан) и возвращает нарушение, если счета нет или он
@@ -437,8 +458,9 @@ func updatePurchTable(ctx context.Context, tx *sql.Tx, id ledger.PurchID, in led
 // insertPurchLines вставляет строки закупки в порядке ввода; expensed - признаки «сразу в расход» строк.
 func insertPurchLines(ctx context.Context, tx *sql.Tx, id ledger.PurchID, in ledger.PurchInput, expensed []bool) error {
 	for i, l := range in.Lines {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO purch_line (purch_table_id, item_id, qty, amount, expensed)
-		  VALUES (?, ?, ?, ?, ?)`, int64(id), int64(l.ItemID), int64(l.Qty), int64(l.Amount), expensed[i]); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO purch_line (purch_table_id, item_id, qty, amount, expensed,
+		  analytic_set_id) VALUES (?, ?, ?, ?, ?, ?)`, int64(id), int64(l.ItemID), int64(l.Qty), int64(l.Amount), expensed[i],
+			nullableID(int64(l.AnalyticSetID))); err != nil {
 			return fmt.Errorf("insert line %d of purchase %d: %w", i, id, err)
 		}
 	}

@@ -24,13 +24,20 @@ describe('BaseDialog', () => {
     window.innerHeight = 700
   })
 
-  it('stays a centered content-sized dialog without the resizable option', async () => {
+  it('moves a content-sized dialog by its title without the resizable option', async () => {
     const w = await mountDialog()
     expect(w.findAll('.grip')).toHaveLength(0)
-    expect(w.find('.dialog-title').classes()).not.toContain('draggable')
-    await w.find('.dialog-title').trigger('pointerdown')
+    expect(w.find('.dialog-title').classes()).toContain('draggable')
     expect(styleOf(w).left).toBe('')
+    await w.find('.dialog-title').trigger('pointerdown', {clientX: 0, clientY: 0})
+    pointer('pointermove', 30, 20)
+    pointer('pointerup', 30, 20)
+    await w.vm.$nextTick()
+    expect(styleOf(w).left).not.toBe('')
+    expect(styleOf(w).width).toBe('')
+    expect(styleOf(w).height).toBe('')
     expect(getDialogBounds).not.toHaveBeenCalled()
+    expect(saveDialogBounds).not.toHaveBeenCalled()
     w.unmount()
   })
 

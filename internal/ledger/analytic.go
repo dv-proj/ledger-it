@@ -64,12 +64,17 @@ type Analytic struct {
 	Name string
 	// SortOrder - приоритет: чем меньше, тем выше.
 	SortOrder int64
+	// CheckHierarchy - проверять иерархию: значение аналитики в проводках документа должно совпадать со значением
+	// набора по умолчанию счета проводки или лежать ниже него. По умолчанию выключено.
+	CheckHierarchy bool
 }
 
 // AnalyticInput - значения аналитики при создании и изменении.
 type AnalyticInput struct {
 	Code AnalyticCode
 	Name string
+	// CheckHierarchy - см. Analytic.CheckHierarchy.
+	CheckHierarchy bool
 }
 
 // AnalyticInputViolations проверяет значения аналитики, не требующие БД: код и название.
@@ -284,6 +289,15 @@ type AnalyticSet struct {
 	ID        AnalyticSetID
 	Signature string
 	Items     []AnalyticSetItem
+}
+
+// Pairs возвращает состав набора парами "аналитика = значение" в порядке Items.
+func (s AnalyticSet) Pairs() []AnalyticPair {
+	pairs := make([]AnalyticPair, len(s.Items))
+	for i, it := range s.Items {
+		pairs[i] = AnalyticPair{Analytic: it.Analytic, Value: it.Value.ID}
+	}
+	return pairs
 }
 
 // AnalyticSetFilter - отбор наборов: условия через И; значение-группа включает своих потомков.

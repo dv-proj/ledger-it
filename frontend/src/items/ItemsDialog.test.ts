@@ -7,6 +7,7 @@ import {setLanguage} from '@/i18n'
 import {useItemGroupCollapse} from './groupCollapse'
 import ItemsDialog from './ItemsDialog.vue'
 import {ITEM_SEARCH_DEBOUNCE_MS} from './itemList'
+import {itemsPosition} from './itemsPosition'
 import {group, groupTree, item, itemTypes, unitList} from './testData'
 
 vi.mock('@/api/shell')
@@ -26,6 +27,8 @@ describe('ItemsDialog', () => {
     useDialogs().closeMessage()
     useDialogs().answerConfirm(false)
     useItemGroupCollapse().reset()
+    itemsPosition.groupId = ''
+    itemsPosition.itemId = ''
     setLanguage('en_US')
     vi.mocked(itemGroupService.listItemGroups).mockResolvedValue({item_groups: groupTree})
     vi.mocked(itemService.listItems).mockResolvedValue({items})
@@ -64,6 +67,20 @@ describe('ItemsDialog', () => {
     expect(itemService.listItems).toHaveBeenCalledWith({item_group_id: '1', include_subgroups: true, search: ''})
     expect(document.activeElement).toBe(groupsTable(w).element)
     w.unmount()
+  })
+
+  it('reopened window returns to the selected group and item', async () => {
+    const w = await mountDialog()
+    await groupsTable(w).findAll('tbody tr')[3]!.trigger('click')
+    await flushPromises()
+    await itemsTable(w).findAll('tbody tr')[1]!.trigger('click')
+    w.unmount()
+    vi.mocked(itemService.listItems).mockClear()
+    const w2 = await mountDialog()
+    expect(groupsTable(w2).findAll('tbody tr')[3]!.classes()).toContain('selected')
+    expect(itemsTable(w2).findAll('tbody tr')[1]!.classes()).toContain('selected')
+    expect(itemService.listItems).toHaveBeenLastCalledWith({item_group_id: '4', include_subgroups: true, search: ''})
+    w2.unmount()
   })
 
   it('shows the settings of the selected group below the group list', async () => {

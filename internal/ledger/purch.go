@@ -36,6 +36,7 @@ const (
 	KeyPurchCurrenciesTooMany      = "error.purch_currencies_too_many"
 	KeyPurchAccountsSame           = "error.purch_accounts_same"
 	KeyPurchExpenseAccountRequired = "error.purch_expense_account_required"
+	KeyPurchLineAnalyticSetUnknown = "error.purch_line_analytic_set_unknown"
 
 	// ParamPurchField - параметр нарушения разноски: поле закупки, которое нужно исправить (если оно известно),
 	// при пути поля самой проводки (lines[i]...) в Violation.Field.
@@ -62,6 +63,9 @@ type PurchLine struct {
 	// нулевой ID - не найден. ExpenseBase - действующий счет расходов группы, из которого он подобран (нулевой ID - у
 	// группы и ее предков не задан).
 	ExpenseAccount, ExpenseBase InventAccount
+	// AnalyticSet - аналитика строки; нулевой ID - не задана. Для проводок строки она - самый сильный источник
+	// итоговой аналитики (EntryAnalytic).
+	AnalyticSet AnalyticSetRef
 }
 
 // IsService сообщает, что строка - услуга: остатка у нее нет.
@@ -130,6 +134,8 @@ type PurchLineInput struct {
 	// Expensed - товар строки сразу списывается в расход при разноске; у услуги значение игнорируется (false).
 	// Интерфейс подставляет начальное значение из PurchItemDefault.ExpenseOnPurchase.
 	Expensed bool
+	// AnalyticSetID - аналитика строки; 0 - не задана.
+	AnalyticSetID AnalyticSetID
 }
 
 // PurchInput - значения закупки при создании и изменении; строки заменяют прежние целиком. Нулевой DateTime
@@ -204,6 +210,8 @@ type PurchPostPlan struct {
 	Trading     bool
 	entries     []docEntry
 	analyticSet AnalyticSetID
+	// lineSets - собственные наборы аналитик строк закупки (нулевой - не задан).
+	lineSets []AnalyticSetID
 }
 
 // PurchPostViolations проверяет закупку перед разноской и строит ее проводки. Правила: есть строки; выбраны поставщик,
@@ -213,7 +221,8 @@ type PurchPostPlan struct {
 // равен счету строки. Нулевые количества и суммы допустимы. Возвращает план и все найденные нарушения.
 func PurchPostViolations(t PurchTable) (PurchPostPlan, []Violation) {
 	h, w := t.Account.Currency.ID, t.LocationAccount.Currency.ID
-	plan := PurchPostPlan{HeaderCurrency: h, LocationCurrency: w, analyticSet: t.AnalyticSet.ID}
+	plan := PurchPostPlan{HeaderCurrency: h, LocationCurrency: w, analyticSet: t.AnalyticSet.ID,
+		lineSets: PurchLineAnalyticSets(t)}
 	vs := purchHeaderViolations(t)
 	prefer := t.ExpensePrefer()
 	amounts := make([]Amount, len(t.Lines))
@@ -346,8 +355,18 @@ func purchEntries(t PurchTable, p PurchPostPlan, shares []Amount) []docEntry {
 	return entries
 }
 
+// PurchLineAnalyticSets возвращает собственные наборы аналитик строк закупки t по порядку (0 - не задан).
+func PurchLineAnalyticSets(t PurchTable) []AnalyticSetID {
+	res := make([]AnalyticSetID, len(t.Lines))
+	for i, l := range t.Lines {
+		res[i] = l.AnalyticSet.ID
+	}
+	return res
+}
+
 // PurchLines возвращает проводки операции главной книги для разноски закупки по плану p (см. purchEntries) и
-// пару торговых проводок по счетам acc, если она нужна; набор аналитик закупки ставится во все проводки.
+// пару торговых проводок по счетам acc, если она нужна. Набор аналитик закупки ставится во все проводки; итоговую
+// аналитику каждой проводки (EntryAnalytics) ставит слой БД.
 func PurchLines(p PurchPostPlan, acc DocPostAccounts) []BatchLineInput {
 	return docBatchLines(p.entries, acc, p.analyticSet)
 }
@@ -356,7 +375,7 @@ func PurchLines(p PurchPostPlan, acc DocPostAccounts) []BatchLineInput {
 // поля проводки "lines[k].xxx", k - номер из PurchLines плана p). Пусто, если поле неизвестно.
 func PurchFieldOf(v Violation, p PurchPostPlan) string {
 	return docFieldOf(v, p.entries, docFields{analyticSet: FieldPurchAnalyticSet, account: FieldPurchAccount,
-		location: FieldPurchLocation})
+		location: FieldPurchLocation, lineSets: p.lineSets})
 }
 
 // PurchDateInvalid создает нарушение "некорректные дата и время закупки".
@@ -373,6 +392,12 @@ func PurchAnalyticSetUnknown(id AnalyticSetID) Violation {
 // PurchAnalyticSetRequired создает нарушение "поставщик закупки не выбран".
 func PurchAnalyticSetRequired() Violation {
 	return Violation{Field: FieldPurchAnalyticSet, Key: KeyPurchAnalyticSetRequired, Message: "purchase analytic set is required"}
+}
+
+// PurchLineAnalyticSetUnknown создает нарушение "набора аналитик строки закупки нет в БД" (i - номер строки).
+func PurchLineAnalyticSetUnknown(i int, id AnalyticSetID) Violation {
+	return idViolation(LineAnalyticSetField(i), KeyPurchLineAnalyticSetUnknown, int64(id),
+		fmt.Sprintf("line %d: unknown analytic set %d", i, id))
 }
 
 // PurchLocationUnknown создает нарушение "склада закупки нет в БД".

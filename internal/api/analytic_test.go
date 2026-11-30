@@ -50,10 +50,12 @@ func TestAnalyticsConvert(t *testing.T) {
 	env.shell.ListAnalyticsMock.Return(nil, nil)
 	assertContains(t, env.resultOf(t, ledgerpb.AnalyticServiceListAnalyticsMethod, `{}`), `"analytics":[]`)
 
-	env.shell.CreateAnalyticMock.Expect(minimock.AnyContext, ledger.AnalyticInput{Code: "P", Name: "Project"}).
-		Return(ledger.Analytic{ID: 3, Code: "P", Name: "Project", SortOrder: 100}, nil, nil)
-	assertContains(t, env.resultOf(t, ledgerpb.AnalyticServiceCreateAnalyticMethod, `{"code":"P","name":"Project"}`),
-		`"id":"3"`, `"code":"P"`, `"sort_order":"100"`, `"violations":[]`)
+	env.shell.CreateAnalyticMock.Expect(minimock.AnyContext, ledger.AnalyticInput{Code: "P", Name: "Project",
+		CheckHierarchy: true}).Return(ledger.Analytic{ID: 3, Code: "P", Name: "Project", SortOrder: 100,
+		CheckHierarchy: true}, nil, nil)
+	assertContains(t, env.resultOf(t, ledgerpb.AnalyticServiceCreateAnalyticMethod,
+		`{"code":"P","name":"Project","check_hierarchy":true}`),
+		`"id":"3"`, `"code":"P"`, `"sort_order":"100"`, `"check_hierarchy":true`, `"violations":[]`)
 
 	env.shell.UpdateAnalyticMock.Return(ledger.Analytic{}, []ledger.Violation{ledger.AnalyticCodeDuplicate("P")}, nil)
 	assertContains(t, env.resultOf(t, ledgerpb.AnalyticServiceUpdateAnalyticMethod, `{"id":3,"analytic":{"code":"P"}}`),

@@ -62,13 +62,23 @@ export interface InventLine {
     | AccountRef
     | undefined;
   /** Валюта счета остатка; пусто, если счет не задан. */
-  currency: Currency | undefined;
+  currency:
+    | Currency
+    | undefined;
+  /**
+   * Аналитика строки (у поступления, списания и корректировки); пусто (id = 0), если не задана. При разноске
+   * проводки строки (по счету склада и парная) получают аналитику счета, журнала и строки (при совпадении аналитики
+   * значение строки заменяет значение журнала, а оно - значение счета).
+   */
+  analytic_set: AnalyticSetRef | undefined;
 }
 
 /**
  * InventJournal - складской журнал со строками, по порядку ввода (id). Поля from_* / to_* зависят от операции;
  * неиспользуемые пусты (id = 0, валюта пуста).
- * Набор аналитик журнала ставится во все проводки разноски.
+ * Набор аналитик журнала попадает во все проводки разноски поверх набора по умолчанию счета проводки; у поступления,
+ * списания и корректировки проводки строки (по счету склада и парная) получают поверх него аналитику строки
+ * (InventLine.analytic_set).
  * Поступление ("income"): to_location - склад; from_account/from_currency - парный (балансирующий) счет, кредит.
  * Списание ("writeoff"): from_location - склад; to_account/to_currency - парный счет, дебет.
  * Перемещение ("transfer"): источник - from_location, получатель - to_location (оба обязательны, могут совпадать);
@@ -76,7 +86,7 @@ export interface InventLine {
  * Корректировка ("correction"): from_location - единственный склад документа (to_location пусто либо равно
  * from_location); from_account/from_currency - парный счет излишков, кредит; to_account/to_currency - парный счет
  * недостач, дебет (парный счет обязателен, только если есть строки своего направления; если заданы оба, их валюты
- * совпадают); analytic_set (необязателен) попадает в парные проводки; qty, amount строк, lines_sum и amount_sum
+ * совпадают); analytic_set (необязателен) попадает во все проводки; qty, amount строк, lines_sum и amount_sum
  * хранятся и отдаются со своим знаком.
  */
 export interface InventJournal {
@@ -158,6 +168,12 @@ export interface InventLineInput {
   item_id: string;
   qty: string;
   amount: string;
+  /**
+   * Аналитика строки; 0 - не задана. Допустима у поступления, списания и корректировки (у перемещения - нарушение
+   * error.invent_field_unused поля "lines[i].analytic_set_id"); неизвестный id - нарушение
+   * error.invent_line_analytic_set_unknown того же поля.
+   */
+  analytic_set_id: string;
 }
 
 /**
@@ -204,15 +220,17 @@ export interface InventJournalIdRequest {
  * InventJournalResult - итог создания/изменения/разноски/отмены: журнал в актуальном виде либо нарушения.
  * Поля нарушений: "date_time", "operation_id", "analytic_set_id", "currency_id", "from_location_id" /
  * "to_location_id", "from_account_id" / "to_account_id" (парные счета), "amount_sum", "lines" (журнал в целом),
- * "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" (i - номер строки в отправленном списке, с 0), "id"
- * (журнал в целом). Ключи (параметры в скобках):
+ * "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" / "lines[i].analytic_set_id" (i - номер строки в
+ * отправленном списке, с 0), "id" (журнал в целом). Ключи (параметры в скобках):
  * error.invent_date_invalid, error.invent_operation_unknown {id}, error.invent_analytic_set_unknown {id},
  * error.invent_currency_unknown {id}, error.invent_location_required (поле склада), error.invent_location_unknown
  * {id}, error.location_account_required (поле склада без счета), error.invent_field_unused (неиспользуемое операцией
  * поле непусто), error.invent_account_unknown {id}, error.invent_account_invalid {id} (виртуальный или торговый
  * счет), error.invent_item_unknown {id}, error.invent_item_service {id} (услуга в строке), error.invent_posted
  * (изменение или удаление разнесенного журнала), error.invent_already_posted и error.invent_not_posted (разноска и
- * отмена, поле "id"), error.invent_currencies_too_many {currencies} (поле парного счета).
+ * отмена, поле "id"), error.invent_currencies_too_many {currencies} (поле парного счета),
+ * error.account_analytic_conflict {account, value, allowed} (при разноске: значение аналитики вне области набора счета
+ * проводки; поле набора журнала или строки).
  * Поступление и списание при разноске: error.invent_lines_required, error.invent_header_account_required (парный
  * счет не задан: поле from_account_id у поступления, to_account_id у списания), error.invent_qty_invalid (qty <= 0),
  * error.invent_amount_invalid (amount < 0), error.invent_amount_sum_required (вторая валюта есть, сумма строк > 0, а
@@ -352,6 +370,11 @@ export const InventLine: MessageFns<InventLine> = {
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
       account: isSet(object.account) ? AccountRef.fromJSON(object.account) : undefined,
       currency: isSet(object.currency) ? Currency.fromJSON(object.currency) : undefined,
+      analytic_set: isSet(object.analyticSet)
+        ? AnalyticSetRef.fromJSON(object.analyticSet)
+        : isSet(object.analytic_set)
+        ? AnalyticSetRef.fromJSON(object.analytic_set)
+        : undefined,
     };
   },
 
@@ -374,6 +397,9 @@ export const InventLine: MessageFns<InventLine> = {
     }
     if (message.currency !== undefined) {
       obj.currency = Currency.toJSON(message.currency);
+    }
+    if (message.analytic_set !== undefined) {
+      obj.analyticSet = AnalyticSetRef.toJSON(message.analytic_set);
     }
     return obj;
   },
@@ -573,6 +599,11 @@ export const InventLineInput: MessageFns<InventLineInput> = {
         : "0",
       qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
+      analytic_set_id: isSet(object.analyticSetId)
+        ? globalThis.String(object.analyticSetId)
+        : isSet(object.analytic_set_id)
+        ? globalThis.String(object.analytic_set_id)
+        : "0",
     };
   },
 
@@ -586,6 +617,9 @@ export const InventLineInput: MessageFns<InventLineInput> = {
     }
     if (message.amount !== "0") {
       obj.amount = message.amount;
+    }
+    if (message.analytic_set_id !== "0") {
+      obj.analyticSetId = message.analytic_set_id;
     }
     return obj;
   },
@@ -838,19 +872,28 @@ export const InventServiceDefinition = {
      * Проводки, счет которых в валюте X, получают долю amount_sum (пропорционально amount строк, остаток округления - в
      * строку с наибольшим |amount|, при равенстве - первую; у корректировки - как раньше, с разделением на излишки и
      * недостачи), остальные - суммы строк в валюте H; небаланс валют закрывается парой торговых проводок.
-     * Поступление: кредит парного счета (from_account); на каждую строку дебет счета склада
+     * Поступление: сначала на каждую строку парная проводка - кредит парного счета (from_account) на сумму строки или
+     * ее долю amount_sum (строка с нулевой суммой - нулевая проводка), затем на каждую строку дебет счета склада
      * to_location с номенклатурой, складом и количеством.
-     * Списание зеркально: дебет парного счета (to_account); на каждую строку кредит счета склада
+     * Списание зеркально: на каждую строку дебет парного счета (to_account), затем на каждую строку кредит счета склада
      * from_location с номенклатурой, складом и отрицательным количеством. Достаточность остатка проверяется при
      * проведении (error.stock_insufficient).
      * Перемещение: на каждую строку кредит счета склада-источника на -amount (валюта источника) с номенклатурой,
      * from_location и -qty, затем дебет счета склада-получателя на долю amount_sum (валюта получателя) с номенклатурой,
      * to_location и +qty.
      * Корректировка: действуют только строки с ненулевым количеством или суммой. Излишек (qty > 0 или amount > 0): дебет
-     * счета склада на amount с количеством; недостача: кредит на amount (со знаком) и отрицательным количеством. Парные
-     * проводки - по одной на направление: излишки - кредит from_account, недостачи - дебет
-     * to_account (в валюте парных счетов). При разных валютах amount_sum (нетто в валюте парных счетов) обязателен и по
-     * знаку равен нетто строк; при нулевом нетто и ненулевых суммах - error.batch_rate_sign.
+     * счета склада на amount с количеством; недостача: кредит на amount (со знаком) и отрицательным количеством. Затем
+     * парные проводки - по одной на действующую строку, по порядку строк: у излишка кредит from_account, у недостачи
+     * дебет to_account (в валюте парных счетов; в валюте журнала - |amount| строки). При разных валютах amount_sum
+     * (нетто в валюте парных счетов) обязателен и по знаку равен нетто строк; при нулевом нетто и ненулевых суммах -
+     * error.batch_rate_sign; итог излишков и итог недостач в валюте пары делятся по строкам своего направления
+     * пропорционально |amount| (остаток округления - строке с наибольшим |amount|).
+     * Аналитика каждой проводки: основа - действующий набор по умолчанию ее счета (низший приоритет), поверх - набор
+     * журнала, затем у проводок строки (по счету склада и парных) - аналитика строки; у торговых проводок основы нет; у
+     * перемещения проводки получают только наборы своих счетов. У аналитики с флагом check_hierarchy итоговое значение
+     * проводки, не совпадающее со значением набора ее счета и не лежащее ниже него, - нарушение
+     * error.account_analytic_conflict на поле набора строки ("lines[i].analytic_set_id") или журнала ("analytic_set_id"),
+     * откуда взято значение.
      * Операция проводится штатным образом (остатки счетов и ТМЦ, курс в exchange_rates - только если курса пары на
      * дату операции еще нет) и связывается с журналом (ledger_batch_id). При нарушениях ничего не создается.
      */

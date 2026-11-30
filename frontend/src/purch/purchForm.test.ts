@@ -60,7 +60,7 @@ describe('usePurchForm', () => {
     const input = vi.mocked(purchService.createPurchTable).mock.calls[0]![0]
     // склада нет: вторая сумма равна сумме строк
     expect(input).toMatchObject({account_id: '4', analytic_set_id: '0', location_id: '0', location_amount: '1050'})
-    expect(input.lines).toEqual([{item_id: '5', qty: '2500', amount: '1050', expensed: false}])
+    expect(input.lines).toEqual([{item_id: '5', qty: '2500', amount: '1050', expensed: false, analytic_set_id: '0'}])
   })
 
   it('sums the lines in the header currency; the amount in the location currency is shown only when it differs', async () => {
@@ -89,16 +89,18 @@ describe('usePurchForm', () => {
     expect(form.buildInput().input.location_amount).toBe('105000')
   })
 
-  it('keeps the document rate of a saved purchase and shows the computed line accounts', async () => {
+  it('keeps the document rate of a saved purchase and loads the line analytic set', async () => {
     const t = purch('1', {location: {id: '2', code: 'W2', name: 'Shop'}, location_account: {id: '3', full_code: '10~02', name: 'Som'}, location_currency: uzs, location_amount: '200000',
-      lines: [purchLine('1', {expensed: true, expense_account: {id: '5', full_code: '30', name: 'Dinar'}})]})
+      lines: [purchLine('1', {analytic_set: {id: '7', code: 'L', name: 'Line set'}})]})
     const form = await make(t)
     expect(exchangeRateService.resolveRate).not.toHaveBeenCalled()
     expect(form.sums.text.value).toBe('200000')
-    expect(form.lineAccountText(form.lines.value[0]!)).toBe('10:01 Cash → 30 Dinar')
-    // смена номенклатуры: вычисленные счета прежней строки больше не показываются
-    await form.setItem(form.lines.value[0]!, '6')
-    expect(form.lineAccountText(form.lines.value[0]!)).toBe('')
+    const line = form.lines.value[0]!
+    expect(line.analyticSet).toBe('7')
+    expect(form.analyticSetText('7')).not.toBe('')
+    expect(form.buildInput().input.lines[0]!.analytic_set_id).toBe('7')
+    form.setLineAnalyticSet(line, '')
+    expect(form.buildInput().input.lines[0]!.analytic_set_id).toBe('0')
   })
 
   it('does not ask the backend for defaults on an analytic set change or in view-only mode', async () => {

@@ -7,7 +7,8 @@ import {useI18n} from '@/i18n'
 import type {IconName} from '@/icons/registry'
 import {clampRect, type Edge, isValidRect, MIN_SIZE, moveRect, type Rect, resizeRect, restoreRect, type Size} from './bounds'
 
-// resizable - заголовок перетаскивается, рамка тянется; boundsKey - запоминать и восстанавливать положение и размер между запусками.
+// Заголовок любого диалога перетаскивается мышью (окно перемещается в пределах приложения).
+// resizable - рамка тянется, размер задается явно; boundsKey - запоминать и восстанавливать положение и размер между запусками.
 // altSubmitOnCtrlShiftEnter - Ctrl+Shift+Enter вызывает altSubmit.
 // submitOnCtrlEnter - Ctrl+Enter / Cmd+Enter из любого места диалога (в том числе из полей) вызывает submit; обычный Enter не затрагивается.
 // icon - декоративная иконка перед заголовком (та же, что у команды меню, открывшей окно).
@@ -49,7 +50,8 @@ function minSize(): Size {
 const dialogStyle = computed(() => {
   if (rect.value) {
     const r = rect.value
-    return {left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px`}
+    // Без resizable перемещается только положение, размер остается по содержимому
+    return props.resizable ? {left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px`} : {left: `${r.x}px`, top: `${r.y}px`}
   }
   return {width: props.defaultWidth, height: props.defaultHeight}
 })
@@ -59,7 +61,7 @@ onMounted(async () => {
   previous = document.activeElement as HTMLElement | null
   const first = (props.initialFocus ? dialog.value?.querySelector<HTMLElement>(props.initialFocus) : null) ?? dialog.value?.querySelector<HTMLElement>(FOCUSABLE)
   ;(first ?? dialog.value)?.focus()
-  if (props.resizable) window.addEventListener('resize', onWindowResize)
+  window.addEventListener('resize', onWindowResize)
   if (props.boundsKey) {
     const saved = restoreRect(await getDialogBounds(props.boundsKey), viewport(), minSize())
     if (saved && !rect.value) rect.value = saved
@@ -81,7 +83,7 @@ function onWindowResize(): void {
 let drag: { edge: Edge | null; startX: number; startY: number; start: Rect; min: Size } | null = null
 
 function startDrag(e: PointerEvent, edge: Edge | null): void {
-  if (!props.resizable || !dialog.value || e.button > 0) return
+  if ((edge && !props.resizable) || !dialog.value || e.button > 0) return
   e.preventDefault()
   const box = dialog.value.getBoundingClientRect()
   const min = minSize()
@@ -148,9 +150,9 @@ function onKeydown(e: KeyboardEvent) {
 
 <template>
   <div class="overlay" :class="{ pending }" @keydown.capture="onCaptureKeydown" @keydown="onKeydown">
-    <div ref="dialog" class="dialog" :class="{ explicit: rect }" :style="dialogStyle" role="dialog" aria-modal="true"
+    <div ref="dialog" class="dialog" :class="{ explicit: rect, sized: rect && resizable }" :style="dialogStyle" role="dialog" aria-modal="true"
          :aria-labelledby="titleId" tabindex="-1">
-      <header :id="titleId" class="dialog-title" :class="{ draggable: resizable }" @pointerdown="startDrag($event, null)">
+      <header :id="titleId" class="dialog-title draggable" @pointerdown="startDrag($event, null)">
         <span class="dialog-title-main"><AppIcon v-if="icon" :name="icon"/><span class="dialog-title-text">{{ title }}</span></span>
         <!-- Только для мыши: с клавиатуры окно закрывается по Escape, поэтому кнопка вне порядка Tab -->
         <button type="button" class="dialog-x" tabindex="-1" :aria-label="t('dialog.close')" :title="t('dialog.close')"
@@ -173,7 +175,8 @@ function onKeydown(e: KeyboardEvent) {
 .overlay { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; background: var(--overlay); }
 .overlay.pending { opacity: 0; }
 .dialog { position: relative; box-sizing: border-box; min-width: 320px; max-width: 80vw; max-height: 90vh; display: flex; flex-direction: column; background: var(--menu-bg); border: 1px solid var(--border); box-shadow: 0 8px 24px var(--shadow); }
-.dialog.explicit { position: absolute; min-width: 0; max-width: none; max-height: none; }
+.dialog.explicit { position: absolute; }
+.dialog.sized { min-width: 0; max-width: none; max-height: none; }
 .dialog-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; font-weight: 600; background: var(--chrome-bg); border-bottom: 1px solid var(--border); }
 .dialog-title-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .dialog-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

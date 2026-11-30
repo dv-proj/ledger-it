@@ -28,9 +28,12 @@ type Analytic struct {
 	Code  string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
 	Name  string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	// Порядок (приоритет): чем меньше, тем выше.
-	SortOrder     int64 `protobuf:"varint,4,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SortOrder int64 `protobuf:"varint,4,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"`
+	// Проверять иерархию: значение аналитики в проводках документа должно совпадать со значением набора по умолчанию
+	// счета проводки или лежать ниже него. По умолчанию выключено.
+	CheckHierarchy bool `protobuf:"varint,5,opt,name=check_hierarchy,json=checkHierarchy,proto3" json:"check_hierarchy,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Analytic) Reset() {
@@ -89,6 +92,13 @@ func (x *Analytic) GetSortOrder() int64 {
 		return x.SortOrder
 	}
 	return 0
+}
+
+func (x *Analytic) GetCheckHierarchy() bool {
+	if x != nil {
+		return x.CheckHierarchy
+	}
+	return false
 }
 
 type ListAnalyticsRequest struct {
@@ -172,11 +182,14 @@ func (x *ListAnalyticsResponse) GetAnalytics() []*Analytic {
 }
 
 type AnalyticInput struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Code  string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Проверять иерархию: значение аналитики в проводках документа должно совпадать со значением набора по умолчанию
+	// счета проводки или лежать ниже него. По умолчанию выключено.
+	CheckHierarchy bool `protobuf:"varint,3,opt,name=check_hierarchy,json=checkHierarchy,proto3" json:"check_hierarchy,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *AnalyticInput) Reset() {
@@ -221,6 +234,13 @@ func (x *AnalyticInput) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *AnalyticInput) GetCheckHierarchy() bool {
+	if x != nil {
+		return x.CheckHierarchy
+	}
+	return false
 }
 
 type UpdateAnalyticRequest struct {
@@ -1304,19 +1324,21 @@ var File_analytic_proto protoreflect.FileDescriptor
 
 const file_analytic_proto_rawDesc = "" +
 	"\n" +
-	"\x0eanalytic.proto\x12\x06ledger\x1a\fcommon.proto\"a\n" +
+	"\x0eanalytic.proto\x12\x06ledger\x1a\fcommon.proto\"\x8a\x01\n" +
 	"\bAnalytic\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
-	"sort_order\x18\x04 \x01(\x03R\tsortOrder\"\x16\n" +
+	"sort_order\x18\x04 \x01(\x03R\tsortOrder\x12'\n" +
+	"\x0fcheck_hierarchy\x18\x05 \x01(\bR\x0echeckHierarchy\"\x16\n" +
 	"\x14ListAnalyticsRequest\"G\n" +
 	"\x15ListAnalyticsResponse\x12.\n" +
-	"\tanalytics\x18\x01 \x03(\v2\x10.ledger.AnalyticR\tanalytics\"7\n" +
+	"\tanalytics\x18\x01 \x03(\v2\x10.ledger.AnalyticR\tanalytics\"`\n" +
 	"\rAnalyticInput\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"Z\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12'\n" +
+	"\x0fcheck_hierarchy\x18\x03 \x01(\bR\x0echeckHierarchy\"Z\n" +
 	"\x15UpdateAnalyticRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x121\n" +
 	"\banalytic\x18\x02 \x01(\v2\x15.ledger.AnalyticInputR\banalytic\"q\n" +

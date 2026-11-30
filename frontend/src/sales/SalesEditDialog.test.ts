@@ -225,17 +225,20 @@ describe('SalesEditDialog', () => {
     expect(w.findAll('[data-test=line]')).toHaveLength(1)
   })
 
-  it('edits an existing sale by id and shows the calculated accounts and cost of the line read-only', async () => {
+  it('edits an existing sale by id and shows the cost of the line read-only with the currency marks, without line accounts', async () => {
     vi.mocked(salesService.updateSalesTable).mockResolvedValue(ok(sales('4')))
     const w = await mountDialog(sales('4', {lines: [salesLine('1', {cost: '600', cost_account: {id: '5', full_code: '30', name: 'Dinar'}}), salesLine('2', {cost: '0'})]}))
     expect(w.find('.dialog-title-text').text()).toBe('Sale')
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Item', 'Quantity', 'Unit', 'Revenue', 'Cost', ''])
     expect((cell(w, 'qty').element as HTMLInputElement).value).toBe('2,500')
     expect((cell(w, 'amount').element as HTMLInputElement).value).toBe('10,50')
-    expect(cell(w, 'line-account').text()).toBe('10:01 Cash')
-    expect(cell(w, 'line-cost').text()).toBe('6,00 $')
-    expect(cell(w, 'line-cost-account').text()).toBe('30 Dinar')
+    // знаки валют: выручки - счета оплаты шапки, себестоимости - счета склада
+    expect(lineRow(w).findAll('[data-test=cell-mark]').map((m) => m.text())).toEqual(['$', '$'])
+    expect(cell(w, 'line-cost').find('.value').text()).toBe('6,00')
+    expect(lineRow(w).text()).not.toContain('Cash')
+    expect(lineRow(w).text()).not.toContain('Dinar')
     // до разноски себестоимость 0 - пусто
-    expect(cell(w, 'line-cost', 1).text()).toBe('')
+    expect(cell(w, 'line-cost', 1).find('.value').text()).toBe('')
     await save(w)
     expect(vi.mocked(salesService.updateSalesTable).mock.calls[0]![0]).toMatchObject({id: '4', sales_table: {account_id: '4', location_amount: '2100', lines: [{qty: '2500', amount: '1050'}, {qty: '2500', amount: '1050'}]}})
   })

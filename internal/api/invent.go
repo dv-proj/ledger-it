@@ -104,7 +104,7 @@ func inventInput(req *ledgerpb.InventJournalInput) ledger.InventInput {
 	lines := make([]ledger.InventLineInput, len(req.GetLines()))
 	for i, l := range req.GetLines() {
 		lines[i] = ledger.InventLineInput{ItemID: ledger.ItemID(l.GetItemId()), Qty: ledger.Quantity(l.GetQty()),
-			Amount: ledger.Amount(l.GetAmount())}
+			Amount: ledger.Amount(l.GetAmount()), AnalyticSetID: ledger.AnalyticSetID(l.GetAnalyticSetId())}
 	}
 	return ledger.InventInput{DateTime: req.GetDateTime(), Note: req.GetNote(),
 		OperationID: ledger.InventOperationID(req.GetOperationId()), AnalyticSetID: ledger.AnalyticSetID(req.GetAnalyticSetId()),
@@ -148,6 +148,9 @@ func inventJournalToProto(j ledger.InventJournal) *ledgerpb.InventJournal {
 	for i, l := range j.Lines {
 		lines[i] = &ledgerpb.InventLine{Id: l.ID, Item: lineItemToProto(l.Item), Qty: int64(l.Qty), Amount: int64(l.Amount),
 			Account: accountRefToProto(l.Account.AccountRef), Currency: inventCurrencyToProto(l.Account)}
+		if l.AnalyticSet.ID != 0 {
+			lines[i].AnalyticSet = analyticSetRefToProto(l.AnalyticSet)
+		}
 	}
 	res := &ledgerpb.InventJournal{Id: int64(j.ID), DateTime: j.DateTime, Note: j.Note, Operation: inventOperationToProto(j.Operation),
 		FromLocation: locationRefToProto(j.FromLocation), ToLocation: locationRefToProto(j.ToLocation),

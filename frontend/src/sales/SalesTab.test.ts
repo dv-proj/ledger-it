@@ -90,7 +90,7 @@ describe('SalesTab', () => {
     // строки продажи разворачиваются под шапкой: номенклатура, количество, счет, сумма
     const lineRows = w.findAll('tbody tr.line')
     expect(lineRows).toHaveLength(2)
-    expect(lineRows[0]!.findAll('td').map((c) => c.text())).toEqual(['', 'Milk', '2,500 l', '', '10:01 Cash', '10,50 $', '', ''])
+    expect(lineRows[0]!.findAll('td').map((c) => c.text())).toEqual(['', 'Milk', '2,500 l', '', '', '10,50 $', '', ''])
     const req = vi.mocked(salesService.listSalesTables).mock.calls[0]![0]
     expect(req.date_from).toMatch(/^\d{14}$/)
     expect(req).toMatchObject({analytic_set_id: '0', location_id: '0', posted: PostedFilter.POSTED_FILTER_UNSPECIFIED})

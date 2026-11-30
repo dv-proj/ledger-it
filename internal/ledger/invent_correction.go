@@ -132,10 +132,52 @@ func inventCorrectionPostViolations(j InventJournal) (InventPostPlan, []Violatio
 	plan.Trading = pair.Currency.ID != j.FromStock.Currency.ID
 	if plan.Second == "" {
 		plan.PairSurplus, plan.PairShortage = surplus, shortage
-		return plan, vs
+	} else {
+		plan.AmountSum = j.AmountSum
+		if rateVs := correctionRateViolations(&plan, surplus, shortage); len(rateVs) > 0 {
+			return plan, append(vs, rateVs...)
+		}
 	}
-	plan.AmountSum = j.AmountSum
-	return plan, append(vs, correctionRateViolations(&plan, surplus, shortage)...)
+	var err error
+	if plan.PairShares, err = correctionPairShares(j.Lines, effective, plan.PairSurplus, plan.PairShortage); err != nil {
+		vs = append(vs, InventAmountInvalid(FieldInventAmountSum, plan.AmountSum))
+	}
+	return plan, vs
+}
+
+// correctionPairShares распределяет итоги парных проводок корректировки по ее действующим строкам effective:
+// pairSurplus - по строкам-излишкам, pairShortage - по строкам-недостачам, пропорционально модулям сумм строк
+// (AllocateAmount: остаток округления - строке с наибольшим весом). Если итог равен сумме модулей строк своего
+// направления (парный счет в валюте журнала), каждая строка получает модуль своей суммы. Строки с нулевой суммой
+// получают 0; если нулевые суммы у всех строк направления, итог направления тоже нулевой (см.
+// inventCorrectionPostViolations). Возвращает суммы по номерам lines (у недействующих строк 0), неотрицательные.
+func correctionPairShares(lines []InventLine, effective []int, pairSurplus, pairShortage Amount) ([]Amount, error) {
+	res := make([]Amount, len(lines))
+	for _, dir := range []struct {
+		surplus bool
+		total   Amount
+	}{{true, pairSurplus}, {false, pairShortage}} {
+		var idx []int
+		var weights []Amount
+		for _, i := range effective {
+			if correctionSurplus(lines[i]) != dir.surplus {
+				continue
+			}
+			w := lines[i].Amount
+			if w < 0 {
+				w = -w // MinInt64 отсеян проверкой сумм строк
+			}
+			idx, weights = append(idx, i), append(weights, w)
+		}
+		shares, err := AllocateAmount(dir.total, weights)
+		if err != nil {
+			return nil, err
+		}
+		for k, i := range idx {
+			res[i] = shares[k]
+		}
+	}
+	return res, nil
 }
 
 // correctionLineSums проверяет действующие строки корректировки (знаки количества и суммы не противоположны) и
@@ -194,24 +236,29 @@ func correctionRateViolations(plan *InventPostPlan, surplus, shortage Amount) []
 
 // inventCorrectionEntries строит проводки корректировки: на каждую действующую строку - счет склада на amount с
 // номенклатурой, складом и количеством (излишек - дебет, недостача - кредит; значения со знаком как сохранены); затем
-// парная проводка излишков (кредит from_account на -PairSurplus) и недостач (дебет to_account на +PairShortage),
-// каждая - только если есть строки своего направления. Набор аналитик журнала ставит InventEntries.
+// на каждую действующую строку по порядку ее парная проводка: у излишка кредит from_account на -PairShares[i], у
+// недостачи дебет to_account на +PairShares[i] (в сумме - PairSurplus и PairShortage плана). Набор аналитик журнала
+// ставит InventEntries.
 func inventCorrectionEntries(j InventJournal, p InventPostPlan) []InventEntry {
 	effective, _, _ := correctionDirections(j.Lines)
-	entries := make([]InventEntry, 0, len(effective)+4)
+	entries := make([]InventEntry, 0, 2*len(effective)+2)
 	stock, loc := j.FromStock, j.FromLocation.ID
 	for _, i := range effective {
 		l := j.Lines[i]
 		entries = append(entries, InventEntry{BatchLineInput: BatchLineInput{AccountID: stock.ID, Amount: l.Amount,
 			ItemID: l.Item.ID, LocationID: loc, Qty: l.Qty}, Currency: stock.Currency.ID, Field: FieldInventFromLocation, Line: i})
 	}
-	if p.HasSurplus {
-		entries = append(entries, InventEntry{BatchLineInput: BatchLineInput{AccountID: j.FromAccount.ID, Amount: -p.PairSurplus},
-			Currency: j.FromAccount.Currency.ID, Field: FieldInventFromAccount, Line: -1, Pair: true})
-	}
-	if p.HasShortage {
-		entries = append(entries, InventEntry{BatchLineInput: BatchLineInput{AccountID: j.ToAccount.ID, Amount: p.PairShortage},
-			Currency: j.ToAccount.Currency.ID, Field: FieldInventToAccount, Line: -1, Pair: true})
+	for _, i := range effective {
+		var share Amount
+		if i < len(p.PairShares) {
+			share = p.PairShares[i]
+		}
+		e := InventEntry{BatchLineInput: BatchLineInput{AccountID: j.ToAccount.ID, Amount: share},
+			Currency: j.ToAccount.Currency.ID, Field: FieldInventToAccount, Line: i, Pair: true}
+		if correctionSurplus(j.Lines[i]) {
+			e.AccountID, e.Amount, e.Currency, e.Field = j.FromAccount.ID, -share, j.FromAccount.Currency.ID, FieldInventFromAccount
+		}
+		entries = append(entries, e)
 	}
 	return entries
 }

@@ -247,7 +247,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             <td><span :style="{paddingLeft: `${INDENT_PX}px`}">{{ row.item }}</span></td>
             <td class="num">{{ row.qty }}</td>
             <td/>
-            <td>{{ row.account }}</td>
+            <td/>
             <td class="num">{{ row.amount }}</td>
             <td/>
             <td/>

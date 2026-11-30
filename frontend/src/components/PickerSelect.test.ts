@@ -227,6 +227,23 @@ describe('PickerSelect', () => {
     w.unmount()
   })
 
+  it('moves Tab from the filter to the "..." button and back with Shift+Tab', async () => {
+    const w = make({browsable: true})
+    await w.find('button').trigger('click')
+    await key(filterInput(), 'Tab')
+    const browse = document.body.querySelector<HTMLButtonElement>('[data-test="picker-browse"]')!
+    expect(popupEl()).not.toBeNull()
+    expect(document.activeElement).toBe(browse)
+    browse.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', shiftKey: true, bubbles: true, cancelable: true}))
+    await nextTick()
+    expect(document.activeElement).toBe(filterInput())
+    await key(filterInput(), 'Tab')
+    await key(browse, 'Tab')
+    expect(popupEl()).toBeNull()
+    expect(document.activeElement).toBe(w.find('button').element)
+    w.unmount()
+  })
+
   it('emits browse from the "..." button, closes the popup and keeps the focus on the field', async () => {
     const w = make({browsable: true})
     await w.find('button').trigger('click')

@@ -102,19 +102,9 @@ func (s *Service) AddAnalyticSet(ctx context.Context,
 		if err != nil || len(vs) > 0 {
 			return addedAnalyticSet{}, vs, err
 		}
-		signature := ledger.AnalyticSignature(pairs)
-		var (
-			id      int64
-			created bool
-		)
-		switch err = tx.QueryRowContext(ctx, `SELECT id FROM analytic_set WHERE signature = ?`, signature).Scan(&id); {
-		case errors.Is(err, sql.ErrNoRows):
-			if id, err = insertAnalyticSet(ctx, tx, signature, pairs); err != nil {
-				return addedAnalyticSet{}, nil, err
-			}
-			created = true
-		case err != nil:
-			return addedAnalyticSet{}, nil, fmt.Errorf("find analytic set %q: %w", signature, err)
+		id, created, err := findOrInsertAnalyticSet(ctx, tx, pairs)
+		if err != nil {
+			return addedAnalyticSet{}, nil, err
 		}
 		sets, err := queryAnalyticSets(ctx, tx, `s.id = +?`, []any{id})
 		if err != nil {
@@ -126,6 +116,67 @@ func (s *Service) AddAnalyticSet(ctx context.Context,
 		return addedAnalyticSet{set: sets[0], created: created}, nil, nil
 	})
 	return res.set, res.created, vs, err
+}
+
+// findOrInsertAnalyticSet находит набор с составом pairs по сигнатуре или создает его; created - набор создан. Состав
+// не проверяется: его проверяет вызывающий.
+func findOrInsertAnalyticSet(ctx context.Context, tx *sql.Tx, pairs []ledger.AnalyticPair) (id int64, created bool, err error) {
+	signature := ledger.AnalyticSignature(pairs)
+	switch err = tx.QueryRowContext(ctx, `SELECT id FROM analytic_set WHERE signature = ?`, signature).Scan(&id); {
+	case errors.Is(err, sql.ErrNoRows):
+		id, err = insertAnalyticSet(ctx, tx, signature, pairs)
+		return id, err == nil, err
+	case err != nil:
+		return 0, false, fmt.Errorf("find analytic set %q: %w", signature, err)
+	}
+	return id, false, nil
+}
+
+// analyticSetMerger читает и находит наборы аналитик в транзакции tx с кэшем прочитанных наборов и найденных по
+// сигнатуре наборов.
+type analyticSetMerger struct {
+	tx    *sql.Tx
+	sets  map[ledger.AnalyticSetID]ledger.AnalyticSet
+	found map[string]ledger.AnalyticSetID
+}
+
+// newAnalyticSetMerger создает кэш наборов для транзакции tx.
+func newAnalyticSetMerger(tx *sql.Tx) *analyticSetMerger {
+	return &analyticSetMerger{tx: tx, sets: map[ledger.AnalyticSetID]ledger.AnalyticSet{0: {}},
+		found: map[string]ledger.AnalyticSetID{}}
+}
+
+// read возвращает набор id со составом (0 - пустой набор).
+func (m *analyticSetMerger) read(ctx context.Context, id ledger.AnalyticSetID) (ledger.AnalyticSet, error) {
+	if s, ok := m.sets[id]; ok {
+		return s, nil
+	}
+	list, err := queryAnalyticSets(ctx, m.tx, `s.id = +?`, []any{int64(id)})
+	if err != nil {
+		return ledger.AnalyticSet{}, err
+	}
+	if len(list) != 1 {
+		return ledger.AnalyticSet{}, fmt.Errorf("read analytic set %d: got %d sets", id, len(list))
+	}
+	m.sets[id] = list[0]
+	return list[0], nil
+}
+
+// find возвращает id набора с составом pairs: находит его по сигнатуре или создает (пустой состав - 0).
+func (m *analyticSetMerger) find(ctx context.Context, pairs []ledger.AnalyticPair) (ledger.AnalyticSetID, error) {
+	if len(pairs) == 0 {
+		return 0, nil
+	}
+	sig := ledger.AnalyticSignature(pairs)
+	if id, ok := m.found[sig]; ok {
+		return id, nil
+	}
+	n, _, err := findOrInsertAnalyticSet(ctx, m.tx, pairs)
+	if err != nil {
+		return 0, err
+	}
+	m.found[sig] = ledger.AnalyticSetID(n)
+	return ledger.AnalyticSetID(n), nil
 }
 
 // analyticPairsViolations проверяет состав набора: правила без БД (ledger.AnalyticSetPairsViolations), затем у

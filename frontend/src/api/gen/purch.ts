@@ -60,7 +60,14 @@ export interface PurchLine {
     | AccountRef
     | undefined;
   /** Валюта счета расходов; пусто, если счет не найден. */
-  expense_currency: Currency | undefined;
+  expense_currency:
+    | Currency
+    | undefined;
+  /**
+   * Аналитика строки; пусто (id = 0), если не задана. При разноске проводки строки получают объединение аналитики
+   * шапки и строки (при совпадении аналитики значение строки заменяет значение шапки), дополненное аналитикой счета.
+   */
+  analytic_set: AnalyticSetRef | undefined;
 }
 
 /**
@@ -115,6 +122,11 @@ export interface PurchLineInput {
    * интерфейс берет из PurchItemDefault.expense_on_purchase. У услуги игнорируется (сохраняется false).
    */
   expensed: boolean;
+  /**
+   * Аналитика строки; 0 - не задана. Неизвестный id - нарушение error.purch_line_analytic_set_unknown
+   * (поле "lines[i].analytic_set_id").
+   */
+  analytic_set_id: string;
 }
 
 /**
@@ -257,6 +269,11 @@ export const PurchLine: MessageFns<PurchLine> = {
         : isSet(object.expense_currency)
         ? Currency.fromJSON(object.expense_currency)
         : undefined,
+      analytic_set: isSet(object.analyticSet)
+        ? AnalyticSetRef.fromJSON(object.analyticSet)
+        : isSet(object.analytic_set)
+        ? AnalyticSetRef.fromJSON(object.analytic_set)
+        : undefined,
     };
   },
 
@@ -288,6 +305,9 @@ export const PurchLine: MessageFns<PurchLine> = {
     }
     if (message.expense_currency !== undefined) {
       obj.expenseCurrency = Currency.toJSON(message.expense_currency);
+    }
+    if (message.analytic_set !== undefined) {
+      obj.analyticSet = AnalyticSetRef.toJSON(message.analytic_set);
     }
     return obj;
   },
@@ -424,6 +444,11 @@ export const PurchLineInput: MessageFns<PurchLineInput> = {
       qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
       expensed: isSet(object.expensed) ? globalThis.Boolean(object.expensed) : false,
+      analytic_set_id: isSet(object.analyticSetId)
+        ? globalThis.String(object.analyticSetId)
+        : isSet(object.analytic_set_id)
+        ? globalThis.String(object.analytic_set_id)
+        : "0",
     };
   },
 
@@ -440,6 +465,9 @@ export const PurchLineInput: MessageFns<PurchLineInput> = {
     }
     if (message.expensed !== false) {
       obj.expensed = message.expensed;
+    }
+    if (message.analytic_set_id !== "0") {
+      obj.analyticSetId = message.analytic_set_id;
     }
     return obj;
   },
@@ -731,8 +759,11 @@ export const PurchServiceDefinition = {
       options: {},
     },
     /**
-     * PostPurchTable разносит закупку в одной транзакции: создает и проводит операцию главной книги. При нарушениях
-     * ничего не создается.
+     * PostPurchTable разносит закупку в одной транзакции: создает и проводит операцию главной книги. Каждая проводка,
+     * кроме торговых, получает действующий набор аналитик по умолчанию своего счета с низшим приоритетом (строка, шапка,
+     * счет; проводка оплаты - шапка, счет). У аналитики с флагом check_hierarchy итоговое значение проводки, не
+     * совпадающее со значением набора ее счета и не лежащее ниже него, - нарушение error.account_analytic_conflict на
+     * поле набора строки или шапки (откуда взято значение). При нарушениях ничего не создается.
      */
     postPurchTable: {
       name: "PostPurchTable",

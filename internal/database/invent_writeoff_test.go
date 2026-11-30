@@ -36,10 +36,13 @@ func TestPostWriteoffSameCurrency(t *testing.T) {
 	}
 	j = env.postJ(j.ID)
 	b := env.batchOf(j.BatchID)
-	if want := []string{"ASSET: 600", "ASSET2: -600", "ASSET2: 0"}; !reflect.DeepEqual(lineCodes(b), want) || b.Operation.ID != ledger.InventWriteoff {
+	// Парные проводки строк (нулевая строка - нулевая проводка), затем кредит склада.
+	if want := []string{"ASSET: 600", "ASSET: 0", "ASSET2: -600", "ASSET2: 0"}; !reflect.DeepEqual(lineCodes(b), want) ||
+		b.Operation.ID != ledger.InventWriteoff {
 		t.Errorf("lines = %v, want %v (%s)", lineCodes(b), want, b.Operation.ID)
 	}
-	if b.Lines[0].AnalyticSet.ID != cp || b.Lines[1].Qty != -2 || b.Lines[2].Qty != -1 || b.Lines[1].Location.ID != env.main {
+	if b.Lines[0].AnalyticSet.ID != cp || b.Lines[1].AnalyticSet.ID != cp || b.Lines[2].Qty != -2 || b.Lines[3].Qty != -1 ||
+		b.Lines[2].Location.ID != env.main {
 		t.Errorf("batch lines = %+v", b.Lines)
 	}
 	if got := env.invStock(env.item, env.main); got != "2/900" {

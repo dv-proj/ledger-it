@@ -15,11 +15,11 @@ import (
 var ErrAnalyticNotFound = errors.New("analytic not found")
 
 // analyticSelect - запрос столбцов аналитики; порядок столбцов - как в scanAnalytic.
-const analyticSelect = `SELECT id, code, name, sort_order FROM analytic_table`
+const analyticSelect = `SELECT id, code, name, sort_order, check_hierarchy FROM analytic_table`
 
 // scanAnalytic читает столбцы analyticSelect.
 func scanAnalytic(sc scanner, a *ledger.Analytic) error {
-	return sc.Scan(&a.ID, &a.Code, &a.Name, &a.SortOrder)
+	return sc.Scan(&a.ID, &a.Code, &a.Name, &a.SortOrder, &a.CheckHierarchy)
 }
 
 // ListAnalytics возвращает аналитики в порядке приоритета (sort_order, id).
@@ -36,7 +36,7 @@ func listAnalytics(ctx context.Context, q rowsQueryer) ([]ledger.Analytic, error
 	list := []ledger.Analytic{}
 	err := scanRows(ctx, q, analyticSelect+` ORDER BY sort_order, id`, nil, func(scan func(...any) error) error {
 		var a ledger.Analytic
-		if err := scan(&a.ID, &a.Code, &a.Name, &a.SortOrder); err != nil {
+		if err := scan(&a.ID, &a.Code, &a.Name, &a.SortOrder, &a.CheckHierarchy); err != nil {
 			return err
 		}
 		list = append(list, a)
@@ -119,9 +119,9 @@ func writeAnalytic(ctx context.Context, tx *sql.Tx, id ledger.AnalyticID,
 		return 0, vs, nil
 	}
 	if id == 0 {
-		res, err := tx.ExecContext(ctx, `INSERT INTO analytic_table (code, name, sort_order)
-		  VALUES (?, ?, (SELECT ifnull(max(sort_order), 0) + ? FROM analytic_table))`,
-			string(in.Code), in.Name, ledger.AnalyticSortStep)
+		res, err := tx.ExecContext(ctx, `INSERT INTO analytic_table (code, name, check_hierarchy, sort_order)
+		  VALUES (?, ?, ?, (SELECT ifnull(max(sort_order), 0) + ? FROM analytic_table))`,
+			string(in.Code), in.Name, in.CheckHierarchy, ledger.AnalyticSortStep)
 		if err != nil {
 			return 0, nil, fmt.Errorf("insert analytic %q: %w", in.Code, err)
 		}
@@ -131,8 +131,8 @@ func writeAnalytic(ctx context.Context, tx *sql.Tx, id ledger.AnalyticID,
 		}
 		return ledger.AnalyticID(newID), nil, nil
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE analytic_table SET code = ?, name = ? WHERE id = ?`,
-		string(in.Code), in.Name, int64(id)); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE analytic_table SET code = ?, name = ?, check_hierarchy = ? WHERE id = ?`,
+		string(in.Code), in.Name, in.CheckHierarchy, int64(id)); err != nil {
 		return 0, nil, fmt.Errorf("update analytic %d: %w", id, err)
 	}
 	if in.Code != cur.Code {

@@ -107,9 +107,9 @@ func TestAccountEditWithRealShell(t *testing.T) {
 	if err := json.Unmarshal(listed.Result, &list); err != nil {
 		t.Fatal(err)
 	}
-	last := list.Accounts[len(list.Accounts)-1]
-	if last.FullCode != "8~1" || last.Level != 1 {
-		t.Errorf("last account = %+v", last)
+	// Счета идут по коду: корень "8" меньше буквенных кодов плана и стоит первым, за ним его потомок.
+	if first := list.Accounts[:2]; first[0].FullCode != "8" || first[0].Level != 0 || first[1].FullCode != "8~1" || first[1].Level != 1 {
+		t.Errorf("first accounts = %+v", first)
 	}
 
 	del := func(id int64) []string {

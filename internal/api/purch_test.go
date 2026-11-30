@@ -77,14 +77,15 @@ func storedPurch() ledger.PurchTable {
 		Lines: []ledger.PurchLine{{ID: 11, Item: ledger.LineItem{ID: 6, Name: "Goods", Unit: ledger.UnitRef{ID: 1, Code: "pcs", Denom: 1}},
 			Qty: 2, Amount: 900, Account: stock,
 			Expensed:       true,
-			ExpenseAccount: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 9, FullCode: "5~1", Name: "Costs"}, Currency: usd}}}}
+			ExpenseAccount: ledger.InventAccount{AccountRef: ledger.AccountRef{ID: 9, FullCode: "5~1", Name: "Costs"}, Currency: usd},
+			AnalyticSet:    ledger.AnalyticSetRef{ID: 12, Code: "PRJ~1", Name: "Project"}}}}
 }
 
 const purchInputJSON = `{"date_time":20260315123045,"note":"delivery","analytic_set_id":2,"location_id":3,"account_id":4,` +
-	`"location_amount":1100,"lines":[{"item_id":6,"qty":2,"amount":900,"expensed":true},{"item_id":9,"qty":1}]}`
+	`"location_amount":1100,"lines":[{"item_id":6,"qty":2,"amount":900,"expensed":true,"analytic_set_id":12},{"item_id":9,"qty":1}]}`
 
 var wantPurchInput = ledger.PurchInput{DateTime: 20260315123045, Note: "delivery", AnalyticSetID: 2, LocationID: 3, AccountID: 4,
-	LocationAmount: 1100, Lines: []ledger.PurchLineInput{{ItemID: 6, Qty: 2, Amount: 900, Expensed: true}, {ItemID: 9, Qty: 1}}}
+	LocationAmount: 1100, Lines: []ledger.PurchLineInput{{ItemID: 6, Qty: 2, Amount: 900, Expensed: true, AnalyticSetID: 12}, {ItemID: 9, Qty: 1}}}
 
 func TestListPurchTables(t *testing.T) {
 	env := newPurchEnv(t)
@@ -124,6 +125,10 @@ func TestListPurchTables(t *testing.T) {
 				Expensed        bool           `json:"expensed"`
 				ExpenseAccount  accountRefJSON `json:"expense_account"`
 				ExpenseCurrency *currencyJSON  `json:"expense_currency"`
+				AnalyticSet     *struct {
+					ID   int64  `json:"id,string"`
+					Code string `json:"code"`
+				} `json:"analytic_set"`
 			} `json:"lines"`
 		} `json:"purch_tables"`
 	}
@@ -141,7 +146,8 @@ func TestListPurchTables(t *testing.T) {
 	}
 	l := p.Lines[0]
 	if l.ID != 11 || l.Qty != 2 || l.Amount != 900 || l.Account.ID != 8 || l.Currency == nil || l.Currency.ID != "USD" ||
-		!l.Expensed || l.ExpenseAccount != (accountRefJSON{9, "5~1", "Costs"}) || l.ExpenseCurrency == nil || l.ExpenseCurrency.ID != "USD" {
+		!l.Expensed || l.ExpenseAccount != (accountRefJSON{9, "5~1", "Costs"}) || l.ExpenseCurrency == nil || l.ExpenseCurrency.ID != "USD" ||
+		l.AnalyticSet == nil || l.AnalyticSet.ID != 12 || l.AnalyticSet.Code != "PRJ~1" {
 		t.Errorf("line = %+v", l)
 	}
 	d := raw.PurchTables[1]

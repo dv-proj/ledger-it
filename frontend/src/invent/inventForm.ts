@@ -30,8 +30,8 @@ const DEFAULT_DIGITS = 2
 // не используемые операцией (в форме их нет, нарушение показывается общим)
 export type InventHeaderField = 'date_time' | 'operation_id' | 'analytic_set_id' | 'location_id' | 'to_location_id' | 'pair_account_id' | 'surplus_account_id' | 'currency_id' | 'amount_sum'
 const HEADER_FIELDS: readonly InventHeaderField[] = ['date_time', 'operation_id', 'analytic_set_id', 'location_id', 'to_location_id', 'pair_account_id', 'surplus_account_id', 'currency_id', 'amount_sum']
-export type InventLineField = 'item_id' | 'qty' | 'amount'
-const LINE_FIELDS: readonly InventLineField[] = ['item_id', 'qty', 'amount']
+export type InventLineField = 'item_id' | 'qty' | 'amount' | 'analytic_set_id'
+const LINE_FIELDS: readonly InventLineField[] = ['item_id', 'qty', 'amount', 'analytic_set_id']
 
 // Строка сетки в редакторе: значения полей как их ввел пользователь; счет строки - счет склада (в форме не вводится)
 export interface InventGridLine {
@@ -44,16 +44,20 @@ export interface InventGridLine {
   amount: string
   // Сумма введена пользователем (или взята из сохраненного журнала): автоподбор суммы ее не затирает
   amountManual?: boolean
+  // id набора аналитик строки (только у поступления и списания); '' - не задан
+  analyticSet: string
 }
 
-export const emptyInventLine = (key: number): InventGridLine => ({key, item: '', qty: '', amount: ''})
-const isEmptyLine = (l: InventGridLine): boolean => l.item === '' && l.qty.trim() === '' && l.amount.trim() === ''
+export const emptyInventLine = (key: number): InventGridLine => ({key, item: '', qty: '', amount: '', analyticSet: ''})
+const isEmptyLine = (l: InventGridLine): boolean => l.item === '' && l.qty.trim() === '' && l.amount.trim() === '' && l.analyticSet === ''
 
 // Операция со складом в from_location_id (списание, перемещение, корректировка); у поступления склад - to_location_id
 const isOut = (operation: string): boolean => operation === WRITEOFF_OPERATION || operation === TRANSFER_OPERATION || operation === CORRECTION_OPERATION
 const isTransfer = (operation: string): boolean => operation === TRANSFER_OPERATION
 const isCorrection = (operation: string): boolean => operation === CORRECTION_OPERATION
 const isIncome = (operation: string): boolean => !isOut(operation)
+// Аналитика строки есть у поступления, списания и корректировки (нет только у перемещения)
+const hasLineAnalytics = (operation: string): boolean => !isTransfer(operation)
 
 /** Имя поля журнала в API (from_/to_) -> поле формы по операции; прочие поля (lines[i].*, amount_sum и др.) остаются как есть. */
 export function formFieldOf(field: string, operation: string): string {
@@ -191,7 +195,11 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
   const toGrid = (l: InventLine, currency: Currency | undefined): InventGridLine => {
     const info = l.item ? itemInfoOfLine(l.item) : undefined
     refs.seedItem(info)
-    return {key: nextKey(), item: info?.id ?? '', qty: info ? minorText(l.qty, info.denom, separator()) : '', amount: minorText(l.amount, currency?.denom, separator()), amountManual: true}
+    refs.seedAnalyticSet(l.analytic_set)
+    return {
+      key: nextKey(), item: info?.id ?? '', qty: info ? minorText(l.qty, info.denom, separator()) : '', amount: minorText(l.amount, currency?.denom, separator()), amountManual: true,
+      analyticSet: refId(l.analytic_set),
+    }
   }
 
   // Заполняет форму значениями журнала (или текущим моментом и одной пустой строкой для нового)
@@ -300,6 +308,10 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
     line.amountManual = value.trim() !== ''
     v.clearLine(line, 'amount')
   }
+  function setLineAnalyticSet(line: InventGridLine, id: string): void {
+    line.analyticSet = id
+    v.clearLine(line, 'analytic_set_id')
+  }
   const addLine = (): void => void lines.value.push(emptyInventLine(nextKey()))
   function removeLine(key: number): void {
     lines.value = lines.value.filter((l) => l.key !== key)
@@ -329,6 +341,7 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
           item_id: l.item || '0',
           qty: parseScaled(l.qty, itemInfoById(l.item)?.denom ?? 1, separator()),
           amount: parseScaled(l.amount, amountDenom(), separator()),
+          analytic_set_id: hasLineAnalytics(op) ? l.analyticSet || '0' : '0',
         })),
       },
     }
@@ -401,7 +414,7 @@ export function useInventForm(journal?: InventJournal, operation: string = DEFAU
     amountDigits, qtyDigitsOf, unitCodeOf, linesSumMinor, linesSumText, sums,
     headerError, lineError, generalErrors: v.generalErrors, violations: v.violations, violationItems: v.items,
     setNote, setDateTime, setOperation, setLocation, setToLocation, setPairAccount, setSurplusAccount, setCurrency, setAmountSum, setAnalyticSet,
-    setItem, setQty, setAmount, addLine, removeLine,
+    setItem, setQty, setAmount, setLineAnalyticSet, addLine, removeLine,
     loadAnalyticSets: refs.loadAnalyticSets, loadLocations: refs.loadLocations, loadItems: refs.loadItems, loadAccounts: refs.loadAccounts, loadCurrencies,
     itemInfos: refs.itemInfos, itemInfoById, separator, codeSeparator: (): string => shell.codeSeparator.value, nextKey,
     buildInput, submit, submitAndPost, post: () => setPosted(true), unpost: () => setPosted(false),

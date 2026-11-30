@@ -6,7 +6,7 @@ import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import InventEditDialog from './InventEditDialog.vue'
-import {analyticSets, exchangeAccounts, itemList, journal, kwd, locationList, settings, usd, uzs, violation} from './testData'
+import {analyticSets, exchangeAccounts, inventLine, itemList, journal, kwd, locationList, settings, usd, uzs, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
@@ -79,9 +79,12 @@ describe('InventEditDialog', () => {
     await cell(w, 'qty').setValue('2,5')
     await cell(w, 'amount').setValue('10,5')
     expect(cell(w, 'line-account').exists()).toBe(false)
+    await choose(cell(w, 'line-analytic-set'), '2')
+    expect(cell(w, 'cell-mark').text()).toBe('$')
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Item', 'Quantity', 'Unit', 'Amount', 'Analytics', ''])
     await save(w)
     const input = vi.mocked(inventService.createInventJournal).mock.calls[0]![0]
-    expect(input).toMatchObject({to_location_id: '1', from_location_id: '0', from_account_id: '4', to_account_id: '0', currency_id: 'USD', amount_sum: '1050', lines: [{item_id: '5', qty: '2500', amount: '1050'}]})
+    expect(input).toMatchObject({to_location_id: '1', from_location_id: '0', from_account_id: '4', to_account_id: '0', currency_id: 'USD', amount_sum: '1050', lines: [{item_id: '5', qty: '2500', amount: '1050', analytic_set_id: '2'}]})
     expect(w.emitted('saved')![0]).toEqual(['9'])
     expect(w.emitted('close')).toHaveLength(1)
   })
@@ -158,6 +161,7 @@ describe('InventEditDialog', () => {
       violation('to_location_id', 'error.invent_location_required'),
       violation('lines[0].qty', 'error.invent_qty_invalid'),
       violation('lines[0].item_id', 'error.invent_item_service', {id: '5'}),
+      violation('lines[0].analytic_set_id', 'error.invent_line_analytic_set_unknown', {id: '77'}),
       violation('lines', 'error.invent_currencies_too_many', {currencies: 'USD,UZS,KWD'}),
     ]})
     const w = await mountDialog()
@@ -165,6 +169,7 @@ describe('InventEditDialog', () => {
     await save(w)
     expect(w.text()).toContain('Select a location.')
     expect(lineRow(w).text()).toContain('The quantity must be greater than zero.')
+    expect(cell(w, 'line-analytic-set').element.closest('td')!.querySelector('.cell-error')!.textContent).toBe('Unknown analytic set: 77.')
     expect(w.find('[data-test=general-errors]').text()).toBe('The journal has more than two currencies (USD, UZS, KWD).')
     expect(w.emitted('close')).toBeUndefined()
     await choose(w.find('[data-test=location]'), '1')
@@ -188,6 +193,11 @@ describe('InventEditDialog', () => {
     dialogs.finishPick(dialogs.pickers.value[0]!.key, '6')
     await flushPromises()
     expect(pickerLabel(cell(w, 'item'))).toContain('Pen')
+    await pressBrowse(cell(w, 'line-analytic-set'))
+    expect(dialogs.pickers.value.map((p) => p.kind)).toEqual(['analyticSets'])
+    dialogs.finishPick(dialogs.pickers.value[0]!.key, '3')
+    await flushPromises()
+    expect(pickerLabel(cell(w, 'line-analytic-set'))).toBe('B')
   })
 
   it('opens the accounts and currencies catalogs with "..."', async () => {
@@ -207,16 +217,17 @@ describe('InventEditDialog', () => {
 
   it('edits an existing journal by id', async () => {
     vi.mocked(inventService.updateInventJournal).mockResolvedValue(ok(journal('4')))
-    const w = await mountDialog(journal('4'))
+    const w = await mountDialog(journal('4', {lines: [inventLine('1', {analytic_set: {id: '3', code: 'B', name: 'Beta'}})]}))
     expect(w.find('.dialog-title-text').text()).toBe('Item receipt journal')
     expect((cell(w, 'qty').element as HTMLInputElement).value).toBe('2,500')
     expect((cell(w, 'amount').element as HTMLInputElement).value).toBe('10,50')
+    expect(pickerLabel(cell(w, 'line-analytic-set'))).toBe('B')
     await save(w)
-    expect(vi.mocked(inventService.updateInventJournal).mock.calls[0]![0]).toMatchObject({id: '4', journal: {amount_sum: '1050', lines: [{qty: '2500', amount: '1050'}]}})
+    expect(vi.mocked(inventService.updateInventJournal).mock.calls[0]![0]).toMatchObject({id: '4', journal: {amount_sum: '1050', lines: [{qty: '2500', amount: '1050', analytic_set_id: '3'}]}})
   })
 
   it('opens a posted journal read-only with only the unpost and close buttons', async () => {
-    const w = await mountDialog(journal('5', {posted: true, ledger_batch_id: '3'}))
+    const w = await mountDialog(journal('5', {posted: true, ledger_batch_id: '3', lines: [inventLine('1', {analytic_set: {id: '3', code: 'B', name: 'Beta'}})]}))
     expect(w.find('.dialog-title-text').text()).toBe('Item receipt journal (posted)')
     expect(w.find('[data-test=view-notice]').exists()).toBe(true)
     expect(w.find('[data-test=analyticSet]').element.tagName).toBe('SPAN')
@@ -226,6 +237,8 @@ describe('InventEditDialog', () => {
     expect(w.find('[data-test=save-and-post]').exists()).toBe(false)
     expect(lineRow(w).text()).toContain('Milk')
     expect(lineRow(w).text()).toContain('2,500')
+    expect(cell(w, 'cell-mark').text()).toBe('$')
+    expect(cell(w, 'line-analytic-set').text()).toBe('B Beta')
     // сохранение по Ctrl+Enter в режиме просмотра ничего не отправляет
     await w.find('[data-test=note]').trigger('keydown', {key: 'Enter', ctrlKey: true})
     await flushPromises()

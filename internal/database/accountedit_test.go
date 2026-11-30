@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -128,26 +129,26 @@ func TestAccountEditNoDatabase(t *testing.T) {
 
 func TestCreateAccount(t *testing.T) {
 	env := accountEnv(t)
-	// Счет верхнего уровня встает после последнего корня.
+	// Счет верхнего уровня встает среди корней по коду: "6" меньше всех кодов плана, поэтому он первый.
 	top := env.createOK(ledger.AccountInput{Code: "6", Name: " Memo ", Currency: "EUR", Kind: ledger.KindAssets})
 	if top.FullCode != "6" || top.Level != 0 || top.ParentID != 0 || top.HasChildren || top.Name != "Memo" ||
 		top.Currency.ID != "EUR" || top.Kind != ledger.KindAssets || top.KindName == "" ||
 		top.Balance != 0 || top.TotalBalance != 0 || top.HasOperations || top.IsTrading || len(top.MissingRates) != 0 {
 		t.Errorf("top = %+v", top)
 	}
-	if got := env.queryInt(`SELECT max(rgt) FROM ledger_accounts`); top.Rgt != got || top.Lft != got-1 {
-		t.Errorf("top bounds = [%d, %d], want the last two numbers (%d)", top.Lft, top.Rgt, got)
+	if top.Lft != 1 || top.Rgt != 2 {
+		t.Errorf("top bounds = [%d, %d], want [1, 2]", top.Lft, top.Rgt)
 	}
-	if tree := env.tree(); tree[len(tree)-1] != "6" {
-		t.Errorf("last account = %q", tree[len(tree)-1])
+	if tree := env.tree(); tree[0] != "6" || tree[1] != cAssets {
+		t.Errorf("first accounts = %v", tree[:2])
 	}
-	// Потомок встает последним у родителя: перед следующим счетом после поддерева.
+	// Потомок встает у родителя по коду: "03" меньше CHECKING и SAVINGS, поэтому он первый, а не последний.
 	child := env.createOK(ledger.AccountInput{Parent: env.accountID(cBank), Code: "03", Name: "N", Currency: "USD"})
 	if child.FullCode != cBank+"~03" || child.Level != 2 || child.ParentID != env.accountID(cBank) ||
 		child.Kind != ledger.KindAssets {
 		t.Errorf("child = %+v", child)
 	}
-	if got := env.subtreeOf(cBank); !reflect.DeepEqual(got, []string{ind(1, cBank), ind(2, cChecking), ind(2, cSavings), ind(2, cBank+"~03")}) {
+	if got := env.subtreeOf(cBank); !reflect.DeepEqual(got, []string{ind(1, cBank), ind(2, cBank+"~03"), ind(2, cChecking), ind(2, cSavings)}) {
 		t.Errorf("subtree = %v", got)
 	}
 	// Дочерний счет бывшего листа, совпадающий вид родителя допустим.
@@ -239,12 +240,14 @@ func TestUpdateAccountRenameRewritesSubtree(t *testing.T) {
 		t.Errorf("updated = %+v", a)
 	}
 	root := func(full string) string { return strings.Replace(full, cAssets, "ASSETS_2", 1) }
-	want := []string{"ASSETS_2", ind(1, root(cCash)), ind(1, root(cBank)), ind(2, root(cChecking)), ind(2, root(cSavings)),
-		ind(1, root(cReceivables)), ind(1, root(cGoods)), ind(1, root(cMaterials)), ind(1, root(cForeign)), ind(2, root(cForeignA)), ind(2, root(cForeignB))}
+	want := []string{"ASSETS_2", ind(1, root(cBank)), ind(2, root(cChecking)), ind(2, root(cSavings)), ind(1, root(cCash)),
+		ind(1, root(cForeign)), ind(2, root(cForeignA)), ind(2, root(cForeignB)), ind(1, root(cGoods)), ind(1, root(cMaterials)),
+		ind(1, root(cReceivables))}
 	if got := env.subtreeOf("ASSETS_2"); !reflect.DeepEqual(got, want) {
 		t.Errorf("tree = %v, want %v", got, want)
 	}
-	// Дочерний счет: коды совпадающих по подстроке сегментов не затрагиваются.
+	// Дочерний счет: коды совпадающих по подстроке сегментов не затрагиваются; по новому коду счет с
+	// поддеревом встает последним у родителя.
 	in = env.input(root(cBank))
 	in.Code, in.Name = "VAULT", "Bank vault"
 	env.updateOK(env.accountID(root(cBank)), in)
@@ -252,6 +255,9 @@ func TestUpdateAccountRenameRewritesSubtree(t *testing.T) {
 	want = []string{ind(1, vault), ind(2, vault+"~CHECKING"), ind(2, vault+"~SAVINGS")}
 	if got := env.subtreeOf(vault); !reflect.DeepEqual(got, want) {
 		t.Errorf("tree = %v, want %v", got, want)
+	}
+	if got := env.subtreeOf("ASSETS_2"); !reflect.DeepEqual(got[len(got)-4:], append([]string{ind(1, root(cReceivables))}, want...)) {
+		t.Errorf("tree = %v, want VAULT after RECEIVABLES", got)
 	}
 	if got := env.queryStr(`SELECT name FROM ledger_accounts WHERE full_code = ?`, vault); got != "Bank vault" {
 		t.Errorf("name = %q", got)
@@ -293,40 +299,41 @@ func TestUpdateAccountReparent(t *testing.T) {
 		}
 		env.updateOK(env.accountID(code), in)
 	}
-	// Счета запасов и в иностранных валютах тестового плана (GOODS, MATERIALS, FOREIGN с потомками) стоят после RECEIVABLES.
-	foreign := []string{ind(1, cGoods), ind(1, cMaterials), ind(1, cForeign), ind(2, cForeignA), ind(2, cForeignB)}
+	// Потомки ASSETS тестового плана по коду: BANK, CASH, FOREIGN, GOODS, MATERIALS, RECEIVABLES; следующий корень - EQUITY.
+	foreign := []string{ind(1, cForeign), ind(2, cForeignA), ind(2, cForeignB), ind(1, cGoods), ind(1, cMaterials)}
 	bankTree := []string{ind(1, cBank), ind(2, cChecking), ind(2, cSavings)}
 	recv := cReceivables
-	// Вниз: CASH (лист) под RECEIVABLES - последним потомком.
+	// Вниз: CASH (лист) под RECEIVABLES.
 	move(cCash, recv)
-	want := append(append([]string{cAssets}, bankTree...), ind(1, recv), ind(2, recv+"~CASH"))
-	want = append(append(want, foreign...), cLiabilities)
+	want := append(append([]string{cAssets}, bankTree...), foreign...)
+	want = append(want, ind(1, recv), ind(2, recv+"~CASH"), cEquity)
 	if got := env.tree()[:len(want)]; !reflect.DeepEqual(got, want) {
 		t.Errorf("after moving CASH: %v, want %v", got, want)
 	}
-	// Вверх: поддерево BANK под RECEIVABLES после CASH (внутрь счета, лежащего правее).
+	// Вправо: поддерево BANK внутрь счета RECEIVABLES, лежащего правее; по коду BANK встает перед CASH.
 	move(cBank, recv)
-	want = []string{cAssets, ind(1, recv), ind(2, recv+"~CASH"), ind(2, recv+"~BANK"), ind(3, recv+"~BANK~CHECKING"),
-		ind(3, recv+"~BANK~SAVINGS")}
-	want = append(append(want, foreign...), cLiabilities)
+	want = append([]string{cAssets}, foreign...)
+	want = append(want, ind(1, recv), ind(2, recv+"~BANK"), ind(3, recv+"~BANK~CHECKING"),
+		ind(3, recv+"~BANK~SAVINGS"), ind(2, recv+"~CASH"), cEquity)
 	if got := env.tree()[:len(want)]; !reflect.DeepEqual(got, want) {
 		t.Errorf("after moving BANK: %v, want %v", got, want)
 	}
-	// Влево: поддерево RECEIVABLES~BANK на уровень выше, к корню ASSETS.
+	// Влево: поддерево RECEIVABLES~BANK на уровень выше, к корню ASSETS, - снова первым потомком по коду.
 	move(recv+"~BANK", cAssets)
-	want = append([]string{cAssets, ind(1, recv), ind(2, recv+"~CASH")}, foreign...)
-	want = append(append(want, bankTree...), cLiabilities)
+	want = append(append([]string{cAssets}, bankTree...), foreign...)
+	want = append(want, ind(1, recv), ind(2, recv+"~CASH"), cEquity)
 	if got := env.tree()[:len(want)]; !reflect.DeepEqual(got, want) {
 		t.Errorf("after moving BANK up: %v, want %v", got, want)
 	}
 	if a := env.accounts()[recv]; a.Level != 1 || !a.HasChildren {
 		t.Errorf("RECEIVABLES = %+v", a)
 	}
-	// На верхний уровень: поддерево становится последним корнем (после группы торговых счетов), вид сохраняется.
+	// На верхний уровень: поддерево встает среди корней по коду - между ASSETS и EQUITY, вид сохраняется.
 	move(cBank, "")
 	tree := env.tree()
-	if tail := tree[len(tree)-3:]; !reflect.DeepEqual(tail, []string{"BANK", ind(1, "BANK~CHECKING"), ind(1, "BANK~SAVINGS")}) {
-		t.Errorf("tail after moving to the top: %v", tail)
+	at := len(env.subtreeOf(cAssets))
+	if got := tree[at : at+4]; !reflect.DeepEqual(got, []string{"BANK", ind(1, "BANK~CHECKING"), ind(1, "BANK~SAVINGS"), cEquity}) {
+		t.Errorf("roots after moving to the top: %v", got)
 	}
 	if got := env.queryStr(`SELECT group_concat(account_kind_id) FROM ledger_accounts WHERE full_code = 'BANK' OR full_code LIKE 'BANK~%'`); got != "assets,assets,assets" {
 		t.Errorf("kinds = %s", got)
@@ -337,8 +344,8 @@ func TestUpdateAccountReparent(t *testing.T) {
 	in.Parent = other.ID
 	env.updateOK(env.accountID(cAssets), in)
 	moved := "9~" + cAssets
-	want = []string{"9", ind(1, moved), ind(2, moved+"~RECEIVABLES"), ind(3, moved+"~RECEIVABLES~CASH"),
-		ind(2, moved+"~GOODS"), ind(2, moved+"~MATERIALS"), ind(2, moved+"~FOREIGN"), ind(3, moved+"~FOREIGN~FIRST"), ind(3, moved+"~FOREIGN~SECOND")}
+	want = []string{"9", ind(1, moved), ind(2, moved+"~FOREIGN"), ind(3, moved+"~FOREIGN~FIRST"), ind(3, moved+"~FOREIGN~SECOND"),
+		ind(2, moved+"~GOODS"), ind(2, moved+"~MATERIALS"), ind(2, moved+"~RECEIVABLES"), ind(3, moved+"~RECEIVABLES~CASH")}
 	if got := env.subtreeOf("9"); !reflect.DeepEqual(got, want) {
 		t.Errorf("root 9 = %v", got)
 	}
@@ -587,7 +594,8 @@ func TestListAccountsNewFields(t *testing.T) {
 	}
 }
 
-// Перенос поддеревьев сверяется с моделью дерева в памяти на случайной последовательности переносов.
+// Перенос поддеревьев сверяется с моделью дерева в памяти на случайной последовательности переносов. В модели
+// потомки каждого узла и корни упорядочены по коду, как после sortByCode.
 func TestMoveSubtreeAgainstModel(t *testing.T) {
 	env := accountEnv(t)
 	type node struct {
@@ -626,6 +634,10 @@ func TestMoveSubtreeAgainstModel(t *testing.T) {
 		}
 		add(parent)
 	}
+	// sortedByCode - копия списка узлов по возрастанию кода (коды "n<номер>" уникальны).
+	sortedByCode := func(list []*node) []*node {
+		return slices.SortedFunc(slices.Values(list), func(a, b *node) int { return strings.Compare(a.code, b.code) })
+	}
 	var dfs func(n *node, prefix string, level int, out *[]string)
 	dfs = func(n *node, prefix string, level int, out *[]string) {
 		full := n.code
@@ -633,14 +645,14 @@ func TestMoveSubtreeAgainstModel(t *testing.T) {
 			full = prefix + "~" + n.code
 		}
 		*out = append(*out, strings.Repeat(".", level)+full)
-		for _, c := range n.children {
+		for _, c := range sortedByCode(n.children) {
 			dfs(c, full, level+1, out)
 		}
 	}
 	expected := func() []string {
 		var out []string
 		// Счета плана (корни 1..5 и их потомки) стоят перед созданными и не меняются.
-		for _, r := range roots {
+		for _, r := range sortedByCode(roots) {
 			dfs(r, "", 0, &out)
 		}
 		return out

@@ -67,7 +67,8 @@ func readAnalyticSetRef(ctx context.Context, q queryer, id ledger.AnalyticSetID)
 var analyticSetColumns = []string{"ledger_accounts.default_analytic_set_id", "ledger_trans.analytic_set_id",
 	"exchange_table.analytic_set_id", "invent_journal.analytic_set_id", "purch_table.analytic_set_id",
 	"sales_table.analytic_set_id", "contract_table.analytic_set_id", "contract_trans.analytic_set_id",
-	"contract_salary_account.analytic_set_id", "account_movement_trans.analytic_set_id"}
+	"contract_salary_account.analytic_set_id", "account_movement_trans.analytic_set_id", "purch_line.analytic_set_id",
+	"invent_trans.analytic_set_id"}
 
 // analyticSetUsed - условие "на набор i.set_id есть ссылка хотя бы в одном столбце analyticSetColumns".
 var analyticSetUsed = func() string {

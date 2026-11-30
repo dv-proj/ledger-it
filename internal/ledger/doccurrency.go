@@ -73,7 +73,7 @@ func JoinCurrencies(currencies []CurrencyID) string {
 func AccountCurrencySubaccountMissing(field, account string, prefer []CurrencyID) Violation {
 	cur := JoinCurrencies(DocCurrencies(prefer...))
 	return Violation{Field: field, Key: KeyAccountCurrencySubaccountMissing,
-		Params:  map[string]string{"account": account, "currencies": cur},
+		Params:  map[string]string{ParamAccount: account, "currencies": cur},
 		Message: fmt.Sprintf("account %q has no subaccount in %s", account, cur)}
 }
 

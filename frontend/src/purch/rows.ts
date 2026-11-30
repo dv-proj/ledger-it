@@ -30,10 +30,9 @@ export interface PurchLineRow {
   key: string
   // id закупки, которой принадлежит строка
   id: string
-  // номенклатура, количество с единицей, счет и сумма с валютой счета строки
+  // номенклатура, количество с единицей и сумма с валютой счета шапки
   item: string
   qty: string
-  account: string
   amount: string
 }
 
@@ -68,7 +67,6 @@ function lineRow(t: PurchTable, l: PurchLine, fmt: PurchRowFormat): PurchLineRow
     kind: 'line', key: `l${t.id}-${l.id}`, id: t.id,
     item: l.item?.name ?? '',
     qty: l.item ? formatQuantity(l.qty, l.item.unit, fmt.decimalSeparator) : '',
-    account: l.account && hasRef(l.account) ? lineAccountText(l.account.full_code, l.account.name, fmt.codeSeparator) : '',
     // сумма строки - в валюте счета шапки
     amount: formatMoney(l.amount, t.currency, fmt.decimalSeparator),
   }

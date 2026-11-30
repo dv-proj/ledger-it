@@ -67,7 +67,9 @@ func computeSalesCosts(ctx context.Context, tx *sql.Tx, t *ledger.SalesTable) er
 // на сумму выручки с покупателем, кредит подобранного счета дохода каждой строки (у услуги с номенклатурой и
 // количеством -qty, без склада), у товара еще кредит счета склада на себестоимость с номенклатурой, складом и -qty и
 // дебет подобранного счета себестоимости (в валюте шапки - по курсу документа), доход в валюте склада - долей
-// location_amount, а при двух валютах еще пару торговых проводок; создает операцию главной книги типа sales (дата и
+// location_amount, а при двух валютах еще пару торговых проводок; строит аналитику каждой проводки
+// (ledger.SalesPostPlan.EntryAnalytics: набор по умолчанию ее счета, поверх - шапка) и проверяет ее по набору счета;
+// создает операцию главной книги типа sales (дата и
 // примечание продажи), проводит ее штатным путем (postBatchTx: проверки типа, курс в exchange_rates, остатки счетов и
 // достаточность остатка номенклатуры) и проставляет sales_table.ledger_batch_id. Суммы шапки перед разноской
 // приводятся к правилам. При любом нарушении возвращает все найденные и ничего не меняет; у нарушений проводок в
@@ -102,8 +104,21 @@ func postSalesTx(ctx context.Context, tx *sql.Tx, id ledger.SalesID) ([]ledger.V
 	if err = updateSalesSums(ctx, tx, cur, plan); err != nil {
 		return nil, err
 	}
+	m := newAnalyticSetMerger(tx)
+	an, err := readDocAnalytics(ctx, tx, m, cur.AnalyticSet.ID, nil, plan.EntryAccounts())
+	if err != nil {
+		return nil, err
+	}
+	sets, vs := plan.EntryAnalytics(an)
+	if len(vs) > 0 {
+		return vs, nil
+	}
+	lines := ledger.SalesLines(plan, accounts)
+	if err = setEntryAnalytics(ctx, m, lines, sets); err != nil {
+		return nil, err
+	}
 	vs, err = postDocBatch(ctx, tx, salesLink(id), ledger.BatchInput{DateTime: cur.DateTime,
-		Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.Sales, Lines: ledger.SalesLines(plan, accounts)})
+		Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.Sales, Lines: lines})
 	return withDocField(vs, ledger.ParamSalesField, func(v ledger.Violation) string {
 		return ledger.SalesFieldOf(v, plan)
 	}), err
