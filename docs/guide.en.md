@@ -1,0 +1,218 @@
+# Ledger It — guide by section
+
+[Русский](guide.ru.md) · [Overview](../README.en.md) · [Technical description](development.en.md)
+
+## Contents
+
+1. [Main window](#main-window)
+2. [Database and settings](#database-and-settings)
+3. [Chart of accounts ("GL accounts" tab)](#chart-of-accounts-gl-accounts-tab)
+4. [References](#references)
+5. [Operations](#operations)
+6. [Reports](#reports)
+7. [General rules](#general-rules)
+
+## Main window
+
+* **Menu bar** — File, References, Operations, Reports, Help.
+* **Toolbar** — buttons for the same commands as in the menu.
+* **Tabs** — each document list and each report opens in a tab. Open tabs are remembered and restored the next time the same database is opened.
+* **Status bar** — information about the current database.
+
+When no database is open, the "Open database" and "Create database" buttons are shown instead of tabs. The name of the open database is shown in the window title.
+
+## Database and settings
+
+### Creating a database
+
+**File → Create database** opens a dialog:
+
+* Database **name** and **database language** — the names of account kinds, operation types, units of measure and so on are created in this language; you can rename them later.
+* **Default currency** — from the ISO 4217 list or your own: code, symbol, name and precision (how many minor units make one whole unit: 100 — cents, 1 — no fractional part).
+* **Account code separator** — the character between account and subaccount codes in a full code (for example, `1.2.3`).
+* **Date and time formats** and **decimal separator** — how dates, times and amounts are shown and entered. A hint and an example are shown under the fields.
+* **Test data** — a sample to get acquainted: a chart of accounts with subaccounts and foreign-currency accounts, posted operations for the three previous months (salary, interest, loans, spending, currency operations), several drafts, currency exchanges and a list of counterparties.
+
+Without test data, a standard chart of accounts is created: five top-level accounts (assets, liabilities, equity, income, expenses) and a group of currency trading accounts.
+
+### Opening and closing
+
+* **File → Open database → Choose…** — pick a `.ledgerit` file; the same submenu lists up to ten recent databases.
+* **File → Close database**.
+* On start the last database opens; if that fails, the reason is shown.
+* A database created by a newer version of the application is not opened and not modified.
+
+### Settings
+
+* **Language** — EN_US or RU_RU; switches immediately and changes only the interface, database data stays as is.
+* **Theme** — System, Light or Dark.
+* **Enable WAL** — SQLite journal mode: faster with frequent writes, but service files appear next to the database file.
+* **Database parameters** — name, language, default currency, separators and formats of the open database; the creation date is read-only.
+
+## Chart of accounts ("GL accounts" tab)
+
+The tab is always open while a database is open and shows the tree of general ledger accounts.
+
+* **Columns**: code, name, currency, balance of the account itself and balance including subaccounts. Subaccounts can be collapsed.
+* **Balance with subaccounts** is converted to the account currency at the latest rate. If a rate is missing, that currency's amount is left out of the total, and the application reports which rate is missing.
+* **Balance sign**: liabilities, equity and income are shown with the opposite sign so that a normal balance is positive.
+* **F2** — new account, **F7** — edit, **F8** — delete, **F5** — refresh.
+
+Account fields:
+
+* **Code** — the code segment within the parent; the full code is built from the codes of the ancestors. Accounts under one parent are always sorted by code.
+* **Name**, **currency**, **parent** — an account can be moved, together with its subaccounts, to another branch of the same kind.
+* **Kind** — set on a top-level account; subaccounts inherit it.
+* **Money account** — cash, bank account, card; can be inherited from the parent. Income to an account from a money account is not allowed in the "Account movement" document: a transfer between your own money accounts is entered as an expense of the sending account.
+* **Default analytics** — an analytic set that is filled into a new document line when the account is chosen, and that defines the allowed analytic values (see [Analytic groups](#analytic-groups-values-and-combinations)).
+
+Restrictions: the currency cannot be changed if the account has entries; an account with subaccounts or entries cannot be deleted. Currency **trading accounts** are created automatically with the currency: they balance operations in two currencies. Only the name of a trading account can be changed.
+
+## References
+
+### Currencies
+
+The list of currencies in the database. A new currency is easy to pick from the standard ISO 4217 list. The symbol and name can always be changed; the code and precision only while the currency is not used anywhere. Deleting a currency also deletes its trading account; the default currency and a currency that has entries or rates cannot be deleted.
+
+### Exchange rates
+
+A list of rates with filters by date and currency. A rate is entered as a pair of amounts: "100 USD = 9,000 RUB". The pair is stored in reduced form; there is one rate per date and pair. Rates are also added automatically: when an operation in two currencies is posted, the rate is taken from its amounts.
+
+### Items and services
+
+A two-part window: the group tree on the left, the items of the selected group on the right ("with subgroups" checkbox, search by name and SKU).
+
+* An **item group** defines the accounts used by documents: **expense account** (services and goods "expensed on purchase"), **income account** (sales) and **cost of sales account**, as well as the default **"expensed on purchase"** flag. An empty value is inherited from the parent group. A group account may be a summary account: then its subaccount in the required currency is picked for the document.
+* **Item**: name (unique within the group), SKU (unique), type — **goods** or **service**, unit of measure. Stock is tracked for goods only.
+
+An item that has stock or operations cannot be deleted, and its unit cannot be changed.
+
+### Units
+
+Code, name and precision (how many fractions make one unit: 1 — pieces, 1000 — grams in a kilogram). A new database has pcs, kg, l, hour. The code and precision of a unit in use cannot be changed.
+
+### Storage locations (Warehouses)
+
+Code, name and **location account** — the general ledger account that carries the value of the stock; its currency is the stock currency of the location. The account cannot be changed while the location has stock. A new database has the "Main" location.
+
+### Salary accruals and deductions
+
+Kinds of payout lines for work contracts: name, **direction** (accrual — income, or deduction — expense, tax), default account and analytic set. Editing this reference does not change payouts already entered.
+
+### Analytic groups, values and combinations
+
+Analytics are additional dimensions of accounting.
+
+* **Analytic groups** — the dimensions themselves. A new database has "Project", "Cost center" and "Counterparty". The order of groups is their display priority. The **"Check hierarchy"** flag turns on a check: the value in a document must equal the value in the account's default analytics or lie below it in the tree.
+* **Analytic values** — the tree of values of each group (for example, counterparties "Partners → Landlord").
+* **Analytic combinations** — sets of values, at most one per group. It is a set that is selected in documents and lines (the "Analytics" field); an identical set is never duplicated.
+
+A value or group used in documents cannot be deleted.
+
+**How analytics reach the entries.** The base is the account's default analytics; on top of it comes the document header analytics, then the line analytics: a set value replaces the previous one, an empty value changes nothing.
+
+### Enumerations
+
+Short system lists: account kinds, operation types, inventory operation types, item types, contract kinds and states, contract operations, loan repayment kinds. Entries cannot be added or deleted, but they can be renamed and reordered.
+
+## Operations
+
+All documents work the same way: a list in a tab with filters (period, posted flag, document number and others), a document window, draft → posting → unposting if needed. Errors are shown next to the fields that need fixing; if there is any error, nothing is saved or posted.
+
+### General ledger entries
+
+Manual operations: date and time, notes and lines (account, debit or credit amount, analytics, and for goods — location, item and quantity).
+
+* A draft can be saved in any state; empty lines are dropped.
+* **Posting (F9)**: in each currency debit equals credit, at most two currencies, at least two lines. With two currencies the rate is derived from the amounts and saved to exchange rates; the currency difference is closed by trading-account lines entered manually.
+* A line with goods changes the item's stock at the location; you cannot write off more than is in stock.
+* A posted operation cannot be changed or deleted — unpost it first (**Shift+F9**).
+* Operations created by documents (exchange, purchase, period close and so on) can only be viewed here: they are changed through the document itself.
+
+List filters: period, account, analytics, posted flag.
+
+### Currency exchange
+
+Buying or selling currency between two of your accounts in different currencies: source account and amount, target account and amount, analytics, notes. Posting creates an operation with four entries: credit of the source account, debit of the target account, and two entries on the currency trading accounts; the rate is saved. Unposting deletes that operation.
+
+### Account movement
+
+A document for one account (cash, card, bank account): the header holds the account, the lines hold the offset account, amount (income "+" or expense "−"), analytics and a note. Totals of income, expense and balance are shown at the bottom. All accounts are in the header account's currency. Posting creates a pair of entries per line.
+
+Convenient for bank statements and everyday spending. A transfer between your own money accounts is entered as an expense in the document of the sending account.
+
+### Item movements
+
+An inventory journal of four kinds; the kind is chosen when the journal is created:
+
+* **Item receipt** — goods coming into a location; the header holds the location and the offset account the value comes from (for example, equity when entering opening balances).
+* **Item writeoff** — goods leaving a location to an offset account (for example, to expenses). You cannot write off more than is in stock.
+* **Item transfer** — from one location to another (including one with a different currency).
+* **Stock correction** — surpluses (positive quantity and amount) and shortages (negative) at one location; surpluses and shortages have their own offset accounts.
+
+A line holds the item (goods only), quantity, amount and analytics. If the location currency differs from the offset account currency, the document amount in the second currency is entered: it is distributed over the lines proportionally, and the currency difference is closed by trading entries.
+
+### Purchases
+
+Receipt of goods and services from a vendor.
+
+* **Header**: date, vendor (analytics), settlement account (cash, card, vendor account), location.
+* **Lines**: item, quantity, amount, **"expensed on purchase"** flag (by default from the item group), line analytics.
+* **Posting**: the settlement account is credited with the document total; goods are debited to the location account and increase stock; services and goods "expensed on purchase" go to the item group's expense account.
+* If the location currency differs from the settlement currency, the amount in the location currency is entered, and the cost is distributed over the lines proportionally.
+
+### Sales
+
+Shipment of goods and services to a customer.
+
+* **Header**: date, customer (analytics), settlement account, location. **Lines**: item, quantity, revenue.
+* **Posting**: the settlement account is debited with the document total, the group's income account is credited with the revenue; goods are written off the location at the **average cost** of the stock at posting time to the group's cost of sales account. Line cost is shown after posting.
+* You cannot sell more than is in stock.
+
+### Contracts
+
+A tab with the list of contracts and the operations of the selected contract. A contract has a kind, currency, validity dates, analytics (usually the counterparty), notes and a state: **draft → open → closed**. The state is changed by the posted **Open** and **Close** operations; after opening, the terms change only through an **Amend** operation, and unposting it restores the previous terms. All operations are saved as drafts first and then posted; their date must be within the contract term.
+
+Contract kinds:
+
+* **Work** — net salary (for information) and income account. The **Payout** operation holds the receiving account and lines of accruals and deductions from "Salary accruals and deductions"; the total of the lines is the net amount.
+* **Bank deposit** — rate, capitalization, deposit, interest income and payout accounts. Operations: **top-up**, **partial withdrawal**, **interest** (to the deposit account with capitalization, otherwise to the payout account), **other payment** (fees, penalties). The list shows the deposit balance.
+* **Bank loan** — amount (or limit for a **revolving line**: credit card, overdraft), rate, number of payments, repayment kind (**equal principal** or **annuity**), loan, interest and payment accounts. Operations: **drawdown**, **payment** (principal + interest), **other payment**. **Payment calculation** builds a schedule from the last payment and can create payment drafts right away. A loan with outstanding debt cannot be closed.
+* **Vendor contract** — balance (settlement) account, costs account, location and a delivery line template. Operations: **delivery** (goods to stock, services and goods "expensed on purchase" to costs, paid immediately or on credit), **payment** to the vendor, **refund** from the vendor, **other payment**. A new payment suggests the debt amount by default, a refund — the advance amount.
+
+**Reminders.** A contract has periodicity rules for its operations: every N days, or by day of week, month, quarter, half-year or year, plus how many days in advance to notify. From the rules you can create operation drafts in bulk for a period or for N dates (copies of a chosen sample). For a loan, the rule of the "Payment" operation sets the payment schedule and, after opening, changes only through an amendment.
+
+### Period closing
+
+Closing as of a date (by default — the end of the previous month):
+
+* Balances of all income and expense accounts at the end of the day are zeroed by entries broken down by account and analytics. The result goes to the **income and expense summary accounts** — equity accounts chosen once and remembered (it can be one account). A subaccount with the currency code is created under them for each currency.
+* **Preview** shows the future entries, totals per currency (income, expenses, result) and warns about unposted documents in the period.
+* After closing, operations and documents dated on or before the close date cannot be posted or unposted.
+* Only the last closing can be reopened; the lock then returns to the previous closing.
+
+## Reports
+
+The parameters of each report are saved in the database and restored the next time it is opened.
+
+### Item stocks
+
+Quantity and value of goods by location: item, SKU, type, group, location, location account, currency, quantity, amount. Filters: location, location account, item group (with subgroups), currency, search by name or SKU, "Hide zero balances". **F5** — refresh.
+
+### Account activity
+
+Entries of an account for a period: date, operation, offset, analytics, location, item and quantity, debit or credit amount and the **balance after each entry**. Totals per currency are shown at the bottom: opening balance, debit and credit turnover, closing balance.
+
+Parameters: account, period (empty bounds — the whole period), "Exclude subaccounts", posted flag (all, posted, unposted). The report can be **printed** and **saved as HTML**.
+
+### Upcoming contract operations
+
+For open contracts with reminder rules — the nearest outstanding planned operation: date, contract kind, operation, analytics, notes. Overdue dates are highlighted. The "Only within the notify range" flag keeps the contracts that are due for a reminder. A planned date counts as done when an operation of that kind is posted for it; drafts do not count.
+
+## General rules
+
+* **Picking from a reference** — a field with a filter and a "..." button that opens the reference window for selection (double-click or Enter on a row).
+* **Checks** are done by the application on saving and posting; all errors found are shown at once next to the corresponding fields.
+* **Data protection**: a posted document or operation cannot be changed or deleted — unpost it first. A reference item used in documents cannot be deleted.
+* **Currencies in a document**: at most two currencies; the difference between them is closed automatically by trading-account entries, and the rate is saved to exchange rates.
+* **Time** of operations is entered in local time and stored in UTC.
