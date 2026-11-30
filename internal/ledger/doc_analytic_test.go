@@ -137,7 +137,7 @@ func TestPurchEntryAnalytics(t *testing.T) {
 	}
 	// Строка со значением вне области счета - нарушение на поле набора строки; оплата строку не видит.
 	a.Header, a.Lines = AnalyticSet{}, []AnalyticSet{{}, {}, tSet(tOther)}
-	sets, vs = plan.EntryAnalytics(a)
+	_, vs = plan.EntryAnalytics(a)
 	if got := analyticFieldKeys(vs); !reflect.DeepEqual(got, []string{LineAnalyticSetField(2) + " " + KeyAccountAnalyticConflict}) {
 		t.Errorf("line violations = %v", got)
 	}

@@ -82,7 +82,7 @@ describe('AnalyticSetsDialog', () => {
     await choose(dialog.find('[data-test=analytic-1]'), '')
     await dialog.find('form').trigger('submit')
     await flushPromises()
-    expect(dialog.find('.general-error').text()).toBe('Choose a value for at least one analytic.')
+    expect(dialog.find('.general-error').text()).toBe('Choose a value for at least one analytic group.')
 
     vi.mocked(analyticService.addAnalyticSet).mockResolvedValueOnce({set: {id: '9', signature: '1:10', items: []}, created: true, violations: []})
     await dialog.find('form').trigger('submit')

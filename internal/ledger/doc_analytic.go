@@ -48,10 +48,10 @@ func AnalyticValueWithin(v, scope AnalyticValue) bool {
 func EntryAnalytic(acc AccountRef, base AnalyticSet, list []AnalyticSource,
 	check map[AnalyticID]bool) ([]AnalyticPair, []Violation) {
 	pairs := base.Pairs()
-	values := make([]AnalyticValue, len(base.Items))
-	fields := make([]string, len(base.Items))
-	for i, it := range base.Items {
-		values[i] = it.Value
+	values := make([]AnalyticValue, 0, len(base.Items))
+	fields := make([]string, 0, len(base.Items))
+	for _, it := range base.Items {
+		values, fields = append(values, it.Value), append(fields, "")
 	}
 	for _, src := range list {
 		for _, it := range src.Set.Items {

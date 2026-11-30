@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
-import {computed, nextTick, onMounted, ref, watch} from 'vue'
+import {computed, nextTick, onMounted, type Ref, ref, watch} from 'vue'
 import type {Item} from '@/api/gen/item'
 import type {ItemGroup} from '@/api/gen/itemgroup'
 import {defaultParentId} from '@/accounts/accountForm'
@@ -17,6 +17,7 @@ import ItemGroupEditDialog from './ItemGroupEditDialog.vue'
 import {fullCodeText} from './groupOptions'
 import {useItemGroupList} from './groupList'
 import {useItemList} from './itemList'
+import {itemsPosition, watchItemsPositionReset} from './itemsPosition'
 import {useSplit} from './useSplit'
 
 // pickMode - окно открыто для выбора (см. catalog/usePick.ts): по умолчанию группы номенклатуры, при pickTarget="item" - самой номенклатуры;
@@ -65,6 +66,17 @@ const activePane = ref<'groups' | 'items'>('groups')
 const focusGroups = (): void => void nextTick(() => groupsEl.value?.focus())
 const focusItems = (): void => void nextTick(() => itemsEl.value?.focus())
 
+// Позиция восстанавливается при повторном открытии окна: перезагрузка списков сохраняет выбор, если запись осталась
+watchItemsPositionReset()
+groupId.value = itemsPosition.groupId
+itemId.value = itemsPosition.itemId
+watch(groupId, (v) => {
+  itemsPosition.groupId = v
+})
+watch(itemId, (v) => {
+  itemsPosition.itemId = v
+})
+
 onMounted(async () => {
   await groups.init()
   // Без групп выбор не меняется и список номенклатуры сам не загрузится
@@ -78,14 +90,17 @@ watch(groupEditor, (v) => {
 watch(itemEditor, (v) => {
   if (!v) focusItems()
 })
-// Выбранные строки прокручиваются в видимую область
-for (const [id, el] of [[groupId, groupsEl], [itemId, itemsEl]] as const) {
-  watch(id, () =>
-    nextTick(() => {
-      const row = el.value?.querySelector('tr.selected')
-      if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({block: 'nearest'})
-    }),
-  )
+// Выбранные строки прокручиваются в видимую область (и после загрузки - к восстановленной позиции)
+const scrollSelected = (el: Ref<HTMLElement | null>): void =>
+  void nextTick(() => {
+    const row = el.value?.querySelector('tr.selected')
+    if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({block: 'nearest'})
+  })
+for (const [id, el] of [[groupId, groupsEl], [itemId, itemsEl]] as const) watch(id, () => scrollSelected(el))
+for (const [loaded, el] of [[groups.loaded, groupsEl], [items.loaded, itemsEl]] as const) {
+  watch(loaded, (v) => {
+    if (v) scrollSelected(el)
+  })
 }
 
 const groupLabel = (g: ItemGroup): string => fullCodeText(g.code, shell.codeSeparator.value)

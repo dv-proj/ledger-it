@@ -62,7 +62,7 @@ describe('AnalyticSetPickDialog', () => {
     const w = await mountDialog()
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(w.find('.general-error').text()).toBe('Choose a value for at least one analytic.')
+    expect(w.find('.general-error').text()).toBe('Choose a value for at least one analytic group.')
     expect(w.emitted('pick')).toBeUndefined()
     w.unmount()
   })

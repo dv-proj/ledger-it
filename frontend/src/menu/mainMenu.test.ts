@@ -337,7 +337,7 @@ describe('useMainMenu', () => {
     const ids = ['analytics.open', 'analyticValues.open', 'analyticSets.open']
     const byId = (id: string) => refs().find((n) => n.id === id) as MenuItem
     expect(refs().slice(-5, -2).map((n) => n.id)).toEqual(ids)
-    expect(ids.map((id) => byId(id).label)).toEqual(['Analytics', 'Analytic values', 'Analytic combinations'])
+    expect(ids.map((id) => byId(id).label)).toEqual(['Analytic groups', 'Analytic values', 'Analytic combinations'])
     expect(ids.map((id) => byId(id).enabled)).toEqual([false, false, false])
     vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
     vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
