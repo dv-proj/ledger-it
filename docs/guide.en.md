@@ -192,6 +192,7 @@ Closing as of a date (by default — the end of the previous month):
 * **Preview** shows the future entries, totals per currency (income, expenses, result) and warns about unposted documents in the period.
 * After closing, operations and documents dated on or before the close date cannot be posted or unposted.
 * Only the last closing can be reopened; the lock then returns to the previous closing.
+* The **TB** button builds the trial balance for the period of the selected closing: from the day after the previous closing to the selected closing date (no start for the first closing).
 
 ## Reports
 
@@ -211,7 +212,7 @@ Parameters: account, period (empty bounds — the whole period), "Exclude subacc
 
 For every account of the tree and each of its currencies: opening balance, debit and credit turnover for the period, closing balance. Balances are split into "Dr" and "Cr" columns. An account row includes the entries of all its subaccounts; tree nodes can be collapsed and expanded. Totals per currency are shown at the bottom.
 
-Parameters: period (empty bounds — the whole period), account (empty — all accounts; otherwise the account with its subaccounts), posted flag, "By analytics" — rows per analytic set of the account's own entries under the account, "Show zero rows", level — the deepest tree level to show. Double-click or **Enter** on an account row opens "Account activity" for the same period. The report can be **printed** and **saved as HTML**.
+Parameters: period (empty bounds — the whole period), account (empty — all accounts; otherwise the account with its subaccounts), posted flag, "By analytics" — rows per analytic set of the account's own entries under the account, "Show zero rows", "Only with turnover" — hides accounts without turnover for the period (totals stay complete), level — the deepest tree level to show. Double-click or **Enter** on an account row opens "Account activity" for the same period. The report can be **printed** and **saved as HTML**.
 
 ### Upcoming contract operations
 

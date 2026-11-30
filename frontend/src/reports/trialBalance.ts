@@ -28,12 +28,14 @@ export interface TrialBalanceParams {
   posted: PostedFilter
   byAnalytics: boolean
   includeZero: boolean
+  // только строки с оборотами за период (Дт или Кт не 0). Только для показа, в запрос не идет: итоги остаются полными
+  onlyTurnover: boolean
   // сколько уровней дерева счетов показывать (1 - только корни); 0 - все. Только для показа, в запрос не идет
   level: number
 }
 
 export const emptyTrialBalanceParams = (): TrialBalanceParams => ({
-  dateFrom: '', dateTo: '', accountId: '', posted: PostedFilter.POSTED_FILTER_YES, byAnalytics: false, includeZero: false, level: 0,
+  dateFrom: '', dateTo: '', accountId: '', posted: PostedFilter.POSTED_FILTER_YES, byAnalytics: false, includeZero: false, onlyTurnover: false, level: 0,
 })
 
 // Идентификатор отчета в сохраненных параметрах (report_params)
@@ -46,7 +48,7 @@ export function toTrialBalanceCodes(p: TrialBalanceParams, dateFormat: string, t
   if (dateFrom === undefined || dateTo === undefined) return undefined
   return {
     account_id: idCode(p.accountId), date_from: dateFrom, date_to: dateTo, posted: postedCode(p.posted),
-    by_analytics: p.byAnalytics, include_zero: p.includeZero, level: p.level > 0 ? p.level : null,
+    by_analytics: p.byAnalytics, include_zero: p.includeZero, only_turnover: p.onlyTurnover, level: p.level > 0 ? p.level : null,
   }
 }
 
@@ -63,6 +65,8 @@ export function applyTrialBalanceCodes(p: TrialBalanceParams, codes: Record<stri
   if (byAnalytics !== undefined) p.byAnalytics = byAnalytics
   const includeZero = boolFromCode(codes.include_zero)
   if (includeZero !== undefined) p.includeZero = includeZero
+  const onlyTurnover = boolFromCode(codes.only_turnover)
+  if (onlyTurnover !== undefined) p.onlyTurnover = onlyTurnover
   if (codes.level === null) p.level = 0
   else if (typeof codes.level === 'number' && Number.isInteger(codes.level) && codes.level > 0) p.level = codes.level
 }
@@ -181,6 +185,13 @@ export function visibleTrialBalanceRows(rows: readonly TrialBalanceViewRow[], co
   return out
 }
 
+/**
+ * Строки с оборотами за период (Дт или Кт не 0). Обороты счета включают обороты подчиненных и его строк аналитик,
+ * поэтому вместе со счетом без оборотов уходят и его подчиненные, и аналитики.
+ */
+export const trialBalanceRowsWithTurnover = (rows: readonly TrialBalanceViewRow[]): TrialBalanceViewRow[] =>
+  rows.filter((r) => r.debit !== '' || r.credit !== '')
+
 /** Сколько уровней дерева есть в отчете (для выбора уровня): глубина самого глубокого счета + 1. */
 export const trialBalanceDepth = (rows: readonly TrialBalanceViewRow[]): number =>
   rows.reduce((max, r) => (r.isAnalytic ? max : Math.max(max, r.level + 1)), 0)
@@ -200,6 +211,10 @@ const report = shallowRef<TrialBalanceReport | null>(null)
 const shown = shallowRef<TrialBalanceParams | null>(null)
 // Свернутые счета (id); только для показа
 const collapsed = ref<ReadonlySet<string>>(new Set())
+// Запрос сформировать отчет (например, из окна закрытия периода): вкладка забирает его после загрузки
+const runRequest = ref(0)
+// Заданные параметры ждут первой загрузки параметров: при ней они важнее сохраненных
+let pendingPreset: Partial<TrialBalanceParams> = {}
 // Параметры заполнены (по умолчанию, затем сохраненными) для открытой БД; поколение отличает загрузку до смены БД
 let paramsLoaded = false
 let generation = 0
@@ -211,6 +226,8 @@ export function resetTrialBalance(): void {
   report.value = null
   shown.value = null
   collapsed.value = new Set()
+  runRequest.value = 0
+  pendingPreset = {}
   paramsLoaded = false
   generation++
 }
@@ -225,6 +242,22 @@ watch(params, () => {
 }, {deep: true})
 // Даты следуют за форматом даты и времени БД
 reformatFilterDatesOnFormatChange(params)
+
+/** Задает параметры отчета (например, период закрытия) и просит вкладку сформировать отчет. */
+export function presetTrialBalance(preset: Partial<TrialBalanceParams>): void {
+  Object.assign(params, preset)
+  if (!paramsLoaded) pendingPreset = {...preset}
+  runRequest.value++
+}
+
+/** Забирает ожидающий запрос сформировать отчет. */
+export function takeTrialBalanceRunRequest(): boolean {
+  const pending = runRequest.value > 0
+  runRequest.value = 0
+  return pending
+}
+
+export const trialBalanceRunRequest = runRequest
 
 // Состояние вкладки отчета: параметры, счета для выбора, отчет с сервера (только чтение)
 export function useTrialBalance() {
@@ -287,9 +320,12 @@ export function useTrialBalance() {
     }
   }
 
-  // При первом открытии в БД параметры заполняются значениями по умолчанию (период - текущий месяц), затем сохраненными
+  // При первом открытии в БД параметры заполняются значениями по умолчанию (период - текущий месяц), затем
+  // сохраненными; параметры, заданные запросом сформировать отчет, важнее сохраненных
   async function loadParams(now: Date): Promise<void> {
     const gen = generation
+    const preset = runRequest.value > 0 ? pendingPreset : {}
+    pendingPreset = {}
     Object.assign(params, currentMonthRange(now, shell.dateFormat.value))
     let saved: Record<string, unknown> = {}
     try {
@@ -301,12 +337,15 @@ export function useTrialBalance() {
     applyTrialBalanceCodes(params, saved, shell.dateFormat.value, shell.timeFormat.value)
     const codes = toTrialBalanceCodes(params, shell.dateFormat.value, shell.timeFormat.value)
     if (codes) saver.remember(codes)
+    Object.assign(params, preset)
     paramsLoaded = true
   }
 
+  // Затем отчет формируется, если его запросили (кнопка окна закрытия периода)
   async function init(now: Date = new Date()): Promise<void> {
     if (!paramsLoaded) await loadParams(now)
     await loadAccounts()
+    if (takeTrialBalanceRunRequest()) await run()
   }
 
   return {

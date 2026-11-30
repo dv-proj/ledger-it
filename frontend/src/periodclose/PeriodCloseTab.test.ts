@@ -5,10 +5,12 @@ import {resetRevisions, revisionOf} from '@/catalog/revisions'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
+import {openTrialBalanceTab} from '@/reports/openTab'
 import PeriodCloseTab from './PeriodCloseTab.vue'
 import {closeAccounts, periodClose, preview, settings, total, uzs, violation} from './testData'
 
 vi.mock('@/api/shell')
+vi.mock('@/reports/openTab', () => ({openTrialBalanceTab: vi.fn()}))
 vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   accountService: {listAccounts: vi.fn()},
@@ -95,6 +97,16 @@ describe('PeriodCloseTab', () => {
     await mountTab()
     await press('F7')
     expect(vi.mocked(batchService.listBatches).mock.calls[0]![0]).toMatchObject({number: '72'})
+  })
+
+  it('opens the trial balance for the period of the selected closing', async () => {
+    const w = await mountTab()
+    expect(w.find('[data-test=trial-balance]').attributes('title')).toBe('Trial balance')
+    await w.find('[data-test=trial-balance]').trigger('click')
+    expect(openTrialBalanceTab).toHaveBeenLastCalledWith({dateFrom: '01.10.2026', dateTo: '31.10.2026'})
+    await rowsOf(w)[1]!.trigger('click')
+    await w.find('[data-test=trial-balance]').trigger('click')
+    expect(openTrialBalanceTab).toHaveBeenLastCalledWith({dateFrom: '', dateTo: '30.09.2026'})
   })
 
   it('reopens the last closing after confirmation', async () => {

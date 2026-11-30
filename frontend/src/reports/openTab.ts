@@ -5,6 +5,7 @@ import ItemStocksTab from './ItemStocksTab.vue'
 import ContractOperationsTab from './ContractOperationsTab.vue'
 import TrialBalanceTab from './TrialBalanceTab.vue'
 import {type ActivityPreset, presetActivityAccount} from './accountActivity'
+import {presetTrialBalance, type TrialBalanceParams} from './trialBalance'
 import {WINDOW_ICONS} from '@/icons/windows'
 
 export const ITEM_STOCKS_TAB_ID = 'item-stocks'
@@ -30,11 +31,14 @@ export function openContractOperationsTab(): void {
 }
 
 // Открывает вкладку «Оборотно-сальдовая ведомость» или активирует уже открытую
-export function openTrialBalanceTab(): void {
+// Открывает вкладку «Оборотно-сальдовая ведомость» или активирует уже открытую. preset - заданные параметры
+// (например, период закрытия): они подставляются, и отчет формируется сразу
+export function openTrialBalanceTab(preset?: Partial<TrialBalanceParams>): void {
+  if (preset) presetTrialBalance(preset)
   useTabs().open({id: TRIAL_BALANCE_TAB_ID, titleKey: 'tabs.trial_balance', icon: WINDOW_ICONS.trialBalance, component: TrialBalanceTab, closable: true})
 }
 
 registerTab(ITEM_STOCKS_TAB_ID, openItemStocksTab)
 registerTab(ACCOUNT_ACTIVITY_TAB_ID, () => openAccountActivityTab())
 registerTab(CONTRACT_OPERATIONS_TAB_ID, openContractOperationsTab)
-registerTab(TRIAL_BALANCE_TAB_ID, openTrialBalanceTab)
+registerTab(TRIAL_BALANCE_TAB_ID, () => openTrialBalanceTab())

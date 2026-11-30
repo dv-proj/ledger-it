@@ -10,7 +10,7 @@ import {setLanguage} from '@/i18n'
 import TrialBalanceTab from './TrialBalanceTab.vue'
 import {openAccountActivityTab} from './openTab'
 import {REPORT_PARAMS_SAVE_DELAY_MS} from './reportParams'
-import {resetTrialBalance} from './trialBalance'
+import {presetTrialBalance, resetTrialBalance} from './trialBalance'
 
 vi.mock('@/api/shell')
 vi.mock('./openTab', () => ({openAccountActivityTab: vi.fn()}))
@@ -78,6 +78,19 @@ describe('TrialBalanceTab', () => {
       account_id: '1', date_to: '0', posted: PostedFilter.POSTED_FILTER_UNSPECIFIED, by_analytics: true, include_zero: true,
     }))
     expect(reportParamsService.saveReportParams).not.toHaveBeenCalled()
+  })
+
+  it('a preset period wins over the saved one and the report is built at once, also in an open tab', async () => {
+    vi.mocked(reportParamsService.getReportParams).mockResolvedValue({report: 'trial_balance',
+      params: {account_id: 1, date_from: 20260105, date_to: 20260131}})
+    presetTrialBalance({dateFrom: '', dateTo: ''})
+    await mountTab()
+    expect(trialBalanceService.getTrialBalance).toHaveBeenCalledTimes(1)
+    expect(trialBalanceService.getTrialBalance).toHaveBeenLastCalledWith(expect.objectContaining({account_id: '1', date_from: '0', date_to: '0'}))
+    presetTrialBalance({accountId: ''})
+    await flushPromises()
+    expect(trialBalanceService.getTrialBalance).toHaveBeenCalledTimes(2)
+    expect(trialBalanceService.getTrialBalance).toHaveBeenLastCalledWith(expect.objectContaining({account_id: '0', date_from: '0'}))
   })
 
   it('saves changed parameters as codes', async () => {

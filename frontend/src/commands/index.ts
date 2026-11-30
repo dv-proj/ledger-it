@@ -102,7 +102,7 @@ const commands: Record<CommandId, Command> = {
   'analyticSets.open': {id: 'analyticSets.open', labelKey: 'menu.references.analytic_sets', icon: WINDOW_ICONS.analyticSets, enabled: shell.hasDatabase, run: () => openReference('analyticSets')},
   'itemStocks.open': {id: 'itemStocks.open', labelKey: 'menu.reports.item_stocks', icon: WINDOW_ICONS.itemStocks, enabled: shell.hasDatabase, run: openItemStocksTab},
   'accountActivity.open': {id: 'accountActivity.open', labelKey: 'menu.reports.account_activity', icon: WINDOW_ICONS.accountActivity, enabled: shell.hasDatabase, run: () => openAccountActivityTab()},
-  'trialBalance.open': {id: 'trialBalance.open', labelKey: 'menu.reports.trial_balance', icon: WINDOW_ICONS.trialBalance, enabled: shell.hasDatabase, run: openTrialBalanceTab},
+  'trialBalance.open': {id: 'trialBalance.open', labelKey: 'menu.reports.trial_balance', icon: WINDOW_ICONS.trialBalance, enabled: shell.hasDatabase, run: () => openTrialBalanceTab()},
   'contractOperations.open': {id: 'contractOperations.open', labelKey: 'menu.reports.contract_operations', icon: WINDOW_ICONS.contractOperations, enabled: shell.hasDatabase, run: openContractOperationsTab},
   'batches.open': {id: 'batches.open', labelKey: 'menu.operations.batches', icon: WINDOW_ICONS.batches, enabled: shell.hasDatabase, run: openBatchesTab},
   'exchanges.open': {id: 'exchanges.open', labelKey: 'menu.operations.exchanges', icon: WINDOW_ICONS.exchanges, enabled: shell.hasDatabase, run: openExchangesTab},

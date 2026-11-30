@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted} from 'vue'
+import {computed, onBeforeUnmount, onMounted, watch} from 'vue'
 import {useBrowse} from '@/catalog/browse'
 import DateTimeField from '@/components/DateTimeField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
@@ -10,7 +10,7 @@ import {PostedFilter} from '@/api/gen/batch'
 import {saveHtmlReport} from '@/api/shell'
 import {useShell} from '@/shell/store'
 import {openAccountActivityTab} from './openTab'
-import {canCollapse, rowIndent, trialBalanceDepth, trialBalanceRow, type TrialBalanceViewRow, useTrialBalance, visibleTrialBalanceRows} from './trialBalance'
+import {canCollapse, rowIndent, trialBalanceDepth, trialBalanceRow, trialBalanceRowsWithTurnover, trialBalanceRunRequest, takeTrialBalanceRunRequest, type TrialBalanceViewRow, useTrialBalance, visibleTrialBalanceRows} from './trialBalance'
 import {trialBalanceFileName, trialBalanceHtml, type TrialBalanceDocInput} from './trialBalanceHtml'
 
 // Вкладка отчета «Оборотно-сальдовая ведомость» (только чтение): параметры, дерево счетов с остатками и оборотами, итоги
@@ -24,7 +24,7 @@ const {params, shown, collapsed, totals, violations, accountInvalid, periodInval
 const hasReport = computed(() => report.report.value !== null && violations.value.length === 0)
 
 const allRows = computed(() => (report.report.value?.rows ?? []).map((r) => trialBalanceRow(r, report.fmt(t('report.trial_balance.no_analytic_set')))))
-const rows = computed(() => visibleTrialBalanceRows(allRows.value, collapsed.value, params.level))
+const rows = computed(() => visibleTrialBalanceRows(params.onlyTurnover ? trialBalanceRowsWithTurnover(allRows.value) : allRows.value, collapsed.value, params.level))
 const minLevel = computed(() => Math.min(...allRows.value.map((r) => r.level)))
 // Уровни для выбора: сколько их в отчете (и сохраненный уровень, даже если он глубже)
 const levels = computed(() => Array.from({length: Math.max(trialBalanceDepth(allRows.value), params.level)}, (_, i) => i + 1))
@@ -55,6 +55,8 @@ const settingsText = computed(() => {
   const parts = [`${t('activity.filter.posted')}: ${t(postedLabels[p.posted])}`]
   if (p.byAnalytics) parts.push(t('report.trial_balance.filter.by_analytics'))
   if (p.includeZero) parts.push(t('report.trial_balance.filter.include_zero'))
+  // фильтр показа: как на экране сейчас (печать и файл берут видимые строки)
+  if (params.onlyTurnover) parts.push(t('report.trial_balance.filter.only_turnover'))
   return parts.join(' · ')
 })
 
@@ -111,9 +113,16 @@ function onWindowKeydown(e: KeyboardEvent): void {
 }
 
 // Вкладка создается при каждой активации: параметры и последний отчет сохраняются, счета перечитываются
-onMounted(() => {
+// Запрос сформировать отчет при уже открытой вкладке (кнопка окна закрытия периода)
+let ready = false
+watch(trialBalanceRunRequest, (n) => {
+  if (n > 0 && ready && takeTrialBalanceRunRequest()) void report.run()
+})
+
+onMounted(async () => {
   window.addEventListener('keydown', onWindowKeydown)
-  void report.init()
+  await report.init()
+  ready = true
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 </script>
@@ -149,6 +158,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       <label class="check">
         <input v-model="params.includeZero" type="checkbox" data-test="include-zero">
         <span>{{ t('report.trial_balance.filter.include_zero') }}</span>
+      </label>
+      <label class="check">
+        <input v-model="params.onlyTurnover" type="checkbox" data-test="only-turnover">
+        <span>{{ t('report.trial_balance.filter.only_turnover') }}</span>
       </label>
       <label>
         <span>{{ t('report.trial_balance.filter.level') }}</span>

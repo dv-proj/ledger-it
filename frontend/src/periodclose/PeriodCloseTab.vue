@@ -15,7 +15,8 @@ import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import PeriodCloseDialog from './PeriodCloseDialog.vue'
-import {periodCloseRows} from './rows'
+import {closePeriodRange, periodCloseRows} from './rows'
+import {openTrialBalanceTab} from '@/reports/openTab'
 
 // Вкладка «Закрытие периода»: список закрытий (новые сверху), дата действующего запрета, закрытие и отмена последнего
 const {t} = useI18n()
@@ -89,6 +90,11 @@ const openNew = (): void => {
 }
 const openBatch = (): void => {
   if (canOpen.value) viewBatch.value = selected.value!.ledger_batch_id
+}
+// ОСВ за период выделенного закрытия: со дня после предыдущего закрытия по его дату
+const openTrialBalance = (): void => {
+  const range = closePeriodRange(items.value, selectedId.value, shell.dateFormat.value)
+  if (range) openTrialBalanceTab(range)
 }
 
 // Отменяет последнее закрытие после подтверждения; нарушения - в общем окне, как при удалении из списков
@@ -188,6 +194,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
       <button type="button" class="btn" data-test="new" :title="hotkeyHint(t, 'period_close.hint.new', 'F2')" @click="openNew">{{ t('period_close.button.close') }}</button>
       <button type="button" class="btn" data-test="open" :title="hotkeyHint(t, 'period_close.hint.open', 'F7')" :disabled="!canOpen" @click="openBatch">{{ t('period_close.button.open') }}</button>
       <button type="button" class="btn" data-test="reopen" :title="hotkeyHint(t, 'period_close.hint.reopen', 'F8')" :disabled="!canReopen" @click="reopenLast">{{ t('period_close.button.reopen') }}</button>
+      <button type="button" class="btn" data-test="trial-balance" :title="t('period_close.hint.trial_balance')" :disabled="!selected" @click="openTrialBalance">{{ t('period_close.button.trial_balance') }}</button>
       <button type="button" class="btn" data-test="refresh" :disabled="loading" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" @click="reload">{{ t('period_close.button.refresh') }}</button>
     </div>
 

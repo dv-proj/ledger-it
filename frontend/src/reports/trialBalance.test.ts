@@ -3,7 +3,7 @@ import {PostedFilter} from '@/api/gen/batch'
 import type {TrialBalanceRow} from '@/api/gen/trial_balance'
 import {
   applyTrialBalanceCodes, canCollapse, emptyTrialBalanceParams, rowIndent, splitSigned, toTrialBalanceCodes, toTrialBalanceRequest, trialBalanceDepth,
-  trialBalanceRow, trialBalanceTotalRow, type TrialBalanceViewRow, visibleTrialBalanceRows,
+  trialBalanceRow, trialBalanceRowsWithTurnover, trialBalanceTotalRow, type TrialBalanceViewRow, visibleTrialBalanceRows,
 } from './trialBalance'
 
 const usd = {id: 'USD', symbol: '$', name: 'US dollar', denom: 100}
@@ -22,23 +22,23 @@ const view = (id: string, level: number, isLeaf = true, isAnalytic = false): Tri
 
 describe('trial balance params', () => {
   it('defaults: no dates, all accounts, posted only, no analytics, no zero rows, all levels', () => {
-    expect(emptyTrialBalanceParams()).toEqual({dateFrom: '', dateTo: '', accountId: '', posted: PostedFilter.POSTED_FILTER_YES, byAnalytics: false, includeZero: false, level: 0})
+    expect(emptyTrialBalanceParams()).toEqual({dateFrom: '', dateTo: '', accountId: '', posted: PostedFilter.POSTED_FILTER_YES, byAnalytics: false, includeZero: false, onlyTurnover: false, level: 0})
   })
 
   it('saves codes: ids and dates as numbers, posted as a string code, all levels as null', () => {
     expect(toTrialBalanceCodes({...emptyTrialBalanceParams(), dateFrom: '2026-11-01', accountId: '7', posted: PostedFilter.POSTED_FILTER_UNSPECIFIED, byAnalytics: true}, 'YYYY-MM-DD', 'hh:mm:ss'))
-      .toEqual({account_id: 7, date_from: 20261101, date_to: null, posted: 'any', by_analytics: true, include_zero: false, level: null})
-    expect(toTrialBalanceCodes({...emptyTrialBalanceParams(), level: 2, includeZero: true}, 'YYYY-MM-DD', '')).toMatchObject({level: 2, include_zero: true, account_id: null})
+      .toEqual({account_id: 7, date_from: 20261101, date_to: null, posted: 'any', by_analytics: true, include_zero: false, only_turnover: false, level: null})
+    expect(toTrialBalanceCodes({...emptyTrialBalanceParams(), level: 2, includeZero: true, onlyTurnover: true}, 'YYYY-MM-DD', '')).toMatchObject({level: 2, include_zero: true, only_turnover: true, account_id: null})
     expect(toTrialBalanceCodes({...emptyTrialBalanceParams(), dateTo: 'abc'}, 'YYYY-MM-DD', '')).toBeUndefined()
   })
 
   it('restores saved codes over the defaults and skips unknown or invalid values', () => {
     const p = {...emptyTrialBalanceParams(), dateFrom: '2026-12-01', dateTo: '2026-12-31'}
-    applyTrialBalanceCodes(p, {account_id: 7, date_from: 20260105, date_to: null, posted: 'no', by_analytics: true, include_zero: true, level: 3, extra: 1}, 'YYYY-MM-DD', '')
-    expect(p).toEqual({dateFrom: '2026-01-05', dateTo: '', accountId: '7', posted: PostedFilter.POSTED_FILTER_NO, byAnalytics: true, includeZero: true, level: 3})
+    applyTrialBalanceCodes(p, {account_id: 7, date_from: 20260105, date_to: null, posted: 'no', by_analytics: true, include_zero: true, only_turnover: true, level: 3, extra: 1}, 'YYYY-MM-DD', '')
+    expect(p).toEqual({dateFrom: '2026-01-05', dateTo: '', accountId: '7', posted: PostedFilter.POSTED_FILTER_NO, byAnalytics: true, includeZero: true, onlyTurnover: true, level: 3})
 
     const q = {...emptyTrialBalanceParams(), dateFrom: '2026-12-01', level: 2}
-    applyTrialBalanceCodes(q, {account_id: 'x', date_from: 20261340, posted: 'maybe', by_analytics: 1, include_zero: 'yes', level: -1}, 'YYYY-MM-DD', '')
+    applyTrialBalanceCodes(q, {account_id: 'x', date_from: 20261340, posted: 'maybe', by_analytics: 1, include_zero: 'yes', only_turnover: 'yes', level: -1}, 'YYYY-MM-DD', '')
     expect(q).toEqual({...emptyTrialBalanceParams(), dateFrom: '2026-12-01', level: 2})
     applyTrialBalanceCodes(q, {level: null}, 'YYYY-MM-DD', '')
     expect(q.level).toBe(0)
@@ -104,6 +104,11 @@ describe('visibleTrialBalanceRows', () => {
   it('the level limit hides deeper accounts with their analytics', () => {
     expect(keys(visibleTrialBalanceRows(rows, new Set(), 1))).toEqual(['1', '1a', '1', '2'])
     expect(keys(visibleTrialBalanceRows(rows, new Set(), 2))).toEqual(['1', '1a', '1', '11', '11a', '2'])
+  })
+
+  it('only-turnover filter keeps rows with debit or credit turnover', () => {
+    const r = [{...view('1', 0, false), debit: '5.00'}, view('1', 0, false, true), {...view('11', 1), credit: '1.00'}, {...view('2', 0), openingDebit: '3.00', closingDebit: '3.00'}]
+    expect(keys(trialBalanceRowsWithTurnover(r))).toEqual(['1', '11'])
   })
 
   it('depth, indent and collapse toggle', () => {
