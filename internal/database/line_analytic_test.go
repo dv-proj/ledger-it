@@ -111,9 +111,9 @@ func TestPurchLineAnalyticSets(t *testing.T) {
 		int64(p.ID))
 }
 
-// Аналитика строк складского журнала: у поступления и списания сохраняется и читается, неизвестный набор - нарушение;
-// проводки строк получают объединение набора журнала и набора строки (без набора журнала - набор строки как есть),
-// парная проводка - набор журнала. У перемещения аналитика строки - неиспользуемое поле.
+// Аналитика строк складского журнала: у поступления, списания и корректировки сохраняется и читается, неизвестный
+// набор - нарушение; проводки строки (по счету склада и парная) получают объединение набора журнала и набора строки
+// (без набора журнала - набор строки как есть). У перемещения аналитика строки - неиспользуемое поле.
 func TestInventLineAnalyticSets(t *testing.T) {
 	env := newJournalEnv(t)
 	f := env.newLineSetFixture(env.newAnalyticSet("SUP"))
@@ -149,13 +149,14 @@ func TestInventLineAnalyticSets(t *testing.T) {
 	if merged == 0 {
 		t.Fatal("the merged set was not created")
 	}
-	if got, want := env.batchSets(j.BatchID), []ledger.AnalyticSetID{f.hdr, f.hdr, f.over, merged}; !reflect.DeepEqual(got, want) {
+	// Парные проводки строк, затем проводки склада.
+	if got, want := env.batchSets(j.BatchID), []ledger.AnalyticSetID{f.hdr, f.over, merged, f.hdr, f.over, merged}; !reflect.DeepEqual(got, want) {
 		t.Errorf("income sets = %v, want %v", got, want)
 	}
 
 	// Поступление без набора журнала: строки - свой набор как есть.
 	j = env.postJ(env.newJ(env.in(env.ln(1, 10), withSet(env.ln(1, 10), f.add))).ID)
-	if got, want := env.batchSets(j.BatchID), []ledger.AnalyticSetID{0, 0, f.add}; !reflect.DeepEqual(got, want) {
+	if got, want := env.batchSets(j.BatchID), []ledger.AnalyticSetID{0, f.add, 0, f.add}; !reflect.DeepEqual(got, want) {
 		t.Errorf("income without a journal set = %v, want %v", got, want)
 	}
 
@@ -164,11 +165,95 @@ func TestInventLineAnalyticSets(t *testing.T) {
 	wo := env.wo(withSet(env.ln(1, 5), f.add), env.ln(1, 5))
 	wo.AnalyticSetID = f.hdr
 	j = env.postJ(env.newJ(wo).ID)
-	if got, want := env.batchSets(j.BatchID), []ledger.AnalyticSetID{f.hdr, merged, f.hdr}; !reflect.DeepEqual(got, want) {
+	if got, want := env.batchSets(j.BatchID), []ledger.AnalyticSetID{merged, f.hdr, merged, f.hdr}; !reflect.DeepEqual(got, want) {
 		t.Errorf("writeoff sets = %v, want %v", got, want)
 	}
 	if env.queryInt(`SELECT count(*) FROM analytic_set`) != sets {
 		t.Error("the merged set was created twice")
+	}
+
+	// Корректировка: набор строки сохраняется и читается, при разноске - в проводке склада и парной проводке строки.
+	cor := ledger.InventInput{DateTime: inventDT + 300, OperationID: ledger.InventCorrectionOperation, FromLocationID: env.main,
+		FromAccountID: env.usd, ToAccountID: env.usd, AnalyticSetID: f.hdr,
+		Lines: []ledger.InventLineInput{withSet(env.ln(1, 10), f.add), withSet(env.ln(-1, -5), f.over), env.ln(0, 0)}}
+	j = env.newJ(cor)
+	if got := []ledger.AnalyticSetID{j.Lines[0].AnalyticSet.ID, j.Lines[1].AnalyticSet.ID, j.Lines[2].AnalyticSet.ID}; !reflect.DeepEqual(got,
+		[]ledger.AnalyticSetID{f.add, f.over, 0}) || j.Lines[0].AnalyticSet.Code == "" {
+		t.Errorf("saved correction line sets = %v (%+v)", got, j.Lines[0].AnalyticSet)
+	}
+	j = env.postJ(j.ID)
+	// Проводки склада строк 0 и 1, парные строк 0 и 1 (нулевая строка не действует).
+	if got, want := env.batchSets(j.BatchID), []ledger.AnalyticSetID{merged, f.over, merged, f.over}; !reflect.DeepEqual(got, want) {
+		t.Errorf("correction sets = %v, want %v", got, want)
+	}
+}
+
+// Аналитика счетов при разноске складского журнала: проводка получает набор по умолчанию своего счета ниже по
+// приоритету, чем значения журнала и строки; у аналитики с флагом «проверять иерархию» значение вне поддерева значения
+// счета - нарушение на поле набора, где оно задано (строки или журнала), и ничего не создается. Проводки перемещения
+// получают только наборы своих счетов.
+func TestInventAccountAnalyticSets(t *testing.T) {
+	env := newJournalEnv(t)
+	prj := env.createAnalytic("INVPRJ", "Project")
+	root := env.createValue(prj.ID, 0, "ROOT").ID
+	child := env.createValue(prj.ID, root, "CHILD").ID
+	other := env.createValue(prj.ID, 0, "OTHER").ID
+	dep := env.createAnalytic("INVDEP", "Department")
+	d1 := env.createValue(dep.ID, 0, "D1").ID
+	if err := env.exec(`UPDATE analytic_table SET check_hierarchy = 1 WHERE id = ?`, int64(prj.ID)); err != nil {
+		t.Fatal(err)
+	}
+	pair := func(a ledger.AnalyticID, v ledger.AnalyticValueID) ledger.AnalyticPair {
+		return ledger.AnalyticPair{Analytic: a, Value: v}
+	}
+	set := func(pairs ...ledger.AnalyticPair) ledger.AnalyticSetID {
+		s, _ := env.addSet(pairs...)
+		return s.ID
+	}
+	setDefault := func(acc ledger.AccountID, s ledger.AnalyticSetID) {
+		t.Helper()
+		if err := env.exec(`UPDATE ledger_accounts SET default_analytic_set_id = ? WHERE id = ?`, int64(s), int64(acc)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Счет склада MAIN - проект ROOT, парный счет - подразделение D1.
+	setDefault(env.usd2, set(pair(prj.ID, root)))
+	setDefault(env.usd, set(pair(dep.ID, d1)))
+
+	// Значение строки вне области счета склада - на поле набора строки, значение журнала - на поле набора журнала.
+	in := env.in(env.ln(1, 10), env.ln(1, 20))
+	in.Lines[0].AnalyticSetID = set(pair(prj.ID, other))
+	j := env.newJ(in)
+	if got := env.postRejectedJ(j.ID); !reflect.DeepEqual(got, [][2]string{{"lines[0].analytic_set_id", ledger.KeyAccountAnalyticConflict}}) {
+		t.Errorf("line conflict: %v", got)
+	}
+	in.Lines[0].AnalyticSetID, in.AnalyticSetID = 0, set(pair(prj.ID, other))
+	j = env.newJ(in)
+	if got := env.postRejectedJ(j.ID); !reflect.DeepEqual(got, [][2]string{{"analytic_set_id", ledger.KeyAccountAnalyticConflict}}) {
+		t.Errorf("header conflict: %v", got)
+	}
+
+	// Значение строки ниже значения счета подходит; без значения в документе берется значение счета.
+	in = env.in(env.ln(2, 10), env.ln(3, 20))
+	in.Lines[0].AnalyticSetID = set(pair(prj.ID, child))
+	j = env.postJ(env.newJ(in).ID)
+	withDepChild := env.mergedSet([]ledger.AnalyticPair{pair(dep.ID, d1), pair(prj.ID, child)})
+	dep1, prjRoot, prjChild := env.mergedSet([]ledger.AnalyticPair{pair(dep.ID, d1)}),
+		env.mergedSet([]ledger.AnalyticPair{pair(prj.ID, root)}), env.mergedSet([]ledger.AnalyticPair{pair(prj.ID, child)})
+	if withDepChild == 0 || dep1 == 0 || prjRoot == 0 || prjChild == 0 {
+		t.Fatalf("sets were not created: %d %d %d %d", withDepChild, dep1, prjRoot, prjChild)
+	}
+	// Парные проводки строк 0 и 1, проводки склада строк 0 и 1.
+	if got, want := env.batchSets(j.BatchID), []ledger.AnalyticSetID{withDepChild, dep1, prjChild, prjRoot}; !reflect.DeepEqual(got, want) {
+		t.Errorf("income sets = %v, want %v", got, want)
+	}
+
+	// Перемещение: только наборы счетов складов (у склада-получателя набора нет).
+	wh2 := env.newLocation("WH2", env.createOK(ledger.AccountInput{Code: "STOCK2", Name: "STOCK2", Currency: "USD",
+		Kind: ledger.KindAssets}).ID)
+	j = env.postJ(env.newJ(env.tr(env.main, wh2, env.ln(1, 5))).ID)
+	if got, want := env.batchSets(j.BatchID), []ledger.AnalyticSetID{prjRoot, 0}; !reflect.DeepEqual(got, want) {
+		t.Errorf("transfer sets = %v, want %v", got, want)
 	}
 }
 

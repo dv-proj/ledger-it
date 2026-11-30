@@ -67,7 +67,8 @@ func readCheckHierarchy(ctx context.Context, tx *sql.Tx) (map[ledger.AnalyticID]
 }
 
 // setEntryAnalytics ставит каждой проводке lines набор с составом sets[k] (итоговая аналитика проводки, см.
-// ledger.PurchPostPlan.EntryAnalytics): набор находится по сигнатуре или создается; пустой состав - без набора.
+// ledger.PurchPostPlan.EntryAnalytics, ledger.InventEntryAnalytics): набор находится по сигнатуре или создается;
+// пустой состав - без набора.
 func setEntryAnalytics(ctx context.Context, m *analyticSetMerger, lines []ledger.BatchLineInput,
 	sets [][]ledger.AnalyticPair) error {
 	for k := range lines {

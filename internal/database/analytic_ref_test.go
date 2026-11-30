@@ -74,15 +74,17 @@ func TestTestDataCounterpartyValues(t *testing.T) {
 	  FROM analytic_value v JOIN analytic_table a ON a.id = v.analytic_id WHERE a.code = ?`,
 		string(ledger.CounterpartyAnalyticCode))
 	lang := env.params().Language
-	want := []string{"0:" + ledger.TestCounterpartyFullCode(ledger.DefaultAnalyticValueCode) + ":" +
-		i18n.T(lang, ledger.DefaultAnalyticValueNameKey)}
+	// Значения идут по коду у каждого родителя: BANK, EMPLOYER, MAIN (значение по умолчанию), PARTNERS с потомками
+	// FRIEND и LANDLORD, TAX, UNION.
+	var want []string
 	for _, c := range []struct {
 		level    int
 		fullCode string
 		key      string
-	}{{0, cpPartners, "counterparty.partners"}, {1, cpLandlord, "counterparty.landlord"}, {1, cpFriend, "counterparty.friend"},
-		{0, cpEmployer, "counterparty.employer"}, {0, cpTax, "counterparty.tax"}, {0, cpUnion, "counterparty.union"},
-		{0, cpBank, "counterparty.bank"}} {
+	}{{0, cpBank, "counterparty.bank"}, {0, cpEmployer, "counterparty.employer"},
+		{0, ledger.TestCounterpartyFullCode(ledger.DefaultAnalyticValueCode), ledger.DefaultAnalyticValueNameKey},
+		{0, cpPartners, "counterparty.partners"}, {1, cpFriend, "counterparty.friend"}, {1, cpLandlord, "counterparty.landlord"},
+		{0, cpTax, "counterparty.tax"}, {0, cpUnion, "counterparty.union"}} {
 		want = append(want, strings.Join([]string{string(rune('0' + c.level)), c.fullCode, i18n.T(lang, c.key)}, ":"))
 	}
 	if got := strings.Join(want, ","); tree != got {

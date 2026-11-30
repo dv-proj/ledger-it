@@ -85,20 +85,30 @@ func analyticPairIndex(pairs []AnalyticPair, analytic AnalyticID) int {
 	return -1
 }
 
-// docEntryAnalytics строит итоговую аналитику каждой проводки entries (EntryAnalytic): основа - набор по умолчанию
-// счета проводки (у торговых проводок счет еще не задан - основы нет), источники - набор шапки (поле headerField),
-// затем у проводок строки документа - собственный набор строки.
-// Одинаковые нарушения (поле, счет, аналитика, значение) не повторяются.
-func docEntryAnalytics(entries []docEntry, a DocAnalytics, headerField string) ([][]AnalyticPair, []Violation) {
-	sets := make([][]AnalyticPair, len(entries))
+// entryRef - проводка, для которой строится итоговая аналитика: счет, чей набор по умолчанию служит основой (0 - основы
+// нет, например у торговой проводки), и строка документа (-1 - проводка шапки).
+type entryRef struct {
+	account AccountID
+	line    int
+}
+
+// entryAnalytics строит итоговую аналитику каждой проводки refs (EntryAnalytic): основа - набор по умолчанию счета
+// проводки (счета нет - основы нет), источники - набор шапки (поле headerField), затем у проводок строки документа -
+// собственный набор строки (поле LineAnalyticSetField). Одинаковые нарушения (поле, счет, аналитика, значение) не
+// повторяются.
+func entryAnalytics(refs []entryRef, a DocAnalytics, headerField string) ([][]AnalyticPair, []Violation) {
+	sets := make([][]AnalyticPair, len(refs))
 	var vs []Violation
 	seen := map[string]bool{}
-	for k, e := range entries {
+	for k, e := range refs {
 		list := []AnalyticSource{{Field: headerField, Set: a.Header}}
 		if e.line >= 0 && e.line < len(a.Lines) {
 			list = append(list, AnalyticSource{Field: LineAnalyticSetField(e.line), Set: a.Lines[e.line]})
 		}
-		acc := a.Accounts[e.AccountID]
+		acc := a.Accounts[e.account]
+		if e.account == 0 {
+			acc = DocAccount{}
+		}
 		pairs, evs := EntryAnalytic(acc.AccountRef, acc.Set, list, a.CheckHierarchy)
 		sets[k] = pairs
 		for _, v := range evs {
@@ -111,6 +121,16 @@ func docEntryAnalytics(entries []docEntry, a DocAnalytics, headerField string) (
 		}
 	}
 	return sets, vs
+}
+
+// docEntryAnalytics строит итоговую аналитику каждой проводки закупки или продажи entries (entryAnalytics): у
+// торговых проводок счет еще не задан - основы нет.
+func docEntryAnalytics(entries []docEntry, a DocAnalytics, headerField string) ([][]AnalyticPair, []Violation) {
+	refs := make([]entryRef, len(entries))
+	for k, e := range entries {
+		refs[k] = entryRef{account: e.AccountID, line: e.line}
+	}
+	return entryAnalytics(refs, a, headerField)
 }
 
 // docEntryAccounts возвращает счета проводок entries (торговые без счета пропускаются).

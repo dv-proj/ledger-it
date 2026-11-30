@@ -175,6 +175,11 @@ func seed(ctx context.Context, db *sql.DB, params CreateParams, currencies []led
 	if err = ensureTradingAccounts(ctx, tx, ids); err != nil {
 		return err
 	}
+	for _, t := range nestedTables {
+		if err = sortByCode(ctx, tx, t); err != nil {
+			return err
+		}
+	}
 	if err = tx.Commit(); err != nil {
 		return fmt.Errorf("commit seeding: %w", err)
 	}

@@ -132,24 +132,18 @@ func findOrInsertAnalyticSet(ctx context.Context, tx *sql.Tx, pairs []ledger.Ana
 	return id, false, nil
 }
 
-// lineSetKey - ключ кэша объединения наборов: base - нижний по приоритету, over - верхний.
-type lineSetKey struct {
-	base, over ledger.AnalyticSetID
-}
-
-// analyticSetMerger объединяет наборы аналитик в транзакции tx с кэшем прочитанных наборов, объединений и найденных
-// по сигнатуре наборов.
+// analyticSetMerger читает и находит наборы аналитик в транзакции tx с кэшем прочитанных наборов и найденных по
+// сигнатуре наборов.
 type analyticSetMerger struct {
-	tx     *sql.Tx
-	sets   map[ledger.AnalyticSetID]ledger.AnalyticSet
-	merged map[lineSetKey]ledger.AnalyticSetID
-	found  map[string]ledger.AnalyticSetID
+	tx    *sql.Tx
+	sets  map[ledger.AnalyticSetID]ledger.AnalyticSet
+	found map[string]ledger.AnalyticSetID
 }
 
-// newAnalyticSetMerger создает объединитель наборов для транзакции tx.
+// newAnalyticSetMerger создает кэш наборов для транзакции tx.
 func newAnalyticSetMerger(tx *sql.Tx) *analyticSetMerger {
 	return &analyticSetMerger{tx: tx, sets: map[ledger.AnalyticSetID]ledger.AnalyticSet{0: {}},
-		merged: map[lineSetKey]ledger.AnalyticSetID{}, found: map[string]ledger.AnalyticSetID{}}
+		found: map[string]ledger.AnalyticSetID{}}
 }
 
 // read возвращает набор id со составом (0 - пустой набор).
@@ -168,33 +162,6 @@ func (m *analyticSetMerger) read(ctx context.Context, id ledger.AnalyticSetID) (
 	return list[0], nil
 }
 
-// merge возвращает объединение наборов base и over (ledger.MergeAnalyticSets: значения over приоритетнее);
-// объединенный набор находится по сигнатуре или создается.
-func (m *analyticSetMerger) merge(ctx context.Context, base, over ledger.AnalyticSetID) (ledger.AnalyticSetID, error) {
-	k := lineSetKey{base: base, over: over}
-	if id, ok := m.merged[k]; ok {
-		return id, nil
-	}
-	b, err := m.read(ctx, base)
-	if err != nil {
-		return 0, err
-	}
-	o, err := m.read(ctx, over)
-	if err != nil {
-		return 0, err
-	}
-	id, pairs := ledger.MergeAnalyticSets(b, o)
-	if pairs != nil {
-		n, _, ferr := findOrInsertAnalyticSet(ctx, m.tx, pairs)
-		if ferr != nil {
-			return 0, ferr
-		}
-		id = ledger.AnalyticSetID(n)
-	}
-	m.merged[k] = id
-	return id, nil
-}
-
 // find возвращает id набора с составом pairs: находит его по сигнатуре или создает (пустой состав - 0).
 func (m *analyticSetMerger) find(ctx context.Context, pairs []ledger.AnalyticPair) (ledger.AnalyticSetID, error) {
 	if len(pairs) == 0 {
@@ -210,28 +177,6 @@ func (m *analyticSetMerger) find(ctx context.Context, pairs []ledger.AnalyticPai
 	}
 	m.found[sig] = ledger.AnalyticSetID(n)
 	return ledger.AnalyticSetID(n), nil
-}
-
-// mergeLines возвращает для каждой строки документа объединение набора шапки header и собственного набора строки
-// lines[i] (значения строки приоритетнее).
-func (m *analyticSetMerger) mergeLines(ctx context.Context, header ledger.AnalyticSetID,
-	lines []ledger.AnalyticSetID) ([]ledger.AnalyticSetID, error) {
-	res := make([]ledger.AnalyticSetID, len(lines))
-	for i, line := range lines {
-		id, err := m.merge(ctx, header, line)
-		if err != nil {
-			return nil, err
-		}
-		res[i] = id
-	}
-	return res, nil
-}
-
-// mergeLineAnalyticSets возвращает для каждой строки документа объединение набора шапки header и собственного набора
-// строки lines[i] (ledger.MergeAnalyticSets); объединенный набор находится по сигнатуре или создается в транзакции tx.
-func mergeLineAnalyticSets(ctx context.Context, tx *sql.Tx, header ledger.AnalyticSetID,
-	lines []ledger.AnalyticSetID) ([]ledger.AnalyticSetID, error) {
-	return newAnalyticSetMerger(tx).mergeLines(ctx, header, lines)
 }
 
 // analyticPairsViolations проверяет состав набора: правила без БД (ledger.AnalyticSetPairsViolations), затем у

@@ -56,8 +56,8 @@ const isOut = (operation: string): boolean => operation === WRITEOFF_OPERATION |
 const isTransfer = (operation: string): boolean => operation === TRANSFER_OPERATION
 const isCorrection = (operation: string): boolean => operation === CORRECTION_OPERATION
 const isIncome = (operation: string): boolean => !isOut(operation)
-// Аналитика строки есть только у поступления и списания
-const hasLineAnalytics = (operation: string): boolean => isIncome(operation) || operation === WRITEOFF_OPERATION
+// Аналитика строки есть у поступления, списания и корректировки (нет только у перемещения)
+const hasLineAnalytics = (operation: string): boolean => !isTransfer(operation)
 
 /** Имя поля журнала в API (from_/to_) -> поле формы по операции; прочие поля (lines[i].*, amount_sum и др.) остаются как есть. */
 export function formFieldOf(field: string, operation: string): string {

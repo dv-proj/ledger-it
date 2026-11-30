@@ -18,7 +18,7 @@ import {useCorrectionForm} from './correctionForm'
 
 // Редактор журнала корректировки остатков: создание (journal не задан), изменение неразнесенного или просмотр разнесенного.
 // Один склад, набор аналитик (необязателен), парные счета излишков и недостач, сумма изменений (со знаком). Строки: номенклатура, количество и сумма
-// со знаком «как есть» (минус - недостача), счет остатка строки; сумма недостачи предлагается по остатку
+// со знаком «как есть» (минус - недостача), набор аналитик и счет остатка строки; сумма недостачи предлагается по остатку
 const props = withDefaults(defineProps<{ journal?: InventJournal }>(), {journal: undefined})
 // saved - id журнала после сохранения/разноски/отмены (по нему список выбирает строку)
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
@@ -33,7 +33,7 @@ const report = useFormViolationReport(form, {
   tr, root: formEl,
   captions: {
     header: {date_time: 'invent.field.date_time', analytic_set_id: 'invent.field.analytic_set', location_id: 'invent.field.correction_location', surplus_account_id: 'invent.field.correction_surplus_account', pair_account_id: 'invent.field.correction_deficit_account', amount_sum: 'doc.field.second_amount'},
-    line: {item_id: 'invent.grid.item', qty: 'invent.grid.qty', amount: 'invent.grid.amount'},
+    line: {item_id: 'invent.grid.item', qty: 'invent.grid.qty', amount: 'invent.grid.amount', analytic_set_id: 'invent.grid.analytic_set'},
   },
 })
 const currentKey = ref<number | null>(null)
@@ -54,6 +54,8 @@ const browseLocation = (): Promise<void> => browse('locations', form.loadLocatio
 const browseSurplusAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setSurplusAccount)
 const browseDeficitAccount = (): Promise<void> => browse('accounts', form.loadAccounts, form.setDeficitAccount)
 const browseItem = (line: (typeof lines.value)[number]): Promise<void> => browse('items', form.loadItems, (id) => void form.setItem(line, id))
+const browseLineAnalyticSet = (line: (typeof lines.value)[number]): Promise<void> =>
+  browse('analyticSets', form.loadAnalyticSets, (id) => form.setLineAnalyticSet(line, id), line.analyticSet)
 // Знак валюты журнала у суммы строки
 const amountMark = computed(() => form.currencyMark(form.journalCurrency.value))
 
@@ -156,6 +158,7 @@ function onKeydown(e: KeyboardEvent): void {
             <th class="num">{{ tr('invent.grid.qty') }}</th>
             <th>{{ tr('invent.grid.unit') }}</th>
             <th class="num">{{ tr('invent.grid.amount') }}</th>
+            <th class="analyticSet">{{ tr('invent.grid.analytic_set') }}</th>
             <th class="del"/>
           </tr>
           </thead>
@@ -166,6 +169,7 @@ function onKeydown(e: KeyboardEvent): void {
               <td class="num">{{ line.qty }}</td>
               <td>{{ form.unitCodeOf(line) }}</td>
               <td class="num"><CellMark :mark="amountMark">{{ line.amount }}</CellMark></td>
+              <td data-test="line-analytic-set">{{ form.analyticSetText(line.analyticSet) }}</td>
               <td/>
             </template>
             <template v-else>
@@ -188,6 +192,12 @@ function onKeydown(e: KeyboardEvent): void {
                                :invalid="!!form.lineError(line, 'amount')" :aria-label="tr('invent.grid.amount')" @update:model-value="form.setAmount(line, $event)"/>
                 </CellMark>
                 <p v-if="form.lineError(line, 'amount')" class="cell-error" role="alert">{{ form.lineError(line, 'amount') }}</p>
+              </td>
+              <td>
+                <PickerSelect :model-value="line.analyticSet" state-key="analyticSet" :options="form.analyticSetChoices.value" :empty-label="noneLabel" browsable
+                              :invalid="!!form.lineError(line, 'analytic_set_id')" :aria-label="tr('invent.grid.analytic_set')" :title="form.lineError(line, 'analytic_set_id') || undefined"
+                              data-test="line-analytic-set" @update:model-value="form.setLineAnalyticSet(line, $event)" @browse="browseLineAnalyticSet(line)"/>
+                <p v-if="form.lineError(line, 'analytic_set_id')" class="cell-error" role="alert">{{ form.lineError(line, 'analytic_set_id') }}</p>
               </td>
               <td class="del">
                 <button type="button" class="row-del" tabindex="-1" data-test="remove-line" :title="hotkeyHint(tr, 'dialog.hint.delete_line', 'Ctrl+F8')" :aria-label="tr('invent.grid.delete_row')"
@@ -230,6 +240,7 @@ function onKeydown(e: KeyboardEvent): void {
 th, td { padding: 3px 6px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
+th.analyticSet { width: 22%; }
 td.del, th.del { width: 32px; }
 .qty { width: 100%; text-align: right; }
 .cell-error { margin: 2px 0 0; font-size: 12px; color: var(--danger); }

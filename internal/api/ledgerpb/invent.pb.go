@@ -260,9 +260,9 @@ type InventLine struct {
 	Account *AccountRef `protobuf:"bytes,5,opt,name=account,proto3" json:"account,omitempty"`
 	// Валюта счета остатка; пусто, если счет не задан.
 	Currency *Currency `protobuf:"bytes,6,opt,name=currency,proto3" json:"currency,omitempty"`
-	// Аналитика строки (только у поступления и списания); пусто (id = 0), если не задана. При разноске проводки строки
-	// получают объединение аналитики журнала и строки (при совпадении аналитики значение строки заменяет значение
-	// журнала).
+	// Аналитика строки (у поступления, списания и корректировки); пусто (id = 0), если не задана. При разноске
+	// проводки строки (по счету склада и парная) получают аналитику счета, журнала и строки (при совпадении аналитики
+	// значение строки заменяет значение журнала, а оно - значение счета).
 	AnalyticSet   *AnalyticSetRef `protobuf:"bytes,7,opt,name=analytic_set,json=analyticSet,proto3" json:"analytic_set,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -349,8 +349,9 @@ func (x *InventLine) GetAnalyticSet() *AnalyticSetRef {
 
 // InventJournal - складской журнал со строками, по порядку ввода (id). Поля from_* / to_* зависят от операции;
 // неиспользуемые пусты (id = 0, валюта пуста).
-// Набор аналитик журнала ставится во все проводки разноски; у поступления и списания проводки строки получают
-// объединение набора журнала и аналитики строки (InventLine.analytic_set).
+// Набор аналитик журнала попадает во все проводки разноски поверх набора по умолчанию счета проводки; у поступления,
+// списания и корректировки проводки строки (по счету склада и парная) получают поверх него аналитику строки
+// (InventLine.analytic_set).
 // Поступление ("income"): to_location - склад; from_account/from_currency - парный (балансирующий) счет, кредит.
 // Списание ("writeoff"): from_location - склад; to_account/to_currency - парный счет, дебет.
 // Перемещение ("transfer"): источник - from_location, получатель - to_location (оба обязательны, могут совпадать);
@@ -358,7 +359,7 @@ func (x *InventLine) GetAnalyticSet() *AnalyticSetRef {
 // Корректировка ("correction"): from_location - единственный склад документа (to_location пусто либо равно
 // from_location); from_account/from_currency - парный счет излишков, кредит; to_account/to_currency - парный счет
 // недостач, дебет (парный счет обязателен, только если есть строки своего направления; если заданы оба, их валюты
-// совпадают); analytic_set (необязателен) попадает в парные проводки; qty, amount строк, lines_sum и amount_sum
+// совпадают); analytic_set (необязателен) попадает во все проводки; qty, amount строк, lines_sum и amount_sum
 // хранятся и отдаются со своим знаком.
 type InventJournal struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -643,7 +644,7 @@ type InventLineInput struct {
 	ItemId int64                  `protobuf:"varint,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
 	Qty    int64                  `protobuf:"varint,2,opt,name=qty,proto3" json:"qty,omitempty"`
 	Amount int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"`
-	// Аналитика строки; 0 - не задана. Допустима только у поступления и списания (иначе - нарушение
+	// Аналитика строки; 0 - не задана. Допустима у поступления, списания и корректировки (у перемещения - нарушение
 	// error.invent_field_unused поля "lines[i].analytic_set_id"); неизвестный id - нарушение
 	// error.invent_line_analytic_set_unknown того же поля.
 	AnalyticSetId int64 `protobuf:"varint,4,opt,name=analytic_set_id,json=analyticSetId,proto3" json:"analytic_set_id,omitempty"`
@@ -945,15 +946,17 @@ func (x *InventJournalIdRequest) GetId() int64 {
 // InventJournalResult - итог создания/изменения/разноски/отмены: журнал в актуальном виде либо нарушения.
 // Поля нарушений: "date_time", "operation_id", "analytic_set_id", "currency_id", "from_location_id" /
 // "to_location_id", "from_account_id" / "to_account_id" (парные счета), "amount_sum", "lines" (журнал в целом),
-// "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" (i - номер строки в отправленном списке, с 0), "id"
-// (журнал в целом). Ключи (параметры в скобках):
+// "lines[i].item_id" / "lines[i].qty" / "lines[i].amount" / "lines[i].analytic_set_id" (i - номер строки в
+// отправленном списке, с 0), "id" (журнал в целом). Ключи (параметры в скобках):
 // error.invent_date_invalid, error.invent_operation_unknown {id}, error.invent_analytic_set_unknown {id},
 // error.invent_currency_unknown {id}, error.invent_location_required (поле склада), error.invent_location_unknown
 // {id}, error.location_account_required (поле склада без счета), error.invent_field_unused (неиспользуемое операцией
 // поле непусто), error.invent_account_unknown {id}, error.invent_account_invalid {id} (виртуальный или торговый
 // счет), error.invent_item_unknown {id}, error.invent_item_service {id} (услуга в строке), error.invent_posted
 // (изменение или удаление разнесенного журнала), error.invent_already_posted и error.invent_not_posted (разноска и
-// отмена, поле "id"), error.invent_currencies_too_many {currencies} (поле парного счета).
+// отмена, поле "id"), error.invent_currencies_too_many {currencies} (поле парного счета),
+// error.account_analytic_conflict {account, value, allowed} (при разноске: значение аналитики вне области набора счета
+// проводки; поле набора журнала или строки).
 // Поступление и списание при разноске: error.invent_lines_required, error.invent_header_account_required (парный
 // счет не задан: поле from_account_id у поступления, to_account_id у списания), error.invent_qty_invalid (qty <= 0),
 // error.invent_amount_invalid (amount < 0), error.invent_amount_sum_required (вторая валюта есть, сумма строк > 0, а

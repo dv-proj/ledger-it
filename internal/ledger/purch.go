@@ -63,8 +63,8 @@ type PurchLine struct {
 	// нулевой ID - не найден. ExpenseBase - действующий счет расходов группы, из которого он подобран (нулевой ID - у
 	// группы и ее предков не задан).
 	ExpenseAccount, ExpenseBase InventAccount
-	// AnalyticSet - аналитика строки; нулевой ID - не задана. Проводки строки получают объединение набора шапки и
-	// набора строки (MergeAnalyticSets).
+	// AnalyticSet - аналитика строки; нулевой ID - не задана. Для проводок строки она - самый сильный источник
+	// итоговой аналитики (EntryAnalytic).
 	AnalyticSet AnalyticSetRef
 }
 

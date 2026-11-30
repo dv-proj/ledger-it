@@ -493,7 +493,7 @@ func TestInventWithRealShell(t *testing.T) {
 	if woPosted.Journal == nil || !woPosted.Journal.Posted {
 		t.Fatalf("writeoff posted = %+v", woPosted)
 	}
-	if found, auto, ok, op, n, _ := findBatch(stock, woPosted.Journal.LedgerBatchID); !found || !auto || !ok || op != "invent_writeoff" || n != 3 {
+	if found, auto, ok, op, n, _ := findBatch(stock, woPosted.Journal.LedgerBatchID); !found || !auto || !ok || op != "invent_writeoff" || n != 4 {
 		t.Errorf("writeoff batch: found %v, auto %v, posted %v, %s, %d lines", found, auto, ok, op, n)
 	}
 	// Остатка на второе списание не хватает: нарушение, журнал остается неразнесенным.

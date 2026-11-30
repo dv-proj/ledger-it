@@ -182,21 +182,25 @@ func TestInventPairPost(t *testing.T) {
 		entries []string
 	}{
 		"income one currency": {j: pairJournal(InventIncomeOperation, "USD", usd, usd2, 0, iline(5, 2, 100), iline(6, 3, 50)),
-			entries: []string{"2:-150:0:from_account_id:-1", "1:100:2:to_location_id:0", "1:50:3:to_location_id:1"}},
+			entries: []string{"2:-100:0:from_account_id:0", "2:-50:0:from_account_id:1", "1:100:2:to_location_id:0",
+				"1:50:3:to_location_id:1"}},
 		// Поступление в валюте склада, парный счет в EUR: amount_sum - в EUR, торговые проводки.
 		"income pair in EUR": {j: pairJournal(InventIncomeOperation, "USD", usd, eur, 120, iline(5, 2, 100), iline(6, 3, 50)),
-			entries: []string{"3:-120:0:from_account_id:-1", "1:100:2:to_location_id:0", "1:50:3:to_location_id:1",
-				"92:120:0:from_account_id:-1", "91:-150:0:currency_id:-1"}},
+			entries: []string{"3:-80:0:from_account_id:0", "3:-40:0:from_account_id:1", "1:100:2:to_location_id:0",
+				"1:50:3:to_location_id:1", "92:120:0:from_account_id:-1", "91:-150:0:currency_id:-1"}},
 		// Поступление в валюте парного счета, склад в EUR: строки получают доли amount_sum (остаток - наибольшей строке).
 		"income stock in EUR": {j: pairJournal(InventIncomeOperation, "USD", eur, usd, 100, iline(5, 1, 50), iline(6, 1, 100), iline(7, 1, 50)),
-			entries: []string{"1:-200:0:from_account_id:-1", "3:25:1:to_location_id:0", "3:50:1:to_location_id:1",
-				"3:25:1:to_location_id:2", "92:-100:0:to_location_id:-1", "91:200:0:currency_id:-1"}},
+			entries: []string{"1:-50:0:from_account_id:0", "1:-100:0:from_account_id:1", "1:-50:0:from_account_id:2",
+				"3:25:1:to_location_id:0", "3:50:1:to_location_id:1", "3:25:1:to_location_id:2", "92:-100:0:to_location_id:-1",
+				"91:200:0:currency_id:-1"}},
 		"income allocation remainder": {j: pairJournal(InventIncomeOperation, "USD", eur, usd, 10, iline(5, 1, 1), iline(6, 1, 1), iline(7, 1, 1)),
-			entries: []string{"1:-3:0:from_account_id:-1", "3:4:1:to_location_id:0", "3:3:1:to_location_id:1",
-				"3:3:1:to_location_id:2", "92:-10:0:to_location_id:-1", "91:3:0:currency_id:-1"}},
+			entries: []string{"1:-1:0:from_account_id:0", "1:-1:0:from_account_id:1", "1:-1:0:from_account_id:2",
+				"3:4:1:to_location_id:0", "3:3:1:to_location_id:1", "3:3:1:to_location_id:2", "92:-10:0:to_location_id:-1",
+				"91:3:0:currency_id:-1"}},
 		// Журнал в RUB, склад и пара в USD: все проводки в USD (доли amount_sum), торговых нет.
 		"income other journal currency": {j: pairJournal(InventIncomeOperation, "RUB", usd, usd2, 30, iline(5, 1, 1000), iline(6, 1, 2000)),
-			entries: []string{"2:-30:0:from_account_id:-1", "1:10:1:to_location_id:0", "1:20:1:to_location_id:1"}},
+			entries: []string{"2:-10:0:from_account_id:0", "2:-20:0:from_account_id:1", "1:10:1:to_location_id:0",
+				"1:20:1:to_location_id:1"}},
 		"income three currencies": {j: pairJournal(InventIncomeOperation, "USD", eur, rub, 10, iline(5, 1, 1)),
 			vs: [][2]string{{"from_account_id", KeyInventCurrenciesTooMany}}},
 		"income amount_sum required": {j: pairJournal(InventIncomeOperation, "USD", usd, eur, 0, iline(5, 1, 1)),
@@ -209,14 +213,21 @@ func TestInventPairPost(t *testing.T) {
 		"income bad lines": {j: pairJournal(InventIncomeOperation, "USD", usd, usd2, 0, iline(5, 0, -1)),
 			vs: [][2]string{{"lines[0].qty", KeyInventQtyInvalid}, {"lines[0].amount", KeyInventAmountInvalid}}},
 		"writeoff one currency": {j: pairJournal(InventWriteoffOperation, "USD", usd, usd2, 0, iline(5, 2, 100), iline(6, 3, 0)),
-			entries: []string{"2:100:0:to_account_id:-1", "1:-100:-2:from_location_id:0", "1:0:-3:from_location_id:1"}},
+			entries: []string{"2:100:0:to_account_id:0", "2:0:0:to_account_id:1", "1:-100:-2:from_location_id:0",
+				"1:0:-3:from_location_id:1"}},
 		// Списание на парный счет в EUR: дебет пары на amount_sum, торговые проводки.
 		"writeoff pair in EUR": {j: pairJournal(InventWriteoffOperation, "USD", usd, eur, 80, iline(5, 2, 100)),
-			entries: []string{"3:80:0:to_account_id:-1", "1:-100:-2:from_location_id:0", "92:-80:0:to_account_id:-1",
+			entries: []string{"3:80:0:to_account_id:0", "1:-100:-2:from_location_id:0", "92:-80:0:to_account_id:-1",
 				"91:100:0:from_location_id:-1"}},
+		// Списание двух строк на пару в EUR: парные проводки - доли amount_sum, в сумме - amount_sum.
+		"writeoff pair in EUR, per line": {j: pairJournal(InventWriteoffOperation, "USD", usd, eur, 80, iline(5, 2, 100),
+			iline(6, 1, 0), iline(7, 1, 300)),
+			entries: []string{"3:20:0:to_account_id:0", "3:0:0:to_account_id:1", "3:60:0:to_account_id:2",
+				"1:-100:-2:from_location_id:0", "1:0:-1:from_location_id:1", "1:-300:-1:from_location_id:2",
+				"92:-80:0:to_account_id:-1", "91:400:0:from_location_id:-1"}},
 		// Сохраненная валюта списания устарела: разноска берет валюту склада.
 		"writeoff stale currency": {j: pairJournal(InventWriteoffOperation, "RUB", usd, usd2, 0, iline(5, 1, 7)),
-			entries: []string{"2:7:0:to_account_id:-1", "1:-7:-1:from_location_id:0"}},
+			entries: []string{"2:7:0:to_account_id:0", "1:-7:-1:from_location_id:0"}},
 	} {
 		p, vs := InventPostViolations(tc.j)
 		if got := violationPairs(vs); !reflect.DeepEqual(got, tc.vs) {
@@ -226,7 +237,7 @@ func TestInventPairPost(t *testing.T) {
 		if len(vs) > 0 {
 			continue
 		}
-		entries := InventEntries(tc.j, p, trading, nil)
+		entries := InventEntries(tc.j, p, trading)
 		if got := entryCodes(entries); !reflect.DeepEqual(got, tc.entries) {
 			t.Errorf("%s: entries = %v, want %v", name, got, tc.entries)
 		}
@@ -243,8 +254,9 @@ func TestInventPairPost(t *testing.T) {
 				t.Errorf("%s: entry without the journal analytic set: %+v", name, e)
 			}
 		}
-		if !entries[0].Pair || entries[1].LocationID != 3 {
-			t.Errorf("%s: entry details %+v / %+v", name, entries[0], entries[1])
+		if n := len(tc.j.Lines); !entries[0].Pair || entries[n-1].Line != n-1 || !entries[n-1].Pair || entries[n].Pair ||
+			entries[n].LocationID != 3 {
+			t.Errorf("%s: entry details %+v / %+v", name, entries[0], entries[n])
 		}
 	}
 	// Склад не выбран (у поступления его отсутствие ловит проверка при сохранении).
@@ -255,24 +267,27 @@ func TestInventPairPost(t *testing.T) {
 	}
 }
 
-// Поле журнала для нарушения проводки: строка, набор аналитик любой проводки, склад, торговые проводки.
+// Поле журнала для нарушения проводки: строка, набор аналитик любой проводки, парный счет, склад, торговые проводки.
 func TestInventFieldOf(t *testing.T) {
 	usd, eur := invAcc(1, "USD"), invAcc(3, "EUR")
 	j := pairJournal(InventIncomeOperation, "USD", usd, eur, 50, iline(5, 1, 10), iline(6, 1, 20))
 	p, _ := InventPostViolations(j)
-	entries := InventEntries(j, p, TradingAccounts{H: 91, X: 92}, nil)
+	// Парные проводки строк 0 и 1, проводки склада строк 0 и 1, торговые X и H.
+	entries := InventEntries(j, p, TradingAccounts{H: 91, X: 92})
 	for field, want := range map[string]string{
 		"lines[0].analytic_set_id": "analytic_set_id",
 		"lines[0].account_id":      "from_account_id",
-		"lines[1].item_id":         "lines[0].item_id",
-		"lines[2].qty":             "lines[1].qty",
-		"lines[2].amount":          "lines[1].amount",
-		"lines[2].location_id":     "to_location_id",
-		"lines[1].account_id":      "to_location_id",
-		"lines[1].analytic_set_id": "analytic_set_id",
-		"lines[3].account_id":      "from_account_id",
-		"lines[4].amount":          "currency_id",
-		"lines[5].account_id":      "",
+		"lines[1].amount":          "from_account_id",
+		"lines[2].item_id":         "lines[0].item_id",
+		"lines[3].qty":             "lines[1].qty",
+		"lines[3].amount":          "lines[1].amount",
+		"lines[3].location_id":     "to_location_id",
+		"lines[2].account_id":      "to_location_id",
+		"lines[2].analytic_set_id": "analytic_set_id",
+		"lines[4].account_id":      "from_account_id",
+		"lines[5].amount":          "currency_id",
+		"lines[5].analytic_set_id": "analytic_set_id",
+		"lines[6].account_id":      "",
 		"lines[x].account_id":      "",
 		"date_time":                "",
 	} {
@@ -280,7 +295,7 @@ func TestInventFieldOf(t *testing.T) {
 			t.Errorf("%s: field = %q, want %q", field, got, want)
 		}
 	}
-	if lines := InventBatchLines(entries); len(lines) != len(entries) || lines[1].ItemID != 5 {
+	if lines := InventBatchLines(entries); len(lines) != len(entries) || lines[2].ItemID != 5 {
 		t.Errorf("batch lines = %+v", lines)
 	}
 }
@@ -299,8 +314,9 @@ func TestInventViolationParams(t *testing.T) {
 	}
 }
 
-// Наборы аналитик строк журнала: у поступления и списания проводки строк получают объединенный набор строки, парная и
-// торговые - набор журнала; у перемещения и корректировки аналитика строк - неиспользуемое поле.
+// Наборы аналитик строк журнала: у поступления, списания и корректировки нарушения набора проводок строки (по счету
+// склада и парных) с собственным набором относятся к набору строки, остальных - к набору журнала; у перемещения
+// аналитика строк - неиспользуемое поле, нарушения набора проводок - на склад проводки.
 func TestInventLineAnalyticSets(t *testing.T) {
 	usd, eur := invAcc(1, "USD"), invAcc(3, "EUR")
 	own := iline(5, 1, 10)
@@ -314,40 +330,48 @@ func TestInventLineAnalyticSets(t *testing.T) {
 		if len(vs) != 0 {
 			t.Fatalf("%s: violations %v", op, vs)
 		}
-		entries := InventEntries(j, p, TradingAccounts{H: 91, X: 92}, []AnalyticSetID{80, 7})
-		got := make([]AnalyticSetID, len(entries))
-		for i, e := range entries {
-			got[i] = e.AnalyticSetID
-		}
-		if want := []AnalyticSetID{7, 80, 7, 7, 7}; !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: analytic sets = %v, want %v", op, got, want)
-		}
-		for field, want := range map[string]string{
-			"lines[0].analytic_set_id": "analytic_set_id",
-			"lines[1].analytic_set_id": "lines[0].analytic_set_id",
-			"lines[2].analytic_set_id": "analytic_set_id",
-			"lines[3].analytic_set_id": "analytic_set_id",
-		} {
+		// Парные проводки строк 0 и 1, проводки склада строк 0 и 1, торговые.
+		entries := InventEntries(j, p, TradingAccounts{H: 91, X: 92})
+		for k, want := range []string{"lines[0].analytic_set_id", "analytic_set_id", "lines[0].analytic_set_id",
+			"analytic_set_id", "analytic_set_id", "analytic_set_id"} {
+			field := fmt.Sprintf("lines[%d].analytic_set_id", k)
 			if got := InventFieldOf(Violation{Field: field}, entries); got != want {
 				t.Errorf("%s: %s: field = %q, want %q", op, field, got, want)
 			}
 		}
 	}
-	tr := InventJournal{Operation: InventOperation{ID: InventTransferOperation}, Lines: []InventLine{own}}
+	cor := correctionJournal(usd, invAcc(2, "USD"), 0, own, iline(6, -1, -20))
+	if got := InventLineAnalyticSets(cor); !reflect.DeepEqual(got, []AnalyticSetID{8, 0}) {
+		t.Errorf("correction line sets = %v", got)
+	}
+	p, _ := InventPostViolations(cor)
+	// Проводки склада строк 0 и 1, парные строк 0 и 1.
+	entries := InventEntries(cor, p, TradingAccounts{})
+	for k, want := range []string{"lines[0].analytic_set_id", "analytic_set_id", "lines[0].analytic_set_id", "analytic_set_id"} {
+		field := fmt.Sprintf("lines[%d].analytic_set_id", k)
+		if got := InventFieldOf(Violation{Field: field}, entries); got != want {
+			t.Errorf("correction: %s: field = %q, want %q", field, got, want)
+		}
+	}
+	tr := transferJournal(invAcc(1, "USD"), invAcc(2, "USD"), 0, own)
 	if got := InventLineAnalyticSets(tr); got != nil {
 		t.Errorf("transfer line sets = %v", got)
 	}
-	line := []InventLineInput{{ItemID: 5, Qty: 1, Amount: 1, AnalyticSetID: 8}}
-	for _, in := range []InventInput{
-		{DateTime: 20260101000000, OperationID: InventTransferOperation, FromLocationID: 1, ToLocationID: 2, Lines: line},
-		{DateTime: 20260101000000, OperationID: InventCorrectionOperation, FromLocationID: 1, Lines: line},
-	} {
-		want := [][2]string{{"lines[0].analytic_set_id", KeyInventFieldUnused}}
-		if got := violationPairs(InventInputViolations(in)); !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: violations = %v, want %v", in.OperationID, got, want)
+	p, _ = InventPostViolations(tr)
+	entries = InventEntries(tr, p, TradingAccounts{})
+	for k, want := range []string{"from_location_id", "to_location_id"} {
+		field := fmt.Sprintf("lines[%d].analytic_set_id", k)
+		if got := InventFieldOf(Violation{Field: field}, entries); got != want {
+			t.Errorf("transfer: %s: field = %q, want %q", field, got, want)
 		}
 	}
-	for _, op := range []InventOperationID{InventIncomeOperation, InventWriteoffOperation} {
+	line := []InventLineInput{{ItemID: 5, Qty: 1, Amount: 1, AnalyticSetID: 8}}
+	in := InventInput{DateTime: 20260101000000, OperationID: InventTransferOperation, FromLocationID: 1, ToLocationID: 2, Lines: line}
+	want := [][2]string{{"lines[0].analytic_set_id", KeyInventFieldUnused}}
+	if got := violationPairs(InventInputViolations(in)); !reflect.DeepEqual(got, want) {
+		t.Errorf("transfer: violations = %v, want %v", got, want)
+	}
+	for _, op := range []InventOperationID{InventIncomeOperation, InventWriteoffOperation, InventCorrectionOperation} {
 		in := InventInput{DateTime: 20260101000000, OperationID: op, FromLocationID: 1, ToLocationID: 1, Lines: line}
 		if op == InventIncomeOperation {
 			in.FromLocationID = 0
@@ -360,5 +384,92 @@ func TestInventLineAnalyticSets(t *testing.T) {
 	}
 	if v := InventLineAnalyticSetUnknown(1, 5); v.Field != "lines[1].analytic_set_id" || v.Key != KeyInventLineAnalyticSetUnknown {
 		t.Errorf("violation = %+v", v)
+	}
+}
+
+// tD и tD2 - значения второй аналитики (без проверки иерархии).
+var (
+	tD  = AnalyticValue{AnalyticValueRow: AnalyticValueRow{ID: 10, Analytic: 2, Lft: 1, Rgt: 2, FullCode: "D", Name: "d"}}
+	tD2 = AnalyticValue{AnalyticValueRow: AnalyticValueRow{ID: 11, Analytic: 2, Lft: 3, Rgt: 4, FullCode: "D2", Name: "d2"}}
+)
+
+// docAccounts возвращает счета с наборами по умолчанию для DocAnalytics.
+func docAccounts(sets map[AccountID]AnalyticSet) map[AccountID]DocAccount {
+	res := map[AccountID]DocAccount{}
+	for id, s := range sets {
+		res[id] = DocAccount{AccountRef: AccountRef{ID: id, FullCode: fmt.Sprintf("A%d", id)}, Set: s}
+	}
+	return res
+}
+
+// entryValues возвращает значения итоговой аналитики каждой проводки.
+func entryValues(sets [][]AnalyticPair) [][]AnalyticValueID {
+	res := make([][]AnalyticValueID, len(sets))
+	for i, s := range sets {
+		res[i] = tValues(s)
+	}
+	return res
+}
+
+// Итоговая аналитика проводок журнала: основа - набор счета проводки (у торговых нет), поверх набор журнала, у
+// проводок строки (склада и парных) затем набор строки; значение вне области счета с проверкой иерархии - нарушение на
+// поле, откуда оно взято; у перемещения - только наборы счетов.
+func TestInventEntryAnalytics(t *testing.T) {
+	usd, eur := invAcc(1, "USD"), invAcc(3, "EUR")
+	accounts := docAccounts(map[AccountID]AnalyticSet{1: tSet(tRoot), 3: tSet(tD)})
+	j := pairJournal(InventIncomeOperation, "USD", usd, eur, 50, iline(5, 1, 10), iline(6, 1, 20))
+	p, _ := InventPostViolations(j)
+	// Парные проводки строк 0 и 1 (счет 3), проводки склада строк 0 и 1 (счет 1), торговые X и H.
+	entries := InventEntries(j, p, TradingAccounts{H: 91, X: 92})
+	if got := InventEntryAccounts(entries); !reflect.DeepEqual(got, []AccountID{3, 3, 1, 1}) {
+		t.Errorf("entry accounts = %v", got)
+	}
+	for name, tc := range map[string]struct {
+		header AnalyticSet
+		lines  []AnalyticSet
+		want   [][]AnalyticValueID
+		vs     []string
+	}{
+		"account defaults": {lines: []AnalyticSet{{}, {}},
+			want: [][]AnalyticValueID{{tD.ID}, {tD.ID}, {tRoot.ID}, {tRoot.ID}, nil, nil}},
+		"line overrides": {lines: []AnalyticSet{tSet(tChild), {}},
+			want: [][]AnalyticValueID{{tD.ID, tChild.ID}, {tD.ID}, {tChild.ID}, {tRoot.ID}, nil, nil}},
+		"header and line": {header: tSet(tD2), lines: []AnalyticSet{tSet(tChild), {}},
+			want: [][]AnalyticValueID{{tD2.ID, tChild.ID}, {tD2.ID}, {tChild.ID, tD2.ID}, {tRoot.ID, tD2.ID}, {tD2.ID}, {tD2.ID}}},
+		// Значение журнала вне области счета склада - на поле журнала (строка 0 перекрывает его своим значением,
+		// тоже вне области - на поле строки).
+		"hierarchy": {header: tSet(tOther), lines: []AnalyticSet{tSet(tOther), {}},
+			vs: []string{"lines[0].analytic_set_id " + KeyAccountAnalyticConflict, "analytic_set_id " + KeyAccountAnalyticConflict}},
+	} {
+		sets, vs := InventEntryAnalytics(j, entries, DocAnalytics{Header: tc.header, Lines: tc.lines, Accounts: accounts,
+			CheckHierarchy: tCheck})
+		if got := analyticFieldKeys(vs); !reflect.DeepEqual(got, tc.vs) {
+			t.Errorf("%s: violations = %v, want %v", name, got, tc.vs)
+		}
+		if tc.want != nil && !reflect.DeepEqual(entryValues(sets), tc.want) {
+			t.Errorf("%s: values = %v, want %v", name, entryValues(sets), tc.want)
+		}
+	}
+
+	// Корректировка: набор строки - в проводке склада и в парной проводке строки.
+	cor := correctionJournal(invAcc(4, "USD"), invAcc(2, "USD"), 0, iline(5, 1, 10), iline(6, -1, -20))
+	p, _ = InventPostViolations(cor)
+	// Проводки склада 9 строк 0 и 1, парные строк 0 (счет 4) и 1 (счет 2).
+	entries = InventEntries(cor, p, TradingAccounts{})
+	sets, vs := InventEntryAnalytics(cor, entries, DocAnalytics{Header: tSet(tD2), Lines: []AnalyticSet{tSet(tChild), {}},
+		Accounts: docAccounts(map[AccountID]AnalyticSet{9: tSet(tRoot)}), CheckHierarchy: tCheck})
+	if want := [][]AnalyticValueID{{tChild.ID, tD2.ID}, {tRoot.ID, tD2.ID}, {tD2.ID, tChild.ID}, {tD2.ID}}; len(vs) != 0 ||
+		!reflect.DeepEqual(entryValues(sets), want) {
+		t.Errorf("correction: values = %v, want %v (violations %v)", entryValues(sets), want, vs)
+	}
+
+	// Перемещение: наборы документа не участвуют, проводки получают наборы своих счетов.
+	tr := transferJournal(invAcc(1, "USD"), invAcc(3, "USD"), 0, iline(5, 1, 10))
+	p, _ = InventPostViolations(tr)
+	entries = InventEntries(tr, p, TradingAccounts{})
+	sets, vs = InventEntryAnalytics(tr, entries, DocAnalytics{Header: tSet(tOther), Lines: []AnalyticSet{tSet(tOther)},
+		Accounts: accounts, CheckHierarchy: tCheck})
+	if want := [][]AnalyticValueID{{tRoot.ID}, {tD.ID}}; len(vs) != 0 || !reflect.DeepEqual(entryValues(sets), want) {
+		t.Errorf("transfer: values = %v, want %v (violations %v)", entryValues(sets), want, vs)
 	}
 }

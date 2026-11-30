@@ -26,6 +26,7 @@ const editor = ref<{ analytic?: Analytic } | null>(null)
 const columns = [
   {key: 'code', defaultWidth: 160, minWidth: 40},
   {key: 'name', defaultWidth: 320, minWidth: 40},
+  {key: 'check_hierarchy', defaultWidth: 140, minWidth: 40},
 ]
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('analytics', columns)
 
@@ -109,6 +110,7 @@ function onTableKeydown(e: KeyboardEvent): void {
           <tr>
             <th class="resizable">{{ t('analytics.column.code') }}<span class="col-resizer" v-bind="resizerProps('code')"/></th>
             <th class="resizable">{{ t('analytics.column.name') }}<span class="col-resizer" v-bind="resizerProps('name')"/></th>
+            <th class="resizable mark" :title="t('analytics.hint.check_hierarchy')">{{ t('analytics.field.check_hierarchy') }}<span class="col-resizer" v-bind="resizerProps('check_hierarchy')"/></th>
           </tr>
           </thead>
           <tbody>
@@ -116,9 +118,10 @@ function onTableKeydown(e: KeyboardEvent): void {
               @click="list.select(a.id)" @dblclick="list.select(a.id); openEdit()">
             <td>{{ a.code }}</td>
             <td>{{ a.name }}</td>
+            <td class="mark" data-test="check-hierarchy" :aria-label="a.check_hierarchy ? t('analytics.field.check_hierarchy') : undefined">{{ a.check_hierarchy ? '✓' : '' }}</td>
           </tr>
           <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
-            <td colspan="2">{{ t('analytics.empty') }}</td>
+            <td colspan="3">{{ t('analytics.empty') }}</td>
           </tr>
           </tbody>
         </table>
@@ -144,5 +147,6 @@ th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidd
 th { position: sticky; top: 0; background: var(--chrome-bg); }
 tbody tr { cursor: default; }
 tbody tr.selected { background: var(--hover); }
+.mark { text-align: center; }
 tbody tr.empty td { color: var(--text-disabled); text-align: center; }
 </style>

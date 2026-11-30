@@ -12,7 +12,7 @@ vi.mock('@/api/rpc', () => ({
 }))
 
 const an = (id: string, sort: string): Analytic => ({id, code: `A${id}`, name: `Name ${id}`, sort_order: sort, check_hierarchy: false})
-const list = [an('1', '1'), an('2', '2'), an('3', '3')]
+const list = [an('1', '1'), an('2', '2'), {...an('3', '3'), check_hierarchy: true}]
 
 describe('AnalyticsDialog', () => {
   beforeEach(() => {
@@ -33,7 +33,8 @@ describe('AnalyticsDialog', () => {
   it('lists analytics in server order with the buttons', async () => {
     const w = await mountDialog()
     expect(w.find('.dialog-title-text').text()).toBe('Analytic groups')
-    expect(w.findAll('tbody tr').map((r) => r.findAll('td').map((c) => c.text()))).toEqual([['A1', 'Name 1'], ['A2', 'Name 2'], ['A3', 'Name 3']])
+    expect(w.findAll('tbody tr').map((r) => r.findAll('td').map((c) => c.text()))).toEqual([['A1', 'Name 1', ''], ['A2', 'Name 2', ''], ['A3', 'Name 3', '✓']])
+    expect(w.findAll('thead th').map((c) => c.text())).toContain('Check hierarchy')
     expect(w.findAll('footer button').map((b) => b.text())).toEqual(['New', 'Edit', 'Delete', 'Up', 'Down', 'Refresh', 'Close'])
     // Первая аналитика выбрана: выше ее не поднять
     expect(w.find('[data-test=move-up]').attributes('disabled')).toBeDefined()

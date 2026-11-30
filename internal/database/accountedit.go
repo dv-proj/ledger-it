@@ -338,6 +338,9 @@ func updateAccount(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.A
 			return 0, nil, fmt.Errorf("update full code of account %d: %w", n.ID, err)
 		}
 	}
+	if err = sortChildrenByCode(ctx, tx, tableAccounts, int64(in.Parent)); err != nil {
+		return 0, nil, err
+	}
 	return cur.ID, nil, nil
 }
 

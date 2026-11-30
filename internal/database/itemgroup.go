@@ -299,6 +299,9 @@ func insertItemGroup(ctx context.Context, tx *sql.Tx, in ledger.ItemGroupInput) 
 	if err != nil {
 		return 0, fmt.Errorf("get item group id: %w", err)
 	}
+	if err = sortChildrenByCode(ctx, tx, tableItemGroups, int64(in.Parent)); err != nil {
+		return 0, err
+	}
 	return ledger.ItemGroupID(id), nil
 }
 
@@ -323,7 +326,7 @@ func updateItemGroup(ctx context.Context, tx *sql.Tx, cur itemGroupNode, in ledg
 			return fmt.Errorf("update full code of item group %d: %w", n.ID, err)
 		}
 	}
-	return nil
+	return sortChildrenByCode(ctx, tx, tableItemGroups, int64(in.Parent))
 }
 
 // DeleteItemGroup удаляет группу без подгрупп и без номенклатуры и закрывает дыру в нумерации вложенных

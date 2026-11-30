@@ -462,14 +462,17 @@ func TestPostInventJournalSameCurrency(t *testing.T) {
 	if b.DateTime != inventDT || b.Notes != "№"+itoa(int64(j.ID))+" receipt" || b.Operation.ID != ledger.InventIncome || !b.Operation.IsAuto || !b.Posted {
 		t.Errorf("batch = %+v", b)
 	}
-	if want := []string{"ASSET: -1500", "ASSET2: 1000", "ASSET2: 500"}; !reflect.DeepEqual(lineCodes(b), want) {
+	// Парные проводки - по одной на строку, затем проводки строк по счету склада.
+	if want := []string{"ASSET: -1000", "ASSET: -500", "ASSET2: 1000", "ASSET2: 500"}; !reflect.DeepEqual(lineCodes(b), want) {
 		t.Errorf("lines = %v, want %v", lineCodes(b), want)
 	}
 	// Набор аналитик журнала - во всех проводках разноски.
-	if b.Lines[0].AnalyticSet.ID != cp || b.Lines[0].Item.ID != 0 || b.Lines[0].Location.ID != 0 || b.Lines[0].Qty != 0 {
-		t.Errorf("header line = %+v", b.Lines[0])
+	for _, l := range b.Lines[:2] {
+		if l.AnalyticSet.ID != cp || l.Item.ID != 0 || l.Location.ID != 0 || l.Qty != 0 {
+			t.Errorf("pair line = %+v", l)
+		}
 	}
-	for i, wantQty := range map[int]ledger.Quantity{1: 2, 2: 3} {
+	for i, wantQty := range map[int]ledger.Quantity{2: 2, 3: 3} {
 		l := b.Lines[i]
 		if l.Item.ID != env.item || l.Location.ID != env.main || l.Qty != wantQty || l.AnalyticSet.ID != cp {
 			t.Errorf("line %d = %+v", i, l)
@@ -526,13 +529,15 @@ func TestPostInventJournalTwoCurrencies(t *testing.T) {
 		t.Errorf("journal = %+v", j)
 	}
 	b := env.batchOf(j.BatchID)
-	want := []string{"EUROS: -1350", "ASSET2: 1000", "ASSET2: 500", cTradingOf("EUR") + ": 1350", cTradingOf("USD") + ": -1500"}
+	// Парные проводки строк - доли amount_sum (в сумме 1350).
+	want := []string{"EUROS: -900", "EUROS: -450", "ASSET2: 1000", "ASSET2: 500", cTradingOf("EUR") + ": 1350",
+		cTradingOf("USD") + ": -1500"}
 	if !reflect.DeepEqual(lineCodes(b), want) {
 		t.Errorf("lines = %v, want %v", lineCodes(b), want)
 	}
-	if b.Lines[0].AccountIsTrading || !b.Lines[3].AccountIsTrading || !b.Lines[4].AccountIsTrading || b.Lines[3].Item.ID != 0 ||
-		b.Lines[3].AnalyticSet.ID != 0 {
-		t.Errorf("trading lines = %+v / %+v", b.Lines[3], b.Lines[4])
+	if b.Lines[0].AccountIsTrading || !b.Lines[4].AccountIsTrading || !b.Lines[5].AccountIsTrading || b.Lines[4].Item.ID != 0 ||
+		b.Lines[4].AnalyticSet.ID != 0 {
+		t.Errorf("trading lines = %+v / %+v", b.Lines[4], b.Lines[5])
 	}
 	for code, w := range map[string]int64{"EUROS": -1350, "ASSET2": 1500, cTradingOf("EUR"): 1350, cTradingOf("USD"): -1500, "ASSET": 0} {
 		if got := env.moved(b0, code); got != w {
@@ -560,7 +565,7 @@ func TestPostInventJournalLocationCurrency(t *testing.T) {
 		t.Fatalf("journal = %+v", j)
 	}
 	j = env.postJ(j.ID)
-	want := []string{"ASSET: -300", "STOCK_EUR: 33", "STOCK_EUR: 67", cTradingOf("EUR") + ": -100", cTradingOf("USD") + ": 300"}
+	want := []string{"ASSET: -100", "ASSET: -200", "STOCK_EUR: 33", "STOCK_EUR: 67", cTradingOf("EUR") + ": -100", cTradingOf("USD") + ": 300"}
 	if got := lineCodes(env.batchOf(j.BatchID)); !reflect.DeepEqual(got, want) {
 		t.Errorf("lines = %v, want %v", got, want)
 	}

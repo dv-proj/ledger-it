@@ -25,12 +25,15 @@ type InventPostPlan struct {
 	Shares []Amount
 	// Trading - проводки идут по счетам двух валют: нужна пара торговых проводок.
 	Trading bool
-	// HasSurplus и HasShortage - у корректировки есть действующие строки излишка и недостачи (для каждого направления
-	// создается своя парная проводка).
+	// HasSurplus и HasShortage - у корректировки есть действующие строки излишка и недостачи (парные счета излишков и
+	// недостач обязательны только при строках своего направления).
 	HasSurplus, HasShortage bool
-	// PairSurplus и PairShortage - суммы парных проводок корректировки (излишки: кредит from_account, недостачи:
+	// PairSurplus и PairShortage - итоги парных проводок корректировки (излишки: кредит from_account, недостачи:
 	// дебет to_account) в валюте парных счетов, неотрицательные.
 	PairSurplus, PairShortage Amount
+	// PairShares - суммы парных проводок корректировки по строкам (номер как в Lines; у недействующих строк 0):
+	// PairSurplus, распределенный по строкам-излишкам, и PairShortage - по строкам-недостачам (неотрицательные).
+	PairShares []Amount
 }
 
 // amountIn возвращает сумму проводки по счету в валюте cur: в валюте журнала - h, иначе (вторая валюта) - x.
@@ -174,12 +177,16 @@ type InventEntry struct {
 	// Field - поле журнала, к которому относятся нарушения счета и суммы проводки (склад, парный счет или поле
 	// валюты у торговой проводки).
 	Field string
-	// Line - номер строки журнала, из которой построена проводка; -1 - проводка шапки.
+	// Line - номер строки журнала, из которой построена проводка (у парной проводки - строка, которую она
+	// балансирует); -1 - торговая проводка.
 	Line int
-	// Pair - парная проводка (с набором аналитик журнала).
+	// Pair - парная проводка (по парному счету журнала).
 	Pair bool
-	// lineSet - у строки журнала Line есть собственный набор аналитик (нарушения набора проводки относятся к нему).
-	lineSet bool
+	// trading - торговая проводка: основы аналитики (набора по умолчанию счета) у нее нет.
+	trading bool
+	// setField - поле журнала, к которому относятся нарушения набора аналитик проводки: набор строки, если он у строки
+	// Line задан, иначе набор журнала; у перемещения (аналитики документа нет) - поле склада проводки.
+	setField string
 }
 
 // TradingAccounts - торговые счета валюты журнала (H) и второй валюты (X) для пары торговых проводок.
@@ -188,21 +195,22 @@ type TradingAccounts struct {
 }
 
 // InventEntries строит проводки операции главной книги для разноски журнала j по плану p (без нарушений):
-//   - поступление: кредит парного счета (сумма строк или amount_sum - по валюте счета) с набором аналитик журнала, на
-//     каждую строку дебет счета склада (amount строки или ее доля amount_sum) с номенклатурой, складом и количеством;
-//   - списание зеркально: дебет парного счета, кредит счета склада с отрицательным количеством;
+//   - поступление: сначала на каждую строку парная проводка - кредит парного счета (сумма строки или ее доля
+//     amount_sum - по валюте счета; у строки с нулевой суммой - нулевая проводка), затем на каждую строку дебет счета
+//     склада (amount строки или ее доля amount_sum) с номенклатурой, складом и количеством;
+//   - списание зеркально: дебет парного счета на каждую строку, затем кредит счета склада с отрицательным количеством;
 //   - перемещение: на каждую строку кредит счета склада-источника на -amount с номенклатурой, складом и -qty, затем
 //     на каждую строку дебет счета склада-получателя (amount или доля amount_sum) с +qty;
 //   - корректировка: см. inventCorrectionEntries.
 //
 // При счетах двух валют в конце - пара торговых проводок (валюта X, затем H), закрывающих небаланс каждой валюты.
-// Набор аналитик: у поступления и списания проводка строки i получает lineSets[i] - объединение набора журнала и набора
-// строки (MergeAnalyticSets), по одному на строку; парная и торговые проводки, а также все проводки перемещения и
-// корректировки - набор журнала.
-func InventEntries(j InventJournal, p InventPostPlan, trading TradingAccounts, lineSets []AnalyticSetID) []InventEntry {
+// Все проводки получают набор аналитик журнала; итоговую аналитику каждой проводки (InventEntryAnalytics) ставит слой
+// БД.
+func InventEntries(j InventJournal, p InventPostPlan, trading TradingAccounts) []InventEntry {
 	j.Currency = j.PostCurrency()
 	var entries []InventEntry
-	switch op := j.Operation.ID; {
+	op := j.Operation.ID
+	switch {
 	case op.isTransfer():
 		entries = inventTransferEntries(j, p)
 	case op.isCorrection():
@@ -213,20 +221,21 @@ func InventEntries(j InventJournal, p InventPostPlan, trading TradingAccounts, l
 	if p.Trading {
 		entries = appendInventTrading(entries, p, trading)
 	}
-	perLine := j.Operation.ID.HasLineAnalyticSet()
 	for i := range entries {
 		e := &entries[i]
-		e.AnalyticSetID = j.AnalyticSet.ID
-		if perLine && e.Line >= 0 && e.Line < len(lineSets) {
-			e.AnalyticSetID = lineSets[e.Line]
-			e.lineSet = e.Line < len(j.Lines) && j.Lines[e.Line].AnalyticSet.ID != 0
+		e.setField = e.Field
+		if op.HasAnalyticSet() {
+			e.AnalyticSetID, e.setField = j.AnalyticSet.ID, FieldInventAnalyticSet
+		}
+		if op.HasLineAnalyticSet() && e.Line >= 0 && e.Line < len(j.Lines) && j.Lines[e.Line].AnalyticSet.ID != 0 {
+			e.setField = LineAnalyticSetField(e.Line)
 		}
 	}
 	return entries
 }
 
 // InventLineAnalyticSets возвращает собственные наборы аналитик строк журнала j по порядку (0 - не задан); nil - у
-// операции журнала аналитики строк нет (перемещение, корректировка).
+// операции журнала аналитики строк нет (перемещение).
 func InventLineAnalyticSets(j InventJournal) []AnalyticSetID {
 	if !j.Operation.ID.HasLineAnalyticSet() {
 		return nil
@@ -236,6 +245,41 @@ func InventLineAnalyticSets(j InventJournal) []AnalyticSetID {
 		res[i] = l.AnalyticSet.ID
 	}
 	return res
+}
+
+// InventEntryAccounts возвращает счета проводок разноски entries (без торговых), чьи наборы по умолчанию нужны для
+// InventEntryAnalytics.
+func InventEntryAccounts(entries []InventEntry) []AccountID {
+	var res []AccountID
+	for _, e := range entries {
+		if !e.trading && e.AccountID != 0 {
+			res = append(res, e.AccountID)
+		}
+	}
+	return res
+}
+
+// InventEntryAnalytics возвращает итоговую аналитику каждой проводки разноски журнала j (номер как в entries) и
+// нарушения совместимости с наборами счетов (EntryAnalytic). Основа - набор по умолчанию счета проводки (у торговых
+// проводок основы нет); источники - набор журнала, затем у проводок строки (по счету склада и парных) - собственный
+// набор строки. У перемещения аналитики документа нет: проводки получают только наборы своих счетов. Нарушение
+// указывает на поле набора (журнала или строки), из которого взято значение.
+func InventEntryAnalytics(j InventJournal, entries []InventEntry, a DocAnalytics) ([][]AnalyticPair, []Violation) {
+	op := j.Operation.ID
+	if !op.HasAnalyticSet() {
+		a.Header = AnalyticSet{}
+	}
+	if !op.HasLineAnalyticSet() {
+		a.Lines = nil
+	}
+	refs := make([]entryRef, len(entries))
+	for k, e := range entries {
+		refs[k] = entryRef{account: e.AccountID, line: e.Line}
+		if e.trading {
+			refs[k].account = 0
+		}
+	}
+	return entryAnalytics(refs, a, FieldInventAnalyticSet)
 }
 
 // appendInventTrading добавляет к проводкам журнала пару торговых проводок, закрывающую небаланс валют.
@@ -249,8 +293,10 @@ func appendInventTrading(entries []InventEntry, p InventPostPlan, trading Tradin
 		}
 	}
 	return append(entries,
-		InventEntry{BatchLineInput: BatchLineInput{AccountID: trading.X, Amount: -sumX}, Currency: p.Second, Field: p.SecondField, Line: -1},
-		InventEntry{BatchLineInput: BatchLineInput{AccountID: trading.H, Amount: -sumH}, Currency: p.Currency, Field: p.CurrencyField, Line: -1})
+		InventEntry{BatchLineInput: BatchLineInput{AccountID: trading.X, Amount: -sumX}, Currency: p.Second,
+			Field: p.SecondField, Line: -1, trading: true},
+		InventEntry{BatchLineInput: BatchLineInput{AccountID: trading.H, Amount: -sumH}, Currency: p.Currency,
+			Field: p.CurrencyField, Line: -1, trading: true})
 }
 
 // share возвращает долю amount_sum строки i (0, если долей нет).
@@ -261,18 +307,21 @@ func (p InventPostPlan) share(i int) Amount {
 	return 0
 }
 
-// inventPairEntries строит проводки поступления и списания (см. InventEntries).
+// inventPairEntries строит проводки поступления и списания (см. InventEntries): сначала парные проводки строк, затем
+// проводки строк по счету склада.
 func inventPairEntries(j InventJournal, p InventPostPlan) []InventEntry {
 	op := j.Operation.ID
-	sign := Amount(1) // знак проводок строк: поступление - дебет (+), списание - кредит (-)
+	sign := Amount(1) // знак проводок строк по счету склада: поступление - дебет (+), списание - кредит (-)
 	if op.isWriteoff() {
 		sign = -1
 	}
 	pair, stock, loc := j.PairAccount(), j.StockAccount(), j.StockLocation().ID
-	entries := make([]InventEntry, 0, len(j.Lines)+3)
-	entries = append(entries, InventEntry{BatchLineInput: BatchLineInput{AccountID: pair.ID,
-		Amount: -sign * p.amountIn(pair.Currency.ID, p.LinesSum, p.AmountSum)},
-		Currency: pair.Currency.ID, Field: op.PairAccountField(), Line: -1, Pair: true})
+	entries := make([]InventEntry, 0, 2*len(j.Lines)+2)
+	for i, l := range j.Lines {
+		entries = append(entries, InventEntry{BatchLineInput: BatchLineInput{AccountID: pair.ID,
+			Amount: -sign * p.amountIn(pair.Currency.ID, l.Amount, p.share(i))},
+			Currency: pair.Currency.ID, Field: op.PairAccountField(), Line: i, Pair: true})
+	}
 	for i, l := range j.Lines {
 		entries = append(entries, InventEntry{BatchLineInput: BatchLineInput{AccountID: stock.ID,
 			Amount: sign * p.amountIn(stock.Currency.ID, l.Amount, p.share(i)), ItemID: l.Item.ID, LocationID: loc,
@@ -307,10 +356,10 @@ func InventBatchLines(entries []InventEntry) []BatchLineInput {
 }
 
 // InventFieldOf возвращает поле журнала, которое нужно исправить при нарушении проведения v его операции (по пути
-// поля проводки "lines[k].xxx", k - номер в entries): номенклатура, количество и сумма проводки строки - поля строки
-// журнала; набор аналитик проводки строки с собственным набором - набор аналитик строки, любой другой проводки - набор
-// аналитик журнала; остальное - поле проводки (склад, парный счет, поле
-// валюты). Пусто, если поле неизвестно.
+// поля проводки "lines[k].xxx", k - номер в entries): набор аналитик проводки - набор строки, если он у строки проводки
+// задан, иначе набор журнала (у перемещения - склад проводки); номенклатура, количество и сумма проводки строки по
+// счету склада - поля строки журнала; остальное у парных и торговых проводок и счет и склад проводок строк - поле
+// проводки (склад, парный счет, поле валюты). Пусто, если поле неизвестно.
 func InventFieldOf(v Violation, entries []InventEntry) string {
 	rest, ok := strings.CutPrefix(v.Field, "lines[")
 	if !ok {
@@ -326,11 +375,9 @@ func InventFieldOf(v Violation, entries []InventEntry) string {
 	}
 	e := entries[k]
 	switch {
-	case suffix == suffixAnalyticSet && e.lineSet:
-		return LineAnalyticSetField(e.Line)
 	case suffix == suffixAnalyticSet:
-		return FieldInventAnalyticSet
-	case e.Line < 0:
+		return e.setField
+	case e.Line < 0 || e.Pair:
 		return e.Field
 	case suffix == suffixItem:
 		return LineItemField(e.Line)

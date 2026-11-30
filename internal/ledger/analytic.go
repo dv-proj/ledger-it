@@ -300,34 +300,6 @@ func (s AnalyticSet) Pairs() []AnalyticPair {
 	return pairs
 }
 
-// MergeAnalyticSets объединяет набор шапки документа header и набор строки line для проводок строки. Пустой набор
-// строки - id набора шапки как есть, пустая шапка (или тот же набор) - id набора строки, оба пусты - 0; в этих случаях
-// pairs = nil. Иначе id = 0, а pairs - состав объединенного набора (его находят по сигнатуре или создают): пары шапки,
-// значения аналитик, заданных и в строке, заменяются значениями строки, аналитики только строки добавляются в конце.
-func MergeAnalyticSets(header, line AnalyticSet) (id AnalyticSetID, pairs []AnalyticPair) {
-	switch {
-	case line.ID == 0:
-		return header.ID, nil
-	case header.ID == 0 || header.ID == line.ID:
-		return line.ID, nil
-	}
-	return 0, MergeAnalyticPairs(header.Pairs(), line.Pairs())
-}
-
-// MergeAnalyticPairs возвращает объединение составов: пары header, у аналитик, заданных и в line, - значение из line;
-// затем пары line с аналитиками, которых нет в header.
-func MergeAnalyticPairs(header, line []AnalyticPair) []AnalyticPair {
-	res := slices.Clone(header)
-	for _, p := range line {
-		if i := slices.IndexFunc(res, func(h AnalyticPair) bool { return h.Analytic == p.Analytic }); i >= 0 {
-			res[i].Value = p.Value
-			continue
-		}
-		res = append(res, p)
-	}
-	return res
-}
-
 // AnalyticSetFilter - отбор наборов: условия через И; значение-группа включает своих потомков.
 type AnalyticSetFilter struct {
 	Conditions []AnalyticPair

@@ -235,7 +235,11 @@ func prepare(ctx context.Context, db *sql.DB, opts Options) error {
 		return err
 	}
 	// Типы операций и виды счетов, добавленные в приложении после создания БД, дописываются при открытии.
-	return fillDictionaries(ctx, db)
+	if err = fillDictionaries(ctx, db); err != nil {
+		return err
+	}
+	// Деревья, записанные до появления сортировки по коду, упорядочиваются при открытии.
+	return sortTrees(ctx, db)
 }
 
 // openExisting открывает существующий файл БД и приводит схему к актуальной версии.

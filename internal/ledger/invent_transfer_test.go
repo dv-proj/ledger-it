@@ -49,7 +49,7 @@ func TestInventTransferPost(t *testing.T) {
 		if len(vs) > 0 {
 			continue
 		}
-		entries := InventEntries(tc.j, p, TradingAccounts{H: 91, X: 92}, nil)
+		entries := InventEntries(tc.j, p, TradingAccounts{H: 91, X: 92})
 		if got := entryCodes(entries); !reflect.DeepEqual(got, tc.entries) {
 			t.Errorf("%s: entries = %v, want %v", name, got, tc.entries)
 		}

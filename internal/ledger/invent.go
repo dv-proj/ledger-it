@@ -114,8 +114,11 @@ func (o InventOperationID) stockInFrom() bool {
 // HasAnalyticSet сообщает, что операция допускает набора аналитик (у перемещения его нет).
 func (o InventOperationID) HasAnalyticSet() bool { return !o.isTransfer() }
 
-// HasLineAnalyticSet сообщает, что операция допускает аналитику строк: только поступление и списание.
-func (o InventOperationID) HasLineAnalyticSet() bool { return o.isIncome() || o.isWriteoff() }
+// HasLineAnalyticSet сообщает, что операция допускает аналитику строк: поступление, списание и корректировка (у
+// перемещения ее нет).
+func (o InventOperationID) HasLineAnalyticSet() bool {
+	return o.isIncome() || o.isWriteoff() || o.isCorrection()
+}
 
 // StockLocationField возвращает поле шапки со складом, счет которого - счет остатка строк: у списания, перемещения
 // (склад-источник) и корректировки - from_location_id, у поступления - to_location_id.
@@ -246,8 +249,8 @@ type InventAccount struct {
 
 // InventLine - строка журнала. Qty - в минимальных единицах единицы измерения номенклатуры, Amount - в валюте
 // журнала. Account - счет остатка строки (счет склада, у перемещения - склада-источника): не хранится, заполняется
-// при чтении (см. CompleteInventJournal). AnalyticSet - аналитика строки (только у поступления и списания; нулевой ID
-// - не задана): проводки строки получают объединение набора журнала и набора строки (MergeAnalyticSets).
+// при чтении (см. CompleteInventJournal). AnalyticSet - аналитика строки (у поступления, списания и корректировки;
+// нулевой ID - не задана): в проводках строки она перекрывает набор журнала (InventEntryAnalytics).
 type InventLine struct {
 	ID          int64
 	Item        LineItem
@@ -392,7 +395,7 @@ type InventFilter struct {
 }
 
 // InventLineInput - значения строки при сохранении (счет строки не вводится: это счет склада). AnalyticSetID -
-// аналитика строки (0 - не задана); допустима только у поступления и списания.
+// аналитика строки (0 - не задана); допустима у поступления, списания и корректировки.
 type InventLineInput struct {
 	ItemID        ItemID
 	Qty           Quantity
@@ -489,7 +492,7 @@ func inventStockInputViolations(in InventInput) []Violation {
 }
 
 // inventLineInputViolations проверяет количества и суммы строк по способу хранения знака операции и аналитику строк
-// (задается только у поступления и списания).
+// (задается у поступления, списания и корректировки; у перемещения - неиспользуемое поле).
 func inventLineInputViolations(in InventInput) []Violation {
 	var vs []Violation
 	for i, l := range in.Lines {
