@@ -1038,6 +1038,7 @@
   "error.purch_date_invalid": "Invalid date and time.",
   "error.purch_analytic_set_unknown": "Unknown analytic set: {id}.",
   "error.purch_line_analytic_set_unknown": "Unknown analytic set: {id}.",
+  "error.account_analytic_conflict": "Analytic value \"{value}\" does not fit account {account}: use \"{allowed}\" or a value below it.",
   "error.purch_analytic_set_required": "Select an analytic set.",
   "error.purch_location_unknown": "Unknown location: {id}.",
   "error.purch_location_required": "Select a location: the purchase contains goods.",

@@ -225,3 +225,105 @@ func TestMigrationLineAnalyticSet(t *testing.T) {
 		t.Error("lines were lost")
 	}
 }
+
+// Аналитика счетов при разноске закупки: проводка получает набор по умолчанию своего счета ниже по приоритету, чем
+// значения документа (строка, затем шапка); значение документа вне поддерева значения счета - нарушение на поле набора,
+// где оно задано, и ничего не создается.
+func TestPurchAccountAnalyticSets(t *testing.T) {
+	env := newDocEnv(t)
+	prj := env.createAnalytic("ACCPRJ", "Project")
+	root := env.createValue(prj.ID, 0, "ROOT").ID
+	child := env.createValue(prj.ID, root, "CHILD").ID
+	other := env.createValue(prj.ID, 0, "OTHER").ID
+	dep := env.createAnalytic("ACCDEP", "Department")
+	d1 := env.createValue(dep.ID, 0, "D1").ID
+	set := func(pairs ...ledger.AnalyticPair) ledger.AnalyticSetID {
+		s, _ := env.addSet(pairs...)
+		return s.ID
+	}
+	pair := func(a ledger.AnalyticID, v ledger.AnalyticValueID) ledger.AnalyticPair {
+		return ledger.AnalyticPair{Analytic: a, Value: v}
+	}
+	if err := env.exec(`UPDATE ledger_accounts SET default_analytic_set_id = ? WHERE id = ?`,
+		int64(set(pair(prj.ID, root))), int64(env.stock)); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.exec(`UPDATE ledger_accounts SET default_analytic_set_id = ? WHERE id = ?`,
+		int64(set(pair(dep.ID, d1))), int64(env.exp)); err != nil {
+		t.Fatal(err)
+	}
+	sup := pair(env.counterpartyAnalytic(),
+		ledger.AnalyticValueID(env.queryInt(`SELECT value_id FROM analytic_set_item WHERE set_id = ?`, int64(env.cp))))
+
+	// Значение строки вне области счета склада - нарушение на поле набора строки.
+	bad := env.goodsLine(1, 10)
+	bad.AnalyticSetID = set(pair(prj.ID, other))
+	p := env.newP(env.in(env.goodsLine(1, 5), bad))
+	if vs := env.postPViolations(p.ID); !reflect.DeepEqual(violationPairs(vs),
+		[][2]string{{"lines[1].analytic_set_id", ledger.KeyAccountAnalyticConflict}}) {
+		t.Errorf("conflict: %+v", vs)
+	}
+
+	// Значение ниже значения счета подходит; без значения в документе берется значение счета.
+	inside, expensed := env.goodsLine(1, 10), env.goodsLine(1, 20)
+	inside.AnalyticSetID, expensed.Expensed = set(pair(prj.ID, child)), true
+	p = env.postP(env.newP(env.in(inside, expensed)).ID)
+	withChild := env.mergedSet([]ledger.AnalyticPair{sup, pair(prj.ID, child)})
+	withRoot := env.mergedSet([]ledger.AnalyticPair{sup, pair(prj.ID, root)})
+	withDep := env.mergedSet([]ledger.AnalyticPair{sup, pair(dep.ID, d1)})
+	if withChild == 0 || withRoot == 0 || withDep == 0 {
+		t.Fatalf("merged sets were not created: %d %d %d", withChild, withRoot, withDep)
+	}
+	// Шапка (у счета оплаты набора нет); строки; расходы и списание строки «сразу в расход».
+	want := []ledger.AnalyticSetID{env.cp, withChild, withRoot, withDep, withRoot}
+	if got := env.batchSets(p.BatchID); !reflect.DeepEqual(got, want) {
+		t.Errorf("posted sets = %v, want %v", got, want)
+	}
+}
+
+// Аналитика счетов при разноске продажи: каждая неторговая проводка получает набор по умолчанию своего счета ниже по
+// приоритету, чем набор шапки; значение шапки вне области счета оплаты или счета склада - нарушение на поле набора
+// шапки (по одному на счет), и ничего не создается.
+func TestSalesAccountAnalyticSets(t *testing.T) {
+	env := newDocEnv(t)
+	env.receive(4, 40)
+	prj := env.createAnalytic("SALEPRJ", "Project")
+	retail := env.createValue(prj.ID, 0, "RETAIL").ID
+	stockPrj := env.createValue(prj.ID, 0, "STOCK").ID
+	other := env.createValue(prj.ID, 0, "OTHER").ID
+	pair := func(a ledger.AnalyticID, v ledger.AnalyticValueID) ledger.AnalyticPair {
+		return ledger.AnalyticPair{Analytic: a, Value: v}
+	}
+	set := func(pairs ...ledger.AnalyticPair) ledger.AnalyticSetID {
+		s, _ := env.addSet(pairs...)
+		return s.ID
+	}
+	for acc, v := range map[ledger.AccountID]ledger.AnalyticValueID{env.bank: retail, env.stock: stockPrj} {
+		if err := env.exec(`UPDATE ledger_accounts SET default_analytic_set_id = ? WHERE id = ?`,
+			int64(set(pair(prj.ID, v))), int64(acc)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sup := pair(env.counterpartyAnalytic(),
+		ledger.AnalyticValueID(env.queryInt(`SELECT value_id FROM analytic_set_item WHERE set_id = ?`, int64(env.cp))))
+
+	bad := env.sin(env.goodsSale(1, 15))
+	bad.AnalyticSetID = set(sup, pair(prj.ID, other))
+	s := env.newS(bad)
+	conflict := [2]string{ledger.FieldSalesAnalyticSet, ledger.KeyAccountAnalyticConflict}
+	if vs := env.postSViolations(s.ID); !reflect.DeepEqual(violationPairs(vs), [][2]string{conflict, conflict}) {
+		t.Errorf("conflict: %+v", vs)
+	}
+
+	s = env.postS(env.newS(env.sin(env.goodsSale(2, 30))).ID)
+	withRetail := env.mergedSet([]ledger.AnalyticPair{sup, pair(prj.ID, retail)})
+	withStock := env.mergedSet([]ledger.AnalyticPair{sup, pair(prj.ID, stockPrj)})
+	if withRetail == 0 || withStock == 0 {
+		t.Fatalf("merged sets were not created: %d %d", withRetail, withStock)
+	}
+	// Оплата; доход (у счета набора нет); себестоимость; списание со склада.
+	want := []ledger.AnalyticSetID{withRetail, env.cp, env.cp, withStock}
+	if got := env.batchSets(s.BatchID); !reflect.DeepEqual(got, want) {
+		t.Errorf("posted sets = %v, want %v", got, want)
+	}
+}

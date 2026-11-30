@@ -1038,6 +1038,7 @@
   "error.purch_date_invalid": "Некорректные дата и время.",
   "error.purch_analytic_set_unknown": "Неизвестный набор аналитик: {id}.",
   "error.purch_line_analytic_set_unknown": "Неизвестный набор аналитик: {id}.",
+  "error.account_analytic_conflict": "Значение аналитики «{value}» не подходит счету {account}: допустимо «{allowed}» или значение ниже него.",
   "error.purch_analytic_set_required": "Выберите набор аналитик.",
   "error.purch_location_unknown": "Неизвестное место хранения: {id}.",
   "error.purch_location_required": "Выберите склад: в закупке есть товар.",

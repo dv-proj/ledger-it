@@ -133,7 +133,7 @@ type PurchLine struct {
 	// Валюта счета расходов; пусто, если счет не найден.
 	ExpenseCurrency *Currency `protobuf:"bytes,9,opt,name=expense_currency,json=expenseCurrency,proto3" json:"expense_currency,omitempty"`
 	// Аналитика строки; пусто (id = 0), если не задана. При разноске проводки строки получают объединение аналитики
-	// шапки и строки (при совпадении аналитики значение строки заменяет значение шапки).
+	// шапки и строки (при совпадении аналитики значение строки заменяет значение шапки), дополненное аналитикой счета.
 	AnalyticSet   *AnalyticSetRef `protobuf:"bytes,10,opt,name=analytic_set,json=analyticSet,proto3" json:"analytic_set,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

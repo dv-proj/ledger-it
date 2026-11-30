@@ -67,7 +67,9 @@ func computeSalesCosts(ctx context.Context, tx *sql.Tx, t *ledger.SalesTable) er
 // на сумму выручки с покупателем, кредит подобранного счета дохода каждой строки (у услуги с номенклатурой и
 // количеством -qty, без склада), у товара еще кредит счета склада на себестоимость с номенклатурой, складом и -qty и
 // дебет подобранного счета себестоимости (в валюте шапки - по курсу документа), доход в валюте склада - долей
-// location_amount, а при двух валютах еще пару торговых проводок; создает операцию главной книги типа sales (дата и
+// location_amount, а при двух валютах еще пару торговых проводок; проверяет совместимость аналитики шапки с наборами
+// по умолчанию счета шапки и счета склада (ledger.SalesAccountAnalyticViolations) и добавляет набор счета в каждую
+// неторговую проводку с низшим приоритетом (шапка, счет); создает операцию главной книги типа sales (дата и
 // примечание продажи), проводит ее штатным путем (postBatchTx: проверки типа, курс в exchange_rates, остатки счетов и
 // достаточность остатка номенклатуры) и проставляет sales_table.ledger_batch_id. Суммы шапки перед разноской
 // приводятся к правилам. При любом нарушении возвращает все найденные и ничего не меняет; у нарушений проводок в
@@ -102,8 +104,24 @@ func postSalesTx(ctx context.Context, tx *sql.Tx, id ledger.SalesID) ([]ledger.V
 	if err = updateSalesSums(ctx, tx, cur, plan); err != nil {
 		return nil, err
 	}
+	m := newAnalyticSetMerger(tx)
+	accIDs := []ledger.AccountID{cur.Account.ID, cur.LocationAccount.ID}
+	for _, l := range cur.Lines {
+		accIDs = append(accIDs, l.Account.ID, l.StockAccount.ID, l.CostAccount.ID)
+	}
+	an, err := readDocAnalytics(ctx, tx, m, cur.AnalyticSet.ID, nil, accIDs)
+	if err != nil {
+		return nil, err
+	}
+	if vs = ledger.SalesAccountAnalyticViolations(cur, an.DocAnalytics); len(vs) > 0 {
+		return vs, nil
+	}
+	lines := ledger.SalesLines(plan, accounts)
+	if err = an.mergeAccountAnalytics(ctx, m, lines, plan.AccountAnalytics); err != nil {
+		return nil, err
+	}
 	vs, err = postDocBatch(ctx, tx, salesLink(id), ledger.BatchInput{DateTime: cur.DateTime,
-		Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.Sales, Lines: ledger.SalesLines(plan, accounts)})
+		Notes: ledger.AutoBatchNotes(int64(cur.ID), cur.Note), OperationID: ledger.Sales, Lines: lines})
 	return withDocField(vs, ledger.ParamSalesField, func(v ledger.Violation) string {
 		return ledger.SalesFieldOf(v, plan)
 	}), err

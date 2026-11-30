@@ -179,7 +179,7 @@ type tdPurchRefs = tdInventRefs
 func seedTestPurchRefs(ctx context.Context, svc *Service, accounts map[string]tdAccount, params CreateParams) (tdPurchRefs, error) {
 	refs := tdPurchRefs{items: map[string]ledger.ItemID{}, itemDenom: map[string]ledger.Denom{},
 		locations: map[string]ledger.LocationID{}}
-	expense, err := testAccountID(accounts, params, tdUtilities)
+	expense, err := testAccountID(accounts, params, tdTransport)
 	if err != nil {
 		return refs, err
 	}
