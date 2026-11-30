@@ -1,6 +1,7 @@
 // Единственный модуль, импортирующий wailsjs: типизированный слой над бэкендом
 import {
   CloseDatabase,
+  ExternalLocales,
   GetColumnWidths,
   GetDialogBounds,
   GetOpenAsTab,
@@ -25,6 +26,8 @@ import {Quit, WindowSetTitle} from '../../wailsjs/runtime/runtime'
 
 export type ShellStateDto = main.ShellState
 
+// Внешние переводы из каталогов i18n по языкам
+export const externalLocales = (): Promise<Record<string, Record<string, string>>> => ExternalLocales()
 export const shellState = (): Promise<ShellStateDto> => ShellState()
 export const setLanguage = (lang: string): Promise<void> => SetLanguage(lang)
 export const setTheme = (theme: string): Promise<void> => SetTheme(theme)

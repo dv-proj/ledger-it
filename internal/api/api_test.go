@@ -312,7 +312,7 @@ func TestListCurrencies(t *testing.T) {
 
 func TestListCurrenciesErrors(t *testing.T) {
 	env := newTestEnv(t)
-	for name, params := range map[string]string{"unknown language": `{"language":"xx_XX"}`, "no language": `{}`} {
+	for name, params := range map[string]string{"bad language": `{"language":"xx"}`, "no language": `{}`} {
 		resp := env.call(ledgerpb.ReferenceServiceListCurrenciesMethod, params)
 		if resp.Error == nil || resp.Error.Code != jsonrpc.CodeInvalidParams {
 			t.Errorf("%s: error = %+v", name, resp.Error)

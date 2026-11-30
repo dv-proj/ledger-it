@@ -119,6 +119,17 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	return false
 }
 
+// ExternalLocales возвращает внешние переводы (из каталогов i18n) по языкам; фронтенд накладывает их
+// на встроенные при запуске.
+func (a *App) ExternalLocales() map[string]map[string]string {
+	ext := i18n.External()
+	res := make(map[string]map[string]string, len(ext))
+	for l, m := range ext {
+		res[string(l)] = m
+	}
+	return res
+}
+
 // ShellState возвращает текущее состояние оболочки.
 func (a *App) ShellState() ShellState {
 	s := a.shell.Snapshot()

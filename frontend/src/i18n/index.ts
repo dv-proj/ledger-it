@@ -15,7 +15,23 @@ export const dictionaries: Record<string, Dictionary> = Object.fromEntries(
   Object.entries(modules).map(([path, dict]) => [path.replace(/^.*\//, '').replace(/\.json$/, ''), dict]),
 )
 
+// Встроенные языки; внешние добавляются addDictionaries до монтирования приложения
 export const languages: string[] = Object.keys(dictionaries).sort()
+
+// Накладывает внешние переводы: новый язык добавляется, ключи существующего заменяются.
+// Массив languages меняется на месте, поэтому вызывать до монтирования приложения.
+export function addDictionaries(ext: Record<string, Dictionary>): void {
+  for (const [lang, dict] of Object.entries(ext)) {
+    dictionaries[lang] = {...dictionaries[lang], ...dict}
+    if (!languages.includes(lang)) languages.push(lang)
+  }
+  languages.sort()
+}
+
+// Название языка из его же локали (ключ language.name, без замены из английского); иначе код языка
+export function languageName(lang: string): string {
+  return dictionaries[lang]?.['language.name'] || lang.toUpperCase()
+}
 
 const current = ref(FALLBACK_LANGUAGE)
 
@@ -43,5 +59,5 @@ export function t(key: MessageKey, params?: MessageParams): string {
 const language = computed(() => current.value)
 
 export function useI18n() {
-  return {language, languages, t, setLanguage}
+  return {language, languages, languageName, t, setLanguage}
 }

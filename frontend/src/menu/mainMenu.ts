@@ -10,7 +10,7 @@ const THEME_COMMANDS = ['theme.system', 'theme.light', 'theme.dark'] as const
 
 // Дерево главного меню; подписи пересчитываются при смене языка
 export function useMainMenu() {
-  const {t, language, languages} = useI18n()
+  const {t, language, languages, languageName} = useI18n()
   const shell = useShell()
   const cmd = useCommands()
 
@@ -55,7 +55,7 @@ export function useMainMenu() {
               label: t('menu.file.settings.language'),
               children: languages.map((lang) => ({
                 id: `lang.${lang}`,
-                label: lang.toUpperCase(),
+                label: languageName(lang),
                 checked: language.value === lang,
                 run: () => shell.setLanguage(lang),
               })),

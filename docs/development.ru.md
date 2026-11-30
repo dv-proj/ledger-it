@@ -82,6 +82,8 @@ echo '{"jsonrpc":"2.0","method":"ledger.ReferenceService.ListCurrencies","id":1}
 
 Положить `internal/i18n/locales/<язык>.json` (например `de_DE.json`) с тем же набором ключей, что в `en_US.json`, и пересобрать. Язык появится в меню Settings → Language; тесты проверяют, что набор ключей во всех файлах совпадает.
 
+Внешние переводы без пересборки: `i18n.LoadExternal` при запуске (`main.go`, `localeDirs`) читает `*.json` из `<папка exe>/i18n`, затем из `<папка настроек>/ledger-it/i18n` (поздний каталог побеждает) и накладывает их на встроенные; имя файла нормализуется `i18n.ParseLang` (`de_de` → `de_DE`). Фронтенд получает внешние словари привязкой `ExternalLocales` и до монтирования приложения накладывает их `addDictionaries` (`frontend/src/i18n`). Пропущенные ключи откатываются на `en_US` (`i18n.T`, `translate`).
+
 ## Сборка
 
 ```bash

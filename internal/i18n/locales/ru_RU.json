@@ -1,5 +1,6 @@
 {
   "app.title": "Ledger It",
+  "language.name": "Русский",
   "menu.file": "Файл",
   "menu.file.open_db": "Открыть базу данных",
   "menu.file.open_db.choose": "Выбрать…",

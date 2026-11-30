@@ -44,7 +44,9 @@ Without test data, a standard chart of accounts is created: five top-level accou
 
 ### Settings
 
-* **Language** — EN_US or RU_RU; switches immediately and changes only the interface, database data stays as is.
+* **Language** — English, Русский and any external translations found (see below); switches immediately and changes only the interface, database data stays as is.
+* **Custom translation.** Copy `en_US.json` from the sources (`internal/i18n/locales`), translate the values and put the file named after the language, `xx_XX.json` (e.g. `de_DE.json`, case does not matter), into the `i18n` folder next to the executable or into the user settings folder (`~/.config/ledger-it/i18n` on Linux, `%AppData%\ledger-it\i18n` on Windows, `~/Library/Application Support/ledger-it/i18n` on macOS). Translations are read at startup; the language appears in the **Language** menu and in the database language lists. The `language.name` key sets the language name in the lists. Missing and empty keys are taken from English, unknown ones are ignored; a broken file is skipped with the reason in the log. A file named after a built-in language (`ru_RU.json`) replaces only the strings it contains. If the same file is in both folders, the user settings folder wins.
+* A database language without a translation (the database was opened on another computer) is shown as is in the database parameters and saved unchanged; new names in such a database are created in English.
 * **Theme** — System, Light or Dark.
 * **Enable WAL** — SQLite journal mode: faster with frequent writes, but service files appear next to the database file.
 * **Database parameters** — name, language, default currency, separators and formats of the open database; the creation date is read-only.

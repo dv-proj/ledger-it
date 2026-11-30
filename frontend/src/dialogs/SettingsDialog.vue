@@ -6,7 +6,7 @@ import FormatFields from '@/components/FormatFields.vue'
 import FormField from '@/components/FormField.vue'
 import PickerSelect, {type PickerOption} from '@/components/PickerSelect.vue'
 import {useBrowse} from '@/catalog/browse'
-import {languages} from '@/i18n'
+import {languageName, languages} from '@/i18n'
 import BaseDialog from './BaseDialog.vue'
 import {useSettingsForm} from './settingsForm'
 
@@ -20,6 +20,8 @@ const {
 const formId = useId()
 const saveLabel = computed(() => tr('dialog.save'))
 const saveHint = computed(() => hotkeyHint(tr, 'dialog.hint.save', 'Ctrl+Enter'))
+// Язык БД, для которого нет локали (внешний файл не найден), показывается как есть
+const languageOptions = computed(() => (languages.includes(language.value) ? languages : [language.value, ...languages]))
 const currencyOptions = computed<PickerOption[]>(() => currencies.value.map(currencyOption))
 
 // Кнопка "...": окно валют в режиме выбора; после него список перечитывается, выбранная валюта подставляется в поле
@@ -48,7 +50,7 @@ async function onSubmit() {
         </FormField>
         <FormField v-slot="f" :label="tr('settings.field.language')" :error="errors.language">
           <select :id="f.id" v-model="language">
-            <option v-for="lang in languages" :key="lang" :value="lang">{{ lang.toUpperCase() }}</option>
+            <option v-for="lang in languageOptions" :key="lang" :value="lang">{{ languages.includes(lang) ? languageName(lang) : lang }}</option>
           </select>
         </FormField>
         <FormField v-slot="f" :label="tr('settings.field.default_currency')" :error="errors.defaultCurrency">

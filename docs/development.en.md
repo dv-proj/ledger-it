@@ -82,6 +82,8 @@ On Windows the application is built as a windowed one: the response is visible i
 
 Put `internal/i18n/locales/<language>.json` (e.g. `de_DE.json`) with the same set of keys as `en_US.json` and rebuild. The language will appear in the Settings → Language menu; tests check that the key set matches in all files.
 
+External translations without rebuilding: at startup `i18n.LoadExternal` (`main.go`, `localeDirs`) reads `*.json` from `<exe folder>/i18n`, then from `<settings folder>/ledger-it/i18n` (the later folder wins) and overlays them on the built-in ones; the file name is normalized by `i18n.ParseLang` (`de_de` → `de_DE`). The frontend gets external dictionaries via the `ExternalLocales` binding and overlays them with `addDictionaries` (`frontend/src/i18n`) before mounting the app. Missing keys fall back to `en_US` (`i18n.T`, `translate`).
+
 ## Build
 
 ```bash

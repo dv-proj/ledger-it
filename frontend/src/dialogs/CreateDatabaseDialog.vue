@@ -4,7 +4,7 @@ import {computed, onMounted, useId} from 'vue'
 import ComboBox from '@/components/ComboBox.vue'
 import FormatFields from '@/components/FormatFields.vue'
 import FormField from '@/components/FormField.vue'
-import {languages} from '@/i18n'
+import {languageName, languages} from '@/i18n'
 import BaseDialog from './BaseDialog.vue'
 import {DENOMS, useCreateDatabaseForm} from './createDatabaseForm'
 
@@ -36,7 +36,7 @@ async function onSubmit() {
       </FormField>
       <FormField v-slot="f" :label="tr('dialog.create_db.field.language')" :error="errors.language">
         <select :id="f.id" v-model="language">
-          <option v-for="lang in languages" :key="lang" :value="lang">{{ lang.toUpperCase() }}</option>
+          <option v-for="lang in languages" :key="lang" :value="lang">{{ languageName(lang) }}</option>
         </select>
       </FormField>
       <fieldset>

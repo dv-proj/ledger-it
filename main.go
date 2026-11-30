@@ -6,6 +6,7 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -16,6 +17,7 @@ import (
 	"github.com/dv-proj/ledger-it/internal/appstate"
 	"github.com/dv-proj/ledger-it/internal/cli"
 	"github.com/dv-proj/ledger-it/internal/database"
+	"github.com/dv-proj/ledger-it/internal/i18n"
 	"github.com/dv-proj/ledger-it/internal/jsonrpc"
 	"github.com/dv-proj/ledger-it/internal/shell"
 )
@@ -99,8 +101,27 @@ func runCLI(args []string, logger *slog.Logger) int {
 	return code
 }
 
+// localeDirs - каталоги внешних локалей по возрастанию приоритета: i18n рядом с исполняемым файлом,
+// затем i18n в каталоге настроек пользователя.
+func localeDirs(logger *slog.Logger) []string {
+	var dirs []string
+	if exe, err := os.Executable(); err != nil {
+		logger.Warn("executable path is unavailable", "err", err)
+	} else {
+		if resolved, rerr := filepath.EvalSymlinks(exe); rerr == nil {
+			exe = resolved
+		}
+		dirs = append(dirs, filepath.Join(filepath.Dir(exe), "i18n"))
+	}
+	if state, err := appstate.DefaultPath(); err == nil {
+		dirs = append(dirs, filepath.Join(filepath.Dir(state), "i18n"))
+	}
+	return dirs
+}
+
 func main() {
 	logger := slog.Default()
+	i18n.LoadExternal(localeDirs(logger), logger)
 	if args := os.Args[1:]; cli.IsCLI(args) {
 		os.Exit(runCLI(args, logger))
 	}

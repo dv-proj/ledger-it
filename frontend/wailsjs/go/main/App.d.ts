@@ -5,6 +5,8 @@ import {main} from '../models';
 
 export function CloseDatabase():Promise<void>;
 
+export function ExternalLocales():Promise<Record<string, Record<string, string>>>;
+
 export function GetColumnWidths(arg1:string):Promise<Record<string, number>>;
 
 export function GetDialogBounds(arg1:string):Promise<appstate.DialogBounds>;
