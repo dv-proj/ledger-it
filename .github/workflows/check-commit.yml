@@ -6,13 +6,15 @@ on:
     branches-ignore:
       - main
       - master
+      # Ветки релиза пушит `task release` с коммита из main — префикса ветки там нет
+      - 'release/**'
 
 jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 2
 

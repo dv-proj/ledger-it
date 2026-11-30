@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       # Считываем строку 'go 1.XX' из go.mod и сохраняем версию в env.GO_VERSION
       - name: Parse Go version from go.mod
@@ -20,7 +20,7 @@ jobs:
           echo "GO_VERSION=${VERSION}" >> $GITHUB_ENV
 
       - name: Set up Go
-        uses: actions/setup-go@v4
+        uses: actions/setup-go@v6
         with:
           go-version: ${{ env.GO_VERSION }}
 
