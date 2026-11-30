@@ -127,7 +127,10 @@ tasks:
 
   lint:
     desc: Проверка кода линтером golangci
-    cmd: 'golangci-lint run --build-tags={{.BUILD_TAGS}}'
+    cmds:
+      # Как в CI: golangci-lint-action сначала проверяет конфиг по схеме
+      - 'golangci-lint config verify'
+      - 'golangci-lint run --build-tags={{.BUILD_TAGS}}'
 
   lint:frontend:
     desc: Проверка типов фронтенда (vue-tsc)
