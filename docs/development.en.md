@@ -98,4 +98,4 @@ Other commands — `task --list`.
 
 ## Documents and contracts
 
-Purchases, sales, account movement, item journals, contracts, period close and reports are described in detail in the comments of `api/*.proto` (`purch.proto`, `sales.proto`, `account_movement.proto`, `invent.proto`, `contract.proto`, `contract_salary_account.proto`, `period_close.proto`, `account_activity.proto`, `itemstock.proto`): fields, posting entries, validations and violation keys. The user description of the same sections is in the [guide](guide.en.md).
+Purchases, sales, account movement, item journals, contracts, period close and reports are described in detail in the comments of `api/*.proto` (`purch.proto`, `sales.proto`, `account_movement.proto`, `invent.proto`, `contract.proto`, `contract_salary_account.proto`, `period_close.proto`, `account_activity.proto`, `trial_balance.proto`, `itemstock.proto`): fields, posting entries, validations and violation keys. The user description of the same sections is in the [guide](guide.en.md).

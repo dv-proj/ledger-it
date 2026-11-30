@@ -22,6 +22,7 @@ import {PurchServiceDefinition} from './gen/purch'
 import {ReferenceServiceDefinition} from './gen/reference'
 import {ReportParamsServiceDefinition} from './gen/report_params'
 import {SalesServiceDefinition} from './gen/sales'
+import {TrialBalanceServiceDefinition} from './gen/trial_balance'
 import {UnitServiceDefinition} from './gen/unit'
 
 const RPC_PATH = '/rpc'
@@ -129,4 +130,5 @@ export const purchService = createClient(PurchServiceDefinition)
 export const referenceService = createClient(ReferenceServiceDefinition)
 export const reportParamsService = createClient(ReportParamsServiceDefinition)
 export const salesService = createClient(SalesServiceDefinition)
+export const trialBalanceService = createClient(TrialBalanceServiceDefinition)
 export const unitService = createClient(UnitServiceDefinition)

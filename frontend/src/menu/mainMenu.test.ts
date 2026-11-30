@@ -28,7 +28,7 @@ describe('useMainMenu', () => {
       {file: [{'db.open.group': ['db.open']}, 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, {theme: ['theme.system', 'theme.light', 'theme.dark']}, 'db.wal', 'db.params']}, '-', 'app.exit']},
       {references: ['currencies.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open', '-', 'salaryAccounts.open', '-', 'analytics.open', 'analyticValues.open', 'analyticSets.open', '-', {enums: ENUM_CODES.map((c) => `enums.${c}.open`)}]},
       {operations: ['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open', 'periodClose.open']},
-      {reports: ['itemStocks.open', 'accountActivity.open', 'contractOperations.open']},
+      {reports: ['itemStocks.open', 'accountActivity.open', 'trialBalance.open', 'contractOperations.open']},
       {help: ['app.about']},
     ])
   })

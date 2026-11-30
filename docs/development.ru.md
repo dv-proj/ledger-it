@@ -98,4 +98,4 @@ task check     # vet, линтеры, тесты Go и фронтенда, ти�
 
 ## Документы и договоры
 
-Закупки, продажи, движение по счету, складские журналы, договоры, закрытие периода и отчеты подробно описаны в комментариях `api/*.proto` (`purch.proto`, `sales.proto`, `account_movement.proto`, `invent.proto`, `contract.proto`, `contract_salary_account.proto`, `period_close.proto`, `account_activity.proto`, `itemstock.proto`): поля, проводки разноски, проверки и ключи нарушений. Пользовательское описание тех же разделов — в [руководстве](guide.ru.md).
+Закупки, продажи, движение по счету, складские журналы, договоры, закрытие периода и отчеты подробно описаны в комментариях `api/*.proto` (`purch.proto`, `sales.proto`, `account_movement.proto`, `invent.proto`, `contract.proto`, `contract_salary_account.proto`, `period_close.proto`, `account_activity.proto`, `trial_balance.proto`, `itemstock.proto`): поля, проводки разноски, проверки и ключи нарушений. Пользовательское описание тех же разделов — в [руководстве](guide.ru.md).

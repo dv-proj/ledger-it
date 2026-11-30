@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+import "batch.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// TrialBalanceService - отчет «Оборотно-сальдовая ведомость», только чтение: по каждому счету дерева (ledger_accounts)
+// и каждой валюте - остаток на начало периода, обороты по дебету и кредиту за период, остаток на конец. Строка счета
+// включает проводки самого счета и всех его подчиненных счетов. Проводки без счета (черновики) не учитываются.
+service TrialBalanceService {
+  // GetTrialBalance строит отчет. Нарушения: account_id задан, но счета нет - поле "account_id"; обе границы периода
+  // заданы и date_from > date_to - поле "date_to". При нарушениях отчет без строк и итогов.
+  rpc GetTrialBalance(TrialBalanceRequest) returns (TrialBalanceReport);
+}
+
+// TrialBalanceRequest - параметры отчета.
+message TrialBalanceRequest {
+  // Границы ledger_batch.date_time включительно (YYYYMMDDhhmmss, как в AccountActivityRequest), 0 - без границы.
+  int64 date_from = 1;
+  int64 date_to = 2;
+  // Фильтр по признаку проведения операций (в остатках и оборотах); UNSPECIFIED - все.
+  PostedFilter posted = 3;
+  // 0 - все счета; иначе только этот счет и его подчиненные.
+  int64 account_id = 4;
+  // true - под строкой счета добавляются строки по наборам аналитик его собственных проводок (без подчиненных).
+  bool by_analytics = 5;
+  // false - строки, у которых opening, debit и credit равны 0, не выводятся. true - выводятся все счета области
+  // отчета; счет без проводок - одна нулевая строка в валюте самого счета.
+  bool include_zero = 6;
+}
+
+// TrialBalanceRow - строка отчета: счет в одной валюте или набор аналитик собственных проводок счета в этой валюте.
+// Суммы в минимальных единицах валюты (currency.denom). opening и closing со знаком (дебетовый остаток
+// положителен); debit и credit неотрицательны; closing = opening + debit - credit.
+message TrialBalanceRow {
+  AccountRef account = 1;
+  // Уровень счета в дереве (ledger_accounts.level) и признак листа (нет подчиненных счетов).
+  int32 level = 2;
+  bool is_leaf = 3;
+  Currency currency = 4;
+  // false - строка счета (счет и все подчиненные); true - строка набора аналитик собственных проводок счета.
+  bool is_analytic = 5;
+  // Набор аналитик строки is_analytic; id = 0 - проводки без набора. Для строки счета пусто.
+  AnalyticSetRef analytic_set = 6;
+  int64 opening = 7;
+  int64 debit = 8;
+  int64 credit = 9;
+  int64 closing = 10;
+}
+
+// TrialBalanceTotal - итог по одной валюте по строкам счетов верхнего уровня области отчета (корни дерева или счет
+// account_id). Остатки разделены по знаку построчно: opening_debit - сумма положительных opening, opening_credit -
+// модуль суммы отрицательных; так же closing_*. Все значения неотрицательны.
+message TrialBalanceTotal {
+  Currency currency = 1;
+  int64 opening_debit = 2;
+  int64 opening_credit = 3;
+  int64 debit = 4;
+  int64 credit = 5;
+  int64 closing_debit = 6;
+  int64 closing_credit = 7;
+}
+
+// TrialBalanceReport - результат отчета.
+message TrialBalanceReport {
+  // Строки в порядке дерева (ledger_accounts.lft), внутри счета - по коду валюты; за строкой счета в валюте идут ее
+  // строки аналитик (по коду набора, проводки без набора - первыми), затем подчиненные счета.
+  repeated TrialBalanceRow rows = 1;
+  // Итоги по валютам (по коду валюты).
+  repeated TrialBalanceTotal totals = 2;
+  // Нарушения параметров; непусто - rows и totals пусты.
+  repeated Violation violations = 3;
+}

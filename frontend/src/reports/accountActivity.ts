@@ -43,8 +43,8 @@ export function currentMonthRange(now: Date, dateFormat: string): {dateFrom: str
 export const ACTIVITY_REPORT = 'account_activity'
 
 // Коды фильтра по признаку проведения в сохраненных параметрах
-const postedCodes: Record<string, PostedFilter> = {any: PostedFilter.POSTED_FILTER_UNSPECIFIED, yes: PostedFilter.POSTED_FILTER_YES, no: PostedFilter.POSTED_FILTER_NO}
-const postedCode = (f: PostedFilter): string => Object.keys(postedCodes).find((k) => postedCodes[k] === f) ?? 'any'
+export const postedCodes: Record<string, PostedFilter> = {any: PostedFilter.POSTED_FILTER_UNSPECIFIED, yes: PostedFilter.POSTED_FILTER_YES, no: PostedFilter.POSTED_FILTER_NO}
+export const postedCode = (f: PostedFilter): string => Object.keys(postedCodes).find((k) => postedCodes[k] === f) ?? 'any'
 
 /** Параметры -> коды для сохранения; undefined, если непустая дата не читается (сохранять нечего). */
 export function toActivityCodes(p: ActivityParams, dateFormat: string, timeFormat: string): ReportParamCodes | undefined {
@@ -181,6 +181,8 @@ const shown = shallowRef<ActivityParams | null>(null)
 const runRequest = ref(0)
 // Параметры заполнены (по умолчанию, затем сохраненными) для открытой БД; поколение отличает загрузку до смены БД
 let paramsLoaded = false
+// Заданные параметры ждут первой загрузки параметров: при ней они важнее сохраненных
+let pendingPreset: Partial<ActivityParams> = {}
 let generation = 0
 const saver = createParamsSaver(ACTIVITY_REPORT, (err) => useDialogs().showError(err))
 
@@ -190,6 +192,7 @@ export function resetAccountActivity(): void {
   report.value = null
   shown.value = null
   runRequest.value = 0
+  pendingPreset = {}
   paramsLoaded = false
   generation++
 }
@@ -205,9 +208,14 @@ watch(params, () => {
 // Даты следуют за форматом даты и времени БД
 reformatFilterDatesOnFormatChange(params)
 
-/** Задает счет отчета и просит вкладку сформировать отчет. */
-export function presetActivityAccount(accountId: string): void {
-  params.accountId = accountId
+// Параметры, заданные вместе со счетом (например, из оборотно-сальдовой ведомости): период, фильтр проведения и т. п.
+export type ActivityPreset = Partial<Omit<ActivityParams, 'accountId'>>
+
+/** Задает счет отчета (и, при необходимости, другие параметры) и просит вкладку сформировать отчет. */
+export function presetActivityAccount(accountId: string, preset: ActivityPreset = {}): void {
+  const values: Partial<ActivityParams> = {...preset, accountId}
+  Object.assign(params, values)
+  if (!paramsLoaded) pendingPreset = values
   runRequest.value++
 }
 
@@ -277,7 +285,8 @@ export function useAccountActivity() {
   // сохраненными; счет, заданный запросом сформировать отчет (кнопка окна счетов), важнее сохраненного
   async function loadParams(now: Date): Promise<void> {
     const gen = generation
-    const preset = runRequest.value > 0 ? params.accountId : ''
+    const preset = runRequest.value > 0 ? pendingPreset : {}
+    pendingPreset = {}
     Object.assign(params, currentMonthRange(now, shell.dateFormat.value))
     let saved: Record<string, unknown> = {}
     try {
@@ -289,7 +298,7 @@ export function useAccountActivity() {
     applyActivityCodes(params, saved, shell.dateFormat.value, shell.timeFormat.value)
     const codes = toActivityCodes(params, shell.dateFormat.value, shell.timeFormat.value)
     if (codes) saver.remember(codes)
-    if (preset) params.accountId = preset
+    Object.assign(params, preset)
     paramsLoaded = true
   }
 

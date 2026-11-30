@@ -3,12 +3,14 @@ import {registerTab} from '@/tabs/restore'
 import AccountActivityTab from './AccountActivityTab.vue'
 import ItemStocksTab from './ItemStocksTab.vue'
 import ContractOperationsTab from './ContractOperationsTab.vue'
-import {presetActivityAccount} from './accountActivity'
+import TrialBalanceTab from './TrialBalanceTab.vue'
+import {type ActivityPreset, presetActivityAccount} from './accountActivity'
 import {WINDOW_ICONS} from '@/icons/windows'
 
 export const ITEM_STOCKS_TAB_ID = 'item-stocks'
 export const ACCOUNT_ACTIVITY_TAB_ID = 'account-activity'
 export const CONTRACT_OPERATIONS_TAB_ID = 'contract-operations'
+export const TRIAL_BALANCE_TAB_ID = 'trial-balance'
 
 // Открывает вкладку остатков номенклатуры или активирует уже открытую (вкладку можно закрыть)
 export function openItemStocksTab(): void {
@@ -16,9 +18,9 @@ export function openItemStocksTab(): void {
 }
 
 // Открывает вкладку «Движение по счету» или активирует уже открытую. accountId - счет отчета (кнопка окна счетов):
-// он подставляется в параметры, и отчет формируется сразу
-export function openAccountActivityTab(accountId?: string): void {
-  if (accountId) presetActivityAccount(accountId)
+// он подставляется в параметры (вместе с preset - период, фильтр проведения), и отчет формируется сразу
+export function openAccountActivityTab(accountId?: string, preset?: ActivityPreset): void {
+  if (accountId) presetActivityAccount(accountId, preset)
   useTabs().open({id: ACCOUNT_ACTIVITY_TAB_ID, titleKey: 'tabs.account_activity', icon: WINDOW_ICONS.accountActivity, component: AccountActivityTab, closable: true})
 }
 
@@ -27,6 +29,12 @@ export function openContractOperationsTab(): void {
   useTabs().open({id: CONTRACT_OPERATIONS_TAB_ID, titleKey: 'tabs.contract_operations', icon: WINDOW_ICONS.contractOperations, component: ContractOperationsTab, closable: true})
 }
 
+// Открывает вкладку «Оборотно-сальдовая ведомость» или активирует уже открытую
+export function openTrialBalanceTab(): void {
+  useTabs().open({id: TRIAL_BALANCE_TAB_ID, titleKey: 'tabs.trial_balance', icon: WINDOW_ICONS.trialBalance, component: TrialBalanceTab, closable: true})
+}
+
 registerTab(ITEM_STOCKS_TAB_ID, openItemStocksTab)
 registerTab(ACCOUNT_ACTIVITY_TAB_ID, () => openAccountActivityTab())
 registerTab(CONTRACT_OPERATIONS_TAB_ID, openContractOperationsTab)
+registerTab(TRIAL_BALANCE_TAB_ID, openTrialBalanceTab)

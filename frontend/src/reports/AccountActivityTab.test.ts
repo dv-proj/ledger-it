@@ -206,6 +206,17 @@ describe('AccountActivityTab', () => {
     expect(vi.mocked(accountActivityService.getAccountActivity).mock.calls[0]![0].account_id).toBe('7')
   })
 
+  it('a preset period and posted filter win over the saved parameters', async () => {
+    vi.mocked(reportParamsService.getReportParams).mockResolvedValue({report: 'account_activity',
+      params: {account_id: 3, date_from: 20260105, date_to: 20260110, exclude_subaccounts: true, posted: 'no'}})
+    presetActivityAccount('7', {dateFrom: '2026-02-01', dateTo: '2026-02-28', posted: PostedFilter.POSTED_FILTER_UNSPECIFIED, excludeSubaccounts: false})
+    const w = await mountTab()
+    const dates = w.findAll('input[type=text]').map((i) => (i.element as HTMLInputElement).value)
+    expect(dates).toEqual(expect.arrayContaining(['2026-02-01', '2026-02-28']))
+    const req = vi.mocked(accountActivityService.getAccountActivity).mock.calls[0]![0]
+    expect([req.account_id, req.exclude_subaccounts, req.posted]).toEqual(['7', false, PostedFilter.POSTED_FILTER_UNSPECIFIED])
+  })
+
   it('runs again when an account is preset while the tab is shown', async () => {
     await mountTab()
     presetActivityAccount('7')

@@ -207,6 +207,12 @@ Entries of an account for a period: date, operation, offset, analytics, location
 
 Parameters: account, period (empty bounds — the whole period), "Exclude subaccounts", posted flag (all, posted, unposted). The report can be **printed** and **saved as HTML**.
 
+### Trial balance
+
+For every account of the tree and each of its currencies: opening balance, debit and credit turnover for the period, closing balance. Balances are split into "Dr" and "Cr" columns. An account row includes the entries of all its subaccounts; tree nodes can be collapsed and expanded. Totals per currency are shown at the bottom.
+
+Parameters: period (empty bounds — the whole period), account (empty — all accounts; otherwise the account with its subaccounts), posted flag, "By analytics" — rows per analytic set of the account's own entries under the account, "Show zero rows", level — the deepest tree level to show. Double-click or **Enter** on an account row opens "Account activity" for the same period. The report can be **printed** and **saved as HTML**.
+
 ### Upcoming contract operations
 
 For open contracts with reminder rules — the nearest outstanding planned operation: date, contract kind, operation, analytics, notes. Overdue dates are highlighted. The "Only within the notify range" flag keeps the contracts that are due for a reminder. A planned date counts as done when an operation of that kind is posted for it; drafts do not count.

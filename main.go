@@ -60,6 +60,7 @@ func newRPC(sh *shell.Shell, logger *slog.Logger) *jsonrpc.Server {
 	ledgerpb.RegisterItemServiceServer(rpc, api.NewItemService(sh))
 	ledgerpb.RegisterItemStockServiceServer(rpc, api.NewItemStockService(sh))
 	ledgerpb.RegisterAccountActivityServiceServer(rpc, api.NewAccountActivityService(sh))
+	ledgerpb.RegisterTrialBalanceServiceServer(rpc, api.NewTrialBalanceService(sh))
 	ledgerpb.RegisterReportParamsServiceServer(rpc, api.NewReportParamsService(sh))
 	ledgerpb.RegisterBatchServiceServer(rpc, api.NewBatchService(sh))
 	ledgerpb.RegisterExchangeServiceServer(rpc, api.NewExchangeService(sh))

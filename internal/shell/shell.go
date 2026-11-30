@@ -82,6 +82,7 @@ type db interface {
 	DeleteItem(ctx context.Context, id ledger.ItemID) ([]ledger.Violation, error)
 	ListItemStocks(ctx context.Context, f ledger.ItemStockFilter) ([]ledger.ItemStock, error)
 	GetAccountActivity(ctx context.Context, f ledger.AccountActivityFilter) (ledger.AccountActivityReport, []ledger.Violation, error)
+	GetTrialBalance(ctx context.Context, f ledger.TrialBalanceFilter) (ledger.TrialBalanceReport, []ledger.Violation, error)
 	ReportParams(ctx context.Context, report string) (ledger.ReportParams, error)
 	SaveReportParams(ctx context.Context, report string, params ledger.ReportParams) error
 	ListOperations(ctx context.Context) ([]ledger.Operation, error)
@@ -642,6 +643,14 @@ func (s *Shell) GetAccountActivity(ctx context.Context, f ledger.AccountActivity
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.GetAccountActivity(ctx, f)
+}
+
+// GetTrialBalance строит отчет «Оборотно-сальдовая ведомость» открытой БД; неверные параметры - нарушения.
+func (s *Shell) GetTrialBalance(ctx context.Context, f ledger.TrialBalanceFilter) (ledger.TrialBalanceReport,
+	[]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.GetTrialBalance(ctx, f)
 }
 
 // ReportParams возвращает сохраненные параметры отчета открытой БД; нет сохраненных - пустой набор.
