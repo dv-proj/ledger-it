@@ -55,6 +55,8 @@ Without test data, a standard chart of accounts is created: five top-level accou
 
 The tab is always open while a database is open and shows the tree of general ledger accounts.
 
+How account kinds and attributes map to GnuCash account types is described in the [comparison with GnuCash](gnucash-account-types.en.md).
+
 * **Columns**: code, name, currency, balance of the account itself and balance including subaccounts. Subaccounts can be collapsed.
 * **Balance with subaccounts** is converted to the account currency at the latest rate. If a rate is missing, that currency's amount is left out of the total, and the application reports which rate is missing.
 * **Balance sign**: liabilities, equity and income are shown with the opposite sign so that a normal balance is positive.
