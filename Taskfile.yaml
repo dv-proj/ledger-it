@@ -52,6 +52,7 @@ tasks:
       - task: install:wails
       - task: install:buf
       - task: install:protoc-gen-go
+      - task: install:gh
       - task: install:frontend
 
 
@@ -82,6 +83,13 @@ tasks:
         vars:
           CMD: '{{.LOCAL_BIN}}/protoc-gen-go'
           INSTALL_CMD: GOBIN={{.LOCAL_BIN}} go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+
+  install:gh: ## Установка GitHub CLI (gh) в ./bin, если его нет в системе
+    cmds:
+      - task: ensure
+        vars:
+          CMD: gh
+          INSTALL_CMD: GOBIN={{.LOCAL_BIN}} go install github.com/cli/cli/v2/cmd/gh@latest
 
   install:frontend: ## Установка npm-зависимостей фронтенда (только если есть frontend/package.json)
     cmds:
@@ -201,3 +209,24 @@ tasks:
   vet:
     desc: Статический анализ go vet
     cmd: 'go vet -tags {{.BUILD_TAGS}} ./...'
+
+  # ──────────────────────────────────────────────
+  # Релиз: CI собирает черновик по ветке release/X.Y.Z, скрипт ее создает и публикует черновик
+  # ──────────────────────────────────────────────
+  release:
+    desc: Релиз одной командой - спрашивает версию, запускает сборку в CI, ждет ее и публикует
+    interactive: true
+    deps: [install:gh]
+    cmd: scripts/release.sh quick
+
+  release:prepare:
+    desc: Релиз, шаг 1 - спрашивает версию, запускает сборку в CI, готовит описание в tmp/release/
+    interactive: true
+    deps: [install:gh]
+    cmd: scripts/release.sh prepare
+
+  release:publish:
+    desc: Релиз, шаг 2 - ждет сборку и публикует релиз с описанием из tmp/release/
+    interactive: true
+    deps: [install:gh]
+    cmd: scripts/release.sh publish
