@@ -14,7 +14,7 @@ vi.mock('@/api/rpc', () => ({
 }))
 
 // Порядок сервера 1, 2, но приоритет у 2 выше (sort_order)
-const analytics: Analytic[] = [{id: '1', code: 'DEP', name: 'Department', sort_order: '5'}, {id: '2', code: 'PRJ', name: 'Project', sort_order: '1'}]
+const analytics: Analytic[] = [{id: '1', code: 'DEP', name: 'Department', sort_order: '5', check_hierarchy: false}, {id: '2', code: 'PRJ', name: 'Project', sort_order: '1', check_hierarchy: false}]
 const val = (id: string, analytic: string, fullCode: string): AnalyticValue => ({
   id, analytic_id: analytic, level: 0, has_children: false, parent_id: '0', code: fullCode, full_code: fullCode, name: `V${id}`,
 })

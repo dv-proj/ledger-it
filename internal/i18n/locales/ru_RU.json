@@ -1794,6 +1794,8 @@
   "analytics.empty": "Нет аналитик.",
   "analytics.field.code": "Код",
   "analytics.field.name": "Название",
+  "analytics.field.check_hierarchy": "Проверять иерархию",
+  "analytics.hint.check_hierarchy": "Значение аналитики в проводках документов должно совпадать со значением в наборе по умолчанию счета или быть подчинено ему",
   "analytics.button.new": "Новая",
   "analytics.button.edit": "Изменить",
   "analytics.button.delete": "Удалить",

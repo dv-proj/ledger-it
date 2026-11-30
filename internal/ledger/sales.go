@@ -383,10 +383,10 @@ func salesEntries(t SalesTable, p SalesPostPlan, shares []Amount) (_ []docEntry,
 }
 
 // SalesLines возвращает проводки операции главной книги для разноски продажи по плану p (см. salesEntries) и пару
-// торговых проводок по счетам acc, если она нужна; набор аналитик продажи ставится во все проводки (набор счета к
-// неторговым проводкам добавляет слой БД, см. AccountAnalytics).
+// торговых проводок по счетам acc, если она нужна; набор аналитик продажи ставится во все проводки (итоговую
+// аналитику каждой проводки, EntryAnalytics, ставит слой БД).
 func SalesLines(p SalesPostPlan, acc DocPostAccounts) []BatchLineInput {
-	return docBatchLines(p.entries, acc, p.analyticSet, nil)
+	return docBatchLines(p.entries, acc, p.analyticSet)
 }
 
 // SalesFieldOf возвращает поле продажи, которое нужно исправить при нарушении проведения v ее операции (по пути поля

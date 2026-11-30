@@ -143,7 +143,8 @@ func (s *AnalyticService) AddAnalyticSet(ctx context.Context,
 
 // analyticInput переводит запрос в доменные типы.
 func analyticInput(req *ledgerpb.AnalyticInput) ledger.AnalyticInput {
-	return ledger.AnalyticInput{Code: ledger.AnalyticCode(req.GetCode()), Name: req.GetName()}
+	return ledger.AnalyticInput{Code: ledger.AnalyticCode(req.GetCode()), Name: req.GetName(),
+		CheckHierarchy: req.GetCheckHierarchy()}
 }
 
 // analyticResult строит ответ: аналитика при успехе, иначе нарушения.
@@ -156,7 +157,8 @@ func analyticResult(a ledger.Analytic, vs []ledger.Violation) *ledgerpb.Analytic
 
 // analyticToProto переводит аналитику в сообщение API.
 func analyticToProto(a ledger.Analytic) *ledgerpb.Analytic {
-	return &ledgerpb.Analytic{Id: int64(a.ID), Code: string(a.Code), Name: a.Name, SortOrder: a.SortOrder}
+	return &ledgerpb.Analytic{Id: int64(a.ID), Code: string(a.Code), Name: a.Name, SortOrder: a.SortOrder,
+		CheckHierarchy: a.CheckHierarchy}
 }
 
 // analyticValueInput переводит запрос в доменные типы.

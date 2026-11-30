@@ -1794,6 +1794,8 @@
   "analytics.empty": "No analytics.",
   "analytics.field.code": "Code",
   "analytics.field.name": "Name",
+  "analytics.field.check_hierarchy": "Check hierarchy",
+  "analytics.hint.check_hierarchy": "In document entries, the analytic value must equal the value in the account's default set or be subordinate to it",
   "analytics.button.new": "New",
   "analytics.button.edit": "Edit",
   "analytics.button.delete": "Delete",

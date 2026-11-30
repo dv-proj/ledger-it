@@ -227,14 +227,17 @@ func TestMigrationLineAnalyticSet(t *testing.T) {
 }
 
 // Аналитика счетов при разноске закупки: проводка получает набор по умолчанию своего счета ниже по приоритету, чем
-// значения документа (строка, затем шапка); значение документа вне поддерева значения счета - нарушение на поле набора,
-// где оно задано, и ничего не создается.
+// значения документа (строка, затем шапка); у аналитики с флагом «проверять иерархию» значение документа вне поддерева
+// значения счета - нарушение на поле набора, где оно задано, и ничего не создается; без флага - не проверяется.
 func TestPurchAccountAnalyticSets(t *testing.T) {
 	env := newDocEnv(t)
 	prj := env.createAnalytic("ACCPRJ", "Project")
 	root := env.createValue(prj.ID, 0, "ROOT").ID
 	child := env.createValue(prj.ID, root, "CHILD").ID
 	other := env.createValue(prj.ID, 0, "OTHER").ID
+	if err := env.exec(`UPDATE analytic_table SET check_hierarchy = 1 WHERE id = ?`, int64(prj.ID)); err != nil {
+		t.Fatal(err)
+	}
 	dep := env.createAnalytic("ACCDEP", "Department")
 	d1 := env.createValue(dep.ID, 0, "D1").ID
 	set := func(pairs ...ledger.AnalyticPair) ledger.AnalyticSetID {
@@ -263,6 +266,14 @@ func TestPurchAccountAnalyticSets(t *testing.T) {
 		[][2]string{{"lines[1].analytic_set_id", ledger.KeyAccountAnalyticConflict}}) {
 		t.Errorf("conflict: %+v", vs)
 	}
+	// Без флага «проверять иерархию» то же значение проходит.
+	if err := env.exec(`UPDATE analytic_table SET check_hierarchy = 0 WHERE id = ?`, int64(prj.ID)); err != nil {
+		t.Fatal(err)
+	}
+	env.postP(env.newP(env.in(bad)).ID)
+	if err := env.exec(`UPDATE analytic_table SET check_hierarchy = 1 WHERE id = ?`, int64(prj.ID)); err != nil {
+		t.Fatal(err)
+	}
 
 	// Значение ниже значения счета подходит; без значения в документе берется значение счета.
 	inside, expensed := env.goodsLine(1, 10), env.goodsLine(1, 20)
@@ -282,8 +293,8 @@ func TestPurchAccountAnalyticSets(t *testing.T) {
 }
 
 // Аналитика счетов при разноске продажи: каждая неторговая проводка получает набор по умолчанию своего счета ниже по
-// приоритету, чем набор шапки; значение шапки вне области счета оплаты или счета склада - нарушение на поле набора
-// шапки (по одному на счет), и ничего не создается.
+// приоритету, чем набор шапки; у аналитики с флагом «проверять иерархию» значение шапки вне области счета оплаты или
+// счета склада - нарушение на поле набора шапки (по одному на счет), и ничего не создается.
 func TestSalesAccountAnalyticSets(t *testing.T) {
 	env := newDocEnv(t)
 	env.receive(4, 40)
@@ -291,6 +302,9 @@ func TestSalesAccountAnalyticSets(t *testing.T) {
 	retail := env.createValue(prj.ID, 0, "RETAIL").ID
 	stockPrj := env.createValue(prj.ID, 0, "STOCK").ID
 	other := env.createValue(prj.ID, 0, "OTHER").ID
+	if err := env.exec(`UPDATE analytic_table SET check_hierarchy = 1 WHERE id = ?`, int64(prj.ID)); err != nil {
+		t.Fatal(err)
+	}
 	pair := func(a ledger.AnalyticID, v ledger.AnalyticValueID) ledger.AnalyticPair {
 		return ledger.AnalyticPair{Analytic: a, Value: v}
 	}

@@ -11,7 +11,7 @@ vi.mock('@/api/rpc', () => ({
   analyticService: {listAnalytics: vi.fn(), createAnalytic: vi.fn(), updateAnalytic: vi.fn(), deleteAnalytic: vi.fn(), moveAnalytic: vi.fn()},
 }))
 
-const an = (id: string, sort: string): Analytic => ({id, code: `A${id}`, name: `Name ${id}`, sort_order: sort})
+const an = (id: string, sort: string): Analytic => ({id, code: `A${id}`, name: `Name ${id}`, sort_order: sort, check_hierarchy: false})
 const list = [an('1', '1'), an('2', '2'), an('3', '3')]
 
 describe('AnalyticsDialog', () => {
@@ -54,7 +54,7 @@ describe('AnalyticsDialog', () => {
     await editor.findAll('input')[1]!.setValue('Departments')
     await editor.find('form').trigger('submit')
     await flushPromises()
-    expect(analyticService.createAnalytic).toHaveBeenCalledWith({code: 'DEP', name: 'Departments'})
+    expect(analyticService.createAnalytic).toHaveBeenCalledWith({code: 'DEP', name: 'Departments', check_hierarchy: false})
     expect(editor.find('.error').text()).toBe('An analytic with the code DEP already exists.')
     vi.mocked(analyticService.createAnalytic).mockResolvedValueOnce({analytic: an('4', '4'), violations: []})
     vi.mocked(analyticService.listAnalytics).mockResolvedValue({analytics: [...list, an('4', '4')]})
@@ -72,10 +72,13 @@ describe('AnalyticsDialog', () => {
     await root(w).trigger('keydown', {key: 'F7'})
     const editor = w.findComponent({name: 'AnalyticEditDialog'})
     expect(editor.find('.dialog-title-text').text()).toBe('Edit analytic')
+    expect((editor.find('[data-test=check-hierarchy]').element as HTMLInputElement).checked).toBe(false)
     await editor.findAll('input')[1]!.setValue('New name')
+    await editor.find('[data-test=check-hierarchy]').setValue(true)
     await editor.find('form').trigger('submit')
     await flushPromises()
-    expect(analyticService.updateAnalytic).toHaveBeenCalledWith({id: '2', analytic: {code: 'A2', name: 'New name'}})
+    expect(analyticService.updateAnalytic).toHaveBeenCalledWith({id: '2',
+      analytic: {code: 'A2', name: 'New name', check_hierarchy: true}})
     w.unmount()
   })
 

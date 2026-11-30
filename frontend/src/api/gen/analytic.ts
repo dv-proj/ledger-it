@@ -18,6 +18,11 @@ export interface Analytic {
   name: string;
   /** Порядок (приоритет): чем меньше, тем выше. */
   sort_order: string;
+  /**
+   * Проверять иерархию: значение аналитики в проводках документа должно совпадать со значением набора по умолчанию
+   * счета проводки или лежать ниже него. По умолчанию выключено.
+   */
+  check_hierarchy: boolean;
 }
 
 export interface ListAnalyticsRequest {
@@ -30,6 +35,11 @@ export interface ListAnalyticsResponse {
 export interface AnalyticInput {
   code: string;
   name: string;
+  /**
+   * Проверять иерархию: значение аналитики в проводках документа должно совпадать со значением набора по умолчанию
+   * счета проводки или лежать ниже него. По умолчанию выключено.
+   */
+  check_hierarchy: boolean;
 }
 
 export interface UpdateAnalyticRequest {
@@ -183,6 +193,11 @@ export const Analytic: MessageFns<Analytic> = {
         : isSet(object.sort_order)
         ? globalThis.String(object.sort_order)
         : "0",
+      check_hierarchy: isSet(object.checkHierarchy)
+        ? globalThis.Boolean(object.checkHierarchy)
+        : isSet(object.check_hierarchy)
+        ? globalThis.Boolean(object.check_hierarchy)
+        : false,
     };
   },
 
@@ -199,6 +214,9 @@ export const Analytic: MessageFns<Analytic> = {
     }
     if (message.sort_order !== "0") {
       obj.sortOrder = message.sort_order;
+    }
+    if (message.check_hierarchy !== false) {
+      obj.checkHierarchy = message.check_hierarchy;
     }
     return obj;
   },
@@ -238,6 +256,11 @@ export const AnalyticInput: MessageFns<AnalyticInput> = {
     return {
       code: isSet(object.code) ? globalThis.String(object.code) : "",
       name: isSet(object.name) ? globalThis.String(object.name) : "",
+      check_hierarchy: isSet(object.checkHierarchy)
+        ? globalThis.Boolean(object.checkHierarchy)
+        : isSet(object.check_hierarchy)
+        ? globalThis.Boolean(object.check_hierarchy)
+        : false,
     };
   },
 
@@ -248,6 +271,9 @@ export const AnalyticInput: MessageFns<AnalyticInput> = {
     }
     if (message.name !== "") {
       obj.name = message.name;
+    }
+    if (message.check_hierarchy !== false) {
+      obj.checkHierarchy = message.check_hierarchy;
     }
     return obj;
   },

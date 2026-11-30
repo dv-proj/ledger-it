@@ -64,12 +64,17 @@ type Analytic struct {
 	Name string
 	// SortOrder - приоритет: чем меньше, тем выше.
 	SortOrder int64
+	// CheckHierarchy - проверять иерархию: значение аналитики в проводках документа должно совпадать со значением
+	// набора по умолчанию счета проводки или лежать ниже него. По умолчанию выключено.
+	CheckHierarchy bool
 }
 
 // AnalyticInput - значения аналитики при создании и изменении.
 type AnalyticInput struct {
 	Code AnalyticCode
 	Name string
+	// CheckHierarchy - см. Analytic.CheckHierarchy.
+	CheckHierarchy bool
 }
 
 // AnalyticInputViolations проверяет значения аналитики, не требующие БД: код и название.

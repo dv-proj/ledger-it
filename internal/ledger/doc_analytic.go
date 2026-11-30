@@ -10,13 +10,27 @@ const (
 	ParamAccount = "account"
 )
 
-// DocAnalytics - наборы аналитик для разноски документа: шапки, собственные наборы строк по порядку (nil - у строк
-// документа аналитики нет) и действующие наборы по умолчанию счетов проводок (нет в Accounts или пустой набор - у
-// счета аналитика не задана).
+// DocAnalytics - аналитика для разноски документа: наборы шапки и собственные наборы строк по порядку (nil - у строк
+// документа аналитики нет), счета проводок с действующими наборами по умолчанию (нет в Accounts - у счета набор не
+// задан) и аналитики, значения которых проверяются по набору счета (analytic_table.check_hierarchy).
 type DocAnalytics struct {
-	Header   AnalyticSet
-	Lines    []AnalyticSet
-	Accounts map[AccountID]AnalyticSet
+	Header         AnalyticSet
+	Lines          []AnalyticSet
+	Accounts       map[AccountID]DocAccount
+	CheckHierarchy map[AnalyticID]bool
+}
+
+// DocAccount - счет проводки документа и его действующий набор аналитик по умолчанию (собственный или ближайшего
+// предка; пустой - не задан).
+type DocAccount struct {
+	AccountRef
+	Set AnalyticSet
+}
+
+// AnalyticSource - источник аналитики проводки: набор Set, заданный в поле документа Field.
+type AnalyticSource struct {
+	Field string
+	Set   AnalyticSet
 }
 
 // AnalyticValueWithin сообщает, что значение v совпадает со значением scope или лежит ниже него в дереве.
@@ -24,121 +38,110 @@ func AnalyticValueWithin(v, scope AnalyticValue) bool {
 	return v.Lft >= scope.Lft && v.Rgt <= scope.Rgt
 }
 
-// docAnalyticCheck - проверка совместимости счетов accs с аналитикой документа для строки line (-1 - только шапка).
-type docAnalyticCheck struct {
-	line int
-	accs []InventAccount
+// EntryAnalytic строит итоговую аналитику проводки по счету acc. Основа - набор по умолчанию счета base: он и шаблон
+// (низший приоритет), и допустимая область значений. Поверх него по порядку накладываются источники list (от слабого к
+// сильному): заданное значение аналитики перекрывает прежнее, незаданное ничего не перекрывает. Затем итог
+// проверяется: у каждой аналитики base из check (с флагом «проверять иерархию») итоговое значение должно совпадать со
+// значением счета или лежать ниже него; остальные аналитики и аналитики, которых в base нет, не ограничены; пустая
+// base - проверки нет. Нарушение указывает на поле источника, давшего итоговое значение.
+// Возвращает состав итогового набора: пары base в ее порядке, затем добавленные аналитики источников.
+func EntryAnalytic(acc AccountRef, base AnalyticSet, list []AnalyticSource,
+	check map[AnalyticID]bool) ([]AnalyticPair, []Violation) {
+	pairs := base.Pairs()
+	values := make([]AnalyticValue, len(base.Items))
+	fields := make([]string, len(base.Items))
+	for i, it := range base.Items {
+		values[i] = it.Value
+	}
+	for _, src := range list {
+		for _, it := range src.Set.Items {
+			i := analyticPairIndex(pairs, it.Analytic)
+			if i < 0 {
+				pairs = append(pairs, AnalyticPair{Analytic: it.Analytic})
+				values = append(values, AnalyticValue{})
+				fields = append(fields, "")
+				i = len(pairs) - 1
+			}
+			pairs[i].Value, values[i], fields[i] = it.Value.ID, it.Value, src.Field
+		}
+	}
+	var vs []Violation
+	for i, it := range base.Items {
+		if fields[i] == "" || !check[it.Analytic] || AnalyticValueWithin(values[i], it.Value) {
+			continue
+		}
+		vs = append(vs, AccountAnalyticConflict(fields[i], acc, it.Value, values[i]))
+	}
+	return pairs, vs
 }
 
-// accountAnalyticViolations выполняет проверки checks над аналитикой a документа (headerField - поле набора шапки):
-// у каждой аналитики набора по умолчанию счета значение документа (строки, иначе шапки) должно совпадать со значением
-// счета или лежать ниже него в дереве. Аналитики счета, которой нет в документе, проверка не касается (значение
-// возьмется из счета); аналитики, не заданные у счета, не ограничены; нулевые счета пропускаются. Нарушение указывает на
-// поле набора строки, если значение задано в строке, иначе на поле набора шапки; одинаковые нарушения не повторяются.
-func accountAnalyticViolations(a DocAnalytics, headerField string, checks []docAnalyticCheck) []Violation {
+// analyticPairIndex возвращает номер пары аналитики analytic в pairs; -1 - ее нет.
+func analyticPairIndex(pairs []AnalyticPair, analytic AnalyticID) int {
+	for i, p := range pairs {
+		if p.Analytic == analytic {
+			return i
+		}
+	}
+	return -1
+}
+
+// docEntryAnalytics строит итоговую аналитику каждой проводки entries (EntryAnalytic): основа - набор по умолчанию
+// счета проводки (у торговых проводок счет еще не задан - основы нет), источники - набор шапки (поле headerField),
+// затем у проводок строки документа - собственный набор строки.
+// Одинаковые нарушения (поле, счет, аналитика, значение) не повторяются.
+func docEntryAnalytics(entries []docEntry, a DocAnalytics, headerField string) ([][]AnalyticPair, []Violation) {
+	sets := make([][]AnalyticPair, len(entries))
 	var vs []Violation
 	seen := map[string]bool{}
-	for _, c := range checks {
-		var line AnalyticSet
-		if c.line >= 0 && c.line < len(a.Lines) {
-			line = a.Lines[c.line]
+	for k, e := range entries {
+		list := []AnalyticSource{{Field: headerField, Set: a.Header}}
+		if e.line >= 0 && e.line < len(a.Lines) {
+			list = append(list, AnalyticSource{Field: LineAnalyticSetField(e.line), Set: a.Lines[e.line]})
 		}
-		for _, acc := range c.accs {
-			if acc.ID != 0 {
-				vs = append(vs, accountConflicts(acc, a.Accounts[acc.ID], c.line, headerField, a.Header, line, seen)...)
+		acc := a.Accounts[e.AccountID]
+		pairs, evs := EntryAnalytic(acc.AccountRef, acc.Set, list, a.CheckHierarchy)
+		sets[k] = pairs
+		for _, v := range evs {
+			// Сообщение содержит счет, значение и допустимое значение полными кодами.
+			key := v.Field + "|" + v.Message
+			if !seen[key] {
+				seen[key] = true
+				vs = append(vs, v)
 			}
 		}
 	}
-	return vs
+	return sets, vs
 }
 
-// accountConflicts возвращает нарушения совместимости счета acc (scope - его набор по умолчанию) с аналитикой строки i
-// документа (header, line; см. accountAnalyticViolations); seen - уже найденные нарушения (дополняется).
-func accountConflicts(acc InventAccount, scope AnalyticSet, i int, headerField string, header, line AnalyticSet,
-	seen map[string]bool) []Violation {
-	var vs []Violation
-	for _, it := range scope.Items {
-		field, v, ok := docAnalyticValue(i, headerField, header, line, it.Analytic)
-		if !ok || AnalyticValueWithin(v, it.Value) {
-			continue
-		}
-		key := fmt.Sprintf("%s|%d|%d|%d", field, acc.ID, it.Analytic, v.ID)
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		vs = append(vs, AccountAnalyticConflict(field, acc.AccountRef, it.Value, v))
-	}
-	return vs
-}
-
-// docAnalyticValue возвращает значение аналитики analytic документа для строки i: из набора строки line, иначе из
-// набора шапки header, и поле набора, где оно задано (headerField - поле шапки); ok = false - аналитика в документе не
-// задана.
-func docAnalyticValue(i int, headerField string, header, line AnalyticSet,
-	analytic AnalyticID) (field string, v AnalyticValue, ok bool) {
-	if v, ok = analyticSetValue(line, analytic); ok {
-		return LineAnalyticSetField(i), v, true
-	}
-	if v, ok = analyticSetValue(header, analytic); ok {
-		return headerField, v, true
-	}
-	return "", AnalyticValue{}, false
-}
-
-// analyticSetValue возвращает значение аналитики analytic набора s; ok = false - в наборе ее нет.
-func analyticSetValue(s AnalyticSet, analytic AnalyticID) (AnalyticValue, bool) {
-	for _, it := range s.Items {
-		if it.Analytic == analytic {
-			return it.Value, true
+// docEntryAccounts возвращает счета проводок entries (торговые без счета пропускаются).
+func docEntryAccounts(entries []docEntry) []AccountID {
+	var res []AccountID
+	for _, e := range entries {
+		if e.AccountID != 0 {
+			res = append(res, e.AccountID)
 		}
 	}
-	return AnalyticValue{}, false
+	return res
 }
 
-// docAccountAnalytics сообщает, что проводка k (номер в entries) получает аналитику своего счета: все проводки, кроме
-// торговых.
-func docAccountAnalytics(entries []docEntry, k int) bool {
-	if k < 0 || k >= len(entries) {
-		return false
-	}
-	kind := entries[k].kind
-	return kind != docEntryTradingHeader && kind != docEntryTradingLocation
+// EntryAccounts возвращает счета проводок разноски, чьи наборы по умолчанию нужны для EntryAnalytics.
+func (p PurchPostPlan) EntryAccounts() []AccountID { return docEntryAccounts(p.entries) }
+
+// EntryAnalytics возвращает итоговую аналитику каждой проводки разноски закупки (номер как в PurchLines) и нарушения
+// совместимости с наборами счетов (docEntryAnalytics): у проводок строк источники - шапка, затем строка.
+func (p PurchPostPlan) EntryAnalytics(a DocAnalytics) ([][]AnalyticPair, []Violation) {
+	return docEntryAnalytics(p.entries, a, FieldPurchAnalyticSet)
 }
 
-// PurchAccountAnalyticViolations проверяет совместимость счетов закупки t с ее аналитикой a (accountAnalyticViolations)
-// для каждой строки: счет оплаты (шапки), счет строки (у товара - счет склада, у услуги - счет расходов) и у товара
-// «сразу в расход» - счет расходов списания.
-func PurchAccountAnalyticViolations(t PurchTable, a DocAnalytics) []Violation {
-	checks := make([]docAnalyticCheck, len(t.Lines))
-	for i, l := range t.Lines {
-		accs := []InventAccount{t.Account, l.Account}
-		if l.writesOff() {
-			accs = append(accs, l.ExpenseAccount)
-		}
-		checks[i] = docAnalyticCheck{line: i, accs: accs}
-	}
-	return accountAnalyticViolations(a, FieldPurchAnalyticSet, checks)
+// EntryAccounts возвращает счета проводок разноски, чьи наборы по умолчанию нужны для EntryAnalytics.
+func (p SalesPostPlan) EntryAccounts() []AccountID { return docEntryAccounts(p.entries) }
+
+// EntryAnalytics возвращает итоговую аналитику каждой проводки разноски продажи (номер как в SalesLines) и нарушения
+// совместимости с наборами счетов (docEntryAnalytics). Аналитики строк у продажи нет: источник - только шапка.
+func (p SalesPostPlan) EntryAnalytics(a DocAnalytics) ([][]AnalyticPair, []Violation) {
+	return docEntryAnalytics(p.entries, DocAnalytics{Header: a.Header, Accounts: a.Accounts,
+		CheckHierarchy: a.CheckHierarchy}, FieldSalesAnalyticSet)
 }
-
-// AccountAnalytics сообщает, что проводка k операции разноски (номер в PurchLines) получает аналитику своего счета:
-// все проводки, кроме торговых.
-func (p PurchPostPlan) AccountAnalytics(k int) bool { return docAccountAnalytics(p.entries, k) }
-
-// SalesAccountAnalyticViolations проверяет совместимость счетов продажи t с аналитикой ее шапки a
-// (accountAnalyticViolations): счет оплаты (шапки) и, если есть товар, счет склада. Аналитики строк у продажи нет.
-func SalesAccountAnalyticViolations(t SalesTable, a DocAnalytics) []Violation {
-	accs := []InventAccount{t.Account}
-	if t.hasGoods() {
-		accs = append(accs, t.LocationAccount)
-	}
-	return accountAnalyticViolations(DocAnalytics{Header: a.Header, Accounts: a.Accounts}, FieldSalesAnalyticSet,
-		[]docAnalyticCheck{{line: -1, accs: accs}})
-}
-
-// AccountAnalytics сообщает, что проводка k операции разноски (номер в SalesLines) получает аналитику своего счета:
-// все проводки, кроме торговых.
-func (p SalesPostPlan) AccountAnalytics(k int) bool { return docAccountAnalytics(p.entries, k) }
 
 // AccountAnalyticConflict создает нарушение "значение аналитики документа v вне области значения scope счета acc"
 // (field - поле набора шапки или строки документа).

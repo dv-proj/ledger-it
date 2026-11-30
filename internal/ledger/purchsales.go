@@ -143,9 +143,9 @@ func docEntryCurrencies(entries []docEntry) []CurrencyID {
 	return DocCurrencies(cur...)
 }
 
-// docBatchLines переводит проводки документа в строки операции: торговые проводки получают торговые счета; проводки
-// строк документа - набор lineSets[номер строки] (если lineSets задан), остальные - набор аналитик документа set.
-func docBatchLines(entries []docEntry, acc DocPostAccounts, set AnalyticSetID, lineSets []AnalyticSetID) []BatchLineInput {
+// docBatchLines переводит проводки документа в строки операции: торговые проводки получают торговые счета, все
+// проводки - набор аналитик документа set (итоговую аналитику проводок ставит слой БД по EntryAnalytics плана).
+func docBatchLines(entries []docEntry, acc DocPostAccounts, set AnalyticSetID) []BatchLineInput {
 	lines := make([]BatchLineInput, len(entries))
 	for i, e := range entries {
 		l := e.BatchLineInput
@@ -156,9 +156,6 @@ func docBatchLines(entries []docEntry, acc DocPostAccounts, set AnalyticSetID, l
 			l.AccountID = acc.LocationTrading
 		}
 		l.AnalyticSetID = set
-		if e.line >= 0 && e.line < len(lineSets) {
-			l.AnalyticSetID = lineSets[e.line]
-		}
 		lines[i] = l
 	}
 	return lines

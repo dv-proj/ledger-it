@@ -365,11 +365,10 @@ func PurchLineAnalyticSets(t PurchTable) []AnalyticSetID {
 }
 
 // PurchLines возвращает проводки операции главной книги для разноски закупки по плану p (см. purchEntries) и
-// пару торговых проводок по счетам acc, если она нужна. Проводка счета шапки и торговые проводки получают набор
-// аналитик закупки, проводки строки i (дебет счета строки, у товара «сразу в расход» еще расходы и списание со
-// склада) - lineSets[i]: объединение набора закупки и набора строки (MergeAnalyticSets), по одному на строку.
-func PurchLines(p PurchPostPlan, acc DocPostAccounts, lineSets []AnalyticSetID) []BatchLineInput {
-	return docBatchLines(p.entries, acc, p.analyticSet, lineSets)
+// пару торговых проводок по счетам acc, если она нужна. Набор аналитик закупки ставится во все проводки; итоговую
+// аналитику каждой проводки (EntryAnalytics) ставит слой БД.
+func PurchLines(p PurchPostPlan, acc DocPostAccounts) []BatchLineInput {
+	return docBatchLines(p.entries, acc, p.analyticSet)
 }
 
 // PurchFieldOf возвращает поле закупки, которое нужно исправить при нарушении проведения v ее операции (по пути

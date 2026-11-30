@@ -43,6 +43,9 @@ message Analytic {
   string name = 3;
   // Порядок (приоритет): чем меньше, тем выше.
   int64 sort_order = 4;
+  // Проверять иерархию: значение аналитики в проводках документа должно совпадать со значением набора по умолчанию
+  // счета проводки или лежать ниже него. По умолчанию выключено.
+  bool check_hierarchy = 5;
 }
 
 message ListAnalyticsRequest {}
@@ -54,6 +57,9 @@ message ListAnalyticsResponse {
 message AnalyticInput {
   string code = 1;
   string name = 2;
+  // Проверять иерархию: значение аналитики в проводках документа должно совпадать со значением набора по умолчанию
+  // счета проводки или лежать ниже него. По умолчанию выключено.
+  bool check_hierarchy = 3;
 }
 
 message UpdateAnalyticRequest {

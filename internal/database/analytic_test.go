@@ -192,6 +192,8 @@ func TestAnalyticSchemaConstraints(t *testing.T) {
 		{"analytic code with tilde", `INSERT INTO analytic_table (code, name, sort_order) VALUES ('X~Y', 'x', 1)`, nil, "CHECK"},
 		{"analytic empty code", `INSERT INTO analytic_table (code, name, sort_order) VALUES ('', 'x', 1)`, nil, "CHECK"},
 		{"analytic empty name", `INSERT INTO analytic_table (code, name, sort_order) VALUES ('X', '', 1)`, nil, "CHECK"},
+		{"analytic check hierarchy not bool", `UPDATE analytic_table SET check_hierarchy = 2 WHERE id = ?`,
+			[]any{int64(a.ID)}, "CHECK"},
 		{"value duplicate full code", `INSERT INTO analytic_value (analytic_id, lft, rgt, level, code, full_code, name)
 		  VALUES (?, 100, 101, 0, '1', 'A~1', 'x')`, []any{int64(a.ID)}, "UNIQUE"},
 		{"value code with tilde", `INSERT INTO analytic_value (analytic_id, lft, rgt, level, code, full_code, name)
@@ -358,6 +360,38 @@ func TestAnalyticViolations(t *testing.T) {
 	if got, vs, err := env.svc.UpdateAnalytic(env.ctx, a.ID, ledger.AnalyticInput{Code: "A", Name: " Beta "}); err != nil ||
 		len(vs) > 0 || got.Name != "Beta" || got.Code != "A" {
 		t.Errorf("update = %+v, vs = %+v, err = %v", got, vs, err)
+	}
+}
+
+// Признак check_hierarchy сохраняется при создании и изменении и читается списком; по умолчанию - false.
+func TestAnalyticCheckHierarchy(t *testing.T) {
+	env := analyticEnv(t)
+	a := env.createAnalytic("A", "A")
+	if a.CheckHierarchy {
+		t.Fatalf("created without flag: CheckHierarchy = true")
+	}
+	b, vs, err := env.svc.CreateAnalytic(env.ctx, ledger.AnalyticInput{Code: "B", Name: "B", CheckHierarchy: true})
+	if err != nil || len(vs) > 0 || !b.CheckHierarchy {
+		t.Fatalf("create = %+v, vs = %+v, err = %v", b, vs, err)
+	}
+	got, vs, err := env.svc.UpdateAnalytic(env.ctx, a.ID, ledger.AnalyticInput{Code: "A", Name: "A", CheckHierarchy: true})
+	if err != nil || len(vs) > 0 || !got.CheckHierarchy {
+		t.Fatalf("update on = %+v, vs = %+v, err = %v", got, vs, err)
+	}
+	if got, vs, err = env.svc.UpdateAnalytic(env.ctx, b.ID, ledger.AnalyticInput{Code: "B", Name: "B"}); err != nil ||
+		len(vs) > 0 || got.CheckHierarchy {
+		t.Fatalf("update off = %+v, vs = %+v, err = %v", got, vs, err)
+	}
+	list, err := env.svc.ListAnalytics(env.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flags := map[ledger.AnalyticCode]bool{}
+	for _, x := range list {
+		flags[x.Code] = x.CheckHierarchy
+	}
+	if !flags["A"] || flags["B"] {
+		t.Errorf("list flags = %v, want A=true, B=false", flags)
 	}
 }
 
@@ -652,5 +686,53 @@ func TestMoveAnalytic(t *testing.T) {
 	// Новая аналитика встает последней.
 	if c := env.createAnalytic("C", "C"); c.SortOrder != 6*ledger.AnalyticSortStep {
 		t.Errorf("sort order of a new analytic = %d", c.SortOrder)
+	}
+}
+
+// Миграция 38 на БД версии 37 с данными: столбец check_hierarchy добавляется со значением 0 у всех аналитик,
+// аналитики сохраняются; откат удаляет столбец.
+func TestMigrationAnalyticCheckHierarchy(t *testing.T) {
+	env := newTestEnv(t)
+	p := env.params()
+	p.TestData = true
+	path := env.createPlain("m38.ledgerit", p, Options{})
+	analytics := env.queryInt(`SELECT count(*) FROM analytic_table`)
+	if analytics == 0 {
+		t.Fatal("test data has no analytics")
+	}
+	if err := env.svc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openSQL(env.ctx, string(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prov, err := newProvider(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = prov.DownTo(env.ctx, 37); err != nil {
+		t.Fatal(err)
+	}
+	const col = `SELECT count(*) FROM pragma_table_info('analytic_table') WHERE name = 'check_hierarchy'`
+	if queryInt(t, db, col) != 0 {
+		t.Fatal("the column is left after Down")
+	}
+	mustExecDB(t, env, db, "PRAGMA user_version = 37")
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := env.queryInt("PRAGMA user_version"); got != latestSchemaVersion {
+		t.Errorf("user_version = %d", got)
+	}
+	if got := env.queryInt(`SELECT count(*) FROM analytic_table`); got != analytics {
+		t.Errorf("analytics = %d, want %d", got, analytics)
+	}
+	if got := env.queryInt(`SELECT count(*) FROM analytic_table WHERE check_hierarchy <> 0`); got != 0 {
+		t.Errorf("analytics with the flag set = %d, want 0", got)
 	}
 }

@@ -159,7 +159,7 @@ func TestPurchTwoCurrencies(t *testing.T) {
 		plan.LocationCurrency != "RUB" {
 		t.Fatalf("plan %+v, violations %v", plan, vs)
 	}
-	lines := PurchLines(plan, DocPostAccounts{HeaderTrading: 20, LocationTrading: 21}, nil)
+	lines := PurchLines(plan, DocPostAccounts{HeaderTrading: 20, LocationTrading: 21})
 	// Доли 1000 по 100/50/30: 555, 277, 166, остаток 2 - в первую строку.
 	want := []BatchLineInput{
 		{AccountID: 13, Amount: -180, AnalyticSetID: 7},
@@ -204,7 +204,7 @@ func TestPurchTwoCurrencies(t *testing.T) {
 	if len(vs) != 0 || samePlan.Trading || samePlan.LocationAmount != 130 {
 		t.Fatalf("same-currency plan %+v, violations %v", samePlan, vs)
 	}
-	if got := lineAmounts(PurchLines(samePlan, DocPostAccounts{}, nil)); !reflect.DeepEqual(got, []Amount{-130, 100, 30, 30, -30}) {
+	if got := lineAmounts(PurchLines(samePlan, DocPostAccounts{})); !reflect.DeepEqual(got, []Amount{-130, 100, 30, 30, -30}) {
 		t.Errorf("same-currency amounts = %v", got)
 	}
 	// Все строки в валюте шапки (услуга без склада): торговых проводок нет.
@@ -223,9 +223,8 @@ func lineAmounts(lines []BatchLineInput) []Amount {
 	return res
 }
 
-// Наборы аналитик строк закупки: проводки строки (в том числе расходы и списание товара «сразу в расход») получают
-// объединенный набор строки, проводка шапки и торговые - набор закупки; нарушение набора проводки строки с
-// собственным набором относится к набору строки.
+// Наборы аналитик строк закупки: нарушение набора проводки строки с собственным набором (в том числе расходов и
+// списания товара «сразу в расход») относится к набору строки, проводки шапки и торговых - к набору закупки.
 func TestPurchLineAnalyticSets(t *testing.T) {
 	hdr, stock, rubExp := purchAcc(13, "EUR"), purchAcc(10, "RUB"), purchAcc(11, "RUB")
 	own := purchGoods(1, 2, 100, stock)
@@ -241,16 +240,6 @@ func TestPurchLineAnalyticSets(t *testing.T) {
 	plan, vs := PurchPostViolations(tbl)
 	if len(vs) != 0 || !plan.Trading {
 		t.Fatalf("plan %+v, violations %v", plan, vs)
-	}
-	// Объединенные наборы строк (их находит БД): 80, 7 (строка без набора), 90.
-	lines := PurchLines(plan, DocPostAccounts{HeaderTrading: 20, LocationTrading: 21}, []AnalyticSetID{80, 7, 90})
-	got := make([]AnalyticSetID, len(lines))
-	for i, l := range lines {
-		got[i] = l.AnalyticSetID
-	}
-	// Шапка, три строки, расходы и списание строки 2, две торговые.
-	if want := []AnalyticSetID{7, 80, 7, 90, 90, 90, 7, 7}; !reflect.DeepEqual(got, want) {
-		t.Errorf("analytic sets = %v, want %v", got, want)
 	}
 	for field, exp := range map[string]string{
 		"lines[0].analytic_set_id": "analytic_set_id",
