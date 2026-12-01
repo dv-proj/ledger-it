@@ -26,7 +26,7 @@ type accountNode struct {
 	FullCode string
 	Currency ledger.CurrencyID
 	Kind     ledger.KindID
-	// Trading - счет вида trading (торговый счет валюты или виртуальная группа торговых счетов): его код,
+	// Trading - счет вида trading (торговый счет валюты или виртуальная группа торговых счетов): его
 	// валюта, родитель и вид не меняются.
 	Trading bool
 	// Virtual - виртуальный счет: в проводках не используется.
@@ -355,17 +355,17 @@ func updateAccount(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.A
 }
 
 // lockViolations проверяет блокировки изменения: у счета вида trading (торгового счета валюты и группы
-// торговых счетов) не меняются код, валюта, родитель и вид;
+// торговых счетов) не меняются валюта, родитель и вид (код можно менять);
 // валюта обычного счета не меняется, пока по нему есть проводки или он участвует в обмене валюты
 // или в складском журнале (в БД защищено составными внешними ключами и триггером exchange_table_account_currency_update).
 func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.AccountInput) ([]ledger.Violation, error) {
-	changedCode, changedCurrency, changedParent := in.Code != cur.Code, in.Currency != cur.Currency, in.Parent != cur.Parent
+	changedCurrency, changedParent := in.Currency != cur.Currency, in.Parent != cur.Parent
 	var vs []ledger.Violation
 	if cur.Trading {
 		for _, f := range []struct {
 			changed bool
 			field   string
-		}{{changedCode, ledger.FieldAccountCode}, {changedCurrency, ledger.FieldAccountCurrency},
+		}{{changedCurrency, ledger.FieldAccountCurrency},
 			{changedParent, ledger.FieldAccountParent},
 			{cur.Level > 0 && in.Virtual != cur.Virtual, ledger.FieldAccountVirtual},
 			{cur.Parent == 0 && !changedParent && in.Kind != "" && in.Kind != cur.Kind, ledger.FieldAccountKind}} {

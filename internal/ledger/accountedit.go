@@ -140,7 +140,7 @@ func AccountTopLevelMove(id, cur, next AccountID) []Violation {
 // IsTopLevelVirtual сообщает, виртуален ли новый счет с родителем parent: счет верхнего уровня всегда виртуальный.
 func IsTopLevelVirtual(parent AccountID) bool { return parent == 0 }
 
-// AccountTradingLocked создает нарушение "у торгового счета нельзя менять поле" (код, валюту, родителя).
+// AccountTradingLocked создает нарушение "у торгового счета нельзя менять поле" (валюту, родителя, вид).
 func AccountTradingLocked(field string, id AccountID) Violation {
 	return Violation{Field: field, Key: KeyAccountTradingLocked,
 		Message: fmt.Sprintf("field %s of trading account %d cannot be changed", field, id)}

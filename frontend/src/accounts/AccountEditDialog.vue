@@ -62,8 +62,8 @@ onMounted(() => void Promise.all([form.loadCurrencies(), form.loadAnalyticSets()
                       data-test="parent" @browse="browseParent"/>
         <input v-else :id="f.id" :value="parent" type="text" disabled :aria-describedby="f.describedBy">
       </FormField>
-      <FormField v-slot="f" :label="tr('accounts.field.code')" :error="errors.code" :hint="tradingHint">
-        <input :id="f.id" :value="code" type="text" autocomplete="off" :disabled="tradingLocked"
+      <FormField v-slot="f" :label="tr('accounts.field.code')" :error="errors.code">
+        <input :id="f.id" :value="code" type="text" autocomplete="off"
                :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy" @input="onCodeInput">
       </FormField>
       <FormField v-slot="f" :label="tr('accounts.field.name')" :error="errors.name">

@@ -244,12 +244,12 @@ describe('AccountEditDialog', () => {
     w.unmount()
   })
 
-  it('locks code, parent and currency of a trading account', async () => {
+  it('locks parent and currency of a trading account, code stays editable', async () => {
     const w = mountDialog({account: acc('2', '1', 1, {is_trading: true})})
     await flushPromises()
     const f = inputs(w)
-    expect([attrs(f.parent), attrs(f.code), attrs(f.currency)]).toEqual([true, true, true])
-    expect(w.text()).toContain('trading account; its code and parent')
+    expect([attrs(f.parent), attrs(f.code), attrs(f.currency)]).toEqual([true, false, true])
+    expect(w.text()).toContain('trading account; its parent')
     w.unmount()
   })
 

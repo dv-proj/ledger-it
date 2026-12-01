@@ -527,25 +527,25 @@ func TestUpdateTradingAccountLocked(t *testing.T) {
 	env := accountEnv(t)
 	trading := cTradingOf("EUR")
 	in := env.input(trading)
-	in.Code, in.Currency, in.Parent = "11", "USD", env.accountID(cEquity)
+	in.Currency = "USD"
 	in.Parent = 0
 	vs := env.updateRejected(env.accountID(trading), in)
-	want := [][2]string{{"code", "error.account_trading_locked"}, {"currency_id", "error.account_trading_locked"},
-		{"parent_id", "error.account_trading_locked"}}
+	want := [][2]string{{"currency_id", "error.account_trading_locked"}, {"parent_id", "error.account_trading_locked"}}
 	if got := violationKeys(vs); !reflect.DeepEqual(got, want) {
 		t.Errorf("violations = %v, want %v", got, want)
 	}
-	// Название меняется.
+	// Название и код меняются.
 	in = env.input(trading)
 	in.Name = "Trading EUR renamed"
+	in.Code = "TRD_EUR"
 	a := env.updateOK(env.accountID(trading), in)
-	if !a.IsTrading || a.IsVirtual || a.Name != "Trading EUR renamed" {
+	if !a.IsTrading || a.IsVirtual || a.Name != "Trading EUR renamed" || a.Code != "TRD_EUR" {
 		t.Errorf("updated = %+v", a)
 	}
 	// Виртуальная группа торговых счетов защищена так же, в том числе от смены вида.
 	in = env.input(cTrading)
-	in.Code, in.Currency, in.Kind = "GROUP", "EUR", ledger.KindEquity
-	want = [][2]string{{"code", "error.account_trading_locked"}, {"currency_id", "error.account_trading_locked"},
+	in.Currency, in.Kind = "EUR", ledger.KindEquity
+	want = [][2]string{{"currency_id", "error.account_trading_locked"},
 		{"kind_id", "error.account_trading_locked"}, {"kind_id", "error.account_kind_mismatch"}}
 	if got := violationKeys(env.updateRejected(env.accountID(cTrading), in)); !reflect.DeepEqual(got, want) {
 		t.Errorf("group violations = %v, want %v", got, want)
