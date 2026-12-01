@@ -130,7 +130,7 @@ type newAccount struct {
 	Name     string
 	Currency ledger.CurrencyID
 	Kind     ledger.KindID
-	// Virtual - виртуальный счет (группа торговых счетов): в проводках не используется.
+	// Virtual - виртуальный счет: в проводках не используется (счет верхнего уровня виртуален всегда).
 	Virtual bool
 	// MoneyAccount - признак "денежный счет".
 	MoneyAccount ledger.InheritedFlag
@@ -143,6 +143,7 @@ type newAccount struct {
 // parent.rgt сдвигаются на 2, новый счет занимает [parent.rgt, parent.rgt + 1] на уровень глубже родителя.
 // parent == 0 - счет верхнего уровня: он занимает два числа после последнего корня (сдвигов нет), уровень 0.
 // Полный код - полный код родителя и code через '~' (у счета верхнего уровня - code), остаток нулевой.
+// Счет верхнего уровня всегда виртуальный.
 // Возвращает id нового счета.
 func insertChildAccount(ctx context.Context, tx *sql.Tx, parent ledger.AccountID, a newAccount) (ledger.AccountID, error) {
 	sl, err := readSlot(ctx, tx, tableAccounts, int64(parent))
@@ -163,8 +164,8 @@ func insertChildAccount(ctx context.Context, tx *sql.Tx, parent ledger.AccountID
 		`INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, balance, account_kind_id,
 		 is_virtual, money_account, default_analytic_set_id)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
-		sl.Lft, sl.Lft+1, sl.ParentLevel+1, string(a.Code), fullCode, a.Name, string(a.Currency), string(a.Kind), a.Virtual,
-		a.MoneyAccount.DBValue(), nullableID(int64(a.DefaultAnalyticSet)))
+		sl.Lft, sl.Lft+1, sl.ParentLevel+1, string(a.Code), fullCode, a.Name, string(a.Currency), string(a.Kind),
+		a.Virtual || ledger.IsTopLevelVirtual(parent), a.MoneyAccount.DBValue(), nullableID(int64(a.DefaultAnalyticSet)))
 	if err != nil {
 		return 0, fmt.Errorf("insert account %q: %w", fullCode, err)
 	}

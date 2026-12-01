@@ -63,7 +63,7 @@ func (e *docEnv) account(code, cur string, kind ledger.KindID, parent ledger.Acc
 	if parent == 0 {
 		in.Kind = kind
 	}
-	return e.createOK(in).ID
+	return e.postableOK(in).ID
 }
 
 // setLocationAccount задает счет склада (0 - снять).
@@ -438,7 +438,7 @@ func TestPurchCreateUpdateDeleteList(t *testing.T) {
 	in.LocationAmount = 99999 // при одной валюте не учитывается
 	p := env.newP(in)
 	if p.ID == 0 || p.DateTime != docDT || p.Note != "purchase" || p.AnalyticSet.ID != env.cp || p.AnalyticSet.Code != "COUNTERPARTY~SUP" ||
-		p.Location.ID != env.loc || p.Account.ID != env.bank || p.Account.FullCode != "BANK" || p.Account.Currency.ID != "USD" ||
+		p.Location.ID != env.loc || p.Account.ID != env.bank || p.Account.FullCode != "BANK~1" || p.Account.Currency.ID != "USD" ||
 		p.Account.Currency.Denom != 100 || p.AmountSum != 1500 || p.LocationAmount != 1500 || p.LocationAccount.ID != env.stock ||
 		p.LocationAccount.Currency.ID != "USD" || p.Posted || p.BatchID != 0 {
 		t.Errorf("purchase = %+v", p)
@@ -592,7 +592,7 @@ func TestPostPurchGoods(t *testing.T) {
 	if b.DateTime != docDT || b.Notes != "№"+itoa(int64(p.ID))+" purchase" || b.Operation.ID != ledger.Purch || !b.Operation.IsAuto || !b.Posted {
 		t.Errorf("batch = %+v", b)
 	}
-	if want := []string{"BANK: -1500", "STOCK: 1000", "STOCK: 500"}; !reflect.DeepEqual(lineCodes(b), want) {
+	if want := []string{"BANK~1: -1500", "STOCK~1: 1000", "STOCK~1: 500"}; !reflect.DeepEqual(lineCodes(b), want) {
 		t.Errorf("lines = %v, want %v", lineCodes(b), want)
 	}
 	if b.Lines[0].AnalyticSet.ID != env.cp || b.Lines[0].Item.ID != 0 || b.Lines[0].Location.ID != 0 || b.Lines[0].Qty != 0 {
@@ -607,7 +607,7 @@ func TestPostPurchGoods(t *testing.T) {
 	if got := env.stockOf(env.item, env.loc); got != "5/1500" {
 		t.Errorf("stock = %s", got)
 	}
-	for code, want := range map[string]int64{"BANK": -1500, "STOCK": 1500} {
+	for code, want := range map[string]int64{"BANK~1": -1500, "STOCK~1": 1500} {
 		if got := env.moved(b0, code); got != want {
 			t.Errorf("balance change of %s = %d, want %d", code, got, want)
 		}
@@ -643,7 +643,7 @@ func TestPostPurchGoods(t *testing.T) {
 	}
 	// Нулевые количество и сумма разносятся: остаток не меняется.
 	zero := env.postP(env.newP(env.in(env.goodsLine(0, 0))).ID)
-	if got := lineCodes(env.batchOf(zero.BatchID)); !reflect.DeepEqual(got, []string{"BANK: 0", "STOCK: 0"}) {
+	if got := lineCodes(env.batchOf(zero.BatchID)); !reflect.DeepEqual(got, []string{"BANK~1: 0", "STOCK~1: 0"}) {
 		t.Errorf("zero lines = %v", got)
 	}
 }
@@ -661,7 +661,7 @@ func TestUnpostPurch(t *testing.T) {
 	if got := env.stockOf(env.item, env.loc); got != "none" && got != "0/0" {
 		t.Errorf("stock after unpost = %s", got)
 	}
-	for _, code := range []string{"BANK", "STOCK", "EXP"} {
+	for _, code := range []string{"BANK~1", "STOCK~1", "EXP~1"} {
 		if got := env.moved(b0, code); got != 0 {
 			t.Errorf("balance change of %s = %d, want 0", code, got)
 		}
@@ -706,7 +706,7 @@ func TestPostPurchService(t *testing.T) {
 	in.LocationID = 0
 	p := env.postP(env.newP(in).ID)
 	b := env.batchOf(p.BatchID)
-	if want := []string{"BANK: -500", "EXP: 500"}; !reflect.DeepEqual(lineCodes(b), want) {
+	if want := []string{"BANK~1: -500", "EXP~1: 500"}; !reflect.DeepEqual(lineCodes(b), want) {
 		t.Fatalf("lines = %v, want %v", lineCodes(b), want)
 	}
 	if l := b.Lines[1]; l.Item.ID != env.service || l.Qty != 3 || l.Location.ID != 0 || l.AnalyticSet.ID != env.cp {
@@ -715,7 +715,7 @@ func TestPostPurchService(t *testing.T) {
 	if n := env.queryInt(`SELECT count(*) FROM item_stocks WHERE item_id = ?`, int64(env.service)); n != 0 {
 		t.Errorf("service stock rows = %d", n)
 	}
-	if env.moved(b0, "EXP") != 500 || env.moved(b0, "BANK") != -500 {
+	if env.moved(b0, "EXP~1") != 500 || env.moved(b0, "BANK~1") != -500 {
 		t.Error("balances not updated")
 	}
 	env.unpostP(p.ID)
@@ -750,7 +750,7 @@ func TestPostPurchExpensed(t *testing.T) {
 	}
 	p = env.postP(p.ID)
 	b := env.batchOf(p.BatchID)
-	if want := []string{"BANK: -900", "STOCK: 800", "STOCK: 100", "EXP: 800", "STOCK: -800"}; !reflect.DeepEqual(lineCodes(b), want) {
+	if want := []string{"BANK~1: -900", "STOCK~1: 800", "STOCK~1: 100", "EXP~1: 800", "STOCK~1: -800"}; !reflect.DeepEqual(lineCodes(b), want) {
 		t.Fatalf("lines = %v, want %v", lineCodes(b), want)
 	}
 	if l := b.Lines[4]; l.Item.ID != env.item || l.Qty != -4 || l.Location.ID != env.loc {
@@ -759,13 +759,13 @@ func TestPostPurchExpensed(t *testing.T) {
 	if got := env.stockOf(env.item, env.loc); got != "1/100" {
 		t.Errorf("stock = %s", got)
 	}
-	for code, w := range map[string]int64{"BANK": -900, "STOCK": 100, "EXP": 800} {
+	for code, w := range map[string]int64{"BANK~1": -900, "STOCK~1": 100, "EXP~1": 800} {
 		if got := env.moved(b0, code); got != w {
 			t.Errorf("balance change of %s = %d, want %d", code, got, w)
 		}
 	}
 	env.unpostP(p.ID)
-	for _, code := range []string{"BANK", "STOCK", "EXP"} {
+	for _, code := range []string{"BANK~1", "STOCK~1", "EXP~1"} {
 		if got := env.moved(b0, code); got != 0 {
 			t.Errorf("balance change of %s after unpost = %d, want 0", code, got)
 		}
@@ -790,14 +790,14 @@ func TestPostPurchTwoCurrencies(t *testing.T) {
 	p = env.postP(p.ID)
 	b := env.batchOf(p.BatchID)
 	// Доли 1000 по 100/50/30: 555, 277, 166, остаток 2 - в первую строку; услуга в EUR - суммой строки.
-	want := []string{"BANKE: -180", "STOCK: 557", "EXPT~EUR: 50", "STOCK: 166", cTradingOf("EUR") + ": 130", cTradingOf("USD") + ": -723"}
+	want := []string{"BANKE~1: -180", "STOCK~1: 557", "EXPT~1~EUR: 50", "STOCK~1: 166", cTradingOf("EUR") + ": 130", cTradingOf("USD") + ": -723"}
 	if !reflect.DeepEqual(lineCodes(b), want) {
 		t.Errorf("lines = %v, want %v", lineCodes(b), want)
 	}
 	if got := env.stockOf(env.item, env.loc); got != "3/723" {
 		t.Errorf("stock = %s", got)
 	}
-	for code, w := range map[string]int64{"BANKE": -180, "STOCK": 723, "EXPT~EUR": 50} {
+	for code, w := range map[string]int64{"BANKE~1": -180, "STOCK~1": 723, "EXPT~1~EUR": 50} {
 		if got := env.moved(b0, code); got != w {
 			t.Errorf("balance change of %s = %d, want %d", code, got, w)
 		}
@@ -821,7 +821,7 @@ func TestPostPurchTwoCurrencies(t *testing.T) {
 	eurIn := in
 	eurIn.LocationID, eurIn.LocationAmount = env.newLocation("EUWH", eurStock), 0
 	pe := env.postP(env.newP(eurIn).ID)
-	if got := lineCodes(env.batchOf(pe.BatchID)); !reflect.DeepEqual(got, []string{"BANKE: -180", "STOCKE: 100", "EXPT~EUR: 50", "STOCKE: 30"}) {
+	if got := lineCodes(env.batchOf(pe.BatchID)); !reflect.DeepEqual(got, []string{"BANKE~1: -180", "STOCKE~1: 100", "EXPT~1~EUR: 50", "STOCKE~1: 30"}) {
 		t.Errorf("one-currency lines = %v", got)
 	}
 }
@@ -869,7 +869,7 @@ func TestPurchPostRules(t *testing.T) {
 	svcIn.AccountID, svcIn.LocationAmount = env.bankEUR, 11
 	vs := env.postPViolations(env.newP(svcIn).ID)
 	if !reflect.DeepEqual(violationPairs(vs), [][2]string{{"lines[0].item_id", "error.account_currency_subaccount_missing"}}) ||
-		vs[0].Params["account"] != "EXPT" || vs[0].Params["currencies"] != "EUR, USD" {
+		vs[0].Params["account"] != "EXPT~1" || vs[0].Params["currencies"] != "EUR, USD" {
 		t.Errorf("subaccount missing: %+v", vs)
 	}
 	// У группы нет счета расходов.
@@ -971,8 +971,8 @@ func TestItemGroupExpenseInheritance(t *testing.T) {
 func TestPurchMarksReferencesAsUsed(t *testing.T) {
 	env := newDocEnv(t)
 	env.newP(env.in(env.goodsLine(1, 10)))
-	if accs := env.accounts(); !accs["BANK"].HasOperations || accs["EXP"].HasOperations {
-		t.Errorf("account usage: BANK %v, EXP %v", accs["BANK"].HasOperations, accs["EXP"].HasOperations)
+	if accs := env.accounts(); !accs["BANK~1"].HasOperations || accs["EXP~1"].HasOperations {
+		t.Errorf("account usage: BANK %v, EXP %v", accs["BANK~1"].HasOperations, accs["EXP~1"].HasOperations)
 	}
 	locs, err := env.svc.ListLocations(env.ctx)
 	if err != nil {

@@ -90,7 +90,7 @@ func TestDepositAmendPostUnpostLIFO(t *testing.T) {
 		t.Fatalf("rate after the first amendment = %d", got.Deposit.Rate)
 	}
 	// Второе: ставка, капитализация, счет дохода и дата окончания.
-	inc2 := env.createOK(ledger.AccountInput{Code: "INT2", Name: "INT2", Currency: "USD", Kind: ledger.KindIncome}).ID
+	inc2 := env.postableOK(ledger.AccountInput{Code: "INT2", Name: "INT2", Currency: "USD", Kind: ledger.KindIncome}).ID
 	terms2 := ledger.ContractTermsInput{DateEnd: 20270630, Deposit: &ledger.ContractDepositTermsInput{Rate: 1200, Capitalization: true,
 		InterestAccountID: inc2, PayoutAccountID: env.pay}}
 	a2 := env.postAmend(env.contract(c.ID), 20260301100000, terms2)
@@ -169,7 +169,7 @@ func TestAmendViolations(t *testing.T) {
 		}
 		return vs
 	}
-	eur := env.createOK(ledger.AccountInput{Code: "EURX", Name: "EURX", Currency: "EUR", Kind: ledger.KindIncome}).ID
+	eur := env.postableOK(ledger.AccountInput{Code: "EURX", Name: "EURX", Currency: "EUR", Kind: ledger.KindIncome}).ID
 	bad := *cur.Deposit
 	bad.Rate, bad.InterestAccountID, bad.PayoutAccountID = -1, eur, 0
 	wantKeys(t, "bad values", create(20260201100000, ledger.ContractTermsInput{DateEnd: 20251231, Deposit: &bad}),
@@ -241,7 +241,7 @@ func TestWorkContractTermsAndAmend(t *testing.T) {
 	if empty.Work == nil || *empty.Work != (ledger.ContractWork{}) {
 		t.Errorf("empty work terms = %+v", empty.Work)
 	}
-	eur := env.createOK(ledger.AccountInput{Code: "EURX", Name: "EURX", Currency: "EUR", Kind: ledger.KindIncome}).ID
+	eur := env.postableOK(ledger.AccountInput{Code: "EURX", Name: "EURX", Currency: "EUR", Kind: ledger.KindIncome}).ID
 	in.Work = &ledger.ContractWorkInput{Salary: -1, IncomeAccountID: eur}
 	_, vs, _ = env.svc.CreateContract(env.ctx, in, false)
 	wantKeys(t, "bad work terms", vs, "work.salary="+ledger.KeyContractWorkSalaryInvalid,

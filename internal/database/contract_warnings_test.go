@@ -12,7 +12,7 @@ import (
 func TestContractWarningsSave(t *testing.T) {
 	env := newLoanEnv(t)
 	env.ensureEUR()
-	eur := env.createOK(ledger.AccountInput{Code: "EURPAY", Name: "EURPAY", Currency: "EUR", Kind: ledger.KindAssets}).ID
+	eur := env.postableOK(ledger.AccountInput{Code: "EURPAY", Name: "EURPAY", Currency: "EUR", Kind: ledger.KindAssets}).ID
 	in := env.loanIn(ledger.RepaymentEqual)
 	in.Loan.InterestAccountID = env.loan
 	in.DateStart, in.DateEnd = 20261231, 20260101

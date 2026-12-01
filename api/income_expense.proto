@@ -1,0 +1,92 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// IncomeExpenseService - отчет «Доходы и расходы» для диаграмм, только чтение: обороты счетов видов income и expenses
+// (включая виртуальные) за период по проведенным проводкам, без операций закрытия периода (операция "period_close"),
+// с разбивкой периода на отрезки. Аналитики не учитываются. Проводки без счета (черновики) не учитываются. Валюта
+// проводки всегда равна валюте ее счета.
+// Суммы счета - в валюте счета; те же суммы в валюте БД по умолчанию (валюта отчета) - для долей в диаграммах.
+// Пересчет (в валюту счета-предка и в валюту отчета) - по курсу на конец местного дня date_to по тем же правилам, что
+// ExchangeRateService.ResolveRate: последний курс пары (в любом направлении) с датой не позже этого момента, иначе
+// кросс-курс через валюту БД по умолчанию. Сумма проводок одного счета в одной валюте за отрезок пересчитывается и
+// округляется до минимальных единиц целевой валюты один раз (половина - от нуля).
+service IncomeExpenseService {
+  // GetIncomeExpense строит отчет. Нарушения: date_from = 0 - поле "date_from", date_to = 0 - поле "date_to"
+  // (report.income_expense.error.date_required); date_from > date_to - поле "date_to"
+  // (report.income_expense.error.period_invalid); отрезков разбивки больше 60 - поле "split"
+  // (report.income_expense.error.too_many_periods {count} {max}); нужного курса нет - поле "date_to"
+  // (report.income_expense.error.rate_missing {from} {to} {date}: пара валют по первой такой паре в порядке кодов,
+  // date - date_to). При нарушениях periods пуст.
+  rpc GetIncomeExpense(IncomeExpenseRequest) returns (IncomeExpenseReport);
+}
+
+// IncomeExpenseSplit - разбивка периода на отрезки.
+enum IncomeExpenseSplit {
+  // Без разбивки: один отрезок - весь период.
+  INCOME_EXPENSE_SPLIT_UNSPECIFIED = 0;
+  // По дням.
+  INCOME_EXPENSE_SPLIT_DAY = 1;
+  // По неделям с понедельника по воскресенье; первый и последний отрезки обрезаются границами периода.
+  INCOME_EXPENSE_SPLIT_WEEK = 2;
+  // По календарным месяцам; первый и последний отрезки обрезаются границами периода.
+  INCOME_EXPENSE_SPLIT_MONTH = 3;
+}
+
+// IncomeExpenseRequest - параметры отчета.
+message IncomeExpenseRequest {
+  // Местные даты YYYYMMDD включительно: от начала дня date_from до конца дня date_to (в БД время UTC). 0 - нарушение.
+  int64 date_from = 1;
+  int64 date_to = 2;
+  IncomeExpenseSplit split = 3;
+  reserved 4;
+}
+
+// IncomeExpenseRow - счет дерева за отрезок. Суммы в минимальных единицах валюты (currency.denom), со знаком: для
+// счетов вида income - кредит минус дебет, для expenses - дебет минус кредит (возвраты уменьшают сумму, итог может быть
+// отрицательным).
+message IncomeExpenseRow {
+  AccountRef account = 1;
+  // Родительский счет (ledger_accounts.parent_id); 0 - корень дерева.
+  int64 parent_id = 2;
+  // Уровень счета в дереве (ledger_accounts.level) и признак листа (нет подчиненных счетов в БД).
+  int32 level = 3;
+  bool is_leaf = 4;
+  // Вид счета: "income" или "expenses".
+  string kind = 5;
+  // Валюта счета.
+  Currency currency = 6;
+  // В валюте счета: own - проводки самого счета; total - own плюс все подчиненные счета (суммы субсчетов в других
+  // валютах пересчитываются в валюту этого счета).
+  int64 own = 7;
+  int64 total = 8;
+  // То же в валюте отчета (валюта БД по умолчанию) - для долей в диаграммах; при валюте счета, равной валюте отчета,
+  // совпадают с own и total.
+  int64 report_own = 9;
+  int64 report_total = 10;
+}
+
+// IncomeExpensePeriod - отрезок разбивки.
+message IncomeExpensePeriod {
+  // Местные даты YYYYMMDD включительно.
+  int64 date_from = 1;
+  int64 date_to = 2;
+  // Строки в порядке дерева (ledger_accounts.lft). Строка счета есть, только если в его поддереве за отрезок есть
+  // проводки (тогда есть и строки всех его предков).
+  // Отрезок без проводок - rows пуст.
+  repeated IncomeExpenseRow rows = 3;
+}
+
+// IncomeExpenseReport - результат отчета.
+message IncomeExpenseReport {
+  // Все отрезки разбивки по возрастанию дат, включая пустые.
+  repeated IncomeExpensePeriod periods = 1;
+  // Нарушения параметров; непусто - periods пуст.
+  repeated Violation violations = 2;
+  // Валюта отчета - валюта БД по умолчанию.
+  Currency currency = 3;
+}

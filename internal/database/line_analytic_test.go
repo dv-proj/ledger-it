@@ -249,7 +249,7 @@ func TestInventAccountAnalyticSets(t *testing.T) {
 	}
 
 	// Перемещение: только наборы счетов складов (у склада-получателя набора нет).
-	wh2 := env.newLocation("WH2", env.createOK(ledger.AccountInput{Code: "STOCK2", Name: "STOCK2", Currency: "USD",
+	wh2 := env.newLocation("WH2", env.postableOK(ledger.AccountInput{Code: "STOCK2", Name: "STOCK2", Currency: "USD",
 		Kind: ledger.KindAssets}).ID)
 	j = env.postJ(env.newJ(env.tr(env.main, wh2, env.ln(1, 5))).ID)
 	if got, want := env.batchSets(j.BatchID), []ledger.AnalyticSetID{prjRoot, 0}; !reflect.DeepEqual(got, want) {

@@ -59,9 +59,9 @@ func TestTradingSchemaRules(t *testing.T) {
 			"cannot use a virtual account in a line"},
 		{"line moved to a virtual account", nil, `UPDATE ledger_trans SET ledger_account_id =
 			(SELECT id FROM ledger_accounts WHERE full_code = '` + group + `')`, "cannot use a virtual account in a line"},
-		{"account with lines made virtual", nil, `UPDATE ledger_accounts SET is_virtual = 1 WHERE full_code = '1'`,
+		{"account with lines made virtual", nil, `UPDATE ledger_accounts SET is_virtual = 1 WHERE full_code = '3~1'`,
 			"cannot make an account with lines virtual"},
-		{"account without lines made virtual", nil, `UPDATE ledger_accounts SET is_virtual = 1 WHERE full_code = '2'`, ""},
+		{"account without lines made virtual", nil, `UPDATE ledger_accounts SET is_virtual = 1 WHERE full_code = '3~2'`, ""},
 		{"currency with only its trading account", func(e *testEnv) {
 			e.mustCreateCurrency(myCoin)
 		}, `DELETE FROM currency WHERE id = 'XYZ'`, ""},
@@ -85,7 +85,7 @@ func TestTradingSchemaRules(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			env := tradingEnv(t)
-			env.draftLine("1")
+			env.draftLine("3~1")
 			if tt.prepare != nil {
 				tt.prepare(env)
 			}
@@ -223,6 +223,8 @@ func TestCreateTradingAccountDuplicate(t *testing.T) {
 		t.Errorf("CHF account = %+v, want a trading account", a)
 	}
 	// Смена вида корня на trading: валюта поддерева уже имеет торговый счет.
+	// Счет верхнего уровня виртуальный: торговым счетом USD стал бы его субсчет.
+	env.createOK(ledger.AccountInput{Parent: env.accountID("1"), Code: "A", Name: "USD", Currency: "USD"})
 	in := env.input("1")
 	in.Kind = ledger.KindTrading
 	if got := violationKeys(env.updateRejected(env.accountID("1"), in)); !reflect.DeepEqual(got,

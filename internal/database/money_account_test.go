@@ -88,7 +88,9 @@ func TestAccountMovementMoneyIncome(t *testing.T) {
 		return env.createOK(ledger.AccountInput{Parent: parent, Code: ledger.AccountCode(code), Name: code, Currency: "USD",
 			Kind: ledger.KindAssets, MoneyAccount: m}).ID
 	}
-	group := mk(0, "MONEY", ledger.FlagYes)
+	// Счет верхнего уровня виртуальный: группа денежных счетов - субсчет корня R.
+	root := env.createOK(ledger.AccountInput{Code: "R", Name: "R", Currency: "USD", Kind: ledger.KindAssets}).ID
+	group := mk(root, "MONEY", ledger.FlagYes)
 	card := mk(group, "CARD", ledger.FlagInherit)
 	notMoney := mk(group, "DEBT", ledger.FlagNo)
 	before := env.amDump()

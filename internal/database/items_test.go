@@ -70,10 +70,10 @@ func (e *testEnv) goods(group ledger.ItemGroupID, name string) ledger.Item {
 func (e *testEnv) stockAccount(cur string) ledger.AccountID {
 	e.t.Helper()
 	code := "ST" + cur
-	if id := e.queryInt(`SELECT ifnull((SELECT id FROM ledger_accounts WHERE full_code = ?), 0)`, code); id != 0 {
+	if id := e.queryInt(`SELECT ifnull((SELECT id FROM ledger_accounts WHERE full_code = ?), 0)`, code+ledger.FullCodeSeparator+"1"); id != 0 {
 		return ledger.AccountID(id)
 	}
-	return e.createOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: "Stock " + cur,
+	return e.postableOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: "Stock " + cur,
 		Currency: ledger.CurrencyID(cur), Kind: ledger.KindAssets}).ID
 }
 
@@ -99,7 +99,7 @@ func (e *testEnv) putStock(item ledger.ItemID, loc ledger.LocationID, cur string
 // virtualAccount создает счет итога (виртуальный, не торговый) вида kind в USD.
 func (e *testEnv) virtualAccount(code string, kind ledger.KindID) ledger.AccountID {
 	e.t.Helper()
-	id := e.createOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: "Total " + code, Currency: "USD", Kind: kind}).ID
+	id := e.postableOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: "Total " + code, Currency: "USD", Kind: kind}).ID
 	if err := e.exec(`UPDATE ledger_accounts SET is_virtual = 1 WHERE id = ?`, int64(id)); err != nil {
 		e.t.Fatal(err)
 	}
@@ -369,7 +369,7 @@ func TestItemNoDatabase(t *testing.T) {
 func TestItemGroupAccountsVirtualAllowedTradingNot(t *testing.T) {
 	env := batchEnv(t)
 	virtual, trading := env.virtualAccount("QVIRT", ledger.KindExpenses), env.accountID(cTradingOf("USD"))
-	food := env.createOK(ledger.AccountInput{Code: "QEXP", Name: "Q expenses", Currency: "USD", Kind: ledger.KindExpenses}).ID
+	food := env.postableOK(ledger.AccountInput{Code: "QEXP", Name: "Q expenses", Currency: "USD", Kind: ledger.KindExpenses}).ID
 	g, vs, err := env.svc.CreateItemGroup(env.ctx, ledger.ItemGroupInput{Code: "V", Name: "Virtual", ExpenseAccount: virtual,
 		IncomeAccount: virtual, CostAccount: virtual})
 	if err != nil || len(vs) > 0 || g.ExpenseAccount.ID != virtual || g.IncomeAccount.ID != virtual || g.CostAccount.ID != virtual {

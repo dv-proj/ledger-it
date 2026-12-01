@@ -22,8 +22,8 @@ func newLoanEnv(t *testing.T) *loanEnv {
 	t.Helper()
 	e := &loanEnv{contractEnv: newContractEnv(t)}
 	e.bank = e.newAnalyticSet("BNK")
-	e.loan = e.createOK(ledger.AccountInput{Code: "LOAN", Name: "LOAN", Currency: "USD", Kind: ledger.KindLiabilities}).ID
-	e.lint = e.createOK(ledger.AccountInput{Code: "LINT", Name: "LINT", Currency: "USD", Kind: ledger.KindExpenses}).ID
+	e.loan = e.postableOK(ledger.AccountInput{Code: "LOAN", Name: "LOAN", Currency: "USD", Kind: ledger.KindLiabilities}).ID
+	e.lint = e.postableOK(ledger.AccountInput{Code: "LINT", Name: "LINT", Currency: "USD", Kind: ledger.KindExpenses}).ID
 	return e
 }
 
@@ -102,7 +102,7 @@ func TestLoanContractSaveAndRead(t *testing.T) {
 		t.Error("loan row must be deleted")
 	}
 	env.ensureEUR()
-	eur := env.createOK(ledger.AccountInput{Code: "EURLOAN", Name: "EURLOAN", Currency: "EUR", Kind: ledger.KindLiabilities}).ID
+	eur := env.postableOK(ledger.AccountInput{Code: "EURLOAN", Name: "EURLOAN", Currency: "EUR", Kind: ledger.KindLiabilities}).ID
 	cases := map[string]struct {
 		change func(*ledger.ContractInput)
 		want   []string
@@ -237,7 +237,7 @@ func TestLoanOperations(t *testing.T) {
 	draft, _, _ := env.svc.CreateContract(env.ctx, env.loanIn(ledger.RepaymentEqual), false)
 	env.newOp(draft, ledger.ContractOpOpen)
 	in := env.loanIn(ledger.RepaymentEqual)
-	other := env.createOK(ledger.AccountInput{Code: "LOAN2", Name: "LOAN2", Currency: "USD", Kind: ledger.KindLiabilities}).ID
+	other := env.postableOK(ledger.AccountInput{Code: "LOAN2", Name: "LOAN2", Currency: "USD", Kind: ledger.KindLiabilities}).ID
 	in.Loan.LoanAccountID = other
 	_, vs, _ = env.svc.UpdateContract(env.ctx, draft.ID, in, false)
 	wantKeys(t, "loan account with operations", vs, "loan.loan_account_id="+ledger.KeyContractHasOperations)
@@ -405,7 +405,7 @@ func (e *loanEnv) purchase(account ledger.AccountID, dt int64, amount ledger.Amo
 // отмене платежа и изменении условий, тело платежа не больше долга, закрытие с долгом, вид не меняется после открытия.
 func TestRevolvingLoan(t *testing.T) {
 	env := newLoanEnv(t)
-	card := env.createOK(ledger.AccountInput{Code: "CARD", Name: "CARD", Currency: "USD", Kind: ledger.KindLiabilities}).ID
+	card := env.postableOK(ledger.AccountInput{Code: "CARD", Name: "CARD", Currency: "USD", Kind: ledger.KindLiabilities}).ID
 	if _, vs, err := env.svc.CreateContract(env.ctx, env.loanIn(ledger.RepaymentEqual), false); err != nil || len(vs) > 0 {
 		t.Fatalf("plain loan: violations = %+v, err = %v", vs, err)
 	}

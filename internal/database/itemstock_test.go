@@ -84,7 +84,7 @@ func TestListItemStocks(t *testing.T) {
 	if st.Item.ID != ink.ID || st.Item.SKU != "INK-1" || st.Item.GroupFullCode != "A~B" || st.Type.ID != "item" ||
 		st.Type.Label != "item" || st.Location.Code != "MAIN" || st.Location.Name != "Main" || st.Currency.ID != "USD" ||
 		st.Currency.Denom != 100 || st.Currency.Symbol != "$" || st.Unit.Code != "l" || st.Unit.Name != "l" || st.Unit.Denom != 1000 ||
-		st.Account.ID != env.stockAccount("USD") || st.Account.FullCode != "STUSD" || st.Account.Name != "Stock USD" {
+		st.Account.ID != env.stockAccount("USD") || st.Account.FullCode != "STUSD~1" || st.Account.Name != "Stock USD" {
 		t.Errorf("stock = %+v", st)
 	}
 }
@@ -138,7 +138,7 @@ func TestListItemStocksByAccount(t *testing.T) {
 	env := itemEnv(t)
 	g := env.createGroup("G")
 	pen := env.goods(g.ID, "Pen")
-	goods := env.createOK(ledger.AccountInput{Code: "GOODS", Name: "Goods", Currency: "USD", Kind: ledger.KindAssets}).ID
+	goods := env.postableOK(ledger.AccountInput{Code: "GOODS", Name: "Goods", Currency: "USD", Kind: ledger.KindAssets}).ID
 	sub := env.createOK(ledger.AccountInput{Parent: goods, Code: "SUB", Name: "Goods sub", Currency: "USD",
 		Kind: ledger.KindAssets}).ID
 	locs := map[string]ledger.AccountID{"A": goods, "B": goods, "C": sub}
@@ -157,10 +157,10 @@ func TestListItemStocksByAccount(t *testing.T) {
 	if err != nil || len(list) != 3 {
 		t.Fatalf("stocks = %+v, err = %v", list, err)
 	}
-	if a := list[0].Account; a.ID != goods || a.FullCode != "GOODS" || a.Name != "Goods" || list[0].Location.ID != ids["A"] {
+	if a := list[0].Account; a.ID != goods || a.FullCode != "GOODS~1" || a.Name != "Goods" || list[0].Location.ID != ids["A"] {
 		t.Errorf("first stock = %+v", list[0])
 	}
-	if a := list[2].Account; a.ID != sub || a.FullCode != "GOODS"+ledger.FullCodeSeparator+"SUB" {
+	if a := list[2].Account; a.ID != sub || a.FullCode != "GOODS~1"+ledger.FullCodeSeparator+"SUB" {
 		t.Errorf("third stock = %+v", list[2])
 	}
 	list, err = env.svc.ListItemStocks(env.ctx, ledger.ItemStockFilter{Account: goods})

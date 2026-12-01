@@ -222,7 +222,7 @@ func TestExchangeConstraints(t *testing.T) {
 func (e *testEnv) freshUSD() string {
 	e.t.Helper()
 	code := ledger.AccountCode("F" + itoa(e.queryInt(`SELECT count(*) FROM ledger_accounts`)))
-	a := e.createOK(ledger.AccountInput{Code: code, Name: "Fresh USD", Currency: "USD", Kind: ledger.KindAssets})
+	a := e.postableOK(ledger.AccountInput{Code: code, Name: "Fresh USD", Currency: "USD", Kind: ledger.KindAssets})
 	return itoa(int64(a.ID))
 }
 
@@ -831,8 +831,8 @@ func TestExchangeRowProtectionTriggers(t *testing.T) {
 // Счет с обменом: валюту, вид и признак виртуальности менять нельзя, удалить счет и значение набора аналитик нельзя.
 func TestExchangeLocksAccountsAndAnalyticSets(t *testing.T) {
 	env := exchangeEnv(t)
-	a := env.createOK(ledger.AccountInput{Code: "XA", Name: "XA", Currency: "USD", Kind: ledger.KindAssets})
-	b := env.createOK(ledger.AccountInput{Code: "XB", Name: "XB", Currency: "EUR", Kind: ledger.KindAssets})
+	a := env.postableOK(ledger.AccountInput{Code: "XA", Name: "XA", Currency: "USD", Kind: ledger.KindAssets})
+	b := env.postableOK(ledger.AccountInput{Code: "XB", Name: "XB", Currency: "EUR", Kind: ledger.KindAssets})
 	cp := env.newAnalyticSet("XCP")
 	x := env.newEx(ledger.ExchangeInput{DateTime: postDT, FromAccountID: a.ID, FromAmount: 1, ToAccountID: b.ID, ToAmount: 2, AnalyticSetID: cp})
 	flags := map[ledger.AccountID]bool{}
@@ -843,12 +843,15 @@ func TestExchangeLocksAccountsAndAnalyticSets(t *testing.T) {
 		t.Error("accounts of an exchange must report operations")
 	}
 	// Go: валюта, вид, удаление.
-	in := ledger.AccountInput{Code: "XA", Name: "XA", Currency: "GBP", Kind: ledger.KindAssets}
+	in := env.input("XA~1")
+	in.Currency = "GBP"
 	if _, vs, err := env.svc.UpdateAccount(env.ctx, a.ID, in); err != nil || !reflect.DeepEqual(violationPairs(vs), [][2]string{{"currency_id", ledger.KeyAccountCurrencyLocked}}) {
 		t.Errorf("change currency: %v, %v", vs, err)
 	}
-	in.Currency, in.Kind = "USD", ledger.KindTrading
-	if _, vs, err := env.svc.UpdateAccount(env.ctx, a.ID, in); err != nil || !reflect.DeepEqual(violationPairs(vs), [][2]string{{"kind_id", ledger.KeyAccountKindMismatch}}) {
+	// Вид задается у счета верхнего уровня: меняется вид группы XA.
+	in = env.input("XA")
+	in.Kind = ledger.KindTrading
+	if _, vs, err := env.svc.UpdateAccount(env.ctx, env.accountID("XA"), in); err != nil || !reflect.DeepEqual(violationPairs(vs), [][2]string{{"kind_id", ledger.KeyAccountKindMismatch}}) {
 		t.Errorf("change kind: %v, %v", vs, err)
 	}
 	if vs, err := env.svc.DeleteAccount(env.ctx, a.ID, 0); err != nil || !reflect.DeepEqual(violationPairs(vs), [][2]string{{"target_account_id", ledger.KeyAccountDeleteTargetRequired}}) {
@@ -867,7 +870,8 @@ func TestExchangeLocksAccountsAndAnalyticSets(t *testing.T) {
 		}
 	}
 	// Безвредные правки счета (название, та же валюта) проходят.
-	in = ledger.AccountInput{Code: "XA", Name: "XA renamed", Currency: "USD", Kind: ledger.KindAssets}
+	in = env.input("XA~1")
+	in.Name = "XA renamed"
 	if _, vs, err := env.svc.UpdateAccount(env.ctx, a.ID, in); err != nil || len(vs) > 0 {
 		t.Errorf("rename: %v, %v", vs, err)
 	}

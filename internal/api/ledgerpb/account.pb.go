@@ -836,8 +836,8 @@ type Account struct {
 	// Действующий набор аналитик по умолчанию: собственный либо ближайшего предка с заданным; пусто, если
 	// нет ни у счета, ни у предков.
 	DefaultAnalyticSetEffective *AnalyticSetRef `protobuf:"bytes,19,opt,name=default_analytic_set_effective,json=defaultAnalyticSetEffective,proto3" json:"default_analytic_set_effective,omitempty"`
-	// true у виртуального счета (группа торговых счетов): его нельзя выбрать в проводке. Только чтение:
-	// через AccountInput не задается и не меняется.
+	// true у виртуального счета (счет верхнего уровня или группа торговых счетов): его нельзя выбрать в проводке.
+	// Только чтение: через AccountInput не задается и не меняется.
 	IsVirtual bool `protobuf:"varint,20,opt,name=is_virtual,json=isVirtual,proto3" json:"is_virtual,omitempty"`
 	// Собственное значение признака «денежный счет» (INHERIT - не задано).
 	MoneyAccount InheritedFlag `protobuf:"varint,21,opt,name=money_account,json=moneyAccount,proto3,enum=ledger.InheritedFlag" json:"money_account,omitempty"`

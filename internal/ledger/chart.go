@@ -117,8 +117,15 @@ func setKind(accs []ChartAccount, kind KindID) {
 // buildChart собирает план счетов; дочерним счетам передаётся вид корня. Тестовый план (withChildren) имеет
 // текстовые коды счетов: слова на языке БД (ключи "accountcode.<slug>"); стандартный - числовые коды корней.
 func buildChart(withChildren bool, foreign [2]CurrencyID) []ChartAccount {
-	// Счета итога закрытия периода в валюте БД - в обоих планах.
-	children := map[KindID][]ChartAccount{KindEquity: retained([2]AccountCode{"1", "2"})}
+	// Счета итога закрытия периода в валюте БД - в обоих планах. Счета верхнего уровня виртуальные, поэтому в
+	// стандартном плане у каждого раздела есть хотя бы один субсчет для проводок.
+	children := map[KindID][]ChartAccount{
+		KindAssets:      {money(sub("1", "cash"))},
+		KindLiabilities: {sub("1", "loans")},
+		KindEquity:      retained([2]AccountCode{"1", "2"}),
+		KindIncome:      {sub("1", "other_income")},
+		KindExpenses:    {sub("1", "other_expenses")},
+	}
 	rootCode := func(num, slug string) AccountCode { return AccountCode(num) }
 	if withChildren {
 		rootCode = func(_, slug string) AccountCode { return AccountCode(slug) }
@@ -189,8 +196,9 @@ func TestForeignCurrencies(def CurrencyID) [2]CurrencyID {
 	return res
 }
 
-// DefaultChart возвращает план счетов по умолчанию: корневые счета и под капиталом счета результата закрытия периода
-// в валюте БД.
+// DefaultChart возвращает план счетов по умолчанию: корневые счета (виртуальные), по субсчету для проводок в активах
+// (касса), обязательствах (кредиты), доходах и расходах (прочие) и под капиталом счета результата закрытия периода в
+// валюте БД.
 func DefaultChart() []ChartAccount { return buildChart(false, [2]CurrencyID{}) }
 
 // TestChart возвращает тестовый план счетов с вложенными счетами, в том числе со счетами в иностранных

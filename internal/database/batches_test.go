@@ -96,7 +96,7 @@ func TestLedgerSchema(t *testing.T) {
 
 func TestBatchConstraints(t *testing.T) {
 	env := batchEnv(t)
-	acc := env.accountID(cAssets)
+	acc := env.accountID(cCash)
 	draft := itoa(int64(env.saveBatch(ledger.BatchInput{Notes: "x", Lines: []ledger.BatchLineInput{{AccountID: acc, Amount: 1}}}).ID))
 	tests := []struct {
 		name    string
@@ -146,11 +146,13 @@ func TestBatchConstraints(t *testing.T) {
 // Торговый счет (вид trading, не виртуальный) - не более одного на валюту; виртуальных счетов может быть несколько.
 func TestTradingAccountIsUnique(t *testing.T) {
 	env := batchEnv(t)
-	err := env.exec(`UPDATE ledger_accounts SET account_kind_id = 'trading', currency_id = 'EUR' WHERE full_code = ` + q(cAssets))
+	// Свободный субсчет без ссылок (счет верхнего уровня виртуальный и торговым счетом валюты не бывает).
+	free := env.createOK(ledger.AccountInput{Parent: env.accountID(cAssets), Code: "FREE", Name: "Free", Currency: "USD"}).FullCode
+	err := env.exec(`UPDATE ledger_accounts SET account_kind_id = 'trading', currency_id = 'EUR' WHERE full_code = ` + q(free))
 	if err == nil || !strings.Contains(err.Error(), "UNIQUE") {
 		t.Errorf("second trading account of EUR: err = %v, want UNIQUE violation", err)
 	}
-	if err = env.exec(`UPDATE ledger_accounts SET account_kind_id = 'trading', currency_id = 'CHF' WHERE full_code = ` + q(cAssets)); err != nil {
+	if err = env.exec(`UPDATE ledger_accounts SET account_kind_id = 'trading', currency_id = 'CHF' WHERE full_code = ` + q(free)); err != nil {
 		t.Errorf("trading account of CHF: %v", err)
 	}
 	if err = env.exec(`UPDATE ledger_accounts SET account_kind_id = 'trading', is_virtual = 1 WHERE full_code = ` + q(cLiabilities)); err != nil {
@@ -160,7 +162,7 @@ func TestTradingAccountIsUnique(t *testing.T) {
 
 func TestPostedBatchTriggers(t *testing.T) {
 	env := batchEnv(t)
-	acc := env.accountID(cAssets)
+	acc := env.accountID(cCash)
 	b := env.saveBatch(ledger.BatchInput{Notes: "n", Lines: []ledger.BatchLineInput{{AccountID: acc, Amount: 10}}})
 	open := env.saveBatch(ledger.BatchInput{Notes: "open", Lines: []ledger.BatchLineInput{{AccountID: acc, Amount: 1}}})
 	env.setPosted(b.ID)

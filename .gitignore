@@ -44,7 +44,7 @@ go.work.sum
 *.copy.*
 
 /*.md
-!README.md
+!README*.md
 !CLAUDE.md
 !AGENTS.md
 

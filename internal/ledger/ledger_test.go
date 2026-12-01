@@ -197,8 +197,9 @@ func TestDefaultChart(t *testing.T) {
 			}
 			continue
 		}
-		if len(a.Children) != 0 {
-			t.Errorf("root %q has children", a.Code)
+		// Остальные корни виртуальные: у каждого ровно один субсчет "1" для проводок.
+		if len(a.Children) != 1 || a.Children[0].Code != "1" || len(a.Children[0].Children) != 0 {
+			t.Errorf("root %q children = %+v", a.Code, a.Children)
 		}
 	}
 	if len(kinds) != 5 {

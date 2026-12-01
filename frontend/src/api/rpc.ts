@@ -13,6 +13,7 @@ import {EnumServiceDefinition} from './gen/enum'
 import {ExchangeServiceDefinition} from './gen/exchange'
 import {ExchangeRateServiceDefinition} from './gen/exchangerate'
 import {InventServiceDefinition} from './gen/invent'
+import {IncomeExpenseServiceDefinition} from './gen/income_expense'
 import {ItemServiceDefinition} from './gen/item'
 import {ItemGroupServiceDefinition} from './gen/itemgroup'
 import {ItemStockServiceDefinition} from './gen/itemstock'
@@ -122,6 +123,7 @@ export const exchangeRateService = createClient(ExchangeRateServiceDefinition)
 export const exchangeService = createClient(ExchangeServiceDefinition)
 export const inventService = createClient(InventServiceDefinition)
 export const itemGroupService = createClient(ItemGroupServiceDefinition)
+export const incomeExpenseService = createClient(IncomeExpenseServiceDefinition)
 export const itemService = createClient(ItemServiceDefinition)
 export const itemStockService = createClient(ItemStockServiceDefinition)
 export const locationService = createClient(LocationServiceDefinition)

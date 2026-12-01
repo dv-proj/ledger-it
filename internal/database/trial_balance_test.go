@@ -23,7 +23,9 @@ type trialEnv struct {
 func newTrialEnv(t *testing.T) *trialEnv {
 	t.Helper()
 	env := &trialEnv{testEnv: accountEnv(t)}
-	z := env.createOK(ledger.AccountInput{Code: "Z", Name: "Trial", Currency: "USD", Kind: ledger.KindAssets})
+	// Счет верхнего уровня виртуальный: Z - субсчет группы R, чтобы на него можно было проводить.
+	r := env.createOK(ledger.AccountInput{Code: "R", Name: "Root", Currency: "USD", Kind: ledger.KindAssets})
+	z := env.createOK(ledger.AccountInput{Code: "Z", Name: "Trial", Currency: "USD", Parent: r.ID})
 	za := env.createOK(ledger.AccountInput{Code: "A", Name: "Trial A", Currency: "USD", Kind: ledger.KindAssets, Parent: z.ID})
 	zb := env.createOK(ledger.AccountInput{Code: "B", Name: "Trial B", Currency: "EUR", Kind: ledger.KindAssets, Parent: z.ID})
 	zc := env.createOK(ledger.AccountInput{Code: "C", Name: "Trial C", Currency: "USD", Kind: ledger.KindAssets, Parent: z.ID})
@@ -92,40 +94,40 @@ func TestGetTrialBalance(t *testing.T) {
 		rows, tots []string
 	}{
 		{"period, posted only", period(ledger.TrialBalanceFilter{Account: env.z, Posted: ledger.PostedYes}),
-			[]string{"Z EUR 0/50/0/50", "Z USD 110/0/50/60", "Z~A USD 10/0/30/-20", "Z~B EUR 0/50/0/50"},
+			[]string{"R~Z EUR 0/50/0/50", "R~Z USD 110/0/50/60", "R~Z~A USD 10/0/30/-20", "R~Z~B EUR 0/50/0/50"},
 			[]string{"EUR 0/0/50/0/50/0", "USD 110/0/0/50/60/0"}},
 		{"zero rows included", period(ledger.TrialBalanceFilter{Account: env.z, Posted: ledger.PostedYes, IncludeZero: true}),
-			[]string{"Z EUR 0/50/0/50", "Z USD 110/0/50/60", "Z~A USD 10/0/30/-20", "Z~B EUR 0/50/0/50", "Z~C USD 0/0/0/0"},
+			[]string{"R~Z EUR 0/50/0/50", "R~Z USD 110/0/50/60", "R~Z~A USD 10/0/30/-20", "R~Z~B EUR 0/50/0/50", "R~Z~C USD 0/0/0/0"},
 			[]string{"EUR 0/0/50/0/50/0", "USD 110/0/0/50/60/0"}},
 		{"posted: any", period(ledger.TrialBalanceFilter{Account: env.z}),
-			[]string{"Z EUR 0/50/0/50", "Z USD 110/7/50/67", "Z~A USD 10/7/30/-13", "Z~B EUR 0/50/0/50"},
+			[]string{"R~Z EUR 0/50/0/50", "R~Z USD 110/7/50/67", "R~Z~A USD 10/7/30/-13", "R~Z~B EUR 0/50/0/50"},
 			[]string{"EUR 0/0/50/0/50/0", "USD 110/0/7/50/67/0"}},
 		{"posted: no", period(ledger.TrialBalanceFilter{Account: env.z, Posted: ledger.PostedNo}),
-			[]string{"Z USD 0/7/0/7", "Z~A USD 0/7/0/7"}, []string{"USD 0/0/7/0/7/0"}},
+			[]string{"R~Z USD 0/7/0/7", "R~Z~A USD 0/7/0/7"}, []string{"USD 0/0/7/0/7/0"}},
 		{"subaccount scope, credit balance", period(ledger.TrialBalanceFilter{Account: env.za, Posted: ledger.PostedYes}),
-			[]string{"Z~A USD 10/0/30/-20"}, []string{"USD 10/0/0/30/0/20"}},
+			[]string{"R~Z~A USD 10/0/30/-20"}, []string{"USD 10/0/0/30/0/20"}},
 		{"no bounds: no opening balance", ledger.TrialBalanceFilter{Account: env.z, Posted: ledger.PostedYes},
-			[]string{"Z EUR 0/50/0/50", "Z USD 0/1110/50/1060", "Z~A USD 0/10/30/-20", "Z~B EUR 0/50/0/50"},
+			[]string{"R~Z EUR 0/50/0/50", "R~Z USD 0/1110/50/1060", "R~Z~A USD 0/10/30/-20", "R~Z~B EUR 0/50/0/50"},
 			[]string{"EUR 0/0/50/0/50/0", "USD 0/0/1110/50/1060/0"}},
 		{"only date from: opening and later turnover", ledger.TrialBalanceFilter{Account: env.z, Posted: ledger.PostedYes,
 			DateFrom: 20260611000000},
-			[]string{"Z EUR 50/0/0/50", "Z USD 60/1000/0/1060", "Z~A USD -20/0/0/-20", "Z~B EUR 50/0/0/50"},
+			[]string{"R~Z EUR 50/0/0/50", "R~Z USD 60/1000/0/1060", "R~Z~A USD -20/0/0/-20", "R~Z~B EUR 50/0/0/50"},
 			[]string{"EUR 50/0/0/0/50/0", "USD 60/0/1000/0/1060/0"}},
 		{"by analytics: own transactions, no set first", period(ledger.TrialBalanceFilter{Account: env.z,
 			Posted: ledger.PostedYes, ByAnalytics: true}),
-			[]string{"Z EUR 0/50/0/50", "Z USD 110/0/50/60", "Z/- USD 100/0/0/100", "Z/SB USD 0/0/20/-20",
-				"Z~A USD 10/0/30/-20", "Z~A/- USD 10/0/30/-20", "Z~B EUR 0/50/0/50", "Z~B/- EUR 0/50/0/50"},
+			[]string{"R~Z EUR 0/50/0/50", "R~Z USD 110/0/50/60", "R~Z/- USD 100/0/0/100", "R~Z/SB USD 0/0/20/-20",
+				"R~Z~A USD 10/0/30/-20", "R~Z~A/- USD 10/0/30/-20", "R~Z~B EUR 0/50/0/50", "R~Z~B/- EUR 0/50/0/50"},
 			[]string{"EUR 0/0/50/0/50/0", "USD 110/0/0/50/60/0"}},
 		{"by analytics, all sets by code", ledger.TrialBalanceFilter{Account: env.z, Posted: ledger.PostedYes,
 			ByAnalytics: true, DateFrom: 20260602000000},
-			[]string{"Z EUR 0/50/0/50", "Z USD 110/1000/50/1060", "Z/- USD 100/0/0/100", "Z/SA USD 0/1000/0/1000",
-				"Z/SB USD 0/0/20/-20", "Z~A USD 10/0/30/-20", "Z~A/- USD 10/0/30/-20", "Z~B EUR 0/50/0/50",
-				"Z~B/- EUR 0/50/0/50"},
+			[]string{"R~Z EUR 0/50/0/50", "R~Z USD 110/1000/50/1060", "R~Z/- USD 100/0/0/100", "R~Z/SA USD 0/1000/0/1000",
+				"R~Z/SB USD 0/0/20/-20", "R~Z~A USD 10/0/30/-20", "R~Z~A/- USD 10/0/30/-20", "R~Z~B EUR 0/50/0/50",
+				"R~Z~B/- EUR 0/50/0/50"},
 			[]string{"EUR 0/0/50/0/50/0", "USD 110/0/1000/50/1060/0"}},
 		{"nothing in period", ledger.TrialBalanceFilter{Account: env.zc, DateTo: 20260701000000}, nil, nil},
 		{"account without transactions: zero row in own currency",
 			ledger.TrialBalanceFilter{Account: env.zc, IncludeZero: true, ByAnalytics: true},
-			[]string{"Z~C USD 0/0/0/0"}, []string{"USD 0/0/0/0/0/0"}},
+			[]string{"R~Z~C USD 0/0/0/0"}, []string{"USD 0/0/0/0/0/0"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -154,11 +156,11 @@ func TestGetTrialBalanceRowFields(t *testing.T) {
 	if len(r.Rows) != 4 {
 		t.Fatalf("rows = %v", env.rows(r))
 	}
-	if row := r.Rows[0]; row.Account != (ledger.AccountRef{ID: env.z, FullCode: "Z", Name: "Trial"}) || row.Level != 0 ||
+	if row := r.Rows[0]; row.Account != (ledger.AccountRef{ID: env.z, FullCode: "R~Z", Name: "Trial"}) || row.Level != 1 ||
 		row.IsLeaf || row.IsAnalytic || row.Currency.ID != "USD" || row.Currency.Name == "" || row.Currency.Denom == 0 {
 		t.Errorf("account row = %+v", row)
 	}
-	if row := r.Rows[3]; row.Account.ID != env.za || row.Level != 1 || !row.IsLeaf || !row.IsAnalytic ||
+	if row := r.Rows[3]; row.Account.ID != env.za || row.Level != 2 || !row.IsLeaf || !row.IsAnalytic ||
 		row.AnalyticSet.ID != 0 || row.Closing != 10 {
 		t.Errorf("analytic row = %+v", row)
 	}
@@ -184,12 +186,12 @@ func TestGetTrialBalanceAllAccounts(t *testing.T) {
 	}
 	var z []string
 	for _, s := range env.rows(r) {
-		if strings.HasPrefix(s, "Z ") || strings.HasPrefix(s, "Z~") {
+		if strings.HasPrefix(s, "R~Z ") || strings.HasPrefix(s, "R~Z~") {
 			z = append(z, s)
 		}
 	}
-	if want := []string{"Z EUR 0/50/0/50", "Z USD 110/0/50/60", "Z~A USD 10/0/30/-20", "Z~B EUR 0/50/0/50"}; !reflect.DeepEqual(z, want) {
-		t.Errorf("Z rows = %v, want %v", z, want)
+	if want := []string{"R~Z EUR 0/50/0/50", "R~Z USD 110/0/50/60", "R~Z~A USD 10/0/30/-20", "R~Z~B EUR 0/50/0/50"}; !reflect.DeepEqual(z, want) {
+		t.Errorf("R~Z rows = %v, want %v", z, want)
 	}
 	lft := map[ledger.AccountID]int64{}
 	for _, row := range r.Rows {

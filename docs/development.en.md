@@ -49,6 +49,7 @@ The DB is an SQLite file with the `.ledgerit` extension.
 | `internal/shell`, `internal/appstate` | shell logic and state between launches |
 | `internal/i18n/locales/*.json` | translations — a common source for Go (`go:embed`) and the frontend |
 | `frontend/src` | interface: menu, toolbar, tabs, status bar, dialogs; `api/rpc.ts` — typed JSON-RPC client |
+| `frontend/src/charts` | charts: a thin wrapper over Apache ECharts (`EChart.vue`, only the needed `echarts/core` modules) and the light and dark palette; the views of the "Income and expenses" report and their sketches are described in `docs/reports/income-expense/` |
 | `frontend/wailsjs` | generated bindings (`task generate`), do not edit by hand |
 
 The menu bar is rendered in the frontend, not by the native Wails menu: menu items and toolbar buttons come from one frontend command registry (availability, check marks and the recent DB list are recalculated reactively), items have window icons (the native Wails v2 menu has none), and the menu follows the application theme.
@@ -91,7 +92,9 @@ task install   # golangci-lint, wails, buf, npm dependencies
 task gen       # code generation from api/*.proto
 task dev       # development mode
 task build     # build into build/bin
-task check     # vet, linters, Go and frontend tests, quiet build
+task fmt       # goimports (golangci-lint settings) for changed and new Go files
+task check     # fmt, vet, linters, Go and frontend tests, quiet build
+task check:q   # the same, quietly: only the failed step and its output, "check ok" on success
 ```
 
 Other commands — `task --list`.

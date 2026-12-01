@@ -251,7 +251,7 @@ func TestDeleteAccountMovesEveryReference(t *testing.T) {
 		if !needs || !postable || len(items) == 0 {
 			t.Errorf("%s: usage of %d = %v, %v, %v", key, del, items, needs, postable)
 		}
-		target := env.createOK(ledger.AccountInput{Code: ledger.AccountCode(fmt.Sprintf("XFER%d", i)), Name: "Target",
+		target := env.postableOK(ledger.AccountInput{Code: ledger.AccountCode(fmt.Sprintf("XFER%d", i)), Name: "Target",
 			Currency: cur, Kind: kind}).ID
 		wantTotals := env.queryStr(totals)
 		env.deleteOK(del, target)
@@ -376,8 +376,8 @@ func TestDeleteAccountReparentToParent(t *testing.T) {
 func TestDeleteAccountTargetViolations(t *testing.T) {
 	env := accountEnv(t)
 	env.freshAccounts("Q", "Q~D", "Q~D~A", "Q~T", "Q~T~A", "Q~G", "Q~P", "Q~P~1")
-	env.createOK(ledger.AccountInput{Code: "QE", Name: "Euro", Currency: "EUR", Kind: ledger.KindAssets})
-	env.createOK(ledger.AccountInput{Code: "QL", Name: "Liability", Currency: "USD", Kind: ledger.KindLiabilities})
+	env.postableOK(ledger.AccountInput{Code: "QE", Name: "Euro", Currency: "EUR", Kind: ledger.KindAssets})
+	env.postableOK(ledger.AccountInput{Code: "QL", Name: "Liability", Currency: "USD", Kind: ledger.KindLiabilities})
 	if err := env.exec(`UPDATE ledger_accounts SET is_virtual = 1 WHERE full_code = 'Q~G'`); err != nil {
 		t.Fatal(err)
 	}
@@ -399,8 +399,9 @@ func TestDeleteAccountTargetViolations(t *testing.T) {
 		{"unknown", 99999, tgt(ledger.KeyAccountDeleteTargetUnknown)},
 		{"self", del, tgt(ledger.KeyAccountDeleteTargetSubtree)},
 		{"descendant", env.accountID("Q~D~A"), tgt(ledger.KeyAccountDeleteTargetSubtree)},
-		{"other kind", env.accountID("QL"), tgt(ledger.KeyAccountDeleteTargetKind)},
-		{"other currency", env.accountID("QE"), tgt(ledger.KeyAccountDeleteTargetCurrency)},
+		{"other kind", env.accountID("QL~1"), tgt(ledger.KeyAccountDeleteTargetKind)},
+		{"other currency", env.accountID("QE~1"), tgt(ledger.KeyAccountDeleteTargetCurrency)},
+		{"virtual top level", env.accountID("QE"), tgt(ledger.KeyAccountDeleteTargetCurrency, ledger.KeyAccountDeleteTargetNotPostable)},
 		{"virtual", env.accountID("Q~G"), tgt(ledger.KeyAccountDeleteTargetNotPostable)},
 		{"trading", env.accountID(cTradingOf("USD")), tgt(ledger.KeyAccountDeleteTargetKind, ledger.KeyAccountDeleteTargetNotPostable)},
 		{"code taken", env.accountID("Q~T"), tgt(ledger.KeyAccountDeleteCodeDuplicate)},
@@ -441,7 +442,7 @@ func TestDeleteAccountTargetViolations(t *testing.T) {
 		}
 	}
 	// Без ссылок и субсчетов счет удаляется без целевого счета, заданный целевой счет не проверяется.
-	leaf := env.createOK(ledger.AccountInput{Code: "QX", Name: "Free", Currency: "USD", Kind: ledger.KindAssets}).ID
+	leaf := env.postableOK(ledger.AccountInput{Code: "QX", Name: "Free", Currency: "USD", Kind: ledger.KindAssets}).ID
 	if items, needs, _, _ := env.usage(leaf); len(items) != 0 || needs {
 		t.Errorf("usage of a free account = %v, %v", items, needs)
 	}
@@ -475,8 +476,10 @@ func TestDeleteAccountDocumentConflicts(t *testing.T) {
 			 VALUES (20260110100000 + 0 * ?2, 'income', ?3, ?1, 'USD')`,
 			`INSERT INTO invent_trans (invent_journal_id, item_id, qty, amount) VALUES (last_insert_rowid() + 0 * ?1 * ?3, ?4, 1, 100)`}},
 	} {
-		dc, tc := fmt.Sprintf("QD%d", i), fmt.Sprintf("QT%d", i)
-		env.freshAccounts(dc, tc)
+		// Счет верхнего уровня виртуальный: удаляемый счет и счет переноса - субсчета общего корня.
+		root := fmt.Sprintf("QR%d", i)
+		dc, tc := root+"~D", root+"~T"
+		env.freshAccounts(root, dc, tc)
 		del, target := env.accountID(dc), env.accountID(tc)
 		locAcc := del
 		if d.locTarget {
@@ -516,7 +519,7 @@ func TestDeleteAccountDocumentConflicts(t *testing.T) {
 	  FROM contract_deposit d ORDER BY d.contract_id LIMIT 1`).Scan(&contract, &deposit, &currency, &kind); err != nil {
 		t.Fatal(err)
 	}
-	other := env.createOK(ledger.AccountInput{Code: "QDEP", Name: "Other", Currency: ledger.CurrencyID(currency),
+	other := env.postableOK(ledger.AccountInput{Code: "QDEP", Name: "Other", Currency: ledger.CurrencyID(currency),
 		Kind: ledger.KindID(env.queryStr(`SELECT account_kind_id FROM ledger_accounts WHERE id = ?`, deposit))}).ID
 	if err := env.exec(`INSERT INTO contract_batch (contract_id, kind_id, currency_id, operation_id, date_time, account_id)
 	  VALUES (?, ?, ?, 'topup', 20260110100000, ?)`, contract, kind, currency, int64(other)); err != nil {
@@ -534,7 +537,7 @@ func TestDeleteAccountDocumentConflicts(t *testing.T) {
 	  ORDER BY contract_id LIMIT 1`).Scan(&loanContract, &loan, &currency); err != nil {
 		t.Fatal(err)
 	}
-	pay := env.createOK(ledger.AccountInput{Code: "QPAY", Name: "Pay", Currency: ledger.CurrencyID(currency),
+	pay := env.postableOK(ledger.AccountInput{Code: "QPAY", Name: "Pay", Currency: ledger.CurrencyID(currency),
 		Kind: ledger.KindID(env.queryStr(`SELECT account_kind_id FROM ledger_accounts WHERE id = ?`, loan))}).ID
 	if err := env.exec(`UPDATE contract_loan SET payment_account_id = ? WHERE contract_id = ?`, int64(pay), loanContract); err != nil {
 		t.Fatal(err)
@@ -605,7 +608,7 @@ func TestDeleteAccountClosedPeriod(t *testing.T) {
 		t.Fatal("no closing lines on an equity account")
 	}
 	autoLines := e.queryInt(`SELECT count(*) FROM ledger_trans WHERE ledger_account_id = ?`, int64(auto))
-	other := e.createOK(ledger.AccountInput{Code: "QEQ", Name: "Other equity", Kind: ledger.KindEquity,
+	other := e.postableOK(ledger.AccountInput{Code: "QEQ", Name: "Other equity", Kind: ledger.KindEquity,
 		Currency: ledger.CurrencyID(e.queryStr(`SELECT currency_id FROM ledger_accounts WHERE id = ?`, int64(auto)))}).ID
 	e.deleteOK(auto, other)
 	if got := e.queryInt(`SELECT count(*) FROM ledger_trans WHERE ledger_account_id = ?`, int64(other)); got != autoLines {

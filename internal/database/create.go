@@ -214,9 +214,9 @@ func seedAccounts(ctx context.Context, tx *sql.Tx, accounts []accountRow, defaul
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, balance, account_kind_id,
-			 money_account, default_analytic_set_id)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
-			a.Lft, a.Rgt, a.Level, string(a.Code), a.FullCode, a.Name, string(currency), string(a.Kind),
+			 is_virtual, money_account, default_analytic_set_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+			a.Lft, a.Rgt, a.Level, string(a.Code), a.FullCode, a.Name, string(currency), string(a.Kind), a.Level == 0,
 			a.MoneyAccount.DBValue(), nullableID(int64(set))); err != nil {
 			return fmt.Errorf("seed account %q: %w", a.FullCode, err)
 		}

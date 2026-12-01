@@ -22,7 +22,7 @@ func newVendorEnv(t *testing.T) *vendorEnv {
 	t.Helper()
 	e := &vendorEnv{contractEnv: newContractEnv(t)}
 	acc := func(code string, kind ledger.KindID) ledger.AccountID {
-		return e.createOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: code, Currency: "USD", Kind: kind}).ID
+		return e.postableOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: code, Currency: "USD", Kind: kind}).ID
 	}
 	e.supplier = e.newAnalyticSet("SUPV")
 	e.vbal = acc("VBAL", ledger.KindLiabilities)
@@ -134,8 +134,8 @@ func TestVendorContractSaveAndRead(t *testing.T) {
 		t.Error("vendor rows must be deleted")
 	}
 	env.ensureEUR()
-	eur := env.createOK(ledger.AccountInput{Code: "EUREXP", Name: "EUREXP", Currency: "EUR", Kind: ledger.KindExpenses}).ID
-	eurStock := env.createOK(ledger.AccountInput{Code: "EURSTK", Name: "EURSTK", Currency: "EUR", Kind: ledger.KindAssets}).ID
+	eur := env.postableOK(ledger.AccountInput{Code: "EUREXP", Name: "EUREXP", Currency: "EUR", Kind: ledger.KindExpenses}).ID
+	eurStock := env.postableOK(ledger.AccountInput{Code: "EURSTK", Name: "EURSTK", Currency: "EUR", Kind: ledger.KindAssets}).ID
 	eurLoc, vs, err := env.svc.CreateLocation(env.ctx, ledger.LocationInput{Code: "EURW", Name: "EURW", Account: eurStock})
 	if err != nil || len(vs) > 0 {
 		t.Fatalf("create location: %v, %v", vs, err)

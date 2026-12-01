@@ -124,9 +124,13 @@ func TestCreate(t *testing.T) {
 			  WHERE a.account_kind_id = 'trading' AND a.is_virtual = 0 AND a.currency_id = c.id AND a.level = 1) != 1`); got != 0 {
 				t.Errorf("%d currencies without exactly one trading account", got)
 			}
-			if got := env.queryStr(`SELECT code || '|' || currency_id || '|' || level FROM ledger_accounts
-			  WHERE is_virtual = 1`); got != i18n.T(tt.language, "accountcode.trading")+"|USD|0" {
+			if got := env.queryStr(`SELECT code || '|' || currency_id || '|' || is_virtual FROM ledger_accounts
+			  WHERE level = 0 AND account_kind_id = 'trading'`); got != i18n.T(tt.language, "accountcode.trading")+"|USD|1" {
 				t.Errorf("virtual trading group = %q", got)
+			}
+			// Счета верхнего уровня (в том числе корни плана счетов) виртуальные, субсчета (кроме торговых) - нет.
+			if got := env.queryInt(`SELECT count(*) FROM ledger_accounts WHERE is_virtual != (level = 0)`); got != 0 {
+				t.Errorf("%d accounts with is_virtual not matching the top level", got)
 			}
 			if got := env.queryInt("SELECT count(*) FROM settings"); got != 1 {
 				t.Fatalf("settings rows = %d", got)

@@ -22,7 +22,9 @@ type activityEnv struct {
 func newActivityEnv(t *testing.T) *activityEnv {
 	t.Helper()
 	env := &activityEnv{testEnv: accountEnv(t), batches: map[ledger.BatchID]string{}}
-	z := env.createOK(ledger.AccountInput{Code: "Z", Name: "Activity", Currency: "USD", Kind: ledger.KindAssets})
+	// Счет верхнего уровня виртуальный: Z - субсчет группы R, чтобы на него можно было проводить.
+	r := env.createOK(ledger.AccountInput{Code: "R", Name: "Root", Currency: "USD", Kind: ledger.KindAssets})
+	z := env.createOK(ledger.AccountInput{Code: "Z", Name: "Activity", Currency: "USD", Parent: r.ID})
 	za := env.createOK(ledger.AccountInput{Code: "A", Name: "Activity A", Currency: "USD", Kind: ledger.KindAssets, Parent: z.ID})
 	zb := env.createOK(ledger.AccountInput{Code: "B", Name: "Activity B", Currency: "EUR", Kind: ledger.KindAssets, Parent: z.ID})
 	env.z, env.za, env.zb, env.cash = z.ID, za.ID, zb.ID, env.accountID(cCash)
@@ -75,23 +77,23 @@ func TestGetAccountActivity(t *testing.T) {
 		lines, tots []string
 	}{
 		{"period with subaccounts, posted only", period(ledger.AccountActivityFilter{Posted: ledger.PostedYes, Account: env.z}),
-			[]string{"b2:Z~B:50", "b2:Z~A:-30", "b3:Z:-20"},
+			[]string{"b2:R~Z~B:50", "b2:R~Z~A:-30", "b3:R~Z:-20"},
 			[]string{"EUR 0/50/0/50 #1", "USD 110/0/50/60 #2"}},
 		{"posted: any", period(ledger.AccountActivityFilter{Account: env.z}),
-			[]string{"b2:Z~B:50", "b2:Z~A:-30", "b3:Z:-20", "b4:Z~A:7"},
+			[]string{"b2:R~Z~B:50", "b2:R~Z~A:-30", "b3:R~Z:-20", "b4:R~Z~A:7"},
 			[]string{"EUR 0/50/0/50 #1", "USD 110/7/50/67 #3"}},
 		{"posted: no", period(ledger.AccountActivityFilter{Account: env.z, Posted: ledger.PostedNo}),
-			[]string{"b4:Z~A:7"}, []string{"USD 0/7/0/7 #1"}},
+			[]string{"b4:R~Z~A:7"}, []string{"USD 0/7/0/7 #1"}},
 		{"subaccounts excluded", period(ledger.AccountActivityFilter{Posted: ledger.PostedYes, Account: env.z, ExcludeSubaccounts: true}),
-			[]string{"b3:Z:-20"}, []string{"USD 100/0/20/80 #1"}},
+			[]string{"b3:R~Z:-20"}, []string{"USD 100/0/20/80 #1"}},
 		{"no bounds: no opening balance", ledger.AccountActivityFilter{Posted: ledger.PostedYes, Account: env.z},
-			[]string{"b1:Z:100", "b1:Z~A:10", "b2:Z~B:50", "b2:Z~A:-30", "b3:Z:-20", "b5:Z:1000"},
+			[]string{"b1:R~Z:100", "b1:R~Z~A:10", "b2:R~Z~B:50", "b2:R~Z~A:-30", "b3:R~Z:-20", "b5:R~Z:1000"},
 			[]string{"EUR 0/50/0/50 #1", "USD 0/1110/50/1060 #5"}},
 		{"single moment, both bounds inclusive",
 			ledger.AccountActivityFilter{Posted: ledger.PostedYes, Account: env.za, DateFrom: 20260601000000, DateTo: 20260601000000},
-			[]string{"b1:Z~A:10"}, []string{"USD 0/10/0/10 #1"}},
+			[]string{"b1:R~Z~A:10"}, []string{"USD 0/10/0/10 #1"}},
 		{"only date to", ledger.AccountActivityFilter{Posted: ledger.PostedYes, Account: env.z, DateTo: 20260601000000},
-			[]string{"b1:Z:100", "b1:Z~A:10"}, []string{"USD 0/110/0/110 #2"}},
+			[]string{"b1:R~Z:100", "b1:R~Z~A:10"}, []string{"USD 0/110/0/110 #2"}},
 		{"opening only, no lines", ledger.AccountActivityFilter{Posted: ledger.PostedYes, Account: env.zb, DateFrom: 20260606000000},
 			nil, []string{"EUR 50/0/0/50 #0"}},
 		{"no opening and no lines: no totals",
@@ -123,7 +125,7 @@ func TestGetAccountActivityLineFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Account != (ledger.AccountRef{ID: env.z, FullCode: "Z", Name: "Activity"}) {
+	if r.Account != (ledger.AccountRef{ID: env.z, FullCode: "R~Z", Name: "Activity"}) {
 		t.Errorf("report account = %+v", r.Account)
 	}
 	if len(r.Lines) != 2 {
@@ -131,7 +133,7 @@ func TestGetAccountActivityLineFields(t *testing.T) {
 	}
 	l := r.Lines[0]
 	if l.TransID == 0 || l.DateTime != 20260605000000 || l.Operation.ID != ledger.General || !l.Posted ||
-		l.BatchNotes != "b2" || l.Account != (ledger.AccountRef{ID: env.zb, FullCode: "Z~B", Name: "Activity B"}) ||
+		l.BatchNotes != "b2" || l.Account != (ledger.AccountRef{ID: env.zb, FullCode: "R~Z~B", Name: "Activity B"}) ||
 		l.Currency.ID != "EUR" || l.Currency.Denom == 0 || l.Currency.Name == "" || l.Note != "eur" ||
 		l.AnalyticSet.ID != 0 || l.Location.ID != 0 || l.Item.ID != 0 || l.Qty != 0 {
 		t.Errorf("line = %+v", l)

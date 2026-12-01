@@ -33,7 +33,7 @@ When no database is open, the "Open database" and "Create database" buttons are 
 * **Date and time formats** and **decimal separator** — how dates, times and amounts are shown and entered. A hint and an example are shown under the fields.
 * **Test data** — a sample to get acquainted: a chart of accounts with subaccounts and foreign-currency accounts, posted operations for the three previous months (salary, interest, loans, spending, currency operations), several drafts, currency exchanges and a list of counterparties.
 
-Without test data, a standard chart of accounts is created: five top-level accounts (assets, liabilities, equity, income, expenses) and a group of currency trading accounts.
+Without test data, a standard chart of accounts is created: five virtual top-level accounts (assets, liabilities, equity, income, expenses), each with subaccounts for entries (cash, loans, period-close result accounts, other income, other expenses), and a group of currency trading accounts.
 
 ### Opening and closing
 
@@ -65,7 +65,8 @@ How account kinds and attributes map to GnuCash account types is described in th
 Account fields:
 
 * **Code** — the code segment within the parent; the full code is built from the codes of the ancestors. Accounts under one parent are always sorted by code.
-* **Name**, **currency**, **parent** — an account can be moved, together with its subaccounts, to another branch of the same kind.
+* **Name**, **currency**, **parent** — an account can be moved, together with its subaccounts, to another branch of the same kind. A top-level account cannot be moved under another account, and a subaccount cannot be made a top-level account.
+* **A top-level account** is created virtual: it is a group and cannot be chosen in entries, contracts or locations — use its subaccounts.
 * **Kind** — set on a top-level account; subaccounts inherit it.
 * **Money account** — cash, bank account, card; can be inherited from the parent. Income to an account from a money account is not allowed in the "Account movement" document: a transfer between your own money accounts is entered as an expense of the sending account.
 * **Default analytics** — an analytic set that is filled into a new document line when the account is chosen, and that defines the allowed analytic values (see [Analytic groups](#analytic-groups-values-and-combinations)).
@@ -215,6 +216,24 @@ Parameters: account, period (empty bounds — the whole period), "Exclude subacc
 For every account of the tree and each of its currencies: opening balance, debit and credit turnover for the period, closing balance. Balances are split into "Dr" and "Cr" columns. An account row includes the entries of all its subaccounts; tree nodes can be collapsed and expanded. Totals per currency are shown at the bottom.
 
 Parameters: period (empty bounds — the whole period), account (empty — all accounts; otherwise the account with its subaccounts), posted flag, "By analytics" — rows per analytic set of the account's own entries under the account, "Show zero rows", "Only with turnover" — hides accounts without turnover for the period (totals stay complete), level — the deepest tree level to show. Double-click or **Enter** on an account row opens "Account activity" for the same period. The report can be **printed** and **saved as HTML**.
+
+### Income and expenses
+
+Charts of income and expense account turnover for the period: posted entries only, period-close operations excluded. An account's amount is shown in its own currency and, if that differs from the database currency, the database-currency amount follows in parentheses. Chart shares are computed in the database currency at the rate on the report end date (the latest rate not after it, otherwise a cross rate via the database currency); if a rate is missing, the report names the currency pair. Income and expenses are shown side by side, with no split by currency.
+
+Parameters: period (by default from the day after the last period close, or from January 1, to today; empty dates are not accepted), view, split (none, by day, by week starting on Monday, by month; at most 60 periods). Changing the view resets the split to that view's default. A view that does not show time is repeated for each period when a split is selected; empty periods are skipped.
+
+Views (all start from second-level accounts, the children of the Income and Expenses accounts):
+
+* **Donut chart**: account shares with the total in the center; at most 7 slices, the tail is gathered into "Other".
+* **Horizontal bars**: accounts sorted by amount, the amount right of the bar.
+* **Stacked columns**: split periods on the axis, segments are the five largest accounts and "Other".
+* **Income vs expenses**: one chart, income bars up, expenses down, a line for the period balance.
+* **Treemap**: rectangle area is the account amount, subaccounts nested inside; click drills into an account.
+* **Sunburst**: the inner ring holds second-level accounts, outer rings their subaccounts, the total is in the center; clicking a sector drills into the account, clicking the center goes one level up.
+* **Money flows**: income sources → budget → expense items and the remainder (or a shortfall on the left); one chart per period.
+
+Small accounts (below 1%) are gathered into "Other", accounts with a negative total (more refunds than turnover) are listed below the chart.
 
 ### Upcoming contract operations
 

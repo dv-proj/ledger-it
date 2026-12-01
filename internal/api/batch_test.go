@@ -310,14 +310,25 @@ func TestBatchesWithRealShell(t *testing.T) {
 	}
 	var accs struct {
 		Accounts []struct {
-			ID int64 `json:"id,string"`
+			ID        int64 `json:"id,string"`
+			IsVirtual bool  `json:"is_virtual"`
 		} `json:"accounts"`
 	}
 	resp := env.call(ledgerpb.AccountServiceListAccountsMethod, `{}`)
-	if err := json.Unmarshal(resp.Result, &accs); err != nil || len(accs.Accounts) < 2 {
+	if err := json.Unmarshal(resp.Result, &accs); err != nil {
 		t.Fatalf("accounts: %s, err = %v", resp.Result, err)
 	}
-	a1, a2 := accs.Accounts[0].ID, accs.Accounts[1].ID
+	// Счета верхнего уровня виртуальные: для строк берутся первые два невиртуальных счета.
+	var postable []int64
+	for _, a := range accs.Accounts {
+		if !a.IsVirtual {
+			postable = append(postable, a.ID)
+		}
+	}
+	if len(postable) < 2 {
+		t.Fatalf("postable accounts: %s", resp.Result)
+	}
+	a1, a2 := postable[0], postable[1]
 
 	save := func(body string) batchResultJSON {
 		t.Helper()

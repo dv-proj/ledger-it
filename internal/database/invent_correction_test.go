@@ -29,7 +29,7 @@ func TestPostCorrectionSameCurrency(t *testing.T) {
 	}
 	j = env.postJ(j.ID)
 	b := env.batchOf(j.BatchID)
-	if want := []string{"ASSET2: 400", "ASSET2: -300", "ASSET: -400", "ASSET: 300"}; !reflect.DeepEqual(lineCodes(b), want) ||
+	if want := []string{"ASSET2~1: 400", "ASSET2~1: -300", "ASSET~1: -400", "ASSET~1: 300"}; !reflect.DeepEqual(lineCodes(b), want) ||
 		b.Operation.ID != ledger.InventCorrection {
 		t.Errorf("lines = %v, want %v", lineCodes(b), want)
 	}
@@ -47,7 +47,7 @@ func TestPostCorrectionPairOtherCurrency(t *testing.T) {
 	env := newJournalEnv(t)
 	env.receive(5, 1500)
 	other := env.goods(env.createGroup("G2").ID, "Other").ID
-	eur2 := env.createOK(ledger.AccountInput{Code: "EUROS2", Name: "EUROS2", Currency: "EUR", Kind: ledger.KindAssets}).ID
+	eur2 := env.postableOK(ledger.AccountInput{Code: "EUROS2", Name: "EUROS2", Currency: "EUR", Kind: ledger.KindAssets}).ID
 	in := env.corr(env.eur, eur2, ledger.InventLineInput{ItemID: other, Qty: 2, Amount: 300}, env.ln(-1, -100))
 	j := env.newJ(in)
 	if j.AmountCurrency.ID != "EUR" || j.LinesSum != 200 {
@@ -68,7 +68,7 @@ func TestPostCorrectionPairOtherCurrency(t *testing.T) {
 		t.Fatal(vs, err)
 	}
 	j = env.postJ(j.ID)
-	want := []string{"ASSET2: 300", "ASSET2: -100", "EUROS: -315", "EUROS2: 105", cTradingOf("EUR") + ": 210", cTradingOf("USD") + ": -200"}
+	want := []string{"ASSET2~1: 300", "ASSET2~1: -100", "EUROS~1: -315", "EUROS2~1: 105", cTradingOf("EUR") + ": 210", cTradingOf("USD") + ": -200"}
 	if got := lineCodes(env.batchOf(j.BatchID)); !reflect.DeepEqual(got, want) {
 		t.Errorf("lines = %v, want %v", got, want)
 	}

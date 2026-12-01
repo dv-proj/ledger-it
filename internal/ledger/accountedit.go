@@ -25,7 +25,9 @@ const (
 	KeyAccountKindMismatch    = "error.account_kind_mismatch"
 	KeyAccountParentUnknown   = "error.account_parent_unknown"
 	KeyAccountParentCycle     = "error.account_parent_cycle"
-	KeyAccountTradingLocked   = "error.account_trading_locked"
+	// KeyAccountTopLevelMove - счет верхнего уровня нельзя сделать субсчетом, а субсчет - счетом верхнего уровня.
+	KeyAccountTopLevelMove  = "error.account_top_level_move"
+	KeyAccountTradingLocked = "error.account_trading_locked"
 	// KeyAccountTradingDuplicate - у валюты уже есть торговый счет; параметр {currency_id} - код валюты.
 	KeyAccountTradingDuplicate = "error.account_trading_duplicate"
 	// KeyAccountKindReferenced - счет (или счет его поддерева) задан счетом по умолчанию группы номенклатуры: вид "торговый" задать нельзя.
@@ -119,6 +121,19 @@ func AccountParentCycle(id, parent AccountID) Violation {
 	return Violation{Field: FieldAccountParent, Key: KeyAccountParentCycle,
 		Message: fmt.Sprintf("account %d cannot be moved under its own subtree (account %d)", id, parent)}
 }
+
+// AccountTopLevelMove возвращает нарушение, если смена родителя переносит счет на верхний уровень или с него
+// (cur и next - текущий и новый родитель, 0 - верхний уровень); иначе nil.
+func AccountTopLevelMove(id, cur, next AccountID) []Violation {
+	if (cur == 0) == (next == 0) {
+		return nil
+	}
+	return []Violation{{Field: FieldAccountParent, Key: KeyAccountTopLevelMove,
+		Message: fmt.Sprintf("account %d cannot be moved to or from the top level", id)}}
+}
+
+// IsTopLevelVirtual сообщает, виртуален ли новый счет с родителем parent: счет верхнего уровня всегда виртуальный.
+func IsTopLevelVirtual(parent AccountID) bool { return parent == 0 }
 
 // AccountTradingLocked создает нарушение "у торгового счета нельзя менять поле" (код, валюту, родителя).
 func AccountTradingLocked(field string, id AccountID) Violation {

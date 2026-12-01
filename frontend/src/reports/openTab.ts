@@ -4,6 +4,7 @@ import AccountActivityTab from './AccountActivityTab.vue'
 import ItemStocksTab from './ItemStocksTab.vue'
 import ContractOperationsTab from './ContractOperationsTab.vue'
 import TrialBalanceTab from './TrialBalanceTab.vue'
+import IncomeExpenseTab from './IncomeExpenseTab.vue'
 import {type ActivityPreset, presetActivityAccount} from './accountActivity'
 import {presetTrialBalance, type TrialBalanceParams} from './trialBalance'
 import {WINDOW_ICONS} from '@/icons/windows'
@@ -12,6 +13,7 @@ export const ITEM_STOCKS_TAB_ID = 'item-stocks'
 export const ACCOUNT_ACTIVITY_TAB_ID = 'account-activity'
 export const CONTRACT_OPERATIONS_TAB_ID = 'contract-operations'
 export const TRIAL_BALANCE_TAB_ID = 'trial-balance'
+export const INCOME_EXPENSE_TAB_ID = 'income-expense'
 
 // Открывает вкладку остатков номенклатуры или активирует уже открытую (вкладку можно закрыть)
 export function openItemStocksTab(): void {
@@ -38,7 +40,13 @@ export function openTrialBalanceTab(preset?: Partial<TrialBalanceParams>): void 
   useTabs().open({id: TRIAL_BALANCE_TAB_ID, titleKey: 'tabs.trial_balance', icon: WINDOW_ICONS.trialBalance, component: TrialBalanceTab, closable: true})
 }
 
+// Открывает вкладку «Доходы и расходы» или активирует уже открытую
+export function openIncomeExpenseTab(): void {
+  useTabs().open({id: INCOME_EXPENSE_TAB_ID, titleKey: 'tabs.income_expense', icon: WINDOW_ICONS.incomeExpense, component: IncomeExpenseTab, closable: true})
+}
+
 registerTab(ITEM_STOCKS_TAB_ID, openItemStocksTab)
 registerTab(ACCOUNT_ACTIVITY_TAB_ID, () => openAccountActivityTab())
 registerTab(CONTRACT_OPERATIONS_TAB_ID, openContractOperationsTab)
 registerTab(TRIAL_BALANCE_TAB_ID, () => openTrialBalanceTab())
+registerTab(INCOME_EXPENSE_TAB_ID, openIncomeExpenseTab)
