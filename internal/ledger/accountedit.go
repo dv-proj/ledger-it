@@ -13,6 +13,7 @@ const (
 	FieldAccountName     = "name"
 	FieldAccountCurrency = "currency_id"
 	FieldAccountKind     = "kind_id"
+	FieldAccountVirtual  = "is_virtual"
 	// FieldAccountID - поле нарушений удаления счета.
 	FieldAccountID = "id"
 
@@ -28,6 +29,8 @@ const (
 	// KeyAccountTopLevelMove - счет верхнего уровня нельзя сделать субсчетом, а субсчет - счетом верхнего уровня.
 	KeyAccountTopLevelMove  = "error.account_top_level_move"
 	KeyAccountTradingLocked = "error.account_trading_locked"
+	// KeyAccountVirtualHasOperations - счету с операциями нельзя установить признак "виртуальный".
+	KeyAccountVirtualHasOperations = "error.account_virtual_has_operations"
 	// KeyAccountTradingDuplicate - у валюты уже есть торговый счет; параметр {currency_id} - код валюты.
 	KeyAccountTradingDuplicate = "error.account_trading_duplicate"
 	// KeyAccountKindReferenced - счет (или счет его поддерева) задан счетом по умолчанию группы номенклатуры: вид "торговый" задать нельзя.
@@ -50,6 +53,8 @@ type AccountInput struct {
 	// MoneyAccount - признак "денежный счет" (касса, банковский счет, карта): приход в документе «Движение по
 	// счету» с такого корр. счета недопустим.
 	MoneyAccount InheritedFlag
+	// Virtual - виртуальный счет: в проводках не используется. У счета верхнего уровня всегда true.
+	Virtual bool
 	// DefaultAnalyticSet - набор аналитик по умолчанию; 0 - не задан. Наследуется от ближайшего предка с заданным
 	// значением.
 	DefaultAnalyticSet AnalyticSetID
@@ -135,10 +140,16 @@ func AccountTopLevelMove(id, cur, next AccountID) []Violation {
 // IsTopLevelVirtual сообщает, виртуален ли новый счет с родителем parent: счет верхнего уровня всегда виртуальный.
 func IsTopLevelVirtual(parent AccountID) bool { return parent == 0 }
 
-// AccountTradingLocked создает нарушение "у торгового счета нельзя менять поле" (код, валюту, родителя).
+// AccountTradingLocked создает нарушение "у торгового счета нельзя менять поле" (валюту, родителя, вид).
 func AccountTradingLocked(field string, id AccountID) Violation {
 	return Violation{Field: field, Key: KeyAccountTradingLocked,
 		Message: fmt.Sprintf("field %s of trading account %d cannot be changed", field, id)}
+}
+
+// AccountVirtualHasOperations создает нарушение "по счету есть операции, виртуальным его сделать нельзя".
+func AccountVirtualHasOperations(id AccountID) Violation {
+	return Violation{Field: FieldAccountVirtual, Key: KeyAccountVirtualHasOperations,
+		Message: fmt.Sprintf("account %d has operations and cannot be made virtual", id)}
 }
 
 // AccountTradingDuplicate создает нарушение "у валюты уже есть торговый счет": счет вида trading (не

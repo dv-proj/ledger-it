@@ -38,7 +38,7 @@ export function targetChoices(accounts: readonly Account[], deleted: Account, po
     const o = options[i]!
     const fits = !excluded.has(a.id) && a.kind_id === deleted.kind_id && a.currency?.id === deleted.currency?.id
       && !(postable && (a.is_virtual || a.is_trading))
-    return fits ? [{value: a.id, label: o.code, detail: a.name}] : []
+    return fits ? [{value: a.id, level: o.level, label: o.code, detail: a.name}] : []
   })
 }
 

@@ -124,6 +124,12 @@ export interface AccountInput {
    * вводится в документе счета-отправителя.
    */
   money_account: InheritedFlag;
+  /**
+   * Виртуальный счет: в проводках не используется, служит группой. У счета верхнего уровня признак всегда
+   * установлен (значение игнорируется); у торгового счета не меняется (error.account_trading_locked); установить
+   * признак счету, по которому есть операции, нельзя (error.account_virtual_has_operations).
+   */
+  is_virtual: boolean;
 }
 
 export interface UpdateAccountRequest {
@@ -228,8 +234,8 @@ export interface Account {
     | AnalyticSetRef
     | undefined;
   /**
-   * true у виртуального счета (счет верхнего уровня или группа торговых счетов): его нельзя выбрать в проводке.
-   * Только чтение: через AccountInput не задается и не меняется.
+   * true у виртуального счета (счет верхнего уровня, группа торговых счетов или счет с признаком из AccountInput):
+   * его нельзя выбрать в проводке.
    */
   is_virtual: boolean;
   /** Собственное значение признака «денежный счет» (INHERIT - не задано). */
@@ -403,6 +409,11 @@ export const AccountInput: MessageFns<AccountInput> = {
         : isSet(object.money_account)
         ? inheritedFlagFromJSON(object.money_account)
         : 0,
+      is_virtual: isSet(object.isVirtual)
+        ? globalThis.Boolean(object.isVirtual)
+        : isSet(object.is_virtual)
+        ? globalThis.Boolean(object.is_virtual)
+        : false,
     };
   },
 
@@ -428,6 +439,9 @@ export const AccountInput: MessageFns<AccountInput> = {
     }
     if (message.money_account !== 0) {
       obj.moneyAccount = inheritedFlagToJSON(message.money_account);
+    }
+    if (message.is_virtual !== false) {
+      obj.isVirtual = message.is_virtual;
     }
     return obj;
   },

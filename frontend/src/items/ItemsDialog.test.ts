@@ -186,7 +186,7 @@ describe('ItemsDialog', () => {
     await groupsTable(w).findAll('tbody tr')[1]!.trigger('click')
     await w.find('[data-test=group-new]').trigger('click')
     const editor = w.findComponent({name: 'ItemGroupEditDialog'})
-    expect(pickerLabel(editor.find('button.picker-field'))).toBe('1')
+    expect(pickerLabel(editor.find('button.picker-field'))).toBe('1:2')
     vi.mocked(itemGroupService.listItemGroups).mockResolvedValue({item_groups: [...groupTree.slice(0, 3), group('5', '1', 1, {full_code: '1~5'}), groupTree[3]!]})
     await editor.findAll('input')[0]!.setValue('5')
     await editor.findAll('input')[1]!.setValue('Five')

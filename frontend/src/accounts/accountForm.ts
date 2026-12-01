@@ -14,10 +14,10 @@ import type {PickerOption} from '@/components/PickerSelect.vue'
 import {ANALYTIC_SET_REVISIONS, analyticSetChoices, analyticSetCode, analyticSetOptions as toAnalyticSetOptions, findAnalyticSet, listAllAnalyticSets} from '@/analytics/setOptions'
 import type {TreeNode} from './tree'
 
-export type AccountFieldName = 'parent' | 'code' | 'name' | 'currency' | 'kind' | 'moneyAccount' | 'defaultAnalyticSet'
+export type AccountFieldName = 'parent' | 'code' | 'name' | 'currency' | 'kind' | 'moneyAccount' | 'defaultAnalyticSet' | 'virtual'
 
 // Соответствие поля нарушения (backend) полю формы
-const FIELD_MAP: Record<string, AccountFieldName> = {parent_id: 'parent', code: 'code', name: 'name', currency_id: 'currency', kind_id: 'kind', money_account: 'moneyAccount', default_analytic_set_id: 'defaultAnalyticSet'}
+const FIELD_MAP: Record<string, AccountFieldName> = {parent_id: 'parent', code: 'code', name: 'name', currency_id: 'currency', kind_id: 'kind', money_account: 'moneyAccount', default_analytic_set_id: 'defaultAnalyticSet', is_virtual: 'virtual'}
 
 // id родителя, которого нет ни у одного счета: backend ответит нарушением error.account_parent_unknown
 export const UNKNOWN_PARENT_ID = '-1'
@@ -53,10 +53,9 @@ export function parentCandidates<T extends TreeNode>(accounts: readonly T[], edi
   return accounts.filter((a) => !excluded.has(a.id))
 }
 
-/** Родитель по умолчанию для нового счета: тот же, что у выбранного (верхний уровень без выбора); меняется в диалоге. */
-export function defaultParentId(selected: Pick<TreeNode, 'parent_id'> | undefined): string {
-  if (!selected) return '0'
-  return isTopId(selected.parent_id) ? '0' : selected.parent_id
+/** Родитель по умолчанию для нового элемента иерархического справочника: выбранный элемент (ничего не выбрано - верхний уровень); меняется в диалоге. */
+export function defaultParentId(selected: Pick<TreeNode, 'id'> | undefined): string {
+  return selected ? selected.id : '0'
 }
 
 /** Вид счета: у потомка он только читается и равен виду родителя, у счета верхнего уровня выбирается. */
@@ -109,10 +108,10 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
     return codes
   })
   const parentOptions = computed<PickerOption[]>(() => [
-    {value: topLabel.value, label: topLabel.value},
+    {value: topLabel.value, label: topLabel.value, level: 0},
     ...candidates.value.map((a) => {
       const code = codeById.value.get(a.id) ?? a.code
-      return {value: code, label: code, detail: a.name}
+      return {value: code, level: a.level, label: code, detail: a.name}
     }),
   ])
 
@@ -122,6 +121,7 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   const nameValue = ref(edited?.name ?? '')
   const currencyValue = ref(edited?.currency?.id ?? init.currencyId ?? '')
   const kindValue = ref(edited?.kind_id ?? init.kindId ?? '')
+  const virtualValue = ref(edited?.is_virtual ?? false)
   const moneyValue = ref<InheritedFlag>(edited?.money_account ?? InheritedFlag.INHERITED_FLAG_UNSPECIFIED)
   const analyticSets = ref<AnalyticSet[]>([])
   const defaultAnalyticSetValue = ref(edited?.default_analytic_set && edited.default_analytic_set.id !== '0' ? analyticSetCode(edited.default_analytic_set.code, shell.codeSeparator.value) : '')
@@ -141,6 +141,12 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
     if (found) parentText.value = codeById.value.get(found.id) ?? found.code
   }
   const parent = computed(() => accounts().find((a) => a.id === parentId.value))
+  // Признак «виртуальный»: у счета верхнего уровня всегда установлен и не снимается; у торгового счета не меняется
+  const virtualLocked = computed(() => parentId.value === '0' || !!edited?.is_trading)
+  const virtualChecked = computed({
+    get: () => parentId.value === '0' || virtualValue.value,
+    set: (v: boolean) => { virtualValue.value = v },
+  })
 
   const enums = useEnums()
   // Виды счетов - из кэша справочников; по умолчанию первый вид в каноническом порядке
@@ -217,6 +223,7 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
         currency_id: currencyValue.value.trim(),
         kind_id: kind.value.kindId,
         money_account: moneyValue.value,
+        is_virtual: virtualChecked.value,
         default_analytic_set_id: defaultAnalyticSetId.value,
       }
       const result = edited
@@ -234,7 +241,7 @@ export function useAccountForm(init: AccountFormInit, accounts: () => readonly A
   }
 
   return {
-    parent: parentField, code, name, currency, kindField, moneyField, moneyOptions, defaultAnalyticSetField, defaultAnalyticSetChoices, defaultAnalyticSetHint, kind, kindName, kinds, parentOptions, currencyOptions,
+    parent: parentField, code, name, currency, kindField, moneyField, moneyOptions, virtualChecked, virtualLocked, defaultAnalyticSetField, defaultAnalyticSetChoices, defaultAnalyticSetHint, kind, kindName, kinds, parentOptions, currencyOptions,
     currencyLocked, tradingLocked, busy, errors, generalError, tr, clear, loadCurrencies, loadAnalyticSets, selectAnalyticSet, selectParent, analyticSets, submit,
   }
 }

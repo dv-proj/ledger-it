@@ -29,7 +29,7 @@ const {filter, rows, selectedKey, selected, violationsView, dateFromInvalid, dat
 const editor = ref<{ batch?: Batch; savedId?: string } | null>(null)
 const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
 // Счета фильтра: значение - полный код счета (как в фильтре списка); виртуальные тоже - по ним есть проводки
-const accountFilterOptions = computed(() => list.options.value.map((o) => ({value: o.code, label: o.code, detail: o.name})))
+const accountFilterOptions = computed(() => list.options.value.map((o) => ({value: o.code, level: o.level, label: o.code, detail: o.name})))
 const analyticSetFilterOptions = computed(() => analyticSetChoices(list.analyticSetOpts.value))
 // Кнопка "..." фильтра: окно справочника наборов аналитик в режиме выбора
 const browse = useBrowse()

@@ -57,7 +57,7 @@ export function usePeriodCloseForm() {
   const options = computed(() => accountOptions(accounts.value, shell.codeSeparator.value))
   const accountChoices = computed<PickerOption[]>(() => options.value
     .filter((_, i) => accounts.value[i]?.kind_id === EQUITY_KIND)
-    .map((o) => ({value: o.id, label: o.code, detail: o.name})))
+    .map((o) => ({value: o.id, level: o.level, label: o.code, detail: o.name})))
 
   const lineRows = computed(() => previewLineRows(preview.value?.lines ?? [], t('period_close.new_account'), {decimalSeparator: shell.decimalSeparator.value, codeSeparator: shell.codeSeparator.value, dateFormat: shell.dateFormat.value}))
   const totals = computed(() => (preview.value?.totals ?? []).map((x, i) => {

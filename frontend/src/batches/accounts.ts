@@ -11,6 +11,8 @@ export interface AccountOption {
   currency: Currency | undefined
   // виртуальный счет: в строках операции использовать нельзя (правило backend; здесь только скрытие из подсказок)
   isVirtual: boolean
+  // глубина вложенности (0 у счетов верхнего уровня): отступ в списках выбора
+  level: number
   // торговый счет: в обмене валюты использовать нельзя (правило backend; здесь только скрытие из подсказок)
   isTrading: boolean
   // код действующего набора аналитик по умолчанию в виде, как его вернул сервер ('~' - разделитель); пусто, если не задан
@@ -26,7 +28,7 @@ export function accountOptions(accounts: readonly Account[], separator: string):
     const parent = isTop(a.parent_id) ? undefined : codes.get(a.parent_id)
     const code = parent === undefined ? a.code : `${parent}${separator}${a.code}`
     codes.set(a.id, code)
-    return {id: a.id, code, name: a.name, currency: a.currency, isVirtual: a.is_virtual, isTrading: a.is_trading, defaultAnalyticSetCode: a.default_analytic_set_effective && a.default_analytic_set_effective.id !== '0' ? a.default_analytic_set_effective.code : ''}
+    return {id: a.id, code, level: a.level, name: a.name, currency: a.currency, isVirtual: a.is_virtual, isTrading: a.is_trading, defaultAnalyticSetCode: a.default_analytic_set_effective && a.default_analytic_set_effective.id !== '0' ? a.default_analytic_set_effective.code : ''}
   })
 }
 
@@ -51,7 +53,7 @@ export const pickable = (options: readonly AccountOption[]): AccountOption[] => 
 
 /** Варианты для PickerSelect: значение и подпись - полный код, пояснение - название и валюта; виртуальные счета выбрать нельзя. */
 export const accountChoices = (options: readonly AccountOption[]): PickerOption[] =>
-  options.map((o) => ({value: o.code, label: o.code, detail: optionLabel(o), disabled: o.isVirtual}))
+  options.map((o) => ({value: o.code, level: o.level, label: o.code, detail: optionLabel(o), disabled: o.isVirtual}))
 
 /** Счета для обмена валюты: без виртуальных и торговых (правило проверяет backend; здесь только скрытие из подсказок). */
 export const exchangeAccounts = (options: readonly AccountOption[]): AccountOption[] => options.filter((o) => !o.isVirtual && !o.isTrading)

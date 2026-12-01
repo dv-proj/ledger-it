@@ -20,7 +20,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const form = useAccountForm(props, () => props.accounts)
-const {parent, code, name, currency, kindField, moneyField, moneyOptions, defaultAnalyticSetField, defaultAnalyticSetChoices, defaultAnalyticSetHint, kind, kindName, kinds, parentOptions, currencyOptions, currencyLocked, tradingLocked, busy, errors, generalError, tr} = form
+const {parent, code, name, currency, kindField, moneyField, moneyOptions, virtualChecked, virtualLocked, defaultAnalyticSetField, defaultAnalyticSetChoices, defaultAnalyticSetHint, kind, kindName, kinds, parentOptions, currencyOptions, currencyLocked, tradingLocked, busy, errors, generalError, tr} = form
 const formId = useId()
 
 // Кнопка "...": окно справочника в режиме выбора; после него списки перечитываются, выбранная запись подставляется в поле
@@ -62,8 +62,8 @@ onMounted(() => void Promise.all([form.loadCurrencies(), form.loadAnalyticSets()
                       data-test="parent" @browse="browseParent"/>
         <input v-else :id="f.id" :value="parent" type="text" disabled :aria-describedby="f.describedBy">
       </FormField>
-      <FormField v-slot="f" :label="tr('accounts.field.code')" :error="errors.code" :hint="tradingHint">
-        <input :id="f.id" :value="code" type="text" autocomplete="off" :disabled="tradingLocked"
+      <FormField v-slot="f" :label="tr('accounts.field.code')" :error="errors.code">
+        <input :id="f.id" :value="code" type="text" autocomplete="off"
                :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy" @input="onCodeInput">
       </FormField>
       <FormField v-slot="f" :label="tr('accounts.field.name')" :error="errors.name">
@@ -88,6 +88,10 @@ onMounted(() => void Promise.all([form.loadCurrencies(), form.loadAnalyticSets()
         <select :id="f.id" v-model.number="moneyField" data-test="money-account" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy">
           <option v-for="o in moneyOptions" :key="o.value" :value="o.value" :disabled="o.disabled">{{ o.label }}</option>
         </select>
+      </FormField>
+      <FormField v-slot="f" :label="tr('accounts.field.virtual')" :error="errors.virtual" :hint="virtualLocked ? tr('accounts.hint.virtual_locked') : tr('accounts.hint.virtual')">
+        <input :id="f.id" v-model="virtualChecked" type="checkbox" data-test="virtual" :disabled="virtualLocked"
+               :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy">
       </FormField>
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
     </form>

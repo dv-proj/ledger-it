@@ -95,7 +95,7 @@ describe('AccountsDialog (pick mode)', () => {
     await w.find('.table-wrap').trigger('keydown', {key: 'F2'})
     const editor = w.findComponent(EditorStub)
     expect(editor.props('account')).toBeUndefined()
-    expect(editor.props('parentId')).toBe('1')
+    expect(editor.props('parentId')).toBe('2')
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: [...data, acc('4', '0', 0, {code: 'D', name: 'Card'})]})
     editor.vm.$emit('saved', '4')
     await flushPromises()

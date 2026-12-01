@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest'
 import {defaultParentId, kindRule, limitAccountCode, parentCandidates, subtreeIds} from './accountForm'
 import {acc} from './testData'
+import {accountFieldOptions} from './accountField'
 
 // 1 -> (2 -> 3), 4
 const tree = [
@@ -26,9 +27,9 @@ describe('parent candidates', () => {
 })
 
 describe('defaultParentId', () => {
-  it('shares the parent of the selected account, top level without selection', () => {
-    expect(defaultParentId(tree[2])).toBe('2')
-    expect(defaultParentId(tree[0])).toBe('0')
+  it('is the selected account itself, top level without selection', () => {
+    expect(defaultParentId(tree[2])).toBe(tree[2]!.id)
+    expect(defaultParentId(tree[0])).toBe(tree[0]!.id)
     expect(defaultParentId(undefined)).toBe('0')
   })
 
@@ -44,5 +45,12 @@ describe('kinds', () => {
 describe('limitAccountCode', () => {
   it('drops the segment separator', () => {
     expect(limitAccountCode('1~2')).toBe('12')
+  })
+})
+
+describe('option levels', () => {
+  it('account options carry the tree level for indentation', () => {
+    const opts = accountFieldOptions(tree, ':', {allowVirtual: true})
+    expect(opts.map((o) => o.level)).toEqual([0, 1, 2, 0])
   })
 })

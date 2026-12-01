@@ -848,6 +848,12 @@ func TestExchangeLocksAccountsAndAnalyticSets(t *testing.T) {
 	if _, vs, err := env.svc.UpdateAccount(env.ctx, a.ID, in); err != nil || !reflect.DeepEqual(violationPairs(vs), [][2]string{{"currency_id", ledger.KeyAccountCurrencyLocked}}) {
 		t.Errorf("change currency: %v, %v", vs, err)
 	}
+	// Счету с операциями нельзя установить признак «виртуальный».
+	in = env.input("XA~1")
+	in.Virtual = true
+	if _, vs, err := env.svc.UpdateAccount(env.ctx, a.ID, in); err != nil || !reflect.DeepEqual(violationPairs(vs), [][2]string{{ledger.FieldAccountVirtual, ledger.KeyAccountVirtualHasOperations}}) {
+		t.Errorf("make virtual: %v, %v", vs, err)
+	}
 	// Вид задается у счета верхнего уровня: меняется вид группы XA.
 	in = env.input("XA")
 	in.Kind = ledger.KindTrading
