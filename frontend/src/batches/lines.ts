@@ -20,9 +20,11 @@ export interface GridLine {
   qty: string
   // примечание проводки; пусто - нет
   note: string
+  // id партии FIFO строки; '' - не выбрана (приходу FIFO без партии сохранение создает новую)
+  lot: string
 }
 
-export const emptyLine = (key: number): GridLine => ({key, account: '', analyticSet: '', debit: '', credit: '', location: '', item: '', qty: '', note: ''})
+export const emptyLine = (key: number): GridLine => ({key, account: '', analyticSet: '', debit: '', credit: '', location: '', item: '', qty: '', note: '', lot: ''})
 
 export const isEmptyLine = (l: GridLine): boolean =>
   l.account.trim() === '' && l.analyticSet.trim() === '' && l.debit.trim() === '' && l.credit.trim() === '' && l.location === '' && l.item === '' && l.qty.trim() === '' && l.note.trim() === ''
@@ -64,6 +66,8 @@ export interface ResolvedAccount {
   itemId: string
   // количество строки в минимальных единицах единицы номенклатуры со знаком; '0' - нет
   qty: string
+  // id партии FIFO; '0' - не выбрана
+  lotId: string
 }
 
 // Отправляемые строки: пустые не отправляются; keys[i] - ключ строки таблицы для i-й отправленной
@@ -76,10 +80,10 @@ export function sentLines(lines: readonly GridLine[], resolve: (line: GridLine) 
   const sent: SentLines = {inputs: [], keys: []}
   for (const line of lines) {
     if (isEmptyLine(line)) continue
-    const {accountId, digits, analyticSetId, locationId, itemId, qty} = resolve(line)
+    const {accountId, digits, analyticSetId, locationId, itemId, qty, lotId} = resolve(line)
     sent.inputs.push({
       account_id: accountId, amount: toSignedMinor(line.debit, line.credit, digits, separator), analytic_set_id: analyticSetId,
-      location_id: locationId, item_id: itemId, qty, note: line.note,
+      location_id: locationId, item_id: itemId, qty, note: line.note, item_lot_id: lotId,
     })
     sent.keys.push(line.key)
   }
@@ -87,19 +91,19 @@ export function sentLines(lines: readonly GridLine[], resolve: (line: GridLine) 
 }
 
 // Нарушения, разнесенные по строкам таблицы (ключ строки) и общие
-export type LinePart = 'account' | 'amount' | 'analyticSet' | 'location' | 'item' | 'qty'
+export type LinePart = 'account' | 'amount' | 'analyticSet' | 'location' | 'item' | 'qty' | 'lot'
 
 export interface MappedViolations {
   rows: Map<number, Record<LinePart, Violation[]>>
   general: Violation[]
 }
 
-const LINE_FIELD = /^lines\[(\d+)]\.(account_id|amount|analytic_set_id|location_id|item_id|qty)$/
+const LINE_FIELD = /^lines\[(\d+)]\.(account_id|amount|analytic_set_id|location_id|item_id|qty|item_lot_id)$/
 const FIELD_PART: Record<string, LinePart> = {
-  account_id: 'account', amount: 'amount', analytic_set_id: 'analyticSet', location_id: 'location', item_id: 'item', qty: 'qty',
+  account_id: 'account', amount: 'amount', analytic_set_id: 'analyticSet', location_id: 'location', item_id: 'item', qty: 'qty', item_lot_id: 'lot',
 }
 
-/** Нарушения "lines[i].<поле>" (счет, сумма, набор аналитик, место хранения, номенклатура, количество) привязываются к строке по номеру в отправленном списке; остальные - общие. */
+/** Нарушения "lines[i].<поле>" (счет, сумма, набор аналитик, место хранения, номенклатура, количество, партия) привязываются к строке по номеру в отправленном списке; остальные - общие. */
 export function mapViolations(violations: readonly Violation[], keys: readonly number[]): MappedViolations {
   const mapped: MappedViolations = {rows: new Map(), general: []}
   for (const v of violations) {
@@ -109,7 +113,7 @@ export function mapViolations(violations: readonly Violation[], keys: readonly n
       mapped.general.push(v)
       continue
     }
-    const entry = mapped.rows.get(key) ?? {account: [], amount: [], analyticSet: [], location: [], item: [], qty: []}
+    const entry = mapped.rows.get(key) ?? {account: [], amount: [], analyticSet: [], location: [], item: [], qty: [], lot: []}
     entry[FIELD_PART[m[2]!]!].push(v)
     mapped.rows.set(key, entry)
   }

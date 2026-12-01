@@ -135,17 +135,11 @@ func isCheckError(err error) bool {
 	return errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_CHECK
 }
 
-// isForeignKeyError сообщает, что ошибка - нарушение внешнего ключа SQLite (по расширенному коду результата).
-func isForeignKeyError(err error) bool {
-	var se *sqlite.Error
-	return errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY
-}
-
-// stockNames читает название номенклатуры и код места хранения для текста нарушения.
+// stockNames читает название номенклатуры и код места хранения для текста нарушения (места нет - пустой код).
 func stockNames(ctx context.Context, q queryer, k ledger.StockKey) (ledger.StockNames, error) {
 	var n ledger.StockNames
-	if err := q.QueryRowContext(ctx, `SELECT i.name, l.code FROM item i, location l WHERE i.id = ? AND l.id = ?`,
-		int64(k.Item), int64(k.Location)).Scan(&n.Item, &n.Location); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT i.name, ifnull(l.code, '') FROM item i LEFT JOIN location l ON l.id = ? WHERE i.id = ?`,
+		int64(k.Location), int64(k.Item)).Scan(&n.Item, &n.Location); err != nil {
 		return ledger.StockNames{}, fmt.Errorf("read names of stock %d/%d: %w", k.Item, k.Location, err)
 	}
 	return n, nil

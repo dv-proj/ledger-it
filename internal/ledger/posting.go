@@ -75,7 +75,7 @@ type PostingLine struct {
 	Qty Quantity
 	// ID - id проводки (ledger_trans.id).
 	ID int64
-	// Lot - партия FIFO проводки; 0 - нет (средняя или партия еще не назначена).
+	// Lot - партия FIFO проводки; 0 - нет (средняя или партия не задана: у строки FIFO это нарушение проведения).
 	Lot LotID
 }
 

@@ -51,11 +51,10 @@ func itemStockToProto(st ledger.ItemStock) *ledgerpb.ItemStock {
 		Type:     itemTypeToProto(st.Type),
 		Location: &ledgerpb.LocationRef{Id: int64(st.Location.ID), Code: st.Location.Code, Name: st.Location.Name},
 		Account:  &ledgerpb.StockAccount{Id: int64(st.Account.ID), FullCode: st.Account.FullCode, Name: st.Account.Name},
-		Currency: &ledgerpb.StockCurrency{Id: string(st.Currency.ID), Denom: denomToProto(st.Currency.Denom),
-			Symbol: st.Currency.Symbol},
-		Unit:   unitRefToProto(st.Unit),
-		Qty:    int64(st.Qty),
-		Amount: int64(st.Amount)}
+		Currency: stockCurrencyToProto(st.Currency),
+		Unit:     unitRefToProto(st.Unit),
+		Qty:      int64(st.Qty),
+		Amount:   int64(st.Amount)}
 	if st.Lot.ID != 0 {
 		res.Lot = &ledgerpb.StockLot{Id: int64(st.Lot.ID), DateTime: st.Lot.DateTime, BatchId: int64(st.Lot.Batch),
 			Operation: operationToProto(st.Lot.Operation), DocId: st.Lot.DocID}

@@ -42,10 +42,30 @@ func (e *fifoEnv) general(dt int64, lines ...ledger.BatchLineInput) ledger.Batch
 	return e.saveBatch(ledger.BatchInput{DateTime: dt, Lines: lines}).ID
 }
 
-// receiptAt сохраняет ручной приход товара на склад loc (кредит BANK), не проводя.
+// newLot создает партию номенклатуры item операции batch (createLot) - так, как это сделает явное действие
+// пользователя «создать партию»; дата партии - дата операции.
+func (e *testEnv) newLot(item ledger.ItemID, batch ledger.BatchID) ledger.LotID {
+	e.t.Helper()
+	var lot ledger.LotID
+	e.inTx(func(tx *sql.Tx) {
+		var err error
+		if lot, err = createLot(e.ctx, tx, item, batch); err != nil {
+			e.t.Fatal(err)
+		}
+	})
+	return lot
+}
+
+// receiptAt сохраняет ручной приход товара на склад loc (кредит BANK), не проводя: черновик сохраняется, для него
+// создается партия (newLot), и строка прихода сохраняется уже с ней.
 func (e *fifoEnv) receiptAt(dt int64, loc ledger.LocationID, qty ledger.Quantity, amount ledger.Amount) ledger.BatchID {
 	e.t.Helper()
-	return e.general(dt, e.stockLn(loc, qty, amount), ledger.BatchLineInput{AccountID: e.bank, Amount: -amount})
+	bank := ledger.BatchLineInput{AccountID: e.bank, Amount: -amount}
+	id := e.general(dt, e.stockLn(loc, qty, amount), bank)
+	in := e.stockLn(loc, qty, amount)
+	in.LotID = e.newLot(e.item, id)
+	e.saveBatch(ledger.BatchInput{ID: id, DateTime: dt, Lines: []ledger.BatchLineInput{in, bank}})
+	return id
 }
 
 // receipt проводит ручной приход товара на склад MAIN.
@@ -54,22 +74,43 @@ func (e *fifoEnv) receipt(dt int64, qty ledger.Quantity, amount ledger.Amount) l
 	return e.post(e.receiptAt(dt, e.loc, qty, amount))
 }
 
-// expenseAt сохраняет ручной расход qty товара со склада loc суммой amount (дебет EXP), не проводя.
-func (e *fifoEnv) expenseAt(dt int64, loc ledger.LocationID, qty ledger.Quantity, amount ledger.Amount) ledger.BatchID {
+// expenseAt сохраняет ручной расход qty товара партии lot со склада loc суммой amount (дебет EXP), не проводя.
+func (e *fifoEnv) expenseAt(dt int64, loc ledger.LocationID, lot ledger.LotID, qty ledger.Quantity, amount ledger.Amount) ledger.BatchID {
 	e.t.Helper()
-	return e.general(dt, e.stockLn(loc, -qty, -amount), ledger.BatchLineInput{AccountID: e.exp, Amount: amount})
+	out := e.stockLn(loc, -qty, -amount)
+	out.LotID = lot
+	return e.general(dt, out, ledger.BatchLineInput{AccountID: e.exp, Amount: amount})
 }
 
 // expense - expenseAt со склада MAIN.
-func (e *fifoEnv) expense(dt int64, qty ledger.Quantity, amount ledger.Amount) ledger.BatchID {
+func (e *fifoEnv) expense(dt int64, lot ledger.LotID, qty ledger.Quantity, amount ledger.Amount) ledger.BatchID {
 	e.t.Helper()
-	return e.expenseAt(dt, e.loc, qty, amount)
+	return e.expenseAt(dt, e.loc, lot, qty, amount)
 }
 
-// reval сохраняет ручную переоценку товара на складе MAIN на amount (кредит EXP), не проводя.
-func (e *fifoEnv) reval(dt int64, amount ledger.Amount) ledger.BatchID {
+// reval сохраняет ручную переоценку партии lot на складе MAIN на amount (кредит EXP), не проводя.
+func (e *fifoEnv) reval(dt int64, lot ledger.LotID, amount ledger.Amount) ledger.BatchID {
 	e.t.Helper()
-	return e.general(dt, e.stockLn(e.loc, 0, amount), ledger.BatchLineInput{AccountID: e.exp, Amount: -amount})
+	l := e.stockLn(e.loc, 0, amount)
+	l.LotID = lot
+	return e.general(dt, l, ledger.BatchLineInput{AccountID: e.exp, Amount: -amount})
+}
+
+// transDump возвращает все столбцы всех строк ledger_trans: по нему проверяется, что проведение и снятие проведения
+// строки не меняют.
+func (e *testEnv) transDump() string {
+	e.t.Helper()
+	return e.queryStr(`SELECT ifnull(group_concat(x, ';'), '') FROM (SELECT id || '|' || ledger_batch_id || '|' ||
+	  ifnull(ledger_account_id, '') || '|' || amount || '|' || ifnull(analytic_set_id, '') || '|' || ifnull(currency_id, '') || '|' ||
+	  ifnull(location_id, '') || '|' || ifnull(item_id, '') || '|' || qty || '|' || note || '|' || ifnull(item_lot_id, '') AS x
+	  FROM ledger_trans ORDER BY id)`) + "#" + e.queryStr(`SELECT ifnull(group_concat(x, ';'), '') FROM (SELECT id || '|' ||
+	  item_id || '|' || ledger_batch_id AS x FROM item_lot ORDER BY id)`)
+}
+
+// lotDate возвращает дату партии: дату ее операции-источника.
+func (e *testEnv) lotDate(lot ledger.LotID) int64 {
+	e.t.Helper()
+	return e.queryInt(`SELECT b.date_time FROM item_lot l JOIN ledger_batch b ON b.id = l.ledger_batch_id WHERE l.id = ?`, int64(lot))
 }
 
 // lotOf возвращает партию, созданную операцией batch (ровно одну).
@@ -85,8 +126,9 @@ func (e *testEnv) lotOf(batch ledger.BatchID) ledger.LotID {
 func (e *testEnv) lotStocks(item ledger.ItemID, loc ledger.LocationID) string {
 	e.t.Helper()
 	return e.queryStr(`SELECT ifnull(group_concat(x, ';'), '') FROM (SELECT 'b' || l.ledger_batch_id || ':' || s.qty || '/' ||
-	  s.amount AS x FROM item_stocks s JOIN item_lot l ON l.id = s.item_lot_id WHERE s.item_id = ? AND s.location_id = ?
-	  ORDER BY l.lot_date_time, l.id)`, int64(item), int64(loc))
+	  s.amount AS x FROM item_stocks s JOIN item_lot l ON l.id = s.item_lot_id
+	  JOIN ledger_batch b ON b.id = l.ledger_batch_id WHERE s.item_id = ? AND s.location_id = ?
+	  ORDER BY b.date_time, l.id)`, int64(item), int64(loc))
 }
 
 // stockLines возвращает строки операции b по номенклатуре как "qty/amount@b<операция партии>" (без партии - "@-").
@@ -132,41 +174,50 @@ func (e *testEnv) unpostViolations(id ledger.BatchID) []ledger.Violation {
 	return vs
 }
 
-// Ручная операция: приход создает партию (дата - дата операции, источник - операция), строка получает партию,
-// остаток - строку партии; отмена прихода без движений удаляет партию и строку остатка и сбрасывает партию строки.
-// Номенклатура со средней - как раньше: без партий, строка остатка item_lot_id = 0.
+// Ручная операция: сохранение партию не создает (приход без партии не проводится - error.item_lot_receipt_missing);
+// приход с партией, созданной для операции, проводится, проведение и снятие проведения строки и партии не меняют,
+// остаток - строка партии; повторное проведение - та же партия. Номенклатура со средней - как раньше: без партий,
+// строка остатка item_lot_id = 0.
 func TestFIFOGeneralReceipt(t *testing.T) {
 	env := newFIFOEnv(t)
-	b := env.receipt(fifoDay(1), 10, 1000)
-	lot := env.lotOf(b.ID)
-	if got := env.queryInt(`SELECT lot_date_time FROM item_lot WHERE id = ?`, int64(lot)); got != fifoDay(1) {
-		t.Errorf("lot date = %d", got)
+	bank := ledger.BatchLineInput{AccountID: env.bank, Amount: -1000}
+	id := env.general(fifoDay(1), env.stockLn(env.loc, 10, 1000), bank)
+	if saved := env.batchOf(id); saved.Lines[0].Lot != 0 || env.queryInt(`SELECT count(*) FROM item_lot`) != 0 {
+		t.Errorf("save created a lot: %+v", saved.Lines[0])
 	}
-	if b.Lines[0].Lot != lot || b.Lines[1].Lot != 0 {
-		t.Errorf("line lots = %d, %d, want %d, 0", b.Lines[0].Lot, b.Lines[1].Lot, lot)
+	if vs := env.postViolations(id); !reflect.DeepEqual(violationPairs(vs), [][2]string{{ledger.LineLotField(0), ledger.KeyItemLotReceiptMissing}}) {
+		t.Errorf("post a receipt without a lot: %+v", vs)
 	}
-	if got := env.lotStocks(env.item, env.loc); got != bref(b.ID)+":10/1000" {
+	in := env.stockLn(env.loc, 10, 1000)
+	in.LotID = env.newLot(env.item, id)
+	env.saveBatch(ledger.BatchInput{ID: id, DateTime: fifoDay(1), Lines: []ledger.BatchLineInput{in, bank}})
+	lot := env.lotOf(id)
+	before := env.transDump()
+	env.post(id)
+	if env.transDump() != before {
+		t.Error("posting changed the lines or lots")
+	}
+	if got := env.lotStocks(env.item, env.loc); got != bref(id)+":10/1000" {
 		t.Errorf("lot stocks = %s", got)
 	}
-	u := env.unpost(b.ID)
-	if u.Lines[0].Lot != 0 || env.queryInt(`SELECT count(*) FROM item_lot`) != 0 ||
-		env.queryInt(`SELECT count(*) FROM item_stocks WHERE item_id = ?`, int64(env.item)) != 0 {
-		t.Errorf("after unpost: line lot = %d, lots = %d, stocks = %s", u.Lines[0].Lot,
-			env.queryInt(`SELECT count(*) FROM item_lot`), env.lotStocks(env.item, env.loc))
+	env.unpost(id)
+	if env.transDump() != before {
+		t.Error("unposting changed the lines or lots")
 	}
-	// Повторное проведение создает новую партию.
-	env.post(b.ID)
-	if got := env.lotStocks(env.item, env.loc); got != bref(b.ID)+":10/1000" {
-		t.Errorf("lot stocks after repost = %s", got)
+	if n := env.queryInt(`SELECT count(*) FROM item_stocks WHERE item_id = ?`, int64(env.item)); n != 0 {
+		t.Errorf("stocks after unpost = %s", env.lotStocks(env.item, env.loc))
+	}
+	if b := env.post(id); b.Lines[0].Lot != lot || env.lotStocks(env.item, env.loc) != bref(id)+":10/1000" {
+		t.Errorf("repost: line lot = %d, stocks = %s", b.Lines[0].Lot, env.lotStocks(env.item, env.loc))
 	}
 
 	avg := env.goods(env.createGroup("AVG").ID, "Avg").ID
-	in := env.stockLn(env.loc, 3, 300)
-	in.ItemID = avg
+	ain := env.stockLn(env.loc, 3, 300)
+	ain.ItemID = avg
 	out := env.stockLn(env.loc, -1, -100)
 	out.ItemID = avg
 	lots := env.queryInt(`SELECT count(*) FROM item_lot`)
-	r := env.post(env.general(fifoDay(2), in, ledger.BatchLineInput{AccountID: env.bank, Amount: -300}))
+	r := env.post(env.general(fifoDay(2), ain, ledger.BatchLineInput{AccountID: env.bank, Amount: -300}))
 	x := env.post(env.general(fifoDay(1), out, ledger.BatchLineInput{AccountID: env.exp, Amount: 100}))
 	if r.Lines[0].Lot != 0 || x.Lines[0].Lot != 0 || env.queryInt(`SELECT count(*) FROM item_lot`) != lots {
 		t.Errorf("average lines got lots: %+v, %+v", r.Lines[0], x.Lines[0])
@@ -176,78 +227,217 @@ func TestFIFOGeneralReceipt(t *testing.T) {
 	}
 }
 
-// Ручная операция, расход: количество снимается по FIFO, введенная сумма раскладывается по частям пропорционально
-// количеству (остаток - последней части), части получают примечание строки, парная строка не меняется; уход партии
-// ниже нуля и нехватка количества - нарушения. Отмена возвращает остатки партий, строки остаются раздробленными без
-// партий; повторное проведение назначает партии заново.
+// Сохранение хранит партии строк ровно так, как их ввел пользователь: не создает, не подставляет и не сбрасывает (в
+// том числе после смены даты и знака количества), партии операции не удаляет; неизвестная партия и партия другой
+// номенклатуры - нарушения сохранения; приход может вернуть товар в существующую партию; партия позже даты операции
+// (дату черновика сдвинули назад) - нарушение проведения.
+func TestFIFOSaveKeepsLots(t *testing.T) {
+	env := newFIFOEnv(t)
+	other := env.goods(env.group, "Other").ID
+	id := env.receiptAt(fifoDay(2), env.loc, 10, 1000)
+	lot := env.lotOf(id)
+	bank := ledger.BatchLineInput{AccountID: env.bank, Amount: -1000}
+	resave := func(dt int64, lines ...ledger.BatchLineInput) ledger.Batch {
+		t.Helper()
+		return env.saveBatch(ledger.BatchInput{ID: id, DateTime: dt, Lines: lines})
+	}
+	recv := env.stockLn(env.loc, 10, 1000)
+	recv.LotID = lot
+	// Дата партии - дата операции-источника: она сдвигается вместе с датой черновика, партия остается своей.
+	if b := resave(fifoDay(1), recv, bank); b.Lines[0].Lot != lot || env.lotDate(lot) != fifoDay(1) {
+		t.Errorf("date change: line lot = %d (want %d), lot date = %d", b.Lines[0].Lot, lot, env.lotDate(lot))
+	}
+	if b := resave(fifoDay(2), env.stockLn(env.loc, 10, 1000), bank); b.Lines[0].Lot != 0 || env.lotOf(id) != lot {
+		t.Errorf("resave without a lot: line lot = %d", b.Lines[0].Lot)
+	}
+	flipped := env.stockLn(env.loc, -10, -1000)
+	flipped.LotID = lot
+	if b := resave(fifoDay(2), flipped, ledger.BatchLineInput{AccountID: env.bank, Amount: 1000}); b.Lines[0].Lot != lot {
+		t.Errorf("sign change: line lot = %d", b.Lines[0].Lot)
+	}
+	if vs := env.postViolations(id); !reflect.DeepEqual(violationPairs(vs), [][2]string{{ledger.LineLotField(0), ledger.KeyItemLotInsufficient}}) {
+		t.Errorf("post an outflow of an empty own lot: %+v", vs)
+	}
+	resave(fifoDay(2), recv, bank)
+	env.post(id)
+
+	// Возврат в существующую партию: приход с партией проведенной операции.
+	ret := env.stockLn(env.loc, 1, 100)
+	ret.LotID = lot
+	r := env.post(env.general(fifoDay(3), ret, ledger.BatchLineInput{AccountID: env.bank, Amount: -100}))
+	if r.Lines[0].Lot != lot || env.queryInt(`SELECT count(*) FROM item_lot`) != 1 || env.lotStocks(env.item, env.loc) != bref(id)+":11/1100" {
+		t.Errorf("return into a lot: line lot = %d, stocks = %s", r.Lines[0].Lot, env.lotStocks(env.item, env.loc))
+	}
+
+	for name, tc := range map[string]struct {
+		lot  ledger.LotID
+		item ledger.ItemID
+		want string
+	}{
+		"unknown lot":       {999, env.item, ledger.KeyItemLotUnknown},
+		"another item":      {lot, other, ledger.KeyItemLotWrongItem},
+		"line without item": {lot, 0, ledger.KeyItemLotWrongItem},
+	} {
+		l := env.stockLn(env.loc, -1, -100)
+		l.LotID, l.ItemID = tc.lot, tc.item
+		if tc.item == 0 {
+			l.LocationID, l.Qty = 0, 0
+		}
+		_, vs, err := env.svc.SaveBatch(env.ctx, ledger.BatchInput{DateTime: fifoDay(4), Lines: []ledger.BatchLineInput{l,
+			{AccountID: env.exp, Amount: 100}}})
+		if err != nil || !reflect.DeepEqual(violationPairs(vs), [][2]string{{ledger.LineLotField(0), tc.want}}) {
+			t.Errorf("%s: %+v, %v", name, vs, err)
+		}
+	}
+
+	// Ручная операция: приход и зеркальный расход партии не получают.
+	mirror := env.saveBatch(ledger.BatchInput{DateTime: fifoDay(5), Lines: []ledger.BatchLineInput{env.stockLn(env.loc, 2, 200),
+		env.stockLn(env.loc, -2, -200)}})
+	if mirror.Lines[0].Lot != 0 || mirror.Lines[1].Lot != 0 {
+		t.Errorf("general mirror lines: %+v", mirror.Lines)
+	}
+}
+
+// Удаление черновика вместе с его партиями: если партию выбрала строка другой операции - нарушение
+// error.item_lot_used, ничего не удаляется.
+func TestFIFODeleteDraftWithUsedLot(t *testing.T) {
+	env := newFIFOEnv(t)
+	draft := env.receiptAt(fifoDay(1), env.loc, 5, 500)
+	lot := env.lotOf(draft)
+	user := env.expense(fifoDay(2), lot, 1, 100)
+	vs, err := env.svc.DeleteBatch(env.ctx, draft)
+	if err != nil || !reflect.DeepEqual(vkeys(vs), []string{ledger.KeyItemLotUsed}) || vs[0].Params[ledger.ParamBatch] != itoa(int64(user)) ||
+		vs[0].Params[ledger.ParamLot] != itoa(int64(lot)) {
+		t.Errorf("delete a draft with a used lot: %+v, %v", vs, err)
+	}
+	if vs := env.postViolations(user); !reflect.DeepEqual(violationPairs(vs), [][2]string{{ledger.LineLotField(0), ledger.KeyItemLotUnposted}}) {
+		t.Errorf("post with a lot of a draft: %+v", vs)
+	}
+	if vs, err = env.svc.DeleteBatch(env.ctx, user); err != nil || len(vs) > 0 {
+		t.Fatal(vs, err)
+	}
+	if vs, err = env.svc.DeleteBatch(env.ctx, draft); err != nil || len(vs) > 0 || env.queryInt(`SELECT count(*) FROM item_lot`) != 0 {
+		t.Errorf("delete the draft: %+v, %v", vs, err)
+	}
+}
+
+// Ручная операция, расход: пользователь сам делит количество по партиям; строки одной партии и склада складываются;
+// нехватка количества или суммы партии, сумма без количества и расход без партии - нарушения на поле партии строки.
+// Проведение и снятие проведения строки не меняют.
 func TestFIFOGeneralExpense(t *testing.T) {
 	env := newFIFOEnv(t)
 	r1 := env.receipt(fifoDay(1), 10, 1000)
 	r2 := env.receipt(fifoDay(2), 10, 1200)
-	if vs := env.postViolations(env.expense(fifoDay(3), 15, 3000)); !reflect.DeepEqual(vkeys(vs),
-		[]string{ledger.KeyStockInsufficient}) {
-		t.Errorf("negative lot: %v", vs)
+	l1, l2 := env.lotOf(r1.ID), env.lotOf(r2.ID)
+	lotKey := func(lot ledger.LotID) string { return itoa(int64(lot)) }
+	for name, tc := range map[string]struct {
+		id   ledger.BatchID
+		want string
+		lot  ledger.LotID
+	}{
+		"not enough qty":     {env.expense(fifoDay(3), l1, 11, 1100), ledger.KeyItemLotInsufficient, l1},
+		"not enough amount":  {env.expense(fifoDay(3), l1, 5, 1100), ledger.KeyItemLotInsufficient, l1},
+		"amount without qty": {env.expense(fifoDay(3), l1, 10, 900), ledger.KeyItemLotAmountWithoutQty, l1},
+		"no lot":             {env.expense(fifoDay(3), 0, 1, 100), ledger.KeyItemLotRequired, 0},
+	} {
+		vs := env.postViolations(tc.id)
+		if !reflect.DeepEqual(violationPairs(vs), [][2]string{{ledger.LineLotField(0), tc.want}}) ||
+			(tc.lot != 0 && vs[0].Params[ledger.ParamLot] != lotKey(tc.lot)) {
+			t.Errorf("%s: %+v", name, vs)
+		}
 	}
-	if vs := env.postViolations(env.expense(fifoDay(3), 25, 100)); !reflect.DeepEqual(vkeys(vs),
-		[]string{ledger.KeyStockInsufficient}) {
-		t.Errorf("not enough: %v", vs)
+	// Две строки одной партии вместе превышают остаток.
+	a, b := env.stockLn(env.loc, -6, -600), env.stockLn(env.loc, -6, -600)
+	a.LotID, b.LotID = l1, l1
+	twice := env.general(fifoDay(3), a, b, ledger.BatchLineInput{AccountID: env.exp, Amount: 1200})
+	if vs := env.postViolations(twice); !reflect.DeepEqual(vkeys(vs), []string{ledger.KeyItemLotInsufficient}) {
+		t.Errorf("two lines of one lot: %+v", vs)
 	}
-	out := env.stockLn(env.loc, -15, -1500)
-	out.Note = "sold"
-	id := env.general(fifoDay(3), out, ledger.BatchLineInput{AccountID: env.exp, Amount: 1500})
-	b := env.post(id)
-	want := []string{"-10/-1000@" + bref(r1.ID), "-5/-500@" + bref(r2.ID)}
-	if got := env.stockLines(b); !reflect.DeepEqual(got, want) {
+
+	x1, x2 := env.stockLn(env.loc, -10, -1000), env.stockLn(env.loc, -5, -600)
+	x1.LotID, x2.LotID, x1.Note = l1, l2, "sold"
+	id := env.general(fifoDay(3), x1, x2, ledger.BatchLineInput{AccountID: env.exp, Amount: 1600})
+	before := env.transDump()
+	p := env.post(id)
+	if env.transDump() != before {
+		t.Error("posting changed the lines")
+	}
+	want := []string{"-10/-1000@" + bref(r1.ID), "-5/-600@" + bref(r2.ID)}
+	if got := env.stockLines(p); !reflect.DeepEqual(got, want) || p.Lines[0].Note != "sold" {
 		t.Errorf("stock lines = %v, want %v", got, want)
 	}
-	if b.Lines[1].AccountID != env.exp || b.Lines[1].Amount != 1500 || b.Lines[0].Note != "sold" || b.Lines[2].Note != "sold" {
-		t.Errorf("lines = %+v", b.Lines)
-	}
-	if got := env.lotStocks(env.item, env.loc); got != bref(r2.ID)+":5/700" {
+	if got := env.lotStocks(env.item, env.loc); got != bref(r2.ID)+":5/600" {
 		t.Errorf("lot stocks = %s", got)
 	}
-	u := env.unpost(id)
-	if got := env.stockLines(u); !reflect.DeepEqual(got, []string{"-10/-1000@-", "-5/-500@-"}) {
-		t.Errorf("unposted lines = %v", got)
+	env.unpost(id)
+	if env.transDump() != before {
+		t.Error("unposting changed the lines")
 	}
 	if got, w := env.lotStocks(env.item, env.loc), bref(r1.ID)+":10/1000;"+bref(r2.ID)+":10/1200"; got != w {
 		t.Errorf("lot stocks after unpost = %s, want %s", got, w)
 	}
-	if got := env.stockLines(env.post(id)); !reflect.DeepEqual(got, want) {
-		t.Errorf("reposted lines = %v, want %v", got, want)
-	}
 }
 
-// Ручная операция, переоценка: сумма раскладывается по трем партиям пропорционально количеству (остаток - последней
-// партии), вверх и вниз; уход партии ниже нуля и отсутствие партий - нарушения; отмена переоценки после расхода из
-// затронутой партии - нарушение, после отмены расхода - успешно.
+// Нарушения партий строк при проведении: партия у номенклатуры, ставшей средней, партия позже операции, партия черновика, приход FIFO без партии (номенклатура стала FIFO после сохранения).
+func TestFIFOLotViolations(t *testing.T) {
+	env := newFIFOEnv(t)
+	r := env.receipt(fifoDay(2), 10, 1000)
+	lot := env.lotOf(r.ID)
+	check := func(name string, id ledger.BatchID, field int, key string) {
+		t.Helper()
+		vs := env.postViolations(id)
+		if !reflect.DeepEqual(violationPairs(vs), [][2]string{{ledger.LineLotField(field), key}}) {
+			t.Errorf("%s: %+v", name, vs)
+		}
+	}
+	check("lot dated after the batch", env.expense(fifoDay(1), lot, 1, 100), 0, ledger.KeyItemLotAfterBatch)
+	draft := env.receiptAt(fifoDay(2), env.loc, 1, 100)
+	check("lot of a draft", env.expense(fifoDay(3), env.lotOf(draft), 1, 100), 0, ledger.KeyItemLotUnposted)
+
+	avgGroup := env.createGroup("AVG")
+	pending := env.goods(avgGroup.ID, "Pending").ID
+	in := env.stockLn(env.loc, 1, 100)
+	in.ItemID = pending
+	missing := env.general(fifoDay(3), in, ledger.BatchLineInput{AccountID: env.bank, Amount: -100})
+	env.setCostMethod(avgGroup.ID, ledger.CostFIFO)
+	check("FIFO receipt without a lot", missing, 0, ledger.KeyItemLotReceiptMissing)
+
+	expense := env.expense(fifoDay(3), lot, 1, 100)
+	env.setCostMethod(env.group, ledger.CostAverage)
+	check("lot of an average item", expense, 0, ledger.KeyItemLotNotFIFO)
+}
+
+// Ручная операция, переоценка: пользователь задает партию строки (вверх и вниз); переоценка без партии, партии без
+// остатка на складе и уход суммы партии ниже нуля - нарушения; отмена переоценки после расхода из партии - нарушение,
+// после отмены расхода - успешно.
 func TestFIFOGeneralRevaluation(t *testing.T) {
 	env := newFIFOEnv(t)
 	r1 := env.receipt(fifoDay(1), 1, 100)
 	r2 := env.receipt(fifoDay(2), 1, 100)
-	r3 := env.receipt(fifoDay(3), 1, 100)
-	up := env.post(env.reval(fifoDay(4), 100))
-	want := []string{"0/33@" + bref(r1.ID), "0/33@" + bref(r2.ID), "0/34@" + bref(r3.ID)}
-	if got := env.stockLines(up); !reflect.DeepEqual(got, want) {
-		t.Errorf("revaluation lines = %v, want %v", got, want)
+	l1, l2 := env.lotOf(r1.ID), env.lotOf(r2.ID)
+	up := env.post(env.reval(fifoDay(4), l2, 50))
+	if got := env.stockLines(up); !reflect.DeepEqual(got, []string{"0/50@" + bref(r2.ID)}) {
+		t.Errorf("revaluation lines = %v", got)
 	}
-	stocks := bref(r1.ID) + ":1/133;" + bref(r2.ID) + ":1/133;" + bref(r3.ID) + ":1/134"
+	stocks := bref(r1.ID) + ":1/100;" + bref(r2.ID) + ":1/150"
 	if got := env.lotStocks(env.item, env.loc); got != stocks {
 		t.Errorf("lot stocks = %s, want %s", got, stocks)
 	}
-	down := env.post(env.reval(fifoDay(5), -100))
-	if got := env.stockLines(down); !reflect.DeepEqual(got, []string{"0/-33@" + bref(r1.ID), "0/-33@" + bref(r2.ID), "0/-34@" + bref(r3.ID)}) {
-		t.Errorf("revaluation down lines = %v", got)
-	}
-	if vs := env.postViolations(env.reval(fifoDay(6), -301)); !reflect.DeepEqual(vkeys(vs), []string{ledger.KeyStockInsufficient}) {
+	down := env.post(env.reval(fifoDay(5), l1, -30))
+	if vs := env.postViolations(env.reval(fifoDay(6), l1, -71)); !reflect.DeepEqual(vkeys(vs), []string{ledger.KeyItemLotInsufficient}) {
 		t.Errorf("below zero: %v", vs)
 	}
-	wh2 := env.newLocation("WH2", env.stock)
-	noLots := env.general(fifoDay(6), env.stockLn(wh2, 0, 50), ledger.BatchLineInput{AccountID: env.exp, Amount: -50})
-	if vs := env.postViolations(noLots); !reflect.DeepEqual(vkeys(vs), []string{ledger.KeyStockFIFONoLots}) {
-		t.Errorf("no lots: %v", vs)
+	if vs := env.postViolations(env.reval(fifoDay(6), 0, 10)); !reflect.DeepEqual(vkeys(vs), []string{ledger.KeyItemLotRequired}) {
+		t.Errorf("no lot: %v", vs)
 	}
-	sale := env.post(env.expense(fifoDay(7), 1, 100))
+	wh2 := env.newLocation("WH2", env.stock)
+	away := env.stockLn(wh2, 0, 50)
+	away.LotID = l1
+	noStock := env.general(fifoDay(6), away, ledger.BatchLineInput{AccountID: env.exp, Amount: -50})
+	if vs := env.postViolations(noStock); !reflect.DeepEqual(vkeys(vs), []string{ledger.KeyItemLotAmountWithoutQty}) {
+		t.Errorf("no lot stock in the location: %v", vs)
+	}
+	sale := env.post(env.expense(fifoDay(7), l1, 1, 70))
 	vs := env.unpostViolations(down.ID)
 	if !reflect.DeepEqual(vkeys(vs), []string{ledger.KeyStockFIFOUnpostUsed}) || vs[0].Params[ledger.ParamBatch] != itoa(int64(sale.ID)) {
 		t.Errorf("unpost revaluation after an outflow: %+v", vs)
@@ -259,14 +449,15 @@ func TestFIFOGeneralRevaluation(t *testing.T) {
 	}
 }
 
-// Порядок FIFO - по дате партии: приход задним числом без выбытий разрешен, и расход берет сначала его партию.
+// Порядок FIFO документов - по дате партии: приход задним числом без выбытий разрешен, и продажа берет сначала его
+// партию.
 func TestFIFOLotDateOrder(t *testing.T) {
 	env := newFIFOEnv(t)
 	today := env.receipt(fifoDay(5), 10, 1500)
 	yesterday := env.receipt(fifoDay(4), 10, 1000)
-	b := env.post(env.expense(fifoDay(6), 4, 400))
-	if got := env.stockLines(b); !reflect.DeepEqual(got, []string{"-4/-400@" + bref(yesterday.ID)}) {
-		t.Errorf("expense lines = %v", got)
+	s := env.postS(env.saleAt(fifoDay(6), env.loc, 4, 800).ID)
+	if got := env.stockLines(env.batchOf(s.BatchID)); !reflect.DeepEqual(got, []string{"-4/-400@" + bref(yesterday.ID)}) {
+		t.Errorf("sale lines = %v", got)
 	}
 	if got, w := env.lotStocks(env.item, env.loc), bref(yesterday.ID)+":6/600;"+bref(today.ID)+":10/1500"; got != w {
 		t.Errorf("lot stocks = %s, want %s", got, w)
@@ -287,20 +478,23 @@ func TestFIFOChronology(t *testing.T) {
 			t.Errorf("%s: %+v", name, vs)
 		}
 	}
+	first := env.receipt(fifoDay(3), 10, 1000)
+	lot := env.lotOf(first.ID)
 	env.receipt(fifoDay(5), 10, 1000)
-	check("expense before the last receipt", env.expense(fifoDay(4), 1, 100), 5)
-	env.post(env.expense(fifoDay(6), 1, 100))
+	check("expense before the last receipt", env.expense(fifoDay(4), lot, 1, 100), 5)
+	env.post(env.expense(fifoDay(6), lot, 1, 100))
 	check("receipt before the last outflow", env.receiptAt(fifoDay(5), env.loc, 1, 100), 6)
 	env.post(env.receiptAt(fifoDay(6), env.loc, 1, 100))
-	env.post(env.reval(fifoDay(8), 50))
+	env.post(env.reval(fifoDay(8), lot, 50))
 	check("receipt before the last revaluation", env.receiptAt(fifoDay(7), env.loc, 1, 100), 8)
-	check("revaluation before the last move", env.reval(fifoDay(7), 10), 8)
-	env.post(env.expense(fifoDay(8), 1, 100))
+	check("revaluation before the last move", env.reval(fifoDay(7), lot, 10), 8)
+	env.post(env.expense(fifoDay(8), lot, 1, 100))
 }
 
-// Отмена: закупку, из партии которой расходовали, отменить нельзя; отмена расхода, обнулившего партию, восстанавливает
-// строку остатка; отмена закупки без движений удаляет партию и строку остатка. Партия закупки создается штатной
-// разноской документа.
+// Отмена: закупку, из партии которой расходовали, отменить нельзя; нельзя и пока партию закупки выбрал черновик
+// (операция закупки удаляется вместе с партией); отмена расхода, обнулившего партию, восстанавливает строку остатка и
+// не меняет его строки; отмена закупки без движений удаляет партию и строку остатка. Партия закупки создается при
+// создании строк разноски документа.
 func TestFIFOUnpostReceipt(t *testing.T) {
 	env := newFIFOEnv(t)
 	p := env.postP(env.newP(env.in(env.goodsLine(10, 1000))).ID)
@@ -308,7 +502,7 @@ func TestFIFOUnpostReceipt(t *testing.T) {
 	if got := env.stockLines(env.batchOf(p.BatchID)); !reflect.DeepEqual(got, []string{"10/1000@" + bref(p.BatchID)}) {
 		t.Errorf("purchase lines = %v", got)
 	}
-	sale := env.post(env.expense(fifoDay(5), 10, 1000))
+	sale := env.post(env.expense(fifoDay(5), lot, 10, 1000))
 	if sale.Lines[0].Lot != lot || env.lotStocks(env.item, env.loc) != "" {
 		t.Errorf("sale line = %+v, stocks = %s", sale.Lines[0], env.lotStocks(env.item, env.loc))
 	}
@@ -321,9 +515,18 @@ func TestFIFOUnpostReceipt(t *testing.T) {
 	if env.docDump() != before {
 		t.Error("database changed after a rejected purchase unpost")
 	}
+	trans := env.transDump()
 	env.unpost(sale.ID)
-	if got := env.lotStocks(env.item, env.loc); got != bref(p.BatchID)+":10/1000" {
+	if got := env.lotStocks(env.item, env.loc); got != bref(p.BatchID)+":10/1000" || env.transDump() != trans {
 		t.Errorf("lot stocks after unposting the sale = %s", got)
+	}
+	before = env.docDump()
+	if _, vs, err = env.svc.UnpostPurchTable(env.ctx, p.ID); err != nil || !reflect.DeepEqual(vkeys(vs), []string{ledger.KeyStockFIFOUnpostUsed}) ||
+		env.docDump() != before {
+		t.Errorf("unpost a purchase whose lot is chosen by a draft: %+v, %v", vs, err)
+	}
+	if vs, err = env.svc.DeleteBatch(env.ctx, sale.ID); err != nil || len(vs) > 0 {
+		t.Fatal(vs, err)
 	}
 	env.unpostP(p.ID)
 	if env.queryInt(`SELECT count(*) FROM item_lot`) != 0 || env.queryInt(`SELECT count(*) FROM item_stocks WHERE item_id = ?`, int64(env.item)) != 0 {
@@ -399,7 +602,7 @@ func (e *fifoEnv) postTransfer(dt int64, from, to ledger.LocationID, qty ledger.
 	var id ledger.BatchID
 	err = withAutoBypass(e.ctx, tx, func() error {
 		var werr error
-		if id, werr = writeBatch(e.ctx, tx, in, in.StoredLines()); werr != nil {
+		if id, vs, werr = writeBatch(e.ctx, tx, in, in.StoredLines(), true); werr != nil || len(vs) > 0 {
 			return werr
 		}
 		vs, werr = postBatchTx(e.ctx, tx, id)
@@ -467,7 +670,9 @@ func TestFIFOTransfer(t *testing.T) {
 	if len(vs) > 0 || env.lotStocks(env.item, wh3) != bref(r1.ID)+":3/300" {
 		t.Fatalf("second transfer: %v, WH3 %s", vs, env.lotStocks(env.item, wh3))
 	}
-	sale := env.post(env.expenseAt(fifoDay(5), wh2, 8, 800))
+	x1, x2 := env.stockLn(wh2, -7, -700), env.stockLn(wh2, -1, -100)
+	x1.LotID, x2.LotID = env.lotOf(r1.ID), env.lotOf(r2.ID)
+	sale := env.post(env.general(fifoDay(5), x1, x2, ledger.BatchLineInput{AccountID: env.exp, Amount: 800}))
 	if got := env.stockLines(sale); !reflect.DeepEqual(got, []string{"-7/-700@" + bref(r1.ID), "-1/-100@" + bref(r2.ID)}) {
 		t.Errorf("sale at the destination = %v", got)
 	}

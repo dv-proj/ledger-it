@@ -11,6 +11,7 @@ import MessageDialog from './MessageDialog.vue'
 import EnumItemsDialog from '@/enums/EnumItemsDialog.vue'
 import CurrenciesDialog from '@/currencies/CurrenciesDialog.vue'
 import ItemsDialog from '@/items/ItemsDialog.vue'
+import ItemLotPickDialog from '@/itemlots/ItemLotPickDialog.vue'
 import LocationsDialog from '@/locations/LocationsDialog.vue'
 import RatesDialog from '@/rates/RatesDialog.vue'
 import SalaryAccountsDialog from '@/salaryaccounts/SalaryAccountsDialog.vue'
@@ -47,6 +48,7 @@ const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, curre
     <AnalyticSetPickDialog v-else-if="p.kind === 'analyticSets'" :set-id="p.context" @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
     <AnalyticValuesDialog v-else-if="p.kind === 'analyticValues'" pick-mode :analytic-id="p.context" @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
     <AccountsDialog v-else-if="p.kind === 'accounts'" @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
+    <ItemLotPickDialog v-else-if="p.kind === 'itemLots'" :context="p.context ?? ''" @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>
   </template>
   <ConfirmDialog v-if="confirm" :title="confirm.title" :text="confirm.text" :confirm-label="confirm.confirmLabel" @answer="answerConfirm"/>
   <MessageDialog v-if="message" :title="message.title" :text="message.text" @close="closeMessage"/>

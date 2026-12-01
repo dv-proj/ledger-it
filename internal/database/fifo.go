@@ -7,12 +7,13 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// fifoAllocator строит части по партиям FIFO для строк одной операции: расход, расход с заданной суммой (ручная
-// операция), переоценку и перемещение. Остатки партий ключа (номенклатура, склад) читаются из item_stocks при первом
-// обращении и дальше ведутся в памяти: каждая построенная часть сразу уменьшает (переоценка - меняет, перемещение -
-// переносит на получателя) остаток, поэтому несколько строк одной операции по одному ключу берут партии по очереди.
+// fifoAllocator строит части по партиям FIFO для строк документа при их создании: расход, переоценку и перемещение
+// (ручная операция партии не подбирает: их задает пользователь). Остатки партий ключа (номенклатура, склад) читаются
+// из item_stocks при первом обращении и дальше ведутся в памяти: каждая построенная часть сразу уменьшает
+// (переоценка - меняет, перемещение - переносит на получателя) остаток, поэтому несколько строк одной операции по
+// одному ключу берут партии по очереди.
 // БД аллокатор не меняет: строки с партиями (ledger.LotLines) записывает документ, остатки меняет проведение
-// (applyLineStocks). Хронологию FIFO проверяет проведение (prepareFIFOLines), а не аллокатор.
+// (applyLineStocks). Партии строк и хронологию FIFO проверяет проведение (checkFIFOLines), а не аллокатор.
 type fifoAllocator struct {
 	q      dbReader
 	stocks map[ledger.StockKey][]ledger.LotStock
@@ -29,10 +30,11 @@ func (a *fifoAllocator) lots(ctx context.Context, k ledger.StockKey) ([]ledger.L
 		return s, nil
 	}
 	var res []ledger.LotStock
-	err := scanRows(ctx, a.q, `SELECT s.item_lot_id, l.lot_date_time, s.qty, s.amount FROM item_stocks s
+	err := scanRows(ctx, a.q, `SELECT s.item_lot_id, b.date_time, s.qty, s.amount FROM item_stocks s
 	  JOIN item_lot l ON l.id = s.item_lot_id
+	  JOIN ledger_batch b ON b.id = l.ledger_batch_id
 	  WHERE s.item_id = +? AND s.location_id = +? AND s.item_lot_id <> 0
-	  ORDER BY l.lot_date_time, l.id`, []any{int64(k.Item), int64(k.Location)}, func(scan func(...any) error) error {
+	  ORDER BY b.date_time, l.id`, []any{int64(k.Item), int64(k.Location)}, func(scan func(...any) error) error {
 		var s ledger.LotStock
 		if err := scan(&s.Lot, &s.DateTime, &s.Qty, &s.Amount); err != nil {
 			return err
@@ -53,15 +55,6 @@ func (a *fifoAllocator) lots(ctx context.Context, k ledger.StockKey) ([]ledger.L
 func (a *fifoAllocator) expense(ctx context.Context, k ledger.StockKey, qty ledger.Quantity) ([]ledger.LotPart, []ledger.Violation, error) {
 	return a.take(ctx, k, func(s []ledger.LotStock) ([]ledger.LotPart, ledger.LotFault, error) {
 		return ledger.AllocateLots(s, qty)
-	})
-}
-
-// expenseWithAmount - расход ручной операции: количество qty (> 0) снимается по FIFO, а сумма amount (модуль,
-// введенная пользователем) раскладывается по частям пропорционально количеству (ledger.AllocateLotsWithAmount).
-func (a *fifoAllocator) expenseWithAmount(ctx context.Context, k ledger.StockKey, qty ledger.Quantity,
-	amount ledger.Amount) ([]ledger.LotPart, []ledger.Violation, error) {
-	return a.take(ctx, k, func(s []ledger.LotStock) ([]ledger.LotPart, ledger.LotFault, error) {
-		return ledger.AllocateLotsWithAmount(s, qty, amount)
 	})
 }
 

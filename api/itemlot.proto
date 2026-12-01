@@ -1,0 +1,117 @@
+syntax = "proto3";
+
+package ledger;
+
+import "common.proto";
+import "batch.proto";
+import "itemstock.proto";
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// ItemLotService - партии FIFO-номенклатуры (таблица item_lot): список, проводки партии, явное создание и удаление.
+// Партия принадлежит операции главной книги-источнику и хранит только номенклатуру; ее дата - дата операции-источника.
+// Проводок партия не меняет: строки операции хранят партию ровно так, как ее выбрал пользователь.
+service ItemLotService {
+  // ListItemLots возвращает партии по фильтру в порядке очереди FIFO (по дате партии, затем id) или, при newest_first,
+  // в обратном порядке.
+  rpc ListItemLots(ListItemLotsRequest) returns (ListItemLotsResponse);
+  // ListItemLotEntries возвращает проводки главной книги, ссылающиеся на партию (ledger_trans.item_lot_id), по дате
+  // операции, затем id проводки. Неизвестная партия - пустой список.
+  rpc ListItemLotEntries(ListItemLotEntriesRequest) returns (ListItemLotEntriesResponse);
+  // CreateItemLot создает партию номенклатуры для непроведенной ручной операции (тип general; документы создают свои
+  // партии сами), ничего не меняя в ее строках. Нарушения (поле - ключ): "batch_id" - error.item_lot_batch_unknown,
+  // error.item_lot_batch_posted, error.item_lot_batch_not_general; "item_id" - error.item_lot_item_unknown,
+  // error.item_lot_item_service, error.item_lot_item_not_fifo (действующий способ оценки номенклатуры должен быть FIFO).
+  rpc CreateItemLot(CreateItemLotRequest) returns (ItemLotResult);
+  // DeleteItemLot удаляет партию, пока ее операция-источник не проведена и ни одна строка на партию не ссылается.
+  // Нарушения: "id" - error.item_lot_not_found, error.item_lot_batch_posted; "lines" - error.item_lot_used {lot, batch}.
+  rpc DeleteItemLot(ItemLotIdRequest) returns (DeleteItemLotResponse);
+}
+
+// ListItemLotsRequest - фильтр списка партий; пустые списки - без ограничения.
+message ListItemLotsRequest {
+  // Номенклатура партии.
+  repeated int64 item_ids = 1;
+  // Типы операций-источников партии (значения из BatchService.ListOperations).
+  repeated string operation_ids = 2;
+  // Сначала новые: по убыванию даты партии, затем id (выбор партии в строке операции).
+  bool newest_first = 3;
+  // Склад, по которому считается остаток партий (qty, amount, currency); 0 - по всем складам.
+  int64 location_id = 4;
+}
+
+// ItemLot - партия FIFO: номенклатура, дата, операция главной книги, создавшая партию, и текущий остаток партии по
+// всем складам. Значения целые, в минимальных единицах: интерфейс делит qty на unit.denom, amount - на currency.denom.
+message ItemLot {
+  int64 id = 1;
+  StockItem item = 2;
+  UnitRef unit = 3;
+  // Дата партии - дата операции-источника (совпадает с batch_date_time), YYYYMMDDhhmmss UTC; по ней и id строится
+  // очередь FIFO.
+  int64 date_time = 4;
+  // Операция-источник (ledger_batch): id, дата, тип, примечание и признак проведения.
+  int64 batch_id = 5;
+  int64 batch_date_time = 6;
+  Operation operation = 7;
+  string batch_notes = 8;
+  bool posted = 9;
+  // Остаток партии (сумма строк item_stocks партии по всем складам или только по складу запроса).
+  int64 qty = 10;
+  // Сумма остатка в валюте счетов складов; 0 и пустая currency - остатка нет, у складов нет счета или счета складов
+  // в разных валютах.
+  int64 amount = 11;
+  StockCurrency currency = 12;
+}
+
+message ListItemLotsResponse {
+  repeated ItemLot item_lots = 1;
+}
+
+message ListItemLotEntriesRequest {
+  int64 lot_id = 1;
+}
+
+// ItemLotEntry - проводка партии. Положительные amount и qty - приход (дебет), отрицательные - расход (кредит); qty -
+// в минимальных единицах единицы измерения номенклатуры партии, amount - в минимальных единицах currency.
+message ItemLotEntry {
+  int64 id = 1;
+  // Операция проводки: id, дата, тип.
+  int64 batch_id = 2;
+  int64 batch_date_time = 3;
+  Operation operation = 4;
+  // Счет проводки; пусто - счет не выбран.
+  StockAccount account = 5;
+  StockCurrency currency = 6;
+  // Место хранения; пусто - не выбрано.
+  LocationRef location = 7;
+  int64 qty = 8;
+  int64 amount = 9;
+  // Примечание проводки; пусто - нет.
+  string note = 10;
+}
+
+message ListItemLotEntriesResponse {
+  repeated ItemLotEntry entries = 1;
+}
+
+message CreateItemLotRequest {
+  // Непроведенная ручная операция (тип general), которой принадлежит партия.
+  int64 batch_id = 1;
+  // FIFO-номенклатура партии.
+  int64 item_id = 2;
+}
+
+// ItemLotResult - итог создания: созданная партия (остаток пуст) либо нарушения.
+message ItemLotResult {
+  ItemLot item_lot = 1;
+  repeated Violation violations = 2;
+}
+
+message ItemLotIdRequest {
+  int64 id = 1;
+}
+
+// DeleteItemLotResponse - итог удаления: пустые violations - партия удалена.
+message DeleteItemLotResponse {
+  repeated Violation violations = 1;
+}

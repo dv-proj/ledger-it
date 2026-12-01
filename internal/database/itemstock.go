@@ -44,7 +44,7 @@ func (s *Service) ListItemStocks(ctx context.Context, f ledger.ItemStockFilter) 
 	rows, err := db.QueryContext(ctx, `WITH doc AS MATERIALIZED (`+docBatchSQL+`)
 	SELECT i.id, ifnull(i.sku, ''), i.name, g.full_code, t.id, t.label,
 	        l.id, l.code, l.name, a.id, a.full_code, a.name, c.id, c.denom, c.symbol, u.id, u.code, u.name, u.denom, s.qty, s.amount,
-	        s.item_lot_id, ifnull(il.lot_date_time, 0), ifnull(lb.id, 0), ifnull(op.id, ''), ifnull(op.label, ''),
+	        s.item_lot_id, ifnull(lb.date_time, 0), ifnull(lb.id, 0), ifnull(op.id, ''), ifnull(op.label, ''),
 	        CASE WHEN lb.id IS NULL THEN 0 ELSE ifnull((SELECT min(d.id) FROM doc d WHERE d.batch_id = lb.id), 0) END
 	  FROM `+source+` s
 	  JOIN item i ON i.id = s.item_id
@@ -60,7 +60,7 @@ func (s *Service) ListItemStocks(ctx context.Context, f ledger.ItemStockFilter) 
 	 WHERE (? = 0 OR s.location_id = +?) AND (? = '' OR a.currency_id = +?) AND (? = 0 OR s.item_id = +?)
 	   AND (? = 0 OR l.account_id = +?)
 	   AND `+subgroupCond+` AND (? = 0 OR s.qty > 0)
-	 ORDER BY g.lft, i.name, i.id, l.code, a.full_code, il.lot_date_time, s.item_lot_id`,
+	 ORDER BY g.lft, i.name, i.id, l.code, a.full_code, lb.date_time, s.item_lot_id`,
 		int64(f.Location), int64(f.Location), string(f.Currency), string(f.Currency), int64(f.Item), int64(f.Item),
 		int64(f.Account), int64(f.Account),
 		int64(f.Group), int64(f.Group), int64(f.Group), f.HideZero)

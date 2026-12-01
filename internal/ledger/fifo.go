@@ -32,7 +32,7 @@ type LotID int64
 // LotStock - остаток партии на складе (строка item_stocks) с датой партии; Qty > 0.
 type LotStock struct {
 	Lot LotID
-	// DateTime - дата партии (item_lot.lot_date_time): задает порядок FIFO вместе с Lot.
+	// DateTime - дата партии (дата операции-источника, ledger_batch.date_time): задает порядок FIFO вместе с Lot.
 	DateTime int64
 	Qty      Quantity
 	Amount   Amount
@@ -110,32 +110,6 @@ func AllocateLots(stocks []LotStock, qty Quantity) ([]LotPart, LotFault, error) 
 	}
 	if rest > 0 {
 		return nil, LotFaultInsufficient, nil
-	}
-	return parts, LotFaultNone, nil
-}
-
-// AllocateLotsWithAmount - расход ручной операции: количество qty (> 0) снимается с партий по FIFO, как в
-// AllocateLots, а сумма amount (модуль, введенная пользователем) раскладывается по частям пропорционально количеству
-// (SpreadByQty, остаток округления - последней части). Сумма партии ниже нуля после снятия - LotFaultInsufficient.
-func AllocateLotsWithAmount(stocks []LotStock, qty Quantity, amount Amount) ([]LotPart, LotFault, error) {
-	parts, fault, err := AllocateLots(stocks, qty)
-	if err != nil || fault != LotFaultNone {
-		return nil, fault, err
-	}
-	weights := make([]Quantity, len(parts))
-	for i, p := range parts {
-		weights[i] = p.Qty
-	}
-	shares, err := SpreadByQty(amount, weights, len(parts)-1)
-	if err != nil {
-		return nil, LotFaultNone, err
-	}
-	have := lotAmounts(stocks)
-	for i := range parts {
-		parts[i].Amount = shares[i]
-		if shares[i] > have[parts[i].Lot] {
-			return nil, LotFaultInsufficient, nil
-		}
 	}
 	return parts, LotFaultNone, nil
 }
@@ -218,15 +192,6 @@ func mulDivRound(a Amount, num, den int64) (Amount, error) {
 		return 0, fmt.Errorf("%w: %d * %d / %d", ErrAmountOverflow, a, num, den)
 	}
 	return Amount(res.Int64()), nil
-}
-
-// lotAmounts возвращает суммы остатков партий по id.
-func lotAmounts(stocks []LotStock) map[LotID]Amount {
-	res := make(map[LotID]Amount, len(stocks))
-	for _, s := range stocks {
-		res[s.Lot] = s.Amount
-	}
-	return res
 }
 
 // LotPartsAmount возвращает сумму Amount частей parts (себестоимость расхода по партиям). Части снимаются с остатков

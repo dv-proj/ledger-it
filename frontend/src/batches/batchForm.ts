@@ -1,10 +1,11 @@
-import {computed, ref} from 'vue'
+import {computed, ref, watch} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {Batch, BatchLine} from '@/api/gen/batch'
 import type {Violation} from '@/api/gen/common'
 import type {AnalyticSet} from '@/api/gen/analytic'
+import type {ItemLot} from '@/api/gen/itemlot'
 import type {Location} from '@/api/gen/location'
-import {batchService, itemService, locationService} from '@/api/rpc'
+import {batchService, itemLotService, itemService, locationService} from '@/api/rpc'
 import {reloadOnRevision} from '@/catalog/revisions'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
@@ -13,6 +14,8 @@ import type {ViolationAction, ViolationItem} from '@/docform/violationReport'
 import {analyticSetChoices as toAnalyticSetChoices, analyticSetCode, analyticSetOptions, findAnalyticSet} from '@/analytics/setOptions'
 import {formatScaled, limitQtyInput, parseScaled, scaledDigits} from '@/format/scaled'
 import {itemChoices, itemInfoOf, itemInfoOfLine, type ItemInfo} from '@/items/itemOptions'
+import {itemLotOption, itemLotsOfItemRequest, useLotRowFormat} from '@/itemlots/itemLotsList'
+import {lotNumberText} from './rows'
 import {useI18n} from '@/i18n'
 import {fractionDigits, formatMinor, limitAmountInput} from '@/rates/amount'
 import {useShell} from '@/shell/store'
@@ -86,6 +89,36 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
   const qtyDigitsOf = (line: {item: string}): number => scaledDigits(itemInfoById(line.item)?.denom ?? 1)
   const unitCodeOf = (line: {item: string}): string => itemInfoById(line.item)?.unitCode ?? ''
   const itemChoiceList = computed(() => itemChoices(itemInfos.value, shell.codeSeparator.value))
+  // Подпись партии FIFO строки в режиме просмотра
+  const lotText = (line: {lot: string}): string => lotNumberText(line.lot)
+
+  // Партия FIFO строки: выбирается только у номенклатуры с действующим способом FIFO (правила проверяет backend)
+  const lotEnabled = (line: {item: string}): boolean => !!itemInfoById(line.item)?.fifo
+  // Партии номенклатуры для выбора (сначала новые) с остатком по складу строки: читаются при появлении в строках
+  // FIFO-номенклатуры (или смене ее склада) и после окна партий. Ключ - номенклатура и склад строки (склад не выбран -
+  // остаток не показывается)
+  const itemLots = ref(new Map<string, ItemLot[]>())
+  const lotRowFormat = useLotRowFormat()
+  const lotKey = (line: {item: string; location: string}): string => `${line.item}|${line.location}`
+  async function loadLots(targets: readonly {item: string; location: string}[]): Promise<void> {
+    if (targets.length === 0) return
+    try {
+      const loaded = await Promise.all(targets.map(async (tg) => [lotKey(tg), (await itemLotService.listItemLots(itemLotsOfItemRequest(tg.item, tg.location))).item_lots] as const))
+      const next = new Map(itemLots.value)
+      for (const [key, list] of loaded) next.set(key, list)
+      itemLots.value = next
+    } catch (err) {
+      dialogs.showError(err)
+    }
+  }
+  // Варианты партии строки; выбранная партия, которой нет в списке, показывается номером
+  function lotChoices(line: GridLine): PickerOption[] {
+    const fmt = lotRowFormat()
+    const options = (itemLots.value.get(lotKey(line)) ?? []).map((l) => itemLotOption(l, fmt, line.location !== ''))
+    if (line.lot !== '' && !options.some((o) => o.value === line.lot)) options.unshift({value: line.lot, label: lotNumberText(line.lot)})
+    return options
+  }
+
   const locationChoices = computed<PickerOption[]>(() => {
     const byId = new Map(seededLocations.value.map((l) => [l.id, l]))
     for (const l of locations.value) byId.set(l.id, l)
@@ -130,6 +163,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
       location: loc?.id ?? '', item: info?.id ?? '', // нулевое количество (переоценка) показывается пустым полем: пустое поле отправляется как 0
       qty: info && /[1-9]/.test(l.qty) ? formatScaled(l.qty, info.denom, separator()) : '',
       note: l.note,
+      lot: info && l.item_lot_id !== '0' ? l.item_lot_id : '',
     }
   }
   // Заполняет форму значениями операции (или текущим моментом и пустой таблицей для новой)
@@ -153,6 +187,15 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
   load(batch)
   void loadLocations()
   void loadItems()
+  // FIFO-номенклатура и склады строк редактируемой операции: партии новой пары (номенклатура, склад) читаются сразу
+  const fifoLotTargets = computed(() => {
+    const byKey = new Map<string, {item: string; location: string}>()
+    if (!viewOnly.value) for (const l of lines.value) if (l.item !== '' && lotEnabled(l)) byKey.set(lotKey(l), {item: l.item, location: l.location})
+    return byKey
+  })
+  watch(fifoLotTargets, (targets) => void loadLots([...targets].filter(([key]) => !itemLots.value.has(key)).map(([, tg]) => tg)), {immediate: true})
+  // Создать партии автоматически при сохранении: состояние формы, в БД не хранится; по умолчанию выключено
+  const createLots = ref(false)
 
   const touch = (): void => {
     if (!viewOnly.value) lines.value = ensureTrailingEmpty(lines.value, nextKey)
@@ -199,12 +242,20 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     touch()
   }
 
-  // Смена номенклатуры: количество обрезается по знакам дроби новой единицы, при очистке номенклатуры сбрасывается
+  // Смена номенклатуры: количество обрезается по знакам дроби новой единицы, при очистке номенклатуры сбрасывается;
+  // партия прежней номенклатуры сбрасывается
   function setItem(line: GridLine, id: string): void {
+    if (id !== line.item) line.lot = ''
     line.item = id
     line.qty = id === '' ? '' : limitQtyInput(line.qty, qtyDigitsOf(line), separator())
     dismiss(line, 'item')
     dismiss(line, 'qty')
+    touch()
+  }
+
+  function setLot(line: GridLine, id: string): void {
+    line.lot = id
+    dismiss(line, 'lot')
     touch()
   }
 
@@ -301,10 +352,14 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
       locationId: line.location || '0', itemId: line.item || '0',
       // без номенклатуры количества нет; единица неизвестна только пока справочник не загружен - тогда qty уходит как целое
       qty: line.item === '' ? '0' : parseScaled(line.qty, itemInfoById(line.item)?.denom ?? 1, separator()),
+      lotId: line.item === '' || line.lot === '' ? '0' : line.lot,
     }), separator())
     return {
       keys: sent.keys,
-      input: {id: batchId.value, date_time: dateTime.stamp.value ?? '0', notes: notes.value, operation_id: operationId.value, lines: sent.inputs},
+      input: {
+        id: batchId.value, date_time: dateTime.stamp.value ?? '0', notes: notes.value, operation_id: operationId.value, lines: sent.inputs,
+        create_lots: createLots.value,
+      },
     }
   }
 
@@ -313,6 +368,21 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     sentKeys.value = keys
     dismissed.value = new Set()
     return list.length === 0
+  }
+
+  // После сохранения с create_lots строки операции получили новые партии: они подставляются в строки таблицы (сохраненные
+  // строки идут в порядке отправленных) и список партий перечитывается
+  async function applyCreatedLots(saved: Batch, keys: readonly number[]): Promise<void> {
+    if (saved.lines.length !== keys.length) {
+      load(saved)
+    } else {
+      keys.forEach((key, i) => {
+        const line = lines.value.find((l) => l.key === key)
+        const lot = saved.lines[i]!.item_lot_id
+        if (line && line.item !== '' && lot !== '0') line.lot = lot
+      })
+    }
+    await loadLots([...fifoLotTargets.value.values()])
   }
 
   // Сохранение без проверки полноты; при успехе id операции запоминается, повторное сохранение изменяет ту же операцию
@@ -325,6 +395,7 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     const ok = setViolations(res.violations, keys)
     if (ok && res.batch) {
       batchId.value = res.batch.id
+      if (input.create_lots) await applyCreatedLots(res.batch, keys)
     }
     return ok
   }
@@ -368,5 +439,6 @@ export function useBatchForm(batch: Batch | undefined, accounts: () => readonly 
     generalErrors, violations, violationItems, violationAction, accountChoices, accountCodeOf, accountOf, digitsOf, rowError,
     setAccount, setAnalyticSet, analyticSetChoices, analyticSetCodeOf, setDebit, setCredit, removeLine, save, post, unpost,
     locationChoices, itemChoiceList, locationText, itemText, setLocation, setItem, setQty, setNote, qtyDigitsOf, unitCodeOf, loadLocations, loadItems,
+    lotText, lotEnabled, lotChoices, setLot, loadLots, createLots,
   }
 }

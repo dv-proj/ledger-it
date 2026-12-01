@@ -142,8 +142,9 @@ func buildChart(withChildren bool, foreign [2]CurrencyID) []ChartAccount {
 				money(sub("foreign", "bank_foreign", subIn("foreign_first", "bank_foreign_account", foreign[0]),
 					subIn("foreign_second", "bank_foreign_account", foreign[1]))),
 			},
-			// Кредит банка - счет договора вида «Кредит».
-			KindLiabilities: {money(sub("credit_card", "credit_card")), sub("loans", "loans"), sub("bank_loan", "bank_loan")},
+			// Кредит банка - счет договора вида «Кредит», расчеты с поставщиками - счет баланса договора «С поставщиком».
+			KindLiabilities: {money(sub("credit_card", "credit_card")), sub("loans", "loans"), sub("bank_loan", "bank_loan"),
+				sub("payables", "payables")},
 			// Счета итога закрытия периода; субсчета валют под ними создает закрытие тестовых данных.
 			KindEquity: slices.Concat([]ChartAccount{sub("opening", "opening_balances")},
 				retained([2]AccountCode{"retained_income", "retained_expenses"})),

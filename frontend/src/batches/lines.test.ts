@@ -46,15 +46,15 @@ describe('ensureTrailingEmpty', () => {
 describe('sentLines and violation mapping', () => {
   const resolve = (l: GridLine) => ({
     accountId: l.account === 'A' ? '7' : '0', digits: 2, analyticSetId: l.analyticSet === 'C' ? '9' : '0',
-    locationId: l.location || '0', itemId: l.item || '0', qty: l.item ? '1500' : '0',
+    locationId: l.location || '0', itemId: l.item || '0', qty: l.item ? '1500' : '0', lotId: l.lot || '0',
   })
 
   it('skips empty rows and maps sent indexes back to rows', () => {
     const grid = [line(1, {account: 'A', debit: '1'}), line(2), line(3, {account: 'A', credit: '2'}), line(4)]
     const sent = sentLines(grid, resolve, '.')
     expect(sent.inputs).toEqual([
-      {account_id: '7', amount: '100', analytic_set_id: '0', location_id: '0', item_id: '0', qty: '0', note: ''},
-      {account_id: '7', amount: '-200', analytic_set_id: '0', location_id: '0', item_id: '0', qty: '0', note: ''},
+      {account_id: '7', amount: '100', analytic_set_id: '0', location_id: '0', item_id: '0', qty: '0', note: '', item_lot_id: '0'},
+      {account_id: '7', amount: '-200', analytic_set_id: '0', location_id: '0', item_id: '0', qty: '0', note: '', item_lot_id: '0'},
     ])
     expect(sent.keys).toEqual([1, 3])
     const mapped = mapViolations([v('lines[1].amount'), v('lines[0].account_id'), v('lines'), v('date_time'), v('lines[5].amount')], sent.keys)
@@ -66,7 +66,7 @@ describe('sentLines and violation mapping', () => {
   it('sends the analytic set id and maps its violations to the row', () => {
     const grid = [line(1, {account: 'A', analyticSet: 'C', debit: '1'})]
     const sent = sentLines(grid, resolve, '.')
-    expect(sent.inputs).toEqual([{account_id: '7', amount: '100', analytic_set_id: '9', location_id: '0', item_id: '0', qty: '0', note: ''}])
+    expect(sent.inputs).toEqual([{account_id: '7', amount: '100', analytic_set_id: '9', location_id: '0', item_id: '0', qty: '0', note: '', item_lot_id: '0'}])
     const mapped = mapViolations([v('lines[0].analytic_set_id')], sent.keys)
     expect(mapped.rows.get(1)?.analyticSet).toHaveLength(1)
     expect(mapped.general).toEqual([])
@@ -79,11 +79,20 @@ describe('sentLines and violation mapping', () => {
   it('sends the location, item and quantity and maps their violations to the row', () => {
     const grid = [line(1, {account: 'A', debit: '1', location: '3', item: '5', qty: '1,5'})]
     const sent = sentLines(grid, resolve, '.')
-    expect(sent.inputs).toEqual([{account_id: '7', amount: '100', analytic_set_id: '0', location_id: '3', item_id: '5', qty: '1500', note: ''}])
+    expect(sent.inputs).toEqual([{account_id: '7', amount: '100', analytic_set_id: '0', location_id: '3', item_id: '5', qty: '1500', note: '', item_lot_id: '0'}])
     const mapped = mapViolations([v('lines[0].location_id'), v('lines[0].item_id'), v('lines[0].qty'), v('lines[0].qty', 'k2')], sent.keys)
     expect(mapped.rows.get(1)?.location).toHaveLength(1)
     expect(mapped.rows.get(1)?.item).toHaveLength(1)
     expect(mapped.rows.get(1)?.qty).toHaveLength(2)
+    expect(mapped.general).toEqual([])
+  })
+
+  it('sends the lot and maps its violations to the row', () => {
+    const grid = [line(1, {account: 'A', debit: '1', location: '3', item: '5', qty: '1', lot: '12'})]
+    const sent = sentLines(grid, resolve, '.')
+    expect(sent.inputs[0]!.item_lot_id).toBe('12')
+    const mapped = mapViolations([v('lines[0].item_lot_id')], sent.keys)
+    expect(mapped.rows.get(1)?.lot).toHaveLength(1)
     expect(mapped.general).toEqual([])
   })
 

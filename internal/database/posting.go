@@ -148,16 +148,16 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 // (ledger.PlanPosting; в том числе набора аналитик по действующему признаку счета и виртуальные счета),
 // сохраняет следующий из операции курс (для двух валют: запись в exchange_rates на момент операции, только если у
 // пары еще нет курса с датой не позже момента операции), применяет действие операции (остатки счетов и номенклатуры) и помечает
-// операцию проведенной. Проводки система не добавляет и не меняет, кроме строк FIFO-номенклатуры (prepareFIFOLines:
-// партии строк, дробление строк ручной операции по партиям). При любом нарушении возвращает все
-// найденные нарушения и ничего не меняет. Неизвестный id - ErrBatchNotFound.
+// операцию проведенной. Проводки система при проведении не добавляет и не меняет (ни у одного типа операций): партии
+// FIFO строк только проверяются (checkFIFOLines). При любом нарушении возвращает все найденные нарушения и ничего не
+// меняет. Неизвестный id - ErrBatchNotFound.
 func (s *Service) PostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error) {
 	return inTx(ctx, s, "batch post", readAfter(func(tx *sql.Tx) ([]ledger.Violation, error) {
 		return postBatchTx(ctx, tx, id)
 	}, func(tx *sql.Tx) (ledger.Batch, error) { return loadBatch(ctx, tx, id) }))
 }
 
-// postBatchTx проводит операцию в транзакции tx без фиксации: проверки, партии FIFO (prepareFIFOLines), курс,
+// postBatchTx проводит операцию в транзакции tx без фиксации: проверки, партии FIFO (checkFIFOLines), курс,
 // действие операции, признак проведения. Тот же путь использует разноска всех документов (обмен валюты, складской журнал, закупка, продажа,
 // движение по счету, операции договоров) и закрытие периода; операция в закрытом периоде - нарушение
 // error.period_closed (batchLockViolations). При нарушениях возвращает их; изменения,
@@ -189,7 +189,7 @@ func postBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger.V
 	if len(vs) > 0 {
 		return vs, nil
 	}
-	if lines, vs, err = prepareFIFOLines(ctx, tx, id, h, lines); err != nil || len(vs) > 0 {
+	if vs, err = checkFIFOLines(ctx, tx, id, h, lines); err != nil || len(vs) > 0 {
 		return vs, err
 	}
 	if plan.Rate != nil {
@@ -226,8 +226,8 @@ func setPosted(ctx context.Context, tx *sql.Tx, id ledger.BatchID, posted bool) 
 }
 
 // UnpostBatch снимает проведение в одной транзакции: отменяет действие операции (остатки
-// счетов и номенклатуры) и снимает признак. Проводки и курс остаются (прежний перезаписанный курс не восстанавливается);
-// у строк FIFO сбрасывается партия, партии операции удаляются (releaseFIFOLots).
+// счетов и номенклатуры) и снимает признак. Проводки, их партии FIFO, партии операции и курс остаются (прежний
+// перезаписанный курс не восстанавливается).
 // Непроведенная операция и операция автоматического типа - нарушения, неизвестный id - ErrBatchNotFound.
 func (s *Service) UnpostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error) {
 	return inTx(ctx, s, "batch unpost", readAfter(func(tx *sql.Tx) ([]ledger.Violation, error) {
@@ -243,7 +243,7 @@ func (s *Service) UnpostBatch(ctx context.Context, id ledger.BatchID) (ledger.Ba
 }
 
 // unpostBatchTx снимает проведение операции в транзакции tx без фиксации (проверки партий FIFO -
-// fifoUnpostViolations, обработчик типа, признак, освобождение партий - releaseFIFOLots). Тот же
+// fifoUnpostViolations, обработчик типа, признак; проводки не меняются). Тот же
 // путь использует отмена разноски всех документов и отмена закрытия периода; проверку автоматического типа делает
 // вызывающий. Операция в закрытом периоде - нарушение error.period_closed (batchLockViolations).
 func unpostBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger.Violation, error) {
@@ -270,10 +270,7 @@ func unpostBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger
 	if vs, herr := applyLine(ctx, tx, lines, true); herr != nil || len(vs) > 0 {
 		return vs, herr
 	}
-	if err = setPosted(ctx, tx, id, false); err != nil {
-		return nil, err
-	}
-	return releaseFIFOLots(ctx, tx, id, lines)
+	return nil, setPosted(ctx, tx, id, false)
 }
 
 // upsertRate сохраняет курс, следующий из операции, только если у пары еще нет ни одного курса с date_time не позже
@@ -317,15 +314,20 @@ type docBatchLink struct {
 	postedFlag bool
 }
 
-// postDocBatch создает операцию главной книги in, проводит ее штатным путем (postBatchTx: проверки типа, курс,
-// остатки счетов и номенклатуры) и связывает с документом doc; все - при действующем обходе защиты автоматических
-// операций. Это общий шаг разноски документов (закупка, продажа, обмен, складской журнал, движение по счету, операции
+// postDocBatch создает операцию главной книги in со строками, уже готовыми к проведению (writeBatch с create:
+// приходам FIFO без партии создаются новые партии, зеркальный «сразу в расход» берет партию своего прихода; части
+// расхода по партиям документ строит сам), проводит ее штатным путем (postBatchTx: проверки типа, курс, остатки
+// счетов и номенклатуры; строки не меняются) и связывает с документом doc; все - при действующем обходе защиты
+// автоматических операций. Это общий шаг разноски документов (закупка, продажа, обмен, складской журнал, движение по счету, операции
 // договоров). Возвращает нарушения проведения; изменения при нарушениях откатывает вызывающий.
 func postDocBatch(ctx context.Context, tx *sql.Tx, doc docBatchLink, in ledger.BatchInput) (vs []ledger.Violation, err error) {
 	err = withAutoBypass(ctx, tx, func() error {
-		batch, werr := writeBatch(ctx, tx, in, in.StoredLines())
+		batch, wvs, werr := writeBatch(ctx, tx, in, in.StoredLines(), true)
 		if werr != nil {
 			return werr
+		}
+		if len(wvs) > 0 {
+			return fmt.Errorf("document batch lines: %s", wvs[0].Message)
 		}
 		if vs, werr = postBatchTx(ctx, tx, batch); werr != nil || len(vs) > 0 {
 			return werr
@@ -346,13 +348,18 @@ func postDocBatch(ctx context.Context, tx *sql.Tx, doc docBatchLink, in ledger.B
 // unpostDocBatch отменяет разноску документа doc с операцией главной книги batch: снимает проведение штатным путем
 // (unpostBatchTx: остатки счетов и номенклатуры возвращаются; курс в exchange_rates, как при UnpostBatch, остается),
 // сбрасывает связь (до удаления: разнесенный документ удалять и менять нельзя), выполняет cleanup (если задан: то, что
-// разноска записала в сам документ) и удаляет операцию вместе с проводками; все - при действующем обходе защиты
-// автоматических операций. Возвращает нарушения отмены проведения; изменения при нарушениях откатывает вызывающий.
+// разноска записала в сам документ) и удаляет операцию вместе с проводками и ее партиями FIFO; все - при действующем
+// обходе защиты автоматических операций. Если на партии операции ссылаются строки других операций (в том числе
+// черновиков), удаление невозможно - нарушение error.stock_fifo_unpost_used. Возвращает нарушения отмены проведения;
+// изменения при нарушениях откатывает вызывающий.
 func unpostDocBatch(ctx context.Context, tx *sql.Tx, doc docBatchLink, batch ledger.BatchID,
 	cleanup func() error) (vs []ledger.Violation, err error) {
 	err = withAutoBypass(ctx, tx, func() error {
 		var uerr error
 		if vs, uerr = unpostBatchTx(ctx, tx, batch); uerr != nil || len(vs) > 0 {
+			return uerr
+		}
+		if vs, uerr = ownLotsUsedViolations(ctx, tx, batch, false); uerr != nil || len(vs) > 0 {
 			return uerr
 		}
 		set := `ledger_batch_id = NULL`

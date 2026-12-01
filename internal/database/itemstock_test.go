@@ -234,10 +234,10 @@ func TestListItemStocksByLots(t *testing.T) {
 	if err = tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	// Партии A: lotA (b1, 01.01), более ранняя по дате lot3 (b3, 31.12), lot4 (b2) с той же датой, что lotA.
-	lot3 := env.insertID(`INSERT INTO item_lot (item_id, ledger_batch_id, lot_date_time) VALUES (?, ?, 20251231000000)`,
+	// Партии A: lotA (b1, 01.01), более ранняя по дате lot3 (b3, 31.12), lot4 (b2, 02.01).
+	lot3 := env.insertID(`INSERT INTO item_lot (item_id, ledger_batch_id) VALUES (?, ?)`,
 		env.itemA, b3)
-	lot4 := env.insertID(`INSERT INTO item_lot (item_id, ledger_batch_id, lot_date_time) VALUES (?, ?, 20260101000000)`,
+	lot4 := env.insertID(`INSERT INTO item_lot (item_id, ledger_batch_id) VALUES (?, ?)`,
 		env.itemA, env.b2)
 	for _, r := range [][3]int64{{env.lotA, 2, 20}, {lot3, 3, 33}, {lot4, 4, 44}, {0, 1, 5}} {
 		if err := env.exec(`INSERT INTO item_stocks (item_id, location_id, item_lot_id, qty, amount) VALUES (?, ?, ?, ?, ?)`,
@@ -265,7 +265,7 @@ func TestListItemStocksByLots(t *testing.T) {
 				IsAuto: true}, DocID: doc},
 		{ID: ledger.LotID(env.lotA), DateTime: 20260101000000, Batch: ledger.BatchID(env.b1),
 			Operation: ledger.Operation{ID: ledger.General, Label: env.queryStr(`SELECT label FROM ledger_operation WHERE id = 'general'`)}},
-		{ID: ledger.LotID(lot4), DateTime: 20260101000000, Batch: ledger.BatchID(env.b2),
+		{ID: ledger.LotID(lot4), DateTime: 20260102000000, Batch: ledger.BatchID(env.b2),
 			Operation: ledger.Operation{ID: ledger.General, Label: env.queryStr(`SELECT label FROM ledger_operation WHERE id = 'general'`)}},
 	}
 	for i, st := range list {

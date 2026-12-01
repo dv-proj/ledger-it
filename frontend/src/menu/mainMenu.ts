@@ -83,6 +83,7 @@ export function useMainMenu() {
         withIcon(cmd['items.open']),
         withIcon(cmd['units.open']),
         withIcon(cmd['locations.open']),
+        withIcon(cmd['itemLots.open']),
         {id: 'sep.references.salary', separator: true},
         withIcon(cmd['salaryAccounts.open']),
         {id: 'sep.references.analytics', separator: true},

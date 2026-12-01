@@ -69,7 +69,7 @@ type ItemStock struct {
 // StockLot - партия FIFO строки остатка и ее источник.
 type StockLot struct {
 	ID LotID
-	// DateTime - дата партии (item_lot.lot_date_time), YYYYMMDDhhmmss UTC.
+	// DateTime - дата партии (дата операции-источника, ledger_batch.date_time), YYYYMMDDhhmmss UTC.
 	DateTime int64
 	// Batch - операция главной книги, создавшая партию, Operation - ее тип.
 	Batch     BatchID

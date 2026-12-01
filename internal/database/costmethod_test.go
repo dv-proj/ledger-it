@@ -193,8 +193,8 @@ func TestItemCostMethodLockedNames(t *testing.T) {
 // способа оценки запрещена.
 func TestItemCostMethodLockPostedLines(t *testing.T) {
 	env := newFIFOEnv(t)
-	env.receipt(fifoDay(1), 10, 1000)
-	env.post(env.expense(fifoDay(2), 10, 1000))
+	r := env.receipt(fifoDay(1), 10, 1000)
+	env.post(env.expense(fifoDay(2), env.lotOf(r.ID), 10, 1000))
 	if n := env.queryInt(`SELECT count(*) FROM item_stocks WHERE item_id = ?`, int64(env.item)); n != 0 {
 		t.Fatalf("stock rows = %d, want 0", n)
 	}

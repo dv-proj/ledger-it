@@ -704,10 +704,11 @@ func TestTestDataDeposits(t *testing.T) {
 	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
 		env := testDataEnv(t, at, lang, 100)
 		list, err := env.svc.ListContracts(env.ctx, ledger.ContractFilter{Kind: ledger.ContractKindDeposit})
-		if err != nil || len(list) != 2 {
+		if err != nil || len(list) != 3 {
 			t.Fatalf("%s: deposits = %+v, err = %v", lang, list, err)
 		}
-		plain, capital := list[0], list[1]
+		plain, short, capital := list[0], list[1], list[2]
+		assertTestShortDeposit(t, env, lang, short)
 		if capital.State.ID != ledger.ContractOpen || capital.Deposit == nil || !capital.Deposit.Capitalization ||
 			capital.Deposit.Rate != 1100 || capital.Balance != 709000 || capital.AnalyticSet.Code != cpBank ||
 			len(capital.RemindRules) != 1 || capital.RemindRules[0].Operation != ledger.ContractOpInterest || capital.RemindRules[0].DayNo != 28 {
@@ -745,6 +746,31 @@ func TestTestDataDeposits(t *testing.T) {
 		if posted != 5 || drafts != 1 {
 			t.Errorf("%s: posted = %d, drafts = %d, want 5 and 1", lang, posted, drafts)
 		}
+	}
+}
+
+// assertTestShortDeposit проверяет краткосрочный вклад тестовых данных: закрыт с нулевым остатком; проведены пополнение,
+// начисление процентов и два снятия (частичное и остатка), затем закрытие.
+func assertTestShortDeposit(t *testing.T, env *testEnv, lang i18n.Lang, c ledger.Contract) {
+	t.Helper()
+	if c.State.ID != ledger.ContractClosed || c.Balance != 0 || !c.HasOperations {
+		t.Errorf("%s: short deposit = %+v", lang, c)
+	}
+	batches, err := env.svc.ListContractBatches(env.ctx, ledger.ContractBatchFilter{Contract: c.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[ledger.ContractOperationID]int{}
+	for _, b := range batches {
+		if !b.Posted {
+			t.Errorf("%s: short deposit operation %s is not posted", lang, b.Operation.ID)
+		}
+		got[b.Operation.ID]++
+	}
+	want := map[ledger.ContractOperationID]int{ledger.ContractOpOpen: 1, ledger.ContractOpTopup: 1, ledger.ContractOpInterest: 1,
+		ledger.ContractOpWithdraw: 2, ledger.ContractOpClose: 1}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s: short deposit operations = %v, want %v", lang, got, want)
 	}
 }
 
@@ -834,7 +860,7 @@ func TestTestDataContractsInExtremeZones(t *testing.T) {
 		p := env.params()
 		p.TestData = true
 		env.create("a.ledgerit", p, Options{})
-		if list, err := env.svc.ListContracts(env.ctx, ledger.ContractFilter{}); err != nil || len(list) != 7 {
+		if list, err := env.svc.ListContracts(env.ctx, ledger.ContractFilter{}); err != nil || len(list) != 9 {
 			t.Errorf("UTC%+d: contracts = %d, err = %v", offset, len(list), err)
 		}
 	}

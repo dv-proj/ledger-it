@@ -32,7 +32,7 @@ func testDataEnvCurrency(t *testing.T, at time.Time, lang i18n.Lang, cur ledger.
 
 // Число тестовых операций: проведенные и непроведенные.
 const (
-	testDataPosted   = 60 // закрытие периода, 31 общая операция, 3 от обменов, 5 от складских журналов, 3 от закупок, 2 от продаж, 2 от выплат, 4 от операций вклада, 2 от прочих платежей (вклад и кредит), 1 от получения кредита, 2 от платежей по кредиту 1 от платежа по кредитной карте и 3 от движений по счету (погашение карты с расчетного счета и 2 по карте)
+	testDataPosted   = 76 // закрытие периода, 31 общая операция, 3 от обменов, 5 от складских журналов, 3 от закупок, 2 от продаж, 12 по номенклатуре FIFO (2 закупки, 4 журнала, продажа, поставка, платеж и возврат по договору с поставщиком, 2 ручные операции с партиями), 4 от операций краткосрочного вклада (пополнение, проценты, 2 снятия), 2 от выплат, 4 от операций вклада, 2 от прочих платежей (вклад и кредит), 1 от получения кредита, 2 от платежей по кредиту 1 от платежа по кредитной карте и 3 от движений по счету (погашение карты с расчетного счета и 2 по карте)
 	testDataUnposted = 7
 )
 
@@ -160,7 +160,8 @@ func assertTestDataInvariants(t *testing.T, env *testEnv, list []ledger.Batch, l
 		case ledger.General, ledger.CurrencyExchange, ledger.InventIncome, ledger.InventWriteoff, ledger.InventTransfer,
 			ledger.InventCorrection, ledger.Purch, ledger.Sales, ledger.ContractWorkPayout,
 			ledger.ContractDepositTopup, ledger.ContractDepositInterest, ledger.ContractOtherPayment, ledger.ContractLoanDrawdown,
-			ledger.ContractLoanPayment, ledger.AccountMovement:
+			ledger.ContractLoanPayment, ledger.AccountMovement, ledger.ContractVendorDelivery, ledger.ContractVendorPayment,
+			ledger.ContractVendorRefund, ledger.ContractDepositWithdraw:
 		case ledger.PeriodClosing:
 			// Закрытие периода: проводки во всех валютах счетов доходов и расходов, без торговых.
 			if trading != 0 {
@@ -461,8 +462,9 @@ func TestTestDataInvent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(list) != len(testInvents()) {
-			t.Fatalf("%s: invent journals = %d, want %d", lang, len(list), len(testInvents()))
+		fifoInvents, _, _ := testFIFOCounts()
+		if len(list) != len(testInvents())+fifoInvents {
+			t.Fatalf("%s: invent journals = %d, want %d", lang, len(list), len(testInvents())+fifoInvents)
 		}
 		type key struct {
 			op     ledger.InventOperationID
@@ -479,7 +481,11 @@ func TestTestDataInvent(t *testing.T) {
 		for _, op := range ledger.InventOperations() {
 			want[key{op, true}], want[key{op, false}] = 1, 1
 		}
-		want[key{ledger.InventIncomeOperation, true}] = 2
+		// Плюс разнесенные журналы FIFO: поступление, перемещение, списание и корректировка.
+		for _, op := range ledger.InventOperations() {
+			want[key{op, true}]++
+		}
+		want[key{ledger.InventIncomeOperation, true}] = 3
 		delete(want, key{ledger.InventIncomeOperation, false})
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: journals by operation and posting = %v, want %v", lang, got, want)
@@ -517,7 +523,8 @@ func TestTestDataPurchSales(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(purch) != len(testPurchases()) || len(sales) != len(testSales()) {
+		_, fifoPurch, fifoSales := testFIFOCounts()
+		if len(purch) != len(testPurchases())+fifoPurch || len(sales) != len(testSales())+fifoSales {
 			t.Fatalf("%s: purchases = %d, sales = %d", lang, len(purch), len(sales))
 		}
 		postedP, postedS := 0, 0
@@ -537,7 +544,8 @@ func TestTestDataPurchSales(t *testing.T) {
 				postedS++
 			}
 		}
-		if postedP != 3 || len(purch)-postedP != 1 || postedS != 2 || len(sales)-postedS != 1 {
+		// Закупки: 3 обычных и 2 FIFO разнесены, один черновик; продажи: 2 обычных и одна FIFO разнесены, два черновика.
+		if postedP != 5 || len(purch)-postedP != 1 || postedS != 3 || len(sales)-postedS != 2 {
 			t.Errorf("%s: posted purchases %d of %d, posted sales %d of %d", lang, postedP, len(purch), postedS, len(sales))
 		}
 		if n := env.queryInt(`SELECT count(*) FROM item_stocks WHERE qty < 0`); n != 0 {
@@ -611,6 +619,84 @@ func TestTestDataAccountMovements(t *testing.T) {
 		if n := env.queryInt(`SELECT count(*) FROM ledger_trans t JOIN account_movement_table d ON d.ledger_batch_id = t.ledger_batch_id
 		  WHERE t.analytic_set_id = ?`, landlord); n != 2 {
 			t.Errorf("%s: GL lines with the landlord analytic set = %d, want 2", lang, n)
+		}
+	}
+}
+
+// testFIFOCounts возвращает число складских журналов, закупок и продаж среди testFIFOSteps.
+func testFIFOCounts() (invents, purch, sales int) {
+	for _, s := range testFIFOSteps() {
+		switch {
+		case s.purch != nil:
+			purch++
+		case s.sale != nil:
+			sales++
+		default:
+			invents++
+		}
+	}
+	return invents, purch, sales
+}
+
+// Тестовые данные FIFO: группа с собственным способом FIFO, партии кофе и чая (закупки, поступление и поставка по
+// договору с поставщиком), расход по партиям (продажа, перемещение, списание, недостача) и открытые остатки партий;
+// договор с поставщиком открыт, поставка, платеж и возврат переплаты проведены, черновик поставки не проведен, счет
+// расчетов с поставщиками закрыт в ноль.
+func TestTestDataFIFO(t *testing.T) {
+	at := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	for _, lang := range []i18n.Lang{"en_US", "ru_RU"} {
+		env := testDataEnv(t, at, lang, 100)
+		if got := env.queryStr(`SELECT ifnull(cost_method_id, '') FROM item_group WHERE code = ?`, tdGroupFIFO); got != string(ledger.CostFIFO) {
+			t.Errorf("%s: cost method of the FIFO group = %q", lang, got)
+		}
+		// Партии в очереди FIFO: номенклатура, номер партии в очереди, склад, остаток (целые единицы) и стоимость.
+		got := env.queryStr(`SELECT ifnull(group_concat(x, ','), '') FROM (SELECT
+		    CASE i.name WHEN ? THEN 'coffee' ELSE 'tea' END || ':' ||
+		    (SELECT count(*) FROM item_lot p JOIN ledger_batch pb ON pb.id = p.ledger_batch_id
+		      WHERE p.item_id = l.item_id AND (pb.date_time, p.id) <= (lb.date_time, l.id)) || ':' ||
+		    loc.code || ':' || (s.qty / u.denom) || '/' || (s.amount / 100) AS x
+		  FROM item_lot l JOIN ledger_batch lb ON lb.id = l.ledger_batch_id JOIN item i ON i.id = l.item_id JOIN unit u ON u.id = i.unit_id
+		  JOIN item_stocks s ON s.item_lot_id = l.id AND s.item_id = l.item_id AND s.qty <> 0 JOIN location loc ON loc.id = s.location_id
+		  ORDER BY i.name = ? DESC, lb.date_time, l.id, loc.code)`, i18n.T(lang, tdCoffeeKey), i18n.T(lang, tdCoffeeKey))
+		want := "coffee:2:MAIN:3/36,coffee:2:" + tdLocationSecond + ":3/36,coffee:3:MAIN:5/65,coffee:4:MAIN:4/52,coffee:5:MAIN:6/90,tea:2:MAIN:8/20"
+		if got != want {
+			t.Errorf("%s: open FIFO lots = %q, want %q", lang, got, want)
+		}
+		if n := env.queryInt(`SELECT count(*) FROM item_lot`); n != 7 {
+			t.Errorf("%s: item lots = %d, want 7", lang, n)
+		}
+		// Ручные операции: приход в партию, созданную пользователем (партия принадлежит этой операции, дата партии - дата
+		// операции, строка ссылается на нее), и списание из существующей партии другой операции.
+		if got := env.queryStr(`SELECT ifnull(group_concat(x, ','), '') FROM (SELECT o.id || ':' || (l.ledger_batch_id = t.ledger_batch_id) || ':' || (t.qty / u.denom) AS x
+		    FROM ledger_trans t JOIN ledger_batch o ON o.id = t.ledger_batch_id JOIN item_lot l ON l.id = t.item_lot_id
+		    JOIN item i ON i.id = t.item_id JOIN unit u ON u.id = i.unit_id
+		    WHERE o.ledger_operation_id = 'general' AND o.posted = 1 AND t.location_id IS NOT NULL ORDER BY o.date_time)`); strings.Count(got, ",") != 1 ||
+			!strings.HasSuffix(strings.Split(got, ",")[0], ":1:6") || !strings.HasSuffix(strings.Split(got, ",")[1], ":0:-1") {
+			t.Errorf("%s: manual FIFO lines = %q, want a receipt into an own lot (6) and an expense of another batch's lot (-1)", lang, got)
+		}
+		// Проводки по номенклатуре FIFO со складом ссылаются на партию; у остальной номенклатуры партии нет.
+		if n := env.queryInt(`SELECT count(*) FROM ledger_trans t JOIN item i ON i.id = t.item_id JOIN item_group g ON g.id = i.item_group_id
+		    WHERE t.location_id IS NOT NULL AND (t.item_lot_id IS NULL) = (g.code = ?)`, tdGroupFIFO); n != 0 {
+			t.Errorf("%s: stock lines with a wrong lot reference = %d", lang, n)
+		}
+		// Продажа взяла кофе из двух партий и чай из одной; списание чая - из двух.
+		for note, wantLots := range map[string]int64{"testdata.fifo_sale": 3, "testdata.fifo_writeoff": 2} {
+			if n := env.queryInt(`SELECT count(DISTINCT t.item_lot_id) FROM ledger_trans t
+			    JOIN (SELECT ledger_batch_id, note FROM sales_table UNION ALL SELECT ledger_batch_id, note FROM invent_journal) d
+			      ON d.ledger_batch_id = t.ledger_batch_id
+			    WHERE d.note = ? AND t.item_lot_id IS NOT NULL AND t.qty < 0`, i18n.T(lang, note)); n != wantLots {
+				t.Errorf("%s: lots consumed by %s = %d, want %d", lang, note, n, wantLots)
+			}
+		}
+		// Договор с поставщиком: поставка, платеж с переплатой и возврат переплаты проведены, черновик поставки нет; расчеты
+		// закрыты - остаток счета расчетов нулевой.
+		if got := env.queryStr(`SELECT group_concat(x, ',') FROM (SELECT b.operation_id || ':' || b.posted AS x
+		    FROM contract_batch b WHERE b.kind_id = 'vendor' ORDER BY b.date_time)`); got !=
+			"open:1,delivery:1,payment:1,refund:1,delivery:0" {
+			t.Errorf("%s: vendor contract operations = %q", lang, got)
+		}
+		if bal := env.queryInt(`SELECT balance FROM ledger_accounts WHERE full_code = ?`, ledger.ChartFullCode(lang, tdPayables...)); bal != 0 {
+			t.Errorf("%s: payables balance = %d, want 0", lang, bal)
 		}
 	}
 }

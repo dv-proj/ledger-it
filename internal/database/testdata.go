@@ -183,6 +183,9 @@ func seedTestOperations(ctx context.Context, db *sql.DB, params CreateParams) er
 	if err = seedTestPurchSales(ctx, svc, ids, analyticSets, first, params); err != nil {
 		return err
 	}
+	if err = seedTestFIFO(ctx, svc, ids, analyticSets, first, params); err != nil {
+		return err
+	}
 	if err = seedTestContracts(ctx, svc, ids, analyticSets, first, params); err != nil {
 		return err
 	}

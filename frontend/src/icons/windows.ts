@@ -8,6 +8,8 @@ export const WINDOW_ICONS = {
   items: 'package',
   units: 'ruler',
   locations: 'warehouse',
+  // вкладка партий номенклатуры (справочник только для просмотра)
+  itemLots: 'archive',
   salaryAccounts: 'wallet',
   analytics: 'layers',
   analyticValues: 'listTree',

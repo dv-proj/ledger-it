@@ -347,7 +347,12 @@ type BatchLine struct {
 	// Счет проводки - торговый счет валюты (вид trading, не виртуальный); false, если счет не выбран.
 	AccountIsTrading bool `protobuf:"varint,11,opt,name=account_is_trading,json=accountIsTrading,proto3" json:"account_is_trading,omitempty"`
 	// Примечание проводки (ledger_trans.note); пусто - нет.
-	Note          string `protobuf:"bytes,12,opt,name=note,proto3" json:"note,omitempty"`
+	Note string `protobuf:"bytes,12,opt,name=note,proto3" json:"note,omitempty"`
+	// Партия FIFO проводки (ledger_trans.item_lot_id, номер партии); 0 - нет (номенклатура со средней оценкой, строка без
+	// номенклатуры или партия не выбрана). Задается до проведения: у ручной операции - пользователем (выбор партии, явное
+	// создание партии в ItemLotService или флаг create_lots сохранения), у документа - при создании строк; проведение
+	// ее не меняет.
+	ItemLotId     int64 `protobuf:"varint,13,opt,name=item_lot_id,json=itemLotId,proto3" json:"item_lot_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -464,6 +469,13 @@ func (x *BatchLine) GetNote() string {
 		return x.Note
 	}
 	return ""
+}
+
+func (x *BatchLine) GetItemLotId() int64 {
+	if x != nil {
+		return x.ItemLotId
+	}
+	return 0
 }
 
 // BatchLineItem - номенклатура проводки с типом и единицей измерения: интерфейс показывает количество в единицах
@@ -709,7 +721,11 @@ type BatchLineInput struct {
 	// (переоценка).
 	Qty int64 `protobuf:"varint,6,opt,name=qty,proto3" json:"qty,omitempty"`
 	// Примечание проводки (ledger_trans.note); пусто - нет.
-	Note          string `protobuf:"bytes,7,opt,name=note,proto3" json:"note,omitempty"`
+	Note string `protobuf:"bytes,7,opt,name=note,proto3" json:"note,omitempty"`
+	// Партия FIFO строки (ItemLotService.ListItemLots); 0 - не выбрана. Партия должна существовать и принадлежать
+	// номенклатуре строки (иначе нарушение на поле lines[i].item_lot_id); сохранение хранит ее как есть. Расход и
+	// переоценка FIFO без партии, приход без партии не проводятся.
+	ItemLotId     int64 `protobuf:"varint,8,opt,name=item_lot_id,json=itemLotId,proto3" json:"item_lot_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -793,6 +809,13 @@ func (x *BatchLineInput) GetNote() string {
 	return ""
 }
 
+func (x *BatchLineInput) GetItemLotId() int64 {
+	if x != nil {
+		return x.ItemLotId
+	}
+	return 0
+}
+
 // BatchInput - значения операции при сохранении; строки заменяют прежние целиком.
 type BatchInput struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -802,8 +825,13 @@ type BatchInput struct {
 	DateTime int64  `protobuf:"varint,2,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
 	Notes    string `protobuf:"bytes,3,opt,name=notes,proto3" json:"notes,omitempty"`
 	// Тип операции; пусто - "general".
-	OperationId   string            `protobuf:"bytes,4,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
-	Lines         []*BatchLineInput `protobuf:"bytes,5,rep,name=lines,proto3" json:"lines,omitempty"`
+	OperationId string            `protobuf:"bytes,4,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	Lines       []*BatchLineInput `protobuf:"bytes,5,rep,name=lines,proto3" json:"lines,omitempty"`
+	// Создать партии при сохранении (в БД не хранится): перед записью строк каждой приходной строке (qty > 0)
+	// FIFO-номенклатуры со складом и счетом без партии создается новая партия этой операции (одна на строку) и строка
+	// записывается с ней; остальные строки не меняются. Без флага сохранение строк не меняет. Только для операции general
+	// (иначе нарушение "operation_id", error.item_lot_batch_not_general).
+	CreateLots    bool `protobuf:"varint,6,opt,name=create_lots,json=createLots,proto3" json:"create_lots,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -871,6 +899,13 @@ func (x *BatchInput) GetLines() []*BatchLineInput {
 		return x.Lines
 	}
 	return nil
+}
+
+func (x *BatchInput) GetCreateLots() bool {
+	if x != nil {
+		return x.CreateLots
+	}
+	return false
 }
 
 type BatchIdRequest struct {
@@ -1071,7 +1106,7 @@ const file_batch_proto_rawDesc = "" +
 	"\x06posted\x18\x04 \x01(\x0e2\x14.ledger.PostedFilterR\x06posted\x12&\n" +
 	"\x0fanalytic_set_id\x18\x05 \x01(\x03R\ranalyticSetId\x12#\n" +
 	"\roperation_ids\x18\x06 \x03(\tR\foperationIds\x12\x16\n" +
-	"\x06number\x18\a \x01(\tR\x06number\"\xba\x03\n" +
+	"\x06number\x18\a \x01(\tR\x06number\"\xda\x03\n" +
 	"\tBatchLine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1d\n" +
 	"\n" +
@@ -1086,7 +1121,8 @@ const file_batch_proto_rawDesc = "" +
 	"\x03qty\x18\n" +
 	" \x01(\x03R\x03qty\x12,\n" +
 	"\x12account_is_trading\x18\v \x01(\bR\x10accountIsTrading\x12\x12\n" +
-	"\x04note\x18\f \x01(\tR\x04note\"\xb8\x01\n" +
+	"\x04note\x18\f \x01(\tR\x04note\x12\x1e\n" +
+	"\vitem_lot_id\x18\r \x01(\x03R\titemLotId\"\xb8\x01\n" +
 	"\rBatchLineItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x10\n" +
 	"\x03sku\x18\x02 \x01(\tR\x03sku\x12\x12\n" +
@@ -1103,7 +1139,7 @@ const file_batch_proto_rawDesc = "" +
 	"\x05lines\x18\x06 \x03(\v2\x11.ledger.BatchLineR\x05lines\x12\x17\n" +
 	"\ais_auto\x18\a \x01(\bR\x06isAuto\">\n" +
 	"\x13ListBatchesResponse\x12'\n" +
-	"\abatches\x18\x01 \x03(\v2\r.ledger.BatchR\abatches\"\xcf\x01\n" +
+	"\abatches\x18\x01 \x03(\v2\r.ledger.BatchR\abatches\"\xef\x01\n" +
 	"\x0eBatchLineInput\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12\x16\n" +
@@ -1113,14 +1149,17 @@ const file_batch_proto_rawDesc = "" +
 	"locationId\x12\x17\n" +
 	"\aitem_id\x18\x05 \x01(\x03R\x06itemId\x12\x10\n" +
 	"\x03qty\x18\x06 \x01(\x03R\x03qty\x12\x12\n" +
-	"\x04note\x18\a \x01(\tR\x04note\"\xa0\x01\n" +
+	"\x04note\x18\a \x01(\tR\x04note\x12\x1e\n" +
+	"\vitem_lot_id\x18\b \x01(\x03R\titemLotId\"\xc1\x01\n" +
 	"\n" +
 	"BatchInput\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
 	"\tdate_time\x18\x02 \x01(\x03R\bdateTime\x12\x14\n" +
 	"\x05notes\x18\x03 \x01(\tR\x05notes\x12!\n" +
 	"\foperation_id\x18\x04 \x01(\tR\voperationId\x12,\n" +
-	"\x05lines\x18\x05 \x03(\v2\x16.ledger.BatchLineInputR\x05lines\" \n" +
+	"\x05lines\x18\x05 \x03(\v2\x16.ledger.BatchLineInputR\x05lines\x12\x1f\n" +
+	"\vcreate_lots\x18\x06 \x01(\bR\n" +
+	"createLots\" \n" +
 	"\x0eBatchIdRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\"e\n" +
 	"\vBatchResult\x12#\n" +

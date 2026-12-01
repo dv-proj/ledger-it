@@ -79,65 +79,83 @@ func seedTestPurchSales(ctx context.Context, svc *Service, accounts map[string]t
 	if err != nil {
 		return err
 	}
-	location := refs.locations[ledger.DefaultLocationCode]
 	supplier, find := analyticSets[tdFriend], accountsByPath(accounts, params)
 	for _, d := range testPurchases() {
-		in := ledger.PurchInput{DateTime: FormatDateTime(tdMoment(first, d.month, d.day, d.hour, d.minute)),
-			Note: i18n.T(params.Language, d.noteKey), AnalyticSetID: supplier, LocationID: location}
-		denom, herr := d.header0(find, params, &in.AccountID, &in.LocationAmount)
-		if herr != nil {
-			return herr
-		}
-		for _, l := range d.lines {
-			// Как интерфейс: признак «сразу в расход» новой строки берется из значений по умолчанию группы номенклатуры.
-			defaults, derr := svc.ResolvePurchDefaults(ctx, []ledger.ItemID{refs.items[l.itemKey]})
-			if derr != nil {
-				return fmt.Errorf("resolve defaults of test purchase %s: %w", d.noteKey, derr)
-			}
-			in.Lines = append(in.Lines, ledger.PurchLineInput{ItemID: refs.items[l.itemKey],
-				Qty: ledger.Quantity(l.qty * int64(refs.itemDenom[l.itemKey])), Amount: ledger.Amount(l.units * int64(denom)),
-				Expensed: defaults.Items[0].ExpenseOnPurchase})
-		}
-		saved, vs, cerr := svc.CreatePurchTable(ctx, in)
-		if cerr != nil || len(vs) > 0 {
-			return seedFailure("seed test purchase "+d.noteKey, vs, cerr)
-		}
-		if !d.posted {
-			continue
-		}
-		if _, vs, cerr = svc.PostPurchTable(ctx, saved.ID); cerr != nil || len(vs) > 0 {
-			return seedFailure("post test purchase "+d.noteKey, vs, cerr)
+		if err = seedTestPurch(ctx, svc, refs, d, supplier, find, first, params); err != nil {
+			return err
 		}
 	}
 	return seedTestSales(ctx, svc, refs, supplier, find, first, params)
 }
 
+// seedTestPurch создает тестовую закупку d на склад MAIN с набором аналитик поставщика supplier через
+// CreatePurchTable и, если она разнесенная, разносит ее (PostPurchTable).
+func seedTestPurch(ctx context.Context, svc *Service, refs tdPurchRefs, d tdDoc, supplier ledger.AnalyticSetID,
+	find func([]string) (tdAccount, error), first time.Time, params CreateParams) error {
+	in := ledger.PurchInput{DateTime: FormatDateTime(tdMoment(first, d.month, d.day, d.hour, d.minute)),
+		Note: i18n.T(params.Language, d.noteKey), AnalyticSetID: supplier, LocationID: refs.locations[ledger.DefaultLocationCode]}
+	denom, err := d.header0(find, params, &in.AccountID, &in.LocationAmount)
+	if err != nil {
+		return err
+	}
+	for _, l := range d.lines {
+		// Как интерфейс: признак «сразу в расход» новой строки берется из значений по умолчанию группы номенклатуры.
+		defaults, derr := svc.ResolvePurchDefaults(ctx, []ledger.ItemID{refs.items[l.itemKey]})
+		if derr != nil {
+			return fmt.Errorf("resolve defaults of test purchase %s: %w", d.noteKey, derr)
+		}
+		in.Lines = append(in.Lines, ledger.PurchLineInput{ItemID: refs.items[l.itemKey],
+			Qty: ledger.Quantity(l.qty * int64(refs.itemDenom[l.itemKey])), Amount: ledger.Amount(l.units * int64(denom)),
+			Expensed: defaults.Items[0].ExpenseOnPurchase})
+	}
+	saved, vs, err := svc.CreatePurchTable(ctx, in)
+	if err != nil || len(vs) > 0 {
+		return seedFailure("seed test purchase "+d.noteKey, vs, err)
+	}
+	if !d.posted {
+		return nil
+	}
+	if _, vs, err = svc.PostPurchTable(ctx, saved.ID); err != nil || len(vs) > 0 {
+		return seedFailure("post test purchase "+d.noteKey, vs, err)
+	}
+	return nil
+}
+
 // seedTestSales создает тестовые продажи с набором аналитик покупателя buyer и разносит проведенные.
 func seedTestSales(ctx context.Context, svc *Service, refs tdPurchRefs,
 	buyer ledger.AnalyticSetID, find func([]string) (tdAccount, error), first time.Time, params CreateParams) error {
-	location := refs.locations[ledger.DefaultLocationCode]
 	for _, d := range testSales() {
-		in := ledger.SalesInput{DateTime: FormatDateTime(tdMoment(first, d.month, d.day, d.hour, d.minute)),
-			Note: i18n.T(params.Language, d.noteKey), AnalyticSetID: buyer, LocationID: location}
-		denom, err := d.header0(find, params, &in.AccountID, &in.LocationAmount)
-		if err != nil {
+		if err := seedTestSale(ctx, svc, refs, d, buyer, find, first, params); err != nil {
 			return err
 		}
-		for _, l := range d.lines {
-			in.Lines = append(in.Lines, ledger.SalesLineInput{ItemID: refs.items[l.itemKey],
-				Qty:    ledger.Quantity(l.qty * int64(refs.itemDenom[l.itemKey])),
-				Amount: ledger.Amount(l.units * int64(denom))})
-		}
-		saved, vs, cerr := svc.CreateSalesTable(ctx, in)
-		if cerr != nil || len(vs) > 0 {
-			return seedFailure("seed test sale "+d.noteKey, vs, cerr)
-		}
-		if !d.posted {
-			continue
-		}
-		if _, vs, cerr = svc.PostSalesTable(ctx, saved.ID); cerr != nil || len(vs) > 0 {
-			return seedFailure("post test sale "+d.noteKey, vs, cerr)
-		}
+	}
+	return nil
+}
+
+// seedTestSale создает тестовую продажу d со склада MAIN с набором аналитик покупателя buyer через CreateSalesTable и,
+// если она разнесенная, разносит ее (PostSalesTable).
+func seedTestSale(ctx context.Context, svc *Service, refs tdPurchRefs, d tdDoc, buyer ledger.AnalyticSetID,
+	find func([]string) (tdAccount, error), first time.Time, params CreateParams) error {
+	in := ledger.SalesInput{DateTime: FormatDateTime(tdMoment(first, d.month, d.day, d.hour, d.minute)),
+		Note: i18n.T(params.Language, d.noteKey), AnalyticSetID: buyer, LocationID: refs.locations[ledger.DefaultLocationCode]}
+	denom, err := d.header0(find, params, &in.AccountID, &in.LocationAmount)
+	if err != nil {
+		return err
+	}
+	for _, l := range d.lines {
+		in.Lines = append(in.Lines, ledger.SalesLineInput{ItemID: refs.items[l.itemKey],
+			Qty:    ledger.Quantity(l.qty * int64(refs.itemDenom[l.itemKey])),
+			Amount: ledger.Amount(l.units * int64(denom))})
+	}
+	saved, vs, err := svc.CreateSalesTable(ctx, in)
+	if err != nil || len(vs) > 0 {
+		return seedFailure("seed test sale "+d.noteKey, vs, err)
+	}
+	if !d.posted {
+		return nil
+	}
+	if _, vs, err = svc.PostSalesTable(ctx, saved.ID); err != nil || len(vs) > 0 {
+		return seedFailure("post test sale "+d.noteKey, vs, err)
 	}
 	return nil
 }
@@ -213,16 +231,16 @@ func seedTestPurchRefs(ctx context.Context, svc *Service, accounts map[string]td
 		return refs, seedFailure("seed test service item", vs, err)
 	}
 	refs.items[tdServiceKey], refs.itemDenom[tdServiceKey] = service.ID, unitByCode["pcs"].Denom
-	return refs, loadTestPurchRefs(ctx, svc, refs, params)
+	return refs, loadTestPurchRefs(ctx, svc, refs, params, tdNotebookKey, tdFlourKey, tdCementKey)
 }
 
-// loadTestPurchRefs читает из БД номенклатуру и места хранения тестовых закупок и продаж в refs.
-func loadTestPurchRefs(ctx context.Context, svc *Service, refs tdPurchRefs, params CreateParams) error {
+// loadTestPurchRefs читает из БД номенклатуру с ключами названий keys и места хранения тестовых документов в refs.
+func loadTestPurchRefs(ctx context.Context, svc *Service, refs tdPurchRefs, params CreateParams, keys ...string) error {
 	items, err := svc.ListItems(ctx, ledger.ItemFilter{})
 	if err != nil {
 		return err
 	}
-	for _, key := range []string{tdNotebookKey, tdFlourKey, tdCementKey} {
+	for _, key := range keys {
 		name := i18n.T(params.Language, key)
 		for _, it := range items {
 			if it.Name == name {

@@ -22,7 +22,7 @@ export const analyticSet = (id: string, fullCode: string, name: string): Analyti
 export const analyticSets = [analyticSet('1', 'A', 'Alpha'), analyticSet('2', 'A~1', 'Alpha one'), analyticSet('3', 'B', 'Beta')]
 
 export const line = (id: string, accountId: string, code: string, amount: string, currency = usd, accountIsTrading = false): BatchLine => ({
-  id, account_id: accountId, account_full_code: code, account_name: 'n' + accountId, currency, amount, analytic_set: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: accountIsTrading, note: '',
+  id, account_id: accountId, account_full_code: code, account_name: 'n' + accountId, currency, amount, analytic_set: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: accountIsTrading, note: '', item_lot_id: '0',
 })
 
 export const batch = (id: string, over: Partial<Batch> = {}): Batch => ({

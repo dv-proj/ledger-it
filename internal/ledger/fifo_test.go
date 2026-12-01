@@ -52,21 +52,6 @@ func TestAllocateLots(t *testing.T) {
 	}
 }
 
-func TestAllocateLotsWithAmount(t *testing.T) {
-	got, fault, err := AllocateLotsWithAmount(fifoLots, 15, 1000)
-	want := []LotPart{{Lot: 1, DateTime: 1, Qty: 10, Amount: 666}, {Lot: 2, DateTime: 2, Qty: 5, Amount: 334}}
-	if err != nil || fault != LotFaultNone || !reflect.DeepEqual(got, want) {
-		t.Errorf("parts = %+v, fault = %d, err = %v", got, fault, err)
-	}
-	// Сумма части больше суммы партии: партия ушла бы ниже нуля.
-	if got, fault, err = AllocateLotsWithAmount(fifoLots, 15, 3000); err != nil || fault != LotFaultInsufficient || got != nil {
-		t.Errorf("negative lot: parts = %+v, fault = %d, err = %v", got, fault, err)
-	}
-	if _, fault, _ = AllocateLotsWithAmount(fifoLots, 25, 100); fault != LotFaultInsufficient {
-		t.Errorf("not enough qty: fault = %d", fault)
-	}
-}
-
 func TestSpreadRevaluation(t *testing.T) {
 	// Три партии по 1 шт. за 1.00, переданы не по порядку FIFO.
 	three := []LotStock{{Lot: 7, DateTime: 3, Qty: 1, Amount: 100}, {Lot: 5, DateTime: 1, Qty: 1, Amount: 100},

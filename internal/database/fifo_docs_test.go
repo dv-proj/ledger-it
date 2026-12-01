@@ -2,6 +2,8 @@ package database
 
 import (
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/dv-proj/ledger-it/internal/ledger"
@@ -325,5 +327,110 @@ func TestFIFOTransferJournal(t *testing.T) {
 	if vs := env.journalViolations(env.transferJ(fifoDay(6), env.loc, whEUR, 1)); !reflect.DeepEqual(vkeys(vs),
 		[]string{ledger.KeyStockFIFOTransferCurrency}) {
 		t.Errorf("transfer to another currency: %v", vs)
+	}
+}
+
+// transLog включает журнал изменений ledger_trans (тестовые триггеры) и возвращает функцию, которая отдает виды
+// изменений ("insert", "update", "delete") с прошлого вызова без повторов и очищает журнал.
+func (e *testEnv) transLog() func() []string {
+	e.t.Helper()
+	for _, q := range []string{`CREATE TABLE test_trans_log (op TEXT NOT NULL)`,
+		`CREATE TRIGGER test_trans_log_insert AFTER INSERT ON ledger_trans BEGIN INSERT INTO test_trans_log VALUES ('insert'); END`,
+		`CREATE TRIGGER test_trans_log_update AFTER UPDATE ON ledger_trans BEGIN INSERT INTO test_trans_log VALUES ('update'); END`,
+		`CREATE TRIGGER test_trans_log_delete AFTER DELETE ON ledger_trans BEGIN INSERT INTO test_trans_log VALUES ('delete'); END`,
+	} {
+		if err := e.exec(q); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	return func() []string {
+		e.t.Helper()
+		var res []string
+		if s := e.queryStr(`SELECT ifnull(group_concat(op, ','), '') FROM (SELECT DISTINCT op FROM test_trans_log ORDER BY op)`); s != "" {
+			res = strings.Split(s, ",")
+		}
+		if err := e.exec(`DELETE FROM test_trans_log`); err != nil {
+			e.t.Fatal(err)
+		}
+		return res
+	}
+}
+
+// Проведение и снятие проведения не меняют строки ledger_trans ни у одного типа операций: у ручной операции строки
+// и партии до и после совпадают, а документы при разноске строки только создают (уже с партиями: приходы - новые
+// партии, «сразу в расход» - партия прихода, расход, переоценка и перемещение - части по партиям), при отмене - только
+// удаляют вместе с операцией; UPDATE строк не бывает.
+func TestPostingKeepsLines(t *testing.T) {
+	env := newFIFOEnv(t)
+	env.setGroup(ledger.ItemGroupInput{ExpenseOnPurchase: ledger.ExpenseYes, ExpenseAccount: env.exp, IncomeAccount: env.inc,
+		CostAccount: env.cogs, CostMethod: ledger.CostFIFO})
+	log := env.transLog()
+	general := func(name string, id ledger.BatchID) {
+		t.Helper()
+		log()
+		before := env.transDump()
+		env.post(id)
+		if got := log(); len(got) > 0 || env.transDump() != before {
+			t.Errorf("%s post: changes %v", name, got)
+		}
+		env.unpost(id)
+		if got := log(); len(got) > 0 || env.transDump() != before {
+			t.Errorf("%s unpost: changes %v", name, got)
+		}
+		env.post(id)
+		log()
+	}
+	r := env.receiptAt(fifoDay(1), env.loc, 10, 1000)
+	general("general receipt", r)
+	general("general expense", env.expense(fifoDay(2), env.lotOf(r), 2, 200))
+	general("general revaluation", env.reval(fifoDay(3), env.lotOf(r), 40))
+
+	doc := func(name string, post func(), unpost func()) {
+		t.Helper()
+		log()
+		post()
+		if got := log(); slices.Contains(got, "update") || slices.Contains(got, "delete") {
+			t.Errorf("%s post: changes %v, want inserts only", name, got)
+		}
+		unpost()
+		if got := log(); slices.Contains(got, "update") || slices.Contains(got, "insert") {
+			t.Errorf("%s unpost: changes %v, want deletes only", name, got)
+		}
+		post()
+		log()
+	}
+	exp := env.goodsLine(4, 800)
+	exp.Expensed = true
+	pin := env.in(exp, env.goodsLine(5, 500))
+	pin.DateTime = fifoDay(4)
+	p := env.newP(pin)
+	doc("purchase", func() { env.postP(p.ID) }, func() { env.unpostP(p.ID) })
+	s := env.saleAt(fifoDay(5), env.loc, 3, 600)
+	doc("sale", func() { env.postS(s.ID) }, func() { env.unpostS(s.ID) })
+	wh2 := env.newLocation("WH2", env.stock)
+	for _, c := range []struct {
+		name string
+		in   ledger.InventInput
+	}{
+		{"income", ledger.InventInput{DateTime: fifoDay(6), OperationID: ledger.InventIncomeOperation, ToLocationID: env.loc,
+			FromAccountID: env.bank, Lines: []ledger.InventLineInput{env.jln(2, 300)}}},
+		{"writeoff", env.writeoffJ(fifoDay(7), env.loc, env.jln(1, 0))},
+		{"correction", env.correctionJ(fifoDay(8), env.jln(-1, 0), env.jln(1, 100))},
+		{"transfer", env.transferJ(fifoDay(9), env.loc, wh2, 2)},
+	} {
+		name := c.name
+		j, vs, err := env.svc.CreateInventJournal(env.ctx, c.in)
+		if err != nil || len(vs) > 0 {
+			t.Fatalf("%s: %+v, %v", name, vs, err)
+		}
+		doc(name, func() {
+			if _, vs, err := env.svc.PostInventJournal(env.ctx, j.ID); err != nil || len(vs) > 0 {
+				t.Fatalf("post %s: %+v, %v", name, vs, err)
+			}
+		}, func() {
+			if vs := env.unpostJournal(j.ID); len(vs) > 0 {
+				t.Fatalf("unpost %s: %+v", name, vs)
+			}
+		})
 	}
 }

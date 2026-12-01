@@ -226,14 +226,17 @@ type tdDepositOp struct {
 	posted                   bool
 }
 
+// noteDepositInterest - ключ примечания начисления процентов по тестовым вкладам.
+const noteDepositInterest = "testdata.deposit_interest"
+
 // testDepositOps возвращает операции тестового вклада с капитализацией: два пополнения с расчетного счета и два
 // начисления процентов (проведены), затем непроведенное начисление. Дни не позже 28-го.
 func testDepositOps() []tdDepositOp {
 	return []tdDepositOp{
 		{ledger.ContractOpTopup, 1, 10, 10, 0, "testdata.deposit_topup_first", 5000, tdChecking, true},
 		{ledger.ContractOpTopup, 2, 10, 10, 0, "testdata.deposit_topup_second", 2000, tdChecking, true},
-		{ledger.ContractOpInterest, 2, 28, 9, 0, "testdata.deposit_interest", 41, nil, true},
-		{ledger.ContractOpInterest, 3, 28, 9, 0, "testdata.deposit_interest", 49, nil, true},
+		{ledger.ContractOpInterest, 2, 28, 9, 0, noteDepositInterest, 41, nil, true},
+		{ledger.ContractOpInterest, 3, 28, 9, 0, noteDepositInterest, 49, nil, true},
 		{ledger.ContractOpInterest, 3, 27, 9, 0, "testdata.deposit_interest_planned", 49, nil, false},
 	}
 }
@@ -271,10 +274,14 @@ func seedTestDeposits(ctx context.Context, svc *Service, accounts map[string]tdA
 		{Operation: ledger.ContractOpInterest, Period: ledger.RemindMonth, DayNo: 28}}); err != nil || len(vs) > 0 {
 		return seedFailure("seed test remind rules of the deposit", vs, err)
 	}
-	if err = seedTestDepositOps(ctx, svc, accounts, capital.ID, first, params); err != nil {
+	if err = seedTestDepositOps(ctx, svc, accounts, capital.ID, tdMoment(first, 1, 10, 9, 0), testDepositOps(), first,
+		params); err != nil {
 		return err
 	}
 	if err = seedTestDepositExtras(ctx, svc, accounts, capital, first, params); err != nil {
+		return err
+	}
+	if err = seedTestShortDeposit(ctx, svc, accounts, in, first, params); err != nil {
 		return err
 	}
 	// Вклад без капитализации: черновик, проценты зачисляются на расчетный счет.
@@ -292,11 +299,12 @@ func seedTestDeposits(ctx context.Context, svc *Service, accounts map[string]tdA
 	return nil
 }
 
-// seedTestDepositOps открывает тестовый вклад id (операция «Открыть» проводится) и создает его операции testDepositOps.
-func seedTestDepositOps(ctx context.Context, svc *Service, accounts map[string]tdAccount, id ledger.ContractID, first time.Time,
-	params CreateParams) error {
+// seedTestDepositOps открывает тестовый вклад id в момент openAt (операция «Открыть» проводится) и создает его операции
+// ops.
+func seedTestDepositOps(ctx context.Context, svc *Service, accounts map[string]tdAccount, id ledger.ContractID,
+	openAt time.Time, ops []tdDepositOp, first time.Time, params CreateParams) error {
 	opening, vs, err := svc.CreateStateOperation(ctx, ledger.ContractStateOperationInput{ContractID: id,
-		Operation: ledger.ContractOpOpen, DateTime: FormatDateTime(tdMoment(first, 1, 10, 9, 0)),
+		Operation: ledger.ContractOpOpen, DateTime: FormatDateTime(openAt),
 		Note: i18n.T(params.Language, "testdata.deposit_open_note")})
 	if err != nil || len(vs) > 0 {
 		return seedFailure("create opening of the test deposit", vs, err)
@@ -304,7 +312,7 @@ func seedTestDepositOps(ctx context.Context, svc *Service, accounts map[string]t
 	if _, vs, err = svc.PostContractBatch(ctx, opening.ID); err != nil || len(vs) > 0 {
 		return seedFailure("post opening of the test deposit", vs, err)
 	}
-	for _, o := range testDepositOps() {
+	for _, o := range ops {
 		op := ledger.ContractDepositOperationInput{ContractID: id, Operation: o.op,
 			DateTime: FormatDateTime(tdMoment(first, o.month, o.day, o.hour, o.minute)),
 			Note:     i18n.T(params.Language, o.noteKey), Amount: ledger.Amount(o.units * int64(params.Currency.Denom))}
@@ -323,6 +331,44 @@ func seedTestDepositOps(ctx context.Context, svc *Service, accounts map[string]t
 		if _, dvs, cerr = svc.PostContractBatch(ctx, saved.ID); cerr != nil || len(dvs) > 0 {
 			return seedFailure("post test deposit operation "+o.noteKey, dvs, cerr)
 		}
+	}
+	return nil
+}
+
+// testShortDepositOps возвращает операции краткосрочного тестового вклада (все проведены): пополнение с расчетного
+// счета, начисление процентов (капитализация), частичное снятие и снятие остатка на счет зачисления.
+func testShortDepositOps() []tdDepositOp {
+	return []tdDepositOp{
+		{ledger.ContractOpTopup, 2, 2, 10, 30, "testdata.deposit_short_topup", 1000, tdChecking, true},
+		{ledger.ContractOpInterest, 3, 2, 9, 5, noteDepositInterest, 8, nil, true},
+		{ledger.ContractOpWithdraw, 3, 5, 11, 0, "testdata.deposit_withdraw_part", 500, nil, true},
+		{ledger.ContractOpWithdraw, 3, 12, 11, 0, "testdata.deposit_withdraw_rest", 508, nil, true},
+	}
+}
+
+// seedTestShortDeposit создает краткосрочный тестовый вклад по условиям base (вклад с капитализацией) с началом
+// 1-го числа позапрошлого месяца: открыт 2-го, операции testShortDepositOps снимают весь остаток, после чего проводится
+// закрытие договора (12-го числа прошлого месяца).
+func seedTestShortDeposit(ctx context.Context, svc *Service, accounts map[string]tdAccount, base ledger.ContractInput,
+	first time.Time, params CreateParams) error {
+	in := base
+	in.DateStart, in.Note = tdDate(first, 2, 1), i18n.T(params.Language, "testdata.contract_deposit_short")
+	c, vs, err := svc.CreateContract(ctx, in, false)
+	if err != nil || len(vs) > 0 {
+		return seedFailure("seed test short deposit", vs, err)
+	}
+	if err = seedTestDepositOps(ctx, svc, accounts, c.ID, tdMoment(first, 2, 2, 9, 0), testShortDepositOps(), first,
+		params); err != nil {
+		return err
+	}
+	closing, vs, err := svc.CreateStateOperation(ctx, ledger.ContractStateOperationInput{ContractID: c.ID,
+		Operation: ledger.ContractOpClose, DateTime: FormatDateTime(tdMoment(first, 3, 12, 11, 30)),
+		Note: i18n.T(params.Language, "testdata.deposit_close_note")})
+	if err != nil || len(vs) > 0 {
+		return seedFailure("create closing of the test short deposit", vs, err)
+	}
+	if _, vs, err = svc.PostContractBatch(ctx, closing.ID); err != nil || len(vs) > 0 {
+		return seedFailure("post closing of the test short deposit", vs, err)
 	}
 	return nil
 }

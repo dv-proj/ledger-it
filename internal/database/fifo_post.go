@@ -49,84 +49,137 @@ func stockKey(l ledger.PostingLine) ledger.StockKey {
 	return ledger.StockKey{Item: l.Item, Location: l.Location}
 }
 
-// prepareFIFOLines - шаг проведения операции id (заголовок h) для проводок FIFO-номенклатуры, после проверок
-// ledger.PlanPosting и до применения остатков. Возвращает проводки, которые надо применить (после дробления - заново
-// прочитанные):
-//   - у ручной операции (general) строки без партии дробятся по партиям (splitGeneralFIFO): расход - по FIFO с
-//     введенной суммой, переоценка - пропорционально количеству;
-//   - проверяется хронология FIFO (fifoChronology);
-//   - приходные строки (qty > 0) без партии получают новую партию (item_lot: номенклатура, эта операция, дата операции);
-//     строка расхода «сразу в расход», зеркальная приходу той же операции (закупка, поставка по договору), получает
-//     партию этого прихода. Остальные строки FIFO должны прийти с партией, подготовленной документом (fifoAllocator):
-//     иначе это ошибка программы, а не нарушение.
-//
-// Строки средней с партией - тоже ошибка программы.
-func prepareFIFOLines(ctx context.Context, tx *sql.Tx, id ledger.BatchID, h batchHeader,
-	lines []ledger.PostingLine) ([]ledger.PostingLine, []ledger.Violation, error) {
-	fifo, err := fifoItemSet(ctx, tx, lines)
+// checkFIFOLines - шаг проведения операции id (заголовок h) для строк FIFO-номенклатуры, после проверок
+// ledger.PlanPosting и до применения остатков. Строки не меняются: партии в них задаются до проведения (ручная
+// операция - пользователь и сохранение, документ - создание строк). Проверяются партии строк и остатки партий
+// (ledger.FIFOLineViolations), затем хронология FIFO (fifoChronology). Возвращает нарушения.
+func checkFIFOLines(ctx context.Context, q dbReader, id ledger.BatchID, h batchHeader,
+	lines []ledger.PostingLine) ([]ledger.Violation, error) {
+	fifo, err := fifoItemSet(ctx, q, lines)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
+	hasLots := slices.ContainsFunc(lines, func(l ledger.PostingLine) bool { return l.Lot != 0 })
+	if len(fifo) == 0 && !hasLots {
+		return nil, nil
+	}
+	in := ledger.FIFOPostInput{Batch: id, DateTime: h.DateTime, Lines: lines, FIFO: fifo}
+	if in.Stocks, in.Names, err = readFIFOLineStocks(ctx, q, lines, fifo); err != nil {
+		return nil, err
+	}
+	var lots []ledger.LotID
 	for _, l := range lines {
-		if l.Lot != 0 && !fifoLine(l, fifo) {
-			return nil, nil, fmt.Errorf("line %d of batch %d has lot %d but is not a FIFO stock line", l.Index, id, l.Lot)
+		if l.Lot != 0 {
+			lots = append(lots, l.Lot)
 		}
 	}
-	if len(fifo) == 0 {
-		return lines, nil, nil
+	if in.Lots, err = readLotInfos(ctx, q, lots); err != nil {
+		return nil, err
 	}
-	if h.Operation == ledger.General {
-		changed, vs, serr := splitGeneralFIFO(ctx, tx, lines, fifo)
-		if serr != nil || len(vs) > 0 {
-			return nil, vs, serr
-		}
-		if changed {
-			if lines, err = readPostingLines(ctx, tx, id); err != nil {
-				return nil, nil, err
-			}
-		}
+	if in.DateFormat, err = readDateFormat(ctx, q); err != nil {
+		return nil, err
 	}
-	mirrors := mirroredOutflows(lines, fifo)
-	if vs, cerr := fifoChronology(ctx, tx, h.DateTime, lines, fifo, mirrors); cerr != nil || len(vs) > 0 {
-		return nil, vs, cerr
+	vs, err := ledger.FIFOLineViolations(in)
+	if err != nil || len(vs) > 0 {
+		return vs, err
 	}
-	if err = assignLots(ctx, tx, id, h.DateTime, lines, fifo, mirrors); err != nil {
-		return nil, nil, err
-	}
-	return lines, nil, nil
+	return fifoChronology(ctx, q, h.DateTime, lines, fifo, ownLotSkips(id, lines, in.Lots))
 }
 
-// mirroredOutflows находит строки расхода FIFO без партии, зеркальные приходу без партии той же операции (тот же
-// ключ, количество и сумма с обратным знаком): номер строки расхода -> номер строки прихода. Каждый приход
-// используется один раз.
-func mirroredOutflows(lines []ledger.PostingLine, fifo map[ledger.ItemID]bool) map[int]int {
-	res := map[int]int{}
-	used := map[int]bool{}
-	for i, out := range lines {
-		if !fifoLine(out, fifo) || out.Lot != 0 || out.Qty >= 0 {
+// readFIFOLineStocks читает текущие остатки партий строк FIFO (по номенклатуре, складу и партии; нет строки остатка -
+// нулевой остаток) и названия их номенклатуры и складов.
+func readFIFOLineStocks(ctx context.Context, q dbReader, lines []ledger.PostingLine,
+	fifo map[ledger.ItemID]bool) (map[ledger.LotStockKey]ledger.StockBalance, map[ledger.StockKey]ledger.StockNames, error) {
+	stocks := map[ledger.LotStockKey]ledger.StockBalance{}
+	names := map[ledger.StockKey]ledger.StockNames{}
+	for _, l := range lines {
+		if !fifoLine(l, fifo) {
 			continue
 		}
-		for j, in := range lines {
-			if used[j] || !fifoLine(in, fifo) || in.Lot != 0 || in.Qty <= 0 || stockKey(in) != stockKey(out) ||
-				in.Qty != -out.Qty || in.Amount != -out.Amount {
-				continue
+		k := stockKey(l)
+		if _, ok := names[k]; !ok {
+			n, err := stockNames(ctx, q, k)
+			if err != nil {
+				return nil, nil, err
 			}
-			res[i], used[j] = j, true
-			break
+			names[k] = n
+		}
+		lk := ledger.LotStockKey{StockKey: k, Lot: l.Lot}
+		if _, ok := stocks[lk]; l.Lot == 0 || ok {
+			continue
+		}
+		var s ledger.StockBalance
+		err := q.QueryRowContext(ctx, `SELECT qty, amount FROM item_stocks WHERE item_id = ? AND location_id = ? AND item_lot_id = ?`,
+			int64(k.Item), int64(k.Location), int64(l.Lot)).Scan(&s.Qty, &s.Amount)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, nil, fmt.Errorf("read stock of lot %d: %w", l.Lot, err)
+		}
+		stocks[lk] = s
+	}
+	return stocks, names, nil
+}
+
+// readLotInfos читает сведения о партиях ids (номенклатура, дата операции-источника, операция-источник и ее проведение); партии, которой
+// нет, в результате нет.
+func readLotInfos(ctx context.Context, q dbReader, ids []ledger.LotID) (map[ledger.LotID]ledger.LotInfo, error) {
+	res := map[ledger.LotID]ledger.LotInfo{}
+	for _, id := range ids {
+		if _, done := res[id]; done {
+			continue
+		}
+		var info ledger.LotInfo
+		var posted int64
+		err := q.QueryRowContext(ctx, `SELECT l.item_id, b.date_time, l.ledger_batch_id, b.posted FROM item_lot l
+		  JOIN ledger_batch b ON b.id = l.ledger_batch_id WHERE l.id = +?`, int64(id)).
+			Scan(&info.Item, &info.DateTime, &info.Batch, &posted)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read item lot %d: %w", id, err)
+		}
+		info.Posted = posted == 1
+		res[id] = info
+	}
+	return res, nil
+}
+
+// ownLotSkips возвращает номера строк операции id, которые не участвуют в хронологии FIFO: расход из партии, созданной
+// этой же операцией (зеркальный «сразу в расход»), других партий не касается, а приход в свою партию, целиком
+// израсходованный в этой же операции, ничего не оставляет на складе.
+func ownLotSkips(id ledger.BatchID, lines []ledger.PostingLine, lots map[ledger.LotID]ledger.LotInfo) map[int]bool {
+	type net struct {
+		qty    ledger.Quantity
+		amount ledger.Amount
+	}
+	sums := map[ledger.LotStockKey]net{}
+	own := func(l ledger.PostingLine) bool { return l.Lot != 0 && lots[l.Lot].Batch == id }
+	for _, l := range lines {
+		if own(l) {
+			k := ledger.LotStockKey{StockKey: stockKey(l), Lot: l.Lot}
+			n := sums[k]
+			n.qty, n.amount = n.qty+l.Qty, n.amount+l.Amount // суммы уже проверены на переполнение
+			sums[k] = n
 		}
 	}
-	return res
+	skip := map[int]bool{}
+	for i, l := range lines {
+		if !own(l) {
+			continue
+		}
+		n := sums[ledger.LotStockKey{StockKey: stockKey(l), Lot: l.Lot}]
+		if l.Qty < 0 || (n.qty == 0 && n.amount == 0) {
+			skip[i] = true
+		}
+	}
+	return skip
 }
 
 // fifoChronology проверяет хронологию FIFO операции с датой dateTime по каждому затронутому ключу
-// (ledger.FIFOBackdatedLimit по истории readFIFOKeyHistory). Пары «приход и зеркальный расход» (mirrors) других партий
-// не касаются и не проверяются. Нарушение - error.stock_fifo_backdated.
+// (ledger.FIFOBackdatedLimit по истории readFIFOKeyHistory). Строки skip (ownLotSkips) других партий не касаются и не
+// проверяются. Нарушение - error.stock_fifo_backdated.
 func fifoChronology(ctx context.Context, q dbReader, dateTime int64, lines []ledger.PostingLine,
-	fifo map[ledger.ItemID]bool, mirrors map[int]int) ([]ledger.Violation, error) {
-	skip := map[int]bool{}
-	for out, in := range mirrors {
-		skip[out], skip[in] = true, true
-	}
+	fifo map[ledger.ItemID]bool, skip map[int]bool) ([]ledger.Violation, error) {
 	uses := map[ledger.StockKey]ledger.FIFOKeyUse{}
 	for i, l := range lines {
 		if !fifoLine(l, fifo) || fifoNoop(l) || skip[i] {
@@ -187,135 +240,9 @@ func readFIFOKeyHistory(ctx context.Context, q queryer, k ledger.StockKey) (ledg
 	return h, nil
 }
 
-// assignLots назначает партии строкам FIFO без партии операции id с датой dateTime (см. prepareFIFOLines) в БД и в
-// lines.
-func assignLots(ctx context.Context, tx *sql.Tx, id ledger.BatchID, dateTime int64, lines []ledger.PostingLine,
-	fifo map[ledger.ItemID]bool, mirrors map[int]int) error {
-	for i, l := range lines {
-		if !fifoLine(l, fifo) || l.Lot != 0 || l.Qty <= 0 {
-			continue
-		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO item_lot (item_id, ledger_batch_id, lot_date_time) VALUES (?, ?, ?)`,
-			int64(l.Item), int64(id), dateTime)
-		if err != nil {
-			return fmt.Errorf("create lot of item %d for batch %d: %w", l.Item, id, err)
-		}
-		lot, err := res.LastInsertId()
-		if err != nil {
-			return fmt.Errorf("get lot id: %w", err)
-		}
-		if err = setLineLot(ctx, tx, l.ID, ledger.LotID(lot)); err != nil {
-			return err
-		}
-		lines[i].Lot = ledger.LotID(lot)
-	}
-	for i, l := range lines {
-		if !fifoLine(l, fifo) || l.Lot != 0 || fifoNoop(l) {
-			continue
-		}
-		in, ok := mirrors[i]
-		if !ok {
-			return fmt.Errorf("FIFO line %d of batch %d (qty %d) has no lot: documents must split it by lots", l.Index, id, l.Qty)
-		}
-		if err := setLineLot(ctx, tx, l.ID, lines[in].Lot); err != nil {
-			return err
-		}
-		lines[i].Lot = lines[in].Lot
-	}
-	return nil
-}
-
-// setLineLot записывает партию проводки.
-func setLineLot(ctx context.Context, tx *sql.Tx, line int64, lot ledger.LotID) error {
-	if _, err := tx.ExecContext(ctx, `UPDATE ledger_trans SET item_lot_id = ? WHERE id = ?`, int64(lot), line); err != nil {
-		return fmt.Errorf("set lot %d of line %d: %w", lot, line, err)
-	}
-	return nil
-}
-
-// generalSplit - строка ручной операции и ее части по партиям.
-type generalSplit struct {
-	line  ledger.PostingLine
-	parts []ledger.LotPart
-	// negate - части хранят модули (расход): у строк количество и сумма с обратным знаком.
-	negate bool
-}
-
-// splitGeneralFIFO дробит строки FIFO без партии ручной операции по партиям: расход (qty < 0) - по FIFO с
-// введенной суммой, распределенной пропорционально количеству (остаток округления - последней части), переоценка
-// (qty = 0, сумма не 0) - пропорционально количеству партий (остаток - последней партии). Части получают счет,
-// набор аналитик, склад, номенклатуру и примечание исходной строки: первая часть заменяет строку, остальные
-// добавляются в конец операции. Приходы и парные строки пользователя не меняются. Возвращает, были ли изменения, и
-// нарушения (нехватка остатка, партия ниже нуля, нет партий для переоценки) - тогда БД не меняется.
-func splitGeneralFIFO(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine,
-	fifo map[ledger.ItemID]bool) (bool, []ledger.Violation, error) {
-	alloc := newFIFOAllocator(tx)
-	var (
-		splits []generalSplit
-		vs     []ledger.Violation
-	)
-	for _, l := range lines {
-		if !fifoLine(l, fifo) || l.Lot != 0 || l.Qty > 0 || fifoNoop(l) {
-			continue
-		}
-		s := generalSplit{line: l, negate: l.Qty < 0}
-		var (
-			lvs []ledger.Violation
-			err error
-		)
-		if s.negate {
-			amount, nerr := ledger.NegateAmount(l.Amount)
-			if nerr != nil {
-				return false, nil, nerr
-			}
-			s.parts, lvs, err = alloc.expenseWithAmount(ctx, stockKey(l), -l.Qty, amount)
-		} else {
-			s.parts, lvs, err = alloc.revaluation(ctx, stockKey(l), l.Amount)
-		}
-		if err != nil {
-			return false, nil, err
-		}
-		vs = append(vs, lvs...)
-		splits = append(splits, s)
-	}
-	if len(vs) > 0 || len(splits) == 0 {
-		return false, vs, nil
-	}
-	for _, s := range splits {
-		if err := writeLotParts(ctx, tx, s); err != nil {
-			return false, nil, err
-		}
-	}
-	return true, nil, nil
-}
-
-// writeLotParts записывает части строки s: первая заменяет количество, сумму и партию строки, остальные - копии
-// строки с другими количеством, суммой и партией.
-func writeLotParts(ctx context.Context, tx *sql.Tx, s generalSplit) error {
-	for i, p := range s.parts {
-		qty, amount := p.Qty, p.Amount
-		if s.negate {
-			qty, amount = -p.Qty, -p.Amount
-		}
-		var err error
-		if i == 0 {
-			_, err = tx.ExecContext(ctx, `UPDATE ledger_trans SET qty = ?, amount = ?, item_lot_id = ? WHERE id = ?`,
-				int64(qty), int64(amount), int64(p.Lot), s.line.ID)
-		} else {
-			_, err = tx.ExecContext(ctx, `INSERT INTO ledger_trans (ledger_batch_id, ledger_account_id, amount, analytic_set_id,
-			    currency_id, location_id, item_id, qty, note, item_lot_id)
-			  SELECT ledger_batch_id, ledger_account_id, ?, analytic_set_id, currency_id, location_id, item_id, ?, note, ?
-			  FROM ledger_trans WHERE id = ?`, int64(amount), int64(qty), int64(p.Lot), s.line.ID)
-		}
-		if err != nil {
-			return fmt.Errorf("write lot part %d of line %d: %w", i, s.line.ID, err)
-		}
-	}
-	return nil
-}
-
-// fifoUnpostViolations проверяет, можно ли снять проведение операции id с датой dateTime по ее строкам с партиями:
-//   - партии, созданные операцией, не должны использоваться строками других операций (отмена прихода);
+// fifoUnpostViolations проверяет, можно ли снять проведение операции id с датой dateTime по ее строкам с партиями
+// (строки и партии при снятии не меняются, возвращаются только остатки):
+//   - партии, созданные операцией, не должны использоваться строками других проведенных операций (отмена прихода);
 //   - по партиям прихода перемещения и переоценки на их складе не должно быть выбытий и переоценок более поздних
 //     проведенных операций (по date_time, затем id).
 //
@@ -326,7 +253,7 @@ func fifoUnpostViolations(ctx context.Context, q dbReader, id ledger.BatchID, da
 	if !slices.ContainsFunc(lines, func(l ledger.PostingLine) bool { return l.Lot != 0 }) {
 		return nil, nil
 	}
-	if vs, err := ownLotsUsedViolations(ctx, q, id); err != nil || len(vs) > 0 {
+	if vs, err := ownLotsUsedViolations(ctx, q, id, true); err != nil || len(vs) > 0 {
 		return vs, err
 	}
 	own := map[ledger.LotID]bool{}
@@ -363,16 +290,16 @@ func fifoUnpostViolations(ctx context.Context, q dbReader, id ledger.BatchID, da
 	return nil, nil
 }
 
-// ownLotsUsedViolations возвращает нарушение, если на партии, созданные операцией id, ссылаются строки других
-// операций (самая ранняя из них - в нарушении).
-func ownLotsUsedViolations(ctx context.Context, q queryer, id ledger.BatchID) ([]ledger.Violation, error) {
+// ownLotsUsedViolations возвращает нарушение error.stock_fifo_unpost_used, если на партии, созданные операцией id,
+// ссылаются строки других операций (при postedOnly - только проведенных; самая ранняя из них - в нарушении).
+func ownLotsUsedViolations(ctx context.Context, q queryer, id ledger.BatchID, postedOnly bool) ([]ledger.Violation, error) {
 	var k ledger.StockKey
 	var user int64
-	err := q.QueryRowContext(ctx, `SELECT t.item_id, t.location_id, t.ledger_batch_id FROM ledger_trans t
+	err := q.QueryRowContext(ctx, `SELECT ifnull(t.item_id, l.item_id), ifnull(t.location_id, 0), t.ledger_batch_id FROM ledger_trans t
 	  JOIN item_lot l ON l.id = t.item_lot_id
 	  JOIN ledger_batch b ON b.id = t.ledger_batch_id
-	  WHERE l.ledger_batch_id = +? AND t.ledger_batch_id <> +?
-	  ORDER BY b.date_time, b.id LIMIT 1`, int64(id), int64(id)).Scan(&k.Item, &k.Location, &user)
+	  WHERE l.ledger_batch_id = +? AND t.ledger_batch_id <> +? AND (? = 0 OR b.posted = 1)
+	  ORDER BY b.date_time, b.id LIMIT 1`, int64(id), int64(id), postedOnly).Scan(&k.Item, &k.Location, &user)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -389,30 +316,4 @@ func fifoUsedViolation(ctx context.Context, q queryer, k ledger.StockKey, user l
 		return nil, err
 	}
 	return []ledger.Violation{ledger.StockFIFOUnpostUsed(k, names, user)}, nil
-}
-
-// releaseFIFOLots завершает снятие проведения операции id (после отмены остатков и снятия признака): у ее строк
-// сбрасывается партия (при повторном проведении партии назначаются заново), а партии, созданные ею, удаляются. Если на
-// партию все же ссылаются строки другой операции, отказ внешнего ключа превращается в нарушение
-// error.stock_fifo_unpost_used. Операция без строк FIFO не меняется.
-func releaseFIFOLots(ctx context.Context, tx *sql.Tx, id ledger.BatchID, lines []ledger.PostingLine) ([]ledger.Violation, error) {
-	if !slices.ContainsFunc(lines, func(l ledger.PostingLine) bool { return l.Lot != 0 }) {
-		return nil, nil
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE ledger_trans SET item_lot_id = NULL WHERE ledger_batch_id = ? AND item_lot_id IS NOT NULL`,
-		int64(id)); err != nil {
-		return nil, fmt.Errorf("release lots of batch %d lines: %w", id, err)
-	}
-	_, err := tx.ExecContext(ctx, `DELETE FROM item_lot WHERE ledger_batch_id = ?`, int64(id))
-	if err == nil {
-		return nil, nil
-	}
-	if !isForeignKeyError(err) {
-		return nil, fmt.Errorf("delete lots of batch %d: %w", id, err)
-	}
-	vs, verr := ownLotsUsedViolations(ctx, tx, id)
-	if verr != nil || len(vs) > 0 {
-		return vs, verr
-	}
-	return nil, fmt.Errorf("delete lots of batch %d: %w", id, err)
 }

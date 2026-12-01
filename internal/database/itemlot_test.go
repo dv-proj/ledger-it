@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-// Миграция 39 на БД версии 38 с данными: остатки сохраняются строками средней (item_lot_id = 0), проводки и счетчик
+// Миграция 39 на БД версии 38 с данными: остатки сохраняются строками средней (item_lot_id = 0; остатки партий FIFO
+// тестовых данных Down сливает в одну строку номенклатуры и склада, поэтому сравниваются итоги), проводки и счетчик
 // их id сохраняются с item_lot_id NULL, у групп номенклатуры cost_method_id NULL; триггеры и индексы восстановлены.
 func TestMigrationItemLot(t *testing.T) {
 	env := newTestEnv(t)
@@ -14,7 +15,8 @@ func TestMigrationItemLot(t *testing.T) {
 	p.TestData = true
 	path := env.createPlain("m39.ledgerit", p, Options{})
 	const stocksQ = `SELECT ifnull(group_concat(item_id || ':' || location_id || ':' || qty || ':' || amount, ','), '')
-	  FROM (SELECT * FROM item_stocks ORDER BY item_id, location_id)`
+	  FROM (SELECT item_id, location_id, sum(qty) AS qty, sum(amount) AS amount FROM item_stocks
+	    GROUP BY item_id, location_id ORDER BY item_id, location_id)`
 	const transQ = `SELECT count(*) || ':' || ifnull(sum(id), 0) || ':' || ifnull(sum(amount), 0) || ':' || ifnull(sum(qty), 0)
 	  FROM ledger_trans`
 	const seqQ = `SELECT ifnull((SELECT seq FROM sqlite_sequence WHERE name = 'ledger_trans'), 0)`
@@ -110,7 +112,7 @@ func TestMigrationItemLot(t *testing.T) {
 		t.Error("legacy_alter_table must be off after the migration")
 	}
 	for _, idx := range []string{"ledger_trans_item_lot_id_idx", "ledger_trans_item_id_idx", "item_stocks_location_id_idx",
-		"item_lot_fifo_idx", "item_lot_ledger_batch_id_idx", "item_group_cost_method_id_idx", "cost_method_sort_order_uidx"} {
+		"item_lot_item_id_idx", "item_lot_ledger_batch_id_idx", "item_group_cost_method_id_idx", "cost_method_sort_order_uidx"} {
 		if env.queryInt(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = ?`, idx) != 1 {
 			t.Errorf("index %s is missing", idx)
 		}
@@ -131,9 +133,9 @@ func newItemLotEnv(t *testing.T) *itemLotEnv {
 		itemA: int64(env.goods(g.ID, "A").ID), itemB: int64(env.goods(g.ID, "B").ID)}
 	e.b1 = e.insertID(`INSERT INTO ledger_batch (ledger_operation_id, date_time) VALUES ('general', 20260101000000)`)
 	e.b2 = e.insertID(`INSERT INTO ledger_batch (ledger_operation_id, date_time) VALUES ('general', 20260102000000)`)
-	e.lotA = e.insertID(`INSERT INTO item_lot (item_id, ledger_batch_id, lot_date_time) VALUES (?, ?, 20260101000000)`,
+	e.lotA = e.insertID(`INSERT INTO item_lot (item_id, ledger_batch_id) VALUES (?, ?)`,
 		e.itemA, e.b1)
-	e.lotB = e.insertID(`INSERT INTO item_lot (item_id, ledger_batch_id, lot_date_time) VALUES (?, ?, 20260101000000)`,
+	e.lotB = e.insertID(`INSERT INTO item_lot (item_id, ledger_batch_id) VALUES (?, ?)`,
 		e.itemB, e.b1)
 	return e
 }
@@ -180,7 +182,7 @@ func TestItemLotLineForeignKey(t *testing.T) {
 // Партия неизменна: UPDATE отклоняет триггер.
 func TestItemLotNoUpdate(t *testing.T) {
 	e := newItemLotEnv(t)
-	wantErr(t, e.exec(`UPDATE item_lot SET lot_date_time = 20260105000000 WHERE id = ?`, e.lotA), "cannot update an item lot")
+	wantErr(t, e.exec(`UPDATE item_lot SET item_id = ? WHERE id = ?`, e.itemB, e.lotA), "cannot update an item lot")
 	wantErr(t, e.exec(`UPDATE item_lot SET ledger_batch_id = ? WHERE id = ?`, e.b2, e.lotA), "cannot update an item lot")
 }
 

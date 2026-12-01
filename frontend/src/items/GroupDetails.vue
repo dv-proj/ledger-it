@@ -2,6 +2,7 @@
 import {computed} from 'vue'
 import type {AccountRef} from '@/api/gen/common'
 import type {ItemGroup} from '@/api/gen/itemgroup'
+import {useEnums} from '@/enums/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import {fullCodeText} from './groupOptions'
@@ -11,6 +12,7 @@ const props = defineProps<{ group?: ItemGroup | null }>()
 
 const {t} = useI18n()
 const shell = useShell()
+const enums = useEnums()
 
 interface DetailRow {
   key: string
@@ -30,6 +32,8 @@ const rows = computed<DetailRow[]>(() => {
     {key: 'expense-account', label: t('item_groups.field.expense_account'), value: accountText(g.expense_account_effective)},
     {key: 'income-account', label: t('item_groups.field.income_account'), value: accountText(g.income_account_effective)},
     {key: 'cost-account', label: t('item_groups.field.cost_account'), value: accountText(g.cost_account_effective)},
+    // Без заданного у группы и предков действует средняя
+    {key: 'cost-method', label: t('item_groups.field.cost_method'), value: enums.costMethodLabel(g.cost_method_effective_id || 'average')},
   ]
 })
 </script>

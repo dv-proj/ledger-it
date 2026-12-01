@@ -26,8 +26,10 @@ ALTER TABLE item_group ADD COLUMN cost_method_id TEXT NULL
 
 CREATE INDEX item_group_cost_method_id_idx ON item_group (cost_method_id);
 
--- Партия FIFO-номенклатуры. Создается приходной строкой операции главной книги и удаляется вместе с этой операцией;
--- не меняется (триггер ниже). Склад партии не хранится: остаток партии на складе - строка item_stocks.
+-- Партия FIFO-номенклатуры. Создается до проведения: документ создает партии вместе со своими строками, у ручной
+-- операции партию создает пользователь явным действием (ничего в строках не меняя); удаляется вместе с операцией-
+-- источником или явно, пока на нее никто не ссылается; не меняется (триггер ниже). Склад и дата партии не хранятся:
+-- дата партии - дата операции-источника (ledger_batch.date_time), остаток партии на складе - строка item_stocks.
 CREATE TABLE item_lot (
     id              INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     item_id         INTEGER NOT NULL
@@ -35,13 +37,12 @@ CREATE TABLE item_lot (
     -- Операция главной книги, создавшая партию.
     ledger_batch_id INTEGER NOT NULL
         REFERENCES ledger_batch (id) ON DELETE CASCADE,
-    -- Дата партии: дата операции-источника, UTC, целое YYYYMMDDhhmmss. Очередь FIFO - (lot_date_time, id).
-    lot_date_time   INTEGER NOT NULL,
     -- Цель составного внешнего ключа ledger_trans (item_lot_id, item_id).
     UNIQUE (id, item_id)
 ) STRICT;
 
-CREATE INDEX item_lot_fifo_idx ON item_lot (item_id, lot_date_time, id);
+-- Очередь FIFO номенклатуры - (дата операции-источника, id партии): дату берет JOIN с ledger_batch.
+CREATE INDEX item_lot_item_id_idx ON item_lot (item_id);
 CREATE INDEX item_lot_ledger_batch_id_idx ON item_lot (ledger_batch_id);
 
 -- +goose StatementBegin

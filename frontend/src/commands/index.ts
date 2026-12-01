@@ -12,6 +12,7 @@ import {openNewPurch, openPurchTab} from '@/purch/openTab'
 import {openAccountMovementTab, openNewAccountMovement} from '@/movement/openTab'
 import {openNewSales, openSalesTab} from '@/sales/openTab'
 import {openPeriodCloseTab} from '@/periodclose/openTab'
+import {openItemLotsTab} from '@/itemlots/openTab'
 import {openAccountActivityTab, openContractOperationsTab, openIncomeExpenseTab, openItemStocksTab, openTrialBalanceTab} from '@/reports/openTab'
 import type {MessageKey} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -30,6 +31,7 @@ export type CommandId =
   | 'items.open'
   | 'units.open'
   | 'locations.open'
+  | 'itemLots.open'
   | 'salaryAccounts.open'
   | 'analytics.open'
   | 'analyticValues.open'
@@ -97,6 +99,7 @@ const commands: Record<CommandId, Command> = {
   'items.open': {id: 'items.open', labelKey: 'menu.references.items', icon: WINDOW_ICONS.items, enabled: shell.hasDatabase, run: () => openReference('items')},
   'units.open': {id: 'units.open', labelKey: 'menu.references.units', icon: WINDOW_ICONS.units, enabled: shell.hasDatabase, run: () => openReference('units')},
   'locations.open': {id: 'locations.open', labelKey: 'menu.references.locations', icon: WINDOW_ICONS.locations, enabled: shell.hasDatabase, run: () => openReference('locations')},
+  'itemLots.open': {id: 'itemLots.open', labelKey: 'menu.references.item_lots', icon: WINDOW_ICONS.itemLots, enabled: shell.hasDatabase, run: openItemLotsTab},
   'salaryAccounts.open': {id: 'salaryAccounts.open', labelKey: 'menu.references.salary_accounts', icon: WINDOW_ICONS.salaryAccounts, enabled: shell.hasDatabase, run: () => openReference('salaryAccounts')},
   'analytics.open': {id: 'analytics.open', labelKey: 'menu.references.analytics', icon: WINDOW_ICONS.analytics, enabled: shell.hasDatabase, run: () => openReference('analytics')},
   'analyticValues.open': {id: 'analyticValues.open', labelKey: 'menu.references.analytic_values', icon: WINDOW_ICONS.analyticValues, enabled: shell.hasDatabase, run: () => openReference('analyticValues')},
