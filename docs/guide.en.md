@@ -65,8 +65,8 @@ How account kinds and attributes map to GnuCash account types is described in th
 Account fields:
 
 * **Code** — the code segment within the parent; the full code is built from the codes of the ancestors. Accounts under one parent are always sorted by code.
-* **Name**, **currency**, **parent** — an account can be moved, together with its subaccounts, to another branch of the same kind. A top-level account cannot be moved under another account, and a subaccount cannot be made a top-level account.
-* **A top-level account** is created virtual: it is a group and cannot be chosen in entries, contracts or locations — use its subaccounts.
+* **Name**, **currency**, **parent** (on "Add" the account selected in the tree is prefilled; with no selection — top level) — an account can be moved, together with its subaccounts, to another branch of the same kind. A top-level account cannot be moved under another account, and a subaccount cannot be made a top-level account.
+* **Virtual** — the flag of a group account: it cannot be chosen in entries, contracts or locations — use its subaccounts. On a top-level account the flag is set automatically and cannot be cleared; on other accounts it can be set and cleared (set only if the account has no operations). The flag of a trading account cannot be changed.
 * **Kind** — set on a top-level account; subaccounts inherit it.
 * **Money account** — cash, bank account, card; can be inherited from the parent. Income to an account from a money account is not allowed in the "Account movement" document: a transfer between your own money accounts is entered as an expense of the sending account.
 * **Default analytics** — an analytic set that is filled into a new document line when the account is chosen, and that defines the allowed analytic values (see [Analytic groups](#analytic-groups-values-and-combinations)).

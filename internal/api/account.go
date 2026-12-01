@@ -111,7 +111,7 @@ func accountInput(req *ledgerpb.AccountInput) (ledger.AccountInput, error) {
 	}
 	return ledger.AccountInput{Parent: ledger.AccountID(req.GetParentId()), Code: ledger.AccountCode(req.GetCode()),
 		Name: req.GetName(), Currency: ledger.CurrencyID(req.GetCurrencyId()), Kind: ledger.KindID(req.GetKindId()),
-		MoneyAccount:       money,
+		MoneyAccount: money, Virtual: req.GetIsVirtual(),
 		DefaultAnalyticSet: ledger.AnalyticSetID(req.GetDefaultAnalyticSetId())}, nil
 }
 
