@@ -200,3 +200,77 @@ func TestItemStocksAccountRules(t *testing.T) {
 		t.Errorf("duplicate key: err = %v", err)
 	}
 }
+
+// Остатки по партиям: без ByLots партии складываются в строку (номенклатура, склад); с ByLots - строка средней без
+// партии и строки партий по дате партии, затем id, с операцией-источником и ее документом (0 - ручная операция).
+func TestListItemStocksByLots(t *testing.T) {
+	env := newItemLotEnv(t)
+	main := env.mainLocation()
+	if err := env.putStock(ledger.ItemID(env.itemB), main, "USD", 1, 10); err != nil {
+		t.Fatal(err)
+	}
+	// Закупка, разнесенная в операцию b3: в транзакции с признаком обхода ledger_auto_bypass, как у кода разноски.
+	tx, err := env.svc.DB().BeginTx(env.ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	exec := func(q string, args ...any) int64 {
+		t.Helper()
+		res, err := tx.ExecContext(env.ctx, q, args...)
+		if err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	exec(`INSERT INTO ledger_auto_bypass (id) VALUES (1)`)
+	b3 := exec(`INSERT INTO ledger_batch (ledger_operation_id, date_time) VALUES ('purch', 20251231000000)`)
+	doc := exec(`INSERT INTO purch_table (ledger_batch_id) VALUES (?)`, b3)
+	exec(`DELETE FROM ledger_auto_bypass`)
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	// Партии A: lotA (b1, 01.01), более ранняя по дате lot3 (b3, 31.12), lot4 (b2, 02.01).
+	lot3 := env.insertID(`INSERT INTO item_lot (item_id, ledger_batch_id) VALUES (?, ?)`,
+		env.itemA, b3)
+	lot4 := env.insertID(`INSERT INTO item_lot (item_id, ledger_batch_id) VALUES (?, ?)`,
+		env.itemA, env.b2)
+	for _, r := range [][3]int64{{env.lotA, 2, 20}, {lot3, 3, 33}, {lot4, 4, 44}, {0, 1, 5}} {
+		if err := env.exec(`INSERT INTO item_stocks (item_id, location_id, item_lot_id, qty, amount) VALUES (?, ?, ?, ?, ?)`,
+			env.itemA, int64(main), r[0], r[1], r[2]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := env.svc.ListItemStocks(env.ctx, ledger.ItemStockFilter{})
+	if got := stockKeys(list); err != nil || !reflect.DeepEqual(got, []string{"A@MAIN/USD=10/102", "B@MAIN/USD=1/10"}) {
+		t.Errorf("summary = %v, err = %v", got, err)
+	}
+	for _, st := range list {
+		if st.Lot != (ledger.StockLot{}) {
+			t.Errorf("summary row with a lot: %+v", st.Lot)
+		}
+	}
+	list, err = env.svc.ListItemStocks(env.ctx, ledger.ItemStockFilter{ByLots: true, Item: ledger.ItemID(env.itemA)})
+	if got := stockKeys(list); err != nil || !reflect.DeepEqual(got, []string{
+		"A@MAIN/USD=1/5", "A@MAIN/USD=3/33", "A@MAIN/USD=2/20", "A@MAIN/USD=4/44"}) {
+		t.Fatalf("by lots = %v, err = %v", got, err)
+	}
+	want := []ledger.StockLot{{},
+		{ID: ledger.LotID(lot3), DateTime: 20251231000000, Batch: ledger.BatchID(b3),
+			Operation: ledger.Operation{ID: ledger.Purch, Label: env.queryStr(`SELECT label FROM ledger_operation WHERE id = 'purch'`),
+				IsAuto: true}, DocID: doc},
+		{ID: ledger.LotID(env.lotA), DateTime: 20260101000000, Batch: ledger.BatchID(env.b1),
+			Operation: ledger.Operation{ID: ledger.General, Label: env.queryStr(`SELECT label FROM ledger_operation WHERE id = 'general'`)}},
+		{ID: ledger.LotID(lot4), DateTime: 20260102000000, Batch: ledger.BatchID(env.b2),
+			Operation: ledger.Operation{ID: ledger.General, Label: env.queryStr(`SELECT label FROM ledger_operation WHERE id = 'general'`)}},
+	}
+	for i, st := range list {
+		if st.Lot != want[i] {
+			t.Errorf("lot %d = %+v, want %+v", i, st.Lot, want[i])
+		}
+	}
+}

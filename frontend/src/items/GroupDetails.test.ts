@@ -1,5 +1,6 @@
 import {mount} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {useEnums} from '@/enums/store'
 import {setLanguage} from '@/i18n'
 import GroupDetails from './GroupDetails.vue'
 import {group} from './testData'
@@ -10,7 +11,10 @@ const acc = (id: string, fullCode: string, name: string) => ({id, full_code: ful
 const rowTexts = (w: ReturnType<typeof mount>) => w.findAll('.settings tbody tr').map((r) => r.findAll('td').map((c) => c.text()))
 
 describe('GroupDetails', () => {
-  beforeEach(() => setLanguage('en_US'))
+  beforeEach(() => {
+    setLanguage('en_US')
+    useEnums().costMethods.value = [{id: 'average', label: 'Average', sort_order: '100'}, {id: 'fifo', label: 'FIFO', sort_order: '200'}]
+  })
 
   it('shows a hint when no group is selected', () => {
     const w = mount(GroupDetails, {props: {group: undefined}})
@@ -30,7 +34,13 @@ describe('GroupDetails', () => {
       ['Expense account', '5:1 Costs'],
       ['Income account', 'not set'],
       ['Cost of sales account', 'not set'],
+      ['Cost method', 'Average'],
     ])
+  })
+
+  it('shows the effective costing method', () => {
+    const w = mount(GroupDetails, {props: {group: group('2', '1', 1, {cost_method_effective_id: 'fifo'})}})
+    expect(w.find('[data-test=details-cost-method]').findAll('td').map((c) => c.text())).toEqual(['Cost method', 'FIFO'])
   })
 
   it('follows the language', async () => {

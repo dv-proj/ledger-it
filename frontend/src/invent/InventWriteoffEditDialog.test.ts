@@ -140,6 +140,28 @@ describe('InventWriteoffEditDialog', () => {
     expect(cell(w, 'amount').attributes('readonly')).toBeUndefined()
   })
 
+  it('shows the amount of a FIFO item read-only: not entered before posting, computed after', async () => {
+    vi.mocked(itemService.listItems).mockResolvedValue({items: [{...itemList[0]!, cost_method_effective_id: 'fifo'}, ...itemList.slice(1), service]})
+    vi.mocked(inventService.createInventJournal).mockResolvedValue(ok())
+    const w = await mountDialog()
+    await choose(w.find('[data-test=location]'), '1')
+    await choose(w.find('[data-test=pair-account]'), '4')
+    await chooseFrom(cell(w, 'item'), 'stocks', '5')
+    await cell(w, 'qty').setValue('1')
+    await flushPromises()
+    // сумма не предлагается и не вводится: вычисляется при разноске
+    expect(cell(w, 'amount').exists()).toBe(false)
+    expect(cell(w, 'amount-computed').attributes('title')).toBe('FIFO amount is calculated by the program when posting')
+    expect(cell(w, 'amount-computed').text()).not.toContain('4,20')
+    // у номенклатуры со средней оценкой сумма вводится
+    await chooseFrom(cell(w, 'item', 1), 'catalog', '6')
+    expect(cell(w, 'amount', 1).exists()).toBe(true)
+    await save(w)
+    expect(vi.mocked(inventService.createInventJournal).mock.calls[0]![0].lines[0]).toEqual({item_id: '5', qty: '1000', amount: '0', analytic_set_id: '0'})
+    const view = await mountDialog(writeoffJournal('5', {posted: true, ledger_batch_id: '3', lines: [inventLine('1', {amount: '420'})]}))
+    expect(lineRow(view).text()).toContain('4,20')
+  })
+
   it('does not overwrite an amount entered by the user; an emptied amount is proposed again', async () => {
     const w = await mountDialog()
     await choose(w.find('[data-test=location]'), '1')

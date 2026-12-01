@@ -48,8 +48,8 @@ describe('BatchViewDialog', () => {
     expect(notes.readOnly).toBe(true)
     const rows = w.findAll('tbody tr.line').map((r) => r.findAll('td').map((c) => c.text()))
     expect(rows).toEqual([
-      ['10:01 n2', 'USD', '10,50 $', '', '', '', '', '', 'fee'],
-      ['20 n4', 'USD', '', '10,50 $', '', '', '', '', ''],
+      ['10:01 n2', 'USD', '10,50 $', '', '', '', '', '', '', 'fee'],
+      ['20 n4', 'USD', '', '10,50 $', '', '', '', '', '', ''],
     ])
     expect(w.find('input:not([readonly]), textarea:not([readonly])').exists()).toBe(false)
   })

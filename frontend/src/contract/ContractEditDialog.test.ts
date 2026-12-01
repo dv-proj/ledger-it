@@ -11,6 +11,7 @@ import {contract, analyticSets, depositContract, exchangeAccounts, kinds, loanCo
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
+  enumService: {listEnumItems: vi.fn(async () => ({items: []}))},
   databaseService: {getSettings: vi.fn(), listDatabaseCurrencies: vi.fn()},
   analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   accountService: {listAccounts: vi.fn(), listKinds: vi.fn()},

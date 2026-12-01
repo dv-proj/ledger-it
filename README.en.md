@@ -9,7 +9,7 @@
 * Tracking money in accounts: cash, bank accounts and cards, deposits, loans, debts.
 * Tracking income and expenses broken down by analytics: projects, cost centers, counterparties.
 * Multiple currencies: exchange rates, currency exchange, converted balances.
-* Goods and services: purchases, sales, transfers between locations, write-offs, stock balances by quantity and value.
+* Goods and services: purchases, sales, transfers between locations, write-offs, stock balances by quantity and value. Cost by average or FIFO (lots, for example for securities).
 * Contracts: work (salary), bank deposit, bank loan, vendor contract — with payment schedules and reminders.
 * Period close: zeroing income and expenses and locking past periods against changes.
 

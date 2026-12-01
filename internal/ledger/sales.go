@@ -59,6 +59,9 @@ type SalesLine struct {
 	// Cost - себестоимость товара в валюте счета склада: вычисляется разноской (средняя по остатку склада), до
 	// разноски и у услуги 0.
 	Cost Amount
+	// Lots - части себестоимости по партиям FIFO (вычисляет разноска; сумма их Amount равна Cost); пусто - средняя:
+	// одна проводка списания на Cost.
+	Lots []LotPart
 	// StockAccount - счет склада (у товара); нулевой ID - у услуги и если у склада нет счета.
 	StockAccount InventAccount
 	// CostAccount - счет себестоимости группы, подобранный по валюте CostPrefer (у товара); нулевой ID - не найден.
@@ -68,6 +71,14 @@ type SalesLine struct {
 
 // IsService сообщает, что строка - услуга: остатка у нее нет.
 func (l SalesLine) IsService() bool { return l.Item.Type.ID == ItemTypeService }
+
+// costParts возвращает части списания строки: части по партиям FIFO или одна часть без партии на Cost (средняя).
+func (l SalesLine) costParts() []LotPart {
+	if len(l.Lots) > 0 {
+		return l.Lots
+	}
+	return []LotPart{{Qty: l.Qty, Amount: l.Cost}}
+}
 
 // hasCostEntry сообщает, что у строки есть проводки себестоимости: товар с количеством или себестоимостью.
 func (l SalesLine) hasCostEntry() bool { return !l.IsService() && (l.Cost > 0 || l.Qty > 0) }
@@ -345,7 +356,8 @@ func salesLineViolations(i int, l SalesLine, income, cost []CurrencyID) []Violat
 // salesEntries строит проводки продажи в порядке: 0 - дебет счета шапки на сумму выручки с покупателем; 1..n - кредит
 // счета дохода строки i (1+i; у услуги с номенклатурой и количеством -qty без склада); затем для каждой строки-товара с
 // количеством или себестоимостью (в порядке строк) дебет счета себестоимости и кредит счета склада на себестоимость с
-// номенклатурой, складом и -qty. Доход по счету в валюте склада получает долю location_amount (shares); себестоимость
+// номенклатурой, складом и -qty (у FIFO - такая пара на каждую часть по партиям Lots с партией, количеством и суммой
+// части). Доход по счету в валюте склада получает долю location_amount (shares); себестоимость
 // по счету в валюте шапки пересчитывается по курсу документа (ok = false - пересчет невозможен: нулевые суммы).
 func salesEntries(t SalesTable, p SalesPostPlan, shares []Amount) (_ []docEntry, ok bool, err error) {
 	h, w, loc := p.HeaderCurrency, p.LocationCurrency, t.Location.ID
@@ -366,18 +378,22 @@ func salesEntries(t SalesTable, p SalesPostPlan, shares []Amount) (_ []docEntry,
 		if !l.hasCostEntry() {
 			continue
 		}
-		costCur, debit := l.CostAccount.Currency.ID, l.Cost
-		if costCur != l.StockAccount.Currency.ID {
-			// Счет себестоимости в валюте шапки: себестоимость по курсу документа amount_sum / location_amount.
-			if debit, ok, err = ConvertByRate(l.Cost, p.LocationAmount, p.AmountSum); err != nil || !ok {
-				return nil, ok, err
+		costCur := l.CostAccount.Currency.ID
+		for _, part := range l.costParts() {
+			debit := part.Amount
+			if costCur != l.StockAccount.Currency.ID {
+				// Счет себестоимости в валюте шапки: себестоимость по курсу документа amount_sum / location_amount.
+				if debit, ok, err = ConvertByRate(part.Amount, p.LocationAmount, p.AmountSum); err != nil || !ok {
+					return nil, ok, err
+				}
 			}
+			entries = append(entries,
+				docEntry{BatchLineInput: BatchLineInput{AccountID: l.CostAccount.ID, Amount: debit}, currency: costCur,
+					kind: docEntryCost, line: i},
+				docEntry{BatchLineInput: BatchLineInput{AccountID: l.StockAccount.ID, Amount: -part.Amount, ItemID: l.Item.ID,
+					LocationID: loc, Qty: -part.Qty, LotID: part.Lot}, currency: l.StockAccount.Currency.ID,
+					kind: docEntryStockOut, line: i})
 		}
-		entries = append(entries,
-			docEntry{BatchLineInput: BatchLineInput{AccountID: l.CostAccount.ID, Amount: debit}, currency: costCur,
-				kind: docEntryCost, line: i},
-			docEntry{BatchLineInput: BatchLineInput{AccountID: l.StockAccount.ID, Amount: -l.Cost, ItemID: l.Item.ID,
-				LocationID: loc, Qty: -l.Qty}, currency: l.StockAccount.Currency.ID, kind: docEntryStockOut, line: i})
 	}
 	return entries, true, nil
 }

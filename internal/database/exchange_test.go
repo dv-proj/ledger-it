@@ -652,7 +652,7 @@ func TestAutoBatchDatabaseTriggers(t *testing.T) {
 			in := ledger.BatchInput{DateTime: postDT, OperationID: ledger.CurrencyExchange,
 				Lines: []ledger.BatchLineInput{{AccountID: cashID, Amount: 1}}}
 			var bid ledger.BatchID
-			bid, werr = writeBatch(env.ctx, tx, in, in.StoredLines())
+			bid, _, werr = writeBatch(env.ctx, tx, in, in.StoredLines(), true)
 			draft = int64(bid)
 			return werr
 		}); err != nil {

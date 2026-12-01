@@ -203,6 +203,7 @@ type TradingAccounts struct {
 //     на каждую строку дебет счета склада-получателя (amount или доля amount_sum) с +qty;
 //   - корректировка: см. inventCorrectionEntries.
 //
+// Проводки строк с частями по партиям FIFO (InventLine.Lots) дробятся по частям (splitInventLots).
 // При счетах двух валют в конце - пара торговых проводок (валюта X, затем H), закрывающих небаланс каждой валюты.
 // Все проводки получают набор аналитик журнала; итоговую аналитику каждой проводки (InventEntryAnalytics) ставит слой
 // БД.
@@ -218,6 +219,7 @@ func InventEntries(j InventJournal, p InventPostPlan, trading TradingAccounts) [
 	default:
 		entries = inventPairEntries(j, p)
 	}
+	entries = splitInventLots(entries, j.Lines)
 	if p.Trading {
 		entries = appendInventTrading(entries, p, trading)
 	}

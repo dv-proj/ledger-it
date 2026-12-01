@@ -75,7 +75,7 @@ func TestLedgerSchema(t *testing.T) {
 			t.Errorf("%s must be a STRICT table", table)
 		}
 	}
-	for table, want := range map[string]int64{"ledger_batch": 2, "ledger_trans": 6} {
+	for table, want := range map[string]int64{"ledger_batch": 2, "ledger_trans": 8} {
 		if got := env.queryInt("SELECT count(*) FROM pragma_index_list(?) WHERE origin = 'c'", table); got != want {
 			t.Errorf("%s indexes = %d, want %d", table, got, want)
 		}
@@ -89,8 +89,8 @@ func TestLedgerSchema(t *testing.T) {
 	if got := env.queryInt("SELECT count(*) FROM pragma_table_info('ledger_trans') WHERE name = 'currency_id' AND \"notnull\" = 0"); got != 1 {
 		t.Error("ledger_trans.currency_id must be a nullable column")
 	}
-	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 165 {
-		t.Errorf("triggers = %d, want 165", got)
+	if got := env.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"); got != 166 {
+		t.Errorf("triggers = %d, want 166", got)
 	}
 }
 

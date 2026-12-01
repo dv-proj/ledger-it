@@ -14,6 +14,7 @@ import ViolationsDialog from '@/dialogs/ViolationsDialog.vue'
 import {useFormViolationReport} from '@/docform/violationReport'
 import {limitQtyInput} from '@/format/scaled'
 import {useI18n} from '@/i18n'
+import {encodeLotPickContext} from '@/itemlots/itemLotsList'
 import {useShell} from '@/shell/store'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {useBatchForm} from './batchForm'
@@ -37,7 +38,7 @@ const report = useFormViolationReport(form, {
   captions: {
     line: {
       account: 'batches.grid.account', amount: 'doc.violations.amount', analyticSet: 'batches.grid.analytic_set', location: 'batches.grid.location',
-      item: 'batches.grid.item', qty: 'batches.grid.qty',
+      item: 'batches.grid.item', qty: 'batches.grid.qty', lot: 'batches.grid.lot',
     },
   },
 })
@@ -51,6 +52,11 @@ const browseAnalyticSet = (line: (typeof lines.value)[number]): Promise<void> =>
 // Кнопки "..." в ячейках места хранения и номенклатуры: окно справочника в режиме выбора; после него списки перечитываются
 const browseLocation = (line: (typeof lines.value)[number]): Promise<void> => browse('locations', form.loadLocations, (id) => form.setLocation(line, id))
 const browseItem = (line: (typeof lines.value)[number]): Promise<void> => browse('items', form.loadItems, (id) => form.setItem(line, id))
+// Кнопка "..." в ячейке партии: окно партий номенклатуры строки в режиме выбора (остаток - по складу строки; в нем же можно
+// создать партию этой операции, если она уже сохранена); после него партии перечитываются
+const browseLot = (line: (typeof lines.value)[number]): Promise<void> =>
+  browse('itemLots', () => form.loadLots([line]), (id) => form.setLot(line, id),
+    encodeLotPickContext({itemId: line.item, locationId: line.location, batchId: form.batchId.value === '0' ? '' : form.batchId.value}))
 // Кнопка "..." в ячейке счета: окно счетов в режиме выбора (там же можно создать или изменить счет); после него список счетов
 // перечитывается и выбранный счет подставляется в строку
 const browseAccount = (line: (typeof lines.value)[number]): Promise<void> =>
@@ -72,6 +78,7 @@ const columns = [
   {key: 'item', defaultWidth: 260, minWidth: 140},
   {key: 'qty', defaultWidth: 120, minWidth: 80},
   {key: 'unit', defaultWidth: 70, minWidth: 50},
+  {key: 'lot', defaultWidth: 200, minWidth: 90},
   {key: 'note', defaultWidth: 200, minWidth: 80},
 ]
 const DEL_WIDTH = 32
@@ -136,6 +143,11 @@ function onKeydown(e: KeyboardEvent): void {
         <textarea v-model="form.notes.value" rows="2" :readonly="viewOnly"/>
       </label>
 
+      <label v-if="!viewOnly" class="auto-lots" :title="t('batches.auto_lots_hint')">
+        <input v-model="form.createLots.value" type="checkbox" data-test="create-lots">
+        <span>{{ t('batches.auto_lots') }}</span>
+      </label>
+
       <div class="table-wrap grid-wrap">
         <table v-grid-nav class="grid" :style="gridStyle">
           <colgroup>
@@ -154,6 +166,7 @@ function onKeydown(e: KeyboardEvent): void {
             <th class="resizable">{{ t('batches.grid.item') }}<span class="col-resizer" v-bind="resizerProps('item')"/></th>
             <th class="resizable num">{{ t('batches.grid.qty') }}<span class="col-resizer" v-bind="resizerProps('qty')"/></th>
             <th class="resizable">{{ t('batches.grid.unit') }}<span class="col-resizer" v-bind="resizerProps('unit')"/></th>
+            <th class="resizable">{{ t('batches.grid.lot') }}<span class="col-resizer" v-bind="resizerProps('lot')"/></th>
             <th class="resizable">{{ t('batches.grid.line_note') }}<span class="col-resizer" v-bind="resizerProps('note')"/></th>
             <th class="del"/>
           </tr>
@@ -171,6 +184,7 @@ function onKeydown(e: KeyboardEvent): void {
               <td class="name">{{ form.itemText(line) }}</td>
               <td class="num">{{ line.qty }}</td>
               <td class="name">{{ form.unitCodeOf(line) }}</td>
+              <td class="name" data-test="lot">{{ form.lotText(line) }}</td>
               <td class="name" data-test="line-note">{{ line.note }}</td>
               <td/>
             </template>
@@ -219,6 +233,13 @@ function onKeydown(e: KeyboardEvent): void {
                 <p v-if="form.rowError(line, 'qty')" class="cell-error" role="alert">{{ form.rowError(line, 'qty') }}</p>
               </td>
               <td class="name">{{ form.unitCodeOf(line) }}</td>
+              <td>
+                <PickerSelect :model-value="line.lot" state-key="lot" :options="form.lotChoices(line)" :empty-label="t('picker.not_set')" browsable
+                              :disabled="!form.lotEnabled(line)" :invalid="!!form.rowError(line, 'lot')" :aria-label="t('batches.grid.lot')"
+                              :title="form.rowError(line, 'lot') || undefined" data-test="lot"
+                              @update:model-value="form.setLot(line, $event)" @browse="browseLot(line)"/>
+                <p v-if="form.rowError(line, 'lot')" class="cell-error" role="alert">{{ form.rowError(line, 'lot') }}</p>
+              </td>
               <td>
                 <input :value="line.note" type="text" autocomplete="off" class="line-note" data-test="line-note" :aria-label="t('batches.grid.line_note')"
                        @input="form.setNote(line, ($event.target as HTMLInputElement).value)">
@@ -277,6 +298,7 @@ function onKeydown(e: KeyboardEvent): void {
 .head { display: flex; flex-wrap: wrap; gap: 12px; }
 label { display: flex; flex-direction: column; gap: 2px; }
 .notes textarea { resize: vertical; }
+label.auto-lots { flex-direction: row; align-items: center; gap: 6px; }
 .grid-wrap { flex: 1 1 160px; min-height: 120px; }
 table { border-collapse: collapse; }
 .grid { table-layout: fixed; }

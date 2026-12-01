@@ -142,8 +142,13 @@ type ItemGroup struct {
 	CostAccount *AccountRef `protobuf:"bytes,17,opt,name=cost_account,json=costAccount,proto3" json:"cost_account,omitempty"`
 	// Действующий счет себестоимости продаж: собственный либо ближайшей группы-предка с заданным; пусто, если нет.
 	CostAccountEffective *AccountRef `protobuf:"bytes,18,opt,name=cost_account_effective,json=costAccountEffective,proto3" json:"cost_account_effective,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Собственный способ оценки номенклатуры (cost_method.id: "average" - средняя, "fifo"); пусто - наследуется.
+	CostMethodId string `protobuf:"bytes,19,opt,name=cost_method_id,json=costMethodId,proto3" json:"cost_method_id,omitempty"`
+	// Действующий способ оценки (cost_method.id): собственный либо ближайшей группы-предка с заданным; без заданного -
+	// "average".
+	CostMethodEffectiveId string `protobuf:"bytes,20,opt,name=cost_method_effective_id,json=costMethodEffectiveId,proto3" json:"cost_method_effective_id,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *ItemGroup) Reset() {
@@ -288,6 +293,20 @@ func (x *ItemGroup) GetCostAccountEffective() *AccountRef {
 	return nil
 }
 
+func (x *ItemGroup) GetCostMethodId() string {
+	if x != nil {
+		return x.CostMethodId
+	}
+	return ""
+}
+
+func (x *ItemGroup) GetCostMethodEffectiveId() string {
+	if x != nil {
+		return x.CostMethodEffectiveId
+	}
+	return ""
+}
+
 type ListItemGroupsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ItemGroups    []*ItemGroup           `protobuf:"bytes,1,rep,name=item_groups,json=itemGroups,proto3" json:"item_groups,omitempty"`
@@ -351,6 +370,9 @@ type ItemGroupInput struct {
 	// Счет себестоимости продаж группы (дебет проводки себестоимости); 0 - не задан (действует значение ближайшего
 	// предка).
 	CostAccountId int64 `protobuf:"varint,8,opt,name=cost_account_id,json=costAccountId,proto3" json:"cost_account_id,omitempty"`
+	// Способ оценки номенклатуры (cost_method.id: "average", "fifo"); пусто - не задан (действует значение ближайшего
+	// предка, иначе "average").
+	CostMethodId  string `protobuf:"bytes,9,opt,name=cost_method_id,json=costMethodId,proto3" json:"cost_method_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -434,6 +456,13 @@ func (x *ItemGroupInput) GetCostAccountId() int64 {
 	return 0
 }
 
+func (x *ItemGroupInput) GetCostMethodId() string {
+	if x != nil {
+		return x.CostMethodId
+	}
+	return ""
+}
+
 type UpdateItemGroupRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -491,7 +520,10 @@ func (x *UpdateItemGroupRequest) GetItemGroup() *ItemGroupInput {
 // error.item_group_code_duplicate {full_code}, error.item_group_name_required,
 // error.item_group_parent_unknown {id}, error.item_group_parent_cycle;
 // поля "expense_account_id", "income_account_id" и "cost_account_id": error.item_group_{expense,income,cost}_account_unknown
-// {id}, error.item_group_{expense,income,cost}_account_invalid {id} (торговый счет).
+// {id}, error.item_group_{expense,income,cost}_account_invalid {id} (торговый счет); поле "cost_method_id":
+// error.item_group_cost_method_invalid; поля "cost_method_id" и "parent_id": error.item_cost_method_locked {count, items}
+// (изменение меняет действующий способ оценки номенклатуры с остатками или проведенными строками по складам; items -
+// первые названия через запятую).
 type ItemGroupResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ItemGroup     *ItemGroup             `protobuf:"bytes,1,opt,name=item_group,json=itemGroup,proto3" json:"item_group,omitempty"`
@@ -639,7 +671,7 @@ var File_itemgroup_proto protoreflect.FileDescriptor
 const file_itemgroup_proto_rawDesc = "" +
 	"\n" +
 	"\x0fitemgroup.proto\x12\x06ledger\x1a\fcommon.proto\"\x17\n" +
-	"\x15ListItemGroupsRequest\"\xf8\x05\n" +
+	"\x15ListItemGroupsRequest\"\xd7\x06\n" +
 	"\tItemGroup\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05level\x18\x02 \x01(\x05R\x05level\x12!\n" +
@@ -656,10 +688,12 @@ const file_itemgroup_proto_rawDesc = "" +
 	"\x0eincome_account\x18\x0f \x01(\v2\x12.ledger.AccountRefR\rincomeAccount\x12L\n" +
 	"\x18income_account_effective\x18\x10 \x01(\v2\x12.ledger.AccountRefR\x16incomeAccountEffective\x125\n" +
 	"\fcost_account\x18\x11 \x01(\v2\x12.ledger.AccountRefR\vcostAccount\x12H\n" +
-	"\x16cost_account_effective\x18\x12 \x01(\v2\x12.ledger.AccountRefR\x14costAccountEffective\"L\n" +
+	"\x16cost_account_effective\x18\x12 \x01(\v2\x12.ledger.AccountRefR\x14costAccountEffective\x12$\n" +
+	"\x0ecost_method_id\x18\x13 \x01(\tR\fcostMethodId\x127\n" +
+	"\x18cost_method_effective_id\x18\x14 \x01(\tR\x15costMethodEffectiveId\"L\n" +
 	"\x16ListItemGroupsResponse\x122\n" +
 	"\vitem_groups\x18\x01 \x03(\v2\x11.ledger.ItemGroupR\n" +
-	"itemGroups\"\xa2\x02\n" +
+	"itemGroups\"\xc8\x02\n" +
 	"\x0eItemGroupInput\x12\x1b\n" +
 	"\tparent_id\x18\x01 \x01(\x03R\bparentId\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
@@ -667,7 +701,8 @@ const file_itemgroup_proto_rawDesc = "" +
 	"\x13expense_on_purchase\x18\x05 \x01(\x0e2\x19.ledger.ExpenseOnPurchaseR\x11expenseOnPurchase\x12,\n" +
 	"\x12expense_account_id\x18\x06 \x01(\x03R\x10expenseAccountId\x12*\n" +
 	"\x11income_account_id\x18\a \x01(\x03R\x0fincomeAccountId\x12&\n" +
-	"\x0fcost_account_id\x18\b \x01(\x03R\rcostAccountId\"_\n" +
+	"\x0fcost_account_id\x18\b \x01(\x03R\rcostAccountId\x12$\n" +
+	"\x0ecost_method_id\x18\t \x01(\tR\fcostMethodId\"_\n" +
 	"\x16UpdateItemGroupRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x125\n" +
 	"\n" +

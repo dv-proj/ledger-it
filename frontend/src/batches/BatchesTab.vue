@@ -49,6 +49,7 @@ const columns = [
   {key: 'location', defaultWidth: 180, minWidth: 40},
   {key: 'item', defaultWidth: 200, minWidth: 40},
   {key: 'qty', defaultWidth: 130, minWidth: 40},
+  {key: 'lot', defaultWidth: 90, minWidth: 40},
   {key: 'notes', defaultWidth: 240, minWidth: 40},
 ]
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('batches', columns)
@@ -233,6 +234,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
           <th class="resizable">{{ t('batches.column.location') }}<span class="col-resizer" v-bind="resizerProps('location')"/></th>
           <th class="resizable">{{ t('batches.column.item') }}<span class="col-resizer" v-bind="resizerProps('item')"/></th>
           <th class="resizable num">{{ t('batches.column.qty') }}<span class="col-resizer" v-bind="resizerProps('qty')"/></th>
+          <th class="resizable">{{ t('batches.column.lot') }}<span class="col-resizer" v-bind="resizerProps('lot')"/></th>
           <th class="resizable">{{ t('batches.column.notes') }}<span class="col-resizer" v-bind="resizerProps('notes')"/></th>
         </tr>
         </thead>
@@ -256,6 +258,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             <td/>
             <td/>
             <td/>
+            <td/>
             <td>{{ row.notes }}</td>
           </tr>
           <tr v-else class="line" :class="{selected: row.key === selectedKey}" :aria-selected="row.key === selectedKey"
@@ -269,6 +272,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             <td>{{ row.location }}</td>
             <td>{{ row.item }}</td>
             <td class="num">{{ row.qty }}</td>
+            <td data-test="lot">{{ row.lot }}</td>
             <td>{{ row.note }}</td>
           </tr>
         </template>

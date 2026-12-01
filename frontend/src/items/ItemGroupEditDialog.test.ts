@@ -4,6 +4,7 @@ import {ExpenseOnPurchase, type ItemGroup} from '@/api/gen/itemgroup'
 import type {Account} from '@/api/gen/account'
 import {accountService, itemGroupService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
+import {useEnums} from '@/enums/store'
 import {choose, openPicker, pickerLabel, pickerOptions, pickerValues, pressBrowse} from '@/components/pickerTest'
 import {setLanguage} from '@/i18n'
 import ItemGroupEditDialog from './ItemGroupEditDialog.vue'
@@ -30,6 +31,8 @@ describe('ItemGroupEditDialog', () => {
     vi.resetAllMocks()
     useDialogs().closeMessage()
     setLanguage('en_US')
+    // Способы оценки - из кэша перечислений (названия на языке БД, порядок sort_order)
+    useEnums().costMethods.value = [{id: 'average', label: 'Average', sort_order: '100'}, {id: 'fifo', label: 'FIFO', sort_order: '200'}]
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: accounts})
     vi.mocked(itemGroupService.createItemGroup).mockResolvedValue({item_group: group('9', '0', 0), violations: []})
     vi.mocked(itemGroupService.updateItemGroup).mockResolvedValue({item_group: group('2', '1', 1), violations: []})
@@ -46,7 +49,7 @@ describe('ItemGroupEditDialog', () => {
     expect((f.fullCode.element as HTMLInputElement).value).toBe('G1')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '0', code: 'G1', name: 'Goods', expense_on_purchase: 0, expense_account_id: '0', income_account_id: '0', cost_account_id: '0'})
+    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '0', code: 'G1', name: 'Goods', expense_on_purchase: 0, expense_account_id: '0', income_account_id: '0', cost_account_id: '0', cost_method_id: ''})
     expect(w.emitted('saved')![0]).toEqual(['9'])
     w.unmount()
   })
@@ -61,7 +64,7 @@ describe('ItemGroupEditDialog', () => {
     await f.name.setValue('n')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '2', code: 'xy', name: 'n', expense_on_purchase: 0, expense_account_id: '0', income_account_id: '0', cost_account_id: '0'})
+    expect(itemGroupService.createItemGroup).toHaveBeenCalledWith({parent_id: '2', code: 'xy', name: 'n', expense_on_purchase: 0, expense_account_id: '0', income_account_id: '0', cost_account_id: '0', cost_method_id: ''})
     w.unmount()
   })
 
@@ -81,7 +84,7 @@ describe('ItemGroupEditDialog', () => {
     await choose(f.parent, '4')
     await w2.find('form').trigger('submit')
     await flushPromises()
-    expect(itemGroupService.updateItemGroup).toHaveBeenCalledWith({id: '2', item_group: {parent_id: '4', code: '2', name: 'Group 2', expense_on_purchase: 0, expense_account_id: '0', income_account_id: '0', cost_account_id: '0'}})
+    expect(itemGroupService.updateItemGroup).toHaveBeenCalledWith({id: '2', item_group: {parent_id: '4', code: '2', name: 'Group 2', expense_on_purchase: 0, expense_account_id: '0', income_account_id: '0', cost_account_id: '0', cost_method_id: ''}})
     expect(w2.emitted('saved')![0]).toEqual(['2'])
     w2.unmount()
   })
@@ -156,7 +159,7 @@ describe('ItemGroupEditDialog', () => {
     await flushPromises()
     expect((w2.find('[data-test=expense-on-purchase]').element as HTMLSelectElement).value).toBe('no')
     expect(pickerLabel(w2.find('[data-test=expense-account]'))).toBe('41')
-    expect(w2.findAll('.hint')).toHaveLength(0)
+    expect(w2.findAll('.hint').map((h) => h.text())).toEqual(['effective: Average'])
     await w2.find('form').trigger('submit')
     await flushPromises()
     expect(vi.mocked(itemGroupService.updateItemGroup).mock.calls[0]![0].item_group).toMatchObject({expense_on_purchase: ExpenseOnPurchase.EXPENSE_ON_PURCHASE_NO, expense_account_id: '10'})
@@ -164,9 +167,9 @@ describe('ItemGroupEditDialog', () => {
 
     const w3 = mountDialog({group: group('5', '0', 0, {expense_on_purchase_effective: true, expense_account_effective: {id: '10', full_code: '4~1', name: 'x'}})})
     await flushPromises()
-    expect(w3.findAll('.hint').map((h) => h.text())).toEqual(['effective: Yes', 'inherited: 4:1'])
+    expect(w3.findAll('.hint').map((h) => h.text())).toEqual(['effective: Yes', 'inherited: 4:1', 'effective: Average'])
     await w3.find('[data-test=expense-on-purchase]').setValue('no')
-    expect(w3.findAll('.hint').map((h) => h.text())).toEqual(['inherited: 4:1'])
+    expect(w3.findAll('.hint').map((h) => h.text())).toEqual(['inherited: 4:1', 'effective: Average'])
     w3.unmount()
   })
 
@@ -234,12 +237,56 @@ describe('ItemGroupEditDialog', () => {
     w.unmount()
   })
 
+  it('sends the cost method, prefills it on edit and shows the effective value while inheriting', async () => {
+    const w = mountDialog()
+    await flushPromises()
+    const method = w.find('[data-test=cost-method]')
+    expect((method.element as HTMLSelectElement).value).toBe('')
+    expect(method.findAll('option').map((o) => o.text())).toEqual(['Inherit', 'Average', 'FIFO'])
+    expect(w.findAll('.hint')).toHaveLength(0)
+    await method.setValue('fifo')
+    await fields(w).code.setValue('G')
+    await fields(w).name.setValue('n')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(vi.mocked(itemGroupService.createItemGroup).mock.calls[0]![0].cost_method_id).toBe('fifo')
+    w.unmount()
+
+    const w2 = mountDialog({group: group('4', '0', 0, {cost_method_id: 'average', cost_method_effective_id: 'average'})})
+    await flushPromises()
+    expect((w2.find('[data-test=cost-method]').element as HTMLSelectElement).value).toBe('average')
+    expect(w2.findAll('.hint').map((h) => h.text())).toEqual(['effective: No'])
+    await w2.find('[data-test=cost-method]').setValue('')
+    expect(w2.findAll('.hint').map((h) => h.text())).toEqual(['effective: No', 'effective: Average'])
+    await w2.find('form').trigger('submit')
+    await flushPromises()
+    expect(vi.mocked(itemGroupService.updateItemGroup).mock.calls[0]![0].item_group).toMatchObject({cost_method_id: ''})
+    w2.unmount()
+
+    const w3 = mountDialog({group: group('5', '0', 0, {cost_method_id: '', cost_method_effective_id: 'fifo'})})
+    await flushPromises()
+    expect(w3.findAll('.hint').map((h) => h.text())).toContain('effective: FIFO')
+    w3.unmount()
+  })
+
+  it('shows the violation of the cost method at its field', async () => {
+    vi.mocked(itemGroupService.updateItemGroup).mockResolvedValue({item_group: undefined, violations: [
+      {field: 'cost_method_id', key: 'error.item_group_cost_method_invalid', params: {}, message: 'raw'},
+    ]})
+    const w = mountDialog({group: group('2', '1', 1)})
+    await flushPromises()
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(w.find('[data-test=cost-method]').attributes('aria-invalid')).toBe('true')
+    w.unmount()
+  })
+
   it('explains every field with a tooltip', () => {
     const w = mountDialog()
     const tips = w.findAll('.field').map((f) => f.attributes('title'))
-    expect(tips).toHaveLength(8)
+    expect(tips).toHaveLength(9)
     expect(tips.every((t) => !!t && !t.startsWith('item_groups.'))).toBe(true)
-    expect(new Set(tips).size).toBe(8)
+    expect(new Set(tips).size).toBe(9)
     w.unmount()
   })
 

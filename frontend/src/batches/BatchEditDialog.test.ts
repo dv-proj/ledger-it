@@ -6,7 +6,7 @@ import type {Account} from '@/api/gen/account'
 import type {Batch} from '@/api/gen/batch'
 import type {Violation} from '@/api/gen/common'
 import type {AnalyticSet} from '@/api/gen/analytic'
-import {accountService, batchService, databaseService, itemService, locationService} from '@/api/rpc'
+import {accountService, batchService, databaseService, itemLotService, itemService, locationService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {toStamp} from '@/format/datetime'
 import {setLanguage} from '@/i18n'
@@ -22,6 +22,7 @@ vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   batchService: {listOperations: vi.fn(), saveBatch: vi.fn(), postBatch: vi.fn(), unpostBatch: vi.fn()},
   itemService: {listItems: vi.fn()},
+  itemLotService: {listItemLots: vi.fn()},
   locationService: {listLocations: vi.fn()},
 }))
 
@@ -36,7 +37,7 @@ const rows = (w: VueWrapper) => w.findAll('tbody tr.line')
 const buttons = (w: VueWrapper) => w.findAll('footer .btn').map((b) => b.text())
 const v = (field: string, key: string, params: Record<string, string> = {}): Violation => ({field, key, params, message: key})
 // Отправляемая строка без места хранения, номенклатуры и количества
-const stockless = (accountId: string, amount: string, analyticSetId: string) => ({account_id: accountId, amount, analytic_set_id: analyticSetId, location_id: '0', item_id: '0', qty: '0', note: ''})
+const stockless = (accountId: string, amount: string, analyticSetId: string) => ({account_id: accountId, amount, analytic_set_id: analyticSetId, location_id: '0', item_id: '0', qty: '0', note: '', item_lot_id: '0'})
 
 // Ячейка счета строки и выбор счета по полному коду ('' - очистить)
 const acctCell = (w: VueWrapper, i: number) => rows(w)[i]!.find('[data-test=account]')
@@ -51,9 +52,9 @@ async function fill(w: VueWrapper, index: number, code: string, side: 'debit' | 
 describe('BatchEditDialog', () => {
   it('has resizable columns with a fixed delete column', async () => {
     const w = await mountDialog()
-    expect(w.findAll('thead th.resizable')).toHaveLength(11)
-    expect(w.findAll('thead .col-resizer')).toHaveLength(11)
-    expect(w.findAll('colgroup col')).toHaveLength(12)
+    expect(w.findAll('thead th.resizable')).toHaveLength(12)
+    expect(w.findAll('thead .col-resizer')).toHaveLength(12)
+    expect(w.findAll('colgroup col')).toHaveLength(13)
     expect(w.find('thead th.del').find('.col-resizer').exists()).toBe(false)
   })
 
@@ -65,6 +66,7 @@ describe('BatchEditDialog', () => {
     vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'other', label: 'Other', is_auto: false}, {id: 'general', label: 'General operation', is_auto: false}]})
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: locationList})
     vi.mocked(itemService.listItems).mockResolvedValue({items: itemList})
+    vi.mocked(itemLotService.listItemLots).mockResolvedValue({item_lots: []})
     await useEnums().load()
     setLanguage('en_US')
     useDialogs().closeMessage()
@@ -273,7 +275,7 @@ describe('BatchEditDialog', () => {
     expect(rows(w)).toHaveLength(2)
     expect(w.findAll('tbody input')).toHaveLength(0)
     expect(w.findAll('.head input').every((i) => i.attributes('readonly') !== undefined)).toBe(true)
-    expect(rows(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['10:01', 'Cash', 'USD', '10,50', '', '', '', '', '', '', '', ''])
+    expect(rows(w)[0]!.findAll('td').map((c) => c.text())).toEqual(['10:01', 'Cash', 'USD', '10,50', '', '', '', '', '', '', '', '', ''])
     // F9 и Ctrl+Enter в режиме просмотра ничего не делают
     await w.find('.batch-form').trigger('keydown', {key: 'F9'})
     await w.find('.batch-form').trigger('keydown', {key: 'Enter', ctrlKey: true})
@@ -282,7 +284,7 @@ describe('BatchEditDialog', () => {
     expect(batchService.postBatch).not.toHaveBeenCalled()
 
     vi.mocked(batchService.unpostBatch).mockResolvedValue({
-      batch: batch('7', {lines: [...batch('7').lines, {id: '3', account_id: '3', account_full_code: '10~02', account_name: 'Som', currency: {id: 'UZS', symbol: '', name: 'Som', denom: 1}, amount: '5', analytic_set: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: ''}]}),
+      batch: batch('7', {lines: [...batch('7').lines, {id: '3', account_id: '3', account_full_code: '10~02', account_name: 'Som', currency: {id: 'UZS', symbol: '', name: 'Som', denom: 1}, amount: '5', analytic_set: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: false, note: '', item_lot_id: '0'}]}),
       violations: [],
     })
     await w.find('.batch-form').trigger('keydown', {key: 'F9', shiftKey: true})
@@ -459,12 +461,12 @@ describe('BatchEditDialog', () => {
       return vi.mocked(batchService.saveBatch).mock.calls[0]![0].lines
     }
 
-    it('orders the columns: the account columns, then analytic set, warehouse, item, qty and unit', async () => {
+    it('orders the columns: the account columns, then analytic set, warehouse, item, qty, unit and lot', async () => {
       const w = await mountDialog()
       expect(w.findAll('thead th').map((h) => h.text())).toEqual(
-        ['Account', 'Account name', 'Currency', 'Debit (income)', 'Credit (expense)', 'Analytics', 'Warehouse', 'Item/service', 'Qty', 'Unit', 'Note', ''],
+        ['Account', 'Account name', 'Currency', 'Debit (income)', 'Credit (expense)', 'Analytics', 'Warehouse', 'Item/service', 'Qty', 'Unit', 'Lot', 'Note', ''],
       )
-      expect(rows(w)[0]!.findAll('td')).toHaveLength(12)
+      expect(rows(w)[0]!.findAll('td')).toHaveLength(13)
     })
 
     it('edits and sends the line note; a posted operation shows it read-only', async () => {
@@ -549,9 +551,9 @@ describe('BatchEditDialog', () => {
     it('shows the saved location, item, quantity and unit in the editor (quantity by the unit denom)', async () => {
       const milk = {id: '5', sku: 'M-1', name: 'Milk', group_full_code: 'FOOD~DAIRY', type: {id: 'item', label: 'item'}, unit: {id: 'u5', code: 'l', name: 'l', denom: 1000}}
       const lines = [
-        {...line('1', '2', '10~01', '1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '1500', account_is_trading: false, note: ''},
-        {...line('2', '4', '20', '-1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '-1500', account_is_trading: false, note: ''},
-        {...line('3', '4', '20', '0'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '0', account_is_trading: false, note: ''},
+        {...line('1', '2', '10~01', '1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '1500', account_is_trading: false, note: '', item_lot_id: '0'},
+        {...line('2', '4', '20', '-1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '-1500', account_is_trading: false, note: '', item_lot_id: '0'},
+        {...line('3', '4', '20', '0'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '0', account_is_trading: false, note: '', item_lot_id: '0'},
       ]
       const w = await mountDialog(batch('7', {lines}))
       expect([0, 1, 2].map((i) => (cell(w, i, 'qty').element as HTMLInputElement).value)).toEqual(['1,500', '-1,500', ''])
@@ -562,7 +564,7 @@ describe('BatchEditDialog', () => {
 
     it('shows the stock fields as text in a posted operation', async () => {
       const milk = {id: '5', sku: 'M-1', name: 'Milk', group_full_code: 'FOOD~DAIRY', type: {id: 'item', label: 'item'}, unit: {id: 'u5', code: 'l', name: 'l', denom: 1000}}
-      const lines = [{...line('1', '2', '10~01', '1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '1500', account_is_trading: false, note: ''}]
+      const lines = [{...line('1', '2', '10~01', '1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '1500', account_is_trading: false, note: '', item_lot_id: '0'}]
       const w = await mountDialog(batch('7', {posted: true, lines}))
       expect(w.findAll('tbody input')).toHaveLength(0)
       expect(rows(w)[0]!.findAll('td').slice(6, 10).map((c) => c.text())).toEqual(['W1 Main warehouse', 'FOOD:DAIRY / Milk', '1,500', 'l'])
@@ -617,6 +619,175 @@ describe('BatchEditDialog', () => {
       await w.find('.batch-form').trigger('keydown', {key: 'Enter', ctrlKey: true, shiftKey: true})
       await flushPromises()
       expect(w.find('.errors').text()).toBe('Not enough stock of Milk in W1: the balance cannot become negative.')
+    })
+  })
+
+  describe('lot column', () => {
+    const milk = {id: '5', sku: 'M-1', name: 'Milk', group_full_code: 'FOOD~DAIRY', type: {id: 'item', label: 'item'}, unit: {id: 'u5', code: 'l', name: 'l', denom: 1000}}
+    const lotLine = (lotId: string) => ({
+      ...line('1', '2', '10~01', '-1050'), location: {id: '1', code: 'W1', name: 'Main warehouse'}, item: milk, qty: '-1500', item_lot_id: lotId,
+    })
+
+    it('shows the lot number of a posted line read-only', async () => {
+      const w = await mountDialog(batch('7', {posted: true, lines: [lotLine('12')]}))
+      expect(rows(w)[0]!.find('[data-test=lot]').text()).toBe('№12')
+    })
+
+    // Кофе (id 9) - номенклатура с оценкой FIFO; партии 31 и 12 - в порядке ответа сервера (сначала новые)
+    const coffee = {...itemList[1]!, id: '9', name: 'Coffee', cost_method_effective_id: 'fifo'}
+    const lotOf = (id: string, date: string, qty: string, amount: string, batchId: string, notes: string) => ({
+      id, item: {id: '9', sku: '', name: 'Coffee', group_full_code: 'OFFICE'}, unit: {id: 'u9', code: 'pcs', name: 'pcs', denom: 1}, date_time: date,
+      batch_id: batchId, batch_date_time: date, operation: {id: 'general', label: 'General operation', is_auto: false}, batch_notes: notes, posted: true,
+      qty, amount, currency: {id: 'USD', denom: 100, symbol: '$'},
+    })
+    const lots = [lotOf('31', '20261102100000', '4', '4000', '70', 'Second'), lotOf('12', '20261101100000', '2', '1500', '60', 'First')]
+    const lotCell = (w: VueWrapper, i: number) => rows(w)[i]!.find('[data-test=lot]')
+    const mountFIFO = async (b?: Batch) => {
+      vi.mocked(itemService.listItems).mockResolvedValue({items: [...itemList, coffee]})
+      vi.mocked(itemLotService.listItemLots).mockResolvedValue({item_lots: lots})
+      return mountDialog(b)
+    }
+    const fillStock = async (w: VueWrapper, item: string, qty: string) => {
+      await fill(w, 0, '10:01', 'credit', '5')
+      await choose(rows(w)[0]!.find('[data-test=location]'), '1')
+      await choose(rows(w)[0]!.find('[data-test=item]'), item)
+      await rows(w)[0]!.find('[data-test=qty]').setValue(qty)
+      await flushPromises()
+    }
+    const savedLines = async (w: VueWrapper, response = batch('9')) => {
+      vi.mocked(batchService.saveBatch).mockResolvedValue({batch: response, violations: []})
+      await w.find('footer .btn').trigger('click')
+      await flushPromises()
+      return vi.mocked(batchService.saveBatch).mock.calls.at(-1)![0].lines
+    }
+
+    it('enables the lot picker only for a FIFO item and offers its lots newest first with stock and source', async () => {
+      const w = await mountFIFO()
+      expect(lotCell(w, 0).attributes('disabled')).toBeDefined()
+      await fillStock(w, '6', '-1')
+      expect(lotCell(w, 0).attributes('disabled')).toBeDefined()
+      expect(itemLotService.listItemLots).not.toHaveBeenCalled()
+      await choose(rows(w)[0]!.find('[data-test=item]'), '9')
+      await flushPromises()
+      expect(lotCell(w, 0).attributes('disabled')).toBeUndefined()
+      // остаток партий считается по складу строки (склад 1)
+      expect(itemLotService.listItemLots).toHaveBeenCalledWith({item_ids: ['9'], operation_ids: [], newest_first: true, location_id: '1'})
+      await openPicker(lotCell(w, 0))
+      // время партии показывается в местном часовом поясе: проверяется без него; тип операции - название из справочника
+      // перечислений (здесь он не загружен, показывается код)
+      const options = pickerOptions().map((o) => o.replace(/\d{2}:\d{2}/g, 'hh:mm'))
+      expect(options).toEqual([
+        '— not set —',
+        '№31 02.11.2026 hh:mm4 pcs / 40,00 $ · general №70 02.11.2026 hh:mm Second',
+        '№12 01.11.2026 hh:mm2 pcs / 15,00 $ · general №60 01.11.2026 hh:mm First',
+      ])
+    })
+
+    it('shows no remaining stock in the lot options while the line has no location and reloads them for a chosen location', async () => {
+      const w = await mountFIFO()
+      await fill(w, 0, '10:01', 'credit', '5')
+      await choose(rows(w)[0]!.find('[data-test=item]'), '9')
+      await flushPromises()
+      expect(itemLotService.listItemLots).toHaveBeenLastCalledWith({item_ids: ['9'], operation_ids: [], newest_first: true, location_id: '0'})
+      await openPicker(lotCell(w, 0))
+      expect(pickerOptions().map((o) => o.replace(/\d{2}:\d{2}/g, 'hh:mm'))).toEqual([
+        '— not set —', '№31 02.11.2026 hh:mmgeneral №70 02.11.2026 hh:mm Second', '№12 01.11.2026 hh:mmgeneral №60 01.11.2026 hh:mm First',
+      ])
+      document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))
+      await choose(rows(w)[0]!.find('[data-test=location]'), '1')
+      await flushPromises()
+      expect(itemLotService.listItemLots).toHaveBeenLastCalledWith({item_ids: ['9'], operation_ids: [], newest_first: true, location_id: '1'})
+    })
+
+    it('sends the chosen lot; changing the item clears it', async () => {
+      const w = await mountFIFO()
+      await fillStock(w, '9', '-1')
+      await choose(lotCell(w, 0), '12')
+      expect(pickerLabel(lotCell(w, 0))).toMatch(/^№12 01\.11\.2026 /)
+      expect((await savedLines(w))[0]).toEqual({...stockless('2', '-500', '0'), location_id: '1', item_id: '9', qty: '-1', item_lot_id: '12'})
+      await choose(rows(w)[0]!.find('[data-test=item]'), '6')
+      expect((await savedLines(w))[0]!.item_lot_id).toBe('0')
+    })
+
+    it('sends a FIFO receipt without a lot as 0 and keeps the line as entered after the save', async () => {
+      const w = await mountFIFO()
+      await fillStock(w, '9', '2')
+      expect(pickerLabel(lotCell(w, 0))).toBe('— not set —')
+      expect((await savedLines(w))[0]!.item_lot_id).toBe('0')
+      expect(pickerLabel(lotCell(w, 0))).toBe('— not set —')
+    })
+
+    it('"..." opens the lots of the line item and puts the picked lot into the line', async () => {
+      const w = await mountFIFO()
+      await fillStock(w, '9', '-1')
+      const dialogs = useDialogs()
+      await pressBrowse(lotCell(w, 0))
+      // параметры окна: номенклатура и склад строки; операция еще не сохранена - партию создать нельзя
+      expect(dialogs.pickers.value.map((p) => [p.kind, JSON.parse(p.context ?? '{}')])).toEqual([['itemLots', {itemId: '9', locationId: '1', batchId: ''}]])
+      dialogs.finishPick(dialogs.pickers.value[0]!.key, '31')
+      await flushPromises()
+      expect(pickerLabel(lotCell(w, 0))).toMatch(/^№31 02\.11\.2026 /)
+    })
+
+    it('passes the saved batch id to the lots window so a lot of this batch can be created there', async () => {
+      const w = await mountFIFO(batch('9', {lines: [{...lotLine('0'), item: {...milk, id: '9', name: 'Coffee'}, qty: '-1'}]}))
+      const dialogs = useDialogs()
+      await pressBrowse(lotCell(w, 0))
+      expect(dialogs.pickers.value.map((p) => JSON.parse(p.context ?? '{}'))).toEqual([{itemId: '9', locationId: '1', batchId: '9'}])
+      // созданная в окне партия выбирается в строку
+      dialogs.finishPick(dialogs.pickers.value[0]!.key, '55')
+      await flushPromises()
+      expect(pickerLabel(lotCell(w, 0))).toBe('№55')
+    })
+
+    describe('automatic lot creation checkbox', () => {
+      const checkbox = (w: VueWrapper) => w.find('[data-test=create-lots]')
+
+      it('is off by default, is not stored and is sent with the save request', async () => {
+        const w = await mountFIFO()
+        expect(checkbox(w).exists()).toBe(true)
+        expect((checkbox(w).element as HTMLInputElement).checked).toBe(false)
+        await fillStock(w, '9', '2')
+        vi.mocked(batchService.saveBatch).mockResolvedValue({batch: batch('9'), violations: []})
+        await w.find('footer .btn').trigger('click')
+        await flushPromises()
+        expect(vi.mocked(batchService.saveBatch).mock.calls.at(-1)![0].create_lots).toBe(false)
+        await checkbox(w).setValue(true)
+        await w.find('footer .btn').trigger('click')
+        await flushPromises()
+        expect(vi.mocked(batchService.saveBatch).mock.calls.at(-1)![0].create_lots).toBe(true)
+        // новое окно начинает с выключенного флажка
+        const second = await mountFIFO()
+        expect((checkbox(second).element as HTMLInputElement).checked).toBe(false)
+      })
+
+      it('puts the lots created by the save into the lot cells', async () => {
+        const w = await mountFIFO()
+        await fillStock(w, '9', '2')
+        await checkbox(w).setValue(true)
+        expect(pickerLabel(lotCell(w, 0))).toBe('— not set —')
+        const saved = batch('9', {lines: [{...lotLine('77'), item: {...milk, id: '9', name: 'Coffee'}, qty: '2'}]})
+        vi.mocked(batchService.saveBatch).mockResolvedValue({batch: saved, violations: []})
+        await w.find('footer .btn').trigger('click')
+        await flushPromises()
+        expect(pickerLabel(lotCell(w, 0))).toBe('№77')
+        // партии номенклатуры перечитаны
+        expect(itemLotService.listItemLots).toHaveBeenLastCalledWith({item_ids: ['9'], operation_ids: [], newest_first: true, location_id: '1'})
+      })
+
+      it('is hidden for a posted batch', async () => {
+        const w = await mountDialog(batch('7', {posted: true, lines: [lotLine('12')]}))
+        expect(checkbox(w).exists()).toBe(false)
+      })
+    })
+
+    it('shows lot violations at the lot cell', async () => {
+      const w = await mountFIFO()
+      await fillStock(w, '9', '-1')
+      vi.mocked(batchService.saveBatch).mockResolvedValue({batch: undefined, violations: [v('lines[0].item_lot_id', 'error.item_lot_required', {item: 'Coffee', location: 'W1'})]})
+      await w.find('footer .btn').trigger('click')
+      await flushPromises()
+      expect(rows(w)[0]!.find('.cell-error').text()).toContain('choose a lot')
     })
   })
 

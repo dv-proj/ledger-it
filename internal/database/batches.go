@@ -100,7 +100,7 @@ func loadBatches(ctx context.Context, q rowsQueryer, where string, args ...any) 
 	        c.id, c.symbol, c.name, c.denom, t.amount, `+analyticSetRefCols("t.analytic_set_id")+`,
 	        t.location_id, loc.code, loc.name, t.item_id, itm.sku, itm.name, ig.full_code, ity.id, ity.label,
 	        un.id, un.code, un.name, un.denom, t.qty,
-	        COALESCE(`+isTradingAccount+`, 0), t.note
+	        COALESCE(`+isTradingAccount+`, 0), t.note, ifnull(t.item_lot_id, 0)
 	FROM ledger_trans t
 	LEFT JOIN ledger_accounts a ON a.id = t.ledger_account_id
 	LEFT JOIN currency c ON c.id = a.currency_id
@@ -129,7 +129,7 @@ func loadBatches(ctx context.Context, q rowsQueryer, where string, args ...any) 
 		if err = lines.Scan(&batchID, &l.ID, &account, &fullCode, &accName, &curID, &curSy, &curName, &denom,
 			&l.Amount, &set.id, &set.code, &set.name, &ref.location, &ref.locCode, &ref.locName, &ref.item, &ref.sku,
 			&ref.itemName, &ref.group, &ref.typeID, &ref.typeLabel, &ref.unit, &ref.unitCode, &ref.unitName, &ref.unitDenom,
-			&l.Qty, &l.AccountIsTrading, &l.Note); err != nil {
+			&l.Qty, &l.AccountIsTrading, &l.Note, &l.Lot); err != nil {
 			return nil, fmt.Errorf("scan batch line: %w", err)
 		}
 		l.AccountID = ledger.AccountID(account.Int64)
@@ -211,7 +211,11 @@ func loadBatch(ctx context.Context, q rowsQueryer, id ledger.BatchID) (ledger.Ba
 
 // SaveBatch создает (id = 0) или изменяет непроведенную операцию в одной транзакции. Полнота и баланс
 // не проверяются: проводки сохраняются как есть (без счета и с нулевой суммой отбрасываются, без счета
-// с ненулевой суммой - черновые строки с NULL вместо счета) и заменяют прежние целиком. Возвращает
+// с ненулевой суммой - черновые строки с NULL вместо счета) и заменяют прежние целиком. Партии FIFO строк хранятся
+// ровно так, как их ввел пользователь: выбранная партия должна существовать и принадлежать номенклатуре строки
+// (нарушения на поле lines[i].item_lot_id); партии сохранение не подставляет и не меняет строки, кроме запроса
+// in.CreateLots: тогда перед записью строк каждой приходной строке FIFO без партии создается новая партия (по
+// одной на строку; только у ручной операции general). Возвращает
 // только структурные нарушения (дата, неизвестные тип операции, счета, набор аналитикы, номенклатура и места
 // хранения, виртуальный счет в проводке, автоматический тип операции), ничего не сохраняя. Операция
 // автоматического типа (разноска обмена валюты) обычным сохранением не создается и не меняется - нарушение.
@@ -244,26 +248,47 @@ func saveBatchTx(ctx context.Context, tx *sql.Tx, in ledger.BatchInput) (ledger.
 		in.OperationID = ledger.General
 	}
 	lines := in.StoredLines()
+	if in.CreateLots && in.OperationID != ledger.General {
+		return ledger.Batch{}, []ledger.Violation{ledger.ItemLotBatchNotGeneral(ledger.FieldBatchOperationID, in.ID)}, nil
+	}
 	if vs, err := batchViolations(ctx, tx, in, lines); err != nil || len(vs) > 0 {
 		return ledger.Batch{}, vs, err
 	}
-	id, err := writeBatch(ctx, tx, in, lines)
-	if err != nil {
-		return ledger.Batch{}, nil, err
+	id, vs, err := writeBatch(ctx, tx, in, lines, false)
+	if err != nil || len(vs) > 0 {
+		return ledger.Batch{}, vs, err
 	}
 	batch, err := loadBatch(ctx, tx, id)
 	return batch, nil, err
 }
 
-// writeBatch записывает заголовок операции (новый при in.ID == 0, иначе обновляет) и заменяет проводки
-// на lines; возвращает id операции.
-func writeBatch(ctx context.Context, tx *sql.Tx, in ledger.BatchInput, lines []ledger.IndexedLine) (ledger.BatchID, error) {
+// writeBatch записывает заголовок операции (новый при in.ID == 0, иначе обновляет) и заменяет проводки на lines.
+// Партии FIFO строк проверяются (planBatchLots: партия существует и принадлежит номенклатуре строки) и пишутся как
+// заданы; при in.CreateLots приходам FIFO без партии создаются новые партии этой операции, а при create (строки
+// документа) - и зеркальный «сразу в расход» берет партию своего прихода. Возвращает id операции или нарушения партий строк
+// (тогда изменения откатывает вызывающий).
+func writeBatch(ctx context.Context, tx *sql.Tx, in ledger.BatchInput, lines []ledger.IndexedLine,
+	create bool) (ledger.BatchID, []ledger.Violation, error) {
+	mode := ledger.LotsAsEntered
+	switch {
+	case create:
+		mode = ledger.LotsForDocument
+	case in.CreateLots:
+		mode = ledger.LotsForReceipts
+	}
+	plan, vs, err := planBatchLots(ctx, tx, lines, mode)
+	if err != nil || len(vs) > 0 {
+		return 0, vs, err
+	}
 	id, err := writeBatchHeader(ctx, tx, in)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
+	}
+	if lines, err = applyLotPlan(ctx, tx, id, plan); err != nil {
+		return 0, nil, err
 	}
 	for _, l := range lines {
-		var account, analyticSet, location, item any // NULL для строки без счета, набора аналитик, места и номенклатуры
+		var account, analyticSet, location, item, lot any // NULL для строки без счета, набора аналитик, места, номенклатуры и партии
 		if l.AccountID != 0 {
 			account = int64(l.AccountID)
 		}
@@ -276,16 +301,19 @@ func writeBatch(ctx context.Context, tx *sql.Tx, in ledger.BatchInput, lines []l
 		if l.ItemID != 0 {
 			item = int64(l.ItemID)
 		}
+		if l.LotID != 0 {
+			lot = int64(l.LotID)
+		}
 		if _, err = tx.ExecContext(ctx,
 			// Валюта строки - валюта счета (NULL у строки без счета): ее сверяет составной внешний ключ.
 			`INSERT INTO ledger_trans (ledger_batch_id, ledger_account_id, amount, analytic_set_id, currency_id,
-			   location_id, item_id, qty, note)
-			 VALUES (?, ?, ?, ?, (SELECT currency_id FROM ledger_accounts WHERE id = ?), ?, ?, ?, ?)`,
-			int64(id), account, int64(l.Amount), analyticSet, account, location, item, int64(l.Qty), l.Note); err != nil {
-			return 0, fmt.Errorf("insert batch line: %w", err)
+			   location_id, item_id, qty, note, item_lot_id)
+			 VALUES (?, ?, ?, ?, (SELECT currency_id FROM ledger_accounts WHERE id = ?), ?, ?, ?, ?, ?)`,
+			int64(id), account, int64(l.Amount), analyticSet, account, location, item, int64(l.Qty), l.Note, lot); err != nil {
+			return 0, nil, fmt.Errorf("insert batch line: %w", err)
 		}
 	}
-	return id, nil
+	return id, nil, nil
 }
 
 // writeBatchHeader вставляет заголовок новой операции (in.ID == 0) либо обновляет заголовок существующей
@@ -435,7 +463,8 @@ func knownID[K ~int64](ctx context.Context, q queryer, known map[K]bool, query s
 	return ok, nil
 }
 
-// DeleteBatch удаляет непроведенную операцию вместе с проводками. Операция автоматического типа удалению
+// DeleteBatch удаляет непроведенную операцию вместе с проводками и созданными ею партиями FIFO; если на ее партию
+// ссылается строка другой операции - нарушение error.item_lot_used. Операция автоматического типа удалению
 // этим методом не подлежит - нарушение. Проведенная операция - нарушение BatchPosted, неизвестный id - ErrBatchNotFound.
 func (s *Service) DeleteBatch(ctx context.Context, id ledger.BatchID) ([]ledger.Violation, error) {
 	return inTxVs(ctx, s, "batch delete", func(tx *sql.Tx) ([]ledger.Violation, error) {
@@ -448,6 +477,9 @@ func (s *Service) DeleteBatch(ctx context.Context, id ledger.BatchID) ([]ledger.
 		}
 		if h.Posted {
 			return []ledger.Violation{ledger.BatchPosted(id)}, nil
+		}
+		if vs, uerr := lotsUsedByOthers(ctx, tx, id); uerr != nil || len(vs) > 0 {
+			return vs, uerr
 		}
 		if _, err = tx.ExecContext(ctx, `DELETE FROM ledger_batch WHERE id = ?`, int64(id)); err != nil {
 			return nil, fmt.Errorf("delete batch: %w", err)

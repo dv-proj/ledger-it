@@ -136,6 +136,13 @@ export interface BatchLine {
   account_is_trading: boolean;
   /** Примечание проводки (ledger_trans.note); пусто - нет. */
   note: string;
+  /**
+   * Партия FIFO проводки (ledger_trans.item_lot_id, номер партии); 0 - нет (номенклатура со средней оценкой, строка без
+   * номенклатуры или партия не выбрана). Задается до проведения: у ручной операции - пользователем (выбор партии, явное
+   * создание партии в ItemLotService или флаг create_lots сохранения), у документа - при создании строк; проведение
+   * ее не меняет.
+   */
+  item_lot_id: string;
 }
 
 /**
@@ -188,6 +195,12 @@ export interface BatchLineInput {
   qty: string;
   /** Примечание проводки (ledger_trans.note); пусто - нет. */
   note: string;
+  /**
+   * Партия FIFO строки (ItemLotService.ListItemLots); 0 - не выбрана. Партия должна существовать и принадлежать
+   * номенклатуре строки (иначе нарушение на поле lines[i].item_lot_id); сохранение хранит ее как есть. Расход и
+   * переоценка FIFO без партии, приход без партии не проводятся.
+   */
+  item_lot_id: string;
 }
 
 /** BatchInput - значения операции при сохранении; строки заменяют прежние целиком. */
@@ -200,6 +213,13 @@ export interface BatchInput {
   /** Тип операции; пусто - "general". */
   operation_id: string;
   lines: BatchLineInput[];
+  /**
+   * Создать партии при сохранении (в БД не хранится): перед записью строк каждой приходной строке (qty > 0)
+   * FIFO-номенклатуры со складом и счетом без партии создается новая партия этой операции (одна на строку) и строка
+   * записывается с ней; остальные строки не меняются. Без флага сохранение строк не меняет. Только для операции general
+   * (иначе нарушение "operation_id", error.item_lot_batch_not_general).
+   */
+  create_lots: boolean;
 }
 
 export interface BatchIdRequest {
@@ -407,6 +427,11 @@ export const BatchLine: MessageFns<BatchLine> = {
         ? globalThis.Boolean(object.account_is_trading)
         : false,
       note: isSet(object.note) ? globalThis.String(object.note) : "",
+      item_lot_id: isSet(object.itemLotId)
+        ? globalThis.String(object.itemLotId)
+        : isSet(object.item_lot_id)
+        ? globalThis.String(object.item_lot_id)
+        : "0",
     };
   },
 
@@ -447,6 +472,9 @@ export const BatchLine: MessageFns<BatchLine> = {
     }
     if (message.note !== "") {
       obj.note = message.note;
+    }
+    if (message.item_lot_id !== "0") {
+      obj.itemLotId = message.item_lot_id;
     }
     return obj;
   },
@@ -584,6 +612,11 @@ export const BatchLineInput: MessageFns<BatchLineInput> = {
         : "0",
       qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
       note: isSet(object.note) ? globalThis.String(object.note) : "",
+      item_lot_id: isSet(object.itemLotId)
+        ? globalThis.String(object.itemLotId)
+        : isSet(object.item_lot_id)
+        ? globalThis.String(object.item_lot_id)
+        : "0",
     };
   },
 
@@ -610,6 +643,9 @@ export const BatchLineInput: MessageFns<BatchLineInput> = {
     if (message.note !== "") {
       obj.note = message.note;
     }
+    if (message.item_lot_id !== "0") {
+      obj.itemLotId = message.item_lot_id;
+    }
     return obj;
   },
 };
@@ -632,6 +668,11 @@ export const BatchInput: MessageFns<BatchInput> = {
       lines: globalThis.Array.isArray(object?.lines)
         ? object.lines.map((e: any) => BatchLineInput.fromJSON(e))
         : [],
+      create_lots: isSet(object.createLots)
+        ? globalThis.Boolean(object.createLots)
+        : isSet(object.create_lots)
+        ? globalThis.Boolean(object.create_lots)
+        : false,
     };
   },
 
@@ -651,6 +692,9 @@ export const BatchInput: MessageFns<BatchInput> = {
     }
     if (message.lines?.length) {
       obj.lines = message.lines.map((e) => BatchLineInput.toJSON(e));
+    }
+    if (message.create_lots !== false) {
+      obj.createLots = message.create_lots;
     }
     return obj;
   },

@@ -112,20 +112,30 @@ func seedTestInvent(ctx context.Context, svc *Service, accounts map[string]tdAcc
 		return err
 	}
 	for _, j := range testInvents() {
-		in, ierr := j.input(refs, accounts, analyticSets, first, params)
-		if ierr != nil {
-			return ierr
+		if err = seedTestInventJournal(ctx, svc, refs, accounts, analyticSets, j, first, params); err != nil {
+			return err
 		}
-		saved, vs, cerr := svc.CreateInventJournal(ctx, in)
-		if cerr != nil || len(vs) > 0 {
-			return seedFailure("seed test invent journal "+j.noteKey, vs, cerr)
-		}
-		if !j.posted {
-			continue
-		}
-		if _, vs, cerr = svc.PostInventJournal(ctx, saved.ID); cerr != nil || len(vs) > 0 {
-			return seedFailure("post test invent journal "+j.noteKey, vs, cerr)
-		}
+	}
+	return nil
+}
+
+// seedTestInventJournal создает тестовый складской журнал j через CreateInventJournal и, если он разнесенный, разносит
+// его (PostInventJournal).
+func seedTestInventJournal(ctx context.Context, svc *Service, refs tdInventRefs, accounts map[string]tdAccount,
+	analyticSets map[string]ledger.AnalyticSetID, j tdInvent, first time.Time, params CreateParams) error {
+	in, err := j.input(refs, accounts, analyticSets, first, params)
+	if err != nil {
+		return err
+	}
+	saved, vs, err := svc.CreateInventJournal(ctx, in)
+	if err != nil || len(vs) > 0 {
+		return seedFailure("seed test invent journal "+j.noteKey, vs, err)
+	}
+	if !j.posted {
+		return nil
+	}
+	if _, vs, err = svc.PostInventJournal(ctx, saved.ID); err != nil || len(vs) > 0 {
+		return seedFailure("post test invent journal "+j.noteKey, vs, err)
 	}
 	return nil
 }

@@ -77,16 +77,16 @@ describe('BatchesTab', () => {
 
   it('renders operations with nested lines in server order and requests the default year range', async () => {
     const w = await mountTab()
-    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time / account', 'Operation / currency', 'Debit', 'Credit', 'Posted / analytics', 'Warehouse', 'Item', 'Qty', 'Notes'])
+    expect(w.findAll('th').map((h) => h.text())).toEqual(['Number', 'Date and time / account', 'Operation / currency', 'Debit', 'Credit', 'Posted / analytics', 'Warehouse', 'Item', 'Qty', 'Lot', 'Notes'])
     const rows = w.findAll('tbody tr')
     expect(rows).toHaveLength(6)
     expect(rows[0]!.classes()).toContain('batch')
     expect(rows[0]!.findAll('td')[0]!.text()).toBe('1')
     expect(rows[0]!.findAll('td')[1]!.text()).toMatch(/^▾\s*05\.11\.2026 \d{2}:\d{2}$/)
     expect(rows[0]!.findAll('td').slice(2, 5).map((c) => c.text())).toEqual(['General operation', '10,50 $', '10,50 $'])
-    expect(rows[0]!.findAll('td')[9]!.text()).toBe('note1')
-    expect(rows[1]!.findAll('td').map((c) => c.text())).toEqual(['', '10:01 n2', 'USD', '10,50 $', '', '', '', '', '', ''])
-    expect(rows[2]!.findAll('td').map((c) => c.text())).toEqual(['', '20 n4', 'USD', '', '10,50 $', '', '', '', '', ''])
+    expect(rows[0]!.findAll('td')[10]!.text()).toBe('note1')
+    expect(rows[1]!.findAll('td').map((c) => c.text())).toEqual(['', '10:01 n2', 'USD', '10,50 $', '', '', '', '', '', '', ''])
+    expect(rows[2]!.findAll('td').map((c) => c.text())).toEqual(['', '20 n4', 'USD', '', '10,50 $', '', '', '', '', '', ''])
     expect(rows[3]!.findAll('td')[5]!.text()).toBe('Posted')
     const req = vi.mocked(batchService.listBatches).mock.calls[0]![0]
     expect(req.account_id).toBe('0')
@@ -154,11 +154,11 @@ describe('BatchesTab', () => {
     ]})]})
     const w = await mountTab()
     const rows = w.findAll('tbody tr')
-    expect(rows[0]!.findAll('td')[9]!.text()).toBe('Header note')
+    expect(rows[0]!.findAll('td')[10]!.text()).toBe('Header note')
     expect(rows[1]!.findAll('td')[5]!.text()).toBe('A:1 Alpha one')
-    expect(rows[1]!.findAll('td')[9]!.text()).toBe('Line note')
+    expect(rows[1]!.findAll('td')[10]!.text()).toBe('Line note')
     expect(rows[2]!.findAll('td')[5]!.text()).toBe('')
-    expect(rows[2]!.findAll('td')[9]!.text()).toBe('')
+    expect(rows[2]!.findAll('td')[10]!.text()).toBe('')
   })
 
   it('shows the warehouse, item and quantity with the unit code at the end of a line row', async () => {
@@ -175,7 +175,7 @@ describe('BatchesTab', () => {
 
   it('scrolls horizontally: the table has a fixed width of its columns inside a scrollable container', async () => {
     const w = await mountTab()
-    expect(w.findAll('colgroup col')).toHaveLength(10)
+    expect(w.findAll('colgroup col')).toHaveLength(11)
     expect(w.find('table').attributes('style')).toMatch(/width: \d+px/)
     expect(w.find('.table-wrap').exists()).toBe(true)
   })

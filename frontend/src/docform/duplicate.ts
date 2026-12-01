@@ -67,12 +67,15 @@ export function exchangeDuplicateInput(e: Exchange, note: string): ExchangeInput
   }
 }
 
+// Партии строк копируются как есть (копия хранит ровно то, что было в оригинале); новых партий копия не создает
 export function batchDuplicateInput(b: Batch, note: string): BatchInput {
   return {
     id: '0', date_time: NOW, notes: note, operation_id: b.operation?.id ?? '',
     lines: b.lines.map((l) => ({
       account_id: l.account_id, amount: l.amount, analytic_set_id: l.analytic_set?.id ?? '0', location_id: l.location?.id ?? '0', item_id: l.item?.id ?? '0', qty: l.qty, note: l.note,
+      item_lot_id: l.item_lot_id,
     })),
+    create_lots: false,
   }
 }
 

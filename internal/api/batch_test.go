@@ -78,7 +78,8 @@ func storedBatch() ledger.Batch {
 	return ledger.Batch{ID: 3, DateTime: 20260315123045, Notes: "salary", Posted: true,
 		Operation: ledger.Operation{ID: ledger.General, Label: "General operation"},
 		Lines: []ledger.BatchLine{
-			{ID: 10, AccountID: 4, AccountFullCode: "1~20", AccountName: "Bank", Currency: usd, Amount: -1500, Note: "memo"},
+			{ID: 10, AccountID: 4, AccountFullCode: "1~20", AccountName: "Bank", Currency: usd, Amount: -1500, Note: "memo",
+				Lot: 8},
 			{ID: 12, AccountID: 5, AccountFullCode: "3~TRADING~USD", Currency: usd, Amount: 1500, AccountIsTrading: true},
 			{ID: 11, Amount: 700},
 		}}
@@ -191,10 +192,12 @@ func TestListBatchesEmpty(t *testing.T) {
 func TestSaveBatchConvertsInput(t *testing.T) {
 	env := newBatchEnv(t)
 	want := ledger.BatchInput{ID: 3, DateTime: 20260315123045, Notes: "salary", OperationID: ledger.General,
-		Lines: []ledger.BatchLineInput{{AccountID: 4, Amount: -1500, Note: "memo"}, {AccountID: 0, Amount: 700}, {}}}
+		Lines: []ledger.BatchLineInput{{AccountID: 4, Amount: -1500, Note: "memo", ItemID: 2, LocationID: 1, Qty: -3, LotID: 8},
+			{AccountID: 0, Amount: 700}, {}}}
 	env.batches.SaveBatchMock.Expect(minimock.AnyContext, want).Return(storedBatch(), nil, nil)
 	resp := env.call(ledgerpb.BatchServiceSaveBatchMethod, `{"id":3,"date_time":20260315123045,"notes":"salary",`+
-		`"operation_id":"general","lines":[{"account_id":4,"amount":-1500,"note":"memo"},{"amount":700},{}]}`)
+		`"operation_id":"general","lines":[{"account_id":4,"amount":-1500,"note":"memo","item_id":2,"location_id":1,"qty":-3,`+
+		`"item_lot_id":8},{"amount":700},{}]}`)
 	got := decodeBatchResult(t, resp)
 	if got.Batch == nil || got.Batch.ID != 3 || len(got.Batch.Lines) != 3 || len(got.Violations) != 0 ||
 		got.Batch.Lines[0].Note != "memo" || got.Batch.Lines[1].Note != "" {
@@ -202,6 +205,20 @@ func TestSaveBatchConvertsInput(t *testing.T) {
 	}
 	if !strings.Contains(string(resp.Result), `"violations":[]`) {
 		t.Errorf("violations must be an empty array: %s", resp.Result)
+	}
+	if !strings.Contains(string(resp.Result), `"item_lot_id":"8"`) ||
+		!strings.Contains(string(resp.Result), `"item_lot_id":"0"`) {
+		t.Errorf("line lots: %s", resp.Result)
+	}
+}
+
+// Флаг create_lots доходит до оболочки; без него в запрос он не попадает.
+func TestSaveBatchCreateLotsFlag(t *testing.T) {
+	env := newBatchEnv(t)
+	env.batches.SaveBatchMock.Expect(minimock.AnyContext, ledger.BatchInput{ID: 3, Lines: []ledger.BatchLineInput{}, CreateLots: true}).
+		Return(storedBatch(), nil, nil)
+	if resp := env.call(ledgerpb.BatchServiceSaveBatchMethod, `{"id":3,"create_lots":true}`); resp.Error != nil {
+		t.Fatalf("error = %+v", resp.Error)
 	}
 }
 

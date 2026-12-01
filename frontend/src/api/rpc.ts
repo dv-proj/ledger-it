@@ -17,6 +17,7 @@ import {IncomeExpenseServiceDefinition} from './gen/income_expense'
 import {ItemServiceDefinition} from './gen/item'
 import {ItemGroupServiceDefinition} from './gen/itemgroup'
 import {ItemStockServiceDefinition} from './gen/itemstock'
+import {ItemLotServiceDefinition} from './gen/itemlot'
 import {LocationServiceDefinition} from './gen/location'
 import {PeriodCloseServiceDefinition} from './gen/period_close'
 import {PurchServiceDefinition} from './gen/purch'
@@ -126,6 +127,7 @@ export const itemGroupService = createClient(ItemGroupServiceDefinition)
 export const incomeExpenseService = createClient(IncomeExpenseServiceDefinition)
 export const itemService = createClient(ItemServiceDefinition)
 export const itemStockService = createClient(ItemStockServiceDefinition)
+export const itemLotService = createClient(ItemLotServiceDefinition)
 export const locationService = createClient(LocationServiceDefinition)
 export const periodCloseService = createClient(PeriodCloseServiceDefinition)
 export const purchService = createClient(PurchServiceDefinition)

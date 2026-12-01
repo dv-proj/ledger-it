@@ -362,9 +362,13 @@ func closePeriodTx(ctx context.Context, tx *sql.Tx, in ledger.PeriodCloseInput) 
 	}
 	var id ledger.PeriodCloseID
 	err = withAutoBypass(ctx, tx, func() error {
-		bid, werr := writeBatch(ctx, tx, batch, batch.StoredLines())
+		bid, wvs, werr := writeBatch(ctx, tx, batch, batch.StoredLines(), false)
 		if werr != nil {
 			return werr
+		}
+		if len(wvs) > 0 {
+			vs = wvs
+			return nil
 		}
 		if vs, werr = postBatchTx(ctx, tx, bid); werr != nil || len(vs) > 0 {
 			return werr

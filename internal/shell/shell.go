@@ -81,6 +81,10 @@ type db interface {
 	UpdateItem(ctx context.Context, id ledger.ItemID, in ledger.ItemInput) (ledger.Item, []ledger.Violation, error)
 	DeleteItem(ctx context.Context, id ledger.ItemID) ([]ledger.Violation, error)
 	ListItemStocks(ctx context.Context, f ledger.ItemStockFilter) ([]ledger.ItemStock, error)
+	ListItemLots(ctx context.Context, f ledger.ItemLotFilter) ([]ledger.ItemLot, error)
+	ListItemLotEntries(ctx context.Context, lot ledger.LotID) ([]ledger.ItemLotEntry, error)
+	CreateItemLot(ctx context.Context, batch ledger.BatchID, item ledger.ItemID) (ledger.ItemLot, []ledger.Violation, error)
+	DeleteItemLot(ctx context.Context, lot ledger.LotID) ([]ledger.Violation, error)
 	GetAccountActivity(ctx context.Context, f ledger.AccountActivityFilter) (ledger.AccountActivityReport, []ledger.Violation, error)
 	GetTrialBalance(ctx context.Context, f ledger.TrialBalanceFilter) (ledger.TrialBalanceReport, []ledger.Violation, error)
 	GetIncomeExpense(ctx context.Context, f ledger.IncomeExpenseFilter) (ledger.IncomeExpenseReport, []ledger.Violation, error)
@@ -636,6 +640,35 @@ func (s *Shell) ListItemStocks(ctx context.Context, f ledger.ItemStockFilter) ([
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.ListItemStocks(ctx, f)
+}
+
+// ListItemLots возвращает партии FIFO открытой БД по фильтру.
+func (s *Shell) ListItemLots(ctx context.Context, f ledger.ItemLotFilter) ([]ledger.ItemLot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListItemLots(ctx, f)
+}
+
+// ListItemLotEntries возвращает проводки партии FIFO открытой БД.
+func (s *Shell) ListItemLotEntries(ctx context.Context, lot ledger.LotID) ([]ledger.ItemLotEntry, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.ListItemLotEntries(ctx, lot)
+}
+
+// CreateItemLot создает партию номенклатуры для непроведенной ручной операции открытой БД; при нарушениях возвращает
+// их, ничего не создавая.
+func (s *Shell) CreateItemLot(ctx context.Context, batch ledger.BatchID, item ledger.ItemID) (ledger.ItemLot, []ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.CreateItemLot(ctx, batch, item)
+}
+
+// DeleteItemLot удаляет неиспользованную партию непроведенной операции открытой БД; при нарушениях возвращает их.
+func (s *Shell) DeleteItemLot(ctx context.Context, lot ledger.LotID) ([]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.DeleteItemLot(ctx, lot)
 }
 
 // GetAccountActivity строит отчет «Движение по счету» открытой БД; неверные параметры - нарушения.

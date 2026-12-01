@@ -5,6 +5,7 @@
 // source: itemstock.proto
 
 /* eslint-disable */
+import { Operation } from "./batch";
 import { ItemType, LocationRef, UnitRef } from "./common";
 
 export const protobufPackage = "ledger";
@@ -25,6 +26,12 @@ export interface ListItemStocksRequest {
   hide_zero: boolean;
   /** Счет склада (0 - любой): остатки складов с этим счетом. Фильтр точный, без подчиненных счетов. */
   account_id: string;
+  /**
+   * true - по партиям: строка на (номенклатура, место хранения, партия) с данными партии (ItemStock.lot), порядок
+   * внутри (номенклатура, место хранения) - по дате партии, затем id; строка средней (без партии) - одна, без lot.
+   * false - строка на (номенклатура, место хранения): остатки партий FIFO складываются, lot пуст.
+   */
+  by_lots: boolean;
 }
 
 /**
@@ -73,7 +80,31 @@ export interface ItemStock {
   /** Сумма в минимальных единицах валюты (currency.denom). */
   amount: string;
   /** Счет склада; пусто, если у склада нет счета. */
-  account: StockAccount | undefined;
+  account:
+    | StockAccount
+    | undefined;
+  /** Партия FIFO (только при ListItemStocksRequest.by_lots); пусто - строка средней или итог по партиям. */
+  lot: StockLot | undefined;
+}
+
+/**
+ * StockLot - партия FIFO строки остатка (item_lot) и ее источник: операция главной книги, создавшая партию, и
+ * документ этой операции.
+ */
+export interface StockLot {
+  id: string;
+  /** Дата партии (item_lot.lot_date_time), YYYYMMDDhhmmss UTC. */
+  date_time: string;
+  /** Операция главной книги, создавшая партию (ledger_batch.id), и ее тип. */
+  batch_id: string;
+  operation:
+    | Operation
+    | undefined;
+  /**
+   * Документ, разноской которого создана операция (закупка, складской журнал и т. п.; вид документа - по
+   * operation.id); 0 - документа нет (ручная операция): источник - сама операция batch_id.
+   */
+  doc_id: string;
 }
 
 export interface ListItemStocksResponse {
@@ -114,6 +145,11 @@ export const ListItemStocksRequest: MessageFns<ListItemStocksRequest> = {
         : isSet(object.account_id)
         ? globalThis.String(object.account_id)
         : "0",
+      by_lots: isSet(object.byLots)
+        ? globalThis.Boolean(object.byLots)
+        : isSet(object.by_lots)
+        ? globalThis.Boolean(object.by_lots)
+        : false,
     };
   },
 
@@ -139,6 +175,9 @@ export const ListItemStocksRequest: MessageFns<ListItemStocksRequest> = {
     }
     if (message.account_id !== "0") {
       obj.accountId = message.account_id;
+    }
+    if (message.by_lots !== false) {
+      obj.byLots = message.by_lots;
     }
     return obj;
   },
@@ -239,6 +278,7 @@ export const ItemStock: MessageFns<ItemStock> = {
       qty: isSet(object.qty) ? globalThis.String(object.qty) : "0",
       amount: isSet(object.amount) ? globalThis.String(object.amount) : "0",
       account: isSet(object.account) ? StockAccount.fromJSON(object.account) : undefined,
+      lot: isSet(object.lot) ? StockLot.fromJSON(object.lot) : undefined,
     };
   },
 
@@ -267,6 +307,53 @@ export const ItemStock: MessageFns<ItemStock> = {
     }
     if (message.account !== undefined) {
       obj.account = StockAccount.toJSON(message.account);
+    }
+    if (message.lot !== undefined) {
+      obj.lot = StockLot.toJSON(message.lot);
+    }
+    return obj;
+  },
+};
+
+export const StockLot: MessageFns<StockLot> = {
+  fromJSON(object: any): StockLot {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "0",
+      date_time: isSet(object.dateTime)
+        ? globalThis.String(object.dateTime)
+        : isSet(object.date_time)
+        ? globalThis.String(object.date_time)
+        : "0",
+      batch_id: isSet(object.batchId)
+        ? globalThis.String(object.batchId)
+        : isSet(object.batch_id)
+        ? globalThis.String(object.batch_id)
+        : "0",
+      operation: isSet(object.operation) ? Operation.fromJSON(object.operation) : undefined,
+      doc_id: isSet(object.docId)
+        ? globalThis.String(object.docId)
+        : isSet(object.doc_id)
+        ? globalThis.String(object.doc_id)
+        : "0",
+    };
+  },
+
+  toJSON(message: StockLot): unknown {
+    const obj: any = {};
+    if (message.id !== "0") {
+      obj.id = message.id;
+    }
+    if (message.date_time !== "0") {
+      obj.dateTime = message.date_time;
+    }
+    if (message.batch_id !== "0") {
+      obj.batchId = message.batch_id;
+    }
+    if (message.operation !== undefined) {
+      obj.operation = Operation.toJSON(message.operation);
+    }
+    if (message.doc_id !== "0") {
+      obj.docId = message.doc_id;
     }
     return obj;
   },

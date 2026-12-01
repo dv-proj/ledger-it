@@ -48,6 +48,13 @@ describe('duplicate inputs', () => {
     expect(exchangeDuplicateInput(exchange('1'), 'n')).toEqual({date_time: '0', note: 'n', analytic_set_id: '0', from_account_id: '2', from_amount: '1050', to_account_id: '3', to_amount: '130000'})
     expect(batchDuplicateInput(batch('1'), 'n')).toMatchObject({id: '0', date_time: '0', notes: 'n', operation_id: 'general', lines: [{account_id: '2', amount: '1050', analytic_set_id: '0'}, {account_id: '4', amount: '-1050'}]})
   })
+
+  it('copies the lots of the batch lines as they are, receipts and expenses alike, and does not ask to create lots', () => {
+    const lines = [{...batch('1').lines[0]!, qty: '2000', item_lot_id: '31'}, {...batch('1').lines[1]!, qty: '-500', item_lot_id: '12'}, {...batch('1').lines[1]!, item_lot_id: '0'}]
+    const input = batchDuplicateInput(batch('1', {lines}), 'n')
+    expect(input.lines.map((l) => l.item_lot_id)).toEqual(['31', '12', '0'])
+    expect(input.create_lots).toBe(false)
+  })
 })
 
 describe('runDuplicate', () => {

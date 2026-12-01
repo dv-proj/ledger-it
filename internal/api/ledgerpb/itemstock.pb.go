@@ -35,7 +35,11 @@ type ListItemStocksRequest struct {
 	// true - не возвращать строки с нулевым количеством.
 	HideZero bool `protobuf:"varint,6,opt,name=hide_zero,json=hideZero,proto3" json:"hide_zero,omitempty"`
 	// Счет склада (0 - любой): остатки складов с этим счетом. Фильтр точный, без подчиненных счетов.
-	AccountId     int64 `protobuf:"varint,7,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	AccountId int64 `protobuf:"varint,7,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	// true - по партиям: строка на (номенклатура, место хранения, партия) с данными партии (ItemStock.lot), порядок
+	// внутри (номенклатура, место хранения) - по дате партии, затем id; строка средней (без партии) - одна, без lot.
+	// false - строка на (номенклатура, место хранения): остатки партий FIFO складываются, lot пуст.
+	ByLots        bool `protobuf:"varint,8,opt,name=by_lots,json=byLots,proto3" json:"by_lots,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -117,6 +121,13 @@ func (x *ListItemStocksRequest) GetAccountId() int64 {
 		return x.AccountId
 	}
 	return 0
+}
+
+func (x *ListItemStocksRequest) GetByLots() bool {
+	if x != nil {
+		return x.ByLots
+	}
+	return false
 }
 
 // StockAccount - счет остатка: счет склада (ключ остатка - номенклатура и место хранения; валюта остатка - валюта
@@ -329,7 +340,9 @@ type ItemStock struct {
 	// Сумма в минимальных единицах валюты (currency.denom).
 	Amount int64 `protobuf:"varint,7,opt,name=amount,proto3" json:"amount,omitempty"`
 	// Счет склада; пусто, если у склада нет счета.
-	Account       *StockAccount `protobuf:"bytes,8,opt,name=account,proto3" json:"account,omitempty"`
+	Account *StockAccount `protobuf:"bytes,8,opt,name=account,proto3" json:"account,omitempty"`
+	// Партия FIFO (только при ListItemStocksRequest.by_lots); пусто - строка средней или итог по партиям.
+	Lot           *StockLot `protobuf:"bytes,9,opt,name=lot,proto3" json:"lot,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -420,6 +433,95 @@ func (x *ItemStock) GetAccount() *StockAccount {
 	return nil
 }
 
+func (x *ItemStock) GetLot() *StockLot {
+	if x != nil {
+		return x.Lot
+	}
+	return nil
+}
+
+// StockLot - партия FIFO строки остатка (item_lot) и ее источник: операция главной книги, создавшая партию, и
+// документ этой операции.
+type StockLot struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Дата партии (item_lot.lot_date_time), YYYYMMDDhhmmss UTC.
+	DateTime int64 `protobuf:"varint,2,opt,name=date_time,json=dateTime,proto3" json:"date_time,omitempty"`
+	// Операция главной книги, создавшая партию (ledger_batch.id), и ее тип.
+	BatchId   int64      `protobuf:"varint,3,opt,name=batch_id,json=batchId,proto3" json:"batch_id,omitempty"`
+	Operation *Operation `protobuf:"bytes,4,opt,name=operation,proto3" json:"operation,omitempty"`
+	// Документ, разноской которого создана операция (закупка, складской журнал и т. п.; вид документа - по
+	// operation.id); 0 - документа нет (ручная операция): источник - сама операция batch_id.
+	DocId         int64 `protobuf:"varint,5,opt,name=doc_id,json=docId,proto3" json:"doc_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StockLot) Reset() {
+	*x = StockLot{}
+	mi := &file_itemstock_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StockLot) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StockLot) ProtoMessage() {}
+
+func (x *StockLot) ProtoReflect() protoreflect.Message {
+	mi := &file_itemstock_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StockLot.ProtoReflect.Descriptor instead.
+func (*StockLot) Descriptor() ([]byte, []int) {
+	return file_itemstock_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *StockLot) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *StockLot) GetDateTime() int64 {
+	if x != nil {
+		return x.DateTime
+	}
+	return 0
+}
+
+func (x *StockLot) GetBatchId() int64 {
+	if x != nil {
+		return x.BatchId
+	}
+	return 0
+}
+
+func (x *StockLot) GetOperation() *Operation {
+	if x != nil {
+		return x.Operation
+	}
+	return nil
+}
+
+func (x *StockLot) GetDocId() int64 {
+	if x != nil {
+		return x.DocId
+	}
+	return 0
+}
+
 type ListItemStocksResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ItemStocks    []*ItemStock           `protobuf:"bytes,1,rep,name=item_stocks,json=itemStocks,proto3" json:"item_stocks,omitempty"`
@@ -429,7 +531,7 @@ type ListItemStocksResponse struct {
 
 func (x *ListItemStocksResponse) Reset() {
 	*x = ListItemStocksResponse{}
-	mi := &file_itemstock_proto_msgTypes[5]
+	mi := &file_itemstock_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -441,7 +543,7 @@ func (x *ListItemStocksResponse) String() string {
 func (*ListItemStocksResponse) ProtoMessage() {}
 
 func (x *ListItemStocksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_itemstock_proto_msgTypes[5]
+	mi := &file_itemstock_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -454,7 +556,7 @@ func (x *ListItemStocksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListItemStocksResponse.ProtoReflect.Descriptor instead.
 func (*ListItemStocksResponse) Descriptor() ([]byte, []int) {
-	return file_itemstock_proto_rawDescGZIP(), []int{5}
+	return file_itemstock_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListItemStocksResponse) GetItemStocks() []*ItemStock {
@@ -468,7 +570,7 @@ var File_itemstock_proto protoreflect.FileDescriptor
 
 const file_itemstock_proto_rawDesc = "" +
 	"\n" +
-	"\x0fitemstock.proto\x12\x06ledger\x1a\fcommon.proto\"\xea\x01\n" +
+	"\x0fitemstock.proto\x12\x06ledger\x1a\fcommon.proto\x1a\vbatch.proto\"\x83\x02\n" +
 	"\x15ListItemStocksRequest\x12\x1f\n" +
 	"\vlocation_id\x18\x01 \x01(\x03R\n" +
 	"locationId\x12\"\n" +
@@ -479,7 +581,8 @@ const file_itemstock_proto_rawDesc = "" +
 	"\x06search\x18\x05 \x01(\tR\x06search\x12\x1b\n" +
 	"\thide_zero\x18\x06 \x01(\bR\bhideZero\x12\x1d\n" +
 	"\n" +
-	"account_id\x18\a \x01(\x03R\taccountId\"O\n" +
+	"account_id\x18\a \x01(\x03R\taccountId\x12\x17\n" +
+	"\aby_lots\x18\b \x01(\bR\x06byLots\"O\n" +
 	"\fStockAccount\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
 	"\tfull_code\x18\x02 \x01(\tR\bfullCode\x12\x12\n" +
@@ -492,7 +595,7 @@ const file_itemstock_proto_rawDesc = "" +
 	"\rStockCurrency\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05denom\x18\x02 \x01(\x05R\x05denom\x12\x16\n" +
-	"\x06symbol\x18\x03 \x01(\tR\x06symbol\"\xbb\x02\n" +
+	"\x06symbol\x18\x03 \x01(\tR\x06symbol\"\xdf\x02\n" +
 	"\tItemStock\x12%\n" +
 	"\x04item\x18\x01 \x01(\v2\x11.ledger.StockItemR\x04item\x12$\n" +
 	"\x04type\x18\x02 \x01(\v2\x10.ledger.ItemTypeR\x04type\x12/\n" +
@@ -501,7 +604,14 @@ const file_itemstock_proto_rawDesc = "" +
 	"\x04unit\x18\x05 \x01(\v2\x0f.ledger.UnitRefR\x04unit\x12\x10\n" +
 	"\x03qty\x18\x06 \x01(\x03R\x03qty\x12\x16\n" +
 	"\x06amount\x18\a \x01(\x03R\x06amount\x12.\n" +
-	"\aaccount\x18\b \x01(\v2\x14.ledger.StockAccountR\aaccount\"L\n" +
+	"\aaccount\x18\b \x01(\v2\x14.ledger.StockAccountR\aaccount\x12\"\n" +
+	"\x03lot\x18\t \x01(\v2\x10.ledger.StockLotR\x03lot\"\x9a\x01\n" +
+	"\bStockLot\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
+	"\tdate_time\x18\x02 \x01(\x03R\bdateTime\x12\x19\n" +
+	"\bbatch_id\x18\x03 \x01(\x03R\abatchId\x12/\n" +
+	"\toperation\x18\x04 \x01(\v2\x11.ledger.OperationR\toperation\x12\x15\n" +
+	"\x06doc_id\x18\x05 \x01(\x03R\x05docId\"L\n" +
 	"\x16ListItemStocksResponse\x122\n" +
 	"\vitem_stocks\x18\x01 \x03(\v2\x11.ledger.ItemStockR\n" +
 	"itemStocks2c\n" +
@@ -520,33 +630,37 @@ func file_itemstock_proto_rawDescGZIP() []byte {
 	return file_itemstock_proto_rawDescData
 }
 
-var file_itemstock_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_itemstock_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_itemstock_proto_goTypes = []any{
 	(*ListItemStocksRequest)(nil),  // 0: ledger.ListItemStocksRequest
 	(*StockAccount)(nil),           // 1: ledger.StockAccount
 	(*StockItem)(nil),              // 2: ledger.StockItem
 	(*StockCurrency)(nil),          // 3: ledger.StockCurrency
 	(*ItemStock)(nil),              // 4: ledger.ItemStock
-	(*ListItemStocksResponse)(nil), // 5: ledger.ListItemStocksResponse
-	(*ItemType)(nil),               // 6: ledger.ItemType
-	(*LocationRef)(nil),            // 7: ledger.LocationRef
-	(*UnitRef)(nil),                // 8: ledger.UnitRef
+	(*StockLot)(nil),               // 5: ledger.StockLot
+	(*ListItemStocksResponse)(nil), // 6: ledger.ListItemStocksResponse
+	(*ItemType)(nil),               // 7: ledger.ItemType
+	(*LocationRef)(nil),            // 8: ledger.LocationRef
+	(*UnitRef)(nil),                // 9: ledger.UnitRef
+	(*Operation)(nil),              // 10: ledger.Operation
 }
 var file_itemstock_proto_depIdxs = []int32{
-	2, // 0: ledger.ItemStock.item:type_name -> ledger.StockItem
-	6, // 1: ledger.ItemStock.type:type_name -> ledger.ItemType
-	7, // 2: ledger.ItemStock.location:type_name -> ledger.LocationRef
-	3, // 3: ledger.ItemStock.currency:type_name -> ledger.StockCurrency
-	8, // 4: ledger.ItemStock.unit:type_name -> ledger.UnitRef
-	1, // 5: ledger.ItemStock.account:type_name -> ledger.StockAccount
-	4, // 6: ledger.ListItemStocksResponse.item_stocks:type_name -> ledger.ItemStock
-	0, // 7: ledger.ItemStockService.ListItemStocks:input_type -> ledger.ListItemStocksRequest
-	5, // 8: ledger.ItemStockService.ListItemStocks:output_type -> ledger.ListItemStocksResponse
-	8, // [8:9] is the sub-list for method output_type
-	7, // [7:8] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	2,  // 0: ledger.ItemStock.item:type_name -> ledger.StockItem
+	7,  // 1: ledger.ItemStock.type:type_name -> ledger.ItemType
+	8,  // 2: ledger.ItemStock.location:type_name -> ledger.LocationRef
+	3,  // 3: ledger.ItemStock.currency:type_name -> ledger.StockCurrency
+	9,  // 4: ledger.ItemStock.unit:type_name -> ledger.UnitRef
+	1,  // 5: ledger.ItemStock.account:type_name -> ledger.StockAccount
+	5,  // 6: ledger.ItemStock.lot:type_name -> ledger.StockLot
+	10, // 7: ledger.StockLot.operation:type_name -> ledger.Operation
+	4,  // 8: ledger.ListItemStocksResponse.item_stocks:type_name -> ledger.ItemStock
+	0,  // 9: ledger.ItemStockService.ListItemStocks:input_type -> ledger.ListItemStocksRequest
+	6,  // 10: ledger.ItemStockService.ListItemStocks:output_type -> ledger.ListItemStocksResponse
+	10, // [10:11] is the sub-list for method output_type
+	9,  // [9:10] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_itemstock_proto_init() }
@@ -555,13 +669,14 @@ func file_itemstock_proto_init() {
 		return
 	}
 	file_common_proto_init()
+	file_batch_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_itemstock_proto_rawDesc), len(file_itemstock_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -15,10 +15,13 @@ export interface ItemInfo {
   denom: number
   // Услуга: в складских журналах не используется (по умолчанию - нет)
   service?: boolean
+  // Действующий способ оценки FIFO: сумма расходных складских строк вычисляется при разноске (по умолчанию - нет)
+  fifo?: boolean
 }
 
 export const itemInfoOf = (i: Item): ItemInfo => ({
   id: i.id, sku: i.sku, name: i.name, groupCode: i.group?.full_code ?? '', unitCode: i.unit?.code ?? '', denom: i.unit?.denom ?? 1, service: i.type?.id === 'service',
+  fifo: i.cost_method_effective_id === 'fifo',
 })
 
 export const itemInfoOfLine = (i: BatchLineItem): ItemInfo => ({

@@ -193,6 +193,10 @@ tasks:
       fi
       exit $code
 
+  loadtest:
+    desc: Ручной нагрузочный тест (история за N месяцев на настоящей БД; не входит в test и check). Параметры - после "--", например task loadtest -- -months=6 -seed=2 -csv=tmp/lt.csv -db=tmp/lt.ledgerit
+    cmd: 'go test -tags loadtest,{{.BUILD_TAGS}} -run ^TestLoadTest$ -count=1 -timeout 0 -v ./internal/loadtest -args -csv={{.TASKFILE_DIR}}/tmp/loadtest.csv {{.CLI_ARGS}}'
+
   test:frontend:
     desc: Запуск тестов фронтенда (vitest); при успехе - короткая сводка
     dir: frontend

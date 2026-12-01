@@ -26,7 +26,7 @@ describe('useMainMenu', () => {
     const menu = useMainMenu()
     expect(shape(menu.value)).toEqual([
       {file: [{'db.open.group': ['db.open']}, 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, {theme: ['theme.system', 'theme.light', 'theme.dark']}, 'db.wal', 'db.params']}, '-', 'app.exit']},
-      {references: ['currencies.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open', '-', 'salaryAccounts.open', '-', 'analytics.open', 'analyticValues.open', 'analyticSets.open', '-', {enums: ENUM_CODES.map((c) => `enums.${c}.open`)}]},
+      {references: ['currencies.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open', 'itemLots.open', '-', 'salaryAccounts.open', '-', 'analytics.open', 'analyticValues.open', 'analyticSets.open', '-', {enums: ENUM_CODES.map((c) => `enums.${c}.open`)}]},
       {operations: ['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open', 'periodClose.open']},
       {reports: ['itemStocks.open', 'accountActivity.open', 'trialBalance.open', 'incomeExpense.open', 'contractOperations.open']},
       {help: ['app.about']},
@@ -135,7 +135,7 @@ describe('useMainMenu', () => {
 
   it('Analytic combinations are available only with an open database and open the window', async () => {
     const menu = useMainMenu()
-    const item = () => ((menu.value[1] as MenuItem).children?.[11] as MenuItem)
+    const item = () => ((menu.value[1] as MenuItem).children?.[12] as MenuItem)
     expect(item().label).toBe('Analytic combinations')
     expect(item().enabled).toBe(false)
     expect(useCommands()['analyticSets.open'].labelKey).toBe('menu.references.analytic_sets')
@@ -155,12 +155,12 @@ describe('useMainMenu', () => {
     expect(enums().icon).toBe(WINDOW_ICONS.enums)
     const items = () => enums().children as MenuItem[]
     expect(items().map((i) => i.label)).toEqual([
-      'Account kinds', 'Operation types', 'Inventory operation types', 'Item types', 'Contract kinds', 'Contract states', 'Contract operations', 'Loan repayment kinds',
+      'Account kinds', 'Operation types', 'Inventory operation types', 'Item types', 'Cost methods', 'Contract kinds', 'Contract states', 'Contract operations', 'Loan repayment kinds',
     ])
     setLanguage('ru_RU')
     expect(enums().label).toBe('Перечисления')
     expect(items().map((i) => i.label)).toEqual([
-      'Виды счетов', 'Типы операций', 'Типы складских операций', 'Типы номенклатуры', 'Виды договоров', 'Состояния договоров', 'Операции договоров', 'Виды погашения кредита',
+      'Виды счетов', 'Типы операций', 'Типы складских операций', 'Типы номенклатуры', 'Способы оценки', 'Виды договоров', 'Состояния договоров', 'Операции договоров', 'Виды погашения кредита',
     ])
     setLanguage('en_US')
     expect(items().every((i) => i.enabled === false)).toBe(true)
@@ -171,7 +171,7 @@ describe('useMainMenu', () => {
     expect(items().every((i) => i.enabled)).toBe(true)
     await items()[3]!.run?.()
     expect(useDialogs().enumCode.value).toBe('item_type')
-    await items()[7]!.run?.()
+    await items()[8]!.run?.()
     expect(useDialogs().enumCode.value).toBe('contract_repayment_kind')
     useDialogs().closeEnum()
     expect(useDialogs().enumCode.value).toBeNull()
@@ -185,6 +185,29 @@ describe('useMainMenu', () => {
     vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
     await useShell().openDatabase()
     expect(close()).toBe(true)
+  })
+
+  it('Item lots item follows locations, needs an open database and opens the closable tab with the window icon', async () => {
+    const references = () => (useMainMenu().value[1] as MenuItem).children as MenuItem[]
+    const item = () => references().find((n) => n.id === 'itemLots.open') as MenuItem
+    expect(references().findIndex((n) => n.id === 'itemLots.open')).toBe(references().findIndex((n) => n.id === 'locations.open') + 1)
+    expect(item().label).toBe('Item lots')
+    expect(item().icon).toBe(WINDOW_ICONS.itemLots)
+    expect(item().enabled).toBe(false)
+    vi.mocked(api.openDatabase).mockResolvedValue('/x.ledger')
+    vi.mocked(api.shellState).mockResolvedValue({db_path: '/x.ledger', db_title: 'X', wal: false} as api.ShellStateDto)
+    await useShell().openDatabase()
+    expect(item().enabled).toBe(true)
+    const tabs = useTabs()
+    tabs.clear()
+    await item().run?.()
+    expect(tabs.activeId.value).toBe('item-lots')
+    expect(tabs.active.value?.closable).toBe(true)
+    expect(tabs.active.value?.icon).toBe(WINDOW_ICONS.itemLots)
+    expect(tabs.active.value?.keepAlive).toBeFalsy()
+    await item().run?.()
+    expect(tabs.tabs.value.filter((x) => x.id === 'item-lots')).toHaveLength(1)
+    tabs.clear()
   })
 
   it('GL entries item is enabled only with an open database and opens the closable tab', async () => {

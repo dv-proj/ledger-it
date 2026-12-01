@@ -13,9 +13,9 @@ import (
 // ErrItemNotFound - номенклатуры с заданным id нет.
 var ErrItemNotFound = errors.New("item not found")
 
-// itemSelect - запрос номенклатуры со справочниками и признаками "есть остатки" и "есть в проводках"; порядок
-// столбцов - как в scanItem.
-const itemSelect = `SELECT i.id, ifnull(i.sku, ''), i.name, g.id, g.full_code, g.name, t.id, t.label,
+// itemSelect - запрос номенклатуры со справочниками, признаками "есть остатки" и "есть в проводках" и действующим
+// способом оценки группы; порядок столбцов - как в scanItem.
+var itemSelect = `SELECT i.id, ifnull(i.sku, ''), i.name, g.id, g.full_code, g.name, t.id, t.label,
 	        u.id, u.code, u.name, u.denom, EXISTS (SELECT 1 FROM item_stocks s WHERE s.item_id = i.id),
 	        (EXISTS (SELECT 1 FROM ledger_trans x WHERE x.item_id = i.id)
 	         OR EXISTS (SELECT 1 FROM invent_trans y WHERE y.item_id = i.id)
@@ -23,7 +23,8 @@ const itemSelect = `SELECT i.id, ifnull(i.sku, ''), i.name, g.id, g.full_code, g
 	         OR EXISTS (SELECT 1 FROM sales_line sl WHERE sl.item_id = i.id)
 	         OR EXISTS (SELECT 1 FROM contract_vendor_template vt WHERE vt.item_id = i.id)
 	         OR EXISTS (SELECT 1 FROM contract_vendor_line vl WHERE vl.item_id = i.id)
-	         OR EXISTS (SELECT 1 FROM contract_vendor_amend_line va WHERE va.item_id = i.id))
+	         OR EXISTS (SELECT 1 FROM contract_vendor_amend_line va WHERE va.item_id = i.id)),
+	        ` + effectiveCostMethod + `
 	FROM item i
 	JOIN item_group g ON g.id = i.item_group_id
 	JOIN item_type t ON t.id = i.item_type_id
@@ -32,7 +33,8 @@ const itemSelect = `SELECT i.id, ifnull(i.sku, ''), i.name, g.id, g.full_code, g
 // scanItem читает столбцы itemSelect.
 func scanItem(sc scanner, it *ledger.Item) error {
 	return sc.Scan(&it.ID, &it.SKU, &it.Name, &it.Group.ID, &it.Group.FullCode, &it.Group.Name, &it.Type.ID, &it.Type.Label,
-		&it.Unit.ID, &it.Unit.Code, &it.Unit.Name, &it.Unit.Denom, &it.HasStocks, &it.HasOperations)
+		&it.Unit.ID, &it.Unit.Code, &it.Unit.Name, &it.Unit.Denom, &it.HasStocks, &it.HasOperations,
+		&it.CostMethodEffective)
 }
 
 // matchesSearch сообщает, что хотя бы одно из полей содержит подстроку search без учета регистра (Unicode);
@@ -167,9 +169,8 @@ func (s *Service) saveItem(ctx context.Context, id ledger.ItemID, in ledger.Item
 				return ledger.Item{}, nil, fmt.Errorf("get item id: %w", err)
 			}
 			id = ledger.ItemID(newID)
-		} else if _, err = tx.ExecContext(ctx, `UPDATE item SET item_group_id = ?, sku = ?, name = ?, item_type_id = ?, unit_id = ?
-		  WHERE id = ?`, int64(in.Group), nullIfEmpty(in.SKU), in.Name, string(in.Type), int64(in.Unit), int64(id)); err != nil {
-			return ledger.Item{}, nil, fmt.Errorf("update item %d: %w", id, err)
+		} else if vs, err = updateItem(ctx, tx, cur, in); err != nil || len(vs) > 0 {
+			return ledger.Item{}, vs, err
 		}
 		it, err := readItem(ctx, tx, id)
 		if err != nil {
@@ -177,6 +178,24 @@ func (s *Service) saveItem(ctx context.Context, id ledger.ItemID, in ledger.Item
 		}
 		return it, nil, nil
 	})
+}
+
+// updateItem записывает проверенные значения in номенклатуры cur. Смена группы не должна менять действующий способ
+// оценки номенклатуры с остатками или проведенными строками по складам: иначе возвращается нарушение (запись
+// остается в транзакции, ее нужно откатить, как делает inTx).
+func updateItem(ctx context.Context, tx *sql.Tx, cur ledger.Item, in ledger.ItemInput) ([]ledger.Violation, error) {
+	var used []usedItemCost
+	if in.Group != cur.Group.ID {
+		var err error
+		if used, err = usedItemCosts(ctx, tx, `i.id = +?`, int64(cur.ID)); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE item SET item_group_id = ?, sku = ?, name = ?, item_type_id = ?, unit_id = ?
+	  WHERE id = ?`, int64(in.Group), nullIfEmpty(in.SKU), in.Name, string(in.Type), int64(in.Unit), int64(cur.ID)); err != nil {
+		return nil, fmt.Errorf("update item %d: %w", cur.ID, err)
+	}
+	return costMethodChangeViolations(ctx, tx, ledger.FieldItemGroup, used)
 }
 
 // itemViolations возвращает все нарушения значений in номенклатуры cur (нулевой cur.ID - создаваемая): правила

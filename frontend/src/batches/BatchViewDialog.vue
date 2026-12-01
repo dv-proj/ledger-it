@@ -71,6 +71,7 @@ onMounted(async () => {
             <th>{{ t('batches.grid.location') }}</th>
             <th>{{ t('batches.grid.item') }}</th>
             <th class="num">{{ t('batches.grid.qty') }}</th>
+            <th>{{ t('batches.grid.lot') }}</th>
             <th>{{ t('batches.grid.line_note') }}</th>
           </tr>
           </thead>
@@ -84,6 +85,7 @@ onMounted(async () => {
             <td>{{ l.location }}</td>
             <td>{{ l.item }}</td>
             <td class="num">{{ l.qty }}</td>
+            <td data-test="lot">{{ l.lot }}</td>
             <td data-test="line-note">{{ l.note }}</td>
           </tr>
           </tbody>

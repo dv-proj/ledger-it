@@ -22,7 +22,7 @@ export const analyticSet = (id: string, fullCode: string, name: string): Analyti
 export const analyticSets = [analyticSet('1', 'A', 'Alpha'), analyticSet('2', 'A~1', 'Alpha one'), analyticSet('3', 'B', 'Beta')]
 
 export const line = (id: string, accountId: string, code: string, amount: string, currency = usd, accountIsTrading = false): BatchLine => ({
-  id, account_id: accountId, account_full_code: code, account_name: 'n' + accountId, currency, amount, analytic_set: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: accountIsTrading, note: '',
+  id, account_id: accountId, account_full_code: code, account_name: 'n' + accountId, currency, amount, analytic_set: undefined, location: undefined, item: undefined, qty: '0', account_is_trading: accountIsTrading, note: '', item_lot_id: '0',
 })
 
 export const batch = (id: string, over: Partial<Batch> = {}): Batch => ({
@@ -43,7 +43,7 @@ export const locationList: Location[] = [
 ]
 const itemOf = (id: string, sku: string, name: string, group: string, unit: {code: string; denom: number}, type = 'item'): Item => ({
   id, sku, name, group: {id: 'g' + id, full_code: group, name: group}, type: {id: type, label: type},
-  unit: {id: 'u' + id, code: unit.code, name: unit.code, denom: unit.denom}, has_stocks: false, has_operations: false,
+  unit: {id: 'u' + id, code: unit.code, name: unit.code, denom: unit.denom}, has_stocks: false, has_operations: false, cost_method_effective_id: 'average',
 })
 export const itemList: Item[] = [
   itemOf('5', 'M-1', 'Milk', 'FOOD~DAIRY', {code: 'l', denom: 1000}),

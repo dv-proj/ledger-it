@@ -24,7 +24,7 @@ vi.mock('@/api/rpc', () => ({
 // Услуга: счет остатка не нужен, в строке продажи это счет расходов
 const service: Item = {
   id: '9', sku: 'S-1', name: 'Delivery', group: {id: 'g9', full_code: 'SERV', name: 'SERV'}, type: {id: 'service', label: 'service'},
-  unit: {id: 'u9', code: 'pcs', name: 'pcs', denom: 1}, has_stocks: false, has_operations: false,
+  unit: {id: 'u9', code: 'pcs', name: 'pcs', denom: 1}, has_stocks: false, has_operations: false, cost_method_effective_id: 'average',
 }
 
 const mounted: VueWrapper[] = []

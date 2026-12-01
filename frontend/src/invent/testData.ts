@@ -33,7 +33,7 @@ export const stockRow = (accountId = '2', qty = '2500', amount = '1050', over: P
   item: {id: '5', sku: 'M-1', name: 'Milk', group_full_code: 'FOOD~DAIRY'}, type: {id: 'item', label: 'Item'},
   location: {id: '1', code: 'W1', name: 'Main warehouse'}, currency: {id: 'USD', denom: 100, symbol: '$'},
   unit: {id: 'u5', code: 'l', name: 'l', denom: 1000}, qty, amount,
-  account: accountId === '2' ? {id: '2', full_code: '10~01', name: 'Cash'} : {id: '4', full_code: '20', name: 'Bank'}, ...over,
+  account: accountId === '2' ? {id: '2', full_code: '10~01', name: 'Cash'} : {id: '4', full_code: '20', name: 'Bank'}, lot: undefined, ...over,
 })
 
 // Журнал списания: место хранения W1 - from_location, парный счет 20 - to_account

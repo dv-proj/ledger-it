@@ -20,7 +20,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
 
 const form = useItemGroupForm(props, () => props.items)
-const {parent, code, name, expenseFlag, expenseAccount, incomeAccount, costAccount, expenseFlagHint, expenseAccountHint, incomeAccountHint, costAccountHint, accountChoices, fullCode, parentOptions, busy, errors, generalError, tr} = form
+const {parent, code, name, expenseFlag, expenseAccount, incomeAccount, costAccount, costMethod, costMethodOptions, costMethodHint, expenseFlagHint, expenseAccountHint, incomeAccountHint, costAccountHint, accountChoices, fullCode, parentOptions, busy, errors, generalError, tr} = form
 const formId = useId()
 
 // Кнопка "...": окно справочника в режиме выбора; после него список перечитывается, выбранная группа подставляется в поле
@@ -80,6 +80,11 @@ async function onSubmit() {
       </FormField>
       <FormField v-slot="f" :label="tr('item_groups.field.cost_account')" :error="errors.costAccount" :hint="costAccountHint" :tooltip="tr('item_groups.tip.cost_account')">
         <PickerSelect :id="f.id" v-model="costAccount" :options="accountChoices" :empty-label="tr('item_groups.cost_account.none')" :invalid="f.invalid" :described-by="f.describedBy" browsable data-test="cost-account" @browse="browseCostAccount"/>
+      </FormField>
+      <FormField v-slot="f" :label="tr('item_groups.field.cost_method')" :tooltip="tr('item_groups.tip.cost_method')" :error="errors.costMethod" :hint="costMethodHint">
+        <select :id="f.id" v-model="costMethod" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy" data-test="cost-method">
+          <option v-for="o in costMethodOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+        </select>
       </FormField>
       <p v-if="generalError" class="general-error" role="alert">{{ generalError }}</p>
     </form>

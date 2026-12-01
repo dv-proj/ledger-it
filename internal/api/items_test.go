@@ -356,7 +356,7 @@ func TestItemServiceListItems(t *testing.T) {
 	sh.ListItemsMock.Expect(minimock.AnyContext, ledger.ItemFilter{Group: 3, Subgroups: true, Search: "pen"}).Return([]ledger.Item{{
 		ID: 7, SKU: "S1", Name: "Pen", Group: ledger.ItemGroupRef{ID: 3, FullCode: "A~B", Name: "Beta"},
 		Type: ledger.ItemType{ID: ledger.ItemTypeItem, Label: "item"},
-		Unit: ledger.UnitRef{ID: 2, Code: "kg", Name: "kg", Denom: 1000}, HasStocks: true}}, nil)
+		Unit: ledger.UnitRef{ID: 2, Code: "kg", Name: "kg", Denom: 1000}, HasStocks: true, CostMethodEffective: ledger.CostFIFO}}, nil)
 	var list struct {
 		Items []struct {
 			ID    int64  `json:"id,string"`
@@ -376,7 +376,8 @@ func TestItemServiceListItems(t *testing.T) {
 				Name  string `json:"name"`
 				Denom int    `json:"denom"`
 			} `json:"unit"`
-			HasStocks bool `json:"has_stocks"`
+			HasStocks           bool   `json:"has_stocks"`
+			CostMethodEffective string `json:"cost_method_effective_id"`
 		} `json:"items"`
 	}
 	decodeResult(t, env.call(ledgerpb.ItemServiceListItemsMethod, `{"item_group_id":3,"include_subgroups":true,"search":"pen"}`), &list)
@@ -385,7 +386,8 @@ func TestItemServiceListItems(t *testing.T) {
 	}
 	it := list.Items[0]
 	if it.ID != 7 || it.SKU != "S1" || it.Group.ID != 3 || it.Group.FullCode != "A~B" || it.Type.ID != "item" || it.Type.Label != "item" ||
-		it.Unit.ID != 2 || it.Unit.Code != "kg" || it.Unit.Denom != 1000 || !it.HasStocks {
+		it.Unit.ID != 2 || it.Unit.Code != "kg" || it.Unit.Denom != 1000 || !it.HasStocks ||
+		it.CostMethodEffective != "fifo" {
 		t.Errorf("item = %+v", it)
 	}
 }
@@ -536,7 +538,17 @@ func TestItemStockService(t *testing.T) {
 		!strings.Contains(string(resp.Result), `"item_stocks":[]`) {
 		t.Errorf("empty: result = %s, error = %+v", resp.Result, resp.Error)
 	}
-	mock.ListItemStocksMock.Return(nil, database.ErrNoDatabase)
+	// По партиям: партия FIFO с операцией и документом; у строки средней партии нет.
+	mock.ListItemStocksMock.Expect(minimock.AnyContext, ledger.ItemStockFilter{ByLots: true}).Return([]ledger.ItemStock{
+		{Qty: 1},
+		{Qty: 2, Lot: ledger.StockLot{ID: 5, DateTime: 20260102030405, Batch: 9,
+			Operation: ledger.Operation{ID: ledger.Purch, Label: "Purchase", IsAuto: true}, DocID: 4}}}, nil)
+	resp := env.call(ledgerpb.ItemStockServiceListItemStocksMethod, `{"by_lots":true}`)
+	if resp.Error != nil || strings.Count(string(resp.Result), `"lot":{`) != 1 || !strings.Contains(string(resp.Result),
+		`"lot":{"id":"5","date_time":"20260102030405","batch_id":"9","operation":{"id":"purch","label":"Purchase","is_auto":true},"doc_id":"4"}`) {
+		t.Errorf("by lots: result = %s, error = %+v", resp.Result, resp.Error)
+	}
+	mock.ListItemStocksMock.Expect(minimock.AnyContext, ledger.ItemStockFilter{}).Return(nil, database.ErrNoDatabase)
 	assertNoDatabase(t, env, map[string]string{ledgerpb.ItemStockServiceListItemStocksMethod: `{}`})
 }
 

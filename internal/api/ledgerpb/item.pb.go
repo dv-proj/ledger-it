@@ -100,8 +100,11 @@ type Item struct {
 	// true, если номенклатура есть в строках операций (проведенных или черновых): удалять и менять единицу
 	// измерения нельзя; услугой нельзя сделать, если есть в проведенных строках.
 	HasOperations bool `protobuf:"varint,8,opt,name=has_operations,json=hasOperations,proto3" json:"has_operations,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Действующий способ оценки (cost_method.id: "average", "fifo") - группы номенклатуры с наследованием от предков,
+	// только чтение. У FIFO сумма расходных складских строк вычисляется при разноске.
+	CostMethodEffectiveId string `protobuf:"bytes,9,opt,name=cost_method_effective_id,json=costMethodEffectiveId,proto3" json:"cost_method_effective_id,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *Item) Reset() {
@@ -188,6 +191,13 @@ func (x *Item) GetHasOperations() bool {
 		return x.HasOperations
 	}
 	return false
+}
+
+func (x *Item) GetCostMethodEffectiveId() string {
+	if x != nil {
+		return x.CostMethodEffectiveId
+	}
+	return ""
 }
 
 type ListItemsResponse struct {
@@ -451,7 +461,9 @@ func (x *UpdateItemRequest) GetItem() *ItemInput {
 // error.item_name_required, error.item_name_duplicate {name}, error.item_sku_duplicate {sku},
 // error.item_type_unknown {id}, error.item_unit_unknown {id}, error.item_has_stocks {id} (поле "item_type_id":
 // есть остатки, услугой делать нельзя), error.item_unit_locked {id} (поле "unit_id": есть остатки или строки операций); error.item_has_stocks в поле
-// "item_type_id" возвращается и для номенклатуры из проведенных строк операций.
+// "item_type_id" возвращается и для номенклатуры из проведенных строк операций; error.item_cost_method_locked
+// {count, items} (поле "item_group_id": смена группы меняет действующий способ оценки номенклатуры с остатками или
+// проведенными строками по складам).
 type ItemResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Item          *Item                  `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
@@ -603,7 +615,7 @@ const file_item_proto_rawDesc = "" +
 	"\x10ListItemsRequest\x12\"\n" +
 	"\ritem_group_id\x18\x01 \x01(\x03R\vitemGroupId\x12+\n" +
 	"\x11include_subgroups\x18\x02 \x01(\bR\x10includeSubgroups\x12\x16\n" +
-	"\x06search\x18\x03 \x01(\tR\x06search\"\xf9\x01\n" +
+	"\x06search\x18\x03 \x01(\tR\x06search\"\xb2\x02\n" +
 	"\x04Item\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x10\n" +
 	"\x03sku\x18\x02 \x01(\tR\x03sku\x12\x12\n" +
@@ -613,7 +625,8 @@ const file_item_proto_rawDesc = "" +
 	"\x04unit\x18\x06 \x01(\v2\x0f.ledger.UnitRefR\x04unit\x12\x1d\n" +
 	"\n" +
 	"has_stocks\x18\a \x01(\bR\thasStocks\x12%\n" +
-	"\x0ehas_operations\x18\b \x01(\bR\rhasOperations\"7\n" +
+	"\x0ehas_operations\x18\b \x01(\bR\rhasOperations\x127\n" +
+	"\x18cost_method_effective_id\x18\t \x01(\tR\x15costMethodEffectiveId\"7\n" +
 	"\x11ListItemsResponse\x12\"\n" +
 	"\x05items\x18\x01 \x03(\v2\f.ledger.ItemR\x05items\"\x16\n" +
 	"\x14ListItemTypesRequest\"H\n" +

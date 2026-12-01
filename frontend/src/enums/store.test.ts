@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {accountService, batchService, contractService} from '@/api/rpc'
+import {accountService, batchService, contractService, enumService} from '@/api/rpc'
 import {useDialogs} from '@/dialogs/store'
 import {useEnums} from './store'
 
@@ -8,6 +8,7 @@ vi.mock('@/api/rpc', () => ({
   accountService: {listKinds: vi.fn()},
   batchService: {listOperations: vi.fn()},
   contractService: {listContractKinds: vi.fn(), listContractStates: vi.fn(), listContractOperations: vi.fn(), listContractRepaymentKinds: vi.fn()},
+  enumService: {listEnumItems: vi.fn()},
 }))
 
 describe('enums store', () => {
@@ -21,6 +22,7 @@ describe('enums store', () => {
     vi.mocked(contractService.listContractKinds).mockResolvedValue({kinds: [{id: 'work', label: 'Work'}, {id: 'deposit', label: 'Deposit'}]})
     vi.mocked(contractService.listContractStates).mockResolvedValue({states: [{id: 'draft', label: 'Draft'}]})
     vi.mocked(contractService.listContractRepaymentKinds).mockResolvedValue({kinds: [{id: 'equal', label: 'Equal'}, {id: 'annuity', label: 'Annuity'}]})
+    vi.mocked(enumService.listEnumItems).mockResolvedValue({items: [{id: 'average', label: 'Average', sort_order: '100'}, {id: 'fifo', label: 'FIFO', sort_order: '200'}]})
     vi.mocked(contractService.listContractOperations).mockImplementation(async (req) => ({operations: req.kind_id === 'deposit'
       ? [{id: 'topup', label: 'Top-up'}]
       : req.kind_id === 'work' ? [{id: 'payout', label: 'Payout'}] : [{id: 'payout', label: 'Payout'}, {id: 'topup', label: 'Top-up'}]}))
@@ -50,6 +52,16 @@ describe('enums store', () => {
     expect(e.contractRepaymentKindLabel('x')).toBe('x')
     await e.sync('')
     expect(e.contractRepaymentKinds.value).toEqual([])
+  })
+
+  it('loads the cost methods and resolves labels with id fallback', async () => {
+    await e.load()
+    expect(enumService.listEnumItems).toHaveBeenCalledWith({enum_code: 'cost_method'})
+    expect(e.costMethods.value.map((m) => m.id)).toEqual(['average', 'fifo'])
+    expect(e.costMethodLabel('fifo')).toBe('FIFO')
+    expect(e.costMethodLabel('x')).toBe('x')
+    e.clear()
+    expect(e.costMethods.value).toEqual([])
   })
 
   it('loads both lists and resolves names with id fallback', async () => {

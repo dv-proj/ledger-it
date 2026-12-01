@@ -4,6 +4,9 @@ import {formatBalance} from '@/accounts/tree'
 import {formatQuantity} from '@/format/scaled'
 import {currencyTotals} from './lines'
 
+/** Номер партии FIFO для показа ("№12"); '' и '0' - нет партии. */
+export const lotNumberText = (id: string): string => (id === '' || id === '0' ? '' : '№' + id)
+
 // Строка заголовка операции в дереве
 export interface BatchRow {
   kind: 'batch'
@@ -34,6 +37,8 @@ export interface LineRow {
   location: string
   item: string
   qty: string
+  // партия FIFO ("№12"); пусто - нет
+  lot: string
   debit: string
   credit: string
   // примечание проводки
@@ -82,6 +87,7 @@ export function batchRows(batches: readonly Batch[], collapsed: ReadonlySet<stri
         item: l.item && l.item.id !== '0' ? l.item.name : '',
         // количество показывается только при номенклатуре: без нее оно всегда 0
         qty: l.item && l.item.id !== '0' ? formatQuantity(l.qty, l.item.unit, fmt.decimalSeparator) : '',
+        lot: lotNumberText(l.item_lot_id),
         debit: !negative && !zero ? formatBalance(abs, l.currency, fmt.decimalSeparator) : '',
         credit: negative && !zero ? formatBalance(abs, l.currency, fmt.decimalSeparator) : '',
         note: l.note,

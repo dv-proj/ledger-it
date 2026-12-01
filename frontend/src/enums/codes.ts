@@ -6,6 +6,7 @@ export const ENUM_CODES = [
   'ledger_operation',
   'invent_operation',
   'item_type',
+  'cost_method',
   'contract_kind',
   'contract_state',
   'contract_operation',

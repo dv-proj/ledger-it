@@ -52,6 +52,11 @@ message ItemGroup {
   AccountRef cost_account = 17;
   // Действующий счет себестоимости продаж: собственный либо ближайшей группы-предка с заданным; пусто, если нет.
   AccountRef cost_account_effective = 18;
+  // Собственный способ оценки номенклатуры (cost_method.id: "average" - средняя, "fifo"); пусто - наследуется.
+  string cost_method_id = 19;
+  // Действующий способ оценки (cost_method.id): собственный либо ближайшей группы-предка с заданным; без заданного -
+  // "average".
+  string cost_method_effective_id = 20;
 }
 
 // ExpenseOnPurchase - признак группы "при закупке сразу списывать в расход" (трехзначный).
@@ -86,6 +91,9 @@ message ItemGroupInput {
   // Счет себестоимости продаж группы (дебет проводки себестоимости); 0 - не задан (действует значение ближайшего
   // предка).
   int64 cost_account_id = 8;
+  // Способ оценки номенклатуры (cost_method.id: "average", "fifo"); пусто - не задан (действует значение ближайшего
+  // предка, иначе "average").
+  string cost_method_id = 9;
 }
 
 message UpdateItemGroupRequest {
@@ -98,7 +106,10 @@ message UpdateItemGroupRequest {
 // error.item_group_code_duplicate {full_code}, error.item_group_name_required,
 // error.item_group_parent_unknown {id}, error.item_group_parent_cycle;
 // поля "expense_account_id", "income_account_id" и "cost_account_id": error.item_group_{expense,income,cost}_account_unknown
-// {id}, error.item_group_{expense,income,cost}_account_invalid {id} (торговый счет).
+// {id}, error.item_group_{expense,income,cost}_account_invalid {id} (торговый счет); поле "cost_method_id":
+// error.item_group_cost_method_invalid; поля "cost_method_id" и "parent_id": error.item_cost_method_locked {count, items}
+// (изменение меняет действующий способ оценки номенклатуры с остатками или проведенными строками по складам; items -
+// первые названия через запятую).
 message ItemGroupResult {
   ItemGroup item_group = 1;
   repeated Violation violations = 2;

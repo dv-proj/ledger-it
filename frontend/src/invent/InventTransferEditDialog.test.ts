@@ -122,6 +122,18 @@ describe('InventTransferEditDialog', () => {
     expect(amountOf(w)).toBe('10,50')
   })
 
+  it('shows the amount of a FIFO item read-only', async () => {
+    vi.mocked(itemService.listItems).mockResolvedValue({items: [{...itemList[0]!, cost_method_effective_id: 'fifo'}, ...itemList.slice(1), service]})
+    const w = await mountDialog()
+    await choose(field(w, 'from-location'), '1')
+    await chooseFrom(cell(w, 'item'), 'stocks', '5')
+    await cell(w, 'qty').setValue('1')
+    await flushPromises()
+    expect(cell(w, 'amount').exists()).toBe(false)
+    expect(cell(w, 'amount-computed').attributes('title')).toBe('FIFO amount is calculated by the program when posting')
+    expect(cell(w, 'amount-computed').text()).toBe('')
+  })
+
   it('does not overwrite an amount entered by the user; an emptied amount is proposed again', async () => {
     const w = await mountDialog()
     await choose(field(w, 'from-location'), '1')

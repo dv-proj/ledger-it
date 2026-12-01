@@ -14,7 +14,7 @@ import (
 
 // latestSchemaVersion - номер последней миграции схемы; initialSchemaVersion - номер начальной (сведенной) миграции.
 const (
-	latestSchemaVersion  = 38
+	latestSchemaVersion  = 40
 	initialSchemaVersion = 36
 )
 
@@ -247,11 +247,11 @@ func TestItemSchemaChecks(t *testing.T) {
 			[]any{int64(g.ID)}, "FOREIGN KEY"},
 		{"item unknown unit", `INSERT INTO item (item_group_id, name, item_type_id, unit_id) VALUES (?, 'x', 'item', 999)`,
 			[]any{int64(g.ID)}, "FOREIGN KEY"},
-		{"stock negative qty", `INSERT INTO item_stocks VALUES (?, ?, -1, 0)`, []any{int64(it.ID), int64(loc)}, "CHECK"},
-		{"stock negative amount", `INSERT INTO item_stocks VALUES (?, ?, 1, -1)`, []any{int64(it.ID), int64(loc)}, "CHECK"},
-		{"stock amount without qty", `INSERT INTO item_stocks VALUES (?, ?, 0, 5)`, []any{int64(it.ID), int64(loc)}, "CHECK"},
-		{"stock unknown location", `INSERT INTO item_stocks VALUES (?, 999, 1, 1)`, []any{int64(it.ID)}, "FOREIGN KEY"},
-		{"stock unknown item", `INSERT INTO item_stocks VALUES (999, ?, 1, 1)`, []any{int64(loc)}, "FOREIGN KEY"},
+		{"stock negative qty", `INSERT INTO item_stocks VALUES (?, ?, 0, -1, 0)`, []any{int64(it.ID), int64(loc)}, "CHECK"},
+		{"stock negative amount", `INSERT INTO item_stocks VALUES (?, ?, 0, 1, -1)`, []any{int64(it.ID), int64(loc)}, "CHECK"},
+		{"stock amount without qty", `INSERT INTO item_stocks VALUES (?, ?, 0, 0, 5)`, []any{int64(it.ID), int64(loc)}, "CHECK"},
+		{"stock unknown location", `INSERT INTO item_stocks VALUES (?, 999, 0, 1, 1)`, []any{int64(it.ID)}, "FOREIGN KEY"},
+		{"stock unknown item", `INSERT INTO item_stocks VALUES (999, ?, 0, 1, 1)`, []any{int64(loc)}, "FOREIGN KEY"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

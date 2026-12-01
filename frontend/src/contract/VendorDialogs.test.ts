@@ -20,6 +20,7 @@ import {
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
+  enumService: {listEnumItems: vi.fn(async () => ({items: []}))},
   databaseService: {getSettings: vi.fn(), listDatabaseCurrencies: vi.fn()},
   analyticService: {listAnalyticSets: vi.fn().mockResolvedValue({sets: []})},
   accountService: {listAccounts: vi.fn(), listKinds: vi.fn()},
@@ -38,7 +39,7 @@ vi.mock('@/api/rpc', () => ({
 // Услуга: признак «сразу в расход» у нее недоступен
 const service: Item = {
   id: '9', sku: 'S-1', name: 'Delivery', group: {id: 'g9', full_code: 'SERV', name: 'SERV'}, type: {id: 'service', label: 'service'},
-  unit: {id: 'u9', code: 'pcs', name: 'pcs', denom: 1}, has_stocks: false, has_operations: false,
+  unit: {id: 'u9', code: 'pcs', name: 'pcs', denom: 1}, has_stocks: false, has_operations: false, cost_method_effective_id: 'average',
 }
 const bank = {id: '4', full_code: '20', name: 'Bank'}
 

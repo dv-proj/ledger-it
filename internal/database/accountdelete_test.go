@@ -177,9 +177,9 @@ func addLoanAmend(t *testing.T, env *testEnv) {
 	})
 }
 
-// addVendorContract добавляет договор с поставщиком (в тестовых данных его нет) с проведенным изменением условий, чтобы
-// перенос затронул и contract_vendor, и contract_vendor_amend. Счет баланса - первый счет активов, счет издержек - первый
-// счет издержек в валюте договора.
+// addVendorContract добавляет договор с поставщиком с проведенным изменением условий (у договора тестовых данных его нет),
+// чтобы перенос затронул и contract_vendor, и contract_vendor_amend. Счет баланса - первый счет активов, счет издержек -
+// первый счет издержек в валюте договора.
 func addVendorContract(t *testing.T, env *testEnv) {
 	t.Helper()
 	env.inTx(func(tx *sql.Tx) {
@@ -190,13 +190,13 @@ func addVendorContract(t *testing.T, env *testEnv) {
 			 SELECT d.id, d.currency_id,
 			   (SELECT min(id) FROM ledger_accounts WHERE account_kind_id = 'assets' AND is_virtual = 0 AND currency_id = d.currency_id),
 			   (SELECT min(id) FROM ledger_accounts WHERE account_kind_id = 'expenses' AND is_virtual = 0 AND currency_id = d.currency_id)
-			 FROM contract_table d WHERE d.kind_id = 'vendor'`,
+			 FROM contract_table d WHERE d.id = (SELECT max(id) FROM contract_table)`,
 			`INSERT INTO contract_batch (contract_id, kind_id, currency_id, operation_id, date_time, posted)
-			 SELECT id, 'vendor', currency_id, 'amend', 20260110100000, 0 FROM contract_table WHERE kind_id = 'vendor'`,
+			 SELECT id, 'vendor', currency_id, 'amend', 20260110100000, 0 FROM contract_table WHERE id = (SELECT max(id) FROM contract_table)`,
 			`INSERT INTO contract_amend (batch_id) VALUES (last_insert_rowid())`,
 			`INSERT INTO contract_vendor_amend (batch_id, currency_id, new_expense_account_id, old_expense_account_id)
 			 SELECT (SELECT max(batch_id) FROM contract_amend), v.currency_id, v.expense_account_id, v.expense_account_id
-			 FROM contract_vendor v`,
+			 FROM contract_vendor v WHERE v.contract_id = (SELECT max(id) FROM contract_table)`,
 			`UPDATE contract_batch SET posted = 1 WHERE id = (SELECT max(batch_id) FROM contract_amend)`,
 			`DELETE FROM ledger_auto_bypass`} {
 			if _, err := tx.ExecContext(env.ctx, q); err != nil {

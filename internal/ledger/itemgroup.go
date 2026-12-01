@@ -131,6 +131,11 @@ type ItemGroupRow struct {
 	// CostAccountEffective - действующий счет себестоимости: собственный либо ближайшей группы-предка с заданным;
 	// нулевой ID - нет.
 	CostAccountEffective AccountRef
+	// CostMethod - собственный способ оценки; пусто - наследуется.
+	CostMethod CostMethod
+	// CostMethodEffective - действующий способ оценки: собственный либо ближайшей группы-предка с заданным; без
+	// заданного значения - CostAverage.
+	CostMethodEffective CostMethod
 }
 
 // ItemGroup - группа номенклатуры в дереве с вычисленным родителем.
@@ -167,12 +172,17 @@ type ItemGroupInput struct {
 	ExpenseAccount AccountID
 	IncomeAccount  AccountID
 	CostAccount    AccountID
+	// CostMethod - способ оценки; пусто - наследовать.
+	CostMethod CostMethod
 }
 
 // ItemGroupInputViolations проверяет значения группы, не требующие БД: сегмент кода, название и признак
-// "сразу в расход".
+// "сразу в расход", способ оценки.
 func ItemGroupInputViolations(in ItemGroupInput) []Violation {
 	var vs []Violation
+	if !in.CostMethod.ValidOwn() {
+		vs = append(vs, ItemGroupCostMethodInvalid(in.CostMethod))
+	}
 	if !in.ExpenseOnPurchase.Valid() {
 		vs = append(vs, Violation{Field: FieldItemGroupExpenseOnPurchase, Key: KeyItemGroupExpenseOnPurchaseInvalid,
 			Message: fmt.Sprintf("invalid expense-on-purchase value %d", in.ExpenseOnPurchase)})

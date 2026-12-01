@@ -258,6 +258,9 @@ type InventLine struct {
 	Amount      Amount
 	Account     InventAccount
 	AnalyticSet AnalyticSetRef
+	// Lots - части строки по партиям FIFO (строит разноска, SetInventLineLots; не хранится): у расхода и перемещения -
+	// снимаемые модули, у переоценки - доли суммы со знаком; пусто - строка без партий.
+	Lots []LotPart
 }
 
 // InventJournal - складской журнал со строками по порядку ввода (id). Поля From*/To* зависят от операции:

@@ -27,7 +27,7 @@ export function useStockOutForm(journal: InventJournal | undefined, operation: s
     if (location.value === '') return []
     try {
       const res = await itemStockService.listItemStocks({
-        location_id: location.value, item_group_id: '0', item_id: itemId, currency_id: '', search: '', hide_zero: true, account_id: '0',
+        location_id: location.value, item_group_id: '0', item_id: itemId, currency_id: '', search: '', hide_zero: true, account_id: '0', by_lots: false,
       })
       return res.item_stocks
     } catch (err) {
@@ -48,6 +48,13 @@ export function useStockOutForm(journal: InventJournal | undefined, operation: s
     {id: 'catalog', label: base.tr('picker.source.catalog'), options: catalogItems.value},
   ]
 
+  /**
+   * Сумма строки вычисляется при разноске (номенклатура с оценкой FIFO): у списания и перемещения - любая строка, у корректировки -
+   * недостача (отрицательное количество). Такую сумму пользователь не вводит: введенная разноской не учитывается.
+   */
+  const amountComputed = (line: InventGridLine): boolean =>
+    !!base.itemInfoById(line.item)?.fifo && (!correction || line.qty.trim().startsWith('-'))
+
   // --- автоподбор суммы ---
   async function stockOf(item: string): Promise<ItemStock | undefined> {
     const key = `${location.value}:${item}`
@@ -62,14 +69,21 @@ export function useStockOutForm(journal: InventJournal | undefined, operation: s
    * Сумма, введенная пользователем, не затирается; без остатка или количества сумма очищается.
    */
   async function propose(line: InventGridLine): Promise<void> {
-    if (viewOnly.value || line.amountManual) return
+    if (viewOnly.value) return
+    // сумма FIFO-строки - только расчетная: введенное ранее очищается
+    if (amountComputed(line)) {
+      line.amount = ''
+      line.amountManual = false
+      return
+    }
+    if (line.amountManual) return
     const mine = (seq.get(line.key) ?? 0) + 1
     seq.set(line.key, mine)
     const item = line.item
     const where = location.value
     const stock = item !== '' && line.qty.trim() !== '' && where !== '' ? await stockOf(item) : undefined
     // за время запроса строка изменилась или сумму ввели вручную
-    if (seq.get(line.key) !== mine || line.amountManual || line.item !== item || location.value !== where) return
+    if (seq.get(line.key) !== mine || line.amountManual || line.item !== item || location.value !== where || amountComputed(line)) return
     const qtyMinor = parseScaled(line.qty, base.itemInfoById(item)?.denom ?? 1, base.separator())
     // Корректировка: количество со знаком; предлагается только сумма недостачи (отрицательное количество) - со знаком минус, для излишка предложить нечего
     const shortage = correction && qtyMinor.startsWith('-')
@@ -97,7 +111,7 @@ export function useStockOutForm(journal: InventJournal | undefined, operation: s
     for (const line of base.lines.value) void propose(line)
   }
 
-  return {...base, itemSources, loadItemStocks, setItem, setQty, setLocation}
+  return {...base, itemSources, loadItemStocks, amountComputed, setItem, setQty, setLocation}
 }
 
 // Форма журнала списания
