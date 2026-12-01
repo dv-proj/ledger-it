@@ -135,7 +135,7 @@ func TestOpenNewerVersion(t *testing.T) {
 	if verr.DBVersion != newer || verr.AppVersion != newer-3 {
 		t.Errorf("versions = %+v", verr)
 	}
-	if want := "database schema version 42 is newer than supported version 39: update the application"; verr.Error() != want {
+	if want := "database schema version 43 is newer than supported version 40: update the application"; verr.Error() != want {
 		t.Errorf("message = %q", verr.Error())
 	}
 	if !bytes.Equal(before, readFile(t, string(path))) {

@@ -75,7 +75,7 @@ func TestLedgerSchema(t *testing.T) {
 			t.Errorf("%s must be a STRICT table", table)
 		}
 	}
-	for table, want := range map[string]int64{"ledger_batch": 2, "ledger_trans": 7} {
+	for table, want := range map[string]int64{"ledger_batch": 2, "ledger_trans": 8} {
 		if got := env.queryInt("SELECT count(*) FROM pragma_index_list(?) WHERE origin = 'c'", table); got != want {
 			t.Errorf("%s indexes = %d, want %d", table, got, want)
 		}
