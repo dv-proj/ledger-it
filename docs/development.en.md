@@ -103,3 +103,16 @@ Other commands — `task --list`.
 ## Documents and contracts
 
 Purchases, sales, account movement, item journals, contracts, period close and reports are described in detail in the comments of `api/*.proto` (`purch.proto`, `sales.proto`, `account_movement.proto`, `invent.proto`, `contract.proto`, `contract_salary_account.proto`, `period_close.proto`, `account_activity.proto`, `trial_balance.proto`, `itemstock.proto`): fields, posting entries, validations and violation keys. The user description of the same sections is in the [guide](guide.en.md).
+
+## Load test
+
+A manual performance test of the backend and database: `internal/loadtest` (build tag `loadtest`). It is not part of `task test`, `task check`, `go test ./...` or CI. The test creates a real SQLite database in a temporary file and repeats a scenario month by month (24 by default) through the `database.Service` service layer (regular validation and posting, no direct INSERTs): grocery purchases (2-3 per day with 10-15 lines from a set of 100 items, expensed on purchase), weekly household purchases (new items appear every month), item journals (transfer, correction, write-off), a sale of part of the stock, a deposit, a mortgage, a credit card, salary, utility bills, and at the end of the month the reports (trial balance, income and expenses, account activity, item stocks and lots) for the month and cumulatively (over the last 12 months).
+
+```bash
+task loadtest                            # 24 months
+task loadtest -- -months=6 -seed=2       # parameters go after "--"
+```
+
+Parameters: `-months` (24), `-seed` (1; the run is deterministic), `-start` (first month of the history as `YYYY-MM`, 2023-01 by default), `-db` (path to keep the database; empty - a temporary file that is removed), `-csv` (`tmp/loadtest.csv` by default), `-wal` (WAL journal mode), `-household-cost` (cost method of household goods, `fifo` by default or `average`).
+
+Output: a progress line per month, then a table by month: number of operations (scenario API calls, reports excluded), documents, total and average time per operation, p95, report time, database file size, errors. Then the summary: the trend (last month to first) and the five slowest operation types and reports by average time (the `trend` column is the average of the second half of the run to the first half). The CSV holds the same data: `scope=month` rows (`ALL`, `OPS`, `REPORTS` for each month, `ALL` carries documents and database size) and `scope=op` rows (per operation type of each month; times in milliseconds). An operation type is a label such as `purch_food_post`; reports start with `report_`. An operation that fails with an error or a violation does not stop the run: it is printed (the first 5 of each type) and counted, and the test exits with a non-zero code if there are errors.
