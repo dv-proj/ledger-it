@@ -168,7 +168,7 @@ func TestPostSalesGoods(t *testing.T) {
 		t.Errorf("stored costs = %s", got)
 	}
 	b := env.batchOf(s.BatchID)
-	want := []string{"BANK: 120", "INC: -60", "INC: -60", "COGS: 33", "STOCK: -33", "COGS: 34", "STOCK: -34"}
+	want := []string{"BANK~1: 120", "INC~1: -60", "INC~1: -60", "COGS~1: 33", "STOCK~1: -33", "COGS~1: 34", "STOCK~1: -34"}
 	if !reflect.DeepEqual(lineCodes(b), want) || b.Operation.ID != ledger.Sales || b.Lines[0].AnalyticSet.ID != env.cp {
 		t.Errorf("lines = %v, want %v", lineCodes(b), want)
 	}
@@ -178,7 +178,7 @@ func TestPostSalesGoods(t *testing.T) {
 	if got := env.stockOf(env.item, env.loc); got != "1/33" {
 		t.Errorf("stock = %s", got)
 	}
-	for code, w := range map[string]int64{"BANK": 120, "INC": -120, "COGS": 67, "STOCK": -67} {
+	for code, w := range map[string]int64{"BANK~1": 120, "INC~1": -120, "COGS~1": 67, "STOCK~1": -67} {
 		if got := env.moved(b0, code); got != w {
 			t.Errorf("balance change of %s = %d, want %d", code, got, w)
 		}
@@ -196,7 +196,7 @@ func TestPostSalesGoods(t *testing.T) {
 	if got := env.stockOf(env.item, env.loc); got != "3/100" {
 		t.Errorf("stock after unpost = %s", got)
 	}
-	for _, code := range []string{"BANK", "INC", "COGS", "STOCK"} {
+	for _, code := range []string{"BANK~1", "INC~1", "COGS~1", "STOCK~1"} {
 		if got := env.moved(b0, code); got != 0 {
 			t.Errorf("balance change of %s after unpost = %d", code, got)
 		}
@@ -233,7 +233,7 @@ func TestPostSalesService(t *testing.T) {
 	in.LocationID = 0
 	s := env.postS(env.newS(in).ID)
 	b := env.batchOf(s.BatchID)
-	if want := []string{"BANK: 500", "INC: -500"}; !reflect.DeepEqual(lineCodes(b), want) {
+	if want := []string{"BANK~1: 500", "INC~1: -500"}; !reflect.DeepEqual(lineCodes(b), want) {
 		t.Fatalf("lines = %v, want %v", lineCodes(b), want)
 	}
 	// Набор аналитик продажи - во всех проводках.
@@ -265,7 +265,7 @@ func TestPostSalesTwoCurrencies(t *testing.T) {
 	}
 	s = env.postS(s.ID)
 	// Себестоимость 200 USD; счет себестоимости в EUR: 200 * 100 / 110 = 181.8 -> 182.
-	want := []string{"BANKE: 100", "INCT~EUR: -100", "COGST~EUR: 182", "STOCK: -200", cTradingOf("EUR") + ": -182",
+	want := []string{"BANKE~1: 100", "INCT~1~EUR: -100", "COGST~1~EUR: 182", "STOCK~1: -200", cTradingOf("EUR") + ": -182",
 		cTradingOf("USD") + ": 200"}
 	if got := lineCodes(env.batchOf(s.BatchID)); !reflect.DeepEqual(got, want) || s.Lines[0].Cost != 200 {
 		t.Errorf("lines = %v, want %v; cost %d", got, want, s.Lines[0].Cost)
@@ -277,7 +277,7 @@ func TestPostSalesTwoCurrencies(t *testing.T) {
 	// Доход в валюте склада (обычный счет USD) - долей location_amount; себестоимость в USD - без пересчета.
 	env.setGroup(ledger.ItemGroupInput{IncomeAccount: env.inc, CostAccount: env.cogs})
 	s = env.postS(env.newS(in).ID)
-	want = []string{"BANKE: 100", "INC: -110", "COGS: 200", "STOCK: -200", cTradingOf("EUR") + ": -100", cTradingOf("USD") + ": 110"}
+	want = []string{"BANKE~1: 100", "INC~1: -110", "COGS~1: 200", "STOCK~1: -200", cTradingOf("EUR") + ": -100", cTradingOf("USD") + ": 110"}
 	if got := lineCodes(env.batchOf(s.BatchID)); !reflect.DeepEqual(got, want) {
 		t.Errorf("lines = %v, want %v", got, want)
 	}
@@ -325,7 +325,7 @@ func TestSalesPostRules(t *testing.T) {
 	}
 	// Нет субсчета себестоимости в валютах склада и шапки (USD).
 	if vs := env.postSViolations(env.newS(good()).ID); !reflect.DeepEqual(violationPairs(vs),
-		[][2]string{{"lines[0].item_id", "error.account_currency_subaccount_missing"}}) || vs[0].Params["account"] != "COGST" ||
+		[][2]string{{"lines[0].item_id", "error.account_currency_subaccount_missing"}}) || vs[0].Params["account"] != "COGST~1" ||
 		vs[0].Params["currencies"] != "USD" {
 		t.Errorf("cost subaccount: %+v", vs)
 	}
@@ -397,7 +397,7 @@ func TestItemGroupIncomeAndCostAccounts(t *testing.T) {
 func TestSalesMarksReferencesAsUsed(t *testing.T) {
 	env := newDocEnv(t)
 	env.newS(env.sin(env.svcSale(1, 10)))
-	if accs := env.accounts(); !accs["BANK"].HasOperations {
+	if accs := env.accounts(); !accs["BANK~1"].HasOperations {
 		t.Error("header account is not marked as used")
 	}
 	env.assertAnalyticSetInUse(env.cp)

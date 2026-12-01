@@ -28,7 +28,7 @@ func newJournalEnv(t *testing.T) *journalEnv {
 	env.ensureEUR()
 	e := &journalEnv{inventEnv: env, main: ledger.LocationID(env.loc)}
 	env.bindLocation(e.main, env.usd2)
-	e.stockEUR = env.createOK(ledger.AccountInput{Code: "STOCK_EUR", Name: "STOCK_EUR", Currency: "EUR", Kind: ledger.KindAssets}).ID
+	e.stockEUR = env.postableOK(ledger.AccountInput{Code: "STOCK_EUR", Name: "STOCK_EUR", Currency: "EUR", Kind: ledger.KindAssets}).ID
 	e.whEUR = env.newLocation("WH_EUR", e.stockEUR)
 	e.bare = env.newLocation("BARE", 0)
 	return e
@@ -129,7 +129,7 @@ func TestInventCreateUpdateDeleteList(t *testing.T) {
 	j := env.newJ(in)
 	if j.ID == 0 || j.DateTime != inventDT || j.Note != "receipt" || j.Operation.ID != "income" || j.Operation.Label != "Receipt" ||
 		j.AnalyticSet.ID != in.AnalyticSetID || j.AnalyticSet.Code != "COUNTERPARTY~C1" || j.ToLocation.ID != env.main ||
-		j.ToLocation.Code == "" || j.FromAccount.ID != env.usd || j.FromAccount.FullCode != "ASSET" ||
+		j.ToLocation.Code == "" || j.FromAccount.ID != env.usd || j.FromAccount.FullCode != "ASSET~1" ||
 		j.FromAccount.Currency.ID != "USD" || j.FromAccount.Currency.Denom != 100 || j.AmountSum != 1500 || j.LinesSum != 1500 ||
 		j.Currency.ID != "USD" || j.Currency.Denom != 100 || j.AmountCurrency.ID != "" || j.ToStock.ID != env.usd2 || j.Posted ||
 		j.BatchID != 0 {
@@ -137,7 +137,7 @@ func TestInventCreateUpdateDeleteList(t *testing.T) {
 	}
 	if len(j.Lines) != 2 || j.Lines[0].ID >= j.Lines[1].ID || j.Lines[0].Item.ID != env.item || j.Lines[0].Item.Name != "Goods" ||
 		j.Lines[0].Item.Unit.Code != "pcs" || j.Lines[0].Qty != 2 || j.Lines[0].Amount != 1000 || j.Lines[0].Account.ID != env.usd2 ||
-		j.Lines[0].Account.FullCode != "ASSET2" || j.Lines[0].Account.Currency.ID != "USD" || j.Lines[1].Qty != 3 {
+		j.Lines[0].Account.FullCode != "ASSET2~1" || j.Lines[0].Account.Currency.ID != "USD" || j.Lines[1].Qty != 3 {
 		t.Errorf("lines = %+v", j.Lines)
 	}
 	if got := env.queryStr(`SELECT from_currency_id || '/' || currency_id FROM invent_journal WHERE id = ?`, int64(j.ID)); got != "USD/USD" {
@@ -394,7 +394,7 @@ func TestInventSaveViolations(t *testing.T) {
 // Правила разноски поступления: каждое нарушение, одно за другим, ничего не меняет.
 func TestInventPostRules(t *testing.T) {
 	env := newJournalEnv(t)
-	gbp := env.createOK(ledger.AccountInput{Code: "GBP_ACC", Name: "GBP_ACC", Currency: "GBP", Kind: ledger.KindAssets}).ID
+	gbp := env.postableOK(ledger.AccountInput{Code: "GBP_ACC", Name: "GBP_ACC", Currency: "GBP", Kind: ledger.KindAssets}).ID
 	good := func() ledger.InventInput { return env.in(env.ln(2, 1000)) }
 	cases := []struct {
 		name string
@@ -463,7 +463,7 @@ func TestPostInventJournalSameCurrency(t *testing.T) {
 		t.Errorf("batch = %+v", b)
 	}
 	// Парные проводки - по одной на строку, затем проводки строк по счету склада.
-	if want := []string{"ASSET: -1000", "ASSET: -500", "ASSET2: 1000", "ASSET2: 500"}; !reflect.DeepEqual(lineCodes(b), want) {
+	if want := []string{"ASSET~1: -1000", "ASSET~1: -500", "ASSET2~1: 1000", "ASSET2~1: 500"}; !reflect.DeepEqual(lineCodes(b), want) {
 		t.Errorf("lines = %v, want %v", lineCodes(b), want)
 	}
 	// Набор аналитик журнала - во всех проводках разноски.
@@ -481,7 +481,7 @@ func TestPostInventJournalSameCurrency(t *testing.T) {
 	if got := env.invStock(env.item, env.main); got != "5/1500" {
 		t.Errorf("stock = %s", got)
 	}
-	for code, want := range map[string]int64{"ASSET": -1500, "ASSET2": 1500} {
+	for code, want := range map[string]int64{"ASSET~1": -1500, "ASSET2~1": 1500} {
 		if got := env.moved(b0, code); got != want {
 			t.Errorf("balance change of %s = %d, want %d", code, got, want)
 		}
@@ -530,7 +530,7 @@ func TestPostInventJournalTwoCurrencies(t *testing.T) {
 	}
 	b := env.batchOf(j.BatchID)
 	// Парные проводки строк - доли amount_sum (в сумме 1350).
-	want := []string{"EUROS: -900", "EUROS: -450", "ASSET2: 1000", "ASSET2: 500", cTradingOf("EUR") + ": 1350",
+	want := []string{"EUROS~1: -900", "EUROS~1: -450", "ASSET2~1: 1000", "ASSET2~1: 500", cTradingOf("EUR") + ": 1350",
 		cTradingOf("USD") + ": -1500"}
 	if !reflect.DeepEqual(lineCodes(b), want) {
 		t.Errorf("lines = %v, want %v", lineCodes(b), want)
@@ -539,7 +539,7 @@ func TestPostInventJournalTwoCurrencies(t *testing.T) {
 		b.Lines[4].AnalyticSet.ID != 0 {
 		t.Errorf("trading lines = %+v / %+v", b.Lines[4], b.Lines[5])
 	}
-	for code, w := range map[string]int64{"EUROS": -1350, "ASSET2": 1500, cTradingOf("EUR"): 1350, cTradingOf("USD"): -1500, "ASSET": 0} {
+	for code, w := range map[string]int64{"EUROS~1": -1350, "ASSET2~1": 1500, cTradingOf("EUR"): 1350, cTradingOf("USD"): -1500, "ASSET~1": 0} {
 		if got := env.moved(b0, code); got != w {
 			t.Errorf("balance change of %s = %d, want %d", code, got, w)
 		}
@@ -565,7 +565,7 @@ func TestPostInventJournalLocationCurrency(t *testing.T) {
 		t.Fatalf("journal = %+v", j)
 	}
 	j = env.postJ(j.ID)
-	want := []string{"ASSET: -100", "ASSET: -200", "STOCK_EUR: 33", "STOCK_EUR: 67", cTradingOf("EUR") + ": -100", cTradingOf("USD") + ": 300"}
+	want := []string{"ASSET~1: -100", "ASSET~1: -200", "STOCK_EUR~1: 33", "STOCK_EUR~1: 67", cTradingOf("EUR") + ": -100", cTradingOf("USD") + ": 300"}
 	if got := lineCodes(env.batchOf(j.BatchID)); !reflect.DeepEqual(got, want) {
 		t.Errorf("lines = %v, want %v", got, want)
 	}
@@ -620,7 +620,7 @@ func TestUnpostInventJournal(t *testing.T) {
 		t.Fatalf("update after unpost: %v, %v", vs, err)
 	}
 	again := env.postJ(j.ID)
-	if env.batchOf(again.BatchID).Notes != "№"+itoa(int64(again.ID))+" again" || env.moved(b0, "ASSET2") != 1000 {
+	if env.batchOf(again.BatchID).Notes != "№"+itoa(int64(again.ID))+" again" || env.moved(b0, "ASSET2~1") != 1000 {
 		t.Error("repeated posting failed")
 	}
 	env.unpostJ(j.ID)
@@ -751,7 +751,7 @@ func TestInventReferencesBlockDeletes(t *testing.T) {
 	for _, a := range accs {
 		flags[a.FullCode] = a.HasOperations
 	}
-	if !flags["ASSET"] || flags["EUROS"] {
+	if !flags["ASSET~1"] || flags["EUROS~1"] {
 		t.Errorf("account flags = %v", flags)
 	}
 	for _, id := range []ledger.AccountID{env.usd} {
@@ -763,8 +763,11 @@ func TestInventReferencesBlockDeletes(t *testing.T) {
 		if vs := env.updateRejected(id, in); !slicesContainsKey(vs, ledger.KeyAccountCurrencyLocked) {
 			t.Errorf("change currency of %d: %v", id, vs)
 		}
-		in.Currency, in.Kind = "USD", ledger.KindTrading
-		if vs := env.updateRejected(id, in); len(vs) == 0 || vs[0].Field != ledger.FieldAccountKind {
+		// Вид задается у счета верхнего уровня (субсчет наследует вид родителя): меняется вид группы счета.
+		root := in.Parent
+		in = env.input(env.queryStr(`SELECT full_code FROM ledger_accounts WHERE id = ?`, int64(root)))
+		in.Kind = ledger.KindTrading
+		if vs := env.updateRejected(root, in); len(vs) == 0 || vs[0].Field != ledger.FieldAccountKind {
 			t.Errorf("make %d trading: %v", id, vs)
 		}
 	}
@@ -800,20 +803,21 @@ func slicesContainsKey(vs []ledger.Violation, key string) bool {
 // Счет, заданный счетом по умолчанию группы номенклатуры, не становится торговым: нарушение вместо ошибки триггера.
 func TestAccountKindReferencedByDefaults(t *testing.T) {
 	env := newInventEnv(t)
-	acc := env.createOK(ledger.AccountInput{Code: "REF", Name: "Ref", Currency: "EUR", Kind: ledger.KindAssets})
+	acc := env.postableOK(ledger.AccountInput{Code: "REF", Name: "Ref", Currency: "EUR", Kind: ledger.KindAssets})
 	if _, vs, err := env.svc.CreateItemGroup(env.ctx, ledger.ItemGroupInput{Code: "GREF", Name: "GREF", ExpenseAccount: acc.ID}); err != nil || len(vs) > 0 {
 		t.Fatalf("create group: %+v, %v", vs, err)
 	}
+	// Вид задается у счета верхнего уровня: меняется вид группы REF.
 	in := env.input("REF")
 	in.Kind = ledger.KindTrading
-	if vs := env.updateRejected(acc.ID, in); !reflect.DeepEqual(pairsOf(vs), [][2]string{{ledger.FieldAccountKind, ledger.KeyAccountKindReferenced}}) {
+	if vs := env.updateRejected(env.accountID("REF"), in); !reflect.DeepEqual(pairsOf(vs), [][2]string{{ledger.FieldAccountKind, ledger.KeyAccountKindReferenced}}) {
 		t.Errorf("item group reference: %v", vs)
 	}
 	if err := env.exec(`UPDATE item_group SET expense_account_id = NULL`); err != nil {
 		t.Fatal(err)
 	}
 	// Без ссылок вид меняется (торгового счета EUR еще нет).
-	if got := env.updateOK(acc.ID, in); got.Kind != ledger.KindTrading {
+	if got := env.updateOK(env.accountID("REF"), in); got.Kind != ledger.KindTrading {
 		t.Errorf("no references: %+v", got)
 	}
 }

@@ -187,6 +187,16 @@ func writeAccount(ctx context.Context, tx *sql.Tx, id ledger.AccountID,
 	return updateAccount(ctx, tx, cur, in, parent, parentOK, vs)
 }
 
+// hasField сообщает, есть ли среди нарушений нарушение поля field.
+func hasField(vs []ledger.Violation, field string) bool {
+	for _, v := range vs {
+		if v.Field == field {
+			return true
+		}
+	}
+	return false
+}
+
 // hasKey сообщает, есть ли среди нарушений одно из ключей keys.
 func hasKey(vs []ledger.Violation, keys ...string) bool {
 	for _, v := range vs {
@@ -305,6 +315,9 @@ func updateAccount(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.A
 		return 0, nil, err
 	}
 	vs = append(append(vs, lockVs...), kindVs...)
+	if parentOK && !hasField(vs, ledger.FieldAccountParent) {
+		vs = append(vs, ledger.AccountTopLevelMove(cur.ID, cur.Parent, in.Parent)...)
+	}
 	var renames []subtreeNode
 	if parentOK && in.Code.Validate() == nil {
 		var dupVs []ledger.Violation

@@ -2,11 +2,13 @@ package appstate
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/dv-proj/ledger-it/internal/database"
 	"github.com/dv-proj/ledger-it/internal/i18n"
 )
 
@@ -269,5 +271,34 @@ func TestReadOnlyStore(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("state file must not be written, stat err: %v", err)
+	}
+}
+
+func TestRecentDBs(t *testing.T) {
+	var st State
+	for i := range MaxRecentDBs + 2 {
+		st.AddRecentDB(database.Path(fmt.Sprintf("/db%d", i)))
+	}
+	st.AddRecentDB("/db5")
+	st.AddRecentDB("")
+	if len(st.RecentDBs) != MaxRecentDBs || st.RecentDBs[0] != "/db5" || st.RecentDBs[1] != "/db11" ||
+		st.RecentDBs[MaxRecentDBs-1] != "/db2" {
+		t.Errorf("recent = %v", st.RecentDBs)
+	}
+
+	env := newTestEnv(t)
+	if err := os.MkdirAll(filepath.Dir(env.path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	data := `{"language":"en_US","recent_dbs":["/a","","/b","/a"]}`
+	if err := os.WriteFile(env.path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := env.store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.RecentDBs) != 2 || got.RecentDBs[0] != "/a" || got.RecentDBs[1] != "/b" {
+		t.Errorf("loaded recent = %v", got.RecentDBs)
 	}
 }

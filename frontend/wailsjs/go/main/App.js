@@ -6,6 +6,10 @@ export function CloseDatabase() {
   return window['go']['main']['App']['CloseDatabase']();
 }
 
+export function ExternalLocales() {
+  return window['go']['main']['App']['ExternalLocales']();
+}
+
 export function GetColumnWidths(arg1) {
   return window['go']['main']['App']['GetColumnWidths'](arg1);
 }
@@ -24,6 +28,10 @@ export function GetOpenTabs() {
 
 export function OpenDatabase() {
   return window['go']['main']['App']['OpenDatabase']();
+}
+
+export function OpenRecentDatabase(arg1) {
+  return window['go']['main']['App']['OpenRecentDatabase'](arg1);
 }
 
 export function PickNewDatabasePath() {

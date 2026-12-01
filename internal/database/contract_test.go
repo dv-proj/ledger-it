@@ -27,7 +27,7 @@ func newContractEnv(t *testing.T) *contractEnv {
 	t.Helper()
 	env := newInventEnv(t)
 	acc := func(code string, kind ledger.KindID) ledger.AccountID {
-		return env.createOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: code, Currency: "USD", Kind: kind}).ID
+		return env.postableOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: code, Currency: "USD", Kind: kind}).ID
 	}
 	e := &contractEnv{inventEnv: env, cp: env.newAnalyticSet("EMP"), cpTax: env.newAnalyticSet("TAXSVC"),
 		pay: acc("PAY", ledger.KindAssets), pay2: acc("PAY2", ledger.KindAssets),
@@ -943,7 +943,7 @@ func TestPayoutViolations(t *testing.T) {
 		wantKeys(t, tt.name, vs, tt.want...)
 	}
 	// Справочник в другой валюте: счет строки по умолчанию не подходит, пока не указан другой.
-	eurSal := env.createOK(ledger.AccountInput{Code: "ESAL", Name: "ESAL", Currency: "EUR", Kind: ledger.KindIncome}).ID
+	eurSal := env.postableOK(ledger.AccountInput{Code: "ESAL", Name: "ESAL", Currency: "EUR", Kind: ledger.KindIncome}).ID
 	eurKind := env.newSalary("Euro", eurSal, ledger.SalaryAccrual, 0)
 	in := env.payoutIn(c)
 	in.Lines[0].SalaryAccountID = eurKind
@@ -1401,7 +1401,7 @@ func TestSalaryAccountCRUD(t *testing.T) {
 		t.Fatalf("list = %+v, err = %v", list, err)
 	}
 	w := list[0]
-	if w.ID != env.wage || w.Name != "Wage" || w.Account.ID != env.sal || w.Account.FullCode != "SAL" || w.Account.Currency.ID != "USD" ||
+	if w.ID != env.wage || w.Name != "Wage" || w.Account.ID != env.sal || w.Account.FullCode != "SAL~1" || w.Account.Currency.ID != "USD" ||
 		w.Direction != ledger.SalaryAccrual || w.InUse {
 		t.Errorf("wage = %+v", w)
 	}
@@ -1466,7 +1466,7 @@ func TestSalaryAccountChangeKeepsLines(t *testing.T) {
 	env := newContractEnv(t)
 	c := env.openC()
 	p := env.newP(env.payoutIn(c))
-	other := env.createOK(ledger.AccountInput{Code: "SAL2", Name: "SAL2", Currency: "USD", Kind: ledger.KindIncome}).ID
+	other := env.postableOK(ledger.AccountInput{Code: "SAL2", Name: "SAL2", Currency: "USD", Kind: ledger.KindIncome}).ID
 	if _, vs, err := env.svc.UpdateSalaryAccount(env.ctx, env.wage, ledger.SalaryAccountInput{Name: "Wage2", AccountID: other,
 		Direction: ledger.SalaryAccrual}); err != nil || len(vs) > 0 {
 		t.Fatal(vs, err)
@@ -1497,8 +1497,8 @@ func TestContractUsageFlags(t *testing.T) {
 	env.newC()
 	env.assertAnalyticSetInUse(env.cp)
 	accounts := env.accounts()
-	if !accounts["SAL"].HasOperations || !accounts["TAX"].HasOperations || accounts["PAY"].HasOperations {
-		t.Errorf("account usage: SAL=%v TAX=%v PAY=%v", accounts["SAL"].HasOperations, accounts["TAX"].HasOperations, accounts["PAY"].HasOperations)
+	if !accounts["SAL~1"].HasOperations || !accounts["TAX~1"].HasOperations || accounts["PAY~1"].HasOperations {
+		t.Errorf("account usage: SAL=%v TAX=%v PAY=%v", accounts["SAL~1"].HasOperations, accounts["TAX~1"].HasOperations, accounts["PAY~1"].HasOperations)
 	}
 }
 

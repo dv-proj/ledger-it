@@ -79,6 +79,18 @@ func (e *testEnv) createOK(in ledger.AccountInput) ledger.Account {
 	return a
 }
 
+// postableOK создает счет для проводок. Счет верхнего уровня (in.Parent == 0) всегда виртуальный, поэтому
+// тогда создается группа верхнего уровня с кодом in.Code и под ней субсчет с кодом "1"; возвращается субсчет.
+func (e *testEnv) postableOK(in ledger.AccountInput) ledger.Account {
+	e.t.Helper()
+	if in.Parent != 0 {
+		return e.createOK(in)
+	}
+	g := e.createOK(in)
+	return e.createOK(ledger.AccountInput{Parent: g.ID, Code: "1", Name: in.Name, Currency: in.Currency,
+		MoneyAccount: in.MoneyAccount, DefaultAnalyticSet: in.DefaultAnalyticSet})
+}
+
 // updateOK изменяет счет и проверяет отсутствие нарушений и инварианты дерева.
 func (e *testEnv) updateOK(id ledger.AccountID, in ledger.AccountInput) ledger.Account {
 	e.t.Helper()
@@ -155,6 +167,40 @@ func TestCreateAccount(t *testing.T) {
 	env.createOK(ledger.AccountInput{Parent: env.accountID(cOpening), Code: "a", Name: "A", Currency: "USD", Kind: ledger.KindEquity})
 	if !env.accounts()[cOpening].HasChildren {
 		t.Error("the opening balances account must have children")
+	}
+}
+
+// Счет верхнего уровня создается виртуальным, субсчет - нет; на виртуальный счет проводить нельзя.
+func TestCreateAccountTopLevelIsVirtual(t *testing.T) {
+	env := accountEnv(t)
+	root := env.createOK(ledger.AccountInput{Code: "V", Name: "Root", Currency: "USD", Kind: ledger.KindAssets})
+	sub := env.createOK(ledger.AccountInput{Parent: root.ID, Code: "A", Name: "Sub", Currency: "USD"})
+	if !root.IsVirtual || sub.IsVirtual {
+		t.Errorf("is_virtual: root %v, subaccount %v, want true, false", root.IsVirtual, sub.IsVirtual)
+	}
+	if got := env.accounts()["V"]; !got.IsVirtual {
+		t.Errorf("listed root = %+v, want virtual", got)
+	}
+	_, vs, err := env.svc.SaveBatch(env.ctx, ledger.BatchInput{Notes: "x", Lines: []ledger.BatchLineInput{{AccountID: root.ID, Amount: 1}}})
+	if err != nil || !slicesContainsKey(vs, ledger.KeyBatchVirtualAccount) {
+		t.Errorf("posting to a top-level account: %v, %v", vs, err)
+	}
+}
+
+// Смена родителя счета верхнего уровня на ненулевой и субсчета на нулевой отклоняется, БД не меняется.
+func TestUpdateAccountTopLevelMove(t *testing.T) {
+	env := accountEnv(t)
+	in := env.input(cCash)
+	in.Parent = 0
+	if got := violationKeys(env.updateRejected(env.accountID(cCash), in)); !reflect.DeepEqual(got,
+		[][2]string{{ledger.FieldAccountParent, ledger.KeyAccountTopLevelMove}}) {
+		t.Errorf("subaccount to the top level: %v", got)
+	}
+	in = env.input(cExpenses)
+	in.Parent = env.accountID(cAssets)
+	if got := violationKeys(env.updateRejected(env.accountID(cExpenses), in)); !reflect.DeepEqual(got,
+		[][2]string{{ledger.FieldAccountKind, ledger.KeyAccountKindMismatch}, {ledger.FieldAccountParent, ledger.KeyAccountTopLevelMove}}) {
+		t.Errorf("root under another root: %v", got)
 	}
 }
 
@@ -328,32 +374,19 @@ func TestUpdateAccountReparent(t *testing.T) {
 	if a := env.accounts()[recv]; a.Level != 1 || !a.HasChildren {
 		t.Errorf("RECEIVABLES = %+v", a)
 	}
-	// На верхний уровень: поддерево встает среди корней по коду - между ASSETS и EQUITY, вид сохраняется.
-	move(cBank, "")
-	tree := env.tree()
-	at := len(env.subtreeOf(cAssets))
-	if got := tree[at : at+4]; !reflect.DeepEqual(got, []string{"BANK", ind(1, "BANK~CHECKING"), ind(1, "BANK~SAVINGS"), cEquity}) {
-		t.Errorf("roots after moving to the top: %v", got)
-	}
-	if got := env.queryStr(`SELECT group_concat(account_kind_id) FROM ledger_accounts WHERE full_code = 'BANK' OR full_code LIKE 'BANK~%'`); got != "assets,assets,assets" {
-		t.Errorf("kinds = %s", got)
-	}
-	// Целый корень под другой корень того же вида, затем обратно.
-	other := env.createOK(ledger.AccountInput{Code: "9", Name: "N", Currency: "USD", Kind: ledger.KindAssets})
-	in := env.input(cAssets)
-	in.Parent = other.ID
-	env.updateOK(env.accountID(cAssets), in)
-	moved := "9~" + cAssets
-	want = []string{"9", ind(1, moved), ind(2, moved+"~FOREIGN"), ind(3, moved+"~FOREIGN~FIRST"), ind(3, moved+"~FOREIGN~SECOND"),
-		ind(2, moved+"~GOODS"), ind(2, moved+"~MATERIALS"), ind(2, moved+"~RECEIVABLES"), ind(3, moved+"~RECEIVABLES~CASH")}
-	if got := env.subtreeOf("9"); !reflect.DeepEqual(got, want) {
-		t.Errorf("root 9 = %v", got)
-	}
-	in = env.input(moved)
+	// На верхний уровень и с него счет не переносится: нарушение, БД не меняется.
+	in := env.input(cBank)
 	in.Parent = 0
-	env.updateOK(env.accountID(moved), in)
-	if got := env.accounts()[cAssets]; got.Level != 0 || got.ParentID != 0 {
-		t.Errorf("root ASSETS after the return = %+v", got)
+	if got := violationKeys(env.updateRejected(env.accountID(cBank), in)); !reflect.DeepEqual(got,
+		[][2]string{{"parent_id", ledger.KeyAccountTopLevelMove}}) {
+		t.Errorf("subaccount to the top level: %v", got)
+	}
+	other := env.createOK(ledger.AccountInput{Code: "9", Name: "N", Currency: "USD", Kind: ledger.KindAssets})
+	in = env.input(cAssets)
+	in.Parent = other.ID
+	if got := violationKeys(env.updateRejected(env.accountID(cAssets), in)); !reflect.DeepEqual(got,
+		[][2]string{{"parent_id", ledger.KeyAccountTopLevelMove}}) {
+		t.Errorf("root under another root: %v", got)
 	}
 	// Тот же родитель: ничего не меняется, порядок сохраняется.
 	before := env.tree()
@@ -377,7 +410,8 @@ func TestUpdateAccountReparentViolations(t *testing.T) {
 		{"into a descendant", cAssets, func() ledger.AccountID { return env.accountID(cChecking) }, [][2]string{{"parent_id", "error.account_parent_cycle"}}},
 		{"unknown parent", cBank, func() ledger.AccountID { return 99999 }, [][2]string{{"parent_id", "error.account_parent_unknown"}}},
 		{"other kind", cFood, func() ledger.AccountID { return env.accountID(cCreditCard) }, [][2]string{{"kind_id", "error.account_kind_mismatch"}}},
-		{"root of another kind", cExpenses, func() ledger.AccountID { return env.accountID(cCash) }, [][2]string{{"kind_id", "error.account_kind_mismatch"}}},
+		{"root of another kind", cExpenses, func() ledger.AccountID { return env.accountID(cCash) },
+			[][2]string{{"kind_id", "error.account_kind_mismatch"}, {"parent_id", "error.account_top_level_move"}}},
 	}
 	for _, tt := range tests {
 		in := env.input(tt.code)
@@ -572,13 +606,14 @@ func TestDeleteAccount(t *testing.T) {
 
 func TestListAccountsNewFields(t *testing.T) {
 	env := accountEnv(t)
-	env.createOK(ledger.AccountInput{Code: "6", Name: "Fresh", Currency: "USD", Kind: ledger.KindAssets})
-	if err := env.exec(`UPDATE ledger_accounts SET account_kind_id = 'trading', currency_id = 'CHF' WHERE full_code = '6'`); err != nil {
+	// Счет верхнего уровня виртуальный: торговым делается его субсчет 6~1.
+	env.postableOK(ledger.AccountInput{Code: "6", Name: "Fresh", Currency: "USD", Kind: ledger.KindAssets})
+	if err := env.exec(`UPDATE ledger_accounts SET account_kind_id = 'trading', currency_id = 'CHF' WHERE full_code = '6~1'`); err != nil {
 		t.Fatal(err)
 	}
 	env.draftOperation(cCash, cSalary)
 	acc := env.accounts()
-	for full, want := range map[string][2]bool{cCash: {true, false}, cSalary: {true, false}, "6": {false, true}, cAssets: {false, false}, cChecking: {true, false}} {
+	for full, want := range map[string][2]bool{cCash: {true, false}, cSalary: {true, false}, "6~1": {false, true}, cAssets: {false, false}, cChecking: {true, false}} {
 		if got := [2]bool{acc[full].HasOperations, acc[full].IsTrading}; got != want {
 			t.Errorf("%s: has_operations, is_trading = %v, want %v", full, got, want)
 		}
@@ -689,6 +724,12 @@ func TestMoveSubtreeAgainstModel(t *testing.T) {
 		if target != nil && inSubtree(target, n) {
 			if vs := env.updateRejected(n.id, in); vs[0].Key != "error.account_parent_cycle" {
 				t.Fatalf("step %d: cycle: %+v", step, vs)
+			}
+			continue
+		}
+		if (n.parent == nil) != (target == nil) { // перенос на верхний уровень или с него запрещен
+			if vs := env.updateRejected(n.id, in); vs[0].Key != ledger.KeyAccountTopLevelMove {
+				t.Fatalf("step %d: top level: %+v", step, vs)
 			}
 			continue
 		}

@@ -13,6 +13,7 @@ import {EnumServiceDefinition} from './gen/enum'
 import {ExchangeServiceDefinition} from './gen/exchange'
 import {ExchangeRateServiceDefinition} from './gen/exchangerate'
 import {InventServiceDefinition} from './gen/invent'
+import {IncomeExpenseServiceDefinition} from './gen/income_expense'
 import {ItemServiceDefinition} from './gen/item'
 import {ItemGroupServiceDefinition} from './gen/itemgroup'
 import {ItemStockServiceDefinition} from './gen/itemstock'
@@ -22,6 +23,7 @@ import {PurchServiceDefinition} from './gen/purch'
 import {ReferenceServiceDefinition} from './gen/reference'
 import {ReportParamsServiceDefinition} from './gen/report_params'
 import {SalesServiceDefinition} from './gen/sales'
+import {TrialBalanceServiceDefinition} from './gen/trial_balance'
 import {UnitServiceDefinition} from './gen/unit'
 
 const RPC_PATH = '/rpc'
@@ -121,6 +123,7 @@ export const exchangeRateService = createClient(ExchangeRateServiceDefinition)
 export const exchangeService = createClient(ExchangeServiceDefinition)
 export const inventService = createClient(InventServiceDefinition)
 export const itemGroupService = createClient(ItemGroupServiceDefinition)
+export const incomeExpenseService = createClient(IncomeExpenseServiceDefinition)
 export const itemService = createClient(ItemServiceDefinition)
 export const itemStockService = createClient(ItemStockServiceDefinition)
 export const locationService = createClient(LocationServiceDefinition)
@@ -129,4 +132,5 @@ export const purchService = createClient(PurchServiceDefinition)
 export const referenceService = createClient(ReferenceServiceDefinition)
 export const reportParamsService = createClient(ReportParamsServiceDefinition)
 export const salesService = createClient(SalesServiceDefinition)
+export const trialBalanceService = createClient(TrialBalanceServiceDefinition)
 export const unitService = createClient(UnitServiceDefinition)

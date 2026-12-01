@@ -10,7 +10,7 @@ const THEME_COMMANDS = ['theme.system', 'theme.light', 'theme.dark'] as const
 
 // Дерево главного меню; подписи пересчитываются при смене языка
 export function useMainMenu() {
-  const {t, language, languages} = useI18n()
+  const {t, language, languages, languageName} = useI18n()
   const shell = useShell()
   const cmd = useCommands()
 
@@ -28,7 +28,21 @@ export function useMainMenu() {
       id: 'file',
       label: t('menu.file'),
       children: [
-        fromCommand(cmd['db.open']),
+        // Открыть БД: выбор файла и до 10 ранее открытых БД
+        {
+          id: 'db.open.group',
+          label: t('menu.file.open_db'),
+          children: [
+            {...fromCommand(cmd['db.open']), label: t('menu.file.open_db.choose')},
+            ...(shell.recentDbs.value.length ? [{id: 'sep.recent', separator: true} as const] : []),
+            ...shell.recentDbs.value.map((path, i) => ({
+              id: `db.recent.${i}`,
+              label: path,
+              checked: path === shell.dbPath.value,
+              run: () => shell.openRecentDatabase(path),
+            })),
+          ],
+        },
         fromCommand(cmd['db.create']),
         fromCommand(cmd['db.close']),
         {id: 'sep1', separator: true},
@@ -41,7 +55,7 @@ export function useMainMenu() {
               label: t('menu.file.settings.language'),
               children: languages.map((lang) => ({
                 id: `lang.${lang}`,
-                label: lang.toUpperCase(),
+                label: languageName(lang),
                 checked: language.value === lang,
                 run: () => shell.setLanguage(lang),
               })),
@@ -81,7 +95,7 @@ export function useMainMenu() {
       ],
     },
     {id: 'operations', label: t('menu.operations'), children: [withIcon(cmd['batches.open']), withIcon(cmd['exchanges.open']), withIcon(cmd['accountMovement.open']), withIcon(cmd['invent.open']), withIcon(cmd['purch.open']), withIcon(cmd['sales.open']), withIcon(cmd['contracts.open']), withIcon(cmd['periodClose.open'])]},
-    {id: 'reports', label: t('menu.reports'), children: [withIcon(cmd['itemStocks.open']), withIcon(cmd['accountActivity.open']), withIcon(cmd['contractOperations.open'])]},
-    fromCommand(cmd['app.about']),
+    {id: 'reports', label: t('menu.reports'), children: [withIcon(cmd['itemStocks.open']), withIcon(cmd['accountActivity.open']), withIcon(cmd['trialBalance.open']), withIcon(cmd['incomeExpense.open']), withIcon(cmd['contractOperations.open'])]},
+    {id: 'help', label: t('menu.help'), children: [fromCommand(cmd['app.about'])]},
   ])
 }

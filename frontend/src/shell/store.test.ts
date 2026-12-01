@@ -121,6 +121,27 @@ describe('shell actions', () => {
     expect(shell.decimalSeparator.value).toBe(',')
   })
 
+  it('opening a recent database switches path, title and history', async () => {
+    mocked.openRecentDatabase.mockResolvedValue()
+    mocked.shellState.mockResolvedValue(state({db_path: '/tmp/b.ledgerit', db_title: 'Work', recent_dbs: ['/tmp/b.ledgerit', '/tmp/a.ledgerit']}))
+    vi.mocked(databaseService.getSettings).mockResolvedValue(settings({title: 'Work'}))
+    await shell.openRecentDatabase('/tmp/b.ledgerit')
+    expect(mocked.openRecentDatabase).toHaveBeenCalledWith('/tmp/b.ledgerit')
+    expect(shell.dbPath.value).toBe('/tmp/b.ledgerit')
+    expect(shell.recentDbs.value).toEqual(['/tmp/b.ledgerit', '/tmp/a.ledgerit'])
+    expect(mocked.setWindowTitle).toHaveBeenLastCalledWith('Work — Ledger It')
+  })
+
+  it('failed recent open shows the start screen and the error', async () => {
+    mocked.openRecentDatabase.mockRejectedValue('gone')
+    mocked.shellState.mockResolvedValue(state({recent_dbs: ['/tmp/x.ledgerit']}))
+    await shell.openRecentDatabase('/tmp/x.ledgerit')
+    expect(shell.hasDatabase.value).toBe(false)
+    expect(shell.recentDbs.value).toEqual(['/tmp/x.ledgerit'])
+    expect(mocked.setWindowTitle).toHaveBeenLastCalledWith('Ledger It')
+    expect(dialogs.message.value).toEqual({title: 'Error', text: 'gone'})
+  })
+
   it('backend error opens the error dialog', async () => {
     mocked.openDatabase.mockRejectedValue('boom')
     await shell.openDatabase()

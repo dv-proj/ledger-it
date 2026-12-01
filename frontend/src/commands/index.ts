@@ -12,7 +12,7 @@ import {openNewPurch, openPurchTab} from '@/purch/openTab'
 import {openAccountMovementTab, openNewAccountMovement} from '@/movement/openTab'
 import {openNewSales, openSalesTab} from '@/sales/openTab'
 import {openPeriodCloseTab} from '@/periodclose/openTab'
-import {openAccountActivityTab, openContractOperationsTab, openItemStocksTab} from '@/reports/openTab'
+import {openAccountActivityTab, openContractOperationsTab, openIncomeExpenseTab, openItemStocksTab, openTrialBalanceTab} from '@/reports/openTab'
 import type {MessageKey} from '@/i18n'
 import {useShell} from '@/shell/store'
 
@@ -36,6 +36,8 @@ export type CommandId =
   | 'analyticSets.open'
   | 'itemStocks.open'
   | 'accountActivity.open'
+  | 'trialBalance.open'
+  | 'incomeExpense.open'
   | 'contractOperations.open'
   | 'batches.open'
   | 'exchanges.open'
@@ -101,6 +103,8 @@ const commands: Record<CommandId, Command> = {
   'analyticSets.open': {id: 'analyticSets.open', labelKey: 'menu.references.analytic_sets', icon: WINDOW_ICONS.analyticSets, enabled: shell.hasDatabase, run: () => openReference('analyticSets')},
   'itemStocks.open': {id: 'itemStocks.open', labelKey: 'menu.reports.item_stocks', icon: WINDOW_ICONS.itemStocks, enabled: shell.hasDatabase, run: openItemStocksTab},
   'accountActivity.open': {id: 'accountActivity.open', labelKey: 'menu.reports.account_activity', icon: WINDOW_ICONS.accountActivity, enabled: shell.hasDatabase, run: () => openAccountActivityTab()},
+  'trialBalance.open': {id: 'trialBalance.open', labelKey: 'menu.reports.trial_balance', icon: WINDOW_ICONS.trialBalance, enabled: shell.hasDatabase, run: () => openTrialBalanceTab()},
+  'incomeExpense.open': {id: 'incomeExpense.open', labelKey: 'menu.reports.income_expense', icon: WINDOW_ICONS.incomeExpense, enabled: shell.hasDatabase, run: openIncomeExpenseTab},
   'contractOperations.open': {id: 'contractOperations.open', labelKey: 'menu.reports.contract_operations', icon: WINDOW_ICONS.contractOperations, enabled: shell.hasDatabase, run: openContractOperationsTab},
   'batches.open': {id: 'batches.open', labelKey: 'menu.operations.batches', icon: WINDOW_ICONS.batches, enabled: shell.hasDatabase, run: openBatchesTab},
   'exchanges.open': {id: 'exchanges.open', labelKey: 'menu.operations.exchanges', icon: WINDOW_ICONS.exchanges, enabled: shell.hasDatabase, run: openExchangesTab},

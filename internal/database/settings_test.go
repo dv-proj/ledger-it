@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/dv-proj/ledger-it/internal/i18n"
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
@@ -140,5 +141,24 @@ func TestSettingsWithoutDatabase(t *testing.T) {
 	}
 	if _, err := svc.UpdateSettings(ctx, SettingsUpdate{}); !errors.Is(err, ErrNoDatabase) {
 		t.Errorf("UpdateSettings: err = %v", err)
+	}
+}
+
+// Текущий язык БД без локали (внешний файл не найден) не мешает сохранению настроек; смена на неизвестный - нарушение.
+func TestUpdateSettingsKeepsMissingLanguage(t *testing.T) {
+	env, u := settingsEnv(t)
+	if _, err := env.svc.DB().ExecContext(env.ctx, `UPDATE settings SET language = 'de_DE' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	u.Language = "de_DE"
+	u.Title = "Renamed"
+	vs, err := env.svc.UpdateSettings(env.ctx, u)
+	if err != nil || len(vs) > 0 {
+		t.Fatalf("keep language: vs=%v err=%v", vs, err)
+	}
+	u.Language = i18n.Lang("fr_FR")
+	vs, err = env.svc.UpdateSettings(env.ctx, u)
+	if err != nil || len(vs) != 1 || vs[0].Key != ledger.KeyLanguageUnknown {
+		t.Fatalf("change to unknown: vs=%v err=%v", vs, err)
 	}
 }

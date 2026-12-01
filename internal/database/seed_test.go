@@ -86,8 +86,15 @@ func TestBuildAccountsTextCodes(t *testing.T) {
 			}
 			continue
 		}
-		if r.FullCode != string(r.Code) || r.Code == "" || r.Code[0] < '1' || r.Code[0] > '5' {
-			t.Errorf("default chart row %+v must have a numeric code", r)
+		if r.Level == 0 {
+			if r.FullCode != string(r.Code) || r.Code == "" || r.Code[0] < '1' || r.Code[0] > '5' {
+				t.Errorf("default chart root %+v must have a numeric code", r)
+			}
+			continue
+		}
+		// Субсчет для проводок под виртуальным корнем: код "1".
+		if r.Level != 1 || r.Code != "1" {
+			t.Errorf("default chart row %+v must be subaccount 1 of a root", r)
 		}
 	}
 }

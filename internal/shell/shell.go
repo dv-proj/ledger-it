@@ -28,6 +28,8 @@ type Snapshot struct {
 	// StartupError - ошибка открытия последней БД при старте; пусто, если ошибки не было.
 	StartupError string
 	Version      string
+	// RecentDBs - ранее открытые БД, последняя открытая первой.
+	RecentDBs []database.Path
 }
 
 // db - сервис БД, который использует оболочка.
@@ -80,6 +82,8 @@ type db interface {
 	DeleteItem(ctx context.Context, id ledger.ItemID) ([]ledger.Violation, error)
 	ListItemStocks(ctx context.Context, f ledger.ItemStockFilter) ([]ledger.ItemStock, error)
 	GetAccountActivity(ctx context.Context, f ledger.AccountActivityFilter) (ledger.AccountActivityReport, []ledger.Violation, error)
+	GetTrialBalance(ctx context.Context, f ledger.TrialBalanceFilter) (ledger.TrialBalanceReport, []ledger.Violation, error)
+	GetIncomeExpense(ctx context.Context, f ledger.IncomeExpenseFilter) (ledger.IncomeExpenseReport, []ledger.Violation, error)
 	ReportParams(ctx context.Context, report string) (ledger.ReportParams, error)
 	SaveReportParams(ctx context.Context, report string, params ledger.ReportParams) error
 	ListOperations(ctx context.Context) ([]ledger.Operation, error)
@@ -220,6 +224,7 @@ func (s *Shell) Snapshot() Snapshot {
 		WAL:          s.state.WAL,
 		StartupError: s.startupError,
 		Version:      s.version,
+		RecentDBs:    append([]database.Path(nil), s.state.RecentDBs...),
 	}
 }
 
@@ -329,6 +334,7 @@ func (s *Shell) optionsLocked() database.Options {
 // opened запоминает путь и название только что открытой БД.
 func (s *Shell) opened(ctx context.Context, path database.Path) {
 	s.state.DBPath = path
+	s.state.AddRecentDB(path)
 	s.startupError = ""
 	s.dbTitle = ""
 	if st, err := s.db.Settings(ctx); err != nil {
@@ -640,6 +646,22 @@ func (s *Shell) GetAccountActivity(ctx context.Context, f ledger.AccountActivity
 	return s.db.GetAccountActivity(ctx, f)
 }
 
+// GetTrialBalance строит отчет «Оборотно-сальдовая ведомость» открытой БД; неверные параметры - нарушения.
+func (s *Shell) GetTrialBalance(ctx context.Context, f ledger.TrialBalanceFilter) (ledger.TrialBalanceReport,
+	[]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.GetTrialBalance(ctx, f)
+}
+
+// GetIncomeExpense строит отчет «Доходы и расходы» открытой БД; неверные параметры - нарушения.
+func (s *Shell) GetIncomeExpense(ctx context.Context, f ledger.IncomeExpenseFilter) (ledger.IncomeExpenseReport,
+	[]ledger.Violation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.GetIncomeExpense(ctx, f)
+}
+
 // ReportParams возвращает сохраненные параметры отчета открытой БД; нет сохраненных - пустой набор.
 func (s *Shell) ReportParams(ctx context.Context, report string) (ledger.ReportParams, error) {
 	s.mu.Lock()
@@ -789,10 +811,36 @@ func (s *Shell) UnpostInventJournal(ctx context.Context, id ledger.InventJournal
 	return s.db.UnpostInventJournal(ctx, id)
 }
 
+// SwitchDatabase закрывает открытую БД и открывает БД path (выбор из истории открытых). Если открыть не удалось,
+// БД остается закрытой, путь забывается и возвращается ошибка; путь из истории не убирается. Фатальная ошибка
+// (FatalMessage) передается обработчику SetFatalHandler.
+func (s *Shell) SwitchDatabase(ctx context.Context, path database.Path) error {
+	err := s.switchDatabase(ctx, path)
+	s.checkFatal(err)
+	return err
+}
+
+func (s *Shell) switchDatabase(ctx context.Context, path database.Path) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.closeLocked(); err != nil {
+		return err
+	}
+	if err := s.db.Open(ctx, path, s.optionsLocked()); err != nil {
+		return fmt.Errorf("open database %q: %w", path, err)
+	}
+	s.opened(ctx, path)
+	return nil
+}
+
 // CloseDatabase закрывает БД и забывает путь.
 func (s *Shell) CloseDatabase() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.closeLocked()
+}
+
+func (s *Shell) closeLocked() error {
 	if err := s.db.Close(); err != nil {
 		return fmt.Errorf("close database: %w", err)
 	}

@@ -510,7 +510,7 @@ func TestPostStockDifferentCurrencies(t *testing.T) {
 	}
 	// Покупка товара на 100.00 CHF за 110.00 USD.
 	id := env.newBatch(env.line(cChecking, -11000), env.line(cTradingOf("USD"), 11000),
-		env.stockLine("STCHF", 10000, pen, loc.ID, 4), env.line(cTradingOf("CHF"), -10000))
+		env.stockLine("STCHF~1", 10000, pen, loc.ID, 4), env.line(cTradingOf("CHF"), -10000))
 	env.post(id)
 	if got := env.stockRow(pen, loc.ID, "CHF"); got != "4/10000" {
 		t.Errorf("CHF stock = %s, want 4/10000", got)

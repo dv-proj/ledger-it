@@ -21,9 +21,10 @@ func NewReferenceService() *ReferenceService {
 }
 
 // ListCurrencies возвращает валюты ISO 4217 с названиями на заданном языке, отсортированные по коду.
+// Для языка без локали (язык БД, чей внешний файл не найден) названия - на языке по умолчанию.
 func (*ReferenceService) ListCurrencies(_ context.Context, req *ledgerpb.ListCurrenciesRequest) (*ledgerpb.ListCurrenciesResponse, error) {
-	lang := i18n.Lang(req.GetLanguage())
-	if !i18n.Exists(lang) {
+	lang, ok := i18n.ParseLang(req.GetLanguage())
+	if !ok {
 		return nil, invalidParams(fmt.Sprintf("unknown language %q", req.GetLanguage()))
 	}
 	return currenciesToProto(ledger.ISOCurrencies(lang)), nil

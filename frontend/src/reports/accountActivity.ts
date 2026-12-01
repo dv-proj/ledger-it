@@ -4,10 +4,8 @@ import type {AccountActivityLine, AccountActivityReport, AccountActivityRequest,
 import {PostedFilter} from '@/api/gen/batch'
 import {accountActivityService, accountService} from '@/api/rpc'
 import {accountOptions} from '@/batches/accounts'
-import {useViolationContext} from '@/batches/batchesList'
 import {lineAccountText} from '@/batches/rows'
 import {violationText} from '@/batches/violationText'
-import {reloadOnRevision} from '@/catalog/revisions'
 import type {PickerOption} from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
 import {reformatFilterDatesOnFormatChange} from '@/docform/filterDates'
@@ -16,6 +14,8 @@ import {locationLabel} from '@/format/refs'
 import {formatScaled} from '@/format/scaled'
 import {bound, isBoundValid} from '@/rates/filter'
 import {useShell} from '@/shell/store'
+import {captureReportFormat, postedSettingText, type ReportFormat, reportPeriodText, reportViolationContext} from './reportFormat'
+import {createReportInstances} from './reportInstances'
 import {boolFromCode, createParamsSaver, dateCode, dateFromCode, idCode, idFromCode, loadReportParams, type ReportParamCodes} from './reportParams'
 
 // Параметры отчета «Движение по счету» в том виде, как их вводит пользователь
@@ -43,8 +43,8 @@ export function currentMonthRange(now: Date, dateFormat: string): {dateFrom: str
 export const ACTIVITY_REPORT = 'account_activity'
 
 // Коды фильтра по признаку проведения в сохраненных параметрах
-const postedCodes: Record<string, PostedFilter> = {any: PostedFilter.POSTED_FILTER_UNSPECIFIED, yes: PostedFilter.POSTED_FILTER_YES, no: PostedFilter.POSTED_FILTER_NO}
-const postedCode = (f: PostedFilter): string => Object.keys(postedCodes).find((k) => postedCodes[k] === f) ?? 'any'
+export const postedCodes: Record<string, PostedFilter> = {any: PostedFilter.POSTED_FILTER_UNSPECIFIED, yes: PostedFilter.POSTED_FILTER_YES, no: PostedFilter.POSTED_FILTER_NO}
+export const postedCode = (f: PostedFilter): string => Object.keys(postedCodes).find((k) => postedCodes[k] === f) ?? 'any'
 
 /** Параметры -> коды для сохранения; undefined, если непустая дата не читается (сохранять нечего). */
 export function toActivityCodes(p: ActivityParams, dateFormat: string, timeFormat: string): ReportParamCodes | undefined {
@@ -172,87 +172,151 @@ export function activityTotalRow(x: AccountActivityTotal, decimalSeparator: stri
   return {currency: x.currency?.id ?? '', opening: f(x.opening), debit: f(x.debit), credit: f(x.credit), closing: f(x.closing)}
 }
 
-// Состояние отчета живет вместе с приложением (вкладка пересоздается при каждой активации) и сбрасывается при смене БД
-const params = reactive<ActivityParams>(emptyActivityParams())
-const report = shallowRef<AccountActivityReport | null>(null)
-// Параметры, с которыми сформирован показанный отчет (для шапки отчета)
-const shown = shallowRef<ActivityParams | null>(null)
-// Запрос сформировать отчет (например, из окна счетов): вкладка забирает его после загрузки
-const runRequest = ref(0)
-// Параметры заполнены (по умолчанию, затем сохраненными) для открытой БД; поколение отличает загрузку до смены БД
-let paramsLoaded = false
-let generation = 0
-const saver = createParamsSaver(ACTIVITY_REPORT, (err) => useDialogs().showError(err))
-
-export function resetAccountActivity(): void {
-  saver.reset()
-  Object.assign(params, emptyActivityParams())
-  report.value = null
-  shown.value = null
-  runRequest.value = 0
-  paramsLoaded = false
-  generation++
+// Сформированный отчет: все, что показывается, готово к показу по снимку настроек на момент формирования и не
+// меняется до нового формирования (смена настроек, справочников и документов его не трогает)
+export interface ActivityFormed {
+  // параметры, с которыми сформирован отчет
+  shown: ActivityParams
+  // настройки показа на момент формирования (язык документа и т. п.)
+  fmt: ReportFormat
+  rows: ActivityRow[]
+  totals: ActivityTotalRow[]
+  // тексты нарушений параметров; есть нарушения - тела отчета нет
+  violations: string[]
+  accountInvalid: boolean
+  // шапка: счет, период, настройки
+  account: string
+  period: string
+  settings: string
+  // полный код счета для имени файла
+  accountCode: string
 }
 
-watch(useShell().dbPath, resetAccountActivity)
-// Правка параметров сохраняется в БД (после паузы); пока параметры не загружены, сохранять нечего
-watch(params, () => {
-  if (!paramsLoaded) return
-  const shell = useShell()
-  const codes = toActivityCodes(params, shell.dateFormat.value, shell.timeFormat.value)
-  if (codes) saver.schedule(codes)
-}, {deep: true})
-// Даты следуют за форматом даты и времени БД
-reformatFilterDatesOnFormatChange(params)
+/** Ответ сервера -> сформированный отчет по снимку настроек; accounts - счета на момент формирования (denom валют в нарушениях). */
+export function formActivity(res: AccountActivityReport, shown: ActivityParams, fmt: ReportFormat, accounts: readonly Account[] = []): ActivityFormed {
+  const ctx = reportViolationContext(fmt, accounts)
+  const a = res.account
+  const sub = fmt.t(shown.excludeSubaccounts ? 'activity.settings.subaccounts_excluded' : 'activity.settings.subaccounts_included')
+  return {
+    shown,
+    fmt,
+    rows: markBatchHeads(res.lines.map((l) => activityRow(l, {decimalSeparator: fmt.decimalSeparator, codeSeparator: fmt.codeSeparator, dateTime: fmt.formatDateTime}))),
+    totals: res.totals.map((x) => activityTotalRow(x, fmt.decimalSeparator)),
+    violations: res.violations.map((v) => violationText(v, ctx)),
+    accountInvalid: res.violations.some((v) => v.field === 'account_id'),
+    account: a && a.id !== '0' ? lineAccountText(a.full_code, a.name, fmt.codeSeparator) : '',
+    period: reportPeriodText(shown.dateFrom, shown.dateTo, fmt.t),
+    settings: `${sub} · ${postedSettingText(shown.posted, fmt.t)}`,
+    accountCode: a ? a.full_code.split('~').join(fmt.codeSeparator) : '',
+  }
+}
 
-/** Задает счет отчета и просит вкладку сформировать отчет. */
-export function presetActivityAccount(accountId: string): void {
-  params.accountId = accountId
-  runRequest.value++
+// Состояние одного открытого отчета (экземпляра, вкладки): живет до закрытия вкладки и сбрасывается при смене БД
+function createActivityState() {
+  const shell = useShell()
+  const state = {
+    params: reactive<ActivityParams>(emptyActivityParams()),
+    // Сформированный отчет; null - еще не формировался
+    formed: shallowRef<ActivityFormed | null>(null),
+    // Запрос сформировать отчет (например, из окна счетов): вкладка забирает его после загрузки
+    runRequested: false,
+    // Параметры заполнены (по умолчанию, затем сохраненными) для открытой БД; поколение отличает загрузку до смены БД
+    paramsLoaded: false,
+    // Заданные параметры ждут первой загрузки параметров: при ней они важнее сохраненных
+    pendingPreset: {} as Partial<ActivityParams>,
+    generation: 0,
+    // БД, для которой заполнены параметры: правка сохраняется только в нее
+    dbPath: shell.dbPath.value,
+    saver: createParamsSaver(ACTIVITY_REPORT, (err) => useDialogs().showError(err)),
+  }
+  const {params} = state
+
+  watch(shell.dbPath, (path) => {
+    state.saver.reset()
+    Object.assign(params, emptyActivityParams())
+    state.formed.value = null
+    state.runRequested = false
+    state.pendingPreset = {}
+    state.paramsLoaded = false
+    state.generation++
+    state.dbPath = path
+  })
+  // Правка параметров сохраняется в БД (после паузы); пока параметры не загружены, сохранять нечего
+  watch(params, () => {
+    if (!state.paramsLoaded) return
+    const codes = toActivityCodes(params, shell.dateFormat.value, shell.timeFormat.value)
+    if (codes) state.saver.schedule(codes)
+  }, {deep: true})
+  // Даты следуют за форматом даты и времени БД
+  reformatFilterDatesOnFormatChange(params)
+  return state
+}
+
+type ActivityState = ReturnType<typeof createActivityState>
+
+// При закрытии вкладки отложенная правка параметров сохраняется, если БД та же
+const instances = createReportInstances(createActivityState, (state: ActivityState) => {
+  if (useShell().dbPath.value === state.dbPath) state.saver.flush()
+  else state.saver.cancel()
+})
+
+/** Освобождает состояние экземпляра отчета (закрытие вкладки). */
+export function disposeAccountActivity(instanceId: string): void {
+  views.dispose(instanceId)
+  instances.dispose(instanceId)
+}
+
+// Параметры, заданные вместе со счетом (например, из оборотно-сальдовой ведомости): период, фильтр проведения и т. п.
+export type ActivityPreset = Partial<Omit<ActivityParams, 'accountId'>>
+
+/** Задает счет экземпляра отчета (и, при необходимости, другие параметры) и просит вкладку сформировать отчет. */
+export function presetActivityAccount(instanceId: string, accountId: string, preset: ActivityPreset = {}): void {
+  const state = instances.get(instanceId)
+  const values: Partial<ActivityParams> = {...preset, accountId}
+  Object.assign(state.params, values)
+  if (!state.paramsLoaded) state.pendingPreset = values
+  state.runRequested = true
 }
 
 /** Забирает ожидающий запрос сформировать отчет. */
-export function takeActivityRunRequest(): boolean {
-  const pending = runRequest.value > 0
-  runRequest.value = 0
+export function takeActivityRunRequest(instanceId: string): boolean {
+  const state = instances.get(instanceId)
+  const pending = state.runRequested
+  state.runRequested = false
   return pending
 }
 
-export const activityRunRequest = runRequest
-
-// Состояние вкладки отчета: параметры, счета для выбора, отчет с сервера (только чтение)
-export function useAccountActivity() {
+// Состояние вкладки отчета: параметры, счета для выбора, отчет с сервера (только чтение). instanceId - экземпляр отчета
+function createActivityView(instanceId: string) {
   const shell = useShell()
   const dialogs = useDialogs()
+  const state = instances.get(instanceId)
+  const {params, formed} = state
 
   const accounts = ref<Account[]>([])
   const loading = ref(false)
   let loadSeq = 0
+  // Счета для выбора прочитаны (первое открытие вкладки)
+  let accountsLoaded = false
 
   const accountChoices = computed<PickerOption[]>(() => accountOptions(accounts.value, shell.codeSeparator.value).map((o) => ({value: o.id, label: o.code, detail: o.name})))
   const invalidDate = (text: string): boolean => text.trim() !== '' && !isBoundValid(text, shell.dateFormat.value, shell.timeFormat.value)
   const dateFromInvalid = computed(() => invalidDate(params.dateFrom))
   const dateToInvalid = computed(() => invalidDate(params.dateTo))
 
-  const fmt = computed<ActivityFormat>(() => ({decimalSeparator: shell.decimalSeparator.value, codeSeparator: shell.codeSeparator.value, dateTime: shell.formatDateTime}))
-  const rows = computed(() => markBatchHeads((report.value?.lines ?? []).map((l) => activityRow(l, fmt.value))))
-  const totals = computed(() => (report.value?.totals ?? []).map((x) => activityTotalRow(x, shell.decimalSeparator.value)))
-  const violationContext = useViolationContext(() => accounts.value)
-  const violations = computed(() => {
-    const list = report.value?.violations ?? []
-    if (list.length === 0) return []
-    const ctx = violationContext()
-    return list.map((v) => violationText(v, ctx))
-  })
-  const accountInvalid = computed(() => (report.value?.violations ?? []).some((v) => v.field === 'account_id'))
+  // Нарушения и неверный счет - из сформированного отчета: не меняются до нового формирования
+  const violations = computed(() => formed.value?.violations ?? [])
+  const accountInvalid = computed(() => formed.value?.accountInvalid ?? false)
 
-  const loadAccounts = reloadOnRevision(['accounts', 'currencies'], async (): Promise<void> => {
+  // Счета для выбора: не следят за изменением справочников, перечитываются при формировании отчета и после окна выбора
+  async function loadAccounts(): Promise<void> {
     try {
       accounts.value = (await accountService.listAccounts({})).accounts
     } catch (err) {
       dialogs.showError(err)
     }
-  })
+  }
+
 
   // Формирует отчет по текущим параметрам; при нечитаемой дате запрос не отправляется
   async function run(): Promise<void> {
@@ -261,11 +325,10 @@ export function useAccountActivity() {
     const seq = ++loadSeq
     loading.value = true
     try {
-      const res = await accountActivityService.getAccountActivity(request)
-      if (seq === loadSeq) {
-        report.value = res
-        shown.value = {...params}
-      }
+      // вместе с отчетом перечитываются счета для выбора: справочники обновляются только по запросу пользователя
+      const [res] = await Promise.all([accountActivityService.getAccountActivity(request), loadAccounts()])
+      // строки, итоги, шапка и нарушения строятся сразу по снимку настроек: дальше отчет не следит за изменениями
+      if (seq === loadSeq) formed.value = formActivity(res, {...params}, captureReportFormat(), accounts.value)
     } catch (err) {
       if (seq === loadSeq) dialogs.showError(err)
     } finally {
@@ -276,8 +339,9 @@ export function useAccountActivity() {
   // При первом открытии в БД параметры заполняются значениями по умолчанию (период - текущий месяц), затем
   // сохраненными; счет, заданный запросом сформировать отчет (кнопка окна счетов), важнее сохраненного
   async function loadParams(now: Date): Promise<void> {
-    const gen = generation
-    const preset = runRequest.value > 0 ? params.accountId : ''
+    const gen = state.generation
+    const preset = state.runRequested ? state.pendingPreset : {}
+    state.pendingPreset = {}
     Object.assign(params, currentMonthRange(now, shell.dateFormat.value))
     let saved: Record<string, unknown> = {}
     try {
@@ -285,20 +349,30 @@ export function useAccountActivity() {
     } catch (err) {
       dialogs.showError(err)
     }
-    if (gen !== generation) return
+    if (gen !== state.generation) return
     applyActivityCodes(params, saved, shell.dateFormat.value, shell.timeFormat.value)
     const codes = toActivityCodes(params, shell.dateFormat.value, shell.timeFormat.value)
-    if (codes) saver.remember(codes)
-    if (preset) params.accountId = preset
-    paramsLoaded = true
+    if (codes) state.saver.remember(codes)
+    Object.assign(params, preset)
+    state.paramsLoaded = true
   }
 
   // Затем отчет формируется, если его запросили (кнопка окна счетов)
   async function init(now: Date = new Date()): Promise<void> {
-    if (!paramsLoaded) await loadParams(now)
-    await loadAccounts()
-    if (takeActivityRunRequest()) await run()
+    if (!state.paramsLoaded) await loadParams(now)
+    if (takeActivityRunRequest(instanceId)) {
+      accountsLoaded = true
+      await run()
+    } else if (!accountsLoaded) {
+      accountsLoaded = true
+      await loadAccounts()
+    }
   }
 
-  return {params, report, shown, rows, totals, violations, accountInvalid, accountChoices, dateFromInvalid, dateToInvalid, loading, init, run, loadAccounts}
+  return {params, formed, violations, accountInvalid, accountChoices, dateFromInvalid, dateToInvalid, loading, init, run, loadAccounts}
 }
+
+// Состояние вкладки живет вместе с экземпляром отчета: при переключении вкладок ничего не перечитывается
+const views = createReportInstances(createActivityView)
+
+export const useAccountActivity = (instanceId: string): ReturnType<typeof createActivityView> => views.get(instanceId)

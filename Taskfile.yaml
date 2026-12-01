@@ -201,6 +201,7 @@ tasks:
   check:
     desc: Полная проверка перед сдачей - vet, линтеры, тесты Go и фронтенда, тихая сборка
     cmds:
+      - task: fmt
       - task: vet
       - task: lint
       - task: lint:proto
@@ -208,6 +209,30 @@ tasks:
       - task: lint:frontend
       - task: test:frontend
       - task: build:q
+
+  check:q:
+    desc: Тихая полная проверка - те же шаги, что check; при сбое - имя и вывод упавшего шага, при успехе одна строка (код возврата сохраняется)
+    silent: true
+    cmd: |
+      for t in fmt vet lint lint:proto test:q lint:frontend test:frontend build:q; do
+        code=0
+        out=$({{.TASK_EXE}} "$t" 2>&1) || code=$?
+        if [ $code -ne 0 ]; then
+          echo "FAIL: task $t"
+          printf '%s\n' "$out"
+          exit $code
+        fi
+      done
+      echo "check ok"
+
+  fmt:
+    desc: Форматирование измененных и новых Go-файлов (goimports с настройками golangci-lint, без сгенерированного кода)
+    silent: true
+    cmds:
+      - |
+        files=$( { git diff --name-only --diff-filter=d HEAD -- '*.go'; git ls-files --others --exclude-standard -- '*.go'; } | sort -u)
+        if [ -z "$files" ]; then exit 0; fi
+        echo "$files" | xargs golangci-lint fmt
 
   vet:
     desc: Статический анализ go vet

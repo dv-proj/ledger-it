@@ -23,7 +23,7 @@ func newInventEnv(t *testing.T) *inventEnv {
 	env := itemEnv(t)
 	g := env.createGroup("GOODS")
 	acc := func(code, cur string) ledger.AccountID {
-		return env.createOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: code,
+		return env.postableOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: code,
 			Currency: ledger.CurrencyID(cur), Kind: ledger.KindAssets}).ID
 	}
 	svc := env.createItem(ledger.ItemInput{Group: g.ID, Name: "Service", Type: ledger.ItemTypeService, Unit: env.unitByCode("pcs")})
@@ -253,7 +253,7 @@ func TestInventAccountKindLock(t *testing.T) {
 		"from": `UPDATE invent_journal SET from_account_id = ?, from_currency_id = 'USD'`,
 		"to":   `UPDATE invent_journal SET to_account_id = ?, to_currency_id = 'USD'`,
 	} {
-		acc := env.createOK(ledger.AccountInput{Code: ledger.AccountCode("L" + name), Name: name, Currency: "USD", Kind: ledger.KindAssets}).ID
+		acc := env.postableOK(ledger.AccountInput{Code: ledger.AccountCode("L" + name), Name: name, Currency: "USD", Kind: ledger.KindAssets}).ID
 		if name == "from" || name == "to" {
 			env.journal()
 		}
@@ -399,8 +399,8 @@ func TestInventSeedsOnOpen(t *testing.T) {
 // Счет расходов группы нельзя удалить без целевого счета: нарушение, а не ошибка внешнего ключа.
 func TestDeleteAccountUsedAsDefault(t *testing.T) {
 	env := newInventEnv(t)
-	acc := env.createOK(ledger.AccountInput{Code: "DEL", Name: "DEL", Currency: "USD", Kind: ledger.KindAssets}).ID
-	free := env.createOK(ledger.AccountInput{Code: "FREE", Name: "FREE", Currency: "USD", Kind: ledger.KindAssets}).ID
+	acc := env.postableOK(ledger.AccountInput{Code: "DEL", Name: "DEL", Currency: "USD", Kind: ledger.KindAssets}).ID
+	free := env.postableOK(ledger.AccountInput{Code: "FREE", Name: "FREE", Currency: "USD", Kind: ledger.KindAssets}).ID
 	g1 := env.group(0, "G1")
 	if _, vs, err := env.svc.CreateItemGroup(env.ctx, ledger.ItemGroupInput{Parent: g1.ID, Code: "G2", Name: "G2", ExpenseAccount: acc}); err != nil || len(vs) > 0 {
 		t.Fatalf("create group: %+v, %v", vs, err)

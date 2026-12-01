@@ -7,6 +7,7 @@ import {setLanguage} from '@/i18n'
 import {formatDate} from '@/format/datetime'
 import {useShell} from '@/shell/store'
 import ContractOperationsTab from './ContractOperationsTab.vue'
+import {disposeContractOperations} from './contractOperations'
 import {REPORT_PARAMS_SAVE_DELAY_MS} from './reportParams'
 
 vi.mock('@/api/shell')
@@ -21,8 +22,16 @@ const op = (over: Partial<NearestContractOperation> = {}): NearestContractOperat
 })
 
 const mounted: VueWrapper[] = []
+let instanceSeq = 0
+// Каждый тест - свой экземпляр отчета; размонтирование вкладки здесь = закрытие (освобождение экземпляра)
 const mountTab = async () => {
-  const w = mount(ContractOperationsTab, {attachTo: document.body})
+  const instanceId = `test:${++instanceSeq}`
+  const w = mount(ContractOperationsTab, {props: {instanceId}, attachTo: document.body})
+  const unmount = w.unmount.bind(w)
+  w.unmount = () => {
+    unmount()
+    disposeContractOperations(instanceId)
+  }
   mounted.push(w)
   await flushPromises()
   return w

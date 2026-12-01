@@ -157,6 +157,37 @@ func TestDatabaseLifecycle(t *testing.T) {
 	}
 }
 
+func TestSwitchDatabase(t *testing.T) {
+	env := newTestEnv(t, nil)
+	first := env.createDB("First")
+	second := env.createDB("Second")
+	if got := env.shell.Snapshot().RecentDBs; len(got) != 2 || got[0] != second || got[1] != first {
+		t.Errorf("recent after create = %v", got)
+	}
+	if err := env.shell.SwitchDatabase(env.ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	s := env.shell.Snapshot()
+	if s.DBPath != first || s.DBTitle != "First" || env.db.Path() != first {
+		t.Errorf("switch: snapshot = %+v", s)
+	}
+	if got := env.reload().RecentDBs; len(got) != 2 || got[0] != first || got[1] != second {
+		t.Errorf("saved recent = %v", got)
+	}
+	// Ошибка открытия: прежняя БД закрыта, путь забыт, история не меняется
+	missing := database.Path(filepath.Join(t.TempDir(), "x.ledgerit"))
+	if err := env.shell.SwitchDatabase(env.ctx, missing); err == nil {
+		t.Fatal("missing path must return an error")
+	}
+	s = env.shell.Snapshot()
+	if s.DBPath != "" || s.DBTitle != "" || env.db.Path() != "" || env.reload().DBPath != "" {
+		t.Errorf("failed switch: snapshot = %+v", s)
+	}
+	if len(s.RecentDBs) != 2 || s.RecentDBs[0] != first {
+		t.Errorf("failed switch changed recent: %v", s.RecentDBs)
+	}
+}
+
 func TestCreateDatabaseResult(t *testing.T) {
 	env := newTestEnv(t, nil)
 	path := dbtest.NewPath(t)
@@ -667,6 +698,10 @@ func TestItemCatalogsThroughShell(t *testing.T) {
 	if _, vs, err := env.shell.GetAccountActivity(env.ctx, ledger.AccountActivityFilter{}); err != nil || len(vs) != 1 ||
 		vs[0].Key != ledger.KeyAccountActivityAccountRequired {
 		t.Fatalf("account activity without account: %+v, %v", vs, err)
+	}
+	if _, vs, err := env.shell.GetTrialBalance(env.ctx, ledger.TrialBalanceFilter{Account: 999999}); err != nil ||
+		len(vs) != 1 || vs[0].Key != ledger.KeyTrialBalanceAccountNotFound {
+		t.Fatalf("trial balance with unknown account: %+v, %v", vs, err)
 	}
 	loc, vs, err := env.shell.CreateLocation(env.ctx, ledger.LocationInput{Code: "WH", Name: "Warehouse"})
 	if err != nil || len(vs) > 0 || loc.Code != "WH" {

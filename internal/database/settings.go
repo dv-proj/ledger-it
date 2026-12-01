@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 
 	"github.com/dv-proj/ledger-it/internal/i18n"
 	"github.com/dv-proj/ledger-it/internal/ledger"
@@ -65,6 +66,16 @@ func (s *Service) UpdateSettings(ctx context.Context, u SettingsUpdate) ([]ledge
 // которым нужна БД (валюта по умолчанию).
 func settingsViolations(ctx context.Context, q queryer, u SettingsUpdate) ([]ledger.Violation, error) {
 	vs := ledger.ValidateSettings(u.Title, u.Language, u.Formats())
+	// Текущий язык БД остается допустимым, даже если его локали сейчас нет (внешний файл не найден)
+	if !i18n.Exists(u.Language) {
+		var cur string
+		if err := q.QueryRowContext(ctx, `SELECT language FROM settings WHERE id = 1`).Scan(&cur); err != nil {
+			return nil, fmt.Errorf("read database language: %w", err)
+		}
+		if cur != "" && cur == string(u.Language) {
+			vs = slices.DeleteFunc(vs, func(v ledger.Violation) bool { return v.Key == ledger.KeyLanguageUnknown })
+		}
+	}
 	var exists bool
 	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM currency WHERE id = ?)`,
 		string(u.DefaultCurrency)).Scan(&exists); err != nil {

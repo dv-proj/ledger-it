@@ -37,7 +37,7 @@ func TestPostWriteoffSameCurrency(t *testing.T) {
 	j = env.postJ(j.ID)
 	b := env.batchOf(j.BatchID)
 	// Парные проводки строк (нулевая строка - нулевая проводка), затем кредит склада.
-	if want := []string{"ASSET: 600", "ASSET: 0", "ASSET2: -600", "ASSET2: 0"}; !reflect.DeepEqual(lineCodes(b), want) ||
+	if want := []string{"ASSET~1: 600", "ASSET~1: 0", "ASSET2~1: -600", "ASSET2~1: 0"}; !reflect.DeepEqual(lineCodes(b), want) ||
 		b.Operation.ID != ledger.InventWriteoff {
 		t.Errorf("lines = %v, want %v (%s)", lineCodes(b), want, b.Operation.ID)
 	}
@@ -48,7 +48,7 @@ func TestPostWriteoffSameCurrency(t *testing.T) {
 	if got := env.invStock(env.item, env.main); got != "2/900" {
 		t.Errorf("stock = %s", got)
 	}
-	if env.moved(b0, "ASSET") != 600 || env.moved(b0, "ASSET2") != -600 {
+	if env.moved(b0, "ASSET~1") != 600 || env.moved(b0, "ASSET2~1") != -600 {
 		t.Error("balances")
 	}
 	env.unpostJ(j.ID)
@@ -76,7 +76,7 @@ func TestPostWriteoffPairOtherCurrency(t *testing.T) {
 		t.Fatal(vs, err)
 	}
 	j = env.postJ(j.ID)
-	want := []string{"EUROS: 540", "ASSET2: -600", cTradingOf("EUR") + ": -540", cTradingOf("USD") + ": 600"}
+	want := []string{"EUROS~1: 540", "ASSET2~1: -600", cTradingOf("EUR") + ": -540", cTradingOf("USD") + ": 600"}
 	if got := lineCodes(env.batchOf(j.BatchID)); !reflect.DeepEqual(got, want) {
 		t.Errorf("lines = %v, want %v", got, want)
 	}

@@ -5,6 +5,8 @@ import {main} from '../models';
 
 export function CloseDatabase():Promise<void>;
 
+export function ExternalLocales():Promise<Record<string, Record<string, string>>>;
+
 export function GetColumnWidths(arg1:string):Promise<Record<string, number>>;
 
 export function GetDialogBounds(arg1:string):Promise<appstate.DialogBounds>;
@@ -14,6 +16,8 @@ export function GetOpenAsTab():Promise<Record<string, boolean>>;
 export function GetOpenTabs():Promise<appstate.OpenTabs>;
 
 export function OpenDatabase():Promise<string>;
+
+export function OpenRecentDatabase(arg1:string):Promise<void>;
 
 export function PickNewDatabasePath():Promise<string>;
 

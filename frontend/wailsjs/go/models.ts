@@ -50,6 +50,7 @@ export namespace main {
 	    wal: boolean;
 	    startup_error: string;
 	    version: string;
+	    recent_dbs: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new ShellState(source);
@@ -65,6 +66,7 @@ export namespace main {
 	        this.wal = source["wal"];
 	        this.startup_error = source["startup_error"];
 	        this.version = source["version"];
+	        this.recent_dbs = source["recent_dbs"];
 	    }
 	}
 

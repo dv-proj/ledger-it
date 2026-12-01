@@ -1,53 +1,31 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {computed, onMounted, ref} from 'vue'
 import BatchViewDialog from '@/batches/BatchViewDialog.vue'
 import {useBrowse} from '@/catalog/browse'
 import DateTimeField from '@/components/DateTimeField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {useDialogs} from '@/dialogs/store'
-import {type MessageKey, useI18n} from '@/i18n'
+import {useI18n} from '@/i18n'
 import {PostedFilter} from '@/api/gen/batch'
-import {lineAccountText} from '@/batches/rows'
 import {useShell} from '@/shell/store'
+import {whileTabShown} from '@/tabs/active'
 import {saveHtmlReport} from '@/api/shell'
 import {activityFileName, activityHtml, BATCH_LINK_MESSAGE, type ActivityDocInput, type ActivityTheme} from './activityHtml'
-import {activityRunRequest, takeActivityRunRequest, useAccountActivity} from './accountActivity'
+import {type ActivityFormed, useAccountActivity} from './accountActivity'
 
 // Вкладка отчета «Движение по счету» (только чтение): параметры, проводки за период, итоги по валютам
 const {t} = useI18n()
 const shell = useShell()
 const dialogs = useDialogs()
-const report = useAccountActivity()
-const {params, shown, rows, totals, violations, accountInvalid, dateFromInvalid, dateToInvalid} = report
+// instanceId - экземпляр отчета: каждое открытие отчета - своя вкладка со своими параметрами
+const props = defineProps<{instanceId: string}>()
+const report = useAccountActivity(props.instanceId)
+const {params, formed, violations, accountInvalid, dateFromInvalid, dateToInvalid} = report
 
-// Шапка отчета: счет, период и настройки, с которыми он сформирован
-const accountText = computed(() => {
-  const a = report.report.value?.account
-  return a && a.id !== '0' ? lineAccountText(a.full_code, a.name, shell.codeSeparator.value) : ''
-})
-const periodText = computed(() => {
-  const from = shown.value?.dateFrom.trim() ?? ''
-  const to = shown.value?.dateTo.trim() ?? ''
-  if (from && to) return `${from} – ${to}`
-  if (from) return t('activity.period.from', {date: from})
-  if (to) return t('activity.period.to', {date: to})
-  return t('activity.period.all')
-})
-const postedLabels: Record<PostedFilter, MessageKey> = {
-  [PostedFilter.POSTED_FILTER_UNSPECIFIED]: 'batches.filter.posted_any',
-  [PostedFilter.POSTED_FILTER_YES]: 'batches.filter.posted_yes',
-  [PostedFilter.POSTED_FILTER_NO]: 'batches.filter.posted_no',
-  [PostedFilter.UNRECOGNIZED]: 'batches.filter.posted_any',
-}
-const settingsText = computed(() => {
-  const p = shown.value
-  if (!p) return ''
-  const sub = t(p.excludeSubaccounts ? 'activity.settings.subaccounts_excluded' : 'activity.settings.subaccounts_included')
-  return `${sub} · ${t('activity.filter.posted')}: ${t(postedLabels[p.posted])}`
-})
-// Тело отчета показывается после успешного формирования (без нарушений параметров)
-const hasReport = computed(() => report.report.value !== null && violations.value.length === 0)
+// Тело отчета показывается после успешного формирования (без нарушений параметров). Шапка, строки и итоги
+// сформированы по снимку настроек и не следят за изменениями до нового формирования
+const hasReport = computed(() => formed.value !== null && violations.value.length === 0)
 
 const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
 
@@ -62,9 +40,10 @@ const onSystemTheme = (e: MediaQueryListEvent): void => {
   systemDark.value = e.matches
 }
 const screenTheme = computed<ActivityTheme>(() => (shell.theme.value === 'dark' || (shell.theme.value === 'system' && systemDark.value) ? 'dark' : 'light'))
-const docInput = (): ActivityDocInput => ({t, account: accountText.value, period: periodText.value, settings: settingsText.value, rows: rows.value, totals: totals.value})
-const screenHtml = computed(() => (hasReport.value ? activityHtml(docInput(), {theme: screenTheme.value, links: true}) : ''))
-const plainHtml = (): string => activityHtml(docInput())
+// Документ - на языке, с которым отчет сформирован; на экране следует только за темой
+const docInput = (f: ActivityFormed): ActivityDocInput => ({t: f.fmt.t, account: f.account, period: f.period, settings: f.settings, rows: f.rows, totals: f.totals})
+const screenHtml = computed(() => (hasReport.value && formed.value ? activityHtml(docInput(formed.value), {theme: screenTheme.value, links: true}) : ''))
+const plainHtml = (f: ActivityFormed): string => activityHtml(docInput(f))
 
 // Щелчок по номеру операции в документе открывает операцию для просмотра. Документ сам ловит щелчок и присылает
 // сообщение (см. BATCH_LINK_MESSAGE): у iframe только allow-scripts, без доступа к документу из окна.
@@ -79,7 +58,8 @@ function onFrameMessage(e: MessageEvent): void {
 
 // Печать: светлый документ в скрытом iframe (экранный может быть в темной теме)
 function print(): void {
-  if (!hasReport.value) return
+  const f = formed.value
+  if (!hasReport.value || !f) return
   const frame = document.createElement('iframe')
   frame.setAttribute('sandbox', 'allow-same-origin allow-modals')
   frame.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden'
@@ -90,23 +70,23 @@ function print(): void {
       setTimeout(() => frame.remove(), 1000)
     }
   })
-  frame.srcdoc = plainHtml()
+  frame.srcdoc = plainHtml(f)
   document.body.appendChild(frame)
 }
 
 // Сохранение в HTML-файл через нативный диалог; отмена - пустой путь
 async function save(): Promise<void> {
-  if (!hasReport.value) return
-  const p = shown.value
-  const name = activityFileName(report.report.value?.account?.full_code.split('~').join(shell.codeSeparator.value) ?? '', p?.dateFrom ?? '', p?.dateTo ?? '')
+  const f = formed.value
+  if (!hasReport.value || !f) return
+  const name = activityFileName(f.accountCode, f.shown.dateFrom, f.shown.dateTo)
   try {
-    await saveHtmlReport(name, plainHtml())
+    await saveHtmlReport(name, plainHtml(f))
   } catch (err) {
     dialogs.showError(err)
   }
 }
 
-// F5 работает, пока вкладка показана и поверх нет диалогов
+// F5 работает, пока вкладка показана и поверх нет диалогов (слушатели окна действуют, только пока вкладка показана)
 const dialogOpen = (): boolean => viewBatch.value !== null || dialogs.anyOpen()
 function onWindowKeydown(e: KeyboardEvent): void {
   if (e.key !== 'F5' || dialogOpen() || e.altKey || e.ctrlKey || e.metaKey) return
@@ -114,25 +94,20 @@ function onWindowKeydown(e: KeyboardEvent): void {
   void report.run()
 }
 
-// Запрос сформировать отчет при уже показанной вкладке (кнопка окна счетов); до конца init его забирает init
-let ready = false
-watch(activityRunRequest, (n) => {
-  if (n > 0 && ready && takeActivityRunRequest()) void report.run()
-})
-
-// Вкладка создается при каждой активации: параметры и последний отчет сохраняются, счета перечитываются
-onMounted(async () => {
+whileTabShown(() => {
   window.addEventListener('keydown', onWindowKeydown)
   window.addEventListener('message', onFrameMessage)
+  // тема системы могла смениться, пока вкладка была скрыта
+  systemDark.value = darkMedia?.matches ?? false
   darkMedia?.addEventListener?.('change', onSystemTheme)
-  await report.init()
-  ready = true
-})
-onBeforeUnmount(() => {
+}, () => {
   window.removeEventListener('keydown', onWindowKeydown)
   darkMedia?.removeEventListener?.('change', onSystemTheme)
   window.removeEventListener('message', onFrameMessage)
 })
+
+// Вкладка сохраняется до закрытия (не пересоздается при переключении): параметры и счета читаются один раз при создании
+onMounted(() => report.init())
 </script>
 
 <template>

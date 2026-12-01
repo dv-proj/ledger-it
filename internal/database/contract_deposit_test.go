@@ -24,8 +24,8 @@ func newDepositEnv(t *testing.T) *depositEnv {
 	t.Helper()
 	e := &depositEnv{contractEnv: newContractEnv(t)}
 	e.bank = e.newAnalyticSet("BNK")
-	e.dep = e.createOK(ledger.AccountInput{Code: "DEP", Name: "DEP", Currency: "USD", Kind: ledger.KindAssets}).ID
-	e.intAcc = e.createOK(ledger.AccountInput{Code: "INT", Name: "INT", Currency: "USD", Kind: ledger.KindIncome}).ID
+	e.dep = e.postableOK(ledger.AccountInput{Code: "DEP", Name: "DEP", Currency: "USD", Kind: ledger.KindAssets}).ID
+	e.intAcc = e.postableOK(ledger.AccountInput{Code: "INT", Name: "INT", Currency: "USD", Kind: ledger.KindIncome}).ID
 	return e
 }
 
@@ -122,7 +122,7 @@ func TestDepositContractSaveAndRead(t *testing.T) {
 func TestDepositContractViolations(t *testing.T) {
 	env := newDepositEnv(t)
 	env.ensureEUR()
-	eur := env.createOK(ledger.AccountInput{Code: "EURDEP", Name: "EURDEP", Currency: "EUR", Kind: ledger.KindAssets}).ID
+	eur := env.postableOK(ledger.AccountInput{Code: "EURDEP", Name: "EURDEP", Currency: "EUR", Kind: ledger.KindAssets}).ID
 	cases := map[string]struct {
 		change func(*ledger.ContractInput)
 		want   []string

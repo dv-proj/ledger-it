@@ -17,7 +17,7 @@ func (e *journalEnv) tr(from, to ledger.LocationID, lines ...ledger.InventLineIn
 func TestPostTransferSameCurrency(t *testing.T) {
 	env := newJournalEnv(t)
 	env.receive(5, 1500)
-	stock2 := env.createOK(ledger.AccountInput{Code: "STOCK2", Name: "STOCK2", Currency: "USD", Kind: ledger.KindAssets}).ID
+	stock2 := env.postableOK(ledger.AccountInput{Code: "STOCK2", Name: "STOCK2", Currency: "USD", Kind: ledger.KindAssets}).ID
 	wh2 := env.newLocation("WH2", stock2)
 	in := env.tr(env.main, wh2, env.ln(2, 600))
 	in.AmountSum = 999 // игнорируется: валюта одна
@@ -28,7 +28,7 @@ func TestPostTransferSameCurrency(t *testing.T) {
 	}
 	j = env.postJ(j.ID)
 	b := env.batchOf(j.BatchID)
-	if want := []string{"ASSET2: -600", "STOCK2: 600"}; !reflect.DeepEqual(lineCodes(b), want) || b.Operation.ID != ledger.InventTransfer {
+	if want := []string{"ASSET2~1: -600", "STOCK2~1: 600"}; !reflect.DeepEqual(lineCodes(b), want) || b.Operation.ID != ledger.InventTransfer {
 		t.Errorf("lines = %v, want %v", lineCodes(b), want)
 	}
 	if b.Lines[0].Location.ID != env.main || b.Lines[0].Qty != -2 || b.Lines[1].Location.ID != wh2 || b.Lines[1].Qty != 2 {
@@ -39,7 +39,7 @@ func TestPostTransferSameCurrency(t *testing.T) {
 	}
 	// Тот же склад источника и получателя допустим.
 	same := env.postJ(env.newJ(env.tr(env.main, env.main, env.ln(1, 300))).ID)
-	if got := lineCodes(env.batchOf(same.BatchID)); !reflect.DeepEqual(got, []string{"ASSET2: -300", "ASSET2: 300"}) {
+	if got := lineCodes(env.batchOf(same.BatchID)); !reflect.DeepEqual(got, []string{"ASSET2~1: -300", "ASSET2~1: 300"}) {
 		t.Errorf("same location lines = %v", got)
 	}
 }
@@ -63,7 +63,7 @@ func TestPostTransferOtherCurrency(t *testing.T) {
 		t.Fatalf("journal = %+v", j)
 	}
 	j = env.postJ(j.ID)
-	want := []string{"ASSET2: -100", "ASSET2: -200", "STOCK_EUR: 33", "STOCK_EUR: 67", cTradingOf("EUR") + ": -100",
+	want := []string{"ASSET2~1: -100", "ASSET2~1: -200", "STOCK_EUR~1: 33", "STOCK_EUR~1: 67", cTradingOf("EUR") + ": -100",
 		cTradingOf("USD") + ": 300"}
 	if got := lineCodes(env.batchOf(j.BatchID)); !reflect.DeepEqual(got, want) {
 		t.Errorf("lines = %v, want %v", got, want)
@@ -91,7 +91,7 @@ func TestTransferRules(t *testing.T) {
 		{"to_location_id", ledger.KeyLocationAccountRequired}}) {
 		t.Errorf("locations without accounts: %v", got)
 	}
-	wh2 := env.newLocation("WH2", env.createOK(ledger.AccountInput{Code: "STOCK2", Name: "STOCK2", Currency: "USD",
+	wh2 := env.newLocation("WH2", env.postableOK(ledger.AccountInput{Code: "STOCK2", Name: "STOCK2", Currency: "USD",
 		Kind: ledger.KindAssets}).ID)
 	j = env.newJ(env.tr(env.main, wh2, env.ln(1, 10)))
 	if got := env.postRejectedJ(j.ID); len(got) != 1 || got[0][1] != ledger.KeyStockInsufficient {

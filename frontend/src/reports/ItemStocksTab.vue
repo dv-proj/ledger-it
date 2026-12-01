@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
-import {onBeforeUnmount, onMounted} from 'vue'
+import {onMounted} from 'vue'
 import {useBrowse} from '@/catalog/browse'
 import PickerSelect from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
+import {whileTabShown} from '@/tabs/active'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {useStocksList} from './stocksList'
 
 const {t} = useI18n()
 const dialogs = useDialogs()
-const list = useStocksList()
+// instanceId - экземпляр отчета: каждое открытие отчета - своя вкладка со своим состоянием
+const props = defineProps<{instanceId: string}>()
+const list = useStocksList(props.instanceId)
 const {filter, rows} = list
 
 // Кнопка "...": окно справочника в режиме выбора; после него варианты фильтров перечитываются, выбранная запись подставляется в фильтр
@@ -41,12 +44,11 @@ function onWindowKeydown(e: KeyboardEvent): void {
   void list.refresh()
 }
 
-// Вкладка создается при каждой активации: данные загружаются заново
-onMounted(() => {
-  window.addEventListener('keydown', onWindowKeydown)
-  void list.init()
-})
-onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
+// Горячая клавиша действует, только пока вкладка показана
+whileTabShown(() => window.addEventListener('keydown', onWindowKeydown), () => window.removeEventListener('keydown', onWindowKeydown))
+
+// Вкладка сохраняется до закрытия (не пересоздается при переключении): данные загружаются один раз при создании
+onMounted(() => void list.init())
 </script>
 
 <template>

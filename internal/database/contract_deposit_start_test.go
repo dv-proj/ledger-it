@@ -58,7 +58,7 @@ func TestCreateContractWithDepositStart(t *testing.T) {
 // Нарушения начального взноса (вместе с нарушениями договора) возвращаются все сразу; ничего не сохраняется.
 func TestCreateContractWithDepositStartViolations(t *testing.T) {
 	env := newDepositEnv(t)
-	eur := env.createOK(ledger.AccountInput{Code: "EURACC", Name: "EUR", Currency: "EUR", Kind: ledger.KindAssets}).ID
+	eur := env.postableOK(ledger.AccountInput{Code: "EURACC", Name: "EUR", Currency: "EUR", Kind: ledger.KindAssets}).ID
 	ok := ledger.ContractDepositStartInput{Amount: 1000, AccountID: env.pay}
 	dep := func() ledger.ContractInput { return env.depIn(false) }
 	cases := map[string]struct {

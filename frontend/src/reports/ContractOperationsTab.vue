@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import {onBeforeUnmount, onMounted} from 'vue'
+import {onMounted} from 'vue'
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
+import {whileTabShown} from '@/tabs/active'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {useContractOperations} from './contractOperations'
 
 // Отчет «Ближайшие операции договоров»: открытые договоры и ближайшая невыполненная дата по правилам напоминаний (порядок сервера - по дате)
 const {t} = useI18n()
 const dialogs = useDialogs()
-const report = useContractOperations()
+// instanceId - экземпляр отчета: каждое открытие отчета - своя вкладка со своим состоянием
+const props = defineProps<{instanceId: string}>()
+const report = useContractOperations(props.instanceId)
 const {params, rows} = report
 
 // Столбцы таблицы: стабильные ключи для сохранения ширин
@@ -29,12 +32,11 @@ function onWindowKeydown(e: KeyboardEvent): void {
   void report.reload()
 }
 
-// Вкладка создается при каждой активации: данные загружаются заново
-onMounted(() => {
-  window.addEventListener('keydown', onWindowKeydown)
-  void report.init()
-})
-onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
+// Горячая клавиша действует, только пока вкладка показана
+whileTabShown(() => window.addEventListener('keydown', onWindowKeydown), () => window.removeEventListener('keydown', onWindowKeydown))
+
+// Вкладка сохраняется до закрытия (не пересоздается при переключении): данные загружаются один раз при создании
+onMounted(() => void report.init())
 </script>
 
 <template>

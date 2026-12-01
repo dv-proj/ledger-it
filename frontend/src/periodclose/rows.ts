@@ -2,7 +2,8 @@ import type {Currency} from '@/api/gen/common'
 import type {PeriodClose, PeriodCloseLine, PeriodCloseTotal} from '@/api/gen/period_close'
 import {lineAccountText} from '@/batches/rows'
 import {formatScaled} from '@/format/scaled'
-import {apiDateText} from '@/contract/dates'
+import {apiDate, apiDateText} from '@/contract/dates'
+import {formatDate} from '@/format/datetime'
 
 // Форматы вывода: разделители и формат даты БД
 export interface PeriodCloseFormat {
@@ -68,4 +69,18 @@ export function previewLineRows(lines: readonly PeriodCloseLine[], newMark: stri
       credit: negative ? amount : '',
     }
   })
+}
+
+/**
+ * Период закрытия id для отчетов (тексты дат в формате БД): со дня после предыдущего закрытия (раньше по дате) по
+ * дату этого закрытия; первое закрытие - без начала. undefined - закрытия нет в списке.
+ */
+export function closePeriodRange(items: readonly PeriodClose[], id: string, dateFormat: string): {dateFrom: string; dateTo: string} | undefined {
+  const close = items.find((x) => x.id === id)
+  if (!close) return undefined
+  const prev = items.reduce<PeriodClose | undefined>((best, x) =>
+    (Number(x.close_date) < Number(close.close_date) && (!best || Number(x.close_date) > Number(best.close_date)) ? x : best), undefined)
+  const prevDate = prev ? apiDate(prev.close_date) : undefined
+  if (prevDate) prevDate.setDate(prevDate.getDate() + 1)
+  return {dateFrom: prevDate ? formatDate(prevDate, dateFormat) : '', dateTo: apiDateText(close.close_date, dateFormat)}
 }

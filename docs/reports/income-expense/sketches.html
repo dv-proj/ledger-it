@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Эскизы: визуализация доходов и расходов</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f3f2ef; --surface-1: #fcfcfb;
+  --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #8a8984;
+  --grid: #e4e3df; --border: #dddcd7;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  --other: #b5b4ae;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #121211; --surface-1: #1a1a19;
+    --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8f8e88;
+    --grid: #2c2c2a; --border: #34342f;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+    --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+    --other: #6b6a65;
+  }
+}
+body { margin: 0; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; background: var(--surface-0); color: var(--text-primary); }
+main { max-width: 1180px; margin: 0 auto; padding: 24px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.lead { color: var(--text-secondary); margin: 0 0 20px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); gap: 16px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+.card h2 { font-size: 16px; margin: 0 0 2px; }
+.card .sub { color: var(--text-secondary); font-size: 13px; margin: 0 0 10px; }
+.card ul { margin: 10px 0 0; padding-left: 18px; color: var(--text-secondary); font-size: 13px; }
+.card li b { color: var(--text-primary); font-weight: 600; }
+.tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 9px; border: 1px solid var(--border); color: var(--text-secondary); margin-left: 6px; vertical-align: 2px; }
+svg { display: block; font-family: inherit; }
+svg text { fill: var(--text-primary); font-size: 12px; }
+svg .muted { fill: var(--text-muted); }
+svg .sec { fill: var(--text-secondary); }
+svg .halo { paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px; stroke-linejoin: round; }
+[data-tip] { cursor: default; }
+[data-tip]:hover { filter: brightness(1.08); }
+#tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 6px; padding: 5px 9px; font-size: 12px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / .15); display: none; white-space: pre; }
+table.impl { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 8px; }
+table.impl th, table.impl td { border-top: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }
+table.impl th { color: var(--text-secondary); font-weight: 600; }
+</style>
+</head>
+<body class="viz-root">
+<main>
+<h1>Отчет «Структура доходов и расходов» — эскизы</h1>
+<p class="lead">Данные условные: расходы за ноябрь 96 600 ₽, доходы 140 400 ₽. Наведите курсор на элемент — всплывет подсказка.</p>
+
+<div class="grid">
+  <section class="card">
+    <h2>1. Кольцевая диаграмма <span class="tag">как в GnuCash</span></h2>
+    <p class="sub">Доля каждого счета расходов (или доходов) за период</p>
+    <div id="donut"></div>
+    <ul>
+      <li><b>Плюсы:</b> привычно, сразу видна «главная статья».</li>
+      <li><b>Минусы:</b> плохо сравнивать близкие доли; больше 6–7 секторов — нечитаемо, хвост сворачивается в «Прочее».</li>
+      <li>Параметры: период, корень (Расходы/Доходы), уровень счетов, валюта.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>2. Горизонтальные столбцы</h2>
+    <p class="sub">Те же данные, отсортированы по сумме</p>
+    <div id="hbar"></div>
+    <ul>
+      <li><b>Плюсы:</b> точнее круга, длинные названия счетов помещаются, нет лимита на число строк.</li>
+      <li><b>Минусы:</b> меньше «картинки», чем у круга.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>3. Динамика по месяцам: столбцы с накоплением</h2>
+    <p class="sub">Расходы по статьям, помесячно</p>
+    <div id="stack"></div>
+    <ul>
+      <li><b>Плюсы:</b> видно и общий объем, и сдвиг структуры во времени (в GnuCash — «Расходы по периодам»).</li>
+      <li><b>Минусы:</b> средние сегменты сложно сравнивать между месяцами; не более 5–6 статей.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>4. Доходы против расходов</h2>
+    <p class="sub">Доходы вверх, расходы вниз от нуля, линия — сальдо месяца (одна шкала)</p>
+    <div id="diverge"></div>
+    <ul>
+      <li><b>Плюсы:</b> главный вопрос «живу ли по средствам» — на одном графике.</li>
+      <li><b>Минусы:</b> не показывает структуру — пара к диаграммам 1–3.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>5. Карта-дерево (treemap)</h2>
+    <p class="sub">Иерархия счетов: площадь — сумма, цвет — счет верхнего уровня</p>
+    <div id="treemap"></div>
+    <ul>
+      <li><b>Плюсы:</b> естественно ложится на дерево счетов (nested set), показывает два уровня сразу; клик — провалиться в счет.</li>
+      <li><b>Минусы:</b> мелкие счета без подписей; на глаз площади сравниваются хуже длин.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>6. Солнечные лучи (sunburst)</h2>
+    <p class="sub">Многоуровневый круг: внутри — группы счетов, снаружи — субсчета</p>
+    <div id="sunburst"></div>
+    <ul>
+      <li><b>Плюсы:</b> «круговая диаграмма с деревом» — ближе всего к GnuCash, но видны субсчета.</li>
+      <li><b>Минусы:</b> тяжелее читать, чем treemap; внешний круг дробится.</li>
+    </ul>
+  </section>
+
+  <section class="card" style="grid-column: 1 / -1">
+    <h2>7. Потоки денег (Sankey)</h2>
+    <p class="sub">Источники доходов → бюджет месяца → статьи расходов и остаток (сбережения)</p>
+    <div id="sankey"></div>
+    <ul>
+      <li><b>Плюсы:</b> доходы и расходы на одной картинке, сразу видно, куда уходят деньги и сколько осталось.</li>
+      <li><b>Минусы:</b> разноски «доход → расход» напрямую не связаны, поэтому средний узел условный; при множестве счетов — нужна свертка до уровня 1–2.</li>
+    </ul>
+  </section>
+
+  <section class="card" style="grid-column: 1 / -1">
+    <h2>Как это сделать в Wails</h2>
+    <p class="sub">Фронтенд — обычная WebView (WebView2 / WebKitGTK), поэтому подходит любой веб-способ рисования.
+      <b>Выбран Apache ECharts</b> (см. README.ru.md рядом с эскизом); таблица ниже — разбор вариантов на момент выбора.</p>
+    <table class="impl">
+      <tr><th>Способ</th><th>Что умеет</th><th>Цена</th><th>Подходит для</th></tr>
+      <tr><td><b>Свой SVG в Vue-компонентах</b><br>(как в этих эскизах)</td>
+          <td>Круг, столбцы, накопление, treemap — 100–200 строк каждый; полный контроль, тот же SVG попадает в HTML-экспорт отчета и печать.</td>
+          <td>0 зависимостей; анимации и масштаб — руками</td>
+          <td>1–5</td></tr>
+      <tr><td><b>Apache ECharts</b> (+ vue-echarts)</td>
+          <td>Все 7 видов из коробки, включая sunburst, treemap с провалом, sankey; подсказки, легенда-фильтр, SVG/Canvas-рендер, экспорт в PNG.</td>
+          <td>~350–500 КБ после tree-shaking</td>
+          <td>1–7, если нужны иерархия и потоки</td></tr>
+      <tr><td><b>Chart.js</b></td>
+          <td>Круг, столбцы, линии; treemap/sankey — сторонние плагины, sunburst нет.</td>
+          <td>~70 КБ, только Canvas</td>
+          <td>1–4</td></tr>
+      <tr><td><b>Go рисует SVG</b> на бэкенде</td>
+          <td>Отчет приходит готовой картинкой через JSON-RPC.</td>
+          <td>Нет интерактива; правила вёрстки в Go</td>
+          <td>только печать/экспорт</td></tr>
+    </table>
+    <ul>
+      <li><b>Данные</b> в любом случае — новый метод JSON-RPC (например, <code>ReportService.AccountTotals</code>): обороты по счетам выбранного вида за период с разбивкой по месяцам и уровню дерева; бэкенд же сворачивает хвост в «Прочее» и пересчитывает валюту.</li>
+      <li><b>Параметры</b> (период, корень, глубина, вид диаграммы, валюта) — в <code>report_params</code>, как у остальных отчетов.</li>
+    </ul>
+  </section>
+</div>
+</main>
+<div id="tip"></div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const C = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
+const OTHER = 'var(--other)';
+const fmt = v => Math.round(v).toLocaleString('ru-RU') + ' ₽';
+const pct = (v, t) => (v / t * 100).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%';
+
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function text(parent, x, y, s, attrs = {}) { const t = el('text', { x, y, ...attrs }, parent); t.textContent = s; return t; }
+function svg(id, w, h) { return el('svg', { viewBox: `0 0 ${w} ${h}`, width: '100%' }, document.getElementById(id)); }
+function arc(cx, cy, r0, r1, a0, a1) {
+  const p = (r, a) => [cx + r * Math.sin(a), cy - r * Math.cos(a)];
+  const L = a1 - a0 > Math.PI ? 1 : 0;
+  const [x0, y0] = p(r1, a0), [x1, y1] = p(r1, a1), [x2, y2] = p(r0, a1), [x3, y3] = p(r0, a0);
+  return `M${x0},${y0}A${r1},${r1} 0 ${L} 1 ${x1},${y1}L${x2},${y2}A${r0},${r0} 0 ${L} 0 ${x3},${y3}Z`;
+}
+
+// Дерево расходов: группы верхнего уровня и субсчета
+const G = [
+  { n: 'Продукты', c: [['Супермаркет', 31000], ['Рынок', 8300], ['Доставка', 3000]] },
+  { n: 'ЖКХ и аренда', c: [['Аренда', 14000], ['Коммунальные', 3800], ['Интернет', 1100]] },
+  { n: 'Транспорт', c: [['Топливо', 5200], ['Такси', 2600], ['Метро', 1600]] },
+  { n: 'Кафе и рестораны', c: [['Кафе и рестораны', 7800]] },
+  { n: 'Здоровье', c: [['Врач', 3500], ['Аптека', 2700]] },
+  { n: 'Одежда', c: [['Одежда', 5100]] },
+  { n: 'Прочее', c: [['Прочее', 6900]], other: true },
+];
+G.forEach((g, i) => { g.v = g.c.reduce((a, d) => a + d[1], 0); g.col = g.other ? OTHER : C[i]; });
+const TOTAL = G.reduce((a, g) => a + g.v, 0);
+
+// 1. Кольцо
+(() => {
+  const s = svg('donut', 520, 240), cx = 118, cy = 120;
+  let a = 0;
+  G.forEach(g => {
+    const da = g.v / TOTAL * 2 * Math.PI;
+    el('path', { d: arc(cx, cy, 60, 104, a, a + da), fill: g.col, stroke: 'var(--surface-1)', 'stroke-width': 2,
+      'data-tip': `${g.n}\n${fmt(g.v)} · ${pct(g.v, TOTAL)}` }, s);
+    a += da;
+  });
+  text(s, cx, cy - 4, 'Расходы', { 'text-anchor': 'middle', class: 'sec' });
+  text(s, cx, cy + 16, fmt(TOTAL), { 'text-anchor': 'middle', 'font-weight': 600, 'font-size': 15 });
+  G.forEach((g, i) => {
+    const y = 28 + i * 28;
+    el('rect', { x: 250, y: y - 10, width: 12, height: 12, rx: 3, fill: g.col }, s);
+    text(s, 270, y, g.n);
+    text(s, 440, y, fmt(g.v), { 'text-anchor': 'end' });
+    text(s, 510, y, pct(g.v, TOTAL), { 'text-anchor': 'end', class: 'muted' });
+  });
+})();
+
+// 2. Горизонтальные столбцы
+(() => {
+  const s = svg('hbar', 520, 240), x0 = 132, W = 290, max = G[0].v;
+  const rows = [...G].sort((a, b) => (a.other - b.other) || (b.v - a.v));
+  rows.forEach((g, i) => {
+    const y = 14 + i * 31, w = g.v / max * W;
+    text(s, x0 - 8, y + 12, g.n, { 'text-anchor': 'end', class: 'sec' });
+    el('rect', { x: x0, y, width: w, height: 17, rx: 4, fill: g.other ? OTHER : 'var(--s2)',
+      'data-tip': `${g.n}\n${fmt(g.v)} · ${pct(g.v, TOTAL)}` }, s);
+    text(s, x0 + w + 6, y + 12, fmt(g.v));
+  });
+})();
+
+// 3. Накопление по месяцам
+const M = ['Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя'];
+(() => {
+  const S = [
+    ['Продукты', [39000, 41000, 40500, 43000, 41800, 42300], C[0]],
+    ['ЖКХ и аренда', [18500, 18500, 18200, 18900, 18900, 18900], C[1]],
+    ['Транспорт', [8000, 11500, 12800, 9000, 8700, 9400], C[2]],
+    ['Кафе и рестораны', [6000, 9500, 10200, 7000, 7400, 7800], C[3]],
+    ['Остальное', [15000, 12000, 21000, 14500, 16300, 18200], OTHER],
+  ];
+  const s = svg('stack', 520, 270), L = 56, R = 510, T = 40, B = 240, MAX = 125000;
+  const Y = v => B - v / MAX * (B - T);
+  let lx = L;
+  S.forEach(([n, , col]) => {
+    el('rect', { x: lx, y: 8, width: 10, height: 10, rx: 2, fill: col }, s);
+    const t = text(s, lx + 14, 17, n, { class: 'sec', 'font-size': 11 });
+    lx += 22 + n.length * 6.2;
+  });
+  for (let v = 0; v <= MAX; v += 25000) {
+    el('line', { x1: L, x2: R, y1: Y(v), y2: Y(v), stroke: 'var(--grid)' }, s);
+    text(s, L - 6, Y(v) + 4, v ? v / 1000 + ' тыс' : '0', { 'text-anchor': 'end', class: 'muted', 'font-size': 11 });
+  }
+  const step = (R - L) / M.length, bw = 40;
+  M.forEach((m, i) => {
+    const x = L + i * step + (step - bw) / 2;
+    let acc = 0;
+    S.forEach(([n, vals, col]) => {
+      const v = vals[i], y1 = Y(acc), y2 = Y(acc + v);
+      el('rect', { x, y: y2, width: bw, height: Math.max(0, y1 - y2 - 2), rx: 2, fill: col,
+        'data-tip': `${m}: ${n}\n${fmt(v)}` }, s);
+      acc += v;
+    });
+    text(s, x + bw / 2, Y(acc) - 6, Math.round(acc / 1000) + ' тыс', { 'text-anchor': 'middle', 'font-size': 11, class: 'sec' });
+    text(s, x + bw / 2, B + 16, m, { 'text-anchor': 'middle', class: 'sec' });
+  });
+})();
+
+// 4. Доходы против расходов
+(() => {
+  const inc = [128000, 131000, 129500, 140000, 135000, 140400];
+  const exp = [86500, 92500, 102700, 92400, 93100, 96600];
+  const s = svg('diverge', 520, 270), L = 56, R = 510, Z = 140, K = 110 / 150000;
+  const Y = v => Z - v * K;
+  [['Доходы', 'var(--s1)'], ['Расходы', 'var(--s2)']].forEach(([n, c], i) => {
+    el('rect', { x: L + i * 90, y: 8, width: 10, height: 10, rx: 2, fill: c }, s);
+    text(s, L + i * 90 + 14, 17, n, { class: 'sec', 'font-size': 11 });
+  });
+  el('line', { x1: L + 180, x2: L + 200, y1: 13, y2: 13, stroke: 'var(--text-primary)', 'stroke-width': 2 }, s);
+  text(s, L + 204, 17, 'Сальдо', { class: 'sec', 'font-size': 11 });
+  for (let v = -100000; v <= 150000; v += 50000) {
+    el('line', { x1: L, x2: R, y1: Y(v), y2: Y(v), stroke: v ? 'var(--grid)' : 'var(--text-muted)' }, s);
+    text(s, L - 6, Y(v) + 4, v ? (v > 0 ? '+' : '−') + Math.abs(v / 1000) + ' тыс' : '0', { 'text-anchor': 'end', class: 'muted', 'font-size': 11 });
+  }
+  const step = (R - L) / M.length, bw = 34, pts = [];
+  M.forEach((m, i) => {
+    const x = L + i * step + (step - bw) / 2, net = inc[i] - exp[i];
+    el('rect', { x, y: Y(inc[i]), width: bw, height: inc[i] * K - 1, rx: 3, fill: 'var(--s1)', 'data-tip': `${m}: доходы\n${fmt(inc[i])}` }, s);
+    el('rect', { x, y: Z + 1, width: bw, height: exp[i] * K - 1, rx: 3, fill: 'var(--s2)', 'data-tip': `${m}: расходы\n${fmt(exp[i])}` }, s);
+    text(s, x + bw / 2, Z + exp[i] * K + 14, m, { 'text-anchor': 'middle', class: 'sec' });
+    pts.push([x + bw / 2, Y(net), m, net]);
+  });
+  el('polyline', { points: pts.map(p => p[0] + ',' + p[1]).join(' '), fill: 'none', stroke: 'var(--surface-1)', 'stroke-width': 5 }, s);
+  el('polyline', { points: pts.map(p => p[0] + ',' + p[1]).join(' '), fill: 'none', stroke: 'var(--text-primary)', 'stroke-width': 2 }, s);
+  pts.forEach(([x, y, m, net]) => el('circle', { cx: x, cy: y, r: 4.5, fill: 'var(--text-primary)', stroke: 'var(--surface-1)', 'stroke-width': 2,
+    'data-tip': `${m}: сальдо\n+${fmt(net)}` }, s));
+  const last = pts[pts.length - 1];
+  text(s, last[0], last[1] - 10, '+' + Math.round(last[3] / 1000) + ' тыс', { 'text-anchor': 'middle', 'font-weight': 600, class: 'halo' });
+})();
+
+// Squarified-раскладка прямоугольников
+function squarify(items, x, y, w, h) {
+  const total = items.reduce((a, d) => a + d.v, 0), sc = w * h / total;
+  const nodes = items.map(d => ({ ...d, a: d.v * sc })), out = [];
+  let row = [], r = { x, y, w, h };
+  const worst = (row, side) => {
+    const s = row.reduce((a, d) => a + d.a, 0), mx = Math.max(...row.map(d => d.a)), mn = Math.min(...row.map(d => d.a));
+    return Math.max(side * side * mx / (s * s), s * s / (side * side * mn));
+  };
+  const lay = row => {
+    const s = row.reduce((a, d) => a + d.a, 0);
+    if (r.w >= r.h) { const cw = s / r.h; let yy = r.y; row.forEach(d => { const hh = d.a / cw; out.push({ ...d, x: r.x, y: yy, w: cw, h: hh }); yy += hh; }); r = { x: r.x + cw, y: r.y, w: r.w - cw, h: r.h }; }
+    else { const rh = s / r.w; let xx = r.x; row.forEach(d => { const ww = d.a / rh; out.push({ ...d, x: xx, y: r.y, w: ww, h: rh }); xx += ww; }); r = { x: r.x, y: r.y + rh, w: r.w, h: r.h - rh }; }
+  };
+  while (nodes.length) {
+    const d = nodes[0], side = Math.min(r.w, r.h);
+    if (!row.length || worst([...row, d], side) <= worst(row, side)) { row.push(d); nodes.shift(); }
+    else { lay(row); row = []; }
+  }
+  if (row.length) lay(row);
+  return out;
+}
+
+// 5. Treemap
+(() => {
+  const s = svg('treemap', 520, 280);
+  squarify(G.map(g => ({ ...g })), 0, 0, 520, 280).forEach(g => {
+    const pad = 2, gx = g.x + pad, gy = g.y + pad, gw = g.w - 2 * pad, gh = g.h - 2 * pad;
+    el('rect', { x: gx, y: gy, width: gw, height: gh, rx: 4, fill: g.col }, s);
+    const head = 18;
+    text(s, gx + 6, gy + 13, g.n, { 'font-weight': 600, 'font-size': 11, fill: '#fff' });
+    const kids = g.c.map(([n, v]) => ({ n, v })).sort((a, b) => b.v - a.v);
+    squarify(kids, gx + 2, gy + head, gw - 4, gh - head - 2).forEach(k => {
+      el('rect', { x: k.x + 1, y: k.y + 1, width: Math.max(0, k.w - 2), height: Math.max(0, k.h - 2), rx: 3,
+        fill: 'var(--surface-1)', 'fill-opacity': 0.82, 'data-tip': `${g.n} › ${k.n}\n${fmt(k.v)} · ${pct(k.v, TOTAL)}` }, s);
+      if (k.w > 62 && k.h > 32) {
+        text(s, k.x + 6, k.y + 15, k.n, { 'font-size': 11 });
+        text(s, k.x + 6, k.y + 29, fmt(k.v), { 'font-size': 11, class: 'sec' });
+      }
+    });
+  });
+})();
+
+// 6. Sunburst
+(() => {
+  const s = svg('sunburst', 520, 280), cx = 140, cy = 140;
+  let a = 0;
+  G.forEach(g => {
+    const da = g.v / TOTAL * 2 * Math.PI;
+    el('path', { d: arc(cx, cy, 42, 86, a, a + da), fill: g.col, stroke: 'var(--surface-1)', 'stroke-width': 2,
+      'data-tip': `${g.n}\n${fmt(g.v)} · ${pct(g.v, TOTAL)}` }, s);
+    let b = a;
+    g.c.forEach(([n, v]) => {
+      const db = v / TOTAL * 2 * Math.PI;
+      el('path', { d: arc(cx, cy, 88, 132, b, b + db), fill: g.col, 'fill-opacity': 0.55, stroke: 'var(--surface-1)', 'stroke-width': 2,
+        'data-tip': `${g.n} › ${n}\n${fmt(v)} · ${pct(v, TOTAL)}` }, s);
+      b += db;
+    });
+    a += da;
+  });
+  text(s, cx, cy - 2, 'Расходы', { 'text-anchor': 'middle', class: 'sec', 'font-size': 11 });
+  text(s, cx, cy + 14, Math.round(TOTAL / 1000) + ' тыс', { 'text-anchor': 'middle', 'font-weight': 600 });
+  G.forEach((g, i) => {
+    const y = 40 + i * 26;
+    el('rect', { x: 300, y: y - 10, width: 12, height: 12, rx: 3, fill: g.col }, s);
+    text(s, 320, y, g.n);
+    text(s, 510, y, pct(g.v, TOTAL), { 'text-anchor': 'end', class: 'muted' });
+  });
+  text(s, 300, 250, 'Клик по сектору — провалиться в счет,', { class: 'muted', 'font-size': 11 });
+  text(s, 300, 265, 'клик в центр — подняться на уровень вверх', { class: 'muted', 'font-size': 11 });
+})();
+
+// 7. Sankey
+(() => {
+  const W = 1120, H = 320, s = svg('sankey', W, H);
+  const inc = [['Зарплата', 120000], ['Подработка', 18000], ['Проценты по вкладу', 2400]];
+  const INC = inc.reduce((a, d) => a + d[1], 0);
+  const right = [...G.map(g => [g.n, g.v, g.col]), ['Остаток (сбережения)', INC - TOTAL, C[6]]];
+  const pad = 8, top = 16, k = (H - top - 12 - pad * (right.length - 1)) / INC, nw = 12;
+  const xL = 150, xM = W / 2 - nw / 2, xR = W - 190;
+  const band = (x0, y0, x1, y1, h, fill, tip) => {
+    const xm = (x0 + x1) / 2;
+    el('path', { d: `M${x0},${y0}C${xm},${y0} ${xm},${y1} ${x1},${y1}L${x1},${y1 + h}C${xm},${y1 + h} ${xm},${y0 + h} ${x0},${y0 + h}Z`,
+      fill, 'fill-opacity': 0.35, 'data-tip': tip }, s);
+  };
+  // Средний узел
+  el('rect', { x: xM, y: top, width: nw, height: INC * k, rx: 3, fill: 'var(--text-secondary)', 'data-tip': `Бюджет месяца\n${fmt(INC)}` }, s);
+  let yl = top, ym = top;
+  inc.forEach(([n, v]) => {
+    const h = v * k;
+    band(xL + nw, yl, xM, ym, h, 'var(--s1)', `${n} → бюджет\n${fmt(v)}`);
+    el('rect', { x: xL, y: yl, width: nw, height: Math.max(h, 2), rx: 2, fill: 'var(--s1)', 'data-tip': `${n}\n${fmt(v)}` }, s);
+    text(s, xL - 8, yl + Math.max(h, 2) / 2 + 4, n, { 'text-anchor': 'end' });
+    text(s, xL - 8, yl + Math.max(h, 2) / 2 + 18, fmt(v), { 'text-anchor': 'end', class: 'muted', 'font-size': 11 });
+    yl += h + pad * 3; ym += h;
+  });
+  let yr = top; ym = top;
+  right.forEach(([n, v, col]) => {
+    const h = v * k;
+    band(xM + nw, ym, xR, yr, h, col, `Бюджет → ${n}\n${fmt(v)} · ${pct(v, INC)}`);
+    el('rect', { x: xR, y: yr, width: nw, height: h, rx: 2, fill: col, 'data-tip': `${n}\n${fmt(v)}` }, s);
+    text(s, xR + nw + 8, yr + h / 2 + 4, `${n}  `, {}).appendChild(Object.assign(document.createElementNS(NS, 'tspan'), { textContent: fmt(v) })).setAttribute('class', 'muted');
+    yr += h + pad; ym += h;
+  });
+  text(s, xM + nw / 2, H - 2, `Бюджет ${fmt(INC)}`, { 'text-anchor': 'middle', 'font-weight': 600, class: 'halo' });
+})();
+
+// Подсказки
+const tip = document.getElementById('tip');
+document.addEventListener('mousemove', e => {
+  const t = e.target.closest && e.target.closest('[data-tip]');
+  if (!t) { tip.style.display = 'none'; return; }
+  tip.textContent = t.getAttribute('data-tip');
+  tip.style.display = 'block';
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
+  tip.style.top = (e.clientY + 14) + 'px';
+});
+</script>
+</body>
+</html>

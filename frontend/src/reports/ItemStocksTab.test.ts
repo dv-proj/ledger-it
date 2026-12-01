@@ -6,9 +6,10 @@ import {accountService, databaseService, itemGroupService, itemStockService, loc
 import {useDialogs} from '@/dialogs/store'
 import {choose, openPicker, pickerLabel, pickerOptions, pressBrowse} from '@/components/pickerTest'
 import {setLanguage} from '@/i18n'
+import {bumpRevision} from '@/catalog/revisions'
 import {groupTree} from '@/items/testData'
 import ItemStocksTab from './ItemStocksTab.vue'
-import {STOCK_SEARCH_DEBOUNCE_MS} from './stocksList'
+import {disposeStocksList, STOCK_SEARCH_DEBOUNCE_MS} from './stocksList'
 import {REPORT_PARAMS_SAVE_DELAY_MS} from './reportParams'
 
 vi.mock('@/api/shell')
@@ -36,8 +37,16 @@ const stock = (over: Partial<ItemStock> = {}): ItemStock => ({
 const emptyRequest = {location_id: '0', item_group_id: '0', item_id: '0', currency_id: '', account_id: '0', search: '', hide_zero: false}
 
 const mounted: VueWrapper[] = []
+let instanceSeq = 0
+// Каждый тест - свой экземпляр отчета; размонтирование вкладки здесь = закрытие (освобождение экземпляра)
 const mountTab = async () => {
-  const w = mount(ItemStocksTab, {attachTo: document.body})
+  const instanceId = `test:${++instanceSeq}`
+  const w = mount(ItemStocksTab, {props: {instanceId}, attachTo: document.body})
+  const unmount = w.unmount.bind(w)
+  w.unmount = () => {
+    unmount()
+    disposeStocksList(instanceId)
+  }
   mounted.push(w)
   await flushPromises()
   return w
@@ -91,6 +100,29 @@ describe('ItemStocksTab', () => {
     ])
     expect(w.find('tbody input, tbody button').exists()).toBe(false)
     expect(itemStockService.listItemStocks).toHaveBeenCalledWith(emptyRequest)
+    w.unmount()
+  })
+
+  it('keeps the table on tab re-activation without reading anything again', async () => {
+    const first = mount(ItemStocksTab, {props: {instanceId: 'reactivate'}, attachTo: document.body})
+    await flushPromises()
+    first.unmount()
+    const again = mount(ItemStocksTab, {props: {instanceId: 'reactivate'}, attachTo: document.body})
+    await flushPromises()
+    expect(again.findAll('tbody tr')).toHaveLength(2)
+    expect(itemStockService.listItemStocks).toHaveBeenCalledTimes(1)
+    expect(locationService.listLocations).toHaveBeenCalledTimes(1)
+    expect(reportParamsService.getReportParams).toHaveBeenCalledTimes(1)
+    again.unmount()
+    disposeStocksList('reactivate')
+  })
+
+  it('does not reload the table or the filter lists when a catalog changes', async () => {
+    const w = await mountTab()
+    bumpRevision('locations', 'itemGroups', 'currencies', 'accounts', 'items')
+    await flushPromises()
+    expect(itemStockService.listItemStocks).toHaveBeenCalledTimes(1)
+    expect(locationService.listLocations).toHaveBeenCalledTimes(1)
     w.unmount()
   })
 

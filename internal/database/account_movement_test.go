@@ -22,7 +22,7 @@ func newAMEnv(t *testing.T) *amEnv {
 	env := newInventEnv(t)
 	def, oth := env.newAnalyticSet("DEF"), env.newAnalyticSet("OTH")
 	acc := func(code string, set ledger.AnalyticSetID) ledger.AccountID {
-		return env.createOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: code, Currency: "USD", Kind: ledger.KindExpenses,
+		return env.postableOK(ledger.AccountInput{Code: ledger.AccountCode(code), Name: code, Currency: "USD", Kind: ledger.KindExpenses,
 			DefaultAnalyticSet: set}).ID
 	}
 	return &amEnv{inventEnv: env, def: def, oth: oth, expD: acc("EXPD", def), expN: acc("EXPN", 0), expF: acc("EXPF", oth)}

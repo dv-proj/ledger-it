@@ -1,11 +1,13 @@
 // Единственный модуль, импортирующий wailsjs: типизированный слой над бэкендом
 import {
   CloseDatabase,
+  ExternalLocales,
   GetColumnWidths,
   GetDialogBounds,
   GetOpenAsTab,
   GetOpenTabs,
   OpenDatabase,
+  OpenRecentDatabase,
   PickNewDatabasePath,
   SaveColumnWidths,
   SaveDialogBounds,
@@ -24,11 +26,15 @@ import {Quit, WindowSetTitle} from '../../wailsjs/runtime/runtime'
 
 export type ShellStateDto = main.ShellState
 
+// Внешние переводы из каталогов i18n по языкам
+export const externalLocales = (): Promise<Record<string, Record<string, string>>> => ExternalLocales()
 export const shellState = (): Promise<ShellStateDto> => ShellState()
 export const setLanguage = (lang: string): Promise<void> => SetLanguage(lang)
 export const setTheme = (theme: string): Promise<void> => SetTheme(theme)
 // Пустая строка - пользователь отменил диалог
 export const openDatabase = (): Promise<string> => OpenDatabase()
+// Закрывает открытую БД и открывает БД из истории; при ошибке БД остаётся закрытой
+export const openRecentDatabase = (path: string): Promise<void> => OpenRecentDatabase(path)
 // Только нативный диалог сохранения, ничего не создаёт; пустая строка - отмена
 export const pickNewDatabasePath = (): Promise<string> => PickNewDatabasePath()
 export const closeDatabase = (): Promise<void> => CloseDatabase()
