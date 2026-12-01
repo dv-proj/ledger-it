@@ -2,12 +2,13 @@ import {computed, reactive, ref, shallowRef, watch} from 'vue'
 import {IncomeExpenseSplit, type IncomeExpenseReport, type IncomeExpenseRequest} from '@/api/gen/income_expense'
 import type {Violation} from '@/api/gen/common'
 import {incomeExpenseService, periodCloseService} from '@/api/rpc'
-import {useViolationContext} from '@/batches/batchesList'
 import {violationText} from '@/batches/violationText'
 import {useDialogs} from '@/dialogs/store'
 import {reformatFilterDatesOnFormatChange} from '@/docform/filterDates'
 import {formatDate, parseDate} from '@/format/datetime'
 import {useShell} from '@/shell/store'
+import {captureReportFormat, type ReportFormat, reportViolationContext} from './reportFormat'
+import {createReportInstances} from './reportInstances'
 import {createParamsSaver, loadReportParams, type ReportParamCodes} from './reportParams'
 
 // Виды отчета «Доходы и расходы» (коды в сохраненных параметрах) в порядке показа в списке
@@ -124,39 +125,84 @@ export function withDisplayDate(v: Violation, dateFormat: string): Violation {
   return d ? {...v, params: {...v.params, date: formatDate(d, dateFormat)}} : v
 }
 
-// Состояние отчета живет вместе с приложением (вкладка пересоздается при каждой активации) и сбрасывается при смене БД
-const params = reactive<IncomeExpenseParams>(emptyIncomeExpenseParams())
-const report = shallowRef<IncomeExpenseReport | null>(null)
-// Параметры, с которыми сформирован показанный отчет
-const shown = shallowRef<IncomeExpenseParams | null>(null)
-// Параметры заполнены (по умолчанию, затем сохраненными) для открытой БД; поколение отличает загрузку до смены БД
-let paramsLoaded = false
-let generation = 0
-const saver = createParamsSaver(INCOME_EXPENSE_REPORT, (err) => useDialogs().showError(err))
-
-export function resetIncomeExpense(): void {
-  saver.reset()
-  Object.assign(params, emptyIncomeExpenseParams())
-  report.value = null
-  shown.value = null
-  paramsLoaded = false
-  generation++
+// Сформированный отчет: ответ сервера, параметры и снимок настроек показа на момент формирования. Диаграммы и тексты
+// строятся только по снимку (язык, формат даты, десятичный разделитель) и не меняются до нового формирования
+export interface IncomeExpenseFormed {
+  report: IncomeExpenseReport
+  // параметры, с которыми сформирован отчет
+  shown: IncomeExpenseParams
+  fmt: ReportFormat
+  // тексты нарушений параметров; есть нарушения - тела отчета нет
+  violations: string[]
+  // поля с нарушениями
+  fields: ReadonlySet<string>
 }
 
-watch(useShell().dbPath, resetIncomeExpense)
-// Правка параметров сохраняется в БД (после паузы); пока параметры не загружены, сохранять нечего
-watch(params, () => {
-  if (!paramsLoaded) return
-  const codes = toIncomeExpenseCodes(params, useShell().dateFormat.value)
-  if (codes) saver.schedule(codes)
-}, {deep: true})
-// Даты следуют за форматом даты БД
-reformatFilterDatesOnFormatChange(params)
+/** Ответ сервера -> сформированный отчет по снимку настроек. */
+export function formIncomeExpense(report: IncomeExpenseReport, shown: IncomeExpenseParams, fmt: ReportFormat): IncomeExpenseFormed {
+  const ctx = reportViolationContext(fmt)
+  return {
+    report, shown, fmt,
+    violations: report.violations.map((v) => violationText(withDisplayDate(v, fmt.dateFormat), ctx)),
+    fields: new Set(report.violations.map((v) => v.field)),
+  }
+}
 
-// Состояние вкладки отчета: параметры, отчет с сервера (только чтение), нарушения
-export function useIncomeExpense() {
+// Состояние одного открытого отчета (экземпляра, вкладки): живет до закрытия вкладки и сбрасывается при смене БД
+function createIncomeExpenseState() {
+  const shell = useShell()
+  const state = {
+    params: reactive<IncomeExpenseParams>(emptyIncomeExpenseParams()),
+    // Сформированный отчет; null - еще не формировался
+    formed: shallowRef<IncomeExpenseFormed | null>(null),
+    // Параметры заполнены (по умолчанию, затем сохраненными) для открытой БД; поколение отличает загрузку до смены БД
+    paramsLoaded: false,
+    generation: 0,
+    // БД, для которой заполнены параметры: правка сохраняется только в нее
+    dbPath: shell.dbPath.value,
+    saver: createParamsSaver(INCOME_EXPENSE_REPORT, (err) => useDialogs().showError(err)),
+  }
+  const {params} = state
+
+  watch(shell.dbPath, (path) => {
+    state.saver.reset()
+    Object.assign(params, emptyIncomeExpenseParams())
+    state.formed.value = null
+    state.paramsLoaded = false
+    state.generation++
+    state.dbPath = path
+  })
+  // Правка параметров сохраняется в БД (после паузы); пока параметры не загружены, сохранять нечего
+  watch(params, () => {
+    if (!state.paramsLoaded) return
+    const codes = toIncomeExpenseCodes(params, shell.dateFormat.value)
+    if (codes) state.saver.schedule(codes)
+  }, {deep: true})
+  // Даты следуют за форматом даты БД
+  reformatFilterDatesOnFormatChange(params)
+  return state
+}
+
+type IncomeExpenseState = ReturnType<typeof createIncomeExpenseState>
+
+// При закрытии вкладки отложенная правка параметров сохраняется, если БД та же
+const instances = createReportInstances(createIncomeExpenseState, (state: IncomeExpenseState) => {
+  if (useShell().dbPath.value === state.dbPath) state.saver.flush()
+  else state.saver.cancel()
+})
+
+/** Освобождает состояние экземпляра отчета (закрытие вкладки). */
+export function disposeIncomeExpense(instanceId: string): void {
+  views.dispose(instanceId)
+  instances.dispose(instanceId)
+}
+
+// Состояние вкладки отчета: параметры, отчет с сервера (только чтение), нарушения. instanceId - экземпляр отчета
+function createIncomeExpenseView(instanceId: string) {
   const shell = useShell()
   const dialogs = useDialogs()
+  const state = instances.get(instanceId)
+  const {params, formed} = state
   const loading = ref(false)
   let loadSeq = 0
 
@@ -165,17 +211,12 @@ export function useIncomeExpense() {
   const dateFromBad = computed(() => badDate(params.dateFrom))
   const dateToBad = computed(() => badDate(params.dateTo))
 
-  const violationFields = computed(() => new Set((report.value?.violations ?? []).map((v) => v.field)))
-  const dateFromInvalid = computed(() => dateFromBad.value || violationFields.value.has('date_from'))
-  const dateToInvalid = computed(() => dateToBad.value || violationFields.value.has('date_to'))
-  const splitInvalid = computed(() => violationFields.value.has('split'))
-  const violationContext = useViolationContext(() => [])
-  const violations = computed(() => {
-    const list = report.value?.violations ?? []
-    if (list.length === 0) return []
-    const ctx = violationContext()
-    return list.map((v) => violationText(withDisplayDate(v, shell.dateFormat.value), ctx))
-  })
+  // Нарушения - из сформированного отчета: не меняются до нового формирования
+  const violationField = (field: string): boolean => formed.value?.fields.has(field) ?? false
+  const dateFromInvalid = computed(() => dateFromBad.value || violationField('date_from'))
+  const dateToInvalid = computed(() => dateToBad.value || violationField('date_to'))
+  const splitInvalid = computed(() => violationField('split'))
+  const violations = computed(() => formed.value?.violations ?? [])
 
   const setView = (view: IncomeExpenseView): void => changeIncomeExpenseView(params, view)
 
@@ -187,10 +228,8 @@ export function useIncomeExpense() {
     loading.value = true
     try {
       const res = await incomeExpenseService.getIncomeExpense(request)
-      if (seq === loadSeq) {
-        report.value = res
-        shown.value = {...params}
-      }
+      // снимок настроек показа: дальше отчет не следит за изменениями
+      if (seq === loadSeq) formed.value = formIncomeExpense(res, {...params}, captureReportFormat())
     } catch (err) {
       if (seq === loadSeq) dialogs.showError(err)
     } finally {
@@ -210,7 +249,7 @@ export function useIncomeExpense() {
 
   // При первом открытии в БД параметры заполняются значениями по умолчанию, затем сохраненными
   async function loadParams(now: Date): Promise<void> {
-    const gen = generation
+    const gen = state.generation
     const [closed, saved] = await Promise.all([
       closedThrough(),
       loadReportParams(INCOME_EXPENSE_REPORT).catch((err: unknown) => {
@@ -218,20 +257,25 @@ export function useIncomeExpense() {
         return {} as Record<string, unknown>
       }),
     ])
-    if (gen !== generation) return
+    if (gen !== state.generation) return
     Object.assign(params, emptyIncomeExpenseParams(), defaultIncomeExpensePeriod(now, closed, shell.dateFormat.value))
     applyIncomeExpenseCodes(params, saved, shell.dateFormat.value)
     const codes = toIncomeExpenseCodes(params, shell.dateFormat.value)
-    if (codes) saver.remember(codes)
-    paramsLoaded = true
+    if (codes) state.saver.remember(codes)
+    state.paramsLoaded = true
   }
 
   // Первое открытие в БД: параметры загружаются и отчет формируется сразу
   async function init(now: Date = new Date()): Promise<void> {
-    if (paramsLoaded) return
+    if (state.paramsLoaded) return
     await loadParams(now)
-    if (paramsLoaded && report.value === null) await run()
+    if (state.paramsLoaded && formed.value === null) await run()
   }
 
-  return {params, report, shown, loading, dateFromInvalid, dateToInvalid, splitInvalid, violations, setView, run, init}
+  return {params, formed, loading, dateFromInvalid, dateToInvalid, splitInvalid, violations, setView, run, init}
 }
+
+// Состояние вкладки живет вместе с экземпляром отчета: при переключении вкладок ничего не перечитывается
+const views = createReportInstances(createIncomeExpenseView)
+
+export const useIncomeExpense = (instanceId: string): ReturnType<typeof createIncomeExpenseView> => views.get(instanceId)

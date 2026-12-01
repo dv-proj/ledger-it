@@ -16,7 +16,7 @@
 
 * **Menu bar** — File, References, Operations, Reports, Help.
 * **Toolbar** — buttons for the same commands as in the menu.
-* **Tabs** — each document list and each report opens in a tab. Open tabs are remembered and restored the next time the same database is opened.
+* **Tabs** — each document list and each report opens in a tab. Open tabs are remembered and restored the next time the same database is opened; report tabs are not restored.
 * **Status bar** — information about the current database.
 
 When no database is open, the "Open database" and "Create database" buttons are shown instead of tabs. The name of the open database is shown in the window title.
@@ -200,6 +200,8 @@ Closing as of a date (by default — the end of the previous month):
 ## Reports
 
 The parameters of each report are saved in the database and restored the next time it is opened.
+
+A report can be opened several times: each open is a new tab with its own parameters, and the tab title gets the open number, e.g. "Trial balance (3)". The numbers are shared by all reports and run from the application start.
 
 ### Item stocks
 

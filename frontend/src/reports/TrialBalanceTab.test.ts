@@ -1,5 +1,6 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {defineComponent, nextTick} from 'vue'
 import type {Account} from '@/api/gen/account'
 import {PostedFilter} from '@/api/gen/batch'
 import type {TrialBalanceReport, TrialBalanceRow} from '@/api/gen/trial_balance'
@@ -8,12 +9,15 @@ import {saveHtmlReport} from '@/api/shell'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import TrialBalanceTab from './TrialBalanceTab.vue'
+import TabPanel from '@/tabs/TabPanel.vue'
+import {useTabs} from '@/tabs/store'
 import {openAccountActivityTab} from './openTab'
 import {REPORT_PARAMS_SAVE_DELAY_MS} from './reportParams'
-import {presetTrialBalance, resetTrialBalance} from './trialBalance'
+import {useShell} from '@/shell/store'
+import {disposeTrialBalance, presetTrialBalance} from './trialBalance'
 
 vi.mock('@/api/shell')
-vi.mock('./openTab', () => ({openAccountActivityTab: vi.fn()}))
+vi.mock('./openTab', async (importOriginal) => ({...await importOriginal<typeof import('./openTab')>(), openAccountActivityTab: vi.fn()}))
 vi.mock('@/api/rpc', () => ({
   trialBalanceService: {getTrialBalance: vi.fn()},
   accountService: {listAccounts: vi.fn()},
@@ -38,9 +42,12 @@ const report = (over: Partial<TrialBalanceReport> = {}): TrialBalanceReport => (
   ...over,
 })
 
+// Экземпляр отчета теста: у каждого теста свой
+let seq = 0
+let instance = ''
 const mounted: VueWrapper[] = []
 const mountTab = async () => {
-  const w = mount(TrialBalanceTab, {attachTo: document.body})
+  const w = mount(TrialBalanceTab, {attachTo: document.body, props: {instanceId: instance}})
   mounted.push(w)
   await flushPromises()
   return w
@@ -55,8 +62,10 @@ describe('TrialBalanceTab', () => {
   afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
 
   beforeEach(() => {
+    disposeTrialBalance(instance)
+    instance = `trial-balance:${++seq}`
+    useShell().dbPath.value = '/x.ledger'
     vi.resetAllMocks()
-    resetTrialBalance()
     useDialogs().closeMessage()
     setLanguage('en_US')
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: [{id: '1', parent_id: '0', code: '10', name: 'Cash'} as Account]})
@@ -80,17 +89,13 @@ describe('TrialBalanceTab', () => {
     expect(reportParamsService.saveReportParams).not.toHaveBeenCalled()
   })
 
-  it('a preset period wins over the saved one and the report is built at once, also in an open tab', async () => {
+  it('a preset period wins over the saved one and the report is built at once', async () => {
     vi.mocked(reportParamsService.getReportParams).mockResolvedValue({report: 'trial_balance',
       params: {account_id: 1, date_from: 20260105, date_to: 20260131}})
-    presetTrialBalance({dateFrom: '', dateTo: ''})
+    presetTrialBalance(instance, {dateFrom: '', dateTo: ''})
     await mountTab()
     expect(trialBalanceService.getTrialBalance).toHaveBeenCalledTimes(1)
     expect(trialBalanceService.getTrialBalance).toHaveBeenLastCalledWith(expect.objectContaining({account_id: '1', date_from: '0', date_to: '0'}))
-    presetTrialBalance({accountId: ''})
-    await flushPromises()
-    expect(trialBalanceService.getTrialBalance).toHaveBeenCalledTimes(2)
-    expect(trialBalanceService.getTrialBalance).toHaveBeenLastCalledWith(expect.objectContaining({account_id: '0', date_from: '0'}))
   })
 
   it('saves changed parameters as codes', async () => {
@@ -161,5 +166,53 @@ describe('TrialBalanceTab', () => {
     expect(name.startsWith('trial-balance_')).toBe(true)
     const d = new DOMParser().parseFromString(content, 'text/html')
     expect(d.querySelectorAll('tbody tr')).toHaveLength(1)
+  })
+
+  it('keeps the formed rows, totals and header when settings change until the report is run again', async () => {
+    const shell = useShell()
+    const saved = {dec: shell.decimalSeparator.value, code: shell.codeSeparator.value}
+    try {
+      const w = await mountTab()
+      await press('F5')
+      const caption = w.find('.caption').text()
+      const till = (): string[] => w.findAll('[data-test=row]')[1]!.findAll('td').map((c) => c.text()).slice(1)
+      expect(till()).toEqual(['USD', '', '2.00', '5.00', '', '3.00', ''])
+
+      shell.decimalSeparator.value = ','
+      shell.codeSeparator.value = '.'
+      setLanguage('ru_RU')
+      await nextTick()
+      expect(labels(w)).toEqual(['10 Cash', '10:1 Till', 'No analytics'])
+      expect(till()).toEqual(['USD', '', '2.00', '5.00', '', '3.00', ''])
+      expect(w.find('[data-test=total]').findAll('td').map((c) => c.text()).slice(1)).toEqual(['USD', '10.00', '', '5.00', '', '15.00', ''])
+      expect(w.find('.caption').text()).toBe(caption)
+
+      await press('F5')
+      expect(labels(w).slice(0, 2)).toEqual(['10 Cash', '10.1 Till'])
+      expect(labels(w)[2]).not.toBe('No analytics')
+      expect(till()).toEqual(['USD', '', '2,00', '5,00', '', '3,00', ''])
+    } finally {
+      shell.decimalSeparator.value = saved.dec
+      shell.codeSeparator.value = saved.code
+    }
+  })
+
+  it('F5 runs the report only while its tab is shown', async () => {
+    const tabs = useTabs()
+    tabs.open({id: instance, title: 'Trial balance', component: TrialBalanceTab, props: {instanceId: instance}, keepAlive: true})
+    tabs.open({id: 'other', title: 'Other', component: defineComponent({template: '<p>other</p>'})})
+    const w = mount(TabPanel)
+    try {
+      await flushPromises()
+      await press('F5')
+      expect(trialBalanceService.getTrialBalance).not.toHaveBeenCalled()
+      tabs.activate(instance)
+      await nextTick()
+      await press('F5')
+      expect(trialBalanceService.getTrialBalance).toHaveBeenCalledTimes(1)
+    } finally {
+      w.unmount()
+      tabs.clear()
+    }
   })
 })

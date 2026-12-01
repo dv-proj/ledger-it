@@ -1,63 +1,48 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, watch} from 'vue'
+import {computed, onMounted} from 'vue'
 import {useBrowse} from '@/catalog/browse'
 import DateTimeField from '@/components/DateTimeField.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {useDialogs} from '@/dialogs/store'
-import {type MessageKey, useI18n} from '@/i18n'
+import {useI18n} from '@/i18n'
 import {PostedFilter} from '@/api/gen/batch'
 import {saveHtmlReport} from '@/api/shell'
 import {useShell} from '@/shell/store'
+import {whileTabShown} from '@/tabs/active'
 import {openAccountActivityTab} from './openTab'
-import {canCollapse, rowIndent, trialBalanceDepth, trialBalanceRow, trialBalanceRowsWithTurnover, trialBalanceRunRequest, takeTrialBalanceRunRequest, type TrialBalanceViewRow, useTrialBalance, visibleTrialBalanceRows} from './trialBalance'
+import {canCollapse, rowIndent, trialBalanceDepth, type TrialBalanceFormed, trialBalanceRowsWithTurnover, type TrialBalanceViewRow, useTrialBalance, visibleTrialBalanceRows} from './trialBalance'
 import {trialBalanceFileName, trialBalanceHtml, type TrialBalanceDocInput} from './trialBalanceHtml'
 
 // Вкладка отчета «Оборотно-сальдовая ведомость» (только чтение): параметры, дерево счетов с остатками и оборотами, итоги
 const {t} = useI18n()
 const shell = useShell()
 const dialogs = useDialogs()
-const report = useTrialBalance()
-const {params, shown, collapsed, totals, violations, accountInvalid, periodInvalid, dateFromInvalid, dateToInvalid} = report
+// instanceId - экземпляр отчета: каждое открытие отчета - своя вкладка со своими параметрами
+const props = defineProps<{instanceId: string}>()
+const report = useTrialBalance(props.instanceId)
+const {params, formed, collapsed, violations, accountInvalid, periodInvalid, dateFromInvalid, dateToInvalid} = report
 
-// Тело отчета показывается после успешного формирования (без нарушений параметров)
-const hasReport = computed(() => report.report.value !== null && violations.value.length === 0)
+// Тело отчета показывается после успешного формирования (без нарушений параметров). Строки, итоги и шапка
+// сформированы по снимку настроек и не следят за изменениями до нового формирования; фильтры показа (только
+// с оборотами, уровень, свертка) применяются к ним сразу
+const hasReport = computed(() => formed.value !== null && violations.value.length === 0)
 
-const allRows = computed(() => (report.report.value?.rows ?? []).map((r) => trialBalanceRow(r, report.fmt(t('report.trial_balance.no_analytic_set')))))
+const allRows = computed(() => formed.value?.rows ?? [])
+const totals = computed(() => formed.value?.totals ?? [])
 const rows = computed(() => visibleTrialBalanceRows(params.onlyTurnover ? trialBalanceRowsWithTurnover(allRows.value) : allRows.value, collapsed.value, params.level))
 const minLevel = computed(() => Math.min(...allRows.value.map((r) => r.level)))
 // Уровни для выбора: сколько их в отчете (и сохраненный уровень, даже если он глубже)
 const levels = computed(() => Array.from({length: Math.max(trialBalanceDepth(allRows.value), params.level)}, (_, i) => i + 1))
 
-// Шапка отчета: счет, период и настройки, с которыми он сформирован
-const accountText = computed(() => {
-  const id = shown.value?.accountId ?? ''
-  const o = id ? report.accountChoices.value.find((c) => c.value === id) : undefined
-  return o ? [o.label, o.detail].filter(Boolean).join(' ') : ''
-})
-const periodText = computed(() => {
-  const from = shown.value?.dateFrom.trim() ?? ''
-  const to = shown.value?.dateTo.trim() ?? ''
-  if (from && to) return `${from} – ${to}`
-  if (from) return t('activity.period.from', {date: from})
-  if (to) return t('activity.period.to', {date: to})
-  return t('activity.period.all')
-})
-const postedLabels: Record<PostedFilter, MessageKey> = {
-  [PostedFilter.POSTED_FILTER_UNSPECIFIED]: 'batches.filter.posted_any',
-  [PostedFilter.POSTED_FILTER_YES]: 'batches.filter.posted_yes',
-  [PostedFilter.POSTED_FILTER_NO]: 'batches.filter.posted_no',
-  [PostedFilter.UNRECOGNIZED]: 'batches.filter.posted_any',
-}
+// Шапка отчета: счет, период и настройки, с которыми он сформирован (на языке формирования)
+const accountText = computed(() => formed.value?.account ?? '')
+const periodText = computed(() => formed.value?.period ?? '')
 const settingsText = computed(() => {
-  const p = shown.value
-  if (!p) return ''
-  const parts = [`${t('activity.filter.posted')}: ${t(postedLabels[p.posted])}`]
-  if (p.byAnalytics) parts.push(t('report.trial_balance.filter.by_analytics'))
-  if (p.includeZero) parts.push(t('report.trial_balance.filter.include_zero'))
+  const f = formed.value
+  if (!f) return ''
   // фильтр показа: как на экране сейчас (печать и файл берут видимые строки)
-  if (params.onlyTurnover) parts.push(t('report.trial_balance.filter.only_turnover'))
-  return parts.join(' · ')
+  return params.onlyTurnover ? `${f.settings} · ${f.fmt.t('report.trial_balance.filter.only_turnover')}` : f.settings
 })
 
 const dateHint = computed(() => t('rates.filter.datetime_invalid', {format: `${shell.dateFormat.value} ${shell.timeFormat.value}`}))
@@ -68,17 +53,19 @@ const browseAccount = (): Promise<void> => browse('accounts', report.loadAccount
 
 // Двойной щелчок или Enter по строке счета: движение по этому счету за тот же период и с тем же фильтром проведения
 function openActivity(r: TrialBalanceViewRow): void {
-  const p = shown.value
+  const p = formed.value?.shown
   if (r.isAnalytic || !p || r.accountId === '0') return
   openAccountActivityTab(r.accountId, {dateFrom: p.dateFrom, dateTo: p.dateTo, posted: p.posted, excludeSubaccounts: false})
 }
 
 // Документ для файла и печати: видимые строки (с учетом свертки и уровня)
-const docInput = (): TrialBalanceDocInput => ({t, account: accountText.value, period: periodText.value, settings: settingsText.value, rows: rows.value, totals: totals.value})
+// Документ - на языке, с которым отчет сформирован
+const docInput = (f: TrialBalanceFormed): TrialBalanceDocInput => ({t: f.fmt.t, account: f.account, period: f.period, settings: settingsText.value, rows: rows.value, totals: f.totals})
 
 // Печать: светлый документ в скрытом iframe
 function print(): void {
-  if (!hasReport.value) return
+  const f = formed.value
+  if (!hasReport.value || !f) return
   const frame = document.createElement('iframe')
   frame.setAttribute('sandbox', 'allow-same-origin allow-modals')
   frame.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden'
@@ -89,17 +76,16 @@ function print(): void {
       setTimeout(() => frame.remove(), 1000)
     }
   })
-  frame.srcdoc = trialBalanceHtml(docInput())
+  frame.srcdoc = trialBalanceHtml(docInput(f))
   document.body.appendChild(frame)
 }
 
 // Сохранение в HTML-файл через нативный диалог; отмена - пустой путь
 async function save(): Promise<void> {
-  if (!hasReport.value) return
-  const p = shown.value
-  const code = report.accountChoices.value.find((c) => c.value === p?.accountId)?.label ?? ''
+  const f = formed.value
+  if (!hasReport.value || !f) return
   try {
-    await saveHtmlReport(trialBalanceFileName(code, p?.dateFrom ?? '', p?.dateTo ?? ''), trialBalanceHtml(docInput()))
+    await saveHtmlReport(trialBalanceFileName(f.accountCode, f.shown.dateFrom, f.shown.dateTo), trialBalanceHtml(docInput(f)))
   } catch (err) {
     dialogs.showError(err)
   }
@@ -112,19 +98,11 @@ function onWindowKeydown(e: KeyboardEvent): void {
   void report.run()
 }
 
-// Вкладка создается при каждой активации: параметры и последний отчет сохраняются, счета перечитываются
-// Запрос сформировать отчет при уже открытой вкладке (кнопка окна закрытия периода)
-let ready = false
-watch(trialBalanceRunRequest, (n) => {
-  if (n > 0 && ready && takeTrialBalanceRunRequest()) void report.run()
-})
+// Горячая клавиша действует, только пока вкладка показана
+whileTabShown(() => window.addEventListener('keydown', onWindowKeydown), () => window.removeEventListener('keydown', onWindowKeydown))
 
-onMounted(async () => {
-  window.addEventListener('keydown', onWindowKeydown)
-  await report.init()
-  ready = true
-})
-onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
+// Вкладка сохраняется до закрытия (не пересоздается при переключении): параметры и счета читаются один раз при создании
+onMounted(() => report.init())
 </script>
 
 <template>

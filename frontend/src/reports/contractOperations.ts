@@ -1,4 +1,5 @@
-import {computed, nextTick, onScopeDispose, reactive, ref, shallowRef, watch} from 'vue'
+import {createReportInstances} from './reportInstances'
+import {nextTick, onScopeDispose, reactive, ref, shallowRef, watch} from 'vue'
 import type {NearestContractOperation} from '@/api/gen/contract'
 import {contractService} from '@/api/rpc'
 import {lineAccountText} from '@/batches/rows'
@@ -55,17 +56,17 @@ export function toContractOperationRow(o: NearestContractOperation, dateFormat: 
 }
 
 // Состояние вкладки «Ближайшие операции договоров»: параметр, таблица с сервера в его порядке (только чтение)
-export function useContractOperations() {
+function createContractOperations() {
   const dialogs = useDialogs()
   const shell = useShell()
 
   const params = reactive<ContractOperationsParams>(defaultContractOperationsParams())
-  const operations = shallowRef<NearestContractOperation[]>([])
   const loading = ref(false)
   const loaded = ref(false)
   let loadSeq = 0
 
-  const rows = computed(() => operations.value.map((o) => toContractOperationRow(o, shell.dateFormat.value, shell.codeSeparator.value)))
+  // Строки (с названиями перечислений) строятся при чтении таблицы: сформированный отчет не меняется до обновления пользователем
+  const rows = shallowRef<ContractOperationRow[]>([])
 
   async function reload(): Promise<void> {
     const seq = ++loadSeq
@@ -73,7 +74,7 @@ export function useContractOperations() {
     try {
       const res = await contractService.listNearestContractOperations({notify_only: params.notifyOnly})
       if (seq !== loadSeq) return
-      operations.value = res.operations
+      rows.value = res.operations.map((o) => toContractOperationRow(o, shell.dateFormat.value, shell.codeSeparator.value))
       loaded.value = true
     } catch (err) {
       if (seq === loadSeq) dialogs.showError(err)
@@ -84,10 +85,16 @@ export function useContractOperations() {
 
   // Параметры заполнены (по умолчанию, затем сохраненными): до этого их правка таблицу не перечитывает
   let ready = false
+  // Первое открытие вкладки уже загрузило данные
+  let initialized = false
+  // БД, для которой заполнены параметры: отложенная правка при закрытии вкладки сохраняется только в нее
+  const dbPath = shell.dbPath.value
   const saver = createParamsSaver(CONTRACT_OPERATIONS_REPORT, (err) => dialogs.showError(err))
 
   // При открытии параметры - значения по умолчанию, поверх них - сохраненные; затем таблица
   async function init(): Promise<void> {
+    if (initialized) return
+    initialized = true
     Object.assign(params, defaultContractOperationsParams())
     const saved = await loadReportParams(CONTRACT_OPERATIONS_REPORT).catch((err: unknown) => {
       dialogs.showError(err)
@@ -106,7 +113,18 @@ export function useContractOperations() {
     void reload()
     saver.schedule(toContractOperationsCodes(params))
   }, {deep: true})
-  onScopeDispose(() => saver.flush())
+  onScopeDispose(() => {
+    if (shell.dbPath.value === dbPath) saver.flush()
+    else saver.cancel()
+  })
 
   return {params, rows, loading, loaded, init, reload}
 }
+
+// Состояние вкладки живет вместе с экземпляром отчета (до закрытия вкладки): при переключении вкладок ничего не перечитывается
+const views = createReportInstances(createContractOperations)
+
+export const useContractOperations = (instanceId: string): ReturnType<typeof createContractOperations> => views.get(instanceId)
+
+/** Освобождает состояние экземпляра отчета (закрытие вкладки). */
+export const disposeContractOperations = (instanceId: string): void => views.dispose(instanceId)

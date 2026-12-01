@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted} from 'vue'
+import {computed, onMounted} from 'vue'
 import EChart from '@/charts/EChart.vue'
 import {useChartTheme} from '@/charts/theme'
 import DateInput from '@/components/DateInput.vue'
@@ -8,10 +8,12 @@ import {useDialogs} from '@/dialogs/store'
 import {type MessageKey, useI18n} from '@/i18n'
 import {formatDate} from '@/format/datetime'
 import {useShell} from '@/shell/store'
+import {whileTabShown} from '@/tabs/active'
 import type {EChartsCoreOption} from 'echarts/core'
 import type {Currency} from '@/api/gen/common'
 import type {IncomeExpenseReport} from '@/api/gen/income_expense'
 import type {ChartTheme} from '@/charts/theme'
+import type {ReportFormat} from './reportFormat'
 import {dateOfYmd, dateYmd, INCOME_EXPENSE_SPLITS, INCOME_EXPENSE_VIEWS, type IncomeExpenseView, isIncomeExpenseView, useIncomeExpense} from './incomeExpense'
 import {barsBlocks, barsHeight, barsOption} from './incomeExpenseBars'
 import {donutBlocks, donutOption} from './incomeExpenseDonut'
@@ -27,8 +29,10 @@ const {t} = useI18n()
 const shell = useShell()
 const dialogs = useDialogs()
 const theme = useChartTheme()
-const report = useIncomeExpense()
-const {params, shown, violations, dateFromInvalid, dateToInvalid, splitInvalid} = report
+// instanceId - экземпляр отчета: каждое открытие отчета - своя вкладка со своими параметрами
+const props = defineProps<{instanceId: string}>()
+const report = useIncomeExpense(props.instanceId)
+const {params, formed, violations, dateFromInvalid, dateToInvalid, splitInvalid} = report
 
 // Подсказка к неверной дате: пустая дата обязательна, непустая не читается
 const dateHint = (text: string): string | undefined => {
@@ -45,23 +49,25 @@ function onViewChange(e: Event): void {
 }
 
 // Тело отчета показывается после успешного формирования (без нарушений параметров)
-const hasReport = computed(() => report.report.value !== null && violations.value.length === 0)
-const viewLabel = computed(() => t(`report.income_expense.view.${params.view}` as MessageKey))
+// Диаграммы и их тексты строятся по снимку настроек формирования (язык, формат даты, десятичный разделитель):
+// смена настроек их не меняет до нового формирования. Вид отчета и тема применяются сразу
+const hasReport = computed(() => formed.value !== null && violations.value.length === 0)
 
-const labels = computed<SankeyLabels>(() => ({
-  kind: {income: t('report.income_expense.kind.income'), expenses: t('report.income_expense.kind.expenses')},
-  other: t('report.income_expense.other'),
-  own: (name) => t('report.income_expense.own', {name}),
-  budget: t('report.income_expense.budget'),
-  savings: t('report.income_expense.savings'),
-  shortfall: t('report.income_expense.shortfall'),
-}))
+const labelsOf = (ft: ReportFormat['t']): SankeyLabels => ({
+  kind: {income: ft('report.income_expense.kind.income'), expenses: ft('report.income_expense.kind.expenses')},
+  other: ft('report.income_expense.other'),
+  own: (name) => ft('report.income_expense.own', {name}),
+  budget: ft('report.income_expense.budget'),
+  savings: ft('report.income_expense.savings'),
+  shortfall: ft('report.income_expense.shortfall'),
+})
 
-const dateText = (ymd: string): string => {
+const dateText = (ymd: string, dateFormat: string): string => {
   const d = dateOfYmd(ymd)
-  return d ? formatDate(d, shell.dateFormat.value) : ''
+  return d ? formatDate(d, dateFormat) : ''
 }
-const rangeText = (from: string, to: string): string => (from === to ? dateText(from) : `${dateText(from)} – ${dateText(to)}`)
+const rangeText = (from: string, to: string, dateFormat: string): string =>
+  from === to ? dateText(from, dateFormat) : `${dateText(from, dateFormat)} – ${dateText(to, dateFormat)}`
 
 // Ячейка диаграммы вида
 interface Cell {
@@ -83,6 +89,10 @@ interface Block {
 // Данные для построения блоков вида
 interface ViewContext {
   report: IncomeExpenseReport
+  // перевод на языке формирования
+  t: ReportFormat['t']
+  // название выбранного вида (подпись одиночной диаграммы)
+  viewLabel: string
   currency: Currency
   labels: SankeyLabels
   theme: ChartTheme
@@ -127,7 +137,7 @@ const pairBlocks = (view: PairView) => (ctx: ViewContext): Block[] =>
 function stackedBlocks(ctx: ViewContext): Block[] {
   const models = INCOME_EXPENSE_KINDS.map((kind) => ({kind, m: stackedModel(ctx.report, kind, ctx.labels, ctx.theme, ctx.period)}))
   if (models.every((x) => x.m === null)) return []
-  const total = t('report.income_expense.total')
+  const total = ctx.t('report.income_expense.total')
   return [{
     key: 'stacked', header: '',
     cells: models.map(({kind, m}): Cell => {
@@ -146,8 +156,8 @@ function stackedBlocks(ctx: ViewContext): Block[] {
 function versusBlocks(ctx: ViewContext): Block[] {
   const m = versusModel(ctx.report, ctx.period)
   if (!m) return []
-  const kindLabel = viewLabel.value
-  const option = versusOption(m, {kind: ctx.labels.kind, balance: t('report.income_expense.balance')}, ctx.theme, ctx.sep)
+  const kindLabel = ctx.viewLabel
+  const option = versusOption(m, {kind: ctx.labels.kind, balance: ctx.t('report.income_expense.balance')}, ctx.theme, ctx.sep)
   return [{key: 'versus', header: '', cells: [{kind: 'versus', kindLabel, option, hidden: []}]}]
 }
 
@@ -157,7 +167,7 @@ const sankeyView = (ctx: ViewContext): Block[] =>
     key: `${b.dateFrom}-${i}`,
     header: ctx.header(b.dateFrom, b.dateTo),
     cells: [{
-      kind: 'sankey', kindLabel: viewLabel.value,
+      kind: 'sankey', kindLabel: ctx.viewLabel,
       option: b.model.income > 0 || b.model.expenses > 0 ? sankeyOption(b.model, ctx.theme, ctx.sep) : null,
       hidden: hiddenTexts(b.model.hidden, ctx),
     }],
@@ -174,19 +184,21 @@ const VIEWS: Record<IncomeExpenseView, (ctx: ViewContext) => Block[]> = {
   sankey: sankeyView,
 }
 
-// Блоки с готовыми опциями диаграмм (пересчитываются при смене данных, вида, темы, языка или формата чисел)
+// Блоки с готовыми опциями диаграмм (пересчитываются при новом формировании, смене вида или темы)
 const blocks = computed((): Block[] => {
-  const res = report.report.value
-  const currency = res?.currency
-  if (!hasReport.value || !res || !currency) return []
-  const split = shown.value?.split ?? 'none'
-  const axisFormat = axisDateFormat(shell.dateFormat.value, split === 'month')
+  const f = formed.value
+  const currency = f?.report.currency
+  if (!hasReport.value || !f || !currency) return []
+  const {dateFormat} = f.fmt
+  const split = f.shown.split
+  const axisFormat = axisDateFormat(dateFormat, split === 'month')
   return VIEWS[params.view]({
-    report: res, currency, labels: labels.value, theme: theme.value, sep: shell.decimalSeparator.value,
-    header: (from, to) => (split === 'none' ? '' : rangeText(from, to)),
+    report: f.report, t: f.fmt.t, viewLabel: f.fmt.t(`report.income_expense.view.${params.view}` as MessageKey),
+    currency, labels: labelsOf(f.fmt.t), theme: theme.value, sep: f.fmt.decimalSeparator,
+    header: (from, to) => (split === 'none' ? '' : rangeText(from, to, dateFormat)),
     period: (from, to) => {
       const d = dateOfYmd(from)
-      return {dateFrom: from, dateTo: to, label: d ? formatDate(d, axisFormat) : '', title: rangeText(from, to)}
+      return {dateFrom: from, dateTo: to, label: d ? formatDate(d, axisFormat) : '', title: rangeText(from, to, dateFormat)}
     },
   })
 })
@@ -198,11 +210,11 @@ function onWindowKeydown(e: KeyboardEvent): void {
   void report.run()
 }
 
-onMounted(async () => {
-  window.addEventListener('keydown', onWindowKeydown)
-  await report.init()
-})
-onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
+// Горячая клавиша действует, только пока вкладка показана
+whileTabShown(() => window.addEventListener('keydown', onWindowKeydown), () => window.removeEventListener('keydown', onWindowKeydown))
+
+// Вкладка сохраняется до закрытия (не пересоздается при переключении): параметры читаются и отчет формируется один раз при создании
+onMounted(() => report.init())
 </script>
 
 <template>

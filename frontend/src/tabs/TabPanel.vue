@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import AppIcon from '@/components/AppIcon.vue'
+import {computed} from 'vue'
 import {useI18n} from '@/i18n'
 import StartPanel from './StartPanel.vue'
+import TabPane from './TabPane.vue'
 import {type Tab, useTabs} from './store'
 
 const {t} = useI18n()
 const {tabs, activeId, active, activate, close} = useTabs()
+// Сохраняемые вкладки (отчеты) смонтированы, пока открыты: при переключении только скрываются.
+// Остальные вкладки показываются только активными и создаются заново при каждой активации
+const keptTabs = computed(() => tabs.value.filter((tab) => tab.keepAlive))
 
-const titleOf = (tab: Tab) => (tab.titleKey ? t(tab.titleKey) : (tab.title ?? tab.id))
+const titleOf = (tab: Tab) => (tab.titleKey ? t(tab.titleKey) : (tab.title ?? tab.id)) + (tab.titleSuffix ?? '')
 </script>
 
 <template>
@@ -37,8 +42,11 @@ const titleOf = (tab: Tab) => (tab.titleKey ? t(tab.titleKey) : (tab.title ?? ta
         >×</button>
       </div>
     </div>
-    <div v-if="active" :id="`tabpanel-${active.id}`" class="content" role="tabpanel" :aria-labelledby="`tab-${active.id}`">
-      <component :is="active.component" :key="active.id" v-bind="active.props"/>
+    <div class="panes">
+      <TabPane v-for="tab in keptTabs" :key="tab.id" :tab="tab" :active="tab.id === activeId"/>
+      <div v-if="active && !active.keepAlive" :id="`tabpanel-${active.id}`" class="content" role="tabpanel" :aria-labelledby="`tab-${active.id}`">
+        <component :is="active.component" :key="active.id" v-bind="active.props"/>
+      </div>
     </div>
     </template>
   </section>
@@ -56,5 +64,9 @@ const titleOf = (tab: Tab) => (tab.titleKey ? t(tab.titleKey) : (tab.title ?? ta
 .tab-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tab-close { flex: none; padding: 2px 6px; margin-right: 4px; border-radius: 3px; }
 .tab-close:hover { background: var(--hover); }
+/* Панели вкладок лежат в одной ячейке сетки друг над другом; скрытая сохраняемая вкладка не видна, но сохраняет раскладку */
+.panes { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.panes > .content { grid-area: 1 / 1; }
+.content.hidden { visibility: hidden; }
 .content { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; background: var(--content-bg); user-select: text; cursor: auto; }
 </style>

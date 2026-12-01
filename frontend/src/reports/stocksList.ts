@@ -1,3 +1,4 @@
+import {createReportInstances} from './reportInstances'
 import {computed, nextTick, onScopeDispose, reactive, ref, shallowRef, watch} from 'vue'
 import {currencyOption, locationLabel} from '@/format/refs'
 import type {Account} from '@/api/gen/account'
@@ -6,7 +7,6 @@ import type {ItemGroup} from '@/api/gen/itemgroup'
 import type {ItemStock} from '@/api/gen/itemstock'
 import type {Location} from '@/api/gen/location'
 import {accountService, databaseService, itemGroupService, itemStockService, locationService} from '@/api/rpc'
-import {reloadOnRevision} from '@/catalog/revisions'
 import {useDialogs} from '@/dialogs/store'
 import {formatMoney, formatQuantity} from '@/format/scaled'
 import type {PickerOption} from '@/components/PickerSelect.vue'
@@ -99,12 +99,13 @@ export const toStockRequest = (f: StockFilter) => ({
 })
 
 // Состояние вкладки остатков: фильтры, справочники для них, таблица с сервера (только чтение)
-export function useStocksList() {
+function createStocksList() {
   const dialogs = useDialogs()
   const shell = useShell()
 
   const filter = reactive<StockFilter>(emptyStockFilter())
-  const stocks = shallowRef<ItemStock[]>([])
+  // Строки строятся при чтении таблицы по настройкам на этот момент: сформированный отчет не меняется до обновления пользователем
+  const rows = shallowRef<StockRow[]>([])
   const locations = ref<Location[]>([])
   const groups = ref<ItemGroup[]>([])
   const currencies = ref<Currency[]>([])
@@ -113,7 +114,6 @@ export function useStocksList() {
   const loaded = ref(false)
   let loadSeq = 0
 
-  const rows = computed(() => stocks.value.map((s) => toStockRow(s, shell.decimalSeparator.value, shell.codeSeparator.value)))
   // Варианты фильтров без пункта «все»: его показывает сам выбор (emptyLabel)
   const locationOptions = computed<PickerOption[]>(() => locations.value.map((l) => ({value: l.id, label: l.code, detail: l.name})))
   const groupChoices = computed(() => groupOptions(groups.value, shell.codeSeparator.value))
@@ -127,7 +127,7 @@ export function useStocksList() {
     try {
       const res = await itemStockService.listItemStocks(toStockRequest(filter))
       if (seq !== loadSeq) return
-      stocks.value = res.item_stocks
+      rows.value = res.item_stocks.map((s) => toStockRow(s, shell.decimalSeparator.value, shell.codeSeparator.value))
       loaded.value = true
     } catch (err) {
       if (seq === loadSeq) dialogs.showError(err)
@@ -137,7 +137,8 @@ export function useStocksList() {
   }
 
   // Справочники фильтров; при ошибке показывается сообщение, фильтр остается «все»
-  const loadFilters = reloadOnRevision(['locations', 'itemGroups', 'currencies', 'accounts'], async (): Promise<void> => {
+  // Справочники не отслеживаются: перечитываются по F5 (кнопке обновления) и после окна выбора
+  async function loadFilters(): Promise<void> {
     try {
       const [l, g, c, a] = await Promise.all([locationService.listLocations({}), itemGroupService.listItemGroups({}), databaseService.listDatabaseCurrencies({}), accountService.listAccounts({})])
       locations.value = l.locations
@@ -147,14 +148,21 @@ export function useStocksList() {
     } catch (err) {
       dialogs.showError(err)
     }
-  })
+  }
+
 
   // Фильтры заполнены (по умолчанию, затем сохраненными): до этого правка фильтров таблицу не перечитывает
   let ready = false
+  // Первое открытие вкладки уже загрузило данные
+  let initialized = false
+  // БД, для которой заполнены параметры: отложенная правка при закрытии вкладки сохраняется только в нее
+  const dbPath = shell.dbPath.value
   const saver = createParamsSaver(STOCKS_REPORT, (err) => dialogs.showError(err))
 
   // При открытии фильтры - значения по умолчанию, поверх них - сохраненные; затем таблица
   async function init(): Promise<void> {
+    if (initialized) return
+    initialized = true
     Object.assign(filter, emptyStockFilter())
     const [saved] = await Promise.all([
       loadReportParams(STOCKS_REPORT).catch((err: unknown) => {
@@ -191,7 +199,8 @@ export function useStocksList() {
   }, {deep: true})
   onScopeDispose(() => {
     stopTimer()
-    saver.flush()
+    if (shell.dbPath.value === dbPath) saver.flush()
+    else saver.cancel()
   })
 
   // F5 и Enter в строке поиска: справочники фильтров тоже перечитываются
@@ -202,3 +211,11 @@ export function useStocksList() {
 
   return {filter, rows, loading, loaded, locationOptions, groupChoices, currencyOptions, accountChoices, init, reload, refresh, loadFilters}
 }
+
+// Состояние вкладки живет вместе с экземпляром отчета (до закрытия вкладки): при переключении вкладок ничего не перечитывается
+const views = createReportInstances(createStocksList)
+
+export const useStocksList = (instanceId: string): ReturnType<typeof createStocksList> => views.get(instanceId)
+
+/** Освобождает состояние экземпляра отчета (закрытие вкладки). */
+export const disposeStocksList = (instanceId: string): void => views.dispose(instanceId)

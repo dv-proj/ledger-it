@@ -6,7 +6,8 @@ import {incomeExpenseService, periodCloseService, reportParamsService} from '@/a
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import IncomeExpenseTab from './IncomeExpenseTab.vue'
-import {resetIncomeExpense} from './incomeExpense'
+import {useShell} from '@/shell/store'
+import {disposeIncomeExpense} from './incomeExpense'
 import {REPORT_PARAMS_SAVE_DELAY_MS} from './reportParams'
 
 vi.mock('@/api/shell')
@@ -39,9 +40,12 @@ const report = (over: Partial<IncomeExpenseReport> = {}): IncomeExpenseReport =>
   ...over,
 })
 
+// Экземпляр отчета теста: у каждого теста свой
+let seq = 0
+let instance = ''
 const mounted: VueWrapper[] = []
 const mountTab = async () => {
-  const w = mount(IncomeExpenseTab, {attachTo: document.body})
+  const w = mount(IncomeExpenseTab, {attachTo: document.body, props: {instanceId: instance}})
   mounted.push(w)
   await flushPromises()
   return w
@@ -52,8 +56,10 @@ describe('IncomeExpenseTab', () => {
   afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
 
   beforeEach(() => {
+    disposeIncomeExpense(instance)
+    instance = `income-expense:${++seq}`
+    useShell().dbPath.value = '/x.ledger'
     vi.resetAllMocks()
-    resetIncomeExpense()
     useDialogs().closeMessage()
     setLanguage('en_US')
     vi.mocked(periodCloseService.listPeriodCloses).mockResolvedValue({period_closes: [], closed_through: '20261031'})

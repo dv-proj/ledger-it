@@ -386,7 +386,7 @@ describe('useMainMenu', () => {
     expect([dialogs.itemsOpen.value, dialogs.unitsOpen.value, dialogs.locationsOpen.value]).toEqual([false, false, false])
   })
 
-  it('Reports menu opens the closable item stocks tab only with an open database', async () => {
+  it('Reports menu opens a new closable item stocks tab each time, only with an open database', async () => {
     const reports = () => useMainMenu().value[3] as MenuItem
     const item = () => reports().children?.[0] as MenuItem
     expect(reports().label).toBe('Reports')
@@ -400,10 +400,10 @@ describe('useMainMenu', () => {
     const tabs = useTabs()
     tabs.clear()
     await item().run?.()
-    expect(tabs.activeId.value).toBe('item-stocks')
+    expect(tabs.activeId.value).toMatch(/^item-stocks:\d+$/)
     expect(tabs.active.value?.closable).toBe(true)
     await item().run?.()
-    expect(tabs.tabs.value.filter((x) => x.id === 'item-stocks')).toHaveLength(1)
+    expect(tabs.tabs.value.filter((x) => x.id.startsWith('item-stocks:'))).toHaveLength(2)
     tabs.clear()
   })
 })

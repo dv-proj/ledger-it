@@ -63,6 +63,21 @@ describe('tabs store', () => {
     expect(s.tabs.value.map((x) => x.id)).toEqual(['a'])
   })
 
+  it('onClose вызывается для закрытой вкладки и для всех вкладок при clear', () => {
+    const s = createTabsStore()
+    const closed: string[] = []
+    const withClose = (id: string) => ({...tab(id), onClose: () => closed.push(id)})
+    s.open(withClose('a'))
+    s.open(withClose('b'))
+    s.open({...withClose('c'), closable: false})
+    s.close('a')
+    expect(closed).toEqual(['a'])
+    s.close('c')
+    expect(closed).toEqual(['a'])
+    s.clear()
+    expect(closed).toEqual(['a', 'b', 'c'])
+  })
+
   it('закрытие крайней правой активной активирует левого соседа', () => {
     const s = createTabsStore()
     s.open(tab('a'))

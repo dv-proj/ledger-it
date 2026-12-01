@@ -1,5 +1,6 @@
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {nextTick} from 'vue'
 import type {Account} from '@/api/gen/account'
 import type {AccountActivityLine, AccountActivityReport} from '@/api/gen/account_activity'
 import {PostedFilter} from '@/api/gen/batch'
@@ -10,7 +11,8 @@ import {choose} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import AccountActivityTab from './AccountActivityTab.vue'
-import {presetActivityAccount, resetAccountActivity} from './accountActivity'
+import {useShell} from '@/shell/store'
+import {disposeAccountActivity, presetActivityAccount} from './accountActivity'
 import {REPORT_PARAMS_SAVE_DELAY_MS} from './reportParams'
 
 vi.mock('@/api/shell')
@@ -40,9 +42,12 @@ const report = (over: Partial<AccountActivityReport> = {}): AccountActivityRepor
 const srcdoc = (w: VueWrapper): string => (w.find('iframe[data-test=report]').element as HTMLIFrameElement).getAttribute('srcdoc') ?? ''
 const parse = (html: string): Document => new DOMParser().parseFromString(html, 'text/html')
 
+// Экземпляр отчета теста: у каждого теста свой
+let seq = 0
+let instance = ''
 const mounted: VueWrapper[] = []
 const mountTab = async () => {
-  const w = mount(AccountActivityTab, {attachTo: document.body})
+  const w = mount(AccountActivityTab, {attachTo: document.body, props: {instanceId: instance}})
   mounted.push(w)
   await flushPromises()
   return w
@@ -56,8 +61,10 @@ describe('AccountActivityTab', () => {
   afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
 
   beforeEach(() => {
+    disposeAccountActivity(instance)
+    instance = `account-activity:${++seq}`
+    useShell().dbPath.value = '/x.ledger'
     vi.resetAllMocks()
-    resetAccountActivity()
     useDialogs().closeMessage()
     setLanguage('en_US')
     vi.mocked(accountService.listAccounts).mockResolvedValue({accounts: [{id: '7', parent_id: '0', code: '10', name: 'Cash'} as Account]})
@@ -158,7 +165,7 @@ describe('AccountActivityTab', () => {
 
   it('disables save and print without a report; save sends the light document without links', async () => {
     vi.mocked(saveHtmlReport).mockResolvedValue('/tmp/r.html')
-    presetActivityAccount('7')
+    presetActivityAccount(instance, '7')
     const w = await mountTab()
     expect(w.find('[data-test=print]').attributes('disabled')).toBeUndefined()
     await w.find('[data-test=save-html]').trigger('click')
@@ -173,7 +180,8 @@ describe('AccountActivityTab', () => {
     expect(parse(content).querySelector('a[data-batch]')).toBeNull()
     expect(content).not.toContain('<script>')
 
-    resetAccountActivity()
+    // Смена БД сбрасывает отчет
+    useShell().dbPath.value = '/other.ledger'
     await flushPromises()
     expect(w.find('[data-test=print]').attributes('disabled')).toBeDefined()
     expect(w.find('[data-test=save-html]').attributes('disabled')).toBeDefined()
@@ -181,7 +189,7 @@ describe('AccountActivityTab', () => {
 
   it('shows save errors in the message dialog', async () => {
     vi.mocked(saveHtmlReport).mockRejectedValue(new Error('disk full'))
-    presetActivityAccount('7')
+    presetActivityAccount(instance, '7')
     const w = await mountTab()
     await w.find('[data-test=save-html]').trigger('click')
     await flushPromises()
@@ -201,7 +209,7 @@ describe('AccountActivityTab', () => {
   })
 
   it('runs at once for an account preset from the accounts window', async () => {
-    presetActivityAccount('7')
+    presetActivityAccount(instance, '7')
     await mountTab()
     expect(vi.mocked(accountActivityService.getAccountActivity).mock.calls[0]![0].account_id).toBe('7')
   })
@@ -209,19 +217,12 @@ describe('AccountActivityTab', () => {
   it('a preset period and posted filter win over the saved parameters', async () => {
     vi.mocked(reportParamsService.getReportParams).mockResolvedValue({report: 'account_activity',
       params: {account_id: 3, date_from: 20260105, date_to: 20260110, exclude_subaccounts: true, posted: 'no'}})
-    presetActivityAccount('7', {dateFrom: '2026-02-01', dateTo: '2026-02-28', posted: PostedFilter.POSTED_FILTER_UNSPECIFIED, excludeSubaccounts: false})
+    presetActivityAccount(instance, '7', {dateFrom: '2026-02-01', dateTo: '2026-02-28', posted: PostedFilter.POSTED_FILTER_UNSPECIFIED, excludeSubaccounts: false})
     const w = await mountTab()
     const dates = w.findAll('input[type=text]').map((i) => (i.element as HTMLInputElement).value)
     expect(dates).toEqual(expect.arrayContaining(['2026-02-01', '2026-02-28']))
     const req = vi.mocked(accountActivityService.getAccountActivity).mock.calls[0]![0]
     expect([req.account_id, req.exclude_subaccounts, req.posted]).toEqual(['7', false, PostedFilter.POSTED_FILTER_UNSPECIFIED])
-  })
-
-  it('runs again when an account is preset while the tab is shown', async () => {
-    await mountTab()
-    presetActivityAccount('7')
-    await flushPromises()
-    expect(accountActivityService.getAccountActivity).toHaveBeenCalledTimes(1)
   })
 
   it('opens the batch by a click on its number in the document', async () => {
@@ -238,5 +239,39 @@ describe('AccountActivityTab', () => {
     window.dispatchEvent(new MessageEvent('message', {data: {type: BATCH_LINK_MESSAGE, batch: '6'}, source: frame.contentWindow}))
     await flushPromises()
     expect(vi.mocked(batchService.listBatches).mock.calls[0]![0].number).toBe('6')
+  })
+
+  it('keeps the formed document when settings change until the report is run again', async () => {
+    const shell = useShell()
+    const saved = {dec: shell.decimalSeparator.value, code: shell.codeSeparator.value, date: shell.dateFormat.value}
+    try {
+      vi.mocked(accountActivityService.getAccountActivity).mockResolvedValue(report({account: {id: '7', full_code: '10~1', name: 'Till'}}))
+      presetActivityAccount(instance, '7')
+      const w = await mountTab()
+      const formed = srcdoc(w)
+      const firstRow = (html: string): string[] => [...parse(html).querySelector('.lines tbody tr')!.querySelectorAll('td')].map((c) => c.textContent ?? '')
+      // момент показывается в местном времени: проверяется только вид даты
+      expect(firstRow(formed)[0]).toMatch(/^2026-11-0\d /)
+      expect(firstRow(formed)).toContain('15.00')
+      expect(parse(formed).querySelector('header')!.textContent).toContain('10:1 Till')
+
+      shell.decimalSeparator.value = ','
+      shell.codeSeparator.value = '.'
+      shell.dateFormat.value = 'DD.MM.YYYY'
+      setLanguage('ru_RU')
+      await nextTick()
+      expect(srcdoc(w)).toBe(formed)
+
+      await press('F5')
+      const rerun = srcdoc(w)
+      expect(rerun).not.toBe(formed)
+      expect(firstRow(rerun)[0]).toMatch(/^0\d\.11\.2026 /)
+      expect(firstRow(rerun)).toContain('15,00')
+      expect(parse(rerun).querySelector('header')!.textContent).toContain('10.1 Till')
+    } finally {
+      shell.decimalSeparator.value = saved.dec
+      shell.codeSeparator.value = saved.code
+      shell.dateFormat.value = saved.date
+    }
   })
 })

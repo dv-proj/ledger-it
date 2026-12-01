@@ -4,6 +4,7 @@ import {BarChart, LineChart, PieChart, SankeyChart, SunburstChart, TreemapChart}
 import {GridComponent, LegendComponent, TooltipComponent} from 'echarts/components'
 import {type EChartsCoreOption, type EChartsType, init, use} from 'echarts/core'
 import {SVGRenderer} from 'echarts/renderers'
+import {useTabActive} from '@/tabs/active'
 
 // Тонкая обертка над ECharts: создание, замена опций, подгонка размера под контейнер, освобождение.
 // Подключаются только нужные части библиотеки (новый вид диаграммы добавляет свой модуль в use).
@@ -28,6 +29,12 @@ onMounted(() => {
 
 // Новые данные или тема - опции заменяются целиком
 watch(() => props.option, (option) => chart?.setOption(option, {notMerge: true}))
+
+// Сохраняемая вкладка показана снова: размер подгоняется под контейнер (окно могло измениться, пока она была скрыта)
+const tabActive = useTabActive()
+watch(tabActive, (shown) => {
+  if (shown) chart?.resize()
+})
 
 onBeforeUnmount(() => {
   observer?.disconnect()
