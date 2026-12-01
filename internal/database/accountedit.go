@@ -26,7 +26,7 @@ type accountNode struct {
 	FullCode string
 	Currency ledger.CurrencyID
 	Kind     ledger.KindID
-	// Trading - счет вида trading (торговый счет валюты или виртуальная группа торговых счетов): его код,
+	// Trading - счет вида trading (торговый счет валюты или виртуальная группа торговых счетов): его
 	// валюта, родитель и вид не меняются.
 	Trading bool
 	// Virtual - виртуальный счет: в проводках не используется.
@@ -250,7 +250,7 @@ func createAccount(ctx context.Context, tx *sql.Tx, in ledger.AccountInput, pare
 		return 0, vs, nil
 	}
 	id, err := insertChildAccount(ctx, tx, in.Parent, newAccount{Code: in.Code, Name: in.Name, Currency: in.Currency, Kind: kind,
-		MoneyAccount: in.MoneyAccount, DefaultAnalyticSet: in.DefaultAnalyticSet})
+		Virtual: in.Virtual, MoneyAccount: in.MoneyAccount, DefaultAnalyticSet: in.DefaultAnalyticSet})
 	return id, nil, err
 }
 
@@ -329,11 +329,8 @@ func updateAccount(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.A
 	if len(vs) > 0 {
 		return 0, vs, nil
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE ledger_accounts SET code = ?, name = ?, currency_id = ?,
-	  money_account = ?, default_analytic_set_id = ? WHERE id = ?`, string(in.Code), in.Name, string(in.Currency),
-		in.MoneyAccount.DBValue(),
-		nullableID(int64(in.DefaultAnalyticSet)), int64(cur.ID)); err != nil {
-		return 0, nil, fmt.Errorf("update account %d: %w", cur.ID, err)
+	if err = writeAccountRow(ctx, tx, cur, in); err != nil {
+		return 0, nil, err
 	}
 	if newKind != cur.Kind {
 		if _, err = tx.ExecContext(ctx, `UPDATE ledger_accounts SET account_kind_id = ? WHERE lft >= ? AND rgt <= ?`,
@@ -358,18 +355,19 @@ func updateAccount(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.A
 }
 
 // lockViolations проверяет блокировки изменения: у счета вида trading (торгового счета валюты и группы
-// торговых счетов) не меняются код, валюта, родитель и вид;
+// торговых счетов) не меняются валюта, родитель и вид (код можно менять);
 // валюта обычного счета не меняется, пока по нему есть проводки или он участвует в обмене валюты
 // или в складском журнале (в БД защищено составными внешними ключами и триггером exchange_table_account_currency_update).
 func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.AccountInput) ([]ledger.Violation, error) {
-	changedCode, changedCurrency, changedParent := in.Code != cur.Code, in.Currency != cur.Currency, in.Parent != cur.Parent
+	changedCurrency, changedParent := in.Currency != cur.Currency, in.Parent != cur.Parent
 	var vs []ledger.Violation
 	if cur.Trading {
 		for _, f := range []struct {
 			changed bool
 			field   string
-		}{{changedCode, ledger.FieldAccountCode}, {changedCurrency, ledger.FieldAccountCurrency},
+		}{{changedCurrency, ledger.FieldAccountCurrency},
 			{changedParent, ledger.FieldAccountParent},
+			{cur.Level > 0 && in.Virtual != cur.Virtual, ledger.FieldAccountVirtual},
 			{cur.Parent == 0 && !changedParent && in.Kind != "" && in.Kind != cur.Kind, ledger.FieldAccountKind}} {
 			if f.changed {
 				vs = append(vs, ledger.AccountTradingLocked(f.field, cur.ID))
@@ -377,10 +375,26 @@ func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.
 		}
 		return vs, nil
 	}
-	if !changedCurrency {
+	becomesVirtual := in.Virtual && !cur.Virtual && cur.Level > 0
+	if !changedCurrency && !becomesVirtual {
 		return nil, nil
 	}
-	locked, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_trans WHERE ledger_account_id = ?1)
+	locked, err := hasDocumentRefs(ctx, tx, cur.ID)
+	if err != nil {
+		return nil, err
+	}
+	if locked && changedCurrency {
+		vs = append(vs, ledger.AccountCurrencyLocked(cur.ID))
+	}
+	if locked && becomesVirtual {
+		vs = append(vs, ledger.AccountVirtualHasOperations(cur.ID))
+	}
+	return vs, nil
+}
+
+// hasDocumentRefs сообщает, есть ли по счету проводки или ссылки из документов.
+func hasDocumentRefs(ctx context.Context, tx *sql.Tx, id ledger.AccountID) (bool, error) {
+	return exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM ledger_trans WHERE ledger_account_id = ?1)
 	  OR EXISTS (SELECT 1 FROM exchange_table WHERE from_account_id = ?1 OR to_account_id = ?1)
 	  OR EXISTS (SELECT 1 FROM invent_journal WHERE from_account_id = ?1 OR to_account_id = ?1)
 	  OR EXISTS (SELECT 1 FROM purch_table WHERE account_id = ?1)
@@ -390,14 +404,18 @@ func lockViolations(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.
 	  OR EXISTS (SELECT 1 FROM contract_trans WHERE account_id = ?1)
 	  OR EXISTS (SELECT 1 FROM contract_salary_account WHERE account_id = ?1)
 	  OR EXISTS (SELECT 1 FROM account_movement_table WHERE account_id = ?1)
-	  OR EXISTS (SELECT 1 FROM account_movement_trans WHERE account_id = ?1)`, int64(cur.ID))
-	if err != nil {
-		return nil, err
+	  OR EXISTS (SELECT 1 FROM account_movement_trans WHERE account_id = ?1)`, int64(id))
+}
+
+// writeAccountRow записывает собственные поля счета cur; у счета верхнего уровня признак «виртуальный» всегда установлен.
+func writeAccountRow(ctx context.Context, tx *sql.Tx, cur accountNode, in ledger.AccountInput) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE ledger_accounts SET code = ?, name = ?, currency_id = ?,
+	  money_account = ?, is_virtual = ?, default_analytic_set_id = ? WHERE id = ?`, string(in.Code), in.Name, string(in.Currency),
+		in.MoneyAccount.DBValue(), in.Virtual || cur.Level == 0,
+		nullableID(int64(in.DefaultAnalyticSet)), int64(cur.ID)); err != nil {
+		return fmt.Errorf("update account %d: %w", cur.ID, err)
 	}
-	if locked {
-		vs = append(vs, ledger.AccountCurrencyLocked(cur.ID))
-	}
-	return vs, nil
+	return nil
 }
 
 // subtreeRenames возвращает новые полные коды поддерева cur после смены кода и (или) родителя (замена

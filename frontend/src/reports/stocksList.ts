@@ -144,7 +144,7 @@ function createStocksList() {
   const groupChoices = computed(() => groupOptions(groups.value, shell.codeSeparator.value))
   const currencyOptions = computed<PickerOption[]>(() => currencies.value.map(currencyOption))
 
-  const accountChoices = computed<PickerOption[]>(() => accountOptions(accounts.value, shell.codeSeparator.value).map((o) => ({value: o.id, label: o.code, detail: o.name})))
+  const accountChoices = computed<PickerOption[]>(() => accountOptions(accounts.value, shell.codeSeparator.value).map((o) => ({value: o.id, level: o.level, label: o.code, detail: o.name})))
 
   async function reload(): Promise<void> {
     const seq = ++loadSeq

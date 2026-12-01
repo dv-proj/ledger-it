@@ -27,7 +27,7 @@ export function useContractAccounts() {
   const choices = computed<PickerOption[]>(() => {
     const list = options.value
       .filter((o) => !o.isVirtual && !o.isTrading)
-      .map((o) => ({value: o.id, label: o.code, detail: optionLabel(o)}))
+      .map((o) => ({value: o.id, level: o.level, label: o.code, detail: optionLabel(o)}))
     return [...list, ...seeded.value.filter((s) => !list.some((o) => o.value === s.value))]
   })
 

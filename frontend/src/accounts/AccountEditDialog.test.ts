@@ -63,7 +63,7 @@ describe('AccountEditDialog', () => {
     await f.kind.setValue('equity')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(accountService.createAccount).toHaveBeenCalledWith({parent_id: '0', code: '30', name: 'Capital', currency_id: 'USD', kind_id: 'equity', money_account: 0, default_analytic_set_id: '0'})
+    expect(accountService.createAccount).toHaveBeenCalledWith({parent_id: '0', code: '30', name: 'Capital', currency_id: 'USD', kind_id: 'equity', money_account: 0, is_virtual: true, default_analytic_set_id: '0'})
     expect(w.emitted('saved')?.[0]).toEqual(['9'])
     w.unmount()
   })
@@ -80,7 +80,29 @@ describe('AccountEditDialog', () => {
     await f.name.setValue('x')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(accountService.createAccount).toHaveBeenCalledWith({parent_id: '3', code: '01', name: 'x', currency_id: 'USD', kind_id: 'income', money_account: 0, default_analytic_set_id: '0'})
+    expect(accountService.createAccount).toHaveBeenCalledWith({parent_id: '3', code: '01', name: 'x', currency_id: 'USD', kind_id: 'income', money_account: 0, is_virtual: false, default_analytic_set_id: '0'})
+    w.unmount()
+  })
+
+  it('the virtual checkbox is forced and locked for a top-level account, a subaccount toggles it and sends is_virtual', async () => {
+    const top = mountDialog({currencyId: 'USD'})
+    await flushPromises()
+    const topBox = top.find('[data-test=virtual]')
+    expect((topBox.element as HTMLInputElement).checked).toBe(true)
+    expect(attrs(topBox)).toBe(true)
+    top.unmount()
+
+    const w = mountDialog({parentId: '3', currencyId: 'USD'})
+    await flushPromises()
+    const box = w.find('[data-test=virtual]')
+    expect((box.element as HTMLInputElement).checked).toBe(false)
+    expect(attrs(box)).toBe(false)
+    await box.setValue(true)
+    await inputs(w).code.setValue('01')
+    await inputs(w).name.setValue('x')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(vi.mocked(accountService.createAccount).mock.calls[0]![0].is_virtual).toBe(true)
     w.unmount()
   })
 
@@ -199,7 +221,7 @@ describe('AccountEditDialog', () => {
     await f.name.setValue('Renamed')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(accountService.updateAccount).toHaveBeenCalledWith({id: '1', account: {parent_id: '0', code: '10', name: 'Renamed', currency_id: 'USD', kind_id: '1', money_account: 0, default_analytic_set_id: '0'}})
+    expect(accountService.updateAccount).toHaveBeenCalledWith({id: '1', account: {parent_id: '0', code: '10', name: 'Renamed', currency_id: 'USD', kind_id: '1', money_account: 0, is_virtual: true, default_analytic_set_id: '0'}})
     w.unmount()
   })
 
@@ -222,12 +244,12 @@ describe('AccountEditDialog', () => {
     w.unmount()
   })
 
-  it('locks code, parent and currency of a trading account', async () => {
+  it('locks parent and currency of a trading account, code stays editable', async () => {
     const w = mountDialog({account: acc('2', '1', 1, {is_trading: true})})
     await flushPromises()
     const f = inputs(w)
-    expect([attrs(f.parent), attrs(f.code), attrs(f.currency)]).toEqual([true, true, true])
-    expect(w.text()).toContain('trading account; its code and parent')
+    expect([attrs(f.parent), attrs(f.code), attrs(f.currency)]).toEqual([true, false, true])
+    expect(w.text()).toContain('trading account; its parent')
     w.unmount()
   })
 

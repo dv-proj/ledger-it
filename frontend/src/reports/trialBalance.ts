@@ -338,7 +338,7 @@ function createTrialBalanceView(instanceId: string) {
   // Счета для выбора прочитаны (первое открытие вкладки)
   let accountsLoaded = false
 
-  const accountChoices = computed<PickerOption[]>(() => accountOptions(accounts.value, shell.codeSeparator.value).map((o) => ({value: o.id, label: o.code, detail: o.name})))
+  const accountChoices = computed<PickerOption[]>(() => accountOptions(accounts.value, shell.codeSeparator.value).map((o) => ({value: o.id, level: o.level, label: o.code, detail: o.name})))
   const invalidDate = (text: string): boolean => text.trim() !== '' && !isBoundValid(text, shell.dateFormat.value, shell.timeFormat.value)
   const dateFromInvalid = computed(() => invalidDate(params.dateFrom))
   const dateToInvalid = computed(() => invalidDate(params.dateTo))

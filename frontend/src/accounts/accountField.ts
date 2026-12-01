@@ -26,7 +26,7 @@ export interface AccountFieldFilter {
 export function accountFieldOptions(accounts: readonly Account[], separator: string, filter: AccountFieldFilter = {}): PickerOption[] {
   return accountOptions(accounts, separator)
     .filter((o) => (filter.allowVirtual || !o.isVirtual) && !o.isTrading)
-    .map((o) => ({value: o.id, label: o.code, detail: o.name}))
+    .map((o) => ({value: o.id, level: o.level, label: o.code, detail: o.name}))
 }
 
 /** Текст подсказки «унаследовано»: пусто, если свое значение задано или унаследованного нет. */

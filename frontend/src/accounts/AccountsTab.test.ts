@@ -145,7 +145,7 @@ describe('AccountsTab', () => {
     await selectRow(w, 1)
     await press('F2')
     expect(w.findComponent({name: 'AccountEditDialog'}).exists()).toBe(true)
-    expect(pickerLabel(w.find('form .picker-field'))).toBe('A')
+    expect(pickerLabel(w.find('form .picker-field'))).toBe('A:B')
   })
 
   it('F2 without selection opens a top-level account', async () => {

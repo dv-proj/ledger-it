@@ -407,7 +407,11 @@ type AccountInput struct {
 	// ближайшего предка с заданным значением (если такого нет - «нет»). В документе «Движение по счету» приход
 	// с денежного корр. счета - нарушение error.account_movement_money_income: перевод между денежными счетами
 	// вводится в документе счета-отправителя.
-	MoneyAccount  InheritedFlag `protobuf:"varint,8,opt,name=money_account,json=moneyAccount,proto3,enum=ledger.InheritedFlag" json:"money_account,omitempty"`
+	MoneyAccount InheritedFlag `protobuf:"varint,8,opt,name=money_account,json=moneyAccount,proto3,enum=ledger.InheritedFlag" json:"money_account,omitempty"`
+	// Виртуальный счет: в проводках не используется, служит группой. У счета верхнего уровня признак всегда
+	// установлен (значение игнорируется); у торгового счета не меняется (error.account_trading_locked); установить
+	// признак счету, по которому есть операции, нельзя (error.account_virtual_has_operations).
+	IsVirtual     bool `protobuf:"varint,9,opt,name=is_virtual,json=isVirtual,proto3" json:"is_virtual,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -489,6 +493,13 @@ func (x *AccountInput) GetMoneyAccount() InheritedFlag {
 		return x.MoneyAccount
 	}
 	return InheritedFlag_INHERITED_FLAG_UNSPECIFIED
+}
+
+func (x *AccountInput) GetIsVirtual() bool {
+	if x != nil {
+		return x.IsVirtual
+	}
+	return false
 }
 
 type UpdateAccountRequest struct {
@@ -836,8 +847,8 @@ type Account struct {
 	// Действующий набор аналитик по умолчанию: собственный либо ближайшего предка с заданным; пусто, если
 	// нет ни у счета, ни у предков.
 	DefaultAnalyticSetEffective *AnalyticSetRef `protobuf:"bytes,19,opt,name=default_analytic_set_effective,json=defaultAnalyticSetEffective,proto3" json:"default_analytic_set_effective,omitempty"`
-	// true у виртуального счета (счет верхнего уровня или группа торговых счетов): его нельзя выбрать в проводке.
-	// Только чтение: через AccountInput не задается и не меняется.
+	// true у виртуального счета (счет верхнего уровня, группа торговых счетов или счет с признаком из AccountInput):
+	// его нельзя выбрать в проводке.
 	IsVirtual bool `protobuf:"varint,20,opt,name=is_virtual,json=isVirtual,proto3" json:"is_virtual,omitempty"`
 	// Собственное значение признака «денежный счет» (INHERIT - не задано).
 	MoneyAccount InheritedFlag `protobuf:"varint,21,opt,name=money_account,json=moneyAccount,proto3,enum=ledger.InheritedFlag" json:"money_account,omitempty"`
@@ -1083,7 +1094,7 @@ const file_account_proto_rawDesc = "" +
 	"\vinvert_sign\x18\x03 \x01(\bR\n" +
 	"invertSign\"7\n" +
 	"\x11ListKindsResponse\x12\"\n" +
-	"\x05kinds\x18\x01 \x03(\v2\f.ledger.KindR\x05kinds\"\x80\x02\n" +
+	"\x05kinds\x18\x01 \x03(\v2\f.ledger.KindR\x05kinds\"\x9f\x02\n" +
 	"\fAccountInput\x12\x1b\n" +
 	"\tparent_id\x18\x01 \x01(\x03R\bparentId\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
@@ -1092,7 +1103,9 @@ const file_account_proto_rawDesc = "" +
 	"currencyId\x12\x17\n" +
 	"\akind_id\x18\x05 \x01(\tR\x06kindId\x125\n" +
 	"\x17default_analytic_set_id\x18\a \x01(\x03R\x14defaultAnalyticSetId\x12:\n" +
-	"\rmoney_account\x18\b \x01(\x0e2\x15.ledger.InheritedFlagR\fmoneyAccount\"V\n" +
+	"\rmoney_account\x18\b \x01(\x0e2\x15.ledger.InheritedFlagR\fmoneyAccount\x12\x1d\n" +
+	"\n" +
+	"is_virtual\x18\t \x01(\bR\tisVirtual\"V\n" +
 	"\x14UpdateAccountRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12.\n" +
 	"\aaccount\x18\x02 \x01(\v2\x14.ledger.AccountInputR\aaccount\"R\n" +

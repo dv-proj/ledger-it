@@ -65,7 +65,7 @@ func (e *testEnv) input(fullCode string) ledger.AccountInput {
 	if !ok {
 		e.t.Fatalf("account %q not found", fullCode)
 	}
-	return ledger.AccountInput{Parent: a.ParentID, Code: a.Code, Name: a.Name, Currency: a.Currency.ID, Kind: a.Kind}
+	return ledger.AccountInput{Parent: a.ParentID, Code: a.Code, Name: a.Name, Currency: a.Currency.ID, Kind: a.Kind, Virtual: a.IsVirtual}
 }
 
 // createOK создает счет и проверяет отсутствие нарушений и инварианты дерева.
@@ -201,6 +201,31 @@ func TestUpdateAccountTopLevelMove(t *testing.T) {
 	if got := violationKeys(env.updateRejected(env.accountID(cExpenses), in)); !reflect.DeepEqual(got,
 		[][2]string{{ledger.FieldAccountKind, ledger.KeyAccountKindMismatch}, {ledger.FieldAccountParent, ledger.KeyAccountTopLevelMove}}) {
 		t.Errorf("root under another root: %v", got)
+	}
+}
+
+// Признак «виртуальный» у субсчета ставится и снимается, у счета верхнего уровня всегда установлен.
+func TestUpdateAccountVirtual(t *testing.T) {
+	env := accountEnv(t)
+	// Свежий субсчет без операций: у cCash в тестовых данных операции есть.
+	fresh := env.createOK(ledger.AccountInput{Parent: env.accountID(cAssets), Code: "V1", Name: "V1", Currency: "USD", Kind: ledger.KindAssets})
+	id := fresh.ID
+	in := ledger.AccountInput{Parent: env.accountID(cAssets), Code: "V1", Name: "V1", Currency: "USD", Kind: ledger.KindAssets, Virtual: true}
+	if a := env.updateOK(id, in); !a.IsVirtual {
+		t.Error("subaccount must become virtual")
+	}
+	in.Virtual = false
+	if a := env.updateOK(id, in); a.IsVirtual {
+		t.Error("subaccount must stop being virtual")
+	}
+	top := env.input(cAssets)
+	top.Virtual = false
+	if a := env.updateOK(env.accountID(cAssets), top); !a.IsVirtual {
+		t.Error("top-level account must stay virtual")
+	}
+	created := env.createOK(ledger.AccountInput{Parent: env.accountID(cAssets), Code: "V9", Name: "V", Currency: "USD", Kind: ledger.KindAssets, Virtual: true})
+	if !created.IsVirtual {
+		t.Error("created virtual subaccount must be virtual")
 	}
 }
 
@@ -502,25 +527,25 @@ func TestUpdateTradingAccountLocked(t *testing.T) {
 	env := accountEnv(t)
 	trading := cTradingOf("EUR")
 	in := env.input(trading)
-	in.Code, in.Currency, in.Parent = "11", "USD", env.accountID(cEquity)
+	in.Currency = "USD"
 	in.Parent = 0
 	vs := env.updateRejected(env.accountID(trading), in)
-	want := [][2]string{{"code", "error.account_trading_locked"}, {"currency_id", "error.account_trading_locked"},
-		{"parent_id", "error.account_trading_locked"}}
+	want := [][2]string{{"currency_id", "error.account_trading_locked"}, {"parent_id", "error.account_trading_locked"}}
 	if got := violationKeys(vs); !reflect.DeepEqual(got, want) {
 		t.Errorf("violations = %v, want %v", got, want)
 	}
-	// Название меняется.
+	// Название и код меняются.
 	in = env.input(trading)
 	in.Name = "Trading EUR renamed"
+	in.Code = "TRD_EUR"
 	a := env.updateOK(env.accountID(trading), in)
-	if !a.IsTrading || a.IsVirtual || a.Name != "Trading EUR renamed" {
+	if !a.IsTrading || a.IsVirtual || a.Name != "Trading EUR renamed" || a.Code != "TRD_EUR" {
 		t.Errorf("updated = %+v", a)
 	}
 	// Виртуальная группа торговых счетов защищена так же, в том числе от смены вида.
 	in = env.input(cTrading)
-	in.Code, in.Currency, in.Kind = "GROUP", "EUR", ledger.KindEquity
-	want = [][2]string{{"code", "error.account_trading_locked"}, {"currency_id", "error.account_trading_locked"},
+	in.Currency, in.Kind = "EUR", ledger.KindEquity
+	want = [][2]string{{"currency_id", "error.account_trading_locked"},
 		{"kind_id", "error.account_trading_locked"}, {"kind_id", "error.account_kind_mismatch"}}
 	if got := violationKeys(env.updateRejected(env.accountID(cTrading), in)); !reflect.DeepEqual(got, want) {
 		t.Errorf("group violations = %v, want %v", got, want)
