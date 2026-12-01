@@ -73,6 +73,10 @@ type PostingLine struct {
 	LocationAccountCode string
 	// Qty - количество в минимальных единицах единицы измерения номенклатуры.
 	Qty Quantity
+	// ID - id проводки (ledger_trans.id).
+	ID int64
+	// Lot - партия FIFO проводки; 0 - нет (средняя или партия еще не назначена).
+	Lot LotID
 }
 
 // PostingPlan - что нужно сделать при проведении сверх проверок.

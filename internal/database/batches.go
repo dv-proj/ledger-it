@@ -100,7 +100,7 @@ func loadBatches(ctx context.Context, q rowsQueryer, where string, args ...any) 
 	        c.id, c.symbol, c.name, c.denom, t.amount, `+analyticSetRefCols("t.analytic_set_id")+`,
 	        t.location_id, loc.code, loc.name, t.item_id, itm.sku, itm.name, ig.full_code, ity.id, ity.label,
 	        un.id, un.code, un.name, un.denom, t.qty,
-	        COALESCE(`+isTradingAccount+`, 0), t.note
+	        COALESCE(`+isTradingAccount+`, 0), t.note, ifnull(t.item_lot_id, 0)
 	FROM ledger_trans t
 	LEFT JOIN ledger_accounts a ON a.id = t.ledger_account_id
 	LEFT JOIN currency c ON c.id = a.currency_id
@@ -129,7 +129,7 @@ func loadBatches(ctx context.Context, q rowsQueryer, where string, args ...any) 
 		if err = lines.Scan(&batchID, &l.ID, &account, &fullCode, &accName, &curID, &curSy, &curName, &denom,
 			&l.Amount, &set.id, &set.code, &set.name, &ref.location, &ref.locCode, &ref.locName, &ref.item, &ref.sku,
 			&ref.itemName, &ref.group, &ref.typeID, &ref.typeLabel, &ref.unit, &ref.unitCode, &ref.unitName, &ref.unitDenom,
-			&l.Qty, &l.AccountIsTrading, &l.Note); err != nil {
+			&l.Qty, &l.AccountIsTrading, &l.Note, &l.Lot); err != nil {
 			return nil, fmt.Errorf("scan batch line: %w", err)
 		}
 		l.AccountID = ledger.AccountID(account.Int64)
@@ -244,6 +244,9 @@ func saveBatchTx(ctx context.Context, tx *sql.Tx, in ledger.BatchInput) (ledger.
 		in.OperationID = ledger.General
 	}
 	lines := in.StoredLines()
+	for i := range lines {
+		lines[i].LotID = 0 // партии назначает только разноска
+	}
 	if vs, err := batchViolations(ctx, tx, in, lines); err != nil || len(vs) > 0 {
 		return ledger.Batch{}, vs, err
 	}
@@ -263,7 +266,7 @@ func writeBatch(ctx context.Context, tx *sql.Tx, in ledger.BatchInput, lines []l
 		return 0, err
 	}
 	for _, l := range lines {
-		var account, analyticSet, location, item any // NULL для строки без счета, набора аналитик, места и номенклатуры
+		var account, analyticSet, location, item, lot any // NULL для строки без счета, набора аналитик, места, номенклатуры и партии
 		if l.AccountID != 0 {
 			account = int64(l.AccountID)
 		}
@@ -276,12 +279,15 @@ func writeBatch(ctx context.Context, tx *sql.Tx, in ledger.BatchInput, lines []l
 		if l.ItemID != 0 {
 			item = int64(l.ItemID)
 		}
+		if l.LotID != 0 {
+			lot = int64(l.LotID)
+		}
 		if _, err = tx.ExecContext(ctx,
 			// Валюта строки - валюта счета (NULL у строки без счета): ее сверяет составной внешний ключ.
 			`INSERT INTO ledger_trans (ledger_batch_id, ledger_account_id, amount, analytic_set_id, currency_id,
-			   location_id, item_id, qty, note)
-			 VALUES (?, ?, ?, ?, (SELECT currency_id FROM ledger_accounts WHERE id = ?), ?, ?, ?, ?)`,
-			int64(id), account, int64(l.Amount), analyticSet, account, location, item, int64(l.Qty), l.Note); err != nil {
+			   location_id, item_id, qty, note, item_lot_id)
+			 VALUES (?, ?, ?, ?, (SELECT currency_id FROM ledger_accounts WHERE id = ?), ?, ?, ?, ?, ?)`,
+			int64(id), account, int64(l.Amount), analyticSet, account, location, item, int64(l.Qty), l.Note, lot); err != nil {
 			return 0, fmt.Errorf("insert batch line: %w", err)
 		}
 	}

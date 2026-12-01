@@ -171,11 +171,11 @@ func seedKinds(ctx context.Context, e execer, lang i18n.Lang) error {
 }
 
 // seedEnums добавляет недостающие строки всех перечислений на языке lang (типы операций главной книги, договорные
-// перечисления, типы складских операций, виды счетов, типы номенклатуры); существующие строки не меняются. Ошибка
-// оборачивается в ErrDictionaryFill.
+// перечисления, типы складских операций, виды счетов, типы номенклатуры, способы оценки); существующие строки не
+// меняются. Ошибка оборачивается в ErrDictionaryFill.
 func seedEnums(ctx context.Context, e execer, lang i18n.Lang) error {
 	seeds := []func(context.Context, execer, i18n.Lang) error{seedOperations, seedContractDictionaries, seedInventOperations, seedKinds,
-		seedItemTypes}
+		seedItemTypes, seedCostMethods}
 	for _, seedFn := range seeds {
 		if err := seedFn(ctx, e, lang); err != nil {
 			return fmt.Errorf("%w: %w", ErrDictionaryFill, err)

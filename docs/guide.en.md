@@ -88,6 +88,7 @@ A list of rates with filters by date and currency. A rate is entered as a pair o
 A two-part window: the group tree on the left, the items of the selected group on the right ("with subgroups" checkbox, search by name and SKU).
 
 * An **item group** defines the accounts used by documents: **expense account** (services and goods "expensed on purchase"), **income account** (sales) and **cost of sales account**, as well as the default **"expensed on purchase"** flag. An empty value is inherited from the parent group. A group account may be a summary account: then its subaccount in the required currency is picked for the document.
+* **Valuation method** of the group — **average** or **FIFO** (default: average); an empty value is inherited from the parent group. FIFO tracks cost by lots (see "FIFO lots"). The method cannot be changed if that changes the valuation of an item that has stock or posted lines; the same applies to moving a group and changing an item's group.
 * **Item**: name (unique within the group), SKU (unique), type — **goods** or **service**, unit of measure. Stock is tracked for goods only.
 
 An item that has stock or operations cannot be deleted, and its unit cannot be changed.
@@ -118,7 +119,7 @@ A value or group used in documents cannot be deleted.
 
 ### Enumerations
 
-Short system lists: account kinds, operation types, inventory operation types, item types, contract kinds and states, contract operations, loan repayment kinds. Entries cannot be added or deleted, but they can be renamed and reordered.
+Short system lists: account kinds, operation types, inventory operation types, item types, cost methods, contract kinds and states, contract operations, loan repayment kinds. Entries cannot be added or deleted, but they can be renamed and reordered.
 
 ## Operations
 
@@ -130,7 +131,7 @@ Manual operations: date and time, notes and lines (account, debit or credit amou
 
 * A draft can be saved in any state; empty lines are dropped.
 * **Posting (F9)**: in each currency debit equals credit, at most two currencies, at least two lines. With two currencies the rate is derived from the amounts and saved to exchange rates; the currency difference is closed by trading-account lines entered manually.
-* A line with goods changes the item's stock at the location; you cannot write off more than is in stock.
+* A line with goods changes the item's stock at the location; you cannot write off more than is in stock. For a FIFO item the line is split by lots: the entered amount is spread by quantity, and a line with zero quantity is a revaluation with the entered amount.
 * A posted operation cannot be changed or deleted — unpost it first (**Shift+F9**).
 * Operations created by documents (exchange, purchase, period close and so on) can only be viewed here: they are changed through the document itself.
 
@@ -157,13 +158,23 @@ An inventory journal of four kinds; the kind is chosen when the journal is creat
 
 A line holds the item (goods only), quantity, amount and analytics. If the location currency differs from the offset account currency, the document amount in the second currency is entered: it is distributed over the lines proportionally, and the currency difference is closed by trading entries.
 
+### FIFO lots
+
+For an item with the **FIFO** valuation method, each receipt (purchase, inventory journal receipt, correction surplus, receipt in a manual operation) creates a lot dated with the operation date.
+
+* **Expense** (sale, write-off, shortage, transfer) takes lots in order of lot date, then number. The cost of a part of a lot is proportional to the quantity; if a lot is used up, its whole amount is written off. The system calculates the expense amount: the amount entered in the document is not used for FIFO.
+* **Revaluation** (a correction line with zero quantity) is spread over lots in proportion to quantity; the rounding remainder goes to the latest lot.
+* **Transfer** moves the lot with its date to the destination location; no new lot is created. A transfer of FIFO items between locations with accounts in different currencies is forbidden.
+* **Chronology**: an expense or revaluation cannot be dated earlier than the last movement of the item at the location. A receipt may be backdated, but not earlier than the last expense or revaluation.
+* **Unposting**: a receipt cannot be unposted if its lot has already been used. Unposting an expense is always allowed and returns quantity and amount to the lots. Unposting a transfer or revaluation is forbidden if later expenses or revaluations used the affected lots at that location.
+
 ### Purchases
 
 Receipt of goods and services from a vendor.
 
 * **Header**: date, vendor (analytics), settlement account (cash, card, vendor account), location.
 * **Lines**: item, quantity, amount, **"expensed on purchase"** flag (by default from the item group), line analytics.
-* **Posting**: the settlement account is credited with the document total; goods are debited to the location account and increase stock; services and goods "expensed on purchase" go to the item group's expense account.
+* **Posting**: the settlement account is credited with the document total; goods are debited to the location account and increase stock; services and goods "expensed on purchase" go to the item group's expense account. A goods line of a FIFO item creates a lot dated with the document date ("FIFO lots").
 * If the location currency differs from the settlement currency, the amount in the location currency is entered, and the cost is distributed over the lines proportionally.
 
 ### Sales
@@ -171,7 +182,7 @@ Receipt of goods and services from a vendor.
 Shipment of goods and services to a customer.
 
 * **Header**: date, customer (analytics), settlement account, location. **Lines**: item, quantity, revenue.
-* **Posting**: the settlement account is debited with the document total, the group's income account is credited with the revenue; goods are written off the location at the **average cost** of the stock at posting time to the group's cost of sales account. Line cost is shown after posting.
+* **Posting**: the settlement account is debited with the document total, the group's income account is credited with the revenue; goods are written off the location to the group's cost of sales account at the **average cost** of the stock at posting time (for a FIFO item — from lots in FIFO order, see "FIFO lots"). Line cost is shown after posting.
 * You cannot sell more than is in stock.
 
 ### Contracts
@@ -205,7 +216,7 @@ A report can be opened several times: each open is a new tab with its own parame
 
 ### Item stocks
 
-Quantity and value of goods by location: item, SKU, type, group, location, location account, currency, quantity, amount. Filters: location, location account, item group (with subgroups), currency, search by name or SKU, "Hide zero balances". **F5** — refresh.
+Quantity and value of goods by location: item, SKU, type, group, location, location account, currency, quantity, amount. Filters: location, location account, item group (with subgroups), currency, search by name or SKU, "Hide zero balances". The "By lots" option shows one row per FIFO lot with the columns "Lot date" and "Document" (the source document of the lot or the ledger operation). **F5** — refresh.
 
 ### Account activity
 

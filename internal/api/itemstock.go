@@ -32,7 +32,7 @@ func (s *ItemStockService) ListItemStocks(ctx context.Context,
 	list, err := s.shell.ListItemStocks(ctx, ledger.ItemStockFilter{Location: ledger.LocationID(req.GetLocationId()),
 		Group: ledger.ItemGroupID(req.GetItemGroupId()), Item: ledger.ItemID(req.GetItemId()),
 		Currency: ledger.CurrencyID(req.GetCurrencyId()), Account: ledger.AccountID(req.GetAccountId()),
-		Search: req.GetSearch(), HideZero: req.GetHideZero()})
+		Search: req.GetSearch(), HideZero: req.GetHideZero(), ByLots: req.GetByLots()})
 	if err != nil {
 		return nil, err
 	}
@@ -43,9 +43,9 @@ func (s *ItemStockService) ListItemStocks(ctx context.Context,
 	return res, nil
 }
 
-// itemStockToProto переводит остаток в сообщение API.
+// itemStockToProto переводит остаток в сообщение API; партия - только у строки партии FIFO.
 func itemStockToProto(st ledger.ItemStock) *ledgerpb.ItemStock {
-	return &ledgerpb.ItemStock{
+	res := &ledgerpb.ItemStock{
 		Item: &ledgerpb.StockItem{Id: int64(st.Item.ID), Sku: st.Item.SKU, Name: st.Item.Name,
 			GroupFullCode: st.Item.GroupFullCode},
 		Type:     itemTypeToProto(st.Type),
@@ -56,4 +56,9 @@ func itemStockToProto(st ledger.ItemStock) *ledgerpb.ItemStock {
 		Unit:   unitRefToProto(st.Unit),
 		Qty:    int64(st.Qty),
 		Amount: int64(st.Amount)}
+	if st.Lot.ID != 0 {
+		res.Lot = &ledgerpb.StockLot{Id: int64(st.Lot.ID), DateTime: st.Lot.DateTime, BatchId: int64(st.Lot.Batch),
+			Operation: operationToProto(st.Lot.Operation), DocId: st.Lot.DocID}
+	}
+	return res
 }

@@ -97,7 +97,7 @@ func readBatchHeader(ctx context.Context, q queryer, id ledger.BatchID) (batchHe
 func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]ledger.PostingLine, error) {
 	rows, err := q.QueryContext(ctx, `SELECT t.ledger_account_id, t.amount, a.full_code,
 	        `+isTradingAccount+`, a.is_virtual, c.id, c.symbol, c.name, c.denom, t.analytic_set_id,
-	        t.item_id, i.item_type_id, t.location_id, t.qty, loc.account_id, la.full_code
+	        t.item_id, i.item_type_id, t.location_id, t.qty, loc.account_id, la.full_code, t.id, t.item_lot_id
 	FROM ledger_trans t
 	LEFT JOIN ledger_accounts a ON a.id = t.ledger_account_id
 	LEFT JOIN currency c ON c.id = a.currency_id
@@ -120,10 +120,11 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 			locAccountCode                   sql.NullString
 			itemType                         sql.NullString
 			trading, virtual                 sql.NullBool
+			lot                              sql.NullInt64
 		)
 		if err = rows.Scan(&account, &l.Amount, &fullCode, &trading, &virtual, &curID, &symbol, &curName,
 			&denom, &analyticSet, &item, &itemType, &location, &l.Qty, &locAccount,
-			&locAccountCode); err != nil {
+			&locAccountCode, &l.ID, &lot); err != nil {
 			return nil, fmt.Errorf("scan batch line: %w", err)
 		}
 		l.Index = len(res)
@@ -131,7 +132,7 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 		l.Trading, l.Virtual = trading.Bool, virtual.Bool
 		l.AnalyticSet = ledger.AnalyticSetID(analyticSet.Int64)
 		l.Item, l.ItemType = ledger.ItemID(item.Int64), ledger.ItemTypeID(itemType.String)
-		l.Location = ledger.LocationID(location.Int64)
+		l.Location, l.Lot = ledger.LocationID(location.Int64), ledger.LotID(lot.Int64)
 		l.LocationAccount, l.LocationAccountCode = ledger.AccountID(locAccount.Int64), locAccountCode.String
 		l.Currency = ledger.Currency{ID: ledger.CurrencyID(curID.String), Symbol: symbol.String, Name: curName.String,
 			Denom: ledger.Denom(denom.Int64)}
@@ -147,7 +148,8 @@ func readPostingLines(ctx context.Context, q rowsQueryer, id ledger.BatchID) ([]
 // (ledger.PlanPosting; в том числе набора аналитик по действующему признаку счета и виртуальные счета),
 // сохраняет следующий из операции курс (для двух валют: запись в exchange_rates на момент операции, только если у
 // пары еще нет курса с датой не позже момента операции), применяет действие операции (остатки счетов и номенклатуры) и помечает
-// операцию проведенной. Проводки система не добавляет и не меняет. При любом нарушении возвращает все
+// операцию проведенной. Проводки система не добавляет и не меняет, кроме строк FIFO-номенклатуры (prepareFIFOLines:
+// партии строк, дробление строк ручной операции по партиям). При любом нарушении возвращает все
 // найденные нарушения и ничего не меняет. Неизвестный id - ErrBatchNotFound.
 func (s *Service) PostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error) {
 	return inTx(ctx, s, "batch post", readAfter(func(tx *sql.Tx) ([]ledger.Violation, error) {
@@ -155,8 +157,8 @@ func (s *Service) PostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batc
 	}, func(tx *sql.Tx) (ledger.Batch, error) { return loadBatch(ctx, tx, id) }))
 }
 
-// postBatchTx проводит операцию в транзакции tx без фиксации: проверки, курс, действие операции, признак
-// проведения. Тот же путь использует разноска всех документов (обмен валюты, складской журнал, закупка, продажа,
+// postBatchTx проводит операцию в транзакции tx без фиксации: проверки, партии FIFO (prepareFIFOLines), курс,
+// действие операции, признак проведения. Тот же путь использует разноска всех документов (обмен валюты, складской журнал, закупка, продажа,
 // движение по счету, операции договоров) и закрытие периода; операция в закрытом периоде - нарушение
 // error.period_closed (batchLockViolations). При нарушениях возвращает их; изменения,
 // сделанные до нарушения, откатывает вызывающий.
@@ -186,6 +188,9 @@ func postBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger.V
 	vs = append(vs, planVs...)
 	if len(vs) > 0 {
 		return vs, nil
+	}
+	if lines, vs, err = prepareFIFOLines(ctx, tx, id, h, lines); err != nil || len(vs) > 0 {
+		return vs, err
 	}
 	if plan.Rate != nil {
 		if err = upsertRate(ctx, tx, *plan.Rate); err != nil {
@@ -221,7 +226,8 @@ func setPosted(ctx context.Context, tx *sql.Tx, id ledger.BatchID, posted bool) 
 }
 
 // UnpostBatch снимает проведение в одной транзакции: отменяет действие операции (остатки
-// счетов и номенклатуры) и снимает признак. Проводки и курс остаются (прежний перезаписанный курс не восстанавливается).
+// счетов и номенклатуры) и снимает признак. Проводки и курс остаются (прежний перезаписанный курс не восстанавливается);
+// у строк FIFO сбрасывается партия, партии операции удаляются (releaseFIFOLots).
 // Непроведенная операция и операция автоматического типа - нарушения, неизвестный id - ErrBatchNotFound.
 func (s *Service) UnpostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error) {
 	return inTx(ctx, s, "batch unpost", readAfter(func(tx *sql.Tx) ([]ledger.Violation, error) {
@@ -236,7 +242,8 @@ func (s *Service) UnpostBatch(ctx context.Context, id ledger.BatchID) (ledger.Ba
 	}, func(tx *sql.Tx) (ledger.Batch, error) { return loadBatch(ctx, tx, id) }))
 }
 
-// unpostBatchTx снимает проведение операции в транзакции tx без фиксации (обработчик типа и признак). Тот же
+// unpostBatchTx снимает проведение операции в транзакции tx без фиксации (проверки партий FIFO -
+// fifoUnpostViolations, обработчик типа, признак, освобождение партий - releaseFIFOLots). Тот же
 // путь использует отмена разноски всех документов и отмена закрытия периода; проверку автоматического типа делает
 // вызывающий. Операция в закрытом периоде - нарушение error.period_closed (batchLockViolations).
 func unpostBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger.Violation, error) {
@@ -257,10 +264,16 @@ func unpostBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger
 	if err != nil {
 		return nil, err
 	}
+	if vs, ferr := fifoUnpostViolations(ctx, tx, id, h.DateTime, lines); ferr != nil || len(vs) > 0 {
+		return vs, ferr
+	}
 	if vs, herr := applyLine(ctx, tx, lines, true); herr != nil || len(vs) > 0 {
 		return vs, herr
 	}
-	return nil, setPosted(ctx, tx, id, false)
+	if err = setPosted(ctx, tx, id, false); err != nil {
+		return nil, err
+	}
+	return releaseFIFOLots(ctx, tx, id, lines)
 }
 
 // upsertRate сохраняет курс, следующий из операции, только если у пары еще нет ни одного курса с date_time не позже

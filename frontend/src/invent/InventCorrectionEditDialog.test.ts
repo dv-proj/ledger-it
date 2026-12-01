@@ -152,6 +152,23 @@ describe('InventCorrectionEditDialog', () => {
     expect(valueOf(w, 'amount')).toBe('7')
   })
 
+  it('shows the shortage amount of a FIFO item read-only and keeps the surplus amount editable', async () => {
+    vi.mocked(itemService.listItems).mockResolvedValue({items: [{...itemList[0]!, cost_method_effective_id: 'fifo'}, ...itemList.slice(1), service]})
+    const w = await mountDialog()
+    await choose(field(w, 'location'), '1')
+    await chooseFrom(cell(w, 'item'), 'stocks', '5')
+    await cell(w, 'qty').setValue('1')
+    await flushPromises()
+    await cell(w, 'amount').setValue('7')
+    expect(cell(w, 'amount-computed').exists()).toBe(false)
+    // недостача: сумма вычисляется при разноске, введенная очищается
+    await cell(w, 'qty').setValue('-1')
+    await flushPromises()
+    expect(cell(w, 'amount').exists()).toBe(false)
+    expect(cell(w, 'amount-computed').attributes('title')).toBe('FIFO amount is calculated by the program when posting')
+    expect(cell(w, 'amount-computed').text()).not.toContain('7')
+  })
+
   it('computes the signed total from the lines and makes the amount in the pair currency editable when it differs', async () => {
     vi.mocked(inventService.createInventJournal).mockResolvedValue(ok())
     const w = await mountDialog()

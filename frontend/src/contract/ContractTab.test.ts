@@ -21,6 +21,7 @@ import {
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
+  enumService: {listEnumItems: vi.fn(async () => ({items: []}))},
   databaseService: {getSettings: vi.fn(), listDatabaseCurrencies: vi.fn()},
   accountService: {listAccounts: vi.fn(), listKinds: vi.fn()},
   batchService: {listBatches: vi.fn(), listOperations: vi.fn()},

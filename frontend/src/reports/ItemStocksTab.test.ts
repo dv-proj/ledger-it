@@ -31,10 +31,11 @@ const stock = (over: Partial<ItemStock> = {}): ItemStock => ({
   unit: {id: '2', code: 'kg', name: 'Kilograms', denom: 1000},
   qty: '12500',
   amount: '123456',
+  lot: undefined,
   ...over,
 })
 
-const emptyRequest = {location_id: '0', item_group_id: '0', item_id: '0', currency_id: '', account_id: '0', search: '', hide_zero: false}
+const emptyRequest = {location_id: '0', item_group_id: '0', item_id: '0', currency_id: '', account_id: '0', search: '', hide_zero: false, by_lots: false}
 
 const mounted: VueWrapper[] = []
 let instanceSeq = 0
@@ -87,7 +88,7 @@ describe('ItemStocksTab', () => {
     await w.find('input[type=checkbox]').setValue(true)
     await vi.advanceTimersByTimeAsync(REPORT_PARAMS_SAVE_DELAY_MS)
     expect(reportParamsService.saveReportParams).toHaveBeenCalledWith({report: 'item_stocks',
-      params: {location_id: null, item_group_id: null, currency_id: null, account_id: null, search: '', hide_zero: true}})
+      params: {location_id: null, item_group_id: null, currency_id: null, account_id: null, search: '', hide_zero: true, by_lots: false}})
     w.unmount()
   })
 
@@ -100,6 +101,42 @@ describe('ItemStocksTab', () => {
     ])
     expect(w.find('tbody input, tbody button').exists()).toBe(false)
     expect(itemStockService.listItemStocks).toHaveBeenCalledWith(emptyRequest)
+    w.unmount()
+  })
+
+  it('by lots: saves the flag, reloads by lots and shows the lot date and the source document', async () => {
+    vi.useFakeTimers()
+    vi.mocked(reportParamsService.getReportParams).mockResolvedValue({report: 'item_stocks', params: {by_lots: 'bad'}})
+    const w = await mountTab()
+    expect((w.find('[data-test=by-lots]').element as HTMLInputElement).checked).toBe(false)
+    expect(w.findAll('th')).toHaveLength(9)
+    const purch = {id: 'purch', label: 'Purchase', is_auto: true}
+    const general = {id: 'general', label: 'Manual', is_auto: false}
+    vi.mocked(itemStockService.listItemStocks).mockResolvedValue({item_stocks: [
+      stock(),
+      stock({qty: '1000', lot: {id: '8', date_time: '20260102030405', batch_id: '11', operation: purch, doc_id: '4'}}),
+      stock({qty: '2000', lot: {id: '9', date_time: '20260103000000', batch_id: '12', operation: general, doc_id: '0'}}),
+    ]})
+    await w.find('[data-test=by-lots]').setValue(true)
+    await vi.advanceTimersByTimeAsync(REPORT_PARAMS_SAVE_DELAY_MS)
+    expect(itemStockService.listItemStocks).toHaveBeenLastCalledWith({...emptyRequest, by_lots: true})
+    expect(reportParamsService.saveReportParams).toHaveBeenCalledWith({report: 'item_stocks', params: expect.objectContaining({by_lots: true})})
+    expect(w.findAll('th').map((h) => h.text()).slice(9)).toEqual(['Lot date', 'Document'])
+    expect(w.findAll('col')).toHaveLength(11)
+    expect(w.findAll('[data-test=document]').map((c) => c.text())).toEqual(['', 'Purchase No. 4', 'Manual, operation No. 12'])
+    const dates = w.findAll('[data-test=lot-date]').map((c) => c.text())
+    expect(dates[0]).toBe('')
+    expect(dates[1]).toMatch(/2026/)
+    expect(dates[1]).not.toBe(dates[2])
+    w.unmount()
+  })
+
+  it('restores the saved lots flag', async () => {
+    vi.mocked(reportParamsService.getReportParams).mockResolvedValue({report: 'item_stocks', params: {by_lots: true}})
+    const w = await mountTab()
+    expect((w.find('[data-test=by-lots]').element as HTMLInputElement).checked).toBe(true)
+    expect(itemStockService.listItemStocks).toHaveBeenCalledWith({...emptyRequest, by_lots: true})
+    expect(w.findAll('th')).toHaveLength(11)
     w.unmount()
   })
 
@@ -162,7 +199,7 @@ describe('ItemStocksTab', () => {
     await choose(filterOf(w, 'currency'), 'USD')
     await w.find('[data-test=hide-zero]').setValue(true)
     await flushPromises()
-    expect(itemStockService.listItemStocks).toHaveBeenLastCalledWith({location_id: '3', item_group_id: '1', item_id: '0', currency_id: 'USD', account_id: '0', search: '', hide_zero: true})
+    expect(itemStockService.listItemStocks).toHaveBeenLastCalledWith({location_id: '3', item_group_id: '1', item_id: '0', currency_id: 'USD', account_id: '0', search: '', hide_zero: true, by_lots: false})
     await choose(filterOf(w, 'account'), '7')
     await flushPromises()
     expect(itemStockService.listItemStocks).toHaveBeenLastCalledWith(expect.objectContaining({account_id: '7'}))

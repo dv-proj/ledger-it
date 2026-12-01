@@ -96,7 +96,8 @@ func itemToProto(it ledger.Item) *ledgerpb.Item {
 		Group:     &ledgerpb.ItemGroupRef{Id: int64(it.Group.ID), FullCode: it.Group.FullCode, Name: it.Group.Name},
 		Type:      itemTypeToProto(it.Type),
 		Unit:      unitRefToProto(it.Unit),
-		HasStocks: it.HasStocks, HasOperations: it.HasOperations}
+		HasStocks: it.HasStocks, HasOperations: it.HasOperations,
+		CostMethodEffectiveId: string(it.CostMethodEffective)}
 }
 
 // itemTypeToProto переводит тип номенклатуры в сообщение API.

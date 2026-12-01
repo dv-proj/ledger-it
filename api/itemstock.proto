@@ -3,6 +3,7 @@ syntax = "proto3";
 package ledger;
 
 import "common.proto";
+import "batch.proto";
 
 option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
 
@@ -28,6 +29,10 @@ message ListItemStocksRequest {
   bool hide_zero = 6;
   // Счет склада (0 - любой): остатки складов с этим счетом. Фильтр точный, без подчиненных счетов.
   int64 account_id = 7;
+  // true - по партиям: строка на (номенклатура, место хранения, партия) с данными партии (ItemStock.lot), порядок
+  // внутри (номенклатура, место хранения) - по дате партии, затем id; строка средней (без партии) - одна, без lot.
+  // false - строка на (номенклатура, место хранения): остатки партий FIFO складываются, lot пуст.
+  bool by_lots = 8;
 }
 
 // StockAccount - счет остатка: счет склада (ключ остатка - номенклатура и место хранения; валюта остатка - валюта
@@ -71,6 +76,22 @@ message ItemStock {
   int64 amount = 7;
   // Счет склада; пусто, если у склада нет счета.
   StockAccount account = 8;
+  // Партия FIFO (только при ListItemStocksRequest.by_lots); пусто - строка средней или итог по партиям.
+  StockLot lot = 9;
+}
+
+// StockLot - партия FIFO строки остатка (item_lot) и ее источник: операция главной книги, создавшая партию, и
+// документ этой операции.
+message StockLot {
+  int64 id = 1;
+  // Дата партии (item_lot.lot_date_time), YYYYMMDDhhmmss UTC.
+  int64 date_time = 2;
+  // Операция главной книги, создавшая партию (ledger_batch.id), и ее тип.
+  int64 batch_id = 3;
+  Operation operation = 4;
+  // Документ, разноской которого создана операция (закупка, складской журнал и т. п.; вид документа - по
+  // operation.id); 0 - документа нет (ручная операция): источник - сама операция batch_id.
+  int64 doc_id = 5;
 }
 
 message ListItemStocksResponse {

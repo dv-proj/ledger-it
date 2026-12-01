@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import {hotkeyHint} from '@/dialogs/hotkeyHint'
-import {onMounted} from 'vue'
+import {computed, onMounted} from 'vue'
 import {useBrowse} from '@/catalog/browse'
 import PickerSelect from '@/components/PickerSelect.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {whileTabShown} from '@/tabs/active'
+import {totalWidth} from '@/table/columnWidths'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {useStocksList} from './stocksList'
 
@@ -14,7 +15,7 @@ const dialogs = useDialogs()
 // instanceId - экземпляр отчета: каждое открытие отчета - своя вкладка со своим состоянием
 const props = defineProps<{instanceId: string}>()
 const list = useStocksList(props.instanceId)
-const {filter, rows} = list
+const {filter, rows, lotColumns} = list
 
 // Кнопка "...": окно справочника в режиме выбора; после него варианты фильтров перечитываются, выбранная запись подставляется в фильтр
 const browse = useBrowse()
@@ -34,8 +35,14 @@ const columns = [
   {key: 'currency', defaultWidth: 90, minWidth: 40},
   {key: 'quantity', defaultWidth: 130, minWidth: 40},
   {key: 'amount', defaultWidth: 150, minWidth: 40},
+  {key: 'lot_date', defaultWidth: 150, minWidth: 40},
+  {key: 'document', defaultWidth: 220, minWidth: 40},
 ]
-const {colStyle, tableStyle, resizerProps} = useColumnWidths('item_stocks', columns)
+// Колонки партий - только у таблицы, прочитанной по партиям
+const LOT_KEYS = new Set(['lot_date', 'document'])
+const shownColumns = computed(() => (lotColumns.value ? columns : columns.filter((c) => !LOT_KEYS.has(c.key))))
+const {colStyle, widths, resizerProps} = useColumnWidths('item_stocks', columns)
+const tableStyle = computed(() => ({width: `${totalWidth(shownColumns.value, widths.value)}px`}))
 
 // F5 работает, пока вкладка показана и поверх нет диалогов
 function onWindowKeydown(e: KeyboardEvent): void {
@@ -78,6 +85,10 @@ onMounted(() => void list.init())
         <input v-model="filter.hideZero" type="checkbox" data-test="hide-zero">
         <span>{{ t('stocks.filter.hide_zero') }}</span>
       </label>
+      <label class="check">
+        <input v-model="filter.byLots" type="checkbox" data-test="by-lots">
+        <span>{{ t('stocks.filter.by_lots') }}</span>
+      </label>
     </div>
 
     <div class="bar">
@@ -87,7 +98,7 @@ onMounted(() => void list.init())
     <div class="table-wrap" tabindex="0">
       <table :style="tableStyle">
         <colgroup>
-          <col v-for="c in columns" :key="c.key" :style="colStyle(c.key)">
+          <col v-for="c in shownColumns" :key="c.key" :style="colStyle(c.key)">
         </colgroup>
         <thead>
         <tr>
@@ -100,6 +111,10 @@ onMounted(() => void list.init())
           <th class="resizable">{{ t('stocks.column.currency') }}<span class="col-resizer" v-bind="resizerProps('currency')"/></th>
           <th class="resizable num">{{ t('stocks.column.quantity') }}<span class="col-resizer" v-bind="resizerProps('quantity')"/></th>
           <th class="resizable num">{{ t('stocks.column.amount') }}<span class="col-resizer" v-bind="resizerProps('amount')"/></th>
+          <template v-if="lotColumns">
+            <th class="resizable">{{ t('stocks.column.lot_date') }}<span class="col-resizer" v-bind="resizerProps('lot_date')"/></th>
+            <th class="resizable">{{ t('stocks.column.document') }}<span class="col-resizer" v-bind="resizerProps('document')"/></th>
+          </template>
         </tr>
         </thead>
         <tbody>
@@ -113,9 +128,13 @@ onMounted(() => void list.init())
           <td>{{ r.currency }}</td>
           <td class="num">{{ r.quantity }}</td>
           <td class="num">{{ r.amount }}</td>
+          <template v-if="lotColumns">
+            <td data-test="lot-date">{{ r.lotDate }}</td>
+            <td data-test="document">{{ r.document }}</td>
+          </template>
         </tr>
         <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
-          <td colspan="9">{{ t('stocks.empty') }}</td>
+          <td :colspan="shownColumns.length">{{ t('stocks.empty') }}</td>
         </tr>
         </tbody>
       </table>

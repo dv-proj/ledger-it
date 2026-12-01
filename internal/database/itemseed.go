@@ -19,6 +19,18 @@ func seedItemTypes(ctx context.Context, e execer, lang i18n.Lang) error {
 	return nil
 }
 
+// seedCostMethods добавляет недостающие способы оценки номенклатуры с названиями на языке lang; существующие строки
+// не меняются, поэтому вызов идемпотентен. Строки добавляются в порядке ledger.CostMethods() (порядок показа -
+// sortOrderValue).
+func seedCostMethods(ctx context.Context, e execer, lang i18n.Lang) error {
+	for _, m := range ledger.CostMethods() {
+		if err := seedEnumRow(ctx, e, "cost_method", string(m), i18n.T(lang, m.NameKey())); err != nil {
+			return fmt.Errorf("seed cost method %q: %w", m, err)
+		}
+	}
+	return nil
+}
+
 // seedLocations добавляет место хранения по умолчанию с названием на языке lang, если места с таким кодом или
 // названием еще нет (идемпотентно).
 func seedLocations(ctx context.Context, e execer, lang i18n.Lang) error {

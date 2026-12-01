@@ -163,7 +163,8 @@ export const UpdateEnumItemsResponse: MessageFns<UpdateEnumItemsResponse> = {
  * EnumService - правка таблиц-перечислений открытой БД единым образом: только название (label; у account_kind -
  * колонка name) и порядок показа (sort_order). Строки не добавляются и не удаляются: их заводит код приложения.
  * Перечисление задается кодом - именем таблицы: "account_kind", "ledger_operation", "invent_operation", "item_type",
- * "contract_kind", "contract_state", "contract_operation", "contract_repayment_kind". Неизвестный код - ошибка.
+ * "cost_method", "contract_kind", "contract_state", "contract_operation", "contract_repayment_kind". Неизвестный код -
+ * ошибка.
  */
 export type EnumServiceDefinition = typeof EnumServiceDefinition;
 export const EnumServiceDefinition = {

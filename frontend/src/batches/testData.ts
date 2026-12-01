@@ -43,7 +43,7 @@ export const locationList: Location[] = [
 ]
 const itemOf = (id: string, sku: string, name: string, group: string, unit: {code: string; denom: number}, type = 'item'): Item => ({
   id, sku, name, group: {id: 'g' + id, full_code: group, name: group}, type: {id: type, label: type},
-  unit: {id: 'u' + id, code: unit.code, name: unit.code, denom: unit.denom}, has_stocks: false, has_operations: false,
+  unit: {id: 'u' + id, code: unit.code, name: unit.code, denom: unit.denom}, has_stocks: false, has_operations: false, cost_method_effective_id: 'average',
 })
 export const itemList: Item[] = [
   itemOf('5', 'M-1', 'Milk', 'FOOD~DAIRY', {code: 'l', denom: 1000}),

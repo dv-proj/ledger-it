@@ -165,7 +165,8 @@ function onKeydown(e: KeyboardEvent): void {
                 <p v-if="form.lineError(line, 'qty')" class="cell-error" role="alert">{{ form.lineError(line, 'qty') }}</p>
               </td>
               <td>{{ form.unitCodeOf(line) }}</td>
-              <td>
+              <td v-if="form.amountComputed(line)" class="num computed" data-test="amount-computed" :title="tr('invent.grid.amount_computed_hint')">{{ line.amount }}</td>
+              <td v-else>
                 <AmountInput :model-value="line.amount" :digits="form.amountDigits.value" :separator="shell.decimalSeparator.value" data-test="amount"
                              :invalid="!!form.lineError(line, 'amount')" :aria-label="tr('invent.grid.amount')" @update:model-value="form.setAmount(line, $event)"/>
                 <p v-if="form.lineError(line, 'amount')" class="cell-error" role="alert">{{ form.lineError(line, 'amount') }}</p>
@@ -213,6 +214,7 @@ th { position: sticky; top: 0; background: var(--chrome-bg); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 td.del, th.del { width: 32px; }
 .qty { width: 100%; text-align: right; }
+td.computed { color: var(--text-disabled); }
 .cell-error { margin: 2px 0 0; font-size: 12px; color: var(--danger); }
 .row-del { border: none; background: transparent; cursor: pointer; color: var(--danger); }
 .general-error { margin: 6px 0; padding-left: 18px; color: var(--danger); }

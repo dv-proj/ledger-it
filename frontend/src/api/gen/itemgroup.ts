@@ -97,7 +97,16 @@ export interface ItemGroup {
     | AccountRef
     | undefined;
   /** Действующий счет себестоимости продаж: собственный либо ближайшей группы-предка с заданным; пусто, если нет. */
-  cost_account_effective: AccountRef | undefined;
+  cost_account_effective:
+    | AccountRef
+    | undefined;
+  /** Собственный способ оценки номенклатуры (cost_method.id: "average" - средняя, "fifo"); пусто - наследуется. */
+  cost_method_id: string;
+  /**
+   * Действующий способ оценки (cost_method.id): собственный либо ближайшей группы-предка с заданным; без заданного -
+   * "average".
+   */
+  cost_method_effective_id: string;
 }
 
 export interface ListItemGroupsResponse {
@@ -126,6 +135,11 @@ export interface ItemGroupInput {
    * предка).
    */
   cost_account_id: string;
+  /**
+   * Способ оценки номенклатуры (cost_method.id: "average", "fifo"); пусто - не задан (действует значение ближайшего
+   * предка, иначе "average").
+   */
+  cost_method_id: string;
 }
 
 export interface UpdateItemGroupRequest {
@@ -139,7 +153,10 @@ export interface UpdateItemGroupRequest {
  * error.item_group_code_duplicate {full_code}, error.item_group_name_required,
  * error.item_group_parent_unknown {id}, error.item_group_parent_cycle;
  * поля "expense_account_id", "income_account_id" и "cost_account_id": error.item_group_{expense,income,cost}_account_unknown
- * {id}, error.item_group_{expense,income,cost}_account_invalid {id} (торговый счет).
+ * {id}, error.item_group_{expense,income,cost}_account_invalid {id} (торговый счет); поле "cost_method_id":
+ * error.item_group_cost_method_invalid; поля "cost_method_id" и "parent_id": error.item_cost_method_locked {count, items}
+ * (изменение меняет действующий способ оценки номенклатуры с остатками или проведенными строками по складам; items -
+ * первые названия через запятую).
  */
 export interface ItemGroupResult {
   item_group: ItemGroup | undefined;
@@ -236,6 +253,16 @@ export const ItemGroup: MessageFns<ItemGroup> = {
         : isSet(object.cost_account_effective)
         ? AccountRef.fromJSON(object.cost_account_effective)
         : undefined,
+      cost_method_id: isSet(object.costMethodId)
+        ? globalThis.String(object.costMethodId)
+        : isSet(object.cost_method_id)
+        ? globalThis.String(object.cost_method_id)
+        : "",
+      cost_method_effective_id: isSet(object.costMethodEffectiveId)
+        ? globalThis.String(object.costMethodEffectiveId)
+        : isSet(object.cost_method_effective_id)
+        ? globalThis.String(object.cost_method_effective_id)
+        : "",
     };
   },
 
@@ -288,6 +315,12 @@ export const ItemGroup: MessageFns<ItemGroup> = {
     }
     if (message.cost_account_effective !== undefined) {
       obj.costAccountEffective = AccountRef.toJSON(message.cost_account_effective);
+    }
+    if (message.cost_method_id !== "") {
+      obj.costMethodId = message.cost_method_id;
+    }
+    if (message.cost_method_effective_id !== "") {
+      obj.costMethodEffectiveId = message.cost_method_effective_id;
     }
     return obj;
   },
@@ -345,6 +378,11 @@ export const ItemGroupInput: MessageFns<ItemGroupInput> = {
         : isSet(object.cost_account_id)
         ? globalThis.String(object.cost_account_id)
         : "0",
+      cost_method_id: isSet(object.costMethodId)
+        ? globalThis.String(object.costMethodId)
+        : isSet(object.cost_method_id)
+        ? globalThis.String(object.cost_method_id)
+        : "",
     };
   },
 
@@ -370,6 +408,9 @@ export const ItemGroupInput: MessageFns<ItemGroupInput> = {
     }
     if (message.cost_account_id !== "0") {
       obj.costAccountId = message.cost_account_id;
+    }
+    if (message.cost_method_id !== "") {
+      obj.costMethodId = message.cost_method_id;
     }
     return obj;
   },

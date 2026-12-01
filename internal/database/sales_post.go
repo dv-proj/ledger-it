@@ -21,34 +21,33 @@ func salesPostAccounts(ctx context.Context, q dbReader,
 	return acc, vs, nil
 }
 
-// computeSalesCosts вычисляет себестоимость строк продажи t по остаткам ее склада (ledger.SalesCosts), записывает ее
-// в строки t и в sales_line.cost (продажа еще не разнесена).
-func computeSalesCosts(ctx context.Context, tx *sql.Tx, t *ledger.SalesTable) error {
+// computeSalesCosts вычисляет себестоимость строк продажи t: у FIFO-номенклатуры - по партиям склада
+// (fifoAllocator.expense: части записываются в Lots строки, себестоимость - их сумма), у остальной - по остаткам средней
+// (строки item_lot_id = 0) ее склада (ledger.SalesCosts); записывает себестоимость в строки t и в sales_line.cost (продажа
+// еще не разнесена). Не хватает остатка партий - нарушение error.stock_insufficient.
+func computeSalesCosts(ctx context.Context, tx *sql.Tx, t *ledger.SalesTable) ([]ledger.Violation, error) {
 	stocks := map[ledger.ItemID]ledger.StockBalance{}
 	if t.Location.ID != 0 {
-		rows, err := tx.QueryContext(ctx, `SELECT item_id, qty, amount FROM item_stocks WHERE location_id = ?`, int64(t.Location.ID))
+		err := scanRows(ctx, tx, `SELECT item_id, qty, amount FROM item_stocks WHERE location_id = ? AND item_lot_id = 0`,
+			[]any{int64(t.Location.ID)}, func(scan func(...any) error) error {
+				var item ledger.ItemID
+				var s ledger.StockBalance
+				if err := scan(&item, &s.Qty, &s.Amount); err != nil {
+					return err
+				}
+				stocks[item] = s
+				return nil
+			})
 		if err != nil {
-			return fmt.Errorf("read stocks of location %d: %w", t.Location.ID, err)
-		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			var item ledger.ItemID
-			var s ledger.StockBalance
-			if err = rows.Scan(&item, &s.Qty, &s.Amount); err != nil {
-				return fmt.Errorf("scan stock of location %d: %w", t.Location.ID, err)
-			}
-			stocks[item] = s
-		}
-		if err = rows.Err(); err != nil {
-			return fmt.Errorf("read stocks of location %d: %w", t.Location.ID, err)
-		}
-		if err = rows.Close(); err != nil {
-			return fmt.Errorf("read stocks of location %d: %w", t.Location.ID, err)
+			return nil, fmt.Errorf("read stocks of location %d: %w", t.Location.ID, err)
 		}
 	}
 	costs, err := ledger.SalesCosts(t.Lines, stocks)
 	if err != nil {
-		return fmt.Errorf("compute costs of sale %d: %w", t.ID, err)
+		return nil, fmt.Errorf("compute costs of sale %d: %w", t.ID, err)
+	}
+	if vs, ferr := salesFIFOCosts(ctx, tx, t, costs); ferr != nil || len(vs) > 0 {
+		return vs, ferr
 	}
 	for i := range t.Lines {
 		if t.Lines[i].Cost == costs[i] {
@@ -56,14 +55,48 @@ func computeSalesCosts(ctx context.Context, tx *sql.Tx, t *ledger.SalesTable) er
 		}
 		t.Lines[i].Cost = costs[i]
 		if _, err = tx.ExecContext(ctx, `UPDATE sales_line SET cost = ? WHERE id = ?`, int64(costs[i]), t.Lines[i].ID); err != nil {
-			return fmt.Errorf("update cost of sale line %d: %w", t.Lines[i].ID, err)
+			return nil, fmt.Errorf("update cost of sale line %d: %w", t.Lines[i].ID, err)
 		}
 	}
-	return nil
+	return nil, nil
 }
 
-// PostSalesTable разносит продажу в одной транзакции: вычисляет себестоимость товаров (средняя по остатку склада,
-// сохраняется в sales_line.cost), проверяет полноту и строит проводки (ledger.SalesPostViolations) - дебет счета шапки
+// salesFIFOCosts строит части по партиям строк-товаров продажи t с FIFO-номенклатурой и количеством (строки одной
+// номенклатуры берут партии по очереди): части - в Lots строки, их сумма - в costs[i] вместо средней.
+func salesFIFOCosts(ctx context.Context, tx *sql.Tx, t *ledger.SalesTable, costs []ledger.Amount) ([]ledger.Violation, error) {
+	if t.Location.ID == 0 {
+		return nil, nil
+	}
+	var items []ledger.ItemID
+	for _, l := range t.Lines {
+		if !l.IsService() && l.Qty > 0 {
+			items = append(items, l.Item.ID)
+		}
+	}
+	if len(items) == 0 {
+		return nil, nil
+	}
+	methods, err := itemCostMethods(ctx, tx, items)
+	if err != nil {
+		return nil, err
+	}
+	a := newFIFOAllocator(tx)
+	for i := range t.Lines {
+		l := &t.Lines[i]
+		if l.IsService() || l.Qty <= 0 || methods[l.Item.ID] != ledger.CostFIFO {
+			continue
+		}
+		parts, vs, aerr := a.expense(ctx, ledger.StockKey{Item: l.Item.ID, Location: t.Location.ID}, l.Qty)
+		if aerr != nil || len(vs) > 0 {
+			return vs, aerr
+		}
+		l.Lots, costs[i] = parts, ledger.LotPartsAmount(parts)
+	}
+	return nil, nil
+}
+
+// PostSalesTable разносит продажу в одной транзакции: вычисляет себестоимость товаров (средняя по остатку склада или по
+// партиям FIFO, сохраняется в sales_line.cost), проверяет полноту и строит проводки (ledger.SalesPostViolations) - дебет счета шапки
 // на сумму выручки с покупателем, кредит подобранного счета дохода каждой строки (у услуги с номенклатурой и
 // количеством -qty, без склада), у товара еще кредит счета склада на себестоимость с номенклатурой, складом и -qty и
 // дебет подобранного счета себестоимости (в валюте шапки - по курсу документа), доход в валюте склада - долей
@@ -90,8 +123,8 @@ func postSalesTx(ctx context.Context, tx *sql.Tx, id ledger.SalesID) ([]ledger.V
 	if cur.Posted {
 		return []ledger.Violation{ledger.SalesAlreadyPosted(id)}, nil
 	}
-	if err = computeSalesCosts(ctx, tx, &cur); err != nil {
-		return nil, err
+	if vs, cerr := computeSalesCosts(ctx, tx, &cur); cerr != nil || len(vs) > 0 {
+		return vs, cerr
 	}
 	plan, vs := ledger.SalesPostViolations(cur)
 	if len(vs) > 0 {

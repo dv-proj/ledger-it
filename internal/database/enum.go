@@ -31,6 +31,7 @@ var enumTables = func() map[ledger.EnumCode]enumTable {
 		{table: "ledger_operation", label: enumLabelCol},
 		{table: "invent_operation", label: enumLabelCol},
 		{table: "item_type", label: enumLabelCol},
+		{table: "cost_method", label: enumLabelCol},
 		{table: "contract_kind", label: enumLabelCol},
 		{table: "contract_state", label: enumLabelCol},
 		{table: "contract_operation", label: enumLabelCol},

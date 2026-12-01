@@ -17,6 +17,7 @@ var ErrItemGroupNotFound = errors.New("item group not found")
 var itemGroupSelect = `SELECT g.id, g.lft, g.rgt, g.level, g.code, g.full_code, g.name,
 	        EXISTS (SELECT 1 FROM item i WHERE i.item_group_id = g.id),
 	        g.expense_on_purchase, ifnull(` + effectiveExpenseOnPurchase + `, 0),
+	        ifnull(g.cost_method_id, ''), ` + effectiveCostMethod + `,
 	        xa.id, xa.full_code, xa.name, xe.id, xe.full_code, xe.name,
 	        ia.id, ia.full_code, ia.name, ie.id, ie.full_code, ie.name,
 	        ca.id, ca.full_code, ca.name, ce.id, ce.full_code, ce.name
@@ -33,7 +34,7 @@ func scanItemGroupRow(sc scanner, r *ledger.ItemGroupRow) error {
 	var own sql.NullInt64
 	var effective bool
 	if err := scanWithAccountRefs(sc, []any{&r.ID, &r.Lft, &r.Rgt, &r.Level, &r.Code, &r.FullCode, &r.Name, &r.HasItems,
-		&own, &effective}, &r.ExpenseAccount, &r.ExpenseAccountEffective,
+		&own, &effective, &r.CostMethod, &r.CostMethodEffective}, &r.ExpenseAccount, &r.ExpenseAccountEffective,
 		&r.IncomeAccount, &r.IncomeAccountEffective, &r.CostAccount, &r.CostAccountEffective); err != nil {
 		return err
 	}
@@ -76,6 +77,8 @@ type itemGroupNode struct {
 	FullCode string
 	// Parent - ближайший предок; 0 у группы верхнего уровня.
 	Parent ledger.ItemGroupID
+	// CostMethod - собственный способ оценки; пусто - наследуется.
+	CostMethod ledger.CostMethod
 }
 
 // bounds возвращает положение группы во вложенных множествах.
@@ -86,8 +89,8 @@ func (n itemGroupNode) bounds() treeBounds {
 // readItemGroupNode читает группу вместе с родителем; неизвестный id - ErrItemGroupNotFound.
 func readItemGroupNode(ctx context.Context, q queryer, id ledger.ItemGroupID) (itemGroupNode, error) {
 	n := itemGroupNode{ID: id}
-	err := q.QueryRowContext(ctx, `SELECT lft, rgt, level, code, full_code FROM item_group WHERE id = ?`, int64(id)).
-		Scan(&n.Lft, &n.Rgt, &n.Level, &n.Code, &n.FullCode)
+	err := q.QueryRowContext(ctx, `SELECT lft, rgt, level, code, full_code, ifnull(cost_method_id, '')
+	  FROM item_group WHERE id = ?`, int64(id)).Scan(&n.Lft, &n.Rgt, &n.Level, &n.Code, &n.FullCode, &n.CostMethod)
 	if errors.Is(err, sql.ErrNoRows) {
 		return itemGroupNode{}, fmt.Errorf("%w: id %d", ErrItemGroupNotFound, id)
 	}
@@ -185,7 +188,9 @@ func itemGroupAccountViolations(ctx context.Context, q queryer, in ledger.ItemGr
 
 // writeItemGroup проверяет и записывает группу в транзакции tx. Проверки: сегмент кода, название, существующий
 // родитель, перенос не в себя и не в потомка, уникальность полных кодов (у изменяемой - всего поддерева, оно
-// пересчитывается при смене кода или родителя). При нарушениях ничего не записывает.
+// пересчитывается при смене кода или родителя). Смена способа оценки или родителя не должна менять действующий
+// способ номенклатуры поддерева с остатками или проведенными строками по складам: это проверяется после записи, и
+// при нарушении транзакцию нужно откатить (как делает inTx). При остальных нарушениях ничего не записывает.
 func writeItemGroup(ctx context.Context, tx *sql.Tx, id ledger.ItemGroupID,
 	in ledger.ItemGroupInput) (ledger.ItemGroupID, []ledger.Violation, error) {
 	var cur itemGroupNode
@@ -230,7 +235,33 @@ func writeItemGroup(ctx context.Context, tx *sql.Tx, id ledger.ItemGroupID,
 		newID, err = insertItemGroup(ctx, tx, in)
 		return newID, nil, err
 	}
-	return id, nil, updateItemGroup(ctx, tx, cur, in, parent, renames)
+	return updateItemGroupChecked(ctx, tx, cur, in, parent, renames)
+}
+
+// updateItemGroupChecked записывает изменение группы cur и проверяет, что оно не сменило действующий способ оценки
+// номенклатуры поддерева с остатками или проведенными строками по складам; при нарушении возвращает его (запись
+// остается в транзакции, ее нужно откатить).
+func updateItemGroupChecked(ctx context.Context, tx *sql.Tx, cur itemGroupNode, in ledger.ItemGroupInput,
+	parent itemGroupNode, renames []subtreeNode) (ledger.ItemGroupID, []ledger.Violation, error) {
+	field := ledger.FieldItemGroupCostMethod
+	if in.CostMethod == cur.CostMethod {
+		field = ledger.FieldItemGroupParent
+	}
+	var used []usedItemCost
+	if in.CostMethod != cur.CostMethod || in.Parent != cur.Parent {
+		var err error
+		if used, err = usedItemCosts(ctx, tx, `g.lft >= ? AND g.rgt <= ?`, cur.Lft, cur.Rgt); err != nil {
+			return 0, nil, err
+		}
+	}
+	if err := updateItemGroup(ctx, tx, cur, in, parent, renames); err != nil {
+		return 0, nil, err
+	}
+	vs, err := costMethodChangeViolations(ctx, tx, field, used)
+	if err != nil || len(vs) > 0 {
+		return 0, vs, err
+	}
+	return cur.ID, nil, nil
 }
 
 // itemGroupRenames возвращает новые полные коды поддерева cur (у создаваемой, cur.ID == 0, - один код нового
@@ -288,10 +319,11 @@ func insertItemGroup(ctx context.Context, tx *sql.Tx, in ledger.ItemGroupInput) 
 	}
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO item_group (lft, rgt, level, code, full_code, name,
-		 expense_on_purchase, expense_account_id, income_account_id, cost_account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 expense_on_purchase, expense_account_id, income_account_id, cost_account_id, cost_method_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		sl.Lft, sl.Lft+1, sl.ParentLevel+1, string(in.Code), fullCode, in.Name,
 		in.ExpenseOnPurchase.DBValue(), nullableID(int64(in.ExpenseAccount)), nullableID(int64(in.IncomeAccount)),
-		nullableID(int64(in.CostAccount)))
+		nullableID(int64(in.CostAccount)), in.CostMethod.DBValue())
 	if err != nil {
 		return 0, fmt.Errorf("insert item group %q: %w", fullCode, err)
 	}
@@ -310,10 +342,10 @@ func insertItemGroup(ctx context.Context, tx *sql.Tx, in ledger.ItemGroupInput) 
 func updateItemGroup(ctx context.Context, tx *sql.Tx, cur itemGroupNode, in ledger.ItemGroupInput,
 	parent itemGroupNode, renames []subtreeNode) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE item_group SET code = ?, name = ?,
-	  expense_on_purchase = ?, expense_account_id = ?, income_account_id = ?, cost_account_id = ? WHERE id = ?`,
+	  expense_on_purchase = ?, expense_account_id = ?, income_account_id = ?, cost_account_id = ?, cost_method_id = ? WHERE id = ?`,
 		string(in.Code), in.Name, in.ExpenseOnPurchase.DBValue(),
 		nullableID(int64(in.ExpenseAccount)), nullableID(int64(in.IncomeAccount)), nullableID(int64(in.CostAccount)),
-		int64(cur.ID)); err != nil {
+		in.CostMethod.DBValue(), int64(cur.ID)); err != nil {
 		return fmt.Errorf("update item group %d: %w", cur.ID, err)
 	}
 	if in.Parent != cur.Parent {

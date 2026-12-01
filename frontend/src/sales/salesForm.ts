@@ -163,7 +163,7 @@ export function useSalesForm(sales?: SalesTable) {
     }
     try {
       const res = await itemStockService.listItemStocks({
-        location_id: location.value, item_group_id: '0', item_id: '0', currency_id: '', search: '', hide_zero: true, account_id: '0',
+        location_id: location.value, item_group_id: '0', item_id: '0', currency_id: '', search: '', hide_zero: true, account_id: '0', by_lots: false,
       })
       if (mine === stocksSeq) itemStocks.value = res.item_stocks
     } catch (err) {

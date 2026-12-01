@@ -155,12 +155,12 @@ describe('useMainMenu', () => {
     expect(enums().icon).toBe(WINDOW_ICONS.enums)
     const items = () => enums().children as MenuItem[]
     expect(items().map((i) => i.label)).toEqual([
-      'Account kinds', 'Operation types', 'Inventory operation types', 'Item types', 'Contract kinds', 'Contract states', 'Contract operations', 'Loan repayment kinds',
+      'Account kinds', 'Operation types', 'Inventory operation types', 'Item types', 'Cost methods', 'Contract kinds', 'Contract states', 'Contract operations', 'Loan repayment kinds',
     ])
     setLanguage('ru_RU')
     expect(enums().label).toBe('Перечисления')
     expect(items().map((i) => i.label)).toEqual([
-      'Виды счетов', 'Типы операций', 'Типы складских операций', 'Типы номенклатуры', 'Виды договоров', 'Состояния договоров', 'Операции договоров', 'Виды погашения кредита',
+      'Виды счетов', 'Типы операций', 'Типы складских операций', 'Типы номенклатуры', 'Способы оценки', 'Виды договоров', 'Состояния договоров', 'Операции договоров', 'Виды погашения кредита',
     ])
     setLanguage('en_US')
     expect(items().every((i) => i.enabled === false)).toBe(true)
@@ -171,7 +171,7 @@ describe('useMainMenu', () => {
     expect(items().every((i) => i.enabled)).toBe(true)
     await items()[3]!.run?.()
     expect(useDialogs().enumCode.value).toBe('item_type')
-    await items()[7]!.run?.()
+    await items()[8]!.run?.()
     expect(useDialogs().enumCode.value).toBe('contract_repayment_kind')
     useDialogs().closeEnum()
     expect(useDialogs().enumCode.value).toBeNull()

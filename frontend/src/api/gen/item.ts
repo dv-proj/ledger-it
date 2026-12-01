@@ -39,6 +39,11 @@ export interface Item {
    * измерения нельзя; услугой нельзя сделать, если есть в проведенных строках.
    */
   has_operations: boolean;
+  /**
+   * Действующий способ оценки (cost_method.id: "average", "fifo") - группы номенклатуры с наследованием от предков,
+   * только чтение. У FIFO сумма расходных складских строк вычисляется при разноске.
+   */
+  cost_method_effective_id: string;
 }
 
 export interface ListItemsResponse {
@@ -75,7 +80,9 @@ export interface UpdateItemRequest {
  * error.item_name_required, error.item_name_duplicate {name}, error.item_sku_duplicate {sku},
  * error.item_type_unknown {id}, error.item_unit_unknown {id}, error.item_has_stocks {id} (поле "item_type_id":
  * есть остатки, услугой делать нельзя), error.item_unit_locked {id} (поле "unit_id": есть остатки или строки операций); error.item_has_stocks в поле
- * "item_type_id" возвращается и для номенклатуры из проведенных строк операций.
+ * "item_type_id" возвращается и для номенклатуры из проведенных строк операций; error.item_cost_method_locked
+ * {count, items} (поле "item_group_id": смена группы меняет действующий способ оценки номенклатуры с остатками или
+ * проведенными строками по складам).
  */
 export interface ItemResult {
   item: Item | undefined;
@@ -145,6 +152,11 @@ export const Item: MessageFns<Item> = {
         : isSet(object.has_operations)
         ? globalThis.Boolean(object.has_operations)
         : false,
+      cost_method_effective_id: isSet(object.costMethodEffectiveId)
+        ? globalThis.String(object.costMethodEffectiveId)
+        : isSet(object.cost_method_effective_id)
+        ? globalThis.String(object.cost_method_effective_id)
+        : "",
     };
   },
 
@@ -173,6 +185,9 @@ export const Item: MessageFns<Item> = {
     }
     if (message.has_operations !== false) {
       obj.hasOperations = message.has_operations;
+    }
+    if (message.cost_method_effective_id !== "") {
+      obj.costMethodEffectiveId = message.cost_method_effective_id;
     }
     return obj;
   },

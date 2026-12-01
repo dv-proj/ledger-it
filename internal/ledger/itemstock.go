@@ -62,6 +62,20 @@ type ItemStock struct {
 	Unit     UnitRef
 	Qty      Quantity
 	Amount   Amount
+	// Lot - партия FIFO (только в списке по партиям); нулевой ID - строка средней или итог по партиям.
+	Lot StockLot
+}
+
+// StockLot - партия FIFO строки остатка и ее источник.
+type StockLot struct {
+	ID LotID
+	// DateTime - дата партии (item_lot.lot_date_time), YYYYMMDDhhmmss UTC.
+	DateTime int64
+	// Batch - операция главной книги, создавшая партию, Operation - ее тип.
+	Batch     BatchID
+	Operation Operation
+	// DocID - документ, разноской которого создана операция (вид документа - по Operation.ID); 0 - документа нет.
+	DocID int64
 }
 
 // ItemStockFilter - фильтр списка остатков; нулевые значения - без ограничения.
@@ -77,4 +91,6 @@ type ItemStockFilter struct {
 	Search string
 	// HideZero - не возвращать строки с нулевым количеством.
 	HideZero bool
+	// ByLots - строка на каждую партию FIFO (строка средней - одна, без партии); иначе партии складываются.
+	ByLots bool
 }

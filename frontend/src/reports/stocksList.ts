@@ -13,6 +13,7 @@ import type {PickerOption} from '@/components/PickerSelect.vue'
 import {accountOptions} from '@/batches/accounts'
 import {fullCodeText, groupOptions} from '@/items/groupOptions'
 import {useShell} from '@/shell/store'
+import {captureReportFormat, type ReportFormat} from './reportFormat'
 import {boolFromCode, createParamsSaver, idCode, idFromCode, loadReportParams, type ReportParamCodes, stringFromCode} from './reportParams'
 
 // Пауза после правки строки поиска перед повторным запросом
@@ -26,9 +27,11 @@ export interface StockFilter {
   accountId: string
   search: string
   hideZero: boolean
+  // По партиям: строка на партию FIFO с датой партии и документом
+  byLots: boolean
 }
 
-export const emptyStockFilter = (): StockFilter => ({locationId: '', groupId: '', currencyId: '', accountId: '', search: '', hideZero: false})
+export const emptyStockFilter = (): StockFilter => ({locationId: '', groupId: '', currencyId: '', accountId: '', search: '', hideZero: false, byLots: false})
 
 // Идентификатор отчета в сохраненных параметрах (report_params)
 export const STOCKS_REPORT = 'item_stocks'
@@ -41,6 +44,7 @@ export const toStockCodes = (f: StockFilter): ReportParamCodes => ({
   account_id: idCode(f.accountId),
   search: f.search,
   hide_zero: f.hideZero,
+  by_lots: f.byLots,
 })
 
 /** Применяет сохраненные коды поверх фильтров; отсутствующие и неверные значения оставляют фильтр как есть. */
@@ -54,6 +58,7 @@ export function applyStockCodes(f: StockFilter, codes: Record<string, unknown>):
   set('accountId', idFromCode(codes.account_id))
   set('search', stringFromCode(codes.search))
   set('hideZero', boolFromCode(codes.hide_zero))
+  set('byLots', boolFromCode(codes.by_lots))
 }
 
 // Строка таблицы: значения готовы к показу
@@ -68,13 +73,28 @@ export interface StockRow {
   currency: string
   quantity: string
   amount: string
+  // Дата партии и ее источник (документ либо операция без документа); пусто - строка без партии
+  lotDate: string
+  document: string
 }
 
-/** Строка остатка -> строка таблицы: количество делится на denom единицы, сумма - на denom валюты; десятичный разделитель и разделитель кодов - из настроек БД. */
-export function toStockRow(s: ItemStock, decimalSeparator: string, codeSeparator: string): StockRow {
+// Настройки показа строки остатка из снимка отчета
+export type StockRowFormat = Pick<ReportFormat, 'decimalSeparator' | 'codeSeparator' | 'formatDateTime' | 't'>
+
+/** Источник партии: документ ее операции («Закупка № 4») либо сама операция без документа. */
+export function lotSourceText(lot: NonNullable<ItemStock['lot']>, t: ReportFormat['t']): string {
+  const operation = lot.operation?.label ?? ''
+  return lot.doc_id !== '0'
+    ? t('stocks.lot.document', {operation, number: lot.doc_id})
+    : t('stocks.lot.batch', {operation, number: lot.batch_id})
+}
+
+/** Строка остатка -> строка таблицы: количество делится на denom единицы, сумма - на denom валюты; разделители, формат даты и язык - из снимка настроек отчета. */
+export function toStockRow(s: ItemStock, fmt: StockRowFormat): StockRow {
+  const {decimalSeparator, codeSeparator} = fmt
   return {
-    // ключ остатка - номенклатура и склад; счет - счет склада
-    key: `${s.item?.id ?? ''}/${s.location?.id ?? ''}`,
+    // ключ остатка - номенклатура, склад и партия (0 - без партии); счет - счет склада
+    key: `${s.item?.id ?? ''}/${s.location?.id ?? ''}/${s.lot?.id ?? '0'}`,
     sku: s.item?.sku ?? '',
     name: s.item?.name ?? '',
     group: fullCodeText(s.item?.group_full_code ?? '', codeSeparator),
@@ -84,6 +104,8 @@ export function toStockRow(s: ItemStock, decimalSeparator: string, codeSeparator
     currency: s.currency?.id ?? '',
     quantity: formatQuantity(s.qty, s.unit, decimalSeparator),
     amount: formatMoney(s.amount, s.currency, decimalSeparator),
+    lotDate: s.lot ? fmt.formatDateTime(s.lot.date_time) : '',
+    document: s.lot ? lotSourceText(s.lot, fmt.t) : '',
   }
 }
 
@@ -96,6 +118,7 @@ export const toStockRequest = (f: StockFilter) => ({
   account_id: f.accountId || '0',
   search: f.search.trim(),
   hide_zero: f.hideZero,
+  by_lots: f.byLots,
 })
 
 // Состояние вкладки остатков: фильтры, справочники для них, таблица с сервера (только чтение)
@@ -106,6 +129,8 @@ function createStocksList() {
   const filter = reactive<StockFilter>(emptyStockFilter())
   // Строки строятся при чтении таблицы по настройкам на этот момент: сформированный отчет не меняется до обновления пользователем
   const rows = shallowRef<StockRow[]>([])
+  // Колонки партий показываются по режиму, в котором прочитана таблица (не по текущему флажку)
+  const lotColumns = ref(false)
   const locations = ref<Location[]>([])
   const groups = ref<ItemGroup[]>([])
   const currencies = ref<Currency[]>([])
@@ -125,9 +150,12 @@ function createStocksList() {
     const seq = ++loadSeq
     loading.value = true
     try {
+      const byLots = filter.byLots
       const res = await itemStockService.listItemStocks(toStockRequest(filter))
       if (seq !== loadSeq) return
-      rows.value = res.item_stocks.map((s) => toStockRow(s, shell.decimalSeparator.value, shell.codeSeparator.value))
+      const fmt = captureReportFormat()
+      rows.value = res.item_stocks.map((s) => toStockRow(s, fmt))
+      lotColumns.value = byLots
       loaded.value = true
     } catch (err) {
       if (seq === loadSeq) dialogs.showError(err)
@@ -180,7 +208,7 @@ function createStocksList() {
   }
 
   // Правка выбора и флажка перечитывает таблицу сразу, правка поиска - после паузы
-  watch(() => [filter.locationId, filter.groupId, filter.currencyId, filter.accountId, filter.hideZero], () => {
+  watch(() => [filter.locationId, filter.groupId, filter.currencyId, filter.accountId, filter.hideZero, filter.byLots], () => {
     if (ready) void reload()
   })
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -209,7 +237,7 @@ function createStocksList() {
     await Promise.all([loadFilters(), reload()])
   }
 
-  return {filter, rows, loading, loaded, locationOptions, groupChoices, currencyOptions, accountChoices, init, reload, refresh, loadFilters}
+  return {filter, rows, lotColumns, loading, loaded, locationOptions, groupChoices, currencyOptions, accountChoices, init, reload, refresh, loadFilters}
 }
 
 // Состояние вкладки живет вместе с экземпляром отчета (до закрытия вкладки): при переключении вкладок ничего не перечитывается

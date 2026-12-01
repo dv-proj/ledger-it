@@ -88,6 +88,8 @@ type Item struct {
 	HasStocks bool
 	// HasOperations - номенклатура есть в проводках (ledger_trans), проведенных или черновых.
 	HasOperations bool
+	// CostMethodEffective - действующий способ оценки (группы номенклатуры с наследованием), только чтение.
+	CostMethodEffective CostMethod
 }
 
 // ItemInput - значения номенклатуры при создании и изменении.

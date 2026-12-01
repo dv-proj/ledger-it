@@ -184,6 +184,9 @@ type BatchLine struct {
 	AccountIsTrading bool
 	// Note - примечание проводки (ledger_trans.note); пусто - нет.
 	Note string
+	// Lot - партия FIFO проводки (ledger_trans.item_lot_id); 0 - нет (средняя, строка без номенклатуры, непроведенная
+	// операция).
+	Lot LotID
 }
 
 // Batch - операция главной книги с проводками в порядке ввода (id).
@@ -254,6 +257,9 @@ type BatchLineInput struct {
 	Qty Quantity
 	// Note - примечание проводки; пусто - нет.
 	Note string
+	// LotID - партия FIFO строки, подготовленная разноской документа (части расхода, переоценки и перемещения:
+	// LotLines); 0 - нет. Пользовательское сохранение операции партию не задает.
+	LotID LotID
 }
 
 // BatchInput - значения операции при сохранении. ID = 0 - новая операция. Нулевые DateTime и
