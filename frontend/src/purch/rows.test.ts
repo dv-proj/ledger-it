@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {purchRows, purchTreeRows} from './rows'
+import {purchLineRows, purchRows} from './rows'
 import {purch, purchLine, uzs} from './testData'
 
 const fmt = {decimalSeparator: ',', codeSeparator: ':', dateTime: (s: string) => `dt:${s}`}
@@ -13,22 +13,14 @@ describe('purchRows', () => {
   })
 })
 
-describe('purchTreeRows', () => {
-  const tables = [purch('1', {lines: [purchLine('1'), purchLine('2', {account: {id: '3', full_code: '10~02', name: 'Som'}, currency: uzs, amount: '130000'})]}), purch('2', {lines: []})]
+describe('purchLineRows', () => {
+  const table = purch('1', {lines: [purchLine('1'), purchLine('2', {account: {id: '3', full_code: '10~02', name: 'Som'}, currency: uzs, amount: '130000'})]})
 
-  it('puts the lines under their purchase and marks only purchases with lines expandable', () => {
-    const rows = purchTreeRows(tables, new Set(), fmt)
-    expect(rows.map((r) => r.key)).toEqual(['p1', 'l1-1', 'l1-2', 'p2'])
-    expect(rows.filter((r) => r.kind === 'purch').map((r) => r.kind === 'purch' && r.expandable)).toEqual([true, false])
-    expect(rows[1]).toMatchObject({kind: 'line', id: '1', item: 'Milk', qty: '2,500 l', amount: '10,50 $'})
-    expect(rows[1]).not.toHaveProperty('account')
+  it('formats the lines of the document in server order', () => {
+    const rows = purchLineRows(table, fmt)
+    expect(rows.map((r) => r.key)).toEqual(['l1-1', 'l1-2'])
+    expect(rows[0]).toEqual({key: 'l1-1', item: 'Milk', qty: '2,500 l', amount: '10,50 $'})
     // сумма строки - в валюте счета шапки, даже если счет строки в другой валюте
-    expect(rows[2]).toMatchObject({amount: '1\u00A0300,00 $'})
-  })
-
-  it('hides the lines of a collapsed purchase', () => {
-    const rows = purchTreeRows(tables, new Set(['1']), fmt)
-    expect(rows.map((r) => r.key)).toEqual(['p1', 'p2'])
-    expect(rows[0]).toMatchObject({collapsed: true})
+    expect(rows[1]).toMatchObject({amount: '1\u00A0300,00 $'})
   })
 })

@@ -10,6 +10,7 @@ import {useCommands} from '@/commands'
 import DateTimeField from '@/components/DateTimeField.vue'
 import NumberFilter from '@/components/NumberFilter.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
+import DocSplit from '@/docform/DocSplit.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
@@ -23,7 +24,7 @@ const {t} = useI18n()
 const shell = useShell()
 const dialogs = useDialogs()
 const list = useSalesList()
-const {filter, treeRows, selectedId, selected, violationsView, dateFromInvalid, dateToInvalid} = list
+const {filter, rows, lines, selectedId, selected, violationsView, dateFromInvalid, dateToInvalid} = list
 const cmd = useCommands()
 const browse = useBrowse()
 
@@ -45,7 +46,14 @@ const columns = [
 ]
 const {colStyle, tableStyle, resizerProps} = useColumnWidths('sales', columns)
 
-const INDENT_PX = 16
+// Столбцы таблицы строк выбранного документа
+const lineColumns = [
+  {key: 'item', defaultWidth: 320, minWidth: 40},
+  {key: 'qty', defaultWidth: 140, minWidth: 40},
+  {key: 'amount', defaultWidth: 160, minWidth: 40},
+]
+const lineCols = useColumnWidths('sales_lines', lineColumns)
+
 const tableEl = ref<HTMLElement | null>(null)
 const focusTable = (): void => void nextTick(() => tableEl.value?.focus())
 
@@ -162,124 +170,119 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 </script>
 
 <template>
-  <div class="sales">
-    <div class="filter">
-      <NumberFilter v-model="filter.number"/>
-      <label>
-        <span>{{ t('batches.filter.date_from') }}</span>
-        <DateTimeField deferred v-model="filter.dateFrom" :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
-      </label>
-      <label>
-        <span>{{ t('batches.filter.date_to') }}</span>
-        <DateTimeField deferred v-model="filter.dateTo" :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
-      </label>
-      <div class="field">
-        <span>{{ t('sales.filter.analytic_set') }}</span>
-        <PickerSelect v-model="filter.analyticSet" state-key="analyticSet" :options="list.analyticSetChoices.value" :empty-label="t('filter.all.analytic_sets')" browsable
-                      :aria-label="t('sales.filter.analytic_set')" data-test="analytic-set-filter" @browse="browseAnalyticSet"/>
-      </div>
-      <div class="field">
-        <span>{{ t('sales.filter.location') }}</span>
-        <PickerSelect v-model="filter.location" state-key="location" :options="list.locationChoices.value" :empty-label="t('filter.all.locations')" browsable
-                      :aria-label="t('sales.filter.location')" data-test="location-filter" @browse="browseLocation"/>
-      </div>
-      <label>
-        <span>{{ t('batches.filter.posted') }}</span>
-        <select v-model.number="filter.posted" data-test="posted-filter">
-          <option :value="PostedFilter.POSTED_FILTER_UNSPECIFIED">{{ t('batches.filter.posted_any') }}</option>
-          <option :value="PostedFilter.POSTED_FILTER_YES">{{ t('batches.filter.posted_yes') }}</option>
-          <option :value="PostedFilter.POSTED_FILTER_NO">{{ t('batches.filter.posted_no') }}</option>
-        </select>
-      </label>
-    </div>
-    <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>
+  <div class="doc-list sales">
+    <DocSplit table="sales.split" :selected-id="selected?.id ?? ''">
+      <template #top>
+        <div class="filter">
+          <NumberFilter v-model="filter.number"/>
+          <label>
+            <span>{{ t('batches.filter.date_from') }}</span>
+            <DateTimeField deferred v-model="filter.dateFrom" :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
+          </label>
+          <label>
+            <span>{{ t('batches.filter.date_to') }}</span>
+            <DateTimeField deferred v-model="filter.dateTo" :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
+          </label>
+          <div class="field">
+            <span>{{ t('sales.filter.analytic_set') }}</span>
+            <PickerSelect v-model="filter.analyticSet" state-key="analyticSet" :options="list.analyticSetChoices.value" :empty-label="t('filter.all.analytic_sets')" browsable
+                          :aria-label="t('sales.filter.analytic_set')" data-test="analytic-set-filter" @browse="browseAnalyticSet"/>
+          </div>
+          <div class="field">
+            <span>{{ t('sales.filter.location') }}</span>
+            <PickerSelect v-model="filter.location" state-key="location" :options="list.locationChoices.value" :empty-label="t('filter.all.locations')" browsable
+                          :aria-label="t('sales.filter.location')" data-test="location-filter" @browse="browseLocation"/>
+          </div>
+          <label>
+            <span>{{ t('batches.filter.posted') }}</span>
+            <select v-model.number="filter.posted" data-test="posted-filter">
+              <option :value="PostedFilter.POSTED_FILTER_UNSPECIFIED">{{ t('batches.filter.posted_any') }}</option>
+              <option :value="PostedFilter.POSTED_FILTER_YES">{{ t('batches.filter.posted_yes') }}</option>
+              <option :value="PostedFilter.POSTED_FILTER_NO">{{ t('batches.filter.posted_no') }}</option>
+            </select>
+          </label>
+        </div>
+        <p v-if="dateFromInvalid || dateToInvalid" class="filter-error" role="alert">{{ dateHint }}</p>
 
-    <div class="bar">
-      <button type="button" class="btn" data-test="new" :disabled="!cmd['sales.new'].enabled.value" :title="hotkeyHint(t, 'toolbar.hint.new', 'F2')" @click="cmd['sales.new'].run()">{{ t('sales.button.new') }}</button>
-      <button type="button" class="btn" data-test="edit" :title="hotkeyHint(t, 'toolbar.hint.edit', 'F7')" :disabled="!canEdit" @click="openEdit">{{ t('sales.button.edit') }}</button>
-      <button type="button" class="btn" data-test="delete" :title="hotkeyHint(t, 'toolbar.hint.delete', 'F8')" :disabled="!canDelete" @click="removeSelected">{{ t('sales.button.delete') }}</button>
-      <button type="button" class="btn" data-test="duplicate" :title="hotkeyHint(t, 'toolbar.hint.duplicate', 'F6')" :disabled="!canEdit" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
-      <button type="button" class="btn" data-test="post" :title="hotkeyHint(t, 'toolbar.hint.post', 'F9')" :disabled="!canPost" @click="list.post()">{{ t('sales.button.post') }}</button>
-      <button type="button" class="btn" data-test="unpost" :title="hotkeyHint(t, 'toolbar.hint.unpost', 'Shift+F9')" :disabled="!canUnpost" @click="list.unpost()">{{ t('sales.button.unpost') }}</button>
-      <GlEntriesButton data-test="entries" :batch-id="selected?.ledger_batch_id ?? ''" :posted="canUnpost"/>
-      <button type="button" class="btn" data-test="refresh" :disabled="list.loading.value" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" @click="list.refresh()">{{ t('sales.button.refresh') }}</button>
-    </div>
+        <div class="bar">
+          <button type="button" class="btn" data-test="new" :disabled="!cmd['sales.new'].enabled.value" :title="hotkeyHint(t, 'toolbar.hint.new', 'F2')" @click="cmd['sales.new'].run()">{{ t('sales.button.new') }}</button>
+          <button type="button" class="btn" data-test="edit" :title="hotkeyHint(t, 'toolbar.hint.edit', 'F7')" :disabled="!canEdit" @click="openEdit">{{ t('sales.button.edit') }}</button>
+          <button type="button" class="btn" data-test="delete" :title="hotkeyHint(t, 'toolbar.hint.delete', 'F8')" :disabled="!canDelete" @click="removeSelected">{{ t('sales.button.delete') }}</button>
+          <button type="button" class="btn" data-test="duplicate" :title="hotkeyHint(t, 'toolbar.hint.duplicate', 'F6')" :disabled="!canEdit" @click="duplicateSelected">{{ t('doc.duplicate') }}</button>
+          <button type="button" class="btn" data-test="post" :title="hotkeyHint(t, 'toolbar.hint.post', 'F9')" :disabled="!canPost" @click="list.post()">{{ t('sales.button.post') }}</button>
+          <button type="button" class="btn" data-test="unpost" :title="hotkeyHint(t, 'toolbar.hint.unpost', 'Shift+F9')" :disabled="!canUnpost" @click="list.unpost()">{{ t('sales.button.unpost') }}</button>
+          <GlEntriesButton data-test="entries" :batch-id="selected?.ledger_batch_id ?? ''" :posted="canUnpost"/>
+          <button type="button" class="btn" data-test="refresh" :disabled="list.loading.value" :title="hotkeyHint(t, 'toolbar.hint.refresh', 'F5')" @click="list.refresh()">{{ t('sales.button.refresh') }}</button>
+        </div>
 
-    <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">
-      <table :style="tableStyle">
-        <colgroup>
-          <col v-for="c in columns" :key="c.key" :style="colStyle(c.key)">
-        </colgroup>
-        <thead>
-        <tr>
-          <th class="resizable">{{ t('doc.number') }}<span class="col-resizer" v-bind="resizerProps('number')"/></th>
-          <th class="resizable">{{ t('sales.column.date_time') }}<span class="col-resizer" v-bind="resizerProps('date_time')"/></th>
-          <th class="resizable">{{ t('sales.column.analytic_set') }}<span class="col-resizer" v-bind="resizerProps('analyticSet')"/></th>
-          <th class="resizable">{{ t('sales.column.location') }}<span class="col-resizer" v-bind="resizerProps('location')"/></th>
-          <th class="resizable">{{ t('sales.column.account') }}<span class="col-resizer" v-bind="resizerProps('account')"/></th>
-          <th class="resizable num">{{ t('sales.column.amount') }}<span class="col-resizer" v-bind="resizerProps('amount')"/></th>
-          <th class="resizable">{{ t('sales.column.status') }}<span class="col-resizer" v-bind="resizerProps('status')"/></th>
-          <th class="resizable">{{ t('doc.note') }}<span class="col-resizer" v-bind="resizerProps('note')"/></th>
-        </tr>
-        </thead>
-        <tbody>
-        <template v-for="row in treeRows" :key="row.key">
-          <tr v-if="row.kind === 'sales'" class="sales-row" :class="{selected: row.id === selectedId}" :aria-selected="row.id === selectedId"
-              @click="list.select(row.id)" @dblclick="list.select(row.id); openEdit()">
-            <td>{{ row.id }}</td>
-            <td>
-              <span class="code">
-                <button v-if="row.expandable" type="button" class="toggle" tabindex="-1" data-test="toggle" :aria-expanded="!row.collapsed"
-                        :aria-label="t(row.collapsed ? 'accounts.expand' : 'accounts.collapse')"
-                        @click.stop="list.select(row.id); list.toggle(row.id)" @dblclick.stop>{{ row.collapsed ? '▸' : '▾' }}</button>
-                <span v-else class="toggle"/>{{ row.dateTime }}
-              </span>
-            </td>
-            <td>{{ row.analyticSet }}</td>
-            <td>{{ row.location }}</td>
-            <td>{{ row.account }}</td>
-            <td class="num">{{ row.amount }}</td>
-            <td>{{ row.posted ? t('sales.status.posted') : t('sales.status.not_posted') }}</td>
-            <td>{{ row.note }}</td>
-          </tr>
-          <tr v-else class="line" @click="list.select(row.id)" @dblclick="list.select(row.id); openEdit()">
-            <td/>
-            <td><span :style="{paddingLeft: `${INDENT_PX}px`}">{{ row.item }}</span></td>
-            <td class="num">{{ row.qty }}</td>
-            <td/>
-            <td/>
-            <td class="num">{{ row.amount }}</td>
-            <td/>
-            <td/>
-          </tr>
-        </template>
-        <tr v-if="treeRows.length === 0 && list.loaded.value" class="empty">
-          <td :colspan="columns.length">{{ t('sales.empty') }}</td>
-        </tr>
-        </tbody>
-      </table>
-    </div>
+        <div ref="tableEl" class="table-wrap" tabindex="0" @keydown="onTableKeydown">
+          <table :style="tableStyle">
+            <colgroup>
+              <col v-for="c in columns" :key="c.key" :style="colStyle(c.key)">
+            </colgroup>
+            <thead>
+            <tr>
+              <th class="resizable">{{ t('doc.number') }}<span class="col-resizer" v-bind="resizerProps('number')"/></th>
+              <th class="resizable">{{ t('sales.column.date_time') }}<span class="col-resizer" v-bind="resizerProps('date_time')"/></th>
+              <th class="resizable">{{ t('sales.column.analytic_set') }}<span class="col-resizer" v-bind="resizerProps('analyticSet')"/></th>
+              <th class="resizable">{{ t('sales.column.location') }}<span class="col-resizer" v-bind="resizerProps('location')"/></th>
+              <th class="resizable">{{ t('sales.column.account') }}<span class="col-resizer" v-bind="resizerProps('account')"/></th>
+              <th class="resizable num">{{ t('sales.column.amount') }}<span class="col-resizer" v-bind="resizerProps('amount')"/></th>
+              <th class="resizable">{{ t('sales.column.status') }}<span class="col-resizer" v-bind="resizerProps('status')"/></th>
+              <th class="resizable">{{ t('doc.note') }}<span class="col-resizer" v-bind="resizerProps('note')"/></th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr v-for="row in rows" :key="row.id" class="sales-row" :class="{selected: row.id === selectedId}" :aria-selected="row.id === selectedId"
+                  @click="list.select(row.id)" @dblclick="list.select(row.id); openEdit()">
+                <td>{{ row.id }}</td>
+                <td>{{ row.dateTime }}</td>
+                <td>{{ row.analyticSet }}</td>
+                <td>{{ row.location }}</td>
+                <td>{{ row.account }}</td>
+                <td class="num">{{ row.amount }}</td>
+                <td>{{ row.posted ? t('sales.status.posted') : t('sales.status.not_posted') }}</td>
+                <td>{{ row.note }}</td>
+              </tr>
+            <tr v-if="rows.length === 0 && list.loaded.value" class="empty">
+              <td :colspan="columns.length">{{ t('sales.empty') }}</td>
+            </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+
+      <template #lines>
+        <div class="table-wrap" tabindex="0" data-test="lines-table" @keydown.enter.exact.prevent="openEdit">
+          <table :style="lineCols.tableStyle.value">
+            <colgroup>
+              <col v-for="c in lineColumns" :key="c.key" :style="lineCols.colStyle(c.key)">
+            </colgroup>
+            <thead>
+            <tr>
+              <th class="resizable">{{ t('sales.grid.item') }}<span class="col-resizer" v-bind="lineCols.resizerProps('item')"/></th>
+              <th class="resizable num">{{ t('sales.grid.qty') }}<span class="col-resizer" v-bind="lineCols.resizerProps('qty')"/></th>
+              <th class="resizable num">{{ t('sales.grid.amount') }}<span class="col-resizer" v-bind="lineCols.resizerProps('amount')"/></th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr v-for="line in lines" :key="line.key" class="line" @dblclick="openEdit">
+              <td>{{ line.item }}</td>
+              <td class="num">{{ line.qty }}</td>
+              <td class="num">{{ line.amount }}</td>
+            </tr>
+            <tr v-if="lines.length === 0" class="empty">
+              <td :colspan="lineColumns.length">{{ t('doc.lines.empty') }}</td>
+            </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+    </DocSplit>
 
     <SalesEditDialog v-if="editor" :sales="editor.sales" @close="closeEditor" @saved="onEditorSaved"/>
     <BatchViolationsDialog v-if="violationsView" :title="violationsView.title" :lines="violationsView.lines" @close="list.closeViolations()"/>
   </div>
 </template>
 
-<style scoped>
-.sales { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px; gap: 8px; }
-.filter { display: flex; flex-wrap: wrap; gap: 12px; }
-.filter > label, .filter > .field { display: flex; flex-direction: column; gap: 2px; }
-.filter > .field { min-width: 200px; }
-.filter input.invalid { border-color: var(--danger); }
-.filter-error { margin: 0; font-size: 12px; color: var(--danger); }
-.bar { display: flex; flex-wrap: wrap; gap: 8px; }
-table { table-layout: fixed; border-collapse: collapse; }
-th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
-th { position: sticky; top: 0; background: var(--chrome-bg); }
-.num { text-align: right; font-variant-numeric: tabular-nums; }
-.code { display: inline-flex; align-items: center; }
-.toggle { display: inline-block; width: 16px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; }
-tbody tr { cursor: default; }
-tbody tr.selected { background: var(--hover); }
-tbody tr.empty td { color: var(--text-disabled); text-align: center; }
-</style>
+<style scoped src="../docform/docList.css"></style>

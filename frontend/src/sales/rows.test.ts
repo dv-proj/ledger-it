@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {salesRows, salesTreeRows} from './rows'
+import {salesLineRows, salesRows} from './rows'
 import {sales, salesLine, uzs} from './testData'
 
 const fmt = {decimalSeparator: ',', codeSeparator: ':', dateTime: (s: string) => `dt:${s}`}
@@ -13,21 +13,14 @@ describe('salesRows', () => {
   })
 })
 
-describe('salesTreeRows', () => {
-  const tables = [sales('1', {lines: [salesLine('1'), salesLine('2', {account: {id: '3', full_code: '10~02', name: 'Som'}, currency: uzs, amount: '130000'})]}), sales('2', {lines: []})]
+describe('salesLineRows', () => {
+  const table = sales('1', {lines: [salesLine('1'), salesLine('2', {account: {id: '3', full_code: '10~02', name: 'Som'}, currency: uzs, amount: '130000'})]})
 
-  it('puts the lines under their sale and marks only sales with lines expandable', () => {
-    const rows = salesTreeRows(tables, new Set(), fmt)
-    expect(rows.map((r) => r.key)).toEqual(['p1', 'l1-1', 'l1-2', 'p2'])
-    expect(rows.filter((r) => r.kind === 'sales').map((r) => r.kind === 'sales' && r.expandable)).toEqual([true, false])
-    expect(rows[1]).toMatchObject({kind: 'line', id: '1', item: 'Milk', qty: '2,500 l', amount: '10,50 $'})
-    expect(rows[1]).not.toHaveProperty('account')
-    expect(rows[2]).toMatchObject({amount: '1\u00A0300,00 $'})
-  })
-
-  it('hides the lines of a collapsed sale', () => {
-    const rows = salesTreeRows(tables, new Set(['1']), fmt)
-    expect(rows.map((r) => r.key)).toEqual(['p1', 'p2'])
-    expect(rows[0]).toMatchObject({collapsed: true})
+  it('formats the lines of the document in server order', () => {
+    const rows = salesLineRows(table, fmt)
+    expect(rows.map((r) => r.key)).toEqual(['l1-1', 'l1-2'])
+    expect(rows[0]).toEqual({key: 'l1-1', item: 'Milk', qty: '2,500 l', amount: '10,50 $'})
+    // сумма строки - в валюте счета шапки, даже если счет строки в другой валюте
+    expect(rows[1]).toMatchObject({amount: '1\u00A0300,00 $'})
   })
 })

@@ -11,8 +11,7 @@ import {defaultDateRange} from '@/rates/defaultRange'
 import {useShell} from '@/shell/store'
 import {duplicateNote, inventDuplicateInput, runDuplicate} from '@/docform/duplicate'
 import {EMPTY_INVENT_FILTER, type InventFilter, toInventRequest} from './filter'
-import {useInventCollapse} from './collapse'
-import {inventRows, inventTreeRows} from './rows'
+import {inventLineRows, inventRows} from './rows'
 import {reformatFilterDatesOnFormatChange} from '@/docform/filterDates'
 
 // Пауза после правки фильтра перед повторным запросом
@@ -37,7 +36,6 @@ export function useInventList() {
   const shell = useShell()
   const dialogs = useDialogs()
 
-  const collapse = useInventCollapse()
   const journals = ref<InventJournal[]>([])
   const operations = ref<InventOperation[]>([])
   const selectedId = ref('')
@@ -55,9 +53,9 @@ export function useInventList() {
 
   const rows = computed(() =>
     inventRows(journals.value, {decimalSeparator: shell.decimalSeparator.value, codeSeparator: shell.codeSeparator.value, dateTime: shell.formatDateTime}))
-  const treeRows = computed(() =>
-    inventTreeRows(journals.value, collapse.collapsed.value, {decimalSeparator: shell.decimalSeparator.value, codeSeparator: shell.codeSeparator.value, dateTime: shell.formatDateTime}))
   const selected = computed(() => journals.value.find((j) => j.id === selectedId.value))
+  // Строки выбранного документа для нижней части окна
+  const lines = computed(() => (selected.value ? inventLineRows(selected.value, {decimalSeparator: shell.decimalSeparator.value, codeSeparator: shell.codeSeparator.value, dateTime: shell.formatDateTime}) : []))
   const violationContext = useViolationContext(() => [])
 
   // Загружает журналы по текущему фильтру; при некорректной дате список не меняется.
@@ -111,17 +109,9 @@ export function useInventList() {
     selectedId.value = rows.value[next]!.id
   }
 
-  // Влево сворачивает развернутый журнал, вправо разворачивает свернутый
-  function collapseSelected(value: boolean): void {
-    const j = selected.value
-    if (j && j.lines.length > 0) collapse.setCollapsed(j.id, value)
-  }
-
   // Возвращает true, если клавиша обработана (Enter открывает редактор - это делает компонент)
   function onKey(key: string): boolean {
-    if (key === 'ArrowLeft') collapseSelected(true)
-    else if (key === 'ArrowRight') collapseSelected(false)
-    else if (key === 'ArrowDown') move(1)
+    if (key === 'ArrowDown') move(1)
     else if (key === 'ArrowUp') move(-1)
     else if (key === 'Home') selectedId.value = rows.value[0]?.id ?? ''
     else if (key === 'End') selectedId.value = rows.value[rows.value.length - 1]?.id ?? ''
@@ -200,7 +190,7 @@ export function useInventList() {
   onScopeDispose(() => clearTimeout(timer))
 
   return {
-    filter, journals, rows, treeRows, operations, isCollapsed: collapse.isCollapsed, toggle: collapse.toggle, selectedId, selected, loading, loaded, violationsView, dateFromInvalid, dateToInvalid,
+    filter, journals, rows, lines, operations, selectedId, selected, loading, loaded, violationsView, dateFromInvalid, dateToInvalid,
     init, reload, refresh: reload, select, onKey, removeSelected, duplicateSelected,
     post: () => run(true),
     unpost: () => run(false),

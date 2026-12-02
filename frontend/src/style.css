@@ -12,8 +12,6 @@
   --shadow: rgba(0, 0, 0, 0.25);
   --overlay: rgba(0, 0, 0, 0.25);
   --danger: #c62828;
-  /* Темный фон строк-шапок (например, операции в списке проводок) */
-  --row-head-bg: #cfd5df;
 }
 
 /* Тема выбирается атрибутом data-theme на <html> (см. theme.ts): light, dark или system (без атрибута).
@@ -34,7 +32,6 @@
   --shadow: rgba(0, 0, 0, 0.6);
   --overlay: rgba(0, 0, 0, 0.5);
   --danger: #ff7b72;
-  --row-head-bg: #12151a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -51,7 +48,6 @@
     --shadow: rgba(0, 0, 0, 0.6);
     --overlay: rgba(0, 0, 0, 0.5);
     --danger: #ff7b72;
-    --row-head-bg: #12151a;
   }
 }
 

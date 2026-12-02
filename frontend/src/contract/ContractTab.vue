@@ -9,9 +9,10 @@ import {useCommands} from '@/commands'
 import DropdownPanel from '@/components/DropdownPanel.vue'
 import NumberFilter from '@/components/NumberFilter.vue'
 import PickerSelect from '@/components/PickerSelect.vue'
+import DocSplit from '@/docform/DocSplit.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
-import {useSplit, VSPLIT_KEY, VSPLIT_MIN_PANE, VSPLIT_TABLE} from '@/items/useSplit'
+import {VSPLIT_TABLE} from '@/items/useSplit'
 import {NUMBER_COLUMN} from '@/table/docColumns'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import {useContractList} from './contractList'
@@ -61,12 +62,6 @@ const draftsDialog = ref<{ sample: ContractBatch; created: boolean } | null>(nul
 // Диалог «Рассчитать платежи» по кредиту: created - черновики созданы
 const paymentsDialog = ref<{ created: boolean } | null>(null)
 
-
-// Разделитель: высота верхней части запоминается между запусками
-const SPLITTER_PX = 8
-const splitEl = ref<HTMLElement | null>(null)
-const topPane = ref<HTMLElement | null>(null)
-const split = useSplit(splitEl, topPane, SPLITTER_PX, {axis: 'y', table: VSPLIT_TABLE, key: VSPLIT_KEY, min: VSPLIT_MIN_PANE})
 
 // Столбцы таблицы договоров: стабильные ключи для сохранения ширин
 const columns = [
@@ -339,9 +334,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
 </script>
 
 <template>
-  <div class="contracts">
-    <div ref="splitEl" class="split" :class="{dragging: split.dragging.value}">
-      <section ref="topPane" class="part top" :style="split.leftStyle.value">
+  <div class="doc-list contracts">
+    <DocSplit :table="VSPLIT_TABLE" :selected-id="selected?.id ?? ''" :splitter-label="t('contract.splitter')" :hint="t('contract.operations.hint')"
+              :title="selected ? t('contract.operations.title', {id: selected.id}) : ''">
+      <template #top>
         <div class="filter">
           <NumberFilter v-model="filter.number"/>
           <label>
@@ -421,69 +417,60 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
             </tbody>
           </table>
         </div>
-      </section>
+      </template>
 
-      <div class="splitter" data-test="splitter" role="separator" aria-orientation="horizontal" tabindex="0" :aria-label="t('contract.splitter')"
-           :aria-valuenow="split.left.value ?? undefined" @pointerdown="split.onPointerdown" @keydown="split.onKeydown"/>
+      <template #lines>
+        <div class="bar">
+          <DropdownPanel ref="newOperationMenu" data-test="op-new" :label="t('contract.operation.button.new')" :title="hotkeyHint(t, 'toolbar.hint.contract_op_new', 'Ctrl+F2')">
+            <template #default="{close}">
+              <button v-for="o in newOperationItems" :key="o.id" type="button" role="menuitem" class="menu-item" :data-test="`op-new-${o.id}`" @click="close(false); openNewOperation(o.id)">{{ o.label }}</button>
+            </template>
+          </DropdownPanel>
+          <button type="button" class="btn" data-test="op-edit" :title="hotkeyHint(t, 'toolbar.hint.contract_op_edit', 'Ctrl+F7')" :disabled="!canOpEdit" @click="openEditOperation">{{ t('contract.button.edit') }}</button>
+          <button type="button" class="btn" data-test="op-delete" :title="hotkeyHint(t, 'toolbar.hint.contract_op_delete', 'Ctrl+F8')" :disabled="!canOpDelete" @click="removeOperation">{{ t('contract.button.delete') }}</button>
+          <button type="button" class="btn" data-test="op-post" :title="hotkeyHint(t, 'toolbar.hint.post', 'F9')" :disabled="!canOpPost" @click="ops.post()">{{ t('contract.button.post') }}</button>
+          <button type="button" class="btn" data-test="op-unpost" :title="hotkeyHint(t, 'toolbar.hint.unpost', 'Shift+F9')" :disabled="!canOpUnpost" @click="ops.unpost()">{{ t('contract.button.unpost') }}</button>
+          <button type="button" class="btn" data-test="op-duplicate" :title="hotkeyHint(t, 'toolbar.hint.contract_op_duplicate', 'Ctrl+F6')" :disabled="!selectedLedger" @click="duplicateOperation">{{ t('doc.duplicate') }}</button>
+          <button type="button" class="btn" data-test="op-drafts" :title="t('contract.button.drafts_hint')" :disabled="!canDrafts" @click="openDrafts">{{ t('contract.button.drafts') }}</button>
+          <button v-if="isLoan" type="button" class="btn" data-test="op-calc-payments" :title="t('contract.button.calc_payments_hint')" :disabled="!canCalcPayments"
+                  @click="openCalcPayments">{{ t('contract.button.calc_payments') }}</button>
+          <GlEntriesButton data-test="op-entries" :batch-id="selectedLedger?.ledger_batch_id ?? ''" :posted="!!selectedLedger?.posted"/>
+          <button type="button" class="btn" data-test="op-refresh" :disabled="ops.loading.value" :title="hotkeyHint(t, 'toolbar.hint.contract_op_refresh', 'Ctrl+F5')" @click="ops.refresh()">{{ t('contract.button.refresh') }}</button>
+        </div>
 
-      <section class="part bottom" data-test="operations">
-        <p v-if="!selected" class="hint" data-test="operations-hint">{{ t('contract.operations.hint') }}</p>
-        <template v-else>
-          <div class="filter">
-            <span class="caption" data-test="operations-title">{{ t('contract.operations.title', {id: selected.id}) }}</span>
-          </div>
-          <div class="bar">
-            <DropdownPanel ref="newOperationMenu" data-test="op-new" :label="t('contract.operation.button.new')" :title="hotkeyHint(t, 'toolbar.hint.contract_op_new', 'Ctrl+F2')">
-              <template #default="{close}">
-                <button v-for="o in newOperationItems" :key="o.id" type="button" role="menuitem" class="menu-item" :data-test="`op-new-${o.id}`" @click="close(false); openNewOperation(o.id)">{{ o.label }}</button>
-              </template>
-            </DropdownPanel>
-            <button type="button" class="btn" data-test="op-edit" :title="hotkeyHint(t, 'toolbar.hint.contract_op_edit', 'Ctrl+F7')" :disabled="!canOpEdit" @click="openEditOperation">{{ t('contract.button.edit') }}</button>
-            <button type="button" class="btn" data-test="op-delete" :title="hotkeyHint(t, 'toolbar.hint.contract_op_delete', 'Ctrl+F8')" :disabled="!canOpDelete" @click="removeOperation">{{ t('contract.button.delete') }}</button>
-            <button type="button" class="btn" data-test="op-post" :title="hotkeyHint(t, 'toolbar.hint.post', 'F9')" :disabled="!canOpPost" @click="ops.post()">{{ t('contract.button.post') }}</button>
-            <button type="button" class="btn" data-test="op-unpost" :title="hotkeyHint(t, 'toolbar.hint.unpost', 'Shift+F9')" :disabled="!canOpUnpost" @click="ops.unpost()">{{ t('contract.button.unpost') }}</button>
-            <button type="button" class="btn" data-test="op-duplicate" :title="hotkeyHint(t, 'toolbar.hint.contract_op_duplicate', 'Ctrl+F6')" :disabled="!selectedLedger" @click="duplicateOperation">{{ t('doc.duplicate') }}</button>
-            <button type="button" class="btn" data-test="op-drafts" :title="t('contract.button.drafts_hint')" :disabled="!canDrafts" @click="openDrafts">{{ t('contract.button.drafts') }}</button>
-            <button v-if="isLoan" type="button" class="btn" data-test="op-calc-payments" :title="t('contract.button.calc_payments_hint')" :disabled="!canCalcPayments"
-                    @click="openCalcPayments">{{ t('contract.button.calc_payments') }}</button>
-            <GlEntriesButton data-test="op-entries" :batch-id="selectedLedger?.ledger_batch_id ?? ''" :posted="!!selectedLedger?.posted"/>
-            <button type="button" class="btn" data-test="op-refresh" :disabled="ops.loading.value" :title="hotkeyHint(t, 'toolbar.hint.contract_op_refresh', 'Ctrl+F5')" @click="ops.refresh()">{{ t('contract.button.refresh') }}</button>
-          </div>
-
-          <div ref="opTableEl" class="table-wrap" tabindex="0" @keydown="onOpTableKeydown">
-            <table :style="opCols.tableStyle.value">
-              <colgroup>
-                <col v-for="c in opColumns" :key="c.key" :style="opCols.colStyle(c.key)">
-              </colgroup>
-              <thead>
-              <tr>
-                <th class="resizable">{{ t('doc.number') }}<span class="col-resizer" v-bind="opCols.resizerProps('number')"/></th>
-                <th class="resizable">{{ t('contract.operations.column.date_time') }}<span class="col-resizer" v-bind="opCols.resizerProps('date_time')"/></th>
-                <th class="resizable">{{ t('contract.operations.column.operation') }}<span class="col-resizer" v-bind="opCols.resizerProps('operation')"/></th>
-                <th class="resizable">{{ t('contract.operations.column.status') }}<span class="col-resizer" v-bind="opCols.resizerProps('status')"/></th>
-                <th class="resizable num">{{ t('contract.operations.column.net') }}<span class="col-resizer" v-bind="opCols.resizerProps('net')"/></th>
-                <th class="resizable">{{ t('doc.note') }}<span class="col-resizer" v-bind="opCols.resizerProps('note')"/></th>
-              </tr>
-              </thead>
-              <tbody>
-              <tr v-for="row in ops.rows.value" :key="row.id" class="operation-row" :class="{selected: row.id === opSelectedId}" :aria-selected="row.id === opSelectedId"
-                  @click="ops.select(row.id)" @dblclick="ops.select(row.id); openEditOperation()">
-                <td>{{ row.id }}</td>
-                <td>{{ row.dateTime }}</td>
-                <td>{{ row.operation }}</td>
-                <td>{{ t(row.posted ? 'contract.status.posted' : 'contract.status.not_posted') }}</td>
-                <td class="num" :class="{'amount-minus': row.sign < 0}" data-test="op-amount">{{ row.net }}</td>
-                <td :title="row.changes || undefined">{{ row.note }}</td>
-              </tr>
-              <tr v-if="ops.rows.value.length === 0 && ops.loaded.value" class="empty">
-                <td :colspan="opColumns.length">{{ t('contract.operations.empty') }}</td>
-              </tr>
-              </tbody>
-            </table>
-          </div>
-        </template>
-      </section>
-    </div>
+        <div ref="opTableEl" class="table-wrap" tabindex="0" @keydown="onOpTableKeydown">
+          <table :style="opCols.tableStyle.value">
+            <colgroup>
+              <col v-for="c in opColumns" :key="c.key" :style="opCols.colStyle(c.key)">
+            </colgroup>
+            <thead>
+            <tr>
+              <th class="resizable">{{ t('doc.number') }}<span class="col-resizer" v-bind="opCols.resizerProps('number')"/></th>
+              <th class="resizable">{{ t('contract.operations.column.date_time') }}<span class="col-resizer" v-bind="opCols.resizerProps('date_time')"/></th>
+              <th class="resizable">{{ t('contract.operations.column.operation') }}<span class="col-resizer" v-bind="opCols.resizerProps('operation')"/></th>
+              <th class="resizable">{{ t('contract.operations.column.status') }}<span class="col-resizer" v-bind="opCols.resizerProps('status')"/></th>
+              <th class="resizable num">{{ t('contract.operations.column.net') }}<span class="col-resizer" v-bind="opCols.resizerProps('net')"/></th>
+              <th class="resizable">{{ t('doc.note') }}<span class="col-resizer" v-bind="opCols.resizerProps('note')"/></th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr v-for="row in ops.rows.value" :key="row.id" class="operation-row" :class="{selected: row.id === opSelectedId}" :aria-selected="row.id === opSelectedId"
+                @click="ops.select(row.id)" @dblclick="ops.select(row.id); openEditOperation()">
+              <td>{{ row.id }}</td>
+              <td>{{ row.dateTime }}</td>
+              <td>{{ row.operation }}</td>
+              <td>{{ t(row.posted ? 'contract.status.posted' : 'contract.status.not_posted') }}</td>
+              <td class="num" :class="{'amount-minus': row.sign < 0}" data-test="op-amount">{{ row.net }}</td>
+              <td :title="row.changes || undefined">{{ row.note }}</td>
+            </tr>
+            <tr v-if="ops.rows.value.length === 0 && ops.loaded.value" class="empty">
+              <td :colspan="opColumns.length">{{ t('contract.operations.empty') }}</td>
+            </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+    </DocSplit>
 
     <ContractEditDialog v-if="editor" :contract="editor.contract" :kind="editor.kind" @close="closeEditor" @saved="onEditorSaved" @amend="onEditorAmend"/>
     <template v-if="opEditor && selected">
@@ -509,32 +496,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
   </div>
 </template>
 
+<style scoped src="../docform/docList.css"></style>
+
 <style scoped>
-.contracts { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px; }
-.split { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.split.dragging { user-select: none; cursor: row-resize; }
-.part { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; }
-.top { flex: 0 0 50%; }
-.bottom { flex: 1 1 0; min-height: 160px; }
-.splitter { flex: none; height: 8px; cursor: row-resize; touch-action: none; background: linear-gradient(var(--border), var(--border)) center / 100% 1px no-repeat; }
-.splitter:hover, .splitter:focus-visible, .dragging .splitter { background-color: var(--hover); }
-.caption { align-self: center; font-weight: 600; }
-.hint { margin: 0; padding: 8px 0; color: var(--text-disabled); }
-.filter { display: flex; flex-wrap: wrap; gap: 12px; }
-.filter > label, .filter > .field { display: flex; flex-direction: column; gap: 2px; }
-.filter > .field { min-width: 200px; }
-.bar { display: flex; flex-wrap: wrap; gap: 8px; }
-.table-wrap { flex: 1; min-height: 0; }
-.menu-item { padding: 3px 12px; color: inherit; font: inherit; text-align: left; background: transparent; border: none; white-space: nowrap; cursor: pointer; }
-.menu-item:hover:not(:disabled), .menu-item:focus { background: var(--hover); outline: none; }
-table { table-layout: fixed; border-collapse: collapse; }
-th, td { padding: 3px 8px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
-th { position: sticky; top: 0; background: var(--chrome-bg); }
-.num { text-align: right; font-variant-numeric: tabular-nums; }
 .negative { color: var(--danger); }
 /* Суммы операций: уменьшающие остаток договора сдвинуты влево от остальных - положительные и отрицательные стоят в разных визуальных столбцах */
 .amount-minus { padding-right: 4.5em; }
-tbody tr { cursor: default; }
-tbody tr.selected { background: var(--hover); }
-tbody tr.empty td { color: var(--text-disabled); text-align: center; }
 </style>
