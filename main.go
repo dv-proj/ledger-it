@@ -155,6 +155,7 @@ func main() {
 		},
 		OnStartup:     app.startup,
 		OnBeforeClose: app.beforeClose,
+		OnShutdown:    app.shutdown,
 		Bind: []any{
 			app,
 		},

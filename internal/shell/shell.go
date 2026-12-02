@@ -256,24 +256,17 @@ func (s *Shell) SetLanguage(lang i18n.Lang) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state.Language = lang
-	s.persistLocked()
 	return nil
 }
 
-// SetTheme переключает тему оформления; неизвестное значение - ошибка. Если состояние
-// сохранить не удалось, тема в памяти возвращается к прежней.
+// SetTheme переключает тему оформления; неизвестное значение - ошибка.
 func (s *Shell) SetTheme(theme string) error {
 	if !appstate.ValidTheme(theme) {
 		return fmt.Errorf("unknown theme %q", theme)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	prev := s.state.Theme
 	s.state.Theme = theme
-	if err := s.store.Save(s.state); err != nil {
-		s.state.Theme = prev
-		return fmt.Errorf("save theme: %w", err)
-	}
 	return nil
 }
 
@@ -286,7 +279,6 @@ func (s *Shell) SetWAL(ctx context.Context, enabled bool) error {
 		return fmt.Errorf("set WAL mode: %w", err)
 	}
 	s.state.WAL = enabled
-	s.persistLocked()
 	return nil
 }
 
@@ -348,7 +340,6 @@ func (s *Shell) opened(ctx context.Context, path database.Path) {
 	} else {
 		s.dbTitle = st.Title
 	}
-	s.persistLocked()
 }
 
 // Settings возвращает настройки открытой БД.
@@ -881,7 +872,6 @@ func (s *Shell) closeLocked() error {
 	}
 	s.state.DBPath = ""
 	s.dbTitle = ""
-	s.persistLocked()
 	return nil
 }
 
@@ -903,7 +893,6 @@ func (s *Shell) openLastDatabase(ctx context.Context) error {
 		s.log.Error("failed to open the last database", "path", path, "err", err)
 		s.startupError = fmt.Sprintf("open database %q: %v", path, err)
 		s.state.DBPath = ""
-		s.persistLocked()
 		return err
 	}
 	s.opened(ctx, path)
@@ -923,7 +912,6 @@ func (s *Shell) SaveWindow(key appstate.WindowKey, w appstate.Window) {
 		w.HasPosition = true
 	}
 	s.state.Windows[key] = w
-	s.persistLocked()
 }
 
 // DialogBounds возвращает сохраненные положение и размер диалога; HasBounds=false, если ничего не сохранено.
@@ -937,7 +925,7 @@ func (s *Shell) DialogBounds(key string) appstate.DialogBounds {
 }
 
 // SaveDialogBounds запоминает положение и размер диалога между запусками. Пустой ключ и
-// неположительный размер - ошибка; при ошибке записи состояние в памяти откатывается.
+// неположительный размер - ошибка.
 func (s *Shell) SaveDialogBounds(key string, b appstate.DialogBounds) error {
 	if key == "" {
 		return errors.New("dialog key is empty")
@@ -950,17 +938,8 @@ func (s *Shell) SaveDialogBounds(key string, b appstate.DialogBounds) error {
 	if s.state.Dialogs == nil {
 		s.state.Dialogs = map[string]appstate.DialogBounds{}
 	}
-	prev, had := s.state.Dialogs[key]
 	b.HasBounds = true
 	s.state.Dialogs[key] = b
-	if err := s.store.Save(s.state); err != nil {
-		if had {
-			s.state.Dialogs[key] = prev
-		} else {
-			delete(s.state.Dialogs, key)
-		}
-		return fmt.Errorf("save dialog bounds: %w", err)
-	}
 	return nil
 }
 
@@ -976,8 +955,7 @@ func (s *Shell) ColumnWidths(table string) map[string]int {
 }
 
 // SaveColumnWidths запоминает ширины столбцов таблицы между запусками. Пустой ключ таблицы и
-// неположительная ширина - ошибка; пустая карта удаляет запись; при ошибке записи
-// состояние в памяти откатывается.
+// неположительная ширина - ошибка; пустая карта удаляет запись.
 func (s *Shell) SaveColumnWidths(table string, widths map[string]int) error {
 	if table == "" {
 		return errors.New("table key is empty")
@@ -992,7 +970,6 @@ func (s *Shell) SaveColumnWidths(table string, widths map[string]int) error {
 	if s.state.Columns == nil {
 		s.state.Columns = map[string]map[string]int{}
 	}
-	prev, had := s.state.Columns[table]
 	if len(widths) == 0 {
 		delete(s.state.Columns, table)
 	} else {
@@ -1001,14 +978,6 @@ func (s *Shell) SaveColumnWidths(table string, widths map[string]int) error {
 			cp[k] = w
 		}
 		s.state.Columns[table] = cp
-	}
-	if err := s.store.Save(s.state); err != nil {
-		if had {
-			s.state.Columns[table] = prev
-		} else {
-			delete(s.state.Columns, table)
-		}
-		return fmt.Errorf("save column widths: %w", err)
 	}
 	return nil
 }
@@ -1023,7 +992,7 @@ func (s *Shell) OpenTabs() appstate.OpenTabs {
 }
 
 // SaveOpenTabs запоминает открытые вкладки между запусками. Пустой id - ошибка; повторы
-// и неизвестная активная вкладка нормализуются; при ошибке записи состояние в памяти откатывается.
+// и неизвестная активная вкладка нормализуются.
 func (s *Shell) SaveOpenTabs(t appstate.OpenTabs) error {
 	for _, id := range t.IDs {
 		if id == "" {
@@ -1033,12 +1002,7 @@ func (s *Shell) SaveOpenTabs(t appstate.OpenTabs) error {
 	t = t.Normalise()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	prev := s.state.Tabs
 	s.state.Tabs = t
-	if err := s.store.Save(s.state); err != nil {
-		s.state.Tabs = prev
-		return fmt.Errorf("save open tabs: %w", err)
-	}
 	return nil
 }
 
@@ -1054,7 +1018,7 @@ func (s *Shell) OpenAsTab() map[string]bool {
 }
 
 // SetOpenAsTab запоминает, открывать ли справочник kind вкладкой (true) или диалогом (false, умолчание).
-// Пустой ключ - ошибка; при ошибке записи состояние в памяти откатывается.
+// Пустой ключ - ошибка.
 func (s *Shell) SetOpenAsTab(kind string, asTab bool) error {
 	if kind == "" {
 		return errors.New("reference key is empty")
@@ -1064,29 +1028,22 @@ func (s *Shell) SetOpenAsTab(kind string, asTab bool) error {
 	if s.state.OpenAsTab == nil {
 		s.state.OpenAsTab = map[string]bool{}
 	}
-	prev, had := s.state.OpenAsTab[kind]
 	if asTab {
 		s.state.OpenAsTab[kind] = true
 	} else {
 		delete(s.state.OpenAsTab, kind)
 	}
-	if err := s.store.Save(s.state); err != nil {
-		if had {
-			s.state.OpenAsTab[kind] = prev
-		} else {
-			delete(s.state.OpenAsTab, kind)
-		}
-		return fmt.Errorf("save open as tab: %w", err)
-	}
 	return nil
 }
 
-// persistLocked сохраняет состояние; ошибка только пишется в лог, действие пользователя
-// в текущем сеансе остается в силе.
-func (s *Shell) persistLocked() {
+// SaveState записывает состояние в файл. Изменения копятся в памяти, вызывается при закрытии приложения.
+func (s *Shell) SaveState() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err := s.store.Save(s.state); err != nil {
-		s.log.Error("failed to save state", "err", err)
+		return fmt.Errorf("save state: %w", err)
 	}
+	return nil
 }
 
 // ListPurchTables возвращает закупки открытой БД по фильтру.

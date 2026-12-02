@@ -127,7 +127,7 @@ Short system lists: account kinds, operation types, inventory operation types, i
 
 ## Operations
 
-All documents work the same way: a list in a tab with filters (period, posted flag, document number and others), a document window, draft → posting → unposting if needed. Errors are shown next to the fields that need fixing; if there is any error, nothing is saved or posted.
+All documents work the same way: a list in a tab with filters (period, posted flag, document number and others), a document window, draft → posting → unposting if needed. Errors are shown next to the fields that need fixing; if there is any error, nothing is saved or posted. The filter of the GL entries tab is saved in the database and restored on the next start. A date typed into a list filter applies at once only when it is complete in the database format; shortened input (for example a single number, a day of the current month) applies on Enter or when you leave the field.
 
 ### General ledger entries
 

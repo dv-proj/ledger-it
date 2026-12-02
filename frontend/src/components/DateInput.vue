@@ -5,6 +5,7 @@ import {formatDate, parseDate} from '@/format/datetime'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import CalendarGrid from './CalendarGrid.vue'
+import {useDeferredText} from './deferredText'
 import {usePopup} from './popup'
 
 // Поле даты: текст в формате даты БД (v-model - именно текст) и выпадающий календарь.
@@ -19,6 +20,8 @@ const props = defineProps<{
   // Показывать кнопку «Очистить» (фильтры, где дата необязательна)
   clearable?: boolean
   title?: string
+  // Поле фильтра: недописанный текст не попадает в модель (см. useDeferredText)
+  deferred?: boolean
 }>()
 const model = defineModel<string>({required: true})
 
@@ -29,7 +32,13 @@ const popupEl = ref<HTMLElement | null>(null)
 const {open, style, show, hide} = usePopup(root, popupEl)
 
 const locked = computed(() => !!props.disabled || !!props.readonly)
-const selected = computed(() => parseDate(model.value, shell.dateFormat.value))
+// Текст полностью соответствует формату даты БД: его можно сразу отдавать в модель
+function isComplete(value: string): boolean {
+  const date = parseDate(value, shell.dateFormat.value)
+  return !!date && value.trim() === formatDate(date, shell.dateFormat.value)
+}
+const {draft, commit, set, onInput, onKeydown: commitOnKey} = useDeferredText(model, isComplete, () => !!props.deferred)
+const selected = computed(() => parseDate(draft.value, shell.dateFormat.value))
 
 // Курсор календаря (выбранный день с клавиатуры); показываемый месяц следует за ним
 const cursor = ref<Date>(today())
@@ -46,13 +55,13 @@ function onArrow(): void {
 }
 
 function pick(date: Date): void {
-  model.value = formatDate(date, shell.dateFormat.value)
+  set(formatDate(date, shell.dateFormat.value))
   hide()
   inputEl.value?.focus()
 }
 
 function clear(): void {
-  model.value = ''
+  set('')
   hide()
   inputEl.value?.focus()
 }
@@ -61,10 +70,12 @@ const inputEl = ref<HTMLInputElement | null>(null)
 
 // После ввода текст приводится к формату БД («20261231» -> «2026-12-31»); нечитаемый остается как есть
 function normalize(): void {
-  if (selected.value && model.value.trim()) model.value = formatDate(selected.value, shell.dateFormat.value)
+  if (selected.value && draft.value.trim()) set(formatDate(selected.value, shell.dateFormat.value))
+  else commit()
 }
 
 function onKeydown(e: KeyboardEvent): void {
+  commitOnKey(e)
   if (e.key === 'ArrowDown' && e.altKey) {
     e.preventDefault()
     openPopup()
@@ -112,9 +123,9 @@ watch(() => shell.dateFormat.value, hide)
 
 <template>
   <div ref="root" class="date-input" :class="{ invalid }">
-    <input :id="id" ref="inputEl" v-model="model" type="text" autocomplete="off" :placeholder="shell.dateFormat.value" :readonly="readonly" :disabled="disabled"
+    <input :id="id" ref="inputEl" v-model="draft" type="text" autocomplete="off" :placeholder="shell.dateFormat.value" :readonly="readonly" :disabled="disabled"
            :aria-label="ariaLabel" :aria-invalid="invalid || undefined" :aria-describedby="describedBy" :aria-expanded="open" aria-haspopup="dialog"
-           :title="title" @keydown="onKeydown" @blur="normalize">
+           :title="title" @input="onInput" @change="commit" @keydown="onKeydown" @blur="normalize">
     <button type="button" class="arrow" tabindex="-1" :aria-label="t('datepicker.open')" :title="t('datepicker.open')" :disabled="locked"
             @mousedown.prevent @click="onArrow">
       <svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>

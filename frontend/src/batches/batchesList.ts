@@ -11,10 +11,12 @@ import {batchDuplicateInput, duplicateNote, runDuplicate} from '@/docform/duplic
 import {isBoundValid} from '@/rates/filter'
 import {t, type MessageKey, useI18n} from '@/i18n'
 import {defaultDateRange} from '@/rates/defaultRange'
+import {createParamsSaver, loadReportParams} from '@/reports/reportParams'
 import {useShell} from '@/shell/store'
 import {accountOptions, findByCode} from './accounts'
 import {useBatchCollapse} from './collapse'
 import {type BatchFilter, EMPTY_BATCH_FILTER, toBatchRequest} from './filter'
+import {applyBatchFilterCodes, BATCH_FILTER_PARAMS, toBatchFilterCodes} from './filterParams'
 import {batchKey, batchRows, type TreeRow} from './rows'
 import {violationText, type ViolationContext} from './violationText'
 import {reformatFilterDatesOnFormatChange} from '@/docform/filterDates'
@@ -22,14 +24,19 @@ import {reformatFilterDatesOnFormatChange} from '@/docform/filterDates'
 // Пауза после правки фильтра перед повторным запросом
 export const BATCH_FILTER_DEBOUNCE_MS = 250
 
-// Фильтр живет вместе с приложением (как состояние свертывания) и сбрасывается при смене БД
+// Фильтр живет вместе с приложением, сохраняется в БД (report_params) и при смене БД заполняется заново
 const emptyFilter = (): BatchFilter => ({...EMPTY_BATCH_FILTER, operationIds: []})
 const filter = reactive<BatchFilter>(emptyFilter())
-let rangeSet = false
+// Фильтр заполнен (по умолчанию, затем сохраненным) для открытой БД; поколение отличает загрузку до смены БД
+let filterLoaded = false
+let generation = 0
+const saver = createParamsSaver(BATCH_FILTER_PARAMS, (err) => useDialogs().showError(err))
 
 export function resetBatchFilter(): void {
+  saver.reset()
   Object.assign(filter, emptyFilter())
-  rangeSet = false
+  filterLoaded = false
+  generation++
 }
 
 watch(useShell().dbPath, resetBatchFilter)
@@ -142,14 +149,33 @@ export function useBatchesList() {
     await Promise.all([loadAccounts(), loadAnalyticSets(), reload(preferId)])
   }
 
-  // При первом открытии даты фильтра - в пределах года от текущей (пользователь может их очистить или изменить)
+  // Коды фильтра для сохранения; undefined - введенное не читается (не сохраняется)
+  const filterCodes = () => toBatchFilterCodes(filter, shell.dateFormat.value, shell.timeFormat.value,
+    filter.account.trim() === '' ? '' : filterAccount.value?.id, filter.analyticSet.trim() === '' ? '' : filterAnalyticSet.value?.id)
+
+  // При первом открытии в БД даты фильтра - в пределах года от текущей, поверх - сохраненный фильтр
   async function init(now: Date = new Date()): Promise<void> {
-    if (!rangeSet) {
-      Object.assign(filter, defaultDateRange(now, shell.dateFormat.value))
-      rangeSet = true
+    const gen = generation
+    const readSaved = async (): Promise<Record<string, unknown>> => {
+      if (filterLoaded) return {}
+      try {
+        return await loadReportParams(BATCH_FILTER_PARAMS)
+      } catch (err) {
+        dialogs.showError(err)
+        return {}
+      }
     }
     // загрузка счетов и наборов аналитик нужна до запроса: по ним определяются id фильтра
-    await Promise.all([loadAccounts(), loadAnalyticSets(), loadOperations()])
+    const [saved] = await Promise.all([readSaved(), loadAccounts(), loadAnalyticSets(), loadOperations()])
+    if (gen !== generation) return
+    if (!filterLoaded) {
+      Object.assign(filter, defaultDateRange(now, shell.dateFormat.value))
+      applyBatchFilterCodes(filter, saved, shell.dateFormat.value, shell.timeFormat.value,
+        (id) => options.value.find((o) => o.id === id)?.code, (id) => analyticSetOpts.value.find((o) => o.id === id)?.code)
+      const codes = filterCodes()
+      if (codes) saver.remember(codes)
+      filterLoaded = true
+    }
     await reload()
   }
 
@@ -168,7 +194,6 @@ export function useBatchesList() {
     await reload(id)
     if (selectedKey.value === batchKey(id)) return
     Object.assign(filter, emptyFilter())
-    rangeSet = true
     await reload(id)
   }
 
@@ -281,13 +306,20 @@ export function useBatchesList() {
     }, {showViolations, showError: (err) => dialogs.showError(err), reload: (id) => reload(id)})
   }
 
-  // Правка фильтра перезапрашивает список с небольшой задержкой
+  // Правка фильтра сохраняется и перезапрашивает список с небольшой задержкой
   watch(filter, () => {
+    const codes = filterLoaded ? filterCodes() : undefined
+    if (codes) saver.schedule(codes)
     clearTimeout(timer)
     if (JSON.stringify(filter) === loadedKey) return
     timer = setTimeout(() => void reload(), BATCH_FILTER_DEBOUNCE_MS)
   })
-  onScopeDispose(() => clearTimeout(timer))
+  // Закрытие вкладки сохраняет отложенную правку фильтра, если БД та же
+  const openedDb = shell.dbPath.value
+  onScopeDispose(() => {
+    clearTimeout(timer)
+    if (shell.dbPath.value === openedDb) saver.flush()
+  })
 
   return {
     filter, batches, accounts, analyticSets, operations, options, analyticSetOpts, rows, selectedKey, selectedRow, selected, loading, loaded, violationsView,
