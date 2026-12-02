@@ -246,7 +246,7 @@ func TestLocationAccountLockedByStock(t *testing.T) {
 		t.Errorf("account = %d, want %d", got, goods)
 	}
 	// Без остатков счет снова меняется.
-	if err := env.execStock(`DELETE FROM item_stocks WHERE location_id = ?`, int64(l.ID)); err != nil {
+	if err := env.exec(`DELETE FROM item_stocks WHERE location_id = ?`, int64(l.ID)); err != nil {
 		t.Fatal(err)
 	}
 	if _, vs, err := env.svc.UpdateLocation(env.ctx, l.ID, ledger.LocationInput{Code: "WH2", Name: "Renamed",

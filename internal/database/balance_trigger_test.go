@@ -17,9 +17,6 @@ func (e *testEnv) assertBalancesRecounted(step string) {
 	if r := e.recountBalances(ledger.RecountCheck); len(r.Diffs) != 0 {
 		e.t.Fatalf("%s: balances differ from the posted history: %v", step, balanceDiffs(r))
 	}
-	if n := e.queryInt(`SELECT count(*) FROM ledger_balance_bypass`); n != 0 {
-		e.t.Fatalf("%s: balance bypass rows left = %d", step, n)
-	}
 }
 
 // Остатки ведут триггеры: после случайных проведений, снятий проведения и объединения счетов (перенос проведенных
@@ -87,39 +84,6 @@ func TestBalanceTriggersFollowPostedHistory(t *testing.T) {
 	}
 }
 
-// Прямая правка остатка отклоняется с id счета; обход для кода работает только внутри транзакции.
-func TestBalanceDirectUpdateRejected(t *testing.T) {
-	env := accountEnv(t)
-	cash := env.accountID(cCash)
-	before := env.balance(cCash)
-	err := env.exec(`UPDATE ledger_accounts SET balance = balance + 1 WHERE id = ?`, int64(cash))
-	if want := "cannot change the balance of account " + strconv.FormatInt(int64(cash), 10); err == nil ||
-		!strings.Contains(err.Error(), want) {
-		t.Fatalf("err = %v, want %q", err, want)
-	}
-	if env.balance(cCash) != before {
-		t.Fatal("balance changed")
-	}
-	if err = env.execBalance(`UPDATE ledger_accounts SET balance = balance + 1 WHERE id = ?`, int64(cash)); err != nil {
-		t.Fatalf("update under the bypass: %v", err)
-	}
-	if env.balance(cCash) != before+1 {
-		t.Fatal("balance not changed under the bypass")
-	}
-	// Строка обхода, оставленная в транзакции, не дает ее зафиксировать.
-	tx, err := env.svc.DB().BeginTx(env.ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.ExecContext(env.ctx, `INSERT INTO ledger_balance_bypass (id) VALUES ('manual')`); err != nil {
-		t.Fatal(err)
-	}
-	if err = tx.Commit(); err == nil {
-		t.Fatal("commit with a left balance bypass row must fail")
-	}
-}
-
 // Переполнение остатка при проведении и снятии проведения - ledger.ErrAmountOverflow с id счета; ничего не меняется.
 func TestBalanceOverflow(t *testing.T) {
 	env := accountEnv(t)
@@ -139,18 +103,18 @@ func TestBalanceOverflow(t *testing.T) {
 			t.Errorf("%s: database changed", name)
 		}
 	}
-	if err := env.execBalance(`UPDATE ledger_accounts SET balance = ? WHERE id = ?`, int64(math.MaxInt64-4), int64(cash)); err != nil {
+	if err := env.exec(`UPDATE ledger_accounts SET balance = ? WHERE id = ?`, int64(math.MaxInt64-4), int64(cash)); err != nil {
 		t.Fatal(err)
 	}
 	check("post", func() ([]ledger.Violation, error) {
 		_, vs, err := env.svc.PostBatch(env.ctx, id)
 		return vs, err
 	})
-	if err := env.execBalance(`UPDATE ledger_accounts SET balance = 0 WHERE id = ?`, int64(cash)); err != nil {
+	if err := env.exec(`UPDATE ledger_accounts SET balance = 0 WHERE id = ?`, int64(cash)); err != nil {
 		t.Fatal(err)
 	}
 	env.post(id)
-	if err := env.execBalance(`UPDATE ledger_accounts SET balance = ? WHERE id = ?`, int64(math.MinInt64+4), int64(cash)); err != nil {
+	if err := env.exec(`UPDATE ledger_accounts SET balance = ? WHERE id = ?`, int64(math.MinInt64+4), int64(cash)); err != nil {
 		t.Fatal(err)
 	}
 	check("unpost", func() ([]ledger.Violation, error) {
@@ -203,32 +167,9 @@ func TestMigrationBalanceTriggers(t *testing.T) {
 	if got := env.queryStr(balancesQ); got != balances {
 		t.Errorf("balances = %s, want %s", got, balances)
 	}
-	if err = env.exec(`UPDATE ledger_accounts SET balance = balance + 1`); err == nil {
-		t.Error("direct balance update must fail after the migration")
-	}
 	before := env.balance(cCash)
 	env.post(env.newBatch(env.line(cCash, 7), env.line(cChecking, -7)))
 	if got := env.balance(cCash); got != before+7 {
 		t.Errorf("cash balance = %d, want %d", got, before+7)
-	}
-}
-
-// После отказа проведения (переполнение) строка обхода не остается и защита остатка действует.
-func TestBalanceBypassNotLeftAfterFailure(t *testing.T) {
-	env := accountEnv(t)
-	cash := env.accountID(cCash)
-	if err := env.execBalance(`UPDATE ledger_accounts SET balance = ? WHERE id = ?`, int64(math.MaxInt64), int64(cash)); err != nil {
-		t.Fatal(err)
-	}
-	id := env.newBatch(env.line(cCash, 1), env.line(cChecking, -1))
-	if _, _, err := env.svc.PostBatch(env.ctx, id); !errors.Is(err, ledger.ErrAmountOverflow) {
-		t.Fatalf("err = %v, want an overflow", err)
-	}
-	if n := env.queryInt(`SELECT count(*) FROM ledger_balance_bypass`); n != 0 {
-		t.Fatalf("bypass rows = %d", n)
-	}
-	err := env.exec(`UPDATE ledger_accounts SET balance = 0 WHERE id = ?`, int64(cash))
-	if err == nil {
-		t.Fatal("direct update must fail after a failed posting")
 	}
 }

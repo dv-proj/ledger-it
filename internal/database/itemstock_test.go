@@ -94,7 +94,7 @@ func TestListItemStocksLocationWithoutAccount(t *testing.T) {
 	env := itemEnv(t)
 	pen := env.goods(env.createGroup("G").ID, "Pen")
 	main := env.mainLocation()
-	if err := env.execStock(`INSERT INTO item_stocks (item_id, location_id, qty, amount) VALUES (?, ?, 1, 0)`,
+	if err := env.exec(`INSERT INTO item_stocks (item_id, location_id, qty, amount) VALUES (?, ?, 1, 0)`,
 		int64(pen.ID), int64(main)); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestListItemStocksByLots(t *testing.T) {
 	lot4 := env.insertID(`INSERT INTO item_lot (item_id, ledger_batch_id) VALUES (?, ?)`,
 		env.itemA, env.b2)
 	for _, r := range [][3]int64{{env.lotA, 2, 20}, {lot3, 3, 33}, {lot4, 4, 44}, {0, 1, 5}} {
-		if err := env.execStock(`INSERT INTO item_stocks (item_id, location_id, item_lot_id, qty, amount) VALUES (?, ?, ?, ?, ?)`,
+		if err := env.exec(`INSERT INTO item_stocks (item_id, location_id, item_lot_id, qty, amount) VALUES (?, ?, ?, ?, ?)`,
 			env.itemA, int64(main), r[0], r[1], r[2]); err != nil {
 			t.Fatal(err)
 		}

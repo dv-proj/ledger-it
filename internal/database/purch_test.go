@@ -684,7 +684,7 @@ func TestUnpostPurch(t *testing.T) {
 	}
 
 	// Товар уже списан - отмена невозможна, ничего не меняется.
-	if err := env.execStock(`UPDATE item_stocks SET qty = 0, amount = 0`); err != nil {
+	if err := env.exec(`UPDATE item_stocks SET qty = 0, amount = 0`); err != nil {
 		t.Fatal(err)
 	}
 	before := env.docDump()

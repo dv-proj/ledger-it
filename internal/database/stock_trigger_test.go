@@ -11,31 +11,29 @@ import (
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
-// execStock выполняет запрос в отдельной транзакции при обходе защиты остатков номенклатуры (прямая правка
-// item_stocks; смена признака проведения при обходе остатков не меняет).
-func (e *testEnv) execStock(q string, args ...any) error {
-	e.t.Helper()
-	tx, err := e.svc.DB().BeginTx(e.ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }() // после Commit ничего не делает
-	if err = withStockBypass(e.ctx, tx, func() error {
-		_, xerr := tx.ExecContext(e.ctx, q, args...)
-		return xerr
-	}); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-// setPostedWithoutStocks помечает операцию проведенной напрямую в БД при обходе остатков номенклатуры: триггер
-// проведения остатки не меняет (история расходится с остатками).
+// setPostedWithoutStocks помечает операцию проведенной напрямую в БД, временно удалив триггер
+// ledger_batch_posted_stock (остатки номенклатуры не меняются, история расходится с остатками). Триггер
+// восстанавливается по его тексту из sqlite_master в той же транзакции.
 func (e *testEnv) setPostedWithoutStocks(id ledger.BatchID) {
 	e.t.Helper()
-	if err := e.execStock(`UPDATE ledger_batch SET posted = 1 WHERE id = ?`, int64(id)); err != nil {
-		e.t.Fatalf("set posted without stocks: %v", err)
-	}
+	e.inTx(func(tx *sql.Tx) {
+		var ddl string
+		if err := tx.QueryRowContext(e.ctx, `SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'ledger_batch_posted_stock'`).Scan(&ddl); err != nil {
+			e.t.Fatalf("read stock trigger: %v", err)
+		}
+		for _, q := range []struct {
+			sql  string
+			args []any
+		}{
+			{`DROP TRIGGER ledger_batch_posted_stock`, nil},
+			{`UPDATE ledger_batch SET posted = 1 WHERE id = ?`, []any{int64(id)}},
+			{ddl, nil},
+		} {
+			if _, err := tx.ExecContext(e.ctx, q.sql, q.args...); err != nil {
+				e.t.Fatalf("set posted without stocks: %v", err)
+			}
+		}
+	})
 }
 
 // allStocks возвращает все строки item_stocks с партией одной строкой.
@@ -46,7 +44,7 @@ func (e *testEnv) allStocks() string {
 }
 
 // assertStocksRecounted проверяет, что остатки номенклатуры совпадают с пересчетом по проведенной истории, строк
-// партий с нулевым остатком нет и строки обхода не остались.
+// партий с нулевым остатком нет.
 func (e *testEnv) assertStocksRecounted(step string) {
 	e.t.Helper()
 	if r := e.recountStocks(ledger.RecountCheck); len(r.Diffs) != 0 {
@@ -54,9 +52,6 @@ func (e *testEnv) assertStocksRecounted(step string) {
 	}
 	if n := e.queryInt(`SELECT count(*) FROM item_stocks WHERE item_lot_id <> 0 AND qty = 0 AND amount = 0`); n != 0 {
 		e.t.Fatalf("%s: zero lot rows = %d", step, n)
-	}
-	if n := e.queryInt(`SELECT count(*) FROM item_stocks_bypass`); n != 0 {
-		e.t.Fatalf("%s: stock bypass rows left = %d", step, n)
 	}
 }
 
@@ -201,51 +196,8 @@ func TestStockTriggersFollowPostedHistory(t *testing.T) {
 	}
 }
 
-// Прямая правка item_stocks (вставка, изменение, удаление) отклоняется с id номенклатуры и места; обход для кода
-// работает только внутри транзакции.
-func TestStockDirectChangeRejected(t *testing.T) {
-	env := newStockEnv(t)
-	pen, main := int64(env.pen.ID), int64(env.main)
-	want := "cannot change the stock of item " + itoa(pen) + " in location " + itoa(main) + " directly"
-	if err := env.exec(`INSERT INTO item_stocks (item_id, location_id, qty, amount) VALUES (?, ?, 1, 1)`, pen, main); err == nil ||
-		!strings.Contains(err.Error(), want) {
-		t.Errorf("insert: err = %v, want %q", err, want)
-	}
-	env.post(env.newBatch(env.stockLine(cGoods, 100, env.pen.ID, env.main, 1), env.line(cChecking, -100)))
-	before := env.allStocks()
-	for _, q := range []string{
-		`UPDATE item_stocks SET qty = qty + 1 WHERE item_id = ? AND location_id = ?`,
-		`DELETE FROM item_stocks WHERE item_id = ? AND location_id = ?`,
-	} {
-		if err := env.exec(q, pen, main); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: err = %v, want %q", q, err, want)
-		}
-	}
-	if env.allStocks() != before {
-		t.Fatal("stocks changed")
-	}
-	if err := env.execStock(`UPDATE item_stocks SET qty = qty + 1 WHERE item_id = ? AND location_id = ?`, pen, main); err != nil {
-		t.Fatalf("update under the bypass: %v", err)
-	}
-	if got := env.stockRow(env.pen.ID, env.main, "USD"); got != "2/100" {
-		t.Errorf("stock under the bypass = %s, want 2/100", got)
-	}
-	// Строка обхода, оставленная в транзакции, не дает ее зафиксировать.
-	tx, err := env.svc.DB().BeginTx(env.ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.ExecContext(env.ctx, `INSERT INTO item_stocks_bypass (id) VALUES ('manual')`); err != nil {
-		t.Fatal(err)
-	}
-	if err = tx.Commit(); err == nil {
-		t.Fatal("commit with a left stock bypass row must fail")
-	}
-}
-
 // Нарушение сообщается по первому недопустимому ключу (по возрастанию ключа); допустимый расход партии в той же
-// операции не мешает. После отказа строка обхода не остается и защита остатков действует.
+// операции не мешает.
 func TestStockViolationKeyOrder(t *testing.T) {
 	env := newFIFOEnv(t)
 	in := env.receipt(fifoDay(1), 5, 500)
@@ -275,12 +227,6 @@ func TestStockViolationKeyOrder(t *testing.T) {
 	if env.allStocks() != before {
 		t.Error("rejected posting changed stocks")
 	}
-	if n := env.queryInt(`SELECT count(*) FROM item_stocks_bypass`); n != 0 {
-		t.Fatalf("bypass rows = %d", n)
-	}
-	if err = env.exec(`DELETE FROM item_stocks`); err == nil {
-		t.Fatal("direct delete must fail after a failed posting")
-	}
 }
 
 // Снять или поставить счет проведенной проводки-ТМЦ нельзя даже при обходе защиты автоматических операций: это
@@ -300,8 +246,7 @@ func TestStockLineAccountCannotBeCleared(t *testing.T) {
 	})
 }
 
-// Миграция 42 на БД версии 41 с проведенными данными: остатки не меняются, после нее остатки ведут триггеры, прямая
-// правка отклоняется.
+// Миграция 42 на БД версии 41 с проведенными данными: остатки не меняются, после нее остатки ведут триггеры.
 func TestMigrationStockTriggers(t *testing.T) {
 	env := newTestEnv(t)
 	p := env.params()
@@ -325,8 +270,8 @@ func TestMigrationStockTriggers(t *testing.T) {
 	if _, err = prov.DownTo(env.ctx, 41); err != nil {
 		t.Fatal(err)
 	}
-	if queryInt(t, db, `SELECT count(*) FROM sqlite_master WHERE name IN ('item_stocks_bypass', 'item_stocks_guard_insert',
-	  'item_stocks_guard_update', 'item_stocks_guard_delete', 'ledger_batch_posted_stock', 'ledger_trans_account_stock')`) != 0 {
+	if queryInt(t, db, `SELECT count(*) FROM sqlite_master WHERE name IN ('ledger_batch_posted_stock',
+	  'ledger_trans_account_stock')`) != 0 {
 		t.Fatal("stock triggers are left after Down")
 	}
 	// Без триггеров остаток правится напрямую (как прежде код приложения): портим и восстанавливаем.
@@ -346,7 +291,24 @@ func TestMigrationStockTriggers(t *testing.T) {
 		t.Errorf("stocks = %s, want %s", got, stocks)
 	}
 	env.assertStocksRecounted("migrated")
-	if err = env.exec(`UPDATE item_stocks SET qty = qty + 1`); err == nil {
-		t.Error("direct stock update must fail after the migration")
+}
+
+// Тип номенклатуры нельзя менять при наличии проводок проведенных операций (в любую сторону).
+func TestItemTypeLockedByPostedLines(t *testing.T) {
+	env := newStockEnv(t)
+	env.post(env.newBatch(env.stockLine(cGoods, 100, env.pen.ID, env.main, 1), env.line(cChecking, -100)))
+	want := "cannot change the type of item " + itoa(int64(env.pen.ID)) + " with posted entries"
+	if err := env.exec(`UPDATE item SET item_type_id = 'service' WHERE id = ?`, int64(env.pen.ID)); err == nil ||
+		!strings.Contains(err.Error(), want) {
+		t.Errorf("change type with posted lines: err = %v, want %q", err, want)
+	}
+	// Запись того же типа не меняет его и разрешена.
+	if err := env.exec(`UPDATE item SET item_type_id = item_type_id WHERE id = ?`, int64(env.pen.ID)); err != nil {
+		t.Errorf("same type: %v", err)
+	}
+	// Услуга без проведенных проводок: тип меняется (остатков у нее нет).
+	svc := env.createItem(ledger.ItemInput{Group: env.pen.Group.ID, Name: "Repair", Type: ledger.ItemTypeService, Unit: env.pen.Unit.ID})
+	if err := env.exec(`UPDATE item SET item_type_id = 'item' WHERE id = ?`, int64(svc.ID)); err != nil {
+		t.Errorf("change type without posted lines: %v", err)
 	}
 }

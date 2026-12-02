@@ -63,7 +63,7 @@ func TestOpenErrors(t *testing.T) {
 			}
 		}},
 		{"foreign SQLite with another application_id", func(env *testEnv) Path {
-			return foreignDB(t, env, 42)
+			return foreignDB(t, env, 43)
 		}, func(t *testing.T, err error) {
 			if !errors.Is(err, ErrForeignDatabase) {
 				t.Errorf("err = %v", err)
@@ -135,7 +135,7 @@ func TestOpenNewerVersion(t *testing.T) {
 	if verr.DBVersion != newer || verr.AppVersion != newer-3 {
 		t.Errorf("versions = %+v", verr)
 	}
-	if want := "database schema version 45 is newer than supported version 42: update the application"; verr.Error() != want {
+	if want := "database schema version 46 is newer than supported version 43: update the application"; verr.Error() != want {
 		t.Errorf("message = %q", verr.Error())
 	}
 	if !bytes.Equal(before, readFile(t, string(path))) {

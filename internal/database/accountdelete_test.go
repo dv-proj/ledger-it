@@ -669,7 +669,7 @@ func TestDeleteAccountOverflow(t *testing.T) {
 		// Проведенная проводка дает остаток удаляемого счета, остаток целевого задается напрямую: перенос проводки
 		// переносит и ее сумму.
 		env.post(env.newBatch(accLine(del, ledger.Amount(tt.balance)), env.line(cCash, ledger.Amount(-tt.balance))))
-		if err := env.execBalance(`UPDATE ledger_accounts SET balance = ? WHERE id = ?`, tt.toBalance, int64(target)); err != nil {
+		if err := env.exec(`UPDATE ledger_accounts SET balance = ? WHERE id = ?`, tt.toBalance, int64(target)); err != nil {
 			t.Fatal(err)
 		}
 		before := env.fullDump()

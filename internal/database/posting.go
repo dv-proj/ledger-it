@@ -201,28 +201,6 @@ func setPosted(ctx context.Context, tx *sql.Tx, id ledger.BatchID, posted bool) 
 	return nil, nil
 }
 
-// withBalanceBypass выполняет fn при действующем обходе защиты остатков счетов (ledger_balance_bypass, строка
-// 'manual'). Вызывать только из кода, который пишет остаток сам (пересчет остатков).
-func withBalanceBypass(ctx context.Context, tx *sql.Tx, fn func() error) error {
-	return withBypassRow(ctx, tx, "ledger_balance_bypass", "account balance", fn)
-}
-
-// withBypassRow выполняет fn при строке 'manual' в таблице обхода table (ledger_balance_bypass, item_stocks_bypass):
-// строка вставляется перед fn и удаляется после нее (в том числе при ошибке fn); фиксацию с оставшейся строкой
-// отклоняет отложенный внешний ключ таблицы. what - название защиты для текста ошибки.
-func withBypassRow(ctx context.Context, tx *sql.Tx, table, what string, fn func() error) error {
-	//nolint:gosec // таблица - константа вызывающего
-	if _, err := tx.ExecContext(ctx, `INSERT INTO `+table+` (id) VALUES ('manual')`); err != nil {
-		return fmt.Errorf("enable %s bypass: %w", what, err)
-	}
-	fnErr := fn()
-	//nolint:gosec // таблица - константа вызывающего
-	if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE id = 'manual'`); err != nil && fnErr == nil {
-		return fmt.Errorf("disable %s bypass: %w", what, err)
-	}
-	return fnErr
-}
-
 // balanceOverflowError добавляет к ошибке ledger.ErrAmountOverflow, если это переполнение остатка счета в триггерах
 // остатков (их текст 'account balance overflow', переполнение sum() - 'integer overflow') или отказ STRICT-столбца
 // принять дробное значение; иначе возвращает err как есть.

@@ -147,7 +147,7 @@ func TestItemWithStocksIsLocked(t *testing.T) {
 	if want := [][2]string{{"id", "error.item_has_stocks"}}; err != nil || !reflect.DeepEqual(violationPairs(vs), want) {
 		t.Errorf("delete with stocks: %v, %v", violationPairs(vs), err)
 	}
-	if err = env.execStock(`DELETE FROM item_stocks`); err != nil {
+	if err = env.exec(`DELETE FROM item_stocks`); err != nil {
 		t.Fatal(err)
 	}
 	if vs, err = env.svc.DeleteItem(env.ctx, it.ID); err != nil || len(vs) > 0 {

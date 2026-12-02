@@ -5,50 +5,9 @@
 -- только смена признака проведения операции: проводки проведенной операции не добавляются, не удаляются и не меняют
 -- номенклатуру, место, партию, количество и сумму (ledger_trans_posted_*), а счет переносится только на другой счет
 -- (объединение счетов; снятие или установку счета у проведенной проводки-ТМЦ запрещает ledger_trans_account_stock).
--- Прямая правка item_stocks запрещена, кроме правки при действующем обходе item_stocks_bypass (пересчет остатков).
--- Данные не меняются: остатки существующих БД уже согласованы с проводками (проверка и исправление - пересчет
--- остатков, RecountItemStocks).
-
--- Обход защиты остатков номенклатуры, отдельный от ledger_balance_bypass: обход остатков счетов не открывает правку
--- остатков номенклатуры и наоборот. Строка 'posting' живет только внутри тела триггера проведения ниже, строка
--- 'manual' - внутри транзакции кода, который пишет остатки сам (пересчет остатков); при строке 'manual' триггер
--- проведения остатки не меняет - их ведет сам этот код. Как у ledger_balance_bypass, строка не переживает фиксацию:
--- guard указывает на несуществующую строку через отложенный внешний ключ, и COMMIT с оставшейся строкой отклоняется.
-CREATE TABLE item_stocks_bypass (
-    id    TEXT NOT NULL PRIMARY KEY
-        CHECK (id IN ('posting', 'manual')),
-    guard TEXT NOT NULL DEFAULT ''
-        REFERENCES item_stocks_bypass (id) ON UPDATE RESTRICT ON DELETE RESTRICT
-        DEFERRABLE INITIALLY DEFERRED
-) STRICT;
-
--- Строки остатков меняют только триггер проведения ниже и код под обходом.
--- +goose StatementBegin
-CREATE TRIGGER item_stocks_guard_insert BEFORE INSERT ON item_stocks
-WHEN NOT EXISTS (SELECT 1 FROM item_stocks_bypass)
-BEGIN
-    SELECT RAISE(ABORT, 'cannot change the stock of item ' || NEW.item_id || ' in location ' || NEW.location_id ||
-                        ' directly');
-END;
--- +goose StatementEnd
-
--- +goose StatementBegin
-CREATE TRIGGER item_stocks_guard_update BEFORE UPDATE ON item_stocks
-WHEN NOT EXISTS (SELECT 1 FROM item_stocks_bypass)
-BEGIN
-    SELECT RAISE(ABORT, 'cannot change the stock of item ' || OLD.item_id || ' in location ' || OLD.location_id ||
-                        ' directly');
-END;
--- +goose StatementEnd
-
--- +goose StatementBegin
-CREATE TRIGGER item_stocks_guard_delete BEFORE DELETE ON item_stocks
-WHEN NOT EXISTS (SELECT 1 FROM item_stocks_bypass)
-BEGIN
-    SELECT RAISE(ABORT, 'cannot change the stock of item ' || OLD.item_id || ' in location ' || OLD.location_id ||
-                        ' directly');
-END;
--- +goose StatementEnd
+-- Прямая правка item_stocks не блокируется: расхождение с проводками находит и исправляет пересчет остатков
+-- (RecountItemStocks).
+-- Данные не меняются: остатки существующих БД уже согласованы с проводками.
 
 -- Проведение операции прибавляет к строкам остатков итоги ее проводок-ТМЦ по (номенклатура, место, партия), снятие
 -- проведения - вычитает; ключи с нулевыми итогами количества и суммы пропускаются. Нет строки - создается (отдельной
@@ -64,9 +23,7 @@ END;
 -- +goose StatementBegin
 CREATE TRIGGER ledger_batch_posted_stock AFTER UPDATE OF posted ON ledger_batch
 WHEN NEW.posted IS NOT OLD.posted
- AND NOT EXISTS (SELECT 1 FROM item_stocks_bypass WHERE id = 'manual')
 BEGIN
-    INSERT INTO item_stocks_bypass (id) VALUES ('posting');
     SELECT RAISE(ABORT, msg) FROM (
         SELECT CASE WHEN typeof(ifnull(s.qty, 0) + d.qty) <> 'integer' OR typeof(ifnull(s.amount, 0) + d.amount) <> 'integer'
                     THEN 'item stock overflow' ELSE 'item stock insufficient' END ||
@@ -113,7 +70,6 @@ BEGIN
        AND (item_id, location_id, item_lot_id) IN (
            SELECT t.item_id, t.location_id, t.item_lot_id FROM ledger_trans t
             WHERE t.ledger_batch_id = NEW.id AND t.item_lot_id IS NOT NULL);
-    DELETE FROM item_stocks_bypass WHERE id = 'posting';
 END;
 -- +goose StatementEnd
 
@@ -133,7 +89,3 @@ END;
 -- +goose Down
 DROP TRIGGER ledger_trans_account_stock;
 DROP TRIGGER ledger_batch_posted_stock;
-DROP TRIGGER item_stocks_guard_delete;
-DROP TRIGGER item_stocks_guard_update;
-DROP TRIGGER item_stocks_guard_insert;
-DROP TABLE item_stocks_bypass;

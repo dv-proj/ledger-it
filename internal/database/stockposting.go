@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"regexp"
@@ -53,13 +52,6 @@ func stockTriggerViolations(ctx context.Context, q queryer, err error, revert bo
 	default:
 		return []ledger.Violation{ledger.StockInsufficient(k, names)}, nil
 	}
-}
-
-// withStockBypass выполняет fn при действующем обходе защиты остатков номенклатуры (item_stocks_bypass, строка
-// 'manual'): fn пишет item_stocks сам, триггер проведения остатки не меняет. Вызывать только из кода, который ведет
-// остатки сам (пересчет остатков).
-func withStockBypass(ctx context.Context, tx *sql.Tx, fn func() error) error {
-	return withBypassRow(ctx, tx, "item_stocks_bypass", "item stock", fn)
 }
 
 // isCheckError сообщает, что ошибка - нарушение ограничения CHECK SQLite (по расширенному коду результата).

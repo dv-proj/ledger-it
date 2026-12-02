@@ -441,7 +441,7 @@ func TestPostStockOverflow(t *testing.T) {
 	env.post(env.newBatch(env.stockLine(cGoods, 1000, pen, main, 10), env.line(cChecking, -1000)))
 	setStock := func(qty, amount int64) {
 		t.Helper()
-		if err := env.execStock(`UPDATE item_stocks SET qty = ?, amount = ? WHERE item_id = ? AND location_id = ?`,
+		if err := env.exec(`UPDATE item_stocks SET qty = ?, amount = ? WHERE item_id = ? AND location_id = ?`,
 			qty, amount, int64(pen), int64(main)); err != nil {
 			t.Fatal(err)
 		}
@@ -631,7 +631,7 @@ func TestMakeServiceBlockedByPostedLinesWithoutStockRows(t *testing.T) {
 	env := newStockEnv(t)
 	// Проведенная строка есть, а строки остатка нет (убрана в обход приложения): запрет все равно действует.
 	env.post(env.newBatch(env.stockLine(cGoods, 100, env.pen.ID, env.main, 1), env.line(cChecking, -100)))
-	if err := env.execStock(`DELETE FROM item_stocks`); err != nil {
+	if err := env.exec(`DELETE FROM item_stocks`); err != nil {
 		t.Fatal(err)
 	}
 	in := ledger.ItemInput{Group: env.group.ID, Name: "Pen", Type: ledger.ItemTypeService, Unit: env.unitByCode("pcs")}
