@@ -27,7 +27,7 @@ describe('useMainMenu', () => {
     expect(shape(menu.value)).toEqual([
       {file: [{'db.open.group': ['db.open']}, 'db.create', 'db.close', '-', {settings: [{language: languages.map((l) => `lang.${l}`)}, {theme: ['theme.system', 'theme.light', 'theme.dark']}, 'db.wal', 'db.params']}, '-', 'app.exit']},
       {references: ['currencies.open', 'rates.open', '-', 'items.open', 'units.open', 'locations.open', 'itemLots.open', '-', 'salaryAccounts.open', '-', 'analytics.open', 'analyticValues.open', 'analyticSets.open', '-', {enums: ENUM_CODES.map((c) => `enums.${c}.open`)}]},
-      {operations: ['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open', 'periodClose.open']},
+      {operations: ['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open', 'periodClose.open', '-', 'recount.balances.open', 'recount.stocks.open']},
       {reports: ['itemStocks.open', 'accountActivity.open', 'trialBalance.open', 'incomeExpense.open', 'contractOperations.open']},
       {help: ['app.about']},
     ])
@@ -233,7 +233,7 @@ describe('useMainMenu', () => {
   it('Currency exchange item sits next to GL entries, is enabled only with an open database and opens the closable tab', async () => {
     const operations = () => (useMainMenu().value[2] as MenuItem).children as MenuItem[]
     const item = () => operations()[1] as MenuItem
-    expect(operations().map((n) => n.id)).toEqual(['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open', 'periodClose.open'])
+    expect(operations().map((n) => n.id)).toEqual(['batches.open', 'exchanges.open', 'accountMovement.open', 'invent.open', 'purch.open', 'sales.open', 'contracts.open', 'periodClose.open', 'sep.operations.recount', 'recount.balances.open', 'recount.stocks.open'])
     expect(item().label).toBe('Currency exchange')
     expect(item().enabled).toBe(false)
     setLanguage('ru_RU')

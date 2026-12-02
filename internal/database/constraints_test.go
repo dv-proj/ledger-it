@@ -46,6 +46,7 @@ func TestConstraints(t *testing.T) {
 		{"account rgt not above lft", accountInsert("z", 100, 100, 0, "z"), nil, "CHECK"},
 		{"account negative level", accountInsert("z", 100, 101, -1, "z"), nil, "CHECK"},
 		{"account code with tilde", accountInsert("a~b", 100, 101, 0, "a~b"), nil, "CHECK"},
+		{"account nonzero balance", "INSERT INTO ledger_accounts (lft, rgt, level, code, full_code, name, currency_id, account_kind_id, balance) VALUES (100, 101, 0, 'z', 'z', 'n', 'USD', 'assets', 5)", nil, "with a nonzero balance"},
 		{"account empty code", accountInsert("", 100, 101, 0, "z"), nil, "CHECK"},
 		{"account unknown currency", strings.Replace(accountInsert("z", 100, 101, 0, "z"), "'USD'", "'QQQ'", 1), nil, "FOREIGN KEY"},
 		{"account valid insert", accountInsert("z", 100, 101, 0, "z"), nil, ""},
@@ -58,7 +59,6 @@ func TestConstraints(t *testing.T) {
 			SELECT id, 1, (SELECT id FROM analytic_set LIMIT 1) FROM ledger_batch WHERE posted = 0 LIMIT 1`, nil, ""},
 		{"analytic set change in a posted line", `UPDATE ledger_trans SET analytic_set_id = NULL WHERE analytic_set_id IS NOT NULL
 			AND ledger_batch_id IN (SELECT id FROM ledger_batch WHERE posted = 1)`, nil, "posted batch"},
-		{"balance can change", "UPDATE ledger_accounts SET balance = 1050 WHERE full_code = " + q(cAssets), nil, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -158,10 +158,11 @@ func TestSchemaTriggers(t *testing.T) {
 			"invent_trans_service_update,invent_trans_sign_insert,invent_trans_sign_update,item_group_account_kind_update,"+
 			"item_group_cost_account_insert,item_group_cost_account_update,"+
 			"item_group_expense_account_insert,item_group_expense_account_update,item_group_income_account_insert,item_group_income_account_update,"+
-			"item_lot_no_update,item_stocks_service_insert,item_stocks_service_update,item_type_expensed_update,item_type_service_invent_update,"+
-			"item_type_service_update,item_type_vendor_expensed_update,ledger_accounts_virtual_update,"+
+			"item_lot_no_update,item_stocks_service_insert,item_stocks_service_update,item_type_expensed_update,item_type_posted_lines_update,item_type_service_invent_update,"+
+			"item_type_service_update,item_type_vendor_expensed_update,ledger_accounts_balance_insert,"+
+			"ledger_accounts_virtual_update,"+
 			"ledger_batch_auto_delete,ledger_batch_auto_insert,ledger_batch_auto_update,"+
-			"ledger_batch_period_closed_insert,ledger_batch_period_closed_update,ledger_trans_auto_delete,"+
+			"ledger_batch_period_closed_insert,ledger_batch_period_closed_update,ledger_trans_account_balance,ledger_trans_account_stock,ledger_trans_auto_delete,"+
 			"ledger_trans_auto_insert,ledger_trans_auto_update,ledger_trans_virtual_insert,ledger_trans_virtual_update,"+
 			"location_account_insert,location_account_locked,location_account_update,"+
 			"period_close_setting_account_kind_update,period_close_setting_kind_insert,period_close_setting_kind_update,"+

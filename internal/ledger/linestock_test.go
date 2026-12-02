@@ -1,8 +1,6 @@
 package ledger
 
 import (
-	"errors"
-	"math"
 	"reflect"
 	"testing"
 )
@@ -61,46 +59,30 @@ func TestStockLineViolations(t *testing.T) {
 	}
 }
 
-func TestStockDeltas(t *testing.T) {
+// Остатки меняет только проводка с номенклатурой-ТМЦ, местом хранения и счетом (то же условие у триггера остатков
+// ledger_batch_posted_stock).
+func TestAffectsStock(t *testing.T) {
 	service := goodsLine(0, 100, 7, 1, 2)
 	service.ItemType = ItemTypeService
 	noAccount := goodsLine(0, 100, 8, 1, 2)
 	noAccount.Account = 0
-	lines := []PostingLine{
-		goodsLine(0, 1000, 2, 1, 10), goodsLine(1, -400, 2, 1, -4), // один ключ: итог 6 / 600
-		goodsLine(2, 50, 1, 2, 1),                                // другая номенклатура, меньший id идет первым
-		onAccount(goodsLine(6, 20, 2, 1, 1), 2),                  // тот же товар и место: ключ без счета
-		goodsLine(3, 70, 2, 2, 0),                                // переоценка в другом месте
-		goodsLine(4, 300, 3, 1, 3), goodsLine(5, -300, 3, 1, -3), // итог 0 / 0 - пропускается
-		service, noAccount, {Account: 1, Amount: 9}, // не меняют остатков
+	noLocation := goodsLine(0, 100, 8, 0, 2)
+	tests := []struct {
+		name string
+		line PostingLine
+		want bool
+	}{
+		{"goods", goodsLine(0, 1000, 2, 1, 10), true},
+		{"revaluation", goodsLine(0, 70, 2, 2, 0), true},
+		{"service", service, false},
+		{"no account", noAccount, false},
+		{"no location", noLocation, false},
+		{"no item", PostingLine{Account: 1, Amount: 9}, false},
 	}
-	want := []StockDelta{
-		{StockKey{1, 2}, 1, 50},
-		{StockKey{2, 1}, 7, 620},
-		{StockKey{2, 2}, 0, 70},
-	}
-	got, err := StockDeltas(lines, false)
-	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("deltas = %+v, err = %v, want %+v", got, err, want)
-	}
-	// Снятие проведения - те же итоги с обратным знаком.
-	rev, err := StockDeltas(lines, true)
-	if err != nil || len(rev) != 3 || rev[1].Qty != -7 || rev[1].Amount != -620 || rev[2].Amount != -70 {
-		t.Errorf("reverted deltas = %+v, err = %v", rev, err)
-	}
-	if got, _ = StockDeltas(nil, false); len(got) != 0 {
-		t.Errorf("deltas of nothing = %+v", got)
-	}
-}
-
-func TestStockDeltasOverflow(t *testing.T) {
-	_, err := StockDeltas([]PostingLine{goodsLine(0, 1, 1, 1, math.MaxInt64), goodsLine(1, 1, 1, 1, 1)}, false)
-	if !errors.Is(err, ErrAmountOverflow) {
-		t.Errorf("qty overflow: err = %v", err)
-	}
-	_, err = StockDeltas([]PostingLine{goodsLine(0, math.MinInt64, 1, 1, -1)}, true)
-	if !errors.Is(err, ErrAmountOverflow) {
-		t.Errorf("negation overflow: err = %v", err)
+	for _, tt := range tests {
+		if got := tt.line.AffectsStock(); got != tt.want {
+			t.Errorf("%s: AffectsStock = %v, want %v", tt.name, got, tt.want)
+		}
 	}
 }
 

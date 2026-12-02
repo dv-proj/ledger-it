@@ -13,13 +13,14 @@ import CurrenciesDialog from '@/currencies/CurrenciesDialog.vue'
 import ItemsDialog from '@/items/ItemsDialog.vue'
 import ItemLotPickDialog from '@/itemlots/ItemLotPickDialog.vue'
 import LocationsDialog from '@/locations/LocationsDialog.vue'
+import RecountDialog from '@/recount/RecountDialog.vue'
 import RatesDialog from '@/rates/RatesDialog.vue'
 import SalaryAccountsDialog from '@/salaryaccounts/SalaryAccountsDialog.vue'
 import UnitsDialog from '@/units/UnitsDialog.vue'
 import SettingsDialog from './SettingsDialog.vue'
 import {useDialogs} from './store'
 
-const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, currenciesOpen, locationsOpen, unitsOpen, itemsOpen, salaryAccountsOpen, analyticsOpen, analyticValuesOpen, analyticSetsOpen, enumCode, pickers, finishPick, closeMessage, answerConfirm, closeAbout, closeCreateDatabase, closeSettings, closeRates, closeCurrencies, closeLocations, closeUnits, closeItems, closeSalaryAccounts, closeAnalytics, closeAnalyticValues, closeAnalyticSets, closeEnum} = useDialogs()
+const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, currenciesOpen, locationsOpen, unitsOpen, itemsOpen, salaryAccountsOpen, analyticsOpen, analyticValuesOpen, analyticSetsOpen, enumCode, recountPreset, pickers, finishPick, closeMessage, answerConfirm, closeAbout, closeCreateDatabase, closeSettings, closeRates, closeCurrencies, closeLocations, closeUnits, closeItems, closeSalaryAccounts, closeAnalytics, closeAnalyticValues, closeAnalyticSets, closeEnum, closeRecount} = useDialogs()
 </script>
 
 <template>
@@ -37,6 +38,7 @@ const {message, confirm, aboutOpen, createDbOpen, settingsOpen, ratesOpen, curre
   <AnalyticSetsDialog v-if="analyticSetsOpen" @close="closeAnalyticSets"/>
   <!-- Ключ - код: смена перечисления открывает окно заново -->
   <EnumItemsDialog v-if="enumCode" :key="enumCode" :code="enumCode" @close="closeEnum"/>
+  <RecountDialog v-if="recountPreset" :preset="recountPreset" @close="closeRecount"/>
   <!-- Окна справочников в режиме выбора: отдельный слой после остальных окон, чтобы показываться поверх вызвавшего их диалога -->
   <template v-for="p in pickers" :key="p.key">
     <UnitsDialog v-if="p.kind === 'units'" pick-mode @pick="finishPick(p.key, $event)" @close="finishPick(p.key, null)"/>

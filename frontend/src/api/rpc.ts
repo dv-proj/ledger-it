@@ -21,6 +21,7 @@ import {ItemLotServiceDefinition} from './gen/itemlot'
 import {LocationServiceDefinition} from './gen/location'
 import {PeriodCloseServiceDefinition} from './gen/period_close'
 import {PurchServiceDefinition} from './gen/purch'
+import {RecountServiceDefinition} from './gen/recount'
 import {ReferenceServiceDefinition} from './gen/reference'
 import {ReportParamsServiceDefinition} from './gen/report_params'
 import {SalesServiceDefinition} from './gen/sales'
@@ -131,6 +132,7 @@ export const itemLotService = createClient(ItemLotServiceDefinition)
 export const locationService = createClient(LocationServiceDefinition)
 export const periodCloseService = createClient(PeriodCloseServiceDefinition)
 export const purchService = createClient(PurchServiceDefinition)
+export const recountService = createClient(RecountServiceDefinition)
 export const referenceService = createClient(ReferenceServiceDefinition)
 export const reportParamsService = createClient(ReportParamsServiceDefinition)
 export const salesService = createClient(SalesServiceDefinition)

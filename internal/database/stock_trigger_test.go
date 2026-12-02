@@ -1,0 +1,314 @@
+package database
+
+import (
+	"database/sql"
+	"math/rand/v2"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dv-proj/ledger-it/internal/ledger"
+)
+
+// setPostedWithoutStocks помечает операцию проведенной напрямую в БД, временно удалив триггер
+// ledger_batch_posted_stock (остатки номенклатуры не меняются, история расходится с остатками). Триггер
+// восстанавливается по его тексту из sqlite_master в той же транзакции.
+func (e *testEnv) setPostedWithoutStocks(id ledger.BatchID) {
+	e.t.Helper()
+	e.inTx(func(tx *sql.Tx) {
+		var ddl string
+		if err := tx.QueryRowContext(e.ctx, `SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'ledger_batch_posted_stock'`).Scan(&ddl); err != nil {
+			e.t.Fatalf("read stock trigger: %v", err)
+		}
+		for _, q := range []struct {
+			sql  string
+			args []any
+		}{
+			{`DROP TRIGGER ledger_batch_posted_stock`, nil},
+			{`UPDATE ledger_batch SET posted = 1 WHERE id = ?`, []any{int64(id)}},
+			{ddl, nil},
+		} {
+			if _, err := tx.ExecContext(e.ctx, q.sql, q.args...); err != nil {
+				e.t.Fatalf("set posted without stocks: %v", err)
+			}
+		}
+	})
+}
+
+// allStocks возвращает все строки item_stocks с партией одной строкой.
+func (e *testEnv) allStocks() string {
+	e.t.Helper()
+	return e.queryStr(`SELECT ifnull(group_concat(x, ';'), '') FROM (SELECT item_id || '/' || location_id || '/' ||
+	  item_lot_id || ':' || qty || '/' || amount AS x FROM item_stocks ORDER BY item_id, location_id, item_lot_id)`)
+}
+
+// assertStocksRecounted проверяет, что остатки номенклатуры совпадают с пересчетом по проведенной истории, строк
+// партий с нулевым остатком нет.
+func (e *testEnv) assertStocksRecounted(step string) {
+	e.t.Helper()
+	if r := e.recountStocks(ledger.RecountCheck); len(r.Diffs) != 0 {
+		e.t.Fatalf("%s: stocks differ from the posted history: %v", step, stockDiffs(r))
+	}
+	if n := e.queryInt(`SELECT count(*) FROM item_stocks WHERE item_lot_id <> 0 AND qty = 0 AND amount = 0`); n != 0 {
+		e.t.Fatalf("%s: zero lot rows = %d", step, n)
+	}
+}
+
+// Остатки ведет триггер: после случайных проведений и снятий проведения (средняя и партии FIFO на двух складах, в
+// том числе отклоненных из-за нехватки остатка или хронологии FIFO) и объединения счета склада остатки совпадают с
+// пересчетом по проведенной истории; отклоненная операция остатков не меняет.
+func TestStockTriggersFollowPostedHistory(t *testing.T) {
+	env := newFIFOEnv(t)
+	env.assertStocksRecounted("test data")
+	wh2, vs, err := env.svc.CreateLocation(env.ctx, ledger.LocationInput{Code: "WH2", Name: "Warehouse 2", Account: env.stock})
+	if err != nil || len(vs) > 0 {
+		t.Fatalf("create location: %v, %v", vs, err)
+	}
+	locs := []ledger.LocationID{env.loc, wh2.ID}
+	avg := env.goods(env.createGroup("AVG").ID, "Avg").ID
+	rnd := rand.New(rand.NewPCG(3, 4)) //nolint:gosec // воспроизводимая последовательность теста
+	var posted, drafts []ledger.BatchID
+	type lotAt struct {
+		lot ledger.LotID
+		loc ledger.LocationID
+	}
+	var lots []lotAt
+	// byTrigger - отказы триггера остатков (а не проверок FIFO до него).
+	done, rejected, byTrigger, maxLotRows := 0, 0, 0, int64(0)
+	// try выполняет проведение или снятие; отклоненное действие не должно менять остатки.
+	try := func(step string, act func() ([]ledger.Violation, error)) bool {
+		t.Helper()
+		before := env.allStocks()
+		vs, err := act()
+		if err != nil {
+			t.Fatalf("%s: err = %v", step, err)
+		}
+		if len(vs) == 0 {
+			done++
+		} else {
+			rejected++
+			if k := vs[0].Key; k == ledger.KeyStockInsufficient || k == ledger.KeyStockUnpostInsufficient {
+				byTrigger++
+			}
+			if env.allStocks() != before {
+				t.Fatalf("%s: rejected operation changed stocks (%v)", step, vs)
+			}
+		}
+		return len(vs) == 0
+	}
+	postFn := func(id ledger.BatchID) func() ([]ledger.Violation, error) {
+		return func() ([]ledger.Violation, error) { _, vs, err := env.svc.PostBatch(env.ctx, id); return vs, err }
+	}
+	unpostFn := func(id ledger.BatchID) func() ([]ledger.Violation, error) {
+		return func() ([]ledger.Violation, error) { _, vs, err := env.svc.UnpostBatch(env.ctx, id); return vs, err }
+	}
+	for i := range 150 {
+		step := "step " + strconv.Itoa(i)
+		switch op := rnd.IntN(10); {
+		case op == 0 && len(posted) > 0:
+			k := rnd.IntN(len(posted))
+			if try(step, unpostFn(posted[k])) {
+				drafts = append(drafts, posted[k])
+				posted = append(posted[:k], posted[k+1:]...)
+			}
+		case op <= 2 && len(drafts) > 0:
+			k := rnd.IntN(len(drafts))
+			if try(step, postFn(drafts[k])) {
+				posted = append(posted, drafts[k])
+				drafts = append(drafts[:k], drafts[k+1:]...)
+			}
+		default:
+			// Операция: приход в новую партию, расход из существующей партии и движения средней (приход, расход,
+			// переоценка) в разных сочетаниях; сумма уравновешивается счетом BANK.
+			// Даты растут: партии не позже операций, которые из них расходуют.
+			dt, _ := strconv.ParseInt(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC).AddDate(0, 0, i).Format("20060102150405"), 10, 64)
+			var lines []ledger.BatchLineInput
+			var total ledger.Amount
+			add := func(l ledger.BatchLineInput) {
+				lines = append(lines, l)
+				total += l.Amount
+			}
+			var newLotLoc ledger.LocationID
+			if rnd.IntN(2) == 0 {
+				newLotLoc = locs[rnd.IntN(len(locs))]
+				q := ledger.Quantity(1 + rnd.IntN(10))
+				add(env.stockLn(newLotLoc, q, ledger.Amount(q)*100))
+			}
+			if len(lots) > 0 && rnd.IntN(2) == 0 {
+				l := lots[rnd.IntN(len(lots))]
+				q := ledger.Quantity(1 + rnd.IntN(4))
+				out := env.stockLn(l.loc, -q, -ledger.Amount(q)*100)
+				out.LotID = l.lot
+				add(out)
+			}
+			for range rnd.IntN(3) {
+				q := ledger.Quantity(rnd.IntN(7) - 3)
+				a := ledger.Amount(q) * 50
+				if q == 0 {
+					a = ledger.Amount(rnd.IntN(21) - 10)
+				}
+				add(ledger.BatchLineInput{AccountID: env.stock, Amount: a, ItemID: avg, LocationID: locs[rnd.IntN(len(locs))], Qty: q})
+			}
+			if len(lines) == 0 {
+				continue
+			}
+			add(ledger.BatchLineInput{AccountID: env.bank, Amount: -total})
+			id := env.general(dt, lines...)
+			if newLotLoc != 0 {
+				lot := env.newLot(env.item, id)
+				lines[0].LotID = lot
+				env.saveBatch(ledger.BatchInput{ID: id, DateTime: dt, Lines: lines})
+				lots = append(lots, lotAt{lot: lot, loc: newLotLoc})
+			}
+			if rnd.IntN(4) > 0 && try(step, postFn(id)) {
+				posted = append(posted, id)
+			} else {
+				drafts = append(drafts, id)
+			}
+		}
+		env.assertStocksRecounted(step)
+		maxLotRows = max(maxLotRows, env.queryInt(`SELECT count(*) FROM item_stocks WHERE item_lot_id <> 0`))
+	}
+	if done < 30 || byTrigger == 0 || maxLotRows < 3 || len(posted) < 10 {
+		t.Fatalf("weak random history: done %d, rejected %d (by the trigger %d), max lot rows %d, posted at the end %d",
+			done, rejected, byTrigger, maxLotRows, len(posted))
+	}
+	// Объединение счета склада: проведенные проводки и склады переходят на другой счет, остатки номенклатуры не
+	// меняются.
+	before := env.allStocks()
+	stock2 := env.account("STOCK2", "USD", ledger.KindAssets, 0)
+	if vs, err = env.svc.DeleteAccount(env.ctx, env.stock, stock2); err != nil || len(vs) > 0 {
+		t.Fatalf("merge stock account: violations = %+v, err = %v", vs, err)
+	}
+	if got := env.allStocks(); got != before {
+		t.Errorf("stocks after merge:\n%s\nwant\n%s", got, before)
+	}
+	env.assertStocksRecounted("merge")
+	// Снятие всего в обратном порядке: строки партий исчезают, строки средней остаются с нулями.
+	for i := len(posted) - 1; i >= 0; i-- {
+		env.unpost(posted[i])
+	}
+	env.assertStocksRecounted("unpost all")
+	if got := env.queryInt(`SELECT count(*) FROM item_stocks WHERE item_id IN (?, ?) AND (qty <> 0 OR amount <> 0 OR item_lot_id <> 0)`,
+		int64(env.item), int64(avg)); got != 0 {
+		t.Errorf("stock rows left after unposting everything = %d (%s)", got, env.allStocks())
+	}
+}
+
+// Нарушение сообщается по первому недопустимому ключу (по возрастанию ключа); допустимый расход партии в той же
+// операции не мешает.
+func TestStockViolationKeyOrder(t *testing.T) {
+	env := newFIFOEnv(t)
+	in := env.receipt(fifoDay(1), 5, 500)
+	lot := env.lotOf(in.ID)
+	wh2, vs, err := env.svc.CreateLocation(env.ctx, ledger.LocationInput{Code: "WH2", Name: "Warehouse 2", Account: env.stock})
+	if err != nil || len(vs) > 0 {
+		t.Fatalf("create location: %v, %v", vs, err)
+	}
+	avg := env.goods(env.createGroup("AVG").ID, "Avg").ID
+	// Допустимый расход партии и расход средней с пустых складов (два недопустимых ключа средней).
+	out := env.stockLn(env.loc, -2, -200)
+	out.LotID = lot
+	id := env.general(fifoDay(2), out,
+		ledger.BatchLineInput{AccountID: env.stock, Amount: -10, ItemID: avg, LocationID: wh2.ID, Qty: -1},
+		ledger.BatchLineInput{AccountID: env.stock, Amount: -10, ItemID: avg, LocationID: env.loc, Qty: -1},
+		ledger.BatchLineInput{AccountID: env.exp, Amount: 220})
+	before := env.allStocks()
+	_, vs, err = env.svc.PostBatch(env.ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstLoc := min(env.loc, wh2.ID)
+	if len(vs) != 1 || vs[0].Key != ledger.KeyStockInsufficient || vs[0].Params["item_id"] != itoa(int64(avg)) ||
+		vs[0].Params["location_id"] != itoa(int64(firstLoc)) {
+		t.Fatalf("violations = %+v, want insufficient stock of item %d in location %d", vs, avg, firstLoc)
+	}
+	if env.allStocks() != before {
+		t.Error("rejected posting changed stocks")
+	}
+}
+
+// Снять или поставить счет проведенной проводки-ТМЦ нельзя даже при обходе защиты автоматических операций: это
+// изменило бы ее участие в остатках.
+func TestStockLineAccountCannotBeCleared(t *testing.T) {
+	env := newStockEnv(t)
+	b := env.post(env.newBatch(env.stockLine(cGoods, 100, env.pen.ID, env.main, 1), env.line(cChecking, -100)))
+	line := b.Lines[0].ID
+	env.inTx(func(tx *sql.Tx) {
+		err := withAutoBypass(env.ctx, tx, func() error {
+			_, xerr := tx.ExecContext(env.ctx, `UPDATE ledger_trans SET ledger_account_id = NULL, currency_id = NULL WHERE id = ?`, line)
+			return xerr
+		})
+		if want := "cannot set or clear the account of posted stock line " + itoa(line); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want %q", err, want)
+		}
+	})
+}
+
+// Миграция 42 на БД версии 41 с проведенными данными: остатки не меняются, после нее остатки ведут триггеры.
+func TestMigrationStockTriggers(t *testing.T) {
+	env := newTestEnv(t)
+	p := env.params()
+	p.TestData = true
+	path := env.create("m42.ledgerit", p, Options{})
+	if env.queryInt(`SELECT count(*) FROM item_stocks WHERE qty > 0`) == 0 {
+		t.Fatal("test data has no item stocks")
+	}
+	stocks := env.allStocks()
+	if err := env.svc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openSQL(env.ctx, string(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prov, err := newProvider(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = prov.DownTo(env.ctx, 41); err != nil {
+		t.Fatal(err)
+	}
+	if queryInt(t, db, `SELECT count(*) FROM sqlite_master WHERE name IN ('ledger_batch_posted_stock',
+	  'ledger_trans_account_stock')`) != 0 {
+		t.Fatal("stock triggers are left after Down")
+	}
+	// Без триггеров остаток правится напрямую (как прежде код приложения): портим и восстанавливаем.
+	mustExecDB(t, env, db, `UPDATE item_stocks SET qty = qty + 1`)
+	mustExecDB(t, env, db, `UPDATE item_stocks SET qty = qty - 1`)
+	mustExecDB(t, env, db, "PRAGMA user_version = 41")
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = env.svc.Open(env.ctx, path, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := env.queryInt("PRAGMA user_version"); got != latestSchemaVersion {
+		t.Errorf("user_version = %d", got)
+	}
+	if got := env.allStocks(); got != stocks {
+		t.Errorf("stocks = %s, want %s", got, stocks)
+	}
+	env.assertStocksRecounted("migrated")
+}
+
+// Тип номенклатуры нельзя менять при наличии проводок проведенных операций (в любую сторону).
+func TestItemTypeLockedByPostedLines(t *testing.T) {
+	env := newStockEnv(t)
+	env.post(env.newBatch(env.stockLine(cGoods, 100, env.pen.ID, env.main, 1), env.line(cChecking, -100)))
+	want := "cannot change the type of item " + itoa(int64(env.pen.ID)) + " with posted entries"
+	if err := env.exec(`UPDATE item SET item_type_id = 'service' WHERE id = ?`, int64(env.pen.ID)); err == nil ||
+		!strings.Contains(err.Error(), want) {
+		t.Errorf("change type with posted lines: err = %v, want %q", err, want)
+	}
+	// Запись того же типа не меняет его и разрешена.
+	if err := env.exec(`UPDATE item SET item_type_id = item_type_id WHERE id = ?`, int64(env.pen.ID)); err != nil {
+		t.Errorf("same type: %v", err)
+	}
+	// Услуга без проведенных проводок: тип меняется (остатков у нее нет).
+	svc := env.createItem(ledger.ItemInput{Group: env.pen.Group.ID, Name: "Repair", Type: ledger.ItemTypeService, Unit: env.pen.Unit.ID})
+	if err := env.exec(`UPDATE item SET item_type_id = 'item' WHERE id = ?`, int64(svc.ID)); err != nil {
+		t.Errorf("change type without posted lines: %v", err)
+	}
+}

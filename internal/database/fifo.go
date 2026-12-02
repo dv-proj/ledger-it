@@ -13,7 +13,7 @@ import (
 // (переоценка - меняет, перемещение - переносит на получателя) остаток, поэтому несколько строк одной операции по
 // одному ключу берут партии по очереди.
 // БД аллокатор не меняет: строки с партиями (ledger.LotLines) записывает документ, остатки меняет проведение
-// (applyLineStocks). Партии строк и хронологию FIFO проверяет проведение (checkFIFOLines), а не аллокатор.
+// (триггер ledger_batch_posted_stock). Партии строк и хронологию FIFO проверяет проведение (checkFIFOLines), а не аллокатор.
 type fifoAllocator struct {
 	q      dbReader
 	stocks map[ledger.StockKey][]ledger.LotStock

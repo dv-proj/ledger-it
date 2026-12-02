@@ -214,6 +214,13 @@ Closing as of a date (by default — the end of the previous month):
 * Only the last closing can be reopened; the lock then returns to the previous closing.
 * The **TB** button builds the trial balance for the period of the selected closing: from the day after the previous closing to the selected closing date (no start for the first closing).
 
+### Recounting balances
+
+Operations menu → **"Recount account balances…"** and **"Recount item stocks…"** — check and repair of the stored balances. Account and item balances are maintained automatically on posting; a recount is for verification and for recovery after a failure or manual changes to the database.
+
+* The window selects the sections — **Account balances**, **Item stocks** or both — and a mode: **Check only** (nothing is written, discrepancies are shown) or **Check and fix** (after confirmation, discrepancies are overwritten with the recomputed values).
+* Posted operations and entries are never changed. The result shows how many were checked and how many discrepancies were found (or fixed), with the was/became values for each. Amounts and quantities are in minimal units.
+
 ## Reports
 
 The parameters of each report are saved in the database and restored the next time it is opened.

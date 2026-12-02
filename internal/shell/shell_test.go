@@ -827,6 +827,24 @@ func TestPeriodClosesThroughShell(t *testing.T) {
 	}
 }
 
+// Пересчет остатков через оболочку: без БД - ErrNoDatabase; в тестовых данных остатки согласованы, расхождений нет.
+func TestRecountThroughShell(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if _, err := env.shell.RecountAccountBalances(env.ctx, ledger.RecountCheck); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("balances without database: err = %v", err)
+	}
+	if _, err := env.shell.RecountItemStocks(env.ctx, ledger.RecountFix); !errors.Is(err, database.ErrNoDatabase) {
+		t.Fatalf("stocks without database: err = %v", err)
+	}
+	env.createDB("Recount")
+	if r, err := env.shell.RecountAccountBalances(env.ctx, ledger.RecountCheck); err != nil || r.Checked == 0 || len(r.Diffs) != 0 {
+		t.Errorf("balances = %+v, err = %v", r, err)
+	}
+	if r, err := env.shell.RecountItemStocks(env.ctx, ledger.RecountFix); err != nil || len(r.Diffs) != 0 {
+		t.Errorf("stocks = %+v, err = %v", r, err)
+	}
+}
+
 // ResolveRate передает запрос в БД: без БД - ошибка, одинаковые валюты - курс 1:1.
 func TestResolveRateThroughShell(t *testing.T) {
 	env := newTestEnv(t, nil)

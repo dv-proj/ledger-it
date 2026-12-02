@@ -39,7 +39,8 @@ func (e *testEnv) freshAccounts(fullCodes ...string) {
 
 // setAccount задает валюту и остаток счета с полным кодом fullCode в обход правил приложения. Валюта строк
 // счета (в том числе проведенных) переписывается вместе с ней: проверка составного внешнего ключа
-// откладывается до фиксации, а признак проведения на время правки снимается.
+// откладывается до фиксации, а признак проведения на время правки снимается. Остаток пишется после возврата
+// проведения (иначе триггер проведения прибавил бы к нему проводки) при обходе защиты остатка.
 func (e *testEnv) setAccount(fullCode, currency string, balance int64) {
 	e.t.Helper()
 	acc := e.accountID(fullCode)
@@ -57,8 +58,9 @@ func (e *testEnv) setAccount(fullCode, currency string, balance int64) {
 			  WHERE b.posted = 1 AND t.ledger_account_id = ?`, []any{int64(acc)}},
 			{`UPDATE ledger_batch SET posted = 0 WHERE id IN (SELECT id FROM repost)`, nil},
 			{`UPDATE ledger_trans SET currency_id = ? WHERE ledger_account_id = ?`, []any{currency, int64(acc)}},
-			{`UPDATE ledger_accounts SET currency_id = ?, balance = ? WHERE id = ?`, []any{currency, balance, int64(acc)}},
+			{`UPDATE ledger_accounts SET currency_id = ? WHERE id = ?`, []any{currency, int64(acc)}},
 			{`UPDATE ledger_batch SET posted = 1 WHERE id IN (SELECT id FROM repost)`, nil},
+			{`UPDATE ledger_accounts SET balance = ? WHERE id = ?`, []any{balance, int64(acc)}},
 			{`DELETE FROM ledger_auto_bypass`, nil},
 		} {
 			if _, err := tx.ExecContext(e.ctx, q.sql, q.args...); err != nil {

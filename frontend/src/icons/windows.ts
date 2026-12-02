@@ -25,6 +25,8 @@ export const WINDOW_ICONS = {
   sales: 'tag',
   contracts: 'signature',
   periodClose: 'lock',
+  // окно пересчета остатков (одно на обе команды)
+  recount: 'refresh',
   // отчеты
   itemStocks: 'chart',
   accountActivity: 'activity',

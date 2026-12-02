@@ -95,7 +95,7 @@ export function useMainMenu() {
         {id: 'enums', label: t('menu.references.enums'), icon: WINDOW_ICONS.enums, children: ENUM_CODES.map((code) => withIcon(cmd[enumCommandId(code)]))},
       ],
     },
-    {id: 'operations', label: t('menu.operations'), children: [withIcon(cmd['batches.open']), withIcon(cmd['exchanges.open']), withIcon(cmd['accountMovement.open']), withIcon(cmd['invent.open']), withIcon(cmd['purch.open']), withIcon(cmd['sales.open']), withIcon(cmd['contracts.open']), withIcon(cmd['periodClose.open'])]},
+    {id: 'operations', label: t('menu.operations'), children: [withIcon(cmd['batches.open']), withIcon(cmd['exchanges.open']), withIcon(cmd['accountMovement.open']), withIcon(cmd['invent.open']), withIcon(cmd['purch.open']), withIcon(cmd['sales.open']), withIcon(cmd['contracts.open']), withIcon(cmd['periodClose.open']), {id: 'sep.operations.recount', separator: true}, withIcon(cmd['recount.balances.open']), withIcon(cmd['recount.stocks.open'])]},
     {id: 'reports', label: t('menu.reports'), children: [withIcon(cmd['itemStocks.open']), withIcon(cmd['accountActivity.open']), withIcon(cmd['trialBalance.open']), withIcon(cmd['incomeExpense.open']), withIcon(cmd['contractOperations.open'])]},
     {id: 'help', label: t('menu.help'), children: [fromCommand(cmd['app.about'])]},
   ])

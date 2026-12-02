@@ -1,9 +1,7 @@
 package ledger
 
 import (
-	"cmp"
 	"fmt"
-	"slices"
 	"strconv"
 )
 
@@ -129,14 +127,6 @@ func StockOverflow(k StockKey, n StockNames) Violation {
 		Message: fmt.Sprintf("stock of item %d in location %d would overflow", k.Item, k.Location)}
 }
 
-// StockDelta - изменение остатка номенклатуры: количество в минимальных единицах единицы измерения
-// номенклатуры, сумма - в минимальных единицах валюты.
-type StockDelta struct {
-	StockKey
-	Qty    Quantity
-	Amount Amount
-}
-
 // StockLineViolations проверяет номенклатуру, место хранения и количество проводки при проведении. Правила:
 //   - без номенклатуры количество должно быть нулевым, а место хранения не выбирается (место без номенклатуры -
 //     неполная проводка);
@@ -174,86 +164,4 @@ func (l PostingLine) stockOnForeignAccount() bool {
 // AffectsStock сообщает, что проводка меняет остатки: выбраны номенклатура-ТМЦ, место хранения и счет.
 func (l PostingLine) AffectsStock() bool {
 	return l.Item != 0 && l.ItemType == ItemTypeItem && l.Location != 0 && l.Account != 0
-}
-
-// LotStockDelta - изменение остатка партии FIFO на складе (строка item_stocks с item_lot_id = Lot).
-type LotStockDelta struct {
-	StockKey
-	Lot    LotID
-	Qty    Quantity
-	Amount Amount
-}
-
-// StockDeltas суммирует количества и суммы проводок-ТМЦ средней (без партии) по ключам (номенклатура, место); при
-// revert знаки меняются (снятие проведения). Ключи с нулевыми итогами количества и суммы пропускаются; порядок - по
-// возрастанию ключа. Переполнение - ErrAmountOverflow.
-func StockDeltas(lines []PostingLine, revert bool) ([]StockDelta, error) {
-	sums, err := sumStockDeltas(lines, revert, false)
-	if err != nil {
-		return nil, err
-	}
-	res := make([]StockDelta, len(sums))
-	for i, d := range sums {
-		res[i] = StockDelta{StockKey: d.StockKey, Qty: d.Qty, Amount: d.Amount}
-	}
-	return res, nil
-}
-
-// LotStockDeltas - StockDeltas для проводок-ТМЦ с партией FIFO: итоги по (номенклатура, место, партия); порядок - по
-// возрастанию ключа.
-func LotStockDeltas(lines []PostingLine, revert bool) ([]LotStockDelta, error) {
-	return sumStockDeltas(lines, revert, true)
-}
-
-// sumStockDeltas суммирует проводки-ТМЦ с партией (lots) или без нее по ключам (номенклатура, место, партия); нулевые
-// итоги пропускаются.
-func sumStockDeltas(lines []PostingLine, revert, lots bool) ([]LotStockDelta, error) {
-	type key struct {
-		StockKey
-		lot LotID
-	}
-	sums := map[key]LotStockDelta{}
-	for _, l := range lines {
-		if !l.AffectsStock() || (l.Lot != 0) != lots {
-			continue
-		}
-		qty, amount := int64(l.Qty), l.Amount
-		if revert {
-			var err error
-			if amount, err = NegateAmount(amount); err != nil {
-				return nil, err
-			}
-			if qty, err = negateInt64(qty); err != nil {
-				return nil, err
-			}
-		}
-		k := key{StockKey: StockKey{Item: l.Item, Location: l.Location}, lot: l.Lot}
-		d := sums[k]
-		var err error
-		if d.Amount, err = AddAmounts(d.Amount, amount); err != nil {
-			return nil, err
-		}
-		sumQty, err := AddAmounts(Amount(d.Qty), Amount(qty))
-		if err != nil {
-			return nil, err
-		}
-		d.StockKey, d.Lot, d.Qty = k.StockKey, k.lot, Quantity(sumQty)
-		sums[k] = d
-	}
-	res := make([]LotStockDelta, 0, len(sums))
-	for _, d := range sums {
-		if d.Qty != 0 || d.Amount != 0 {
-			res = append(res, d)
-		}
-	}
-	slices.SortFunc(res, func(x, y LotStockDelta) int {
-		return cmp.Or(cmp.Compare(x.Item, y.Item), cmp.Compare(x.Location, y.Location), cmp.Compare(x.Lot, y.Lot))
-	})
-	return res, nil
-}
-
-// negateInt64 меняет знак количества с проверкой переполнения.
-func negateInt64(v int64) (int64, error) {
-	a, err := NegateAmount(Amount(v))
-	return int64(a), err
 }
