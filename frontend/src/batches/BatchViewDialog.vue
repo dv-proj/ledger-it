@@ -6,7 +6,7 @@ import BaseDialog from '@/dialogs/BaseDialog.vue'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
-import {batchRows, type LineRow} from './rows'
+import {batchLineRows, type LineRow} from './rows'
 
 // Просмотр операции главной книги (только чтение): шапка (дата, тип, примечание) и проводки.
 // Операция загружается по id: отдельного запроса одной операции нет, поэтому берется список с фильтром по номеру и выбирается точное совпадение
@@ -23,7 +23,7 @@ const loaded = ref(false)
 const lines = computed<LineRow[]>(() => {
   if (!batch.value) return []
   const fmt = {decimalSeparator: shell.decimalSeparator.value, codeSeparator: shell.codeSeparator.value, dateTime: shell.formatDateTime}
-  return batchRows([batch.value], new Set(), fmt).filter((r): r is LineRow => r.kind === 'line')
+  return batchLineRows(batch.value, fmt)
 })
 
 onMounted(async () => {

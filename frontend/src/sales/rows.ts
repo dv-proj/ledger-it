@@ -17,34 +17,19 @@ export interface SalesRow {
   note: string
 }
 
-// Строка дерева: продажа (разворачивается в свои строки) или строка продажи
-export interface SalesTableRow extends SalesRow {
-  kind: 'sales'
-  key: string
-  expandable: boolean
-  collapsed: boolean
-}
-
 export interface SalesLineRow {
-  kind: 'line'
   key: string
-  // id продажи, которой принадлежит строка
-  id: string
   // номенклатура, количество с единицей и сумма с валютой счета шапки
   item: string
   qty: string
   amount: string
 }
 
-export type SalesTreeRow = SalesTableRow | SalesLineRow
-
 export interface SalesRowFormat {
   decimalSeparator: string
   codeSeparator: string
   dateTime: (stamp: string) => string
 }
-
-export const salesKey = (id: string): string => `p${id}`
 
 const hasRef = (a: {id: string} | undefined): boolean => !!a && a.id !== '0'
 
@@ -64,7 +49,7 @@ export function salesRows(tables: readonly SalesTable[], fmt: SalesRowFormat): S
 
 function lineRow(t: SalesTable, l: SalesLine, fmt: SalesRowFormat): SalesLineRow {
   return {
-    kind: 'line', key: `l${t.id}-${l.id}`, id: t.id,
+    key: `l${t.id}-${l.id}`,
     item: l.item?.name ?? '',
     qty: l.item ? formatQuantity(l.qty, l.item.unit, fmt.decimalSeparator) : '',
     // выручка строки - в валюте счета шапки
@@ -72,14 +57,7 @@ function lineRow(t: SalesTable, l: SalesLine, fmt: SalesRowFormat): SalesLineRow
   }
 }
 
-/** Дерево строк: продажа, затем ее строки (если продажа не свернута). Порядок сервера сохраняется. */
-export function salesTreeRows(tables: readonly SalesTable[], collapsed: ReadonlySet<string>, fmt: SalesRowFormat): SalesTreeRow[] {
-  const heads = salesRows(tables, fmt)
-  const rows: SalesTreeRow[] = []
-  tables.forEach((t, i) => {
-    const isCollapsed = collapsed.has(t.id)
-    rows.push({...heads[i]!, kind: 'sales', key: salesKey(t.id), expandable: t.lines.length > 0, collapsed: isCollapsed})
-    if (!isCollapsed) for (const l of t.lines) rows.push(lineRow(t, l, fmt))
-  })
-  return rows
+/** Строки выбранного документа в порядке сервера. */
+export function salesLineRows(t: SalesTable, fmt: SalesRowFormat): SalesLineRow[] {
+  return t.lines.map((l) => lineRow(t, l, fmt))
 }

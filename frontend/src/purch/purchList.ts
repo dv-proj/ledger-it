@@ -15,9 +15,8 @@ import {isBoundValid} from '@/rates/filter'
 import {t, type MessageKey} from '@/i18n'
 import {defaultDateRange} from '@/rates/defaultRange'
 import {useShell} from '@/shell/store'
-import {usePurchCollapse} from './collapse'
 import {EMPTY_PURCH_FILTER, type PurchFilter, toPurchRequest} from './filter'
-import {purchRows, purchTreeRows} from './rows'
+import {purchLineRows, purchRows} from './rows'
 import {reformatFilterDatesOnFormatChange} from '@/docform/filterDates'
 
 // Пауза после правки фильтра перед повторным запросом
@@ -41,7 +40,6 @@ export function usePurchList() {
   const shell = useShell()
   const dialogs = useDialogs()
 
-  const collapse = usePurchCollapse()
   const tables = ref<PurchTable[]>([])
   const analyticSets = ref<AnalyticSet[]>([])
   const locations = ref<Location[]>([])
@@ -60,8 +58,9 @@ export function usePurchList() {
 
   const fmt = () => ({decimalSeparator: shell.decimalSeparator.value, codeSeparator: shell.codeSeparator.value, dateTime: shell.formatDateTime})
   const rows = computed(() => purchRows(tables.value, fmt()))
-  const treeRows = computed(() => purchTreeRows(tables.value, collapse.collapsed.value, fmt()))
   const selected = computed(() => tables.value.find((x) => x.id === selectedId.value))
+  // Строки выбранного документа для нижней части окна
+  const lines = computed(() => (selected.value ? purchLineRows(selected.value, fmt()) : []))
   const violationContext = useViolationContext(() => [])
 
   // Варианты выбора в фильтре
@@ -121,17 +120,9 @@ export function usePurchList() {
     selectedId.value = rows.value[next]!.id
   }
 
-  // Влево сворачивает развернутую закупку, вправо разворачивает свернутую
-  function collapseSelected(value: boolean): void {
-    const p = selected.value
-    if (p && p.lines.length > 0) collapse.setCollapsed(p.id, value)
-  }
-
   // Возвращает true, если клавиша обработана (Enter открывает редактор - это делает компонент)
   function onKey(key: string): boolean {
-    if (key === 'ArrowLeft') collapseSelected(true)
-    else if (key === 'ArrowRight') collapseSelected(false)
-    else if (key === 'ArrowDown') move(1)
+    if (key === 'ArrowDown') move(1)
     else if (key === 'ArrowUp') move(-1)
     else if (key === 'Home') selectedId.value = rows.value[0]?.id ?? ''
     else if (key === 'End') selectedId.value = rows.value[rows.value.length - 1]?.id ?? ''
@@ -210,7 +201,7 @@ export function usePurchList() {
   onScopeDispose(() => clearTimeout(timer))
 
   return {
-    filter, tables, rows, treeRows, analyticSetChoices, locationChoices, isCollapsed: collapse.isCollapsed, toggle: collapse.toggle, selectedId, selected, loading, loaded,
+    filter, tables, rows, lines, analyticSetChoices, locationChoices, selectedId, selected, loading, loaded,
     violationsView, dateFromInvalid, dateToInvalid, init, reload, refresh: reload, loadReferences, select, onKey, removeSelected, duplicateSelected,
     post: () => run(true),
     unpost: () => run(false),

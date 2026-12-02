@@ -90,10 +90,12 @@ describe('InventTab', () => {
     expect(rows).toHaveLength(2)
     expect(rows[0]!.findAll('td').map((c) => c.text()).slice(2)).toEqual(['Receipt', 'A Alpha', 'W1 Main warehouse', '20 Bank', '10,50 $', 'Not posted', 'note1'])
     expect(rows[1]!.findAll('td')[7]!.text()).toBe('Posted')
-    // строки журнала разворачиваются под шапкой: номенклатура, количество, счет, сумма
+    // строки выбранного документа - в нижней части
+    expect(w.findAll('tbody tr.line')).toHaveLength(0)
+    await rows[0]!.trigger('click')
     const lineRows = w.findAll('tbody tr.line')
-    expect(lineRows).toHaveLength(2)
-    expect(lineRows[0]!.findAll('td').map((c) => c.text())).toEqual(['', 'Milk', '2,500 l', '', '', '10:01 Cash', '10,50 $', '', ''])
+    expect(lineRows).toHaveLength(1)
+    expect(lineRows[0]!.findAll('td').map((c) => c.text())).toEqual(['Milk', '2,500 l', '10:01 Cash', '10,50 $'])
     const req = vi.mocked(inventService.listInventJournals).mock.calls[0]![0]
     expect(req.date_from).toMatch(/^\d{14}$/)
     expect(req.posted).toBe(PostedFilter.POSTED_FILTER_UNSPECIFIED)
@@ -120,16 +122,17 @@ describe('InventTab', () => {
     expect(disabled(w)).toEqual([false, false, true, true, false])
   })
 
-  it('collapses and expands the lines of a journal with the toggle and the arrow keys', async () => {
+  it('shows the lines of the selected journal in the bottom part and moves between journals with the arrow keys', async () => {
     const w = await mountTab()
-    expect(w.findAll('tbody tr.line')).toHaveLength(2)
-    await w.findAll('[data-test=toggle]')[0]!.trigger('click')
-    expect(w.findAll('tbody tr.line')).toHaveLength(1)
+    expect(w.find('[data-test=lines-hint]').exists()).toBe(true)
+    await w.find('.table-wrap').trigger('keydown', {key: 'ArrowDown'})
     expect(rowsOf(w)[0]!.classes()).toContain('selected')
-    await w.find('.table-wrap').trigger('keydown', {key: 'ArrowRight'})
-    expect(w.findAll('tbody tr.line')).toHaveLength(2)
-    await w.find('.table-wrap').trigger('keydown', {key: 'ArrowLeft'})
+    expect(w.find('[data-test=lines-title]').text()).toBe('Lines of document 1')
     expect(w.findAll('tbody tr.line')).toHaveLength(1)
+    await w.find('.table-wrap').trigger('keydown', {key: 'ArrowDown'})
+    expect(w.find('[data-test=lines-title]').text()).toBe('Lines of document 2')
+    // все кнопки - в верхней части
+    expect(w.find('[data-test=lines]').findAll('button')).toHaveLength(0)
   })
 
   it('offers the three create commands from the registry in a dropdown opened by the button and F2', async () => {
@@ -246,7 +249,8 @@ describe('InventTab', () => {
     vi.mocked(inventService.listInventJournals).mockResolvedValue({journals: [c, plain]})
     const w = await mountTab()
     expect(rowsOf(w)[0]!.findAll('td').map((x) => x.text()).slice(2, 7)).toEqual(['Correction', '', 'W1 Main warehouse', '20 Bank / 10:01 Cash', '-10,50 $'])
-    expect(w.findAll('tbody tr.line')[0]!.findAll('td').map((x) => x.text())).toEqual(['', 'Milk', '-2,500 l', '', '', '10:01 Cash', '-10,50 $', '', ''])
+    await rowsOf(w)[0]!.trigger('click')
+    expect(w.findAll('tbody tr.line')[0]!.findAll('td').map((x) => x.text())).toEqual(['Milk', '-2,500 l', '10:01 Cash', '-10,50 $'])
     await rowsOf(w)[0]!.trigger('dblclick')
     await flushPromises()
     expect(w.find('.dialog-title-text').text()).toBe('Stock correction journal')

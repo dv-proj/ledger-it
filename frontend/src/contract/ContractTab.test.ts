@@ -94,7 +94,7 @@ const closeTopDialog = async () => {
   await flushPromises()
 }
 const pressOps = async (w: VueWrapper, key: string, init: KeyboardEventInit = {}) => {
-  w.find('[data-test=operations] .table-wrap').element.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, ...init}))
+  w.find('[data-test=lines] .table-wrap').element.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, ...init}))
   await flushPromises()
 }
 // Выбирает договор и ждет загрузки его операций
@@ -322,27 +322,27 @@ describe('ContractTab', () => {
 
   it('selects the first contract on show and loads its operations; selection of another contract reloads them', async () => {
     const w = await mountTab()
-    expect(w.find('[data-test=operations-hint]').exists()).toBe(false)
-    expect(w.find('[data-test=operations-title]').text()).toBe('Operations of contract 1')
+    expect(w.find('[data-test=lines-hint]').exists()).toBe(false)
+    expect(w.find('[data-test=lines-title]').text()).toBe('Operations of contract 1')
     expect(contractService.listContractBatches).toHaveBeenCalledWith({contract_id: '1', number: ''})
     await selectContract(w, 1)
-    expect(w.find('[data-test=operations-title]').text()).toBe('Operations of contract 2')
+    expect(w.find('[data-test=lines-title]').text()).toBe('Operations of contract 2')
     expect(contractService.listContractBatches).toHaveBeenLastCalledWith({contract_id: '2', number: ''})
-    expect(w.find('[data-test=operations] [data-test=number-filter]').exists()).toBe(false)
+    expect(w.find('[data-test=lines] [data-test=number-filter]').exists()).toBe(false)
   })
 
   it('shows a hint instead of the operations while there are no contracts', async () => {
     vi.mocked(contractService.listContracts).mockResolvedValue({contracts: []})
     const w = await mountTab()
-    expect(w.find('[data-test=operations-hint]').text()).toBe('Select a contract to see its operations.')
-    expect(w.find('[data-test=operations] .table-wrap').exists()).toBe(false)
+    expect(w.find('[data-test=lines-hint]').text()).toBe('Select a contract to see its operations.')
+    expect(w.find('[data-test=lines] .table-wrap').exists()).toBe(false)
     expect(contractService.listContractBatches).not.toHaveBeenCalled()
   })
 
   it('renders the operations with the number first, the note last and the net amount of payouts only', async () => {
     const w = await mountTab()
     await selectContract(w, 0)
-    expect(w.findAll('[data-test=operations] th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Operation', 'Status', 'Amount', 'Note'])
+    expect(w.findAll('[data-test=lines] th').map((h) => h.text())).toEqual(['Number', 'Date and time', 'Operation', 'Status', 'Amount', 'Note'])
     expect(opRowsOf(w).map((r) => r.findAll('td').map((c) => c.text()))).toEqual([
       ['1', stamp(), 'Open', 'Posted', '', ''],
       ['2', stamp(), 'Payout', 'Not posted', '870,00 $', 'note2'],
@@ -695,7 +695,7 @@ describe('ContractTab', () => {
       const w = await mountTab()
       expect(contractService.listContractOperations).toHaveBeenCalledWith({kind_id: 'deposit'})
       await btn(w, 'op-new').trigger('click')
-      expect(w.findAll('[data-test=operations] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Top-up', 'Withdraw', 'Interest', 'Close'])
+      expect(w.findAll('[data-test=lines] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Top-up', 'Withdraw', 'Interest', 'Close'])
       await btn(w, 'op-new-withdraw').trigger('click')
       await flushPromises()
       expect(titles()).toEqual(['New operation: Withdraw'])
@@ -819,7 +819,7 @@ describe('ContractTab', () => {
     it('routes each loan operation to its editor', async () => {
       const w = await mountTab()
       await btn(w, 'op-new').trigger('click')
-      expect(w.findAll('[data-test=operations] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Drawdown', 'Payment', 'Other payment', 'Amend', 'Close'])
+      expect(w.findAll('[data-test=lines] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Drawdown', 'Payment', 'Other payment', 'Amend', 'Close'])
       await btn(w, 'op-new').trigger('click')
       const cases: [string, string][] = [
         ['drawdown', 'New operation: Drawdown'], ['payment', 'New operation: Payment'], ['other_payment', 'New operation: Other payment'], ['amend', 'New operation: Amend'],
@@ -940,7 +940,7 @@ describe('ContractTab', () => {
     it('routes each vendor operation to its editor', async () => {
       const w = await mountTab()
       await btn(w, 'op-new').trigger('click')
-      expect(w.findAll('[data-test=operations] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Delivery', 'Payment', 'Refund', 'Other payment', 'Amend', 'Close'])
+      expect(w.findAll('[data-test=lines] .dropdown-panel button').map((b) => b.text())).toEqual(['Open', 'Delivery', 'Payment', 'Refund', 'Other payment', 'Amend', 'Close'])
       await btn(w, 'op-new').trigger('click')
       const cases: [string, string, string][] = [
         ['delivery', 'New operation: Delivery', 'lines-sum'], ['payment', 'New operation: Payment', 'amount-mark'], ['refund', 'New operation: Refund', 'amount-mark'],

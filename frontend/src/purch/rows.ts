@@ -17,34 +17,19 @@ export interface PurchRow {
   note: string
 }
 
-// Строка дерева: закупка (разворачивается в свои строки) или строка закупки
-export interface PurchTableRow extends PurchRow {
-  kind: 'purch'
-  key: string
-  expandable: boolean
-  collapsed: boolean
-}
-
 export interface PurchLineRow {
-  kind: 'line'
   key: string
-  // id закупки, которой принадлежит строка
-  id: string
   // номенклатура, количество с единицей и сумма с валютой счета шапки
   item: string
   qty: string
   amount: string
 }
 
-export type PurchTreeRow = PurchTableRow | PurchLineRow
-
 export interface PurchRowFormat {
   decimalSeparator: string
   codeSeparator: string
   dateTime: (stamp: string) => string
 }
-
-export const purchKey = (id: string): string => `p${id}`
 
 const hasRef = (a: {id: string} | undefined): boolean => !!a && a.id !== '0'
 
@@ -64,7 +49,7 @@ export function purchRows(tables: readonly PurchTable[], fmt: PurchRowFormat): P
 
 function lineRow(t: PurchTable, l: PurchLine, fmt: PurchRowFormat): PurchLineRow {
   return {
-    kind: 'line', key: `l${t.id}-${l.id}`, id: t.id,
+    key: `l${t.id}-${l.id}`,
     item: l.item?.name ?? '',
     qty: l.item ? formatQuantity(l.qty, l.item.unit, fmt.decimalSeparator) : '',
     // сумма строки - в валюте счета шапки
@@ -72,14 +57,7 @@ function lineRow(t: PurchTable, l: PurchLine, fmt: PurchRowFormat): PurchLineRow
   }
 }
 
-/** Дерево строк: закупка, затем ее строки (если закупка не свернута). Порядок сервера сохраняется. */
-export function purchTreeRows(tables: readonly PurchTable[], collapsed: ReadonlySet<string>, fmt: PurchRowFormat): PurchTreeRow[] {
-  const heads = purchRows(tables, fmt)
-  const rows: PurchTreeRow[] = []
-  tables.forEach((t, i) => {
-    const isCollapsed = collapsed.has(t.id)
-    rows.push({...heads[i]!, kind: 'purch', key: purchKey(t.id), expandable: t.lines.length > 0, collapsed: isCollapsed})
-    if (!isCollapsed) for (const l of t.lines) rows.push(lineRow(t, l, fmt))
-  })
-  return rows
+/** Строки выбранного документа в порядке сервера. */
+export function purchLineRows(t: PurchTable, fmt: PurchRowFormat): PurchLineRow[] {
+  return t.lines.map((l) => lineRow(t, l, fmt))
 }
