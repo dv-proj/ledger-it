@@ -66,8 +66,42 @@ let nextId = 1
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 
-/** Вызывает метод JSON-RPC и возвращает «сырой» result. */
+/** Задержка перед показом курсора ожидания: быстрые запросы его не мигают. */
+export const BUSY_CURSOR_DELAY_MS = 200
+/** Класс корневого элемента: курсор "часы" на всем окне (стиль — style.css). */
+const BUSY_CLASS = 'rpc-busy'
+
+let pending = 0
+let busyTimer: ReturnType<typeof setTimeout> | undefined
+
+/** Отмечает начало запроса: если ответа нет дольше задержки, включает курсор ожидания. */
+function busyStart(): void {
+  pending++
+  if (pending === 1) {
+    busyTimer = setTimeout(() => document.documentElement.classList.add(BUSY_CLASS), BUSY_CURSOR_DELAY_MS)
+  }
+}
+
+/** Отмечает конец запроса (с ответом или ошибкой): когда ожидающих не осталось, возвращает обычный курсор. */
+function busyEnd(): void {
+  pending--
+  if (pending === 0) {
+    clearTimeout(busyTimer)
+    document.documentElement.classList.remove(BUSY_CLASS)
+  }
+}
+
+/** Вызывает метод JSON-RPC и возвращает «сырой» result; пока ответа нет, курсор - "часы". */
 async function call(method: string, params: unknown): Promise<unknown> {
+  busyStart()
+  try {
+    return await callRaw(method, params)
+  } finally {
+    busyEnd()
+  }
+}
+
+async function callRaw(method: string, params: unknown): Promise<unknown> {
   let response: Response
   try {
     response = await fetch(RPC_PATH, {

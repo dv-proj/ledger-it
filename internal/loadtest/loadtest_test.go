@@ -59,6 +59,11 @@ func TestLoadTest(t *testing.T) {
 	fmt.Printf("\nElapsed: %s\n\n", time.Since(began).Round(time.Millisecond))
 	rec.printTable()
 	rec.printSummary()
+	transfer := w.transfer()
+	printTransfer(transfer)
+	if err = writeTransferCSV(csvPath, transfer); err != nil {
+		t.Errorf("write transfer csv: %v", err)
+	}
 	if err = rec.writeCSV(csvPath); err != nil {
 		t.Errorf("write csv: %v", err)
 	} else {

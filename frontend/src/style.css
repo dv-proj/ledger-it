@@ -121,3 +121,6 @@ th.resizable { position: sticky; }
 /* Дата ближайшей операции договора (список договоров, отчет ближайших операций): предстоящая - акцентом, просроченная - красным */
 .date-notify { color: var(--accent); font-weight: 600; }
 .date-notify.overdue { color: var(--danger); }
+
+/* Пока бэкенд не ответил на запрос (rpc.ts), везде курсор "часы". */
+html.rpc-busy, html.rpc-busy * { cursor: wait !important; }
