@@ -2,7 +2,7 @@ import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {useEnums} from '@/enums/store'
 import {PostedFilter} from '@/api/gen/batch'
-import {accountService, batchService, analyticService, databaseService, itemService, locationService} from '@/api/rpc'
+import {accountService, batchService, analyticService, databaseService, itemService, locationService, reportParamsService} from '@/api/rpc'
 import {choose, pickerLabel, pressBrowse} from '@/components/pickerTest'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
@@ -20,6 +20,7 @@ vi.mock('@/api/rpc', () => ({
   databaseService: {getSettings: vi.fn()},
   itemService: {listItems: vi.fn()},
   locationService: {listLocations: vi.fn()},
+  reportParamsService: {getReportParams: vi.fn(), saveReportParams: vi.fn()},
   batchService: {listBatches: vi.fn(), postBatch: vi.fn(), unpostBatch: vi.fn(), deleteBatch: vi.fn(), listOperations: vi.fn(), saveBatch: vi.fn()},
 }))
 
@@ -45,6 +46,8 @@ describe('BatchesTab', () => {
     vi.resetAllMocks()
     vi.mocked(accountService.listKinds).mockResolvedValue({kinds: [{id: 'assets', name: 'Assets', invert_sign: false}, {id: 'equity', name: 'Equity', invert_sign: true}, {id: 'income', name: 'Revenue', invert_sign: true}]})
     vi.mocked(batchService.listOperations).mockResolvedValue({operations: [{id: 'other', label: 'Other', is_auto: false}, {id: 'general', label: 'General operation', is_auto: false}]})
+    vi.mocked(reportParamsService.getReportParams).mockResolvedValue({report: 'batches', params: {}})
+    vi.mocked(reportParamsService.saveReportParams).mockResolvedValue({})
     await useEnums().load()
     setLanguage('en_US')
     resetBatchFilter()
@@ -61,6 +64,57 @@ describe('BatchesTab', () => {
     vi.mocked(locationService.listLocations).mockResolvedValue({locations: []})
     vi.mocked(batchService.listBatches).mockResolvedValue({batches: [batch('1'), posted]})
     await useShell().refreshSettings()
+  })
+
+  it('restores the saved filter and saves its changes', async () => {
+    vi.mocked(reportParamsService.getReportParams).mockResolvedValue({report: 'batches',
+      params: {date_from: 20260105, date_to: null, posted: 'yes', operation_ids: 'general', number: '7', account_id: 999999}})
+    const w = await mountTab()
+    expect(reportParamsService.getReportParams).toHaveBeenCalledWith({report: 'batches'})
+    expect(vi.mocked(batchService.listBatches).mock.calls.at(-1)![0]).toMatchObject(
+      {date_to: '0', posted: PostedFilter.POSTED_FILTER_YES, operation_ids: ['general'], number: '7', account_id: '0'})
+    expect(reportParamsService.saveReportParams).not.toHaveBeenCalled()
+
+    // закрытие вкладки сохраняет отложенную правку сразу
+    const from = w.findAll('.datetime-field input')[0]!
+    await from.setValue('')
+    mounted.splice(0).forEach((m) => m.unmount())
+    await flushPromises()
+    expect(reportParamsService.saveReportParams).toHaveBeenCalledWith({report: 'batches',
+      params: {date_from: null, date_to: null, account_id: null, analytic_set_id: null, posted: 'yes', operation_ids: 'general', number: '7'}})
+  })
+
+  it('does not query while the filter date is unfinished or unreadable', async () => {
+    const w = await mountTab()
+    const calls = vi.mocked(batchService.listBatches).mock.calls.length
+    const from = w.findAll<HTMLInputElement>('.datetime-field input')[0]!
+    for (const partial of ['2', '20', '05.0', '31.02.2026']) {
+      from.element.value = partial
+      await from.trigger('input')
+      await wait(BATCH_FILTER_DEBOUNCE_MS + 50)
+    }
+    await from.trigger('change')
+    await wait(BATCH_FILTER_DEBOUNCE_MS + 50)
+    expect(batchService.listBatches).toHaveBeenCalledTimes(calls)
+    expect(from.attributes('aria-invalid')).toBe('true')
+  })
+
+  it('keeps the filter dates for the next start', async () => {
+    const first = await mountTab()
+    const [from, to] = first.findAll<HTMLInputElement>('.datetime-field input')
+    await from!.setValue('05.01.2026')
+    await to!.setValue('10.02.2026 12:30')
+    mounted.splice(0).forEach((m) => m.unmount())
+    await flushPromises()
+    const saved = vi.mocked(reportParamsService.saveReportParams).mock.calls.at(-1)![0]
+    expect(saved.params).toMatchObject({date_from: 20260105, date_to: 20260210123000})
+
+    // новый запуск: фильтр в памяти пуст, берется сохраненный
+    resetBatchFilter()
+    vi.mocked(reportParamsService.getReportParams).mockResolvedValue(saved)
+    const next = await mountTab()
+    const values = next.findAll<HTMLInputElement>('.datetime-field input').map((i) => i.element.value)
+    expect(values).toEqual(['05.01.2026', '10.02.2026 12:30'])
   })
 
   it('F6 duplicates the selected document and does nothing without a selection', async () => {

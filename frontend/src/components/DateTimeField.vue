@@ -5,6 +5,7 @@ import {formatDate, formatTime, parseMoment} from '@/format/datetime'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
 import CalendarGrid from './CalendarGrid.vue'
+import {useDeferredText} from './deferredText'
 import {usePopup} from './popup'
 
 // Поле даты и времени одним текстом: «дата[ время]» в форматах БД (v-model - именно текст).
@@ -17,6 +18,8 @@ const props = defineProps<{
   disabled?: boolean
   readonly?: boolean
   title?: string
+  // Поле фильтра: недописанный текст не попадает в модель (см. useDeferredText)
+  deferred?: boolean
 }>()
 const model = defineModel<string>({required: true})
 
@@ -29,7 +32,13 @@ const {open, style, show, hide} = usePopup(root, popupEl)
 
 const locked = computed(() => !!props.disabled || !!props.readonly)
 const placeholder = computed(() => `${shell.dateFormat.value} ${shell.timeFormat.value}`)
-const moment = computed(() => parseMoment(model.value, shell.dateFormat.value, shell.timeFormat.value))
+// Текст полностью соответствует формату БД (дата или дата со временем): его можно сразу отдавать в модель
+function isComplete(value: string): boolean {
+  const m = parseMoment(value, shell.dateFormat.value, shell.timeFormat.value)
+  return !!m && value.trim() === (m.hasTime ? text(m.date) : formatDate(m.date, shell.dateFormat.value))
+}
+const {draft, commit, set, onInput, onKeydown: commitOnKey} = useDeferredText(model, isComplete, () => !!props.deferred)
+const moment = computed(() => parseMoment(draft.value, shell.dateFormat.value, shell.timeFormat.value))
 const selected = computed(() => {
   const d = moment.value?.date
   return d ? new Date(d.getFullYear(), d.getMonth(), d.getDate()) : undefined
@@ -52,7 +61,9 @@ const columns = computed(() => {
 const cursor = ref<Date>(today())
 
 // Текст из момента: дата и время по форматам БД
-const text = (date: Date): string => `${formatDate(date, shell.dateFormat.value)} ${formatTime(date, shell.timeFormat.value)}`
+function text(date: Date): string {
+  return `${formatDate(date, shell.dateFormat.value)} ${formatTime(date, shell.timeFormat.value)}`
+}
 
 function openPopup(): void {
   if (locked.value) return
@@ -67,7 +78,7 @@ function onArrow(): void {
 
 // Выбор дня сохраняет введенное время; без времени остается только дата
 function pick(date: Date): void {
-  model.value = moment.value?.hasTime ? text(new Date(date.getFullYear(), date.getMonth(), date.getDate(), time.value.hours, time.value.minutes, time.value.seconds)) : formatDate(date, shell.dateFormat.value)
+  set(moment.value?.hasTime ? text(new Date(date.getFullYear(), date.getMonth(), date.getDate(), time.value.hours, time.value.minutes, time.value.seconds)) : formatDate(date, shell.dateFormat.value))
   hide()
   inputEl.value?.focus()
 }
@@ -77,17 +88,17 @@ function setPart(part: 'hours' | 'minutes' | 'seconds', max: number, e: Event): 
   const value = Number.isFinite(raw) ? Math.min(Math.max(Math.trunc(raw), 0), max) : 0
   const base = selected.value ?? today()
   const p = {...time.value, [part]: value}
-  model.value = text(new Date(base.getFullYear(), base.getMonth(), base.getDate(), p.hours, p.minutes, p.seconds))
+  set(text(new Date(base.getFullYear(), base.getMonth(), base.getDate(), p.hours, p.minutes, p.seconds)))
 }
 
 function now(): void {
-  model.value = text(new Date())
+  set(text(new Date()))
   hide()
   inputEl.value?.focus()
 }
 
 function clear(): void {
-  model.value = ''
+  set('')
   hide()
   inputEl.value?.focus()
 }
@@ -95,11 +106,12 @@ function clear(): void {
 // После ввода текст приводится к формату БД («20261231 1233» -> «2026-12-31 12:33:00»); нечитаемый остается как есть
 function normalize(): void {
   const m = moment.value
-  if (!m || !model.value.trim()) return
-  model.value = m.hasTime ? text(m.date) : formatDate(m.date, shell.dateFormat.value)
+  if (!m || !draft.value.trim()) return commit()
+  set(m.hasTime ? text(m.date) : formatDate(m.date, shell.dateFormat.value))
 }
 
 function onKeydown(e: KeyboardEvent): void {
+  commitOnKey(e)
   if (e.key === 'ArrowDown' && e.altKey) {
     e.preventDefault()
     openPopup()
@@ -146,9 +158,9 @@ watch([() => shell.dateFormat.value, () => shell.timeFormat.value], hide)
 
 <template>
   <div ref="root" class="date-input datetime-field" :class="{ invalid }">
-    <input :id="id" ref="inputEl" v-model="model" type="text" autocomplete="off" :placeholder="placeholder" :readonly="readonly" :disabled="disabled"
+    <input :id="id" ref="inputEl" v-model="draft" type="text" autocomplete="off" :placeholder="placeholder" :readonly="readonly" :disabled="disabled"
            :aria-label="ariaLabel" :aria-invalid="invalid || undefined" :aria-describedby="describedBy" :aria-expanded="open" aria-haspopup="dialog"
-           :title="title" @keydown="onKeydown" @blur="normalize">
+           :title="title" @input="onInput" @change="commit" @keydown="onKeydown" @blur="normalize">
     <button type="button" class="arrow" tabindex="-1" :aria-label="t('datepicker.open')" :title="t('datepicker.open')" :disabled="locked"
             @mousedown.prevent @click="onArrow">
       <svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>

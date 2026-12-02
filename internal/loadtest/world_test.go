@@ -34,6 +34,7 @@ type accounts struct {
 	salary, depositInterest, sales, invGain                         ledger.AccountID
 	food, householdExp, cogs, utilities, mobile, internet           ledger.AccountID
 	taxes, loanInterest, invLoss                                    ledger.AccountID
+	euro, retained                                                  ledger.AccountID
 }
 
 // locations - места хранения.
@@ -91,6 +92,7 @@ type world struct {
 	depositBalance, mortgageDebt, cardOwed int64
 	monthStart                             time.Time
 	newItemNo                              int
+	viewDocs                               map[string]viewDoc
 }
 
 // check завершает тест, если подготовка справочников не удалась: ошибка или нарушение.
@@ -128,6 +130,7 @@ func newWorld(ctx context.Context, t *testing.T, rec *recorder, cfg worldConfig)
 	vs, err := w.svc.Create(ctx, cfg.dbPath, params, database.Options{WAL: cfg.wal})
 	check(t, "create database", vs, err)
 	w.setupAccounts()
+	w.setupEuro()
 	w.setupCounterparties()
 	w.setupItems()
 	w.setupContracts()

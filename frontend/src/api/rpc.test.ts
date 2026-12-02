@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {RpcError, databaseService, referenceService} from './rpc'
+import {BUSY_CURSOR_DELAY_MS, RpcError, databaseService, referenceService} from './rpc'
 
 const fetchMock = vi.fn<typeof fetch>()
 
@@ -80,5 +80,33 @@ describe('rpc client', () => {
   it('throws Error for a transport failure', async () => {
     fetchMock.mockRejectedValue(new TypeError('offline'))
     await expect(referenceService.listCurrencies({language: 'x'})).rejects.toThrow('RPC transport failure: offline')
+  })
+})
+
+describe('rpc busy cursor', () => {
+  const busy = (): boolean => document.documentElement.classList.contains('rpc-busy')
+
+  it('shows the wait cursor only for a slow request and removes it after the response', async () => {
+    vi.useFakeTimers()
+    try {
+      let answer: (r: Response) => void = () => {}
+      fetchMock.mockReturnValue(new Promise<Response>((resolve) => { answer = resolve }))
+      const p = referenceService.listCurrencies({language: 'en_US'})
+      await vi.advanceTimersByTimeAsync(BUSY_CURSOR_DELAY_MS - 1)
+      expect(busy()).toBe(false)
+      await vi.advanceTimersByTimeAsync(2)
+      expect(busy()).toBe(true)
+      answer(jsonResponse({jsonrpc: '2.0', id: 1, result: {currencies: []}}))
+      await p
+      expect(busy()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('removes the wait cursor after a failed request', async () => {
+    fetchMock.mockRejectedValue(new Error('down'))
+    await expect(referenceService.listCurrencies({language: 'en_US'})).rejects.toThrow()
+    expect(busy()).toBe(false)
   })
 })

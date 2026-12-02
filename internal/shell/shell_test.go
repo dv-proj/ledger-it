@@ -42,6 +42,9 @@ func newTestEnv(t *testing.T, init func(*appstate.State)) *testEnv {
 // reload читает сохраненное состояние.
 func (e *testEnv) reload() appstate.State {
 	e.t.Helper()
+	if err := e.shell.SaveState(); err != nil {
+		e.t.Fatal(err)
+	}
 	st, err := e.store.Load()
 	if err != nil {
 		e.t.Fatal(err)
@@ -109,19 +112,27 @@ func TestSetTheme(t *testing.T) {
 	}
 }
 
-func TestSetThemeRollback(t *testing.T) {
+func TestStateIsWrittenOnlyBySaveState(t *testing.T) {
 	env := newTestEnv(t, nil)
-	// Путь состояния лежит внутри обычного файла - запись невозможна.
-	blocker := filepath.Join(t.TempDir(), "file")
-	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+	path := filepath.Join(t.TempDir(), "state.json")
+	env.shell.store = appstate.NewStore(path)
+	env.createDB("A")
+	if err := env.shell.SetTheme(appstate.ThemeDark); err != nil {
 		t.Fatal(err)
 	}
-	env.shell.store = appstate.NewStore(filepath.Join(blocker, "state.json"))
-	if err := env.shell.SetTheme(appstate.ThemeLight); err == nil {
-		t.Fatal("expected a save error")
+	if err := env.shell.SaveOpenTabs(appstate.OpenTabs{DBPath: "/x.db", IDs: []string{"batches"}}); err != nil {
+		t.Fatal(err)
 	}
-	if got := env.shell.Snapshot().Theme; got != appstate.ThemeSystem {
-		t.Errorf("theme after failed save = %q, want system", got)
+	env.shell.SaveWindow(appstate.WindowMain, appstate.Window{Width: 900, Height: 700})
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("state is written before SaveState: %v", err)
+	}
+	if err := env.shell.SaveState(); err != nil {
+		t.Fatal(err)
+	}
+	st, err := appstate.NewStore(path).Load()
+	if err != nil || st.Theme != appstate.ThemeDark || len(st.Tabs.IDs) != 1 {
+		t.Errorf("saved state = %+v, err = %v", st, err)
 	}
 }
 
@@ -419,26 +430,6 @@ func TestOpenTabs(t *testing.T) {
 	}
 }
 
-func TestSaveOpenTabsRollback(t *testing.T) {
-	blocker := filepath.Join(t.TempDir(), "file")
-	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// каталог состояния лежит внутри обычного файла, поэтому запись всегда завершается ошибкой
-	store := appstate.NewStore(filepath.Join(blocker, "state.json"))
-	st := appstate.Default()
-	st.Tabs = appstate.OpenTabs{DBPath: "/x.db", IDs: []string{"accounts"}, Active: "accounts"}
-	db := database.New()
-	t.Cleanup(func() { _ = db.Close() })
-	sh := New(store, db, st, "1", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err := sh.SaveOpenTabs(appstate.OpenTabs{DBPath: "/y.db", IDs: []string{"batches"}}); err == nil {
-		t.Fatal("write error expected")
-	}
-	if got := sh.OpenTabs(); got.DBPath != "/x.db" || len(got.IDs) != 1 || got.IDs[0] != "accounts" {
-		t.Errorf("state must be rolled back, got %+v", got)
-	}
-}
-
 // failingDB - БД, у которой Open и SetWAL всегда завершаются ошибкой.
 type failingDB struct{ *database.Service }
 
@@ -481,6 +472,9 @@ func TestSaveFailureDoesNotFailActions(t *testing.T) {
 			}
 			if err := env.shell.CloseDatabase(); err != nil || env.shell.Snapshot().DBPath != "" {
 				t.Error("close")
+			}
+			if err := env.shell.SaveState(); err == nil {
+				t.Error("SaveState: expected a write error")
 			}
 		})
 	}

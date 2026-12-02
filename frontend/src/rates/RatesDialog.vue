@@ -105,11 +105,11 @@ function onTableKeydown(e: KeyboardEvent): void {
       <div class="filter">
         <label>
           <span>{{ t('rates.filter.date_from') }}</span>
-          <DateInput v-model="filter.dateFrom" clearable :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
+          <DateInput deferred v-model="filter.dateFrom" clearable :invalid="dateFromInvalid" :title="dateFromInvalid ? dateHint : undefined"/>
         </label>
         <label>
           <span>{{ t('rates.filter.date_to') }}</span>
-          <DateInput v-model="filter.dateTo" clearable :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
+          <DateInput deferred v-model="filter.dateTo" clearable :invalid="dateToInvalid" :title="dateToInvalid ? dateHint : undefined"/>
         </label>
         <label>
           <span>{{ t('rates.filter.currency') }}</span>

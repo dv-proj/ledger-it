@@ -52,6 +52,10 @@ func (w *world) runMonth(m int) {
 			w.cardPayment(day)
 		case depositInterestDay:
 			w.depositInterest(day)
+		case movementDay1, movementDay2:
+			w.accountMovement(day)
+		case exchangeDay:
+			w.exchange(m, day)
 		}
 		for _, v := range w.vendors {
 			if v.day == day {
@@ -65,7 +69,9 @@ func (w *world) runMonth(m int) {
 			w.sale(day)
 		}
 	}
+	w.views()
 	w.reports(m)
+	w.closePeriod()
 }
 
 // pick возвращает случайный элемент items.
@@ -136,9 +142,12 @@ func (w *world) purchase(op string, in ledger.PurchInput) bool {
 		return false
 	}
 	w.rec.doc()
-	_, ok = call(w.rec, op+"_post", func() (ledger.PurchTable, []ledger.Violation, error) {
+	posted, ok := call(w.rec, op+"_post", func() (ledger.PurchTable, []ledger.Violation, error) {
 		return w.svc.PostPurchTable(w.ctx, saved.ID)
 	})
+	if ok {
+		w.viewPurch(posted)
+	}
 	return ok
 }
 
@@ -205,9 +214,12 @@ func (w *world) postContractBatch(op string, id ledger.ContractBatchID, created 
 		return false
 	}
 	w.rec.doc()
-	_, ok := call(w.rec, op, func() (ledger.ContractBatch, []ledger.Violation, error) {
+	posted, ok := call(w.rec, op, func() (ledger.ContractBatch, []ledger.Violation, error) {
 		return w.svc.PostContractBatch(w.ctx, id)
 	})
+	if ok {
+		w.viewContract(posted)
+	}
 	return ok
 }
 
@@ -369,9 +381,12 @@ func (w *world) inventJournal(op string, in ledger.InventInput) {
 		return
 	}
 	w.rec.doc()
-	call(w.rec, op+"_post", func() (ledger.InventJournal, []ledger.Violation, error) {
+	posted, ok := call(w.rec, op+"_post", func() (ledger.InventJournal, []ledger.Violation, error) {
 		return w.svc.PostInventJournal(w.ctx, saved.ID)
 	})
+	if ok {
+		w.viewInvent(posted)
+	}
 }
 
 // sale создает и разносит продажу части остатков хозтоваров со склада за наличные.
@@ -395,9 +410,12 @@ func (w *world) sale(day int) {
 		return
 	}
 	w.rec.doc()
-	call(w.rec, "sales_post", func() (ledger.SalesTable, []ledger.Violation, error) {
+	posted, ok := call(w.rec, "sales_post", func() (ledger.SalesTable, []ledger.Violation, error) {
 		return w.svc.PostSalesTable(w.ctx, saved.ID)
 	})
+	if ok {
+		w.viewSales(posted)
+	}
 }
 
 // reports формирует отчеты конца месяца m: за месяц и накопительно за последние 12 месяцев (включая текущий), но не раньше начала истории.

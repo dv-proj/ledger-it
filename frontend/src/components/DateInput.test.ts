@@ -34,6 +34,25 @@ describe('DateInput', () => {
     w.unmount()
   })
 
+  it('passes partially typed text to the model only after typing is finished', async () => {
+    const w = make('', {deferred: true})
+    const type = async (value: string) => {
+      input(w).element.value = value
+      await input(w).trigger('input')
+    }
+    for (const partial of ['2', '20', '2024-03', '2024-03-']) {
+      await type(partial)
+      expect(w.props('modelValue')).toBe('')
+    }
+    await type('2024-03-05')
+    expect(w.props('modelValue')).toBe('2024-03-05')
+    await type('7')
+    expect(w.props('modelValue')).toBe('2024-03-05')
+    await key(w, 'Enter')
+    expect(w.props('modelValue')).toMatch(/^\d{4}-\d{2}-07$/)
+    w.unmount()
+  })
+
   it('marks invalid state and supports readonly', () => {
     const w = make('x', {invalid: true, readonly: true})
     expect(input(w).attributes('aria-invalid')).toBe('true')

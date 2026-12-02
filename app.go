@@ -105,7 +105,14 @@ func insideScreens(x, y int, screens []runtime.Screen) bool {
 	return false
 }
 
-// beforeClose сохраняет состояние окна перед выходом; всегда разрешает закрытие.
+// shutdown записывает накопленное за сеанс состояние (state.json) при закрытии приложения.
+func (a *App) shutdown(context.Context) {
+	if err := a.shell.SaveState(); err != nil {
+		a.log.Error("failed to save state", "err", err)
+	}
+}
+
+// beforeClose запоминает состояние окна перед выходом; всегда разрешает закрытие.
 func (a *App) beforeClose(ctx context.Context) bool {
 	if runtime.WindowIsMinimised(ctx) || runtime.WindowIsFullscreen(ctx) {
 		return false
