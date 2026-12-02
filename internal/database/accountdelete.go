@@ -342,15 +342,18 @@ func reparentRenames(ctx context.Context, q rowQueryer, cur, to accountNode) ([]
 }
 
 // transferAccount переносит на счет to все, что ссылается на счет cur: проводки и ссылки документов и настроек (при
-// действующем обходе защит проведенных и автоматических операций и смены счета склада с остатками), остаток; затем переподчиняет
-// to прямых потомков cur с пересчетом полных кодов. Проверки - в transferViolations.
+// действующем обходе защит проведенных и автоматических операций и смены счета склада с остатками); остаток переносит
+// вместе с проводками проведенных операций триггер ledger_trans_account_balance (переполнение - ошибка
+// ledger.ErrAmountOverflow). Затем переподчиняет to прямых потомков cur с пересчетом полных кодов. Проверки - в
+// transferViolations.
 func transferAccount(ctx context.Context, tx *sql.Tx, cur, to accountNode) error {
 	err := withAutoBypass(ctx, tx, func() error {
 		for _, r := range accountRefs {
 			//nolint:gosec // таблицы и столбцы - константы accountRefs
 			if _, err := tx.ExecContext(ctx, `UPDATE `+r.table+` SET `+r.column+` = ? WHERE `+r.column+` = ?`,
 				int64(to.ID), int64(cur.ID)); err != nil {
-				return fmt.Errorf("move %s.%s from account %d to %d: %w", r.table, r.column, cur.ID, to.ID, err)
+				return fmt.Errorf("move %s.%s from account %d to %d: %w", r.table, r.column, cur.ID, to.ID,
+					balanceOverflowError(err))
 			}
 		}
 		return nil
@@ -358,28 +361,7 @@ func transferAccount(ctx context.Context, tx *sql.Tx, cur, to accountNode) error
 	if err != nil {
 		return err
 	}
-	if err = addAccountBalance(ctx, tx, cur.ID, to.ID); err != nil {
-		return err
-	}
 	return reparentChildren(ctx, tx, cur, to)
-}
-
-// addAccountBalance прибавляет остаток счета from к остатку счета to; переполнение - ошибка ledger.ErrAmountOverflow
-// (транзакция откатывается).
-func addAccountBalance(ctx context.Context, tx *sql.Tx, from, to ledger.AccountID) error {
-	var add, balance ledger.Amount
-	if err := tx.QueryRowContext(ctx, `SELECT (SELECT balance FROM ledger_accounts WHERE id = ?1),
-	  (SELECT balance FROM ledger_accounts WHERE id = ?2)`, int64(from), int64(to)).Scan(&add, &balance); err != nil {
-		return fmt.Errorf("read balances of accounts %d and %d: %w", from, to, err)
-	}
-	sum, err := ledger.AddAmounts(balance, add)
-	if err != nil {
-		return fmt.Errorf("balance of account %d: %w", to, err)
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE ledger_accounts SET balance = ? WHERE id = ?`, int64(sum), int64(to)); err != nil {
-		return fmt.Errorf("add balance of account %d to %d: %w", from, to, err)
-	}
-	return nil
 }
 
 // reparentChildren переносит прямых потомков счета cur (с поддеревьями, по порядку) последними потомками счета to и

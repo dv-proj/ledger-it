@@ -14,7 +14,7 @@ import (
 
 // latestSchemaVersion - номер последней миграции схемы; initialSchemaVersion - номер начальной (сведенной) миграции.
 const (
-	latestSchemaVersion  = 40
+	latestSchemaVersion  = 41
 	initialSchemaVersion = 36
 )
 

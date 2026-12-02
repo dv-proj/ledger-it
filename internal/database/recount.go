@@ -12,7 +12,8 @@ import (
 )
 
 // Пересчет остатков по проведенной истории. Остатки счетов (ledger_accounts.balance) и номенклатуры (item_stocks) -
-// производные данные: проведение прибавляет к ним итоги проводок, снятие проведения вычитает (applyLine). Поэтому они
+// производные данные: проведение прибавляет к ним итоги проводок, снятие проведения вычитает (остатки счетов - триггеры
+// БД, номенклатуры - applyLineStocks). Поэтому они
 // полностью восстанавливаются из проводок проведенных операций (ledger_batch.posted = 1): сумма складывается,
 // порядок операций не важен. Проводки и операции процедуры не меняют; ограничения БД (CHECK и др.) не обходятся.
 
@@ -24,6 +25,7 @@ const accountTotalSQL = `ifnull((SELECT sum(t.amount) FROM ledger_trans t JOIN l
 // RecountAccountBalances пересчитывает остатки счетов по проведенным проводкам: остаток счета - сумма проводок
 // проведенных операций по счету (0, если проводок нет). В режиме RecountFix расхождения исправляются одним UPDATE;
 // в режиме RecountCheck данные не меняются. Все в одной транзакции. Переполнение суммы - ошибка, ничего не меняется.
+// Исправление пишет остаток при действующем обходе защиты остатков (withBalanceBypass).
 func (s *Service) RecountAccountBalances(ctx context.Context, mode ledger.RecountMode) (ledger.BalanceRecount, error) {
 	res, _, err := inTx(ctx, s, "account balances recount", func(tx *sql.Tx) (ledger.BalanceRecount, []ledger.Violation, error) {
 		var res ledger.BalanceRecount
@@ -43,9 +45,14 @@ func (s *Service) RecountAccountBalances(ctx context.Context, mode ledger.Recoun
 			return res, nil, fmt.Errorf("read account balance differences: %w", err)
 		}
 		if mode == ledger.RecountFix && len(res.Diffs) > 0 {
-			if _, err = tx.ExecContext(ctx, `UPDATE ledger_accounts SET balance = `+accountTotalSQL+
-				` WHERE balance <> `+accountTotalSQL); err != nil {
-				return res, nil, fmt.Errorf("fix account balances: %w", err)
+			if err = withBalanceBypass(ctx, tx, func() error {
+				if _, uerr := tx.ExecContext(ctx, `UPDATE ledger_accounts SET balance = `+accountTotalSQL+
+					` WHERE balance <> `+accountTotalSQL); uerr != nil {
+					return fmt.Errorf("fix account balances: %w", uerr)
+				}
+				return nil
+			}); err != nil {
+				return res, nil, err
 			}
 		}
 		return res, nil, nil

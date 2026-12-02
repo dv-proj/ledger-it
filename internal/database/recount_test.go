@@ -78,7 +78,7 @@ func TestRecountAccountBalances(t *testing.T) {
 		code string
 		v    int64
 	}{{cGoods, 1}, {cReceivables, base[cReceivables] + 99}} {
-		if err := env.exec(`UPDATE ledger_accounts SET balance = ? WHERE full_code = ?`, c.v, c.code); err != nil {
+		if err := env.execBalance(`UPDATE ledger_accounts SET balance = ? WHERE full_code = ?`, c.v, c.code); err != nil {
 			t.Fatal(err)
 		}
 	}

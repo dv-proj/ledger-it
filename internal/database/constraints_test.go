@@ -58,7 +58,11 @@ func TestConstraints(t *testing.T) {
 			SELECT id, 1, (SELECT id FROM analytic_set LIMIT 1) FROM ledger_batch WHERE posted = 0 LIMIT 1`, nil, ""},
 		{"analytic set change in a posted line", `UPDATE ledger_trans SET analytic_set_id = NULL WHERE analytic_set_id IS NOT NULL
 			AND ledger_batch_id IN (SELECT id FROM ledger_batch WHERE posted = 1)`, nil, "posted batch"},
-		{"balance can change", "UPDATE ledger_accounts SET balance = 1050 WHERE full_code = " + q(cAssets), nil, ""},
+		{"balance cannot change directly", "UPDATE ledger_accounts SET balance = 1050 WHERE full_code = " + q(cAssets), nil,
+			"cannot change the balance of account"},
+		{"balance can be set to itself", "UPDATE ledger_accounts SET balance = balance WHERE full_code = " + q(cAssets), nil, ""},
+		{"account cannot be created with a balance", strings.NewReplacer("ledger_accounts (", "ledger_accounts (balance, ",
+			"VALUES (", "VALUES (5, ").Replace(accountInsert("z", 100, 101, 0, "z")), nil, "with a nonzero balance"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -159,9 +163,10 @@ func TestSchemaTriggers(t *testing.T) {
 			"item_group_cost_account_insert,item_group_cost_account_update,"+
 			"item_group_expense_account_insert,item_group_expense_account_update,item_group_income_account_insert,item_group_income_account_update,"+
 			"item_lot_no_update,item_stocks_service_insert,item_stocks_service_update,item_type_expensed_update,item_type_service_invent_update,"+
-			"item_type_service_update,item_type_vendor_expensed_update,ledger_accounts_virtual_update,"+
+			"item_type_service_update,item_type_vendor_expensed_update,ledger_accounts_balance_insert,ledger_accounts_balance_update,"+
+			"ledger_accounts_virtual_update,"+
 			"ledger_batch_auto_delete,ledger_batch_auto_insert,ledger_batch_auto_update,"+
-			"ledger_batch_period_closed_insert,ledger_batch_period_closed_update,ledger_trans_auto_delete,"+
+			"ledger_batch_period_closed_insert,ledger_batch_period_closed_update,ledger_trans_account_balance,ledger_trans_auto_delete,"+
 			"ledger_trans_auto_insert,ledger_trans_auto_update,ledger_trans_virtual_insert,ledger_trans_virtual_update,"+
 			"location_account_insert,location_account_locked,location_account_update,"+
 			"period_close_setting_account_kind_update,period_close_setting_kind_insert,period_close_setting_kind_update,"+

@@ -493,7 +493,7 @@ func TestPostExchangeViolations(t *testing.T) {
 	t.Run("not posted batch is not left on an overflow", func(t *testing.T) {
 		env := exchangeEnv(t)
 		id := env.newEx(env.exIn()).ID
-		if err := env.exec(`UPDATE ledger_accounts SET balance = ? WHERE full_code = `+q(cCash), int64(math.MaxInt64)); err != nil {
+		if err := env.execBalance(`UPDATE ledger_accounts SET balance = ? WHERE full_code = `+q(cCash), int64(math.MaxInt64)); err != nil {
 			t.Fatal(err)
 		}
 		rates, before := env.rates(), env.exDump()

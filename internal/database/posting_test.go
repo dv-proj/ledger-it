@@ -497,7 +497,7 @@ func TestPostKeepsExistingRate(t *testing.T) {
 func TestPostIsAtomic(t *testing.T) {
 	env := postEnv(t)
 	// Остаток счета переполнится на последнем шаге - после записи курса.
-	if err := env.exec(`UPDATE ledger_accounts SET balance = ? WHERE full_code = `+q(cCash), int64(math.MaxInt64)); err != nil {
+	if err := env.execBalance(`UPDATE ledger_accounts SET balance = ? WHERE full_code = `+q(cCash), int64(math.MaxInt64)); err != nil {
 		t.Fatal(err)
 	}
 	rates := env.rates()

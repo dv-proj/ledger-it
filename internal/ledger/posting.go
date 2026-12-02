@@ -1,7 +1,6 @@
 package ledger
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -250,41 +249,6 @@ func sortedCurrencies(m map[CurrencyID]Amount) []CurrencyID {
 	}
 	slices.Sort(res)
 	return res
-}
-
-// AccountDelta - изменение остатка счета.
-type AccountDelta struct {
-	Account AccountID
-	Amount  Amount
-}
-
-// AccountDeltas суммирует проводки по счетам (по возрастанию id); при revert знаки меняются (снятие
-// проведения). Строки без счета пропускаются. Переполнение - ErrAmountOverflow.
-func AccountDeltas(lines []PostingLine, revert bool) ([]AccountDelta, error) {
-	sums := map[AccountID]Amount{}
-	for _, l := range lines {
-		if l.Account == 0 {
-			continue
-		}
-		amount := l.Amount
-		if revert {
-			var err error
-			if amount, err = NegateAmount(amount); err != nil {
-				return nil, err
-			}
-		}
-		s, err := AddAmounts(sums[l.Account], amount)
-		if err != nil {
-			return nil, err
-		}
-		sums[l.Account] = s
-	}
-	res := make([]AccountDelta, 0, len(sums))
-	for a, s := range sums {
-		res = append(res, AccountDelta{Account: a, Amount: s})
-	}
-	slices.SortFunc(res, func(x, y AccountDelta) int { return cmp.Compare(x.Account, y.Account) })
-	return res, nil
 }
 
 // LineAmountField возвращает путь поля суммы проводки с номером i.

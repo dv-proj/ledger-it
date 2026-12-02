@@ -650,7 +650,7 @@ func TestAccountDeleteTexts(t *testing.T) {
 	}
 }
 
-// Переполнение при сложении остатка счета - ошибка, БД не меняется. Складские остатки при переносе не складываются:
+// Переполнение остатка целевого счета при переносе проведенных проводок - ошибка, БД не меняется. Складские остатки при переносе не складываются:
 // склады переходят на целевой счет целиком.
 func TestDeleteAccountOverflow(t *testing.T) {
 	env := accountEnv(t)
@@ -666,9 +666,10 @@ func TestDeleteAccountOverflow(t *testing.T) {
 		code := strings.ReplaceAll(tt.name, " ", "_")
 		env.freshAccounts("QO_"+code, "QO_"+code+"~D", "QO_"+code+"~T")
 		del, target := env.accountID("QO_"+code+"~D"), env.accountID("QO_"+code+"~T")
-		env.newBatch(accLine(del, 1), env.line(cCash, -1)) // черновая проводка: счет требует переноса
-		if err := env.exec(`UPDATE ledger_accounts SET balance = CASE id WHEN ? THEN ? ELSE ? END WHERE id IN (?, ?)`,
-			int64(del), tt.balance, tt.toBalance, int64(del), int64(target)); err != nil {
+		// Проведенная проводка дает остаток удаляемого счета, остаток целевого задается напрямую: перенос проводки
+		// переносит и ее сумму.
+		env.post(env.newBatch(accLine(del, ledger.Amount(tt.balance)), env.line(cCash, ledger.Amount(-tt.balance))))
+		if err := env.execBalance(`UPDATE ledger_accounts SET balance = ? WHERE id = ?`, tt.toBalance, int64(target)); err != nil {
 			t.Fatal(err)
 		}
 		before := env.fullDump()

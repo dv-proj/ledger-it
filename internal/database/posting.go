@@ -5,13 +5,17 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
+
+	"modernc.org/sqlite"
 
 	"github.com/dv-proj/ledger-it/internal/ledger"
 )
 
 // postingHandlers - типы операций, которые можно провести; тип без записи провести нельзя. Действие проведения у всех
-// типов одно (applyLine): остаток счета каждой проводки (в том числе по торговому счету) меняется на ее сумму, а остаток
-// номенклатуры в месте хранения - на количество и сумму проводок-ТМЦ (applyLineStocks).
+// типов одно: остаток номенклатуры в месте хранения меняется на количество и сумму проводок-ТМЦ (applyLineStocks), а
+// остаток счета каждой проводки (в том числе по торговому счету) - на ее сумму; остатки счетов меняет триггер БД
+// ledger_batch_posted_balance при смене признака проведения (setPosted).
 var postingHandlers = map[ledger.OperationID]struct{}{
 	ledger.General:                 {},
 	ledger.CurrencyExchange:        {},
@@ -33,38 +37,6 @@ var postingHandlers = map[ledger.OperationID]struct{}{
 	ledger.ContractVendorDelivery:  {},
 	ledger.ContractVendorPayment:   {},
 	ledger.ContractVendorRefund:    {},
-}
-
-// applyLine применяет проводки к остаткам счетов и номенклатуры (при revert - отменяет).
-func applyLine(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine, revert bool) ([]ledger.Violation, error) {
-	if err := applyLineBalances(ctx, tx, lines, revert); err != nil {
-		return nil, err
-	}
-	return applyLineStocks(ctx, tx, lines, revert)
-}
-
-// applyLineBalances прибавляет суммы проводок к остаткам их счетов (при revert - вычитает), одной правкой
-// на счет; переполнение остатка - ошибка.
-func applyLineBalances(ctx context.Context, tx *sql.Tx, lines []ledger.PostingLine, revert bool) error {
-	deltas, err := ledger.AccountDeltas(lines, revert)
-	if err != nil {
-		return err
-	}
-	for _, d := range deltas {
-		var balance ledger.Amount
-		if err = tx.QueryRowContext(ctx, `SELECT balance FROM ledger_accounts WHERE id = ?`, int64(d.Account)).
-			Scan(&balance); err != nil {
-			return fmt.Errorf("read balance of account %d: %w", d.Account, err)
-		}
-		if balance, err = ledger.AddAmounts(balance, d.Amount); err != nil {
-			return fmt.Errorf("balance of account %d: %w", d.Account, err)
-		}
-		if _, err = tx.ExecContext(ctx, `UPDATE ledger_accounts SET balance = ? WHERE id = ?`,
-			int64(balance), int64(d.Account)); err != nil {
-			return fmt.Errorf("update balance of account %d: %w", d.Account, err)
-		}
-	}
-	return nil
 }
 
 // batchHeader - заголовок операции, нужный для проведения.
@@ -197,7 +169,7 @@ func postBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger.V
 			return nil, err
 		}
 	}
-	if vs, err = applyLine(ctx, tx, lines, false); err != nil || len(vs) > 0 {
+	if vs, err = applyLineStocks(ctx, tx, lines, false); err != nil || len(vs) > 0 {
 		return vs, err
 	}
 	return nil, setPosted(ctx, tx, id, true)
@@ -213,16 +185,47 @@ func batchLockViolations(ctx context.Context, q queryer, h batchHeader) ([]ledge
 	return periodLockViolations(ctx, q, h.DateTime)
 }
 
-// setPosted ставит или снимает признак проведения операции.
+// setPosted ставит или снимает признак проведения операции; триггер ledger_batch_posted_balance при этом прибавляет
+// суммы проводок к остаткам их счетов (при снятии - вычитает). Переполнение остатка - ошибка ledger.ErrAmountOverflow.
 func setPosted(ctx context.Context, tx *sql.Tx, id ledger.BatchID, posted bool) error {
 	flag := 0
 	if posted {
 		flag = 1
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE ledger_batch SET posted = ? WHERE id = ?`, flag, int64(id)); err != nil {
-		return fmt.Errorf("mark batch posted = %d: %w", flag, err)
+		return fmt.Errorf("mark batch %d posted = %d: %w", id, flag, balanceOverflowError(err))
 	}
 	return nil
+}
+
+// withBalanceBypass выполняет fn при действующем обходе защиты остатков счетов (ledger_balance_bypass, строка
+// 'manual'): строка вставляется перед fn и удаляется после нее (в том числе при ошибке fn); фиксацию с оставшейся
+// строкой отклоняет отложенный внешний ключ. Вызывать только из кода, который пишет остаток сам (пересчет остатков).
+func withBalanceBypass(ctx context.Context, tx *sql.Tx, fn func() error) error {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO ledger_balance_bypass (id) VALUES ('manual')`); err != nil {
+		return fmt.Errorf("enable account balance bypass: %w", err)
+	}
+	fnErr := fn()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM ledger_balance_bypass WHERE id = 'manual'`); err != nil && fnErr == nil {
+		return fmt.Errorf("disable account balance bypass: %w", err)
+	}
+	return fnErr
+}
+
+// balanceOverflowError добавляет к ошибке ledger.ErrAmountOverflow, если это переполнение остатка счета в триггерах
+// остатков (их текст 'account balance overflow', переполнение sum() - 'integer overflow') или отказ STRICT-столбца
+// принять дробное значение; иначе возвращает err как есть.
+func balanceOverflowError(err error) error {
+	var se *sqlite.Error
+	if !errors.As(err, &se) {
+		return err
+	}
+	msg := se.Error()
+	if strings.Contains(msg, "account balance overflow") || strings.Contains(msg, "integer overflow") ||
+		strings.Contains(msg, "cannot store REAL value in INTEGER column") {
+		return errors.Join(ledger.ErrAmountOverflow, err)
+	}
+	return err
 }
 
 // UnpostBatch снимает проведение в одной транзакции: отменяет действие операции (остатки
@@ -267,7 +270,7 @@ func unpostBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger
 	if vs, ferr := fifoUnpostViolations(ctx, tx, id, h.DateTime, lines); ferr != nil || len(vs) > 0 {
 		return vs, ferr
 	}
-	if vs, herr := applyLine(ctx, tx, lines, true); herr != nil || len(vs) > 0 {
+	if vs, herr := applyLineStocks(ctx, tx, lines, true); herr != nil || len(vs) > 0 {
 		return vs, herr
 	}
 	return nil, setPosted(ctx, tx, id, false)

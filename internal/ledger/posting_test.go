@@ -194,21 +194,6 @@ func TestAmountArithmetic(t *testing.T) {
 	}
 }
 
-func TestAccountDeltas(t *testing.T) {
-	lines := indexed(pl(5, usdCur, 10), PostingLine{Amount: 3}, pl(2, usdCur, -4), pl(5, usdCur, 1))
-	got, err := AccountDeltas(lines, false)
-	if want := []AccountDelta{{2, -4}, {5, 11}}; err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("deltas = %v, err = %v, want %v", got, err, want)
-	}
-	got, err = AccountDeltas(lines, true)
-	if want := []AccountDelta{{2, 4}, {5, -11}}; err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("reverted deltas = %v, err = %v, want %v", got, err, want)
-	}
-	if _, err = AccountDeltas(indexed(pl(1, usdCur, math.MaxInt64), pl(1, usdCur, 1)), false); !errors.Is(err, ErrAmountOverflow) {
-		t.Errorf("err = %v", err)
-	}
-}
-
 func TestPostingStateViolations(t *testing.T) {
 	for v, key := range map[*Violation]string{
 		ptr(BatchAlreadyPosted()): KeyBatchAlreadyPosted,
