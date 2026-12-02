@@ -57,6 +57,8 @@ export type CommandId =
   | 'contracts.open'
   | 'contracts.new'
   | 'periodClose.open'
+  | 'recount.balances.open'
+  | 'recount.stocks.open'
   | 'app.exit'
   | 'app.about'
   | EnumCommandId
@@ -125,6 +127,8 @@ const commands: Record<CommandId, Command> = {
   'contracts.open': {id: 'contracts.open', labelKey: 'menu.operations.contracts', icon: WINDOW_ICONS.contracts, enabled: shell.hasDatabase, run: openContractsTab},
   'contracts.new': {id: 'contracts.new', labelKey: 'contract.command.new', enabled: shell.hasDatabase, run: openNewContract},
   'periodClose.open': {id: 'periodClose.open', labelKey: 'menu.operations.period_close', icon: WINDOW_ICONS.periodClose, enabled: shell.hasDatabase, run: openPeriodCloseTab},
+  'recount.balances.open': {id: 'recount.balances.open', labelKey: 'menu.operations.recount_balances', icon: WINDOW_ICONS.recount, enabled: shell.hasDatabase, run: () => dialogs.openRecount({balances: true, stocks: false})},
+  'recount.stocks.open': {id: 'recount.stocks.open', labelKey: 'menu.operations.recount_stocks', icon: WINDOW_ICONS.recount, enabled: shell.hasDatabase, run: () => dialogs.openRecount({balances: false, stocks: true})},
   'app.exit': {id: 'app.exit', labelKey: 'menu.file.exit', enabled: always, run: shell.exit},
   'app.about': {id: 'app.about', labelKey: 'menu.about', enabled: always, run: dialogs.openAbout},
   ...enumCommands,

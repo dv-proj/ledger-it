@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package ledger;
+
+option go_package = "github.com/dv-proj/ledger-it/internal/api/ledgerpb;ledgerpb";
+
+// RecountService - пересчет производных остатков открытой БД по проведенным операциям: остатков счетов
+// (ledger_accounts.balance) и остатков номенклатуры (item_stocks). Остатки получаются из проводок проведенных операций
+// (сумма проводок, порядок не важен); сами проводки и операции не меняются. fix = false - только проверка: расхождения
+// сообщаются, данные не меняются; fix = true - расхождения исправляются в той же транзакции.
+service RecountService {
+  // RecountAccountBalances сверяет остаток каждого счета с суммой его проводок в проведенных операциях.
+  rpc RecountAccountBalances(RecountRequest) returns (RecountAccountBalancesResponse);
+  // RecountItemStocks сверяет строки остатков номенклатуры (в том числе партий FIFO) с проводками проведенных операций.
+  rpc RecountItemStocks(RecountRequest) returns (RecountItemStocksResponse);
+}
+
+message RecountRequest {
+  // false - только проверка, true - проверка и исправление расхождений.
+  bool fix = 1;
+}
+
+// BalanceDiff - расхождение остатка счета (суммы в минимальных единицах валюты счета).
+message BalanceDiff {
+  int64 account_id = 1;
+  // Полный код счета (коды предков через '~').
+  string full_code = 2;
+  // Хранимый остаток до пересчета.
+  int64 was = 3;
+  // Остаток по проведенным проводкам (при fix = true уже записан).
+  int64 became = 4;
+}
+
+message RecountAccountBalancesResponse {
+  // Число проверенных счетов.
+  int64 checked = 1;
+  // Счета с расхождением по возрастанию id.
+  repeated BalanceDiff diffs = 2;
+}
+
+// StockDiff - расхождение остатка номенклатуры. Ключ - номенклатура, место хранения и партия (lot_id = 0 - строка
+// средней, без партии). Отсутствующая строка остатка считается как 0 и 0.
+message StockDiff {
+  int64 item_id = 1;
+  int64 location_id = 2;
+  int64 lot_id = 3;
+  // Хранимые количество и стоимость до пересчета.
+  int64 was_qty = 4;
+  int64 was_amount = 5;
+  // Количество и стоимость по проведенным проводкам (при fix = true уже записаны).
+  int64 became_qty = 6;
+  int64 became_amount = 7;
+}
+
+message RecountItemStocksResponse {
+  // Число проверенных ключей (строк остатка и ключей проведенных проводок).
+  int64 checked = 1;
+  // Расхождения по возрастанию ключа.
+  repeated StockDiff diffs = 2;
+}

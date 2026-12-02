@@ -129,6 +129,8 @@ type db interface {
 	PreviewPeriodClose(ctx context.Context, in ledger.PeriodCloseInput) (ledger.PeriodClosePreview, error)
 	ClosePeriod(ctx context.Context, in ledger.PeriodCloseInput) (ledger.PeriodClose, []ledger.Violation, error)
 	ReopenLastPeriod(ctx context.Context) ([]ledger.Violation, error)
+	RecountAccountBalances(ctx context.Context, mode ledger.RecountMode) (ledger.BalanceRecount, error)
+	RecountItemStocks(ctx context.Context, mode ledger.RecountMode) (ledger.StockRecount, error)
 	ListSalesTables(ctx context.Context, f ledger.SalesFilter) ([]ledger.SalesTable, error)
 	CreateSalesTable(ctx context.Context, in ledger.SalesInput) (ledger.SalesTable, []ledger.Violation, error)
 	UpdateSalesTable(ctx context.Context, id ledger.SalesID, in ledger.SalesInput) (ledger.SalesTable, []ledger.Violation, error)
@@ -1216,6 +1218,20 @@ func (s *Shell) ReopenLastPeriod(ctx context.Context) ([]ledger.Violation, error
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.ReopenLastPeriod(ctx)
+}
+
+// RecountAccountBalances сверяет остатки счетов с проведенными проводками; в режиме RecountFix исправляет расхождения.
+func (s *Shell) RecountAccountBalances(ctx context.Context, mode ledger.RecountMode) (ledger.BalanceRecount, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.RecountAccountBalances(ctx, mode)
+}
+
+// RecountItemStocks сверяет остатки номенклатуры с проведенными проводками; в режиме RecountFix исправляет расхождения.
+func (s *Shell) RecountItemStocks(ctx context.Context, mode ledger.RecountMode) (ledger.StockRecount, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.RecountItemStocks(ctx, mode)
 }
 
 // ListSalesTables возвращает продажи открытой БД по фильтру.
